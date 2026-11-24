@@ -13,6 +13,22 @@ export { viewCamera, resolveCamera, type ViewSpec, type StandardView, type IsoVi
 export { projectView, projectViewSvg, type ProjectViewOptions, type ProjectionSvg } from './view-projection'
 export { projectSheet, type SheetView, type ProjectSheetOptions } from './view-sheet'
 export {
+  viewPolylines,
+  OBSERVER_VIEW,
+  DEFAULT_PROJECTION_SYSTEM,
+  DEFAULT_STEP_MM,
+  viewAtSlot,
+  isOrthoView,
+  faijsViewOf,
+  type Point2d,
+  type ProjectionSystem,
+  type OrthoView,
+  type ViewSlot,
+  type BBox2,
+  type ViewPolylines,
+  type ViewPolylinesOptions,
+} from './outline'
+export {
   assignPmiToViews,
   buildPmiLayer,
   buildGlobalPmiBlock,

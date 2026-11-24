@@ -7,15 +7,19 @@
  *   check <file.fai.js>                 — dryRun：parse + schema + 引用预检
  *   run <file.fai.js> --out <file>      — 执行并导出 STL/STEP
  *   view <file.fai.js> --out <x.svg>    — 执行并投影输出视图 SVG（三视图/等轴测）
+ *   outline <file.fai.js> --out <x.json> — 执行并输出可见轮廓折线 JSON（viewPolylines）
  *
  * 选项：
- *   --mode <auto|brep|mesh>             — 执行模式（默认 auto；view 需要 BREP 路径）
+ *   --mode <auto|brep|mesh>             — 执行模式（默认 auto；view/outline 需要 BREP 路径）
  *   --assets <dir>                      — 资产目录
  *   --fonts <dir>                       — 额外字体目录
- *   --part <name>                       — (view) 指定投影的 shape 变量名；缺省按终端自动选择
+ *   --part <name>                       — (view/outline) 指定投影的 shape 变量名；缺省按终端自动选择
  *   --view <front|back|top|bottom|left|right|iso|"x,y,z">
  *                                       — (view) 单视图方向（默认 front）
  *   --sheet <front,top,right,iso>       — (view) 多视图图纸（projectSheet；与 --view 互斥）
+ *   --views <front,top,right>           — (outline) 要输出的观察方向语义名，逗号分隔（默认 front,top,right）
+ *   --step <mm>                         — (outline) 弧长采样步长（默认 0.1）
+ *   --system <first-angle|third-angle>  — (outline) 投影体系（默认 first-angle；只影响格位语义，不改坐标）
  */
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
@@ -44,6 +48,9 @@ import type { BrepEngineApi } from '../brep/engine/primitives'
 import { asPartName } from '../identity'
 import { symbolTableNames } from '../lang/symbol-table'
 import { projectView, projectSheet } from '../api/view'
+import { viewPolylines, DEFAULT_STEP_MM, DEFAULT_PROJECTION_SYSTEM, isOrthoView } from '../api/view/outline'
+import { PROJECTION_PLANES } from '../api/view/projectionPlanes'
+import type { OrthoView, ProjectionSystem } from '../api/view/outline'
 import type { ViewSpec } from '../api/view/view-camera'
 
 // ── P 四（4.4）：Node CLI 自动装载（D3-Node，§9.4）──
@@ -865,6 +872,161 @@ export async function cliView(
 }
 
 /**
+ * Options accepted by the `outline` command.
+ *
+ * 输出的是「模型侧折线」数据（`viewPolylines`），不是图：消费方（工程图侧的轮廓×墨迹比对）
+ * 自己负责与图纸对齐、度量与判定。
+ */
+interface CliOutlineOptions {
+  /** Execution mode ('auto' | 'brep' | 'mesh'). outline 需要 BREP 路径。 */
+  mode?: ExecutionMode
+  /** Asset directory used by the node ports. */
+  assetsDir?: string
+  /** Extra fonts directory used by the node ports. */
+  fontsDir?: string
+  /** Default font path used by the node ports. */
+  defaultFontPath?: string
+  /** Host-injected library namespaces (third-party libs only). */
+  libs?: Record<string, LibNamespace>
+  /** Project root for relative .fai.js imports. */
+  projectRoot?: string
+  /** Shape variable name to project; default resolves terminals like `run`. */
+  part?: string
+  /** 观察方向语义名列表（默认 front,top,right）。 */
+  views?: OrthoView[]
+  /** 弧长采样步长（mm，默认 0.1）。 */
+  step?: number
+  /** 投影体系（默认第一角）。 */
+  system?: ProjectionSystem
+}
+
+/** Result of the `outline` command. */
+interface CliOutlineResult {
+  /** Whether execution and projection succeeded. */
+  ok: boolean
+  /** The written JSON file path(s). */
+  outputFiles?: string[]
+  /** A human-readable error message when the command failed. */
+  error?: string
+  /** Informational messages collected during execution. */
+  infos?: string[]
+}
+
+/** 默认输出视图：与 `projectSheet` 的三视图同集合（观察方向语义）。 */
+const DEFAULT_OUTLINE_VIEWS: OrthoView[] = ['front', 'top', 'right']
+
+/** 六位小数：0.1 mm 网格下 6 位已是 nm 级，足够且显著缩小 JSON。 */
+function round6(n: number): number {
+  return Math.round(n * 1e6) / 1e6
+}
+
+/**
+ * 组装 outline JSON（一份 = 一个 shape 的若干视图）。
+ *
+ * 契约（与工程图侧 `docs/plans/2026-23-view-outline-ink-compare-image-side.md` §2.4 同源）：
+ * `docVersion` / `kind` / `source` / `part` / `views[]`；每个视图给足坐标域信息
+ * （`faijsView` 是实际投影名、`uAxis`/`vAxis` 是投影平面基、`bboxMm` 是采样点包围盒）。
+ */
+function outlinePayload(
+  filePath: string,
+  partName: string,
+  views: Awaited<ReturnType<typeof viewPolylines>>[],
+): unknown {
+  return {
+    docVersion: 1,
+    kind: 'view-outline',
+    source: { script: filePath, kernel: 'occt' },
+    part: partName,
+    views: views.map((r) => {
+      if (!r.ok) throw new Error(r.error.message)
+      const v = r.value
+      return {
+        view: v.view,
+        faijsView: v.faijsView,
+        system: v.system,
+        observer: PROJECTION_PLANES[v.faijsView].dir,
+        uAxis: v.uAxis,
+        vAxis: v.vAxis,
+        stepMm: v.stepMm,
+        bboxMm: v.bboxMm === null ? null : v.bboxMm.map(round6),
+        counts: v.counts,
+        polylines: v.polylines.map((line) => line.map((p) => [round6(p[0]), round6(p[1])])),
+      }
+    }),
+  }
+}
+
+/**
+ * Execute the `outline` command: execute a .fai.js file and write outline JSON(s).
+ *
+ * @param filePath - path to the .fai.js file to execute
+ * @param outPath - output JSON path (multiple shapes get `<out>_<i>_<name>.json` suffixes)
+ * @param opts - optional outline options (mode, part, views, step, system, asset dirs)
+ * @returns the outline result describing success or failure
+ */
+async function cliOutline(filePath: string, outPath: string, opts?: CliOutlineOptions): Promise<CliOutlineResult> {
+  const code = readFileSync(filePath, 'utf-8')
+  const projectRoot = opts?.projectRoot ? resolve(opts.projectRoot) : findProjectRoot(filePath)
+  const entryKey = projectKeyOf(projectRoot, filePath)
+
+  // 与 cliView 同一条内核启动路径（outline 走 HLR，依赖 brep 内核）。
+  await registerOcctBrepEngine()
+
+  const ports = withCliProjectLoader(
+    withCliLibLoader(createNodePorts({
+      assetsDir: opts?.assetsDir,
+      fontsDir: opts?.fontsDir,
+      defaultFontPath: opts?.defaultFontPath,
+    })),
+    projectRoot,
+  )
+  const runtime = createRuntime(ports, opts?.mode ?? 'auto', opts?.libs)
+
+  const execResult = await runtime.execute(code, { entryKey })
+  if (execResult.failedAt) {
+    return {
+      ok: false,
+      error: `Execution failed at statement ${execResult.failedAt.index} (callee: ${execResult.failedAt.callee}): ${execResult.failedAt.message}`,
+      infos: execResult.infos,
+    }
+  }
+
+  const views = opts?.views ?? DEFAULT_OUTLINE_VIEWS
+  if (views.length === 0) return { ok: false, error: 'outline: at least one view is required', infos: execResult.infos }
+  for (const v of views) {
+    if (!isOrthoView(v)) return { ok: false, error: `outline: '${String(v)}' is not a basic view`, infos: execResult.infos }
+  }
+  const step = opts?.step ?? DEFAULT_STEP_MM
+  const system = opts?.system ?? DEFAULT_PROJECTION_SYSTEM
+
+  const shapes = selectViewShapes(execResult, opts?.part)
+  if (shapes.length === 0) {
+    return {
+      ok: false,
+      error: opts?.part ? `No output for part "${opts.part}"` : 'No viewable (mesh-bearing) shapes to project',
+      infos: execResult.infos,
+    }
+  }
+
+  const outFiles: string[] = []
+  const single = shapes.length === 1
+  for (let i = 0; i < shapes.length; i++) {
+    const { name, shape } = shapes[i]
+    const target = single
+      ? outPath
+      : `${outPath}${outPath.endsWith('/') || outPath.endsWith('\\') ? '' : '_'}${i}_${name}.json`
+    const results = views.map((view) => viewPolylines(shape, view, { system, step }))
+    const failed = results.find((r) => !r.ok)
+    if (failed && !failed.ok) {
+      return { ok: false, error: `Outline failed for "${name}": ${failed.error.message}`, infos: execResult.infos }
+    }
+    writeFileSync(target, JSON.stringify(outlinePayload(filePath, name, results), null, 1), 'utf-8')
+    outFiles.push(target)
+  }
+  return { ok: true, outputFiles: outFiles, infos: execResult.infos }
+}
+
+/**
  * 写出输出文件。
  *
  * 按零件类型分别处理导出：
@@ -1016,7 +1178,7 @@ function writeAssemblyStep(
  * @returns the parsed command, file, and option values (command is null when unusable)
  */
 export function parseArgs(argv: string[]): {
-  command: 'check' | 'run' | 'view' | null
+  command: 'check' | 'run' | 'view' | 'outline' | null
   file?: string
   out?: string
   mode?: ExecutionMode
@@ -1026,14 +1188,17 @@ export function parseArgs(argv: string[]): {
   view?: string
   sheet?: string
   part?: string
+  views?: string
+  step?: string
+  system?: string
   includeHidden?: boolean
   include2D?: boolean
 } {
   const args = argv.slice(2) // skip node + script
   if (args.length === 0) return { command: null }
 
-  const command = args[0] as 'check' | 'run' | 'view' | null
-  if (command !== 'check' && command !== 'run' && command !== 'view') return { command: null }
+  const command = args[0] as 'check' | 'run' | 'view' | 'outline' | null
+  if (command !== 'check' && command !== 'run' && command !== 'view' && command !== 'outline') return { command: null }
 
   let file: string | undefined
   let out: string | undefined
@@ -1044,6 +1209,9 @@ export function parseArgs(argv: string[]): {
   let view: string | undefined
   let sheet: string | undefined
   let part: string | undefined
+  let views: string | undefined
+  let step: string | undefined
+  let system: string | undefined
   let includeHidden: boolean | undefined
   let include2D: boolean | undefined
 
@@ -1068,6 +1236,12 @@ export function parseArgs(argv: string[]): {
       sheet = args[++i]
     } else if (arg === '--part') {
       part = args[++i]
+    } else if (arg === '--views') {
+      views = args[++i]
+    } else if (arg === '--step') {
+      step = args[++i]
+    } else if (arg === '--system') {
+      system = args[++i]
     } else if (arg === '--include-hidden') {
       includeHidden = true
     } else if (arg === '--include-2d') {
@@ -1077,7 +1251,7 @@ export function parseArgs(argv: string[]): {
     }
   }
 
-  return { command, file, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, includeHidden, include2D }
+  return { command, file, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system, includeHidden, include2D }
 }
 
 /**
@@ -1088,22 +1262,26 @@ export function parseArgs(argv: string[]): {
  * @returns the process exit code (0 on success, non-zero on failure)
  */
 export async function cliMain(argv: string[], libs?: Record<string, LibNamespace>): Promise<number> {
-  const { command, file, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, includeHidden, include2D } = parseArgs(argv)
+  const { command, file, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system, includeHidden, include2D } = parseArgs(argv)
 
   if (!command) {
-    process.stderr.write('Usage: faijs-cli <check|run|view> <file.fai.js> [options]\n')
+    process.stderr.write('Usage: faijs-cli <check|run|view|outline> <file.fai.js> [options]\n')
     process.stderr.write('  check <file>              DryRun validation\n')
     process.stderr.write('  run <file> --out <file>   Execute and export STL/STEP\n')
     process.stderr.write('  view <file> --out <svg>   Execute and project view SVG (三视图/等轴测)\n')
-    process.stderr.write('  --mode <auto|brep|mesh>   Execution mode (view 需要 BREP 路径)\n')
+    process.stderr.write('  outline <file> --out <json> Execute and write visible outline polylines (viewPolylines)\n')
+    process.stderr.write('  --mode <auto|brep|mesh>   Execution mode (view/outline 需要 BREP 路径)\n')
     process.stderr.write('  --assets <dir>            Asset directory\n')
     process.stderr.write('  --fonts <dir>             Extra fonts directory\n')
     process.stderr.write('  --project-root <dir>      Project root for relative .fai.js imports\n')
     process.stderr.write('  --include-hidden          (run) also export hidden terminals (keep/keepHidden sources; default off)\n')
     process.stderr.write('  --include-2d              (run) also export 2D-only terminals as STEP (edge/face sets; default off)\n')
-    process.stderr.write('  --part <name>             (view) shape variable to project (default: terminals)\n')
+    process.stderr.write('  --part <name>             (view/outline) shape variable to project (default: terminals)\n')
     process.stderr.write('  --view <dir>              (view) single view: front|back|top|bottom|left|right|iso|"x,y,z" (default front)\n')
     process.stderr.write('  --sheet <a,b,c>           (view) multi-view sheet: front,top,right,iso (mutually exclusive with --view)\n')
+    process.stderr.write('  --views <a,b,c>           (outline) observer views: front,top,right (default front,top,right)\n')
+    process.stderr.write('  --step <mm>               (outline) arc-length sampling step (default 0.1)\n')
+    process.stderr.write('  --system <first-angle|third-angle>  (outline) projection system (default first-angle)\n')
     return 1
   }
 
@@ -1209,6 +1387,52 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
       }
       return 1
     }
+  }
+
+  if (command === 'outline') {
+    if (!out) {
+      process.stderr.write('Error: --out is required for "outline" command\n')
+      return 1
+    }
+    const outPath = resolve(out)
+    const viewList = views
+      ? (views.split(',').map((s) => s.trim()).filter(Boolean) as OrthoView[])
+      : undefined
+    const stepNumber = step === undefined ? undefined : Number(step)
+    if (stepNumber !== undefined && (!Number.isFinite(stepNumber) || stepNumber <= 0)) {
+      process.stderr.write(`Error: --step must be a finite number > 0 (got "${String(step)}")\n`)
+      return 1
+    }
+    const systemSpec = system === 'first-angle' || system === 'third-angle' ? system : undefined
+    if (system !== undefined && systemSpec === undefined) {
+      process.stderr.write(`Error: --system must be first-angle or third-angle (got "${String(system)}")\n`)
+      return 1
+    }
+    const result = await cliOutline(filePath, outPath, {
+      mode,
+      assetsDir,
+      fontsDir,
+      projectRoot,
+      libs,
+      part,
+      views: viewList,
+      step: stepNumber,
+      system: systemSpec,
+    })
+    if (result.ok) {
+      for (const f of result.outputFiles ?? []) {
+        process.stdout.write(`✓ ${filePath} → ${f} (outline json)\n`)
+      }
+      if (result.infos && result.infos.length > 0) {
+        for (const info of result.infos) process.stderr.write(`  ℹ ${info}\n`)
+      }
+      return 0
+    }
+    process.stderr.write(`✗ ${filePath}: ${result.error}\n`)
+    if (result.infos && result.infos.length > 0) {
+      for (const info of result.infos) process.stderr.write(`  ℹ ${info}\n`)
+    }
+    return 1
   }
 
   return 1
