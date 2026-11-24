@@ -779,8 +779,26 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     },
 
     // ── 倒角与圆角 ──
+    /**
+     * 倒角 —— **只能覆盖「整件全部边」，选边倒角在 smlib 下不成立**（已知限制，暂不修）。
+     *
+     * 事实链（详见 docs/plans/2026-11-24-smlib-per-edge-chamfer-tree.md）：
+     * 1. 本仓依赖的 wasm 只有 93 个导出，倒角入口仅 `smw_chamfer_edges(solid, width)`
+     *    （整件全部边）；圆角有 `smw_fillet_edges(solid, edges, radius)`，倒角没有对应物。
+     * 2. SM_API 侧的 `SmApiChamferFillet` 本身就是「全体边自动斜切」语义
+     *    （docs/plans/2026-10-26-smlib-brep-engine-plan.md:144 / :425 早有记录）。
+     * 3. 因此这里的 `edges` 只能被忽略：调用方选 1 条边 → 内核倒全部边，
+     *    **几何与调用方意图不符，而且不会报错**（最坏的一类失败）。
+     *
+     * 谁受影响：mweb（默认 smlib）与小程序（同为 smlib）的「选边倒角」都变成全边倒角。
+     * 为什么先不动：真支持只有两条路 —— ①改 smlib-wasm 的 C++ 桥并重编 wasm（当前环境
+     * 既无 `usd-brep` 源码树也无 emsdk，编译不出来）；②在 TS 侧用
+     * `planarFaces` + `linearSweep` + `cut` 组合出楔形体（只覆盖平/直/凸边）。两条都未排期。
+     *
+     * 动这里之前必须先建门禁：`multi-engine-op-parity` 目前**没有 chamfer 用例**，且它只比
+     * 精确 AABB（单边倒角与全边倒角的 AABB 完全相同）—— 必须补 volume 对拍才能抓住这个差异。
+     */
     chamfer(solid: BrepHandle, _edges: BrepHandle[], distance: number): BrepHandle {
-      // 包壳为全局等宽倒角；edges 集合忽略（旧实现同口径）。
       return track(k.chamferEdges(solid as never, distance)) as unknown as BrepHandle
     },
     chamferDistAngle(_solid: BrepHandle, _edges: BrepHandle[], _distance: number, _angleDeg: number): BrepHandle {

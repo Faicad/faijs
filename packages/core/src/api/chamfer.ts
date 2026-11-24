@@ -270,7 +270,12 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
         faceEvolution = r.faceEvolution
         roleTable = r.roleTable
       } else {
-        // brepkit 裸降级：kernel.chamfer(solid, edges, width)——几何正确，无面演化。
+        // 无原生历史的引擎走裸 kernel.chamfer。两个引擎的语义**并不相同**：
+        // · brepkit：逐边倒角，几何正确，只是缺面演化/roleTable；
+        // · smlib：**不逐边** —— 适配器忽略 edges、只做整件全部边（见
+        //   smlib-kernel/smlibKernel.ts 的 chamfer 注释与
+        //   docs/plans/2026-11-24-smlib-per-edge-chamfer-tree.md）。用户选 1 条边会得到
+        //   全边倒角，而这条路径拿不到任何可判定的信号。属已知限制，暂不修。
         resultSolid = kernel.chamfer(solid, edgeHandles, params.width as number)
         faceEvolution = undefined
         roleTable = undefined
