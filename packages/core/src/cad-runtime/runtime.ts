@@ -129,7 +129,7 @@ export interface CheckResult {
      * （拼错）与 `sm.authorPart`（`@faicad/*` 库调用）——unknown-op 守卫据此判定：
      * 带 `packageName` 的第三方库 op 不在 cad 静态符号表里是正常的，跳过校验。
      */
-    calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean }>
+    calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string }>
   }
 }
 
@@ -2674,6 +2674,9 @@ export class CadRuntime {
             ...(l.namespace !== undefined ? { namespace: l.namespace } : {}),
             ...(l.packageName !== undefined ? { packageName: l.packageName } : {}),
             ...(l.local !== undefined ? { local: l.local } : {}),
+            // 成员方法调用的 receiver（part.addGeneralNote → 'part'）。D11 守卫据此
+            // 跳过实例方法：它们挂在 Shape/对象上，不在 cad 静态符号表里。
+            ...(l.receiver !== undefined ? { receiver: l.receiver } : {}),
           })),
         },
       }

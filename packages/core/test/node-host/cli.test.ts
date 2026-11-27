@@ -142,6 +142,39 @@ describe('cliCheck: dryRun validation', () => {
     expect(result.ok).toBe(true)
   })
 
+  // 2026-11-27：Shape 实例方法挂在 Shape 上，不在 createApiNamespace() 的 cad
+  // 静态符号表里。当前错误值：cliCheck 报 `unknown op: cad.addGeneralNote ...`；
+  // 应有正确值：ok=true（faijs run 本来就能执行这一行）。
+  it('cliCheck accepts Shape instance methods such as part.addGeneralNote', () => {
+    const code = `export default async (cad) => {
+  const part0 = cad.box({ size: 20 })
+  part0.addGeneralNote({ items: [{ text: 'x' }] })
+  return { shape: part0 }
+}`
+    const tmpFile = resolve(TMP_DIR, 'cli-shape-pmi-method.fai.js')
+    writeFileSync(tmpFile, code)
+    const result = cliCheck(tmpFile)
+    expect(result.errors.filter((e) => e.stage === 'symbol')).toEqual([])
+    expect(result.ok).toBe(true)
+  })
+
+  // I6 的数组方法诊断是 receiver 调用，不能随实例方法一起放行：
+  // `pts.push(...)` 必须继续报 "script does not support array method calls"。
+  it('cliCheck still diagnoses array method calls on a receiver', () => {
+    const code = `export default async (cad) => {
+  let pts = [[0, 0, 0]]
+  pts.push([10, 0, 0])
+  return { shape: cad.box({ size: 20 }) }
+}`
+    const tmpFile = resolve(TMP_DIR, 'cli-receiver-array-method.fai.js')
+    writeFileSync(tmpFile, code)
+    const result = cliCheck(tmpFile)
+    expect(result.ok).toBe(false)
+    const sym = result.errors.find((e) => e.stage === 'symbol')
+    expect(sym).toBeDefined()
+    expect(sym!.message).toContain('script does not support array method calls')
+  })
+
   it('cliCheck catches unknown op alongside a known one', () => {
     const code = `export default async (cad) => {
   const s0 = cad.sketch({ geoms: [] })

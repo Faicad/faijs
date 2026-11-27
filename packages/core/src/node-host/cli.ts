@@ -267,7 +267,7 @@ export interface CliCheckResult {
   script?: {
     statements: number
     callees: string[]
-    calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean }>
+    calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string }>
   }
 }
 
@@ -378,10 +378,16 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
     // `sm.xxx is not a function`）。未 import 的野命名空间在 extractMetadata 的
     // security pass 已被拦下（SEC_FREE_IDENT），走不到这里。
     // 本机函数调用（local:true）的 callee 是脚本内定义的函数，同样不查 cad 表。
+    // 成员方法调用（receiver 非空，如 part.addGeneralNote）挂在 Shape/对象实例上，
+    // 不在 cad 静态符号表里：存在性由 `faijs run` 真跑兜底，check 不查。
+    // 例外：数组方法名（pts.push 等）虽也是 receiver 调用，但 I6 的诊断依赖它进入
+    // 下面的 ARRAY_METHOD_NAMES 分支，故保留进 checked。
     // 兼容回退：老调用方/直接构造的 CheckResult 没有 calls 时，退回裸 callees（旧行为）。
-    const calls: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean }> =
+    const calls: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string }> =
       result.script.calls ?? result.script.callees.map((callee) => ({ callee }))
-    const checked = calls.filter((c) => c.packageName === undefined && c.local !== true)
+    const checked = calls.filter((c) =>
+      c.packageName === undefined && c.local !== true
+      && (c.receiver === undefined || ARRAY_METHOD_NAMES.has(c.callee)))
     const unknown = [...new Set(checked.map((c) => c.callee))].filter((n) => !known.has(n))
     for (const name of unknown) {
       // I6（2026-11-14）：把「对数组调方法」与「op 名写错/库未合并」分开归因。
