@@ -10,7 +10,22 @@
  */
 
 export { viewCamera, resolveCamera, type ViewSpec, type StandardView, type IsoView, type AxisPlaneView, type DirectionView } from './view-camera'
-export { projectView, projectViewSvg, type ProjectViewOptions, type ProjectionSvg } from './view-projection'
+export {
+  projectView,
+  projectViewSvg,
+  projectViewPolylines,
+  DEFAULT_VIEW_MARGIN,
+  type ProjectViewOptions,
+  type ProjectionSvg,
+  type ProjectionPolylines,
+  type ProjectViewPolylinesOptions,
+} from './view-projection'
+export {
+  projectPartsPolylines,
+  type ShapeLike,
+  type ProjectionPartView,
+  type ProjectPartsPolylinesOptions,
+} from './view-parts'
 export { projectSheet, type SheetView, type ProjectSheetOptions } from './view-sheet'
 export {
   viewPolylines,

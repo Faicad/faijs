@@ -23,6 +23,13 @@
  *   - brepkit：内核原生 `projectEdges` 直接返回已投影 2D 折线 JSON
  *     `{"visible":[[x,y,…],…],"hidden":[…]}`（每条折线 = 扁平 x,y 点对数组；
  *     y 轴 = x_axis × view，与 occt 输出坐标约定同构），解析后直接序列化。
+ *
+ * 2026-11-27 折线级出口（`docs/plans/native-port/2026-11-27-mobile-drawing-local-design.md`）：
+ * `projectViewPolylines` 暴露同一采样层的**数值折线**（无 SVG / 无 PMI），供端内
+ * Canvas/Skia 直接绘制。`projectPolylinesRaw` 是唯一采样实现，两条出口各自序列化：
+ *   - SVG 出口沿用原 `toFixed(4)` 拼串逻辑 → 产物逐字节不变；
+ *   - 数值出口 `quantize4(v) = Number(v.toFixed(4))` → 「数值折线」与
+ *     「parse(SVG d 串)」精确相等（同一把尺，不是近似）。
  */
 
 import type { Shape } from '../../mesh/types'
@@ -31,6 +38,7 @@ import { getBrepApi } from '../../brep/handle-bridge'
 import type { BrepHandle } from '../../brep/engine/types'
 import { getBackends } from '../../runtime-state'
 import { resolveCamera, type ViewSpec } from './view-camera'
+import type { Point2d, BBox2 } from './outline/types'
 import { buildPmiLayer, type PmiExtent2, type PmiLayerOptions } from './pmi-layer'
 
 /** 投影相机（与 view-camera 输出同构）。 */
@@ -87,6 +95,34 @@ export interface ProjectionSvg {
 }
 
 /**
+ * viewBox 四周留白缺省值（与 `projectViewSvg` 的 margin 缺省同源，单位 = 投影平面单位）。
+ */
+export const DEFAULT_VIEW_MARGIN = 1
+
+/**
+ * 单零件单视图的**数值**投影（无 SVG、无 PMI）。
+ *
+ * 供端内 Canvas / Skia 直接画折线：调用方拿到的就是已经量化的 2D 坐标，
+ * 不需要（也不允许）再解析 SVG `d` 串。
+ */
+export interface ProjectionPolylines {
+  /** 'minX minY w h'（= bbox 外扩 margin；与 `projectViewSvg(..., {pmi:false})` 逐字符相同）。 */
+  readonly viewBox: string
+  /** 线稿包围盒 `[minX, minY, maxX, maxY]`（不含 margin；visible ∪ hidden）。 */
+  readonly bbox: BBox2
+  /** 可见边折线；每条为一个点序列，点 = 量化后的 `[x, y]` 元组。 */
+  readonly visible: Point2d[][]
+  /** 隐藏边折线（同口径）。 */
+  readonly hidden: Point2d[][]
+}
+
+/** `projectViewPolylines` 的可选参数。 */
+export interface ProjectViewPolylinesOptions {
+  /** viewBox 留白；缺省 `DEFAULT_VIEW_MARGIN`。只影响 viewBox，不改折线坐标。 */
+  readonly margin?: number
+}
+
+/**
  * 每条边的 3D 采样点数（occt compound 通道的曲线分段近似；brepkit 原生
  * 通道由内核输出折线，不经本参数）。
  *
@@ -105,7 +141,7 @@ type Vec3 = readonly [number, number, number]
  * 的深度分量≈0）——不是世界坐标。因此 2D 坐标直接取输出的前两分量，不再做
  * dot 二次投影（否则会把垂直信息读丢——垂直在 p.y 而非 p.z）。
  */
-function projectTo2D(p: Vec3, _cam: Camera): [number, number] {
+function projectTo2D(p: Vec3, _cam: Camera): Point2d {
   return [p[0], p[1]]
 }
 
@@ -129,13 +165,14 @@ const COMPOUND_KEYS = [
 ] as const
 
 /**
- * HLR 投影 shape → 可见/隐藏 2D 折线（SVG d 串）。
- * 按引擎 id 静态分派方言通道（见文件头 2026-10-11 注）：
- *   - brepkit → 内核原生折线 JSON 通道；
- *   - 其余（含 occt）→ compound 句柄采样通道（现状）。
+ * HLR 投影 shape → 可见/隐藏 2D 折线（`Point2d[][]`，原始浮点，未量化）。
+ *
+ * **这是唯一的几何采样实现**：SVG 出口与数值出口都消费它的结果，各自序列化，
+ * 保证端内折线与 SVG d 串逐值相等。按引擎 id 静态分派方言通道（见文件头
+ * 2026-10-11 注）：brepkit → 内核原生折线；其余（含 occt）→ compound 句柄采样。
  * 无引擎门禁：分派只选通道，不因内核缺特性报错。
  */
-function projectPolylines(shape: Shape, cam: Camera): { visible: string[]; hidden: string[] } {
+function projectPolylinesRaw(shape: Shape, cam: Camera): { visible: Point2d[][]; hidden: Point2d[][] } {
   const solid = brepOf(shape) as BrepHandle | undefined
   if (solid === undefined) {
     throw new Error(
@@ -145,9 +182,7 @@ function projectPolylines(shape: Shape, cam: Camera): { visible: string[]; hidde
   }
   const api = getBrepApi()
   const engineId = getBackends().config.brepEngineId
-  if (engineId === 'brepkit') {
-    return projectPolylinesNative(api, solid, cam)
-  }
+  if (engineId === 'brepkit') return projectPolylinesNative(api, solid, cam)
   return projectPolylinesCompound(api, solid, cam)
 }
 
@@ -165,20 +200,20 @@ function projectEdgesArgs(cam: Camera) {
 /**
  * brepkit 原生通道：内核 projectEdges 返回 JSON 字符串
  * `{"visible":[[x,y,…],…],"hidden":[…]}`（每条折线 = 扁平 x,y 点对数组，已是
- * 相机平面 2D 坐标），解析后直接转 SVG path d 串。内核返回非法 JSON 属实现
+ * 相机平面 2D 坐标），解析后转成点元组。内核返回非法 JSON 属实现
  * 缺陷，直接抛错暴露（非"缺特性"，不受无门禁基调豁免）。
  */
 function projectPolylinesNative(
   api: ReturnType<typeof getBrepApi>,
   solid: BrepHandle,
   cam: Camera,
-): { visible: string[]; hidden: string[] } {
+): { visible: Point2d[][]; hidden: Point2d[][] } {
   const [origin, direction, xAxis] = projectEdgesArgs(cam)
   const raw = api.projectEdges(solid, origin, direction, xAxis, true, 0.1)
   const parsed = parseNativeProjection(raw)
   return {
-    visible: parsed.visible.map(polylineToPath),
-    hidden: parsed.hidden.map(polylineToPath),
+    visible: parsed.visible.map(flatToPoint2d),
+    hidden: parsed.hidden.map(flatToPoint2d),
   }
 }
 
@@ -197,13 +232,32 @@ function parseNativeProjection(raw: unknown): { visible: number[][]; hidden: num
   return { visible: flat(obj.visible), hidden: flat(obj.hidden) }
 }
 
-/** 扁平 x,y 点对数组 → SVG path d 串（M + L 序列）。 */
-function polylineToPath(poly: number[]): string {
-  let d = `M ${poly[0].toFixed(4)} ${poly[1].toFixed(4)}`
-  for (let i = 2; i + 1 < poly.length; i += 2) {
-    d += ` L ${poly[i].toFixed(4)} ${poly[i + 1].toFixed(4)}`
-  }
-  return d
+/** 扁平 x,y 点对数组 → `Point2d[]`（不量化；量化统一在数值出口做）。 */
+function flatToPoint2d(poly: number[]): Point2d[] {
+  const pts: Point2d[] = []
+  for (let i = 0; i + 1 < poly.length; i += 2) pts.push([poly[i]!, poly[i + 1]!])
+  return pts
+}
+
+/** 统一量化口径：`Number(v.toFixed(4))`。数值折线与 SVG d 串解析共用一把尺。 */
+function quantize4(v: number): number {
+  return Number(v.toFixed(4))
+}
+
+/** 一条折线的量化（逐点；点的顺序与数量不变）。 */
+function quantizePolyline(poly: readonly Point2d[]): Point2d[] {
+  return poly.map(([x, y]) => [quantize4(x), quantize4(y)] as Point2d)
+}
+
+/** SVG 出口：原始浮点折线 → d 串（`M x y L x y …`，拼串逻辑与原实现逐字符一致）。 */
+function polylinesToPaths(polys: readonly Point2d[][]): string[] {
+  return polys.map((poly) => {
+    let d = `M ${poly[0][0].toFixed(4)} ${poly[0][1].toFixed(4)}`
+    for (let i = 1; i < poly.length; i += 1) {
+      d += ` L ${poly[i][0].toFixed(4)} ${poly[i][1].toFixed(4)}`
+    }
+    return d
+  })
 }
 
 /**
@@ -215,11 +269,11 @@ function projectPolylinesCompound(
   api: ReturnType<typeof getBrepApi>,
   solid: BrepHandle,
   cam: Camera,
-): { visible: string[]; hidden: string[] } {
+): { visible: Point2d[][]; hidden: Point2d[][] } {
   const [origin, direction, xAxis] = projectEdgesArgs(cam)
   const r = api.projectEdges(solid, origin, direction, xAxis, true, 0.1) as ProjectEdgesResult
 
-  const out: { visible: string[]; hidden: string[] } = { visible: [], hidden: [] }
+  const out: { visible: Point2d[][]; hidden: Point2d[][] } = { visible: [], hidden: [] }
   const toHandle = (id: number): BrepHandle => id as BrepHandle
   try {
     for (const [key, group] of COMPOUND_KEYS) {
@@ -227,8 +281,8 @@ function projectPolylinesCompound(
       if (typeof compoundId !== 'number' || compoundId === 0) continue
       const edges = api.getSubShapes(toHandle(compoundId), 'edge')
       for (const edge of edges) {
-        const d = edgeToPath(api, edge, cam)
-        if (d !== null) out[group].push(d)
+        const poly = edgeToPolyline(api, edge, cam)
+        if (poly !== null) out[group].push(poly)
       }
       // 释放 compound slot（幂等）
       try {
@@ -243,8 +297,8 @@ function projectPolylinesCompound(
   return out
 }
 
-/** 单条边 → SVG path d 串（3D 曲线采样折线投影到相机平面）。 */
-function edgeToPath(api: ReturnType<typeof getBrepApi>, edge: BrepHandle, cam: Camera): string | null {
+/** 单条边 → 采样折线（3D 曲线采样投影到相机平面）；退化边返回 null。 */
+function edgeToPolyline(api: ReturnType<typeof getBrepApi>, edge: BrepHandle, cam: Camera): Point2d[] | null {
   let cp
   try {
     cp = api.curveParameters(edge)
@@ -253,18 +307,14 @@ function edgeToPath(api: ReturnType<typeof getBrepApi>, edge: BrepHandle, cam: C
   }
   const { first, last } = cp
   const span = last - first
-  const pts: [number, number][] = []
+  const pts: Point2d[] = []
   for (let i = 0; i < EDGE_SAMPLES; i += 1) {
     const t = first + (span * i) / (EDGE_SAMPLES - 1)
     const p = api.curvePointAtParam(edge, t)
     pts.push(projectTo2D([p.x, p.y, p.z], cam))
   }
   if (pts.length < 2) return null
-  let d = `M ${pts[0][0].toFixed(4)} ${pts[0][1].toFixed(4)}`
-  for (let i = 1; i < pts.length; i += 1) {
-    d += ` L ${pts[i][0].toFixed(4)} ${pts[i][1].toFixed(4)}`
-  }
-  return d
+  return pts
 }
 
 /** 解析 'minX minY w h' 为数值数组。 */
@@ -274,7 +324,7 @@ function parseViewBox(vb: string): [number, number, number, number] | undefined 
   return [parts[0], parts[1], parts[2], parts[3]]
 }
 
-/** 折线点集 bbox → 数值包围盒（统一坐标系；不含 margin）。 */
+/** 折线 d 串集 bbox → 数值包围盒（统一坐标系；不含 margin）。SVG 出口沿用原逻辑。 */
 function extentOfPaths(paths: string[]): PmiExtent2 | undefined {
   let minX = Infinity
   let minY = Infinity
@@ -296,10 +346,60 @@ function extentOfPaths(paths: string[]): PmiExtent2 | undefined {
   return { minX, minY, maxX, maxY }
 }
 
+/** 量化后的折线点集 bbox → 数值包围盒。数值出口用（与 d 串解析同为 4dp，逐值一致）。 */
+function extentOfPolylines(polys: readonly Point2d[][]): PmiExtent2 | undefined {
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const poly of polys) {
+    for (const [x, y] of poly) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+      minX = Math.min(minX, x)
+      minY = Math.min(minY, y)
+      maxX = Math.max(maxX, x)
+      maxY = Math.max(maxY, y)
+    }
+  }
+  if (!Number.isFinite(minX)) return undefined
+  return { minX, minY, maxX, maxY }
+}
+
 /** 折线点集 bbox → viewBox（统一坐标系；margin 再外扩）。 */
 function viewBoxOfExtent(e: PmiExtent2 | undefined, margin: number): string {
   if (e === undefined) return '0 0 0 0' // 空投影（如空 shape）
   return `${e.minX - margin} ${e.minY - margin} ${e.maxX - e.minX + 2 * margin} ${e.maxY - e.minY + 2 * margin}`
+}
+
+/**
+ * 单视图**数值**投影：必须 BREP（mesh-only → E_BREP_ONLY_INPUT，文本与 projectViewSvg 相同）。
+ * 空投影（无任何折线）→ E_PROJECTION_EMPTY_VIEW（不返回 '0 0 0 0' 让下游 fit 炸在别处）。
+ *
+ * 不接 `pmi`：PMI 是 SVG 图层的职责；不静默忽略——签名里就没有该参数。
+ * @returns 数值投影（viewBox / bbox / 可见与隐藏折线），折线点为 4dp 量化后的 [x,y] 元组。
+ * @param shape - 待投影的 faijs Shape（必须带 BREP 槽；mesh-only 抛 E_BREP_ONLY_INPUT）。
+ * @param view - 视图规格（标准视图 / iso / 轴对平面 / 方向对象）。
+ * @param opts - viewBox 留白选项（缺省 margin=1，只影响 viewBox 不改折线）。
+ */
+export function projectViewPolylines(
+  shape: Shape,
+  view: ViewSpec,
+  opts: ProjectViewPolylinesOptions = {},
+): ProjectionPolylines {
+  const margin = opts.margin ?? DEFAULT_VIEW_MARGIN
+  const cam = resolveCamera(view) as unknown as Camera
+  const raw = projectPolylinesRaw(shape, cam)
+  // 退化过滤阈值不变：少于 2 点的折线丢弃（brepkit 通道原 length >= 4 判据在 parseNativeProjection 中）。
+  const visible = raw.visible.map(quantizePolyline).filter((p) => p.length >= 2)
+  const hidden = raw.hidden.map(quantizePolyline).filter((p) => p.length >= 2)
+  const extent = extentOfPolylines([...visible, ...hidden])
+  if (extent === undefined) {
+    throw new Error(
+      '[faijs/view-projection] E_PROJECTION_EMPTY_VIEW: projection produced no visible or hidden polyline',
+    )
+  }
+  const bbox: BBox2 = [extent.minX, extent.minY, extent.maxX, extent.maxY]
+  return { viewBox: viewBoxOfExtent(extent, margin), bbox, visible, hidden }
 }
 
 /** 视图 → 文档内唯一后缀（多视图图纸里区分各自的 PMI 图层 id）。 */
@@ -319,8 +419,10 @@ function viewKeyOf(view: ViewSpec): string {
  */
 export function projectViewSvg(shape: Shape, view: ViewSpec, opts: ProjectViewOptions = {}): ProjectionSvg {
   const cam = resolveCamera(view) as unknown as Camera
-  const { visible: visiblePaths, hidden: hiddenPaths } = projectPolylines(shape, cam)
-  const margin = opts.margin ?? 1
+  const raw = projectPolylinesRaw(shape, cam)
+  const visiblePaths = polylinesToPaths(raw.visible)
+  const hiddenPaths = polylinesToPaths(raw.hidden)
+  const margin = opts.margin ?? DEFAULT_VIEW_MARGIN
   const partExtent = extentOfPaths([...visiblePaths, ...hiddenPaths])
 
   // PMI 图层：锚点用与线稿同一个相机投影（坐标系等价性见 pmi-layer.ts 文件头）
@@ -403,7 +505,7 @@ export function projectViewSvg(shape: Shape, view: ViewSpec, opts: ProjectViewOp
  * const svg = cad.projectView(part0, 'front')
  * const svg = cad.projectView(part0, 'iso', { strokeWidth: 1, dash: '4,4', hiddenOpacity: 0.6 })
  * const svg = cad.projectView(part0, 'front', { pmi: { fontSize: 9, showHiddenTargets: false } })
-  */
+ */
 export function projectView(shape: Shape, view: ViewSpec, opts?: ProjectViewOptions): string {
   return projectViewSvg(shape, view, opts).svg
 }
