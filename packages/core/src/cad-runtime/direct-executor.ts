@@ -1827,6 +1827,18 @@ export class DirectExecutor {
       }
       let init = d.init
       if (init?.type === 'AwaitExpression') init = init.argument
+      // 2026-11-30：解构只接受 <ns>.<op>(...) / 本机函数调用（与 metadata-extractor
+      // classifyOpCall 的 gate 对齐）。emitCall 放宽了非裸名 receiver 后，这里若不
+      // gate，`const { a } = Array.from(x).concat(...)` 会执行面过、check 面拒，
+      // 形成接受面反向分叉。
+      const initCallee = init?.type === 'CallExpression' ? init.callee : undefined
+      const isSimpleCallee = !!initCallee && (
+        (initCallee.type === 'MemberExpression' && initCallee.object?.type === 'Identifier' && initCallee.property?.type === 'Identifier') ||
+        initCallee.type === 'Identifier'
+      )
+      if (!isSimpleCallee) {
+        throw new ParseError('destructuring is only allowed for <ns>.<op>(...) or local function calls', dLine, 'E_STATEMENT')
+      }
       const call = this.emitCall(init, code, declared, dLine)
       const writes = binds.map((b) => `__ctx.${b} = ${b}`)
       const pair = keys.map((k, i) => `${k}: ${binds[i]}`).join(', ')
@@ -1937,6 +1949,18 @@ export class DirectExecutor {
         // 本机函数尚未在 declared（append 前缀场景由调用方校验）→ 仍按 ctx 函数调用
         head = `await __ctx.${callee.name}`
       }
+    } else if (callee?.type === 'MemberExpression' && !callee.computed && callee.property?.type === 'Identifier') {
+      // 2026-11-30：非裸名 receiver 的成员调用（`Array.from(x).concat(y)`、
+      // `[a, b].map(f)`、`cad.box(x).faces()`）此前在此被拒（E_STATEMENT），
+      // 而 InterpBackend 的 evalCall 本就按任意 receiver 递归求值（eval-expr.ts），
+      // vm 变换管线是唯一拒绝点。此分支把 vm 拉平到 interp 既有语义：
+      // 递归发射 receiver 表达式（transformArg 内部解析嵌套 ns 调用与 ctx 引用），
+      // 再对求值结果调用方法。写回不适用——writebackTarget 对非裸名 receiver
+      // 返回 undefined（无候选），interp 侧经 unit.writes 镜像同一判定，
+      // 双后端可观察行为保持一致。computed 成员（`x[k](...)`）仍拒绝。
+      const recv = this.transformArg(callee.object, code, declared, lineNo)
+      const args = this.emitCallArgs(callNode, code, declared, lineNo)
+      return `await (${recv}).${callee.property.name}(${args.join(', ')})`
     } else {
       throw new ParseError('expected <ns>.<op>(...) or local function call', lineNo, 'E_STATEMENT')
     }

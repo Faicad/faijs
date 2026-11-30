@@ -2330,6 +2330,21 @@ function classifyExpression(
     throw new ParseError(`function "${fnName}" does not exist in this script`, line, 'E_REFERENCE')
   }
 
+  // 2026-11-30：非裸名 receiver 的成员裸调用（`getCache().clear()`、
+  // `Array.from(xs).push(9)`）——side-effect 语句：方法可能改写 receiver 内部
+  // 状态（与裸名 receiver 的 `part0.addNote(...)` 同类），返回值丢弃、无写回。
+  // 不产生 StatementSummary（receiver 非符号、无 callee 可分类——与 keep 声明
+  // 同例）。receiver/实参经 collectExprIdentifiers 引用预检（未知标识符
+  // E_REFERENCE；looseVars 时 lenient），与执行面 emitCall 的 receiver 放宽对齐。
+  if (expr?.type === 'CallExpression' && expr.callee?.type === 'MemberExpression' &&
+    !expr.callee.computed && expr.callee.property?.type === 'Identifier' &&
+    expr.callee.object?.type !== 'Identifier') {
+    const params = new Set<string>()
+    const refs = new Set<string>()
+    collectExprIdentifiers(expr, vctx.symbols, line, params, refs, vctx.looseVars ? { lenient: true } : undefined)
+    return
+  }
+
   throw new ParseError(
     `bare expression statements not allowed; use 'const part0 = cad.op(...)' instead`,
     line,
