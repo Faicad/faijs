@@ -929,7 +929,7 @@ function round6(n: number): number {
 /**
  * 组装 outline JSON（一份 = 一个 shape 的若干视图）。
  *
- * 契约（与工程图侧 `docs/plans/2026-23-view-outline-ink-compare-image-side.md` §2.4 同源）：
+ * 契约：
  * `docVersion` / `kind` / `source` / `part` / `views[]`；每个视图给足坐标域信息
  * （`faijsView` 是实际投影名、`uAxis`/`vAxis` 是投影平面基、`bboxMm` 是采样点包围盒）。
  */

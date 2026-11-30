@@ -1,7 +1,6 @@
 /**
  * view-parts — 多零件多视图数值投影（projectPartsPolylines）契约测试
  *
- * 方案：docs/plans/native-port/2026-11-27-mobile-drawing-local-design.md §4.4
  * 对齐 gateway project-sheet.ts：容器展开 + 引用去重 + 折线拼接 + viewBox 并集一次 margin；
  * 零回退（mesh-only / 空容器整体抛错）。
  *
@@ -11,7 +10,7 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../../src/cad-runtime/ports'
 import { initOcctWasm } from '../../../src/occt-kernel/occtKernel'
-import { projectPartsPolylines, type ShapeLike } from '../../../src/api/view/view-parts'
+import { projectPartsPolylines } from '../../../src/api/view/view-parts'
 import { projectViewPolylines } from '../../../src/api/view/view-projection'
 import { compound, solid } from '../../../src/shape'
 import type { Shape } from '../../../src/mesh/types'
@@ -59,7 +58,7 @@ describe('projectPartsPolylines：多零件拼接契约', () => {
   it('容器展开 + 引用去重：makeCompound([a, b, a]) 只投两次', async () => {
     const a = await shapeOf('let ca = cad.box(6, 6, 6, { centered: true })', 'ca')
     const b = await shapeOf('let cb = cad.box(7, 7, 7, { centered: true })', 'cb')
-    const c = compound([a, b, a] as ShapeLike[])
+    const c = compound([a, b, a])
     const merged = projectPartsPolylines([c], ['front'])
     const direct = projectPartsPolylines([a, b], ['front'])
     expect(merged[0]!.visible.length).toBe(direct[0]!.visible.length)
@@ -68,7 +67,7 @@ describe('projectPartsPolylines：多零件拼接契约', () => {
   })
 
   it('展开后为空 → 抛错（no projectable part）', async () => {
-    const c = compound([] as ShapeLike[])
+    const c = compound([])
     expect(() => projectPartsPolylines([c], ['front'])).toThrow(/no projectable part/)
     expect(() => projectPartsPolylines([], ['front'])).toThrow(/no projectable part/)
   })

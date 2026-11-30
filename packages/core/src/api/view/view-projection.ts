@@ -24,7 +24,7 @@
  *     `{"visible":[[x,y,…],…],"hidden":[…]}`（每条折线 = 扁平 x,y 点对数组；
  *     y 轴 = x_axis × view，与 occt 输出坐标约定同构），解析后直接序列化。
  *
- * 2026-11-27 折线级出口（`docs/plans/native-port/2026-11-27-mobile-drawing-local-design.md`）：
+ * 2026-11-27 折线级出口：
  * `projectViewPolylines` 暴露同一采样层的**数值折线**（无 SVG / 无 PMI），供端内
  * Canvas/Skia 直接绘制。`projectPolylinesRaw` 是唯一采样实现，两条出口各自序列化：
  *   - SVG 出口沿用原 `toFixed(4)` 拼串逻辑 → 产物逐字节不变；

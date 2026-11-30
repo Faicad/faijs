@@ -1,7 +1,6 @@
 /**
  * view-polylines — 数值投影 API（projectViewPolylines）契约测试
  *
- * 方案：docs/plans/native-port/2026-11-27-mobile-drawing-local-design.md §4.4
  * 核心不变量：数值折线 == parse(SVG d 串) **精确相等**（同一量化口径 4dp）；
  * SVG 快照零改动（本文件不碰 projectViewSvg 的既有断言）。
  *
