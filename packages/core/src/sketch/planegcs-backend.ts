@@ -32,6 +32,18 @@ export interface PlanegcsSolverOptions {
 }
 
 /**
+ * Filename stand-in for the `wasmBytes` / `wasmLoaderPath` modes.
+ *
+ * Emscripten evaluates its `locateFile` hook at module-initialization time even
+ * when `wasmBinary` is provided. With no hook it falls back to
+ * `new URL('planegcs.wasm', import.meta.url)` — fine for ESM, but **not** for an
+ * `iife` bundle (Android Javet): `import.meta` is empty and `URL` may not exist,
+ * so the solver could not even construct. A constant name keeps the fallback
+ * expression off the hot path; the binary still comes from `wasmBinary`.
+ */
+const WASM_FILE_NAME = 'planegcs.wasm';
+
+/**
  * Placeholder `wasmBinary` for {@link PlanegcsSolverOptions.wasmLoaderPath}.
  *
  * The emscripten glue only takes its "use the bytes I was handed" branch when
@@ -42,6 +54,38 @@ export interface PlanegcsSolverOptions {
  * array is the honest stand-in: it asserts "there is nothing here to fetch".
  */
 const PLATFORM_LOADER_WASM_BINARY = new Uint8Array(0);
+
+/**
+ * Emscripten module arguments for one wasm source.
+ *
+ * Split out of {@link createPlanegcsSolver} so the "exactly one source, and the
+ * module never guesses" contract is testable without instantiating wasm.
+ *
+ * @param options - host-declared wasm source (validated here).
+ * @returns arguments handed to `init_planegcs_module`.
+ * @throws when no source, or more than one source, is supplied.
+ */
+export function planegcsModuleArgs(options: PlanegcsSolverOptions): Record<string, unknown> {
+  const { wasmPath, wasmBytes, wasmLoaderPath } = options;
+  const given = [wasmPath, wasmBytes, wasmLoaderPath].filter((v) => v !== undefined);
+  if (given.length === 0) {
+    throw new Error('E_SKETCHC_NO_WASM: createPlanegcsSolver needs wasmPath, wasmBytes or wasmLoaderPath');
+  }
+  if (given.length > 1) {
+    throw new Error(
+      'E_SKETCHC_BAD_WASM: createPlanegcsSolver takes exactly one wasm source (wasmPath / wasmBytes / wasmLoaderPath)',
+    );
+  }
+  if (wasmLoaderPath !== undefined) {
+    return { wasmBinary: PLATFORM_LOADER_WASM_BINARY, locateFile: () => wasmLoaderPath };
+  }
+  if (wasmBytes !== undefined) {
+    // Bytes must go through emscripten's `wasmBinary`: `make_gcs_wrapper()` routes
+    // its argument to `locateFile`, which only accepts a path/URL string.
+    return { wasmBinary: toUint8Array(wasmBytes), locateFile: () => WASM_FILE_NAME };
+  }
+  return { locateFile: () => wasmPath as string };
+}
 
 /**
  * Initialize the planegcs emscripten module and wrap it as a `GcsWrapper`.
@@ -79,30 +123,7 @@ async function initGcsWrapper(
  * @throws when no source, or more than one source, is supplied.
  */
 export async function createPlanegcsSolver(options: PlanegcsSolverOptions): Promise<SketchSolver> {
-  const { wasmPath, wasmBytes, wasmLoaderPath } = options;
-  const given = [wasmPath, wasmBytes, wasmLoaderPath].filter((v) => v !== undefined);
-  if (given.length === 0) {
-    throw new Error('E_SKETCHC_NO_WASM: createPlanegcsSolver needs wasmPath, wasmBytes or wasmLoaderPath');
-  }
-  if (given.length > 1) {
-    throw new Error(
-      'E_SKETCHC_BAD_WASM: createPlanegcsSolver takes exactly one wasm source (wasmPath / wasmBytes / wasmLoaderPath)',
-    );
-  }
-  if (wasmLoaderPath !== undefined) {
-    const { wrapper, algorithm } = await initGcsWrapper({
-      wasmBinary: PLATFORM_LOADER_WASM_BINARY,
-      locateFile: () => wasmLoaderPath,
-    });
-    return new PlanegcsSolver(wrapper, algorithm);
-  }
-  if (wasmBytes !== undefined) {
-    // Bytes must go through emscripten's `wasmBinary`: `make_gcs_wrapper()` routes
-    // its argument to `locateFile`, which only accepts a path/URL string.
-    const { wrapper, algorithm } = await initGcsWrapper({ wasmBinary: toUint8Array(wasmBytes) });
-    return new PlanegcsSolver(wrapper, algorithm);
-  }
-  const { wrapper, algorithm } = await initGcsWrapper({ locateFile: () => wasmPath as string });
+  const { wrapper, algorithm } = await initGcsWrapper(planegcsModuleArgs(options));
   return new PlanegcsSolver(wrapper, algorithm);
 }
 

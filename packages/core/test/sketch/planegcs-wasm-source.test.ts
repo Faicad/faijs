@@ -21,7 +21,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createPlanegcsSolver } from '../../src/sketch/planegcs-backend.js'
+import { createPlanegcsSolver, planegcsModuleArgs } from '../../src/sketch/planegcs-backend.js'
 import { createNodePlanegcsSolver, planegcsWasmPath } from '../../src/sketch/node.js'
 import { solveSketch } from '../../src/sketch/solve.js'
 import type { SketchConstraint, SketchGeom } from '../../src/sketch/canonical.js'
@@ -68,6 +68,27 @@ async function assertSquareSolved(solver: SketchSolver): Promise<void> {
   expect(Math.hypot(top!.x2 - left!.x1, top!.y2 - left!.y1)).toBeCloseTo(0, 9)
   expect(Math.hypot(left!.x2 - bottom!.x1, left!.y2 - bottom!.y1)).toBeCloseTo(0, 9)
 }
+
+describe('planegcsModuleArgs — emscripten args never guess a path', () => {
+  it('wasmBytes mode passes the bytes plus a constant locateFile name', () => {
+    const bytes = new Uint8Array(readFileSync(planegcsWasmPath()))
+    const args = planegcsModuleArgs({ wasmBytes: bytes })
+    expect(args.wasmBinary).toBeInstanceOf(Uint8Array)
+    // 关键：iife 宿主（Android Javet）里 `import.meta` 为空、`URL` 不一定存在。
+    // 不给 locateFile 时 emscripten 会在模块初始化阶段求值
+    // `new URL('planegcs.wasm', import.meta.url)` → ReferenceError，求解器建不出来。
+    expect(typeof args.locateFile).toBe('function')
+    expect((args.locateFile as () => string)()).toBe('planegcs.wasm')
+  })
+
+  it('wasmPath mode returns the host path verbatim; wasmLoaderPath returns the package path', () => {
+    const wasmPath = planegcsWasmPath()
+    expect((planegcsModuleArgs({ wasmPath }).locateFile as () => string)()).toBe(wasmPath)
+    expect((planegcsModuleArgs({ wasmLoaderPath: '/wasm/planegcs.wasm.br' }).locateFile as () => string)()).toBe(
+      '/wasm/planegcs.wasm.br',
+    )
+  })
+})
 
 describe('createPlanegcsSolver — wasm source modes', () => {
   it('rejects a missing source and a multi-source call (no implicit precedence)', async () => {
