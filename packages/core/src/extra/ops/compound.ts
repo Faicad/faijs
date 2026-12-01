@@ -173,13 +173,19 @@ function solveTransforms(members: Shape[], behavior: AssemblyBehavior): Assembly
  * 都通过类型检查），运行时归一化收敛在单一真源——direct / vm / interp 任何执行后端
  * 最终都调本 op 函数。
  */
-export type GroupCallArgs = GroupParams | Shape | CompoundShape
+export type GroupCallArgs = GroupParams | Shape | CompoundShape | readonly (Shape | CompoundShape)[]
 
 function normalizeGroupCall(
   first: GroupCallArgs | undefined,
   more: Shape[],
 ): { params: GroupParams; members: Shape[] } {
   if (more.length === 0 && first === undefined) return { params: {}, members: [] }
+  // 数组形态：`cad.group([a, b])` —— 手写 .fai.js 的直觉写法（与 `{ members }`
+  // 形态同义）。没有这条，数组会被当成 options 对象，members 取成 undefined →
+  // 产出空组（组节点无成员名，宿主按"真组"判据会把它滤掉，场景树里直接消失）。
+  if (more.length === 0 && Array.isArray(first)) {
+    return { params: {}, members: first as Shape[] }
+  }
   if (
     more.length === 0 &&
     typeof first === 'object' &&

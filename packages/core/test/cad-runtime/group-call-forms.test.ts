@@ -72,6 +72,29 @@ describe('cad.group 双调用形态（mesh 模式）', () => {
     expect(positional.result.outputs.get(asPartName('b'))).toBeDefined()
   })
 
+  it('数组形态 cad.group([a, b]) 与位置参数结构面等价（此前被当成 options → 空组）', async () => {
+    const arrayForm = await run('mesh', [
+      'const a = cad.box(10, 10, 10, { centered: true })',
+      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const g = cad.group([a, b])',
+    ].join('\n'))
+    const positional = await run('mesh', [
+      'const a = cad.box(10, 10, 10, { centered: true })',
+      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const g = cad.group(a, b)',
+    ].join('\n'))
+    expect(structureOf(arrayForm.result)).toEqual(structureOf(positional.result))
+    expect(arrayForm.result.compounds?.get(asPartName('g'))).toEqual([
+      asPartName('a'),
+      asPartName('b'),
+    ])
+    // 空数组 = 显式空组（与 cad.group() 同口径，不是"把数组当 options"）
+    const emptyArray = await run('mesh', [
+      'const g = cad.group([])',
+    ].join('\n'))
+    expect(emptyArray.result.compounds?.get(asPartName('g'))).toEqual([])
+  })
+
   it('位置参数 + setName → compoundNames 携带显示名（与对象形态同口径）', async () => {
     const code = [
       'const a = cad.box(10, 10, 10, { centered: true })',
