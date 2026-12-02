@@ -89,11 +89,11 @@ part0 = cad.fillet(part0, { edges: [cad.edgeRef(part0, 1)], radius: 2 })
 let a = cad.box(40, 40, 20)
 a.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(a, 5) })
 let b = cad.box(20, 20, 40)
-b.addSurfaceFinish({ target: cad.faceRef(b, 5), parameter: 'Ra', value: 3.2 })
+b.addLocalSurfaceTexture({ target: cad.faceRef(b, 5), profile: 'R', parameter: 'Ra', value: 3.2 })
 let c = cad.union(a, b)
 `)
     expect(r.failedAt).toBeUndefined()
-    expect(kindsOf(pmiOfPart(r, 'c')).sort()).toEqual(['datum', 'surfaceFinish'])
+    expect(kindsOf(pmiOfPart(r, 'c')).sort()).toEqual(['datum', 'localSurfaceTexture'])
   })
 
   it('链式多 op（translate → fillet → union）之后全在', async () => {

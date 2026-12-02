@@ -47,7 +47,7 @@ const NAMED_VIEW_TO_AXIS: Readonly<Record<string, string>> = {
 /**
  * 按语义选择器定位一张面并返回它的 `FaceTopoRef`。
  *
- * 结果可直接作为 `addDatum` / `addGdt` / `addSurfaceFinish` /
+ * 结果可直接作为 `addDatum` / `addGdt` / `addLocalSurfaceTexture` /
  * `addDimension` 的 `target(s)`，PMI 数据模型仍是纯 `TopoRef`，
  * 解析发生在**参数层**而不是执行后回填数据层。
  *

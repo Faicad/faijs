@@ -208,23 +208,27 @@ function mapStepDimensionType(stepType: string): PmiDimension['dimType'] {
   return map[stepType] ?? 'linear'
 }
 
-/** Map STEP AP242 GD&T type string to PmiGdtType. */
+/** Map STEP AP242 GD&T type string to PmiGdtType (ISO/GB normative names). */
 function mapStepGdtType(stepType: string): PmiGdt['gdtType'] {
   const map: Record<string, PmiGdt['gdtType']> = {
     'straightness': 'straightness',
     'flatness': 'flatness',
-    'circularity': 'circularity',
+    'roundness': 'roundness',
+    'circularity': 'roundness',          // ASME spelling → normative
     'cylindricity': 'cylindricity',
+    'lineProfile': 'lineProfile',
+    'profileLine': 'lineProfile',        // ASME spelling → normative
+    'surfaceProfile': 'surfaceProfile',
+    'profileSurface': 'surfaceProfile',  // ASME spelling → normative
     'parallelism': 'parallelism',
     'perpendicularity': 'perpendicularity',
     'angularity': 'angularity',
     'position': 'position',
-    'concentricity': 'concentricity',
+    'coaxiality': 'coaxiality',
+    'concentricity': 'coaxiality',       // ASME spelling → normative
     'symmetry': 'symmetry',
     'circularRunout': 'circularRunout',
     'totalRunout': 'totalRunout',
-    'profileLine': 'profileLine',
-    'profileSurface': 'profileSurface',
   }
   return map[stepType] ?? 'flatness'
 }

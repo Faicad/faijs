@@ -264,10 +264,15 @@ export function writePmiToXCAF(
         writeDatum(d, item, faceLabelMap)
         written++
         break
-      case 'surfaceFinish':
-        // Surface finish → write as UDA (user defined attribute) or skip.
-        // AP242 has `SURFACE_TEXTURE` entity but occt-wasm doesn't expose it yet.
-        // Silently skip for now; data preserved in PmiSet.
+      case 'generalSurfaceTexture':
+      case 'localSurfaceTexture':
+        // Surface texture → AP242 has a SURFACE_TEXTURE entity, but occt-wasm
+        // does not expose a binding yet. Skip explicitly; both kinds stay in
+        // the PmiSet and reach 3MF metadata through the mesh chain.
+        break
+      case 'featureDesignation':
+        // Structural-element designations have no AP242 PMI entity in occt-wasm.
+        // Skip explicitly; data preserved in PmiSet.
         break
       case 'localNote':
         // Local notes → write as UDA or skip. Not a standard AP242 PMI entity.
@@ -281,8 +286,8 @@ export function writePmiToXCAF(
         // Tapped-hole callouts (M6-6H / pilot hole) have no AP242 PMI entity in
         // occt-wasm (design doc §1.2 #5: no thread_aspect / setThreadAspect API).
         // Silently skip; the PmiThreadHole stays in PmiSet and reaches 3MF
-        // metadata via the mesh chain. Explicit branch so this switch covers all
-        // seven PmiItemKind values — a new kind must not disappear silently.
+        // metadata via the mesh chain. Explicit branch so this switch covers
+        // every PmiItemKind value — a new kind must not disappear silently.
         break
     }
   }

@@ -2,7 +2,7 @@
  * PMI Shape methods tests.
  *
  * Verifies that:
- * 1. attachPmiMethods mounts all 7 methods on Shape instances.
+ * 1. attachPmiMethods mounts every PMI method on Shape instances.
  * 2. add* methods are chainable and produce correct PmiSet.
  * 3. getPmi returns the accumulated PmiSet.
  * 4. clearPmi empties the PMI set.
@@ -37,15 +37,21 @@ describe('PMI Shape methods', () => {
     // so we rely on each test creating fresh shapes.
   })
 
-  it('attachPmiMethods mounts all 7 methods', () => {
+  it('attachPmiMethods mounts every PMI method', () => {
     const s = makeShape()
     expect(typeof s.addDimension).toBe('function')
     expect(typeof s.addGdt).toBe('function')
     expect(typeof s.addDatum).toBe('function')
-    expect(typeof s.addSurfaceFinish).toBe('function')
+    expect(typeof s.addGeneralSurfaceTexture).toBe('function')
+    expect(typeof s.addLocalSurfaceTexture).toBe('function')
+    expect(typeof s.addFeatureDesignation).toBe('function')
     expect(typeof s.addLocalNote).toBe('function')
+    expect(typeof s.addGeneralNote).toBe('function')
+    expect(typeof s.addThreadHole).toBe('function')
     expect(typeof s.getPmi).toBe('function')
     expect(typeof s.clearPmi).toBe('function')
+    // Legacy write API is gone.
+    expect((s as { addSurfaceFinish?: unknown }).addSurfaceFinish).toBeUndefined()
   })
 
   it('addDimension is chainable and adds to pmi', () => {
@@ -67,13 +73,16 @@ describe('PMI Shape methods', () => {
     s.addDimension({ dimType: 'linear', targets: [faceRef] })
     s.addGdt({ gdtType: 'flatness', target: faceRef, tolerance: 0.02 })
     s.addDatum({ identifier: 'A', datumType: 'datumPlane', target: faceRef })
-    s.addSurfaceFinish({ target: faceRef, parameter: 'Ra', value: 1.6 })
+    s.addGeneralSurfaceTexture({ profile: 'R', parameter: 'Ra', value: 6.3 })
+    s.addLocalSurfaceTexture({ target: faceRef, profile: 'R', parameter: 'Ra', value: 1.6 })
+    s.addFeatureDesignation({ featureType: 'centerHole', text: '2-B3.15/10' })
     s.addGeneralNote({ items: [{ text: 'test note' }] })
 
     const pmi = s.getPmi()
-    expect(pmi.items).toHaveLength(5)
+    expect(pmi.items).toHaveLength(7)
     expect(pmi.items.map((i) => i.kind)).toEqual([
-      'dimension', 'gdt', 'datum', 'surfaceFinish', 'generalNote',
+      'dimension', 'gdt', 'datum', 'generalSurfaceTexture',
+      'localSurfaceTexture', 'featureDesignation', 'generalNote',
     ])
   })
 

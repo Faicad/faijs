@@ -18,14 +18,20 @@ import type {
   PmiDimension,
   PmiGdt,
   PmiDatum,
-  PmiSurfaceFinish,
+  PmiGeneralSurfaceTexture,
+  PmiLocalSurfaceTexture,
+  PmiFeatureDesignation,
   PmiLocalNote,
   PmiGeneralNote,
   PmiThreadHole,
   PmiItem,
   PmiSet,
 } from './types'
-import { dimension, gdt, datum, surfaceFinish, localNote, generalNote, threadHole } from './types'
+import {
+  dimension, gdt, datum,
+  generalSurfaceTexture, localSurfaceTexture, featureDesignation,
+  localNote, generalNote, threadHole,
+} from './types'
 import { addPendingPmiItem, addPmiItem, clearPmiOfPart, pmiOf } from './registry'
 
 /**
@@ -77,11 +83,27 @@ export interface ShapePmiMethods {
   addDatum(datum: Omit<PmiDatum, 'kind'>): this
 
   /**
-   * Add a surface finish annotation.
-   * @param finish - The surface finish annotation (without `kind`).
+   * Add a drawing-level surface texture indication (unified annotation, no
+   * topological target). Written by the program, never with a fabricated face.
+   * @param st - The general surface texture annotation (without `kind`).
    * @returns this (chainable).
    */
-  addSurfaceFinish(finish: Omit<PmiSurfaceFinish, 'kind'>): this
+  addGeneralSurfaceTexture(st: Omit<PmiGeneralSurfaceTexture, 'kind'>): this
+
+  /**
+   * Add a local surface texture indication attached to a concrete face.
+   * Written by the AI/model stage from the drawing.
+   * @param st - The local surface texture annotation (without `kind`).
+   * @returns this (chainable).
+   */
+  addLocalSurfaceTexture(st: Omit<PmiLocalSurfaceTexture, 'kind'>): this
+
+  /**
+   * Add a structural-element designation (center hole, weld, gear data, …).
+   * @param f - The feature designation (without `kind`).
+   * @returns this (chainable).
+   */
+  addFeatureDesignation(f: Omit<PmiFeatureDesignation, 'kind'>): this
 
   /**
    * Add a local note (a requirement placed at the area or point it applies to).
@@ -166,8 +188,16 @@ export function attachPmiMethods(shape: Shape): Shape & ShapePmiMethods {
     appendItem(this, datum(d))
     return this
   }
-  s.addSurfaceFinish = function addSurfaceFinish(this: Shape & ShapePmiMethods, f: Omit<PmiSurfaceFinish, 'kind'>) {
-    appendItem(this, surfaceFinish(f))
+  s.addGeneralSurfaceTexture = function addGeneralSurfaceTexture(this: Shape & ShapePmiMethods, st: Omit<PmiGeneralSurfaceTexture, 'kind'>) {
+    appendItem(this, generalSurfaceTexture(st))
+    return this
+  }
+  s.addLocalSurfaceTexture = function addLocalSurfaceTexture(this: Shape & ShapePmiMethods, st: Omit<PmiLocalSurfaceTexture, 'kind'>) {
+    appendItem(this, localSurfaceTexture(st))
+    return this
+  }
+  s.addFeatureDesignation = function addFeatureDesignation(this: Shape & ShapePmiMethods, f: Omit<PmiFeatureDesignation, 'kind'>) {
+    appendItem(this, featureDesignation(f))
     return this
   }
   s.addLocalNote = function addLocalNote(this: Shape & ShapePmiMethods, n: Omit<PmiLocalNote, 'kind'>) {

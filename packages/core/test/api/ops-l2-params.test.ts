@@ -6,7 +6,7 @@
  * - `dimension.nominal` / `dimension.label`（PMI 构造器直呼）
  * - `gdt.label` / `gdt.toleranceZone`
  * - `note.leaderDirection`
- * - `surfaceFinish.method` / `surfaceFinish.textureDirection`
+ * - `localSurfaceTexture.productionMethod` / `localSurfaceTexture.lay`
  * - `text.faceCenter` / `text.faceNormal`、`svgExtrude.faceCenter` / `svgExtrude.faceNormal`（贴面，brep-only）
  *
  * L2 扫描只认 `op({...})` 直呼形态的对象字面量参数（见 anchor-align.test.ts 文件头
@@ -18,7 +18,7 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import type { Shape, Vec3 } from '../../src/mesh/types'
-import { dimension, gdt, localNote, surfaceFinish } from '../../src/api/pmi/types'
+import { dimension, gdt, localNote, localSurfaceTexture } from '../../src/api/pmi/types'
 import { extrude } from '../../src/api/extrude'
 import { text } from '../../src/extra/ops/text'
 import { svgExtrude } from '../../src/extra/ops/svg-extrude'
@@ -106,17 +106,18 @@ describe('PMI 构造器直呼：历史未覆盖参数', () => {
     expect(n.leaderDirection).toEqual([0, 0, 1])
   })
 
-  it('surfaceFinish({ target, parameter, value, method, textureDirection })', () => {
-    const sf = surfaceFinish({
+  it('localSurfaceTexture({ target, parameter, value, productionMethod, lay })', () => {
+    const st = localSurfaceTexture({
       target: faceRef,
+      profile: 'R',
       parameter: 'Ra',
       value: 1.6,
-      method: 'milling',
-      textureDirection: 'parallel',
+      productionMethod: 'milling',
+      lay: 'parallel',
     })
-    expect(sf.kind).toBe('surfaceFinish')
-    expect(sf.method).toBe('milling')
-    expect(sf.textureDirection).toBe('parallel')
+    expect(st.kind).toBe('localSurfaceTexture')
+    expect(st.productionMethod).toBe('milling')
+    expect(st.lay).toBe('parallel')
   })
 })
 

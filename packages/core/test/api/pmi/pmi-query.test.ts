@@ -13,7 +13,10 @@
 
 import { describe, it, expect } from 'vitest'
 import { solid } from '../../../src/shape'
-import { pmiItems, pmiOn, pmiDatums } from '../../../src/api/pmi/query'
+import {
+  pmiItems, pmiOn, pmiDatums,
+  pmiGeneralSurfaceTextures, pmiLocalSurfaceTextures,
+} from '../../../src/api/pmi/query'
 import type { FaceTopoRef, TopoRef } from '../../../src/topology/naming/types'
 
 // ── Test fixtures ──
@@ -164,5 +167,32 @@ describe('pmiDatums', () => {
   it('returns empty for shape with no PMI', () => {
     const s = makeShape()
     expect(Object.keys(pmiDatums(s))).toHaveLength(0)
+  })
+})
+
+describe('pmi surface-texture queries', () => {
+  it('pmiGeneralSurfaceTextures returns only target-free drawing-level items', () => {
+    const s = makeShape()
+    s.addGeneralSurfaceTexture({ profile: 'R', parameter: 'Ra', value: 6.3 })
+    s.addLocalSurfaceTexture({ target: faceRefA, profile: 'R', parameter: 'Ra', value: 1.6 })
+
+    const general = pmiGeneralSurfaceTextures(s)
+    expect(general).toHaveLength(1)
+    expect(general[0].kind).toBe('generalSurfaceTexture')
+    expect('target' in general[0]).toBe(false)
+  })
+
+  it('pmiLocalSurfaceTextures returns only face-targeted items; pmiOn excludes general', () => {
+    const s = makeShape()
+    s.addGeneralSurfaceTexture({ profile: 'R', parameter: 'Ra', value: 6.3 })
+    s.addLocalSurfaceTexture({ target: faceRefA, profile: 'R', parameter: 'Ra', value: 1.6 })
+
+    const local = pmiLocalSurfaceTextures(s)
+    expect(local).toHaveLength(1)
+    expect(local[0].target).toBe(faceRefA)
+    // pmiOn resolves only items with a topology target.
+    const onFace = pmiOn(s, faceRefA)
+    expect(onFace.some((i) => i.kind === 'generalSurfaceTexture')).toBe(false)
+    expect(onFace.some((i) => i.kind === 'localSurfaceTexture')).toBe(true)
   })
 })

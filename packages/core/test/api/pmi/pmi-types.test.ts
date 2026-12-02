@@ -10,9 +10,11 @@
 
 import { describe, it, expect } from 'vitest'
 import {
-  dimension, gdt, datum, surfaceFinish, localNote, generalNote,
+  dimension, gdt, datum,
+  generalSurfaceTexture, localSurfaceTexture, featureDesignation,
+  localNote, generalNote,
   type PmiItem, type PmiDimension, type PmiGdt, type PmiDatum,
-  type PmiSurfaceFinish, type PmiLocalNote, type PmiSet,
+  type PmiSet, type PmiDimensionType, type PmiGdtType,
 } from '../../../src/api/pmi/types'
 import type { FaceTopoRef } from '../../../src/topology/naming/types'
 
@@ -73,15 +75,37 @@ describe('PMI types: factory functions', () => {
     expect(d.datumType).toBe('datumPlane')
   })
 
-  it('surfaceFinish() produces kind=surfaceFinish', () => {
-    const sf = surfaceFinish({
-      target: faceRef,
-      parameter: 'Ra',
-      value: 1.6,
+  it('generalSurfaceTexture() produces a target-free drawing-level item', () => {
+    const st = generalSurfaceTexture({
+      profile: 'R', parameter: 'Ra', value: 6.3,
+      lay: 'circular', productionMethod: 'ground',
     })
-    expect(sf.kind).toBe('surfaceFinish')
-    expect(sf.parameter).toBe('Ra')
-    expect(sf.value).toBe(1.6)
+    expect(st.kind).toBe('generalSurfaceTexture')
+    expect(st.parameter).toBe('Ra')
+    expect(st.value).toBe(6.3)
+    expect(st.lay).toBe('circular')
+    expect(st.productionMethod).toBe('ground')
+    expect('target' in st).toBe(false)
+  })
+
+  it('localSurfaceTexture() produces a face-targeted item', () => {
+    const st = localSurfaceTexture({
+      target: faceRef, profile: 'R', parameter: 'Ra', value: 1.6, lay: 'circular',
+    })
+    expect(st.kind).toBe('localSurfaceTexture')
+    expect(st.target).toBe(faceRef)
+    expect(st.lay).toBe('circular')
+  })
+
+  it('featureDesignation() carries the ann-class featureType verbatim', () => {
+    const f = featureDesignation({
+      featureType: 'centerHole', text: '2-B3.15/10',
+      target: faceRef, params: { type: 'B', size: 3.15 },
+    })
+    expect(f.kind).toBe('featureDesignation')
+    expect(f.featureType).toBe('centerHole')
+    expect(f.target).toBe(faceRef)
+    expect(f.params).toEqual({ type: 'B', size: 3.15 })
   })
 
   it('generalNote() produces kind=generalNote（单条无编号）', () => {
@@ -109,7 +133,9 @@ describe('PMI types: JSON serialization', () => {
       dimension({ dimType: 'linear', targets: [faceRef, faceRef] }),
       gdt({ gdtType: 'flatness', target: faceRef, tolerance: 0.02 }),
       datum({ identifier: 'B', datumType: 'datumPlane', target: faceRef }),
-      surfaceFinish({ target: faceRef, parameter: 'Rz', value: 3.2 }),
+      generalSurfaceTexture({ profile: 'R', parameter: 'Ra', value: 6.3 }),
+      localSurfaceTexture({ target: faceRef, profile: 'R', parameter: 'Rz', value: 3.2 }),
+      featureDesignation({ featureType: 'weld', text: '角焊缝 4mm' }),
       localNote({ text: 'Test note', target: edgeRef as never }),
     ]
     for (const item of items) {
@@ -164,7 +190,7 @@ describe('PMI types: discriminator narrowing', () => {
       dimension({ dimType: 'linear', targets: [faceRef] }),
       gdt({ gdtType: 'flatness', target: faceRef, tolerance: 0.02 }),
       datum({ identifier: 'A', datumType: 'datumPlane', target: faceRef }),
-      surfaceFinish({ target: faceRef, parameter: 'Ra', value: 1.6 }),
+      localSurfaceTexture({ target: faceRef, profile: 'R', parameter: 'Ra', value: 1.6 }),
       generalNote({ items: [{ text: 'hello' }] }),
     ]
     const kinds = items.map((item) => {
@@ -172,10 +198,50 @@ describe('PMI types: discriminator narrowing', () => {
         case 'dimension': return `dim:${item.dimType}`
         case 'gdt': return `gdt:${item.gdtType}`
         case 'datum': return `datum:${item.identifier}`
-        case 'surfaceFinish': return `sf:${item.parameter}`
+        case 'localSurfaceTexture': return `st:${item.parameter}`
         case 'generalNote': return `note:${item.items[0]!.text}`
+        case 'generalSurfaceTexture':
+        case 'featureDesignation':
+        case 'localNote':
+        case 'threadHole': return 'other'
       }
     })
-    expect(kinds).toEqual(['dim:linear', 'gdt:flatness', 'datum:A', 'sf:Ra', 'note:hello'])
+    expect(kinds).toEqual(['dim:linear', 'gdt:flatness', 'datum:A', 'st:Ra', 'note:hello'])
+  })
+})
+
+describe('PMI types: normative characteristic coverage', () => {
+  // ann-class emits these `c` values; every one must be a legal dimType.
+  const DIM_TYPES: readonly PmiDimensionType[] = [
+    'linear', 'diameter', 'radius', 'angle', 'depth', 'chamfer',
+    'sphericalDiameter', 'sphericalRadius', 'arcLength', 'chordLength',
+    'square', 'thickness', 'taper', 'slope', 'referenceDimension',
+    'theoreticallyExactDimension', 'linearX', 'linearY', 'linearZ', 'angle3pt',
+  ]
+
+  it('dimType covers every ann-class dimension characteristic', () => {
+    for (const dimType of DIM_TYPES) {
+      const d = dimension({ dimType, targets: [faceRef] })
+      expect(JSON.parse(JSON.stringify(d)).dimType).toBe(dimType)
+    }
+  })
+
+  // ann-class emits these ISO/GB `gdt` values; write side must accept them.
+  const GDT_TYPES: readonly PmiGdtType[] = [
+    'straightness', 'flatness', 'roundness', 'cylindricity',
+    'lineProfile', 'surfaceProfile', 'parallelism', 'perpendicularity',
+    'angularity', 'position', 'coaxiality', 'symmetry',
+    'circularRunout', 'totalRunout',
+  ]
+
+  it('gdtType uses ISO/GB names matching ann-class gdt values', () => {
+    for (const gdtType of GDT_TYPES) {
+      const g = gdt({ gdtType, target: faceRef, tolerance: 0.05 })
+      expect(JSON.parse(JSON.stringify(g)).gdtType).toBe(gdtType)
+    }
+    // ASME spellings and Rmax are NOT write-side members (compile-time enforced
+    // by the closed unions; this test pins the runtime factories too).
+    expect(GDT_TYPES).not.toContain('circularity' as never)
+    expect(GDT_TYPES).not.toContain('concentricity' as never)
   })
 })

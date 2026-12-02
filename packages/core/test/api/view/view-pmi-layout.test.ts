@@ -35,7 +35,7 @@ part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(p
 part0.addDimension({ dimType: 'linearX', targets: [cad.faceRef(part0, 1), cad.faceRef(part0, 2)], upperTolerance: 0.1, lowerTolerance: -0.1, symmetric: true })
 part0.addDimension({ dimType: 'linearZ', targets: [cad.faceRef(part0, 5), cad.faceRef(part0, 6)] })
 part0.addGdt({ gdtType: 'flatness', target: cad.faceRef(part0, 5), tolerance: 0.02 })
-part0.addSurfaceFinish({ target: cad.faceRef(part0, 6), parameter: 'Ra', value: 3.2 })
+part0.addLocalSurfaceTexture({ target: cad.faceRef(part0, 6), profile: 'R', parameter: 'Ra', value: 3.2 })
 part0.addGeneralNote({ items: [{ text: '未注公差按 GB/T 1804-m' }] })
 let part1 = cad.fai_drill(part0, { position: [30, 20, 10], direction: 'z', holeType: 'tapped', screwSpecIdx: 5, depth: 16, threadDepth: 14 })
 `

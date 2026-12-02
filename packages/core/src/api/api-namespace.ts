@@ -144,7 +144,10 @@ import { svgExtrude } from '../extra/ops/svg-extrude'
 import { dxfExtrude } from '../extra/ops/dxf-extrude'
 import { useMeshChain } from './use-mesh-chain'
 // PMI 查询函数（普通函数，非 op；方案 2026-10-31-faijs-pmi-design.md §3.3）
-import { pmiItems, pmiOn, pmiDatums, pmiThreads, pmiGeneralNotes } from './pmi/query'
+import {
+  pmiItems, pmiOn, pmiDatums, pmiThreads, pmiGeneralNotes,
+  pmiGeneralSurfaceTextures, pmiLocalSurfaceTextures,
+} from './pmi/query'
 // PMI 显示文本（螺纹孔：底孔 + 螺纹一体呈现；方案 2026-10-31-pmi-thread §3.2）
 import { formatThreadHole } from './pmi/text'
 // PMI 显示文本（通用注释：编号条目块或单条无编号要求；同方案 §7）
@@ -285,6 +288,8 @@ export function createApiNamespace(): LibNamespace {
     pmiDatums,
     pmiThreads,
     pmiGeneralNotes,
+    pmiGeneralSurfaceTextures,
+    pmiLocalSurfaceTextures,
     // PMI 显示文本（普通函数，非 op）：螺纹孔底孔 + 螺纹一体呈现。
     formatThreadHole,
     // PMI 显示文本（普通函数，非 op）：通用注释（整张图 / 整个零件适用）。

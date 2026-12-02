@@ -106,7 +106,7 @@ describe('Composite tolerance segments', () => {
 
   it('composite tolerance with multiple FRTZF segments', () => {
     const g: PmiGdt = gdt({
-      gdtType: 'profileSurface',
+      gdtType: 'surfaceProfile',
       target: faceRef,
       tolerance: 1.0, // PLTZF
       datums: ['A', 'B', 'C'],

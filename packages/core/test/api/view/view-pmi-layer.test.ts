@@ -200,12 +200,24 @@ part0.addDatum({ identifier: 'B', datumType: 'datumPlane', target: cad.faceRef(p
     expect(m).toContain('>B<')
   })
 
-  it('表面粗糙度：√ 符号 + Ra 参数', async () => {
+  it('局部表面结构：√ 符号 + Ra 参数', async () => {
     const p = await part(`${BOX}
-part0.addSurfaceFinish({ target: cad.faceRef(part0, 3), parameter: 'Ra', value: 1.6 })`)
+part0.addLocalSurfaceTexture({ target: cad.faceRef(part0, 3), profile: 'R', parameter: 'Ra', value: 1.6 })`)
     const m = projectViewSvg(p, 'front').pmi!.markup
     expect(m).toContain('data-pmi="finish-symbol"')
     expect(m).toContain('Ra 1.6')
+  })
+
+  it('全局表面结构（统一标注）进全局块，不画伪锚点', async () => {
+    const p = await part(`${BOX}
+part0.addGeneralSurfaceTexture({ profile: 'R', parameter: 'Ra', value: 6.3 })`)
+    const r = projectViewSvg(p, 'front')
+    expect(r.pmi?.count).toBe(1)
+    expect(r.pmi?.skipped).toBe(0)
+    expect(r.pmi!.markup).toContain('data-pmi="global-note"')
+    expect(r.pmi!.markup).toContain('Ra 6.3')
+    // No leader/symbol was drawn: a unified indication has no fabricated face.
+    expect(r.pmi!.markup).not.toContain('data-pmi="finish-symbol"')
   })
 
   it('全局注释（无目标）落在零件右下方', async () => {

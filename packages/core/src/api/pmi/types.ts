@@ -15,16 +15,33 @@ import type { Vec3 } from '../../mesh/types'
 
 // ── 尺寸公差 ──
 
-/** Dimension type (aligned with FreeCAD DrawViewDimension::DimensionType). */
+/**
+ * Dimension type. The first group mirrors the GB/T 4458.4 dimension indication
+ * characteristics (the `c` values emitted by the drawing pipeline's ann-class
+ * node); the last four are faijs implementation refinements (projected linear
+ * dimensions and a three-point angle definition).
+ */
 export type PmiDimensionType =
-  | 'linear'       // linear distance between two points
-  | 'linearX'      // X-axis projected distance
-  | 'linearY'      // Y-axis projected distance
-  | 'linearZ'      // Z-axis projected distance
-  | 'diameter'     // diameter of a cylindrical face
-  | 'radius'       // radius of an arc/cylindrical face
-  | 'angle'        // angle between two edges
-  | 'angle3pt'     // angle defined by three points
+  | 'linear'                      // linear distance between two points
+  | 'diameter'                    // diameter, prefix ⌀ / Ø
+  | 'radius'                      // radius, prefix R
+  | 'angle'                       // angle between two edges
+  | 'depth'                       // depth, prefix ↧
+  | 'chamfer'                     // chamfer, C / ×45°
+  | 'sphericalDiameter'           // spherical diameter, S⌀
+  | 'sphericalRadius'             // spherical radius, SR
+  | 'arcLength'                   // arc length, ⌒ hat above the number
+  | 'chordLength'                 // chord length, straight dimension line
+  | 'square'                      // square, □ / B×B
+  | 'thickness'                   // thickness, t
+  | 'taper'                       // taper, ◁ / 1:n
+  | 'slope'                       // slope, 1:n
+  | 'referenceDimension'          // reference dimension, number in parentheses
+  | 'theoreticallyExactDimension' // theoretically exact dimension, boxed number
+  | 'linearX'                     // X-axis projected distance (implementation)
+  | 'linearY'                     // Y-axis projected distance (implementation)
+  | 'linearZ'                     // Z-axis projected distance (implementation)
+  | 'angle3pt'                    // angle defined by three points (implementation)
 
 /**
  * Dimensional tolerance annotation.
@@ -51,7 +68,11 @@ export interface PmiDimension {
   readonly lowerTolerance?: number
   /** Symmetric tolerance (upper = -lower; displayed as +/-T). */
   readonly symmetric?: boolean
-  /** Theoretically exact dimension (boxed display, no tolerance). */
+  /**
+   * Legacy read-side flag for a theoretically exact dimension (boxed display).
+   * New writes use `dimType:'theoreticallyExactDimension'`; this field is kept
+   * so imported/older data still reads correctly.
+   */
   readonly theoreticalExact?: boolean
   /** Format spec (e.g. "%.2f" or "%.2f H7"; free-form string). */
   readonly formatSpec?: string
@@ -61,22 +82,28 @@ export interface PmiDimension {
 
 // ── 几何公差（GD&T）──
 
-/** GD&T characteristic type (ISO 1101 / ASME Y14.5). */
+/**
+ * GD&T geometric characteristic type (ISO 1101 / GB/T 1182 English names).
+ * Names match the drawing pipeline's ann-class `gdt` values one-to-one, so an
+ * ann-class result can be written straight into `gdtType`. The ASME spellings
+ * (circularity / concentricity / profileLine / profileSurface) are accepted on
+ * the read side only — see `kind-alias.ts`.
+ */
 export type PmiGdtType =
   | 'straightness'     // 直线度
   | 'flatness'         // 平面度
-  | 'circularity'      // 圆度
+  | 'roundness'        // 圆度
   | 'cylindricity'     // 圆柱度
+  | 'lineProfile'      // 线轮廓度
+  | 'surfaceProfile'   // 面轮廓度
   | 'parallelism'      // 平行度
   | 'perpendicularity' // 垂直度
   | 'angularity'       // 倾斜度
   | 'position'         // 位置度
-  | 'concentricity'    // 同轴度
+  | 'coaxiality'       // 同轴度
   | 'symmetry'         // 对称度
   | 'circularRunout'   // 圆跳动
   | 'totalRunout'      // 全跳动
-  | 'profileLine'      // 线轮廓度
-  | 'profileSurface'   // 面轮廓度
 
 /** Material condition modifier. */
 export type PmiMaterialCondition = 'MMC' | 'LMC' | 'RFS' | null
@@ -176,13 +203,20 @@ export interface PmiDatum {
   readonly datumTargetParams?: PmiDatumTargetParams
 }
 
-// ── 表面粗糙度 ──
+// ── 表面结构（surface texture）──
 
-/** Surface roughness parameter type. */
-export type PmiSurfaceParameter = 'Ra' | 'Rz' | 'Rt' | 'Rq' | 'Rmax'
+/** Surface texture profile per GB/T 131 / ISO 21920: R roughness, W waviness, P primary. */
+export type PmiSurfaceProfile = 'R' | 'W' | 'P'
 
-/** Surface texture direction. */
-export type PmiTextureDirection =
+/**
+ * Surface texture parameter symbol (GB/T 131 / ISO 21920-2).
+ * The value is stored in micrometres by standard convention; the unit is not
+ * carried in a string. `Rmax` is a legacy parameter and is read-side only.
+ */
+export type PmiSurfaceTextureParameter = 'Ra' | 'Rz' | 'Rt' | 'Rq'
+
+/** Lay — predominant surface pattern direction (ASME B46.1 / ISO 21920). */
+export type PmiSurfaceTextureLay =
   | 'parallel'
   | 'perpendicular'
   | 'cross'
@@ -192,22 +226,65 @@ export type PmiTextureDirection =
   | 'particulate'
 
 /**
- * Surface finish annotation.
- *
- * The `target` is always a `FaceTopoRef` (surface finish applies to faces).
+ * A drawing-level surface texture indication (统一标注): given once on the
+ * drawing and applying to the part as a whole. It has no topological target —
+ * the program writes this kind, and never fabricates a face for it.
  */
-export interface PmiSurfaceFinish {
-  readonly kind: 'surfaceFinish'
-  /** Target face reference. */
-  readonly target: FaceTopoRef
-  /** Roughness parameter type. */
-  readonly parameter: PmiSurfaceParameter
-  /** Roughness value (µm). */
+export interface PmiGeneralSurfaceTexture {
+  readonly kind: 'generalSurfaceTexture'
+  /** R = roughness profile, W = waviness profile, P = primary profile. */
+  readonly profile: PmiSurfaceProfile
+  /** Parameter symbol; value is in micrometres. */
+  readonly parameter: PmiSurfaceTextureParameter
+  /** Parameter value (µm). */
   readonly value: number
-  /** Manufacturing method. */
-  readonly method?: string
-  /** Surface texture direction. */
-  readonly textureDirection?: PmiTextureDirection
+  /** Lay requirement, when the symbol specifies one. */
+  readonly lay?: PmiSurfaceTextureLay
+  /** Production method requirement, when the symbol specifies one. */
+  readonly productionMethod?: string
+}
+
+/**
+ * A local surface texture indication attached to a concrete face.
+ * Written by the AI/model stage, which resolves the face from the drawing.
+ */
+export interface PmiLocalSurfaceTexture {
+  readonly kind: 'localSurfaceTexture'
+  /** Target face reference — required. */
+  readonly target: FaceTopoRef
+  readonly profile: PmiSurfaceProfile
+  readonly parameter: PmiSurfaceTextureParameter
+  readonly value: number
+  readonly lay?: PmiSurfaceTextureLay
+  readonly productionMethod?: string
+}
+
+// ── 结构要素标记（feature designation）──
+
+/**
+ * Structural-element designation (center hole, weld, gear data, …).
+ * `featureType` uses the ann-class characteristic name verbatim, so an
+ * ann-class result maps straight onto a faijs PMI item.
+ */
+export type PmiFeatureType =
+  | 'centerHole'
+  | 'spline'
+  | 'weld'
+  | 'gearData'
+  | 'knurl'
+  | 'undercut'
+  | 'undefinedShapeEdge'
+
+/** A structural-element note, normally attached to the feature it marks. */
+export interface PmiFeatureDesignation {
+  readonly kind: 'featureDesignation'
+  readonly featureType: PmiFeatureType
+  /** Optional topology; a drawing-level designation may omit it. */
+  readonly target?: TopoRef
+  /** Verbatim note text from the drawing. */
+  readonly text: string
+  /** Structured element parameters (e.g. center-hole size, module/tooth count). */
+  readonly params?: Readonly<Record<string, string | number>>
 }
 
 // ── 局部注释（贴在应用处）──
@@ -373,12 +450,14 @@ export type PmiItem =
   | PmiDimension
   | PmiGdt
   | PmiDatum
-  | PmiSurfaceFinish
+  | PmiGeneralSurfaceTexture
+  | PmiLocalSurfaceTexture
+  | PmiFeatureDesignation
   | PmiLocalNote
   | PmiGeneralNote
   | PmiThreadHole
 
-/** Discriminator kind for PmiItem ('dimension' | 'gdt' | 'datum' | 'surfaceFinish' | 'localNote' | 'generalNote' | 'threadHole'). */
+/** Discriminator kind for PmiItem. */
 export type PmiItemKind = PmiItem['kind']
 
 // ── PMI 集合 ──
@@ -434,12 +513,38 @@ export function datum(d: Omit<PmiDatum, 'kind'>): PmiDatum {
 }
 
 /**
- * Create a surface finish PMI item with `kind: 'surfaceFinish'` filled in.
- * @param sf - the surface finish annotation fields (without `kind`).
- * @returns a `PmiSurfaceFinish` with `kind: 'surfaceFinish'`.
+ * Create a drawing-level surface texture annotation (`kind: 'generalSurfaceTexture'`).
+ * No target is allowed — the program writes this kind for unified indications.
+ * @param st - the general surface texture fields (without `kind`).
+ * @returns a `PmiGeneralSurfaceTexture` with `kind: 'generalSurfaceTexture'`.
  */
-export function surfaceFinish(sf: Omit<PmiSurfaceFinish, 'kind'>): PmiSurfaceFinish {
-  return { kind: 'surfaceFinish', ...sf }
+export function generalSurfaceTexture(
+  st: Omit<PmiGeneralSurfaceTexture, 'kind'>,
+): PmiGeneralSurfaceTexture {
+  return { kind: 'generalSurfaceTexture', ...st }
+}
+
+/**
+ * Create a local surface texture annotation (`kind: 'localSurfaceTexture'`).
+ * A face target is required; the AI/model stage resolves it from the drawing.
+ * @param st - the local surface texture fields (without `kind`).
+ * @returns a `PmiLocalSurfaceTexture` with `kind: 'localSurfaceTexture'`.
+ */
+export function localSurfaceTexture(
+  st: Omit<PmiLocalSurfaceTexture, 'kind'>,
+): PmiLocalSurfaceTexture {
+  return { kind: 'localSurfaceTexture', ...st }
+}
+
+/**
+ * Create a structural-element designation (`kind: 'featureDesignation'`).
+ * @param f - the feature designation fields (without `kind`).
+ * @returns a `PmiFeatureDesignation` with `kind: 'featureDesignation'`.
+ */
+export function featureDesignation(
+  f: Omit<PmiFeatureDesignation, 'kind'>,
+): PmiFeatureDesignation {
+  return { kind: 'featureDesignation', ...f }
 }
 
 /**

@@ -126,15 +126,25 @@ export { mergeMeta } from './meta'
 export type {
   PmiDimensionType, PmiDimension, PmiGdtType, PmiMaterialCondition,
   PmiProjectedToleranceZone, PmiCompositeSegment, PmiGdt, PmiDatumType,
-  PmiDatumTargetParams, PmiDatum, PmiSurfaceParameter, PmiTextureDirection,
-  PmiSurfaceFinish, PmiLocalNote, PmiGeneralNoteLine, PmiGeneralNote,
+  PmiDatumTargetParams, PmiDatum,
+  PmiSurfaceProfile, PmiSurfaceTextureParameter, PmiSurfaceTextureLay,
+  PmiGeneralSurfaceTexture, PmiLocalSurfaceTexture,
+  PmiFeatureType, PmiFeatureDesignation,
+  PmiLocalNote, PmiGeneralNoteLine, PmiGeneralNote,
   PmiItem, PmiItemKind, PmiSetMeta, PmiSet, PmiEntry,
   PmiThreadSpec, PmiPilotHole, PmiHoleAxis, PmiThreadHole,
 } from './pmi/types'
-export { dimension, gdt, datum, surfaceFinish, localNote, generalNote, threadHole } from './pmi/types'
+export {
+  dimension, gdt, datum,
+  generalSurfaceTexture, localSurfaceTexture, featureDesignation,
+  localNote, generalNote, threadHole,
+} from './pmi/types'
 export { attachPmiMethods, appendPmiItem, type ShapePmiMethods } from './pmi/methods'
 export { pmiOf, addPmiItem, collectPmiOf, ownPmiOf, clearPmiOfPart, registerPmiParents, resetPmiRegistry } from './pmi/registry'
-export { pmiItems, pmiOn, pmiDatums, pmiThreads, pmiGeneralNotes } from './pmi/query'
+export {
+  pmiItems, pmiOn, pmiDatums, pmiThreads, pmiGeneralNotes,
+  pmiGeneralSurfaceTextures, pmiLocalSurfaceTextures,
+} from './pmi/query'
 export { formatThreadHole, formatThreadSpec } from './pmi/text'
 export { formatGeneralNote, generalNoteLines } from './pmi/general-note'
 export { normalizePmiKind, migratePmiItem, migratePmiSet } from './pmi/kind-alias'

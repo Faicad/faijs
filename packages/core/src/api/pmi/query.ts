@@ -15,7 +15,10 @@
 
 import type { Shape } from '../../mesh/types'
 import type { TopoRef } from '../../topology/naming/types'
-import type { PmiItem, PmiDatum, PmiItemKind, PmiGeneralNote, PmiThreadHole } from './types'
+import type {
+  PmiItem, PmiDatum, PmiItemKind, PmiGeneralNote, PmiThreadHole,
+  PmiGeneralSurfaceTexture, PmiLocalSurfaceTexture,
+} from './types'
 import { pmiOf } from './registry'
 
 /**
@@ -32,9 +35,10 @@ function itemsOf(shape: Shape): readonly PmiItem[] {
 
 /**
  * Collect all TopoRef targets from a PmiItem.
- * Dimension has `targets[]`; GDT/Datum/SurfaceFinish have `target`; Note has optional
- * `target`; ThreadHole 的 `target` 仅 BREP 链存在（mesh 链靠 `axis` 定位）；
- * TechNote 是零件级条目块，恒无 target（不属于任何视图）。
+ * Dimension has `targets[]`; GDT/Datum/localSurfaceTexture have `target`;
+ * featureDesignation/note have an optional `target`; generalSurfaceTexture and
+ * generalNote have none (drawing-level); ThreadHole 的 `target` 仅 BREP 链存在
+ * （mesh 链靠 `axis` 定位）。
  */
 function getTargets(item: PmiItem): readonly TopoRef[] {
   switch (item.kind) {
@@ -44,10 +48,12 @@ function getTargets(item: PmiItem): readonly TopoRef[] {
       return [item.target]
     case 'datum':
       return [item.target]
-    case 'surfaceFinish':
+    case 'localSurfaceTexture':
       return [item.target]
+    case 'featureDesignation':
     case 'localNote':
       return item.target ? [item.target] : []
+    case 'generalSurfaceTexture':
     case 'generalNote':
       return []
     case 'threadHole':
@@ -213,4 +219,42 @@ export function pmiThreads(shape: Shape): PmiThreadHole[] {
  */
 export function pmiGeneralNotes(shape: Shape): PmiGeneralNote[] {
   return pmiItems(shape, { kind: 'generalNote' }) as PmiGeneralNote[]
+}
+
+/**
+ * 查询图样统一标注的表面结构（无拓扑目标，程序写入）。
+ *
+ * 便捷封装：等价 `pmiItems(shape, { kind: 'generalSurfaceTexture' })`。
+ *
+ * @group 查询
+ * @inputs 1
+ * @async false
+ * @qual ok
+ * @name pmiGeneralSurfaceTextures
+ * @returns PmiGeneralSurfaceTexture[] — 该零件上的全部全局表面结构标注。
+ * @param shape - the shape to query. type:Shape required:true
+ * @example
+ * const textures = cad.pmiGeneralSurfaceTextures(part0)
+ */
+export function pmiGeneralSurfaceTextures(shape: Shape): PmiGeneralSurfaceTexture[] {
+  return pmiItems(shape, { kind: 'generalSurfaceTexture' }) as PmiGeneralSurfaceTexture[]
+}
+
+/**
+ * 查询贴在具体面上的表面结构（AI 在 model 阶段写入）。
+ *
+ * 便捷封装：等价 `pmiItems(shape, { kind: 'localSurfaceTexture' })`。
+ *
+ * @group 查询
+ * @inputs 1
+ * @async false
+ * @qual ok
+ * @name pmiLocalSurfaceTextures
+ * @returns PmiLocalSurfaceTexture[] — 该零件上的全部局部表面结构标注。
+ * @param shape - the shape to query. type:Shape required:true
+ * @example
+ * const textures = cad.pmiLocalSurfaceTextures(part0)
+ */
+export function pmiLocalSurfaceTextures(shape: Shape): PmiLocalSurfaceTexture[] {
+  return pmiItems(shape, { kind: 'localSurfaceTexture' }) as PmiLocalSurfaceTexture[]
 }

@@ -79,7 +79,8 @@ import type {
   PmiGdtType,
   PmiItem,
   PmiLocalNote,
-  PmiSurfaceFinish,
+  PmiGeneralSurfaceTexture,
+  PmiLocalSurfaceTexture,
   PmiThreadHole,
 } from '../pmi/types'
 import { formatThreadHole } from '../pmi/text'
@@ -184,18 +185,18 @@ function resolveCfg(o: PmiLayerOptions, part: PmiExtent2): PmiCfg {
 const GDT_SYMBOL: Record<PmiGdtType, string> = {
   straightness: '⏤',
   flatness: '⏥',
-  circularity: '○',
+  roundness: '○',
   cylindricity: '⌭',
+  lineProfile: '⌒',
+  surfaceProfile: '⌓',
   parallelism: '∥',
   perpendicularity: '⊥',
   angularity: '∠',
   position: '⌖',
-  concentricity: '◎',
+  coaxiality: '◎',
   symmetry: '⌯',
   circularRunout: '↗',
   totalRunout: '⇗',
-  profileLine: '⌒',
-  profileSurface: '⌓',
 }
 
 const MATERIAL_SUFFIX: Record<string, string> = { MMC: 'Ⓜ', LMC: 'Ⓛ', RFS: '' }
@@ -892,15 +893,16 @@ function drawDatum(ctx: Ctx, item: PmiDatum, a: readonly Anchor[]): boolean {
   return true
 }
 
-/** 表面粗糙度：√ 符号 + 参数文字。 */
-function drawSurfaceFinish(ctx: Ctx, item: PmiSurfaceFinish, a: readonly Anchor[]): boolean {
+/** Local surface texture: √ symbol + parameter text. */
+function drawSurfaceTexture(ctx: Ctx, item: PmiLocalSurfaceTexture, a: readonly Anchor[]): boolean {
   const anchor = a[0]
   if (anchor === undefined) return false
   const fs = ctx.cfg.fontSize
   const dir = pickDir(ctx, anchor.uv)
   const side = sideOf(dir)
+  const label = `${item.profile === 'R' ? '' : item.profile}${item.parameter} ${fmtNum(item.value)}`
   const dist = Math.max(ctx.cfg.gap, bandStart(ctx, side))
-  advanceBand(ctx, side, dist + textNormalExtent(side, `${item.parameter} ${fmtNum(item.value)}`, fs))
+  advanceBand(ctx, side, dist + textNormalExtent(side, label, fs))
   const at = leaderPoint(ctx, anchor.uv, dir, dist)
   ctx.sink.line(anchor.uv, at, { color: ctx.cfg.color, width: ctx.cfg.stroke, arrowStart: true, tag: 'finish-leader' })
   ctx.sink.polyline(
@@ -912,13 +914,21 @@ function drawSurfaceFinish(ctx: Ctx, item: PmiSurfaceFinish, a: readonly Anchor[
     ],
     { color: ctx.cfg.color, width: ctx.cfg.stroke, tag: 'finish-symbol' },
   )
-  ctx.sink.text([at[0] + fs * 2.4, at[1] - fs * 1.5], `${item.parameter} ${fmtNum(item.value)}`, {
+  ctx.sink.text([at[0] + fs * 2.4, at[1] - fs * 1.5], label, {
     size: fs,
     color: ctx.cfg.color,
     anchor: 'start',
     tag: 'finish-text',
   })
   return true
+}
+
+/** Format a drawing-level surface texture as one line in the global block. */
+function generalTextureLine(item: PmiGeneralSurfaceTexture): string {
+  const prefix = item.profile === 'R' ? '' : item.profile
+  const lay = item.lay === undefined ? '' : ` ${item.lay}`
+  const method = item.productionMethod === undefined ? '' : ` (${item.productionMethod})`
+  return `${prefix}${item.parameter} ${item.value}${lay}${method}`
 }
 
 /** 引线 → 肩线 → 文字（注释与螺纹孔共用）。 */
@@ -1121,8 +1131,12 @@ function itemAnchors(
       return anchorOf(item.target)
     case 'datum':
       return anchorOf(item.target)
-    case 'surfaceFinish':
+    case 'localSurfaceTexture':
       return anchorOf(item.target)
+    case 'featureDesignation':
+      return item.target !== undefined ? anchorOf(item.target) : 'global'
+    case 'generalSurfaceTexture':
+      return 'global' // 统一标注恒无落点，图纸注释区画一次
     case 'localNote':
       if (item.target !== undefined) return anchorOf(item.target)
       // 裸世界锚点：没有拓扑、也就没有朝向——任何视图都能定位，得分恒为 0
@@ -1337,10 +1351,26 @@ function drawItem(
       if (a === undefined || anyHidden([a])) return 'skipped'
       return drawDatum(ctx, item, [a]) ? 'rendered' : 'skipped'
     }
-    case 'surfaceFinish': {
+    case 'localSurfaceTexture': {
       const a = resolveAnchor(item.target, shape, kernel, cam)
       if (a === undefined || anyHidden([a])) return 'skipped'
-      return drawSurfaceFinish(ctx, item, [a]) ? 'rendered' : 'skipped'
+      return drawSurfaceTexture(ctx, item, [a]) ? 'rendered' : 'skipped'
+    }
+    case 'generalSurfaceTexture': {
+      globalNotes.push(generalTextureLine(item)) // 统一标注进图纸级块，不画伪锚点
+      return 'global'
+    }
+    case 'featureDesignation': {
+      if (item.target !== undefined) {
+        const a = resolveAnchor(item.target, shape, kernel, cam)
+        if (a !== undefined) {
+          if (anyHidden([a])) return 'skipped'
+          return drawNote(ctx, { kind: 'localNote', text: item.text, target: item.target }, a.uv)
+            ? 'rendered' : 'skipped'
+        }
+      }
+      globalNotes.push(item.text) // 无落点的结构要素标记按通用注释画
+      return 'global'
     }
     case 'localNote': {
       if (item.target !== undefined) {

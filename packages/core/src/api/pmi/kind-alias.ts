@@ -1,19 +1,24 @@
 /**
- * api/pmi/kind-alias — 旧 kind 的读取归一（外部数据宽容兼容）
+ * api/pmi/kind-alias — legacy literals normalized on read (external data compatibility)
  *
- * `PmiItemKind` 的分轴是**适用范围**：`localNote`（贴在应用处）、`generalNote`
- * （整张图 / 整个零件适用，ASME Y14.100 §4.26）。早期数据用的是
- * `note` / `techNote` 两个旧名，其中 `note` 同时承载「有落点的局部注」与
- * 「无落点的通用注」两种情况——一个类型横跨两格。
+ * `PmiItemKind` separates by **scope**: `localNote` / `localSurfaceTexture`
+ * (attached to a topology) vs `generalNote` / `generalSurfaceTexture`
+ * (drawing-level). Historical data uses legacy literals:
+ * - `note` / `techNote` — one type spanning both note scopes;
+ * - `surfaceFinish` — pre-normative surface texture name, scope inferred from
+ *   the presence of a `target`;
+ * - ASME GD&T spellings (`circularity` / `concentricity` / `profileLine` /
+ *   `profileSurface`) and the `theoreticalExact` flag / `textureDirection` /
+ *   `method` fields.
  *
- * 本模块只做**读**：任何从外部进来的 `PmiSet`（3MF `<metadata name="faijs:pmi">`、
- * 历史 JSON 产物、导入的 STEP PMI）都先过这里。写出一律是新字面量，不存在旧名
- * 的写出路径。
- *
- * 归一是无损的：`kind` 是字符串枚举，缺 `schema` 版本位反而是少一份真源。
+ * This module is **read-only**: any `PmiSet` entering faijs from outside (3MF
+ * metadata, historical JSON, imported STEP PMI) passes through here first.
+ * Writes only ever use current literals — there is no legacy write path.
  */
 
-import type { PmiItem, PmiItemKind, PmiLocalNote, PmiGeneralNote, PmiSet, PmiSetMeta } from './types'
+import type {
+  PmiItem, PmiItemKind, PmiLocalNote, PmiGeneralNote, PmiSet, PmiSetMeta,
+} from './types'
 
 /**
  * A PMI set exactly as it arrives from outside faijs (3MF metadata, historical JSON,
@@ -29,8 +34,12 @@ export interface PmiSetInput {
   readonly meta?: PmiSetMeta
 }
 
-/** 旧 kind → 新 kind 的静态对照（`note` 的去向还需要「有无落点」才能定）。 */
-const LEGACY_KINDS = { note: 'localNote', techNote: 'generalNote' } as const
+/** 旧 kind → 新 kind 的静态对照（`note` / `surfaceFinish` 的去向还需「有无落点」）。 */
+const LEGACY_KINDS = {
+  note: 'localNote',
+  techNote: 'generalNote',
+  surfaceFinish: 'localSurfaceTexture',
+} as const
 
 /**
  * 这条数据是否使用旧 kind 字面量。
@@ -48,10 +57,12 @@ function hasPlacement(o: Record<string, unknown>): boolean {
 }
 
 /**
- * 把一个 kind 字面量归一到当前枚举。
+ * Normalize a kind literal into the current enum.
  *
- * `note` 的去向由 `hasPlacement` 决定：有落点 → `localNote`，无落点 → `generalNote`。
- * 新字面量原样返回；未知值也原样返回（由调用方的类型边界兜住，不在这里猜）。
+ * `note` and `surfaceFinish` scope is decided by `hasPlacement`: with a
+ * `target`/`anchor` → local, otherwise → general. New literals pass through;
+ * unknown values also pass through (the caller's type boundary rejects them —
+ * this module never guesses).
  *
  * @param kind - the raw kind literal from external data.
  * @param hasPlacement - whether the item carries a `target` or an `anchor`.
@@ -59,15 +70,32 @@ function hasPlacement(o: Record<string, unknown>): boolean {
  */
 export function normalizePmiKind(kind: unknown, hasPlacement: boolean): PmiItemKind {
   if (kind === 'note') return hasPlacement ? 'localNote' : 'generalNote'
+  if (kind === 'surfaceFinish') return hasPlacement ? 'localSurfaceTexture' : 'generalSurfaceTexture'
   if (kind === 'techNote') return 'generalNote'
   return kind as PmiItemKind
 }
 
+/** ASME GD&T spelling → normative ISO/GB name (read side only). */
+const GDT_ALIASES: Record<string, string> = {
+  circularity: 'roundness',
+  concentricity: 'coaxiality',
+  profileLine: 'lineProfile',
+  profileSurface: 'surfaceProfile',
+}
+
 /**
- * 把一条外部来的 PMI 条目归一到当前类型。
+ * Normalize one externally supplied PMI item into the current types.
  *
- * 结构转换只有一处：旧 `note`（无落点）的 `text` 提到 `generalNote.items[0]`。
- * 其余条目只改 `kind`，字段原样保留。
+ * Structural migrations (all read-side only):
+ * - legacy `note` splits by placement into `generalNote` / `localNote`; the
+ *   general form lifts `text` into `items[0]`;
+ * - legacy `surfaceFinish` splits by placement into `general/localSurfaceTexture`,
+ *   and `textureDirection` / `method` are renamed to `lay` / `productionMethod`.
+ *   `parameter:'Rmax'` is NOT remapped into the current closed set — it is a
+ *   legacy parameter and must not be disguised as a current member;
+ * - a gdt item's `gdtType` maps ASME spellings to ISO/GB names;
+ * - a dimension with the legacy `theoreticalExact:true` flag gets
+ *   `dimType:'theoreticallyExactDimension'` (the flag is kept for diagnostics).
  *
  * @param raw - one item parsed from external data.
  * @returns the migrated item, or `undefined` when the entry is not an object.
@@ -78,12 +106,26 @@ export function migratePmiItem(raw: unknown): PmiItem | undefined {
   const kind = normalizePmiKind(o.kind, hasPlacement(o))
   if (o.kind === 'note' && kind === 'generalNote') {
     const text = typeof o.text === 'string' ? o.text : ''
-    const general: PmiGeneralNote = { kind: 'generalNote', items: [{ text }] }
-    return general
+    return { kind: 'generalNote', items: [{ text }] } satisfies PmiGeneralNote
   }
   if (o.kind === 'note' && kind === 'localNote') {
-    const local: PmiLocalNote = { ...(o as unknown as Omit<PmiLocalNote, 'kind'>), kind: 'localNote' }
-    return local
+    return { ...(o as unknown as Omit<PmiLocalNote, 'kind'>), kind: 'localNote' }
+  }
+  if (o.kind === 'surfaceFinish') {
+    const { kind: _drop, textureDirection, method, ...rest } = o as Record<string, unknown> & {
+      textureDirection?: unknown; method?: unknown
+    }
+    const migrated: Record<string, unknown> = { ...rest, kind }
+    if (textureDirection !== undefined) migrated.lay = textureDirection
+    if (method !== undefined) migrated.productionMethod = method
+    return migrated as unknown as PmiItem
+  }
+  if (kind === 'gdt' && typeof o.gdtType === 'string') {
+    const mapped = GDT_ALIASES[o.gdtType]
+    if (mapped !== undefined) return { ...o, kind, gdtType: mapped } as PmiItem
+  }
+  if (kind === 'dimension' && o.theoreticalExact === true) {
+    return { ...o, kind, dimType: 'theoreticallyExactDimension' } as PmiItem
   }
   return { ...o, kind } as PmiItem
 }

@@ -17,9 +17,13 @@ export type {
   PmiDatumType,
   PmiDatumTargetParams,
   PmiDatum,
-  PmiSurfaceParameter,
-  PmiTextureDirection,
-  PmiSurfaceFinish,
+  PmiSurfaceProfile,
+  PmiSurfaceTextureParameter,
+  PmiSurfaceTextureLay,
+  PmiGeneralSurfaceTexture,
+  PmiLocalSurfaceTexture,
+  PmiFeatureType,
+  PmiFeatureDesignation,
   PmiLocalNote,
   PmiGeneralNoteLine,
   PmiGeneralNote,
@@ -35,7 +39,11 @@ export type {
 } from './types'
 
 // Factory functions
-export { dimension, gdt, datum, surfaceFinish, localNote, generalNote, threadHole } from './types'
+export {
+  dimension, gdt, datum,
+  generalSurfaceTexture, localSurfaceTexture, featureDesignation,
+  localNote, generalNote, threadHole,
+} from './types'
 
 // Shape methods
 export { attachPmiMethods, appendPmiItem, type ShapePmiMethods } from './methods'
@@ -44,7 +52,10 @@ export { attachPmiMethods, appendPmiItem, type ShapePmiMethods } from './methods
 export { pmiOf, addPmiItem, collectPmiOf, ownPmiOf, clearPmiOfPart, registerPmiParents, resetPmiRegistry } from './registry'
 
 // Query functions
-export { pmiItems, pmiOn, pmiDatums, pmiThreads, pmiGeneralNotes } from './query'
+export {
+  pmiItems, pmiOn, pmiDatums, pmiThreads, pmiGeneralNotes,
+  pmiGeneralSurfaceTextures, pmiLocalSurfaceTextures,
+} from './query'
 
 // Display text（螺纹孔：底孔 + 螺纹一体呈现）
 export { formatThreadHole, formatThreadSpec } from './text'

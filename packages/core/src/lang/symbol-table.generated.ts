@@ -145,6 +145,8 @@ export default {
   "pmiDatums": {},
   "pmiThreads": {},
   "pmiGeneralNotes": {},
+  "pmiGeneralSurfaceTextures": {},
+  "pmiLocalSurfaceTextures": {},
   "formatThreadHole": {},
   "formatGeneralNote": {},
   "faceBySelector": {},
