@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs-fasteners",
-  "version": "0.48.1",
+  "version": "0.48.2",
   "type": "module",
   "faijs": {
     "autoLift": true,
