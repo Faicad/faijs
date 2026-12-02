@@ -71,9 +71,16 @@ function toRows<T extends Record<string, unknown>>(
     return []
   }
 
+  // wire 卫生（2026-11）：缺省单元格整个省略键——行类型字段全是可选（bbox?: BBox），
+  // 显式 undefined 是严格结构化克隆消费方（鸿蒙 C++ 桥）的断裂点，且与缺键语义重复。
   return rows
     .filter(Array.isArray)
-    .map((row) => Object.fromEntries(columns.map((col, i) => [col, row[i]])) as unknown as T)
+    .map(
+      (row) =>
+        Object.fromEntries(
+          columns.flatMap((col, i) => (row[i] === undefined ? [] : [[col, row[i]]])),
+        ) as unknown as T,
+    )
 }
 
 // ---- relation array (direct or from buffer view) ----
@@ -244,23 +251,36 @@ function transformRows<T extends Record<string, unknown>>(rows: T[], transform: 
   // 而 primitive / mesh 拓扑生产者写的是扁平数组 [xmin,ymin,zmin,xmax,ymax,zmax]。
   // 不 normalize 的话，DebugTopologyOverlay 等消费者读 occ.bbox.min[0] 会崩
   // （回归 commit 6288b8c6 改为用 occ.bbox 做线框偏移补偿）。
-  const normalizeBbox = (row: T): T => ({
-    ...row,
-    bbox: row.bbox ? normalizeBBox(row.bbox as BBox) : row.bbox,
-  })
+  const normalizeBbox = (row: T): T =>
+    // wire 卫生（2026-11）：行本无 bbox 时保持缺键（bbox?: BBox 可选），
+    // 不得落显式 undefined——严格结构化克隆消费方按协议破坏拒绝。
+    row.bbox === undefined ? row : { ...row, bbox: row.bbox ? normalizeBBox(row.bbox as BBox) : row.bbox }
 
   if (!Array.isArray(transform) || transform.length < 16) {
     return rows.map(normalizeBbox)
   }
 
-  return rows.map((row) => ({
-    ...normalizeBbox(row),
-    transform: Array.isArray(row.transform) ? row.transform : transform,
-    bbox: row.bbox ? transformBBox(transform, row.bbox as BBox) : row.bbox,
-    center: Array.isArray(row.center) ? transformPoint(transform, row.center as number[]) : row.center,
-    normal: Array.isArray(row.normal) ? transformVector(transform, row.normal as number[]) : row.normal,
-    params: row.params ? transformParams(transform, row.params as Record<string, unknown>) : row.params,
-  }))
+  // wire 卫生同上：bbox/center/normal/params 缺键的行不落显式 undefined。
+  return rows.map((row) => {
+    const rowRec = row as Record<string, unknown>
+    const out: Record<string, unknown> = {
+      ...normalizeBbox(row),
+      transform: Array.isArray(rowRec.transform) ? rowRec.transform : transform,
+    }
+    if (rowRec.bbox !== undefined) {
+      out.bbox = rowRec.bbox ? transformBBox(transform, rowRec.bbox as BBox) : rowRec.bbox
+    }
+    if (rowRec.center !== undefined) {
+      out.center = Array.isArray(rowRec.center) ? transformPoint(transform, rowRec.center as number[]) : rowRec.center
+    }
+    if (rowRec.normal !== undefined) {
+      out.normal = Array.isArray(rowRec.normal) ? transformVector(transform, rowRec.normal as number[]) : rowRec.normal
+    }
+    if (rowRec.params !== undefined) {
+      out.params = rowRec.params ? transformParams(transform, rowRec.params as Record<string, unknown>) : rowRec.params
+    }
+    return out as T
+  })
 }
 
 // ---- relation start fixup (face/edge table sequential offsets) ----
@@ -424,17 +444,20 @@ function buildReference({
       segmentCount: (row.segmentCount as number) ?? 0,
       adjacentSelectors,
       transform: selectorTransform || null,
-      loops: row.loops as number[][][] | undefined,
-      loopsMeta: row.loopsMeta as Record<string, unknown>[] | undefined,
-      surface: row.surface as Record<string, unknown> | undefined,
-      loopCount: row.loopCount as number | undefined,
-      metric: row.metric as number | undefined,
-      pointType: row.pointType as 'vertex' | 'edge-mid' | 'face-center' | undefined,
-      surfaceType: row.surfaceType as string | undefined,
-      area: row.area as number | undefined,
-      edgeCount: row.edgeCount as number | undefined,
-      curveType: row.curveType as string | undefined,
-      length: row.length as number | undefined,
+      // wire 卫生（2026-11）：以下可选字段缺省时整个省略键，不落显式 undefined——
+      // 严格结构化克隆消费方（鸿蒙 C++ 桥 ClonedValue 无 Undefined 种类）按协议
+      // 破坏拒绝；读取方 `pickData.loops` 缺键与 undefined 等价。
+      ...(row.loops !== undefined ? { loops: row.loops as number[][][] } : {}),
+      ...(row.loopsMeta !== undefined ? { loopsMeta: row.loopsMeta as Record<string, unknown>[] } : {}),
+      ...(row.surface !== undefined ? { surface: row.surface as Record<string, unknown> } : {}),
+      ...(row.loopCount !== undefined ? { loopCount: row.loopCount as number } : {}),
+      ...(row.metric !== undefined ? { metric: row.metric as number } : {}),
+      ...(row.pointType !== undefined ? { pointType: row.pointType as 'vertex' | 'edge-mid' | 'face-center' } : {}),
+      ...(row.surfaceType !== undefined ? { surfaceType: row.surfaceType as string } : {}),
+      ...(row.area !== undefined ? { area: row.area as number } : {}),
+      ...(row.edgeCount !== undefined ? { edgeCount: row.edgeCount as number } : {}),
+      ...(row.curveType !== undefined ? { curveType: row.curveType as string } : {}),
+      ...(row.length !== undefined ? { length: row.length as number } : {}),
     },
   }
 }
@@ -708,7 +731,8 @@ export function buildSelectorRuntimeData(
     const id = i < vertexIds.length ? String(vertexIds[i]) : `v${i}`
     vertexRows.push({
       id,
-      occurrenceId: singleOccurrenceId || undefined,
+      // wire 卫生（2026-11）：occurrenceId 缺省省略键，不落显式 undefined。
+      ...(singleOccurrenceId ? { occurrenceId: singleOccurrenceId } : {}),
       center: [vertexPositions[i * 3], vertexPositions[i * 3 + 1], vertexPositions[i * 3 + 2]],
       bbox: null,
     })
@@ -734,7 +758,7 @@ export function buildSelectorRuntimeData(
         selectorType: 'vertex',
         row: {
           id: `em${i}`,
-          occurrenceId: singleOccurrenceId || undefined,
+          ...(singleOccurrenceId ? { occurrenceId: singleOccurrenceId } : {}),
           center: [edgeMidpoints[i * 3], edgeMidpoints[i * 3 + 1], edgeMidpoints[i * 3 + 2]],
           bbox: null,
           pointType: 'edge-mid',
@@ -755,7 +779,7 @@ export function buildSelectorRuntimeData(
         selectorType: 'vertex',
         row: {
           id: `fc${i}`,
-          occurrenceId: singleOccurrenceId || undefined,
+          ...(singleOccurrenceId ? { occurrenceId: singleOccurrenceId } : {}),
           center: [effectiveFaceCenters[i * 3], effectiveFaceCenters[i * 3 + 1], effectiveFaceCenters[i * 3 + 2]],
           bbox: null,
           pointType: 'face-center',

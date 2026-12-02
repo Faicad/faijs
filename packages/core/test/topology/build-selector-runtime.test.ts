@@ -67,6 +67,31 @@ describe('buildSelectorRuntimeData', () => {
     expect(data.proxy.edgeIndices[0]).toBe(0)
     expect(data.proxy.edgePositions[0]).toBe(0)
   })
+
+  // wire 卫生（2026-11 鸿蒙探针实证）：references[].pickData 的可选字段（loops/
+  // surface/area/…）缺省时必须整个省略键，不得落显式 undefined——严格结构化
+  // 克隆消费方（鸿蒙 C++ 桥 ClonedValue 无 Undefined 种类）按协议破坏拒绝，
+  // 实测 pickData.loops 显式 undefined 直接打断 worker→host 帧。
+  it('产物不含值为 undefined 的键（缺省字段整个省略，深度扫描）', () => {
+    const data: SelectorRuntimeData = buildSelectorRuntimeData(makeBundle(), { scale: 1 })
+    const offenders: string[] = []
+    const walk = (value: unknown, path: string): void => {
+      if (value === null || typeof value !== 'object') return
+      if (Array.isArray(value)) {
+        for (let i = 0; i < value.length; i++) walk(value[i], `${path}[${i}]`)
+        return
+      }
+      for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+        if (child === undefined) {
+          offenders.push(`${path}.${key}`)
+        } else {
+          walk(child, `${path}.${key}`)
+        }
+      }
+    }
+    walk(data, '$')
+    expect(offenders).toEqual([])
+  })
 })
 
 describe('buildSelectorRuntimeMaps', () => {
