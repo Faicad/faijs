@@ -2566,7 +2566,7 @@ const gap = cad.distanceBetween(box1, box2)
 
 ### 8.15 `faceBySelector` ✅
 
-按语义选择器定位一张面并返回它的 `FaceTopoRef`。 结果可直接作为 `addDatum` / `addGdt` / `addSurfaceFinish` / `addDimension` 的 `target(s)`，PMI 数据模型仍是纯 `TopoRef`， 解析发生在**参数层**而不是执行后回填数据层。
+按语义选择器定位一张面并返回它的 `FaceTopoRef`。 结果可直接作为 `addDatum` / `addGdt` / `addLocalSurfaceTexture` / `addDimension` 的 `target(s)`，PMI 数据模型仍是纯 `TopoRef`， 解析发生在**参数层**而不是执行后回填数据层。
 
 ```js
 const base = cad.faceBySelector(part0, '>Z')
@@ -2959,7 +2959,21 @@ console.log(cad.formatGeneralNote(blocks[0]))
 
 **同步**。PmiGeneralNote[] — 该零件上的全部通用注释。
 
-### 8.41 `pmiItems` ✅
+### 8.41 `pmiGeneralSurfaceTextures` ✅
+
+查询图样统一标注的表面结构（无拓扑目标，程序写入）。 便捷封装：等价 `pmiItems(shape, { kind: 'generalSurfaceTexture' })`。
+
+```js
+const textures = cad.pmiGeneralSurfaceTextures(part0)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | the shape to query. |
+
+**同步**。PmiGeneralSurfaceTexture[] — 该零件上的全部全局表面结构标注。
+
+### 8.42 `pmiItems` ✅
 
 Query PMI annotations on a shape, optionally filtered by kind or target type.
 
@@ -2974,7 +2988,21 @@ const dims = cad.pmiItems(part0, { kind: 'dimension' })
 
 **同步**。PmiItem[] — matching PMI annotations.
 
-### 8.42 `pmiOn` ✅
+### 8.43 `pmiLocalSurfaceTextures` ✅
+
+查询贴在具体面上的表面结构（AI 在 model 阶段写入）。 便捷封装：等价 `pmiItems(shape, { kind: 'localSurfaceTexture' })`。
+
+```js
+const textures = cad.pmiLocalSurfaceTextures(part0)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | the shape to query. |
+
+**同步**。PmiLocalSurfaceTexture[] — 该零件上的全部局部表面结构标注。
+
+### 8.44 `pmiOn` ✅
 
 Query all PMI annotations attached to a specific TopoRef.
 
@@ -2989,7 +3017,7 @@ const annos = cad.pmiOn(part0, cad.faceBySelector(part0, '>Z'))
 
 **同步**。PmiItem[] — annotations attached to the given TopoRef.
 
-### 8.43 `pmiThreads` ✅
+### 8.45 `pmiThreads` ✅
 
 查询螺纹孔标注（含底孔几何 + 后加工攻丝两组信息）。 便捷封装：等价 `pmiItems(shape, { kind: 'threadHole' })`，但返回精确类型。
 
@@ -3004,7 +3032,7 @@ console.log(cad.formatThreadHole(taps[0]))  // 'M6-6H ↓14（底孔 Φ5 ↓16�
 
 **同步**。PmiThreadHole[] — 该零件上的全部螺纹孔标注。
 
-### 8.44 `projectPointOnEdge` ✅
+### 8.46 `projectPointOnEdge` ✅
 
 点到边的最近点（含该处切向与参数）。
 
@@ -3021,7 +3049,7 @@ const hit = cad.projectPointOnEdge(e, [3, 4, 0])
 
 > 平台 op：仅 occt 引擎（原生 projectPointOnEdge）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。返回体里的 point/tangent 是脚本面的 [x,y,z]。
 
-### 8.45 `projectPointOnFace` ✅
+### 8.47 `projectPointOnFace` ✅
 
 点到面的最近点（三维坐标）。
 
@@ -3038,7 +3066,7 @@ const p = cad.projectPointOnFace(f, [3, 4, 5])
 
 > 平台 op：仅 occt 引擎（原生 projectPointOnFace）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。要 UV 参数用 `uvFromPoint`。
 
-### 8.46 `projectSheet` ✅
+### 8.48 `projectSheet` ✅
 
 多视图投影图纸 → 组合 SVG 字符串（纯数据，不消费/修改 shape）。
 
@@ -3060,7 +3088,7 @@ const sheet = cad.projectSheet(part0, [{ view: 'front', label: '主视图' }], {
 
 **同步**。SVG 字符串（嵌套 <svg x y width height viewBox preserveAspectRatio> + <text> 标签）。空列表返回空 SVG 不抛错。
 
-### 8.47 `projectView` ✅
+### 8.49 `projectView` ✅
 
 单视图投影 → SVG 线稿字符串（纯数据，不消费/修改 shape；规则 1 下裸调用不消费输入）。
 
@@ -3084,7 +3112,7 @@ const svg = cad.projectView(part0, 'front', { pmi: { fontSize: 9, showHiddenTarg
 
 **同步**。SVG 字符串（<svg viewBox="…"> + 可见实线 <path> + 隐藏虚线 <path>）。裸调用 cad.projectView(part0, 'front') 不消费 part0（规则 1），part 仍留在 canvas。
 
-### 8.48 `reverseSurfaceU` ✅
+### 8.50 `reverseSurfaceU` ✅
 
 反转面的 U 参数方向（occt `Geom_Surface::UReverse` 语义）：返回新面代理， 其曲面是原曲面的 U 反转版（拓扑不变，UV 求值随之镜像）。
 
@@ -3100,7 +3128,7 @@ const flipped = cad.reverseSurfaceU(f)
 
 > 平台 op：仅 occt 引擎（原生 reverseSurfaceU）。输入面。
 
-### 8.49 `subShapeCount` ✅
+### 8.51 `subShapeCount` ✅
 
 子形状计数（不物化逐个子形状句柄）。
 
@@ -3117,7 +3145,7 @@ const n = cad.subShapeCount(box, 'face')
 
 > 平台 op：仅 occt 引擎（原生 subShapeCount；L1 契约只有 getSubShapes， 计数能力是 occt 独有）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.50 `uvFromPoint` ✅
+### 8.52 `uvFromPoint` ✅
 
 三维点 → 面的 UV 参数。
 
@@ -3134,7 +3162,7 @@ const { u, v } = cad.uvFromPoint(f, [1, 2, 0])
 
 > 平台 op：仅 occt 引擎（原生 uvFromPoint）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 8.51 `vertexPosition` ✅
+### 8.53 `vertexPosition` ✅
 
 顶点坐标。
 
@@ -3150,7 +3178,7 @@ const p = cad.vertexPosition(v)
 
 > 平台 op：仅 occt 引擎（原生 vertexPosition）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。返回脚本面的 [x,y,z]。
 
-### 8.52 `viewCamera` ✅
+### 8.54 `viewCamera` ✅
 
 解析视图规格为投影相机（纯数据，无 Shape 输入；不消费任何几何）。
 
@@ -3165,7 +3193,7 @@ const cam = cad.viewCamera({ dir: [1, -1, 1] })
 
 **同步**。{ direction, xAxis? } 归一化方向向量（iso = (1,-1,1)/√3，与 FreeCAD/OCCT 惯例一致）。未知视图名抛错；零方向向量抛错。用于 3d_editor 侧三轴相机渲染（mesh/SDF 形状的截图通道）。
 
-### 8.53 `volume` ✅
+### 8.55 `volume` ✅
 
 ```js
 (shape: Shape) -> number(体积 mm³)
@@ -3420,7 +3448,7 @@ const svg = cad.toSVG(box, 'iso')
 特征: boolean / boss / chamfer / circularPattern / clone / complexExtrude / cut / draft / drill / extrude / fillet / filletVariable / fuse / gridPattern / intersect / knurl / linearPattern / loft / loftAdvanced / mirror / mirrorJoin / offset2d / pocket / rectangularPattern / revolve / roof / sectionByPlane / shell / solidFromFaces / split / splitByPlane / subtract / sweepRaw / thicken / twistExtrude / union
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain
 结构: compound
-查询: area / asset / bboxCenter / bboxMax / bboxMin / centerOfMass / classifyPointOnFace / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeRef / faceBySelector / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / pmiDatums / pmiGeneralNotes / pmiItems / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / subShapeCount / uvFromPoint / vertexPosition / viewCamera / volume
+查询: area / asset / bboxCenter / bboxMax / bboxMin / centerOfMass / classifyPointOnFace / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeRef / faceBySelector / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / subShapeCount / uvFromPoint / vertexPosition / viewCamera / volume
 布尔: commonCells
 导出: export3mf / exportBrep / exportStep / exportStl
 视图: toMultiviewPNG / toMultiviewSVG / toPNG / toSVG

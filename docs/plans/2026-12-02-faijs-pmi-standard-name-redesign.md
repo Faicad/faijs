@@ -1,7 +1,7 @@
 # faijs PMI API 规范对齐重构方案（全规范对照版）
 
 > 方案出处：claude-opus-6 + WorkBuddy
-> 状态：方案（未实施）
+> 状态：已落地（faijs 侧 API 改造完成；drawing 流水线接入属后续节点）
 > 日期：2026-12-02
 
 ---
