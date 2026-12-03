@@ -1,6 +1,11 @@
 /**
  * engine/primitives — BREP 引擎契约面（port 面，L1 核心面）
  *
+ * ⚠️ 命名澄清：本文件的 `primitives` 指**引擎方法表**（`BrepEngineApi`，含布尔/圆角/
+ * IO/序列化，116 个成员），**不是**「基本形状」。基本体 op（`cad.box/sphere/cylinder/
+ * cone`）在 `api/primitives.ts`。这里的方法由 `createOcctPrimitives()` 装配，运行时
+ * 经 `brepChain.kernel` 访问。
+ *
  * ⚠️ 2026-09-24 契约面收窄（Phase 2 / D1 / D9 / D10）：`BrepEngineApi` 的语义 = **所有已注册 BREP 引擎都真实现的
  * 方法**（occt 与 brepkit 双方语义可对齐的交集面，最大化口径）。判据唯一真源：
  * `api/surface/engine-method-map.json`（status ∈ {aligned, dialect} 的条目）。
