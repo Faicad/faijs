@@ -35,6 +35,7 @@ import type { SelectorRuntimeData } from '../topology/build-selector-runtime'
 import type { SelectorRuntime } from '../topology/types'
 import { buildSolidTopologyRuntime, buildCompoundTopologyRuntime } from '../brep/brep-topology'
 import type { SolidTopologyResult } from '../brep/brep-topology'
+import { solidToShape } from '../brep/brep-ops'
 import type { ImportModel } from '../mesh/import-model'
 import { buildTopologyFromMesh } from '../brep/brep-topology'
 import type { BrepMeshResult } from '../brep/engine/types'
@@ -591,6 +592,15 @@ export class CadRuntime {
    * kernel 取环境单例。首次需要时创建一次，跨 execute 复用（不再每次新建）。
    */
   private brepChain: BrepChainState | null = null
+
+  /**
+   * 实体缓存回灌出的 Shape（PartName 键，2026-12-03 BREP 缓存方案）。
+   *
+   * 命中态没有 `lastRun.outputs`——宿主重建显示/工程图输入时需要 Shape 本体，
+   * 而 `solidCache` 只存句柄。这里是**回灌产物**的唯一索引：`hydrateBrep` 写入，
+   * `dispose`/换工程释放时清空。执行路径不写它（执行产出的 Shape 在 ctx/statementCache）。
+   */
+  private hydratedShapes = new Map<PartName, Shape>()
 
   /**
    * 拓扑数据缓存：partName → PartTopology（实例级）
@@ -2513,6 +2523,151 @@ export class CadRuntime {
     return { solid: this.solidCache.size, mesh: this.meshSolidRegistry.size }
   }
 
+  // ── 公开：实体缓存（BREP 序列化 / 回灌 / 回灌后出 mesh） ──
+
+  /**
+   * 导出当前全部 BREP 实体，供宿主落盘缓存（2026-12-03 三端 BREP 缓存方案）。
+   *
+   * 只导 `solidCache` 里的实体（网格零件永不进 BREP 链，天然缺席）；按 PartName
+   * 排序，保证同一场景两次导出的段序一致、便于比对。引擎未实现序列化面
+   * （brepkit/smlib）→ `ok:false`，调用方退回「执行 + 网格载荷」老路。
+   *
+   * **体积口径**：OCCT BinTools 会把形状自带的三角化一起写进去——「皮卡丘」
+   * 67 件、30 万三角合计约 11.9 MB，gzip 后 5.3 MB。要拿几百 KB 级的纯 BREP
+   * 需要导出时去三角化（occt-wasm 目前无该接口，见方案 §10 M6）。
+   *
+   * @returns 每件 `{ name, brep }`（brep 为未压缩字节）与导出失败的零件名；
+   *   引擎/内核不可用时 `ok:false`。
+   */
+  async exportBrepCache(): Promise<
+    | { ok: true; parts: Array<{ name: PartName; brep: Uint8Array }>; skipped: PartName[] }
+    | { ok: false; error: string }
+  > {
+    const chain = await this.ensureBrepChain()
+    const kernel = chain.kernel
+    if (!kernel) return { ok: false, error: 'E_BREP_ENGINE_UNAVAILABLE' }
+    if (!kernel.toBREPBinary) return { ok: false, error: 'E_BREP_SERIALIZE_UNSUPPORTED' }
+
+    const names = [...chain.solidCache.keys()].sort((a, b) => String(a).localeCompare(String(b)))
+    const parts: Array<{ name: PartName; brep: Uint8Array }> = []
+    const skipped: PartName[] = []
+    for (const name of names) {
+      const handle = chain.solidCache.get(name)
+      if (handle === undefined) continue
+      try {
+        const brep = kernel.toBREPBinary(handle)
+        if (!brep || brep.length === 0) skipped.push(name)
+        else parts.push({ name, brep })
+      } catch {
+        // 单件导不出（退化几何/内核拒绝）不拖垮整条缓存：记名跳过，其余照导。
+        skipped.push(name)
+      }
+    }
+    return { ok: true, parts, skipped }
+  }
+
+  /**
+   * 回灌一批 BREP 实体（缓存命中态），并顺带产出显示网格。
+   *
+   * 语义要点：
+   * 1. **全成或全不成**：任何一件反序列化/三角化失败 → 释放本次已建句柄、清掉
+   *    对应 `solidCache`/`meshShapeCache`/`hydratedShapes` 条目，返回 `ok:false`；
+   *    宿主据此丢弃缓存改走执行。绝不留「半实体」状态（否则显示与拓扑各说各话）。
+   * 2. 显示网格由 `solidToShape`（同一份显示口径 + 同一份 BREP_TESS 槽）产出，
+   *    `setSolidAndTess` 把它写进 `meshShapeCache`——`buildBrepTopology` 命中的
+   *    是用户看到的那份 mesh（规则 1），不是再算一遍。
+   * 3. 同时写 ctx 变量与 `hydratedShapes`：缓存命中后继续 append/update（在已有
+   *    模型上加特征）时，op 按 PartName 取变量能拿到回灌实体。
+   *
+   * @param parts - `exportBrepCache()` 的产物（同一 faijs/occt 版本）。
+   * @returns `ok` 与失败清单；失败时 `hydrated` 为 0（已回滚）。
+   */
+  async hydrateBrep(
+    parts: Array<{ name: PartName; brep: Uint8Array }>,
+  ): Promise<{ ok: boolean; hydrated: number; failed: Array<{ name: PartName; error: string }> }> {
+    const chain = await this.ensureBrepChain()
+    const kernel = chain.kernel
+    if (!kernel) return { ok: false, hydrated: 0, failed: [{ name: asPartName(''), error: 'E_BREP_ENGINE_UNAVAILABLE' }] }
+    if (!kernel.fromBREPBinary) {
+      return { ok: false, hydrated: 0, failed: [{ name: asPartName(''), error: 'E_BREP_DESERIALIZE_UNSUPPORTED' }] }
+    }
+
+    const created: Array<{ name: PartName; handle: BrepHandle }> = []
+    const failed: Array<{ name: PartName; error: string }> = []
+    for (const part of parts) {
+      try {
+        const handle = kernel.fromBREPBinary(part.brep)
+        const shape = solidToShape(kernel, handle)
+        // 'defer' 档下 solidToShape 只挂描述符：此处显式物化一次，保证回灌即能显示
+        // （materializeOne 幂等：eager 产物无描述符，直接 no-op）。
+        this.materializeOne(shape, part.name)
+        this.setSolidAndTess(part.name, handle, shape)
+        this.hydratedShapes.set(part.name, shape)
+        this.directExecutor.setCtxVar(String(part.name), shape)
+        created.push({ name: part.name, handle })
+      } catch (err) {
+        failed.push({ name: part.name, error: err instanceof Error ? err.message : String(err) })
+      }
+    }
+
+    if (failed.length > 0) {
+      for (const { name, handle } of created) {
+        if (this.solidCache.get(name) === handle) this.solidCache.delete(name)
+        this.brepChain?.meshShapeCache?.delete(name)
+        this.hydratedShapes.delete(name)
+        this.directExecutor.setCtxVar(String(name), undefined)
+        this.disposeSolidHandle(handle)
+      }
+      return { ok: false, hydrated: 0, failed }
+    }
+    return { ok: true, hydrated: created.length, failed: [] }
+  }
+
+  /**
+   * 单件显示网格（回灌态按需取；已缓存的直接命中 `meshShapeCache`）。
+   *
+   * 口径与执行路径一致（`solidToShape` → 全局三角化档；'defer' 档下物化）。
+   * 只读 `solidCache`，不读 ctx——宿主重建显示时按 PartName 逐件取即可。
+   *
+   * @param partName - 终端变量名（solidCache 的键）。
+   * @returns 显示网格（`positions/indices/faceGroups` 等）或 null（无实体/无内核）。
+   */
+  tessellatePart(partName: PartName): BrepMeshResult | null {
+    const chain = this.brepChain
+    const kernel = chain?.kernel
+    if (!chain || !kernel) return null
+    const solid = chain.solidCache.get(partName)
+    if (solid === undefined) return null
+
+    const cached = chain.meshShapeCache?.get(partName)
+    if (cached) return cached
+    const shape = solidToShape(kernel, solid)
+    this.materializeOne(shape, partName)
+    const mesh = (shape[BREP_TESS] as BrepMeshResult | undefined) ?? chain.meshShapeCache?.get(partName) ?? null
+    if (mesh && !chain.meshShapeCache?.get(partName)) chain.meshShapeCache?.set(partName, mesh)
+    return mesh
+  }
+
+  /**
+   * 回灌产物的 Shape（PartName 键）；执行路径产出的 Shape 不在此表。
+   *
+   * 宿主用它把「缓存命中态」的实体接进工程图/导出的输入面（这些入口要 Shape，
+   * 而命中态没有 `lastRun.outputs`）。
+   *
+   * @param partName - 终端变量名。
+   * @returns 回灌 Shape，或 null。
+   */
+  getHydratedShape(partName: PartName): Shape | null {
+    return this.hydratedShapes.get(partName) ?? null
+  }
+
+  /** 回灌产物的全部零件名（排序，诊断/宿主遍历用）。
+   * @returns sorted PartNames hydrated from cache.
+   */
+  hydratedPartNames(): PartName[] {
+    return [...this.hydratedShapes.keys()].sort((a, b) => String(a).localeCompare(String(b)))
+  }
+
   /**
    * T3 身份槽同步：写 `solidCache`，并把 shape 自带的**显示 mesh 三角化结果**写入
    * `brepChain.meshShapeCache`（规则 1「一份 mesh」——拓扑只由用户看到的那份 mesh 生成）。
@@ -3077,6 +3232,7 @@ export class CadRuntime {
     this.topologyCache.clear()
     this.namingCache.clear()
     this.refinedDensityCache.clear()
+    this.hydratedShapes.clear()
     this.brepChain = null
     this.kernel = null
     this.directExecutor.reset()

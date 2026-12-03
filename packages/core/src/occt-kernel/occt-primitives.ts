@@ -541,6 +541,13 @@ export async function createOcctPrimitives(): Promise<BrepEngineApi> {
       }
     },
 
+    // ── BREP 序列化（BinTools；实体缓存：回灌后同引擎出 mesh，无需重跑脚本） ──
+    // 口径提醒：BinTools 默认把形状自带的三角化一起写进 BREP。未三角化的球 939 B、
+    // 三角化后 69 KB（r=20）——所以「BREP 比网格大」只在三角化随行时成立。
+    toBREPBinary: (shape) => k.toBREPBinary(asShape(shape)),
+    fromBREPBinary: (data) => asHandle(k.fromBREPBinary(data)),
+    toBREP: (shape) => k.toBREP(asShape(shape)),
+
     // ── topology queries ──
     getSubShapes: (shape, type) => k.getSubShapes(asShape(shape), type).map(asHandle),
     subShapeHashes: (shape, type, hashUpperBound) =>

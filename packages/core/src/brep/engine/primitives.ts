@@ -418,6 +418,20 @@ export interface BrepEngineApi {
   meshShape(shape: BrepHandle, options?: BrepTessellateOptions): BrepMeshResult
   wireframe(shape: BrepHandle, deflection?: number): BrepEdgeData
 
+  // ── BREP 序列化（**可选面**：仅 occt 实现；三端实体缓存用，见 2026-12-03 方案） ──
+  /**
+   * 实体 → 二进制 BREP（OCCT BinTools，**含形状自带的三角化**）。
+   *
+   * 语义锚 = occt-wasm `toBREPBinary`。未实现的引擎（brepkit / smlib）不挂本方法，
+   * 调用方据 `undefined` 判「该引擎不支持实体缓存」，不做跨内核格式猜测。
+   * 想在回灌后零成本出显示网格，就必须用同一引擎回灌（`fromBREPBinary`）。
+   */
+  toBREPBinary?(shape: BrepHandle): Uint8Array
+  /** 二进制 BREP → 实体句柄（`toBREPBinary` 的逆；字节损坏由内核抛错）。 */
+  fromBREPBinary?(data: Uint8Array): BrepHandle
+  /** 实体 → 文本 BREP（调试/兜底；体积约为二进制的 1.8 倍）。 */
+  toBREP?(shape: BrepHandle): string
+
   // ── 拓扑查询 ──
   getSubShapes(shape: BrepHandle, type: BrepSubShapeType): BrepHandle[]
   subShapeHashes(shape: BrepHandle, type: BrepSubShapeType, hashUpperBound: number): number[]
