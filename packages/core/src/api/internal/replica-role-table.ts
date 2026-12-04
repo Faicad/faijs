@@ -16,6 +16,7 @@ import type { Shape } from '../../mesh/types'
 import type { BrepHandle, BrepVec3 } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { RoleTable } from '../../topology/naming/types'
+import { hashesOf } from '../../topology/naming/types'
 import { brepOf, inputRoleTable } from '../../shape'
 import { getFaceHashes } from '../../brep/face-evolution'
 
@@ -52,7 +53,7 @@ export function buildReplicaRoleTable(
   const inputHashToRole = new Map<number, string>()
   if (inputTable) {
     for (const roles of inputTable.values()) {
-      for (const [role, hashes] of roles) for (const h of hashes) inputHashToRole.set(h, role)
+      for (const [role, value] of roles) for (const h of hashesOf(value)) inputHashToRole.set(h, role)
     }
   }
   const inputFaces = kernel.getSubShapes(inputSolid, 'face')

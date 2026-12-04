@@ -24,6 +24,7 @@ import { fromBrep, brepOf, inputRoleTable } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import type { RoleTable } from '../topology/naming/types'
+import { hashesOf } from '../topology/naming/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { getOcctKernel, type ShapeHandle } from '../occt-kernel/occtKernel'
 
@@ -49,7 +50,7 @@ function splitBrep(input: Shape, tools: Shape[]): Shape {
   const inputHashToRole = new Map<number, string>()
   if (inputTable) {
     for (const roles of inputTable.values()) {
-      for (const [role, hashes] of roles) for (const h of hashes) inputHashToRole.set(h, role)
+      for (const [role, value] of roles) for (const h of hashesOf(value)) inputHashToRole.set(h, role)
     }
   }
 

@@ -49,6 +49,18 @@ function topoRefKey(ref: FaceTopoRef): string {
 }
 
 /**
+ * Read the hash list out of a role value (bare hash array or `{ hashes?, geomKeys? }`).
+ *
+ * @param value - the role value read from the shape's role table.
+ * @returns the hash list (empty when the entry carries none).
+ */
+function roleValueHashes(value: unknown): readonly number[] {
+  if (Array.isArray(value)) return value as readonly number[]
+  const entry = value as { hashes?: readonly number[] } | null | undefined
+  return entry?.hashes ?? []
+}
+
+/**
  * Build a TopoRef → XCAF Label mapping for a solid's faces.
  *
  * Walks the solid's sub-shapes (faces), reads the RoleTable to find each face's
@@ -75,16 +87,17 @@ export function buildTopoRefToLabelMap(
   const map: TopoRefToLabelMap = new Map()
   if (!roleTable) return map
 
-  // The role table is ReadonlyMap<StmtId, ReadonlyMap<string, readonly number[]>>
-  // where the inner number[] is the list of face hash values (1-based ordinals).
-  // We need to build: hash → (origin, role) and then match with face ordinals.
-  const table = roleTable as ReadonlyMap<string, ReadonlyMap<string, readonly number[]>>
+  // The role table is ReadonlyMap<StmtId, ReadonlyMap<string, RoleValue>> where a
+  // RoleValue is either a bare hash array (legacy) or `{ hashes?, geomKeys? }`
+  // (S2 two-state). We need to build: hash → (origin, role) and then match with
+  // face ordinals.
+  const table = roleTable as ReadonlyMap<string, ReadonlyMap<string, unknown>>
 
   // Build a reverse map: faceHash (as number) → {origin, role}
   const hashToRole: Map<number, { origin: string; role: string }> = new Map()
   for (const [origin, roles] of table) {
-    for (const [role, hashes] of roles) {
-      for (const hash of hashes) {
+    for (const [role, value] of roles) {
+      for (const hash of roleValueHashes(value)) {
         hashToRole.set(hash, { origin, role })
       }
     }

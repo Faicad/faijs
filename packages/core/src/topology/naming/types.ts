@@ -146,15 +146,69 @@ export type TopoRef = FaceTopoRef | EdgeTopoRef | VertexTopoRef | DerivedFaceTop
 // ── 运行期 role 表（不序列化、不进 .fai.js）──
 
 /**
- * 产生语句（StmtId）→ role → 当前面 hash 列表。1→多分裂时一个 role 对应
- * 多个 hash；resolve 只在后继内裁决。
+ * 一个 role 的身份值：内核 hash 与几何键两态并存。
+ *
+ * 为什么两态：occt 的 hash 是几何/拓扑 hash，同一轮内稳定、可当加速键；smlib
+ * 的 hash 是 `ordinalHash(owner,index)`，跨 op 必变、轮末被清（见
+ * `docs/plans/2026-12-04-selector-geom-identity.md` §1.2）。`geomKeys` 是内核
+ * 无关的几何指纹（`geom-key.ts`），跨内核、跨轮都成立。
+ *
+ * 两态都可缺省：只有 hash 的老表照旧可读（`hashesOf` 归一回裸数组）。
+ */
+export interface RoleEntry {
+  /** 内核 hash 列表（occt 同轮加速键；smlib 上不可跨 op 复用）。 */
+  readonly hashes?: readonly number[]
+  /** 几何键列表（`assignFaceGeomKeys` / `assignEdgeGeomKeys` 的输出，含 `#k` 后缀）。 */
+  readonly geomKeys?: readonly string[]
+}
+
+/** role 表值：裸 hash 数组（历史写法）或两态对象（S2 起）。读口一律经 `hashesOf`/`geomKeysOf`。 */
+export type RoleValue = readonly number[] | RoleEntry
+
+/**
+ * 产生语句（StmtId）→ role → 身份值（hash / 几何键）。1→多分裂时一个 role
+ * 对应多个键；resolve 只在后继内裁决。
  *
  * Phase 1.6 换型：外层键从 PartName 改 **StmtId**（§4.1：PartName 会被改名、
  * 会被复用——同一资产导入两次曾共用 origin）。Map 键用 StmtId 的**串形**
  * （`String(stmtId)`）；StmtId 是 branded string，串形即其运行期形态。
  * role 键是 RoleName 的线格式串（`formatRoleName` 输出）。
  */
-export type RoleTable = ReadonlyMap<StmtId, ReadonlyMap<string, readonly number[]>>
+export type RoleTable = ReadonlyMap<StmtId, ReadonlyMap<string, RoleValue>>
+
+/**
+ * 取一个 role 值的 hash 列表（裸数组与两态对象都兼容）。
+ *
+ * @param value - the role value (bare hash array or two-state entry).
+ * @returns the hash list (empty when the entry carries no hashes).
+ */
+export function hashesOf(value: RoleValue): readonly number[] {
+  return Array.isArray(value) ? (value as readonly number[]) : ((value as RoleEntry).hashes ?? [])
+}
+
+/**
+ * 取一个 role 值的几何键列表（裸 hash 数组没有几何键 → 空）。
+ *
+ * @param value - the role value (bare hash array or two-state entry).
+ * @returns the geom-key list (empty when the entry carries none).
+ */
+export function geomKeysOf(value: RoleValue): readonly string[] {
+  return Array.isArray(value) ? [] : ((value as RoleEntry).geomKeys ?? [])
+}
+
+/**
+ * 造一个两态 role 值（只写实际存在的那一态；两边都空时返回空对象）。
+ *
+ * @param hashes - the kernel hash list, if any.
+ * @param geomKeys - the geom-key list, if any.
+ * @returns the assembled role entry.
+ */
+export function makeRoleValue(hashes?: readonly number[], geomKeys?: readonly string[]): RoleEntry {
+  return {
+    ...(hashes !== undefined && hashes.length > 0 ? { hashes } : {}),
+    ...(geomKeys !== undefined && geomKeys.length > 0 ? { geomKeys } : {}),
+  }
+}
 
 // ── 解析结果：显式三态，禁止静默取错 ──
 

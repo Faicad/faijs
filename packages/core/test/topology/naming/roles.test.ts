@@ -20,6 +20,7 @@ import {
 import { formatRoleName } from '../../../src/topology/naming/role-name'
 import type { HashEvolution } from '../../../src/topology/naming/roles'
 import type { RoleTable } from '../../../src/topology/naming/types'
+import { hashesOf } from '../../../src/topology/naming/types'
 
 // ── fake kernel：可枚举的面描述（handle → surfaceType/normal/center）──
 
@@ -206,12 +207,13 @@ describe('assignRoles', () => {
   it('assigns semantic box roles by outward normal（Phase 1.7：无前缀）', () => {
     const kernel = fakeKernel(boxFaces())
     const roles = assignRoles(kernel, 1 as BrepHandle, 'box')
-    expect(roles.get('top')).toEqual([5])
-    expect(roles.get('bottom')).toEqual([6])
-    expect(roles.get('front')).toEqual([4])
-    expect(roles.get('back')).toEqual([3])
-    expect(roles.get('right')).toEqual([1])
-    expect(roles.get('left')).toEqual([2])
+    // S2 起 role 值是两态（hashes + geomKeys）；hash 态用 hashesOf 归一
+    expect(hashesOf(roles.get('top')!)).toEqual([5])
+    expect(hashesOf(roles.get('bottom')!)).toEqual([6])
+    expect(hashesOf(roles.get('front')!)).toEqual([4])
+    expect(hashesOf(roles.get('back')!)).toEqual([3])
+    expect(hashesOf(roles.get('right')!)).toEqual([1])
+    expect(hashesOf(roles.get('left')!)).toEqual([2])
     expect(roles.size).toBe(6)
   })
 
@@ -232,9 +234,9 @@ describe('assignRoles', () => {
       { surfaceType: 'plane', normal: [0, 0, -1], center: [0, 0, 0] },
     ])
     const roles = assignRoles(kernel, 1 as BrepHandle, 'cylinder')
-    expect(roles.get('lateral')).toEqual([1])
-    expect(roles.get('top')).toEqual([2])
-    expect(roles.get('bottom')).toEqual([3])
+    expect(hashesOf(roles.get('lateral')!)).toEqual([1])
+    expect(hashesOf(roles.get('top')!)).toEqual([2])
+    expect(hashesOf(roles.get('bottom')!)).toEqual([3])
   })
 })
 
@@ -271,13 +273,13 @@ describe('propagateRoles', () => {
   it('advances only the target origin', () => {
     const evo: HashEvolution = { modified: new Map([[4, [40]]]), deleted: new Set([6]) }
     const next = propagateRoles(table as unknown as RoleTable, 's0' as never, evo)
-    expect(next.get('s0' as never)?.get('top')).toEqual([5])
-    expect(next.get('s0' as never)?.get('front')).toEqual([40])
+    expect(hashesOf(next.get('s0' as never)!.get('top')!)).toEqual([5])
+    expect(hashesOf(next.get('s0' as never)!.get('front')!)).toEqual([40])
     expect(next.get('s0' as never)?.get('bottom')).toBeUndefined() // deleted
     // 另一 origin 原样保留
-    expect(next.get('s1' as never)?.get('top')).toEqual([7])
+    expect(hashesOf(next.get('s1' as never)!.get('top')!)).toEqual([7])
     // 原表不变（immutable）
-    expect((table as Map<string, Map<string, number[]>>).get('s0')?.get('front')).toEqual([4])
+    expect(hashesOf((table as Map<string, Map<string, readonly number[]>>).get('s0')!.get('front')!)).toEqual([4])
   })
 
   it('returns the same table when origin is absent', () => {
@@ -304,9 +306,9 @@ describe('mergeRoleTables', () => {
       's2' as never,
       1,
     )
-    expect(merged.get('s0' as never)?.get('top')).toEqual([1])
-    expect(merged.get('s0' as never)?.get('front')).toEqual([20])
-    expect(merged.get('s1' as never)?.get('top')).toEqual([3])
+    expect(hashesOf(merged.get('s0' as never)!.get('top')!)).toEqual([1])
+    expect(hashesOf(merged.get('s0' as never)!.get('front')!)).toEqual([20])
+    expect(hashesOf(merged.get('s1' as never)!.get('top')!)).toEqual([3])
     // 缝面 origin=本次语句 StmtId；Phase 1.7：不给位置名，登记空子表占位
     expect(merged.get('s2' as never)).toBeDefined()
     expect(merged.get('s2' as never)?.size).toBe(0)

@@ -34,7 +34,7 @@ import type { Provenance } from '../../topology/naming/lineage'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import { assertPositiveNumber, assertNumber, assertVec3 } from '../../api/assert'
-import { captureFaceHint, type FaceTopoRef } from '../../topology/naming'
+import { captureFaceHint, hashesOf, type FaceTopoRef, type RoleValue } from '../../topology/naming'
 import { resolveFaceGeometry } from '../../api/topo-resolve'
 import { appendPmiItem } from '../../api/pmi/methods'
 import { threadHole as makeThreadHole } from '../../api/pmi/types'
@@ -473,13 +473,13 @@ function holeWallRef(
   roleTable: ReadonlyMap<unknown, unknown>,
   outStmt: string,
 ): FaceTopoRef | undefined {
-  const roles = roleTable.get(outStmt) as ReadonlyMap<string, readonly number[]> | undefined
+  const roles = roleTable.get(outStmt) as ReadonlyMap<string, unknown> | undefined
   if (!roles || roles.size === 0) return undefined
 
   // hash → role（生成面各自的 hole:N）
   const generated = new Map<number, string>()
-  for (const [role, hashes] of roles) {
-    for (const h of hashes) generated.set(h, role)
+  for (const [role, value] of roles) {
+    for (const h of hashesOf(value as RoleValue)) generated.set(h, role)
   }
   // 面枚举与 hash 枚举同序（TopExp::MapShapes + IndexedMap）
   const hashes = getFaceHashes(kernel, solid)

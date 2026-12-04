@@ -15,6 +15,7 @@
 
 import type { BrepHandle } from '../../brep/engine/types'
 import type { EdgeTopoRef, RoleQualifier, TopoResolution } from './types'
+import { hashesOf } from './types'
 import { resolveFaceTopo, type EdgeCandidateEntry, type FaceCandidateEntry, type ResolutionContext } from './resolve-face'
 
 /** Hint 距离比这更近视为不可区分（→ ambiguous）。 */
@@ -39,8 +40,9 @@ export function facesForQualifier(
   qualifier: RoleQualifier,
   ctx: ResolutionContext,
 ): FaceCandidateEntry[] {
-  const targetHashes = ctx.roleTable?.get(qualifier.origin)?.get(qualifier.role)
-  if (targetHashes !== undefined && targetHashes.length > 0) {
+  const tracked = ctx.roleTable?.get(qualifier.origin)?.get(qualifier.role)
+  const targetHashes = tracked === undefined ? [] : hashesOf(tracked)
+  if (targetHashes.length > 0) {
     const survivors = ctx.faces.filter((f) => f.hash !== undefined && targetHashes.includes(f.hash))
     if (survivors.length > 0) return survivors
   }

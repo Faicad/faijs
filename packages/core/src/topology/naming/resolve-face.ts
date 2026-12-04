@@ -15,6 +15,7 @@
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { FaceHint, FaceTopoRef, RoleTable, TopoResolution } from './types'
+import { hashesOf } from './types'
 import { scoreCandidate, MIN_SCORE, AMBIGUITY_THRESHOLD } from './score'
 
 /** 单个面候选：枚举序号 + 会话内 hash +（BREP 句柄 或 面行快照）。 */
@@ -167,8 +168,9 @@ export function resolveFaceTopo(
   ctx: ResolutionContext,
 ): TopoResolution<{ handle?: BrepHandle }> {
   // 1. 精确：role 的追踪 hash 在候选面中命中
-  const targetHashes = ctx.roleTable?.get(ref.origin)?.get(ref.role)
-  if (targetHashes !== undefined && targetHashes.length > 0) {
+  const tracked = ctx.roleTable?.get(ref.origin)?.get(ref.role)
+  const targetHashes = tracked === undefined ? [] : hashesOf(tracked)
+  if (targetHashes.length > 0) {
     const survivors = ctx.faces.filter((f) => f.hash !== undefined && targetHashes.includes(f.hash))
     if (survivors.length === 1) {
       const [only] = survivors

@@ -457,13 +457,13 @@ export function booleanWithRoleTable(
   if (op === 'fuse') {
     const covered = new Set<unknown>()
     for (const roles of merged.values()) {
-      for (const hs of (roles as ReadonlyMap<string, readonly number[]>).values()) {
-        for (const h of hs) covered.add(h)
+      for (const value of (roles as ReadonlyMap<string, unknown>).values()) {
+        for (const h of roleHashesOf(value)) covered.add(h)
       }
     }
     const seamHashes = getFaceHashes(kernel, evo.result).filter((h) => !covered.has(h))
     if (seamHashes.length > 0) {
-      (merged as Map<unknown, unknown>).set(outStmt, new Map([['seam', seamHashes]]))
+      (merged as Map<unknown, unknown>).set(outStmt, new Map([['seam', { hashes: seamHashes }]]))
     }
   }
 
@@ -481,17 +481,25 @@ function mergeRoleTablesLocal(
 ): ReadonlyMap<unknown, unknown> {
   const result = new Map<unknown, unknown>()
   for (const [origin, roles] of tableA) {
-    result.set(origin, propagateOriginRoles(roles as ReadonlyMap<string, readonly number[]>, evoA))
+    result.set(origin, propagateOriginRoles(roles as ReadonlyMap<string, unknown>, evoA))
   }
   for (const [origin, roles] of tableB) {
-    const existing = result.get(origin) as ReadonlyMap<string, readonly number[]> | undefined
-    const advanced = propagateOriginRoles(roles as ReadonlyMap<string, readonly number[]>, evoB)
+    const existing = result.get(origin) as ReadonlyMap<string, unknown> | undefined
+    const advanced = propagateOriginRoles(roles as ReadonlyMap<string, unknown>, evoB)
     if (existing) {
-      const merged = new Map<string, number[]>()
-      for (const [role, hs] of existing) merged.set(role, [...hs])
-      for (const [role, hs] of advanced) {
+      const merged = new Map<string, unknown>()
+      for (const [role, value] of existing) merged.set(role, value)
+      for (const [role, value] of advanced) {
         const prev = merged.get(role)
-        merged.set(role, prev ? [...new Set([...prev, ...hs])] : [...hs])
+        merged.set(
+          role,
+          prev
+            ? roleEntry(
+                [...new Set([...roleHashesOf(prev), ...roleHashesOf(value)])],
+                [...new Set([...roleGeomKeysOf(prev), ...roleGeomKeysOf(value)])],
+              )
+            : value,
+        )
       }
       result.set(origin, merged)
     } else {
@@ -504,21 +512,66 @@ function mergeRoleTablesLocal(
   return result
 }
 
+/**
+ * role 值的 hash 列表（裸数组与两态对象都兼容）。
+ *
+ * 本文件刻意不 import `naming/types`（避免循环依赖），结构与 `hashesOf` 等价。
+ *
+ * @param value - the role value (bare hash array or two-state entry).
+ * @returns the hash list (empty when the entry carries no hashes).
+ */
+function roleHashesOf(value: unknown): readonly number[] {
+  if (Array.isArray(value)) return value as readonly number[]
+  const entry = value as { hashes?: readonly number[] } | null | undefined
+  return entry?.hashes ?? []
+}
+
+/**
+ * role 值的几何键列表（裸 hash 数组没有几何键 → 空）。
+ *
+ * @param value - the role value (bare hash array or two-state entry).
+ * @returns the geom-key list (empty when the entry carries none).
+ */
+function roleGeomKeysOf(value: unknown): readonly string[] {
+  if (Array.isArray(value)) return []
+  const entry = value as { geomKeys?: readonly string[] } | null | undefined
+  return entry?.geomKeys ?? []
+}
+
+/**
+ * 造一个两态 role 值（空态不写），与 `naming/types.makeRoleValue` 结构等价。
+ *
+ * @param hashes - the successor hash list.
+ * @param geomKeys - the geometrically stable key list (unchanged across a reshape).
+ * @returns the role entry.
+ */
+function roleEntry(
+  hashes: readonly number[],
+  geomKeys: readonly string[],
+): { hashes?: readonly number[]; geomKeys?: readonly string[] } {
+  return {
+    ...(hashes.length > 0 ? { hashes } : {}),
+    ...(geomKeys.length > 0 ? { geomKeys } : {}),
+  }
+}
+
 /** 单 origin 传播（结构等价于 naming/roles.propagateRoles，避免循环依赖）。 */
 function propagateOriginRoles(
-  roles: ReadonlyMap<string, readonly number[]>,
+  roles: ReadonlyMap<string, unknown>,
   evolution: HashEvolution,
-): ReadonlyMap<string, readonly number[]> {
-  const updated = new Map<string, number[]>()
-  for (const [role, hashes] of roles) {
+): ReadonlyMap<string, unknown> {
+  const updated = new Map<string, unknown>()
+  for (const [role, value] of roles) {
     const successors: number[] = []
-    for (const hash of hashes) {
+    for (const hash of roleHashesOf(value)) {
       if (evolution.deleted.has(hash)) continue
       const modified = evolution.modified.get(hash)
       const targets = modified !== undefined && modified.length > 0 ? modified : [hash]
       for (const h of targets) if (!successors.includes(h)) successors.push(h)
     }
-    if (successors.length > 0) updated.set(role, successors)
+    const geomKeys = roleGeomKeysOf(value)
+    // hash 后继为空仅表示「本轮该面消失」；几何键仍跨轮有效，保留（与 roles.ts 同口径）。
+    if (successors.length > 0 || geomKeys.length > 0) updated.set(role, roleEntry(successors, geomKeys))
   }
   return updated
 }
@@ -819,11 +872,11 @@ export function drillBrepWithRoleTable(
 function mergeOriginRoles(
   table: Map<unknown, unknown>,
   origin: unknown,
-  roles: ReadonlyMap<string, readonly number[]>,
+  roles: ReadonlyMap<string, unknown>,
 ): void {
   const existing = table.get(origin)
   if (existing instanceof Map) {
-    for (const [role, hashes] of roles) (existing as Map<string, readonly number[]>).set(role, hashes)
+    for (const [role, value] of roles) (existing as Map<string, unknown>).set(role, value)
     return
   }
   table.set(origin, new Map(roles))
@@ -836,7 +889,7 @@ function propagateAllOriginsLocal(
 ): ReadonlyMap<unknown, unknown> {
   const result = new Map<unknown, unknown>()
   for (const [origin, originRoles] of roles) {
-    result.set(origin, propagateOriginRoles(originRoles as ReadonlyMap<string, readonly number[]>, evolution))
+    result.set(origin, propagateOriginRoles(originRoles as ReadonlyMap<string, unknown>, evolution))
   }
   return result
 }
