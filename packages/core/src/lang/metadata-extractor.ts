@@ -18,7 +18,7 @@ import type { StatementSummary } from './statement-summary'
 import type { ScriptMetaIR, TerminalShape } from './types'
 import { asStmtId, asPartName, type PartName, type StmtId } from '../identity'
 import type { HostArg, HostCallRef, HostRef } from './host-arg'
-import { matchKeepCall } from './keep-statement'
+import { matchKeepCall, matchMisplacedKeepCall } from './keep-statement'
 import { isHostVarRef, isHostParamRef, isHostCallRef, isHostExprRef } from './host-arg'
 import { ParseError } from './parse-error'
 import { fnv1a32 } from './fnv-hash'
@@ -2303,6 +2303,19 @@ function classifyExpression(
     }
     vctx.symbols.keep.push({ target: objName, hidden, line })
     return
+  }
+
+  // keep 写在了调用链上（`cad.subtract(a, b).keep()`）：keep 是编译期声明、不是 Shape 方法，
+  // 放行会照常发射调用并撞 `(intermediate value).keep is not a function`。
+  const misplacedKeep = matchMisplacedKeepCall(expr)
+  if (misplacedKeep) {
+    throw new ParseError(
+      `${misplacedKeep}() only accepts a variable receiver and must be a statement on its own — ` +
+        `write it as \`<var>.${misplacedKeep}()\` (it is not a Shape method, so it cannot be chained ` +
+        `after a call such as \`cad.subtract(a, b).${misplacedKeep}()\`)`,
+      line,
+      'E_STATEMENT',
+    )
   }
 
   // 成员方法 / 命名空间裸调用（无赋值）

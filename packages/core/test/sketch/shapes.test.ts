@@ -40,8 +40,22 @@ function expectCode(fn: () => unknown, code: string): void {
   throw new Error(`expected ${code}, but nothing was thrown`)
 }
 
-describe('expandShapes — tag 规则', () => {
-  it('罐头形状的派生 tag 是 <形状名>.<下标>，编号不复用', () => {
+describe('expandShapes — 未知 kind 报可读错误（不是 TypeError 穿透）', () => {
+  it('kind:"polyline" → E_SKETCH_SHAPE_UNKNOWN，文案列出支持的 kind', () => {
+    try {
+      expandShapes([{ kind: 'polyline', pts: [[0, 0], [1, 0], [1, 1]] } as unknown as SketchShape])
+      throw new Error('expected E_SKETCH_SHAPE_UNKNOWN, but nothing was thrown')
+    } catch (error) {
+      expect(error).toBeInstanceOf(SketchShapeError)
+      const e = error as SketchShapeError
+      expect(e.code).toBe('E_SKETCH_SHAPE_UNKNOWN')
+      expect(e.message).toContain('"polyline"')
+      expect(e.message).toContain('rect | roundedRect')
+    }
+  })
+})
+
+describe('expandShapes — tag 规则', () => {  it('罐头形状的派生 tag 是 <形状名>.<下标>，编号不复用', () => {
     const e = expandShapes([{ kind: 'rect', tag: 'g0', w: 10, d: 20 }])
     expect(e.geoms.map((g) => g.tag)).toEqual(['g0.0', 'g0.1', 'g0.2', 'g0.3'])
     expect(e.nextTag).toBe(1)

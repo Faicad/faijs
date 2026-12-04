@@ -62,3 +62,27 @@ export function matchKeepStatement(expr: ASTNode): Omit<KeepCallMatch, 'argCount
   if (!m || m.argCount !== 0) return undefined
   return { target: m.target, hidden: m.hidden }
 }
+
+/**
+ * 判定是否是**写成表达式**的 keep 调用（`cad.subtract(a, b).keep()`、`getA().keep()`）。
+ *
+ * keep 是编译期声明，不是 `Shape` 上的方法：只有 `Identifier.keep()` 这种语句形状会被
+ * 语言层登记。接收者是调用/成员表达式时若放行，脚本会照常发射这次调用，运行期撞
+ * `(intermediate value).keep is not a function`——报错里完全看不出"keep 只能写在变量上"。
+ * 因此语言层用本判定把它拦成 `E_STATEMENT`，文案直接给出正确写法。
+ *
+ * @param expr - 任意表达式节点（通常是 `ExpressionStatement.expression`）
+ * @returns 命中时返回属性名（`keep` / `keepHidden`）；否则 `undefined`
+ */
+export function matchMisplacedKeepCall(expr: ASTNode): 'keep' | 'keepHidden' | undefined {
+  if (expr?.type !== 'CallExpression') return undefined
+  const callee = expr.callee
+  if (callee?.type !== 'MemberExpression') return undefined
+  if (callee.computed === true) return undefined
+  if (callee.property?.type !== 'Identifier') return undefined
+  const prop = callee.property.name
+  if (prop !== 'keep' && prop !== 'keepHidden') return undefined
+  // 合法形态由 matchKeepCall 处理；这里只认"接收者不是变量"的那一类。
+  if (callee.object?.type === 'Identifier') return undefined
+  return prop
+}

@@ -96,6 +96,15 @@ describe('malformed keep statements are rejected', () => {
     expect(result.errors[0].code).toBe('E_SECURITY')
     expect(result.errors[0].stage).toBe('security')
   })
+
+  it('keep 写在调用链上（cad.subtract(a, b).keep()）→ E_STATEMENT，文案给正确写法', () => {
+    const message = expectRejected(
+      [BOX_A, BOX_B, 'let part2 = cad.union(part0, part1)', 'cad.subtract(part2, part1).keep()'].join('\n'),
+      'E_STATEMENT',
+    )
+    expect(message).toContain('only accepts a variable receiver')
+    expect(message).toContain('is not a Shape method')
+  })
 })
 
 describe('well-formed keep statements are accepted', () => {

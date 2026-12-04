@@ -97,6 +97,17 @@ export type SketchShape =
 /** 画笔图元的 kind（可串成链、可被 `close` 闭合）。 */
 const PEN_KINDS = ['line', 'arc', 'bspline'] as const
 
+/**
+ * `SketchShape.kind` 的全集（按语义分组，供报错文案列"支持哪些"）。
+ *
+ * 只用于**诊断文案**：真正的形状定义在 {@link SketchShape} 的联合类型里，
+ * 这里漏写只会让报错少列一项，不会让某个 kind 变得可用。
+ */
+const SKETCH_SHAPE_KINDS = [
+  'rect', 'roundedRect', 'circle', 'ellipse', 'polygon', 'slot', 'trapezoid',
+  'line', 'arc', 'bspline', 'point', 'close',
+] as const
+
 /** 形状展开后的一份记录（宿主用它把派生 geom 映射回形状）。 */
 export interface ShapeSpan {
   /** 输入 `shapes` 里的下标。 */
@@ -652,6 +663,15 @@ function expandOne(shape: SketchShape, tags: string[], construction: boolean | u
     case 'close':
       // close 由 expandShapes 单独处理（它需要链上其它形状的几何）。
       throw new SketchShapeError('E_SKETCHC_CLOSE_NO_CHAIN', 'close is handled by expandShapes, not expandOne')
+    default: {
+      // 未声明的 kind（脚本面可传任意字符串）：必须在这里拦成可读错误，
+      // 否则调用方会在 `expanded.geoms` 上收到 `Cannot read properties of undefined`。
+      const kind = (shape as { kind?: unknown }).kind
+      throw new SketchShapeError(
+        'E_SKETCH_SHAPE_UNKNOWN',
+        `unknown sketch shape kind "${String(kind)}" — supported: ${SKETCH_SHAPE_KINDS.join(' | ')}`,
+      )
+    }
   }
 }
 
