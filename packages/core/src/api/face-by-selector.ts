@@ -110,7 +110,12 @@ export function faceBySelector(of: Shape, selector: string): FaceTopoRef {
     throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceBySelector: no face with a resolvable center for "${selector}"`)
   }
 
-  const found = findOriginRole(table, ctx.faces.map((f) => f.hash ?? 0), bestOrdinal)
+  const found = findOriginRole(
+    table,
+    ctx.faces.map((f) => f.hash ?? 0),
+    bestOrdinal,
+    ctx.faces[bestOrdinal - 1]?.geomKey,
+  )
   if (!found) {
     throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceBySelector: selected face ${bestOrdinal} has no role lineage`)
   }

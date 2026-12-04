@@ -15,7 +15,7 @@
 
 import type { BrepHandle } from '../../brep/engine/types'
 import type { EdgeTopoRef, RoleQualifier, TopoResolution } from './types'
-import { hashesOf } from './types'
+import { geomKeysOf, hashesOf } from './types'
 import { resolveFaceTopo, type EdgeCandidateEntry, type FaceCandidateEntry, type ResolutionContext } from './resolve-face'
 
 /** Hint 距离比这更近视为不可区分（→ ambiguous）。 */
@@ -44,6 +44,12 @@ export function facesForQualifier(
   const targetHashes = tracked === undefined ? [] : hashesOf(tracked)
   if (targetHashes.length > 0) {
     const survivors = ctx.faces.filter((f) => f.hash !== undefined && targetHashes.includes(f.hash))
+    if (survivors.length > 0) return survivors
+  }
+  // hash 未命中 → 几何键（smlib 唯一可用身份；S3 起与 resolveFaceTopo 同两级）
+  const targetGeomKeys = tracked === undefined ? [] : geomKeysOf(tracked)
+  if (targetGeomKeys.length > 0) {
+    const survivors = ctx.faces.filter((f) => f.geomKey !== undefined && targetGeomKeys.includes(f.geomKey))
     if (survivors.length > 0) return survivors
   }
   // role 缺失/未命中 → 几何兜底（只取最优面，与 resolveFaceTopo 同口径）

@@ -102,7 +102,7 @@ function faceHandleToRef(
     )
   }
   const ordinalToHash = ctx.faces.map((f) => f.hash ?? 0)
-  let found = findOriginRole(table, ordinalToHash, ordinal)
+  let found = findOriginRole(table, ordinalToHash, ordinal, ctx.faces[ordinal - 1]?.geomKey)
   if (!found) {
     // 与 face-ref.ts 同构：目标 part 的 roleTable 缓存残缺但血缘可回走 → 恢复。
     const part = nameOf(shape as object)
@@ -160,7 +160,7 @@ function edgeHandleToRef(
   const ordinalToHash = ctx.faces.map((f) => f.hash ?? 0)
   const quals: RoleQualifier[] = []
   for (const fo of faceOrdinals.slice(0, 2)) {
-    let found = findOriginRole(table, ordinalToHash, fo)
+    let found = findOriginRole(table, ordinalToHash, fo, ctx.faces[fo - 1]?.geomKey)
     if (!found) {
       const part = nameOf(shape as object)
       if (part) found = recoverEdgeFaceRole(kernel, part, fo, ordinalToHash)

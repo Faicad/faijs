@@ -28,6 +28,10 @@ import {
   captureCylinderFaceAxis,
   captureEdgeHint,
   faceRowToHint,
+  assignEdgeGeomKeys,
+  assignFaceGeomKeys,
+  observeEdgeGeom,
+  observeFaceGeom,
   TopoRefError,
   type FaceTopoRef,
   type ResolutionContext,
@@ -245,7 +249,16 @@ export function buildShapeResolutionContext(
     // 注释即此约定），2026-10-16 实测逐字一致。handle 仍保留——exact 命中后
     // 要回传活句柄给调用方（resolver.ts 的 entity.handle）。
     const rows = slot.faceHints as FaceHint[] | undefined
-    const faces = handles.map((handle, i) => ({ ordinal: i + 1, hash: hashes[i] ?? 0, handle, row: rows?.[i] }))
+    // S3：每个面另行算出几何键（整组一次算——同键消歧需要全组排序）。hash 只在
+    // occt 同轮有效；smlib 的 hash 跨 op 必变，选择器只能靠几何键找回身份。
+    const geomKeys = assignFaceGeomKeys(handles.map((h) => observeFaceGeom(kernel, h)))
+    const faces = handles.map((handle, i) => ({
+      ordinal: i + 1,
+      hash: hashes[i] ?? 0,
+      ...(geomKeys[i] !== undefined ? { geomKey: geomKeys[i] } : {}),
+      handle,
+      row: rows?.[i],
+    }))
     return { kernel, faces, roleTable }
   }
 
@@ -290,13 +303,23 @@ export function buildEdgeResolutionContext(
 
   const faceHandles = kernel.getSubShapes(solid, 'face')
   const faceHashes = Array.from(kernel.subShapeHashes(solid, 'face', HASH_UPPER_BOUND))
-  const faces = faceHandles.map((handle, i) => ({ ordinal: i + 1, hash: faceHashes[i] ?? 0, handle }))
+  const faceGeomKeys = assignFaceGeomKeys(faceHandles.map((h) => observeFaceGeom(kernel, h)))
+  const faces = faceHandles.map((handle, i) => ({
+    ordinal: i + 1,
+    hash: faceHashes[i] ?? 0,
+    ...(faceGeomKeys[i] !== undefined ? { geomKey: faceGeomKeys[i] } : {}),
+    handle,
+  }))
 
   const edgeHandles = kernel.getSubShapes(solid, 'edge')
+  const edgeObservations = edgeHandles.map((h) => observeEdgeGeom(kernel, h))
+  const edgeGeomKeys = assignEdgeGeomKeys(edgeObservations)
   const edges: EdgeCandidateEntry[] = edgeHandles.map((handle, i) => ({
     ordinal: i + 1,
     handle,
-    hint: captureEdgeHint(kernel, handle),
+    // 观测值本身即 hint 的超集（length/midpoint/axis + 首尾点/曲线类型）——不重复采集。
+    hint: edgeObservations[i],
+    ...(edgeGeomKeys[i] !== undefined ? { geomKey: edgeGeomKeys[i] } : {}),
   }))
   const liveEdges = edges.filter((e): e is EdgeCandidateEntry & { handle: BrepHandle } => e.handle !== undefined)
 

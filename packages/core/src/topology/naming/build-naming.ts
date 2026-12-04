@@ -12,6 +12,7 @@
 
 import type { StmtId, PartName } from '../../identity'
 import type { RoleTable, FaceNaming, EdgeNaming, PartNaming, RoleQualifier } from './types'
+import { geomKeysOf } from './types'
 import { faceRowToHint, edgeRowToHint } from './geom-hint'
 import { roleOfOrdinal } from './roles'
 
@@ -51,19 +52,33 @@ export interface PartNamingInput {
 /**
  * 逐 origin 反查一个面的 {origin, role}（布尔合流后 RoleTable 含多个 origin）。
  *
+ * 两段式（S3）：先按 hash 全表扫（occt 同轮加速）；hash 未命中且调用方给了
+ * `geomKey` 时，按几何键再扫一遍（smlib 的 hash 跨 op 必变，几何键才是可用身份）。
+ * naming 构建（`buildPartNaming`）不传 `geomKey`——它跑在刚建表的同一快门内，
+ * hash 恒有效；几何键只服务选择器路径（`ctx.faces[i].geomKey`）。
+ *
  * @param table - the RoleTable (may have several origins after a boolean merge; keys are StmtId strings).
  * @param ordinalToHash - ordinal → hash array (subShapeHashes).
  * @param ordinal - the face ordinal (1-based).
+ * @param geomKey - the face's geom key (optional; enables the second pass).
  * @returns the owning origin (StmtId) and role, or undefined when no origin tracks it.
  */
 export function findOriginRole(
   table: RoleTable,
   ordinalToHash: readonly number[],
   ordinal: number,
+  geomKey?: string,
 ): { origin: StmtId; role: string } | undefined {
   for (const [origin, roles] of table) {
     const role = roleOfOrdinal(roles, ordinalToHash, ordinal)
     if (role !== undefined) return { origin: origin as StmtId, role }
+  }
+  if (geomKey !== undefined) {
+    for (const [origin, roles] of table) {
+      for (const [role, value] of roles) {
+        if (geomKeysOf(value).includes(geomKey)) return { origin: origin as StmtId, role }
+      }
+    }
   }
   return undefined
 }

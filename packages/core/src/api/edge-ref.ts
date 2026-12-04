@@ -97,7 +97,7 @@ export function edgeRef(of: Shape, edgeOrdinal: number): EdgeTopoRef {
   const ordinalToHash = ctx.faces.map((f) => f.hash ?? 0)
   const quals: RoleQualifier[] = []
   for (const fo of faceOrdinals.slice(0, 2)) {
-    let found = findOriginRole(table, ordinalToHash, fo)
+    let found = findOriginRole(table, ordinalToHash, fo, ctx.faces[fo - 1]?.geomKey)
     if (!found) {
       // 1.10 前置③ 推广到边路径：目标 part 的 roleTable 缓存残缺，但根节点（名字
       // 诞生处）的表完整、血缘可回走 → 遍历候选 (origin,role) 重算 hash 集找回身份。

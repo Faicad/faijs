@@ -183,13 +183,23 @@ roleTable[origin][role] = { hashes?: number[], geomKeys?: string[] }
 |:--|:--|:--|:--|
 | S1 | `GeomKey` 纯函数：面/边指纹 + 量化 + 退化过滤 + 同类排序后缀 | 新文件 `topology/naming/geom-key.ts` | 单测：同一实体两内核各取一次指纹，键集相同；对称件给出不同后缀 |
 | S2 | 表值扩成 `{hashes?, geomKeys?}`；写入口同时写两种键 | `topology/naming/lineage.ts`、`types.ts`、`shape.ts#attachBrep`、`define-op.ts` | 既有 naming 测试零回归；occt 下 hash 路径仍优先 |
-| S3 | `findOriginRole` 两级匹配（hash → GeomKey） | `topology/naming/roles*.ts`、`api/selectors-to-refs.ts`、`api/edge-ref.ts`、`api/face-ref.ts`、`api/face-by-selector.ts` | occt 全量选择器测试零回归 |
+| S3 | `findOriginRole` 两级匹配（hash → GeomKey） | `topology/naming/build-naming.ts`、`resolve-face.ts`、`resolve-edge.ts`、`api/topo-resolve.ts`（填 geomKey）、`api/selectors-to-refs.ts`、`api/edge-ref.ts`、`api/face-by-selector.ts` | occt 全量选择器测试零回归；smlib 上三步选择器脚本跑通 |
 | S4 | 新造面判定改几何差集（两内核共用一段代码） | `brep/face-evolution.ts` | occt 下 `gen:*` / `hole:*` 命名不变（体积 / 面数 / 名册逐项相同） |
 | S5 | smlib 探针：钉住 `INVALID_SHAPE_ID` 原文（先写用例，不改代码） | `test/smlib-kernel/` 新用例 | 拿到原文并记录；未复现则记「未复现」并停在这里 |
 | S6 | 按 §3.5 收口：解析前判存活 + 回走改 GeomKey 推进 | `api/topo-resolve.ts`（`recoverEdgeFaceRole` / `lineageHashesAt`）；清扫口径不动 | smlib 用例由红转绿；occt 零回归 |
 | S7 | 双内核一致性验收：同一脚本在两个内核上选同一批面/边 | `test/api/inline-input-selectors.test.ts` 参数化引擎 + 新用例 | 选中数、体积、面/边计数逐项一致（体积相对 `1e-6`） |
 
 S1–S4 与 S5/S6 相互独立：前者让 smlib「能选」，后者只在复现成立时才动。
+
+**已落码**：S1（`42ed9e95`）、S2（`99588fe2`）、S3（本次提交）。两处实现口径与上表原文的偏差，后续步骤按此为准：
+
+1. **S2 表值用「联合」而非纯对象**：`RoleValue = readonly number[] | { hashes?, geomKeys? }`，读口一律走
+   `hashesOf` / `geomKeysOf` 归一。好处是既有构造点（`load` / `extrude` / `revolve` / `replica` 等十余处
+   仍写裸 hash 数组）零改造；代价是读表必须走辅助函数（tsc 会抓漏网的 `for (const h of value)`）。
+2. **S2 只给「链根」写几何键**（`assignRoles`）。`gen:*` / `hole:*` / `seam` 等新造面目前只落 hash，
+   它们的几何键归 S4 的几何差集一并补；在此之前，smlib 上「新造面 → 下游选择」仍会 miss（已知缺口）。
+3. **S3 的几何键在上下文构造时整组现算**（`buildShapeResolutionContext` / `buildEdgeResolutionContext`），
+   没有加缓存。选择器每条语句解析一次，面数量级在百以内时开销可接受；若实测变慢再按 `(solid, epoch)` 缓存。
 
 ## 6. 验收
 

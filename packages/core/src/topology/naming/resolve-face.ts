@@ -15,7 +15,7 @@
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { FaceHint, FaceTopoRef, RoleTable, TopoResolution } from './types'
-import { hashesOf } from './types'
+import { geomKeysOf, hashesOf } from './types'
 import { scoreCandidate, MIN_SCORE, AMBIGUITY_THRESHOLD } from './score'
 
 /** 单个面候选：枚举序号 + 会话内 hash +（BREP 句柄 或 面行快照）。 */
@@ -24,6 +24,14 @@ export interface FaceCandidateEntry {
   ordinal: number
   /** 会话内 hash（BREP：subShapeHashes；exact 匹配用）。 */
   hash?: number
+  /**
+   * 几何键（`geom-key.ts`；跨内核 / 跨轮的稳定身份，S3）。
+   *
+   * hash 只在 occt 同一轮内有意义（smlib 的 `ordinalHash` 跨 op 必变），所以
+   * exact 匹配的每一级都要「先 hash、miss 再几何键」——几何键命中即为命中，
+   * 不是兜底打分。
+   */
+  geomKey?: string
   /** BREP 现场句柄（exact 匹配 + 命中后回传活句柄用；打分不再优先走它）。 */
   handle?: BrepHandle
   /**
@@ -71,6 +79,8 @@ export interface EdgeCandidateEntry {
   ordinal: number
   /** 会话内 hash（exact 匹配预留）。 */
   hash?: number
+  /** 几何键（`geom-key.ts`；跨内核 / 跨轮的稳定身份，S3）。 */
+  geomKey?: string
   /** BREP 现场句柄（存在 → 打分走 kernel 现场几何）。 */
   handle?: BrepHandle
   /** 边几何 hint（length/midpoint；候选裁决用）。 */
@@ -167,11 +177,16 @@ export function resolveFaceTopo(
   ref: FaceTopoRef,
   ctx: ResolutionContext,
 ): TopoResolution<{ handle?: BrepHandle }> {
-  // 1. 精确：role 的追踪 hash 在候选面中命中
+  // 1. 精确：role 的追踪身份在候选面中命中。两级——先 hash（occt 同轮加速），
+  //    miss 再几何键（smlib 唯一可用的身份；跨内核也成立，S3）。
   const tracked = ctx.roleTable?.get(ref.origin)?.get(ref.role)
   const targetHashes = tracked === undefined ? [] : hashesOf(tracked)
-  if (targetHashes.length > 0) {
-    const survivors = ctx.faces.filter((f) => f.hash !== undefined && targetHashes.includes(f.hash))
+  const targetGeomKeys = tracked === undefined ? [] : geomKeysOf(tracked)
+  if (targetHashes.length > 0 || targetGeomKeys.length > 0) {
+    let survivors = ctx.faces.filter((f) => f.hash !== undefined && targetHashes.includes(f.hash))
+    if (survivors.length === 0 && targetGeomKeys.length > 0) {
+      survivors = ctx.faces.filter((f) => f.geomKey !== undefined && targetGeomKeys.includes(f.geomKey))
+    }
     if (survivors.length === 1) {
       const [only] = survivors
       if (only) {
