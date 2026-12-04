@@ -30,6 +30,8 @@ import type { LibNamespace } from '../runtime-state'
 import type { ExecutionMode, HostPorts, LibLoader } from '../cad-runtime/ports'
 import type { LibMeta } from '../cad-runtime/lib-decl'
 import { createNodePorts } from './index'
+import { measureTerminals, formatMeasurementRoster } from './measure-roster'
+import type { PartMeasurement } from './measure-roster'
 import { createFsProjectLoader, findProjectRoot, projectKeyOf } from './fs-project-loader'
 import {
   readLibPackageJson as readLibPackageJsonShared,
@@ -283,6 +285,13 @@ export interface CliRunResult {
   error?: string
   /** Informational messages collected during execution. */
   infos?: string[]
+  /**
+   * 逐终端测量（程序侧现算：尺寸 / 顶点数，BREP 终端另带面数、边数、是否实体、类型）。
+   * 只要执行成功就产出，与导出成败无关——「执行完主动给测量」是本条口径。
+   */
+  measurements?: PartMeasurement[]
+  /** 稳定格式的测量摘要（一行，`name 60×40×10/8v, …`；进 AI 上下文用）。 */
+  roster?: string
 }
 
 /** Options accepted by the `view` command. */
@@ -489,6 +498,14 @@ export async function cliRun(
   const ext = extname(outPath).toLowerCase().slice(1)
   const terminals = execResult.terminals ?? []
 
+  // 测量摘要（F5）：执行成功即现算，不依赖导出成败、不依赖脚本自己打印。
+  const measurements = measureTerminals({
+    terminals,
+    outputs: execResult.outputs as ReadonlyMap<string, { positions?: Float32Array }>,
+    brepSolids: execResult.brepSolids,
+  })
+  const roster = formatMeasurementRoster(measurements)
+
   // E1 (H12): export-side failures must surface as a structured result, not an
   // exception — the census and batch driver treat a throw as a process crash,
   // while `{ ok: false, error }` keeps it a per-file, classifiable failure.
@@ -497,13 +514,15 @@ export async function cliRun(
     // 运行时提示（如布尔减共面自动规避）随报告输出：并入成功路径的 infos，
     // 否则 execute 期收集的提示（execResult.infos）在成功导出时丢失。
     if (execResult.infos && execResult.infos.length > 0) {
-      return { ...exported, infos: [...(execResult.infos ?? []), ...(exported.infos ?? [])] }
+      return { ...exported, measurements, roster, infos: [...(execResult.infos ?? []), ...(exported.infos ?? [])] }
     }
-    return exported
+    return { ...exported, measurements, roster }
   } catch (e) {
     return {
       ok: false,
       error: `Export failed: ${String((e as Error)?.message ?? e)}`,
+      measurements,
+      roster,
       infos: execResult.infos,
     }
   }
@@ -1358,6 +1377,8 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
 
     if (result.ok) {
       process.stdout.write(`✓ ${filePath} → ${outPath} (${result.outputFormat})\n`)
+      // 测量摘要（F5）：执行完主动给，不再由 AI 猜尺寸/拓扑。
+      if (result.roster) process.stdout.write(`  parts: ${result.roster}\n`)
       if (result.infos && result.infos.length > 0) {
         for (const info of result.infos) {
           process.stderr.write(`  ℹ ${info}\n`)
@@ -1366,6 +1387,7 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
       return 0
     } else {
       process.stderr.write(`✗ ${filePath}: ${result.error}\n`)
+      if (result.roster) process.stderr.write(`  parts: ${result.roster}\n`)
       if (result.infos && result.infos.length > 0) {
         for (const info of result.infos) {
           process.stderr.write(`  ℹ ${info}\n`)

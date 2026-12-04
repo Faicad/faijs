@@ -15,6 +15,8 @@ export type { NodeFontProviderOptions } from './node-font-provider'
 export { FsAssetResolver } from './fs-asset-resolver'
 export type { FsAssetResolverOptions } from './fs-asset-resolver'
 export { CliEventSink } from './cli-event-sink'
+export { measureTerminals, formatMeasurementRoster } from './measure-roster'
+export type { PartMeasurement, MeasurementSource } from './measure-roster'
 
 import type { HostPorts } from '../cad-runtime/ports'
 import { InlineCsgBackend } from '../browser-host/inline-csg-backend'
