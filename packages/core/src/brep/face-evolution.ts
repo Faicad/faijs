@@ -702,7 +702,8 @@ export function directEditWithRoleTable(
       genRoles.set(`gen:${op}:${i}`, [generatedHashes[i]!])
     }
     const roleTable = new Map(propagated)
-    roleTable.set(outPart, genRoles)
+    // 合并而非覆盖：内联调用的上游产物与本步同属一条语句（origin 相同）。
+    mergeOriginRoles(roleTable, outPart, genRoles)
     return { result: evo.result, faceEvolution, roleTable }
   }
 
@@ -796,9 +797,36 @@ export function drillBrepWithRoleTable(
     for (let i = 0; i < generatedHashes.length; i++) {
       genRoles.set(`hole:${i}`, [generatedHashes[i]!])
     }
-    roleTable.set(outStmt, genRoles)
+    // 合并而非覆盖：内联 drilled 输入的 origin 与本步同属一条语句。
+    mergeOriginRoles(roleTable, outStmt, genRoles)
   }
   return { result: evo.result, faceEvolution, roleTable }
+}
+
+/**
+ * 把一个 origin 的新造 role 并进已有表（**合并**，不是覆盖）。
+ *
+ * 为什么必须合并：新造面的 origin 取「本语句 StmtId」，而**内联调用**时上游
+ * 产物的 origin 也是同一个 StmtId（`cad.fillet(cad.chamfer(cad.box(...)))`
+ * 三层同属一条语句）。直接 `set(origin, genRoles)` 会把上游继承下来的角色
+ * 整片冲掉，下游选择器于是报 `resolved face ordinal N has no role lineage`。
+ * 命名调用（每步一条语句）origin 各不相同，合并与覆盖等价——零回归。
+ *
+ * @param table - the mutable role table to merge into.
+ * @param origin - the origin key (statement id) that owns the new roles.
+ * @param roles - the newly generated face roles of this step.
+ */
+function mergeOriginRoles(
+  table: Map<unknown, unknown>,
+  origin: unknown,
+  roles: ReadonlyMap<string, readonly number[]>,
+): void {
+  const existing = table.get(origin)
+  if (existing instanceof Map) {
+    for (const [role, hashes] of roles) (existing as Map<string, readonly number[]>).set(role, hashes)
+    return
+  }
+  table.set(origin, new Map(roles))
 }
 
 /** 单输入 roleTable 传播（结构等价于 naming/roles.propagateAllOrigins，避免循环依赖）。 */

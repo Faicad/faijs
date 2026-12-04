@@ -302,6 +302,12 @@ function attachBrep(s: Shape, holder: BrepHolder): void {
       holder.solid,
     )
   }
+  // 选择器读**内联输入**的兜底口：这份 Shape 出生时带的表按**对象**再记一份。
+  // 语句键会被同语句的后续内联产物覆盖，part 键要等 executor 命名——选择器作用在
+  // 无名中间产物上时只有对象键是精确的（`cad.chamfer(cad.box(...), …)`）。
+  if (holder.roleTable) {
+    runtimeLineage.attachShapeTable(s, holder.roleTable as ReadonlyMap<string, ReadonlyMap<string, readonly number[]>>)
+  }
   // 函数 BREP 域（§5.6）：函数体内 op 产生的新句柄登记到当前域，函数返回后统一释放
   registerFunctionBrep(holder.solid)
 }
@@ -465,9 +471,11 @@ export function ensureSlot(shape: object): ShapeSlot {
  */
 export function inputRoleTable(shape: object): unknown | undefined {
   const name = nameOf(shape)
-  return name ? runtimeLineage.tableOfPart(name) : undefined
+  // 先读「按对象」的出生表，miss 再回 part 键（与 topo-resolve 的读口同序）。
+  // 无名内联产物只有对象键可读；有名字时对象键也更精确——part 键会被同语句里
+  // 后续内联产物覆盖成别人的表（`cad.fillet(cad.chamfer(...))` 实测）。
+  return runtimeLineage.tableOfShape(shape) ?? (name ? runtimeLineage.tableOfPart(name) : undefined)
 }
-
 /**
  * 该 Shape 是否在 BREP 链上（有 OCCT 句柄）。引擎分派与 UI 查询用。
  *

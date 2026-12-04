@@ -224,8 +224,13 @@ export function buildShapeResolutionContext(
   const slot = getSlot(shape)
   if (!slot) return undefined
   // 1.10 前置③：roleTable 权威落点在血缘图旁挂（part 键），slot 缓存字段已删。
+  // 先读「按对象」的出生表（精确：这份 Shape 出生时带的那张），miss 再回 part 键。
+  // 反过来不行——同一条语句里的内联产物会把 part 键写成**别人的**表
+  // （`cad.shell(cad.fillet(cad.chamfer(...)))` 实测拿到 chamfer 的表）。
+  // 无名内联产物更是只有对象键可读（否则 `input shape has no role table`）。
   const part = nameOf(shape)
-  const roleTable = (part ? runtimeLineage.tableOfPart(part) : undefined) as RoleTable | undefined
+  const roleTable = (runtimeLineage.tableOfShape(shape) ??
+    (part ? runtimeLineage.tableOfPart(part) : undefined)) as RoleTable | undefined
 
   const solid = slot.solid as BrepHandle | undefined
   if (kernel && solid !== undefined) {
@@ -276,8 +281,10 @@ export function buildEdgeResolutionContext(
   const slot = getSlot(shape)
   if (!slot) return undefined
   // 1.10 前置③：roleTable 权威落点在血缘图旁挂（part 键），slot 缓存字段已删。
+  // 读口顺序与 buildShapeResolutionContext 同：先按对象出生表，再回 part 键。
   const edgePart = nameOf(shape)
-  const roleTable = (edgePart ? runtimeLineage.tableOfPart(edgePart) : undefined) as RoleTable | undefined
+  const roleTable = (runtimeLineage.tableOfShape(shape) ??
+    (edgePart ? runtimeLineage.tableOfPart(edgePart) : undefined)) as RoleTable | undefined
   const solid = slot.solid as BrepHandle | undefined
   if (solid === undefined) return undefined
 

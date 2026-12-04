@@ -311,6 +311,18 @@ export class LineageGraph {
    * 才覆盖 ⇒ impl 读表时看到的仍是上一条语句记录的旧表——时序天然正确。
    */
   private readonly outputTablesByPart = new Map<PartName, ReadonlyMap<string, ReadonlyMap<string, readonly number[]>>>()
+  /**
+   * 执行期旁挂：**Shape 对象键**的「出生时 roleTable」（选择器读内联输入的兜底口）。
+   *
+   * 为什么语句键与 part 键都不够：选择器可以作用在**没有名字**的中间产物上
+   * （`cad.chamfer(cad.box(...), { edges: '|Z' })`）。它没有 part 名，按 part
+   * 查不到；按语句查也不行——同一条语句里多个内联产物（`cad.boolean(cad.box(),
+   * cad.cylinder())`）会互相覆盖同一个语句键，读到别人那张表。
+   * 只有「按对象」是精确的：表就是这份 Shape 出生时带的那张，不会串。
+   *
+   * WeakMap 不随 `clear()` 清：键是活对象，一次执行一换，旧条目由 GC 回收。
+   */
+  private readonly tablesByShape = new WeakMap<object, ReadonlyMap<string, ReadonlyMap<string, readonly number[]>>>()
 
   /**
    * 登记一条语句（N1/N2/N3 全在这里校验）。
@@ -536,6 +548,32 @@ export class LineageGraph {
    */
   tableOfPart(part: PartName): ReadonlyMap<string, ReadonlyMap<string, readonly number[]>> | undefined {
     return this.outputTablesByPart.get(part)
+  }
+
+  /**
+   * 记录「这份 Shape 出生时带的 roleTable」（按对象索引，选择器兜底用）。
+   *
+   * 调用点：`shape.ts#attachBrep` —— 每次 BREP 挂到 Shape 上时顺手记一份。
+   * 与 `recordOutput` 同源（同一张 holder.roleTable），只是键从语句换成对象。
+   *
+   * @param shape - the Shape object the table belongs to.
+   * @param roleTable - the role table carried by that shape at birth.
+   */
+  attachShapeTable(shape: object, roleTable: ReadonlyMap<string, ReadonlyMap<string, readonly number[]>>): void {
+    this.tablesByShape.set(shape, roleTable)
+  }
+
+  /**
+   * 读「这份 Shape 出生时带的 roleTable」（选择器解析输入表用）。
+   *
+   * 只在 part 名键查不到时用：有名字的 part 以 part 键为准（part-key authority），
+   * 无名字的内联产物才落到这里。
+   *
+   * @param shape - the Shape object whose birth table to read.
+   * @returns the shape-keyed role table, or undefined when none was recorded.
+   */
+  tableOfShape(shape: object): ReadonlyMap<string, ReadonlyMap<string, readonly number[]>> | undefined {
+    return this.tablesByShape.get(shape)
   }
 }
 
