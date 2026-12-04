@@ -23,6 +23,10 @@
 import type { BrepHandle, BrepEvolutionData } from './engine/types'
 import type { BrepEngineApi } from './engine/primitives'
 import { getOcctKernel, type ShapeHandle } from '../occt-kernel/occtKernel'
+// 几何键（S4a）：新造面除了 hash 还要落一份与内核无关的身份。依赖方向
+// brep → naming/geom-key → naming/{geom-hint,types} 无环（roles.ts 对本模块只是
+// type-only import），因此这里可以直接用采集器，不必再写一份结构等价实现。
+import { faceGeomKey, observeFaceGeom } from '../topology/naming/geom-key'
 
 /** hash 上界（与 occt-wasm kernel.cpp 一致：`% 2147483647`） */
 export const HASH_UPPER_BOUND = 2147483647
@@ -461,9 +465,22 @@ export function booleanWithRoleTable(
         for (const h of roleHashesOf(value)) covered.add(h)
       }
     }
-    const seamHashes = getFaceHashes(kernel, evo.result).filter((h) => !covered.has(h))
+    const resultHashesForSeam = getFaceHashes(kernel, evo.result)
+    const seamHashes = resultHashesForSeam.filter((h) => !covered.has(h))
     if (seamHashes.length > 0) {
-      (merged as Map<unknown, unknown>).set(outStmt, new Map([['seam', { hashes: seamHashes }]]))
+      const resultFaces = grabFaces(kernel, evo.result)
+      try {
+        // 接缝面仍统一记在 `seam` 这一个 role 下（role 名不变，值为两态）：
+        // 同一次布尔的接缝是同一处几何事件，拆成 seam:0/1 会改掉既有命名。
+        const values = seamHashes.map((h) => generatedRoleValue(kernel, resultFaces, resultHashesForSeam, h))
+        const seamRole = roleEntry(
+          values.flatMap((v) => v.hashes ?? []),
+          values.flatMap((v) => v.geomKeys ?? []),
+        )
+        ;(merged as Map<unknown, unknown>).set(outStmt, new Map([['seam', seamRole]]))
+      } finally {
+        releaseFaces(kernel, resultFaces)
+      }
     }
   }
 
@@ -552,6 +569,60 @@ function roleEntry(
   return {
     ...(hashes.length > 0 ? { hashes } : {}),
     ...(geomKeys.length > 0 ? { geomKeys } : {}),
+  }
+}
+
+/**
+ * 给一个新造面（`gen:*` / `hole:*` / `seam`）算 role 值：hash + 几何键（S4a）。
+ *
+ * 为什么新造面必须带几何键：smlib 的 hash 跨 op 必变，新造面若只有 hash，下一次
+ * 选择器 / 批注引用它时就只能靠打分兜底（或直接 miss）。几何键是它们唯一可跨轮
+ * 的身份。取不到几何键（退化面）就只落 hash——不编造。
+ *
+ * 句柄由调用方整组获取并负责释放；本函数只读。
+ *
+ * @param kernel - the BREP kernel.
+ * @param resultFaces - the result solid's face handles (same order as `resultHashes`).
+ * @param resultHashes - `subShapeHashes(result,'face')`.
+ * @param hash - the new face's hash.
+ * @returns the role entry for that face.
+ */
+function generatedRoleValue(
+  kernel: BrepEngineApi,
+  resultFaces: readonly BrepHandle[],
+  resultHashes: readonly number[],
+  hash: number,
+): { hashes?: readonly number[]; geomKeys?: readonly string[] } {
+  const idx = resultHashes.indexOf(hash)
+  if (idx < 0 || idx >= resultFaces.length) return { hashes: [hash] }
+  const geomKey = faceGeomKey(observeFaceGeom(kernel, resultFaces[idx]!))
+  return geomKey !== undefined ? { hashes: [hash], geomKeys: [geomKey] } : { hashes: [hash] }
+}
+
+/**
+ * 取结果实体的面句柄组，用完即释放（新造面看一眼几何就够，不留句柄）。
+ *
+ * @param kernel - the BREP kernel.
+ * @param solid - the result solid handle.
+ * @returns the face handles (caller must pass them to `releaseFaces`).
+ */
+function grabFaces(kernel: BrepEngineApi, solid: BrepHandle): BrepHandle[] {
+  return kernel.getSubShapes(solid, 'face')
+}
+
+/**
+ * 释放一组面句柄（最多释放一次；已释放的句柄释放失败即忽略）。
+ *
+ * @param kernel - the BREP kernel.
+ * @param faces - the handles to release.
+ */
+function releaseFaces(kernel: BrepEngineApi, faces: readonly BrepHandle[]): void {
+  for (const f of faces) {
+    try {
+      kernel.release(f)
+    } catch {
+      // 已释放
+    }
   }
 }
 
@@ -750,14 +821,20 @@ export function directEditWithRoleTable(
   )
 
   if (generatedHashes.length > 0) {
-    const genRoles = new Map<string, number[]>()
-    for (let i = 0; i < generatedHashes.length; i++) {
-      genRoles.set(`gen:${op}:${i}`, [generatedHashes[i]!])
+    const resultFaces = grabFaces(kernel, evo.result)
+    try {
+      const genRoles = new Map<string, unknown>()
+      for (let i = 0; i < generatedHashes.length; i++) {
+        const h = generatedHashes[i]!
+        genRoles.set(`gen:${op}:${i}`, generatedRoleValue(kernel, resultFaces, resultHashes, h))
+      }
+      const roleTable = new Map(propagated)
+      // 合并而非覆盖：内联调用的上游产物与本步同属一条语句（origin 相同）。
+      mergeOriginRoles(roleTable, outPart, genRoles)
+      return { result: evo.result, faceEvolution, roleTable }
+    } finally {
+      releaseFaces(kernel, resultFaces)
     }
-    const roleTable = new Map(propagated)
-    // 合并而非覆盖：内联调用的上游产物与本步同属一条语句（origin 相同）。
-    mergeOriginRoles(roleTable, outPart, genRoles)
-    return { result: evo.result, faceEvolution, roleTable }
   }
 
   return { result: evo.result, faceEvolution, roleTable: propagated }
@@ -846,12 +923,18 @@ export function drillBrepWithRoleTable(
 
   const roleTable = new Map(propagated)
   if (generatedHashes.length > 0) {
-    const genRoles = new Map<string, number[]>()
-    for (let i = 0; i < generatedHashes.length; i++) {
-      genRoles.set(`hole:${i}`, [generatedHashes[i]!])
+    const resultFaces = grabFaces(kernel, evo.result)
+    try {
+      const genRoles = new Map<string, unknown>()
+      for (let i = 0; i < generatedHashes.length; i++) {
+        const h = generatedHashes[i]!
+        genRoles.set(`hole:${i}`, generatedRoleValue(kernel, resultFaces, resultHashes, h))
+      }
+      // 合并而非覆盖：内联 drilled 输入的 origin 与本步同属一条语句。
+      mergeOriginRoles(roleTable, outStmt, genRoles)
+    } finally {
+      releaseFaces(kernel, resultFaces)
     }
-    // 合并而非覆盖：内联 drilled 输入的 origin 与本步同属一条语句。
-    mergeOriginRoles(roleTable, outStmt, genRoles)
   }
   return { result: evo.result, faceEvolution, roleTable }
 }
