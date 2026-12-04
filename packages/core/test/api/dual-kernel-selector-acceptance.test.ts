@@ -15,8 +15,9 @@
  * 实测数字见设计文档 §6-3）：
  * - `chamfer`：smlib 的裸 chamfer 不逐边（忽略 `edges`，做全部边）——`docs/plans/2026-11-24-smlib-per-edge-chamfer-tree.md`；
  *   同一脚本 `chamfer(|Z, width 2)` 在 occt 上 10 面 23840 mm³、smlib 上 18 面 23656.971 mm³。
- * - `cut` 之后在新造面上选边：smlib 布尔的新造面还没有身份（`gen:cut:*` 未登记），
- *   选择器如实报 `adjacent face ordinal N has no role lineage`。
+ *   op 层现已**明确报错**（`E_CHAMFER_NO_PER_EDGE`，见 `test/smlib-kernel/chamfer-per-edge-unsupported.test.ts`）。
+ * - `cut` 之后在 `>Z` 上选边：smlib 的布尔多留了面（22 面 / 48 边 vs occt 18 面 / 40 边），
+ *   于是 `>Z` 选中的面集不同、体积差 0.083 mm³（相对 3.8e-6）。`|Z` 选边已完全一致（见下）。
  *
  * Run: npx vitest run packages/core/test/api/dual-kernel-selector-acceptance.test.ts
  */
@@ -90,6 +91,18 @@ const CASES: Array<{ label: string; part: string; script: string }> = [
     script: [
       'let base = cad.box(40, 30, 20)',
       "let part = cad.shell(base, { openFaces: '>Z', thickness: 2 })",
+      'part.keep()',
+    ].join('\n'),
+  },
+  {
+    // S8：cut 的新造面（孔壁）先登记成 `gen:cut:<i>`，选择器才可能选中它们。
+    label: 'cut 后选边: box→cut(方孔)→fillet(|Z, r=1)',
+    part: 'part',
+    script: [
+      'let a = cad.box(40, 30, 20)',
+      'let b = cad.box(10, 10, 40, { at: [20, 15, 0] })',
+      'let c = cad.cut(a, b)',
+      "let part = cad.fillet(c, { edges: '|Z', type: 'equal', radius: 1 })",
       'part.keep()',
     ].join('\n'),
   },

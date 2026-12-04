@@ -228,13 +228,14 @@ S1–S4 与 S5/S6 相互独立：前者让 smlib「能选」，后者只在复�
 | S6 | `85622e94` | `faceHashesOrEmpty` / `isHandleAlive`：解析前判存活，失效 → 一次未命中（不再抛）；顺带修「role 值联合类型被当数组迭代」（`rootHashes is not iterable`，smlib `cut→fillet` 实测命中） |
 | S7 | 本文件同批 | 双内核验收 `test/api/dual-kernel-selector-acceptance.test.ts`：`fillet(|Z)` / `fillet(>Z)` / `shell(>Z)` 三段脚本，面数 / 边数 / 体积（相对 1e-6）/ 包围盒（1e-3 mm）逐项一致 |
 
-### 8.1 S7 实测出的三类不一致（都不属于「选择器身份」，如实记下不修）
+### 8.1 S7 实测出的三类不一致（都不属于「选择器身份」，如实记下）
 
-| 现象 | 实测 | 归属 |
+| 现象 | 实测 | 归属 / 处置 |
 |:--|:--|:--|
-| `chamfer(|Z, width 2)` 几何不同 | occt 10 面 23840 mm³；smlib 18 面 23656.971 mm³ | smlib 裸 chamfer 不逐边（忽略 `edges`，做全部边）：`2026-11-24-smlib-per-edge-chamfer-tree.md` |
-| `shell(chamfer(|Z), >Z, 2)` | occt 19 面 7016.706 mm³；smlib 90 面 23651.494 mm³（≈ 没切掉料） | 上一条的下游：倒角全边后 smlib 的 shell 在该实体上退化 |
-| `cut → fillet(|Z)` | occt 18 面 22000 mm³ 通过；smlib 报 `adjacent face ordinal 7 has no role lineage` | smlib 布尔的新造面尚未登记身份（`gen:cut:*` 只对 drill 的 `hole:*` / fuse 的 `seam` 写过） |
+| `chamfer(|Z, width 2)` 几何不同 | occt 10 面 23840 mm³；smlib 18 面 23656.971 mm³ | smlib 裸 chamfer 不逐边。**2026-12-04 裁定：不改 smlib 源码，改为明确报错**（见 §9） |
+| `shell(chamfer(|Z), >Z, 2)` | occt 19 面 7016.706 mm³；smlib 90 面 23651.494 mm³（≈ 没切掉料） | 上一条的下游：倒角全边后该实体在 smlib 上抽壳退化。chamfer 报错后本组合不再可达 |
+| `cut → fillet(|Z)` | 修前 smlib 报 `adjacent face ordinal 7 has no role lineage`；**修后两内核 18 面 / 48 边 / 22000.000 mm³ 完全一致** | cut 新造面未登记 → **已修**（§9 第 1 条） |
+| `cut → fillet(>Z)` | occt 18 面 / 40 边 / 21961.372 mm³；smlib 22 面 / 48 边 / 21961.455 mm³（相对 3.8e-6） | smlib 布尔多留面 → `>Z` 选中的面集不同。属 smlib 布尔几何，未修 |
 | `fuse → fillet(|Z)` | 体积相同 10965.664；occt 22 面 / 60 边，smlib 18 面 / 48 边 | smlib 布尔保留共面合并，面/边数天然少于 occt |
 
 包围盒在两内核间差 4e-5 ~ 1.6e-4 mm（occt 解析 Bnd_Box vs smlib 采样近似），故 S7 的包围盒容差取 1e-3 mm，体积仍按 1e-6 相对差判。
@@ -244,3 +245,32 @@ S1–S4 与 S5/S6 相互独立：前者让 smlib「能选」，后者只在复�
 1. **S4b 的两条路径**：有原生历史（occt `*WithHistory`）时 hash 有效，几何键由 `refreshRoleGeomKeys` 按结果面重刷；无历史（smlib）时走 `reconcileRoleTableByGeom` 的几何差集 + 「改型幸存」判定（质心位移 ≤ 10 µm、面积不增超过 0.1%，否则判为新造面）。
 2. **S6 不做「回走改 GeomKey 推进」**：回走仍按 hash 推进（同轮加速），句柄失效时降级为「未命中」，再由 S3 的几何键段接住。语义等价、代码小得多；`lineageHashesAt` 不新增几何观测。
 3. **S6 顺带修 union 读口**：`lineage-resolve.ts` 与 `topo-resolve.ts` 仍按裸数组迭代 role 值（`rootHashes is not iterable`），改走 `hashesOf`。这条不改就是 smlib 布尔下游的硬失败。
+
+## 9. S8：S7 之后的两条收口（2026-12-04 用户裁定）
+
+### 9.1 cut / intersect 的新造面登记（已修）
+
+`booleanWithRoleTable` 原来只有 fuse 登记新造面（`seam`），cut / intersect 一刀没写：切削壁面、相交新生面既不属于 A 也不属于 B，于是选择器在新面上必然 `no role lineage`。
+
+改法（`brep/face-evolution.ts#registerCutNewFacesByGeom`）：
+
+1. **按几何判新造**，不用 hash 差集——smlib 的 hash 是 `ordinalHash(owner,index)`，跨 op 必变，hash 差集会把每个结果面都判成新造；
+2. 两段认领：原样幸存（几何键相同）→ 改型幸存（同族同向 + 质心 ≤10 µm + 面积不增，一对一），改型命中的新键**补回原 role**（否则 `refreshRoleGeomKeys` 在 smlib 上补不出来，hash 不可信）；
+3. 剩下没人认领的 → `gen:<op>:<i>`（与 `gen:chamfer:*` / `hole:*` 同族）；合并时走 `mergeOriginRoles`，不冲掉同 origin 的上游 role。
+
+fuse 保持既有 `seam` 语义与 hash 差集路径不动（零回归）。
+
+验收：`cut → fillet(|Z)` 在两内核上 **18 面 / 48 边 / 22000.000 mm³ 完全一致**（修前 smlib 报 `adjacent face ordinal 7 has no role lineage`）；occt 侧 41 个测试文件 406 例全绿。
+
+### 9.2 smlib 的 chamfer 不逐边 → 明确报错（已改，不动 smlib 源码）
+
+smlib 适配器的 chamfer 忽略 `edges`、对整件所有边倒角。以前这条路径静默通过——用户选 4 条边得到 12 条边全倒，几何是错的，下游还要在这份错的几何上找身份。
+
+改法（`api/chamfer.ts#assertPerEdgeChamferSupported`）：
+
+- 判据取**引擎事实**（`getActiveBrepEngineId() === 'smlib'`），不探测实现面；brepkit 的裸 chamfer 是逐边的，不受影响；
+- 报错码 `E_CHAMFER_NO_PER_EDGE`，文案给出「请求 N 条 / 实体共 M 条」与三个可行替代（occt 引擎 / `cad.fillet` / 传入全部边）；
+- **唯一放行**：请求的边集恰好等于该实体全部边——这时全边语义与调用方意图一致（`edges: '%LINE'` 在 box 上即 12 条）。
+
+验收：`test/smlib-kernel/chamfer-per-edge-unsupported.test.ts` 三例（局部选边报错 / 全部边放行 18 面 / occt 不受影响 10 面）。
+连带调整：`smlib-selector-geom-identity.test.ts` 的三步脚本由 `chamfer→fillet` 改为 `fillet→fillet`（该用例验的是跨 op 选择器身份，与倒角能力无关）。

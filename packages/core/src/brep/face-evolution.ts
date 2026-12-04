@@ -450,7 +450,7 @@ export function booleanWithRoleTable(
   const hashesA = getFaceHashes(kernel, a)
   const hashesB = getFaceHashes(kernel, b)
   const { a: evoA, b: evoB } = splitHashEvolutionByOrigin(evo, hashesA, hashesB)
-  const merged = mergeRoleTablesLocal(tableA, evoA, tableB, evoB, outStmt)
+  const merged = mergeRoleTablesLocal(tableA, evoA, tableB, evoB, outStmt) as Map<unknown, unknown>
 
   // G 组（2026-10-03，Flapper LHS 语料）：fuse 的接缝面（两半挤出 union 时
   // 共享平面被 BOP 重建的面）既不属于 A 也不属于 B 的血缘，merge 后无 role —
@@ -482,9 +482,111 @@ export function booleanWithRoleTable(
         releaseFaces(kernel, resultFaces)
       }
     }
+  } else {
+    // cut / intersect 同一盲区（S8）：切削挖出来的内壁、相交新生的交线面，既不属于
+    // A 也不属于 B，merge 后无 role → 下游选择器在新面上必然报 `no role lineage`。
+    // 与 fuse 的差别只在**判定手段**：smlib 的 hash 跨 op 必变（`ordinalHash(owner,i)`），
+    // hash 差集在它上面会把每个结果面都当新造，所以这里按几何判：
+    //   原样幸存（键相同）→ 改型幸存（同族同向、质心 ≤10 µm、面积不增）→ 新造。
+    // 新造面逐面登记成 `gen:<op>:<i>`（与 chamfer/drill 的 gen 族同形）。
+    registerCutNewFacesByGeom(kernel, op, a, b, evo.result, merged, outStmt)
   }
 
   return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, merged) }
+}
+
+/**
+ * cut / intersect 的新造面登记（S8）：按**几何**判新造，把没人认领的结果面记成
+ * `gen:<op>:<i>`，并把「改型幸存」的同role新键补进原 role。
+ *
+ * 为什么不用 hash 差集：smlib 的 `subShapeHashes` 是 `ordinalHash(owner,index)`，跨 op 必变，
+ * hash 差集会把每一个结果面都判成新造，于是选择器在幸存面上反而查不到身份。
+ * 为什么不能只标新造面、不管幸存面：面被削小后几何键变了，光靠 `refreshRoleGeomKeys`
+ * 从 hash 反推（smlib 上 hash 不可信）会补不上，必须在这里按「同族同向 + 质心近 + 面积不增」
+ * 把新键挂回原 role。
+ *
+ * 就地修改 `table`（由 `mergeRoleTablesLocal` 新建，是自己的副本，不动调用方）。
+ *
+ * @param kernel - the BREP kernel.
+ * @param op - 'cut' | 'intersect'（fuse 走既有 `seam` 逻辑，不经过这里）.
+ * @param a - the target shape.
+ * @param b - the tool shape.
+ * @param result - the boolean result.
+ * @param table - the merged A/B role table (mutated in place).
+ * @param outStmt - the boolean statement id (owner of the `gen:*` roles).
+ */
+function registerCutNewFacesByGeom(
+  kernel: BrepEngineApi,
+  op: 'cut' | 'intersect',
+  a: BrepHandle,
+  b: BrepHandle,
+  result: BrepHandle,
+  table: Map<unknown, unknown>,
+  outStmt: string,
+): void {
+  const resultFaces = grabFaces(kernel, result)
+  const inputFacesA = grabFaces(kernel, a)
+  const inputFacesB = grabFaces(kernel, b)
+  try {
+    const resultObs = resultFaces.map((f) => observeFaceGeom(kernel, f))
+    const resultKeys = assignFaceGeomKeys(resultObs)
+    const inputObs = [...inputFacesA, ...inputFacesB].map((f) => observeFaceGeom(kernel, f))
+    const inputKeys = assignFaceGeomKeys(inputObs)
+
+    // 表里已有的几何键 → 拥有它的 (origin, role)。
+    const keyOwner = new Map<string, { origin: unknown; role: string }>()
+    for (const [origin, roles] of table) {
+      for (const [role, value] of roles as ReadonlyMap<string, unknown>) {
+        for (const key of roleGeomKeysOf(value)) {
+          if (!keyOwner.has(key)) keyOwner.set(key, { origin, role })
+        }
+      }
+    }
+
+    /** 结果面下标 → 认领它的 (origin, role)（镜像 reconcileRoleTableByGeom 的两段判定）。 */
+    const claimed = new Map<number, { origin: unknown; role: string }>()
+    const usedInputKeys = new Set<string>()
+    // 1. 原样幸存：几何键逐字相同。
+    for (let i = 0; i < resultKeys.length; i++) {
+      const key = resultKeys[i]
+      if (key === undefined) continue
+      const owner = keyOwner.get(key)
+      if (owner) {
+        claimed.set(i, owner)
+        usedInputKeys.add(key)
+      }
+    }
+    // 2. 改型幸存：同族同向 + 质心近 + 面积不增，一对一；命中的新键补回原 role。
+    for (let i = 0; i < resultKeys.length; i++) {
+      const key = resultKeys[i]
+      if (key === undefined || claimed.has(i)) continue
+      const best = nearestReshapedInput(resultObs[i]!, inputObs, inputKeys, usedInputKeys)
+      if (best === undefined) continue
+      const owner = keyOwner.get(best.key)
+      if (!owner) continue
+      claimed.set(i, owner)
+      usedInputKeys.add(best.key)
+      const roles = table.get(owner.origin) as Map<string, unknown> | undefined
+      if (!roles) continue
+      const prev = roles.get(owner.role)
+      roles.set(owner.role, roleEntry(roleHashesOf(prev), [...new Set([...roleGeomKeysOf(prev), key])]))
+    }
+
+    // 3. 剩下没人认领的 = 本次布尔真新造的面。
+    const gen = new Map<string, unknown>()
+    let gi = 0
+    for (let i = 0; i < resultKeys.length; i++) {
+      const key = resultKeys[i]
+      if (key === undefined || claimed.has(i)) continue
+      gen.set(`gen:${op}:${gi}`, roleEntry([], [key]))
+      gi++
+    }
+    if (gen.size > 0) mergeOriginRoles(table, outStmt, gen)
+  } finally {
+    releaseFaces(kernel, resultFaces)
+    releaseFaces(kernel, inputFacesA)
+    releaseFaces(kernel, inputFacesB)
+  }
 }
 
 /** 合表（避免 naming/roles 循环依赖：本文件不 import naming，用结构等价实现）。 */

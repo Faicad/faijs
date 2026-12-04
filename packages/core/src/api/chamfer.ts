@@ -27,6 +27,7 @@ import type { Shape } from '../mesh/types'
 import { solidToShape } from '../brep/brep-ops'
 import { chamferWithRoleTable, identityEvolution, reconcileRoleTableByGeom } from '../brep/face-evolution'
 import { getBrepApi } from '../brep/handle-bridge'
+import { getActiveBrepEngineId } from '../brep/engine/registry'
 import { getCurrentStmt, nameOf, setName } from '../runtime-state'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import { fromBrep, brepOf, inputRoleTable, resolveCompoundMember, replaceCompoundMember } from '../shape'
@@ -197,6 +198,46 @@ function resolveEdge(ctx: ResolutionContext, ref: EdgeTopoRef): { ordinal: numbe
   return { ordinal: r.ordinal, handle: r.handle as BrepHandle }
 }
 
+/**
+ * smlib 的 chamfer **不逐边**：适配器忽略 `edges`，对整件所有边倒角。
+ *
+ * 2026-12-04 用户裁定：不去动 smlib 源码补逐边，就**明确报错**——静默给出「全边倒角」
+ * 比报错贵得多（几何是错的，下游还要对着错的几何找身份）。唯一放行的情形是
+ * **请求的边集恰好等于该实体的全部边**：这时全边语义与调用方意图一致。
+ *
+ * 判据取引擎事实（`getActiveBrepEngineId()`），不探测实现面：brepkit 的裸 chamfer 是
+ * 逐边的（见本文件顶部平台分层注释），只有 smlib 有这条限制。
+ *
+ * @param kernel - the active BREP engine.
+ * @param solid - the input solid.
+ * @param edgeHandles - the resolved edge handles the caller asked to chamfer.
+ * @throws E_CHAMFER_NO_PER_EDGE when the engine ignores per-edge selection and the
+ *   request is not the full edge set.
+ */
+function assertPerEdgeChamferSupported(
+  kernel: BrepEngineApi,
+  solid: BrepHandle,
+  edgeHandles: readonly BrepHandle[],
+): void {
+  if (getActiveBrepEngineId() !== 'smlib') return
+  const all = kernel.getSubShapes(solid, 'edge')
+  let isFullSet = all.length > 0 && edgeHandles.length === all.length
+  if (isFullSet) {
+    for (const h of edgeHandles) {
+      if (!all.some((a) => kernel.isSame(a, h))) {
+        isFullSet = false
+        break
+      }
+    }
+  }
+  if (isFullSet) return
+  throw new Error(
+    '[api/chamfer] E_CHAMFER_NO_PER_EDGE: smlib 的 chamfer 不逐边（会忽略 edges、对整件全部边倒角）；' +
+      `本次请求 ${edgeHandles.length} 条边，实体共 ${all.length} 条。` +
+      '请改用 occt 引擎、或改用 cad.fillet（smlib 上 fillet 是逐边的）、或传入该实体的全部边。',
+  )
+}
+
 /** twoDistances 逐边构建（§3.6 V1）：每条边一次 chamferDistAngle。 */
 function chamferTwoDistances(
   kernel: BrepEngineApi,
@@ -274,8 +315,11 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
         // · brepkit：逐边倒角，几何正确，只是缺面演化/roleTable；
         // · smlib：**不逐边** —— 适配器忽略 edges、只做整件全部边（见
         //   smlib-kernel/smlibKernel.ts 的 chamfer 注释与
-        //   docs/plans/2026-11-24-smlib-per-edge-chamfer-tree.md）。用户选 1 条边会得到
-        //   全边倒角，而这条路径拿不到任何可判定的信号。属已知限制，暂不修。
+        //   docs/plans/2026-11-24-smlib-per-edge-chamfer-tree.md）。
+        // 2026-12-04 用户裁定：不动 smlib 源码去补逐边，**明确报错**——静默给出
+        // 「全边倒角」比报错更贵（几何错、下游选择器对着错的几何找身份）。
+        // 唯一例外：请求的边集恰好就是该实体的全部边，此时全边语义与意图一致。
+        assertPerEdgeChamferSupported(kernel, solid, edgeHandles)
         resultSolid = kernel.chamfer(solid, edgeHandles, params.width as number)
         // S4b：无原生演化 → 用几何差集对表（幸存者继承 role、新面挂 gen:chamfer:N）。
         // 此前这里 roleTable=undefined，下游只能靠血缘回走猜，smlib 上等于丢身份。

@@ -31,11 +31,17 @@ import type { SelectorRuntimeData } from '../../../src/topology/build-selector-r
 import { findOriginRole } from '../../../src/topology/naming/build-naming'
 import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
 
-/** 三步脚本：链根 → 倒角（选边）→ 圆角（再选边）。选择器在两轮之间各用一次。 */
+/**
+ * 三步脚本：链根 → 圆角（选边）→ 再圆角（另一方向选边）。选择器在两轮之间各用一次。
+ *
+ * 用两段 fillet 而不是 chamfer：smlib 的 chamfer 不逐边（忽略 `edges` 做全部边），
+ * op 层已改为**明确报错**（见 `api/chamfer.ts#assertPerEdgeChamferSupported`），
+ * 而本用例要验的是「跨 op 选择器靠几何键找回身份」，与倒角能力无关。
+ */
 const SCRIPT = [
   'let part0 = cad.box({ width: 40, depth: 30, height: 20 })',
-  "let part1 = cad.chamfer(part0, { edges: '|Z', type: 'equal', width: 2 })",
-  "let part2 = cad.fillet(part1, { edges: '|Z', type: 'equal', radius: 1.5 })",
+  "let part1 = cad.fillet(part0, { edges: '|Z', type: 'equal', radius: 2 })",
+  "let part2 = cad.fillet(part1, { edges: '>Z', type: 'equal', radius: 1.5 })",
   'part2.keep()',
 ].join('\n')
 
