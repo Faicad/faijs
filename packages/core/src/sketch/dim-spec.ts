@@ -37,6 +37,7 @@ const shapeCases: Record<string, DimSpec> = {
   slot: { kind: 'object', fields: { w: LENGTH, d: LENGTH, cx: LENGTH, cy: LENGTH, angle: ANGLE } },
   trapezoid: { kind: 'object', fields: { w: LENGTH, h: LENGTH, cx: LENGTH, cy: LENGTH, a1: ANGLE, a2: ANGLE } },
   line: { kind: 'object', fields: { from: PT2, to: PT2 } },
+  polyline: { kind: 'object', fields: { pts: PT2_ARRAY } },
   arc: { kind: 'object', fields: { cx: LENGTH, cy: LENGTH, r: LENGTH, a0: ANGLE, a1: ANGLE, ccw: PLAIN } },
   bspline: { kind: 'object', fields: { pts: PT2_ARRAY, degree: PLAIN } },
   point: { kind: 'object', fields: { x: LENGTH, y: LENGTH } },

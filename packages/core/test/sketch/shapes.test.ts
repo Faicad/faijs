@@ -41,16 +41,17 @@ function expectCode(fn: () => unknown, code: string): void {
 }
 
 describe('expandShapes — 未知 kind 报可读错误（不是 TypeError 穿透）', () => {
-  it('kind:"polyline" → E_SKETCH_SHAPE_UNKNOWN，文案列出支持的 kind', () => {
+  it('kind:"star" → E_SKETCH_SHAPE_UNKNOWN，文案列出支持的 kind', () => {
     try {
-      expandShapes([{ kind: 'polyline', pts: [[0, 0], [1, 0], [1, 1]] } as unknown as SketchShape])
+      expandShapes([{ kind: 'star', points: 5 } as unknown as SketchShape])
       throw new Error('expected E_SKETCH_SHAPE_UNKNOWN, but nothing was thrown')
     } catch (error) {
       expect(error).toBeInstanceOf(SketchShapeError)
       const e = error as SketchShapeError
       expect(e.code).toBe('E_SKETCH_SHAPE_UNKNOWN')
-      expect(e.message).toContain('"polyline"')
+      expect(e.message).toContain('"star"')
       expect(e.message).toContain('rect | roundedRect')
+      expect(e.message).toContain('polyline')
     }
   })
 })
@@ -238,6 +239,30 @@ describe('expandShapes — 画笔图元与 close', () => {
     ])
     expect(e.geoms.map((g) => g.kind)).toEqual(['line', 'arc', 'point'])
     expect(e.geoms[1]).toMatchObject({ cx: 0, cy: 0, r: 5, a0: 0, a1: Math.PI / 2 })
+  })
+
+  it('polyline：N 个点 → N-1 段直线，tag 为 <形状名>.<下标>，逐段首尾相接', () => {
+    const e = expandShapes([{ kind: 'polyline', tag: 'pl', pts: [[0, 0], [10, 0], [10, 5], [0, 5]] }])
+    expect(e.geoms.map((g) => g.tag)).toEqual(['pl.0', 'pl.1', 'pl.2'])
+    expect(e.geoms.map((g) => g.kind)).toEqual(['line', 'line', 'line'])
+    expect(e.geoms[0]).toMatchObject({ x1: 0, y1: 0, x2: 10, y2: 0 })
+    expect(e.geoms[1]).toMatchObject({ x1: 10, y1: 0, x2: 10, y2: 5 })
+    expect(e.geoms[2]).toMatchObject({ x1: 10, y1: 5, x2: 0, y2: 5 })
+    expect(e.spans[0]).toMatchObject({ kind: 'polyline', tag: 'pl', start: 0, count: 3 })
+    // 画笔图元：可被紧邻的 close 收口（补最后一条直线回到起点）。
+    const closed = expandShapes([
+      { kind: 'polyline', pts: [[0, 0], [10, 0], [10, 5]] },
+      { kind: 'close' },
+    ])
+    expect(closed.geoms).toHaveLength(3)
+    expect(closed.geoms[2]).toMatchObject({ kind: 'line', x1: 10, y1: 5, x2: 0, y2: 0 })
+  })
+
+  it('polyline：少于 2 个点 → E_SKETCHC_SHAPE_BAD_PARAM', () => {
+    expectCode(
+      () => expandShapes([{ kind: 'polyline', pts: [[0, 0]] }]),
+      'E_SKETCHC_SHAPE_BAD_PARAM',
+    )
   })
 
   it('bspline：控制点 + 钳位均匀节点（长度 = 点数 + 次数 + 1）', () => {

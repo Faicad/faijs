@@ -89,13 +89,14 @@ export type SketchShape =
   | (ShapeBase & { kind: 'slot'; w: number; d: number; cx?: number; cy?: number; angle?: number })
   | (ShapeBase & { kind: 'trapezoid'; w: number; h: number; a1: number; a2?: number; cx?: number; cy?: number; angle?: number })
   | (ShapeBase & { kind: 'line'; from: Pt2; to: Pt2 })
+  | (ShapeBase & { kind: 'polyline'; pts: Pt2[] })
   | (ShapeBase & { kind: 'arc'; cx: number; cy: number; r: number; a0: number; a1: number; ccw?: boolean })
   | (ShapeBase & { kind: 'bspline'; pts: Pt2[]; degree?: number })
   | (ShapeBase & { kind: 'point'; x: number; y: number })
   | { kind: 'close'; ref?: string }
 
 /** 画笔图元的 kind（可串成链、可被 `close` 闭合）。 */
-const PEN_KINDS = ['line', 'arc', 'bspline'] as const
+const PEN_KINDS = ['line', 'polyline', 'arc', 'bspline'] as const
 
 /**
  * `SketchShape.kind` 的全集（按语义分组，供报错文案列"支持哪些"）。
@@ -105,7 +106,7 @@ const PEN_KINDS = ['line', 'arc', 'bspline'] as const
  */
 const SKETCH_SHAPE_KINDS = [
   'rect', 'roundedRect', 'circle', 'ellipse', 'polygon', 'slot', 'trapezoid',
-  'line', 'arc', 'bspline', 'point', 'close',
+  'line', 'polyline', 'arc', 'bspline', 'point', 'close',
 ] as const
 
 /** 形状展开后的一份记录（宿主用它把派生 geom 映射回形状）。 */
@@ -370,8 +371,8 @@ function positive(value: number, what: string): number {
  * 它们的孔身份（如果有）由闭合链的轮廓包含关系决定，不由形状本身声明。
  */
 function regionSemantics(shape: SketchShape): boolean {
-  return shape.kind !== 'line' && shape.kind !== 'arc' && shape.kind !== 'bspline'
-    && shape.kind !== 'point' && shape.kind !== 'close'
+  return shape.kind !== 'line' && shape.kind !== 'polyline' && shape.kind !== 'arc'
+    && shape.kind !== 'bspline' && shape.kind !== 'point' && shape.kind !== 'close'
 }
 
 /** 校验 mode/construction 组合，返回该形状是否为构造几何。 */
@@ -624,6 +625,18 @@ function expandOne(shape: SketchShape, tags: string[], construction: boolean | u
         geoms: [line(shape.from, shape.to, tags[0]!, construction)],
         constraints: [],
       }
+    case 'polyline': {
+      // 折线 = 相邻点之间的直线段序列（画笔图元：可串进链、可被 close 收口）。
+      // 每段一个派生 tag（`<形状名>.k`），由 expandShapes 按 geomCountOfShape 预先分配。
+      if (shape.pts.length < 2) badParam(`polyline needs at least 2 points, got ${shape.pts.length}`)
+      const geoms: SketchGeom[] = []
+      for (let i = 0; i + 1 < shape.pts.length; i++) {
+        const a = shape.pts[i]!
+        const b = shape.pts[i + 1]!
+        geoms.push(line(a, b, tags[i]!, construction))
+      }
+      return { geoms, constraints: [] }
+    }
     case 'arc': {
       positive(shape.r, 'arc.r')
       return {
@@ -702,6 +715,7 @@ function geomCountOfShape(shape: SketchShape): number {
     case 'polygon': return shape.n
     case 'slot': return 4
     case 'trapezoid': return 4
+    case 'polyline': return Math.max(0, shape.pts.length - 1)
     case 'close': return 0
     default: return 1
   }
@@ -1076,6 +1090,9 @@ export function shapeHandles(shape: SketchShape): ShapeHandle[] {
     }
     case 'bspline':
       return shape.pts.map((pt): ShapeHandle => ({ point: [pt[0], pt[1]], kind: 'vertex' }))
+    case 'polyline':
+      // 逐顶点（拖第 k 个点 = 改折线第 k 个顶点，相邻两段跟着变）。
+      return shape.pts.map((pt): ShapeHandle => ({ point: [pt[0], pt[1]], kind: 'vertex' }))
     case 'point':
       return [{ point: [shape.x, shape.y], kind: 'start' }]
     case 'close':
@@ -1330,6 +1347,10 @@ export function dragShapeHandle(shape: SketchShape, handle: number, to: Pt2): Sk
       const pts = shape.pts.map((p, i) => (i === handle ? ([to[0], to[1]] as Pt2) : p))
       return { ...shape, pts }
     }
+    case 'polyline': {
+      const pts = shape.pts.map((p, i) => (i === handle ? ([to[0], to[1]] as Pt2) : p))
+      return { ...shape, pts }
+    }
     case 'point':
       return { ...shape, x: to[0], y: to[1] }
     case 'close':
@@ -1376,6 +1397,10 @@ export function handleForGeomControl(
       return control === 'start' ? 1 + geomIndexInShape : 1 + ((geomIndexInShape + 1) % shape.n)
     case 'line':
       return control === 'start' ? 0 : control === 'end' ? 1 : 2
+    case 'polyline':
+      // 第 k 段 = 顶点 k → 顶点 k+1；段中点的「拖动」语义不唯一（改哪段没说），不支持。
+      if (control === 'mid') return editUnsupported(shape, 'mid on a polyline segment')
+      return control === 'start' ? geomIndexInShape : geomIndexInShape + 1
     case 'arc':
       switch (control) {
         case 'center': return 0
