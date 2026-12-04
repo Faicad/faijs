@@ -26,7 +26,7 @@ import { getOcctKernel, type ShapeHandle } from '../occt-kernel/occtKernel'
 // 几何键（S4a）：新造面除了 hash 还要落一份与内核无关的身份。依赖方向
 // brep → naming/geom-key → naming/{geom-hint,types} 无环（roles.ts 对本模块只是
 // type-only import），因此这里可以直接用采集器，不必再写一份结构等价实现。
-import { faceGeomKey, observeFaceGeom } from '../topology/naming/geom-key'
+import { assignFaceGeomKeys, faceGeomKey, observeFaceGeom } from '../topology/naming/geom-key'
 
 /** hash 上界（与 occt-wasm kernel.cpp 一致：`% 2147483647`） */
 export const HASH_UPPER_BOUND = 2147483647
@@ -484,7 +484,7 @@ export function booleanWithRoleTable(
     }
   }
 
-  return { result: evo.result, faceEvolution, roleTable: merged }
+  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, merged) }
 }
 
 /** 合表（避免 naming/roles 循环依赖：本文件不 import naming，用结构等价实现）。 */
@@ -831,13 +831,13 @@ export function directEditWithRoleTable(
       const roleTable = new Map(propagated)
       // 合并而非覆盖：内联调用的上游产物与本步同属一条语句（origin 相同）。
       mergeOriginRoles(roleTable, outPart, genRoles)
-      return { result: evo.result, faceEvolution, roleTable }
+      return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, roleTable) }
     } finally {
       releaseFaces(kernel, resultFaces)
     }
   }
 
-  return { result: evo.result, faceEvolution, roleTable: propagated }
+  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, propagated) }
 }
 
 /**
@@ -936,13 +936,227 @@ export function drillBrepWithRoleTable(
       releaseFaces(kernel, resultFaces)
     }
   }
-  return { result: evo.result, faceEvolution, roleTable }
+  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, roleTable) }
 }
 
 /**
- * 把一个 origin 的新造 role 并进已有表（**合并**，不是覆盖）。
+ * 用**几何差集**把输入 role 表对到结果实体上（S4b，两内核共用）。
  *
- * 为什么必须合并：新造面的 origin 取「本语句 StmtId」，而**内联调用**时上游
+ * 为什么需要：没有原生面演化（native history）的路径（smlib 的裸 `kernel.chamfer`、
+ * brepkit 的降级分支）拿不到 `modified/generated`，hash 差集在 smlib 上会把**每一个**
+ * 结果面都判成「新造」（hash 全是新的），幸存面也丢了身份。真正的判据只能是几何：
+ *
+ * 1. **原样幸存**——输入面与结果面几何键相同；
+ * 2. **改型幸存**——同类型族 + 同方向 + 质心距 ≤ `RESHAPE_CENTER_TOL`（10 µm）+
+ *    面积不增（≤ 输入面积 × `RESHAPE_AREA_GROWTH`）。倒角/圆角/钻孔削小的原有面走这条，
+ *    继承原 role（几何键换成结果面的新键——身份跟着几何走）；
+ * 3. **新造**——前两条都没认领的结果面，挂到 `outOrigin` 的 `<prefix>:<i>` 下。
+ *
+ * 判据全部可比、可复算；认领是**一对一**（先精确键、再最近质心），不吃顺序。
+ * 取不到几何键的退化面**不进表**（不编身份），调用方以覆盖率为准看缺口。
+ *
+ * @param kernel - the BREP kernel.
+ * @param inputSolid - the pre-op solid (survivors are matched against its faces).
+ * @param resultSolid - the post-op solid.
+ * @param inputTable - the input's role table (multi-origin after a boolean).
+ * @param outOrigin - the origin key that owns newly created faces (statement id).
+ * @param rolePrefix - the role-name prefix for created faces (`gen:chamfer` / `hole` / …).
+ * @returns a role table whose `geomKeys` all point at result faces (hashes are dropped:
+ *   the caller has no reliable hash mapping on this path).
+ */
+export function reconcileRoleTableByGeom(
+  kernel: BrepEngineApi,
+  inputSolid: BrepHandle,
+  resultSolid: BrepHandle,
+  inputTable: ReadonlyMap<unknown, unknown>,
+  outOrigin: string,
+  rolePrefix: string,
+): ReadonlyMap<unknown, unknown> {
+  const inputFaces = kernel.getSubShapes(inputSolid, 'face')
+  const resultFaces = kernel.getSubShapes(resultSolid, 'face')
+  try {
+    const inputObs = inputFaces.map((f) => observeFaceGeom(kernel, f))
+    const inputKeys = assignFaceGeomKeys(inputObs)
+    const resultObs = resultFaces.map((f) => observeFaceGeom(kernel, f))
+    const resultKeys = assignFaceGeomKeys(resultObs)
+
+    // 输入几何键 → 拥有它的 (origin, role)。同一个键被多个 role 认领时取第一个
+    // （链根建表时同键已由 `#k` 后缀消歧，正常不会撞）。
+    const keyOwner = new Map<string, { origin: unknown; role: string }>()
+    for (const [origin, roles] of inputTable) {
+      for (const [role, value] of roles as ReadonlyMap<string, unknown>) {
+        for (const key of roleGeomKeysOf(value)) {
+          if (!keyOwner.has(key)) keyOwner.set(key, { origin, role })
+        }
+      }
+    }
+
+    /** 结果面下标 → 认领它的 (origin, role)。 */
+    const claimed = new Map<number, { origin: unknown; role: string }>()
+    // 1. 原样幸存：几何键逐字相同。
+    for (let i = 0; i < resultKeys.length; i++) {
+      const key = resultKeys[i]
+      if (key === undefined) continue
+      const owner = keyOwner.get(key)
+      if (owner) claimed.set(i, owner)
+    }
+    // 2. 改型幸存：同族 + 同方向 + 质心近 + 面积不增，取最近质心，一对一。
+    const usedInputKeys = new Set<string>()
+    for (const owner of claimed.values()) {
+      for (const [key, o] of keyOwner) {
+        if (o === owner) usedInputKeys.add(key)
+      }
+    }
+    for (let i = 0; i < resultKeys.length; i++) {
+      const key = resultKeys[i]
+      if (key === undefined || claimed.has(i)) continue
+      const obs = resultObs[i]!
+      const best = nearestReshapedInput(obs, inputObs, inputKeys, usedInputKeys)
+      if (best === undefined) continue
+      const owner = keyOwner.get(best.key)
+      if (!owner) continue
+      claimed.set(i, owner)
+      usedInputKeys.add(best.key)
+    }
+
+    // 3. 重建表：每个 role 只保留在结果里认领到的几何键；hash 一律丢弃
+    //    （这条路径没有可靠的 hash 映射，留着 stale hash 只会误导下游）。
+    const keysByOwner = new Map<string, string[]>()
+    for (const [i, owner] of claimed) {
+      const key = resultKeys[i]
+      if (key === undefined) continue
+      const slot = `${String(owner.origin)}\u0000${owner.role}`
+      const list = keysByOwner.get(slot)
+      if (list) list.push(key)
+      else keysByOwner.set(slot, [key])
+    }
+    const result = new Map<unknown, unknown>()
+    for (const [origin, roles] of inputTable) {
+      const sub = new Map<string, unknown>()
+      for (const [role] of roles as ReadonlyMap<string, unknown>) {
+        const keys = keysByOwner.get(`${String(origin)}\u0000${role}`)
+        if (keys !== undefined && keys.length > 0) sub.set(role, roleEntry([], keys))
+      }
+      if (sub.size > 0) result.set(origin, sub)
+    }
+    // 4. 新造面：没人认领的结果面 → outOrigin 的 `<prefix>:<i>`。
+    const gen = new Map<string, unknown>()
+    let gi = 0
+    for (let i = 0; i < resultKeys.length; i++) {
+      const key = resultKeys[i]
+      if (key === undefined || claimed.has(i)) continue
+      gen.set(`${rolePrefix}:${gi}`, roleEntry([], [key]))
+      gi++
+    }
+    if (gen.size > 0) result.set(outOrigin, gen)
+    return result
+  } finally {
+    releaseFaces(kernel, inputFaces)
+    releaseFaces(kernel, resultFaces)
+  }
+}
+
+/** 改型幸存的质心容差（mm）：10 µm。 */
+const RESHAPE_CENTER_TOL = 1e-2
+/** 改型幸存的面积上限系数：允许不增（1.001 吃掉浮点噪声）。 */
+const RESHAPE_AREA_GROWTH = 1.001
+
+/** 从几何键里取「类型族 + 方向」两段（键格式的唯一拆分点）。 */
+function keyFamilyDir(key: string): string {
+  const parts = key.split('|')
+  return `${parts[1] ?? '?'}|${parts[2] ?? '?'}`
+}
+
+/** 两个三元组的欧氏距离（缺项返回 Infinity——不可比即不认。 */
+function pointDistance(a: readonly number[] | undefined, b: readonly number[] | undefined): number {
+  if (!a || !b || a.length !== 3 || b.length !== 3) return Number.POSITIVE_INFINITY
+  return Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!)
+}
+
+/**
+ * 给一个「未认领的结果面」找最近的改型源头（同族同方向、质心近、面积不增）。
+ *
+ * @param obs - the result face observation.
+ * @param inputObs - the input face observations.
+ * @param inputKeys - the input face geom keys (aligned with `inputObs`).
+ * @param excluded - input keys already claimed as exact survivors.
+ * @returns the matched input key and distance, or undefined when nothing qualifies.
+ */
+function nearestReshapedInput(
+  obs: ReturnType<typeof observeFaceGeom>,
+  inputObs: readonly ReturnType<typeof observeFaceGeom>[],
+  inputKeys: readonly (string | undefined)[],
+  excluded: ReadonlySet<string>,
+): { key: string; distance: number } | undefined {
+  const target = faceGeomKey(obs)
+  if (target === undefined) return undefined
+  const famDir = keyFamilyDir(target)
+  const area = obs.area
+  let best: { key: string; distance: number } | undefined
+  for (let j = 0; j < inputKeys.length; j++) {
+    const key = inputKeys[j]
+    if (key === undefined || excluded.has(key)) continue
+    if (keyFamilyDir(key) !== famDir) continue
+    const src = inputObs[j]!
+    if (area !== undefined && src.area !== undefined && area > src.area * RESHAPE_AREA_GROWTH) continue
+    const distance = pointDistance(obs.center, src.center)
+    if (distance > RESHAPE_CENTER_TOL) continue
+    if (best === undefined || distance < best.distance) best = { key, distance }
+  }
+  return best
+}
+
+/**
+ * 用结果实体的现场几何**刷新** role 表里的几何键（S4b）。
+ *
+ * 为什么需要：面演化只推进 hash，`geomKeys` 是输入那一刻的几何——面被削小
+ * （倒角/圆角/钻孔）之后旧键在结果里根本不存在，几何键路径（S3）就断在幸存面上。
+ * 本函数按「hash → 结果面 → 结果几何键」重算：hash 仍然有效的路径（occt 原生
+ * 演化 / 布尔）覆盖率因此到 100%；已被删掉的面随键一起丢，不留在表里。
+ *
+ * hash 列表原样保留（同轮加速键），只重写 `geomKeys`。
+ *
+ * @param kernel - the BREP kernel.
+ * @param result - the post-op solid.
+ * @param table - the role table whose hashes are valid for `result`.
+ * @returns the table with `geomKeys` refreshed to the result's faces.
+ */
+export function refreshRoleGeomKeys(
+  kernel: BrepEngineApi,
+  result: BrepHandle,
+  table: ReadonlyMap<unknown, unknown>,
+): ReadonlyMap<unknown, unknown> {
+  const faces = grabFaces(kernel, result)
+  try {
+    const hashes = getFaceHashes(kernel, result)
+    const keys = assignFaceGeomKeys(faces.map((f) => observeFaceGeom(kernel, f)))
+    const hashToKey = new Map<number, string>()
+    for (let i = 0; i < hashes.length; i++) {
+      const key = keys[i]
+      if (key !== undefined) hashToKey.set(hashes[i]!, key)
+    }
+    const liveKeys = new Set(keys.filter((k): k is string => k !== undefined))
+    const out = new Map<unknown, unknown>()
+    for (const [origin, roles] of table) {
+      const sub = new Map<string, unknown>()
+      for (const [role, value] of roles as ReadonlyMap<string, unknown>) {
+        const hashes2 = roleHashesOf(value)
+        const fromHash = hashes2.map((h) => hashToKey.get(h)).filter((k): k is string => k !== undefined)
+        const fromGeom = roleGeomKeysOf(value).filter((k) => liveKeys.has(k))
+        const geomKeys = [...new Set([...fromHash, ...fromGeom])]
+        // 既没 hash 也没几何（空占位 role）→ 丢弃；其余一律保留（hash 可用于回走）。
+        if (hashes2.length > 0 || geomKeys.length > 0) sub.set(role, roleEntry(hashes2, geomKeys))
+      }
+      if (sub.size > 0) out.set(origin, sub)
+    }
+    return out
+  } finally {
+    releaseFaces(kernel, faces)
+  }
+}
+
+/**
+ * 把一个 origin 的新造 role 并进已有表（**合并**，不是覆盖）。 * 为什么必须合并：新造面的 origin 取「本语句 StmtId」，而**内联调用**时上游
  * 产物的 origin 也是同一个 StmtId（`cad.fillet(cad.chamfer(cad.box(...)))`
  * 三层同属一条语句）。直接 `set(origin, genRoles)` 会把上游继承下来的角色
  * 整片冲掉，下游选择器于是报 `resolved face ordinal N has no role lineage`。

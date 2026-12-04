@@ -25,7 +25,7 @@
 
 import type { Shape } from '../mesh/types'
 import { solidToShape } from '../brep/brep-ops'
-import { chamferWithRoleTable, identityEvolution } from '../brep/face-evolution'
+import { chamferWithRoleTable, identityEvolution, reconcileRoleTableByGeom } from '../brep/face-evolution'
 import { getBrepApi } from '../brep/handle-bridge'
 import { getCurrentStmt, nameOf, setName } from '../runtime-state'
 import { hasNativeHistory } from '../brep/engine/native-history'
@@ -277,8 +277,10 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
         //   docs/plans/2026-11-24-smlib-per-edge-chamfer-tree.md）。用户选 1 条边会得到
         //   全边倒角，而这条路径拿不到任何可判定的信号。属已知限制，暂不修。
         resultSolid = kernel.chamfer(solid, edgeHandles, params.width as number)
+        // S4b：无原生演化 → 用几何差集对表（幸存者继承 role、新面挂 gen:chamfer:N）。
+        // 此前这里 roleTable=undefined，下游只能靠血缘回走猜，smlib 上等于丢身份。
         faceEvolution = undefined
-        roleTable = undefined
+        roleTable = reconcileRoleTableByGeom(kernel, solid, resultSolid, inputTable ?? new Map(), outStmt, 'gen:chamfer')
       }
       break
     }
@@ -289,9 +291,9 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
         faceEvolution = identityEvolution(kernel, resultSolid)
         roleTable = inputTable
       } else {
-        // brepkit：不伪造演化/roleTable。
+        // brepkit：无原生历史 → 几何差集对表（S4b），不伪造面演化。
         faceEvolution = undefined
-        roleTable = undefined
+        roleTable = reconcileRoleTableByGeom(kernel, solid, resultSolid, inputTable ?? new Map(), outStmt, 'gen:chamfer')
       }
       break
     case 'twoDistances':
@@ -301,7 +303,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
         roleTable = inputTable
       } else {
         faceEvolution = undefined
-        roleTable = undefined
+        roleTable = reconcileRoleTableByGeom(kernel, solid, resultSolid, inputTable ?? new Map(), outStmt, 'gen:chamfer')
       }
       break
     default:
