@@ -112,6 +112,12 @@ export interface KeepDeclaration {
   line: number
 }
 
+/** 弧度实参改写区间（相对 extractMetadata 的入参 code；见 `lang/radian-wrap.ts`）。 */
+export interface RadianWrapRange {
+  start: number
+  end: number
+}
+
 /** 元数据提取器输出：UI 通道的完整元数据面（§4.1）。 */
 export interface UiMetadata {
   lines: StatementSummary[]
@@ -140,6 +146,12 @@ export interface UiMetadata {
   names: string[]
   /** P6/D8+: dimension 校验警告（dimCheck='warn' 的 op；不阻断执行）。 */
   dimWarnings?: ParseError[]
+  /**
+   * 弧度实参的源码改写区间（2026-12-04）：角度槽位里写成 `Math.PI`（或含 PI 的算式）
+   * 的实参，按**弧度**解释。发射前由运行时在这些区间外包一层 `* RADIAN`。
+   * 只给区间不给文本，运行时按自己的 `code` 切片改写（行号不变、不改 AST）。
+   */
+  radianWraps?: RadianWrapRange[]
 }
 
 // ── AST 辅助 ──
@@ -537,6 +549,8 @@ interface ValueParseCtx {
   dimErrors: ParseError[]
   /** P6/D8+: dimension 校验警告累积（dimCheck='warn' 的 op） */
   dimWarnings: ParseError[]
+  /** 弧度实参改写区间累积（角度槽里含 `Math.PI` 的实参 → 运行时包 `* RADIAN`） */
+  radianWraps: RadianWrapRange[]
   /** 扁平代码封装头占用行数（容器代码为 0）。报错行号必须扣掉它，见 userLineOf */
   lineOffset?: number
   /**
@@ -679,13 +693,43 @@ function inferDim(node: ASTNode, env?: DimEnv): DimName | 'bare' | null {
  * P6/D8: Check if an argument expression has the required dimension.
  *
  * - 0 例外（2026-10-25 拍板：所有度量里的 0 都放行）→ 折叠后是数值 0 ⇒ 任何槽位放行
- * - R2（2026-10-25 收窄）: bare number on an **angle** slot → E_DIM_BARE_NUMBER；
- *   `length` / `mass` / `time` 槽位的裸数字按基本单位读（mm / g / s），合法
+ * - R2（2026-12-04 改口径）: 任何量纲槽位上的裸数字 → **警告**（解析进 `dimWarnings`，
+ *   不阻断执行）。按槽位基本单位读：length=mm / angle=degree / mass=g / time=s / temperature=K
+ * - R2b（2026-12-04）: 角度槽里含 `Math.PI` 的算式视为**弧度**——登记源码改写区间
+ *   （`ctx.radianWraps`），运行时发射前包 `* RADIAN`；不报警告
  * - R3: mismatched dimensions → E_DIM_MISMATCH
  * - R5: cannot determine → pass (no error)
  *
- * Appends errors to ctx.dimErrors (does not throw — extraction continues).
+ * Appends warnings to ctx.dimWarnings / errors to ctx.dimErrors (does not throw — extraction
+ * continues).
  */
+/** 量纲 → 脚本面基本单位名（裸数字提示文案用）。 */
+const BASE_UNIT_OF_DIM: Partial<Record<string, string>> = {
+  length: 'mm',
+  angle: 'degree',
+  mass: 'g',
+  time: 's',
+  temperature: 'K',
+}
+
+/** 节点在**原 code** 坐标中的源码片段（acorn 的 start/end 含封装头偏移）。 */
+function sliceSource(node: ASTNode, ctx: ValueParseCtx): string {
+  return ctx.sourceText.slice(node.start, node.end)
+}
+
+/**
+ * 是否是「按弧度写」的角度表达式（2026-12-04）：
+ * 含 `Math.PI`（任何写法：`Math.PI`、`Math . PI`）且**没有**显式角度单位常量
+ * （`RADIAN` / `DEGREE`）。
+ *
+ * 为什么按 `Math.PI` 认：脚本面角度基准是度，π 只可能出自弧度表达
+ * （`Math.PI / 2` = 90°）。带 `* RADIAN` 的写法已经自带单位，不能再包一层。
+ */
+function isRadianSource(src: string): boolean {
+  if (!/\bMath\s*\.\s*PI\b/.test(src)) return false
+  return !/\b(RADIAN|DEGREE)\b/.test(src)
+}
+
 function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void {
   // 0 例外：折叠后是 0 的值在任何量纲槽位都放行。0 在度/弧度、各长度单位下同一个数，
   // 不存在二义性；而 `angles: [tilt, 0, 0]` 这类最常见的单轴旋转要求写成 `0 * DEGREE`
@@ -700,10 +744,21 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
   //   `angles: [0, 0, 45 * DEGREE]` → 首元素 0 判 bare → 误报（语义上完全合规）
   //   `angles: [45, 0, 0]` → 报错文案引用整个数组，定位不到真正出问题的那个元素
   // 逐元素后每条元素各自走 0 例外与自己的判据，报错文案也就指向真正违反的那个值。
+  // **必须在弧度判据之前**：数组整体含 `Math.PI` 也满足弧度特征，先判数组会把整只
+  // 数组包成 `([...]) * RADIAN`（NaN），逐元素才能只包真正那个元素。
   if (node.type === 'ArrayExpression' && (node.elements?.length ?? 0) > 0) {
     for (const el of node.elements as ASTNode[]) {
       if (el) checkDim(el, expectedDim, ctx)
     }
+    return
+  }
+
+  // 弧度：角度槽里写成 `Math.PI` / 含 PI 的算式 ⇒ 按**弧度**解释（2026-12-04 用户口径）。
+  // 脚本面角度基准是度，`Math.PI / 2` 直接发射会被读成 1.57°（差 57.3 倍）——是最贵的
+  // 静默错误。这里登记一段源码改写区间，运行时在发射前包一层 `* RADIAN`；静态上视为
+  // 已带单位，不再报裸数字警告。
+  if (expectedDim === 'angle' && isRadianSource(sliceSource(node, ctx))) {
+    ctx.radianWraps.push({ start: node.start - ctx.codeOffset, end: node.end - ctx.codeOffset })
     return
   }
 
@@ -722,15 +777,15 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
     return
   }
 
-  // R2: bare number on a dimensioned slot.
-  // 2026-10-25 收窄：只有角度槽位强制带单位。length / mass / time 的裸数字按基本单位
-  // 读（mm / g / s）——`cad.box(20, 20, 20)` 是契约内的合法写法，不再报错。
-  // 角度必须显式写：度与弧度差 57.3 倍，裸数字没有唯一解释（脚本面基准是度、
-  // geometry2d/ 内部是弧度），是最贵的一类静默错误。
+  // R2: bare number on a dimensioned slot —— **一律警告，不再报错**（2026-12-04 用户口径：
+  // 裸数字全部警告）。length / mass / time 的裸数字按基本单位读（mm / g / s），角度按度读：
+  // 语义都不是二义的，缺单位是风格与可读性问题，不该阻断执行；但角度必须提醒（度与弧度
+  // 差 57.3 倍，读错一次就静默错）。
   if (actualDim === 'bare') {
-    if (expectedDim !== 'angle') return
-    ctx.dimErrors.push(new ParseError(
-      `bare number requires an explicit unit on an angle slot (expected angle): "${ctx.sourceText.slice(node.start, node.end)}"`,
+    ctx.dimWarnings.push(new ParseError(
+      `bare number without a unit is read in ${BASE_UNIT_OF_DIM[expectedDim] ?? 'the base unit'} ` +
+        `(${expectedDim} slot); write the unit explicitly (e.g. \`20 * MM\`, \`45 * DEGREE\`): ` +
+        `"${ctx.sourceText.slice(node.start, node.end)}"`,
       userLineOf(node, ctx.lineOffset),
       'E_DIM_BARE_NUMBER',
     ))
@@ -792,8 +847,7 @@ function foldsToZero(node: ASTNode, symbols: SymbolTable): boolean {
   }
 }
 
-/** `inferDim` 结果 → 具体量纲名（剔除 `'bare'` 与内部 `'mismatch'` 哨兵）。 */
-function concreteDim(dim: DimName | 'bare' | null): DimName | null {
+/** `inferDim` 结果 → 具体量纲名（剔除 `'bare'` 与内部 `'mismatch'` 哨兵）。 */function concreteDim(dim: DimName | 'bare' | null): DimName | null {
   if (!dim || dim === 'bare') return null
   if ((dim as string) === 'mismatch') return null
   return dim
@@ -1691,6 +1745,8 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
   const allDimErrors: ParseError[] = []
   // P6/D8+: dimension 校验警告累积（dimCheck='warn' 的 op；不阻断）
   const allDimWarnings: ParseError[] = []
+  // 2026-12-04：角度槽里的弧度实参（含 Math.PI）→ 运行时包 `* RADIAN` 的改写区间
+  const allRadianWraps: RadianWrapRange[] = []
   // 阶段 2：变量量纲环境（跨语句共享，按声明顺序填充）——见 ValueParseCtx.dimEnv
   const dimEnv: DimEnv = new Map()
 
@@ -1710,6 +1766,7 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
       opDims: options?.opDims,
       dimErrors: allDimErrors,
       dimWarnings: allDimWarnings,
+      radianWraps: allRadianWraps,
       lineOffset,
       dimEnv,
     }
@@ -1893,7 +1950,7 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
     throw allDimErrors[0]
   }
 
-  return { lines, params, imports, functions, blocks, keep: symbols.keep, meta, terminalShapes, argSources, names, dimWarnings: allDimWarnings }
+  return { lines, params, imports, functions, blocks, keep: symbols.keep, meta, terminalShapes, argSources, names, dimWarnings: allDimWarnings, radianWraps: allRadianWraps }
 }
 
 function isLiteralValue(init: ASTNode): boolean {

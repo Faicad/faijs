@@ -30,14 +30,17 @@ class TestEventSink implements EventSink {
   }
 }
 
-/** 扁平代码 → { ok, code, line, message }。 */
-function check(code: string, opDims?: OpDimMap): { ok: boolean; code?: string; line?: number; message?: string } {
+/** 扁平代码 → { ok, code, line, message, warnings }（裸数字缺单位只进 warnings）。 */
+function check(
+  code: string,
+  opDims?: OpDimMap,
+): { ok: boolean; code?: string; line?: number; message?: string; warnings: string[] } {
   try {
-    extractMetadata(code, { opDims })
-    return { ok: true }
+    const meta = extractMetadata(code, { opDims })
+    return { ok: true, warnings: (meta.dimWarnings ?? []).map((w) => w.message) }
   } catch (err) {
     if (!(err instanceof ParseError)) throw err
-    return { ok: false, code: err.code, line: err.line, message: err.message }
+    return { ok: false, code: err.code, line: err.line, message: err.message, warnings: [] }
   }
 }
 
@@ -70,17 +73,16 @@ async function bothPaths(code: string): Promise<{ check: string; execute: string
 // ── 收益 1：变量把「裸数字」带进角度槽位 ──
 
 describe('收益 1 — 裸数字经变量进入角度槽位', () => {
-  it('const tilt = 45 → angles: [tilt, 0, 0] → E_DIM_BARE_NUMBER', () => {
+  it('const tilt = 45 → angles: [tilt, 0, 0] → 警告「按度读」（2026-12-04 起不阻断）', () => {
     const r = check('const p0 = 0\nconst tilt = 45\nlet q = cad.rot(p0, { angles: [tilt, 0, 0] })', opDims)
-    expect(r.ok).toBe(false)
-    expect(r.code).toBe('E_DIM_BARE_NUMBER')
-    expect(r.message).toContain('angle slot')
+    expect(r.ok).toBe(true)
+    expect(r.warnings.join('\n')).toContain('(angle slot)')
   })
 
-  it('const tilt = 45 直接当 angle 槽（非数组）→ E_DIM_BARE_NUMBER', () => {
+  it('const tilt = 45 直接当 angle 槽（非数组）→ 警告', () => {
     const r = check('const p0 = 0\nconst tilt = 45\nlet q = cad.rot(p0, { angle: tilt })', opDims)
-    expect(r.ok).toBe(false)
-    expect(r.code).toBe('E_DIM_BARE_NUMBER')
+    expect(r.ok).toBe(true)
+    expect(r.warnings.join('\n')).toContain('(angle slot)')
   })
 
   it('环境不读未来：先用后声明 → 引用检查先拦（E_REFERENCE），不是按后文声明反推量纲', () => {
@@ -132,24 +134,24 @@ describe('收益 2 — 带错量纲的值经变量进入槽位', () => {
 // ── 收益 3：比较运算补进 inferDim（R6 文档/实现不一致） ──
 
 describe('收益 3 — 比较运算的量纲是 bare', () => {
-  it('const flag = (10 * MM) < (20 * MM) → 量纲已判定为 bare，角度槽报 E_DIM_BARE_NUMBER', () => {
-    // 若比较运算仍落 default → null，环境里就没有 flag，角度槽会按 R5 放行。
-    // 报错即证明 inferDim 认了 ComparisonExpression 且结果为无量纲。
+  it('const flag = (10 * MM) < (20 * MM) → 量纲已判定为 bare，角度槽出警告', () => {
+    // 若比较运算仍落 default → null，环境里就没有 flag，角度槽会按 R5 放行、连警告都没有。
+    // 出警告即证明 inferDim 认了 ComparisonExpression 且结果为无量纲。
     const r = check(
       'const p0 = 0\nconst flag = (10 * MM) < (20 * MM)\nlet q = cad.rot(p0, { angle: flag })',
       opDims,
     )
-    expect(r.ok).toBe(false)
-    expect(r.code).toBe('E_DIM_BARE_NUMBER')
+    expect(r.ok).toBe(true)
+    expect(r.warnings.join('\n')).toContain('(angle slot)')
   })
 
-  it('`===` / `>` 同样判为 bare', () => {
+  it('`===` / `>` / `>=` / `!==` 同样判为 bare（都有警告）', () => {
     for (const op of ['===', '>', '>=', '!==']) {
       const r = check(
         `const p0 = 0\nconst flag = (10 * MM) ${op} (20 * MM)\nlet q = cad.rot(p0, { angle: flag })`,
         opDims,
       )
-      expect(r.code, op).toBe('E_DIM_BARE_NUMBER')
+      expect(r.warnings.length, op).toBe(1)
     }
   })
 })
@@ -203,11 +205,13 @@ describe('两条路径一致（execute 也传 opDims）', () => {
     expect(r.execute).toBe('E_DIM_MISMATCH')
   })
 
-  it('const tilt = 45 → 角度槽：check 与 execute 都报 E_DIM_BARE_NUMBER', async () => {
+  it('const tilt = 45 → 角度槽：check 与 execute 都不拦（裸数字只警告）', async () => {
+    // 2026-12-04 起：缺单位不阻断，两路径都不报错；警告由 check().warnings 与
+    // execute 结果的 infos 承载（见 execute-op-dims.test.ts）。
     const r = await bothPaths(
       'const p0 = cad.box(20 * MM, 20 * MM, 20 * MM)\nconst tilt = 45\nconst q = cad.rotate_euler(p0, { angles: [tilt, 0, 0] })',
     )
-    expect(r.check).toBe('E_DIM_BARE_NUMBER')
-    expect(r.execute).toBe('E_DIM_BARE_NUMBER')
+    expect(r.check).toBe('OK')
+    expect(r.execute).toBe('OK')
   })
 })

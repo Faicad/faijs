@@ -47,6 +47,7 @@ import type { ModuleRunResult } from './module-registry'
 import { computeLiveShapes, lineConsumes, blockConsumes, type KeepView } from './live-shapes'
 import { describeViolation, type ConsumeRuleMode, type ConsumeRuleOptions } from './consume-rule'
 import { extractMetadata, type UiMetadata, type OpDimMap } from '../lang/metadata-extractor'
+import { applyRadianWraps } from '../lang/radian-wrap'
 import type { StatementSummary } from '../lang/statement-summary'
 import {
   configureBackends, CONTRACT_VERSION,
@@ -1335,7 +1336,10 @@ export class CadRuntime {
     await this.ensureBrepChain()
     const scopeHooks = this.wireScopeHooks(opts)
     const consumeRule = this.consumeRuleOpts(meta)
-    const outcome = await de.execute(code, {
+    // 2026-12-04：角度槽里写成 `Math.PI` 的实参按弧度解释——静态判据在 meta 里登记了
+    // 改写区间，发射前包成 `(…) * RADIAN`（行号不变，两后端同源）。
+    const execCode = applyRadianWraps(code, meta.radianWraps)
+    const outcome = await de.execute(execCode, {
       imports: moduleLoad.seed,
       params: opts?.params,
       ...(opts?.startIndex !== undefined ? { startLine: opts.startIndex } : {}),
@@ -1361,6 +1365,7 @@ export class CadRuntime {
       skippedUnits: 0,
     }
     const result = this.collectDirectResult(meta, opts, execution)
+    this.pushDimWarnings(result, meta)
     if (this.determinismWarnings.length > 0) result.infos.push(...this.determinismWarnings)
     if (this.consumeWarnings.length > 0) result.infos.push(...this.consumeWarnings)
     const notices = takeRuntimeNotices()
@@ -1369,8 +1374,20 @@ export class CadRuntime {
     return result
   }
 
-  /** E6：DirectExecutor 失败行 → 场景语句序数（meta.lines 下标）；不在 lines → undefined。 */
-  private directStmtOrdinal(meta: UiMetadata, lineNo: number | undefined): number | undefined {
+  /**
+   * 把量纲警告（裸数字缺单位等）挂到执行结果的信息通道（2026-12-04）。
+   *
+   * 为什么要进 `infos`：这类判据已从 error 降为 warning，若执行结果里看不到，
+   * 宿主与 CLI 就等于「静默通过」——那和报错时的行为没区别，只是把信息丢了。
+   */
+  private pushDimWarnings(
+    result: { infos: string[] },
+    meta: { dimWarnings?: Array<{ message: string }> },
+  ): void {
+    for (const w of meta.dimWarnings ?? []) result.infos.push(w.message)
+  }
+
+  /** E6：DirectExecutor 失败行 → 场景语句序数（meta.lines 下标）；不在 lines → undefined。 */  private directStmtOrdinal(meta: UiMetadata, lineNo: number | undefined): number | undefined {
     if (lineNo === undefined) return undefined
     const idx = meta.lines.findIndex((l) => l.line === lineNo)
     return idx < 0 ? undefined : idx
@@ -1445,7 +1462,14 @@ export class CadRuntime {
     await this.ensureBrepChain()
     const appendScopeHooks = this.wireScopeHooks(opts)
     const appendConsumeRule = this.consumeRuleOpts(meta)
-    const outcome = await de.append(code, {
+    // 弧度改写（2026-12-04）：meta 是对 fullCode 提取的，只取落在**新片段**里的区间并
+    // 重新基准化——前缀语句上一轮已经按同样的规则发射过，不重复改写。
+    const prefixLen = fullCode.length - code.length
+    const appendWraps = (meta.radianWraps ?? [])
+      .filter((w) => w.start >= prefixLen)
+      .map((w) => ({ start: w.start - prefixLen, end: w.end - prefixLen }))
+    const appendCode = applyRadianWraps(code, appendWraps)
+    const outcome = await de.append(appendCode, {
       imports: moduleLoad.seed,
       params: opts?.params,
       ...(appendScopeHooks.beforeStatement ? { beforeStatement: appendScopeHooks.beforeStatement } : {}),
@@ -1468,6 +1492,7 @@ export class CadRuntime {
       replayedUnits: outcome.executedLines.length,
       skippedUnits: 0,
     })
+    this.pushDimWarnings(result, meta)
     if (this.determinismWarnings.length > 0) result.infos.push(...this.determinismWarnings)
     if (this.consumeWarnings.length > 0) result.infos.push(...this.consumeWarnings)
     const notices = takeRuntimeNotices()
@@ -2816,7 +2841,8 @@ export class CadRuntime {
   check(code: string): CheckResult {
     try {
       const meta = extractMetadata(code, { defaultNs: this.defaultNsName, security: this.securityPolicy, namespaces: Object.keys(this.libs), opDims: this.buildOpDims() })
-      const dimWarnings = (meta.dimWarnings ?? []).map((w) => `line ${w.line}: ${w.message}`)
+      // ParseError.message 已带 `[parser] line N: ` 前缀，这里不再重复加行号。
+      const dimWarnings = (meta.dimWarnings ?? []).map((w) => w.message)
       return {
         ok: true,
         errors: [],
@@ -3166,6 +3192,7 @@ export class CadRuntime {
       skippedUnits: Math.max(0, allUnitsParsed.length - outcome.executedLines.length),
     })
     // Record fingerprints after successful execution
+    this.pushDimWarnings(result, meta)
     if (this.consumeWarnings.length > 0) result.infos.push(...this.consumeWarnings)
     this.recordFingerprints(opts)
     return result

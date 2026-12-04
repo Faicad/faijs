@@ -30,14 +30,17 @@ function makeRuntime() {
   return createRuntime(ports)
 }
 
-/** 扁平代码（会被 extractMetadata 包进 export default）→ { ok, code, line, message }。 */
-function check(code: string, opDims?: OpDimMap): { ok: boolean; code?: string; line?: number; message?: string } {
+/** 扁平代码（会被 extractMetadata 包进 export default）→ { ok, code, line, message, warnings }。 */
+function check(
+  code: string,
+  opDims?: OpDimMap,
+): { ok: boolean; code?: string; line?: number; message?: string; warnings: string[] } {
   try {
-    extractMetadata(code, { opDims })
-    return { ok: true }
+    const meta = extractMetadata(code, { opDims })
+    return { ok: true, warnings: (meta.dimWarnings ?? []).map((w) => w.message) }
   } catch (err) {
     if (!(err instanceof ParseError)) throw err
-    return { ok: false, code: err.code, line: err.line, message: err.message }
+    return { ok: false, code: err.code, line: err.line, message: err.message, warnings: [] }
   }
 }
 
@@ -182,46 +185,55 @@ describe('R2 收窄 — length 槽位裸数字合法（默认 mm）', () => {
   })
 })
 
-// ── angle 槽位：必须显式带单位，0 例外 ──
+// ── angle 槽位：缺单位只警告（2026-12-04 起），0 例外 ──
 
-describe('angle 槽位 — 必须显式带单位，0 放行', () => {
-  it('`angles: [45, 0, 0]` → E_DIM_BARE_NUMBER（角度缺单位）', () => {
+describe('angle 槽位 — 缺单位警告，0 放行', () => {
+  it('`angles: [45, 0, 0]` → 警告「按度读」，不阻断', () => {
     const r = check('const p0 = 0\nlet q = cad.rot(p0, { angles: [45, 0, 0] })', opDims)
-    expect(r.ok).toBe(false)
-    expect(r.code).toBe('E_DIM_BARE_NUMBER')
-    expect(r.message).toContain('angle slot')
-    // 扁平代码报错行号必须扣掉封装偏移：错误在用户第 2 行，不是 acorn 的第 3 行
-    expect(r.line).toBe(2)
+    expect(r.ok).toBe(true)
+    expect(r.warnings.length).toBe(1)
+    expect(r.warnings[0]).toContain('(angle slot)')
+    expect(r.warnings[0]).toContain('"45"')
+    // 扁平代码报错行号必须扣掉封装偏移：警告在用户第 2 行，不是 acorn 的第 3 行
+    expect(r.warnings[0]).toContain('line 2')
   })
 
-  it('`angles: [45 * DEGREE, 0, 0]` 通过（0 走例外）', () => {
-    expect(check('const p0 = 0\nlet q = cad.rot(p0, { angles: [45 * DEGREE, 0, 0] })', opDims).ok).toBe(true)
+  it('`angles: [45 * DEGREE, 0, 0]` 通过且无警告（0 走例外）', () => {
+    const r = check('const p0 = 0\nlet q = cad.rot(p0, { angles: [45 * DEGREE, 0, 0] })', opDims)
+    expect(r.ok).toBe(true)
+    expect(r.warnings).toEqual([])
   })
 
-  it('`angles: [0, 0, 0]` 通过（全 0 数组，0 例外必须按折叠判）', () => {
-    expect(check('const p0 = 0\nlet q = cad.rot(p0, { angles: [0, 0, 0] })', opDims).ok).toBe(true)
+  it('`angles: [0, 0, 0]` 通过且无警告（全 0 数组，0 例外必须按折叠判）', () => {
+    const r = check('const p0 = 0\nlet q = cad.rot(p0, { angles: [0, 0, 0] })', opDims)
+    expect(r.ok).toBe(true)
+    expect(r.warnings).toEqual([])
   })
 
-  // 2026-10-25 阶段 2 翻转：阶段 1 时 `tilt` 是变量 ⇒ 数组层推不出量纲 ⇒ 放行（已知漏口）。
-  // 变量量纲环境接上后 `tilt` 的 `bare` 可判，角度槽位缺单位必须报。
-  it('`angles: [tilt, 0, 0]` 且 tilt = 30（裸数字）→ E_DIM_BARE_NUMBER', () => {
+  // 2026-10-25 阶段 2：变量量纲环境接上后 `tilt` 的 `bare` 可判；
+  // 2026-12-04 起「可判」的后果是**能准确报警告**（而不是报错阻断）。
+  it('`angles: [tilt, 0, 0]` 且 tilt = 30（裸数字）→ 警告', () => {
     const r = check('const tilt = 30\nconst p0 = 0\nlet q = cad.rot(p0, { angles: [tilt, 0, 0] })', opDims)
-    expect(r.ok).toBe(false)
-    expect(r.code).toBe('E_DIM_BARE_NUMBER')
+    expect(r.ok).toBe(true)
+    expect(r.warnings.join('\n')).toContain('(angle slot)')
   })
 
-  it('单角度槽 `angle: 45` 报、`angle: 0` 与 `angle: 45 * DEGREE` 通过', () => {
-    expect(check('const p0 = 0\nlet q = cad.rot(p0, { angle: 45 })', opDims).code).toBe('E_DIM_BARE_NUMBER')
-    expect(check('const p0 = 0\nlet q = cad.rot(p0, { angle: 0 })', opDims).ok).toBe(true)
-    expect(check('const p0 = 0\nlet q = cad.rot(p0, { angle: 45 * DEGREE })', opDims).ok).toBe(true)
+  it('单角度槽 `angle: 45` 警告、`angle: 0` 与 `angle: 45 * DEGREE` 无警告', () => {
+    expect(check('const p0 = 0\nlet q = cad.rot(p0, { angle: 45 })', opDims).warnings.length).toBe(1)
+    expect(check('const p0 = 0\nlet q = cad.rot(p0, { angle: 0 })', opDims).warnings).toEqual([])
+    expect(check('const p0 = 0\nlet q = cad.rot(p0, { angle: 45 * DEGREE })', opDims).warnings).toEqual([])
   })
 
-  it('0 例外不限角度：`0 * DEGREE` 落在 length 槽位也放行', () => {
-    expect(check('let p0 = cad.box(0 * DEGREE, 20 * MM, 30 * MM)', opDims).ok).toBe(true)
+  it('0 例外不限角度：`0 * DEGREE` 落在 length 槽位也放行且无警告', () => {
+    const r = check('let p0 = cad.box(0 * DEGREE, 20 * MM, 30 * MM)', opDims)
+    expect(r.ok).toBe(true)
+    expect(r.warnings).toEqual([])
   })
 
-  it('`cad.box(0, 0, 0)` 通过', () => {
-    expect(check('let p0 = cad.box(0, 0, 0)', opDims).ok).toBe(true)
+  it('`cad.box(0, 0, 0)` 通过且无警告', () => {
+    const r = check('let p0 = cad.box(0, 0, 0)', opDims)
+    expect(r.ok).toBe(true)
+    expect(r.warnings).toEqual([])
   })
 })
 

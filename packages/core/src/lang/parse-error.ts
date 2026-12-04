@@ -29,7 +29,9 @@ export type ParseErrorCode =
    *  不是你的代码问题」，把错误引向正确方向（见统一入口 S4_SAFE_GLOBALS / 计划 A1）。 */
   | 'E_GLOBAL_NOT_ADMITTED'
   /** P6/D8: 有量纲位收到裸数字字面量（dimension pass）。2026-10-25 起含义收窄为
-   *  「**角度**槽位缺显式单位」——length/mass/time 槽位的裸数字按基本单位读、不再报错。 */
+   *  「**角度**槽位缺显式单位」——length/mass/time 槽位的裸数字按基本单位读、不再报错。
+   *  2026-12-04 起**只作警告码**：任何量纲槽位的裸数字都进 `dimWarnings`，不阻断执行
+   *  （用户口径「裸数字全部警告」）。 */
   | 'E_DIM_BARE_NUMBER'
   /** P6/D8: 可判定量纲的两侧量纲不一致（dimension pass）。
    *  2026-10-25 起也承载算子语义违规（`**` 指数带量纲、`+`/`-` 裸数字混量纲）。 */

@@ -1,11 +1,11 @@
 /**
  * dim-check — 静态量纲校验端到端测试（error 模式）。
  *
- * 验证 `cad.sketch` 注册 `sketchDimSpec()` 后（默认 error 模式）：
- * 1. 裸数字**长度**字段 → 通过（2026-10-25 收窄：裸数字按基本单位 mm 读）
- * 2. 带单位字面量 → 无错误
- * 3. **角度**字段裸数字 → E_DIM_BARE_NUMBER；折叠为 0 的除外
- * 4. 计数/布尔/方向字段 → 无错误（本来就无量纲）
+ * 验证 `cad.sketch` 注册 `sketchDimSpec()` 后（默认 error 模式；2026-12-04 起裸数字只警告）：
+ * 1. 裸数字**长度**字段 → 通过 + 一条「按 mm 读」警告
+ * 2. 带单位字面量 → 无错误、无警告
+ * 3. **角度**字段裸数字 → 通过 + 一条「按度读」警告；折叠为 0 的除外
+ * 4. 计数/布尔/方向字段 → 无警告（本来就无量纲）
  */
 import { describe, it, expect } from 'vitest'
 import { extractMetadata, type OpDimMap } from '@faicad/faijs/lang/metadata-extractor'
@@ -39,12 +39,12 @@ function sketchCode(body: string): string {
 }
 
 describe('sketch dim-check — error mode (bare numbers)', () => {
-  it('rect w/d bare → ok (length reads as mm)', () => {
+  it('rect w/d bare → ok，但有 2 条「按 mm 读」警告', () => {
     const result = check(sketchCode(
       'const s = cad.sketch({ shapes: [{ kind: "rect", w: 100, d: 50 }] })',
     ))
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(0)
+    expect(result.dimWarnings).toHaveLength(2)
   })
 
   it('rect w/d with units → ok, no errors', () => {
@@ -55,12 +55,12 @@ describe('sketch dim-check — error mode (bare numbers)', () => {
     expect(result.dimWarnings).toHaveLength(0)
   })
 
-  it('circle r bare → ok (length reads as mm)', () => {
+  it('circle r bare → ok，但有 1 条「按 mm 读」警告', () => {
     const result = check(sketchCode(
       'const s = cad.sketch({ shapes: [{ kind: "circle", r: 50 }] })',
     ))
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(0)
+    expect(result.dimWarnings).toHaveLength(1)
   })
 
   it('circle r with unit → ok, no errors', () => {
@@ -71,23 +71,27 @@ describe('sketch dim-check — error mode (bare numbers)', () => {
     expect(result.dimWarnings).toHaveLength(0)
   })
 
-  it('arc cx/cy/r bare + a0/a1 = 0 → ok (length slots + zero exception)', () => {
+  it('arc cx/cy/r bare + a0/a1 = 0 → ok (length reads as mm; 0 走例外)', () => {
     const result = check(sketchCode(
       'const s = cad.sketch({ shapes: [{ kind: "arc", cx: 0, cy: 0, r: 50, a0: 0, a1: 0 }] })',
     ))
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(0)
+    // cx/cy 是 0（放行、无警告），a0/a1 是 0（放行）；只有半径 50 缺单位 = 1 条警告
+    expect(result.dimWarnings).toHaveLength(1)
+    expect(result.dimWarnings[0]).toContain('read in mm')
   })
 
   // 2026-10-25：旧标题「a0/a1 bare → no error (angle)」站不住——它只断言了首个错误
   // （来自 cx），角度分句从未被验证。这里把角度侧单独钉住：长度字段全带单位，
   // 于是唯一的错误只可能来自 a1。
-  it('arc a1 bare (non-zero) → E_DIM_BARE_NUMBER (angle needs a unit)', () => {
+  it('arc a1 bare (non-zero) → 通过 + 角度缺单位警告', () => {
     const result = check(sketchCode(
       'const s = cad.sketch({ shapes: [{ kind: "arc", cx: 0 * MM, cy: 0 * MM, r: 50 * MM, a0: 0, a1: 1.5 }] })',
     ))
-    expect(result.ok).toBe(false)
-    expect(result.errorCode).toBe('E_DIM_BARE_NUMBER')
+    // 2026-12-04：角度缺单位只警告（a0 = 0 走 0 例外，唯一警告来自 a1）
+    expect(result.ok).toBe(true)
+    expect(result.dimWarnings).toHaveLength(1)
+    expect(result.dimWarnings[0]).toContain('(angle slot)')
   })
 
   it('arc with units → ok', () => {
@@ -98,12 +102,13 @@ describe('sketch dim-check — error mode (bare numbers)', () => {
     expect(result.dimWarnings).toHaveLength(0)
   })
 
-  it('polygon n bare → no error (count); r bare → ok (length reads as mm)', () => {
+  it('polygon n bare → 无警告 (count)；r bare → 半径 1 条警告', () => {
     const result = check(sketchCode(
       'const s = cad.sketch({ shapes: [{ kind: "polygon", n: 6, r: 50 }] })',
     ))
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(0)
+    expect(result.dimWarnings).toHaveLength(1)
+    expect(result.dimWarnings[0]).toContain('read in mm')
   })
 
   it('polygon n bare + r with unit → ok', () => {
@@ -114,12 +119,12 @@ describe('sketch dim-check — error mode (bare numbers)', () => {
     expect(result.dimWarnings).toHaveLength(0)
   })
 
-  it('line from/to bare → ok (length pairs read as mm)', () => {
+  it('line from/to bare → ok，4 条「按 mm 读」警告', () => {
     const result = check(sketchCode(
       'const s = cad.sketch({ shapes: [{ kind: "line", from: [10, 20], to: [30, 40] }] })',
     ))
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(0)
+    expect(result.dimWarnings).toHaveLength(4)
   })
 
   it('line from/to with units → ok', () => {
@@ -140,20 +145,21 @@ describe('sketch dim-check — error mode (bare numbers)', () => {
 })
 
 describe('sketch dim-check — constraints', () => {
-  it('length constraint value bare → ok (reads as mm)', () => {
+  it('length constraint value bare → ok，1 条「按 mm 读」警告', () => {
     const result = check(sketchCode(
       'const s = cad.sketch({ shapes: [{ kind: "circle", r: 50 * MM }], constraints: [{ kind: "length", of: { tag: "g1" }, value: 100 }] })',
     ))
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(0)
+    expect(result.dimWarnings).toHaveLength(1)
   })
 
-  it('angle constraint value bare → E_DIM_BARE_NUMBER (angle is dimensioned)', () => {
+  it('angle constraint value bare → 通过 + 角度缺单位警告', () => {
     const result = check(sketchCode(
       'const s = cad.sketch({ shapes: [{ kind: "circle", r: 50 * MM }], constraints: [{ kind: "angle", a: { tag: "g1" }, b: { tag: "g2" }, value: 1.5 }] })',
     ))
-    expect(result.ok).toBe(false)
-    expect(result.errorCode).toBe('E_DIM_BARE_NUMBER')
+    expect(result.ok).toBe(true)
+    expect(result.dimWarnings).toHaveLength(1)
+    expect(result.dimWarnings[0]).toContain('(angle slot)')
   })
 
   it('angle constraint value with unit → ok, no errors', () => {
@@ -182,12 +188,12 @@ describe('sketch dim-check — plane', () => {
     expect(result.dimWarnings).toHaveLength(0)
   })
 
-  it('plane origin bare → ok (length reads as mm); normal bare → no error (direction)', () => {
+  it('plane origin bare → ok，3 条警告；normal bare → 无警告 (direction)', () => {
     const result = check(sketchCode(
       'const s = cad.sketch({ shapes: [{ kind: "circle", r: 50 * MM }], plane: { origin: [10, 20, 30], normal: [0, 1, 0] } })',
     ))
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(0)
+    expect(result.dimWarnings).toHaveLength(3)
   })
 
   it('plane origin with units, normal bare → ok', () => {
@@ -200,13 +206,13 @@ describe('sketch dim-check — plane', () => {
 })
 
 describe('sketch dim-check — box bare numbers', () => {
-  it('cad.box bare numbers → ok (length reads as mm)', () => {
+  it('cad.box bare numbers → ok，3 条「按 mm 读」警告', () => {
     const result = check(`export default async (cad) => {
   const b = cad.box(20, 20, 20)
   return { shape: b }
 }`)
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(0)
+    expect(result.dimWarnings).toHaveLength(3)
   })
 
   it('cad.box with units → ok, no warnings', () => {

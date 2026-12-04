@@ -222,17 +222,16 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
     expect(result.errors).toEqual([])
   })
 
-  it('E_DIM_BARE_NUMBER: bare number on an angle slot → ok=false, stage=dimension', () => {
+  it('bare number on an angle slot → ok=true，warnings 带「按度读」（2026-12-04 起只警告）', () => {
     const code = `export default async (cad) => {
   const part0 = cad.box(20 * MM, 20 * MM, 20 * MM)
   const part1 = cad.rotate_euler(part0, { angles: [45, 0, 0] })
   return { shape: part1 }
 }`
     const result = makeRuntime().check(code)
-    expect(result.ok).toBe(false)
-    expect(result.errors.length).toBeGreaterThan(0)
-    expect(result.errors[0].stage).toBe('dimension')
-    expect(result.errors[0].code).toBe('E_DIM_BARE_NUMBER')
+    expect(result.ok).toBe(true)
+    expect(result.errors).toEqual([])
+    expect(result.warnings.join('\n')).toContain('read in degree')
   })
 
   it('angle slot with a unit, and 0 angles → ok=true', () => {
@@ -285,16 +284,15 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
     expect(result.ok).toBe(true)
   })
 
-  it('object form with a bare angle → E_DIM_BARE_NUMBER', () => {
+  it('object form with a bare angle → ok=true，warnings 带 (angle slot)', () => {
     const code = `export default async (cad) => {
   const p0 = cad.box(10 * MM, 10 * MM, 10 * MM)
   const p1 = cad.draft(p0, { faces: "|Z", angleDeg: 3 })
   return { shape: p1 }
 }`
     const result = makeRuntime().check(code)
-    expect(result.ok).toBe(false)
-    expect(result.errors[0].stage).toBe('dimension')
-    expect(result.errors[0].code).toBe('E_DIM_BARE_NUMBER')
+    expect(result.ok).toBe(true)
+    expect(result.warnings.join('\n')).toContain('(angle slot)')
   })
 
   it('object form with a unit angle → ok=true', () => {

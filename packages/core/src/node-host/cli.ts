@@ -1330,6 +1330,12 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
         process.stdout.write(`  statements: ${result.script.statements}\n`)
         process.stdout.write(`  callees: ${result.script.callees.join(', ')}\n`)
       }
+      // 警告不再静默（2026-12-04）：裸数字（缺单位）等只警告不阻断的判据，必须能被
+      // 看见——`✓ OK` 却不打印警告，等于把「裸数字全部警告」这条口径白改了。
+      if (result.warnings.length > 0) {
+        process.stdout.write(`  ${result.warnings.length} warning(s):\n`)
+        for (const w of result.warnings) process.stdout.write(`    ! ${w}\n`)
+      }
       return 0
     } else {
       process.stderr.write(`✗ ${filePath}: ${result.errors.length} error(s)\n`)
