@@ -575,6 +575,58 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: '(shape: Shape) -> BrepVec3(质心 mm)',
     scriptFace: true,
   },
+  // 2026-12-04（F4）：几何查询面补齐——执行完代码要靠程序自己报出形状信息
+  // （上层/小程序的模型信息浮层与「AI 少算 token」都吃这套数据），脚本面此前没有
+  // 包围盒与拓扑计数入口。五条都是**中立** op（直连 L1，不绑内核）、返回纯数据。
+  {
+    name: 'bounds3D',
+    source: 'measurement/index.js#bounds3D',
+    kind: 'faijs',
+    module: 'measurement',
+    args: '(shape: Shape) -> { min: Vec3; max: Vec3 }',
+    manualNote: '**中立 op**：直连内核包围盒（不是 mesh 载荷的空盒）。`max - min` 即外形尺寸。',
+    scriptFace: true,
+  },
+  {
+    name: 'faceCount',
+    source: 'measurement/index.js#faceCount',
+    kind: 'faijs',
+    module: 'measurement',
+    args: '(shape: Shape) -> number(面数)',
+    scriptFace: true,
+  },
+  {
+    name: 'edgeCount',
+    source: 'measurement/index.js#edgeCount',
+    kind: 'faijs',
+    module: 'measurement',
+    args: '(shape: Shape) -> number(边数)',
+    scriptFace: true,
+  },
+  {
+    name: 'vertexCount',
+    source: 'measurement/index.js#vertexCount',
+    kind: 'faijs',
+    module: 'measurement',
+    args: '(shape: Shape) -> number(顶点数)',
+    scriptFace: true,
+  },
+  {
+    name: 'isSolid',
+    source: 'measurement/index.js#isSolid',
+    kind: 'faijs',
+    module: 'measurement',
+    args: '(shape: Shape) -> boolean(是否实体)',
+    scriptFace: true,
+  },
+  {
+    name: 'shapeType',
+    source: 'measurement/index.js#shapeType',
+    kind: 'faijs',
+    module: 'measurement',
+    args: '(shape: Shape) -> string(solid/face/edge/wire/compound)',
+    scriptFace: true,
+  },
 
   // ──── P14 第二片：text 模块（8 符号：3 pure + 3 skip + 2 type）────
   // 纯字体/度量函数直接 re-export；字体加载（fetch/ArrayBuffer + 全局注册表

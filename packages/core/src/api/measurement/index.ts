@@ -24,9 +24,8 @@ import { getBrepApi } from '../../brep/handle-bridge'
 import { getBackends } from '../../runtime-state'
 import type { MeshSolidBackend } from '../../brep/mesh-solid'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
-import type { Shape } from '../../mesh/types'
+import type { Shape, Vec3 } from '../../mesh/types'
 import type { BrepHandle, BrepVec3 } from '../../brep/engine/types'
-
 /** 量测目标：句柄 + 读它的内核（精度链用 BREP 引擎，网格链用网格后端）。 */
 interface MeasurementTarget {
   /** 读该句柄的 L1 契约面。 */
@@ -118,4 +117,84 @@ export async function volume(shape: Shape): Promise<number> {
 export async function centerOfMass(shape: Shape): Promise<BrepVec3> {
   const t = requireMeasurementTarget(shape, 'centerOfMass')
   return t.kernel.getCenterOfMass(t.handle)
+}
+
+// ── 几何查询（2026-12-04，F4）──
+//
+// 为什么要这五条：执行完一段 .fai.js，形状的「多大、长什么样、是不是实体」是程序
+// **自己能算出来**的事实（链上就有内核）。没有这五个出口时，这套事实只能由上层把
+// 整段代码丢给 AI 去猜，或让脚本作者手写 `cad.volume(...)` 再打印——前者白烧 token，
+// 后者把测量写进模型本身。它们是中立的 L1 直读，occt / brepkit 同口径。
+
+/**
+ * 形状的三维包围盒（直连内核，不读 mesh 载荷）。
+ *
+ * 与 `cad.boundingBox` 的区别：后者只读 mesh 的位置数组，BREP 产物（空载荷）会得到
+ * 空盒；这里问的是内核。`max - min` 即外形尺寸。
+ *
+ * @param shape - 被查询的形状。
+ * @returns 最小/最大角点（mm，脚本面 `Vec3` = `[x, y, z]`）。
+ */
+export async function bounds3D(shape: Shape): Promise<{ min: Vec3; max: Vec3 }> {
+  const t = requireMeasurementTarget(shape, 'bounds3D')
+  const b = t.kernel.getBoundingBox(t.handle)
+  return {
+    min: [b.xmin, b.ymin, b.zmin],
+    max: [b.xmax, b.ymax, b.zmax],
+  }
+}
+
+/**
+ * 面数（拓扑计数，两引擎同口径）。
+ *
+ * @param shape - 被查询的形状。
+ * @returns 面的个数。
+ */
+export async function faceCount(shape: Shape): Promise<number> {
+  const t = requireMeasurementTarget(shape, 'faceCount')
+  return t.kernel.subShapeCount(t.handle, 'face')
+}
+
+/**
+ * 边数（拓扑计数，两引擎同口径）。
+ *
+ * @param shape - 被查询的形状。
+ * @returns 边的个数。
+ */
+export async function edgeCount(shape: Shape): Promise<number> {
+  const t = requireMeasurementTarget(shape, 'edgeCount')
+  return t.kernel.subShapeCount(t.handle, 'edge')
+}
+
+/**
+ * 顶点数（拓扑计数，两引擎同口径）。
+ *
+ * @param shape - 被查询的形状。
+ * @returns 顶点的个数。
+ */
+export async function vertexCount(shape: Shape): Promise<number> {
+  const t = requireMeasurementTarget(shape, 'vertexCount')
+  return t.kernel.subShapeCount(t.handle, 'vertex')
+}
+
+/**
+ * 是否实体（脚本面 `cad.isSolid`；直连 L1 `isSolid`，两引擎同口径）。
+ *
+ * @param shape - 被查询的形状。
+ * @returns 内核判定为 solid 时为 true。
+ */
+export async function isSolid(shape: Shape): Promise<boolean> {
+  const t = requireMeasurementTarget(shape, 'isSolid')
+  return t.kernel.isSolid(t.handle)
+}
+
+/**
+ * 形状类型名（内核中立小写字面量：`solid` / `face` / `edge` / `wire` / `compound` …）。
+ *
+ * @param shape - 被查询的形状。
+ * @returns 类型名（已由引擎适配层归一为小写）。
+ */
+export async function shapeType(shape: Shape): Promise<string> {
+  const t = requireMeasurementTarget(shape, 'shapeType')
+  return t.kernel.shapeType(t.handle)
 }

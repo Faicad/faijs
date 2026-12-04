@@ -25,7 +25,7 @@ import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../../s
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
 import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
-import { area, length, volume, centerOfMass } from '../../../src/api/measurement'
+import { area, length, volume, centerOfMass, bounds3D, faceCount, edgeCount, vertexCount, isSolid, shapeType } from '../../../src/api/measurement'
 import type { Shape } from '../../../src/mesh/types'
 import { isValid, isSameShape } from '../../../src/api/generated/topology'
 
@@ -150,5 +150,55 @@ describe('Phase 2: 中立 query op（脚本面可调用 + 语义正确）', () =
     )
     expect(r.failedAt).toBeUndefined()
     expect(r.outputs.get(asPartName('kept'))).toBeDefined()
+  })
+})
+
+describe('F4 (2026-12-04): 几何查询面（bounds3D / faceCount / edgeCount / vertexCount / isSolid / shapeType）', () => {
+  const QUERY_SCRIPT =
+    'const b = cad.box(20, 10, 5)\n' +
+    'const bb = cad.bounds3D(b)\n' +
+    'const f = cad.faceCount(b)\n' +
+    'const e = cad.edgeCount(b)\n' +
+    'const v = cad.vertexCount(b)\n' +
+    'const s = cad.isSolid(b)\n' +
+    'const t = cad.shapeType(b)'
+
+  it('occt：六个查询 op 都能在 .fai.js 里调用（无 failedAt）', async () => {
+    __resetEngineRegistriesForTests()
+    await registerOcctBrepEngine()
+    const r = await runBreps(QUERY_SCRIPT)
+    expect(r.failedAt).toBeUndefined()
+    expect(r.outputs.get(asPartName('b'))).toBeDefined()
+  })
+
+  it('occt：值与几何事实一致（20×10×5 盒 → 6 面 / 12 边 / 8 顶点 / 实体）', async () => {
+    __resetEngineRegistriesForTests()
+    await registerOcctBrepEngine()
+    const r = await runBreps('const b = cad.box(20, 10, 5)')
+    const shape = r.outputs.get(asPartName('b'))! as Shape
+
+    const bb = await bounds3D(shape)
+    expect(bb.max[0] - bb.min[0]).toBeCloseTo(20, -1)
+    expect(bb.max[1] - bb.min[1]).toBeCloseTo(10, -1)
+    expect(bb.max[2] - bb.min[2]).toBeCloseTo(5, -1)
+
+    expect(await faceCount(shape)).toBe(6)
+    expect(await edgeCount(shape)).toBe(12)
+    expect(await vertexCount(shape)).toBe(8)
+    expect(await isSolid(shape)).toBe(true)
+    expect(await shapeType(shape)).toBe('solid')
+  })
+
+  it('brepkit：同一份查询脚本可跑，计数与 occt 同口径', async () => {
+    __resetEngineRegistriesForTests()
+    await registerBrepkitBrepEngine()
+    const r = await runBreps(QUERY_SCRIPT)
+    expect(r.failedAt).toBeUndefined()
+
+    const r2 = await runBreps('const b = cad.box(20, 10, 5)')
+    const shape = r2.outputs.get(asPartName('b'))! as Shape
+    expect(await faceCount(shape)).toBe(6)
+    expect(await edgeCount(shape)).toBe(12)
+    expect(await isSolid(shape)).toBe(true)
   })
 })

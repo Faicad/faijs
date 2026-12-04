@@ -8,8 +8,8 @@
 
 import { torus, ellipsoid, rotate, mirror, clone, applyMatrix, locate, split, offset, heal, simplify, isValid, isSameShape, autoHeal, fixShape, healSolid, fixSelfIntersection } from './topology'
 export { torus, ellipsoid, rotate, mirror, clone, applyMatrix, locate, split, offset, heal, simplify, isValid, isSameShape, autoHeal, fixShape, healSolid, fixSelfIntersection } from './topology'
-import { inspectMassProps, area, length, volume, centerOfMass } from './measurement'
-export { inspectMassProps, area, length, volume, centerOfMass } from './measurement'
+import { inspectMassProps, area, length, volume, centerOfMass, bounds3D, faceCount, edgeCount, vertexCount, isSolid, shapeType } from './measurement'
+export { inspectMassProps, area, length, volume, centerOfMass, bounds3D, faceCount, edgeCount, vertexCount, isSolid, shapeType } from './measurement'
 import { viewCamera, projectView, projectSheet } from './view'
 export { viewCamera, projectView, projectSheet } from './view'
 import { complexExtrude, twistExtrude, linearPattern, circularPattern, gridPattern, roof, drill, pocket, boss, mirrorJoin, rectangularPattern, thread, convexHull } from './operations'
@@ -25,6 +25,12 @@ export const scriptFaceOps = {
   length,
   volume,
   centerOfMass,
+  bounds3D,
+  faceCount,
+  edgeCount,
+  vertexCount,
+  isSolid,
+  shapeType,
   viewCamera,
   projectView,
   projectSheet,
