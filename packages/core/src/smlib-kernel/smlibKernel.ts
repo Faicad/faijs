@@ -1537,6 +1537,11 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
         for (const kid of cKids) total += primitives.getSurfaceArea(kid)
         return total
       }
+      // 方言消化（与 brepkit 的 faceArea 分支同构）：L1 的语义锚（occt
+      // getSurfaceArea）吃 face，但 smlib 的 k.area 只吃 solid（传 face 抛错）——
+      // face 改走 faceCentroid（原生返回 {area, centroid}），不是静默降级。
+      const n = shape as unknown as number
+      if (!isSynthetic(n) && k.kindOf(n) === SmwKind.Face) return k.faceCentroid(n as never, 1e-4).area
       return k.area(shape as never, 1e-8)
     },
     getLength(shape: BrepHandle): number {
