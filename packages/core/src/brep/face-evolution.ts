@@ -1121,7 +1121,7 @@ function nearestReshapedInput(
  * @param table - the role table whose hashes are valid for `result`.
  * @returns the table with `geomKeys` refreshed to the result's faces.
  */
-export function refreshRoleGeomKeys(
+function refreshRoleGeomKeys(
   kernel: BrepEngineApi,
   result: BrepHandle,
   table: ReadonlyMap<unknown, unknown>,

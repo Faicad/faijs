@@ -214,3 +214,33 @@ S1–S4 与 S5/S6 相互独立：前者让 smlib「能选」，后者只在复�
 - **风险 1：几何指纹在小面/薄壁上不稳**。面积相对容差 `1e-3` 对 `0.1 mm` 级的倒角面已经接近噪声。缓解：这类面不进指纹表、选择器报「不可命名」，而不是给一个可能错的角色。
 - **风险 2：实测成本**。smlib 走 wasm，双内核用例要起两次内核；按本机 8 GB 内存，同文件里只跑一组双内核用例，禁止并发。
 - **风险 3：`ordinalHash` 不能动**。它同时被 `meshShape` 的 `faceGroups` 复用（见 `ordinalHash` 上方的 JSDoc：「meshShape faceGroups 与 subShapeHashes 必须同源」），改 hash 语义会连带改 mesh 分组。本文只加 GeomKey 层，不碰 hash。
+
+## 8. 落码结果（S1–S7 全落，含实测）
+
+| 步 | 提交 | 结果 |
+|:--|:--|:--|
+| S1 | `42ed9e95` | `geom-key.ts`；box 20³ 两内核 6 面 / 12 边键集完全相同 |
+| S2 | `99588fe2` | 表值联合 `RoleValue`；`assignRoles` 双态写；6 个语义 role 的几何键按 role 逐项相同 |
+| S3 | `cbe9a1bf` | `findOriginRole` 两级匹配；smlib 上 `box→chamfer→fillet` 首次跑通 |
+| S4a | `9e317354` | `gen:*` / `hole:*` / `seam` 带几何键 |
+| S4b | `144bf969` | `reconcileRoleTableByGeom`（无历史路径按几何差集重建）+ `refreshRoleGeomKeys`（occt 有历史路径按 hash→结果面重刷几何键）；occt 表覆盖率 5/10 → 10/10 |
+| S5 | `7b44b0be` | 探针钉原文：`Invalid shape ID <n>` 来自 **内核注册表 miss**，不是身份判定失败 |
+| S6 | `85622e94` | `faceHashesOrEmpty` / `isHandleAlive`：解析前判存活，失效 → 一次未命中（不再抛）；顺带修「role 值联合类型被当数组迭代」（`rootHashes is not iterable`，smlib `cut→fillet` 实测命中） |
+| S7 | 本文件同批 | 双内核验收 `test/api/dual-kernel-selector-acceptance.test.ts`：`fillet(|Z)` / `fillet(>Z)` / `shell(>Z)` 三段脚本，面数 / 边数 / 体积（相对 1e-6）/ 包围盒（1e-3 mm）逐项一致 |
+
+### 8.1 S7 实测出的三类不一致（都不属于「选择器身份」，如实记下不修）
+
+| 现象 | 实测 | 归属 |
+|:--|:--|:--|
+| `chamfer(|Z, width 2)` 几何不同 | occt 10 面 23840 mm³；smlib 18 面 23656.971 mm³ | smlib 裸 chamfer 不逐边（忽略 `edges`，做全部边）：`2026-11-24-smlib-per-edge-chamfer-tree.md` |
+| `shell(chamfer(|Z), >Z, 2)` | occt 19 面 7016.706 mm³；smlib 90 面 23651.494 mm³（≈ 没切掉料） | 上一条的下游：倒角全边后 smlib 的 shell 在该实体上退化 |
+| `cut → fillet(|Z)` | occt 18 面 22000 mm³ 通过；smlib 报 `adjacent face ordinal 7 has no role lineage` | smlib 布尔的新造面尚未登记身份（`gen:cut:*` 只对 drill 的 `hole:*` / fuse 的 `seam` 写过） |
+| `fuse → fillet(|Z)` | 体积相同 10965.664；occt 22 面 / 60 边，smlib 18 面 / 48 边 | smlib 布尔保留共面合并，面/边数天然少于 occt |
+
+包围盒在两内核间差 4e-5 ~ 1.6e-4 mm（occt 解析 Bnd_Box vs smlib 采样近似），故 S7 的包围盒容差取 1e-3 mm，体积仍按 1e-6 相对差判。
+
+### 8.2 实现口径与 §5 原文的偏差（后续以此为准）
+
+1. **S4b 的两条路径**：有原生历史（occt `*WithHistory`）时 hash 有效，几何键由 `refreshRoleGeomKeys` 按结果面重刷；无历史（smlib）时走 `reconcileRoleTableByGeom` 的几何差集 + 「改型幸存」判定（质心位移 ≤ 10 µm、面积不增超过 0.1%，否则判为新造面）。
+2. **S6 不做「回走改 GeomKey 推进」**：回走仍按 hash 推进（同轮加速），句柄失效时降级为「未命中」，再由 S3 的几何键段接住。语义等价、代码小得多；`lineageHashesAt` 不新增几何观测。
+3. **S6 顺带修 union 读口**：`lineage-resolve.ts` 与 `topo-resolve.ts` 仍按裸数组迭代 role 值（`rootHashes is not iterable`），改走 `hashesOf`。这条不改就是 smlib 布尔下游的硬失败。

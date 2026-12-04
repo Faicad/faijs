@@ -26,6 +26,7 @@
 
 import type { PartName, StmtId } from '../../identity'
 import type { LineageGraph } from './lineage'
+import { hashesOf, type RoleValue } from './types'
 import { parseRoleName, formatRoleName } from './role-name'
 
 /** 回走所需的外部读口（由调用方注入：runtime 持有 kernel 与 slots）。 */
@@ -34,8 +35,8 @@ export interface LineageResolveDeps {
   brepOf: (part: PartName) => unknown | undefined
   /** 句柄的全部面 hash（枚举序 = ordinal 1 起，与 faceEvolution 同序）。 */
   faceHashes: (handle: unknown) => readonly number[]
-  /** 读某 part 的 roleTable 缓存（root 锚定用；返回 origin→role→hash[]）。 */
-  roleTableOf: (part: PartName) => ReadonlyMap<string, ReadonlyMap<string, readonly number[]>> | undefined
+  /** 读某 part 的 roleTable 缓存（root 锚定用；返回 origin→role→两态值）。 */
+  roleTableOf: (part: PartName) => ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined
 }
 
 /** 回走失败原因（结构化，不静默）。 */
@@ -104,9 +105,11 @@ export function resolveViaLineage(
   if (rootHandle === undefined) return { reason: 'no-handle', part: root.part }
   const rootTable = deps.roleTableOf(root.part)
   if (!rootTable) return { reason: 'no-role-table', part: root.part }
-  // root 的 roleTable 键形：origin（StmtId 串）→ role 线格式 → hashes。
-  const rootHashes = rootTable.get(String(origin))?.get(roleLine)
-  if (rootHashes === undefined || rootHashes.length === 0) {
+  // root 的 roleTable 键形：origin（StmtId 串）→ role 线格式 → 两态值（hash / 几何键）。
+  // 只认 hash 一态：回走推进的载体是 ordinal，几何键到不了 ordinal。
+  const rootValue = rootTable.get(String(origin))?.get(roleLine)
+  const rootHashes = rootValue === undefined ? [] : hashesOf(rootValue)
+  if (rootHashes.length === 0) {
     return { reason: 'role-not-in-table', origin, role: roleLine }
   }
   const rootAll = deps.faceHashes(rootHandle)

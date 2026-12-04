@@ -32,6 +32,7 @@ import {
   assignFaceGeomKeys,
   observeEdgeGeom,
   observeFaceGeom,
+  hashesOf,
   TopoRefError,
   type FaceTopoRef,
   type ResolutionContext,
@@ -209,8 +210,9 @@ function lineageHashesAt(
   const rootTable = runtimeLineage.outputTableOf(asStmtId(origin))
   if (rootHandle === undefined || !rootTable) return undefined
 
-  const rootHashes = rootTable.get(origin)?.get(roleLine)
-  if (rootHashes === undefined || rootHashes.length === 0) return undefined
+  const rootValue = rootTable.get(origin)?.get(roleLine)
+  const rootHashes = rootValue === undefined ? [] : hashesOf(rootValue)
+  if (rootHashes.length === 0) return undefined
   const rootAll = faceHashesOrEmpty(kernel, rootHandle as BrepHandle)
   let ordinals: number[] = []
   for (const h of rootHashes) {
