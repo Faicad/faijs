@@ -64,10 +64,30 @@ function anglesToRadians(
   geoms: Array<Record<string, unknown>> | undefined,
   constraints: Array<Record<string, unknown>> | undefined,
 ): void {
-  for (const s of shapes ?? []) convertAngles(s, SHAPE_ANGLE_KEYS[s.kind as string] ?? [])
+  for (const s of shapes ?? []) {
+    convertAngles(s, SHAPE_ANGLE_KEYS[s.kind as string] ?? [])
+    convertInstanceAngles(s)
+  }
   for (const g of geoms ?? []) convertAngles(g, GEOM_ANGLE_KEYS[g.kind as string] ?? [])
   for (const c of constraints ?? []) {
     if (ANGLE_VALUE_CONSTRAINTS.has(c.kind as string)) convertAngles(c, ['value'])
+  }
+}
+
+/**
+ * 阵列/实例例外里的角度槽位：`pattern.step`（环形步距）与 `overrides[].angle`（追加旋转）。
+ *
+ * 与形状自身的 `angle` 在**同一处**换算（op 入口一次）—— 否则 script 面写 `45 * DEGREE`
+ * 的实例转向会被当弧度消费，几何悄悄转错（`dim-spec.ts#instanceFields` 是同一份声明的镜像）。
+ */
+function convertInstanceAngles(shape: Record<string, unknown>): void {
+  const pattern = shape.pattern
+  if (pattern && typeof pattern === 'object') convertAngles(pattern as Record<string, unknown>, ['step'])
+  const overrides = shape.overrides
+  if (Array.isArray(overrides)) {
+    for (const o of overrides) {
+      if (o && typeof o === 'object') convertAngles(o as Record<string, unknown>, ['angle'])
+    }
   }
 }
 

@@ -84,6 +84,25 @@ A degrees value reaches the radian internals only when its field is registered. 
 
 **A kind that gains an angle field must register it.** An unregistered field is skipped by `anglesToRadians`, so a degrees value is consumed as radians — no error, wrong geometry. Nothing checks the registry against the shape declarations, so adding an angle field to a shape kind means adding it here in the same change.
 
+The instance fields of `shapes[]` (`pattern.step`, `overrides[].angle`) convert in the same pass (`anglesToRadians` → `convertInstanceAngles`).
+
+---
+
+## 3.1 Instances: `pattern` / `sites` / `overrides`
+
+A shape entry may stand for **several instances** (design and the rejected alternatives: `docs/plans/2026-12-04-sketch-pattern-sites.md`):
+
+| Field | Meaning |
+|:--|:--|
+| `pattern` | Rule-based: `linear` (`dir`/`count`/`spacing`), `grid` (`x`/`y`, each `count`/`spacing`, x is the inner axis), `polar` (`center`/`count`/`step`; full circle by default, instances rotate with it unless `rotate:false`) |
+| `sites` | Explicit position table: `[x, y][]` in absolute sketch coordinates, in table order |
+| `overrides` | Per-instance exceptions (a list): `{ index, skip?, angle? }`; `index` lives only inside this entry, `angle` is an **additional** rotation |
+
+Three hard rules: `pattern` and `sites` are **mutually exclusive**; both only attach to the 8 region shapes (never to pen shapes or `close` — a chain has no unique instance order); a `skip`ped instance number is **never reused** (dropping one instance must not rename the others).
+
+**Instance identity = the tag of that instance's first derived geom** (`m3.0`, `oil.4`) — no second separator.
+`ExpandedShapes.sites` is the only place downstream reads identity/position from; single-instance entries stay out of the table (their position is `cx/cy` already).
+
 ---
 
 ## 4. Canonical ellipse

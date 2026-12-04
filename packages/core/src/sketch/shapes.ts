@@ -68,7 +68,39 @@ export interface ShapeBase {
   mode?: SketchMode
   /** 构造几何（等价 `mode:'c'`）：参与求解、但不进轮廓。 */
   construction?: boolean
+  /**
+   * 规则阵列（**增量语义**：以本图元自身位置为第 0 个实例）。与 {@link ShapeBase.sites} 互斥。
+   * 见 `docs/plans/2026-12-04-sketch-pattern-sites.md`。
+   */
+  pattern?: SketchPattern
+  /**
+   * 任意位置表（**绝对语义**：直接写草图坐标）。与 {@link ShapeBase.pattern} 互斥。
+   * 只收 `[x, y]` 二元组——带转向的实例用 `overrides[].angle`，不在同一处开第二种写法。
+   */
+  sites?: Pt2[]
+  /** 逐实例例外（本条目内 0 基序号；`pattern` / `sites` 都适用）。 */
+  overrides?: SketchSiteOverride[]
 }
+
+/** 逐实例例外。`index` 只在本形状条目内有效，出了这条声明就是死数据。 */
+export interface SketchSiteOverride {
+  /** 本条目内的实例序号（0 基，按生成顺序，`skip` 之前）。 */
+  index: number
+  /** 跳过该实例（不产出几何）。跳过的实例序号**不回收**，后续实例 tag 不变。 */
+  skip?: boolean
+  /** 追加旋转（弧度，脚本面写 `45 * DEGREE`）：与 polar 的旋转叠加，不是绝对值。 */
+  angle?: number
+}
+
+/** 规则阵列：线性 / 网格 / 环形。 */
+export type SketchPattern =
+  /** 单向等距：位移 = 归一化后的 `dir` × `spacing` × k。 */
+  | { mode: 'linear'; dir?: Pt2; count: number; spacing: number }
+  /** 两向网格：x 为内层（先跑完一行）。实例序 = (0,0),(1,0),…,(0,1),(1,1)… */
+  | { mode: 'grid'; x: { count: number; spacing: number }; y: { count: number; spacing: number } }
+  /** 环形：缺省整圈均布（`step = 2π/count`），实例绕自身位置跟着转（`rotate:false` 可关）。 */
+  | { mode: 'polar'; center?: Pt2; count: number; step?: number; rotate?: boolean }
+
 
 /**
  * 语义图元。罐头形状的 `cx`/`cy` 缺省 0（形状中心），`angle` 是**弧度**。
@@ -121,6 +153,23 @@ export interface ShapeSpan {
   start: number
   /** 产出的 geom 条数（`close` 已是闭环时是 0）。 */
   count: number
+  /** 实际产出的实例数（`pattern` / `sites` 才有意义；`skip` 之后；单实例 = 1）。 */
+  instanceCount?: number
+}
+
+/** 展开后的实例表一行：**下游认身份/位置的唯一入口**（只有带 `pattern`/`sites` 的条目进表）。 */
+export interface SketchSite {
+  /** 实例身份 = 该实例**第一条**派生 geom 的 tag（`m3.3`、`oil.4`…）。 */
+  tag: string
+  /** 实例在草图坐标系里的位置（mm）。 */
+  x: number
+  y: number
+  /** 该实例相对形状原朝向的追加旋转（弧度；`0` = 原样）。 */
+  angle: number
+  /** 来自 `shapes[]` 的哪个条目。 */
+  shapeIndex: number
+  /** 本条目内的实例序号（0 基，按生成顺序，`skip` 之前）。 */
+  instance: number
 }
 
 /** `expandShapes` 的产物。 */
@@ -137,6 +186,8 @@ export interface ExpandedShapes {
   subtractRanges: Array<{ index: number; start: number; count: number }>
   /** 展开之后下一个可用的 `g<N>` 编号（供宿主给新形状命名）。 */
   nextTag: number
+  /** 实例表（只有 `pattern` / `sites` 的条目有行；单实例坐标可直接从 `cx/cy` 读，不抄第二份）。 */
+  sites: SketchSite[]
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -750,6 +801,218 @@ function penEnd(geom: SketchGeom): Pt2 | undefined {
 /** `close` 判定"已经闭合"的容差（mm，与 contour.ts 的 JOIN_TOL 同量级）。 */
 const CLOSE_TOL = 1e-7
 
+// ────────────────────────────────────────────────────────────────────────────
+// 阵列 / 位置表：形状条目 → 实例清单（展开前的唯一场所）
+// ────────────────────────────────────────────────────────────────────────────
+
+/** 一条形状条目的实例：位置 + 追加旋转（tag 在展开时按 `<形状名>.<序号>` 派生）。 */
+interface InstancePlan {
+  /** 本条目内的实例序号（0 基，按生成顺序；`skip` 之前的编号）。 */
+  instance: number
+  x: number
+  y: number
+  /** 追加旋转（弧度）。 */
+  angle: number
+}
+
+/**
+ * 能阵列的图元：**自成区域且有中心**的那 8 个。
+ *
+ * 画笔图元（line / polyline / arc / bspline）不在内：N 个实例的链"谁接谁、`close` 收哪一条"
+ * 没有唯一解，硬接就是猜；`close` 本身也不是图元。
+ */
+const PATTERNABLE_KINDS: ReadonlySet<SketchShape['kind']> = new Set<SketchShape['kind']>([
+  'rect', 'roundedRect', 'circle', 'ellipse', 'polygon', 'slot', 'trapezoid', 'point',
+])
+
+/** 支持朝向 `angle` 的图元（polar 缺省让实例跟着转；rect / roundedRect 刻意没有 angle）。 */
+const ROTATABLE_KINDS: ReadonlySet<SketchShape['kind']> = new Set<SketchShape['kind']>([
+  'circle', 'ellipse', 'polygon', 'slot', 'trapezoid',
+])
+
+/** 形状自身的基准位置（阵列第 0 个实例 / 位置表的参照点）；画笔图元与 close 没有。 */
+function basePositionOf(shape: SketchShape): Pt2 | undefined {
+  if (shape.kind === 'point') return [shape.x, shape.y]
+  if ('cx' in shape) return [shape.cx ?? 0, shape.cy ?? 0]
+  return undefined
+}
+
+function integerAtLeastOne(value: unknown, what: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    badParam(`${what} must be an integer >= 1, got ${String(value)}`)
+  }
+  return value
+}
+
+/** 间距/步距：必须有限；`count > 1` 时不许为 0（零间距 = 想写 1 个实例，不是阵列）。 */
+function spacingValue(value: unknown, what: string, count: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    badParam(`${what} must be a finite number, got ${String(value)}`)
+  }
+  if (count > 1 && value === 0) {
+    badParam(`${what} must be non-zero when count > 1 (write count:1 if you meant a single instance)`)
+  }
+  return value
+}
+
+/** 方向向量归一化（`dir` 的长度不参与间距计算，写 [1,0] 与 [3,0] 等价）。 */
+function unitDirection(dir: Pt2): Pt2 {
+  const length = Math.hypot(dir[0], dir[1])
+  if (!(length > 0)) badParam(`pattern.dir must be a non-zero vector, got ${JSON.stringify(dir)}`)
+  return [dir[0] / length, dir[1] / length]
+}
+
+/** 应用 `overrides`：`skip` 删行（序号不回收）、`angle` 叠加。越界即报错，不静默忽略。 */
+function applyOverrides(
+  shape: SketchShape,
+  list: InstancePlan[],
+  overrides: readonly SketchSiteOverride[],
+): InstancePlan[] {
+  if (overrides.length === 0) return list
+  const live = new Map<number, InstancePlan>()
+  for (const inst of list) live.set(inst.instance, inst)
+  for (const o of overrides) {
+    if (!Number.isInteger(o.index) || o.index < 0 || o.index >= list.length) {
+      badParam(`overrides index ${String(o.index)} out of range for ${shape.kind} (${list.length} instance(s))`)
+    }
+    const inst = live.get(o.index)
+    if (!inst) continue // 已被前一条 override 跳过
+    if (o.skip === true) {
+      live.delete(o.index)
+      continue
+    }
+    if (o.angle !== undefined) {
+      if (!ROTATABLE_KINDS.has(shape.kind)) {
+        throw new SketchShapeError(
+          'E_SKETCH_PATTERN_ROTATE',
+          `${shape.kind} has no angle parameter — overrides[].angle is not supported on it`,
+        )
+      }
+      inst.angle += o.angle
+    }
+  }
+  return list.filter((inst) => live.has(inst.instance))
+}
+
+/**
+ * 把一个形状条目算成实例清单（`pattern` 规则 / `sites` 位置表 / 单实例）。
+ *
+ * 规则与表互斥；`skip` 后的序号不回收（跳过一个实例不许让后面的实例改名）；
+ * 任何越界、非整数、零间距、在不支持朝向的图元上转实例，都在这里显式报错。
+ */
+function planInstances(shape: SketchShape): { instanced: boolean; list: InstancePlan[] } {
+  const pattern = 'pattern' in shape ? shape.pattern : undefined
+  const sites = 'sites' in shape ? shape.sites : undefined
+  const overrides = ('overrides' in shape ? shape.overrides : undefined) ?? []
+
+  if (pattern !== undefined && sites !== undefined) {
+    throw new SketchShapeError(
+      'E_SKETCH_PATTERN_CONFLICT',
+      `${shape.kind}: pattern and sites are mutually exclusive — give the rule or the table, not both`,
+    )
+  }
+  if (pattern === undefined && sites === undefined) {
+    if (overrides.length > 0) {
+      badParam(`overrides on ${shape.kind} needs pattern or sites: a lone shape has no instance index to address`)
+    }
+    return { instanced: false, list: [{ instance: 0, x: 0, y: 0, angle: 0 }] }
+  }
+  if (!PATTERNABLE_KINDS.has(shape.kind)) {
+    throw new SketchShapeError(
+      'E_SKETCH_PATTERN_KIND',
+      `${shape.kind} cannot carry pattern/sites — only region shapes ` +
+        `(${[...PATTERNABLE_KINDS].join(' | ')}); a pen chain has no unique instance order`,
+    )
+  }
+  const base = basePositionOf(shape)!
+  const list: InstancePlan[] = []
+
+  if (sites !== undefined) {
+    if (sites.length === 0) badParam(`sites on ${shape.kind} is empty — remove the key if you meant one instance`)
+    sites.forEach((point, i) => {
+      if (!Array.isArray(point) || point.length !== 2 || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) {
+        badParam(`sites[${i}] on ${shape.kind} must be [x, y], got ${JSON.stringify(point)}`)
+      }
+      list.push({ instance: i, x: point[0], y: point[1], angle: 0 })
+    })
+  } else {
+    switch (pattern!.mode) {
+      case 'linear': {
+        const count = integerAtLeastOne(pattern!.count, 'pattern.count')
+        const spacing = spacingValue(pattern!.spacing, 'pattern.spacing', count)
+        const [dx, dy] = unitDirection(pattern!.dir ?? [1, 0])
+        for (let k = 0; k < count; k++) {
+          list.push({ instance: k, x: base[0] + dx * spacing * k, y: base[1] + dy * spacing * k, angle: 0 })
+        }
+        break
+      }
+      case 'grid': {
+        const xCount = integerAtLeastOne(pattern!.x.count, 'pattern.x.count')
+        const yCount = integerAtLeastOne(pattern!.y.count, 'pattern.y.count')
+        const xSpacing = spacingValue(pattern!.x.spacing, 'pattern.x.spacing', xCount)
+        const ySpacing = spacingValue(pattern!.y.spacing, 'pattern.y.spacing', yCount)
+        // x 为内层：实例序 = (0,0),(1,0),…,(0,1),(1,1)…（UI 的实例行依赖这个顺序）
+        let k = 0
+        for (let j = 0; j < yCount; j++) {
+          for (let i = 0; i < xCount; i++) {
+            list.push({ instance: k++, x: base[0] + i * xSpacing, y: base[1] + j * ySpacing, angle: 0 })
+          }
+        }
+        break
+      }
+      case 'polar': {
+        const count = integerAtLeastOne(pattern!.count, 'pattern.count')
+        const center = pattern!.center ?? [0, 0]
+        const step = spacingValue(pattern!.step ?? (Math.PI * 2) / count, 'pattern.step', count)
+        const rotate = pattern!.rotate !== false
+        const ox = base[0] - center[0]
+        const oy = base[1] - center[1]
+        for (let k = 0; k < count; k++) {
+          const angle = step * k
+          const cos = Math.cos(angle)
+          const sin = Math.sin(angle)
+          list.push({
+            instance: k,
+            x: center[0] + ox * cos - oy * sin,
+            y: center[1] + ox * sin + oy * cos,
+            angle: rotate ? angle : 0,
+          })
+        }
+        break
+      }
+      default: {
+        const mode = (pattern as { mode?: unknown }).mode
+        throw new SketchShapeError(
+          'E_SKETCH_PATTERN_MODE',
+          `unknown pattern mode "${String(mode)}" — supported: linear | grid | polar`,
+        )
+      }
+    }
+  }
+
+  const survivors = applyOverrides(shape, list, overrides)
+  for (const inst of survivors) {
+    if (inst.angle !== 0 && !ROTATABLE_KINDS.has(shape.kind)) {
+      throw new SketchShapeError(
+        'E_SKETCH_PATTERN_ROTATE',
+        `${shape.kind} has no angle parameter — pass rotate:false (or pattern a shape that can turn)`,
+      )
+    }
+  }
+  return { instanced: true, list: survivors }
+}
+
+/** 把实例的位置/追加朝向写进形状（单实例不动原对象，保持既有行为逐字不变）。 */
+function placeInstance(shape: SketchShape, inst: InstancePlan): SketchShape {
+  if (shape.kind === 'point') return { ...shape, x: inst.x, y: inst.y }
+  const placed = { ...(shape as object), cx: inst.x, cy: inst.y } as unknown as SketchShape
+  if ('angle' in placed && inst.angle !== 0) {
+    const turned = { ...(placed as object), angle: (placed.angle ?? 0) + inst.angle } as unknown as SketchShape
+    return turned
+  }
+  return placed
+}
+
 /**
  * 展开语义图元清单。
  *
@@ -765,12 +1028,16 @@ export function expandShapes(shapes: readonly SketchShape[]): ExpandedShapes {
   // Pass A：把显式命名的 tag 全部登记，并算出自动编号的起点（与形状顺序无关，
   // 否则「后面的 g100」会让前面的自动编号撞车）。
   const usedTags = new Set<string>()
-  for (const s of shapes) {
+  // 实例清单先算一遍（Pass A 要知道每个条目会产出几个实例；主循环复用同一份）。
+  const plans = shapes.map((s) => (s.kind === 'close' ? undefined : planInstances(s)))
+  for (let index = 0; index < shapes.length; index++) {
+    const s = shapes[index]!
     const tag = 'tag' in s ? s.tag : undefined
     if (tag === undefined) continue
     usedTags.add(tag)
     if (s.kind === 'close') continue
-    for (let i = 0; i < geomCountOfShape(s); i++) usedTags.add(derivedTag(tag, i))
+    // 阵列条目要按**实例数**登记派生 tag（跳过的实例序号也不许被后面复用）。
+    for (let i = 0; i < geomCountOfShape(s) * plans[index]!.list.length; i++) usedTags.add(derivedTag(tag, i))
   }
   let nextNumber = maxTagNumber(usedTags) + 1
   const allocNumber = (): string => {
@@ -785,6 +1052,8 @@ export function expandShapes(shapes: readonly SketchShape[]): ExpandedShapes {
   const spans: ShapeSpan[] = []
   const owners: number[] = []
   const subtractRanges: ExpandedShapes['subtractRanges'] = []
+  /** 实例表（只有带 `pattern`/`sites` 的条目进表）。 */
+  const siteRows: SketchSite[] = []
   /** 画笔形状在 `spans` 里的下标（链式 close 用）。 */
   const penSpans: number[] = []
   /** 每个 span 产出的几何（close 复核链首尾用）。 */
@@ -798,23 +1067,42 @@ export function expandShapes(shapes: readonly SketchShape[]): ExpandedShapes {
       const { mode, construction } = resolveFlags(shape)
       const explicitTag = 'tag' in shape ? shape.tag : undefined
       const shapeTag = explicitTag ?? allocNumber()
-      const count = geomCountOfShape(shape)
-      const tags: string[] =
+      const per = geomCountOfShape(shape)
+      const { instanced, list } = plans[index]!
+      // 画笔图元与 point 的 tag 就是形状名本身（单实例）；罐头形状按实例×geom 下标派生。
+      const singleTagKind =
         shape.kind === 'line' || shape.kind === 'arc' || shape.kind === 'bspline' || shape.kind === 'point'
+      const sites: SketchSite[] = []
+      let produced = 0
+      for (const inst of list) {
+        const tags: string[] = singleTagKind
           ? [shapeTag]
-          : Array.from({ length: count }, (_, i) => derivedTag(shapeTag, i))
-      for (const t of tags) usedTags.add(t)
-      const expanded = expandOne(shape, tags, construction ? true : undefined)
-      for (const g of expanded.geoms) {
-        geoms.push(g)
-        owners.push(index)
+          : Array.from({ length: per }, (_, k) => derivedTag(shapeTag, inst.instance * per + k))
+        const placed = instanced ? placeInstance(shape, inst) : shape
+        const expanded = expandOne(placed, tags, construction ? true : undefined)
+        for (const g of expanded.geoms) {
+          geoms.push(g)
+          owners.push(index)
+        }
+        constraints.push(...expanded.constraints)
+        produced += expanded.geoms.length
+        if (instanced) {
+          sites.push({ tag: tags[0]!, x: inst.x, y: inst.y, angle: inst.angle, shapeIndex: index, instance: inst.instance })
+        }
       }
-      constraints.push(...expanded.constraints)
-      spans.push({ index, kind: shape.kind, tag: shapeTag, start, count: expanded.geoms.length })
-      spanGeoms.push(expanded.geoms)
+      spans.push({
+        index,
+        kind: shape.kind,
+        tag: shapeTag,
+        start,
+        count: produced,
+        ...(instanced ? { instanceCount: list.length } : {}),
+      })
+      spanGeoms.push(geoms.slice(start))
+      siteRows.push(...sites)
       if ((PEN_KINDS as readonly string[]).includes(shape.kind)) penSpans.push(index)
       if (mode === 's') {
-        subtractRanges.push({ index, start, count: expanded.geoms.length })
+        subtractRanges.push({ index, start, count: produced })
       }
       continue
     }
@@ -892,7 +1180,7 @@ export function expandShapes(shapes: readonly SketchShape[]): ExpandedShapes {
   // nextTag = 第一个仍然空闲的编号（自动分配可能已经吃掉若干编号）。
   let freeNumber = nextNumber
   while (usedTags.has(`g${freeNumber}`)) freeNumber++
-  return { geoms, constraints, spans, owners, subtractRanges, nextTag: freeNumber }
+  return { geoms, constraints, spans, owners, subtractRanges, nextTag: freeNumber, sites: siteRows }
 }
 
 // ────────────────────────────────────────────────────────────────────────────

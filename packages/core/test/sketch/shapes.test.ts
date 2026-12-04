@@ -785,3 +785,172 @@ describe('arcSweep — 有符号扫角（方向由 ccw 决定，与 adapt.ts 同
     }
   })
 })
+
+describe('expandShapes — pattern / sites / overrides（实例表）', () => {
+  it('linear：以自身位置为第 0 个实例，位移 = 归一化 dir × spacing × k', () => {
+    const e = expandShapes([
+      { kind: 'circle', tag: 'm6', r: 2, cx: -100, cy: 20, pattern: { mode: 'linear', dir: [1, 0], count: 3, spacing: 100 } },
+    ])
+    expect(e.geoms.map((g) => g.tag)).toEqual(['m6.0', 'm6.1', 'm6.2'])
+    expect(e.sites.map((s) => [s.tag, s.x, s.y])).toEqual([
+      ['m6.0', -100, 20],
+      ['m6.1', 0, 20],
+      ['m6.2', 100, 20],
+    ])
+    expect(e.spans[0]).toMatchObject({ kind: 'circle', tag: 'm6', count: 3, instanceCount: 3 })
+  })
+
+  it('linear：dir 先归一（[3,0] 与 [1,0] 等价），间距不含 dir 长度', () => {
+    const e = expandShapes([
+      { kind: 'point', tag: 'p', x: 0, y: 0, pattern: { mode: 'linear', dir: [3, 0], count: 2, spacing: 10 } },
+    ])
+    expect(e.sites.map((s) => s.x)).toEqual([0, 10])
+  })
+
+  it('grid：x 为内层，实例序 = (0,0),(1,0),(0,1),(1,1)', () => {
+    const e = expandShapes([
+      {
+        kind: 'circle', tag: 'm6', r: 2, cx: 10, cy: 10,
+        pattern: { mode: 'grid', x: { count: 2, spacing: 40 }, y: { count: 2, spacing: 20 } },
+      },
+    ])
+    expect(e.sites.map((s) => [s.instance, s.x, s.y])).toEqual([
+      [0, 10, 10],
+      [1, 50, 10],
+      [2, 10, 30],
+      [3, 50, 30],
+    ])
+    expect(e.geoms.map((g) => g.tag)).toEqual(['m6.0', 'm6.1', 'm6.2', 'm6.3'])
+  })
+
+  it('sites：任意位置表按表序展开（镜像对这类非网格位置）', () => {
+    const pts: Pt2[] = [[85, 157], [99, 157], [-99, 157], [-85, 157]]
+    const e = expandShapes([{ kind: 'circle', tag: 'm3', r: 1.25, sites: pts }])
+    expect(e.geoms.map((g) => g.tag)).toEqual(['m3.0', 'm3.1', 'm3.2', 'm3.3'])
+    expect(e.sites.map((s) => [s.x, s.y])).toEqual(pts)
+    expect(e.spans[0]?.instanceCount).toBe(4)
+  })
+
+  it('overrides skip：不产出几何，但序号不回收（tag 跳过 m3.1）', () => {
+    const e = expandShapes([
+      {
+        kind: 'circle', tag: 'm3', r: 1.25,
+        sites: [[0, 0], [10, 0], [20, 0]],
+        overrides: [{ index: 1, skip: true }],
+      },
+    ])
+    expect(e.geoms.map((g) => g.tag)).toEqual(['m3.0', 'm3.2'])
+    expect(e.sites.map((s) => s.instance)).toEqual([0, 2])
+    expect(e.spans[0]?.instanceCount).toBe(2)
+  })
+
+  it('polar：整圈均布，实例跟着转（slot 的位置绕中心走）', () => {
+    const e = expandShapes([
+      { kind: 'slot', tag: 'oil', w: 8, d: 4, cx: 10, cy: 0, pattern: { mode: 'polar', count: 4 } },
+    ])
+    expect(e.sites).toHaveLength(4)
+    const pos = e.sites.map((s) => [s.x, s.y])
+    expect(pos[0]).toEqual([10, 0])
+    expect(pos[1]![0]).toBeCloseTo(0, 9)
+    expect(pos[1]![1]).toBeCloseTo(10, 9)
+    expect(pos[2]![0]).toBeCloseTo(-10, 9)
+    expect(pos[2]![1]).toBeCloseTo(0, 9)
+    // 实例跟着转 90°：追加旋转写进实例表（几何由形状自身的 angle 承载）
+    expect(e.sites.map((s) => s.angle)).toEqual([0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2])
+    // slot 每实例 4 条 geom：实例 tag = 该实例第一条
+    expect(e.geoms.map((g) => g.tag)).toEqual([
+      'oil.0', 'oil.1', 'oil.2', 'oil.3',
+      'oil.4', 'oil.5', 'oil.6', 'oil.7',
+      'oil.8', 'oil.9', 'oil.10', 'oil.11',
+      'oil.12', 'oil.13', 'oil.14', 'oil.15',
+    ])
+  })
+
+  it('polar rotate:false：位置绕中心走、实例不转', () => {
+    const e = expandShapes([
+      { kind: 'slot', tag: 'oil', w: 8, d: 4, cx: 10, cy: 0, pattern: { mode: 'polar', count: 4, rotate: false } },
+    ])
+    expect(e.sites.map((s) => s.angle)).toEqual([0, 0, 0, 0])
+  })
+
+  it('单实例条目不进实例表（坐标可从 cx/cy 直接读，不抄第二份）', () => {
+    const e = expandShapes([{ kind: 'circle', tag: 'c', r: 2, cx: 5, cy: 5 }])
+    expect(e.sites).toEqual([])
+    expect(e.spans[0]?.instanceCount).toBeUndefined()
+  })
+
+  it('pattern 与 sites 同时给 → E_SKETCH_PATTERN_CONFLICT', () => {
+    expectCode(
+      () => expandShapes([
+        {
+          kind: 'circle', r: 2,
+          pattern: { mode: 'linear', count: 2, spacing: 10 },
+          sites: [[0, 0], [10, 0]],
+        },
+      ]),
+      'E_SKETCH_PATTERN_CONFLICT',
+    )
+  })
+
+  it('画笔图元挂 pattern → E_SKETCH_PATTERN_KIND（链的实例序没有唯一解）', () => {
+    expectCode(
+      () => expandShapes([
+        { kind: 'line', from: [0, 0], to: [10, 0], pattern: { mode: 'linear', count: 2, spacing: 5 } },
+      ]),
+      'E_SKETCH_PATTERN_KIND',
+    )
+  })
+
+  it('count=0 / count 非整数 / spacing=0（count>1）/ sites 为空 → BAD_PARAM', () => {
+    expectCode(
+      () => expandShapes([{ kind: 'circle', r: 2, pattern: { mode: 'linear', count: 0, spacing: 5 } }]),
+      'E_SKETCHC_SHAPE_BAD_PARAM',
+    )
+    expectCode(
+      () => expandShapes([{ kind: 'circle', r: 2, pattern: { mode: 'linear', count: 2.5, spacing: 5 } }]),
+      'E_SKETCHC_SHAPE_BAD_PARAM',
+    )
+    expectCode(
+      () => expandShapes([{ kind: 'circle', r: 2, pattern: { mode: 'linear', count: 2, spacing: 0 } }]),
+      'E_SKETCHC_SHAPE_BAD_PARAM',
+    )
+    expectCode(
+      () => expandShapes([{ kind: 'circle', r: 2, sites: [] }]),
+      'E_SKETCHC_SHAPE_BAD_PARAM',
+    )
+  })
+
+  it('overrides 越界 / 无实例表 → BAD_PARAM', () => {
+    expectCode(
+      () => expandShapes([
+        { kind: 'circle', r: 2, sites: [[0, 0]], overrides: [{ index: 3, skip: true }] },
+      ]),
+      'E_SKETCHC_SHAPE_BAD_PARAM',
+    )
+    expectCode(
+      () => expandShapes([{ kind: 'circle', r: 2, overrides: [{ index: 0, skip: true }] }]),
+      'E_SKETCHC_SHAPE_BAD_PARAM',
+    )
+  })
+
+  it('polar 在 rect 上转实例 → E_SKETCH_PATTERN_ROTATE；rotate:false 可解', () => {
+    expectCode(
+      () => expandShapes([{ kind: 'rect', w: 10, d: 4, cx: 10, pattern: { mode: 'polar', count: 4 } }]),
+      'E_SKETCH_PATTERN_ROTATE',
+    )
+    const ok = expandShapes([
+      { kind: 'rect', w: 10, d: 4, cx: 10, pattern: { mode: 'polar', count: 4, rotate: false } },
+    ])
+    expect(ok.sites).toHaveLength(4)
+  })
+
+  it('跳过的实例序号不被后续自动编号复用', () => {
+    const e = expandShapes([
+      { kind: 'circle', tag: 'a', r: 1, sites: [[0, 0], [5, 0]], overrides: [{ index: 1, skip: true }] },
+      { kind: 'circle', r: 1 },
+    ])
+    // 第二个形状自动拿到 g1（不是 a.1 之类），且 a.1 仍然被登记占用
+    expect(e.spans[1]?.tag).toBe('g1')
+    expect(e.geoms.map((g) => g.tag)).toEqual(['a.0', 'g1.0'])
+  })
+})

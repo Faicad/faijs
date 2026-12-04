@@ -84,6 +84,26 @@
 
 **某个 kind 新增了角度字段，必须同时登记。** 未登记的字段会被 `anglesToRadians` 跳过，度值就当弧度被消费 —— 不报错，几何悄悄变错。没有任何检查把登记表与图元声明对齐，所以「给图元加一个角度字段」等于「同时改这里」。
 
+`shapes[]` 的实例字段（`pattern.step`、`overrides[].angle`）也在同一趟换算（`anglesToRadians` → `convertInstanceAngles`）。
+
+---
+
+## 3.1 实例：`pattern` / `sites` / `overrides`
+
+一个形状条目可以表达**多个实例**（设计文档与取舍见 `docs/plans/2026-12-04-sketch-pattern-sites.md`）：
+
+| 字段 | 语义 |
+|:--|:--|
+| `pattern` | 规则阵列：`linear`（`dir`/`count`/`spacing`）、`grid`（`x`/`y` 各 `count`/`spacing`，x 为内层）、`polar`（`center`/`count`/`step`，缺省整圈均布、实例跟着转，`rotate:false` 关） |
+| `sites` | 任意位置表：`[x, y][]`，绝对坐标，按表序 |
+| `overrides` | 逐实例例外（列表）：`{ index, skip?, angle? }`；`index` 只在本条目内有效，`angle` 是**追加**旋转 |
+
+三条硬规则：`pattern` 与 `sites` **互斥**；只挂在 8 个区域图元上（画笔图元与 `close` 不接受，链的实例序没有唯一解）；
+`skip` 后的实例序号**不回收**（跳过一个实例不许让后面的实例改名）。
+
+**实例身份 = 该实例第一条派生 geom 的 tag**（`m3.0`、`oil.4`）—— 不另造分隔符。
+展开结果里的 `ExpandedShapes.sites` 是下游认身份/位置的唯一入口；单实例条目**不进表**（坐标从 `cx/cy` 直接读）。
+
 ---
 
 ## 4. canonical 椭圆

@@ -20,6 +20,9 @@ const PLAIN: DimSpec = { kind: 'plain' }
 /** [x, y] — both length. */
 const PT2: DimSpec = { kind: 'array', item: LENGTH }
 
+/** [dx, dy] — a direction vector: unit-free, so its components are `plain` (same rule as plane.normal). */
+const DIR2: DimSpec = { kind: 'array', item: PLAIN }
+
 /** Pt2[] — array of length pairs (bspline control points). */
 const PT2_ARRAY: DimSpec = { kind: 'array', item: PT2 }
 
@@ -28,19 +31,70 @@ const VEC3_LENGTH: DimSpec = { kind: 'array', item: LENGTH }
 
 // ── shapes[] ──────────────────────────────────────────────────────────────
 
+// ── shapes[] 的实例字段（pattern / sites / overrides，2026-12-04）───────────
+//
+// 阵列规则按 `mode` 判别：`spacing`/`center` 是长度，`step` 是角度，`count` 是纯数。
+// `dir` 是方向向量（长度不参与间距计算）→ `plain`，与 plane.normal 同一条规则。
+//
+// `overrides` 刻意是**列表**而不是以序号为键的 map：键序不稳定，且 `Record<number, …>`
+// 在这里没有对应的 `DimSpec` 变体——写成 map 等于绕过量纲检查（见设计文档 §3.2）。
+
+const patternSpec: DimSpec = {
+  kind: 'tagged',
+  key: 'mode',
+  cases: {
+    linear: { kind: 'object', fields: { dir: DIR2, count: PLAIN, spacing: LENGTH } },
+    grid: {
+      kind: 'object',
+      fields: {
+        x: { kind: 'object', fields: { count: PLAIN, spacing: LENGTH } },
+        y: { kind: 'object', fields: { count: PLAIN, spacing: LENGTH } },
+      },
+    },
+    polar: { kind: 'object', fields: { center: PT2, count: PLAIN, step: ANGLE, rotate: PLAIN } },
+  },
+}
+
+/** 挂在「可阵列」的 8 个区域图元上（画笔图元与 close 不接受，见 `shapes.ts#PATTERNABLE_KINDS`）。 */
+const instanceFields: Record<string, DimSpec> = {
+  pattern: patternSpec,
+  sites: { kind: 'array', item: PT2 },
+  overrides: { kind: 'array', item: { kind: 'object', fields: { index: PLAIN, angle: ANGLE } } },
+}
+
 const shapeCases: Record<string, DimSpec> = {
-  rect: { kind: 'object', fields: { w: LENGTH, d: LENGTH, cx: LENGTH, cy: LENGTH, angle: ANGLE } },
-  roundedRect: { kind: 'object', fields: { w: LENGTH, d: LENGTH, r: LENGTH, cx: LENGTH, cy: LENGTH, angle: ANGLE } },
-  circle: { kind: 'object', fields: { r: LENGTH, cx: LENGTH, cy: LENGTH } },
-  ellipse: { kind: 'object', fields: { rx: LENGTH, ry: LENGTH, cx: LENGTH, cy: LENGTH, angle: ANGLE } },
-  polygon: { kind: 'object', fields: { r: LENGTH, cx: LENGTH, cy: LENGTH, n: PLAIN, angle: ANGLE } },
-  slot: { kind: 'object', fields: { w: LENGTH, d: LENGTH, cx: LENGTH, cy: LENGTH, angle: ANGLE } },
-  trapezoid: { kind: 'object', fields: { w: LENGTH, h: LENGTH, cx: LENGTH, cy: LENGTH, a1: ANGLE, a2: ANGLE } },
+  rect: {
+    kind: 'object',
+    fields: { w: LENGTH, d: LENGTH, cx: LENGTH, cy: LENGTH, angle: ANGLE, ...instanceFields },
+  },
+  roundedRect: {
+    kind: 'object',
+    fields: { w: LENGTH, d: LENGTH, r: LENGTH, cx: LENGTH, cy: LENGTH, angle: ANGLE, ...instanceFields },
+  },
+  circle: { kind: 'object', fields: { r: LENGTH, cx: LENGTH, cy: LENGTH, ...instanceFields } },
+  ellipse: {
+    kind: 'object',
+    fields: { rx: LENGTH, ry: LENGTH, cx: LENGTH, cy: LENGTH, angle: ANGLE, ...instanceFields },
+  },
+  polygon: {
+    kind: 'object',
+    fields: { r: LENGTH, cx: LENGTH, cy: LENGTH, n: PLAIN, angle: ANGLE, ...instanceFields },
+  },
+  slot: {
+    kind: 'object',
+    fields: { w: LENGTH, d: LENGTH, cx: LENGTH, cy: LENGTH, angle: ANGLE, ...instanceFields },
+  },
+  trapezoid: {
+    kind: 'object',
+    fields: {
+      w: LENGTH, h: LENGTH, cx: LENGTH, cy: LENGTH, a1: ANGLE, a2: ANGLE, ...instanceFields,
+    },
+  },
   line: { kind: 'object', fields: { from: PT2, to: PT2 } },
   polyline: { kind: 'object', fields: { pts: PT2_ARRAY } },
   arc: { kind: 'object', fields: { cx: LENGTH, cy: LENGTH, r: LENGTH, a0: ANGLE, a1: ANGLE, ccw: PLAIN } },
   bspline: { kind: 'object', fields: { pts: PT2_ARRAY, degree: PLAIN } },
-  point: { kind: 'object', fields: { x: LENGTH, y: LENGTH } },
+  point: { kind: 'object', fields: { x: LENGTH, y: LENGTH, ...instanceFields } },
   close: { kind: 'object', fields: {} },
 }
 
