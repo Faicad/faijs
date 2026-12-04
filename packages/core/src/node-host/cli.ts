@@ -416,6 +416,30 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
 }
 
 /**
+ * 执行失败的统一文案：`line N`（1 基，与编辑器/Timeline 的 `s<lineNo>` 一致）+ 出错语句原文。
+ *
+ * `lineNo` 由 DirectExecutor 按语句单元的行号填进 `failedAt`（`direct-executor.ts` 的 catch），
+ * runtime 层原样透传；只有「语句还没开始跑」的失败（依赖装载 `index: -1`）才没有行号，
+ * 那种情况退回 `statement N`。
+ *
+ * @param code - 脚本原文（按行切分取第 lineNo 行作为源码片段）
+ * @param failedAt - `ExecutionResult.failedAt`
+ * @returns 两行文案：首行定位 + 原因，次行源码（有行号时）
+ */
+function describeFailure(
+  code: string,
+  failedAt: { index: number; callee: string; message: string; lineNo?: number },
+): string {
+  const { index, callee, message, lineNo } = failedAt
+  const head = lineNo !== undefined
+    ? `line ${lineNo} (statement ${index + 1}, callee: ${callee})`
+    : `statement ${index + 1} (callee: ${callee})`
+  if (lineNo === undefined) return `${head}: ${message}`
+  const source = (code.split(/\r?\n/)[lineNo - 1] ?? '').trim()
+  return source ? `${head}: ${message}\n  ${source}` : `${head}: ${message}`
+}
+
+/**
  * Execute the `run` command: execute a .fai.js file and export STL/STEP.
  *
  * @param filePath - path to the .fai.js file to execute
@@ -456,7 +480,7 @@ export async function cliRun(
   if (execResult.failedAt) {
     return {
       ok: false,
-      error: `Execution failed at statement ${execResult.failedAt.index} (callee: ${execResult.failedAt.callee}): ${execResult.failedAt.message}`,
+      error: describeFailure(code, execResult.failedAt),
       infos: execResult.infos,
     }
   }
@@ -837,7 +861,7 @@ export async function cliView(
   if (execResult.failedAt) {
     return {
       ok: false,
-      error: `Execution failed at statement ${execResult.failedAt.index} (callee: ${execResult.failedAt.callee}): ${execResult.failedAt.message}`,
+      error: describeFailure(code, execResult.failedAt),
       infos: execResult.infos,
     }
   }
@@ -992,7 +1016,7 @@ async function cliOutline(filePath: string, outPath: string, opts?: CliOutlineOp
   if (execResult.failedAt) {
     return {
       ok: false,
-      error: `Execution failed at statement ${execResult.failedAt.index} (callee: ${execResult.failedAt.callee}): ${execResult.failedAt.message}`,
+      error: describeFailure(code, execResult.failedAt),
       infos: execResult.infos,
     }
   }

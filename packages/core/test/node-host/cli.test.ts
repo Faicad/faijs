@@ -239,6 +239,21 @@ export default async (cad) => {
 })
 
 describe('cliRun: execute and export', () => {
+  it('执行期失败的文案带行号与源码行（不是 statement 序号）', async () => {
+    const tmpFile = resolve(TMP_DIR, 'fail-line-no.fai.js')
+    writeFileSync(
+      tmpFile,
+      'let a = cad.box(10, 10, 10, { at: [0, 0, 0] })\n' +
+        'let b = cad.chamfer(a, { edges: "|Z", distance: 1 })',
+    )
+    const result = await cliRun(tmpFile, resolve(TMP_DIR, 'fail-line-no.stl'), { mode: 'brep', libs: CAD_LIBS })
+
+    expect(result.ok).toBe(false)
+    // 首行：line N（1 基）+ 1 基 statement 序号 + callee；次行：出错语句原文。
+    expect(result.error).toMatch(/^line 2 \(statement 2, callee: chamfer\): /)
+    expect(result.error).toContain('cad.chamfer(a, { edges: "|Z", distance: 1 })')
+  }, 60000)
+
   it('box-boolean.fai.js → STL 单文件输出（隐藏源默认不导出）', async () => {
     const filePath = resolve(FIXTURES_DIR, 'boolean/box-boolean.fai.js')
     const outPath = resolve(TMP_DIR, 'box-boolean.stl')
