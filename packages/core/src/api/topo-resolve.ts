@@ -51,6 +51,49 @@ export interface ResolvedFaceGeometry {
 }
 
 /**
+ * 「句柄已经不在内核登记表里」的报错文案（两内核的方言）。
+ *
+ * occt-wasm 在注册表 miss 时抛 `Invalid shape ID <n>`（原文由
+ * `test/smlib-kernel/invalid-shape-id-probe.test.ts` 钉住）。只有命中这条文案才允许
+ * 把异常降级成「一次未命中」；其它异常照旧抛，不拿容错掩掉真 bug。
+ */
+const DEAD_HANDLE_MESSAGE = /invalid shape id|invalid handle|unknown handle|no such shape|shape not found/i
+
+/**
+ * 取句柄的面 hash；句柄已失效（被回收 / 不在登记表）时返回 `[]`，其它错误照旧抛出。
+ *
+ * 为什么要这一步（S6）：回走（`recomputeViaLineage` / `lineageHashesAt`）会拿
+ * `outputHandleOf(stmt)` 的历史句柄去问内核。句柄一旦失效，这一问就是
+ * `Invalid shape ID` 的直接来源——但它只是「这一条链走不通」，不是「脚本写错了」。
+ * 降级成空集合后：`indexOf` 不中 → 该候选放弃 → S3 的几何键段接住，
+ * 语义从「崩溃」变成「一次未命中」。
+ *
+ * @param kernel - the BREP kernel.
+ * @param handle - the handle to query (may be stale).
+ * @returns the face hashes, or an empty array when the handle is dead.
+ */
+export function faceHashesOrEmpty(kernel: BrepEngineApi, handle: BrepHandle): readonly number[] {
+  try {
+    return Array.from(kernel.subShapeHashes(handle, 'face', HASH_UPPER_BOUND))
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    if (DEAD_HANDLE_MESSAGE.test(msg)) return []
+    throw err
+  }
+}
+
+/**
+ * 句柄是否仍活在内核登记表里（能枚举面即算活）。
+ *
+ * @param kernel - the BREP kernel.
+ * @param handle - the handle to probe.
+ * @returns `true` when the kernel still resolves the handle.
+ */
+export function isHandleAlive(kernel: BrepEngineApi, handle: BrepHandle): boolean {
+  return faceHashesOrEmpty(kernel, handle).length > 0
+}
+
+/**
  * roleTable miss 时沿血缘回走重算（1.10 前置③：缓存降级）。
  *
  * 「产物上的 roleTable 不再是身份的唯一来源」的落点：精确解析读不到
@@ -80,8 +123,7 @@ function recomputeViaLineage(
       if (h !== undefined) return h
       return undefined
     },
-    faceHashes: (handle) =>
-      Array.from(kernel.subShapeHashes(handle as BrepHandle, 'face', HASH_UPPER_BOUND)),
+    faceHashes: (handle) => faceHashesOrEmpty(kernel, handle as BrepHandle),
     roleTableOf: (p) => {
       const stmt = runtimeLineage.stmtOf(p)
       return stmt ? runtimeLineage.outputTableOf(stmt) : undefined
@@ -169,7 +211,7 @@ function lineageHashesAt(
 
   const rootHashes = rootTable.get(origin)?.get(roleLine)
   if (rootHashes === undefined || rootHashes.length === 0) return undefined
-  const rootAll = Array.from(kernel.subShapeHashes(rootHandle as BrepHandle, 'face', HASH_UPPER_BOUND))
+  const rootAll = faceHashesOrEmpty(kernel, rootHandle as BrepHandle)
   let ordinals: number[] = []
   for (const h of rootHashes) {
     const idx = rootAll.indexOf(h)
@@ -199,7 +241,7 @@ function lineageHashesAt(
 
   const targetHandle = runtimeLineage.outputHandleOf(runtimeLineage.stmtOf(targetPart) ?? asStmtId(''))
   if (targetHandle === undefined) return undefined
-  const targetAll = Array.from(kernel.subShapeHashes(targetHandle as BrepHandle, 'face', HASH_UPPER_BOUND))
+  const targetAll = faceHashesOrEmpty(kernel, targetHandle as BrepHandle)
   const hashes: number[] = []
   for (const o of ordinals) {
     const h = targetAll[o - 1]
@@ -237,9 +279,14 @@ export function buildShapeResolutionContext(
     (part ? runtimeLineage.tableOfPart(part) : undefined)) as RoleTable | undefined
 
   const solid = slot.solid as BrepHandle | undefined
-  if (kernel && solid !== undefined) {
+  // S6 解析前判存活：slot 里的句柄可能是被清扫掉的历史句柄，直接问内核会抛
+  // `Invalid shape ID`。这一次 hash 枚举同时完成「判存活 + 取 hash」：活实体必有面，
+  // 空集合即失效 → 当作「这份 Shape 没有活 BREP」，落到 hint 行快照
+  // （或干脆 undefined → 调用方按 not-found 报），不把 raw id 送进内核。
+  const liveFaceHashes = kernel && solid !== undefined ? faceHashesOrEmpty(kernel, solid) : undefined
+  if (kernel && solid !== undefined && liveFaceHashes !== undefined && liveFaceHashes.length > 0) {
     const handles = kernel.getSubShapes(solid, 'face')
-    const hashes = Array.from(kernel.subShapeHashes(solid, 'face', HASH_UPPER_BOUND))
+    const hashes = liveFaceHashes
     // 行 hint 快照同带（§3.6）：brepkit 的 uvBounds 对平面返回 ±1e6 哨兵，
     // kernel 现场的 surfaceCenterOfMass 退化成参数原点求值——center 错（法向
     // 碰巧对，因为平面法向在参数域是常数）→ 非居中模型上兜底打分全拒 →
@@ -300,9 +347,11 @@ export function buildEdgeResolutionContext(
     (edgePart ? runtimeLineage.tableOfPart(edgePart) : undefined)) as RoleTable | undefined
   const solid = slot.solid as BrepHandle | undefined
   if (solid === undefined) return undefined
-
+  // S6 解析前判存活（同 buildShapeResolutionContext）：失效句柄不送进内核，
+  // 直接按「这条链没有活 BREP」返回 undefined，让调用方报 not-found。
+  const faceHashes = faceHashesOrEmpty(kernel, solid)
+  if (faceHashes.length === 0) return undefined
   const faceHandles = kernel.getSubShapes(solid, 'face')
-  const faceHashes = Array.from(kernel.subShapeHashes(solid, 'face', HASH_UPPER_BOUND))
   const faceGeomKeys = assignFaceGeomKeys(faceHandles.map((h) => observeFaceGeom(kernel, h)))
   const faces = faceHandles.map((handle, i) => ({
     ordinal: i + 1,
