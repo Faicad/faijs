@@ -228,9 +228,9 @@ let plate = sk.extrude(10)                        // 位置参数等价 { length
 | S4-1 | `sk.circle(5, { hole: true })` 套在 `rect(60,40)` 内 | 面积 2321.4602（= 2400 − 25π） | `test/api/sketch-hole-terminal.test.ts` |
 | S4-2 | `sk.extrude(10)` 终端 | 返回 Shape，体积 24000；builder 之后再调 `sk.circle` → `E_SKETCH_BUILDER_BUILT` | 同上 |
 | S4-3 | `as:'wire'` 的 builder 调 `extrude` | `E_SKETCH_BUILDER_WIRE_NO_TERMINAL` | 同上 |
-| S5-1 | `let r = sk.rect(60,40)`；`sk.circle(3, { at: r.corner(0) })` | 孔心在 (−30,−20)（rect 以中心为原点），面积 = 2400 − 9π | `test/api/sketch-handle-ref.test.ts` |
-| S5-2 | `{ of: r.edge(0) }` 的 `length` 约束 = 80 | 与 `{ tag:'g0.0' }` 求解结果逐字相等 | 同上 |
-| S5-3 | `sites: [r.corner(0), r.corner(2)]` | 实例 2 个，`plan` 行 `circle×2` | 同上 |
+| S5-1 | `let r = sk.rect(60,40)`；`sk.circle(3, { at: r.center(), hole: true })` | 面积 = 2400 − 9π；角序由 `expandShapes` 的展开坐标直接钉（`corner(0..3)` = 左下(−30,−20) → 右下(30,−20) → 右上(30,20) → 左上(−30,20)）。**注**：`at: r.corner(0)` 的孔是**半在轮廓外**的（角点恰在边界上），实测面积 2400 + 4.5π——`E_SKETCHC_SUBTRACT_NOT_CONTAINED` 只拦「完全在外」，本包不改这条判据 | `test/api/sketch-handle-ref.test.ts` |
+| S5-2 | `{ of: r.edge(0) }` 的 `length` 约束 = 80 | 与 `{ tag:'g0.0' }` 求解结果逐字相等（面积 3200） | 同上 |
+| S5-3 | `sites: [a1.center(), a2.center()]`（两个 construction 圆定位） | 实例 2 个，面积 2400 − 8π | 同上 |
 | S6-1 | 本节 S1-4 的错脚本过 `faijs check` | 退出码非 0，stderr 含 `E_SKETCHC_SHAPE_BAD_PARAM` 与 `did you mean "w"` | `test/node-host/cli-check-sketch.test.ts` |
 | S6-2 | 正确脚本过 `check` | 退出码 0，输出含 `sketch:` 行与 `plan:` 行 | 同上 |
 | S6-3 | `check` 全程不加载 planegcs | 用未安装求解器的环境跑 `check` 仍成功 | 同上 |

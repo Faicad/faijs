@@ -13,7 +13,7 @@ import type { Provenance } from '../topology/naming'
 import type { Shape } from '../mesh/types'
 import type { SketchConstraint, SketchGeom, SolveOutcome } from './canonical.js'
 import { sketchFaces } from './faces.js'
-import { expandShapes, normalizeShape, type SketchShape } from './shapes.js'
+import { expandShapes, normalizeShape, resolveConstraintRefs, type SketchShape } from './shapes.js'
 import { sketchDimSpec } from './dim-spec.js'
 import type { SketchSolver, ExternalFixedSeg } from './solver.js'
 import { setSketchSolverInitFn, initSketchSolver } from './solver-loader.js'
@@ -244,7 +244,10 @@ export const sketch = defineOp({
     )
     const expansion = p.shapes ? expandShapes(p.shapes) : undefined
     const geoms = expansion ? expansion.geoms : p.geoms!
-    const constraints = [...(expansion ? expansion.constraints : []), ...(p.constraints ?? [])]
+    // 约束里的句柄引用（A4）：`of: rect.edge(0)` → `{ tag: 'g0.0' }`。字符串 tag 原样通过；
+    // 没有 `shapes`（`geoms` 形态）时引用无处可解，`resolveConstraintRefs` 会点名报错。
+    const userConstraints = resolveConstraintRefs(p.constraints ?? [], p.shapes ?? [])
+    const constraints = [...(expansion ? expansion.constraints : []), ...userConstraints]
     return sketchFaces(geoms, constraints, {
       solver,
       as: p.as,

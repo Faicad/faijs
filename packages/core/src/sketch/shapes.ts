@@ -131,6 +131,14 @@ export type SketchShape =
 const PEN_KINDS = ['line', 'polyline', 'arc', 'bspline'] as const
 
 /**
+ * tag 就是形状名本身的 kind（单实例、单 geom）：其余罐头形状按 `下标` 派生 `<tag>.<k>`。
+ *
+ * 这一条同时决定句柄引用的解析：`start`/`end`/`mid` 在单 tag 形状上直接给 `{tag}`，
+ * 在罐头形状上给 `{tag: '<tag>.0'}`。
+ */
+const SINGLE_TAG_KINDS: ReadonlySet<string> = new Set(['line', 'arc', 'bspline', 'point'])
+
+/**
  * `SketchShape.kind` 的全集（按语义分组，供报错文案列"支持哪些"）。
  *
  * 只用于**诊断文案**：真正的形状定义在 {@link SketchShape} 的联合类型里，
@@ -586,6 +594,14 @@ export function normalizeShape(input: unknown): SketchShape {
 
   if (out.at !== undefined) {
     const at = out.at
+    // 句柄引用（A4）：`at: rect.corner(0)`。坐标要到 `expandShapes` 才解析（那里才
+    // 看得到被引用的图元），因此这里只校验「这个 kind 收不收 at」就放行。
+    if (isShapeHandleRef(at)) {
+      if (kind !== 'point' && !CENTERED_KINDS.has(kind)) {
+        badParam(`${kind} has no centre — "at" applies to centred shapes only (rect/roundedRect/circle/ellipse/polygon/slot/trapezoid/point)`)
+      }
+      return out as unknown as SketchShape
+    }
     if (kind === 'point') {
       if (!Array.isArray(at) || at.length !== 2 || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) {
         badParam(`point.at must be [x, y] in sketch coordinates (got ${fmtValue(at)})`)
@@ -1289,6 +1305,55 @@ export function expandShapes(shapes: readonly SketchShape[]): ExpandedShapes {
   // 归一入口（唯一一处）：别名 → 主字段、`at` → `cx/cy`。之后本函数只认主字段，
   // 下游（canonical / 求解 / 构面）永远见不到别名。
   const list: SketchShape[] = shapes.map((s) => normalizeShape(s))
+
+  // ── 句柄引用（A4，2026-12-05）：展开之前把 `at` / `sites` 的引用换成坐标 ──────
+  // 引用只由 builder 产生（它给每条图元显式分配 `g<N>`）；手写字面量要用引用，同样
+  // 得显式写 `tag`。解析用**声明值**（求解前初值），并限定「被引用的形状必须已经
+  // 落位」——否则引用会读到一个还没算出来的位置，那正是最该报错而不是猜的时刻。
+  const byTag = shapeIndexByTag(list)
+  const settled = new Set<string>()
+  const resolveRefPoint = (ref: ShapeHandleRef, where: string): Pt2 => {
+    const shape = byTag.get(ref.of.shape)
+    if (shape === undefined) {
+      throw new SketchShapeError(
+        'E_SKETCHC_REF_UNKNOWN_SHAPE',
+        `${where}: no shape named "${ref.of.shape}" in this sketch — declare it (with that tag) before the reference`,
+      )
+    }
+    if (!settled.has(ref.of.shape)) {
+      throw new SketchShapeError(
+        'E_SKETCHC_REF_NOT_SETTLED',
+        `${where}: "${ref.of.shape}" is positioned by a handle reference itself — declare the ` +
+          'anchor shape first so the chain of references has a fixed start',
+      )
+    }
+    return handlePointOf(shape, ref.of, where)
+  }
+  for (const s of list) {
+    const tag = 'tag' in s ? s.tag : undefined
+    const raw = s as { kind: string; at?: unknown; sites?: unknown; cx?: number; cy?: number; x?: number; y?: number }
+    if (isShapeHandleRef(raw.at)) {
+      const p = resolveRefPoint(raw.at, `${s.kind}.at`)
+      if (s.kind === 'point') {
+        if (raw.x !== undefined && !sameValue(raw.x, p[0])) aliasConflict('point', 'x', 'at', raw.x, p[0])
+        if (raw.y !== undefined && !sameValue(raw.y, p[1])) aliasConflict('point', 'y', 'at', raw.y, p[1])
+        raw.x = p[0]
+        raw.y = p[1]
+      } else {
+        if (raw.cx !== undefined && !sameValue(raw.cx, p[0])) aliasConflict(s.kind, 'cx', 'at', raw.cx, p[0])
+        if (raw.cy !== undefined && !sameValue(raw.cy, p[1])) aliasConflict(s.kind, 'cy', 'at', raw.cy, p[1])
+        raw.cx = p[0]
+        raw.cy = p[1]
+      }
+      delete raw.at
+    }
+    if (Array.isArray(raw.sites)) {
+      ;(s as { sites?: Pt2[] }).sites = raw.sites.map((pt, i) =>
+        isShapeHandleRef(pt) ? resolveRefPoint(pt, `${s.kind}.sites[${i}]`) : (pt as Pt2),
+      )
+    }
+    if (tag !== undefined) settled.add(tag)
+  }
   // Pass A：把显式命名的 tag 全部登记，并算出自动编号的起点（与形状顺序无关，
   // 否则「后面的 g100」会让前面的自动编号撞车）。
   const usedTags = new Set<string>()
@@ -1334,8 +1399,7 @@ export function expandShapes(shapes: readonly SketchShape[]): ExpandedShapes {
       const per = geomCountOfShape(shape)
       const { instanced, list } = plans[index]!
       // 画笔图元与 point 的 tag 就是形状名本身（单实例）；罐头形状按实例×geom 下标派生。
-      const singleTagKind =
-        shape.kind === 'line' || shape.kind === 'arc' || shape.kind === 'bspline' || shape.kind === 'point'
+      const singleTagKind = SINGLE_TAG_KINDS.has(shape.kind)
       const sites: SketchSite[] = []
       let produced = 0
       for (const inst of list) {
@@ -1501,6 +1565,31 @@ export function expandShapes(shapes: readonly SketchShape[]): ExpandedShapes {
 
 /** 手柄语义（渲染与拖拽共用同一份定义，宿主不许再算一套）。 */
 export type ShapeHandleKind = 'corner' | 'edge' | 'center' | 'radius' | 'start' | 'end' | 'mid' | 'vertex'
+
+/**
+ * 形状句柄引用（A4，2026-12-05）：**可序列化的普通对象**，因此 `check` 与语句
+ * 元数据都能看见它（`at: { of: { shape: 'g0', handle: 'corner', index: 0 } }`）。
+ *
+ * `shape` 是形状 tag（builder 给每条图元显式分配 `g<N>`）；`index` 是**同种手柄内**的
+ * 序号（与 `shapeHandles` 的扁平下标不同义）；缺省 0。
+ */
+export interface ShapeHandleRef {
+  of: { shape: string; handle: ShapeHandleKind; index?: number }
+}
+
+/**
+ * 是否为 {@link ShapeHandleRef}（结构判定：`{ of: { shape: string, handle: string } }`）。
+ *
+ * @param v - the candidate value.
+ * @returns true when `v` is a serializable handle reference.
+ */
+export function isShapeHandleRef(v: unknown): v is ShapeHandleRef {
+  if (typeof v !== 'object' || v === null) return false
+  const of = (v as { of?: unknown }).of
+  if (typeof of !== 'object' || of === null) return false
+  const o = of as { shape?: unknown; handle?: unknown }
+  return typeof o.shape === 'string' && typeof o.handle === 'string'
+}
 
 /** 一个可拖拽手柄：位置 + 语义（拖它意味着改什么）。 */
 export interface ShapeHandle {
@@ -1698,6 +1787,131 @@ export function shapeHandles(shape: SketchShape): ShapeHandle[] {
     case 'close':
       return []
   }
+}
+
+// ── 句柄引用解析（A4，2026-12-05）────────────────────────────────────────────
+// 引用 = 可序列化的 `{ of: { shape, handle, index? } }`；解析点只有两处：
+// `expandShapes`（`at` / `sites` → 坐标）与 `op.brep`（约束 `of`/`a`/`b` → tag 引用）。
+// 两者都用**声明值**（求解前的初值坐标）——引用是"画到哪里"，不是"算出来在哪"。
+
+/**
+ * 按 tag 建形状索引（只认**显式** `tag`：引用由 builder 产生，builder 给每条图元
+ * 显式分配 `g<N>`；手写字面量要引用别人，也请给它一个 `tag`）。
+ */
+function shapeIndexByTag(shapes: readonly SketchShape[]): Map<string, SketchShape> {
+  const byTag = new Map<string, SketchShape>()
+  for (const s of shapes) {
+    const tag = 'tag' in s ? s.tag : undefined
+    if (tag === undefined) continue
+    const prev = byTag.get(tag)
+    if (prev !== undefined && prev !== s) {
+      throw new SketchShapeError(
+        'E_SKETCHC_DUPLICATE_TAG',
+        `two shapes share the tag "${tag}" — a handle reference ("${tag}.corner(0)") would be ambiguous`,
+      )
+    }
+    byTag.set(tag, s)
+  }
+  return byTag
+}
+
+/**
+ * 手柄引用的**坐标**（`at` / `sites` 用）：按 `shapeHandles` 过滤出同种手柄后取序号。
+ *
+ * 角序沿用 {@link rectCorners}：`rect` 的 `corner(0..3)` = 左下 → 右下 → 右上 → 左上
+ * （数学坐标，y 向上；**不是**屏幕顺序）。
+ *
+ * @param shape - 被引用的形状（声明值）。
+ * @param of - 引用本体。
+ * @param where - 报错前缀（`circle.at`、`circle.sites[1]`）。
+ * @returns 草图局部坐标。
+ */
+function handlePointOf(shape: SketchShape, of: ShapeHandleRef['of'], where: string): Pt2 {
+  const handles = shapeHandles(shape).filter((h) => h.kind === of.handle)
+  const index = of.index ?? 0
+  if (!Number.isInteger(index) || index < 0 || index >= handles.length) {
+    throw new SketchShapeError(
+      'E_SKETCHC_HANDLE_BAD_INDEX',
+      `${where}: ${shape.kind} has ${handles.length} "${of.handle}" handle(s) — index ${String(of.index ?? 0)} is out of range`,
+    )
+  }
+  return handles[index]!.point
+}
+
+/**
+ * 手柄引用的**元素引用**（约束 `of`/`a`/`b` 用）：点手柄（corner/vertex/radius）不是
+ * 元素，不能当约束对象——显式拒绝，而不是拿它的坐标编一个点约束出来。
+ *
+ * `edge(k)` → 该形状第 k 条边的 geom tag（`rect`：左下→右下→右上→左上，与
+ * `shapeHandles` 的 edge 序号同源）；`start`/`end`/`mid`/`center` → `{tag, at}`。
+ *
+ * @param shape - 被引用的形状。
+ * @param shapeTag - 该形状的 tag。
+ * @param of - 引用本体。
+ * @param where - 报错前缀（`length.of`）。
+ * @returns canonical {@link Ref}。
+ */
+function handleElementOf(shape: SketchShape, shapeTag: string, of: ShapeHandleRef['of'], where: string): Ref {
+  const single = SINGLE_TAG_KINDS.has(shape.kind)
+  const geomTag = (i: number): string => (single ? shapeTag : derivedTag(shapeTag, i))
+  switch (of.handle) {
+    case 'edge': {
+      const index = of.index ?? 0
+      if (!single && (!Number.isInteger(index) || index < 0 || index >= geomCountOfShape(shape))) {
+        throw new SketchShapeError(
+          'E_SKETCHC_HANDLE_BAD_INDEX',
+          `${where}: ${shape.kind} has ${geomCountOfShape(shape)} edge(s) — index ${String(of.index ?? 0)} is out of range`,
+        )
+      }
+      return single ? { tag: shapeTag } : { tag: geomTag(index) }
+    }
+    case 'start':
+    case 'end':
+    case 'mid':
+    case 'center':
+      return { tag: geomTag(0), at: of.handle }
+    default:
+      throw new SketchShapeError(
+        'E_SKETCHC_HANDLE_NOT_AN_ELEMENT',
+        `${where}: "${of.handle}" is a point handle, not an element — a constraint needs an element; ` +
+          `use ${of.shape}.${of.handle}(${of.index ?? 0}) in at:/sites: instead`,
+      )
+  }
+}
+
+/**
+ * 把一批约束里的句柄引用解析成 canonical {@link Ref}（字符串 tag 原样通过）。
+ *
+ * @param constraints - 调用方给的约束（`cad.sketch({ constraints })`）。
+ * @param shapes - 同一批归一后的语义图元（只按显式 `tag` 建索引）。
+ * @returns 新数组：含引用的条目换成解析结果，其余条目原样。
+ * @throws SketchShapeError 引用指向不存在的形状 / 越界手柄 / 点手柄当元素用。
+ */
+export function resolveConstraintRefs(
+  constraints: readonly SketchConstraint[],
+  shapes: readonly SketchShape[],
+): SketchConstraint[] {
+  const byTag = shapeIndexByTag(shapes)
+  const one = (ref: Ref | ShapeHandleRef, where: string): Ref => {
+    if (!isShapeHandleRef(ref)) return ref as Ref
+    const shape = byTag.get(ref.of.shape)
+    if (shape === undefined) {
+      throw new SketchShapeError(
+        'E_SKETCHC_REF_UNKNOWN_SHAPE',
+        `${where}: no shape named "${ref.of.shape}" in this sketch — declare it (with that tag) before the constraint`,
+      )
+    }
+    return handleElementOf(shape, ref.of.shape, ref.of, where)
+  }
+  return constraints.map((c) => {
+    const raw = c as unknown as Record<string, unknown>
+    if (!('of' in raw) && !('a' in raw) && !('b' in raw)) return c
+    const next = { ...raw } as Record<string, unknown>
+    if ('of' in raw) next.of = one(raw.of as Ref | ShapeHandleRef, `${String(raw.kind)}.of`)
+    if ('a' in raw) next.a = one(raw.a as Ref | ShapeHandleRef, `${String(raw.kind)}.a`)
+    if ('b' in raw) next.b = one(raw.b as Ref | ShapeHandleRef, `${String(raw.kind)}.b`)
+    return next as unknown as SketchConstraint
+  })
 }
 
 /** 拖动矩形的角：对角不动、这一角跟手（轴对齐，靠 H/V 形状约束维持）。 */

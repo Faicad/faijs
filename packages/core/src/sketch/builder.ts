@@ -20,7 +20,7 @@
 
 import type { Shape } from '../mesh/types'
 import type { SketchConstraint } from './canonical.js'
-import { shapeFromArgs, type SketchShape } from './shapes.js'
+import { shapeFromArgs, type ShapeHandleKind, type ShapeHandleRef, type SketchShape } from './shapes.js'
 
 /** builder 可调的图元种类（与 `cad.sketch` 的 `shapes[].kind` 同一张表）。 */
 export const SKETCH_BUILDER_KINDS = [
@@ -67,6 +67,27 @@ export type SketchBuilder = {
    * `E_SKETCH_BUILDER_BUILT`。只有注入了拉伸函数时才存在（编辑器宿主可省略）。
    */
   extrude?(lengthOrOptions?: number | Record<string, unknown>): Promise<Shape>
+  /**
+   * 本图元的**可序列化引用**（A4）：`{ shape: 'g0' }`。图元方法返回的对象既是 builder
+   * （可继续链式），也是这条图元的引用——`at` / `sites` / 约束的 `of` 都能直接吃它。
+   */
+  readonly of: { readonly shape: string }
+  /** 矩形/圆角矩形的角点（0 基，`rect` 角序：左下 → 右下 → 右上 → 左上）。 */
+  corner(index?: number): ShapeHandleRef
+  /** 边（0 基，与 `shapeHandles` 的 edge 序号同源；约束里写成 `of: r.edge(0)`）。 */
+  edge(index?: number): ShapeHandleRef
+  /** 中心（圆/椭圆/多边形/槽/梯形/矩形……）。 */
+  center(): ShapeHandleRef
+  /** 半径手柄（圆/椭圆/圆角矩形；椭圆 0 = rx、1 = ry）。 */
+  radius(index?: number): ShapeHandleRef
+  /** 画笔段起点。 */
+  start(): ShapeHandleRef
+  /** 画笔段终点。 */
+  end(): ShapeHandleRef
+  /** 线段/弧的中点。 */
+  mid(): ShapeHandleRef
+  /** 折线/多边形/样条的第 k 个顶点。 */
+  vertex(index?: number): ShapeHandleRef
 } & {
   /**
    * 图元方法：**位置参数或对象**，两种写法等价（`rect(60, 40)` = `rect({ w: 60, d: 40 })`）。
@@ -141,14 +162,53 @@ export function createSketchBuilder(
 
   const api: Record<string, unknown> = {}
 
+  /**
+   * 形状引用视图（A4）：每个图元一个，既是 builder（继续链式）也是该图元的引用。
+   *
+   * 为什么要给每条图元**显式** `tag`：引用必须能在展开之前解析，而自动编号发生在
+   * `expandShapes` 内部（引用读不到）。`g<N>` 与自动编号同形，所以存量脚本的 tag
+   * 一字不变；用户自己写了 `tag` 就沿用，编号跳过已占用的。
+   */
+  let nextShapeNumber = 0
+
+  /** 分配本条图元的 tag：显式 `tag` 优先，否则取第一个未被占用的 `g<N>`。 */
+  const allocShapeTag = (explicit: unknown): string => {
+    if (typeof explicit === 'string' && explicit.length > 0) return explicit
+    const used = new Set<string>()
+    for (const s of shapes) {
+      const t = 'tag' in s ? s.tag : undefined
+      if (t !== undefined) used.add(t)
+    }
+    while (used.has(`g${nextShapeNumber}`)) nextShapeNumber++
+    return `g${nextShapeNumber++}`
+  }
+
+  /** 生成一条手柄引用；`index` 必须是**非负整数**（其余形态显式报错）。 */
+  const makeHandleRef = (tag: string, handle: ShapeHandleKind, index: unknown): ShapeHandleRef => {
+    if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) || index < 0)) {
+      throw new Error(
+        `E_SKETCH_BUILDER_BAD_ARGS: ${handle}() takes a non-negative integer index — got ${JSON.stringify(index)}`,
+      )
+    }
+    return { of: { shape: tag, handle, ...(index !== undefined ? { index } : {}) } }
+  }
+
+  const HANDLE_ACCESSORS: ReadonlySet<string> = new Set([
+    'corner', 'edge', 'center', 'radius', 'start', 'end', 'mid', 'vertex',
+  ])
+
+  /** tag → 引用视图（同一条图元重复取到同一个对象，句柄访问器才不会被当成未知方法）。 */
+  const views = new Map<string, SketchBuilder>()
+
   const pushShape = (method: string, kind: SketchBuilderKind, params: Record<string, unknown>) => {
     assertMutable(method)
     // **不改写 mode**：`sketch/shapes.ts` 的缺省语义是 `mode:'a'`（并入轮廓），
     // 闭合画笔链经 `.close()` 自然成外环。本文 §P2 初稿写「闭合图元默认 's'(subtract)、
     // 画笔默认 'c'(construction)」是错的——`'s'` 是**挖孔**，套在唯一外框上会直接
     // `E_SKETCHC_SUBTRACT_NOT_CONTAINED`（实测）。要用孔/构造线就显式传 `mode`。
-    shapes.push(params as unknown as SketchShape)
-    return builder
+    const tag = allocShapeTag(params.tag)
+    shapes.push({ ...params, tag } as unknown as SketchShape)
+    return refView(tag)
   }
 
   for (const kind of SKETCH_BUILDER_KINDS) {
@@ -199,9 +259,10 @@ export function createSketchBuilder(
     assertMutable('lineTo')
     const from = requireCursor('lineTo')
     const to = readPoint('lineTo', a, b)
-    shapes.push({ kind: 'line', from, to } as unknown as SketchShape)
+    const tag = allocShapeTag(undefined)
+    shapes.push({ kind: 'line', from, to, tag } as unknown as SketchShape)
     cursor = to
-    return builder
+    return refView(tag)
   }
 
   api.arcTo = (r: unknown, a: unknown, b?: unknown, ccw?: unknown) => {
@@ -241,11 +302,12 @@ export function createSketchBuilder(
     // （`dim-spec.ts` 声明的角度槽，op 入口统一度→弧度）。这里由 `atan2` 得到的弧度
     // 必须先换成度，否则会被再除一次 180/π——弧长只剩 1/57，轮廓接不上。
     const toDeg = (rad: number): number => (rad * 180) / Math.PI
+    const tag = allocShapeTag(undefined)
     shapes.push({
-      kind: 'arc', cx, cy, r, a0: toDeg(a0), a1: toDeg(a1), ccw: direction,
+      kind: 'arc', cx, cy, r, a0: toDeg(a0), a1: toDeg(a1), ccw: direction, tag,
     } as unknown as SketchShape)
     cursor = to
-    return builder
+    return refView(tag)
   }
 
   api.close = (ref?: unknown) => {
@@ -320,22 +382,45 @@ export function createSketchBuilder(
   /** 已创建 builder 的身份表（几何入参入口据此报 `E_SKETCH_BUILDER_UNBUILT`）。 */
   const created = builders
 
-  const builder = new Proxy(api, {
-    get(target, prop, receiver) {
-      if (typeof prop === 'symbol' || PASSTHROUGH.has(prop)) return Reflect.get(target, prop, receiver)
-      if (prop in target) return Reflect.get(target, prop, receiver)
-      // 未知名字：**返回一个会报错的函数**而不是直接抛。
-      // 直接 throw 会误伤结构探测（`isCompoundLike` 读 `.kind`、宿主读 `.meta`）——
-      // 那些读取不该被当成「调错方法」。真正的错法 `sk.bogus(...)` 仍是调用，
-      // 调到时给明确错误，而不是 `undefined is not a function`。
-      return () => {
-        throw new Error(
-          `E_SKETCH_BUILDER_UNKNOWN: "${String(prop)}" is not a sketch builder method ` +
-            `(use ${[...SKETCH_BUILDER_KINDS, 'constraint', 'moveTo', 'lineTo', 'arcTo', 'build', ...(extrudeFace ? ['extrude'] : [])].join('/')})`,
-        )
-      }
-    },
-  }) as unknown as SketchBuilder
+  /** builder / 引用视图共用的读取规则。 */
+  const getTrap = (target: object, prop: string | symbol, receiver: unknown): unknown => {
+    if (typeof prop === 'symbol' || PASSTHROUGH.has(prop)) return Reflect.get(target, prop, receiver as object)
+    if (prop in target) return Reflect.get(target, prop, receiver as object)
+    // 未知名字：**返回一个会报错的函数**而不是直接抛。
+    // 直接 throw 会误伤结构探测（`isCompoundLike` 读 `.kind`、宿主读 `.meta`）——
+    // 那些读取不该被当成「调错方法」。真正的错法 `sk.bogus(...)` 仍是调用，
+    // 调到时给明确错误，而不是 `undefined is not a function`。
+    return () => {
+      throw new Error(
+        `E_SKETCH_BUILDER_UNKNOWN: "${String(prop)}" is not a sketch builder method ` +
+          `(use ${[...SKETCH_BUILDER_KINDS, 'constraint', 'moveTo', 'lineTo', 'arcTo', 'build', ...(extrudeFace ? ['extrude'] : [])].join('/')})`,
+      )
+    }
+  }
+
+  const builder = new Proxy(api, { get: getTrap }) as unknown as SketchBuilder
+
+  /**
+   * 取（或建）某条图元的引用视图：`of` 与句柄访问器是本图元独有的，其余全部落回
+   * builder 的方法表——所以 `sk.rect(...).circle(...)` 继续链式，而
+   * `let r = sk.rect(...)` 之后 `r.corner(0)` 拿到的是**那条**矩形的角点。
+   */
+  function refView(tag: string): SketchBuilder {
+    const cached = views.get(tag)
+    if (cached !== undefined) return cached
+    const view = new Proxy(api, {
+      get(target, prop, receiver) {
+        if (prop === 'of') return Object.freeze({ shape: tag })
+        if (typeof prop === 'string' && HANDLE_ACCESSORS.has(prop)) {
+          return (index?: unknown) => makeHandleRef(tag, prop as ShapeHandleKind, index)
+        }
+        return getTrap(target, prop, receiver)
+      },
+    }) as unknown as SketchBuilder
+    views.set(tag, view)
+    created.add(view)
+    return view
+  }
 
   created.add(builder)
   return builder
