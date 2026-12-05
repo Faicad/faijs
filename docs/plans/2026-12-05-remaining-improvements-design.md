@@ -208,7 +208,7 @@ smlib 的 `isValid` 实现就是 `isSolid`（manifold 判定，`smlibKernel.ts:1
    `rect / roundedRect / circle / ellipse / polygon / slot / trapezoid / line / polyline / arc / bspline / point / close`。
    无第二套命名表；新增 kind 时 builder 不加方法就不能用（由类型与运行期白名单共同约束）。
 3. **`pattern` 不做成方法**：实例排布写在条目里
-   （`sk.circle({ r:3, cx:22, cy:-14, pattern:{ type:'grid', countX:2, countY:2, dx:16, dy:0 } })`），
+   （`sk.circle({ r:3, cx:22, cy:-14, pattern:{ mode:'grid', x:{count:2,spacing:16}, y:{count:2,spacing:16} } })`），
    理由：`.pattern()` 会引入「作用于哪一条」的隐式位置语义，与「不猜」冲突。
 4. **等价性（硬约束）**：`sk.build({ as? })` 与 `cad.sketch({ plane, shapes:[按语句顺序累积] , as })`
    必须**逐字节等价**（同一 `sketchFaces` 调用、同一 `expandShapes`、同一 `anglesToRadians`）。
@@ -246,7 +246,7 @@ smlib 的 `isValid` 实现就是 `isSolid`（manifold 判定，`smlibKernel.ts:1
 | P2-1 | 对象式：`cad.sketch({plane:'XY', shapes:[rect(w60,d40), circle(r3,cx22,cy-14), circle(r3,cx38,cy-14)]})`<br>链式：P2.1 示例去掉 slot | 两者 `cad.area` 差 ≤1e-6；包围盒逐轴差 ≤1e-9；`faceCount` 相等 | `sketch-builder.test.ts` |
 | P2-2 | 只 `rect({w:60,d:40})` + `build()` | `cad.area(face)` = 2400 ±1e-6 | 同上 |
 | P2-3 | `rect(60×40)` + `circle(r3)` ×2 | `area` = 2400 − 2π·9 = **2343.4513**（±1e-3） | 同上 |
-| P2-4 | `rect(60×40)` + 1 条 circle 带 `pattern:{type:'grid',countX:2,countY:2,dx:16,dy:0}` | `area` = 2400 − 4π·9 = **2286.9027**（±1e-3）；`result` 的 `plan` 若已接 P3，则为 `circle×4` | 同上 |
+| P2-4 | `rect(60×40)` + 1 条 circle 带 `pattern:{mode:'grid',x:{count:2,spacing:16},y:{count:2,spacing:16}}` | `area` = 2400 − 4π·9 = **2286.9027**（±1e-3）；`result` 的 `plan` 若已接 P3，则为 `circle×4` | 同上 |
 | P2-5 | 逐 kind 冒烟：13 个方法各调一次（`line/polyline/arc/close` 组合成一个闭合轮廓） | 不抛错；`build()` 后 `faceCount===1` | 同上 |
 | P2-6 | `cad.beginSketch('XY')` 直接 `build()` | 抛 `E_SKETCHC_NO_GEOMS` | 同上 |
 | P2-7 | `let sk = cad.beginSketch('XY')` 后 `cad.extrude(sk,{amount:10})` | 抛 `E_SKETCH_BUILDER_UNBUILT`（文案逐字见 P2.2-6） | 同上 |
@@ -281,10 +281,10 @@ smlib 的 `isValid` 实现就是 `isSolid`（manifold 判定，`smlibKernel.ts:1
    折叠规则（白名单，**只做这些**）：
    - 只看 `callee==='sketch'`（对象式，`args.shapes`）与 builder 方法调用（P2 之后，按 `receiver` 归并到该 builder）；
    - 深走 `HostArg`：遇到 `HostRef`（`kind ∈ HOST_REF_KINDS`，`lang/host-arg.ts:98`）→ 该条目 `dynamic:true`，**不填 count**；
-   - 条目的 `pattern`：`type='linear'` → `count`；`type='grid'|'rect'` → `countX*countY`；
-     `type='polar'` → `count`；任一因子是 `HostRef` → `dynamic`；
-   - `overrides` 里 `skip:true` 的字面量条目从总数里扣（`count = 乘积 − skip 数`），
-     `skip` 是 `HostRef` → `dynamic`；
+   - 条目的 `pattern`（字段形状以 `sketch/shapes.ts#planInstances` 为准）：`mode='linear'|'polar'` → `count`；
+     `mode='grid'` → `x.count*y.count`；`sites` → 位置表长度；任一因子是 `HostRef` → `dynamic`；
+   - `overrides`（**列表** `[{index,skip}]`，不是 map）里 `skip:true` 的字面量条目从总数里扣
+     （`count = 乘积 − skip 数`），`skip` 是 `HostRef` → `dynamic`；
    - 非 `sketch` 的语句一律不看。
 2. **`CheckResult` 追加**（`runtime.ts:120`）：
    ```ts
@@ -309,9 +309,9 @@ smlib 的 `isValid` 实现就是 `isSolid`（manifold 判定，`smlibKernel.ts:1
 
 | # | 脚本 | 期望 | 文件 |
 |:--|:--|:--|:--|
-| P3-1 | `let p = cad.sketch({shapes:[{kind:'rect',w:60,d:40},{kind:'circle',r:3,cx:22,cy:-14,pattern:{type:'grid',countX:2,countY:2,dx:16,dy:0}}]})` | `instances = [{kind:'rect',count:1},{kind:'circle',count:4}]`；CLI 打 `plan: rect×1, circle×4` | 两个文件 |
-| P3-2 | 同上，`overrides:{'0_1':{skip:true}}` | `circle×3` | 同上 |
-| P3-3 | `let n = 4` + `pattern:{type:'linear',count:n,…}` | `circle` 项 `dynamic:true`、无 `count`；`warnings` 含 `W_PATTERN_COUNT_DYNAMIC`；CLI 打 `circle×?` | 同上 |
+| P3-1 | `let p = cad.sketch({shapes:[{kind:'rect',w:60,d:40},{kind:'circle',r:3,cx:22,cy:-14,pattern:{mode:'grid',x:{count:2,spacing:16},y:{count:2,spacing:16}}}]})` | `instances = [{kind:'rect',count:1},{kind:'circle',count:4}]`；CLI 打 `plan: rect×1, circle×4` | 两个文件 |
+| P3-2 | 同上，`overrides:[{index:0,skip:true}]` | `circle×3` | 同上 |
+| P3-3 | `let n = 4` + `pattern:{mode:'linear',count:n,spacing:20}` | `circle` 项 `dynamic:true`、无 `count`；`warnings` 含 `W_PATTERN_COUNT_DYNAMIC`；CLI 打 `circle×?` | 同上 |
 | P3-4 | `let s = {kind:'circle',r:3}` + `shapes:[s]` | 该条目 `dynamic:true`（引用变量不算字面量） | 同上 |
 | P3-5 | P3-1 的脚本 `faijs check` | 退出码 0；stdout 含 `plan:` 行；无 `W_` 警告 | `cli-check-plan.test.ts` |
 
@@ -606,3 +606,4 @@ git push gitcode main --no-verify   # 先手动 tsc
 | P5 | `feat(roster)` 名册 volume/闭合性（本提交） | `npx vitest run test/node-host/measure-roster.test.ts --maxWorkers=1`（11/11）；`faijs-cli run p5-smoke.fai.js`（occt） | 实测逐字 `parts: base 60×40×10/8v/6f/12e/V=24000.00/W=ok`（与本文 P5-1 **完全一致**） | 无；新增用例 `单项内核查询抛错只丢该字段`（`getVolume` 抛错时 `V=` 整段省略，其余字段保留） |
 | P1 | `feat(smlib)` gridPattern + 阵列引擎声明（本提交） | `npx vitest run test/api/dual-kernel-pattern-acceptance.test.ts --maxWorkers=1`（6/6）；`consume-input`（13）、`op-set-consistency`（6）、`smlib-p2-ops`（32）、`circular-pattern-step`（2） | 两内核同值：linear V=3000 / 18 面 36 边 / bb x=50；circular V=480 / 18·36 / bb 33.4641×36.6409×10；rectangular V=256 / 24·48 / bb 14×14×4；grid V=4000 / 24·48 / `shapeType=compound` / `isSolid=false` / bb 25×25×10；P1-9 阵列后 `translate(base)` 仍可用（moved bb z 5…15）；P1-10 两内核都有 `replica[0_0]/…`（grid）与 `replica[0]/…`（linear） | ① **`shapeType` 只对 grid 判等**：`fuseAll` 融合 3 个互不相交副本时 occt 回 `compound`、smlib 回 `solid`（既有内核差异，本包未动 fuseAll，不影响体积/面边数）；② 生成物只有 `operations.ts` / `script-face-manifest.ts` 各 4 行引擎位变化，`symbol-table.generated.ts` 无变化（引擎位不进符号表） |
 | P4 | `feat(api)` op-effect（本提交） | `npx vitest run test/api/op-effect.test.ts --maxWorkers=1`（5/5）；`faijs-cli run p4-smoke.fai.js` | 实测 `ops: chamfer 4 edges -149.33 mm³`，名册 `p 20×20×20/12v/10f/20e/V=7850.67/W=ok`（8000 − 149.33）；fillet r=2 实测 −65.6047 mm³ / 面 +4；smlib 先抛 `E_CHAMFER_NO_PER_EDGE`、effects 空 | ① **§P4.4 的粗算值偏大**：`'>Z'` 的 4 条边成环，四角互相吃/补，实测 chamfer 149.333（非 160）、fillet 65.6047（非 68.67）——断言改按实测值的相对差 1e-6；② **P4-2 前提不成立**：同选择器二次倒角会命中新倒角面与顶面交线，体积仍 −88.3 mm³（不是零效果），故改用「零效果判据」纯函数单测（`isNoEffect` + `formatNoEffectWarning` 逐字文案）+ 一条 `GOTCHA` 用例记录该事实；③ 警告落在 `ExecutionResult.infos`（`ExecutionResult` 没有 `warnings` 字段），`W_OP_NO_EFFECT` 前缀稳定 |
+| P3 | `feat(lang)` plan-instances（本提交） | `npx vitest run test/lang/plan-instances.test.ts`（6/6）、`test/node-host/cli-check-plan.test.ts`（2/2）；`faijs-cli check p3-probe.fai.js` | 实测 stdout：`callees: sketch` + `plan: rect×1, circle×4`；变量数量脚本 → `plan: circle×?` 且警告逐字含 `W_PATTERN_COUNT_DYNAMIC: instance count is dynamic (sketch line 2: …)`；`sites` 3 点 → 3；无草图时 `instances` 缺省 | ① **本文 §P3 的字段形状写错了**（`pattern.type/countX/countY/dx`、`overrides` 当 map）：真实实现是 `pattern.mode` + grid 的 `x/y` 子对象、`overrides` 为**列表** `[{index,skip}]`、另有 `sites`——已按 `sketch/shapes.ts#planInstances` 改代码，并把 §P2-3/§P3.2/§P3.4 的例子与折叠规则同步改正；② `HostRef` 本身也是 plain object，判定必须先 `isHostRef` 再 `isPlainObject`（否则 `kind:'var-ref'` 被当成图元种类）；③ `check` 的 `callees` 不含成员方法调用（`sk.keep()`），故 P3-5 断言改为 `callees: sketch` |

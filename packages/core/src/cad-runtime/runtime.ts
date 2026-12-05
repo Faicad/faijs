@@ -30,6 +30,7 @@ import { ParseError } from '../lang/parse-error'
 import type { SecurityPolicy } from '../lang/security-scanner'
 import type { HostPorts, ExecutionMode } from './ports'
 import { clearOpEffects, formatNoEffectWarning, isNoEffect, takeOpEffects, type OpEffect } from '../api/internal/op-effect'
+import { dynamicCountWarning, planInstances, type PlanInstance } from '../lang/plan-instances'
 import type { ExecutionStats, ExecutionFallbackReason } from './execution-stats'
 export type { ExecutionStats, ExecutionPath, ExecutionFallbackReason } from './execution-stats'
 import type { SelectorRuntimeData } from '../topology/build-selector-runtime'
@@ -122,6 +123,11 @@ export interface CheckResult {
   ok: boolean
   errors: CheckError[]
   warnings: string[]
+  /**
+   * P3：`check` 期从语句摘要数出的草图实例（对象式 `cad.sketch` + 链式 builder）。
+   * 只有能折叠出字面量数量时才给 `count`；变量来的数量标 `dynamic:true` 且不填 count。
+   */
+  instances?: PlanInstance[]
   /** Structured context for AI self-correction. */
   script?: {
     statements: number
@@ -2872,10 +2878,19 @@ export class CadRuntime {
       const meta = extractMetadata(code, { defaultNs: this.defaultNsName, security: this.securityPolicy, namespaces: Object.keys(this.libs), opDims: this.buildOpDims() })
       // ParseError.message 已带 `[parser] line N: ` 前缀，这里不再重复加行号。
       const dimWarnings = (meta.dimWarnings ?? []).map((w) => w.message)
+      // P3：实例计数（纯折叠语句摘要，不新解析、不求值）。
+      const instances = planInstances(meta.lines)
+      const warnings = [...dimWarnings]
+      for (const inst of instances) {
+        if (inst.dynamic !== true) continue
+        const line = meta.lines.find((l) => l.id === inst.shapeId)?.line ?? 0
+        warnings.push(dynamicCountWarning(line))
+      }
       return {
         ok: true,
         errors: [],
-        warnings: dimWarnings,
+        warnings,
+        ...(instances.length > 0 ? { instances } : {}),
         script: {
           statements: meta.lines.length,
           callees: meta.lines.map((l) => l.callee),

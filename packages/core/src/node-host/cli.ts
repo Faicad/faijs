@@ -33,6 +33,7 @@ import { createNodePorts } from './index'
 import { measureTerminals, formatMeasurementRoster } from './measure-roster'
 import type { PartMeasurement } from './measure-roster'
 import type { OpEffect } from '../api/internal/op-effect'
+import type { PlanInstance } from '../lang/plan-instances'
 import { createFsProjectLoader, findProjectRoot, projectKeyOf } from './fs-project-loader'
 import {
   readLibPackageJson as readLibPackageJsonShared,
@@ -276,6 +277,11 @@ export interface CliCheckResult {
   errors: Array<{ stage: string; message: string; line?: number; stmtId?: string }>
   /** Non-fatal warnings reported during validation. */
   warnings: string[]
+  /**
+   * P3：`check` 期数出的草图实例（`{kind:'rect',count:1}` …）。CLI 打成
+   * `plan: rect×1, circle×4`（`dynamic` 条目打 `circle×?`）。
+   */
+  instances?: PlanInstance[]
   /** Script-level summary when the script parsed successfully. */
   script?: {
     statements: number
@@ -441,6 +447,7 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
     ok: result.ok && errors.length === 0,
     errors,
     warnings: result.warnings,
+    ...(result.instances !== undefined ? { instances: result.instances } : {}),
     script: result.script,
   }
 }
@@ -1494,6 +1501,13 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
       if (result.script) {
         process.stdout.write(`  statements: ${result.script.statements}\n`)
         process.stdout.write(`  callees: ${result.script.callees.join(', ')}\n`)
+      }
+      // P3：实例计数行（statement 顺序；dynamic 条目打 `×?`）。只追加，不改既有行。
+      if (result.instances && result.instances.length > 0) {
+        const plan = result.instances
+          .map((i) => `${i.kind}×${i.dynamic === true ? '?' : String(i.count ?? 0)}`)
+          .join(', ')
+        process.stdout.write(`  plan: ${plan}\n`)
       }
       // 警告不再静默（2026-12-04）：裸数字（缺单位）等只警告不阻断的判据，必须能被
       // 看见——`✓ OK` 却不打印警告，等于把「裸数字全部警告」这条口径白改了。
