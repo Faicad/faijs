@@ -514,10 +514,12 @@ smlib 的 `isValid` 实现就是 `isSolid`（manifold 判定，`smlibKernel.ts:1
      > 4. 体积、面积、面数、包围盒、是否实体/闭合**不是建模内容**：执行完由程序自己算并回给你，
      > 脚本里不写这类语句（手册里也没有它们）。
    - 「四条会建错但不报错的坑」扩成七条，新增：
-     > 5｜草图路线：轮廓用 `cad.beginSketch('XY')` 逐句加图元（`rect`/`circle`/`slot`…）再 `build()`；
+     > 5｜草图路线：轮廓用 `cad.beginSketch({ plane: 'XY' })` 逐句加图元（`rect`/`circle`/`slot`…）再 `build()`；
+     > 一条语句一次调用（整链写一句时元数据只登记第一个调用）；
      > 或一次性给 `cad.sketch({shapes:[…]})`。不要用坐标数组去凑轮廓。
      >
-     > 6｜非 Z 方向拉伸/开孔必须显式给 `normal`；漏了会沿 +Z 拉，语法全过、方向错。
+     > 6｜非 Z 方向拉伸必须显式给 `normal`（`cad.extrude(prof, { length: t, normal: [1,0,0] })`）；
+     > 漏了会沿 +Z 拉，语法全过、方向错。（开孔走 `punchHole`/布尔，`normal` 未在 arg-spec 里核到，不写进提示词。）
      >
      > 7｜角度写 `DEGREE`（如 `90*DEGREE`）或 `Math.PI`（按弧度解释）；不写 `1.57` 这种既非度也非弧度的数。
    - 自检表加第 8 行：`8｜脚本里没有测量语句（volume/area/faceCount/…）`。
@@ -535,7 +537,7 @@ smlib 的 `isValid` 实现就是 `isSolid`（manifold 判定，`smlibKernel.ts:1
 | P7-1 | 渲染 occt/brepkit 两本手册 | 全文 0 处 `### \`volume(` / `### \`area(` / `### \`faceCount(` / `### \`bounds3D(` / `### \`isSolid(` / `### \`isValid(` / `### \`centerOfMass(` / `### \`inspectMassProps(` / `### \`edgeCount(` | `test_faijs_manual.py` |
 | P7-2 | 渲染任一工艺族 | 手册里不出现字符串 `cad.volume` | 同上 |
 | P7-3 | `DRAWING_FAIJS_OPS_FULL=1` 渲染 | 仍 0 处测量小节（收尾剔除生效） | 同上 |
-| P7-4 | faijs 侧清单 | `module==='measurement'` 的算子 + `isValid` == 9 个 | `measurement-ops-inventory.test.ts` |
+| P7-4 | faijs 侧清单 | `module==='measurement'` == 11 个（`inspectMassProps/area/length/volume/centerOfMass/bounds3D/faceCount/edgeCount/vertexCount/isSolid/shapeType`）；其中 **8 个 + `isValid`（归 `topology`）== drawing 黑名单 9 个**，差额必须恰好是 `length/vertexCount/shapeType` | `measurement-ops-inventory.test.ts` |
 | P7-5 | 提示词 diff | 只改上述四处（第 4 条约定、坑 5/6/7、自检第 8 行），不删既有内容 | 人工审阅 |
 
 #### P7.5 风险
@@ -609,7 +611,7 @@ git push gitcode main --no-verify   # 先手动 tsc
 | 包 | commit | 验证 | 实测 | 偏差 |
 |:--|:--|:--|:--|:--|
 | P6 | `feat(cli)` 本源改进（本提交） | `npx vitest run test/node-host/cli-export-out.test.ts --maxWorkers=1`（6/6）、`test/node-host/cli.test.ts`（63 passed / 2 skipped） | 多终端默认只写最后一件，`Exported "part" -> a.stl` + `Ignored 2 terminal(s): base, ring`；`--part ring` 写出 ring（bb 12×12×10）；`--all-parts` 仍写 `a.stl_i_name.stl`；目录形式 `out\` 写 `out\base.stl` 等 | ① `--out out\` 目录形式无扩展名，**缺省 STL**（本文未规定取扩展名的来源）；② `exportLines` 打在 **stdout**（`infos` 仍走 stderr），本文只写「必须打印」未定流；③ 仓库 README 无 CLI 命令索引，`--part`/`--all-parts` 只更新了 `--help` |
-| （待填） | | | | |
+| P7 | `feat(prompt)` 屏蔽测量 + 三条坑（drawing 仓 `1f3cf374`；`model.md` 待审未提交） | drawing：`python -E -m pytest server/tests/test_faijs_manual.py -q`（**32/32**）；实机渲染 `faijs_occt_0.48.2.md`（本机 `DRAWING_FAIJS_OPS_FULL` 关/开两次）。faijs：`npx vitest run test/api/measurement-ops-inventory.test.ts --maxWorkers=1`（3/3） | 真实片段：`plain` 原始 5 处测量小节 → 渲染后 **0** 处、`cad.volume` **0** 次、9 个分组全在、1610 行；`family=turning` → 0 处 / 691 行 / 8 组（`布尔` 被族裁空属既有行为）；`DRAWING_FAIJS_OPS_FULL=1` + `turning` → 仍 0 处（`helix` 等族外算子回来了，证明开关只关「按族裁算子」）。faijs 清单实测：`module==='measurement'` **11 个**（inspectMassProps/area/length/volume/centerOfMass/bounds3D/faceCount/edgeCount/vertexCount/isSolid/shapeType），`isValid` 归 `topology` | ① **本文的 9 个不是「measurement 模块全量」**：画的 9 = 8 个 + `isValid`，另 3 个（`length`/`vertexCount`/`shapeType`）只在未注入的 `## 查询` 组，故不进黑名单；`measurement-ops-inventory.test.ts` 把这层差额钉死（差额必须恰好是这三个）；② **`select_groups` 收尾新增 `strip_measurement_ops()` 无条件执行**（不是只在 `!ops_full()` 时）：连标题一起剔，整组只剩测量时连 `## 组` 丢，避免空章；③ 本文 P7.3 的坑 5 例子 `cad.beginSketch('XY')` **写法不存在**（真实签名是 `cad.beginSketch({ plane: 'XY' })`），且必须补「一条语句一次调用」；坑 6 收窄到已验证的 `cad.extrude(prof,{length,normal})`（`punchHole` 的 `normal` 未在 arg-spec 里核到，不写进提示词）；两段示例已用真机脚本跑过：链式 rect60×40+孔 r5 沿 `+X` 拉 10 → bb x −30…40 / y −20…20 / 7 面，`failedAt` 空；④ `model.md` 按本文四处改动**已落草稿、未 commit**（提示词改动待审）；⑤ 既有事实：brepkit 0.48.2 片段没有 `## 布尔` 组，`select_groups` 会直接报「缺少分组 布尔」（本包前就是这样，与测量无关；线上缺省内核是 occt） |
 | P5 | `feat(roster)` 名册 volume/闭合性（本提交） | `npx vitest run test/node-host/measure-roster.test.ts --maxWorkers=1`（11/11）；`faijs-cli run p5-smoke.fai.js`（occt） | 实测逐字 `parts: base 60×40×10/8v/6f/12e/V=24000.00/W=ok`（与本文 P5-1 **完全一致**） | 无；新增用例 `单项内核查询抛错只丢该字段`（`getVolume` 抛错时 `V=` 整段省略，其余字段保留） |
 | P1 | `feat(smlib)` gridPattern + 阵列引擎声明（本提交） | `npx vitest run test/api/dual-kernel-pattern-acceptance.test.ts --maxWorkers=1`（6/6）；`consume-input`（13）、`op-set-consistency`（6）、`smlib-p2-ops`（32）、`circular-pattern-step`（2） | 两内核同值：linear V=3000 / 18 面 36 边 / bb x=50；circular V=480 / 18·36 / bb 33.4641×36.6409×10；rectangular V=256 / 24·48 / bb 14×14×4；grid V=4000 / 24·48 / `shapeType=compound` / `isSolid=false` / bb 25×25×10；P1-9 阵列后 `translate(base)` 仍可用（moved bb z 5…15）；P1-10 两内核都有 `replica[0_0]/…`（grid）与 `replica[0]/…`（linear） | ① **`shapeType` 只对 grid 判等**：`fuseAll` 融合 3 个互不相交副本时 occt 回 `compound`、smlib 回 `solid`（既有内核差异，本包未动 fuseAll，不影响体积/面边数）；② 生成物只有 `operations.ts` / `script-face-manifest.ts` 各 4 行引擎位变化，`symbol-table.generated.ts` 无变化（引擎位不进符号表） |
 | P4 | `feat(api)` op-effect（本提交） | `npx vitest run test/api/op-effect.test.ts --maxWorkers=1`（5/5）；`faijs-cli run p4-smoke.fai.js` | 实测 `ops: chamfer 4 edges -149.33 mm³`，名册 `p 20×20×20/12v/10f/20e/V=7850.67/W=ok`（8000 − 149.33）；fillet r=2 实测 −65.6047 mm³ / 面 +4；smlib 先抛 `E_CHAMFER_NO_PER_EDGE`、effects 空 | ① **§P4.4 的粗算值偏大**：`'>Z'` 的 4 条边成环，四角互相吃/补，实测 chamfer 149.333（非 160）、fillet 65.6047（非 68.67）——断言改按实测值的相对差 1e-6；② **P4-2 前提不成立**：同选择器二次倒角会命中新倒角面与顶面交线，体积仍 −88.3 mm³（不是零效果），故改用「零效果判据」纯函数单测（`isNoEffect` + `formatNoEffectWarning` 逐字文案）+ 一条 `GOTCHA` 用例记录该事实；③ 警告落在 `ExecutionResult.infos`（`ExecutionResult` 没有 `warnings` 字段），`W_OP_NO_EFFECT` 前缀稳定 |
