@@ -1038,6 +1038,15 @@ function penEnd(geom: SketchGeom): Pt2 | undefined {
 /** `close` 判定"已经闭合"的容差（mm，与 contour.ts 的 JOIN_TOL 同量级）。 */
 const CLOSE_TOL = 1e-7
 
+/**
+ * 画笔链隐式重合的判定容差（mm）。
+ *
+ * 比 `CLOSE_TOL` 严两个量级：`close` 是「首尾算不算同一个点」的**几何**判断，
+ * 而这里是「作者是不是把同一个点写了两遍」的**文本**判断——只收本来就相等的坐标，
+ * 差一点点就说明是两条独立的段，不该被钉在一起。
+ */
+const PEN_JOIN_TOL = 1e-9
+
 // ────────────────────────────────────────────────────────────────────────────
 // 阵列 / 位置表：形状条目 → 实例清单（展开前的唯一场所）
 // ────────────────────────────────────────────────────────────────────────────
@@ -1415,6 +1424,51 @@ export function expandShapes(shapes: readonly SketchShape[]): ExpandedShapes {
     }
     spans.push({ index, kind: 'close', tag: emittedTag, start, count: emitted })
     spanGeoms.push([])
+  }
+
+  // 画笔链的隐式重合（A3，2026-12-05）：相邻两段画笔几何的**端点坐标已经重合**
+  // （≤ PEN_JOIN_TOL）时补一条 `coincident`。
+  //
+  // 为什么需要：`line` / `polyline` / `arc` / `bspline` 展开时 `constraints: []`，
+  // 手写轮廓只靠作者自己写的 `horizontal` / `length` 时求解器会让四角各自漂移
+  // （实测四条线 → `dof=14` → `E_SKETCHC_NO_CONTOUR`）。补一条「这两点本来是同一个
+  // 点」的约束不改变任何几何，也不改变作者意图。
+  //
+  // 只补坐标已经相等的对：故意留缺口的两段不会被合上。作者自己已经写了同一对时，
+  // 求解器判 `redundant`（几何照出、诊断照发），不是冲突。
+  const penSegments: Array<{ tag: string; geom: SketchGeom }> = []
+  for (let i = 0; i < spans.length; i++) {
+    if (!(PEN_KINDS as readonly string[]).includes(spans[i]!.kind)) continue
+    for (const g of spanGeoms[i] ?? []) penSegments.push({ tag: g.tag, geom: g })
+  }
+  for (let i = 1; i < penSegments.length; i++) {
+    const prev = penSegments[i - 1]!
+    const next = penSegments[i]!
+    const a = penEnd(prev.geom)
+    const b = penStart(next.geom)
+    if (a === undefined || b === undefined) continue
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) > PEN_JOIN_TOL) continue
+    constraints.push({
+      kind: 'coincident',
+      a: { tag: prev.tag, at: 'end' },
+      b: { tag: next.tag, at: 'start' },
+    })
+  }
+  // 闭合环的收口那一对（最后一段的终点 = 第一段的起点）不在「相邻」里，但它是同一个
+  // 几何关节：四条线围成的矩形有 4 个角，只钉 3 个照样会漏一角。判定同一条规则——
+  // 端点本来就重合才补，开放链（首尾不重合）不受影响。
+  if (penSegments.length >= 2) {
+    const first = penSegments[0]!
+    const last = penSegments[penSegments.length - 1]!
+    const a = penEnd(last.geom)
+    const b = penStart(first.geom)
+    if (a !== undefined && b !== undefined && Math.hypot(a[0] - b[0], a[1] - b[1]) <= PEN_JOIN_TOL) {
+      constraints.push({
+        kind: 'coincident',
+        a: { tag: last.tag, at: 'end' },
+        b: { tag: first.tag, at: 'start' },
+      })
+    }
   }
 
   // nextTag = 第一个仍然空闲的编号（自动分配可能已经吃掉若干编号）。

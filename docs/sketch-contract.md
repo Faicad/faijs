@@ -139,6 +139,12 @@ The placement entries neither solve nor re-chain: `toContourBlueprints` turns ea
 
 The same open chain is therefore rejected by `cad.sketch` and accepted by `cad.sketchOnPlane({ as:'wire' })`: the entries differ in whether contours are derived or given.
 
+### 5.3 Pen chains carry an implicit coincidence
+
+`expandShapes` appends a `coincident` constraint for **every pair of consecutive pen segments whose endpoints already coincide** (≤ 1e-9), including the wrap-around pair when a chain closes on itself and the internal joints of one `polyline`. The pair is only constrained when the coordinates are already equal, so no geometry and no author intent changes: a deliberate gap stays a gap. When the author also wrote the same pair, the solver reports `redundant` (geometry is still produced), not a conflict.
+
+Without it, a hand-written outline has no junction constraints at all (`line`/`polyline`/`arc`/`bspline` expand with `constraints: []`), so any constraint set weaker than a full dimensioning lets the corners drift and contour extraction ends in `E_SKETCHC_NO_CONTOUR`.
+
 ---
 
 ## 6. Chained builder (`cad.beginSketch`) — same op path, same geometry

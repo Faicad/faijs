@@ -139,6 +139,12 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 
 于是同一条开放链被 `cad.sketch` 拒绝，却被 `cad.sketchOnPlane({ as:'wire' })` 接受：两条入口的差别在于轮廓是**推导出来的**还是**直接给的**。
 
+### 5.3 画笔链自带隐式重合
+
+`expandShapes` 给**端点本来就已经重合**（≤ 1e-9）的相邻画笔段各补一条 `coincident`：包括链首尾相接时的收口那一对，以及单条 `polyline` 的内部关节。只在坐标已经相等时才补，因此不改几何、不改作者意图——故意留的缺口仍然是缺口。作者自己也写了同一对时，求解器判 `redundant`（几何照出），不是冲突。
+
+没有这一步时，手写轮廓完全没有关节约束（`line`/`polyline`/`arc`/`bspline` 展开都是 `constraints: []`），任何弱于「完整标注」的约束集都会让四角漂移，轮廓抽取最后死在 `E_SKETCHC_NO_CONTOUR`。
+
 ---
 
 ## 6. 链式 builder（`cad.beginSketch`）—— 同一条 op 路径、同一份几何
