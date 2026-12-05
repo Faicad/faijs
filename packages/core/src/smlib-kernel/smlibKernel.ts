@@ -876,25 +876,54 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     // ── 阵列 ──
     // 变换族已是 copy-then-transform（见 onCopy），这里**不能再显式 copy 一次** ——
     // 那样旋转/平移会作用在第二份副本上，push 出去的第一份仍是原样。
+    //
+    // 句柄归属（P1，2026-12-05）：返回数组**只含本次新造的副本，不含入参句柄**。
+    // 调用方（`api/pattern.ts` / `api/replicate.ts`）会释放返回数组的每一项；把入参
+    // 放进 `[0]` 等于让调用方替它释放别人的零件——smlib 是引用计数，症状被延迟掩盖
+    // （阵列后 `cad.volume(base)` 仍可用），但语义是错的。故 i=0 的副本也用 copy 生成。
     linearPattern(shape: BrepHandle, direction: BrepVec3, spacing: number, count: number): BrepHandle[] {
-      const out: BrepHandle[] = [shape]
-      for (let i = 1; i < count; i++) {
+      const out: BrepHandle[] = []
+      for (let i = 0; i < count; i++) {
         out.push(primitives.translate(shape, direction.x * spacing * i, direction.y * spacing * i, direction.z * spacing * i))
       }
       return out
     },
     circularPattern(shape: BrepHandle, center: BrepVec3, axis: BrepVec3, angleStep: number, count: number): BrepHandle[] {
-      const out: BrepHandle[] = [shape]
-      for (let i = 1; i < count; i++) {
+      const out: BrepHandle[] = []
+      for (let i = 0; i < count; i++) {
         out.push(primitives.rotate(shape, { point: center, direction: axis }, (angleStep * i * Math.PI) / 180))
       }
       return out
     },
+    /**
+     * 网格阵列（P1）：`countX × countY` 份副本，返回**含全部副本的单个 compound 句柄**。
+     *
+     * 与 occt 同形是硬约束（实测 occt：`shapeType=compound`、`isSolid=false`、24 面/48 边）：
+     * `api/replicate.ts` 直接把这个返回值当结果、**不再 fuse**，若这里回 fused solid，
+     * `cad.isSolid` / 名册 `W=` / STEP 导出形态都会与 occt 分叉。
+     * 副本顺序 = `ix` 外层、`iy` 内层（与 `api/replicate.ts` 的 `replica[ix_iy]` 标签顺序一致）。
+     */
     gridPattern(
-      _shape: BrepHandle, _directionX: BrepVec3, _directionY: BrepVec3,
-      _spacingX: number, _spacingY: number, _countX: number, _countY: number,
+      shape: BrepHandle, directionX: BrepVec3, directionY: BrepVec3,
+      spacingX: number, spacingY: number, countX: number, countY: number,
     ): BrepHandle {
-      return unsupported('gridPattern')
+      if (!(countX >= 1) || !(countY >= 1)) {
+        throw new Error('[smlib-kernel] gridPattern: countX/countY must be >= 1')
+      }
+      const kids: BrepHandle[] = []
+      for (let ix = 0; ix < countX; ix++) {
+        for (let iy = 0; iy < countY; iy++) {
+          const ox = ix * spacingX
+          const oy = iy * spacingY
+          kids.push(primitives.translate(
+            shape,
+            ox * directionX.x + oy * directionY.x,
+            ox * directionX.y + oy * directionY.y,
+            ox * directionX.z + oy * directionY.z,
+          ))
+        }
+      }
+      return newCompound(kids)
     },
 
     // ── 曲线构造 ──

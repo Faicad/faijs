@@ -1954,7 +1954,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
   {
-    name: 'linearPattern', source: 'brep-operations/patternFns.ts#linearPatternBrep', kind: 'brep-op', engines: ['occt'], module: 'operations',
+    name: 'linearPattern', source: 'brep-operations/patternFns.ts#linearPatternBrep', kind: 'brep-op', engines: ['occt', 'smlib'], module: 'operations',
     geometryArgs: [0], reason: 'shape → Result(Shape3D)，brep-op',
     args: 'linearPattern(shape: Shape, direction: Vec3, count: number, spacing: number): Shape',
     params: ['shape', 'direction', 'count', 'spacing'], formClass: 'A',
@@ -1962,7 +1962,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     naming: { kind: 'replicate', k: 0 },
   },
   {
-    name: 'circularPattern', source: 'brep-operations/patternFns.ts#circularPatternBrep', kind: 'brep-op', engines: ['occt'], module: 'operations',
+    name: 'circularPattern', source: 'brep-operations/patternFns.ts#circularPatternBrep', kind: 'brep-op', engines: ['occt', 'smlib'], module: 'operations',
     geometryArgs: [0], reason: 'shape → Result(Shape3D)，brep-op',
     args: 'circularPattern(shape: Shape, axis: Vec3, count: number, angleStep?: number, center?: Vec3): Shape',
     params: ['shape', 'axis', 'count', 'angleStep', 'center'], formClass: 'A',
@@ -1970,7 +1970,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     naming: { kind: 'replicate', k: 0 },
   },
   {
-    name: 'gridPattern', source: 'brep-operations/patternFns.ts#gridPatternBrep', kind: 'brep-op', engines: ['occt'], module: 'operations',
+    name: 'gridPattern', source: 'brep-operations/patternFns.ts#gridPatternBrep', kind: 'brep-op', engines: ['occt', 'smlib'], module: 'operations',
     geometryArgs: [0], reason: 'shape → Result(Shape3D)，brep-op',
     args: 'gridPattern(shape: Shape, directionX: Vec3, directionY: Vec3, countX: number, countY: number, spacingX: number, spacingY: number): Shape',
     params: ['shape', 'directionX', 'directionY', 'countX', 'countY', 'spacingX', 'spacingY'], formClass: 'A',
@@ -2018,7 +2018,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     naming: { kind: 'replicate', k: 2 },
   },
   {
-    name: 'rectangularPattern', source: 'brep-operations/patternFns.ts#rectangularPatternBrep', kind: 'brep-op', engines: ['occt'], module: 'operations',
+    name: 'rectangularPattern', source: 'brep-operations/patternFns.ts#rectangularPatternBrep', kind: 'brep-op', engines: ['occt', 'smlib'], module: 'operations',
     geometryArgs: [0], reason: 'Shapeable<Shape3D> → Result<T>，brep-op',
     args: 'rectangularPattern(shape: Shape, options: RectangularPatternOptions): Shape',
     params: ['shape', 'options'], formClass: 'A',

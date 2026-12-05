@@ -88,7 +88,7 @@ export const twistExtrude = defineOp({
  */
 export const linearPattern = defineOp({
   brep: __own_linearPatternBrep,
-  name: 'linearPattern', naming: {"kind":"replicate","k":0}, engines: ["occt"], paramDims: {},
+  name: 'linearPattern', naming: {"kind":"replicate","k":0}, engines: ["occt","smlib"], paramDims: {},
 })
 
 /**
@@ -99,7 +99,7 @@ export const linearPattern = defineOp({
  */
 export const circularPattern = defineOp({
   brep: __own_circularPatternBrep,
-  name: 'circularPattern', naming: {"kind":"replicate","k":0}, engines: ["occt"], paramDims: {},
+  name: 'circularPattern', naming: {"kind":"replicate","k":0}, engines: ["occt","smlib"], paramDims: {},
 })
 
 /**
@@ -110,7 +110,7 @@ export const circularPattern = defineOp({
  */
 export const gridPattern = defineOp({
   brep: __own_gridPatternBrep,
-  name: 'gridPattern', naming: {"kind":"replicate","k":0}, engines: ["occt"], paramDims: {},
+  name: 'gridPattern', naming: {"kind":"replicate","k":0}, engines: ["occt","smlib"], paramDims: {},
 })
 
 /**
@@ -176,7 +176,7 @@ export const mirrorJoin = defineOp({
  */
 export const rectangularPattern = defineOp({
   brep: __own_rectangularPatternBrep,
-  name: 'rectangularPattern', naming: {"kind":"replicate","k":0}, engines: ["occt"], paramDims: {},
+  name: 'rectangularPattern', naming: {"kind":"replicate","k":0}, engines: ["occt","smlib"], paramDims: {},
 })
 
 /**
