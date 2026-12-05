@@ -1455,14 +1455,19 @@ export class DirectExecutor {
       }
     }
 
-    // 扫描全部 VariableDeclarator + FunctionDeclaration 名
+    // 扫描全部 VariableDeclarator + FunctionDeclaration 名。
+    // blockDeclared 单独记账：块内自身的声明（含遮蔽）不参与本机函数调用位的
+    // await 注入——块内 `const add = ...` 遮蔽顶层同名函数时，调用走块内值。
+    const blockDeclared = new Set<string>()
     const walk = (n: ASTNode): void => {
       if (!n || typeof n !== 'object') return
       if (n.type === 'VariableDeclarator' && n.id?.type === 'Identifier') {
         names.add(n.id.name)
+        blockDeclared.add(n.id.name)
       }
       if (n.type === 'FunctionDeclaration' && n.id?.type === 'Identifier') {
         names.add(n.id.name)
+        blockDeclared.add(n.id.name)
       }
       for (const k of Object.keys(n)) {
         if (k === 'loc' || k === 'start' || k === 'end' || k === 'range' || k === 'parent' || k === 'type') continue
@@ -1491,6 +1496,25 @@ export class DirectExecutor {
       // ① const/let x = ... → __ctx.x = ...（去关键字 + LHS 加 __ctx.）
       { re: /\b(?:const|let)\s+(\w+)\s*=/g, emit: (g) => `__ctx.${g[0]} =` },
     ]
+    // ①.5 本机函数调用位（2026-12-05）：块内调用**先于本块声明**的顶层本机函数
+    //     注入 await——`add(` → `await __ctx.add(`。修复前 ② 只提升名字不加
+    //     await，块内每次本机函数调用都漏 Promise（赋值位泄漏、裸语句静默丢弃、
+    //     嵌套调用污染算术）。fnParams 在变换循环里按源码序填充，此刻恰好是
+    //     "声明在本块之前"的函数全集；块内自身声明（blockDeclared，含遮蔽）与
+    //     命名空间名除外。调用位先于 ② 的自由引用提升：插入的 `__ctx.` 前缀与
+    //     函数名会被 ② 再次命中，由下方双前缀修正兜底；块内已显式 await 的调用
+    //     由双 await 修正兜底。嵌套函数体内同样注入（与 ③ 命名空间调用行为一致）
+    //     ——嵌套 sync 函数体内 await 是 SyntaxError，宁响勿默：静默 Promise 正是
+    //     本修复要消灭的缺陷。interp 后端 evalCall 原生 await（行为基准）。
+    const callFns = [...this.fnParams.keys()].filter(
+      (k) => !blockDeclared.has(k) && !nsNames.has(k),
+    )
+    if (callFns.length > 0) {
+      subs.push({
+        re: new RegExp(`(?<![.\\w])\\b(${callFns.join('|')})\\s*\\(`, 'g'),
+        emit: (g) => `await __ctx.${g[0]}(`,
+      })
+    }
     // ② 自由引用提升（与 hoistText 同逻辑，但含块内声明名；排除命名空间名）。
     //    合并为单趟交替替换：插入的 `__ctx.` 前缀不会让其它名字被二次匹配
     //    （`_`/`.` 都是词边界断点），与逐名顺序替换等价。
@@ -1521,6 +1545,9 @@ export class DirectExecutor {
     out = out.replace(/__ns\.__ns\./g, '__ns.')
     // await await __ns → await __ns（双重 await 修正：块内已有 await 的调用）
     out = out.replace(/await\s+await\s+__ns\./g, 'await __ns.')
+    // await await __ctx → await __ctx（双重 await 修正：块内已显式 await 的本机函数调用，
+    // ①.5 注入后 ② 再提升产生的双前缀已在上面归一，这里归一双 await）
+    out = out.replace(/await\s+await\s+__ctx\./g, 'await __ctx.')
     return out
   }
 

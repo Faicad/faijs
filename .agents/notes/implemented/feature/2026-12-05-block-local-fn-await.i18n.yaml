@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   npm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-05-block-local-fn-await.md
+2026-12-05-block-local-fn-await.md: ddbce677e28cec08adc9c4e1794d225ad644c29a
+2026-12-05-block-local-fn-await.zh.md: f98256ef56a2a201a795d5c6d4d7600ffe42ecce
