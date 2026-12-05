@@ -166,4 +166,16 @@ Without it, a hand-written outline has no junction constraints at all (`line`/`p
 | `.build()` | async, idempotent (calling it twice re-builds from the same shapes); empty builder → `E_SKETCH_BUILDER_EMPTY`; adding shapes after a build → `E_SKETCH_BUILDER_BUILT` |
 | Misuse | passing the builder to a geometry op → `E_SKETCH_BUILDER_UNBUILT: sketch builder has no geometry yet — call sk.build() first`; an unknown method name → `E_SKETCH_BUILDER_UNKNOWN`; a builder created but never built at end of run → `E_SKETCH_BUILDER_UNBUILT` **warning** (execution still succeeds) |
 | Statement visibility | write **one call per statement** (`sk.rect({...})`, `sk.circle({...})`, `let f = sk.build()`): each becomes a node (`callee=rect`, `receiver=sk`). A single chained statement `sk.rect(...).circle(...).build()` executes, but the metadata extractor only reports its first call — so `check` cannot see (or count) the rest |
-| `check` limits | member calls expose `callee`/`receiver` but **not** their argument values to `check`; dimension and required-field errors are raised at execution time by the same `shapes[]` validation |
+| `check` limits | `check` now validates the **builder path** (§6.1): unknown fields, missing positional arguments, alias conflicts, `close` chains, duplicate tags and handle references are all reported before execution. It still does **not** solve (no planegcs, no wasm, no face) and does **not** evaluate expressions: an argument that comes from a variable/expression marks that builder dynamic and is skipped rather than guessed. Object-form `cad.sketch({ shapes: [...] })` stays execution-time validated |
+| `sketch:` line | `faijs check` prints `  sketch: rect 60×40, circle r5 (hole), slot ?` after `plan:` — one entry per builder call in statement order, `?` when the arguments are dynamic |
+
+### 6.1 `check`-time validation
+
+`faijs check` runs `lang/check-sketch.ts` over the statements of every builder opened with `cad.beginSketch`:
+
+- **fields** — an unknown field fails with `E_SKETCHC_SHAPE_UNKNOWN_FIELD` plus a suggestion (`did you mean "height"`); the accepted set comes from `SHAPE_FIELDS` / `SHAPE_ALIASES`, i.e. the same declaration that normalizes at run time;
+- **arity and values** — the same `shapeFromArgs` + `normalizeShape` as execution, so `E_SKETCHC_SHAPE_BAD_PARAM` and `E_SKETCHC_ALIAS_CONFLICT` fire before the run;
+- **cross-shape** — the accumulated list is expanded incrementally with `expandShapes` (tags, `close` chains, handle references), so the statement that fails is the one just added;
+- **method names** — `sk.rectt(...)` → `E_SKETCH_BUILDER_UNKNOWN`.
+
+No solver, no wasm, no face: `check` stays a dry run that also works on a host without planegcs. An argument that comes from a variable or expression is reported as `kind ?` and left to execution — check never guesses a number.

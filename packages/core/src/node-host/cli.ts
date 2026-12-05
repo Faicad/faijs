@@ -282,6 +282,11 @@ export interface CliCheckResult {
    * `plan: rect×1, circle×4`（`dynamic` 条目打 `circle×?`）。
    */
   instances?: PlanInstance[]
+  /**
+   * A6：`check` 期数出的草图图元摘要，CLI 打成 `sketch: rect 60×40, circle r5 (hole)`。
+   * 参数含变量/表达式时条目打 `kind ?`。
+   */
+  sketch?: string[]
   /** Script-level summary when the script parsed successfully. */
   script?: {
     statements: number
@@ -448,6 +453,7 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
     errors,
     warnings: result.warnings,
     ...(result.instances !== undefined ? { instances: result.instances } : {}),
+    ...(result.sketch !== undefined ? { sketch: result.sketch } : {}),
     script: result.script,
   }
 }
@@ -1508,6 +1514,10 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
           .map((i) => `${i.kind}×${i.dynamic === true ? '?' : String(i.count ?? 0)}`)
           .join(', ')
         process.stdout.write(`  plan: ${plan}\n`)
+      }
+      // A6：草图摘要行（`rect 60×40, circle r5 (hole)`）——check 期就能对账"画了什么"。
+      if (result.sketch && result.sketch.length > 0) {
+        process.stdout.write(`  sketch: ${result.sketch.join(', ')}\n`)
       }
       // 警告不再静默（2026-12-04）：裸数字（缺单位）等只警告不阻断的判据，必须能被
       // 看见——`✓ OK` 却不打印警告，等于把「裸数字全部警告」这条口径白改了。

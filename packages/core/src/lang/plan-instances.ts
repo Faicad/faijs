@@ -23,6 +23,7 @@ import type { StmtId } from '../identity'
 import type { StatementSummary } from './statement-summary'
 import type { HostArg } from './host-arg'
 import { isHostRef } from './host-arg'
+import { shapeFromArgs } from '../sketch/shapes'
 
 /** 一个图元种类在本次脚本里的实例数（`check` 期能算出的部分）。 */
 export interface PlanInstance {
@@ -119,6 +120,41 @@ function foldEntry(entry: HostArg): Folded {
 }
 
 /**
+ * 把一条链式成员调用的实参装成图元条目（只装配字面量；含引用即放弃）。
+ *
+ * 位置参数与尾随选项对象交给 `shapeFromArgs`（与执行期同一张顺序表，唯一声明），
+ * 因此 `sk.rect(60, 40)` 与 `sk.rect({ w: 60, d: 40 })` 折叠出同一个条目。装配不起来
+ * （实参里有变量/表达式，或参数本身不合法）就返回 undefined——不猜，由 `check` 的草图
+ * 校验去报真正的错。
+ *
+ * @param line - the builder member-call statement summary.
+ * @param kind - shape kind (= method name).
+ * @returns the shape entry when every argument is a literal, otherwise undefined.
+ */
+function entryOfCall(line: StatementSummary, kind: string): HostArg | undefined {
+  const args: unknown[] = []
+  for (const p of line.positional) {
+    if (isHostRef(p)) return undefined
+    args.push(p)
+  }
+  const optionKeys = Object.keys(line.args ?? {})
+  if (optionKeys.length > 0) {
+    const opts: Record<string, unknown> = {}
+    for (const key of optionKeys) {
+      const value = line.args[key]
+      if (value === undefined || isHostRef(value)) return undefined
+      opts[key] = value
+    }
+    args.push(opts)
+  }
+  try {
+    return shapeFromArgs(kind as Parameters<typeof shapeFromArgs>[0], args) as unknown as HostArg
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * 从语句摘要数出草图实例（形状种类 → 个数）。
  *
  * 白名单：`callee==='sketch'` 的对象式调用、13 个 builder 成员调用（`receiver` 非空）。
@@ -158,10 +194,13 @@ export function planInstances(lines: readonly StatementSummary[]): PlanInstance[
 
     // ② 链式：sk.rect({ w, d })，按 receiver 归并到该 builder。
     if (line.receiver !== undefined && SKETCH_KINDS.has(line.callee)) {
-      const arg = line.positional[0]
-      const folded = arg === undefined
-        ? ({ kind: line.callee, dynamic: true } as Folded)
-        : foldEntry(arg)
+      // A1（2026-12-05）之后位置参数是主写法：`sk.rect(60, 40)` 的 `positional[0]` 是
+      // 数字而不是对象，直接 fold 会退化成 `?`。先用与执行期同一张顺序表
+      // (`shapeFromArgs`) 把实参装成条目，装配不了（含变量/表达式）才标 dynamic。
+      const entry = entryOfCall(line, line.callee)
+      const folded: Folded = entry === undefined
+        ? { kind: line.callee, dynamic: true }
+        : foldEntry(entry)
       // 方法名即种类（参数对象里的 kind 只是兜底），逐字以 callee 为准。
       const instance: PlanInstance = 'dynamic' in folded
         ? { shapeId: line.id, kind: line.callee, dynamic: true }

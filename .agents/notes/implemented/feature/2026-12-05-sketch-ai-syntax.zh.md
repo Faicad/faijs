@@ -1,6 +1,6 @@
 # Agent Note: 面向 AI 写码的草图语法 —— 位置参数、字段别名、游标画笔与句柄引用
 
-Status: proposed
+Status: implemented
 
 [English](2026-12-05-sketch-ai-syntax.md) | 中文
 
@@ -14,7 +14,7 @@ Status: proposed
 
 同一条路径上还有两处摩擦：约束按字符串 tag 引用（`{ kind: 'length', of: { tag: 'g0.0' } }`），派生几何的下标要作者自己维护；草图不能自己拉成实体，于是最常见的错法就是在未 build 的 builder 上调 `cad.extrude(sk, …)`（`E_SKETCH_BUILDER_UNBUILT`）。
 
-## Proposal
+## Decision
 
 六个语法糖项，全部降级到唯一一条既有 op 路径（`cad.sketch` → `expandShapes` → planegcs → `sketchFaces`）。不新增几何路径、不新增 canonical 类型、不出现第二套归一。
 
@@ -35,7 +35,7 @@ Status: proposed
 - **让 `extrude` 继续返回可链的对象，或加 `sk.solid()`。** 拒绝：终端返回 `Shape` 与 `cad.extrude` 一致，「builder 已出实体」才能是一句能解释清的状态。
 - **把句柄引用做成字符串 tag（`g0.c0`）。** 拒绝：tag 词汇属于派生几何（`g0.0`），在同一字符串空间里再开一套命名，tag 账本就没法读了。结构化可序列化对象还能被 `check` 看见。
 
-## Acceptance criteria
+## Testing
 
 - S1：`rect({width,height})` 与 `rect(60,40)` 展开逐字相等；别名冲突与位置缺位报出约定错误码；`beginSketch('XY')` / `beginSketch()` / `beginSketch({origin,normal})` / `beginSketch('XY',{as:'wire'})` 全通，而 `beginSketch('XY','wire')` 与 `{plane,origin}` 报 `E_SKETCH_BUILDER_BAD_ARGS`。
 - S2：四条 `line` 只加一条 `horizontal` 与一条 `length` 就能闭合、构出 2400 的面；作者手写同一对 `coincident` 求解为 redundant。
@@ -48,3 +48,14 @@ Status: proposed
 
 - 别名是按 kind 登记的：日后新增 kind 若没登记进 `SHAPE_ALIASES` / `SHAPE_POSITIONAL_FIELDS`，语法糖会静默缺失。两张表是唯一声明，`check` 的修法文案也从这里读，所以漏登记表现为「提示变差」而不是「几何变错」。
 - `rect` 的 `x`/`y` 别名表示**尺寸**而不是中心（与 width/depth 一族一致）；要写中心必须用 `at`，两者同时给出不同值会报 `E_SKETCHC_ALIAS_CONFLICT`，不会静默取一。
+
+## Consequences
+
+六项都落在同一条 op 路径上（`cad.sketch` → `expandShapes` → planegcs → `sketchFaces`），上面的验收案例即测试。实际改变与代价：
+
+- **tag 由 builder 分配，不再由自动编号器分配。** 句柄引用要在展开之前拿到 tag，所以 `cad.beginSketch` 给每条图元显式打 `g<N>`；编号与自动编号器在同一顺序下产出的完全一致，因此存量脚本与 `g0.0` 形态的派生 tag 不变。用户自己写 `tag` 优先，计数器跳过已占用的名字。两条图元同 tag 现在显式报 `E_SKETCHC_DUPLICATE_TAG`——此前这种歧义无人检查。
+- **图元方法的返回值是引用视图，不再是裸 builder。** 它代理 builder，所以 `sk.rect(60,40).circle(5)` 照旧链式，而 `let r = sk.rect(60,40)` 保住 `r.corner(0)`。代价是每条图元一个 Proxy（按 tag 缓存），以及一条要记住的规则：视图**是 builder**，`cad.extrude(view, …)` 仍报 `E_SKETCH_BUILDER_UNBUILT`，不会被当成几何。
+- **`check` 多了一个 `sketch` 阶段，能在过去静默的地方红。** 字段名、实参个数、别名冲突、`close` 链、重复 tag、引用都纳入校验且不碰求解器；可接受字段表（`SHAPE_FIELDS`）只服务诊断，运行期对未知键继续保持宽容（宿主会往这些对象上挂展示元数据）。实参来自变量的 builder 刻意跳过（摘要打 `kind ?`）——check 仍然不猜。
+- **`plan` 能数位置参数调用。** `sk.rect(60, 40)` 过去折成 `rect×?`（`positional[0]` 是数字），现在走 `shapeFromArgs`，与执行期同一张顺序表。
+- **角点定位的孔有一半在轮廓外。** `sk.circle(3, { at: r.corner(0), hole: true })` 实测是 `面积 + 4.5π` 而不是 `面积 − 9π`：`E_SKETCHC_SUBTRACT_NOT_CONTAINED` 只拦「完全在外」，部分越界仍不检查。设计文档原本的 S5-1 算术假设了完全包含，已在测试里改正；收紧包含判据会拒掉现在能跑的脚本，留作单独决定。
+- **线上手册开始教 builder。** 13 条按 kind 的示例 + 3 条全链金样例写在 `cad.sketch` 的 JSDoc 上——那是文档里唯一会自动进模型提示词的部分；`skill-docs-examples` 会盯着它们是否还在生成产物的 `## Sketch` 一节里。

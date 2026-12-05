@@ -31,6 +31,7 @@ import type { SecurityPolicy } from '../lang/security-scanner'
 import type { HostPorts, ExecutionMode } from './ports'
 import { clearOpEffects, formatNoEffectWarning, isNoEffect, takeOpEffects, type OpEffect } from '../api/internal/op-effect'
 import { dynamicCountWarning, planInstances, type PlanInstance } from '../lang/plan-instances'
+import { checkSketchStatements } from '../lang/check-sketch'
 import { clearUnbuiltSketchBuilders, takeUnbuiltSketchBuilders } from '../sketch/builder'
 import type { ExecutionStats, ExecutionFallbackReason } from './execution-stats'
 export type { ExecutionStats, ExecutionPath, ExecutionFallbackReason } from './execution-stats'
@@ -107,7 +108,7 @@ export interface CheckError {
    * `E_STATEMENT`, surfacing under `'parse'`. The member stays in the union
    * for type compatibility and is never emitted.
    */
-  stage: 'parse' | 'symbol' | 'reference' | 'keep' | 'security' | 'dimension'
+  stage: 'parse' | 'symbol' | 'reference' | 'keep' | 'security' | 'dimension' | 'sketch'
   message: string
   line?: number
   stmtId?: string
@@ -129,6 +130,11 @@ export interface CheckResult {
    * 只有能折叠出字面量数量时才给 `count`；变量来的数量标 `dynamic:true` 且不填 count。
    */
   instances?: PlanInstance[]
+  /**
+   * A6：`check` 期数出的草图图元摘要（`rect 60×40`、`circle r5 (hole)`），CLI 打成
+   * `sketch: …`。参数含变量/表达式时打 `kind ?`（不猜数字）。
+   */
+  sketch?: string[]
   /** Structured context for AI self-correction. */
   script?: {
     statements: number
@@ -2905,11 +2911,21 @@ export class CadRuntime {
         const line = meta.lines.find((l) => l.id === inst.shapeId)?.line ?? 0
         warnings.push(dynamicCountWarning(line))
       }
+      // A6：草图字段级 + 展开级校验（纯函数，不求解、不加载 wasm）。错在 check 期就红，
+      // 而不是等执行期报「缺字段」——那条消息从不点出作者写了什么。
+      const sketchCheck = checkSketchStatements(meta.lines)
+      const sketchErrors: CheckError[] = sketchCheck.issues.map((issue) => ({
+        stage: 'sketch',
+        message: issue.message,
+        ...(issue.line !== undefined ? { line: issue.line } : {}),
+        ...(issue.stmtId !== undefined ? { stmtId: issue.stmtId } : {}),
+      }))
       return {
-        ok: true,
-        errors: [],
+        ok: sketchErrors.length === 0,
+        errors: sketchErrors,
         warnings,
         ...(instances.length > 0 ? { instances } : {}),
+        ...(sketchCheck.shapes.length > 0 ? { sketch: sketchCheck.shapes } : {}),
         script: {
           statements: meta.lines.length,
           callees: meta.lines.map((l) => l.callee),

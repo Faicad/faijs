@@ -199,6 +199,10 @@ async function resolveSolver(): Promise<SketchSolver> {
  * `E_MESH_UNSUPPORTED`. Sketch APIs never get a mesh path — industry
  * precedent (CadQuery, FreeCAD) solves sketches onto exact BREP edges.
  *
+ * 推荐写法：链式 `cad.beginSketch(...)`（图元方法**一条语句一次调用**，顺序即轮廓顺序；
+ * 位置参数、字段别名、游标画笔、`hole:true`、句柄引用、终端 `.extrude()` 都在这条路上）。
+ * 下面的例子就是模型该照着写的样子。
+ *
  * @group 创建
  * @inputs 0
  * @async true
@@ -224,6 +228,71 @@ async function resolveSolver(): Promise<SketchSolver> {
  *   geoms: [{ tag:'bottom', kind:'line', x1:0, y1:0, x2:80, y2:3 }],
  *   constraints: [{ kind:'horizontal', of: { tag:'bottom' } }, { kind:'length', of: { tag:'bottom' }, value: 80 }],
  * })
+ * @example
+ * // rect — 位置参数 w, d（= { w: 60, d: 40 }；别名 width/height 也认）
+ * const sk = cad.beginSketch('XY')
+ * sk.rect(60, 40)
+ * const plate = sk.build()
+ * @example
+ * // roundedRect — w, d, r
+ * sk.roundedRect(60, 40, 4)                     // 四角 R4
+ * @example
+ * // circle — r，at 是圆心
+ * sk.circle(5)                                  // 圆心 (0,0)
+ * sk.circle(5, { at: [20, 0] })                 // 圆心 (20,0)
+ * sk.circle(3, { hole: true })                  // 孔（= mode: 's'）
+ * @example
+ * // ellipse — rx, ry
+ * sk.ellipse(12, 6)
+ * @example
+ * // polygon — 边数 n, 外接圆半径 r（n=6 时顶点朝 +x）
+ * sk.polygon(6, 10)
+ * @example
+ * // slot — 直边长度 w, 槽宽 d（两端半圆）
+ * sk.slot(20, 5)
+ * @example
+ * // trapezoid — 下底 w, 高 h, 左下底角 a1（度）
+ * sk.trapezoid(60, 30, 15)
+ * @example
+ * // line — 两点
+ * sk.line([0, 0], [60, 0])
+ * @example
+ * // polyline — 折线顶点表（相邻段自动接上）
+ * sk.polyline([[0, 0], [60, 0], [60, 40]])
+ * @example
+ * // arc — 圆心 cx, cy, 半径 r, 起始角 a0, 终止角 a1（度，逆时针）
+ * sk.arc(0, 0, 10, 0, 90)                       // 四分之一圆
+ * @example
+ * // bspline — 控制点表（缺省 3 次）
+ * sk.bspline([[0, 0], [20, 10], [40, -10], [60, 0]])
+ * @example
+ * // point — 单个点（参与约束、不进轮廓）
+ * sk.point(10, 10)
+ * @example
+ * // close — 收口紧邻的画笔链（缺省回到链首；也可 close('g0')）
+ * sk.moveTo(0, 0)
+ * sk.lineTo(60, 0)
+ * sk.lineTo(60, 40)
+ * sk.close()
+ * @example
+ * // 金样例①：板件带孔，一次出实体
+ * const sk = cad.beginSketch('XY')
+ * sk.rect(60, 40)
+ * sk.circle(5, { hole: true })
+ * const plate = sk.extrude(10)
+ * @example
+ * // 金样例②：长圆槽按位置表阵列（sites 是绝对坐标）
+ * const sk = cad.beginSketch('XY')
+ * sk.rect(80, 40)
+ * sk.slot(12, 6, { sites: [[-20, 0], [20, 0]], hole: true })
+ * const plate = sk.build()
+ * @example
+ * // 金样例③：草图当扫掠脊柱（as:'wire' 出外环，不能再 extrude）
+ * const spine = cad.beginSketch('XZ', { as: 'wire' })
+ * spine.moveTo(0, 0)
+ * spine.lineTo(80, 0)
+ * const path = spine.build()
+ * const tube = cad.sweep(section, path)
  */
 export const sketch = defineOp({
   name: SKETCH_OP_NAME,

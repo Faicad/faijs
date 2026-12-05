@@ -1,6 +1,0 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
-#   npm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-12-05-sketch-ai-syntax.md
-2026-12-05-sketch-ai-syntax.md: 5617d1cd0352df3557cbb75847b2c7e32fd2c21e
-2026-12-05-sketch-ai-syntax.zh.md: 1aedf3bf33128bbbf9d6e2e0b46e3a508c04d52c

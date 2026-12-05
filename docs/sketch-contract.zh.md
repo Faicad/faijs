@@ -166,4 +166,16 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 | `.build()` | async、幂等（调两次按同一批图元再构一次）；空 builder → `E_SKETCH_BUILDER_EMPTY`；build 之后再添图元 → `E_SKETCH_BUILDER_BUILT` |
 | 误用 | builder 直接喂几何 op → `E_SKETCH_BUILDER_UNBUILT: sketch builder has no geometry yet — call sk.build() first`；未知方法名 → `E_SKETCH_BUILDER_UNKNOWN`；开了 builder 到执行结束都没 build → `E_SKETCH_BUILDER_UNBUILT` **警告**（执行仍成功） |
 | 语句可见性 | **一条语句一次调用**（`sk.rect({...})`、`sk.circle({...})`、`let f = sk.build()`）：每条都是可命名节点（`callee=rect`、`receiver=sk`）。整链写成一条语句 `sk.rect(...).circle(...).build()` 也能执行，但元数据只报第一个调用——`check` 看不到（也数不到）后面的 |
-| `check` 边界 | 成员调用对 `check` 只暴露 `callee`/`receiver`，**看不到参数值**；量纲与必填错仍是执行期由同一份 `shapes[]` 校验报出 |
+| `check` 边界 | `check` 现在**校验链式 builder 这条路径**（§6.1）：未知字段、位置参数缺位、别名冲突、`close` 链、重复 tag、句柄引用都在执行前报出。它仍然**不求解**（不加载 planegcs / wasm、不构面）、**不求值**：实参来自变量/表达式时整个 builder 标 dynamic 并跳过，不猜数字。对象式 `cad.sketch({ shapes: [...] })` 仍由执行期同一份 `shapes[]` 校验 |
+| `sketch:` 行 | `faijs check` 在 `plan:` 之后多打一行 `  sketch: rect 60×40, circle r5 (hole), slot ?`——每条 builder 调用一条，按语句顺序；实参动态时打 `?` |
+
+### 6.1 `check` 期校验
+
+`faijs check` 对每个 `cad.beginSketch` 打开的 builder 跑一遍 `lang/check-sketch.ts`：
+
+- **字段**——未知字段报 `E_SKETCHC_SHAPE_UNKNOWN_FIELD` 并给修法（`did you mean "height"`）；可接受集合来自 `SHAPE_FIELDS` / `SHAPE_ALIASES`，即运行期归一用的同一份声明；
+- **实参个数与取值**——与执行期同一套 `shapeFromArgs` + `normalizeShape`，所以 `E_SKETCHC_SHAPE_BAD_PARAM`、`E_SKETCHC_ALIAS_CONFLICT` 在跑之前就红；
+- **跨图元**——累积清单交给 `expandShapes` 增量展开（tag、`close` 链、句柄引用），因此报错语句就是刚加的那一条；
+- **方法名**——`sk.rectt(...)` → `E_SKETCH_BUILDER_UNKNOWN`。
+
+不求解、不加载 wasm、不构面：`check` 仍是 dryRun，在没有 planegcs 的宿主上也能跑。实参来自变量或表达式时摘要打 `kind ?`、留给执行期——check 从不猜数字。

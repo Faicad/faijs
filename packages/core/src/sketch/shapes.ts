@@ -220,6 +220,66 @@ function maxTagNumber(tags: Iterable<string | undefined>): number {
  * @param shapes - 当前草稿里的全部形状（含 auto 分配过的名字）。
  * @returns 未被占用的 `g<N>`。
  */
+/**
+ * 每个 kind 的**canonical 字段**全集（不含别名与公共字段）——只服务 `check` 的
+ * 「未知字段 + 修法」诊断（见 `lang/check-sketch.ts`）。
+ *
+ * 运行时**故意不校验未知字段**：宿主会往形状对象上挂展示用元数据，收紧会误伤。
+ * 这张表因此只用于诊断文案；漏写一个字段的后果是「该字段被报成未知」，不会改变几何。
+ */
+export const SHAPE_FIELDS: Readonly<Partial<Record<SketchShape['kind'], readonly string[]>>> = {
+  rect: ['w', 'd', 'cx', 'cy'],
+  roundedRect: ['w', 'd', 'r', 'cx', 'cy'],
+  circle: ['r', 'cx', 'cy'],
+  ellipse: ['rx', 'ry', 'cx', 'cy', 'angle'],
+  polygon: ['n', 'r', 'cx', 'cy', 'angle'],
+  slot: ['w', 'd', 'cx', 'cy', 'angle'],
+  trapezoid: ['w', 'h', 'a1', 'a2', 'cx', 'cy', 'angle'],
+  line: ['from', 'to'],
+  polyline: ['pts'],
+  arc: ['cx', 'cy', 'r', 'a0', 'a1', 'ccw'],
+  bspline: ['pts', 'degree'],
+  point: ['x', 'y'],
+  close: ['ref'],
+}
+
+/** 所有 kind 共有的可选字段（`at` / `hole` 是归一前形态，归一后消失）。 */
+export const SHAPE_COMMON_FIELDS = [
+  'tag', 'mode', 'construction', 'pattern', 'sites', 'overrides', 'at', 'hole',
+] as const
+
+/**
+ * 某个 kind 能接受的全部字段名（canonical + 别名 + 公共字段），按字母序。
+ *
+ * @param kind - the semantic shape kind.
+ * @returns every accepted field name (for diagnostics only).
+ */
+export function acceptedShapeFields(kind: SketchShape['kind']): readonly string[] {
+  const names = new Set<string>([
+    ...(SHAPE_FIELDS[kind] ?? []),
+    ...Object.keys(SHAPE_ALIASES[kind] ?? {}),
+    ...SHAPE_COMMON_FIELDS,
+  ])
+  return [...names].sort()
+}
+
+/**
+ * 形状 tag 的派生规则：`<tag>.<k>`。
+ *
+ * @param tag - the shape tag.
+ * @param index - derived geometry index within the shape.
+ * @returns the derived geometry tag.
+ */
+export function derivedTag(tag: string, index: number): string {
+  return `${tag}.${index}`
+}
+
+/**
+ * 给一个新形状分配名字：`g<N>`，N = 既有最大编号 + 1（不复用已删除的编号）。
+ *
+ * @param shapes - 当前草稿里的全部形状（含 auto 分配过的名字）。
+ * @returns 未被占用的 `g<N>`。
+ */
 export function nextShapeTag(shapes: readonly SketchShape[]): string {
   const used = new Set<string>()
   for (const s of shapes) {
@@ -228,11 +288,6 @@ export function nextShapeTag(shapes: readonly SketchShape[]): string {
   let next = maxTagNumber(used) + 1
   while (used.has(`g${next}`)) next++
   return `g${next}`
-}
-
-/** 罐头形状的派生 geom tag：`<形状名>.<下标>`。 */
-function derivedTag(shapeTag: string, index: number): string {
-  return `${shapeTag}.${index}`
 }
 
 // ────────────────────────────────────────────────────────────────────────────
