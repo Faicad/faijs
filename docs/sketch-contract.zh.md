@@ -179,3 +179,5 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 - **方法名**——`sk.rectt(...)` → `E_SKETCH_BUILDER_UNKNOWN`。
 
 不求解、不加载 wasm、不构面：`check` 仍是 dryRun，在没有 planegcs 的宿主上也能跑。实参来自变量或表达式时摘要打 `kind ?`、留给执行期——check 从不猜数字。
+
+**动态实参按字段处理，不按整条图元**（`lang/static-args.ts`）：只有定位是引用（`{ at: r.corner(2) }`）时，字面量字段照常校验、摘要照常保留——`circle r5 (hole)` 而不是 `circle ?`，`plan` 也仍计 1 个。只有位置参数本身是引用，或 `sites` / `pattern`（决定个数的字段）是引用，整条才算不可静态理解。必填字段恰好是变量时只降级那一位：`rect({ w: 60, d: depth })` 打 `rect 60×?` 并通过。

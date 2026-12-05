@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-05-sketch-ai-syntax.md
-2026-12-05-sketch-ai-syntax.md: c0f7c9f80a3ea6eab472fea9a282544c8db83891
-2026-12-05-sketch-ai-syntax.zh.md: 5e710ab289447df1fc7b623ecfa6bba48c17c945
+2026-12-05-sketch-ai-syntax.md: 5fe324c567b7f216b07ce6e15c5adbb1b266b64c
+2026-12-05-sketch-ai-syntax.zh.md: 0c4a057d49db8b42a850fde087de18b860f5529b

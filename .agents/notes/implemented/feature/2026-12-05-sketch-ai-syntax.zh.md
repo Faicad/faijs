@@ -55,7 +55,7 @@ Status: implemented
 
 - **tag 由 builder 分配，不再由自动编号器分配。** 句柄引用要在展开之前拿到 tag，所以 `cad.beginSketch` 给每条图元显式打 `g<N>`；编号与自动编号器在同一顺序下产出的完全一致，因此存量脚本与 `g0.0` 形态的派生 tag 不变。用户自己写 `tag` 优先，计数器跳过已占用的名字。两条图元同 tag 现在显式报 `E_SKETCHC_DUPLICATE_TAG`——此前这种歧义无人检查。
 - **图元方法的返回值是引用视图，不再是裸 builder。** 它代理 builder，所以 `sk.rect(60,40).circle(5)` 照旧链式，而 `let r = sk.rect(60,40)` 保住 `r.corner(0)`。代价是每条图元一个 Proxy（按 tag 缓存），以及一条要记住的规则：视图**是 builder**，`cad.extrude(view, …)` 仍报 `E_SKETCH_BUILDER_UNBUILT`，不会被当成几何。
-- **`check` 多了一个 `sketch` 阶段，能在过去静默的地方红。** 字段名、实参个数、别名冲突、`close` 链、重复 tag、引用都纳入校验且不碰求解器；可接受字段表（`SHAPE_FIELDS`）只服务诊断，运行期对未知键继续保持宽容（宿主会往这些对象上挂展示元数据）。实参来自变量的 builder 刻意跳过（摘要打 `kind ?`）——check 仍然不猜。
+- **`check` 多了一个 `sketch` 阶段，能在过去静默的地方红。** 字段名、实参个数、别名冲突、`close` 链、重复 tag、引用都纳入校验且不碰求解器；可接受字段表（`SHAPE_FIELDS`）只服务诊断，运行期对未知键继续保持宽容（宿主会往这些对象上挂展示元数据）。实参来自变量的 builder 刻意跳过（摘要打 `kind ?`）——check 仍然不猜；引用是**按字段**摘的，所以 `{ at: r.corner(2) }` 里的 `r` 照样校验、`plan` 照样数 1 个，只有位置参数本身或 `sites` / `pattern` 是引用时整条才不可静态理解。
 - **`plan` 能数位置参数调用。** `sk.rect(60, 40)` 过去折成 `rect×?`（`positional[0]` 是数字），现在走 `shapeFromArgs`，与执行期同一张顺序表。
 - **角点定位的孔有一半在轮廓外。** `sk.circle(3, { at: r.corner(0), hole: true })` 实测是 `面积 + 4.5π` 而不是 `面积 − 9π`：`E_SKETCHC_SUBTRACT_NOT_CONTAINED` 只拦「完全在外」，部分越界仍不检查。设计文档原本的 S5-1 算术假设了完全包含，已在测试里改正；收紧包含判据会拒掉现在能跑的脚本，留作单独决定。
 - **线上手册开始教 builder。** 13 条按 kind 的示例 + 3 条全链金样例写在 `cad.sketch` 的 JSDoc 上——那是文档里唯一会自动进模型提示词的部分；`skill-docs-examples` 会盯着它们是否还在生成产物的 `## Sketch` 一节里。

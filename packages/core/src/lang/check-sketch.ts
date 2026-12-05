@@ -19,8 +19,7 @@
  */
 
 import type { StatementSummary } from './statement-summary'
-import type { HostArg } from './host-arg'
-import { isHostRef } from './host-arg'
+import { staticArgsOf } from './static-args'
 import {
   acceptedShapeFields,
   expandShapes,
@@ -63,59 +62,6 @@ const BUILDER_HANDLE_METHODS: ReadonlySet<string> = new Set([
   'corner', 'edge', 'center', 'radius', 'start', 'end', 'mid', 'vertex',
 ])
 
-/** 「值不可静态折叠」的哨兵（参数里有变量/表达式/嵌套调用）。 */
-const DYNAMIC = Symbol('dynamic')
-
-/**
- * 把 `HostArg` 递归还原成字面量；任一位置是引用就返回 {@link DYNAMIC}。
- *
- * @param arg - host-visible argument value.
- * @returns the literal value, or the DYNAMIC sentinel.
- */
-function literalOf(arg: HostArg | undefined): unknown {
-  if (arg === undefined) return undefined
-  if (isHostRef(arg)) return DYNAMIC
-  if (Array.isArray(arg)) {
-    const out: unknown[] = []
-    for (const v of arg) {
-      const lit = literalOf(v as HostArg)
-      if (lit === DYNAMIC) return DYNAMIC
-      out.push(lit)
-    }
-    return out
-  }
-  if (typeof arg === 'object' && arg !== null) {
-    const out: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(arg as Record<string, HostArg>)) {
-      const lit = literalOf(v)
-      if (lit === DYNAMIC) return DYNAMIC
-      out[k] = lit
-    }
-    return out
-  }
-  return arg
-}
-
-/** 把一个成员调用语句的实参还原成 `shapeFromArgs` 要的实参序列（动态则 undefined）。 */
-function callArgsOf(line: StatementSummary): unknown[] | undefined {
-  const args: unknown[] = []
-  for (const p of line.positional) {
-    const lit = literalOf(p)
-    if (lit === DYNAMIC) return undefined
-    args.push(lit)
-  }
-  const optionKeys = Object.keys(line.args ?? {})
-  if (optionKeys.length > 0) {
-    const opts: Record<string, unknown> = {}
-    for (const key of optionKeys) {
-      const lit = literalOf(line.args[key])
-      if (lit === DYNAMIC) return undefined
-      opts[key] = lit
-    }
-    args.push(opts)
-  }
-  return args
-}
 
 /**
  * Damerau-Levenshtein 距离（相邻换位算 1，只用于「你是不是想写 X」，输入都很短）。
@@ -163,8 +109,9 @@ function unknownFieldMessage(kind: string, field: string): string {
   )
 }
 
-/** 数字格式化（摘要用）：整数字面量不带小数点。 */
-function num(n: number): string {
+/** 数字格式化（摘要用）：整数字面量不带小数点；缺值（字段是变量）打 `?`。 */
+function num(n: number | undefined): string {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '?'
   return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(4)))
 }
 
@@ -205,7 +152,9 @@ function describeShape(shape: SketchShape): string {
  * - 全部字面量 → 逐条 `shapeFromArgs` + `normalizeShape`（字段级），再把累积清单交给
  *   `expandShapes`（跨图元：tag 重复、`close` 链、句柄引用）——**增量**展开，出错语句
  *   就是刚加的那一条，行号因此准确；
- * - 任一图元含变量/表达式 → 该 builder 只做字段级校验（数量与坐标都可能变，不猜）；
+ * - 只有个别字段是变量/引用（`{ at: r.corner(2) }`）→ 字段级校验照做（摘掉那几个字段），
+ *   但不再做跨图元展开，摘要也不丢已知尺寸（`circle r5 (hole)` 而不是 `circle ?`）；
+ * - 位置参数本身是引用 → 整条标 `kind ?`，只记摘要不校验（不猜）；
  * - `receiver` 指向的变量不是 `beginSketch` 的产物 → 一律不看（别的对象的 `circle(...)`）。
  *
  * @param lines - statement summaries from metadata extraction (statement order).
@@ -247,10 +196,10 @@ export function checkSketchStatements(lines: readonly StatementSummary[]): Sketc
       continue
     }
 
-    const args = callArgsOf(line)
+    const { args, dynamicFields, opaque } = staticArgsOf(line)
     const kind = line.callee as SketchShape['kind']
-    if (args === undefined) {
-      // 参数含变量/表达式：只记一条「算不出来」的摘要，跳过校验（不猜）。
+    if (opaque) {
+      // 位置参数本身是引用：个数与含义都可能变，只记「算不出来」的摘要（不猜）。
       bucket.dynamic = true
       shapes.push(`${line.callee} ?`)
       continue
@@ -260,6 +209,12 @@ export function checkSketchStatements(lines: readonly StatementSummary[]): Sketc
     try {
       entry = shapeFromArgs(kind, args)
     } catch (err) {
+      // 缺的字段恰好是动态的那个（`circle(r, { at: ref })` 之类）→ 不是错，是算不出来。
+      if (dynamicFields.length > 0) {
+        bucket.dynamic = true
+        shapes.push(`${line.callee} ?`)
+        continue
+      }
       issues.push({ message: errorMessage(err), line: line.line, stmtId: String(line.id) })
       continue
     }
@@ -286,6 +241,9 @@ export function checkSketchStatements(lines: readonly StatementSummary[]): Sketc
 
     bucket.shapes.push(shape)
     shapes.push(describeShape(shape))
+
+    // 有字段算不出来（`at: r.corner(2)`）→ 这条之后的跨图元关系不可信，停止增量展开。
+    if (dynamicFields.length > 0) bucket.dynamic = true
 
     // 增量展开：跨图元的错（重复 tag、close 无链、句柄引用越界）落在**这一条**上。
     if (!bucket.dynamic) {

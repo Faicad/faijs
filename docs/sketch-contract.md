@@ -179,3 +179,5 @@ Without it, a hand-written outline has no junction constraints at all (`line`/`p
 - **method names** — `sk.rectt(...)` → `E_SKETCH_BUILDER_UNKNOWN`.
 
 No solver, no wasm, no face: `check` stays a dry run that also works on a host without planegcs. An argument that comes from a variable or expression is reported as `kind ?` and left to execution — check never guesses a number.
+
+**Dynamic arguments are handled per field, not per shape** (`lang/static-args.ts`): a shape whose only reference is positional (`{ at: r.corner(2) }`) still gets its literal fields validated and its digest keeps them — `circle r5 (hole)`, not `circle ?` — and `plan` still counts it as one instance. Only a reference in a positional argument itself, or in `sites`/`pattern` (the fields that decide the count), makes the whole entry opaque. A field that is a variable and also *required* degrades only that slot: `rect({ w: 60, d: depth })` prints `rect 60×?` and passes.

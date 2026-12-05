@@ -111,8 +111,35 @@ describe('S6 check 期草图校验', () => {
     expect(stdout).toContain('sketch: rect ?')
   })
 
+  it('只有定位是引用时不丢已知尺寸：句柄引用写成 at，摘要仍报 r5，plan 数 1', async () => {
+    const file = scriptFile('handle-ref.fai.js', [
+      'let sk = cad.beginSketch("XY")',
+      'let r = sk.rect(60, 40)',
+      'sk.circle(5, { at: r.corner(2), hole: true })',
+      'sk.extrude(10)',
+    ])
+    const { code, stdout, stderr } = await runCheck(file)
+    expect(code).toBe(0)
+    expect(stderr).not.toContain('W_PATTERN_COUNT_DYNAMIC')
+    expect(stdout).toContain('sketch: rect 60×40, circle r5 (hole)')
+    expect(stdout).toContain('plan: rect×1, circle×1')
+  })
+
+  it('缺的那个字段恰好是变量时不算错，摘要只把那一位降级成 `?`', async () => {
+    const file = scriptFile('dynamic-field.fai.js', [
+      'let depth = 40',
+      'let sk = cad.beginSketch("XY")',
+      'sk.rect({ w: 60, d: depth })',
+      'let f = sk.build()',
+      'f.keep()',
+    ])
+    const { code, stdout } = await runCheck(file)
+    expect(code).toBe(0)
+    expect(stdout).toContain('sketch: rect 60×?')
+  })
+
   it('S6-3 校验不碰求解器：check-sketch 与 shapes 都不 import solver / 构面模块', () => {
-    for (const rel of ['src/lang/check-sketch.ts', 'src/sketch/shapes.ts']) {
+    for (const rel of ['src/lang/check-sketch.ts', 'src/lang/static-args.ts', 'src/sketch/shapes.ts']) {
       const text = readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf-8')
       const imports = text.split('\n').filter((l) => /^\s*import\b/.test(l)).join('\n')
       expect(imports, rel).not.toMatch(/solver-loader|planegcs|faces\.js|sketch\/op/)

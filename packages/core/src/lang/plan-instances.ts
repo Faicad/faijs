@@ -23,6 +23,7 @@ import type { StmtId } from '../identity'
 import type { StatementSummary } from './statement-summary'
 import type { HostArg } from './host-arg'
 import { isHostRef } from './host-arg'
+import { staticArgsOf } from './static-args'
 import { shapeFromArgs } from '../sketch/shapes'
 
 /** 一个图元种类在本次脚本里的实例数（`check` 期能算出的部分）。 */
@@ -120,33 +121,22 @@ function foldEntry(entry: HostArg): Folded {
 }
 
 /**
- * 把一条链式成员调用的实参装成图元条目（只装配字面量；含引用即放弃）。
+ * 把一条链式成员调用的实参装成图元条目（逐个字段折叠字面量）。
  *
  * 位置参数与尾随选项对象交给 `shapeFromArgs`（与执行期同一张顺序表，唯一声明），
- * 因此 `sk.rect(60, 40)` 与 `sk.rect({ w: 60, d: 40 })` 折叠出同一个条目。装配不起来
- * （实参里有变量/表达式，或参数本身不合法）就返回 undefined——不猜，由 `check` 的草图
- * 校验去报真正的错。
+ * 因此 `sk.rect(60, 40)` 与 `sk.rect({ w: 60, d: 40 })` 折叠出同一个条目。只有**决定个数**
+ * 的字段算不出来时才放弃：位置参数本身是引用，或 `sites` / `pattern` 是引用
+ * （`{ at: r.corner(2) }` 这种只影响位置的引用不影响个数，摘掉即可）。
+ * 装配不起来（参数本身不合法）也返回 undefined——不猜。
  *
  * @param line - the builder member-call statement summary.
  * @param kind - shape kind (= method name).
- * @returns the shape entry when every argument is a literal, otherwise undefined.
+ * @returns the shape entry when the count is statically known, otherwise undefined.
  */
 function entryOfCall(line: StatementSummary, kind: string): HostArg | undefined {
-  const args: unknown[] = []
-  for (const p of line.positional) {
-    if (isHostRef(p)) return undefined
-    args.push(p)
-  }
-  const optionKeys = Object.keys(line.args ?? {})
-  if (optionKeys.length > 0) {
-    const opts: Record<string, unknown> = {}
-    for (const key of optionKeys) {
-      const value = line.args[key]
-      if (value === undefined || isHostRef(value)) return undefined
-      opts[key] = value
-    }
-    args.push(opts)
-  }
+  const { args, dynamicFields, opaque } = staticArgsOf(line)
+  if (opaque) return undefined
+  if (dynamicFields.includes('sites') || dynamicFields.includes('pattern')) return undefined
   try {
     return shapeFromArgs(kind as Parameters<typeof shapeFromArgs>[0], args) as unknown as HostArg
   } catch {
