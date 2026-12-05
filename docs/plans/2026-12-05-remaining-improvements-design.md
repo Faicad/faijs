@@ -603,3 +603,5 @@ git push gitcode main --no-verify   # 先手动 tsc
 |:--|:--|:--|:--|:--|
 | P6 | `feat(cli)` 本源改进（本提交） | `npx vitest run test/node-host/cli-export-out.test.ts --maxWorkers=1`（6/6）、`test/node-host/cli.test.ts`（63 passed / 2 skipped） | 多终端默认只写最后一件，`Exported "part" -> a.stl` + `Ignored 2 terminal(s): base, ring`；`--part ring` 写出 ring（bb 12×12×10）；`--all-parts` 仍写 `a.stl_i_name.stl`；目录形式 `out\` 写 `out\base.stl` 等 | ① `--out out\` 目录形式无扩展名，**缺省 STL**（本文未规定取扩展名的来源）；② `exportLines` 打在 **stdout**（`infos` 仍走 stderr），本文只写「必须打印」未定流；③ 仓库 README 无 CLI 命令索引，`--part`/`--all-parts` 只更新了 `--help` |
 | （待填） | | | | |
+| P5 | `feat(roster)` 名册 volume/闭合性（本提交） | `npx vitest run test/node-host/measure-roster.test.ts --maxWorkers=1`（11/11）；`faijs-cli run p5-smoke.fai.js`（occt） | 实测逐字 `parts: base 60×40×10/8v/6f/12e/V=24000.00/W=ok`（与本文 P5-1 **完全一致**） | 无；新增用例 `单项内核查询抛错只丢该字段`（`getVolume` 抛错时 `V=` 整段省略，其余字段保留） |
+| （待填） | | | | |

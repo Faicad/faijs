@@ -11,13 +11,21 @@ import type { TerminalShape } from '../../src/lang/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 
-/** 桩内核：只回名册要读的那五个数。 */
-function stubKernel(box: { xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number }): BrepEngineApi {
+/** 桩内核：只回名册要读的那几个数（P5 起多问 volume / isValid）。 */
+function stubKernel(
+  box: { xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number },
+  extra: { volume?: number; valid?: boolean; solid?: boolean; shapeType?: string } = {},
+): BrepEngineApi {
   return {
     getBoundingBox: () => box,
     subShapeCount: (_h: BrepHandle, type: string) => ({ vertex: 8, edge: 12, face: 6 })[type] ?? 0,
-    isSolid: () => true,
-    shapeType: () => 'solid',
+    isSolid: () => extra.solid ?? true,
+    isValid: () => extra.valid ?? true,
+    getVolume: () => {
+      if (extra.volume === undefined) throw new Error('E_SHAPE_ID')
+      return extra.volume
+    },
+    shapeType: () => extra.shapeType ?? 'solid',
   } as unknown as BrepEngineApi
 }
 
@@ -39,6 +47,8 @@ describe('measureTerminals', () => {
       edgeCount: 12,
       solid: true,
       shapeType: 'solid',
+      valid: true,
+      watertight: true,
       source: 'brep',
     })
   })
@@ -94,5 +104,64 @@ describe('formatMeasurementRoster', () => {
 
   it('空名册给 (none)', () => {
     expect(formatMeasurementRoster([])).toBe('(none)')
+  })
+})
+
+describe('P5 名册补 volume / 闭合性', () => {
+  const box = { xmin: 0, ymin: 0, zmin: 0, xmax: 60, ymax: 40, zmax: 10 }
+
+  it('P5-1 BREP 实体：文本逐字 `base 60×40×10/8v/6f/12e/V=24000.00/W=ok`', () => {
+    const source: MeasurementSource = {
+      terminals: [{ id: 'base' } as TerminalShape],
+      outputs: new Map(),
+      brepSolids: new Map([['base', { solid: 1 as BrepHandle, kernel: stubKernel(box, { volume: 24000 }) }]]),
+    }
+    const [m] = measureTerminals(source)
+    expect(m?.volume).toBe(24000)
+    expect(m?.valid).toBe(true)
+    expect(m?.watertight).toBe(true)
+    expect(formatMeasurementRoster(measureTerminals(source))).toBe('base 60×40×10/8v/6f/12e/V=24000.00/W=ok')
+  })
+
+  it('P5-2 mesh 终端：文本只到 /Nv，不出现 f/e/V/W', () => {
+    const positions = new Float32Array([0, 0, 0, 10, 0, 0, 0, 4, 2])
+    const source: MeasurementSource = {
+      terminals: [{ id: 'm' } as TerminalShape],
+      outputs: new Map([['m', { positions }]]),
+    }
+    const line = formatMeasurementRoster(measureTerminals(source))
+    expect(line).toBe('m 10×4×2/3v')
+    expect(line).not.toMatch(/[fFeEVW]=/)
+  })
+
+  it('P5-3 compound 终端：volume 为各副本之和，W=no（isSolid=false）', () => {
+    const grid = { xmin: 0, ymin: 0, zmin: 0, xmax: 25, ymax: 25, zmax: 10 }
+    const source: MeasurementSource = {
+      terminals: [{ id: 'g' } as TerminalShape],
+      outputs: new Map(),
+      brepSolids: new Map([
+        ['g', { solid: 2 as BrepHandle, kernel: stubKernel(grid, { volume: 4000, solid: false, shapeType: 'compound' }) }],
+      ]),
+    }
+    const line = formatMeasurementRoster(measureTerminals(source))
+    expect(line).toContain('V=4000.00')
+    expect(line).toContain('W=no')
+  })
+
+  it('P5-4 空名册仍 (none)', () => {
+    expect(formatMeasurementRoster([])).toBe('(none)')
+  })
+
+  it('单项内核查询抛错只丢该字段（不整条降级）', () => {
+    const source: MeasurementSource = {
+      terminals: [{ id: 'p' } as TerminalShape],
+      outputs: new Map(),
+      // volume 查询抛错（stub 里 extra.volume 未给即抛）
+      brepSolids: new Map([['p', { solid: 3 as BrepHandle, kernel: stubKernel(box) }]]),
+    }
+    const [m] = measureTerminals(source)
+    expect(m?.source).toBe('brep')
+    expect(m?.volume).toBeUndefined()
+    expect(formatMeasurementRoster([m!])).toBe('p 60×40×10/8v/6f/12e/W=ok')
   })
 })

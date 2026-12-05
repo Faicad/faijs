@@ -32,6 +32,21 @@ export interface PartMeasurement {
   edgeCount?: number
   /** 是否实体（仅 BREP 终端有）。 */
   solid?: boolean
+  /**
+   * 体积（mm³，两位小数；仅 BREP 终端有）。内核 `getVolume` 对非实体（面/线）可能抛错，
+   * 取不到就不填——名册是摘要，缺一项字段远好过整条降级。
+   */
+  volume?: number
+  /** 内核 `isValid`（occt = BRepCheck；smlib = manifold 判定；仅 BREP 终端有）。 */
+  valid?: boolean
+  /**
+   * 是否闭合实体 = `kernel.isSolid(s) && kernel.isValid(s)`。
+   *
+   * **口径**：这是**内核判定**，不是「可加工」承诺，也不叫 `checkSolid`——
+   * occt 侧 `isValid` 走 BRepCheck、smlib 侧 `isValid === isSolid`（manifold），
+   * 两边都只是「内核认为这块拓扑自洽」。repair 之后的保证不在此列。
+   */
+  watertight?: boolean
   /** 内核中立类型名（仅 BREP 终端有，如 `solid` / `face`）。 */
   shapeType?: string
   /** 几何来源：`brep` 问内核，`mesh` 读 positions。 */
@@ -76,25 +91,41 @@ export function measureTerminals(source: MeasurementSource): PartMeasurement[] {
   return roster
 }
 
-/** BREP 终端的测量（内核直读；任一查询失败即返回 null 交给 mesh 兜底）。 */
+/** 逐项取内核判定的可选字段（单项抛错只丢该项，不让整条降级）。 */
+function probe<T>(read: () => T): T | undefined {
+  try {
+    return read()
+  } catch {
+    return undefined
+  }
+}
+
+/** BREP 终端的测量（内核直读；包围盒取不到即返回 null 交给 mesh 兜底）。 */
 function measureBrep(
   name: string,
   entry: { solid: BrepHandle; kernel: BrepEngineApi },
 ): PartMeasurement | null {
+  let box: { xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number }
   try {
-    const box = entry.kernel.getBoundingBox(entry.solid)
-    return {
-      name,
-      size: [round(box.xmax - box.xmin), round(box.ymax - box.ymin), round(box.zmax - box.zmin)],
-      vertexCount: entry.kernel.subShapeCount(entry.solid, 'vertex'),
-      faceCount: entry.kernel.subShapeCount(entry.solid, 'face'),
-      edgeCount: entry.kernel.subShapeCount(entry.solid, 'edge'),
-      solid: entry.kernel.isSolid(entry.solid),
-      shapeType: String(entry.kernel.shapeType(entry.solid)).toLowerCase(),
-      source: 'brep',
-    }
+    box = entry.kernel.getBoundingBox(entry.solid)
   } catch {
     return null
+  }
+  const solid = probe(() => entry.kernel.isSolid(entry.solid))
+  const valid = probe(() => entry.kernel.isValid(entry.solid))
+  const volumeRaw = probe(() => entry.kernel.getVolume(entry.solid))
+  return {
+    name,
+    size: [round(box.xmax - box.xmin), round(box.ymax - box.ymin), round(box.zmax - box.zmin)],
+    vertexCount: entry.kernel.subShapeCount(entry.solid, 'vertex'),
+    faceCount: entry.kernel.subShapeCount(entry.solid, 'face'),
+    edgeCount: entry.kernel.subShapeCount(entry.solid, 'edge'),
+    solid,
+    shapeType: String(entry.kernel.shapeType(entry.solid)).toLowerCase(),
+    ...(volumeRaw !== undefined && Number.isFinite(volumeRaw) ? { volume: round(volumeRaw) } : {}),
+    ...(valid !== undefined ? { valid } : {}),
+    ...(solid !== undefined && valid !== undefined ? { watertight: solid && valid } : {}),
+    source: 'brep',
   }
 }
 
@@ -128,9 +159,11 @@ function round(value: number): number {
 }
 
 /**
- * 名册 → 一行人类/模型可读的摘要（`base 60×40×10/8v, arm …`）。
+ * 名册 → 一行人类/模型可读的摘要（`base 60×40×10/8v/6f/12e/V=24000.00/W=ok, arm …`）。
  *
  * 格式稳定是刻意的：它会进 AI 上下文，而上下文格式稳定是提示词缓存命中的前提。
+ * 因此**只追加**：前缀 `name W×D×H/Nv` 不变，BREP 终端在尾部续 `/F f/E e/V=<mm³>/W=<ok|no>`
+ * （宿主与日志已有按前缀的解析，改顺序等于把它们全打断）。
  * 空名册给 `(none)`（与 weapp 的「（无）」同义，这里用 ASCII 以免控制台编码问题）。
  *
  * @param roster - 逐终端测量项。
@@ -138,5 +171,16 @@ function round(value: number): number {
  */
 export function formatMeasurementRoster(roster: readonly PartMeasurement[]): string {
   if (roster.length === 0) return '(none)'
-  return roster.map((m) => `${m.name} ${m.size.join('×')}/${m.vertexCount}v`).join(', ')
+  return roster.map(formatOne).join(', ')
+}
+
+/** 单个终端 → 摘要片段（只追加字段，见 {@link formatMeasurementRoster}）。 */
+function formatOne(m: PartMeasurement): string {
+  let text = `${m.name} ${m.size.join('×')}/${m.vertexCount}v`
+  if (m.source !== 'brep') return text
+  if (m.faceCount !== undefined) text += `/${m.faceCount}f`
+  if (m.edgeCount !== undefined) text += `/${m.edgeCount}e`
+  if (m.volume !== undefined) text += `/V=${m.volume.toFixed(2)}`
+  if (m.watertight !== undefined) text += `/W=${m.watertight ? 'ok' : 'no'}`
+  return text
 }
