@@ -114,6 +114,9 @@ describe('V-C8: boolean errors are op-named and explicit', () => {
         return { result: { h: 9 }, modified: [] }
       },
       subShapeHashes: () => [101],
+      // fuse 的缝面检测（face-evolution.ts grabFaces）会抓结果面做几何观察；
+      // 空面集让 generatedRoleValue 走"无面可观察"早退，命名机制对 fixture 静默。
+      getSubShapes: (): unknown[] => [],
       release: () => undefined,
       shapeType: (h: unknown) => (typeof h === 'object' && h !== null && (h as { wire?: boolean }).wire ? 'wire' : 'solid'),
       // fromBrep post-processing (STEP-side result shape) needs a meshable solid
