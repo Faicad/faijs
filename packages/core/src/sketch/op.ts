@@ -13,7 +13,7 @@ import type { Provenance } from '../topology/naming'
 import type { Shape } from '../mesh/types'
 import type { SketchConstraint, SketchGeom, SolveOutcome } from './canonical.js'
 import { sketchFaces } from './faces.js'
-import { expandShapes, type SketchShape } from './shapes.js'
+import { expandShapes, normalizeShape, type SketchShape } from './shapes.js'
 import { sketchDimSpec } from './dim-spec.js'
 import type { SketchSolver, ExternalFixedSeg } from './solver.js'
 import { setSketchSolverInitFn, initSketchSolver } from './solver-loader.js'
@@ -231,6 +231,9 @@ export const sketch = defineOp({
     assertSketchParams(params)
     const solver = await resolveSolver()
     const p = params as unknown as SketchParams
+    // 语法糖归一必须在**角度换算之前**：别名 `startAngle` / `endAngle` 只有在
+    // 变成 `a0` / `a1` 之后才会被 `SHAPE_ANGLE_KEYS` 认出来并换算成弧度。
+    if (p.shapes) p.shapes = p.shapes.map(normalizeShape)
     // Unit boundary: script-face angles arrive in degrees (angle base unit);
     // library internals work in radians. Mutates the caller's arrays — safe
     // because params are per-execution, never retained by the host.

@@ -20,7 +20,7 @@
 
 import type { Shape } from '../mesh/types'
 import type { SketchConstraint } from './canonical.js'
-import type { SketchShape } from './shapes.js'
+import { shapeFromArgs, type SketchShape } from './shapes.js'
 
 /** builder 可调的图元种类（与 `cad.sketch` 的 `shapes[].kind` 同一张表）。 */
 export const SKETCH_BUILDER_KINDS = [
@@ -52,7 +52,12 @@ export type SketchBuilder = {
   /** 追加一条约束（顺序即求解顺序，与 `cad.sketch` 的 `constraints` 同义）。 */
   constraint(c: SketchConstraint): SketchBuilder
 } & {
-  [K in SketchBuilderKind]: (params?: Record<string, unknown>) => SketchBuilder
+  /**
+   * 图元方法：**位置参数或对象**，两种写法等价（`rect(60, 40)` = `rect({ w: 60, d: 40 })`）。
+   * 位置参数顺序见 `shapes.ts#SHAPE_POSITIONAL_FIELDS`；字段别名（`width` → `w`）
+   * 与 `at: [x, y]`（→ `cx/cy`）在 `normalizeShape` 一处归一。
+   */
+  [K in SketchBuilderKind]: (...args: unknown[]) => SketchBuilder
 }
 
 /** 未 build 的 builder 计数（模块级；引擎在每次执行起点清空、收尾取走）。 */
@@ -117,18 +122,19 @@ export function createSketchBuilder(
 
   const api: Record<string, unknown> = {}
 
-  const pushShape = (method: string, kind: SketchBuilderKind, params?: Record<string, unknown>) => {
+  const pushShape = (method: string, kind: SketchBuilderKind, params: Record<string, unknown>) => {
     assertMutable(method)
     // **不改写 mode**：`sketch/shapes.ts` 的缺省语义是 `mode:'a'`（并入轮廓），
     // 闭合画笔链经 `.close()` 自然成外环。本文 §P2 初稿写「闭合图元默认 's'(subtract)、
     // 画笔默认 'c'(construction)」是错的——`'s'` 是**挖孔**，套在唯一外框上会直接
     // `E_SKETCHC_SUBTRACT_NOT_CONTAINED`（实测）。要用孔/构造线就显式传 `mode`。
-    shapes.push({ kind, ...(params ?? {}) } as unknown as SketchShape)
+    shapes.push(params as unknown as SketchShape)
     return builder
   }
 
   for (const kind of SKETCH_BUILDER_KINDS) {
-    api[kind] = (params?: Record<string, unknown>) => pushShape(kind, kind, params)
+    // 位置参数在这里装配（顺序表只在 `shapes.ts` 一处）：`sk.rect(60, 40)`。
+    api[kind] = (...args: unknown[]) => pushShape(kind, kind, shapeFromArgs(kind, args))
   }
 
   api.constraint = (c: SketchConstraint) => {

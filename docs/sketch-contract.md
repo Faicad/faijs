@@ -100,8 +100,7 @@ A shape entry may stand for **several instances** (design and the rejected alter
 
 Three hard rules: `pattern` and `sites` are **mutually exclusive**; both only attach to the 8 region shapes (never to pen shapes or `close` — a chain has no unique instance order); a `skip`ped instance number is **never reused** (dropping one instance must not rename the others).
 
-**Instance identity = the tag of that instance's first derived geom** (`m3.0`, `oil.4`) — no second separator.
-`ExpandedShapes.sites` is the only place downstream reads identity/position from; single-instance entries stay out of the table (their position is `cx/cy` already).
+**Instance identity = the tag of that instance's first derived geom** (`m3.0`, `oil.4`) — no second separator. `ExpandedShapes.sites` is the only place downstream reads identity/position from; single-instance entries stay out of the table (their position is `cx/cy` already).
 
 ---
 
@@ -148,7 +147,10 @@ The same open chain is therefore rejected by `cad.sketch` and accepted by `cad.s
 
 | Item | Rule |
 |---|---|
+| Entry arguments | `cad.beginSketch()` (plane `'XY'`), `cad.beginSketch('XY')`, `cad.beginSketch({ plane: 'XY', as: 'wire' })`, `cad.beginSketch({ origin: [0,0,90], normal: [0,1,0] })`. Exactly one positional argument (the plane); `as` stays in the options object. An object holding both `plane`/`as` and `origin`+`normal`, or a second argument next to a frame → `E_SKETCH_BUILDER_BAD_ARGS` |
 | Methods | `rect` / `roundedRect` / `circle` / `ellipse` / `polygon` / `slot` / `trapezoid` / `line` / `polyline` / `arc` / `bspline` / `point` / `close` / `constraint` / `build` — method name **is** `shapes[].kind`; params are that kind's object literal minus `kind` |
+| Positional params | `sk.rect(60, 40)` = `sk.rect({ w: 60, d: 40 })`. Order per kind: `rect`/`slot` `w,d`; `roundedRect` `w,d,r`; `circle` `r`; `ellipse` `rx,ry`; `polygon` `n,r`; `trapezoid` `w,h,a1`; `line` `from,to`; `polyline`/`bspline` `pts`; `arc` `cx,cy,r,a0,a1`; `point` `x,y`. A trailing object is options (`circle(5, { at: [10,10] })`); a missing positional → `E_SKETCHC_SHAPE_BAD_PARAM: rect.d is required (got 1 positional argument)` |
+| Field aliases | `width`/`x`/`xLen` → `w`, `depth`/`height`/`y`/`yLen` → `d` (rect/roundedRect/slot); `radius` → `r` (circle/arc); `radiusX`/`a` → `rx`, `radiusY`/`b` → `ry`; `sides` → `n`; `baseAngle` → `a1` (trapezoid); `startAngle`/`endAngle` → `a0`/`a1` (arc); `at: [x, y]` → `cx`/`cy`. Aliases are normalized once in `normalizeShape`; a main name and an alias holding different values → `E_SKETCHC_ALIAS_CONFLICT` |
 | `mode` | **not rewritten by the builder**: the sketch default `mode:'a'` (join the contour) applies. `'s'` is *subtract* (a hole) and must be asked for explicitly — an `'s'` shape outside any outer contour fails with `E_SKETCHC_SUBTRACT_NOT_CONTAINED` |
 | `pattern` / `sites` / `overrides` | live inside the shape's own params (no `.pattern()` method — it would invent "which one does this apply to" semantics) |
 | `.build()` | async, idempotent (calling it twice re-builds from the same shapes); empty builder → `E_SKETCH_BUILDER_EMPTY`; adding shapes after a build → `E_SKETCH_BUILDER_BUILT` |

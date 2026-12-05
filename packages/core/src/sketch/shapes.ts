@@ -417,6 +417,243 @@ function positive(value: number, what: string): number {
   return value
 }
 
+// ────────────────────────────────────────────────────────────────────────────
+// 脚本面语法糖：位置参数与字段别名（AI 写码，2026-12-05）
+// ────────────────────────────────────────────────────────────────────────────
+//
+// 一条规则：**归一一次，之后内部仍严格**。别名与位置参数属于「外部输入宽容」
+// 的那一层，落点只在 `expandShapes` 入口（`normalizeShape`）与 builder 的实参
+// 装配（`shapeFromArgs`）；`canonical.ts` 的联合类型、求解器、构面都不认识别名。
+//
+// 为什么值得做：模型的先验是 CadQuery / FreeCAD（`rect(w, h)`、`circle(r)`），
+// 写 `rect({ width: 60, height: 40 })` 在今日只会得到「w 不是正数」，一句话都
+// 不提示「你写的是 width」。宽容入口 + 名字归一，把这类错挡在语义之外。
+
+/**
+ * 位置参数顺序表：`kind` → 主字段的书写顺序。
+ *
+ * `sk.rect(60, 40)` 的 60 是 `w`、40 是 `d`；`sk.circle(5)` 的 5 是 `r`。
+ * 表只写**必填**字段，可选字段（`cx`/`cy`/`angle`/`ccw`/`degree`）一律走对象。
+ *
+ * @remarks
+ * 这张表是**唯一**的位置参数声明：`builder.ts` 从这里读，不另抄一份顺序。
+ */
+export const SHAPE_POSITIONAL_FIELDS: Readonly<Partial<Record<SketchShape['kind'], readonly string[]>>> = {
+  rect: ['w', 'd'],
+  roundedRect: ['w', 'd', 'r'],
+  circle: ['r'],
+  ellipse: ['rx', 'ry'],
+  polygon: ['n', 'r'],
+  slot: ['w', 'd'],
+  trapezoid: ['w', 'h', 'a1'],
+  line: ['from', 'to'],
+  polyline: ['pts'],
+  arc: ['cx', 'cy', 'r', 'a0', 'a1'],
+  bspline: ['pts'],
+  point: ['x', 'y'],
+  close: [],
+}
+
+/**
+ * 字段别名表：`kind` → 别名 → 主字段。只归一**名字**，不改语义、不改量纲。
+ *
+ * 别名取的是「同一个东西在别处叫什么」：`cad.box` 用 `width/depth`，
+ * CadQuery 用 `width/height`，脚本作者两套都会写。
+ */
+const SHAPE_ALIASES: Readonly<Partial<Record<SketchShape['kind'], Readonly<Record<string, string>>>>> = {
+  rect: { width: 'w', x: 'w', xLen: 'w', depth: 'd', height: 'd', y: 'd', yLen: 'd' },
+  roundedRect: { width: 'w', x: 'w', xLen: 'w', depth: 'd', height: 'd', y: 'd', yLen: 'd' },
+  slot: { width: 'w', x: 'w', xLen: 'w', depth: 'd', height: 'd', y: 'd', yLen: 'd' },
+  circle: { radius: 'r' },
+  ellipse: { radiusX: 'rx', a: 'rx', radiusY: 'ry', b: 'ry' },
+  polygon: { sides: 'n', radius: 'r' },
+  trapezoid: { width: 'w', height: 'h', baseAngle: 'a1' },
+  arc: { radius: 'r', startAngle: 'a0', endAngle: 'a1' },
+}
+
+/** 有中心点的形状：`at: [x, y]` 归一到 `cx` / `cy`（`point` 归一到 `x` / `y`）。 */
+const CENTERED_KINDS: ReadonlySet<SketchShape['kind']> = new Set<SketchShape['kind']>([
+  'rect', 'roundedRect', 'circle', 'ellipse', 'polygon', 'slot', 'trapezoid',
+])
+
+/** 普通记录（不是数组、不是 null）——位置参数的「选项对象」判定。 */
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+/** 值相等（数组逐元素；其余用 Object.is）。用于「主名与别名是不是同一个值」。 */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
+  }
+  return Object.is(a, b)
+}
+
+/** 报错文案里的值：字符串原样、对象 JSON、其余 String。 */
+function fmtValue(v: unknown): string {
+  if (typeof v === 'string') return `"${v}"`
+  if (v === undefined) return 'undefined'
+  if (typeof v === 'object') return JSON.stringify(v)
+  return String(v)
+}
+
+/**
+ * 同一个字段被两个名字（或同名两次）赋了不同的值 → 显式报错，不猜哪个对。
+ *
+ * @param kind - 形状 kind（文案用）。
+ * @param canonical - 主字段名。
+ * @param alias - 另一个名字（与 canonical 相同表示同名重复给出）。
+ * @param a - 先给出的值。
+ * @param b - 后给出的值。
+ */
+function aliasConflict(
+  kind: string,
+  canonical: string,
+  alias: string,
+  a: unknown,
+  b: unknown,
+): never {
+  const names = canonical === alias
+    ? `"${canonical}" given twice`
+    : `"${canonical}" and "${alias}" name the same field`
+  throw new SketchShapeError(
+    'E_SKETCHC_ALIAS_CONFLICT',
+    `${kind}: ${names} but hold different values (${fmtValue(a)} vs ${fmtValue(b)}) — keep one name`,
+  )
+}
+
+/** 把 `key` 写进形状对象；同名重复且值不同即报 `E_SKETCHC_ALIAS_CONFLICT`。 */
+function setShapeField(
+  out: Record<string, unknown>,
+  key: string,
+  value: unknown,
+  kind: string,
+): void {
+  if (out[key] !== undefined && !sameValue(out[key], value)) {
+    aliasConflict(kind, key, key, out[key], value)
+  }
+  out[key] = value
+}
+
+/**
+ * 归一一条语义图元：别名 → 主字段，`at: [x, y]` → `cx`/`cy`。
+ *
+ * 只对**已知 kind** 生效；未知 kind 原样返回，由 `expandOne` 报
+ * `E_SKETCH_SHAPE_UNKNOWN`（错误归属不变）。
+ *
+ * @param input - 脚本面给的一条形状（`cad.sketch.shapes[]` 或 builder 攒下的条目）。
+ * @returns 只含主字段的新对象（不修改入参）。
+ * @throws SketchShapeError `E_SKETCHC_ALIAS_CONFLICT` / `E_SKETCHC_SHAPE_BAD_PARAM`。
+ */
+export function normalizeShape(input: unknown): SketchShape {
+  if (!isPlainRecord(input)) {
+    badParam(`sketch shape must be an object like { kind: "rect", w: 60, d: 40 } (got ${fmtValue(input)})`)
+  }
+  const kindRaw = input.kind
+  if (typeof kindRaw !== 'string' || !(SKETCH_SHAPE_KINDS as readonly string[]).includes(kindRaw)) {
+    return input as unknown as SketchShape
+  }
+  const kind = kindRaw as SketchShape['kind']
+  const out: Record<string, unknown> = { ...input }
+
+  const aliases = SHAPE_ALIASES[kind]
+  if (aliases) {
+    for (const [alias, canonical] of Object.entries(aliases)) {
+      if (out[alias] === undefined) continue
+      const value = out[alias]
+      if (out[canonical] !== undefined && !sameValue(out[canonical], value)) {
+        aliasConflict(kind, canonical, alias, out[canonical], value)
+      }
+      out[canonical] = value
+      delete out[alias]
+    }
+  }
+
+  if (out.at !== undefined) {
+    const at = out.at
+    if (kind === 'point') {
+      if (!Array.isArray(at) || at.length !== 2 || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) {
+        badParam(`point.at must be [x, y] in sketch coordinates (got ${fmtValue(at)})`)
+      }
+      if (out.x !== undefined && !sameValue(out.x, at[0])) aliasConflict(kind, 'x', 'at', out.x, at[0])
+      if (out.y !== undefined && !sameValue(out.y, at[1])) aliasConflict(kind, 'y', 'at', out.y, at[1])
+      out.x = at[0]
+      out.y = at[1]
+      delete out.at
+      return out as unknown as SketchShape
+    }
+    if (!CENTERED_KINDS.has(kind)) {
+      badParam(`${kind} has no centre — "at" applies to centred shapes only (rect/roundedRect/circle/ellipse/polygon/slot/trapezoid/point)`)
+    }
+    if (!Array.isArray(at) || at.length !== 2 || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) {
+      badParam(`${kind}.at must be [x, y] in sketch coordinates (got ${fmtValue(at)})`)
+    }
+    if (out.cx !== undefined && !sameValue(out.cx, at[0])) aliasConflict(kind, 'cx', 'at', out.cx, at[0])
+    if (out.cy !== undefined && !sameValue(out.cy, at[1])) aliasConflict(kind, 'cy', 'at', out.cy, at[1])
+    out.cx = at[0]
+    out.cy = at[1]
+    delete out.at
+  }
+  return out as unknown as SketchShape
+}
+
+/**
+ * 把 builder 的实参序列装成一条形状对象（位置参数 + 尾随选项对象）。
+ *
+ * 形态：`rect(60, 40)`、`circle(5, { at: [10, 10] })`、`rect({ width: 60, height: 40 })`。
+ * 首参是普通对象即按对象读；其余按 {@link SHAPE_POSITIONAL_FIELDS} 的顺序填；末尾的
+ * 普通对象并进选项（可写 `mode` / `construction` / `pattern` / `sites` / `tag`）。
+ *
+ * @param kind - 图元种类（builder 的方法名）。
+ * @param args - 脚本面传进来的实参（原样，未解释）。
+ * @returns 待交给 {@link normalizeShape} 的形状对象（已带 `kind`）。
+ * @throws SketchShapeError 位置参数超额 / 缺位 / 同名重复。
+ */
+export function shapeFromArgs(kind: SketchShape['kind'], args: readonly unknown[]): Record<string, unknown> {
+  const out: Record<string, unknown> = { kind }
+  const rest = [...args]
+
+  // 尾随的普通对象是选项（可多个，逐个并入）；`circle(5, { at })` 就是这条。
+  while (rest.length > 0 && isPlainRecord(rest[rest.length - 1])) {
+    const opts = rest.pop() as Record<string, unknown>
+    for (const [key, value] of Object.entries(opts)) {
+      if (key === 'kind') {
+        if (value !== kind) {
+          badParam(`${kind}() got kind ${fmtValue(value)} — a builder method only makes its own kind`)
+        }
+        continue
+      }
+      setShapeField(out, key, value, kind)
+    }
+  }
+
+  const order = SHAPE_POSITIONAL_FIELDS[kind] ?? []
+  if (rest.length > order.length) {
+    badParam(
+      `${kind} takes at most ${order.length} positional argument(s)` +
+        `${order.length > 0 ? ` (${order.join(', ')})` : ''}, got ${rest.length} — ` +
+        'pass the rest as a trailing object',
+    )
+  }
+  rest.forEach((value, i) => setShapeField(out, order[i]!, value, kind))
+
+  // 位置参数缺位：只在该写法确实用了位置参数（或干脆没给任何实参）时报，
+  // 对象写法缺字段仍由 `expandOne` 的 positive() 报「不是正数」。
+  const usedPositional = args.length === 0 || rest.length > 0
+  if (usedPositional) {
+    for (let i = 0; i < order.length; i++) {
+      const field = order[i]!
+      if (out[field] !== undefined) continue
+      const given = rest.length
+      badParam(
+        `${kind}.${field} is required (got ${given} positional argument${given === 1 ? '' : 's'}) — ` +
+          `write ${kind}(${order.join(', ')}) or ${kind}({ ${order.map((f) => `${f}: …`).join(', ')} })`,
+      )
+    }
+  }
+  return out
+}
+
 /**
  * 形状是否声明了"区域语义"（能当孔）。单条 line/arc/bspline/point 不构成区域：
  * 它们的孔身份（如果有）由闭合链的轮廓包含关系决定，不由形状本身声明。
@@ -1025,13 +1262,16 @@ function placeInstance(shape: SketchShape, inst: InstancePlan): SketchShape {
  * @throws SketchShapeError 参数非法 / 模式不支持 / close 无链。
  */
 export function expandShapes(shapes: readonly SketchShape[]): ExpandedShapes {
+  // 归一入口（唯一一处）：别名 → 主字段、`at` → `cx/cy`。之后本函数只认主字段，
+  // 下游（canonical / 求解 / 构面）永远见不到别名。
+  const list: SketchShape[] = shapes.map((s) => normalizeShape(s))
   // Pass A：把显式命名的 tag 全部登记，并算出自动编号的起点（与形状顺序无关，
   // 否则「后面的 g100」会让前面的自动编号撞车）。
   const usedTags = new Set<string>()
   // 实例清单先算一遍（Pass A 要知道每个条目会产出几个实例；主循环复用同一份）。
-  const plans = shapes.map((s) => (s.kind === 'close' ? undefined : planInstances(s)))
-  for (let index = 0; index < shapes.length; index++) {
-    const s = shapes[index]!
+  const plans = list.map((s) => (s.kind === 'close' ? undefined : planInstances(s)))
+  for (let index = 0; index < list.length; index++) {
+    const s = list[index]!
     const tag = 'tag' in s ? s.tag : undefined
     if (tag === undefined) continue
     usedTags.add(tag)
@@ -1059,8 +1299,8 @@ export function expandShapes(shapes: readonly SketchShape[]): ExpandedShapes {
   /** 每个 span 产出的几何（close 复核链首尾用）。 */
   const spanGeoms: SketchGeom[][] = []
 
-  for (let index = 0; index < shapes.length; index++) {
-    const shape = shapes[index]!
+  for (let index = 0; index < list.length; index++) {
+    const shape = list[index]!
     const start = geoms.length
 
     if (shape.kind !== 'close') {

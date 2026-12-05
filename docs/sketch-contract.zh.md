@@ -98,11 +98,9 @@
 | `sites` | 任意位置表：`[x, y][]`，绝对坐标，按表序 |
 | `overrides` | 逐实例例外（列表）：`{ index, skip?, angle? }`；`index` 只在本条目内有效，`angle` 是**追加**旋转 |
 
-三条硬规则：`pattern` 与 `sites` **互斥**；只挂在 8 个区域图元上（画笔图元与 `close` 不接受，链的实例序没有唯一解）；
-`skip` 后的实例序号**不回收**（跳过一个实例不许让后面的实例改名）。
+三条硬规则：`pattern` 与 `sites` **互斥**；只挂在 8 个区域图元上（画笔图元与 `close` 不接受，链的实例序没有唯一解）；`skip` 后的实例序号**不回收**（跳过一个实例不许让后面的实例改名）。
 
-**实例身份 = 该实例第一条派生 geom 的 tag**（`m3.0`、`oil.4`）—— 不另造分隔符。
-展开结果里的 `ExpandedShapes.sites` 是下游认身份/位置的唯一入口；单实例条目**不进表**（坐标从 `cx/cy` 直接读）。
+**实例身份 = 该实例第一条派生 geom 的 tag**（`m3.0`、`oil.4`）—— 不另造分隔符。展开结果里的 `ExpandedShapes.sites` 是下游认身份/位置的唯一入口；单实例条目**不进表**（坐标从 `cx/cy` 直接读）。
 
 ---
 
@@ -149,7 +147,10 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 
 | 项 | 规则 |
 |---|---|
+| 入口实参 | `cad.beginSketch()`（平面缺省 `'XY'`）、`cad.beginSketch('XY')`、`cad.beginSketch({ plane: 'XY', as: 'wire' })`、`cad.beginSketch({ origin: [0,0,90], normal: [0,1,0] })`。位置参数**只有一个**（平面）；`as` 仍走选项对象。同一字面量里既有 `plane`/`as` 又有 `origin`+`normal`、或框架之外再加第二个实参 → `E_SKETCH_BUILDER_BAD_ARGS` |
 | 方法 | `rect` / `roundedRect` / `circle` / `ellipse` / `polygon` / `slot` / `trapezoid` / `line` / `polyline` / `arc` / `bspline` / `point` / `close` / `constraint` / `build` —— 方法名**就是** `shapes[].kind`；参数是该 kind 的对象字面量去掉 `kind` |
+| 位置参数 | `sk.rect(60, 40)` = `sk.rect({ w: 60, d: 40 })`。各 kind 的顺序：`rect`/`slot` `w,d`；`roundedRect` `w,d,r`；`circle` `r`；`ellipse` `rx,ry`；`polygon` `n,r`；`trapezoid` `w,h,a1`；`line` `from,to`；`polyline`/`bspline` `pts`；`arc` `cx,cy,r,a0,a1`；`point` `x,y`。尾随的普通对象是选项（`circle(5, { at: [10,10] })`）；位置参数缺位 → `E_SKETCHC_SHAPE_BAD_PARAM: rect.d is required (got 1 positional argument)` |
+| 字段别名 | `width`/`x`/`xLen` → `w`、`depth`/`height`/`y`/`yLen` → `d`（rect/roundedRect/slot）；`radius` → `r`（circle/arc）；`radiusX`/`a` → `rx`、`radiusY`/`b` → `ry`；`sides` → `n`；`baseAngle` → `a1`（trapezoid）；`startAngle`/`endAngle` → `a0`/`a1`（arc）；`at: [x, y]` → `cx`/`cy`。别名只在 `normalizeShape` 一处归一；主名与别名数值不等 → `E_SKETCHC_ALIAS_CONFLICT` |
 | `mode` | **builder 不改写**：沿用草图缺省 `mode:'a'`（并入轮廓）。`'s'` 是**挖孔**，必须显式写；不在任何外轮廓内的 `'s'` 图元会以 `E_SKETCHC_SUBTRACT_NOT_CONTAINED` 失败 |
 | `pattern` / `sites` / `overrides` | 写在图元自己的参数里（不做 `.pattern()` 方法——那会引入「作用于哪一条」的隐式语义） |
 | `.build()` | async、幂等（调两次按同一批图元再构一次）；空 builder → `E_SKETCH_BUILDER_EMPTY`；build 之后再添图元 → `E_SKETCH_BUILDER_BUILT` |
