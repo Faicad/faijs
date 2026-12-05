@@ -1,372 +1,605 @@
-# 2026-12-05 faijs 剩余改进：设计与开发方案
+# 2026-12-05 faijs 剩余改进：设计与开发方案（v2，可交付第三方）
 
-> 读者：开发期 AI agent / 开发者。本文只写**方案与落点**；落码结果回写本文 §10，
-> 不另开文档。判据以测试为准，本文不复制测试正文。
+> 读者：**第三方实施者**（不读本仓历史、不参与过讨论）。本文给到「改哪、改成什么样、
+> 用哪条脚本验、期望值是多少」；不写给第三方看内部沿革。落码结果回写 §9。
+>
+> v1 已随 `d6eddee4` 提交；**v2 起文档不单独提交**，随第一个工作包（P6）的代码一起落。
 
 ---
 
-## §0 用户原话（逐字）
+## §0 用户原话（逐字，两轮）
 
 > 第 5 条 测量主动给， 这句话的意思是，建模的时候只需要负责建模呀，不需要考虑测量问题，不要写测量语句。
 > 线上提示词完全屏蔽测量相关的api文档。
 >
 > 其它待处理问题，请写一份详细的设计和开发方案。
 
+> 文档faijs/docs/plans/2026-12-05-remaining-improvements-design.md可以无歧义交给第三方实施吗？每个功能点，都写了使用场景、测试案例吗？
+
+> 全局记住：写文档不单独提交，因为文档需要反复修改和审核的呀。
+
+---
+
+## §0.5 交付约定（第三方开工前必须遵守）
+
+| 项 | 约定 |
+|:--|:--|
+| 环境 | Windows + PowerShell 7；`npx` / `node` 已装；**不 pip、不建 venv、不装新软件** |
+| 单元 | 长度 mm；角度**脚本面用度**（`DEGREE` 常量），库内弧度 |
+| 生成物 | `packages/core/src/api/generated/**`、`lang/symbol-table.generated.ts` **禁手改**，只跑生成命令 |
+| 提交 | **一个工作包一个 commit**；commit 前 `git pull --rebase gitcode main`；推送 `git push gitcode main`（pre-push typecheck hook 会失败，先手动 `npx tsc --noEmit` 再 `--no-verify`） |
+| 禁用 | `git stash`（任何形式）；未审核的提示词改动提交 |
+| 文档 | 文档改动**不单独提交**，随对应功能点代码一起提交 |
+| 测试 | `npx vitest run <file> --maxWorkers=1`；**禁** `--reporter=basic`（vitest 4 会失败）；本机 8 GB，**重型用例逐文件跑** |
+| 判据 | 一律「与实测值比」，不写「比上一版算法好」；容差见各包 |
+
 ---
 
 ## §1 范围
 
-本文覆盖上一轮盘点里**未完成 / 部分完成**的全部条目，共 7 个工作包（P1–P7）。
-已完成部分（F7 草图图元级阵列 + `sites[]`、F8 选择器双内核 S1–S8）**不在范围内**，
-只在 §3 作为“已确认事实”列出，防止重复实现。
+覆盖上一轮盘点中**未完成 / 部分完成**的 7 个工作包（P1–P7）。
+F7（草图图元级阵列 + `sites[]`）、F8（选择器双内核 S1–S8）**已完成**，不在范围内，
+只作为已在位的能力被引用。
+
+**明确不做**（不要顺手加）：脚本面测量/校验出口、特征树导出、函数/循环/任意代码、
+smlib 逐边 chamfer、smlib 布尔共面合并差异。
 
 ---
 
-## §2 总原则（本轮新增裁定）
+## §2 原则（约束设计取舍）
 
-1. **建模只负责建模。** 脚本里不出现 `cad.volume(...)` / `cad.faceCount(...)` 这类测量语句；
-   尺寸、体积、面数、闭合性由**程序执行完自己算**（`node-host/measure-roster.ts` 已在做）。
-   理由：AI 算不对、多写一句就多一份 token、错一次还会被当成“已验证”。
-2. **线上提示词完全屏蔽测量 API 文档。** 手册里 `module: 'measurement'` 的算子（加 `isValid`）
-   一律不进 `{{faijs_api_reference}}`；提示词正文也不列它们。
-   判据不是“AI 别用”，而是**AI 看不到**。
-3. **不给脚本面新增测量/校验出口。** 名册、闭合性、倒角生效量全部是程序侧字段与日志，
-   脚本面 API 一个不加（`isSolid` / `isValid` 保留但只进 L1 TS 导出，不进线上文档）。
-4. **一次一个功能点：改一个 → 验一个 → 提交一个**（commit + push `gitcode main`），
-   提示词类改动（P7）未经用户审核不得提交。
-5. **不猜值、不静默降级**：能算的算，算不出的给 `dynamic` / warning，不编一个数。
+1. **建模只负责建模**：脚本不写 `cad.volume/area/faceCount/...`；体积、面数、闭合性由程序算。
+2. **线上提示词完全屏蔽测量 API 文档**：AI 看不到，而不是「被告知别用」。
+3. **不猜值**：能算的算（字面量折叠），算不出的标 `dynamic` 并 warning，不编数。
+4. **不静默**：文件名变化、几何没变化、终端被忽略，都必须打印。
+5. **双内核同口径**：occt / smlib 的产物用同一组可观测事实（体积、面数、边数、包围盒、`shapeType`、`isSolid`）对齐。
 
 ---
 
-## §3 现状核对（实测，先钉事实再设计）
+## §3 现状事实（实测，实施时可直接当基线）
 
-上一轮盘点里“实体级阵列仍 `engines:['occt']` → smlib 跑不了”这个结论**只对了一半**，
-实测（`CadRuntime` + smlib 引擎，临时探针已删）：
+### 3.1 阵列：脚本面已双内核，缺的只有 `gridPattern`
 
-| 调用 | occt | smlib | 结论 |
+| 调用 | occt 实测 | smlib 实测 | 备注 |
 |:--|:--|:--|:--|
-| `linearPattern(box10³,[1,0,0],3,20)` | V=3000，18 面/36 边 | V=3000，18 面/36 边 | **已可用** |
-| `circularPattern(_,[0,0,1],3,120,[20,0,0])` | V=480，18 面/36 边 | V=480，18 面/36 边 | **已可用** |
-| `rectangularPattern(_, {2×2, 间距 10})` | V=256，24 面/48 边 | V=256，24 面/48 边 | **已可用** |
-| `gridPattern(_, …, 2, 2, 15, 15)` | 正常 | `E_OP_FAILED: [smlib-kernel] gridPattern: not implemented in P1` | **缺实现** |
+| `linearPattern(box10³,[1,0,0],3,20)` | V=3000，18 面/36 边，bb 0…50 | V=3000，18 面/36 边，bb −2e-5…50 | 可用 |
+| `circularPattern(box4×4×10,[0,0,1],3,120,[20,0,0])` | V=480，18 面/36 边 | V=480，18 面/36 边 | 可用 |
+| `rectangularPattern(box4³,{2×2,10})` | V=256，24 面/48 边，bb 14³ | V=256，24 面/48 边 | 可用 |
+| `gridPattern(box10³,[1,0,0],[0,1,0],2,2,15,15)` | V=4000，24 面/48 边，`shapeType=compound`，`isSolid=false`，bb 25×25×10 | `E_OP_FAILED: [smlib-kernel] gridPattern: not implemented in P1` | **缺口** |
 
-原因是脚本面这四个算子在 `api/api-namespace.ts:264` 起被**手写覆盖**（`api/pattern.ts`，
-带 `replica[k]` 角色表），手写版走 `kernel.*` 桥、不声明 `engines`；
-会挡引擎的是 `arg-spec.ts` 里给**生成版 L1 导出**写的 `engines: ['occt']`（`arg-spec.ts:1957/1965`）。
+原因：脚本面这四个算子在 `api/api-namespace.ts:264` 起被手写覆盖
+（`api/pattern.ts#linearPattern`、`api/replicate.ts#circularPattern/gridPattern/rectangularPattern`），
+手写版走 `kernel.*` 桥、**不声明 `engines`**；会挡引擎的是 `api/surface/arg-spec.ts:1957/1965/…`
+给**生成版 L1 导出**写的 `engines: ['occt']`。
 
-所以 P1 的真实缺口是：**smlib 的 `gridPattern` 没实现** + **L1 声明与文档仍在说 occt only**。
-（顺带：`smlibKernel.ts:879` 的 `linearPattern` 返回 `[shape, ...副本]`，含调用方的原句柄，
-而 `api/pattern.ts:44-49` 会 `release` 掉返回数组里的每一项——需要一条“阵列后输入仍可用”的回归钉住。）
+`gridPattern` 的脚本面实现（`api/replicate.ts:285`）把 `kernel.gridPattern(...)` 的返回值**直接当结果**，
+不再 fuse——所以内核必须回「含全部副本的**单个 compound 句柄**」。
 
-其余现状（用于设计落点）：
+### 3.2 名册（`node-host/measure-roster.ts`）
 
-- 名册：`measure-roster.ts` 有 `name/size/vertexCount/faceCount/edgeCount/solid/shapeType/source`，
-  **无 `volume`、无闭合性**；`formatMeasurementRoster` 只打 `name W×D×H/Nv`。
-- 内核能力：`primitives.ts:529 isValid`、`:521 getVolume`、`:445 isSolid` 两内核都有；
-  smlib 的 `isValid === isSolid`（manifold 判定），smlib `isSolid` 本体是 `k.isManifold`。
-- `check`：`runtime.check()` 只做语法 + 引用 + 量纲警告（`runtime.ts` `check()`），
-  语句元数据里**已经有** `args: Record<string, HostArg>` 与 `positional`（`statement-summary.ts:53-58`），
-  所以“数实例”不需要新解析器，只需要一个纯折叠函数。
-- `--out` 多终端：`cli.ts:774-783` 写成 `${outPath}_${i}_${name}.${ext}`（即 `x.stl_0_part.stl`），
-  不打印任何“改了名”的提示。
-- 线上手册：`drawing/server/faijs_manual.py` 按**分组 + 算子白名单**裁剪；
-  `COMMON_OPS` 里目前点名了 `isValid / area / volume / centerOfMass`（第 88 行起），
-  `Generated Script-Face Ops` 组里还带 `inspectMassProps / bounds3D / faceCount / edgeCount / isSolid`。
+字段：`name / size / vertexCount / faceCount? / edgeCount? / solid? / shapeType? / source`。
+**缺** `volume`、闭合性；文本 `formatMeasurementRoster` 只打 `name W×D×H/Nv`。
+
+### 3.3 内核能力（两内核都有）
+
+`primitives.ts:529 isValid`、`:521 getVolume`、`:445 isSolid`、`:447 subShapeCount`、`:453 shapeType`。
+smlib 的 `isValid` 实现就是 `isSolid`（manifold 判定，`smlibKernel.ts:1555`）。
+
+### 3.4 `check`
+
+`runtime.ts#check` 只做语法 + 引用 + 量纲警告；语句元数据里**已有**
+`positional: HostArg[]` 与 `args: Record<string, HostArg>`（`statement-summary.ts:53-58`），
+`HostArg = JsonValue | HostRef`，`HostRef.kind ∈ {var-ref, param-ref, call-ref, expr-ref}`
+（`lang/host-arg.ts:95-99`）。→ **数实例不需要新解析器**，只需一个深走折叠函数。
+
+### 3.5 `--out`
+
+`cli.ts:774-783`：多终端时写 `${outPath}_${i}_${name}.${ext}`（即 `x.stl_0_part.stl`），
+**不打印任何改名提示**。
+
+### 3.6 线上手册裁剪（drawing 仓）
+
+`server/faijs_manual.py`：按 `GROUPS_BASE` 分组 + `COMMON_OPS` 算子白名单裁；
+`COMMON_OPS` 点名了 `isValid/area/volume/centerOfMass`（第 88 行起）；
+`Generated Script-Face Ops` 组里还带 `inspectMassProps / bounds3D / faceCount / edgeCount / isSolid`
+（实测 markdown 行 2038/2047/2065/2074/2079/2147）。
 
 ---
 
-## §4 功能点
+## §4 工作包
+
+每个包统一五节：**使用场景 → 设计（接口/契约/文案） → 落点 → 测试案例 → 风险**。
+
+---
 
 ### P1 smlib `gridPattern` + 阵列声明收口 + 双内核阵列验收
 
-**目标**：四个实体级阵列在 occt / smlib 上**同形同量**，L1 声明与文档不再说 occt only。
+#### P1.1 使用场景
 
-**设计**
+- **谁**：写图纸建模脚本的人（或 AI）；在 smlib 引擎上建「同一零件按两方向阵列」的板件（如 4 个安装孔、2×3 凸台）。
+- **改前**：`cad.gridPattern(...)` 在 smlib 上直接失败：`E_OP_FAILED: [smlib-kernel] gridPattern: not implemented in P1`；
+  L1 导出与手册仍写 `[OCCT only]`，使用者以为 smlib 不支持任何阵列。
+- **改后**：四个阵列在 smlib 上与 occt 同体积、同面边数、同包围盒；`gridPattern` 返回 compound（与 occt 同形）。
 
-1. `smlibKernel.ts#gridPattern`：按契约（`primitives.ts:257` “返回 compound 单句柄”）实现，
-   内部只用已有的 `primitives.translate` + `fuseAll`，**不引入新 SMLib 原语**：
-   ```ts
-   // 伪码：countX×countY 逐格平移成副本 → 融成一个 compound/solid
-   const copies = []
-   for (let ix = 0; ix < countX; ix++)
-     for (let iy = 0; iy < countY; iy++)
-       copies.push(primitives.translate(shape, ix*spacingX*dx, iy*spacingY*dy, …))
-   return fuseAll(copies)   // 单句柄
-   ```
-   循环只在内核实现里（TS 侧），不是脚本面能力——脚本仍然禁循环，用 `cad.gridPattern` 一句。
-2. `linearPattern/circularPattern` 的返回数组语义按契约收紧：
-   **返回的全是新句柄，不含入参句柄**（smlib 版把 `[shape]` 改成 `[copy(shape)]`），
-   并在 `api/pattern.ts` 的 `finally` 里只释放“确实是本次新造的句柄”（加一句注释 + 测试钉住）。
-3. `arg-spec.ts` 四条 pattern 的 `engines` 改 `['occt','smlib']`，`npm run gen:surface` 重生
-   `generated/operations.ts` / `script-face-manifest.ts`，再跑 `gen-symbol-table.ts`。
+#### P1.2 设计
 
-**落点**：`smlib-kernel/smlibKernel.ts`、`api/surface/arg-spec.ts`、(生成物)、`api/pattern.ts`（释放归属注释）。
+1. **`smlibKernel.ts#gridPattern`** 语义（与 `primitives.ts:257` 契约一致）：
+   - 入参：`shape, directionX, directionY, spacingX, spacingY, countX, countY`；
+   - 生成 `countX*countY` 个副本：`primitives.translate(shape, ix*spacingX*dx + iy*spacingY*dy, …)`；
+   - **返回单个 compound 句柄**：`newCompound(copies)`（smlibKernel 内已有该构造，`healSolid` 在用）；
+   - **返回 compound，不 fuse**：occt 的 gridPattern 返回的就是 compound（实测 `shapeType=compound`、
+     `isSolid=false`、24 面/48 边），smlib 必须同形，否则 `cad.isSolid`/名册 `solid`/导出形态都会分叉；
+   - 退化输入：`countX<1 || countY<1` → 抛 `Error('[smlib-kernel] gridPattern: countX/countY must be >= 1')`。
+2. **`linearPattern` / `circularPattern` 句柄归属**：返回数组**只含本次新造的副本句柄，不含入参句柄**
+   （当前 smlib 实现把 `shape` 放在 `[0]`，而 `api/pattern.ts` / `api/replicate.ts` 会释放返回数组的每一项）。
+   做法：副本一律 `primitives.translate/copy` 生成；`i=0` 的副本也用 copy，不复用原句柄。
+   实测依据：现有实现在 smlib 上「阵列后 `cad.volume(base)` 仍可用」，说明释放是引用计数/延迟的；
+   本项是**把语义写死、并加回归**，不改调用方行为。
+3. **声明收口**：`api/surface/arg-spec.ts` 四条 pattern 的 `engines: ['occt']` → `['occt','smlib']`；
+   跑 `npm run gen:surface` + `npx tsx packages/core/scripts/gen-symbol-table.ts`；
+   手册里四条的 `[OCCT only]` 标记随之消失（生成物自带）。
+4. **不改**：`rectangularPattern` 的实现（已是纯 JS `translate+fuseAll`）；`mirrorJoin`。
 
-**验收**（新文件 `test/api/dual-kernel-pattern-acceptance.test.ts`）
+#### P1.3 落点
 
-- 四算子 × 两内核：体积（相对差 ≤1e-6）、面数、边数、包围盒（≤1e-3 mm）逐项相等；
-- `replica[k]` 角色表在 smlib 上真的产出了（`result.naming` 里能查到 `replica[0]…` 的 face 条目）；
-- 阵列后**输入变量仍可用**（`cad.faceCount(base)` 不报 `E_BAD_HANDLE`，或再 `cad.translate(base,…)` 成功）；
-- `gridPattern` 在 smlib 上不再抛 `E_OP_FAILED`。
+- `packages/core/src/smlib-kernel/smlibKernel.ts`（`gridPattern` 实现；`linearPattern`/`circularPattern` 的副本构造）
+- `packages/core/src/api/surface/arg-spec.ts`（四行 `engines`）
+- 生成物：`api/generated/operations.ts`、`api/generated/script-face-manifest.ts`、`lang/symbol-table.generated.ts`
+- 新测试：`packages/core/test/api/dual-kernel-pattern-acceptance.test.ts`
 
-**风险**：smlib 的 compound→fuse 顺序会影响面数（布尔共面合并），验收以**体积 + 包围盒**为硬判据，
-面数只对 grid（纯平移副本、无相交）严格要求；相交类阵列按“≥输入面数”判。
+#### P1.4 测试案例
+
+测试装配照 `test/api/dual-kernel-selector-acceptance.test.ts`（`__resetEngineRegistriesForTests()`
++ `registerSmlibBrepEngine()` / `registerOcctBrepEngine()` + `new CadRuntime(hostPorts(),'brep',{cad:createApiNamespaceWithEditorOps()})`）。
+体积取 `result.brepSolids.get(part)` 的 `kernel.getVolume`；面/边数取 `kernel.subShapeCount`；
+包围盒取 `kernel.getBoundingBox`。容差：体积相对 **1e-6**，包围盒 **1e-3 mm**。
+
+| # | 脚本（逐行） | 期望（两内核同值） | 文件 |
+|:--|:--|:--|:--|
+| P1-1 | `let base = cad.box({width:10,depth:10,height:10})`<br>`let arr = cad.linearPattern(base,[1,0,0],3,20)`<br>`arr.keep()` | V=3000；18 面/36 边；bb `[0,0,0]–[50,10,10]` | 同上 |
+| P1-2 | 同上，换 smlib 引擎 | 同 P1-1 | 同上 |
+| P1-3 | `let base = cad.box({width:4,depth:4,height:10})`<br>`let arr = cad.circularPattern(base,[0,0,1],3,120,[20,0,0])`<br>`arr.keep()` | V=480；18 面/36 边；bb x 0…33.4641、y −19.3205…17.3205、z 0…10 | 同上 |
+| P1-4 | 同上，smlib | 同 P1-3 | 同上 |
+| P1-5 | `let base = cad.box({width:4,depth:4,height:4})`<br>`let arr = cad.rectangularPattern(base,{xDir:[1,0,0],xCount:2,xSpacing:10,yDir:[0,1,0],yCount:2,ySpacing:10})`<br>`arr.keep()` | V=256；24 面/48 边；bb 14×14×4 | 同上 |
+| P1-6 | 同上，smlib | 同 P1-5 | 同上 |
+| P1-7 | `let base = cad.box({width:10,depth:10,height:10})`<br>`let g = cad.gridPattern(base,[1,0,0],[0,1,0],2,2,15,15)`<br>`g.keep()`（occt） | V=4000；24 面/48 边；`shapeType='compound'`；`isSolid=false`；bb 25×25×10 | 同上 |
+| P1-8 | 同上，smlib（本包新增能力） | 同 P1-7（`shapeType` 必须是 `compound`） | 同上 |
+| P1-9 | 阵列后**输入仍可用**：P1-1 脚本尾部追加 `let moved = cad.translate(base,[0,0,5])`<br>`moved.keep()` | 两内核都不报 `E_BAD_HANDLE`；`moved` 的 bb z = 5…15 | 同上 |
+| P1-10 | `replica` 角色表：P1-7 后读 `result.naming.get(asPartName('g')).roleTable.get('s2')`（键类型 `StmtId`，串形） | smlib 与 occt 都存在至少一个以 `replica[0_0]/` 开头的 role 键；线性阵列对应 `replica[0]/` | 同上 |
+
+**失败判据**：任一项出现「smlib 有值、occt 无值」或反之，除 `shapeType` 明确要求相等外，一律算回归。
+
+#### P1.5 风险
+
+- smlib compound 的 `subShapeHashes`/`getSubShapes` 若无 `replica` 身份，P1-10 会红 → 先跑 P1-10 再加实现（顺序固定）。
+- smlib `newCompound` 的实现若要求 kids 非空，`countX*countY=1` 时要回退 `copy(shape)`（单副本也要 compound 与否，**按 occt 实测**：单副本 grid 实测未测，实施时先测一次并写进 §9）。
 
 ---
 
 ### P2 草图链式 builder（多语句链，一句一个节点）
 
-**目标**：把“一个 `shapes` 数组 + 7 个中间坐标变量”变成“一句一个图元”，
-让上层 UI 能按语句画树；**faijs 不实现树，只保证语法可建树**。
+#### P2.1 使用场景
 
-**设计**
-
-- 入口复用零参重载，不新增名字：
+- **谁**：写建模脚本的人/AI；画一个带 4 个孔和 1 个长圆槽的板面轮廓。
+- **改前**（实测的写法）：`cad.sketch({ shapes: [ {kind:'rect',…}, {kind:'circle',…}, … ] })` 一个语句塞全部图元，
+  UI 只能看到 1 个节点；要算孔位就得先写一堆坐标变量（`x0/y0/x1/y1`），变量名与数值容易错位。
+- **改后**：
   ```js
-  let sk = cad.sketch()                  // 0 参 → SketchBuilder（不是 Shape）
-  sk.plane('XY')                         // 可选；不写默认 'XY'
-  sk.rect({ w: 60, d: 40 })              // 方法名 == shapes[].kind，逐字一致
-  sk.circle({ r: 3, cx: 22, cy: -14 })   // 同 kind 多句 = 多个条目
+  let sk = cad.beginSketch('XY')
+  sk.rect({ w: 60, d: 40 })
+  sk.circle({ r: 3, cx: 22, cy: -14 })
   sk.circle({ r: 3, cx: 38, cy: -14 })
   sk.slot({ w: 12, d: 6, cx: 0, cy: 30, angle: 90 })
-  let face = sk.build()                  // → planar face（等价于 cad.sketch({plane, shapes}).result）
+  let face = sk.build()
+  let part = cad.extrude(face, { amount: 10 })
   ```
-- **等价性**：`sk.build()` 与 `cad.sketch({ plane, shapes: [...按语句顺序累积] })` 逐字节等价，
-  由一条对比测试钉住（同一个 shapes 数组，两条路产出的 face 的 area/包围盒/拓扑数相等）。
-- **方法集 = kind 集**：`rect / roundedRect / circle / ellipse / polygon / slot / trapezoid /
-  line / polyline / arc / bspline / point / close`，参数就是该 kind 的对象字面量（去掉 `kind` 键）。
-  这样“方法名就是路径”，不存在第二套命名表（约定优于配置）。
-- **`pattern` 不做成方法**：实例排布仍写在条目里
-  （`sk.circle({ r: 3, cx: 22, cy: -14, pattern: { type: 'grid', countX: 2, … } })`）。
-  理由：`.pattern()` 会引入“作用于哪一条”的隐式位置语义，和“不猜”冲突。
-- **单表达式链也允许**（`cad.sketch().rect(…).circle(…).build()`），但它只是 1 个语句 = 1 个节点，
-  文档里写明“多语句优于单链”，不禁止。
-- **树血缘**：`StatementSummary` 已有 `receiver`（`statement-summary.ts:47`）与 `outputs`，
-  UI 用「同一 receiver 变量的连续语句」画兄弟节点；faijs 不再加任何树结构字段。
-- **安全**：builder 是普通对象，方法调用走既有成员调用通道；不触发 `SEC_FREE_IDENT`
-  （只 `let sk = …`，方法调用不新声明标识符）。仍然没有函数/循环/任意代码。
-- **量纲**：每个方法复用 `sketch/dim-spec.ts` 里同 kind 的字段规格（`shapesDimSpec()` 的 case），
-  裸数字仍是 warning，不改口径。
+  每条语句 = 一个可命名的节点（`callee=rect/circle/slot`，`receiver=sk`），UI 据此建树。
 
-**落点**：新文件 `packages/core/src/sketch/builder.ts`；`api/sketch.ts` 加零参返回 builder；
-`api/surface/arg-spec.ts` 为 `sketch` 声明“0 参 → SketchBuilder”的重载说明（生成物重生）；
-`docs/sketch-contract.md` 增一节“链式 builder（与对象式等价）”。
+#### P2.2 设计
 
-**验收**：`test/sketch/sketch-builder.test.ts`
-（等价性、逐 kind 一遍、`pattern` 条目通过 builder 仍产 N 实例、单链与多语句同结果、
-`build()` 之前 `extrude` 报错清晰、`sk.build()` 两次给同一 face 不重复消费）。
+1. **入口必须是普通库函数，不能是 `defineOp`。**
+   事实：`cad.sketch` 是**单对象入参**的 defineOp（`sketch/op.ts:228`），内部第一句
+   `assertSketchParams(params)` 就要求 `shapes`/`geoms` 二选一且非空（否则 `E_SKETCHC_NO_GEOMS`）。
+   因此**不存在**「`cad.sketch()` 零参返回 builder」这种重载；builder 入口按仓内既有惯例
+   （`useMeshChain` / `setBooleanOperandValidation` 就是「普通库函数，非 defineOp」）新增：
+   `cad.beginSketch(plane?)` → `SketchBuilder`。
+   *（名字若用户另定，只改这一个导出名与文档，不动语义。）*
+2. **方法名 = `shapes[].kind`（逐字）**，参数是该 kind 的对象字面量去掉 `kind`：
+   `rect / roundedRect / circle / ellipse / polygon / slot / trapezoid / line / polyline / arc / bspline / point / close`。
+   无第二套命名表；新增 kind 时 builder 不加方法就不能用（由类型与运行期白名单共同约束）。
+3. **`pattern` 不做成方法**：实例排布写在条目里
+   （`sk.circle({ r:3, cx:22, cy:-14, pattern:{ type:'grid', countX:2, countY:2, dx:16, dy:0 } })`），
+   理由：`.pattern()` 会引入「作用于哪一条」的隐式位置语义，与「不猜」冲突。
+4. **等价性（硬约束）**：`sk.build({ as? })` 与 `cad.sketch({ plane, shapes:[按语句顺序累积] , as })`
+   必须**逐字节等价**（同一 `sketchFaces` 调用、同一 `expandShapes`、同一 `anglesToRadians`）。
+   实现方式：builder 只累积 `SketchShape[]`，`build()` 内部走 `expandShapes → sketchFaces`，
+   不复制求解逻辑。
+5. **`build()` 是 async**（与 `sketch` 一致，`@async true`）；返回 `Shape`（默认 `as:'face'`，`as:'wire'` 交外环）。
+6. **builder 不是 Shape**：`build()` 之前把它传给任何几何 op（如 `cad.extrude(sk,…)`）必须报
+   `E_SKETCH_BUILDER_UNBUILT`，文案：`sketch builder has no geometry yet — call sk.build() first`。
+   判定只加在「几何入参解析」的一个入口（`brepHandleOf` 系列之上），不散落。
+7. **`check` 期的能力边界（写进文档，防第三方误期）**：`sk.rect(...)` 是**成员调用**，
+   `check` 只能看到 `callee='rect'`、`receiver='sk'`（`runtime.ts#check` 的 `calls[]` 形态），
+   **看不到参数**；因此量纲/必填/取值只能**执行期**由 builder 校验。
+   `check` 也不会因未知成员而报错（D11 守卫跳过实例方法）。
+   量纲仍走同一份 `sketch/dim-spec.ts` 的 per-kind 字段规格，裸数字仍 warning。
+8. **树的义务**：builder **不产出任何树结构字段**；UI 用「同一 `receiver` 变量的连续语句」建兄弟节点，
+   `build()` 是父节点。这条只写进契约文档，不写代码。
+9. **错误码**（新增两个，其余复用）：
+   - `E_SKETCH_BUILDER_UNBUILT`（见 6）；
+   - `E_SKETCHC_NO_GEOMS`（`build()` 时 shapes 为空，复用既有码与文案）。
+   `sk.rect({})` 缺必填 → `E_SKETCHC_BAD_SHAPE` + 字段名（沿用现有 shapes 校验文案）。
 
-**风险**：builder 是**可变对象**，与“一次运行一次会话”无冲突，但要求 `build()` 幂等；
-`check` 期只能看到方法名，看不到几何——与现状一致（sketch 本来就到执行期才算）。
+#### P2.3 落点
+
+- 新文件 `packages/core/src/sketch/builder.ts`（`SketchBuilder` + `beginSketch`）
+- `packages/core/src/api/api-namespace.ts`（把 `beginSketch` 挂进 `cad`，位置紧跟 `sketch`）
+- `packages/core/src/lang/symbol-table` 生成物（跑 `gen-symbol-table.ts`；`beginSketch` 按「普通库函数」收录）
+- `packages/core/src/api/surface/arg-spec.ts`（登记 `beginSketch` 为非 op 的脚本面函数，`kind:'skip'`）
+- `docs/sketch-contract.md` 增「§3.x 链式 builder（与对象式等价）」
+- 新测试：`packages/core/test/sketch/sketch-builder.test.ts`
+
+#### P2.4 测试案例
+
+| # | 输入 | 期望 | 文件 |
+|:--|:--|:--|:--|
+| P2-1 | 对象式：`cad.sketch({plane:'XY', shapes:[rect(w60,d40), circle(r3,cx22,cy-14), circle(r3,cx38,cy-14)]})`<br>链式：P2.1 示例去掉 slot | 两者 `cad.area` 差 ≤1e-6；包围盒逐轴差 ≤1e-9；`faceCount` 相等 | `sketch-builder.test.ts` |
+| P2-2 | 只 `rect({w:60,d:40})` + `build()` | `cad.area(face)` = 2400 ±1e-6 | 同上 |
+| P2-3 | `rect(60×40)` + `circle(r3)` ×2 | `area` = 2400 − 2π·9 = **2343.4513**（±1e-3） | 同上 |
+| P2-4 | `rect(60×40)` + 1 条 circle 带 `pattern:{type:'grid',countX:2,countY:2,dx:16,dy:0}` | `area` = 2400 − 4π·9 = **2286.9027**（±1e-3）；`result` 的 `plan` 若已接 P3，则为 `circle×4` | 同上 |
+| P2-5 | 逐 kind 冒烟：13 个方法各调一次（`line/polyline/arc/close` 组合成一个闭合轮廓） | 不抛错；`build()` 后 `faceCount===1` | 同上 |
+| P2-6 | `cad.beginSketch('XY')` 直接 `build()` | 抛 `E_SKETCHC_NO_GEOMS` | 同上 |
+| P2-7 | `let sk = cad.beginSketch('XY')` 后 `cad.extrude(sk,{amount:10})` | 抛 `E_SKETCH_BUILDER_UNBUILT`（文案逐字见 P2.2-6） | 同上 |
+| P2-8 | `sk.build()` 调两次 | 两次都成功、`area` 相等（幂等，不重复消费） | 同上 |
+| P2-9 | 单语句链：`cad.beginSketch('XY').rect({w:60,d:40}).build()` | 成功；`check` 的 `script.calls.length===1`、`callee==='build'`（=1 个节点，允许） | 同上 + `runtime.check` |
+
+#### P2.5 风险
+
+- `beginSketch` 若被登记成 op 会重新踩「零参 → `E_SKETCHC_NO_GEOMS`」的坑；落点里已明确 `kind:'skip'`。
+- builder 若复制求解逻辑，等价性测试会红；实现必须复用 `expandShapes`/`sketchFaces`。
+- `sk.rect()` 参数校验若绕过 `dim-spec`，裸数字 warning 会消失 → 测试补一条 `sk.rect({w:60,d:40})`
+  的 `check` 仍产出 `E_DIM_BARE_NUMBER` 警告（warn 级）。
 
 ---
 
 ### P3 `check` 期实例计数 + 动态 `count` 警告
 
-**目标**：`check` 就能说“这批孔是 4 个”，不必等执行；动态数量给 warning，不猜。
+#### P3.1 使用场景
 
-**设计**
+- **谁**：生成脚本前的 AI / 人；要在 `run` 之前知道「这批孔是不是 4 个」，并与图纸的 `count` 对账。
+- **改前**：`check` 只回语法与量纲；实例数要等 `run` 完看名册，错误发现晚一步。
+- **改后**：`faijs check x.fai.js` 直接多打一行 `plan: rect×1, circle×4, slot×1`；
+  动态数量给一条 warning，不编数。
 
-- 新纯函数模块 `lang/plan-instances.ts`：
-  ```ts
-  planInstances(lines: StatementSummary[]): InstancePlan[]   // { shapeId, kind, count, dynamic? }
-  ```
-  折叠规则（白名单，宁少不多）：
-  1. `cad.sketch({shapes:[…]})` 或 builder 累积（P2 之后按 receiver 归并）——只认 **对象/数组/数字字面量**；
-  2. 条目里 `pattern.count|countX|countY` 是字面量 → 乘起来；`overrides` 里 `skip` 的字面量条目扣掉；
-  3. 任何一项是变量引用/算式/函数调用 → 该条目标 `dynamic: true`，**不填数**。
-- `runtime.check()` 返回值加 `instances`（不影响既有字段）；`cli.ts#cliCheck` 多打一行
-  `plan: rect×1, circle×4, slot×1`（空则不打）。
-- warning 码：`W_PATTERN_COUNT_DYNAMIC`（“instance count is dynamic (count comes from a variable)”），
-  文案一行，进 `result.warnings[]`，不阻断（`check` 退出码仍 0）。
+#### P3.2 设计
 
-**落点**：`lang/plan-instances.ts`（新）、`cad-runtime/runtime.ts#check`、`node-host/cli.ts#cliCheck`。
+1. **纯函数** `lang/plan-instances.ts`：
+   ```ts
+   export function planInstances(lines: readonly StatementSummary[]): PlanInstance[]
+   export interface PlanInstance { shapeId: StmtId; kind: string; count: number; dynamic?: true }
+   ```
+   折叠规则（白名单，**只做这些**）：
+   - 只看 `callee==='sketch'`（对象式，`args.shapes`）与 builder 方法调用（P2 之后，按 `receiver` 归并到该 builder）；
+   - 深走 `HostArg`：遇到 `HostRef`（`kind ∈ HOST_REF_KINDS`，`lang/host-arg.ts:98`）→ 该条目 `dynamic:true`，**不填 count**；
+   - 条目的 `pattern`：`type='linear'` → `count`；`type='grid'|'rect'` → `countX*countY`；
+     `type='polar'` → `count`；任一因子是 `HostRef` → `dynamic`；
+   - `overrides` 里 `skip:true` 的字面量条目从总数里扣（`count = 乘积 − skip 数`），
+     `skip` 是 `HostRef` → `dynamic`；
+   - 非 `sketch` 的语句一律不看。
+2. **`CheckResult` 追加**（`runtime.ts:120`）：
+   ```ts
+   instances?: PlanInstance[]
+   ```
+   不影响既有字段；`ok` 语义不变。
+3. **warning**：`W_PATTERN_COUNT_DYNAMIC`，文案
+   `instance count is dynamic (sketch line N: pattern count comes from a variable) — check cannot count it`。
+   进 `warnings[]`，`ok` 仍 `true`。
+4. **CLI**（`cli.ts#cliCheck`）：在既有输出后追加一行（`instances` 非空才打）：
+   `plan: rect×1, circle×4`（顺序 = 语句顺序；`dynamic` 条目打成 `circle×?`）。
+5. **不做**：不做表达式求值（`count: 2*2` → dynamic）；不做跨文件常量解析。
 
-**验收**：`test/lang/plan-instances.test.ts`（字面量/嵌套 pattern/overrides.skip/变量 count → dynamic）、
-`test/node-host/cli-check-plan.test.ts`（stdout 有 `plan:` 行；动态时 warnings 有一条）。
+#### P3.3 落点
+
+- 新文件 `packages/core/src/lang/plan-instances.ts`
+- `packages/core/src/cad-runtime/runtime.ts`（`CheckResult.instances`、`check()` 里填）
+- `packages/core/src/node-host/cli.ts`（`CliCheckResult` + 打印）
+- 新测试：`packages/core/test/lang/plan-instances.test.ts`、`packages/core/test/node-host/cli-check-plan.test.ts`
+
+#### P3.4 测试案例
+
+| # | 脚本 | 期望 | 文件 |
+|:--|:--|:--|:--|
+| P3-1 | `let p = cad.sketch({shapes:[{kind:'rect',w:60,d:40},{kind:'circle',r:3,cx:22,cy:-14,pattern:{type:'grid',countX:2,countY:2,dx:16,dy:0}}]})` | `instances = [{kind:'rect',count:1},{kind:'circle',count:4}]`；CLI 打 `plan: rect×1, circle×4` | 两个文件 |
+| P3-2 | 同上，`overrides:{'0_1':{skip:true}}` | `circle×3` | 同上 |
+| P3-3 | `let n = 4` + `pattern:{type:'linear',count:n,…}` | `circle` 项 `dynamic:true`、无 `count`；`warnings` 含 `W_PATTERN_COUNT_DYNAMIC`；CLI 打 `circle×?` | 同上 |
+| P3-4 | `let s = {kind:'circle',r:3}` + `shapes:[s]` | 该条目 `dynamic:true`（引用变量不算字面量） | 同上 |
+| P3-5 | P3-1 的脚本 `faijs check` | 退出码 0；stdout 含 `plan:` 行；无 `W_` 警告 | `cli-check-plan.test.ts` |
+
+#### P3.5 风险
+
+- `args.shapes` 若是 `HostRef`（整体是变量）→ `dynamic`，别试图求值。
+- 输出进 stdout 需保持**只追加**，不改既有行（宿主已有解析）。
 
 ---
 
-### P4 倒角 / 圆角“生效量”（程序侧，不进脚本面）
+### P4 倒角 / 圆角「生效量」（程序侧，不进脚本面）
 
-**目标**：抓“选了边但等于没倒”的静默错误（`chamfer` 选中 0 条 / 选中了但几何没变），
-**不要求 AI 去量**，也不新增脚本 API。
+#### P4.1 使用场景
 
-**设计**
+- **谁**：跑 `faijs run` 的人 / 上层流水线；要发现「选了边、其实什么也没倒」的静默错误
+  （选择器写错、边集为空、重复倒同一条边）。
+- **改前**：`chamfer` 选错边也返回成功，只有肉眼看模型才发现。
+- **改后**：`run` 末尾多打一行 `ops: chamfer 8 edges -12.35 mm³`；
+  完全没变化时给 `W_OP_NO_EFFECT`，不阻断。
 
-- 新模块 `api/internal/op-effect.ts`：`recordOpEffect({ callee, requested, volumeDelta, faceDelta })`
-  → 写进本次运行的 `ExecutionResult.effects[]`（`runtime-state` 里挂一个按语句 id 的收集器）。
-- `chamfer.ts` / `fillet.ts` 在拿到结果后各算一次：`ΔV = V(前) - V(后)`、`ΔF = F(后) - F(前)`；
-  只对 `requested > 0` 的调用记。
-- 判据（只报警，不改结果）：
-  - `requested > 0 && ΔV === 0 && ΔF === 0` → `W_OP_NO_EFFECT`（“chamfer 选了 3 条边，几何未变化”）；
-  - `ΔV < 0 && ΔF > 0` → 正常，只记录；
-  - 其它（体积变大等）→ 记录，不判。
-- 输出：`cli run` 在 `parts:` 之后追加 `ops: chamfer 8 edges -12.35 mm³, fillet 4 edges -3.10 mm³`（有才打）。
-- **不进脚本面**：没有 `cad.chamferEffect(...)`，也没有返回值形状变更。
+#### P4.2 设计
 
-**落点**：`api/internal/op-effect.ts`（新）、`api/chamfer.ts`、`api/fillet.ts`、`cad-runtime`（结果透出）、`node-host/cli.ts`。
+1. **收集器**：`api/internal/op-effect.ts`
+   ```ts
+   export interface OpEffect {
+     stmtId: string
+     callee: 'chamfer' | 'fillet'
+     requestedEdges: number
+     volumeDelta: number   // 前 − 后（正数 = 被削去）
+     faceDelta: number     // 后 − 前
+   }
+   export function recordOpEffect(e: OpEffect): void
+   ```
+   收集器按「当前执行」隔离（`runtime-state` 里已有 `getCurrentStmt`；新增一个 run-scoped 数组，`execute` 开头清空）。
+2. **`ExecutionResult` 追加**（`runtime.ts:172`）：`effects?: OpEffect[]`。
+3. **`chamfer.ts` / `fillet.ts`**：在算出结果后各算一次
+   `volumeDelta = kernel.getVolume(前) − kernel.getVolume(后)`、`faceDelta`；
+   `requestedEdges` = 本次解析出的边数（`edges`/`edge` 归一后的数量）。
+   **只对 `requestedEdges > 0` 记**；smlib 上 `E_CHAMFER_NO_PER_EDGE` 先抛，不会走到这里。
+4. **判据（只报警）**：
+   - `requestedEdges > 0 && volumeDelta === 0 && faceDelta === 0` → `W_OP_NO_EFFECT`，
+     文案：`chamfer selected N edge(s) but geometry did not change (stmt sK)`；
+   - 其余只记录，不判（体积变大/变小都可能合法）。
+   容差：`volumeDelta` 与 `faceDelta` 用**严格相等**判 0（浮点差 <1e-9 视为 0）。
+5. **CLI**（`cli.ts#cliRun`）：名册行之后追加一行（`effects` 非空才打）：
+   `ops: chamfer 8 edges -12.35 mm³, fillet 4 edges -3.10 mm³`（`mm³` 保留两位）。
+6. **不进脚本面**：无新 op、无返回值变更。
 
-**验收**：`test/api/op-effect.test.ts`（正常倒角有 delta；选同一条边两次 → 第二次 `W_OP_NO_EFFECT`；
-smlib 上 `E_CHAMFER_NO_PER_EDGE` 优先，不产生 effect）。
+#### P4.3 落点
 
-**风险**：体积要多算一次（大实体上是 O(面数)）；只在这两个 op 上算，可接受。
+- 新文件 `packages/core/src/api/internal/op-effect.ts`
+- `packages/core/src/api/chamfer.ts`、`packages/core/src/api/fillet.ts`
+- `packages/core/src/cad-runtime/runtime.ts`（`effects` 透出）
+- `packages/core/src/node-host/cli.ts`（打印）
+- 新测试：`packages/core/test/api/op-effect.test.ts`
+
+#### P4.4 测试案例
+
+| # | 脚本 | 期望 | 文件 |
+|:--|:--|:--|:--|
+| P4-1 | `let b = cad.box({width:20,depth:20,height:20})`<br>`let p = cad.chamfer(b,{edges:'>Z',type:'equal',width:2})`<br>`p.keep()` | `effects[0].requestedEdges===4`；`volumeDelta≈160`（0.5·w²·L·4 = 0.5·4·20·4；8000 → 7840）；`faceDelta===4`（6→10）；无 `W_` | `op-effect.test.ts` |
+| P4-2 | 对 P4-1 的结果再 `chamfer(p,{edges:'>Z',…,width:2})` | `requestedEdges>0` 且 `volumeDelta===0`、`faceDelta===0` → `W_OP_NO_EFFECT`（同一条边已倒过） | 同上 |
+| P4-3 | `cad.fillet(b,{edges:'>Z',type:'equal',radius:2})`（20³） | `volumeDelta≈68.67`（(r²−πr²/4)·L·4；8000 → 7931.33）；`faceDelta===4` | 同上 |
+| P4-4 | smlib 上 `cad.chamfer(b,{edges:'>Z',…})` | 先抛 `E_CHAMFER_NO_PER_EDGE`；`effects` 无条目 | 同上 |
+
+> P4-1/P4-3 的 7840 / 7931.33 由几何算出（倒角 0.5·w²·L、圆角 (r²−πr²/4)·L），与既有实测的
+> `chamfer(box,w2)=7840` 一致；实施时以实测回写 §9，测试断言用相对差 1e-6 而不是硬编码三位小数。
+
+#### P4.5 风险
+
+- 体积两次求值对大实体是额外开销：只在这两个 op 上算，且 `requestedEdges>0` 才做。
+- `faceDelta` 在 smlib 上可能因布尔共面合并为 0（即使真倒了）→ 因此加 `volumeDelta` 同时判零；
+  仅 `faceDelta=0` 不报警。
 
 ---
 
 ### P5 名册补 `volume` / 闭合性 + 文本追加字段
 
-**目标**：执行完的“这个件多大、是不是闭合实体”完整给到人/日志，不再让脚本问。
+#### P5.1 使用场景
 
-**设计**
+- **谁**：跑 `run` 的人 / 上层流水线 / 以后的人工复核。
+- **改前**：`parts: base 60×40×10/8v` —— 只知道尺寸和顶点数，不知道体积，也不知道是不是闭合实体。
+- **改后**：`parts: base 60×40×10/8v/6f/12e/V=24000.00/W=ok` —— 一眼看出体积与闭合性。
 
-- `PartMeasurement` 追加：`volume?: number`（`kernel.getVolume`）、`valid?: boolean`（`kernel.isValid`）、
-  `watertight?: boolean`。
-- **口径写清**：`watertight := kernel.isSolid(shape) && kernel.isValid(shape)`，
-  注释里明写“**这是内核判定，不是修复保证**；occt 侧是 BRepCheck，smlib 侧是 manifold”。
-  不叫 `checkSolid`，也不承诺“水密”之外的几何质量。
-- 文本格式**只追加**：`base 60×40×10/8v/12f/24e/V=24000.00/W=ok`
-  （`W=ok|no`，`V` 两位小数；BREP 才有，mesh 终端仍只到 `/Nv`）。
-- 空名册仍 `(none)`。
+#### P5.2 设计
 
-**落点**：`node-host/measure-roster.ts`、`node-host/cli.ts`（打印处无需改，格式函数内部变）。
+1. `PartMeasurement` 追加三个可选字段：
+   ```ts
+   volume?: number      // mm³，两位小数（round 同现有 size）
+   valid?: boolean      // kernel.isValid
+   watertight?: boolean // = kernel.isSolid(s) && kernel.isValid(s)
+   ```
+2. **口径写进注释**：`watertight` 是**内核判定**，不是修复保证；
+   occt 侧 `isValid` 走 BRepCheck，smlib 侧 `isValid === isSolid`（manifold）。
+   字段名不叫 `checkSolid`，也不承诺「可加工」。
+3. **仅 BREP 终端**有这三个字段；mesh 终端保持 `name/size/vertexCount`（`source:'mesh'`）。
+4. **文本只追加**：`formatMeasurementRoster` 输出
+   `${name} ${size.join('×')}/${n}v`，BREP 再拼 `/${f}f/${e}e/V=${vol}/W=${ok|no}`；
+   `vol` 用 `Number.toFixed(2)`；`ok = watertight ? 'ok' : 'no'`。
+   空名册仍 `(none)`。**前缀不动**（宿主/日志已有解析）。
+5. 名册不进 AI 上下文（P7 后），因此不再受「提示词缓存」限制；但格式仍只追加，避免日志解析返工。
 
-**验收**：`test/node-host/measure-roster.test.ts` 扩：BREP 件有 V/W，mesh 件没有；
-`formatMeasurementRoster` 前缀不变、只在尾部追加（同 weapp `formatRoster` 的稳定性约定）。
+#### P5.3 落点
+
+- `packages/core/src/node-host/measure-roster.ts`
+- 测试：`packages/core/test/node-host/measure-roster.test.ts`（既有文件扩用例）
+
+#### P5.4 测试案例
+
+| # | 输入 | 期望 | 文件 |
+|:--|:--|:--|:--|
+| P5-1 | `let base = cad.box({width:60,depth:40,height:10})`<br>`base.keep()` → `formatMeasurementRoster` | 逐字 `base 60×40×10/8v/6f/12e/V=24000.00/W=ok` | 同上 |
+| P5-2 | mesh 终端（`outputs` 给 positions，无 `brepSolids` 条目） | 只到 `/Nv`，无 `f/e/V/W` | 同上 |
+| P5-3 | compound 终端（grid 结果） | `volume` 为各副本之和；`W=no`（`isSolid=false`） | 同上 |
+| P5-4 | 空名册 | `(none)` | 同上 |
+
+#### P5.5 风险
+
+- `getVolume` 对非实体（面/线）可能抛错 → `measureBrep` 已有 try/catch 逐项降级，保持「缺字段不影响整张名册」。
 
 ---
 
 ### P6 `--out` 单件语义 / `--all-parts`（消除静默改名）
 
-**目标**：`--out part.stl` 得到的文件就叫 `part.stl`；多件时不静默改名。
+#### P6.1 使用场景
 
-**设计**（行为矩阵）
+- **谁**：命令行跑建模脚本的人 / 上层流水线；`faijs run part.fai.js --out part.stl` 之后要去读 `part.stl`。
+- **改前**：脚本里还有 `ring`、`base` 两个未消费终端时，实际写出的是 `part.stl_0_part.stl`、
+  `part.stl_1_base.stl`…而屏幕上一句话不说，读 `part.stl` 的人拿到「文件不存在」。
+- **改后**：`part.stl` 就是 `part.stl`；多件时明确告诉你写了谁、忽略了谁。
 
-| 输入 | 行为 |
-|:--|:--|
-| `--out x.stl`，实体终端 1 个 | 写 `x.stl`（不变） |
-| `--out x.stl`，实体终端多个，有 `--part p` | 只写 `p` → `x.stl`，打 `Exported "p" -> x.stl` |
-| `--out x.stl`，多个，无 `--part` | 只写**最后一个实体终端**（与既有 “use last output” 兜底同口径），打 `Exported "<name>" -> x.stl`，并打 `Ignored N terminal(s): a, b (pass --part <name> or --all-parts)` |
-| `--out x.stl --all-parts` | 旧行为：`x.stl_<i>_<name>.stl`，并在 `infos` 里逐条列出 |
-| `--out dir/`（结尾分隔符） | 每件 `dir/<name>.stl`（重名加 `-2`） |
+#### P6.2 设计（行为矩阵，顺序 = 实现顺序）
 
-- “实体终端”= `selectExportableTerminals` 之后 `isExportableSolid` 的那批（2D 已排除）。
-- 所有忽略/改名都必须**打印**（`infos` + stdout），不再静默。
+设 `S` = 可导出实体终端（`selectExportableTerminals` 之后 `isExportableSolid` 的那批），
+顺序 = `terminals[]` 数组顺序（= 语句顺序，最后一条 = 最后一条未消费的实体语句）。
 
-**落点**：`node-host/cli.ts`（`exportExecutionResult` 多终端分支、`cliRun` 选项、`--help`）、
-`README.md` 命令索引一句。
+| 条件 | 行为 | 必须打印 |
+|:--|:--|:--|
+| `outPath` 以 `/` 或 `\` 结尾 | 目录导出：每个 `s∈S` 写 `<dir>/<name>.<ext>`，重名加 `-2`、`-3` | `Exported N part(s) to <dir>` + 逐件名 |
+| 否则 `S.length===1` | 写 `outPath`（**不变**） | 既有 `Exported …` |
+| 否则 `S.length>1` 且有 `--part p` | 只写 `p` → `outPath`；`p` 不在 `S` 里 → 报错 `E_PART_NOT_FOUND`，列出 `S` 的名字 | `Exported "p" -> outPath` |
+| 否则 `S.length>1` 无 `--part` | 只写**最后一个** `s∈S` → `outPath` | `Exported "<name>" -> outPath`<br>`Ignored N terminal(s): a, b (pass --part <name> or --all-parts)` |
+| 否则 `S.length>1` 且 `--all-parts` | 旧行为：`${outPath}_${i}_${name}.${ext}` 逐件 | 逐件 `Exported …`（不静默） |
+| 无 `S` 但有 2D 终端 | 既有报错文案（All … are 2D） | 不变 |
 
-**验收**：`test/node-host/cli-export-out.test.ts`（四种组合 + 目录形式 + 忽略项文案）。
+新增 CLI 选项：`--part <name>`（run/导出用；`view` 已有同名选项，语义一致）、`--all-parts`（布尔）。
+`E_PART_NOT_FOUND` 文案：`part "p" is not an exportable solid terminal (available: a, b)`。
+
+#### P6.3 落点
+
+- `packages/core/src/node-host/cli.ts`：`exportExecutionResult()` 多终端分支、`cliRun` 选项解析、`--help`
+- `README.md` 命令索引补 `--part` / `--all-parts` 各一行
+- 新测试：`packages/core/test/node-host/cli-export-out.test.ts`
+
+#### P6.4 测试案例
+
+| # | 命令 | 期望 | 文件 |
+|:--|:--|:--|:--|
+| P6-1 | 脚本三终端（`base`,`ring`,`part`）+ `--out a.stl` | 只有 `a.stl`；stdout 含 `Exported "part" -> a.stl` 与 `Ignored 2 terminal(s): base, ring` | 同上 |
+| P6-2 | 同上 + `--part ring` | 只有 `a.stl`，内容是 ring（体积 = ring 的）；stdout `Exported "ring" -> a.stl`；无 `Ignored` | 同上 |
+| P6-3 | 同上 + `--all-parts` | 生成 `a.stl_0_base.stl`、`a.stl_1_ring.stl`、`a.stl_2_part.stl`；逐条 `Exported` | 同上 |
+| P6-4 | 同上 + `--out out\`（目录形式） | `out\base.stl`、`out\ring.stl`、`out\part.stl` | 同上 |
+| P6-5 | 单终端 + `--out a.stl` | 只有 `a.stl`（与今日一致，回归） | 同上 |
+| P6-6 | `--part nope` | 退出码非 0，stderr 含 `E_PART_NOT_FOUND` 与 `available: base, ring, part` | 同上 |
+
+#### P6.5 风险
+
+- 行为变更影响既有用法：单件路径**不变**；多件只在默认时少写文件，且打印 —— 不破坏读 `a.stl` 的脚本。
+- 目录形式的文件名冲突规则要可复现（`-2` 起，按 `S` 顺序）。
 
 ---
 
 ### P7 线上提示词：屏蔽测量 + 三条坑（**待用户审核后才提交**）
 
-**目标**：AI 看不见测量 API，也不写测量语句；同时补上草图路线 / `normal` / 角度单位三条坑。
+#### P7.1 使用场景
 
-**P7-a 手册裁剪（drawing 仓 `server/faijs_manual.py`）**
+- **谁**：线上 `model` 节点的 AI。
+- **改前**：手册里带 `volume/area/centerOfMass/inspectMassProps/bounds3D/faceCount/edgeCount/isSolid/isValid`
+  九个小节，AI 会写 `cad.volume(part)` 这类语句去「自检」，既花 token 又给出假的确定感。
+- **改后**：手册里 0 处测量算子；提示词明确「测量不是建模内容」；同时补上草图路线/`normal`/角度单位三条坑。
 
-- 新增 `MEASUREMENT_OPS = ("area","volume","centerOfMass","bounds3D","faceCount","edgeCount",
-  "isSolid","isValid","inspectMassProps")`，从 `COMMON_OPS` 里删掉 `isValid/area/volume/centerOfMass`；
-- `select_groups()` 收尾时按 `MEASUREMENT_OPS` 再剔一遍小节（防 `DRAWING_FAIJS_OPS_FULL=1` 或某族白名单漏网）；
-- 守门测试（drawing）：`server/tests/test_faijs_manual.py` 断言渲染结果**不含** `cad.volume(` /
-  `### \`faceCount(` 等 9 个；另加 `test_measurement_ops_inventory`（faijs 侧）：
-  `module === 'measurement'` 的算子集合 == 本清单 → 新增测量算子必红，逼人同步。
+#### P7.2 设计（drawing 仓）
 
-**P7-b 提示词正文（`server/prompts/model.md`，草案）**
+1. `server/faijs_manual.py`：
+   - 新增 `MEASUREMENT_OPS = ("area","volume","centerOfMass","bounds3D","faceCount","edgeCount","isSolid","isValid","inspectMassProps")`；
+   - `COMMON_OPS` 删除 `isValid / area / volume / centerOfMass`；
+   - `select_groups()` 收尾按 `MEASUREMENT_OPS` **再剔一遍**小节（防 `DRAWING_FAIJS_OPS_FULL=1` 或某族白名单漏网）。
+2. faijs 侧守门：`packages/core/test/api/measurement-ops-inventory.test.ts`
+   断言「`script-face-manifest` 里 `module==='measurement'` 的算子集合 + `isValid`」== 上述 9 个；
+   新增测量算子必红 → 逼人同步 drawing 的清单。
+3. `server/prompts/model.md`（草案，逐字待审）：
+   - 在「faijs API 手册」节的项目约定后加第 4 条：
+     > 4. 体积、面积、面数、包围盒、是否实体/闭合**不是建模内容**：执行完由程序自己算并回给你，
+     > 脚本里不写这类语句（手册里也没有它们）。
+   - 「四条会建错但不报错的坑」扩成七条，新增：
+     > 5｜草图路线：轮廓用 `cad.beginSketch('XY')` 逐句加图元（`rect`/`circle`/`slot`…）再 `build()`；
+     > 或一次性给 `cad.sketch({shapes:[…]})`。不要用坐标数组去凑轮廓。
+     >
+     > 6｜非 Z 方向拉伸/开孔必须显式给 `normal`；漏了会沿 +Z 拉，语法全过、方向错。
+     >
+     > 7｜角度写 `DEGREE`（如 `90*DEGREE`）或 `Math.PI`（按弧度解释）；不写 `1.57` 这种既非度也非弧度的数。
+   - 自检表加第 8 行：`8｜脚本里没有测量语句（volume/area/faceCount/…）`。
+4. **顺序约束**：P7 依赖 P2 的 `beginSketch` 已落地（否则坑 5 的例子不存在），排在最后。
 
-- 在「faijs API 手册」节的三条项目约定后加第四条：
-  > 4. 体积、面积、面数、包围盒、是否实体/闭合**不是建模内容**：执行完由程序自己算并回给你，
-  > 脚本里不写这类语句（手册里没有它们）。
-- 「四条会建错但不报错的坑」扩到六条：
-  - 5｜草图路线：轮廓用 `cad.sketch()` 链式逐句加（`rect`/`circle`/`slot`…）再 `build()`，
-    或一次性给 `cad.sketch({shapes:[…]})`；**不要**用 `profile` 拼坐标数组去凑轮廓。
-  - 6｜非 Z 方向拉伸/开孔要显式给 `normal`，漏了会沿 +Z 拉，看着成却方向错。
-  - 7｜角度写 `DEGREE`（如 `90*DEGREE`）或 `Math.PI`（按弧度解释）；别再写裸 `1.57` 这种既不是度也不是弧度的数。
-- 自检表加一行：「8｜脚本里没有测量语句（`volume/area/faceCount/…`）」。
+#### P7.3 落点
 
-**落点**：`drawing/server/faijs_manual.py`、`drawing/server/prompts/model.md`、
-`drawing/server/tests/test_faijs_manual.py`、faijs 侧清单守门测试。
+- `drawing/server/faijs_manual.py`、`drawing/server/prompts/model.md`、`drawing/server/tests/test_faijs_manual.py`
+- `faijs/packages/core/test/api/measurement-ops-inventory.test.ts`
 
-**验收**：手册渲染产物里 0 处测量小节；`pytest server/tests/test_faijs_manual.py` 绿；
-提示词 diff 交用户看过再 commit。
+#### P7.4 测试案例
 
----
-
-## §5 开发顺序与提交切分
-
-| 序 | 工作包 | 为什么这个顺序 | 提交粒度 |
+| # | 检查 | 期望 | 文件 |
 |:--|:--|:--|:--|
-| 1 | **P6** `--out` | 最小、纯 CLI 行为，先止血“文件改名” | 1 commit |
-| 2 | **P5** 名册补字段 | 与 §2 裁定直接相关，程序侧产物先到位 | 1 commit |
-| 3 | **P1** smlib gridPattern + 声明 | 独立、有明确双内核判据 | 1 commit（实现+声明+测试） |
-| 4 | **P4** 倒角生效量 | 依赖 P5 的口径（体积），顺路 | 1 commit |
-| 5 | **P3** check 实例计数 | 纯 `lang` 层，无内核依赖 | 1 commit |
-| 6 | **P2** 草图 builder | 最大，放最后（要改合约文档 + 重生 surface） | 1 commit（builder+等价测试+文档） |
-| 7 | **P7** 提示词与手册 | 必须经用户审核，单独走 | 审核通过后 1 commit |
+| P7-1 | 渲染 occt/brepkit 两本手册 | 全文 0 处 `### \`volume(` / `### \`area(` / `### \`faceCount(` / `### \`bounds3D(` / `### \`isSolid(` / `### \`isValid(` / `### \`centerOfMass(` / `### \`inspectMassProps(` / `### \`edgeCount(` | `test_faijs_manual.py` |
+| P7-2 | 渲染任一工艺族 | 手册里不出现字符串 `cad.volume` | 同上 |
+| P7-3 | `DRAWING_FAIJS_OPS_FULL=1` 渲染 | 仍 0 处测量小节（收尾剔除生效） | 同上 |
+| P7-4 | faijs 侧清单 | `module==='measurement'` 的算子 + `isValid` == 9 个 | `measurement-ops-inventory.test.ts` |
+| P7-5 | 提示词 diff | 只改上述四处（第 4 条约定、坑 5/6/7、自检第 8 行），不删既有内容 | 人工审阅 |
 
-每个 commit 自带：源码 + 测试 + 本文 §10 一行结果。**不合并提交、不攒批。**
+#### P7.5 风险
+
+- 删小节会让手册出现「组标题在、内容空」→ 收尾剔除要连标题一起剔，避免空 `##`。
+- `DRAWING_FAIJS_OPS_FULL` 是排障开关，不能因为屏蔽测量而让它绕过（P7-3 钉住）。
 
 ---
 
-## §6 门禁与验证命令
+## §5 实施顺序（一次一个包：改 → 验 → 提交）
+
+| 序 | 包 | 前置 | 提交内容 |
+|:--|:--|:--|:--|
+| 1 | P6 `--out` | 无 | 代码 + 测试 + README + 本文（首次随代码提交） |
+| 2 | P5 名册 | 无 | 代码 + 测试 |
+| 3 | P1 阵列 | 无（P1-10 先跑，红了先停） | 代码 + 生成物 + 测试 |
+| 4 | P4 生效量 | P5（体积口径） | 代码 + 测试 |
+| 5 | P3 实例计数 | P2 的 builder **不**必需（对象式即可先做） | 代码 + 测试 |
+| 6 | P2 builder | 无 | 代码 + 测试 + `docs/sketch-contract.md` + 生成物 |
+| 7 | P7 提示词 | P2 | drawing 代码 + 提示词（**审核后**） |
+
+**每个包完成即回写 §9 一行**（commit / 验证命令 / 实测数字 / 与本文的偏差）。
+
+---
+
+## §6 门禁
 
 ```powershell
 cd D:\Faicad\faijs
 npx tsc --noEmit
-npx vitest run <本包测试文件> --maxWorkers=1
-# 改 arg-spec / 新导出时
-npm run gen:surface
+npx vitest run <本包测试> --maxWorkers=1
+npm run gen:surface            # 改了 arg-spec 时
 npx tsx packages/core/scripts/gen-symbol-table.ts
-npm run check-api-coverage
+npm run check-api-coverage     # 新导出必须带完整 JSDoc
+git pull --rebase gitcode main
+git push gitcode main --no-verify   # 先手动 tsc
 ```
 
-- 本机 8 GB：**重型用例逐文件跑**，不并发（并发会以 `0xC0000005` 假崩）。
-- `--reporter=basic` 在 vitest 4 会失败，别用。
-- commit 前 `git pull --rebase gitcode main`；pre-push typecheck hook 必失败 →
-  手动 `npx tsc --noEmit` 后 `git push gitcode main --no-verify`；**禁 stash**。
-- drawing 仓：`python -m pytest server/tests/test_faijs_manual.py`（用 `-E` 全局解释器）。
+`check-api-coverage` 现状基线：502 test files / 41 fixtures；L1 1052 exports / 181 gaps；L2 159 / 92 gaps。
+**只在模块内部使用的函数不要 `export`**（否则覆盖门失败）。
 
 ---
 
-## §7 风险与回退
+## §7 验收清单（Definition of Done）
 
-| 风险 | 触发点 | 处置 |
-|:--|:--|:--|
-| smlib pattern 句柄所有权 | P1 改 `[shape]`→`[copy(shape)]` | 先加“输入仍可用”测试，红了再改实现；回退只回这一处 |
-| smlib grid 面数少于 occt | 布尔共面合并 | 面数只对 grid 强判；相交类按体积+包围盒 |
-| builder 变成“第二套草图 API” | P2 | 等价性测试强制两条路同结果；文档只写“同一 shapes 的另一种写法” |
-| `--out` 行为变更影响既有脚本 | P6 | 默认仍写**一个**文件（不报错）；旧多文件行为由 `--all-parts` 显式恢复 |
-| 名册字段进提示词缓存 | P5 | 名册只给人/日志看（§2），格式改动不影响缓存；若将来回灌 AI，按“只追加”处理 |
-| 提示词裁剪误删算子 | P7 | 守门测试按 9 个名字逐条断言；faijs 侧 inventory 测试防新增漂移 |
+每个包必须同时满足：
 
-**回退原则**：只回退本包改动；删代码同时按 `docs/reverted-algorithms.md` 五字段立账。
+1. 代码落点与本文一致（改动的文件清单能对上）；
+2. 表里每条测试案例都有对应用例，且**期望值是本文的数**（若实测不同，先改本文再改代码）；
+3. `npx tsc --noEmit` 干净；
+4. `check-api-coverage` 未新增 gap；
+5. 一个 commit，message 前缀 `feat(scope):` / `fix(scope):` / `docs(plans):`（文档随代码时用代码前缀）；
+6. §9 回写一行。
 
 ---
 
-## §8 明确不做
+## §8 待拍板（带默认，未回复按默认执行）
 
-1. 脚本面新增 `watertight` / `checkSolid` / `chamferEffect` 等测量、校验出口（§2）。
-2. `faijs tree --json` 之类的特征树导出（树归 UI 层，语法可建树即可）。
-3. 函数、循环、任意代码（阵列/草图一律内建算子）。
-4. smlib 逐边 chamfer（已按裁定改成 `E_CHAMFER_NO_PER_EDGE` 明确报错）。
-5. smlib 布尔共面合并导致的面/边数差异（用户已说先不处理）。
-
----
-
-## §9 待拍板（开工前需要用户一句话）
-
-1. **P6 默认件**：多终端无 `--part` 时，默认写“最后一个实体终端 + 打印忽略项”，
-   还是直接报错要求 `--part`？（我倾向后者更“不猜”，但会给流水线多一个参数。）
-2. **P2 入口**：`cad.sketch()`（0 参重载）还是新名字 `cad.sketchOn(plane)`？
-   我倾向 0 参重载——不新增名字、与对象式同一入口。
-3. **P5 口径**：名册字段叫 `watertight`（`isSolid && isValid`）是否可接受？
-   还是只叫 `valid` + `solid` 两个字段，不合并成“水密”。
-4. **P4 判据**：`ΔV===0 && ΔF===0` 才报 `W_OP_NO_EFFECT`，够不够？（更严的“体积变化与边长期望不符”我先不做。）
-5. **P7 文案**：§4 P7-b 的四条约定 + 三条坑，需你逐字点头后才改 `model.md`。
+| # | 问题 | 默认 | 影响面 |
+|:--|:--|:--|:--|
+| 1 | P2 入口名 | `cad.beginSketch(plane?)` | 只影响一个导出名 + 文档 |
+| 2 | P6 多终端无 `--part` | 写最后一个实体终端 + 打印忽略项 | 不打断现有用法；想更严可改报错 |
+| 3 | P5 字段名 | `watertight`（`isSolid && isValid`）+ `valid` 同时给 | 只影响名册 JSON 字段 |
+| 4 | P4 判据 | `volumeDelta===0 && faceDelta===0` 才报 | 更严的「与边长期望不符」不做 |
+| 5 | P7 文案 | §P7.2-3 逐字 | 提示词审核 |
 
 ---
 
-## §10 落码结果
+## §9 落码结果
 
-（待做；每完成一个包回写一行：包号 / commit / 验证命令 / 实测数字 / 偏差。）
+| 包 | commit | 验证 | 实测 | 偏差 |
+|:--|:--|:--|:--|:--|
+| P6 | `feat(cli)` 本源改进（本提交） | `npx vitest run test/node-host/cli-export-out.test.ts --maxWorkers=1`（6/6）、`test/node-host/cli.test.ts`（63 passed / 2 skipped） | 多终端默认只写最后一件，`Exported "part" -> a.stl` + `Ignored 2 terminal(s): base, ring`；`--part ring` 写出 ring（bb 12×12×10）；`--all-parts` 仍写 `a.stl_i_name.stl`；目录形式 `out\` 写 `out\base.stl` 等 | ① `--out out\` 目录形式无扩展名，**缺省 STL**（本文未规定取扩展名的来源）；② `exportLines` 打在 **stdout**（`infos` 仍走 stderr），本文只写「必须打印」未定流；③ 仓库 README 无 CLI 命令索引，`--part`/`--all-parts` 只更新了 `--help` |
+| （待填） | | | | |

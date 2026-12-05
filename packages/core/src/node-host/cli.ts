@@ -255,6 +255,16 @@ export interface CliRunOptions {
    * 显式传 true 时按规范形态写出（仅 STEP；STL/mesh 链路不支持，传了即报错）。
    */
   include2D?: boolean
+  /**
+   * 多终端导出时指定要写出的那一个（按终端名，即脚本变量名）。
+   * 与 `view --part` 同义；不在可导出实体终端集合里时报 `E_PART_NOT_FOUND`。
+   */
+  part?: string
+  /**
+   * 多终端导出时恢复旧行为：逐件写 `<out>_<i>_<name>.<ext>`（默认只写最后一个终端）。
+   * 与 `part` 同时给时 `part` 优先。
+   */
+  allParts?: boolean
 }
 
 /** Result of the `check` (dry-run validation) command. */
@@ -292,6 +302,11 @@ export interface CliRunResult {
   measurements?: PartMeasurement[]
   /** 稳定格式的测量摘要（一行，`name 60×40×10/8v, …`；进 AI 上下文用）。 */
   roster?: string
+  /**
+   * 导出层的逐件说明（`Exported "part" -> a.stl` / `Ignored 2 terminal(s) …`）。
+   * 与 `infos` 分开：这些是**结果**不是提示，CLI 打到 stdout（日志/流水线按行解析）。
+   */
+  exportLines?: string[]
 }
 
 /** Options accepted by the `view` command. */
@@ -494,8 +509,9 @@ export async function cliRun(
     }
   }
 
-  // Determine output format from extension
-  const ext = extname(outPath).toLowerCase().slice(1)
+  // Determine output format from extension（目录形式 `out\` 无扩展名，缺省 STL——逐件写 `<dir>/<name>.stl`）
+  const inferredExt = extname(outPath).toLowerCase().slice(1)
+  const ext = inferredExt !== '' ? inferredExt : isDirPath(outPath) ? 'stl' : ''
   const terminals = execResult.terminals ?? []
 
   // 测量摘要（F5）：执行成功即现算，不依赖导出成败、不依赖脚本自己打印。
@@ -510,7 +526,10 @@ export async function cliRun(
   // exception — the census and batch driver treat a throw as a process crash,
   // while `{ ok: false, error }` keeps it a per-file, classifiable failure.
   try {
-    const exported = await exportExecutionResult(outPath, ext, execResult, terminals, opts?.includeHidden ?? false, opts?.include2D ?? false)
+    const exported = await exportExecutionResult(outPath, ext, execResult, terminals, opts?.includeHidden ?? false, opts?.include2D ?? false, {
+      part: opts?.part,
+      allParts: opts?.allParts,
+    })
     // 运行时提示（如布尔减共面自动规避）随报告输出：并入成功路径的 infos，
     // 否则 execute 期收集的提示（execResult.infos）在成功导出时丢失。
     if (execResult.infos && execResult.infos.length > 0) {
@@ -623,6 +642,34 @@ export function isExportableSolid(shape: BrepHandle | undefined, probe: ShapeTyp
   }
 }
 
+/** 导出层返回的切片（`cliRun` 会再并入测量名册与 infos）。 */
+interface ExportOutcome {
+  ok: boolean
+  error?: string
+  outputFile?: string
+  outputFormat?: string
+  infos?: string[]
+  exportLines?: string[]
+}
+
+/** 导出层收口选项（P6：多终端时「写谁、忽略谁」必须说出来，不许静默改名）。 */
+interface ExportSelectOptions {
+  /** 只写这个终端（终端名 = 脚本变量名）；不在可导出集合里 → `E_PART_NOT_FOUND`。 */
+  part?: string
+  /** 恢复旧行为：逐件写 `<out>_<i>_<name>.<ext>`。 */
+  allParts?: boolean
+}
+
+/** `outPath` 是否目录形式（以 `/` 或 `\` 结尾）。 */
+function isDirPath(p: string): boolean {
+  return p.endsWith('/') || p.endsWith('\\')
+}
+
+/** 终端名：优先 `meta.name`（脚本变量名），否则用终端 id。 */
+function terminalName(t: { id: unknown; meta?: { name?: string } }): string {
+  return String(t.meta?.name ?? t.id)
+}
+
 /** Export an executed result to `outPath` (shared body of cliRun's export path). */
 async function exportExecutionResult(
   outPath: string,
@@ -631,7 +678,8 @@ async function exportExecutionResult(
   terminals: NonNullable<Awaited<ReturnType<CadRuntime['execute']>>['terminals']>,
   includeHidden = false,
   include2D = false,
-): Promise<{ ok: boolean; error?: string; outputFile?: string; outputFormat?: string; infos?: string[] }> {
+  select: ExportSelectOptions = {},
+): Promise<ExportOutcome> {
   const { exportable, hiddenCount } = selectExportableTerminals(terminals, includeHidden)
   // 装配导出（writeAssemblyStep 的兜底路径）同样不得带出隐藏终端；includeHidden 时传 undefined。
   const hiddenTerminals = includeHidden
@@ -755,33 +803,102 @@ async function exportExecutionResult(
     return solidInfos.length > 0 ? { ...r, infos: [...(r.infos ?? []), ...solidInfos] } : r
   }
 
-  // Multiple terminals — write each to a separate file
-  // First, check if any terminal is a compound (assembly) — export it as a single STEP
-  for (let i = 0; i < solidExportable.length; i++) {
-    const terminal = solidExportable[i]
-    const shape = execResult.outputs.get(terminal.id)
-    if (!shape) continue
-    if (!('positions' in shape) || !('indices' in shape)) {
-      // Compound terminal — try assembly STEP export
-      const asmResult = writeAssemblyStep(outPath, ext, shape as CompoundShape, execResult, hiddenTerminals)
-      if (asmResult) {
-        return solidInfos.length > 0 ? { ...asmResult, infos: [...(asmResult.infos ?? []), ...solidInfos] } : asmResult
-      }
-    }
-  }
-  // Then export non-compound terminals
-  for (let i = 0; i < solidExportable.length; i++) {
-    const terminal = solidExportable[i]
-    const shape = execResult.outputs.get(terminal.id)
-    if (!shape) continue
-    if (!('positions' in shape) || !('indices' in shape)) continue // skip compounds
+  // ── 多终端导出（P6）──：行为矩阵见 docs/plans/2026-12-05-remaining-improvements-design.md §P6.2。
+  // 旧行为把每件写成 `<out>_<i>_<name>.<ext>` 且**一句话不说**，读 `out` 的人拿到「文件不存在」。
+  // 现在：目录形式逐件写；给了 --part 只写它；--all-parts 才恢复旧命名；默认只写最后一个终端，
+  // 并明确打印「写了谁、忽略了谁」。
+  if (solidExportable.length > 1) {
+    const names = solidExportable.map((t) => terminalName(t))
 
-    const name = terminal.meta?.name ?? terminal.id
-    const sep = outPath.endsWith('/') || outPath.endsWith('\\') ? '' : '_'
-    const terminalOutPath = `${outPath}${sep}${i}_${name}.${ext}`
-    const solidEntry = execResult.brepSolids?.get(terminal.id)
-    const result = writeOutput(terminalOutPath, ext, shape, solidEntry ? { solid: solidEntry.solid, kernel: solidEntry.kernel } : undefined)
-    if (!result.ok) return result
+    /** 写一个终端到指定路径（compound/assembly 先试装配导出，其余走 writeOutput）。 */
+    const writeTerminal = (
+      path: string,
+      terminal: (typeof solidExportable)[number],
+    ): ExportOutcome => {
+      const shape = execResult.outputs.get(terminal.id)
+      if (!shape) return { ok: false, error: `No output for terminal "${String(terminal.id)}"` }
+      if (!('positions' in shape) || !('indices' in shape)) {
+        const asmResult = writeAssemblyStep(path, ext, shape as CompoundShape, execResult, hiddenTerminals)
+        if (asmResult) return asmResult
+      }
+      const solidEntry = execResult.brepSolids?.get(terminal.id)
+      return writeOutput(path, ext, shape, solidEntry ? { solid: solidEntry.solid, kernel: solidEntry.kernel } : undefined)
+    }
+    const withSolidInfos = (r: ExportOutcome): ExportOutcome =>
+      solidInfos.length > 0 ? { ...r, infos: [...(r.infos ?? []), ...solidInfos] } : r
+
+    // ① 目录形式：每个终端 → `<dir>/<name>.<ext>`，重名按出现顺序加 `-2`、`-3`。
+    if (isDirPath(outPath)) {
+      const dir = outPath
+      const used = new Map<string, number>()
+      const lines: string[] = []
+      for (const terminal of solidExportable) {
+        const base = terminalName(terminal)
+        const seen = used.get(base) ?? 0
+        used.set(base, seen + 1)
+        const fileName = seen === 0 ? base : `${base}-${seen + 1}`
+        const path = `${dir}${fileName}.${ext}`
+        const r = writeTerminal(path, terminal)
+        if (!r.ok) return withSolidInfos(r)
+        lines.push(`Exported "${base}" -> ${path}`)
+      }
+      return withSolidInfos({
+        ok: true,
+        outputFormat: ext,
+        exportLines: [`Exported ${solidExportable.length} part(s) to ${dir}`, ...lines],
+      })
+    }
+
+    // ② 指定 --part：只写它；不在可导出集合里 → E_PART_NOT_FOUND（列出可用名字）。
+    if (select.part !== undefined) {
+      const idx = names.indexOf(select.part)
+      if (idx < 0) {
+        return withSolidInfos({
+          ok: false,
+          error:
+            `E_PART_NOT_FOUND: part "${select.part}" is not an exportable solid terminal ` +
+            `(available: ${names.join(', ')})`,
+        })
+      }
+      const r = writeTerminal(outPath, solidExportable[idx]!)
+      if (!r.ok) return withSolidInfos(r)
+      return withSolidInfos({
+        ...r,
+        outputFile: outPath,
+        exportLines: [`Exported "${select.part}" -> ${outPath}`],
+      })
+    }
+
+    // ③ --all-parts：旧行为（逐件 `<out>_<i>_<name>.<ext>`），但逐件打印。
+    if (select.allParts) {
+      const lines: string[] = []
+      for (let i = 0; i < solidExportable.length; i++) {
+        const terminal = solidExportable[i]!
+        const name = terminalName(terminal)
+        const sep = isDirPath(outPath) ? '' : '_'
+        const path = `${outPath}${sep}${i}_${name}.${ext}`
+        const r = writeTerminal(path, terminal)
+        if (!r.ok) return withSolidInfos(r)
+        lines.push(`Exported "${name}" -> ${path}`)
+      }
+      return withSolidInfos({ ok: true, outputFormat: ext, exportLines: lines })
+    }
+
+    // ④ 默认：只写最后一个终端，并说明忽略了哪些（不静默改名）。
+    const last = solidExportable[solidExportable.length - 1]!
+    const lastName = terminalName(last)
+    const ignored = names.filter((_, i) => i !== solidExportable.length - 1)
+    const r = writeTerminal(outPath, last)
+    if (!r.ok) return withSolidInfos(r)
+    return withSolidInfos({
+      ...r,
+      outputFile: outPath,
+      exportLines: [
+        `Exported "${lastName}" -> ${outPath}`,
+        `Ignored ${ignored.length} terminal(s): ${ignored.join(', ')} ` +
+          `(pass --part <name> or --all-parts)`,
+      ],
+    })
   }
 
   return { ok: true, outputFormat: ext, ...(solidInfos.length > 0 ? { infos: solidInfos } : {}) }
@@ -1242,6 +1359,7 @@ export function parseArgs(argv: string[]): {
   system?: string
   includeHidden?: boolean
   include2D?: boolean
+  allParts?: boolean
 } {
   const args = argv.slice(2) // skip node + script
   if (args.length === 0) return { command: null }
@@ -1263,6 +1381,7 @@ export function parseArgs(argv: string[]): {
   let system: string | undefined
   let includeHidden: boolean | undefined
   let include2D: boolean | undefined
+  let allParts: boolean | undefined
 
   for (let i = 1; i < args.length; i++) {
     const arg = args[i]
@@ -1295,12 +1414,14 @@ export function parseArgs(argv: string[]): {
       includeHidden = true
     } else if (arg === '--include-2d') {
       include2D = true
+    } else if (arg === '--all-parts') {
+      allParts = true
     } else if (!file && !arg.startsWith('-')) {
       file = arg
     }
   }
 
-  return { command, file, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system, includeHidden, include2D }
+  return { command, file, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system, includeHidden, include2D, allParts }
 }
 
 /**
@@ -1311,7 +1432,7 @@ export function parseArgs(argv: string[]): {
  * @returns the process exit code (0 on success, non-zero on failure)
  */
 export async function cliMain(argv: string[], libs?: Record<string, LibNamespace>): Promise<number> {
-  const { command, file, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system, includeHidden, include2D } = parseArgs(argv)
+  const { command, file, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system, includeHidden, include2D, allParts } = parseArgs(argv)
 
   if (!command) {
     process.stderr.write('Usage: faijs-cli <check|run|view|outline> <file.fai.js> [options]\n')
@@ -1325,7 +1446,8 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
     process.stderr.write('  --project-root <dir>      Project root for relative .fai.js imports\n')
     process.stderr.write('  --include-hidden          (run) also export hidden terminals (keep/keepHidden sources; default off)\n')
     process.stderr.write('  --include-2d              (run) also export 2D-only terminals as STEP (edge/face sets; default off)\n')
-    process.stderr.write('  --part <name>             (view/outline) shape variable to project (default: terminals)\n')
+    process.stderr.write('  --part <name>             (run/view/outline) export/project this terminal only (default: run writes last solid)\n')
+    process.stderr.write('  --all-parts               (run) write every terminal as <out>_<i>_<name>.<ext> (old behavior)\n')
     process.stderr.write('  --view <dir>              (view) single view: front|back|top|bottom|left|right|iso|"x,y,z" (default front)\n')
     process.stderr.write('  --sheet <a,b,c>           (view) multi-view sheet: front,top,right,iso (mutually exclusive with --view)\n')
     process.stderr.write('  --views <a,b,c>           (outline) observer views: front,top,right (default front,top,right)\n')
@@ -1372,11 +1494,15 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
       return 1
     }
 
-    const outPath = resolve(out)
-    const result = await cliRun(filePath, outPath, { mode, assetsDir, fontsDir, projectRoot, libs, includeHidden, include2D })
+    // 目录形式（`--out out\`）要保留尾分隔符：`resolve` 会吃掉它，而「目录导出」靠它判定。
+    const trailingSep = /[\\/]$/.exec(out)?.[0]
+    const outPath = trailingSep ? resolve(out) + trailingSep : resolve(out)
+    const result = await cliRun(filePath, outPath, { mode, assetsDir, fontsDir, projectRoot, libs, includeHidden, include2D, part, allParts })
 
     if (result.ok) {
       process.stdout.write(`✓ ${filePath} → ${outPath} (${result.outputFormat})\n`)
+      // 导出层逐件说明（P6）：写了谁、忽略了谁，打到 stdout 供日志/流水线解析。
+      for (const line of result.exportLines ?? []) process.stdout.write(`  ${line}\n`)
       // 测量摘要（F5）：执行完主动给，不再由 AI 猜尺寸/拓扑。
       if (result.roster) process.stdout.write(`  parts: ${result.roster}\n`)
       if (result.infos && result.infos.length > 0) {

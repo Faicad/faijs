@@ -361,10 +361,11 @@ describe('cliRun: execute and export', () => {
     ].join('\n'))
     const outPath = resolve(TMP_DIR, 'keep-hidden.stl')
 
-    const result = await cliRun(tmpFile, outPath, { mode: 'auto', libs: CAD_LIBS, includeHidden: true })
+    // 2 个终端（part0 为 hidden，part2 可见）。P6 起默认只写最后一个终端，
+    // 逐件旧命名要显式 --all-parts —— 这里锁的是 --include-hidden + --all-parts 一起生效。
+    const result = await cliRun(tmpFile, outPath, { mode: 'auto', libs: CAD_LIBS, includeHidden: true, allParts: true })
 
     expect(result.ok, result.error ?? '').toBe(true)
-    // 2 个终端（part0 为 hidden，part2 可见）→ 多终端导出（<out>_i_<name>.<ext>）
     expect(existsSync(`${TMP_DIR}/keep-hidden.stl_0_part0.stl`)).toBe(true)
     expect(existsSync(`${TMP_DIR}/keep-hidden.stl_1_part2.stl`)).toBe(true)
   }, 60000)
