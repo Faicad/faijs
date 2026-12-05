@@ -569,6 +569,21 @@ export function normalizeShape(input: unknown): SketchShape {
     }
   }
 
+  // `hole: true` ≡ `mode: 's'`（可读写法；孔仍由轮廓包含关系判定，语义不变）。
+  // `hole: false` 只是「不是孔」，归一到无声明；与显式 `mode` 不同时才报冲突。
+  if (out.hole !== undefined) {
+    if (typeof out.hole !== 'boolean') {
+      badParam(`${kind}.hole must be a boolean (hole: true ≡ mode: "s"), got ${fmtValue(out.hole)}`)
+    }
+    if (out.hole === true) {
+      if (out.mode !== undefined && out.mode !== 's') {
+        aliasConflict(kind, 'mode', 'hole', out.mode, 's')
+      }
+      out.mode = 's'
+    }
+    delete out.hole
+  }
+
   if (out.at !== undefined) {
     const at = out.at
     if (kind === 'point') {
@@ -1442,7 +1457,7 @@ export function expandShapes(shapes: readonly SketchShape[]): ExpandedShapes {
   for (let i = 0; i < spans.length; i++) {
     const kind = spans[i]!.kind
     if (kind !== 'close' && !(PEN_KINDS as readonly string[]).includes(kind)) continue
-    for (const g of spanGeoms[i] ?? []) penSegments.push({ tag: g.tag, geom: g })
+    for (const g of spanGeoms[i] ?? []) penSegments.push({ tag: g.tag!, geom: g })
   }
   for (let i = 1; i < penSegments.length; i++) {
     const prev = penSegments[i - 1]!

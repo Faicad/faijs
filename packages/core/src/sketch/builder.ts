@@ -60,6 +60,13 @@ export type SketchBuilder = {
   /** 从游标画一段半径 `r` 的弧到 `(x, y)`；`ccw` 缺省 true 选逆时针那一侧。 */
   arcTo(r: number, x: number, y: number, ccw?: boolean): SketchBuilder
   arcTo(r: number, point: readonly [number, number], ccw?: boolean): SketchBuilder
+  /**
+   * 终端算子：草图直接出实体（`build()` 之后调 `cad.extrude` 的同一条 op）。
+   * 位置参数是长度：`sk.extrude(10)` = `sk.extrude({ length: 10 })`。
+   * `as:'wire'` 的草图 → `E_SKETCH_BUILDER_WIRE_NO_TERMINAL`；出实体后再调图元方法 →
+   * `E_SKETCH_BUILDER_BUILT`。只有注入了拉伸函数时才存在（编辑器宿主可省略）。
+   */
+  extrude?(lengthOrOptions?: number | Record<string, unknown>): Promise<Shape>
 } & {
   /**
    * 图元方法：**位置参数或对象**，两种写法等价（`rect(60, 40)` = `rect({ w: 60, d: 40 })`）。
@@ -110,11 +117,14 @@ export function takeUnbuiltSketchBuilders(): number {
  * @param build - 把攒好的 {@link SketchBuildInput} 变成几何（`api/sketch-builder.ts` 注入
  *   `cad.sketch` 的同一条 op 路径）。
  * @param options - 平面 / 产物形态（可省）。
+ * @param extrudeFace - 终端 `sk.extrude()` 用的拉伸函数（注入 `cad.extrude` 的同一条 op 路径）；
+ *   不注入时 builder 不提供 `extrude`。
  * @returns the builder object (plain object + methods; no geometry of its own).
  */
 export function createSketchBuilder(
   build: (input: SketchBuildInput) => Promise<Shape>,
   options: SketchBuilderOptions = {},
+  extrudeFace?: (face: Shape, params: unknown) => Promise<Shape>,
 ): SketchBuilder {
   const shapes: SketchShape[] = []
   const constraints: SketchConstraint[] = []
@@ -256,7 +266,9 @@ export function createSketchBuilder(
     return builder
   }
 
-  api.build = async (): Promise<Shape> => {
+  // build 的实体：`api.build` 与终端 `extrude` 共用（先出脸、再拉伸），避免在
+  // `api` 这个 `unknown` 收窄的字典上二次取方法。
+  const doBuild = async (): Promise<Shape> => {
     if (shapes.length === 0) {
       throw new Error(
         'E_SKETCH_BUILDER_EMPTY: sketch builder has no shapes — add at least one ' +
@@ -269,6 +281,37 @@ export function createSketchBuilder(
       unbuilt--
     }
     return build({ shapes, constraints, plane: options.plane, as: options.as })
+  }
+
+  api.build = doBuild
+
+  // ── 终端 extrude（A5，2026-12-05）──────────────────────────────────────────
+  // 草图直接出实体：`build()` 之后再把面交给 `cad.extrude` 的同一条 op。
+  // 返回的是 `Shape`（不再可链），因此「extrude 之后再调图元方法」天然落进
+  // `E_SKETCH_BUILDER_BUILT`，不需要另一套状态。
+  if (extrudeFace) {
+    api.extrude = async (lengthOrOptions?: unknown): Promise<Shape> => {
+      assertMutable('extrude')
+      if (options.as === 'wire') {
+        throw new Error(
+          'E_SKETCH_BUILDER_WIRE_NO_TERMINAL: this sketch is as:"wire" (a 1D outer wire), ' +
+            'which cannot be extruded — open the sketch without as:"wire" to get a face',
+        )
+      }
+      const params = typeof lengthOrOptions === 'number'
+        ? { length: lengthOrOptions }
+        : (typeof lengthOrOptions === 'object' && lengthOrOptions !== null && !Array.isArray(lengthOrOptions)
+          ? lengthOrOptions
+          : undefined)
+      if (params === undefined) {
+        throw new Error(
+          'E_SKETCH_BUILDER_BAD_ARGS: extrude() takes a length (sk.extrude(10)) or an options object ' +
+            '(sk.extrude({ length: 10 }))',
+        )
+      }
+      const face = await doBuild()
+      return extrudeFace(face, params)
+    }
   }
 
   /** 允许直接读的属性（Promise 协商 / 调试 / 序列化），不触发「未知方法」错误。 */
@@ -288,7 +331,7 @@ export function createSketchBuilder(
       return () => {
         throw new Error(
           `E_SKETCH_BUILDER_UNKNOWN: "${String(prop)}" is not a sketch builder method ` +
-            `(use ${[...SKETCH_BUILDER_KINDS, 'constraint', 'moveTo', 'lineTo', 'arcTo', 'build'].join('/')})`,
+            `(use ${[...SKETCH_BUILDER_KINDS, 'constraint', 'moveTo', 'lineTo', 'arcTo', 'build', ...(extrudeFace ? ['extrude'] : [])].join('/')})`,
         )
       }
     },

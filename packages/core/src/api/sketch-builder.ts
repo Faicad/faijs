@@ -12,6 +12,8 @@
  */
 
 import { sketch } from '../sketch/op'
+import { extrude } from './extrude'
+import type { Shape } from '../mesh/types'
 import { createSketchBuilder, type SketchBuilder, type SketchBuilderOptions } from '../sketch/builder'
 
 /** 显式平面框架（与 `SketchBuilderOptions['plane']` 的对象形态同一份声明）。 */
@@ -128,5 +130,8 @@ export function beginSketch(
         ...(input.as !== undefined ? { as: input.as } : {}),
       } as Record<string, unknown>),
     resolveBuilderOptions(optionsOrPlane, extra),
+    // 终端 `sk.extrude()` 走 `cad.extrude` 的同一条 op（同一个 defineOp 可调用体，
+    // 不另开一条拉伸路径，也不在这里做任何几何）。
+    (face, params) => extrude(face as never, params as never) as Promise<Shape>,
   )
 }
