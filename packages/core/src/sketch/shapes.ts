@@ -1423,7 +1423,9 @@ export function expandShapes(shapes: readonly SketchShape[]): ExpandedShapes {
       emitted = 1
     }
     spans.push({ index, kind: 'close', tag: emittedTag, start, count: emitted })
-    spanGeoms.push([])
+    // `close` 补出来的缺口线也是画笔段：记进 spanGeoms，隐式重合才能把它两端的关节
+    // 一起钉住（否则「三条线 + close」这种写法少一条约束，求解后照样漏一角）。
+    spanGeoms.push(emitted === 1 ? [geoms[geoms.length - 1]!] : [])
   }
 
   // 画笔链的隐式重合（A3，2026-12-05）：相邻两段画笔几何的**端点坐标已经重合**
@@ -1438,7 +1440,8 @@ export function expandShapes(shapes: readonly SketchShape[]): ExpandedShapes {
   // 求解器判 `redundant`（几何照出、诊断照发），不是冲突。
   const penSegments: Array<{ tag: string; geom: SketchGeom }> = []
   for (let i = 0; i < spans.length; i++) {
-    if (!(PEN_KINDS as readonly string[]).includes(spans[i]!.kind)) continue
+    const kind = spans[i]!.kind
+    if (kind !== 'close' && !(PEN_KINDS as readonly string[]).includes(kind)) continue
     for (const g of spanGeoms[i] ?? []) penSegments.push({ tag: g.tag, geom: g })
   }
   for (let i = 1; i < penSegments.length; i++) {

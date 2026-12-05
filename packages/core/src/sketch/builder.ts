@@ -51,6 +51,15 @@ export type SketchBuilder = {
   build(): Promise<Shape>
   /** 追加一条约束（顺序即求解顺序，与 `cad.sketch` 的 `constraints` 同义）。 */
   constraint(c: SketchConstraint): SketchBuilder
+  /** 游标画笔：把笔放到 `(x, y)`（或 `[x, y]`），之后 `lineTo` / `arcTo` 从这里接着画。 */
+  moveTo(x: number, y: number): SketchBuilder
+  moveTo(point: readonly [number, number]): SketchBuilder
+  /** 从游标画一条直线到 `(x, y)`，游标跟到该点。未 `moveTo` 就调用 → `E_SKETCH_BUILDER_NO_CURSOR`。 */
+  lineTo(x: number, y: number): SketchBuilder
+  lineTo(point: readonly [number, number]): SketchBuilder
+  /** 从游标画一段半径 `r` 的弧到 `(x, y)`；`ccw` 缺省 true 选逆时针那一侧。 */
+  arcTo(r: number, x: number, y: number, ccw?: boolean): SketchBuilder
+  arcTo(r: number, point: readonly [number, number], ccw?: boolean): SketchBuilder
 } & {
   /**
    * 图元方法：**位置参数或对象**，两种写法等价（`rect(60, 40)` = `rect({ w: 60, d: 40 })`）。
@@ -137,6 +146,110 @@ export function createSketchBuilder(
     api[kind] = (...args: unknown[]) => pushShape(kind, kind, shapeFromArgs(kind, args))
   }
 
+  // ── 游标画笔（A2，2026-12-05）────────────────────────────────────────────
+  // 游标只是 builder 的内部状态：`lineTo` 生成 `{kind:'line', from: cursor, to}`，
+  // `arcTo` 生成对应 `arc`。**不在这里追加 `coincident`** —— `expandShapes` 的
+  // 隐式重合（A3）已经按「端点坐标相等」补上同一条，重复添加只会让求解器报冗余。
+  let cursor: readonly [number, number] | undefined
+
+  /** 读一个点：`(x, y)` 或 `[x, y]`，其余形态显式报错。 */
+  const readPoint = (method: string, a: unknown, b: unknown): [number, number] => {
+    const pair = Array.isArray(a) && b === undefined ? a : [a, b]
+    if (
+      pair.length !== 2 ||
+      typeof pair[0] !== 'number' || !Number.isFinite(pair[0]) ||
+      typeof pair[1] !== 'number' || !Number.isFinite(pair[1])
+    ) {
+      throw new Error(
+        `E_SKETCH_BUILDER_BAD_ARGS: ${method}() takes a point as (x, y) or [x, y] — got ` +
+          `${JSON.stringify(b === undefined ? a : [a, b])}`,
+      )
+    }
+    return [pair[0] as number, pair[1] as number]
+  }
+
+  /** 取当前游标；没有就报 `E_SKETCH_BUILDER_NO_CURSOR`。 */
+  const requireCursor = (method: string): [number, number] => {
+    if (cursor === undefined) {
+      throw new Error(
+        `E_SKETCH_BUILDER_NO_CURSOR: ${method}() needs a cursor — call sk.moveTo(x, y) first ` +
+          '(the pen has to be put down before it can draw)',
+      )
+    }
+    return [cursor[0], cursor[1]]
+  }
+
+  api.moveTo = (a: unknown, b?: unknown) => {
+    assertMutable('moveTo')
+    cursor = readPoint('moveTo', a, b)
+    return builder
+  }
+
+  api.lineTo = (a: unknown, b?: unknown) => {
+    assertMutable('lineTo')
+    const from = requireCursor('lineTo')
+    const to = readPoint('lineTo', a, b)
+    shapes.push({ kind: 'line', from, to } as unknown as SketchShape)
+    cursor = to
+    return builder
+  }
+
+  api.arcTo = (r: unknown, a: unknown, b?: unknown, ccw?: unknown) => {
+    assertMutable('arcTo')
+    const from = requireCursor('arcTo')
+    // 形态：arcTo(r, x, y, ccw?) 或 arcTo(r, [x, y], ccw?)
+    const isPair = Array.isArray(a) && (b === undefined || typeof b === 'boolean')
+    const to = isPair ? readPoint('arcTo', a, undefined) : readPoint('arcTo', a, b)
+    const direction = isPair ? (b === undefined ? true : b !== false) : ccw !== false
+    if (typeof r !== 'number' || !Number.isFinite(r) || r <= 0) {
+      throw new Error(`E_SKETCH_BUILDER_BAD_ARGS: arcTo() needs a positive radius — got ${String(r)}`)
+    }
+    const dx = to[0] - from[0]
+    const dy = to[1] - from[1]
+    const chord = Math.hypot(dx, dy)
+    if (chord === 0) {
+      throw new Error('E_SKETCH_BUILDER_BAD_ARGS: arcTo() got the cursor position as its target — move somewhere first')
+    }
+    if (2 * r < chord - 1e-9) {
+      throw new Error(
+        `E_SKETCH_BUILDER_BAD_ARGS: arcTo() radius ${r} is smaller than half the chord ${chord / 2} ` +
+          '(no arc of that radius reaches the target point)',
+      )
+    }
+    // 半径 + 两端点确定两段弧；`ccw` 选哪一侧：圆心落在弦方向的左侧（逆时针）或右侧。
+    const mx = (from[0] + to[0]) / 2
+    const my = (from[1] + to[1]) / 2
+    const h = Math.sqrt(Math.max(0, r * r - (chord / 2) * (chord / 2)))
+    const ux = dx / chord
+    const uy = dy / chord
+    const side = direction ? 1 : -1
+    const cx = mx - side * uy * h
+    const cy = my + side * ux * h
+    const a0 = Math.atan2(from[1] - cy, from[0] - cx)
+    const a1 = Math.atan2(to[1] - cy, to[0] - cx)
+    // ⚠️ 角度单位：builder 攒的是**脚本面数据**，`arc` 的 `a0`/`a1` 在脚本面是**度**
+    // （`dim-spec.ts` 声明的角度槽，op 入口统一度→弧度）。这里由 `atan2` 得到的弧度
+    // 必须先换成度，否则会被再除一次 180/π——弧长只剩 1/57，轮廓接不上。
+    const toDeg = (rad: number): number => (rad * 180) / Math.PI
+    shapes.push({
+      kind: 'arc', cx, cy, r, a0: toDeg(a0), a1: toDeg(a1), ccw: direction,
+    } as unknown as SketchShape)
+    cursor = to
+    return builder
+  }
+
+  api.close = (ref?: unknown) => {
+    assertMutable('close')
+    // 三种写法：`close()`、`close('g0')`（收口到该画笔形状的起点）、`close({ ref: 'g0' })`。
+    const target = typeof ref === 'string'
+      ? ref
+      : (typeof ref === 'object' && ref !== null && 'ref' in ref ? (ref as { ref?: string }).ref : undefined)
+    shapes.push({ kind: 'close', ...(target !== undefined ? { ref: target } : {}) } as unknown as SketchShape)
+    // 收口之后链就结束了：再画要先 moveTo，避免「接着上一段悄悄延长」。
+    cursor = undefined
+    return builder
+  }
+
   api.constraint = (c: SketchConstraint) => {
     assertMutable('constraint')
     constraints.push(c)
@@ -175,7 +288,7 @@ export function createSketchBuilder(
       return () => {
         throw new Error(
           `E_SKETCH_BUILDER_UNKNOWN: "${String(prop)}" is not a sketch builder method ` +
-            `(use ${[...SKETCH_BUILDER_KINDS, 'constraint', 'build'].join('/')})`,
+            `(use ${[...SKETCH_BUILDER_KINDS, 'constraint', 'moveTo', 'lineTo', 'arcTo', 'build'].join('/')})`,
         )
       }
     },
