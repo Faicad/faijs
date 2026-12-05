@@ -29,6 +29,7 @@ import { MeshSolidRegistry } from '../brep/mesh-solid'
 import { ParseError } from '../lang/parse-error'
 import type { SecurityPolicy } from '../lang/security-scanner'
 import type { HostPorts, ExecutionMode } from './ports'
+import { clearOpEffects, formatNoEffectWarning, isNoEffect, takeOpEffects, type OpEffect } from '../api/internal/op-effect'
 import type { ExecutionStats, ExecutionFallbackReason } from './execution-stats'
 export type { ExecutionStats, ExecutionPath, ExecutionFallbackReason } from './execution-stats'
 import type { SelectorRuntimeData } from '../topology/build-selector-runtime'
@@ -243,6 +244,15 @@ export interface ExecutionResult {
    * 运算——坐标已是基准值，按它再缩放 = 双重换算。
    */
   detectedUnits?: Map<PartName, string>
+  /**
+   * P4（2026-12-05）：本次执行的倒角/圆角生效量（每条语句一条）。
+   *
+   * 「选了边、其实什么也没倒」是**静默错误**（选择器写错 / 边集为空 / 同一条边重复倒），
+   * 几何没变、`run` 却成功。本字段把实测的「请求边数 / 体积差 / 面数差」交出去：
+   * CLI 打一行 `ops: chamfer 8 edges -12.35 mm³`，零效果的条目同时进 `infos`
+   * 作为 `W_OP_NO_EFFECT`（只报警，不阻断）。无此类语句时字段缺省。
+   */
+  effects?: OpEffect[]
 
   /**
    * 多零件降级零件数（fileid-container-and-nesting §5.4）：本批次 load op 曾读入
@@ -1187,7 +1197,9 @@ export class CadRuntime {
    */
   async execute(code: string, opts?: ExecuteOptions): Promise<ExecutionResult> {
     return this.withExecutionLock('execute', async () => {
+      clearOpEffects()
       const result = await this.executeDirectText(code, opts)
+      this.attachOpEffects(result)
       this.sweepGcLessTransients()
       return result
     })
@@ -1204,10 +1216,27 @@ export class CadRuntime {
    */
   async append(code: string, opts?: ExecuteOptions): Promise<ExecutionResult> {
     return this.withExecutionLock('append', async () => {
+      clearOpEffects()
       const result = await this.appendDirectText(code, opts)
+      this.attachOpEffects(result)
       this.sweepGcLessTransients()
       return result
     })
+  }
+
+  /**
+   * P4：收尾把本次执行的倒角/圆角生效量放进结果；「选了边但几何没变」进 `infos`
+   * 作 `W_OP_NO_EFFECT`（只报警，不阻断——`failedAt` 不动）。
+   * @param result - the execution result to annotate in place.
+   */
+  private attachOpEffects(result: ExecutionResult): void {
+    const effects = takeOpEffects()
+    if (effects.length === 0) return
+    result.effects = effects
+    for (const e of effects) {
+      if (!isNoEffect(e)) continue
+      result.infos.push(formatNoEffectWarning(e))
+    }
   }
 
   /**

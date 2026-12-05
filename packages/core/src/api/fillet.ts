@@ -31,6 +31,7 @@ import { resolveTopoRef, TopoRefError } from '../topology/naming'
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { expandEdgeSelectorRefs } from './selectors-to-refs'
+import { measureOpEffect, recordOpEffect } from './internal/op-effect'
 import { meshKernelFailure, meshSolidEntry, meshSolidProduct, resolveMeshEdges } from './internal/mesh-solid-op'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
@@ -158,6 +159,18 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
   // 这里用与显示三角化同口径的 meshShape 度量（线性 deflection 0.1），退化即抛错，
   // 绝不静默放行；失败时场景保持操作前状态（物体不消失）。
   assertNonDegenerateFilletMesh(kernel, resultSolid, radius, edgeHandles.length)
+
+  // P4（2026-12-05）：记录生效量（请求边数 / 体积差 / 面数差），引擎收尾判零效果。
+  const effect = measureOpEffect(kernel, solid, resultSolid)
+  if (effect && edgeHandles.length > 0) {
+    recordOpEffect({
+      stmtId: outStmt,
+      callee: 'fillet',
+      requestedEdges: edgeHandles.length,
+      volumeDelta: effect.volumeDelta,
+      faceDelta: effect.faceDelta,
+    })
+  }
 
   return fromBrep(
     solidToShape(kernel, resultSolid),

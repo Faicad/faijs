@@ -32,6 +32,7 @@ import type { LibMeta } from '../cad-runtime/lib-decl'
 import { createNodePorts } from './index'
 import { measureTerminals, formatMeasurementRoster } from './measure-roster'
 import type { PartMeasurement } from './measure-roster'
+import type { OpEffect } from '../api/internal/op-effect'
 import { createFsProjectLoader, findProjectRoot, projectKeyOf } from './fs-project-loader'
 import {
   readLibPackageJson as readLibPackageJsonShared,
@@ -307,6 +308,11 @@ export interface CliRunResult {
    * 与 `infos` 分开：这些是**结果**不是提示，CLI 打到 stdout（日志/流水线按行解析）。
    */
   exportLines?: string[]
+  /**
+   * P4：倒角/圆角的生效量（每条语句一条）。CLI 打一行
+   * `ops: chamfer 8 edges -12.35 mm³`；零效果条目另在 `infos` 里以 `W_OP_NO_EFFECT` 出现。
+   */
+  effects?: OpEffect[]
 }
 
 /** Options accepted by the `view` command. */
@@ -533,9 +539,9 @@ export async function cliRun(
     // 运行时提示（如布尔减共面自动规避）随报告输出：并入成功路径的 infos，
     // 否则 execute 期收集的提示（execResult.infos）在成功导出时丢失。
     if (execResult.infos && execResult.infos.length > 0) {
-      return { ...exported, measurements, roster, infos: [...(execResult.infos ?? []), ...(exported.infos ?? [])] }
+      return { ...exported, measurements, roster, effects: execResult.effects, infos: [...(execResult.infos ?? []), ...(exported.infos ?? [])] }
     }
-    return { ...exported, measurements, roster }
+    return { ...exported, measurements, roster, effects: execResult.effects }
   } catch (e) {
     return {
       ok: false,
@@ -663,6 +669,24 @@ interface ExportSelectOptions {
 /** `outPath` 是否目录形式（以 `/` 或 `\` 结尾）。 */
 function isDirPath(p: string): boolean {
   return p.endsWith('/') || p.endsWith('\\')
+}
+
+/**
+ * P4：生效量 → 一行 `ops: chamfer 8 edges -12.35 mm³, fillet 4 edges -3.10 mm³`。
+ *
+ * 体积差记的是「前 − 后」（正数 = 被削去），打印时还原成**体积变化**（削去即负号），
+ * 与读者直觉一致；保留两位（与名册 `V=` 同精度）。
+ * @param effects - recorded chamfer/fillet effects.
+ * @returns the single-line summary, or undefined when there is nothing to print.
+ */
+function formatOpEffects(effects: readonly OpEffect[] | undefined): string | undefined {
+  if (!effects || effects.length === 0) return undefined
+  return effects
+    .map((e) => {
+      const sign = e.volumeDelta >= 0 ? '-' : '+'
+      return `${e.callee} ${e.requestedEdges} edges ${sign}${Math.abs(e.volumeDelta).toFixed(2)} mm³`
+    })
+    .join(', ')
 }
 
 /** 终端名：优先 `meta.name`（脚本变量名），否则用终端 id。 */
@@ -1505,6 +1529,9 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
       for (const line of result.exportLines ?? []) process.stdout.write(`  ${line}\n`)
       // 测量摘要（F5）：执行完主动给，不再由 AI 猜尺寸/拓扑。
       if (result.roster) process.stdout.write(`  parts: ${result.roster}\n`)
+      // P4：倒角/圆角「实际改了多少」——名册之后追加一行，零效果另有 W_OP_NO_EFFECT 警告。
+      const ops = formatOpEffects(result.effects)
+      if (ops) process.stdout.write(`  ops: ${ops}\n`)
       if (result.infos && result.infos.length > 0) {
         for (const info of result.infos) {
           process.stderr.write(`  ℹ ${info}\n`)

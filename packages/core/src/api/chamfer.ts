@@ -42,6 +42,7 @@ import { expandEdgeSelectorRefs } from './selectors-to-refs'
 import { OpError } from './internal/result-unwrap'
 import { meshKernelFailure, meshSolidEntry, meshSolidProduct, resolveMeshEdges } from './internal/mesh-solid-op'
 import { angleBetweenNormals, materialDihedralFromNormalAngle, chamferAngleFromDistances } from './chamfer-math'
+import { measureOpEffect, recordOpEffect } from './internal/op-effect'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
 
@@ -352,6 +353,20 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       break
     default:
       throw new Error('E_CHAMFER_BAD_TYPE')
+  }
+
+  // P4（2026-12-05）：记录「请求了几条边 → 体积/面数实际变了多少」，引擎收尾判零效果。
+  // 只在 BREP 路径记：smlib 的非逐边 chamfer 已在 assertPerEdgeChamferSupported 抛错，
+  // 走不到这里（不会留下「做了但没变」的假条目）。
+  const effect = measureOpEffect(kernel, solid, resultSolid)
+  if (effect && edgeRefs.length > 0) {
+    recordOpEffect({
+      stmtId: outStmt,
+      callee: 'chamfer',
+      requestedEdges: edgeRefs.length,
+      volumeDelta: effect.volumeDelta,
+      faceDelta: effect.faceDelta,
+    })
   }
 
   return fromBrep(
