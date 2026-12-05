@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect, beforeAll } from 'vitest'
-import { initOcctWasm, getKernel } from '../../src/occt-kernel/occtKernel'
+import { createOcctPrimitives } from '../../src/occt-kernel/occt-primitives'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import {
   booleanWithRoleTable,
@@ -26,8 +26,12 @@ import {
 let kernel: BrepEngineApi
 
 beforeAll(async () => {
-  await initOcctWasm()
-  kernel = getKernel() as unknown as BrepEngineApi
+  // L1 契约面（createOcctPrimitives），不是原生 occt-wasm kernel（L2 面）。
+  // 此前把 getKernel()（L2，surfaceCenterOfMass 叫 getSurfaceCenterOfMass）
+  // 谎转成 BrepEngineApi 直接喂进 booleanWithRoleTable → captureFaceHint 调
+  // kernel.surfaceCenterOfMass 时 TypeError——分层漂移，G 组用例自 80003f1
+  // 加该调用起红。face-evolution 系列按签名就是 BrepEngineApi 消费者。
+  kernel = await createOcctPrimitives()
 }, 120000)
 
 // ─── face-evolution 工具函数测试 ───
@@ -104,18 +108,26 @@ describe('face-evolution utility functions', () => {
     const boxA = kernel.makeBoxFromCorners({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 })
     const boxB = kernel.makeBoxFromCorners({ x: 10, y: 0, z: 0 }, { x: 20, y: 10, z: 10 })
     const { result, roleTable } = booleanWithRoleTable(kernel, 'fuse', boxA, boxB, new Map(), new Map(), 's9')
+    // role 值两态（face-evolution roleHashesOf 同口径）：裸 hash 数组（旧）或
+    // roleEntry { hashes, geomKeys }（80003f1 起 generated/seam 角色带几何键）。
+    const roleHashes = (value: unknown): readonly number[] => {
+      if (Array.isArray(value)) return value as readonly number[]
+      return (value as { hashes?: readonly number[] } | null | undefined)?.hashes ?? []
+    }
     // every result face must now carry lineage (parent faces + seam faces)
     const covered = new Set<unknown>()
     for (const roles of roleTable.values()) {
-      for (const hs of (roles as ReadonlyMap<string, readonly number[]>).values()) for (const h of hs) covered.add(h)
+      for (const value of (roles as ReadonlyMap<string, unknown>).values()) {
+        for (const h of roleHashes(value)) covered.add(h)
+      }
     }
     const faces = kernel.getSubShapes(result, 'face')
     const hashes = getFaceHashes(kernel, result)
     const uncovered = hashes.filter((h) => !covered.has(h))
     expect(uncovered).toEqual([])
     // and the seam origin exists when seam faces were produced
-    const seamRoles = roleTable.get('s9') as ReadonlyMap<string, readonly number[]> | undefined
-    const seamCount = seamRoles ? (seamRoles.get('seam')?.length ?? 0) : 0
+    const seamRoles = roleTable.get('s9') as ReadonlyMap<string, unknown> | undefined
+    const seamCount = roleHashes(seamRoles?.get('seam')).length
     expect(covered.size + seamCount).toBeGreaterThan(0)
     for (const f of faces) kernel.release(f)
     kernel.release(result)
