@@ -132,6 +132,8 @@ import type { LibNamespace } from '../runtime-state'
 // assembled by the host. Do NOT use spread — list each op explicitly so
 // gen-symbol-table can discover them (it ignores SpreadAssignment).
 import { sketch } from '../sketch/op'
+// 链式草图 builder 的入口（P2）：`let sk = cad.beginSketch({plane:'XY'})` → 图元 → `.build()`
+import { beginSketch } from './sketch-builder'
 import { fai_drill } from '../extra/ops/fai_drill'
 import { fai_drill_tapper } from '../extra/ops/fai_drill_tapper'
 import { fai_extrude } from '../extra/ops/fai_extrude'
@@ -243,6 +245,7 @@ export function createApiNamespace(): LibNamespace {
     // assembled by the host via merge*Namespace + register*Symbols.
     // They are now part of the built-in cad namespace directly.
     sketch,
+    beginSketch,
     fai_drill,
     fai_drill_tapper,
     fai_extrude,

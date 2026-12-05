@@ -38,6 +38,7 @@ import {
 import { asStmtId, type PartName, type StmtId } from './identity'
 import { isShape, solid, fromBrep, getSlot, type CompoundShape } from './shape'
 import { isMeshShape } from './mesh/types'
+import { isSketchBuilder } from './sketch/builder'
 import { materializeTessellation } from './brep/deferred-tess'
 import { fromHandle, meshHandle, isOcctHandle } from './brep/handle-bridge'
 import { positionalToObject, type SlotMap } from './api/internal/dual-form-args'
@@ -439,6 +440,15 @@ async function runImpl(
   args: unknown[],
 ): Promise<unknown> {
   const label = opLabel(meta)
+  // P2：草图 builder 不是几何。把这个误用在**几何入参入口**统一挡住（只这一处），
+  // 文案给出下一步（`.build()`），而不是让下游报「不是 Shape」或静默产出空几何。
+  for (const a of args) {
+    if (isSketchBuilder(a)) {
+      throw new Error(
+        'E_SKETCH_BUILDER_UNBUILT: sketch builder has no geometry yet — call sk.build() first',
+      )
+    }
+  }
   let product: unknown
   try {
     product = await (impl as (...a: unknown[]) => unknown)(...args)

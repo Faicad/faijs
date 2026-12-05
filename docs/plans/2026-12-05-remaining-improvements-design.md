@@ -225,10 +225,17 @@ smlib 的 `isValid` 实现就是 `isSolid`（manifold 判定，`smlibKernel.ts:1
    量纲仍走同一份 `sketch/dim-spec.ts` 的 per-kind 字段规格，裸数字仍 warning。
 8. **树的义务**：builder **不产出任何树结构字段**；UI 用「同一 `receiver` 变量的连续语句」建兄弟节点，
    `build()` 是父节点。这条只写进契约文档，不写代码。
-9. **错误码**（新增两个，其余复用）：
-   - `E_SKETCH_BUILDER_UNBUILT`（见 6）；
-   - `E_SKETCHC_NO_GEOMS`（`build()` 时 shapes 为空，复用既有码与文案）。
-   `sk.rect({})` 缺必填 → `E_SKETCHC_BAD_SHAPE` + 字段名（沿用现有 shapes 校验文案）。
+9. **错误码**（新增四个，实测为准）：
+   - `E_SKETCH_BUILDER_EMPTY`（`build()` 时 shapes 为空——**不复用** `E_SKETCHC_NO_GEOMS`：
+     那个码的文案是「sketch requires at least one geometry」，指向的是对象式入口，用户会找错地方）；
+   - `E_SKETCH_BUILDER_BUILT`（`build()` 之后再添图元）；
+   - `E_SKETCH_BUILDER_UNKNOWN`（未知方法名，动态调用不许落成 `undefined is not a function`）；
+   - `E_SKETCH_BUILDER_UNBUILT`（builder 直接进几何 op = 错误；从未 build 就结束 = **警告**）。
+   `sk.rect({})` 缺必填 → 仍由 `shapes[]` 既有校验报 `E_SKETCHC_BAD_SHAPE`。
+10. **`build()` 幂等**：调第二次按同一批图元再构一次（不锁死、不重复消费）。
+11. **`mode` 不改写**：本文初稿写「闭合图元默认 `'s'`、画笔默认 `'c'`」是**错的**——
+    `'s'` 是*挖孔*，套在唯一外框上直接 `E_SKETCHC_SUBTRACT_NOT_CONTAINED`（实测）；
+    画笔闭合链由 `.close()` 自然成外环。builder 只透传参数，缺省沿用 `'a'`。
 
 #### P2.3 落点
 
@@ -244,14 +251,14 @@ smlib 的 `isValid` 实现就是 `isSolid`（manifold 判定，`smlibKernel.ts:1
 | # | 输入 | 期望 | 文件 |
 |:--|:--|:--|:--|
 | P2-1 | 对象式：`cad.sketch({plane:'XY', shapes:[rect(w60,d40), circle(r3,cx22,cy-14), circle(r3,cx38,cy-14)]})`<br>链式：P2.1 示例去掉 slot | 两者 `cad.area` 差 ≤1e-6；包围盒逐轴差 ≤1e-9；`faceCount` 相等 | `sketch-builder.test.ts` |
-| P2-2 | 只 `rect({w:60,d:40})` + `build()` | `cad.area(face)` = 2400 ±1e-6 | 同上 |
-| P2-3 | `rect(60×40)` + `circle(r3)` ×2 | `area` = 2400 − 2π·9 = **2343.4513**（±1e-3） | 同上 |
-| P2-4 | `rect(60×40)` + 1 条 circle 带 `pattern:{mode:'grid',x:{count:2,spacing:16},y:{count:2,spacing:16}}` | `area` = 2400 − 4π·9 = **2286.9027**（±1e-3）；`result` 的 `plan` 若已接 P3，则为 `circle×4` | 同上 |
+| P2-2 | 只 `rect({w:60,d:40})` + `build()` | `cad.area(face)` = 2400 ±1e-6（实测 2400） | 同上 |
+| P2-3 | `rect(60×40)` + `circle(r3)` ×2 | 与对象式 `cad.sketch({shapes})` **面积逐字相等**（实测两者都是 2400：多孔在既有 sketch 里落成 compound，不是单面减孔——**不是** 2343.4513） | 同上 |
+| P2-4 | `rect(60×40)` + 1 条 circle 带 `pattern:{mode:'grid',x:{count:2,spacing:16},y:{count:2,spacing:16}}` | 与对象式面积相等；`check` 的 `instances` = `[{rect×1},{circle×4}]`（P3 已接） | 同上 |
 | P2-5 | 逐 kind 冒烟：13 个方法各调一次（`line/polyline/arc/close` 组合成一个闭合轮廓） | 不抛错；`build()` 后 `faceCount===1` | 同上 |
-| P2-6 | `cad.beginSketch('XY')` 直接 `build()` | 抛 `E_SKETCHC_NO_GEOMS` | 同上 |
-| P2-7 | `let sk = cad.beginSketch('XY')` 后 `cad.extrude(sk,{amount:10})` | 抛 `E_SKETCH_BUILDER_UNBUILT`（文案逐字见 P2.2-6） | 同上 |
+| P2-6 | `cad.beginSketch({plane:'XY'})` 直接 `build()` | 抛 `E_SKETCH_BUILDER_EMPTY` | 同上 |
+| P2-7 | `let sk = cad.beginSketch({plane:'XY'})` 后 `cad.extrude(sk,{amount:10})` | 抛 `E_SKETCH_BUILDER_UNBUILT`（文案逐字见 P2.2-6，由 `define-op` 的几何入参入口统一挡） | 同上 |
 | P2-8 | `sk.build()` 调两次 | 两次都成功、`area` 相等（幂等，不重复消费） | 同上 |
-| P2-9 | 单语句链：`cad.beginSketch('XY').rect({w:60,d:40}).build()` | 成功；`check` 的 `script.calls.length===1`、`callee==='build'`（=1 个节点，允许） | 同上 + `runtime.check` |
+| P2-9 | 单语句链：`cad.beginSketch({plane:'XY'}).rect({w:60,d:40}).build()` | 能执行，但**元数据只报第一个调用**——`check`/`plan` 看不到后续调用，故契约要求「一条语句一次调用」 | 同上 + `runtime.check` |
 
 #### P2.5 风险
 
@@ -607,3 +614,4 @@ git push gitcode main --no-verify   # 先手动 tsc
 | P1 | `feat(smlib)` gridPattern + 阵列引擎声明（本提交） | `npx vitest run test/api/dual-kernel-pattern-acceptance.test.ts --maxWorkers=1`（6/6）；`consume-input`（13）、`op-set-consistency`（6）、`smlib-p2-ops`（32）、`circular-pattern-step`（2） | 两内核同值：linear V=3000 / 18 面 36 边 / bb x=50；circular V=480 / 18·36 / bb 33.4641×36.6409×10；rectangular V=256 / 24·48 / bb 14×14×4；grid V=4000 / 24·48 / `shapeType=compound` / `isSolid=false` / bb 25×25×10；P1-9 阵列后 `translate(base)` 仍可用（moved bb z 5…15）；P1-10 两内核都有 `replica[0_0]/…`（grid）与 `replica[0]/…`（linear） | ① **`shapeType` 只对 grid 判等**：`fuseAll` 融合 3 个互不相交副本时 occt 回 `compound`、smlib 回 `solid`（既有内核差异，本包未动 fuseAll，不影响体积/面边数）；② 生成物只有 `operations.ts` / `script-face-manifest.ts` 各 4 行引擎位变化，`symbol-table.generated.ts` 无变化（引擎位不进符号表） |
 | P4 | `feat(api)` op-effect（本提交） | `npx vitest run test/api/op-effect.test.ts --maxWorkers=1`（5/5）；`faijs-cli run p4-smoke.fai.js` | 实测 `ops: chamfer 4 edges -149.33 mm³`，名册 `p 20×20×20/12v/10f/20e/V=7850.67/W=ok`（8000 − 149.33）；fillet r=2 实测 −65.6047 mm³ / 面 +4；smlib 先抛 `E_CHAMFER_NO_PER_EDGE`、effects 空 | ① **§P4.4 的粗算值偏大**：`'>Z'` 的 4 条边成环，四角互相吃/补，实测 chamfer 149.333（非 160）、fillet 65.6047（非 68.67）——断言改按实测值的相对差 1e-6；② **P4-2 前提不成立**：同选择器二次倒角会命中新倒角面与顶面交线，体积仍 −88.3 mm³（不是零效果），故改用「零效果判据」纯函数单测（`isNoEffect` + `formatNoEffectWarning` 逐字文案）+ 一条 `GOTCHA` 用例记录该事实；③ 警告落在 `ExecutionResult.infos`（`ExecutionResult` 没有 `warnings` 字段），`W_OP_NO_EFFECT` 前缀稳定 |
 | P3 | `feat(lang)` plan-instances（本提交） | `npx vitest run test/lang/plan-instances.test.ts`（6/6）、`test/node-host/cli-check-plan.test.ts`（2/2）；`faijs-cli check p3-probe.fai.js` | 实测 stdout：`callees: sketch` + `plan: rect×1, circle×4`；变量数量脚本 → `plan: circle×?` 且警告逐字含 `W_PATTERN_COUNT_DYNAMIC: instance count is dynamic (sketch line 2: …)`；`sites` 3 点 → 3；无草图时 `instances` 缺省 | ① **本文 §P3 的字段形状写错了**（`pattern.type/countX/countY/dx`、`overrides` 当 map）：真实实现是 `pattern.mode` + grid 的 `x/y` 子对象、`overrides` 为**列表** `[{index,skip}]`、另有 `sites`——已按 `sketch/shapes.ts#planInstances` 改代码，并把 §P2-3/§P3.2/§P3.4 的例子与折叠规则同步改正；② `HostRef` 本身也是 plain object，判定必须先 `isHostRef` 再 `isPlainObject`（否则 `kind:'var-ref'` 被当成图元种类）；③ `check` 的 `callees` 不含成员方法调用（`sk.keep()`），故 P3-5 断言改为 `callees: sketch` |
+| P2 | `feat(sketch)` beginSketch（本提交） | `npx vitest run test/api/sketch-builder.test.ts --maxWorkers=1`（10/10）；`test/sketch`（19 文件 265 用例）；`check-api-coverage`（L1 已知缺口 181→180） | 链式 rect+1 孔 = **2321.4602**（= 2400 − 25π，与对象式同值）；polyline 反向绕 + close = **400**；双孔/带 pattern 的两例与对象式**面积逐字相等**；`sk.bogus()` → `E_SKETCH_BUILDER_UNKNOWN`；`cad.extrude(sk,…)` → `E_SKETCH_BUILDER_UNBUILT`；未 build 的 builder → 同码**警告**、执行仍成功；`check` 在链式脚本上数出 `rect×1, circle×4` | ① **`mode` 不改写**（本文初稿「闭合默认 's'、画笔默认 'c'」错：`'s'` 是挖孔，实测直接 `E_SKETCHC_SUBTRACT_NOT_CONTAINED`）；② **整链一条语句不可见**：`sk.rect().circle().build()` 能执行，但元数据只报第一个调用（`check`/`plan`/时间线都看不到后续），故契约要求「一条语句一次调用」，测试与文档示例均按此写；③ 空 builder 用新码 `E_SKETCH_BUILDER_EMPTY` 而非复用 `E_SKETCHC_NO_GEOMS`（后者文案指向对象式入口）；④ 「多孔 sketch」在既有 sketch 里落成 compound（2 面、面积仍 2400），故 P2-3/P2-4 的判据改为「与对象式逐字相等」而不是本文的减孔面积 |

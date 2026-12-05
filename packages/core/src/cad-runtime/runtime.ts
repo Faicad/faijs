@@ -31,6 +31,7 @@ import type { SecurityPolicy } from '../lang/security-scanner'
 import type { HostPorts, ExecutionMode } from './ports'
 import { clearOpEffects, formatNoEffectWarning, isNoEffect, takeOpEffects, type OpEffect } from '../api/internal/op-effect'
 import { dynamicCountWarning, planInstances, type PlanInstance } from '../lang/plan-instances'
+import { clearUnbuiltSketchBuilders, takeUnbuiltSketchBuilders } from '../sketch/builder'
 import type { ExecutionStats, ExecutionFallbackReason } from './execution-stats'
 export type { ExecutionStats, ExecutionPath, ExecutionFallbackReason } from './execution-stats'
 import type { SelectorRuntimeData } from '../topology/build-selector-runtime'
@@ -1204,8 +1205,10 @@ export class CadRuntime {
   async execute(code: string, opts?: ExecuteOptions): Promise<ExecutionResult> {
     return this.withExecutionLock('execute', async () => {
       clearOpEffects()
+      clearUnbuiltSketchBuilders()
       const result = await this.executeDirectText(code, opts)
       this.attachOpEffects(result)
+      this.attachSketchBuilderWarnings(result)
       this.sweepGcLessTransients()
       return result
     })
@@ -1223,8 +1226,10 @@ export class CadRuntime {
   async append(code: string, opts?: ExecuteOptions): Promise<ExecutionResult> {
     return this.withExecutionLock('append', async () => {
       clearOpEffects()
+      clearUnbuiltSketchBuilders()
       const result = await this.appendDirectText(code, opts)
       this.attachOpEffects(result)
+      this.attachSketchBuilderWarnings(result)
       this.sweepGcLessTransients()
       return result
     })
@@ -1235,6 +1240,20 @@ export class CadRuntime {
    * 作 `W_OP_NO_EFFECT`（只报警，不阻断——`failedAt` 不动）。
    * @param result - the execution result to annotate in place.
    */
+  /**
+   * P2：收尾报「开了 builder 却没 build」——图元攒了一堆、几何一个也没产出，
+   * 脚本却成功，是最容易静默失败的一种写法。只警告，不阻断。
+   * @param result - the execution result to annotate in place.
+   */
+  private attachSketchBuilderWarnings(result: ExecutionResult): void {
+    const n = takeUnbuiltSketchBuilders()
+    if (n <= 0) return
+    result.infos.push(
+      `E_SKETCH_BUILDER_UNBUILT: ${n} sketch builder(s) were never built — call .build() ` +
+        `(no geometry was produced from them)`,
+    )
+  }
+
   private attachOpEffects(result: ExecutionResult): void {
     const effects = takeOpEffects()
     if (effects.length === 0) return

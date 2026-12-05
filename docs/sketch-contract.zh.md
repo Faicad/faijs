@@ -140,3 +140,19 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 - `cad.profile` 取**面积最大**那个岛的外环，并丢弃孔环。
 
 于是同一条开放链被 `cad.sketch` 拒绝，却被 `cad.sketchOnPlane({ as:'wire' })` 接受：两条入口的差别在于轮廓是**推导出来的**还是**直接给的**。
+
+---
+
+## 6. 链式 builder（`cad.beginSketch`）—— 同一条 op 路径、同一份几何
+
+`cad.beginSketch({ plane?, as? })` 返回一个 **builder 对象**：每调一个图元方法就往里追加一条 `shapes[]` 条目（顺序 = 轮廓顺序），`.build()` 再把攒好的 `{shapes,constraints,plane,as}` 交给 `cad.sketch` 的同一条 op 路径。因此链式与对象式**逐字等价**（同一 `expandShapes` → 同一 planegcs 求解 → 同一 `sketchFaces`）；builder 内部没有任何几何逻辑。
+
+| 项 | 规则 |
+|---|---|
+| 方法 | `rect` / `roundedRect` / `circle` / `ellipse` / `polygon` / `slot` / `trapezoid` / `line` / `polyline` / `arc` / `bspline` / `point` / `close` / `constraint` / `build` —— 方法名**就是** `shapes[].kind`；参数是该 kind 的对象字面量去掉 `kind` |
+| `mode` | **builder 不改写**：沿用草图缺省 `mode:'a'`（并入轮廓）。`'s'` 是**挖孔**，必须显式写；不在任何外轮廓内的 `'s'` 图元会以 `E_SKETCHC_SUBTRACT_NOT_CONTAINED` 失败 |
+| `pattern` / `sites` / `overrides` | 写在图元自己的参数里（不做 `.pattern()` 方法——那会引入「作用于哪一条」的隐式语义） |
+| `.build()` | async、幂等（调两次按同一批图元再构一次）；空 builder → `E_SKETCH_BUILDER_EMPTY`；build 之后再添图元 → `E_SKETCH_BUILDER_BUILT` |
+| 误用 | builder 直接喂几何 op → `E_SKETCH_BUILDER_UNBUILT: sketch builder has no geometry yet — call sk.build() first`；未知方法名 → `E_SKETCH_BUILDER_UNKNOWN`；开了 builder 到执行结束都没 build → `E_SKETCH_BUILDER_UNBUILT` **警告**（执行仍成功） |
+| 语句可见性 | **一条语句一次调用**（`sk.rect({...})`、`sk.circle({...})`、`let f = sk.build()`）：每条都是可命名节点（`callee=rect`、`receiver=sk`）。整链写成一条语句 `sk.rect(...).circle(...).build()` 也能执行，但元数据只报第一个调用——`check` 看不到（也数不到）后面的 |
+| `check` 边界 | 成员调用对 `check` 只暴露 `callee`/`receiver`，**看不到参数值**；量纲与必填错仍是执行期由同一份 `shapes[]` 校验报出 |

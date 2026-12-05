@@ -139,3 +139,19 @@ The placement entries neither solve nor re-chain: `toContourBlueprints` turns ea
 - `cad.profile` takes the outer ring of the **largest-area** island and drops hole rings.
 
 The same open chain is therefore rejected by `cad.sketch` and accepted by `cad.sketchOnPlane({ as:'wire' })`: the entries differ in whether contours are derived or given.
+
+---
+
+## 6. Chained builder (`cad.beginSketch`) — same op path, same geometry
+
+`cad.beginSketch({ plane?, as? })` returns a **builder object**:每调一个图元方法就往里追加一条 `shapes[]` 条目（顺序 = 轮廓顺序），`.build()` 再把攒好的 `{shapes,constraints,plane,as}` 交给 `cad.sketch` 的同一条 op 路径。因此链式与对象式**逐字等价**（同一 `expandShapes` → 同一 planegcs 求解 → 同一 `sketchFaces`）；builder 里没有任何几何逻辑。
+
+| Item | Rule |
+|---|---|
+| Methods | `rect` / `roundedRect` / `circle` / `ellipse` / `polygon` / `slot` / `trapezoid` / `line` / `polyline` / `arc` / `bspline` / `point` / `close` / `constraint` / `build` — method name **is** `shapes[].kind`; params are that kind's object literal minus `kind` |
+| `mode` | **not rewritten by the builder**: the sketch default `mode:'a'` (join the contour) applies. `'s'` is *subtract* (a hole) and must be asked for explicitly — an `'s'` shape outside any outer contour fails with `E_SKETCHC_SUBTRACT_NOT_CONTAINED` |
+| `pattern` / `sites` / `overrides` | live inside the shape's own params (no `.pattern()` method — it would invent "which one does this apply to" semantics) |
+| `.build()` | async, idempotent (calling it twice re-builds from the same shapes); empty builder → `E_SKETCH_BUILDER_EMPTY`; adding shapes after a build → `E_SKETCH_BUILDER_BUILT` |
+| Misuse | passing the builder to a geometry op → `E_SKETCH_BUILDER_UNBUILT: sketch builder has no geometry yet — call sk.build() first`; an unknown method name → `E_SKETCH_BUILDER_UNKNOWN`; a builder created but never built at end of run → `E_SKETCH_BUILDER_UNBUILT` **warning** (execution still succeeds) |
+| Statement visibility | write **one call per statement** (`sk.rect({...})`, `sk.circle({...})`, `let f = sk.build()`): each becomes a node (`callee=rect`, `receiver=sk`). A single chained statement `sk.rect(...).circle(...).build()` executes, but the metadata extractor only reports its first call — so `check` cannot see (or count) the rest |
+| `check` limits | member calls expose `callee`/`receiver` but **not** their argument values to `check`; dimension and required-field errors are raised at execution time by the same `shapes[]` validation |

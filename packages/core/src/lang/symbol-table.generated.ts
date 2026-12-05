@@ -117,6 +117,7 @@ export default {
   "compound": {},
   "place": {},
   "sketch": {},
+  "beginSketch": {},
   "fai_drill": {},
   "fai_drill_tapper": {},
   "fai_extrude": {},

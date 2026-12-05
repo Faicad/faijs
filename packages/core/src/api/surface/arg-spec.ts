@@ -2852,6 +2852,14 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     name: 'Sketch', source: 'sketching/sketch.js#Sketch', kind: 'skip', module: 'sketching', reason: '草图状态类（kernel 草绘平面），skip',
   },
   {
+    // P2（2026-12-05）：链式草图 builder 的入口。它**不是 op**（返回的是 builder 对象，
+    // 不是 Shape），登记 skip 是为了让 surface 生成器与符号表都知道「cad 有这个函数」，
+    // 同时不生成第二份实现（几何唯一出口仍是 `cad.sketch`）。
+    name: 'beginSketch', source: 'sketch/builder.ts#createSketchBuilder', kind: 'skip', module: 'sketching',
+    reason: '链式草图 builder 入口（返回 builder 对象、非几何）；build() 走 cad.sketch 同一条 op 路径，'
+      + '不生成第二实现（P2 2026-12-05）',
+  },
+  {
     name: 'compoundSketchExtrude', source: 'sketching/sketchFns.js#compoundSketchExtrude', kind: 'skip', module: 'sketching', reason: '草图状态拉伸（CompoundSketch 入参），skip',
   },
   {
