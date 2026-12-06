@@ -165,7 +165,7 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 | `pattern` / `sites` / `overrides` | 写在图元自己的参数里（不做 `.pattern()` 方法——那会引入「作用于哪一条」的隐式语义） |
 | `.build()` | async、幂等（调两次按同一批图元再构一次）；空 builder → `E_SKETCH_BUILDER_EMPTY`；build 之后再添图元 → `E_SKETCH_BUILDER_BUILT` |
 | 误用 | builder 直接喂几何 op → `E_SKETCH_BUILDER_UNBUILT: sketch builder has no geometry yet — call sk.build() first`；未知方法名 → `E_SKETCH_BUILDER_UNKNOWN`；开了 builder 到执行结束都没 build → `E_SKETCH_BUILDER_UNBUILT` **警告**（执行仍成功） |
-| 语句可见性 | **一条语句一次调用**（`sk.rect({...})`、`sk.circle({...})`、`let f = sk.build()`）：每条都是可命名节点（`callee=rect`、`receiver=sk`）。整链写成一条语句 `sk.rect(...).circle(...).build()` 也能执行，但元数据只报第一个调用——`check` 看不到（也数不到）后面的 |
+| 语句可见性 | 草图链是默认惯用法——`let f = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)` 在两个后端上都原样执行。语句位链**整条零登记**（连第一个调用也不记录）；`check` 逐行警告 `chained statement (line N): metadata invisible; UI hosts should expandChains`，需要逐步特征节点的宿主先调 `expandChains(code)`（env-agnostic 面），再对展开后的「一调用一行」代码 `check` / `execute`——展开产物的每条语句正常登记。拆分形态（`let sk = cad.beginSketch('XY')`，随后 `sk.rect(60, 40)` 独占一条语句）仍然每语句登记一个节点（`callee=rect`、`receiver=sk`） |
 | `check` 边界 | `check` 现在**校验链式 builder 这条路径**（§6.1）：未知字段、位置参数缺位、别名冲突、`close` 链、重复 tag、句柄引用都在执行前报出。它仍然**不求解**（不加载 planegcs / wasm、不构面）、**不求值**：实参来自变量/表达式时整个 builder 标 dynamic 并跳过，不猜数字。对象式 `cad.sketch({ shapes: [...] })` 仍由执行期同一份 `shapes[]` 校验 |
 | `sketch:` 行 | `faijs check` 在 `plan:` 之后多打一行 `  sketch: rect 60×40, circle r5 (hole), slot ?`——每条 builder 调用一条，按语句顺序；实参动态时打 `?` |
 

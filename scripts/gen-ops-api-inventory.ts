@@ -284,6 +284,12 @@ const DERIVED_GROUP: Record<string, string> = {
   centerOfMass: '查询',
   isValid: '查询',
   isSameShape: '查询',
+  bounds3D: '查询',
+  faceCount: '查询',
+  edgeCount: '查询',
+  vertexCount: '查询',
+  isSolid: '查询',
+  shapeType: '查询',
 }
 
 /** arg-spec `args` 人读串解析出的一个形参。 */

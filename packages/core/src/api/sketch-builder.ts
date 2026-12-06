@@ -105,17 +105,25 @@ function resolveBuilderOptions(
 }
 
 /**
- * 开一个链式草图。
+ * 开一个链式草图 builder —— 草图链是默认建模惯用法。
  *
- * 用法：
- * ```js
- * let sk = cad.beginSketch('XY')                 // = beginSketch({ plane: 'XY' })
- * sk.rect(60, 40).circle(5, { hole: true }).build()
- * ```
+ * 整链一条语句即可执行（`cad.beginSketch('XY').rect(60, 40).extrude(10)`）；
+ * 语句位链元数据零登记，宿主要逐步特征节点先 `expandChains(code)` 展开
+ * （`check` 对链式语句逐行警告 `metadata invisible`）。位置参数、字段别名、
+ * 游标画笔、`hole:true`、句柄引用、终端 `.extrude()` 的完整契约见
+ * sketch-contract §6。
  *
- * @param optionsOrPlane - 平面名 / 选项对象 / 显式框架（可省，缺省平面 `'XY'`）。
- * @param extra - 追尾的选项对象（仅当首参是平面名时可用）。
- * @returns 链式 builder（图元 → 约束 → `.build()`）。
+ * @group 创建
+ * @inputs 0
+ * @async false
+ * @qual ok
+ * @name beginSketch
+ * @note 草图链入口：返回 builder（非 Shape）；`.build()` 交 `cad.sketch` 同一条 op 路径，终端 `.extrude()` 走 `cad.extrude` 同一条 op。
+ * @param optionsOrPlane - 平面名 / 选项对象 / 显式框架（可省）。type:string|SketchBuilderOptions|PlaneFrame required:false
+ * @param extra - 追尾的选项对象（仅当首参是平面名时可用）。type:SketchBuilderOptions required:false
+ * @returns SketchBuilder 链式 builder（图元 → 约束 → `.build()` / 终端 `.extrude()`）。
+ * @example
+ * let f = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)
  */
 export function beginSketch(
   optionsOrPlane?: SketchBuilderEntryOptions,

@@ -1,9 +1,12 @@
 /**
- * S6-4（A6，2026-12-05）：草图示例真的进了线上手册。
+ * S6-4（A6，2026-12-05；P3 链式化 2026-12-06）：草图示例真的进了线上手册。
  *
  * `@example` 是**唯一**会到达模型写法的部分（手册由 `scripts/gen-skill-docs.ts` 从
  * `sketch/op.ts` 的 JSDoc 生成）。所以这里直接跑生成器、切出 `## Sketch` 一节，
- * 钉住：13 个图元种类各一条示例、三条全链金样例都在这一节里。
+ * 钉住：13 个图元种类各一条示例、整链一条语句的金样例都在这一节里。
+ *
+ * P3（链式建模默认化）：示例改教**整链一条语句**（语句位链零登记、宿主
+ * expandChains 展开是宿主侧动作，不进示例）；金样例保留 ①②③ 标签。
  *
  * Run: npx vitest run test/api/skill-docs-examples.test.ts --maxWorkers=1
  */
@@ -32,14 +35,15 @@ describe('S6-4 草图示例进手册', () => {
     }
   })
 
-  it('示例教的是链式写法（位置参数 / hole / extrude），不是对象字面量堆叠', () => {
-    expect(section).toContain("cad.beginSketch('XY')")
-    expect(section).toContain('sk.rect(60, 40)')
+  it('示例教的是整链一条语句（beginSketch 起、extrude/build 收），不是对象字面量堆叠', () => {
+    expect(section).toContain("cad.beginSketch('XY').rect(60, 40)")
     expect(section).toContain('{ hole: true }')
-    expect(section).toContain('sk.extrude(10)')
+    expect(section).toContain('.extrude(10)')
+    // 整链金样例①：一次链到实体
+    expect(section).toContain(".rect(60, 40).circle(5, { hole: true }).extrude(10)")
   })
 
-  it('三条全链金样例都在：板件带孔 / 长圆槽按位置表 / 草图当扫掠脊柱', () => {
+  it('三条整链金样例都在：板件带孔 / 长圆槽按位置表 / 草图当扫掠脊柱', () => {
     expect(section).toContain('金样例①')
     expect(section).toContain('金样例②')
     expect(section).toContain('金样例③')

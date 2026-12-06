@@ -199,9 +199,12 @@ async function resolveSolver(): Promise<SketchSolver> {
  * `E_MESH_UNSUPPORTED`. Sketch APIs never get a mesh path — industry
  * precedent (CadQuery, FreeCAD) solves sketches onto exact BREP edges.
  *
- * 推荐写法：链式 `cad.beginSketch(...)`（图元方法**一条语句一次调用**，顺序即轮廓顺序；
- * 位置参数、字段别名、游标画笔、`hole:true`、句柄引用、终端 `.extrude()` 都在这条路上）。
- * 下面的例子就是模型该照着写的样子。
+  * 推荐写法：草图链整链一条语句——`cad.beginSketch('XY').rect(60, 40)
+  * .circle(5, { hole: true }).extrude(10)` 是默认建模惯用法（执行原样放行；语句位链
+  * 元数据零登记，宿主要逐步特征节点先 `expandChains` 展开，`check` 逐行警告
+  * `metadata invisible`）。位置参数、字段别名、游标画笔、`hole:true`、句柄引用、
+  * 终端 `.extrude()` 都在这条路上。下面的例子先给整链金样例与逐图元种类示例
+  * （模型该照着写的样子），最后是对象式 `cad.sketch` 的参数参考。
  *
  * @group 创建
  * @inputs 0
@@ -214,86 +217,72 @@ async function resolveSolver(): Promise<SketchSolver> {
  * @param params.constraints - 草图约束（可空；追加在形状自带约束之后）。type:SketchConstraint[] required:false
  * @param params.as - 产物形态：'face'（默认）构面；'wire' 只交外环 wire。type:'face'|'wire' required:false
  * @param params.plane - 放置目标命名平面（默认 'XY'；如 'XZ' / 'YZ'）。type:string required:false
- * @example
- * const plate = cad.sketch({
- *   plane: 'XY',
- *   shapes: [
- *     { kind: 'rect', w: 100, d: 60, tag: 'g0' },
- *     { kind: 'circle', r: 10, cx: 30, cy: 20, tag: 'hole', mode: 's' },
- *   ],
- *   constraints: [{ kind: 'length', of: { tag: 'g0.0' }, value: 100 }],
- * })
- * @example
- * const f = cad.sketch({
- *   geoms: [{ tag:'bottom', kind:'line', x1:0, y1:0, x2:80, y2:3 }],
- *   constraints: [{ kind:'horizontal', of: { tag:'bottom' } }, { kind:'length', of: { tag:'bottom' }, value: 80 }],
- * })
- * @example
- * // rect — 位置参数 w, d（= { w: 60, d: 40 }；别名 width/height 也认）
- * const sk = cad.beginSketch('XY')
- * sk.rect(60, 40)
- * const plate = sk.build()
- * @example
- * // roundedRect — w, d, r
- * sk.roundedRect(60, 40, 4)                     // 四角 R4
- * @example
- * // circle — r，at 是圆心
- * sk.circle(5)                                  // 圆心 (0,0)
- * sk.circle(5, { at: [20, 0] })                 // 圆心 (20,0)
- * sk.circle(3, { hole: true })                  // 孔（= mode: 's'）
- * @example
- * // ellipse — rx, ry
- * sk.ellipse(12, 6)
- * @example
- * // polygon — 边数 n, 外接圆半径 r（n=6 时顶点朝 +x）
- * sk.polygon(6, 10)
- * @example
- * // slot — 直边长度 w, 槽宽 d（两端半圆）
- * sk.slot(20, 5)
- * @example
- * // trapezoid — 下底 w, 高 h, 左下底角 a1（度）
- * sk.trapezoid(60, 30, 15)
- * @example
- * // line — 两点
- * sk.line([0, 0], [60, 0])
- * @example
- * // polyline — 折线顶点表（相邻段自动接上）
- * sk.polyline([[0, 0], [60, 0], [60, 40]])
- * @example
- * // arc — 圆心 cx, cy, 半径 r, 起始角 a0, 终止角 a1（度，逆时针）
- * sk.arc(0, 0, 10, 0, 90)                       // 四分之一圆
- * @example
- * // bspline — 控制点表（缺省 3 次）
- * sk.bspline([[0, 0], [20, 10], [40, -10], [60, 0]])
- * @example
- * // point — 单个点（参与约束、不进轮廓）
- * sk.point(10, 10)
- * @example
- * // close — 收口紧邻的画笔链（缺省回到链首；也可 close('g0')）
- * sk.moveTo(0, 0)
- * sk.lineTo(60, 0)
- * sk.lineTo(60, 40)
- * sk.close()
- * @example
- * // 金样例①：板件带孔，一次出实体
- * const sk = cad.beginSketch('XY')
- * sk.rect(60, 40)
- * sk.circle(5, { hole: true })
- * const plate = sk.extrude(10)
- * @example
- * // 金样例②：长圆槽按位置表阵列（sites 是绝对坐标）
- * const sk = cad.beginSketch('XY')
- * sk.rect(80, 40)
- * sk.slot(12, 6, { sites: [[-20, 0], [20, 0]], hole: true })
- * const plate = sk.build()
- * @example
- * // 金样例③：草图当扫掠脊柱（as:'wire' 出外环，不能再 extrude）
- * const spine = cad.beginSketch('XZ', { as: 'wire' })
- * spine.moveTo(0, 0)
- * spine.lineTo(80, 0)
- * const path = spine.build()
- * const tube = cad.sweep(section, path)
- */
+  * @example
+  * // 金样例①：板件带孔，一次出实体（整链一条语句）
+  * const plate = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)
+  * @example
+  * // 金样例②：长圆槽按位置表阵列（sites 是绝对坐标）
+  * const plate2 = cad.beginSketch('XY').rect(80, 40).slot(12, 6, { sites: [[-20, 0], [20, 0]], hole: true }).build()
+  * @example
+  * // 金样例③：草图当扫掠脊柱（as:'wire' 出外环，不能再 extrude）
+  * const path = cad.beginSketch('XZ', { as: 'wire' }).moveTo(0, 0).lineTo(80, 0).build()
+  * const tube = cad.sweep(section, path)
+  * @example
+  * // rect — 位置参数 w, d（= { w: 60, d: 40 }；别名 width/height 也认）
+  * cad.beginSketch('XY').rect(60, 40).build()
+  * @example
+  * // roundedRect — w, d, r
+  * cad.beginSketch('XY').roundedRect(60, 40, 4).build()          // 四角 R4
+  * @example
+  * // circle — r，at 是圆心
+  * cad.beginSketch('XY').circle(5).build()                       // 圆心 (0,0)
+  * cad.beginSketch('XY').circle(5, { at: [20, 0] }).build()      // 圆心 (20,0)
+  * cad.beginSketch('XY').circle(3, { hole: true }).build()       // 孔（= mode: 's'）
+  * @example
+  * // ellipse — rx, ry
+  * cad.beginSketch('XY').ellipse(12, 6).build()
+  * @example
+  * // polygon — 边数 n, 外接圆半径 r（n=6 时顶点朝 +x）
+  * cad.beginSketch('XY').polygon(6, 10).build()
+  * @example
+  * // slot — 直边长度 w, 槽宽 d（两端半圆）
+  * cad.beginSketch('XY').slot(20, 5).build()
+  * @example
+  * // trapezoid — 下底 w, 高 h, 左下底角 a1（度）
+  * cad.beginSketch('XY').trapezoid(60, 30, 15).build()
+  * @example
+  * // line — 两点
+  * cad.beginSketch('XY').line([0, 0], [60, 0]).build()
+  * @example
+  * // polyline — 折线顶点表（相邻段自动接上）
+  * cad.beginSketch('XY').polyline([[0, 0], [60, 0], [60, 40]]).build()
+  * @example
+  * // arc — 圆心 cx, cy, 半径 r, 起始角 a0, 终止角 a1（度，逆时针）
+  * cad.beginSketch('XY').arc(0, 0, 10, 0, 90).build()            // 四分之一圆
+  * @example
+  * // bspline — 控制点表（缺省 3 次）
+  * cad.beginSketch('XY').bspline([[0, 0], [20, 10], [40, -10], [60, 0]]).build()
+  * @example
+  * // point — 单个点（参与约束、不进轮廓）
+  * cad.beginSketch('XY').point(10, 10).build()
+  * @example
+  * // close — 收口紧邻的画笔链（缺省回到链首；也可 close('g0')）
+  * cad.beginSketch('XY').moveTo(0, 0).lineTo(60, 0).lineTo(60, 40).close().build()
+  * @example
+  * const plate = cad.sketch({
+  *   plane: 'XY',
+  *   shapes: [
+  *     { kind: 'rect', w: 100, d: 60, tag: 'g0' },
+  *     { kind: 'circle', r: 10, cx: 30, cy: 20, tag: 'hole', mode: 's' },
+  *   ],
+  *   constraints: [{ kind: 'length', of: { tag: 'g0.0' }, value: 100 }],
+  * })
+  * @example
+  * const f = cad.sketch({
+  *   geoms: [{ tag:'bottom', kind:'line', x1:0, y1:0, x2:80, y2:3 }],
+  *   constraints: [{ kind:'horizontal', of: { tag:'bottom' } }, { kind:'length', of: { tag:'bottom' }, value: 80 }],
+  * })
+  */
 export const sketch = defineOp({
   name: SKETCH_OP_NAME,
   async brep(params: Record<string, unknown>): Promise<Shape> {

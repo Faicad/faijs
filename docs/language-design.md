@@ -82,6 +82,7 @@ stmt     = (const|let) <id> = [await] <ns>.<fn>(<expr>*, { <k>:<v>, … }?)
          | const { <k1>: <id1>, … } = [await] <ns>.<fn>(<expr>*, {…}?)
          | <id> = [await] <ns>.<fn>(<expr>*, {…}?)
          | <id>.<method>({ <k>:<v>, … }?)
+         | (const|let) <id> = [await] (<ns>.<fn>(<expr>*, {…}?) | <id>).<method>(<expr>*, {…}?)*   // chained modeling — the default idiom
          | (const|let) <id> = [await] <localFn>(<expr>*, { <k>:<v>, … }?)
          | <id> = [await] <localFn>(<expr>*, {…}?)          // re-assignment
          | const { <k1>: <id1>, … } = [await] <localFn>(<expr>*, {…}?)
@@ -94,6 +95,7 @@ function = function <name>(<param>, …) { <body> }             // body may cont
 - `<ns>` is `cad` or an imported namespace such as `mech`. Positional arguments are full expressions (§2.4): literals (`cad.box(10, 20, 30)`), declared variables, member access (`cad.hem(p0.solid, …)`), nested namespace calls, and runtime expressions are all accepted. A trailing plain object is the options slot — it carries op options only; retention is never an option there (§5.1). When several object arguments are passed positionally, every one is kept — no overwrite, no merge.
 - A bare reassignment is an ordinary JS assignment to a declared variable; it is how "modify this model" reads in code.
 - **Local function calls** use a bare-identifier callee from the script's own function set; positional inputs bind to the first `M` parameters, the trailing object's keys to the rest by name (ABI in §6.2). A body may not call another local function (v1).
+- **Chained statements** are the default modeling idiom: `let f = cad.box(20, 20, 20).fillet({ edges: '|Z', radius: 2 })`, sketch chains `let f = cad.beginSketch('XY').rect(60, 40).extrude(10)`, and assigned member calls `let part1 = part0.hole({ … })` all execute as-is on both backends. The linkable methods are exactly the faces faijs provides — the Shape method face (`fillet` / `chamfer` / `cut` / `join` / `intersect` / `hole` / `pocket` / `shell`), the sketch builder, and the appearance/meta/PMI methods; an unknown method fails at run time, as in JS. A statement-position chain registers **no metadata at all** — `check()` warns `chained statement (line N): metadata invisible; UI hosts should expandChains` per chain line, and hosts call `expandChains(code)` (env-agnostic face) to get the one-call-per-line form whose statements register normally.
 - **Function bodies** may contain arbitrary control flow, local `let` / `const` / `var`, conditional expressions, nested functions, and any `return` value; safety red lines (`eval` / `new` / dynamic `import()` / `import` / `export` / `class` / `with`) still apply inside bodies.
 ### 2.4 Expressions
 
@@ -150,6 +152,7 @@ The field-level contract of `StatementSummary` belongs to [`docs/api-contract.md
 | `let g = cad.group({ members: [part0, part1] })` | `{ callee:'group', positional:[{members:[{$ref:'part0'},{$ref:'part1'}]}], args:{ members:[{$ref:'part0'},{$ref:'part1'}] }, outputs:['g'] }` |
 | `asm1.add_constraint({ type:'face_mate' })` | `{ callee:'add_constraint', receiver:'asm1', positional:[{type:'face_mate'}], args:{type:'face_mate'}, outputs:[] }` |
 | `let part3 = mech.makeHeadstock({ length:120 })` | `{ namespace:'mech', callee:'makeHeadstock', outputs:['part3'] }` |
+| `let f = cad.box(10, 20, 30).fillet(1)` | **no mapping row at all** — a statement-position chain registers zero metadata; `check()` warns `metadata invisible; UI hosts should expandChains`, and the host expands first (`expandChains`, env-agnostic face), then maps the expanded statements individually |
 | `return [{ shape: part0 }, { shape: part2 }]` | `terminalShapes = [{ id:'part0' }, { id:'part2' }]` |
 
 ### 3.2 The summary is a projection of the text
@@ -319,8 +322,8 @@ Alignment ignores line position, so renaming `part0` to `p0` reads as "delete pa
 ```js
 // 0. UI creates a block
 let part0 = cad.box({ size: 20 })
-// 1. UI drills (part0 consumed)
-let part1 = cad.drill(part0, { diameter: 5, depth: 0, position: cad.faceCenter(part0), direction: 'normal' })
+// 1. UI drills a hole at the top-face center (part0 consumed)
+let part1 = part0.hole({ at: cad.faceCenter(part0), radius: 2.5 })
 // 2. AI makes it taller
 let part2 = cad.extrude(part1, { length: 3 })
 // 3. AI doubles the size: set size to 40 on the box line (a PARAM change)
@@ -328,7 +331,7 @@ let part2 = cad.extrude(part1, { length: 3 })
 const { front: part3, back: part4 } = cad.split(part2, { normal: [0, 0, 1], offset: 0, cutMode: 'plane' })
 // 5. AI adds a post and unions (part3, part5 consumed)
 let part5 = cad.cylinder({ radius: 5, height: 40 })
-let part6 = cad.union(part3, part5)
+let part6 = part3.join(part5)
 // 6. UI assembles part4 — members are retained by the assembly's own body, no keep key needed
 let asm1 = cad.assembly({ name: 'A', members: [part4], constraints: [] })
 asm1.do_assemble()

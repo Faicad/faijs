@@ -149,7 +149,7 @@ Without it, a hand-written outline has no junction constraints at all (`line`/`p
 
 ## 6. Chained builder (`cad.beginSketch`) — same op path, same geometry
 
-`cad.beginSketch({ plane?, as? })` returns a **builder object**:每调一个图元方法就往里追加一条 `shapes[]` 条目（顺序 = 轮廓顺序），`.build()` 再把攒好的 `{shapes,constraints,plane,as}` 交给 `cad.sketch` 的同一条 op 路径。因此链式与对象式**逐字等价**（同一 `expandShapes` → 同一 planegcs 求解 → 同一 `sketchFaces`）；builder 里没有任何几何逻辑。
+`cad.beginSketch({ plane?, as? })` returns a **builder object**: every primitive-method call appends one `shapes[]` entry (order = contour order), and `.build()` hands the accumulated `{shapes,constraints,plane,as}` to the same op path as `cad.sketch`. The chained and object forms are therefore **literally equivalent** (same `expandShapes` → same planegcs solve → same `sketchFaces`); the builder holds no geometry logic.
 
 | Item | Rule |
 |---|---|
@@ -165,7 +165,7 @@ Without it, a hand-written outline has no junction constraints at all (`line`/`p
 | `pattern` / `sites` / `overrides` | live inside the shape's own params (no `.pattern()` method — it would invent "which one does this apply to" semantics) |
 | `.build()` | async, idempotent (calling it twice re-builds from the same shapes); empty builder → `E_SKETCH_BUILDER_EMPTY`; adding shapes after a build → `E_SKETCH_BUILDER_BUILT` |
 | Misuse | passing the builder to a geometry op → `E_SKETCH_BUILDER_UNBUILT: sketch builder has no geometry yet — call sk.build() first`; an unknown method name → `E_SKETCH_BUILDER_UNKNOWN`; a builder created but never built at end of run → `E_SKETCH_BUILDER_UNBUILT` **warning** (execution still succeeds) |
-| Statement visibility | write **one call per statement** (`sk.rect({...})`, `sk.circle({...})`, `let f = sk.build()`): each becomes a node (`callee=rect`, `receiver=sk`). A single chained statement `sk.rect(...).circle(...).build()` executes, but the metadata extractor only reports its first call — so `check` cannot see (or count) the rest |
+| Statement visibility | the sketch chain is the default idiom — `let f = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)` executes as-is on both backends. A statement-position chain registers **no metadata at all** (not even its first call); `check` warns per line `chained statement (line N): metadata invisible; UI hosts should expandChains`, and a host that needs per-step feature nodes calls `expandChains(code)` (env-agnostic face) first, then `check` / `execute` on the expanded one-call-per-line code, whose statements register normally. The split form (`let sk = cad.beginSketch('XY')`, then `sk.rect(60, 40)` as its own statement) still registers one node per statement (`callee=rect`, `receiver=sk`) |
 | `check` limits | `check` now validates the **builder path** (§6.1): unknown fields, missing positional arguments, alias conflicts, `close` chains, duplicate tags and handle references are all reported before execution. It still does **not** solve (no planegcs, no wasm, no face) and does **not** evaluate expressions: an argument that comes from a variable/expression marks that builder dynamic and is skipped rather than guessed. Object-form `cad.sketch({ shapes: [...] })` stays execution-time validated |
 | `sketch:` line | `faijs check` prints `  sketch: rect 60×40, circle r5 (hole), slot ?` after `plan:` — one entry per builder call in statement order, `?` when the arguments are dynamic |
 

@@ -444,8 +444,8 @@ async function booleanMesh(inputs: Shape[], operation: BooleanOperation): Promis
  * @param shapes - 参与运算的几何（变量引用，≥2 个）。type:Shape[] required:true
  * @returns Shape 所有输入的并集。函数名即操作，输入全是变量引用，可用 `cad.union(a, b, c)` 多输入。
  * @example
- * const a = cad.union(part0, part1)
-  */
+ * const a = part0.join(part1)
+   */
 export const union = defineOp({
   meshEngines: ['brepkit'],
   mesh: (...shapes: Shape[]) => booleanMeshPath(reconcileBrepInputs(shapes), 'union'),
@@ -466,8 +466,8 @@ export const union = defineOp({
  * @param shapes - 参与运算的几何（变量引用，第一个为主体）。type:Shape[] required:true
  * @returns Shape part0 减 part1 的差集（第一个为主体）。
  * @example
- * const b = cad.subtract(part0, part1)
-  */
+ * const b = part0.cut(part1)
+   */
 export const subtract = defineOp({
   meshEngines: ['brepkit'],
   mesh: (...shapes: Shape[]) => booleanMeshPath(reconcileBrepInputs(shapes), 'subtract'),
@@ -487,8 +487,8 @@ export const subtract = defineOp({
  * @param shapes - 参与运算的几何（变量引用）。type:Shape[] required:true
  * @returns Shape 所有输入的交集。
  * @example
- * const c = cad.intersect(part0, part1)
-  */
+ * const c = part0.intersect(part1)
+   */
 export const intersect = defineOp({
   meshEngines: ['brepkit'],
   mesh: (...shapes: Shape[]) => booleanMeshPath(reconcileBrepInputs(shapes), 'intersect'),
@@ -526,7 +526,7 @@ export const intersect = defineOp({
  * @param shapes - 参与运算的几何（第一个为主体）。type:Shape[] required:true
  * @returns Shape base 依次减去其余输入。
  * @example
- * const b = cad.cut(part0, part1)
+ * const b = part0.cut(part1)
  */
 export const cut = subtract
 
@@ -544,6 +544,6 @@ export const cut = subtract
  * @param shapes - 参与运算的几何（变量引用，≥2 个）。type:Shape[] required:true
  * @returns Shape 所有输入的并集。
  * @example
- * const c = cad.fuse(part0, part1)
+ * const c = part0.join(part1)
  */
 export const fuse = union
