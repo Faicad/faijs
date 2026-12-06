@@ -220,7 +220,7 @@ export function group(params) {
 | **R3** | The statement assigns and every output is non-geometric | **Consumes** no input at all |
 | **R5** | Default | **Consumed** (a variable reference anywhere in the positional slot — including `ExprIR` member chains — or in args) |
 
-Additional rules: a reference inside a nested call is a read-only query and does not consume; `receiver` (member method call) does not consume the receiver variable; a positional literal or a non-trailing object argument consumes nothing (only variable references and expression identifiers count as consumption).
+Additional rules: a reference inside a nested call is a read-only query and does not consume; a member call's `receiver` sits in the functional first-parameter position — it is consumed when the statement's assignment produces geometry (`let part1 = part0.hole({ … })`), while a bare call (R2) or a pure-data return (`let m = part0.getMeta()`, R3) consumes nothing; a positional literal or a non-trailing object argument consumes nothing (only variable references and expression identifiers count as consumption).
 
 R3 is an objective default that requires **zero signature knowledge**: a function returning non-geometry cannot have swallowed geometry into its result, so inputs of third-party measurement/query functions are not eaten by mistake. R2 sits before R3 because a bare call has no outputs to inspect: measurement/screenshot calls written without assignment (`cad.projectView(part0, 'front')`) must not eat their input.
 

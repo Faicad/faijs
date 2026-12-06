@@ -22,7 +22,7 @@ import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { runtimeLineage } from '../../src/topology/naming/lineage'
 import { geomKeysOf } from '../../src/topology/naming/types'
 import { asPartName } from '../../src/identity'
-import { attachModelingMethods, CONSUMING_MODELING_METHODS } from '../../src/api/modeling-methods'
+import { attachModelingMethods } from '../../src/api/modeling-methods'
 import { expandChains } from '../../src/lang/expand-chains'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
 import type { Shape } from '../../src/mesh/types'
@@ -56,12 +56,6 @@ describe('attachModelingMethods（单元面，不依赖引擎）', () => {
     const round = JSON.parse(JSON.stringify(s)) as Record<string, unknown>
     expect(typeof round.fillet).toBe('undefined')
     expect(typeof round.hole).toBe('undefined')
-  })
-
-  it('CONSUMING_MODELING_METHODS == 挂载方法名集合（消费判定单一事实源不漂移）', () => {
-    const s = attachModelingMethods(fakeShape()) as unknown as Record<string, unknown>
-    const attached = new Set(Object.keys(s).filter((k) => typeof s[k] === 'function'))
-    expect(attached, '挂载面与消耗型集合漂移').toEqual(new Set([...CONSUMING_MODELING_METHODS]))
   })
 })
 
@@ -308,8 +302,8 @@ async function terminalIds(code: string): Promise<string[]> {
   }
 }
 
-describe('终端语义：方法面 receiver 消费（2026-12-06 精化）', () => {
-  it('三形态一致：函数式 / 方法面（bare receiver）/ 链式的 terminals 全等 [part1]', async () => {
+describe('终端语义：方法面 receiver 消费（返回值结构判定，2026-12-06 用户裁决）', () => {
+  it('返回几何值：函数式 / 方法面（bare receiver）/ 链式三形态的 terminals 全等 [part1]', async () => {
     const cases: Array<[string, string]> = [
       ['functional', 'let part0 = cad.box(30, 30, 30, { centered: true })\nlet part1 = cad.drill(part0, { at: [0, 0], radius: 3 })'],
       ['method', 'let part0 = cad.box(30, 30, 30, { centered: true })\nlet part1 = part0.hole({ at: [0, 0], radius: 3 })'],
@@ -319,6 +313,13 @@ describe('终端语义：方法面 receiver 消费（2026-12-06 精化）', () =
       const terminals = await terminalIds(code)
       expect(terminals, `${label}：receiver 未被消费（part0 残留终端）`).toEqual(['part1'])
     }
+  })
+
+  it('返回纯数据：成员方法（getMeta）不消费 receiver（R3 短路）', async () => {
+    const terminals = await terminalIds(
+      ['let part0 = cad.box(30, 30, 30, { centered: true })', 'let m = part0.getMeta()'].join('\n'),
+    )
+    expect(terminals).toEqual(['part0'])
   })
 
   it('变参形态：join 的 receiver 与 positional 同时被消费', async () => {

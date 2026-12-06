@@ -51,7 +51,6 @@ import { ModuleRegistry, ModuleRegistryError, isRelativeSpecifier } from './modu
 import type { ModuleRunResult } from './module-registry'
 import { computeLiveShapes, lineConsumes, blockConsumes, type KeepView } from './live-shapes'
 import { describeViolation, type ConsumeRuleMode, type ConsumeRuleOptions } from './consume-rule'
-import { CONSUMING_MODELING_METHODS } from '../api/modeling-methods'
 import { extractMetadata, type UiMetadata, type OpDimMap } from '../lang/metadata-extractor'
 import { applyRadianWraps } from '../lang/radian-wrap'
 import type { StatementSummary } from '../lang/statement-summary'
@@ -1182,9 +1181,6 @@ export class CadRuntime {
     return {
       mode: this.consumeRuleMode,
       lines: meta.lines,
-      // 建模方法面消费（2026-12-06）：消耗型实例方法的 receiver 计为被消费输入
-      //（单一事实源 api/modeling-methods；与 computeLiveTerminals 同源）。
-      consumingMethods: CONSUMING_MODELING_METHODS,
       keep: {
         declared: () => meta.keep,
         functionBody: (lineNo) => de.getKeepByLine(lineNo),
@@ -1986,10 +1982,6 @@ export class CadRuntime {
       blocks: meta.blocks,
       keep: keepView,
       shapeVarNames,
-      // 建模方法面消费（2026-12-06）：消耗型实例方法（part0.hole(...) 等）的
-      // receiver 计为被消费输入——与 consumeRuleOpts 同源，终端与 R-A/R-B/R-C
-      // 同一口径。
-      consumingMethods: CONSUMING_MODELING_METHODS,
       ...(de.getBlockOutputs().size > 0 ? { blockOutputs: de.getBlockOutputs() } : {}),
       // P25 §3.7.4：修改类裸调用原地写回的 producer 精确化（行号 → 写回变量名）
       ...(de.getInplaceWrites().size > 0 ? { inplaceWrites: de.getInplaceWrites() } : {}),

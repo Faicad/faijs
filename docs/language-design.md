@@ -53,7 +53,7 @@ English | [中文](language-design.zh.md)
 | **Runtime expressions (`ExprIR`)** | A statement-variable expression is evaluated at runtime instead of folded (§2.4) |
 | Statically foldable expressions | Binary / template / ternary / spread over parameters and literals fold to literals, marking `hasComputedArgs` (§2.4) |
 | Any callee, any destructuring keys | The parser neither knows nor validates namespace function names |
-| Member method calls | `asm1.add_constraint({ … })`; a call never consumes its receiver |
+| Member method calls | `asm1.add_constraint({ … })`; the receiver is consumed only when the statement's assignment produces geometry — a bare call (R2) or a pure-data return (R3) consumes nothing |
 | `return { shape: … }` / `return [ … ]` | An explicit terminal set, overriding DAG derivation |
 | `await` | Optional and stripped; codegen never emits it |
 
@@ -208,7 +208,7 @@ A keep statement takes **no arguments**, and its receiver must be a declared var
 | `let part1 = cad.copy(part0)` | `part0`, `part1` — the function body keeps the source |
 | `const { front: part1, back: part2 } = cad.split(part0)` | `part1`, `part2` |
 | `let g = cad.group({ members: [part0, part1] })` | `part0`, `part1`, `g` |
-| `let a = cad.assembly({ members: [part0] })` then `a.do_assemble()` | `part0`, `a` — a member call never consumes its receiver |
+| `let a = cad.assembly({ members: [part0] })` then `a.do_assemble()` | `part0`, `a` — the bare member call consumes nothing (R2); an assigned member call consumes its receiver only when it produces geometry (`let part1 = part0.hole({ … })`) |
 | `let c = cad.bboxCenter(part0)` | `part0`, `c` — all outputs non-geometric, so nothing is consumed |
 | `cad.projectView(part0, 'front')` | `part0` — a bare call without assignment never consumes, read-only or self-assigning alike |
 | `cad.fai_drill(part0, …)` | `part0` — the drilled result is written back into `part0` (rule 2), and `part0` stays a terminal |

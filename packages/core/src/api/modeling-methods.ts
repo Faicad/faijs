@@ -159,27 +159,3 @@ export function attachModelingMethods(shape: Shape): Shape & ShapeModelingMethod
 // 头）。本模块由 api-namespace 求值（cad 命名空间构建先于任何 op 执行），
 // 求值时把 attachModelingMethods 注入槽，solid() 经槽挂载。
 setModelingAttacher(attachModelingMethods)
-
-/**
- * 消耗型实例方法名集合——语言层消费判定（live-shapes.lineConsumes）的单一事实源。
- *
- * 建模方法面的契约：每个方法都是**消耗 receiver 的几何 op**——receiver 就是
- * 函数式首参（`part0.hole({...})` 的 `part0` 与 `cad.drill(part0, {...})` 的
- * 首参同位，语义是消费）。消费判定据此把这类成员调用的 receiver 计为被消费
- * 输入；非消耗的实例面（外观/meta/PMI、草图 builder、assembly 成员调用）
- * 不在此列——它们的 receiver 保持豁免（builder/assembly 豁免正是
- * "成员调用不消费 receiver"规则的原始适用域）。
- *
- * **不变量**：本集合 == attachModelingMethods 挂载的方法名集合（钉测试锁定）。
- * 若未来加入不消耗 receiver 的建模方法，必须先改消费判定结构，不许静默漏配。
- */
-export const CONSUMING_MODELING_METHODS: ReadonlySet<string> = new Set([
-  'fillet',
-  'chamfer',
-  'cut',
-  'join',
-  'intersect',
-  'hole',
-  'pocket',
-  'shell',
-])

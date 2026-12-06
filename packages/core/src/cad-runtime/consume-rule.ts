@@ -60,12 +60,6 @@ export interface ConsumeRuleOptions {
    * 档：只报不释放，脚本行为不变；切 error 才是"规则生效 + 消费即释放"。
    */
   onConsumed?: (names: readonly string[]) => void
-  /**
-   * 消耗型实例方法名（建模方法面消费，2026-12-06）：传给 `lineConsumes`——
-   * 消耗型方法（`part0.hole({...})` 等）的 receiver 计为被消费输入。单一事实源
-   * api/modeling-methods（`CONSUMING_MODELING_METHODS`），由 runtime 装配时供给。
-   */
-  consumingMethods?: ReadonlySet<string>
 }
 
 /** 变换后单元体里的 `__ctx.<name>` 引用（读 + 写都匹配）。 */

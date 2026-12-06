@@ -1128,7 +1128,7 @@ export class DirectExecutor {
       if (written.has(name)) continue
       const pn = asPartName(name)
       if (!shapeVars.has(pn)) continue
-      if (lineConsumes(line, pn, rule.keep, shapeVars, rule.consumingMethods)) {
+      if (lineConsumes(line, pn, rule.keep, shapeVars)) {
         this.consumeTracker.markConsumed(name, unit.lineNo)
         consumed.push(name)
       }

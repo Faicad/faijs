@@ -53,7 +53,7 @@
 | **运行时表达式（`ExprIR`）** | 引用语句变量的条件 / 逻辑 / 二元表达式保持为表达式，由 JS 引擎在运行时求值，不再折叠（§2.4） |
 | 可静态折叠的表达式 | 参数与字面量上的二元 / 模板 / 三元 / 展开折叠为字面量，并把语句标记为 `hasComputedArgs`（§2.4） |
 | 任意被调函数、任意解构键 | parser 不知道也不需要校验命名空间的函数名；本机函数仅按名参与 ABI 绑定 |
-| 成员方法调用 | `asm1.add_constraint({ … })`；调用永不消费它的接收者 |
+| 成员方法调用 | `asm1.add_constraint({ … })`；receiver 仅在赋值产出几何值时被消费——裸调用（R2）/ 返回纯数据（R3）不消费 |
 | `return { shape: … }` / `return [ … ]` | 显式终端集，覆盖 DAG 的推导结果 |
 | `await` | 可选且被剥离；codegen 从不输出它 |
 
@@ -211,7 +211,7 @@ keep 语句**不接受任何实参**，且 receiver 必须是已声明变量：`
 | `let part1 = cad.copy(part0)` | `part0`、`part1` —— 函数体保留了源 |
 | `const { front: part1, back: part2 } = cad.split(part0)` | `part1`、`part2` |
 | `let g = cad.group({ members: [part0, part1] })` | `part0`、`part1`、`g` |
-| `let a = cad.assembly({ members: [part0] })` 然后 `a.do_assemble()` | `part0`、`a` —— 成员调用永不消费它的接收者 |
+| `let a = cad.assembly({ members: [part0] })` 然后 `a.do_assemble()` | `part0`、`a` —— 裸成员调用不消费任何东西（R2）；赋值形态的成员调用仅在产出几何值时消费其 receiver（`let part1 = part0.hole({ … })`） |
 | `let c = cad.bboxCenter(part0)` | `part0`、`c` —— 所有输出都是非几何，因此什么都不消费 |
 | `cad.projectView(part0, 'front')` | `part0` —— 无赋值裸调用永不消费，自赋值与只读一视同仁 |
 | `cad.fai_drill(part0, …)` | `part0` —— 钻孔结果写回 `part0`（规则 2），`part0` 仍是终端 |
