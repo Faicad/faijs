@@ -52,7 +52,7 @@ async function runOn(engineId: EngineId, script: string, part: string): Promise<
     result.failedAt,
     `${engineId} failed at ${result.failedAt?.callee}: ${result.failedAt?.message}`,
   ).toBeUndefined()
-  const brep = result.brepSolids?.get(part)
+  const brep = result.brepSolids?.get(asPartName(part))
   expect(brep, `${engineId} produced no brep solid for ${part}`).toBeTruthy()
   const bb = brep!.kernel.getBoundingBox(brep!.solid, false)
   return {
@@ -169,7 +169,7 @@ describe('P1 双内核阵列验收（occt vs smlib）', () => {
       const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
       const result = await runtime.execute(script)
       expect(result.failedAt, `${engine}: ${result.failedAt?.message}`).toBeUndefined()
-      const moved = result.brepSolids?.get('moved')
+      const moved = result.brepSolids?.get(asPartName('moved'))
       expect(moved, `${engine} 阵列后 base 已不可用`).toBeTruthy()
       const bb = moved!.kernel.getBoundingBox(moved!.solid, false)
       expect(bb.zmin, `${engine} moved.zmin`).toBeCloseTo(5, 3)

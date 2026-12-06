@@ -62,7 +62,8 @@ describe('BREP 缓存往返（exportBrepCache → hydrateBrep → tessellatePart
     const before = new Map<string, { tris: number; positions: number; bbox: number[] }>()
     for (const name of names) {
       const mesh = rt.tessellatePart(name)!
-      const shape = result.outputs.get(name)!
+      // SCRIPT 四件产物都是单实体（无 compound/curve），outputs 的联合在此收窄到 Shape
+      const shape = result.outputs.get(name)! as Shape
       before.set(String(name), {
         tris: mesh.triangleCount,
         positions: shape.positions.length,

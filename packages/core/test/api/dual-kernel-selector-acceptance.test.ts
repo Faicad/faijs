@@ -57,7 +57,7 @@ async function runOn(engineId: 'occt' | 'smlib', script: string, part: string): 
   ).toBeUndefined()
   const topology = result.topology?.get(asPartName(part))?.data as SelectorRuntimeData | undefined
   expect(topology, `${engineId} produced no topology for ${part}`).toBeTruthy()
-  const brep = result.brepSolids?.get(part)
+  const brep = result.brepSolids?.get(asPartName(part))
   expect(brep, `${engineId} produced no brep solid for ${part}`).toBeTruthy()
   const volume = brep!.kernel.getVolume(brep!.solid)
   const bb = brep!.kernel.getBoundingBox(brep!.solid, false)

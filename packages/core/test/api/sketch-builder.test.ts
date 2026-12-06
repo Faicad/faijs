@@ -20,6 +20,7 @@ import type { ExecutionResult } from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
+import { asPartName } from '../../src/identity'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 
 function hostPorts(): HostPorts {
@@ -35,7 +36,7 @@ async function run(script: string): Promise<ExecutionResult> {
 
 /** 取出某终端的面面积（草图产物是 BREP face）。 */
 function areaOf(result: ExecutionResult, part: string): number {
-  const brep = result.brepSolids?.get(part)
+  const brep = result.brepSolids?.get(asPartName(part))
   expect(brep, `no brep product for ${part}`).toBeTruthy()
   return brep!.kernel.getSurfaceArea(brep!.solid)
 }
