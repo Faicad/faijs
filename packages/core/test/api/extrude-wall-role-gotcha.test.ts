@@ -32,6 +32,7 @@ import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/mesh/types'
 import { HASH_UPPER_BOUND } from '../../src/brep/face-evolution'
 import { runtimeLineage } from '../../src/topology/naming/lineage'
+import { hashesOf } from '../../src/topology/naming/types'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -63,7 +64,7 @@ function rolesOf(part: string): Map<string, number[]> {
   const table = runtimeLineage.tableOfPart(part as never)
   expect(table, `${part} has no role table`).toBeDefined()
   const roles = new Map<string, number[]>()
-  for (const m of table!.values()) for (const [role, hashes] of m) roles.set(role, [...hashes])
+  for (const m of table!.values()) for (const [role, value] of m) roles.set(role, [...hashesOf(value)])
   return roles
 }
 

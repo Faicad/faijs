@@ -48,6 +48,7 @@
 import type { PartName, StmtId } from '../../identity'
 import type { HashEvolution } from '../../brep/face-evolution'
 import { type RoleName } from './role-name'
+import type { RoleValue } from './types'
 
 // ── provenance 类别（封闭，计划 §4.4）──
 
@@ -295,7 +296,7 @@ export class LineageGraph {
    * `slot.roleTable`（解析缓存）里，删字段后唯一落点就是这里。
    * 不进 `LineageNode`（节点是身份数据，N3 比较不含它）。
    */
-  private readonly outputTables = new Map<StmtId, ReadonlyMap<string, ReadonlyMap<string, readonly number[]>>>()
+  private readonly outputTables = new Map<StmtId, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>()
   /**
    * 执行期旁挂：语句输出 part 的 BREP 句柄（回走锚定/落地做 ordinal↔hash 换算用）。
    * 句柄是活对象不进节点；随 `clear()` 一起清（句柄生命周期由 solidCache 管）。
@@ -310,7 +311,7 @@ export class LineageGraph {
    * 拿到的是自己的输出。part 键表只在 `recordOutput`（impl 内 fromBrep 时）
    * 才覆盖 ⇒ impl 读表时看到的仍是上一条语句记录的旧表——时序天然正确。
    */
-  private readonly outputTablesByPart = new Map<PartName, ReadonlyMap<string, ReadonlyMap<string, readonly number[]>>>()
+  private readonly outputTablesByPart = new Map<PartName, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>()
   /**
    * 执行期旁挂：**Shape 对象键**的「出生时 roleTable」（选择器读内联输入的兜底口）。
    *
@@ -322,7 +323,7 @@ export class LineageGraph {
    *
    * WeakMap 不随 `clear()` 清：键是活对象，一次执行一换，旧条目由 GC 回收。
    */
-  private readonly tablesByShape = new WeakMap<object, ReadonlyMap<string, ReadonlyMap<string, readonly number[]>>>()
+  private readonly tablesByShape = new WeakMap<object, ReadonlyMap<string, ReadonlyMap<string, RoleValue>>>()
 
   /**
    * 登记一条语句（N1/N2/N3 全在这里校验）。
@@ -508,11 +509,11 @@ export class LineageGraph {
    * 顺手记录，读口是 `getSlot(outShape)`。表/句柄都可选（构造类 op 可能两者皆无）。
    *
    * @param stmt - the statement whose output is recorded.
-   * @param roleTable - the output part's role table (origin→role→hash[]), if any.
+   * @param roleTable - the output part's role table (origin→role→two-state value), if any.
    * @param solid - the output part's BREP handle, if any.
    * @param part - the output part name to also key the table under (part-key authority), if any.
    */
-  recordOutput(stmt: StmtId, roleTable?: ReadonlyMap<string, ReadonlyMap<string, readonly number[]>>, solid?: unknown, part?: PartName): void {
+  recordOutput(stmt: StmtId, roleTable?: ReadonlyMap<string, ReadonlyMap<string, RoleValue>>, solid?: unknown, part?: PartName): void {
     if (roleTable) this.outputTables.set(stmt, roleTable)
     if (solid !== undefined) this.outputHandles.set(stmt, solid)
     if (roleTable && part !== undefined) this.outputTablesByPart.set(part, roleTable)
@@ -523,7 +524,7 @@ export class LineageGraph {
    * @param stmt - the statement whose output table to read.
    * @returns the statement-keyed role table, or undefined when none was recorded.
    */
-  outputTableOf(stmt: StmtId): ReadonlyMap<string, ReadonlyMap<string, readonly number[]>> | undefined {
+  outputTableOf(stmt: StmtId): ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined {
     return this.outputTables.get(stmt)
   }
 
@@ -546,7 +547,7 @@ export class LineageGraph {
    * @param part - the output part name whose role table to read.
    * @returns the part-keyed role table, or undefined when not recorded.
    */
-  tableOfPart(part: PartName): ReadonlyMap<string, ReadonlyMap<string, readonly number[]>> | undefined {
+  tableOfPart(part: PartName): ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined {
     return this.outputTablesByPart.get(part)
   }
 
@@ -559,7 +560,7 @@ export class LineageGraph {
    * @param shape - the Shape object the table belongs to.
    * @param roleTable - the role table carried by that shape at birth.
    */
-  attachShapeTable(shape: object, roleTable: ReadonlyMap<string, ReadonlyMap<string, readonly number[]>>): void {
+  attachShapeTable(shape: object, roleTable: ReadonlyMap<string, ReadonlyMap<string, RoleValue>>): void {
     this.tablesByShape.set(shape, roleTable)
   }
 
@@ -572,7 +573,7 @@ export class LineageGraph {
    * @param shape - the Shape object whose birth table to read.
    * @returns the shape-keyed role table, or undefined when none was recorded.
    */
-  tableOfShape(shape: object): ReadonlyMap<string, ReadonlyMap<string, readonly number[]>> | undefined {
+  tableOfShape(shape: object): ReadonlyMap<string, ReadonlyMap<string, RoleValue>> | undefined {
     return this.tablesByShape.get(shape)
   }
 }
