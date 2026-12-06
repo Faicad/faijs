@@ -14,12 +14,28 @@ English | [中文](sketch-contract.zh.md)
 
 | Entry | Input | Processing | Product |
 |---|---|---|---|
-| `cad.sketch` | `shapes` (semantic primitives) **or** `geoms` (canonical geometry), plus `constraints` | planegcs solve → `extractContours` → placement | planar face; outer wire with `as:'wire'` |
+| `cad.createSketch` | `shapes` (semantic primitives) **or** `geoms` (canonical geometry), plus `constraints` | planegcs solve when constraints exist; author coordinates used directly when none (§1.1) → `extractContours` → placement | planar face; outer wire with `as:'wire'` |
 | `cad.profile` / `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` | `contours` — segment loops (`ProfileLoop[]`) or already-drawn contours (`Blueprint` / `Blueprint[]`) | no solving; the coordinates are used as given | planar face on the target plane / face / surface; outer wire with `as:'wire'` |
 
-`cad.sketch` is BREP-only — the mesh path reports `E_MESH_UNSUPPORTED`. `cad.profile` and `cad.sketchOnPlane` are BREP-only with no engine gate; `cad.sketchOnFace` is engine-neutral (it also runs on the brepkit mesh chain); `cad.sketchOnSurface` declares `engines: ['occt']`.
+`cad.sketch` is the **compatibility alias** of `cad.createSketch` (same callable body, not a second implementation): existing scripts need no change, but new code writes `cad.createSketch` — that is `SKETCH_OP_NAME` and the only name the skill-doc generator recognises.
 
-The two entries meet at one place: a solved `cad.sketch` hands its contours to the same placement core (`buildSketchOnPlaneWith`) that the placement entries call directly.
+`cad.createSketch` is BREP-only — the mesh path reports `E_MESH_UNSUPPORTED`. `cad.profile` and `cad.sketchOnPlane` are BREP-only with no engine gate; `cad.sketchOnFace` is engine-neutral (it also runs on the brepkit mesh chain); `cad.sketchOnSurface` declares `engines: ['occt']`.
+
+The two entries meet at one place: a solved `cad.createSketch` hands its contours to the same placement core (`buildSketchOnPlaneWith`) that the placement entries call directly.
+
+### 1.1 Solving is statically triggered
+
+**The decision looks only at user-written constraints** (the `constraints` array itself), never at the merged set:
+
+| State | Condition | Behaviour |
+|---|---|---|
+| `as-authored` | no user constraints (implicit `shapes` constraints do not count) | build the face from the author coordinates; **planegcs is not loaded** (no wasm asset needed), `dof = -1` |
+| `solve` | at least one user constraint | implicit + user constraints merged, handed to planegcs |
+
+- The decision is made once at the op entry (`solveModeOf`); the only branch point is `sketchFaces`. The solver is loaded lazily through a factory, so a constraint-free sketch never touches it.
+- `as-authored` never reaches the diagnostic sink (`setSketchDiagnosticSink` only sees `underconstrained` / `redundant`); `dof = -1` means "not solved this time", not "the backend did not report".
+- `external` (fixed external segments) only participates in the `solve` state. Given in the `as-authored` state it is ignored and exactly one `sketch:external-unused` warning is emitted through `setSketchWarningSink`; the product does not change.
+
 
 ---
 
@@ -27,7 +43,22 @@ The two entries meet at one place: a solved `cad.sketch` hands its contours to t
 
 ### 2.1 The rule
 
-**No angle slot accepts a bare number.** Every angle-bearing parameter is declared `dim: 'angle'`, so a script must write a quantity — `90 * DEGREE` or `1.5708 * RADIAN`. A bare `90` is rejected (`E_DIM_BARE_NUMBER`). The one exception is a value that folds to `0`: it is the same number in degrees and radians, so `angles: [tilt, 0, 0]` needs no unit on the zeros. (Length slots are the opposite: a bare number there is read in the base unit, mm.)
+**The angle base unit is the degree.** Every angle-bearing parameter is declared `dim: 'angle'`, so a script should write a quantity — `90 * DEGREE` or `1.5708 * RADIAN`. A bare number **does not block execution**: it is read as degrees and reported as an `E_DIM_BARE_NUMBER` warning (degrees and radians differ by 57.3×, so one misread is a silent error). A value that folds to `0` is the exception: it is the same number in degrees and radians, so it needs no unit. (Length slots behave the same way: a bare number is read in the base unit, mm, plus a warning.)
+
+Radians have three entries, and **the priority order is not negotiable**:
+
+| Order | Criterion | Handling | Warning |
+|---|---|---|---|
+| 1 | explicit `* RADIAN` / `* DEGREE` | the declaration is respected, nothing is guessed | none |
+| 2 | source contains `Math.PI` and no explicit unit (`Math.PI / 2`, `45 * Math.PI / 180`) | statically wrapped in `* RADIAN` | none (structural evidence is unambiguous) |
+| 3 | **statically foldable bare number** whose decimal digits look like radians (`1.5708`, `0.785398`) | statically wrapped in `* RADIAN` | **`E_RADIAN_INFERRED`** |
+| 4 | variable / function result / non-foldable expression | read as degrees | `E_DIM_BARE_NUMBER` (the message points at `* RADIAN`) |
+
+The criterion for row 3: `0 < |x| < 2π` and a non-zero digit from the 3rd decimal place on. So `1.571` / `1.5708` / `1.570796` / `0.785398` / `-1.5708` are radians; `1.5` / `2` / `1.57` are degrees; `|x| ≥ 2π` (e.g. `4π ≈ 12.566`) is **not** treated as radians — multi-turn angles must use a PI expression or `* RADIAN`. A hit still warns: the heuristic is a guess, not a declaration; `* RADIAN` is the declaration.
+
+**Static reachability**: only statically foldable arguments reach row 3. `let a = 1.5708` followed by passing `a` is read as degrees (the warning names `a * RADIAN`) — the static pass cannot know runtime values, and guessing would turn the heuristic into hidden behaviour.
+
+**`cad.revolve`'s `angle` is radians (brepjs-compatible) and does not take part in any of this**: that slot declares no `dim: 'angle'`, so `6.283185…` and `2 * Math.PI` are read as radians unchanged. Write `* RADIAN` when you want radians to be explicit in any angle slot that does declare one.
 
 The unit constants are plain numbers and the angle base unit is the degree — `DEGREE = 1`, `RADIAN = 180/π` — so those two forms denote the same angle and either is accepted.
 
@@ -37,9 +68,9 @@ The unit constants are plain numbers and the angle base unit is the degree — `
 
 | API | Angle fields | Declared | Conversion |
 |---|---|---|---|
-| `cad.sketch` `shapes[]` | `angle` (rect / roundedRect / ellipse / polygon / slot / trapezoid), `a1` `a2` (trapezoid), `a0` `a1` (arc) | `angle` | `anglesToRadians` |
-| `cad.sketch` `geoms[]` | `a0` `a1` (arc); `angle` `a0` `a1` (ellipse) | `angle` | `anglesToRadians` |
-| `cad.sketch` `constraints[]` | `value` of kind `angle` / `arcAngle` | `angle` | `anglesToRadians` |
+| `cad.createSketch` `shapes[]` | `angle` (rect / roundedRect / ellipse / polygon / slot / trapezoid), `a1` `a2` (trapezoid), `a0` `a1` (arc) | `angle` | `anglesToRadians` |
+| `cad.createSketch` `geoms[]` | `a0` `a1` (arc); `angle` `a0` `a1` (ellipse) | `angle` | `anglesToRadians` |
+| `cad.createSketch` `constraints[]` | `value` of kind `angle` / `arcAngle` | `angle` | `anglesToRadians` |
 | `cad.circleArc` / `cad.ellipseArc` | `startAngle`, `endAngle` | `angle` | — (already degrees) |
 | `cad.rotate_euler` | `angles` | `angle` | — |
 | `cad.wedge` | `angle` | `angle` | — |
@@ -52,7 +83,7 @@ There is no "raw radians" row any more. Both of the slots that used to be undecl
 
 Each op converts once, at entry, through the unit system (`fromBase(value, 'radian', 'angle')`) rather than a local constant:
 
-- `cad.sketch` → `anglesToRadians` (`packages/core/src/sketch/op.ts`), one pass over `shapes` / `geoms` / `constraints`.
+- `cad.createSketch` → `anglesToRadians` (`packages/core/src/sketch/op.ts`), one pass over `shapes` / `geoms` / `constraints`.
 - The contour entries → `contourAnglesToRadians` (`packages/core/src/api/profile.ts`), one pass over `contours[].segments[]`.
 
 `profileSegToCurve` (`packages/core/src/geometry2d/adapt.ts`) and everything below it therefore see radians only — which is why the conversion must stay **at the op entry**: kernel-produced contours (`extractContours`, radians) reach the same helpers through non-script callers, and converting inside the helper would double-convert them.
@@ -126,9 +157,9 @@ Two consequences for callers:
 
 ## 5. Contour extraction
 
-### 5.1 `cad.sketch` — closed loops only
+### 5.1 `cad.createSketch` — closed loops only
 
-`extractContours` (`packages/core/src/sketch/contour.ts`) chains solved geometry into loops and **keeps closed chains and self-closed circles only; open chains are dropped**. Two endpoints join at `JOIN_TOL = 1e-7`, and construction geometry is excluded up front. When nothing closes, `cad.sketch` fails with `E_SKETCHC_NO_CONTOUR: solved sketch produced no closed loop` — so `as:'wire'` cannot produce an open spine from a lone arc.
+`extractContours` (`packages/core/src/sketch/contour.ts`) chains solved geometry into loops and **keeps closed chains and self-closed circles only; open chains are dropped**. Two endpoints join at `JOIN_TOL = 1e-7`, and construction geometry is excluded up front. When nothing closes, `cad.createSketch` fails with `E_SKETCHC_NO_CONTOUR: solved sketch produced no closed loop` — so `as:'wire'` cannot produce an open spine from a lone arc.
 
 ### 5.2 The placement entries — contours as given
 
@@ -137,7 +168,7 @@ The placement entries neither solve nor re-chain: `toContourBlueprints` turns ea
 - `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` take the **first** entry — a single chain, open or closed, comes back as that chain, so an open chain becomes an open wire (the sweep-spine path); with multiple disjoint chains only the first is returned, so a multi-part open path has to be joined into one chain first.
 - `cad.profile` takes the outer ring of the **largest-area** island and drops hole rings.
 
-The same open chain is therefore rejected by `cad.sketch` and accepted by `cad.sketchOnPlane({ as:'wire' })`: the entries differ in whether contours are derived or given.
+The same open chain is therefore rejected by `cad.createSketch` and accepted by `cad.sketchOnPlane({ as:'wire' })`: the entries differ in whether contours are derived or given.
 
 ### 5.3 Pen chains carry an implicit coincidence
 
@@ -149,7 +180,7 @@ Without it, a hand-written outline has no junction constraints at all (`line`/`p
 
 ## 6. Chained builder (`cad.beginSketch`) — same op path, same geometry
 
-`cad.beginSketch({ plane?, as? })` returns a **builder object**: every primitive-method call appends one `shapes[]` entry (order = contour order), and `.build()` hands the accumulated `{shapes,constraints,plane,as}` to the same op path as `cad.sketch`. The chained and object forms are therefore **literally equivalent** (same `expandShapes` → same planegcs solve → same `sketchFaces`); the builder holds no geometry logic.
+`cad.beginSketch({ plane?, as? })` returns a **builder object**: every primitive-method call appends one `shapes[]` entry (order = contour order), and `.build()` hands the accumulated `{shapes,constraints,plane,as}` to the same op path as `cad.createSketch`. The chained and object forms are therefore **literally equivalent** (same `expandShapes` → same planegcs solve → same `sketchFaces`); the builder holds no geometry logic.
 
 | Item | Rule |
 |---|---|
@@ -160,13 +191,14 @@ Without it, a hand-written outline has no junction constraints at all (`line`/`p
 | Field aliases | `width`/`x`/`xLen` → `w`, `depth`/`height`/`y`/`yLen` → `d` (rect/roundedRect/slot); `radius` → `r` (circle/arc); `radiusX`/`a` → `rx`, `radiusY`/`b` → `ry`; `sides` → `n`; `baseAngle` → `a1` (trapezoid); `startAngle`/`endAngle` → `a0`/`a1` (arc); `at: [x, y]` → `cx`/`cy`. Aliases are normalized once in `normalizeShape`; a main name and an alias holding different values → `E_SKETCHC_ALIAS_CONFLICT` |
 | `mode` | **not rewritten by the builder**: the sketch default `mode:'a'` (join the contour) applies. `'s'` is *subtract* (a hole) and must be asked for explicitly — an `'s'` shape outside any outer contour fails with `E_SKETCHC_SUBTRACT_NOT_CONTAINED` |
 | `hole: true` | readable spelling of `mode: 's'`: `normalizeShape` sets `mode:'s'` and drops the flag, so hole identity is still decided by contour containment. `hole: false` normalizes to "no `mode` declared"; `hole` together with a different `mode` → `E_SKETCHC_ALIAS_CONFLICT`; a non-boolean `hole` → `E_SKETCHC_SHAPE_BAD_PARAM` |
-| Terminal `.extrude()` | `sk.extrude(10)` = `sk.extrude({ length: 10 })` = `sk.build()` then `cad.extrude(face, { length: 10 })` — same op, same geometry; returns a solid `Shape` (the chain ends here). `as:'wire'` (a 1D outer wire) → `E_SKETCH_BUILDER_WIRE_NO_TERMINAL`; any shape method afterwards → `E_SKETCH_BUILDER_BUILT`; no length and no options object → `E_SKETCH_BUILDER_BAD_ARGS` |
+| Terminals (four) | `sk.extrude(10)` = `sk.build()` then `cad.extrude(face, {length:10})`; `sk.revolve(360)` = `cad.revolve(face, {angle: 2π, axis: the sketch's local X axis, at: the sketch origin})` (**takes degrees**, converts internally); `sk.sweep(spine)` = `cad.sweep(section, spine)`; `sk.loft(other)` = `cad.loft([first, second])` (un-built builders inside `others` are built for you). All four go through the **same callable body as the same-named op** and return a solid `Shape` (the chain ends there); any shape method afterwards → `E_SKETCH_BUILDER_BUILT`; a missing or malformed argument → `E_SKETCH_BUILDER_BAD_ARGS`. A terminal exists only when the host injected it (editor hosts may omit them) |
+| Terminals × `as:'wire'` | Face terminals (`extrude` / `revolve` / `loft`) on an `as:'wire'` sketch → `E_SKETCH_BUILDER_WIRE_NO_TERMINAL`. `sweep` accepts a **closed, hole-free** wire (`cad.sweep` already takes a closed wire as its section); with holes (`mode:'s'` or `hole:true`) → `E_SKETCH_BUILDER_WIRE_HOLES_DROPPED` — a wire carries the outer loop only, holes do not take part in face building, so letting it through would silently produce a solid tube. An open chain can neither be a terminal product nor a section (`E_SKETCHC_NO_CONTOUR`), but it can be the `spine` of someone else's sweep |
 | Handle references | A shape method returns an object that is **both** the builder (chaining keeps working) and that shape's reference: `let r = sk.rect(60, 40)` → `r.of` is `{ shape: 'g0' }`, and `r.corner(k)` / `r.edge(k)` / `r.center()` / `r.radius(k)` / `r.start()` / `r.end()` / `r.mid()` / `r.vertex(k)` return the serializable `{ of: { shape, handle, index? } }`. The builder gives every shape an explicit `g<N>` tag (same numbering the auto allocator would produce); a user-written `tag` is reused and the counter skips taken names. `at` / `sites` accept a reference (resolved to **declared** coordinates before expansion); a constraint's `of`/`a`/`b` accepts one too (`edge(k)` → `{ tag: '<shape>.<k>' }`, `start`/`end`/`mid`/`center` → `{ tag, at }`). Index is per handle kind, not the flat `shapeHandles` index: `rect` corners run bottom-left → bottom-right → top-right → top-left (mathematical axes, y up). Wrong index → `E_SKETCHC_HANDLE_BAD_INDEX`; a point handle used as a constraint element → `E_SKETCHC_HANDLE_NOT_AN_ELEMENT`; unknown tag → `E_SKETCHC_REF_UNKNOWN_SHAPE`; referencing a shape that only appears later (or is itself placed by a reference) → `E_SKETCHC_REF_NOT_SETTLED`; two shapes sharing a tag → `E_SKETCHC_DUPLICATE_TAG`. String tags keep working everywhere |
 | `pattern` / `sites` / `overrides` | live inside the shape's own params (no `.pattern()` method — it would invent "which one does this apply to" semantics) |
 | `.build()` | async, idempotent (calling it twice re-builds from the same shapes); empty builder → `E_SKETCH_BUILDER_EMPTY`; adding shapes after a build → `E_SKETCH_BUILDER_BUILT` |
 | Misuse | passing the builder to a geometry op → `E_SKETCH_BUILDER_UNBUILT: sketch builder has no geometry yet — call sk.build() first`; an unknown method name → `E_SKETCH_BUILDER_UNKNOWN`; a builder created but never built at end of run → `E_SKETCH_BUILDER_UNBUILT` **warning** (execution still succeeds) |
 | Statement visibility | the sketch chain is the default idiom — `let f = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)` executes as-is on both backends. A statement-position chain registers **no metadata at all** (not even its first call); `check` warns per line `chained statement (line N): metadata invisible; UI hosts should expandChains`, and a host that needs per-step feature nodes calls `expandChains(code)` (env-agnostic face) first, then `check` / `execute` on the expanded one-call-per-line code, whose statements register normally. The split form (`let sk = cad.beginSketch('XY')`, then `sk.rect(60, 40)` as its own statement) still registers one node per statement (`callee=rect`, `receiver=sk`) |
-| `check` limits | `check` now validates the **builder path** (§6.1): unknown fields, missing positional arguments, alias conflicts, `close` chains, duplicate tags and handle references are all reported before execution. It still does **not** solve (no planegcs, no wasm, no face) and does **not** evaluate expressions: an argument that comes from a variable/expression marks that builder dynamic and is skipped rather than guessed. Object-form `cad.sketch({ shapes: [...] })` stays execution-time validated |
+| `check` limits | `check` now validates the **builder path** (§6.1): unknown fields, missing positional arguments, alias conflicts, `close` chains, duplicate tags and handle references are all reported before execution. It still does **not** solve (no planegcs, no wasm, no face) and does **not** evaluate expressions: an argument that comes from a variable/expression marks that builder dynamic and is skipped rather than guessed. Object-form `cad.createSketch({ shapes: [...] })` stays execution-time validated |
 | `sketch:` line | `faijs check` prints `  sketch: rect 60×40, circle r5 (hole), slot ?` after `plan:` — one entry per builder call in statement order, `?` when the arguments are dynamic |
 
 ### 6.1 `check`-time validation

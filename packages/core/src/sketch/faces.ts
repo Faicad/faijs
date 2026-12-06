@@ -17,9 +17,18 @@ import type { SketchOnPlaneParams } from '../api/sketch-on-plane'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf } from '../shape'
 import type { Shape } from '../mesh/types'
-import type { SketchConstraint, SketchGeom, SolveOutcome, ConflictDetail } from './canonical.js'
+import {
+  solveModeOf,
+  type SketchConstraint,
+  type SketchGeom,
+  type SolveMode,
+  type SolveOutcome,
+  type ConflictDetail,
+  type SketchWarning,
+} from './canonical.js'
 import type { SketchParams } from './op.js'
 import { solveSketch, type SolveSketchOptions } from './solve.js'
+import type { SketchSolver } from './solver.js'
 import { toFreeCadGeoms } from './project.js'
 import { extractContours } from './contour.js'
 
@@ -67,6 +76,19 @@ export interface SketchFacesOptions extends SolveSketchOptions {
   expectHoles?: boolean
   /** Diagnostics observer (the script-face op forwards this to the host sink). */
   onDiagnostic?: (outcome: SolveOutcome) => void
+  /**
+   * Execution mode. The script face passes the verdict it computed from the
+   * **user** constraint set; direct library callers may omit it and get the
+   * same rule applied to `constraints` ({@link solveModeOf}).
+   */
+  mode?: SolveMode
+  /**
+   * Lazy solver factory — awaited only on the `'solve'` branch, so an
+   * `'as-authored'` sketch never needs planegcs (no wasm, no assets).
+   */
+  solverFactory?: () => Promise<SketchSolver>
+  /** Parameter-level warnings (never change the result, never fail). */
+  onWarning?: (w: SketchWarning) => void
 }
 
 /**
@@ -84,6 +106,45 @@ function assertHolesMade(shape: Shape, contourCount: number): void {
         `contour (${contourCount} contours → ${faces.length} faces); 孔必须落在某个外轮廓内部`,
     )
   }
+}
+
+/**
+ * Build the shape from canonical geometry that is used **exactly as authored**.
+ *
+ * This is the `'as-authored'` branch of {@link sketchFaces} and the tail of
+ * {@link shapeFromSolved}: one shared contour → placement → hole-check path for
+ * both. The solver is not involved and not required.
+ *
+ * @param geoms - canonical geometry, used as final coordinates.
+ * @param as - product form: `'face'` (default) or `'wire'`.
+ * @param plane - named plane or explicit frame `{ origin, normal, xAxis? }` (default `'XY'`).
+ * @param expectHoles - 本次草图声明了 `mode:'s'` 内环 → 构面后校验孔确实被包含。
+ * @returns the placement face or outer wire.
+ */
+export function shapeFromGeoms(
+  geoms: SketchGeom[],
+  as?: 'face' | 'wire',
+  plane?: SketchParams['plane'],
+  expectHoles = false,
+): Shape {
+  const contours = extractContours(toFreeCadGeoms(geoms))
+  if (contours.length === 0) {
+    throw new Error('E_SKETCHC_NO_CONTOUR: sketch produced no closed loop')
+  }
+  const loops: ProfileLoop[] = contours.map((c) => ({ segments: c.segments }))
+  // A3 (D3 (b)): the placement hand-off goes through the SAME shared
+  // placement core (`buildSketchOnPlaneWith`) for both named planes and
+  // explicit frames — the contours land on the target plane in one step.
+  const planeSpec: SketchOnPlaneParams['plane'] =
+    typeof plane === 'string' ? { name: plane } : (plane ?? { name: 'XY' })
+  const shape = buildSketchOnPlaneWith(getBrepApi(), {
+    contours: loops,
+    plane: planeSpec,
+    as,
+  })
+  // `as:'wire'` 只交外环，孔不参与成面 —— 那种调用没有"孔没被包含"可言。
+  if (expectHoles && as !== 'wire') assertHolesMade(shape, contours.length)
+  return shape
 }
 
 /**
@@ -111,32 +172,30 @@ export function shapeFromSolved(
   if (!outcome.converged) {
     throw new Error(`E_SKETCHC_SOLVE_FAILED: ${outcome.reason ?? outcome.status}`)
   }
-  const contours = extractContours(toFreeCadGeoms(outcome.geoms))
-  if (contours.length === 0) {
-    throw new Error('E_SKETCHC_NO_CONTOUR: solved sketch produced no closed loop')
-  }
-  const loops: ProfileLoop[] = contours.map((c) => ({ segments: c.segments }))
-  // A3 (D3 (b)): the placement hand-off goes through the SAME shared
-  // placement core (`buildSketchOnPlaneWith`) for both named planes and
-  // explicit frames — the contours land on the target plane in one step.
-  const planeSpec: SketchOnPlaneParams['plane'] =
-    typeof plane === 'string' ? { name: plane } : (plane ?? { name: 'XY' })
-  const shape = buildSketchOnPlaneWith(getBrepApi(), {
-    contours: loops,
-    plane: planeSpec,
-    as,
-  })
-  // `as:'wire'` 只交外环，孔不参与成面 —— 那种调用没有"孔没被包含"可言。
-  if (expectHoles && as !== 'wire') assertHolesMade(shape, contours.length)
-  return shape
+  return shapeFromGeoms(outcome.geoms, as, plane, expectHoles)
+}
+
+/** Message for `sketch:external-unused`: accepted, ignored, but never silent. */
+function externalUnusedMessage(): string {
+  return (
+    'sketch:external-unused: `external` has no effect on a constraint-free sketch ' +
+    '(the geometry is used as authored). Add the constraint that references it, or drop `external`.'
+  )
 }
 
 /**
- * Solve a canonical sketch and build its planar face / outer wire.
+ * Use a canonical sketch as a face / outer wire — static trigger, no fallback.
+ *
+ * Two branches, decided by {@link solveModeOf} **before** any solver work:
+ * - `'as-authored'` — no user constraint: the authored coordinates are used
+ *   directly ({@link shapeFromGeoms}); `solverFactory` is never called.
+ * - `'solve'` — at least one user constraint: solve ({@link solveSketch}) then build.
  *
  * @param geoms - canonical geometry (stored coordinates are the initial guess).
- * @param constraints - canonical constraints (default: none).
- * @param opts - solver selection, product form, target plane and diagnostics observer.
+ * @param constraints - canonical constraints the caller wants solved. Implicit
+ *   shape constraints must NOT be included — they hold by construction and would
+ *   wrongly flip the mode to `'solve'`.
+ * @param opts - mode / product form / target plane / diagnostics.
  * @returns the face (`as:'wire'` → the outer wire as a 1D curve), placed on `opts.plane`.
  */
 export async function sketchFaces(
@@ -144,7 +203,25 @@ export async function sketchFaces(
   constraints: SketchConstraint[] = [],
   opts?: SketchFacesOptions,
 ): Promise<Shape> {
-  const outcome = await solveSketch(geoms, constraints, opts)
+  const mode = opts?.mode ?? solveModeOf(constraints)
+  if (mode === 'as-authored') {
+    // 判据用 mode、不用 constraints：脚本面传进来的是「隐式 + 用户」合并集，
+    // rect 这类形状恒非空，用 constraints.length 判会静默漏掉该警告的场景。
+    if ((opts?.external?.length ?? 0) > 0) {
+      opts?.onWarning?.({ code: 'sketch:external-unused', message: externalUnusedMessage() })
+    }
+    return shapeFromGeoms(geoms, opts?.as, opts?.plane, opts?.expectHoles ?? false)
+  }
+  const solver = opts?.solver ?? (await opts?.solverFactory?.())
+  // GOTCHA: the resolved solver MUST be written back — solve.ts's resolveSolver
+  // only reads `opts.solver`, so a factory-resolved instance that is not
+  // forwarded makes the factory load for nothing and throws E_SKETCHC_NO_WASM.
+  const outcome = await solveSketch(geoms, constraints, {
+    solver,
+    external: opts?.external,
+    wasmPath: opts?.wasmPath,
+    wasmBytes: opts?.wasmBytes,
+  })
   opts?.onDiagnostic?.(outcome)
   return shapeFromSolved(outcome, opts?.as, opts?.plane, opts?.expectHoles ?? false)
 }

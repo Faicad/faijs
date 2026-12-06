@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   npm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-06-sketch-static-trigger.md
+2026-12-06-sketch-static-trigger.md: fd100ad716b8a82ab5a69a56af7ee06be4d5f708
+2026-12-06-sketch-static-trigger.zh.md: 37601dc8d3791a69dccb25c88ea731fa23bb9dd7

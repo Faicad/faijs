@@ -730,6 +730,29 @@ function isRadianSource(src: string): boolean {
   return !/\b(RADIAN|DEGREE)\b/.test(src)
 }
 
+/**
+ * 静态可折叠的裸数字角度实参：命中即按**弧度**解释（2026-12-06 设计 §13.2/§13.5）。
+ *
+ * 判据只有一条：`0 < |x| < 2π` 且**第 3 位小数及以后有非零数字**。
+ *
+ * - `1.571` / `1.5708` / `1.570796` / `0.785398` / `-1.5708` → 弧度；
+ * - `1.5` / `2` / `1.57`（至多 2 位小数）→ 度（默认）；
+ * - `|x| ≥ 2π`（如 `4π ≈ 12.566`）不认：多圈旋转必须显式写 PI 表达式或 `* RADIAN`；
+ * - `0` 不进判据（度弧度同值，`checkDim` 的 0 例外已先放行）。
+ *
+ * 为什么是「小数位」而不是别的特征：弧度制的常见角度（π/2=1.5708、π/4=0.785398）
+ * 都是无限不循环小数，实际写出来必然带 3 位以上；而人写角度（45、1.5、2.5）几乎不会
+ * 超过 2 位。这是一个**启发式**，所以命中也要警告（`E_RADIAN_INFERRED`）。
+ */
+function isRadianByValue(n: number): boolean {
+  const a = Math.abs(n)
+  if (!(a > 0) || a >= 2 * Math.PI) return false
+  // 第 3 位小数非零（1.571 → 1571 % 10 = 1）
+  if (Math.round(a * 1e3) % 10 !== 0) return true
+  // 第 4~6 位非零（1.5708 → 1570800 % 1000 = 800）
+  return Math.round(a * 1e6) % 1000 !== 0
+}
+
 function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void {
   // 0 例外：折叠后是 0 的值在任何量纲槽位都放行。0 在度/弧度、各长度单位下同一个数，
   // 不存在二义性；而 `angles: [tilt, 0, 0]` 这类最常见的单轴旋转要求写成 `0 * DEGREE`
@@ -762,6 +785,36 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
     return
   }
 
+  // 数值特征兜底（2026-12-06 设计 §13.5 第 3 步）：静态可折叠的**裸数字**角度，
+  // 小数位特征像弧度 ⇒ 按弧度发射（同一段 `radianWraps`），但**必须警告**：
+  // 这是猜测，不是声明。命中后直接 return，不再走 `E_DIM_BARE_NUMBER`（一次实参
+  // 只出一条警告）。
+  //
+  // 只认 `!usedParam && !usedUnit`：显式 `* DEGREE` / `* RADIAN` 走单位折叠
+  // （usedUnit），变量与参数走「按度读 + 既有警告」——静态判据拿不到运行时的值，
+  // 猜它就是把启发式变成隐蔽行为。
+  if (expectedDim === 'angle') {
+    const folded = tryFoldConstExpr(node, ctx.symbols)
+    if (
+      folded.ok &&
+      !folded.usedParam &&
+      !folded.usedUnit &&
+      typeof folded.value === 'number' &&
+      isRadianByValue(folded.value)
+    ) {
+      const src = sliceSource(node, ctx)
+      ctx.radianWraps.push({ start: node.start - ctx.codeOffset, end: node.end - ctx.codeOffset })
+      ctx.dimWarnings.push(new ParseError(
+        `${src} in an angle slot is interpreted as RADIANS by numeric heuristic ` +
+          `(${folded.value}); write \`${src} * RADIAN\` to make it explicit, ` +
+          `or \`${src} * DEGREE\` if you meant degrees`,
+        userLineOf(node, ctx.lineOffset),
+        'E_RADIAN_INFERRED',
+      ))
+      return
+    }
+  }
+
   const actualDim = inferDim(node, ctx.dimEnv)
 
   // R5: cannot determine → pass through
@@ -782,10 +835,14 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
   // 语义都不是二义的，缺单位是风格与可读性问题，不该阻断执行；但角度必须提醒（度与弧度
   // 差 57.3 倍，读错一次就静默错）。
   if (actualDim === 'bare') {
+    const src = ctx.sourceText.slice(node.start, node.end)
+    // 角度槽要多给一条出路（2026-12-06 设计 §13.5「静态可达边界」）：变量的值静态
+    // 不可知，数值启发式不猜它——调用方要么写 `* RADIAN`，要么写 `* DEGREE`。
+    const angleHint = expectedDim === 'angle' ? `, or \`${src} * RADIAN\` if you meant radians` : ''
     ctx.dimWarnings.push(new ParseError(
       `bare number without a unit is read in ${BASE_UNIT_OF_DIM[expectedDim] ?? 'the base unit'} ` +
-        `(${expectedDim} slot); write the unit explicitly (e.g. \`20 * MM\`, \`45 * DEGREE\`): ` +
-        `"${ctx.sourceText.slice(node.start, node.end)}"`,
+        `(${expectedDim} slot); write the unit explicitly (e.g. \`20 * MM\`, \`45 * DEGREE\`${angleHint}): ` +
+        `"${src}"`,
       userLineOf(node, ctx.lineOffset),
       'E_DIM_BARE_NUMBER',
     ))

@@ -101,6 +101,16 @@ export async function solveSketch(
   constraints: SketchConstraint[] = [],
   opts?: SolveSketchOptions,
 ): Promise<SolveOutcome> {
+  // Static trigger, short-circuited here too: with no user constraint there is
+  // nothing to solve, so neither the FCStd projection nor the solver is needed.
+  // Same rule as sketchFaces, so the edit-time badge command and the execution
+  // path can never disagree about "does this sketch need planegcs?".
+  if (constraints.length === 0) {
+    return {
+      geoms, converged: true, status: 'as-authored', dof: -1,
+      problemConstraints: [], droppedConstraints: [],
+    }
+  }
   const fcstdGeoms = toFreeCadGeoms(geoms)
   const projected = toFreeCadConstraints(constraints, geoms)
   const solver = await resolveSolver(opts)

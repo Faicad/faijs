@@ -124,6 +124,45 @@ export type SolveStatus =
   | 'conflicting'
   /** solver failed numerically (not an under/over-constraint cause) */
   | 'failed'
+  /**
+   * No user constraint: the geometry is used exactly as authored and the solver
+   * was never loaded (2026-12-06 static-trigger design). Not an error, not a
+   * solve result — `dof` is `-1` because DoF analysis did not run.
+   */
+  | 'as-authored'
+
+/**
+ * Execution mode of one sketch, decided **before** the solver is touched.
+ *
+ * `constraints.length === 0` is the whole rule: no user constraint → use the
+ * authored coordinates; any constraint (even one that is already satisfied) →
+ * solve. Implicit constraints produced by `expandShapes` never reach this
+ * input — they hold by construction, so they must not trigger a solve.
+ */
+export type SolveMode = 'as-authored' | 'solve'
+
+/**
+ * The single judging rule for {@link SolveMode}.
+ *
+ * @param constraints - the **user** constraint set (implicit shape constraints removed).
+ * @returns `'as-authored'` when empty, `'solve'` otherwise.
+ */
+export function solveModeOf(constraints: readonly SketchConstraint[]): SolveMode {
+  return constraints.length === 0 ? 'as-authored' : 'solve'
+}
+
+/**
+ * A parameter-level sketch warning: never changes the result, never fails.
+ *
+ * Distinct from a solve outcome on purpose — a solve outcome describes what the
+ * solver did, a warning describes an argument that has no effect.
+ */
+export interface SketchWarning {
+  /** stable warning code, e.g. `'sketch:external-unused'`. */
+  code: 'sketch:external-unused'
+  /** human-readable explanation plus the way out. */
+  message: string
+}
 
 /**
  * Result of one canonical solve: solved geometry plus explicit diagnostics.

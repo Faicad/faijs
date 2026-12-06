@@ -207,474 +207,9 @@ convexHull(points: Vec3[]): Shape
 >
 > 实现：`brep-operations/hullFns.ts#convexHullBrep`。
 
-### 3.7 `cylinder` ✅
+### 3.7 `createSketch` ✅
 
-创建圆柱体（brepjs 契约）。 锚点：`at` 只表"锚点落在哪"（默认锚点 = **底面轴心**，BASE 语义，底面在原点、+Z 延伸）； `align` 表"包围盒哪一侧贴上去"，`centered:true` ≡ `align:['center','center','center']`。
-
-```js
-const c = cad.cylinder(5, 40)
-const c = cad.cylinder(5, 40, { at: [0, 0, 20], segments: 64 })
-位置原生：`cylinder(5, 40)` 与 `cylinder(5, 40, { at: [0, 0, 20] })`
-归一到同一对象（位置→装箱 + 尾参 options 合并）。旧 `{ center }` 对象形态已废弃，
-传入会抛 `E_ARGS_FORM`（错误提示 ≠ 兼容）。
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `radius` | `number` | ✅ | — | 底面半径（mm） |
-| `height` | `number` | ✅ | — | 高度（mm），沿 +Z 轴 |
-| `at` | `[x,y,z] 可选` |  | 锚点 = 底面轴心，BASE 语义）。type:[x,y,z] 可选 | 锚点落点（ |
-| `align` | `string|string[]?` |  | ['center','center','min'] | 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴 |
-| `centered` | `boolean` |  | false | `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT） |
-| `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
-
-**同步**。Shape 圆柱体几何，可作为后续 op 的输入。
-
-### 3.8 `draftPrism` ✅
-
-拔模棱柱：把平面基底（face 或 wire）沿方向挤出，并施加拔模角（上下截面渐变）。
-
-```js
-const s = cad.draftPrism(squareFace, [0, 0, 10], 5)
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `base` | `Shape` | ✅ | — | 平面基底（face 或闭合 wire） |
-| `direction` | `Vec3` | ✅ | — | 挤出方向 [dx,dy,dz]（非零；长度即挤出距离） |
-| `angleDeg` | `number` | ✅ | — | 拔模角（度） |
-
-**同步**。Shape 拔模挤出体。
-
-> 平台 op：仅 occt 引擎（原生 draftPrism，形参即 angleDeg——角度单位是**度**， 原生内部换算）。角度为 0 时等价普通挤出。
-
-### 3.9 `dxfExtrude` ⚠️
-
-从二维 DXF 轮廓挤出零件（拓扑操作）。
-
-```js
-const s = cad.dxfExtrude({ dxf: 'logo.dxf', depth: 5, targetLongSide: 20 })
-```
-
-```js
-const s = cad.dxfExtrude({ dxf: 'logo.dxf', depth: 5, targetLongSide: 20, faceCenter: [0, 0, 15], faceNormal: [0, 0, 1] })
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `dxf` | `string` | ✅ | — | DXF 内容：资产 key（推荐）或整份 DXF 文本（兼容） |
-| `depth` | `number` | ✅ | — | 挤出深度（mm）；允许负值，负值=沿 -Z 负向拉伸（凹陷口袋，与草图负向拉伸同逻辑） |
-| `targetLongSide` | `number` |  | 20 | 长边目标尺寸（mm） |
-| `faceCenter` | `[x,y,z]` |  | — | 面心（给了就贴在该面上：轮廓中心落此处、厚度朝面外） |
-| `faceNormal` | `[x,y,z]` |  | — | 面外法向（与 faceCenter 配套；缺省 [0,0,1]） |
-
-**异步**。Shape DXF 挤出几何，生成独立零件。
-
-> DXF 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份文件内联拷贝。轮廓解析用本仓自带的 ASCII DXF 解析器（LINE/CIRCLE/ARC/LWPOLYLINE/POLYLINE + bulge 圆弧 + INSERT 展开），不引入任何第三方 DXF 库；尺寸语义由调用方给 `targetLongSide` 长边归一（DXF 图纸单位不可信，不读 $INSUNITS）。
->
-> faceCenter 只有 BREP 实现：mesh 几何上传 faceCenter 会显式报错（不静默忽略）。不给 faceCenter 时保持历史行为（XY 居中、Z 底部对齐原点）。
-
-### 3.10 `edge` ✅
-
-两顶点构造边。顶点入参可以是 vertex Shape，也可以是 `[x,y,z]` 点。
-
-```js
-const e = cad.edge([0,0,0], [10,0,0])
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `v1` | `Shape|Vec3` | ✅ | — | 第一个顶点（vertex Shape 或 [x,y,z]） |
-| `v2` | `Shape|Vec3` | ✅ | — | 第二个顶点（vertex Shape 或 [x,y,z]） |
-
-**同步**。Shape 1D 直线边（kind:'curve'）。
-
-> 中立 op：L1 `makeLineEdge`（顶点 Shape 经 `vertexPosition` 取值，不物化顶点 —— smlib 没有 `makeVertex`）。occt 上等价于旧的 `makeEdge(v,v)`，几何一致。
-
-### 3.11 `ellipseArc` ✅
-
-构造椭圆弧：中心 + 法向 + 长短半轴 + 起止角（度）。
-
-```js
-const a = cad.ellipseArc([0,0,0], [0,0,1], 10, 5, 0, 90)
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `center` | `Vec3` | ✅ | — | 椭圆中心 [x,y,z] |
-| `normal` | `Vec3` | ✅ | — | 椭圆面法向 [x,y,z]（非零） |
-| `majorRadius` | `number` | ✅ | — | 长半轴（mm，>0） |
-| `minorRadius` | `number` | ✅ | — | 短半轴（mm，>0 且 <= 长半轴） |
-| `startAngle` | `number` | ✅ | — | 起始角（度） |
-| `endAngle` | `number` | ✅ | — | 终止角（度） |
-
-**同步**。Shape 1D 椭圆弧（kind:'curve'）。
-
-> 中立 op（occt + smlib）。角度单位是**度**（L1 契约收弧度，op 边界换算）。语义如实： occt 走原生解析椭圆（`curveType` = `ellipse`，参数域 = [起角, 止角]，经内核轴基旋转对齐后 端点落在契约帧的起止角点）；smlib 走精确有理二次 NURBS（`curveType` = `bspline`、 参数域 = [0, nSeg]、nSeg = ceil(|跨度|/90°)）。负跨度 = 顺时针（CW）—— 走向按 `shapeOrientation` 读：occt 上是 REVERSED 边，smlib 上是真实反向参数化。跨度必须 0 < |end − start| <= 360（度），否则 E_ELLIPSEARC_ZERO_SPAN / E_ELLIPSEARC_SPAN。
-
-### 3.12 `ellipseEdge` ✅
-
-构造整椭圆边：中心 + 法向 + 长半轴 + 短半轴。
-
-```js
-const e = cad.ellipseEdge([0,0,0], [0,0,1], 10, 5)
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `center` | `Vec3` | ✅ | — | 椭圆中心 [x,y,z] |
-| `normal` | `Vec3` | ✅ | — | 椭圆面法向 [x,y,z]（非零） |
-| `majorRadius` | `number` | ✅ | — | 长半轴（mm，>0） |
-| `minorRadius` | `number` | ✅ | — | 短半轴（mm，>0 且 <= 长半轴） |
-
-**同步**。Shape 1D 椭圆边（kind:'curve'）。
-
-> 中立 op（occt + smlib）。语义如实、不抹平：occt 走原生解析椭圆 ⇒ `curveType` 报 `ellipse`（解析面、弧长积分精确）；smlib 走**精确有理二次 NURBS** ⇒ `curveType` 报 `bspline`、侧面是 NURBS 面，点几何与解析椭圆同值（残差 ~1e-16）、长度积分相对 ~1e-6。 跨引擎对拍**比采样几何，不比类型标签**。要求 majorRadius >= minorRadius。
-
-### 3.13 `ellipsoid` ✅
-
-纯数值整件构造（rx/ry/rz → ValidSolid），brep-op
-
-```js
-ellipsoid(rx: number, ry: number, rz: number, options?: EllipsoidOptions): Shape
-```
-
-| 参数 | 类型 | 必填 | 说明 |
-|---|---|---|---|
-| `rx` | `number` | ✅ | 数值 / 选项参数 |
-| `ry` | `number` | ✅ | 数值 / 选项参数 |
-| `rz` | `number` | ✅ | 数值 / 选项参数 |
-| `options` | `EllipsoidOptions` |  | 数值 / 选项参数 |
-
-**异步**。Shape 几何产物（脚本面语句边界 unwrap `Result`，err → 语句失败）。
-
-> 自动派生自 `api/surface/arg-spec.ts`（module `topology`）——生成 op 无手写 JSDoc 契约。
->
-> 实现：`brep-operations/primitiveFns.ts#ellipsoidBrep`。
-
-### 3.14 `faceFromWire` ✅
-
-平面 wire → face：由闭合平面 wire 构造面（可选孔 wire）。
-
-```js
-const rect = cad.wire([[0,0,0],[10,0,0],[10,6,0],[0,6,0]], { closed: true })
-const face = cad.faceFromWire(rect)
-const box = cad.extrude(face, 5)
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `wire` | `Shape` | ✅ | — | 闭合平面 wire Shape（`cad.wire` / `cad.wireFromEdges` / `cad.outerWire` 等产物） |
-| `holes` | `Shape[]` |  | — | 可选孔 wire 列表（落在面内，经 addHolesInFace） |
-
-**同步**。Shape 平面 face（可显示、可被 extrude/revolve/thicken 消费）。
-
-> 中立 op：L1 makeFace 两引擎 dialect（brepkit 侧 makeFaceFromWire）。 平面限定——非平面 wire 抛 E_FACE_FROM_WIRE_NOT_PLANAR（走 cad.nonPlanarFace）。
-
-### 3.15 `faceOnSurface` ✅
-
-在已有曲面上建面：以宿主面（承载曲面）为底，用曲面上的闭合 wire 圈出新面。
-
-```js
-const f = cad.faceOnSurface(cylFace, boundaryWire)
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `hostFace` | `Shape` | ✅ | — | 宿主面（承载曲面） |
-| `wire` | `Shape` | ✅ | — | 曲面上的闭合边界 wire |
-
-**同步**。Shape 新建的面。
-
-> 平台 op：仅 occt 引擎（原生 makeFaceOnSurface，L1 契约无对应成员）。 非 occt 引擎执行前报错；brep_mock 不拦截。
-
-### 3.16 `halfSpace` ✅
-
-构造无限半空间实体（无界布尔工具）。
-
-```js
-const half = cad.halfSpace({ origin: [0, 0, 5], normal: [0, 0, 1] })
-const lower = cad.cut(part0, half)
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `origin` | `Vec3` | ✅ | — | 边界平面上一点 [x,y,z]（mm） |
-| `normal` | `Vec3` | ✅ | — | 边界平面法向 [x,y,z]（非零；保留侧 = 法向所指侧） |
-
-**同步**。Shape 无限半空间实体（brep 句柄有效、mesh 为空）。
-
-> 平台 op：仅 occt 引擎（原生 halfSpace，L1 契约无对应成员）。非 occt 引擎 执行前报错；brep_mock 不拦截。产物是**无界实体**：面载荷为空（无有限面可 离散），单独渲染无意义，用法是喂给布尔 op 作工具 （`cad.cut(part0, cad.halfSpace({ origin: [0,0,5], normal: [0,0,1] }))` 切出 z<=5 的一半）。
-
-### 3.17 `helix` ✅
-
-构造螺旋线（1D 曲线）。
-
-```js
-const h = cad.helix({ radius: 5, pitch: 2, turns: 3 })
-const lh = cad.helix({ radius: 5, pitch: 2, turns: 3, handed: 'left' })
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `radius` | `number` | ✅ | — | 螺旋半径（mm，>0） |
-| `pitch` | `number` | ✅ | — | 螺距（mm，≠0） |
-| `turns` | `number` | ✅ | — | 圈数（>0） |
-| `axis` | `Vec3` |  | +Z）。type:Vec3 required:false | 螺旋轴方向（ |
-| `origin` | `Vec3` |  | 原点）。type:Vec3 required:false | 起点（ |
-| `handed` | `HelixHanded` |  | ）或 'left'。type:HelixHanded required:false | 手性：'right'（ |
-
-**同步**。Shape 1D 螺旋线（kind:'curve'）。
-
-> 全平台中立 op：手性是 L1 `makeHelixWire` 的形参（`leftHanded`）——右手两引擎都可建（brepkit 侧为采样拟合近似）；左手仅 occt 原生支持，brepkit 适配器显式失败（不镜像兜底）。
-
-### 3.18 `import_brep` ✅
-
-平台 BREP 资产导入：把容器 `assets/` 里的冻结 BREP 载体装成持 OCCT 句柄的 Shape。 `asset` = 资产名（去扩展名，沿用 `FsAssetResolver` 的 `key = basename(file)` 规则）， 由宿主资产解析器按 key 解析（与 `cad.load` 同套解析器）。
-
-```js
-const a = cad.import_brep({ asset: 'Array001.Shape' })
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `asset` | `string` | ✅ | — | 容器资产名（去扩展名） |
-
-**异步**。Promise<Shape> 持 OCCT 句柄的几何（非实体亦可）。
-
-> 非实体一等（C6）：wire/face/shell 一律可导入，本 op 不设 `allowNonSolid` 一类开关。需要实体的 op（布尔、up-to 目标面）在**使用点**报错，而不是在导入点拒绝。
->
-> 这是**平台**资产导入 op。编辑器 `cad.load` 是 `../3d_editor` 的「文件导入 Feature」（key/path/url 三键分流 + 画布语句位置语义），平台侧不要复用它（C7）。
->
-> GOTCHA（2026-09-30）：必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记（shape.ts attachBrep 只落语句键表，因为 fromBrep 时刻 shape 还没被 executor 命名）。裸函数产物没有 part 键表 → 下游 place 的 inputRoleTable（tableOfPart）拿到 undefined → place 产物 roleTable 断流 → edgeRef 报 "input shape has no role table (nameless shape)"（fcstd 语料 43 例，如 ISO4032_Hex_Nut_M10 的 chamfer(Pocket001__place)）。
-
-### 3.19 `import_step` ✅
-
-api import_step — 任意路径 STEP 文件导入 op 与 `import_brep`（容器资产）和 `cad.load`（编辑器 FileRef）的职责切分： - `cad.import_step` 是 faijs **平台**几何 op：单一本地路径（宿主 `resolveFile`）， OCCT STEPControl_Reader 读入，返回持 OCCT 句柄 + roleTable 的 Shape。 - `import_brep` 读的是容器 `assets/` 里的冻结 BREP 资产（key，去扩展名）； `cad.load` 是 `../3d_editor` 的「文件导入 Feature」（key/path/url 三键分流、 画布语句位置语义），平台侧不要复用它（C7）。 非实体（wire/face/shell）一等公民（C6，对齐 import_brep）：始终 allowNonSolid。 STEP 是 BREP 专属格式：mesh / 无内核模式抛 E_BREP_UNSUPPORTED。
-
-```js
-const a = cad.import_step({ path: 'D:/models/box.step' })
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `path` | `string` | ✅ | — | 本地绝对路径（宿主 resolveFile 解析） |
-
-**异步**。Promise<Shape> 持 OCCT 句柄的几何（非实体亦可）。
-
-> 平台 STEP 导入 op。读文件经宿主资产解析器（`assets.resolveFile`），与 `cad.load` 同一通道；语义为「任意路径 STEP → OCCT 读入的 Shape」。
->
-> 非实体一等（C6）：wire/face/shell 一律可导入。需要实体的 op（布尔、up-to 目标面）在**使用点**报错。
->
-> GOTCHA（2026-09-30）：与 import_brep 同——必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记；裸 async 函数产物没有 part 键表，下游 place/edgeRef 报 "input shape has no role table (nameless shape)"。
-
-### 3.20 `interpolateWithTangents` ✅
-
-点集**插值**曲线，带端点切向约束（三次 B 样条，过全部点且端点切向指定）。
-
-```js
-const c = cad.interpolateWithTangents([[0,0,0],[5,3,0],[10,0,0]], [1,0,0], [1,0,0])
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `points` | `Vec3[]` | ✅ | — | 点集 [x,y,z][]（≥2 点） |
-| `startTangent` | `Vec3` | ✅ | — | 起点切向 [x,y,z]（非零） |
-| `endTangent` | `Vec3` | ✅ | — | 终点切向 [x,y,z]（非零） |
-
-**同步**。Shape 1D 插值曲线（kind:'curve'）。
-
-> 平台 op：仅 occt 引擎（原生 interpolatePointsWithTangents）。两端切向非零。
-
-### 3.21 `liftCurve2d` ✅
-
-把 2D 点集抬升到指定平面上，构造平面 wire。
-
-```js
-const w = cad.liftCurve2d([[0,0],[10,0],[10,5]], [0,0,0], [0,0,1], [1,0,0])
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `points2d` | `Array` | ✅ | — | 2D 点集 [[x,y], …]（≥2 点） |
-| `planeOrigin` | `Vec3` | ✅ | — | 平面原点 [x,y,z] |
-| `planeZ` | `Vec3` | ✅ | — | 平面法向 [x,y,z]（非零） |
-| `planeX` | `Vec3` | ✅ | — | 平面内 X 轴方向 [x,y,z]（非零） |
-
-**同步**。Shape 平面上的 wire（登记为 kind:'curve'）。
-
-> 平台 op：仅 occt 引擎（原生 liftCurve2dToPlane，L1 契约无对应成员）。 非 occt 引擎执行前报错；brep_mock 不拦截。 坐标收 `[x,y]` 数对（脚本面习惯），内部转成上游的 `{x,y}` 对象； planeZ/planeX 须非零且互不平行。
-
-### 3.22 `load` ✅ 🚫
-
-加载几何资产。`file` 指定资产名（用户上传文件名，不含路径、含后缀），内容经宿主资产解析器按名解析，**引用而非拷贝**。
-
-> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用的「文件导入 Feature」提供——`file` 读的是应用侧资产库（按用户上传文件名注册），产物语句位置与命名都是画布语义。不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。2026-10-06 起多零件文件不再单零件收敛——全量以 compound + `ExecutionResult.importModels` 返回；宿主按 `importModel.parts` 身份批量建 part。
-
-```js
-const p = cad.load({ file: 'box.stl' })
-const p = cad.load({ file: 'box.3mf' })
-const p = cad.load({ file: 'model.step' })
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `file` | `string` |  | — | 资产文件名（用户上传名，不含路径、含后缀，如 'vise.3mf'）；内容按名从宿主资产库取 |
-| `unit` | `string` |  | — | **强制设置模型的源单位**：仅对无内部单位声明的 mesh 格式 （STL/3MF）有效——提供即覆盖/忽略模型内部记录的单位（3MF `<model unit>`）， 按指定单位折算坐标；只有调用方确实知道单位时才提供（用户手写脚本）。未提供 时：STL faijs 启发式（guessStlUnit）、3MF 文件声明。**STEP/BREP 不支持**—— 走 OCCT 链、单位由文件内部声明决定（读取时折算），提供 unit 直接报错 |
-
-**异步**。Shape 加载的几何，永远是 part 的第一条语句，后面可接特征链。
-
-> 语言正常化后 loadFile/loadUrl/loadByKey 别名已删除（A4），统一为 `load` 一个函数。
->
-> 格式由 `file` 后缀白名单自判：stl/3mf → mesh 路径；step/stp/stpz/brep → BREP 路径。宿主不再传 `format`。
->
-> 后缀白名单未命中 → 报错（不猜格式）；3MF 后缀会做 zip 魔数 sanity（后缀与内容明显不符时报错）。
->
-> 本 op 要求导入物含实体（历史契约）。非实体（wire/face/shell）的导入是平台 `cad.import_brep` 的一等能力，不由本 op 承担。
-
-### 3.23 `makeBaseBox` ✅
-
-```js
-(xLength: number, yLength: number, zLength: number) -> Shape3D
-```
-
-| 参数 | 类型 | 必填 | 说明 |
-|---|---|---|---|
-| `xLength` | `number` | ✅ | 数值 / 选项参数 |
-| `yLength` | `number` | ✅ | 数值 / 选项参数 |
-| `zLength` | `number` | ✅ | 数值 / 选项参数 |
-
-**异步**。Shape 几何产物（脚本面语句边界 unwrap `Result`，err → 语句失败）。
-
-> 自动派生自 `api/surface/arg-spec.ts`（module `sketching`）——生成 op 无手写 JSDoc 契约。
->
-> 实现：`brep-operations/primitiveFns.ts#makeBaseBoxBrep`。
-
-### 3.24 `makeSolid` ✅
-
-把已闭合的壳升为实体（输入是壳，不做缝合——缝合链见 `sewAndSolidify`）。
-
-```js
-const s = cad.makeSolid(closedShell)
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `shell` | `Shape` | ✅ | — | 已闭合的壳 |
-
-**同步**。Shape 实体。
-
-> 平台 op：仅 occt 引擎（原生 makeSolid）。输入须为闭合 shell。
-
-### 3.25 `nonPlanarFace` ✅
-
-由非平面闭合 wire 构造面（L1 `makeFace` 只处理平面 wire；本 op 补非平面缺口）。
-
-```js
-const f = cad.nonPlanarFace(curvedBoundaryWire)
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `wire` | `Shape` | ✅ | — | 闭合边界 wire（可非平面） |
-
-**同步**。Shape 构造出的面。
-
-> 平台 op：仅 occt 引擎（原生 makeNonPlanarFace）。wire 须闭合。
-
-### 3.26 `profile` ✅
-
-从 2D 轮廓构造平面（creator，无输入）。仅 BREP 可用。
-
-```js
-const f = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }] })
-const w = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }], as: 'wire' })
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `contours` | `ProfileLoop[]|Blueprint|Blueprint[]` | ✅ | — | 有序 2D 轮廓（线段/圆弧；外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组） |
-| `as` | `'face'|'wire'` |  | ）构面；'wire' 逐链交 wire（单链 1D 曲线，多链 compound）。type:'face'|'wire' required:false | 产物形态：'face'（ |
-
-**同步**。Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 曲线（kind:'curve'，多链为 wire compound）。
-
-### 3.27 `punchHole` ✅
-
-`cad.punchHole`: cut a face-placed 2D profile out of a solid.
-
-```js
-// loop = 一个闭合 2D 轮廓：{ segments: [{ kind: 'line', x1, y1, x2, y2 }, ...] }
-const plate = cad.punchHole({ contours: [loop], on: cad.box(40, 40, 4), face: '>Z' })
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `contours` | `any[]` | ✅ | — | ordered 2D closed contours (the hole profile). |
-| `on` | `Shape` | ✅ | — | the target solid to punch. |
-| `face` | `any` | ✅ | — | host face: FaceTopoRef（UI 拾取产物字面量）| 面选择器字符串（如 ">Z"，在 on 上解析，多面命中抛错）| 1 起序号（仅网格链/当前内核快照，禁止用于生成脚本） |
-| `height` | `number|object` |  | — | blind depth along the face inward normal (null/absent = through). Mutually exclusive with `upTo`. |
-| `upTo` | `any` |  | — | terminate at a target plane/face/extent instead of a fixed height: FaceTopoRef | 'last' | 'first' | CadQuery selector string | {plane:{point,normal}}. BREP-only. |
-| `baseFeature` | `Shape` |  | — | support body for `upTo` extent/selector; defaults to `on`. |
-| `offset` | `number` |  | — | cut-plane offset along its normal (mm). |
-| `draftAngle` | `number` |  | — | wall taper in degrees (default 0 = straight; built as an occt loft frustum). |
-| `scaleMode` | `string` |  | — | UV mapping: 'original' | 'bounds' | 'native'. |
-
-**同步**。Shape with the profile punched out of `on`.
-
-### 3.28 `screw` ✅
-
-生成螺丝零件（螺纹 + 头型）。
-
-```js
-const s = cad.screw({ spec: 'M16', length: 40 })
-const s = cad.screw({ spec: 'M16×1.5', length: 40, head: 'hex' })
-const s = cad.screw({ spec: 'M16', thread: 'none', length: 40 })
-```
-
-```js
-const s = cad.screw({ system: 'metric', specIdx: 6, thread: 'coarse', length: 20, head: 'hex' })
-const s = cad.screw({ system: 'metric', specIdx: 6, thread: 'coarse', length: 20, head: 'hex', nRad: 64 })
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `system` | `'metric' | 'imperial'` | ✅ | — | 制式 |
-| `specIdx` | `number` | ✅ | — | 规格索引（决定公称直径，如 5 → M5、6 → M6） |
-| `spec` | `string` |  | — | 描述性螺纹规格串（推荐，如 'M16'、'M16×1.5'、'1/4"-20'、'M16-6g'）。给出时为规格唯一来源：缺省取粗牙；不可与 system/specIdx/pitchCustom 或 thread（'none' 除外）同给，违者 E_ARG；解析失败 E_THREAD_SPEC（错误信息附最近表项建议，绝不自动应用）。OCR 变体白名单同 `fai_drill` 的 `thread` 参数（NFKC 等价、形近字映射、数字逗号小数、公差等级唯一修复；白名单外显式拒绝） |
-| `thread` | `'coarse' | 'fine' | 'custom' | 'none'` |  | 'coarse' | 螺纹类型 |
-| `length` | `number` | ✅ | — | 螺杆长度（mm） |
-| `head` | `'hex' | 'chc' | 'none'` |  | 'none' | 头型（hex 六角 / chc 沉头 / none 无头） |
-| `pitchCustom` | `number` |  | — | 自定螺距（thread='custom' 时用） |
-| `nRad` | `number` |  | 32 | 径向分段数（拓扑参数） |
-
-**异步**。Shape 螺丝几何，生成独立零件。
-
-> nRad 是拓扑参数不是渲染参数：mesh 路径直接决定分段数；BREP 路径用精确曲面，nRad 仅作 BREP→mesh 三角化角度提示（angular deflection ≈ 2π/nRad）。.fai.js 默认 32 不输出，非默认才输出以保证可复现。
->
-> pitchCustom 执行层已支持（makeScrew/threadBrep 均读取），codegen 曾不序列化（TODO）；当前已机械输出。
-
-### 3.29 `sdf` ⚠️
-
-用 SDF（符号距离场）函数生成网格体（mesh-only）。
-
-```js
-const s = cad.sdf({ code: 'return sphere(10) - sphere(5, [10,0,0])', box: [[-20,-20,-20],[30,20,20]], resolution: 1 })
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `code` | `string` | ✅ | — | SDF 函数源码（`sdf(x,y,z)` 定义或标题模板调用，如 'return sphere(10) - sphere(5, [10,0,0])'） |
-| `box` | `[[minX,minY,minZ],[maxX,maxY,maxZ]]` |  | [[-10,-10,-10],[10,10,10]] | 采样包围盒 |
-| `resolution` | `number` |  | 1.0 | 网格单元边长（越小越精细） |
-| `params` | `object` |  | — | 参数数值表（SDF 里引用的变量值） |
-
-**异步**。Shape SDF 生成的网格体，生成独立零件。
-
-> SDF 无 BREP 实现（mesh-only）；brep 模式下 dispatchPath 调用前抛 BrepUnsupportedError。SDF 天生是网格操作，允许网格参数（resolution）。
-
-### 3.30 `sketch` ✅
-
-Sketch (semantic shapes / geometry + constraints) → solve → face / outer wire. 两条入口（二选一）： - `shapes`：语义图元（矩形/圆/……/画笔图元/close）→ 库面 `expandShapes` 展开成 canonical 几何 + 形状自带约束，再与调用方给的 `constraints` 合并求解； - `geoms`：直接给展开后的 canonical 几何（存量语句形态）。 Permanently brep-only: the mesh path reports `E_MESH_UNSUPPORTED`. Sketch APIs never get a mesh path — industry precedent (CadQuery, FreeCAD) solves sketches onto exact BREP edges. 推荐写法：草图链整链一条语句——`cad.beginSketch('XY').rect(60, 40) .circle(5, { hole: true }).extrude(10)` 是默认建模惯用法（执行原样放行；语句位链 元数据零登记，宿主要逐步特征节点先 `expandChains` 展开，`check` 逐行警告 `metadata invisible`）。位置参数、字段别名、游标画笔、`hole:true`、句柄引用、 终端 `.extrude()` 都在这条路上。下面的例子先给整链金样例与逐图元种类示例 （模型该照着写的样子），最后是对象式 `cad.sketch` 的参数参考。
+Sketch (semantic shapes / geometry + constraints) → solve → face / outer wire. 两条入口（二选一）： - `shapes`：语义图元（矩形/圆/……/画笔图元/close）→ 库面 `expandShapes` 展开成 canonical 几何 + 形状自带约束，再与调用方给的 `constraints` 合并求解； - `geoms`：直接给展开后的 canonical 几何（存量语句形态）。 Permanently brep-only: the mesh path reports `E_MESH_UNSUPPORTED`. Sketch APIs never get a mesh path — industry precedent (CadQuery, FreeCAD) solves sketches onto exact BREP edges. 推荐写法：草图链整链一条语句——`cad.beginSketch('XY').rect(60, 40) .circle(5, { hole: true }).extrude(10)` 是默认建模惯用法（执行原样放行；语句位链 元数据零登记，宿主要逐步特征节点先 `expandChains` 展开，`check` 逐行警告 `metadata invisible`）。位置参数、字段别名、游标画笔、`hole:true`、句柄引用、 终端 `.extrude()` 都在这条路上。下面的例子先给整链金样例与逐图元种类示例 （模型该照着写的样子），最后是对象式 `cad.createSketch` 的参数参考。
 
 ```js
 // 金样例①：板件带孔，一次出实体（整链一条语句）
@@ -760,7 +295,7 @@ cad.beginSketch('XY').moveTo(0, 0).lineTo(60, 0).lineTo(60, 40).close().build()
 ```
 
 ```js
-const plate = cad.sketch({
+const plate = cad.createSketch({
 plane: 'XY',
 shapes: [
 { kind: 'rect', w: 100, d: 60, tag: 'g0' },
@@ -771,7 +306,7 @@ constraints: [{ kind: 'length', of: { tag: 'g0.0' }, value: 100 }],
 ```
 
 ```js
-const f = cad.sketch({
+const f = cad.createSketch({
 geoms: [{ tag:'bottom', kind:'line', x1:0, y1:0, x2:80, y2:3 }],
 constraints: [{ kind:'horizontal', of: { tag:'bottom' } }, { kind:'length', of: { tag:'bottom' }, value: 80 }],
 })
@@ -786,6 +321,471 @@ constraints: [{ kind:'horizontal', of: { tag:'bottom' } }, { kind:'length', of: 
 | `plane` | `string` |  | 'XY'；如 'XZ' / 'YZ'）。type:string required:false | 放置目标命名平面（ |
 
 **异步**。Shape 平面几何（求解后构面）；`as:'wire'` 时返回外环 1D 曲线。
+
+### 3.8 `cylinder` ✅
+
+创建圆柱体（brepjs 契约）。 锚点：`at` 只表"锚点落在哪"（默认锚点 = **底面轴心**，BASE 语义，底面在原点、+Z 延伸）； `align` 表"包围盒哪一侧贴上去"，`centered:true` ≡ `align:['center','center','center']`。
+
+```js
+const c = cad.cylinder(5, 40)
+const c = cad.cylinder(5, 40, { at: [0, 0, 20], segments: 64 })
+位置原生：`cylinder(5, 40)` 与 `cylinder(5, 40, { at: [0, 0, 20] })`
+归一到同一对象（位置→装箱 + 尾参 options 合并）。旧 `{ center }` 对象形态已废弃，
+传入会抛 `E_ARGS_FORM`（错误提示 ≠ 兼容）。
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `radius` | `number` | ✅ | — | 底面半径（mm） |
+| `height` | `number` | ✅ | — | 高度（mm），沿 +Z 轴 |
+| `at` | `[x,y,z] 可选` |  | 锚点 = 底面轴心，BASE 语义）。type:[x,y,z] 可选 | 锚点落点（ |
+| `align` | `string|string[]?` |  | ['center','center','min'] | 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴 |
+| `centered` | `boolean` |  | false | `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT） |
+| `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
+
+**同步**。Shape 圆柱体几何，可作为后续 op 的输入。
+
+### 3.9 `draftPrism` ✅
+
+拔模棱柱：把平面基底（face 或 wire）沿方向挤出，并施加拔模角（上下截面渐变）。
+
+```js
+const s = cad.draftPrism(squareFace, [0, 0, 10], 5)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `base` | `Shape` | ✅ | — | 平面基底（face 或闭合 wire） |
+| `direction` | `Vec3` | ✅ | — | 挤出方向 [dx,dy,dz]（非零；长度即挤出距离） |
+| `angleDeg` | `number` | ✅ | — | 拔模角（度） |
+
+**同步**。Shape 拔模挤出体。
+
+> 平台 op：仅 occt 引擎（原生 draftPrism，形参即 angleDeg——角度单位是**度**， 原生内部换算）。角度为 0 时等价普通挤出。
+
+### 3.10 `dxfExtrude` ⚠️
+
+从二维 DXF 轮廓挤出零件（拓扑操作）。
+
+```js
+const s = cad.dxfExtrude({ dxf: 'logo.dxf', depth: 5, targetLongSide: 20 })
+```
+
+```js
+const s = cad.dxfExtrude({ dxf: 'logo.dxf', depth: 5, targetLongSide: 20, faceCenter: [0, 0, 15], faceNormal: [0, 0, 1] })
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `dxf` | `string` | ✅ | — | DXF 内容：资产 key（推荐）或整份 DXF 文本（兼容） |
+| `depth` | `number` | ✅ | — | 挤出深度（mm）；允许负值，负值=沿 -Z 负向拉伸（凹陷口袋，与草图负向拉伸同逻辑） |
+| `targetLongSide` | `number` |  | 20 | 长边目标尺寸（mm） |
+| `faceCenter` | `[x,y,z]` |  | — | 面心（给了就贴在该面上：轮廓中心落此处、厚度朝面外） |
+| `faceNormal` | `[x,y,z]` |  | — | 面外法向（与 faceCenter 配套；缺省 [0,0,1]） |
+
+**异步**。Shape DXF 挤出几何，生成独立零件。
+
+> DXF 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份文件内联拷贝。轮廓解析用本仓自带的 ASCII DXF 解析器（LINE/CIRCLE/ARC/LWPOLYLINE/POLYLINE + bulge 圆弧 + INSERT 展开），不引入任何第三方 DXF 库；尺寸语义由调用方给 `targetLongSide` 长边归一（DXF 图纸单位不可信，不读 $INSUNITS）。
+>
+> faceCenter 只有 BREP 实现：mesh 几何上传 faceCenter 会显式报错（不静默忽略）。不给 faceCenter 时保持历史行为（XY 居中、Z 底部对齐原点）。
+
+### 3.11 `edge` ✅
+
+两顶点构造边。顶点入参可以是 vertex Shape，也可以是 `[x,y,z]` 点。
+
+```js
+const e = cad.edge([0,0,0], [10,0,0])
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `v1` | `Shape|Vec3` | ✅ | — | 第一个顶点（vertex Shape 或 [x,y,z]） |
+| `v2` | `Shape|Vec3` | ✅ | — | 第二个顶点（vertex Shape 或 [x,y,z]） |
+
+**同步**。Shape 1D 直线边（kind:'curve'）。
+
+> 中立 op：L1 `makeLineEdge`（顶点 Shape 经 `vertexPosition` 取值，不物化顶点 —— smlib 没有 `makeVertex`）。occt 上等价于旧的 `makeEdge(v,v)`，几何一致。
+
+### 3.12 `ellipseArc` ✅
+
+构造椭圆弧：中心 + 法向 + 长短半轴 + 起止角（度）。
+
+```js
+const a = cad.ellipseArc([0,0,0], [0,0,1], 10, 5, 0, 90)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `center` | `Vec3` | ✅ | — | 椭圆中心 [x,y,z] |
+| `normal` | `Vec3` | ✅ | — | 椭圆面法向 [x,y,z]（非零） |
+| `majorRadius` | `number` | ✅ | — | 长半轴（mm，>0） |
+| `minorRadius` | `number` | ✅ | — | 短半轴（mm，>0 且 <= 长半轴） |
+| `startAngle` | `number` | ✅ | — | 起始角（度） |
+| `endAngle` | `number` | ✅ | — | 终止角（度） |
+
+**同步**。Shape 1D 椭圆弧（kind:'curve'）。
+
+> 中立 op（occt + smlib）。角度单位是**度**（L1 契约收弧度，op 边界换算）。语义如实： occt 走原生解析椭圆（`curveType` = `ellipse`，参数域 = [起角, 止角]，经内核轴基旋转对齐后 端点落在契约帧的起止角点）；smlib 走精确有理二次 NURBS（`curveType` = `bspline`、 参数域 = [0, nSeg]、nSeg = ceil(|跨度|/90°)）。负跨度 = 顺时针（CW）—— 走向按 `shapeOrientation` 读：occt 上是 REVERSED 边，smlib 上是真实反向参数化。跨度必须 0 < |end − start| <= 360（度），否则 E_ELLIPSEARC_ZERO_SPAN / E_ELLIPSEARC_SPAN。
+
+### 3.13 `ellipseEdge` ✅
+
+构造整椭圆边：中心 + 法向 + 长半轴 + 短半轴。
+
+```js
+const e = cad.ellipseEdge([0,0,0], [0,0,1], 10, 5)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `center` | `Vec3` | ✅ | — | 椭圆中心 [x,y,z] |
+| `normal` | `Vec3` | ✅ | — | 椭圆面法向 [x,y,z]（非零） |
+| `majorRadius` | `number` | ✅ | — | 长半轴（mm，>0） |
+| `minorRadius` | `number` | ✅ | — | 短半轴（mm，>0 且 <= 长半轴） |
+
+**同步**。Shape 1D 椭圆边（kind:'curve'）。
+
+> 中立 op（occt + smlib）。语义如实、不抹平：occt 走原生解析椭圆 ⇒ `curveType` 报 `ellipse`（解析面、弧长积分精确）；smlib 走**精确有理二次 NURBS** ⇒ `curveType` 报 `bspline`、侧面是 NURBS 面，点几何与解析椭圆同值（残差 ~1e-16）、长度积分相对 ~1e-6。 跨引擎对拍**比采样几何，不比类型标签**。要求 majorRadius >= minorRadius。
+
+### 3.14 `ellipsoid` ✅
+
+纯数值整件构造（rx/ry/rz → ValidSolid），brep-op
+
+```js
+ellipsoid(rx: number, ry: number, rz: number, options?: EllipsoidOptions): Shape
+```
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `rx` | `number` | ✅ | 数值 / 选项参数 |
+| `ry` | `number` | ✅ | 数值 / 选项参数 |
+| `rz` | `number` | ✅ | 数值 / 选项参数 |
+| `options` | `EllipsoidOptions` |  | 数值 / 选项参数 |
+
+**异步**。Shape 几何产物（脚本面语句边界 unwrap `Result`，err → 语句失败）。
+
+> 自动派生自 `api/surface/arg-spec.ts`（module `topology`）——生成 op 无手写 JSDoc 契约。
+>
+> 实现：`brep-operations/primitiveFns.ts#ellipsoidBrep`。
+
+### 3.15 `faceFromWire` ✅
+
+平面 wire → face：由闭合平面 wire 构造面（可选孔 wire）。
+
+```js
+const rect = cad.wire([[0,0,0],[10,0,0],[10,6,0],[0,6,0]], { closed: true })
+const face = cad.faceFromWire(rect)
+const box = cad.extrude(face, 5)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `wire` | `Shape` | ✅ | — | 闭合平面 wire Shape（`cad.wire` / `cad.wireFromEdges` / `cad.outerWire` 等产物） |
+| `holes` | `Shape[]` |  | — | 可选孔 wire 列表（落在面内，经 addHolesInFace） |
+
+**同步**。Shape 平面 face（可显示、可被 extrude/revolve/thicken 消费）。
+
+> 中立 op：L1 makeFace 两引擎 dialect（brepkit 侧 makeFaceFromWire）。 平面限定——非平面 wire 抛 E_FACE_FROM_WIRE_NOT_PLANAR（走 cad.nonPlanarFace）。
+
+### 3.16 `faceOnSurface` ✅
+
+在已有曲面上建面：以宿主面（承载曲面）为底，用曲面上的闭合 wire 圈出新面。
+
+```js
+const f = cad.faceOnSurface(cylFace, boundaryWire)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `hostFace` | `Shape` | ✅ | — | 宿主面（承载曲面） |
+| `wire` | `Shape` | ✅ | — | 曲面上的闭合边界 wire |
+
+**同步**。Shape 新建的面。
+
+> 平台 op：仅 occt 引擎（原生 makeFaceOnSurface，L1 契约无对应成员）。 非 occt 引擎执行前报错；brep_mock 不拦截。
+
+### 3.17 `halfSpace` ✅
+
+构造无限半空间实体（无界布尔工具）。
+
+```js
+const half = cad.halfSpace({ origin: [0, 0, 5], normal: [0, 0, 1] })
+const lower = cad.cut(part0, half)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `origin` | `Vec3` | ✅ | — | 边界平面上一点 [x,y,z]（mm） |
+| `normal` | `Vec3` | ✅ | — | 边界平面法向 [x,y,z]（非零；保留侧 = 法向所指侧） |
+
+**同步**。Shape 无限半空间实体（brep 句柄有效、mesh 为空）。
+
+> 平台 op：仅 occt 引擎（原生 halfSpace，L1 契约无对应成员）。非 occt 引擎 执行前报错；brep_mock 不拦截。产物是**无界实体**：面载荷为空（无有限面可 离散），单独渲染无意义，用法是喂给布尔 op 作工具 （`cad.cut(part0, cad.halfSpace({ origin: [0,0,5], normal: [0,0,1] }))` 切出 z<=5 的一半）。
+
+### 3.18 `helix` ✅
+
+构造螺旋线（1D 曲线）。
+
+```js
+const h = cad.helix({ radius: 5, pitch: 2, turns: 3 })
+const lh = cad.helix({ radius: 5, pitch: 2, turns: 3, handed: 'left' })
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `radius` | `number` | ✅ | — | 螺旋半径（mm，>0） |
+| `pitch` | `number` | ✅ | — | 螺距（mm，≠0） |
+| `turns` | `number` | ✅ | — | 圈数（>0） |
+| `axis` | `Vec3` |  | +Z）。type:Vec3 required:false | 螺旋轴方向（ |
+| `origin` | `Vec3` |  | 原点）。type:Vec3 required:false | 起点（ |
+| `handed` | `HelixHanded` |  | ）或 'left'。type:HelixHanded required:false | 手性：'right'（ |
+
+**同步**。Shape 1D 螺旋线（kind:'curve'）。
+
+> 全平台中立 op：手性是 L1 `makeHelixWire` 的形参（`leftHanded`）——右手两引擎都可建（brepkit 侧为采样拟合近似）；左手仅 occt 原生支持，brepkit 适配器显式失败（不镜像兜底）。
+
+### 3.19 `import_brep` ✅
+
+平台 BREP 资产导入：把容器 `assets/` 里的冻结 BREP 载体装成持 OCCT 句柄的 Shape。 `asset` = 资产名（去扩展名，沿用 `FsAssetResolver` 的 `key = basename(file)` 规则）， 由宿主资产解析器按 key 解析（与 `cad.load` 同套解析器）。
+
+```js
+const a = cad.import_brep({ asset: 'Array001.Shape' })
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `asset` | `string` | ✅ | — | 容器资产名（去扩展名） |
+
+**异步**。Promise<Shape> 持 OCCT 句柄的几何（非实体亦可）。
+
+> 非实体一等（C6）：wire/face/shell 一律可导入，本 op 不设 `allowNonSolid` 一类开关。需要实体的 op（布尔、up-to 目标面）在**使用点**报错，而不是在导入点拒绝。
+>
+> 这是**平台**资产导入 op。编辑器 `cad.load` 是 `../3d_editor` 的「文件导入 Feature」（key/path/url 三键分流 + 画布语句位置语义），平台侧不要复用它（C7）。
+>
+> GOTCHA（2026-09-30）：必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记（shape.ts attachBrep 只落语句键表，因为 fromBrep 时刻 shape 还没被 executor 命名）。裸函数产物没有 part 键表 → 下游 place 的 inputRoleTable（tableOfPart）拿到 undefined → place 产物 roleTable 断流 → edgeRef 报 "input shape has no role table (nameless shape)"（fcstd 语料 43 例，如 ISO4032_Hex_Nut_M10 的 chamfer(Pocket001__place)）。
+
+### 3.20 `import_step` ✅
+
+api import_step — 任意路径 STEP 文件导入 op 与 `import_brep`（容器资产）和 `cad.load`（编辑器 FileRef）的职责切分： - `cad.import_step` 是 faijs **平台**几何 op：单一本地路径（宿主 `resolveFile`）， OCCT STEPControl_Reader 读入，返回持 OCCT 句柄 + roleTable 的 Shape。 - `import_brep` 读的是容器 `assets/` 里的冻结 BREP 资产（key，去扩展名）； `cad.load` 是 `../3d_editor` 的「文件导入 Feature」（key/path/url 三键分流、 画布语句位置语义），平台侧不要复用它（C7）。 非实体（wire/face/shell）一等公民（C6，对齐 import_brep）：始终 allowNonSolid。 STEP 是 BREP 专属格式：mesh / 无内核模式抛 E_BREP_UNSUPPORTED。
+
+```js
+const a = cad.import_step({ path: 'D:/models/box.step' })
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `path` | `string` | ✅ | — | 本地绝对路径（宿主 resolveFile 解析） |
+
+**异步**。Promise<Shape> 持 OCCT 句柄的几何（非实体亦可）。
+
+> 平台 STEP 导入 op。读文件经宿主资产解析器（`assets.resolveFile`），与 `cad.load` 同一通道；语义为「任意路径 STEP → OCCT 读入的 Shape」。
+>
+> 非实体一等（C6）：wire/face/shell 一律可导入。需要实体的 op（布尔、up-to 目标面）在**使用点**报错。
+>
+> GOTCHA（2026-09-30）：与 import_brep 同——必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记；裸 async 函数产物没有 part 键表，下游 place/edgeRef 报 "input shape has no role table (nameless shape)"。
+
+### 3.21 `interpolateWithTangents` ✅
+
+点集**插值**曲线，带端点切向约束（三次 B 样条，过全部点且端点切向指定）。
+
+```js
+const c = cad.interpolateWithTangents([[0,0,0],[5,3,0],[10,0,0]], [1,0,0], [1,0,0])
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `points` | `Vec3[]` | ✅ | — | 点集 [x,y,z][]（≥2 点） |
+| `startTangent` | `Vec3` | ✅ | — | 起点切向 [x,y,z]（非零） |
+| `endTangent` | `Vec3` | ✅ | — | 终点切向 [x,y,z]（非零） |
+
+**同步**。Shape 1D 插值曲线（kind:'curve'）。
+
+> 平台 op：仅 occt 引擎（原生 interpolatePointsWithTangents）。两端切向非零。
+
+### 3.22 `liftCurve2d` ✅
+
+把 2D 点集抬升到指定平面上，构造平面 wire。
+
+```js
+const w = cad.liftCurve2d([[0,0],[10,0],[10,5]], [0,0,0], [0,0,1], [1,0,0])
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `points2d` | `Array` | ✅ | — | 2D 点集 [[x,y], …]（≥2 点） |
+| `planeOrigin` | `Vec3` | ✅ | — | 平面原点 [x,y,z] |
+| `planeZ` | `Vec3` | ✅ | — | 平面法向 [x,y,z]（非零） |
+| `planeX` | `Vec3` | ✅ | — | 平面内 X 轴方向 [x,y,z]（非零） |
+
+**同步**。Shape 平面上的 wire（登记为 kind:'curve'）。
+
+> 平台 op：仅 occt 引擎（原生 liftCurve2dToPlane，L1 契约无对应成员）。 非 occt 引擎执行前报错；brep_mock 不拦截。 坐标收 `[x,y]` 数对（脚本面习惯），内部转成上游的 `{x,y}` 对象； planeZ/planeX 须非零且互不平行。
+
+### 3.23 `load` ✅ 🚫
+
+加载几何资产。`file` 指定资产名（用户上传文件名，不含路径、含后缀），内容经宿主资产解析器按名解析，**引用而非拷贝**。
+
+> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用的「文件导入 Feature」提供——`file` 读的是应用侧资产库（按用户上传文件名注册），产物语句位置与命名都是画布语义。不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。2026-10-06 起多零件文件不再单零件收敛——全量以 compound + `ExecutionResult.importModels` 返回；宿主按 `importModel.parts` 身份批量建 part。
+
+```js
+const p = cad.load({ file: 'box.stl' })
+const p = cad.load({ file: 'box.3mf' })
+const p = cad.load({ file: 'model.step' })
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `file` | `string` |  | — | 资产文件名（用户上传名，不含路径、含后缀，如 'vise.3mf'）；内容按名从宿主资产库取 |
+| `unit` | `string` |  | — | **强制设置模型的源单位**：仅对无内部单位声明的 mesh 格式 （STL/3MF）有效——提供即覆盖/忽略模型内部记录的单位（3MF `<model unit>`）， 按指定单位折算坐标；只有调用方确实知道单位时才提供（用户手写脚本）。未提供 时：STL faijs 启发式（guessStlUnit）、3MF 文件声明。**STEP/BREP 不支持**—— 走 OCCT 链、单位由文件内部声明决定（读取时折算），提供 unit 直接报错 |
+
+**异步**。Shape 加载的几何，永远是 part 的第一条语句，后面可接特征链。
+
+> 语言正常化后 loadFile/loadUrl/loadByKey 别名已删除（A4），统一为 `load` 一个函数。
+>
+> 格式由 `file` 后缀白名单自判：stl/3mf → mesh 路径；step/stp/stpz/brep → BREP 路径。宿主不再传 `format`。
+>
+> 后缀白名单未命中 → 报错（不猜格式）；3MF 后缀会做 zip 魔数 sanity（后缀与内容明显不符时报错）。
+>
+> 本 op 要求导入物含实体（历史契约）。非实体（wire/face/shell）的导入是平台 `cad.import_brep` 的一等能力，不由本 op 承担。
+
+### 3.24 `makeBaseBox` ✅
+
+```js
+(xLength: number, yLength: number, zLength: number) -> Shape3D
+```
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `xLength` | `number` | ✅ | 数值 / 选项参数 |
+| `yLength` | `number` | ✅ | 数值 / 选项参数 |
+| `zLength` | `number` | ✅ | 数值 / 选项参数 |
+
+**异步**。Shape 几何产物（脚本面语句边界 unwrap `Result`，err → 语句失败）。
+
+> 自动派生自 `api/surface/arg-spec.ts`（module `sketching`）——生成 op 无手写 JSDoc 契约。
+>
+> 实现：`brep-operations/primitiveFns.ts#makeBaseBoxBrep`。
+
+### 3.25 `makeSolid` ✅
+
+把已闭合的壳升为实体（输入是壳，不做缝合——缝合链见 `sewAndSolidify`）。
+
+```js
+const s = cad.makeSolid(closedShell)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shell` | `Shape` | ✅ | — | 已闭合的壳 |
+
+**同步**。Shape 实体。
+
+> 平台 op：仅 occt 引擎（原生 makeSolid）。输入须为闭合 shell。
+
+### 3.26 `nonPlanarFace` ✅
+
+由非平面闭合 wire 构造面（L1 `makeFace` 只处理平面 wire；本 op 补非平面缺口）。
+
+```js
+const f = cad.nonPlanarFace(curvedBoundaryWire)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `wire` | `Shape` | ✅ | — | 闭合边界 wire（可非平面） |
+
+**同步**。Shape 构造出的面。
+
+> 平台 op：仅 occt 引擎（原生 makeNonPlanarFace）。wire 须闭合。
+
+### 3.27 `profile` ✅
+
+从 2D 轮廓构造平面（creator，无输入）。仅 BREP 可用。
+
+```js
+const f = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }] })
+const w = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }], as: 'wire' })
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `contours` | `ProfileLoop[]|Blueprint|Blueprint[]` | ✅ | — | 有序 2D 轮廓（线段/圆弧；外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组） |
+| `as` | `'face'|'wire'` |  | ）构面；'wire' 逐链交 wire（单链 1D 曲线，多链 compound）。type:'face'|'wire' required:false | 产物形态：'face'（ |
+
+**同步**。Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 曲线（kind:'curve'，多链为 wire compound）。
+
+### 3.28 `punchHole` ✅
+
+`cad.punchHole`: cut a face-placed 2D profile out of a solid.
+
+```js
+// loop = 一个闭合 2D 轮廓：{ segments: [{ kind: 'line', x1, y1, x2, y2 }, ...] }
+const plate = cad.punchHole({ contours: [loop], on: cad.box(40, 40, 4), face: '>Z' })
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `contours` | `any[]` | ✅ | — | ordered 2D closed contours (the hole profile). |
+| `on` | `Shape` | ✅ | — | the target solid to punch. |
+| `face` | `any` | ✅ | — | host face: FaceTopoRef（UI 拾取产物字面量）| 面选择器字符串（如 ">Z"，在 on 上解析，多面命中抛错）| 1 起序号（仅网格链/当前内核快照，禁止用于生成脚本） |
+| `height` | `number|object` |  | — | blind depth along the face inward normal (null/absent = through). Mutually exclusive with `upTo`. |
+| `upTo` | `any` |  | — | terminate at a target plane/face/extent instead of a fixed height: FaceTopoRef | 'last' | 'first' | CadQuery selector string | {plane:{point,normal}}. BREP-only. |
+| `baseFeature` | `Shape` |  | — | support body for `upTo` extent/selector; defaults to `on`. |
+| `offset` | `number` |  | — | cut-plane offset along its normal (mm). |
+| `draftAngle` | `number` |  | — | wall taper in degrees (default 0 = straight; built as an occt loft frustum). |
+| `scaleMode` | `string` |  | — | UV mapping: 'original' | 'bounds' | 'native'. |
+
+**同步**。Shape with the profile punched out of `on`.
+
+### 3.29 `screw` ✅
+
+生成螺丝零件（螺纹 + 头型）。
+
+```js
+const s = cad.screw({ spec: 'M16', length: 40 })
+const s = cad.screw({ spec: 'M16×1.5', length: 40, head: 'hex' })
+const s = cad.screw({ spec: 'M16', thread: 'none', length: 40 })
+```
+
+```js
+const s = cad.screw({ system: 'metric', specIdx: 6, thread: 'coarse', length: 20, head: 'hex' })
+const s = cad.screw({ system: 'metric', specIdx: 6, thread: 'coarse', length: 20, head: 'hex', nRad: 64 })
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `system` | `'metric' | 'imperial'` | ✅ | — | 制式 |
+| `specIdx` | `number` | ✅ | — | 规格索引（决定公称直径，如 5 → M5、6 → M6） |
+| `spec` | `string` |  | — | 描述性螺纹规格串（推荐，如 'M16'、'M16×1.5'、'1/4"-20'、'M16-6g'）。给出时为规格唯一来源：缺省取粗牙；不可与 system/specIdx/pitchCustom 或 thread（'none' 除外）同给，违者 E_ARG；解析失败 E_THREAD_SPEC（错误信息附最近表项建议，绝不自动应用）。OCR 变体白名单同 `fai_drill` 的 `thread` 参数（NFKC 等价、形近字映射、数字逗号小数、公差等级唯一修复；白名单外显式拒绝） |
+| `thread` | `'coarse' | 'fine' | 'custom' | 'none'` |  | 'coarse' | 螺纹类型 |
+| `length` | `number` | ✅ | — | 螺杆长度（mm） |
+| `head` | `'hex' | 'chc' | 'none'` |  | 'none' | 头型（hex 六角 / chc 沉头 / none 无头） |
+| `pitchCustom` | `number` |  | — | 自定螺距（thread='custom' 时用） |
+| `nRad` | `number` |  | 32 | 径向分段数（拓扑参数） |
+
+**异步**。Shape 螺丝几何，生成独立零件。
+
+> nRad 是拓扑参数不是渲染参数：mesh 路径直接决定分段数；BREP 路径用精确曲面，nRad 仅作 BREP→mesh 三角化角度提示（angular deflection ≈ 2π/nRad）。.fai.js 默认 32 不输出，非默认才输出以保证可复现。
+>
+> pitchCustom 执行层已支持（makeScrew/threadBrep 均读取），codegen 曾不序列化（TODO）；当前已机械输出。
+
+### 3.30 `sdf` ⚠️
+
+用 SDF（符号距离场）函数生成网格体（mesh-only）。
+
+```js
+const s = cad.sdf({ code: 'return sphere(10) - sphere(5, [10,0,0])', box: [[-20,-20,-20],[30,20,20]], resolution: 1 })
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `code` | `string` | ✅ | — | SDF 函数源码（`sdf(x,y,z)` 定义或标题模板调用，如 'return sphere(10) - sphere(5, [10,0,0])'） |
+| `box` | `[[minX,minY,minZ],[maxX,maxY,maxZ]]` |  | [[-10,-10,-10],[10,10,10]] | 采样包围盒 |
+| `resolution` | `number` |  | 1.0 | 网格单元边长（越小越精细） |
+| `params` | `object` |  | — | 参数数值表（SDF 里引用的变量值） |
+
+**异步**。Shape SDF 生成的网格体，生成独立零件。
+
+> SDF 无 BREP 实现（mesh-only）；brep 模式下 dispatchPath 调用前抛 BrepUnsupportedError。SDF 天生是网格操作，允许网格参数（resolution）。
 
 ### 3.31 `sketchOnFace` ✅
 
@@ -3641,7 +3641,7 @@ const svg = cad.toSVG(box, 'iso')
 ## 14. 写给 AI 的速查（一句话总结每个可用 op）
 
 ```
-创建: approximatePoints / beginSketch / box / circleArc / cone / convexHull / cylinder / draftPrism / dxfExtrude / edge / ellipseArc / ellipseEdge / ellipsoid / faceFromWire / faceOnSurface / halfSpace / helix / import_brep / import_step / interpolateWithTangents / liftCurve2d / makeBaseBox / makeSolid / nonPlanarFace / profile / punchHole / screw / sdf / sketch / sketchOnFace / sketchOnPlane / sketchOnSurface / sphere / surface / svgExtrude / sweep / tangentArc / text / thread / torus / wedge / wire / wireFromEdges
+创建: approximatePoints / beginSketch / box / circleArc / cone / convexHull / createSketch / cylinder / draftPrism / dxfExtrude / edge / ellipseArc / ellipseEdge / ellipsoid / faceFromWire / faceOnSurface / halfSpace / helix / import_brep / import_step / interpolateWithTangents / liftCurve2d / makeBaseBox / makeSolid / nonPlanarFace / profile / punchHole / screw / sdf / sketchOnFace / sketchOnPlane / sketchOnSurface / sphere / surface / svgExtrude / sweep / tangentArc / text / thread / torus / wedge / wire / wireFromEdges
 变换: alignTo / applyMatrix / locate / offset / place / rotate
 特征: boolean / boss / chamfer / circularPattern / clone / complexExtrude / cut / draft / drill / extrude / fillet / filletVariable / fuse / gridPattern / intersect / knurl / linearPattern / loft / loftAdvanced / mirror / mirrorJoin / offset2d / pocket / rectangularPattern / revolve / roof / sectionByPlane / shell / solidFromFaces / split / splitByPlane / subtract / sweepRaw / thicken / twistExtrude / union
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain
@@ -3677,6 +3677,7 @@ BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**�
 | `cone` | 构造语义 | `top`、`bottom`、`lateral` |  |
 | `convexHull` | 未建模 | —（不造新面） | construct vocabulary pending Phase 3 |
 | `copy` | 1:1 恒等 | —（不造新面） | 1:1，第 i 面 → 第 i 面（零声明） |
+| `createSketch` | 构造语义 | —（不造新面） |  |
 | `curveDegreeElevate` | 未建模 | —（不造新面） | 1D refined curve has no face role vocabulary |
 | `curveKnotInsert` | 未建模 | —（不造新面） | 1D refined curve has no face role vocabulary |
 | `curveKnotRemove` | 未建模 | —（不造新面） | 1D refined curve has no face role vocabulary |

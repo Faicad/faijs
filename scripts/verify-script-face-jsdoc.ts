@@ -32,6 +32,7 @@ import ts from 'typescript'
 import {
   collectSkillDocData,
   parseOpJSDoc,
+  SKETCH_OP_ALIASES,
 } from './gen-skill-docs.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -221,6 +222,8 @@ const violations: Violation[] = []
   const ns = createApiNamespace() as Record<string, unknown>
   for (const k of Object.keys(ns)) {
     if (k === 'contractVersion' || typeof ns[k] !== 'function') continue
+    // 弃用别名（与本体同一个函数对象、同一段 JSDoc）没有独立文档，也不该有。
+    if (SKETCH_OP_ALIASES.includes(k as (typeof SKETCH_OP_ALIASES)[number])) continue
     if (!docs.has(k) && !data.buckets.has(k)) {
       violations.push({ api: `cad.${k}`, file: '(runtime namespace)', line: 0, problems: ['no JSDoc entry found by generator'] })
     }
@@ -229,7 +232,7 @@ const violations: Violation[] = []
 
 // 2 + 3. sketch / editor ops — reuse extracted docs; find source location via op.ts scan.
 for (const [label, doc, file] of [
-  ['cad.sketch', data.sketchDoc, join(root, 'packages/core/src/sketch/op.ts')],
+  [`cad.${data.sketchDoc?.name ?? 'createSketch'}`, data.sketchDoc, join(root, 'packages/core/src/sketch/op.ts')],
 ] as const) {
   if (!doc) continue
   const { sf, text } = parse(file)

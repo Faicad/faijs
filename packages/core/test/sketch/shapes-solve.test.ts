@@ -568,24 +568,35 @@ describe('约束语义探针（形状展开依赖的底层约定，测出来而�
 })
 
 describe('实测剩余自由度（DOF）', () => {
-  const CASES: SketchShape[] = [
-    { kind: 'rect', w: 100, d: 60 },
-    { kind: 'roundedRect', w: 20, d: 10, r: 2 },
-    { kind: 'circle', r: 10 },
-    { kind: 'ellipse', rx: 10, ry: 5 },
-    { kind: 'polygon', n: 3, r: 10 },
-    { kind: 'polygon', n: 5, r: 10 },
-    { kind: 'slot', w: 8, d: 4 },
-    { kind: 'trapezoid', w: 10, h: 5, a1: 1 },
+  // `solve` = 展开后自带约束非空 → 真的进 planegcs，DOF 可读；
+  // `as-authored` = 展开后**没有任何约束**（圆的半径是参数、椭圆的 rx/ry 也是参数，
+  // 不推约束）→ 静态触发短路，按作者坐标直接用，DOF 没有定义（-1）。
+  // 这不是「后端没报」，是「这次根本没求」——求了才会报。
+  const CASES: Array<{ shape: SketchShape; mode: 'solve' | 'as-authored' }> = [
+    { shape: { kind: 'rect', w: 100, d: 60 }, mode: 'solve' },
+    { shape: { kind: 'roundedRect', w: 20, d: 10, r: 2 }, mode: 'solve' },
+    { shape: { kind: 'circle', r: 10 }, mode: 'as-authored' },
+    { shape: { kind: 'ellipse', rx: 10, ry: 5 }, mode: 'as-authored' },
+    { shape: { kind: 'polygon', n: 3, r: 10 }, mode: 'solve' },
+    { shape: { kind: 'polygon', n: 5, r: 10 }, mode: 'solve' },
+    { shape: { kind: 'slot', w: 8, d: 4 }, mode: 'solve' },
+    { shape: { kind: 'trapezoid', w: 10, h: 5, a1: 1 }, mode: 'solve' },
   ]
 
-  for (const shape of CASES) {
-    it(`${shape.kind}${shape.kind === 'polygon' ? `(n=${shape.n})` : ''}：解完收敛，DOF 可读`, async () => {
+  for (const { shape, mode } of CASES) {
+    it(`${shape.kind}${shape.kind === 'polygon' ? `(n=${shape.n})` : ''}：${mode}，DOF ${
+      mode === 'solve' ? '可读' : '无定义'
+    }`, async () => {
       const { outcome } = await solveShape(shape)
       expect(outcome.converged).toBe(true)
       expect(outcome.status === 'conflicting' || outcome.status === 'failed').toBe(false)
-      // 实测值：DOF 必须可读（-1 = 后端没报）且非负
-      expect(outcome.dof).toBeGreaterThanOrEqual(0)
+      if (mode === 'as-authored') {
+        expect(outcome.status).toBe('as-authored')
+        expect(outcome.dof).toBe(-1)
+      } else {
+        // 实测值：DOF 必须可读（-1 = 后端没报）且非负
+        expect(outcome.dof).toBeGreaterThanOrEqual(0)
+      }
       // 把实测值打出来，作为文档 DOF 列的唯一依据（改约束时这里会立刻变）。
       console.log(`[dof] ${shape.kind}${shape.kind === 'polygon' ? `(n=${shape.n})` : ''} = ${outcome.dof}`)
     })

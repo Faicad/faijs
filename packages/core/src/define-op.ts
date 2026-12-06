@@ -183,6 +183,14 @@ paramDims?: Record<string, DimDecl>
    * 参数对象；矩阵构造失败（参数缺失/非有限数）应返回 `undefined` 而不是抛错。
    */
   pmiRemap?: (params: Record<string, unknown>) => PmiAffine | undefined
+  /**
+   * 弃用说明（一句话写清替代名）：非空 = 该 op 只作为兼容入口存在。
+   *
+   * 文档生成器（`scripts/gen-skill-docs.ts`）据此过滤——新用户不该在 API 参考里
+   * 看到一个已弃用的名字。别名不靠这个字段区分（别名与本体是**同一个函数对象**，
+   * 共享元数据），别名由装配点的名字清单过滤（见 `SKETCH_OP_ALIASES`）。
+   */
+  deprecated?: string
 }
 
 /** Implementation set (at least one of mesh/brep is required, D1/D1b); options are siblings of the implementations. */
@@ -217,6 +225,8 @@ paramDims?: Record<string, DimDecl>
   dimCheck?: 'error' | 'warn'
   /** 坐标变换声明（镜像 DualOpOptions.pmiRemap）：变换类 op 的仿射矩阵工厂。 */
   pmiRemap?: (params: Record<string, unknown>) => PmiAffine | undefined
+  /** 弃用说明（镜像 DualOpOptions.deprecated）：非空 = 文档生成器不再把它当新入口。 */
+  deprecated?: string
 }
 
 /** Property key carrying DualOpMeta on wrapped functions. */
@@ -525,6 +535,7 @@ export function defineOp<A extends unknown[]>(
     spec: decl.spec,
     dimCheck: decl.dimCheck,
     pmiRemap: decl.pmiRemap,
+    deprecated: decl.deprecated,
   }
 
   // Async wrapper: implementations may be sync or async (api mesh paths are

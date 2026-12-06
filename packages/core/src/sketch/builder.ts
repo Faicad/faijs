@@ -21,6 +21,72 @@
 import type { Shape } from '../mesh/types'
 import type { SketchConstraint } from './canonical.js'
 import { shapeFromArgs, type ShapeHandleKind, type ShapeHandleRef, type SketchShape } from './shapes.js'
+import { makePlane, namedPlane } from '../geometry2d/bridge/plane'
+
+/** 草图平面的 3D 框架（终端把「草图局部轴」换算成全局轴要用它）。 */
+export interface SketchFrame {
+  /** 草图原点（全局坐标）。 */
+  origin: [number, number, number]
+  /** 草图局部 X 轴（全局方向）。 */
+  xAxis: [number, number, number]
+  /** 草图法向（全局方向）。 */
+  normal: [number, number, number]
+}
+
+/**
+ * 终端的注入表：**只做「构面 + 调用同名 op」**，不复制几何逻辑。
+ *
+ * 单位由终端入口决定而不照搬同名 op：`revolve` 收度（`cad.revolve` 收弧度），
+ * `axis` 缺省是草图局部 X 轴过草图原点（见 sketch-contract §6.2）。
+ */
+export interface SketchTerminals {
+  /** `sk.extrude(...)` → `cad.extrude(face, params)`。 */
+  extrude?: (face: Shape, params: unknown) => Promise<Shape>
+  /** `sk.revolve(...)` → `cad.revolve(face, { angle: rad, axis, at })`。 */
+  revolve?: (
+    face: Shape,
+    angleDeg: number,
+    frame: SketchFrame,
+    axis?: [number, number, number],
+    at?: [number, number, number],
+  ) => Promise<Shape>
+  /** `sk.sweep(spine, config?)` → `cad.sweep(section, spine, config)`。 */
+  sweep?: (section: Shape, spine: unknown, config: unknown) => Promise<Shape>
+  /** `sk.loft(others?, opts?)` → `cad.loft([first, ...others], opts)`。 */
+  loft?: (sections: Shape[], opts: unknown) => Promise<Shape>
+}
+
+/** 把 builder 的平面声明解析成 3D 框架（不做任何几何）。 */
+function frameOf(plane: SketchBuilderOptions['plane']): SketchFrame {
+  if (typeof plane === 'string') {
+    const f = namedPlane(plane)
+    return {
+      origin: [f.origin.x, f.origin.y, f.origin.z],
+      xAxis: [f.xDir.x, f.xDir.y, f.xDir.z],
+      normal: [f.zDir.x, f.zDir.y, f.zDir.z],
+    }
+  }
+  const f = plane
+    ? makePlane(
+        { x: plane.origin[0], y: plane.origin[1], z: plane.origin[2] },
+        { x: plane.normal[0], y: plane.normal[1], z: plane.normal[2] },
+        plane.xAxis ? { x: plane.xAxis[0], y: plane.xAxis[1], z: plane.xAxis[2] } : undefined,
+      )
+    : namedPlane('XY')
+  return {
+    origin: [f.origin.x, f.origin.y, f.origin.z],
+    xAxis: [f.xDir.x, f.xDir.y, f.xDir.z],
+    normal: [f.zDir.x, f.zDir.y, f.zDir.z],
+  }
+}
+
+/** 把 `[x,y,z]`-形状的轴/点收成三元组（其余形态交给下游 op 报错）。 */
+function vec3OrUndefined(v: unknown): [number, number, number] | undefined {
+  if (!Array.isArray(v) || v.length !== 3 || v.some((n) => typeof n !== 'number' || !Number.isFinite(n))) {
+    return undefined
+  }
+  return [v[0] as number, v[1] as number, v[2] as number]
+}
 
 /** builder 可调的图元种类（与 `cad.sketch` 的 `shapes[].kind` 同一张表）。 */
 export const SKETCH_BUILDER_KINDS = [
@@ -61,12 +127,33 @@ export type SketchBuilder = {
   arcTo(r: number, x: number, y: number, ccw?: boolean): SketchBuilder
   arcTo(r: number, point: readonly [number, number], ccw?: boolean): SketchBuilder
   /**
-   * 终端算子：草图直接出实体（`build()` 之后调 `cad.extrude` 的同一条 op）。
+   * 终端算子：草图直接出实体（`build()` 之后调同名 op 的同一条路径）。
    * 位置参数是长度：`sk.extrude(10)` = `sk.extrude({ length: 10 })`。
    * `as:'wire'` 的草图 → `E_SKETCH_BUILDER_WIRE_NO_TERMINAL`；出实体后再调图元方法 →
-   * `E_SKETCH_BUILDER_BUILT`。只有注入了拉伸函数时才存在（编辑器宿主可省略）。
+   * `E_SKETCH_BUILDER_BUILT`。只有注入了对应终端时才存在（编辑器宿主可省略）。
    */
   extrude?(lengthOrOptions?: number | Record<string, unknown>): Promise<Shape>
+  /**
+   * 终端算子：绕草图局部 X 轴（过草图原点）旋转成形。
+   *
+   * 角度收**度**（`sk.revolve(360)`），内部转弧度再调 `cad.revolve`；也可显式给轴：
+   * `sk.revolve(360, [0,0,1])` / `sk.revolve({ angle, axis, at })`。
+   * `as:'wire'` → `E_SKETCH_BUILDER_WIRE_NO_TERMINAL`。
+   */
+  revolve?(angleOrOptions?: number | Record<string, unknown>, axis?: unknown): Promise<Shape>
+  /**
+   * 终端算子：把本草图当等截面沿 `spine` 扫掠。
+   *
+   * `spine` 可以是 `cad.wire*` 产物、边集合，或另一张草图 `build()` 出来的 wire。
+   * `as:'wire'` 只允许**无孔**草图（wire 只交外环，孔会被静默丢掉 →
+   * `E_SKETCH_BUILDER_WIRE_HOLES_DROPPED`）。
+   */
+  sweep?(spine: unknown, config?: unknown): Promise<Shape>
+  /**
+   * 终端算子：本草图是第一截面，`others` 按给出顺序排在后面（可为 builder、面或数组，
+   * 未 build 的 builder 由终端内部替你 build）。
+   */
+  loft?(others?: unknown, opts?: unknown): Promise<Shape>
   /**
    * 本图元的**可序列化引用**（A4）：`{ shape: 'g0' }`。图元方法返回的对象既是 builder
    * （可继续链式），也是这条图元的引用——`at` / `sites` / 约束的 `of` 都能直接吃它。
@@ -138,18 +225,19 @@ export function takeUnbuiltSketchBuilders(): number {
  * @param build - 把攒好的 {@link SketchBuildInput} 变成几何（`api/sketch-builder.ts` 注入
  *   `cad.sketch` 的同一条 op 路径）。
  * @param options - 平面 / 产物形态（可省）。
- * @param extrudeFace - 终端 `sk.extrude()` 用的拉伸函数（注入 `cad.extrude` 的同一条 op 路径）；
- *   不注入时 builder 不提供 `extrude`。
+ * @param terminals - 终端表（`extrude` / `revolve` / `sweep` / `loft`，各自注入同名 op）；
+ *   不注入的终端在 builder 上不存在。
  * @returns the builder object (plain object + methods; no geometry of its own).
  */
 export function createSketchBuilder(
   build: (input: SketchBuildInput) => Promise<Shape>,
   options: SketchBuilderOptions = {},
-  extrudeFace?: (face: Shape, params: unknown) => Promise<Shape>,
+  terminals: SketchTerminals = {},
 ): SketchBuilder {
   const shapes: SketchShape[] = []
   const constraints: SketchConstraint[] = []
   let built = false
+  let hasHoles = false
   unbuilt++
 
   const assertMutable = (method: string): void => {
@@ -207,6 +295,9 @@ export function createSketchBuilder(
     // 画笔默认 'c'(construction)」是错的——`'s'` 是**挖孔**，套在唯一外框上会直接
     // `E_SKETCHC_SUBTRACT_NOT_CONTAINED`（实测）。要用孔/构造线就显式传 `mode`。
     const tag = allocShapeTag(params.tag)
+    // 孔标记：`mode:'s'` 与 `hole:true` 是同一件事的两种写法（`normalizeShape` 归一）。
+    // 记下来只为一件事：`as:'wire'` 只交外环，带孔草图扫掠会静默变实心管（§15.7）。
+    if (params.mode === 's' || params.hole === true) hasHoles = true
     shapes.push({ ...params, tag } as unknown as SketchShape)
     return refView(tag)
   }
@@ -347,24 +438,32 @@ export function createSketchBuilder(
 
   api.build = doBuild
 
-  // ── 终端 extrude（A5，2026-12-05）──────────────────────────────────────────
-  // 草图直接出实体：`build()` 之后再把面交给 `cad.extrude` 的同一条 op。
-  // 返回的是 `Shape`（不再可链），因此「extrude 之后再调图元方法」天然落进
+  // ── 终端表（A5 2026-12-05；四终端 2026-12-06 sketch §5.6）─────────────────
+  // 草图直接出实体：`build()` 之后再把产物交给**同名 op 的同一条路径**。
+  // 返回的是 `Shape`（不再可链），因此「终端之后再调图元方法」天然落进
   // `E_SKETCH_BUILDER_BUILT`，不需要另一套状态。
-  if (extrudeFace) {
+
+  /** 面类终端的公共前置：已 build 过 → BUILT；wire 草图 → WIRE_NO_TERMINAL。 */
+  const assertFaceTerminal = (method: string, why: string): void => {
+    assertMutable(method)
+    if (options.as === 'wire') {
+      throw new Error(
+        `E_SKETCH_BUILDER_WIRE_NO_TERMINAL: this sketch is as:"wire" (a 1D outer wire), ` +
+          `which cannot be ${why} — open the sketch without as:"wire" to get a face`,
+      )
+    }
+  }
+
+  const asRecord = (v: unknown): Record<string, unknown> | undefined =>
+    typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
+
+  if (terminals.extrude) {
+    const extrudeFace = terminals.extrude
     api.extrude = async (lengthOrOptions?: unknown): Promise<Shape> => {
-      assertMutable('extrude')
-      if (options.as === 'wire') {
-        throw new Error(
-          'E_SKETCH_BUILDER_WIRE_NO_TERMINAL: this sketch is as:"wire" (a 1D outer wire), ' +
-            'which cannot be extruded — open the sketch without as:"wire" to get a face',
-        )
-      }
+      assertFaceTerminal('extrude', 'extruded')
       const params = typeof lengthOrOptions === 'number'
         ? { length: lengthOrOptions }
-        : (typeof lengthOrOptions === 'object' && lengthOrOptions !== null && !Array.isArray(lengthOrOptions)
-          ? lengthOrOptions
-          : undefined)
+        : asRecord(lengthOrOptions)
       if (params === undefined) {
         throw new Error(
           'E_SKETCH_BUILDER_BAD_ARGS: extrude() takes a length (sk.extrude(10)) or an options object ' +
@@ -373,6 +472,65 @@ export function createSketchBuilder(
       }
       const face = await doBuild()
       return extrudeFace(face, params)
+    }
+  }
+
+  if (terminals.revolve) {
+    const revolveFace = terminals.revolve
+    api.revolve = async (angleOrOptions?: unknown, axis?: unknown): Promise<Shape> => {
+      assertFaceTerminal('revolve', 'revolved')
+      // 三种写法：revolve(360) / revolve(360, [0,0,1]) / revolve({ angle, axis, at })
+      const opts = asRecord(angleOrOptions)
+      const angle = typeof angleOrOptions === 'number' ? angleOrOptions : opts?.angle
+      if (typeof angle !== 'number' || !Number.isFinite(angle)) {
+        throw new Error(
+          'E_SKETCH_BUILDER_BAD_ARGS: revolve() takes an angle in degrees (sk.revolve(360)) ' +
+            'or an options object (sk.revolve({ angle: 360, axis: [0,0,1], at: [0,0,0] }))',
+        )
+      }
+      // 局部 X 轴必须在 build() 之前从 builder 持有的 frame 解析：build() 只返回
+      // Shape，不带平面信息，事后反推平面是不允许的。
+      const frame = frameOf(options.plane)
+      const axisOverride = vec3OrUndefined(opts?.axis) ?? vec3OrUndefined(axis)
+      const atOverride = vec3OrUndefined(opts?.at)
+      const face = await doBuild()
+      return revolveFace(face, angle, frame, axisOverride, atOverride)
+    }
+  }
+
+  if (terminals.sweep) {
+    const sweepSection = terminals.sweep
+    api.sweep = async (spine?: unknown, config?: unknown): Promise<Shape> => {
+      assertMutable('sweep')
+      // wire 只交外环：带孔草图扫出的会是**实心管**，这是静默错，必须静态拒绝。
+      if (options.as === 'wire' && hasHoles) {
+        throw new Error(
+          'E_SKETCH_BUILDER_WIRE_HOLES_DROPPED: as:"wire" carries only the outer loop, so this ' +
+            'hole-bearing sketch would sweep into a solid tube — build a face (drop as:"wire") and sweep that',
+        )
+      }
+      if (spine === undefined) {
+        throw new Error(
+          'E_SKETCH_BUILDER_BAD_ARGS: sweep() takes a spine (a wire, an edge set, or another sketch\'s build())',
+        )
+      }
+      const section = await doBuild()
+      return sweepSection(section, spine, config)
+    }
+  }
+
+  if (terminals.loft) {
+    const loftSections = terminals.loft
+    api.loft = async (others?: unknown, opts?: unknown): Promise<Shape> => {
+      assertFaceTerminal('loft', 'lofted')
+      const first = await doBuild()
+      // `others` 可为：单个 builder / 面 / 数组（含 builder）。未 build 的 builder
+      // 由终端内部替你 build——不要求调用方记得「先 build 再传」。
+      const list = (Array.isArray(others) ? others : others === undefined ? [] : [others]) as unknown[]
+      const builtOthers = await Promise.all(
+        list.map(async (o) => (isSketchBuilder(o) ? await (o as SketchBuilder).build() : o)),
+      )
+      return loftSections([first, ...(builtOthers as Shape[])], opts)
     }
   }
 
@@ -391,9 +549,12 @@ export function createSketchBuilder(
     // 那些读取不该被当成「调错方法」。真正的错法 `sk.bogus(...)` 仍是调用，
     // 调到时给明确错误，而不是 `undefined is not a function`。
     return () => {
+      const terminalNames = (['extrude', 'revolve', 'sweep', 'loft'] as const).filter(
+        (n) => terminals[n] !== undefined,
+      )
       throw new Error(
         `E_SKETCH_BUILDER_UNKNOWN: "${String(prop)}" is not a sketch builder method ` +
-          `(use ${[...SKETCH_BUILDER_KINDS, 'constraint', 'moveTo', 'lineTo', 'arcTo', 'build', ...(extrudeFace ? ['extrude'] : [])].join('/')})`,
+          `(use ${[...SKETCH_BUILDER_KINDS, 'constraint', 'moveTo', 'lineTo', 'arcTo', 'build', ...terminalNames].join('/')})`,
       )
     }
   }

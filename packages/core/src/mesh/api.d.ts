@@ -121,6 +121,7 @@ export const CAD_ROLE_VOCAB: readonly CadRoleVocab[] = [
   { op: 'cone', kind: 'construct' as CadRoleVocab['kind'], vocab: ['top', 'bottom', 'lateral'] },
   { op: 'convexHull', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "construct vocabulary pending Phase 3", vocab: [] },
   { op: 'copy', kind: 'identity' as CadRoleVocab['kind'], vocab: [], note: "1:1，第 i 面 → 第 i 面（零声明）" },
+  { op: 'createSketch', kind: 'construct' as CadRoleVocab['kind'], vocab: [] },
   { op: 'curveDegreeElevate', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D refined curve has no face role vocabulary", vocab: [] },
   { op: 'curveKnotInsert', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D refined curve has no face role vocabulary", vocab: [] },
   { op: 'curveKnotRemove', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D refined curve has no face role vocabulary", vocab: [] },

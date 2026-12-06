@@ -5,7 +5,7 @@
  * - `solveSketch` — canonical entry to the planegcs pipeline;
  * - `sketchFaces` — solve + contour + core face construction;
  * - the FCStd solve pipeline (`SketchSolver` / `extractContours` / `classifySketch`);
- * - the `cad.sketch` script-face op.
+ * - the `cad.createSketch` script-face op (legacy alias `cad.sketch`).
  *
  * The cad namespace is now fully assembled inside `createApiNamespace()`;
  * hosts no longer need to merge/register sketch symbols. Solver wasm is
@@ -22,8 +22,9 @@
 // ── canonical model (§4) ──
 export type {
   At, Ref, SketchGeom, SketchConstraint, SketchConstraintKind, SketchInput,
-  SolveStatus, SolveOutcome, ConflictDetail,
+  SolveStatus, SolveOutcome, ConflictDetail, SolveMode, SketchWarning,
 } from './canonical.js'
+export { solveModeOf } from './canonical.js'
 
 // ── projection table (§4.5) ──
 export {
@@ -40,7 +41,7 @@ export type { ProjectedConstraints, UnmappedConstraint, FromFreeCadConstraints }
 // ── solve + faces ──
 export { solveSketch } from './solve.js'
 export type { SolveSketchOptions } from './solve.js'
-export { sketchFaces, shapeFromSolved } from './faces.js'
+export { sketchFaces, shapeFromSolved, shapeFromGeoms } from './faces.js'
 export type { SketchFacesOptions } from './faces.js'
 
 // ── semantic shape surface (`cad.sketch({ shapes })`) ──
@@ -77,10 +78,11 @@ export type {
   FcstdSketchGeom, FcstdGeoRef, FcstdSketchCon, FcstdParsedSketch,
 } from './fcstd-types.js'
 
-// ── cad.sketch op ──
+// ── cad.createSketch op (legacy alias `sketch` = same callable body) ──
 export {
-  sketch, assertSketchParams, installSketchSolver, uninstallSketchSolver,
-  setSketchDiagnosticSink, SKETCH_OP_NAME,
+  createSketch, sketch, SKETCH_OP_NAME, SKETCH_OP_ALIASES,
+  assertSketchParams, installSketchSolver, uninstallSketchSolver,
+  setSketchDiagnosticSink, setSketchWarningSink,
 } from './op.js'
 export type { SketchParams } from './op.js'
 export {

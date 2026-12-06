@@ -36,7 +36,10 @@ import { createApiNamespace } from '../packages/core/src/api/api-namespace'
 import { dualOpMetaOf } from '../packages/core/src/define-op'
 import { SCRIPT_FACE_OPS } from '../packages/core/src/api/generated/script-face-manifest'
 import { ALL_EDITOR_OPS } from '../packages/core/src/extra/op-names'
-import { SKETCH_OP_NAME } from '../packages/core/src/sketch/op'
+import { SKETCH_OP_NAME, SKETCH_OP_ALIASES } from '../packages/core/src/sketch/op'
+
+// 供其它门禁（verify-script-face-jsdoc）复用同一份「旧名清单」——别名只有一个真相。
+export { SKETCH_OP_ALIASES }
 
 // ── paths ───────────────────────────────────────────────────────────────────
 
@@ -59,6 +62,15 @@ const fastenersSrcDir = join(root, 'packages/faijs-fasteners/src')
  * (`packages/core/src/sketch/op.ts`) instead of a hand-maintained list.
  */
 const SKETCH_OPS = [SKETCH_OP_NAME] as const
+
+/**
+ * Legacy op names that must never reach the generated API reference.
+ *
+ * `cad.sketch` is the old name of `cad.createSketch` — same callable body, so the
+ * metadata cannot tell them apart; the alias list in `sketch/op.ts` is the one
+ * place that names it.
+ */
+const DEPRECATED_OP_NAMES = new Set<string>(SKETCH_OP_ALIASES)
 
 // ── 1. Engine bucket classification (reused from gen-engine-skill-docs) ────
 
@@ -102,6 +114,12 @@ function buildEngineBuckets(): Map<string, Bucket> {
   const buckets = new Map<string, Bucket>()
   for (const [name, value] of Object.entries(ns)) {
     if (name === 'contractVersion' || typeof value !== 'function') continue
+    // 弃用入口不进 API 参考：过时名字不该被当成新用户的上手面（§15.3）。
+    // 两道判据：op 自己标了 deprecated；或它是装配点登记的旧别名（别名与本体
+    // 共享同一函数对象与元数据，只能在**名字**上过滤）。
+    if (DEPRECATED_OP_NAMES.has(name)) continue
+    const deprecatedMeta = dualOpMetaOf(value)
+    if (deprecatedMeta?.deprecated) continue
 
     let engines: readonly string[] | undefined
     const meta = dualOpMetaOf(value)
@@ -653,7 +671,7 @@ function findExportInFile(
 
 // ── 6. Sketch op extraction ─────────────────────────────────────────────────
 
-/** Extract the `cad.sketch` op JSDoc from the sketch library. */
+/** Extract the `cad.createSketch` op JSDoc from the sketch library. */
 function extractSketchOpDoc(): OpDocEntry | null {
   const opFile = join(sketchSrcDir, 'op.ts')
   if (!existsSync(opFile)) return null
@@ -667,7 +685,9 @@ function extractSketchOpDoc(): OpDocEntry | null {
     if (result) return
     if (ts.isVariableStatement(node) && node.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)) {
       for (const decl of node.declarationList.declarations) {
-        if (!ts.isIdentifier(decl.name) || decl.name.text !== 'sketch') continue
+        // Bound to the canonical constant, not a literal: renaming the op again
+        // must not silently drop it from the generated reference.
+        if (!ts.isIdentifier(decl.name) || decl.name.text !== SKETCH_OP_NAME) continue
         if (!decl.initializer) continue
         const call = getCallExpression(decl.initializer)
         if (!call || !ts.isIdentifier(call.expression) || call.expression.text !== 'defineOp') continue
@@ -697,7 +717,7 @@ function extractSketchOpDoc(): OpDocEntry | null {
         }
 
         result = {
-          name: 'sketch',
+          name: SKETCH_OP_NAME,
           group: parsed.group || 'Sketch',
           description: parsed.description,
           params: parsed.params,
@@ -1140,7 +1160,10 @@ function renderApiReference(
     const lines: string[] = []
     lines.push('## Sketch')
     lines.push('')
-    lines.push('The `cad.sketch` op is built into core (`@faicad/faijs`) and available in the `cad` namespace.')
+    lines.push(
+      'The `cad.createSketch` op is built into core (`@faicad/faijs`) and available in the `cad` namespace. ' +
+        '`cad.beginSketch(...).build()` goes through the same op.',
+    )
     lines.push('')
     lines.push(renderOpEntry(sketchDoc, 'common'))
     parts.push(lines.join('\n').trimEnd())

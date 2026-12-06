@@ -116,6 +116,7 @@ export default {
   "import_step": {},
   "compound": {},
   "place": {},
+  "createSketch": {},
   "sketch": {},
   "beginSketch": {},
   "fai_drill": {},

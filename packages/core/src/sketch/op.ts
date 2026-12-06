@@ -1,8 +1,8 @@
 /**
- * op — the `cad.sketch` script-face op (sketch geometry + constraints → face).
+ * op — the `cad.createSketch` script-face op (sketch geometry + constraints → face).
  *
- * This op is provided by the sketch library, not core: a host merges it into
- * the `cad` namespace (see `./namespace`) only when it wants sketch support.
+ * This op is built into the `cad` namespace by `createRuntime` (assembled in
+ * `api/api-namespace.ts`), which also registers the legacy alias `cad.sketch`.
  * The planegcs solver is host-injected (`installSketchSolver`) because the wasm
  * source differs between Node and browser hosts — the library itself never
  * imports `node:*`.
@@ -11,15 +11,30 @@ import { defineOp } from '../sdk'
 import { fromBase } from '../units'
 import type { Provenance } from '../topology/naming'
 import type { Shape } from '../mesh/types'
-import type { SketchConstraint, SketchGeom, SolveOutcome } from './canonical.js'
+import {
+  solveModeOf,
+  type SketchConstraint,
+  type SketchGeom,
+  type SolveOutcome,
+  type SolveStatus,
+  type SketchWarning,
+} from './canonical.js'
 import { sketchFaces } from './faces.js'
 import { expandShapes, normalizeShape, resolveConstraintRefs, type SketchShape } from './shapes.js'
 import { sketchDimSpec } from './dim-spec.js'
 import type { SketchSolver, ExternalFixedSeg } from './solver.js'
 import { setSketchSolverInitFn, initSketchSolver } from './solver-loader.js'
 
-/** The op name `cad.sketch`. */
-export const SKETCH_OP_NAME = 'sketch' as const
+/** The op's canonical name, `cad.createSketch`. */
+export const SKETCH_OP_NAME = 'createSketch' as const
+
+/**
+ * Legacy script-face keys for the same callable body (registered in
+ * `api/api-namespace.ts`). Kept as data so doc generators can filter them by
+ * name — an alias shares the function object, hence its metadata, so it cannot
+ * be marked deprecated on the meta alone.
+ */
+export const SKETCH_OP_ALIASES = ['sketch'] as const
 
 // ── degree → radian boundary (unit-system D8) ─────────────────────────────
 // The script face declares every angle field `dim: 'angle'` whose base unit is
@@ -92,6 +107,21 @@ function convertInstanceAngles(shape: Record<string, unknown>): void {
 }
 
 let diagnosticSink: ((outcome: SolveOutcome) => void) | undefined
+let warningSink: ((w: SketchWarning) => void) | undefined
+
+/**
+ * Statuses that reach the host diagnostic sink.
+ *
+ * `'solved'` is the happy path and `'as-authored'` is not a solve result at
+ * all (no constraint → no solver): sending either would flood the host's
+ * "under-constrained / conflicting" banner for ordinary sketches.
+ */
+const DIAGNOSTIC_STATUSES: ReadonlySet<SolveStatus> = new Set<SolveStatus>([
+  'underconstrained',
+  'redundant',
+  'conflicting',
+  'failed',
+])
 
 /**
  * Install the host's planegcs solver factory (deprecated alias).
@@ -121,6 +151,20 @@ export function uninstallSketchSolver(): void {
  */
 export function setSketchDiagnosticSink(sink: ((outcome: SolveOutcome) => void) | null): void {
   diagnosticSink = sink ?? undefined
+}
+
+/**
+ * Install a sink for **parameter-level** sketch warnings (`null` clears it).
+ *
+ * Parallel to {@link setSketchDiagnosticSink} on purpose: a solve outcome
+ * describes what the solver did, a warning describes an argument that has no
+ * effect (for now). A warning never changes the result and never fails the run.
+ * Hosts that do not install this sink simply do not see warnings.
+ *
+ * @param sink - receives every `SketchWarning`.
+ */
+export function setSketchWarningSink(sink: ((w: SketchWarning) => void) | null): void {
+  warningSink = sink ?? undefined
 }
 
 /** `cad.sketch` parameters. */
@@ -204,13 +248,13 @@ async function resolveSolver(): Promise<SketchSolver> {
   * 元数据零登记，宿主要逐步特征节点先 `expandChains` 展开，`check` 逐行警告
   * `metadata invisible`）。位置参数、字段别名、游标画笔、`hole:true`、句柄引用、
   * 终端 `.extrude()` 都在这条路上。下面的例子先给整链金样例与逐图元种类示例
-  * （模型该照着写的样子），最后是对象式 `cad.sketch` 的参数参考。
+  * （模型该照着写的样子），最后是对象式 `cad.createSketch` 的参数参考。
  *
  * @group 创建
  * @inputs 0
  * @async true
  * @qual ok
- * @name sketch
+ * @name createSketch
  * @returns Shape 平面几何（求解后构面）；`as:'wire'` 时返回外环 1D 曲线。
  * @param params.shapes - 语义图元清单（与 geoms 二选一）。type:SketchShape[] required:false
  * @param params.geoms - 展开后的草图几何（线段/圆/圆弧，与 shapes 二选一）。type:SketchGeom[] required:false
@@ -269,7 +313,7 @@ async function resolveSolver(): Promise<SketchSolver> {
   * // close — 收口紧邻的画笔链（缺省回到链首；也可 close('g0')）
   * cad.beginSketch('XY').moveTo(0, 0).lineTo(60, 0).lineTo(60, 40).close().build()
   * @example
-  * const plate = cad.sketch({
+  * const plate = cad.createSketch({
   *   plane: 'XY',
   *   shapes: [
   *     { kind: 'rect', w: 100, d: 60, tag: 'g0' },
@@ -278,16 +322,15 @@ async function resolveSolver(): Promise<SketchSolver> {
   *   constraints: [{ kind: 'length', of: { tag: 'g0.0' }, value: 100 }],
   * })
   * @example
-  * const f = cad.sketch({
+  * const f = cad.createSketch({
   *   geoms: [{ tag:'bottom', kind:'line', x1:0, y1:0, x2:80, y2:3 }],
   *   constraints: [{ kind:'horizontal', of: { tag:'bottom' } }, { kind:'length', of: { tag:'bottom' }, value: 80 }],
   * })
   */
-export const sketch = defineOp({
+export const createSketch = defineOp({
   name: SKETCH_OP_NAME,
   async brep(params: Record<string, unknown>): Promise<Shape> {
     assertSketchParams(params)
-    const solver = await resolveSolver()
     const p = params as unknown as SketchParams
     // 语法糖归一必须在**角度换算之前**：别名 `startAngle` / `endAngle` 只有在
     // 变成 `a0` / `a1` 之后才会被 `SHAPE_ANGLE_KEYS` 认出来并换算成弧度。
@@ -305,18 +348,32 @@ export const sketch = defineOp({
     // 约束里的句柄引用（A4）：`of: rect.edge(0)` → `{ tag: 'g0.0' }`。字符串 tag 原样通过；
     // 没有 `shapes`（`geoms` 形态）时引用无处可解，`resolveConstraintRefs` 会点名报错。
     const userConstraints = resolveConstraintRefs(p.constraints ?? [], p.shapes ?? [])
-    const constraints = [...(expansion ? expansion.constraints : []), ...userConstraints]
-    return sketchFaces(geoms, constraints, {
-      solver,
+    // 判定只看**用户**约束：`expandShapes` 的隐式约束按构造成立，不触发求解。
+    // 分叉、构面、选项转发都只在 sketchFaces 一处发生；求解器经工厂惰性装载，
+    // 零约束草图永远不会碰 planegcs（也不需要宿主有 wasm 资产）。
+    return sketchFaces(geoms, [...(expansion?.constraints ?? []), ...userConstraints], {
+      mode: solveModeOf(userConstraints),
+      solverFactory: resolveSolver,
       as: p.as,
       plane: p.plane,
       external: p.external,
       expectHoles: (expansion?.subtractRanges.length ?? 0) > 0,
       onDiagnostic: (outcome) => {
-        if (outcome.status !== 'solved') diagnosticSink?.(outcome)
+        if (DIAGNOSTIC_STATUSES.has(outcome.status)) diagnosticSink?.(outcome)
       },
+      onWarning: (w) => warningSink?.(w),
     })
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,
   spec: sketchDimSpec(),
 })
+
+/**
+ * 模块内的旧名（同一函数对象）。
+ *
+ * 脚本面的旧键由 `api/api-namespace.ts` 注册（那里才是用户看得见的 `cad.sketch`）；
+ * 这个导出只服务于仓库内部仍以 `sketch` 名字 import 的代码，不产出第二份实现。
+ *
+ * @deprecated use {@link createSketch}.
+ */
+export const sketch = createSketch

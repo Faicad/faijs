@@ -11,8 +11,11 @@
  * 两种形态同时命中（`{ plane, origin }`）显式报错，不静默取一。
  */
 
-import { sketch } from '../sketch/op'
+import { createSketch } from '../sketch/op'
 import { extrude } from './extrude'
+import { revolve } from './revolve'
+import { sweep } from './sweep'
+import { loft } from './loft'
 import type { Shape } from '../mesh/types'
 import { createSketchBuilder, type SketchBuilder, type SketchBuilderOptions } from '../sketch/builder'
 
@@ -131,15 +134,26 @@ export function beginSketch(
 ): SketchBuilder {
   return createSketchBuilder(
     (input) =>
-      sketch({
+      createSketch({
         shapes: input.shapes,
         constraints: input.constraints,
         ...(input.plane !== undefined ? { plane: input.plane } : {}),
         ...(input.as !== undefined ? { as: input.as } : {}),
       } as Record<string, unknown>),
     resolveBuilderOptions(optionsOrPlane, extra),
-    // 终端 `sk.extrude()` 走 `cad.extrude` 的同一条 op（同一个 defineOp 可调用体，
-    // 不另开一条拉伸路径，也不在这里做任何几何）。
-    (face, params) => extrude(face as never, params as never) as Promise<Shape>,
+    // 终端表：四个终端各自走**同名 op 的同一条可调用体**，本文件不做任何几何。
+    // revolve 的度 → 弧度、缺省轴（草图局部 X 轴过草图原点）都在这里落地；
+    // cad.revolve 本身仍是弧度口径（brepjs 遗留，见 sketch-contract §2.2）。
+    {
+      extrude: (face, params) => extrude(face as never, params as never) as Promise<Shape>,
+      revolve: (face, angleDeg, frame, axis, at) =>
+        revolve(face as never, {
+          angle: (angleDeg * Math.PI) / 180,
+          axis: axis ?? frame.xAxis,
+          at: at ?? frame.origin,
+        } as never) as Promise<Shape>,
+      sweep: (section, spine, config) => sweep(section as never, spine as never, config as never) as Promise<Shape>,
+      loft: (sections, opts) => loft(sections as never, opts as never) as Promise<Shape>,
+    },
   )
 }

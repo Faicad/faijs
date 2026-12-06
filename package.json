@@ -46,6 +46,7 @@
     "pack": "node scripts/pack.mjs",
     "check-lockstep": "node scripts/check-lockstep.mjs",
     "check-dist-sync": "node scripts/check-dist-sync.mjs",
+    "check-deprecated-op-names": "node scripts/check-deprecated-op-names.mjs",
     "gen-ops-api-inventory": "npx tsx scripts/gen-ops-api-inventory.ts",
     "check-ops-api-inventory": "npx tsx scripts/gen-ops-api-inventory.ts --check",
     "gen:skill-docs": "npx tsx scripts/gen-skill-docs.ts --emit all",

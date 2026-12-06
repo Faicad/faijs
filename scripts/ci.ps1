@@ -242,6 +242,9 @@ Step -Label '5/8  守卫：幽灵依赖 / workspaces 顺序 / 包族版本 locks
     # op 量纲声明防遗漏（D8+）：每个 defineOp/compatOp 必须声明 paramDims（或 spec）
     node scripts/check-op-dims.mjs
     if ($global:LASTEXITCODE -ne 0) { return }
+    # 弃用 op 名不得出现在生成的 API 参考里（对象是 --emit 的 stdout，不是仓库文件）
+    node scripts/check-deprecated-op-names.mjs
+    if ($global:LASTEXITCODE -ne 0) { return }
     # API 测试覆盖门禁：每个可发布包的导出 API 必须被本包测试引用（L1），
     # 且每个参数必须在调用点被覆盖（L2）。基于源码 AST，不依赖 build。
     foreach ($pkg in @('core','sheetmetal','faijs-gears','faijs-fasteners','faijs-viewer')) {

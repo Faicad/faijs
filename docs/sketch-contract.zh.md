@@ -14,12 +14,28 @@
 
 | 入口 | 输入 | 处理 | 产物 |
 |---|---|---|---|
-| `cad.sketch` | `shapes`（语义图元）**或** `geoms`（canonical 几何），外加 `constraints` | planegcs 求解 → `extractContours` → 放置 | 平面；`as:'wire'` 时为外环 wire |
+| `cad.createSketch` | `shapes`（语义图元）**或** `geoms`（canonical 几何），外加 `constraints` | 约束非空时 planegcs 求解；为空时按作者坐标直接用（§1.1）→ `extractContours` → 放置 | 平面；`as:'wire'` 时为外环 wire |
 | `cad.profile` / `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` | `contours` —— 段环（`ProfileLoop[]`）或已绘制轮廓（`Blueprint` / `Blueprint[]`） | 不求解；坐标原样使用 | 目标平面 / 面 / 曲面上的平面；`as:'wire'` 时为外环 wire |
 
-`cad.sketch` 仅 BREP 可用 —— mesh 路径报 `E_MESH_UNSUPPORTED`。`cad.profile` 与 `cad.sketchOnPlane` 仅 BREP 可用且不带引擎门；`cad.sketchOnFace` 是引擎中立（在 brepkit 网格链上也能跑）；`cad.sketchOnSurface` 声明 `engines: ['occt']`。
+`cad.sketch` 是 `cad.createSketch` 的**兼容别名**（同一个可调用体，不是第二份实现）：存量脚本零修改，但新代码写 `cad.createSketch`——它是 `SKETCH_OP_NAME`，也是 skill 文档生成器唯一认的名字。
 
-两条入口在一个地方汇合：求解完成的 `cad.sketch` 把轮廓交给同一个放置核心（`buildSketchOnPlaneWith`），而放置入口直接调用它。
+`cad.createSketch` 仅 BREP 可用 —— mesh 路径报 `E_MESH_UNSUPPORTED`。`cad.profile` 与 `cad.sketchOnPlane` 仅 BREP 可用且不带引擎门；`cad.sketchOnFace` 是引擎中立（在 brepkit 网格链上也能跑）；`cad.sketchOnSurface` 声明 `engines: ['occt']`。
+
+两条入口在一个地方汇合：求解完成的 `cad.createSketch` 把轮廓交给同一个放置核心（`buildSketchOnPlaneWith`），而放置入口直接调用它。
+
+### 1.1 求解是静态触发的
+
+**判定只看用户写的约束**（`constraints` 数组本身），不看展开后的合并集：
+
+| 状态 | 条件 | 行为 |
+|---|---|---|
+| `as-authored` | 用户约束为空（`shapes` 的隐式约束不算） | 按作者坐标直接构面；**不装载 planegcs**（不需要 wasm 资产），`dof = -1` |
+| `solve` | 至少一条用户约束 | 隐式约束 + 用户约束合并后进 planegcs 求解 |
+
+- 判定点在 op 入口一处（`solveModeOf`），分叉点只有 `sketchFaces` 一处；求解器经工厂惰性装载，零约束草图永远不会碰求解器。
+- `as-authored` 不进诊断通道（`setSketchDiagnosticSink` 只收 `underconstrained` / `redundant`）；`dof = -1` 的含义是「这次没求解」，不是「后端没报」。
+- `external`（外部固定段）只在 `solve` 态参与。`as-authored` 态给了 `external` 会被忽略，并恰好发一条 `sketch:external-unused` 警告（经 `setSketchWarningSink`，不改变产物）。
+
 
 ---
 
@@ -27,7 +43,22 @@
 
 ### 2.1 规则
 
-**角度槽位不接受裸数字。** 每个角度参数都声明为 `dim: 'angle'`，脚本必须写带单位的量 —— `90 * DEGREE` 或 `1.5708 * RADIAN`。裸 `90` 会被拒绝（`E_DIM_BARE_NUMBER`）。唯一的例外是折叠后为 `0` 的值：它在度与弧度下是同一个数，所以 `angles: [tilt, 0, 0]` 里的 0 不必带单位。（长度槽位相反：那里的裸数字按基本单位 mm 读。）
+**角度基准是度。** 每个角度参数都声明为 `dim: 'angle'`，推荐写带单位的量 —— `90 * DEGREE` 或 `1.5708 * RADIAN`。裸数字**不阻断执行**，按度读，并出一条 `E_DIM_BARE_NUMBER` 警告（度与弧度差 57.3 倍，读错一次就是静默错）。折叠后为 `0` 的值是例外：它在度与弧度下是同一个数，不必带单位。（长度槽位同理：裸数字按基本单位 mm 读 + 警告。）
+
+弧度有三条入口，**优先级不可颠倒**：
+
+| 顺序 | 判据 | 处理 | 警告 |
+|---|---|---|---|
+| 1 | 显式 `* RADIAN` / `* DEGREE` | 尊重声明，不再猜 | 无 |
+| 2 | 源码含 `Math.PI` 且无显式单位（`Math.PI / 2`、`45 * Math.PI / 180`） | 静态包 `* RADIAN` | 无（结构证据无歧义） |
+| 3 | **静态可折叠的裸数字**，小数位特征像弧度（`1.5708`、`0.785398`） | 静态包 `* RADIAN` | **`E_RADIAN_INFERRED`** |
+| 4 | 变量 / 函数返回值 / 不可折叠表达式 | 按度读 | `E_DIM_BARE_NUMBER`（文案给出 `* RADIAN` 出路） |
+
+第 3 条的判据：`0 < |x| < 2π` 且第 3 位小数起有非零数字。所以 `1.571` / `1.5708` / `1.570796` / `0.785398` / `-1.5708` 判弧度；`1.5` / `2` / `1.57` 判度；`|x| ≥ 2π`（如 `4π ≈ 12.566`）**不判弧度** —— 多圈旋转必须显式写 PI 表达式或 `* RADIAN`。命中也要警告：这是启发式猜测，不是声明；写 `* RADIAN` 才是声明。
+
+**静态可达边界**：只有静态可折叠的实参进第 3 条。`let a = 1.5708` 后传 `a` 按度读（警告文案点明 `a * RADIAN`）——静态判据拿不到运行时的值，猜它会把启发式变成隐蔽行为。
+
+**`cad.revolve` 的 `angle` 是弧度（brepjs 兼容口径），不参与上面这套判据**：那个槽位没有声明 `dim: 'angle'`，写 `6.283185…` 或 `2 * Math.PI` 都原样按弧度读。要让弧度在任何角度槽位都明确，写 `* RADIAN`。
 
 单位常量就是普通数字，角度基准单位是度 —— `DEGREE = 1`、`RADIAN = 180/π` —— 所以两种写法表示同一个角，写哪个都行。
 
@@ -37,9 +68,9 @@
 
 | API | 角度字段 | 声明 | 换算 |
 |---|---|---|---|
-| `cad.sketch` `shapes[]` | `angle`（rect / roundedRect / ellipse / polygon / slot / trapezoid）、`a1` `a2`（trapezoid）、`a0` `a1`（arc） | `angle` | `anglesToRadians` |
-| `cad.sketch` `geoms[]` | `a0` `a1`（arc）；`angle` `a0` `a1`（ellipse） | `angle` | `anglesToRadians` |
-| `cad.sketch` `constraints[]` | kind 为 `angle` / `arcAngle` 的 `value` | `angle` | `anglesToRadians` |
+| `cad.createSketch` `shapes[]` | `angle`（rect / roundedRect / ellipse / polygon / slot / trapezoid）、`a1` `a2`（trapezoid）、`a0` `a1`（arc） | `angle` | `anglesToRadians` |
+| `cad.createSketch` `geoms[]` | `a0` `a1`（arc）；`angle` `a0` `a1`（ellipse） | `angle` | `anglesToRadians` |
+| `cad.createSketch` `constraints[]` | kind 为 `angle` / `arcAngle` 的 `value` | `angle` | `anglesToRadians` |
 | `cad.circleArc` / `cad.ellipseArc` | `startAngle`、`endAngle` | `angle` | —（本身即度） |
 | `cad.rotate_euler` | `angles` | `angle` | — |
 | `cad.wedge` | `angle` | `angle` | — |
@@ -52,7 +83,7 @@
 
 每个 op 在入口换算一次，且经量纲系统（`fromBase(value, 'radian', 'angle')`）而非局部常量：
 
-- `cad.sketch` → `anglesToRadians`（`packages/core/src/sketch/op.ts`），对 `shapes` / `geoms` / `constraints` 一趟扫过。
+- `cad.createSketch` → `anglesToRadians`（`packages/core/src/sketch/op.ts`），对 `shapes` / `geoms` / `constraints` 一趟扫过。
 - 四个放置入口 → `contourAnglesToRadians`（`packages/core/src/api/profile.ts`），对 `contours[].segments[]` 一趟扫过。
 
 因此 `profileSegToCurve`（`packages/core/src/geometry2d/adapt.ts`）及其下游只见到弧度 —— 这也正是换算必须留在 **op 入口**的原因：内核产出的轮廓（`extractContours`，弧度）会经非脚本调用方到达同一批 helper，把换算放进 helper 会把它们换算两次。
@@ -126,9 +157,9 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 
 ## 5. 轮廓抽取
 
-### 5.1 `cad.sketch` —— 只要闭合链
+### 5.1 `cad.createSketch` —— 只要闭合链
 
-`extractContours`（`packages/core/src/sketch/contour.ts`）把求解后的几何串成环，**只保留闭合链与自带闭合的圆；开放链被丢弃**。两个端点在 `JOIN_TOL = 1e-7` 内视为相接，构造几何在最前面就被排除。一个环都没闭合时，`cad.sketch` 以 `E_SKETCHC_NO_CONTOUR: solved sketch produced no closed loop` 失败 —— 所以 `as:'wire'` 交不出「一条孤弧长出来的开放脊柱」。
+`extractContours`（`packages/core/src/sketch/contour.ts`）把求解后的几何串成环，**只保留闭合链与自带闭合的圆；开放链被丢弃**。两个端点在 `JOIN_TOL = 1e-7` 内视为相接，构造几何在最前面就被排除。一个环都没闭合时，`cad.createSketch` 以 `E_SKETCHC_NO_CONTOUR: solved sketch produced no closed loop` 失败 —— 所以 `as:'wire'` 交不出「一条孤弧长出来的开放脊柱」。
 
 ### 5.2 放置入口 —— 轮廓原样使用
 
@@ -137,7 +168,7 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 - `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` 取**第一条**——单条链（开放或闭合）原样返回，于是开放链得到开放 wire（扫掠脊柱路径）；多条不相交链时只返回第一条，因此多段开放路径要先接成一条链。
 - `cad.profile` 取**面积最大**那个岛的外环，并丢弃孔环。
 
-于是同一条开放链被 `cad.sketch` 拒绝，却被 `cad.sketchOnPlane({ as:'wire' })` 接受：两条入口的差别在于轮廓是**推导出来的**还是**直接给的**。
+于是同一条开放链被 `cad.createSketch` 拒绝，却被 `cad.sketchOnPlane({ as:'wire' })` 接受：两条入口的差别在于轮廓是**推导出来的**还是**直接给的**。
 
 ### 5.3 画笔链自带隐式重合
 
@@ -149,7 +180,7 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 
 ## 6. 链式 builder（`cad.beginSketch`）—— 同一条 op 路径、同一份几何
 
-`cad.beginSketch({ plane?, as? })` 返回一个 **builder 对象**：每调一个图元方法就往里追加一条 `shapes[]` 条目（顺序 = 轮廓顺序），`.build()` 再把攒好的 `{shapes,constraints,plane,as}` 交给 `cad.sketch` 的同一条 op 路径。因此链式与对象式**逐字等价**（同一 `expandShapes` → 同一 planegcs 求解 → 同一 `sketchFaces`）；builder 内部没有任何几何逻辑。
+`cad.beginSketch({ plane?, as? })` 返回一个 **builder 对象**：每调一个图元方法就往里追加一条 `shapes[]` 条目（顺序 = 轮廓顺序），`.build()` 再把攒好的 `{shapes,constraints,plane,as}` 交给 `cad.createSketch` 的同一条 op 路径。因此链式与对象式**逐字等价**（同一 `expandShapes` → 同一 planegcs 求解 → 同一 `sketchFaces`）；builder 内部没有任何几何逻辑。
 
 | 项 | 规则 |
 |---|---|
@@ -160,13 +191,14 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 | 字段别名 | `width`/`x`/`xLen` → `w`、`depth`/`height`/`y`/`yLen` → `d`（rect/roundedRect/slot）；`radius` → `r`（circle/arc）；`radiusX`/`a` → `rx`、`radiusY`/`b` → `ry`；`sides` → `n`；`baseAngle` → `a1`（trapezoid）；`startAngle`/`endAngle` → `a0`/`a1`（arc）；`at: [x, y]` → `cx`/`cy`。别名只在 `normalizeShape` 一处归一；主名与别名数值不等 → `E_SKETCHC_ALIAS_CONFLICT` |
 | `mode` | **builder 不改写**：沿用草图缺省 `mode:'a'`（并入轮廓）。`'s'` 是**挖孔**，必须显式写；不在任何外轮廓内的 `'s'` 图元会以 `E_SKETCHC_SUBTRACT_NOT_CONTAINED` 失败 |
 | `hole: true` | `mode: 's'` 的可读写法：`normalizeShape` 置 `mode:'s'` 并删掉该标志，孔的身份仍由**轮廓包含关系**判定。`hole: false` 归一到「未声明 `mode`」；`hole` 与不同的 `mode` 同时出现 → `E_SKETCHC_ALIAS_CONFLICT`；`hole` 不是布尔 → `E_SKETCHC_SHAPE_BAD_PARAM` |
-| 终端 `.extrude()` | `sk.extrude(10)` = `sk.extrude({ length: 10 })` = 先 `sk.build()` 再 `cad.extrude(face, { length: 10 })` —— 同一条 op、同一份几何；返回实体 `Shape`（链到此为止）。`as:'wire'`（1D 外包线）→ `E_SKETCH_BUILDER_WIRE_NO_TERMINAL`；之后再调图元方法 → `E_SKETCH_BUILDER_BUILT`；既无长度也无选项对象 → `E_SKETCH_BUILDER_BAD_ARGS` |
+| 终端（四个） | `sk.extrude(10)` = 先 `sk.build()` 再 `cad.extrude(face, {length:10})`；`sk.revolve(360)` = `cad.revolve(face, {angle: 2π, axis: 草图局部 X 轴, at: 草图原点})`（**收度**，内部转弧度）；`sk.sweep(spine)` = `cad.sweep(section, spine)`；`sk.loft(other)` = `cad.loft([first, second])`（`others` 里的未 build builder 由终端内部 build）。四个终端都走**同名 op 的同一条可调用体**，返回实体 `Shape`（链到此为止）；之后再调图元方法 → `E_SKETCH_BUILDER_BUILT`；参数缺失或形态不对 → `E_SKETCH_BUILDER_BAD_ARGS`。只有注入了对应终端的宿主才有该方法（编辑器宿主可省略） |
+| 终端 × `as:'wire'` | 面类终端（`extrude` / `revolve` / `loft`）遇 `as:'wire'` → `E_SKETCH_BUILDER_WIRE_NO_TERMINAL`。`sweep` 接受**闭合且无孔**的 wire（`cad.sweep` 本来就收闭合 wire 作截面）；带孔（`mode:'s'` 或 `hole:true`）→ `E_SKETCH_BUILDER_WIRE_HOLES_DROPPED` —— wire 只交外环，孔不参与构面，放过去就是一根静默的实心管。开放链既不能当终端产物，也不能当截面（`E_SKETCHC_NO_CONTOUR`），但可以作为**别的** sweep 的 spine |
 | 句柄引用 | 图元方法返回的对象**既是 builder**（链式照旧）**也是**该图元的引用：`let r = sk.rect(60, 40)` → `r.of` 是 `{ shape: 'g0' }`，`r.corner(k)` / `r.edge(k)` / `r.center()` / `r.radius(k)` / `r.start()` / `r.end()` / `r.mid()` / `r.vertex(k)` 返回可序列化的 `{ of: { shape, handle, index? } }`。builder 给每条图元显式分配 `g<N>`（与自动编号同号）；用户自己写了 `tag` 就沿用，编号跳过已占用的。`at` / `sites` 接受引用（展开前解析成**声明值**坐标）；约束的 `of`/`a`/`b` 也接受（`edge(k)` → `{ tag: '<shape>.<k>' }`，`start`/`end`/`mid`/`center` → `{ tag, at }`）。序号是**同种手柄内**的序号，不是 `shapeHandles` 的扁平下标：`rect` 角序为左下 → 右下 → 右上 → 左上（数学坐标，y 向上）。越界 → `E_SKETCHC_HANDLE_BAD_INDEX`；点手柄当约束元素 → `E_SKETCHC_HANDLE_NOT_AN_ELEMENT`；tag 不存在 → `E_SKETCHC_REF_UNKNOWN_SHAPE`；引用后文才出现（或自身也由引用定位）的形状 → `E_SKETCHC_REF_NOT_SETTLED`；两条图元同 tag → `E_SKETCHC_DUPLICATE_TAG`。字符串 tag 处处继续可用 |
 | `pattern` / `sites` / `overrides` | 写在图元自己的参数里（不做 `.pattern()` 方法——那会引入「作用于哪一条」的隐式语义） |
 | `.build()` | async、幂等（调两次按同一批图元再构一次）；空 builder → `E_SKETCH_BUILDER_EMPTY`；build 之后再添图元 → `E_SKETCH_BUILDER_BUILT` |
 | 误用 | builder 直接喂几何 op → `E_SKETCH_BUILDER_UNBUILT: sketch builder has no geometry yet — call sk.build() first`；未知方法名 → `E_SKETCH_BUILDER_UNKNOWN`；开了 builder 到执行结束都没 build → `E_SKETCH_BUILDER_UNBUILT` **警告**（执行仍成功） |
 | 语句可见性 | 草图链是默认惯用法——`let f = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)` 在两个后端上都原样执行。语句位链**整条零登记**（连第一个调用也不记录）；`check` 逐行警告 `chained statement (line N): metadata invisible; UI hosts should expandChains`，需要逐步特征节点的宿主先调 `expandChains(code)`（env-agnostic 面），再对展开后的「一调用一行」代码 `check` / `execute`——展开产物的每条语句正常登记。拆分形态（`let sk = cad.beginSketch('XY')`，随后 `sk.rect(60, 40)` 独占一条语句）仍然每语句登记一个节点（`callee=rect`、`receiver=sk`） |
-| `check` 边界 | `check` 现在**校验链式 builder 这条路径**（§6.1）：未知字段、位置参数缺位、别名冲突、`close` 链、重复 tag、句柄引用都在执行前报出。它仍然**不求解**（不加载 planegcs / wasm、不构面）、**不求值**：实参来自变量/表达式时整个 builder 标 dynamic 并跳过，不猜数字。对象式 `cad.sketch({ shapes: [...] })` 仍由执行期同一份 `shapes[]` 校验 |
+| `check` 边界 | `check` 现在**校验链式 builder 这条路径**（§6.1）：未知字段、位置参数缺位、别名冲突、`close` 链、重复 tag、句柄引用都在执行前报出。它仍然**不求解**（不加载 planegcs / wasm、不构面）、**不求值**：实参来自变量/表达式时整个 builder 标 dynamic 并跳过，不猜数字。对象式 `cad.createSketch({ shapes: [...] })` 仍由执行期同一份 `shapes[]` 校验 |
 | `sketch:` 行 | `faijs check` 在 `plan:` 之后多打一行 `  sketch: rect 60×40, circle r5 (hole), slot ?`——每条 builder 调用一条，按语句顺序；实参动态时打 `?` |
 
 ### 6.1 `check` 期校验

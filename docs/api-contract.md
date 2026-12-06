@@ -830,13 +830,24 @@ A host that emits `.fai.js` text may rely on "bare number = base unit", but must
 
 ### 15.3 Angles
 
-Script-face angles are degrees (R-5). Every angle-bearing slot is declared `dim: 'angle'`, so a script must write `90 * DEGREE` or `1.5708 * RADIAN` — a bare number is `E_DIM_BARE_NUMBER`, except a value that folds to `0` (`0` is the same number in degrees and radians, so it carries no ambiguity). The internal unit (radians, throughout the geometry layers and the kernels) is an implementation detail: each op converts once at its entry, so callers never see it. Per-API detail: `docs/sketch-contract.md` §2.
+Script-face angles are degrees (R-5). Every angle-bearing slot is declared `dim: 'angle'`, so a script should write `90 * DEGREE` or `1.5708 * RADIAN`. A bare number does **not** block execution: it is read as degrees and reported as an `E_DIM_BARE_NUMBER` warning — except a value that folds to `0` (`0` is the same number in degrees and radians, so it carries no ambiguity).
+
+Radians have three entries, in priority order: an explicit `* RADIAN` / `* DEGREE` always wins; an expression containing `Math.PI` is radians (no warning); a **statically foldable bare number** whose decimal digits look like radians (`0 < |x| < 2π` with a non-zero digit from the 3rd decimal place on) is radians and gets an `E_RADIAN_INFERRED` **warning** — the heuristic is a guess, so it is announced, and the static writeup (`radianWraps`) keeps the product identical to the explicit form. Variables and other non-foldable expressions stay degrees.
+
+**Exception list** (the ones that are not degrees):
+
+| Slot | Unit | Why |
+|---|---|---|
+| `cad.revolve(face, { angle })` | **radians**, default `2π` | brepjs-compatible semantics; the slot declares no `dim: 'angle'`, so the heuristic above does not run there and `6.283185…` stays radians. Use `* RADIAN` when you want it explicit |
+| the `Math.PI` and numeric-heuristic entries above | radians | converted statically to `* RADIAN`; the heuristic is capped at `|x| < 2π`, so a multi-turn angle must be written as a PI expression or `* RADIAN` |
+
+The internal unit (radians, throughout the geometry layers and the kernels) is an implementation detail: each op converts once at its entry, so callers never see it. Per-API detail: `docs/sketch-contract.md` §2.
 
 ### 15.4 Two judgments, and where they run
 
 **Operator semantics** is enforced on the whole program AST, unconditionally: the exponent of `**` must be dimensionless, and `+` / `-` must not mix a bare number with a dimensioned value. Both are reported as `E_DIM_MISMATCH`, on the `check()` path and the `execute()` path alike.
 
-**Slot declarations** (`paramDims` / `spec`) need the op declarations, which the runtime hands in as `opDims` (`buildOpDims()`, cached per runtime and invalidated whenever a library is registered). Every path that parses script text passes them — `check()`, `execute()`, `append()` and `update()` — so a bare number on a declared slot is rejected identically by dry-run validation and by execution.
+**Slot declarations** (`paramDims` / `spec`) need the op declarations, which the runtime hands in as `opDims` (`buildOpDims()`, cached per runtime and invalidated whenever a library is registered). Every path that parses script text passes them — `check()`, `execute()`, `append()` and `update()` — so a bare number on a declared slot is reported identically (as a warning) by dry-run validation and by execution.
 
 That symmetry is newer than the rule itself: `execute()` and `update()` only started passing `opDims` on 2026-10-25. Enabling it cost 27 test-fixture migrations (fixtures that wrote bare angles; they now write `* DEGREE`) and **zero `.fai.js` migrations** — the 2026-10-21 estimate of 703 failures was entirely bare numbers on `length` slots, which §15.2 has accepted ever since the rule narrowed to angles.
 

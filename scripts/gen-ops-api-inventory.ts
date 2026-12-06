@@ -34,6 +34,15 @@ import { collectRoleVocab } from '../packages/core/scripts/role-vocab'
 import { ARG_SPEC, type ArgSpecEntry } from '../packages/core/src/api/surface/arg-spec'
 import { SCRIPT_FACE_OPS } from '../packages/core/src/api/generated/script-face-manifest'
 import SYMBOL_TABLE from '../packages/core/src/lang/symbol-table.generated'
+import { SKETCH_OP_ALIASES } from '../packages/core/src/sketch/op'
+
+/**
+ * 弃用的 op 别名：脚本面仍可用（符号表收录），但手册只写规范名。
+ *
+ * 别名与本体是同一个函数对象、共享同一段 JSDoc，所以「一章对一名」的判据 ② 必须
+ * 把它们从分母里剔除——否则会报「缺失 1 章」，而真相是那 1 个名字不该有章节。
+ */
+const DEPRECATED_OP_ALIASES = [...SKETCH_OP_ALIASES] as const
 
 const root = resolve(import.meta.dirname, '..')
 const API_SRC = join(root, 'packages/core/src/api')
@@ -472,7 +481,7 @@ function walkApiSources(dir: string, files: string[]): void {
  * **新增同类库函数时必须在这里登记一行**（不能靠"章节少几个就放过"——那会把真缺章一起吞掉；
  * 判据 ② 会校验这里每个名字确实在符号表里）。
  */
-const NON_OP_SYMBOLS = new Set(['useMeshChain', 'setBooleanOperandValidation', 'validateSolid'])
+const NON_OP_SYMBOLS = new Set(['useMeshChain', 'setBooleanOperandValidation', 'validateSolid', ...DEPRECATED_OP_ALIASES])
 
 /**
  * 全部逐 op 章节 = 手写 JSDoc 契约 ∪ arg-spec 派生，去重后按 `GROUP_ORDER` 分节。
