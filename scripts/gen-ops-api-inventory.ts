@@ -1,20 +1,28 @@
 /**
- * @deprecated 2026-10-08 —— 本生成器已停用，未来删除。不要新增依赖，不要接回门禁链。
+ * Status (2026-12-06): REWIRED into the gate chain — the 2026-10-08 deprecation
+ * (DEC-8) is superseded by the same-day user ruling "文档+门禁，接入 CI".
  *
- * 裁定（2026-10-08，`docs/plans/2026-10-08-assembly-hierarchy-and-export-plan.md`
- * 决策记录 DEC-8）：「这个 gen-ops-api-inventory.ts 本身就很可疑。把它从任何测试
- * 中拿掉，并标记为deprecated。我认为未来要删除它。」
+ * History:
+ *   - 2026-10-08 (DEC-8, docs/plans/2026-10-08-assembly-hierarchy-and-export-plan.md):
+ *     marked deprecated and pulled from every test/gate ("把它从任何测试中拿掉，并标记为
+ *     deprecated。我认为未来要删除它。"). The `--check` step left the doc-sync chain and
+ *     the coverage guard `packages/core/src/lang/ops-inventory-coverage.test.ts` was
+ *     deleted (it was never matched by any vitest project anyway). The plan declared
+ *     docs/ops-api-inventory.* a stale residue, never to be regenerated.
+ *   - Reality diverged: the manual stayed the live AI/user manual and was manually
+ *     regenerated at least five times (2026-11-08 … 2026-12-06), while the missing gate
+ *     let two op commits (2026-12-04/05) drift unnoticed (missing beginSketch chapter,
+ *     six unclassified query ops — the generator refused to run until 2026-12-06).
+ *   - 2026-12-06 ruling: keep BOTH the manual and the gate. `--check` returns to the
+ *     head of `npm run doc-sync`, which covers all three CI pipelines (ci.yml / ci.ps1 /
+ *     ci.sh run `npm run doc-sync` as their doc stage). The old coverage test is NOT
+ *     resurrected.
  *
- * 已解除的接线（本次）：
- *   - 根 `package.json` 的 `doc-sync` 链不再调用 `--check`；
- *   - `packages/core/src/lang/ops-inventory-coverage.test.ts`（本产物的覆盖守卫）
- *     已删除——它本就不被任何 vitest project 匹配（各包 `include` 只含 `test/**`），
- *     从未真正执行过。
- *
- * 保留 `npm run gen-ops-api-inventory` / `npm run check-ops-api-inventory` 两个手工
- * 入口，仅作过渡期手动重生成 `docs/ops-api-inventory.md` / `.zh.md` 之用。
- *
- * ----- 以下为停用前的原始说明 -----
+ * Known fragility (on record since the rewiring; improvements are follow-ups):
+ *   - embeds capability-map.json and the hand-maintained DERIVED_GROUP table; new ops
+ *     make it refuse to run with limited hints (it threw outright as late as 2026-11-16);
+ *   - partially overlaps gen-skill-docs.ts (AI-prompt manual vs user manual); the
+ *     long-term convergence direction is undecided.
  *
  * Generate docs/ops-api-inventory.md (+ .zh.md + .i18n.yaml) from the L3
  * API-surface exported-op JSDoc. The api layer (core/src/api) is the

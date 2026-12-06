@@ -54,7 +54,7 @@
     "check-api-coverage": "npx tsx scripts/check-api-test-coverage.ts --package=core",
     "gen:surface": "npx tsx packages/core/scripts/gen-l3-surface.ts",
     "scan:occt-ops": "npx tsx packages/core/scripts/scan-occt-op-coverage.ts",
-    "doc-sync": "npx tsx scripts/verify-script-face-jsdoc.ts && npx tsx scripts/verify-md-links.ts && npx tsx scripts/verify-md-wrap.ts && npx tsx scripts/verify-agent-note-format.ts && npx tsx scripts/verify-agent-note-classification.ts && npx tsx scripts/verify-translation-pairing.ts && npx tsx scripts/verify-type-equiv.ts && npx tsx scripts/verify-mermaid.ts && npx tsx scripts/verify-export-jsdoc.ts && npx tsx scripts/doc-typecheck.ts && npx tsx scripts/verify-doc-refs.ts && npx tsx scripts/verify-archived-agent-notes.ts",
+    "doc-sync": "npm run check-ops-api-inventory && npx tsx scripts/verify-script-face-jsdoc.ts && npx tsx scripts/verify-md-links.ts && npx tsx scripts/verify-md-wrap.ts && npx tsx scripts/verify-agent-note-format.ts && npx tsx scripts/verify-agent-note-classification.ts && npx tsx scripts/verify-translation-pairing.ts && npx tsx scripts/verify-type-equiv.ts && npx tsx scripts/verify-mermaid.ts && npx tsx scripts/verify-export-jsdoc.ts && npx tsx scripts/doc-typecheck.ts && npx tsx scripts/verify-doc-refs.ts && npx tsx scripts/verify-archived-agent-notes.ts",
     "test:watchdog": "node scripts/run-tests-with-watchdog.mjs -- npm run test",
     "test:workspaces:watchdog": "node scripts/run-tests-with-watchdog.mjs -- npm run test --workspaces --if-present"
   },
