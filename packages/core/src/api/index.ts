@@ -118,6 +118,9 @@ export type { Shape } from '../mesh/types'
 // 归一化/合并纯函数供编辑器映射（faijsAppearanceToHost）与导出复用。
 export type { PbrAppearance, PbrColor, PbrAlphaMode, MaterialSpec, ShapeAppearanceMethods } from './appearance'
 export { mergeAppearance, normalizeColor } from './appearance'
+// Shape 几何方法面（链式建模默认化方案 §4，2026-12-06）：类型供宿主/第三方
+// 消费；挂载由 solid() 内部统一调用（attachModelingMethods 不上库面）。
+export type { ShapeModelingMethods } from './modeling-methods'
 // 零件/文件级说明性元数据（设计文档 2026-10-05-meta）：类型供宿主/第三方消费；
 // 合并纯函数供编辑器映射与导出复用。
 export type { ShapeMeta, FileMeta, ShapeMetaMethods } from './meta'

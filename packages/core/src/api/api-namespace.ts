@@ -108,6 +108,10 @@ import { circularPattern, gridPattern, rectangularPattern, mirrorJoin, mirror, c
 import { chamfer } from './chamfer'
 import { fillet } from './fillet'
 import { shell } from './shell'
+// Shape 几何方法面的求值边（链式建模默认化方案 §4）：modeling-methods 自注册
+// 进 shape 侧的注册槽（modeling-attach）。cad 命名空间构建先于任何 op 执行，
+// 保证 solid() 首次产出前 attacher 已注册。见 api/modeling-attach.ts 文件头。
+import './modeling-methods'
 import { draft } from './draft'
 import { thicken } from './thicken'
 import { defeature, reverseShape, unifySameDomain, sew, sewAndSolidify, removeHolesFromFace } from './feature-repair'

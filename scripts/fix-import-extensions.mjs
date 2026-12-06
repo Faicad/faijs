@@ -81,10 +81,13 @@ function resolveImportPath(importPath, fromFile) {
 function fixImports(content, filePath) {
   // Match: from './relative/path'  or  from "../relative/path"
   // Also match: import('./relative/path')
+  // Also match: bare side-effect import './relative/path' (2026-12-06：此前
+  //   漏配——api-namespace 的 `import './modeling-methods'` 产物里缺 .js 后缀，
+  //   Node ESM 加载失败，api-surface-snapshot 五个 subpath 全挂)
   // Also match: export { ... } from './relative/path'
   // Skip paths that already end with .js, .json, .mjs, .cjs, .ts, .d.ts
   const pattern =
-    /(from\s+|import\s*\(\s*)(['"])(\.{1,2}\/[^'"]+?)(['"])/g
+    /(from\s+|import\s*\(\s*|import\s+)(['"])(\.{1,2}\/[^'"]+?)(['"])/g
 
   let out = content.replace(pattern, (match, prefix, q1, path, q2) => {
     // Already has an extension?

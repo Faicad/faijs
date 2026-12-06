@@ -14,6 +14,10 @@ import type { Shape } from './mesh/types'
 import { attachAppearanceMethods, type ShapeAppearanceMethods } from './api/appearance'
 import { attachMetaMethods, type ShapeMetaMethods, type ShapeMeta } from './api/meta'
 import { attachPmiMethods, type ShapePmiMethods } from './api/pmi/methods'
+// 几何方法经注册槽间接挂载（shape → ops → define-op → shape 初始化环，
+// 见 api/modeling-attach.ts 文件头）；类型面直接声明。
+import { applyModelingAttach } from './api/modeling-attach'
+import type { ShapeModelingMethods } from './api/modeling-methods'
 import { getRuntimeState, registerFunctionBrep, nameOf, getCurrentStmt, type ShapeSlot } from './runtime-state'
 import { asStmtId } from './identity'
 import { runtimeLineage } from './topology/naming/lineage'
@@ -29,8 +33,11 @@ export type ShapeKind = 'solid' | 'shape2d' | 'curve' | 'compound'
  * 运行时形态带外观方法（attachAppearanceMethods 在 solid()/curve() 挂载，
  * 设计文档 2026-10-05 v2 §3.2/§4.2）：`box1.setColor(...)` 等成员调用走
  * `asm1.solve()` 同款语句形态；方法不序列化，`appearance` 字段随产物传递。
+ * solid 产物另带几何方法面（attachModelingMethods，链式建模默认化方案 §4）：
+ * `cad.box(...).fillet({...})` 等 8 个高频建模 verb（async op 委托、返回新
+ * Shape）；curve 产物不带（首批 verb 全部面向实体）。
  */
-export interface SolidShape extends Shape, ShapeAppearanceMethods, ShapeMetaMethods, ShapePmiMethods {
+export interface SolidShape extends Shape, ShapeAppearanceMethods, ShapeMetaMethods, ShapePmiMethods, ShapeModelingMethods {
   kind: 'solid'
 }
 
@@ -65,7 +72,7 @@ export type StdShape = SolidShape | CompoundShape | CurveShape
 export function solid(mesh: Shape): SolidShape {
   const s = { ...mesh, kind: 'solid' } as SolidShape
   getRuntimeState().created.add(s)
-  return attachPmiMethods(attachMetaMethods(attachAppearanceMethods(s))) as SolidShape
+  return attachPmiMethods(attachMetaMethods(attachAppearanceMethods(applyModelingAttach(s)))) as SolidShape
 }
 
 /**
