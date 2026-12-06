@@ -72,6 +72,10 @@ export type {
   UiMetadata, ArgSource, ParamEntry, ImportEntry, FunctionEntry, BlockEntry, KeepDeclaration,
   ExtractMetadataOptions, OpDimMap, OpDimDecl,
 } from './lang/metadata-extractor'
+// ExpandChains — 链式语句按需展开服务（UI 特征树显式调用；执行/登记管线不自动改写，
+// 产物纪律见模块头：一个函数调用独立一行，仅 parser 知道，非语言准则）
+export { expandChains, findStatementChains } from './lang/expand-chains'
+export type { ExpandChainsResult, ExpandChainsOptions } from './lang/expand-chains'
 // SecurityScanner — 静态安全门禁（纵深防御第一层）
 export { scanSource, scanAst, assertSecure } from './lang/security-scanner'
 export type {

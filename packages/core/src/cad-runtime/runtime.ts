@@ -32,6 +32,7 @@ import type { HostPorts, ExecutionMode } from './ports'
 import { clearOpEffects, formatNoEffectWarning, isNoEffect, takeOpEffects, type OpEffect } from '../api/internal/op-effect'
 import { dynamicCountWarning, planInstances, type PlanInstance } from '../lang/plan-instances'
 import { checkSketchStatements } from '../lang/check-sketch'
+import { findStatementChains } from '../lang/expand-chains'
 import { clearUnbuiltSketchBuilders, takeUnbuiltSketchBuilders } from '../sketch/builder'
 import type { ExecutionStats, ExecutionFallbackReason } from './execution-stats'
 export type { ExecutionStats, ExecutionPath, ExecutionFallbackReason } from './execution-stats'
@@ -2906,6 +2907,11 @@ export class CadRuntime {
       // P3：实例计数（纯折叠语句摘要，不新解析、不求值）。
       const instances = planInstances(meta.lines)
       const warnings = [...dimWarnings]
+      // 链式语句元数据零登记（特征树/check 看不见链上调用）——warning 提示宿主
+      // 按需 expandChains 展开；执行面照常放行（链式是默认惯用法）。
+      for (const chainLine of findStatementChains(code)) {
+        warnings.push(`chained statement (line ${chainLine}): metadata invisible; UI hosts should expandChains`)
+      }
       for (const inst of instances) {
         if (inst.dynamic !== true) continue
         const line = meta.lines.find((l) => l.id === inst.shapeId)?.line ?? 0
