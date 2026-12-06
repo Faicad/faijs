@@ -22,7 +22,8 @@ import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { runtimeLineage } from '../../src/topology/naming/lineage'
 import { geomKeysOf } from '../../src/topology/naming/types'
 import { asPartName } from '../../src/identity'
-import { attachModelingMethods } from '../../src/api/modeling-methods'
+import { attachModelingMethods, CONSUMING_MODELING_METHODS } from '../../src/api/modeling-methods'
+import { expandChains } from '../../src/lang/expand-chains'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
 import type { Shape } from '../../src/mesh/types'
 
@@ -55,6 +56,12 @@ describe('attachModelingMethods（单元面，不依赖引擎）', () => {
     const round = JSON.parse(JSON.stringify(s)) as Record<string, unknown>
     expect(typeof round.fillet).toBe('undefined')
     expect(typeof round.hole).toBe('undefined')
+  })
+
+  it('CONSUMING_MODELING_METHODS == 挂载方法名集合（消费判定单一事实源不漂移）', () => {
+    const s = attachModelingMethods(fakeShape()) as unknown as Record<string, unknown>
+    const attached = new Set(Object.keys(s).filter((k) => typeof s[k] === 'function'))
+    expect(attached, '挂载面与消耗型集合漂移').toEqual(new Set([...CONSUMING_MODELING_METHODS]))
   })
 })
 
@@ -287,4 +294,73 @@ describe('混合链：几何方法 + 外观方法', () => {
       }
     })
   }
+})
+
+/** 真实引擎执行并返回 terminals（id 列表，按名排序便于比较）。 */
+async function terminalIds(code: string): Promise<string[]> {
+  const runtime = createRuntime(createNodePorts(), 'brep')
+  try {
+    const r: ExecutionResult = await runtime.execute(code, { topology: 'auto' })
+    expect(r.failedAt, `执行失败：${String(r.failedAt?.message ?? '')}`).toBeUndefined()
+    return r.terminals.map((t) => String(t.id)).sort()
+  } finally {
+    runtime.dispose()
+  }
+}
+
+describe('终端语义：方法面 receiver 消费（2026-12-06 精化）', () => {
+  it('三形态一致：函数式 / 方法面（bare receiver）/ 链式的 terminals 全等 [part1]', async () => {
+    const cases: Array<[string, string]> = [
+      ['functional', 'let part0 = cad.box(30, 30, 30, { centered: true })\nlet part1 = cad.drill(part0, { at: [0, 0], radius: 3 })'],
+      ['method', 'let part0 = cad.box(30, 30, 30, { centered: true })\nlet part1 = part0.hole({ at: [0, 0], radius: 3 })'],
+      ['chain', 'let part1 = cad.box(30, 30, 30, { centered: true }).hole({ at: [0, 0], radius: 3 })'],
+    ]
+    for (const [label, code] of cases) {
+      const terminals = await terminalIds(code)
+      expect(terminals, `${label}：receiver 未被消费（part0 残留终端）`).toEqual(['part1'])
+    }
+  })
+
+  it('变参形态：join 的 receiver 与 positional 同时被消费', async () => {
+    const terminals = await terminalIds(
+      ['let part3 = cad.box(20, 20, 20)', 'let part5 = cad.cylinder({ radius: 5, height: 40 })', 'let part6 = part3.join(part5)'].join('\n'),
+    )
+    expect(terminals).toEqual(['part6'])
+  })
+
+  it('展开等价（terminals 层）：expandChains 产物与原链式 terminals 一致', async () => {
+    const chained = 'let part1 = cad.box(30, 30, 30, { centered: true }).hole({ at: [0, 0], radius: 3 })'
+    const expanded = expandChains(chained)
+    expect(expanded.expanded, 'expander 未展开（形态漂移）').toBe(true)
+    expect(await terminalIds(chained)).toEqual(await terminalIds(expanded.code))
+  })
+
+  it('keep 胜出（R1）：part0.keep() 后方法面消费不生效', async () => {
+    const terminals = await terminalIds(
+      [
+        'let part0 = cad.box(30, 30, 30, { centered: true })',
+        'let part1 = part0.hole({ at: [0, 0], radius: 3 })',
+        'part0.keep()',
+      ].join('\n'),
+    )
+    expect(terminals).toEqual(['part0', 'part1'])
+  })
+
+  it('裸成员调用不消费（R2）：无赋值语句维持现状', async () => {
+    const terminals = await terminalIds(
+      ['let part0 = cad.box(30, 30, 30, { centered: true })', 'part0.setColor("#404040")'].join('\n'),
+    )
+    expect(terminals).toEqual(['part0'])
+  })
+
+  it('非消耗面不受影响：草图 builder 的 rect/extrude receiver 不被消费', async () => {
+    const terminals = await terminalIds(
+      [
+        "let sk = cad.beginSketch('XY')",
+        'let r = sk.rect(60, 40)',
+        'let plate = sk.circle(5, { hole: true }).extrude(10)',
+      ].join('\n'),
+    )
+    expect(terminals).toEqual(['plate'])
+  })
 })

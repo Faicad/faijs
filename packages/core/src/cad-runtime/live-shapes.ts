@@ -58,6 +58,14 @@ export interface LiveShapesInput {
   inplaceWrites?: Map<number, string>
   /** 显式 return 终端（metadata.terminalShapes，非空优先——与现状一致） */
   explicitTerminals?: TerminalShape[]
+  /**
+   * 消耗型实例方法名（建模方法面消费，2026-12-06）：`consumingMethods.has(callee)`
+   * 且带 receiver 的成员调用，其 receiver 计为被消费输入——`part0.hole({...})` 的
+   * receiver 与 `cad.drill(part0, {...})` 的首参同位。单一事实源
+   * api/modeling-methods（`CONSUMING_MODELING_METHODS`）；缺省不传 = 方法面
+   * 消费关闭（纯 lang/测试场景，与引入前行为一致）。
+   */
+  consumingMethods?: ReadonlySet<string>
 }
 
 /**
@@ -86,6 +94,8 @@ function isDeclaredKept(keep: KeepView, v: PartName): boolean {
  * @param v - 被检查的候选 shape/compound 变量。
  * @param keep - keep 来源视图（行内 + 函数体登记）。
  * @param shapeVarNames - 存活候选名集合（R3 非几何输出判定用）。
+ * @param consumingMethods - 消耗型实例方法名（建模方法面；receiver 计为被消费
+ *   输入）。缺省不传 = 方法面消费关闭。
  * @returns true 表示该语句消费 v（v 不得作为终端存活）。
  */
 export function lineConsumes(
@@ -93,6 +103,7 @@ export function lineConsumes(
   v: PartName,
   keep: KeepView,
   shapeVarNames: Set<PartName>,
+  consumingMethods?: ReadonlySet<string>,
 ): boolean {
   // R1：keep 声明胜出——被声明的变量不被本语句消费
   const fnKeep = keep.functionBody(line.line)
@@ -112,6 +123,21 @@ export function lineConsumes(
     line.outputs.every((o) => !shapeVarNames.has(o))
   ) {
     return false
+  }
+
+  // 方法面消费（2026-12-06）：消耗型实例方法（建模方法面，api/modeling-methods）
+  // 的 receiver 就是函数式首参——`part0.hole({...})` 与 `cad.drill(part0, {...})`
+  // 的 part0 同位，语义是消费。R5 的 receiver 豁免（"成员调用不消费 receiver"）
+  // 的原始适用域是 builder/assembly 成员调用（`sk.rect(...)`、`asm.do_assemble()`
+  // 不吃 receiver）——几何方法面不适用该豁免。此前的顺序规则继续生效：keep
+  // 胜出（R1 已返回）、裸调用不消费（R2 已返回）、纯数据输出不消费（R3 已返回）。
+  if (
+    consumingMethods !== undefined &&
+    line.receiver !== undefined &&
+    String(line.receiver) === String(v) &&
+    consumingMethods.has(line.callee)
+  ) {
+    return true
   }
 
   // R5（原 C5）：默认消费——positional 顶层 var-ref / expr-ref refs；嵌套 call-ref 内只读（R4）。
@@ -181,7 +207,7 @@ function wordBoundaryMatch(text: string, name: string): boolean {
  * @returns TerminalShape[]（{ id } ∪ hidden），与原 computeLeafTerminals 形态兼容。
  */
 export function computeLiveShapes(input: LiveShapesInput): TerminalShape[] {
-  const { lines, blocks, keep, shapeVarNames, blockOutputs, inplaceWrites } = input
+  const { lines, blocks, keep, shapeVarNames, blockOutputs, inplaceWrites, consumingMethods } = input
 
   // 显式 return 终端优先（与现状一致）
   const explicit = input.explicitTerminals ?? []
@@ -252,7 +278,7 @@ export function computeLiveShapes(input: LiveShapesInput): TerminalShape[] {
 
     let consumed = false
     for (let i = producerIdx + 1; i < lines.length; i++) {
-      if (lineConsumes(lines[i], partName, keep, shapeVarNames)) {
+      if (lineConsumes(lines[i], partName, keep, shapeVarNames, consumingMethods)) {
         consumed = true
         break
       }

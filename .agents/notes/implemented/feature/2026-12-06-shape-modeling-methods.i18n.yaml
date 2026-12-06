@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-06-shape-modeling-methods.md
-2026-12-06-shape-modeling-methods.md: a93e8647ab682a2068e0c2961642ae373703d9bc
-2026-12-06-shape-modeling-methods.zh.md: 7ec5deccdc274a9a92b690b9b6f94d3ba4722598
+2026-12-06-shape-modeling-methods.md: 450512dac4b5e9f5b7f019d027f5f36530d13e59
+2026-12-06-shape-modeling-methods.zh.md: f2275f326c9cd34dc9022219e2ea4e5af933d91f
