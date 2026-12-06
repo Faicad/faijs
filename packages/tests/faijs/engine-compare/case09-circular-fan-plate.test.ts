@@ -20,6 +20,9 @@
  *   修复后 getSubShapes(face) 错误消失；暴露下一层内核缺口：smlib 的
  *   SmApiFilletEdges 在该复合体上失败（E_FILLET_RADIUS_TOO_LARGE），需内核侧
  *   或 fillet 实现侧另行处理。
+ * - 2026-12-05 起（e4ce53d4）：smlib chamfer 全边语义落地——逐边请求显式报
+ *   E_CHAMFER_NO_PER_EDGE（不再静默全边倒角）。本脚本第 73 行 `chamfer('<Z')`
+ *   请求 hub 3 条边中的 1 条，smlib 确定性停在该错误，留档断言随之更新。
  *
  * Run: npx vitest run faijs/engine-compare/case09-circular-fan-plate.test.ts
  */
@@ -128,12 +131,17 @@ describe('case09 circular fan plate：双引擎执行', () => {
     expect(r.bbox![2]).toBeCloseTo(39, 1)
   }, 180000)
 
-  it('smlib 当前结果留档（修复前 E_FILLET_RADIUS_TOO_LARGE / 修复后成功）', async () => {
+  it('smlib 当前结果留档（E_CHAMFER_NO_PER_EDGE：chamfer 全边语义，逐边请求显式拒绝）', async () => {
     const r = await run('smlib')
     console.log(`[case09] smlib ${JSON.stringify(r)}`)
-    // 声明 smlib history 能力后，getSubShapes(face) 已消失；当前卡在内核 fillet。
-    // 修复前：E_FILLET_RADIUS_TOO_LARGE；修复后断言翻转为 failedAt==null + bbox 同带。
-    expect(r.failedAt == null || r.failedAt?.includes('E_FILLET_RADIUS_TOO_LARGE')).toBe(true)
+    // 留档时间线：getSubShapes(face) unsupported（history 声明前）→
+    // E_FILLET_RADIUS_TOO_LARGE（history 声明后、内核 fillet 缺口暴露）→
+    // E_CHAMFER_NO_PER_EDGE（e4ce53d4 起：smlib chamfer 全边语义，逐边请求
+    // （'<Z' 选 hub 3 边之 1）显式拒绝）。smlib 内核侧支持逐边 chamfer 后
+    // 断言翻转为 failedAt==null + bbox 同带。
+    expect(
+      r.failedAt == null || r.failedAt?.includes('E_CHAMFER_NO_PER_EDGE'),
+    ).toBe(true)
     if (r.failedAt == null) {
       expect(r.bbox![0]).toBeCloseTo(144.19, 1)
       expect(r.bbox![2]).toBeCloseTo(39, 1)
