@@ -23,7 +23,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest'
 import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
-import { asPartName, type PartName, type StmtId } from '@faicad/faijs/identity'
+import { asPartName, type PartName } from '@faicad/faijs/identity'
 import { runtimeLineage } from '@faicad/faijs/topology/naming/lineage'
 import { findOriginRole } from '@faicad/faijs/topology/naming'
 import type { RoleTable } from '@faicad/faijs/topology/naming/types'
@@ -92,11 +92,14 @@ describe('edgeRef recovers an unnamed adjacent face via lineage walk', () => {
     // 控制：删去该面在血缘图里的 role 条目，模拟「目标 part 缓存残缺（drift）」
     const placeStmt = runtimeLineage.stmtOf(placedPart)
     expect(placeStmt).toBeDefined()
-    const corrupted = new Map<StmtId, ReadonlyMap<string, readonly number[]>>(intactTable!)
+    const corrupted = new Map(intactTable!)
     const roleMap = new Map(corrupted.get(truth!.origin))
     roleMap.delete(truth!.role)
     corrupted.set(truth!.origin, roleMap)
     runtimeLineage.recordOutput(placeStmt!, corrupted, solid, placedPart)
+    // 污染出生表：buildShapeResolutionContext 读表**先按对象**（出生表）再回退
+    // part 键——只改 part 键表绕不过 edgeRef 的正查，drift 场景必须两张都残缺。
+    runtimeLineage.attachShapeTable(placedShape as object, corrupted)
 
     // 删条目后正查应失败（复现 #2）
     expect(findOriginRole(corrupted, ordinalToHash, targetFace)).toBeUndefined()
@@ -162,12 +165,15 @@ describe('edgeRef recovers an unnamed adjacent face via lineage walk', () => {
       }
     }
     const boxStmt = runtimeLineage.stmtOf(basePart)!
-    const corrupted = new Map<StmtId, ReadonlyMap<string, readonly number[]>>(intactTable)
+    const corrupted = new Map(intactTable)
     const roleMap = new Map(corrupted.get(truth!.origin))
     roleMap.delete(truth!.role)
     corrupted.set(truth!.origin, roleMap)
     // 同时覆盖根节点记录（outputTableOf 读的是按 stmt 的表）
     runtimeLineage.recordOutput(boxStmt, corrupted, solid, basePart)
+    // 出生表同污染（理由同上一段：edgeRef 正查先读按对象的出生表，只改
+    // part 键表它照样命中完整副本，control 就不再「根也残缺」）
+    runtimeLineage.attachShapeTable(baseShape as object, corrupted)
 
     // 根表也残缺 → 回走无任何候选 → undefined
     const recovered = recoverEdgeFaceRole(kernel, basePart, targetFace, ordinalToHash)
