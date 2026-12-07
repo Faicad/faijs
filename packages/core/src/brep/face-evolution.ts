@@ -487,7 +487,7 @@ export function booleanWithRoleTable(
     // A 也不属于 B，merge 后无 role → 下游选择器在新面上必然报 `no role lineage`。
     // 与 fuse 的差别只在**判定手段**：smlib 的 hash 跨 op 必变（`ordinalHash(owner,i)`），
     // hash 差集在它上面会把每个结果面都当新造，所以这里按几何判：
-    //   原样幸存（键相同）→ 改型幸存（同族同向、质心 ≤10 µm、面积不增）→ 新造。
+    //   原样幸存（键相同）→ 改型幸存（同族同向、surfId 精确匹配或锚点 ≤10 µm 兜底）→ 新造。
     // 新造面逐面登记成 `gen:<op>:<i>`（与 chamfer/drill 的 gen 族同形）。
     registerCutNewFacesByGeom(kernel, op, a, b, evo.result, merged, outStmt)
   }
@@ -502,8 +502,8 @@ export function booleanWithRoleTable(
  * 为什么不用 hash 差集：smlib 的 `subShapeHashes` 是 `ordinalHash(owner,index)`，跨 op 必变，
  * hash 差集会把每一个结果面都判成新造，于是选择器在幸存面上反而查不到身份。
  * 为什么不能只标新造面、不管幸存面：面被削小后几何键变了，光靠 `refreshRoleGeomKeys`
- * 从 hash 反推（smlib 上 hash 不可信）会补不上，必须在这里按「同族同向 + 质心近 + 面积不增」
- * 把新键挂回原 role。
+ * 从 hash 反推（smlib 上 hash 不可信）会补不上，必须在这里按「同族同向 + surfId
+ * 精确匹配（解析面）/锚点近（兜底）」把新键挂回原 role。
  *
  * 就地修改 `table`（由 `mergeRoleTablesLocal` 新建，是自己的副本，不动调用方）。
  *
@@ -556,7 +556,8 @@ function registerCutNewFacesByGeom(
         usedInputKeys.add(key)
       }
     }
-    // 2. 改型幸存：同族同向 + 质心近 + 面积不增，一对一；命中的新键补回原 role。
+    // 2. 改型幸存：同族同向 + surfId 精确匹配（解析面）或锚点近（兜底），一对一；
+    //    命中的新键补回原 role。
     for (let i = 0; i < resultKeys.length; i++) {
       const key = resultKeys[i]
       if (key === undefined || claimed.has(i)) continue
@@ -1049,9 +1050,11 @@ export function drillBrepWithRoleTable(
  * 结果面都判成「新造」（hash 全是新的），幸存面也丢了身份。真正的判据只能是几何：
  *
  * 1. **原样幸存**——输入面与结果面几何键相同；
- * 2. **改型幸存**——同类型族 + 同方向 + 质心距 ≤ `RESHAPE_CENTER_TOL`（10 µm）+
- *    面积不增（≤ 输入面积 × `RESHAPE_AREA_GROWTH`）。倒角/圆角/钻孔削小的原有面走这条，
- *    继承原 role（几何键换成结果面的新键——身份跟着几何走）；
+ * 2. **改型幸存**——同类型族 + 同方向 + 解析面签名（surfId）精确匹配；surfId
+ *    不可解析（`?`）时退到锚点距 ≤ `RESHAPE_ANCHOR_TOL`（10 µm）兜底。倒角/
+ *    圆角/钻孔削小的原有面走这条，继承原 role（几何键换成结果面的新键——身份
+ *    跟着几何走）。surfId 是 **trim 不变**的解析面签名（`geom-key.ts` D2）：面被
+ *    削小/切短不改变解析面本身，故无需面积判据（面积来自曲面积分，键路径禁用）；
  * 3. **新造**——前两条都没认领的结果面，挂到 `outOrigin` 的 `<prefix>:<i>` 下。
  *
  * 判据全部可比、可复算；认领是**一对一**（先精确键、再最近质心），不吃顺序。
@@ -1102,7 +1105,7 @@ export function reconcileRoleTableByGeom(
       const owner = keyOwner.get(key)
       if (owner) claimed.set(i, owner)
     }
-    // 2. 改型幸存：同族 + 同方向 + 质心近 + 面积不增，取最近质心，一对一。
+    // 2. 改型幸存：同族 + 同方向 + surfId 精确匹配 / 锚点近，取最近锚点，一对一。
     const usedInputKeys = new Set<string>()
     for (const owner of claimed.values()) {
       for (const [key, o] of keyOwner) {
@@ -1158,15 +1161,25 @@ export function reconcileRoleTableByGeom(
   }
 }
 
-/** 改型幸存的质心容差（mm）：10 µm。 */
-const RESHAPE_CENTER_TOL = 1e-2
-/** 改型幸存的面积上限系数：允许不增（1.001 吃掉浮点噪声）。 */
-const RESHAPE_AREA_GROWTH = 1.001
+/** 改型幸存的锚点容差（mm）：10 µm。仅对 surfId 不可解析（`?`）的面兜底。 */
+const RESHAPE_ANCHOR_TOL = 1e-2
 
 /** 从几何键里取「类型族 + 方向」两段（键格式的唯一拆分点）。 */
 function keyFamilyDir(key: string): string {
   const parts = key.split('|')
   return `${parts[1] ?? '?'}|${parts[2] ?? '?'}`
+}
+
+/**
+ * 从几何键里取解析面签名段（v2 键第 5 段）。
+ *
+ * 消歧后缀 `#k` 挂在整键末尾（即第 5 段之后），这里剥掉再比——surfId 是
+ * trim 不变量，不受消歧影响。
+ */
+function keySurfId(key: string): string {
+  const last = key.split('|')[4] ?? '?'
+  const hash = last.indexOf('#')
+  return hash >= 0 ? last.slice(0, hash) : last
 }
 
 /** 两个三元组的欧氏距离（缺项返回 Infinity——不可比即不认。 */
@@ -1176,7 +1189,13 @@ function pointDistance(a: readonly number[] | undefined, b: readonly number[] | 
 }
 
 /**
- * 给一个「未认领的结果面」找最近的改型源头（同族同方向、质心近、面积不增）。
+ * 给一个「未认领的结果面」找最近的改型源头（同族同向；解析面按 surfId 精确
+ * 匹配，非解析面按锚点距 ≤ `RESHAPE_ANCHOR_TOL` 兜底；取最近锚点，一对一）。
+ *
+ * 为什么解析面不看锚点距离：surfId 是 trim 不变签名（`geom-key.ts` D2）——面被
+ * 削掉一大半后锚点（UV 中点）会大幅移动，但解析面本身没变，surfId 精确相等就是
+ * 同一张解析面的铁证；旧的「质心 ≤10 µm + 面积不增」判据反而会把削半的面误判成
+ * 新造（质心随修剪漂移）。面积判据随曲面积分一起从键路径删除（D1）。
  *
  * @param obs - the result face observation.
  * @param inputObs - the input face observations.
@@ -1193,16 +1212,21 @@ function nearestReshapedInput(
   const target = faceGeomKey(obs)
   if (target === undefined) return undefined
   const famDir = keyFamilyDir(target)
-  const area = obs.area
+  const targetSurf = keySurfId(target)
   let best: { key: string; distance: number } | undefined
   for (let j = 0; j < inputKeys.length; j++) {
     const key = inputKeys[j]
     if (key === undefined || excluded.has(key)) continue
     if (keyFamilyDir(key) !== famDir) continue
     const src = inputObs[j]!
-    if (area !== undefined && src.area !== undefined && area > src.area * RESHAPE_AREA_GROWTH) continue
-    const distance = pointDistance(obs.center, src.center)
-    if (distance > RESHAPE_CENTER_TOL) continue
+    const distance = pointDistance(obs.anchor, src.anchor)
+    if (targetSurf !== '?') {
+      // 解析面：surfId（trim 不变签名）精确匹配即认定改型幸存。
+      if (keySurfId(key) !== targetSurf) continue
+    } else {
+      // 非解析面：无签名可依，锚点距离容差兜底。
+      if (distance > RESHAPE_ANCHOR_TOL) continue
+    }
     if (best === undefined || distance < best.distance) best = { key, distance }
   }
   return best

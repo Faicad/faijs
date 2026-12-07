@@ -8,7 +8,7 @@
  * 轮末清空。GeomKey 换成「与内核无关的几何量」作身份。
  *
  * 本文件钉住三件事：
- *   A. 纯函数口径（量化稳定性、方向归一、退化过滤、同键消歧、边方向无关）；
+ *   A. 纯函数口径（量化稳定性、方向归一、surfId trim 不变、同键消歧、边方向无关）；
  *   B. occt：box 的 6 面 / 12 边各自键唯一（键不是退化成同一个）；
  *   C. occt 与 smlib 对同一个 box 给出**同一组键**（跨内核可迁移的前提）。
  *
@@ -52,44 +52,75 @@ async function boxKeys(engineId: string): Promise<KeySets> {
 
 describe('GeomKey: pure rules', () => {
   it('A1 量化吸收 1e-9 级抖动（同一个面两次采集给同一个键）', () => {
-    const a = faceGeomKey({ kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], center: [10, 10, 10], area: 600 })
+    const a = faceGeomKey({ kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], anchor: [10, 10, 10] })
     const b = faceGeomKey({
       kind: 'face',
       surfaceType: 'plane',
       normal: [0, 0, 1.000000001],
-      center: [10.000000001, 9.999999999, 10],
-      area: 600.000001,
+      anchor: [10.000000001, 9.999999999, 10],
     })
     expect(a).toBeDefined()
     expect(b).toBe(a)
   })
 
   it('A2 方向归一：反法向给同一个键（跨内核朝向不保证一致）', () => {
-    const up = faceGeomKey({ kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], center: [0, 0, 5], area: 25 })
-    const down = faceGeomKey({ kind: 'face', surfaceType: 'plane', normal: [0, 0, -1], center: [0, 0, 5], area: 25 })
+    const up = faceGeomKey({ kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], anchor: [0, 0, 5] })
+    const down = faceGeomKey({ kind: 'face', surfaceType: 'plane', normal: [0, 0, -1], anchor: [0, 0, 5] })
     expect(down).toBe(up)
   })
 
-  it('A3 退化面不可命名（area ≤ 1e-9 → undefined）', () => {
-    expect(faceGeomKey({ kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], center: [0, 0, 0], area: 0 })).toBeUndefined()
-    expect(faceGeomKey({ kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], center: [0, 0, 0], area: 1e-10 })).toBeUndefined()
+  it('A3 解析面签名 trim 不变：同平面不同修剪 → 不同键、同 surfId 段', () => {
+    const whole = faceGeomKey({ kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], anchor: [0, 0, 5] })
+    const trimmed = faceGeomKey({ kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], anchor: [3, 4, 5] })
+    expect(whole).toBe('face|planar|0.000,0.000,1.000|0.000,0.000,5.000|pl(5.000)')
+    // 修剪改变锚点（UV 中点随修剪移动）→ 键不同
+    expect(trimmed).toBeDefined()
+    expect(trimmed).not.toBe(whole)
+    // 但解析面（平面偏移）不变 → surfId 段相同（改型幸存匹配的判据）
+    expect(trimmed!.split('|')[4]).toBe('pl(5.000)')
   })
 
-  it('A4 缺质心不可命名', () => {
+  it('A4 缺锚点不可命名', () => {
     expect(faceGeomKey({ kind: 'face', surfaceType: 'plane', normal: [0, 0, 1] })).toBeUndefined()
   })
 
-  it('A5 名字不同、几何相同：cylinder 与 cone 同族（smlib 把柱面叫 cone）', () => {
-    const cyl = faceGeomKey({ kind: 'face', surfaceType: 'cylinder', axis: { origin: [0, 0, 0], direction: [0, 0, 1] }, center: [0, 0, 10], area: 100 })
-    const cone = faceGeomKey({ kind: 'face', surfaceType: 'cone', axis: { origin: [0, 0, 0], direction: [0, 0, 1] }, center: [0, 0, 10], area: 100 })
+  it('A5 cylinder surfId：轴向 + 半径（anchor 到轴的距离）；cone 无签名记 ?', () => {
+    const cyl = faceGeomKey({
+      kind: 'face',
+      surfaceType: 'cylinder',
+      normal: [1, 0, 0],
+      anchor: [2, 0, 10],
+      axis: { origin: [0, 0, 0], direction: [0, 0, 1] },
+    })
     expect(cyl).toBeDefined()
-    expect(cone).toBe(cyl)
+    // radius = anchor 到轴线（origin 精确在轴上）的距离 = 2
+    expect(cyl!.split('|')[4]).toBe('cy(0.000,0.000,1.000,2)')
+    // 修剪（圆柱切短，锚点沿轴移动）→ 键不同、surfId 不变
+    const shorter = faceGeomKey({
+      kind: 'face',
+      surfaceType: 'cylinder',
+      normal: [1, 0, 0],
+      anchor: [2, 0, 25],
+      axis: { origin: [0, 0, 0], direction: [0, 0, 1] },
+    })
+    expect(shorter).not.toBe(cyl)
+    expect(shorter!.split('|')[4]).toBe(cyl!.split('|')[4])
+    // 非解析面（cone 等）无签名 → '?'（不猜）
+    const cone = faceGeomKey({
+      kind: 'face',
+      surfaceType: 'cone',
+      normal: [1, 0, 0],
+      anchor: [2, 0, 10],
+      axis: { origin: [0, 0, 0], direction: [0, 0, 1] },
+    })
+    expect(cone).toBeDefined()
+    expect(cone!.split('|')[4]).toBe('?')
   })
 
-  it('A6 同键消歧：同质心、反法向的两个面（薄壁两面）得到 #0 / #1，不静默取一个', () => {
+  it('A6 同键消歧：同锚点、反法向的两个面（薄壁两面）得到 #0 / #1，不静默取一个', () => {
     const obs = [
-      { kind: 'face' as const, surfaceType: 'plane', normal: [0, 0, 1] as [number, number, number], center: [0, 0, 5] as [number, number, number], area: 25 },
-      { kind: 'face' as const, surfaceType: 'plane', normal: [0, 0, -1] as [number, number, number], center: [0, 0, 5] as [number, number, number], area: 25 },
+      { kind: 'face' as const, surfaceType: 'plane', normal: [0, 0, 1] as [number, number, number], anchor: [0, 0, 5] as [number, number, number] },
+      { kind: 'face' as const, surfaceType: 'plane', normal: [0, 0, -1] as [number, number, number], anchor: [0, 0, 5] as [number, number, number] },
     ]
     const keys = assignFaceGeomKeys(obs)
     expect(keys[0]).toMatch(/#0$/)
@@ -100,8 +131,8 @@ describe('GeomKey: pure rules', () => {
 
   it('A7 唯键不加后缀（消歧只对重名生效）', () => {
     const keys = assignFaceGeomKeys([
-      { kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], center: [0, 0, 1], area: 4 },
-      { kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], center: [0, 0, 2], area: 4 },
+      { kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], anchor: [0, 0, 1] },
+      { kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], anchor: [0, 0, 2] },
     ])
     expect(keys[0]).not.toMatch(/#/)
     expect(keys[1]).not.toMatch(/#/)

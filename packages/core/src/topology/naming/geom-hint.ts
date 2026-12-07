@@ -2,7 +2,9 @@
  * geom-hint.ts — 几何 hint 捕获（§3.1）
  *
  * 两路：
- * - `captureFaceHint(kernel, faceHandle)`：BREP 现场面 → FaceHint（assignRoles 用）。
+ * - `captureFaceHint(kernel, faceHandle)`：BREP 现场面 → FaceHint（TopoRef 的
+ *   语义 hint 打分用；含质心——曲面积分只允许出现在语义面，键路径走
+ *   `geom-key.ts observeFaceGeom`，两者分家）。
  * - `faceRowToHint(row)`：面行/FaceRow → FaceHint（primitive/mesh 命名槽快照用）。
  *
  * hint 字段与 SelectorRuntime 的 FaceRow（surfaceType/area/center/normal）同源

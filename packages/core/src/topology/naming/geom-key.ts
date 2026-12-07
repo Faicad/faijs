@@ -10,30 +10,66 @@
  * 「换个结果就换个名字」，role 表跨 op / 跨轮全 miss。
  *
  * 本模块给面/边算一张**与内核无关**的指纹，作为可跨内核、跨轮复用的身份。
- * 面取「类型 + 归一化方向 + 质心 + 面积」，边取「类型 + 长度 + 三点位」。
+ * 面取「类型族 + 归一化方向 + 锚点 + 解析面签名」，边取「类型 + 长度 + 三点位」。
+ *
+ * ── 键路径禁积分（D1，2026-12-07 轻量化）────────────────────────────────────
+ * 面键的采集（`observeFaceGeom`）**只做便宜求值**（surfaceType / uvBounds /
+ * surfaceNormal / pointOnSurface，µs 级），**禁止** `surfaceCenterOfMass` /
+ * `getSurfaceArea` 这类曲面积分（BRepGProp 高斯求积，~170 µs/面——记账路径
+ * 曾占重布尔 profile 的 71.4%）。语义 hint（质心/面积，TopoRef 的兜底打分用）
+ * 走 `geom-hint.ts captureFaceHint`，与本模块分家。
+ *
+ * ── 键格式 v2（D2）───────────────────────────────────────────────────────────
+ * `face|<family>|<dir>|<anchor>|<surfId>`：
+ * - `anchor` = UV 参数域中点的曲面点（`pointOnSurface`）。不是质心——锚点随
+ *   修剪而动，但解析面签名不随修剪而动（见下），两者分工。
+ * - `surfId` = **trim 不变**的解析面签名：plane → `pl(<offset>)`（offset =
+ *   anchor·n̂，平面到原点的有向距离）；cylinder → `cy(<axisDir>,<radius>)`
+ *   （radius = anchor 到轴线的距离，轴上点由 `captureCylinderFaceAxis` 给出，
+ *   精确在轴上）；其余曲面 / 解析失败 → `?`。修剪（倒角/削边/切短）不改变
+ *   解析面本身，故同一张面被削小后 `surfId` 不变——改型幸存匹配
+ *   （`face-evolution.ts nearestReshapedInput`）据此精确认领，无需面积判据。
+ *   axis-origin **不进键**：UV 中点漂移会使轴上点漂移，origin 非 trim 不变量。
+ * - 面积令牌删除（v1 是 `face|family|dir|center|area`）：面积来自曲面积分，
+ *   键路径禁用；质心令牌换成锚点。
  *
  * ── 量化口径 ─────────────────────────────────────────────────────────────────
- * 质心/点位 3 位小数（1 µm），尺度（面积、长度）3 位有效数字。量化是**初筛**：
+ * 锚点/点位 3 位小数（1 µm），尺度（半径、长度）3 位有效数字。量化是**初筛**：
  * 跨内核的浮点漂移在 1e-9 级，远小于桶宽；万一两个键落在桶边界两侧，由查找侧
  * 的容差匹配兜底。**禁止**把量化当成判等的唯一手段，也**禁止**为了「让两个键
  * 相等」去调粗桶宽（那会把不同的面并成一个）。
  *
  * ── 退化与重名 ───────────────────────────────────────────────────────────────
- * - 面积/长度低于阈值（1e-9）的面/边**不可命名**（返回 undefined）：它们是数值
- *   噪声，不是可引用的几何。
+ * - 锚点/中点取不到（求值失败、非有限值）的面**不可命名**（返回 undefined）：
+ *   不编身份。边长低于阈值（1e-9）的边同理。
  * - 两个观测给出同一个键（对称件两侧同几何、薄壁两面）→ `assign*GeomKeys` 按
- *   质心字典序追加 `#0` / `#1`。**不许静默取第一个**。
+ *   锚点字典序追加 `#0` / `#1`。**不许静默取第一个**。
  *
- * 判据的最终真源是 `docs/plans/2026-12-04-selector-geom-identity.md` §3.2。
+ * 判据的最终真源是 `docs/plans/2026-12-07-naming-accounting-lightweight.md`（D1/D2）。
  */
 
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { BrepHandle } from '../../brep/engine/types'
-import type { EdgeHint, FaceHint } from './types'
-import { captureEdgeHint, captureFaceHint } from './geom-hint'
+import type { AxisHint, EdgeHint } from './types'
+import { captureCylinderFaceAxis, captureEdgeHint } from './geom-hint'
 
-/** 面观测（GeomKey 的输入）。与 `FaceHint` 同源，面积可选（取不到时键里记 `?`）。 */
-export type FaceGeomObs = FaceHint
+/**
+ * 面观测（GeomKey 的输入）——**键路径专用**的轻量形态（D1）。
+ *
+ * 与 `FaceHint`（语义 hint，含质心/面积）分家：本结构只携带键计算所需的便宜
+ * 量——`anchor` 是 UV 参数域中点的曲面点，**不是**质心（质心要曲面积分）。
+ */
+export interface FaceGeomObs {
+  readonly kind: 'face'
+  /** 内核面类型原词（`plane` / `cylinder` / …；取不到时缺省，键族记 `other`）。 */
+  readonly surfaceType?: string
+  /** UV 中点处的外法向（未归一——归一在键计算里做）。 */
+  readonly normal?: [number, number, number]
+  /** UV 参数域中点的曲面点（键的锚点段）。 */
+  readonly anchor?: [number, number, number]
+  /** 圆柱面的轴 hint（cylinder 的 surfId 需要；其余面类型缺省）。 */
+  readonly axis?: AxisHint
+}
 
 /**
  * 边观测（GeomKey 的输入）：`EdgeHint` 加曲线类型与首尾点。
@@ -54,8 +90,6 @@ export interface EdgeGeomObs extends EdgeHint {
 const COORD_DIGITS = 3
 /** 尺度量化有效数字位数。 */
 const SCALE_SIG_DIGITS = 3
-/** 面积下限（mm²）：低于此值的面是数值噪声。 */
-const MIN_AREA = 1e-9
 /** 长度下限（mm）：低于此值的边是数值噪声。 */
 const MIN_LENGTH = 1e-9
 
@@ -125,8 +159,8 @@ function quantPoint(p: readonly number[] | undefined): string | undefined {
  * 面类型 → 跨内核类型族。
  *
  * 不直接用内核原词：smlib 把圆柱侧面报成 `cone`（等半径锥），occt 报 `cylinder`
- * ——同一个几何在两边名字不同。族只分「平面 / 曲面 / 其它」，区分力由方向、质心、
- * 面积承担。（同名不同义的反例见 `smlib-edge-face-adjacency.test.ts` C1。）
+ * ——同一个几何在两边名字不同。族只分「平面 / 曲面 / 其它」，区分力由方向、锚点、
+ * 解析面签名承担。（同名不同义的反例见 `smlib-edge-face-adjacency.test.ts` C1。）
  *
  * @param surfaceType - the kernel's surface-type word (may be missing).
  * @returns the cross-kernel family token.
@@ -140,25 +174,60 @@ function surfaceFamily(surfaceType: string | undefined): string {
 }
 
 /**
- * 面几何指纹。
+ * 面几何指纹（v2）。
  *
- * 形态：`face|<family>|<dir>|<center>|<area>`。缺项记 `?`——缺项越多的键区分力
+ * 形态：`face|<family>|<dir>|<anchor>|<surfId>`。缺项记 `?`——缺项越多的键区分力
  * 越弱，调用方（选择器）可能因此拿到多个候选，这是允许的（显式多解），比编一个
- * 假身份好。
+ * 假身份好。锚点取不到 → 整键 undefined（不编身份）。
  *
- * @param obs - the face observation (surface type / normal / center / area).
- * @returns the geom key, or undefined for a degenerate face (area ≤ 1e-9) or a
- *   missing center.
+ * @param obs - the face observation (surface type / normal / anchor / cylinder axis).
+ * @returns the geom key, or undefined for a missing anchor.
  */
 export function faceGeomKey(obs: FaceGeomObs): string | undefined {
-  const center = quantPoint(obs.center)
-  if (center === undefined) return undefined
-  if (obs.area !== undefined && !(obs.area > MIN_AREA)) return undefined
+  const anchor = quantPoint(obs.anchor)
+  if (anchor === undefined) return undefined
   const dir = normalizeDir(obs.normal) ?? normalizeDir(obs.axis?.direction)
   const family = surfaceFamily(obs.surfaceType)
   const dirTok = dir ? quantPoint(dir) : '?'
-  const areaTok = obs.area === undefined ? '?' : (quantScale(obs.area, SCALE_SIG_DIGITS) ?? '?')
-  return `face|${family}|${dirTok}|${center}|${areaTok}`
+  const surfTok = surfIdToken(obs, dir) ?? '?'
+  return `face|${family}|${dirTok}|${anchor}|${surfTok}`
+}
+
+/**
+ * 解析面签名（trim 不变，D2）：键的第 5 段。
+ *
+ * 签名只含**修剪不改变**的解析面参数——面被削小/切短后签名不变，
+ * `nearestReshapedInput` 据此把改型幸存面精确认领回原 role。
+ * 平面：`pl(<offset>)`，offset = anchor·n̂（有向距离，随方向归一一致）。
+ * 圆柱：`cy(<axisDir>,<radius>)`，radius = anchor 到轴线的距离（轴上点
+ * `captureCylinderFaceAxis.origin` 精确在轴上，anchor−R·n̂ 即轴点）。
+ * 其余曲面 / 解析失败 → undefined（键里记 `?`，不猜）。
+ *
+ * @param obs - the face observation.
+ * @param dir - the normalized direction (key's dir token source), for the plane offset.
+ * @returns the trim-invariant surface signature, or undefined when not derivable.
+ */
+function surfIdToken(obs: FaceGeomObs, dir: [number, number, number] | undefined): string | undefined {
+  if (obs.surfaceType === 'plane') {
+    if (dir === undefined || obs.anchor === undefined) return undefined
+    const offset = obs.anchor[0] * dir[0] + obs.anchor[1] * dir[1] + obs.anchor[2] * dir[2]
+    const tok = quantCoord(offset, COORD_DIGITS)
+    return tok === undefined ? undefined : `pl(${tok})`
+  }
+  if (obs.surfaceType === 'cylinder') {
+    const axisDir = normalizeDir(obs.axis?.direction)
+    if (obs.axis === undefined || axisDir === undefined || obs.anchor === undefined) return undefined
+    // anchor 到轴线的距离 = |(anchor−origin) − ((anchor−origin)·d̂)d̂|
+    const dx = obs.anchor[0] - obs.axis.origin[0]
+    const dy = obs.anchor[1] - obs.axis.origin[1]
+    const dz = obs.anchor[2] - obs.axis.origin[2]
+    const proj = dx * axisDir[0] + dy * axisDir[1] + dz * axisDir[2]
+    const radius = Math.hypot(dx - proj * axisDir[0], dy - proj * axisDir[1], dz - proj * axisDir[2])
+    const dirTok = quantPoint(axisDir)
+    const radiusTok = quantScale(radius, SCALE_SIG_DIGITS)
+    return dirTok === undefined || radiusTok === undefined ? undefined : `cy(${dirTok},${radiusTok})`
+  }
+  return undefined
 }
 
 /**
@@ -203,14 +272,14 @@ function orderedEnds(
 /**
  * 给一组面观测分配几何键，并对同键观测追加消歧后缀。
  *
- * 后缀规则：同一 base 键出现 n > 1 次时，组内按 `center` 字典序排序，依次追加
+ * 后缀规则：同一 base 键出现 n > 1 次时，组内按 `anchor` 字典序排序，依次追加
  * `#0` … `#n-1`；只出现一次的键不加后缀（保持键的可读与稳定）。
  *
  * @param obs - all face observations of one solid, in enumeration order.
  * @returns keys aligned with the input order (undefined for degenerate faces).
  */
 export function assignFaceGeomKeys(obs: readonly FaceGeomObs[]): (string | undefined)[] {
-  return disambiguate(obs.map((o) => faceGeomKey(o)), obs.map((o) => o.center))
+  return disambiguate(obs.map((o) => faceGeomKey(o)), obs.map((o) => o.anchor))
 }
 
 /**
@@ -270,24 +339,34 @@ function comparePoint(a: readonly number[] | undefined, b: readonly number[] | u
 }
 
 /**
- * 采集一个面的几何观测（BREP 现场）。
+ * 采集一个面的几何观测（BREP 现场，键路径专用，D1）。
  *
- * 面积走 L1 `getSurfaceArea`（三个内核都有）；取不到时留 undefined，键里记 `?`。
+ * **只做便宜求值**：surfaceType / uvBounds / surfaceNormal / pointOnSurface 全是
+ * L1 采样（µs 级）；`surfaceCenterOfMass` / `getSurfaceArea` 这类曲面积分
+ * （~170 µs/面）**禁止**出现在这里——语义 hint 走 `captureFaceHint`。
+ * anchor 取 UV 参数域中点的曲面点；圆柱面另采轴 hint（surfId 的
+ * `cy(<dir>,<radius>)` 需要；`captureCylinderFaceAxis` 也全是便宜求值）。
  *
  * @param kernel - the active BREP engine.
  * @param face - the face handle to observe.
  * @returns the face observation.
  */
 export function observeFaceGeom(kernel: BrepEngineApi, face: BrepHandle): FaceGeomObs {
-  const hint = captureFaceHint(kernel, face)
-  let area: number | undefined
-  try {
-    const a = kernel.getSurfaceArea(face)
-    if (Number.isFinite(a) && a > 0) area = a
-  } catch {
-    // 面积拿不到不是错误：键里记 `?`，仍可按类型 + 方向 + 质心区分
+  const surfaceType = kernel.surfaceType(face)
+  const uv = kernel.uvBounds(face)
+  const u = (uv.uMin + uv.uMax) / 2
+  const v = (uv.vMin + uv.vMax) / 2
+  const normal = kernel.surfaceNormal(face, u, v)
+  const anchor = kernel.pointOnSurface(face, u, v)
+  // 圆柱面采轴 hint（surfId 需要）；其余面类型缺省——平面用 anchor+normal 即可。
+  const axis = surfaceType === 'cylinder' ? captureCylinderFaceAxis(kernel, face) : undefined
+  return {
+    kind: 'face',
+    surfaceType,
+    normal: [normal.x, normal.y, normal.z],
+    anchor: [anchor.x, anchor.y, anchor.z],
+    ...(axis ? { axis } : {}),
   }
-  return area === undefined ? hint : { ...hint, area }
 }
 
 /**
