@@ -61,3 +61,31 @@ export function hasNativeHistory(kind: BrepEvolutionKind): boolean {
   const engineId = getBackends().config.brepEngineId
   return engineId != null && (NATIVE_HISTORY_BY_ENGINE[engineId]?.includes(kind) ?? false)
 }
+
+/**
+ * 集合差演化引擎：`*WithHistory` 只返回输入/结果面 hash 的集合差（modified /
+ * generated 恒空），且 `subShapeHashes` 是 `ordinalHash(owner, i)`——hash 跨 op
+ * 必变。它们的「历史」不是权威映射，登记/刷新不得按 hash 差集或 hash 定向。
+ */
+const SET_DIFF_HISTORY_ENGINES: ReadonlySet<string> = new Set(['smlib'])
+
+/**
+ * 当前 BREP 引擎的 `*WithHistory` 是否是**权威映射演化**（静态；引擎身份决定）。
+ *
+ * 与 `hasNativeHistory` 的区别：后者回答「引擎有没有这个函数」（smlib 的集合差
+ * 实现也算有），前者回答「演化能否当权威映射消费」——只有真 BOP 历史（occt
+ * 12 员 / brepkit 3 员）才算。smlib 上按 hash 差集判新面会把**每一个**结果面都
+ * 判成新造、按 hash 定向刷新会全部 miss，这条引擎必须走几何对账
+ * （`registerCutNewFacesByGeom` / `reconcileRoleTableByGeom`，D4）。
+ *
+ * 未知 / 未装配引擎（含测试替身）→ 一律 `false`：拿不到事实按「不是权威」处理。
+ *
+ * @param kind - the evolution kernel function name to test.
+ * @returns true when the engine's evolution is an authoritative face mapping.
+ */
+export function hasAuthoritativeHistory(kind: BrepEvolutionKind): boolean {
+  const engineId = getBackends().config.brepEngineId
+  if (engineId == null) return false
+  if (SET_DIFF_HISTORY_ENGINES.has(engineId)) return false
+  return NATIVE_HISTORY_BY_ENGINE[engineId]?.includes(kind) ?? false
+}

@@ -23,6 +23,9 @@
 import type { BrepHandle, BrepEvolutionData } from './engine/types'
 import type { BrepEngineApi } from './engine/primitives'
 import { getOcctKernel, type ShapeHandle } from '../occt-kernel/occtKernel'
+// D3：cut/intersect 的新面判定分叉——occt/brepkit 的演化是权威 BOP 历史（hash 差集），
+// smlib 是集合差（必须几何对账）。引擎事实读 native-history，不探测实现面。
+import { hasAuthoritativeHistory } from './engine/native-history'
 // 几何键（S4a）：新造面除了 hash 还要落一份与内核无关的身份。依赖方向
 // brep → naming/geom-key → naming/{geom-hint,types} 无环（roles.ts 对本模块只是
 // type-only import），因此这里可以直接用采集器，不必再写一份结构等价实现。
@@ -50,24 +53,36 @@ export function getFaceHashes(kernel: BrepEngineApi, shape: BrepHandle): number[
   return Array.from(kernel.subShapeHashes(shape, 'face', HASH_UPPER_BOUND))
 }
 
+/** `getUnionFaceHashes` 的返回：A∪B 并集 + A/B 两侧列表（D3 hash 透传，调用方拆流不再重复 `subShapeHashes`）。 */
+export interface UnionFaceHashes {
+  /** A∪B 面去重并集（喂 `*WithHistory`）。 */
+  readonly union: number[]
+  /** A 侧面 hash 列表（`splitHashEvolutionByOrigin` 拆流用）。 */
+  readonly hashesA: number[]
+  /** B 侧面 hash 列表（`splitHashEvolutionByOrigin` 拆流用）。 */
+  readonly hashesB: number[]
+}
+
 /**
  * Collect the union of face hashes of two shapes (for WithHistory calls of binary boolean operations).
  *
  * Analysis doc §4.2: fuse/cut/intersect must pass subShapeHashes(A) ∪ subShapeHashes(B)
- * to track both inputs' face evolution.
+ * to track both inputs' face evolution. D3（hash 透传）：并集之外把 A/B 两侧列表
+ * 一并带回——`booleanWithRoleTable` 拆流要用，不必再各调一遍 `subShapeHashes`。
+ *
  * @param kernel - the OCCT kernel.
  * @param shapeA - the first input shape.
  * @param shapeB - the second input shape.
- * @returns the union of the two shapes' face hashes.
+ * @returns the union plus both sides' face hash lists.
  */
 export function getUnionFaceHashes(
   kernel: BrepEngineApi,
   shapeA: BrepHandle,
   shapeB: BrepHandle,
-): number[] {
+): UnionFaceHashes {
   const hashesA = getFaceHashes(kernel, shapeA)
   const hashesB = getFaceHashes(kernel, shapeB)
-  return [...new Set([...hashesA, ...hashesB])]
+  return { union: [...new Set([...hashesA, ...hashesB])], hashesA, hashesB }
 }
 
 /**
@@ -420,6 +435,10 @@ export function shellWithHashEvolution(
  * 实测 0 存活）。新 origin 一律是**本次语句的 StmtId**（Phase 1.6：不再用 LHS
  * 变量名——PartName 会被改名/复用，StmtId 全局唯一）。
  *
+ * D3（2026-12-08）演化驱动登记：新面判定按引擎演化分叉——权威映射引擎
+ * （occt/brepkit，`hasAuthoritativeHistory`）走内容 hash 差集（零几何观测），
+ * 集合差引擎（smlib）保留几何对账；几何键刷新按「触及集」hash 定向，不再全量。
+ *
  * @param kernel  - the OCCT kernel.
  * @param op      - the boolean operation ('fuse' | 'cut' | 'intersect').
  * @param a       - the target shape.
@@ -438,7 +457,8 @@ export function booleanWithRoleTable(
   tableB: ReadonlyMap<unknown, unknown>,
   outStmt: string,
 ): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
-  const inputHashes = getUnionFaceHashes(kernel, a, b)
+  // D3 hash 透传：并集喂内核，A/B 两侧列表留给拆流（不再重复 subShapeHashes）。
+  const { union: inputHashes, hashesA, hashesB } = getUnionFaceHashes(kernel, a, b)
   let evo: BrepEvolutionData
   if (op === 'fuse') evo = kernel.fuseWithHistory(a, b, inputHashes, HASH_UPPER_BOUND)
   else if (op === 'cut') evo = kernel.cutWithHistory(a, b, inputHashes, HASH_UPPER_BOUND)
@@ -447,10 +467,13 @@ export function booleanWithRoleTable(
   const faceEvolution = decodeEvolution(kernel, evo, a, evo.result)
 
   // A/B 拆流 → 各自传播 → 合表（§3.4）
-  const hashesA = getFaceHashes(kernel, a)
-  const hashesB = getFaceHashes(kernel, b)
   const { a: evoA, b: evoB } = splitHashEvolutionByOrigin(evo, hashesA, hashesB)
   const merged = mergeRoleTablesLocal(tableA, evoA, tableB, evoB, outStmt) as Map<unknown, unknown>
+
+  // D3 触及集：本次布尔**改型**的结果面 hash（两侧 modified 值并集）。
+  // 只有这些面的几何键需要重算；未触及面（hash+旧键均仍有效，内容 hash 前提）
+  // 在 refreshRoleGeomKeys 里零观测保留。
+  const touched = collectTouchedHashes(evoA, evoB)
 
   // G 组（2026-10-03，Flapper LHS 语料）：fuse 的接缝面（两半挤出 union 时
   // 共享平面被 BOP 重建的面）既不属于 A 也不属于 B 的血缘，merge 后无 role —
@@ -482,28 +505,69 @@ export function booleanWithRoleTable(
         releaseFaces(kernel, resultFaces)
       }
     }
+  } else if (hasAuthoritativeHistory(op === 'cut' ? 'cutWithHistory' : 'intersectWithHistory')) {
+    // D3（2026-12-08）：occt/brepkit 的 *WithHistory 是权威 BOP 历史——新面判定
+    // 走内容 hash 差集（与 fuse seam 同构、零几何观测），逐面轻量观测成
+    // `gen:<op>:<i>`（量级 = 新面数）；幸存/改型面由既有演化传播权威归因
+    // （splitHashEvolutionByOrigin → mergeRoleTablesLocal），无需几何匹配。
+    // smlib 逼出来的几何对账（registerCutNewFacesByGeom，结果+A+B 三组全量
+    // 观测）在这条路径上既多余又贵，不再运行。
+    const covered = new Set<unknown>()
+    for (const roles of merged.values()) {
+      for (const value of (roles as ReadonlyMap<string, unknown>).values()) {
+        for (const h of roleHashesOf(value)) covered.add(h)
+      }
+    }
+    const resultHashes = getFaceHashes(kernel, evo.result)
+    const genHashes = resultHashes.filter((h) => !covered.has(h))
+    if (genHashes.length > 0) {
+      const resultFaces = grabFaces(kernel, evo.result)
+      try {
+        const genRoles = new Map<string, unknown>()
+        for (let i = 0; i < genHashes.length; i++) {
+          genRoles.set(`gen:${op}:${i}`, generatedRoleValue(kernel, resultFaces, resultHashes, genHashes[i]!))
+        }
+        // 合并而非覆盖：内联调用的上游产物与本步同属一条语句（origin 相同）。
+        mergeOriginRoles(merged, outStmt, genRoles)
+      } finally {
+        releaseFaces(kernel, resultFaces)
+      }
+    }
   } else {
     // cut / intersect 同一盲区（S8）：切削挖出来的内壁、相交新生的交线面，既不属于
     // A 也不属于 B，merge 后无 role → 下游选择器在新面上必然报 `no role lineage`。
-    // 与 fuse 的差别只在**判定手段**：smlib 的 hash 跨 op 必变（`ordinalHash(owner,i)`），
-    // hash 差集在它上面会把每个结果面都当新造，所以这里按几何判：
+    // smlib（集合差演化）上 hash 差集会把**每一个**结果面都判成新造（hash 跨 op
+    // 必变），所以这条引擎按几何判（D4）：
     //   原样幸存（键相同）→ 改型幸存（同族同向、surfId 精确匹配或锚点 ≤10 µm 兜底）→ 新造。
     // 新造面逐面登记成 `gen:<op>:<i>`（与 chamfer/drill 的 gen 族同形）。
     registerCutNewFacesByGeom(kernel, op, a, b, evo.result, merged, outStmt)
   }
 
-  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, merged) }
+  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, merged, touched) }
+}
+
+/** 收集若干演化的「触及集」：全部 modified 输出面 hash（结果侧）并集，D3 hash 定向刷新用。 */
+function collectTouchedHashes(...evolutions: readonly HashEvolution[]): Set<number> {
+  const touched = new Set<number>()
+  for (const evolution of evolutions) {
+    for (const outs of evolution.modified.values()) {
+      for (const h of outs) touched.add(h)
+    }
+  }
+  return touched
 }
 
 /**
- * cut / intersect 的新造面登记（S8）：按**几何**判新造，把没人认领的结果面记成
- * `gen:<op>:<i>`，并把「改型幸存」的同role新键补进原 role。
+ * cut / intersect 的新造面登记（S8；D3 起仅**集合差演化引擎**走这里——smlib）：
+ * 按**几何**判新造，把没人认领的结果面记成 `gen:<op>:<i>`，并把「改型幸存」的
+ * 同role新键补进原 role。occt/brepkit 的 cut/intersect 在 `booleanWithRoleTable`
+ * 里走内容 hash 差集（权威演化），不经过本函数。
  *
- * 为什么不用 hash 差集：smlib 的 `subShapeHashes` 是 `ordinalHash(owner,index)`，跨 op 必变，
- * hash 差集会把每一个结果面都判成新造，于是选择器在幸存面上反而查不到身份。
- * 为什么不能只标新造面、不管幸存面：面被削小后几何键变了，光靠 `refreshRoleGeomKeys`
- * 从 hash 反推（smlib 上 hash 不可信）会补不上，必须在这里按「同族同向 + surfId
- * 精确匹配（解析面）/锚点近（兜底）」把新键挂回原 role。
+ * 为什么不用 hash 差集：smlib 的 `subShapeHashes` 是 `ordinalHash(owner,index)`，
+ * 跨 op 必变，hash 差集会把**每一个**结果面都判成新造，于是选择器在幸存面上
+ * 反而查不到身份。为什么不能只标新造面、不管幸存面：面被削小后几何键变了，光靠
+ * `refreshRoleGeomKeys` 从 hash 反推（smlib 上 hash 不可信）会补不上，必须在这里
+ * 按「同族同向 + surfId 精确匹配（解析面）/锚点近（兜底）」把新键挂回原 role。
  *
  * 就地修改 `table`（由 `mergeRoleTablesLocal` 新建，是自己的副本，不动调用方）。
  *
@@ -793,7 +857,7 @@ export function cutWithHistoryBrep(
   a: BrepHandle,
   b: BrepHandle,
 ): { result: BrepHandle; faceEvolution: FaceEvolution } {
-  const inputHashes = getUnionFaceHashes(kernel, a, b)
+  const inputHashes = getUnionFaceHashes(kernel, a, b).union
   const evo = kernel.cutWithHistory(a, b, inputHashes, HASH_UPPER_BOUND)
   const faceEvolution = decodeEvolution(kernel, evo, a, evo.result)
   return { result: evo.result, faceEvolution }
@@ -811,7 +875,7 @@ export function fuseWithHistoryBrep(
   a: BrepHandle,
   b: BrepHandle,
 ): { result: BrepHandle; faceEvolution: FaceEvolution } {
-  const inputHashes = getUnionFaceHashes(kernel, a, b)
+  const inputHashes = getUnionFaceHashes(kernel, a, b).union
   const evo = kernel.fuseWithHistory(a, b, inputHashes, HASH_UPPER_BOUND)
   const faceEvolution = decodeEvolution(kernel, evo, a, evo.result)
   return { result: evo.result, faceEvolution }
@@ -829,7 +893,7 @@ export function intersectWithHistoryBrep(
   a: BrepHandle,
   b: BrepHandle,
 ): { result: BrepHandle; faceEvolution: FaceEvolution } {
-  const inputHashes = getUnionFaceHashes(kernel, a, b)
+  const inputHashes = getUnionFaceHashes(kernel, a, b).union
   const evo = kernel.intersectWithHistory(a, b, inputHashes, HASH_UPPER_BOUND)
   const faceEvolution = decodeEvolution(kernel, evo, a, evo.result)
   return { result: evo.result, faceEvolution }
@@ -934,13 +998,14 @@ export function directEditWithRoleTable(
       const roleTable = new Map(propagated)
       // 合并而非覆盖：内联调用的上游产物与本步同属一条语句（origin 相同）。
       mergeOriginRoles(roleTable, outPart, genRoles)
-      return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, roleTable) }
+      // D3：`modifiedOutputHashes` 即触及集（本次改型的结果面 hash）。
+      return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, roleTable, modifiedOutputHashes) }
     } finally {
       releaseFaces(kernel, resultFaces)
     }
   }
 
-  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, propagated) }
+  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, propagated, modifiedOutputHashes) }
 }
 
 /**
@@ -1039,7 +1104,8 @@ export function drillBrepWithRoleTable(
       releaseFaces(kernel, resultFaces)
     }
   }
-  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, roleTable) }
+  // D3：触及集 = 本次 cut 改型的结果面 hash（hashEvo.modified 值），hash 定向刷新。
+  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, roleTable, collectTouchedHashes(hashEvo)) }
 }
 
 /**
@@ -1233,45 +1299,88 @@ function nearestReshapedInput(
 }
 
 /**
- * 用结果实体的现场几何**刷新** role 表里的几何键（S4b）。
+ * 用结果实体的现场几何**刷新** role 表里的几何键（S4b；D3 起 hash 定向）。
  *
  * 为什么需要：面演化只推进 hash，`geomKeys` 是输入那一刻的几何——面被削小
- * （倒角/圆角/钻孔）之后旧键在结果里根本不存在，几何键路径（S3）就断在幸存面上。
- * 本函数按「hash → 结果面 → 结果几何键」重算：hash 仍然有效的路径（occt 原生
- * 演化 / 布尔）覆盖率因此到 100%；已被删掉的面随键一起丢，不留在表里。
+ * （倒角/圆角/钻孔）之后旧键在结果里不再存在，几何键路径（S3）断在改型面上。
  *
- * hash 列表原样保留（同轮加速键），只重写 `geomKeys`。
+ * D3 hash 定向（记账路径禁全量观测）：只重算「触及 role」的键——
+ * - **触及 role**（hashes 含 `touched` 中的 hash）：本次 op 改型过的面。只观测
+ *   该 role 自己的 hash 面，从 hash 重建键（hash 派生键是权威），旧键丢弃。
+ * - **未触及 role**（hashes 非空且不含 touched hash）：面未被本次 op 改动，
+ *   occt 内容 hash ↔ 几何+位置一一对应 ⇒ hash 与旧键都仍有效，原样保留，零观测。
+ * - **无 hash role**（降级/几何对账产物）：原样保留——geomKey 在 resolve 端
+ *   自校验（只有结果面真有该键才命中），留着不比删掉差。
  *
- * @param kernel - the BREP kernel.
- * @param result - the post-op solid.
- * @param table - the role table whose hashes are valid for `result`.
- * @returns the table with `geomKeys` refreshed to the result's faces.
+ * 已知角落（如实记录，非断路）：键的 `#k` 消歧后缀依赖**全组面**一起排序，
+ * 子集观测拿不到「组外撞键」的后缀；未触及面的旧后缀在撞键兄弟面消失后也不会
+ * 刷新。两者都只影响 geomKey 兜底命中（同轮 occt 走 hash 精确命中），miss 时
+ * resolve 落 hint 打分兜底。
+ *
+ * @param kernel  - the BREP kernel.
+ * @param result  - the post-op solid.
+ * @param table   - the role table whose hashes are valid for `result`.
+ * @param touched - result-side hashes reshaped by this op (modified values);
+ *                  roles without any touched hash keep their entries verbatim.
+ * @returns the table with touched roles' `geomKeys` refreshed.
  */
 function refreshRoleGeomKeys(
   kernel: BrepEngineApi,
   result: BrepHandle,
   table: ReadonlyMap<unknown, unknown>,
+  touched: ReadonlySet<number>,
 ): ReadonlyMap<unknown, unknown> {
+  // 结果 hash → 面下标（只查 hash 表，零几何观测）。
+  const resultHashes = getFaceHashes(kernel, result)
+  const hashToIndex = new Map<number, number>()
+  for (let i = 0; i < resultHashes.length; i++) hashToIndex.set(resultHashes[i]!, i)
+
+  // 需要观测的面：全部「触及 role」的 hash 面（该 role 未触及的同伴也要——
+  // role 的键列表整表重建，不能只算 touched 那部分）。
+  const wantedIndices = new Set<number>()
+  for (const roles of table.values()) {
+    for (const value of (roles as ReadonlyMap<string, unknown>).values()) {
+      const hashes = roleHashesOf(value)
+      if (hashes.length === 0 || !hashes.some((h) => touched.has(h))) continue
+      for (const h of hashes) {
+        const idx = hashToIndex.get(h)
+        if (idx !== undefined) wantedIndices.add(idx)
+      }
+    }
+  }
+
   const faces = grabFaces(kernel, result)
   try {
-    const hashes = getFaceHashes(kernel, result)
-    const keys = assignFaceGeomKeys(faces.map((f) => observeFaceGeom(kernel, f)))
+    // 只观测触及面（量级 = 本次改型的面数，不再全量）；`#k` 消歧只在这批面内
+    // 进行（组外撞键的角落见函数头注释）。
+    const indices = [...wantedIndices].sort((x, y) => x - y)
+    const keys = assignFaceGeomKeys(indices.map((i) => observeFaceGeom(kernel, faces[i]!)))
     const hashToKey = new Map<number, string>()
-    for (let i = 0; i < hashes.length; i++) {
-      const key = keys[i]
-      if (key !== undefined) hashToKey.set(hashes[i]!, key)
+    for (let j = 0; j < indices.length; j++) {
+      const key = keys[j]
+      if (key !== undefined) hashToKey.set(resultHashes[indices[j]!]!, key)
     }
-    const liveKeys = new Set(keys.filter((k): k is string => k !== undefined))
+
     const out = new Map<unknown, unknown>()
     for (const [origin, roles] of table) {
       const sub = new Map<string, unknown>()
       for (const [role, value] of roles as ReadonlyMap<string, unknown>) {
-        const hashes2 = roleHashesOf(value)
-        const fromHash = hashes2.map((h) => hashToKey.get(h)).filter((k): k is string => k !== undefined)
-        const fromGeom = roleGeomKeysOf(value).filter((k) => liveKeys.has(k))
-        const geomKeys = [...new Set([...fromHash, ...fromGeom])]
-        // 既没 hash 也没几何（空占位 role）→ 丢弃；其余一律保留（hash 可用于回走）。
-        if (hashes2.length > 0 || geomKeys.length > 0) sub.set(role, roleEntry(hashes2, geomKeys))
+        const hashes = roleHashesOf(value)
+        if (hashes.length === 0) {
+          // 无 hash（降级/几何对账产物）：geomKey 自校验，原样保留；空占位丢弃。
+          if (roleGeomKeysOf(value).length > 0) sub.set(role, value)
+          continue
+        }
+        if (!hashes.some((h) => touched.has(h))) {
+          // 未触及：hash + 旧键均仍有效（内容 hash 前提），原样保留，零观测。
+          sub.set(role, value)
+          continue
+        }
+        // 触及：从 hash 重建键（hash 派生键是权威），非匹配旧键丢弃。
+        const geomKeys = hashes
+          .map((h) => hashToKey.get(h))
+          .filter((k): k is string => k !== undefined)
+        sub.set(role, roleEntry(hashes, geomKeys))
       }
       if (sub.size > 0) out.set(origin, sub)
     }

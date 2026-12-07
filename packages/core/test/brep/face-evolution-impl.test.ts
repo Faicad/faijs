@@ -15,6 +15,10 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { createOcctPrimitives } from '../../src/occt-kernel/occt-primitives'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
+// D3：booleanWithRoleTable 的 cut/intersect 分叉读引擎事实（hasAuthoritativeHistory
+// → getBackends）。测试用 L1 内核直调也要配置 backends（声明活动引擎 occt），
+// 否则 backends 未配置即抛错。
+import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import {
   booleanWithRoleTable,
   cutWithHistoryBrep,
@@ -32,6 +36,16 @@ beforeAll(async () => {
   // kernel.surfaceCenterOfMass 时 TypeError——分层漂移，G 组用例自 80003f1
   // 加该调用起红。face-evolution 系列按签名就是 BrepEngineApi 消费者。
   kernel = await createOcctPrimitives()
+  // 配置引擎身份（D3 分叉读 backends.config.brepEngineId；内核仍用上面的 L1 实例）。
+  configureBackends({
+    contractVersion: CONTRACT_VERSION,
+    config: { mode: 'brep', brepEngineId: 'occt' },
+    kernel: { brep: kernel, csg: undefined, sdf: undefined },
+    fonts: undefined,
+    texture: undefined,
+    assets: undefined,
+    events: { emit: () => undefined },
+  } as unknown as Backends)
 }, 120000)
 
 // ─── face-evolution 工具函数测试 ───
@@ -47,9 +61,12 @@ describe('face-evolution utility functions', () => {
   it('getUnionFaceHashes returns union of both shapes hashes', () => {
     const boxA = kernel.makeBoxFromCorners({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 })
     const boxB = kernel.makeBoxFromCorners({ x: 5, y: 5, z: 0 }, { x: 15, y: 15, z: 10 })
-    const union = getUnionFaceHashes(kernel, boxA, boxB)
+    const { union, hashesA, hashesB } = getUnionFaceHashes(kernel, boxA, boxB)
     // 12 = 6 + 6（两个 box 的面 hash 互异）
     expect(union.length).toBe(12)
+    // D3 hash 透传：两侧列表一并带回（拆流用，不再重复 subShapeHashes）。
+    expect(hashesA.length).toBe(6)
+    expect(hashesB.length).toBe(6)
     kernel.release(boxA)
     kernel.release(boxB)
   })
@@ -133,5 +150,40 @@ describe('face-evolution utility functions', () => {
     kernel.release(result)
     kernel.release(boxA)
     kernel.release(boxB)
+  })
+
+  // D3（2026-12-08）：occt 的 cutWithHistory 是权威 BOP 历史——新面（孔壁）按
+  // 内容 hash 差集判定（不再跑几何对账），登记为 `gen:cut:<i>`；几何键刷新按
+  // 触及集 hash 定向。本用例钉住「每个结果面都有血缘 + 新造面落在 gen:cut:*」。
+  it('cut new faces are hash-diffed into gen:cut roles under the statement origin (D3)', () => {
+    const box = kernel.makeBoxFromCorners({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 })
+    const cyl = kernel.makeCylinder(2, 10)
+    const cylMoved = kernel.translate(cyl, 5, 5, 0)
+    kernel.release(cyl)
+    const { result, roleTable } = booleanWithRoleTable(kernel, 'cut', box, cylMoved, new Map(), new Map(), 's10')
+    const roleHashes = (value: unknown): readonly number[] => {
+      if (Array.isArray(value)) return value as readonly number[]
+      return (value as { hashes?: readonly number[] } | null | undefined)?.hashes ?? []
+    }
+    // every result face must carry lineage (survivors via evolution, hole wall via gen:cut)
+    const covered = new Set<unknown>()
+    for (const roles of roleTable.values()) {
+      for (const value of (roles as ReadonlyMap<string, unknown>).values()) {
+        for (const h of roleHashes(value)) covered.add(h)
+      }
+    }
+    const hashes = getFaceHashes(kernel, result)
+    expect(hashes.filter((h) => !covered.has(h))).toEqual([])
+    // the hole wall is born by this cut → gen:cut:<i> under the statement origin
+    const cutRoles = roleTable.get('s10') as ReadonlyMap<string, unknown> | undefined
+    expect(cutRoles).toBeTruthy()
+    expect([...cutRoles!.keys()].some((r) => r.startsWith('gen:cut:'))).toBe(true)
+    // gen:cut 角色带 hash + 几何键（generatedRoleValue，S4a）
+    const genEntry = [...cutRoles!.entries()].find(([r]) => r.startsWith('gen:cut:'))!
+    expect(roleHashes(genEntry[1]).length).toBe(1)
+    expect((genEntry[1] as { geomKeys?: readonly string[] }).geomKeys?.length).toBe(1)
+    kernel.release(result)
+    kernel.release(box)
+    kernel.release(cylMoved)
   })
 })
