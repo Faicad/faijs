@@ -233,7 +233,7 @@ describe('cad.circleArc — 角度基准与参数方向：两引擎给出同一�
   })
 })
 
-const RECT4 = `cad.sketch({ shapes:[{kind:'rect', cx:0, cy:0, w:4, d:4}], constraints:[], plane:'XY' })`
+const RECT4 = `cad.createSketch({ shapes:[{kind:'rect', cx:0, cy:0, w:4, d:4}], constraints:[], plane:'XY' })`
 
 describe('用户症状回归：弧 + 切向直段拼成 wire 后不再"静默空体"', () => {
   // 弧 = circleArc([0,0,10],[0,1,0],10,0,90)；按新契约它的终点是 (0,0,0)、末端切向 −X，

@@ -90,7 +90,7 @@ describe('assembly-single-point: no host-assembly entry points remain', () => {
     expect(createRuntimeCount, 'createRuntime must be exported exactly once').toBe(1)
   })
 
-  it('cad.sketch / cad.fai_drill / cad.text / cad.svgExtrude are available via createRuntime (no manual registration)', () => {
+  it('cad.createSketch / cad.fai_drill / cad.text / cad.svgExtrude are available via createRuntime (no manual registration)', () => {
     // This is a source-level assertion: createApiNamespace is the only place
     // that defines the cad namespace. If someone adds a second assembly point
     // that merges ops into cad, the single-point guarantee is broken.

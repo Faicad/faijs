@@ -4,7 +4,7 @@ import { createRuntime } from '../src/index.js'
 const rt = createRuntime()
 const cad = rt.cad
 
-const p0 = await cad.sketch({
+const p0 = await cad.createSketch({
   contours: [
     {
       segments: [

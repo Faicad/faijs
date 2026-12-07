@@ -1,7 +1,7 @@
 /**
  * GOTCHA 留档（2026-09-28，fcstd-port P2-1 定性，见 docs/analysis/fcstd-sketch-unsupported-geom.md）：
  *
- * `cad.sketch` op 入口的 canonical schema 曾比求解链的真实消费能力**窄**：
+ * `cad.createSketch` op 入口的 canonical schema 曾比求解链的真实消费能力**窄**：
  * - `assertSketchParams` 只要求 geoms 非空数组（op.ts:79）；
  * - `toFreeCadGeoms` 曾对 kind `point` / `ellipse` / `bspline` 直接抛
  *   `E_SKETCHC_UNSUPPORTED_GEOM` —— 但下游 `contour.ts`（bspline 采样、
@@ -20,7 +20,7 @@ import { assertSketchParams } from '../../src/sketch/op.js'
 import { toFreeCadGeoms } from '../../src/sketch/project.js'
 import type { SketchGeom } from '../../src/sketch/canonical.js'
 
-describe('GOTCHA: cad.sketch op entry schema is narrower than the solver chain', () => {
+describe('GOTCHA: cad.createSketch op entry schema is narrower than the solver chain', () => {
   it('E_SKETCHC_NO_GEOMS: empty geoms rejected at assertSketchParams', () => {
     expect(() => assertSketchParams({ geoms: [] })).toThrow(/E_SKETCHC_NO_GEOMS/)
     expect(() => assertSketchParams({})).toThrow(/E_SKETCHC_NO_GEOMS/)

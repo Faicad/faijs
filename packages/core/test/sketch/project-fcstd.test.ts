@@ -145,7 +145,7 @@ describe('fromFreeCadConstraints — unmapped ledger', () => {
     const { constraints, unmapped } = fromFreeCadConstraints(cons, [])
     expect(unmapped).toEqual([])
     // the external geoId rides into canonical verbatim; the emitted
-    // `cad.sketch` carries the resolved fixed polylines as its `external`
+    // `cad.createSketch` carries the resolved fixed polylines as its `external`
     // param and the backend pins them as fixed points (static resolution).
     expect(constraints[0]).toMatchObject({ kind: 'coincident', b: { index: -3 } })
   })

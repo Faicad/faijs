@@ -1,7 +1,7 @@
 /**
  * sketch-builder — 脚本面 `cad.beginSketch()`（P2）。
  *
- * 只做两件事：把 builder 的选项原样带过去，把 `build()` 绑到 **`cad.sketch` 同一条
+ * 只做两件事：把 builder 的选项原样带过去，把 `build()` 绑到 **`cad.createSketch` 同一条
  * op 路径**（`sketch(...)` 是 `defineOp` 包装后的函数，内部走引擎分派、参数归一化、
  * 量纲换算与命名）。因此链式与对象式产物逐字同源，不会出现第二套几何语义。
  *
@@ -121,7 +121,7 @@ function resolveBuilderOptions(
  * @async false
  * @qual ok
  * @name beginSketch
- * @note 草图链入口：返回 builder（非 Shape）；`.build()` 交 `cad.sketch` 同一条 op 路径，终端 `.extrude()` 走 `cad.extrude` 同一条 op。
+ * @note 草图链入口：返回 builder（非 Shape）；`.build()` 交 `cad.createSketch` 同一条 op 路径，终端 `.extrude()` 走 `cad.extrude` 同一条 op。
  * @param optionsOrPlane - 平面名 / 选项对象 / 显式框架（可省）。type:string|SketchBuilderOptions|PlaneFrame required:false
  * @param extra - 追尾的选项对象（仅当首参是平面名时可用）。type:SketchBuilderOptions required:false
  * @returns SketchBuilder 链式 builder（图元 → 约束 → `.build()` / 终端 `.extrude()`）。

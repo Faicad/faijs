@@ -39,7 +39,7 @@ for (const mesh of result.meshes) {
 | 字节无效 / 源码为空 / 执行失败 / 无可见几何 | 返回 `result.error`，`code ∈ { E_CONTAINER, E_SOURCE, E_EXECUTION, E_NO_GEOMETRY }` |
 | 成功 | 返回结构化 `meshes` |
 
-真实 FreeCAD 转换产物会调用 `cad.sketch` 和编辑器扩展 op（`cad.fai_*`、`cad.group`、`cad.text`、…）；viewer 把 sketch + faijs-extra 命名空间合入默认 `cad` binding，并由约束求解器支撑 sketch（见下）。`@faicad/faijs-draw` 已弃用且刻意不合并——`cad.draw` 调用按未知 callee 失败。
+真实 FreeCAD 转换产物会调用 `cad.createSketch` 和编辑器扩展 op（`cad.fai_*`、`cad.group`、`cad.text`、…）；viewer 把 sketch + faijs-extra 命名空间合入默认 `cad` binding，并由约束求解器支撑 sketch（见下）。`@faicad/faijs-draw` 已弃用且刻意不合并——`cad.draw` 调用按未知 callee 失败。
 
 ## 单个 `.fai.js` 脚本
 
@@ -59,14 +59,14 @@ const result = await openFaiSource(source, {
 
 单脚本没有容器 model id，因此 `result.modelId` 为空字符串。未提供 `projectLoader` / `assets` 时脚本必须自包含；相对 import 或读取同目录资源的 `cad.load` 需要宿主提供的解析器。渲染失败使用 `E_SOURCE`（源码为空）、`E_EXECUTION` 和 `E_NO_GEOMETRY`，不会出现 `E_CONTAINER`。
 
-## `cad.sketch` 与约束求解器
+## `cad.createSketch` 与约束求解器
 
-`cad.sketch`（来自 `@faicad/faijs-sketch`）需要单独的 **planegcs** 约束求解器 wasm。获取方式因运行环境而异：
+`cad.createSketch`（来自 `@faicad/faijs-sketch`）需要单独的 **planegcs** 约束求解器 wasm。获取方式因运行环境而异：
 
 - **Node / worker** — 求解器自动从已安装的 `@salusoft89/planegcs` 包加载；不需要 `sketch` 选项。
-- **浏览器** — 自托管 `planegcs.wasm` 并传入 URL：`openFaiZip(bytes, { wasm, sketch: { planegcsUrl: 'https://your-cdn/planegcs.wasm' } })`。不给 URL 则不安装求解器；`cad.sketch` op 以 `E_SKETCHC_NO_SOLVER` 失败，经 `result.error` 上报。
+- **浏览器** — 自托管 `planegcs.wasm` 并传入 URL：`openFaiZip(bytes, { wasm, sketch: { planegcsUrl: 'https://your-cdn/planegcs.wasm' } })`。不给 URL 则不安装求解器；`cad.createSketch` op 以 `E_SKETCHC_NO_SOLVER` 失败，经 `result.error` 上报。
 
-注意：转换产物的 sketch 输入必须符合 sketch op 的契约（`shapes` 或 `geoms`）。产出 `cad.sketch({ contours: [...] })` 的转换器当前不被接受，会以 `E_SKETCHC_NO_GEOMS` 失败——该问题在 faijs 家族跟踪，不属本 viewer 包。
+注意：转换产物的 sketch 输入必须符合 sketch op 的契约（`shapes` 或 `geoms`）。产出 `cad.createSketch({ contours: [...] })` 的转换器当前不被接受，会以 `E_SKETCHC_NO_GEOMS` 失败——该问题在 faijs 家族跟踪，不属本 viewer 包。
 
 ## <a id="dynamic-library-loading"></a>动态库加载
 

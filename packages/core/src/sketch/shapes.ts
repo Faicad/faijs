@@ -1,5 +1,5 @@
 /**
- * shapes — `cad.sketch` 的**语义图元面**（脚本面）。
+ * shapes — `cad.createSketch` 的**语义图元面**（脚本面）。
  *
  * 一条规则：**形状语义只在这里实现一次**。
  * - 正向（求解前）：`expandShapes` 语义图元 → canonical 几何 + 形状自带约束；
@@ -604,7 +604,7 @@ function setShapeField(
  * 只对**已知 kind** 生效；未知 kind 原样返回，由 `expandOne` 报
  * `E_SKETCH_SHAPE_UNKNOWN`（错误归属不变）。
  *
- * @param input - 脚本面给的一条形状（`cad.sketch.shapes[]` 或 builder 攒下的条目）。
+ * @param input - 脚本面给的一条形状（`cad.createSketch.shapes[]` 或 builder 攒下的条目）。
  * @returns 只含主字段的新对象（不修改入参）。
  * @throws SketchShapeError `E_SKETCHC_ALIAS_CONFLICT` / `E_SKETCHC_SHAPE_BAD_PARAM`。
  */
@@ -1937,7 +1937,7 @@ function handleElementOf(shape: SketchShape, shapeTag: string, of: ShapeHandleRe
 /**
  * 把一批约束里的句柄引用解析成 canonical {@link Ref}（字符串 tag 原样通过）。
  *
- * @param constraints - 调用方给的约束（`cad.sketch({ constraints })`）。
+ * @param constraints - 调用方给的约束（`cad.createSketch({ constraints })`）。
  * @param shapes - 同一批归一后的语义图元（只按显式 `tag` 建索引）。
  * @returns 新数组：含引用的条目换成解析结果，其余条目原样。
  * @throws SketchShapeError 引用指向不存在的形状 / 越界手柄 / 点手柄当元素用。

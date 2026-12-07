@@ -47,7 +47,7 @@ beforeEach(() => {
 
 const R = 6
 const AREA = Math.PI * R * R
-const SEC = `cad.sketch({ plane: 'XY', shapes: [{ kind: 'circle', r: ${R}, cx: 0, cy: 0, tag: 's' }], constraints: [] })`
+const SEC = `cad.createSketch({ plane: 'XY', shapes: [{ kind: 'circle', r: ${R}, cx: 0, cy: 0, tag: 's' }], constraints: [] })`
 
 function ports(): HostPorts {
   return { events: { emit: () => {} } } as HostPorts

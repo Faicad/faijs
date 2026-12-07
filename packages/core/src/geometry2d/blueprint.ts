@@ -52,7 +52,7 @@ export function isOnCurve(c: Curve2dObj, pt: readonly [number, number], tol = 1e
 
 /**
  * A planar 2D profile = an ordered sequence of 2D curves.
- * Shared base for `cad.profile`, drawn contours and (solved) `cad.sketch` outputs
+ * Shared base for `cad.profile`, drawn contours and (solved) `cad.createSketch` outputs
  * on their way to `sketchOnPlane`/`sketchOnFace`.
  */
 export class Blueprint {

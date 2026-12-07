@@ -28,7 +28,7 @@ function check(code: string) {
 }
 
 describe('P3 check 期实例计数', () => {
-  it('P3-1 对象式 sketch：rect×1、circle×4（grid 2×2）', () => {
+  it('P3-1 对象式旧名 cad.sketch（兼容别名）计数不回退：rect×1、circle×4（grid 2×2）', () => {
     const result = check(
       [
         'let sk = cad.sketch({',
@@ -48,10 +48,33 @@ describe('P3 check 期实例计数', () => {
     expect(result.warnings.join('\n')).not.toContain('W_PATTERN_COUNT_DYNAMIC')
   })
 
+  it('P3-1b 规范名 cad.createSketch 与旧名 cad.sketch 计数逐字一致（S5 改名收口）', () => {
+    const body = (callee: string) =>
+      [
+        `let sk = cad.${callee}({`,
+        '  shapes: [',
+        "    { kind: 'rect', w: 60, d: 40 },",
+        "    { kind: 'circle', r: 3, pattern: { mode: 'grid', x: { count: 2, spacing: 16 }, y: { count: 2, spacing: 16 } } },",
+        '  ],',
+        '})',
+        'sk.keep()',
+      ].join('\n')
+    // 改名前 planInstances 只认 callee === 'sketch'，规范名语句在 check 期不计数
+    // （lang/plan-instances.ts 白名单漏掉 createSketch）——本用例钉住双名一致。
+    const viaNew = check(body('createSketch'))
+    const viaOld = check(body('sketch'))
+    expect(viaNew.ok).toBe(true)
+    expect(viaNew.instances).toEqual(viaOld.instances)
+    expect(viaNew.instances).toEqual([
+      { shapeId: 's1', kind: 'rect', count: 1 },
+      { shapeId: 's1', kind: 'circle', count: 4 },
+    ])
+  })
+
   it('P3-2 overrides 跳过（列表形态）：跳过 1 个 → 3', () => {
     const result = check(
       [
-        'let sk = cad.sketch({',
+        'let sk = cad.createSketch({',
         '  shapes: [',
         "    { kind: 'circle', r: 3, pattern: { mode: 'grid', x: { count: 2, spacing: 16 }, y: { count: 2, spacing: 16 } },",
         '      overrides: [{ index: 1, skip: true }] },',
@@ -67,7 +90,7 @@ describe('P3 check 期实例计数', () => {
     const result = check(
       [
         'let count = 4',
-        'let sk = cad.sketch({',
+        'let sk = cad.createSketch({',
         "  shapes: [{ kind: 'circle', r: 3, pattern: { mode: 'linear', count: count, spacing: 20 } }],",
         '})',
         'sk.keep()',
@@ -85,7 +108,7 @@ describe('P3 check 期实例计数', () => {
     const result = check(
       [
         "let s = { kind: 'circle', r: 3 }",
-        'let sk = cad.sketch({ shapes: [s] })',
+        'let sk = cad.createSketch({ shapes: [s] })',
         'sk.keep()',
       ].join('\n'),
     )
@@ -97,7 +120,7 @@ describe('P3 check 期实例计数', () => {
   it('sites 位置表：长度即实例数（3 个点 → 3）', () => {
     const result = check(
       [
-        'let sk = cad.sketch({',
+        'let sk = cad.createSketch({',
         "  shapes: [{ kind: 'circle', r: 2, sites: [[0, 0], [10, 0], [0, 10]] }],",
         '})',
         'sk.keep()',

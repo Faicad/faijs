@@ -139,11 +139,11 @@ w0.keep()
   })
 
   it.each([
-    ['ellipse', "cad.sketch({ shapes:[{kind:'ellipse', rx:8, ry:5}], constraints:[], plane:'XY' })"],
-    ['roundedRect', "cad.sketch({ shapes:[{kind:'roundedRect', w:10, d:8, r:2}], constraints:[], plane:'XY' })"],
-    ['polygon', "cad.sketch({ shapes:[{kind:'polygon', n:6, r:8}], constraints:[], plane:'XY' })"],
-    ['slot', "cad.sketch({ shapes:[{kind:'slot', w:10, d:4}], constraints:[], plane:'XY' })"],
-    ['trapezoid', "cad.sketch({ shapes:[{kind:'trapezoid', w:12, h:8, a1:80 * DEGREE, a2:80 * DEGREE}], constraints:[], plane:'XY' })"],
+    ['ellipse', "cad.createSketch({ shapes:[{kind:'ellipse', rx:8, ry:5}], constraints:[], plane:'XY' })"],
+    ['roundedRect', "cad.createSketch({ shapes:[{kind:'roundedRect', w:10, d:8, r:2}], constraints:[], plane:'XY' })"],
+    ['polygon', "cad.createSketch({ shapes:[{kind:'polygon', n:6, r:8}], constraints:[], plane:'XY' })"],
+    ['slot', "cad.createSketch({ shapes:[{kind:'slot', w:10, d:4}], constraints:[], plane:'XY' })"],
+    ['trapezoid', "cad.createSketch({ shapes:[{kind:'trapezoid', w:12, h:8, a1:80 * DEGREE, a2:80 * DEGREE}], constraints:[], plane:'XY' })"],
   ])('全图元构面复现：%s 的 sketch 必须成面（worker-sim 全图元段）', async (label, line) => {
     __resetEngineRegistriesForTests()
     await registerSmlibBrepEngine()
@@ -240,7 +240,7 @@ w0.keep()
     // `unsupported('sweep')` + op 声明 engines:['occt']。内核其实一直有
     // SmApiCreateSweepAlongPlanarPath，只是没在 facade 导出；补导出 + 重编两套 wasm
     // 后三引擎同实现，用例改为正向（4×4 截面沿 +Z 扫 25 → 400）。
-    const SCRIPT_SWEEP = `let s = cad.sketch({ shapes:[{kind:'rect', cx:0, cy:0, w:4, d:4}], constraints:[], plane:'XY' })
+    const SCRIPT_SWEEP = `let s = cad.createSketch({ shapes:[{kind:'rect', cx:0, cy:0, w:4, d:4}], constraints:[], plane:'XY' })
 let w = cad.wire([[0,0,0],[0,0,25]])
 let p = cad.sweep(s, w)
 let v = cad.volume(p)

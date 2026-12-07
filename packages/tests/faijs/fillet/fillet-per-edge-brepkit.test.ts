@@ -22,7 +22,7 @@ import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import { createEditorRuntime } from '../_support/editor-runtime'
 
 const SKETCH_EXTRUDE = `
-  const sk0 = cad.sketch({ shapes:[{kind:'rect', cx:0, cy:0, w:26, d:34}], constraints:[], plane:'XZ' })
+  const sk0 = cad.createSketch({ shapes:[{kind:'rect', cx:0, cy:0, w:26, d:34}], constraints:[], plane:'XZ' })
   const part0 = cad.extrude(sk0, { length:10, normal:[0,-1,0] })
 `
 

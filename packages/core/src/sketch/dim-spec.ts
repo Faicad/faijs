@@ -1,5 +1,5 @@
 /**
- * dim-spec — recursive {@link DimSpec} for `cad.sketch` unit-aware codegen.
+ * dim-spec — recursive {@link DimSpec} for `cad.createSketch` unit-aware codegen.
  *
  * Every numeric field is explicitly declared:
  * - Length fields → `dim: 'length'`
@@ -200,7 +200,7 @@ const planeSpec: DimSpec = {
 // ── public API ────────────────────────────────────────────────────────────
 
 /**
- * DimSpec for the `shapes[]` array of `cad.sketch`.
+ * DimSpec for the `shapes[]` array of `cad.createSketch`.
  * @returns a `tagged`-by-`kind` array spec; length fields → `dim:'length'`,
  *          angle fields → `dim:'angle'`, pure numbers → `plain`.
  */
@@ -209,7 +209,7 @@ export function shapesDimSpec(): DimSpec {
 }
 
 /**
- * DimSpec for the `constraints[]` array of `cad.sketch`.
+ * DimSpec for the `constraints[]` array of `cad.createSketch`.
  * @returns a `tagged`-by-`kind` array spec; length-valued constraints → `dim:'length'`,
  *          angle-valued constraints → `dim:'angle'`, pure numbers → `plain`.
  */
@@ -246,7 +246,7 @@ export function contoursDimSpec(): DimSpec {
 }
 
 /**
- * DimSpec for the top-level options object of `cad.sketch({ shapes, geoms, constraints, plane, ... })`.
+ * DimSpec for the top-level options object of `cad.createSketch({ shapes, geoms, constraints, plane, ... })`.
  * @returns an `object` spec covering `shapes`/`geoms`/`constraints`/`plane` fields.
  */
 export function sketchDimSpec(): DimSpec {

@@ -188,7 +188,7 @@ export function toContourBlueprints(contours: unknown): Blueprint[] {
  *   会让内核产出回灌时被换算两次。
  *
  * 只认段环数据形态（`{segments:[…]}`）；已绘制轮廓（`Blueprint`）是纯几何，
- * 无数值参数，原样放过。就地修改入参数组——与 `cad.sketch` 的
+ * 无数值参数，原样放过。就地修改入参数组——与 `cad.createSketch` 的
  * `anglesToRadians` 同理：params 每次执行新建，宿主不持有。
  *
  * @param contours - `params.contours` 原值（`ProfileLoop[]` | `Blueprint` | `Blueprint[]`）。

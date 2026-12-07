@@ -2,7 +2,7 @@
  * extrude 首实体语句命名登记（D13, 2026-10-15）
  *
  * 回归语义（对应 weapp/web「草图拉伸产物无法倒角/选面」根因）：
- * - `cad.sketch + cad.extrude` 且 extrude 是该 execute 的**首个实体语句**时，
+ * - `cad.createSketch + cad.extrude` 且 extrude 是该 execute 的**首个实体语句**时，
  *   实体的 brepkit 0 基句柄可能恰为 0。登记段必须用 `!== undefined` 判定
  *   存在性（禁止真值判断——真值判断会把合法句柄 0 当 falsy 跳过登记，
  *   下游 fillet/chamfer 的 edgeRef 报 nameless shape）。
@@ -23,13 +23,13 @@ beforeAll(async () => {
 }, 120000)
 
 const SKETCH_EXTRUDE_FIRST_STMT = `
-  let sk0 = cad.sketch({ plane: 'XZ', shapes: [{ kind: 'rect', w: 100, d: 60, tag: 'g0' }], constraints: [] })
+  let sk0 = cad.createSketch({ plane: 'XZ', shapes: [{ kind: 'rect', w: 100, d: 60, tag: 'g0' }], constraints: [] })
   let part0 = cad.extrude(sk0, { length: 10, normal: [0, -1, 0] })
 `
 
 const BOX_THEN_SKETCH_EXTRUDE = `
   let partA = cad.box(20, 20, 20, { centered: true })
-  let sk0 = cad.sketch({ plane: 'XZ', shapes: [{ kind: 'rect', w: 8, d: 8, tag: 'g0' }], constraints: [] })
+  let sk0 = cad.createSketch({ plane: 'XZ', shapes: [{ kind: 'rect', w: 8, d: 8, tag: 'g0' }], constraints: [] })
   let part0 = cad.extrude(sk0, { length: 10, normal: [0, -1, 0] })
 `
 

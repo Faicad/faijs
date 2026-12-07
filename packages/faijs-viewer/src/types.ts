@@ -20,10 +20,10 @@ export interface FaiZipViewerWasmOptions {
 }
 
 /**
- * Options for the `cad.sketch` constraint solver that real FreeCAD-converted
+ * Options for the `cad.createSketch` constraint solver that real FreeCAD-converted
  * `.fai.zip` models require.
  *
- * The sketch op is built into core (`cad.sketch`, folded in by the 2026-10-13
+ * The sketch op is built into core (`cad.createSketch`, folded in by the 2026-10-13
  * merge) and needs the planegcs constraint solver. In a Node runner the solver auto-loads its
  * wasm from the installed `@salusoft89/planegcs` package; a browser host must
  * self-host the `planegcs.wasm` binary and supply its URL here. When running in
@@ -89,7 +89,7 @@ export interface OpenFaiZipOptions {
   /** Execution timeout in milliseconds. Omitted = engine default. */
   executionTimeoutMs?: number
   /**
-   * Optional constraint-solver config for models that use `cad.sketch`.
+   * Optional constraint-solver config for models that use `cad.createSketch`.
    * Node auto-loads the solver; a browser host passes
    * `planegcsUrl` to self-host the `planegcs.wasm` binary.
    */

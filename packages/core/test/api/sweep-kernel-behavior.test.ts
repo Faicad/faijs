@@ -71,7 +71,7 @@ const ARC_LEN = (Math.PI / 2) * 10
 
 /** 圆截面：XY 平面、法向 +Z、中心在原点（= 下面所有脊柱的起点）。 */
 const SEC =
-  `cad.sketch({ plane: 'XY', shapes: [{ kind: 'circle', r: ${R_SECTION}, cx: 0, cy: 0, tag: 's' }], constraints: [] })`
+  `cad.createSketch({ plane: 'XY', shapes: [{ kind: 'circle', r: ${R_SECTION}, cx: 0, cy: 0, tag: 's' }], constraints: [] })`
 
 const n = (v: number): string => (Math.abs(v) < 1e-12 ? '0' : v.toFixed(7))
 
@@ -220,7 +220,7 @@ describe('K1 内核能力：G1 连续脊柱，所有入口都精确（OCCT 对�
   it('K1e. 带孔 face 内核原生接受（内腔不丢）—— 交叉引用 sweep-hollow-pipe F1', async () => {
     await useOcct()
     const ring =
-      `cad.sketch({ plane: 'XY', shapes: [` +
+      `cad.createSketch({ plane: 'XY', shapes: [` +
       `{ kind: 'circle', r: 8, cx: 0, cy: 0, tag: 'o' },` +
       `{ kind: 'circle', r: 4, cx: 0, cy: 0, tag: 'i', mode: 's' }], constraints: [] })`
     const code =

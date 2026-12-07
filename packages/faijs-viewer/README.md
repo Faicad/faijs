@@ -39,7 +39,7 @@ Three outcomes:
 | invalid bytes / empty source / execution failure / no visible geometry | returns `result.error`, `code ∈ { E_CONTAINER, E_SOURCE, E_EXECUTION, E_NO_GEOMETRY }` |
 | success | returns structured `meshes` |
 
-Real FreeCAD-converted containers call `cad.sketch` and the editor-extension ops (`cad.fai_*`, `cad.group`, `cad.text`, …); the viewer merges the sketch + faijs-extra namespaces into the default `cad` binding and backs sketch with a constraint solver (see below). `@faicad/faijs-draw` is deprecated and deliberately not merged — a `cad.draw` call fails as an unknown callee.
+Real FreeCAD-converted containers call `cad.createSketch` and the editor-extension ops (`cad.fai_*`, `cad.group`, `cad.text`, …); the viewer merges the sketch + faijs-extra namespaces into the default `cad` binding and backs sketch with a constraint solver (see below). `@faicad/faijs-draw` is deprecated and deliberately not merged — a `cad.draw` call fails as an unknown callee.
 
 ## Single `.fai.js` scripts
 
@@ -59,14 +59,14 @@ const result = await openFaiSource(source, {
 
 `result.modelId` is empty because a single script has no container model id. Without `projectLoader` / `assets`, the script must be self-contained; a relative import or a `cad.load` of a sibling file needs the host-supplied resolver. Render failures use `E_SOURCE` (empty source), `E_EXECUTION` and `E_NO_GEOMETRY`; `E_CONTAINER` never occurs.
 
-## `cad.sketch` and the constraint solver
+## `cad.createSketch` and the constraint solver
 
-`cad.sketch` (from `@faicad/faijs-sketch`) requires a separate **planegcs** constraint-solver wasm. How it is sourced differs by runner:
+`cad.createSketch` (from `@faicad/faijs-sketch`) requires a separate **planegcs** constraint-solver wasm. How it is sourced differs by runner:
 
 - **Node / worker** — the solver auto-loads from the installed `@salusoft89/planegcs` package; no `sketch` option is needed.
-- **Browser** — self-host `planegcs.wasm` and pass its URL: `openFaiZip(bytes, { wasm, sketch: { planegcsUrl: 'https://your-cdn/planegcs.wasm' } })`. Without a URL the solver is not installed; a `cad.sketch` op fails with `E_SKETCHC_NO_SOLVER`, reported through `result.error`.
+- **Browser** — self-host `planegcs.wasm` and pass its URL: `openFaiZip(bytes, { wasm, sketch: { planegcsUrl: 'https://your-cdn/planegcs.wasm' } })`. Without a URL the solver is not installed; a `cad.createSketch` op fails with `E_SKETCHC_NO_SOLVER`, reported through `result.error`.
 
-Note: the converted sketch input must follow the sketch op's contract (`shapes` or `geoms`). A converter that emits `cad.sketch({ contours: [...] })` is not currently accepted and fails with `E_SKETCHC_NO_GEOMS` — tracked in the faijs family, not this viewer package.
+Note: the converted sketch input must follow the sketch op's contract (`shapes` or `geoms`). A converter that emits `cad.createSketch({ contours: [...] })` is not currently accepted and fails with `E_SKETCHC_NO_GEOMS` — tracked in the faijs family, not this viewer package.
 
 ## Dynamic library loading
 

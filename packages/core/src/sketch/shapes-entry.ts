@@ -3,14 +3,14 @@
  * the sketch shape model.
  *
  * Everything here is plain TS over 2D points: no kernel, no solver, no wasm
- * loader, and — crucially — **no** `op.js` (the `cad.sketch` execution chain,
+ * loader, and — crucially — **no** `op.js` (the `cad.createSketch` execution chain,
  * whose static closure reaches `api/sketch-on-plane.js` → `brep-ops.js` →
  * `occt-kernel/occtKernel.js` → `occt-wasm`).
  *
  * Hosts that only need to *build / preview / emit* sketch shapes (e.g. the
  * weapp main thread) import this entry instead of `@faicad/faijs/sketch`,
  * which statically re-exports `createPlanegcsSolver` (→ `@salusoft89/planegcs`)
- * and the cad.sketch op chain.
+ * and the cad.createSketch op chain.
  *
  * Constraint: nothing in this module's dependency graph may be
  * platform-specific. `shapes.js` imports only types, `bspline.js` imports

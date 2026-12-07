@@ -47,7 +47,7 @@ export type DimDecl = DimName | 'plain'
  *
  * Serialization (`lang/codegen`'s `UnitSerializeOptions.spec`) uses it to
  * describe the dimension of the numbers inside nested arrays/objects — e.g.
- * `cad.sketch`'s `shapes[]` / `constraints[]`, where each element's fields
+ * `cad.createSketch`'s `shapes[]` / `constraints[]`, where each element's fields
  * carry different dimensions and are selected by a `kind` discriminator.
  *
  * - `dim`    — a number of this dimension is emitted as `n * UNIT`;

@@ -16,7 +16,7 @@
  *   1. core cad.* ops (defineOp call sites in packages/core/src/api/*.ts and
  *      packages/core/src/extra/ops/*.ts — the editor ops merged into core on
  *      2026-10-13)
- *   2. cad.sketch (packages/core/src/sketch/op.ts)
+ *   2. cad.createSketch (packages/core/src/sketch/op.ts)
  *   3. editor ops (packages/core/src/extra)
  *   4. Shape instance methods (ShapeAppearanceMethods / ShapeMetaMethods)
  *   5. domain library exports (sheetmetal / gears / fasteners index.ts)

@@ -2,7 +2,7 @@
  * sketch dim-spec 与单位常量直呼单元测试——历史 L1 缺口补账：
  * `shapesDimSpec` / `constraintsDimSpec` / `contoursDimSpec` / `LENGTH`。
  *
- * dim-spec 是 `cad.sketch` 参数表的维度描述（doc-sync 类型等价 / 参数维度检查的
+ * dim-spec 是 `cad.createSketch` 参数表的维度描述（doc-sync 类型等价 / 参数维度检查的
  * 真源）：length 字段 → LENGTH、angle 字段 → 角度、纯数字 → plain。
  */
 import { describe, expect, it } from 'vitest'

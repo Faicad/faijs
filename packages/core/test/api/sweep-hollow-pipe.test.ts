@@ -64,13 +64,13 @@ function volumeOf(s: Shape): number {
   return getBrepApi().getVolume(brepOf(s) as never)
 }
 
-/** 实心圆面 sketch 脚本（cad.sketch 的 circle shape）。 */
+/** 实心圆面 sketch 脚本（cad.createSketch 的 circle shape）。 */
 const discFace = (r: number, tag: string): string =>
-  `cad.sketch({ plane: 'XY', shapes: [{ kind: 'circle', r: ${r}, cx: 0, cy: 0, tag: '${tag}' }], constraints: [] })`
+  `cad.createSketch({ plane: 'XY', shapes: [{ kind: 'circle', r: ${r}, cx: 0, cy: 0, tag: '${tag}' }], constraints: [] })`
 
 /** 带孔圆面 sketch 脚本（外圆 + mode:'s' 内圆）。 */
 const annulusFace = (rOut: number, rIn: number, tag: string): string =>
-  `cad.sketch({ plane: 'XY', shapes: [` +
+  `cad.createSketch({ plane: 'XY', shapes: [` +
   `{ kind: 'circle', r: ${rOut}, cx: 0, cy: 0, tag: '${tag}o' },` +
   `{ kind: 'circle', r: ${rIn}, cx: 0, cy: 0, tag: '${tag}i', mode: 's' }], constraints: [] })`
 
@@ -461,7 +461,7 @@ describe('脚本自定义函数能力（P2 澄清）', () => {
     const s = await shapeOf(
       'brep',
       `function ring(rOut, rIn, tag) {\n` +
-        `  return cad.sketch({ plane: 'XY', shapes: [\n` +
+        `  return cad.createSketch({ plane: 'XY', shapes: [\n` +
         `    { kind: 'circle', r: rOut, cx: 0, cy: 0, tag: tag },\n` +
         `    { kind: 'circle', r: rIn, cx: 0, cy: 0, tag: tag + 'b', mode: 's' }\n` +
         `  ], constraints: [] })\n` +

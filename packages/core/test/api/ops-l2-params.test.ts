@@ -128,7 +128,7 @@ describe('extrude backwardLength（双向拉伸，brep 路径）', () => {
     await setBackend('brep')
     const runtime = createRuntime({ events: { emit: () => undefined } } as never, 'auto')
     const res = await runtime.execute(
-      "let sk0 = cad.sketch({ plane: 'XY', shapes: [{ kind: 'rect', w: 20, d: 10, tag: 'g0' }], constraints: [] })",
+      "let sk0 = cad.createSketch({ plane: 'XY', shapes: [{ kind: 'rect', w: 20, d: 10, tag: 'g0' }], constraints: [] })",
     )
     expect(res.failedAt).toBeUndefined()
     const sk0 = res.outputs.get('sk0' as never) as Shape

@@ -1619,7 +1619,7 @@ export interface OpDimDecl {
   retDim?: DimName
   /** D11 slot-map（positional→object 装箱表）；位置形态校验用。 */
   slotMap?: { keys: string[]; vec3Keys?: string[]; shapeArity?: number }
-  /** D8+: 递归 DimSpec（结构化参数，如 cad.sketch 的 shapes[]/constraints[]）。 */
+  /** D8+: 递归 DimSpec（结构化参数，如 cad.createSketch 的 shapes[]/constraints[]）。 */
   spec?: DimSpec
   /** D8+: 量纲校验模式：'error'（缺省，阻断）或 'warn'（警告不阻断）。 */
   dimCheck?: 'error' | 'warn'
@@ -2162,7 +2162,7 @@ function checkOpCallDims(call: ASTNode, calleeKey: string, ctx: ValueParseCtx): 
     ctx.dimErrors = ctx.dimWarnings
   }
   try {
-    // D8+: recursive spec check (e.g. cad.sketch's shapes[]/constraints[])
+    // D8+: recursive spec check (e.g. cad.createSketch's shapes[]/constraints[])
     if (decl.spec) {
       for (const arg of args) {
         if (arg?.type === 'ObjectExpression') {

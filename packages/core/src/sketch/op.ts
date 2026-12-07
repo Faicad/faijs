@@ -25,16 +25,11 @@ import { sketchDimSpec } from './dim-spec.js'
 import type { SketchSolver, ExternalFixedSeg } from './solver.js'
 import { setSketchSolverInitFn, initSketchSolver } from './solver-loader.js'
 
-/** The op's canonical name, `cad.createSketch`. */
-export const SKETCH_OP_NAME = 'createSketch' as const
-
-/**
- * Legacy script-face keys for the same callable body (registered in
- * `api/api-namespace.ts`). Kept as data so doc generators can filter them by
- * name — an alias shares the function object, hence its metadata, so it cannot
- * be marked deprecated on the meta alone.
- */
-export const SKETCH_OP_ALIASES = ['sketch'] as const
+// The op's canonical name + legacy aliases live in `op-names.ts` (a leaf
+// module) so the check path can import them without pulling this execution
+// chain; re-exported here for the existing importers.
+export { SKETCH_OP_NAME, SKETCH_OP_ALIASES } from './op-names.js'
+import { SKETCH_OP_NAME } from './op-names.js'
 
 // ── degree → radian boundary (unit-system D8) ─────────────────────────────
 // The script face declares every angle field `dim: 'angle'` whose base unit is
@@ -167,7 +162,7 @@ export function setSketchWarningSink(sink: ((w: SketchWarning) => void) | null):
   warningSink = sink ?? undefined
 }
 
-/** `cad.sketch` parameters. */
+/** `cad.createSketch` parameters. */
 export interface SketchParams {
   /**
    * 语义图元清单（**与 `geoms` 二选一**）：矩形/圆/圆角矩形/椭圆/正多边形/长圆槽/梯形
@@ -198,7 +193,7 @@ export interface SketchParams {
 }
 
 /**
- * Validate `cad.sketch` parameters: **exactly one** of `shapes` / `geoms` must be a
+ * Validate `cad.createSketch` parameters: **exactly one** of `shapes` / `geoms` must be a
  * non-empty array, `constraints` (when present) an array, `plane` a named plane or
  * an explicit frame.
  *

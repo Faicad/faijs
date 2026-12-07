@@ -11,7 +11,7 @@
  * 不再由本生成器产出，故不再在此断言。
  *
  * 覆盖：
- *   1. 两份参考（brepkit / occt）均含必需章节：cad.sketch、Editor 扩展 ops、
+ *   1. 两份参考（brepkit / occt）均含必需章节：cad.createSketch、Editor 扩展 ops、
  *      Shape 实例方法（含 setColor）、@faicad/sheetmetal 库。
  *   2. bucket 过滤：brepkit 参考不含 `[OCCT only]` op，occt 参考不含 `[brepkit only]` op。
  *   3. 内容守卫：无 `{{`；无 `cad.edgeRef(` / `cad.faceRef(` 调用形态。

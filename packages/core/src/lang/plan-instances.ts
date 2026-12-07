@@ -14,7 +14,7 @@
  * 不报更贵（会与图纸悄悄对齐）。
  *
  * 只看两类语句（白名单，其余一律不看）：
- * 1. 对象式 `cad.sketch({ shapes: [...] })`；
+ * 1. 对象式 `cad.createSketch({ shapes: [...] })`（旧名 `cad.sketch` 是别名，同样计数）；
  * 2. 链式 builder 成员调用（`sk.rect({...})`，见 P2 `cad.beginSketch`）——按 `receiver`
  *    归并到同一个 builder，条目顺序 = 语句顺序。
  */
@@ -25,6 +25,10 @@ import type { HostArg } from './host-arg'
 import { isHostRef } from './host-arg'
 import { staticArgsOf } from './static-args'
 import { shapeFromArgs } from '../sketch/shapes'
+import { SKETCH_OP_NAME, SKETCH_OP_ALIASES } from '../sketch/op-names'
+
+/** 对象式草图语句的 callee 白名单：规范名 + 旧名别名（同一可调用体，见 `sketch/op-names.ts`）。 */
+const SKETCH_OBJECT_CALLEES: ReadonlySet<string> = new Set([SKETCH_OP_NAME, ...SKETCH_OP_ALIASES])
 
 /** 一个图元种类在本次脚本里的实例数（`check` 期能算出的部分）。 */
 export interface PlanInstance {
@@ -147,8 +151,8 @@ function entryOfCall(line: StatementSummary, kind: string): HostArg | undefined 
 /**
  * 从语句摘要数出草图实例（形状种类 → 个数）。
  *
- * 白名单：`callee==='sketch'` 的对象式调用、13 个 builder 成员调用（`receiver` 非空）。
- * 其余语句一律不看（别的 op 的实例数不是「图纸上的孔」）。
+ * 白名单：对象式 `createSketch` 调用（含旧名 `sketch` 别名）、13 个 builder 成员调用
+ * （`receiver` 非空）。其余语句一律不看（别的 op 的实例数不是「图纸上的孔」）。
  *
  * @param lines - statement summaries from metadata extraction (statement order).
  * @returns per-entry instance counts in statement order (empty when no sketch statements).
@@ -163,8 +167,8 @@ export function planInstances(lines: readonly StatementSummary[]): PlanInstance[
     if (line.local === true || line.packageName !== undefined) continue
     const isDefaultNs = line.namespace === undefined
 
-    // ① 对象式：cad.sketch({ shapes: [...] })
-    if (isDefaultNs && line.callee === 'sketch') {
+    // ① 对象式：cad.createSketch({ shapes: [...] })（旧名 cad.sketch 是别名）
+    if (isDefaultNs && SKETCH_OBJECT_CALLEES.has(line.callee)) {
       const shapes = line.args.shapes
       if (shapes === undefined) continue
       if (isHostRef(shapes) || !Array.isArray(shapes)) {

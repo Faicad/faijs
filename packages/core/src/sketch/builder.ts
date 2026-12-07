@@ -2,14 +2,14 @@
  * builder — 草图链式 builder（P2，设计文档 `docs/plans/2026-12-05-remaining-improvements-design.md` §P2）。
  *
  * ── 为什么是链式 ────────────────────────────────────────────────────────────
- * 对象式 `cad.sketch({ shapes: [...] })` 对「画→看→关→拉」这条流水线不合适：
+ * 对象式 `cad.createSketch({ shapes: [...] })` 对「画→看→关→拉」这条流水线不合适：
  * 图元与约束挤在同一个字面量里，加一个孔要改三处。链式是 CAD 的既有直觉
  * （CadQuery / FreeCAD 草图器），且**顺序即真**：图元顺序就是轮廓顺序。
  *
  * ── 本文件只管「攒图元」，不管几何 ─────────────────────────────────────────
  * 它**不构面、不求解**：`build()` 把攒好的 `{shapes,constraints,plane,as}` 交给
- * 注入的构建函数（`api/sketch-builder.ts` 里绑到 `cad.sketch` 同一条 op 路径），
- * 因此 builder 与 `cad.sketch` 的几何、量纲、命名**逐字同源**，不存在第二套语义。
+ * 注入的构建函数（`api/sketch-builder.ts` 里绑到 `cad.createSketch` 同一条 op 路径），
+ * 因此 builder 与 `cad.createSketch` 的几何、量纲、命名**逐字同源**，不存在第二套语义。
  *
  * ── 三条「不静默」──────────────────────────────────────────────────────────
  * - 空 builder `.build()` → `E_SKETCH_BUILDER_EMPTY`（而不是求出一个空草图）；
@@ -88,7 +88,7 @@ function vec3OrUndefined(v: unknown): [number, number, number] | undefined {
   return [v[0] as number, v[1] as number, v[2] as number]
 }
 
-/** builder 可调的图元种类（与 `cad.sketch` 的 `shapes[].kind` 同一张表）。 */
+/** builder 可调的图元种类（与 `cad.createSketch` 的 `shapes[].kind` 同一张表）。 */
 export const SKETCH_BUILDER_KINDS = [
   'rect', 'roundedRect', 'circle', 'ellipse', 'polygon', 'slot', 'trapezoid',
   'line', 'polyline', 'arc', 'bspline', 'point', 'close',
@@ -97,7 +97,7 @@ export const SKETCH_BUILDER_KINDS = [
 /** 单个图元种类名。 */
 export type SketchBuilderKind = (typeof SKETCH_BUILDER_KINDS)[number]
 
-/** builder 的构造选项（与 `cad.sketch` 的同名字段同义）。 */
+/** builder 的构造选项（与 `cad.createSketch` 的同名字段同义）。 */
 export interface SketchBuilderOptions {
   /** 命名平面（默认 'XY'）或显式框架。 */
   plane?: string | { origin: [number, number, number]; normal: [number, number, number]; xAxis?: [number, number, number] }
@@ -105,7 +105,7 @@ export interface SketchBuilderOptions {
   as?: 'face' | 'wire'
 }
 
-/** 交给注入构建函数的参数（与 `cad.sketch` 的入参逐字同名）。 */
+/** 交给注入构建函数的参数（与 `cad.createSketch` 的入参逐字同名）。 */
 export interface SketchBuildInput extends SketchBuilderOptions {
   shapes: SketchShape[]
   constraints: SketchConstraint[]
@@ -115,7 +115,7 @@ export interface SketchBuildInput extends SketchBuilderOptions {
 export type SketchBuilder = {
   /** 交出去构面（同一个 builder 只能 build 一次）。 */
   build(): Promise<Shape>
-  /** 追加一条约束（顺序即求解顺序，与 `cad.sketch` 的 `constraints` 同义）。 */
+  /** 追加一条约束（顺序即求解顺序，与 `cad.createSketch` 的 `constraints` 同义）。 */
   constraint(c: SketchConstraint): SketchBuilder
   /** 游标画笔：把笔放到 `(x, y)`（或 `[x, y]`），之后 `lineTo` / `arcTo` 从这里接着画。 */
   moveTo(x: number, y: number): SketchBuilder
@@ -223,7 +223,7 @@ export function takeUnbuiltSketchBuilders(): number {
  * 创建一个链式草图 builder。
  *
  * @param build - 把攒好的 {@link SketchBuildInput} 变成几何（`api/sketch-builder.ts` 注入
- *   `cad.sketch` 的同一条 op 路径）。
+ *   `cad.createSketch` 的同一条 op 路径）。
  * @param options - 平面 / 产物形态（可省）。
  * @param terminals - 终端表（`extrude` / `revolve` / `sweep` / `loft`，各自注入同名 op）；
  *   不注入的终端在 builder 上不存在。

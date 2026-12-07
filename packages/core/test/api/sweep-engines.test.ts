@@ -59,7 +59,7 @@ function errorOf(result: ExecutionResult): string {
   return String(result.failedAt?.message ?? '')
 }
 
-const RECT4 = `cad.sketch({ shapes:[{kind:'rect', cx:0, cy:0, w:4, d:4}], constraints:[], plane:'XY' })`
+const RECT4 = `cad.createSketch({ shapes:[{kind:'rect', cx:0, cy:0, w:4, d:4}], constraints:[], plane:'XY' })`
 
 /** S1：直线 25，截面在起点。 */
 const S1 = `let s = ${RECT4}\nlet w = cad.wire([[0,0,0],[0,0,25]])\nlet part2 = cad.sweep(s, w)\n`
@@ -71,7 +71,7 @@ const S4 = `let s = ${RECT4}\nlet w = cad.wire([[0,0,0],[0,0,10],[0,0,25]])\nlet
 const S5 = `let s = ${RECT4}\nlet w = cad.wire([[0,0,0],[0,0,10],[10,0,10]])\nlet part2 = cad.sweep(s, w, { strict: false })\n`
 /** S6：带孔截面（annulus 8/4），净面积 × 20 = 3015.929。 */
 const S6 =
-  `let s = cad.sketch({ shapes:[{kind:'circle', r:8, cx:0, cy:0, tag:'o'},` +
+  `let s = cad.createSketch({ shapes:[{kind:'circle', r:8, cx:0, cy:0, tag:'o'},` +
   `{kind:'circle', r:4, cx:0, cy:0, tag:'i', mode:'s'}], constraints:[], plane:'XY' })\n` +
   `let w = cad.wire([[0,0,0],[0,0,20]])\nlet part2 = cad.sweep(s, w)\n`
 /** S7：**空间** G0 折角（第三段离开前两段所在平面）—— smlib 的硬缺口。 */

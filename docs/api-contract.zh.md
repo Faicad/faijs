@@ -634,7 +634,7 @@ export const myOp = defineOp({
 
 - **`paramDims`**：`Record<string, DimParamValue>`，其中 `DimParamValue = DimName | 'plain'`。每个 key 是脚本面参数名，值为其量纲（`'length'`、`'angle'`、`'mass'`、`'temperature'`、`'time'`、`'current'`）或 `'plain'`（显式无量纲，如 `segments: 64`、`count: 3`）。
 - **`'plain'` 不是豁免通道**——它是同一条声明语句取不同值，每个数字参数都被显式穷举。
-- **`spec`**：`paramDims` 的替代方案，用于结构化/嵌套参数（如 `cad.sketch` 的 `shapes[]`/`constraints[]`），使用 `DimSpec`（递归量纲规范）。
+- **`spec`**：`paramDims` 的替代方案，用于结构化/嵌套参数（如 `cad.createSketch` 的 `shapes[]`/`constraints[]`），使用 `DimSpec`（递归量纲规范）。
 - **无数字参数的 op** 声明 `paramDims: {}`（空对象 = 穷举声明零数字参数）。
 - 该声明是量纲知识的**唯一来源**：`CadRuntime.getOpDims()` 运行时汇总，供维度校验 pass（`extractMetadata`）和 codegen 单位字面量序列化（`n * MM`）消费。不维护第二张表。
 - 新 op 未声明 `paramDims`（或 `spec`）→ `check-op-dims.mjs` CI 失败。

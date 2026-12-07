@@ -115,7 +115,7 @@ let f = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)
 
 **同步**。SketchBuilder 链式 builder（图元 → 约束 → `.build()` / 终端 `.extrude()`）。
 
-> 草图链入口：返回 builder（非 Shape）；`.build()` 交 `cad.sketch` 同一条 op 路径，终端 `.extrude()` 走 `cad.extrude` 同一条 op。
+> 草图链入口：返回 builder（非 Shape）；`.build()` 交 `cad.createSketch` 同一条 op 路径，终端 `.extrude()` 走 `cad.extrude` 同一条 op。
 
 ### 3.3 `box` ✅
 

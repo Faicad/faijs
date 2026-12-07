@@ -57,7 +57,7 @@ function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {
   return new CadRuntime(ports(), mode, { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 
-const SEC = `cad.sketch({ plane: 'XY', shapes: [{ kind: 'circle', r: ${R}, cx: 0, cy: 0, tag: 's' }], constraints: [] })`
+const SEC = `cad.createSketch({ plane: 'XY', shapes: [{ kind: 'circle', r: ${R}, cx: 0, cy: 0, tag: 's' }], constraints: [] })`
 
 async function volume(code: string, part = 'part2'): Promise<number> {
   const r = await exec('brep', code)
@@ -144,7 +144,7 @@ describe('S 策略矩阵：脊柱事实 → 路线 → 体积', () => {
 
   it('S7. 带孔截面：一次调用给出净空心体积（外环 − 内环）', async () => {
     const ring =
-      `cad.sketch({ plane: 'XY', shapes: [` +
+      `cad.createSketch({ plane: 'XY', shapes: [` +
       `{ kind: 'circle', r: 8, cx: 0, cy: 0, tag: 'o' },` +
       `{ kind: 'circle', r: 4, cx: 0, cy: 0, tag: 'i', mode: 's' }], constraints: [] })`
     const v = await volume(`let sec = ${ring}\nlet sp = cad.wire([[0,0,0],[0,0,30]])\nlet part2 = cad.sweep(sec, sp)\n`)

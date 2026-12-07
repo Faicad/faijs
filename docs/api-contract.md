@@ -633,7 +633,7 @@ Every `defineOp` / `compatOp` **must** declare `paramDims` (or `spec` for struct
 
 - **`paramDims`**: `Record<string, DimParamValue>` where `DimParamValue = DimName | 'plain'`. Each key is a script-side parameter name; the value is its dimension (`'length'`, `'angle'`, `'mass'`, `'temperature'`, `'time'`, `'current'`) or `'plain'` for intentionally dimensionless numeric parameters (e.g. `segments: 64`, `count: 3`).
 - **`'plain'` is not an exemption channel** — it is the same declaration statement with a different value, so every numeric parameter is explicitly accounted for.
-- **`spec`**: alternative to `paramDims` for structured/nested params (e.g. `cad.sketch`'s `shapes[]`/`constraints[]`), using `DimSpec` (recursive dim specification).
+- **`spec`**: alternative to `paramDims` for structured/nested params (e.g. `cad.createSketch`'s `shapes[]`/`constraints[]`), using `DimSpec` (recursive dim specification).
 - Ops with **no numeric parameters** declare `paramDims: {}` (empty object = exhaustive declaration that there are zero numeric params).
 - The declaration is the **single source of truth** for dimension knowledge: `CadRuntime.getOpDims()` aggregates it at runtime, consumed by the dimension check pass (`extractMetadata`) and codegen unit-literal serialization (`n * MM`). No second table is maintained.
 - New op without `paramDims` (or `spec`) → `check-op-dims.mjs` fails CI.

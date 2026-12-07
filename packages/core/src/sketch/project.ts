@@ -130,7 +130,7 @@ export function refToFreeCad(ref: Ref, tagIndex: Map<string, number>, geoms: Ske
     geoId = ref.index
   } else if (ref.index <= -3 && ref.index > -2000) {
     // EXTERNAL ANCHORS (IRON RULE patch, 2026-10-04): canonical Refs may carry
-    // the external-geometry geoId verbatim; the emitted `cad.sketch` carries
+    // the external-geometry geoId verbatim; the emitted `cad.createSketch` carries
     // the resolved fixed polylines as its `external` param and the backend
     // (`pt()` + `externalLines`) resolves every ref statically.
     geoId = ref.index
@@ -439,7 +439,7 @@ const REFS_REQUIRED: Partial<Record<number, number>> = {
 /**
  * Project FCStd sketch constraints back to the canonical model — the reverse of
  * {@link toFreeCadConstraints} / `mapConstraint`. This is the bridge the fcstd
- * converter uses to emit `cad.sketch({ geoms, constraints })` from a parsed
+ * converter uses to emit `cad.createSketch({ geoms, constraints })` from a parsed
  * `Sketcher::SketchObject` (2026-09-28 plan A1).
  *
  * Mapping notes / GOTCHAs (validated against `mapConstraint` + the planegcs
@@ -489,7 +489,7 @@ export function fromFreeCadConstraints(cons: FcstdSketchCon[], _geoms: SketchGeo
     // External geometry refs (geoId <= -3, down to just above GeoUndef) ride
     // into canonical as negative Ref indices verbatim — the converter resolves
     // the referenced external geometry to fixed polylines at convert time and
-    // the emitted `cad.sketch` carries them as its `external` param, so the
+    // the emitted `cad.createSketch` carries them as its `external` param, so the
     // planegcs backend (`pt()` + `externalLines`) resolves every ref
     // statically (IRON RULE patch, 2026-10-04: no run-time attempt — a ref the
     // converter could NOT resolve never enters sketchInputs).

@@ -127,7 +127,7 @@ export interface CheckResult {
   errors: CheckError[]
   warnings: string[]
   /**
-   * P3：`check` 期从语句摘要数出的草图实例（对象式 `cad.sketch` + 链式 builder）。
+   * P3：`check` 期从语句摘要数出的草图实例（对象式 `cad.createSketch` + 链式 builder）。
    * 只有能折叠出字面量数量时才给 `count`；变量来的数量标 `dynamic:true` 且不填 count。
    */
   instances?: PlanInstance[]

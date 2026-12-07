@@ -51,19 +51,19 @@ afterAll(() => {
 })
 
 const USER_SCENE = (boolOp: 'union' | 'subtract'): string => `let part0 = cad.box(10, 20, 30)
-let sk0 = cad.sketch({ shapes:[{kind:'roundedRect', cx:0.5, cy:-1, w:9, d:10, r:2.25}], constraints:[], plane:{origin:[10,10,15], normal:[1,0,0], xAxis:[0,1,0]} })
+let sk0 = cad.createSketch({ shapes:[{kind:'roundedRect', cx:0.5, cy:-1, w:9, d:10, r:2.25}], constraints:[], plane:{origin:[10,10,15], normal:[1,0,0], xAxis:[0,1,0]} })
 let part1 = cad.extrude(sk0, { length:10, backwardLength:4, normal:[1,0,0] })
 let part2 = cad.${boolOp}(part0, part1)`
 
 /** 对照：单向拉伸（backwardLength 缺省）后布尔应正常。 */
 const SINGLE_SCENE = (boolOp: 'union' | 'subtract'): string => `let part0 = cad.box(10, 20, 30)
-let sk0 = cad.sketch({ shapes:[{kind:'roundedRect', cx:0.5, cy:-1, w:9, d:10, r:2.25}], constraints:[], plane:{origin:[10,10,15], normal:[1,0,0], xAxis:[0,1,0]} })
+let sk0 = cad.createSketch({ shapes:[{kind:'roundedRect', cx:0.5, cy:-1, w:9, d:10, r:2.25}], constraints:[], plane:{origin:[10,10,15], normal:[1,0,0], xAxis:[0,1,0]} })
 let part1 = cad.extrude(sk0, { length:4, normal:[1,0,0] })
 let part2 = cad.${boolOp}(part0, part1)`
 
 /** 对照：双向拉伸但布尔输入换成新 box（检验是否只 part0 掉链）。 */
 const FRESH_BOX_SCENE = (boolOp: 'union' | 'subtract'): string => `let part0 = cad.box(10, 20, 30)
-let sk0 = cad.sketch({ shapes:[{kind:'roundedRect', cx:0.5, cy:-1, w:9, d:10, r:2.25}], constraints:[], plane:{origin:[10,10,15], normal:[1,0,0], xAxis:[0,1,0]} })
+let sk0 = cad.createSketch({ shapes:[{kind:'roundedRect', cx:0.5, cy:-1, w:9, d:10, r:2.25}], constraints:[], plane:{origin:[10,10,15], normal:[1,0,0], xAxis:[0,1,0]} })
 let part1 = cad.extrude(sk0, { length:10, backwardLength:4, normal:[1,0,0] })
 let box3 = cad.box(1, 1, 1, { at: [5, 5, 5] })
 let part2 = cad.${boolOp}(part0, box3)`

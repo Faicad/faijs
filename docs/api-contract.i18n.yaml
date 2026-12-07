@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/api-contract.md
-api-contract.md: bd93a707254b8219b6fcb82eda5dde95b0efd11d
-api-contract.zh.md: 3a1ad0efa6ca90b8a4b0c1d6d3b924da3ebb6229
+api-contract.md: ff615fe8e3b26ca50286eb78abcdbb024048c18d
+api-contract.zh.md: 22c62a8547d47e2ec00011ca9b88c79f2e09dcac

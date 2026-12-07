@@ -3,7 +3,7 @@
  *
  * P2 草图链式 builder 验收（设计文档 `docs/plans/2026-12-05-remaining-improvements-design.md` §P2）：
  * `let sk = cad.beginSketch({plane:'XY'})` → 图元 → `.build()`；
- * 产物必须与 `cad.sketch({shapes:[...]})` **同一条 op 路径**（同一套展开/求解/构面），
+ * 产物必须与 `cad.createSketch({shapes:[...]})` **同一条 op 路径**（同一套展开/求解/构面），
  * 因此判据是**面积**（而不是「有没有报错」）。
  *
  * 期望面积（含孔 = 外框面积 − 各孔面积）：
@@ -60,7 +60,7 @@ describe('P2 草图链式 builder', () => {
     expect(areaOf(result, 'f')).toBeCloseTo(2400 - Math.PI * 25, 2)
   }, 120_000)
 
-  it('P2-3 两条圆孔：与对象式 `cad.sketch({shapes})` 面积逐字相等', async () => {
+  it('P2-3 两条圆孔：与对象式 `cad.createSketch({shapes})` 面积逐字相等', async () => {
     const builder = await run(
       [
         'let sk = cad.beginSketch({ plane: "XY" })',
@@ -74,7 +74,7 @@ describe('P2 草图链式 builder', () => {
     expect(builder.failedAt, builder.failedAt?.message).toBeUndefined()
     const objectForm = await run(
       [
-        'let f = cad.sketch({ shapes: [',
+        'let f = cad.createSketch({ shapes: [',
         '  { kind: "rect", w: 60, d: 40 },',
         '  { kind: "circle", r: 3, cx: 20, cy: 20 },',
         '  { kind: "circle", r: 3, cx: 40, cy: 20 },',
@@ -101,7 +101,7 @@ describe('P2 草图链式 builder', () => {
 
     const objectForm = await run(
       [
-        'let f = cad.sketch({ shapes: [',
+        'let f = cad.createSketch({ shapes: [',
         '  { kind: "rect", w: 60, d: 40 },',
         `  { kind: "circle", r: 3, cx: 22, cy: 12, ${pattern} },`,
         '] })',

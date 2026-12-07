@@ -141,7 +141,7 @@ function windingConflicts(positions: Float32Array, indices: Uint32Array): number
 
 /** 真机原样的几何：大截面 + 锐拐角的两段折线路径（见文件头）。 */
 const DEVICE_SCRIPT = [
-  "let sk0 = cad.sketch({ shapes:[{kind:'rect', cx:-0.5, cy:-0.5, w:29, d:27}], constraints:[], plane:'XY' })",
+  "let sk0 = cad.createSketch({ shapes:[{kind:'rect', cx:-0.5, cy:-0.5, w:29, d:27}], constraints:[], plane:'XY' })",
   "let w0 = cad.sketchOnPlane({ contours:[{segments:[{kind:'line', x1:0, y1:0, x2:12, y2:-11},{kind:'line', x1:12, y1:-11, x2:17, y2:-35}]}], plane:{origin:[-0.5,-0.5,0], normal:[-1,0,0], xAxis:[0,0,1]}, as:'wire' })",
   'let part0 = cad.sweep(sk0, w0)',
 ].join('\n')

@@ -16,7 +16,7 @@ const L4 = `{ kind: 'line', x1: 4.94800149131611e-14, y1: 5667.359943771929, x2:
 
 console.log('running s1+revolve...')
 const result = await runtime.execute(`
-  const part1 = cad.sketch({ contours: [{ segments: [${L_TOP},${A1},${L2},${A2},${L3},${A3},${L4}], closed: true }] })
+  const part1 = cad.createSketch({ contours: [{ segments: [${L_TOP},${A1},${L2},${A2},${L3},${A3},${L4}], closed: true }] })
   const part3 = cad.revolve(part1, { axis: [0,0,1], at: [0,0,0], angle: 6.283185307179586 })
 `, { topology: 'auto' })
 console.log('failedAt:', result.failedAt?.message ?? 'ok')

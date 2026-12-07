@@ -6,7 +6,7 @@
  * 拾取行号 rowIndex → naming 行 → captureTopoRef 造 EdgeTopoRef / FaceTopoRef。
  * 两个 BREP 引擎必须产出**同构且完整**的数据链，否则换内核即出现「面/边无法选择」。
  *
- * 本文件在两个引擎下各自执行用户真实 web 代码（cad.sketch + cad.extrude），
+ * 本文件在两个引擎下各自执行用户真实 web 代码（cad.createSketch + cad.extrude），
  * 断言数据链每个环节：面/边/引用行数、拾取 maps、pickData 完整性、naming 行数、
  * TopoRef 发射、proxy 几何缓冲。引擎切换为显式注册（registerBrepkitBrepEngine /
  * registerOcctBrepEngine + __resetEngineRegistriesForTests），文件级隔离，不改任何装配。
@@ -25,8 +25,8 @@ import { asPartName } from '@faicad/faijs/identity'
 import type { SelectorRuntimeData } from '@faicad/faijs/topology/build-selector-runtime'
 import type { PartNaming } from '@faicad/faijs/topology/naming'
 
-/** 用户 web 端真实测试代码（UI 生成的 cad.sketch + cad.extrude）。 */
-const WEB_CODE = `let part0 = cad.sketch({ shapes:[{kind:'rect', tag:'g1', w:26 * MM, d:34 * MM, cx:-6 * MM, cy:-8 * MM}], constraints:[], plane:'XY' })
+/** 用户 web 端真实测试代码（UI 生成的 cad.createSketch + cad.extrude）。 */
+const WEB_CODE = `let part0 = cad.createSketch({ shapes:[{kind:'rect', tag:'g1', w:26 * MM, d:34 * MM, cx:-6 * MM, cy:-8 * MM}], constraints:[], plane:'XY' })
 let part1 = cad.extrude(part0, { length:10 * MM })`
 
 interface PickChain {

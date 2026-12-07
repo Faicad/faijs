@@ -421,7 +421,7 @@ describe('pipeline kernel methods: occt vs brepkit', () => {
   }, 120000)
 
   it('the arc is geometrically correct — "it runs" says nothing about WHERE the centre is', async () => {
-    // The engines:['occt'] gate that used to protect cad.sketch was removed only
+    // The engines:['occt'] gate that used to protect cad.createSketch was removed only
     // because the implementation behind the name was proven correct. A
     // presence-only probe (declared name, or a call that merely returns) would
     // pass while the centre was wrong, so this test pins the geometry itself.

@@ -1,5 +1,5 @@
 /**
- * cad.sketch script-face e2e — the sketch constraint op exercised through the
+ * cad.createSketch script-face e2e — the sketch constraint op exercised through the
  * full script pipeline (.fai.js source → VM → solve → contour → profile face),
  * NOT the library-level `solveSketch` (covered in packages/sketch).
  *
@@ -61,7 +61,7 @@ function bboxSize(shape: Shape): [number, number, number] {
 }
 
 const RECT = (w: number, h: number, dw: number) => `
-let sk0 = cad.sketch({
+let sk0 = cad.createSketch({
   geoms: [
     { tag: 'bottom', kind: 'line', x1: 0 * MM, y1: 0 * MM, x2: ${w + dw} * MM, y2: 0 * MM },
     { tag: 'right',  kind: 'line', x1: ${w + dw} * MM, y1: 0 * MM, x2: ${w + dw} * MM, y2: ${h} * MM },
@@ -84,7 +84,7 @@ let sk0 = cad.sketch({
 let part0 = cad.extrude(sk0, [0, 0, 10])
 `
 
-describe('cad.sketch script-face e2e', () => {
+describe('cad.createSketch script-face e2e', () => {
   it('1. horizontal/vertical + length: rectangle pulled to exact size, extruded', async () => {
     // initial width off by 3mm; constraints must pull it to exactly 80×50
     const { shape, failedAt } = await runScript(RECT(80, 50, 3))
@@ -100,7 +100,7 @@ describe('cad.sketch script-face e2e', () => {
     // a single line does not close a contour → use a rectangle driven only by
     // length constraints on two edges (initial width off by 70mm)
     const code = `
-let sk0 = cad.sketch({
+let sk0 = cad.createSketch({
   geoms: [
     { tag: 'bottom', kind: 'line', x1: 0 * MM, y1: 0 * MM, x2: 30 * MM, y2: 0 * MM },
     { tag: 'right',  kind: 'line', x1: 30 * MM, y1: 0 * MM, x2: 30 * MM, y2: 20 * MM },
@@ -131,7 +131,7 @@ let part0 = cad.extrude(sk0, [0, 0, 5])
 
   it('3. underconstrained: no error, geometry output at declared initial values', async () => {
     const code = `
-let sk0 = cad.sketch({
+let sk0 = cad.createSketch({
   geoms: [
     { tag: 'bottom', kind: 'line', x1: 0 * MM, y1: 0 * MM, x2: 30 * MM, y2: 0 * MM },
     { tag: 'right',  kind: 'line', x1: 30 * MM, y1: 0 * MM, x2: 30 * MM, y2: 20 * MM },
@@ -163,7 +163,7 @@ let part0 = cad.extrude(sk0, [0, 0, 5])
     // H+V on every edge + 4 coincidences; the duplicate length is redundant
     // but must not fail the script
     const redundant = `
-let sk0 = cad.sketch({
+let sk0 = cad.createSketch({
   geoms: [
     { tag: 'bottom', kind: 'line', x1: 0 * MM, y1: 0 * MM, x2: 80 * MM, y2: 0 * MM },
     { tag: 'right',  kind: 'line', x1: 80 * MM, y1: 0 * MM, x2: 80 * MM, y2: 50 * MM },
@@ -198,7 +198,7 @@ let part0 = cad.extrude(sk0, [0, 0, 5])
     // two different lengths demanded of the same edge → solver returns a
     // best-effort result; the script must still produce geometry
     const code = `
-let sk0 = cad.sketch({
+let sk0 = cad.createSketch({
   geoms: [
     { tag: 'bottom', kind: 'line', x1: 0 * MM, y1: 0 * MM, x2: 80 * MM, y2: 0 * MM },
     { tag: 'right',  kind: 'line', x1: 80 * MM, y1: 0 * MM, x2: 80 * MM, y2: 50 * MM },
@@ -238,7 +238,7 @@ let part0 = cad.extrude(sk0, [0, 0, 5])
     // 2026-09-27裁定: redundant must notify the host (never silent) even though
     // it still solves and produces geometry.
     const redundant = `
-let sk0 = cad.sketch({
+let sk0 = cad.createSketch({
   geoms: [
     { tag: 'bottom', kind: 'line', x1: 0 * MM, y1: 0 * MM, x2: 80 * MM, y2: 0 * MM },
     { tag: 'right',  kind: 'line', x1: 80 * MM, y1: 0 * MM, x2: 80 * MM, y2: 50 * MM },
@@ -274,7 +274,7 @@ let part0 = cad.extrude(sk0, [0, 0, 5])
 
   it('GOTCHA: as:\'wire\' returns a wire (1D), not a faced shape', async () => {
     const code = `
-let sk0 = cad.sketch({
+let sk0 = cad.createSketch({
   geoms: [
     { tag: 'bottom', kind: 'line', x1: 0 * MM, y1: 0 * MM, x2: 80 * MM, y2: 0 * MM },
     { tag: 'right',  kind: 'line', x1: 80 * MM, y1: 0 * MM, x2: 80 * MM, y2: 50 * MM },

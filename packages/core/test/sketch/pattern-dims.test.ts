@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest'
 import { extractMetadata, type OpDimMap } from '@faicad/faijs/lang/metadata-extractor'
 import { sketchDimSpec } from '../../src/sketch/dim-spec.js'
 
-const opDims: OpDimMap = { 'cad.sketch': { spec: sketchDimSpec() } }
+const opDims: OpDimMap = { 'cad.createSketch': { spec: sketchDimSpec() } }
 
 function warningsOf(body: string): string[] {
   const code = `export default async (cad) => {\n  ${body}\n  return { shape: s }\n}`
@@ -22,18 +22,18 @@ function warningsOf(body: string): string[] {
 describe('sketch pattern/sites/overrides — 量纲登记', () => {
   it('panel spacing 裸数字 → 长度警告；带 MM 无警告', () => {
     const bare = warningsOf(
-      'const s = cad.sketch({ shapes: [{ kind: "circle", r: 2, pattern: { mode: "linear", count: 3, spacing: 20 } }] })',
+      'const s = cad.createSketch({ shapes: [{ kind: "circle", r: 2, pattern: { mode: "linear", count: 3, spacing: 20 } }] })',
     )
     expect(bare.filter((w) => w.includes('"20"'))).toHaveLength(1)
     const unit = warningsOf(
-      'const s = cad.sketch({ shapes: [{ kind: "circle", r: 2 * MM, pattern: { mode: "linear", count: 3, spacing: 20 * MM } }] })',
+      'const s = cad.createSketch({ shapes: [{ kind: "circle", r: 2 * MM, pattern: { mode: "linear", count: 3, spacing: 20 * MM } }] })',
     )
     expect(unit).toEqual([])
   })
 
   it('grid 的 x.spacing / y.spacing 都按长度登记', () => {
     const bare = warningsOf(
-      'const s = cad.sketch({ shapes: [{ kind: "circle", r: 2, pattern: { mode: "grid", x: { count: 2, spacing: 40 }, y: { count: 2, spacing: 20 } } }] })',
+      'const s = cad.createSketch({ shapes: [{ kind: "circle", r: 2, pattern: { mode: "grid", x: { count: 2, spacing: 40 }, y: { count: 2, spacing: 20 } } }] })',
     )
     expect(bare.filter((w) => w.includes('"40"'))).toHaveLength(1)
     expect(bare.filter((w) => w.includes('"20"'))).toHaveLength(1)
@@ -41,30 +41,30 @@ describe('sketch pattern/sites/overrides — 量纲登记', () => {
 
   it('polar step 是角度（裸数字警告，* DEGREE 不警告）；count/center 不受影响', () => {
     const bare = warningsOf(
-      'const s = cad.sketch({ shapes: [{ kind: "slot", w: 8, d: 4, cx: 10, pattern: { mode: "polar", center: [0, 0], count: 6, step: 45 } }] })',
+      'const s = cad.createSketch({ shapes: [{ kind: "slot", w: 8, d: 4, cx: 10, pattern: { mode: "polar", center: [0, 0], count: 6, step: 45 } }] })',
     )
     expect(bare.filter((w) => w.includes('"45"'))).toHaveLength(1)
     const unit = warningsOf(
-      'const s = cad.sketch({ shapes: [{ kind: "slot", w: 8 * MM, d: 4 * MM, cx: 10 * MM, pattern: { mode: "polar", count: 6, step: 45 * DEGREE } }] })',
+      'const s = cad.createSketch({ shapes: [{ kind: "slot", w: 8 * MM, d: 4 * MM, cx: 10 * MM, pattern: { mode: "polar", count: 6, step: 45 * DEGREE } }] })',
     )
     expect(unit).toEqual([])
   })
 
   it('overrides[].angle 是角度；sites 坐标是长度', () => {
     const bare = warningsOf(
-      'const s = cad.sketch({ shapes: [{ kind: "circle", r: 2, sites: [[10, 0], [20, 0]], overrides: [{ index: 1, angle: 30 }] }] })',
+      'const s = cad.createSketch({ shapes: [{ kind: "circle", r: 2, sites: [[10, 0], [20, 0]], overrides: [{ index: 1, angle: 30 }] }] })',
     )
     expect(bare.filter((w) => w.includes('"30"'))).toHaveLength(1)
     expect(bare.filter((w) => w.includes('"10"'))).toHaveLength(1)
     const unit = warningsOf(
-      'const s = cad.sketch({ shapes: [{ kind: "circle", r: 2 * MM, sites: [[10 * MM, 0 * MM]], overrides: [{ index: 0, angle: 30 * DEGREE }] }] })',
+      'const s = cad.createSketch({ shapes: [{ kind: "circle", r: 2 * MM, sites: [[10 * MM, 0 * MM]], overrides: [{ index: 0, angle: 30 * DEGREE }] }] })',
     )
     expect(unit).toEqual([])
   })
 
   it('count / index 是纯数：裸数字不告警', () => {
     const w = warningsOf(
-      'const s = cad.sketch({ shapes: [{ kind: "circle", r: 2 * MM, pattern: { mode: "linear", count: 3, spacing: 20 * MM }, overrides: [{ index: 1, skip: true }] }] })',
+      'const s = cad.createSketch({ shapes: [{ kind: "circle", r: 2 * MM, pattern: { mode: "linear", count: 3, spacing: 20 * MM }, overrides: [{ index: 1, skip: true }] }] })',
     )
     expect(w).toEqual([])
   })

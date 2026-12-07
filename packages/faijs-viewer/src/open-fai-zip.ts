@@ -119,7 +119,7 @@ function inNodeEnv(): boolean {
 }
 
 /**
- * Make the `cad.sketch` constraint solver available to the
+ * Make the `cad.createSketch` constraint solver available to the
  * shared, module-global sketch op.
  *
  * The solver lives in `@faicad/faijs/sketch` and is host-injected via
@@ -140,7 +140,7 @@ function inNodeEnv(): boolean {
 const NODE_SKETCH_SOLVER_SPECIFIER = '@faicad/faijs/sketch/node'
 
 /**
- * Install the `cad.sketch` constraint solver for either viewer entry point.
+ * Install the `cad.createSketch` constraint solver for either viewer entry point.
  * Shared by `openFaiZip` and `openFaiSource`.
  * @param opts - Viewer options carrying the optional browser planegcs wasm URL. type:{ sketch?: SketchSolverOptions } required:true
  */
@@ -171,7 +171,7 @@ export async function ensureSketchSolver(opts: { sketch?: SketchSolverOptions })
   } catch (e) {
     // Degrade, mirroring the Node branch: an unreachable solver (offline CDN,
     // network policy, …) must not sink every `.fai.zip` open — models that
-    // never call `cad.sketch` load fine, and models that do surface a
+    // never call `cad.createSketch` load fine, and models that do surface a
     // structured `E_SKETCHC_NO_SOLVER` at execution. Previously this threw
     // `[faijs-viewer] planegcs solver init failed: …`, failing even pure
     // `cad.box` containers when the solver URL could not be fetched.

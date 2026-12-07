@@ -44,7 +44,7 @@ export type { SolveSketchOptions } from './solve.js'
 export { sketchFaces, shapeFromSolved, shapeFromGeoms } from './faces.js'
 export type { SketchFacesOptions } from './faces.js'
 
-// ── semantic shape surface (`cad.sketch({ shapes })`) ──
+// ── semantic shape surface (`cad.createSketch({ shapes })`) ──
 export {
   expandShapes, nextShapeTag, shapeHandles, dragShapeHandle, handleForGeomControl,
   refsOfConstraint,
@@ -57,7 +57,7 @@ export type {
   ShapeHandle, ShapeHandleKind, GeomControl, Pt2,
 } from './shapes.js'
 
-// ── serialize dimension spec (`cad.sketch` unit-aware codegen) ──
+// ── serialize dimension spec (`cad.createSketch` unit-aware codegen) ──
 export { shapesDimSpec, constraintsDimSpec, sketchDimSpec, contoursDimSpec } from './dim-spec.js'
 
 // ── FCStd solve pipeline (consumed by the fcstd port) ──

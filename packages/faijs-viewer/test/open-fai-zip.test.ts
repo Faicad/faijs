@@ -100,16 +100,16 @@ describe('openFaiZip (e2e, node + local engines)', () => {
     expect(result.error?.code).toBe('E_EXECUTION')
   })
 
-  it('renders a cad.sketch model (sketch library merged into the cad namespace)', async () => {
-    // Real FreeCAD-converted containers call `cad.sketch` / `cad.draw`, which
+  it('renders a cad.createSketch model (sketch library merged into the cad namespace)', async () => {
+    // Real FreeCAD-converted containers call `cad.createSketch` / `cad.draw`, which
     // are not core ops. `openFaiZip` must merge the sketch+draw namespaces and
     // auto-install the planegcs solver under Node, otherwise a sketch container
-    // fails with `cad.sketch is not a function`. This regression pins that
-    // wiring. `cad.sketch` is brep-only, so the executed face is tessellated
+    // fails with `cad.createSketch is not a function`. This regression pins that
+    // wiring. `cad.createSketch` is brep-only, so the executed face is tessellated
     // through the local occt chain in this Node runner.
     const entryPath = 'model/plate.fai.js'
     const moduleSource = [
-      'let plate = cad.sketch({',
+      'let plate = cad.createSketch({',
       "  plane: 'XY',",
       "  shapes: [ { kind: 'rect', w: 100 * MM, d: 60 * MM, tag: 'g0' } ],",
       '})',

@@ -43,7 +43,7 @@ beforeAll(async () => {
     cad: undefined,
   } as never)
   solver = await createNodePlanegcsSolver()
-  // `cad.sketch` 的 brep 实现从模块级工厂取求解器（宿主注入）；测试直接打 op，
+  // `cad.createSketch` 的 brep 实现从模块级工厂取求解器（宿主注入）；测试直接打 op，
   // 所以必须在这里装上。afterAll 卸载，避免污染同包其它测试文件。
   installSketchSolver(() => Promise.resolve(solver))
 }, 120000)
@@ -52,12 +52,12 @@ afterAll(() => {
   uninstallSketchSolver()
 })
 
-/** op 的 brep 实现（不经运行时接线，直接打 `cad.sketch` 的那段代码）。 */
+/** op 的 brep 实现（不经运行时接线，直接打 `cad.createSketch` 的那段代码）。 */
 function runSketchOp(params: Record<string, unknown>) {
   const meta = dualOpMetaOf(sketch as never) as unknown as {
     brep?: (p: Record<string, unknown>) => Promise<unknown>
   }
-  if (!meta?.brep) throw new Error('cad.sketch has no brep implementation')
+  if (!meta?.brep) throw new Error('cad.createSketch has no brep implementation')
   return meta.brep(params)
 }
 
@@ -603,7 +603,7 @@ describe('实测剩余自由度（DOF）', () => {
   }
 })
 
-describe('cad.sketch({ shapes }) — 入口与产物', () => {
+describe('cad.createSketch({ shapes }) — 入口与产物', () => {
   it('shapes 入口与 geoms 入口等价（同一矩形 → 同一面积）', async () => {
     const shapes: SketchShape[] = [{ kind: 'rect', tag: 'g0', w: 100, d: 60 }]
     const viaShapes = await runSketchOp({ shapes })

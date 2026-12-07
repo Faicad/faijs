@@ -46,7 +46,7 @@ describe('P3-5 cli check 的 plan 行', () => {
     writeFileSync(
       file,
       [
-        'let sk = cad.sketch({',
+        'let sk = cad.createSketch({',
         '  shapes: [',
         "    { kind: 'rect', w: 60, d: 40 },",
         "    { kind: 'circle', r: 3, pattern: { mode: 'grid', x: { count: 2, spacing: 16 }, y: { count: 2, spacing: 16 } } },",
@@ -57,7 +57,7 @@ describe('P3-5 cli check 的 plan 行', () => {
     )
     const { code, stdout } = await runCheck(file)
     expect(code).toBe(0)
-    expect(stdout).toContain('callees: sketch')
+    expect(stdout).toContain('callees: createSketch')
     expect(stdout).toContain('plan: rect×1, circle×4')
   })
 
@@ -67,7 +67,7 @@ describe('P3-5 cli check 的 plan 行', () => {
       file,
       [
         'let n = 4',
-        'let sk = cad.sketch({',
+        'let sk = cad.createSketch({',
         "  shapes: [{ kind: 'circle', r: 3, pattern: { mode: 'linear', count: n, spacing: 20 } }],",
         '})',
         'sk.keep()',

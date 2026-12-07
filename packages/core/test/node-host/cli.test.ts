@@ -115,7 +115,7 @@ describe('cliCheck: dryRun validation', () => {
   })
 
   it('cliCheck catches a genuinely unknown op → ok=false', () => {
-    // After the 2026-10-13 merge, cad.sketch is built-in and in the symbol
+    // After the 2026-10-13 merge, cad.createSketch is built-in and in the symbol
     // table. Test with a truly non-existent op.
     const code = `export default async (cad) => {
   const s0 = cad.bogusFn({ size: 20 })
@@ -128,11 +128,11 @@ describe('cliCheck: dryRun validation', () => {
     expect(result.errors.some((e) => e.stage === 'symbol' && e.message.includes('cad.bogusFn'))).toBe(true)
   })
 
-  // After the 2026-10-13 merge, cad.sketch is built-in — cliCheck recognizes
+  // After the 2026-10-13 merge, cad.createSketch is built-in — cliCheck recognizes
   // it from the symbol table without any host-side merging.
-  it('cliCheck accepts built-in ops like cad.sketch (no host merge needed)', () => {
+  it('cliCheck accepts built-in ops like cad.createSketch (no host merge needed)', () => {
     const code = `export default async (cad) => {
-  const s0 = cad.sketch({ geoms: [] })
+  const s0 = cad.createSketch({ geoms: [] })
   return { shape: s0 }
 }`
     const tmpFile = resolve(TMP_DIR, 'cli-builtin-sketch.fai.js')
@@ -177,7 +177,7 @@ describe('cliCheck: dryRun validation', () => {
 
   it('cliCheck catches unknown op alongside a known one', () => {
     const code = `export default async (cad) => {
-  const s0 = cad.sketch({ geoms: [] })
+  const s0 = cad.createSketch({ geoms: [] })
   const p0 = cad.bogusFn({ size: 20 })
   return { shape: p0 }
 }`
@@ -639,7 +639,7 @@ describe('isExportableSolid: 导出层三维实体判据（G0-D，2026-10-06）'
 
 describe('cliRun: 2D 终端（游离草图）不落盘 —— G0-D', () => {
   // `cad.profile` 只声明 brep 实现、产出面/壳句柄（无 solid），是 core 侧现成的 2D 产物。
-  // 与 FCStd 转换器产出的 `cad.sketch` 游离草图同族：都是「顶层未消费变量 ⇒ 终端，但不含实体」。
+  // 与 FCStd 转换器产出的 `cad.createSketch` 游离草图同族：都是「顶层未消费变量 ⇒ 终端，但不含实体」。
   const TRI = `{ contours: [{ segments: [
     { kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 },
     { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 10 },

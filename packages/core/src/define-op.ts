@@ -164,7 +164,7 @@ export interface DualOpOptions {
 paramDims?: Record<string, DimDecl>
   /** Return dimension declaration (D8): the value produced carries this dim. */
   retDim?: DimName
-  /** D8+: recursive DimSpec for structured params (e.g. cad.sketch's shapes[]/constraints[]). */
+  /** D8+: recursive DimSpec for structured params (e.g. cad.createSketch's shapes[]/constraints[]). */
   spec?: DimSpec
   /** D8+: dimension check mode: 'error' (default, blocks) or 'warn' (warns without blocking). */
   dimCheck?: 'error' | 'warn'
