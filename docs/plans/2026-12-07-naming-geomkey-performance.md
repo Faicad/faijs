@@ -1,6 +1,6 @@
 # naming 几何键记账的重复观测消除（occt 演化驱动 + 会话级 geomKey memo）
 
-> 2026-12-07｜状态：**归因完成，方案待裁决**（先裁决后动代码）
+> 2026-12-07｜状态：**已被取代**——见 `2026-12-07-naming-accounting-lightweight.md`（裁决：记账路径禁止曲面积分，occt 不为 smlib 买单；本文件的 P1/P4 作废、P2 收编、P3 重设计）。证据基线（§2）仍有效。
 > 相关：`packages/core/src/brep/face-evolution.ts`（`booleanWithRoleTable` / `registerCutNewFacesByGeom` / `refreshRoleGeomKeys`）、`packages/core/src/topology/naming/geom-key.ts`（`observeFaceGeom` / `assignFaceGeomKeys`）、`packages/core/src/topology/naming/geom-hint.ts`（`captureFaceHint`）
 > 证据脚本：`packages/core/scripts/probe-naming-cost.ts`、`packages/core/scripts/probe-hash-stability.ts`（随本提案进仓，均为只读探针）
 > 背景系列：S4a（`2026-12-04-selector-geom-identity.md`）面几何键、S4b `refreshRoleGeomKeys`、S8 `registerCutNewFacesByGeom`
