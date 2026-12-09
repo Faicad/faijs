@@ -11,7 +11,7 @@
  * silent downgrade.
  */
 import { PointPos, GeoId, CONSTRAINT_NAMES, ConstraintType, type FcstdGeoRef, type FcstdSketchGeom, type FcstdSketchCon } from './fcstd-types.js'
-import type { At, Ref, SketchConstraint, SketchConstraintKind, SketchGeom } from './canonical.js'
+import type { At, Ref, SketchConstraint, SketchConstraintKind, ConstraintMeta, SketchGeom } from './canonical.js'
 import { evalBSpline } from './bspline.js'
 
 /** Projection error with a stable `E_SKETCHC_*` code. */
@@ -392,6 +392,19 @@ function mapConstraint(c: SketchConstraint, tagIndex: Map<string, number>, geoms
       return { type: ConstraintType.PointOnObject, refs: [ref(c.p), ref(c.on)] }
     case 'symmetric':
       return { type: ConstraintType.Symmetric, refs: [ref(c.p1), ref(c.p2), ref(c.about)] }
+    // Phase 4 (G2-5): new constraint kinds
+    case 'block':
+      // Block is not projected to FCStd as a constraint — the backend removes
+      // the blocked geometry's parameters from the free parameter set.
+      return 'noop'
+    case 'weight':
+      return { type: ConstraintType.Weight, refs: [ref(c.pole)], value: c.value }
+    case 'snellsLaw':
+      return { type: ConstraintType.SnellsLaw, refs: [ref(c.n1), ref(c.n2), ref(c.ray1), ref(c.ray2)], value: c.ratio }
+    case 'text':
+      // Text is a non-solving constraint — carried for round-trip only.
+      // The text content is written to the `name` field by toFreeCadConstraints.
+      return { type: ConstraintType.Text, refs: [ref(c.anchor)] }
   }
 }
 
@@ -420,7 +433,14 @@ export function toFreeCadConstraints(constraints: SketchConstraint[], geoms: Ske
       noops.push(index)
       return
     }
-    out.push({ index, type: mapped.type, refs: mapped.refs, value: mapped.value ?? 0, isDriving: true, name: '' })
+    out.push({
+      index, type: mapped.type, refs: mapped.refs, value: mapped.value ?? 0,
+      isDriving: c.driving !== false,
+      name: c.kind === 'text' ? (c as { text: string }).text : (c.name ?? ''),
+      ...(c.id !== undefined ? { id: c.id } : {}),
+      ...(c.virtual ? { virtual: true } : {}),
+      ...(c.constraintOrientation ? { constraintOrientation: c.constraintOrientation } : {}),
+    })
   })
   return { constraints: out, noops }
 }
@@ -477,6 +497,11 @@ const REFS_REQUIRED: Partial<Record<number, number>> = {
   [ConstraintType.PointOnObject]: 2,
   [ConstraintType.Symmetric]: 3,
   [ConstraintType.ArcAngle]: 1,
+  // Phase 4 (G2-5): new constraint types
+  [ConstraintType.SnellsLaw]: 4,
+  [ConstraintType.Weight]: 1,
+  [ConstraintType.Text]: 1,
+  [ConstraintType.Block]: 1,
 }
 
 /**
@@ -523,12 +548,20 @@ export function fromFreeCadConstraints(cons: FcstdSketchCon[], _geoms: SketchGeo
     unmapped.push({ index, type, typeName: CONSTRAINT_NAMES[type] ?? `type#${type}`, reason })
   }
 
+  // Phase 4 (G2-3): reference (non-driving) constraints are KEPT in the
+  // canonical model with `driving: false` — they carry measurement metadata
+  // (name, value) and their measured values are computed post-solve by the
+  // backend. Previously these were silently dropped, breaking round-trip
+  // fidelity for reference dimensions.
+  const meta = (c: FcstdSketchCon): ConstraintMeta => ({
+    ...(c.isDriving === false ? { driving: false } : {}),
+    ...(c.name ? { name: c.name } : {}),
+    ...(c.id !== undefined ? { id: c.id } : {}),
+    ...(c.virtual ? { virtual: true } : {}),
+    ...(c.constraintOrientation ? { constraintOrientation: c.constraintOrientation } : {}),
+  })
+
   cons.forEach((c, index) => {
-    if (!c.isDriving) {
-      // Reference/driven constraint carries no solve information — canonical has
-      // no field for it. Drop it silently instead of reporting a gap.
-      return
-    }
     // External geometry refs (geoId <= -3, down to just above GeoUndef) ride
     // into canonical as negative Ref indices verbatim — the converter resolves
     // the referenced external geometry to fixed polylines at convert time and
@@ -553,10 +586,11 @@ export function fromFreeCadConstraints(cons: FcstdSketchCon[], _geoms: SketchGeo
       return
     }
     const two = (): [Ref, Ref] => [ref(c.refs[0]!), ref(c.refs[1]!)]
+    const m = meta(c)
     switch (c.type) {
       case ConstraintType.Coincident: {
         const [a, b] = two()
-        constraints.push({ kind: 'coincident', a, b })
+        constraints.push({ kind: 'coincident', a, b, ...m })
         break
       }
       case ConstraintType.Horizontal:
@@ -568,32 +602,32 @@ export function fromFreeCadConstraints(cons: FcstdSketchCon[], _geoms: SketchGeo
         // → E_SKETCHC_CONFLICTING at run time). Static equivalent instead:
         // two points level ⟺ distanceY(a, b, 0).
         if (c.refs.length >= 2 && c.refs[1]!.pos !== PointPos.none && c.refs[1]!.geoId !== c.refs[0]!.geoId) {
-          constraints.push({ kind: 'distanceY', a: ref(c.refs[0]!), b: ref(c.refs[1]!), value: 0 })
+          constraints.push({ kind: 'distanceY', a: ref(c.refs[0]!), b: ref(c.refs[1]!), value: 0, ...m })
         } else {
-          constraints.push({ kind: 'horizontal', of: ref(c.refs[0]!) })
+          constraints.push({ kind: 'horizontal', of: ref(c.refs[0]!), ...m })
         }
         break
       case ConstraintType.Vertical:
         // symmetric case to Horizontal: two points aligned ⟺ distanceX(a, b, 0)
         if (c.refs.length >= 2 && c.refs[1]!.pos !== PointPos.none && c.refs[1]!.geoId !== c.refs[0]!.geoId) {
-          constraints.push({ kind: 'distanceX', a: ref(c.refs[0]!), b: ref(c.refs[1]!), value: 0 })
+          constraints.push({ kind: 'distanceX', a: ref(c.refs[0]!), b: ref(c.refs[1]!), value: 0, ...m })
         } else {
-          constraints.push({ kind: 'vertical', of: ref(c.refs[0]!) })
+          constraints.push({ kind: 'vertical', of: ref(c.refs[0]!), ...m })
         }
         break
       case ConstraintType.Parallel: {
         const [a, b] = two()
-        constraints.push({ kind: 'parallel', a, b })
+        constraints.push({ kind: 'parallel', a, b, ...m })
         break
       }
       case ConstraintType.Perpendicular: {
         const [a, b] = two()
-        constraints.push({ kind: 'perpendicular', a, b })
+        constraints.push({ kind: 'perpendicular', a, b, ...m })
         break
       }
       case ConstraintType.Tangent: {
         const [a, b] = two()
-        constraints.push({ kind: 'tangent', a, b })
+        constraints.push({ kind: 'tangent', a, b, ...m })
         break
       }
       case ConstraintType.Distance:
@@ -605,62 +639,62 @@ export function fromFreeCadConstraints(cons: FcstdSketchCon[], _geoms: SketchGeo
           !(c.refs[0]!.geoId === c.refs[1]!.geoId && c.refs[0]!.pos === PointPos.start && c.refs[1]!.pos === PointPos.end)
         ) {
           const [a, b] = two()
-          constraints.push({ kind: 'distance', a, b, value: c.value })
+          constraints.push({ kind: 'distance', a, b, value: c.value, ...m })
         } else {
           // point-to-point Distance over one element's own ends = length
           // (canonical `length` refs the whole element, no `at`)
-          constraints.push({ kind: 'length', of: { index: c.refs[0]!.geoId }, value: c.value })
+          constraints.push({ kind: 'length', of: { index: c.refs[0]!.geoId }, value: c.value, ...m })
         }
         break
       case ConstraintType.DistanceX: {
         if (c.refs.length >= 2) {
           const [a, b] = two()
-          constraints.push({ kind: 'distanceX', a, b, value: c.value })
+          constraints.push({ kind: 'distanceX', a, b, value: c.value, ...m })
         } else {
           // 1-ref DistanceX = absolute X coordinate of the point/line w.r.t. the
           // Y-axis (VAxis, geoId -2). The planegcs backend special-cases an
           // axis-edge second ref as `coordinate_x` (absolute, not a difference),
           // matching FreeCAD's single-reference DistanceX semantics.
-          constraints.push({ kind: 'distanceX', a: ref(c.refs[0]!), b: { index: GeoId.VAxis }, value: c.value })
+          constraints.push({ kind: 'distanceX', a: ref(c.refs[0]!), b: { index: GeoId.VAxis }, value: c.value, ...m })
         }
         break
       }
       case ConstraintType.DistanceY: {
         if (c.refs.length >= 2) {
           const [a, b] = two()
-          constraints.push({ kind: 'distanceY', a, b, value: c.value })
+          constraints.push({ kind: 'distanceY', a, b, value: c.value, ...m })
         } else {
           // 1-ref DistanceY = absolute Y coordinate w.r.t. the X-axis (HAxis=-1).
-          constraints.push({ kind: 'distanceY', a: ref(c.refs[0]!), b: { index: GeoId.HAxis }, value: c.value })
+          constraints.push({ kind: 'distanceY', a: ref(c.refs[0]!), b: { index: GeoId.HAxis }, value: c.value, ...m })
         }
         break
       }
       case ConstraintType.Angle:
         if (c.refs.length >= 2) {
           const [a, b] = two()
-          constraints.push({ kind: 'angle', a, b, value: c.value })
+          constraints.push({ kind: 'angle', a, b, value: c.value, ...m })
         } else {
           // 1-ref Angle = absolute orientation of a single line w.r.t. the X-axis.
           // Canonical models this as `orientation` (dir = [cos, sin]); the
           // planegcs backend lowers a 1-ref FCStd Angle to `p2p_angle` on the
           // line's own endpoints, and `mapConstraint` re-emits it as a 1-ref
           // Angle on the reverse path.
-          constraints.push({ kind: 'orientation', of: ref(c.refs[0]!), dir: [Math.cos(c.value), Math.sin(c.value)] })
+          constraints.push({ kind: 'orientation', of: ref(c.refs[0]!), dir: [Math.cos(c.value), Math.sin(c.value)], ...m })
         }
         break
       case ConstraintType.Radius:
-        constraints.push({ kind: 'radius', of: ref(c.refs[0]!), value: c.value })
+        constraints.push({ kind: 'radius', of: ref(c.refs[0]!), value: c.value, ...m })
         break
       case ConstraintType.Diameter:
-        constraints.push({ kind: 'diameter', of: ref(c.refs[0]!), value: c.value })
+        constraints.push({ kind: 'diameter', of: ref(c.refs[0]!), value: c.value, ...m })
         break
       case ConstraintType.Equal: {
         const [a, b] = two()
-        constraints.push({ kind: 'equal', a, b })
+        constraints.push({ kind: 'equal', a, b, ...m })
         break
       }
       case ConstraintType.PointOnObject:
-        constraints.push({ kind: 'pointOnObject', p: ref(c.refs[0]!), on: ref(c.refs[1]!) })
+        constraints.push({ kind: 'pointOnObject', p: ref(c.refs[0]!), on: ref(c.refs[1]!), ...m })
         break
       case ConstraintType.Symmetric:
         constraints.push({
@@ -668,28 +702,45 @@ export function fromFreeCadConstraints(cons: FcstdSketchCon[], _geoms: SketchGeo
           p1: ref(c.refs[0]!),
           p2: ref(c.refs[1]!),
           about: ref(c.refs[2]!),
+          ...m,
         })
         break
       case ConstraintType.Weight:
-        // Weight is a solver soft-penalty hint, not a geometric constraint —
-        // canonical has no field for it. Drop it (no gap, no constraint).
+        // Phase 4 (G2-5): weight constraint on a B-spline pole.
+        constraints.push({ kind: 'weight', pole: ref(c.refs[0]!), value: c.value, ...m })
         break
       case ConstraintType.Block: {
-        // Block freezes its referenced geometry. Canonical `fixed` is the closest
-        // existing kind; `mapConstraint` lowers `fixed` to a no-op because the
-        // implicit fixed frame already pins the rigid body.
-        for (const r of c.refs) constraints.push({ kind: 'fixed', of: ref(r) })
+        // Phase 4 (G2-5): block freezes its referenced geometry's parameters.
+        // Canonical `block` carries this semantic directly; the backend removes
+        // the blocked geometry's parameters from the free parameter set.
+        for (const r of c.refs) constraints.push({ kind: 'block', of: ref(r), ...m })
         break
       }
+      case ConstraintType.SnellsLaw:
+        // Phase 4 (G2-5): Snell's law constraint on two refractive media
+        // boundaries. refs = [n1, n2, ray1, ray2], value = ratio.
+        constraints.push({
+          kind: 'snellsLaw',
+          n1: ref(c.refs[0]!), n2: ref(c.refs[1]!),
+          ray1: ref(c.refs[2]!), ray2: ref(c.refs[3]!),
+          ratio: c.value, ...m,
+        })
+        break
+      case ConstraintType.Text:
+        // Phase 4 (G2-5/D6): text constraint — carries text + anchor, does not
+        // participate in solving. The text content is in `c.name` (FreeCAD
+        // stores it as the constraint's Label/Name).
+        constraints.push({ kind: 'text', text: c.name || '', anchor: ref(c.refs[0]!), ...m })
+        break
       case ConstraintType.ArcAngle: {
         // Phase 2 (G2-2): faijs-internal type — will not appear in FCStd input
         // (FreeCAD has no arcAngle constraint), but roundtrip through canonical
         // needs to read it back.
-        constraints.push({ kind: 'arcAngle', of: ref(c.refs[0]!), value: c.value })
+        constraints.push({ kind: 'arcAngle', of: ref(c.refs[0]!), value: c.value, ...m })
         break
       }
       default:
-        // InternalAlignment / SnellsLaw / Group / Text / …
+        // InternalAlignment / Group / …
         pushUnmapped(index, c.type, 'unsupported-type')
     }
   })

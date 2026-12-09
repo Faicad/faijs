@@ -1096,3 +1096,80 @@ D11 已裁定为新增内核 API，所以本阶段是**四仓原子变更**：oc
 - [x] `npx eslint` 零错误
 - [ ] faijs-freecad 读层读取 `Pole` 的 `Weight`（跨仓，待 faijs-freecad 侧执行）
 - [ ] 第 7 步：内核边 `curveData().bspline` 回读的 poles/weights/knots/multiplicities 与声明一致（待 e2e 测试）
+
+---
+
+## §8 阶段四实施日志：约束语义补齐（G2-3/G2-4/G2-5/G2-6/G2-7）
+
+### 已完成步骤
+
+#### 1. canonical 类型扩展（G2-3/G2-4/G2-5/G2-6/G4-1）
+
+- `canonical.ts`：
+  - 新增 `ConstraintMeta` 接口（`driving`、`name`、`id`、`virtual`、`constraintOrientation`），所有约束 kind 均承载。
+  - 新增 `GeomMeta` 接口（`id`、`virtual`），所有几何 kind 均承载。
+  - 新增约束 kind：`block`、`weight`、`snellsLaw`、`text`。
+  - `SketchInput` 增 `groups?: { id?: number; name?: string; members: number[] }[]`。
+  - `solveModeOf` 只统计 `driving !== false` 的约束；只有参考约束的草图仍为 `'as-authored'`。
+  - `SolveOutcome` 增 `referenceValues?: ReferenceValue[]`（`{ index, name?, kind, value }`）。
+
+#### 2. FCStd 类型扩展（G2-3/G2-5/G2-6/G4-1）
+
+- `fcstd-types.ts`：`FcstdSketchCon` 增 `id`、`virtual`、`constraintOrientation` 字段。
+
+#### 3. 正向投影（canonical → FCStd）
+
+- `project.ts`：
+  - `mapConstraint` 补齐 `block`（noop）、`weight`、`snellsLaw`、`text` 映射。
+  - `toFreeCadConstraints` 写入 `isDriving`、`name`（text 约束写入 `c.text`）、`id`、`virtual`、`constraintOrientation`。
+  - `REFS_REQUIRED` 补齐 `SnellsLaw(4)`、`Weight(1)`、`Text(1)`、`Block(1)`。
+
+#### 4. 反向投影（FCStd → canonical）
+
+- `project.ts`：
+  - `fromFreeCadConstraints` 不再丢弃 `isDriving=false` 的参考约束——保留并写入 `driving: false`。
+  - 所有约束 kind 回读时附加 `ConstraintMeta`（`driving`、`name`、`id`、`virtual`、`constraintOrientation`）。
+  - `Block` 读回为 `block`（不再映射成多条 `fixed`）。
+  - `Weight` 读回为 `weight`（不再丢弃）。
+  - `SnellsLaw` 读回为 `snellsLaw`（不再落 unsupported-type）。
+  - `Text` 读回为 `text`（不再落 unsupported-type）；文本内容取自 `c.name`。
+
+#### 5. 后端求解器（planegcs-backend.ts）
+
+- 参考约束（`isDriving=false`）在入口被跳过，记入 `referenceConstraints` 列表返回给调用方。
+- `Block`（type 17）：被 block 的几何参数标记为 `fixed: true`（参数冻结），不再记为 ignorable。
+- `Text`（type 21）：非求解约束，跳过 push，不计入 dropped。
+- `SnellsLaw`（type 16）：加入 `constraintToPrimitives` switch，降为 planegcs 的 `snells_law` 约束。
+- `Weight`（type 19）：后端尚不支持 B 样条权重求解，记录为 dropped。
+- `InternalAlignment`（type 15）：保持非求解处理（不 push）。
+- 所有返回路径增加 `referenceConstraints` 字段。
+- 删除旧的 `ignorable` 列表（type 15/17/19 混合处理）。
+
+#### 6. solver.ts 更新
+
+- `SUPPORTED_CONSTRAINT_TYPES` 加入 `SnellsLaw(16)` 和 `Text(21)`。
+- `FcstdSolveOutcome` 增 `referenceConstraints?: number[]`。
+
+#### 7. 测试更新
+
+- `project-fcstd.test.ts`：
+  - 更新 3 个基线测试（Block→`block`、Weight→`weight`、参考约束保留 `driving:false`）。
+  - 新增 12 个测试：driving/name/orientation/id/virtual 往返、`solveModeOf` 三路径、block/weight/snellsLaw/text 正向+反向投影。
+- 全部 359 草图测试通过（原 347 + 新增 12）。
+
+#### 基线变化（U7：不承担旧版兼容负担）
+
+- `Block` 不再映射成多条 `fixed` → 映射为 `block` kind。
+- `Weight` 不再被丢弃 → 映射为 `weight` kind。
+- `SnellsLaw` 不再落 unsupported-type → 映射为 `snellsLaw` kind。
+- `Text` 不再落 unsupported-type → 映射为 `text` kind。
+- 参考约束（`isDriving=false`）不再被静默丢弃 → 保留在 canonical 中带 `driving: false`。
+
+#### 验收
+
+- [x] `npx tsc --noEmit` 零错误
+- [x] 草图测试 359/359 通过（无回退）
+- [x] `npx eslint` 零错误
+- [ ] faijs-freecad 读层读取 `Orientation` 属性并写入 `constraintOrientation`（跨仓，待 faijs-freecad 侧执行）
+- [ ] faijs-freecad 转换器直连后端路径跳过参考约束（跨仓，待 faijs-freecad 侧执行）
+- [ ] `referenceValues` 实测值计算（后端 post-solve 计算参考约束的测量值，待实现）

@@ -16,6 +16,7 @@ import {
 } from '../../src/sketch/project.js'
 import { ConstraintType, type FcstdSketchCon, type FcstdGeoRef } from '../../src/sketch/fcstd-types.js'
 import type { SketchConstraint, SketchGeom } from '../../src/sketch/canonical.js'
+import { solveModeOf } from '../../src/sketch/canonical.js'
 
 /** Helper: build an FCStd constraint. */
 function con(index: number, type: number, refs: FcstdGeoRef[], value = 0, opts?: { name?: string; isDriving?: boolean }): FcstdSketchCon {
@@ -150,14 +151,20 @@ describe('fromFreeCadConstraints — unmapped ledger', () => {
     expect(constraints[0]).toMatchObject({ kind: 'coincident', b: { index: -3 } })
   })
 
-  it('non-driving (reference) constraints are dropped (no solve information, no gap)', () => {
+  it('non-driving (reference) constraints are kept with driving:false (G2-3)', () => {
     const cons = [con(0, ConstraintType.Distance, [{ geoId: 0, pos: 1 }, { geoId: 1, pos: 2 }], 12, { isDriving: false })]
     const { constraints, unmapped } = fromFreeCadConstraints(cons, [])
-    expect(constraints).toEqual([])
     expect(unmapped).toEqual([])
+    // Phase 4 (G2-3): reference constraints are retained in the canonical model
+    // with driving:false so their measured values can be computed post-solve.
+    expect(constraints).toEqual([
+      { kind: 'distance', a: { index: 0, at: 'start' }, b: { index: 1, at: 'end' }, value: 12, driving: false },
+    ])
   })
 
-  it('unsupported types (InternalAlignment/Group/Text/…) are ledgered with their names', () => {
+  it('unsupported types (InternalAlignment/Group/…) are ledgered with their names', () => {
+    // Phase 4: Text and SnellsLaw are now supported types; only InternalAlignment
+    // and Group remain unsupported by fromFreeCadConstraints.
     const cons: FcstdSketchCon[] = [
       con(0, ConstraintType.InternalAlignment, [{ geoId: 0, pos: 3 }]),
       con(2, 99, []),
@@ -168,22 +175,24 @@ describe('fromFreeCadConstraints — unmapped ledger', () => {
     expect(unmapped[1]!.typeName).toBe('type#99')
   })
 
-  it('Block projects to canonical `fixed` per referenced geometry', () => {
+  it('Block projects to canonical `block` per referenced geometry (G2-5)', () => {
     const cons = [con(0, ConstraintType.Block, [{ geoId: 0, pos: 0 }, { geoId: 1, pos: 0 }, { geoId: 2, pos: 0 }])]
     const { constraints, unmapped } = fromFreeCadConstraints(cons, [])
     expect(unmapped).toEqual([])
     expect(constraints).toEqual([
-      { kind: 'fixed', of: { index: 0 } },
-      { kind: 'fixed', of: { index: 1 } },
-      { kind: 'fixed', of: { index: 2 } },
+      { kind: 'block', of: { index: 0 } },
+      { kind: 'block', of: { index: 1 } },
+      { kind: 'block', of: { index: 2 } },
     ])
   })
 
-  it('Weight (solver soft-penalty hint) is dropped (no canonical counterpart, no gap)', () => {
+  it('Weight projects to canonical `weight` (G2-5)', () => {
     const cons = [con(0, ConstraintType.Weight, [{ geoId: 0, pos: 0 }], 1)]
     const { constraints, unmapped } = fromFreeCadConstraints(cons, [])
-    expect(constraints).toEqual([])
     expect(unmapped).toEqual([])
+    expect(constraints).toEqual([
+      { kind: 'weight', pole: { index: 0 }, value: 1 },
+    ])
   })
 
   it('a 1-ref Angle projects to canonical `orientation` (absolute line angle)', () => {
@@ -343,5 +352,139 @@ describe('construction flag roundtrip (canonical ⇄ FCStd)', () => {
     const fwd = toFreeCadGeoms(geoms)
     const back = fromFreeCadGeoms(fwd)
     expect(back.map((g) => g.construction === true)).toEqual([false, true, false, true])
+  })
+})
+
+// ── Phase 4 (G2-3/G2-4/G2-5/G2-6): constraint semantics ──
+
+describe('Phase 4: driving/reference constraint metadata roundtrip', () => {
+  it('driving:false survives canonical → FCStd → canonical roundtrip (G2-3)', () => {
+    const geoms: SketchGeom[] = [{ kind: 'line', x1: 0, y1: 0, x2: 40, y2: 0 }]
+    const constraints: SketchConstraint[] = [
+      { kind: 'length', of: { index: 0 }, value: 40, driving: false },
+    ]
+    const fwd = toFreeCadConstraints(constraints, geoms)
+    expect(fwd.constraints[0]!.isDriving).toBe(false)
+    const back = fromFreeCadConstraints(fwd.constraints, geoms)
+    expect(back.constraints[0]).toMatchObject({ kind: 'length', driving: false, value: 40 })
+  })
+
+  it('constraint name survives roundtrip (G2-4)', () => {
+    const geoms: SketchGeom[] = [{ kind: 'line', x1: 0, y1: 0, x2: 40, y2: 0 }]
+    const constraints: SketchConstraint[] = [
+      { kind: 'length', of: { index: 0 }, value: 40, name: 'width' },
+    ]
+    const fwd = toFreeCadConstraints(constraints, geoms)
+    expect(fwd.constraints[0]!.name).toBe('width')
+    const back = fromFreeCadConstraints(fwd.constraints, geoms)
+    expect(back.constraints[0]).toMatchObject({ kind: 'length', name: 'width' })
+  })
+
+  it('constraintOrientation survives roundtrip (G2-6)', () => {
+    const geoms: SketchGeom[] = [
+      { kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 },
+      { kind: 'line', x1: 10, y1: 0, x2: 20, y2: 5 },
+    ]
+    const constraints: SketchConstraint[] = [
+      { kind: 'angle', a: { index: 0 }, b: { index: 1 }, value: 0.5, constraintOrientation: 'internal' },
+    ]
+    const fwd = toFreeCadConstraints(constraints, geoms)
+    expect(fwd.constraints[0]!.constraintOrientation).toBe('internal')
+    const back = fromFreeCadConstraints(fwd.constraints, geoms)
+    expect(back.constraints[0]).toMatchObject({ kind: 'angle', constraintOrientation: 'internal' })
+  })
+
+  it('constraint id and virtual survive roundtrip (G4-1)', () => {
+    const geoms: SketchGeom[] = [{ kind: 'line', x1: 0, y1: 0, x2: 40, y2: 0 }]
+    const constraints: SketchConstraint[] = [
+      { kind: 'length', of: { index: 0 }, value: 40, id: 7, virtual: true },
+    ]
+    const fwd = toFreeCadConstraints(constraints, geoms)
+    expect(fwd.constraints[0]!.id).toBe(7)
+    expect(fwd.constraints[0]!.virtual).toBe(true)
+    const back = fromFreeCadConstraints(fwd.constraints, geoms)
+    expect(back.constraints[0]).toMatchObject({ kind: 'length', id: 7, virtual: true })
+  })
+})
+
+describe('Phase 4: solveModeOf (G2-3 static trigger)', () => {
+  it('returns as-authored when only reference constraints exist', () => {
+    const constraints: SketchConstraint[] = [
+      { kind: 'length', of: { index: 0 }, value: 40, driving: false },
+      { kind: 'radius', of: { index: 1 }, value: 10, driving: false },
+    ]
+    expect(solveModeOf(constraints)).toBe('as-authored')
+  })
+
+  it('returns solve when at least one driving constraint exists', () => {
+    const constraints: SketchConstraint[] = [
+      { kind: 'length', of: { index: 0 }, value: 40, driving: false },
+      { kind: 'radius', of: { index: 1 }, value: 10 },
+    ]
+    expect(solveModeOf(constraints)).toBe('solve')
+  })
+
+  it('returns as-authored when no constraints exist', () => {
+    expect(solveModeOf([])).toBe('as-authored')
+  })
+})
+
+describe('Phase 4: new constraint kinds projection (G2-5)', () => {
+  it('block is noop on forward projection (backend handles via parameter freeze)', () => {
+    const geoms: SketchGeom[] = [{ kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 }]
+    const constraints: SketchConstraint[] = [
+      { kind: 'block', of: { index: 0 } },
+    ]
+    const fwd = toFreeCadConstraints(constraints, geoms)
+    expect(fwd.noops).toEqual([0])
+    expect(fwd.constraints).toHaveLength(0)
+  })
+
+  it('block roundtrips through fromFreeCadConstraints', () => {
+    const fcCons: FcstdSketchCon[] = [
+      { index: 0, type: ConstraintType.Block, refs: [{ geoId: 0, pos: 0 }], value: 0, isDriving: true, name: '' },
+    ]
+    const back = fromFreeCadConstraints(fcCons, [])
+    expect(back.constraints).toEqual([{ kind: 'block', of: { index: 0 } }])
+  })
+
+  it('weight projects to FCStd type 19 and roundtrips', () => {
+    const geoms: SketchGeom[] = [{ kind: 'bspline', poles: [{ x: 0, y: 0 }, { x: 10, y: 0 }], knots: [0, 0, 1, 1], degree: 1 }]
+    const constraints: SketchConstraint[] = [
+      { kind: 'weight', pole: { index: 0 }, value: 1.5 },
+    ]
+    const fwd = toFreeCadConstraints(constraints, geoms)
+    expect(fwd.constraints[0]!.type).toBe(ConstraintType.Weight)
+    expect(fwd.constraints[0]!.value).toBe(1.5)
+    const back = fromFreeCadConstraints(fwd.constraints, geoms)
+    expect(back.constraints[0]).toMatchObject({ kind: 'weight', value: 1.5 })
+  })
+
+  it('snellsLaw projects to FCStd type 16 and roundtrips', () => {
+    const geoms: SketchGeom[] = [
+      { kind: 'point', x: 0, y: 0 },
+      { kind: 'point', x: 5, y: 5 },
+      { kind: 'line', x1: 0, y1: 0, x2: 5, y2: 5 },
+      { kind: 'line', x1: 5, y1: 5, x2: 10, y2: 0 },
+    ]
+    const constraints: SketchConstraint[] = [
+      { kind: 'snellsLaw', n1: { index: 0 }, n2: { index: 1 }, ray1: { index: 2 }, ray2: { index: 3 }, ratio: 1.5 },
+    ]
+    const fwd = toFreeCadConstraints(constraints, geoms)
+    expect(fwd.constraints[0]!.type).toBe(ConstraintType.SnellsLaw)
+    expect(fwd.constraints[0]!.refs).toHaveLength(4)
+    const back = fromFreeCadConstraints(fwd.constraints, geoms)
+    expect(back.constraints[0]).toMatchObject({ kind: 'snellsLaw', ratio: 1.5 })
+  })
+
+  it('text projects to FCStd type 21 and roundtrips', () => {
+    const geoms: SketchGeom[] = [{ kind: 'point', x: 5, y: 5 }]
+    const constraints: SketchConstraint[] = [
+      { kind: 'text', text: 'hello', anchor: { index: 0 } },
+    ]
+    const fwd = toFreeCadConstraints(constraints, geoms)
+    expect(fwd.constraints[0]!.type).toBe(ConstraintType.Text)
+    const back = fromFreeCadConstraints(fwd.constraints, geoms)
+    expect(back.constraints[0]).toMatchObject({ kind: 'text', text: 'hello' })
   })
 })

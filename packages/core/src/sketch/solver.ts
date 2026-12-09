@@ -24,6 +24,8 @@ export interface FcstdSolveOutcome {
   problemConstraints: number[];
   /** constraint indices dropped because their GCS shape could not be pushed */
   droppedConstraints: number[];
+  /** Phase 4 (G2-3): indices of reference (non-driving) constraints skipped by the solver */
+  referenceConstraints?: number[];
 }
 
 /**
@@ -59,7 +61,15 @@ export interface SketchSolver {
   ): Promise<Result<FcstdSolveOutcome, never>>;
 }
 
-/** Constraint types the planegcs backend can express (P0 set, plan §7 M3.4). */
+/**
+ * Constraint types the planegcs backend can express.
+ *
+ * Phase 4 (G2-5): added SnellsLaw (16) and Text (21). Block (17) is handled
+ * by parameter freezing, not by a constraint primitive — it is NOT in this set;
+ * the backend filters it before the unsupported check. Weight (19) is also not
+ * in this set — the backend does not solve B-spline weights yet; it is recorded
+ * as dropped.
+ */
 export const SUPPORTED_CONSTRAINT_TYPES = new Set<number>([
   1, // Coincident
   2, // Horizontal
@@ -75,7 +85,9 @@ export const SUPPORTED_CONSTRAINT_TYPES = new Set<number>([
   12, // Equal
   13, // PointOnObject
   14, // Symmetric
+  16, // SnellsLaw (G2-5)
   18, // Diameter
+  21, // Text (G2-5: non-solving, carried for round-trip)
   100, // ArcAngle (faijs-internal, G2-2: difference on arc angles)
 ]);
 

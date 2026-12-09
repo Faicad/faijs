@@ -177,6 +177,12 @@ export interface FcstdSketchCon {
   name: string
   /** InternalAlignmentType when type === 15 */
   internalAlignmentType?: number
+  /** Phase 4 (G2-3): constraint numeric ID (FreeCAD GeometryId) */
+  id?: number
+  /** Phase 4 (G4-1): virtual space flag */
+  virtual?: boolean
+  /** Phase 4 (G2-6): ConstraintOrientations */
+  constraintOrientation?: 'counterClockwise' | 'clockwise' | 'internal' | 'external'
 }
 
 /**

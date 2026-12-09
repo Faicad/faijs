@@ -159,33 +159,73 @@ export class PlanegcsSolver implements SketchSolver {
     const externalMap = new Map<number, import('./solver.js').ExternalFixedSeg>(
       (external ?? []).map((e) => [e.geoId, e]),
     );
-    // a constraint referencing an unresolvable external geoId is dropped
+    // Phase 4 (G2-3): reference (non-driving) constraints are skipped — they
+    // carry no solve information. Their indices are recorded so the caller can
+    // compute measured values post-solve.
+    const referenceConstraints: number[] = [];
+    const drivingConstraints = constraints.filter((c) => {
+      if (!c.isDriving) {
+        referenceConstraints.push(c.index);
+        return false;
+      }
+      return true;
+    });
+
+    // Phase 4 (G2-5): Block (type 17) freezes the referenced geometry's
+    // parameters. Collect blocked geoIds before geometry push so their points
+    // can be marked fixed.
+    const blockedGeoIds = new Set<number>();
+    for (const c of drivingConstraints) {
+      if (c.type === ConstraintType.Block) {
+        for (const r of c.refs) blockedGeoIds.add(r.geoId);
+      }
+    }
+    const blockedConstraintIndices = drivingConstraints
+      .filter((c) => c.type === ConstraintType.Block)
+      .map((c) => c.index);
+
+    // Text (type 21) is a non-solving constraint — carried for round-trip only.
+    // It is neither pushed nor recorded as dropped.
+    const textConstraintIndices = drivingConstraints
+      .filter((c) => c.type === ConstraintType.Text)
+      .map((c) => c.index);
+
+    // Weight (type 19) — B-spline weight solving is not yet implemented.
+    // Record as dropped so the caller knows it was not applied.
+    const weightConstraintIndices = drivingConstraints
+      .filter((c) => c.type === ConstraintType.Weight)
+      .map((c) => c.index);
+
+    // InternalAlignment (type 15) — alignment bookkeeping between element
+    // pairs; the aligned geometry itself is already in <Geometry>.
+    const internalAlignIndices = drivingConstraints
+      .filter((c) => c.type === ConstraintType.InternalAlignment)
+      .map((c) => c.index);
+
+    const nonSolvingSet = new Set<number>([
+      ...blockedConstraintIndices,
+      ...textConstraintIndices,
+      ...weightConstraintIndices,
+      ...internalAlignIndices,
+    ]);
+
+    // Filter out constraints that reference unresolvable external geometry.
     const unresolvableExternal = new Set<number>();
-    for (const c of constraints) {
+    for (const c of drivingConstraints) {
+      if (nonSolvingSet.has(c.index)) continue;
       for (const r of c.refs) {
         if (r.geoId <= -3 && r.geoId > -2000 && !externalMap.has(r.geoId)) {
           unresolvableExternal.add(c.index);
         }
       }
     }
-    const usableConstraints = constraints.filter((c) => !unresolvableExternal.has(c.index));
 
-    // P3-2 (2026-09-24): constraint types that do NOT affect the solved
-    // geometry are dropped-and-recorded instead of failing the whole sketch
-    // (previously any of these baked the sketch as unsupported-constraint):
-    // - 15 InternalAlignment: alignment bookkeeping between element pairs;
-    //   the aligned geometry itself is already in <Geometry> — the alignment
-    //   constraint adds no independent DoF removal for our solving purpose.
-    // - 17 Block: freezes a geometry's current position — the stored
-    //   geometry IS that position, so dropping it changes nothing.
-    // - 19 Weight: B-Spline control-point weight — we do not solve splines.
-    const ignorable = constraints.filter(
-      (c) => c.type === 15 || c.type === 17 || c.type === 19,
-    ).map((c) => c.index);
-    const ignorableSet = new Set(ignorable);
+    const usableConstraints = drivingConstraints.filter(
+      (c) => !unresolvableExternal.has(c.index) && !nonSolvingSet.has(c.index),
+    );
 
     const unsupported = usableConstraints.find(
-      (c) => !SUPPORTED_CONSTRAINT_TYPES.has(c.type) && !ignorableSet.has(c.index),
+      (c) => !SUPPORTED_CONSTRAINT_TYPES.has(c.type),
     );
     if (unsupported) {
       return ok({
@@ -193,7 +233,8 @@ export class PlanegcsSolver implements SketchSolver {
         converged: false,
         reason: 'unsupported-constraint',
         problemConstraints: [unsupported.index],
-        droppedConstraints: [...unresolvableExternal, ...ignorable],
+        droppedConstraints: [...unresolvableExternal, ...weightConstraintIndices],
+        referenceConstraints,
       });
     }
 
@@ -239,6 +280,10 @@ export class PlanegcsSolver implements SketchSolver {
     }
 
     // --- M3.3: geometry → primitives ---
+    // Phase 4 (G2-5): Block freezes the blocked geometry's parameters — its
+    // points are pushed as fixed (immutable) so constraints against them still
+    // resolve, but the solver cannot move them.
+    const isBlocked = (geoId: number): boolean => blockedGeoIds.has(geoId);
     // Track which point keys exist as standalone points vs derived from lines.
     const lines = new Map<number, { p1: PtKey; p2: PtKey }>();
     const arcs = new Map<number, { center: PtKey; start: PtKey; end: PtKey }>();
@@ -262,7 +307,7 @@ export class PlanegcsSolver implements SketchSolver {
         case 'point': {
           const id = P(g.index, 1);
           standalone.set(g.index, id);
-          w.push_primitive({ type: 'point', id, x: g.x, y: g.y, fixed: false });
+          w.push_primitive({ type: 'point', id, x: g.x, y: g.y, fixed: isBlocked(g.index) });
           break;
         }
         default:
@@ -280,7 +325,7 @@ export class PlanegcsSolver implements SketchSolver {
             [p1, g.x1, g.y1],
             [p2, g.x2, g.y2],
           ] as const) {
-            w.push_primitive({ type: 'point', id, x, y, fixed: false });
+            w.push_primitive({ type: 'point', id, x, y, fixed: isBlocked(g.index) });
           }
           w.push_primitive({ type: 'line', id: `L${g.index}`, p1_id: p1, p2_id: p2 });
           lines.set(g.index, { p1, p2 });
@@ -288,7 +333,7 @@ export class PlanegcsSolver implements SketchSolver {
         }
         case 'circle': {
           const c = P(g.index, 3);
-          w.push_primitive({ type: 'point', id: c, x: g.cx, y: g.cy, fixed: false });
+          w.push_primitive({ type: 'point', id: c, x: g.cx, y: g.cy, fixed: isBlocked(g.index) });
           w.push_primitive({ type: 'circle', id: `C${g.index}`, c_id: c, radius: g.radius });
           circles.set(g.index, { center: c });
           break;
@@ -302,7 +347,7 @@ export class PlanegcsSolver implements SketchSolver {
             [s, g.x1, g.y1],
             [e, g.x2, g.y2],
           ] as const) {
-            w.push_primitive({ type: 'point', id, x, y, fixed: false });
+            w.push_primitive({ type: 'point', id, x, y, fixed: isBlocked(g.index) });
           }
           w.push_primitive({
             type: 'arc', id: `A${g.index}`, c_id: c, start_id: s, end_id: e,
@@ -333,7 +378,7 @@ export class PlanegcsSolver implements SketchSolver {
             [c, g.cx, g.cy],
             [f1, g.fx1, g.fy1],
           ] as const) {
-            w.push_primitive({ type: 'point', id, x, y, fixed: false });
+            w.push_primitive({ type: 'point', id, x, y, fixed: isBlocked(g.index) });
           }
           // Phase 1 (G1-2): when startAngle/endAngle are present, the ellipse
           // is an arc segment (ArcOfEllipse). Push arc_of_ellipse and register
@@ -369,7 +414,7 @@ export class PlanegcsSolver implements SketchSolver {
               [sp, sx, sy],
               [ep, ex, ey],
             ] as const) {
-              w.push_primitive({ type: 'point', id, x, y, fixed: false });
+              w.push_primitive({ type: 'point', id, x, y, fixed: isBlocked(g.index) });
             }
             w.push_primitive({
               type: 'arc_of_ellipse',
@@ -398,7 +443,7 @@ export class PlanegcsSolver implements SketchSolver {
             [p1, g.x1, g.y1],
             [p2, g.x2, g.y2],
           ] as const) {
-            w.push_primitive({ type: 'point', id, x, y, fixed: false });
+            w.push_primitive({ type: 'point', id, x, y, fixed: isBlocked(g.index) });
           }
           w.push_primitive({ type: 'line', id: `L${g.index}`, p1_id: p1, p2_id: p2 });
           lines.set(g.index, { p1, p2 });
@@ -412,10 +457,10 @@ export class PlanegcsSolver implements SketchSolver {
     // --- M3.4: constraints → primitives ---
     // A constraint whose GCS shape cannot be pushed is dropped and recorded
     // (D3: no silent loss — surfaced via droppedConstraints).
-    const droppedConstraints: number[] = [...unresolvableExternal, ...ignorable];
+    const droppedConstraints: number[] = [...unresolvableExternal, ...weightConstraintIndices];
     for (const c of usableConstraints) {
-      // P3-2: ignorable types (15/17/19) were recorded above; never pushed.
-      if (ignorableSet.has(c.index)) continue;
+      // Phase 4: non-solving types (Block/Text/Weight/InternalAlignment) were
+      // filtered out above; never pushed.
       let prims: Record<string, unknown>[];
       try {
         prims = this.constraintToPrimitives(c, { lines, arcs, circles, ellipses, standalone, externalLines, externalPointCount });
@@ -454,6 +499,7 @@ export class PlanegcsSolver implements SketchSolver {
         reason: 'conflicting',
         problemConstraints,
         droppedConstraints,
+        referenceConstraints,
       });
     }
 
@@ -471,6 +517,7 @@ export class PlanegcsSolver implements SketchSolver {
         reason: 'redundant',
         problemConstraints,
         droppedConstraints: [...droppedConstraints, ...problemConstraints],
+        referenceConstraints,
       });
     }
 
@@ -481,6 +528,7 @@ export class PlanegcsSolver implements SketchSolver {
         reason: 'failed',
         problemConstraints: [],
         droppedConstraints,
+        referenceConstraints,
       });
     }
 
@@ -488,7 +536,7 @@ export class PlanegcsSolver implements SketchSolver {
 
     // --- pull back solved coordinates and rebuild geometry ---
     const solved = this.pullBack(geoms, { lines, arcs, circles, ellipses, standalone });
-    return ok({ geoms: solved, converged: true, problemConstraints: [], droppedConstraints });
+    return ok({ geoms: solved, converged: true, problemConstraints: [], droppedConstraints, referenceConstraints });
   }
 
   /**
@@ -840,6 +888,28 @@ export class PlanegcsSolver implements SketchSolver {
           param2: { o_id: arcId, prop: 'end_angle' },
           difference: c.value,
         });
+        break;
+      }
+      case ConstraintType.SnellsLaw: {
+        // Phase 4 (G2-5): Snell's law constraint — planegcs has a native
+        // `snells_law` constraint (constraints.d.ts:575). refs = [n1, n2,
+        // ray1, ray2], value = ratio (n1/n2).
+        // The GCS primitive expects: p1_id (ray1 start), p2_id (ray1 end =
+        // ray2 start = interface point), p3_id (ray2 end), and the ratio.
+        // In FreeCAD's mapping, n1/n2 are the two media boundary points and
+        // ray1/ray2 are the incoming/outgoing ray endpoints.
+        const p1 = pt(r[2]); // ray1 endpoint (incoming ray)
+        const p2 = pt(r[0]); // n1 = interface point (boundary)
+        const p3 = pt(r[3]); // ray2 endpoint (outgoing ray)
+        if (p1 && p2 && p3) {
+          out.push({
+            type: 'snells_law', id,
+            p1_id: p1, p2_id: p2, p3_id: p3,
+            ratio: c.value,
+            // The second medium's index is implicit (n2 = n1 / ratio);
+            // planegcs's snells_law takes the ratio directly.
+          });
+        }
         break;
       }
       default:

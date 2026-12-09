@@ -37,57 +37,81 @@ export type Ref = { tag: string; at?: At } | { index: number; at?: At }
  * extraction (`contour.ts`), which is what keeps a reference line's (often
  * arbitrary) coordinates from invading the profile chain.
  */
+/**
+ * Common optional fields for geometry (Phase 4: G4-1/G4-6).
+ *
+ * - `id`: FreeCAD geometry numeric ID (stable across read/write).
+ * - `virtual`: when `true`, the geometry lives in the virtual space
+ *   (FreeCAD `IsInVirtualSpace`); it still participates in solving but is
+ *   skipped when building the profile face.
+ */
+export interface GeomMeta {
+  id?: number
+  virtual?: boolean
+}
+
+/**
+ * Canonical sketch geometry — a discriminated union of all geometry kinds
+ * supported by the sketch model. Each variant carries optional `tag`,
+ * `construction`, and {@link GeomMeta} fields.
+ */
 export type SketchGeom =
-  | { tag?: string; construction?: boolean; kind: 'line'; x1: number; y1: number; x2: number; y2: number }
-  | { tag?: string; construction?: boolean; kind: 'circle'; cx: number; cy: number; r: number }
-  | { tag?: string; construction?: boolean; kind: 'arc'; cx: number; cy: number; r: number; a0: number; a1: number; ccw?: boolean }
-  | { tag?: string; construction?: boolean; kind: 'point'; x: number; y: number }
-  | {
-      tag?: string
-      construction?: boolean
-      kind: 'ellipse'
-      cx: number
-      cy: number
-      rx: number
-      ry: number
-      a0?: number
-      a1?: number
-      /** major-axis rotation, radians */
-      angle?: number
-    }
-  | {
-      tag?: string
-      construction?: boolean
-      kind: 'bspline'
-      poles: { x: number; y: number }[]
-      knots: number[]
-      degree: number
-      periodic?: boolean
-      /** Phase 3 (G1-3): rational B-spline weights. Length must equal poles.length. All 1s ≡ non-rational. Absent ≡ non-rational. */
-      weights?: number[]
-    }
+  | ({ tag?: string; construction?: boolean; kind: 'line'; x1: number; y1: number; x2: number; y2: number } & GeomMeta)
+  | ({ tag?: string; construction?: boolean; kind: 'circle'; cx: number; cy: number; r: number } & GeomMeta)
+  | ({ tag?: string; construction?: boolean; kind: 'arc'; cx: number; cy: number; r: number; a0: number; a1: number; ccw?: boolean } & GeomMeta)
+  | ({ tag?: string; construction?: boolean; kind: 'point'; x: number; y: number } & GeomMeta)
+  | ({ tag?: string; construction?: boolean; kind: 'ellipse'; cx: number; cy: number; rx: number; ry: number; a0?: number; a1?: number; /** major-axis rotation, radians */ angle?: number } & GeomMeta)
+  | ({ tag?: string; construction?: boolean; kind: 'bspline'; poles: { x: number; y: number }[]; knots: number[]; degree: number; periodic?: boolean; /** Phase 3 (G1-3): rational B-spline weights */ weights?: number[] } & GeomMeta)
+
+/**
+ * Common optional fields shared by all constraint kinds.
+ *
+ * Phase 4 (G2-3/G2-4/G4-1/G4-6):
+ * - `driving` (default `true`): when `false`, the constraint is a reference
+ *   (measurement) constraint — it does NOT participate in solving; its
+ *   measured value is returned in `SolveOutcome.referenceValues`.
+ * - `name`: FreeCAD constraint name (for named lookup / expression engine).
+ * - `id`: FreeCAD constraint numeric ID (stable across read/write).
+ * - `virtual`: when `true`, the constraint lives in the virtual space
+ *   (FreeCAD `IsInVirtualSpace`); it still participates in solving.
+ * - `constraintOrientation`: FreeCAD `ConstraintOrientations` — NOT the same
+ *   as the canonical `orientation` constraint (which is a 1-ref absolute
+ *   angle). This field selects internal/external tangent, CW/CCW angle, etc.
+ */
+export interface ConstraintMeta {
+  driving?: boolean
+  name?: string
+  id?: number
+  virtual?: boolean
+  constraintOrientation?: 'counterClockwise' | 'clockwise' | 'internal' | 'external'
+}
 
 /** Canonical constraint kinds (string enums; integer enums only appear at projection boundaries). */
 export type SketchConstraint =
-  | { kind: 'fixed'; of: Ref }
-  | { kind: 'coincident'; a: Ref; b: Ref }
-  | { kind: 'horizontal'; of: Ref }
-  | { kind: 'vertical'; of: Ref }
-  | { kind: 'parallel'; a: Ref; b: Ref }
-  | { kind: 'perpendicular'; a: Ref; b: Ref }
-  | { kind: 'tangent'; a: Ref; b: Ref }
-  | { kind: 'distance'; a: Ref; b: Ref; value: number }
-  | { kind: 'distanceX'; a: Ref; b: Ref; value: number }
-  | { kind: 'distanceY'; a: Ref; b: Ref; value: number }
-  | { kind: 'length'; of: Ref; value: number }
-  | { kind: 'angle'; a: Ref; b: Ref; value: number }
-  | { kind: 'orientation'; of: Ref; dir: [number, number] }
-  | { kind: 'radius'; of: Ref; value: number }
-  | { kind: 'diameter'; of: Ref; value: number }
-  | { kind: 'arcAngle'; of: Ref; value: number }
-  | { kind: 'equal'; a: Ref; b: Ref }
-  | { kind: 'pointOnObject'; p: Ref; on: Ref }
-  | { kind: 'symmetric'; p1: Ref; p2: Ref; about: Ref }
+  | ({ kind: 'fixed'; of: Ref } & ConstraintMeta)
+  | ({ kind: 'coincident'; a: Ref; b: Ref } & ConstraintMeta)
+  | ({ kind: 'horizontal'; of: Ref } & ConstraintMeta)
+  | ({ kind: 'vertical'; of: Ref } & ConstraintMeta)
+  | ({ kind: 'parallel'; a: Ref; b: Ref } & ConstraintMeta)
+  | ({ kind: 'perpendicular'; a: Ref; b: Ref } & ConstraintMeta)
+  | ({ kind: 'tangent'; a: Ref; b: Ref } & ConstraintMeta)
+  | ({ kind: 'distance'; a: Ref; b: Ref; value: number } & ConstraintMeta)
+  | ({ kind: 'distanceX'; a: Ref; b: Ref; value: number } & ConstraintMeta)
+  | ({ kind: 'distanceY'; a: Ref; b: Ref; value: number } & ConstraintMeta)
+  | ({ kind: 'length'; of: Ref; value: number } & ConstraintMeta)
+  | ({ kind: 'angle'; a: Ref; b: Ref; value: number } & ConstraintMeta)
+  | ({ kind: 'orientation'; of: Ref; dir: [number, number] } & ConstraintMeta)
+  | ({ kind: 'radius'; of: Ref; value: number } & ConstraintMeta)
+  | ({ kind: 'diameter'; of: Ref; value: number } & ConstraintMeta)
+  | ({ kind: 'arcAngle'; of: Ref; value: number } & ConstraintMeta)
+  | ({ kind: 'equal'; a: Ref; b: Ref } & ConstraintMeta)
+  | ({ kind: 'pointOnObject'; p: Ref; on: Ref } & ConstraintMeta)
+  | ({ kind: 'symmetric'; p1: Ref; p2: Ref; about: Ref } & ConstraintMeta)
+  // Phase 4 new constraint kinds (G2-5/G2-9)
+  | ({ kind: 'block'; of: Ref } & ConstraintMeta)
+  | ({ kind: 'weight'; pole: Ref; value: number } & ConstraintMeta)
+  | ({ kind: 'snellsLaw'; n1: Ref; n2: Ref; ray1: Ref; ray2: Ref; ratio: number } & ConstraintMeta)
+  | ({ kind: 'text'; text: string; anchor: Ref } & ConstraintMeta)
 
 /** The `kind` string of a canonical constraint. */
 export type SketchConstraintKind = SketchConstraint['kind']
@@ -110,6 +134,8 @@ export interface ConflictDetail {
 export interface SketchInput {
   geoms: SketchGeom[]
   constraints?: SketchConstraint[]
+  /** Phase 4 (G2-5 Group): constraint groups — containers, not solved. */
+  groups?: { id?: number; name?: string; members: number[] }[]
 }
 
 /**
@@ -146,11 +172,16 @@ export type SolveMode = 'as-authored' | 'solve'
 /**
  * The single judging rule for {@link SolveMode}.
  *
+ * Phase 4 (G2-3): only **driving** constraints count — reference constraints
+ * (`driving: false`) do not participate in solving and must NOT trigger a
+ * solve. A sketch with only reference constraints stays `'as-authored'`.
+ *
  * @param constraints - the **user** constraint set (implicit shape constraints removed).
- * @returns `'as-authored'` when empty, `'solve'` otherwise.
+ * @returns `'as-authored'` when no driving constraint remains, `'solve'` otherwise.
  */
 export function solveModeOf(constraints: readonly SketchConstraint[]): SolveMode {
-  return constraints.length === 0 ? 'as-authored' : 'solve'
+  const hasDriving = constraints.some((c) => c.driving !== false)
+  return hasDriving ? 'solve' : 'as-authored'
 }
 
 /**
@@ -164,6 +195,24 @@ export interface SketchWarning {
   code: 'sketch:external-unused'
   /** human-readable explanation plus the way out. */
   message: string
+}
+
+/**
+ * One measured value from a reference (non-driving) constraint.
+ *
+ * Phase 4 (G2-3, D14): the value the constraint would report if it were
+ * driving — computed from the solved geometry, returned to the host for
+ * display. NOT a diagnostic callback.
+ */
+export interface ReferenceValue {
+  /** constraint index in the input array */
+  index: number
+  /** constraint name when present */
+  name?: string
+  /** constraint kind */
+  kind: SketchConstraintKind
+  /** measured value (length / angle / radius / distance, in sketch units) */
+  value: number
 }
 
 /**
@@ -190,6 +239,8 @@ export interface SolveOutcome {
   residuals?: number[]
   /** resolved conflict details (tags) when `status === 'conflicting'` (§3.2) */
   conflictDetails?: ConflictDetail[]
+  /** Phase 4 (G2-3, D14): measured values of reference (non-driving) constraints */
+  referenceValues?: ReferenceValue[]
   /** human-readable detail for a non-solved status */
   reason?: string
 }
