@@ -972,4 +972,61 @@ D11 已裁定为新增内核 API，所以本阶段是**四仓原子变更**：oc
 - [x] 探针测试 8/8 通过（类型修复后）
 - [x] 草图测试 334/334 通过（无回退）
 - [ ] faijs-freecad 读层 `ArcOfEllipse` 焦点解析（跨仓，待 faijs-freecad 侧执行）
-- [ ] 变异验证：把弧段还原成整椭圆后 Test 6 变红（已验证：修复前 Test 6 得到 2 contours 而非 1，修复后正确）
+- [x] 变异验证：把弧段还原成整椭圆后 Test 6 变红（已验证：修复前 Test 6 得到 2 contours 而非 1，修复后正确）
+
+### 阶段二：`arcAngle` 参与求解（G2-2）
+
+**状态**：✅ 已完成
+
+#### 1. 自定义约束类型（`fcstd-types.ts`）
+
+- 新增 `ConstraintType.ArcAngle = 100`（在 FreeCAD 的 1–21 范围之外，标记为 faijs 内部类型）
+- `CONSTRAINT_NAMES` 同步登记 `100: 'ArcAngle'`
+
+#### 2. 正向投影（`project.ts:mapConstraint`）
+
+- `arcAngle` 从 `throw E_SKETCHC_UNMAPPED` 改为映射到 `ConstraintType.ArcAngle`（type=100）
+- refs 为 `[ref(c.of)]`（弧本身的 edge-level 引用，pos=none），value 为弧角值（弧度）
+
+#### 3. 反向投影（`project.ts:fromFreeCadConstraints`）
+
+- 新增 `case ConstraintType.ArcAngle` 分支，读回为 `{ kind: 'arcAngle', of: ref(...), value: c.value }`
+- FreeCAD 输入不含此类型（FreeCAD 没有 arcAngle 约束），但 canonical 往返需要能读回
+
+#### 4. 求解器支持（`solver.ts`）
+
+- `SUPPORTED_CONSTRAINT_TYPES` 新增 `100`（ArcAngle）
+
+#### 5. 后端求解（`planegcs-backend.ts`）
+
+- 新增 `case ConstraintType.ArcAngle` 分支
+- 将 `arcAngle` 降为 planegcs 的 `difference` 约束：
+  - `param1 = { o_id: 'A<geoId>', prop: 'start_angle' }`
+  - `param2 = { o_id: 'A<geoId>', prop: 'end_angle' }`
+  - `difference = c.value`（即 `endAngle - startAngle = θ`）
+- wrapper 的 `push_constraint` 自动通过 `get_primitive_addr + get_property_offset` 解析参数地址
+
+#### 6. REFS_REQUIRED（`project.ts`）
+
+- 新增 `[ConstraintType.ArcAngle]: 1`（需要 1 个 ref：弧本身）
+
+#### 7. 测试 `arc-angle-constraint.test.ts`（5 用例）
+
+| 用例 | 验证内容 |
+|---|---|
+| 1 | `arcAngle` 投影到 `ConstraintType.ArcAngle`（100），refs 和 value 正确 |
+| 2 | `arcAngle` 通过 `fromFreeCadConstraints` 往返读回 |
+| 3 | `arcAngle` + 端点 coincident 同时存在时不 conflicting |
+| 4 | 求解后弧的 span（`a1 - a0`）等于声明值 |
+| 5 | 不含 `arcAngle` 的 FCStd 约束集不受影响 |
+
+#### 已知限制
+
+- 当前后端未 push `arc_rules`（详见 `planegcs-backend.ts:311-325` 的 GOTCHA），因此 `start_angle`/`end_angle` 是只写参数，solver 不强制它们与弧端点位置一致。`difference` 约束固定了角度差（span），但端点可能独立漂移。这与 `radius` 约束对弧的已知限制相同。当未来 push `arc_rules` 后，`arcAngle` 将自动完全生效。
+
+#### 验收
+
+- [x] `npx tsc --noEmit` 零错误
+- [x] `arc-angle-constraint.test.ts` 5/5 通过
+- [x] 草图测试 339/339 通过（无回退）
+- [x] CadQuery 投影方言的 `ArcAngle` 保持不变（`project.ts:697`）

@@ -76,6 +76,7 @@ export const SUPPORTED_CONSTRAINT_TYPES = new Set<number>([
   13, // PointOnObject
   14, // Symmetric
   18, // Diameter
+  100, // ArcAngle (faijs-internal, G2-2: difference on arc angles)
 ]);
 
 /**

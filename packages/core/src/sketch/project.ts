@@ -380,7 +380,11 @@ function mapConstraint(c: SketchConstraint, tagIndex: Map<string, number>, geoms
     case 'diameter':
       return { type: ConstraintType.Diameter, refs: [ref(c.of)], value: c.value }
     case 'arcAngle':
-      throw new SketchProjectionError('E_SKETCHC_UNMAPPED', 'constraint "arcAngle" has no FCStd counterpart')
+      // Phase 2 (G2-2): arcAngle has no FCStd counterpart — it is a faijs-internal
+      // constraint type (100) that the planegcs backend lowers to a `difference`
+      // constraint on the arc's start_angle/end_angle parameters. The FCStd
+      // constraint shape carries the arc ref (pos=none, edge-level) and the value.
+      return { type: ConstraintType.ArcAngle, refs: [ref(c.of)], value: c.value }
     case 'equal':
       return { type: ConstraintType.Equal, refs: [ref(c.a), ref(c.b)] }
     case 'pointOnObject':
@@ -471,6 +475,7 @@ const REFS_REQUIRED: Partial<Record<number, number>> = {
   [ConstraintType.Equal]: 2,
   [ConstraintType.PointOnObject]: 2,
   [ConstraintType.Symmetric]: 3,
+  [ConstraintType.ArcAngle]: 1,
 }
 
 /**
@@ -673,6 +678,13 @@ export function fromFreeCadConstraints(cons: FcstdSketchCon[], _geoms: SketchGeo
         // existing kind; `mapConstraint` lowers `fixed` to a no-op because the
         // implicit fixed frame already pins the rigid body.
         for (const r of c.refs) constraints.push({ kind: 'fixed', of: ref(r) })
+        break
+      }
+      case ConstraintType.ArcAngle: {
+        // Phase 2 (G2-2): faijs-internal type — will not appear in FCStd input
+        // (FreeCAD has no arcAngle constraint), but roundtrip through canonical
+        // needs to read it back.
+        constraints.push({ kind: 'arcAngle', of: ref(c.refs[0]!), value: c.value })
         break
       }
       default:

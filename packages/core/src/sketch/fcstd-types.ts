@@ -39,6 +39,10 @@ export const ConstraintType = {
   Weight: 19,
   Group: 20,
   Text: 21,
+  // faijs-internal types (outside FreeCAD's 1–21 range): these constraints
+  // have no FCStd counterpart but are solved by the planegcs backend directly.
+  // Phase 2 (G2-2): arcAngle = difference(end_angle, start_angle) on an arc.
+  ArcAngle: 100,
 } as const
 
 /**
@@ -51,6 +55,7 @@ export const CONSTRAINT_NAMES: Record<number, string> = {
   11: 'Radius', 12: 'Equal', 13: 'PointOnObject', 14: 'Symmetric',
   15: 'InternalAlignment', 16: 'SnellsLaw', 17: 'Block', 18: 'Diameter',
   19: 'Weight', 20: 'Group', 21: 'Text',
+  100: 'ArcAngle',
 }
 
 /** GeoEnum (src/Mod/Sketcher/App/GeoEnum.h:71-78) */

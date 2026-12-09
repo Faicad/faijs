@@ -815,6 +815,33 @@ export class PlanegcsSolver implements SketchSolver {
         else if (arcA && arcB) out.push({ type: 'tangent_aa', id, a1_id: `A${a.geoId}`, a2_id: `A${b.geoId}`, internalalignment: 0 });
         break;
       }
+      case ConstraintType.ArcAngle: {
+        // Phase 2 (G2-2): arcAngle constrains the difference between an arc's
+        // end_angle and start_angle parameters: θ = endAngle − startAngle.
+        // planegcs's `difference` constraint (param2 − param1 = difference) maps
+        // directly. The arc primitive's angles are addressed via
+        // { o_id: 'A<geoId>', prop: 'start_angle' / 'end_angle' }.
+        //
+        // NOTE: without arc_rules (see the GOTCHA at line 311), start_angle and
+        // end_angle are write-only parameters that the solver does not enforce
+        // against the arc's endpoint positions. The difference constraint
+        // fixes the *span* but the solver may still move the endpoints
+        // independently of the angles. This is the same limitation that
+        // affects `radius` on arcs (documented in shapes-solve.test.ts).
+        // When arc_rules are eventually pushed (resolving that GOTCHA),
+        // arcAngle will automatically become fully effective.
+        const arcRef = r[0]!;
+        if (!arcRef) break;
+        const arcId = `A${arcRef.geoId}`;
+        out.push({
+          type: 'difference',
+          id,
+          param1: { o_id: arcId, prop: 'start_angle' },
+          param2: { o_id: arcId, prop: 'end_angle' },
+          difference: c.value,
+        });
+        break;
+      }
       default:
         break; // unsupported types never reach here (guard in solve())
     }
