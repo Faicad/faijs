@@ -738,7 +738,20 @@ export class PlanegcsSolver implements SketchSolver {
         // refs may carry a Third = -2000 (GeoUndef sentinel) — filter it.
         const refs = r.filter((x) => x.geoId !== -2000);
         if (refs.length >= 3) {
-          // ① via-point angle: not in the P0 mapping set — record as dropped
+          // Phase 4 (G2-6): angle-via-point — the third ref is the point
+          // through which the angle is measured. planegcs's angle_via_point
+          // takes two curves (lines) and a point.
+          const [a, b, viaPt] = refs as [{ geoId: number; pos: number }, { geoId: number; pos: number }, { geoId: number; pos: number }];
+          const lineA = ctx.lines.has(a.geoId);
+          const lineB = ctx.lines.has(b.geoId);
+          const p = pt(viaPt);
+          if (lineA && lineB && p) {
+            out.push({
+              type: 'angle_via_point', id,
+              crv1_id: `L${a.geoId}`, crv2_id: `L${b.geoId}`,
+              p_id: p, angle: c.value,
+            });
+          }
           break;
         }
         if (refs.length === 2) {
@@ -821,6 +834,11 @@ export class PlanegcsSolver implements SketchSolver {
             out.push({ type: 'point_on_circle', id, p_id: p, c_id: `C${onGeoId}` });
           } else if (ctx.arcs.has(onGeoId)) {
             out.push({ type: 'point_on_arc', id, p_id: p, a_id: `A${onGeoId}` });
+          } else if (ctx.ellipses.has(onGeoId)) {
+            // Phase 4 (G2-6): point-on-ellipse — the ellipse primitive is
+            // registered in ctx.ellipses (pushed as 'ellipse' or
+            // 'arc_of_ellipse').
+            out.push({ type: 'point_on_ellipse', id, p_id: p, e_id: `E${onGeoId}` });
           }
         }
         break;
@@ -848,22 +866,28 @@ export class PlanegcsSolver implements SketchSolver {
         break;
       }
       case ConstraintType.Tangent: {
-        // line-circle / circle-circle / line-arc / arc-arc (edge-level, pos=0)
+        // line-circle / circle-circle / line-arc / arc-arc / line-ellipse
+        // (edge-level, pos=0)
         const a = r[0]!;
         const b = r[1]!;
         if (!a || !b) break;
         const lineA = ctx.lines.has(a.geoId);
         const circA = ctx.circles.has(a.geoId);
         const arcA = ctx.arcs.has(a.geoId);
+        const ellA = ctx.ellipses.has(a.geoId);
         const lineB = ctx.lines.has(b.geoId);
         const circB = ctx.circles.has(b.geoId);
         const arcB = ctx.arcs.has(b.geoId);
+        const ellB = ctx.ellipses.has(b.geoId);
         if (lineA && circB) out.push({ type: 'tangent_lc', id, l_id: `L${a.geoId}`, c_id: `C${b.geoId}`, internalalignment: 0 });
         else if (circA && lineB) out.push({ type: 'tangent_lc', id, l_id: `L${b.geoId}`, c_id: `C${a.geoId}`, internalalignment: 0 });
         else if (circA && circB) out.push({ type: 'tangent_cc', id, c1_id: `C${a.geoId}`, c2_id: `C${b.geoId}`, internalalignment: 0 });
         else if (lineA && arcB) out.push({ type: 'tangent_la', id, l_id: `L${a.geoId}`, a_id: `A${b.geoId}`, internalalignment: 0 });
         else if (arcA && lineB) out.push({ type: 'tangent_la', id, l_id: `L${b.geoId}`, a_id: `A${a.geoId}`, internalalignment: 0 });
         else if (arcA && arcB) out.push({ type: 'tangent_aa', id, a1_id: `A${a.geoId}`, a2_id: `A${b.geoId}`, internalalignment: 0 });
+        // Phase 4 (G2-6): line-ellipse tangent — tangent_le takes line + ellipse.
+        else if (lineA && ellB) out.push({ type: 'tangent_le', id, l_id: `L${a.geoId}`, e_id: `E${b.geoId}` });
+        else if (ellA && lineB) out.push({ type: 'tangent_le', id, l_id: `L${b.geoId}`, e_id: `E${a.geoId}` });
         break;
       }
       case ConstraintType.ArcAngle: {
