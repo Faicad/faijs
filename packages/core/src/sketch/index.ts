@@ -60,6 +60,12 @@ export type {
 // ── serialize dimension spec (`cad.createSketch` unit-aware codegen) ──
 export { shapesDimSpec, constraintsDimSpec, sketchDimSpec, contoursDimSpec } from './dim-spec.js'
 
+// ── degenerate geometry detection (Phase 8, G3-3) ──
+export {
+  detectDegenerateGeoms, removeDegenerateGeoms,
+} from './validate-degenerate.js'
+export type { DegenerateType, DegenerateIssue, DegenerateDetectionResult } from './validate-degenerate.js'
+
 // ── sketch editing pure functions (Phase 7, G3-1) ──
 export {
   splitSketch, joinSketch, intersectSketch, deleteGeoms,
