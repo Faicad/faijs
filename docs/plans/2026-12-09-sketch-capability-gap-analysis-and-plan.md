@@ -1140,7 +1140,10 @@ D11 已裁定为新增内核 API，所以本阶段是**四仓原子变更**：oc
 - `Block`（type 17）：被 block 的几何参数标记为 `fixed: true`（参数冻结），不再记为 ignorable。
 - `Text`（type 21）：非求解约束，跳过 push，不计入 dropped。
 - `SnellsLaw`（type 16）：加入 `constraintToPrimitives` switch，降为 planegcs 的 `snells_law` 约束。
-- `Weight`（type 19）：后端尚不支持 B 样条权重求解，记录为 dropped。
+- `Weight`（type 19）：非求解约束（B 样条权重参数尚未 push 为 planegcs 参数），不再记为 dropped。实测值从 B 样条 `weights` 数组读取并回传 `referenceValues`。真正求解待阶段六（B 样条编辑）。
+- `Tangent`：新增 `tangent_le`（line-ellipse 切线）求解形态（G2-6）。
+- `PointOnObject`：新增 `point_on_ellipse` 求解形态（G2-6）。
+- `Angle`：3-ref 形态新增 `angle_via_point` 求解（不再直接 break/drop）（G2-6）。
 - `InternalAlignment`（type 15）：保持非求解处理（不 push）。
 - 所有返回路径增加 `referenceConstraints` 字段。
 - 删除旧的 `ignorable` 列表（type 15/17/19 混合处理）。
@@ -1155,9 +1158,35 @@ D11 已裁定为新增内核 API，所以本阶段是**四仓原子变更**：oc
 - `project-fcstd.test.ts`：
   - 更新 3 个基线测试（Block→`block`、Weight→`weight`、参考约束保留 `driving:false`）。
   - 新增 12 个测试：driving/name/orientation/id/virtual 往返、`solveModeOf` 三路径、block/weight/snellsLaw/text 正向+反向投影。
-- 全部 359 草图测试通过（原 347 + 新增 12）。
+- 全部 369 草图测试通过（原 359 + 新增 10 个 referenceValues 测试）。
 
-#### 基线变化（U7：不承担旧版兼容负担）
+#### 8. referenceValues 实测值计算（G2-3, D14）
+
+- `solve.ts`：新增 `refToPoint`、`resolveRefIndex`、`measureConstraint`、`computeReferenceValues` 四个函数。
+  - `refToPoint`：将 canonical `Ref` 解析为解后几何上的 2D 点坐标。
+  - `measureConstraint`：按约束 kind（distance/distanceX/distanceY/length/radius/diameter/angle/arcAngle/weight）从几何计算实测值。
+  - `computeReferenceValues`：遍历参考约束 indices，调用 `measureConstraint`，返回 `ReferenceValue[]`。
+- `solveSketch`：求解后调用 `computeReferenceValues`，填充 `SolveOutcome.referenceValues`。
+- `solveSketch`：短路条件从 `constraints.length === 0` 改为 `solveModeOf(constraints) === 'as-authored'`——只有参考约束（无 driving）的草图不再触发求解器。
+- driving Weight 约束的 indices 也被加入 measured 列表（非求解但需回传实测值）。
+
+#### 9. constraintOrientation 求解形态（G2-6/D13）
+
+- `planegcs-backend.ts`：
+  - `Tangent` case 新增 line-ellipse 分支：push `tangent_le`。
+  - `PointOnObject` case 新增 ellipse 分支：push `point_on_ellipse`。
+  - `Angle` case 3-ref 分支：从直接 break 改为 push `angle_via_point`（两条线 + 一个点）。
+
+#### 10. Weight 约束实测值（G2-5/D9）
+
+- `planegcs-backend.ts`：Weight 约束从 `droppedConstraints` 初始列表移除——它是非求解类型（同 Text/Block），不是 dropped。
+- `solve.ts`：`measureConstraint` 的 `weight` case 从 `weights` 数组读取对应极点的权重值。
+- `solve.ts`：driving Weight 约束的 indices 被加入 measured 列表。
+
+#### 基线变化（U7：不承担旧版兼容负担）——补充
+
+- Weight 约束不再出现在 `droppedConstraints` 中——它是非求解但保留类型。
+- 只有参考约束的草图（无 driving）不再触发求解器——`status === 'as-authored'`。
 
 - `Block` 不再映射成多条 `fixed` → 映射为 `block` kind。
 - `Weight` 不再被丢弃 → 映射为 `weight` kind。
@@ -1168,8 +1197,11 @@ D11 已裁定为新增内核 API，所以本阶段是**四仓原子变更**：oc
 #### 验收
 
 - [x] `npx tsc --noEmit` 零错误
-- [x] 草图测试 359/359 通过（无回退）
+- [x] 草图测试 369/369 通过（无回退）
 - [x] `npx eslint` 零错误
 - [ ] faijs-freecad 读层读取 `Orientation` 属性并写入 `constraintOrientation`（跨仓，待 faijs-freecad 侧执行）
 - [ ] faijs-freecad 转换器直连后端路径跳过参考约束（跨仓，待 faijs-freecad 侧执行）
-- [ ] `referenceValues` 实测值计算（后端 post-solve 计算参考约束的测量值，待实现）
+- [x] `referenceValues` 实测值计算（后端 post-solve 计算参考约束的测量值）
+- [x] Weight 约束实测值计算（从 `weights` 数组读取；真正求解待阶段六）
+- [x] constraintOrientation 求解形态（`tangent_le` / `angle_via_point` / `point_on_ellipse`）
+- [ ] Weight 约束真正求解（B 样条权重参数接入 planegcs，待阶段六）
