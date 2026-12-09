@@ -1,0 +1,496 @@
+/**
+ * Phase 7 (G3-2, D4): auto-constraint pure functions.
+ *
+ * FreeCAD's 11 auto-constraint methods, implemented as library-face pure
+ * functions on `SketchInput`. Each `detect*` / `analyse*` function queries and
+ * returns inferred constraints without modifying the input; each `make*`
+ * function returns a new `SketchInput` with added constraints.
+ *
+ * Design rules (plan §4.8):
+ * - Only geometrically deterministic, unambiguous inferences: endpoint
+ *   coincidence → `coincident`; horizontal/vertical → `horizontal` / `vertical`;
+ *   equal radius or length → `equal`.
+ * - Tolerance: `1e-6 * max(1, |coordinate|)`.
+ * - No auto-dimensioning: dimensions express author intent, not inference.
+ * - `autoRemoveRedundants` only removes constraints the solver flags as
+ *   redundant AND whose removal does not change the solution.
+ */
+
+import type { SketchConstraint, SketchGeom, SketchInput, Ref } from './canonical.js'
+
+// ── tolerance ──
+
+/** Default coincidence/difference tolerance: `1e-6 * max(1, |v|)`. */
+function tol(v: number): number {
+  return 1e-6 * Math.max(1, Math.abs(v))
+}
+
+/** Check if two numbers are equal within relative tolerance. */
+function eq(a: number, b: number): boolean {
+  return Math.abs(a - b) <= tol(Math.max(Math.abs(a), Math.abs(b)))
+}
+
+// ── endpoint extraction ──
+
+/** A named endpoint of a geometry element, used for coincidence detection. */
+interface EndPoint {
+  /** geometry index */
+  gi: number
+  /** point position: 'start' | 'end' */
+  pos: 'start' | 'end'
+  x: number
+  y: number
+}
+
+/** Extract the start and end points of a geometry element. */
+function endPoints(g: SketchGeom, gi: number): EndPoint[] {
+  switch (g.kind) {
+    case 'line':
+      return [
+        { gi, pos: 'start', x: g.x1, y: g.y1 },
+        { gi, pos: 'end', x: g.x2, y: g.y2 },
+      ]
+    case 'arc': {
+      const sx = g.cx + g.r * Math.cos(g.a0)
+      const sy = g.cy + g.r * Math.sin(g.a0)
+      const ex = g.cx + g.r * Math.cos(g.a1)
+      const ey = g.cy + g.r * Math.sin(g.a1)
+      return [
+        { gi, pos: 'start', x: sx, y: sy },
+        { gi, pos: 'end', x: ex, y: ey },
+      ]
+    }
+    case 'point':
+      return [{ gi, pos: 'start', x: g.x, y: g.y }]
+    case 'circle':
+      return [] // circles have no endpoints
+    case 'ellipse':
+      return [] // full ellipses have no endpoints; arcs do but are complex
+    case 'bspline':
+      if (g.poles.length < 2) return []
+      return [
+        { gi, pos: 'start', x: g.poles[0]!.x, y: g.poles[0]!.y },
+        { gi, pos: 'end', x: g.poles[g.poles.length - 1]!.x, y: g.poles[g.poles.length - 1]!.y },
+      ]
+  }
+}
+
+/** All endpoints across all geometry elements. */
+function allEndPoints(geoms: SketchGeom[]): EndPoint[] {
+  const out: EndPoint[] = []
+  for (let i = 0; i < geoms.length; i++) {
+    out.push(...endPoints(geoms[i]!, i))
+  }
+  return out
+}
+
+// ── existing constraint check ──
+
+/** Key identifying a coincident constraint between two (gi, pos) pairs. */
+function coincidentKey(a: { gi: number; pos: string }, b: { gi: number; pos: string }): string {
+  // Normalize order so (a,b) and (b,a) produce the same key.
+  const ka = `${a.gi}:${a.pos}`
+  const kb = `${b.gi}:${b.pos}`
+  return ka < kb ? `${ka}=${kb}` : `${kb}=${ka}`
+}
+
+/** Build a set of existing coincident constraint keys. */
+function existingCoincidents(constraints: SketchConstraint[]): Set<string> {
+  const set = new Set<string>()
+  for (const c of constraints) {
+    if (c.kind !== 'coincident') continue
+    const a = refToGiPos(c.a)
+    const b = refToGiPos(c.b)
+    if (a && b) set.add(coincidentKey(a, b))
+  }
+  return set
+}
+
+/** Convert a Ref to { gi, pos } if it uses index form. */
+function refToGiPos(ref: Ref): { gi: number; pos: string } | undefined {
+  if ('tag' in ref) return undefined // tag-based refs can't be checked by index
+  const pos = ref.at === 'end' ? 'end' : 'start'
+  return { gi: ref.index, pos }
+}
+
+// ── public API ──
+
+/**
+ * Detect missing point-on-point (coincident) constraints.
+ *
+ * For each pair of endpoints that are within tolerance but not already
+ * constrained coincident, returns a proposed `coincident` constraint.
+ *
+ * @param input - the sketch input to analyse.
+ * @returns proposed `coincident` constraints.
+ */
+export function detectMissingPointOnPointConstraints(input: SketchInput): SketchConstraint[] {
+  const geoms = input.geoms
+  const pts = allEndPoints(geoms)
+  const existing = existingCoincidents(input.constraints ?? [])
+  const out: SketchConstraint[] = []
+
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = i + 1; j < pts.length; j++) {
+      const a = pts[i]!
+      const b = pts[j]!
+      if (a.gi === b.gi) continue // same element
+      if (!eq(a.x, b.x) || !eq(a.y, b.y)) continue
+      const key = coincidentKey(a, b)
+      if (existing.has(key)) continue
+      out.push({
+        kind: 'coincident',
+        a: { index: a.gi, at: a.pos },
+        b: { index: b.gi, at: b.pos },
+      })
+    }
+  }
+  return out
+}
+
+/**
+ * Detect missing horizontal/vertical constraints on lines.
+ *
+ * A line is horizontal when `y1 ≈ y2`; vertical when `x1 ≈ x2`. Only proposes
+ * constraints not already present.
+ *
+ * @param input - the sketch input to analyse.
+ * @returns proposed `horizontal` / `vertical` constraints.
+ */
+export function detectMissingVerticalHorizontalConstraints(input: SketchInput): SketchConstraint[] {
+  const geoms = input.geoms
+  // Build a set of existing horizontal/vertical constraint geom indices.
+  const existingH = new Set<number>()
+  const existingV = new Set<number>()
+  for (const c of input.constraints ?? []) {
+    if (c.kind === 'horizontal' && 'index' in c.of) existingH.add(c.of.index)
+    if (c.kind === 'vertical' && 'index' in c.of) existingV.add(c.of.index)
+  }
+
+  const out: SketchConstraint[] = []
+  for (let i = 0; i < geoms.length; i++) {
+    const g = geoms[i]!
+    if (g.kind !== 'line') continue
+    if (eq(g.y1, g.y2) && !existingH.has(i)) {
+      out.push({ kind: 'horizontal', of: { index: i } })
+    }
+    if (eq(g.x1, g.x2) && !existingV.has(i)) {
+      out.push({ kind: 'vertical', of: { index: i } })
+    }
+  }
+  return out
+}
+
+/**
+ * Detect missing equality constraints.
+ *
+ * Compares radii of circles/arcs and lengths of lines. Proposes `equal`
+ * constraints for pairs that are within tolerance but not already constrained
+ * equal.
+ *
+ * @param input - the sketch input to analyse.
+ * @returns proposed `equal` constraints.
+ */
+export function detectMissingEqualityConstraints(input: SketchInput): SketchConstraint[] {
+  const geoms = input.geoms
+
+  // Collect existing equal-constraint pairs.
+  const existingPairs = new Set<string>()
+  for (const c of input.constraints ?? []) {
+    if (c.kind !== 'equal') continue
+    const a = refToGiPos(c.a)
+    const b = refToGiPos(c.b)
+    if (a && b) {
+      const key = a.gi < b.gi ? `${a.gi}=${b.gi}` : `${b.gi}=${a.gi}`
+      existingPairs.add(key)
+    }
+  }
+
+  // Collect radii and lengths.
+  interface Measurable { gi: number; value: number }
+  const radii: Measurable[] = []
+  const lengths: Measurable[] = []
+  for (let i = 0; i < geoms.length; i++) {
+    const g = geoms[i]!
+    if (g.kind === 'circle') radii.push({ gi: i, value: g.r })
+    else if (g.kind === 'arc') radii.push({ gi: i, value: g.r })
+    else if (g.kind === 'line') {
+      lengths.push({ gi: i, value: Math.hypot(g.x2 - g.x1, g.y2 - g.y1) })
+    }
+  }
+
+  const out: SketchConstraint[] = []
+  // Compare radii within circles+arcs.
+  for (let i = 0; i < radii.length; i++) {
+    for (let j = i + 1; j < radii.length; j++) {
+      const a = radii[i]!
+      const b = radii[j]!
+      if (!eq(a.value, b.value)) continue
+      const key = a.gi < b.gi ? `${a.gi}=${b.gi}` : `${b.gi}=${a.gi}`
+      if (existingPairs.has(key)) continue
+      out.push({ kind: 'equal', a: { index: a.gi }, b: { index: b.gi } })
+    }
+  }
+  // Compare lengths within lines.
+  for (let i = 0; i < lengths.length; i++) {
+    for (let j = i + 1; j < lengths.length; j++) {
+      const a = lengths[i]!
+      const b = lengths[j]!
+      if (!eq(a.value, b.value)) continue
+      const key = a.gi < b.gi ? `${a.gi}=${b.gi}` : `${b.gi}=${a.gi}`
+      if (existingPairs.has(key)) continue
+      out.push({ kind: 'equal', a: { index: a.gi }, b: { index: b.gi } })
+    }
+  }
+  return out
+}
+
+/**
+ * Auto-constrain: run all three detectors and return the combined proposed
+ * constraints (without modifying the input).
+ *
+ * @param input - the sketch input to analyse.
+ * @returns combined proposed constraints from all detectors.
+ */
+export function autoConstrain(input: SketchInput): SketchConstraint[] {
+  return [
+    ...detectMissingPointOnPointConstraints(input),
+    ...detectMissingVerticalHorizontalConstraints(input),
+    ...detectMissingEqualityConstraints(input),
+  ]
+}
+
+/**
+ * Detailed analysis of a missing point-on-point coincident.
+ */
+export interface CoincidentAnalysis {
+  a: { gi: number; pos: string; x: number; y: number }
+  b: { gi: number; pos: string; x: number; y: number }
+  distance: number
+}
+
+/**
+ * Analyse missing point-on-point coincidents.
+ *
+ * Returns a detailed analysis: for each missing coincident, the two endpoints
+ * and their distance. Useful for UI feedback.
+ *
+ * @param input - the sketch input to analyse.
+ * @returns detailed analysis of each missing coincident.
+ */
+export function analyseMissingPointOnPointCoincident(input: SketchInput): CoincidentAnalysis[] {
+  const geoms = input.geoms
+  const pts = allEndPoints(geoms)
+  const existing = existingCoincidents(input.constraints ?? [])
+  const out: CoincidentAnalysis[] = []
+
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = i + 1; j < pts.length; j++) {
+      const a = pts[i]!
+      const b = pts[j]!
+      if (a.gi === b.gi) continue
+      const d = Math.hypot(a.x - b.x, a.y - b.y)
+      if (d > tol(Math.max(Math.abs(a.x), Math.abs(a.y), Math.abs(b.x), Math.abs(b.y)))) continue
+      const key = coincidentKey(a, b)
+      if (existing.has(key)) continue
+      out.push({
+        a: { gi: a.gi, pos: a.pos, x: a.x, y: a.y },
+        b: { gi: b.gi, pos: b.pos, x: b.x, y: b.y },
+        distance: d,
+      })
+    }
+  }
+  return out
+}
+
+// ── make* functions (return new SketchInput) ──
+
+/**
+ * Add missing point-on-point coincident constraints to the sketch input.
+ * Returns a new `SketchInput` with the added constraints.
+ *
+ * @param input - the sketch input to modify (not mutated).
+ * @returns a new `SketchInput` with the added constraints.
+ */
+export function makeMissingPointOnPointCoincident(input: SketchInput): SketchInput {
+  const added = detectMissingPointOnPointConstraints(input)
+  if (added.length === 0) return input
+  return {
+    ...input,
+    constraints: [...(input.constraints ?? []), ...added],
+  }
+}
+
+/**
+ * Add missing equality constraints to the sketch input.
+ * Returns a new `SketchInput` with the added constraints.
+ *
+ * @param input - the sketch input to modify (not mutated).
+ * @returns a new `SketchInput` with the added constraints.
+ */
+export function makeMissingEquality(input: SketchInput): SketchInput {
+  const added = detectMissingEqualityConstraints(input)
+  if (added.length === 0) return input
+  return {
+    ...input,
+    constraints: [...(input.constraints ?? []), ...added],
+  }
+}
+
+/**
+ * Add missing horizontal/vertical constraints to the sketch input.
+ * Returns a new `SketchInput` with the added constraints.
+ *
+ * @param input - the sketch input to modify (not mutated).
+ * @returns a new `SketchInput` with the added constraints.
+ */
+export function makeMissingVerticalHorizontal(input: SketchInput): SketchInput {
+  const added = detectMissingVerticalHorizontalConstraints(input)
+  if (added.length === 0) return input
+  return {
+    ...input,
+    constraints: [...(input.constraints ?? []), ...added],
+  }
+}
+
+/**
+ * Result of {@link autoRemoveRedundants}: the cleaned input and removed constraints.
+ */
+export interface AutoRemoveResult {
+  input: SketchInput
+  removed: SketchConstraint[]
+}
+
+/**
+ * Remove duplicate constraints (same kind + same ref indices) from the sketch.
+ *
+ * This is a syntactic deduplication — it does not run the solver to detect
+ * semantic redundancy. Solver-based redundancy detection is done by
+ * `solveSketch` which returns `status: 'redundant'` and `droppedConstraints`.
+ *
+ * @param input - the sketch input to clean (not mutated).
+ * @returns the cleaned input and the removed constraints.
+ */
+export function autoRemoveRedundants(input: SketchInput): AutoRemoveResult {
+  const constraints = input.constraints ?? []
+  const seen = new Set<string>()
+  const kept: SketchConstraint[] = []
+  const removed: SketchConstraint[] = []
+
+  for (const c of constraints) {
+    const key = constraintSignature(c)
+    if (seen.has(key)) {
+      removed.push(c)
+    } else {
+      seen.add(key)
+      kept.push(c)
+    }
+  }
+
+  if (removed.length === 0) return { input, removed: [] }
+  return {
+    input: { ...input, constraints: kept },
+    removed,
+  }
+}
+
+/** Build a canonical signature string for a constraint (kind + ref indices). */
+function constraintSignature(c: SketchConstraint): string {
+  const refIndices: number[] = []
+  for (const v of Object.values(c)) {
+    if (v && typeof v === 'object' && !Array.isArray(v) && 'index' in v) {
+      refIndices.push((v as { index: number }).index)
+    } else if (v && typeof v === 'object' && !Array.isArray(v) && 'tag' in v) {
+      refIndices.push(-1) // tag-based ref: use -1 as placeholder (can't dedup by tag alone)
+    }
+  }
+  const value = 'value' in c ? c.value : 0
+  return `${c.kind}:${refIndices.sort().join(',')}:${value}`
+}
+
+// ── internal geometry ──
+
+/**
+ * Expose internal geometry for a given element.
+ *
+ * For circles/arcs, this means adding construction lines for the center point
+ * and axes. For now, this is a no-op stub that returns the input unchanged —
+ * the full implementation requires internal-alignment constraints (phase 5).
+ *
+ * @param input - the sketch input (not mutated).
+ * @param geomRef - the geometry to expose internal geometry for.
+ * @returns the input unchanged (stub).
+ */
+export function exposeInternalGeometry(input: SketchInput, geomRef: Ref): SketchInput {
+  // Phase 5 dependency: InternalAlignment constraints for ellipse parabola
+  // focal axes, etc. For now, return input unchanged.
+  void geomRef
+  return input
+}
+
+/**
+ * Delete unused internal geometry.
+ *
+ * Removes construction geometry that is not referenced by any constraint.
+ * Returns a new `SketchInput` with the unused geometry removed and constraint
+ * indices reindexed.
+ *
+ * @param input - the sketch input to clean (not mutated).
+ * @returns a new `SketchInput` with unused construction geometry removed.
+ */
+export function deleteUnusedInternalGeometry(input: SketchInput): SketchInput {
+  const geoms = input.geoms
+  const constraints = input.constraints ?? []
+
+  // Collect all geometry indices referenced by constraints.
+  const referenced = new Set<number>()
+  for (const c of constraints) {
+    for (const v of Object.values(c)) {
+      if (v && typeof v === 'object' && !Array.isArray(v) && 'index' in v) {
+        const idx = (v as { index: number }).index
+        if (idx >= 0 && idx < geoms.length) referenced.add(idx)
+      }
+    }
+  }
+
+  // Find construction geometry not referenced by any constraint.
+  const toRemove = new Set<number>()
+  for (let i = 0; i < geoms.length; i++) {
+    if (geoms[i]!.construction && !referenced.has(i)) {
+      toRemove.add(i)
+    }
+  }
+
+  if (toRemove.size === 0) return input
+
+  // Build index remap: old index → new index.
+  const remap = new Map<number, number>()
+  let nextIdx = 0
+  const newGeoms: SketchGeom[] = []
+  for (let i = 0; i < geoms.length; i++) {
+    if (toRemove.has(i)) continue
+    remap.set(i, nextIdx++)
+    newGeoms.push(geoms[i]!)
+  }
+
+  // Remap constraint refs.
+  const newConstraints: SketchConstraint[] = []
+  for (const c of constraints) {
+    const remapped = { ...c } as Record<string, unknown>
+    let valid = true
+    for (const [k, v] of Object.entries(remapped)) {
+      if (v && typeof v === 'object' && !Array.isArray(v) && 'index' in v) {
+        const oldIdx = (v as { index: number }).index
+        const newIdx = remap.get(oldIdx)
+        if (newIdx === undefined) {
+          valid = false
+          break
+        }
+        remapped[k] = { ...(v as object), index: newIdx }
+      }
+    }
+    if (valid) newConstraints.push(remapped as unknown as SketchConstraint)
+  }
+
+  return { geoms: newGeoms, constraints: newConstraints, groups: input.groups }
+}

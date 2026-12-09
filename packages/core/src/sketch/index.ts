@@ -60,6 +60,22 @@ export type {
 // ── serialize dimension spec (`cad.createSketch` unit-aware codegen) ──
 export { shapesDimSpec, constraintsDimSpec, sketchDimSpec, contoursDimSpec } from './dim-spec.js'
 
+// ── auto-constrain (Phase 7, G3-2) ──
+export {
+  detectMissingPointOnPointConstraints,
+  detectMissingVerticalHorizontalConstraints,
+  detectMissingEqualityConstraints,
+  autoConstrain,
+  analyseMissingPointOnPointCoincident,
+  makeMissingPointOnPointCoincident,
+  makeMissingEquality,
+  makeMissingVerticalHorizontal,
+  autoRemoveRedundants,
+  exposeInternalGeometry,
+  deleteUnusedInternalGeometry,
+} from './auto-constrain.js'
+export type { CoincidentAnalysis, AutoRemoveResult } from './auto-constrain.js'
+
 // ── FCStd solve pipeline (consumed by the fcstd port) ──
 export type { SketchSolver, FcstdSolveOutcome, ExternalFixedSeg } from './solver.js'
 export { SUPPORTED_CONSTRAINT_TYPES, allConstraintsSupported } from './solver.js'
