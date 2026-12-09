@@ -457,7 +457,10 @@ export class PlanegcsSolver implements SketchSolver {
     // --- M3.4: constraints → primitives ---
     // A constraint whose GCS shape cannot be pushed is dropped and recorded
     // (D3: no silent loss — surfaced via droppedConstraints).
-    const droppedConstraints: number[] = [...unresolvableExternal, ...weightConstraintIndices];
+    // Weight constraints are non-solving (not pushed), but NOT dropped —
+    // they are carried for round-trip and measured in referenceValues.
+    // Only truly unresolvable constraints start in the dropped list.
+    const droppedConstraints: number[] = [...unresolvableExternal];
     for (const c of usableConstraints) {
       // Phase 4: non-solving types (Block/Text/Weight/InternalAlignment) were
       // filtered out above; never pushed.

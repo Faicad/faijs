@@ -301,10 +301,20 @@ function measureConstraint(c: SketchConstraint, geoms: SketchGeom[]): number | u
     case 'snellsLaw':
     case 'text':
       return undefined
-    case 'weight':
-      // Weight measures a B-spline pole's weight value — not computable from
-      // solved geometry alone (weights are not solver parameters yet).
-      return undefined
+    case 'weight': {
+      // Weight measures a B-spline pole's weight value. The pole ref points
+      // at the B-spline geometry (edge-level). Since B-spline weights are
+      // not solver parameters yet, the measured value is the declared weight
+      // from the geometry's `weights` array (unchanged by solve).
+      // The pole index is encoded in the ref's `at` field as a numeric pole index.
+      const idx = resolveRefIndex(c.pole, geoms)
+      if (idx === undefined) return undefined
+      const g = geoms[idx]
+      if (g?.kind !== 'bspline' || !g.weights) return undefined
+      // The `at` field carries the pole index (0-based). Default to 0 if absent.
+      const poleIdx = typeof c.pole.at === 'number' ? c.pole.at : 0
+      return g.weights[poleIdx]
+    }
   }
 }
 
@@ -417,9 +427,17 @@ export async function solveSketch(
   }
 
   // Phase 4 (G2-3, D14): compute measured values for reference (non-driving)
-  // constraints from the solved geometry.
-  const referenceValues = raw.referenceConstraints && raw.referenceConstraints.length > 0
-    ? computeReferenceValues(raw.referenceConstraints, constraints, solvedCanonical)
+  // constraints from the solved geometry. Also includes driving Weight
+  // constraints — they are non-solving (B-spline weights not yet pushed as
+  // solver params), but their measured values should still be reported.
+  const measuredIndices: number[] = [...(raw.referenceConstraints ?? [])]
+  for (let i = 0; i < constraints.length; i++) {
+    if (constraints[i]!.kind === 'weight' && !measuredIndices.includes(i)) {
+      measuredIndices.push(i)
+    }
+  }
+  const referenceValues = measuredIndices.length > 0
+    ? computeReferenceValues(measuredIndices, constraints, solvedCanonical)
     : undefined
 
   return {
