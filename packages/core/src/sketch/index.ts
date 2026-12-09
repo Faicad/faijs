@@ -60,6 +60,13 @@ export type {
 // ── serialize dimension spec (`cad.createSketch` unit-aware codegen) ──
 export { shapesDimSpec, constraintsDimSpec, sketchDimSpec, contoursDimSpec } from './dim-spec.js'
 
+// ── external geometry (Phase 7, G3-5/G4-4) ──
+export {
+  externalToPolyline, externalToPolylines, fromSketchGeom,
+  makeExternalGeoms,
+} from './external-geometry.js'
+export type { ExternalGeometry, ProjectionResult } from './external-geometry.js'
+
 // ── degenerate geometry detection (Phase 8, G3-3) ──
 export {
   detectDegenerateGeoms, removeDegenerateGeoms,
