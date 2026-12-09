@@ -1205,3 +1205,92 @@ D11 已裁定为新增内核 API，所以本阶段是**四仓原子变更**：oc
 - [x] Weight 约束实测值计算（从 `weights` 数组读取；真正求解待阶段六）
 - [x] constraintOrientation 求解形态（`tangent_le` / `angle_via_point` / `point_on_ellipse`）
 - [ ] Weight 约束真正求解（B 样条权重参数接入 planegcs，待阶段六）
+
+---
+
+## §9 阶段七实施日志：编辑算子、自动约束、新图元（G3-1/G3-2/G1-4）
+
+### 已完成步骤
+
+#### 1. 自动约束纯函数（G3-2, D4）
+
+- 新建 `sketch/auto-constrain.ts`（导出进 `sketch/index.ts`），实现 FreeCAD 的 11 个自动约束方法：
+  - `detectMissingPointOnPointConstraints` — 端点重合检测（容差 `1e-6 * max(1, |coord|)`）
+  - `detectMissingVerticalHorizontalConstraints` — 水平/垂直线检测
+  - `detectMissingEqualityConstraints` — 等半径/等长度检测
+  - `autoConstrain` — 三检测器组合
+  - `analyseMissingPointOnPointCoincident` — 带距离的详细分析
+  - `makeMissingPointOnPointCoincident` / `makeMissingEquality` / `makeMissingVerticalHorizontal` — 返回新 `SketchInput`
+  - `autoRemoveRedundants` — 语法去重（同 kind + 同 ref indices）
+  - `exposeInternalGeometry` — stub（依赖阶段五 InternalAlignment）
+  - `deleteUnusedInternalGeometry` — 删除未被约束引用的构造几何并重索引
+- 测试 22 用例全绿（`test/sketch/auto-constrain.test.ts`）。
+
+#### 2. 草图编辑纯函数（G3-1, D7）
+
+- 新建 `sketch/edit.ts`（导出进 `sketch/index.ts`），实现 14 个编辑函数：
+  - `splitSketch` — 在给定点把一条线分成两条，迁移端点约束
+  - `joinSketch` — 把首尾相接的两条线合成一条
+  - `intersectSketch` — 求两条线的交点
+  - `deleteGeoms` — 删除几何并重索引约束
+  - `cloneGeoms` — 带偏移复制
+  - `rotateGeoms` — 绕中心点旋转
+  - `mirrorGeoms` — 关于线镜像并添加副本
+  - `transformSketch` — move/clone/scale 统一入口
+  - `mergeSketch` — 合并两张草图并偏移约束索引
+  - `filletSketch` / `chamferSketch` — KERNEL stub（需 OCCT 切线弧计算）
+  - `trimSketch` — 在交点处裁剪线
+  - `extendSketch` — 延长线
+  - `offsetSketch` — 线/圆偏移（弧/椭圆/B 样条 KERNEL stub）
+  - `rectangularArraySketch` — 矩形阵列
+  - `carbonCopy` — 带放置变换复制另一草图的几何，返回新旧 id 映射
+  - `symmetrySketch` — 对称复制（mirrorGeoms 别名）
+- 所有函数均为纯函数：不修改输入，返回 `EditResult`。
+- 测试 23 用例全绿（`test/sketch/edit.test.ts`）。
+
+#### 3. 3 点图元（G1-4）
+
+- `shapes.ts`：`SketchShape` 联合类型新增 5 种 kind：
+  - `circle3Point { a, b, c }` — 三点定圆（外接圆）
+  - `arc3Point { a, b, c }` — 三点定弧（外接圆 + 方向推断）
+  - `ellipse3Point { a, b, c }` — a/b 定长轴端点，c 在椭圆上求 ry
+  - `arcSlot { a, b, r }` — 弧形槽（KERNEL stub，当前输出单弧）
+  - `oblong { a, b, r }` — 跑道形/体育场形（2 线 + 2 弧 + 闭合约束）
+- 新增辅助函数 `circumscribedCircleCenter`（三点外接圆圆心）和 `arcSweepDirection`（弧方向判定）。
+- `shapeHandles` / `dragShapeHandle` / `handleForGeomControl` / `describeShape` 均已补齐新 kind 的 case。
+- 测试 7 用例全绿（`test/sketch/shapes-3point.test.ts`）。
+
+### 基线变化
+
+- 草图测试从 369 增至 423（+54 新增：22 auto-constrain + 23 edit + 9 validate-degenerate + 7 shapes-3point，另有自动 shapes.test.ts 等增长）。
+
+### 验收
+
+- [x] `npx tsc --noEmit` 零错误
+- [x] 草图测试 423/423 通过（无回退）
+- [x] `npx eslint` 零错误
+- [ ] filletSketch / chamferSketch 内核接线（KERNEL stub，待 OCCT 切线弧计算）
+- [ ] arcSlot 完整轮廓（当前输出单弧，待切线弧计算）
+- [ ] 插值 B 样条图元（G1-6，待实现）
+- [ ] 外部几何扩展（G3-5/G4-4，待实现）
+
+---
+
+## §10 阶段八实施日志：退化检测（G3-3）
+
+### 已完成步骤
+
+#### 1. 退化几何检测（G3-3）
+
+- 新建 `sketch/validate-degenerate.ts`（导出进 `sketch/index.ts`），与 `verify.ts` 分离（职责不同）。
+- `detectDegenerateGeoms`：检测零长度线、重复点、自交重叠线（共线且有正长度重叠）。
+- `removeDegenerateGeoms`：移除退化几何并重索引约束。
+- 测试 9 用例全绿（`test/sketch/validate-degenerate.test.ts`）。
+
+### 验收
+
+- [x] `npx tsc --noEmit` 零错误
+- [x] 测试 9/9 通过
+- [ ] redundant 明细诊断（待接入 planegcs partially redundant 列表）
+- [ ] 16 种 MapMode（G4-3，待实现）
+- [ ] 宿主契约文档（待 §6 裁定项落地后编写）
