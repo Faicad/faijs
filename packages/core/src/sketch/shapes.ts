@@ -125,6 +125,12 @@ export type SketchShape =
   | (ShapeBase & { kind: 'arc'; cx: number; cy: number; r: number; a0: number; a1: number; ccw?: boolean })
   | (ShapeBase & { kind: 'bspline'; pts: Pt2[]; degree?: number; knots?: number[]; weights?: number[]; periodic?: boolean })
   | (ShapeBase & { kind: 'point'; x: number; y: number })
+  // Phase 7 (G1-4): 3-point geometry
+  | (ShapeBase & { kind: 'circle3Point'; a: Pt2; b: Pt2; c: Pt2 })
+  | (ShapeBase & { kind: 'arc3Point'; a: Pt2; b: Pt2; c: Pt2 })
+  | (ShapeBase & { kind: 'ellipse3Point'; a: Pt2; b: Pt2; c: Pt2 })
+  | (ShapeBase & { kind: 'arcSlot'; a: Pt2; b: Pt2; r: number })
+  | (ShapeBase & { kind: 'oblong'; a: Pt2; b: Pt2; r: number })
   | { kind: 'close'; ref?: string }
 
 /** 画笔图元的 kind（可串成链、可被 `close` 闭合）。 */
@@ -147,6 +153,7 @@ const SINGLE_TAG_KINDS: ReadonlySet<string> = new Set(['line', 'arc', 'bspline',
 const SKETCH_SHAPE_KINDS = [
   'rect', 'roundedRect', 'circle', 'ellipse', 'polygon', 'slot', 'trapezoid',
   'line', 'polyline', 'arc', 'bspline', 'point', 'close',
+'circle3Point', 'arc3Point', 'ellipse3Point', 'arcSlot', 'oblong',
 ] as const
 
 /** 形状展开后的一份记录（宿主用它把派生 geom 映射回形状）。 */
@@ -1062,6 +1069,118 @@ function expandOne(shape: SketchShape, tags: string[], construction: boolean | u
     case 'close':
       // close 由 expandShapes 单独处理（它需要链上其它形状的几何）。
       throw new SketchShapeError('E_SKETCHC_CLOSE_NO_CHAIN', 'close is handled by expandShapes, not expandOne')
+    // Phase 7 (G1-4): 3-point geometry
+    case 'circle3Point': {
+      const { a, b, c } = shape
+      const center = circumscribedCircleCenter(a, b, c)
+      if (!center) badParam('circle3Point: the three points are collinear (no circumscribed circle)')
+      const r = Math.hypot(a[0] - center[0], a[1] - center[1])
+      return {
+        geoms: [{
+          tag: tags[0]!, kind: 'circle', cx: center[0], cy: center[1], r,
+          ...(construction ? { construction: true } : {}),
+        }],
+        constraints: [],
+      }
+    }
+    case 'arc3Point': {
+      const { a, b, c } = shape
+      const center = circumscribedCircleCenter(a, b, c)
+      if (!center) badParam('arc3Point: the three points are collinear (no circumscribed arc)')
+      const r = Math.hypot(a[0] - center[0], a[1] - center[1])
+      const a0 = Math.atan2(a[1] - center[1], a[0] - center[0])
+      const aMid = Math.atan2(b[1] - center[1], b[0] - center[0])
+      const a1 = Math.atan2(c[1] - center[1], c[0] - center[0])
+      const ccw = arcSweepDirection(a0, aMid, a1)
+      return {
+        geoms: [{
+          tag: tags[0]!, kind: 'arc', cx: center[0], cy: center[1], r,
+          a0, a1, ccw,
+          ...(construction ? { construction: true } : {}),
+        }],
+        constraints: [],
+      }
+    }
+    case 'ellipse3Point': {
+      const { a, b, c } = shape
+      const cx = (a[0] + b[0]) / 2
+      const cy = (a[1] + b[1]) / 2
+      const dx = (b[0] - a[0]) / 2
+      const dy = (b[1] - a[1]) / 2
+      const rx = Math.hypot(dx, dy)
+      const angle = Math.atan2(dy, dx)
+      const lx = (c[0] - cx) * Math.cos(-angle) - (c[1] - cy) * Math.sin(-angle)
+      const ly = (c[0] - cx) * Math.sin(-angle) + (c[1] - cy) * Math.cos(-angle)
+      const ratio = lx / rx
+      if (Math.abs(ratio) >= 1) badParam('ellipse3Point: point c is inside the major axis (no valid ellipse)')
+      const ry = Math.abs(ly) / Math.sqrt(1 - ratio * ratio)
+      if (ry < 1e-9) badParam('ellipse3Point: computed ry is near zero')
+      return {
+        geoms: [{
+          tag: tags[0]!, kind: 'ellipse', cx, cy, rx, ry, ...(angle !== 0 ? { angle } : {}),
+          ...(construction ? { construction: true } : {}),
+        }],
+        constraints: [],
+      }
+    }
+    case 'arcSlot': {
+      const { a, b, r } = shape
+      positive(r, 'arcSlot.r')
+      const midX = (a[0] + b[0]) / 2
+      const midY = (a[1] + b[1]) / 2
+      const dx = b[0] - a[0]
+      const dy = b[1] - a[1]
+      const chordLen = Math.hypot(dx, dy)
+      if (chordLen < 1e-9) badParam('arcSlot: points a and b are identical')
+      if (r < chordLen / 2) badParam(`arcSlot.r (${r}) must be ≥ half chord length (${chordLen / 2})`)
+      const h = Math.sqrt(r * r - (chordLen / 2) * (chordLen / 2))
+      const nx = -dy / chordLen
+      const ny = dx / chordLen
+      const cx = midX + nx * h
+      const cy = midY + ny * h
+      const a0 = Math.atan2(a[1] - cy, a[0] - cx)
+      const a1 = Math.atan2(b[1] - cy, b[0] - cx)
+      return {
+        geoms: [{
+          tag: tags[0]!, kind: 'arc', cx, cy, r, a0, a1, ccw: true,
+          ...(construction ? { construction: true } : {}),
+        }],
+        constraints: [],
+      }
+    }
+    case 'oblong': {
+      const { a, b, r } = shape
+      positive(r, 'oblong.r')
+      const dx = b[0] - a[0]
+      const dy = b[1] - a[1]
+      const len = Math.hypot(dx, dy)
+      if (len < 1e-9) badParam('oblong: points a and b are identical')
+      const ux = dx / len
+      const uy = dy / len
+      const nx = -uy
+      const ny = ux
+      const geoms: SketchGeom[] = [
+        line([a[0] + nx * r, a[1] + ny * r], [b[0] + nx * r, b[1] + ny * r], tags[0]!, construction),
+        {
+          tag: tags[1]!, kind: 'arc', cx: b[0], cy: b[1], r,
+          a0: Math.atan2(ny, nx), a1: Math.atan2(-ny, -nx), ccw: true,
+          ...(construction ? { construction: true } : {}),
+        },
+        line([b[0] - nx * r, b[1] - ny * r], [a[0] - nx * r, a[1] - ny * r], tags[2]!, construction),
+        {
+          tag: tags[3]!, kind: 'arc', cx: a[0], cy: a[1], r,
+          a0: Math.atan2(ny, -nx), a1: Math.atan2(-ny, nx), ccw: true,
+          ...(construction ? { construction: true } : {}),
+        },
+      ]
+      const constraints: SketchConstraint[] = [
+        { kind: 'coincident', a: { tag: tags[0]! }, b: { tag: tags[1]!, at: 'start' } },
+        { kind: 'coincident', a: { tag: tags[1]!, at: 'end' }, b: { tag: tags[2]! } },
+        { kind: 'coincident', a: { tag: tags[2]! }, b: { tag: tags[3]!, at: 'start' } },
+        { kind: 'coincident', a: { tag: tags[3]!, at: 'end' }, b: { tag: tags[0]! } },
+      ]
+      return { geoms, constraints }
+    }
     default: {
       // 未声明的 kind（脚本面可传任意字符串）：必须在这里拦成可读错误，
       // 否则调用方会在 `expanded.geoms` 上收到 `Cannot read properties of undefined`。
@@ -1724,6 +1843,43 @@ function arcMidAngle(a0: number, a1: number, ccw: boolean | undefined): number {
 }
 
 /**
+ * Compute the circumscribed circle center of three points.
+ *
+ * Returns `undefined` when the three points are collinear (no circumscribed
+ * circle exists).
+ *
+ * @param a - first point.
+ * @param b - second point.
+ * @param c - third point.
+ * @returns the center `{ x, y }` or `undefined` if collinear.
+ */
+function circumscribedCircleCenter(a: Pt2, b: Pt2, c: Pt2): Pt2 | undefined {
+  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]))
+  if (Math.abs(d) < 1e-12) return undefined // collinear
+  const ux = ((a[0] * a[0] + a[1] * a[1]) * (b[1] - c[1]) + (b[0] * b[0] + b[1] * b[1]) * (c[1] - a[1]) + (c[0] * c[0] + c[1] * c[1]) * (a[1] - b[1])) / d
+  const uy = ((a[0] * a[0] + a[1] * a[1]) * (c[0] - b[0]) + (b[0] * b[0] + b[1] * b[1]) * (a[0] - c[0]) + (c[0] * c[0] + c[1] * c[1]) * (b[0] - a[0])) / d
+  return [ux, uy]
+}
+
+/**
+ * Determine if an arc from `a0` to `a1` passing through `aMid` is CCW.
+ *
+ * @param a0 - start angle.
+ * @param aMid - midpoint angle (on the arc).
+ * @param a1 - end angle.
+ * @returns `true` if the arc goes counter-clockwise.
+ */
+function arcSweepDirection(a0: number, aMid: number, a1: number): boolean {
+  // Normalize all angles to [0, 2π).
+  const norm = (a: number): number => { let r = a % (Math.PI * 2); if (r < 0) r += Math.PI * 2; return r }
+  const n0 = norm(a0), nMid = norm(aMid), n1 = norm(a1)
+  // Check if going CCW from n0 to n1, nMid is encountered.
+  const ccwDist = (from: number, to: number): number => { let d = to - from; if (d < 0) d += Math.PI * 2; return d }
+  // CCW: distance from n0 to nMid < distance from n0 to n1.
+  return ccwDist(n0, nMid) < ccwDist(n0, n1)
+}
+
+/**
  * 圆弧的三个关键点（三点弧构造的唯一实现：`start → mid → end`，`mid` 一定在弧上）。
  *
  * 消费方：`shapeHandles` 的弧手柄；faijs-cadquery 的 `slot()` 与 `arc(c,r,a,da)`
@@ -1851,6 +2007,34 @@ export function shapeHandles(shape: SketchShape): ShapeHandle[] {
       return shape.pts.map((pt): ShapeHandle => ({ point: [pt[0], pt[1]], kind: 'vertex' }))
     case 'point':
       return [{ point: [shape.x, shape.y], kind: 'start' }]
+    case 'circle3Point':
+      return [
+        { point: shape.a, kind: 'start' },
+        { point: shape.b, kind: 'mid' },
+        { point: shape.c, kind: 'end' },
+      ]
+    case 'arc3Point':
+      return [
+        { point: shape.a, kind: 'start' },
+        { point: shape.b, kind: 'mid' },
+        { point: shape.c, kind: 'end' },
+      ]
+    case 'ellipse3Point':
+      return [
+        { point: shape.a, kind: 'start' },
+        { point: shape.b, kind: 'end' },
+        { point: shape.c, kind: 'mid' },
+      ]
+    case 'arcSlot':
+      return [
+        { point: shape.a, kind: 'start' },
+        { point: shape.b, kind: 'end' },
+      ]
+    case 'oblong':
+      return [
+        { point: shape.a, kind: 'start' },
+        { point: shape.b, kind: 'end' },
+      ]
     case 'close':
       return []
   }
@@ -2234,6 +2418,34 @@ export function dragShapeHandle(shape: SketchShape, handle: number, to: Pt2): Sk
     }
     case 'point':
       return { ...shape, x: to[0], y: to[1] }
+    case 'circle3Point': {
+      if (h.kind === 'start') return { ...shape, a: [to[0], to[1]] }
+      if (h.kind === 'mid') return { ...shape, b: [to[0], to[1]] }
+      if (h.kind === 'end') return { ...shape, c: [to[0], to[1]] }
+      return editUnsupported(shape, 'handle')
+    }
+    case 'arc3Point': {
+      if (h.kind === 'start') return { ...shape, a: [to[0], to[1]] }
+      if (h.kind === 'mid') return { ...shape, b: [to[0], to[1]] }
+      if (h.kind === 'end') return { ...shape, c: [to[0], to[1]] }
+      return editUnsupported(shape, 'handle')
+    }
+    case 'ellipse3Point': {
+      if (h.kind === 'start') return { ...shape, a: [to[0], to[1]] }
+      if (h.kind === 'end') return { ...shape, b: [to[0], to[1]] }
+      if (h.kind === 'mid') return { ...shape, c: [to[0], to[1]] }
+      return editUnsupported(shape, 'handle')
+    }
+    case 'arcSlot': {
+      if (h.kind === 'start') return { ...shape, a: [to[0], to[1]] }
+      if (h.kind === 'end') return { ...shape, b: [to[0], to[1]] }
+      return editUnsupported(shape, 'handle')
+    }
+    case 'oblong': {
+      if (h.kind === 'start') return { ...shape, a: [to[0], to[1]] }
+      if (h.kind === 'end') return { ...shape, b: [to[0], to[1]] }
+      return editUnsupported(shape, 'handle')
+    }
     case 'close':
       return editUnsupported(shape, 'handle')
   }
@@ -2299,6 +2511,11 @@ export function handleForGeomControl(
     case 'ellipse':
     case 'slot':
     case 'trapezoid':
+    case 'circle3Point':
+    case 'arc3Point':
+    case 'ellipse3Point':
+    case 'arcSlot':
+    case 'oblong':
     case 'close':
       return editUnsupported(shape, `${control} handle`)
   }
