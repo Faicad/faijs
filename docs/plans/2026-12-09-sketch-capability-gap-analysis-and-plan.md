@@ -858,3 +858,64 @@ D11 已裁定为新增内核 API，所以本阶段是**四仓原子变更**：oc
 - faijs API 宗旨倾向"多接受等价写法"：`cad.sketch` 别名与宿主在用的 `spline` 入口一律保留（§0 U4）。
 - **§6 的 15 项待裁定已于第三轮全部裁定**（§0 U6/U7）。实施中再遇到取舍，按 U6/U7 自行裁定（FreeCAD 有的能力就补；faijs 与 FreeCAD 不一致就改 faijs；不承担旧版兼容负担），并把裁定补记进 §6，不留给用户裁决。
 - 第三轮新增的内核 API 共四个：`makeHyperbolaArc`、`makeParabolaArc`、`curveKnotSetMultiplicity`、`curveDegreeReduce`，每个都必须走完 occt-wasm 发版 → faijs 接入 → app_faicad 同步。
+
+---
+
+## §10 实施记录
+
+### 阶段 0：跨仓 API 契约先行（G5-2 版本基线对齐 + 圆锥曲线回归探针）
+
+**状态**：✅ 已完成（faijs 仓内部分）
+
+#### 1. 版本基线对齐（G5-2）
+
+- **操作**：将 occt-wasm 依赖从 `5.6.0` / `^5.6.0` 升级到 `5.24.1` / `^5.24.1`
+- **改动文件**：
+  - 根 `package.json`：`overrides.occt-wasm` 从 `5.6.0` → `5.24.1`
+  - `packages/core/package.json`：`^5.6.0` → `^5.24.1`
+  - `packages/cq-compat-compare/package.json`：`^5.6.0` → `^5.24.1`
+  - `packages/demo/package.json`：`^5.6.0` → `^5.24.1`
+  - `packages/faijs-fasteners/package.json`：`^5.6.0` → `^5.24.1`
+  - `packages/faijs-gears/package.json`：`^5.6.0` → `^5.24.1`
+  - `packages/faijs-viewer/package.json`：peer `5.6.0` → `5.24.1`，dev `^5.6.0` → `^5.24.1`
+  - `package-lock.json`：resolved 版本更新为 `5.24.1`
+- **验证**：`node -e "require('./node_modules/occt-wasm/package.json').version"` → `5.24.1`；草图 318 个测试全绿；`npx tsc --noEmit` 零错误
+- **待办**：app_faicad 仓的 occt-wasm lock 版本已为 `5.24.1`（按方案 §1.3.2 记录），无需额外操作；跨仓一致性已满足
+
+#### 2. 圆锥曲线回归探针
+
+- **新建文件**：`packages/core/test/sketch/conic-rational-bezier-probe.test.ts`（8 个探针用例）
+- **关键发现**（实证，非静态推断）：
+
+| 探针 | 输入 | `curveData().kind` | 结论 |
+|---|---|---|---|
+| 1 | 非有理二次 Bézier（抛物线） | `bezier` | OCCT 不把 Bézier 识别为 `parabola`，只标 `bezier`。NURBS 数据经 `getNurbsCurveData` 可取 |
+| 2 | 有理二次 Bézier（四分之一圆，w=[1,√2/2,1]） | `circle` | OCCT 把有理 Bézier 转为 `Geom_Circle`，权重比例经 `getNurbsCurveData` 可取 |
+| 3 | 负权重（w=[1,-0.3,1]） | **GOTCHA: OCCT 拒绝负权重**，报 "Weights values too small" | 双曲线不能用负权重 Bézier 表示——确认 D11 裁定正确：必须新增 `makeHyperbolaArc` |
+| 4 | 非有理三次 Bézier 读回 | `bspline`（5.24.1） | `curveData().bspline` 有值；非有理 NURBS 的 `weights` 为空数组（length=0） |
+| 5 | 有理 Bézier 权重保持 | `circle` | `getNurbsCurveData` 返回的权重比例 w1/w0 = √2/2，确认权重数据可读 |
+| 6 | `makeEllipseEdge` / `makeEllipseArc` API 可用 | `ellipse` | 5.24.1 签名与方案记录一致，弧段 `first/last` 对应参数区间 |
+| 7 | B 样条编辑 API 可用 | — | 升阶/插删结点/分割/插值在 5.24.1 均存在；`curveKnotSetMultiplicity`/`curveDegreeReduce`/`makeHyperbolaArc`/`makeParabolaArc` 均不存在（待新增） |
+| 8 | `interpolatePoints` | — | 接受 `Vec3[]`（`{x,y,z}` 对象），需 ≥4 个点 |
+
+- **GOTCHA 记录**：
+  - OCCT 的 `makeBSplineEdge` 不允许负权重——尝试构造双曲线弧的"零内核改动路线"在此被实证否决
+  - 非有理 NURBS 的 `weights` 数组为空（length=0），不是 `[1,1,...,1]`——阶段三实现 `weights` 字段时必须处理这个差异
+  - `interpolatePoints` 参数是 `Vec3[]`（`{x,y,z}` 对象），不是 `[number,number,number][]`
+
+#### 3. API 契约定义
+
+契约表已在 §4.1 中完整定义，不再重复。探针结论已回填到上方表格中，确认：
+- `makeHyperbolaArc` / `makeParabolaArc` 需要新增（D11 裁定正确）
+- `curveKnotSetMultiplicity` / `curveDegreeReduce` 需要新增（D11 裁定正确）
+- 已有的升阶、插删结点、分割、插值在 5.24.1 均可用
+
+#### 验收
+
+- [x] `npx tsc --noEmit` 零错误
+- [x] 探针测试 8/8 通过
+- [x] 草图测试 318/318 通过（无回退）
+- [x] `npx eslint` 探针文件零错误
+- [ ] 全量 core 测试（后台运行中，草图子集已确认无回退）
+- [ ] app_faicad 同步（occt-wasm lock 已为 5.24.1，无需额外操作）
+- [ ] 几何单测骨架写入 `app_faicad/packages/occt-native/tests/`（跨仓，待 app 侧执行）
