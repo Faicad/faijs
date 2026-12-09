@@ -60,6 +60,15 @@ export type {
 // ── serialize dimension spec (`cad.createSketch` unit-aware codegen) ──
 export { shapesDimSpec, constraintsDimSpec, sketchDimSpec, contoursDimSpec } from './dim-spec.js'
 
+// ── sketch editing pure functions (Phase 7, G3-1) ──
+export {
+  splitSketch, joinSketch, intersectSketch, deleteGeoms,
+  cloneGeoms, rotateGeoms, mirrorGeoms, transformSketch, mergeSketch,
+  filletSketch, chamferSketch, trimSketch, extendSketch, offsetSketch,
+  rectangularArraySketch, carbonCopy, symmetrySketch,
+} from './edit.js'
+export type { Pt2 as EditPt2, EditResult } from './edit.js'
+
 // ── auto-constrain (Phase 7, G3-2) ──
 export {
   detectMissingPointOnPointConstraints,
