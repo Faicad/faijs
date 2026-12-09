@@ -60,6 +60,10 @@ export type {
 // ── serialize dimension spec (`cad.createSketch` unit-aware codegen) ──
 export { shapesDimSpec, constraintsDimSpec, sketchDimSpec, contoursDimSpec } from './dim-spec.js'
 
+// ── attachment MapMode (Phase 8, G4-3) ──
+export { attachTo, ALL_MAP_MODES } from './attach.js'
+export type { MapMode, Frame, SupportShape } from './attach.js'
+
 // ── external geometry (Phase 7, G3-5/G4-4) ──
 export {
   externalToPolyline, externalToPolylines, fromSketchGeom,
