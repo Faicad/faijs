@@ -57,13 +57,16 @@ describe('ellipse sketch geometry (entry reopened)', () => {
     const contours = extractContours(projected)
     expect(contours.length).toBe(1)
     expect(contours[0]!.closed).toBe(true)
-    // 64-chord sampling: 64 segments
-    expect(contours[0]!.segments.length).toBe(64)
-    // the chord run starts and ends on the ellipse: first point at t=0 is
+    // Phase 3 (G1-7): precise ellipse segment — 1 segment, not 64 chords
+    expect(contours[0]!.segments.length).toBe(1)
+    const seg = contours[0]!.segments[0]!
+    expect(seg.kind).toBe('ellipse')
+    // the segment starts at the ellipse's major-axis point:
     // (cx + rx·cosθ, cy + rx·sinθ) for the major-axis rotation
-    const s0 = contours[0]!.segments[0]!
-    expect(s0.x1).toBeCloseTo(10 + 20 * Math.cos(Math.PI / 4), 6)
-    expect(s0.y1).toBeCloseTo(5 + 20 * Math.sin(Math.PI / 4), 6)
+    if (seg.kind === 'ellipse') {
+      expect(seg.x1).toBeCloseTo(10 + 20 * Math.cos(Math.PI / 4), 6)
+      expect(seg.y1).toBeCloseTo(5 + 20 * Math.sin(Math.PI / 4), 6)
+    }
   })
 })
 

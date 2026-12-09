@@ -10,7 +10,7 @@
  * @module
  */
 import type { Curve2dObj } from './curve2d'
-import { makeLine2d, makeArc2dThreePoints, makeCircle2d, makeBSpline2d, makeBezier2d, trimCurve } from './curve2d'
+import { makeLine2d, makeArc2dThreePoints, makeCircle2d, makeBSpline2d, makeBezier2d, trimCurve, makeEllipse2d } from './curve2d'
 
 /** Line segment in profile form (2D, z=0). */
 export interface ProfileLineSegLike {
@@ -74,17 +74,48 @@ export interface ProfileSplineSegLike {
   last?: number
 }
 
-/** A profile segment: a line, an arc, or a parametric spline. */
-export type ProfileSegLike = ProfileLineSegLike | ProfileArcSegLike | ProfileSplineSegLike
+/**
+ * Ellipse segment in profile form (2D, z=0).
+ *
+ * Phase 3 (G1-7): lets a sketch ellipse or arc-of-ellipse travel as a
+ * real curve edge instead of a sampled polyline. `startAngle`/`endAngle`
+ * are in the ellipse parameter space (major axis = 0); a full ellipse
+ * uses `0`/`2π`. `angleXU` is the major-axis rotation in radians.
+ */
+export interface ProfileEllipseSegLike {
+  kind: 'ellipse'
+  cx: number
+  cy: number
+  majorRadius: number
+  minorRadius: number
+  angleXU: number
+  startAngle: number
+  endAngle: number
+}
+
+/** A profile segment: a line, an arc, a parametric spline, or an ellipse. */
+export type ProfileSegLike = ProfileLineSegLike | ProfileArcSegLike | ProfileSplineSegLike | ProfileEllipseSegLike
 
 /**
  * Convert a single profile segment to the equivalent 2D curve.
- * @param seg - the profile line, arc or spline segment.
- * @returns the equivalent `Curve2dObj` (line, trimmed arc, full circle, or a
- *   spline — trimmed when the segment carries a `first`/`last` range).
+ * @param seg - the profile line, arc, spline, or ellipse segment.
+ * @returns the equivalent `Curve2dObj` (line, trimmed arc, full circle,
+ *   spline, or ellipse — trimmed when the segment carries a parameter range).
  */
 export function profileSegToCurve(seg: ProfileSegLike): Curve2dObj {
   if (seg.kind === 'line') return makeLine2d(seg.x1, seg.y1, seg.x2, seg.y2)
+  if (seg.kind === 'ellipse') {
+    // Phase 3 (G1-7): build a real ellipse curve. Full ellipse (sweep ≈ 2π)
+    // is untrimmed; arc-of-ellipse is trimmed to [startAngle, endAngle].
+    const curve = makeEllipse2d(
+      seg.cx, seg.cy, seg.majorRadius, seg.minorRadius,
+      Math.cos(seg.angleXU), Math.sin(seg.angleXU), true,
+    )
+    const sweep = seg.endAngle - seg.startAngle
+    // Full ellipse: no trim needed.
+    if (Math.abs(sweep - 2 * Math.PI) < 1e-9 || Math.abs(sweep + 2 * Math.PI) < 1e-9) return curve
+    return trimCurve(curve, seg.startAngle, seg.endAngle)
+  }
   if (seg.kind === 'spline') {
     const poles: [number, number][] = []
     for (let i = 0; i + 1 < seg.poles.length; i += 2) poles.push([seg.poles[i]!, seg.poles[i + 1]!])

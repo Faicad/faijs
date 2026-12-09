@@ -142,6 +142,8 @@ const geomCases: Record<string, DimSpec> = {
       poles: { kind: 'array', item: { kind: 'object', fields: { x: LENGTH, y: LENGTH } } },
       knots: { kind: 'array', item: PLAIN },
       degree: PLAIN,
+      weights: { kind: 'array', item: PLAIN },
+      periodic: PLAIN,
     },
   },
 }

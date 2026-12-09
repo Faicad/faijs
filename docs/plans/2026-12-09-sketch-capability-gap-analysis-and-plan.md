@@ -1030,3 +1030,69 @@ D11 已裁定为新增内核 API，所以本阶段是**四仓原子变更**：oc
 - [x] `arc-angle-constraint.test.ts` 5/5 通过
 - [x] 草图测试 339/339 通过（无回退）
 - [x] CadQuery 投影方言的 `ArcAngle` 保持不变（`project.ts:697`）
+
+### 阶段三：canonical 暴露 B 样条权重 + 精确构面（G1-3/G1-7）
+
+**状态**：✅ 已完成（faijs 仓内部分）
+
+#### 已完成部分（前序会话）
+
+1. **canonical `bspline` 增 `weights` 字段**（`canonical.ts:66-67`）：`weights?: number[]`，长度等于 `poles.length`；全为 1 或缺省等价于非有理。
+2. **`evalBSpline` 支持有理 de Boor 求值**（`bspline.ts:43-97`）：在齐次坐标 (wx, wy, w) 上执行 de Boor 递推，最后投影回 2D（除以 w）；无 `weights` 或全 1 时与非有理路径逐位一致。
+3. **`FcstdSketchGeom` 的 bspline 变体增 `weights`**（`fcstd-types.ts`）。
+4. **投影层透传 `weights`**（`project.ts:214,222,315`）：`toFreeCadGeoms` / `fromFreeCadGeoms` 的 bspline 分支透传 `weights`。
+5. **轮廓层与 verify 端点求值传入 `weights`**（`contour.ts:80-92`、`verify.ts:30-32`）：`evalBSpline` 调用时传入 `weights`。
+
+#### 本次完成部分
+
+6. **结点表示互转函数**（`bspline.ts:152-185`）：
+   - `toDistinctKnots(expandedKnots)` → `{ knots: number[], multiplicities: number[] }`
+   - `expandKnots(knots, multiplicities)` → `number[]`
+   - 全仓唯一的展开↔去重节点互转实现
+
+7. **精确构面（G1-7，D12 裁定：默认精确曲线）**：
+   - `ContourSeg` 类型扩展（`contour.ts:13-57`）：新增 `kind:'spline'`（携带完整 NURBS 控制数据：poles 扁平化 + 去重 knots + multiplicities + weights + first/last 修剪）和 `kind:'ellipse'`（携带 cx/cy/majorRadius/minorRadius/angleXU/startAngle/endAngle）。
+   - `segEnds` 的 bspline 分支（`contour.ts:80-97`）：从采样折线代理改为输出精确 `spline` 段（`toSplineSeg`）。
+   - `segEnds` 的 ellipse 分支（`contour.ts:99-122`）：从采样折线改为输出精确 `ellipse` 段。
+   - 整椭圆自闭合段（`contour.ts:258-278`）：从 64 段折线改为 1 段精确 `ellipse` 段。
+   - `extractContours`（`contour.ts:129-200`）：移除旧的 `spline` 折线展开逻辑（`pool.spline` 字段、`expanded` 展开），直接使用精确段。
+   - `reverseSeg`（`contour.ts:261-275`）：增加 `spline` 和 `ellipse` 分支处理。
+   - `ProfileSeg` / `ProfileSegLike` 类型扩展（`api/profile.ts:97-108`、`geometry2d/adapt.ts:82-97`）：新增 `ProfileEllipseSeg` / `ProfileEllipseSegLike`。
+   - `profileSegToCurve`（`geometry2d/adapt.ts:108-117`）：增加 `ellipse` 分支 → `makeEllipse2d`（全椭圆不修剪，弧段用 `trimCurve`）。
+   - `liftCurve2dToPlane`（`geometry2d/bridge/lift-on-plane.ts:56-97`）：增加 `ellipse` 精确边处理（全椭圆 → `makeEllipseEdge`，修剪椭圆 → `makeEllipseArc`），不再采样为 32 段折线。
+   - `PlaneWireKernel` 类型（`lift-on-plane.ts:24-35`）：增 `makeEllipseEdge` / `makeEllipseArc`。
+
+8. **`toSplineSeg` 函数**（`bspline.ts:190-213`）：从 `BSplineCurveData` 构建 `kind:'spline'` 段对象，结构与 `ProfileSplineSeg` 兼容。
+
+9. **`shapes[].bspline` 接受完整控制数据**（D1 裁定）：
+   - `SketchShape` 的 bspline 变体（`shapes.ts:126`）：增 `knots?` / `weights?` / `periodic?` 字段。
+   - `expandShape` bspline 分支（`shapes.ts:1025-1051`）：当提供 `knots` 时直接使用，否则自动生成钳位节点（旧路径）；透传 `weights` / `periodic`；校验 `weights.length === poles.length`。
+   - `SHAPE_FIELDS` / `SHAPE_REQUIRED_FIELDS`（`shapes.ts:241,515`）：登记新字段。
+   - `dim-spec.ts:139-146`：bspline geomCases 增 `weights` / `periodic` 字段声明。
+
+#### 测试 `bspline-rational.test.ts`（8 用例）
+
+| 用例 | 验证内容 |
+|---|---|
+| 1 | 有理二次 B 样条表示四分之一圆弧，采样点与解析圆弧逐点误差 < 1e-9 |
+| 2 | 无 weights 的结果与有 weights 全 1 逐位一致（零回归）；非有理曲线不匹配圆 |
+| 3 | `toDistinctKnots` / `expandKnots` 往返 |
+| 4 | `toSplineSeg` 产生正确的 `ProfileSplineSeg` 兼容数据 |
+| 5 | `toSplineSeg` 对非有理曲线省略 weights |
+| 6 | `extractContours` 对 bspline+line 闭合环输出 `kind:'spline'` 段（非折线代理） |
+| 7 | `extractContours` 对有理 bspline 透传 weights |
+| 8 | `shapes[].bspline` 带 knots/weights 透传到 canonical |
+
+#### 基线变化（U7：不承担旧版兼容负担）
+
+- `ellipse-sketch-e2e.test.ts:55-67`：整椭圆轮廓段数从 64（折线）改为 1（精确椭圆段）；段类型从 `line` 改为 `ellipse`。
+- `sketch-equivalence.test.ts`：椭圆 as-authored vs solve 等价性恢复（精确椭圆边面积一致）。
+
+#### 验收
+
+- [x] `npx tsc --noEmit` 零错误
+- [x] `bspline-rational.test.ts` 8/8 通过
+- [x] 草图测试 347/347 通过（无回退）
+- [x] `npx eslint` 零错误
+- [ ] faijs-freecad 读层读取 `Pole` 的 `Weight`（跨仓，待 faijs-freecad 侧执行）
+- [ ] 第 7 步：内核边 `curveData().bspline` 回读的 poles/weights/knots/multiplicities 与声明一致（待 e2e 测试）

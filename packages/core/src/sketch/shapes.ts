@@ -123,7 +123,7 @@ export type SketchShape =
   | (ShapeBase & { kind: 'line'; from: Pt2; to: Pt2 })
   | (ShapeBase & { kind: 'polyline'; pts: Pt2[] })
   | (ShapeBase & { kind: 'arc'; cx: number; cy: number; r: number; a0: number; a1: number; ccw?: boolean })
-  | (ShapeBase & { kind: 'bspline'; pts: Pt2[]; degree?: number })
+  | (ShapeBase & { kind: 'bspline'; pts: Pt2[]; degree?: number; knots?: number[]; weights?: number[]; periodic?: boolean })
   | (ShapeBase & { kind: 'point'; x: number; y: number })
   | { kind: 'close'; ref?: string }
 
@@ -238,7 +238,7 @@ export const SHAPE_FIELDS: Readonly<Partial<Record<SketchShape['kind'], readonly
   line: ['from', 'to'],
   polyline: ['pts'],
   arc: ['cx', 'cy', 'r', 'a0', 'a1', 'ccw'],
-  bspline: ['pts', 'degree'],
+  bspline: ['pts', 'degree', 'knots', 'weights', 'periodic'],
   point: ['x', 'y'],
   close: ['ref'],
 }
@@ -512,7 +512,7 @@ export const SHAPE_POSITIONAL_FIELDS: Readonly<Partial<Record<SketchShape['kind'
   line: ['from', 'to'],
   polyline: ['pts'],
   arc: ['cx', 'cy', 'r', 'a0', 'a1'],
-  bspline: ['pts'],
+  bspline: ['pts', 'knots', 'weights', 'periodic'],
   point: ['x', 'y'],
   close: [],
 }
@@ -1028,12 +1028,24 @@ function expandOne(shape: SketchShape, tags: string[], construction: boolean | u
       if (!Number.isInteger(degree) || degree < 1 || degree >= shape.pts.length) {
         badParam(`bspline.degree must be an integer in 1..${shape.pts.length - 1}, got ${shape.degree}`)
       }
+      // Phase 3 (G1-3/D1): when knots/weights/periodic are provided, use them
+      // directly; otherwise auto-generate clamped uniform knots (legacy path).
+      const hasCustomKnots = shape.knots !== undefined
+      const knots = hasCustomKnots
+        ? shape.knots!
+        : clampedUniformKnots(shape.pts.length, degree)
+      // Validate weights length if provided
+      if (shape.weights !== undefined && shape.weights.length !== shape.pts.length) {
+        badParam(`bspline.weights length (${shape.weights.length}) must equal poles count (${shape.pts.length})`)
+      }
       return {
         geoms: [{
           tag: tags[0]!, kind: 'bspline',
           poles: shape.pts.map(([x, y]) => ({ x, y })),
-          knots: clampedUniformKnots(shape.pts.length, degree),
+          knots,
           degree,
+          ...(shape.periodic ? { periodic: true } : {}),
+          ...(shape.weights !== undefined ? { weights: shape.weights } : {}),
           ...(construction ? { construction: true } : {}),
         }],
         constraints: [],

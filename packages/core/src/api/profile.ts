@@ -94,8 +94,24 @@ export interface ProfileSplineSeg {
   last?: number
 }
 
-/** 一条有序 2D 轮廓段（直线、圆弧或参数曲线）。 */
-export type ProfileSeg = ProfileLineSeg | ProfileArcSeg | ProfileSplineSeg
+/**
+ * 椭圆段（Phase 3 G1-7）：草图椭圆或椭圆弧以精确曲线边进面。
+ * `startAngle`/`endAngle` 为椭圆参数空间角度（主轴方向 = 0），
+ * 全椭圆用 `0`/`2π`。`angleXU` 为主轴旋转角（弧度）。
+ */
+export interface ProfileEllipseSeg {
+  kind: 'ellipse'
+  cx: number
+  cy: number
+  majorRadius: number
+  minorRadius: number
+  angleXU: number
+  startAngle: number
+  endAngle: number
+}
+
+/** 一条有序 2D 轮廓段（直线、圆弧、参数曲线或椭圆）。 */
+export type ProfileSeg = ProfileLineSeg | ProfileArcSeg | ProfileSplineSeg | ProfileEllipseSeg
 
 /** 单个轮廓环：有序段序列（首尾相接）。 */
 export interface ProfileLoop {

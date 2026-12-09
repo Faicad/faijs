@@ -28,6 +28,8 @@ export type PlaneWireKernel = Pick<
   | 'makeBezierEdge'
   | 'makeBSplineEdge'
   | 'makeCircleEdge'
+  | 'makeEllipseEdge'
+  | 'makeEllipseArc'
   | 'curveSplit'
   | 'curveParameters'
   | 'makeWire'
@@ -37,8 +39,8 @@ export type PlaneWireKernel = Pick<
  * Build the 3D edge(s) for a single 2D curve lifted onto a plane. Line, bezier
  * and bspline build exact analytic edges; a full circle becomes one closed
  * kernel circle edge and a trimmed circle a true arc edge from three on-plane
- * lift points; ellipse falls back to a dense sampled polyline (no exact
- * ellipse-edge primitive on the contract yet).
+ * lift points; ellipse (Phase 3 G1-7) builds a real kernel ellipse edge (full)
+ * or makeEllipseArc (trimmed).
  *
  * Full-circle handling: the lift always emits ONE closed kernel circle edge
  * (`makeCircleEdge`) for a whole circle, never two half-arcs. This started as a
@@ -78,8 +80,22 @@ export function liftCurve2dToPlane(kernel: PlaneWireKernel, plane: Plane, c: Cur
       const normal = c.sense ? plane.zDir : { x: -plane.zDir.x, y: -plane.zDir.y, z: -plane.zDir.z }
       return [kernel.makeCircleEdge(liftPointToPlane(plane, c.cx, c.cy), normal, c.radius)]
     }
+    case 'ellipse': {
+      // Phase 3 (G1-7): build a real ellipse edge. The 2D ellipse carries
+      // major/minor radii and the xDirAngle (major-axis rotation). The kernel
+      // makeEllipseEdge builds a full ellipse on (center, normal, major, minor).
+      const center = liftPointToPlane(plane, c.cx, c.cy)
+      const normal = c.sense ? plane.zDir : { x: -plane.zDir.x, y: -plane.zDir.y, z: -plane.zDir.z }
+      return [kernel.makeEllipseEdge(center, normal, c.majorRadius, c.minorRadius)]
+    }
     case 'trimmed': {
       if (c.basis.kind2d === 'circle') return [kernel.makeArcEdge(on(c, 0), on(c, 0.5), on(c, 1))]
+      // Phase 3 (G1-7): trimmed ellipse → makeEllipseArc with the trim angles.
+      if (c.basis.kind2d === 'ellipse') {
+        const center = liftPointToPlane(plane, c.basis.cx, c.basis.cy)
+        const normal = c.basis.sense ? plane.zDir : { x: -plane.zDir.x, y: -plane.zDir.y, z: -plane.zDir.z }
+        return [kernel.makeEllipseArc(center, normal, c.basis.majorRadius, c.basis.minorRadius, c.tStart, c.tEnd)]
+      }
       // A trimmed spline is built WHOLE and then cut by the kernel, so the
       // sub-curve is the kernel's own exact subdivision rather than a
       // re-derived control polygon here.

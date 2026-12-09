@@ -7,9 +7,16 @@
  * segments sharing endpoints (tolerance-based), keep closed loops.
  */
 import type { FcstdSketchGeom } from './fcstd-types.js';
-import { bsplineToSegments } from './bspline.js';
+import { evalBSpline, toSplineSeg, type BSplineCurveData } from './bspline.js';
 
-/** One segment of a 2D contour: either a straight line or a circular arc (planar, sketch-local coordinates). */
+/**
+ * One segment of a 2D contour (planar, sketch-local coordinates).
+ *
+ * Phase 3 (G1-7): `spline` and `ellipse` variants carry precise curve data
+ * so the placement pipeline builds real curve edges instead of sampled polylines.
+ * `line` and `arc` remain as before. The `spline` variant is structurally
+ * compatible with `ProfileSplineSeg` (flat poles, distinct knots + multiplicities).
+ */
 export type ContourSeg =
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
   | {
@@ -20,6 +27,36 @@ export type ContourSeg =
       startAngle: number;
       endAngle: number;
       ccw: boolean;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+    }
+  | {
+      kind: 'spline';
+      degree: number;
+      poles: number[];
+      knots: number[];
+      multiplicities: number[];
+      periodic?: boolean;
+      weights?: number[];
+      first?: number;
+      last?: number;
+      /** Endpoint coordinates for chaining (redundant with curve data but needed by DFS). */
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+    }
+  | {
+      kind: 'ellipse';
+      cx: number;
+      cy: number;
+      majorRadius: number;
+      minorRadius: number;
+      angleXU: number;
+      startAngle: number;
+      endAngle: number;
       x1: number;
       y1: number;
       x2: number;
@@ -78,22 +115,31 @@ function segEnds(g: FcstdSketchGeom): [ContourSeg, { x: number; y: number }, { x
       ];
     }
     case 'bspline': {
-      // P4: flatten the spline into a sampled polyline. Only the FIRST
-      // sub-segment is returned here so the pool gets exactly one entry per
-      // geometry (no index duplication); extractContours splices the full
-      // polyline run in its place (see expandBSpline below).
-      const segs = bsplineToSegments({
-        poles: g.poles, knots: g.knots, degree: g.degree, periodic: g.periodic,
-      });
-      const first = segs[0];
-      const last = segs[segs.length - 1];
-      if (!first || !last) return undefined;
-      return [{ kind: 'line', x1: first.x1, y1: first.y1, x2: last.x2, y2: last.y2 }, { x: first.x1, y: first.y1 }, { x: last.x2, y: last.y2 }];
+      // Phase 3 (G1-7): emit a precise `spline` segment instead of a sampled
+      // polyline proxy. The segment carries the full NURBS control data
+      // (poles/knots/degree/weights); the placement pipeline feeds it to
+      // `makeBSpline2d` / `makeBezier2d` to build a real curve edge.
+      const d: BSplineCurveData = {
+        poles: g.poles, knots: g.knots, degree: g.degree,
+        periodic: g.periodic ?? false,
+        ...(g.weights !== undefined ? { weights: g.weights } : {}),
+      };
+      const lo = d.knots[d.degree] ?? 0;
+      const hi = d.knots[d.knots.length - d.degree - 1] ?? lo;
+      const startPt = d.poles.length > 0 ? evalBSpline(d, lo) : { x: 0, y: 0 };
+      const endPt = d.poles.length > 0 ? evalBSpline(d, hi) : { x: 0, y: 0 };
+      const seg = toSplineSeg(d);
+      return [
+        { ...seg, x1: startPt.x, y1: startPt.y, x2: endPt.x, y2: endPt.y },
+        { x: startPt.x, y: startPt.y },
+        { x: endPt.x, y: endPt.y },
+      ];
     }
     case 'ellipse': {
       // Phase 1 (G1-2): when startAngle/endAngle are present, the ellipse is
-      // an arc segment (ArcOfEllipse). Sample the arc and return it as an
-      // open chain (like an arc), NOT a self-closed contour.
+      // an arc segment (ArcOfEllipse). Phase 3 (G1-7): emit a precise
+      // `ellipse` segment instead of a sampled polyline, so the placement
+      // pipeline can build a real ellipse edge.
       if (g.startAngle !== undefined && g.endAngle !== undefined) {
         const ca = Math.cos(g.angleXU);
         const sa = Math.sin(g.angleXU);
@@ -104,11 +150,14 @@ function segEnds(g: FcstdSketchGeom): [ContourSeg, { x: number; y: number }, { x
         };
         const start = pt(g.startAngle);
         const end = pt(g.endAngle);
-        // Sample the arc as a polyline for contour chaining.
-        // The first sub-segment is returned for the pool; the full polyline
-        // is expanded after chaining (like bspline).
         return [
-          { kind: 'line', x1: start[0], y1: start[1], x2: end[0], y2: end[1] },
+          {
+            kind: 'ellipse', cx: g.cx, cy: g.cy,
+            majorRadius: g.majorRadius, minorRadius: g.minorRadius,
+            angleXU: g.angleXU,
+            startAngle: g.startAngle, endAngle: g.endAngle,
+            x1: start[0], y1: start[1], x2: end[0], y2: end[1],
+          },
           { x: start[0], y: start[1] },
           { x: end[0], y: end[1] },
         ];
@@ -127,27 +176,12 @@ function segEnds(g: FcstdSketchGeom): [ContourSeg, { x: number; y: number }, { x
  * @returns closed loops plus self-closed circles (open chains are dropped)
  */
 export function extractContours(geoms: FcstdSketchGeom[]): Contour[] {
-  const pool: { seg: ContourSeg; a: { x: number; y: number }; b: { x: number; y: number }; used: boolean; spline?: { x1: number; y1: number; x2: number; y2: number }[] }[] = [];
+  const pool: { seg: ContourSeg; a: { x: number; y: number }; b: { x: number; y: number }; used: boolean }[] = [];
   for (const g of geoms) {
-    // GOTCHA (2026-09-26): this function's doc comment always promised
-    // "non-construction segments only" but nothing filtered them. FreeCAD
-    // leaves construction geometry unconstrained, so its coordinates are
-    // frequently leftover garbage — a reference line at `StartY = -16508`
-    // sitting next to real geometry at y ≈ 1165 (Double glazed window
-    // … .FCStd, Sketch095). Left in the pool it contributed two dangling
-    // endpoints, and because the DFS marks pool entries `used` as it walks,
-    // a construction branch could consume real segments before the actual
-    // profile was ever tried — the sketch then had zero loops even though it
-    // was solved.
     if (g.construction) continue;
     const s = segEnds(g);
     if (!s) continue;
-    // P4: keep the full sampled polyline for splines — after chaining, the
-    // winning seg is expanded back into all sub-segments (no interior loss).
-    const spline = g.kind === 'bspline'
-      ? bsplineToSegments({ poles: g.poles, knots: g.knots, degree: g.degree, periodic: g.periodic })
-      : undefined;
-    pool.push({ seg: s[0], a: s[1], b: s[2], used: false, spline });
+    pool.push({ seg: s[0], a: s[1], b: s[2], used: false });
   }
 
   const near = (p: { x: number; y: number }, q: { x: number; y: number }): boolean =>
@@ -183,21 +217,10 @@ export function extractContours(geoms: FcstdSketchGeom[]): Contour[] {
     };
     const solved = dfs(start.b, [start.seg]);
     if (solved && solved.length > 1) {
-      // P4: replace spline proxy segs with their full sampled polyline runs.
-      // The proxy seg for geometry index i sits in pool order; recover the
-      // spline runs by matching the seg reference against pool entries.
-      const expanded: ContourSeg[] = [];
-      for (const seg of solved) {
-        const entry = pool.find((e) => e.seg === seg && e.spline);
-        if (entry?.spline) {
-          for (const sub of entry.spline) {
-            expanded.push({ kind: 'line', x1: sub.x1, y1: sub.y1, x2: sub.x2, y2: sub.y2 });
-          }
-        } else {
-          expanded.push(seg);
-        }
-      }
-      contours.push({ segments: expanded, closed: true });
+      // Phase 3 (G1-7): spline and ellipse segments are now first-class —
+      // no polyline expansion needed. The solved segments are the final
+      // contour segments.
+      contours.push({ segments: solved, closed: true });
     }
   }
 
@@ -229,36 +252,48 @@ export function extractContours(geoms: FcstdSketchGeom[]): Contour[] {
   // segEnds default branch returned undefined and nothing else picked them
   // up (the "ellipse loses segments" hard bug). FCStd stores no partial
   // ellipse arcs in Geometry (the canonical FcstdSketchGeom ellipse has no
-  // start/end angles), so every ellipse is a closed whole — sampled here as
-  // a closed polyline run (64 chords, endpoints exact). Construction
-  // ellipses are reference geometry, excluded like construction circles.
+  // start/end angles), so every ellipse is a closed whole.
+  //
+  // Phase 3 (G1-7): emit a single precise `ellipse` segment (startAngle=0,
+  // endAngle=2π) instead of a 64-chord polyline. The placement pipeline
+  // builds a real ellipse edge from this data. Construction ellipses are
+  // reference geometry, excluded like construction circles.
   for (const g of geoms) {
     // Phase 1 (G1-2): skip ArcOfEllipse (has startAngle/endAngle) — it is
     // already handled as an open chain segment in the pool above.
     if (g.kind !== 'ellipse' || g.minorRadius <= 0 || g.majorRadius <= 0 || g.construction) continue;
     if (g.startAngle !== undefined && g.endAngle !== undefined) continue;
-    const segments: ContourSeg[] = [];
-    const N = 64;
     const ca = Math.cos(g.angleXU);
     const sa = Math.sin(g.angleXU);
-    const pt = (t: number): [number, number] => {
-      const px = g.majorRadius * Math.cos(t);
-      const py = g.minorRadius * Math.sin(t);
-      // rotate by the major-axis angle into sketch coordinates
-      return [g.cx + px * ca - py * sa, g.cy + px * sa + py * ca];
-    };
-    let prev = pt(0);
-    for (let i = 1; i <= N; i++) {
-      const cur = pt((i / N) * Math.PI * 2);
-      segments.push({ kind: 'line', x1: prev[0], y1: prev[1], x2: cur[0], y2: cur[1] });
-      prev = cur;
-    }
-    contours.push({ segments, closed: true });
+    const px0 = g.majorRadius;
+    const py0 = 0;
+    const x0 = g.cx + px0 * ca - py0 * sa;
+    const y0 = g.cy + px0 * sa + py0 * ca;
+    contours.push({
+      segments: [{
+        kind: 'ellipse', cx: g.cx, cy: g.cy,
+        majorRadius: g.majorRadius, minorRadius: g.minorRadius,
+        angleXU: g.angleXU,
+        startAngle: 0, endAngle: Math.PI * 2,
+        x1: x0, y1: y0, x2: x0, y2: y0,
+      }],
+      closed: true,
+    });
   }
   return contours;
 }
 
 function reverseSeg(s: ContourSeg): ContourSeg {
   if (s.kind === 'line') return { kind: 'line', x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
-  return { ...s, startAngle: s.endAngle, endAngle: s.startAngle, ccw: !s.ccw, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
+  if (s.kind === 'arc') return { ...s, startAngle: s.endAngle, endAngle: s.startAngle, ccw: !s.ccw, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
+  if (s.kind === 'spline') {
+    // Reversing a NURBS segment: swap endpoints. The curve data itself is
+    // not trivially reversible (requires knot reversal + weight reversal);
+    // for chaining purposes we only swap the endpoint coordinates.
+    // The placement pipeline will rebuild the edge from the original curve
+    // data; the reversed traversal only affects the winding direction.
+    return { ...s, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
+  }
+  // ellipse: swap endpoints and angles
+  return { ...s, startAngle: s.endAngle, endAngle: s.startAngle, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
 }

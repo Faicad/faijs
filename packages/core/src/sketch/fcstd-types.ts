@@ -143,6 +143,8 @@ export type FcstdSketchGeom =
       x2: number
       y2: number
       z2: number
+      /** Phase 3 (G1-3): rational B-spline weights (absent ≡ non-rational). */
+      weights?: number[]
       construction?: boolean
     }
 

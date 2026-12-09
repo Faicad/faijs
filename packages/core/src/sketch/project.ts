@@ -211,7 +211,7 @@ export function toFreeCadGeoms(geoms: SketchGeom[]): FcstdSketchGeom[] {
         // off poles[0]/poles[last]: a periodic or non-clamped knot vector has
         // poles that are NOT on the curve, and evalBSpline already clamps its
         // argument into [knots[degree], knots[n]] (bspline.ts:39-40).
-        const d = { poles: g.poles, knots: g.knots, degree: g.degree, periodic: g.periodic ?? false }
+        const d = { poles: g.poles, knots: g.knots, degree: g.degree, periodic: g.periodic ?? false, weights: g.weights }
         const lo = d.knots[d.degree] ?? 0
         const hi = d.knots[d.knots.length - d.degree - 1] ?? lo
         const s = d.poles.length > 0 ? evalBSpline(d, lo) : { x: 0, y: 0 }
@@ -219,6 +219,7 @@ export function toFreeCadGeoms(geoms: SketchGeom[]): FcstdSketchGeom[] {
         return {
           kind: 'bspline', index,
           poles: g.poles, knots: g.knots, degree: g.degree, periodic: d.periodic,
+          ...(g.weights !== undefined ? { weights: g.weights } : {}),
           x1: s.x, y1: s.y, z1: 0, x2: e.x, y2: e.y, z2: 0,
           ...con(g),
         }
@@ -311,7 +312,7 @@ export function fromFreeCadGeoms(geoms: FcstdSketchGeom[]): SketchGeom[] {
         }
       }
       case 'bspline':
-        return { kind: 'bspline', poles: g.poles, knots: g.knots, degree: g.degree, periodic: g.periodic, ...con(g) }
+        return { kind: 'bspline', poles: g.poles, knots: g.knots, degree: g.degree, periodic: g.periodic, ...(g.weights !== undefined ? { weights: g.weights } : {}), ...con(g) }
     }
   })
 }

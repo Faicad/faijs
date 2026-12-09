@@ -63,6 +63,8 @@ export type SketchGeom =
       knots: number[]
       degree: number
       periodic?: boolean
+      /** Phase 3 (G1-3): rational B-spline weights. Length must equal poles.length. All 1s ≡ non-rational. Absent ≡ non-rational. */
+      weights?: number[]
     }
 
 /** Canonical constraint kinds (string enums; integer enums only appear at projection boundaries). */
