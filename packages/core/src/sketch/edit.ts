@@ -9,8 +9,10 @@
  * - Every function is a pure function: same input → same output.
  * - Constraints are handled: deleted geometry's constraints are removed;
  *   split/replaced geometry's constraints are migrated.
- * - Geometric computations requiring the kernel are stubbed with `// KERNEL:`
- *   comments — they will be wired to OCCT in a later sub-phase.
+ * - Geometric computations that can be done with 2D analytic geometry (line
+ *   fillet, chamfer, arc offset) are implemented directly. Operations that
+ *   require the kernel (ellipse/bspline offset, line-arc fillet) are stubbed
+ *   with `// KERNEL:` comments.
  */
 
 import type { SketchConstraint, SketchGeom, SketchInput } from './canonical.js'
@@ -334,32 +336,243 @@ export function mergeSketch(input: SketchInput, other: SketchInput): EditResult 
 /**
  * Fillet (round) the corner between two lines.
  *
- * KERNEL: Full fillet computation requires finding the tangent arc center
- * and tangent points on both lines. Stub for now.
+ * Computes the tangent arc that rounds the corner where two lines meet
+ * (or would meet if extended). The arc is tangent to both lines, with the
+ * given radius. When `trim` is true (default), the original lines are
+ * shortened to end at the tangent points.
+ *
+ * For line-line fillet this is pure 2D analytic geometry — no kernel needed.
+ * Fillet between a line and an arc (or arc-arc) requires kernel tangent
+ * computation and is left as a KERNEL stub.
  *
  * @param input - the sketch input to edit (not mutated).
  * @param params - { a, b: line indices, radius, trim }.
- * @returns the edit result.
+ * @returns the edit result: added arc + coincident constraints; lines trimmed.
  */
 export function filletSketch(input: SketchInput, params: { a: number; b: number; radius: number; trim?: boolean }): EditResult {
-  // KERNEL: Stub — full implementation will use OCCT tangent arc computation.
-  void params
-  return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
+  const ga = input.geoms[params.a]
+  const gb = input.geoms[params.b]
+  if (!ga || !gb) return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
+
+  // KERNEL: fillet between non-line geoms (arc/ellipse/bspline) requires
+  // OCCT tangent computation. Only line-line is implemented analytically.
+  if (ga.kind !== 'line' || gb.kind !== 'line') {
+    return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
+  }
+
+  const r = params.radius
+  if (r <= 0) return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
+
+  // Direction vectors of each line (unit).
+  const dax = ga.x2 - ga.x1, day = ga.y2 - ga.y1
+  const dbx = gb.x2 - gb.x1, dby = gb.y2 - gb.y1
+  const laLen = Math.hypot(dax, day)
+  const lbLen = Math.hypot(dbx, dby)
+  if (laLen < 1e-12 || lbLen < 1e-12) return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
+
+  // Find the intersection point of the two infinite lines.
+  const ip = lineLineIntersect(
+    { x: ga.x1, y: ga.y1 }, { x: ga.x2, y: ga.y2 },
+    { x: gb.x1, y: gb.y1 }, { x: gb.x2, y: gb.y2 },
+  )
+  if (!ip) return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] } // parallel
+
+  // Half-angle between the two direction vectors (from intersection point
+  // towards the line endpoints that are closest to ip).
+  // We need the directions from ip towards each line's segment.
+  // Use the FARTHER endpoint — the near endpoint may coincide with ip.
+  const distA1 = Math.hypot(ga.x1 - ip.x, ga.y1 - ip.y)
+  const distA2 = Math.hypot(ga.x2 - ip.x, ga.y2 - ip.y)
+  // Direction from ip along line A towards the segment (using the far endpoint).
+  const aFarIs1 = distA1 > distA2
+  const vax = aFarIs1 ? (ga.x1 - ip.x) / (distA1 || 1) : (ga.x2 - ip.x) / (distA2 || 1)
+  const vay = aFarIs1 ? (ga.y1 - ip.y) / (distA1 || 1) : (ga.y2 - ip.y) / (distA2 || 1)
+
+  const distB1 = Math.hypot(gb.x1 - ip.x, gb.y1 - ip.y)
+  const distB2 = Math.hypot(gb.x2 - ip.x, gb.y2 - ip.y)
+  const bFarIs1 = distB1 > distB2
+  const vbx = bFarIs1 ? (gb.x1 - ip.x) / (distB1 || 1) : (gb.x2 - ip.x) / (distB2 || 1)
+  const vby = bFarIs1 ? (gb.y1 - ip.y) / (distB1 || 1) : (gb.y2 - ip.y) / (distB2 || 1)
+
+  // Which endpoint is closer to ip (for trimming later).
+  const aNearIs1 = !aFarIs1
+  const bNearIs1 = !bFarIs1
+
+  // Angle between the two directions from ip.
+  const dot = vax * vbx + vay * vby
+  const angle = Math.acos(Math.max(-1, Math.min(1, dot)))
+  if (angle < 1e-9 || Math.abs(Math.PI - angle) < 1e-9) {
+    return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] } // degenerate
+  }
+
+  const halfAngle = angle / 2
+  // Distance from intersection to tangent point along each line.
+  const tanDist = r / Math.tan(halfAngle)
+  // Distance from intersection to arc center along bisector.
+  const centerDist = r / Math.sin(halfAngle)
+
+  // Bisector direction (normalized sum of the two direction vectors from ip).
+  let bx = vax + vbx
+  let by = vay + vby
+  const bLen = Math.hypot(bx, by)
+  if (bLen < 1e-12) return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
+  bx /= bLen
+  by /= bLen
+
+  // The arc center is on the bisector. The sign of centerDist depends on
+  // which side the fillet arc is on — we want the arc on the same side as
+  // the two line segments (between them). The bisector already points there.
+  const cx = ip.x + bx * centerDist
+  const cy = ip.y + by * centerDist
+
+  // Tangent points: along each line from ip towards the segment.
+  const tax = ip.x + vax * tanDist
+  const tay = ip.y + vay * tanDist
+  const tbx = ip.x + vbx * tanDist
+  const tby = ip.y + vby * tanDist
+
+  // Arc angles: from center to tangent points.
+  const a0 = Math.atan2(tay - cy, tax - cx)
+  const a1 = Math.atan2(tby - cy, tbx - cx)
+
+  // Determine CCW: the cross product of (center→ta) × (center→tb) tells us.
+  const crossArc = (tax - cx) * (tby - cy) - (tay - cy) * (tbx - cx)
+  const ccw = crossArc > 0
+
+  // Build the new geometry.
+  const newGeoms = [...input.geoms]
+  const trim = params.trim !== false
+
+  // Tangent point refs for constraints (reassigned in trim block).
+  let aEndRef: { at: 'end' | 'start' } = { at: aNearIs1 ? 'start' : 'end' }
+  let bEndRef: { at: 'end' | 'start' } = { at: bNearIs1 ? 'start' : 'end' }
+
+  if (trim) {
+    // Trim line A: the endpoint closer to ip moves to tangent point ta.
+    if (aNearIs1) {
+      newGeoms[params.a] = { ...ga, x1: tax, y1: tay }
+      aEndRef = { at: 'start' }
+    } else {
+      newGeoms[params.a] = { ...ga, x2: tax, y2: tay }
+      aEndRef = { at: 'end' }
+    }
+    // Trim line B similarly.
+    if (bNearIs1) {
+      newGeoms[params.b] = { ...gb, x1: tbx, y1: tby }
+      bEndRef = { at: 'start' }
+    } else {
+      newGeoms[params.b] = { ...gb, x2: tbx, y2: tby }
+      bEndRef = { at: 'end' }
+    }
+  }
+
+  // Add the fillet arc.
+  const arcGeom: SketchGeom = { kind: 'arc', cx, cy, r, a0, a1, ccw }
+  newGeoms.push(arcGeom)
+  const arcIdx = newGeoms.length - 1
+
+  // Coincident constraints: arc start/end with the trimmed line endpoints.
+  const added: SketchConstraint[] = [
+    // Arc start point coincides with line A's trimmed endpoint.
+    { kind: 'coincident', a: { index: params.a, at: aEndRef.at }, b: { index: arcIdx, at: 'start' } },
+    // Arc end point coincides with line B's trimmed endpoint.
+    { kind: 'coincident', a: { index: params.b, at: bEndRef.at }, b: { index: arcIdx, at: 'end' } },
+  ]
+
+  return {
+    input: { geoms: newGeoms, constraints: [...(input.constraints ?? []), ...added], groups: input.groups },
+    addedGeoms: [arcIdx],
+    removedGeoms: [],
+    addedConstraints: added,
+  }
 }
 
 /**
  * Chamfer the corner between two lines.
  *
- * KERNEL: Same dependency as fillet. Stub for now.
+ * Creates a beveled edge connecting two points, one on each line, at the
+ * given chamfer distance from the corner (intersection point). When the
+ * lines do not physically intersect, their extensions are used to find the
+ * corner.
+ *
+ * For line-line chamfer this is pure 2D analytic geometry — no kernel needed.
  *
  * @param input - the sketch input to edit (not mutated).
- * @param params - { a, b: line indices, size: chamfer distance }.
- * @returns the edit result.
+ * @param params - { a, b: line indices, size: chamfer distance from corner }.
+ * @returns the edit result: added chamfer line + coincident constraints.
  */
 export function chamferSketch(input: SketchInput, params: { a: number; b: number; size: number }): EditResult {
-  // KERNEL: Stub.
-  void params
-  return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
+  const ga = input.geoms[params.a]
+  const gb = input.geoms[params.b]
+  if (!ga || !gb) return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
+  if (ga.kind !== 'line' || gb.kind !== 'line') return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
+
+  const size = params.size
+  if (size <= 0) return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
+
+  // Find intersection of the two infinite lines.
+  const ip = lineLineIntersect(
+    { x: ga.x1, y: ga.y1 }, { x: ga.x2, y: ga.y2 },
+    { x: gb.x1, y: gb.y1 }, { x: gb.x2, y: gb.y2 },
+  )
+  if (!ip) return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] } // parallel
+
+  // Direction from ip towards each line's segment.
+  // Use the FARTHER endpoint — the near endpoint may coincide with ip.
+  const distA1 = Math.hypot(ga.x1 - ip.x, ga.y1 - ip.y)
+  const distA2 = Math.hypot(ga.x2 - ip.x, ga.y2 - ip.y)
+  const distB1 = Math.hypot(gb.x1 - ip.x, gb.y1 - ip.y)
+  const distB2 = Math.hypot(gb.x2 - ip.x, gb.y2 - ip.y)
+
+  // Far endpoint for direction, near endpoint for trimming.
+  const aFarIs1 = distA1 > distA2
+  const bFarIs1 = distB1 > distB2
+  const aNearIs1 = !aFarIs1
+  const bNearIs1 = !bFarIs1
+
+  const aDirX = aFarIs1 ? (ga.x1 - ip.x) / (distA1 || 1) : (ga.x2 - ip.x) / (distA2 || 1)
+  const aDirY = aFarIs1 ? (ga.y1 - ip.y) / (distA1 || 1) : (ga.y2 - ip.y) / (distA2 || 1)
+  const bDirX = bFarIs1 ? (gb.x1 - ip.x) / (distB1 || 1) : (gb.x2 - ip.x) / (distB2 || 1)
+  const bDirY = bFarIs1 ? (gb.y1 - ip.y) / (distB1 || 1) : (gb.y2 - ip.y) / (distB2 || 1)
+
+  // Chamfer points: distance `size` from the corner along each line.
+  const cax = ip.x + aDirX * size
+  const cay = ip.y + aDirY * size
+  const cbx = ip.x + bDirX * size
+  const cby = ip.y + bDirY * size
+
+  // Trim the lines to the chamfer points.
+  const newGeoms = [...input.geoms]
+  const aEndRef: 'start' | 'end' = aNearIs1 ? 'start' : 'end'
+  const bEndRef: 'start' | 'end' = bNearIs1 ? 'start' : 'end'
+
+  if (aNearIs1) {
+    newGeoms[params.a] = { ...ga, x1: cax, y1: cay }
+  } else {
+    newGeoms[params.a] = { ...ga, x2: cax, y2: cay }
+  }
+  if (bNearIs1) {
+    newGeoms[params.b] = { ...gb, x1: cbx, y1: cby }
+  } else {
+    newGeoms[params.b] = { ...gb, x2: cbx, y2: cby }
+  }
+
+  // Add the chamfer line.
+  const chamferLine: SketchGeom = { kind: 'line', x1: cax, y1: cay, x2: cbx, y2: cby }
+  newGeoms.push(chamferLine)
+  const chamferIdx = newGeoms.length - 1
+
+  const added: SketchConstraint[] = [
+    { kind: 'coincident', a: { index: params.a, at: aEndRef }, b: { index: chamferIdx, at: 'start' } },
+    { kind: 'coincident', a: { index: params.b, at: bEndRef }, b: { index: chamferIdx, at: 'end' } },
+  ]
+
+  return {
+    input: { geoms: newGeoms, constraints: [...(input.constraints ?? []), ...added], groups: input.groups },
+    addedGeoms: [chamferIdx],
+    removedGeoms: [],
+    addedConstraints: added,
+  }
 }
 
 /**
@@ -425,8 +638,13 @@ export function offsetSketch(input: SketchInput, params: { edges: number[]; dist
       added.push({ kind: 'line', x1: g.x1 + nx, y1: g.y1 + ny, x2: g.x2 + nx, y2: g.y2 + ny })
     } else if (g.kind === 'circle') {
       added.push({ ...g, r: g.r + params.distance })
+    } else if (g.kind === 'arc') {
+      // Arc offset: radius changes, center stays the same.
+      // The angles are preserved — only the radius shifts.
+      added.push({ ...g, r: g.r + params.distance })
     }
-    // KERNEL: arc/ellipse/bspline offset requires kernel support.
+    // KERNEL: ellipse/bspline offset requires kernel support (non-uniform
+    // offset of a conic or NURBS is not a simple radius shift).
   }
   return { input: { geoms: [...input.geoms, ...added], constraints: input.constraints, groups: input.groups }, addedGeoms: added.map((_, i) => input.geoms.length + i), removedGeoms: [], addedConstraints: [] }
 }

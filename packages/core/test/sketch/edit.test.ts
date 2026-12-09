@@ -10,7 +10,7 @@ import {
   splitSketch, joinSketch, intersectSketch, deleteGeoms,
   cloneGeoms, rotateGeoms, mirrorGeoms, transformSketch, mergeSketch,
   trimSketch, extendSketch, offsetSketch, rectangularArraySketch,
-  carbonCopy, symmetrySketch,
+  carbonCopy, symmetrySketch, filletSketch, chamferSketch,
 } from '../../src/sketch/edit.js'
 import type { SketchInput, SketchGeom } from '../../src/sketch/canonical.js'
 
@@ -207,6 +207,14 @@ describe('offsetSketch', () => {
     const result = offsetSketch(input, { edges: [0], distance: 3 })
     expect(result.input.geoms[1]).toMatchObject({ kind: 'circle', cx: 0, cy: 0, r: 8 })
   })
+
+  it('offsets an arc (radius increases by distance)', () => {
+    const arcGeom: SketchGeom = { kind: 'arc', cx: 0, cy: 0, r: 5, a0: 0, a1: Math.PI }
+    const input: SketchInput = { geoms: [arcGeom] }
+    const result = offsetSketch(input, { edges: [0], distance: 3 })
+    expect(result.input.geoms).toHaveLength(2)
+    expect(result.input.geoms[1]).toMatchObject({ kind: 'arc', cx: 0, cy: 0, r: 8, a0: 0, a1: Math.PI })
+  })
 })
 
 describe('rectangularArraySketch', () => {
@@ -244,5 +252,101 @@ describe('symmetrySketch', () => {
     })
     expect(result.input.geoms).toHaveLength(2)
     expect(result.input.geoms[1]).toMatchObject({ kind: 'point', x: -5, y: 0 })
+  })
+})
+
+describe('filletSketch', () => {
+  it('creates a fillet arc between two perpendicular lines', () => {
+    // L-shape: horizontal line (0,0)→(10,0), vertical line (10,0)→(10,10)
+    const input: SketchInput = { geoms: [line(0, 0, 10, 0), line(10, 0, 10, 10)] }
+    const result = filletSketch(input, { a: 0, b: 1, radius: 2 })
+    // Should add 1 arc.
+    expect(result.addedGeoms).toHaveLength(1)
+    const arcIdx = result.addedGeoms[0]!
+    const g = result.input.geoms[arcIdx]
+    expect(g.kind).toBe('arc')
+    if (g.kind === 'arc') {
+      expect(g.r).toBeCloseTo(2, 6)
+      // Arc center should be at (8, 2) — 2 units from each line.
+      expect(g.cx).toBeCloseTo(8, 6)
+      expect(g.cy).toBeCloseTo(2, 6)
+    }
+    // Should add 2 coincident constraints.
+    expect(result.addedConstraints).toHaveLength(2)
+    expect(result.addedConstraints.every(c => c.kind === 'coincident')).toBe(true)
+  })
+
+  it('trims the original lines to tangent points', () => {
+    const input: SketchInput = { geoms: [line(0, 0, 10, 0), line(10, 0, 10, 10)] }
+    const result = filletSketch(input, { a: 0, b: 1, radius: 2 })
+    // Line A (index 0) should be trimmed: its end (at 10,0) moves to (8,0).
+    const la = result.input.geoms[0]!
+    if (la.kind === 'line') {
+      expect(la.x2).toBeCloseTo(8, 6)
+      expect(la.y2).toBeCloseTo(0, 6)
+    }
+    // Line B (index 1) should be trimmed: its start (at 10,0) moves to (10,2).
+    const lb = result.input.geoms[1]!
+    if (lb.kind === 'line') {
+      expect(lb.x1).toBeCloseTo(10, 6)
+      expect(lb.y1).toBeCloseTo(2, 6)
+    }
+  })
+
+  it('returns unchanged for parallel lines', () => {
+    const input: SketchInput = { geoms: [line(0, 0, 10, 0), line(0, 5, 10, 5)] }
+    const result = filletSketch(input, { a: 0, b: 1, radius: 2 })
+    expect(result.addedGeoms).toHaveLength(0)
+    expect(result.input.geoms).toHaveLength(2)
+  })
+
+  it('returns unchanged for non-line geometry', () => {
+    const input: SketchInput = { geoms: [circle(0, 0, 5), line(0, 0, 10, 0)] }
+    const result = filletSketch(input, { a: 0, b: 1, radius: 2 })
+    expect(result.addedGeoms).toHaveLength(0)
+  })
+
+  it('does not mutate the original input', () => {
+    const input: SketchInput = { geoms: [line(0, 0, 10, 0), line(10, 0, 10, 10)] }
+    filletSketch(input, { a: 0, b: 1, radius: 2 })
+    expect(input.geoms).toHaveLength(2)
+    expect(input.geoms[0]).toMatchObject({ kind: 'line', x2: 10, y2: 0 })
+  })
+})
+
+describe('chamferSketch', () => {
+  it('creates a chamfer line between two perpendicular lines', () => {
+    const input: SketchInput = { geoms: [line(0, 0, 10, 0), line(10, 0, 10, 10)] }
+    const result = chamferSketch(input, { a: 0, b: 1, size: 3 })
+    // Should add 1 chamfer line.
+    expect(result.addedGeoms).toHaveLength(1)
+    const chamferIdx = result.addedGeoms[0]!
+    const g = result.input.geoms[chamferIdx]
+    expect(g.kind).toBe('line')
+    // Should add 2 coincident constraints.
+    expect(result.addedConstraints).toHaveLength(2)
+  })
+
+  it('trims lines to chamfer points', () => {
+    const input: SketchInput = { geoms: [line(0, 0, 10, 0), line(10, 0, 10, 10)] }
+    const result = chamferSketch(input, { a: 0, b: 1, size: 3 })
+    // Line A end moves from (10,0) to (7,0) — 3 units from corner (10,0).
+    const la = result.input.geoms[0]!
+    if (la.kind === 'line') {
+      expect(la.x2).toBeCloseTo(7, 6)
+      expect(la.y2).toBeCloseTo(0, 6)
+    }
+    // Line B start moves from (10,0) to (10,3) — 3 units from corner.
+    const lb = result.input.geoms[1]!
+    if (lb.kind === 'line') {
+      expect(lb.x1).toBeCloseTo(10, 6)
+      expect(lb.y1).toBeCloseTo(3, 6)
+    }
+  })
+
+  it('returns unchanged for parallel lines', () => {
+    const input: SketchInput = { geoms: [line(0, 0, 10, 0), line(0, 5, 10, 5)] }
+    const result = chamferSketch(input, { a: 0, b: 1, size: 3 })
+    expect(result.addedGeoms).toHaveLength(0)
   })
 })

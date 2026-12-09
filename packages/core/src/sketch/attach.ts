@@ -62,6 +62,19 @@ export interface SupportShape {
   revolution?: { axis: [number, number, number]; point: [number, number, number] }
   /** a center point for concentric attachment */
   center?: [number, number, number]
+  /** Folding: four edges sharing a common vertex — edgeA, axisA, axisB, edgeB */
+  folding?: {
+    /** common vertex (intersection point of all four edges) */
+    origin: [number, number, number]
+    /** direction of edgeA (pointing away from origin) */
+    edgeA: [number, number, number]
+    /** direction of fold axis A (pointing away from origin) */
+    axisA: [number, number, number]
+    /** direction of fold axis B (pointing away from origin) */
+    axisB: [number, number, number]
+    /** direction of edgeB (pointing away from origin) */
+    edgeB: [number, number, number]
+  }
 }
 
 /** The 16 MapMode values, matching FreeCAD's `eMapMode`. */
@@ -293,10 +306,78 @@ export function attachTo(support: SupportShape, mode: MapMode): Frame {
     }
 
     case 'Folding': {
-      // KERNEL: Folding requires two flat faces and computes a fold angle.
-      // For now, if flatFace is available, use it; otherwise throw.
-      if (!support.flatFace) throw new Error('E_ATTACH_INSUFFICIENT: Folding requires flatFace (full impl needs two faces)')
-      return frameFromZ(support.flatFace.center, support.flatFace.normal)
+      // FreeCAD Folding: four edges (edgeA, axisA, axisB, edgeB) sharing a
+      // common vertex. The sketch plane is placed so as to join edgeA to
+      // edgeB by folding the sheet along the two axes.
+      //
+      // This is pure 3D vector math — no kernel needed. The algorithm:
+      // 1. Compute the fold angle from the four edge directions.
+      // 2. The sketch normal = axisA × axisB, rotated by the fold angle
+      //    around axisA.
+      // 3. X axis = axisA, origin = the common vertex.
+      if (!support.folding) {
+        throw new Error('E_ATTACH_INSUFFICIENT: Folding requires folding { origin, edgeA, axisA, axisB, edgeB }')
+      }
+      const { origin, edgeA, axisA, axisB, edgeB } = support.folding
+
+      // Normalize all directions.
+      const axA = normalize(axisA)
+      const axB = normalize(axisB)
+      const edA = normalize(edgeA)
+      const edB = normalize(edgeB)
+
+      // Normal of the fold plane = axisA × axisB.
+      const norm = cross(axA, axB)
+      const normLen = Math.hypot(norm[0], norm[1], norm[2])
+      if (normLen < 1e-12) {
+        throw new Error('E_ATTACH_DEGENERATE: Folding axes are parallel, fold angle cannot be computed')
+      }
+      const normUnit = normalize(norm)
+
+      // Fold angle computation (from FreeCAD calculateFoldAngle):
+      // a = edA · axA (projection of edgeA onto axisA)
+      // ra = |edA × axA| (perpendicular component)
+      // b = edB · axB
+      // costheta = axB · axA
+      // sintheta = (axA × axB) · norm
+      // singama = -costheta
+      // cosgama = sintheta
+      // k = b * cosgama
+      // l = a + b * singama
+      // xa = k + l * singama / cosgama
+      // cos_unfold = -xa / ra
+      // foldAngle = acos(cos_unfold)
+      const a = dot(edA, axA)
+      const ra = Math.hypot(...cross(edA, axA))
+      if (ra < 1e-12) {
+        throw new Error('E_ATTACH_DEGENERATE: axisA and edgeA are parallel, folding cannot be computed')
+      }
+      const b = dot(edB, axB)
+      const costheta = dot(axB, axA)
+      const sintheta = dot(cross(axA, axB), normUnit)
+      const singama = -costheta
+      const cosgama = sintheta
+      if (Math.abs(cosgama) < 1e-12) {
+        throw new Error('E_ATTACH_DEGENERATE: fold angle computation singular (axes perpendicular)')
+      }
+      const k = b * cosgama
+      const l = a + b * singama
+      const xa = k + l * singama / cosgama
+      const cosUnfold = -xa / ra
+      if (Math.abs(cosUnfold) > 0.999) {
+        throw new Error('E_ATTACH_DEGENERATE: cosine of folding angle is too close to or above 1')
+      }
+      const foldAngle = Math.acos(Math.max(-1, Math.min(1, cosUnfold)))
+
+      // Rotate the normal around axisA by -foldAngle (FreeCAD convention).
+      const rotatedNorm = rotateAroundAxis(normUnit, axA, -foldAngle)
+      const zAxis = normalize(rotatedNorm)
+      // Reverse to match FreeCAD's convention.
+      const sketchZ: [number, number, number] = [-zAxis[0], -zAxis[1], -zAxis[2]]
+      const xAxis = axA
+      const yAxis = normalize(cross(sketchZ, xAxis))
+
+      return { origin, xAxis, yAxis, zAxis: sketchZ }
     }
   }
 }
@@ -304,4 +385,20 @@ export function attachTo(support: SupportShape, mode: MapMode): Frame {
 /** Dot product of two 3D vectors. */
 function dot(a: [number, number, number], b: [number, number, number]): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/**
+ * Rotate vector `v` around unit axis `k` by angle `theta` (radians).
+ * Uses Rodrigues' rotation formula: v' = v cos θ + (k × v) sin θ + k (k · v)(1 - cos θ).
+ */
+function rotateAroundAxis(v: [number, number, number], k: [number, number, number], theta: number): [number, number, number] {
+  const cos = Math.cos(theta)
+  const sin = Math.sin(theta)
+  const kxv = cross(k, v)
+  const kdv = dot(k, v)
+  return [
+    v[0] * cos + kxv[0] * sin + k[0] * kdv * (1 - cos),
+    v[1] * cos + kxv[1] * sin + k[1] * kdv * (1 - cos),
+    v[2] * cos + kxv[2] * sin + k[2] * kdv * (1 - cos),
+  ]
 }

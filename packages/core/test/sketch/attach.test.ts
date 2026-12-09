@@ -173,13 +173,41 @@ describe('attachTo', () => {
     expectOrthonormal(f)
   })
 
-  it('Folding uses flatFace as fallback', () => {
+  it('Folding computes fold angle and produces orthonormal frame', () => {
+    // Simple folding test: two perpendicular axes in the XY plane.
+    // origin at (0,0,0), axisA = X direction, axisB = Y direction,
+    // edgeA = Z direction (perpendicular to axisA), edgeB = Z direction.
     const support: SupportShape = {
-      flatFace: { center: [0, 0, 5], normal: [0, 0, 1] },
+      folding: {
+        origin: [0, 0, 0],
+        edgeA: [0, 0, 1],
+        axisA: [1, 0, 0],
+        axisB: [0, 1, 0],
+        edgeB: [0, 0, 1],
+      },
     }
     const f = attachTo(support, 'Folding')
-    expect(f.origin).toEqual([0, 0, 5])
+    expect(f.origin).toEqual([0, 0, 0])
+    // X axis = axisA.
+    expect(f.xAxis[0]).toBeCloseTo(1, 6)
     expectOrthonormal(f)
+  })
+
+  it('Folding throws on parallel axes', () => {
+    const support: SupportShape = {
+      folding: {
+        origin: [0, 0, 0],
+        edgeA: [0, 1, 0],
+        axisA: [1, 0, 0],
+        axisB: [1, 0, 0], // parallel to axisA
+        edgeB: [0, 1, 0],
+      },
+    }
+    expect(() => attachTo(support, 'Folding')).toThrow()
+  })
+
+  it('Folding throws on insufficient support', () => {
+    expect(() => attachTo({ flatFace: { center: [0, 0, 5], normal: [0, 0, 1] } }, 'Folding')).toThrow()
   })
 
   it('throws on insufficient support for Translate', () => {

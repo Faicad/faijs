@@ -1124,29 +1124,65 @@ function expandOne(shape: SketchShape, tags: string[], construction: boolean | u
       }
     }
     case 'arcSlot': {
+      // FreeCAD CreateArcSlot: two concentric arcs + two radial lines.
+      // a = arc center, b = arc start point (defines radius & startAngle),
+      // r = slot width (radial gap between outer and inner arc).
+      // Outer arc radius = |b - a|; inner arc radius = |b - a| - r.
+      // When r >= outer radius, the inner arc degenerates to the center point
+      // and only lines are produced (matching FreeCAD's behavior).
       const { a, b, r } = shape
       positive(r, 'arcSlot.r')
-      const midX = (a[0] + b[0]) / 2
-      const midY = (a[1] + b[1]) / 2
       const dx = b[0] - a[0]
       const dy = b[1] - a[1]
-      const chordLen = Math.hypot(dx, dy)
-      if (chordLen < 1e-9) badParam('arcSlot: points a and b are identical')
-      if (r < chordLen / 2) badParam(`arcSlot.r (${r}) must be ≥ half chord length (${chordLen / 2})`)
-      const h = Math.sqrt(r * r - (chordLen / 2) * (chordLen / 2))
-      const nx = -dy / chordLen
-      const ny = dx / chordLen
-      const cx = midX + nx * h
-      const cy = midY + ny * h
-      const a0 = Math.atan2(a[1] - cy, a[0] - cx)
-      const a1 = Math.atan2(b[1] - cy, b[0] - cx)
-      return {
-        geoms: [{
-          tag: tags[0]!, kind: 'arc', cx, cy, r, a0, a1, ccw: true,
+      const outerR = Math.hypot(dx, dy)
+      if (outerR < 1e-9) badParam('arcSlot: points a and b are identical')
+      const startAngle = Math.atan2(dy, dx)
+      // Sweep angle: full circle (2π) — the slot goes all the way around.
+      // In FreeCAD, the user draws start → end interactively; here we
+      // default to a full-circle slot (the most common case).
+      const endAngle = startAngle + 2 * Math.PI
+      const innerR = outerR - r
+
+      const geoms: SketchGeom[] = []
+      const constraints: SketchConstraint[] = []
+
+      if (innerR > 1e-9) {
+        // Outer arc.
+        geoms.push({
+          tag: tags[0]!, kind: 'arc', cx: a[0], cy: a[1], r: outerR,
+          a0: startAngle, a1: endAngle, ccw: true,
           ...(construction ? { construction: true } : {}),
-        }],
-        constraints: [],
+        })
+        // Inner arc.
+        geoms.push({
+          tag: tags[1]!, kind: 'arc', cx: a[0], cy: a[1], r: innerR,
+          a0: startAngle, a1: endAngle, ccw: true,
+          ...(construction ? { construction: true } : {}),
+        })
+        // Radial line at start angle (connects outer arc start to inner arc start).
+        geoms.push(line(
+          [a[0] + Math.cos(startAngle) * outerR, a[1] + Math.sin(startAngle) * outerR],
+          [a[0] + Math.cos(startAngle) * innerR, a[1] + Math.sin(startAngle) * innerR],
+          tags[2]!, construction))
+        // Radial line at end angle (connects outer arc end to inner arc end).
+        geoms.push(line(
+          [a[0] + Math.cos(endAngle) * outerR, a[1] + Math.sin(endAngle) * outerR],
+          [a[0] + Math.cos(endAngle) * innerR, a[1] + Math.sin(endAngle) * innerR],
+          tags[3]!, construction))
+        constraints.push(
+          { kind: 'coincident', a: { tag: tags[0]!, at: 'start' }, b: { tag: tags[2]!, at: 'end' } },
+          { kind: 'coincident', a: { tag: tags[1]!, at: 'start' }, b: { tag: tags[2]!, at: 'start' } },
+          { kind: 'coincident', a: { tag: tags[0]!, at: 'end' }, b: { tag: tags[3]!, at: 'end' } },
+          { kind: 'coincident', a: { tag: tags[1]!, at: 'end' }, b: { tag: tags[3]!, at: 'start' } },
+        )
+      } else {
+        // Inner radius degenerate: just a line from center to outer arc start.
+        geoms.push(line(
+          [a[0], a[1]],
+          [a[0] + Math.cos(startAngle) * outerR, a[1] + Math.sin(startAngle) * outerR],
+          tags[0]!, construction))
       }
+      return { geoms, constraints }
     }
     case 'oblong': {
       const { a, b, r } = shape
@@ -1220,6 +1256,7 @@ function geomCountOfShape(shape: SketchShape): number {
     case 'polygon': return shape.n
     case 'slot': return 4
     case 'trapezoid': return 4
+    case 'arcSlot': return 4
     case 'polyline': return Math.max(0, shape.pts.length - 1)
     case 'close': return 0
     default: return 1
