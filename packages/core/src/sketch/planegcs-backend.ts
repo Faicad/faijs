@@ -243,7 +243,7 @@ export class PlanegcsSolver implements SketchSolver {
     const lines = new Map<number, { p1: PtKey; p2: PtKey }>();
     const arcs = new Map<number, { center: PtKey; start: PtKey; end: PtKey }>();
     const circles = new Map<number, { center: PtKey }>();
-    const ellipses = new Map<number, { center: PtKey; focus1: PtKey }>();
+    const ellipses = new Map<number, { center: PtKey; focus1: PtKey; arcStart?: PtKey; arcEnd?: PtKey }>();
     const standalone = new Map<number, PtKey>();
     // implicit axes are first-class lines for constraint resolution (see
     // the GOTCHA block above): geoId -1 = HAxis, -2 = VAxis
@@ -335,10 +335,56 @@ export class PlanegcsSolver implements SketchSolver {
           ] as const) {
             w.push_primitive({ type: 'point', id, x, y, fixed: false });
           }
-          w.push_primitive({
-            type: 'ellipse', id: `E${g.index}`, c_id: c, focus1_id: f1, radmin: g.minorRadius,
-          });
-          ellipses.set(g.index, { center: c, focus1: f1 });
+          // Phase 1 (G1-2): when startAngle/endAngle are present, the ellipse
+          // is an arc segment (ArcOfEllipse). Push arc_of_ellipse and register
+          // the two arc endpoints as solvable points (P(i,1) and P(i,2)).
+          // The wrapper already supports arc_of_ellipse (gcs_wrapper.js:48-84).
+          if (g.startAngle !== undefined && g.endAngle !== undefined) {
+            // Compute arc endpoint coordinates from the ellipse parameters.
+            // Point on ellipse at parameter u:
+            //   x = cx + major·cos(u)·cos(rot) - minor·sin(u)·sin(rot)
+            //   y = cy + major·cos(u)·sin(rot) + minor·sin(u)·cos(rot)
+            const ca = Math.cos(g.angleXU);
+            const sa = Math.sin(g.angleXU);
+            const ptAt = (u: number): [number, number] => {
+              const px = g.majorRadius * Math.cos(u);
+              const py = g.minorRadius * Math.sin(u);
+              return [g.cx + px * ca - py * sa, g.cy + px * sa + py * ca];
+            };
+            const [sx, sy] = ptAt(g.startAngle);
+            const [ex, ey] = ptAt(g.endAngle);
+            // P(i,1) is already used for focus1. The arc_of_ellipse primitive
+            // in planegcs uses start_point_id and end_point_id. We need
+            // separate point IDs for the arc endpoints.
+            // Actually, looking at the wrapper: push_arc_of_ellipse takes
+            // (center_id, focus1_id, focus2_id, radmin, start_angle, end_angle,
+            //  start_point_id, end_point_id).
+            // The focus1_id is already P(i,1). We need start_point and
+            // end_point as separate IDs. Let's use P(i,4) and P(i,5) for arc
+            // start/end endpoints (P(i,1) is focus1, P(i,2) could be focus2,
+            // P(i,3) is center).
+            const sp = P(g.index, 4); // arc start point
+            const ep = P(g.index, 5); // arc end point
+            for (const [id, x, y] of [
+              [sp, sx, sy],
+              [ep, ex, ey],
+            ] as const) {
+              w.push_primitive({ type: 'point', id, x, y, fixed: false });
+            }
+            w.push_primitive({
+              type: 'arc_of_ellipse',
+              id: `E${g.index}`,
+              c_id: c, focus1_id: f1, radmin: g.minorRadius,
+              start_angle: g.startAngle, end_angle: g.endAngle,
+              start_id: sp, end_id: ep,
+            });
+            ellipses.set(g.index, { center: c, focus1: f1, arcStart: sp, arcEnd: ep });
+          } else {
+            w.push_primitive({
+              type: 'ellipse', id: `E${g.index}`, c_id: c, focus1_id: f1, radmin: g.minorRadius,
+            });
+            ellipses.set(g.index, { center: c, focus1: f1 });
+          }
           break;
         }
         case 'bspline': {
@@ -465,7 +511,7 @@ export class PlanegcsSolver implements SketchSolver {
       lines: Map<number, { p1: PtKey; p2: PtKey }>;
       arcs: Map<number, { center: PtKey; start: PtKey; end: PtKey }>;
       circles: Map<number, { center: PtKey }>;
-      ellipses: Map<number, { center: PtKey; focus1: PtKey }>;
+      ellipses: Map<number, { center: PtKey; focus1: PtKey; arcStart?: PtKey; arcEnd?: PtKey }>;
       standalone: Map<number, PtKey>;
       externalLines: Map<number, { p1: PtKey; p2: PtKey }>;
       externalPointCount: Map<number, number>;
@@ -781,7 +827,7 @@ export class PlanegcsSolver implements SketchSolver {
       lines: Map<number, { p1: PtKey; p2: PtKey }>;
       arcs: Map<number, { center: PtKey; start: PtKey; end: PtKey }>;
       circles: Map<number, { center: PtKey }>;
-      ellipses: Map<number, { center: PtKey; focus1: PtKey }>;
+      ellipses: Map<number, { center: PtKey; focus1: PtKey; arcStart?: PtKey; arcEnd?: PtKey }>;
       standalone: Map<number, PtKey>;
     },
   ): FcstdSketchGeom[] {
@@ -839,16 +885,42 @@ export class PlanegcsSolver implements SketchSolver {
             // The GCS ellipse primitive is (centre, focus1, radmin): the major
             // radius is DERIVED, a = √(c_focal² + b²) where c_focal = |focus1 −
             // centre| — that is how the push side is read back by GCS itself.
-            // Reporting `c_focal` as `majorRadius` (the previous behaviour)
-            // silently shrank every ellipse: rx=10/ry=5 came back as 8.66
-            // (√75 = √(10²−5²)) — measured 2026-10-03, pinned by
-            // `shapes-solve.test.ts` ("初值即解" / ellipse).
             const focal = Math.hypot(f1.x - c.x, f1.y - c.y);
             const major = Math.sqrt(focal * focal + g.minorRadius * g.minorRadius);
             const angleXU = Math.atan2(f1.y - c.y, f1.x - c.x);
             // minor radius is a parameter on the ellipse primitive; the pull
             // side is not exposed — keep the stored minor (M3 scope).
-            out.push({ ...g, cx: c.x, cy: c.y, majorRadius: major, angleXU });
+            //
+            // Phase 1 (G1-2): for arc_of_ellipse, read back the solved arc
+            // endpoints and recompute startAngle/endAngle from their positions.
+            if (el.arcStart && el.arcEnd && g.startAngle !== undefined && g.endAngle !== undefined) {
+              const sp = this.readPoint(el.arcStart);
+              const ep = this.readPoint(el.arcEnd);
+              if (sp && ep) {
+                // Recompute the ellipse parameter at each endpoint.
+                // Inverse of the point-on-ellipse formula:
+                //   x = cx + major·cos(u)·cos(rot) - minor·sin(u)·sin(rot)
+                //   y = cy + major·cos(u)·sin(rot) + minor·sin(u)·cos(rot)
+                // Solve for u: rotate (x-cx, y-cy) by -angleXU, then
+                //   px = major·cos(u), py = minor·sin(u)
+                //   u = atan2(py/minor, px/major)
+                const ca = Math.cos(angleXU);
+                const sa = Math.sin(angleXU);
+                const paramAt = (px: number, py: number): number => {
+                  // Rotate into ellipse-local frame
+                  const lx = (px - c.x) * ca + (py - c.y) * sa;
+                  const ly = -(px - c.x) * sa + (py - c.y) * ca;
+                  return Math.atan2(ly / g.minorRadius, lx / major);
+                };
+                const startAngle = paramAt(sp.x, sp.y);
+                const endAngle = paramAt(ep.x, ep.y);
+                out.push({ ...g, cx: c.x, cy: c.y, majorRadius: major, angleXU, startAngle, endAngle });
+              } else {
+                out.push({ ...g, cx: c.x, cy: c.y, majorRadius: major, angleXU });
+              }
+            } else {
+              out.push({ ...g, cx: c.x, cy: c.y, majorRadius: major, angleXU });
+            }
           } else out.push(g);
           break;
         }

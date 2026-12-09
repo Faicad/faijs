@@ -290,10 +290,10 @@ describe('conic rational Bézier probe (Phase 0)', () => {
 
     // Construct an ellipse and verify readback
     const edge = kernel.makeEllipseEdge(
-      [0, 0, 0], // center
-      [0, 0, 1], // normal (XY plane)
-      10,        // majorRadius
-      5,         // minorRadius
+      { x: 0, y: 0, z: 0 }, // center
+      { x: 0, y: 0, z: 1 }, // normal (XY plane)
+      10,                   // majorRadius
+      5,                    // minorRadius
     )
     const data: CurveData = kernel.curveData(edge)
     expect(data.kind).toBe('ellipse')
@@ -303,12 +303,12 @@ describe('conic rational Bézier probe (Phase 0)', () => {
 
     // Construct an ellipse arc and verify readback
     const arcEdge = kernel.makeEllipseArc(
-      [0, 0, 0],   // center
-      [0, 0, 1],   // normal
-      10,           // majorRadius
-      5,            // minorRadius
-      0,            // startAngle
-      Math.PI / 2,  // endAngle
+      { x: 0, y: 0, z: 0 },   // center
+      { x: 0, y: 0, z: 1 },   // normal
+      10,                      // majorRadius
+      5,                       // minorRadius
+      0,                       // startAngle
+      Math.PI / 2,             // endAngle
     )
     const arcData: CurveData = kernel.curveData(arcEdge)
     expect(arcData.kind).toBe('ellipse')
@@ -333,10 +333,10 @@ describe('conic rational Bézier probe (Phase 0)', () => {
     expect(typeof kernel.interpolatePoints).toBe('function')
 
     // These do NOT exist yet (will be added in Phase 5/6 per D11)
-    expect((kernel as Record<string, unknown>).curveKnotSetMultiplicity).toBeUndefined()
-    expect((kernel as Record<string, unknown>).curveDegreeReduce).toBeUndefined()
-    expect((kernel as Record<string, unknown>).makeHyperbolaArc).toBeUndefined()
-    expect((kernel as Record<string, unknown>).makeParabolaArc).toBeUndefined()
+    expect((kernel as unknown as Record<string, unknown>).curveKnotSetMultiplicity).toBeUndefined()
+    expect((kernel as unknown as Record<string, unknown>).curveDegreeReduce).toBeUndefined()
+    expect((kernel as unknown as Record<string, unknown>).makeHyperbolaArc).toBeUndefined()
+    expect((kernel as unknown as Record<string, unknown>).makeParabolaArc).toBeUndefined()
   })
 
   // ─────────────────────────────────────────────────────────────────────────

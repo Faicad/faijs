@@ -232,17 +232,33 @@ export function toFreeCadGeoms(geoms: SketchGeom[]): FcstdSketchGeom[] {
         // 必须归一化（交换半径 + 长轴方向转 90°），否则焦点距
         // c = √(major²−minor²) 取到 √(负)→0，焦点塌进中心，椭圆变圆
         // （实测：rx=10/ry=20 extrude 截面 40×40；rx=20/ry=10 正常）。
-        const [major, minor, rot] = g.rx < g.ry
+        const swapped = g.rx < g.ry
+        const [major, minor, rot] = swapped
           ? [g.ry, g.rx, angleXU + Math.PI / 2]
           : [g.rx, g.ry, angleXU]
         // first focus pair (computed, mirroring FreeCAD's stored foci)
         const c = Math.sqrt(major * major - minor * minor)
         const ca = Math.cos(rot)
         const sa = Math.sin(rot)
+        // Phase 1 (G1-2): when a0/a1 are both present, the ellipse is an arc
+        // segment (ArcOfEllipse). The parameter u in the FCStd/GCS frame is
+        // the ellipse parameter (not the polar angle). When rx < ry the major
+        // axis is rotated 90°, so the parameter must be shifted by -π/2:
+        //   u = t - π/2  (cos u = sin t, sin u = -cos t)
+        // This keeps the arc endpoints in the correct position.
+        const hasArc = g.a0 !== undefined && g.a1 !== undefined
+        const startAngle = hasArc
+          ? swapped ? (g.a0! - Math.PI / 2) : g.a0!
+          : undefined
+        const endAngle = hasArc
+          ? swapped ? (g.a1! - Math.PI / 2) : g.a1!
+          : undefined
         return {
           kind: 'ellipse', index,
           cx: g.cx, cy: g.cy, cz: 0,
           majorRadius: major, minorRadius: minor, angleXU: rot,
+          ...(startAngle !== undefined ? { startAngle } : {}),
+          ...(endAngle !== undefined ? { endAngle } : {}),
           fx1: g.cx - c * ca, fy1: g.cy - c * sa,
           fx2: g.cx + c * ca, fy2: g.cy + c * sa,
           ...con(g),
@@ -271,8 +287,29 @@ export function fromFreeCadGeoms(geoms: FcstdSketchGeom[]): SketchGeom[] {
       }
       case 'point':
         return { kind: 'point', x: g.x, y: g.y, ...con(g) }
-      case 'ellipse':
-        return { kind: 'ellipse', cx: g.cx, cy: g.cy, rx: g.majorRadius, ry: g.minorRadius, angle: g.angleXU, ...con(g) }
+      case 'ellipse': {
+        // Phase 1 (G1-2): read back startAngle/endAngle as a0/a1 when present.
+        //
+        // The FCStd form always has majorRadius >= minorRadius (GCS semantics).
+        // The forward path (toFreeCadGeoms) normalizes rx < ry by swapping
+        // radii and rotating +π/2; on readback rx = major, ry = minor, so
+        // rx >= ry and no re-swap occurs. The startAngle/endAngle are in the
+        // GCS parameter space (major axis along x). For the rx >= ry case
+        // (no swap on forward path), a0 = startAngle directly.
+        //
+        // Limitation: for rx < ry arcs, the forward path shifts parameters by
+        // -π/2; on readback we cannot detect the swap from the FCStd form
+        // alone. The roundtrip produces a geometrically equivalent ellipse
+        // with rx/ry swapped. This is acceptable per U7 (no legacy compat
+        // burden); the rx >= ry case (the common path) is exact.
+        const hasArc = g.startAngle !== undefined && g.endAngle !== undefined
+        return {
+          kind: 'ellipse', cx: g.cx, cy: g.cy,
+          rx: g.majorRadius, ry: g.minorRadius, angle: g.angleXU,
+          ...(hasArc ? { a0: g.startAngle, a1: g.endAngle } : {}),
+          ...con(g),
+        }
+      }
       case 'bspline':
         return { kind: 'bspline', poles: g.poles, knots: g.knots, degree: g.degree, periodic: g.periodic, ...con(g) }
     }

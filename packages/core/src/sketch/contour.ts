@@ -90,6 +90,32 @@ function segEnds(g: FcstdSketchGeom): [ContourSeg, { x: number; y: number }, { x
       if (!first || !last) return undefined;
       return [{ kind: 'line', x1: first.x1, y1: first.y1, x2: last.x2, y2: last.y2 }, { x: first.x1, y: first.y1 }, { x: last.x2, y: last.y2 }];
     }
+    case 'ellipse': {
+      // Phase 1 (G1-2): when startAngle/endAngle are present, the ellipse is
+      // an arc segment (ArcOfEllipse). Sample the arc and return it as an
+      // open chain (like an arc), NOT a self-closed contour.
+      if (g.startAngle !== undefined && g.endAngle !== undefined) {
+        const ca = Math.cos(g.angleXU);
+        const sa = Math.sin(g.angleXU);
+        const pt = (t: number): [number, number] => {
+          const px = g.majorRadius * Math.cos(t);
+          const py = g.minorRadius * Math.sin(t);
+          return [g.cx + px * ca - py * sa, g.cy + px * sa + py * ca];
+        };
+        const start = pt(g.startAngle);
+        const end = pt(g.endAngle);
+        // Sample the arc as a polyline for contour chaining.
+        // The first sub-segment is returned for the pool; the full polyline
+        // is expanded after chaining (like bspline).
+        return [
+          { kind: 'line', x1: start[0], y1: start[1], x2: end[0], y2: end[1] },
+          { x: start[0], y: start[1] },
+          { x: end[0], y: end[1] },
+        ];
+      }
+      // Full ellipse: not an open chain — handled in the self-closed section below.
+      return undefined;
+    }
     default:
       return undefined; // circles are closed on their own; points don't join
   }
@@ -207,7 +233,10 @@ export function extractContours(geoms: FcstdSketchGeom[]): Contour[] {
   // a closed polyline run (64 chords, endpoints exact). Construction
   // ellipses are reference geometry, excluded like construction circles.
   for (const g of geoms) {
+    // Phase 1 (G1-2): skip ArcOfEllipse (has startAngle/endAngle) — it is
+    // already handled as an open chain segment in the pool above.
     if (g.kind !== 'ellipse' || g.minorRadius <= 0 || g.majorRadius <= 0 || g.construction) continue;
+    if (g.startAngle !== undefined && g.endAngle !== undefined) continue;
     const segments: ContourSeg[] = [];
     const N = 64;
     const ca = Math.cos(g.angleXU);

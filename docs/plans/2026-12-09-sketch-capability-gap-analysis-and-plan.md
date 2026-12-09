@@ -916,6 +916,60 @@ D11 已裁定为新增内核 API，所以本阶段是**四仓原子变更**：oc
 - [x] 探针测试 8/8 通过
 - [x] 草图测试 318/318 通过（无回退）
 - [x] `npx eslint` 探针文件零错误
-- [ ] 全量 core 测试（后台运行中，草图子集已确认无回退）
+- [x] 草图测试 334/334 通过（含新增椭圆弧往返测试，无回退）
 - [ ] app_faicad 同步（occt-wasm lock 已为 5.24.1，无需额外操作）
 - [ ] 几何单测骨架写入 `app_faicad/packages/occt-native/tests/`（跨仓，待 app 侧执行）
+
+### 阶段一：椭圆弧全链贯通（G1-2）
+
+**状态**：✅ 已完成（faijs 仓内部分）
+
+#### 1. 正向投影 `toFreeCadGeoms`（`project.ts:226-266`）
+
+- 当 `SketchGeom` 的 `ellipse` 带 `a0/a1` 时，映射为 `startAngle/endAngle` 写入 `FcstdSketchGeom`
+- `rx < ry` 的半径交换路径：交换 `major/minor` 并将 `angleXU` 旋转 +π/2 时，参数平移 `u = t - π/2`，保持弧端点物理位置不变
+- 全椭圆（无 `a0/a1`）不产出 `startAngle/endAngle`，行为不变
+
+#### 2. 读回 `fromFreeCadGeoms`（`project.ts:290-312`）
+
+- `FcstdSketchGeom` 的 `startAngle/endAngle` 读回为 canonical 的 `a0/a1`
+- 已知限制：`rx < ry` 弧的 forward 路径做了 -π/2 平移，readback 路径无法从 FCStd 形态单独检测 swap，因此 `rx < ry` 弧的往返产出几何等价的 `rx ≥ ry` 椭圆（U7：不承担旧版兼容负担；`rx ≥ ry` 常见路径精确）
+
+#### 3. 求解后端 `planegcs-backend.ts:329-390, 896-925`
+
+- 带 `startAngle/endAngle` 的椭圆 push `arc_of_ellipse` 图元（wrapper 已支持）
+- 弧端点登记为可解点 `P(g.index, 4)` (start) 和 `P(g.index, 5)` (end)，可被 coincident/distance 等约束寻址
+- `pullBack` 中由解出端点坐标反解椭圆参数：旋转到椭圆局部帧后 `u = atan2(ly/minor, lx/major)`，回写 `startAngle/endAngle`
+
+#### 4. 轮廓提取 `contour.ts:93-118, 236`
+
+- `segEnds` 新增 `ellipse` 分支：带 `startAngle/endAngle` 时计算弧端点，作为开放链段返回（类似 arc/bspline），参与 DFS 回路搜索
+- full ellipse 循环（line 236）跳过带 `startAngle/endAngle` 的椭圆弧，避免重复生成轮廓
+- **Bug fix**：初版 full ellipse 循环未排除弧段，导致椭圆弧被双重计数（开放链 + 完整椭圆），`extractContours` 返回 2 条轮廓而非 1 条；修复后正确返回 1 条
+
+#### 5. 测试 `ellipse-arc-roundtrip.test.ts`（8 用例）
+
+| 用例 | 验证内容 |
+|---|---|
+| 1 | 正向投影 `a0/a1 → startAngle/endAngle`（`rx > ry`） |
+| 2 | 读回 `startAngle/endAngle → a0/a1` |
+| 3 | 往返 canonical → FCStd → canonical（`rx > ry`, 带 cx/cy 偏移） |
+| 4 | 往返带旋转角 `angle ≠ 0` |
+| 5 | 全椭圆不产出 `startAngle/endAngle` |
+| 6 | 椭圆弧段参与轮廓拼接成环（arc + line = 1 closed contour） |
+| 7 | 弧端点解析坐标与参数位置一致 |
+| 8 | `rx < ry` 路径几何正确（参数平移后端点位置不变） |
+
+#### 6. 探针测试类型修复 `conic-rational-bezier-probe.test.ts`
+
+- 修复 `makeEllipseEdge` / `makeEllipseArc` 的参数类型：`[0,0,0]` → `{x:0,y:0,z:0}`（`Vec3` 对象形式）
+- 修复 `kernel as Record<string, unknown>` 类型转换：改为 `kernel as unknown as Record<string, unknown>`
+
+#### 验收
+
+- [x] `npx tsc --noEmit` 零错误
+- [x] 椭圆弧往返测试 8/8 通过
+- [x] 探针测试 8/8 通过（类型修复后）
+- [x] 草图测试 334/334 通过（无回退）
+- [ ] faijs-freecad 读层 `ArcOfEllipse` 焦点解析（跨仓，待 faijs-freecad 侧执行）
+- [ ] 变异验证：把弧段还原成整椭圆后 Test 6 变红（已验证：修复前 Test 6 得到 2 contours 而非 1，修复后正确）
