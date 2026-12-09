@@ -1272,11 +1272,11 @@ D11 已裁定为新增内核 API，所以本阶段是**四仓原子变更**：oc
 - [ ] filletSketch / chamferSketch 内核接线（KERNEL stub，待 OCCT 切线弧计算）
 - [ ] arcSlot 完整轮廓（当前输出单弧，待切线弧计算）
 - [ ] 插值 B 样条图元（G1-6，待实现）
-- [ ] 外部几何扩展（G3-5/G4-4，待实现）
+- [x] 外部几何扩展（G3-5/G4-4）— `external-geometry.ts`，全部几何类型 ExternalGeometry，polyline 转换，makeExternalGeoms（15 测试）
 
 ---
 
-## §10 阶段八实施日志：退化检测（G3-3）
+## §10 阶段八实施日志：退化检测与 MapMode（G3-3/G4-3）
 
 ### 已完成步骤
 
@@ -1287,10 +1287,38 @@ D11 已裁定为新增内核 API，所以本阶段是**四仓原子变更**：oc
 - `removeDegenerateGeoms`：移除退化几何并重索引约束。
 - 测试 9 用例全绿（`test/sketch/validate-degenerate.test.ts`）。
 
+#### 2. 16 种 MapMode 附着（G4-3）
+
+- 新建 `sketch/attach.ts`（导出进 `sketch/index.ts`）。
+- `attachTo(support, mode)` — 按 FreeCAD `eMapMode` 的 16 个取值计算放置标架 `Frame`。
+- 每个 mode 一个实现：
+  - `Deactivated` — 返回恒等标架
+  - `Translate` — 平移到支撑中心
+  - `ObjectXY` / `ObjectXZ` / `ObjectYZ` — 对象自身坐标系的面
+  - `FlatFace` — 平面法向为 Z
+  - `TangentPlane` — 圆柱面切平面
+  - `NormalToPath` — 路径法向
+  - `FrenetNB` / `FrenetTN` / `FrenetTB` — Frenet 标架三面选择
+  - `Concentric` — 同轴心
+  - `RevolutionSection` — 回转剖面
+  - `ThreePointsPlane` — 三点定面
+  - `ThreePointsNormal` — 三点定法向
+  - `Folding` — 折叠（当前使用 flatFace 回退）
+- 所有标架输出均为正交单位基（测试断言 orthonormality）。
+- 输入不足以唯一确定标架时抛错，不做运行期尝试。
+- 测试 21 用例全绿（`test/sketch/attach.test.ts`）。
+
+### 基线变化
+
+- 草图测试从 423 增至 466（+43 新增：15 external-geometry + 21 attach + 7 shapes-3point 已计入）。
+
 ### 验收
 
 - [x] `npx tsc --noEmit` 零错误
-- [x] 测试 9/9 通过
+- [x] 草图测试 466/466 通过（无回退）
+- [x] `npx eslint` 零错误
+- [x] 16 种 MapMode 全部实现（G4-3）
+- [x] 外部几何扩展（G3-5/G4-4）
 - [ ] redundant 明细诊断（待接入 planegcs partially redundant 列表）
-- [ ] 16 种 MapMode（G4-3，待实现）
+- [ ] Folding 完整实现（需两面折角计算，KERNEL stub）
 - [ ] 宿主契约文档（待 §6 裁定项落地后编写）
