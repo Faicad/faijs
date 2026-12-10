@@ -9,6 +9,12 @@ Faicad CAD 执行引擎——`faijs` 语言 parser、BREP/mesh 双链路几何�
 - **L2 编排**（`src/cad-runtime/`）：`CadRuntime` + `HostPorts`。
 - **L3 宿主**（`src/node-host/` / `src/browser-host/`）。
 
+几何之外的建模能力（契约：`docs/api-contract.md` §12；清单：`docs/ops-api-inventory.md` §2.5、§8.25、§8.38、§8.41）：
+
+- **装配约束**：约束求解层接受 `mate` / `align` / `coincident` / `concentric` / `distance` / `angle` / `parallel` / `perpendicular` / `fixed`（另有世界锚定 `fixedPoint` / `fixedAxis` / `fixedRotation`），由内置链式求解器或 CadQuery 语义的全局求解器（Levenberg–Marquardt）求解；输出为逐成员终态位姿。
+- **运动关节与运动查询**：带限位的单 DOF `revolute` / `prismatic` 运动副（`assembly({ joints, drive })`；多 DOF 类型显式拒绝、绝不静默降级）；解算位姿经 `ExecutionResult.kinematics` 输出；纯查询 op `cad.jointTrajectory`、`cad.inverseKinematics`、`cad.mechanismDOF` 补全运动面。
+- **外观 / 材质**：`Shape` 实例方法 `setColor` / `setMaterial` / `setOpacity` / `setAppearance` / `getAppearance` 携带 JSON 可序列化的 `PbrAppearance` 贯穿 mesh 与 BREP 双链路；下游几何默认继承第一个携带外观的几何输入。
+
 单位：毫米，+Z 向上，角度用度。契约文档：`docs/api-contract.md`、`docs/language-design.md`、`docs/sketch-contract.md`、`docs/fai-zip-format.md`。
 
 ## Entry points

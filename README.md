@@ -9,6 +9,12 @@ Faicad CAD execution engine — a `faijs` language parser, BREP/mesh dual-path g
 - **L2 orchestration** (`src/cad-runtime/`): `CadRuntime` + `HostPorts`.
 - **L3 host** (`src/node-host/` / `src/browser-host/`).
 
+Modeling capabilities beyond raw geometry (contract: `docs/api-contract.md` §12; inventory: `docs/ops-api-inventory.md` §2.5, §8.25, §8.38, §8.41):
+
+- **Assembly constraints**: the constraint-solving layer accepts `mate` / `align` / `coincident` / `concentric` / `distance` / `angle` / `parallel` / `perpendicular` / `fixed` (plus world-anchoring `fixedPoint` / `fixedAxis` / `fixedRotation`), solved by the built-in chain solver or the CadQuery-semantics global solver (Levenberg–Marquardt); the output is per-member final poses.
+- **Kinematic joints & motion queries**: single-DOF `revolute` / `prismatic` joints with limits (`assembly({ joints, drive })`; multi-DOF types are rejected explicitly, never silently downgraded); solved poses surface through `ExecutionResult.kinematics`; the pure query ops `cad.jointTrajectory`, `cad.inverseKinematics`, and `cad.mechanismDOF` complete the motion surface.
+- **Appearance / materials**: `Shape` instance methods `setColor` / `setMaterial` / `setOpacity` / `setAppearance` / `getAppearance` carry a JSON-serializable `PbrAppearance` through both the mesh and BREP paths; downstream geometry inherits the first appearance-bearing input.
+
 Units: millimeters, +Z up, angles in degrees. Contract docs: `docs/api-contract.md`, `docs/language-design.md`, `docs/sketch-contract.md`, `docs/fai-zip-format.md`.
 
 ## Entry points
