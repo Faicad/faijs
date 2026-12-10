@@ -1319,6 +1319,168 @@ D11 已裁定为新增内核 API，所以本阶段是**四仓原子变更**：oc
 - [x] `npx eslint` 零错误
 - [x] 16 种 MapMode 全部实现（G4-3）
 - [x] 外部几何扩展（G3-5/G4-4）
-- [ ] redundant 明细诊断（待接入 planegcs partially redundant 列表）
+- [x] redundant 明细诊断（partially redundant 列表已接入，见 §13）
 - [ ] Folding 完整实现（需两面折角计算，KERNEL stub）
 - [ ] 宿主契约文档（待 §6 裁定项落地后编写）
+
+---
+
+## §11 阶段七补完：插值 B 样条图元（G1-6）
+
+**状态**：✅ 已完成
+
+### 背景
+
+阶段七验收时 `bsplineInterp`（型值点插值 B 样条图元）标记为待实现。本次补完。
+
+### 1. B 样条全局插值算法（`bspline.ts` 新增函数）
+
+实现 The NURBS Book §9.2.1 的全局插值算法，纯函数、不依赖 OCCT 内核：
+
+- `chordLengthParameters(pts)` — 弦长参数化：对型值点 \( Q_0, \ldots, Q_n \) 计算参数 \( \bar{u}_k = \frac{\sum_{i=1}^{k} |Q_i - Q_{i-1}|}{\sum_{i=1}^{n} |Q_i - Q_{i-1}|} \)，首尾钳位为 0 和 1。
+- `clampedKnotsForInterp(n, degree, params)` — 端点钳位节点向量：对 degree \( p \)、\( n+1 \) 个型值点，生成 \( n+p+2 \) 个节点的 clamped knot vector（首尾各 \( p+1 \) 个重复，内部按平均间距分布）。
+- `basisFn(i, p, u, knots)` — Cox–de Boor 基函数递归求值 \( N_{i,p}(u) \)。**GOTCHA**：\( u = \) `knots.back()` 时，最后一个非零跨度的基函数必须命中，否则矩阵右边界元素为 0 导致解退化。修复方式是对 \( u \) 等于最后一个节点时补齐闭区间命中判定。
+- `solveLinearSystem(A, b)` — 列主元高斯消元求解 \( A \mathbf{x} = \mathbf{b} \)。
+- `interpolateBSpline(pts, degree?, periodic?)` — 组合上述函数，返回 `BSplineCurveData`（poles/knots/degree/periodic）。
+
+### 2. `bsplineInterp` 草图图元（`shapes.ts`）
+
+- `SketchShape` 联合类型新增 `bsplineInterp: { pts: Pt2[]; degree?: number; periodic?: boolean }`。
+- `PEN_KINDS` / `SINGLE_TAG_KINDS` / `SKETCH_SHAPE_KINDS` / `SHAPE_FIELDS` / `SHAPE_POSITIONAL_FIELDS` / `regionSemantics` / `shapeHandles` / `dragShapeHandle` / `handleForGeomControl` 均补齐 `bsplineInterp` 分支。
+- `expandOne` 增加 `bsplineInterp` 分支：调用 `interpolateBSpline` 展开为 canonical `bspline` geom（poles/knots/degree/periodic 从插值结果取）。
+
+### 3. 尺寸规格与 builder
+
+- `dim-spec.ts`：增 `bsplineInterp` 的尺寸规格声明 `{ pts: PT2_ARRAY, degree: PLAIN }`。
+- `builder.ts`：`SKETCH_BUILDER_KINDS` 增补 `'bsplineInterp'`，供链式 builder 自动挂载方法。
+
+### 4. check-sketch 摘要
+
+- `check-sketch.ts`：`describeShape` 补齐 `case 'bsplineInterp'` 摘要格式化分支（输出点数 + 阶数）。
+
+### 5. 测试 `bspline-interpolation.test.ts`（9 用例）
+
+| 用例 | 验证内容 |
+|---|---|
+| 1 | 5 个型值点的三次插值：插值曲线精确通过每个型值点（误差 < 1e-9） |
+| 2 | 阶数钳位：型值点数 < degree+1 时自动降阶 |
+| 3 | 周期闭合 B 样条：首尾点重合 |
+| 4 | knot 向量单调非递减 |
+| 5 | clamped knot 向量首尾各 degree+1 个重复 |
+| 6 | 直线型值点退化为 degree-1 |
+| 7 | `shapes[].bsplineInterp` 展开为 canonical `bspline` |
+| 8 | 笔链串联：bsplineInterp 作为笔段参与链 |
+| 9 | 奇数个点的二次插值正确 |
+
+### 验收
+
+- [x] `npx tsc --noEmit` 零错误
+- [x] `bspline-interpolation.test.ts` 9/9 通过
+- [x] `npx eslint` 零错误
+- [x] 草图测试无回退
+
+---
+
+## §12 阶段六实施日志：B 样条声明级精修（G3-4）
+
+**状态**：✅ 已完成（faijs 仓内部分）
+
+### 背景
+
+阶段六（G3-4）要求在草图声明面提供 B 样条精修能力（升阶/插节点/删节点/转 B 样条），对应 FreeCAD 的 B-spline editing 工具。
+
+### 1. B 样条编辑模块（`bspline-edit.ts` 新建）
+
+实现草图声明级 B 样条精修函数，全部 async（内核调用为 async），不修改输入 geom、返回新 geom：
+
+- `elevateBSplineDegree(geoms, index, elevateBy)` — 升阶（exact operation）：`makeBSplineEdge → curveDegreeElevate → getNurbsCurveData` 回读。
+- `insertBSplineKnot(geoms, index, knot, times)` — 插节点（exact operation）：`makeBSplineEdge → curveKnotInsert → getNurbsCurveData` 回读。
+- `removeBSplineKnot(geoms, index, knot, tolerance)` — 删节点（tolerance-based）：`makeBSplineEdge → curveKnotRemove → getNurbsCurveData` 回读。
+- `convertToBSpline(geoms, index)` — 将 line/arc/circle/ellipse 转换为 B 样条声明：
+  - **line** → degree-1 B 样条（2 poles, knots [0,0,1,1]）— 解析法。
+  - **circle** → degree-2 有理 B 样条（7 poles + 闭合点, 3 段二次 Bézier, 权重 [1,√2/2,1,...]）— 解析法。
+  - **arc** → degree-2 有理 B 样条（≤90° 单段, >90° 多段）— 解析法。
+  - **ellipse** → 采样插值（调用 `interpolateBSpline`）。
+  - **GOTCHA**：最初试图通过内核 `makeLineEdge`/`makeCircleArc` 构造边后调用 `getNurbsCurveData` 回读，但内核报错 `edge is not a BSpline or Bezier curve`。改为解析数学法直接构造 canonical `bspline`。
+  - **GOTCHA**：圆 NURBS 的 poles 为 8（闭合：last = first），weights 为 7（不含闭合点的权重），不是 poles.length。
+
+- Stubbed 函数（依赖未发版内核 API）：
+  - `setBSplineKnotMultiplicity` — 需要 `curveKnotSetMultiplicity`（occt-wasm 未发版）。
+  - `reduceBSplineDegree` — 需要 `curveDegreeReduce`（occt-wasm 未发版）。
+
+### 2. 导出（`index.ts`）
+
+`elevateBSplineDegree` / `insertBSplineKnot` / `removeBSplineKnot` / `convertToBSpline` / `setBSplineKnotMultiplicity` / `reduceBSplineDegree` 六个函数导出进 `sketch/index.ts`。
+
+### 3. 测试 `bspline-edit.test.ts`（8 用例）
+
+| 用例 | 验证内容 |
+|---|---|
+| 1 | 升阶：曲线形状不变（采样点误差 < 1e-6），degree + pole 数增加 |
+| 2 | 插节点：曲线形状不变，knot 数增加，pole 数 +1 |
+| 3 | 删节点：先插后删，曲线形状近似恢复（误差 < 1e-4） |
+| 4 | line → bspline：端点一致 |
+| 5 | arc → bspline：degree=2，端点与解析圆弧一致 |
+| 6 | circle → bspline：degree=2, periodic=true, rational weights |
+| 7 | `setBSplineKnotMultiplicity` 抛 KERNEL_STUB |
+| 8 | `reduceBSplineDegree` 抛 KERNEL_STUB |
+
+### 4. 既有测试修复
+
+- `lift-on-plane-kernel.test.ts`：4 个 mock kernel 字面量补齐 `makeEllipseEdge` / `makeEllipseArc`（阶段 0 椭圆弧引入 `PlaneWireKernel` 扩展时的遗漏）。
+
+### 验收
+
+- [x] `npx tsc --noEmit` 零错误
+- [x] `bspline-edit.test.ts` 8/8 通过
+- [x] `npx eslint` 零错误
+- [x] 草图测试 525/525 通过（原 508 + 17 新增，无回退）
+- [ ] `curveKnotSetMultiplicity` 内核 API 接入（待 occt-wasm 发版）
+- [ ] `curveDegreeReduce` 内核 API 接入（待 occt-wasm 发版）
+
+---
+
+## §13 阶段八补完：partially redundant 明细诊断（G3-3 遗留）
+
+**状态**：✅ 已完成
+
+### 背景
+
+阶段八验收时 `redundant 明细诊断` 标记为待接入 planegcs partially redundant 列表。本次补完。
+
+planegcs 在求解后区分两类冗余：
+- **fully redundant**（完全冗余）：约束被丢弃，进入 `problemConstraints` / `droppedConstraints`。
+- **partially redundant**（部分冗余）：约束在当前解下被满足但不提供独立信息，是诊断信息（不丢弃）。
+
+### 1. 类型扩展
+
+- `FcstdSolveOutcome`（`solver.ts`）：增 `partiallyRedundantConstraints?: number[]`。
+- `SolveOutcome`（`canonical.ts`）：增 `partiallyRedundantConstraints?: number[]`。
+
+### 2. 后端接入（`planegcs-backend.ts`）
+
+在两个返回路径中接入 `has_gcs_partially_redundant_constraints` / `get_gcs_partially_redundant_constraints`：
+
+- **redundant 分支**（fully redundant）：同时检测 partially redundant，两者都传入返回值。
+- **成功求解分支**（无 fully redundant）：也检测 partially redundant（可能在无 fully redundant 时出现）。
+
+partially redundant 列表仅在非空时传入（避免在 `SolveOutcome` 上产生空数组噪音）。
+
+### 3. 透传（`solve.ts`）
+
+`solveSketch` 将 `raw.partiallyRedundantConstraints` 透传到 `SolveOutcome.partiallyRedundantConstraints`。诊断 sink（`op.ts`）自动透传（它直接传递 `SolveOutcome` 对象）。
+
+### 4. 测试 `partially-redundant.test.ts`（3 用例）
+
+| 用例 | 验证内容 |
+|---|---|
+| 1 | fully redundant（重复 length）→ status=redundant，partiallyRedundantConstraints 为诊断（存在时为 number[]） |
+| 2 | 三条线两两 equal（传递性冗余）→ 至少一个约束被标记（fully 或 partially） |
+| 3 | clean solve → partiallyRedundantConstraints 为 undefined 或空 |
+
+### 验收
+
+- [x] `npx tsc --noEmit` 零错误
+- [x] `partially-redundant.test.ts` 3/3 通过
+- [x] `npx eslint` 零错误
+- [x] 草图测试 528/528 通过（525 + 3 新增，无回退）

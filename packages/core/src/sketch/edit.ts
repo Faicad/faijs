@@ -82,6 +82,8 @@ function offsetGeom(g: SketchGeom, dx: number, dy: number): SketchGeom {
     case 'point': return { ...g, x: g.x + dx, y: g.y + dy }
     case 'ellipse': return { ...g, cx: g.cx + dx, cy: g.cy + dy }
     case 'bspline': return { ...g, poles: g.poles.map((p) => ({ x: p.x + dx, y: p.y + dy })) }
+    case 'hyperbola': return { ...g, cx: g.cx + dx, cy: g.cy + dy }
+    case 'parabola': return { ...g, vx: g.vx + dx, vy: g.vy + dy }
   }
 }
 
@@ -95,6 +97,8 @@ function scaleGeom(g: SketchGeom, s: number, cx: number, cy: number): SketchGeom
     case 'point': { const [nx, ny] = sc(g.x, g.y); return { ...g, x: nx, y: ny } }
     case 'ellipse': { const [ncx, ncy] = sc(g.cx, g.cy); return { ...g, cx: ncx, cy: ncy, rx: g.rx * s, ry: g.ry * s } }
     case 'bspline': return { ...g, poles: g.poles.map((p) => { const [nx, ny] = sc(p.x, p.y); return { x: nx, y: ny } }) }
+    case 'hyperbola': { const [ncx, ncy] = sc(g.cx, g.cy); return { ...g, cx: ncx, cy: ncy, major: g.major * s, minor: g.minor * s } }
+    case 'parabola': { const [nvx, nvy] = sc(g.vx, g.vy); return { ...g, vx: nvx, vy: nvy, focal: g.focal * s } }
   }
 }
 
@@ -250,6 +254,8 @@ export function rotateGeoms(input: SketchInput, params: { targets: number[]; cen
       case 'point': { const [nx, ny] = rot(g.x, g.y); return { ...g, x: nx, y: ny } }
       case 'ellipse': { const [ncx, ncy] = rot(g.cx, g.cy); return { ...g, cx: ncx, cy: ncy } }
       case 'bspline': return { ...g, poles: g.poles.map((p) => { const [nx, ny] = rot(p.x, p.y); return { x: nx, y: ny } }) }
+      case 'hyperbola': { const [ncx, ncy] = rot(g.cx, g.cy); return { ...g, cx: ncx, cy: ncy } }
+      case 'parabola': { const [nvx, nvy] = rot(g.vx, g.vy); return { ...g, vx: nvx, vy: nvy } }
     }
   })
   return { input: { geoms: newGeoms, constraints: input.constraints, groups: input.groups }, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
@@ -697,6 +703,8 @@ export function carbonCopy(input: SketchInput, source: SketchInput, placement: {
           case 'point': { const [nx, ny] = rot(g.x, g.y); return { ...g, x: nx, y: ny } as SketchGeom }
           case 'ellipse': return { ...g, cx: rot(g.cx, g.cy)[0], cy: rot(g.cx, g.cy)[1] } as SketchGeom
           case 'bspline': return { ...g, poles: g.poles.map((p) => { const [nx, ny] = rot(p.x, p.y); return { x: nx, y: ny } }) } as SketchGeom
+          case 'hyperbola': return { ...g, cx: rot(g.cx, g.cy)[0], cy: rot(g.cx, g.cy)[1] } as SketchGeom
+          case 'parabola': return { ...g, vx: rot(g.vx, g.vy)[0], vy: rot(g.vx, g.vy)[1] } as SketchGeom
         }
       })(),
       scale, 0, 0,

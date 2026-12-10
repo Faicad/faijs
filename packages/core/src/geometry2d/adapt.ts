@@ -10,7 +10,7 @@
  * @module
  */
 import type { Curve2dObj } from './curve2d'
-import { makeLine2d, makeArc2dThreePoints, makeCircle2d, makeBSpline2d, makeBezier2d, trimCurve, makeEllipse2d } from './curve2d'
+import { makeLine2d, makeArc2dThreePoints, makeCircle2d, makeBSpline2d, makeBezier2d, trimCurve, makeEllipse2d, makeHyperbola2d, makeParabola2d } from './curve2d'
 
 /** Line segment in profile form (2D, z=0). */
 export interface ProfileLineSegLike {
@@ -93,8 +93,41 @@ export interface ProfileEllipseSegLike {
   endAngle: number
 }
 
-/** A profile segment: a line, an arc, a parametric spline, or an ellipse. */
-export type ProfileSegLike = ProfileLineSegLike | ProfileArcSegLike | ProfileSplineSegLike | ProfileEllipseSegLike
+/**
+ * Hyperbola segment in profile form (2D, z=0). Phase 5 (G1-1).
+ *
+ * `startParam`/`endParam` are hyperbolic parameters (not angles).
+ * `angleXU` is the major-axis rotation in radians.
+ */
+export interface ProfileHyperbolaSegLike {
+  kind: 'hyperbola'
+  cx: number
+  cy: number
+  majorRadius: number
+  minorRadius: number
+  angleXU: number
+  startParam: number
+  endParam: number
+}
+
+/**
+ * Parabola segment in profile form (2D, z=0). Phase 5 (G1-1).
+ *
+ * `startParam`/`endParam` are parabolic parameters.
+ * `angleXU` is the axis direction in radians.
+ */
+export interface ProfileParabolaSegLike {
+  kind: 'parabola'
+  vx: number
+  vy: number
+  angleXU: number
+  focal: number
+  startParam: number
+  endParam: number
+}
+
+/** A profile segment: a line, an arc, a parametric spline, an ellipse, a hyperbola, or a parabola. */
+export type ProfileSegLike = ProfileLineSegLike | ProfileArcSegLike | ProfileSplineSegLike | ProfileEllipseSegLike | ProfileHyperbolaSegLike | ProfileParabolaSegLike
 
 /**
  * Convert a single profile segment to the equivalent 2D curve.
@@ -115,6 +148,22 @@ export function profileSegToCurve(seg: ProfileSegLike): Curve2dObj {
     // Full ellipse: no trim needed.
     if (Math.abs(sweep - 2 * Math.PI) < 1e-9 || Math.abs(sweep + 2 * Math.PI) < 1e-9) return curve
     return trimCurve(curve, seg.startAngle, seg.endAngle)
+  }
+  if (seg.kind === 'hyperbola') {
+    // Phase 5 (G1-1): build a real hyperbola curve, trimmed to [startParam, endParam].
+    const curve = makeHyperbola2d(
+      seg.cx, seg.cy, seg.majorRadius, seg.minorRadius,
+      Math.cos(seg.angleXU), Math.sin(seg.angleXU), true,
+    )
+    return trimCurve(curve, seg.startParam, seg.endParam)
+  }
+  if (seg.kind === 'parabola') {
+    // Phase 5 (G1-1): build a real parabola curve, trimmed to [startParam, endParam].
+    const curve = makeParabola2d(
+      seg.vx, seg.vy, seg.focal,
+      Math.cos(seg.angleXU), Math.sin(seg.angleXU), true,
+    )
+    return trimCurve(curve, seg.startParam, seg.endParam)
   }
   if (seg.kind === 'spline') {
     const poles: [number, number][] = []

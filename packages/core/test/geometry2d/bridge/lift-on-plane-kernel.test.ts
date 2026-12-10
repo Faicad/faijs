@@ -44,6 +44,8 @@ describe('liftCurve2dToPlane：字面量 kernel 调用点（L2）', () => {
           return h(4)
         },
         makeCircleEdge: () => h(5),
+        makeEllipseEdge: () => h(11),
+        makeEllipseArc: () => h(12),
         curveSplit: (): [BrepHandle, BrepHandle] => [h(6), h(7)],
         curveParameters: () => ({ first: 0, last: 1 }),
         makeWire: (es: BrepHandle[]) => h(es.length),
@@ -73,6 +75,8 @@ describe('liftCurve2dToPlane：字面量 kernel 调用点（L2）', () => {
         makeBezierEdge: () => h(3),
         makeBSplineEdge: () => h(4),
         makeCircleEdge: () => h(5),
+        makeEllipseEdge: () => h(11),
+        makeEllipseArc: () => h(12),
         curveParameters: () => {
           const p = { first: 0, last: 1 }
           params.push(p)
@@ -108,6 +112,8 @@ describe('liftCurve2dToPlane：字面量 kernel 调用点（L2）', () => {
         },
         makeBSplineEdge: () => h(4),
         makeCircleEdge: () => h(5),
+        makeEllipseEdge: () => h(11),
+        makeEllipseArc: () => h(12),
         curveSplit: (): [BrepHandle, BrepHandle] => [h(6), h(7)],
         curveParameters: () => ({ first: 0, last: 1 }),
         makeWire: (es: BrepHandle[]) => h(es.length),
@@ -140,6 +146,8 @@ describe('liftCurve2dToPlane：字面量 kernel 调用点（L2）', () => {
           kinds.push('circle')
           return h(5)
         },
+        makeEllipseEdge: () => h(11),
+        makeEllipseArc: () => h(12),
         curveSplit: (): [BrepHandle, BrepHandle] => [h(6), h(7)],
         curveParameters: () => ({ first: 0, last: 1 }),
         makeWire: (es: BrepHandle[]) => {

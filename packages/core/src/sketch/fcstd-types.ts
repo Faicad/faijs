@@ -147,6 +147,47 @@ export type FcstdSketchGeom =
       weights?: number[]
       construction?: boolean
     }
+  | {
+      /** Part::Geom2d_Hyperbola / ArcOfHyperbola */
+      kind: 'hyperbola'
+      index: number
+      cx: number
+      cy: number
+      cz: number
+      majorRadius: number
+      minorRadius: number
+      /** rotation of major axis, radians */
+      angleXU: number
+      /** parameter interval (hyperbolic parameter, not angle) */
+      startParam: number
+      endParam: number
+      /** first focus (computed) */
+      fx1: number
+      fy1: number
+      fx2: number
+      fy2: number
+      construction?: boolean
+    }
+  | {
+      /** Part::Geom2d_Parabola / ArcOfParabola */
+      kind: 'parabola'
+      index: number
+      /** vertex */
+      vx: number
+      vy: number
+      vz: number
+      /** axis direction, radians */
+      angleXU: number
+      /** focal distance */
+      focal: number
+      /** parameter interval */
+      startParam: number
+      endParam: number
+      /** focus (computed) */
+      fx: number
+      fy: number
+      construction?: boolean
+    }
 
 /**
  * One (geometry, point) reference inside a constraint: a geoId plus a

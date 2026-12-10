@@ -47,6 +47,25 @@ export interface Ellipse2d {
   readonly xDirAngle: number
   readonly sense: boolean
 }
+/** Hyperbola (or arc of one, via trim). Phase 5 (G1-1). */
+export interface Hyperbola2d {
+  readonly kind2d: 'hyperbola'
+  readonly cx: number
+  readonly cy: number
+  readonly majorRadius: number
+  readonly minorRadius: number
+  readonly xDirAngle: number
+  readonly sense: boolean
+}
+/** Parabola (or arc of one, via trim). Phase 5 (G1-1). */
+export interface Parabola2d {
+  readonly kind2d: 'parabola'
+  readonly vx: number
+  readonly vy: number
+  readonly xDirAngle: number
+  readonly focal: number
+  readonly sense: boolean
+}
 /** Bezier curve (De Casteljau). */
 export interface Bezier2d {
   readonly kind2d: 'bezier'
@@ -79,7 +98,7 @@ export interface TrimmedCurve2d {
  * A 2D curve expressed as one of the supported analytic or spline kinds.
  * Discriminated by the `kind2d` field.
  */
-export type Curve2dObj = Line2d | Circle2d | Ellipse2d | Bezier2d | BSpline2d | TrimmedCurve2d
+export type Curve2dObj = Line2d | Circle2d | Ellipse2d | Hyperbola2d | Parabola2d | Bezier2d | BSpline2d | TrimmedCurve2d
 
 /**
  * Mutable 2D bounding box carried by the curve-specific bbox helpers.
@@ -115,6 +134,26 @@ export function evaluateCurve2d(c: Curve2dObj, t: number): [number, number] {
       const y = c.minorRadius * Math.sin(angle)
       return [c.cx + x * cos - y * sin, c.cy + x * sin + y * cos]
     }
+    case 'hyperbola': {
+      // Phase 5 (G1-1): x = cx + major·cosh(u)·cos(rot) - minor·sinh(u)·sin(rot)
+      //               y = cy + major·cosh(u)·sin(rot) + minor·sinh(u)·cos(rot)
+      const u = c.sense ? t : -t
+      const cos = Math.cos(c.xDirAngle)
+      const sin = Math.sin(c.xDirAngle)
+      const x = c.majorRadius * Math.cosh(u)
+      const y = c.minorRadius * Math.sinh(u)
+      return [c.cx + x * cos - y * sin, c.cy + x * sin + y * cos]
+    }
+    case 'parabola': {
+      // Phase 5 (G1-1): P(u) = V + (u²/(4f))·axisDir + u·perpDir
+      // axisDir = (cos, sin), perpDir = (-sin, cos)
+      const u = c.sense ? t : -t
+      const cos = Math.cos(c.xDirAngle)
+      const sin = Math.sin(c.xDirAngle)
+      const along = (u * u) / (4 * c.focal)
+      const perp = u
+      return [c.vx + along * cos - perp * sin, c.vy + along * sin + perp * cos]
+    }
     case 'bezier':
       return evaluateBezier(c.poles, t)
     case 'bspline':
@@ -149,6 +188,26 @@ export function tangentCurve2d(c: Curve2dObj, t: number): [number, number] {
       const dx = -c.majorRadius * Math.sin(angle) * sign
       const dy = c.minorRadius * Math.cos(angle) * sign
       return [dx * cos - dy * sin, dx * sin + dy * cos]
+    }
+    case 'hyperbola': {
+      // d/du: dx = major·sinh(u)·sign, dy = minor·cosh(u)·sign
+      const u = c.sense ? t : -t
+      const sign = c.sense ? 1 : -1
+      const cos = Math.cos(c.xDirAngle)
+      const sin = Math.sin(c.xDirAngle)
+      const dx = c.majorRadius * Math.sinh(u) * sign
+      const dy = c.minorRadius * Math.cosh(u) * sign
+      return [dx * cos - dy * sin, dx * sin + dy * cos]
+    }
+    case 'parabola': {
+      // d/du: d(along)/du = u/(2f), d(perp)/du = 1
+      const u = c.sense ? t : -t
+      const sign = c.sense ? 1 : -1
+      const cos = Math.cos(c.xDirAngle)
+      const sin = Math.sin(c.xDirAngle)
+      const dAlong = (u / (2 * c.focal)) * sign
+      const dPerp = sign
+      return [dAlong * cos - dPerp * sin, dAlong * sin + dPerp * cos]
     }
     case 'bezier': {
       // Numerical differentiation
@@ -187,6 +246,8 @@ export function curveBounds(c: Curve2dObj): { first: number; last: number } {
       return { first: 0, last: c.len }
     case 'circle':
     case 'ellipse':
+    case 'hyperbola':
+    case 'parabola':
       return { first: 0, last: 2 * Math.PI }
     case 'bezier':
       return { first: 0, last: 1 }
@@ -210,6 +271,10 @@ export function curveTypeName(c: Curve2dObj): string {
       return 'CIRCLE'
     case 'ellipse':
       return 'ELLIPSE'
+    case 'hyperbola':
+      return 'HYPERBOLA'
+    case 'parabola':
+      return 'PARABOLA'
     case 'bezier':
       return 'BEZIER_CURVE'
     case 'bspline':
@@ -400,6 +465,65 @@ export function makeEllipse2d(
 }
 
 /**
+ * Hyperbola (or arc of one, via trim). Phase 5 (G1-1).
+ * @param cx - center x.
+ * @param cy - center y.
+ * @param majorRadius - transverse semi-axis.
+ * @param minorRadius - conjugate semi-axis.
+ * @param xDirX - major-axis direction x (default 1).
+ * @param xDirY - major-axis direction y (default 0).
+ * @param sense - true for CCW (default true).
+ * @returns a Hyperbola2d.
+ */
+export function makeHyperbola2d(
+  cx: number,
+  cy: number,
+  majorRadius: number,
+  minorRadius: number,
+  xDirX: number = 1,
+  xDirY: number = 0,
+  sense: boolean = true,
+): Hyperbola2d {
+  return {
+    kind2d: 'hyperbola',
+    cx,
+    cy,
+    majorRadius,
+    minorRadius,
+    xDirAngle: Math.atan2(xDirY, xDirX),
+    sense,
+  }
+}
+
+/**
+ * Parabola (or arc of one, via trim). Phase 5 (G1-1).
+ * @param vx - vertex x.
+ * @param vy - vertex y.
+ * @param focal - focal distance.
+ * @param xDirX - axis direction x (default 1).
+ * @param xDirY - axis direction y (default 0).
+ * @param sense - true for CCW (default true).
+ * @returns a Parabola2d.
+ */
+export function makeParabola2d(
+  vx: number,
+  vy: number,
+  focal: number,
+  xDirX: number = 1,
+  xDirY: number = 0,
+  sense: boolean = true,
+): Parabola2d {
+  return {
+    kind2d: 'parabola',
+    vx,
+    vy,
+    focal,
+    xDirAngle: Math.atan2(xDirY, xDirX),
+    sense,
+  }
+}
+
+/**
  * Bezier curve from control poles.
  * @param poles - the ordered control points `[x, y]` for the curve.
  * @returns a Bezier2d holding a copy of the poles.
@@ -463,6 +587,10 @@ export function translateCurve2d(c: Curve2dObj, dx: number, dy: number): Curve2d
       return { ...c, cx: c.cx + dx, cy: c.cy + dy }
     case 'ellipse':
       return { ...c, cx: c.cx + dx, cy: c.cy + dy }
+    case 'hyperbola':
+      return { ...c, cx: c.cx + dx, cy: c.cy + dy }
+    case 'parabola':
+      return { ...c, vx: c.vx + dx, vy: c.vy + dy }
     case 'bezier':
       return { ...c, poles: c.poles.map(([x, y]) => [x + dx, y + dy]) }
     case 'bspline':
@@ -502,6 +630,14 @@ export function rotateCurve2d(c: Curve2dObj, angle: number, cx: number, cy: numb
     case 'ellipse': {
       const [ncx, ncy] = rotatePoint(c.cx, c.cy)
       return { ...c, cx: ncx, cy: ncy, xDirAngle: c.xDirAngle + angle }
+    }
+    case 'hyperbola': {
+      const [ncx, ncy] = rotatePoint(c.cx, c.cy)
+      return { ...c, cx: ncx, cy: ncy, xDirAngle: c.xDirAngle + angle }
+    }
+    case 'parabola': {
+      const [nvx, nvy] = rotatePoint(c.vx, c.vy)
+      return { ...c, vx: nvx, vy: nvy, xDirAngle: c.xDirAngle + angle }
     }
     case 'bezier':
       return { ...c, poles: c.poles.map(([x, y]) => rotatePoint(x, y)) }
@@ -567,6 +703,25 @@ export function scaleCurve2d(c: Curve2dObj, factor: number, cx: number, cy: numb
         cy: ncy,
         majorRadius: c.majorRadius * Math.abs(factor),
         minorRadius: c.minorRadius * Math.abs(factor),
+      }
+    }
+    case 'hyperbola': {
+      const [ncx, ncy] = scalePoint(c.cx, c.cy)
+      return {
+        ...c,
+        cx: ncx,
+        cy: ncy,
+        majorRadius: c.majorRadius * Math.abs(factor),
+        minorRadius: c.minorRadius * Math.abs(factor),
+      }
+    }
+    case 'parabola': {
+      const [nvx, nvy] = scalePoint(c.vx, c.vy)
+      return {
+        ...c,
+        vx: nvx,
+        vy: nvy,
+        focal: c.focal * Math.abs(factor),
       }
     }
     case 'bezier':
@@ -639,6 +794,26 @@ export function mirrorAcrossAxis(
         cos2 * Math.cos(c.xDirAngle) + sin2 * Math.sin(c.xDirAngle),
       )
       return { ...c, cx: ncx, cy: ncy, xDirAngle: newAngle, sense: !c.sense }
+    }
+    case 'hyperbola': {
+      const [ncx, ncy] = reflectPoint(c.cx, c.cy)
+      const cos2 = nx * nx - ny * ny
+      const sin2 = 2 * nx * ny
+      const newAngle = Math.atan2(
+        sin2 * Math.cos(c.xDirAngle) - cos2 * Math.sin(c.xDirAngle),
+        cos2 * Math.cos(c.xDirAngle) + sin2 * Math.sin(c.xDirAngle),
+      )
+      return { ...c, cx: ncx, cy: ncy, xDirAngle: newAngle, sense: !c.sense }
+    }
+    case 'parabola': {
+      const [nvx, nvy] = reflectPoint(c.vx, c.vy)
+      const cos2 = nx * nx - ny * ny
+      const sin2 = 2 * nx * ny
+      const newAngle = Math.atan2(
+        sin2 * Math.cos(c.xDirAngle) - cos2 * Math.sin(c.xDirAngle),
+        cos2 * Math.cos(c.xDirAngle) + sin2 * Math.sin(c.xDirAngle),
+      )
+      return { ...c, vx: nvx, vy: nvy, xDirAngle: newAngle, sense: !c.sense }
     }
     case 'bezier':
       return { ...c, poles: c.poles.map(([x, y]) => reflectPoint(x, y)) }

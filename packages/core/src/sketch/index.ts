@@ -86,6 +86,12 @@ export {
 } from './edit.js'
 export type { Pt2 as EditPt2, EditResult } from './edit.js'
 
+// ── bspline editing on sketch declarations (Phase 6, G3-4) ──
+export {
+  elevateBSplineDegree, insertBSplineKnot, removeBSplineKnot,
+  convertToBSpline, setBSplineKnotMultiplicity, reduceBSplineDegree,
+} from './bspline-edit.js'
+
 // ── auto-constrain (Phase 7, G3-2) ──
 export {
   detectMissingPointOnPointConstraints,

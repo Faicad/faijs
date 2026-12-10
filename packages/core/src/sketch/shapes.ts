@@ -41,6 +41,7 @@
  *   面级布尔/按 tag 替换属第二版，绝不做静默降级。
  */
 import type { Ref, SketchConstraint, SketchGeom } from './canonical.js'
+import { interpolateBSpline } from './bspline.js'
 
 /** 平面内二维点（草图局部坐标，mm）。 */
 export type Pt2 = [number, number]
@@ -123,7 +124,11 @@ export type SketchShape =
   | (ShapeBase & { kind: 'line'; from: Pt2; to: Pt2 })
   | (ShapeBase & { kind: 'polyline'; pts: Pt2[] })
   | (ShapeBase & { kind: 'arc'; cx: number; cy: number; r: number; a0: number; a1: number; ccw?: boolean })
+  | (ShapeBase & { kind: 'hyperbola'; cx: number; cy: number; major: number; minor: number; angle?: number; u0: number; u1: number })
+  | (ShapeBase & { kind: 'parabola'; vx: number; vy: number; angle?: number; focal: number; u0: number; u1: number })
   | (ShapeBase & { kind: 'bspline'; pts: Pt2[]; degree?: number; knots?: number[]; weights?: number[]; periodic?: boolean })
+  // Phase 7 (G1-6): interpolation B-spline (fit points → control points)
+  | (ShapeBase & { kind: 'bsplineInterp'; pts: Pt2[]; degree?: number; periodic?: boolean })
   | (ShapeBase & { kind: 'point'; x: number; y: number })
   // Phase 7 (G1-4): 3-point geometry
   | (ShapeBase & { kind: 'circle3Point'; a: Pt2; b: Pt2; c: Pt2 })
@@ -134,7 +139,7 @@ export type SketchShape =
   | { kind: 'close'; ref?: string }
 
 /** 画笔图元的 kind（可串成链、可被 `close` 闭合）。 */
-const PEN_KINDS = ['line', 'polyline', 'arc', 'bspline'] as const
+const PEN_KINDS = ['line', 'polyline', 'arc', 'bspline', 'bsplineInterp', 'hyperbola', 'parabola'] as const
 
 /**
  * tag 就是形状名本身的 kind（单实例、单 geom）：其余罐头形状按 `下标` 派生 `<tag>.<k>`。
@@ -142,7 +147,7 @@ const PEN_KINDS = ['line', 'polyline', 'arc', 'bspline'] as const
  * 这一条同时决定句柄引用的解析：`start`/`end`/`mid` 在单 tag 形状上直接给 `{tag}`，
  * 在罐头形状上给 `{tag: '<tag>.0'}`。
  */
-const SINGLE_TAG_KINDS: ReadonlySet<string> = new Set(['line', 'arc', 'bspline', 'point'])
+const SINGLE_TAG_KINDS: ReadonlySet<string> = new Set(['line', 'arc', 'bspline', 'bsplineInterp', 'point', 'hyperbola', 'parabola'])
 
 /**
  * `SketchShape.kind` 的全集（按语义分组，供报错文案列"支持哪些"）。
@@ -152,7 +157,7 @@ const SINGLE_TAG_KINDS: ReadonlySet<string> = new Set(['line', 'arc', 'bspline',
  */
 const SKETCH_SHAPE_KINDS = [
   'rect', 'roundedRect', 'circle', 'ellipse', 'polygon', 'slot', 'trapezoid',
-  'line', 'polyline', 'arc', 'bspline', 'point', 'close',
+  'line', 'polyline', 'arc', 'hyperbola', 'parabola', 'bspline', 'bsplineInterp', 'point', 'close',
 'circle3Point', 'arc3Point', 'ellipse3Point', 'arcSlot', 'oblong',
 ] as const
 
@@ -245,7 +250,10 @@ export const SHAPE_FIELDS: Readonly<Partial<Record<SketchShape['kind'], readonly
   line: ['from', 'to'],
   polyline: ['pts'],
   arc: ['cx', 'cy', 'r', 'a0', 'a1', 'ccw'],
+  hyperbola: ['cx', 'cy', 'major', 'minor', 'angle', 'u0', 'u1'],
+  parabola: ['vx', 'vy', 'angle', 'focal', 'u0', 'u1'],
   bspline: ['pts', 'degree', 'knots', 'weights', 'periodic'],
+  bsplineInterp: ['pts', 'degree', 'periodic'],
   point: ['x', 'y'],
   close: ['ref'],
 }
@@ -519,7 +527,10 @@ export const SHAPE_POSITIONAL_FIELDS: Readonly<Partial<Record<SketchShape['kind'
   line: ['from', 'to'],
   polyline: ['pts'],
   arc: ['cx', 'cy', 'r', 'a0', 'a1'],
+  hyperbola: ['cx', 'cy', 'major', 'minor', 'u0', 'u1'],
+  parabola: ['vx', 'vy', 'focal', 'u0', 'u1'],
   bspline: ['pts', 'knots', 'weights', 'periodic'],
+  bsplineInterp: ['pts', 'periodic'],
   point: ['x', 'y'],
   close: [],
 }
@@ -539,6 +550,8 @@ const SHAPE_ALIASES: Readonly<Partial<Record<SketchShape['kind'], Readonly<Recor
   polygon: { sides: 'n', radius: 'r' },
   trapezoid: { width: 'w', height: 'h', baseAngle: 'a1' },
   arc: { radius: 'r', startAngle: 'a0', endAngle: 'a1' },
+  hyperbola: { majorRadius: 'major', transverse: 'major', conjugate: 'minor' },
+  parabola: { focus: 'focal', focalDistance: 'focal' },
 }
 
 /** 有中心点的形状：`at: [x, y]` 归一到 `cx` / `cy`（`point` 归一到 `x` / `y`）。 */
@@ -753,7 +766,7 @@ export function shapeFromArgs(kind: SketchShape['kind'], args: readonly unknown[
  */
 function regionSemantics(shape: SketchShape): boolean {
   return shape.kind !== 'line' && shape.kind !== 'polyline' && shape.kind !== 'arc'
-    && shape.kind !== 'bspline' && shape.kind !== 'point' && shape.kind !== 'close'
+    && shape.kind !== 'bspline' && shape.kind !== 'bsplineInterp' && shape.kind !== 'point' && shape.kind !== 'close'
 }
 
 /** 校验 mode/construction 组合，返回该形状是否为构造几何。 */
@@ -1029,6 +1042,34 @@ function expandOne(shape: SketchShape, tags: string[], construction: boolean | u
         constraints: [],
       }
     }
+    case 'hyperbola': {
+      // Phase 5 (G1-1): hyperbola arc as a single canonical geom.
+      positive(shape.major, 'hyperbola.major')
+      positive(shape.minor, 'hyperbola.minor')
+      return {
+        geoms: [{
+          tag: tags[0]!, kind: 'hyperbola', cx: shape.cx, cy: shape.cy,
+          major: shape.major, minor: shape.minor,
+          ...(shape.angle !== undefined ? { angle: shape.angle } : {}),
+          u0: shape.u0, u1: shape.u1,
+          ...(construction ? { construction: true } : {}),
+        }],
+        constraints: [],
+      }
+    }
+    case 'parabola': {
+      // Phase 5 (G1-1): parabola arc as a single canonical geom.
+      positive(shape.focal, 'parabola.focal')
+      return {
+        geoms: [{
+          tag: tags[0]!, kind: 'parabola', vx: shape.vx, vy: shape.vy,
+          ...(shape.angle !== undefined ? { angle: shape.angle } : {}),
+          focal: shape.focal, u0: shape.u0, u1: shape.u1,
+          ...(construction ? { construction: true } : {}),
+        }],
+        constraints: [],
+      }
+    }
     case 'bspline': {
       if (shape.pts.length < 2) badParam(`bspline needs at least 2 poles, got ${shape.pts.length}`)
       const degree = shape.degree ?? Math.min(3, shape.pts.length - 1)
@@ -1053,6 +1094,29 @@ function expandOne(shape: SketchShape, tags: string[], construction: boolean | u
           degree,
           ...(shape.periodic ? { periodic: true } : {}),
           ...(shape.weights !== undefined ? { weights: shape.weights } : {}),
+          ...(construction ? { construction: true } : {}),
+        }],
+        constraints: [],
+      }
+    }
+    case 'bsplineInterp': {
+      // Phase 7 (G1-6): interpolation B-spline — fit points → control points.
+      // The interpolation algorithm is in bspline.ts (interpolateBSpline),
+      // a pure synchronous function with no kernel dependency.
+      if (shape.pts.length < 2) badParam(`bsplineInterp needs at least 2 fit points, got ${shape.pts.length}`)
+      const degree = shape.degree ?? Math.min(3, shape.pts.length - 1)
+      if (!Number.isInteger(degree) || degree < 1) {
+        badParam(`bsplineInterp.degree must be a positive integer, got ${shape.degree}`)
+      }
+      const fitPoles = shape.pts.map(([x, y]) => ({ x, y }))
+      const interp = interpolateBSpline(fitPoles, degree, shape.periodic ?? false)
+      return {
+        geoms: [{
+          tag: tags[0]!, kind: 'bspline',
+          poles: interp.poles,
+          knots: interp.knots,
+          degree: interp.degree,
+          ...(interp.periodic ? { periodic: true } : {}),
           ...(construction ? { construction: true } : {}),
         }],
         constraints: [],
@@ -1268,6 +1332,22 @@ function penStart(geom: SketchGeom): Pt2 | undefined {
   switch (geom.kind) {
     case 'line': return [geom.x1, geom.y1]
     case 'arc': return [geom.cx + geom.r * Math.cos(geom.a0), geom.cy + geom.r * Math.sin(geom.a0)]
+    case 'hyperbola': {
+      // Phase 5 (G1-1): point on hyperbola at u0
+      const a = geom.angle ?? 0
+      const ca = Math.cos(a), sa = Math.sin(a)
+      const px = geom.major * Math.cosh(geom.u0)
+      const py = geom.minor * Math.sinh(geom.u0)
+      return [geom.cx + px * ca - py * sa, geom.cy + px * sa + py * ca]
+    }
+    case 'parabola': {
+      // Phase 5 (G1-1): point on parabola at u0
+      const a = geom.angle ?? 0
+      const ca = Math.cos(a), sa = Math.sin(a)
+      const along = (geom.u0 * geom.u0) / (4 * geom.focal)
+      const perp = geom.u0
+      return [geom.vx + along * ca - perp * sa, geom.vy + along * sa + perp * ca]
+    }
     case 'bspline': {
       const p = geom.poles[0]
       return p ? [p.x, p.y] : undefined
@@ -1281,6 +1361,20 @@ function penEnd(geom: SketchGeom): Pt2 | undefined {
   switch (geom.kind) {
     case 'line': return [geom.x2, geom.y2]
     case 'arc': return [geom.cx + geom.r * Math.cos(geom.a1), geom.cy + geom.r * Math.sin(geom.a1)]
+    case 'hyperbola': {
+      const a = geom.angle ?? 0
+      const ca = Math.cos(a), sa = Math.sin(a)
+      const px = geom.major * Math.cosh(geom.u1)
+      const py = geom.minor * Math.sinh(geom.u1)
+      return [geom.cx + px * ca - py * sa, geom.cy + px * sa + py * ca]
+    }
+    case 'parabola': {
+      const a = geom.angle ?? 0
+      const ca = Math.cos(a), sa = Math.sin(a)
+      const along = (geom.u1 * geom.u1) / (4 * geom.focal)
+      const perp = geom.u1
+      return [geom.vx + along * ca - perp * sa, geom.vy + along * sa + perp * ca]
+    }
     case 'bspline': {
       const p = geom.poles[geom.poles.length - 1]
       return p ? [p.x, p.y] : undefined
@@ -2037,8 +2131,9 @@ export function shapeHandles(shape: SketchShape): ShapeHandle[] {
         { point: mid, kind: 'mid' },
       ]
     }
-    case 'bspline':
-      return shape.pts.map((pt): ShapeHandle => ({ point: [pt[0], pt[1]], kind: 'vertex' }))
+case 'bspline':
+case 'bsplineInterp':
+return shape.pts.map((pt): ShapeHandle => ({ point: [pt[0], pt[1]], kind: 'vertex' }))
     case 'polyline':
       // 逐顶点（拖第 k 个点 = 改折线第 k 个顶点，相邻两段跟着变）。
       return shape.pts.map((pt): ShapeHandle => ({ point: [pt[0], pt[1]], kind: 'vertex' }))
@@ -2072,6 +2167,32 @@ export function shapeHandles(shape: SketchShape): ShapeHandle[] {
         { point: shape.a, kind: 'start' },
         { point: shape.b, kind: 'end' },
       ]
+    case 'hyperbola': {
+      const a = shape.angle ?? 0
+      const ca = Math.cos(a), sa = Math.sin(a)
+      const s0x = shape.major * Math.cosh(shape.u0)
+      const s0y = shape.minor * Math.sinh(shape.u0)
+      const s1x = shape.major * Math.cosh(shape.u1)
+      const s1y = shape.minor * Math.sinh(shape.u1)
+      return [
+        { point: [shape.cx, shape.cy], kind: 'center' },
+        { point: [shape.cx + s0x * ca - s0y * sa, shape.cy + s0x * sa + s0y * ca], kind: 'start' },
+        { point: [shape.cx + s1x * ca - s1y * sa, shape.cy + s1x * sa + s1y * ca], kind: 'end' },
+      ]
+    }
+    case 'parabola': {
+      const a = shape.angle ?? 0
+      const ca = Math.cos(a), sa = Math.sin(a)
+      const s0Along = (shape.u0 * shape.u0) / (4 * shape.focal)
+      const s0Perp = shape.u0
+      const s1Along = (shape.u1 * shape.u1) / (4 * shape.focal)
+      const s1Perp = shape.u1
+      return [
+        { point: [shape.vx, shape.vy], kind: 'start' },
+        { point: [shape.vx + s0Along * ca - s0Perp * sa, shape.vy + s0Along * sa + s0Perp * ca], kind: 'mid' },
+        { point: [shape.vx + s1Along * ca - s1Perp * sa, shape.vy + s1Along * sa + s1Perp * ca], kind: 'end' },
+      ]
+    }
     case 'close':
       return []
   }
@@ -2445,10 +2566,14 @@ export function dragShapeHandle(shape: SketchShape, handle: number, to: Pt2): Sk
       const angle = Math.atan2(to[1] - shape.cy, to[0] - shape.cx)
       return h.kind === 'start' ? { ...shape, r, a0: angle } : { ...shape, r, a1: angle }
     }
-    case 'bspline': {
-      const pts = shape.pts.map((p, i) => (i === handle ? ([to[0], to[1]] as Pt2) : p))
-      return { ...shape, pts }
-    }
+case 'bspline': {
+const pts = shape.pts.map((p, i) => (i === handle ? ([to[0], to[1]] as Pt2) : p))
+return { ...shape, pts }
+}
+case 'bsplineInterp': {
+const pts = shape.pts.map((p, i) => (i === handle ? ([to[0], to[1]] as Pt2) : p))
+return { ...shape, pts }
+}
     case 'polyline': {
       const pts = shape.pts.map((p, i) => (i === handle ? ([to[0], to[1]] as Pt2) : p))
       return { ...shape, pts }
@@ -2481,6 +2606,14 @@ export function dragShapeHandle(shape: SketchShape, handle: number, to: Pt2): Sk
     case 'oblong': {
       if (h.kind === 'start') return { ...shape, a: [to[0], to[1]] }
       if (h.kind === 'end') return { ...shape, b: [to[0], to[1]] }
+      return editUnsupported(shape, 'handle')
+    }
+    case 'hyperbola': {
+      if (h.kind === 'center') return { ...shape, cx: to[0], cy: to[1] }
+      return editUnsupported(shape, 'handle')
+    }
+    case 'parabola': {
+      if (h.kind === 'start') return { ...shape, vx: to[0], vy: to[1] }
       return editUnsupported(shape, 'handle')
     }
     case 'close':
@@ -2543,8 +2676,9 @@ export function handleForGeomControl(
       return control === 'center' ? 0 : 1
     case 'point':
       return 0
-    case 'bspline':
-      return editUnsupported(shape, `${control} (bspline 用 shapeHandles 直接取控制点)`)
+case 'bspline':
+case 'bsplineInterp':
+return editUnsupported(shape, `${control} (bspline 用 shapeHandles 直接取控制点)`)
     case 'ellipse':
     case 'slot':
     case 'trapezoid':
@@ -2553,6 +2687,8 @@ export function handleForGeomControl(
     case 'ellipse3Point':
     case 'arcSlot':
     case 'oblong':
+    case 'hyperbola':
+    case 'parabola':
     case 'close':
       return editUnsupported(shape, `${control} handle`)
   }

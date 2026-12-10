@@ -1,0 +1,166 @@
+/**
+ * @vitest-environment node
+ *
+ * Phase 6 (G3-4): B-spline editing functions that operate on sketch
+ * declarations (canonical SketchGeom of kind 'bspline').
+ *
+ * Test cases:
+ * 1. Elevate degree: exact operation — curve shape unchanged, degree + poles increase.
+ * 2. Insert knot: exact operation — curve shape unchanged, knot added.
+ * 3. Remove knot: tolerance-based — multiplicity reduced or unchanged.
+ * 4. Convert line to bspline: same endpoints.
+ * 5. Convert arc to bspline: same shape.
+ * 6. Convert circle to bspline: same center/radius.
+ * 7. Stubbed functions throw E_BSPLINE_EDIT_KERNEL_STUB.
+ */
+import { beforeAll, describe, expect, it } from 'vitest'
+import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
+import {
+  elevateBSplineDegree,
+  insertBSplineKnot,
+  removeBSplineKnot,
+  convertToBSpline,
+  setBSplineKnotMultiplicity,
+  reduceBSplineDegree,
+} from '../../src/sketch/bspline-edit'
+import { evalBSpline } from '../../src/sketch/bspline'
+import type { SketchGeom } from '../../src/sketch/canonical'
+
+beforeAll(async () => {
+  await initOcctWasm()
+})
+
+// Helper: sample a bspline geom at several points
+function sampleGeom(geom: Extract<SketchGeom, { kind: 'bspline' }>, count = 20): { x: number; y: number }[] {
+  const lo = geom.knots[geom.degree]!
+  const hi = geom.knots[geom.knots.length - geom.degree - 1]!
+  const pts: { x: number; y: number }[] = []
+  // SketchGeom.bspline.periodic is optional (boolean | undefined),
+  // but BSplineCurveData.periodic is required boolean — provide default.
+  const curveData = { ...geom, periodic: geom.periodic ?? false }
+  for (let i = 0; i < count; i++) {
+    const t = lo + ((hi - lo) * i) / (count - 1)
+    pts.push(evalBSpline(curveData, t))
+  }
+  return pts
+}
+
+describe('G3-4: B-spline editing on sketch declarations', () => {
+  // A simple cubic B-spline: 4 poles, clamped, degree 3
+  const baseGeom: Extract<SketchGeom, { kind: 'bspline' }> = {
+    kind: 'bspline',
+    poles: [
+      { x: 0, y: 0 },
+      { x: 10, y: 20 },
+      { x: 20, y: 0 },
+      { x: 30, y: 20 },
+    ],
+    knots: [0, 0, 0, 0, 1, 1, 1, 1],
+    degree: 3,
+  }
+
+  it('1. elevate degree: shape unchanged, degree + pole count increase', async () => {
+    const geoms: SketchGeom[] = [baseGeom]
+    const before = sampleGeom(geoms[0] as Extract<SketchGeom, { kind: 'bspline' }>)
+    const result = await elevateBSplineDegree(geoms, 0, 1)
+    expect(result.degree).toBe(4)
+    expect(result.poles.length).toBeGreaterThan(baseGeom.poles.length)
+    // Shape should be identical at sample points (exact operation)
+    const after = sampleGeom(result)
+    for (let i = 0; i < before.length; i++) {
+      expect(after[i]!.x).toBeCloseTo(before[i]!.x, 6)
+      expect(after[i]!.y).toBeCloseTo(before[i]!.y, 6)
+    }
+  })
+
+  it('2. insert knot: shape unchanged, knot count increases', async () => {
+    const geoms: SketchGeom[] = [baseGeom]
+    const before = sampleGeom(geoms[0] as Extract<SketchGeom, { kind: 'bspline' }>)
+    const result = await insertBSplineKnot(geoms, 0, 0.5, 1)
+    // The knot vector should be longer (new knot at 0.5)
+    expect(result.knots.length).toBeGreaterThan(baseGeom.knots.length)
+    // Pole count should increase by 1 for single knot insertion
+    expect(result.poles.length).toBe(baseGeom.poles.length + 1)
+    // Shape should be identical at sample points (exact operation)
+    const after = sampleGeom(result)
+    for (let i = 0; i < before.length; i++) {
+      expect(after[i]!.x).toBeCloseTo(before[i]!.x, 6)
+      expect(after[i]!.y).toBeCloseTo(before[i]!.y, 6)
+    }
+  })
+
+  it('3. remove knot: shape approximately unchanged', async () => {
+    // First insert a knot, then remove it — shape should be very close
+    const geoms: SketchGeom[] = [baseGeom]
+    const withKnot = await insertBSplineKnot(geoms, 0, 0.5, 1)
+    const before = sampleGeom(withKnot)
+    // Now remove the knot we just inserted
+    const geoms2: SketchGeom[] = [withKnot]
+    const result = await removeBSplineKnot(geoms2, 0, 0.5, 1e-3)
+    // Shape should be very close (insert+remove should nearly recover)
+    const after = sampleGeom(result)
+    for (let i = 0; i < before.length; i++) {
+      expect(after[i]!.x).toBeCloseTo(before[i]!.x, 4)
+      expect(after[i]!.y).toBeCloseTo(before[i]!.y, 4)
+    }
+  })
+
+  it('4. convert line to bspline: same endpoints', async () => {
+    const lineGeom: SketchGeom = {
+      kind: 'line', x1: 0, y1: 0, x2: 30, y2: 0,
+    }
+    const geoms: SketchGeom[] = [lineGeom]
+    const result = await convertToBSpline(geoms, 0)
+    expect(result.kind).toBe('bspline')
+    // First and last control points should match line endpoints
+    expect(result.poles[0]!.x).toBeCloseTo(0, 6)
+    expect(result.poles[0]!.y).toBeCloseTo(0, 6)
+    expect(result.poles[result.poles.length - 1]!.x).toBeCloseTo(30, 6)
+    expect(result.poles[result.poles.length - 1]!.y).toBeCloseTo(0, 6)
+  })
+
+  it('5. convert arc to bspline: degree 2 (conic)', async () => {
+    const arcGeom: SketchGeom = {
+      kind: 'arc', cx: 10, cy: 0, r: 10, a0: 0, a1: Math.PI,
+    }
+    const geoms: SketchGeom[] = [arcGeom]
+    const result = await convertToBSpline(geoms, 0)
+    expect(result.kind).toBe('bspline')
+    // An arc of a circle is a rational B-spline of degree 2
+    expect(result.degree).toBe(2)
+    // Check that the curve passes through the arc endpoints
+    const arcResult = { ...result, periodic: result.periodic ?? false }
+    const start = evalBSpline(arcResult, result.knots[result.degree]!)
+    expect(start.x).toBeCloseTo(20, 5) // cx + r = 10 + 10
+    expect(start.y).toBeCloseTo(0, 5)
+    const end = evalBSpline(arcResult, result.knots[result.knots.length - result.degree - 1]!)
+    expect(end.x).toBeCloseTo(0, 5) // cx - r = 10 - 10
+    expect(end.y).toBeCloseTo(0, 5)
+  })
+
+  it('6. convert circle to bspline: full circle', async () => {
+    const circleGeom: SketchGeom = {
+      kind: 'circle', cx: 5, cy: 5, r: 10,
+    }
+    const geoms: SketchGeom[] = [circleGeom]
+    const result = await convertToBSpline(geoms, 0)
+    expect(result.kind).toBe('bspline')
+    // A full circle as NURBS is degree 2, rational, periodic
+    expect(result.degree).toBe(2)
+    expect(result.periodic).toBe(true)
+    // Should have weights (rational)
+    expect(result.weights).toBeDefined()
+    // Circle NURBS: 8 poles (last = first for closure), 7 weights
+    expect(result.weights!.length).toBe(result.poles.length - 1)
+  })
+
+  it('7. setBSplineKnotMultiplicity throws KERNEL_STUB', async () => {
+    const geoms: SketchGeom[] = [baseGeom]
+    await expect(setBSplineKnotMultiplicity(geoms, 0, 0, 1)).rejects.toThrow(/KERNEL_STUB/)
+  })
+
+  it('8. reduceBSplineDegree throws KERNEL_STUB', async () => {
+    const geoms: SketchGeom[] = [baseGeom]
+    await expect(reduceBSplineDegree(geoms, 0, 2, 1e-6)).rejects.toThrow(/KERNEL_STUB/)
+  })
+})

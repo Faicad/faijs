@@ -196,17 +196,13 @@ export class PlanegcsSolver implements SketchSolver {
       .filter((c) => c.type === ConstraintType.Weight)
       .map((c) => c.index);
 
-    // InternalAlignment (type 15) — alignment bookkeeping between element
-    // pairs; the aligned geometry itself is already in <Geometry>.
-    const internalAlignIndices = drivingConstraints
-      .filter((c) => c.type === ConstraintType.InternalAlignment)
-      .map((c) => c.index);
+    // Phase 5 (G2-1): InternalAlignment (type 15) is now a SOLVING constraint —
+    // it maps to planegcs's internal_alignment_* family. No longer filtered out.
 
     const nonSolvingSet = new Set<number>([
       ...blockedConstraintIndices,
       ...textConstraintIndices,
       ...weightConstraintIndices,
-      ...internalAlignIndices,
     ]);
 
     // Filter out constraints that reference unresolvable external geometry.
@@ -289,6 +285,8 @@ export class PlanegcsSolver implements SketchSolver {
     const arcs = new Map<number, { center: PtKey; start: PtKey; end: PtKey }>();
     const circles = new Map<number, { center: PtKey }>();
     const ellipses = new Map<number, { center: PtKey; focus1: PtKey; arcStart?: PtKey; arcEnd?: PtKey }>();
+const hyperbolas = new Map<number, { center: PtKey; focus1: PtKey; arcStart?: PtKey; arcEnd?: PtKey }>();
+const parabolas = new Map<number, { vertex: PtKey; focus1: PtKey; arcStart?: PtKey; arcEnd?: PtKey }>();
     const standalone = new Map<number, PtKey>();
     // implicit axes are first-class lines for constraint resolution (see
     // the GOTCHA block above): geoId -1 = HAxis, -2 = VAxis
@@ -432,6 +430,89 @@ export class PlanegcsSolver implements SketchSolver {
           }
           break;
         }
+        case 'hyperbola': {
+          // Phase 5 (G1-1): push arc_of_hyperbola to planegcs.
+          // The wrapper supports both hyperbola and arc_of_hyperbola (gcs_wrapper.js:69-72).
+          // Hyperbola params: center, focus1, radmin (minor radius).
+          // Point at param u: x = cx + major·cosh(u)·cos(rot) - minor·sinh(u)·sin(rot)
+          //                   y = cy + major·cosh(u)·sin(rot) + minor·sinh(u)·cos(rot)
+          const c = P(g.index, 3);
+          const f1 = P(g.index, 1);
+          for (const [id, x, y] of [
+            [c, g.cx, g.cy],
+            [f1, g.fx1, g.fy1],
+          ] as const) {
+            w.push_primitive({ type: 'point', id, x, y, fixed: isBlocked(g.index) });
+          }
+          // Arc endpoints for arc_of_hyperbola
+          const ca = Math.cos(g.angleXU);
+          const sa = Math.sin(g.angleXU);
+          const ptAt = (u: number): [number, number] => {
+            const px = g.majorRadius * Math.cosh(u);
+            const py = g.minorRadius * Math.sinh(u);
+            return [g.cx + px * ca - py * sa, g.cy + px * sa + py * ca];
+          };
+          const [sx, sy] = ptAt(g.startParam);
+          const [ex, ey] = ptAt(g.endParam);
+          const sp = P(g.index, 4);
+          const ep = P(g.index, 5);
+          for (const [id, x, y] of [
+            [sp, sx, sy],
+            [ep, ex, ey],
+          ] as const) {
+            w.push_primitive({ type: 'point', id, x, y, fixed: isBlocked(g.index) });
+          }
+          w.push_primitive({
+            type: 'arc_of_hyperbola',
+            id: `H${g.index}`,
+            c_id: c, focus1_id: f1, radmin: g.minorRadius,
+            start_angle: g.startParam, end_angle: g.endParam,
+            start_id: sp, end_id: ep,
+          });
+          hyperbolas.set(g.index, { center: c, focus1: f1, arcStart: sp, arcEnd: ep });
+          break;
+        }
+        case 'parabola': {
+          // Phase 5 (G1-1): push arc_of_parabola to planegcs.
+          // The wrapper supports both parabola and arc_of_parabola (gcs_wrapper.js:75-78).
+          // Parabola params: vertex, focus1.
+          // OCCT parabola: P(u) = V + (u²/(4f))·axisDir + u·perpDir
+          // axisDir = (cos, sin), perpDir = (-sin, cos)
+          const v = P(g.index, 3);
+          const f1 = P(g.index, 1);
+          for (const [id, x, y] of [
+            [v, g.vx, g.vy],
+            [f1, g.fx, g.fy],
+          ] as const) {
+            w.push_primitive({ type: 'point', id, x, y, fixed: isBlocked(g.index) });
+          }
+          const ca = Math.cos(g.angleXU);
+          const sa = Math.sin(g.angleXU);
+          const ptAt = (u: number): [number, number] => {
+            const along = (u * u) / (4 * g.focal);
+            const perp = u;
+            return [g.vx + along * ca - perp * sa, g.vy + along * sa + perp * ca];
+          };
+          const [sx, sy] = ptAt(g.startParam);
+          const [ex, ey] = ptAt(g.endParam);
+          const sp = P(g.index, 4);
+          const ep = P(g.index, 5);
+          for (const [id, x, y] of [
+            [sp, sx, sy],
+            [ep, ex, ey],
+          ] as const) {
+            w.push_primitive({ type: 'point', id, x, y, fixed: isBlocked(g.index) });
+          }
+          w.push_primitive({
+            type: 'arc_of_parabola',
+            id: `Pb${g.index}`,
+            vertex_id: v, focus1_id: f1,
+            start_angle: g.startParam, end_angle: g.endParam,
+            start_id: sp, end_id: ep,
+          });
+          parabolas.set(g.index, { vertex: v, focus1: f1, arcStart: sp, arcEnd: ep });
+          break;
+        }
         case 'bspline': {
           // P4: the spline itself is not pushed to GCS (planegcs has no b-spline
           // primitive); its exact endpoints participate as a line proxy so
@@ -466,7 +547,7 @@ export class PlanegcsSolver implements SketchSolver {
       // filtered out above; never pushed.
       let prims: Record<string, unknown>[];
       try {
-        prims = this.constraintToPrimitives(c, { lines, arcs, circles, ellipses, standalone, externalLines, externalPointCount });
+        prims = this.constraintToPrimitives(c, { lines, arcs, circles, ellipses, hyperbolas, parabolas, standalone, externalLines, externalPointCount });
       } catch {
         droppedConstraints.push(c.index);
         continue;
@@ -495,7 +576,7 @@ export class PlanegcsSolver implements SketchSolver {
       // caller still sees `converged: false` + the conflicting-constraint
       // list as diagnostics.
       w.apply_solution();
-      const solved = this.pullBack(geoms, { lines, arcs, circles, ellipses, standalone });
+      const solved = this.pullBack(geoms, { lines, arcs, circles, ellipses, hyperbolas, parabolas, standalone });
       return ok({
         geoms: solved,
         converged: false,
@@ -510,10 +591,18 @@ export class PlanegcsSolver implements SketchSolver {
       // D3: redundant constraints are dropped internally by planegcs's
       // redundant-solving mode; the best-effort solution is still valid.
       w.apply_solution();
-      const solved = this.pullBack(geoms, { lines, arcs, circles, ellipses, standalone });
+      const solved = this.pullBack(geoms, { lines, arcs, circles, ellipses, hyperbolas, parabolas, standalone });
       const problemConstraints = w.get_gcs_redundant_constraints()
         .map((s) => Number(s.replace(/^c/, '')))
         .filter((n) => Number.isFinite(n));
+      // Phase 8 (G3-3): also surface partially redundant constraints —
+      // over-constrained but not fully redundant. planegcs flags them
+      // separately; they are diagnostic-only (not dropped).
+      const partiallyRedundantConstraints = w.has_gcs_partially_redundant_constraints()
+        ? w.get_gcs_partially_redundant_constraints()
+            .map((s) => Number(s.replace(/^c/, '')))
+            .filter((n) => Number.isFinite(n))
+        : [];
       return ok({
         geoms: solved,
         converged: true,
@@ -521,6 +610,7 @@ export class PlanegcsSolver implements SketchSolver {
         problemConstraints,
         droppedConstraints: [...droppedConstraints, ...problemConstraints],
         referenceConstraints,
+        ...(partiallyRedundantConstraints.length > 0 ? { partiallyRedundantConstraints } : {}),
       });
     }
 
@@ -538,8 +628,18 @@ export class PlanegcsSolver implements SketchSolver {
     w.apply_solution();
 
     // --- pull back solved coordinates and rebuild geometry ---
-    const solved = this.pullBack(geoms, { lines, arcs, circles, ellipses, standalone });
-    return ok({ geoms: solved, converged: true, problemConstraints: [], droppedConstraints, referenceConstraints });
+    const solved = this.pullBack(geoms, { lines, arcs, circles, ellipses, hyperbolas, parabolas, standalone });
+    // Phase 8 (G3-3): check for partially redundant constraints even on
+    // successful solves — they are diagnostic-only (not dropped).
+    const partiallyRedundantConstraints = w.has_gcs_partially_redundant_constraints()
+      ? w.get_gcs_partially_redundant_constraints()
+          .map((s) => Number(s.replace(/^c/, '')))
+          .filter((n) => Number.isFinite(n))
+      : [];
+    return ok({
+      geoms: solved, converged: true, problemConstraints: [], droppedConstraints, referenceConstraints,
+      ...(partiallyRedundantConstraints.length > 0 ? { partiallyRedundantConstraints } : {}),
+    });
   }
 
   /**
@@ -563,6 +663,8 @@ export class PlanegcsSolver implements SketchSolver {
       arcs: Map<number, { center: PtKey; start: PtKey; end: PtKey }>;
       circles: Map<number, { center: PtKey }>;
       ellipses: Map<number, { center: PtKey; focus1: PtKey; arcStart?: PtKey; arcEnd?: PtKey }>;
+      hyperbolas: Map<number, { center: PtKey; focus1: PtKey; arcStart?: PtKey; arcEnd?: PtKey }>;
+      parabolas: Map<number, { vertex: PtKey; focus1: PtKey; arcStart?: PtKey; arcEnd?: PtKey }>;
       standalone: Map<number, PtKey>;
       externalLines: Map<number, { p1: PtKey; p2: PtKey }>;
       externalPointCount: Map<number, number>;
@@ -939,6 +1041,107 @@ export class PlanegcsSolver implements SketchSolver {
         }
         break;
       }
+      case ConstraintType.InternalAlignment: {
+        // Phase 5 (G2-1): map InternalAlignment to planegcs's
+        // internal_alignment_* constraint family.
+        // The internalAlignmentType integer (1–11) selects the shape:
+        //   1: ellipseMajorDiameter  → internal_alignment_ellipse_major_diameter (e_id, p1_id, p2_id)
+        //   2: ellipseMinorDiameter  → internal_alignment_ellipse_minor_diameter (e_id, p1_id, p2_id)
+        //   3: ellipseFocus1         → internal_alignment_ellipse_focus1 (e_id, p1_id)
+        //   4: ellipseFocus2         → internal_alignment_ellipse_focus2 (e_id, p1_id)
+        //   5: hyperbolaMajor        → internal_alignment_hyperbola_major_diameter (e_id, p1_id, p2_id)
+        //   6: hyperbolaMinor        → internal_alignment_hyperbola_minor_diameter (e_id, p1_id, p2_id)
+        //   7: hyperbolaFocus        → internal_alignment_hyperbola_focus (e_id, p1_id)
+        //   8: parabolaFocus         → internal_alignment_parabola_focus (e_id, p1_id)
+        //   9: parabolaFocalAxis     → no direct GCS constraint; expressed as
+        //      two coincident constraints (axis endpoints = vertex + focus)
+        //  10: bsplineControlPoint   → internal_alignment_bspline_control_point (b_id, c_id, poleindex)
+        //  11: bsplineKnotPoint      → internal_alignment_knot_point (b_id, p_id, knotindex)
+        //
+        // Refs layout (FreeCAD): refs[0] = the aligned internal point (a
+        // construction point), refs[1] = the parent curve (ellipse/hyperbola/
+        // parabola/bspline). For diameter variants, refs[1]/refs[2] are the
+        // two diameter endpoint construction points.
+        const iaType = c.internalAlignmentType ?? 0;
+        if (iaType === 0) break;
+        // ParabolaFocalAxis (9): no direct GCS constraint — express as two
+        // coincident constraints (axis start = vertex, axis end = focus).
+        if (iaType === 9) {
+          // refs[0] = the axis line, refs[1] = the parabola.
+          // Emit: p2p_coincident(axis_start, parabola_vertex) and
+          //       p2p_coincident(axis_end, parabola_focus).
+          const axisLine = ctx.lines.get(r[0]?.geoId ?? -999);
+          const pbEntry = ctx.parabolas.get(r[1]?.geoId ?? -999);
+          if (axisLine && pbEntry) {
+            out.push({ type: 'p2p_coincident', id: `${id}_a`, p1_id: axisLine.p1, p2_id: pbEntry.vertex });
+            out.push({ type: 'p2p_coincident', id: `${id}_b`, p1_id: axisLine.p2, p2_id: pbEntry.focus1 });
+          }
+          break;
+        }
+        // For all other IA types: refs[0] = the aligned point (construction),
+        // refs[1] = the parent curve element.
+        const alignedPt = pt(r[0]);
+        const parentGeoId = r[1]?.geoId;
+        if (!alignedPt || parentGeoId === undefined) break;
+        switch (iaType) {
+          case 1: // ellipseMajorDiameter
+            if (ctx.ellipses.has(parentGeoId) && r[2]) {
+              const p2 = pt(r[2]);
+              if (p2) out.push({ type: 'internal_alignment_ellipse_major_diameter', id, e_id: `E${parentGeoId}`, p1_id: alignedPt, p2_id: p2 });
+            }
+            break;
+          case 2: // ellipseMinorDiameter
+            if (ctx.ellipses.has(parentGeoId) && r[2]) {
+              const p2 = pt(r[2]);
+              if (p2) out.push({ type: 'internal_alignment_ellipse_minor_diameter', id, e_id: `E${parentGeoId}`, p1_id: alignedPt, p2_id: p2 });
+            }
+            break;
+          case 3: // ellipseFocus1
+            if (ctx.ellipses.has(parentGeoId)) {
+              out.push({ type: 'internal_alignment_ellipse_focus1', id, e_id: `E${parentGeoId}`, p1_id: alignedPt });
+            }
+            break;
+          case 4: // ellipseFocus2
+            if (ctx.ellipses.has(parentGeoId)) {
+              out.push({ type: 'internal_alignment_ellipse_focus2', id, e_id: `E${parentGeoId}`, p1_id: alignedPt });
+            }
+            break;
+          case 5: // hyperbolaMajor
+            if (ctx.hyperbolas.has(parentGeoId) && r[2]) {
+              const p2 = pt(r[2]);
+              if (p2) out.push({ type: 'internal_alignment_hyperbola_major_diameter', id, e_id: `H${parentGeoId}`, p1_id: alignedPt, p2_id: p2 });
+            }
+            break;
+          case 6: // hyperbolaMinor
+            if (ctx.hyperbolas.has(parentGeoId) && r[2]) {
+              const p2 = pt(r[2]);
+              if (p2) out.push({ type: 'internal_alignment_hyperbola_minor_diameter', id, e_id: `H${parentGeoId}`, p1_id: alignedPt, p2_id: p2 });
+            }
+            break;
+          case 7: // hyperbolaFocus
+            if (ctx.hyperbolas.has(parentGeoId)) {
+              out.push({ type: 'internal_alignment_hyperbola_focus', id, e_id: `H${parentGeoId}`, p1_id: alignedPt });
+            }
+            break;
+          case 8: // parabolaFocus
+            if (ctx.parabolas.has(parentGeoId)) {
+              out.push({ type: 'internal_alignment_parabola_focus', id, e_id: `Pb${parentGeoId}`, p1_id: alignedPt });
+            }
+            break;
+          case 10: // bsplineControlPoint
+            // planegcs expects b_id (bspline) + c_id (circle for pole) + poleindex.
+            // B-splines are not pushed to GCS as primitives (they use line proxy),
+            // so this IA type cannot be resolved. The constraint is silently not
+            // pushed — it will show up as a no-op in the solve outcome.
+            break;
+          case 11: // bsplineKnotPoint
+            // Same limitation as case 10 — B-splines are not GCS primitives.
+            break;
+          default:
+            break;
+        }
+        break;
+      }
       default:
         break; // unsupported types never reach here (guard in solve())
     }
@@ -952,6 +1155,8 @@ export class PlanegcsSolver implements SketchSolver {
       arcs: Map<number, { center: PtKey; start: PtKey; end: PtKey }>;
       circles: Map<number, { center: PtKey }>;
       ellipses: Map<number, { center: PtKey; focus1: PtKey; arcStart?: PtKey; arcEnd?: PtKey }>;
+      hyperbolas: Map<number, { center: PtKey; focus1: PtKey; arcStart?: PtKey; arcEnd?: PtKey }>;
+      parabolas: Map<number, { vertex: PtKey; focus1: PtKey; arcStart?: PtKey; arcEnd?: PtKey }>;
       standalone: Map<number, PtKey>;
     },
   ): FcstdSketchGeom[] {
@@ -1044,6 +1249,129 @@ export class PlanegcsSolver implements SketchSolver {
               }
             } else {
               out.push({ ...g, cx: c.x, cy: c.y, majorRadius: major, angleXU });
+            }
+          } else out.push(g);
+          break;
+        }
+        case 'hyperbola': {
+          // Phase 5 (G1-1): pull back solved hyperbola.
+          // The GCS arc_of_hyperbola primitive is (centre, focus1, radmin,
+          // start_angle, end_angle, start_point, end_point). The major radius is
+          // derived: for hyperbola, c² = a² + b² (focal distance), so
+          //   a = √(c_focal² − b²)  where c_focal = |focus1 − centre|.
+          const hb = ctx.hyperbolas.get(g.index)!;
+          const c = this.readPoint(hb.center);
+          const f1 = this.readPoint(hb.focus1);
+          if (c && f1) {
+            const focal = Math.hypot(f1.x - c.x, f1.y - c.y);
+            // major = √(focal² − minor²) for hyperbola (c² = a² + b²)
+            const major = Math.sqrt(Math.max(0, focal * focal - g.minorRadius * g.minorRadius));
+            const angleXU = Math.atan2(f1.y - c.y, f1.x - c.x);
+            // Read back arc endpoints and recompute startParam/endParam.
+            // Point on hyperbola at param u:
+            //   x = cx + major·cosh(u)·cos(rot) - minor·sinh(u)·sin(rot)
+            //   y = cy + major·cosh(u)·sin(rot) + minor·sinh(u)·cos(rot)
+            // Inverse: rotate (x-cx, y-cy) by -angleXU into local frame:
+            //   lx = major·cosh(u), ly = minor·sinh(u)
+            //   u = asinh(ly / minor)  (since cosh > 0, u is determined by sinh)
+            if (hb.arcStart && hb.arcEnd) {
+              const sp = this.readPoint(hb.arcStart);
+              const ep = this.readPoint(hb.arcEnd);
+              if (sp && ep) {
+                const ca = Math.cos(angleXU);
+                const sa = Math.sin(angleXU);
+                const paramAt = (px: number, py: number): number => {
+                  const _lx = (px - c.x) * ca + (py - c.y) * sa;
+                  const ly = -(px - c.x) * sa + (py - c.y) * ca;
+                  // u = asinh(ly / minor); _lx should be major·cosh(u) (consistency check)
+                  void _lx;
+                  return Math.asinh(ly / g.minorRadius);
+                };
+                const startParam = paramAt(sp.x, sp.y);
+                const endParam = paramAt(ep.x, ep.y);
+                // Recompute foci from solved centre + derived major/minor.
+                const fc = Math.sqrt(major * major + g.minorRadius * g.minorRadius);
+                out.push({
+                  ...g, cx: c.x, cy: c.y, majorRadius: major, angleXU,
+                  startParam, endParam,
+                  fx1: c.x - fc * ca, fy1: c.y - fc * sa,
+                  fx2: c.x + fc * ca, fy2: c.y + fc * sa,
+                });
+              } else {
+                const fc = Math.sqrt(major * major + g.minorRadius * g.minorRadius);
+                out.push({
+                  ...g, cx: c.x, cy: c.y, majorRadius: major, angleXU,
+                  fx1: c.x - fc * Math.cos(angleXU), fy1: c.y - fc * Math.sin(angleXU),
+                  fx2: c.x + fc * Math.cos(angleXU), fy2: c.y + fc * Math.sin(angleXU),
+                });
+              }
+            } else {
+              const fc = Math.sqrt(major * major + g.minorRadius * g.minorRadius);
+              out.push({
+                ...g, cx: c.x, cy: c.y, majorRadius: major, angleXU,
+                fx1: c.x - fc * Math.cos(angleXU), fy1: c.y - fc * Math.sin(angleXU),
+                fx2: c.x + fc * Math.cos(angleXU), fy2: c.y + fc * Math.sin(angleXU),
+              });
+            }
+          } else out.push(g);
+          break;
+        }
+        case 'parabola': {
+          // Phase 5 (G1-1): pull back solved parabola.
+          // The GCS arc_of_parabola primitive is (vertex, focus1, start_angle,
+          // end_angle, start_point, end_point). The focal distance is derived
+          // from |focus1 − vertex| / 2 (OCCT convention: focus at distance 2f
+          // from vertex in the GCS representation).
+          const pb = ctx.parabolas.get(g.index)!;
+          const v = this.readPoint(pb.vertex);
+          const f1 = this.readPoint(pb.focus1);
+          if (v && f1) {
+            const dx = f1.x - v.x;
+            const dy = f1.y - v.y;
+            const angleXU = Math.atan2(dy, dx);
+            // OCCT / GCS parabola: focus1 is at distance focal from vertex,
+            // where focal = |focus1 − vertex| / 2 (GCS stores the full focus
+            // distance, OCCT's gp_Parab uses focal = |focus − vertex|).
+            // Actually in the planegcs push side we store focus1 at
+            //   fx = vx + 2*focal*cos(angle), fy = vy + 2*focal*sin(angle)
+            // So focal = |focus1 − vertex| / 2.
+            const distVF = Math.hypot(dx, dy);
+            const focal = distVF / 2;
+            // Read back arc endpoints and recompute startParam/endParam.
+            // Point on parabola at param u:
+            //   x = vx + (u²/(4f))·cos(rot) - u·sin(rot)
+            //   y = vy + (u²/(4f))·sin(rot) + u·cos(rot)
+            // Inverse: rotate (x-vx, y-vy) by -angleXU into local frame:
+            //   lx = u²/(4f), ly = u
+            //   u = ly  (directly!)
+            if (pb.arcStart && pb.arcEnd) {
+              const sp = this.readPoint(pb.arcStart);
+              const ep = this.readPoint(pb.arcEnd);
+              if (sp && ep) {
+                const ca = Math.cos(angleXU);
+                const sa = Math.sin(angleXU);
+                const paramAt = (px: number, py: number): number => {
+                  const ly = -(px - v.x) * sa + (py - v.y) * ca;
+                  return ly; // u = ly (perpendicular component)
+                };
+                const startParam = paramAt(sp.x, sp.y);
+                const endParam = paramAt(ep.x, ep.y);
+                out.push({
+                  ...g, vx: v.x, vy: v.y, angleXU, focal,
+                  startParam, endParam,
+                  fx: v.x + 2 * focal * ca, fy: v.y + 2 * focal * sa,
+                });
+              } else {
+                out.push({
+                  ...g, vx: v.x, vy: v.y, angleXU, focal,
+                  fx: v.x + 2 * focal * Math.cos(angleXU), fy: v.y + 2 * focal * Math.sin(angleXU),
+                });
+              }
+            } else {
+              out.push({
+                ...g, vx: v.x, vy: v.y, angleXU, focal,
+                fx: v.x + 2 * focal * Math.cos(angleXU), fy: v.y + 2 * focal * Math.sin(angleXU),
+              });
             }
           } else out.push(g);
           break;

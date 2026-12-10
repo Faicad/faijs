@@ -162,15 +162,16 @@ describe('fromFreeCadConstraints — unmapped ledger', () => {
     ])
   })
 
-  it('unsupported types (InternalAlignment/Group/…) are ledgered with their names', () => {
-    // Phase 4: Text and SnellsLaw are now supported types; only InternalAlignment
-    // and Group remain unsupported by fromFreeCadConstraints.
+  it('unsupported types (Group/…) are ledgered with their names', () => {
+    // Phase 5: InternalAlignment is now a supported type (G2-1).
+    // With only 1 ref (needs ≥2) it gets 'ambiguous-refs', not 'unsupported-type'.
+    // Only truly unknown types (like type#99) get 'unsupported-type'.
     const cons: FcstdSketchCon[] = [
       con(0, ConstraintType.InternalAlignment, [{ geoId: 0, pos: 3 }]),
       con(2, 99, []),
     ]
     const { unmapped } = fromFreeCadConstraints(cons, [])
-    expect(unmapped.map((u) => u.reason)).toEqual(['unsupported-type', 'unsupported-type'])
+    expect(unmapped.map((u) => u.reason)).toEqual(['ambiguous-refs', 'unsupported-type'])
     expect(unmapped[0]!.typeName).toBe('InternalAlignment')
     expect(unmapped[1]!.typeName).toBe('type#99')
   })

@@ -30,6 +30,10 @@ export function anchorPoints(g: FcstdSketchGeom): { x: number; y: number }[] {
     case 'bspline':
       // P4: spline anchors are its exact endpoints (poles move with them)
       return [{ x: g.x1, y: g.y1 }, { x: g.x2, y: g.y2 }];
+    case 'hyperbola':
+      return [{ x: g.cx, y: g.cy }, { x: g.fx1, y: g.fy1 }, { x: g.fx2, y: g.fy2 }];
+    case 'parabola':
+      return [{ x: g.vx, y: g.vy }, { x: g.fx, y: g.fy }];
   }
 }
 

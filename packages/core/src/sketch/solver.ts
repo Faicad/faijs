@@ -26,6 +26,9 @@ export interface FcstdSolveOutcome {
   droppedConstraints: number[];
   /** Phase 4 (G2-3): indices of reference (non-driving) constraints skipped by the solver */
   referenceConstraints?: number[];
+  /** Phase 8 (G3-3): indices of partially redundant constraints (over-constrained
+   *  but not fully redundant — planegcs flags them separately from fully redundant). */
+  partiallyRedundantConstraints?: number[];
 }
 
 /**
@@ -85,6 +88,7 @@ export const SUPPORTED_CONSTRAINT_TYPES = new Set<number>([
   12, // Equal
   13, // PointOnObject
   14, // Symmetric
+  15, // InternalAlignment (G2-1: Phase 5, internal geometry alignment)
   16, // SnellsLaw (G2-5)
   18, // Diameter
   21, // Text (G2-5: non-solving, carried for round-trip)

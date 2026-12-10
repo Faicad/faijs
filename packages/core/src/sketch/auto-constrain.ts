@@ -72,6 +72,30 @@ function endPoints(g: SketchGeom, gi: number): EndPoint[] {
         { gi, pos: 'start', x: g.poles[0]!.x, y: g.poles[0]!.y },
         { gi, pos: 'end', x: g.poles[g.poles.length - 1]!.x, y: g.poles[g.poles.length - 1]!.y },
       ]
+    case 'hyperbola': {
+      const a = g.angle ?? 0
+      const ca = Math.cos(a), sa = Math.sin(a)
+      const sx = g.major * Math.cosh(g.u0)
+      const sy = g.minor * Math.sinh(g.u0)
+      const ex = g.major * Math.cosh(g.u1)
+      const ey = g.minor * Math.sinh(g.u1)
+      return [
+        { gi, pos: 'start', x: g.cx + sx * ca - sy * sa, y: g.cy + sx * sa + sy * ca },
+        { gi, pos: 'end', x: g.cx + ex * ca - ey * sa, y: g.cy + ex * sa + ey * ca },
+      ]
+    }
+    case 'parabola': {
+      const a = g.angle ?? 0
+      const ca = Math.cos(a), sa = Math.sin(a)
+      const sAlong = (g.u0 * g.u0) / (4 * g.focal)
+      const sPerp = g.u0
+      const eAlong = (g.u1 * g.u1) / (4 * g.focal)
+      const ePerp = g.u1
+      return [
+        { gi, pos: 'start', x: g.vx + sAlong * ca - sPerp * sa, y: g.vy + sAlong * sa + sPerp * ca },
+        { gi, pos: 'end', x: g.vx + eAlong * ca - ePerp * sa, y: g.vy + eAlong * sa + ePerp * ca },
+      ]
+    }
   }
 }
 

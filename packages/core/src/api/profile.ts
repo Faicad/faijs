@@ -110,8 +110,37 @@ export interface ProfileEllipseSeg {
   endAngle: number
 }
 
-/** 一条有序 2D 轮廓段（直线、圆弧、参数曲线或椭圆）。 */
-export type ProfileSeg = ProfileLineSeg | ProfileArcSeg | ProfileSplineSeg | ProfileEllipseSeg
+/**
+ * 双曲线段（Phase 5 G1-1）：草图双曲线弧以精确曲线边进面。
+ * `startParam`/`endParam` 为双曲函数参数（非角度）。
+ */
+export interface ProfileHyperbolaSeg {
+  kind: 'hyperbola'
+  cx: number
+  cy: number
+  majorRadius: number
+  minorRadius: number
+  angleXU: number
+  startParam: number
+  endParam: number
+}
+
+/**
+ * 抛物线段（Phase 5 G1-1）：草图抛物线弧以精确曲线边进面。
+ * `startParam`/`endParam` 为抛物线参数。
+ */
+export interface ProfileParabolaSeg {
+  kind: 'parabola'
+  vx: number
+  vy: number
+  angleXU: number
+  focal: number
+  startParam: number
+  endParam: number
+}
+
+/** 一条有序 2D 轮廓段（直线、圆弧、参数曲线、椭圆、双曲线或抛物线）。 */
+export type ProfileSeg = ProfileLineSeg | ProfileArcSeg | ProfileSplineSeg | ProfileEllipseSeg | ProfileHyperbolaSeg | ProfileParabolaSeg
 
 /** 单个轮廓环：有序段序列（首尾相接）。 */
 export interface ProfileLoop {

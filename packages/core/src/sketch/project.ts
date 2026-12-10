@@ -11,7 +11,7 @@
  * silent downgrade.
  */
 import { PointPos, GeoId, CONSTRAINT_NAMES, ConstraintType, type FcstdGeoRef, type FcstdSketchGeom, type FcstdSketchCon } from './fcstd-types.js'
-import type { At, Ref, SketchConstraint, SketchConstraintKind, ConstraintMeta, SketchGeom } from './canonical.js'
+import type { At, Ref, SketchConstraint, SketchConstraintKind, ConstraintMeta, SketchGeom, InternalAlignmentSub } from './canonical.js'
 import { evalBSpline } from './bspline.js'
 
 /** Projection error with a stable `E_SKETCHC_*` code. */
@@ -265,6 +265,42 @@ export function toFreeCadGeoms(geoms: SketchGeom[]): FcstdSketchGeom[] {
           ...con(g),
         }
       }
+      case 'hyperbola': {
+        // Phase 5 (G1-1): canonical hyperbola → FCStd hyperbola.
+        // `major`/`minor` are the transverse/conjugate semi-axes.
+        // `angle` is the major-axis rotation in radians.
+        // `u0`/`u1` are hyperbolic parameters (not angles).
+        const angleXU = g.angle ?? 0
+        const c = Math.sqrt(g.major * g.major + g.minor * g.minor) // focal distance for hyperbola: c² = a² + b²
+        const ca = Math.cos(angleXU)
+        const sa = Math.sin(angleXU)
+        return {
+          kind: 'hyperbola', index,
+          cx: g.cx, cy: g.cy, cz: 0,
+          majorRadius: g.major, minorRadius: g.minor, angleXU,
+          startParam: g.u0, endParam: g.u1,
+          fx1: g.cx - c * ca, fy1: g.cy - c * sa,
+          fx2: g.cx + c * ca, fy2: g.cy + c * sa,
+          ...con(g),
+        }
+      }
+      case 'parabola': {
+        // Phase 5 (G1-1): canonical parabola → FCStd parabola.
+        // `vx`/`vy` is the vertex, `angle` is the axis direction, `focal` is the
+        // focal distance, `u0`/`u1` are parabolic parameters.
+        const angleXU = g.angle ?? 0
+        const fx = g.vx + 2 * g.focal * Math.cos(angleXU)
+        const fy = g.vy + 2 * g.focal * Math.sin(angleXU)
+        return {
+          kind: 'parabola', index,
+          vx: g.vx, vy: g.vy, vz: 0,
+          angleXU,
+          focal: g.focal,
+          startParam: g.u0, endParam: g.u1,
+          fx, fy,
+          ...con(g),
+        }
+      }
     }
   })
 }
@@ -313,6 +349,28 @@ export function fromFreeCadGeoms(geoms: FcstdSketchGeom[]): SketchGeom[] {
       }
       case 'bspline':
         return { kind: 'bspline', poles: g.poles, knots: g.knots, degree: g.degree, periodic: g.periodic, ...(g.weights !== undefined ? { weights: g.weights } : {}), ...con(g) }
+      case 'hyperbola': {
+        // Phase 5 (G1-1): FCStd hyperbola → canonical hyperbola.
+        // FCStd stores majorRadius/minorRadius (transverse/conjugate semi-axes),
+        // angleXU (major-axis rotation), startParam/endParam (hyperbolic parameters).
+        return {
+          kind: 'hyperbola', cx: g.cx, cy: g.cy,
+          major: g.majorRadius, minor: g.minorRadius,
+          angle: g.angleXU, u0: g.startParam, u1: g.endParam,
+          ...con(g),
+        }
+      }
+      case 'parabola': {
+        // Phase 5 (G1-1): FCStd parabola → canonical parabola.
+        // FCStd stores vertex (vx/vy/vz), angleXU (axis direction), focal,
+        // startParam/endParam (parabolic parameters).
+        return {
+          kind: 'parabola', vx: g.vx, vy: g.vy,
+          angle: g.angleXU, focal: g.focal,
+          u0: g.startParam, u1: g.endParam,
+          ...con(g),
+        }
+      }
     }
   })
 }
@@ -405,6 +463,14 @@ function mapConstraint(c: SketchConstraint, tagIndex: Map<string, number>, geoms
       // Text is a non-solving constraint — carried for round-trip only.
       // The text content is written to the `name` field by toFreeCadConstraints.
       return { type: ConstraintType.Text, refs: [ref(c.anchor)] }
+    case 'internalAlignment': {
+      // Phase 5 (G2-1): InternalAlignment projects to FCStd type 15 with
+      // internalAlignmentType integer. The refs are the aligned geometry +
+      // the reference point/line on the parent geometry.
+      const iaType = IA_SUB_TO_INT[c.sub]
+      if (iaType === undefined) return 'noop'
+      return { type: ConstraintType.InternalAlignment, refs: c.refs.map(r => ref(r)) }
+    }
   }
 }
 
@@ -440,6 +506,10 @@ export function toFreeCadConstraints(constraints: SketchConstraint[], geoms: Ske
       ...(c.id !== undefined ? { id: c.id } : {}),
       ...(c.virtual ? { virtual: true } : {}),
       ...(c.constraintOrientation ? { constraintOrientation: c.constraintOrientation } : {}),
+      // Phase 5 (G2-1): InternalAlignment subtype integer
+      ...(c.kind === 'internalAlignment' && IA_SUB_TO_INT[(c as { sub: InternalAlignmentSub }).sub] !== undefined
+        ? { internalAlignmentType: IA_SUB_TO_INT[(c as { sub: InternalAlignmentSub }).sub] }
+        : {}),
     })
   })
   return { constraints: out, noops }
@@ -502,6 +572,8 @@ const REFS_REQUIRED: Partial<Record<number, number>> = {
   [ConstraintType.Weight]: 1,
   [ConstraintType.Text]: 1,
   [ConstraintType.Block]: 1,
+  // Phase 5 (G2-1): InternalAlignment requires at least 2 refs (aligned + parent)
+  [ConstraintType.InternalAlignment]: 2,
 }
 
 /**
@@ -739,8 +811,25 @@ export function fromFreeCadConstraints(cons: FcstdSketchCon[], _geoms: SketchGeo
         constraints.push({ kind: 'arcAngle', of: ref(c.refs[0]!), value: c.value, ...m })
         break
       }
+      case ConstraintType.InternalAlignment: {
+        // Phase 5 (G2-1): InternalAlignment — aligns internal geometry points
+        // (foci, control points, knots) to reference points on other geometry.
+        // The internalAlignmentType integer maps to a canonical InternalAlignmentSub.
+        const iaSub = IA_INT_TO_SUB[c.internalAlignmentType ?? 0]
+        if (iaSub) {
+          constraints.push({
+            kind: 'internalAlignment',
+            sub: iaSub,
+            refs: c.refs.map(r => ref(r)),
+            ...m,
+          })
+        } else {
+          pushUnmapped(index, c.type, 'unsupported-type')
+        }
+        break
+      }
       default:
-        // InternalAlignment / Group / …
+        // Group / …
         pushUnmapped(index, c.type, 'unsupported-type')
     }
   })
@@ -806,4 +895,39 @@ export function constraintKindFromCadQuery(name: string): SketchConstraintKind {
     throw new SketchProjectionError('E_SKETCHC_UNSUPPORTED_CONSTRAINT', `unknown CadQuery constraint "${name}"`)
   }
   return kind
+}
+
+// ── Phase 5 (G2-1): InternalAlignment subtype ↔ FreeCAD integer mapping ──
+
+/**
+ * FreeCAD `InternalAlignmentType` integer values (Constraint.h:79-92).
+ * Used to map between canonical InternalAlignmentSub and FCStd's integer field.
+ */
+const IA_INT_TO_SUB: Record<number, InternalAlignmentSub> = {
+  1: 'ellipseMajorDiameter',
+  2: 'ellipseMinorDiameter',
+  3: 'ellipseFocus1',
+  4: 'ellipseFocus2',
+  5: 'hyperbolaMajor',
+  6: 'hyperbolaMinor',
+  7: 'hyperbolaFocus',
+  8: 'parabolaFocus',
+  9: 'parabolaFocalAxis',
+  10: 'bsplineControlPoint',
+  11: 'bsplineKnotPoint',
+}
+
+/** Reverse mapping: canonical InternalAlignmentSub → FreeCAD integer. */
+const IA_SUB_TO_INT: Partial<Record<InternalAlignmentSub, number>> = {
+  ellipseMajorDiameter: 1,
+  ellipseMinorDiameter: 2,
+  ellipseFocus1: 3,
+  ellipseFocus2: 4,
+  hyperbolaMajor: 5,
+  hyperbolaMinor: 6,
+  hyperbolaFocus: 7,
+  parabolaFocus: 8,
+  parabolaFocalAxis: 9,
+  bsplineControlPoint: 10,
+  bsplineKnotPoint: 11,
 }

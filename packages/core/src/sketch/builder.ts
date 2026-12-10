@@ -90,8 +90,8 @@ function vec3OrUndefined(v: unknown): [number, number, number] | undefined {
 
 /** builder 可调的图元种类（与 `cad.createSketch` 的 `shapes[].kind` 同一张表）。 */
 export const SKETCH_BUILDER_KINDS = [
-  'rect', 'roundedRect', 'circle', 'ellipse', 'polygon', 'slot', 'trapezoid',
-  'line', 'polyline', 'arc', 'bspline', 'point', 'close',
+'rect', 'roundedRect', 'circle', 'ellipse', 'polygon', 'slot', 'trapezoid',
+'line', 'polyline', 'arc', 'hyperbola', 'parabola', 'bspline', 'bsplineInterp', 'point', 'close',
 ] as const
 
 /** 单个图元种类名。 */

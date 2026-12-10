@@ -94,6 +94,7 @@ const shapeCases: Record<string, DimSpec> = {
   polyline: { kind: 'object', fields: { pts: PT2_ARRAY } },
   arc: { kind: 'object', fields: { cx: LENGTH, cy: LENGTH, r: LENGTH, a0: ANGLE, a1: ANGLE, ccw: PLAIN } },
   bspline: { kind: 'object', fields: { pts: PT2_ARRAY, degree: PLAIN } },
+  bsplineInterp: { kind: 'object', fields: { pts: PT2_ARRAY, degree: PLAIN } },
   point: { kind: 'object', fields: { x: LENGTH, y: LENGTH, ...instanceFields } },
   close: { kind: 'object', fields: {} },
 }
@@ -125,6 +126,7 @@ const constraintCases: Record<string, DimSpec> = {
   symmetry: { kind: 'object', fields: {} },
   tangent: { kind: 'object', fields: {} },
   coincident: { kind: 'object', fields: {} },
+  internalAlignment: { kind: 'object', fields: {} },
   colinear: { kind: 'object', fields: {} },
 }
 
@@ -136,6 +138,8 @@ const geomCases: Record<string, DimSpec> = {
   arc: { kind: 'object', fields: { cx: LENGTH, cy: LENGTH, r: LENGTH, a0: ANGLE, a1: ANGLE, ccw: PLAIN } },
   point: { kind: 'object', fields: { x: LENGTH, y: LENGTH } },
   ellipse: { kind: 'object', fields: { cx: LENGTH, cy: LENGTH, rx: LENGTH, ry: LENGTH, angle: ANGLE, a0: ANGLE, a1: ANGLE } },
+  hyperbola: { kind: 'object', fields: { cx: LENGTH, cy: LENGTH, major: LENGTH, minor: LENGTH, angle: ANGLE, u0: PLAIN, u1: PLAIN } },
+  parabola: { kind: 'object', fields: { vx: LENGTH, vy: LENGTH, angle: ANGLE, focal: LENGTH, u0: PLAIN, u1: PLAIN } },
   bspline: {
     kind: 'object',
     fields: {
@@ -182,6 +186,30 @@ const segmentCases: Record<string, DimSpec> = {
       periodic: PLAIN,
       first: PLAIN,
       last: PLAIN,
+    },
+  },
+  ellipse: {
+    kind: 'object',
+    fields: {
+      cx: LENGTH, cy: LENGTH, majorRadius: LENGTH, minorRadius: LENGTH,
+      angleXU: ANGLE, startAngle: ANGLE, endAngle: ANGLE,
+      x1: LENGTH, y1: LENGTH, x2: LENGTH, y2: LENGTH,
+    },
+  },
+  hyperbola: {
+    kind: 'object',
+    fields: {
+      cx: LENGTH, cy: LENGTH, majorRadius: LENGTH, minorRadius: LENGTH,
+      angleXU: ANGLE, startParam: PLAIN, endParam: PLAIN,
+      x1: LENGTH, y1: LENGTH, x2: LENGTH, y2: LENGTH,
+    },
+  },
+  parabola: {
+    kind: 'object',
+    fields: {
+      vx: LENGTH, vy: LENGTH, angleXU: ANGLE, focal: LENGTH,
+      startParam: PLAIN, endParam: PLAIN,
+      x1: LENGTH, y1: LENGTH, x2: LENGTH, y2: LENGTH,
     },
   },
 }

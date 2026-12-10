@@ -448,6 +448,7 @@ export async function solveSketch(
     problemConstraints: raw.problemConstraints,
     droppedConstraints: raw.droppedConstraints,
     reason: raw.converged ? undefined : raw.reason,
+    partiallyRedundantConstraints: raw.partiallyRedundantConstraints,
     conflictDetails: status === 'conflicting'
       ? buildConflictDetails(raw.problemConstraints, constraints, geoms)
       : undefined,

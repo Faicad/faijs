@@ -15,7 +15,7 @@
       "role": "host"
     },
     "peers": {
-      "occt-wasm": "^5.6.0"
+      "occt-wasm": "^5.24.1"
     }
   },
   "@faicad/cq-compat-compare": {
@@ -25,7 +25,7 @@
     },
     "peers": {
       "@faicad/faijs": "^0.48.0",
-      "occt-wasm": "^5.6.0"
+      "occt-wasm": "^5.24.1"
     }
   },
   "@faicad/faijs-fasteners": {
@@ -37,7 +37,7 @@
     },
     "peers": {
       "@faicad/faijs": "^0.48.0",
-      "occt-wasm": "^5.6.0"
+      "occt-wasm": "^5.24.1"
     }
   },
   "@faicad/faijs-gears": {
@@ -51,7 +51,7 @@
     },
     "peers": {
       "@faicad/faijs": "^0.48.0",
-      "occt-wasm": "^5.6.0"
+      "occt-wasm": "^5.24.1"
     }
   },
   "@faicad/faijs-viewer": {
@@ -60,7 +60,7 @@
     },
     "peers": {
       "@faicad/faijs": "^0.48.0",
-      "occt-wasm": "5.6.0",
+      "occt-wasm": "5.24.1",
       "three": "^0.162.0 || ^0.184.0"
     }
   },

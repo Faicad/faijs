@@ -61,6 +61,33 @@ export type ContourSeg =
       y1: number;
       x2: number;
       y2: number;
+    }
+  | {
+      kind: 'hyperbola';
+      cx: number;
+      cy: number;
+      majorRadius: number;
+      minorRadius: number;
+      angleXU: number;
+      startParam: number;
+      endParam: number;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+    }
+  | {
+      kind: 'parabola';
+      vx: number;
+      vy: number;
+      angleXU: number;
+      focal: number;
+      startParam: number;
+      endParam: number;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
     };
 
 /** A chained run of segments; `closed` when the chain's ends meet (R6: pure data, no OCCT dependency). */
@@ -164,6 +191,51 @@ function segEnds(g: FcstdSketchGeom): [ContourSeg, { x: number; y: number }, { x
       }
       // Full ellipse: not an open chain — handled in the self-closed section below.
       return undefined;
+    }
+    case 'hyperbola': {
+      // Phase 5 (G1-1): hyperbola arc — always an open chain segment.
+      const ca = Math.cos(g.angleXU);
+      const sa = Math.sin(g.angleXU);
+      const pt = (u: number): [number, number] => {
+        const px = g.majorRadius * Math.cosh(u);
+        const py = g.minorRadius * Math.sinh(u);
+        return [g.cx + px * ca - py * sa, g.cy + px * sa + py * ca];
+      };
+      const start = pt(g.startParam);
+      const end = pt(g.endParam);
+      return [
+        {
+          kind: 'hyperbola', cx: g.cx, cy: g.cy,
+          majorRadius: g.majorRadius, minorRadius: g.minorRadius,
+          angleXU: g.angleXU,
+          startParam: g.startParam, endParam: g.endParam,
+          x1: start[0], y1: start[1], x2: end[0], y2: end[1],
+        },
+        { x: start[0], y: start[1] },
+        { x: end[0], y: end[1] },
+      ];
+    }
+    case 'parabola': {
+      // Phase 5 (G1-1): parabola arc — always an open chain segment.
+      const ca = Math.cos(g.angleXU);
+      const sa = Math.sin(g.angleXU);
+      const pt = (u: number): [number, number] => {
+        const along = (u * u) / (4 * g.focal);
+        const perp = u;
+        return [g.vx + along * ca - perp * sa, g.vy + along * sa + perp * ca];
+      };
+      const start = pt(g.startParam);
+      const end = pt(g.endParam);
+      return [
+        {
+          kind: 'parabola', vx: g.vx, vy: g.vy,
+          angleXU: g.angleXU, focal: g.focal,
+          startParam: g.startParam, endParam: g.endParam,
+          x1: start[0], y1: start[1], x2: end[0], y2: end[1],
+        },
+        { x: start[0], y: start[1] },
+        { x: end[0], y: end[1] },
+      ];
     }
     default:
       return undefined; // circles are closed on their own; points don't join
@@ -295,5 +367,10 @@ function reverseSeg(s: ContourSeg): ContourSeg {
     return { ...s, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
   }
   // ellipse: swap endpoints and angles
-  return { ...s, startAngle: s.endAngle, endAngle: s.startAngle, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
+  if (s.kind === 'ellipse') return { ...s, startAngle: s.endAngle, endAngle: s.startAngle, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
+  // hyperbola: swap endpoints and params
+  if (s.kind === 'hyperbola') return { ...s, startParam: s.endParam, endParam: s.startParam, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
+  // parabola: swap endpoints and params
+  if (s.kind === 'parabola') return { ...s, startParam: s.endParam, endParam: s.startParam, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
+  return s; // unreachable for known kinds
 }

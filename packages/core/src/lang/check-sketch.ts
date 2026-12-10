@@ -140,12 +140,15 @@ function describeShape(shape: SketchShape): string {
     case 'polyline': return `polyline ${shape.pts.length} pts`
     case 'arc': return `arc r${num(shape.r)} @(${num(shape.cx)},${num(shape.cy)})`
     case 'bspline': return `bspline ${shape.pts.length} pts`
+    case 'bsplineInterp': return `bsplineInterp ${shape.pts.length} fit pts`
     case 'point': return `point (${num(shape.x)},${num(shape.y)})`
     case 'circle3Point': return `circle3Point (${num(shape.a[0])},${num(shape.a[1])})→(${num(shape.b[0])},${num(shape.b[1])})→(${num(shape.c[0])},${num(shape.c[1])})`
     case 'arc3Point': return `arc3Point (${num(shape.a[0])},${num(shape.a[1])})→(${num(shape.b[0])},${num(shape.b[1])})→(${num(shape.c[0])},${num(shape.c[1])})`
     case 'ellipse3Point': return `ellipse3Point (${num(shape.a[0])},${num(shape.a[1])})→(${num(shape.b[0])},${num(shape.b[1])})→(${num(shape.c[0])},${num(shape.c[1])})`
     case 'arcSlot': return `arcSlot r${num(shape.r)}`
     case 'oblong': return `oblong r${num(shape.r)}`
+    case 'hyperbola': return `hyperbola ${num(shape.major)}×${num(shape.minor)} @(${num(shape.cx)},${num(shape.cy)})`
+    case 'parabola': return `parabola f${num(shape.focal)} @(${num(shape.vx)},${num(shape.vy)})`
     case 'close': return 'close'
   }
 }

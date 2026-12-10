@@ -62,6 +62,8 @@ export type SketchGeom =
   | ({ tag?: string; construction?: boolean; kind: 'point'; x: number; y: number } & GeomMeta)
   | ({ tag?: string; construction?: boolean; kind: 'ellipse'; cx: number; cy: number; rx: number; ry: number; a0?: number; a1?: number; /** major-axis rotation, radians */ angle?: number } & GeomMeta)
   | ({ tag?: string; construction?: boolean; kind: 'bspline'; poles: { x: number; y: number }[]; knots: number[]; degree: number; periodic?: boolean; /** Phase 3 (G1-3): rational B-spline weights */ weights?: number[] } & GeomMeta)
+  | ({ tag?: string; construction?: boolean; kind: 'hyperbola'; cx: number; cy: number; /** major radius (transverse semi-axis) */ major: number; /** minor radius (conjugate semi-axis) */ minor: number; /** major-axis rotation, radians */ angle?: number; /** parameter interval start (hyperbolic parameter, not angle) */ u0: number; /** parameter interval end */ u1: number } & GeomMeta)
+  | ({ tag?: string; construction?: boolean; kind: 'parabola'; /** vertex x */ vx: number; /** vertex y */ vy: number; /** axis direction, radians */ angle?: number; /** focal distance */ focal: number; /** parameter interval start */ u0: number; /** parameter interval end */ u1: number } & GeomMeta)
 
 /**
  * Common optional fields shared by all constraint kinds.
@@ -112,6 +114,28 @@ export type SketchConstraint =
   | ({ kind: 'weight'; pole: Ref; value: number } & ConstraintMeta)
   | ({ kind: 'snellsLaw'; n1: Ref; n2: Ref; ray1: Ref; ray2: Ref; ratio: number } & ConstraintMeta)
   | ({ kind: 'text'; text: string; anchor: Ref } & ConstraintMeta)
+  // Phase 5 (G2-1): InternalAlignment — 11 non-zero subtypes from FreeCAD Constraint.h:79-92
+  | ({ kind: 'internalAlignment'; sub: InternalAlignmentSub; refs: Ref[] } & ConstraintMeta)
+
+/**
+ * FreeCAD `InternalAlignmentType` subtypes (Constraint.h:79-92).
+ *
+ * Each aligns an internal geometry point (focus, control point, knot) to a
+ * reference point on another geometry. Used for exposing internal alignment
+ * geometry of conics and B-splines.
+ */
+export type InternalAlignmentSub =
+  | 'ellipseMajorDiameter'
+  | 'ellipseMinorDiameter'
+  | 'ellipseFocus1'
+  | 'ellipseFocus2'
+  | 'hyperbolaMajor'
+  | 'hyperbolaMinor'
+  | 'hyperbolaFocus'
+  | 'parabolaFocus'
+  | 'parabolaFocalAxis'
+  | 'bsplineControlPoint'
+  | 'bsplineKnotPoint'
 
 /** The `kind` string of a canonical constraint. */
 export type SketchConstraintKind = SketchConstraint['kind']
@@ -237,6 +261,9 @@ export interface SolveOutcome {
   droppedConstraints: number[]
   /** per-problem-constraint residual magnitude when available */
   residuals?: number[]
+  /** Phase 8 (G3-3): indices of partially redundant constraints (over-constrained
+   *  but not fully redundant — planegcs flags them separately). */
+  partiallyRedundantConstraints?: number[]
   /** resolved conflict details (tags) when `status === 'conflicting'` (§3.2) */
   conflictDetails?: ConflictDetail[]
   /** Phase 4 (G2-3, D14): measured values of reference (non-driving) constraints */
