@@ -158,21 +158,21 @@ export interface TerminalShape {
 
 `.fai.js` must be a **legal subset of JavaScript** — any JS parser (acorn) parses it without error. Load flow: acorn parse (syntax gate) → the engine compiles the parsed script into a module → JS VM dynamic import for execution; **user text is never eval'd** (R-3).
 
-**Forbidden at the top level**: control flow (if/for/while/do/switch/try), dynamic `import()`, `eval`/`new Function`/`new`, `export` — reported as `E_CONTROL_FLOW` / `E_SYNTAX` / `E_VALUE` / `E_REFERENCE` / `E_IMPORT` / `E_ARG`, surfaced through `check()`.
+**Forbidden everywhere (2026-12-11 control-flow narrowing)**: all control flow except `if`/`else` — `for`/`for-in`/`for-of`/`while`/`do-while`/`switch`/`try`/`catch`/`finally`/`throw`/`labeled`/`break`/`continue` — rejected at **every AST position** (top level, function bodies, comprehension/arrow bodies), regardless of security policy; plus dynamic `import()`, `eval`/`new Function`/`new`, `export` — reported as `E_CONTROL_FLOW` / `E_SYNTAX` / `E_VALUE` / `E_REFERENCE` / `E_IMPORT` / `E_ARG`, surfaced through `check()`.
 
-**Allowed**: top-level `import` (third-party libraries, not control flow), top-level function definitions, **control flow inside a function body** (if/for/while/switch/try/throw/break/continue/labeled, plus `var`), **local function calls** (bare-identifier callee from the script's own function set, four forms: assignment / re-assignment / destructuring / side-effect), **positional arguments as full expressions** (literals `cad.box(10, 20, 30)`, member access `cad.hem(p0.solid, …)`, multiple object arguments kept as-is — no overwrite, no merge), **runtime expressions** (`ExprIR` in argument values, evaluated at runtime instead of folded), statically foldable expressions (binary / template literal / ternary), arbitrary callee destructuring, member method chains (`asm1.add_constraint({ … })`).
+**Allowed**: top-level `import` (third-party libraries, not control flow), top-level function definitions, `if`/`else` blocks (top level and function bodies), array comprehensions (`map`/`filter`/`flatMap` arrows) for array generation, **local function calls** (bare-identifier callee from the script's own function set, four forms: assignment / re-assignment / destructuring / side-effect), **positional arguments as full expressions** (literals `cad.box(10, 20, 30)`, member access `cad.hem(p0.solid, …)`, multiple object arguments kept as-is — no overwrite, no merge), **runtime expressions** (`ExprIR` in argument values, evaluated at runtime instead of folded), statically foldable expressions (binary / template literal / ternary), arbitrary callee destructuring, member method chains (`asm1.add_constraint({ … })`).
 
-**Function bodies** are opaque: control flow is legal inside them, but `eval`/`new`/dynamic `import()`/`import`/`export`/`class`/`with` remain forbidden, and a body may not call another local function (v1). Local calls bind positional-plus-named: positional inputs map to the first `M` parameters, the trailing object's keys to the remaining parameters by name (unknown key or collision → `E_ARG`), unbound parameters are `undefined`. Editing a body invalidates every caller through the `bodyHash` key (§7.5).
+**Function bodies** are opaque: only `if`/`else` is legal inside them (2026-12-11 narrowing — loops/switch/try/jump statements are rejected everywhere, so a body cannot loop forever); `eval`/`new`/dynamic `import()`/`import`/`export`/`class`/`with` remain forbidden, and a body may not call another local function (v1). Local calls bind positional-plus-named: positional inputs map to the first `M` parameters, the trailing object's keys to the remaining parameters by name (unknown key or collision → `E_ARG`), unbound parameters are `undefined`. Editing a body invalidates every caller through the `bodyHash` key (§7.5).
 
 Flat format (UI recording, one operation per line):
 
 ```js
 import * as mech from 'my-cad-lib'
 const size = 20
-function makeGear(count, pitch) {            // body may contain loops/branches
-  let parts = []
-  for (let i = 0; i < count; i++) parts.push(cad.box({ size: pitch }))
-  return cad.union(parts[0], parts[1])
+function makeGear(count, pitch) {              // body: if/else + flat statements (no loops)
+  let hub = cad.box({ size: pitch })
+  if (count > 8) return cad.union(hub, cad.box({ size: pitch }))
+  return hub
 }
 let part0 = cad.box({ size })
 let part3 = cad.drill(part0, { diameter: 5 })
@@ -322,7 +322,7 @@ export interface ExecuteOptions {
 
 There are exactly three public execution entries — `execute(code)` / `append(code, newIds)` / `update(code)` — all taking code text; there is no fourth entry and no `ExecuteCodeOptions`. `sceneCode` carries the whole-scene code text for cross-part references.
 
-**Execution guard** (`executionTimeoutMs`, optional, default off): a whole-run timeout over execute/append/update including local-function replays; on expiry it throws `ExecutionLimitError` (`E_EXEC_LIMIT`). A synchronous `while(true)` is a JS single-thread limit the guard cannot interrupt — real protection lives at the host layer (worker terminate / AbortController).
+**Execution guard** (`executionTimeoutMs`, optional, default off): a whole-run timeout over execute/append/update including local-function replays; on expiry it throws `ExecutionLimitError` (`E_EXEC_LIMIT`), protecting the worker/UI from long-running execution. Loop syntax was removed with the 2026-12-11 control-flow narrowing, so model code no longer contains units that never return; the guard continues to catch resource-shaped long runs such as huge flat scripts and giant expression evaluations.
 ### 7.5 Incremental execution semantics
 
 - **Content-addressed**: a statement's identity key combines the namespace-qualified callee, the JSON of its full positional slot, and each dependency's content fingerprint; a parameter statement keys on `param|JSON(value)`; **a local-function call keys on `local.<callee>#<bodyHash>`** — editing a body changes every caller's key, so downstream recomputes; untouched bodies cost zero. A keep statement (`part0.keep()`) is **not a statement**: it yields no `StatementSummary`, no output and no key, so declaring or un-declaring retention changes which variables survive without recomputing any geometry.
@@ -754,7 +754,7 @@ PS: Re-printing text from the IR is debug-only, never part of a contract.
 
 ### 13.5 Compatibility
 
-- Control flow is forbidden at the top level (a language constraint), which keeps static rules such as terminal detection safe from AI-generated code; **control flow is allowed inside function bodies** (v1, §5).
+- All control flow except `if`/`else` is forbidden at every AST position (2026-12-11 narrowing, a language constraint), which keeps static rules such as terminal detection safe from AI-generated code and makes an infinite loop inside a function body impossible (§5).
 - Local function calls (bare-identifier callee) and runtime expressions (`ExprIR` in args) are new top-level capabilities; existing scripts without functions parse unchanged (zero regression), and parameter/literal expressions still fold as before.
 - A local function call is a DAG node like any other: `positional` / `args` / `outputs` participate in `consumes()` and terminal detection; only the body is opaque.
 - The function body is user source embedded into the compiled module — a documented exception to "user text never reaches the VM" (R-3), bounded by the acorn gate plus the whitelist (see `docs/language-design.md`).

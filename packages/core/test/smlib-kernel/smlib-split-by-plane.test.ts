@@ -15,6 +15,8 @@ import type { HostPorts } from '../../src/cad-runtime/ports'
 import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { createEditorRuntime } from '../support/editor-ops'
+import { measureVolumeProps } from '../../src/api/generated/measurement'
+import type { Shape } from '../../src/mesh/types'
 
 function ports(): HostPorts {
   return { events: { emit: () => undefined } }
@@ -30,39 +32,41 @@ async function run(script: string): Promise<ExecutionResult> {
 const HALF = 3000
 const WHOLE = 6000
 
+/**
+ * 测试侧读体积（2026-12-11 控制流收窄：模型语言已无 throw，模型侧数值断言
+ * 全部改为 TS 侧经 measureVolumeProps 对 outputs 里的 shape 直接量测）。
+ */
+function volumeOf(r: ExecutionResult, name: string): number {
+  const shape = r.outputs.get(name as never)
+  expect(shape, `${name} 必须在 outputs 里`).toBeDefined()
+  return measureVolumeProps(shape as Shape).volume
+}
+
 describe('smlib splitByPlane', () => {
   it('中面切割：两半各 3000，且都能三角化（不再 ConvertToPolyBrep failed）', async () => {
     const r = await run(`let part0 = cad.box(10, 20, 30, { centered: true })
 let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 0], normal: [0, 0, 1] })
-let vp = cad.volume(positive)
-let vn = cad.volume(negative)
-if (Math.abs(vp - ${HALF}) > 1) throw 'positive volume=' + vp
-if (Math.abs(vn - ${HALF}) > 1) throw 'negative volume=' + vn
 `)
     expect(r.failedAt?.message ?? null).toBeNull()
-    expect(r.outputs.get('positive' as never)).toBeDefined()
-    expect(r.outputs.get('negative' as never)).toBeDefined()
+    expect(Math.abs(volumeOf(r, 'positive') - HALF)).toBeLessThanOrEqual(1)
+    expect(Math.abs(volumeOf(r, 'negative') - HALF)).toBeLessThanOrEqual(1)
   })
 
   it('非居中方体（z∈[0,30]）在 z=15 切：两半各 3000', async () => {
     const r = await run(`let part0 = cad.box(10, 20, 30)
 let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 15], normal: [0, 0, 1] })
-let vp = cad.volume(positive)
-let vn = cad.volume(negative)
-if (Math.abs(vp - ${HALF}) > 1) throw 'positive volume=' + vp
-if (Math.abs(vn - ${HALF}) > 1) throw 'negative volume=' + vn
 `)
     expect(r.failedAt?.message ?? null).toBeNull()
+    expect(Math.abs(volumeOf(r, 'positive') - HALF)).toBeLessThanOrEqual(1)
+    expect(Math.abs(volumeOf(r, 'negative') - HALF)).toBeLessThanOrEqual(1)
   })
 
   it('斜切（法向 [1,1,1] 过中心）：体积守恒 6000', async () => {
     const r = await run(`let part0 = cad.box(10, 20, 30, { centered: true })
 let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 0], normal: [1, 1, 1] })
-let vp = cad.volume(positive)
-let vn = cad.volume(negative)
-if (Math.abs(vp + vn - ${WHOLE}) > 1) throw 'sum=' + (vp + vn)
 `)
     expect(r.failedAt?.message ?? null).toBeNull()
+    expect(Math.abs(volumeOf(r, 'positive') + volumeOf(r, 'negative') - WHOLE)).toBeLessThanOrEqual(1)
   })
 
   it('平面只擦过顶面（居中 box @ z=15）→ 与 occt 同文案拒绝，不进内核布尔', async () => {

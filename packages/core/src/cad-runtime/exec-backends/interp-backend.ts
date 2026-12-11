@@ -18,7 +18,7 @@
 import type { ExecBackend, ExecHost, TransformedUnit, ASTNode } from '../exec-backend'
 import { InterpEnv } from '../interp/env'
 import type { InterpState } from '../interp/env'
-import { BreakSignal, ContinueSignal, isControlSignal } from '../interp/signals'
+import { ReturnSignal, isControlSignal } from '../interp/signals'
 import { evalExpr } from '../interp/eval-expr'
 import { execBody, execStmt } from '../interp/exec-stmt'
 import { InterpClosure } from '../interp/closure'
@@ -61,15 +61,6 @@ export class InterpBackend implements ExecBackend {
         case 'ExpressionStatement':
         case 'BlockStatement':
         case 'IfStatement':
-        case 'ForStatement':
-        case 'ForOfStatement':
-        case 'ForInStatement':
-        case 'WhileStatement':
-        case 'DoWhileStatement':
-        case 'SwitchStatement':
-        case 'TryStatement':
-        case 'ThrowStatement':
-        case 'LabeledStatement':
         case 'EmptyStatement':
           if (node.type === 'ExpressionStatement' && this.isBareCallWithWriteback(node, unit)) {
             await this.runBareCallWriteback(node, unit, env, state, host)
@@ -78,13 +69,15 @@ export class InterpBackend implements ExecBackend {
           await execStmt(node, env, state)
           return
         default:
+          // 2026-12-11 控制流收窄：循环/switch/try/跳转族在 extractMetadata 已拒绝；
+          // 到达此处的其余语句类型按不支持报错。
           throw new Error(`E_UNSUPPORTED_SYNTAX: top-level statement ${node.type} is not supported by the interpreter backend`)
       }
     } catch (e) {
       // a control signal escaping a unit boundary is an interpreter bug, not a
       // user-visible error — convert to a plain internal error
       if (isControlSignal(e)) {
-        const kind = e instanceof BreakSignal ? 'break' : e instanceof ContinueSignal ? 'continue' : 'return'
+        const kind = e instanceof ReturnSignal ? 'return' : 'signal'
         throw new Error(`E_INTERNAL: ${kind} signal escaped unit boundary (line ${unit.lineNo})`, { cause: e })
       }
       throw e

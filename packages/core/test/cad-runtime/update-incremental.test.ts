@@ -105,8 +105,8 @@ describe('P0-1: unitRanges + endLine', () => {
   it('块 → 起始行到结束行（闭区间）', () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const code = [
-      'for (let i = 0; i < 3; i++) {',
-      '  let p = cad.box(i + 1, i + 1, i + 1)',
+      'if (true) {',
+      '  let p = cad.box(2, 2, 2)',
       '}',
     ].join('\n')
     const { ranges, lineOffset } = ex.unitRanges(code)

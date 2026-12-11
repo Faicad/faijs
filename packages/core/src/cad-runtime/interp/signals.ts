@@ -1,27 +1,16 @@
 /**
  * signals — internal control-flow signals for the AST interpreter.
  *
- * break/continue/return are modelled as exception-class signals so the
- * recursive interpreter can unwind to the owning statement boundary. They are
- * engine-internal: user try/catch must re-throw them untouched (they are not
- * user-thrown values), and an escaped signal at a unit boundary is an
- * interpreter bug — the backend converts it into a plain internal error.
+ * `return` is modelled as an exception-class signal so the recursive
+ * interpreter can unwind to the owning function boundary. It is
+ * engine-internal: user code cannot observe or catch it, and an escaped signal
+ * at a unit boundary is an interpreter bug — the backend converts it into a
+ * plain internal error.
+ *
+ * 2026-12-11 control-flow narrowing: break/continue (and their loop/switch
+ * carriers) were removed from the model language, so BreakSignal /
+ * ContinueSignal were deleted; only ReturnSignal remains.
  */
-/** Unwind signal for a `break` statement (optionally labeled). */
-export class BreakSignal extends Error {
-  constructor(readonly label?: string) {
-    super(`__fai_break${label ? `:${label}` : ''}`)
-    this.name = 'BreakSignal'
-  }
-}
-
-/** Unwind signal for a `continue` statement (optionally labeled). */
-export class ContinueSignal extends Error {
-  constructor(readonly label?: string) {
-    super(`__fai_continue${label ? `:${label}` : ''}`)
-    this.name = 'ContinueSignal'
-  }
-}
 
 /** Unwind signal for a `return` statement carrying the returned value. */
 export class ReturnSignal extends Error {
@@ -32,10 +21,10 @@ export class ReturnSignal extends Error {
 }
 
 /**
- * True if the error is one of the interpreter's internal control signals.
+ * True if the error is the interpreter's internal control signal.
  * @param e - the thrown value to test.
- * @returns true when `e` is a Break/Continue/Return signal.
+ * @returns true when `e` is a ReturnSignal.
  */
 export function isControlSignal(e: unknown): boolean {
-  return e instanceof BreakSignal || e instanceof ContinueSignal || e instanceof ReturnSignal
+  return e instanceof ReturnSignal
 }

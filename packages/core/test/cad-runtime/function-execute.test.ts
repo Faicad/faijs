@@ -154,9 +154,10 @@ describe('Phase2 executor: live-shapes（本机调用语句消费判定）', () 
   })
 
   it('函数体抛错 → 执行失败（failedAt 指向函数调用语句）', async () => {
+    // （2026-12-11 控制流收窄：throw 已禁——函数体内用运行期 TypeError 制造同等失败。）
     const code = [
       'function boom(a) {',
-      '  throw "inner failure"',
+      '  return a.no_such_member.deep',
       '}',
       'let part0 = cad.box(20, 20, 20, { centered: true })',
       'let part1 = boom(part0)',
@@ -164,7 +165,7 @@ describe('Phase2 executor: live-shapes（本机调用语句消费判定）', () 
     const rt = makeRuntime()
     const result = await rt.execute(code)
     expect(result.failedAt).toBeDefined()
-    expect(result.failedAt!.message).toContain('inner failure')
+    expect(result.failedAt!.message).toMatch(/no_such_member|undefined/)
   })
 })
 

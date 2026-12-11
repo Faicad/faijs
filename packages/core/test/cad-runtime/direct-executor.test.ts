@@ -173,13 +173,13 @@ describe('DirectExecutor: 本机函数 ABI（§3.4/§3.6 位置 + 按名）', ()
   it('对象实参按形参名解包：makeArray({ n: 3 }) 的 n 是 3 而非对象（ABI 回归）', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const code = [
-      'function makeArray(n) { const arr = []; for (let i = 0; i < n; i++) arr.push(i); return arr }',
+      'function makeArray(n) { return [10, 20, 30].slice(0, n) }',
       'const result = makeArray({ n: 3 })',
     ].join('\n')
     const out = await ex.execute(code)
     expect(out.failedAt).toBeUndefined()
-    // 修复前：n 收到整个 { n: 3 } 对象 → 循环恒不执行 → result = [] → 断言失败
-    expect(ex.ctx.result).toEqual([0, 1, 2])
+    // 修复前：n 收到整个 { n: 3 } 对象 → slice(0, NaN→0) → result = [] → 断言失败
+    expect(ex.ctx.result).toEqual([10, 20, 30])
   })
 
   it('位置实参占前 M 位，尾部对象键映射剩余形参', async () => {
@@ -194,21 +194,18 @@ describe('DirectExecutor: 本机函数 ABI（§3.4/§3.6 位置 + 按名）', ()
     expect(ex.ctx.result).toBe(3)
   })
 
-  it('repro 全链：命名参数驱动循环后 union 不报 input is not BREP', async () => {
+  it('repro 全链：命名参数驱动数组构造后 union 不报 input is not BREP', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const code = [
       'async function makeArray(n) {',
-      '  let parts = []',
-      '  for (let i = 0; i < n; i++) {',
-      '    parts.push(cad.box(10, 10, 10))',
-      '  }',
+      '  let parts = [cad.box(10, 10, 10), cad.box(10, 10, 10)].slice(0, n)',
       '  return cad.union(parts[0], parts[1])',
       '}',
       'let n = 4',
       'let part0 = makeArray({ n })',
     ].join('\n')
     const out = await ex.execute(code)
-    // 修复前：n 收到对象 → parts 空 → union(undefined, undefined) → boolean input is not BREP
+    // 修复前：n 收到对象 → slice(0, NaN→0) → parts 空 → union(undefined, undefined) → boolean input is not BREP
     expect(out.failedAt).toBeUndefined()
     expect(isMeshShape(ex.ctx.part0)).toBe(true)
   })
@@ -488,12 +485,12 @@ describe('DirectExecutor: F1 字符串/模板/注释保护（标识符提升不�
     return internals.parseAndTransform(code).map((u) => u.body).join('\n')
   }
 
-  it('循环体内与顶层标识符同名的字符串字面量保持原样（animation 钉子 p2-child-ref:83-105 的上游根因）', () => {
-    // 修复前：`label = 'carrier'` 在 for 循环体内被发射成 `__ctx.label = '__ctx.carrier'`
+  it('块内与顶层标识符同名的字符串字面量保持原样（animation 钉子 p2-child-ref:83-105 的上游根因）', () => {
+    // 修复前：`label = 'carrier'` 在块内被发射成 `__ctx.label = '__ctx.carrier'`
     const body = emitted([
       'let carrier = 1',
       "let label = 'empty'",
-      'for (let i = 0; i < 1; i++) {',
+      'if (true) {',
       "  label = 'carrier'",
       '}',
     ].join('\n'))
@@ -505,20 +502,20 @@ describe('DirectExecutor: F1 字符串/模板/注释保护（标识符提升不�
     const body = emitted([
       'let carrier = 1',
       "let label = 'empty'",
-      'for (let i = 0; i < 1; i++) {',
-      '  label = `carrier-${i}`',
+      'if (true) {',
+      '  label = `carrier-${carrier}`',
       '}',
     ].join('\n'))
     expect(body).toContain('`carrier-')
     expect(body).not.toContain('__ctx.carrier-')
-    expect(body).toContain('${__ctx.i}')
+    expect(body).toContain('${__ctx.carrier}')
   })
 
   it('注释内的标识符不改写', () => {
     const body = emitted([
       'let carrier = 1',
       "let label = 'empty'",
-      'for (let i = 0; i < 1; i++) {',
+      'if (true) {',
       '  // carrier stays a comment',
       "  label = 'ok'",
       '}',
@@ -529,7 +526,7 @@ describe('DirectExecutor: F1 字符串/模板/注释保护（标识符提升不�
   it('字符串里的命名空间成员形态不被改写（cad.box 文本原样保留）', () => {
     const body = emitted([
       "let label = 'empty'",
-      'for (let i = 0; i < 1; i++) {',
+      'if (true) {',
       "  label = 'cad.box'",
       '}',
     ].join('\n'))
@@ -541,20 +538,20 @@ describe('DirectExecutor: F1 字符串/模板/注释保护（标识符提升不�
     const body = emitted([
       'let carrier = 1',
       'let n = 0',
-      'for (let i = 0; i < 3; i++) {',
+      'if (true) {',
       '  n = n + 1',
       '}',
     ].join('\n'))
     expect(body).toContain('__ctx.n = __ctx.n + 1')
   })
 
-  it('端到端：循环体内给同名变量赋字符串，ctx 拿到原样值（vm + interp 双后端一致）', async () => {
+  it('端到端：块内给同名变量赋字符串，ctx 拿到原样值（vm + interp 双后端一致）', async () => {
     for (const backend of ['vm', 'interpreter'] as const) {
       const ex = new DirectExecutor({ namespaces: { cad: cadNs }, execBackend: backend })
       const out = await ex.execute([
         'let carrier = 1',
         "let label = 'empty'",
-        'for (let i = 0; i < 1; i++) {',
+        'if (true) {',
         "  label = 'carrier'",
         '}',
       ].join('\n'))

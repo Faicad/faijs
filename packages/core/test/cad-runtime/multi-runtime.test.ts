@@ -159,7 +159,9 @@ describe('C1 — concurrent multi-runtime execution is rejected, not tolerated',
     const rt1 = makeRuntime('mesh')
     const rt2 = makeRuntime('mesh')
 
-    const inFlight = rt1.execute('throw new Error("boom")')
+    // （2026-12-11 控制流收窄：throw 语句已禁——用运行期失败的未知 op 制造同等
+    // "in-flight 执行失败"。）
+    const inFlight = rt1.execute('let bad = cad.nonexistent_op_for_lock_test(1)')
     await expect(rt2.execute(BOX)).rejects.toThrow(RuntimeConcurrentError)
     const failed = await inFlight
     expect(failed.failedAt).toBeDefined()

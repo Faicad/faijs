@@ -37,6 +37,7 @@ import { runtimeLineage } from '../topology/naming/lineage'
 import { resetPmiRegistry } from '../api/pmi/registry'
 import { ExecutionLimitError } from './execution-limit-error'
 import { assertSecure, isSafeGlobalIdent, type SecurityPolicy } from '../lang/security-scanner'
+import { BANNED_CONTROL_FLOW } from '../lang/metadata-extractor'
 import { getSlot, ensureSlot, brepOf, isShape, isCompoundLike } from '../shape'
 import { isMeshShape, type Shape } from '../mesh/types'
 import type { BrepHandle } from '../brep/engine/types'
@@ -760,8 +761,8 @@ export class DirectExecutor {
       let failedAt: DirectExecFailedAt | undefined
 
       // 整轮超时（§6.3 / D8，E_EXEC_LIMIT）：单元循环内逐单元检查 deadline。
-      // 自由 JS 块内部的单条死循环不在单元间插桩范围内 → 仍会卡死（R-7：v2 用
-      // Worker 终止块内执行）；本次交付覆盖"逐单元执行"路径的超时护栏。
+      // R-7 已收口（2026-12-11 控制流收窄）：循环/switch/try 语法全位拒绝，块单元
+      // （if/裸块）内不存在不可返回的原生循环，deadline 的单元间检查覆盖全部可达执行。
       const timeoutMs = opts?.executionTimeoutMs
       const deadline = timeoutMs !== undefined && timeoutMs > 0 ? Date.now() + timeoutMs : undefined
 
@@ -1355,22 +1356,27 @@ export class DirectExecutor {
         // 显式终端，不构成执行单元（几何产物都写在 ctx）。忽略执行。
         return null
       case 'IfStatement':
-      case 'ForStatement':
-      case 'ForInStatement':
-      case 'ForOfStatement':
-      case 'WhileStatement':
-      case 'DoWhileStatement':
-      case 'SwitchStatement':
-      case 'TryStatement':
       case 'BlockStatement':
-      case 'LabeledStatement':
         unit = this.transformBlock(node, code, declared, lineNo)
         break
-      default:
-        // 其余控制流/未知节点（ThrowStatement/BreakStatement/ContinueStatement 等）
-        // 也按块单元处理——整段文本执行，不分析语义。
+      default: {
+        // 2026-12-11 控制流收窄：禁用控制流节点（循环/switch/try/跳转族）在
+        // extractMetadata 已拒绝（唯一咽喉点）；此处防御性复检保证 DirectExecutor
+        // 被直接使用（不经 runtime 入口）时 vm/interp 两后端行为一致（同为
+        // E_CONTROL_FLOW 拒绝，vm 不再经块文本原生执行循环）。
+        const banned = BANNED_CONTROL_FLOW[node.type]
+        if (banned) {
+          throw new ParseError(
+            `${banned[0]} are not allowed in faijs model code (2026-12-11 control-flow narrowing): ${banned[1]}`,
+            lineNo,
+            'E_CONTROL_FLOW',
+          )
+        }
+        // 其余未知节点（ThrowStatement 等 extractMetadata 已拒绝的类型之外）
+        // 按块单元处理——整段文本执行，不分析语义。
         unit = this.transformBlock(node, code, declared, lineNo)
         break
+      }
     }
     // 统一填充 endLine（闭区间）——AST node.loc.end.line 是物理行号，减去
     // lineOffset 归一化到与 lineNo 相同的基准。
@@ -1421,7 +1427,7 @@ export class DirectExecutor {
    * ctx 键，不会导致错误）。v2 可加 AST walk 精确跳过嵌套作用域。
    *
    * 实现策略：先收集块内所有声明名（acorn 扫描 VariableDeclarator + 函数名），
-   * 再做文本替换（⓪ for-of 头 ① 声明 LHS ② 自由引用 ③ 命名空间绑定），全部经
+   * 再做文本替换（① 声明 LHS ② 自由引用 ③ 命名空间绑定），全部经
    * replaceOutsideProtected 跳过字符串 / 模板文本 / 注释区间（F1，2026-10-15）。
    */
   private hoistBlockText(text: string, declared: Set<string>): string {
@@ -1481,18 +1487,12 @@ export class DirectExecutor {
     // 从提升集合中移除命名空间名（cad 等留在 __ns）
     for (const nsName of nsNames) names.delete(nsName)
 
-    // ⓪ for-of/in 头部声明 + ① 声明 LHS 改写 + ② 自由引用提升 + ③ 命名空间绑定：
+    // ① 声明 LHS 改写 + ② 自由引用提升 + ③ 命名空间绑定：
     // 统一走 replaceOutsideProtected（F1）——落在字符串 / 模板文本 / 注释区间内的
-    // 匹配原样保留。修复前循环体内 `parent: 'carrier'` 被改写成 `'__ctx.carrier'`，
+    // 匹配原样保留。修复前块体内 `parent: 'carrier'` 被改写成 `'__ctx.carrier'`，
     // 装配侧静默挂错父级（animation 钉子 test/p2-child-ref.test.ts:83-105）。
+    // （旧 ⓪ for-of/in 头部改写已随 2026-12-11 控制流收窄删除——循环语法全位拒绝。）
     const subs: Array<{ re: RegExp; emit: (groups: string[]) => string }> = [
-      // ⓪ for-of/in 头部声明：`for (const x of/in ...)` → `for (__ctx.x of/in ...)`。
-      //    ① 的 `\w+\s*=` 形态匹配不到 of/in 头部，若不先行改写，② 会把声明名
-      //    提升为 `const __ctx.x` → SyntaxError。双前缀由下方修正兜底。
-      {
-        re: /\bfor\s*\(\s*(?:const|let)\s+(\w+)\s+(of|in)\b/g,
-        emit: (g) => `for (__ctx.${g[0]} ${g[1]} `,
-      },
       // ① const/let x = ... → __ctx.x = ...（去关键字 + LHS 加 __ctx.）
       { re: /\b(?:const|let)\s+(\w+)\s*=/g, emit: (g) => `__ctx.${g[0]} =` },
     ]
@@ -1762,35 +1762,9 @@ export class DirectExecutor {
         this.walkFnPattern(n.param, refs)
         this.collectFnReferences(n.body, refs)
         return
-      case 'ForStatement':
-        if (n.init?.type === 'VariableDeclaration') {
-          for (const d of n.init.declarations ?? []) {
-            this.walkFnPattern(d.id, refs)
-            this.collectFnReferences(d.init, refs)
-          }
-        } else {
-          this.collectFnReferences(n.init, refs)
-        }
-        this.collectFnReferences(n.test, refs)
-        this.collectFnReferences(n.update, refs)
-        this.collectFnReferences(n.body, refs)
-        return
-      case 'ForInStatement':
-      case 'ForOfStatement':
-        if (n.left?.type === 'VariableDeclaration') {
-          for (const d of n.left.declarations ?? []) this.walkFnPattern(d.id, refs)
-        } else {
-          this.walkFnPattern(n.left, refs) // for (x of ...)——左值是赋值目标（引用）
-        }
-        this.collectFnReferences(n.right, refs)
-        this.collectFnReferences(n.body, refs)
-        return
-      case 'LabeledStatement':
-        this.collectFnReferences(n.body, refs)
-        return
-      case 'BreakStatement':
-      case 'ContinueStatement':
-        return // label 不是引用
+      // 2026-12-11 控制流收窄：For/ForIn/ForOf/Labeled/Break/Continue 的专用 case
+      // 已删除（extractMetadata 的 assertNoBannedControlFlow 全位拒绝循环/跳转）；
+      // 可达节点（If/Block 等）落 default 泛化遍历。
       default:
         for (const k of Object.keys(n)) {
           if (k === 'loc' || k === 'start' || k === 'end' || k === 'range' || k === 'parent' || k === 'type') continue

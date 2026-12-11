@@ -8,7 +8,8 @@
  * lines 面 = StatementSummary[]（与现状 analyzeCode 产出逐字相等，A-16 对拍
  * 锁定；唯一语义差异：id = `'s' + lineNo`，append 场景稳定）。行分类：
  * op 行 → lines；param 行 → params；import 行 → imports；function 行 →
- * functions；循环/条件/switch 块 → blocks（只读节点，不分析内部语义，R8）。
+ * functions；if/未知块 → blocks（只读节点，不分析内部语义，R8；循环/switch/try
+ * 已随 2026-12-11 控制流收窄删除，见 assertNoBannedControlFlow）。
  *
  * 本文件不 import parser.ts/compile.ts（P6 删除 IR 后唯一存活解析侧）。
  */
@@ -87,10 +88,10 @@ export interface FunctionEntry {
   bodyHash: string
 }
 
-/** 块结构条目（只读节点，R8） */
+/** 块结构条目（只读节点，R8；2026-12-11 收窄后仅 if/未知块） */
 export interface BlockEntry {
   lineNo: number
-  kind: 'loop' | 'condition' | 'switch' | 'other'
+  kind: 'condition' | 'other'
   astKind: string
   /** 块源码原文（含闭合括号的整段） */
   source: string
@@ -1740,6 +1741,11 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
     throw new ParseError(`SyntaxError: ${syntaxErr.message ?? String(err)}`, loc, 'E_SYNTAX')
   }
 
+  // 控制流收窄（2026-12-11）：主解析成功后、一切分类之前，全 AST 无条件扫描禁用构造。
+  // 这是语言面门禁（与 security policy 无关）：check / execute / append / 模块 import
+  // 四入口都经 extractMetadata，此处是唯一咽喉点。
+  assertNoBannedControlFlow(ast, lineOffset)
+
   // 顶层 import（模块级，封装外）→ ImportEntry 表
   const imports: ImportEntry[] = []
   for (const n of ast.body) {
@@ -1949,7 +1955,8 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
       }
 
       default: {
-        // 控制流/块 → 只读块节点（R8）
+        // 控制流/块 → 只读块节点（R8；收窄后仅 if/裸块可到达——其余在
+        // assertNoBannedControlFlow 已拒绝）
         if (CONTROL_FLOW_TYPES.has(stmtNode.type)) {
           blocks.push({
             lineNo: line,
@@ -2026,21 +2033,61 @@ function onlyWhitespaceAndComments(text: string): boolean {
     .trim() === ''
 }
 
-function blockKind(type: string): BlockEntry['kind'] {
-  switch (type) {
-    case 'ForStatement':
-    case 'ForInStatement':
-    case 'ForOfStatement':
-    case 'WhileStatement':
-    case 'DoWhileStatement':
-      return 'loop'
-    case 'IfStatement':
-      return 'condition'
-    case 'SwitchStatement':
-      return 'switch'
-    default:
-      return 'other'
+// ── 控制流收窄（2026-12-11，docs/plans/2026-12-11-model-language-control-flow-narrowing.md） ──
+
+/**
+ * 禁用控制流构造表：键 = AST 节点类型，值 = [构造名, 可自纠替代]。
+ * 模型语言只保留 `if`；循环族 / switch / 异常族 / 跳转族在全 AST 位置
+ * （顶层、函数体、箭头块体）拒绝。动机：循环语法无法被安全执行——静态只
+ * 告警不拒绝、运行期无迭代上限、deadline 管不到块内原生死循环（R-7）。
+ */
+export const BANNED_CONTROL_FLOW: Record<string, [string, string]> = {
+  ForStatement: ['for loops', 'use array comprehensions (map/filter/flatMap) or unrolled statements'],
+  ForInStatement: ['for-in loops', 'iterate Object.keys(...) with array methods'],
+  ForOfStatement: ['for-of loops', 'use array methods (map/filter/flatMap/forEach) or unrolled statements'],
+  WhileStatement: ['while loops', 'use array methods or unrolled statements'],
+  DoWhileStatement: ['do-while loops', 'use array methods or unrolled statements'],
+  SwitchStatement: ['switch statements', 'use if/else chains'],
+  TryStatement: ['try/catch', 'errors surface through failedAt — remove the try/catch'],
+  ThrowStatement: ['throw statements', 'return a value instead of throwing'],
+  LabeledStatement: ['labeled statements', 'loops and switch are not part of the faijs model language'],
+  BreakStatement: ['break statements', 'loops and switch are not part of the faijs model language'],
+  ContinueStatement: ['continue statements', 'loops and switch are not part of the faijs model language'],
+}
+
+/**
+ * 主解析成功后的全 AST 无条件扫描（extractMetadata 内调用，四入口唯一咽喉点）。
+ * 命中禁用构造即抛 `E_CONTROL_FLOW`；与 security policy 无关（'off' 档同样拒绝）
+ * ——这是语言面变更，不是安全策略。行号经 userLineOf 归一到用户编辑器行号。
+ */
+function assertNoBannedControlFlow(root: ASTNode, lineOffset: number): void {
+  const visit = (n: ASTNode): void => {
+    if (!n || typeof n !== 'object') return
+    if (Array.isArray(n)) {
+      for (const child of n) visit(child)
+      return
+    }
+    if (typeof n.type !== 'string') return
+    const banned = BANNED_CONTROL_FLOW[n.type]
+    if (banned) {
+      throw new ParseError(
+        `${banned[0]} are not allowed in faijs model code (2026-12-11 control-flow narrowing): ${banned[1]}`,
+        userLineOf(n, lineOffset),
+        'E_CONTROL_FLOW',
+      )
+    }
+    for (const key of Object.keys(n)) {
+      if (key === 'loc' || key === 'range') continue
+      const child = n[key]
+      if (child && typeof child === 'object') visit(child)
+    }
   }
+  visit(root)
+}
+
+function blockKind(type: string): BlockEntry['kind'] {
+  if (type === 'IfStatement') return 'condition'
+  return 'other'
 }
 
 function classifyImport(decl: ASTNode): ImportEntry {

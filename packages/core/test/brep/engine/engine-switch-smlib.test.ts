@@ -20,6 +20,8 @@ import { registerSmlibBrepEngine, SMLIB_BREP_ENGINE_ID } from '../../../src/brep
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { createSmlibPrimitives } from '../../../src/smlib-kernel/smlibKernel'
 import { createEditorRuntime } from '../../support/editor-ops'
+import { measureVolumeProps } from '../../../src/api/generated/measurement'
+import type { Shape } from '../../../src/mesh/types'
 
 /** 同一段 faijs 脚本：构造（box×2）→ 布尔（union）→ 显式保留 part0。 */
 const SCRIPT = `let part0 = cad.box(10, 20, 30)
@@ -240,19 +242,28 @@ w0.keep()
     // `unsupported('sweep')` + op 声明 engines:['occt']。内核其实一直有
     // SmApiCreateSweepAlongPlanarPath，只是没在 facade 导出；补导出 + 重编两套 wasm
     // 后三引擎同实现，用例改为正向（4×4 截面沿 +Z 扫 25 → 400）。
+    // （2026-12-11 控制流收窄：模型语言已无 throw——体积改为 TS 侧经
+    // measureVolumeProps 对 outputs 里的 p 直接量测，两引擎同脚本对拍不变。
+    // 句柄属于各自引擎，必须在切换引擎注册前先量测。）
     const SCRIPT_SWEEP = `let s = cad.createSketch({ shapes:[{kind:'rect', cx:0, cy:0, w:4, d:4}], constraints:[], plane:'XY' })
 let w = cad.wire([[0,0,0],[0,0,25]])
 let p = cad.sweep(s, w)
-let v = cad.volume(p)
-if (Math.abs(v - 400) > 0.5) throw 'volume=' + v
 `
     __resetEngineRegistriesForTests()
     await registerSmlibBrepEngine()
     const smlibRes = await createEditorRuntime(createNodePorts(), 'brep').execute(SCRIPT_SWEEP)
+    expect(smlibRes.failedAt?.message ?? null).toBeNull()
+    const smlibP = smlibRes.outputs.get('p' as never)
+    expect(smlibP, 'smlib sweep 产物 p 必须在 outputs').toBeDefined()
+    const smlibVolume = measureVolumeProps(smlibP as Shape).volume
     __resetEngineRegistriesForTests()
     await registerOcctBrepEngine()
     const occtRes = await createEditorRuntime(createNodePorts(), 'brep').execute(SCRIPT_SWEEP)
-    expect(smlibRes.failedAt?.message ?? null).toBeNull()
     expect(occtRes.failedAt?.message ?? null).toBeNull()
+    const occtP = occtRes.outputs.get('p' as never)
+    expect(occtP, 'occt sweep 产物 p 必须在 outputs').toBeDefined()
+    const occtVolume = measureVolumeProps(occtP as Shape).volume
+    expect(Math.abs(smlibVolume - 400)).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(occtVolume - 400)).toBeLessThanOrEqual(0.5)
   })
 })

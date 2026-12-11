@@ -67,18 +67,29 @@ describe('extractMetadata: 行分类与表', () => {
     expect(meta.lines).toHaveLength(1)
   })
 
-  it('循环块 → blocks 只读节点（不分析内部语义，R8）', () => {
+  it('if 块 → blocks 只读节点（kind=condition，R8）', () => {
+    const code = [
+      'const useSphere = true',
+      'let part0 = cad.box(1, 1, 1, { centered: true })',
+      'if (useSphere) {',
+      '  let part1 = cad.sphere({ radius: 2 })',
+      '}',
+    ].join('\n')
+    const meta = extractMetadata(code)
+    expect(meta.lines).toHaveLength(1)
+    expect(meta.blocks).toHaveLength(1)
+    expect(meta.blocks[0]).toMatchObject({ kind: 'condition', astKind: 'IfStatement', lineNo: 3 })
+    expect(meta.blocks[0].source).toContain('if (useSphere)')
+  })
+
+  it('循环语句 → E_CONTROL_FLOW（2026-12-11 控制流收窄）', () => {
     const code = [
       'let part0 = cad.box(1, 1, 1, { centered: true })',
       'for (let i = 0; i < 3; i++) {',
       '  let part1 = cad.sphere({ radius: i + 1 })',
       '}',
     ].join('\n')
-    const meta = extractMetadata(code)
-    expect(meta.lines).toHaveLength(1)
-    expect(meta.blocks).toHaveLength(1)
-    expect(meta.blocks[0]).toMatchObject({ kind: 'loop', astKind: 'ForStatement', lineNo: 2 })
-    expect(meta.blocks[0].source).toContain('for (let i = 0; i < 3; i++)')
+    expect(() => extractMetadata(code)).toThrow(/for loops are not allowed in faijs model code/)
   })
 
   it('keep/keepHidden 独立语句 → keep 声明列表（与行号无关）', () => {
@@ -237,21 +248,22 @@ describe('extractMetadata: HostArg 引用形态与 hasComputedArgs', () => {
 })
 
 describe('extractMetadata: 语法自由回归（A-6/A-7/A-11）', () => {
-  it('A-6 循环块：timeline 只读节点（单个 block 条目，不展开/不聚合）', () => {
+  it('A-6 if 块：timeline 只读节点（单个 block 条目，不展开/不聚合）', () => {
     const code = [
+      'const wide = true',
       'let parts = cad.array({ n: 3, step: 10 })',
-      'for (let i = 0; i < 3; i++) {',
-      '  cad.box(10, 10, 10, { at: [i * 20, 0, 0] })',
+      'if (wide) {',
+      '  cad.box(10, 10, 10, { at: [20, 0, 0] })',
       '}',
     ].join('\n')
     const meta = extractMetadata(code)
     expect(meta.lines).toHaveLength(1)
     expect(meta.blocks).toHaveLength(1)
     const b = meta.blocks[0]
-    expect(b.kind).toBe('loop')
-    expect(b.astKind).toBe('ForStatement')
-    expect(b.lineNo).toBe(2)
-    expect(b.source).toContain('for (let i = 0; i < 3; i++)')
+    expect(b.kind).toBe('condition')
+    expect(b.astKind).toBe('IfStatement')
+    expect(b.lineNo).toBe(3)
+    expect(b.source).toContain('if (wide)')
     expect(meta.lines.every((l) => l.callee !== 'box' || l.line === 1)).toBe(true)
   })
 
@@ -465,5 +477,93 @@ describe('A3: 引用错误分类诚实化（E_GLOBAL_NOT_ADMITTED vs E_REFERENCE
     // `{ q: Math }` 放行形态矛盾，且文案误导为「Math 不认识」。现与 longhand 一致放行。
     expect(() => extractMetadata('let p = { Math }')).not.toThrow()
     expect(() => extractMetadata('let p = cad.box(1, 1, 1, { center: Math.PI > 3 })')).not.toThrow()
+  })
+})
+
+describe('控制流收窄（2026-12-11）：禁用构造全 AST 位拒绝，if 全位放行', () => {
+  /** 构造 → 三位置模板。`%s` 为构造体（声明 + 语句形态由用例给出）。 */
+  const positions = (stmt: string): Record<'top' | 'fnBody' | 'arrowBody', string> => ({
+    top: `let warm = cad.box(1, 1, 1, { centered: true })\n${stmt}`,
+    fnBody: [
+      'function makePart() {',
+      `  ${stmt}`,
+      '  return cad.box(1, 1, 1, { centered: true })',
+      '}',
+      'let part0 = makePart()',
+    ].join('\n'),
+    arrowBody: [
+      'const mk = () => {',
+      `  ${stmt}`,
+      '  return cad.box(1, 1, 1, { centered: true })',
+      '}',
+      'let part0 = mk()',
+    ].join('\n'),
+  })
+
+  /** 禁用构造 × 三位置：一律 E_CONTROL_FLOW（循环安全三缺口收口）。 */
+  const banned: Array<[name: string, construct: RegExp, stmt: string]> = [
+    ['for', /for loops are not allowed in faijs model code/, 'for (let i = 0; i < 3; i++) { cad.box(1, 1, 1) }'],
+    ['for-in', /for-in loops are not allowed in faijs model code/, 'for (const k in { a: 1 }) { cad.box(1, 1, 1) }'],
+    ['for-of', /for-of loops are not allowed in faijs model code/, 'for (const v of [1]) { cad.box(1, 1, 1) }'],
+    ['while', /while loops are not allowed in faijs model code/, 'while (false) { cad.box(1, 1, 1) }'],
+    ['do-while', /do-while loops are not allowed in faijs model code/, 'do { cad.box(1, 1, 1) } while (false)'],
+    ['switch', /switch statements are not allowed in faijs model code/, 'switch (1) { case 1: cad.box(1, 1, 1) }'],
+    ['try', /try\/catch are not allowed in faijs model code/, 'try { cad.box(1, 1, 1) } catch (e) { }'],
+    ['throw', /throw statements are not allowed in faijs model code/, "throw new Error('x')"],
+    ['labeled', /labeled statements are not allowed in faijs model code/, 'lbl: cad.box(1, 1, 1)'],
+  ]
+
+  for (const [name, reason, stmt] of banned) {
+    it(`banned ${name} → E_CONTROL_FLOW at top level / function body / arrow block body`, () => {
+      const p = positions(stmt)
+      for (const where of ['top', 'fnBody', 'arrowBody'] as const) {
+        let err: ParseError | undefined
+        try {
+          extractMetadata(p[where])
+        } catch (e) {
+          err = e as ParseError
+        }
+        expect(err, `${name}@${where} 必须抛 ParseError`).toBeInstanceOf(ParseError)
+        expect(err!.code, `${name}@${where} 必须是 E_CONTROL_FLOW`).toBe('E_CONTROL_FLOW')
+        expect(err!.message, `${name}@${where} 消息可自纠`).toMatch(reason)
+      }
+    })
+  }
+
+  it('break/continue：裸用（无循环包裹）acorn 解析期即拒；经循环包裹则循环先抛 E_CONTROL_FLOW', () => {
+    // break/continue 只能出现在循环/switch 内；循环已被禁 → 任何合法解析路径都到不了
+    // Break/Continue case（表项保留是对直构 AST 的防御）。
+    expect(() => extractMetadata('if (true) { break }')).toThrow(/break/)
+    expect(() => extractMetadata('if (true) { continue }')).toThrow(/continue/)
+    expect(() => extractMetadata('while (true) { break }')).toThrow(
+      /while loops are not allowed in faijs model code/,
+    )
+  })
+
+  it('if/else 全位放行（顶层 blocks kind=condition；函数体/箭头块体不抛）', () => {
+    const p = positions('if (true) { cad.box(2, 2, 2) } else { cad.box(3, 3, 3) }')
+    const meta = extractMetadata(p.top)
+    expect(meta.blocks).toHaveLength(1)
+    expect(meta.blocks[0].kind).toBe('condition')
+    expect(() => extractMetadata(p.fnBody)).not.toThrow()
+    expect(() => extractMetadata(p.arrowBody)).not.toThrow()
+  })
+
+  it('嵌套位置同样拒绝：函数体 for 内嵌 if、comprehension 箭头体内 while', () => {
+    // for 在函数体（外层禁用）——首个命中按访问序（先 for）
+    expect(() =>
+      extractMetadata([
+        'function mk() {',
+        '  for (let i = 0; i < 2; i++) {',
+        '    if (i > 0) { return cad.box(1, 1, 1) }',
+        '  }',
+        '}',
+        'let p = mk()',
+      ].join('\n')),
+    ).toThrow(/for loops are not allowed in faijs model code/)
+    // while 在 comprehension 箭头块体内（最深位置）
+    expect(() =>
+      extractMetadata('let arr = [1, 2].map((v) => { while (false) { } return v })'),
+    ).toThrow(/while loops are not allowed in faijs model code/)
   })
 })

@@ -202,15 +202,14 @@ describe('SecurityScanner: structural limits (S-25 ~ S-27)', () => {
     expect(r.violations.some(v => v.ruleId === 'SEC_LIMIT')).toBe(true)
   })
 
-  it('S-26: for(;;) and while(true) → warnings only, ok=true', () => {
+  it('S-26: for(;;)/while(true) → 无告警（2026-12-11 控制流收窄：循环告警随循环语法删除；warnings 保留为 API 兼容恒空）', () => {
     const r1 = scanSource('for(;;){ break }', { policy: 'strict', knownNames: ['cad'] })
     expect(r1.ok).toBe(true)
-    expect(r1.warnings.length).toBeGreaterThan(0)
-    expect(r1.warnings.some(w => w.ruleId === 'SEC_LIMIT')).toBe(true)
+    expect(r1.warnings).toEqual([])
 
     const r2 = scanSource('while(true){ break }', { policy: 'strict', knownNames: ['cad'] })
     expect(r2.ok).toBe(true)
-    expect(r2.warnings.length).toBeGreaterThan(0)
+    expect(r2.warnings).toEqual([])
   })
 
   it('S-27: module depth/count limits (S6 constants exist)', () => {

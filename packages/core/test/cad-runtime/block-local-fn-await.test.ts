@@ -35,30 +35,30 @@ function makeNamespaces(): Namespaces {
   return { cad: createApiNamespaceWithEditorOps() }
 }
 
-/** 主形态：for-of 块体内调用前置声明的本机函数（赋值位）。 */
-const ACCUMULATE = [
+/** 主形态：顶层 if 块体内调用前置声明的本机函数（赋值位）。 */
+const BLOCK_CALL = [
   'let total = 0',
   'function add(a, b) {',
   '  return a + b',
   '}',
-  'for (const x of [1, 2, 3]) {',
-  '  total = add(total, x)',
+  'if (true) {',
+  '  total = add(total, 3)',
   '}',
 ].join('\n')
 
 describe('top-level blocks calling local functions (await injection)', () => {
-  it('vm: for-of body call awaits the local fn (value, not Promise)', async () => {
+  it('vm: if-block body call awaits the local fn (value, not Promise)', async () => {
     const ex = new DirectExecutor({ namespaces: makeNamespaces() })
-    const out = await ex.execute(ACCUMULATE)
+    const out = await ex.execute(BLOCK_CALL)
     expect(out.failedAt).toBeUndefined()
-    expect(ex.ctx.total).toBe(6)
+    expect(ex.ctx.total).toBe(3)
   })
 
   it('interpreter: same model, same value (backend parity)', async () => {
     const ex = new DirectExecutor({ namespaces: makeNamespaces(), execBackend: 'interpreter' })
-    const out = await ex.execute(ACCUMULATE)
+    const out = await ex.execute(BLOCK_CALL)
     expect(out.failedAt).toBeUndefined()
-    expect(ex.ctx.total).toBe(6)
+    expect(ex.ctx.total).toBe(3)
   })
 
   it('vm: explicitly awaited call in the block is deduplicated (no double await)', async () => {
@@ -68,12 +68,12 @@ describe('top-level blocks calling local functions (await injection)', () => {
       'function add(a, b) {',
       '  return a + b',
       '}',
-      'for (const x of [1, 2, 3]) {',
-      '  total = await add(total, x)',
+      'if (true) {',
+      '  total = await add(total, 3)',
       '}',
     ].join('\n'))
     expect(out.failedAt).toBeUndefined()
-    expect(ex.ctx.total).toBe(6)
+    expect(ex.ctx.total).toBe(3)
   })
 
   it('vm: nested local fn calls in argument position both await', async () => {
@@ -83,8 +83,8 @@ describe('top-level blocks calling local functions (await injection)', () => {
       'function dbl(v) {',
       '  return v * 2',
       '}',
-      'for (const x of [3]) {',
-      '  got = dbl(dbl(x))',
+      'if (true) {',
+      '  got = dbl(dbl(3))',
       '}',
     ].join('\n'))
     expect(out.failedAt).toBeUndefined()
@@ -98,8 +98,8 @@ describe('top-level blocks calling local functions (await injection)', () => {
       'function dbl(v) {',
       '  return v * 2',
       '}',
-      'for (const x of [3]) {',
-      '  got = dbl(dbl(x))',
+      'if (true) {',
+      '  got = dbl(dbl(3))',
       '}',
     ].join('\n'))
     expect(out.failedAt).toBeUndefined()
@@ -113,12 +113,12 @@ describe('top-level blocks calling local functions (await injection)', () => {
       'function mark(v) {',
       "  return v + '!'",
       '}',
-      "for (const w of ['a', 'b']) {",
-      '  log = log + mark(w)',
+      "if (true) {",
+      "  log = log + mark('a')",
       '}',
     ].join('\n'))
     expect(out.failedAt).toBeUndefined()
-    expect(ex.ctx.log).toBe('a!b!')
+    expect(ex.ctx.log).toBe('a!')
   })
 
   it('vm: string literals mentioning the fn call are not rewritten (F1 protected regions)', async () => {
@@ -129,7 +129,7 @@ describe('top-level blocks calling local functions (await injection)', () => {
       'function add(a, b) {',
       '  return a + b',
       '}',
-      'for (const x of [1]) {',
+      'if (true) {',
       "  note = 'add(1, 2)'",
       '  out = add(2, 3)',
       '}',
@@ -146,7 +146,7 @@ describe('top-level blocks calling local functions (await injection)', () => {
       'function add(a, b) {',
       '  return a + b',
       '}',
-      'for (const x of [1]) {',
+      'if (true) {',
       '  const add = (a, b) => a * b',
       '  out = add(3, 4)',
       '}',
@@ -162,7 +162,7 @@ describe('top-level blocks calling local functions (await injection)', () => {
       'function add(a, b) {',
       '  return a + b',
       '}',
-      'for (const x of [1]) {',
+      'if (true) {',
       '  out = [1].map((v) => add(v, 2))[0]',
       '}',
     ].join('\n'))
@@ -174,7 +174,7 @@ describe('top-level blocks calling local functions (await injection)', () => {
 
   it('check() agrees with execute on the main form (acceptance was already open)', () => {
     const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
-    const check = rt.check(ACCUMULATE)
+    const check = rt.check(BLOCK_CALL)
     expect(check.ok).toBe(true)
     expect(check.errors).toEqual([])
   })

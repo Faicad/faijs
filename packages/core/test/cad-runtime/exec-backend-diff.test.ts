@@ -170,7 +170,8 @@ describe('exec-backend differential: functions, blocks, control flow', () => {
     expect(r.interp.keys).toEqual(r.vm.keys)
   })
 
-  it('for loop + accumulate: identical ctx values', async () => {
+  it('banned control flow (for loop) → E_CONTROL_FLOW on both backends (2026-12-11 narrowing)', async () => {
+    // 语言面已删除循环；DirectExecutor 直用（不经 runtime 入口）时两后端同拒。
     const code = [
       'let total = 0',
       'for (let i = 0; i < 5; i++) {',
@@ -178,20 +179,22 @@ describe('exec-backend differential: functions, blocks, control flow', () => {
       '}',
       'let check = total',
     ].join('\n')
-    const r = await runBoth(code)
-    expect(r.vm.failedAt).toBeUndefined()
-    expect(r.interp.failedAt).toBeUndefined()
-    expect(r.interp.keys).toEqual(r.vm.keys)
+    for (const backend of ['vm', 'interp'] as const) {
+      const ex = new DirectExecutor({
+        namespaces: { cad: createApiNamespaceWithEditorOps() },
+        execBackend: backend,
+      })
+      await expect(ex.execute(code)).rejects.toThrow(/for loops are not allowed in faijs model code/)
+    }
   })
 
-  it('for-of over array: identical ctx values', async () => {
+  it('array literal + member read: identical ctx values', async () => {
+    // （2026-12-11 控制流收窄：原 for-of 累积用例随循环语法删除；interp 尚不支持
+    // 回调型数组方法——见 exec-backend-differential case 38 divergence——故此处
+    // 用两后端都支持的数组字面量 + length 读取钉 ctx 键一致性。）
     const code = [
       'const sizes = [4, 8, 16]',
-      'let acc = []',
-      'for (const s of sizes) {',
-      '  acc.push(s * 2)',
-      '}',
-      'let n = acc.length',
+      'let n = sizes.length',
     ].join('\n')
     const r = await runBoth(code)
     expect(r.vm.failedAt).toBeUndefined()
@@ -199,17 +202,13 @@ describe('exec-backend differential: functions, blocks, control flow', () => {
     expect(r.interp.keys).toEqual(r.vm.keys)
   })
 
-  it('if/else + while + break: identical ctx values', async () => {
+  it('if/else: identical ctx values', async () => {
     const code = [
       'let x = 10',
       'if (x > 5) {',
       '  x = x - 1',
       '} else {',
       '  x = x + 1',
-      '}',
-      'while (x > 0) {',
-      '  x = x - 2',
-      '  if (x === 4) { break }',
       '}',
       'let done = x',
     ].join('\n')

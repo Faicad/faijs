@@ -158,21 +158,21 @@ export interface TerminalShape {
 
 `.fai.js` 必须是 **JavaScript 的合法子集**——任意 JS 解析器（acorn）都能无错解析。加载流程：acorn 解析（语法闸门）→ 引擎把解析结果编译为模块 → JS VM 动态 import 执行；**不 eval 用户文本**（R-3）。
 
-**顶层禁止**：控制流（if／for／while／do／switch／try）、动态 `import()`、`eval`／`new Function`／`new`、`export`。越界一律报诊断码 `E_CONTROL_FLOW` / `E_SYNTAX` / `E_VALUE` / `E_REFERENCE` / `E_IMPORT` / `E_ARG`，由 `check()` 透传。
+**全位置禁止（2026-12-11 控制流收窄）**：`if`／`else` 之外的全部控制流——`for`／`for-in`／`for-of`／`while`／`do-while`／`switch`／`try`／`catch`／`finally`／`throw`／`labeled`／`break`／`continue`——在**每个 AST 位置**（顶层、函数体、comprehension/箭头体）一律拒绝，与 security policy 档位无关；另有动态 `import()`、`eval`／`new Function`／`new`、`export`。越界一律报诊断码 `E_CONTROL_FLOW` / `E_SYNTAX` / `E_VALUE` / `E_REFERENCE` / `E_IMPORT` / `E_ARG`，由 `check()` 透传。
 
-**允许**：顶层 `import`（第三方库，非控制流）、顶层函数定义、**函数体内的控制流**（if／for／while／switch／try／throw／break／continue／labeled，外加 `var`）、**本机函数调用**（callee 是脚本自身函数集的裸标识符，四种形式：赋值／重赋值／解构／副作用）、**位置实参为完整表达式**（字面量 `cad.box(10, 20, 30)`、成员访问 `cad.hem(p0.solid, …)`、多个对象实参原样保留——不覆盖不合并）、**运行时表达式**（参数值里的 `ExprIR`，由 JS 引擎求值而非折叠）、可静态折叠的表达式（二元／模板字符串／三元）、任意 callee 解构、成员方法链（`asm1.add_constraint({ … })`）。
+**允许**：顶层 `import`（第三方库，非控制流）、顶层函数定义、`if`／`else` 块（顶层与函数体均可）、数组生成走 comprehension（`map`／`filter`／`flatMap` 箭头）、**本机函数调用**（callee 是脚本自身函数集的裸标识符，四种形式：赋值／重赋值／解构／副作用）、**位置实参为完整表达式**（字面量 `cad.box(10, 20, 30)`、成员访问 `cad.hem(p0.solid, …)`、多个对象实参原样保留——不覆盖不合并）、**运行时表达式**（参数值里的 `ExprIR`，由 JS 引擎求值而非折叠）、可静态折叠的表达式（二元／模板字符串／三元）、任意 callee 解构、成员方法链（`asm1.add_constraint({ … })`）。
 
-**函数体不透明**：体内控制流合法，但 `eval`／`new`／动态 `import()`／`import`／`export`／`class`／`with` 依旧禁止，且体内不得调用另一个本机函数（v1）。本机调用按「位置 + 按名」ABI 绑定：位置实参映射前 `M` 个形参，末尾对象的键按名映射剩余形参（未知键或占用冲突 → `E_ARG`），未绑定形参为 `undefined`。编辑函数体经 `bodyHash` 内容键使所有调用者失效（§7.5）。
+**函数体不透明**：体内仅允许 `if`／`else`（2026-12-11 收窄——循环／switch／try／跳转语句全位置拒绝，函数体不可能死循环）；`eval`／`new`／动态 `import()`／`import`／`export`／`class`／`with` 依旧禁止，且体内不得调用另一个本机函数（v1）。本机调用按「位置 + 按名」ABI 绑定：位置实参映射前 `M` 个形参，末尾对象的键按名映射剩余形参（未知键或占用冲突 → `E_ARG`），未绑定形参为 `undefined`。编辑函数体经 `bodyHash` 内容键使所有调用者失效（§7.5）。
 
 平铺格式（UI 录制，一行一个操作）：
 
 ```js
 import * as mech from 'my-cad-lib'
 const size = 20
-function makeGear(count, pitch) {            // body may contain loops/branches
-  let parts = []
-  for (let i = 0; i < count; i++) parts.push(cad.box({ size: pitch }))
-  return cad.union(parts[0], parts[1])
+function makeGear(count, pitch) {              // body: if/else + flat statements (no loops)
+  let hub = cad.box({ size: pitch })
+  if (count > 8) return cad.union(hub, cad.box({ size: pitch }))
+  return hub
 }
 let part0 = cad.box({ size })
 let part3 = cad.drill(part0, { diameter: 5 })
@@ -322,7 +322,7 @@ export interface ExecuteOptions {
 
 公开执行入口**恰好三个**——`execute(code)` / `append(code, newIds)` / `update(code)`，全部接收代码文本；**不存在第四个入口，也没有 `ExecuteCodeOptions`**。`sceneCode` 携带跨 part 引用的整场景代码文本。
 
-**执行护栏**（`executionTimeoutMs`，可选、默认关）：覆盖 execute/append/update 全程（含每个本机函数重放）的整轮超时；超时抛 `ExecutionLimitError`（`E_EXEC_LIMIT`），保护 worker/UI 免于死循环。函数体内的同步 `while(true)` 是 JS 引擎单线程限制，本护栏无法打断——真正的防护在宿主层（worker terminate / AbortController）。
+**执行护栏**（`executionTimeoutMs`，可选、默认关）：覆盖 execute/append/update 全程（含每个本机函数重放）的整轮超时；超时抛 `ExecutionLimitError`（`E_EXEC_LIMIT`），保护 worker/UI 免于长时执行。循环语法已随 2026-12-11 控制流收窄删除，模型代码不再存在「进入后永不返回」的单元；护栏继续兜住超大平铺脚本与巨型表达式求值等资源型长跑。
 
 ### 7.5 增量执行语义
 
@@ -755,7 +755,7 @@ PS：从 IR 重打文本只用于调试，不属于任何契约。
 
 ### 13.5 兼容性
 
-- 顶层禁止控制流（语言约束），保证终端判定等静态规则不被 AI 代码破坏；**控制流允许出现在函数体内**（v1，§5）。
+- 除 `if`／`else` 外的控制流全位置禁止（2026-12-11 收窄，语言约束），保证终端判定等静态规则不被 AI 代码破坏，函数体也不可能死循环（§5）。
 - 本机函数调用（裸标识符 callee）与运行时表达式（参数里的 `ExprIR`）是新的顶层能力；不含函数的既有脚本解析不变（零回归），参数/字面量表达式依旧按原样折叠。
 - 本机函数调用与其它语句一样是 DAG 节点：`positional` / `args` / `outputs` 参与 `consumes()` 与终端判定，只有函数体不透明。
 - 函数体是嵌入编译产物的用户源码——对「用户文本不进 VM」（R-3）的已记录例外，边界是 acorn 闸门 + 白名单（见 `docs/language-design.md`）。

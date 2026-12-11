@@ -62,15 +62,16 @@ describe('constraint 5: one statement per line (no silent drop)', () => {
     expect(ex.listCtxKeys().sort()).toEqual(['a', 'b', 'c'])
   })
 
-  it('for-loop header semicolons → no error (not statement separators)', async () => {
+  it('for-loop header semicolons → E_CONTROL_FLOW（2026-12-11 控制流收窄：循环先于分号歧义被拒）', async () => {
+    // 语义钉住两层：① for 头部分号不再被当作多语句分隔符（收窄前该用例钉的就是
+    // 这一点）；② 循环本身现在被语言面拒绝——错误来自禁用构造扫描而非语句计数。
     const ex = makeExecutor()
-    const out = await ex.execute([
+    await expect(ex.execute([
       'let total = 0',
       'for (let i = 0; i < 5; i++) {',
       '  total = total + i',
       '}',
-    ].join('\n'))
-    expect(out.failedAt).toBeUndefined()
+    ].join('\n'))).rejects.toThrow(/for loops are not allowed in faijs model code/)
   })
 
   it('op call + plain JS on one line → ParseError', async () => {

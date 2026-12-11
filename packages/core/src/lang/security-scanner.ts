@@ -75,7 +75,7 @@ export interface SecurityScanResult {
   ok: boolean
   /** 命中即拒的条目；非空 → 调用方拒绝 */
   violations: SecurityViolation[]
-  /** 只告警不拒（目前只有 S5 无界循环） */
+  /** 只告警不拒（2026-12-11 控制流收窄后恒为空——S5 无界循环告警已随循环语法删除；字段保留为 API 兼容） */
   warnings: SecurityViolation[]
 }
 
@@ -560,15 +560,6 @@ export function scanAst(ast: Program, opts: SecurityScanOptions): SecurityScanRe
         }
         if (node.test) walkNode(node.test, forScope, depth + 1)
         if (node.update) walkNode(node.update, forScope, depth + 1)
-        // S5: 无界循环告警
-        if (node.test === null || node.test === undefined) {
-          warnings.push({
-            ruleId: 'SEC_LIMIT',
-            lineNo: lineOf(node),
-            name: 'for(;;)',
-            message: 'unbounded for loop (no test condition) — may hang',
-          })
-        }
         if (node.body) walkNode(node.body, forScope, depth + 1)
         return
       }
@@ -591,29 +582,12 @@ export function scanAst(ast: Program, opts: SecurityScanOptions): SecurityScanRe
 
       case 'WhileStatement':
         walkNode(node.test, scope, depth + 1)
-        // S5: while(true) 告警
-        if (node.test?.type === 'Literal' && node.test.value === true) {
-          warnings.push({
-            ruleId: 'SEC_LIMIT',
-            lineNo: lineOf(node),
-            name: 'while(true)',
-            message: 'unbounded while(true) loop — may hang',
-          })
-        }
         if (node.body) walkNode(node.body, scope, depth + 1)
         return
 
       case 'DoWhileStatement':
         if (node.body) walkNode(node.body, scope, depth + 1)
         walkNode(node.test, scope, depth + 1)
-        if (node.test?.type === 'Literal' && node.test.value === true) {
-          warnings.push({
-            ruleId: 'SEC_LIMIT',
-            lineNo: lineOf(node),
-            name: 'do...while(true)',
-            message: 'unbounded do...while(true) loop — may hang',
-          })
-        }
         return
 
       case 'SwitchStatement': {
