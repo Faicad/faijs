@@ -609,7 +609,7 @@ const REFS_REQUIRED: Partial<Record<number, number>> = {
  * @param _geoms - unused; kept for signature symmetry with the projection pipeline.
  * @returns canonical constraints plus the unmapped ledger.
  */
-export function fromFreeCadConstraints(cons: FcstdSketchCon[], _geoms: SketchGeom[]): FromFreeCadConstraints {
+export function fromFreeCadConstraints(cons: FcstdSketchCon[], _geoms: SketchGeom[] | FcstdSketchGeom[]): FromFreeCadConstraints {
   const ref = (r: FcstdGeoRef): Ref => {
     const at = atFromFreeCad(r.pos)
     return (at === undefined ? { index: r.geoId } : { index: r.geoId, at }) as Ref
