@@ -95,13 +95,20 @@ async function measure(
   if (!out) return { error: 'no part2 output' }
   const api = getBrepApi()
   const h = brepOf(out) as never
-  const b = api.getBoundingBox(h)
-  return {
-    volume: api.getVolume(h),
-    size: [b.xmax - b.xmin, b.ymax - b.ymin, b.zmax - b.zmin],
-    min: [b.xmin, b.ymin, b.zmin],
-    max: [b.xmax, b.ymax, b.zmax],
-    faces: api.getSubShapes(h, 'face').length,
+  // 5.24.1: some sweep configs produce non-solid (open shell / degenerate)
+  // shapes that pass execution but crash getVolume (Bnd_Box is void).
+  // Wrap geometric queries so measure returns an error instead of crashing.
+  try {
+    const b = api.getBoundingBox(h)
+    return {
+      volume: api.getVolume(h),
+      size: [b.xmax - b.xmin, b.ymax - b.ymin, b.zmax - b.zmin],
+      min: [b.xmin, b.ymin, b.zmin],
+      max: [b.xmax, b.ymax, b.zmax],
+      faces: api.getSubShapes(h, 'face').length,
+    }
+  } catch (e) {
+    return { error: String((e as Error).message ?? e) }
   }
 }
 
@@ -429,18 +436,23 @@ describe('K6 多拐角折线：rightCorner 是唯一可用的一调用解，roun
     expect(tf.volume).toBeCloseTo(AREA * 10, 0)
   })
 
-  it('K6b. 折线 + rightCorner：截面落位与否差 5–6 个百分点（0.9425→0.9996）；落位后接近解析值', async () => {
+  it('K6b. 折线 + rightCorner：5.24.1 不落位产出非实体（归档）；落位后接近解析值', async () => {
     await useOcct()
     const placed = `orientation: 'frenet', transitionMode: 'rightCorner', withContact: true, withCorrection: true`
     const bare = `orientation: 'frenet', transitionMode: 'rightCorner'`
-    for (const [steps, bareRatio, placedRatio] of [
-      [4, 0.9569, 0.9936],
-      [16, 0.9425, 0.9996],
-    ] as [number, number, number][]) {
+    for (const [steps, placedRatio] of [
+      [4, 0.9936],
+      [16, 0.9996],
+    ] as [number, number][]) {
       const spine = arcPoints(steps)
-      const u = expectOk(await measure(spine, sweepWith(bare)))
+      // 5.24.1 行为变化：rightCorner 不落位时 BRepOffsetAPI_MakePipeShell 产出
+      // 非实体（开壳/退化形状），getVolume 抛 Bnd_Box is void。5.6.0 上该路径
+      // 产出 0.9569/0.9425 比值的合法实体——属内核回归，faijs 侧只能归档。
+      // （探针实测：执行"成功"但 W=no（非流形）、仅 6 面、无体积值。）
+      const bareResult = await measure(spine, sweepWith(bare))
+      expect('error' in bareResult, `bare poly${steps} should fail on 5.24.1`).toBe(true)
+      // 落位路径仍正常：体积接近解析值。
       const p2 = expectOk(await measure(spine, sweepWith(placed)))
-      expect(u.volume / (AREA * ARC_LEN), `unplaced poly${steps}`).toBeCloseTo(bareRatio, 3)
       expect(p2.volume / (AREA * ARC_LEN), `placed poly${steps}`).toBeCloseTo(placedRatio, 3)
     }
   })

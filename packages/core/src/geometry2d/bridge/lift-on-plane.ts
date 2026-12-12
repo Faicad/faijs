@@ -33,6 +33,7 @@ export type PlaneWireKernel = Pick<
   | 'curveSplit'
   | 'curveParameters'
   | 'makeWire'
+  | 'rotate'
 >
 
 /**
@@ -83,10 +84,20 @@ export function liftCurve2dToPlane(kernel: PlaneWireKernel, plane: Plane, c: Cur
     case 'ellipse': {
       // Phase 3 (G1-7): build a real ellipse edge. The 2D ellipse carries
       // major/minor radii and the xDirAngle (major-axis rotation). The kernel
-      // makeEllipseEdge builds a full ellipse on (center, normal, major, minor).
+      // makeEllipseEdge builds a full ellipse on (center, normal, major, minor)
+      // with XDirection chosen by the kernel (for +Z normal it defaults to +X).
+      // The xDirAngle (angleXU) rotates the major axis away from +X, so after
+      // building we must rotate the edge by angleXU around (center, normal).
       const center = liftPointToPlane(plane, c.cx, c.cy)
       const normal = c.sense ? plane.zDir : { x: -plane.zDir.x, y: -plane.zDir.y, z: -plane.zDir.z }
-      return [kernel.makeEllipseEdge(center, normal, c.majorRadius, c.minorRadius)]
+      const edge = kernel.makeEllipseEdge(center, normal, c.majorRadius, c.minorRadius)
+      // Ellipse2d.xDirAngle is the major-axis rotation in radians (from +X).
+      // OCCT's makeEllipseEdge places major along the kernel's default XDirection
+      // (+X for +Z normal), so we rotate the edge by xDirAngle to align.
+      if (Math.abs(c.xDirAngle) > 1e-12) {
+        return [kernel.rotate(edge, { point: center, direction: normal }, c.xDirAngle)]
+      }
+      return [edge]
     }
     case 'trimmed': {
       if (c.basis.kind2d === 'circle') return [kernel.makeArcEdge(on(c, 0), on(c, 0.5), on(c, 1))]

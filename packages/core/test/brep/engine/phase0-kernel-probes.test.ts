@@ -23,7 +23,8 @@
  * 拼出来的巧合。
  *
  * ⚠️ 与 `evolution-bindings.test.ts` 的分工：那里断言 12 个历史变体**存在且行为正确**；
- * 这里断言历史族**只有这 12 个**（负向完整性）。
+ * 这里断言历史族**只有这 21 个**（负向完整性）。`evolution-bindings` 断言的是
+ * Phase 0.1 已绑定的 12 个子集（存在性 + 行为），不随 5.24.1 扩容而改变。
  *
  * ## 二、第 7 项：实测结果**与计划原文不符**，而且原文的靶子根本不存在
  *
@@ -99,13 +100,23 @@ beforeAll(async () => {
   kernel = getKernel()
 }, 120000)
 
-/** occt-wasm@5.6.0 暴露的全部 `*WithHistory`（dist/index.d.ts:458-472）。 */
+/**
+ * occt-wasm@5.24.1 暴露的全部 `*WithHistory`（runtime 枚举 own+inherited 属性名，共 21 个）。
+ *
+ * 5.6.0→5.24.1 新增 9 个：extrude / revolve / pipe / sweep / loft / draft /
+ * transform / unifySameDomain / chamferDistAngle。这些 op 有了权威历史 ⇒
+ * naming 归账架构可从「几何归账」升级到「权威历史」（独立特性，不在本计划范围）。
+ *
+ * healing 家族（heal / simplify / fix / sew / repair）仍为空 ⇒ 分支 B 维持。
+ */
 const ALL_WITH_HISTORY = [
+  // 原绑定的 5 个（5.6.0 已有）
   'fuseWithHistory',
   'cutWithHistory',
   'intersectWithHistory',
   'filletWithHistory',
   'chamferWithHistory',
+  // 5.6.0 已有的刚体变换 / 直接编辑
   'translateWithHistory',
   'rotateWithHistory',
   'mirrorWithHistory',
@@ -113,6 +124,16 @@ const ALL_WITH_HISTORY = [
   'shellWithHistory',
   'offsetWithHistory',
   'thickenWithHistory',
+  // 5.24.1 新增的 9 个
+  'extrudeWithHistory',
+  'revolveWithHistory',
+  'pipeWithHistory',
+  'sweepWithHistory',
+  'loftWithHistory',
+  'draftWithHistory',
+  'transformWithHistory',
+  'unifySameDomainWithHistory',
+  'chamferDistAngleWithHistory',
 ] as const
 
 /** healing 家族的名字判据（**作用在剥掉 `WithHistory` 后的词干上**，见文件头注 GOTCHA）。 */
@@ -211,11 +232,11 @@ function cutThroughHole(): {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('§7 第 1 项：heal 家族是否有内核历史（分支 B：无）', () => {
-  it('内核历史族恰为 12 个，且无一属 healing（heal / simplify / fix / sew / repair）', () => {
+  it('内核历史族恰为 21 个，且无一属 healing（heal / simplify / fix / sew / repair）', () => {
     const names = allPropertyNames(kernel)
     const historyFamily = names.filter((n) => n.endsWith('WithHistory')).sort()
 
-    // 负向完整性：族里只有这 12 个（内核多出成员 ⇒ 本断言变红 ⇒ 重评第 1 项分支）
+    // 负向完整性：族里只有这 21 个（内核多出成员 ⇒ 本断言变红 ⇒ 重评第 1 项分支）
     expect(historyFamily).toEqual([...ALL_WITH_HISTORY].sort())
 
     // 待测事实：历史族里没有 healing 家族的成员

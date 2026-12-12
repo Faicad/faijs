@@ -8,33 +8,29 @@
  * 修复：project.ts ellipse 投影处 rx<ry 时交换半径并把长轴方向 +π/2（gp_Elips/GCS
  * 语义 major≥minor）。E2（rx=20/ry=10）修复前本来就正常，作为对照钉住。
  *
+ * 注：原 brepkit 复现路径随「brepkit 不再支持新特性」退役，回归意图改由 OCCT
+ * 主链承载（2026-12-12）。几何断言（含 45°/30° 旋转包络）原样保留。
+ *
  * 运行：npx vitest run packages/core/test/brep/ellipse-extrude-regression.test.ts
  */
-
-// ── brepkit stdout 噪声过滤 ──
-const occtOrigLog = console.log
-console.log = (...args: unknown[]) => {
-  const msg = args.map(String).join(' ')
-  if (msg.trim() === '') return
-  occtOrigLog(...args)
-}
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createRuntime } from '../../src/index'
 import { asPartName } from '../../src/identity'
 import { createNodePorts } from '../../src/node'
 import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
+import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { configureBackends, CONTRACT_VERSION } from '../../src/runtime-state'
-import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
 
 beforeAll(async () => {
+  await initOcctWasm()
   __resetEngineRegistriesForTests()
-  await registerBrepkitBrepEngine()
+  await registerOcctBrepEngine()
   const brep = await getActiveBrepEngine()
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'auto', brepEngineId: 'brepkit' },
+    config: { mode: 'auto', brepEngineId: 'occt' },
     kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,
@@ -44,7 +40,7 @@ beforeAll(async () => {
 }, 120000)
 
 afterAll(() => {
-  disposeBrepkit()
+  __resetEngineRegistriesForTests()
 })
 
 const ELLIPSE_SCENE = (rx: number, ry: number, angleDeg = 0): string => `let sk0 = cad.createSketch({ shapes:[{kind:'ellipse', cx:0, cy:0, rx:${rx} * MM, ry:${ry} * MM, angle:${angleDeg} * DEGREE}], constraints:[], plane:'XY' })

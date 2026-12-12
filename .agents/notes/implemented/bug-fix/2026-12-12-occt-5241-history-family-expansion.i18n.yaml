@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   npm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-12-occt-5241-history-family-expansion.md
+2026-12-12-occt-5241-history-family-expansion.md: 5f9e89da0ee7d076508302c3108624bc022ba6f6
+2026-12-12-occt-5241-history-family-expansion.zh.md: 232db0bea9f96f4941db048101cb442d94b6a442

@@ -383,7 +383,7 @@ describe('cad.exportStep / cad.export3mf — 脚本面 step / 3mf 出口（§2.6
     'let part1 = cad.box(10, 10, 10)',
     // 颜色取**非预定义色**：OCCT 对精确原色会写 DRAUGHTING_PRE_DEFINED_COLOUR('red')，
     // 任意色才写 COLOUR_RGB——两者都是合法 XCAF 形态，这里用任意色以便逐值核对
-    // （sRGB → linear 存储 → 写出时线性→sRGB）。
+    // （5.24.1 起 XCAF 不再做 linear↔sRGB 转换，COLOUR_RGB 直接是 sRGB 原值）。
     "let asm1 = cad.assembly({ name: 'A', members: [part0, part1], memberNames: ['base', 'cap'], memberColors: { base: [0.2, 0.4, 0.6], cap: [0.1, 0.3, 0.5] } })",
   ].join('\n') + '\n'
 

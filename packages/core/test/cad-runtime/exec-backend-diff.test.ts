@@ -47,15 +47,16 @@ async function runBoth(code: string): Promise<{
     vm: { fp: [], keys: [] },
     interp: { fp: [], keys: [] },
   }
-  for (const backend of ['vm', 'interp'] as const) {
+  for (const backend of ['vm', 'interpreter'] as const) {
+    const key: 'vm' | 'interp' = backend === 'vm' ? 'vm' : 'interp'
     const ex = new DirectExecutor({
       namespaces: { cad: createApiNamespaceWithEditorOps() },
-      execBackend: backend === 'vm' ? 'vm' : 'interpreter',
+      execBackend: backend,
     })
     const res = await ex.execute(code)
-    out[backend].failedAt = res.failedAt
-    out[backend].keys = [...ex.listCtxKeys()].sort()
-    out[backend].fp = fingerprint(ex.ctx)
+    out[key].failedAt = res.failedAt
+    out[key].keys = [...ex.listCtxKeys()].sort()
+    out[key].fp = fingerprint(ex.ctx)
   }
   return out
 }
@@ -179,7 +180,7 @@ describe('exec-backend differential: functions, blocks, control flow', () => {
       '}',
       'let check = total',
     ].join('\n')
-    for (const backend of ['vm', 'interp'] as const) {
+    for (const backend of ['vm', 'interpreter'] as const) {
       const ex = new DirectExecutor({
         namespaces: { cad: createApiNamespaceWithEditorOps() },
         execBackend: backend,
@@ -558,7 +559,7 @@ describe('exec-backend differential: constraint 1 — function body reads top-le
     expect(r.interp.fp).toEqual(r.vm.fp)
     expect(r.vm.fp.length).toBe(2)
     // 直接钉住顶层值不被函数体写入污染
-    for (const backend of ['vm', 'interp'] as const) {
+    for (const backend of ['vm', 'interpreter'] as const) {
       const ex = new DirectExecutor({
         namespaces: { cad: createApiNamespaceWithEditorOps() },
         execBackend: backend === 'vm' ? 'vm' : 'interpreter',

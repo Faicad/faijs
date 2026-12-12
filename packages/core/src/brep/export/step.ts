@@ -33,7 +33,7 @@ export interface StepExportEntry {
   mesh?: { positions: Float32Array; indices: Uint32Array }
   /** 实体名称（写入 label name，导出为 PRODUCT 名称）。 */
   name?: string
-  /** RGB 0..1 颜色（sRGB 编码，如宿主材质 base color）。写入前转 linear。 */
+  /** RGB 0..1 颜色（sRGB 编码，如宿主材质 base color）。5.24.1 起直接写入 XCAF，不做 sRGB→linear 转换。 */
   color?: [number, number, number]
   /**
    * 不透明度 0（全透明）–1（不透明）。<1 时在 STEP DATA 段注入
@@ -72,20 +72,6 @@ export interface StepExportEntry {
    * 直接子节点写 XCAF component location；更深层的叶子烘进几何。
    */
   transform?: NodeTransform
-}
-
-/**
- * sRGB → linear 转换。
- *
- * OCCT XCAF 内部按 linear RGB 存储颜色，STEP writer（xcafExportSTEP）
- * 导出时做 linear→sRGB 编码写 COLOUR_RGB。为了让"宿主传入的 sRGB 颜色 ==
- * STEP 文件中的 COLOUR_RGB == 回读颜色"，写入前必须先转 linear。
- *
- * @param c sRGB 编码值（0..1）
- * @returns linear 值（0..1）
- */
-function srgbToLinear(c: number): number {
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
 }
 
 /**
@@ -243,8 +229,9 @@ function writeAssemblyContainer(
     ownedHandles.push(placed)
     return placed
   }
+  // 5.24.1 起 XCAF 不再做 linear↔sRGB 转换：直接传 sRGB 原值。
   const linear = (c: [number, number, number] | undefined): [number, number, number] | undefined =>
-    c ? [srgbToLinear(c[0]), srgbToLinear(c[1]), srgbToLinear(c[2])] : undefined
+    c ? [c[0], c[1], c[2]] : undefined
 
   const leaves: Array<{ entry: StepExportEntry; world: number[] | null; nested: boolean }> = []
   collectAssemblyLeaves(entry.children ?? [], null, leaves)
@@ -376,10 +363,9 @@ export function exportStepFromSolids(
         const name = subs.length > 1
           ? `${entry.name ?? 'part'} [${si + 1}]`
           : entry.name
-        // sRGB → linear：XCAF 按 linear 存储，STEP writer 输出时线性→sRGB，
-        // 转换后 STEP 文件里的 COLOUR_RGB 才是宿主传入的原始 sRGB 值。
+        // 5.24.1 起 XCAF 不再做 linear↔sRGB 转换：COLOUR_RGB 直接写 sRGB 原值。
         const color: [number, number, number] | undefined = entry.color
-          ? [srgbToLinear(entry.color[0]), srgbToLinear(entry.color[1]), srgbToLinear(entry.color[2])]
+          ? [entry.color[0], entry.color[1], entry.color[2]]
           : undefined
         // 平台面（D3）：XCAF label 写入是 occt-only。BrepHandle ↔ ShapeHandle
         // 运行时同构，品牌转换只发生在平台边界。

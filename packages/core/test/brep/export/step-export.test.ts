@@ -500,7 +500,7 @@ describe('exportStepFromSolids — 装配层级（步骤 7 / P3）', () => {
     }
   })
 
-  it('组件颜色经 sRGB→linear 写入并往返保真', async () => {
+  it('组件颜色经 sRGB 原值写入并往返保真（5.24.1 起 XCAF 不再做 linear↔sRGB 转换）', async () => {
     const a = makeBox(0, 0, 0)
     const b = makeBox(0, 0, 0)
     try {

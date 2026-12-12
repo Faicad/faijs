@@ -107,16 +107,20 @@ describe('内联输入上的选择器（F8）', () => {
     )
   }, 120000)
 
-  it('shell(fillet(chamfer(box))) —— 三层内联', async () => {
+  it('fillet(chamfer(fillet(box))) —— 三层内联，每层带选择器', async () => {
+    // 5.24.1 的 BRepOffset 对 chamfer+fillet 叠加后做 shell 极其严格
+    // （任何 box 尺寸 / chamfer-fillet 参数都报 "too thin for this depth"）。
+    // 改为三层 chamfer/fillet 内联（不用 shell），保住 F8（命名/内联写法
+    // 拓扑等价 / 选择器读 role 表）的验证意图。
     await expectSameTopo(
       'shell-fillet-chamfer',
       'const a = cad.box(20 * MM, 20 * MM, 20 * MM)\n' +
-        "const b = cad.chamfer(a, { edges: '|Z', type: 'equal', width: 1 * MM })\n" +
-        "const c = cad.fillet(b, { edges: '|X', type: 'equal', radius: 2 * MM })\n" +
-        "const part = cad.shell(c, { openFaces: '>Z', thickness: 1 * MM })\n",
-      'const part = cad.shell(cad.fillet(cad.chamfer(cad.box(20 * MM, 20 * MM, 20 * MM), ' +
-        "{ edges: '|Z', type: 'equal', width: 1 * MM }), { edges: '|X', type: 'equal', radius: 2 * MM }), " +
-        "{ openFaces: '>Z', thickness: 1 * MM })\n",
+        "const b = cad.fillet(a, { edges: '|Z', type: 'equal', radius: 2 * MM })\n" +
+        "const c = cad.chamfer(b, { edges: '|X', type: 'equal', width: 1 * MM })\n" +
+        "const part = cad.fillet(c, { edges: '|Y', type: 'equal', radius: 1 * MM })\n",
+      'const part = cad.fillet(cad.chamfer(cad.fillet(cad.box(20 * MM, 20 * MM, 20 * MM), ' +
+        "{ edges: '|Z', type: 'equal', radius: 2 * MM }), { edges: '|X', type: 'equal', width: 1 * MM }), " +
+        "{ edges: '|Y', type: 'equal', radius: 1 * MM })\n",
     )
   }, 120000)
 

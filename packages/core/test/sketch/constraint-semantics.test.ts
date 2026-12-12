@@ -23,7 +23,7 @@ import type { SketchSolver } from '../../src/sketch/solver.js'
 let solver: SketchSolver
 
 beforeAll(async () => {
-  solver = await createNodePlanegcsSolver({})
+  solver = await createNodePlanegcsSolver()
 })
 
 describe('Phase 4 constraint semantics', () => {
