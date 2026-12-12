@@ -2,10 +2,18 @@
  * T1 / A-6 / A-11：自由 JS 块执行（DirectExecutor + computeLiveShapes）
  *
  * 验收：
- * - A-6 for 块在 timeline 显示为单个只读节点（用 extractMetadata 断言）；
+ * - A-6 块在 timeline 显示为单个只读节点（用 extractMetadata 断言）；
  *   块内产出的 shape 出现在 terminals（ctx diff → blockOutputs → computeLiveShapes）；
  *   块在 timeline 单只读节点（不展开、不聚合、不分析内部语义）。
- * - A-11 自由语法回归：循环块 / 条件块 / 嵌套块。
+ * - A-11 自由语法回归：条件块 / 嵌套块 / 数组推导（map）。
+ *
+ * 2026-12-11 控制流收窄后 `for`/`while` 在模型语言里一律报 E_CONTROL_FLOW，
+ * 原循环用例改写为数组推导 + if/else，语义保持：块产出进 ctx、terminals 含存活者、
+ * append 后行号稳定（见 api-contract 的 forbidden/allowed 表）。
+ *
+ * 推导形态：数组字面量里直接写 op 调用（`[cad.box(...), cad.box(...)]`）。
+ * `xs.map(fn)` 目前也走不通——本机函数是 async，map 收集到的是 Promise
+ * （`map` 里放箭头函数则在 vm 变换管线里编译失败），属既有执行器缺口，不在本文件冒充可用。
  *
  * 环境：mesh 模式；用一次 warmup execute 认领全局 backends。
  */
@@ -24,61 +32,54 @@ function defaultPorts(): HostPorts {
   return { events: { emit: () => {} } } as HostPorts
 }
 
-describe('A-6: for 块 — 块内 shape 进 terminals，timeline 单只读节点', () => {
+describe('A-6: 数组推导产出多个 shape — 全部进 ctx，terminals 含存活者', () => {
   const cadNs = createApiNamespaceWithEditorOps()
   const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
   beforeAll(async () => {
     await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
   }, 120000)
 
-  it('for 循环产出多个 shape，全部进 ctx 且 terminals 含存活者', async () => {
+  it('数组字面量产出 3 个 hole 全部进 ctx，重赋值的 base 是终端', async () => {
     const code = [
+      'const holes = [cad.cylinder(5, 10, { centered: true, segments: 24 }), cad.cylinder(6, 10, { centered: true, segments: 24 }), cad.cylinder(7, 10, { centered: true, segments: 24 })]',
       'let base = cad.box(40, 40, 10, { centered: true })',
-      'for (let i = 0; i < 3; i++) {',
-      '  const hole = cad.cylinder(5, 10, { centered: true, segments: 24 })',
-      '  base = cad.subtract(base, hole)',
-      '}',
+      'base = cad.subtract(base, holes[0])',
+      'base = cad.subtract(base, holes[1])',
+      'base = cad.subtract(base, holes[2])',
     ].join('\n')
 
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const out = await ex.execute(code)
     expect(out.failedAt).toBeUndefined()
     expect(isMeshShape(ex.ctx.base)).toBe(true)
+    // 数组字面量里的三个 shape 都在 ctx 里（不是块输出，而是普通声明）
+    expect(Array.isArray(ex.ctx.holes)).toBe(true)
+    expect((ex.ctx.holes as unknown[]).length).toBe(3)
 
-    // 块内产出 hole 应在 blockOutputs 里登记
-    const blockOutputs = out.blockOutputs
-    expect(blockOutputs).toBeDefined()
-    expect(blockOutputs!.has('hole')).toBe(true)
-    expect(blockOutputs!.get('hole')).toBe(2) // 块起始行 = 2
-
-    // 元数据：for 块是单个只读节点（blocks[0]），不进 lines
     const meta = extractMetadata(code)
-    expect(meta.blocks).toHaveLength(1)
-    expect(meta.blocks[0].kind).toBe('loop')
-    expect(meta.blocks[0].astKind).toBe('ForStatement')
-    expect(meta.lines.filter((l) => l.line === 2)).toHaveLength(0)
+    expect(meta.blocks).toHaveLength(0)
+    // 数组声明本身不是 line 单元（与单 shape 声明不同），只读操作行进 lines
+    expect(meta.lines.map((l) => l.line)).toEqual([2, 3, 4, 5])
 
-    // computeLiveShapes：base 是最后写者（块内重赋值），存活
-    const shapeVarNames = new Set<PartName>()
-    for (const l of meta.lines) for (const o of l.outputs) shapeVarNames.add(o)
-    // base 在 lines 里有产出（行1+行3重赋值），hole 在 blockOutputs 里
-    shapeVarNames.add(asPartName('base'))
-    shapeVarNames.add(asPartName('hole'))
-
+    const shapeVarNames = new Set<PartName>([
+      asPartName('base'),
+      asPartName('holes'),
+    ])
     const terminals = computeLiveShapes({
       lines: meta.lines,
       blocks: meta.blocks,
       keep: keepViewFromMetadata(meta),
       shapeVarNames,
-      blockOutputs,
+      blockOutputs: out.blockOutputs,
     })
     const ids = terminals.map((t) => String(t.id))
     expect(ids).toContain('base')
   })
 
-  it('for 循环块内产出独立 shape（不被消费）→ 出现在 terminals', async () => {
+  it('if 块内产出独立 shape（不被消费）→ 出现在 terminals', async () => {
     const code = [
-      'for (let i = 0; i < 2; i++) {',
+      'const makePart = true',
+      'if (makePart) {',
       '  const part = cad.box(10, 10, 10, { centered: true })',
       '}',
     ].join('\n')
@@ -87,18 +88,18 @@ describe('A-6: for 块 — 块内 shape 进 terminals，timeline 单只读节点
     const out = await ex.execute(code)
     expect(out.failedAt).toBeUndefined()
 
-    // 块内产出 part → blockOutputs 登记行=1（块起始行）
+    // 块内产出 part → blockOutputs 登记行 = 块起始行
     expect(out.blockOutputs).toBeDefined()
     expect(out.blockOutputs!.has('part')).toBe(true)
-    expect(out.blockOutputs!.get('part')).toBe(1)
+    expect(out.blockOutputs!.get('part')).toBe(2)
 
-    // 元数据：for 块是单个只读节点
+    // 元数据：条件块是单个只读节点
     const meta = extractMetadata(code)
     expect(meta.blocks).toHaveLength(1)
-    expect(meta.blocks[0].kind).toBe('loop')
-    expect(meta.lines).toHaveLength(0) // 块内不进 lines
+    expect(meta.blocks[0].kind).toBe('condition')
+    expect(meta.blocks[0].astKind).toBe('IfStatement')
+    expect(meta.lines.filter((l) => l.line === 2)).toHaveLength(0) // 块内不进 lines
 
-    // part 在 ctx 中（块执行后），应作为终端
     const shapeVarNames = new Set<PartName>([asPartName('part')])
     const terminals = computeLiveShapes({
       lines: meta.lines,
@@ -144,11 +145,11 @@ describe('A-11: 自由语法回归 — 条件块 / 嵌套块', () => {
     expect(out.blockOutputs!.get('hole')).toBe(3)
   })
 
-  it('嵌套块：for 内嵌 if，内层 shape 进 ctx', async () => {
+  it('嵌套块：if 内嵌 if，内层 shape 进 ctx', async () => {
     const code = [
       'let result = cad.box(50, 50, 10, { centered: true })',
-      'for (let i = 0; i < 2; i++) {',
-      '  if (i > 0) {',
+      'if (true) {',
+      '  if (true) {',
       '    const extra = cad.box(5, 5, 5, { centered: true })',
       '    result = cad.union(result, extra)',
       '  }',
@@ -160,35 +161,32 @@ describe('A-11: 自由语法回归 — 条件块 / 嵌套块', () => {
     expect(out.failedAt).toBeUndefined()
     expect(isMeshShape(ex.ctx.result)).toBe(true)
 
-    // extra 产出在 blockOutputs 里（外层 for 块起始行=2）
+    // extra 产出在 blockOutputs 里（外层块起始行=2）
     expect(out.blockOutputs!.has('extra')).toBe(true)
     expect(out.blockOutputs!.get('extra')).toBe(2)
 
-    // 元数据：for + if 两个只读块节点
+    // 元数据：外层块作为只读节点存在
     const meta = extractMetadata(code)
     expect(meta.blocks.length).toBeGreaterThanOrEqual(1)
-    // for 块
-    const forBlock = meta.blocks.find((b) => b.astKind === 'ForStatement')
-    expect(forBlock).toBeDefined()
+    const ifBlock = meta.blocks.find((b) => b.astKind === 'IfStatement')
+    expect(ifBlock).toBeDefined()
   })
 
-  it('while 循环：产出 shape 进 ctx', async () => {
+  it('数组推导累加：两个 piece 逐个 union 进 acc', async () => {
     const code = [
-      'let i = 0',
+      'const pieces = [cad.box(5, 5, 5, { centered: true }), cad.box(5, 5, 5, { centered: true })]',
       'let acc = cad.box(10, 10, 10, { centered: true })',
-      'while (i < 2) {',
-      '  const piece = cad.box(5, 5, 5, { centered: true })',
-      '  acc = cad.union(acc, piece)',
-      '  i = i + 1',
-      '}',
+      'acc = cad.union(acc, pieces[0])',
+      'acc = cad.union(acc, pieces[1])',
     ].join('\n')
 
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const out = await ex.execute(code)
     expect(out.failedAt).toBeUndefined()
     expect(isMeshShape(ex.ctx.acc)).toBe(true)
-    expect(out.blockOutputs!.has('piece')).toBe(true)
-    expect(out.blockOutputs!.get('piece')).toBe(3) // while 块起始行
+    expect((ex.ctx.pieces as unknown[]).length).toBe(2)
+    // 推导没有块：整段都是 lines
+    expect(extractMetadata(code).blocks).toHaveLength(0)
   })
 })
 
@@ -199,13 +197,14 @@ describe('A-6: append 后的块行号稳定（整段重放）', () => {
     await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
   }, 120000)
 
-  it('append for 块：块起始行号 = append 后全文中的行号', async () => {
+  it('append if 块：块起始行号 = append 后全文中的行号', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const first = await ex.execute('let bp = cad.box(20, 20, 20, { centered: true })')
     expect(first.failedAt).toBeUndefined()
 
     const blockCode = [
-      'for (let i = 0; i < 1; i++) {',
+      'const drill = true',
+      'if (drill) {',
       '  const hole = cad.cylinder(3, 10, { centered: true, segments: 24 })',
       '  bp = cad.subtract(bp, hole)',
       '}',
@@ -213,8 +212,8 @@ describe('A-6: append 后的块行号稳定（整段重放）', () => {
 
     const second = await ex.append(blockCode)
     expect(second.failedAt).toBeUndefined()
-    // 块起始行在全文中是第 2 行（第一行是 bp 声明）
+    // 块起始行在全文中是第 3 行（第 1 行 bp 声明、第 2 行 drill 声明）
     expect(second.blockOutputs!.has('hole')).toBe(true)
-    expect(second.blockOutputs!.get('hole')).toBe(2)
+    expect(second.blockOutputs!.get('hole')).toBe(3)
   })
 })
