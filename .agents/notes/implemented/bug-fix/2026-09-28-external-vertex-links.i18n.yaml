@@ -1,6 +1,0 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
-#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-28-external-vertex-links.md
-2026-09-28-external-vertex-links.md: ec525d47061167a115fcc553768604ada01c4740
-2026-09-28-external-vertex-links.zh.md: a86ad2a912ee60eda85d1d5f3c78d7eda37039c7

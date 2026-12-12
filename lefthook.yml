@@ -10,13 +10,7 @@ pre-commit:
 
     - name: translation pairing (staged records)
       glob: '*.i18n.yaml'
-      exclude:
-        - '.agents/notes/archived/**'
       run: node_modules/.bin/tsx scripts/verify-translation-pairing.ts --cached {staged_files}
-
-    - name: archived agent notes
-      glob: '.agents/notes/archived/**'
-      run: node_modules/.bin/tsx scripts/verify-archived-agent-notes.ts
 
     - name: family version lockstep
       glob: '{package.json,packages/*/package.json}'
@@ -40,13 +34,7 @@ pre-merge-commit:
   jobs:
     - name: translation pairing (staged records)
       glob: '*.i18n.yaml'
-      exclude:
-        - '.agents/notes/archived/**'
       run: node_modules/.bin/tsx scripts/verify-translation-pairing.ts --cached {staged_files}
-
-    - name: archived agent notes
-      glob: '.agents/notes/archived/**'
-      run: node_modules/.bin/tsx scripts/verify-archived-agent-notes.ts
 
     - name: export jsdoc (repo-wide API completeness)
       run: node_modules/.bin/tsx scripts/verify-export-jsdoc.ts

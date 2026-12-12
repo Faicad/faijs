@@ -4,7 +4,7 @@
 
 Faicad CAD 执行引擎——`faijs` 语言 parser、BREP/mesh 双链路几何运算与 `CadRuntime` 编排器。
 
-- **L0 文本层**（`src/lang/`）：`faijs` 是合法的 JavaScript 子集，**无控制流**（`if`/`for`/`while`/`do`/`switch`/`try`、动态 `import()`）。脚本经 acorn 解析、编译为零 import 的 ESM 模块，由 JS VM 执行（不使用 `eval`/`new Function`）。
+- **L0 文本层**（`src/lang/`）：`faijs` 是合法的 JavaScript 子集，仅保留 `if`／`else`（顶层与函数体均可），其余控制流（`for`/`while`/`do`/`switch`/`try` 等）在任意 AST 位置拒绝。脚本经 acorn 解析、编译为零 import 的 ESM 模块，由 JS VM 执行（不使用 `eval`/`new Function`）。
 - **L1 几何层**（`src/brep/` + `src/mesh/`）：每个 op 有 BREP（OCCT）路径和 mesh（manifold-3d）路径；`src/ops/dispatcher.ts` 按静态规则分派。
 - **L2 编排**（`src/cad-runtime/`）：`CadRuntime` + `HostPorts`。
 - **L3 宿主**（`src/node-host/` / `src/browser-host/`）。

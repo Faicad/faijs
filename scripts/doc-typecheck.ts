@@ -12,7 +12,6 @@ import ts from 'typescript'
 import { builtDeclarationPath } from './doc-typecheck-paths.ts'
 import { markdownFences } from './markdown.ts'
 import { partitionPairedMarkdownDerivatives } from './paired-markdown-derivatives.ts'
-import { isArchivedAgentNotePath } from './repo-files.ts'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -199,19 +198,18 @@ function remapBlockPaths(output: string, blocks: Block[]): string {
   })
 }
 
-const markdownGlobs = ['README.md', '.agents/notes/**/*.md', 'docs/**/*.md', 'packages/*/*.md', 'packages/*/*/*.md']
+const markdownGlobs = ['README.md', 'docs/**/*.md', 'packages/*/*.md', 'packages/*/*/*.md']
 
 const files: string[] = []
 for (const pattern of markdownGlobs) {
   for (const match of globSync(pattern, { cwd: root })) {
     // Align with verify-md-wrap's isExcluded: design docs under docs/plans/ and
     // docs/analysis/ may contain pseudocode and are not part of the standing
-    // contract — they are never type-checked. Archived notes are frozen.
+    // contract — they are never type-checked.
     // glob returns backslashes on Windows; normalize before the prefix test.
     const rel = match.replace(/\\/g, '/')
     if (
-      !isArchivedAgentNotePath(match)
-      && !rel.startsWith('docs/plans/')
+      !rel.startsWith('docs/plans/')
       && !rel.startsWith('docs/analysis/')
     ) {
       files.push(resolve(root, match))

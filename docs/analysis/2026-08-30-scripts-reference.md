@@ -20,7 +20,7 @@
 
 ---
 
-## 一、门禁脚本（12 个 verify-* + doc-typecheck）
+## 一、门禁脚本（verify-* + doc-typecheck）
 
 ### `scripts/verify-md-links.ts`
 
@@ -38,21 +38,7 @@
 - **能否主动调用**：✅ 能。`npx tsx scripts/verify-md-wrap.ts`
 - **依赖**：`markdown.ts`、`repo-files.ts`
 
-### `scripts/verify-agent-note-format.ts`
 
-- **用途**：检查 Agent Note 的头部格式（前三行严格为 `# Agent Note: <title>` / 空行 / `Status: <status>`）、lifecycle 特定章节（proposed 有 `## Proposal`、`## Acceptance criteria`、`## Risks`；implemented 有 `## Decision`、`## Consequences`）、`## Alternatives considered` 必需、banned headings 等。
-- **调用方**：`npm run verify-agent-note-format`；被 `doc-sync` 第 4 步调用。
-- **使用场合**：写完 Agent Note 后或 CI。
-- **能否主动调用**：✅ 能。`npx tsx scripts/verify-agent-note-format.ts`
-- **依赖**：`agent-note-tree.ts`
-
-### `scripts/verify-agent-note-classification.ts`
-
-- **用途**：检查 Agent Note 的 lifecycle/class 路径和日期文件名。结构规则共享自 `agent-note-tree.ts`；封闭分类规则在 `.agents/notes/README.md`。还检查 `docs/rfc`、`docs/rfcs` 等遗留目录不存在。
-- **调用方**：`npm run verify-agent-note-classification`；被 `doc-sync` 第 5 步调用。
-- **使用场合**：创建 Agent Note 后检查路径是否正确。
-- **能否主动调用**：✅ 能。`npx tsx scripts/verify-agent-note-classification.ts`
-- **依赖**：`agent-note-tree.ts`
 
 ### `scripts/verify-translation-pairing.ts`
 
@@ -96,19 +82,12 @@
 
 ### `scripts/verify-doc-refs.ts`
 
-- **用途**：检查仓库 TypeScript 源码注释中引用的 `docs/*.md` 和 `.agents/notes/*.md` 路径是否真实存在。逐行正则扫描，检查字符串字面量，排除构建输出和 vendored 源码。
+- **用途**：检查仓库 TypeScript 源码注释中引用的 `docs/*.md` 路径是否真实存在。逐行正则扫描，检查字符串字面量，排除构建输出和 vendored 源码。
 - **调用方**：`npm run verify-doc-refs`；被 `doc-sync` 第 11 步调用。
 - **使用场合**：在代码注释中引用文档路径后。
 - **能否主动调用**：✅ 能。`npx tsx scripts/verify-doc-refs.ts`
 - **依赖**：`repo-files.ts`
 
-### `scripts/verify-archived-agent-notes.ts`
-
-- **用途**：验证并 append-seal 冻结的 Agent Note 归档。检查 manifest.json 中的每个 artifact 的 sha256 hash 与磁盘文件匹配；检查归档树包含所有必需的 class 目录；只允许 `AGENTS.md` 和 `manifest.json` 在根级。`--write` 模式密封新 artifact。
-- **调用方**：`npm run verify-archived-agent-notes`；被 `doc-sync` 第 12 步调用。
-- **使用场合**：归档 Agent Note 后。
-- **能否主动调用**：✅ 能。`npx tsx scripts/verify-archived-agent-notes.ts`（检查）；`--write`（密封新 artifact）。
-- **依赖**：`agent-note-tree.ts`、`archived-agent-notes.ts`
 
 ---
 
@@ -122,15 +101,10 @@
 
 ### `scripts/repo-files.ts`
 
-- **用途**：共享的仓库文件发现和行级引用扫描。提供 `uniqueRepoFiles()`（glob 展开 + symlink 去重）、`isArchivedAgentNotePath()`（判断是否为归档路径）、`findReferenceViolations()`（逐行正则扫描引用违规）。
+- **用途**：共享的仓库文件发现和行级引用扫描。提供 `uniqueRepoFiles()`（glob 展开 + symlink 去重）、`findReferenceViolations()`（逐行正则扫描引用违规）。
 - **调用方**：被 `verify-md-links.ts`、`verify-md-wrap.ts`、`verify-mermaid.ts`、`verify-type-equiv.ts`、`doc-typecheck.ts`、`verify-doc-refs.ts` import。
 - **能否主动调用**：❌ 纯函数库，无 CLI 入口。
 
-### `scripts/agent-note-tree.ts`
-
-- **用途**：Agent Note 树结构的共享真相源。定义封闭的 lifecycle 集合（`proposed`、`implemented`、`rejected`）和 class 集合（`feature`、`bug-fix`、`simplification`、`architecture`、`process`、`testing`）。`walkAgentNoteTree()` 遍历树并返回所有有效 Agent Note + 结构违规错误列表。
-- **调用方**：被 `verify-agent-note-format.ts`、`verify-agent-note-classification.ts`、`verify-archived-agent-notes.ts` import。
-- **能否主动调用**：❌ 纯函数库，无 CLI 入口。
 
 ### `scripts/jsdoc.ts`
 
@@ -144,11 +118,6 @@
 - **调用方**：被 `verify-export-jsdoc.ts` 中的协议槽豁免逻辑引用。
 - **能否主动调用**：❌ 纯函数库，无 CLI 入口。
 
-### `scripts/archived-agent-notes.ts`
-
-- **用途**：归档格式、triplet 和不可变 manifest 的纯函数辅助。提供 `parseArchiveManifest()`（解析 `manifest.json`）、`renderArchiveManifest()`（渲染为 JSON）、`validateArchiveArtifacts()`（校验 sha256）、`extendArchiveManifest()`（追加新 artifact）。
-- **调用方**：被 `verify-archived-agent-notes.ts` import。
-- **能否主动调用**：❌ 纯函数库，无 CLI 入口。
 
 ### `scripts/doc-typecheck-paths.ts`
 
@@ -252,21 +221,19 @@
 
 ## 五、调用关系总览
 
-### `npm run doc-sync`（12 步链式调用）
+### `npm run doc-sync`（链式调用）
 
 ```
 1.  gen-ops-api-inventory --check
-2.  verify-md-links
-3.  verify-md-wrap
-4.  verify-agent-note-format
-5.  verify-agent-note-classification
-6.  verify-translation-pairing
-7.  verify-type-equiv
-8.  verify-mermaid
-9.  verify-export-jsdoc
-10. doc-typecheck
-11. verify-doc-refs
-12. verify-archived-agent-notes
+2.  verify-script-face-jsdoc
+3.  verify-md-links
+4.  verify-md-wrap
+5.  verify-translation-pairing
+6.  verify-type-equiv
+7.  verify-mermaid
+8.  verify-export-jsdoc
+9.  doc-typecheck
+10. verify-doc-refs
 ```
 
 ### CI 中调用位置
@@ -278,16 +245,13 @@
 ```
 verify-md-links ─→ markdown, repo-files
 verify-md-wrap  ─→ markdown, repo-files
-verify-agent-note-format ─→ agent-note-tree
-verify-agent-note-classification ─→ agent-note-tree
 verify-translation-pairing ─→ translation-pairing-git, translation-pairing-record,
 │                                translation-pairing, translation-links
 verify-type-equiv ─→ markdown, paired-markdown-derivatives, repo-files
-verify-mermaid ─→ repo-files, jsdom, mermaid
+verify-mermaid ─→ jsdom, mermaid
 verify-export-jsdoc ─→ jsdoc, slot-walk, typescript
 doc-typecheck ─→ doc-typecheck-paths, markdown, paired-markdown-derivatives, repo-files, typescript
 verify-doc-refs ─→ repo-files
-verify-archived-agent-notes ─→ agent-note-tree, archived-agent-notes
 gen-translation-brief ─→ translation-brief, translation-pairing, translation-pairing-git, translation-pairing-record
 merge-translation-pairing ─→ translation-pairing-merge
 ```

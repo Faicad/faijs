@@ -1,6 +1,0 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
-#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-08-cq-compat-workplane-stack-step-compare.md
-2026-09-08-cq-compat-workplane-stack-step-compare.md: 3ded99f7569f6a7c3daa8703f4a486d532e2a5a7
-2026-09-08-cq-compat-workplane-stack-step-compare.zh.md: 3f1e7ffe93135413cae9c79ee28a18e73f4625ce

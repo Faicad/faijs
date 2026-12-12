@@ -9,8 +9,7 @@
  * Everything here is a pre-enumerated whitelist entry — normalization only
  * maps characters/keywords INTO the grammar of each parser; it never widens
  * the grammar, and anything outside the whitelist is an explicit reject
- * (code `E_THREAD_SPEC`). See the OCR-whitelist Agent Note (2026-11-08) for
- * the boundary contract.
+ * (code `E_THREAD_SPEC`).
  */
 
 /**

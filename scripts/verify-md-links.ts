@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { Nodes } from 'mdast'
 import { markdownHeadingLines, parseMarkdown, visitMarkdown } from './markdown.ts'
-import { isArchivedAgentNotePath, uniqueRepoFiles } from './repo-files.ts'
+import { uniqueRepoFiles } from './repo-files.ts'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -19,7 +19,6 @@ const root = resolve(import.meta.dirname, '..')
 const PATTERNS = [
   'README.md',
   'README.zh.md',
-  '.agents/notes/**/*.md',
   'docs/**/*.md',
   'packages/*/*.md',
   'packages/*/*/*.md',
@@ -200,7 +199,7 @@ if (process.argv[1] && import.meta.filename === resolve(process.argv[1])) {
   // docs/plans/ (current + monthly-archived) is scratch design material — its documents
   // are skipped as link sources; they stay valid as link targets.
   const plansRoot = join(root, 'docs', 'plans') + sep
-  const files = uniqueRepoFiles(root, PATTERNS, isArchivedAgentNotePath).filter(
+  const files = uniqueRepoFiles(root, PATTERNS).filter(
     (f) => !f.abs.startsWith(plansRoot),
   )
   const anchorsOf = anchorCache()

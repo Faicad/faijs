@@ -1,6 +1,0 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
-#   npm run verify-translation-pairing --write .agents/notes/implemented/process/2026-10-04-no-runtime-attempts-static-verdicts-only.md
-2026-10-04-no-runtime-attempts-static-verdicts-only.md: fbda4296395324e9369660407eff0f3076596c19
-2026-10-04-no-runtime-attempts-static-verdicts-only.zh.md: f2c4bbbec9b5e156bf06bef3d0ee8e0a61d021b8

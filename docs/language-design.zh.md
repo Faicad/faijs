@@ -25,13 +25,15 @@
 > - **R11** 约定 **UI 生成的代码统一采用 `partN`（N 为整数序号）， AI生成的代码不需要遵守此规定。faijs变量名只要是合法的 JS 标识符即可，变量命名规则仅针对 UI 生成的代码，手写或AI生成的代码可以用任意合法的变量名。**
 > - **R12** canvas里如何决定显示哪些几何模型：目前是通过mesh dag的最终活跃性来自动推导的。是否沿用这个？最终还是采用这个方案，同时添加了keep语法，用户和库函数都可以设置keep/keepHidden来明确要求保留某个shape。
 > - **R13** 同一份源码，在符合要求的环境下, 切换（几何内核、 js vm实现）下重执行，产出的几何在一定的精度界内相等。
+>
+> **现行规则（权威定义见 §2.1 与 [`docs/api-contract.zh.md`](api-contract.zh.md) §5）**：R10 落地为——仅 `if`／`else` 保留（顶层与函数体均可），`for`／`for-in`／`for-of`／`while`／`do-while`／`switch`／`try`／`throw`／`labeled`／`break`／`continue` 在任意 AST 位置（顶层、函数体、箭头块体）一律拒绝，报 `E_CONTROL_FLOW`，与 security policy 档位无关。
 
 
 ### 1.2 由原话推出的硬约束
 
 1. **合法 JS 子集** —— acorn 解析任意 `.fai.js` 文件均无错。
 2. **先解析后编译** —— parser 对文本做语法分析与校验，绝不执行用户原文；`eval` / `new Function` / 动态 `import()` 在 parser 层即被拒绝。执行路径分环境：web 端先对文本做提升，然后交给 JS VM 执行；小程序端解释执行。faijs 引擎自身没有 `ScriptIR`。
-3. **无控制流** —— 唯一的语言级禁令（§2.1）；它保证 canvas 显示集合与"timeline 一行一节点"可推导。
+3. **只保留 `if`／`else`** —— 唯一的语言级语法禁令（§2.1）：其余控制流构造在任意 AST 位置一律拒绝；它保证 canvas 显示集合与"timeline 一行一节点"可推导。
 4. **引擎零函数知识** —— parser / compile / codegen / runtime 中没有任何按函数名分支的代码；函数信息只有机器生成的符号表，且只承载"键是否存在"。
 5. **UI 与 AI 收敛到同一份源码文本** —— 引擎从不区分来源；图标、颜色、显示名都是宿主的职责。
 6. **增量执行是强制项** —— 按行录制、按行增量重算（§6.3）。
@@ -47,8 +49,8 @@
 | 允许 | 说明 |
 |---|---|
 | 顶层 `import` | 模块声明而非控制流：必须是顶部连续的一块；命名空间须已在运行时注册 |
-| 顶层函数定义 | 记为 `FunctionDefIR`；不是语句，不进 DAG；函数体可以含控制流（§2.3） |
-| **函数体内的控制流** | `if` / `for` / `while` / `switch` / `try` / `throw` / `break` / `continue` / `labeled` 与 `var` 只允许出现在函数体内 —— 顶层保持线性（§2.3） |
+| 顶层函数定义 | 记为 `FunctionDefIR`；不是语句，不进 DAG；函数体可以含 `if`／`else` 与平铺语句（§2.3） |
+| **`if`／`else` 块** | 顶层与函数体均可：顶层记为只读块节点（`kind='condition'`），整块作为一个执行单元；函数体内是普通语句。其余控制流构造全 AST 位置拒绝（下表） |
 | **本机函数调用** | `myFn(input, { … })` —— callee 是脚本自身函数集的裸标识符；四种形式（§2.3），由 ABI 契约约束（§6.2） |
 | **运行时表达式（`ExprIR`）** | 引用语句变量的条件 / 逻辑 / 二元表达式保持为表达式，由 JS 引擎在运行时求值，不再折叠（§2.4） |
 | 可静态折叠的表达式 | 参数与字面量上的二元 / 模板 / 三元 / 展开折叠为字面量，并把语句标记为 `hasComputedArgs`（§2.4） |
@@ -59,7 +61,7 @@
 
 | 禁止 | 诊断 |
 |---|---|
-| **顶层的**控制流 | `E_CONTROL_FLOW` —— canvas 与 timeline 保持可推导；控制流只住在函数体内 |
+| **`if`／`else` 之外的全部控制流** | `for` / `for-in` / `for-of` / `while` / `do-while` / `switch` / `try` / `catch` / `finally` / `throw` / `labeled` / `break` / `continue` —— 顶层、函数体、箭头块体一律 `E_CONTROL_FLOW`，与 security policy 档位无关；数组生成走 comprehension（`map` / `filter` / `flatMap`） |
 | 动态 `import()` | `E_IMPORT` —— 控制流构造 |
 | `eval` / `new Function` / `new` | `E_SYNTAX` —— 安全红线（函数体内同样拒绝） |
 | `export` | `E_SYNTAX` —— 声明输出是引擎的事 |
@@ -89,14 +91,15 @@ stmt     = (const|let) <id> = [await] <ns>.<fn>(<expr>*, { <k>:<v>, … }?)
          | [await] <localFn>(<expr>*, {…}?)                  // side-effect call
          | return { shape: <id>, name?, color?, … }
          | return [ { shape: <id>, … }, … ]
-function = function <name>(<param>, …) { <body> }             // body may contain control flow
+         | if (<expr>) { <stmt>* } [else { <stmt>* }]          // top-level if = read-only block node (kind=condition)
+function = function <name>(<param>, …) { <body> }             // body: if/else + flat statements
 ```
 
 - `<ns>` 是 `cad` 或 `mech` 这类导入的命名空间。位置实参是完整表达式（§2.4）：字面量（`cad.box(10, 20, 30)`）、已声明变量、成员访问（`cad.hem(p0.solid, …)`）、嵌套命名空间调用、运行时表达式均可。末尾的纯对象是选项槽 —— 只承载 op 选项，保留声明永远不在这里（§5.1）。多个对象实参按位置传递时**全部保留 —— 不覆盖、不合并**。
 - 裸重赋值就是对已声明变量的普通 JS 赋值；"修改这个模型"在代码里就长这样。
 - **本机函数调用**的 callee 是脚本自身函数集的裸标识符（`<localFn>`）。位置实参绑定前 `M` 个形参，末尾选项对象的键按名绑定剩余形参 —— 完整 ABI 契约见 §6.2。函数体内不得调用另一个本机函数（v1）。
 - **链式语句**是默认建模惯用法：`let f = cad.box(20, 20, 20).fillet({ edges: '|Z', radius: 2 })`、草图链 `let f = cad.beginSketch('XY').rect(60, 40).extrude(10)`、赋值成员调用 `let part1 = part0.hole({ … })` 在两个后端上都原样执行。可链的方法面就是 faijs 提供的那些 —— Shape 方法面（`fillet` / `chamfer` / `cut` / `join` / `intersect` / `hole` / `pocket` / `shell`）、草图 builder、外观/meta/PMI 方法；未知方法运行期报错，与 JS 一致。语句位链**整条零登记**——`check()` 逐行警告 `chained statement (line N): metadata invisible; UI hosts should expandChains`，宿主调 `expandChains(code)`（env-agnostic 面）得到「一调用一行」形态，其语句正常登记。
-- **函数体**可含任意控制流（`if` / `for` / `while` / `switch` / `try` / `throw` / `break` / `continue` / `labeled`）、局部 `let` / `const` / `var`、条件表达式、嵌套函数，以及任意 `return` 值（Shape / CompoundShape / 数组 / 对象 / 标量）。安全红线依旧适用：函数体内的 `eval` / `new` / 动态 `import()` / `import` / `export` / `class` / `with` 同样被拒。
+- **函数体**可含 `if`／`else` 与平铺语句（循环族 / `switch` / 异常族 / 跳转族在任意 AST 位置被拒）、局部 `let` / `const` / `var`、条件表达式、嵌套函数，以及任意 `return` 值（Shape / CompoundShape / 数组 / 对象 / 标量）。安全红线依旧适用：函数体内的 `eval` / `new` / 动态 `import()` / `import` / `export` / `class` / `with` 同样被拒。
 
 ### 2.4 表达式
 
@@ -293,7 +296,7 @@ emission:  await localFns.<name>(ctx, ns, <p1>, …, <pM>, <v_{M+1}>, …, <vk>)
 2. 增量识别属于引擎 —— 一个确定性算法 —— 而不是模型。
 3. "把尺寸翻倍"在全文视角下就是"保留那一行，把 `size` 的值改掉"。
 
-AI 契约：读当前完整的 `.fai.js` 文本，返回完整的新文本 —— 除非要求删除，否则保留每一条已有语句；已有行只改值或被调函数名；新语句追加在末尾；绝不重排或重命名已有变量，绝不写顶层控制流、`export default` 或 `return`。控制流与循环可以写在**函数体内**，顶层语句可以调用这样的函数 —— 循环驱动的零件（齿轮、阵列）表达为一个本机函数 + 一条调用语句。条件表达式可以出现在任何参数值里。
+AI 契约：读当前完整的 `.fai.js` 文本，返回完整的新文本 —— 除非要求删除，否则保留每一条已有语句；已有行只改值或被调函数名；新语句追加在末尾；绝不重排或重命名已有变量，绝不写 `export default` 或 `return`。`if`／`else` 可以写在顶层或**函数体内**，顶层语句可以调用含 `if` 的本机函数；循环类需求用 comprehension（`map` / `filter` / `flatMap`）或平铺语句表达（齿轮、阵列等），其余控制流构造一律不可用。条件表达式可以出现在任何参数值里。
 
 ### 7.2 宿主侧的对齐
 
@@ -348,4 +351,4 @@ asm1.do_assemble()
 ## 9. 相邻通道与非目标
 
 - **整模块 TypeScript** 是第二条执行通道：剥掉类型后作为一个模块导入，由 `export` 指明输出。它不生成 IR，也永不进入 timeline —— 是一个逃生口，不属于 `.fai.js` 语句语言。
-- **非目标**：控制流、`Shape[]` 批量操作、以及对已发布 Shape 的原地修改。
+- **非目标**：`if`／`else` 之外的控制流、`Shape[]` 批量操作、以及对已发布 Shape 的原地修改。

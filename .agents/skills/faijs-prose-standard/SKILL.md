@@ -15,7 +15,7 @@ When writing prose in faijs documentation, follow these rules.
 - Narrative history ("we used to do X, then switched to Y")
 - Implementation status comments ("TODO", "FIXME")
 - Hand-written tables of contents
-- Reasoning trails in docs (put in Agent Notes)
+- Reasoning trails in docs (put in commit messages or PRs)
 - Paragraph walls (use structure instead)
 - Excessive bold/italic
 

@@ -4,7 +4,7 @@ English | [中文](README.zh.md)
 
 Faicad CAD execution engine — a `faijs` language parser, BREP/mesh dual-path geometry operations, and a `CadRuntime` orchestrator.
 
-- **L0 text layer** (`src/lang/`): `faijs` = a legal subset of JavaScript with **no control flow** (`if`/`for`/`while`/`do`/`switch`/`try`, dynamic `import()`). Scripts are parsed with acorn, compiled to a zero-import ESM module, and executed by the JS VM (never `eval`/`new Function`).
+- **L0 text layer** (`src/lang/`): `faijs` = a legal subset of JavaScript that keeps only `if`/`else` (top level and function bodies); all other control flow (`for`/`while`/`do`/`switch`/`try`, etc.) is rejected at every AST position. Scripts are parsed with acorn, compiled to a zero-import ESM module, and executed by the JS VM (never `eval`/`new Function`).
 - **L1 geometry layer** (`src/brep/` + `src/mesh/`): every op has a BREP (OCCT) path and a mesh (manifold-3d) path; `src/ops/dispatcher.ts` picks statically.
 - **L2 orchestration** (`src/cad-runtime/`): `CadRuntime` + `HostPorts`.
 - **L3 host** (`src/node-host/` / `src/browser-host/`).

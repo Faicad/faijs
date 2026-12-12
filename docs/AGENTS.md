@@ -9,7 +9,6 @@ This file defines the documentation standard for the faijs repository. Read this
 | Standing docs | `docs/*.md` | Current-state reference: architecture, API, syntax, development | Yes (`.md` + `.zh.md` + `.i18n.yaml`) | One home per fact |
 | Plans | `docs/plans/` | Design documents: requirements, technical analysis, implementation plan | No | Archived monthly into `yyyy-mm/` folders |
 | Analysis | `docs/analysis/` | Technical analysis/comparison documents | No | No user requirements |
-| Agent Notes | `.agents/notes/` | Decision records: why, what was given up, alternatives | Yes | See [README.md](../.agents/notes/README.md) |
 | Skills | `.agents/skills/` | Reusable workflows | No | SKILL.md per skill |
 | Root instructions | `AGENTS.md` | Session-level standing instructions | No (English only) | |
 | Subtree instructions | `*/AGENTS.md` | Subtree-specific instructions | No (English only) | |
@@ -37,13 +36,13 @@ Avoid:
 - **Narrative history**: "we used to do X, then we switched to Y"
 - **Implementation status comments**: "TODO", "FIXME", "not yet implemented"
 - **Hand-written tables of contents**: let the renderer generate them
-- **Reasoning trails**: explaining why you decided something in the doc (put it in an Agent Note)
+- **Reasoning trails**: explaining why you decided something in the doc (put it in the commit message or PR)
 - **Paragraph walls**: unbroken walls of text — use structure (headings, lists)
 - **Emphasis inflation**: excessive bold/italic
 
 ## Bilingual pairing
 
-In-scope documents (standing docs, Agent Notes, README) must have:
+In-scope documents (standing docs, README) must have:
 - `foo.md` (English)
 - `foo.zh.md` (Chinese)
 - `foo.i18n.yaml` (consistency record with git blob hashes)
@@ -63,4 +62,4 @@ See [docs/i18n/README.md](i18n/README.md) for the pairing contract.
 
 ## Non-`docs/plans/` documents must not reference `docs/plans/`
 
-`docs/plans/` documents are provisional: they record an in-session proposal, get archived monthly, and their status flips from 方案（未实施） to 已落地/已废弃. No document outside `docs/plans/` may reference or link to a `docs/plans/` document — a plan must never become a citation target. Every non-`docs/plans/` document is self-contained: standing facts live in standing docs, decision records in Agent Notes, and technical analysis in `docs/analysis/`. Mentioning the `docs/plans/` tier itself in governing text (this file, `AGENTS.md`) is governance prose, not a reference.
+`docs/plans/` documents are provisional: they record an in-session proposal, get archived monthly, and their status flips from 方案（未实施） to 已落地/已废弃. No document outside `docs/plans/` may reference or link to a `docs/plans/` document — a plan must never become a citation target. Every non-`docs/plans/` document is self-contained: standing facts live in standing docs and technical analysis in `docs/analysis/`. Mentioning the `docs/plans/` tier itself in governing text (this file, `AGENTS.md`) is governance prose, not a reference.

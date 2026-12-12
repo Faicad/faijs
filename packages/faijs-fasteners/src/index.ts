@@ -9,8 +9,7 @@
  * - `types()`/`sizes()` 类方法转 `nutTypes()`/`nutSizes()` 等函数式形态（params.ts）。
  * - `contractVersion` 语义见方案 §4.2.1：本包 API 形状 + 参数表来源 + STEP 输出
  *   形态的行为契约版本；与内核契约对齐（照 faijs-gears，勿硬编码）。
- * - P1 增项已落地：孔系列（holes.ts，函数式）与 Chain（chain.ts，平面 2+ 链轮），
- *   见 Agent Note 2026-09-15-fai-cq-warehouse-w9-p1-chain-holes。
+ * - P1 增项已落地：孔系列（holes.ts，函数式）与 Chain（chain.ts，平面 2+ 链轮）。
  *
  * ## 内核要求（两级声明，内核取用面收敛 2026-10-14 §3.3）
  *

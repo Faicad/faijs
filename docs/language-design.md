@@ -25,13 +25,15 @@ English | [中文](language-design.zh.md)
 > - **R11** The UI layer is dumb and needs deterministic naming to generate and replay code, so UI-generated code uses `partN` (N an integer index). The rule constrains only UI-generated code — hand-written and AI code may use any name.
 > - **R12** In one sentence: DAG liveness, plus inputs declared as retained are not consumed. The survivors are what the canvas shows.
 > - **R13** The same source code, re-executed under compliant environments with the geometry kernel and JS VM implementation switched, produces geometry equal within a given precision bound.
+>
+> **Current rule (authoritative definition in §2.1 and [`docs/api-contract.md`](api-contract.md) §5)**: R10 lands as — only `if`/`else` survives (at the top level and inside function bodies); `for` / `for-in` / `for-of` / `while` / `do-while` / `switch` / `try` / `throw` / `labeled` / `break` / `continue` are rejected at every AST position (top level, function body, arrow block body) with `E_CONTROL_FLOW`, independent of the security policy tier.
 
 
 ### 1.2 Hard constraints derived from them
 
 1. **Legal JS subset** — acorn parses any `.fai.js` file without error.
 2. **parse-then-compile** — the parser performs syntax analysis and validation on the text and never executes it; `eval` / `new Function` / dynamic `import()` are rejected at the parser. Execution is environment-specific: on the web the text is hoisted first and then handed to the JavaScript VM; on the mini-program side faijs is interpreted. The faijs engine itself has no `ScriptIR`.
-3. **No control flow** — the single language-level prohibition (§2.1); it keeps the canvas set and one-timeline-node-per-line derivable.
+3. **Only `if`/`else` survives** — the single language-level syntax prohibition (§2.1): every other control-flow construct is rejected at every AST position; it keeps the canvas set and one-timeline-node-per-line derivable.
 4. **Zero function knowledge** — no parser / compile / codegen / runtime branch depends on a function name; the machine-generated symbol table carries key existence only.
 5. **UI and AI converge on the same source text** — the engine never distinguishes provenance; icons, colors and display names are host concerns.
 6. **Incremental execution is mandatory** — line-by-line recording and recomputation (§6.3).
@@ -47,8 +49,8 @@ English | [中文](language-design.zh.md)
 | Allowed | Notes |
 |---|---|
 | Top-level `import` | Module declaration, not control flow: one contiguous top block; the namespace must be registered |
-| Top-level function definitions | Recorded as `FunctionDefIR`; not statements, they do not enter the DAG; the body may contain control flow (§2.3) |
-| **Control flow inside a function body** | `if` / `for` / `while` / `switch` / `try` / `throw` / `break` / `continue` / `labeled`, plus `var`; top level stays linear (§2.3) |
+| Top-level function definitions | Recorded as `FunctionDefIR`; not statements, they do not enter the DAG; the body may contain `if`/`else` and flat statements (§2.3) |
+| **`if`/`else` blocks** | Allowed both at the top level and inside function bodies: at the top level they become a read-only block node (`kind='condition'`) executed as one unit; inside a body they are ordinary statements. All other control-flow constructs are rejected at every AST position (below) |
 | **Local function calls** | `myFn(input, { … })` — bare-identifier callee from the script's own function set; four forms (§2.3), ABI in §6.2 |
 | **Runtime expressions (`ExprIR`)** | A statement-variable expression is evaluated at runtime instead of folded (§2.4) |
 | Statically foldable expressions | Binary / template / ternary / spread over parameters and literals fold to literals, marking `hasComputedArgs` (§2.4) |
@@ -59,7 +61,7 @@ English | [中文](language-design.zh.md)
 
 | Forbidden | Diagnostic |
 |---|---|
-| Control flow **at the top level** | `E_CONTROL_FLOW` — control flow lives in function bodies only |
+| **All control flow except `if`/`else`** | `for` / `for-in` / `for-of` / `while` / `do-while` / `switch` / `try` / `catch` / `finally` / `throw` / `labeled` / `break` / `continue` — `E_CONTROL_FLOW` at top level, in function bodies and in arrow block bodies alike, independent of the security policy tier; array generation uses comprehensions (`map` / `filter` / `flatMap`) |
 | Dynamic `import()` | `E_IMPORT` — a control-flow construct |
 | `eval` / `new Function` / `new` | `E_SYNTAX` — security red line (also inside function bodies) |
 | `export` | `E_SYNTAX` — declaring outputs is the engine's job |
@@ -89,14 +91,15 @@ stmt     = (const|let) <id> = [await] <ns>.<fn>(<expr>*, { <k>:<v>, … }?)
          | [await] <localFn>(<expr>*, {…}?)                  // side-effect call
          | return { shape: <id>, name?, color?, … }
          | return [ { shape: <id>, … }, … ]
-function = function <name>(<param>, …) { <body> }             // body may contain control flow
+         | if (<expr>) { <stmt>* } [else { <stmt>* }]          // top-level if = read-only block node (kind=condition)
+function = function <name>(<param>, …) { <body> }             // body: if/else + flat statements
 ```
 
 - `<ns>` is `cad` or an imported namespace such as `mech`. Positional arguments are full expressions (§2.4): literals (`cad.box(10, 20, 30)`), declared variables, member access (`cad.hem(p0.solid, …)`), nested namespace calls, and runtime expressions are all accepted. A trailing plain object is the options slot — it carries op options only; retention is never an option there (§5.1). When several object arguments are passed positionally, every one is kept — no overwrite, no merge.
 - A bare reassignment is an ordinary JS assignment to a declared variable; it is how "modify this model" reads in code.
 - **Local function calls** use a bare-identifier callee from the script's own function set; positional inputs bind to the first `M` parameters, the trailing object's keys to the rest by name (ABI in §6.2). A body may not call another local function (v1).
 - **Chained statements** are the default modeling idiom: `let f = cad.box(20, 20, 20).fillet({ edges: '|Z', radius: 2 })`, sketch chains `let f = cad.beginSketch('XY').rect(60, 40).extrude(10)`, and assigned member calls `let part1 = part0.hole({ … })` all execute as-is on both backends. The linkable methods are exactly the faces faijs provides — the Shape method face (`fillet` / `chamfer` / `cut` / `join` / `intersect` / `hole` / `pocket` / `shell`), the sketch builder, and the appearance/meta/PMI methods; an unknown method fails at run time, as in JS. A statement-position chain registers **no metadata at all** — `check()` warns `chained statement (line N): metadata invisible; UI hosts should expandChains` per chain line, and hosts call `expandChains(code)` (env-agnostic face) to get the one-call-per-line form whose statements register normally.
-- **Function bodies** may contain arbitrary control flow, local `let` / `const` / `var`, conditional expressions, nested functions, and any `return` value; safety red lines (`eval` / `new` / dynamic `import()` / `import` / `export` / `class` / `with`) still apply inside bodies.
+- **Function bodies** may contain `if`/`else` and flat statements (loops / `switch` / exception / jump constructs are rejected at every AST position), local `let` / `const` / `var`, conditional expressions, nested functions, and any `return` value; safety red lines (`eval` / `new` / dynamic `import()` / `import` / `export` / `class` / `with`) still apply inside bodies.
 ### 2.4 Expressions
 
 | Form | Result |
@@ -289,7 +292,7 @@ All three take code text. `plan()` is content-addressed, not an id diff. `statem
 2. Incremental recognition belongs to the engine — a deterministic algorithm — not the model.
 3. "Double the size" is, in a full-text view, "keep the line, change the value of `size`".
 
-The AI contract: read the whole current `.fai.js` text, return the whole new text — keep every existing statement unless deletion was requested, change only values or the callee on existing lines, append new statements at the end; never reorder or rename existing variables, never write top-level control flow, `export default` or `return`. Control flow and loops go **inside a function body**, called by a top-level statement — a loop-driven part is a local function plus one call. Conditional expressions may appear in any argument value.
+The AI contract: read the whole current `.fai.js` text, return the whole new text — keep every existing statement unless deletion was requested, change only values or the callee on existing lines, append new statements at the end; never reorder or rename existing variables, never write `export default` or `return`. `if`/`else` may appear at the top level or **inside a function body**, and a top-level statement may call a function containing `if`; loop-driven work uses comprehensions (`map` / `filter` / `flatMap`) or flat statements, and all other control-flow constructs are unavailable. Conditional expressions may appear in any argument value.
 
 ### 7.2 Host-side identity alignment
 
@@ -344,4 +347,4 @@ Terminals after step 6: `part4` (retained by the assembly), `part6`, `asm1`; the
 ## 9. Adjacent channels and non-goals
 
 - **Whole-module TypeScript** is a second execution channel: types are stripped and the source imported as one module, `export` naming its outputs. It builds no IR and never enters the timeline — an escape hatch, not part of the `.fai.js` statement language.
-- **Non-goals**: top-level control flow (function bodies may contain it), `Shape[]` batch operations, in-place mutation of a published Shape.
+- **Non-goals**: control flow other than `if`/`else`, `Shape[]` batch operations, in-place mutation of a published Shape.

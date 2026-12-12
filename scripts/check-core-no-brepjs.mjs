@@ -9,8 +9,8 @@
  *   - scripts/（构建/发布/门禁通道，含 ci.ps1 / ci.sh / publish-all.ps1）
  *   - cdn/（importmap / versions）
  *   - 根 package.json
- * 排除：node_modules / dist / docs / .agents/notes（文档与决策记录的叙述性提及
- * 不构成依赖）。守卫自身以拆分写法引用目标字样，避免自命中。
+ * 排除：node_modules / dist / docs / .agents（文档的叙述性提及不构成依赖）。
+ * 守卫自身以拆分写法引用目标字样，避免自命中。
  *
  * Run: node scripts/check-core-no-brepjs.mjs
  */

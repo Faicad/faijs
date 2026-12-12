@@ -6,8 +6,8 @@
  * Adaptation notes:
  * - brepjs uses Flatbush to accelerate bbox-overlap grouping; faijs uses an
  *   equivalent union-find over pairwise bbox overlap (O(n²), constant factor at
- *   profile scale), documented in an Agent Note. Classification results are
- *   identical to brepjs for the non-crossing cases the algorithm handles.
+ *   profile scale). Classification results are identical to brepjs for the
+ *   non-crossing cases the algorithm handles.
  * - `addContainmentInfo` probes the midpoint of the first curve of each
  *   blueprint and runs `isInside` (exact ray-cast via intersectCurves2dFn).
  *

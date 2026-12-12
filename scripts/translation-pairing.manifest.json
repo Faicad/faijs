@@ -1,8 +1,5 @@
 {
   "excluded": [
-    ".agents/notes/AGENTS.md",
-    ".agents/notes/implemented/AGENTS.md",
-    ".agents/notes/archived/AGENTS.md",
     "docs/AGENTS.md",
     "docs/i18n/style-samples.md",
     "docs/i18n/terminology.md",

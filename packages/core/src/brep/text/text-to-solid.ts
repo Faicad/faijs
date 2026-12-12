@@ -17,7 +17,7 @@
  * - Q (quadraticBezier) → 转换为三次贝塞尔后用 makeBezierEdge
  * - Z (closePath) → 闭合 wire
  *
- * 孔洞与组合（2026-10-13 修复，见 .agents/notes/ 对应 Agent Note）：
+ * 孔洞与组合（2026-10-13 修复）：
  * - 旧实现把每个闭合轮廓独立 makeFace+extrude 后**逐个 fuse**：带孔字符（如 'o'）
  *   的外轮廓体与内孔体被布尔并成一个实心体，孔被填实（与 mesh 路径的 evenodd
  *   分类不一致）；且 fuse 次数 = 轮廓数，'Hello' ≈ 8-12 次 OCCT 布尔是文字建模

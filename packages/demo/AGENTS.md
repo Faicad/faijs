@@ -1,4 +1,4 @@
-# packages/demo — Agent Notes
+# packages/demo — Instructions
 
 - demo 是独立 vite 应用（dev 端口 8899；build 时 three/manifold-3d/occt-wasm 外链 jsdelivr CDN importmap，版本号与 package.json 手写同步）。
 - demo 的定位是**发布面验证者**：它模拟最终 npm 用户，通过 workspace 链接解析到各包 `dist/`——**不读源码、不 alias 活源码**。改 faijs 源码不会即时 HMR，需先 `npm run build` 刷新 dist；CI 已在 demo e2e 前经 step 3 `npm run build` 产出全部 demo 所需 dist。

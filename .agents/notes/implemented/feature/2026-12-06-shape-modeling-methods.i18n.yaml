@@ -1,6 +1,0 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
-#   npm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-06-shape-modeling-methods.md
-2026-12-06-shape-modeling-methods.md: 7ffcdc9967e1fa394fe60f95bcabdf6f7984468e
-2026-12-06-shape-modeling-methods.zh.md: a2cbc062d51f6846a016e66a116778d383ab90b3

@@ -7,7 +7,6 @@
 | manifold | manifold | manifold-3d mesh engine |
 | OCCT | OCCT | OpenCascade Technology |
 | CadRuntime | CadRuntime | faijs runtime core class |
-| Agent Note | Agent Note | Repository-defined document type for decision records |
 | op | op | Geometry operation function in faijs language (deprecated term) |
 | api layer | api 层 | L3 library function namespace in core |
 | monorepo | monorepo | Single repository with multiple packages |

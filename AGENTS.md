@@ -43,7 +43,7 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 
 1. **关键验证必须保留为可重复执行的测试代码。** 开发过程中写过的任何一次性验证脚本（探针、语义标定、边界确认），若其结论对后续开发有意义，必须把验证逻辑落成 `*.test.ts` 留在仓库里；一次性 dbg 脚本，不应该直接删除，重要的结论要保留为测试代码。
 2. **与预期不一致的 API 用法必须留档为测试。** 发现某个 API 的真实行为与直觉/文档不符时（如参数顺序、语义反向、隐式约束），必须把「错误用法 + 正确用法」写成防回归测试（`GOTCHA:` 注释标注），防止后人踩坑。
-3. **API 不清晰本身就是问题。** 反复出现踩坑说明 API 设计至少是不清晰的，要在 Agent Note 中记录该信号，供上游改进或重命名时参考。
+3. **API 不清晰本身就是问题。** 反复出现踩坑说明 API 设计至少是不清晰的，要把该信号写在 commit message 与 PR 中，供上游改进或重命名时参考。
 
 ## 常用命令
 
@@ -65,7 +65,7 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 | `scripts/ci.sh` | Linux/macOS 版；Windows 下会报错提示改用 ps1 |
 | `npx tsx packages/core/scripts/faijs-cli.ts check <f.fai.js>` | 干跑校验（parse + schema + 引用预检） |
 | `npx tsx packages/core/scripts/faijs-cli.ts run <f.fai.js> --out x.stl\|step [--mode auto\|brep\|mesh]` | 执行并导出；STEP 需要 BREP 链存活 |
-| `npm run doc-sync` | 文档规范全量检查（12 项门禁：链接、换行、预算、Agent Note、双语、类型等价、Mermaid、JSDoc、ts 编译、引用、归档） |
+| `npm run doc-sync` | 文档规范全量检查（10 项门禁：inventory、脚本面 JSDoc、链接、换行、双语、类型等价、Mermaid、导出 JSDoc、ts 编译、引用） |
 | `npm run archive-plans` | 归档上月 docs/plans/ 文档到 yyyy-mm/ 文件夹（每月 1 号运行） |
 | `npx tsx scripts/check-api-test-coverage.ts --package=<dir>` | API 测试覆盖门禁：基于源码 AST，检查每包导出 API 是否被本包 `test/` 引用（L1），且每个参数是否在调用点被覆盖（L2）。不依赖 build。各包可经 `npm run check:api-coverage -w <pkg>` 单独运行。已知缺口由各包 `api-coverage-baseline.json` 暂放过（防退化），`--generate-baseline` 刷新 baseline |
 
@@ -123,7 +123,6 @@ faijs 同时服务两类人，他们看到的是**不同的 API 面**。混为�
 - `docs/api-contract.md`、`docs/language-design.md`、`docs/ops-api-inventory.md`（写 `.fai.js` 的 API 手册）、`docs/sketch-contract.md`（草图子系统契约：两条脚本面入口、角度单位、canonical 几何、轮廓抽取）、`docs/library-dev-guide.md`（第三方库开发手册）：有效契约，改行为前必读。
 - `docs/plans/YYYY-MM-DD-*.md`：按日期命名的设计/计划文档。每月 1 号归档到 `yyyy-mm/` 文件夹。**严禁修改或引用已归档的 plans 子文件夹里的文件。**
 - `docs/analysis/`：技术分析文档。
-- `.agents/notes/`：决策记录（Agent Notes），见 [.agents/notes/README.md](.agents/notes/README.md)。
 - `.agents/skills/faijs-npm-publish/SKILL.md`：npm 发布说明，**发布 npm 时必读**（含 `publish-all.ps1` 流程、环境识别戒律、版本号升级流程）。
 - `docs/i18n/`：双语配对约定与翻译规则。
 
@@ -163,10 +162,9 @@ Brep链可以切换，没有回退。在链上增加一个brep不支持的操作
 
 ## 文档管理
 
-- 非平凡变更必须在同一 PR 中新增或更新至少一份 Agent Note（见 [.agents/notes/README.md](.agents/notes/README.md)）。
 - 代码改动和文档更新在同一 PR 中完成——配置键、默认值、错误码的变更同步更新 README 和 JSDoc。
-- 运行 `npm run doc-sync` 检查文档规范（全部 12 项门禁）。
-- 文档放置规则：方案设计→`docs/plans/`；技术分析→`docs/analysis/`；决策记录→`.agents/notes/`；接口契约→`docs/api-contract.md`；草图契约→`docs/sketch-contract.md`；语言契约→`docs/language-design.md`；API 手册→`docs/ops-api-inventory.md`；库开发手册→`docs/library-dev-guide.md`。
+- 运行 `npm run doc-sync` 检查文档规范（全部 10 项门禁）。
+- 文档放置规则：方案设计→`docs/plans/`；技术分析→`docs/analysis/`；接口契约→`docs/api-contract.md`；草图契约→`docs/sketch-contract.md`；语言契约→`docs/language-design.md`；API 手册→`docs/ops-api-inventory.md`；库开发手册→`docs/library-dev-guide.md`。
 - 一个事实一个家：每条规则只有一处权威归属，其他地方只链接不重复。
 - 记录当前状态，不写变更历史——变更历史放在 commit message 和 PR 中。
 - 双语配对：范围内文档必须配齐 `.md`（英文）、`.zh.md`（中文）、`.i18n.yaml`（一致性记录）。例外：`docs/plans/`、`docs/analysis/`、`AGENTS.md` 不配对。

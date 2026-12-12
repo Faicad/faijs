@@ -4,9 +4,6 @@
  * multiline structural nodes. The checker never rewrites; symlinked instruction
  * files are deduped. VitePress frontmatter and custom-container delimiters are
  * masked before parsing. The owning convention is in `docs/AGENTS.md`.
- *
- * `.agents/notes/**` (decision records) is deliberately outside scope: those
- * records keep their hard-wrapped prose.
  */
 
 import { readFileSync } from 'node:fs'
@@ -17,7 +14,7 @@ import { uniqueRepoFiles } from './repo-files.ts'
 
 const root = resolve(import.meta.dirname, '..')
 
-/** Files to check: docs/, package READMEs and the AGENTS.md pairs (NOT `.agents/notes/`). */
+/** Files to check: docs/, package READMEs and the AGENTS.md pairs. */
 const PATTERNS = [
   'README.md',
   'README.zh.md',
