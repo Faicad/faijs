@@ -643,6 +643,20 @@ async function runCode() {
 
 // ── Export downloads ──
 
+/** Object URLs still potentially being read by an in-flight download. */
+const pendingExportUrls: string[] = []
+
+function releaseExportUrl(url: string): void {
+  const i = pendingExportUrls.indexOf(url)
+  if (i >= 0) pendingExportUrls.splice(i, 1)
+  URL.revokeObjectURL(url)
+}
+
+// A download may still be in flight when the page goes away; release then.
+window.addEventListener('pagehide', () => {
+  for (const url of pendingExportUrls.splice(0)) URL.revokeObjectURL(url)
+})
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -652,10 +666,13 @@ function downloadBlob(blob: Blob, filename: string) {
   a.click()
   a.remove()
   // 延迟 revoke：a.click() 触发的是异步下载，立即 revokeObjectURL 会让 Chromium
-  // 在下载完成前就取消（e2e 实测 download.path 抛 "canceled"，headless 下必现，
-  // 二进制 STL 尤甚——文件越大下载越慢，越容易被 revoke 打断）。延迟到下载
-  // 完成窗口之后（10s）再释放 object URL，既保证下载不被取消，也不长期泄漏。
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  // 在下载完成前就取消（e2e 实测 download.path 抛 "canceled"，headless 下必现）。
+  // 10s 仍不够：headless SwiftShader 下默认示例的 BREP STEP 从 click 到
+  // download.path() 落地实测约 100s（2026-12-13 计时：event→path 100s），10s
+  // 定时器正好把下载截断。改为「页面存活期间保留 + 10min 兜底回收 + pagehide
+  // 统一释放」：下载必然已经结束，而 object URL 也不会跨页面泄漏。
+  pendingExportUrls.push(url)
+  setTimeout(() => releaseExportUrl(url), 600_000)
 }
 
 // 合并多个终端 shape 的三角化数据为单一 mesh（顶点去重不做，直接拼接）

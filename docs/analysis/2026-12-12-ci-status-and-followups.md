@@ -88,11 +88,22 @@ CI 里 watchdog 在第 1500s 强杀进程树（`child exit code=1`），没有�
 
 **已按首选办（`58c84756`）**：`curveDegreeElevate` / `curveKnotInsert` / `curveKnotRemove` 作为可选成员进 `BrepEngineApi`（只由 occt 适配器实现，brepkit 没有等价物），`bspline-edit.ts` 改经 `getBrepApi()` 取引擎、缺方法时报 `E_BSPLINE_EDIT_KERNEL_UNSUPPORTED`；同时删掉两处 kernel-stub 报错里指向 `docs/plans/` 的路径。守卫 `check-platform-imports` 现在 497 文件 0 违规；`test/sketch` 全目录 45 文件 566 项通过；`tsc --noEmit` 0 错误。
 
-### 2.5 demo e2e：2 个超时，需要低负载复跑定性
+### 2.5 demo e2e：2 个超时，已定位到具体原因并修好
 
-失败用例是 `demo.spec.ts:388`（STEP/STL 下载按钮，`download.path: canceled`）与 `demo.spec.ts:437`（Open Folder 后 `#canvas-mesh` 截图 120s 超时）；两次 retry 都失败。另有 2 个用例（切换示例、Ctrl+Enter）首次失败、retry 通过，属 flaky。两者都表现为"等渲染/等下载超时"，与机器负载高度相关，但未在低负载下复跑过，**目前不能断言是环境问题**。
+失败用例是 `demo.spec.ts:388`（STEP/STL 下载按钮，`download.path: canceled`）与 `demo.spec.ts:444`（Open Folder 后 `#canvas-mesh` 截图 120s 超时）；两次 retry 都失败。另有 2 个用例（切换示例、Ctrl+Enter）首次失败、retry 通过，属 flaky。
 
-处理方向：空闲机器上单跑这两个用例三次；仍失败再查下载链路与 mesh canvas 首帧。
+本轮在空闲机器、正确内核（5.24.1）下两个用例都能稳定复现，逐层插桩（临时 `console.log` 计时 + 临时探针 spec，探针用完即删）得到的事实：
+
+1. 两个用例其实都是**预算不够**，不是"偶发环境噪声"。默认示例首跑 headless 下约 90–95s，`locator.screenshot` 单次 9–15s（`#canvas-mesh` boundingBox 12 次采样完全稳定，566/450.5/834/449.5，渲染本身没问题）。
+2. STEP 用例卡在 `await step.path()`：download 事件已到（T2），随后挂 ~290s 直到用例超时抛 `canceled`。把 `main.ts` 里 `downloadBlob` 的 `URL.revokeObjectURL` 从 10s 临时改成 600s 后同一用例通过，实测 **download 事件 → `path()` 落地要 100s**（T2→T3 = 100 026ms）——10s 的 revoke 定时器正好把大 STEP 下载截断，于是 Playwright 侧表现为"事件到了但路径永远拿不到"。
+3. `main.ts` 里那条既有注释（"立即 revoke 会让 Chromium 取消下载，10s 是防护"）方向对但量级错：大 BREP STEP 在 headless SwiftShader 下需要两个数量级更长的时间。
+
+修法（都在 `packages/demo`）：
+
+- `main.ts` `downloadBlob`：object URL 改成"页面存活期间保留 + 10min 兜底回收 + `pagehide` 统一释放"（`pendingExportUrls` + `releaseExportUrl`），既不截断在途下载，也不跨页面泄漏。这是产品侧真 bug（真实用户在网络/磁盘慢时同样可能被 10s 定时器截断大文件导出），不是为测试让步。
+- `playwright.config.ts` `timeout: 120_000 → 240_000`；两个重用例显式 `test.setTimeout()`（STEP/STL 300s、Open Folder 360s）；`waitForStatusOk` 默认 120s → 180s 且两段断言共用一个预算，重用例传 240s。
+
+验证：STEP/STL 用例单独跑 3.7m 通过（含一次 100s 的下载等待）；Open Folder 用例单独跑 1.7m 通过；两者连跑时 Open Folder 仍会在"首屏等内核"上被 120s 卡住，故把该用例的首屏等待也提到 240s。最终全量 `demo.spec.ts` 23 项一次通过、0 重试、总耗时 30.4m（之前约 20m 就跑不完且有 2 项必红）——单看总时长变长是因为大文件下载与截图现在能真正等到结束，而不是被中途掐断。
 
 ### 2.6 doc-sync：两类文档规范问题
 
@@ -149,9 +160,9 @@ P1.5——本轮已修并验证，无需再排期：
 
 8. `test/support/force-gc.ts` 与两个 GC 用例的稳定性加固（2.2）：并行目录、CPU 争抢、完整 core 套件三种场景均已通过。
 
-P2——需要低负载复跑才能定性：
+P2——原判"需要低负载复跑才能定性"，本轮已定性并修完：
 
-9. demo e2e 两个超时用例（2.5）；顺带确认那 2 个 flaky 是否还有稳定性问题。
+9. demo e2e 两个超时用例（2.5）。**已修**：STEP/STL 卡在 `download.path()` 的真因是 `downloadBlob` 的 10s `revokeObjectURL` 截断了在途大文件下载（实测事件→落地 100s）；Open Folder 是整条用例预算不足。改法见 2.5，两个用例分别 3.7m / 1.7m 通过；全量 `demo.spec.ts` 23 项一次通过（30.4m，0 重试），原先"切换示例""Ctrl+Enter"两个 flaky 也一次通过。
 
 P3——本轮无法在本机完成：
 

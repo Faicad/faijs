@@ -35,9 +35,9 @@ const EXAMPLE_SNIPPETS: Record<string, string> = {
   'gear-demo': "gears.spurGear({ module: 2, teeth_number: 24",
 }
 
-async function waitForStatusOk(page: Page, timeout = 120_000) {
+async function waitForStatusOk(page: Page, timeout = 180_000) {
   await expect(page.locator(SELECTOR.statusBar)).toContainText('OK — brep:', { timeout })
-  await expect(page.locator(SELECTOR.statusBar)).toContainText('| mesh:')
+  await expect(page.locator(SELECTOR.statusBar)).toContainText('| mesh:', { timeout })
 }
 
 async function runCode(page: Page) {
@@ -386,6 +386,9 @@ let part2 = cad.subtract(part0, part1)`)
   })
 
   test('成功运行后 STEP/STL 下载按钮可用并产出有效文件', async ({ page }) => {
+    // BREP STEP export of the default box-minus-sphere runs tens of seconds in
+    // headless SwiftShader; keep the download window inside the test budget.
+    test.setTimeout(300_000)
     await page.goto('/')
     await waitForStatusOk(page)
 
@@ -398,6 +401,10 @@ let part2 = cad.subtract(part0, part1)`)
     await page.locator(SELECTOR.btnStep).click()
     const step = await stepDownload
     expect(step.suggestedFilename()).toMatch(/\.step$/i)
+    // download.path() resolves only once Chromium has finished writing the
+    // file; the default example's BREP STEP needs ~100s for that in headless
+    // SwiftShader, so the app's blob revoke must not fire earlier (see
+    // downloadBlob in main.ts).
     const stepText = new TextDecoder().decode(await readFile(await step.path()))
     expect(stepText.startsWith('ISO-10303-21')).toBe(true)
     expect(stepText).toContain('ADVANCED_FACE')
@@ -435,9 +442,12 @@ let part2 = cad.subtract(part0, part1)`)
   // ── Open Folder（browser ProjectLoader，多文件相对 import）──
 
   test('Open Folder：纯 cad 多文件项目，brep+mesh 双链都 OK', async ({ page }) => {
+    // One OPFS project run plus two WebGL canvas screenshots (~15s each under
+    // SwiftShader) blows a 120s budget; pin a wider one for this flow.
+    test.setTimeout(360_000)
     await stubShowDirectoryPickerAsOpfs(page)
     await page.goto('/')
-    await waitForStatusOk(page)
+    await waitForStatusOk(page, 240_000)
 
     const meshProj = await readFaiProjectTree(new URL('fixtures/mesh-project/', import.meta.url))
     expect(Object.keys(meshProj)).toEqual(['src/assembly.fai.js', 'src/parts/part_a.fai.js', 'src/parts/part_b.fai.js'])
@@ -448,8 +458,8 @@ let part2 = cad.subtract(part0, part1)`)
     // 绕过坐标命中测试（按钮自身功能正常）。
     await page.evaluate(() => (document.querySelector('#open-dir-btn') as HTMLButtonElement | null)?.click())
     await expect(page.locator(SELECTOR.exampleSelect)).toHaveValue('__proj:src/assembly.fai.js', { timeout: 30_000 })
-    await expect(page.locator(SELECTOR.statusBar)).toContainText('Project:', { timeout: 180_000 })
-    await expect(page.locator(SELECTOR.statusBar)).toContainText('OK — brep:', { timeout: 180_000 })
+    await expect(page.locator(SELECTOR.statusBar)).toContainText('Project:', { timeout: 240_000 })
+    await expect(page.locator(SELECTOR.statusBar)).toContainText('OK — brep:', { timeout: 240_000 })
     const status = await page.locator(SELECTOR.statusBar).textContent()
     // box + box（dual-op）→ 双链都产出几何；mesh 不回退（不再 E_MESH_UNSUPPORTED）
     expect(status).toMatch(/Project: \S+ \(src\/assembly\.fai\.js\) — OK — brep: \d+ shape\(s\)/)

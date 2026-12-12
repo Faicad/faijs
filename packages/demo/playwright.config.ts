@@ -17,7 +17,12 @@ export default defineConfig({
   // preview-cdn.spec.ts 只针对 build 产物（vite preview），由
   // playwright.preview.config.ts 单独运行，dev server 模式跳过
   testMatch: ['**/demo.spec.ts', '**/debug.spec.ts'],
-  timeout: 120_000,
+  // 120s was the old ceiling; occt-wasm 5.24.1 plus SwiftShader software WebGL
+  // makes the heavy flows (project run + two canvas screenshots, or a BREP
+  // export) routinely exceed it, so the whole test (not just one wait) timed
+  // out mid-download/mid-screenshot. 240s is the new floor; the heaviest cases
+  // raise it further with test.setTimeout().
+  timeout: 240_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,
   workers: 1,
