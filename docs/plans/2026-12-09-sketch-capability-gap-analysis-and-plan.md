@@ -1484,3 +1484,53 @@ partially redundant 列表仅在非空时传入（避免在 `SolveOutcome` 上�
 - [x] `partially-redundant.test.ts` 3/3 通过
 - [x] `npx eslint` 零错误
 - [x] 草图测试 528/528 通过（525 + 3 新增，无回退）
+
+---
+
+## §14 阶段五实施记录：圆锥曲线与内部对齐（G1-1 / G2-1）
+
+**状态**：✅ faijs 仓内已完成（2026-12-10，commit `1d50abd`）；跨仓同步未完成。
+
+### 1. 已完成（faijs 仓内）
+
+- **canonical 几何**（`canonical.ts`）：新增 `hyperbola { cx, cy, major, minor, angle?, u0, u1 }`、`parabola { vx, vy, angle?, focal, u0, u1 }` 两种 kind，均带 `GeomMeta`。
+- **FCStd 类型与双向投影**（`fcstd-types.ts`、`project.ts`）：两种圆锥曲线的 `toFreeCadGeoms` / `fromFreeCadGeoms` 往返；焦点按解析定义计算（双曲线 `f=√(a²+b²)`，抛物线 `f=focal`）。
+- **求解后端**（`planegcs-backend.ts`）：push `arc_of_hyperbola` / `arc_of_parabola` 图元，登记顶点/焦点/端点为可解点，`pullBack` 回读；`radius`/`diameter` 作用在圆锥曲线上明确报错。
+- **轮廓与 2D 曲线**（`contour.ts`、`curve2d.ts`、`adapt.ts`、`api/profile.ts`）：圆锥曲线作为开放链段参与闭合轮廓；`makeHyperbola2d` / `makeParabola2d` 解析求值 + 参数区间裁剪；`ProfileSeg` 增 `hyperbola` / `parabola` 变体。
+- **约束**：新增 `internalAlignment` kind 与 11 个非零内部对齐子类型（`hyperbolaMajor/Minor/Focus`、`parabolaFocus/FocalAxis`、`ellipseMajor/Minor/Focus1/2`、`bsplineControlPoint/KnotPoint`），降为 planegcs `internal_alignment_*` 系列求解；`ParabolaFocalAxis` 用"轴线端点与顶点、焦点重合"表达。
+- **语义图元**（`shapes.ts`、`builder.ts`、`dim-spec.ts`）：hyperbola/parabola 可作为草图形状与链式入口。
+- **测试**：`conic-sketch.test.ts`（17 用例，覆盖投影往返、planegcs 求解、轮廓闭合、2D 求值、shape 展开）、`internal-alignment.test.ts`（12 用例）。
+- **附带落地**：阶段六 B 样条精修、阶段七插值 B 样条、阶段八 partially redundant 诊断（分别见 §11/§12/§13）；阶段七遗留的 fillet/chamfer/offset(arc)/arcSlot 与 Folding MapMode 由后续 commit 补齐；阶段十 FreeCAD App 层测试移植 86 例已合入。
+
+### 2. 当前实现与方案 §4.6 验收标准的差距（未解决，如实登记）
+
+- 本仓**没有** `curveData().kind === 'hyperbola' | 'parabola'` 的构面回读验证；全仓无 `makeHyperbolaArc` / `makeParabolaArc` 调用。当前"精确圆锥曲线"指**草图声明与 2D 解析曲线**，尚未验证到 BREP 面的边类型与 FreeCAD 一致。
+- 阶段五/六依赖的 4 个新内核 API（`makeHyperbolaArc`、`makeParabolaArc`、`curveKnotSetMultiplicity`、`curveDegreeReduce`）截至本记录：
+  - `occt-wasm` 源仓已提交（commit `ab7fd5f` 12-10，`fba9030` 补头文件声明，`97d89f6` 重嵌 wasm.br），**但源码版本仍为 5.27.0，未发版**；工作区有未跟踪的 PR 相关文件。
+  - `faijs` 仍锁 `occt-wasm@5.24.1`；`bspline-edit.ts` 的 `setBSplineKnotMultiplicity` / `reduceBSplineDegree` 仍抛 `KERNEL_STUB`。
+  - `app_faicad` 的 4 个几何测试骨架仍是未跟踪文件，未跑通；尚未重跑 codegen / 重编原生库 / 同步 host bundle。
+  - `faijs-freecad` 读层未解析双曲线/抛物线（FC-5），工作区有未提交改动。
+- 按 §4.5「任何一仓未同步则本阶段不算完成」与 §5/D5 的原子变更纪律，**阶段五整体状态为"faijs 仓内完成、四仓未闭环"**。
+
+### 3. 下一步任务
+
+见同目录 `2026-12-09-sketch-handover.md` §2（按优先级排序的完整待办清单）与本文档 §15。
+
+---
+
+## §15 下一步任务（2026-12-10）
+
+按依赖关系排序。**当前唯一的最高优先级是完成阶段五/六的四仓闭环**，其余可并行。
+
+| 优先级 | 任务 | 责任仓 | 前置条件 | 完成判据 |
+|---|---|---|---|---|
+| P0 | 发版 occt-wasm 5.28.0（含 §4 四个新 API：两个圆锥曲线构造 + 两个 B 样条编辑），CHANGELOG 记录 | occt-wasm | 源码已提交；先清理工作区未跟踪文件并提交；按仓内 CLAUDE.md 走 `cargo xtask codegen` + `reembed-wasmbr.sh`（CI 产物） | npm 上可解析到新版本 |
+| P0 | faijs 升 `occt-wasm` 到新版本（`set-version` 流程），接入 4 个新 API：圆锥曲线构面回读 `curveData().kind`、两个 stub 转真实实现 | faijs | occt-wasm 发版 | 阶段五 §4.6 验收 + 阶段六两个 stub 测试转绿 |
+| P0 | app_faicad 同步：升 lock → codegen 全链 → `api-surface-gate.mjs` / `full-api-coverage.test.mjs` / `full-geometry.test.mjs` → `build-full.mjs` → `pack-dist.mjs` → `sync-host-bundle.mjs` 四处 → 4 个骨架测试转绿 | app_faicad | occt-wasm 发版 + faijs 新 tgz | 三绿 + 双后端 conic 一致性通过 |
+| P1 | faijs-freecad 读层适配 FC-1~FC-8（Pole.Weight、Orientation、参考约束跳过、椭圆弧焦点、圆锥曲线解析、虚拟空间、几何 ID、表达式） | faijs-freecad | faijs 发新版 tgz | 真实 FCStd fixture 验证；fcstd-port 语料无 `unsupported-type` |
+| P1 | 阶段六补完：`setBSplineKnotMultiplicity` / `reduceBSplineDegree` 转真实实现，补精确降阶/容差失败测试 | faijs | 新内核 API 发版 | stub 测试翻转断言为正常行为 |
+| P2 | 阶段九文档与契约同步（四仓）；faijs `npm run doc-sync` 全绿 | 四仓 | P0 完成 | doc-sync 全绿 |
+| P2 | 阶段十收尾：FreeCAD 94 个 App 层用例移植清单补齐（已移植 86 个），51 个 GUI 用例转宿主测试规格 | faijs + 宿主 | — | 移植矩阵全量标注 `PORTED`/`BLOCKED`/`INCOMPATIBLE` |
+| P3 | 遗留 stub：`offsetSketch`（弧/椭圆/B 样条）、`Folding` MapMode 完整折角计算 | faijs | 检索内核全量方法面确认可否复用 | stub 转真实实现或明确不可行证据 |
+
+> 方案出处：WorkBuddy（会话模型）+ 当前源码 / git diff 核对。本文只记录当前设计与待办，不引用历史方案作为依据。

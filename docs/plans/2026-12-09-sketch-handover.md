@@ -3,6 +3,8 @@
 - **日期**：2026-12-09
 - **关联方案**：`docs/plans/2026-12-09-sketch-capability-gap-analysis-and-plan.md`（本仓）
 - **目的**：交接已完成的工作、当前状态、以及后续待推进的功能与跨仓待办
+- **状态更新日期**：2026-12-10（据当前源码、git 记录与四仓工作区核对）
+- **方案出处**：WorkBuddy（会话模型）+ 当前源码 / git diff 核对
 - **涉及仓库**（四仓）：
   - `faijs`（本仓）
   - `occt-wasm`（`../occt-wasm`）
@@ -26,8 +28,11 @@
 | 七补完 | G1-6 | ✅ | — | 插值 B 样条图元 `bsplineInterp`（9 测试） |
 | 八 | G3-3/G4-3 | ✅ | 528 | 退化几何检测（9 测试）；16 种 MapMode 附着（21 测试）；partially redundant 明细诊断（3 测试） |
 | 六 | G3-4 | ✅ | 528 | B 样条声明级精修：升阶/插删结点/转 B 样条（8 测试） |
+| 五 | G1-1/G2-1 | ✅（faijs 仓内） | — | 圆锥曲线（hyperbola/parabola）canonical + 双向投影 + planegcs 求解 + 轮廓 + 2D 解析曲线；`internalAlignment` 11 子类型；`conic-sketch.test.ts`（17）+ `internal-alignment.test.ts`（12） |
 
-**当前 faijs 草图测试总数**：528 个，全部通过。
+**阶段五之后同步落地**：阶段七遗留的 `filletSketch` / `chamferSketch` / `offsetSketch`(arc) / `arcSlot` 完整轮廓与 `Folding` MapMode 已由后续 commit 补齐；阶段十 FreeCAD App 层测试移植 86 例已合入。
+
+**当前 faijs 草图测试总数**：阶段八记录 528 个全部通过；阶段五新增 17+12 用例后未重跑全量，准确总数以实际执行为准。
 
 ### 1.2 跨仓已完成工作
 
@@ -59,53 +64,45 @@
 
 ### 2.1 阶段五：圆锥曲线与内部对齐（G1-1 / G2-1）——四仓原子变更
 
-**这是当前最高优先级的未完成功能。**
+**当前状态**：faijs 仓内功能已完成（commit `1d50abd`，2026-12-10）；**四仓原子变更未闭环，这是当前最高优先级待办**。按 §3 纪律，一仓未同步即不算完成。
 
 | 项 | 说明 |
 |---|---|
 | 缺口 | G1-1（圆锥曲线全缺）、G2-1（InternalAlignment 12 子类型） |
-| 优先级 | 高 |
+| 优先级 | 最高 |
 | 责任仓 | occt-wasm → faijs → app_faicad → faijs-freecad（四仓原子变更） |
-| 前置条件 | 阶段 0 ✅（已完成）；occt-wasm 源仓待改 |
+| 前置条件 | 阶段 0 ✅；faijs 仓内实现 ✅；occt-wasm 源码已提交 4 个新 API，待发版 |
 | 预估工作量 | 大（跨四仓） |
 
+**已完成**：
+
+- faijs 仓内：`hyperbola` / `parabola` canonical kind、`project.ts` 双向投影、`planegcs-backend.ts` 求解（登记顶点/焦点/端点，`pullBack` 回读）、`contour.ts` + 2D 解析曲线开放链闭合、`shapes.ts`/`dim-spec.ts`/`builder.ts` 语义入口；`internalAlignment` 11 子类型降为 planegcs `internal_alignment_*`；测试 `conic-sketch.test.ts`（17）、`internal-alignment.test.ts`（12）。
+- occt-wasm 源仓：`ab7fd5f` 已提交 `makeHyperbolaArc` / `makeParabolaArc` / `curveKnotSetMultiplicity` / `curveDegreeReduce`（`xtask/src/codegen/config.rs` + codegen 生成文件），`fba9030` 补头文件声明，`97d89f6` 重嵌 wasm.br。**但版本仍为 5.27.0，未发版**。
+
 **occt-wasm 侧待做**：
-1. 在 `xtask/src/codegen/config.rs` 新增 `makeHyperbolaArc` / `makeParabolaArc` 的 `MethodSpec`
-   - `makeHyperbolaArc(center: Vec3, normal: Vec3, majorRadius: number, minorRadius: number, startParam: number, endParam: number, xDir?: Vec3): ShapeHandle`
-   - `makeParabolaArc(vertex: Vec3, normal: Vec3, focal: number, startParam: number, endParam: number, xDir?: Vec3): ShapeHandle`
-   - 底层用 `gp_Hypr` / `gp_Parab` + `Geom_Hyperbola` / `Geom_Parabola` + `BRepBuilderAPI_MakeEdge`
-2. `cargo xtask codegen && cargo fmt --all`，提交生成文件
-3. `ts/src/index.ts` 加两个 TS 包装；`ts/src/raw-types.ts` 同步
-4. `cargo xtask build` + `cd ts && npx vitest run` + typecheck
-5. `scripts/reembed-wasmbr.sh <pr>` 用 CI 产物重嵌 `wasm.br`
-6. 发版（release-please 双组件）
+1. 清理工作区未跟踪文件（`.pr-body-fixed.md` / `.pr-payload.json` / `.atomcode/`）并提交
+2. 确认 `cargo xtask build` + `cd ts && npx vitest run` + typecheck 全绿
+3. 发版（release-please 双组件，产出 ≥5.28.0），CHANGELOG 记录 4 个新 API
 
 **faijs 侧待做**：
-1. `canonical.ts` 增两个 kind：`hyperbola`（cx/cy/major/minor/angle/u0/u1）、`parabola`（vx/vy/angle/focal/u0/u1）
-2. `project.ts` 双向投影；`fcstd-types.ts` 增两种 kind
-3. `planegcs-backend.ts`：push `arc_of_hyperbola` / `arc_of_parabola` 图元，登记顶点/焦点/端点为可解点，实现 `pullBack` 回读
-4. `contour.ts` / `api/profile.ts` / `geometry2d/adapt.ts` / brep 适配器：圆锥曲线弧段精确构面，面上边是 `Geom_Hyperbola` / `Geom_Parabola` 类型
-5. `dim-spec.ts` / `shapes.ts` / `builder.ts`：语义图元 + 对象式与链式入口
-6. **InternalAlignment 全部子类型纳入求解**（G2-1）：
-   - canonical 新增约束 kind `internalAlignment { sub: InternalAlignmentSub; refs: Ref[] }`
-   - 后端降为 planegcs 的 `internal_alignment_*` 系列
-   - `ParabolaFocalAxis` 用"轴线端点与抛物线顶点、焦点重合"表达
-   - 删除 `project.ts:643` 的 `unsupported-type` 分支
+1. 升 `occt-wasm` 依赖到新发版版本（走 `set-version` 流程），当前锁 5.24.1
+2. 接入 4 个新 API：圆锥曲线构面改走内核 `makeHyperbolaArc` / `makeParabolaArc`，补 `curveData().kind` 回读断言（当前仓内无内核调用，仅 2D 解析曲线）
+3. `bspline-edit.ts` 的 `setBSplineKnotMultiplicity` / `reduceBSplineDegree` 从 KERNEL STUB 转真实实现（见 §2.2）
 
 **app_faicad 侧待做**（U1 强制）：
-1. 升 occt-wasm 锁版本至新发布版本
-2. 重跑 codegen 全链（`parse-occt-wasm.mjs` → `gen-raw-shim.mjs` → `gen-cabi.mjs` → `gen-koffi-bindings.mjs` / `gen-transport.mjs`）
-3. `api-surface-gate.mjs` / `full-api-coverage.test.mjs` / `full-geometry.test.mjs` 三绿
-4. `build-full.mjs` 重编原生库；`pack-dist.mjs` 重打包
-5. `sync-host-bundle.mjs` + `verify-host-bundle.mjs` 四处同步
-6. 补双后端一致性测试（已有骨架 `dual-backend-conic-parity.test.mjs`）
-7. 断言新增 API 名在四层生成物中都存在（已有骨架 `new-api-surface-assert.test.mjs`）
+1. 将 4 个几何测试骨架文件纳入跟踪并提交（当前为未跟踪状态）
+2. 升 occt-wasm 锁版本至新发布版本
+3. 重跑 codegen 全链（`parse-occt-wasm.mjs` → `gen-raw-shim.mjs` → `gen-cabi.mjs` → `gen-koffi-bindings.mjs` / `gen-transport.mjs`）
+4. `api-surface-gate.mjs` / `full-api-coverage.test.mjs` / `full-geometry.test.mjs` 三绿
+5. `build-full.mjs` 重编原生库；`pack-dist.mjs` 重打包
+6. `sync-host-bundle.mjs` + `verify-host-bundle.mjs` 四处同步
+7. 4 个骨架测试转绿（`conic-construction-geometry.test.mjs` / `bspline-edit-geometry.test.mjs` / `new-api-surface-assert.test.mjs` / `dual-backend-conic-parity.test.mjs`）
 
 **faijs-freecad 侧待做**：
-1. `sketch-parse.ts:269-273` 的 `default` 分支补 `ArcOfHyperbola` / `ArcOfParabola` / `Hyperbola` / `Parabola` 解析
+1. `sketch-parse.ts:269-273` 的 `default` 分支补 `ArcOfHyperbola` / `ArcOfParabola` / `Hyperbola` / `Parabola` 解析（FC-5）
 2. 整支双曲线与抛物线按 FreeCAD 存盘时的参数范围转成弧段
 
-**验收标准**：四仓 tsc / vitest / 门禁全绿；occt-wasm CHANGELOG 记录新增 API；fcstd-port 语料中 `InternalAlignment` 不再出现 `unsupported-type`。
+**验收标准**：四仓 tsc / vitest / 门禁全绿；occt-wasm CHANGELOG 记录新增 API；faijs 构面边 `curveData().kind` 与 FreeCAD 一致；app 双后端 conic 一致性通过；fcstd-port 语料中 `InternalAlignment` 不再出现 `unsupported-type`。
 
 ### 2.2 阶段六补完：B 样条降阶与设定结点重数——四仓原子变更
 
@@ -166,16 +163,17 @@
 
 | 函数 | 当前状态 | 待做 |
 |---|---|---|
-| `filletSketch` | KERNEL stub | 需 OCCT 切线弧计算（先检索 `occt_kernel.h` 全量方法面，有就复用） |
-| `chamferSketch` | KERNEL stub | 同上 |
-| `arcSlot` | 输出单弧 | 需切线弧计算补完整轮廓 |
-| `offsetSketch`（弧/椭圆/B 样条） | KERNEL stub | 需 OCCT 偏移算法 |
+| `filletSketch` | ✅ 已由 commit `1e24b70` 实现 | — |
+| `chamferSketch` | ✅ 已由 commit `1e24b70` 实现 | — |
+| `arcSlot` | ✅ 已由 commit `1e24b70` 补全轮廓 | — |
+| `offsetSketch`（arc） | ✅ 已由 commit `1e24b70` 实现 | — |
+| `offsetSketch`（弧/椭圆/B 样条非 arc 部分） | KERNEL stub | 需 OCCT 偏移算法（先检索 `occt_kernel.h` 全量方法面，有就复用） |
 
 ### 2.6 阶段八遗留
 
 | 项 | 当前状态 | 待做 |
 |---|---|---|
-| `Folding` MapMode | 使用 flatFace 回退 | 需两面折角计算 |
+| `Folding` MapMode | ✅ 已由 commit `1e24b70` 实现 | — |
 | 宿主契约文档 | 待编写 | 待 §6 裁定项全部落地后编写 |
 
 ### 2.7 阶段九：文档与契约同步（四仓）
@@ -194,11 +192,13 @@
 | 优先级 | 高（独立测试轨，可与阶段五~九并行） |
 | 目标 | 94 个 App 层用例 100% 进入移植清单 |
 | 责任仓 | faijs + faijs-freecad + fcstd-port + 宿主 |
-| 当前状态 | 移植清单尚未建立 |
+| 当前状态 | 移植清单已建立（`docs/analysis/freecad-sketch-test-port-matrix.md`）；已合入 86 例（commit `0f39b1a`），剩余约 8 例待补 |
+
+**已完成**：`solver-port.test.ts`、`internal-faces-port.test.ts`、`fillet-contract.test.ts`、`degenerate-detect.test.ts`、`remaining-app-port.test.ts`（共 86 例）。
 
 **待做步骤**：
-1. 建移植清单 `docs/analysis/freecad-sketch-test-port-matrix.md`（94 行）
-2. 按模块分批转写：
+1. 补齐移植清单至 94 行，未覆盖用例标注 `BLOCKED` / `INCOMPATIBLE`
+2. 按模块分批转写剩余用例：
    - `solver-port.test.ts`（24 用例，`TestSketcherSolver.py`）
    - `internal-faces-port.test.ts`（45 用例，`TestSketchInternalFaces.py`）
    - `fillet-contract.test.ts`（11 用例，`TestSketchFillet.py`）
@@ -252,59 +252,56 @@
 
 ### 5.1 faijs 仓
 
-- **HEAD**：`c02e141f`（方案基线），后续有多个实施 commit
-- **occt-wasm 依赖**：`5.24.1` / `^5.24.1`（已对齐原生端）
-- **草图测试**：528/528 通过
-- **tsc**：零错误
-- **eslint**：零错误
+- **HEAD**：`2715211`（2026-12-10）；阶段五落地于 `1d50abd`
+- **版本**：`config.faijsVersion` / core 均为 `0.48.4`
+- **occt-wasm 依赖**：`5.24.1` / `^5.24.1`（未随新 API 升级）
+- **草图测试**：阶段八记录 528/528；阶段五新增 29 用例后未重跑全量
+- **阶段完成度**：0/一/二/三/四/五（仓内）/六（仓内）/七/七补完/八 均已完成；四仓同步未完成
+- **工作区**：干净
 
 ### 5.2 faijs-freecad 仓
 
-- **跨仓测试修复**：已完成（codegen.test.ts + step-union.test.ts）
-- **读层适配**：8 项待做（见 §2.3）
-- **依赖**：`@faicad/faijs ^0.44.1`（落后，待升级）
+- **跨仓测试修复**：工作区有未提交改动（`sketch-parse.ts`、`convert.ts` 等）
+- **读层适配**：8 项待做（见 §2.3），均未闭环
+- **依赖**：`@faicad/faijs ^0.48.4`（package.json 声明），本地 tgz 指向 `faicad-faijs-0.48.4.tgz`
 
 ### 5.3 app_faicad 仓
 
-- **几何单测骨架**：4 个文件已就位（红色骨架）
-- **occt-wasm lock**：`5.24.1`（已对齐）
+- **几何单测骨架**：4 个文件为未跟踪状态，未提交
+- **occt-wasm lock**：`5.24.1`
 - **faijs 依赖**：`0.48.3`（待随 faijs 新版升级）
+- **工作区**：`test-all.mjs` 已修改
 
 ### 5.4 occt-wasm 仓
 
-- **HEAD**：`ab2d4d3`（= 已发布 `5.24.1`）
-- **待新增 API**：4 个（见 §4）
+- **HEAD**：`97d89f6`（2026-12-10 重嵌 wasm.br）
+- **源码版本**：`5.27.0`；4 个新 API 已提交（`ab7fd5f`）、头文件声明已补（`fba9030`），**尚未发版**
+- **工作区**：有未跟踪文件（`.pr-body-fixed.md` / `.pr-payload.json` / `.atomcode/`）
 
 ---
 
 ## §6 推荐执行顺序
 
 ```
-第一优先：阶段五（圆锥曲线 + InternalAlignment）
-  ├─ occt-wasm 新增 makeHyperbolaArc / makeParabolaArc（可合并阶段六的 2 个 API）
-  ├─ faijs 接入 + InternalAlignment 求解
-  ├─ app_faicad 同步 + 骨架转绿
-  └─ faijs-freecad 读层适配（FC-5）
+第一优先：阶段五/六四仓闭环（faijs 仓内功能已完成，卡在跨仓同步）
+  1. occt-wasm 清理工作区 → 验证 → 发版（4 个新 API 合并一次，≥5.28.0）
+  2. faijs 升 occt-wasm 依赖 → 圆锥曲线构面接内核 API + curveData().kind 回读 → 两个 B 样条 stub 转真
+  3. app_faicad 提交骨架 → 升 lock → codegen 全链 → 三门禁 → 重编/重打包/四处同步 → 骨架转绿
+  4. faijs-freecad 读层解析圆锥曲线（FC-5）
+  验收：四仓全绿；阶段五 §4.6 精确边断言通过
 
-第二优先：阶段六补完（B 样条降阶 + 设定重数）
-  ├─ occt-wasm 新增 curveKnotSetMultiplicity / curveDegreeReduce（与阶段五合并发版）
-  ├─ faijs stub → 真实实现
-  └─ app_faicad 同步
-
-第三优先：faijs-freecad 读层适配（FC-1 ~ FC-4）
-  ├─ 升 @faicad/faijs 到最新版
+第二优先：faijs-freecad 读层适配（FC-1 ~ FC-4、FC-6 ~ FC-8）
+  ├─ 升 @faicad/faijs 到含新 API 的版本
   ├─ Pole.Weight 读取（FC-1）
   ├─ Orientation 读取（FC-2）
   ├─ 参考约束跳过（FC-3）
-  └─ ArcOfEllipse 焦点修正（FC-4）
-
-第四优先：阶段十（FreeCAD 测试全集移植）
-  └─ 建移植清单 → 分批转写
+  ├─ ArcOfEllipse 焦点修正（FC-4）
+  └─ 虚拟空间 / 几何 ID / 表达式（FC-6 ~ FC-8）
 
 并行推进：
-  ├─ 阶段七遗留（fillet/chamfer/arcSlot/offset 内核接线）
-  ├─ 阶段八遗留（Folding MapMode、宿主契约文档）
-  └─ 阶段九（文档同步）
+  ├─ 阶段九（四仓文档与契约同步，doc-sync 全绿）
+  ├─ 阶段十收尾（移植清单补至 94 例；51 个 GUI 用例转宿主规格）
+  └─ 遗留 stub（offsetSketch 非 arc 部分；宿主契约文档）
 ```
 
 ---
