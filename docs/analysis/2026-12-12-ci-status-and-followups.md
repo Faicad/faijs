@@ -95,6 +95,8 @@ CI 里 watchdog 在第 1500s 强杀进程树（`child exit code=1`），没有�
 
 处理方向：两份决策记录按格式补 `## Problem` 与 `## Consequences`（缺失的 `## Alternatives considered` 按 README 的 grandfather 注释处理，不允许编造当时未记录的备选）；`api-contract` 确认两侧内容一致后用 `--write` 重录。
 
+**结论有变**：这两份记录连同整个 `.agents/notes/` 已由 `9628fcc5`（用户裁定：AGENTS 从不读取 Agent Note）删除，`verify-agent-note-format` / `verify-agent-note-classification` / `verify-archived-agent-notes` 三个门禁一并移除，doc-sync 从 12 项减为 10 项。所以本条的"补格式"部分作废——不是修好了，是对象不存在了；日后若恢复决策记录机制，这份登记需要重开。`api-contract` 的第二类仍成立并已处理：确认中英两侧内容等价（`703a580b` 两侧同改 18 行，只有记录滞后）后 `--write` 重录，`verify-translation-pairing` 225 对全一致。
+
 ### 2.7 被短路、本轮没有在 CI 里跑到的检查（已逐项补跑）
 
 第 5 步在 `check-platform-imports` 中断，第 8 步在 `verify-agent-note-format` 中断。逐项补跑结论：
@@ -128,7 +130,7 @@ P0——挡发布，且都是既有回归，建议尽快独立修：
 1. 修 `conic-rational-bezier-probe.test.ts` 的 8 个类型错误（2.1）。**已修** `9881de0f`：8/8 通过，`tsc --noEmit` 0 错误。
 2. 修 `sketch/bspline-edit.ts` 的平台 import 隔离违规（2.4）。**已修** `58c84756`：守卫 0 违规，`test/sketch` 566 项通过。
 3. 迁移 `blocks.test.ts` 的 5 个 `for/while` 用例（2.3）。**已修** `fix(tests): migrate the block suite off the banned control flow`：6/6 通过。
-4. 补两份 Agent Note 的格式，重录 `api-contract` 配对记录（2.6）。未做。
+4. 补两份 Agent Note 的格式，重录 `api-contract` 配对记录（2.6）。**半作废**：两份记录随 `.agents/notes/` 被 `9628fcc5` 整体删除（门禁同时移除），格式部分不再需要；`api-contract` 配对记录已重录，225 对一致。
 
 P1——门禁真的在红，需要判断"改代码"还是"改预算"：
 
