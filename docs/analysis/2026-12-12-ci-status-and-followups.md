@@ -25,6 +25,8 @@
 
 总耗时 5327.9s（约 89 分钟），6 个步骤失败。**没有任何一项失败落在本次句柄生命周期改动新增或修改的代码上**；归因见第 3 节。
 
+上表是当日那一轮的原始结果。写作后已经修掉的项：2.1（`9881de0f`）、2.4（`58c84756`）、2.3（`fix(tests)` 提交，见 2.3），修复证据各自写在小节里，表不改写。
+
 ## 1. 这一轮 CI 是在什么状态下跑的
 
 工作区包含句柄生命周期改动（`nativeLifetime: 'eager' | 'gc'`，缺省 `'eager'`）与方案文档修订，跑完 CI 后才提交为 `977ded98`。因此本轮结果等价于"该提交 + 当时工作区"的一次全量验证。
@@ -38,6 +40,8 @@
 错误都是同一类：`occt-wasm` 不再导出 `CurveData`，`OcctKernel` 上没有 `curveData`——共 1 个 TS2305 + 7 个 TS2339，全部位于 `packages/core/test/sketch/conic-rational-bezier-probe.test.ts`（该文件最后一次改动是 `f4095ef9`，2026-12-09，早于本次改动）。根目录 `tsc --noEmit` 不覆盖该测试目录，所以 pre-push 钩子的 typecheck 能通过、CI 的 workspace typecheck 不能——这是两道门的范围差异，不是本次改动引入。
 
 处理方向：按当前内核面改写该探针（`curveData` 已不存在，改用现成的曲线查询面），或判定探针过期后删除；不要靠排除文件让门禁变绿。
+
+**已按第一种办（`9881de0f`）**：`CurveData` 换成 `NurbsCurveData`，5 处 `kernel.curveData(edge)` 改为 `curveType` + 参数采样（`curveParameters` / `curvePointAtParam`），断言从"曲线数据块"改成"采样几何"（含 probe 6 的椭圆半轴改用首点/四分点量）。8 项通过；`packages/core` 的 `tsc --noEmit` 从 8 个错误降到 0。
 
 ### 2.2 `@faicad/faijs` 测试：CI 里是 25 分钟预算耗尽；手动全量复跑 538 文件 5 失败
 
@@ -65,11 +69,17 @@ CI 里 watchdog 在第 1500s 强杀进程树（`child exit code=1`），没有�
 
 处理方向：把这 5 个用例改写成 `if/else` + 数组方法形态，保留原本断言的语义（块产出进 ctx、terminals 含存活者、append 后行号稳定）；不要放宽解析器。
 
+**已改写（`fix(tests): migrate the block suite off the banned control flow`）**：for 块三条、while 一条、嵌套块一条全部落到 `if/else` + 数组字面量，断言语义不变（块产出仍进 `blockOutputs` 且行号为块起始行，append 后行号按全文重算，`terminals` 仍含存活者）。6 项通过。
+
+改写过程暴露一个既有执行器缺口，已单列成 4 节第 6 条：api-contract 写的是"数组推导（`map`/`filter`/`flatMap` 箭头）"，实际两种形态都跑不通——`xs.map((n) => cad.box(...))` 在 vm 变换管线的实参位置编译失败（`missing ) after argument list`），`xs.map(fn)` 传本机函数名能过编译但本机函数是 async，`map` 收到的是 Promise 数组，后续 `pieces[0]` 进 op 直接 `E_OP_FAILED`。所以用例改成数组字面量（`[cad.box(...), cad.box(...)]`），没有放宽任何门禁。
+
 ### 2.4 守卫：`sketch/bspline-edit.ts` 静态 import 平台模块
 
 `[R1] packages/core/src/sketch/bspline-edit.ts: neutral module must not import platform module "../occt-kernel/occtKernel.js"`。该 import 来自 `1d50abdd`（2026-12-10，conic 几何与 InternalAlignment 约束）。规则目的是保护小程序 bundle（静态 import 平台模块会拖入整条 wasm 加载链），豁免只有三种：头注释 `@platform` 标注、平台模块自身实现文件、`brep/engine/adapters/`。
 
 处理方向：把平台调用改成运行期经 L1/能力声明取得（首选），或该文件整体标注 `@platform occt` 并让调用方按平台分派——不能靠加白名单绕过。
+
+**已按首选办（`58c84756`）**：`curveDegreeElevate` / `curveKnotInsert` / `curveKnotRemove` 作为可选成员进 `BrepEngineApi`（只由 occt 适配器实现，brepkit 没有等价物），`bspline-edit.ts` 改经 `getBrepApi()` 取引擎、缺方法时报 `E_BSPLINE_EDIT_KERNEL_UNSUPPORTED`；同时删掉两处 kernel-stub 报错里指向 `docs/plans/` 的路径。守卫 `check-platform-imports` 现在 497 文件 0 违规；`test/sketch` 全目录 45 文件 566 项通过；`tsc --noEmit` 0 错误。
 
 ### 2.5 demo e2e：2 个超时，需要低负载复跑定性
 
@@ -115,15 +125,16 @@ core 的 6 项覆盖缺口：L1 是 `exposeInternalGeometry`、`makeHyperbola2d`
 
 P0——挡发布，且都是既有回归，建议尽快独立修：
 
-1. 修 `conic-rational-bezier-probe.test.ts` 的 8 个类型错误（2.1）。
-2. 修 `sketch/bspline-edit.ts` 的平台 import 隔离违规（2.4）。
-3. 迁移 `blocks.test.ts` 的 5 个 `for/while` 用例（2.3）。
-4. 补两份 Agent Note 的格式，重录 `api-contract` 配对记录（2.6）。
+1. 修 `conic-rational-bezier-probe.test.ts` 的 8 个类型错误（2.1）。**已修** `9881de0f`：8/8 通过，`tsc --noEmit` 0 错误。
+2. 修 `sketch/bspline-edit.ts` 的平台 import 隔离违规（2.4）。**已修** `58c84756`：守卫 0 违规，`test/sketch` 566 项通过。
+3. 迁移 `blocks.test.ts` 的 5 个 `for/while` 用例（2.3）。**已修** `fix(tests): migrate the block suite off the banned control flow`：6/6 通过。
+4. 补两份 Agent Note 的格式，重录 `api-contract` 配对记录（2.6）。未做。
 
 P1——门禁真的在红，需要判断"改代码"还是"改预算"：
 
 5. core 套件的固有耗时（2.2）：清掉过期探针与 4 个既有断言失败后，再决定是拆"慢速套件"还是提高预算；不要先调预算。
 6. core API 覆盖 6 项缺口：补齐测试或按项目惯例记入 baseline（2.7）。
+7. **新发现**：模型语言的数组推导不可用（2.3 改写时踩到）。`xs.map(箭头)` 编译失败，`xs.map(本机函数名)` 得到 Promise 数组。要么修执行器（箭头实参发射 + 本机函数同步化/在推导里 await），要么把 api-contract 的"数组推导"表述收窄到实际可用形态——二者必须选一，别让契约写得比实现宽。
 
 P1.5——本轮已修并验证，无需再排期：
 
