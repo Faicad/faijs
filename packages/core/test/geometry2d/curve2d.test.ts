@@ -23,7 +23,9 @@ import {
   makeBezier2d,
   makeCircle2d,
   makeEllipse2d,
+  makeHyperbola2d,
   makeLine2d,
+  makeParabola2d,
   mirrorAcrossAxis,
   mirrorAtPoint,
   rotateCurve2d,
@@ -111,6 +113,52 @@ describe('construction', () => {
     // tangent at t=0 should point +X
     const t0 = tangentCurve2d(arc, 0)
     closePt(([t0[0] / Math.hypot(t0[0], t0[1]), t0[1] / Math.hypot(t0[0], t0[1])]) as [number, number], 1, 0, 1e-6)
+  })
+})
+
+describe('conics: hyperbola / parabola (G1-1)', () => {
+  it('makeHyperbola2d: parametric point + tangent at the transverse vertex', () => {
+    // cosh(ln 2) = 1.25, sinh(ln 2) = 0.75
+    const u = Math.log(2)
+    const h = makeHyperbola2d(1, 2, 3, 2)
+    expect(h.kind2d).toBe('hyperbola')
+    closePt(evaluateCurve2d(h, 0), 4, 2) // vertex: cx + a
+    closePt(evaluateCurve2d(h, u), 4.75, 3.5) // cx + a·cosh u, cy + b·sinh u
+    const t0 = tangentCurve2d(h, 0) // (a·sinh 0, b·cosh 0) = (0, b)
+    close(t0[0], 0)
+    close(t0[1], 2)
+    expect(curveTypeName(h)).toBe('HYPERBOLA')
+    expect(curveBounds(h)).toEqual({ first: 0, last: 2 * Math.PI })
+    // sense=false mirrors the branch: sinh negates
+    closePt(evaluateCurve2d({ ...h, sense: false }, u), 4.75, 0.5)
+  })
+
+  it('makeHyperbola2d: xDir rotates the transverse axis', () => {
+    const h = makeHyperbola2d(0, 0, 3, 2, 0, 1) // major axis along +Y
+    closePt(evaluateCurve2d(h, 0), 0, 3)
+    close(h.xDirAngle, Math.PI / 2)
+  })
+
+  it('makeParabola2d: P(u) = V + u²/(4f)·axis + u·perp, tangent = (u/2f, 1)', () => {
+    const p = makeParabola2d(0, 0, 2)
+    expect(p.kind2d).toBe('parabola')
+    closePt(evaluateCurve2d(p, 0), 0, 0) // vertex
+    closePt(evaluateCurve2d(p, 2), 0.5, 2) // 4/(4·2)
+    closePt(evaluateCurve2d(p, -2), 0.5, -2) // symmetric about the axis
+    closePt(tangentCurve2d(p, 0), 0, 1)
+    closePt(tangentCurve2d(p, 2), 0.5, 1) // 2/(2·2)
+    expect(curveTypeName(p)).toBe('PARABOLA')
+  })
+
+  it('trimmed conic: parameter remap + serialization round-trip', () => {
+    const p = makeParabola2d(1, 1, 2)
+    const trimmed = trimCurve(p, 0, 2)
+    expect(curveTypeName(trimmed)).toBe('TRIMMED_PARABOLA')
+    closePt(evaluateCurve2d(trimmed, 1), 1.5, 3) // t=1 → u=2
+    const back = deserializeCurve2d(serializeCurve2d(trimmed))
+    expect(back).toEqual(trimmed)
+    const h = makeHyperbola2d(0, 0, 3, 2)
+    expect(deserializeCurve2d(serializeCurve2d(h))).toEqual(h)
   })
 })
 

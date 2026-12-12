@@ -47,15 +47,22 @@
 
 CI 里 watchdog 在第 1500s 强杀进程树（`child exit code=1`），没有任何用例报错。耗时集中在少数重 op 用例：`test/api/screw-op.test.ts`（14 个用例）单项 567s，`test/extra/ops/fai-drill-brep-semantics.test.ts` 192.8s，螺纹/轴承族用例普遍 20–90s/条。
 
-为了分清"预算不够"和"真的有断言失败"，我在本机去掉 watchdog 预算、手动跑完整 core 套件。第一轮（加固测试之前）是 `538 文件：7 失败 / 530 通过 / 1 跳过`，耗时 1920.8s；其中 2 项是本次新增用例的稳定性缺陷（见下文），修掉后第二轮为 `538 文件：5 失败 / 532 通过 / 1 跳过`，10 个用例失败，耗时 1234.3s——**比 1500s 预算只剩约 18% 余量**，仍是边缘状态。5 个失败文件全部是既有问题：
+为了分清"预算不够"和"真的有断言失败"，我在本机去掉 watchdog 预算、手动跑完整 core 套件。第一轮（加固测试之前）是 `538 文件：7 失败 / 530 通过 / 1 跳过`，耗时 1920.8s；其中 2 项是本次新增用例的稳定性缺陷（见下文），修掉后第二轮为 `538 文件：5 失败 / 532 通过 / 1 跳过`，10 个用例失败，耗时 1234.3s——**比 1500s 预算只剩约 18% 余量**，仍是边缘状态。5 个失败文件当时判为既有问题：
 
-| 失败文件 | 用例数 | 归因 |
+| 失败文件 | 用例数 | 当时归因 |
 |---|---|---|
 | `test/sketch/conic-rational-bezier-probe.test.ts` | 5 | 内核面过期（`kernel.curveData is not a function`），与 2.1 同一根因 |
 | `test/brep/export/step-export.test.ts` | 2 | 颜色/label 断言，OCCT 5.24.1 行为变化 |
 | `test/api/export-stl-brep.test.ts` | 1 | STEP/3MF 层级 PRODUCT 数断言 |
 | `test/api/sweep-kernel-behavior.test.ts` | 1 | K6b rightCorner 折线断言 |
 | `test/brep/engine/phase0-kernel-probes.test.ts` | 1 | 内核历史族数量断言 |
+
+**后续复核推翻了后四行的归因**：这台机器的 `node_modules/occt-wasm` 实际装的是 **5.6.0**，而 `package.json` 与 `package-lock.json` 都要求 **5.24.1**（本地树陈旧，不是代码问题）。`npm install` 把内核补到 5.24.1 后，上述 4 个文件 106 项全过（含 K6b、PRODUCT 数、历史族 21 项、两处颜色断言）——所谓"既有断言失败"全是旧内核造成的假红。教训写在这里：**判定"环境 vs 真失败"之前先核对实际装载的内核版本**，否则会把陈旧依赖记成回归。
+
+补 5.24.1 后的完整 core 复跑（本机空闲，无其它任务）：`538 文件：1 失败 / 536 通过 / 1 跳过`，5943 项里 5873 通过 / 69 跳过，**耗时 1635.3s**。两个结论：
+
+- 唯一失败是 `test/brep/svg/svg-to-solid.test.ts > logo111.svg > should produce a solid with non-zero volume`；单独跑该文件 20 项全过（`465.4s`），说明是全并行下的负载敏感抖动，不是确定性缺陷——但它出现在"体积必须非零"这种硬断言上，值得单独盯（第 5 条）。
+- 1635s 已经**超过 1500s 的 watchdog 预算**，而且这是在 5.24.1（比 5.6.0 慢，旧数字 1234s 是 5.6.0 的），环境还是空闲的。也就是说预算问题不再是"边缘"，是必然触发：调预算或拆慢速套件，必须二选一（第 5 条）。
 
 第一轮里属于本次新增用例的 2 项失败值得记下来，因为它是本方案已知特性在测试上的投影：两个"等 finalizer"的断言在隔离跑时 300–600ms 就通过，但全套并行时 20s 预算内没等到。把预算放宽到 60s 仍然复现（并行跑 `test/cad-runtime` + `test/smlib-kernel`，同一断言再失败），说明不是"慢一点"，而是**压力类型不对**：并行负载下 wrapper 已被提升到老生代，只分配短命小对象和 typed array 只会触发年轻代 scavenge，碰不到老生代里已不可达的对象，`FinalizationRegistry` 自然不执行。
 
@@ -134,21 +141,21 @@ P0——挡发布，且都是既有回归，建议尽快独立修：
 
 P1——门禁真的在红，需要判断"改代码"还是"改预算"：
 
-5. core 套件的固有耗时（2.2）：清掉过期探针与 4 个既有断言失败后，再决定是拆"慢速套件"还是提高预算；不要先调预算。
-6. core API 覆盖 6 项缺口：补齐测试或按项目惯例记入 baseline（2.7）。
+5. core 套件的固有耗时（2.2）：5.24.1 空闲机器实测 1635.3s，已超 1500s 预算。数据摆在这里，两条路——(a) 把 CI 的 `test:core` 预算提到 2400s（约 1.45×，留 45% 余量）；(b) 拆"慢速套件"：`screw-op.test.ts`（567s）、`svg-to-solid.test.ts`（465s）、sweep 族（20–90s/条）单列，与快套件分两次跑。倾向 (b)（预算只是把红灯推后，慢用例仍在拖慢每次 CI），但这属于 CI 策略，需拍板；同时 `svg-to-solid` 的 logo111 用例在并行下偶发"体积为零"，拆套件时顺带查是否与并行资源争抢有关（隔离 20 项全绿）。
+6. core API 覆盖 6 项缺口（2.7）。**已修**：新增用例把三处 L1 与三处 L2 参数都钉住——`makeHyperbola2d` / `makeParabola2d` 在 `test/geometry2d/curve2d.test.ts` 里按参数方程断言采样点与切线（含 sense 翻转、轴旋转、trim + 序列化往返）；`exposeInternalGeometry` 在 `test/sketch/auto-constrain.test.ts` 里断言圆/抛物线的构造点与 `internalAlignment` 记录；`carbonCopy` 补 `angle + scale`（旋转→缩放→平移的顺序敏感值）、`filletSketch` 补 `trim: false`（线不动、弧照出）、`rectangularArraySketch` 补 `constrain`（声明式旗标，今天不加约束，用例把"无效果"钉死，将来实现必须显式改这条）。门禁：`check-api-test-coverage --package=core` 通过（L1 1107 导出 / 176 baseline 缺口，L2 175 / 92）。
 7. **新发现**：模型语言的数组推导不可用（2.3 改写时踩到）。`xs.map(箭头)` 编译失败，`xs.map(本机函数名)` 得到 Promise 数组。要么修执行器（箭头实参发射 + 本机函数同步化/在推导里 await），要么把 api-contract 的"数组推导"表述收窄到实际可用形态——二者必须选一，别让契约写得比实现宽。
 
 P1.5——本轮已修并验证，无需再排期：
 
-7. `test/support/force-gc.ts` 与两个 GC 用例的稳定性加固（2.2）：并行目录、CPU 争抢、完整 core 套件三种场景均已通过。
+8. `test/support/force-gc.ts` 与两个 GC 用例的稳定性加固（2.2）：并行目录、CPU 争抢、完整 core 套件三种场景均已通过。
 
 P2——需要低负载复跑才能定性：
 
-8. demo e2e 两个超时用例（2.5）；顺带确认那 2 个 flaky 是否还有稳定性问题。
+9. demo e2e 两个超时用例（2.5）；顺带确认那 2 个 flaky 是否还有稳定性问题。
 
 P3——本轮无法在本机完成：
 
-9. 端侧（iOS）GC 触发接线与真机内存基准，决定 `nativeLifetime` 是否翻默认；以及翻转后把 `solidCache.size` 监控口径改成存活句柄数 + 宿主内存。
+10. 端侧（iOS）GC 触发接线与真机内存基准，决定 `nativeLifetime` 是否翻默认；以及翻转后把 `solidCache.size` 监控口径改成存活句柄数 + 宿主内存。
 
 ## 5. 复核方式
 
@@ -156,9 +163,9 @@ P3——本轮无法在本机完成：
 pwsh -NoProfile -File scripts/ci.ps1 all          # 全量，输出到 ci.log
 node scripts/check-platform-imports.mjs            # 单跑守卫
 npx tsx scripts/check-api-test-coverage.ts --package=core
-npx tsx scripts/verify-agent-note-format.ts
-npx tsx scripts/verify-translation-pairing.ts
+npm run doc-sync                                   # 10 项文档门禁（notes 三项随目录删除）
 npx vitest run test/cad-runtime/native-handle-lifetime-gc.test.ts test/smlib-kernel/smlib-native-lifetime-gc.test.ts   # cwd=packages/core
+node -p "require('occt-wasm/package.json').version" # 先确认装载的内核版本（本轮踩过 5.6.0 假红）
 ```
 
 注意：`ci.ps1` 的守卫与 doc-sync 步骤内部 `&&` 串联，前一项失败会短路后续检查——排查时不要只看 CI 的失败清单，按上表逐项补跑，否则会把"没跑到"误读成"通过"。

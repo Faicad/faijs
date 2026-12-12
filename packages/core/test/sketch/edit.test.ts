@@ -228,6 +228,20 @@ describe('rectangularArraySketch', () => {
     expect(result.input.geoms[1]).toMatchObject({ kind: 'point', x: 10, y: 0 })
     expect(result.input.geoms[2]).toMatchObject({ kind: 'point', x: 20, y: 0 })
   })
+
+  it('accepts `constrain` and leaves constraints untouched (declarative flag, no synthesis yet)', () => {
+    const g = { kind: 'horizontal', of: { index: 0 } } as const
+    const input: SketchInput = { geoms: [point(0, 0)], constraints: [g as never] }
+    const result = rectangularArraySketch(input, {
+      targets: [0], axis: { x: 0, y: 1 }, count: 2, spacing: 5, constrain: true,
+    })
+    expect(result.input.geoms).toHaveLength(2)
+    expect(result.input.geoms[1]).toMatchObject({ kind: 'point', x: 0, y: 5 })
+    // The flag is accepted but does not add constraints today; implementing it
+    // must update this assertion deliberately.
+    expect(result.input.constraints).toEqual([g])
+    expect(result.addedConstraints).toHaveLength(0)
+  })
 })
 
 describe('carbonCopy', () => {
@@ -240,6 +254,22 @@ describe('carbonCopy', () => {
     expect(result.input.geoms[2]).toMatchObject({ kind: 'point', x: 17, y: 29 })
     expect(result.mapping.get(0)).toBe(1)
     expect(result.mapping.get(1)).toBe(2)
+  })
+
+  it('applies `angle` then `scale` before the placement offset', () => {
+    // line (1,0)→(2,0): rotate +90° → (0,1)→(0,2); scale ×2 about origin →
+    // (0,2)→(0,4); then +dx/+dy → (10,22)→(10,24).
+    const dest: SketchInput = { geoms: [point(0, 0)] }
+    const src: SketchInput = { geoms: [line(1, 0, 2, 0)] }
+    const result = carbonCopy(dest, src, { dx: 10, dy: 20, angle: Math.PI / 2, scale: 2 })
+    const copied = result.input.geoms[1]!
+    expect(copied.kind).toBe('line')
+    if (copied.kind === 'line') {
+      expect(copied.x1).toBeCloseTo(10, 9)
+      expect(copied.y1).toBeCloseTo(22, 9)
+      expect(copied.x2).toBeCloseTo(10, 9)
+      expect(copied.y2).toBeCloseTo(24, 9)
+    }
   })
 })
 
@@ -290,6 +320,23 @@ describe('filletSketch', () => {
     if (lb.kind === 'line') {
       expect(lb.x1).toBeCloseTo(10, 6)
       expect(lb.y1).toBeCloseTo(2, 6)
+    }
+  })
+
+  it('`trim: false` keeps both lines intact and still adds the arc', () => {
+    const input: SketchInput = { geoms: [line(0, 0, 10, 0), line(10, 0, 10, 10)] }
+    const result = filletSketch(input, { a: 0, b: 1, radius: 2, trim: false })
+    expect(result.addedGeoms).toHaveLength(1)
+    expect(result.input.geoms[0]).toMatchObject({ kind: 'line', x2: 10, y2: 0 })
+    expect(result.input.geoms[1]).toMatchObject({ kind: 'line', x1: 10, y1: 0 })
+    const arc = result.input.geoms[result.addedGeoms[0]!]!
+    expect(arc.kind).toBe('arc')
+    // Constraints still pin the arc ends onto the untrimmed line endpoints —
+    // with trim:false those endpoints are not tangent points, so verify the
+    // arc geometry only (centre 8,2, r 2) and that nothing was silently moved.
+    if (arc.kind === 'arc') {
+      expect(arc.cx).toBeCloseTo(8, 6)
+      expect(arc.cy).toBeCloseTo(2, 6)
     }
   })
 

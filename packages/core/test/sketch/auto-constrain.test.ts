@@ -17,6 +17,7 @@ import {
   makeMissingVerticalHorizontal,
   autoRemoveRedundants,
   deleteUnusedInternalGeometry,
+  exposeInternalGeometry,
 } from '../../src/sketch/auto-constrain.js'
 import type { SketchInput, SketchGeom } from '../../src/sketch/canonical.js'
 
@@ -289,5 +290,39 @@ describe('deleteUnusedInternalGeometry', () => {
     const result = deleteUnusedInternalGeometry(input)
     expect(result.geoms).toHaveLength(2)
     expect(result.constraints).toHaveLength(2)
+  })
+})
+
+describe('exposeInternalGeometry (G1-1 conic internals)', () => {
+  it('circle: adds a construction centre point linked by internalAlignment', () => {
+    const input: SketchInput = { geoms: [circle(5, 7, 3)] }
+    const result = exposeInternalGeometry(input, { index: 0 })
+    expect(result.geoms).toHaveLength(2)
+    const centre = result.geoms[1]!
+    expect(centre).toMatchObject({ kind: 'point', construction: true, x: 5, y: 7 })
+    expect(result.constraints).toHaveLength(1)
+    expect(result.constraints![0]).toMatchObject({
+      kind: 'internalAlignment',
+      sub: 'ellipseFocus1',
+      refs: [{ index: 0 }, { index: 1 }],
+    })
+  })
+
+  it('parabola: adds the focus at vx + focal along the axis direction', () => {
+    const input: SketchInput = { geoms: [{ kind: 'parabola', vx: 0, vy: 0, focal: 2 }] }
+    const result = exposeInternalGeometry(input, { index: 0 })
+    expect(result.geoms).toHaveLength(2)
+    expect(result.geoms[1]).toMatchObject({ kind: 'point', construction: true, x: 2, y: 0 })
+    expect(result.constraints![0]).toMatchObject({ kind: 'internalAlignment', sub: 'parabolaFocus' })
+  })
+
+  it('line has no internal geometry and the input is returned untouched', () => {
+    const input: SketchInput = { geoms: [line(0, 0, 10, 0)] }
+    expect(exposeInternalGeometry(input, { index: 0 })).toBe(input)
+  })
+
+  it('an out-of-range ref is a no-op', () => {
+    const input: SketchInput = { geoms: [circle(0, 0, 1)] }
+    expect(exposeInternalGeometry(input, { index: 5 })).toBe(input)
   })
 })
