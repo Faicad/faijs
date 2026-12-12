@@ -28,9 +28,30 @@
  */
 import { describe, it, expect, beforeAll } from 'vitest'
 import { initOcctWasm, getOcctKernel } from '@faicad/faijs/occt-kernel/occtKernel'
-import type { CurveData, NurbsCurveData } from 'occt-wasm'
+import type { NurbsCurveData } from 'occt-wasm'
 
 const SQRT2_OVER_2 = Math.SQRT1_2 // ≈ 0.7071067811865476
+
+/**
+ * Sample a curve edge at `count + 1` equally spaced parameter values.
+ *
+ * Curve classification alone cannot prove geometry (a rational Bézier may come back as
+ * `circle` or `bspline` depending on the kernel version), so every geometric claim in this
+ * probe is checked by sampling real points through `curvePointAtParam`.
+ */
+function sampleCurve(
+  kernel: ReturnType<typeof getOcctKernel>,
+  edge: Parameters<ReturnType<typeof getOcctKernel>['curvePointAtParam']>[0],
+  count = 10,
+): Array<{ x: number; y: number; z: number }> {
+  const { first, last } = kernel.curveParameters(edge)
+  const points: Array<{ x: number; y: number; z: number }> = []
+  for (let i = 0; i <= count; i++) {
+    const t = first + ((last - first) * i) / count
+    points.push(kernel.curvePointAtParam(edge, t))
+  }
+  return points
+}
 
 /**
  * Evaluate a rational quadratic Bézier at parameter t.
@@ -87,12 +108,12 @@ describe('conic rational Bézier probe (Phase 0)', () => {
     )
     expect(edge).toBeDefined()
 
-    const data: CurveData = kernel.curveData(edge)
+    const data = kernel.curveType(edge)
 
     // GOTCHA: OCCT recognises non-rational Béziers as 'bezier', not 'parabola'.
     // The conic identification (parabola/hyperbola) only happens for geometric
     // curves built via the dedicated constructors, not for B-spline input.
-    expect(['bezier', 'bspline', 'parabola']).toContain(data.kind)
+    expect(['bezier', 'bspline', 'parabola']).toContain(data)
 
     // The NURBS data is accessible via getNurbsCurveData regardless of kind.
     const nurbs = kernel.getNurbsCurveData(edge)
@@ -141,19 +162,15 @@ describe('conic rational Bézier probe (Phase 0)', () => {
     )
     expect(edge).toBeDefined()
 
-    const data: CurveData = kernel.curveData(edge)
+    const data = kernel.curveType(edge)
 
     // OCCT converts the rational Bézier to a Geom_Circle.
-    expect(['circle', 'ellipse', 'bspline']).toContain(data.kind)
+    expect(['circle', 'ellipse', 'bspline']).toContain(data)
 
-    // Verify the radius if recognised as circle/ellipse
-    if (data.kind === 'circle') {
-      const circ = data as Extract<CurveData, { kind: 'circle' }>
-      expect(circ.radius).toBeCloseTo(r, 4)
-    } else if (data.kind === 'ellipse') {
-      const ell = data as Extract<CurveData, { kind: 'ellipse' }>
-      expect(ell.majorRadius).toBeCloseTo(r, 4)
-      expect(ell.minorRadius).toBeCloseTo(r, 4)
+    // Verify the geometry by sampling: every point must sit at distance r from the origin.
+    // (The kernel exposes no per-curve radius getter, and kind alone is version-dependent.)
+    for (const p of sampleCurve(kernel, edge)) {
+      expect(Math.sqrt(p.x * p.x + p.y * p.y)).toBeCloseTo(r, 4)
     }
 
     // Verify endpoints: at t=0 we get P0, at t=1 we get P2
@@ -223,11 +240,11 @@ describe('conic rational Bézier probe (Phase 0)', () => {
     const edge = kernel.makeBSplineEdge(poles, [1, 1, 1, 1], knots, multiplicities, degree, false)
     expect(edge).toBeDefined()
 
-    const data: CurveData = kernel.curveData(edge)
+    const data = kernel.curveType(edge)
 
     // OCCT 5.24.1 classifies non-rational Béziers as 'bspline' (not 'bezier').
     // (In some versions/kernels it may be 'bezier'; both are acceptable.)
-    expect(['bspline', 'bezier']).toContain(data.kind)
+    expect(['bspline', 'bezier']).toContain(data)
 
     // Must use getNurbsCurveData to get the NURBS representation
     const nurbs: NurbsCurveData = kernel.getNurbsCurveData(edge)
@@ -261,10 +278,10 @@ describe('conic rational Bézier probe (Phase 0)', () => {
     const edge = kernel.makeBSplineEdge(poles, weights, knots, multiplicities, degree, false)
     expect(edge).toBeDefined()
 
-    const data: CurveData = kernel.curveData(edge)
+    const data = kernel.curveType(edge)
 
     // OCCT converts to circle/ellipse, but NURBS data is still accessible
-    expect(['circle', 'ellipse', 'bspline']).toContain(data.kind)
+    expect(['circle', 'ellipse', 'bspline']).toContain(data)
 
     const nurbs = kernel.getNurbsCurveData(edge)
     expect(nurbs).toBeDefined()
@@ -285,7 +302,7 @@ describe('conic rational Bézier probe (Phase 0)', () => {
     expect(typeof kernel.makeEllipseEdge).toBe('function')
     expect(typeof kernel.makeEllipseArc).toBe('function')
     expect(typeof kernel.makeBSplineEdge).toBe('function')
-    expect(typeof kernel.curveData).toBe('function')
+    expect(typeof kernel.curveType).toBe('function')
     expect(typeof kernel.getNurbsCurveData).toBe('function')
 
     // Construct an ellipse and verify readback
@@ -295,11 +312,14 @@ describe('conic rational Bézier probe (Phase 0)', () => {
       10,                   // majorRadius
       5,                    // minorRadius
     )
-    const data: CurveData = kernel.curveData(edge)
-    expect(data.kind).toBe('ellipse')
-    const ell = data as Extract<CurveData, { kind: 'ellipse' }>
-    expect(ell.majorRadius).toBeCloseTo(10, 6)
-    expect(ell.minorRadius).toBeCloseTo(5, 6)
+    expect(kernel.curveType(edge)).toBe('ellipse')
+    // Sample the semi-axes: at the parameter start the curve is on the major axis (10, 0),
+    // a quarter of the way it is on the minor axis (0, 5).
+    const ellipsePoints = sampleCurve(kernel, edge, 4)
+    expect(ellipsePoints[0].x).toBeCloseTo(10, 6)
+    expect(ellipsePoints[0].y).toBeCloseTo(0, 6)
+    expect(ellipsePoints[1].x).toBeCloseTo(0, 6)
+    expect(ellipsePoints[1].y).toBeCloseTo(5, 6)
 
     // Construct an ellipse arc and verify readback
     const arcEdge = kernel.makeEllipseArc(
@@ -310,14 +330,16 @@ describe('conic rational Bézier probe (Phase 0)', () => {
       0,                       // startAngle
       Math.PI / 2,             // endAngle
     )
-    const arcData: CurveData = kernel.curveData(arcEdge)
-    expect(arcData.kind).toBe('ellipse')
-    const arcEll = arcData as Extract<CurveData, { kind: 'ellipse' }>
-    expect(arcEll.majorRadius).toBeCloseTo(10, 6)
-    expect(arcEll.minorRadius).toBeCloseTo(5, 6)
-    // first/last are the parameter range
-    expect(arcData.first).toBeCloseTo(0, 6)
-    expect(arcData.last).toBeCloseTo(Math.PI / 2, 6)
+    expect(kernel.curveType(arcEdge)).toBe('ellipse')
+    const arcParams = kernel.curveParameters(arcEdge)
+    const arcStart = kernel.curvePointAtParam(arcEdge, arcParams.first)
+    const arcEnd = kernel.curvePointAtParam(arcEdge, arcParams.last)
+    expect(arcStart.x).toBeCloseTo(10, 6)
+    expect(arcStart.y).toBeCloseTo(0, 6)
+    expect(arcEnd.x).toBeCloseTo(0, 6)
+    expect(arcEnd.y).toBeCloseTo(5, 6)
+    // An arc spans a quarter of the full ellipse: its parameter range is a quarter turn.
+    expect(arcParams.last - arcParams.first).toBeCloseTo(Math.PI / 2, 6)
   })
 
   // ─────────────────────────────────────────────────────────────────────────
