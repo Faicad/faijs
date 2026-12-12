@@ -1,0 +1,151 @@
+# faijs CI 现状与后续处理（2026-12-12 全量一轮）
+
+> 报告出处：本地 `scripts/ci.ps1 all` 一轮全量执行 + 失败短路后逐项补跑；结论只对应此刻代码状态。
+> 写作日期：2026-12-12
+> 基线：`main` @ `977ded98`（工作区含该提交后的句柄生命周期改动，已推送 gitcode main）。
+> 范围：只记录现状、归因与后续处理清单，不含实施方案。
+
+## 0. 结论速览
+
+| 步骤 | 结果 | 关键证据 |
+|---|---|---|
+| 1/8 `npm run lint` | 通过 | 未出现在失败清单 |
+| 2/8 `npm run typecheck`（根 + workspaces） | **失败** | `packages/core/test/sketch/conic-rational-bezier-probe.test.ts` 8 个类型错误 |
+| 3/8 `npm run build` + 测试内核夹具 | 通过 | — |
+| 4/8 `@faicad/faijs` 测试 | **失败** | CI：watchdog 1500s 预算耗尽被强杀（`screw-op.test.ts` 单文件 567s）；手动全量复跑：538 文件 5 失败 / 532 通过（见 2.2） |
+| 4/8 `@faicad/sheetmetal`（22 文件） | 通过 | — |
+| 4/8 `@faicad/faijs-gears`（4 文件） | 通过 | — |
+| 4/8 `@faicad/faijs-fasteners`（13 文件） | 通过 | — |
+| 4/8 `@faicad/faijs-tests`（87 文件） | **失败** | 1 文件失败 / 84 通过 / 2 跳过；`blocks.test.ts` 5 个用例 |
+| 4/8 `@faicad/faijs-demo` 单测（2 文件）+ `test:install` | 通过 | — |
+| 5/8 守卫集 | **失败** | 停在 `check-platform-imports`：`sketch/bspline-edit.ts` 违反 R1 |
+| 6/8 demo e2e（dev server） | **失败** | 2 失败 / 2 flaky / 19 通过，34.1 分钟 |
+| 7/8 demo e2e:preview（CDN/importmap） | 通过（1 跳过） | CDN 不可达，脚本自身 skip |
+| 8/8 `npm run doc-sync` | **失败** | 停在 `verify-agent-note-format`：两份 2026-12-12 bug-fix 决策记录格式不合规 |
+
+总耗时 5327.9s（约 89 分钟），6 个步骤失败。**没有任何一项失败落在本次句柄生命周期改动新增或修改的代码上**；归因见第 3 节。
+
+## 1. 这一轮 CI 是在什么状态下跑的
+
+工作区包含句柄生命周期改动（`nativeLifetime: 'eager' | 'gc'`，缺省 `'eager'`）与方案文档修订，跑完 CI 后才提交为 `977ded98`。因此本轮结果等价于"该提交 + 当时工作区"的一次全量验证。
+
+两个环境事实影响判读：这台机器当时负载很高（同轮 e2e 的 4 个用例靠 retry 才通过，另有 2 个用例在截图/下载处 120s 超时）；`ci.ps1` 的守卫与 doc-sync 步骤内部是 `&&` 串联，任一检查失败即短路，后面的检查在本轮**没有被执行**（第 3.7 节是补跑结果）。
+
+## 2. 失败项逐条归因
+
+### 2.1 typecheck：8 个错误全在一个既有探针文件
+
+错误都是同一类：`occt-wasm` 不再导出 `CurveData`，`OcctKernel` 上没有 `curveData`——共 1 个 TS2305 + 7 个 TS2339，全部位于 `packages/core/test/sketch/conic-rational-bezier-probe.test.ts`（该文件最后一次改动是 `f4095ef9`，2026-12-09，早于本次改动）。根目录 `tsc --noEmit` 不覆盖该测试目录，所以 pre-push 钩子的 typecheck 能通过、CI 的 workspace typecheck 不能——这是两道门的范围差异，不是本次改动引入。
+
+处理方向：按当前内核面改写该探针（`curveData` 已不存在，改用现成的曲线查询面），或判定探针过期后删除；不要靠排除文件让门禁变绿。
+
+### 2.2 `@faicad/faijs` 测试：CI 里是 25 分钟预算耗尽；手动全量复跑 538 文件 5 失败
+
+CI 里 watchdog 在第 1500s 强杀进程树（`child exit code=1`），没有任何用例报错。耗时集中在少数重 op 用例：`test/api/screw-op.test.ts`（14 个用例）单项 567s，`test/extra/ops/fai-drill-brep-semantics.test.ts` 192.8s，螺纹/轴承族用例普遍 20–90s/条。
+
+为了分清"预算不够"和"真的有断言失败"，我在本机去掉 watchdog 预算、手动跑完整 core 套件。第一轮（加固测试之前）是 `538 文件：7 失败 / 530 通过 / 1 跳过`，耗时 1920.8s；其中 2 项是本次新增用例的稳定性缺陷（见下文），修掉后第二轮为 `538 文件：5 失败 / 532 通过 / 1 跳过`，10 个用例失败，耗时 1234.3s——**比 1500s 预算只剩约 18% 余量**，仍是边缘状态。5 个失败文件全部是既有问题：
+
+| 失败文件 | 用例数 | 归因 |
+|---|---|---|
+| `test/sketch/conic-rational-bezier-probe.test.ts` | 5 | 内核面过期（`kernel.curveData is not a function`），与 2.1 同一根因 |
+| `test/brep/export/step-export.test.ts` | 2 | 颜色/label 断言，OCCT 5.24.1 行为变化 |
+| `test/api/export-stl-brep.test.ts` | 1 | STEP/3MF 层级 PRODUCT 数断言 |
+| `test/api/sweep-kernel-behavior.test.ts` | 1 | K6b rightCorner 折线断言 |
+| `test/brep/engine/phase0-kernel-probes.test.ts` | 1 | 内核历史族数量断言 |
+
+第一轮里属于本次新增用例的 2 项失败值得记下来，因为它是本方案已知特性在测试上的投影：两个"等 finalizer"的断言在隔离跑时 300–600ms 就通过，但全套并行时 20s 预算内没等到。把预算放宽到 60s 仍然复现（并行跑 `test/cad-runtime` + `test/smlib-kernel`，同一断言再失败），说明不是"慢一点"，而是**压力类型不对**：并行负载下 wrapper 已被提升到老生代，只分配短命小对象和 typed array 只会触发年轻代 scavenge，碰不到老生代里已不可达的对象，`FinalizationRegistry` 自然不执行。
+
+修法是给压力工具补第二档：`test/support/force-gc.ts` 现在交替做「年轻代压力（同龄短命小对象 + 大块外部内存）」与「老生代压力（周期性持有再丢弃 12–36 万个对象的对象图，逼出 mark-compact）」，默认预算 30s，两处关键等待显式 60s。同时把 `GOTCHA` 用例里"不加压时一个都没释放"改成"远没有全部释放"——并行负载下偶发回收一两个是正常现象，不该判失败。修后的验证：`test/cad-runtime` + `test/smlib-kernel` 并行 70 文件 / 766 项全绿；6 个 CPU 占用任务干扰下两个 GC 文件 15 项全绿（`GOTCHA` 用例 24.9s）；完整 core 套件 538 文件复跑通过（即上面的 5 失败 / 532 通过）。
+
+处理方向：core 套件的固有耗时需要正视（重 op 用例抽样或单列慢速套件），但在动预算之前，先把 2.1 的过期探针和上面 4 个既有失败文件清掉——它们让"哪些红是环境、哪些红是真失败"无法判读。
+
+### 2.3 `@faicad/faijs-tests`：5 个块语法用例仍用被禁的控制流
+
+失败文件 `packages/tests/faijs/no-ir/blocks/blocks.test.ts`，报错统一是解析器拒绝 `for` / `while`（2026-12-11 控制流收窄：只允许 `if/else`，循环要用数组方法或展开语句）。触发提交是 `703a580b`（`feat(lang)!: narrow model-language control flow to if/else only`）——它同步改了 core 侧的十几个测试文件，但**没有改 tests 包的这个文件**。5 个用例：A-6 三条（for 块产出、for 块内独立 shape、append 后 for 块行号）、A-11 两条（for 内嵌 if、while 产出）。
+
+处理方向：把这 5 个用例改写成 `if/else` + 数组方法形态，保留原本断言的语义（块产出进 ctx、terminals 含存活者、append 后行号稳定）；不要放宽解析器。
+
+### 2.4 守卫：`sketch/bspline-edit.ts` 静态 import 平台模块
+
+`[R1] packages/core/src/sketch/bspline-edit.ts: neutral module must not import platform module "../occt-kernel/occtKernel.js"`。该 import 来自 `1d50abdd`（2026-12-10，conic 几何与 InternalAlignment 约束）。规则目的是保护小程序 bundle（静态 import 平台模块会拖入整条 wasm 加载链），豁免只有三种：头注释 `@platform` 标注、平台模块自身实现文件、`brep/engine/adapters/`。
+
+处理方向：把平台调用改成运行期经 L1/能力声明取得（首选），或该文件整体标注 `@platform occt` 并让调用方按平台分派——不能靠加白名单绕过。
+
+### 2.5 demo e2e：2 个超时，需要低负载复跑定性
+
+失败用例是 `demo.spec.ts:388`（STEP/STL 下载按钮，`download.path: canceled`）与 `demo.spec.ts:437`（Open Folder 后 `#canvas-mesh` 截图 120s 超时）；两次 retry 都失败。另有 2 个用例（切换示例、Ctrl+Enter）首次失败、retry 通过，属 flaky。两者都表现为"等渲染/等下载超时"，与机器负载高度相关，但未在低负载下复跑过，**目前不能断言是环境问题**。
+
+处理方向：空闲机器上单跑这两个用例三次；仍失败再查下载链路与 mesh canvas 首帧。
+
+### 2.6 doc-sync：两类文档规范问题
+
+第一类是两份 2026-12-12 的 bug-fix 决策记录格式不合规（`2026-12-12-occt-5241-brep-regression-triage.md`、`2026-12-12-occt-5241-history-family-expansion.md`，均来自 `470214ac`）：标题不是 `# Agent Note: <title>`，首节是 `## Decision` 而非 `## Problem`，缺 `## Consequences` 与 `## Alternatives considered`。共 8 条违规。
+
+第二类是补跑时发现的：`docs/api-contract.md` 与 `docs/api-contract.zh.md` 的中英配对记录（`.i18n.yaml`）落后于内容——`703a580b` 同时改了中英两侧（各 18 行），但没有重录哈希。属于记录未更新，不是译文缺失。
+
+处理方向：两份决策记录按格式补 `## Problem` 与 `## Consequences`（缺失的 `## Alternatives considered` 按 README 的 grandfather 注释处理，不允许编造当时未记录的备选）；`api-contract` 确认两侧内容一致后用 `--write` 重录。
+
+### 2.7 被短路、本轮没有在 CI 里跑到的检查（已逐项补跑）
+
+第 5 步在 `check-platform-imports` 中断，第 8 步在 `verify-agent-note-format` 中断。逐项补跑结论：
+
+| 检查 | 结果 |
+|---|---|
+| `check-ghost-deps` / `check-workspaces-order` / `check-lockstep` / `check-facade` / `madge --circular` | 通过（CI 内已执行） |
+| `check-lib-layering` / `api-surface-snapshot`（17 子路径）/ `check-dist-sync`（184 键）/ `check-core-no-brepjs`（718 文件）/ `check-lib-src-language` / `check-test-fs-scope` / `check-tsconfig-paths` / `check-op-dims` / `check-deprecated-op-names` | 通过 |
+| API 测试覆盖门禁：core | **失败**，6 项缺口 |
+| API 测试覆盖门禁：sheetmetal / faijs-gears / faijs-fasteners / faijs-viewer | 通过（均在 baseline 内） |
+| `verify-agent-note-classification` / `verify-type-equiv` / `verify-mermaid`（18 块）/ `doc-typecheck` / `verify-doc-refs`（724 文件）/ `verify-archived-agent-notes` | 通过 |
+| `verify-translation-pairing` | **失败**，即 2.6 第二类 |
+| `verify-export-jsdoc` | 修掉本次新增导出的 6 处 JSDoc 缺失后通过 |
+
+core 的 6 项覆盖缺口：L1 是 `exposeInternalGeometry`、`makeHyperbola2d`、`makeParabola2d`，L2 是 `carbonCopy` 的 `[angle, scale]`、`filletSketch` 的 `[trim]`、`rectangularArraySketch` 的 `[constrain]`。全部落在本次未触碰的模块。本次新增的导出（`NativeLifetime` 系列、`adoptNativeHandle`、`getNativeLifetime`、`getNativeLifetimeMode`、`setNativeLifetime`、`CadRuntimeOptions.nativeLifetime`）已由新增的接线用例覆盖，缺口为 0。
+
+## 3. 与本次句柄生命周期改动的关系
+
+改动的验证状态（都在本轮 CI 之外单独跑过）：新增测试 15 项全绿（occt 9 + smlib 6，含 §2.2 悬垂复现、容器所有权、dispose、finalizer 时机、接线）；相关回归全绿（`update-after-retessellate.probe.test.ts`、`smlib-handle-reclaim.test.ts`、`engine-switch-smlib.test.ts` 12 项）；`eslint src` 通过；`tsc --noEmit -p tsconfig.json` 除 2.1 的既有 8 个错误外无新增。
+
+改动本身在 CI 里的证据：`test/cad-runtime/native-handle-lifetime-gc.test.ts`（9 项）与 `test/smlib-kernel/smlib-native-lifetime-gc.test.ts`（6 项）在 CI 的 core 测试阶段内通过后，整包才因预算耗尽被杀。
+
+不过去掉预算的手动全量复跑暴露出这两个文件的稳定性问题：两个"等 finalizer"的断言各失败 1 项。放宽预算到 60s 仍能复现，最终定位为"并行负载下 wrapper 被提升到老生代，纯年轻代压力触发不了 mark-compact"，已按 2.2 修好。修后的完整 core 套件复跑里这两个文件全绿，两处失败归零。这也是本方案自身已知特性在测试上的投影：**释放时机不可控，测试只能断言"最终会释放"**，不能断言"多快释放"。
+
+一句风险提醒（与 CI 无关，但与后续动作有关）：`'gc'` 档的内存高水位取决于宿主分配行为——实测无分配压力时 30 轮、150 个已不可达句柄一个都没释放，加压后才全部释放。所以翻默认档的前置条件不是"CI 绿"，而是端侧具备主动触发 GC 的手段 + 真机内存基准。
+
+## 4. 后续处理清单（按优先级）
+
+P0——挡发布，且都是既有回归，建议尽快独立修：
+
+1. 修 `conic-rational-bezier-probe.test.ts` 的 8 个类型错误（2.1）。
+2. 修 `sketch/bspline-edit.ts` 的平台 import 隔离违规（2.4）。
+3. 迁移 `blocks.test.ts` 的 5 个 `for/while` 用例（2.3）。
+4. 补两份 Agent Note 的格式，重录 `api-contract` 配对记录（2.6）。
+
+P1——门禁真的在红，需要判断"改代码"还是"改预算"：
+
+5. core 套件的固有耗时（2.2）：清掉过期探针与 4 个既有断言失败后，再决定是拆"慢速套件"还是提高预算；不要先调预算。
+6. core API 覆盖 6 项缺口：补齐测试或按项目惯例记入 baseline（2.7）。
+
+P1.5——本轮已修并验证，无需再排期：
+
+7. `test/support/force-gc.ts` 与两个 GC 用例的稳定性加固（2.2）：并行目录、CPU 争抢、完整 core 套件三种场景均已通过。
+
+P2——需要低负载复跑才能定性：
+
+8. demo e2e 两个超时用例（2.5）；顺带确认那 2 个 flaky 是否还有稳定性问题。
+
+P3——本轮无法在本机完成：
+
+9. 端侧（iOS）GC 触发接线与真机内存基准，决定 `nativeLifetime` 是否翻默认；以及翻转后把 `solidCache.size` 监控口径改成存活句柄数 + 宿主内存。
+
+## 5. 复核方式
+
+```
+pwsh -NoProfile -File scripts/ci.ps1 all          # 全量，输出到 ci.log
+node scripts/check-platform-imports.mjs            # 单跑守卫
+npx tsx scripts/check-api-test-coverage.ts --package=core
+npx tsx scripts/verify-agent-note-format.ts
+npx tsx scripts/verify-translation-pairing.ts
+npx vitest run test/cad-runtime/native-handle-lifetime-gc.test.ts test/smlib-kernel/smlib-native-lifetime-gc.test.ts   # cwd=packages/core
+```
+
+注意：`ci.ps1` 的守卫与 doc-sync 步骤内部 `&&` 串联，前一项失败会短路后续检查——排查时不要只看 CI 的失败清单，按上表逐项补跑，否则会把"没跑到"误读成"通过"。

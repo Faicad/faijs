@@ -181,8 +181,9 @@ describe('原生句柄生命周期：gc 档（nativeLifetime: "gc"）', () => {
       expect(solidCacheOf(runtime).size).toBe(1)
 
       // 旧 wrapper 不可达：GC 回收后 finalizer 释放旧句柄。
+      // 预算给到 60s：全套并行跑时 CPU 被抢，回收可能拖到数十秒（隔离跑通常 < 1s）。
       const t0 = Date.now()
-      const released = await untilAfterGc(() => spy.released.includes(first))
+      const released = await untilAfterGc(() => spy.released.includes(first), 60_000)
       expect(released, `旧句柄 ${first} 应在 GC 后被释放`).toBe(true)
       console.log(`[native-lifetime] node 下 wrapper 不可达 → 释放耗时 ${Date.now() - t0} ms`)
       // 名字条目没有被晚到的 finalizer 误删：登记表里仍是新句柄，新句柄也未被释放。
