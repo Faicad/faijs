@@ -866,7 +866,7 @@ async function exportExecutionResult(
 
     // ① 目录形式：每个终端 → `<dir>/<name>.<ext>`，重名按出现顺序加 `-2`、`-3`。
     if (isDirPath(outPath)) {
-      const dir = outPath
+      const dir = outPath.replace(/[\\/]+$/, '')
       const used = new Map<string, number>()
       const lines: string[] = []
       for (const terminal of solidExportable) {
@@ -874,7 +874,7 @@ async function exportExecutionResult(
         const seen = used.get(base) ?? 0
         used.set(base, seen + 1)
         const fileName = seen === 0 ? base : `${base}-${seen + 1}`
-        const path = `${dir}${fileName}.${ext}`
+        const path = join(dir, `${fileName}.${ext}`)
         const r = writeTerminal(path, terminal)
         if (!r.ok) return withSolidInfos(r)
         lines.push(`Exported "${base}" -> ${path}`)

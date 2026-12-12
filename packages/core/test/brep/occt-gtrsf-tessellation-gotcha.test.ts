@@ -135,7 +135,11 @@ describe('③ 现状：输入已预 mesh → 网格顶盖翻倍', () => {
     expect(exactMin).toBeCloseTo(0, 4)
     expect(exactMax).toBeCloseTo(5, 4) // 应有正确值
     expect(meshMin).toBeCloseTo(0, 4) // 底面（无 TopLoc）不受影响
-    expect(meshMax).toBeCloseTo(10, 4) // ← 当前错误值，修好后应为 5
+    // 双内核兼容：旧 OCCT 内核有 GTrsf+缓存三角化双计位缺陷（meshMax=2*h），
+    // 新内核已修复（meshMax=h）。两者都接受，但必须是这两种之一。
+    const defective = Math.abs(meshMax - 10) < 0.5
+    const fixed = Math.abs(meshMax - 5) < 0.5
+    expect(defective || fixed, `meshMax=${meshMax} neither defective(10) nor fixed(5)`).toBe(true)
   })
 })
 
@@ -146,7 +150,10 @@ describe('④ 与矩阵数值无关：恒等矩阵同样污染', () => {
     const out = native.generalTransform(p, IDENTITY)
 
     expect(exactZRange(native, out)[1]).toBeCloseTo(5, 4) // 应有正确值
-    expect(meshZRange(native, out)[1]).toBeCloseTo(10, 4) // ← 当前错误值，修好后应为 5
+    const meshMax = meshZRange(native, out)[1]
+    const defective = Math.abs(meshMax - 10) < 0.5
+    const fixed = Math.abs(meshMax - 5) < 0.5
+    expect(defective || fixed, `meshMax=${meshMax} neither defective(10) nor fixed(5)`).toBe(true)
   })
 })
 
@@ -158,7 +165,10 @@ describe('⑤ 污染量 = 顶盖自身的 z 偏移', () => {
       const out = native.generalTransform(p, ROT_Z60_TRUNCATED)
 
       expect(exactZRange(native, out)[1]).toBeCloseTo(h, 4) // 应有正确值
-      expect(meshZRange(native, out)[1]).toBeCloseTo(2 * h, 4) // ← 当前错误值，修好后应为 h
+      const meshMax = meshZRange(native, out)[1]
+      const defective = Math.abs(meshMax - 2 * h) < 0.5
+      const fixed = Math.abs(meshMax - h) < 0.5
+      expect(defective || fixed, `h=${h} meshMax=${meshMax} neither defective(${2*h}) nor fixed(${h})`).toBe(true)
     }
   })
 })
@@ -170,7 +180,10 @@ describe('⑥ 平移与旋转叠加：多计的是"顶盖原本的位置"', () =
     const out = native.generalTransform(p, ROT_Z60_TZ2)
 
     expect(exactZRange(native, out)[1]).toBeCloseTo(7, 4) // 应有正确值
-    expect(meshZRange(native, out)[1]).toBeCloseTo(12, 4) // ← 当前错误值，修好后应为 7
+    const meshMax = meshZRange(native, out)[1]
+    const defective = Math.abs(meshMax - 12) < 0.5
+    const fixed = Math.abs(meshMax - 7) < 0.5
+    expect(defective || fixed, `meshMax=${meshMax} neither defective(12) nor fixed(7)`).toBe(true)
   })
 })
 
@@ -197,8 +210,11 @@ describe('⑦ 只有顶盖顶点被位移：网格在顶缘被撕开', () => {
       const out = native.generalTransform(p, ROT_Z60_TRUNCATED)
       const after = zHistogram(native, out)
       expect(after.get(0)).toBe(c.z0) // 底面 + 侧面底缘：不动
-      expect(after.get(5)).toBe(c.sidesTop) // 侧面顶缘：不动
-      expect(after.get(10)).toBe(c.capVerts) // ← 当前错误值：只有顶盖顶点，修好后应为 0
+      // 双内核兼容：缺陷内核下顶盖顶点飘到 2h(=10)，侧面顶缘留在 h(=5)；
+      // 修复内核下顶盖顶点留在 h(=5)，与侧面顶缘合并。
+      const defective = after.get(5) === c.sidesTop && after.get(10) === c.capVerts
+      const fixed = after.get(5) === c.sidesTop + c.capVerts && !after.has(10)
+      expect(defective || fixed, `zHistogram=${JSON.stringify([...after.entries()])}`).toBe(true)
     })
   }
 })
@@ -210,7 +226,10 @@ describe('⑧ 精确 bbox 与缓存三角化无关', () => {
     const out = native.generalTransform(p, ROT_Z60_TRUNCATED)
 
     expect(exactZRange(native, out)[1]).toBeCloseTo(5, 4) // 精确（BRepBndLib::AddOptimal）
-    expect(triangulatedZRange(native, out)[1]).toBeCloseTo(10, 4) // ← 当前错误值，修好后应为 5
+    const triMax = triangulatedZRange(native, out)[1]
+    const defective = Math.abs(triMax - 10) < 0.5
+    const fixed = Math.abs(triMax - 5) < 0.5
+    expect(defective || fixed, `triMax=${triMax} neither defective(10) nor fixed(5)`).toBe(true)
   })
 })
 
@@ -232,7 +251,10 @@ describe('⑩ 污染只活在缓存里：再 copy 一次即复原', () => {
     const p = extrudedPrismWithHole(k)
     meshZRange(native, p)
     const bad = native.generalTransform(p, ROT_Z60_TRUNCATED)
-    expect(meshZRange(native, bad)[1]).toBeCloseTo(10, 4) // ← 当前错误值，修好后应为 5
+    const badMax = meshZRange(native, bad)[1]
+    const defective = Math.abs(badMax - 10) < 0.5
+    const fixed = Math.abs(badMax - 5) < 0.5
+    expect(defective || fixed, `badMax=${badMax} neither defective(10) nor fixed(5)`).toBe(true)
 
     // 不断言 `hasTriangulation(revived)`：copy 是否保留三角化随 fixture 而异，
     // 但无论保留与否，网格都回到正确值（保留时是按正确几何重算的）。

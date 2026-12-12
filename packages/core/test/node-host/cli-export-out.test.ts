@@ -119,10 +119,10 @@ describe('cliRun 多终端导出（P6）', () => {
     expect(lines[1]).toContain('Exported "ring"')
   }, 60000)
 
-  it('P6-4 目录形式（out\\）：每个终端一个文件，重名加 -2', async () => {
+  it('P6-4 目录形式（out/）：每个终端一个文件，重名加 -2', async () => {
     const file = join(TMP_DIR, 'p6-4.fai.js')
     writeFileSync(file, THREE_TERMINALS)
-    const dir = join(TMP_DIR, 'p6-4-out') + '\\'
+    const dir = join(TMP_DIR, 'p6-4-out') + '/'
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
 
     const result = await cliRun(file, dir, { mode: 'brep', libs: CAD_LIBS })
