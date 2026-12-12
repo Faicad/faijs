@@ -610,6 +610,12 @@ export async function createOcctPrimitives(): Promise<BrepEngineApi> {
       return asHandle(k.interpolatePoints(points))
     },
 
+    // NURBS editing: native occt-wasm editors, optional on the L1 interface
+    // (brepkit has no equivalent) and implemented here only.
+    curveDegreeElevate: (edge, elevateBy) => asHandle(k.curveDegreeElevate(asShape(edge), elevateBy)),
+    curveKnotInsert: (edge, knot, times) => asHandle(k.curveKnotInsert(asShape(edge), knot, times)),
+    curveKnotRemove: (edge, knot, tolerance) => asHandle(k.curveKnotRemove(asShape(edge), knot, tolerance)),
+
     defeature: (shape, facesList) => asHandle(k.defeature(asShape(shape), shapes(facesList), 0)),
     draft: (shape, facesList, pull, neutral, angleDeg) => {
       // Native draft is single-face + radians, and has NO neutral-plane argument

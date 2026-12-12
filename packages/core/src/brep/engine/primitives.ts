@@ -527,6 +527,20 @@ export interface BrepEngineApi {
   getNurbsCurveData(edge: BrepHandle): BrepNurbsCurveData | null
   interpolatePoints(points: BrepVec3[], degree: number): BrepHandle
 
+  /**
+   * Raise the degree of a B-spline edge's basis curve by `elevateBy` (exact:
+   * the geometry does not move, only the representation grows).
+   *
+   * Optional capability: occt-wasm exposes the native editor today and brepkit
+   * does not, so callers must treat a missing method as "this engine cannot
+   * edit NURBS" and report it instead of degrading silently.
+   */
+  curveDegreeElevate?(edge: BrepHandle, elevateBy: number): BrepHandle
+  /** Insert knot `knot` `times` times (exact; an existing knot only gains multiplicity). Same optional rule as `curveDegreeElevate`. */
+  curveKnotInsert?(edge: BrepHandle, knot: number, times: number): BrepHandle
+  /** Remove knot `knot` within `tolerance` (may only reduce its multiplicity). Same optional rule as `curveDegreeElevate`. */
+  curveKnotRemove?(edge: BrepHandle, knot: number, tolerance: number): BrepHandle
+
   /** 去特征（移除面集合）。 */
   defeature(shape: BrepHandle, faces: BrepHandle[]): BrepHandle
   /** 拔模。 */

@@ -3,8 +3,8 @@
  * declarations** (canonical `SketchGeom` of kind `bspline`), not on raw
  * kernel Shape handles.
  *
- * Design (§4.7): each function takes a bspline geom from a `SketchInput`,
- * sends it through the kernel (makeBSplineEdge → edit → getNurbsCurveData
+ * Design: each function takes a bspline geom from a `SketchInput`,
+ * sends it through the engine (makeBSplineEdge → edit → getNurbsCurveData
  * readback), and returns a new canonical bspline geom with the edited
  * poles/knots/weights/degree. The caller (host) replaces the original geom
  * in the `SketchInput` and re-emits the `cad.sketch` statement.
@@ -18,8 +18,38 @@
  */
 
 import type { SketchGeom } from './canonical.js'
-import { getOcctKernel } from '../occt-kernel/occtKernel.js'
+import type { BrepEngineApi, BrepHandle } from '../brep/engine/primitives.js'
+import { getBrepApi } from '../brep/handle-bridge.js'
 import { toDistinctKnots, expandKnots, interpolateBSpline, type BSPole } from './bspline.js'
+
+/**
+ * The current engine's L1 surface.
+ *
+ * This module is sketch-neutral: it must not import `occt-kernel/` (that would
+ * drag the wasm platform chain into every bundle that reads `sketch/index`).
+ * The NURBS editors it needs are optional L1 members, so an engine without
+ * them fails loudly per call instead of being papered over.
+ */
+function engine(): BrepEngineApi {
+  try {
+    return getBrepApi()
+  } catch {
+    throw new Error('E_BSPLINE_EDIT_NO_KERNEL: no BREP engine is initialised')
+  }
+}
+
+/** Fetch an optional NURBS editor from the L1 surface, or throw a capability error. */
+function requireEditor(
+  api: BrepEngineApi,
+  name: 'curveDegreeElevate' | 'curveKnotInsert' | 'curveKnotRemove',
+): (edge: BrepHandle, ...args: number[]) => BrepHandle {
+  const fn = api[name]
+  if (typeof fn !== 'function') {
+    throw new Error(`E_BSPLINE_EDIT_KERNEL_UNSUPPORTED: the active engine does not implement ${name}`)
+  }
+  return (edge, ...args) => (fn as (edge: BrepHandle, ...args: number[]) => BrepHandle)(edge, ...args)
+}
+
 
 /** Extract a bspline geom from a SketchInput at a given index. */
 function getBsplineGeom(geoms: SketchGeom[], index: number): Extract<SketchGeom, { kind: 'bspline' }> {
@@ -31,10 +61,7 @@ function getBsplineGeom(geoms: SketchGeom[], index: number): Extract<SketchGeom,
 }
 
 /** Build a kernel edge from a canonical bspline geom. */
-async function buildEdge(geom: Extract<SketchGeom, { kind: 'bspline' }>): Promise<unknown> {
-  const kernel = getOcctKernel()
-  if (!kernel) throw new Error('E_BSPLINE_EDIT_NO_KERNEL: occt kernel not initialised')
-
+function buildEdge(api: BrepEngineApi, geom: Extract<SketchGeom, { kind: 'bspline' }>): BrepHandle {
   // Flatten poles to [x, y, 0, x, y, 0, ...] (3D, Z=0 for planar sketch)
   const flatPoles: number[] = []
   for (const p of geom.poles) {
@@ -47,7 +74,7 @@ async function buildEdge(geom: Extract<SketchGeom, { kind: 'bspline' }>): Promis
   // Weights: if absent or all-1, use uniform weights (length = poles count)
   const weights = geom.weights ?? geom.poles.map(() => 1)
 
-  return kernel.makeBSplineEdge(
+  return api.makeBSplineEdge(
     flatPoles,
     weights,
     distinctKnots,
@@ -59,13 +86,11 @@ async function buildEdge(geom: Extract<SketchGeom, { kind: 'bspline' }>): Promis
 
 /** Read back NURBS data from a kernel edge and convert to canonical bspline geom. */
 function readbackGeom(
-  edge: unknown,
+  api: BrepEngineApi,
+  edge: BrepHandle,
   original: Extract<SketchGeom, { kind: 'bspline' }>,
 ): Extract<SketchGeom, { kind: 'bspline' }> {
-  const kernel = getOcctKernel()
-  if (!kernel) throw new Error('E_BSPLINE_EDIT_NO_KERNEL: occt kernel not initialised')
-
-  const nurbs = kernel.getNurbsCurveData(edge as never) as {
+  const nurbs = api.getNurbsCurveData(edge) as {
     degree: number
     rational: boolean
     periodic: boolean
@@ -123,12 +148,11 @@ export async function elevateBSplineDegree(
     throw new Error('E_BSPLINE_EDIT_BAD_STEP: elevateBy must be a positive integer')
   }
   const original = getBsplineGeom(geoms, index)
-  const kernel = getOcctKernel()
-  if (!kernel) throw new Error('E_BSPLINE_EDIT_NO_KERNEL: occt kernel not initialised')
+  const api = engine()
 
-  const edge = await buildEdge(original)
-  const newEdge = kernel.curveDegreeElevate(edge as never, elevateBy)
-  return readbackGeom(newEdge, original)
+  const edge = buildEdge(api, original)
+  const newEdge = requireEditor(api, 'curveDegreeElevate')(edge, elevateBy)
+  return readbackGeom(api, newEdge, original)
 }
 
 /**
@@ -157,12 +181,11 @@ export async function insertBSplineKnot(
     throw new Error('E_BSPLINE_EDIT_BAD_TIMES: times must be a positive integer')
   }
   const original = getBsplineGeom(geoms, index)
-  const kernel = getOcctKernel()
-  if (!kernel) throw new Error('E_BSPLINE_EDIT_NO_KERNEL: occt kernel not initialised')
+  const api = engine()
 
-  const edge = await buildEdge(original)
-  const newEdge = kernel.curveKnotInsert(edge as never, knot, times)
-  return readbackGeom(newEdge, original)
+  const edge = buildEdge(api, original)
+  const newEdge = requireEditor(api, 'curveKnotInsert')(edge, knot, times)
+  return readbackGeom(api, newEdge, original)
 }
 
 /**
@@ -192,12 +215,11 @@ export async function removeBSplineKnot(
     throw new Error('E_BSPLINE_EDIT_BAD_TOLERANCE: tolerance must be a positive number')
   }
   const original = getBsplineGeom(geoms, index)
-  const kernel = getOcctKernel()
-  if (!kernel) throw new Error('E_BSPLINE_EDIT_NO_KERNEL: occt kernel not initialised')
+  const api = engine()
 
-  const edge = await buildEdge(original)
-  const newEdge = kernel.curveKnotRemove(edge as never, knot, tolerance)
-  return readbackGeom(newEdge, original)
+  const edge = buildEdge(api, original)
+  const newEdge = requireEditor(api, 'curveKnotRemove')(edge, knot, tolerance)
+  return readbackGeom(api, newEdge, original)
 }
 
 /**
@@ -371,8 +393,7 @@ export async function setBSplineKnotMultiplicity(
 ): Promise<Extract<SketchGeom, { kind: 'bspline' }>> {
   throw new Error(
     'E_BSPLINE_EDIT_KERNEL_STUB: setBSplineKnotMultiplicity requires curveKnotSetMultiplicity (not yet in occt-wasm). ' +
-    'Use insertBSplineKnot to increase multiplicity. ' +
-    'See docs/plans/2026-12-09-sketch-capability-gap-analysis-and-plan.md §4.7.',
+    'Use insertBSplineKnot to increase multiplicity.',
   )
 }
 
@@ -395,7 +416,6 @@ export async function reduceBSplineDegree(
   _tolerance: number,
 ): Promise<{ geom: Extract<SketchGeom, { kind: 'bspline' }>; maxDeviation: number }> {
   throw new Error(
-    'E_BSPLINE_EDIT_KERNEL_STUB: reduceBSplineDegree requires curveDegreeReduce (not yet in occt-wasm). ' +
-    'See docs/plans/2026-12-09-sketch-capability-gap-analysis-and-plan.md §4.7.',
+    'E_BSPLINE_EDIT_KERNEL_STUB: reduceBSplineDegree requires curveDegreeReduce (not yet in occt-wasm).',
   )
 }

@@ -14,7 +14,9 @@
  * 7. Stubbed functions throw E_BSPLINE_EDIT_KERNEL_STUB.
  */
 import { beforeAll, describe, expect, it } from 'vitest'
-import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
+import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
+import { getActiveBrepEngine } from '../../src/brep/engine/registry'
+import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import {
   elevateBSplineDegree,
   insertBSplineKnot,
@@ -27,7 +29,20 @@ import { evalBSpline } from '../../src/sketch/bspline'
 import type { SketchGeom } from '../../src/sketch/canonical'
 
 beforeAll(async () => {
-  await initOcctWasm()
+  // The module reaches the kernel through the L1 engine slot (getBrepApi),
+  // so the engine must be registered AND seated in the backends slot
+  // (registering alone does not configure a runtime).
+  await registerOcctBrepEngine()
+  const brep = await getActiveBrepEngine()
+  configureBackends({
+    contractVersion: CONTRACT_VERSION,
+    config: { mode: 'auto', brepEngineId: 'occt' },
+    kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
+    fonts: undefined,
+    texture: undefined,
+    assets: undefined,
+    events: { emit: () => undefined },
+  } as unknown as Backends)
 })
 
 // Helper: sample a bspline geom at several points
