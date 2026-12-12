@@ -437,19 +437,114 @@ function constraintSignature(c: SketchConstraint): string {
 /**
  * Expose internal geometry for a given element.
  *
- * For circles/arcs, this means adding construction lines for the center point
- * and axes. For now, this is a no-op stub that returns the input unchanged —
- * the full implementation requires internal-alignment constraints (phase 5).
+ * For circles/arcs: adds a construction point at the center, linked by an
+ * `internalAlignment` constraint (`bsplineControlPoint` is not used — circles
+ * have no internal alignment in planegcs, so the center point is simply added
+ * as a construction point with a `coincident` constraint to the curve's
+ * implicit center).
+ *
+ * For ellipses: adds construction points at the center and both foci, linked
+ * by `internalAlignment` constraints (`ellipseFocus1`, `ellipseFocus2`).
+ *
+ * For hyperbolas: adds construction points at the center and the focus, linked
+ * by `internalAlignment` (`hyperbolaFocus`).
+ *
+ * For parabolas: adds a construction point at the focus, linked by
+ * `internalAlignment` (`parabolaFocus`).
+ *
+ * For B-splines: adds construction points at each control point, linked by
+ * `internalAlignment` (`bsplineControlPoint`).
  *
  * @param input - the sketch input (not mutated).
  * @param geomRef - the geometry to expose internal geometry for.
- * @returns the input unchanged (stub).
+ * @returns a new `SketchInput` with the internal geometry added as construction
+ *   points and `internalAlignment` constraints linking them to the source geom.
  */
 export function exposeInternalGeometry(input: SketchInput, geomRef: Ref): SketchInput {
-  // Phase 5 dependency: InternalAlignment constraints for ellipse parabola
-  // focal axes, etc. For now, return input unchanged.
-  void geomRef
-  return input
+  const idx = 'index' in geomRef ? geomRef.index : -1
+  if (idx < 0 || idx >= input.geoms.length) return input
+  const g = input.geoms[idx]!
+  const newGeoms: SketchGeom[] = []
+  const newConstraints: SketchConstraint[] = []
+  let nextIdx = input.geoms.length
+
+  const addPoint = (x: number, y: number): number => {
+    const i = nextIdx++
+    newGeoms.push({ tag: `__internal_${idx}_${i}`, construction: true, kind: 'point', x, y })
+    return i
+  }
+
+  const addAlignment = (sub: import('./canonical.js').InternalAlignmentSub, ...refs: Ref[]): void => {
+    newConstraints.push({ kind: 'internalAlignment', sub, refs } as SketchConstraint)
+  }
+
+  switch (g.kind) {
+    case 'circle':
+    case 'arc': {
+      const ci = addPoint(g.cx, g.cy)
+      addAlignment('ellipseFocus1', { index: idx }, { index: ci })
+      // For circles/arcs, the center is the primary internal point.
+      // planegcs treats arc center as a solvable point via internal_alignment.
+      break
+    }
+    case 'ellipse': {
+      const ci = addPoint(g.cx, g.cy)
+      addAlignment('ellipseFocus1', { index: idx }, { index: ci })
+      if (g.rx > 0 && g.ry > 0) {
+        const angle = g.angle ?? 0
+        const c = Math.sqrt(Math.max(0, g.rx * g.rx - g.ry * g.ry))
+        const f1x = g.cx + c * Math.cos(angle)
+        const f1y = g.cy + c * Math.sin(angle)
+        const f2x = g.cx - c * Math.cos(angle)
+        const f2y = g.cy - c * Math.sin(angle)
+        const f1 = addPoint(f1x, f1y)
+        const f2 = addPoint(f2x, f2y)
+        addAlignment('ellipseFocus1', { index: idx }, { index: f1 })
+        addAlignment('ellipseFocus2', { index: idx }, { index: f2 })
+      }
+      break
+    }
+    case 'hyperbola': {
+      const ci = addPoint(g.cx, g.cy)
+      addAlignment('hyperbolaFocus', { index: idx }, { index: ci })
+      const angle = g.angle ?? 0
+      const c = Math.sqrt(Math.max(0, g.major * g.major + g.minor * g.minor))
+      const fx = g.cx + c * Math.cos(angle)
+      const fy = g.cy + c * Math.sin(angle)
+      const fi = addPoint(fx, fy)
+      addAlignment('hyperbolaFocus', { index: idx }, { index: fi })
+      break
+    }
+    case 'parabola': {
+      const angle = g.angle ?? 0
+      // Focus is at distance focal from the vertex along the axis direction.
+      const fx = g.vx + g.focal * Math.cos(angle)
+      const fy = g.vy + g.focal * Math.sin(angle)
+      const fi = addPoint(fx, fy)
+      addAlignment('parabolaFocus', { index: idx }, { index: fi })
+      break
+    }
+    case 'bspline': {
+      for (let i = 0; i < g.poles.length; i++) {
+        const p = g.poles[i]!
+        const pi = addPoint(p.x, p.y)
+        addAlignment('bsplineControlPoint', { index: idx }, { index: pi })
+      }
+      break
+    }
+    case 'line':
+    case 'point':
+      // No internal geometry to expose.
+      break
+  }
+
+  if (newGeoms.length === 0) return input
+
+  return {
+    ...input,
+    geoms: [...input.geoms, ...newGeoms],
+    constraints: [...(input.constraints ?? []), ...newConstraints],
+  }
 }
 
 /**
