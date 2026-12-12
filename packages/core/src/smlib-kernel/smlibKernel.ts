@@ -581,6 +581,36 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
         }
       }
     },
+    // GC-driven handle lifetime: a synthetic container (wire / compound) is not a kernel
+    // object itself — its members are. Once a wrapped container has been collected by the JS
+    // GC, the members that have **no wrapper** are released with it (wrapped members are
+    // released by their own RefBox; smlib arena ids are monotonic and never reused, so an id
+    // in `wrapped` can never alias another object). No-op for non-container handles.
+    __disposeUnwrappedMembers(container: BrepHandle, wrapped: ReadonlySet<number>): void {
+      const n = container as unknown as number
+      const kids = wireHandles.get(n) ?? compoundHandles.get(n)
+      if (!kids) return
+      wireHandles.delete(n)
+      compoundHandles.delete(n)
+      const releaseTree = (id: number): void => {
+        if (wrapped.has(id)) return
+        const inner = wireHandles.get(id) ?? compoundHandles.get(id)
+        if (inner) {
+          wireHandles.delete(id)
+          compoundHandles.delete(id)
+          for (const gk of inner) releaseTree(gk as unknown as number)
+          return
+        }
+        if (!isSynthetic(id) && k.tryRelease(id as never)) tracked.delete(id)
+      }
+      for (const kid of kids) releaseTree(kid as unknown as number)
+    },
+    // Member table of a synthetic container, used by GC-driven handle lifetime to establish
+    // the "container alive => members alive" holding edge.
+    __ownedMembers(container: BrepHandle): BrepHandle[] | undefined {
+      const n = container as unknown as number
+      return (wireHandles.get(n) ?? compoundHandles.get(n)) as BrepHandle[] | undefined
+    },
 
     // ── 实体图元 ──
     makeBox(dx: number, dy: number, dz: number): BrepHandle {

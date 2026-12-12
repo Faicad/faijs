@@ -18,7 +18,7 @@ import { attachPmiMethods, type ShapePmiMethods } from './api/pmi/methods'
 // 见 api/modeling-attach.ts 文件头）；类型面直接声明。
 import { applyModelingAttach } from './api/modeling-attach'
 import type { ShapeModelingMethods } from './api/modeling-methods'
-import { getRuntimeState, registerFunctionBrep, nameOf, getCurrentStmt, type ShapeSlot } from './runtime-state'
+import { getRuntimeState, registerFunctionBrep, nameOf, getCurrentStmt, adoptNativeHandle, type ShapeSlot } from './runtime-state'
 import { asStmtId } from './identity'
 import { runtimeLineage } from './topology/naming/lineage'
 
@@ -294,6 +294,11 @@ function attachBrep(s: Shape, holder: BrepHolder): void {
     )
   }
   slot.solid = holder.solid
+  // GC-driven handle lifetime (`nativeLifetime: 'gc'`): the handle's liveness token lives on
+  // the identity slot — wrapper reachable => slot reachable => RefBox reachable => the kernel
+  // must not release this handle. Returns undefined in the 'eager' mode.
+  const nativeRef = adoptNativeHandle(holder.solid)
+  if (nativeRef) slot.nativeRef = nativeRef
   if (holder.faceEvolution) slot.faceEvolution = holder.faceEvolution
   // 1.10 前置③：roleTable **不再写 slot**（字段已删）——权威落点是下方血缘图
   // 旁挂（语句键 + part 键），解析缓存 miss 由回走重算恢复。

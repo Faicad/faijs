@@ -14,6 +14,7 @@
  * ⚠️ 依赖方向红线：本文件不得 import 任何 src/ 下的模块（只可 import type）。
  */
 
+import type { NativeLifetimeMode, NativeRef } from './brep/native-lifetime'
 import type { PartName, StmtId } from './identity'
 import type { ImportModel } from './mesh/import-model'
 
@@ -319,6 +320,80 @@ export interface ShapeSlot {
   /** mesh/primitive 面 hint 快照（§3.6 setTopology 注入时由 runtime 提炼写入，解析兜底用）。 */
   faceHints?: unknown
   behavior?: unknown
+  /**
+   * Liveness token of the BREP handle (GC-driven handle lifetime, `nativeLifetime: 'gc'`).
+   * Not written in the `'eager'` mode. Written by `attachBrep` via {@link adoptNativeHandle}:
+   * the slot is held by a Shape, so a reachable wrapper keeps the RefBox reachable and the
+   * kernel must not release the `solid` handle.
+   */
+  nativeRef?: NativeRef
+}
+
+// ── Native handle lifetime (GC-driven) ──
+
+/**
+ * Structural projection of the handle liveness registry at the zero-dependency layer (the
+ * implementation is `NativeLifetime` in `brep/native-lifetime.ts`; this module may only
+ * import types, so it connects by structural matching).
+ */
+export interface NativeHandleAdopter {
+  /** Mode of this registry. */
+  readonly mode: NativeLifetimeMode
+  /**
+   * Looks up (or creates) the RefBox for a handle. Registers it in the `'gc'` mode when the
+   * environment supports it, otherwise returns undefined.
+   * @param handle - Kernel handle just written to the identity slot.
+   * @param kernel - Kernel that produced the handle (L1 contract surface, structure unknown).
+   * @returns The handle's RefBox, or undefined when not registered.
+   */
+  adopt(handle: unknown, kernel: unknown): NativeRef | undefined
+}
+
+/**
+ * Handle liveness registry of the current cad-runtime instance (written by `createRuntime`
+ * in the `'gc'` mode; null in the `'eager'` mode or before a runtime exists). Single-runtime
+ * scope, same as `currentStmt`.
+ */
+let activeNativeLifetime: NativeHandleAdopter | null = null
+
+/**
+ * Effective handle lifetime mode.
+ * @returns `'eager'` (the historical behaviour) when no registry is installed, otherwise the
+ * installed registry's mode.
+ */
+export function getNativeLifetimeMode(): NativeLifetimeMode {
+  return activeNativeLifetime?.mode ?? 'eager'
+}
+
+/**
+ * Installs this instance's handle liveness registry at construction; pass null to uninstall
+ * on dispose.
+ * @param lifetime - Registry of this instance, or null (uninstall / `'eager'` mode).
+ */
+export function setNativeLifetime(lifetime: NativeHandleAdopter | null): void {
+  activeNativeLifetime = lifetime
+}
+
+/**
+ * Current instance's handle liveness registry (diagnostics / tests).
+ * @returns The installed registry, or null in the `'eager'` mode / before a runtime exists.
+ */
+export function getNativeLifetime(): NativeHandleAdopter | null {
+  return activeNativeLifetime
+}
+
+/**
+ * Registers a BREP handle just attached to the identity slot with the liveness registry
+ * (single call site: `attachBrep` in `shape.ts`). Several wrappers of one handle share one
+ * RefBox.
+ * @param handle - Kernel handle just written to `slot.solid`.
+ * @returns The handle's RefBox; undefined (not registered) in `'eager'` mode, on an
+ * unsupported environment, or when no kernel is available.
+ */
+export function adoptNativeHandle(handle: unknown): NativeRef | undefined {
+  const lifetime = activeNativeLifetime
+  if (!lifetime) return undefined
+  return lifetime.adopt(handle, getRuntimeState().backends?.kernel.brep)
 }
 
 /**

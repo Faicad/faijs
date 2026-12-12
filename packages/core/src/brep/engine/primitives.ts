@@ -68,6 +68,26 @@ export interface BrepEngineApi {
   __popStatementScope?(escapePtrs: ReadonlySet<number>): void
   /** 排空所有残留帧（失败/异常路径兜底）。 */
   __drainStatementScope?(escapePtrs: ReadonlySet<number>): void
+  /**
+   * Called under GC-driven handle lifetime (`nativeLifetime: 'gc'`) once a wrapped handle has
+   * been collected by the JS GC. If `container` is one of this engine's synthetic containers
+   * (wire / compound — not a kernel object itself), release those of its members that have
+   * **no wrapper** (`wrapped` = the numeric handles currently held by a wrapper; wrapped
+   * members are released by their own RefBox). No-op for non-container handles.
+   * When not implemented, wrapper-less members of synthetic containers stay alive until the
+   * end-of-round sweep or teardown.
+   */
+  __disposeUnwrappedMembers?(container: BrepHandle, wrapped: ReadonlySet<number>): void
+  /**
+   * Returns the member handles of a synthetic container (wire / compound), or undefined for a
+   * non-container. Under GC-driven handle lifetime this establishes the "container alive =>
+   * members alive" holding edge. Engines whose kernel-side container does not own its members'
+   * kernel objects (smlib: a compound is just a JS-side member table) must implement it,
+   * otherwise a member's wrapper being collected before the container releases the member and
+   * leaves a dangling container. Engines whose kernel object owns its members (an OCCT
+   * compound) do not need it.
+   */
+  __ownedMembers?(container: BrepHandle): BrepHandle[] | undefined
 
   // ── 实体图元 ──
   makeBox(dx: number, dy: number, dz: number): BrepHandle

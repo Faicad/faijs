@@ -59,11 +59,12 @@ import {
   assertContractVersion, type LibNamespace,
   type AssemblyKinematicsPose,
   configureTessellation, getTessellation, type TessellationDensity,
-  configureTessellationTiming, getTessellationTiming, type TessellationTiming,
+  configureTessellationTiming, getTessellationTiming, setNativeLifetime, type TessellationTiming,
   setChainPreference,
   takeRuntimeNotices,
 } from '../runtime-state'
 import { coarseLinearDeflectionFor } from '../brep/effective-deflection'
+import { NativeLifetime, releaseKernelHandle, type NativeLifetimeMode } from '../brep/native-lifetime'
 import { materializeTessellation } from '../brep/deferred-tess'
 import { admitCompatLib } from './admit-compat-lib'
 import {
@@ -467,6 +468,19 @@ export interface CadRuntimeOptions {
    * 规则本身：消费点=最后一次合法引用，之后引用即错误（`keep()` 是唯一豁免）。
    */
   consumeRule?: ConsumeRuleMode
+  /**
+   * BREP handle lifetime mode (default `'eager'`, the historical behaviour):
+   * - `'eager'`: when a variable slot is overwritten or a cache entry is evicted, the runtime
+   *   decides "no other referent" from a registry view (solidCache + meshSolidRegistry) and
+   *   releases the old handle at once. Shapes that escaped into array elements, nested
+   *   objects or closures are outside that view and get freed into dangling handles.
+   * - `'gc'`: a native object's lifetime follows JS reachability — overwrite and cache
+   *   eviction only update the name registries and release nothing; the handle is released
+   *   once the last Shape wrapper is unreachable and has been collected by the GC.
+   *   Environments without `FinalizationRegistry` degrade to "no release until explicit
+   *   teardown".
+   */
+  nativeLifetime?: NativeLifetimeMode
 }
 
 // ── LOD 精化（方案 2026-10-28-weapp-tessellation-lod-design）─────────────────
@@ -664,6 +678,8 @@ export class CadRuntime {
   private readonly consumeRuleMode: ConsumeRuleMode
   /** warn 档位下收集的消费规则违规（每轮清空，合并进 ExecutionResult.infos）。 */
   private consumeWarnings: string[] = []
+  /** BREP handle lifetime mode (default 'eager'; see {@link CadRuntimeOptions.nativeLifetime}). */
+  private readonly nativeLifetime: NativeLifetime
 
   /**
    * Reserved binding names — only `'cad'`. Once the engine registers `cad`
@@ -966,6 +982,7 @@ export class CadRuntime {
     this.securityPolicy = options.security ?? 'strict'
     this.determinismPolicy = options.determinism ?? 'error'
     this.consumeRuleMode = options.consumeRule ?? 'warn'
+    this.nativeLifetime = new NativeLifetime(options.nativeLifetime ?? 'eager')
     if (options.tessellation) configureTessellation(options.tessellation)
     if (options.tessellationTiming) configureTessellationTiming(options.tessellationTiming)
 
@@ -1042,6 +1059,9 @@ export class CadRuntime {
     })
     // 网格实体注册表在装配后认领后端（释放句柄要用它；未装配则 null）。
     this.meshSolidRegistry.setBackend(getMeshSolidBackend())
+    // The handle liveness registry belongs to the global state claimed by this instance:
+    // install this instance's registry in 'gc' mode, uninstall it in 'eager' mode.
+    setNativeLifetime(this.nativeLifetime.active ? this.nativeLifetime : null)
   }
 
   /**
@@ -1060,6 +1080,9 @@ export class CadRuntime {
       : await getActiveBrepEngine()
     const kernel = engine?.primitives ?? null
     this.kernel = kernel
+    // 'gc' mode: once a handle has been collected by the GC, withdraw the solidCache name
+    // entries registered under that bare handle.
+    this.nativeLifetime.bind((handle) => this.onNativeCollected(handle))
     this.brepChain = {
       solidCache: this.solidCache,
       kernel,
@@ -1118,21 +1141,24 @@ export class CadRuntime {
   private sweepGcLessTransients(): void {
     const k = this.kernel
     if (!k?.releaseAllExcept) return
-    const keep = new Set<number>()
-    for (const h of this.solidCache.values()) keep.add(h)
-    for (const h of this.meshSolidRegistry.values()) keep.add(h)
-    // 兜底清扫：不吞错（项目红线）。正常路径 per-statement 作用域已回收临时对象。
-    k.releaseAllExcept(keep)
+    // 'gc' mode: escapeHandleSet already includes every handle held by a wrapper — their
+    // lifetime belongs to the GC, so they must not be swept as "not in a registry = garbage"
+    // (Shapes that escaped into arrays / nested objects are exactly that kind).
+    k.releaseAllExcept(this.escapeHandleSet())
   }
 
   /**
-   * 当前跨语句存续的句柄集合（escapePtrs）= solidCache 全部句柄 + 网格实体句柄。
+   * 当前跨语句存续的句柄集合（escapePtrs）= solidCache 全部句柄 + 网格实体句柄
+   * （'gc' 档下再加上全部被 wrapper 持有的数值句柄）。
    * per-statement pop 时，帧内 track 过但不在此集合的 owned 句柄一律释放。
    */
   private escapeHandleSet(): Set<number> {
     const keep = new Set<number>()
     for (const h of this.solidCache.values()) keep.add(h as unknown as number)
     for (const h of this.meshSolidRegistry.values()) keep.add(h as unknown as number)
+    if (this.nativeLifetime.active) {
+      for (const h of this.nativeLifetime.wrappedHandles()) keep.add(h)
+    }
     return keep
   }
 
@@ -2775,7 +2801,16 @@ export class CadRuntime {
     // 引用者负责释放；prev 无引用者时照常释放。
     const prev = this.solidCache.get(partName)
     this.solidCache.set(partName, solid)
-    if (prev !== undefined && prev !== solid) this.disposeSolidHandle(prev)
+    if (!this.nativeLifetime.active) {
+      if (prev !== undefined && prev !== solid) this.disposeSolidHandle(prev)
+    }
+    // 'gc' mode: overwriting releases nothing — the old handle's lifetime follows JS
+    // reachability (released by a NativeLifetime finalizer once the last wrapper has been
+    // collected; see onNativeCollected). The old Shape in the rehydration index no longer
+    // backs this name's entity: left in place it would pin the old handle in memory forever.
+    else if (this.hydratedShapes.get(partName) !== shape) {
+      this.hydratedShapes.delete(partName)
+    }
     const cache = this.brepChain?.meshShapeCache
     if (!cache) return
     const tess = shape?.[BREP_TESS] as BrepMeshResult | undefined
@@ -2993,11 +3028,37 @@ export class CadRuntime {
    */
   private disposeSolidHandle(handle: BrepHandle): void {
     if (this.isSolidHandleReferenced(handle)) return
-    // 受控真释放一个 solid 句柄：优先 disposeHandle（GC-less 引擎如 smlib 真删内核
-    // 对象），否则回退 release（GC 型引擎的引用语义）。
-    // 2026-10-29：去掉 try/catch 吞错（项目红线）。错误直接抛，由上层语句级错误处理。
-    if (this.kernel?.disposeHandle) this.kernel.disposeHandle(handle)
-    else this.kernel?.release(handle)
+    this.releaseNativeHandle(handle)
+  }
+
+  /**
+   * Releases one handle with the kernel. In 'gc' mode this must go through the handle liveness
+   * registry: mark the handle's RefBox as released and unregister its finalizer before
+   * releasing the kernel object — otherwise a late finalizer after the next GC would release
+   * a handle number that the allocator may already have reused. In 'eager' mode the kernel is
+   * called directly (the historical behaviour).
+   * @param handle - Kernel handle to release.
+   */
+  private releaseNativeHandle(handle: BrepHandle): void {
+    const kernel = this.kernel
+    if (!kernel) return
+    if (this.nativeLifetime.active) this.nativeLifetime.release(handle, kernel)
+    else releaseKernelHandle(kernel, handle)
+  }
+
+  /**
+   * 'gc' mode: bookkeeping after a wrapped handle has been collected by the GC. With every
+   * Shape wrapper unreachable, the name entries registered under that bare handle no longer
+   * have an entity behind them; withdraw their derived caches too (otherwise solidCache keeps
+   * a dangling / reusable handle number that exportBrepCache or topology rebuild would read
+   * as a wrong or already released object).
+   * @param handle - The collected handle.
+   */
+  private onNativeCollected(handle: BrepHandle): void {
+    const same = (h: unknown): boolean => h === handle || h === (handle as unknown as number)
+    for (const [name, h] of this.solidCache) {
+      if (same(h)) this.releasePartCaches([name])
+    }
   }
 
   /** 句柄是否仍被 solidCache / meshSolidRegistry 的条目引用（原地变换共享判定）。 */
@@ -3019,8 +3080,14 @@ export class CadRuntime {
       const handle = this.solidCache.get(name)
       if (handle !== undefined) {
         this.solidCache.delete(name)
-        this.disposeSolidHandle(handle)
+        // 'gc' mode: cache eviction only withdraws the name entry and releases nothing — the
+        // entity may still be referenced by a Shape inside an array element / nested object
+        // (invisible to the registry view); its lifetime follows JS reachability.
+        if (!this.nativeLifetime.active) this.disposeSolidHandle(handle)
       }
+      // 'gc' mode: withdraw the old Shape in the rehydration index as well (otherwise it pins
+      // the evicted old handle in memory forever).
+      if (this.nativeLifetime.active) this.hydratedShapes.delete(name)
       // brepChain.meshShapeCache
       this.brepChain?.meshShapeCache?.delete(name)
       // 同密度精化的幂等记录（引用判据已随 mesh 删除失配，这里删是卫生动作）
@@ -3335,8 +3402,19 @@ export class CadRuntime {
     this.solidCache.clear()
     // 网格实体句柄（独立注册表，与 solidCache 并列）一并清理（守卫同样按剩余引用判定）
     this.meshSolidRegistry.clear()
-    for (const handle of handles) {
-      this.disposeSolidHandle(handle)
+    if (this.nativeLifetime.active) {
+      // 'gc' mode: also release handles held only by escaped references (array elements /
+      // nested objects) that are in no name registry; then close the registry — no finalizer
+      // touches a kernel afterwards (when the host disposes the old project's runtime and
+      // creates a new one, handle numbers may already be reused by live objects of it).
+      for (const handle of this.nativeLifetime.liveHandles()) handles.add(handle)
+      for (const handle of handles) this.releaseNativeHandle(handle)
+      this.nativeLifetime.close()
+      setNativeLifetime(null)
+    } else {
+      for (const handle of handles) {
+        this.disposeSolidHandle(handle)
+      }
     }
     this.faceEvolutionCache.clear()
     this.roleTableCache.clear()
