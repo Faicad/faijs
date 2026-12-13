@@ -32,9 +32,10 @@ async function stepBytes(script: string, varName: string): Promise<Uint8Array> {
 /**
  * 原点处 box 平移到 (20,0,0)，可选再绕 Z 轴（过原点）扭转。
  *
- * 注意：每步用**新变量名**（part0→part1→part2）。同名 `let` 重复声明会让
- * metadata-extractor 的二次解析报 "'import' and 'export' may only appear at the
- * top level"——这是脚本元数据提取的真实边界（测试里避开，另记进行查）。
+ * 注意：每步用**新变量名**（part0→part1→part2）。同名 `let` 重复声明是真实的脚本
+ * 语法错误（仍抛 E_SYNTAX），只是此前会被预扫描路径误报成 "'import' and 'export'
+ * may only appear at the top level"；该误导已 2026-12-13 修复为真实文案 + 原文行号
+ * （见 docs/analysis/2026-12-13-metadata-extractor-prescan-misleading-error.md）。
  */
 function clampAtBytes(angleDeg: number): Promise<Uint8Array> {
   const lines = [

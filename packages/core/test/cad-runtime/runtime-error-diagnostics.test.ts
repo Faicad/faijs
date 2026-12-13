@@ -130,6 +130,26 @@ describe('C1: parse-time errors carry line + code (not in failedAt)', () => {
     }
   })
 
+  it('头部 import + 重复声明：execute 报真实文案与原文行号，不误报 import/export', async () => {
+    // 回归：预扫描失败曾把任意语法错误伪装成 "'import' and 'export' may only appear
+    // at the top level"（见 docs/analysis/2026-12-13-metadata-extractor-prescan-misleading-error.md）
+    const runtime = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+    const script = [
+      "import * as cad from '@faicad/faijs'",
+      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { centered: true })',
+    ].join('\n')
+    let err: Error | undefined
+    try {
+      await runtime.execute(script)
+    } catch (e) {
+      err = e as Error
+    }
+    expect(err).toBeDefined()
+    expect(err!.message).toMatch(/already been declared/)
+    expect(err!.message).not.toMatch(/'import' and 'export' may only appear at the top level/)
+  })
+
   it('duplicate declaration → check() reports it with code', () => {
     const runtime = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
     const checkResult = runtime.check([

@@ -567,3 +567,81 @@ describe('控制流收窄（2026-12-11）：禁用构造全 AST 位拒绝，if �
     ).toThrow(/while loops are not allowed in faijs model code/)
   })
 })
+
+/**
+ * 预扫描失败路径的报错保真（2026-12-13）。
+ *
+ * 旧实现：头部含 import 的扁平脚本一旦有任意语法错误，预扫描静默失败 → 放弃 import
+ * hoist → import 被包进箭头函数体 → acorn 固定报 "'import' and 'export' may only
+ * appear at the top level"，与根因无关；且 E_SYNTAX 行号未减 lineOffset（+1 偏移）。
+ * 方案见 docs/analysis/2026-12-13-metadata-extractor-prescan-misleading-error.md。
+ */
+describe('extractMetadata: 预扫描失败路径报错保真', () => {
+  const IMP = "import * as cad from '@faicad/faijs'"
+  /** 旧实现的误导文案，任何用例都不得再出现。 */
+  const MISLEADING = /'import' and 'export' may only appear at the top level/
+
+  const catchMeta = (code: string): ParseError => {
+    try {
+      extractMetadata(code)
+    } catch (e) {
+      return e as ParseError
+    }
+    throw new Error('expected extractMetadata to throw')
+  }
+
+  it('头部 import + 重复 let：真实文案 + 原文行号，不退化', () => {
+    const code = [
+      IMP,
+      'let part0 = cad.box(1, 1, 1)',
+      'let part1 = cad.translate(part0, [20, 0, 0])',
+      'let part1 = cad.rotate_euler(part1, { angles: [0, 0, 30], pivot: [0, 0, 0] })',
+    ].join('\n')
+    const err = catchMeta(code)
+    expect(err).toBeInstanceOf(ParseError)
+    expect(err.code).toBe('E_SYNTAX')
+    expect(err.message).toMatch(/already been declared/)
+    expect(err.line).toBe(4)
+    expect(err.message).not.toMatch(MISLEADING)
+  })
+
+  it.each([
+    ['with 语句', 'with ({}) {}', /Unexpected token/, 2],
+    ['八进制字面量', 'let n = 0123', /Invalid number/, 2],
+    ['未闭合括号', 'let n = (1 + 2', /Unexpected token/, 2],
+    ['重复参数名', 'function f(x, x) { return x }', /Argument name clash/, 2],
+    ['delete 裸标识符', 'let q = 1\ndelete q', /Deleting local variable in strict mode/, 3],
+    ['重复标签', 'a: a: 1', /already declared/, 2],
+  ])('头部 import + %s → 预扫描文案 + 原文行号', (_name, body, pattern, line) => {
+    const err = catchMeta(`${IMP}\n${body}`)
+    expect(err.code).toBe('E_SYNTAX')
+    expect(err.message).toMatch(pattern)
+    expect(err.line).toBe(line)
+    expect(err.message).not.toMatch(MISLEADING)
+  })
+
+  it('头部 import + 顶层 return：合法终端声明，不再报误导错误', () => {
+    const meta = extractMetadata([IMP, 'let p = cad.box(1, 1, 1)', 'return p'].join('\n'))
+    expect(meta.terminalShapes).toEqual([{ id: 'p' }])
+  })
+
+  it('无 import + 顶层 return：保持可用', () => {
+    const meta = extractMetadata(['let p = 1', 'return p'].join('\n'))
+    expect(meta.terminalShapes).toEqual([{ id: 'p' }])
+  })
+
+  it('无 import 的扁平语法错误：文案准确、行号为原文行且不带偏移后缀', () => {
+    const err = catchMeta(['let a = 1', 'let b = 2', 'let a = 3'].join('\n'))
+    expect(err.code).toBe('E_SYNTAX')
+    expect(err.message).toMatch(/already been declared/)
+    expect(err.line).toBe(3)
+    expect(err.message).not.toMatch(/\(\d+:\d+\)$/)
+  })
+
+  it('容器形态：文案与行号口径不变', () => {
+    const err = catchMeta('export default async (cad) => {\nlet a = 1\nlet b = 2\nlet a = 3\n}')
+    expect(err.code).toBe('E_SYNTAX')
+    expect(err.message).toMatch(/already been declared/)
+    expect(err.line).toBe(4)
+  })
+})

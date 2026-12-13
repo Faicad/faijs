@@ -1667,15 +1667,28 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
 
   // ── 0. 顶层 import 预扫描（与 MetadataExtractor 同构；容器/扁平都允许头部 import） ──
   let importBlock: { start: number; end: number } | null = null
+  // 预扫描失败原因：放行顶层 return（见下）之后仍失败，必然是真语法错误。留住错误对象，
+  // 供主解析在报出误导文案时改抛（原文坐标 + 真实文案）。
+  let prescanError: { message?: string; loc?: { line: number } } | null = null
   {
     const seen: ASTNode[] = []
     try {
-      const prescan = acornParse(code, { ecmaVersion: 'latest', sourceType: 'module', locations: true, ranges: true })
+      // allowReturnOutsideFunction：顶层 return 是合法的终端声明机制，封装后才落在函数
+      // 体内。预扫描先放行它，否则「头部 import + 顶层 return」拿不到 importBlock、掉进
+      // 兜底封装（import 被关进箭头体）→ 必然报误导性的 import/export 顶层错误。
+      const prescan = acornParse(code, {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+        locations: true,
+        ranges: true,
+        allowReturnOutsideFunction: true,
+      })
       for (const n of prescan.body) {
         if (n.type === 'ImportDeclaration') seen.push(n)
       }
-    } catch {
-      // 原始文本非合法 module（如含 return）→ 交给主解析报错
+    } catch (err) {
+      // 非合法 module 且非顶层 return：真语法错误，由 §1 主解析路径择优上报。
+      prescanError = err as { message?: string; loc?: { line: number } }
     }
     if (seen.length > 0) {
       const first = seen[0]
@@ -1732,8 +1745,26 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
     })
   } catch (err) {
     const syntaxErr = err as { message?: string; loc?: { line: number } }
-    const loc = syntaxErr.loc?.line ?? 1
-    throw new ParseError(`SyntaxError: ${syntaxErr.message ?? String(err)}`, loc, 'E_SYNTAX')
+    // 兜底封装把头部 import 关进箭头体时，acorn 固定报 "'import' and 'export' may only
+    // appear at the top level"——那是封装方式的次生现象，不是根因。此时若预扫描留有真实
+    // 错误（在原文坐标系），改抛它：文案与行号都指向真正出错的那一行。
+    const misleadingImportExport = /'import' and 'export' may only appear at the top level/.test(
+      String(syntaxErr.message),
+    )
+    if (prescanError && misleadingImportExport) {
+      throw new ParseError(
+        `SyntaxError: ${prescanError.message ?? String(prescanError)}`,
+        prescanError.loc?.line ?? 1,
+        'E_SYNTAX',
+      )
+    }
+    // acorn 的 raise 会把 " (line:column)" 追加到消息尾部，坐标取自被解析文本。扁平封装
+    // 下这个后缀同样偏移了 lineOffset，会与修正后的行号互相矛盾（如前缀 line 3、后缀
+    // (4:4)），故仅在扁平路径剥掉后缀，把位置信息统一交给 ParseError.line。
+    const rawMessage = String(syntaxErr.message ?? err)
+    const loc = Math.max(1, (syntaxErr.loc?.line ?? 1) - lineOffset)
+    const message = lineOffset > 0 ? rawMessage.replace(/\s*\(\d+:\d+\)$/, '') : rawMessage
+    throw new ParseError(`SyntaxError: ${message}`, loc, 'E_SYNTAX')
   }
 
   // 控制流收窄（2026-12-11）：主解析成功后、一切分类之前，全 AST 无条件扫描禁用构造。
