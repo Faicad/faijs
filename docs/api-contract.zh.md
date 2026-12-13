@@ -92,7 +92,7 @@ faijs 是 **npm workspaces monorepo**。根包 `@faicad/faijs-monorepo` 是私�
 ## 2. 铁律（写进契约，任何实现都不得违反）
 
 - **R-1 引擎不内置几何。** 几何运算全部由库实现；引擎只做调度、记账与资源供给。
-- **R-2 库函数签名 = 源码里写的样子。** 禁止隐式注入：`cad.box({ size })` 编译后就是 `cad.box({ size })`，参数一个不多一个不少；禁止编译期追加末参，禁止用 `rest.pop()` 取上下文。
+- **R-2 库函数签名 = 源码里写的样子。** 禁止隐式注入：`cad.box(10, 20, 30)` 编译后就是 `cad.box(10, 20, 30)`，参数一个不多一个不少；禁止编译期追加末参，禁止用 `rest.pop()` 取上下文。
 - **R-3 用户原文不直接执行。** 先 acorn 解析（语法闸门）→ 引擎编译为零 import 模块 → JS VM 动态 import 执行。安全边界 = 语法闸门 + 产物由引擎生成，**不 eval 用户文本**。
 - **R-4 命名与终端语义由引擎统一。** `partN` 分配、DAG 叶子判定、消费合法性校验全部封装在引擎内，宿主不重复实现。
 - **R-5 坐标空间**：毫米（mm）、+Z 向上、角度用度（角度单位的例外逐 API 列在 `docs/sketch-contract.md` §2）。所有 `cad.*` 输入／输出均为世界空间 `Shape`。
@@ -178,11 +178,11 @@ export interface TerminalShape {
 import * as mech from 'my-cad-lib'
 const size = 20
 function makeGear(count, pitch) {              // body: if/else + flat statements (no loops)
-  let hub = cad.box({ size: pitch })
-  if (count > 8) return cad.union(hub, cad.box({ size: pitch }))
+  let hub = cad.box(pitch, pitch, pitch)
+  if (count > 8) return cad.union(hub, cad.box(pitch, pitch, pitch))
   return hub
 }
-let part0 = cad.box({ size })
+let part0 = cad.box(size, size, size)
 let part3 = cad.drill(part0, { diameter: 5 })
 const { front: part1, back: part2 } = cad.split(part0, { cutMode: 'plane' })
 let part4 = cad.group({ members: [part0, part1] })
@@ -274,8 +274,8 @@ keep 语句在提取期校验，违反项经 `CheckResult.errors` 上报，`stag
 ```js
 import * as cad from '@faicad/faijs'
 let part0 = cad.box(10, 10, 10)
-let vol = cad.measureVolume(part0)        // 在 union 之前量测
-let part1 = cad.union(part0, other)       // part0 现已被消费
+let vol = cad.measureVolume(part0)        // measure BEFORE union
+let part1 = cad.union(part0, other)       // part0 now consumed
 ```
 
 **b) 在库函数中用 `keep()` 包装**——在库函数体内保留输入，使其在消费算子后存活：
@@ -284,7 +284,7 @@ let part1 = cad.union(part0, other)       // part0 现已被消费
 import { keep } from '@faicad/faijs/sdk'
 
 export const unionKeep = (...ms) => {
-  keep(...ms)                    // ms 在此调用后存活
+  keep(...ms)                    // ms survive this call
   return cad.union(...ms)
 }
 ```
@@ -1066,7 +1066,7 @@ cad.faceDetails(shape: Shape): Array<{
 ```ts ignore-check
 cad.exportStep(shape: Shape | CompoundShape, options?: {
   unit?: UnitName,
-  schema?: 'AP214' | 'AP242'   // 缺省 AP214（AUTOMOTIVE_DESIGN）
+  schema?: 'AP214' | 'AP242'   // default: AP214 (AUTOMOTIVE_DESIGN)
 }): string
 ```
 

@@ -121,13 +121,6 @@ let f = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)
 
 创建长方体（brepjs 契约）。
 
-**锚点三段式**：
-- `at` = 锚点落点（底面中心），不传时默认角点在原点。
-- 默认锚点 = **底面中心**（`['center','center','min']`，BASE 语义）：`box(w, d, h)` ≡ `box(w, d, h, { at: [w/2, d/2, 0] })`，底面贴地（z=0）、顶面在 z=h。
-- `align` = 包围盒哪一侧贴到 `at`：`'min'` = 角点落在 at，`['center','center','max']` = 顶面落在 at；不传 `at` 时原生锚点 = `['min','min','min']`（角点在原点）。
-
-> **位置陷阱**：`cad.box(10, 20, 30, { at: [0, 0, 0] })` 的底面中心在原点，包围盒 X 范围 [-5, 5]、Y 范围 [-10, 10]、Z 范围 [0, 30]。如果期望角点在原点，不要传 `at`——直接 `cad.box(10, 20, 30)` 即可。
-
 ```js
 const part0 = cad.box(10 * MM, 20 * MM, 30 * MM)
 const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { at: [15 * MM, 10 * MM, 0], segments: 64 })
@@ -174,14 +167,7 @@ const a = cad.circleArc([0,0,0], [0,0,1], 5, 0, 90)
 
 ### 3.5 `cone` ✅
 
-创建圆锥体（brepjs 契约）。radiusTop 等于 radiusBottom 时即圆柱，0 为尖锥。
-
-**锚点三段式**：
-- `at` = 锚点落点（底面轴心），不传时默认底面轴心在原点。
-- 默认锚点 = **底面轴心**（BASE 语义）：底面在 z=0、顶面在 z=height，+Z 延伸。
-- `align` = 包围盒哪一侧贴到 `at`：`['center','center','min']`（默认）= 底面轴心落在 at，`['center','center','max']` = 顶面轴心落在 at；`centered:true` ≡ `['center','center','center']`。
-
-> **位置陷阱**：`cad.cone(12.5, 0, 40, { at: [0, 0, 0] })` 的底面在 z=0、顶点在 z=40。如果期望圆锥整体在原点上方居中，用 `{ at: [0, 0, 0], centered: true }`，此时底面在 z=-20、顶点在 z=20。
+创建圆锥体（brepjs 契约）。radiusTop 等于 radiusBottom 时即圆柱，0 为尖锥。 锚点：`at` 只表"锚点落在哪"（默认锚点 = **底面轴心**，BASE 语义，底面在原点、+Z 延伸）； `align` 表"包围盒哪一侧贴上去"，`centered:true` ≡ `align:['center','center','center']`。
 
 ```js
 const c = cad.cone(10, 4, 30)
@@ -338,14 +324,7 @@ constraints: [{ kind:'horizontal', of: { tag:'bottom' } }, { kind:'length', of: 
 
 ### 3.8 `cylinder` ✅
 
-创建圆柱体（brepjs 契约）。
-
-**锚点三段式**：
-- `at` = 锚点落点（底面轴心），不传时默认底面轴心在原点。
-- 默认锚点 = **底面轴心**（BASE 语义）：底面在 z=0、顶面在 z=height，+Z 延伸。
-- `align` = 包围盒哪一侧贴到 `at`：`['center','center','min']`（默认）= 底面轴心落在 at，`['center','center','max']` = 顶面轴心落在 at；`centered:true` ≡ `['center','center','center']`。
-
-> **位置陷阱**：`cad.cylinder(12.5, 40, { at: [0, 0, 0] })` 的底面在 z=0、顶面在 z=40。如果期望圆柱整体在原点居中，用 `{ at: [0, 0, 0], centered: true }`，此时底面在 z=-20、顶面在 z=20。
+创建圆柱体（brepjs 契约）。 锚点：`at` 只表"锚点落在哪"（默认锚点 = **底面轴心**，BASE 语义，底面在原点、+Z 延伸）； `align` 表"包围盒哪一侧贴上去"，`centered:true` ≡ `align:['center','center','center']`。
 
 ```js
 const c = cad.cylinder(5, 40)
@@ -590,12 +569,14 @@ api import_step — 任意路径 STEP 文件导入 op 与 `import_brep`（容器
 
 ```js
 const a = cad.import_step({ path: 'D:/models/box.step' })
+// 归一化坐标（平移到原点附近，消除大坐标偏移）
+const b = cad.import_step({ path: 'D:/models/clamp.step', normalize: true })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `path` | `string` | ✅ | — | 本地绝对路径（宿主 resolveFile 解析） |
-| `normalize` | `boolean` |  | `false` | `true` 时平移几何使包围盒最小角对齐原点（xmin/ymin/zmin → 0），消除大坐标偏移；原始 placement 记录在 `shape.meta.metadata['faijs:originalPlacement']` |
+| `normalize` | `boolean` |  | — | `true` 时平移几何使包围盒最小角对齐原点（xmin/ymin/zmin → 0），消除大坐标偏移；原始 placement 记录在 `shape.meta.metadata['faijs:originalPlacement']` |
 
 **异步**。Promise<Shape> 持 OCCT 句柄的几何（非实体亦可）。
 
@@ -604,8 +585,6 @@ const a = cad.import_step({ path: 'D:/models/box.step' })
 > 非实体一等（C6）：wire/face/shell 一律可导入。需要实体的 op（布尔、up-to 目标面）在**使用点**报错。
 >
 > GOTCHA（2026-09-30）：与 import_brep 同——必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记；裸 async 函数产物没有 part 键表，下游 place/edgeRef 报 "input shape has no role table (nameless shape)"。
->
-> **placement 与比较坐标系**：STEP 文件可能带全局平移（如原文件在 (4020, -3595, 3384)）。默认导入保留原始坐标系；`normalize: true` 平移到原点附近以便跨坐标系比较。原始 placement 记录在 `shape.meta.metadata['faijs:originalPlacement']`，可据此还原。导出侧（`exportStep`）不自动归一——导出坐标系 = 建模坐标系。
 
 ### 3.21 `interpolateWithTangents` ✅
 
@@ -882,13 +861,6 @@ const sk = cad.sketchOnSurface({ contours: [loop], on: cad.cylinder(20, 30), fac
 
 创建球体。
 
-**锚点三段式**：
-- `at`（或 `center`，同义别名）= 球心落点，不传时默认球心在原点。
-- 默认锚点 = **球心**（`['center','center','center']`）：包围盒中心落在 `at`/`center`。
-- `align` = 包围盒哪一侧贴到球心位置：默认 `'center'`（整体居中），`'min'` = 包围盒最小角落在球心位置。
-
-> **位置陷阱**：`cad.sphere(10, { at: [0, 0, 10] })` 的球心在 (0, 0, 10)，包围盒 Z 范围 [0, 20]。与其他基本体不同，sphere 的默认 `align` 就是全居中——不存在"底面贴地"语义。
-
 ```js
 const r = cad.sphere({ radius: 10 })
 const r = cad.sphere(10, { at: [0, 0, 10], segments: 64 })
@@ -1054,8 +1026,6 @@ thread(options: ThreadOptions): Shape
 ### 3.42 `wedge` ✅
 
 创建楔形体。唯一契约是 width/height/angle/length（width/height/angle 为正数，length 沿切割方向）， 旧文档的 size 形态已废弃，传 { size } 会抛错。
-
-> **锚点说明**：`wedge` 当前不支持 `at`/`align`/`centered` 参数——楔形体始终在原点构造，如需定位请用 `cad.translate(result, dx, dy, dz)` 后置平移。
 
 ```js
 const w = cad.wedge({ width: 30, height: 20, angle: 45, length: 10 })
@@ -1753,22 +1723,17 @@ const p = cad.gridPattern(part0, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)
 
 ### 5.20 `intersect` ✅
 
-布尔交集：所有输入的重叠部分。尾参可传入 `BooleanOptions`（与 `cad.boolean` 相同的选项），用于近切触/退化场景。
+布尔交集：所有输入的重叠部分。
 
 ```js
 const c = part0.intersect(part1)
-// 带模糊容差（近乎重合的几何会被合并）
-const c2 = cad.intersect(part0, part1, { fuzzyValue: 1e-6 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shapes` | `Shape[]` | ✅ | — | 参与运算的几何（变量引用） |
-| `options` | `BooleanOptions` |  | — | 尾参选项：`glue`/`fuzzyValue`/`simplifyAngularTolerance`（仅 BREP/occt 路径生效） |
 
 **异步**。Shape 所有输入的交集。
-
-> **近切触处置**：两个近似相切的实体做布尔可能退化失败。优先 `cad.intersect(a, b, { fuzzyValue: 1e-6 })` 重试；仍失败则改用体积/截面校验代替布尔。相切实体的布尔本身具有不确定性——内核在切点附近的微差可能导致结果面数/边数不一致，这不代表几何错误。
 
 ### 5.21 `knurl` ⚠️
 
@@ -2006,7 +1971,7 @@ const sec = cad.sectionByPlane(part0, { point: [0,0,5], normal: [0,0,1] })
 
 **异步**。Shape 1D 截面曲线。
 
-> 中立 op：L1 sectionByPlane 两引擎同实现。产物是 1D 曲线（kind:'curve'， 全部交线收拢为一个 compound）；平面不与体相交时显式报错。
+> 中立 op：L1 sectionByPlane 两引擎同实现。产物是 1D 曲线（kind:'curve'， 全部交线收拢为一个 compound）；平面不与体相交时显式报错。 A1: 当形状包围盒中心距原点超过 1000 mm 时，自动做坐标归一化（平移到 原点附近计算再平移回去），消除大坐标浮点误差导致的静默失败。
 
 ### 5.33 `shell` ✅
 
@@ -2084,22 +2049,17 @@ const { positive, negative } = cad.splitByPlane(part0, { point: [0,0,5], normal:
 
 ### 5.37 `subtract` ✅
 
-布尔差集：第一个为主体，减去其余输入。尾参可传入 `BooleanOptions`（与 `cad.boolean` 相同的选项），用于近切触/退化场景。
+布尔差集：第一个为主体，减去其余输入。
 
 ```js
 const b = part0.cut(part1)
-// 带模糊容差（近乎重合的面会被合并）
-const b2 = cad.subtract(part0, part1, { fuzzyValue: 1e-6 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shapes` | `Shape[]` | ✅ | — | 参与运算的几何（变量引用，第一个为主体） |
-| `options` | `BooleanOptions` |  | — | 尾参选项：`glue`/`fuzzyValue`/`simplifyAngularTolerance`/`clearance`（仅 BREP/occt 路径生效） |
 
 **异步**。Shape part0 减 part1 的差集（第一个为主体）。
-
-> **近切触处置**：两个近似相切的实体做布尔可能退化失败。优先 `cad.subtract(a, b, { fuzzyValue: 1e-6 })` 重试；仍失败则改用体积/截面校验代替布尔。`cut` 默认开启贴面减除防护（`coincidentCutProtect`），自动外扩 ε 薄壳处理共面退化。
 
 ### 5.38 `sweepRaw` ✅
 
@@ -2167,24 +2127,17 @@ twistExtrude(wire: Shape, angleDegrees: number, center: Vec3, normal: Vec3): Sha
 
 ### 5.41 `union` ✅
 
-布尔并集：合并所有输入几何（≥2 个输入）。尾参可传入 `BooleanOptions`（与 `cad.boolean` 相同的选项），用于近切触/退化场景。
+布尔并集：合并所有输入几何（≥2 个输入）。
 
 ```js
 const a = part0.join(part1)
-// 带模糊容差（近乎重合的面会被合并）
-const a2 = cad.union(part0, part1, { fuzzyValue: 1e-6 })
-// 共面粘连模式
-const a3 = cad.union(part0, part1, { glue: 1 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shapes` | `Shape[]` | ✅ | — | 参与运算的几何（变量引用，≥2 个） |
-| `options` | `BooleanOptions` |  | — | 尾参选项：`glue`/`fuzzyValue`/`simplifyAngularTolerance`（仅 BREP/occt 路径生效） |
 
 **异步**。Shape 所有输入的并集。函数名即操作，输入全是变量引用，可用 `cad.union(a, b, c)` 多输入。
-
-> **近切触处置**：两个近似相切的实体做布尔可能退化失败。优先 `cad.union(a, b, { fuzzyValue: 1e-6 })` 重试；仍失败则改用体积/截面校验代替布尔。相切实体的布尔本身具有不确定性——内核在切点附近的微差可能导致结果面数/边数不一致，这不代表几何错误。
 
 ---
 
@@ -2395,22 +2348,14 @@ simplify(shape: Shape): Shape
 
 ```js
 const merged = cad.unifySameDomain(part0)
-// union 后补 unify 降面数（42面 → 28面）
-const joined = cad.union(part0, part1, part2)
-const clean = cad.unifySameDomain(joined)
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `input` | `Shape` | ✅ | — | 目标几何 |
 
 **异步**。Shape 合并后的几何。
 
 > 中立 op：L1 unifySameDomain 两引擎同实现。仅 BREP 可用。
->
-> **何时应调用**：布尔运算（`union`/`fuse`）后，内核可能在共面处留下冗余的细分边——两段共面平面被保留为独立面而非合并成一张。`unifySameDomain` 检测同域（same underlying surface）的相邻面并合并它们，减少面数。典型场景：多个零件 union 后面数比参考件多——补 `unifySameDomain` 后面数对齐。
->
-> **与 `unify` 选项的关系**：`cad.union(a, b, { unify: true })` 在布尔完成后自动追加一次 `unifySameDomain`，等效于手动 `cad.unifySameDomain(cad.union(a, b))`。默认 `false`（不合并），因为合并会丢失面演化/roleTable（内核 unify 不产历史）。
 
 ---
 
@@ -3469,9 +3414,63 @@ const cam = cad.viewCamera({ dir: [1, -1, 1] })
 
 ---
 
-## 9. 布尔类操作（inputs ≥ 1）
+## 9. 测量类操作（inputs ≥ 1）
 
-### 9.1 `commonCells` ✅
+### 9.1 `faceDetails` ✅
+
+逐面内省：返回每个面的曲面类型、面积等明细。 按需调用（大件全量遍历有开销）。只读操作，不改形状。所有 BREP 引擎可用。 radius/axis/location 在引擎不支持时为 undefined（降级而非抛错）。
+
+```js
+const details = cad.faceDetails(part0)
+details.forEach(d => console.log(d.index, d.surfaceType, d.radius))
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | 被内省的形状 |
+
+**同步**。object[] 每个面的明细 `Array<{ index, surfaceType, radius?, axis?, location?, area }>`。
+
+> 中立 op：直连 L1 契约 `getSubShapes('face')` + `surfaceType` + `getSurfaceArea`。radius/axis/location 在引擎不支持时为 undefined。
+
+### 9.2 `shapeInfo` ✅
+
+形状内省：返回面/边/顶点/实体计数、水密性判定与曲面类型分布。 只读操作：不改形状、不进布尔。所有 BREP 引擎可用（L1 契约 `getSubShapes` + `surfaceType` + `getSurfaceArea`）。
+
+```js
+const info = cad.shapeInfo(part0)
+console.log(info.faces, info.surfaceTypes.cylinder)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | 被内省的形状 |
+
+**同步**。object { faces, edges, vertices, solids, watertight, surfaceTypes }。
+
+> 中立 op：直连 L1 契约，无引擎绑定。`watertight` 判定基于： solid 存在且面/边计数 > 0。曲面类型经 `surfaceType` 枚举。
+
+### 9.3 `volumeCenterOfMass` ✅
+
+体积质心（实体/面集合的体积加权质心）。 与 `linearCenterOfMass`（线框质心，仅 occt）的区别： - 本函数走 L1 契约 `getCenterOfMass`，**所有 BREP 引擎可用**（非平台 op）。 - 实体请用本函数；`linearCenterOfMass` 仅用于 wire/edge，实体上误差巨大。 返回脚本面统一数组惯例 `[x, y, z]`（与 `linearCenterOfMass` / 包围盒一致）； TS/库面如需 `{x, y, z}` 对象形态，用 `measureVolumeProps`（`api/generated/measurement.ts`）。
+
+```js
+const c = cad.volumeCenterOfMass(part0)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | 目标实体（体积质心） |
+
+**同步**。Vec3 体积质心坐标 [x,y,z]。
+
+> 中立 op：直连 L1 测量面 `getCenterOfMass`，无引擎绑定，occt / brepkit 上同一份 `.fai.js` 都跑。返回纯数据 `[x,y,z]`，不产 Shape。 **请勿与 `linearCenterOfMass` 混淆**：后者是线框（wire/edge）质心， 仅 occt 引擎可用，实体上结果不正确。
+
+---
+
+## 10. 布尔类操作（inputs ≥ 1）
+
+### 10.1 `commonCells` ✅
 
 求多个形状的重叠区域（通用熔合胞元，常用于干涉检查）。
 
@@ -3489,9 +3488,9 @@ const overlap = cad.commonCells([boxA, boxB, boxC])
 
 ---
 
-## 10. 导出类操作（inputs ≥ 1）
+## 11. 导出类操作（inputs ≥ 1）
 
-### 10.1 `export3mf` ✅
+### 11.1 `export3mf` ✅
 
 导出 3MF（ZIP 容器字节）。
 
@@ -3509,7 +3508,7 @@ const asmBytes = cad.export3mf(asm1)
 
 > 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'3mf',{unit})` 序列化， 故同一入参下脚本面字节与库面**逐字节一致**（同一真源）。返回 **ZIP 字节** （`Uint8Array`），由宿主写入 `.3mf` 文件——内核不 import fs。`unit` 只声明单位 （写 `<model unit>`），坐标随之换算，两者同源（缺省 mm）。 入参可为单件 Shape 或装配 compound；compound 逐成员导出并带上成员名与 `memberColors`（basematerials）。条目**只交 mesh**：无 mesh 的条目会被写出器 静默跳过、产出「ZIP 合法但对象为空」的假成功，故三角数为 0 的成员视为不可导出， 全体不可导出时显式报 E_EXPORT_3MF_EMPTY。 **宿主门**：仅 `'node'` 宿主可执行；browser / weapp / 未声明宿主报 E_HOST_UNSUPPORTED（门在读取载荷之前）。无引擎门——写出器是纯 XML + ZIP， 与引擎身份无关。
 
-### 10.2 `exportBrep` ✅
+### 11.2 `exportBrep` ✅
 
 导出 BREP 文本（与 `import_brep` 成对的导出侧）。
 
@@ -3525,7 +3524,7 @@ const text = cad.exportBrep(part0)
 
 > 平台 op：仅 occt 引擎（原生 toBREP，L1 契约无对应导出成员）。非 occt 引擎 执行前报 E_BREP_UNSUPPORTED；brep_mock 不拦截（引擎身份判定读 `config.brepEngineId`）。返回**纯文本**，由宿主写入 `.brep` 文件； 经 `import_brep` / L1 `fromBREP` 可无损回读（精确 BREP，非 mesh 回填）。 **宿主门**：仅 `'node'` 宿主可执行，且宿主门先于引擎门——browser / weapp / 未声明宿主报 E_HOST_UNSUPPORTED（不读 BREP 槽、不触碰内核）。
 
-### 10.3 `exportStep` ✅
+### 11.3 `exportStep` ✅
 
 导出 STEP 文本（与 `cad.import_step` 成对的导出侧）。
 
@@ -3542,9 +3541,9 @@ const asm = cad.exportStep(asm1, { unit: 'inch' })
 
 **同步**。string STEP（ISO-10303-21）文本。
 
-> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'step',{unit})` 序列化， 故同一入参下脚本面文本与库面**逐字节一致**（同一真源，不另起写出通道）。 返回**纯文本**（ISO-10303-21），由宿主写入 `.step` / `.stp` 文件——内核不 import fs。`unit` 只声明单位，坐标换算与声明由库面成对完成（缺省 mm）。 入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物）， compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报 E_EXPORT_STEP_EMPTY，不落空文件。 **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。 引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta 不生效），occt → XCAF 装配通道。 **坐标系**：导出坐标系 = 建模坐标系，不自动归一。若导入时用了 `normalize: true`，导出的几何已平移到原点附近；要还原原始坐标系，用 `shape.meta.metadata['faijs:originalPlacement']` 中的偏移量做反向 `cad.translate`。
+> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'step',{unit})` 序列化， 故同一入参下脚本面文本与库面**逐字节一致**（同一真源，不另起写出通道）。 返回**纯文本**（ISO-10303-21），由宿主写入 `.step` / `.stp` 文件——内核不 import fs。`unit` 只声明单位，坐标换算与声明由库面成对完成（缺省 mm）。 入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物）， compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报 E_EXPORT_STEP_EMPTY，不落空文件。 **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。 引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta 不生效），occt → XCAF 装配通道。 **坐标系**：导出坐标系 = 建模坐标系，不自动归一。若导入时用了 `normalize: true`， 导出的几何已平移到原点附近；要还原原始坐标系，用 `shape.meta.metadata['faijs:originalPlacement']` 中的偏移量做反向 `cad.translate`。
 
-### 10.4 `exportStl` ✅
+### 11.4 `exportStl` ✅
 
 导出 STL（二进制 / ASCII 双形态）。
 
@@ -3565,9 +3564,9 @@ const text = cad.exportStl(part0, { ascii: true, name: 'bracket' })
 
 ---
 
-## 11. 视图类操作（inputs ≥ 1）
+## 12. 视图类操作（inputs ≥ 1）
 
-### 11.1 `toMultiviewPNG` ✅
+### 12.1 `toMultiviewPNG` ✅
 
 将形状栅格化为多视图 PNG 字节（与 toMultiviewSVG 同绘制）。
 
@@ -3584,7 +3583,7 @@ const sheet = cad.toMultiviewPNG(box)
 
 > 平台 op：仅 occt 引擎（原生 toMultiviewPNG，返回 Promise<Uint8Array>）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 11.2 `toMultiviewSVG` ✅
+### 12.2 `toMultiviewSVG` ✅
 
 将形状渲染为多视图 SVG 图纸（Front/Top/Right/Iso 默认排布，含 gnomons 与尺寸标注）。
 
@@ -3601,7 +3600,7 @@ const sheet = cad.toMultiviewSVG(box)
 
 > 平台 op：仅 occt 引擎（原生 toMultiviewSVG）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
 
-### 11.3 `toPNG` ✅
+### 12.3 `toPNG` ✅
 
 将形状栅格化为 PNG 字节（与 toSVG 同绘制，经 CompressionStream 压缩）。
 
@@ -3619,7 +3618,7 @@ const png = cad.toPNG(box, 'iso')
 
 > 平台 op：仅 occt 引擎（原生 toPNG，返回 Promise<Uint8Array>）。非 occt 引擎 执行前报 E_BREP_UNSUPPORTED。
 
-### 11.4 `toSVG` ✅
+### 12.4 `toSVG` ✅
 
 将形状渲染为 SVG 字符串（HLR 隐藏线消除，单命名视图）。
 
@@ -3636,60 +3635,6 @@ const svg = cad.toSVG(box, 'iso')
 **同步**。string SVG 文本（含命名视图与隐藏边虚线样式）。
 
 > 平台 op：仅 occt 引擎（原生 toSVG）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
-
----
-
-## 12. 测量类操作（inputs ≥ 1）
-
-### 12.1 `faceDetails` ✅
-
-逐面内省：返回每个面的曲面类型、面积等明细。 按需调用（大件全量遍历有开销）。只读操作，不改形状。所有 BREP 引擎可用。 radius/axis/location 在引擎不支持时为 undefined（降级而非抛错）。
-
-```js
-const details = cad.faceDetails(part0)
-details.forEach(d => console.log(d.index, d.surfaceType, d.radius))
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `shape` | `Shape` | ✅ | — | 被内省的形状 |
-
-**同步**。object[] 每个面的明细 `Array<{ index, surfaceType, radius?, axis?, location?, area }>`。
-
-> 中立 op：直连 L1 契约 `getSubShapes('face')` + `surfaceType` + `getSurfaceArea`。radius/axis/location 在引擎不支持时为 undefined。
-
-### 12.2 `shapeInfo` ✅
-
-形状内省：返回面/边/顶点/实体计数、水密性判定与曲面类型分布。 只读操作：不改形状、不进布尔。所有 BREP 引擎可用（L1 契约 `getSubShapes` + `surfaceType` + `getSurfaceArea`）。
-
-```js
-const info = cad.shapeInfo(part0)
-console.log(info.faces, info.surfaceTypes.cylinder)
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `shape` | `Shape` | ✅ | — | 被内省的形状 |
-
-**同步**。object { faces, edges, vertices, solids, watertight, surfaceTypes }。
-
-> 中立 op：直连 L1 契约，无引擎绑定。`watertight` 判定基于： solid 存在且面/边计数 > 0。曲面类型经 `surfaceType` 枚举。
-
-### 12.3 `volumeCenterOfMass` ✅
-
-体积质心（实体/面集合的体积加权质心）。 与 `linearCenterOfMass`（线框质心，仅 occt）的区别： - 本函数走 L1 契约 `getCenterOfMass`，**所有 BREP 引擎可用**（非平台 op）。 - 实体请用本函数；`linearCenterOfMass` 仅用于 wire/edge，实体上误差巨大。 返回脚本面统一数组惯例 `[x, y, z]`（与 `linearCenterOfMass` / 包围盒一致）； TS/库面如需 `{x, y, z}` 对象形态，用 `measureVolumeProps`（`api/generated/measurement.ts`）。
-
-```js
-const c = cad.volumeCenterOfMass(part0)
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `shape` | `Shape` | ✅ | — | 目标实体（体积质心） |
-
-**同步**。Vec3 体积质心坐标 [x,y,z]。
-
-> 中立 op：直连 L1 测量面 `getCenterOfMass`，无引擎绑定，occt / brepkit 上同一份 `.fai.js` 都跑。返回纯数据 `[x,y,z]`，不产 Shape。 **请勿与 `linearCenterOfMass` 混淆**：后者是线框（wire/edge）质心， 仅 occt 引擎可用，实体上结果不正确。
 
 ---
 
@@ -3760,10 +3705,10 @@ const c = cad.volumeCenterOfMass(part0)
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain
 结构: compound
 查询: area / asset / bboxCenter / bboxMax / bboxMin / bounds3D / centerOfMass / classifyPointOnFace / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeCount / edgeRef / faceBySelector / faceCount / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / shapeType / subShapeCount / uvFromPoint / vertexCount / vertexPosition / viewCamera / volume
+测量: faceDetails / shapeInfo / volumeCenterOfMass
 布尔: commonCells
 导出: export3mf / exportBrep / exportStep / exportStl
 视图: toMultiviewPNG / toMultiviewSVG / toPNG / toSVG
-测量: faceDetails / shapeInfo / volumeCenterOfMass
 废弃（勿用，`fai_` 前缀 / ../3d_editor 特有，将迁出）: translate、rotate_euler、scale、scale3d、group、assembly、copy、fai_drill、fai_drill_tapper、fai_extrude、fai_split、load
 ```
 
@@ -3889,59 +3834,3 @@ BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**�
 | `wireFromEdges` | 未建模 | —（不造新面） | construct vocabulary pending Phase 3 |
 
 > 本表由 `DUAL_OP_META.naming` 声明自动生成（与 `.d.ts` 的 `CAD_ROLE_VOCAB` 同源）。漏声明的 op 会在生成期/编译期失败（G4）。
-
-## 16. 坐标与方向约定（B2）
-
-本节集中说明 faijs 的坐标系、方向链与镜像约定，避免每次使用时现场推矩阵。
-
-### 16.1 三平面布局
-
-faijs 的草图与拉伸遵循以下平面约定：
-
-| 平面 | 草图轴 | 拉伸方向 | 说明 |
-|---|---|---|---|
-| XY | X→右，Y→上 | +Z（垂直纸面向外） | 默认平面，`extrude` 沿 +Z |
-| XZ | X→右，Z→上 | +Y（垂直纸面向内） | 常用于侧视图轮廓 |
-| YZ | Y→右，Z→上 | +X（垂直纸面向外） | 常用于正视图轮廓 |
-
-### 16.2 旋转右手定则
-
-`cad.rotate_euler(shape, { x, y, z })` 按右手定则绕各轴旋转（角度单位：度）：
-- 绕 X 轴正角：Y → Z（拇指指向 +X，四指弯曲方向为正角）
-- 绕 Y 轴正角：Z → X（拇指指向 +Y）
-- 绕 Z 轴正角：X → Y（拇指指向 +Z）
-
-### 16.3 常见 90° 旋转的坐标映射表
-
-| 旋转 | 映射 (x,y,z) → | 说明 |
-|---|---|---|
-| 绕 X 轴 +90° | (x, −z, y) | YZ 互换，旧 Y 变负 |
-| 绕 X 轴 −90° | (x, z, −y) | YZ 互换，旧 Z 变负 |
-| 绕 Y 轴 +90° | (z, y, −x) | XZ 互换，旧 X 变负 |
-| 绕 Y 轴 −90° | (−z, y, x) | XZ 互换，旧 Z 变负 |
-| 绕 Z 轴 +90° | (−y, x, z) | XY 互换，旧 X 变负 |
-| 绕 Z 轴 −90° | (y, −x, z) | XY 互换，旧 Y 变负 |
-
-### 16.4 拉伸方向
-
-`cad.extrude(profile, height)`：
-- profile 画在 XY 平面 → 沿 +Z 拉伸（底面在 z=0，顶面在 z=height）
-- 负 height → 反向拉伸（底面在 z=0，顶面在 z=−|height|）
-- 拉伸方向始终垂直于 profile 平面，沿 profile 平面法向的正方向
-
-### 16.5 镜像约定与 FAQ
-
-**`cad.mirror(input, { normal, at })`**：返回镜像后的新 Shape（源保留）。
-**`cad.mirrorJoin(input, { normal, at })`**：原物 + 镜像 fuse 成一体。
-
-- `normal`：镜像面法向（不必单位化），默认 `[1, 0, 0]`。
-- `at`：镜像面上一点（默认原点 `[0, 0, 0]`）。
-- 镜像翻转手性（det=−1），所以镜像后的实体与原实体不可通过旋转重合。
-
-> **FAQ：镜像三维实体/截面优先用 `cad.mirror`，不要手推轮廓公式。**
->
-> 手写 2D `mirrorContour` 配方时，弧方向容易踩坑：列表反向 + 端点交换已隐含一次方向反转，`ccw` 不应再取反。如果需要镜像 2D profile，优先考虑：
-> 1. 先用原始 profile 构造三维实体，再用 `cad.mirror` 镜像；
-> 2. 或用 `cad.mirrorJoin` 直接得到对称体。
->
-> 仅在必须操作 2D 轮廓数据本身时，才手写镜像逻辑——此时注意 `profile`/`arc` 文档中"起点终点交换时 ccw 的实际语义由曲线底层规范化决定"。

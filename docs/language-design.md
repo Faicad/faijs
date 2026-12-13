@@ -145,7 +145,7 @@ The field-level contract of `StatementSummary` belongs to [`docs/api-contract.md
 | Text (flat format) | IR |
 |---|---|
 | `const size = 20` | A parameter statement: `params += { name:'size', default:20 }`; a reference is `ParamRefIR { $param:'size' }`, compiling to `ctx.size = 20` |
-| `let part0 = cad.box({ size })` | `{ id:'s2', callee:'box', args:{ size:{ $param:'size' } }, outputs:['part0'] }` |
+| `let part0 = cad.box(size, size, size)` | `{ id:'s2', callee:'box', positional:[{$param:'size'},{$param:'size'},{$param:'size'}], outputs:['part0'] }` — the parameter reference stays in `positional` |
 | `let part1 = cad.drill(part0, { diameter:5 })` | `{ callee:'drill', positional:[{$ref:'part0'},{diameter:5}], args:{diameter:5}, outputs:['part1'] }` — the trailing object is both the last positional element and the `args` projection |
 | `cad.faceCenter(part0)` nested in args | `args.at = CallRefIR { $call:{ callee:'faceCenter', … } }` — the library owns the semantics |
 | `const { front: part1, back: part2 } = cad.split(part0)` | `{ callee:'split', positional:[{$ref:'part0'}], outputs:['part1','part2'], outputKeys:['front','back'] }` |
@@ -209,7 +209,7 @@ A keep statement takes **no arguments**, and its receiver must be a declared var
 
 | Script | Terminals |
 |---|---|
-| `let part0 = cad.box({…})` | `part0` |
+| `let part0 = cad.box(…)` | `part0` |
 | `let part0 = cad.box(…)` then `let part1 = cad.drill(part0, …)` | `part1` — drill consumed `part0` |
 | `let part1 = cad.copy(part0)` | `part0`, `part1` — the function body keeps the source |
 | `const { front: part1, back: part2 } = cad.split(part0)` | `part1`, `part2` |
@@ -324,7 +324,7 @@ Alignment ignores line position, so renaming `part0` to `p0` reads as "delete pa
 
 ```js
 // 0. UI creates a block
-let part0 = cad.box({ size: 20 })
+let part0 = cad.box(20, 20, 20)
 // 1. UI drills a hole at the top-face center (part0 consumed)
 let part1 = part0.hole({ at: cad.faceCenter(part0), radius: 2.5 })
 // 2. AI makes it taller

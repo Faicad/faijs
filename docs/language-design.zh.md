@@ -148,7 +148,7 @@ function = function <name>(<param>, …) { <body> }             // body: if/else
 | 文本（扁平格式） | IR |
 |---|---|
 | `const size = 20` | 参数语句：`params += { name:'size', default:20 }`；引用形式是 `ParamRefIR { $param:'size' }`，编译为 `ctx.size = 20` |
-| `let part0 = cad.box({ size })` | `{ id:'s2', callee:'box', args:{ size:{ $param:'size' } }, outputs:['part0'] }` |
+| `let part0 = cad.box(size, size, size)` | `{ id:'s2', callee:'box', positional:[{$param:'size'},{$param:'size'},{$param:'size'}], outputs:['part0'] }` —— 参数引用保留在 `positional` |
 | `let part1 = cad.drill(part0, { diameter:5 })` | `{ callee:'drill', positional:[{$ref:'part0'},{diameter:5}], args:{diameter:5}, outputs:['part1'] }` —— 尾随对象既是末位位置实参，也是 `args` 投影 |
 | 嵌在参数里的 `cad.faceCenter(part0)` | `args.at = CallRefIR { $call:{ callee:'faceCenter', … } }` —— 语义由库解释；引擎并不知道 `faceCenter` |
 | `const { front: part1, back: part2 } = cad.split(part0)` | `{ callee:'split', positional:[{$ref:'part0'}], outputs:['part1','part2'], outputKeys:['front','back'] }` |
@@ -212,7 +212,7 @@ keep 语句**不接受任何实参**，且 receiver 必须是已声明变量：`
 
 | 脚本 | 终端 |
 |---|---|
-| `let part0 = cad.box({…})` | `part0` |
+| `let part0 = cad.box(…)` | `part0` |
 | `let part0 = cad.box(…)` 然后 `let part1 = cad.drill(part0, …)` | `part1` —— drill 消费了 `part0` |
 | `let part1 = cad.copy(part0)` | `part0`、`part1` —— 函数体保留了源 |
 | `const { front: part1, back: part2 } = cad.split(part0)` | `part1`、`part2` |
@@ -328,7 +328,7 @@ AI 契约：读当前完整的 `.fai.js` 文本，返回完整的新文本 —�
 
 ```js
 // 0. UI creates a block
-let part0 = cad.box({ size: 20 })
+let part0 = cad.box(20, 20, 20)
 // 1. UI drills a hole at the top-face center (part0 consumed)
 let part1 = part0.hole({ at: cad.faceCenter(part0), radius: 2.5 })
 // 2. AI makes it taller

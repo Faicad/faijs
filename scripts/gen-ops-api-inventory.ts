@@ -222,7 +222,7 @@ function parseParam(raw: string): Param | null {
  * 静默丢弃（B1 的根因：`修复` 组 6 个 op 曾因此整组从手册消失）。`collectChapters`
  * 会断言这一点。
  */
-const GROUP_ORDER = ['创建', '变换', '特征', '修复', '结构', '查询', '布尔', '导出', '视图', '测量']
+const GROUP_ORDER = ['创建', '变换', '特征', '修复', '结构', '查询', '测量', '布尔', '导出', '视图']
 
 /** 分节标题里的序号（渲染成 `## ${n}. ${group}类操作`）。 */
 const GROUP_SECTION: Record<string, number> = {
@@ -232,10 +232,11 @@ const GROUP_SECTION: Record<string, number> = {
   修复: 6,
   结构: 7,
   查询: 8,
-  布尔: 9,
-  导出: 10,
-  视图: 11,
-  测量: 12,
+  测量: 9,
+  布尔: 10,
+  导出: 11,
+  视图: 12,
+
 }
 
 const GROUP_SUFFIX: Record<string, string> = {

@@ -92,7 +92,7 @@ The package also exposes fine-grained subpaths (`@faicad/faijs/runtime-state`, `
 ## 2. Iron Rules (written into the contract; no implementation may violate them)
 
 - **R-1 The engine embeds no geometry.** All geometry operations are implemented by libraries; the engine only schedules, bookkeeps and supplies resources.
-- **R-2 A library function signature is exactly what the source says.** Implicit injection is forbidden: `cad.box({ size })` compiles to `cad.box({ size })`, no more and no fewer parameters; no appending a trailing parameter at compile time, no `rest.pop()` to obtain context.
+- **R-2 A library function signature is exactly what the source says.** Implicit injection is forbidden: `cad.box(10, 20, 30)` compiles to `cad.box(10, 20, 30)`, no more and no fewer parameters; no appending a trailing parameter at compile time, no `rest.pop()` to obtain context.
 - **R-3 User source text is never executed directly.** acorn parse (syntax gate) → engine compiles into a zero-import module → JS VM dynamic import. The security boundary is the syntax gate plus engine-generated output; **user text is never eval'd**.
 - **R-4 Naming and terminal semantics are owned by the engine.** `partN` allocation, DAG leaf detection and consumption validation all live inside the engine; the host does not reimplement them.
 - **R-5 Coordinate space**: millimeters (mm), +Z up, angles in degrees (the angle-unit exceptions are listed in `docs/sketch-contract.md` §2). Every `cad.*` input and output is a world-space `Shape`.
@@ -178,11 +178,11 @@ Flat format (UI recording, one operation per line):
 import * as mech from 'my-cad-lib'
 const size = 20
 function makeGear(count, pitch) {              // body: if/else + flat statements (no loops)
-  let hub = cad.box({ size: pitch })
-  if (count > 8) return cad.union(hub, cad.box({ size: pitch }))
+  let hub = cad.box(pitch, pitch, pitch)
+  if (count > 8) return cad.union(hub, cad.box(pitch, pitch, pitch))
   return hub
 }
-let part0 = cad.box({ size })
+let part0 = cad.box(size, size, size)
 let part3 = cad.drill(part0, { diameter: 5 })
 const { front: part1, back: part2 } = cad.split(part0, { cutMode: 'plane' })
 let part4 = cad.group({ members: [part0, part1] })

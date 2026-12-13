@@ -18,11 +18,11 @@ BREP 链通过 OCCT 实体执行精确几何运算。STEP 导出产生 `ADVANCED
 
 **English:**
 
-Use `cad.box({ w: 10, h: 20, d: 5 })` to create a rectangular prism. The `w` parameter sets the width along the X axis.
+Use `cad.box(10, 20, 5)` to create a rectangular prism. The first positional parameter sets the width along the X axis.
 
 **Chinese:**
 
-使用 `cad.box({ w: 10, h: 20, d: 5 })` 创建长方体。`w` 参数设置沿 X 轴的宽度。
+使用 `cad.box(10, 20, 5)` 创建长方体。第一个位置参数设置沿 X 轴的宽度。
 
 ### Warning / convention
 
