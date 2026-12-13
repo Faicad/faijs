@@ -94,6 +94,9 @@ function stepEntryOf(member: ExportMember): ExportEntry | undefined {
  *       **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。
  *       引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta
  *       不生效），occt → XCAF 装配通道。
+ *       **坐标系**：导出坐标系 = 建模坐标系，不自动归一。若导入时用了 `normalize: true`，
+ *       导出的几何已平移到原点附近；要还原原始坐标系，用 `shape.meta.metadata['faijs:originalPlacement']`
+ *       中的偏移量做反向 `cad.translate`。
  * @returns string STEP（ISO-10303-21）文本。
  * @param shape - 目标几何（单件 Shape 或装配 compound）。type:Shape|CompoundShape required:true
  * @param options.unit - 文件里声明的长度单位，缺省 mm（坐标随之换算）。type:UnitName

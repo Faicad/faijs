@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/ops-api-inventory.md
-ops-api-inventory.md: a9f93beae40521e7a70889701f96b52f45919798
-ops-api-inventory.zh.md: 789636bd0ff54da697f70547a1958e13d437b5b6
+ops-api-inventory.md: 3b273f5c43840c27d3f59dbe07e20e1769f12f28
+ops-api-inventory.zh.md: 0eaa40834859633fef256d6cc8386d2af5d7d6ca

@@ -595,6 +595,7 @@ const a = cad.import_step({ path: 'D:/models/box.step' })
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `path` | `string` | ✅ | — | 本地绝对路径（宿主 resolveFile 解析） |
+| `normalize` | `boolean` |  | `false` | `true` 时平移几何使包围盒最小角对齐原点（xmin/ymin/zmin → 0），消除大坐标偏移；原始 placement 记录在 `shape.meta.metadata['faijs:originalPlacement']` |
 
 **异步**。Promise<Shape> 持 OCCT 句柄的几何（非实体亦可）。
 
@@ -603,6 +604,8 @@ const a = cad.import_step({ path: 'D:/models/box.step' })
 > 非实体一等（C6）：wire/face/shell 一律可导入。需要实体的 op（布尔、up-to 目标面）在**使用点**报错。
 >
 > GOTCHA（2026-09-30）：与 import_brep 同——必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记；裸 async 函数产物没有 part 键表，下游 place/edgeRef 报 "input shape has no role table (nameless shape)"。
+>
+> **placement 与比较坐标系**：STEP 文件可能带全局平移（如原文件在 (4020, -3595, 3384)）。默认导入保留原始坐标系；`normalize: true` 平移到原点附近以便跨坐标系比较。原始 placement 记录在 `shape.meta.metadata['faijs:originalPlacement']`，可据此还原。导出侧（`exportStep`）不自动归一——导出坐标系 = 建模坐标系。
 
 ### 3.21 `interpolateWithTangents` ✅
 
@@ -3531,7 +3534,7 @@ const asm = cad.exportStep(asm1, { unit: 'inch' })
 
 **同步**。string STEP（ISO-10303-21）文本。
 
-> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'step',{unit})` 序列化， 故同一入参下脚本面文本与库面**逐字节一致**（同一真源，不另起写出通道）。 返回**纯文本**（ISO-10303-21），由宿主写入 `.step` / `.stp` 文件——内核不 import fs。`unit` 只声明单位，坐标换算与声明由库面成对完成（缺省 mm）。 入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物）， compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报 E_EXPORT_STEP_EMPTY，不落空文件。 **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。 引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta 不生效），occt → XCAF 装配通道。
+> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'step',{unit})` 序列化， 故同一入参下脚本面文本与库面**逐字节一致**（同一真源，不另起写出通道）。 返回**纯文本**（ISO-10303-21），由宿主写入 `.step` / `.stp` 文件——内核不 import fs。`unit` 只声明单位，坐标换算与声明由库面成对完成（缺省 mm）。 入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物）， compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报 E_EXPORT_STEP_EMPTY，不落空文件。 **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。 引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta 不生效），occt → XCAF 装配通道。 **坐标系**：导出坐标系 = 建模坐标系，不自动归一。若导入时用了 `normalize: true`，导出的几何已平移到原点附近；要还原原始坐标系，用 `shape.meta.metadata['faijs:originalPlacement']` 中的偏移量做反向 `cad.translate`。
 
 ### 10.4 `exportStl` ✅
 
