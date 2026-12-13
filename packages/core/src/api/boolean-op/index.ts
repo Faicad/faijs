@@ -57,6 +57,10 @@ export interface BooleanOptions {
    * 自动外扩余量（mm）。默认 `COINCIDENT_EPS`（0.01，自动规避，无需配置）；
    * 制造级场景传 0.1 及以上；传 `0` 显式关闭自动规避（回到旧行为）。 */
   clearance?: number
+  /** B3（建模实测问题整改）：`true` 时在布尔完成后自动追加一次 `unifySameDomain`，
+   * 合并共面处留下的冗余细分面。默认 `false`（不合并）——合并会丢失面演化/roleTable
+   * （内核 unify 不产历史）。仅 BREP 路径生效。 */
+  unify?: boolean
 }
 
 const KINDS: readonly BooleanKind[] = ['fuse', 'cut', 'common']

@@ -2395,14 +2395,22 @@ simplify(shape: Shape): Shape
 
 ```js
 const merged = cad.unifySameDomain(part0)
+// union 后补 unify 降面数（42面 → 28面）
+const joined = cad.union(part0, part1, part2)
+const clean = cad.unifySameDomain(joined)
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
+| `input` | `Shape` | ✅ | — | 目标几何 |
 
 **异步**。Shape 合并后的几何。
 
 > 中立 op：L1 unifySameDomain 两引擎同实现。仅 BREP 可用。
+>
+> **何时应调用**：布尔运算（`union`/`fuse`）后，内核可能在共面处留下冗余的细分边——两段共面平面被保留为独立面而非合并成一张。`unifySameDomain` 检测同域（same underlying surface）的相邻面并合并它们，减少面数。典型场景：多个零件 union 后面数比参考件多——补 `unifySameDomain` 后面数对齐。
+>
+> **与 `unify` 选项的关系**：`cad.union(a, b, { unify: true })` 在布尔完成后自动追加一次 `unifySameDomain`，等效于手动 `cad.unifySameDomain(cad.union(a, b))`。默认 `false`（不合并），因为合并会丢失面演化/roleTable（内核 unify 不产历史）。
 
 ---
 

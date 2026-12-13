@@ -94,6 +94,23 @@ function extractOptions(shapes: Shape[]): { shapes: Shape[]; options?: BooleanOp
 }
 
 /**
+ * B3: Apply unifySameDomain to a boolean result Shape.
+ *
+ * Wraps the post-boolean unify step so both the options-delegated path and
+ * the chain path can call it uniformly. The kernel's `unifySameDomain`
+ * merges coplanar faces split by the boolean — reducing face count to match
+ * reference geometry. Costs faceEvolution/roleTable (kernel unify produces
+ * no history).
+ */
+function applyUnify(result: Shape): Shape {
+  const kernel = getBrepApi()
+  const handle = brepOf(result) as BrepHandle | undefined
+  if (handle === undefined) return result
+  const unified = kernel.unifySameDomain(handle)
+  return fromBrep(solidToShape(kernel, unified), { solid: unified })
+}
+
+/**
  * BREP 路径：fuse/cut/intersect。
  *
  * A2: 当 options 存在时（glue/fuzzy/simplify），委托给 `cad.boolean` 的
@@ -119,7 +136,10 @@ function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: Boo
     // This preserves the existing semantics: args[0] is the base, rest are tools.
     const args = [inputs[0]!] as Shape[]
     const tools = inputs.slice(1)
-    return booleanOpBrep(args, tools, kind, options)
+    const result = booleanOpBrep(args, tools, kind, options)
+    // B3: unify option — post-boolean unifySameDomain to merge redundant coplanar faces.
+    if (options?.unify === true) return applyUnify(result)
+    return result
   }
 
   const kernel = getBrepApi()
@@ -393,6 +413,13 @@ function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: Boo
     }
   }
 
+  // B3: unify option on the chain path — post-boolean unifySameDomain.
+  if (options?.unify === true) return applyUnify(
+    fromBrep(
+      solidToShape(kernel, resultSolid),
+      lastEvolution ? { solid: resultSolid, faceEvolution: lastEvolution, roleTable } : { solid: resultSolid, roleTable },
+    ),
+  )
   return fromBrep(
     solidToShape(kernel, resultSolid),
     lastEvolution ? { solid: resultSolid, faceEvolution: lastEvolution, roleTable } : { solid: resultSolid, roleTable },
