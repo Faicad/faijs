@@ -1,9 +1,9 @@
 {
-  "@faicad/cam": "0.48.4",
-  "@faicad/faijs": "0.48.4",
-  "@faicad/cq-compat-compare": "0.48.4",
-  "@faicad/faijs-fasteners": "0.48.4",
-  "@faicad/faijs-gears": "0.48.4",
-  "@faicad/faijs-viewer": "0.48.4",
-  "@faicad/sheetmetal": "0.48.4"
+  "@faicad/cam": "0.48.5",
+  "@faicad/faijs": "0.48.5",
+  "@faicad/cq-compat-compare": "0.48.5",
+  "@faicad/faijs-fasteners": "0.48.5",
+  "@faicad/faijs-gears": "0.48.5",
+  "@faicad/faijs-viewer": "0.48.5",
+  "@faicad/sheetmetal": "0.48.5"
 }
