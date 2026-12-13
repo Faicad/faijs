@@ -237,8 +237,92 @@ describe('angle 槽位 — 缺单位警告，0 放行', () => {
   })
 })
 
-// ── 端到端：check() 与 execute() 两条路径同时生效 ──
+// ── 规则 D：除数不得带量纲（2026-12-14） ──
 
+describe('规则 D — 除以带量纲的量不是换算（E_DIM_DIVIDE_BY_UNIT）', () => {
+  it('GOTCHA：`98.5524 / RADIAN` 的算术结果是 1.72，不是 98.55 —— 这就是必须拦的原因', () => {
+    // 角度基准是「度」，RADIAN 是「1 弧度 = 180/π 度」，所以 rad→deg 是**乘**。
+    // 除回去得到的是 deg⁻¹ 量级的小数；此前该写法完全静默（inferDim 把 bare/dim
+    // 判成 null → R5 放行），几何上表现为角度被压到 0.03° 级的退化轮廓。
+    expect(98.5524 / (180 / Math.PI)).toBeCloseTo(1.7200638657424596, 12)
+    expect(98.5524 / (180 / Math.PI)).not.toBeCloseTo(98.5524, 3)
+  })
+
+  it('`const a = 98.5524 / RADIAN`（声明 rhs）→ 报错，行号为用户行号', () => {
+    const r = check('const a = 98.5524 / RADIAN')
+    expect(r.ok).toBe(false)
+    expect(r.code).toBe('E_DIM_DIVIDE_BY_UNIT')
+    expect(r.line).toBe(1)
+    expect(r.message).toContain('division by a value carrying angle')
+    expect(r.message).toContain('98.5524 / RADIAN')
+    expect(r.message).toContain('x * RADIAN')
+  })
+
+  it('`Math.atan2(y, x) / RADIAN`（被除数不可知）也报 —— 判据只看除数', () => {
+    const r = check('const a = Math.atan2(1, 1) / RADIAN')
+    expect(r.code).toBe('E_DIM_DIVIDE_BY_UNIT')
+    expect(r.message).toContain('Math.atan2(1, 1) / RADIAN')
+  })
+
+  it('经变量中转（`const U = RADIAN` 后 `1 / U`）也报 —— dimEnv 认得 U 是 angle', () => {
+    const r = check('const U = RADIAN\nconst a = 1 / U')
+    expect(r.code).toBe('E_DIM_DIVIDE_BY_UNIT')
+    expect(r.line).toBe(2)
+  })
+
+  it('复合赋值的 `/=` 也报（裸语句先被语言拒绝，作为表达式时由规则 D 拦）', () => {
+    // GOTCHA（2026-12-14 实测）：faijs 不允许裸表达式语句，`a /= RADIAN` 单独成句会先撞
+    // `E_STATEMENT: bare expression statements not allowed`；但复合赋值出现在括号表达式、
+    // if 体内时是可达的，规则 D 必须管到（此前 AssignmentExpression 完全不在本 pass 里）。
+    expect(check('let a = 1\na /= RADIAN').code).toBe('E_STATEMENT')
+    const r = check('let a = 1\nconst b = (a /= RADIAN)')
+    expect(r.code).toBe('E_DIM_DIVIDE_BY_UNIT')
+    expect(r.line).toBe(2)
+    expect(r.message).toContain('a /= RADIAN')
+  })
+
+  it('取模 `10 % RADIAN` / `b %= RADIAN` 同样报（除数量纲一样是 1/dim）', () => {
+    const r = check('const a = 10 % RADIAN')
+    expect(r.code).toBe('E_DIM_DIVIDE_BY_UNIT')
+    expect(r.message).toContain('modulo by a value carrying angle')
+    const r2 = check('let b = 10\nif (b) { b %= RADIAN }')
+    expect(r2.code).toBe('E_DIM_DIVIDE_BY_UNIT')
+  })
+
+  it('`1 / SECOND` 同样报 —— 脚本面没有 1/time 这种量（写出来就是 1）', () => {
+    const r = check('const hz = 1 / SECOND')
+    expect(r.code).toBe('E_DIM_DIVIDE_BY_UNIT')
+    expect(r.message).toContain('1/time')
+  })
+
+  // ── 以下必须放行，否则规则 D 会误伤合法写法 ──
+
+  it('0 例外：`0 / RADIAN` 放行（与任何槽位放行 0 同一口径）', () => {
+    expect(check('const a = 0 / RADIAN').ok).toBe(true)
+  })
+
+  it('dim/dim 是被允许的比值：`(60 * DEGREE) / RADIAN` 放行', () => {
+    const r = check('const a = (60 * DEGREE) / RADIAN')
+    expect(r.ok).toBe(true)
+    // 结果是「多少弧度」（1.047），dimEnv 记为无量纲
+    expect(r.warnings).toEqual([])
+  })
+
+  it('dim/dim 单位比：`INCH / MM` 放行（= 25.4）', () => {
+    expect(check('const k = INCH / MM').ok).toBe(true)
+  })
+
+  it('dim/bare 是普通的按数缩放：`20 * MM / 2` 放行', () => {
+    expect(check('const a = 20 * MM / 2').ok).toBe(true)
+  })
+
+  it('除数无量纲/不可知：`b / (Math.PI / 180)` 放行（这是**正确**的 rad→deg 写法）', () => {
+    expect(check('const b = 2\nconst a = b / (Math.PI / 180)').ok).toBe(true)
+    expect(check('const a = 2 / (2 * Math.PI)').ok).toBe(true)
+  })
+})
+
+// ── 端到端：check() 与 execute() 两条路径同时生效 ──
 describe('接线 — check() 与 execute() 同一判据', () => {
   const bad = `// apiVersion: 1
 export default async (cad) => {
@@ -291,5 +375,19 @@ export default async (cad) => {
 }`
     const result = await rt.execute(code)
     expect(result.outputs.size).toBeGreaterThan(0)
+  })
+
+  it('规则 D 同样两条路径生效：check() 报 stage=dimension、execute() 抛同码', async () => {
+    const code = `export default async (cad) => {
+  const a = 98.5524 / RADIAN
+  const p0 = cad.box(a, 20 * MM, 30 * MM)
+  return { shape: p0 }
+}`
+    const r = makeRuntime().check(code)
+    expect(r.ok).toBe(false)
+    expect(r.errors[0].stage).toBe('dimension')
+    expect(r.errors[0].code).toBe('E_DIM_DIVIDE_BY_UNIT')
+    expect(r.errors[0].line).toBe(2)
+    await expect(makeRuntime().execute(code)).rejects.toMatchObject({ code: 'E_DIM_DIVIDE_BY_UNIT' })
   })
 })

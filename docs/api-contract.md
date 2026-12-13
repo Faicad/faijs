@@ -903,7 +903,9 @@ The internal unit (radians, throughout the geometry layers and the kernels) is a
 
 ### 15.4 Two judgments, and where they run
 
-**Operator semantics** is enforced on the whole program AST, unconditionally: the exponent of `**` must be dimensionless, and `+` / `-` must not mix a bare number with a dimensioned value. Both are reported as `E_DIM_MISMATCH`, on the `check()` path and the `execute()` path alike.
+**Operator semantics** is enforced on the whole program AST, unconditionally: the exponent of `**` must be dimensionless, `+` / `-` must not mix a bare number with a dimensioned value, and the divisor of `/` (including `/=`, `%`, `%=`) must not carry a dimension. The first two are reported as `E_DIM_MISMATCH`; the third as `E_DIM_DIVIDE_BY_UNIT` — on the `check()` path and the `execute()` path alike.
+
+The division rule (2026-12-14) targets a reversed conversion: script-face values are already in the base unit (mm / degree), so `x / RADIAN` yields 1.72 instead of 98.55, and it used to pass completely silently (`inferDim` treated `bare / dim` as undeterminable and let it through). The judgment looks **only at the divisor**: it fires when the divisor has a determinable dimension and the dividend does not, so `Math.atan2(y, x) / RADIAN` — unknown dividend — is caught too. `dim / dim` is a legitimate ratio (`INCH / MM` = 25.4, `(60 * DEGREE) / RADIAN` = 1.047) and passes; a value that statically folds to `0` still passes on any slot (`0 / RADIAN`).
 
 **Slot declarations** (`paramDims` / `spec`) need the op declarations, which the runtime hands in as `opDims` (`buildOpDims()`, cached per runtime and invalidated whenever a library is registered). Every path that parses script text passes them — `check()`, `execute()`, `append()` and `update()` — so a bare number on a declared slot is reported identically (as a warning) by dry-run validation and by execution.
 

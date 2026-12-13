@@ -18,6 +18,8 @@ import { createRuntime } from '../cad-runtime/runtime'
 import type { ExecutionResult } from '../cad-runtime/runtime'
 import type { ExecutionMode, LibLoader } from '../cad-runtime/ports'
 import type { TerminalShape } from '../lang/types'
+import type { Shape } from '../mesh/types'
+import type { CompoundShape } from '../shape'
 import type { LibNamespace } from '../runtime-state'
 import type { ShapeMeasurement, MeasureSpec } from '../runtime-state'
 import { setMeasureMode } from '../runtime-state'
@@ -45,10 +47,11 @@ export interface ExecuteScriptOptions {
    */
   measure?: boolean | { spec?: MeasureSpec[]; includeConsumed?: boolean }
   /**
-   * 额外返回命名产物（activeValues + brepSolids kernel 句柄）。默认 false。
+   * 额外返回命名产物（outputs / activeValues / brepSolids）。默认 false。
    *
-   * 开启后返回值包含 `activeValues`（脚本变量名 → Shape/CompoundShape 映射）
-   * 与 `brepSolids`（变量名 → { kernel, solid } 映射），免手写六行 runtime 装配。
+   * 开启后返回值包含 `outputs`（变量名 → Shape/CompoundShape，只含几何）、
+   * `activeValues`（变量名 → 任意值，几何 ∪ 非几何：STEP 文本、measure 结果等）
+   * 与 `brepSolids`（变量名 → { kernel, solid }），免手写六行 runtime 装配。
    * 失败时（failedAt 非 undefined）仍返回产物——失败前的已执行语句的变量可用。
    */
   includeOutputs?: boolean
@@ -68,9 +71,26 @@ export interface ExecuteScriptResult {
    */
   measurements?: ShapeMeasurement[]
   /**
-   * 命名产物映射（仅当 `opts.includeOutputs=true` 时出现）：键 = 脚本变量名
-   * （PartName），值 = Shape 或 CompoundShape。用于量测/直连 kernel 而无需
-   * 手写 runtime 装配。
+   * 几何产物映射（仅当 `opts.includeOutputs=true` 时出现）：键 = 脚本变量名
+   * （PartName），值 = Shape 或 CompoundShape。
+   *
+   * 这是 `ExecutionResult.outputs` 的直连透出，**只含几何**。需要「遍历所有
+   * 几何变量」时用本字段；`activeValues` 是几何 ∪ 非几何的并集，不保证每个值
+   * 都是 Shape。
+   */
+  outputs?: ReadonlyMap<string, Shape | CompoundShape>
+  /**
+   * 活跃值映射（仅当 `opts.includeOutputs=true` 时出现）：键 = 脚本变量名
+   * （PartName），值 = 该变量的当前值 —— **几何与非几何都在**（`Shape` /
+   * `CompoundShape` / `string` / `number` / 普通对象）。
+   *
+   * 2026-12-14 修正：此前本字段转发的是 `ExecutionResult.outputs`（只有几何），
+   * 于是 `const step = cad.exportStep(part)` 的 STEP 文本虽然已经在 runtime 的
+   * `activeValues` 里，却拿不到（只能绕道 `exportModelSync` 再导一次）。现在
+   * 与 `ExecutionResult.activeValues` 合并透出；同名时几何优先（同一变量不可能
+   * 既是 Shape 又是别的）。
+   *
+   * 只关心几何的调用方请用 `outputs`，否则 `get(name)` 的结果需要窄化。
    */
   activeValues?: ReadonlyMap<string, unknown>
   /**
@@ -132,8 +152,35 @@ export async function executeScript(
     failedAt: execResult.failedAt,
     ...(measurements && measurements.length > 0 ? { measurements } : {}),
     ...(opts?.includeOutputs ? {
-      activeValues: execResult.outputs,
+      outputs: execResult.outputs,
+      activeValues: mergeActiveValues(execResult.outputs, execResult.activeValues),
       brepSolids: execResult.brepSolids,
     } : {}),
   }
+}
+
+/**
+ * 合并「几何产物」与「非几何活跃值」为一张表。
+ *
+ * runtime 分两张表装值：`outputs`（Shape/CompoundShape）与 `activeValues`
+ * （number/string/普通对象）。对外一个 `activeValues` 才符合它的名字，同名时
+ * 以几何为准（同一变量不可能同时属于两边；真撞名说明 runtime 的登记有 bug，
+ * 这里不掩盖，几何优先）。
+ *
+ * @param geometry - `ExecutionResult.outputs`，几何变量表。
+ * @param scalars - `ExecutionResult.activeValues`，非几何叶子表（可缺省）。
+ * @returns 只读并集：几何 + 非几何。
+ */
+function mergeActiveValues(
+  geometry: ReadonlyMap<string, Shape | CompoundShape>,
+  scalars: ReadonlyMap<string, unknown> | undefined,
+): ReadonlyMap<string, unknown> {
+  const merged = new Map<string, unknown>()
+  for (const [name, value] of geometry) merged.set(name, value)
+  if (scalars) {
+    for (const [name, value] of scalars) {
+      if (!merged.has(name)) merged.set(name, value)
+    }
+  }
+  return merged
 }

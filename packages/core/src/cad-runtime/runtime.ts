@@ -1631,6 +1631,11 @@ export class CadRuntime {
     const code = typeof enrichedCode === 'string'
       ? enrichedCode
       : (typeof rawCode === 'string' ? rawCode : undefined)
+    // 2026-12-14：失败前产出的**非几何**值同样要交出去（`const step = cad.exportStep(p)`
+    // 之后某条 op 挂掉：宿主仍然要那份 STEP 文本，否则只能重跑一次）。
+    // 与成功路径的差别：不做消费/叶子分析（执行已中断，DAG 叶子没有意义），
+    // 只保留「有生产语句」的键，避免把宿主注入的 ctx 预设当脚本产物带出。
+    const scalars = this.directScalars(meta)
     return {
       outputs: this.directShapes(),
       brepChain: this.brepChain!,
@@ -1638,7 +1643,36 @@ export class CadRuntime {
       infos: [],
       failedAt: { index, callee: failedAt.callee, message: failedAt.message, lineNo: failedAt.lineNo, code, ...(failedAt.expr ? { expr: failedAt.expr } : {}), ...(failedAt.varName ? { varName: failedAt.varName } : {}) },
       execution,
+      ...(scalars.size > 0 ? { activeValues: scalars } : {}),
     }
+  }
+
+  /**
+   * Direct-mode 失败结果的非几何值部分：ctx 里「有生产语句」且不是 Shape/Compound 的值。
+   *
+   * 生产语句的判据与成功路径同源：`meta.lines[].outputs`（op 调用行的产物）+ blockOutputs
+   * （块内重写的变量）。因此 `const width = 12` 这种**纯字面量声明**不会出现——它没有
+   * 语句摘要行，成功路径同样不收（见 `collectDirectActiveValues` 的「无生产者」分支）。
+   *
+   * @param meta - 本次执行的 UI 元数据（用于定位生产语句）。
+   * @returns 变量名 → 非几何值；无此类值时为空表。
+   */
+  private directScalars(meta: UiMetadata): Map<PartName, unknown> {
+    const de = this.directExecutor
+    if (!de) return new Map()
+    const produced = new Set<string>()
+    for (const line of meta.lines) {
+      for (const out of line.outputs) produced.add(String(out))
+    }
+    for (const [name] of de.getBlockOutputs()) produced.add(name)
+    const scalars = new Map<PartName, unknown>()
+    for (const name of de.listCtxKeys()) {
+      if (!produced.has(name)) continue
+      const v = de.getCtxVar(name)
+      if (v === undefined || isShapeLike(v) || isCompoundLike(v)) continue
+      scalars.set(asPartName(name), v)
+    }
+    return scalars
   }
 
   /**
@@ -3127,7 +3161,7 @@ export class CadRuntime {
     } catch (err) {
       if (err instanceof ParseError) {
         const stage = err.code === 'E_SECURITY' ? 'security'
-          : err.code === 'E_DIM_BARE_NUMBER' || err.code === 'E_DIM_MISMATCH' || err.code === 'E_DIM_UNKNOWN_UNIT' ? 'dimension'
+          : err.code === 'E_DIM_BARE_NUMBER' || err.code === 'E_DIM_MISMATCH' || err.code === 'E_DIM_UNKNOWN_UNIT' || err.code === 'E_DIM_DIVIDE_BY_UNIT' ? 'dimension'
           : 'parse'
         return {
           ok: false,

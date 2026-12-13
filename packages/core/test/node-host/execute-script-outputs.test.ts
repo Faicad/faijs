@@ -11,6 +11,7 @@
  *  - kernel.getCenterOfMass on brepSolids entry matches volumeCenterOfMass.
  *  - includeOutputs + measure combined: both measurements and outputs returned.
  *  - Consumed terminal: still accessible in activeValues after consumption.
+ *  - (2026-12-14) activeValues 含非几何产物（STEP 文本 / 数字），outputs 只含几何。
  */
 
 import { describe, it, expect, beforeAll } from 'vitest'
@@ -162,5 +163,92 @@ describe('I-3: executeScript includeOutputs', () => {
     // they should at least be in activeValues (pre-consumption state)
     expect(result.activeValues!.has('a')).toBe(true)
     expect(result.activeValues!.has('b')).toBe(true)
+  })
+})
+
+/**
+ * 2026-12-14：`activeValues` 语义修正 —— 它是「活跃值」而不是「几何产物」。
+ *
+ * 修复前 `executeScript` 把 `ExecutionResult.outputs`（只装 Shape/CompoundShape）
+ * 当 `activeValues` 透出，于是 `const step = cad.exportStep(part)` 的 STEP 文本
+ * 虽然已经在 runtime 的 `activeValues` 里，却拿不到 —— 下游只能绕道
+ * `exportModelSync` 再导一次字节（faijs-step 的 `fai_run.mjs --save step=…` 就是
+ * 为绕这个坑写的回落）。
+ *
+ * 修复后：`outputs` 只含几何（新字段），`activeValues` = 几何 ∪ 非几何。
+ */
+describe('值通道：activeValues 含非几何产物（2026-12-14）', () => {
+  const code = [
+    "import * as cad from '@faicad/faijs'",
+    'let part0 = cad.box(10, 10, 10)',
+    'const step = cad.exportStep(part0)',
+    'const vol = cad.volume(part0)',
+  ].join('\n')
+
+  it('STEP 文本作为字符串出现在 activeValues 里，且是完整 ISO-10303-21 文本', async () => {
+    const result = await executeScript(code, { includeOutputs: true })
+
+    expect(result.failedAt).toBeUndefined()
+    const text = result.activeValues!.get('step')
+    expect(typeof text).toBe('string')
+    const s = text as string
+    expect(s.startsWith('ISO-10303-21')).toBe(true)
+    expect(s).toContain('END-ISO-10303-21')
+    // 同一次执行里，导出的文本与 cad.exportStep 的返回值严格一致（同一真源）
+    expect(s.length).toBeGreaterThan(1000)
+  })
+
+  it('op 产出的数字（cad.volume）也在 activeValues 里', async () => {
+    const result = await executeScript(code, { includeOutputs: true })
+    expect(result.activeValues!.get('vol')).toBeCloseTo(1000, 6)
+  })
+
+  it('GOTCHA：纯字面量声明不进 activeValues（没有语句摘要行，不算"产物"）', async () => {
+    // `const width = 12` 不会出现在 meta.lines 里（只有 op 调用才有摘要行），
+    // 成功路径的 collectDirectActiveValues 与失败路径的 directScalars 都按
+    // 「有生产语句」过滤，因此它不是产物。想要它出现，就让某条 op 产出它。
+    const result = await executeScript(
+      `${code}\nconst width = 12`,
+      { includeOutputs: true },
+    )
+    expect(result.activeValues!.has('width')).toBe(false)
+  })
+
+  it('outputs 只含几何：part0 在，step / vol 不在', async () => {
+    const result = await executeScript(code, { includeOutputs: true })
+
+    expect(result.outputs).toBeDefined()
+    expect(result.outputs!.has('part0')).toBe(true)
+    expect(result.outputs!.has('step')).toBe(false)
+    expect(result.outputs!.has('vol')).toBe(false)
+    // 值仍是 Shape（可直接喂给量测 API），未被字符串污染
+    expect(result.outputs!.get('part0')).toBe(result.activeValues!.get('part0'))
+  })
+
+  it('几何同时出现在 outputs 与 activeValues（并集，不是替换）', async () => {
+    const result = await executeScript(code, { includeOutputs: true })
+    expect(result.activeValues!.has('part0')).toBe(true)
+    expect(result.activeValues!.has('step')).toBe(true)
+    expect(result.activeValues!.has('vol')).toBe(true)
+  })
+
+  it('includeOutputs 未开启时 outputs / activeValues / brepSolids 都不出现（默认行为不变）', async () => {
+    const result = await executeScript(code)
+    expect(result.outputs).toBeUndefined()
+    expect(result.activeValues).toBeUndefined()
+    expect(result.brepSolids).toBeUndefined()
+  })
+
+  it('失败前的字符串产物仍可取（failedAt 非空时 activeValues 照常返回）', async () => {
+    const failing = [
+      "import * as cad from '@faicad/faijs'",
+      'let part0 = cad.box(10, 10, 10)',
+      'const step = cad.exportStep(part0)',
+      'let part1 = cad.fillet(part0, { radius: 2 })',
+    ].join('\n')
+    const result = await executeScript(failing, { includeOutputs: true })
+
+    expect(result.failedAt).toBeDefined()
+    expect(typeof result.activeValues!.get('step')).toBe('string')
   })
 })

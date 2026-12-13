@@ -916,9 +916,18 @@ function foldsToZero(node: ASTNode, symbols: SymbolTable): boolean {
  *   两条路径同时生效——这也是本 pass 不用碰 2026-10-21 那个 opDims 悬置决策的原因。
  * - 整棵 AST 单遍遍历覆盖所有位置，每个节点只判一次。
  *
- * 只判两条规则，且都**不改 inferDim 的返回值** ⇒ 不会与 checkDim 重复报同一条：
+ * 只判三条规则，且都**不改 inferDim 的返回值** ⇒ 不会与 checkDim 重复报同一条：
  * 规则 B 只在"恰好一侧 bare"时报，而 inferDim 仍把 `10 + MM` 判成 length，
  * 因此 checkDim 认为它符合期望量纲、不会二次报。
+ *
+ * - 规则 P：`**` 的指数必须无量纲。
+ * - 规则 B：`+` / `-` 两侧不得一侧裸数字、另侧带量纲。
+ * - 规则 D（2026-12-14）：`/`（含 `/=`、`%`、`%=`）的除数不得带量纲 —— 脚本面不存在
+ *   1/dim 这种量（`div` 只除纯数，见 unit-system 设计 §263）。`98.5524 / RADIAN`
+ *   得到的是 1.72 而不是 98.55，且此前完全静默（`inferDim('/')` 把 `bare/dim` 当
+ *   不可知 → R5 放行）。判据**只看除数**：被除数不需要可判定，所以
+ *   `Math.atan2(y, x) / RADIAN` 这种最常见的形态也能拦；`dim/dim`（`INCH / MM`、
+ *   `(60 * DEGREE) / RADIAN`）是合法比值，放行。
  *
  * 已知限制（不修）：`dimCheck:'warn'` 的 op 目前 0 处使用。将来启用 warn 时，warn 槽位里
  * 的 `**` 仍会被本 pass 阻断（本 pass 不看 op 声明），启用前需把 walker 纳入 warn 分流。
@@ -929,12 +938,42 @@ function checkOperatorDimSemantics(
 ): void {
   /** 判单个节点；违规时压错误并返回 true。 */
   const checkNode = (node: ASTNode): boolean => {
-    if (node.type !== 'BinaryExpression') return false
-    const op: string = node.operator
+    // 覆盖范围：`BinaryExpression` 全覆盖；`AssignmentExpression` 只认 `/=`、`%=`
+    // （`let a = 98.55; a /= RADIAN` 与 `98.55 / RADIAN` 是同一个错误，此前整条
+    // 复合赋值不在本 pass 的判定范围里）。
+    const isAssign = node.type === 'AssignmentExpression'
+    if (!isAssign && node.type !== 'BinaryExpression') return false
+    const rawOp: string = node.operator
+    const op = isAssign ? rawOp.replace(/=$/, '') : rawOp
+    if (isAssign && op !== '/' && op !== '%') return false
     const src = ctx.sourceText.slice(node.start, node.end)
-    const report = (message: string): boolean => {
-      ctx.dimErrors.push(new ParseError(message, userLineOf(node, ctx.lineOffset), 'E_DIM_MISMATCH'))
+    const report = (
+      message: string,
+      code: 'E_DIM_MISMATCH' | 'E_DIM_DIVIDE_BY_UNIT' = 'E_DIM_MISMATCH',
+    ): boolean => {
+      ctx.dimErrors.push(new ParseError(message, userLineOf(node, ctx.lineOffset), code))
       return true
+    }
+
+    // 规则 D：除数量纲必须为纯数。
+    // 判据只看**除数**：被除数可判定带量纲 ⇒ 无量纲比值（dim/dim，合法）；
+    // 其余（bare/dim、不可知/dim）结果都是 1/dim，脚本面无法表示 ⇒ 报错。
+    if (op === '/' || op === '%') {
+      // 0 例外：`0 / RADIAN` 恒为 0，与既有判据（任何槽位放行 0）保持同一口径。
+      if (foldsToZero(node.left, ctx.symbols)) return false
+      const rightDim = concreteDim(inferDim(node.right, ctx.dimEnv))
+      if (!rightDim) return false
+      if (concreteDim(inferDim(node.left, ctx.dimEnv))) return false
+      const action = op === '%' ? 'modulo by' : 'division by'
+      return report(
+        `${action} a value carrying ${rightDim} is not a unit conversion: "${src}". ` +
+        `Script-face values are already in the base unit (mm / degree), so this yields ` +
+        `1/${rightDim}, not a scale factor. To convert rad → deg multiply instead: ` +
+        `\`x * RADIAN\` (= x × 180/π); for a dimensionless ratio give the dividend the ` +
+        `same dimension (\`a / (2 * MM)\`); a unit ratio divides two dimensioned values ` +
+        `(\`INCH / MM\`)`,
+        'E_DIM_DIVIDE_BY_UNIT',
+      )
     }
 
     // 规则 P：`**` 的指数必须无量纲。
