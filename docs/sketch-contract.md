@@ -68,23 +68,25 @@ The unit constants are plain numbers and the angle base unit is the degree — `
 
 | API | Angle fields | Declared | Conversion |
 |---|---|---|---|
-| `cad.createSketch` `shapes[]` | `angle` (rect / roundedRect / ellipse / polygon / slot / trapezoid), `a1` `a2` (trapezoid), `a0` `a1` (arc) | `angle` | `anglesToRadians` |
-| `cad.createSketch` `geoms[]` | `a0` `a1` (arc); `angle` `a0` `a1` (ellipse) | `angle` | `anglesToRadians` |
-| `cad.createSketch` `constraints[]` | `value` of kind `angle` / `arcAngle` | `angle` | `anglesToRadians` |
-| `cad.circleArc` / `cad.ellipseArc` | `startAngle`, `endAngle` | `angle` | — (already degrees) |
+| `cad.createSketch` `shapes[]` | `angle` (rect / roundedRect / ellipse / polygon / slot / trapezoid), `a1` `a2` (trapezoid), `a0` `a1` (arc) | `angle` | `anglesToRadians` → `angleSlotToRadians` |
+| `cad.createSketch` `geoms[]` | `a0` `a1` (arc); `angle` `a0` `a1` (ellipse) | `angle` | `anglesToRadians` → `angleSlotToRadians` |
+| `cad.createSketch` `constraints[]` | `value` of kind `angle` / `arcAngle` | `angle` | `anglesToRadians` → `angleSlotToRadians` |
+| `cad.circleArc` / `cad.ellipseArc` | `startAngle`, `endAngle` | `angle` | `angleSlotToRadians` |
 | `cad.rotate_euler` | `angles` | `angle` | — |
 | `cad.wedge` | `angle` | `angle` | — |
-| `cad.profile` / `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` / `cad.punchHole` | `contours[].segments[]` → `startAngle`, `endAngle` | `angle` | `contourAnglesToRadians` |
-| `cad.boolean` | `options.simplifyAngularTolerance` | `angle` | op entry (`fromBase`) |
+| `cad.profile` / `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` / `cad.punchHole` | `contours[].segments[]` → `startAngle`, `endAngle` | `angle` | `contourAnglesToRadians` → `angleSlotToRadians` |
+| `cad.boolean` | `options.simplifyAngularTolerance` | `angle` | `angleSlotToRadians` |
 
 There is no "raw radians" row any more. Both of the slots that used to be undeclared — contour arc angles and `simplifyAngularTolerance` — now declare `angle` and convert at the boundary, so a bare number there is an error instead of silently wrong geometry.
 
 ### 2.3 Where the conversion happens
 
-Each op converts once, at entry, through the unit system (`fromBase(value, 'radian', 'angle')`) rather than a local constant:
+Each op converts once, at entry, through the unified entry point `angleSlotToRadians(value, onGuess?)` (`packages/core/src/units.ts`) — the same function used by all angle-bearing slot boundaries across the engine. A bare number matching the `isRadianByValue` heuristic is treated as radians (and a runtime notice is reported via `reportRuntimeNotice`); all others are converted from degrees via `fromBase(value, 'radian', 'angle')`.
 
-- `cad.createSketch` → `anglesToRadians` (`packages/core/src/sketch/op.ts`), one pass over `shapes` / `geoms` / `constraints`.
-- The contour entries → `contourAnglesToRadians` (`packages/core/src/api/profile.ts`), one pass over `contours[].segments[]`.
+- `cad.createSketch` → `anglesToRadians` (`packages/core/src/sketch/op.ts`), one pass over `shapes` / `geoms` / `constraints`. Each angle field passes its slot key to `angleSlotToRadians` for precise notice localization.
+- The contour entries → `contourAnglesToRadians` (`packages/core/src/api/profile.ts`), one pass over `contours[].segments[]`. Notices are deduplicated per slot+value within a loop.
+- `cad.boolean` `options.simplifyAngularTolerance` → `angleSlotToRadians` at the boolean op entry.
+- `cad.circleArc` / `cad.ellipseArc` `startAngle` / `endAngle` → `angleSlotToRadians` at the curve-sketch op entry.
 
 `profileSegToCurve` (`packages/core/src/geometry2d/adapt.ts`) and everything below it therefore see radians only — which is why the conversion must stay **at the op entry**: kernel-produced contours (`extractContours`, radians) reach the same helpers through non-script callers, and converting inside the helper would double-convert them.
 

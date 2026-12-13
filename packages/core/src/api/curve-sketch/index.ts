@@ -36,11 +36,24 @@ import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { assertEngineFor } from '../internal/l3-bridge'
+import { angleSlotToRadians } from '../../units'
+import { reportRuntimeNotice } from '../../runtime-state'
 
 type Vec3 = [number, number, number]
 
-/** 度 → 弧度（脚本面按契约收度；occt Geom_TrimmedCurve 吃弧度）。 */
-const DEG2RAD = Math.PI / 180
+/**
+ * 角度槽位 → 弧度唯一入口（units.ts 唯一真源）。脚本面角度以度为基准，
+ * 裸数字呈无理数形态时猜弧度并告警，显式量纲始终优先。
+ */
+function curveAngleToRad(v: number, slot: string): number {
+  return angleSlotToRadians(v, (raw) => {
+    reportRuntimeNotice(
+      `[faijs] curve-sketch: bare number ${raw} in angle slot "${slot}" interpreted as RADIANS ` +
+      `by numeric heuristic; write \`${raw} * RADIAN\` to make it explicit, ` +
+      `or \`${raw} * DEGREE\` if you meant degrees`,
+    )
+  })
+}
 
 /** 1D 曲线产物登记：内核句柄 → kind:'curve' 的 faijs Shape。 */
 function adoptCurve(handle: BrepHandle): Shape {
@@ -305,7 +318,7 @@ function circleArcBrep(
   }
   const c = toVec3(center, 'circleArc', 'center')
   const n = toNonZeroVec3(normal, 'circleArc', 'normal')
-  const handle = neutralCircleArc(c, n, radius, startAngleDeg * DEG2RAD, endAngleDeg * DEG2RAD)
+  const handle = neutralCircleArc(c, n, radius, curveAngleToRad(startAngleDeg, 'circleArc.startAngle'), curveAngleToRad(endAngleDeg, 'circleArc.endAngle'))
   return adoptCurve(handle)
 }
 
@@ -412,7 +425,7 @@ function ellipseArcBrep(
   ) {
     throw new Error('E_ELLIPSEARC_BAD_ANGLE: startAngle/endAngle must be finite numbers (degrees)')
   }
-  const span = (endAngleDeg - startAngleDeg) * DEG2RAD
+  const span = curveAngleToRad(endAngleDeg, 'ellipseArc.endAngle') - curveAngleToRad(startAngleDeg, 'ellipseArc.startAngle')
   if (Math.abs(span) > 2 * Math.PI + 1e-9) {
     throw new Error('E_ELLIPSEARC_SPAN: |endAngle - startAngle| must be <= 360 degrees')
   }
@@ -424,7 +437,7 @@ function ellipseArcBrep(
   const n = toNonZeroVec3(normal, 'ellipseArc', 'normal')
   const handle = getBrepApi().makeEllipseArc(
     c as never, n as never, majorRadius, minorRadius,
-    startAngleDeg * DEG2RAD, endAngleDeg * DEG2RAD,
+    curveAngleToRad(startAngleDeg, 'ellipseArc.startAngle'), curveAngleToRad(endAngleDeg, 'ellipseArc.endAngle'),
   ) as unknown as BrepHandle
   return adoptCurve(handle)
 }

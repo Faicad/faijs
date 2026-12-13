@@ -8,7 +8,8 @@
  * imports `node:*`.
  */
 import { defineOp } from '../sdk'
-import { fromBase } from '../units'
+import { angleSlotToRadians } from '../units'
+import { reportRuntimeNotice } from '../runtime-state'
 import type { Provenance } from '../topology/naming'
 import type { Shape } from '../mesh/types'
 import {
@@ -35,17 +36,38 @@ import { SKETCH_OP_NAME } from './op-names.js'
 // The script face declares every angle field `dim: 'angle'` whose base unit is
 // DEGREE, so the runtime hands numbers here in degrees. The sketch library
 // internals (expandShapes, planegcs, Math.cos/sin) all work in radians. This
-// boundary converts once, at op entry — internals never see degrees. The
-// conversion goes through the unit system (`fromBase`), not a local constant.
+// boundary converts once, at op entry — internals never see degrees.
+//
+// Angle-slot conversion uses `angleSlotToRadians` (units.ts 唯一真源):
+// - Explicit units (`90 * DEGREE` / `1.5708 * RADIAN`) always win.
+// - Bare numbers default to degrees; those matching the `isRadianByValue`
+//   heuristic are guessed as radians and a runtime notice is reported.
+// - `setUnitStrictness('error')` makes bare radian-like numbers throw
+//   `E_DIM_BARE_NUMBER`.
 
-function degToRad(angle: number): number {
-  return fromBase(angle, 'radian', 'angle')
+/** Slot-keyed guess reporter factory (dedups per slot+value within one call). */
+function makeGuessReporter(opLabel: string) {
+  const reported = new Set<string>()
+  return (slotKey: string) => (raw: number) => {
+    const key = `${slotKey}:${raw}`
+    if (reported.has(key)) return
+    reported.add(key)
+    reportRuntimeNotice(
+      `[faijs] ${opLabel}: bare number ${raw} in angle slot "${slotKey}" interpreted as RADIANS ` +
+      `by numeric heuristic; write \`${raw} * RADIAN\` to make it explicit, ` +
+      `or \`${raw} * DEGREE\` if you meant degrees`,
+    )
+  }
+}
+
+function degToRad(angle: number, onGuess?: (raw: number) => void): number {
+  return angleSlotToRadians(angle, onGuess)
 }
 
 /** Convert a plain record in place, returning it for chaining. */
-function convertAngles<T extends Record<string, unknown>>(obj: T, keys: readonly string[]): T {
+function convertAngles<T extends Record<string, unknown>>(obj: T, keys: readonly string[], onGuess?: (raw: number) => void): T {
   for (const k of keys) {
-    if (typeof obj[k] === 'number') (obj as Record<string, unknown>)[k] = degToRad(obj[k] as number)
+    if (typeof obj[k] === 'number') (obj as Record<string, unknown>)[k] = degToRad(obj[k] as number, onGuess)
   }
   return obj
 }
@@ -74,13 +96,19 @@ function anglesToRadians(
   geoms: Array<Record<string, unknown>> | undefined,
   constraints: Array<Record<string, unknown>> | undefined,
 ): void {
+  const report = makeGuessReporter('createSketch')
   for (const s of shapes ?? []) {
-    convertAngles(s, SHAPE_ANGLE_KEYS[s.kind as string] ?? [])
-    convertInstanceAngles(s)
+    const kindKey = s.kind as string
+    convertAngles(s, SHAPE_ANGLE_KEYS[kindKey] ?? [], report(`shapes.${kindKey}.angle`))
+    convertInstanceAngles(s, report(`shapes.${kindKey}.instance`))
   }
-  for (const g of geoms ?? []) convertAngles(g, GEOM_ANGLE_KEYS[g.kind as string] ?? [])
+  for (const g of geoms ?? []) {
+    const kindKey = g.kind as string
+    convertAngles(g, GEOM_ANGLE_KEYS[kindKey] ?? [], report(`geoms.${kindKey}.angle`))
+  }
   for (const c of constraints ?? []) {
-    if (ANGLE_VALUE_CONSTRAINTS.has(c.kind as string)) convertAngles(c, ['value'])
+    const kindKey = c.kind as string
+    if (ANGLE_VALUE_CONSTRAINTS.has(kindKey)) convertAngles(c, ['value'], report(`constraints.${kindKey}.value`))
   }
 }
 
@@ -90,13 +118,13 @@ function anglesToRadians(
  * 与形状自身的 `angle` 在**同一处**换算（op 入口一次）—— 否则 script 面写 `45 * DEGREE`
  * 的实例转向会被当弧度消费，几何悄悄转错（`dim-spec.ts#instanceFields` 是同一份声明的镜像）。
  */
-function convertInstanceAngles(shape: Record<string, unknown>): void {
+function convertInstanceAngles(shape: Record<string, unknown>, onGuess?: (raw: number) => void): void {
   const pattern = shape.pattern
-  if (pattern && typeof pattern === 'object') convertAngles(pattern as Record<string, unknown>, ['step'])
+  if (pattern && typeof pattern === 'object') convertAngles(pattern as Record<string, unknown>, ['step'], onGuess)
   const overrides = shape.overrides
   if (Array.isArray(overrides)) {
     for (const o of overrides) {
-      if (o && typeof o === 'object') convertAngles(o as Record<string, unknown>, ['angle'])
+      if (o && typeof o === 'object') convertAngles(o as Record<string, unknown>, ['angle'], onGuess)
     }
   }
 }

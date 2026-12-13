@@ -133,6 +133,9 @@ export interface SphericalOptions {
   z?: JointOptions;
 }
 
+// Internal radians context: joints-kinematics angles are already in radians
+// (assembly joint angles are not paramDims-declared script-face angle slots).
+// Do not apply angleSlotToRadians.
 const DEG2RAD = Math.PI / 180;
 
 // ---------------------------------------------------------------------------

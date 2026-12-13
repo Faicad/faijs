@@ -19,6 +19,8 @@ import type { ExecutionResult } from '../cad-runtime/runtime'
 import type { ExecutionMode, LibLoader } from '../cad-runtime/ports'
 import type { TerminalShape } from '../lang/types'
 import type { LibNamespace } from '../runtime-state'
+import type { ShapeMeasurement, MeasureSpec } from '../runtime-state'
+import { setMeasureMode } from '../runtime-state'
 import { registerOcctBrepEngine } from '../brep/engine/adapters/occt'
 import { createNodePorts } from './index'
 import { withCliLibLoader } from './cli'
@@ -34,6 +36,14 @@ export interface ExecuteScriptOptions {
    * `cad` 项以 default 命名空间登记（脚本可免 import 使用）。
    */
   libs?: Record<string, LibNamespace>
+  /**
+   * 全量测量开关（方案 2026-12-13 §3.4）：
+   * - `true` 或 `{ spec?: MeasureSpec[]; includeConsumed?: boolean }` 开启 `all` 模式；
+   * - `false` / undefined 不开启（默认，兼容现有行为）。
+   * 测量结果在返回值的 `measurements` 字段中；`includeConsumed` 默认 true，
+   * false 时只返回仍是终端的测量值。
+   */
+  measure?: boolean | { spec?: MeasureSpec[]; includeConsumed?: boolean }
 }
 
 /** executeScript 的产物。 */
@@ -44,6 +54,11 @@ export interface ExecuteScriptResult {
   diagnostics: string[]
   /** 失败时的语句定位（与 ExecutionResult.failedAt 一致）；成功为 undefined。 */
   failedAt?: { index: number; callee: string; message: string; lineNo?: number; code?: string }
+  /**
+   * 全量测量结果（仅当 `opts.measure` 开启时出现）：包含所有产生过的 shape 变量
+   * 的测量快照（按 `consumedAt` 区分已消费/未消费）。
+   */
+  measurements?: ShapeMeasurement[]
 }
 
 /**
@@ -67,14 +82,34 @@ export async function executeScript(
   const ports = withCliLibLoader(createNodePorts())
   const runtime = createRuntime(ports, opts?.mode ?? 'auto', opts?.libs)
 
+  // Measure mode (plan 2026-12-13 §3.4): set before execute so the runtime's
+  // afterStatement hook can snapshot every produced shape.
+  const measureOpt = opts?.measure
+  if (measureOpt) {
+    const spec = typeof measureOpt === 'object' ? measureOpt.spec : undefined
+    setMeasureMode('all', spec)
+  } else {
+    setMeasureMode('off')
+  }
+
   // `cad` needs no host wiring: createRuntime registers the built-in namespace
   // (default binding, packageName '@faicad/faijs') and reserves the name, so
   // scripts may `import * as cad from '@faicad/faijs'` out of the box.
 
   const execResult: ExecutionResult = await runtime.execute(code)
+
+  // Filter measurements by includeConsumed if needed.
+  let measurements = execResult.measurements
+  if (measurements && typeof measureOpt === 'object' && measureOpt.includeConsumed === false) {
+    measurements = measurements.filter((m) => m.consumedAt === undefined)
+  }
+  // Reset measure mode after execution to avoid leaking into subsequent calls.
+  setMeasureMode('off')
+
   return {
     terminals: execResult.terminals ?? [],
     diagnostics: execResult.infos ?? [],
     failedAt: execResult.failedAt,
+    ...(measurements && measurements.length > 0 ? { measurements } : {}),
   }
 }

@@ -46,6 +46,9 @@ import {
 import { rotateByR, quatFromR, quatToRvec } from './pose-from-delta'
 import { quatMultiply, quatRotate } from './quat'
 
+// Internal radians context: global-solver angles are already in radians
+// (assembly rotate.angle is not a paramDims-declared script-face angle slot).
+// Do not apply angleSlotToRadians.
 const DEG2RAD = Math.PI / 180
 const R_INIT = 1e-2 // B3
 const LM_LAMBDA0 = 1e-3

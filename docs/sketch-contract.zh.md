@@ -68,23 +68,25 @@
 
 | API | 角度字段 | 声明 | 换算 |
 |---|---|---|---|
-| `cad.createSketch` `shapes[]` | `angle`（rect / roundedRect / ellipse / polygon / slot / trapezoid）、`a1` `a2`（trapezoid）、`a0` `a1`（arc） | `angle` | `anglesToRadians` |
-| `cad.createSketch` `geoms[]` | `a0` `a1`（arc）；`angle` `a0` `a1`（ellipse） | `angle` | `anglesToRadians` |
-| `cad.createSketch` `constraints[]` | kind 为 `angle` / `arcAngle` 的 `value` | `angle` | `anglesToRadians` |
-| `cad.circleArc` / `cad.ellipseArc` | `startAngle`、`endAngle` | `angle` | —（本身即度） |
+| `cad.createSketch` `shapes[]` | `angle`（rect / roundedRect / ellipse / polygon / slot / trapezoid）、`a1` `a2`（trapezoid）、`a0` `a1`（arc） | `angle` | `anglesToRadians` → `angleSlotToRadians` |
+| `cad.createSketch` `geoms[]` | `a0` `a1`（arc）；`angle` `a0` `a1`（ellipse） | `angle` | `anglesToRadians` → `angleSlotToRadians` |
+| `cad.createSketch` `constraints[]` | kind 为 `angle` / `arcAngle` 的 `value` | `angle` | `anglesToRadians` → `angleSlotToRadians` |
+| `cad.circleArc` / `cad.ellipseArc` | `startAngle`、`endAngle` | `angle` | `angleSlotToRadians` |
 | `cad.rotate_euler` | `angles` | `angle` | — |
 | `cad.wedge` | `angle` | `angle` | — |
-| `cad.profile` / `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` / `cad.punchHole` | `contours[].segments[]` → `startAngle`、`endAngle` | `angle` | `contourAnglesToRadians` |
-| `cad.boolean` | `options.simplifyAngularTolerance` | `angle` | op 入口（`fromBase`） |
+| `cad.profile` / `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` / `cad.punchHole` | `contours[].segments[]` → `startAngle`、`endAngle` | `angle` | `contourAnglesToRadians` → `angleSlotToRadians` |
+| `cad.boolean` | `options.simplifyAngularTolerance` | `angle` | `angleSlotToRadians` |
 
 已经没有"裸弧度"那一行了。原先未声明的两个槽位 —— 轮廓弧角与 `simplifyAngularTolerance` —— 现在都声明 `angle` 并在边界换算，往那里传裸数字是**报错**，而不是静默产出错误几何。
 
 ### 2.3 换算发生在哪里
 
-每个 op 在入口换算一次，且经量纲系统（`fromBase(value, 'radian', 'angle')`）而非局部常量：
+每个 op 在入口换算一次，且经统一入口 `angleSlotToRadians(value, onGuess?)`（`packages/core/src/units.ts`）——全引擎所有角度槽位边界共用同一个函数。裸数字命中 `isRadianByValue` 启发式时按弧度处理（并经 `reportRuntimeNotice` 报运行时通知），其余按度经 `fromBase(value, 'radian', 'angle')` 换算。
 
-- `cad.createSketch` → `anglesToRadians`（`packages/core/src/sketch/op.ts`），对 `shapes` / `geoms` / `constraints` 一趟扫过。
-- 四个放置入口 → `contourAnglesToRadians`（`packages/core/src/api/profile.ts`），对 `contours[].segments[]` 一趟扫过。
+- `cad.createSketch` → `anglesToRadians`（`packages/core/src/sketch/op.ts`），对 `shapes` / `geoms` / `constraints` 一趟扫过。每个角度字段将其槽位 key 传给 `angleSlotToRadians` 以精确定位通知。
+- 四个放置入口 → `contourAnglesToRadians`（`packages/core/src/api/profile.ts`），对 `contours[].segments[]` 一趟扫过。通知在循环内按槽位+值去重。
+- `cad.boolean` `options.simplifyAngularTolerance` → `angleSlotToRadians` 在布尔 op 入口换算。
+- `cad.circleArc` / `cad.ellipseArc` `startAngle` / `endAngle` → `angleSlotToRadians` 在 curve-sketch op 入口换算。
 
 因此 `profileSegToCurve`（`packages/core/src/geometry2d/adapt.ts`）及其下游只见到弧度 —— 这也正是换算必须留在 **op 入口**的原因：内核产出的轮廓（`extractContours`，弧度）会经非脚本调用方到达同一批 helper，把换算放进 helper 会把它们换算两次。
 

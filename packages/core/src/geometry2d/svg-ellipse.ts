@@ -12,6 +12,9 @@
 import { makeEllipse2d, type Curve2dObj } from './curve2d'
 import { normalize2d } from './point'
 
+// Internal radians context: svg-ellipse angles are already in radians
+// (not a script-face angle slot; no paramDims declared here).
+// Do not apply angleSlotToRadians.
 const DEG2RAD = Math.PI / 180
 const TWO_PI = Math.PI * 2
 

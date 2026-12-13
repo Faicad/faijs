@@ -29,6 +29,9 @@ import {
 import { makeEllipseArcFromSvgParams, normalizeEllipseRadii } from './svg-ellipse'
 import { distance2d, normalize2d, polarAngle2d, polarToCartesian, samePoint } from './point'
 
+// Internal radians context: pen-sketcher angles are already in radians
+// (not a script-face angle slot; no paramDims declared here).
+// Do not apply angleSlotToRadians.
 const DEG2RAD = Math.PI / 180
 const RAD2DEG = 180 / Math.PI
 

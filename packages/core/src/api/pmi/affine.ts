@@ -151,7 +151,10 @@ export function translationAffine(offset: V3): PmiAffine {
  * @returns the affine matrix.
  */
 export function rotationAffine(anglesDeg: V3, pivot?: V3): PmiAffine {
-  const rad = Math.PI / 180
+  // Internal radians context: PMI affine transforms are already in degrees
+// (not a script-face angle slot; no paramDims declared here).
+// Do not apply angleSlotToRadians.
+const rad = Math.PI / 180
   const euler = new Euler(anglesDeg[0] * rad, anglesDeg[1] * rad, anglesDeg[2] * rad)
   const m = new Mat4().makeRotationFromEuler(euler)
   if (pivot !== undefined) {

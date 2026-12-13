@@ -194,7 +194,10 @@ export function roofBrep(...args: unknown[]): Result<BrepHandle> {
   const [shape, options] = resolveArgs(args, ROOF_PARAMS)
   const kernel = getBrepApi()
   const wire = brepHandleOf(shape)
-  const angle = ((options as { angle?: number } | undefined)?.angle ?? 45) * (Math.PI / 180)
+  // Internal radians context: roofFns angle is already in degrees from the
+// internal caller (not a script-face angle slot; no paramDims declared here).
+// Do not apply angleSlotToRadians.
+const angle = ((options as { angle?: number } | undefined)?.angle ?? 45) * (Math.PI / 180)
   const tanAngle = Math.tan(angle)
 
   try {

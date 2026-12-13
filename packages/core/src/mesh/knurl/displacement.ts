@@ -180,7 +180,11 @@ export function applyDisplacement(
     // Cubic 模式特殊处理
     if (settings.mappingMode === 6) {
       const md = Math.max(bounds.size.x, bounds.size.y, bounds.size.z, 1e-6)
-      const rotRad = (settings.rotation ?? 0) * Math.PI / 180
+      // Internal radians context: knurl displacement angles are already in radians
+// (knurl's paramDims handles script-face angle slots at the op entry point;
+// this is a downstream internal computation).
+// Do not apply angleSlotToRadians.
+const rotRad = (settings.rotation ?? 0) * Math.PI / 180
       const cubicBlend = settings.mappingBlend ?? 0
       const cubicBandWidth = settings.seamBandWidth ?? 0.35
 

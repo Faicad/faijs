@@ -310,6 +310,7 @@ export interface ExecutionResult {
   compounds?: Map<PartName, PartName[]>           // compound variable -> member names
   changed?: PartName[]                            // variables whose value changed this run (full & incremental); undefined when zero-change path produces no re-execution
   activeValues?: Map<PartName, unknown>           // live but non-geometric leaf values
+  measurements?: ShapeMeasurement[]              // full measurement snapshots (only when measure mode is on; see §18)
 }
 ```
 
@@ -842,6 +843,8 @@ Script-face angles are degrees (R-5). Every angle-bearing slot is declared `dim:
 
 Radians have three entries, in priority order: an explicit `* RADIAN` / `* DEGREE` always wins; an expression containing `Math.PI` is radians (no warning); a **statically foldable bare number** whose decimal digits look like radians (`0 < |x| < 2π` with a non-zero digit from the 3rd decimal place on) is radians and gets an `E_RADIAN_INFERRED` **warning** — the heuristic is a guess, so it is announced, and the static writeup (`radianWraps`) keeps the product identical to the explicit form. Variables and other non-foldable expressions stay degrees.
 
+**Runtime consistency**: the same heuristic is applied at runtime by the single entry point `angleSlotToRadians(v, onGuess?)` (`packages/core/src/units.ts`). Every angle-bearing slot boundary — profile contour arcs, boolean angular tolerance, sketch angles, curve-sketch arcs — routes through this one function, so a bare radian-like number (e.g. `1.5708`) arriving via a variable or a host direct-call is treated identically to a statically folded literal. A guess fires a runtime notice (via `reportRuntimeNotice`) that merges into `ExecutionResult.infos`. The heuristic and the strictness mode (§15.5) are the same in the static and runtime paths.
+
 **Exception list** (the ones that are not degrees):
 
 | Slot | Unit | Why |
@@ -849,7 +852,7 @@ Radians have three entries, in priority order: an explicit `* RADIAN` / `* DEGRE
 | `cad.revolve(face, { angle })` | **radians**, default `2π` | brepjs-compatible semantics; the slot declares no `dim: 'angle'`, so the heuristic above does not run there and `6.283185…` stays radians. Use `* RADIAN` when you want it explicit |
 | the `Math.PI` and numeric-heuristic entries above | radians | converted statically to `* RADIAN`; the heuristic is capped at `|x| < 2π`, so a multi-turn angle must be written as a PI expression or `* RADIAN` |
 
-The internal unit (radians, throughout the geometry layers and the kernels) is an implementation detail: each op converts once at its entry, so callers never see it. Per-API detail: `docs/sketch-contract.md` §2.
+The internal unit (radians, throughout the geometry layers and the kernels) is an implementation detail: each op converts once at its entry via `angleSlotToRadians`, so callers never see it. Per-API detail: `docs/sketch-contract.md` §2.
 
 ### 15.4 Two judgments, and where they run
 
@@ -858,6 +861,15 @@ The internal unit (radians, throughout the geometry layers and the kernels) is a
 **Slot declarations** (`paramDims` / `spec`) need the op declarations, which the runtime hands in as `opDims` (`buildOpDims()`, cached per runtime and invalidated whenever a library is registered). Every path that parses script text passes them — `check()`, `execute()`, `append()` and `update()` — so a bare number on a declared slot is reported identically (as a warning) by dry-run validation and by execution.
 
 That symmetry is newer than the rule itself: `execute()` and `update()` only started passing `opDims` on 2026-10-25. Enabling it cost 27 test-fixture migrations (fixtures that wrote bare angles; they now write `* DEGREE`) and **zero `.fai.js` migrations** — the 2026-10-21 estimate of 703 failures was entirely bare numbers on `length` slots, which §15.2 has accepted ever since the rule narrowed to angles.
+
+### 15.5 Angle unit strictness mode
+
+```ts ignore-check
+setUnitStrictness(mode: 'warn' | 'error'): void
+getUnitStrictness(): UnitStrictness
+```
+
+By default, a bare radian-like number (matching the `isRadianByValue` heuristic) is guessed as radians with a warning — both at the static pass (`E_RADIAN_INFERRED` → `dimWarnings` → `ExecutionResult.infos`) and at runtime (via `angleSlotToRadians` → `reportRuntimeNotice` → `ExecutionResult.infos`). Setting strictness to `'error'` promotes the runtime guess to a thrown `E_DIM_BARE_NUMBER` error, which surfaces as `ExecutionResult.failedAt`. This is intended for library authors and CI pipelines that want to enforce explicit unit annotations (`* RADIAN` / `* DEGREE`) and reject any heuristic guess. The default `'warn'` preserves backward compatibility.
 
 ## 16. `@faicad/cam` — CAM declarative-library contract (2026-11-02)
 
@@ -908,3 +920,58 @@ The protocol shapes of `camBuild` (an execution-result field, Tier A view state)
 Every target resolves to one cut plane; the tool is clipped against a half-space box before the Boolean operation, so the two sides of the plane are never swapped implicitly. `next` is an approximation: the BREP kernel has no ray-face intersection, so the closest face is chosen by projecting face centres onto the machining direction with a normal-angle filter, with no guarantee of an exact intersection on a curved surface.
 
 BREP only — the mesh execution chain is frozen (2026-11-07). Calling `upTo` on a mesh-only shape raises an explicit error, never a partial cut. A target parallel to the machining direction, an unreachable target, an ambiguous selector and an extent target without a support body raise `E_UP_TO_PARALLEL`, `E_UP_TO_NO_INTERSECTION`, the face-selector error and `E_UP_TO_NO_BASE` respectively.
+
+## 18. Measurement Snapshot (full measure mode)
+
+### 18.1 Motivation
+
+The execution result normally carries only terminal shapes (live DAG leaves); consumed shapes are gone. When an intermediate shape has been consumed by a downstream operation (e.g. `a = box(); b = a.cut(c)` — `a` is consumed), there is no way to retroactively inspect its volume, bounding box, or face count. The measurement snapshot solves this by capturing geometric measurements **at the moment each statement produces a shape**, before consumption can release the handle.
+
+### 18.2 Types
+
+```ts ignore-check
+export type MeasureSpec = 'volume' | 'centerOfMass' | 'bbox' | 'area' | 'counts' | 'all'
+
+export type MeasureMode = 'off' | 'named' | 'all'
+
+export interface ShapeMeasurement {
+  name: string                                    // script variable name (PartName)
+  producerLine?: number                           // line number of the producing statement
+  engine: 'occt' | 'manifold' | 'none'            // geometry engine source
+  values: Partial<{
+    volume: number
+    centerOfMass: [number, number, number]
+    bbox: { min: [number, number, number]; max: [number, number, number] }
+    area: number
+    faces: number
+    edges: number
+    vertices: number
+  }>
+  consumedAt?: number                             // line number where consumed; undefined = still a terminal
+}
+```
+
+### 18.3 API
+
+```ts ignore-check
+// runtime-state.ts (exported from @faicad/faijs)
+setMeasureMode(mode: MeasureMode, specs?: MeasureSpec[]): void
+getMeasureMode(): MeasureMode
+
+// node-host/execute-script.ts
+executeScript(code, { measure: true })                           // all shapes, all specs
+executeScript(code, { measure: { spec: ['volume', 'bbox'] } })   // subset
+executeScript(code, { measure: { includeConsumed: false } })     // live terminals only
+```
+
+- `'off'` (default): no measurement; `ExecutionResult.measurements` is `undefined`. Zero overhead.
+- `'all'`: snapshot every produced shape after each successful statement. The `afterStatement` hook calls `measureShape` (best-effort: BREP kernel queries for volume/COM/area/counts; mesh-level bbox from positions; failures degrade to missing values, never throw). At wrap-up, `consumedAt` is backfilled from `ConsumeTracker.getConsumedLine(name)`.
+- `'named'`: reserved for future per-variable opt-in (currently equivalent to `'off'` for the script face).
+
+`executeScript({ measure: { includeConsumed: false } })` filters the result to only shapes that are still terminals (`consumedAt === undefined`), providing a "live-only" view.
+
+### 18.4 Constraints
+
+- Measurement collection is **best-effort**: a failure to read a kernel value leaves that field `undefined`; it never produces `failedAt`.
+- The snapshot happens at statement completion — the shape's mesh and BREP handle are both alive at that point. There is no lifecycle change (no handle retention beyond the existing consume/release rules).
+- Multiple `executeScript` calls do not leak measurements between runs: the buffer is cleared at the start of each execution when measure mode is on, and `setMeasureMode('off')` is called by `executeScript` after each run.

@@ -25,7 +25,7 @@ import { ParseError } from './parse-error'
 import { fnv1a32 } from './fnv-hash'
 import { assertSecure, isSafeGlobalIdent, type SecurityPolicy } from './security-scanner'
 import type { DimName, DimDecl, DimSpec } from '../units'
-import { SCRIPT_UNIT_NAMES, UNIT_DIM, UNIT_SCALE, SCRIPT_UNIT_TO_NAME } from '../units'
+import { SCRIPT_UNIT_NAMES, UNIT_DIM, UNIT_SCALE, SCRIPT_UNIT_TO_NAME, isRadianByValue } from '../units'
 
 // ── UiMetadata 类型（§4.1） ──
 
@@ -744,15 +744,10 @@ function isRadianSource(src: string): boolean {
  * 为什么是「小数位」而不是别的特征：弧度制的常见角度（π/2=1.5708、π/4=0.785398）
  * 都是无限不循环小数，实际写出来必然带 3 位以上；而人写角度（45、1.5、2.5）几乎不会
  * 超过 2 位。这是一个**启发式**，所以命中也要警告（`E_RADIAN_INFERRED`）。
+ *
+ * 实现已迁移至 `units.ts#isRadianByValue`（唯一真源，静态层与运行时层共用）。
+ * 本处直接调用 `import { isRadianByValue } from '../units'`，不再有本地定义。
  */
-function isRadianByValue(n: number): boolean {
-  const a = Math.abs(n)
-  if (!(a > 0) || a >= 2 * Math.PI) return false
-  // 第 3 位小数非零（1.571 → 1571 % 10 = 1）
-  if (Math.round(a * 1e3) % 10 !== 0) return true
-  // 第 4~6 位非零（1.5708 → 1570800 % 1000 = 800）
-  return Math.round(a * 1e6) % 1000 !== 0
-}
 
 function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void {
   // 0 例外：折叠后是 0 的值在任何量纲槽位都放行。0 在度/弧度、各长度单位下同一个数，

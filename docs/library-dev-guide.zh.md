@@ -470,3 +470,28 @@ export const myOp = defineOp({
 5. **按需补 `fn.outputs` / `solidOf`**（§2.6 / §2.7）。
 
 返回的句柄在被引擎收养前保持 borrowed-view 语义（不拥有、不释放），因此「返回即转移所有权」就是全部契约——borrowed-view 概念由 brepjs 自身的惯例自足。移植中遇到引擎边界问题时，第一层（§2.3 返回分类、§2.6 `outputs`、§2.7 `solidOf`、§2.8 硬约束）是权威契约。
+
+---
+
+## 7. 单位与测量工具
+
+### 7.1 角度槽位换算
+
+暴露角度参数的库作者应在 op 入口使用共享的 `angleSlotToRadians`（`packages/core/src/units.ts`，从 `@faicad/faijs/units` 导出）进行换算：
+
+```ts
+import { angleSlotToRadians } from '@faicad/faijs/units'
+
+// inside the op body:
+const angleRad = angleSlotToRadians(params.angle, (raw) => {
+  reportRuntimeNotice(`[mylib] bare number ${raw} in angle slot "angle" interpreted as RADIANS`)
+})
+```
+
+这保证库的运行时行为与静态启发式（`isRadianByValue`）一致：一个裸弧度数无论从变量还是宿主直调进入，都与静态折叠字面量得到一致对待。完整契约见 `docs/api-contract.md` §15.3–§15.5。
+
+### 7.2 测量模式
+
+库作者无需直接操作测量系统——运行时的 `afterStatement` 钩子会处理快照采集。但希望暴露自定义测量值（如质量、转动惯量）的库可以使用 `reportRuntimeNotice` 上报诊断信息，这些信息会合并入 `ExecutionResult.infos`。
+
+`setMeasureMode` / `getMeasureMode` API 及 `ShapeMeasurement` / `MeasureMode` / `MeasureSpec` 类型从 `@faicad/faijs` 导出，供宿主侧使用（CI 管道、审计工具）。完整契约见 `docs/api-contract.md` §18。

@@ -27,7 +27,8 @@ import { CompoundBlueprint } from '../geometry2d/compound-blueprint'
 import { organiseBlueprints } from '../geometry2d/organise'
 import { curveBounds, evaluateCurve2d } from '../geometry2d/curve2d'
 import { profileSegToCurve, type ProfileSegLike } from '../geometry2d/adapt'
-import { fromBase } from '../units'
+import { angleSlotToRadians } from '../units'
+import { reportRuntimeNotice } from '../runtime-state'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 
 // ── 参数形状（与 fcstd Contour 结构相同，避免引擎依赖端口层）──
@@ -225,9 +226,14 @@ export function toContourBlueprints(contours: unknown): Blueprint[] {
 /**
  * 脚本面单位边界：把段环数据里 arc 的 `startAngle`/`endAngle` 从度换成弧度。
  *
+ * 角度槽位换算统一走 `angleSlotToRadians`（`units.ts` 唯一真源）：
+ * - 显式量纲优先（`90 * DEGREE` / `1.5708 * RADIAN`），折完的基准单位是度；
+ * - 裸数字默认按**度**读，呈 π 分数形态（`isRadianByValue` 判据）时按**弧度**猜测
+ *   并产生告警（经 `reportRuntimeNotice` 进入 `ExecutionResult.infos`）；
+ * - 建议始终显式书写量纲。
+ *
  * 为什么必须在这里做（而不是在 `profileSegToCurve` 里）：
- * - 量纲系统把这两个槽位声明成 `dim:'angle'`，脚本面因此**只能**写带单位的量
- *   （`90 * DEGREE` / `1.5708 * RADIAN`），折完的基准单位是度；
+ * - 量纲系统把这两个槽位声明成 `dim:'angle'`；
  * - 而 `geometry2d/` 的几何内部、以及内核产出的 `extractContours`（弧度）都是
  *   弧度。换算放在 op 入口，是"脚本面 ⟷ 内部"唯一的那道门；放进共享 helper
  *   会让内核产出回灌时被换算两次。
@@ -240,6 +246,18 @@ export function toContourBlueprints(contours: unknown): Blueprint[] {
  */
 export function contourAnglesToRadians(contours: unknown): void {
   if (!Array.isArray(contours)) return
+  // Per-loop dedup: each angle slot name only reports once per loop.
+  const reported = new Set<string>()
+  const onGuess = (slot: string) => (raw: number) => {
+    const key = `${slot}:${raw}`
+    if (reported.has(key)) return
+    reported.add(key)
+    reportRuntimeNotice(
+      `[faijs] profile: bare number ${raw} in angle slot "${slot}" interpreted as RADIANS ` +
+      `by numeric heuristic; write \`${raw} * RADIAN\` to make it explicit, ` +
+      `or \`${raw} * DEGREE\` if you meant degrees`,
+    )
+  }
   for (const loop of contours) {
     if (!loop || typeof loop !== 'object') continue
     const segments = (loop as ProfileLoop).segments
@@ -248,8 +266,8 @@ export function contourAnglesToRadians(contours: unknown): void {
       if (!seg || typeof seg !== 'object') continue
       if ((seg as ProfileSeg).kind !== 'arc') continue
       const arc = seg as ProfileArcSeg
-      if (typeof arc.startAngle === 'number') arc.startAngle = fromBase(arc.startAngle, 'radian', 'angle')
-      if (typeof arc.endAngle === 'number') arc.endAngle = fromBase(arc.endAngle, 'radian', 'angle')
+      if (typeof arc.startAngle === 'number') arc.startAngle = angleSlotToRadians(arc.startAngle, onGuess('startAngle'))
+      if (typeof arc.endAngle === 'number') arc.endAngle = angleSlotToRadians(arc.endAngle, onGuess('endAngle'))
     }
   }
 }

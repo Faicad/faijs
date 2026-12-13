@@ -31,7 +31,7 @@ import { brepOf, fromBrep } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
-import { fromBase } from '../../units'
+import { angleSlotToRadians } from '../../units'
 import { getCurrentStmt, reportRuntimeNotice } from '../../runtime-state'
 // OpenSCAD 语义：操作数网格闭合性校验。开关与判定实现都在 `api/boolean`，
 // 本文件只复用（cad.boolean 是带选项的通用形态，与 union/subtract/intersect
@@ -218,14 +218,23 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
 export const boolean = defineOp({
   name: 'boolean',
   brep(args: Shape[], tools: Shape[], kind: BooleanKind, options?: BooleanOptions) {
-    // 单位边界：脚本面的角度量以度为基准（DEGREE=1、RADIAN=180/π），内核要弧度。
-    // 只在此处换算一次 —— booleanBrep 及其下游一律按弧度处理。
+    // 角度槽位换算统一走 `angleSlotToRadians`（units.ts 唯一真源）：
+    // - 显式量纲优先（`90 * DEGREE` / `1.5708 * RADIAN`），折完的基准单位是度；
+    // - 裸数字默认按**度**读，呈 π 分数形态（`isRadianByValue` 判据）时按**弧度**猜测
+    //   并产生告警（经 `reportRuntimeNotice` 进入 `ExecutionResult.infos`）；
+    // - 建议始终显式书写量纲。
     const opts =
       options?.simplifyAngularTolerance === undefined
         ? options
         : {
             ...options,
-            simplifyAngularTolerance: fromBase(options.simplifyAngularTolerance, 'radian', 'angle'),
+            simplifyAngularTolerance: angleSlotToRadians(options.simplifyAngularTolerance, (raw) => {
+              reportRuntimeNotice(
+                `[faijs] boolean: bare number ${raw} in angle slot "simplifyAngularTolerance" interpreted as RADIANS ` +
+                `by numeric heuristic; write \`${raw} * RADIAN\` to make it explicit, ` +
+                `or \`${raw} * DEGREE\` if you meant degrees`,
+              )
+            }),
           }
     return booleanBrep(args, tools, kind, opts)
   },

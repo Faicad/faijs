@@ -529,6 +529,15 @@ export class DirectExecutor {
   /** 语言级消费规则账本（§9）：跨单元存续；仅在 reset（全量重跑/dispose）清零。 */
   private readonly consumeTracker = new ConsumeTracker()
 
+  /**
+   * 查询变量是否已被消费及其消费行号（方案 2026-12-13 §3.4：测量快照合并用）。
+   * @param name - 变量名（ctx 键）
+   * @returns 消费行号；未被消费返回 undefined
+   */
+  getConsumedLine(name: string): number | undefined {
+    return this.consumeTracker.getConsumedLine(name)
+  }
+
   /** 本机函数形参表（local ABI，§3.4/§3.6）：函数名 → 形参名序。transformFunction
    *  定义时登记；emitCall 对末尾纯对象实参按名解包（splitPositionalOptions 语义）。 */
   private fnParams = new Map<string, string[]>()

@@ -167,6 +167,15 @@ export class ConsumeTracker {
   }
 
   /**
+   * 获取变量的消费行号（方案 2026-12-13 §3.4：测量快照合并 consumedAt）。
+   * @param name - 变量名（ctx 键）
+   * @returns 消费行号；未被消费返回 undefined
+   */
+  getConsumedLine(name: string): number | undefined {
+    return this.consumedAt.get(name)
+  }
+
+  /**
    * 单元执行前的 R-B 检查：读到已消费变量 → 违规。
    *
    * 注意调用时机必须是**执行前**——本单元自己的读是输入，不是违规；

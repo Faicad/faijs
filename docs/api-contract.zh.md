@@ -310,6 +310,7 @@ export interface ExecutionResult {
   compounds?: Map<PartName, PartName[]>           // compound variable -> member names
   changed?: PartName[]                            // variables whose value changed this run (full & incremental); undefined when zero-change path produces no re-execution
   activeValues?: Map<PartName, unknown>           // live but non-geometric leaf values
+  measurements?: ShapeMeasurement[]              // full measurement snapshots (only when measure mode is on; see §18)
 }
 ```
 
@@ -843,6 +844,8 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 弧度有三条入口，按优先级：显式 `* RADIAN` / `* DEGREE` 永远优先；含 `Math.PI` 的算式判弧度（不警告）；**静态可折叠的裸数字**若小数位特征像弧度（`0 < |x| < 2π` 且第 3 位小数起有非零数字）判弧度，并报 `E_RADIAN_INFERRED` **警告** —— 启发式是猜测，所以要声明出来；静态改写（`radianWraps`）保证产物与显式写法逐字一致。变量与其余不可折叠表达式仍按度读。
 
+**运行时一致性**：同一启发式在运行时由唯一入口 `angleSlotToRadians(v, onGuess?)`（`packages/core/src/units.ts`）执行。所有角度槽位边界——profile 轮廓弧角、布尔角度容差、草图角度、curve-sketch 弧角——都经过这一个函数，因此一个裸弧度数（如 `1.5708`）无论从变量还是宿主直调进入，都与静态折叠字面量得到一致对待。猜测会触发运行时通知（经 `reportRuntimeNotice`），合并入 `ExecutionResult.infos`。启发式判据与严格模式（§15.5）在静态与运行时路径中是同一套。
+
 **例外清单**（不按度读的槽位）：
 
 | 槽位 | 单位 | 原因 |
@@ -859,6 +862,15 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 **槽位声明**（`paramDims` / `spec`）需要 op 的量纲声明，由运行时以 `opDims`（`buildOpDims()` 的结果按 runtime 缓存，注册新库时失效）传入。**每一条解析脚本文本的路径都传**——`check()`、`execute()`、`append()`、`update()`——因此声明槽位上的裸数字在 dry-run 校验与真实执行下被同样**警告**。
 
 这个对称比规则本身要新：`execute()` / `update()` 是 2026-10-25 才开始传 `opDims` 的。接通的代价是 **27 处测试 fixture 迁移**（写在测试脚本里的裸角度改成 `* DEGREE`）、**0 个 `.fai.js` 迁移** —— 2026-10-21 估的那个 703 全部是 `length` 槽位上的裸数字，而规则收窄到只管角度之后，那种写法一直是合法的。
+
+### 15.5 角度单位严格模式
+
+```ts ignore-check
+setUnitStrictness(mode: 'warn' | 'error'): void
+getUnitStrictness(): UnitStrictness
+```
+
+默认地，裸弧度数（命中 `isRadianByValue` 启发式）被猜为弧度并告警——静态路径报 `E_RADIAN_INFERRED`（经 `dimWarnings` 进 `ExecutionResult.infos`），运行时路径经 `angleSlotToRadians` → `reportRuntimeNotice` 进 `ExecutionResult.infos`。将严格模式设为 `'error'` 后，运行时猜测升级为抛出 `E_DIM_BARE_NUMBER` 错误，经 `ExecutionResult.failedAt` 回报。面向库作者与 CI 管道，用于强制显式量纲标注（`* RADIAN` / `* DEGREE`）并拒绝任何启发式猜测。默认 `'warn'` 保持兼容。
 
 ## 16. `@faicad/cam` — CAM 声明库契约（2026-11-02）
 
@@ -909,3 +921,58 @@ let finish = cam.surfacing({ target: 'part0', faces: 'all', stepover: 1, rasterD
 所有目标最终解析为一个截断面，刀具在布尔运算前按半空间盒截断，不会隐式交换保留侧。`next` 是近似语义：BREP 内核无线-面求交，因此按面中心在加工方向上的投影并配合法向夹角筛选最近面，不保证与曲面精确相交。
 
 仅 BREP——mesh 执行链已冻结（2026-11-07）。在纯 mesh 体上调用 `upTo` 显式报错，不产生半截几何。目标与加工方向平行、目标不可达、选择器命中多面、extent 目标缺支持体，分别抛 `E_UP_TO_PARALLEL`、`E_UP_TO_NO_INTERSECTION`、面选择器错误、`E_UP_TO_NO_BASE`。
+
+## 18. 测量快照（全量测量模式）
+
+### 18.1 动机
+
+执行结果通常只携带终端形状（存活的 DAG 叶子）；被消费的形状已不可见。当中间形状被下游操作消费（如 `a = box(); b = a.cut(c)`——`a` 被消费）后，无法再查看它的体积、包围盒或面数。测量快照通过在**每条语句产生 shape 的瞬间**采集几何测量值来解决这个问题——此时消费还未释放句柄。
+
+### 18.2 类型
+
+```ts ignore-check
+export type MeasureSpec = 'volume' | 'centerOfMass' | 'bbox' | 'area' | 'counts' | 'all'
+
+export type MeasureMode = 'off' | 'named' | 'all'
+
+export interface ShapeMeasurement {
+  name: string                                    // script variable name (PartName)
+  producerLine?: number                           // line number of the producing statement
+  engine: 'occt' | 'manifold' | 'none'            // geometry engine source
+  values: Partial<{
+    volume: number
+    centerOfMass: [number, number, number]
+    bbox: { min: [number, number, number]; max: [number, number, number] }
+    area: number
+    faces: number
+    edges: number
+    vertices: number
+  }>
+  consumedAt?: number                             // line number where consumed; undefined = still a terminal
+}
+```
+
+### 18.3 API
+
+```ts ignore-check
+// runtime-state.ts (exported from @faicad/faijs)
+setMeasureMode(mode: MeasureMode, specs?: MeasureSpec[]): void
+getMeasureMode(): MeasureMode
+
+// node-host/execute-script.ts
+executeScript(code, { measure: true })                           // all shapes, all specs
+executeScript(code, { measure: { spec: ['volume', 'bbox'] } })   // subset
+executeScript(code, { measure: { includeConsumed: false } })     // live terminals only
+```
+
+- `'off'`（默认）：不测量；`ExecutionResult.measurements` 为 `undefined`。零开销。
+- `'all'`：每条成功语句后快照所有产生的 shape。`afterStatement` 钩子调用 `measureShape`（best-effort：BREP 内核查询 volume/COM/area/counts；mesh 层算 bbox；失败降级为缺项，永不抛异常）。收尾时从 `ConsumeTracker.getConsumedLine(name)` 回填 `consumedAt`。
+- `'named'`：预留给未来的逐变量 opt-in（当前对脚本面等价于 `'off'`）。
+
+`executeScript({ measure: { includeConsumed: false } })` 过滤结果只保留仍是终端的 shape（`consumedAt === undefined`），提供「仅存活」视图。
+
+### 18.4 约束
+
+- 测量采集是 **best-effort**：读取内核值失败则该字段为 `undefined`；永不产生 `failedAt`。
+- 快照在语句完成时进行——shape 的 mesh 与 BREP 句柄此刻均存活。无生命周期变更（不额外保留句柄，不改变现有消费/释放规则）。
+- 多次 `executeScript` 调用之间不泄漏测量数据：测量模式开启时每次执行开始清空 buffer，`executeScript` 每次运行后调用 `setMeasureMode('off')`。

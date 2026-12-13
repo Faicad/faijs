@@ -50,6 +50,9 @@ const SAFETY_CAP =
 
 // 锐边角度阈值（度）— 法线夹角超过此值的顶点在索引化时分裂
 const SHARP_ANGLE_DEG = 30
+// Internal radians context: knurl subdivision angles are already in radians
+// (knurl's paramDims handles script-face angle slots at the op entry point).
+// Do not apply angleSlotToRadians.
 const SHARP_COS = Math.cos(SHARP_ANGLE_DEG * Math.PI / 180)
 
 // ── 可增长类型化顶点存储 ──

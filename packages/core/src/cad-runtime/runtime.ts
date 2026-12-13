@@ -62,6 +62,8 @@ import {
   configureTessellationTiming, getTessellationTiming, setNativeLifetime, type TessellationTiming,
   setChainPreference,
   takeRuntimeNotices,
+  getMeasureMode, clearMeasurementBuffer, takeMeasurements, pushMeasurement,
+  type ShapeMeasurement,
 } from '../runtime-state'
 import { coarseLinearDeflectionFor } from '../brep/effective-deflection'
 import { NativeLifetime, releaseKernelHandle, type NativeLifetimeMode } from '../brep/native-lifetime'
@@ -81,6 +83,7 @@ import { SCRIPT_UNIT_CONSTANTS } from '../units'
 export { computeContentKey } from './content-key'
 export { stableFingerprint } from './content-key'
 import { isCompoundLike, brepOf, getSlot, ensureSlot, hasMeshSolid, type CompoundShape } from '../shape'
+import { getBrepApi } from '../brep/handle-bridge'
 import type { AssemblyBehavior, AssemblyDecl } from '../extra/ops/compound'
 import type { PartNaming } from '../topology/naming/types'
 import type { PmiItem } from '../api/pmi/types'
@@ -295,6 +298,13 @@ export interface ExecutionResult {
    * 可选字段会让新增构造点漏填而无人察觉（见 execution-stats.ts 文件头）。
    */
   execution: ExecutionStats
+  /**
+   * 全量测量结果（方案 2026-12-13 §3.4）：当 `setMeasureMode('all')` 或
+   * `executeScript({ measure: true })` 开启时出现，包含**所有产生过的 shape 变量**
+   * 的测量快照（不论是否已被消费），按 `consumedAt` 字段区分「已消费/未消费」。
+   * 默认 `off` 时此字段不出现（兼容现有消费者）。
+   */
+  measurements?: ShapeMeasurement[]
 }
 
 /**
@@ -1191,6 +1201,120 @@ export class CadRuntime {
   }
 
   /**
+   * 全量测量钩子（方案 2026-12-13 §3.4）：包装 scopeHooks 的 afterStatement，
+   * 在每条成功语句执行后采集产出的 shape 测量快照。仅当 `measureMode !== 'off'` 时生效。
+   *
+   * 采集逻辑：读取 DirectExecutor 的 ctx 中该语句写入的变量，对 shape 变量调用
+   * 内核测量 API（volume/COM/bbox/area/counts），结果 push 到 measurementBuffer。
+   * 采集失败降级为缺项，不阻断执行（best-effort）。
+   */
+  private wireMeasureHook(
+    hooks: { beforeStatement?: (stmtId: string, lineNo: number) => void; afterStatement?: (stmtId: string, lineNo: number) => void },
+    meta: UiMetadata,
+  ): { beforeStatement?: (stmtId: string, lineNo: number) => void; afterStatement?: (stmtId: string, lineNo: number) => void } {
+    if (getMeasureMode() === 'off') return hooks
+    const de = this.directExecutor
+    const userAfter = hooks.afterStatement
+    return {
+      ...(hooks.beforeStatement ? { beforeStatement: hooks.beforeStatement } : {}),
+      afterStatement: async (stmtId: string, lineNo: number) => {
+        // 先调原有钩子（scope pop + user hook）
+        await userAfter?.(stmtId, lineNo)
+        // 采集测量快照：找到该语句的 writes，对 shape 变量做测量
+        try {
+          const stmt = meta.lines.find((l) => l.line === lineNo)
+          const writes = stmt?.outputs ?? []
+          for (const w of writes) {
+            const v = de.getCtxVar(w)
+            if (!v || typeof v !== 'object') continue
+            // 只测 shape（有 positions/indices 结构）或 compound
+            const isShape = 'positions' in (v as Record<string, unknown>) || 'indices' in (v as Record<string, unknown>)
+            if (!isShape) continue
+            const m = this.measureShape(w, lineNo, v as Shape)
+            if (m) pushMeasurement(m)
+          }
+        } catch {
+          // best-effort: 采集失败不阻断执行
+        }
+      },
+    }
+  }
+
+  /**
+   * 对单个 shape 做测量快照（best-effort：拿不到的项留 undefined）。
+   */
+  private measureShape(name: string, producerLine: number, shape: Shape): ShapeMeasurement | undefined {
+    // 只在有 mesh 数据时才测量
+    const positions = shape.positions
+    const indices = shape.indices
+    if (!(positions instanceof Float32Array) || !(indices instanceof Uint32Array)) return undefined
+
+    // 包围盒从 positions 直接算
+    let minX = Infinity, minY = Infinity, minZ = Infinity
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
+    for (let i = 0; i < positions.length; i += 3) {
+      const x = positions[i]!, y = positions[i + 1]!, z = positions[i + 2]!
+      if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z
+      if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z
+    }
+    const bbox = (Number.isFinite(minX) && Number.isFinite(maxX))
+      ? { min: [minX, minY, minZ] as [number, number, number], max: [maxX, maxY, maxZ] as [number, number, number] }
+      : undefined
+
+    // 尝试从 BREP 内核获取更精确的测量值
+    let volume: number | undefined
+    let centerOfMass: [number, number, number] | undefined
+    let area: number | undefined
+    let faces: number | undefined
+    let edges: number | undefined
+    let vertices: number | undefined
+    let engine: 'occt' | 'manifold' | 'none' = 'manifold'
+
+    try {
+      const solid = brepOf(shape) as BrepHandle | undefined
+      if (solid !== undefined && solid !== null) {
+        engine = 'occt'
+        const kernel = getBrepApi()
+        try { volume = kernel.getVolume(solid) } catch { /* best-effort */ }
+        try { const com = kernel.getCenterOfMass(solid); centerOfMass = [com.x, com.y, com.z] } catch { /* best-effort */ }
+        try { area = kernel.getSurfaceArea(solid) } catch { /* best-effort */ }
+        try {
+          const sub = kernel.getSubShapes(solid, 'face')
+          faces = sub.length
+        } catch { /* best-effort */ }
+        try {
+          const sub = kernel.getSubShapes(solid, 'edge')
+          edges = sub.length
+        } catch { /* best-effort */ }
+        try {
+          const sub = kernel.getSubShapes(solid, 'vertex')
+          vertices = sub.length
+        } catch { /* best-effort */ }
+      }
+    } catch { /* best-effort: 内核不可用时只给 mesh 层的 bbox */ }
+
+    // 从 mesh 估算面数（每个三角形算一个面，简化版）
+    if (faces === undefined && indices) {
+      faces = Math.floor(indices.length / 3)
+    }
+
+    return {
+      name,
+      producerLine,
+      engine,
+      values: {
+        ...(volume !== undefined ? { volume } : {}),
+        ...(centerOfMass !== undefined ? { centerOfMass } : {}),
+        ...(bbox ? { bbox } : {}),
+        ...(area !== undefined ? { area } : {}),
+        ...(faces !== undefined ? { faces } : {}),
+        ...(edges !== undefined ? { edges } : {}),
+        ...(vertices !== undefined ? { vertices } : {}),
+      },
+    }
+  }
+
+  /**
    * 语言级消费规则入参（§9）：把 activeMeta 的语句摘要 + keep 视图交给
    * DirectExecutor，逐单元做 R-B 检查 / R-A 登记。
    *
@@ -1422,16 +1546,19 @@ export class CadRuntime {
     if (!('seed' in moduleLoad)) return moduleLoad
     await this.ensureBrepChain()
     const scopeHooks = this.wireScopeHooks(opts)
+    const measureHooks = this.wireMeasureHook(scopeHooks, meta)
     const consumeRule = this.consumeRuleOpts(meta)
     // 2026-12-04：角度槽里写成 `Math.PI` 的实参按弧度解释——静态判据在 meta 里登记了
     // 改写区间，发射前包成 `(…) * RADIAN`（行号不变，两后端同源）。
     const execCode = applyRadianWraps(code, meta.radianWraps)
+    // 测量模式：执行前清空收集区
+    if (getMeasureMode() !== 'off') clearMeasurementBuffer()
     const outcome = await de.execute(execCode, {
       imports: moduleLoad.seed,
       params: opts?.params,
       ...(opts?.startIndex !== undefined ? { startLine: opts.startIndex } : {}),
-      ...(scopeHooks.beforeStatement ? { beforeStatement: scopeHooks.beforeStatement } : {}),
-      ...(scopeHooks.afterStatement ? { afterStatement: scopeHooks.afterStatement } : {}),
+      ...(measureHooks.beforeStatement ? { beforeStatement: measureHooks.beforeStatement } : {}),
+      ...(measureHooks.afterStatement ? { afterStatement: measureHooks.afterStatement } : {}),
       ...(opts?.executionTimeoutMs !== undefined ? { executionTimeoutMs: opts.executionTimeoutMs } : {}),
       ...(consumeRule ? { consumeRule } : {}),
     })
@@ -1965,6 +2092,15 @@ export class CadRuntime {
         pmiEntries.push({ part: partName, items: pmi.items })
       }
     }
+    // 测量快照合并（方案 2026-12-13 §3.4）：从 measurementBuffer 取出执行期采集的
+    // 快照，从 ConsumeTracker 回填 consumedAt 行号。仅当 measureMode !== 'off' 时有数据。
+    const rawMeasurements = takeMeasurements()
+    const measurements = rawMeasurements.length > 0
+      ? rawMeasurements.map((m) => {
+          const consumedAt = de.getConsumedLine(m.name)
+          return consumedAt !== undefined ? { ...m, consumedAt } : m
+        })
+      : undefined
     return {
       outputs,
       brepChain: this.brepChain!,
@@ -1983,6 +2119,7 @@ export class CadRuntime {
       pmi: pmiEntries.length > 0 ? pmiEntries : undefined,
       changed: deChanged ? deChanged.map(asPartName) : undefined,
       activeValues: activeValues.size > 0 ? activeValues : undefined,
+      measurements,
       execution,
     }
   }

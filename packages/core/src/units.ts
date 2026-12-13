@@ -509,3 +509,107 @@ export function isLength(v: ValueWithUnits): boolean {
 export function isAngle(v: ValueWithUnits): boolean {
   return unitEquals(v.spec, ANGLE)
 }
+
+// ── Angle-slot heuristic: bare number → radians or degrees ─────────────────
+// The single source of truth for "guess radians vs read degrees" on a bare
+// number in an angle slot. Migrated here from lang/metadata-extractor.ts so
+// that **every** angle→radian boundary (static metadata extraction *and*
+// runtime op entry) uses the same judgment. The angle base unit is DEGREE,
+// so `fromBase(v, 'radian', 'angle')` converts degrees→radians.
+//
+// Angle slots: explicit units always win (`90 * DEGREE`, `1.5708 * RADIAN`).
+// Bare numbers default to degrees (the base unit). But a bare number that
+// "looks like" a radian value (an irrational-decimal signature) is guessed
+// as radians — because the common radian angles (π/2≈1.5708, π/4≈0.785398…)
+// are infinite non-repeating decimals, while human-written degrees rarely
+// exceed 2 decimal places. This is a **heuristic** — hits must produce a
+// warning/notice.
+
+/** Strictness mode for the angle-slot heuristic. */
+export type UnitStrictness = 'warn' | 'error'
+
+let unitStrictness: UnitStrictness = 'warn'
+
+/**
+ * Set the strictness for bare-number angle-slot handling.
+ * - `'warn'` (default): guess + report a notice/warning.
+ * - `'error'`: guess is replaced by a thrown error (E_DIM_BARE_NUMBER).
+ * @param mode - the strictness mode.
+ */
+export function setUnitStrictness(mode: UnitStrictness): void {
+  unitStrictness = mode
+}
+
+/**
+ * Get the current strictness for bare-number angle-slot handling.
+ * @returns the current mode (`'warn'` or `'error'`).
+ */
+export function getUnitStrictness(): UnitStrictness {
+  return unitStrictness
+}
+
+/**
+ * Static heuristic: does this bare numeric value look like radians?
+ *
+ * Judgment: `0 < |x| < 2π` **and** the 3rd decimal place onward has a non-zero
+ * digit.
+ *
+ * - `1.571` / `1.5708` / `1.570796` / `0.785398` / `-1.5708` → `true`
+ * - `1.5` / `2` / `1.57` (at most 2 decimal places) → `false`
+ * - `|x| ≥ 2π` (e.g. `4π ≈ 12.566`) → `false` (multi-turn needs explicit `* RADIAN`)
+ * - `0` → `false` (degree and radian are the same; the 0-exception is handled upstream)
+ *
+ * This is the **unique** heuristic — both the static metadata layer and the
+ * runtime op-entry layer call this function.
+ *
+ * @param n - the bare number to test.
+ * @returns `true` when the value is guessed to be radians.
+ */
+export function isRadianByValue(n: number): boolean {
+  const a = Math.abs(n)
+  if (!(a > 0) || a >= 2 * Math.PI) return false
+  // 3rd decimal place non-zero (1.571 → 1571 % 10 = 1)
+  if (Math.round(a * 1e3) % 10 !== 0) return true
+  // 4th–6th decimal places non-zero (1.5708 → 1570800 % 1000 = 800)
+  return Math.round(a * 1e6) % 1000 !== 0
+}
+
+/**
+ * Convert an angle-slot bare number into the internal radians value.
+ *
+ * This is the **sole** angle→radian conversion entry point for runtime op
+ * boundaries. It applies the `isRadianByValue` heuristic: if the number looks
+ * like radians, it is returned as-is; otherwise it is converted from degrees
+ * (the angle base unit) to radians via `fromBase`.
+ *
+ * - Explicit units (`90 * DEGREE`, `1.5708 * RADIAN`) are already resolved to
+ *   base-unit (degree) numbers by the time they reach here — the heuristic
+ *   only fires on the **resolved numeric value**, so `1.5708 * RADIAN` (which
+ *   evaluates to `1.5708 * 180/π ≈ 90`) is correctly treated as degrees.
+ * - Bare numbers that look like radians (e.g. `1.5708`) are returned as-is
+ *   and `onGuess` is invoked.
+ * - Bare numbers that look like degrees (e.g. `30`) are converted via `fromBase`.
+ *
+ * @param v - the script-face angle value (already in base=degree; host direct
+ *   calls also follow this convention).
+ * @param onGuess - optional callback fired when the heuristic guesses radians
+ *   (for reporting a notice/warning). In `'error'` strictness, this is **not**
+ *   called — instead an `Error` with code `E_DIM_BARE_NUMBER` is thrown.
+ * @returns the angle in radians.
+ */
+export function angleSlotToRadians(v: number, onGuess?: (raw: number) => void): number {
+  if (isRadianByValue(v)) {
+    if (unitStrictness === 'error') {
+      const err = new Error(
+        `[faijs] bare number ${v} in an angle slot looks like RADIANS ` +
+        `by numeric heuristic; strict mode requires explicit units ` +
+        `(write \`${v} * RADIAN\` or \`${v} * DEGREE\`)`,
+      )
+      ;(err as Error & { code: string }).code = 'E_DIM_BARE_NUMBER'
+      throw err
+    }
+    onGuess?.(v)
+    return v // already radians
+  }
+  return fromBase(v, 'radian', 'angle') // degrees → radians
+}

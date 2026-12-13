@@ -470,3 +470,28 @@ Already wrote a brepjs library? Porting is mostly mechanical — faijs shares th
 5. **Add `fn.outputs` / `solidOf` where needed** (§2.6 / §2.7).
 
 A returned handle keeps borrowed-view semantics (not owned, not disposed) until the engine adopts it, so ownership transfer on return is the whole contract — the borrowed-view notion is self-contained in brepjs's own conventions. For engine-boundary questions, Layer 1 (§2.3 return classification, §2.6 `outputs`, §2.7 `solidOf`, §2.8 hard constraints) is authoritative.
+
+---
+
+## 7. Unit and measurement utilities
+
+### 7.1 Angle slot conversion
+
+Library authors who expose angle-bearing parameters should convert at the op entry using the shared `angleSlotToRadians` (`packages/core/src/units.ts`, exported from `@faicad/faijs/units`):
+
+```ts
+import { angleSlotToRadians } from '@faicad/faijs/units'
+
+// inside the op body:
+const angleRad = angleSlotToRadians(params.angle, (raw) => {
+  reportRuntimeNotice(`[mylib] bare number ${raw} in angle slot "angle" interpreted as RADIANS`)
+})
+```
+
+This ensures the library's runtime behavior matches the static heuristic (`isRadianByValue`): a bare radian-like number arriving via a variable or a host direct-call is treated identically to a statically folded literal. See `docs/api-contract.md` §15.3–§15.5 for the full contract.
+
+### 7.2 Measurement mode
+
+Library authors do not need to interact with the measurement system directly — the runtime's `afterStatement` hook handles snapshot collection. However, libraries that wish to expose custom measurement values (e.g. mass, moment of inertia) can use `reportRuntimeNotice` to surface diagnostics that merge into `ExecutionResult.infos`.
+
+The `setMeasureMode` / `getMeasureMode` API and the `ShapeMeasurement` / `MeasureMode` / `MeasureSpec` types are exported from `@faicad/faijs` for host-side use (CI pipelines, auditing tools). See `docs/api-contract.md` §18 for the full contract.

@@ -248,6 +248,15 @@ export interface FaijsRuntimeState {
    * 随 CLI 报告统一输出）。可选字段：跨 bundle 共享 state 时旧构建可能没有该字段。
    */
   runtimeNotices?: string[]
+  /**
+   * 测量模式（方案 2026-12-13 §3.4）：'off'（默认）不测量；'named' 只测主动测量的；
+   * 'all' 全量测量每个产生的 shape。采集在语句收尾（DirectExecutor afterStatement）做。
+   */
+  measureMode?: MeasureMode
+  /**
+   * 测量项规格列表（配合 measureMode）；undefined = 全测（'all' 的默认）。
+   */
+  measureSpecs?: MeasureSpec[]
 }
 
 // ── 函数 BREP 域（控制流放松方案 §5.6 / D13） ──
@@ -556,6 +565,106 @@ export function takeRuntimeNotices(): string[] {
   const st = getRuntimeState()
   const out = st.runtimeNotices ?? []
   st.runtimeNotices = []
+  return out
+}
+
+// ── 全量测量开关（方案 2026-12-13 §3） ──
+
+/**
+ * 测量项规格：决定 `ShapeMeasurement.values` 中填充哪些可测量值。
+ * - `'volume'` — 体积（solid）
+ * - `'centerOfMass'` — 质心 [x, y, z]
+ * - `'bbox'` — 包围盒 { min, max }
+ * - `'area'` — 表面积
+ * - `'counts'` — 面/边/顶点计数
+ * - `'all'` — 全部（默认）
+ */
+export type MeasureSpec = 'volume' | 'centerOfMass' | 'bbox' | 'area' | 'counts' | 'all'
+
+/**
+ * 测量模式：
+ * - `'off'`（默认）— 不测量，`ExecutionResult.measurements` 不出现。
+ * - `'named'` — 只测脚本显式主动测量的（配合 `cad.measureVolume` 等）。
+ * - `'all'` — 全部产生过的 shape（不论是否已被消费），按「已消费/未消费」分组。
+ */
+export type MeasureMode = 'off' | 'named' | 'all'
+
+/**
+ * 单个 shape 的测量结果快照。
+ */
+export interface ShapeMeasurement {
+  /** 脚本变量名（PartName） */
+  name: string
+  /** 产生语句行号 */
+  producerLine?: number
+  /** 引擎来源 */
+  engine: 'occt' | 'manifold' | 'none'
+  /** 可测量值（按 MeasureSpec 填充；未测的项为 undefined） */
+  values: Partial<{
+    volume: number
+    centerOfMass: [number, number, number]
+    bbox: { min: [number, number, number]; max: [number, number, number] }
+    area: number
+    faces: number
+    edges: number
+    vertices: number
+  }>
+  /** 结束时合并：消费行；undefined = 未被消费（仍是终端） */
+  consumedAt?: number
+}
+
+/** 当前执行轮次的测量快照收集区（执行前清空，收尾时读出）。 */
+let measurementBuffer: ShapeMeasurement[] = []
+
+/**
+ * 设置测量模式。
+ * @param mode - 测量模式（'off' | 'named' | 'all'）。
+ * @param specs - 测量项规格列表（仅 'all'/'named' 时生效；undefined = 全测）。
+ */
+export function setMeasureMode(mode: MeasureMode, specs?: MeasureSpec[]): void {
+  const st = getRuntimeState()
+  st.measureMode = mode
+  st.measureSpecs = specs
+}
+
+/**
+ * 获取当前测量模式。
+ * @returns 当前模式（未设置为 'off'）。
+ */
+export function getMeasureMode(): MeasureMode {
+  return getRuntimeState().measureMode ?? 'off'
+}
+
+/**
+ * 获取当前测量项规格列表。
+ * @returns 规格列表（未设置为 undefined = 全测）。
+ */
+export function getMeasureSpecs(): MeasureSpec[] | undefined {
+  return getRuntimeState().measureSpecs
+}
+
+/**
+ * 执行开始前清空测量缓冲区（由 runtime.execute 调用）。
+ */
+export function clearMeasurementBuffer(): void {
+  measurementBuffer = []
+}
+
+/**
+ * 记录一条测量快照（由 DirectExecutor afterStatement 钩子调用）。
+ * @param m - 测量结果。
+ */
+export function pushMeasurement(m: ShapeMeasurement): void {
+  measurementBuffer.push(m)
+}
+
+/**
+ * 取出并清空测量缓冲区（由 runtime 收尾调用）。
+ * @returns 本次执行收集到的全部测量快照。
+ */
+export function takeMeasurements(): ShapeMeasurement[] {
+  const out = measurementBuffer
+  measurementBuffer = []
   return out
 }
 
