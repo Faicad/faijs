@@ -75,20 +75,22 @@ describe('weapp entry export surface (shared face computed + weapp-specific lite
   })
 })
 
-describe('STEP 文本层与测量名册落在共享面（P2，2026-12-13）', async () => {
+describe('STEP 文本层与测量口径落在共享面（P2，2026-12-13）', async () => {
   const envAgnostic = await import('../src/env-agnostic')
   const weapp = await import('../src/weapp')
 
-  it('共享面有文本解析与名册，但没有 compareStepBuffers（需 OCCT）', () => {
-    for (const name of ['parseStepText', 'parseStepBuffer', 'describeStepForAi', 'extractStepGeometry', 'readStepUnits', 'measureTerminals', 'formatMeasurementRoster']) {
+  it('共享面有文本解析与测量模式，但没有 compareStepBuffers / 名册（都依赖内核）', () => {
+    for (const name of ['parseStepText', 'parseStepBuffer', 'describeStepForAi', 'extractStepGeometry', 'readStepUnits', 'setMeasureMode', 'getMeasureMode']) {
       expect(typeof (envAgnostic as Record<string, unknown>)[name], `${name} 应进共享面`).toBe('function')
     }
+    // 名册问内核、比较要 OCCT——两者都不能随共享面进小程序包（设计 §6.3 / §7.3）。
     expect('compareStepBuffers' in envAgnostic).toBe(false)
+    expect('measureTerminals' in envAgnostic).toBe(false)
   })
 
-  it('小程序入口拿到同一份文本解析与名册（无 OCCT 也能读 STEP 文本）', () => {
+  it('小程序入口拿到同一份文本解析，且不导出 compareStepBuffers', () => {
     expect(weapp.parseStepText).toBe(envAgnostic.parseStepText)
-    expect(weapp.measureTerminals).toBe(envAgnostic.measureTerminals)
+    expect(weapp.getMeasureMode).toBe(envAgnostic.getMeasureMode)
     expect('compareStepBuffers' in weapp).toBe(false)
   })
 })

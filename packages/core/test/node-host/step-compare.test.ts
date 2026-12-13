@@ -40,10 +40,17 @@ describe('compareStepFiles: core node-host 实现', () => {
     expect(r.booleanDiff.match).toBe(true)
   })
 
-  it('不同几何 → 非 equivalent（默认严格拓扑）', async () => {
+  it('不同几何 → 非 equivalent（默认非严格拓扑）', async () => {
     const r = await compareStepFiles(BOX_BOSS, CUBE5)
     expect(r.equivalent).toBe(false)
     expect(r.volume.match).toBe(false)
+  })
+
+  it('strictTopology 缺省 = 非严格，与显式 false 逐字段一致（与 CLI 默认对齐）', async () => {
+    const implicit = await compareStepFiles(BOX_BOSS, CUBE5)
+    const explicit = await compareStepFiles(BOX_BOSS, CUBE5, { strictTopology: false })
+    expect(implicit).toEqual(explicit)
+    expect(typeof implicit.topology.match).toBe('boolean')
   })
 
   it('非严格拓扑仍按 solid 数判拓扑，但几何不同依旧非 equivalent', async () => {

@@ -136,7 +136,9 @@ export type {
   StepValue, StepEntity, StepDiagnostic, StepHeader, P21ParseOptions, P21ParseResult,
 } from './step/p21-parser'
 
-// ── 测量名册（K 层：经 BrepEngineApi 问内核，但无平台 API）──
-// 浏览器与小程序的工具层共用同一份口径；宿主只负责提供 terminals / outputs / brepSolids。
-export { measureTerminals, formatMeasurementRoster } from './measurement/measure-roster'
-export type { PartMeasurement, MeasurementSource } from './measurement/measure-roster'
+// ── 测量（跨宿主口径，设计 2026-12-13 §6.3）──
+// 只有“测量模式 + 结果类型”进共享面：宿主（浏览器/小程序 worker）在执行前
+// `setMeasureMode('all')`，执行后读 `ShapeMeasurement`。名册 `measureTerminals`
+// 要问内核（BrepEngineApi），只从 index.ts 与 /node 导出，不进这里。
+export { setMeasureMode, getMeasureMode } from './runtime-state'
+export type { MeasureMode, MeasureSpec, ShapeMeasurement } from './runtime-state'

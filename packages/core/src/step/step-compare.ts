@@ -34,7 +34,15 @@ export interface CompareOptions {
   volumeRelativeTolerance?: number
   /** Absolute tolerance for boolean difference volume (mm³). Default 1e-3. */
   booleanVolumeTolerance?: number
-  /** Whether to require topology counts to match exactly. Default true. */
+  /**
+   * Whether to require topology counts to match exactly. Default false.
+   *
+   * Default is NON-strict, aligned with `faijs-cli compare` (2026-12-13 review):
+   * a rebuilt file legitimately splits faces differently, so whether two parts
+   * are the same is decided by boolean difference / volume / center of mass /
+   * bbox, not face splitting. Pass `true` (CLI: `--strict-topology`) when the
+   * caller really needs identical face/edge/vertex/solid counts.
+   */
   strictTopology?: boolean
   /**
    * P7/D3: pose comparison mode. Default 'bitwise' (exact placement match).
@@ -164,7 +172,7 @@ const DEFAULT_OPTIONS: Required<Pick<CompareOptions, 'linearTolerance' | 'volume
   linearTolerance: 1e-4,
   volumeRelativeTolerance: 1e-4,
   booleanVolumeTolerance: 1e-3,
-  strictTopology: true,
+  strictTopology: false,
 }
 
 /**
