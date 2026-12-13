@@ -2,14 +2,15 @@
  * STEP 元数据解析器 — 从 STEP (P21) 文本头部与 PRODUCT 层提取
  * FileMeta（文件级）与 ShapeMeta（零件级描述字/料号）。
  *
- * 与 stepColorParser 同一原则：纯文本扫描，不依赖 OCCT 内核（XCAF label 层
- * 是否暴露 description/属性不确定，见设计文档 2026-10-05-meta §6.3 风险 2）。
+ * 实体扫描复用 `./p21-parser`（P21 设计 2026-12-13 §10 P1）。旧实现用正则
+ * 逐行找 `PRODUCT(` 并在**第一个 `)`** 处截断，字符串含括号/分号、参数列表
+ * 嵌套时都会取错；现在只认解析后的实体。
  *
  * 读取面映射（§3.3）：
  * - HEADER FILE_NAME(name,time_stamp,author,organization,preprocessor,originator)
  *   → title / creationDate / author / organization / application / designer。
- * - HEADER FILE_DESCRIPTION(...) → description（逗号拼接，去首尾引号）。
- * - DATA PRODUCT(name,description,frame)（第一个、leaf 使用的）→ 零件 description。
+ * - HEADER FILE_DESCRIPTION(...) → description（逗号拼接）。
+ * - DATA PRODUCT(name,description,frame)（第一个）→ 零件 description。
  *   name 已由 OCCT label 提供（不在本解析器处理）。
  * - PRODUCT → PRODUCT_DEFINITION_FORMATION/WITH_SPECIFIED_SOURCE-关联的料号通道：
  *   PART_NUMBER_PROPERTY/IDENTIFICATION 命名在 §3.3 表里列出的 PART 层通道（P4
@@ -18,6 +19,8 @@
  *
  * 所有扫描都容错：找不到就不给对应字段，绝不让解析器抛（信息性收益）。
  */
+
+import { parseP21, type StepValue } from './p21-parser'
 
 /** Header 级人物贡献字段（FILE_NAME 组内的三四五参数）。 */
 export interface StepFileMeta {
@@ -40,115 +43,57 @@ export interface StepPartMeta {
   metadata?: Record<string, string>
 }
 
-/** 剥离一层引号（STEP 字符串形如 `'abc'`），出双引号化转义；去末尾换行。 */
-function unquote(s: string): string {
-  const t = s.trim()
-  if (t.startsWith("'") && t.endsWith("'")) return t.slice(1, -1)
-  return t
-}
-
-/** 任一 `HEADER`/`DATA` 段中的实体文本（多行），从 header 段中取整行。 */
-function headerLines(text: string): string {
-  const m = /HEADER;\n([\s\S]*?)\nENDSEC;/.exec(text)
-  return m ? m[1] : ''
-}
-
-/** `TYPE(...)` 实体块捕获：从开括号起做括号配平扫描到闭合（容错 LIST/嵌套）。 */
-function entityBlock(text: string, type: string): string | undefined {
-  const re = new RegExp(`${type}\\s*\\(`, 'g')
-  let m: RegExpExecArray | null
-  while ((m = re.exec(text)) !== null) {
-    let depth = 0
-    let inQuote = false
-    let i = m.index + m[0].length - 1 // 停在开括号
-    for (; i < text.length; i++) {
-      const c = text[i]
-      if (c === "'") inQuote = !inQuote
-      if (inQuote) continue
-      if (c === '(') depth++
-      else if (c === ')') {
-        depth--
-        if (depth === 0) return text.slice(m.index, i + 1)
-      }
-    }
+/**
+ * 把参数树压成可展示的文本：字符串原样、枚举去掉 `.`、列表按逗号拼接。
+ *
+ * @param value - 任一 P21 参数值
+ * @returns 文本；结构不明（引用等）时返回 undefined
+ */
+function valueText(value: StepValue | undefined): string | undefined {
+  if (!value) return undefined
+  if (value.kind === 'string') return value.value
+  if (value.kind === 'enum') return value.value
+  if (value.kind === 'number') return String(value.value)
+  if (value.kind === 'list') {
+    const parts = value.items.map(valueText).filter((v): v is string => v !== undefined && v !== '')
+    return parts.length > 0 ? parts.join(', ') : undefined
   }
   return undefined
 }
 
-/** 逗号分隔的顶层简单参数（忽略嵌套括号内容仍按逗号简单切——够用即可）。 */
-function splitTopLevel(body: string): string[] {
-  // 剥离外层括号后，按未被引号包裹的逗号切分（不处理嵌套括号——STEP 伙伴级
-  // FILE_NAME/FILE_DESCRIPTION 参数都是简单标量/字符串，不涉及深层嵌套）。
-  const s = body.slice(body.indexOf('(') + 1, body.lastIndexOf(')'))
-  const parts: string[] = []
-  let cur = ''
-  let inQuote = false
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i]
-    if (c === "'") inQuote = !inQuote
-    if (c === ',' && !inQuote) {
-      parts.push(cur)
-      cur = ''
-    } else {
-      cur += c
-    }
-  }
-  parts.push(cur)
-  return parts.map((p) => p.trim())
-}
-
 /**
- * Header 段整块（FILE_NAME / FILE_DESCRIPTION）→ `StepFileMeta`。
+ * Header 段（FILE_NAME / FILE_DESCRIPTION）→ `StepFileMeta`。
  *
  * @param text STEP 全文（ISO-10303-21）。
- * @returns 解析出的文件级元数据；无 header 时返回空对象。
+ * @returns 解析出的文件级元数据；无 header 或无法解析时返回空对象。
  */
 export function parseStepHeaderMeta(text: string): StepFileMeta {
   const meta: StepFileMeta = {}
-  const header = headerLines(text)
-  if (!header) return meta
-
-  const fileBlock = entityBlock(header, 'FILE_NAME')
-  if (fileBlock) {
-    const parts = splitTopLevel(fileBlock)
-    // FILE_NAME(name, time_stamp, author(list), organization(list), preprocessor, originator)
-    // 引号数组形如 `('x')`，去首尾括号后 unquote；author/organization 可能为列表。
-    const inline = (p: string): string | undefined => {
-      if (!p) return undefined
-      const v = unquote(p.replace(/^\(|\)$/g, ''))
-      return v === '' ? undefined : v
-    }
-    const title = inline(parts[0])
-    if (title) meta.title = title
-    const cdate = inline(parts[1])
-    if (cdate) meta.creationDate = cdate
-    const author = inline(parts[2] ?? '')
-    if (author) meta.author = author
-    const org = inline(parts[3] ?? '')
-    if (org) meta.organization = org
-    // preprocessor → application（编辑器导入后端把 preprocessor 视为 APP）；
-    // originator → designer。
-    const pre = inline(parts[4] ?? '')
-    if (pre) meta.application = pre
-    const origin = inline(parts[5] ?? '')
-    if (origin) meta.designer = origin
+  let header
+  try {
+    header = parseP21(text, { strict: false }).header
+  } catch {
+    return meta
   }
 
-  const descBlock = entityBlock(header, 'FILE_DESCRIPTION')
-  if (descBlock) {
-    // FILE_DESCRIPTION(description_list, implementation_context)：描述只取第一个
-    // 顶层参数（描述串列表，`('a','b')` 形态含内层逗号）；实现上下文不算。
-    // 直接取 `FILE_DESCRIPTION((…),` 里第一层括号内的引号字符串列表。
-    const m = /FILE_DESCRIPTION\s*\(\s*\((.*?)\)\s*,\s*/.exec(descBlock)
-    if (m) {
-      const joined = m[1]
-        .split(',')
-        .map((p) => unquote(p.trim()))
-        .filter((v) => v !== '')
-      if (joined.length > 0) meta.description = joined.join(', ')
-    }
+  const fileName = header.fileName ?? {}
+  // preprocessor_version → application（编辑器导入后端把 preprocessor 视为 APP）；
+  // originating_system → designer。
+  type TextKey = Exclude<keyof StepFileMeta, 'metadata'>
+  const mapped: Array<[TextKey, string | undefined]> = [
+    ['title', fileName.name],
+    ['creationDate', fileName.time_stamp],
+    ['author', fileName.author],
+    ['organization', fileName.organization],
+    ['application', fileName.preprocessor_version],
+    ['designer', fileName.originating_system],
+  ]
+  for (const [key, value] of mapped) {
+    if (value) meta[key] = value
   }
 
+  const description = header.description?.filter((v) => v !== '') ?? []
+  if (description.length > 0) meta.description = description.join(', ')
   return meta
 }
 
@@ -161,26 +106,26 @@ export function parseStepHeaderMeta(text: string): StepFileMeta {
  */
 export function parseStepPartMeta(text: string): StepPartMeta {
   const out: StepPartMeta = {}
-  // 逐 PRODUCT 取 description（第 2 个参数）。
-  const dataRe = /PRODUCT\s*\(/g
-  let m: RegExpExecArray | null
-  while ((m = dataRe.exec(text)) !== null) {
-    const close = text.indexOf(')', m.index)
-    if (close < 0) break
-    const inner = text.slice(m.index, close + 1)
-    const descM = /,\s*'([^']*)'/.exec(inner)
-    if (descM) {
-      const d = descM[1]
-      if (d !== '') out.description = d
-      break // 只取第一个
-    }
+  let entities
+  try {
+    entities = parseP21(text, { strict: false }).entities
+  } catch {
+    return out
   }
-  // 属性笼（UDA：GENERAL_PROPERTY('name', value?) 挂在 PROPERTY_DEFINITION 上）。
+
+  for (const entity of entities.values()) {
+    if (entity.type !== 'PRODUCT') continue
+    const description = valueText(entity.params[1])
+    if (description) out.description = description
+    break // 只取第一个
+  }
+
   const props: Record<string, string> = {}
-  const gpRe = /GENERAL_PROPERTY\s*\(\s*'([^']*)'\s*,\s*([^,)]+)/g
-  let gm: RegExpExecArray | null
-  while ((gm = gpRe.exec(text)) !== null) {
-    props[gm[1]] = unquote(gm[2])
+  for (const entity of entities.values()) {
+    if (entity.type !== 'GENERAL_PROPERTY') continue
+    const name = valueText(entity.params[0])
+    const value = valueText(entity.params[1])
+    if (name && value !== undefined) props[name] = value
   }
   if (Object.keys(props).length > 0) out.metadata = props
   return out

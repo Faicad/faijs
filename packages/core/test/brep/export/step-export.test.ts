@@ -23,6 +23,7 @@ import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
 import { exportStepFromSolids } from '../../../src/brep/export/step'
 import { rewriteFileMetaHeader } from '../../../src/brep/export/export-model'
 import { parseStepHeaderMeta } from '../../../src/step/stepMetaParser'
+import { parseP21 } from '../../../src/step/p21-parser'
 
 let kernel: BrepEngineApi
 
@@ -348,6 +349,18 @@ describe('rewriteFileMetaHeader (STEP P21 FILE_NAME/FILE_DESCRIPTION)', () => {
     })
     expect(out).toContain("FILE_NAME('It''s a box',")
     expect(out).toContain("FILE_DESCRIPTION(('don''t look'),")
+  })
+
+  it('产出合法 P21：闭合括号只出现一次，严格解析器可读回', () => {
+    // 历史 bug：matchEntity 的 end 多算一位，产出 `FILE_DESCRIPTION((...),'2;1'));`，
+    // 我们自己的宽松读取器能容忍，任何严格 P21 解析器（含本仓新解析器）读不了。
+    const out = rewriteFileMetaHeader(STEP_HEADER, {
+      title: 'Gearbox v1',
+      description: 'Reduction gear assembly',
+    })
+    expect(out).toContain("FILE_DESCRIPTION(('Reduction gear assembly'),'2;1');")
+    expect(out).not.toMatch(/FILE_(?:DESCRIPTION|NAME)\([^\n]*\)\);/)
+    expect(() => parseP21(out, { strict: true })).not.toThrow()
   })
 })
 

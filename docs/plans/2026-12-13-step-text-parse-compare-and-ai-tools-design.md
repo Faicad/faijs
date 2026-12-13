@@ -240,7 +240,11 @@ export function parseStepText(text: string, options?: ParseStepTextOptions): Ste
 export function parseStepBuffer(data: ArrayBuffer | Uint8Array, options?: ParseStepTextOptions): StepTextModel
 export function describeStepForAi(text: string, options?: DescribeOptions): StepTextDescription
 export function extractStepGeometry(model: StepTextModel): StepGeometryIndex
+/** 单位词汇表；单独暴露是因为 `describeStepForAi` 与几何索引都要它。 */
+export function readStepUnits(model: StepTextModel): StepUnitRef[]
 ```
+
+`StepUnitRef` 只有 `{ name: string; prefix?: string }` 一份定义（在 `parse-step-text`），`StepGeometryIndex.units` 与 `StepTextDescription.units` 共用它。
 
 `StepTextDescription` 是工具默认输出，必须小而稳定：
 
@@ -250,7 +254,7 @@ export interface StepTextDescription {
   bytes: number
   entityCount: number
   countsByType: Record<string, number>
-  units: Array<{ name: string; prefix?: string }>
+  units: StepUnitRef[]
   solids: number
   faces: number
   edges: number
@@ -267,7 +271,8 @@ export interface StepTextDescription {
 - `points3D` 只收三坐标 `CARTESIAN_POINT`；二坐标点进 `parametricPoints`，键为 PCURVE 所属实体。
 - `curves` 解引用 `SURFACE_CURVE` 及其子类 `SEAM_CURVE`（圆柱、球面、圆环面的缝边必然出现）的包装到第一个 3D 曲线，同时保留 `surfaceCurveRef` 关联，不丢来源。
 - 引用解析用“当前路径上的引用栈”判环，另加全局记忆化避免同一实体重复展开。不能只用一个全局 `visited` 集合：同一个点被多条边引用（菱形引用）会被误判成环。断链写 `E_STEP_MISSING_REF` 诊断，不静默跳过。
-- 单位从 `SI_UNIT` / `CONVERSION_BASED_UNIT` 读取；拒绝把非 mm 数值直接当 mm 给 AI，必须在 `units` 里显式呈现。
+- 复合实例（`#42 = ( GEOMETRIC_REPRESENTATION_CONTEXT(2) PARAMETRIC_REPRESENTATION_CONTEXT() REPRESENTATION_CONTEXT('2D SPACE','') );`）的 typed 部分之间**没有逗号**，扫描器必须按“相邻 `IDENT(`”继续取值；普通参数列表仍强制逗号，否则会把 `(1 2 3)` 这种真语法错误吞掉。
+- 单位从 `SI_UNIT` / `CONVERSION_BASED_UNIT` 读取；真实导出把它们写在复合实例里（`#346 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );`），所以必须展开 `COMPLEX` 实体的 typed 部分，不能只匹配独立的 `SI_UNIT` 实体。拒绝把非 mm 数值直接当 mm 给 AI，必须在 `units` 里显式呈现。
 - 词法层必须处理：`''` 转义的撇号；`\X\`、`\X2\`、`\X4\`、`\S\` 转义序列（至少识别为转义序列，不把它们拆坏字符串）；`/* */` 注释；跨行的实体（`stepColorParser` 的单行假设不沿用）。
 - `parseStepBuffer` 按 UTF-8 容错解码：非 UTF-8 字节（如国产 CAD 导出的中文名称）解码为替换字符，不报错；几何数据是 ASCII，不受影响。
 - 多个 DATA 段合并为一张实体表；出现 `&SCOPE ... ENDSCOPE` 的导出符（`id.`）或实体 id 冲突时写 `E_STEP_SYNTAX` 诊断。
@@ -536,5 +541,9 @@ toolResult = await findTool(toolName).run(args, tools)
 - **P0-1（已推送）**：STEP 比较实现迁入 `packages/core/src/node-host/step-compare.ts`，`@faicad/cq-compat-compare` 改为薄 re-export，`faijs-cli compare` 落在 core。变基到 `gitcode/main` 后移植了 I-6 布尔门修复（体积判定赋值 + `unavailable` 例外），远端 `boolean-gate.test.ts` 在 core 实现上全绿。
 - **P0-2（本包）**：算法拆成 `step/step-compare.ts`（`compareStepBuffers`，buffer 级、无 `node:*`）+ `step/step-compare-report.ts`（`formatCompareReport`），Node 适配 `node-host/step-compare-files.ts`（`compareStepFiles` / `printCompareReport`）；`StepSource` 只收字节，结果新增必填 `labelA/labelB`；句柄按“函数级跟踪 + 扫描临时即时释放”两类收口；新增 `./step` 子路径与 browser/index/node 三处导出。
 - **测试**：buffer 自比/标签/与文件适配逐字段对拍/非零 `byteOffset` 视图/布尔门（I-6）/canonical-pose 扭转与平移/`E_OCCT_NOT_INITIALIZED`/假内核句柄归零与峰值上限；`runtime-state` 测量缓冲 6 个导出补齐覆盖；API 覆盖门禁转绿。
+- **P1（本包）**：新建 `step/p21-parser.ts`（`P21Scanner`：HEADER / 多 DATA 段 / 复合实例 / 别名 / 参数值全语法 / 字符串转义 `''`、`\X\`、`\X2\`、`\X4\`、`\S\` / `/* */` 注释 / 跨行实体 / `&SCOPE` 记诊断跳过 / 非严格 resync 到 `;`、严格抛 `StepParseError`）、`step/parse-step-text.ts`（UTF-8 容错解码、8 MiB 上限 `E_STEP_TOO_LARGE`、类型索引、`readStepUnits`、`describeStepForAi`）、`step/extract-step-geometry.ts`（点 / 参数点 / 曲线含 `SURFACE_CURVE`·`SEAM_CURVE` 溯源 / 面含曲面 kind 与边环 / 体 / 半径 / 单位 / 诊断，环检测只认“当前路径重复”，诊断去重并封顶 200）。
+- **P1 收敛**：`step/stepMetaParser.ts` 与 `occt-kernel/stepColorParser.ts` 的实体扫描改走 `parseP21`。前者旧实现按“第一个 `)`”截断、`PRODUCT` 描述遇括号即断，后者旧正则 `[^;]*` 遇字符串里的 `;`/括号、复合实例会漏实体；新实现另修了 `FILE_NAME` 的 `author`/`organization` 列表参数导致后续字段整体左移的错位。`StepUnitRef` 收到 `parse-step-text` 单一出处，`./step` 与 `env-agnostic` 都导出 `readStepUnits`。
+- **P1 测试**：`test/step/p21-parser.test.ts` 19 例（含复合实例无逗号分隔、普通列表仍强制逗号、`cube5.step` 真实夹具零诊断 + 单位 mm + 面 9 / 体 2 / 半径 10），`test/step/step-meta-parser.test.ts` 5 例（`author` 列表不串位、PRODUCT 描述带括号、`GENERAL_PROPERTY`），既有 `stepMetaParser.test.ts` 与 `stepColorParser.test.ts` 保持全绿。
+- **P1 暴露的写出侧缺陷（本包修复）**：新解析器把 `brep/export` 的老 bug 照出来了——两份 `matchEntity`（`step-meta-header.ts` 与 `export-model.ts` 的副本）都把闭合 `)` 的偏移多算一位，重写后的 header 是 `FILE_DESCRIPTION(('x'),'2;1'));`（**多一个 `)`**）：我们自己宽松读取器能容忍，任何严格 P21 解析器（含其它 CAD）读不了。已删掉 `export-model.ts` 里的重复实现、统一转出 `step-meta-header.ts` 的单一实现并修正偏移，新增“产出合法 P21（严格解析器可读回）”回归。
 - **顺带修复**：`symbol-table.generated.ts` 重新生成（补 `volumeCenterOfMass` / `shapeInfo` / `faceDetails`），`gen-ops-api-inventory.ts` 的 `GROUP_ORDER` 补 `测量` 分组并重生成 ops 手册。
 - **已知既有债务（与本次无关，未处理）**：`verify-md-wrap`（`api-contract.zh.md` 若干长行）、`verify-translation-pairing`（`api-contract` 双语对未重新记录）、`doc-typecheck`（`library-dev-guide.md:482` 的 `params`/`reportRuntimeNotice`），以及 `packages/core` 内 7 个既有测试文件的 tsc 报错。

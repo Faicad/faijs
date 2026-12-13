@@ -122,3 +122,16 @@ export type { CreasedNormalsInput, CreasedNormalsResult } from './boolean/crease
 export type {
   PrimitiveType, PrimitiveParamsRecord, PrimitiveArgsRecord, PrimitiveMeta,
 } from './primitives/types'
+
+// ── STEP 文本解析（P 层：纯文本，无内核、无平台依赖）──
+// 与 compareStepBuffers（K 层，需 OCCT）分开：本组必须能进小程序包。
+export { parseStepText, parseStepBuffer, describeStepForAi, readStepUnits } from './step/parse-step-text'
+export type {
+  ParseStepTextOptions, DescribeStepOptions, StepTextModel, StepTextDescription, StepUnitRef,
+} from './step/parse-step-text'
+export { extractStepGeometry } from './step/extract-step-geometry'
+export type { StepGeometryIndex, StepCurveInfo, StepFaceInfo } from './step/extract-step-geometry'
+export { StepParseError, decodeStepString } from './step/p21-parser'
+export type {
+  StepValue, StepEntity, StepDiagnostic, StepHeader, P21ParseOptions, P21ParseResult,
+} from './step/p21-parser'

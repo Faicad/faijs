@@ -15,7 +15,13 @@
  *
  * 当 OCCT XCAF 的 getLabelInfo 返回 hasColor=false 时（颜色存储在 sub-shape 层级
  * 而非 label 层级），此解析器作为后备方案提取颜色。
+ *
+ * 实体扫描复用 `step/p21-parser`（P21 设计 2026-12-13 §10 P1）：旧实现用
+ * `/#(\d+)\s*=\s*([A-Z_]+)\s*\(([^;]*)\)/` 单行正则，字符串里出现 `;` 或括号、
+ * 实体跨行、复合实例（`#n = ( A(..) B(..) );`）都会静默漏实体或截断参数。
  */
+
+import { parseP21, type StepValue } from '../step/p21-parser'
 
 /**
  * STEP `draughting_pre_defined_colour` 名字 → RGB。
@@ -45,13 +51,10 @@ export const STEP_PREDEFINED_COLOURS: Readonly<Record<string, readonly [number, 
   gold: [1, 0.679542005, 0],
 }
 
-
-/** A parsed STEP entity: its numeric id, type keyword, and raw parameter text. */
-export interface StepEntity {
-  id: number
+/** One typed part of an entity: the simple instance itself, or one item of a complex instance. */
+interface TypedPart {
   type: string
-  /** Raw parameter string (between parentheses). */
-  params: string
+  values: readonly StepValue[]
 }
 
 /** A solid's color parsed from STEP text. */
@@ -62,80 +65,103 @@ export interface SolidColor {
   color: [number, number, number]
 }
 
-/** Parse all entities from STEP text into a Map<id, StepEntity>. */
-function parseStepEntities(stepText: string): Map<number, StepEntity> {
-  const entities = new Map<number, StepEntity>()
-  // Match lines like: #123=ENTITY_TYPE(params);
-  // STEP entities can span multiple lines, but the closing ); is always at end
-  const regex = /#(\d+)\s*=\s*([A-Z_]+)\s*\(([^;]*)\)/g
-  let match: RegExpExecArray | null
-  while ((match = regex.exec(stepText)) !== null) {
-    const id = parseInt(match[1], 10)
-    const type = match[2]
-    const params = match[3]
-    entities.set(id, { id, type, params })
-  }
-  return entities
+/** Entities of one STEP text, plus each entity's typed parts (complex instances expand in place). */
+interface StepEntityTable {
+  /** `#id` -> ordered typed parts; complex instances carry one part per typed item. */
+  parts: Map<number, TypedPart[]>
+  /** `#id` -> ids referenced anywhere in the entity, in source order. */
+  refs: Map<number, number[]>
+  /** `MANIFOLD_SOLID_BREP` ids in file order. */
+  solids: number[]
 }
 
-/** Extract all # references from a parameter string. Returns array of IDs. */
-function extractRefs(params: string): number[] {
-  const refs: number[] = []
-  const regex = /#(\d+)/g
-  let match: RegExpExecArray | null
-  while ((match = regex.exec(params)) !== null) {
-    refs.push(parseInt(match[1], 10))
+/** Collect `#n` references of a parameter tree, preserving source order. */
+function collectRefs(values: readonly StepValue[], out: number[] = []): number[] {
+  for (const value of values) {
+    if (value.kind === 'ref') out.push(value.id)
+    else if (value.kind === 'list' || value.kind === 'typed') collectRefs(value.items, out)
   }
-  return refs
+  return out
+}
+
+/**
+ * Scan a STEP text with the shared P21 parser.
+ *
+ * Syntax errors are irrelevant here: colour is a best-effort fallback, so the
+ * parser runs non-strict and malformed entities are simply absent.
+ */
+function readEntityTable(stepText: string): StepEntityTable {
+  const model = parseP21(stepText, { strict: false })
+  const table: StepEntityTable = { parts: new Map(), refs: new Map(), solids: [] }
+  for (const entity of model.entities.values()) {
+    const parts: TypedPart[] =
+      entity.type === 'COMPLEX'
+        ? entity.params.flatMap((p) => (p.kind === 'typed' ? [{ type: p.name, values: p.items }] : []))
+        : [{ type: entity.type, values: entity.params }]
+    table.parts.set(entity.id, parts)
+    table.refs.set(
+      entity.id,
+      parts.flatMap((part) => collectRefs(part.values)),
+    )
+    if (parts.some((part) => part.type === 'MANIFOLD_SOLID_BREP')) table.solids.push(entity.id)
+  }
+  return table
+}
+
+/** Colour carried directly by one typed part, or null. */
+function colourOfPart(part: TypedPart): [number, number, number] | null {
+  if (part.type === 'COLOUR_RGB') {
+    const nums: number[] = []
+    for (const value of part.values) {
+      if (value.kind === 'number' && Number.isFinite(value.value)) nums.push(value.value)
+      if (nums.length === 3) break
+    }
+    return nums.length === 3 ? [nums[0], nums[1], nums[2]] : null
+  }
+  if (part.type === 'DRAUGHTING_PRE_DEFINED_COLOUR') {
+    const name = part.values
+      .map((value) => (value.kind === 'string' || value.kind === 'enum' ? value.value : ''))
+      .find((value) => value !== '')
+    // Unknown name: return null rather than inventing a colour.
+    const rgb = name ? STEP_PREDEFINED_COLOURS[name.toLowerCase()] : undefined
+    return rgb ? [rgb[0], rgb[1], rgb[2]] : null
+  }
+  return null
 }
 
 /**
  * Resolve the color reference chain starting from a STYLED_ITEM.
- * Returns the COLOUR_RGB values if found, or null if the chain is broken.
+ *
+ * @param entityId - entity to look at
+ * @param table - scanned entity table
+ * @param path - ids on the CURRENT path; a repeat means a cycle, not a colour
+ * @returns rgb, or null when the chain is broken / carries no colour
  */
 function resolveColorChain(
   entityId: number,
-  entities: Map<number, StepEntity>,
-  visited: Set<number> = new Set(),
+  table: StepEntityTable,
+  path: Set<number> = new Set(),
 ): [number, number, number] | null {
-  if (visited.has(entityId)) return null // cycle guard
-  visited.add(entityId)
+  if (path.has(entityId)) return null // cycle guard: only repeats on the current path
+  path.add(entityId)
+  try {
+    const parts = table.parts.get(entityId)
+    if (!parts) return null
 
-  const entity = entities.get(entityId)
-  if (!entity) return null
-
-  if (entity.type === 'COLOUR_RGB') {
-    // Parse: 'name', r, g, b
-    const parts = entity.params.split(',')
-    // Color values start after the name (which may contain commas if quoted)
-    // Find the last 3 numeric values
-    const nums: number[] = []
-    for (let i = parts.length - 1; i >= 0 && nums.length < 3; i--) {
-      const n = parseFloat(parts[i].trim())
-      if (!isNaN(n)) nums.unshift(n)
+    for (const part of parts) {
+      const colour = colourOfPart(part)
+      if (colour) return colour
     }
-    if (nums.length === 3) {
-      return [nums[0], nums[1], nums[2]]
+
+    // For all intermediate types, follow # references.
+    for (const ref of table.refs.get(entityId) ?? []) {
+      const color = resolveColorChain(ref, table, path)
+      if (color) return color
     }
     return null
+  } finally {
+    path.delete(entityId)
   }
-
-  if (entity.type === 'DRAUGHTING_PRE_DEFINED_COLOUR') {
-    // Parse: 'red' — the whole chain collapses to one of the ISO names.
-    const name = entity.params.trim().replace(/^'/, '').replace(/'$/, '').toLowerCase()
-    const rgb = STEP_PREDEFINED_COLOURS[name]
-    // Unknown name: return null rather than inventing a colour.
-    return rgb ? [rgb[0], rgb[1], rgb[2]] : null
-  }
-
-  // For all intermediate types, follow # references
-  const refs = extractRefs(entity.params)
-  for (const ref of refs) {
-    const color = resolveColorChain(ref, entities, visited)
-    if (color) return color
-  }
-
-  return null
 }
 
 /**
@@ -145,29 +171,22 @@ function resolveColorChain(
  * @returns Map<solidEntityId, [r, g, b]> where r,g,b are in 0..1 range
  */
 export function parseStepColors(stepText: string): Map<number, [number, number, number]> {
-  const entities = parseStepEntities(stepText)
+  const table = readEntityTable(stepText)
   const colorMap = new Map<number, [number, number, number]>()
 
-  for (const [, entity] of entities) {
-    if (entity.type === 'STYLED_ITEM') {
-      // STYLED_ITEM('', (#styleRef), #shapeRef)
-      // The last # reference is the shape being styled
-      const refs = extractRefs(entity.params)
-      if (refs.length < 2) continue
+  for (const [id, parts] of table.parts) {
+    if (!parts.some((part) => part.type === 'STYLED_ITEM')) continue
+    // STYLED_ITEM('', (#styleRef), #shapeRef)
+    // The last # reference is the shape being styled.
+    const refs = table.refs.get(id) ?? []
+    if (refs.length < 2) continue
 
-      const shapeRef = refs[refs.length - 1] // last ref = styled shape
-      const styleRef = refs[0] // first ref = presentation style
+    const shapeRef = refs[refs.length - 1]
+    const styleRef = refs[0]
+    if (!table.parts.has(shapeRef)) continue
 
-      // Verify the shape ref is a MANIFOLD_SOLID_BREP (or ADVANCED_BREP_SHAPE_REPRESENTATION)
-      const shapeEntity = entities.get(shapeRef)
-      if (!shapeEntity) continue
-
-      // Resolve color from the style reference chain
-      const color = resolveColorChain(styleRef, entities)
-      if (color) {
-        colorMap.set(shapeRef, color)
-      }
-    }
+    const color = resolveColorChain(styleRef, table)
+    if (color) colorMap.set(shapeRef, color)
   }
 
   return colorMap
@@ -184,14 +203,7 @@ export function parseStepColors(stepText: string): Map<number, [number, number, 
  * @returns the ordered MANIFOLD_SOLID_BREP entity IDs
  */
 export function parseStepSolidOrder(stepText: string): number[] {
-  const entities = parseStepEntities(stepText)
-  const solids: number[] = []
-  for (const [id, entity] of entities) {
-    if (entity.type === 'MANIFOLD_SOLID_BREP') {
-      solids.push(id)
-    }
-  }
-  return solids
+  return readEntityTable(stepText).solids
 }
 
 /**
@@ -202,7 +214,15 @@ export function parseStepSolidOrder(stepText: string): number[] {
  *          Length matches the number of MANIFOLD_SOLID_BREP entities.
  */
 export function getSolidColorsOrdered(stepText: string): ([number, number, number] | null)[] {
-  const colorMap = parseStepColors(stepText)
-  const solidOrder = parseStepSolidOrder(stepText)
-  return solidOrder.map(id => colorMap.get(id) ?? null)
+  // One scan for both the colour map and the solid order: the text can be tens of MB.
+  const table = readEntityTable(stepText)
+  const colorMap = new Map<number, [number, number, number]>()
+  for (const [id, parts] of table.parts) {
+    if (!parts.some((part) => part.type === 'STYLED_ITEM')) continue
+    const refs = table.refs.get(id) ?? []
+    if (refs.length < 2) continue
+    const color = resolveColorChain(refs[0], table)
+    if (color) colorMap.set(refs[refs.length - 1], color)
+  }
+  return table.solids.map((id) => colorMap.get(id) ?? null)
 }

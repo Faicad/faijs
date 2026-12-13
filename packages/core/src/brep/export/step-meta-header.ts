@@ -114,8 +114,8 @@ export const rewriteFileMetaHeader: (stepText: string, fileMeta: FileMeta) => st
 
 /**
  * 在文本中定位 `NAME(` … 匹配的 `)` （引号忽略、内层括号计入）并返回
- * `{ start, end, inner }`；找不到返回 null。start/end 是 `NAME(` 起始/闭合 `)` 之后
- * 一位的偏移，供调用方做字符串拼接替换（不做正则整行匹配——行内可含 `;` 等字符）。
+ * `{ start, end, inner }`；找不到返回 null。start 是 `NAME(` 的起点，end 是闭合
+ * `)` **之后一位**的偏移（供 `splice` 当 exclusive 上界用），inner 是括号内原文。
  *
  * @param text 待搜索的 STEP 全文。
  * @param name 实体名（如 `FILE_NAME`），大小写敏感。
@@ -142,7 +142,9 @@ export function matchEntity(text: string, name: string): { start: number; end: n
     } else if (c === '(') depth++
     else if (c === ')') depth--
   }
-  return { start, end: i - 1, inner: text.slice(head, i - 1) }
+  // 循环退出时 i 已越过闭合 `)` 一位：`end` 必须取 i，否则 splice 会留下重复的 `)`
+  // （曾产出 `FILE_DESCRIPTION(('x'),'2;1'));`，我们自己的宽松读取器容忍，严格解析器不容忍）。
+  return { start, end: i, inner: text.slice(head, i - 1) }
 }
 
 /** 把一层参数（逗号分隔，忽略括号与字符串内的逗号）拆分（trim，原样保留字面量）。 */
