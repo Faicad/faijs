@@ -154,6 +154,8 @@ export { formatThreadHole, formatThreadSpec } from './pmi/text'
 export { formatGeneralNote, generalNoteLines } from './pmi/general-note'
 export { normalizePmiKind, migratePmiItem, migratePmiSet } from './pmi/kind-alias'
 export { faceBySelector } from './face-by-selector'
+// C2 (建模实测问题整改): structured op-level error with code/hint/docsRef.
+export { FaijsError, faijsError } from './faijs-error'
 
 // ── P23：脚本面 op 与库面导出面的边界（§2.7 / DEC-5、DEC-6、DEC-7）──
 //
