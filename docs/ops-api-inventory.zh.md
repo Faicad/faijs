@@ -1750,17 +1750,22 @@ const p = cad.gridPattern(part0, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)
 
 ### 5.20 `intersect` ✅
 
-布尔交集：所有输入的重叠部分。
+布尔交集：所有输入的重叠部分。尾参可传入 `BooleanOptions`（与 `cad.boolean` 相同的选项），用于近切触/退化场景。
 
 ```js
 const c = part0.intersect(part1)
+// 带模糊容差（近乎重合的几何会被合并）
+const c2 = cad.intersect(part0, part1, { fuzzyValue: 1e-6 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shapes` | `Shape[]` | ✅ | — | 参与运算的几何（变量引用） |
+| `options` | `BooleanOptions` |  | — | 尾参选项：`glue`/`fuzzyValue`/`simplifyAngularTolerance`（仅 BREP/occt 路径生效） |
 
 **异步**。Shape 所有输入的交集。
+
+> **近切触处置**：两个近似相切的实体做布尔可能退化失败。优先 `cad.intersect(a, b, { fuzzyValue: 1e-6 })` 重试；仍失败则改用体积/截面校验代替布尔。相切实体的布尔本身具有不确定性——内核在切点附近的微差可能导致结果面数/边数不一致，这不代表几何错误。
 
 ### 5.21 `knurl` ⚠️
 
@@ -2076,17 +2081,22 @@ const { positive, negative } = cad.splitByPlane(part0, { point: [0,0,5], normal:
 
 ### 5.37 `subtract` ✅
 
-布尔差集：第一个为主体，减去其余输入。
+布尔差集：第一个为主体，减去其余输入。尾参可传入 `BooleanOptions`（与 `cad.boolean` 相同的选项），用于近切触/退化场景。
 
 ```js
 const b = part0.cut(part1)
+// 带模糊容差（近乎重合的面会被合并）
+const b2 = cad.subtract(part0, part1, { fuzzyValue: 1e-6 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shapes` | `Shape[]` | ✅ | — | 参与运算的几何（变量引用，第一个为主体） |
+| `options` | `BooleanOptions` |  | — | 尾参选项：`glue`/`fuzzyValue`/`simplifyAngularTolerance`/`clearance`（仅 BREP/occt 路径生效） |
 
 **异步**。Shape part0 减 part1 的差集（第一个为主体）。
+
+> **近切触处置**：两个近似相切的实体做布尔可能退化失败。优先 `cad.subtract(a, b, { fuzzyValue: 1e-6 })` 重试；仍失败则改用体积/截面校验代替布尔。`cut` 默认开启贴面减除防护（`coincidentCutProtect`），自动外扩 ε 薄壳处理共面退化。
 
 ### 5.38 `sweepRaw` ✅
 
@@ -2154,17 +2164,24 @@ twistExtrude(wire: Shape, angleDegrees: number, center: Vec3, normal: Vec3): Sha
 
 ### 5.41 `union` ✅
 
-布尔并集：合并所有输入几何（≥2 个输入）。
+布尔并集：合并所有输入几何（≥2 个输入）。尾参可传入 `BooleanOptions`（与 `cad.boolean` 相同的选项），用于近切触/退化场景。
 
 ```js
 const a = part0.join(part1)
+// 带模糊容差（近乎重合的面会被合并）
+const a2 = cad.union(part0, part1, { fuzzyValue: 1e-6 })
+// 共面粘连模式
+const a3 = cad.union(part0, part1, { glue: 1 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shapes` | `Shape[]` | ✅ | — | 参与运算的几何（变量引用，≥2 个） |
+| `options` | `BooleanOptions` |  | — | 尾参选项：`glue`/`fuzzyValue`/`simplifyAngularTolerance`（仅 BREP/occt 路径生效） |
 
 **异步**。Shape 所有输入的并集。函数名即操作，输入全是变量引用，可用 `cad.union(a, b, c)` 多输入。
+
+> **近切触处置**：两个近似相切的实体做布尔可能退化失败。优先 `cad.union(a, b, { fuzzyValue: 1e-6 })` 重试；仍失败则改用体积/截面校验代替布尔。相切实体的布尔本身具有不确定性——内核在切点附近的微差可能导致结果面数/边数不一致，这不代表几何错误。
 
 ---
 

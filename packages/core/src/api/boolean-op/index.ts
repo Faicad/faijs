@@ -72,8 +72,16 @@ function handleOf(shape: Shape, op: string, which: string): BrepHandle {
   return h
 }
 
-/** BREP 路径：occt 原生 booleanOp（EvolutionData.result 即结果句柄）。 */
-function booleanBrep(
+/**
+ * BREP 路径：occt 原生 booleanOp（EvolutionData.result 即结果句柄）。
+ *
+ * @param args - the argument shapes (≥1, first is the base).
+ * @param tools - the tool shapes (≥1).
+ * @param kind - the boolean kind: 'fuse' | 'cut' | 'common'.
+ * @param options - optional boolean options (glue/fuzzyValue/simplifyAngularTolerance/clearance).
+ * @returns the boolean result as a new BREP Shape.
+ */
+export function booleanBrep(
   args: Shape[],
   tools: Shape[],
   kind: BooleanKind,

@@ -9,6 +9,7 @@
  */
 
 import type { Shape } from '../mesh/types'
+import { isMeshShape } from '../mesh/types'
 // B3 correction (2026-10-06): no library-face cad aggregate — import the impl from its own module.
 import * as meshBoolean from '../mesh/boolean'
 import { solidToShape } from '../brep/brep-ops'
@@ -17,7 +18,7 @@ import {
 } from '../brep/face-evolution'
 import { getCurrentStmt, getChainPreference, getBackends, nameOf, reportRuntimeNotice } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
-import { fromBrep, brepOf, hasMeshSolid, inputRoleTable } from '../shape'
+import { fromBrep, brepOf, hasMeshSolid, inputRoleTable, isShape } from '../shape'
 import { reconcileBrepInputs } from './reconcile'
 import { OpError } from './internal/result-unwrap'
 import { meshSolidEntry, meshSolidProduct, meshKernelFailure } from './internal/mesh-solid-op'
@@ -26,6 +27,7 @@ import { defineOp } from '../sdk'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import type { Provenance } from '../topology/naming/lineage'
 import type { BrepEvolutionKind, BrepHandle } from '../brep/engine/types'
+import { booleanBrep as booleanOpBrep } from './boolean-op'
 
 type BooleanOperation = 'union' | 'subtract' | 'intersect'
 
@@ -46,13 +48,56 @@ import {
 // 贴面减除防护（2026-11-03 L3 默认自动规避共面）：cut 前检测 tool 与 base 共面，
 // 自动外扩 ε 薄壳，把「面贴面」改成「明确越出/侵入」——内核不再处理共面退化。
 import { coincidentCutProtect, COINCIDENT_EPS } from './internal/coincident-cut'
+import { angleSlotToRadians } from '../units'
+import type { BooleanOptions } from './boolean-op'
 
 export { setBooleanOperandValidation }
 
 // ── 共享内部实现 ──
 
 /**
+ * Extract trailing options from a variadic shapes array.
+ *
+ * A2 (建模实测问题整改): `union`/`subtract`/`intersect` now accept an optional
+ * trailing `BooleanOptions` object (same shape as `cad.boolean`'s options).
+ * When the last argument is not a Shape (not `isShape` and not `isMeshShape`),
+ * it is treated as options and stripped from the shapes array.
+ *
+ * @param shapes - the raw variadic arguments.
+ * @returns the shapes array and optional options.
+ */
+function extractOptions(shapes: Shape[]): { shapes: Shape[]; options?: BooleanOptions } {
+  if (shapes.length === 0) return { shapes }
+  const last = shapes[shapes.length - 1]
+  // A Shape is identity-registered (`isShape`) or structurally a mesh (`isMeshShape`).
+  // Anything else in the last position is treated as options.
+  if (!isShape(last) && !isMeshShape(last) && typeof last === 'object') {
+    const opts = last as unknown as BooleanOptions
+    shapes = shapes.slice(0, -1)
+    // Convert angle slots (same as cad.boolean does).
+    const options =
+      opts.simplifyAngularTolerance === undefined
+        ? opts
+        : {
+            ...opts,
+            simplifyAngularTolerance: angleSlotToRadians(opts.simplifyAngularTolerance, (raw) => {
+              reportRuntimeNotice(
+                `[faijs] boolean: bare number ${raw} in angle slot "simplifyAngularTolerance" interpreted as RADIANS ` +
+                `by numeric heuristic; write \`${raw} * RADIAN\` to make it explicit, ` +
+                `or \`${raw} * DEGREE\` if you meant degrees`,
+              )
+            }),
+          }
+    return { shapes, options }
+  }
+  return { shapes }
+}
+
+/**
  * BREP 路径：fuse/cut/intersect。
+ *
+ * A2: 当 options 存在时（glue/fuzzy/simplify），委托给 `cad.boolean` 的
+ * `booleanOp` 路径（occt 原生带选项布尔）；无 options 时走原有链式路径。
  *
  * 静态双轨（无运行时 try-catch 回退——按引擎事实在执行前定轨）：
  * - 引擎原生有对应 `*WithHistory`（occt 三员全有）→ `booleanWithRoleTable`：
@@ -64,7 +109,19 @@ export { setBooleanOperandValidation }
  *
  * 定轨只读引擎事实 `hasNativeHistory`（`brep/engine/native-history.ts`），op 侧不声明能力。
  */
-function booleanBrep(inputs: Shape[], operation: BooleanOperation): Shape {
+function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
+  // A2: When options are provided (glue/fuzzy/simplify), delegate to cad.boolean's
+  // booleanOp path which supports these options natively (occt only).
+  if (options && (options.glue !== undefined || options.fuzzyValue !== undefined || options.simplifyAngularTolerance !== undefined)) {
+    const kind: 'fuse' | 'cut' | 'common' =
+      operation === 'union' ? 'fuse' : operation === 'subtract' ? 'cut' : 'common'
+    // Delegate to boolean-op's booleanBrep (same as cad.boolean).
+    // This preserves the existing semantics: args[0] is the base, rest are tools.
+    const args = [inputs[0]!] as Shape[]
+    const tools = inputs.slice(1)
+    return booleanOpBrep(args, tools, kind, options)
+  }
+
   const kernel = getBrepApi()
 
   const inputSolids = inputs.map((s) => brepOf(s) as BrepHandle | undefined)
@@ -261,7 +318,14 @@ function booleanBrep(inputs: Shape[], operation: BooleanOperation): Shape {
               'E_OP_FAILED',
               `[api/boolean] ${operation}: kernel ${op} failed for inputs ` +
               `${nameOf(inputs[0]!) ?? 'input[0]'} × ${nameOf(inputs[i]!) ?? `input[${i}]`} — ${msg}`,
-              { cause },
+              {
+                cause,
+                hint: 'Near-tangent or degenerate contact may cause boolean failure. ' +
+                  'Try: cad.subtract(a, b, { fuzzyValue: 1e-6 }) to merge near-coincident geometry, ' +
+                  'or cad.subtract(a, b, { glue: 1 }) for coplanar faces. ' +
+                  'If still failing, verify with volume/section comparison instead of boolean.',
+                docsRef: 'docs/ops-api-inventory.md#boolean',
+              },
             )
           }
         }
@@ -305,7 +369,14 @@ function booleanBrep(inputs: Shape[], operation: BooleanOperation): Shape {
           'E_OP_FAILED',
           `[api/boolean] ${operation}: kernel ${op} failed for inputs ` +
           `${nameOf(inputs[0]!) ?? 'input[0]'} × ${nameOf(inputs[i]!) ?? `input[${i}]`} — ${msg}`,
-          { cause },
+          {
+            cause,
+            hint: 'Near-tangent or degenerate contact may cause boolean failure. ' +
+              'Try: cad.subtract(a, b, { fuzzyValue: 1e-6 }) to merge near-coincident geometry, ' +
+              'or cad.subtract(a, b, { glue: 1 }) for coplanar faces. ' +
+              'If still failing, verify with volume/section comparison instead of boolean.',
+            docsRef: 'docs/ops-api-inventory.md#boolean',
+          },
         )
       }
       // fusedTool 是本实现造的中间句柄：cut 消费后及时释放（输入句柄照旧不碰）。
@@ -396,7 +467,7 @@ function booleanMeshSolid(inputs: Shape[], operation: BooleanOperation): Shape {
  * @param operation - union / subtract / intersect.
  * @returns the boolean product (mesh solid or manifold mesh shape).
  */
-function booleanMeshPath(inputs: Shape[], operation: BooleanOperation): Shape | Promise<Shape> {
+function booleanMeshPath(inputs: Shape[], operation: BooleanOperation, _options?: BooleanOptions): Shape | Promise<Shape> {
   const forcedMesh = getChainPreference() === 'mesh' || getBackends().config.mode === 'mesh'
   // 网格后端装配事实（执行前已定，非运行时探测）：mesh 模式**没有**装配网格内核的
   // 宿主（web/manifold 历史行为——没有实体句柄、没有近似拓扑）继续走 manifold CSG；
@@ -448,8 +519,14 @@ async function booleanMesh(inputs: Shape[], operation: BooleanOperation): Promis
    */
 export const union = defineOp({
   meshEngines: ['brepkit'],
-  mesh: (...shapes: Shape[]) => booleanMeshPath(reconcileBrepInputs(shapes), 'union'),
-  brep: (...shapes: Shape[]) => booleanBrep(shapes, 'union'),
+  mesh: (...shapes: Shape[]) => {
+    const { shapes: s, options } = extractOptions(shapes)
+    return booleanMeshPath(reconcileBrepInputs(s), 'union', options)
+  },
+  brep: (...shapes: Shape[]) => {
+    const { shapes: s, options } = extractOptions(shapes)
+    return booleanBrep(s, 'union', options)
+  },
   schema: { shapes: 'Shape*' },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
@@ -470,8 +547,14 @@ export const union = defineOp({
    */
 export const subtract = defineOp({
   meshEngines: ['brepkit'],
-  mesh: (...shapes: Shape[]) => booleanMeshPath(reconcileBrepInputs(shapes), 'subtract'),
-  brep: (...shapes: Shape[]) => booleanBrep(shapes, 'subtract'),
+  mesh: (...shapes: Shape[]) => {
+    const { shapes: s, options } = extractOptions(shapes)
+    return booleanMeshPath(reconcileBrepInputs(s), 'subtract', options)
+  },
+  brep: (...shapes: Shape[]) => {
+    const { shapes: s, options } = extractOptions(shapes)
+    return booleanBrep(s, 'subtract', options)
+  },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
   paramDims: { shapes: 'plain' },
@@ -491,8 +574,14 @@ export const subtract = defineOp({
    */
 export const intersect = defineOp({
   meshEngines: ['brepkit'],
-  mesh: (...shapes: Shape[]) => booleanMeshPath(reconcileBrepInputs(shapes), 'intersect'),
-  brep: (...shapes: Shape[]) => booleanBrep(shapes, 'intersect'),
+  mesh: (...shapes: Shape[]) => {
+    const { shapes: s, options } = extractOptions(shapes)
+    return booleanMeshPath(reconcileBrepInputs(s), 'intersect', options)
+  },
+  brep: (...shapes: Shape[]) => {
+    const { shapes: s, options } = extractOptions(shapes)
+    return booleanBrep(s, 'intersect', options)
+  },
   // intersect 不声明任何能力：brepkit 只有裸 `intersect`（无 `intersectWithHistory`），
   // 由 booleanBrep 按引擎事实静态分派——occt 走历史路径保留面演化/naming；
   // brepkit 走 L1 裸 `kernel.intersect`，几何正确但无面演化（如实降级，不伪造恒等映射）。
