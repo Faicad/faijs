@@ -49,7 +49,7 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 
 | 命令 | 说明 |
 |---|---|
-| `npm run build` | 按序构建：`core` → `sheetmetal` → `gears` → `fasteners` 等（`tsc` 编译各包 src → dist；demo e2e 与 faijs-cadquery / cq-compat-compare 的 pretest 构建消费这些包的 dist） |
+| `npm run build` | 按序构建：`core` → `faijs-viewer` → `sheetmetal` → `cam` → `gears`（`tsc` 编译各包 src → dist；demo e2e 与 cq-compat-compare 的 pretest 构建消费这些包的 dist） |
 | `npm run build -w <pkg>` | 单包构建，如 `npm run build -w @faicad/faijs` |
 | `npm run pack` | 构建（workspaces 顺序即依赖拓扑）+ 逐包 `npm pack`，tgz 落在各包目录。开关：`--only <pkg>`、`--no-build`、`--dry-run`、`--strict-lockstep` |
 | `npm run test -w <pkg>` | 单包测试（`-w @faicad/faijs` / `-w @faicad/faijs-tests`；cwd=包目录，fixture 路径已 import.meta.url 化） |
@@ -79,7 +79,7 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 - **op 三分类**：① faijs 特有 dual-op（`defineOp({mesh, brep})`，如 `box`/`union`/`knurl`——存量双实现仍在运行，但 mesh 实现冻结，改动只落 brep 实现）；② compat op（`compatOp(fn, spec)`，brep-only，如 `fuse`/`cut`/`extrude`——从早期 brepjs 投影（已内化为第一方代码），mesh 模式抛 `E_MESH_UNSUPPORTED`）；③ TS 兼容面纯投影（re-export，非 op——`Sketcher`/`Blueprint`/`draw` DSL、`ok`/`err`/`isErr` 组合子、子形状查询 `getFaces`/`getEdges`）。`compatOp` 和 `admitCompatLib` 的底层封装见 `docs/api-contract.md` § 7.7–7.8。
 - **错误体系 = Result 原生**：对外 API 全面采用 `Result`/`BrepError` 体系（`ok`/`err`/`isOk`/`isErr`/`map`/`andThen`/`unwrap`）。TS 兼容面 Result 原样返回；cad 脚本面语句边界自动 unwrap（err → `ExecutionResult.failedAt`，存量 `.fai.js` 零修改）；库边界面经 `compatOp` 边界 unwrap。
 - **引擎定位（与 brepjs 项目不同）**：faijs 明确区分 mesh 引擎与 brep 引擎——mesh 是正式数据、不是预览（如 sdf 模型只能以 mesh 表示）。**但自 2026-11-07 起，mesh 执行链冻结、不再维护，BREP 链是唯一受支持的执行链**（mesh 作为数据表示的事实不变）。UI 层预览应采用更轻量级的方式实现（如幽灵渲染/叠加层），不应依赖"先用 mesh 拆解重建几何来充当预览"。
-- 入口：根门面 `@faicad/faijs`（`src/index.ts` 等 10 个 exports 子路径，薄 re-export + `createRuntime` 包装注入 cad）；引擎入口在 `packages/core/src/index.ts` / `browser.ts`（不含 node-host）/ `node.ts` / `csg.ts` / `sdf.ts` / `sdk.ts`。浏览器构建里静态 import node-host 会 404——Node 专用代码一律从 `@faicad/faijs/node` 导入。
+- 入口：`@faicad/faijs` = `packages/core`（原根门面已删除，公开名由 core 升格继承，D2-A）。`packages/core/src/index.ts` 是引擎主入口，`createRuntime` 内置注入 `cad` 命名空间（不需要外部包装）。子路径包括 `/browser`（不含 node-host）/ `/node` / `/sdk` / `/api` / `/csg` / `/sdf` / `/sketch` / `/extra` / `/mesh/*` / `/brep/*` / `/topology/*` / `/dual-engine/*` / `/occt-kernel/*` / `/primitives/*` 等 116 个。浏览器构建里静态 import node-host 会 404——Node 专用代码一律从 `@faicad/faijs/node` 导入。
 
 ## 库开发者 vs 脚本开发者：两套 API 面，禁止混用
 
@@ -87,7 +87,7 @@ faijs 同时服务两类人，他们看到的是**不同的 API 面**。混为�
 
 ### 一、脚本开发者（写 `.fai.js` 模型的人）
 
-- **只面对一样东西：`cad` 命名空间**（`cad.box(...)`、`cad.union(a, b)`、`cad.engrave(...)`）。它由宿主在运行时经 `registerLib('cad', namespace, { default: true })` 注入；脚本面可见的 op 名以 `lang/symbol-table.generated.ts` 为权威清单。
+- **只面对一样东西：`cad` 命名空间**（`cad.box(...)`、`cad.union(a, b)`、`cad.fillet(...)`）。它由 `createRuntime` 内置注入（`cad` 是唯一保留绑定名，宿主不得注册或覆盖）；脚本面可见的 op 名以 `lang/symbol-table.generated.ts` 为权威清单。
 - **`cad.<op>` 是语言/运行时契约，不是模块路径**：它解析到 `api/` 里的 op 定义对象（`defineOp({ mesh, brep })`），再由 `cad-runtime/backend-dispatch.ts` 按静态规则分派到 mesh 或 brep 实现。
 - **不受本仓文件组织变化影响**：op 名、签名、语义不变，存量 `.fai.js` 一律无需改写。
 - 编辑器专用 op（`fai_drill` / `fai_extrude` / `fai_split` / `group` / `assembly` / `copy` / `load` / `text` / `svgExtrude`）以及 `sketch` 由 `createRuntime` 内置进 `cad` 命名空间——脚本开发者只需知道它们可用，不需要知道包结构。
@@ -96,7 +96,7 @@ faijs 同时服务两类人，他们看到的是**不同的 API 面**。混为�
 
 - **面对具名模块，不存在「一个大而全的对象」**。一律从具体子路径导入：
   - API / sdk：`@faicad/faijs/api`、`@faicad/faijs/sdk`（`defineOp` / `compatOp`）
-  - 几何内核：`@faicad/faijs/mesh/{primitives,transform,boolean,engrave,query,io}`、`@faicad/faijs/brep/*`、`@faicad/faijs/primitives/*`
+  - 几何内核：`@faicad/faijs/mesh/{primitives,transform,boolean,query,io,stl-loader,import-model,manifold-loader,rigid-transform,stl-unit,threemf-bambu,threemf-view,types,meshdata/*}`、`@faicad/faijs/brep/*`、`@faicad/faijs/primitives/*`
   - 运行时 / 解析：`@faicad/faijs/runtime-state`、`@faicad/faijs/symbol-table`、`@faicad/faijs/identity`、`@faicad/faijs/shape`、`@faicad/faijs/api/api-namespace`
 - **⛔ 禁止把 `packages/core/src/mesh/` 的内核门面当公开 API。** 该目录**不提供**任何 `cad` / `meshCad` 形状的聚合对象（2026-10-06 B3 补正已整体删除）。要 `box` 就 `import { box } from '@faicad/faijs/mesh/primitives'`；找不到「什么都有的那个对象」是**预期行为**，不是缺 API。
 - **需要用「脚本面那套 op 对象」时，拿命名空间本身**：`createApiNamespace()`（`@faicad/faijs/api/api-namespace`）——这是完整的 cad 面（平台 + sketch + extra），不再有独立的编辑器面装配入口。core 内部就是这么做的（见 `api/cadquery-selectors/face.ts`）。

@@ -350,5 +350,5 @@ asm1.do_assemble()
 
 ## 9. 相邻通道与非目标
 
-- **整模块 TypeScript** 是第二条执行通道：剥掉类型后作为一个模块导入，由 `export` 指明输出。它不生成 IR，也永不进入 timeline —— 是一个逃生口，不属于 `.fai.js` 语句语言。
+- **整模块 TypeScript**（2026-09-23 删除）：faqts/faits 整模块 `.ts` 执行通道已删除。脚本只能是 `.fai.js`；库代码是 TS，由 `tsc` 在构建时编译为 JS——运行时不做类型剥离。历史记录见 `docs/api-contract.md` §10.5。
 - **非目标**：`if`／`else` 之外的控制流、`Shape[]` 批量操作、以及对已发布 Shape 的原地修改。

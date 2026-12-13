@@ -346,5 +346,5 @@ Terminals after step 6: `part4` (retained by the assembly), `part6`, `asm1`; the
 
 ## 9. Adjacent channels and non-goals
 
-- **Whole-module TypeScript** is a second execution channel: types are stripped and the source imported as one module, `export` naming its outputs. It builds no IR and never enters the timeline — an escape hatch, not part of the `.fai.js` statement language.
+- **Whole-module TypeScript** (removed 2026-09-23): the faqts/faits whole-module `.ts` execution channel has been deleted. Scripts are `.fai.js` only; library code is TS compiled to JS by `tsc` at build time — the runtime performs no type stripping. See `docs/api-contract.md` §10.5 for the historical record.
 - **Non-goals**: control flow other than `if`/`else`, `Shape[]` batch operations, in-place mutation of a published Shape.

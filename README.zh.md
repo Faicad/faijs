@@ -5,7 +5,7 @@
 Faicad CAD 执行引擎——`faijs` 语言 parser、BREP/mesh 双链路几何运算与 `CadRuntime` 编排器。
 
 - **L0 文本层**（`src/lang/`）：`faijs` 是合法的 JavaScript 子集，仅保留 `if`／`else`（顶层与函数体均可），其余控制流（`for`/`while`/`do`/`switch`/`try` 等）在任意 AST 位置拒绝。脚本经 acorn 解析、编译为零 import 的 ESM 模块，由 JS VM 执行（不使用 `eval`/`new Function`）。
-- **L1 几何层**（`src/brep/` + `src/mesh/`）：每个 op 有 BREP（OCCT）路径和 mesh（manifold-3d）路径；`src/ops/dispatcher.ts` 按静态规则分派。
+- **L1 几何层**（`src/brep/` + `src/mesh/`）：每个 op 有 BREP（OCCT）路径和 mesh（manifold-3d）路径；`src/cad-runtime/backend-dispatch.ts` 按静态规则分派。
 - **L2 编排**（`src/cad-runtime/`）：`CadRuntime` + `HostPorts`。
 - **L3 宿主**（`src/node-host/` / `src/browser-host/`）。
 
@@ -23,17 +23,17 @@ Faicad CAD 执行引擎——`faijs` 语言 parser、BREP/mesh 双链路几何�
 |---|---|
 | `@faicad/faijs` | 全量 API（L0–L3，含 Node host）；内置 `cad` 库 op 在此重导出 |
 | `@faicad/faijs/browser` | 浏览器安全子集（无 `node:*`） |
-| `@faicade/faijs/node` | Node host 入口 |
+| `@faicad/faijs/node` | Node host 入口 |
 | `@faicad/faijs/sdk` | **第三方库开发面**（零重依赖） |
 | `@faicad/faijs/symbol-table` | 内置 `cad` 库的符号表，以及宿主用来登记库函数名的扩展注册入口 |
 
-编辑器扩展库是独立包——**它不是标准库，也不属于 faijs 语言核心库**：这些 op 原本为 3d_editor 应用编写、满足该应用的特定需求，其他应用原则上不应依赖它：
+编辑器扩展 op 是 `@faicad/faijs` 的子路径（2026-10-13 合并进 core）。**它不是标准库，也不属于 faijs 语言核心库**：这些 op 原本为 3d_editor 应用编写、满足该应用的特定需求，其他应用原则上不应依赖它：
 
 | Import | 内容 |
 |---|---|
-| `@faicad/faijs-extra` | 编辑器 op（`fai_drill` `fai_extrude` `fai_split` `group` `assembly` `copy` `load`）与创建器（`text` `svgExtrude`），含 svg／3D 文字预览辅助函数 |
-| `@faicad/faijs-extra/browser` | 浏览器／worker 入口——同一份面 |
-| `@faicad/faijs-extra/editor-ops` | 不含创建器的编辑器 op：只用 three 基础 API，不触达 `three/examples`——供不得打包 addons 的宿主使用 |
+| `@faicad/faijs/extra` | 编辑器 op（`fai_drill` `fai_extrude` `fai_split` `group` `assembly` `copy` `load`）与创建器（`text` `svgExtrude`），含 svg／3D 文字预览辅助函数 |
+| `@faicad/faijs/extra/browser` | 浏览器／worker 入口——同一份面 |
+| `@faicad/faijs/extra/editor-ops` | 不含创建器的编辑器 op：只用 three 基础 API，不触达 `three/examples`——供不得打包 addons 的宿主使用 |
 
 ## Developing a third-party library (`@faicad/faijs/sdk`)
 

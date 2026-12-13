@@ -14,16 +14,22 @@
 
 ## 1. 架构分层与包结构
 
-faijs 是 **npm workspaces monorepo**。根包 `@faicad/faijs` 是**门面薄层**（`src/index.ts` 仅 22 行），真实实现在 workspace 包内。
+faijs 是 **npm workspaces monorepo**。根包 `@faicad/faijs-monorepo` 是私有聚合器；公开包名 `@faicad/faijs` 就是 `packages/core`（引擎、L3 API 面、`cad` 命名空间全部 op）。原独立包（`faijs-sketch`、`faijs-extra`、`faijs-draw`）已于 2026-10-13 合并进 core。
 
 | 包 | 包名 | 职责 |
 |---|---|---|
 | `packages/core` | `@faicad/faijs` | **引擎 + L3 API 面**：解析／校验／调度／记账／资源，含 `cad` 命名空间全部 op（装配与布尔）于 `core/src/api/` |
+| `packages/cam` | `@faicad/cam` | CAM 声明式库移植（surfacing／roughing／G-code／simulator） |
+| `packages/faijs-gears` | `@faicad/faijs-gears` | 齿轮工厂（CadQuery 移植） |
+| `packages/faijs-fasteners` | `@faicad/faijs-fasteners` | 紧固件工厂 |
+| `packages/faijs-viewer` | `@faicad/faijs-viewer` | Viewer 辅助 |
+| `packages/sheetmetal` | `@faicad/sheetmetal` | 钣金操作 |
+| `packages/cq-compat-compare` | `@faicad/cq-compat-compare` | CadQuery 兼容性比对 |
 | `packages/fixtures` | `@faicad/faijs-fixtures` | 私有，纯数据 |
 | `packages/tests` | `@faicad/faijs-tests` | 私有，集成测试 |
 | `packages/demo` | `@faicad/faijs-demo` | 私有，vite 演示 |
 
-依赖方向单向无环：`faijs-gears / faijs-fasteners / sheetmetal → core`、`tests → fixtures`、`根 → core`。**core 无内部依赖。**
+依赖方向单向无环：`faijs-gears / faijs-fasteners / sheetmetal / cam / faijs-viewer / cq-compat-compare → core`、`tests → fixtures`、`demo → core`。**core 无内部依赖。**
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -36,7 +42,7 @@ faijs 是 **npm workspaces monorepo**。根包 `@faicad/faijs` 是**门面薄层
 │   Backends / keep sink / Shape identity tables / contract ver│
 ├──────────────────────────────────────────────────────────────┤
 │ L1  geometry library  packages/core/src/api/ (L3 API 面)      │
-│   primitives transform drill extrude engrave knurl           │
+│   primitives transform drill extrude knurl                   │
 │   chamfer fillet boolean split compound copy geom reconcile  │
 ├──────────────────────────────────────────────────────────────┤
 │ L1' engine core  packages/core/src/{mesh,brep,topology}/     │
@@ -54,11 +60,11 @@ faijs 是 **npm workspaces monorepo**。根包 `@faicad/faijs` 是**门面薄层
 
 ### 1.1 入口导出面
 
-根包 `@faicad/faijs` 有 **9 个 subpath export**（`package.json` 的 `exports` 字段）：
+包 `@faicad/faijs`（= `packages/core`）有大量 subpath export（`package.json` 的 `exports` 字段）。宿主常用的主入口：
 
 | 入口 | 内容 | 说明 |
 |---|---|---|
-| `@faicad/faijs` | 门面：`export * from '@faicad/faijs'` + 包装后的 `createRuntime` | 宿主统一入口；**包名不可改** |
+| `@faicad/faijs` | 全量 API（L0–L3，含 Node host）；内置 `cad` 库 op 由 `createRuntime` 装配注入 | 宿主统一入口；**包名不可改** |
 | `/browser` | 浏览器安全面（不含 node-host） | 宿主（3d_editor）首选 |
 | `/sdk` | **第三方库开发面**，零 heavy 依赖 | 库作者唯一应依赖的入口 |
 | `/api` | L3 库函数命名空间（平台 op） | `cad` 由 `createRuntime` 装配注入 |
@@ -66,10 +72,12 @@ faijs 是 **npm workspaces monorepo**。根包 `@faicad/faijs` 是**门面薄层
 | `/sdf` | SDF 运行模板与类型 | 浏览器安全 |
 | `/node` | Node 专用：`createNodePorts`／CLI／FsAssetResolver | 不得进浏览器构建 |
 | `/module-resolver` | 第三方库版本解析 | 见 §10.4 |
+| `/sketch` | 草图子系统（planegcs 求解器、形状、约束） | 由原 `@faicad/faijs-sketch` 合并 |
+| `/extra` | 编辑器 op 与创建器（`fai_drill`、`text`、`svgExtrude`…） | 由原 `@faicad/faijs-extra` 合并 |
 
-引擎包另有细粒度子路径（`@faicad/faijs/runtime-state`、`/shape`、`/identity`、`/lang/*`、`/brep/*` 等），供库作者按需导入。
+包另有细粒度子路径（`@faicad/faijs/runtime-state`、`/shape`、`/identity`、`/lang/*`、`/brep/*`、`/mesh/*`、`/topology/*`、`/dual-engine/*`、`/occt-kernel/*`、`/primitives/*`、`/geometry2d`、`/units`、`/env-agnostic`、`/export`、`/script-globals`、`/weapp` 等），供库作者按需导入。
 
-**规则**：浏览器构建里静态 import node-host 会 404——Node 专用代码一律从 `/node` 导入。9 个入口的运行时导出面由 `scripts/api-surface-snapshot.mjs` 与 `scripts/api-surface-snapshot.json` 快照比对守卫。
+**规则**：浏览器构建里静态 import node-host 会 404——Node 专用代码一律从 `/node` 导入。主入口的运行时导出面由 `scripts/api-surface-snapshot.mjs` 与 `scripts/api-surface-snapshot.json` 快照比对守卫。
 
 ### 1.2 职责边界（引擎／库切分）
 
@@ -568,8 +576,8 @@ export interface HostPorts {
 | 创建类 | `box` `sphere` `cylinder` `cone` `wedge` `screw` `sdf` `sketch`（缺省出面；`as:'wire'` 出 1D 曲线） |
 | 1D 曲线 | `wire`（折线/闭合/平滑） `helix`（平台 `engines:['occt']`）——都是 `kind:'curve'` |
 | 变换类 | `translate` `rotate_euler` `scale` `scale3d` `place` |
-| 扫掠／放样 | `sweep` `sweepAdvanced` `sweepAlong` `loft`（平台 `engines:['occt']`）。`sweepAlong(profile, spine, opts)` 是一次调用入口：先读脊柱事实（边类型、G0 折角、断裂、闭合），据此选 `single` / `miter` / `segments` / `closed`，把截面落到路径上，再对产物做判据（体积恒等式、端面法向、包围盒覆盖）。扫不出正确几何的脊柱在**扫之前**就用 `E_SPINE_*` 拒绝。`sweep` / `sweepAdvanced` 保留原始内核控制面，只判体积恒等式 |
-| 特征类 | `extrude` `revolve` `engrave` `knurl` `chamfer` `fillet` `filletVariable` `shell` `draft` `thicken`（平台 `engines:['occt']`） |
+| 扫掠／放样 | `sweep` `loft`（平台 `engines:['occt']`）。`sweep(profile, spine, opts)` 是一次调用入口：先读脊柱事实（边类型、G0 折角、断裂、闭合），据此选 `single` / `miter` / `segments` / `closed`，把截面落到路径上，再对产物做判据（体积恒等式、端面法向、包围盒覆盖）。扫不出正确几何的脊柱在**扫之前**就用 `E_SPINE_*` 拒绝。`sweepRaw` 保留原始内核控制面，只判体积恒等式 |
+| 特征类 | `extrude` `revolve` `knurl` `chamfer` `fillet` `filletVariable` `shell` `draft` `thicken`（平台 `engines:['occt']`） |
 | 布尔 | `union` `subtract` `intersect`，外加纯别名 `fuse`（= `union`）与 `cut`（= `subtract`）——同一函数对象，没有第二套实现 |
 | 分割／阵列 | `split`（双输出，解构 `const { front, back } = …`） `splitByPlane`（具名产物 `{ positive, negative }`，解构消费） `sectionByPlane`（截面曲线的 1D compound） `linearPattern` `circularPattern` `gridPattern` `rectangularPattern` `mirrorJoin` `mirror` `clone` |
 | 修复 | `defeature` `reverseShape` `unifySameDomain` `sew` `sewAndSolidify` `removeHolesFromFace` |

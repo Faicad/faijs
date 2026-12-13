@@ -14,7 +14,7 @@ import { getBackends } from '../runtime-state'
  * @async true
  * @qual ok
  * @name asset
- * @returns Promise<string> 资产内容字符串（UTF-8 解码）。`cad.asset('cfg')` 返回 SVG 等文本资产，可作 svgExtrude/engrave 的 svg 参数。
+ * @returns Promise<string> 资产内容字符串（UTF-8 解码）。`cad.asset('cfg')` 返回 SVG 等文本资产，可作 svgExtrude 的 svg 参数。
  * @param key - 资产 key。type:string required:true
  * @example
  * const svg = cad.asset('logo_cfg')

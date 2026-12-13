@@ -62,7 +62,7 @@ Rule of thumb: something the engine must compute at statement-execution time, wi
   let spine = cad.wireFromEdges([cad.circleArc([0,-10,0], [1,0,0], 10, 0*DEGREE, 90*DEGREE)])
   let part  = cad.sweep(cad.box(4,4,0.1), spine)
   ```
-- This mistake is now **caught**: `sweep` / `sweepAdvanced` / `pipe` reconcile `area × spine length` before returning and throw `E_SWEEP_VOLUME_MISMATCH` above 5% deviation (tunable via `setSweepVolumeTolerance`).
+- This mistake is now **caught**: `sweep` / `sweepRaw` / `pipe` reconcile `area × spine length` before returning and throw `E_SWEEP_VOLUME_MISMATCH` above 5% deviation (tunable via `setSweepVolumeTolerance`).
 
 ## Q4: `cad.revolve` returns a "flat sheet" with volume 0, yet `shapeType` still says solid?
 

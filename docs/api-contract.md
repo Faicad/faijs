@@ -14,16 +14,22 @@ English | [中文](api-contract.zh.md)
 
 ## 1. Architecture Layers and Package Structure
 
-faijs is an **npm workspaces monorepo**. The root package `@faicad/faijs` is a **thin facade** (`src/index.ts` is 22 lines); the real implementation lives in workspace packages.
+faijs is an **npm workspaces monorepo**. The root package `@faicad/faijs-monorepo` is a private aggregator; the public package name `@faicad/faijs` is `packages/core` (the engine, L3 API surface, and all `cad` namespace ops). Former separate packages (`faijs-sketch`, `faijs-extra`, `faijs-draw`) were merged into core on 2026-10-13.
 
 | Package | Package name | Responsibility |
 |---|---|---|
 | `packages/core` | `@faicad/faijs` | **Engine + L3 API surface**: parse / validate / schedule / bookkeep / resources, plus every op in the `cad` namespace (assembly and boolean included) in `core/src/api/` |
+| `packages/cam` | `@faicad/cam` | CAM declarative-library port (surfacing / roughing / G-code / simulator) |
+| `packages/faijs-gears` | `@faicad/faijs-gears` | Gear factories (CadQuery ports) |
+| `packages/faijs-fasteners` | `@faicad/faijs-fasteners` | Fastener factories |
+| `packages/faijs-viewer` | `@faicad/faijs-viewer` | Viewer helpers |
+| `packages/sheetmetal` | `@faicad/sheetmetal` | Sheet-metal operations |
+| `packages/cq-compat-compare` | `@faicad/cq-compat-compare` | CadQuery compatibility comparison |
 | `packages/fixtures` | `@faicad/faijs-fixtures` | Private, data only |
 | `packages/tests` | `@faicad/faijs-tests` | Private, integration tests |
 | `packages/demo` | `@faicad/faijs-demo` | Private, vite demo |
 
-Dependencies are one-directional and acyclic: `faijs-gears / faijs-fasteners / sheetmetal → core`, `tests → fixtures`, `root → core`. **core has no internal dependencies.**
+Dependencies are one-directional and acyclic: `faijs-gears / faijs-fasteners / sheetmetal / cam / faijs-viewer / cq-compat-compare → core`, `tests → fixtures`, `demo → core`. **core has no internal dependencies.**
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -36,7 +42,7 @@ Dependencies are one-directional and acyclic: `faijs-gears / faijs-fasteners / s
 │   Backends / keep sink / Shape identity tables / contract ver│
 ├──────────────────────────────────────────────────────────────┤
 │ L1  geometry library  packages/core/src/api/ (L3 API 面)      │
-│   primitives transform drill extrude engrave knurl           │
+│   primitives transform drill extrude knurl                   │
 │   chamfer fillet boolean split compound copy geom reconcile  │
 ├──────────────────────────────────────────────────────────────┤
 │ L1' engine core  packages/core/src/{mesh,brep,topology}/     │
@@ -54,11 +60,11 @@ Dependencies are one-directional and acyclic: `faijs-gears / faijs-fasteners / s
 
 ### 1.1 Entry export surface
 
-The root package `@faicad/faijs` has **9 subpath exports** (the `exports` field of `package.json`):
+The package `@faicad/faijs` (= `packages/core`) exposes many subpath exports (the `exports` field of `package.json`). The primary host-facing entries:
 
 | Entry | Contents | Notes |
 |---|---|---|
-| `@faicad/faijs` | Facade: `export * from '@faicad/faijs'` plus a wrapped `createRuntime` | Unified host entry; **the package name must not change** |
+| `@faicad/faijs` | Full API (L0–L3, incl. Node host); the built-in `cad` library ops are assembled and injected by `createRuntime` | Unified host entry; **the package name must not change** |
 | `/browser` | Browser-safe surface (no node-host) | Preferred entry for hosts (3d_editor) |
 | `/sdk` | **Third-party library authoring surface**, zero heavy dependencies | The only entry a library author should depend on |
 | `/api` | L3 library function namespace (platform ops) | `cad` is assembled and injected by `createRuntime` |
@@ -66,10 +72,12 @@ The root package `@faicad/faijs` has **9 subpath exports** (the `exports` field 
 | `/sdf` | SDF runtime templates and types | Browser-safe |
 | `/node` | Node-only: `createNodePorts` / CLI / FsAssetResolver | Must not enter browser builds |
 | `/module-resolver` | Third-party library version resolution | See §10.4 |
+| `/sketch` | Sketch subsystem (planegcs solver, shapes, constraints) | Merged from former `@faicad/faijs-sketch` |
+| `/extra` | Editor ops and creators (`fai_drill`, `text`, `svgExtrude`, …) | Merged from former `@faicad/faijs-extra` |
 
-The engine package also exposes fine-grained subpaths (`@faicad/faijs/runtime-state`, `/shape`, `/identity`, `/lang/*`, `/brep/*`, and so on) for library authors to import on demand.
+The package also exposes fine-grained subpaths (`@faicad/faijs/runtime-state`, `/shape`, `/identity`, `/lang/*`, `/brep/*`, `/mesh/*`, `/topology/*`, `/dual-engine/*`, `/occt-kernel/*`, `/primitives/*`, `/geometry2d`, `/units`, `/env-agnostic`, `/export`, `/script-globals`, `/weapp`, and so on) for library authors to import on demand.
 
-**Rule**: a static import of node-host inside a browser build 404s — Node-only code must be imported from `/node`. The runtime export surface of the 9 entries is guarded by snapshot comparison between `scripts/api-surface-snapshot.mjs` and `scripts/api-surface-snapshot.json`.
+**Rule**: a static import of node-host inside a browser build 404s — Node-only code must be imported from `/node`. The runtime export surface of the primary entries is guarded by snapshot comparison between `scripts/api-surface-snapshot.mjs` and `scripts/api-surface-snapshot.json`.
 
 ### 1.2 Responsibility boundaries (engine / library split)
 
@@ -270,7 +278,7 @@ export type ExecutionMode = 'auto' | 'brep' | 'mesh'
 - `brep`: force BREP; anything unsupported raises (`BrepUnsupportedError` → `failedAt`) and **never switches automatically**.
 - `mesh`: every op takes the mesh path.
 
-**Facade vs engine**: core's `createRuntime` does **not** assemble `cad` (the engine has zero function knowledge); the root facade `src/index.ts` wraps it and injects `registerLib('cad', createApiNamespace())`. Third-party libraries are always registered through `runtime.registerLib(binding, ns)`.
+**`cad` is built-in**: `createRuntime` itself assembles and injects the `cad` namespace via `registerLib('cad', createApiNamespace(), { default: true })` — the host does **not** register `cad`. The `cad` binding name is reserved (`E_CAD_RESERVED`); hosts cannot register or override it. Third-party libraries are always registered through `runtime.registerLib(binding, ns)` or passed via the `libs` argument to `createRuntime`.
 
 ### 7.2 `CadRuntime` API
 
@@ -567,8 +575,8 @@ Everything except `events` is optional — a Node test environment can supply on
 | Creation | `box` `sphere` `cylinder` `cone` `wedge` `screw` `sdf` `sketch` (face or, with `as:'wire'`, a 1D curve) |
 | 1D curves | `wire` (polyline/closed/smooth) `helix` (platform `engines:['occt']`) — both `kind:'curve'` |
 | Transform | `translate` `rotate_euler` `scale` `scale3d` `place` |
-| Sweep / loft | `sweep` `sweepAdvanced` `sweepAlong` `loft` (platform `engines:['occt']`). `sweepAlong(profile, spine, opts)` is the one-call entry: it reads the spine's facts (edge kinds, G0 corners, gaps, closure) first, picks `single` / `miter` / `segments` / `closed` from them, places the section on the path, and then verifies the result (volume identity, cap normals, bbox coverage). Spines that cannot be swept correctly are rejected *before* sweeping (`E_SPINE_*`). `sweep` / `sweepAdvanced` keep the raw kernel control surface and only verify the volume identity |
-| Feature | `extrude` `revolve` `engrave` `knurl` `chamfer` `fillet` `filletVariable` `shell` `draft` `thicken` (platform `engines:['occt']`) |
+| Sweep / loft | `sweep` `loft` (platform `engines:['occt']`). `sweep(profile, spine, opts)` is the one-call entry: it reads the spine's facts (edge kinds, G0 corners, gaps, closure) first, picks `single` / `miter` / `segments` / `closed` from them, places the section on the path, and then verifies the result (volume identity, cap normals, bbox coverage). Spines that cannot be swept correctly are rejected *before* sweeping (`E_SPINE_*`). `sweepRaw` keeps the raw kernel control surface and only verifies the volume identity |
+| Feature | `extrude` `revolve` `knurl` `chamfer` `fillet` `filletVariable` `shell` `draft` `thicken` (platform `engines:['occt']`) |
 | Boolean | `union` `subtract` `intersect`, plus the pure aliases `fuse` (= `union`) and `cut` (= `subtract`) — same function object, no second implementation |
 | Split / replicate | `split` (dual output, destructured as `const { front, back } = …`) `splitByPlane` (named outputs `{ positive, negative }`, destructured) `sectionByPlane` (1D compound of section curves) `linearPattern` `circularPattern` `gridPattern` `rectangularPattern` `mirrorJoin` `mirror` `clone` |
 | Repair | `defeature` `reverseShape` `unifySameDomain` `sew` `sewAndSolidify` `removeHolesFromFace` |

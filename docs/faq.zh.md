@@ -62,7 +62,7 @@
   let spine = cad.wireFromEdges([cad.circleArc([0,-10,0], [1,0,0], 10, 0*DEGREE, 90*DEGREE)])
   let part  = cad.sweep(cad.box(4,4,0.1), spine)
   ```
-- 现在这个错误**会被挡下**：`sweep` / `sweepAdvanced` / `pipe` 在出结果前用 `面积 × 脊柱长度` 对账体积，偏差 >5% 抛 `E_SWEEP_VOLUME_MISMATCH`（阈值可用 `setSweepVolumeTolerance` 调，默认 5%）。
+- 现在这个错误**会被挡下**：`sweep` / `sweepRaw` / `pipe` 在出结果前用 `面积 × 脊柱长度` 对账体积，偏差 >5% 抛 `E_SWEEP_VOLUME_MISMATCH`（阈值可用 `setSweepVolumeTolerance` 调，默认 5%）。
 
 ## Q4: `cad.revolve` 转出来是"一片"，体积 0，但 `shapeType` 还说是 solid？
 

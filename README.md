@@ -5,7 +5,7 @@ English | [中文](README.zh.md)
 Faicad CAD execution engine — a `faijs` language parser, BREP/mesh dual-path geometry operations, and a `CadRuntime` orchestrator.
 
 - **L0 text layer** (`src/lang/`): `faijs` = a legal subset of JavaScript that keeps only `if`/`else` (top level and function bodies); all other control flow (`for`/`while`/`do`/`switch`/`try`, etc.) is rejected at every AST position. Scripts are parsed with acorn, compiled to a zero-import ESM module, and executed by the JS VM (never `eval`/`new Function`).
-- **L1 geometry layer** (`src/brep/` + `src/mesh/`): every op has a BREP (OCCT) path and a mesh (manifold-3d) path; `src/ops/dispatcher.ts` picks statically.
+- **L1 geometry layer** (`src/brep/` + `src/mesh/`): every op has a BREP (OCCT) path and a mesh (manifold-3d) path; `src/cad-runtime/backend-dispatch.ts` picks statically.
 - **L2 orchestration** (`src/cad-runtime/`): `CadRuntime` + `HostPorts`.
 - **L3 host** (`src/node-host/` / `src/browser-host/`).
 
@@ -27,13 +27,13 @@ Units: millimeters, +Z up, angles in degrees. Contract docs: `docs/api-contract.
 | `@faicad/faijs/sdk` | **Third-party library authoring surface** (zero heavy deps) |
 | `@faicad/faijs/symbol-table` | Symbol table of the built-in `cad` library plus the extension registry a host uses to register a library's function names |
 
-The editor extension library is a separate package — it is **not** a standard library and not part of the faijs core language: it groups the ops originally written for the 3d_editor application to satisfy that app's specific needs. Other applications should not depend on it:
+The editor extension ops are subpaths of `@faicad/faijs` (merged into core on 2026-10-13). They are **not** a standard library and not part of the faijs core language: they group the ops originally written for the 3d_editor application to satisfy that app's specific needs. Other applications should not depend on them:
 
 | Import | Contents |
 |---|---|
-| `@faicad/faijs-extra` | Editor ops (`fai_drill` `fai_extrude` `fai_split` `group` `assembly` `copy` `load`) and creators (`text` `svgExtrude`), with the svg / 3D-text preview helpers |
-| `@faicad/faijs-extra/browser` | Browser/worker entry — the same surface |
-| `@faicad/faijs-extra/editor-ops` | The editor ops without the creators: three's basic API only, no `three/examples` — for hosts that must not bundle the addons |
+| `@faicad/faijs/extra` | Editor ops (`fai_drill` `fai_extrude` `fai_split` `group` `assembly` `copy` `load`) and creators (`text` `svgExtrude`), with the svg / 3D-text preview helpers |
+| `@faicad/faijs/extra/browser` | Browser/worker entry — the same surface |
+| `@faicad/faijs/extra/editor-ops` | The editor ops without the creators: three's basic API only, no `three/examples` — for hosts that must not bundle the addons |
 
 ## Developing a third-party library (`@faicad/faijs/sdk`)
 
