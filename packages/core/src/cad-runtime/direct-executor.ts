@@ -59,6 +59,75 @@ import { InterpBackend } from './exec-backends/interp-backend'
 type ASTNode = any
 
 /**
+ * C1（建模实测问题整改）：运行时错误分类器。
+ *
+ * 将常见 JS 运行时错误映射到 faijs 错误码 + 修复建议，使 failedAt 携带
+ * 可机器读取的诊断信息。仅处理 DirectExecutor catch 块中的通用错误类型；
+ * op 自身抛出的 FaijsError / OpError 已有 code，不做覆盖。
+ *
+ * 处理的错误类型：
+ * - `Identifier 'x' has already been declared` → E_VAR_REDECLARED
+ * - `x is not defined` / `Cannot read properties of undefined` → E_VAR_UNDEFINED
+ * - `TypeError: ... is not a function` → E_TYPE_MISMATCH
+ * - 其他 → 不覆盖（原 message 透传）
+ *
+ * @returns `{ message, code? }` — code 仅在匹配到已知模式时填充。
+ */
+function enrichRuntimeError(
+  err: unknown,
+  varName: string | undefined,
+  lineNo: number | undefined,
+): { message: string; code?: string } {
+  const rawMsg = err instanceof Error ? err.message : String(err)
+
+  // Identifier 'x' has already been declared — DirectExecutor per-unit
+  // compilation surfaces this as a thrown error when the VM compiles the body.
+  const redeclareMatch = rawMsg.match(/Identifier ['"](\w+)['"] has already been declared/)
+  if (redeclareMatch) {
+    const name = redeclareMatch[1]
+    return {
+      message: `E_VAR_REDECLARED: variable "${name}" is declared more than once (at line ${lineNo ?? '?'}). Each variable name must be declared only once in the same scope.`,
+      code: 'E_VAR_REDECLARED',
+    }
+  }
+
+  // x is not defined (ReferenceError)
+  const undefMatch = rawMsg.match(/^(\w+) is not defined/)
+  if (undefMatch) {
+    const name = undefMatch[1]
+    return {
+      message: `E_VAR_UNDEFINED: variable "${name}" is not defined (at line ${lineNo ?? '?'}). Check for typos or ensure the variable is declared before use.`,
+      code: 'E_VAR_UNDEFINED',
+    }
+  }
+
+  // Cannot read properties of undefined (reading 'x') / Cannot read properties of null
+  const nullUndefMatch = rawMsg.match(/Cannot read properties of (undefined|null) \(reading '(\w+)'\)/)
+  if (nullUndefMatch) {
+    const kind = nullUndefMatch[1]
+    const prop = nullUndefMatch[2]
+    const ctx = varName ? ` (in variable "${varName}")` : ''
+    return {
+      message: `E_VAR_UNDEFINED: cannot read property "${prop}" of ${kind}${ctx} at line ${lineNo ?? '?'}. The variable may not have been assigned or the preceding op returned undefined.`,
+      code: 'E_VAR_UNDEFINED',
+    }
+  }
+
+  // TypeError: x is not a function
+  const notFnMatch = rawMsg.match(/(\w+) is not a function/)
+  if (notFnMatch && err instanceof TypeError) {
+    const name = notFnMatch[1]
+    return {
+      message: `E_TYPE_MISMATCH: "${name}" is not a function (at line ${lineNo ?? '?'}). Check that the op name is correct and the namespace binding exists.`,
+      code: 'E_TYPE_MISMATCH',
+    }
+  }
+
+  // No match — preserve original message
+  return { message: rawMsg }
+}
+
+/**
  * 几何值判定（isShape ∨ isMeshShape；与 define-op.isGeometryInput 同构）——
  * 裸调用原地写回（§3.7 规则 2）的运行时守卫：只有「返回值是几何 且 目标原值也是
  * 几何」才写回首参。projectView/volume 等返回纯数据的裸调用天然不写回。
@@ -198,14 +267,25 @@ export interface UnitTiming {
   ms: number
 }
 
-/** 执行单元失败信息（与现状 failedAt 三字段兼容 + 新增 lineNo + 原始错误）。 */
+/**
+ * 执行单元失败信息（与现状 failedAt 三字段兼容 + 新增 lineNo + 原始错误）。
+ *
+ * C1（建模实测问题整改）：新增 `expr`（出错表达式片段）与 `varName`（变量名）
+ * 字段，使宿主/Agent 无需人工二分定位即可找到出错变量/表达式。
+ */
 export interface DirectExecFailedAt {
-  index: number
-  callee: string
-  message: string
-  lineNo?: number
-  /** 原始错误对象（runtime 层据类型决定重新抛出还是吞入 failedAt）。 */
-  error?: unknown
+index: number
+callee: string
+message: string
+lineNo?: number
+/** 原始错误对象（runtime 层据类型决定重新抛出还是吞入 failedAt）。 */
+error?: unknown
+/** C1：出错表达式片段（unit.body 的前 N 字符截断，便于快速定位）。 */
+expr?: string
+/** C1：变量名（若可静态判定，取 unit.writes[0]；裸调用为 receiver 名）。 */
+varName?: string
+/** C1：分类后的错误码（E_VAR_REDECLARED / E_VAR_UNDEFINED / E_TYPE_MISMATCH）。 */
+code?: string
 }
 
 /** 单轮执行产出：ctx 快照 + 失败信息 + 已执行行号 + 块产出登记 + changed。 */
@@ -1037,14 +1117,25 @@ export class DirectExecutor {
       // whether to re-throw business errors (matching module path's
       // runWithFailureHandling: only OpError / BrepUnsupportedError /
       // MeshUnsupportedError stay in failedAt; others are re-thrown).
+      // C1（建模实测问题整改）：enrich failedAt with expr/varName for
+      // actionable diagnostics — host/Agent can locate the failing
+      // variable or expression without manual bisection.
+      const varName = unit.writes.length > 0 ? unit.writes[0] : undefined
+      const rawExpr = unit.body
+      const expr = rawExpr.length > 120 ? rawExpr.slice(0, 120) + '…' : rawExpr
+      // Classify common runtime errors with specific codes + hints.
+      const enriched = enrichRuntimeError(err, varName, unit.lineNo)
       return {
         ok: false,
         failedAt: {
           index: idx,
           callee: unit.callee ?? '',
-          message: err instanceof Error ? err.message : String(err),
+          message: enriched.message,
           lineNo: unit.lineNo,
           error: err,
+          expr,
+          varName,
+          ...(enriched.code ? { code: enriched.code } : {}),
         },
       }
     } finally {
