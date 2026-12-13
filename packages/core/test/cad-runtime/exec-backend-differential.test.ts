@@ -189,15 +189,17 @@ const CASES: Case[] = [
   { kind: 'parity', name: '36 object method shorthand', code: 'let o = { m() { return 1 } }\nlet v = o.m()' },
   { kind: 'parity', name: '37 object getter', code: 'let o = { get x() { return 1 } }\nlet v = o.x' },
   // FIXME(parity): the interpreter cannot call an array method that takes a
-  // callback (`a.map(fn)` → `TypeError: object is not a function`); when it can,
-  // this case becomes `parity`.
+  // callback (`a.map(fn)` fails at line 2 with a type mismatch); when it can,
+  // this case becomes `parity`. Error text is asserted loosely because the
+  // interpreter backend wording may carry structured diagnostics
+  // (`E_TYPE_MISMATCH` + hint), which must not break this differential case.
   {
     kind: 'divergence',
     name: '38 array methods',
     code: 'let a = [1,2,3]\nlet b = a.map((x) => x * 2)\nlet c = a.length',
     vmKeys: ['a', 'b', 'c'],
     interpKeys: ['a'],
-    interpFailed: /TypeError: object is not a function/,
+    interpFailed: /TypeError:.*object.*is not a function/,
     should: 'interpreter must bind b = [2,4,6] and c = 3 exactly like vm',
   },
   { kind: 'parity', name: '39 string template', code: 'let n = 3\nlet s = `n=${n}`' },
