@@ -9,6 +9,9 @@ import {
   setPendingMeshTopology, takePendingMeshTopologies,
   setPendingAssemblyKinematics, takePendingAssemblyKinematics,
   setPendingImportModel, takePendingImportModels,
+  setMeasureMode, getMeasureMode, getMeasureSpecs,
+  clearMeasurementBuffer, pushMeasurement, takeMeasurements,
+  type ShapeMeasurement,
   type Backends, type ExecutionAnchor,
 } from '../src/runtime-state'
 import { asPartName } from '../src/identity'
@@ -169,5 +172,44 @@ describe('pending detected units / multi-part counts / mesh solid / topology', (
     expect(taken[0].compound).toBe(c)
     expect(taken[0].kinematics.part.position).toEqual([0, 0, 0])
     expect(takePendingAssemblyKinematics()).toHaveLength(0)
+  })
+})
+
+describe('测量通道（measure mode + 缓冲区，P3 数据源）', () => {
+  beforeEach(() => {
+    setMeasureMode('off')
+    clearMeasurementBuffer()
+  })
+
+  it('默认 off；设置后回读模式与 specs', () => {
+    expect(getMeasureMode()).toBe('off')
+    expect(getMeasureSpecs()).toBeUndefined()
+
+    setMeasureMode('all', ['volume', 'bbox'])
+    expect(getMeasureMode()).toBe('all')
+    expect(getMeasureSpecs()).toEqual(['volume', 'bbox'])
+
+    setMeasureMode('named')
+    expect(getMeasureMode()).toBe('named')
+    expect(getMeasureSpecs()).toBeUndefined()
+  })
+
+  it('push 累积、take 取出并清空、clear 丢弃', () => {
+    const m: ShapeMeasurement = {
+      name: 'part0' as never,
+      engine: 'occt',
+      values: { volume: 1000, bbox: { min: [0, 0, 0], max: [10, 10, 10] } },
+    }
+    pushMeasurement(m)
+    pushMeasurement({ ...m, name: 'part1' as never })
+    expect(clearMeasurementBuffer()).toBeUndefined()
+    expect(takeMeasurements()).toHaveLength(0)
+
+    pushMeasurement(m)
+    const taken = takeMeasurements()
+    expect(taken).toHaveLength(1)
+    expect(taken[0].values.volume).toBe(1000)
+    // take 之后缓冲区已清空
+    expect(takeMeasurements()).toHaveLength(0)
   })
 })

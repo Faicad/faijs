@@ -32,10 +32,12 @@ export type { CliCheckResult, CliRunResult, CliRunOptions } from './node-host/cl
 export { executeScript } from './node-host/execute-script'
 export type { ExecuteScriptOptions, ExecuteScriptResult } from './node-host/execute-script'
 
-// STEP 几何等价比对（从 @faicad/cq-compat-compare 迁入；dev-only，node-only）
+// STEP 几何等价比对（从 @faicad/cq-compat-compare 迁入）
+// 算法在 ./step/step-compare（buffer 级，环境无关）；此处额外给出 Node 路径适配与 CLI 打印。
+export { compareStepBuffers, formatCompareReport, E_OCCT_NOT_INITIALIZED } from './node-host/step-compare'
 export { compareStepFiles, printCompareReport } from './node-host/step-compare'
 export type {
-  CompareOptions, MetricResult, TopologyStats, StepCompareResult,
+  CompareOptions, MetricResult, TopologyStats, StepCompareResult, StepSource,
 } from './node-host/step-compare'
 
 // ── TopoRef 命名层（§3.7/§3.8：命名属于核心公共能力，随 browser/node 走）──

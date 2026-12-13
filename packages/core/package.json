@@ -71,6 +71,10 @@
       "types": "./dist/runtime-state.d.ts",
       "default": "./dist/runtime-state.js"
     },
+    "./step": {
+      "types": "./dist/step/index.d.ts",
+      "default": "./dist/step/index.js"
+    },
     "./script-globals": {
       "types": "./dist/script-globals.d.ts",
       "default": "./dist/script-globals.js"

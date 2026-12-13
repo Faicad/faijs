@@ -73,6 +73,12 @@ export { importStep, importStepMultiPart, exportStep, releaseSolid, ensureOcctKe
 export type { ImportStepResult, ImportStepPartResult, ExportStepOptions } from './occt-kernel/highLevelApi'
 export type { OcctKernel, ShapeHandle, WasmTessellatedMesh, Mesh, MeshDeflectionOptions } from './occt-kernel/highLevelApi'
 
+// STEP 几何等价比对（buffer 级）：浏览器 worker 注入内核后可直接比较两个 STEP 字节。
+// 文件路径适配（compareStepFiles）只在 /node，浏览器不导出。
+export { compareStepBuffers, E_OCCT_NOT_INITIALIZED } from './step/step-compare'
+export { formatCompareReport } from './step/step-compare-report'
+export type { CompareOptions, MetricResult, StepCompareResult, StepSource, TopologyStats } from './step/step-compare'
+
 // ── BREP 引擎注册（宿主装配；引擎可切换——occt 只是默认实现） ──
 export { registerOcctBrepEngine, OCCT_BREP_ENGINE_ID } from './brep/engine/adapters/occt'
 export {

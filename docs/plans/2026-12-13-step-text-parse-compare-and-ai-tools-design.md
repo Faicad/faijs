@@ -403,7 +403,7 @@ JSON 结果 → 主线程 → role:'tool' 回灌模型
 | `faijs_run` | `{ code }` | worker 执行脚本 | 原有结果 + measurements 摘要 | 否（试跑） |
 | `commit` | `{ code }` | 主线程落库 | 现有语义 | **是**，唯一写入口 |
 
-`parse_step` 的 `text` 分支只允许短文本（默认 64 KiB 上限）；长文件必须用 `assetKey`。`compare_step` 永远不接受 STEP 全文入参。`compare_step` 的 `strictTopology` 默认值见 §11（待拍板）；实际生效的选项必须回显在结果里。
+`parse_step` 的 `text` 分支只允许短文本（默认 64 KiB 上限）；长文件必须用 `assetKey`。`compare_step` 永远不接受 STEP 全文入参。`compare_step` 的 `strictTopology` 默认 `false`（与 CLI 一致；严格判定需调用方显式传入），实际生效的选项必须回显在结果里。
 
 ### 8.2 工具结果约定
 
@@ -513,7 +513,7 @@ toolResult = await findTool(toolName).run(args, tools)
 | 文本 bbox 误导 | AI 可能拿文本点 bbox 当真值 | 字段名带 `approximate`，提示词明令比较工具才是判据 |
 | 大 STEP 拖垮 worker | 解析和比较都吃内存 | `maxTextBytes` 默认 8 MiB、`maxEntities` 默认 2000、工具结果字节上限 32 KiB；比较前检查文件字节数和实体数；超限报错 |
 | 比较超时中断不了内核 | worker 在比较期间被占用，后续工具调用排队 | 超时 120 s 只作上限；宿主写明超时后是否终止并重建 worker |
-| `compare_step` 的 `strictTopology` 默认值（待拍板） | API 默认严格、CLI 默认非严格，工具取任何一个都会与另一个入口的默认结果不同 | 建议与 CLI 对齐，默认 `false`：重建件的面拆分可能与原件不同，几何是否一致由布尔差、体积、质心、包围盒判定。需要严格拓扑时由调用方显式传入，生效值回显在结果里 |
+| `compare_step` 的 `strictTopology` 默认值 | API 默认严格、CLI 默认非严格，工具取任何一个都会与另一个入口的默认结果不同 | 已定（2026-12-13 评审）：默认 `false`，与 CLI 对齐。重建件的面拆分可能与原件不同，几何是否一致由布尔差、体积、质心、包围盒判定；需要严格拓扑时由调用方显式传入，生效值回显在结果里 |
 | 模型自己放宽判据 | canonical-pose 先对齐再判定，模型若能传 `poseMode` 就等于自己决定验收标准 | `poseMode` 与自由轴只由宿主提供；审计字段随 `verdict` 一起输出 |
 | 小程序包体 | 解析器随共享面自动进入 weapp 包 | P2 记录包体增量，超过评审约定的上限就移出共享面，只走 `./step` 子路径 |
 | 工具 schema 漂移 | 客户端与网关集合不等导致档位不命中 | e2e 互锁 `toolNames()` 与 `profiles.json`；不手写第二份 schema |
@@ -530,3 +530,11 @@ toolResult = await findTool(toolName).run(args, tools)
 3. AI 能在浏览器里通过工具拿到 `parse_step` 摘要、`compare_step` 报告、`measure` 精确测量；STEP 字节和 OCCT 句柄从未进入网关请求。
 4. `npm run typecheck` / `npm run lint` / `entry-boundary` / API 测试覆盖门禁 / `npm run doc-sync` / 相关 vitest 全绿，测试 stderr 零输出；新增 API 都有测试覆盖，不靠一次性脚本验证。
 5. `@faicad/cq-compat-compare` 只剩 re-export，core 中是唯一实现。
+
+## 实施记录
+
+- **P0-1（已推送）**：STEP 比较实现迁入 `packages/core/src/node-host/step-compare.ts`，`@faicad/cq-compat-compare` 改为薄 re-export，`faijs-cli compare` 落在 core。变基到 `gitcode/main` 后移植了 I-6 布尔门修复（体积判定赋值 + `unavailable` 例外），远端 `boolean-gate.test.ts` 在 core 实现上全绿。
+- **P0-2（本包）**：算法拆成 `step/step-compare.ts`（`compareStepBuffers`，buffer 级、无 `node:*`）+ `step/step-compare-report.ts`（`formatCompareReport`），Node 适配 `node-host/step-compare-files.ts`（`compareStepFiles` / `printCompareReport`）；`StepSource` 只收字节，结果新增必填 `labelA/labelB`；句柄按“函数级跟踪 + 扫描临时即时释放”两类收口；新增 `./step` 子路径与 browser/index/node 三处导出。
+- **测试**：buffer 自比/标签/与文件适配逐字段对拍/非零 `byteOffset` 视图/布尔门（I-6）/canonical-pose 扭转与平移/`E_OCCT_NOT_INITIALIZED`/假内核句柄归零与峰值上限；`runtime-state` 测量缓冲 6 个导出补齐覆盖；API 覆盖门禁转绿。
+- **顺带修复**：`symbol-table.generated.ts` 重新生成（补 `volumeCenterOfMass` / `shapeInfo` / `faceDetails`），`gen-ops-api-inventory.ts` 的 `GROUP_ORDER` 补 `测量` 分组并重生成 ops 手册。
+- **已知既有债务（与本次无关，未处理）**：`verify-md-wrap`（`api-contract.zh.md` 若干长行）、`verify-translation-pairing`（`api-contract` 双语对未重新记录）、`doc-typecheck`（`library-dev-guide.md:482` 的 `params`/`reportRuntimeNotice`），以及 `packages/core` 内 7 个既有测试文件的 tsc 报错。

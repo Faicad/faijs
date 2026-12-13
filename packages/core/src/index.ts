@@ -87,6 +87,13 @@ export type {
 // ── OCCT Mesh Reconstruct ──
 export { reconstructSolidFromMesh, meshToAsciiStl, cadShapeIsValid, meshToStepBrep } from './occt-kernel/meshReconstruct'
 
+// ── STEP 几何等价比对（buffer 级；文件路径适配只在 @faicad/faijs/node）──
+export { compareStepBuffers, E_OCCT_NOT_INITIALIZED } from './step/step-compare'
+export { formatCompareReport } from './step/step-compare-report'
+export type {
+  CompareOptions, MetricResult, StepCompareResult, StepSource, TopologyStats,
+} from './step/step-compare'
+
 // ── OCCT 高层导出（多实体、零 fuse） ──
 export { exportStepFromSolidsHighLevel } from './occt-kernel/highLevelApi'
 

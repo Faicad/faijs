@@ -3066,23 +3066,7 @@ const c = cad.linearCenterOfMass(wire)
 
 **同步**。Vec3 线性质心坐标 [x,y,z]。
 
-> 平台 op：仅 occt 引擎（原生 getLinearCenterOfMass）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。返回脚本面的 [x,y,z]（非 occt 的 {x,y,z} 对象）。**仅用于 wire/edge**：实体请用 `cad.volumeCenterOfMass`。
-
-### 8.40a `volumeCenterOfMass` ✅
-
-体积质心（实体/面集合的体积加权质心）。
-
-```js
-const c = cad.volumeCenterOfMass(part0)
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `shape` | `Shape` | ✅ | — | 被测量的实体 |
-
-**同步**。Vec3 体积质心坐标 [x,y,z]。
-
-> 中立 op：直连 L1 契约 `getCenterOfMass`，所有 BREP 引擎可用（非平台 op）。返回数组惯例 `[x,y,z]`（与 `linearCenterOfMass` / 包围盒一致）。TS/库面对象形态用 `measureVolumeProps`（`{ volume, centerOfMass: {x,y,z} }`）。
+> 平台 op：仅 occt 引擎（原生 getLinearCenterOfMass）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。返回脚本面的 [x,y,z]（非 occt 的 {x,y,z} 对象）。 **仅用于 wire/edge**：这是线框质心（按边长加权），实体上误差巨大； 实体请用 `cad.volumeCenterOfMass`。
 
 ### 8.41 `mechanismDOF` ✅
 
@@ -3490,18 +3474,17 @@ const text = cad.exportBrep(part0)
 ```js
 const text = cad.exportStep(part0)
 const asm = cad.exportStep(asm1, { unit: 'inch' })
-const ap242 = cad.exportStep(part0, { schema: 'AP242' })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shape` | `Shape|CompoundShape` | ✅ | — | 目标几何（单件 Shape 或装配 compound） |
 | `unit` | `UnitName` |  | — | 文件里声明的长度单位，缺省 mm（坐标随之换算） |
-| `schema` | `'AP214' \| 'AP242'` |  | — | STEP schema 版本，缺省 AP214（AUTOMOTIVE_DESIGN）。指定 AP242 时 FILE_SCHEMA 升级为 AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF。PMI 驱动的自动升级优先于此选项 |
+| `schema` | `` |  | — | STEP schema 版本（`'AP214'` | `'AP242'`），缺省 AP214 |
 
 **同步**。string STEP（ISO-10303-21）文本。
 
-> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'step',{unit, schema})` 序列化， 故同一入参下脚本面文本与库面**逐字节一致**（同一真源，不另起写出通道）。 返回**纯文本**（ISO-10303-21），由宿主写入 `.step` / `.stp` 文件——内核不 import fs。`unit` 只声明单位，坐标换算与声明由库面成对完成（缺省 mm）。`schema` 控制 FILE_SCHEMA 头，不支持组合时显式报错（不静默降级）。 入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物）， compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报 E_EXPORT_STEP_EMPTY，不落空文件。 **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。 引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta 不生效），occt → XCAF 装配通道。
+> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'step',{unit})` 序列化， 故同一入参下脚本面文本与库面**逐字节一致**（同一真源，不另起写出通道）。 返回**纯文本**（ISO-10303-21），由宿主写入 `.step` / `.stp` 文件——内核不 import fs。`unit` 只声明单位，坐标换算与声明由库面成对完成（缺省 mm）。 入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物）， compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报 E_EXPORT_STEP_EMPTY，不落空文件。 **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。 引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta 不生效），occt → XCAF 装配通道。
 
 ### 10.4 `exportStl` ✅
 
@@ -3598,6 +3581,60 @@ const svg = cad.toSVG(box, 'iso')
 
 ---
 
+## 12. 测量类操作（inputs ≥ 1）
+
+### 12.1 `faceDetails` ✅
+
+逐面内省：返回每个面的曲面类型、面积等明细。 按需调用（大件全量遍历有开销）。只读操作，不改形状。所有 BREP 引擎可用。 radius/axis/location 在引擎不支持时为 undefined（降级而非抛错）。
+
+```js
+const details = cad.faceDetails(part0)
+details.forEach(d => console.log(d.index, d.surfaceType, d.radius))
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | 被内省的形状 |
+
+**同步**。object[] 每个面的明细 `Array<{ index, surfaceType, radius?, axis?, location?, area }>`。
+
+> 中立 op：直连 L1 契约 `getSubShapes('face')` + `surfaceType` + `getSurfaceArea`。radius/axis/location 在引擎不支持时为 undefined。
+
+### 12.2 `shapeInfo` ✅
+
+形状内省：返回面/边/顶点/实体计数、水密性判定与曲面类型分布。 只读操作：不改形状、不进布尔。所有 BREP 引擎可用（L1 契约 `getSubShapes` + `surfaceType` + `getSurfaceArea`）。
+
+```js
+const info = cad.shapeInfo(part0)
+console.log(info.faces, info.surfaceTypes.cylinder)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | 被内省的形状 |
+
+**同步**。object { faces, edges, vertices, solids, watertight, surfaceTypes }。
+
+> 中立 op：直连 L1 契约，无引擎绑定。`watertight` 判定基于： solid 存在且面/边计数 > 0。曲面类型经 `surfaceType` 枚举。
+
+### 12.3 `volumeCenterOfMass` ✅
+
+体积质心（实体/面集合的体积加权质心）。 与 `linearCenterOfMass`（线框质心，仅 occt）的区别： - 本函数走 L1 契约 `getCenterOfMass`，**所有 BREP 引擎可用**（非平台 op）。 - 实体请用本函数；`linearCenterOfMass` 仅用于 wire/edge，实体上误差巨大。 返回脚本面统一数组惯例 `[x, y, z]`（与 `linearCenterOfMass` / 包围盒一致）； TS/库面如需 `{x, y, z}` 对象形态，用 `measureVolumeProps`（`api/generated/measurement.ts`）。
+
+```js
+const c = cad.volumeCenterOfMass(part0)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | 目标实体（体积质心） |
+
+**同步**。Vec3 体积质心坐标 [x,y,z]。
+
+> 中立 op：直连 L1 测量面 `getCenterOfMass`，无引擎绑定，occt / brepkit 上同一份 `.fai.js` 都跑。返回纯数据 `[x,y,z]`，不产 Shape。 **请勿与 `linearCenterOfMass` 混淆**：后者是线框（wire/edge）质心， 仅 occt 引擎可用，实体上结果不正确。
+
+---
+
 ## 12. BREP 能力声明（compat op → 内核方法真名）
 
 来自 `packages/core/src/api/surface/capability-map.json`（Phase 0 生成，36 compat op、64 个唯一内核方法）；能力名三层结构、静态前置判定与报错形态见 `docs/api-contract.md` §7.9 / §8.1；引擎侧可执行性由各适配器的 `capabilities.methods` / `evolution` 声明决定（缺能力执行前静态报错，不伪造）。
@@ -3664,10 +3701,11 @@ const svg = cad.toSVG(box, 'iso')
 特征: boolean / boss / chamfer / circularPattern / clone / complexExtrude / cut / draft / drill / extrude / fillet / filletVariable / fuse / gridPattern / intersect / knurl / linearPattern / loft / loftAdvanced / mirror / mirrorJoin / offset2d / pocket / rectangularPattern / revolve / roof / sectionByPlane / shell / solidFromFaces / split / splitByPlane / subtract / sweepRaw / thicken / twistExtrude / union
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain
 结构: compound
-查询: area / asset / bboxCenter / bboxMax / bboxMin / bounds3D / centerOfMass / classifyPointOnFace / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeCount / edgeRef / faceBySelector / faceCount / faceDetails / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / shapeInfo / shapeType / subShapeCount / uvFromPoint / vertexCount / vertexPosition / viewCamera / volume / volumeCenterOfMass
+查询: area / asset / bboxCenter / bboxMax / bboxMin / bounds3D / centerOfMass / classifyPointOnFace / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeCount / edgeRef / faceBySelector / faceCount / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / shapeType / subShapeCount / uvFromPoint / vertexCount / vertexPosition / viewCamera / volume
 布尔: commonCells
 导出: export3mf / exportBrep / exportStep / exportStl
 视图: toMultiviewPNG / toMultiviewSVG / toPNG / toSVG
+测量: faceDetails / shapeInfo / volumeCenterOfMass
 废弃（勿用，`fai_` 前缀 / ../3d_editor 特有，将迁出）: translate、rotate_euler、scale、scale3d、group、assembly、copy、fai_drill、fai_drill_tapper、fai_extrude、fai_split、load
 ```
 
