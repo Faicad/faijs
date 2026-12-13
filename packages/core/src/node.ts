@@ -32,5 +32,11 @@ export type { CliCheckResult, CliRunResult, CliRunOptions } from './node-host/cl
 export { executeScript } from './node-host/execute-script'
 export type { ExecuteScriptOptions, ExecuteScriptResult } from './node-host/execute-script'
 
+// STEP 几何等价比对（从 @faicad/cq-compat-compare 迁入；dev-only，node-only）
+export { compareStepFiles, printCompareReport } from './node-host/step-compare'
+export type {
+  CompareOptions, MetricResult, TopologyStats, StepCompareResult,
+} from './node-host/step-compare'
+
 // ── TopoRef 命名层（§3.7/§3.8：命名属于核心公共能力，随 browser/node 走）──
 export * from './topology/naming'

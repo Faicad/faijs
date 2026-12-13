@@ -1381,8 +1381,9 @@ function writeAssemblyStep(
  * @returns the parsed command, file, and option values (command is null when unusable)
  */
 export function parseArgs(argv: string[]): {
-  command: 'check' | 'run' | 'view' | 'outline' | null
+  command: 'check' | 'run' | 'view' | 'outline' | 'compare' | null
   file?: string
+  file2?: string
   out?: string
   mode?: ExecutionMode
   assetsDir?: string
@@ -1397,14 +1398,17 @@ export function parseArgs(argv: string[]): {
   includeHidden?: boolean
   include2D?: boolean
   allParts?: boolean
+  strictTopology?: boolean
+  jsonOut?: string
 } {
   const args = argv.slice(2) // skip node + script
   if (args.length === 0) return { command: null }
 
-  const command = args[0] as 'check' | 'run' | 'view' | 'outline' | null
-  if (command !== 'check' && command !== 'run' && command !== 'view' && command !== 'outline') return { command: null }
+  const command = args[0] as 'check' | 'run' | 'view' | 'outline' | 'compare' | null
+  if (command !== 'check' && command !== 'run' && command !== 'view' && command !== 'outline' && command !== 'compare') return { command: null }
 
   let file: string | undefined
+  let file2: string | undefined
   let out: string | undefined
   let mode: ExecutionMode | undefined
   let assetsDir: string | undefined
@@ -1419,11 +1423,17 @@ export function parseArgs(argv: string[]): {
   let includeHidden: boolean | undefined
   let include2D: boolean | undefined
   let allParts: boolean | undefined
+  let strictTopology: boolean | undefined
+  let jsonOut: string | undefined
 
   for (let i = 1; i < args.length; i++) {
     const arg = args[i]
     if (arg === '--out' || arg === '-o') {
       out = args[++i]
+    } else if (arg === '--json') {
+      jsonOut = args[++i]
+    } else if (arg === '--strict-topology') {
+      strictTopology = true
     } else if (arg === '--mode' || arg === '-m') {
       const m = args[++i] as ExecutionMode
       if (m === 'auto' || m === 'brep' || m === 'mesh') {
@@ -1453,12 +1463,14 @@ export function parseArgs(argv: string[]): {
       include2D = true
     } else if (arg === '--all-parts') {
       allParts = true
-    } else if (!file && !arg.startsWith('-')) {
-      file = arg
+    } else if (!arg.startsWith('-')) {
+      // compare 命令吃两个位置参数（参考件 / 被测件）；其它命令只吃第一个。
+      if (!file) file = arg
+      else if (command === 'compare' && !file2) file2 = arg
     }
   }
 
-  return { command, file, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system, includeHidden, include2D, allParts }
+  return { command, file, file2, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system, includeHidden, include2D, allParts, strictTopology, jsonOut }
 }
 
 /**
@@ -1469,14 +1481,17 @@ export function parseArgs(argv: string[]): {
  * @returns the process exit code (0 on success, non-zero on failure)
  */
 export async function cliMain(argv: string[], libs?: Record<string, LibNamespace>): Promise<number> {
-  const { command, file, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system, includeHidden, include2D, allParts } = parseArgs(argv)
+  const { command, file, file2, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system, includeHidden, include2D, allParts, strictTopology, jsonOut } = parseArgs(argv)
 
   if (!command) {
-    process.stderr.write('Usage: faijs-cli <check|run|view|outline> <file.fai.js> [options]\n')
+    process.stderr.write('Usage: faijs-cli <check|run|view|outline|compare> <file> [options]\n')
     process.stderr.write('  check <file>              DryRun validation\n')
     process.stderr.write('  run <file> --out <file>   Execute and export STL/STEP\n')
     process.stderr.write('  view <file> --out <svg>   Execute and project view SVG (三视图/等轴测)\n')
     process.stderr.write('  outline <file> --out <json> Execute and write visible outline polylines (viewPolylines)\n')
+    process.stderr.write('  compare <a.step> <b.step> Compare STEP geometry equivalence\n')
+    process.stderr.write('  --strict-topology         (compare) require face/edge/vertex/solid counts to match\n')
+    process.stderr.write('  --json <path>             (compare) write full comparison result as JSON\n')
     process.stderr.write('  --mode <auto|brep|mesh>   Execution mode (view/outline 需要 BREP 路径)\n')
     process.stderr.write('  --assets <dir>            Asset directory\n')
     process.stderr.write('  --fonts <dir>             Extra fonts directory\n')
@@ -1495,6 +1510,10 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
 
   if (!file) {
     process.stderr.write(`Error: missing file argument for "${command}"\n`)
+    return 1
+  }
+  if (command === 'compare' && !file2) {
+    process.stderr.write('Error: compare requires two STEP files (reference and result)\n')
     return 1
   }
 
@@ -1668,6 +1687,24 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
       for (const info of result.infos) process.stderr.write(`  ℹ ${info}\n`)
     }
     return 1
+  }
+
+  if (command === 'compare') {
+    const { compareStepFiles, printCompareReport } = await import('./step-compare')
+    try {
+      const result = await compareStepFiles(filePath, resolve(file2!), {
+        strictTopology: strictTopology ?? false,
+      })
+      printCompareReport(result)
+      if (jsonOut) {
+        writeFileSync(resolve(jsonOut), JSON.stringify(result, null, 2))
+        process.stdout.write(`✓ wrote ${jsonOut} (compare json)\n`)
+      }
+      return result.equivalent ? 0 : 1
+    } catch (err) {
+      process.stderr.write(`✗ compare failed: ${err instanceof Error ? err.message : String(err)}\n`)
+      return 1
+    }
   }
 
   return 1

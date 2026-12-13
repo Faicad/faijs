@@ -18,7 +18,7 @@ import { readFileSync, existsSync, rmSync, mkdirSync, writeFileSync } from 'node
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { cliCheck, cliRun, cliView, parseArgs, selectExportableTerminals, isExportableSolid } from '../../src/node-host/cli'
+import { cliCheck, cliRun, cliView, cliMain, parseArgs, selectExportableTerminals, isExportableSolid } from '../../src/node-host/cli'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
 
@@ -488,6 +488,46 @@ describe('parseArgs', () => {
   it('returns null for no args', () => {
     const result = parseArgs(['node', 'cli.ts'])
     expect(result.command).toBe(null)
+  })
+
+  it('parses compare command with two STEP files, --strict-topology and --json', () => {
+    const result = parseArgs(['node', 'cli.ts', 'compare', 'a.step', 'b.step', '--strict-topology', '--json', 'r.json'])
+    expect(result.command).toBe('compare')
+    expect(result.file).toBe('a.step')
+    expect(result.file2).toBe('b.step')
+    expect(result.strictTopology).toBe(true)
+    expect(result.jsonOut).toBe('r.json')
+  })
+
+  it('compare with only one file leaves file2 undefined', () => {
+    const result = parseArgs(['node', 'cli.ts', 'compare', 'a.step'])
+    expect(result.command).toBe('compare')
+    expect(result.file).toBe('a.step')
+    expect(result.file2).toBeUndefined()
+  })
+})
+
+describe('cliMain: compare 子命令退出码（2026-12-13 迁入 core）', () => {
+  const STEP_DIR = fileURLToPath(new URL('../../../fixtures/data/', import.meta.url))
+
+  it('同一 STEP 自比 → exit 0，--json 落盘', async () => {
+    const f = join(STEP_DIR, 'box_boss.step')
+    const jsonPath = join(TMP_DIR, 'compare-ok.json')
+    const code = await cliMain(['node', 'cli.ts', 'compare', f, f, '--json', jsonPath])
+    expect(code).toBe(0)
+    const report = JSON.parse(readFileSync(jsonPath, 'utf8'))
+    expect(report.equivalent).toBe(true)
+    expect(report.booleanDiff.aMinusB.volume).toBe(0)
+  })
+
+  it('不同几何 → exit 1', async () => {
+    const code = await cliMain(['node', 'cli.ts', 'compare', join(STEP_DIR, 'box_boss.step'), join(STEP_DIR, 'cube5.step')])
+    expect(code).toBe(1)
+  })
+
+  it('缺第二参数 → exit 1', async () => {
+    const code = await cliMain(['node', 'cli.ts', 'compare', join(STEP_DIR, 'box_boss.step')])
+    expect(code).toBe(1)
   })
 })
 
