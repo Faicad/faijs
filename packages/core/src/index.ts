@@ -96,6 +96,18 @@ export type {
   CompareOptions, MetricResult, StepCompareResult, StepSource, TopologyStats,
 } from './step/step-compare'
 
+// ── L2 截面线框 diff（buffer 级；同样环境无关，浏览器 worker 可用）──
+export { diffStepSections } from './step/section-wireframe-diff'
+export { formatSectionWireframeReport } from './step/section-wireframe-report'
+export type {
+  SectionPlaneSpec, SectionWireframeDiffOptions, StepSectionDiffResult,
+} from './step/section-wireframe-diff'
+
+// ── L3 拓扑差异定位（buffer 级）──
+export { locateStepTopologyDiff } from './step/topology-diff'
+export { formatTopologyDiffReport } from './step/topology-diff-report'
+export type { TopologyLocateOptions, StepTopologyDiffResult } from './step/topology-diff'
+
 // ── OCCT 高层导出（多实体、零 fuse） ──
 export { exportStepFromSolidsHighLevel } from './occt-kernel/highLevelApi'
 

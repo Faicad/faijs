@@ -17,7 +17,7 @@
  * 用法：node scripts/check-dist-sync.mjs [--self-test]
  * 退出码：0 = 通过 / 无可比对象；1 = 脱节（或守卫自身空转）。
  */
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -82,6 +82,39 @@ async function main() {
     fail(lines.join('\n'))
   }
   console.log(`check-dist-sync: 通过（src 与 dist 符号表均为 ${src.length} 键）。`)
+
+  // E6：src/step/** 是 STEP 比较链路（L1/L2/L3）的真源，逐一要求 dist 有对应产物。
+  // 只比"文件是否存在"，不解析导出面——导出面由构建和 api-surface 快照负责，
+  // 这里拦的是"新增了模块却忘了重新构建/发布"这类脱节。
+  checkStepDirSync()
+}
+
+const SRC_STEP = join(repoRoot, 'packages/core/src/step')
+const DIST_STEP = join(repoRoot, 'packages/core/dist/step')
+
+/**
+ * src/step/*.ts ↔ dist/step/*.js 一一对应检查。
+ * dist 目录整体缺失（未构建的本地 checkout）时跳过，与符号表检查同策略。
+ */
+function checkStepDirSync() {
+  if (!existsSync(DIST_STEP)) {
+    console.log(`check-dist-sync: dist/step 不存在（${DIST_STEP}）—— 跳过比对，构建会重新生成，不拦截。`)
+    return
+  }
+  const srcNames = readdirSync(SRC_STEP)
+    .filter((f) => f.endsWith('.ts'))
+    .map((f) => f.replace(/\.ts$/, '.js'))
+  const distNames = new Set(readdirSync(DIST_STEP).filter((f) => f.endsWith('.js')))
+  const missing = srcNames.filter((n) => !distNames.has(n))
+  const extra = [...distNames].filter((n) => !srcNames.includes(n))
+  if (missing.length || extra.length) {
+    const lines = [`dist 与 src/step 脱节（src ${srcNames.length} / dist ${distNames.size}）：`]
+    if (missing.length) lines.push(`  源码有、dist 缺 ${missing.length} 个：${missing.join(' ')}`)
+    if (extra.length) lines.push(`  dist 有、源码无 ${extra.length} 个：${extra.join(' ')}`)
+    lines.push('  修复：在仓库根运行 `npm run build`（重建 dist），再重新发布。')
+    fail(lines.join('\n'))
+  }
+  console.log(`check-dist-sync: 通过（src/step 与 dist/step 均为 ${srcNames.length} 个模块）。`)
 }
 
 /**

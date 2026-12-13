@@ -145,6 +145,14 @@ export interface StepCompareResult {
      */
     status?: 'measured' | 'unavailable'
   }
+  /**
+   * Audit channels raised during comparison (empty = none). Each entry names a
+   * gate that could not produce trustworthy evidence and was transparently
+   * skipped instead of faked (`degenerate-tangent` = both whole-compound and
+   * per-member boolean cuts degenerated). Consumers must surface these in
+   * their own logs — a silent skip reads as "all gates green".
+   */
+  auditChannels?: string[]
   details: string[]
   /**
    * P7/D3 audit fields (present only when poseMode is 'canonical-pose'):
@@ -874,6 +882,10 @@ async function runCompare(
 
   const equivalent = bboxMatch && volMatch && comMatch && topoMatch && boolMatch
 
+  // 审计通道：布尔门退化时如实登记，供调用方日志/门禁输出透传（不静默）。
+  const auditChannels: string[] = []
+  if (booleanStatus === 'unavailable') auditChannels.push('degenerate-tangent')
+
   return {
     labelA,
     labelB,
@@ -891,6 +903,7 @@ async function runCompare(
       ...(booleanStatus === 'unavailable' ? { status: 'unavailable' as const } : {}),
     },
     details,
+    ...(auditChannels.length > 0 ? { auditChannels } : {}),
     ...(canonicalTwistAngle !== undefined
       ? { canonicalPose: { twistAngleDeg: canonicalTwistAngle, alignedBboxDiff: bboxDiff } }
       : {}),

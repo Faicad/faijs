@@ -40,5 +40,21 @@ export type {
   CompareOptions, MetricResult, TopologyStats, StepCompareResult, StepSource,
 } from './node-host/step-compare'
 
+// 门禁薄封装（E1）：比较两个 STEP 并映射到退出码 0=MATCH / 1=DIFFERENT / 2=UNDETERMINED。
+export { compareStepPair } from './node-host/step-compare-pair'
+export type {
+  CompareStepPairResult, StepCompareExitCode, StepCompareVerdict,
+} from './node-host/step-compare-pair'
+
+// L2 截面线框 diff（验收证据层）：算法在 ./step/section-wireframe-diff（buffer 级）。
+export { diffStepSectionFiles, printSectionWireframeReport } from './node-host/step-section-diff'
+export type {
+  SectionPlaneSpec, SectionWireframeDiffOptions, StepSectionDiffResult,
+} from './node-host/step-section-diff'
+
+// L3 拓扑差异定位：算法在 ./step/topology-diff（buffer 级）；此处为 Node 路径适配。
+export { locateStepTopologyDiffFiles, printTopologyDiffReport } from './node-host/topology-diff-files'
+export type { TopologyLocateOptions, StepTopologyDiffResult } from './node-host/topology-diff-files'
+
 // ── TopoRef 命名层（§3.7/§3.8：命名属于核心公共能力，随 browser/node 走）──
 export * from './topology/naming'

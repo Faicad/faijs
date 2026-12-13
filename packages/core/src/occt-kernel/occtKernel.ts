@@ -5,7 +5,7 @@
  * 利用 occt-wasm 的 meshShape() 获取 faceGroups（面→三角形映射），
  * 利用 wireframe() 获取边折线数据，利用 edgeToFaceMap() 获取边→面关联。
  */
-import type { OcctKernel, ShapeHandle, Mesh, EdgeData, SurfaceKind, CurveKind, BoundingBox, Vec3, XCAFDocument, LabelInfo, LabelTag } from 'occt-wasm'
+import type { OcctKernel, ShapeHandle, Mesh, EdgeData, SurfaceKind, CurveKind, CurveData, BoundingBox, Vec3, XCAFDocument, LabelInfo, LabelTag } from 'occt-wasm'
 
 import { getSolidColorsOrdered } from './stepColorParser'
 import { SEWING_TOLERANCE } from '../tolerance'
@@ -581,4 +581,4 @@ export function releaseShape(handle: ShapeHandle): void {
 }
 
 /** 导出类型供外部使用 */
-export type { OcctKernel, ShapeHandle, Mesh, EdgeData, SurfaceKind, CurveKind, BoundingBox, Vec3, XCAFDocument, LabelInfo, LabelTag }
+export type { OcctKernel, ShapeHandle, Mesh, EdgeData, SurfaceKind, CurveKind, CurveData, BoundingBox, Vec3, XCAFDocument, LabelInfo, LabelTag }

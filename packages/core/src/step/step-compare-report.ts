@@ -34,5 +34,8 @@ export function formatCompareReport(result: StepCompareResult): string {
       lines.push('  ! Boolean difference unavailable (gate skipped, decided by bbox/volume/com/topology)')
     }
   }
+  if (result.auditChannels && result.auditChannels.length > 0) {
+    lines.push(`  ! Audit channels: ${result.auditChannels.join(', ')} (evidence absent, gate skipped — not a pass)`)
+  }
   return `${lines.join('\n')}\n`
 }

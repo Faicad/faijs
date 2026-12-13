@@ -19,6 +19,32 @@ export type {
 export { compareStepBuffers, E_OCCT_NOT_INITIALIZED } from './step-compare'
 export { formatCompareReport } from './step-compare-report'
 
+// L2 验收证据层：截面线框 diff（raw 内核，buffer 级）
+export { diffStepSections, DEFAULT_SECTION_WIREFRAME_OPTIONS, sectionElementDistance } from './section-wireframe-diff'
+export type {
+  SectionPlaneSpec,
+  SectionWireframeDiffOptions,
+  SectionElement,
+  SectionPair,
+  SectionParamDifference,
+  SectionUnpaired,
+  PlaneSectionDiff,
+  StepSectionDiffResult,
+} from './section-wireframe-diff'
+export { formatSectionWireframeReport } from './section-wireframe-report'
+
+// L3 差异定位层：拓扑未配对元素清单（raw 内核，buffer 级）
+export { locateStepTopologyDiff, DEFAULT_TOPOLOGY_LOCATE_TOLERANCE } from './topology-diff'
+export type {
+  TopologyLocateOptions,
+  UnpairedEdgeCategory,
+  UnpairedVertexCategory,
+  UnpairedEdge,
+  UnpairedVertex,
+  StepTopologyDiffResult,
+} from './topology-diff'
+export { formatTopologyDiffReport } from './topology-diff-report'
+
 // P 层：纯文本解析（无内核、无平台依赖）
 export { parseStepText, parseStepBuffer, describeStepForAi, readStepUnits } from './parse-step-text'
 export type {

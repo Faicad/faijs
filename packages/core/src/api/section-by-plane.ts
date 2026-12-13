@@ -19,6 +19,7 @@ import { brepOf, fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
 import { faijsError } from './faijs-error'
 import type { Provenance } from '../topology/naming/lineage'
+import { COORD_NORMALIZATION_THRESHOLD as SECTION_CURVES_COORD_NORMALIZATION_THRESHOLD } from '../step/section-curves'
 
 type Vec3 = [number, number, number]
 
@@ -40,12 +41,12 @@ function toVec3(v: Vec3): BrepVec3 {
 
 /**
  * Coordinate magnitude threshold above which we normalize before sectioning.
- * OCCT WASM uses double-precision floats, but section-by-plane with large
- * coordinate magnitudes (e.g. 4000+) can still fail due to tolerance issues
- * in the planar-face tool construction and BRepAlgoAPI_Section.
- * Threshold chosen empirically: shapes within ±500 mm of origin are safe.
+ *
+ * The constant lives in `../step/section-curves.ts` so the STEP inspection
+ * toolchain (raw OCCT kernel) and this op (engine-neutral `BrepEngineApi`)
+ * cannot drift apart; both fix the same A1 large-coordinate failure.
  */
-const COORD_NORMALIZATION_THRESHOLD = 1000
+const COORD_NORMALIZATION_THRESHOLD = SECTION_CURVES_COORD_NORMALIZATION_THRESHOLD
 
 /**
  * BREP 路径：L1 sectionByPlane → 交线收拢为 1D compound → fromBrepCurve 登记。

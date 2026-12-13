@@ -79,6 +79,18 @@ export { compareStepBuffers, E_OCCT_NOT_INITIALIZED } from './step/step-compare'
 export { formatCompareReport } from './step/step-compare-report'
 export type { CompareOptions, MetricResult, StepCompareResult, StepSource, TopologyStats } from './step/step-compare'
 
+// L2 截面线框 diff（buffer 级）：与 L1 同入口，浏览器 worker 内完成。
+export { diffStepSections } from './step/section-wireframe-diff'
+export { formatSectionWireframeReport } from './step/section-wireframe-report'
+export type {
+  SectionPlaneSpec, SectionWireframeDiffOptions, StepSectionDiffResult,
+} from './step/section-wireframe-diff'
+
+// L3 拓扑差异定位（buffer 级）。
+export { locateStepTopologyDiff } from './step/topology-diff'
+export { formatTopologyDiffReport } from './step/topology-diff-report'
+export type { TopologyLocateOptions, StepTopologyDiffResult } from './step/topology-diff'
+
 // ── BREP 引擎注册（宿主装配；引擎可切换——occt 只是默认实现） ──
 export { registerOcctBrepEngine, OCCT_BREP_ENGINE_ID } from './brep/engine/adapters/occt'
 export {

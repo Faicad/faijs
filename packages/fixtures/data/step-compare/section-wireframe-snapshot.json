@@ -1,0 +1,51 @@
+{
+  "fixture": {
+    "reference": "packages/fixtures/data/step-compare/power-supply-clamp.reference.step",
+    "rebuilt": "packages/fixtures/data/step-compare/power-supply-clamp.rebuilt.step"
+  },
+  "planes": [
+    {
+      "point": {
+        "x": 4020,
+        "y": -3595.5,
+        "z": 3384.2614
+      },
+      "normal": {
+        "x": 0,
+        "y": 0,
+        "z": 1
+      }
+    },
+    {
+      "point": {
+        "x": 4020,
+        "y": -3595.5,
+        "z": 3386.5614
+      },
+      "normal": {
+        "x": 0,
+        "y": 0,
+        "z": 1
+      }
+    }
+  ],
+  "expect": {
+    "equivalent": true,
+    "perPlane": [
+      {
+        "status": "compared",
+        "onlyInA": 0,
+        "onlyInB": 0,
+        "paramDiffCount": 24
+      },
+      {
+        "status": "compared",
+        "onlyInA": 0,
+        "onlyInB": 0,
+        "paramDiffCount": 18
+      }
+    ],
+    "maxParamDeviationUpperBound": 0.01
+  },
+  "note": "L2 截面线框快照：clamp 一对件在局部 z=0 / z=2.3（世界系高度见 planes）的验收统计量。paramDiffCount 为表达层微差（残余刚体偏移），不否决 equivalent；onlyInA/onlyInB 必须恒为 0。"
+}

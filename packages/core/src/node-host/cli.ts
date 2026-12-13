@@ -34,6 +34,7 @@ import { measureTerminals, formatMeasurementRoster } from '../measurement/measur
 import type { PartMeasurement } from '../measurement/measure-roster'
 import type { OpEffect } from '../api/internal/op-effect'
 import type { PlanInstance } from '../lang/plan-instances'
+import type { StepTopologyDiffResult } from './topology-diff-files'
 import { createFsProjectLoader, findProjectRoot, projectKeyOf } from './fs-project-loader'
 import {
   readLibPackageJson as readLibPackageJsonShared,
@@ -1400,6 +1401,14 @@ export function parseArgs(argv: string[]): {
   allParts?: boolean
   strictTopology?: boolean
   jsonOut?: string
+  /** canonical-pose 位姿对齐模式（compare）；缺省 bitwise。 */
+  poseMode?: 'bitwise' | 'canonical-pose'
+  /** "--free-axis x,y,z" 原始文本，校验在 cliMain。 */
+  freeAxisText?: string
+  /** "--pivot x,y,z" 原始文本，校验在 cliMain。 */
+  pivotText?: string
+  /** 对比不一致时追加 L3 拓扑差异定位报告（compare，opt-in）。 */
+  locateTopology?: boolean
 } {
   const args = argv.slice(2) // skip node + script
   if (args.length === 0) return { command: null }
@@ -1425,6 +1434,10 @@ export function parseArgs(argv: string[]): {
   let allParts: boolean | undefined
   let strictTopology: boolean | undefined
   let jsonOut: string | undefined
+  let poseMode: 'bitwise' | 'canonical-pose' | undefined
+  let freeAxisText: string | undefined
+  let pivotText: string | undefined
+  let locateTopology: boolean | undefined
 
   for (let i = 1; i < args.length; i++) {
     const arg = args[i]
@@ -1434,6 +1447,15 @@ export function parseArgs(argv: string[]): {
       jsonOut = args[++i]
     } else if (arg === '--strict-topology') {
       strictTopology = true
+    } else if (arg === '--pose-mode') {
+      const m = args[++i]
+      if (m === 'bitwise' || m === 'canonical-pose') poseMode = m
+    } else if (arg === '--free-axis') {
+      freeAxisText = args[++i]
+    } else if (arg === '--pivot') {
+      pivotText = args[++i]
+    } else if (arg === '--locate-topology') {
+      locateTopology = true
     } else if (arg === '--mode' || arg === '-m') {
       const m = args[++i] as ExecutionMode
       if (m === 'auto' || m === 'brep' || m === 'mesh') {
@@ -1470,7 +1492,20 @@ export function parseArgs(argv: string[]): {
     }
   }
 
-  return { command, file, file2, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system, includeHidden, include2D, allParts, strictTopology, jsonOut }
+  return {
+    command, file, file2, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
+    includeHidden, include2D, allParts, strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology,
+  }
+}
+
+/** 解析 "x,y,z" 三维向量文本；缺分量/非有限数返回 null（由调用方报错）。 */
+function parseVec3(text: string | undefined): { x: number; y: number; z: number } | null {
+  if (!text) return null
+  const parts = text.split(',').map((s) => s.trim())
+  if (parts.length !== 3) return null
+  const [x, y, z] = parts.map(Number)
+  if (![x, y, z].every((v) => Number.isFinite(v))) return null
+  return { x, y, z }
 }
 
 /**
@@ -1481,7 +1516,10 @@ export function parseArgs(argv: string[]): {
  * @returns the process exit code (0 on success, non-zero on failure)
  */
 export async function cliMain(argv: string[], libs?: Record<string, LibNamespace>): Promise<number> {
-  const { command, file, file2, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system, includeHidden, include2D, allParts, strictTopology, jsonOut } = parseArgs(argv)
+  const {
+    command, file, file2, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
+    includeHidden, include2D, allParts, strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology,
+  } = parseArgs(argv)
 
   if (!command) {
     process.stderr.write('Usage: faijs-cli <check|run|view|outline|compare> <file> [options]\n')
@@ -1491,6 +1529,10 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
     process.stderr.write('  outline <file> --out <json> Execute and write visible outline polylines (viewPolylines)\n')
     process.stderr.write('  compare <a.step> <b.step> Compare STEP geometry equivalence\n')
     process.stderr.write('  --strict-topology         (compare) require face/edge/vertex/solid counts to match\n')
+    process.stderr.write('  --pose-mode <bitwise|canonical-pose>  (compare) align pose before comparing (default bitwise)\n')
+    process.stderr.write('  --free-axis <x,y,z>       (compare, canonical-pose) rotation axis left free\n')
+    process.stderr.write('  --pivot <x,y,z>           (compare, canonical-pose) pivot point for the free axis\n')
+    process.stderr.write('  --locate-topology         (compare) on DIFFERENT, also print L3 unpaired edge/vertex locations\n')
     process.stderr.write('  --json <path>             (compare) write full comparison result as JSON\n')
     process.stderr.write('  --mode <auto|brep|mesh>   Execution mode (view/outline 需要 BREP 路径)\n')
     process.stderr.write('  --assets <dir>            Asset directory\n')
@@ -1690,15 +1732,50 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
   }
 
   if (command === 'compare') {
+    // canonical-pose 选项：向量文本先校验再传，避免把坏参数带进内核。
+    const freeAxis = parseVec3(freeAxisText)
+    if (freeAxisText && !freeAxis) {
+      process.stderr.write(`Error: --free-axis expects "x,y,z" with finite numbers, got "${freeAxisText}"\n`)
+      return 1
+    }
+    const pivot = parseVec3(pivotText)
+    if (pivotText && !pivot) {
+      process.stderr.write(`Error: --pivot expects "x,y,z" with finite numbers, got "${pivotText}"\n`)
+      return 1
+    }
+    // 内核要求 canonical-pose 必须给出自由轴（或自由平移）；这里提前拦，省一次导入+内核往返。
+    if (poseMode === 'canonical-pose' && !freeAxis) {
+      process.stderr.write('Error: --pose-mode canonical-pose requires --free-axis <x,y,z>\n')
+      return 1
+    }
+
     const { compareStepFiles, printCompareReport } = await import('./step-compare')
     try {
       const result = await compareStepFiles(filePath, resolve(file2!), {
         strictTopology: strictTopology ?? false,
+        ...(poseMode ? { poseMode } : {}),
+        ...(freeAxis ? { canonicalFreeAxis: freeAxis } : {}),
+        ...(pivot ? { canonicalPivot: pivot } : {}),
       })
       printCompareReport(result)
+      // L3 差异定位（opt-in）：只解释"多出来的元素在哪"，不改变退出码语义。
+      // --json 时把完整未配对数组并入同一份输出（E4-2：人读摘要、机器读数组）。
+      let located: StepTopologyDiffResult | undefined
+      if (!result.equivalent && locateTopology) {
+        try {
+          const { locateStepTopologyDiffFiles, printTopologyDiffReport } = await import('./topology-diff-files')
+          located = await locateStepTopologyDiffFiles(filePath, resolve(file2!))
+          printTopologyDiffReport(located)
+        } catch (err) {
+          process.stderr.write(`⚠ topology locate failed: ${err instanceof Error ? err.message : String(err)}\n`)
+        }
+      }
       if (jsonOut) {
-        writeFileSync(resolve(jsonOut), JSON.stringify(result, null, 2))
-        process.stdout.write(`✓ wrote ${jsonOut} (compare json)\n`)
+        writeFileSync(
+          resolve(jsonOut),
+          JSON.stringify(located ? { ...result, topologyDiff: located } : result, null, 2),
+        )
+        process.stdout.write(`✓ wrote ${jsonOut} (compare json${located ? ' + topology diff' : ''})\n`)
       }
       return result.equivalent ? 0 : 1
     } catch (err) {
