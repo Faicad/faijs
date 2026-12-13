@@ -213,6 +213,12 @@ export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFac
   )
   const organised = organiseBlueprints(blueprints)
 
+  // 【缺省方向改造】宿主面法向随产物登记：与 orientLikeHost 的对齐口径一致
+  // （BREP 侧构建时已强制面向宿主外侧），使后续 extrude 的缺省方向**确定**
+  // 等于宿主外法向，不再依赖轮廓绕向或内核 UV 中点回读的符号。
+  const hostN = kernel.surfaceNormal(host, 0, 0)
+  const planeNormal: [number, number, number] = [hostN.x, hostN.y, hostN.z]
+
   if (params.as === 'wire') {
     const outer =
       organised.blueprints[0] instanceof CompoundBlueprint
@@ -226,10 +232,10 @@ export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFac
   if (faces.length === 0) throw new Error('sketchOnFace: no contours to place')
   if (faces.length === 1) {
     const f = faces[0]!
-    return fromBrep(solidToShape(kernel, f), { solid: f })
+    return fromBrep(solidToShape(kernel, f), { solid: f, planeNormal })
   }
   const compound = kernel.makeCompound(faces)
-  return fromBrep(solidToShape(kernel, compound), { solid: compound })
+  return fromBrep(solidToShape(kernel, compound), { solid: compound, planeNormal })
 }
 
 /**

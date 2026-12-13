@@ -17,6 +17,7 @@
 import type { NativeLifetimeMode, NativeRef } from './brep/native-lifetime'
 import type { PartName, StmtId } from './identity'
 import type { ImportModel } from './mesh/import-model'
+import type { Vec3 } from './mesh/types'
 
 /**
  * Lightweight execution anchor — carries only the fields consumed by
@@ -323,6 +324,12 @@ export interface ShapeSlot {
    */
   meshFace?: unknown
   faceEvolution?: Map<number, number[]>
+  /**
+   * 【缺省方向改造】平面法向提示（世界坐标单位向量）。由 `fromBrep` 在
+   * profile / sketchOnPlane 等「按已知平面构面」的产物上登记；变换 op 共变传播。
+   * `cad.extrude` 缺省方向的优先来源，缺省时回落内核 surfaceNormal。
+   */
+  planeNormal?: Vec3
   // 1.10 前置③：roleTable 槽字段已删除——权威落点在血缘图旁挂
   // （topology/naming/lineage.ts 的 recordOutput / tableOfPart），
   // 解析缓存 miss 由回走重算恢复（api/topo-resolve.ts）。

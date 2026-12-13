@@ -54,20 +54,25 @@ export interface SketchOnPlaneParams {
    * face — see `organiseBlueprints`.)
    */
   contours: ProfileLoop[] | DrawnContours
-  /** Named plane or explicit `{ origin, normal, xAxis }` frame. */
-  plane: PlaneSpec
+  /** Named plane string (`'XY'`/`'XZ'`/`'YZ'`/…) or explicit `{ origin, normal, xAxis }` frame. */
+  plane: PlaneSpec | string
   /** Result shape: 'face' (default) builds planar faces; 'wire' returns one wire per input chain (compound when multiple). */
   as?: 'face' | 'wire'
 }
 
 /**
- * Resolve a `PlaneSpec` to a plane frame. A named plane wins over an explicit
- * frame; with neither, the XY plane is used.
- * @param planeSpec - the user-facing plane spec (named plane and/or explicit frame).
+ * Resolve a `PlaneSpec` (or a bare named-plane string) to a plane frame.
+ *
+ * 2026-12-13：裸字符串形态（`plane: 'XZ'`）过去被静默当成 XY——`planeSpec.origin`
+ * 在字符串上是 undefined，`.name`/`.normal` 同样取不到，直接落到最后的 XY 兜底。
+ * 现在字符串按 NAMED_PLANES 解析；未知名由 `namedPlane` 抛清晰错误，不再静默。
+ *
+ * @param planeSpec - the user-facing plane spec (named-plane string, or named plane and/or explicit frame).
  * @param fallbackOrigin - the origin used when `planeSpec.origin` is absent (default [0,0,0]).
  * @returns the resolved plane frame.
  */
-export function resolvePlane(planeSpec: PlaneSpec, fallbackOrigin: Vec3Input = [0, 0, 0]): Plane {
+export function resolvePlane(planeSpec: PlaneSpec | string, fallbackOrigin: Vec3Input = [0, 0, 0]): Plane {
+  if (typeof planeSpec === 'string') return namedPlane(planeSpec, toVec3(fallbackOrigin))
   const o = planeSpec.origin ?? toVec3(fallbackOrigin)
   if (planeSpec.name) return namedPlane(planeSpec.name, o)
   if (planeSpec.normal) return makePlane(o, planeSpec.normal, planeSpec.xAxis)
@@ -112,7 +117,8 @@ export function buildShapeFromBlueprints(
   }
 
   const organised = organiseBlueprints(blueprints)
-
+  // 【缺省方向改造】支持平面法向随面/compound 带走（与轮廓绕向无关的确定口径）。
+  const planeNormal: [number, number, number] = [plane.zDir.x, plane.zDir.y, plane.zDir.z]
   const faces: ReturnType<BrepEngineApi['makeFace']>[] = []
   for (const entry of organised.blueprints) {
     if (entry instanceof CompoundBlueprint) {
@@ -129,10 +135,10 @@ export function buildShapeFromBlueprints(
 
   if (faces.length === 1) {
     const f = faces[0]!
-    return fromBrep(solidToShape(kernel, f), { solid: f })
+    return fromBrep(solidToShape(kernel, f), { solid: f, planeNormal })
   }
   const compound = kernel.makeCompound(faces)
-  return fromBrep(solidToShape(kernel, compound), { solid: compound })
+  return fromBrep(solidToShape(kernel, compound), { solid: compound, planeNormal })
 }
 
 /**
@@ -162,7 +168,7 @@ export function buildSketchOnPlaneWith(kernel: BrepEngineApi, params: SketchOnPl
  * @name sketchOnPlane
  * @returns Shape on the target plane (face / face compound, or wire / wire compound when `as:'wire'`).
  * @param params.contours - ordered 2D contours (same shape as `cad.profile`: segment loops, or a drawn `Blueprint`).type:any required:true
- * @param params.plane - named plane (`'XY'` / `'XZ'`…) or `{ origin, normal, xAxis }`.type:any required:true
+ * @param params.plane - 平面名（`'XY'` / `'XZ'`…，字符串形态）或 `{ origin, normal, xAxis }` 坐标系。.type:any required:true
  * @param params.as - `'face'` (default) or `'wire'` (one wire per input chain; compound when multiple).type:string required:false
  * @example
  * // loop = 一个闭合 2D 轮廓：{ segments: [{ kind: 'line', x1, y1, x2, y2 }, ...] }

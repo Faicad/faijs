@@ -10,7 +10,7 @@
  * - 新增 hasBrep / brepOf：引擎侧判定"某 Shape 是否在 BREP 链上"。
  */
 
-import type { Shape } from './mesh/types'
+import type { Shape, Vec3 } from './mesh/types'
 import { attachAppearanceMethods, type ShapeAppearanceMethods } from './api/appearance'
 import { attachMetaMethods, type ShapeMetaMethods, type ShapeMeta } from './api/meta'
 import { attachPmiMethods, type ShapePmiMethods } from './api/pmi/methods'
@@ -300,6 +300,9 @@ function attachBrep(s: Shape, holder: BrepHolder): void {
   const nativeRef = adoptNativeHandle(holder.solid)
   if (nativeRef) slot.nativeRef = nativeRef
   if (holder.faceEvolution) slot.faceEvolution = holder.faceEvolution
+  // 【缺省方向改造】平面法向提示（extrude 缺省方向的来源）：随 BREP 产物登记，
+  // 变换链（translate/rotate/scale/mirror）负责共变传播。仅在存在时写入。
+  if (holder.planeNormal) slot.planeNormal = holder.planeNormal
   // 1.10 前置③：roleTable **不再写 slot**（字段已删）——权威落点是下方血缘图
   // 旁挂（语句键 + part 键），解析缓存 miss 由回走重算恢复。
   state.slots.set(s, slot)
@@ -333,6 +336,13 @@ export interface BrepHolder {
    * （语句键 + part 键）；slot 侧的缓存存储已删（ShapeSlot 不再有该字段）。
    */
   roleTable?: unknown
+  /**
+   * 【缺省方向改造】产出平面法向提示（世界坐标单位向量）：profile / sketchOnPlane
+   * 这类「按已知平面构面」的 op 随形状登记，供 `cad.extrude` 缺省方向使用，
+   * 以消除轮廓绕向导致的符号翻转；变换 op 会随之共变。缺省（无提示）时 extrude
+   * 回落到内核 surfaceNormal。
+   */
+  planeNormal?: Vec3
 }
 
 /**
@@ -506,6 +516,21 @@ export function hasBrep(shape: Shape): boolean {
  */
 export function brepOf(shape: Shape): unknown | undefined {
   return getRuntimeState().slots.get(shape)?.solid
+}
+
+/**
+ * 读取该 Shape 的平面法向提示（【缺省方向改造】extrude 缺省方向的优先来源）。
+ *
+ * 仅「按已知平面构面」的 op（profile / sketchOnPlane）随形状登记，变换 op
+ * （translate/rotate/scale/mirror）负责共变传播；其余形状无提示，extrude 回落到
+ * 内核 surfaceNormal。读口与 `brepOf` 同构（slot 缺失 → undefined）。
+ *
+ * @param shape - the shape whose plane-normal hint to read.
+ * @returns the world-space unit normal hint, or undefined if none is registered.
+ */
+export function planeNormalOf(shape: Shape): Vec3 | undefined {
+  const n = getRuntimeState().slots.get(shape)?.planeNormal
+  return Array.isArray(n) ? n : undefined
 }
 
 /**

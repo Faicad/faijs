@@ -2,17 +2,18 @@
  * api profile — 从 2D 轮廓构面（creator 函数，无输入，brep-only）。
  *
  * 用途：faijs 此前没有「从 2D 轮廓构造 planar face」的能力，导致草图轮廓无法喂给
- * extrude/revolve。本 op 接收 2D 轮廓（线段 + 圆弧），在 z=0 平面用 OCCT 构面：
- *   makeLineEdge/makeArcEdge → makeWire → makeFace（+ addHolesInFace）。
+ * extrude/revolve。本 op 接收 2D 轮廓（线段 + 圆弧），在目标平面（缺省 z=0 / XY）
+ * 用 OCCT 构面：makeLineEdge/makeArcEdge → makeWire → makeFace（+ addHolesInFace）。
  *
  * 设计：
- * - 输入：{ contours: ProfileLoop[] }，每个 loop = 有序 segments（line / arc，z=0）。
+ * - 输入：{ contours: ProfileLoop[] }，每个 loop = 有序 segments（line / arc）。
  * - 环语义：嵌套 = 孔，不相交 = 独立岛（多岛 → face 的 compound），见 buildProfileShape。
  * - 圆弧：用起点/中点/终点三点的 makeArcEdge；整圆（sweep≈2π）拆成两段弧。
  * - 输出：Shape（mesh 三角化 + 句柄登记）。brep-only（下游 extrude/revolve 亦 brep-only）。
  *
- * 坐标系：输入 2D 点即 (x, y, 0)，法向 +Z；草图在 Body 局部系内的定位由调用方（fcstd 端口）
- * 在轮廓坐标里预先变换，或由下游特征的 Placement 承担。
+ * 坐标系（2026-12-13）：`params.plane` 支持平面名字符串或 `{origin, normal, xAxis}`，
+ * 与 `cad.sketchOnPlane` 同口径；缺省时输入 2D 点即 (x, y, 0)、法向 +Z。草图在 Body
+ * 局部系内的定位由调用方（fcstd 端口）在轮廓坐标里预先变换，或由下游特征承担。
  */
 
 import type { Shape } from '../mesh/types'
@@ -27,9 +28,12 @@ import { CompoundBlueprint } from '../geometry2d/compound-blueprint'
 import { organiseBlueprints } from '../geometry2d/organise'
 import { curveBounds, evaluateCurve2d } from '../geometry2d/curve2d'
 import { profileSegToCurve, type ProfileSegLike } from '../geometry2d/adapt'
+import { liftPointToPlane } from '../geometry2d/bridge/lift-on-plane'
+import type { Plane } from '../geometry2d/bridge/plane'
 import { angleSlotToRadians } from '../units'
 import { reportRuntimeNotice } from '../runtime-state'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
+import { resolvePlane, type PlaneSpec } from './sketch-on-plane'
 
 // ── 参数形状（与 fcstd Contour 结构相同，避免引擎依赖端口层）──
 
@@ -174,6 +178,13 @@ export interface ProfileParams {
    * 供扫掠族（sweep/loft/…）直接作 spine。'wire' 形态丢弃孔环（扫掠脊柱为单闭合轮廓）。
    */
   as?: 'face' | 'wire'
+  /**
+   * 目标平面（2026-12-13）：与 `cad.sketchOnPlane` 同口径——接受平面名字符串
+   * （`'XY'`（缺省）/ `'XZ'` / `'YZ'` / `'front'` / …）或 `{ origin, normal, xAxis }`
+   * 坐标系。缺省 XY：输入 2D 点即 (x, y, 0)、法向 +Z；给 `'XZ'` 时轮廓落在 XZ
+   * 平面、面法向 -Y，后续 `extrude` 缺省沿该法向。
+   */
+  plane?: PlaneSpec | string
 }
 
 // ── 参数自校验 ──
@@ -322,6 +333,12 @@ export function buildProfileShape(params: ProfileParams): Shape {
   const kernel = getBrepApi()
   const as = params.as ?? 'face'
 
+  // 【plane 支持，2026-12-13】与 `cad.sketchOnPlane` 共用 resolvePlane：平面名字符串、
+  // `{origin, normal, xAxis}` 坐标系、缺省 XY 三种形态同口径；轮廓按平面框抬升
+  // （XY 时即旧的 z=0 行为），面/线的平面法向随之确定，供下游 extrude 缺省使用。
+  const plane = resolvePlane(params.plane ?? 'XY')
+  const planeNormal: [number, number, number] = [plane.zDir.x, plane.zDir.y, plane.zDir.z]
+
   // F2（2026-09-27）：环分类统一到纯 2D 管线 `organiseBlueprints`
   // （geometry2d/，brepjs 移植）。「嵌套=孔，不相交=独立岛」语义与既有
   // `profile-multi-island.test.ts` 断言一致；多岛 → 多个顶层，岛+孔 →
@@ -335,10 +352,10 @@ export function buildProfileShape(params: ProfileParams): Shape {
   // 单链 → 该链 wire；多链 → wires 的 compound（孔/岛分类只对成面有意义）。
   if (as === 'wire') {
     if (rawBlueprints.length === 1) {
-      const wire = blueprintToWire(kernel, rawBlueprints[0]!)
+      const wire = blueprintToWire(kernel, rawBlueprints[0]!, plane)
       return fromBrepCurve(solidToShape(kernel, wire), { solid: wire })
     }
-    const wires = rawBlueprints.map((bp) => blueprintToWire(kernel, bp))
+    const wires = rawBlueprints.map((bp) => blueprintToWire(kernel, bp, plane))
     const compound = kernel.makeCompound(wires)
     return fromBrepCurve(solidToShape(kernel, compound), { solid: compound })
   }
@@ -349,9 +366,9 @@ export function buildProfileShape(params: ProfileParams): Shape {
   const faces: ReturnType<BrepEngineApi['makeFace']>[] = []
   for (const entry of organised.blueprints) {
     if (entry instanceof CompoundBlueprint) {
-      const outerWire = blueprintToWire(kernel, entry.blueprints[0]!)
+      const outerWire = blueprintToWire(kernel, entry.blueprints[0]!, plane)
       const face = kernel.makeFace(outerWire)
-      const holes = entry.blueprints.slice(1).map((h) => blueprintToWire(kernel, h))
+      const holes = entry.blueprints.slice(1).map((h) => blueprintToWire(kernel, h, plane))
       if (holes.length > 0) {
         const faced = kernel.addHolesInFace(face, holes)
         kernel.release(face)
@@ -360,31 +377,42 @@ export function buildProfileShape(params: ProfileParams): Shape {
         faces.push(face)
       }
     } else {
-      faces.push(kernel.makeFace(blueprintToWire(kernel, entry)))
+      faces.push(kernel.makeFace(blueprintToWire(kernel, entry, plane)))
     }
   }
 
   if (faces.length === 1) {
     const f = faces[0]!
-    return fromBrep(solidToShape(kernel, f), { solid: f })
+    // 【缺省方向改造】登记构面平面的法向提示，使后续 extrude 缺省方向与轮廓绕向
+    // 无关（正向/反向都稳定）；XY 缺省即 +Z。
+    return fromBrep(solidToShape(kernel, f), { solid: f, planeNormal })
   }
   const compound = kernel.makeCompound(faces as never)
-  return fromBrep(solidToShape(kernel, compound), { solid: compound })
+  return fromBrep(solidToShape(kernel, compound), { solid: compound, planeNormal })
 }
 
 /**
- * Convert a pure-2D Blueprint to a 3D wire (z=0) for planar face construction.
+ * Convert a pure-2D Blueprint to a 3D wire on the target plane for planar face construction.
  * @param kernel - the BREP engine handle-bridge.
  * @param bp - the blueprint whose ordered curves become wire edges.
+ * @param plane - the resolved target plane frame (XY ⇒ 恒等抬升，即旧的 z=0 行为).
  * @returns the wire handle.
  */
-function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint): ReturnType<BrepEngineApi['makeWire']> {
+function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): ReturnType<BrepEngineApi['makeWire']> {
   const edges: ReturnType<BrepEngineApi['makeLineEdge']>[] = []
-  const pt3 = ([x, y]: [number, number]): { x: number; y: number; z: number } => ({ x, y, z: 0 })
+  const pt3 = ([x, y]: [number, number]): { x: number; y: number; z: number } => {
+    const p = liftPointToPlane(plane, x, y)
+    return { x: p.x, y: p.y, z: p.z }
+  }
   for (const c of bp.curves) {
     switch (c.kind2d) {
       case 'line':
-        edges.push(kernel.makeLineEdge({ x: c.ox, y: c.oy, z: 0 }, { x: c.ox + c.dx * c.len, y: c.oy + c.dy * c.len, z: 0 }))
+        edges.push(
+          kernel.makeLineEdge(
+            pt3([c.ox, c.oy]),
+            pt3([c.ox + c.dx * c.len, c.oy + c.dy * c.len]),
+          ),
+        )
         break
       case 'bezier':
         edges.push(kernel.makeBezierEdge(c.poles.map(pt3)))
@@ -437,9 +465,12 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint): ReturnType<BrepE
  * @returns Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 曲线（kind:'curve'，多链为 wire compound）。
  * @param params.contours - 有序 2D 轮廓（线段/圆弧；外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。type:ProfileLoop[]|Blueprint|Blueprint[] required:true
  * @param params.as - 产物形态：'face'（默认）构面；'wire' 逐链交 wire（单链 1D 曲线，多链 compound）。type:'face'|'wire' required:false
+ * @param params.plane - 目标平面：平面名字符串（'XY'（缺省）/ 'XZ' / 'YZ' / …）或 `{ origin, normal, xAxis }` 坐标系（与 `cad.sketchOnPlane` 同口径）。type:string|object required:false
  * @example
  * const f = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }] })
  * const w = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }], as: 'wire' })
+ * // XZ 平面构面（法向 -Y），随后 cad.extrude(f, 5) 缺省即沿 -Y
+ * const fx = cad.profile({ contours: [loop], plane: 'XZ' })
  */
 export const profile = defineOp({
   brep(params: Record<string, unknown>) {

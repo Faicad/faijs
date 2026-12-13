@@ -26,7 +26,7 @@ import { solidToShape } from '../brep/brep-ops'
 import { getSolidBoundingBox } from '../brep/brep-utils'
 import { getCurrentStmt, getBackends, MeshUnsupportedError } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
-import { fromBrep, brepOf, isCurveShape } from '../shape'
+import { fromBrep, brepOf, isCurveShape, planeNormalOf } from '../shape'
 import { runtimeLineage } from '../topology/naming/lineage'
 import { formatRoleName, semantic, wall } from '../topology/naming/role-name'
 import type { Provenance } from '../topology/naming/lineage'
@@ -192,7 +192,7 @@ export type ExtrudeUpTo = FaceTopoRef | 'last' | 'first' | 'next' | { plane: UpT
 export interface ExtrudeOptions {
   /** 拉伸量（mm，>0）。up-to 模式下无需给。 */
   length?: number
-  /** 拉伸方向（世界坐标）；缺省 [0,0,1]。 */
+  /** 拉伸方向（世界坐标）；缺省 = 输入面法向（见 {@link resolveFaceNormal}）。 */
   normal?: Vec3
   /** 沿 normal 的前进方向；缺省 'forward'（'backward' 等价于方向取反）。 */
   mode?: 'forward' | 'backward'
@@ -240,8 +240,53 @@ function normalizeExtrudeOptions(params: unknown): ExtrudeOptions {
     }
     return { length: len, normal: [v[0] / len, v[1] / len, v[2] / len], mode: 'forward' }
   }
-  if (typeof params === 'number') return { length: params, normal: [0, 0, 1], mode: 'forward' }
+  if (typeof params === 'number') return { length: params, mode: 'forward' }
   throw new Error('E_EXTRUDE_BAD_PARAMS: extrude expects (face, number | [x,y,z] | { length | upTo, ... })')
+}
+
+/**
+ * 【缺省方向改造 2026-12-13】缺省方向 = 面法向。取输入面 UV 域中点的 `surfaceNormal`
+ * （与 extrudeConstructRoles / meshFacePlane 同一口径）。取不到（非 BREP / 内核失败）
+ * → undefined，调用方回退 +Z。
+ *
+ * @param kernel - BREP 引擎句柄桥。
+ * @param handle - 面的 OCCT 句柄。
+ * @returns 单位法向，或 undefined（无法解析时）。
+ */
+function resolveHandleNormal(kernel: BrepEngineApi, handle: BrepHandle): Vec3 | undefined {
+  try {
+    const uv = kernel.uvBounds(handle)
+    const n = kernel.surfaceNormal(handle, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2)
+    const len = Math.hypot(n.x, n.y, n.z)
+    if (!Number.isFinite(len) || len < 1e-12) return undefined
+    return [n.x / len, n.y / len, n.z / len]
+  }
+  catch {
+    return undefined
+  }
+}
+
+/**
+ * 缺省方向解析：① 产出平面法向提示（profile / sketchOnPlane 随形状登记，
+ * 与轮廓绕向无关的确定口径）→ ② 面自身朝向（kernel surfaceNormal @ UV 中点，
+ * 随轮廓绕向翻转）→ ③ 调用方回退 +Z。
+ *
+ * @param kernel - BREP 引擎句柄桥。
+ * @param shape - 拉伸输入面。
+ * @returns 单位法向，或 undefined（无 BREP / 解析失败）。
+ */
+function resolveFaceNormal(kernel: BrepEngineApi, shape: Shape): Vec3 | undefined {
+  const hint = planeNormalOf(shape)
+  if (hint !== undefined && hint.length === 3) return [hint[0], hint[1], hint[2]]
+  let handle: BrepHandle | undefined
+  try {
+    handle = brepOf(shape) as BrepHandle | undefined
+  }
+  catch {
+    return undefined
+  }
+  if (handle === undefined) return undefined
+  return resolveHandleNormal(kernel, handle)
 }
 
 /**
@@ -327,7 +372,8 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
  * @throws Error E_UP_TO_* on missing base / parallel direction / no intersection.
  */
 function extrudeUpToSolid(kernel: BrepEngineApi, inputSolid: BrepHandle, o: ExtrudeOptions): BrepHandle {
-  const normal = new Vec3C(...(o.normal ?? [0, 0, 1])).normalize()
+  // 【缺省方向改造】缺省 = 面法向（与长度形态同一条口径；显式 normal 不变）。
+  const normal = new Vec3C(...(o.normal ?? resolveHandleNormal(kernel, inputSolid) ?? [0, 0, 1])).normalize()
   const bb = getSolidBoundingBox(kernel, inputSolid)
   const origin: Vec3 = [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2, (bb.min[2] + bb.max[2]) / 2]
   return clipByUpToPlane(kernel, inputSolid, normalizeUpToTarget(o.upTo), {
@@ -392,8 +438,8 @@ function extrudeBidirectionalUpTo(
  * "拉伸到那张面"和"拉伸这么长"是两件不同的事，悄悄替换会让用户拿到一个错的实体。
  *
  * 方向语义与 BREP 侧**完全一致**（同一份 `normalizeExtrudeOptions`）：位置形态
- * `cad.extrude(face, 5)` 沿 +Z，`cad.extrude(face, [x,y,z])` 沿该向量；
- * 缺省法向 `[0,0,1]` 不自动改用面法向——那是两条链共同的行为约定，不在这里分叉。
+ * `cad.extrude(face, [x,y,z])` 沿该向量；缺省（数字 / `{length}`）取**面法向**
+ * （UV 中点 `surfaceNormal`），两条链同一条口径，不分叉。
  *
  * @param input - the mesh-chain face to extrude.
  * @param params - the same positional/object forms the BREP branch accepts.
@@ -426,7 +472,8 @@ function extrudeMeshChain(input: Shape, params: unknown): Shape {
     )
   }
 
-  const normal = new Vec3C(...(o.normal ?? [0, 0, 1])).normalize()
+  // 【缺省方向改造】网格链同一条口径：缺省 = 面法向（显式 normal / 向量形态不变）。
+  const normal = new Vec3C(...(o.normal ?? resolveHandleNormal(entry.kernel, entry.face) ?? [0, 0, 1])).normalize()
   const sign = o.mode === 'backward' ? -1 : 1
   const v: Vec3 = [normal.x * o.length! * sign, normal.y * o.length! * sign, normal.z * o.length! * sign]
 
@@ -463,7 +510,7 @@ function extrudeMeshChain(input: Shape, params: unknown): Shape {
  * @returns Shape 拉伸后的几何。
  * @param input - 目标几何（平面面）。type:Shape required:true
  * @param params.length - 总拉伸量（mm，>0）。up-to 模式下无需给。type:number
- * @param params.normal - 拉伸方向（世界坐标）。type:[x,y,z] 默认 [0,0,1]
+ * @param params.normal - 拉伸方向（世界坐标）。type:[x,y,z] 默认输入面法向（无提示时取 UV 中点 surfaceNormal，再退 +Z）
  * @param params.mode - 沿 normal 的前进方向：forward 正向 / backward 反向。type:'forward' | 'backward' 默认 'forward'
  * @param params.backwardLength - 负向长度（mm，≥0，缺省 0 = 单向）。>0 时与 length 组成双向拉伸（输入面成为棱柱内部平面）；与 mode:'backward' / upTo 互斥。type:number 默认 0
  * @param params.upTo - 拉伸到面：FaceTopoRef（UI 拾取产物字面量）指定面 / 'last' 支持体远端面 / 'first' 近端面 / 'next' 沿方向遇到的下一个面（面中心投影近似）/ 面选择器字符串（如 ">Z"，在 baseFeature 上解析，多面命中抛错）。提供时忽略 length。❌ 禁止 cad.faceRef 序号。type:'last' | 'first' | 'next' | FaceTopoRef | string
@@ -499,7 +546,8 @@ export const extrude = defineOp({
     assertExtrudeOptions(o)
     // A2: 拉伸方向同时是链根建表的候选轴（extrudeConstructRoles 的 hintAxis），
     // 两条路径（定长 / up-to）都要用，故提到分支之前。
-    const normal = new Vec3C(...(o.normal ?? [0, 0, 1])).normalize()
+    // 【缺省方向改造】缺省（未给 normal）改为面法向；显式 normal / 向量形态不变。
+    const normal = new Vec3C(...(o.normal ?? resolveFaceNormal(getBrepApi(), input) ?? [0, 0, 1])).normalize()
 
     if (o.upTo !== undefined) {
       const kernel = getBrepApi()

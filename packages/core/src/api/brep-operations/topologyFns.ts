@@ -32,6 +32,10 @@ import type { FormClass } from '../internal/dual-form-args'
 import { resolveArgs } from '../internal/dual-form-args'
 import type { MatrixInput, Vec3 } from '../geom-types/types'
 import { brepHandleOf, composeAffine, IDENTITY_3X4, rotationMatrix, translationMatrix } from './brepHelpers'
+// 【缺省方向改造】平面法向提示：rotate / mirror 也带着它走（否则 hint 在变换后丢失）。
+import { planeNormalOf } from '../../shape'
+import type { Shape } from '../../mesh/types'
+import { rotateHintAxis, mirrorHint } from '../internal/plane-normal-hint'
 import { applyAffineBrep } from '../../brep/brep-ops'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 
@@ -227,20 +231,24 @@ const MIRROR_PARAMS = { name: 'mirror', params: ['shape', 'options'], formClass:
  * @param args - Resolved arguments (shape, mirror options).
  * @returns The mirrored shape plus its face evolution.
  */
-export function mirrorBrep(...args: unknown[]): Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]> }> {
+export function mirrorBrep(...args: unknown[]): Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]>; planeNormal?: Vec3 }> {
   const [shape, options] = resolveArgs(args, MIRROR_PARAMS)
   const opts = (options ?? {}) as { normal?: Vec3; at?: Vec3 }
   const normal = opts.normal ?? [1, 0, 0]
   const at = opts.at ?? [0, 0, 0]
   const kernel = getBrepApi()
   const s = brepHandleOf(shape)
+  // 【缺省方向改造】镜像下平面法向提示按 Householder 反射共变（最佳努力，随几何一起走）。
+  const inHintM = planeNormalOf(shape as Shape)
+  const hintM = inHintM ? mirrorHint(inHintM, normal) : undefined
+  const hintFieldM = hintM ? { planeNormal: hintM } : {}
   try {
     if (hasNativeHistory('mirrorWithHistory')) {
       const r = mirrorWithHashEvolution(kernel, s, at, normal)
-      return ok({ solid: r.result, faceEvolution: r.faceEvolution })
+      return ok({ solid: r.result, faceEvolution: r.faceEvolution, ...hintFieldM })
     }
     const h = kernel.mirror(s, { x: at[0], y: at[1], z: at[2] }, { x: normal[0], y: normal[1], z: normal[2] })
-    return ok({ solid: h, faceEvolution: identityEvolution(kernel, h) })
+    return ok({ solid: h, faceEvolution: identityEvolution(kernel, h), ...hintFieldM })
   } catch (e) {
     return err(
       kernelError(
@@ -269,7 +277,7 @@ const ROTATE_PARAMS = { name: 'rotate', params: ['shape', 'angle', 'options'], f
  * @param args - Resolved arguments (shape, angle in degrees, axis options).
  * @returns The rotated shape plus its face evolution.
  */
-export function rotateBrep(...args: unknown[]): Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]> }> {
+export function rotateBrep(...args: unknown[]): Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]>; planeNormal?: Vec3 }> {
   const [shape, angle, options] = resolveArgs(args, ROTATE_PARAMS)
   const s = brepHandleOf(shape)
   const { at = [0, 0, 0], axis = [0, 0, 1] } = (options ?? {}) as { at?: Vec3; axis?: Vec3 }
@@ -281,10 +289,15 @@ export function rotateBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
   }
   const nx = ax / alen, ny = ay / alen, nz = az / alen
   const theta = (Number(angle) * Math.PI) / 180
+  // 【缺省方向改造】产出平面法向提示随旋转共变（Rodrigues，与本函数同源公式）；
+  // 经 defineOp 的 wrapBrepOne → fromBrep(holder=res) 自动挂到产物 slot。
+  const inHint = planeNormalOf(shape as Shape)
+  const hint = inHint ? rotateHintAxis(inHint, [nx, ny, nz], Number(angle)) : undefined
+  const hintField = hint ? { planeNormal: hint } : {}
   try {
     if (hasNativeHistory('rotateWithHistory')) {
       const r = rotateWithHashEvolution(kernel, s, at, [nx, ny, nz], theta)
-      return ok({ solid: r.result, faceEvolution: r.faceEvolution })
+      return ok({ solid: r.result, faceEvolution: r.faceEvolution, ...hintField })
     }
     // GOTCHA (2026-09-25): occt-wasm's native `rotate` returns a handle whose
     // STEP export crashes ("memory access out of bounds"). Rotation is affine,
@@ -299,7 +312,7 @@ export function rotateBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
     const tz = pz - (r20 * px + r21 * py + r22 * pz)
     const m12 = [r00, r01, r02, tx, r10, r11, r12, ty, r20, r21, r22, tz]
     const h = kernel.transform(s, m12)
-    return ok({ solid: h, faceEvolution: identityEvolution(kernel, h) })
+    return ok({ solid: h, faceEvolution: identityEvolution(kernel, h), ...hintField })
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
     return err(kernelError('ROTATE_FAILED', `Rotate operation failed: ${raw}`, e))

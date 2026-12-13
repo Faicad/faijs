@@ -37,7 +37,7 @@ import {
 import type { HashEvolution } from '../brep/face-evolution'
 import { getBrepApi } from '../brep/handle-bridge'
 import { hasNativeHistory } from '../brep/engine/native-history'
-import { fromBrep, brepOf, inputRoleTable, hasMeshSolid } from '../shape'
+import { fromBrep, brepOf, inputRoleTable, hasMeshSolid, planeNormalOf } from '../shape'
 import { propagateAllOrigins } from '../topology/naming/roles'
 import type { RoleTable } from '../topology/naming/types'
 import type { Provenance } from '../topology/naming/lineage'
@@ -45,6 +45,8 @@ import { defineOp } from '../sdk'
 import { assertVec3, assertPositiveNumber } from './assert'
 import { rotationAffine, scalingAffine, translationAffine } from './pmi/affine'
 import { meshSolidBasicEntry, meshSolidProduct } from './internal/mesh-solid-op'
+// 【缺省方向改造】平面法向提示随变换传播（translate/rotate_euler/scale/scale3d 同一漏斗）。
+import { rotateHintEuler, scaleHint } from './internal/plane-normal-hint'
 import type { BrepHandle } from '../brep/engine/types'
 
 /**
@@ -225,11 +227,27 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
     roleTable = propagateAllOrigins(inputTable, historyEvolution)
   }
 
+  // 【缺省方向改造】平面法向提示随变换共变：平移不变、旋转共变、缩放逆置换乘。
+  // 缺省拉伸方向（面法向）依赖它穿过 translate/rotate 到达 cad.extrude；
+  // 丢失即退化为内核 surfaceNormal，轮廓绕向会翻转符号（实测 box_wires 4.36%）。
+  const inHint = planeNormalOf(input)
+  let planeNormal: Vec3 | undefined
+  if (inHint) {
+    if (op === 'translate') {
+      planeNormal = inHint
+    } else if (op === 'rotate_euler') {
+      planeNormal = rotateHintEuler(inHint, params.angles as Vec3)
+    } else {
+      planeNormal = scaleHint(inHint, params.factor as number | Vec3)
+    }
+  }
+
   return fromBrep(solidToShape(kernel, resultSolid), {
     solid: resultSolid,
     // 变换维护拓扑，面 ordinal 不变 → 挂 identity 面演化（供显示/选面，跨引擎一致）。
     faceEvolution: identityEvolution(kernel, resultSolid),
     roleTable,
+    ...(planeNormal ? { planeNormal } : {}),
   })
 }
 
