@@ -135,3 +135,8 @@ export { StepParseError, decodeStepString } from './step/p21-parser'
 export type {
   StepValue, StepEntity, StepDiagnostic, StepHeader, P21ParseOptions, P21ParseResult,
 } from './step/p21-parser'
+
+// ── 测量名册（K 层：经 BrepEngineApi 问内核，但无平台 API）──
+// 浏览器与小程序的工具层共用同一份口径；宿主只负责提供 terminals / outputs / brepSolids。
+export { measureTerminals, formatMeasurementRoster } from './measurement/measure-roster'
+export type { PartMeasurement, MeasurementSource } from './measurement/measure-roster'

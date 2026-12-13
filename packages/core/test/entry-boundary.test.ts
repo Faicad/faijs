@@ -64,8 +64,7 @@ describe('weapp entry export surface (shared face computed + weapp-specific lite
     expect(missing, `weapp entry is missing symbols: ${missing.join(', ')}`).toEqual([])
   })
 
-  it('env-agnostic dependency graph is free of three / node / brepkit / wasm loaders', () => {
-    const src = readFileSync(path.join(srcDir, 'env-agnostic.ts'), 'utf-8')
+  it('env-agnostic dependency graph is free of three / node / brepkit / wasm loaders', () => {    const src = readFileSync(path.join(srcDir, 'env-agnostic.ts'), 'utf-8')
     // The shared surface must stay environment-agnostic: no three (weapp main
     // thread holds its own copy — a second one via this entry is a hard
     // failure), no node builtins, no brepkit, no wasm/platform loaders.
@@ -73,6 +72,24 @@ describe('weapp entry export surface (shared face computed + weapp-specific lite
     expect(src).not.toMatch(/from\s+['"]node:/)
     expect(src).not.toMatch(/from\s+['"][^'"]*brepkit/i)
     expect(src).not.toMatch(/from\s+['"]\.\/(mesh|brepkit-kernel|occt-kernel|browser-host|node-host)\//)
+  })
+})
+
+describe('STEP 文本层与测量名册落在共享面（P2，2026-12-13）', async () => {
+  const envAgnostic = await import('../src/env-agnostic')
+  const weapp = await import('../src/weapp')
+
+  it('共享面有文本解析与名册，但没有 compareStepBuffers（需 OCCT）', () => {
+    for (const name of ['parseStepText', 'parseStepBuffer', 'describeStepForAi', 'extractStepGeometry', 'readStepUnits', 'measureTerminals', 'formatMeasurementRoster']) {
+      expect(typeof (envAgnostic as Record<string, unknown>)[name], `${name} 应进共享面`).toBe('function')
+    }
+    expect('compareStepBuffers' in envAgnostic).toBe(false)
+  })
+
+  it('小程序入口拿到同一份文本解析与名册（无 OCCT 也能读 STEP 文本）', () => {
+    expect(weapp.parseStepText).toBe(envAgnostic.parseStepText)
+    expect(weapp.measureTerminals).toBe(envAgnostic.measureTerminals)
+    expect('compareStepBuffers' in weapp).toBe(false)
   })
 })
 

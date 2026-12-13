@@ -5,8 +5,8 @@
  * `test/api/measurement/measurement-script.test.ts` 在真 occt / brepkit 上验过。
  */
 import { describe, expect, it } from 'vitest'
-import { formatMeasurementRoster, measureTerminals } from '../../src/node-host/measure-roster'
-import type { MeasurementSource } from '../../src/node-host/measure-roster'
+import { formatMeasurementRoster, measureTerminals } from '../../src/measurement/measure-roster'
+import type { MeasurementSource } from '../../src/measurement/measure-roster'
 import type { TerminalShape } from '../../src/lang/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
