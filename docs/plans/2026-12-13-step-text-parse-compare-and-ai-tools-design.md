@@ -61,7 +61,7 @@
 问题：
 
 1. 工作区副本缺少 I-6 修复，且薄转发文件会覆盖 `d3db6ba5` 对同一文件的改动。直接提交会在变基时冲突，并让远端的布尔门回归测试失去被测实现。
-2. `strictTopology` 的默认值在两个入口相反：API 默认 `true`，CLI 传入的是 `strictTopology ?? false`，只有带 `--strict-topology` 才开启。
+2. `strictTopology` 的默认值在两个入口相反：API 默认 `true`，CLI 传入的是 `strictTopology ?? false`，只有带 `--strict-topology` 才开启。**已定：API 默认改为 `false`，两个入口统一。**
 3. “读文件”和“比较字节”没有分离，浏览器拿不到入口。
 4. 结果字段 `fileA/fileB` 会把路径语义带进非 Node 场景。
 5. 没有显式的句柄所有权规则：函数末尾有 `kernel.release`，但异常路径和逐成员 cut 抛错的路径没有 `try/finally`。canonical-pose 扫描产生的临时句柄则是刻意即时释放的，不能与前者混为一谈（见 §6.2 第 5 条）。
@@ -317,7 +317,7 @@ export function printCompareReport(result: StepCompareResult): void
    - 函数级句柄（导入的 shape、canonical 对齐后的 shape、最终的布尔差结果）登记到一个只增不减的 `owned` 集合，在 `try/finally` 中统一释放，同一句柄只释放一次。canonical 模式下 `shapeB` 会先被释放再重新赋值，登记必须跟随重新赋值，避免对已释放的句柄再次释放。
    - 扫描临时句柄（canonical-pose 每次目标函数求值产生的旋转 shape、compound 和两个 cut 结果，单个成员约 1800 次）必须在产生点立即释放，不进 `owned`。现有代码的注释已记录：这类句柄泄漏会冲垮句柄表，ID 被回收后会污染后续 cut。
    - 逐成员 cut 循环里的 cut 结果同样纳入 `finally` 保护。现有实现中该循环内 `kernel.cut` 一旦抛错，后续的释放都会被跳过。
-6. 语义基线取 `gitcode/main` 的 `d3db6ba5`（含 I-6），不是工作区副本。必须保持不变的有：五维判据；布尔门由实测体积判定、仅 `status: 'unavailable'` 时跳过；API 的 `strictTopology` 默认 `true` 与 CLI 的默认 `false`；canonical-pose 审计字段。I-6 移植进 core 后，`boolean-gate` 回归测试随实现迁入 core。
+6. 语义基线取 `gitcode/main` 的 `d3db6ba5`（含 I-6），不是工作区副本。必须保持不变的有：五维判据；布尔门由实测体积判定、仅 `status: 'unavailable'` 时跳过；canonical-pose 审计字段。`strictTopology` 的 API 默认值已按 2026-12-13 评审改为 `false`（与 CLI 对齐，见 §11）；I-6 移植进 core 后，`boolean-gate` 回归测试随实现迁入 core。
 7. `initOcctWasm()` 失败时，在 `compareStepBuffers` 内包装为带 `code: 'E_OCCT_NOT_INITIALIZED'` 的错误再抛出；不改 `initOcctWasm` 自身的抛错行为，也不做任何降级比较。
 8. `printCompareReport` 只存在于 `node-host/step-compare-files.ts`，是 `process.stdout.write(formatCompareReport(result))` 的薄封装；`./step/` 目录下不得出现 `process`。浏览器和 AI 工具只用 `formatCompareReport`。
 
