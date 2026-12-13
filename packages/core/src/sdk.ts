@@ -54,6 +54,10 @@ export {
   BrepUnsupportedError,
   MeshUnsupportedError,
 } from './runtime-state'
+// 角度量纲严格模式（api-contract §15.5 公开 API，面向库作者/CI）：
+// units.ts 是零依赖叶子，加入 SDK 不破坏 dist/sdk.js 的零 heavy 依赖守卫。
+export { setUnitStrictness, getUnitStrictness } from './units'
+export type { UnitStrictness } from './units'
 export type {
   Backends,
   RuntimeExecutionMode,
