@@ -121,6 +121,13 @@ let f = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)
 
 创建长方体（brepjs 契约）。
 
+**锚点三段式**：
+- `at` = 锚点落点（底面中心），不传时默认角点在原点。
+- 默认锚点 = **底面中心**（`['center','center','min']`，BASE 语义）：`box(w, d, h)` ≡ `box(w, d, h, { at: [w/2, d/2, 0] })`，底面贴地（z=0）、顶面在 z=h。
+- `align` = 包围盒哪一侧贴到 `at`：`'min'` = 角点落在 at，`['center','center','max']` = 顶面落在 at；不传 `at` 时原生锚点 = `['min','min','min']`（角点在原点）。
+
+> **位置陷阱**：`cad.box(10, 20, 30, { at: [0, 0, 0] })` 的底面中心在原点，包围盒 X 范围 [-5, 5]、Y 范围 [-10, 10]、Z 范围 [0, 30]。如果期望角点在原点，不要传 `at`——直接 `cad.box(10, 20, 30)` 即可。
+
 ```js
 const part0 = cad.box(10 * MM, 20 * MM, 30 * MM)
 const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { at: [15 * MM, 10 * MM, 0], segments: 64 })
@@ -167,7 +174,14 @@ const a = cad.circleArc([0,0,0], [0,0,1], 5, 0, 90)
 
 ### 3.5 `cone` ✅
 
-创建圆锥体（brepjs 契约）。radiusTop 等于 radiusBottom 时即圆柱，0 为尖锥。 锚点：`at` 只表"锚点落在哪"（默认锚点 = **底面轴心**，BASE 语义，底面在原点、+Z 延伸）； `align` 表"包围盒哪一侧贴上去"，`centered:true` ≡ `align:['center','center','center']`。
+创建圆锥体（brepjs 契约）。radiusTop 等于 radiusBottom 时即圆柱，0 为尖锥。
+
+**锚点三段式**：
+- `at` = 锚点落点（底面轴心），不传时默认底面轴心在原点。
+- 默认锚点 = **底面轴心**（BASE 语义）：底面在 z=0、顶面在 z=height，+Z 延伸。
+- `align` = 包围盒哪一侧贴到 `at`：`['center','center','min']`（默认）= 底面轴心落在 at，`['center','center','max']` = 顶面轴心落在 at；`centered:true` ≡ `['center','center','center']`。
+
+> **位置陷阱**：`cad.cone(12.5, 0, 40, { at: [0, 0, 0] })` 的底面在 z=0、顶点在 z=40。如果期望圆锥整体在原点上方居中，用 `{ at: [0, 0, 0], centered: true }`，此时底面在 z=-20、顶点在 z=20。
 
 ```js
 const c = cad.cone(10, 4, 30)
@@ -324,7 +338,14 @@ constraints: [{ kind:'horizontal', of: { tag:'bottom' } }, { kind:'length', of: 
 
 ### 3.8 `cylinder` ✅
 
-创建圆柱体（brepjs 契约）。 锚点：`at` 只表"锚点落在哪"（默认锚点 = **底面轴心**，BASE 语义，底面在原点、+Z 延伸）； `align` 表"包围盒哪一侧贴上去"，`centered:true` ≡ `align:['center','center','center']`。
+创建圆柱体（brepjs 契约）。
+
+**锚点三段式**：
+- `at` = 锚点落点（底面轴心），不传时默认底面轴心在原点。
+- 默认锚点 = **底面轴心**（BASE 语义）：底面在 z=0、顶面在 z=height，+Z 延伸。
+- `align` = 包围盒哪一侧贴到 `at`：`['center','center','min']`（默认）= 底面轴心落在 at，`['center','center','max']` = 顶面轴心落在 at；`centered:true` ≡ `['center','center','center']`。
+
+> **位置陷阱**：`cad.cylinder(12.5, 40, { at: [0, 0, 0] })` 的底面在 z=0、顶面在 z=40。如果期望圆柱整体在原点居中，用 `{ at: [0, 0, 0], centered: true }`，此时底面在 z=-20、顶面在 z=20。
 
 ```js
 const c = cad.cylinder(5, 40)
@@ -858,6 +879,13 @@ const sk = cad.sketchOnSurface({ contours: [loop], on: cad.cylinder(20, 30), fac
 
 创建球体。
 
+**锚点三段式**：
+- `at`（或 `center`，同义别名）= 球心落点，不传时默认球心在原点。
+- 默认锚点 = **球心**（`['center','center','center']`）：包围盒中心落在 `at`/`center`。
+- `align` = 包围盒哪一侧贴到球心位置：默认 `'center'`（整体居中），`'min'` = 包围盒最小角落在球心位置。
+
+> **位置陷阱**：`cad.sphere(10, { at: [0, 0, 10] })` 的球心在 (0, 0, 10)，包围盒 Z 范围 [0, 20]。与其他基本体不同，sphere 的默认 `align` 就是全居中——不存在"底面贴地"语义。
+
 ```js
 const r = cad.sphere({ radius: 10 })
 const r = cad.sphere(10, { at: [0, 0, 10], segments: 64 })
@@ -1023,6 +1051,8 @@ thread(options: ThreadOptions): Shape
 ### 3.42 `wedge` ✅
 
 创建楔形体。唯一契约是 width/height/angle/length（width/height/angle 为正数，length 沿切割方向）， 旧文档的 size 形态已废弃，传 { size } 会抛错。
+
+> **锚点说明**：`wedge` 当前不支持 `at`/`align`/`centered` 参数——楔形体始终在原点构造，如需定位请用 `cad.translate(result, dx, dy, dz)` 后置平移。
 
 ```js
 const w = cad.wedge({ width: 30, height: 20, angle: 45, length: 10 })
