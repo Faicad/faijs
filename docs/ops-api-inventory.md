@@ -3066,7 +3066,23 @@ const c = cad.linearCenterOfMass(wire)
 
 **同步**。Vec3 线性质心坐标 [x,y,z]。
 
-> 平台 op：仅 occt 引擎（原生 getLinearCenterOfMass）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。返回脚本面的 [x,y,z]（非 occt 的 {x,y,z} 对象）。
+> 平台 op：仅 occt 引擎（原生 getLinearCenterOfMass）。非 occt 引擎执行前报 E_BREP_UNSUPPORTED。返回脚本面的 [x,y,z]（非 occt 的 {x,y,z} 对象）。**仅用于 wire/edge**：实体请用 `cad.volumeCenterOfMass`。
+
+### 8.40a `volumeCenterOfMass` ✅
+
+体积质心（实体/面集合的体积加权质心）。
+
+```js
+const c = cad.volumeCenterOfMass(part0)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | 被测量的实体 |
+
+**同步**。Vec3 体积质心坐标 [x,y,z]。
+
+> 中立 op：直连 L1 契约 `getCenterOfMass`，所有 BREP 引擎可用（非平台 op）。返回数组惯例 `[x,y,z]`（与 `linearCenterOfMass` / 包围盒一致）。TS/库面对象形态用 `measureVolumeProps`（`{ volume, centerOfMass: {x,y,z} }`）。
 
 ### 8.41 `mechanismDOF` ✅
 
@@ -3474,16 +3490,18 @@ const text = cad.exportBrep(part0)
 ```js
 const text = cad.exportStep(part0)
 const asm = cad.exportStep(asm1, { unit: 'inch' })
+const ap242 = cad.exportStep(part0, { schema: 'AP242' })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shape` | `Shape|CompoundShape` | ✅ | — | 目标几何（单件 Shape 或装配 compound） |
 | `unit` | `UnitName` |  | — | 文件里声明的长度单位，缺省 mm（坐标随之换算） |
+| `schema` | `'AP214' \| 'AP242'` |  | — | STEP schema 版本，缺省 AP214（AUTOMOTIVE_DESIGN）。指定 AP242 时 FILE_SCHEMA 升级为 AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF。PMI 驱动的自动升级优先于此选项 |
 
 **同步**。string STEP（ISO-10303-21）文本。
 
-> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'step',{unit})` 序列化， 故同一入参下脚本面文本与库面**逐字节一致**（同一真源，不另起写出通道）。 返回**纯文本**（ISO-10303-21），由宿主写入 `.step` / `.stp` 文件——内核不 import fs。`unit` 只声明单位，坐标换算与声明由库面成对完成（缺省 mm）。 入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物）， compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报 E_EXPORT_STEP_EMPTY，不落空文件。 **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。 引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta 不生效），occt → XCAF 装配通道。
+> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'step',{unit, schema})` 序列化， 故同一入参下脚本面文本与库面**逐字节一致**（同一真源，不另起写出通道）。 返回**纯文本**（ISO-10303-21），由宿主写入 `.step` / `.stp` 文件——内核不 import fs。`unit` 只声明单位，坐标换算与声明由库面成对完成（缺省 mm）。`schema` 控制 FILE_SCHEMA 头，不支持组合时显式报错（不静默降级）。 入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物）， compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报 E_EXPORT_STEP_EMPTY，不落空文件。 **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。 引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta 不生效），occt → XCAF 装配通道。
 
 ### 10.4 `exportStl` ✅
 
@@ -3646,7 +3664,7 @@ const svg = cad.toSVG(box, 'iso')
 特征: boolean / boss / chamfer / circularPattern / clone / complexExtrude / cut / draft / drill / extrude / fillet / filletVariable / fuse / gridPattern / intersect / knurl / linearPattern / loft / loftAdvanced / mirror / mirrorJoin / offset2d / pocket / rectangularPattern / revolve / roof / sectionByPlane / shell / solidFromFaces / split / splitByPlane / subtract / sweepRaw / thicken / twistExtrude / union
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain
 结构: compound
-查询: area / asset / bboxCenter / bboxMax / bboxMin / bounds3D / centerOfMass / classifyPointOnFace / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeCount / edgeRef / faceBySelector / faceCount / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / shapeType / subShapeCount / uvFromPoint / vertexCount / vertexPosition / viewCamera / volume
+查询: area / asset / bboxCenter / bboxMax / bboxMin / bounds3D / centerOfMass / classifyPointOnFace / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeCount / edgeRef / faceBySelector / faceCount / faceDetails / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / shapeInfo / shapeType / subShapeCount / uvFromPoint / vertexCount / vertexPosition / viewCamera / volume / volumeCenterOfMass
 布尔: commonCells
 导出: export3mf / exportBrep / exportStep / exportStl
 视图: toMultiviewPNG / toMultiviewSVG / toPNG / toSVG

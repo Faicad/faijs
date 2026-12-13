@@ -44,6 +44,14 @@ export interface ExecuteScriptOptions {
    * false 时只返回仍是终端的测量值。
    */
   measure?: boolean | { spec?: MeasureSpec[]; includeConsumed?: boolean }
+  /**
+   * 额外返回命名产物（activeValues + brepSolids kernel 句柄）。默认 false。
+   *
+   * 开启后返回值包含 `activeValues`（脚本变量名 → Shape/CompoundShape 映射）
+   * 与 `brepSolids`（变量名 → { kernel, solid } 映射），免手写六行 runtime 装配。
+   * 失败时（failedAt 非 undefined）仍返回产物——失败前的已执行语句的变量可用。
+   */
+  includeOutputs?: boolean
 }
 
 /** executeScript 的产物。 */
@@ -59,6 +67,18 @@ export interface ExecuteScriptResult {
    * 的测量快照（按 `consumedAt` 区分已消费/未消费）。
    */
   measurements?: ShapeMeasurement[]
+  /**
+   * 命名产物映射（仅当 `opts.includeOutputs=true` 时出现）：键 = 脚本变量名
+   * （PartName），值 = Shape 或 CompoundShape。用于量测/直连 kernel 而无需
+   * 手写 runtime 装配。
+   */
+  activeValues?: ReadonlyMap<string, unknown>
+  /**
+   * BREP 实体句柄映射（仅当 `opts.includeOutputs=true` 时出现）：键 = 脚本变量名，
+   * 值 = { kernel: BrepEngineApi; solid: unknown }。用于直连 kernel.getVolume /
+   * getCenterOfMass 等量测。
+   */
+  brepSolids?: ReadonlyMap<string, { kernel: unknown; solid: unknown }>
 }
 
 /**
@@ -111,5 +131,9 @@ export async function executeScript(
     diagnostics: execResult.infos ?? [],
     failedAt: execResult.failedAt,
     ...(measurements && measurements.length > 0 ? { measurements } : {}),
+    ...(opts?.includeOutputs ? {
+      activeValues: execResult.outputs,
+      brepSolids: execResult.brepSolids,
+    } : {}),
   }
 }

@@ -75,10 +75,12 @@ export { draftPrism } from './solid-offset'
 // S4（occt-wasm op 接入）：测量与查询族（平台 op engines:['occt']，方案 §3.4.6）。
 export {
   containsPoint, distanceBetween, inertia, linearCenterOfMass,
+  volumeCenterOfMass,
+  shapeInfo, faceDetails,
   projectPointOnEdge, projectPointOnFace, classifyPointOnFace,
   uvFromPoint, vertexPosition, subShapeCount, iterShapes,
   liftCurve2d, commonCells,
-  type SubShapeType,
+  type SubShapeType, type ShapeInfoResult, type SurfaceTypeCounts, type FaceDetail,
 } from './measure-query'
 // S4（occt-wasm op 接入）：通用布尔族（方案 §3.4.5）。`boolean` 是 cad 面的名字
 // （`api-namespace.ts` 的键）；它此前在库里被整批平铺只是因为「导出面 ⊇ cad 面」
@@ -203,4 +205,4 @@ export * from './brep-topology'
 // CadQuery 拓扑选择器子系统（独立物理边界，与 topo-resolve 隔离）：
 // 等价搬运自 cq-compat，子路径直达 @faicad/faijs/api/cadquery-selectors。
 export * from './cadquery-selectors'
-export { measureVolume, measureArea, measureLength } from './generated/measurement'
+export { measureVolume, measureArea, measureLength, measureVolumeProps, inspectMassProps } from './generated/measurement'

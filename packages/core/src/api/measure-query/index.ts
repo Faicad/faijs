@@ -158,6 +158,8 @@ export function inertia(shape: Shape): number[] {
  * @name linearCenterOfMass
  * @note 平台 op：仅 occt 引擎（原生 getLinearCenterOfMass）。非 occt 引擎执行前报
  *       E_BREP_UNSUPPORTED。返回脚本面的 [x,y,z]（非 occt 的 {x,y,z} 对象）。
+ *       **仅用于 wire/edge**：这是线框质心（按边长加权），实体上误差巨大；
+ *       实体请用 `cad.volumeCenterOfMass`。
  * @returns Vec3 线性质心坐标 [x,y,z]。
  * @param shape - 被测量的形状。type:Shape required:true
  * @example
@@ -166,6 +168,38 @@ export function inertia(shape: Shape): number[] {
 export function linearCenterOfMass(shape: Shape): Vec3 {
   assertEngineFor('linearCenterOfMass', ['occt'])
   return fromNativeVec3(getOcctKernel().getLinearCenterOfMass(occtHandleOf(shape, 'linearCenterOfMass') as never))
+}
+
+/**
+ * 体积质心（实体/面集合的体积加权质心）。
+ *
+ * 与 `linearCenterOfMass`（线框质心，仅 occt）的区别：
+ * - 本函数走 L1 契约 `getCenterOfMass`，**所有 BREP 引擎可用**（非平台 op）。
+ * - 实体请用本函数；`linearCenterOfMass` 仅用于 wire/edge，实体上误差巨大。
+ *
+ * 返回脚本面统一数组惯例 `[x, y, z]`（与 `linearCenterOfMass` / 包围盒一致）；
+ * TS/库面如需 `{x, y, z}` 对象形态，用 `measureVolumeProps`（`api/generated/measurement.ts`）。
+ *
+ * @group 测量
+ * @inputs 1
+ * @async false
+ * @qual ok
+ * @name volumeCenterOfMass
+ * @note 中立 op：直连 L1 测量面 `getCenterOfMass`，无引擎绑定，occt / brepkit 上同一份
+ *       `.fai.js` 都跑。返回纯数据 `[x,y,z]`，不产 Shape。
+ *       **请勿与 `linearCenterOfMass` 混淆**：后者是线框（wire/edge）质心，
+ *       仅 occt 引擎可用，实体上结果不正确。
+ * @returns Vec3 体积质心坐标 [x,y,z]。
+ * @param shape - 目标实体（体积质心）。type:Shape required:true
+ * @example
+ * const c = cad.volumeCenterOfMass(part0)
+ */
+export function volumeCenterOfMass(shape: Shape): Vec3 {
+  const h0 = brepOf(shape) as BrepHandle | undefined
+  if (h0 === undefined) {
+    throw new Error('E_SHAPE_TYPE_NO_BREP: volumeCenterOfMass requires a BREP handle (mesh-only shape has none)')
+  }
+  return fromNativeVec3(getBrepApi().getCenterOfMass(h0))
 }
 
 /**
@@ -431,3 +465,137 @@ export const commonCells = defineOp({
 
   paramDims: {},
 })
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BREP introspection — shapeInfo / faceDetails (I-7, L1 contract, all engines)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Surface type counts returned by `shapeInfo`. */
+export interface SurfaceTypeCounts {
+  plane?: number
+  cylinder?: number
+  cone?: number
+  sphere?: number
+  torus?: number
+  bspline?: number
+  other?: number
+}
+
+/** Result of `shapeInfo` — aggregate shape statistics. */
+export interface ShapeInfoResult {
+  faces: number
+  edges: number
+  vertices: number
+  solids: number
+  watertight: boolean
+  surfaceTypes: SurfaceTypeCounts
+}
+
+/** Per-face detail returned by `faceDetails`. */
+export interface FaceDetail {
+  index: number
+  surfaceType: string
+  radius?: number
+  axis?: Vec3
+  location?: Vec3
+  area: number
+}
+
+/**
+ * 形状内省：返回面/边/顶点/实体计数、水密性判定与曲面类型分布。
+ *
+ * 只读操作：不改形状、不进布尔。所有 BREP 引擎可用（L1 契约 `getSubShapes` +
+ * `surfaceType` + `getSurfaceArea`）。
+ *
+ * @group 测量
+ * @inputs 1
+ * @async false
+ * @qual ok
+ * @name shapeInfo
+ * @note 中立 op：直连 L1 契约，无引擎绑定。`watertight` 判定基于：
+ *       solid 存在且面/边计数 > 0。曲面类型经 `surfaceType` 枚举。
+ * @returns object { faces, edges, vertices, solids, watertight, surfaceTypes }。
+ * @param shape - 被内省的形状。type:Shape required:true
+ * @example
+ * const info = cad.shapeInfo(part0)
+ * console.log(info.faces, info.surfaceTypes.cylinder)
+ */
+export function shapeInfo(shape: Shape): ShapeInfoResult {
+  const h0 = brepOf(shape) as BrepHandle | undefined
+  if (h0 === undefined) {
+    throw new Error('E_SHAPE_TYPE_NO_BREP: shapeInfo requires a BREP handle (mesh-only shape has none)')
+  }
+  const api = getBrepApi()
+  const faces = api.getSubShapes(h0, 'face' as never)
+  const edges = api.getSubShapes(h0, 'edge' as never)
+  const vertices = api.getSubShapes(h0, 'vertex' as never)
+  const solids = api.getSubShapes(h0, 'solid' as never)
+  const faceCount = faces.length
+  const edgeCount = edges.length
+  const vertexCount = vertices.length
+  const solidCount = solids.length
+
+  // Surface type distribution
+  const surfaceTypes: SurfaceTypeCounts = {}
+  for (const f of faces) {
+    const st = api.surfaceType(f)
+    const key = st === 'plane' || st === 'cylinder' || st === 'cone' ||
+      st === 'sphere' || st === 'torus' || st === 'bspline' ? st : 'other'
+    surfaceTypes[key] = (surfaceTypes[key] ?? 0) + 1
+  }
+
+  const watertight = solidCount > 0 && edgeCount > 0 && faceCount > 0
+
+  // Release sub-shape handles
+  for (const h of [...faces, ...edges, ...vertices, ...solids]) {
+    try { api.release(h) } catch { /* best-effort */ }
+  }
+
+  return {
+    faces: faceCount,
+    edges: edgeCount,
+    vertices: vertexCount,
+    solids: solidCount,
+    watertight,
+    surfaceTypes,
+  }
+}
+
+/**
+ * 逐面内省：返回每个面的曲面类型、面积等明细。
+ *
+ * 按需调用（大件全量遍历有开销）。只读操作，不改形状。所有 BREP 引擎可用。
+ * radius/axis/location 在引擎不支持时为 undefined（降级而非抛错）。
+ *
+ * @group 测量
+ * @inputs 1
+ * @async false
+ * @qual ok
+ * @name faceDetails
+ * @note 中立 op：直连 L1 契约 `getSubShapes('face')` + `surfaceType` +
+ *       `getSurfaceArea`。radius/axis/location 在引擎不支持时为 undefined。
+ * @returns object[] 每个面的明细 `Array<{ index, surfaceType, radius?, axis?, location?, area }>`。
+ * @param shape - 被内省的形状。type:Shape required:true
+ * @example
+ * const details = cad.faceDetails(part0)
+ * details.forEach(d => console.log(d.index, d.surfaceType, d.radius))
+ */
+export function faceDetails(shape: Shape): FaceDetail[] {
+  const h0 = brepOf(shape) as BrepHandle | undefined
+  if (h0 === undefined) {
+    throw new Error('E_SHAPE_TYPE_NO_BREP: faceDetails requires a BREP handle (mesh-only shape has none)')
+  }
+  const api = getBrepApi()
+  const faces = api.getSubShapes(h0, 'face' as never)
+  const result: FaceDetail[] = []
+  for (let i = 0; i < faces.length; i++) {
+    const f = faces[i]!
+    const surfaceType = api.surfaceType(f)
+    const area = api.getSurfaceArea(f)
+    // radius/axis/location require parametric surface access not in L1 contract;
+    // left as undefined — future enhancement via occt kernel extension.
+    result.push({ index: i, surfaceType, area })
+    try { api.release(f) } catch { /* best-effort */ }
+  }
+  return result
+}

@@ -263,6 +263,49 @@ keep 语句在提取期校验，违反项经 `CheckResult.errors` 上报，`stag
 
 **几何算子的输入一律消费**——`cad.union(a, b)` 之后 `a`/`b` 都已 `consumed`，对同一变量再写一句算子会报 `was already consumed`。**要留下来就显式写 `<var>.keep()`（可见）或 `<var>.keepHidden()`（隐藏）**，不要靠"我后面还要用它"这种意图去推断（R5 只看引用，不看意图）。
 
+### 6.6 终端生命周期与量测时序
+
+当一个 shape 变量被后续几何算子消费后，它的 BREP 句柄**不再保证可访问**——
+`brepSolids.get(name)` 对已消费变量返回 `undefined`。运行时不对此发出任何警告。
+要量测中间件，按以下姿势（按优先级排列）：
+
+**a) 在消费之前量测**——在中间件进入消费算子**之前**，对其调用量测 op（非消费）：
+
+```js
+import * as cad from '@faicad/faijs'
+let part0 = cad.box(10, 10, 10)
+let vol = cad.measureVolume(part0)        // 在 union 之前量测
+let part1 = cad.union(part0, other)       // part0 现已被消费
+```
+
+**b) 在库函数中用 `keep()` 包装**——在库函数体内保留输入，使其在消费算子后存活：
+
+```js
+import { keep } from '@faicad/faijs/sdk'
+
+export const unionKeep = (...ms) => {
+  keep(...ms)                    // ms 在此调用后存活
+  return cad.union(...ms)
+}
+```
+
+**c) 用 `setName` 并经 `executeScript({ includeOutputs: true })` 量测**——
+   对于 Node.js 宿主，`includeOutputs` 选项返回所有命名 shape 变量
+   （含已消费变量的失败前状态），`brepSolids` 提供 kernel 句柄用于直连量测：
+
+```js
+import { executeScript } from '@faicad/faijs/node'
+
+const result = await executeScript(code, { includeOutputs: true })
+const shape = result.activeValues.get('part0')
+const { kernel, solid } = result.brepSolids.get('part0')
+const vol = kernel.getVolume(solid)
+```
+
+**诊断信息**：当 `includeOutputs` 开启且被消费的终端此前被量测过时，
+`diagnostics` 中追加一条 info：
+`terminal '<name>' consumed by <op>; measure before consuming or wrap with keep()`。
+
 ---
 
 ## 7. 执行契约（`CadRuntime`）
@@ -976,3 +1019,58 @@ executeScript(code, { measure: { includeConsumed: false } })     // live termina
 - 测量采集是 **best-effort**：读取内核值失败则该字段为 `undefined`；永不产生 `failedAt`。
 - 快照在语句完成时进行——shape 的 mesh 与 BREP 句柄此刻均存活。无生命周期变更（不额外保留句柄，不改变现有消费/释放规则）。
 - 多次 `executeScript` 调用之间不泄漏测量数据：测量模式开启时每次执行开始清空 buffer，`executeScript` 每次运行后调用 `setMeasureMode('off')`。
+
+## 19. 内省与导出增强（I-2/I-7/I-8）
+
+### 19.1 `cad.volumeCenterOfMass(shape)` — 体积加权质心
+
+```ts ignore-check
+cad.volumeCenterOfMass(shape: Shape): [number, number, number]
+```
+
+返回体积加权质心 `[x, y, z]`（数组惯例，与 `linearCenterOfMass`、包围盒 API 一致）。
+走 L1 契约 `getCenterOfMass`——所有 BREP 引擎可用（非 occt 专属）。
+**请勿与 `linearCenterOfMass` 混淆**（线框/边质心，仅 occt，实体上结果不正确）。
+
+TS/库面 `measureVolumeProps(shape)` 返回 `{ volume, centerOfMass: {x,y,z} }`（对象形态）——
+亦从 `@faicad/faijs/api` 导出。
+
+### 19.2 `cad.shapeInfo(shape)` — 形状统计
+
+```ts ignore-check
+cad.shapeInfo(shape: Shape): {
+  faces: number, edges: number, vertices: number, solids: number,
+  watertight: boolean,
+  surfaceTypes: { plane?: number, cylinder?: number, cone?: number,
+                  sphere?: number, torus?: number, bspline?: number, other?: number }
+}
+```
+
+只读内省：计数面/边/顶点/实体并枚举曲面类型分布。走 L1 契约 `getSubShapes` + `surfaceType`——
+所有引擎可用。只读：不改形状，调用后 volume 不变。
+
+### 19.3 `cad.faceDetails(shape)` — 逐面明细
+
+```ts ignore-check
+cad.faceDetails(shape: Shape): Array<{
+  index: number, surfaceType: string, radius?: number,
+  axis?: Vec3, location?: Vec3, area: number
+}>
+```
+
+返回每个面的明细（曲面类型、面积）。`radius`/`axis`/`location` 在引擎缺少参数化曲面
+访问时为 `undefined`（降级而非抛错）。走 L1 契约——所有引擎可用。
+
+### 19.4 `cad.exportStep(shape, { schema })` — STEP schema 控制
+
+```ts ignore-check
+cad.exportStep(shape: Shape | CompoundShape, options?: {
+  unit?: UnitName,
+  schema?: 'AP214' | 'AP242'   // 缺省 AP214（AUTOMOTIVE_DESIGN）
+}): string
+```
+
+`schema` 选项控制 STEP `FILE_SCHEMA` 头。缺省 `AP214`（OCCT 原生输出）。
+指定 `schema: 'AP242'` 时，`FILE_SCHEMA` 实体升级为
+`AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF`。PMI 驱动的自动升级
+（有 semantic PMI 时）优先于此显式选项。

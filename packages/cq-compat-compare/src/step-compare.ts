@@ -571,7 +571,9 @@ export async function compareStepFiles(
       }
       for (const s of solidsA) kernel.release(s)
       for (const s of solidsB) kernel.release(s)
-      details.push(`boolean diff (per-member paired): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (tol ${opts.booleanVolumeTolerance})`)
+      // I-6 fix: boolMatch gate must be set from measured volumes, not left at default true.
+      boolMatch = volAB <= opts.booleanVolumeTolerance && volBA <= opts.booleanVolumeTolerance
+      details.push(`boolean diff (per-member paired): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
     } else {
       // B2（2026-10-20）布尔失败降级通道。退化相切几何（双球相切、共面堆叠
       // 盒）上整体 compound cut 会抛错、返回 invalid 残骸（探针
@@ -636,7 +638,7 @@ export async function compareStepFiles(
               } else {
                 volAB = xab
                 volBA = xba
-                details.push(`boolean diff (whole-cut cross-checked per-member): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (tol ${opts.booleanVolumeTolerance})`)
+                details.push(`boolean diff (whole-cut cross-checked per-member): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
               }
               measured = true
             } else {
@@ -648,7 +650,6 @@ export async function compareStepFiles(
             volAB = vA
             volBA = vB
             measured = true
-            details.push(`boolean diff: A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (tol ${opts.booleanVolumeTolerance})`)
           }
         }
         kernel.release(aMinusB)
@@ -692,7 +693,7 @@ export async function compareStepFiles(
             booleanStatus = 'unavailable'
             details.push('boolean diff: UNAVAILABLE (whole-compound and per-member cuts both degenerate — gate skipped, audit channel: degenerate-tangent)')
           } else {
-            details.push(`boolean diff (per-member fallback): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (tol ${opts.booleanVolumeTolerance})`)
+            details.push(`boolean diff (per-member fallback): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
           }
         } else {
           booleanStatus = 'unavailable'
@@ -700,7 +701,12 @@ export async function compareStepFiles(
         }
         if (booleanStatus === 'unavailable') boolMatch = true // 证据缺失 ≠ 不相等；由 vol/bbox/topo 门定级
       } else {
-        details.push(`boolean diff: A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (tol ${opts.booleanVolumeTolerance})`)
+        details.push(`boolean diff: A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
+      }
+      // I-6 fix: boolMatch gate must be set from measured volumes, not left at default true.
+      // Only 'unavailable' keeps boolMatch=true (evidence absent ≠ evidence of difference).
+      if (booleanStatus !== 'unavailable') {
+        boolMatch = volAB <= opts.booleanVolumeTolerance && volBA <= opts.booleanVolumeTolerance
       }
     }
   } else {

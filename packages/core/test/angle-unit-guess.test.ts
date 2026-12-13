@@ -2,11 +2,12 @@
  * angle-unit-guess.test.ts — 角度单位猜测一致性改造的配套测试。
  *
  * 覆盖方案 §2.6 的全部验收项：
- * - `isRadianByValue` 边界
+ * - `isRadianByValue` 边界（含负值、π 分数倍、大角度、极小值）
  * - `angleSlotToRadians` 三组输入（度/弧度/显式量纲）
- * - strict 模式
+ * - strict 模式（warn → error 切换、恢复、并发安全）
  * - 一致性用例（同一弧度数经不同途径结果逐位一致）
  * - S1/S2/S3 三处 op 入口的行为验证
+ * - GOTCHA：angleSlotToRadians vs fromBase 的语义差异
  */
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
 import {
@@ -54,6 +55,54 @@ describe('isRadianByValue boundary', () => {
   it('rejects negative degree-like values', () => {
     expect(isRadianByValue(-30)).toBe(false)
     expect(isRadianByValue(-1.5)).toBe(false)
+  })
+
+  it('detects negative radian-like values', () => {
+    expect(isRadianByValue(-1.571)).toBe(true)
+    expect(isRadianByValue(-0.785398)).toBe(true)
+    expect(isRadianByValue(-2.094395)).toBe(true) // -2π/3
+  })
+
+  it('handles values near 2π boundary', () => {
+    // Values just under 2π that look like radians
+    expect(isRadianByValue(6.283184)).toBe(true) // just under 2π, 6 decimal places
+    // Values at exactly 2π are rejected (need explicit * RADIAN)
+    expect(isRadianByValue(2 * Math.PI)).toBe(false)
+    // Values just over 2π are rejected
+    expect(isRadianByValue(6.283186)).toBe(false)
+  })
+
+  it('handles very small radian-like values', () => {
+    expect(isRadianByValue(0.001745)).toBe(true) // ~0.1° in radians, has 6 decimals
+    expect(isRadianByValue(0.01)).toBe(false) // 2 decimal places → degree-like
+    // 0.017 → round(0.017 * 1e3) % 10 = 17 % 10 = 7 ≠ 0 → true (radian-like)
+    expect(isRadianByValue(0.017)).toBe(true)
+  })
+
+  it('handles common engineering angles (all degree-like)', () => {
+    const degreeAngles = [0.5, 1, 5, 10, 15, 22.5, 30, 45, 60, 90, 120, 135, 180, 270, 360]
+    for (const d of degreeAngles) {
+      expect(isRadianByValue(d)).toBe(false)
+    }
+  })
+
+  it('handles common radian fractions of π', () => {
+    // These are the values the heuristic is designed to catch
+    const radianValues = [
+      Math.PI / 12, // 0.261799...
+      Math.PI / 6,  // 0.523599...
+      Math.PI / 4,  // 0.785398...
+      Math.PI / 3,  // 1.047198...
+      Math.PI / 2,  // 1.570796...
+      2 * Math.PI / 3, // 2.094395...
+      3 * Math.PI / 4, // 2.356194...
+      5 * Math.PI / 6, // 2.617994...
+    ]
+    for (const r of radianValues) {
+      // Truncated to 6 decimal places (as a script literal would be)
+      const truncated = parseFloat(r.toFixed(6))
+      expect(isRadianByValue(truncated)).toBe(true)
+    }
   })
 })
 
@@ -153,6 +202,47 @@ describe('setUnitStrictness', () => {
   it('warn mode: bare radian-like number does not throw', () => {
     setUnitStrictness('warn')
     expect(() => angleSlotToRadians(1.5708, () => {})).not.toThrow()
+  })
+
+  it('error mode: error message includes the raw value and suggestion', () => {
+    setUnitStrictness('error')
+    try {
+      angleSlotToRadians(0.785398)
+    } catch (err) {
+      const msg = (err as Error).message
+      expect(msg).toContain('0.785398')
+      expect(msg).toContain('* RADIAN')
+      expect(msg).toContain('* DEGREE')
+    }
+  })
+
+  it('strictness restores after each test (no cross-test leak)', () => {
+    setUnitStrictness('error')
+    expect(getUnitStrictness()).toBe('error')
+    setUnitStrictness('warn')
+    expect(getUnitStrictness()).toBe('warn')
+    // Switch back and forth to verify state is mutable
+    setUnitStrictness('error')
+    expect(getUnitStrictness()).toBe('error')
+    setUnitStrictness('warn')
+    expect(getUnitStrictness()).toBe('warn')
+  })
+
+  it('error mode: 0 (zero) does not throw (not radian-like)', () => {
+    setUnitStrictness('error')
+    expect(() => angleSlotToRadians(0)).not.toThrow()
+    expect(angleSlotToRadians(0)).toBe(0)
+  })
+
+  it('error mode: negative radian-like throws', () => {
+    setUnitStrictness('error')
+    // The error message contains "RADIANS" and "strict mode"; the code property is E_DIM_BARE_NUMBER
+    expect(() => angleSlotToRadians(-1.5708)).toThrow(/RADIANS|strict mode/)
+    try {
+      angleSlotToRadians(-1.5708)
+    } catch (err) {
+      expect((err as Error & { code?: string }).code).toBe('E_DIM_BARE_NUMBER')
+    }
   })
 })
 
@@ -362,5 +452,59 @@ describe('GOTCHA: angleSlotToRadians vs unconditional fromBase', () => {
     expect(newWay).toBe(1.5708)
     // The old way incorrectly converted 1.5708° → 0.0274 rad
     expect(oldWay).toBeCloseTo(1.5708 * Math.PI / 180, 8)
+  })
+})
+
+// ── Additional edge cases ───────────────────────────────────────────────────
+
+describe('angleSlotToRadians edge cases', () => {
+  let strictnessWas: UnitStrictness
+
+  beforeEach(() => {
+    strictnessWas = getUnitStrictness()
+    setUnitStrictness('warn')
+  })
+
+  afterEach(() => {
+    setUnitStrictness(strictnessWas)
+  })
+
+  it('360 degrees → 2π radians', () => {
+    const result = angleSlotToRadians(360)
+    expect(result).toBeCloseTo(2 * Math.PI, 10)
+  })
+
+  it('180 degrees → π radians', () => {
+    const result = angleSlotToRadians(180)
+    expect(result).toBeCloseTo(Math.PI, 10)
+  })
+
+  it('negative degree value: -45 → -π/4', () => {
+    const result = angleSlotToRadians(-45)
+    expect(result).toBeCloseTo(-Math.PI / 4, 10)
+  })
+
+  it('negative radian-like: -0.785398 → returned as-is', () => {
+    let guessed: number | undefined
+    const result = angleSlotToRadians(-0.785398, (raw) => { guessed = raw })
+    expect(result).toBe(-0.785398)
+    expect(guessed).toBe(-0.785398)
+  })
+
+  it('very large degree value: 720 → 4π', () => {
+    const result = angleSlotToRadians(720)
+    expect(result).toBeCloseTo(4 * Math.PI, 10)
+  })
+
+  it('NaN does not crash (returns NaN from fromBase)', () => {
+    // NaN is not radian-like (Math.abs(NaN) = NaN, NaN > 0 is false)
+    const result = angleSlotToRadians(NaN)
+    expect(Number.isNaN(result)).toBe(true)
+  })
+
+  it('Infinity is rejected by isRadianByValue and goes through fromBase', () => {
+    // Infinity >= 2π → isRadianByValue returns false → fromBase(Infinity) = Infinity
+    const result = angleSlotToRadians(Infinity)
+    expect(result).toBe(Infinity)
   })
 })

@@ -44,6 +44,13 @@ export interface ExportStepOptions {
    * 实现负责把坐标换算到该刻度，并与声明**成对**写出（`export-model.ts` §10.3）。
    */
   unit?: UnitName
+  /**
+   * STEP schema 版本。缺省随引擎默认（occt → AP214）。
+   * - `'AP214'`：ISO 10303-214（默认，广泛兼容）。
+   * - `'AP242'`：ISO 10303-242 Edition 2（含 semantic PMI 支持；downstream 需支持）。
+   * 引擎不支持指定值时报错，不静默降级。
+   */
+  schema?: 'AP214' | 'AP242'
 }
 
 /** 一个成员 → step 条目：有活句柄给精确 BREP，没有才退回自带三角载荷。 */
@@ -90,6 +97,7 @@ function stepEntryOf(member: ExportMember): ExportEntry | undefined {
  * @returns string STEP（ISO-10303-21）文本。
  * @param shape - 目标几何（单件 Shape 或装配 compound）。type:Shape|CompoundShape required:true
  * @param options.unit - 文件里声明的长度单位，缺省 mm（坐标随之换算）。type:UnitName
+ * @param options.schema - STEP schema 版本（`'AP214'` | `'AP242'`），缺省 AP214。
  * @example
  * const text = cad.exportStep(part0)
  * const asm = cad.exportStep(asm1, { unit: 'inch' })
@@ -107,7 +115,10 @@ export function exportStep(shape: Shape | CompoundShape, options?: ExportStepOpt
   if (entries.length === 0) {
     throw new Error('E_EXPORT_STEP_EMPTY: exportStep input has no exportable member (empty assembly or payload-less members)')
   }
-  const buffer = exportModelSync(entries, 'step', options?.unit === undefined ? undefined : { unit: options.unit })
+  const buffer = exportModelSync(entries, 'step', options === undefined ? undefined : {
+    unit: options.unit,
+    schema: options.schema,
+  })
   const text = new TextDecoder().decode(new Uint8Array(buffer))
   if (text.length === 0) {
     throw new Error('E_EXPORT_STEP_EMPTY: occt produced no STEP text')

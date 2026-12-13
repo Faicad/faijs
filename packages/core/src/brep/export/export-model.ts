@@ -91,6 +91,12 @@ export interface ExportOptions {
   printConfig?: unknown
   /** 整体级元数据（设计文档 2026-10-05-meta §6.1）：3MF 写 `<model>` 级 `<metadata>`。 */
   fileMeta?: FileMeta
+  /**
+   * STEP schema 版本（仅 format='step' 生效）。缺省随引擎默认（occt → AP214）。
+   * 指定 `'AP242'` 时，FILE_SCHEMA 升级为 AP242；PMI 自动升级优先于此选项。
+   * 指定引擎不支持的值时报错，不静默降级（对齐 I-1「不静默」原则）。
+   */
+  schema?: 'AP214' | 'AP242'
 }
 
 /** UnitName → 3MF <model unit> 枚举全名（唯一真源；yard 无对应值）。 */
@@ -660,6 +666,16 @@ export function exportModelSync(
     const applyTextRewrites = (buf: ArrayBuffer): ArrayBuffer => {
       let text = new TextDecoder().decode(new Uint8Array(buf))
       if (unit !== 'mm') text = rewriteStepUnitEntities(text, unit)
+      // I-8: schema 控制 — 用户显式指定时覆盖默认。AP242 升级逻辑：
+      // PMI 自动升级已在 exportStepFromSolids 内部完成（upgradeStepSchemaForPmi），
+      // 此处仅在用户显式指定 AP242 且当前仍是 AP214 时升级。
+      if (opts?.schema === 'AP242') {
+        const hasAp242 = /FILE_SCHEMA\s*\(\s*\(\s*'AP242/i.test(text)
+        if (!hasAp242) {
+          const ap242Schema = "'AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF { 1 0 10303 442 }'"
+          text = text.replace(/FILE_SCHEMA\s*\(\s*\(([^)]*)\)\s*\)\s*;/i, `FILE_SCHEMA((${ap242Schema}));`)
+        }
+      }
       if (opts?.fileMeta && fileMetaHasHeaderFields(opts.fileMeta)) text = rewriteFileMetaHeader(text, opts.fileMeta)
       return new TextEncoder().encode(text).buffer
     }

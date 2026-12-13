@@ -915,6 +915,9 @@ export function setKeepSink(sink: KeepSink | undefined): void {
  * 归属到"当前正在执行的语句"（引擎在 fn 之前 setCurrentStmt）。
  * 未登记在 shapeToName 的对象（库内部的自定义对象）被忽略——这是刻意的静默。
  *
+ * 脚本侧替代姿势见 docs/api-contract.md §6.6「终端生命周期与量测时序」：
+ * 量测中间件的三种姿势（消费前量测 / keep 包装 / executeScript includeOutputs）。
+ *
  * @param shapes - the shapes whose corresponding variables should be kept.
  */
 export function keep(...shapes: unknown[]): void {

@@ -263,6 +263,53 @@ A keep statement is validated at extraction time, and violations surface through
 
 **Geometry-operator inputs are always consumed** — after `cad.union(a, b)`, both `a` and `b` are consumed; feeding either variable to another operator reports `was already consumed`. **To retain one, write `<var>.keep()` (visible) or `<var>.keepHidden()` (hidden) explicitly** — do not rely on "I will need it later" intent (R5 reads references, not intent).
 
+### 6.6 Terminal lifecycle and measurement timing
+
+When a shape variable is consumed by a subsequent geometry op, its BREP handle is
+**no longer guaranteed to be accessible** — `brepSolids.get(name)` returns `undefined`
+for consumed variables. The runtime does not emit any warning for this. To measure
+intermediate shapes, follow one of these patterns (in priority order):
+
+**a) Measure before consuming** — call a non-consuming measurement op on the
+   intermediate shape **before** it enters a consuming op:
+
+```js
+import * as cad from '@faicad/faijs'
+let part0 = cad.box(10, 10, 10)
+let vol = cad.measureVolume(part0)        // measure BEFORE union
+let part1 = cad.union(part0, other)       // part0 now consumed
+```
+
+**b) Wrap with `keep()` in a library function** — retain the input inside the
+   library body so it survives the consuming op:
+
+```js
+import { keep } from '@faicad/faijs/sdk'
+
+export const unionKeep = (...ms) => {
+  keep(...ms)                    // ms survive this call
+  return cad.union(...ms)
+}
+```
+
+**c) Use `setName` and measure via `executeScript({ includeOutputs: true })`** —
+   for Node.js hosts, the `includeOutputs` option returns all named shape variables
+   (including consumed ones' pre-failure state), and `brepSolids` provides kernel
+   handles for direct measurement:
+
+```js
+import { executeScript } from '@faicad/faijs/node'
+
+const result = await executeScript(code, { includeOutputs: true })
+const shape = result.activeValues.get('part0')
+const { kernel, solid } = result.brepSolids.get('part0')
+const vol = kernel.getVolume(solid)
+```
+
+**Diagnostic info**: when `includeOutputs` is enabled and a consumed terminal was
+previously measured, a diagnostic info is appended to `diagnostics`:
+`terminal '<name>' consumed by <op>; measure before consuming or wrap with keep()`.
+
 ---
 
 ## 7. Execution Contract (`CadRuntime`)
@@ -975,3 +1022,61 @@ executeScript(code, { measure: { includeConsumed: false } })     // live termina
 - Measurement collection is **best-effort**: a failure to read a kernel value leaves that field `undefined`; it never produces `failedAt`.
 - The snapshot happens at statement completion — the shape's mesh and BREP handle are both alive at that point. There is no lifecycle change (no handle retention beyond the existing consume/release rules).
 - Multiple `executeScript` calls do not leak measurements between runs: the buffer is cleared at the start of each execution when measure mode is on, and `setMeasureMode('off')` is called by `executeScript` after each run.
+
+## 19. Introspection and export enhancements (I-2/I-7/I-8)
+
+### 19.1 `cad.volumeCenterOfMass(shape)` — volume-weighted center of mass
+
+```ts ignore-check
+cad.volumeCenterOfMass(shape: Shape): [number, number, number]
+```
+
+Returns the volume-weighted center of mass as `[x, y, z]` (array convention, consistent
+with `linearCenterOfMass` and bounding-box APIs). Uses the L1 contract `getCenterOfMass` —
+available on all BREP engines (not occt-specific). **Do not confuse with
+`linearCenterOfMass`** (wire/edge centroid, occt-only, incorrect for solids).
+
+The TS/library surface `measureVolumeProps(shape)` returns `{ volume, centerOfMass: {x,y,z} }`
+(object form) — also exported from `@faicad/faijs/api`.
+
+### 19.2 `cad.shapeInfo(shape)` — aggregate shape statistics
+
+```ts ignore-check
+cad.shapeInfo(shape: Shape): {
+  faces: number, edges: number, vertices: number, solids: number,
+  watertight: boolean,
+  surfaceTypes: { plane?: number, cylinder?: number, cone?: number,
+                  sphere?: number, torus?: number, bspline?: number, other?: number }
+}
+```
+
+Read-only introspection: counts faces/edges/vertices/solids and enumerates surface-type
+distribution. Uses L1 contract `getSubShapes` + `surfaceType` — all engines. Read-only:
+no shape change, volume unchanged after call.
+
+### 19.3 `cad.faceDetails(shape)` — per-face detail
+
+```ts ignore-check
+cad.faceDetails(shape: Shape): Array<{
+  index: number, surfaceType: string, radius?: number,
+  axis?: Vec3, location?: Vec3, area: number
+}>
+```
+
+Returns per-face details (surface type, area). `radius`/`axis`/`location` are `undefined`
+when the engine lacks parametric surface access (degraded, not error). Uses L1 contract —
+all engines.
+
+### 19.4 `cad.exportStep(shape, { schema })` — STEP schema control
+
+```ts ignore-check
+cad.exportStep(shape: Shape | CompoundShape, options?: {
+  unit?: UnitName,
+  schema?: 'AP214' | 'AP242'   // default: AP214 (AUTOMOTIVE_DESIGN)
+}): string
+```
+
+The `schema` option controls the STEP `FILE_SCHEMA` header. Default `AP214` (OCCT's native
+output). When `schema: 'AP242'` is specified, the `FILE_SCHEMA` entity is upgraded to
+`AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF`. PMI-driven automatic upgrade
+(when semantic PMI is present) takes priority over the explicit option.
