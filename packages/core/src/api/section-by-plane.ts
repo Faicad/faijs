@@ -17,6 +17,7 @@ import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
+import { faijsError } from './faijs-error'
 import type { Provenance } from '../topology/naming/lineage'
 
 type Vec3 = [number, number, number]
@@ -32,20 +33,78 @@ export interface SectionByPlaneParams {
 /** 元组 → BrepVec3 对象（同 split-by-plane：L1 向量形参是 {x,y,z} 对象）。 */
 function toVec3(v: Vec3): BrepVec3 {
   if (!Array.isArray(v) || v.length !== 3 || v.some((n) => typeof n !== 'number' || !Number.isFinite(n))) {
-    throw new Error('E_SECTION_BY_PLANE_BAD_VEC: point/normal must be [x,y,z] finite numbers')
+    throw faijsError('E_SECTION_BY_PLANE_BAD_VEC', 'point/normal must be [x,y,z] finite numbers')
   }
   return { x: v[0], y: v[1], z: v[2] }
 }
 
-/** BREP 路径：L1 sectionByPlane → 交线收拢为 1D compound → fromBrepCurve 登记。 */
+/**
+ * Coordinate magnitude threshold above which we normalize before sectioning.
+ * OCCT WASM uses double-precision floats, but section-by-plane with large
+ * coordinate magnitudes (e.g. 4000+) can still fail due to tolerance issues
+ * in the planar-face tool construction and BRepAlgoAPI_Section.
+ * Threshold chosen empirically: shapes within ±500 mm of origin are safe.
+ */
+const COORD_NORMALIZATION_THRESHOLD = 1000
+
+/**
+ * BREP 路径：L1 sectionByPlane → 交线收拢为 1D compound → fromBrepCurve 登记。
+ *
+ * A1 (建模实测问题整改): when the shape's bounding box center is far from
+ * the origin (|center| > 1000), the OCCT section operation can silently fail
+ * due to floating-point precision degradation. To fix this, we translate the
+ * shape and plane point to a local coordinate system centered on the shape's
+ * bbox center, perform the section, then translate the result back.
+ */
 function sectionByPlaneBrep(input: Shape, params: SectionByPlaneParams): Shape {
   const { point, normal } = params ?? ({} as SectionByPlaneParams)
   const kernel = getBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
-  if (solid === undefined) throw new Error('E_SECTION_BY_PLANE_NO_BREP: sectionByPlane input is not BREP')
-  const curves = kernel.sectionByPlane(solid, toVec3(point), toVec3(normal))
+  if (solid === undefined)
+    throw faijsError('E_SECTION_BY_PLANE_NO_BREP', 'sectionByPlane input is not BREP')
+
+  const pt = toVec3(point)
+  const nrm = toVec3(normal)
+
+  // A1: Coordinate normalization for large-coordinate shapes.
+  // Compute the bbox center; if it's far from origin, translate everything
+  // to a local frame to avoid OCCT float-precision degradation.
+  const bb = kernel.getBoundingBox(solid)
+  const cx = (bb.xmin + bb.xmax) / 2
+  const cy = (bb.ymin + bb.ymax) / 2
+  const cz = (bb.zmin + bb.zmax) / 2
+  const centerMag = Math.hypot(cx, cy, cz)
+
+  let curves: BrepHandle[]
+  if (centerMag > COORD_NORMALIZATION_THRESHOLD) {
+    // Translate shape to local frame (near origin)
+    const localSolid = kernel.translate(solid, -cx, -cy, -cz)
+    const localPoint: BrepVec3 = { x: pt.x - cx, y: pt.y - cy, z: pt.z - cz }
+    try {
+      curves = kernel.sectionByPlane(localSolid, localPoint, nrm)
+    } finally {
+      kernel.release(localSolid)
+    }
+    // Translate result curves back to world frame
+    if (curves && curves.length > 0) {
+      curves = curves.map((c) => kernel.translate(c, cx, cy, cz))
+    }
+  } else {
+    curves = kernel.sectionByPlane(solid, pt, nrm)
+  }
+
   if (!curves || curves.length === 0) {
-    throw new Error('E_SECTION_BY_PLANE_NO_INTERSECTION: plane does not intersect the shape')
+    const ptMag = Math.hypot(pt.x, pt.y, pt.z)
+    throw faijsError(
+      'E_SECTION_BY_PLANE_NO_INTERSECTION',
+      `plane does not intersect the shape (|point| ≈ ${ptMag.toExponential(1)}; ` +
+        `coordinate magnitude ≈ ${centerMag.toExponential(1)} may exceed tolerance; ` +
+        `try translating the solid near the origin first)`,
+      {
+        hint: 'The plane may genuinely miss the shape, OR large coordinates may have degraded precision. Try cad.translate(shape, -cx, -cy, -cz) to move near origin before sectioning.',
+        docsRef: '#sectionbyplane',
+      },
+    )
   }
   const compound = kernel.makeCompound(curves)
   return fromBrepCurve(solidToShape(kernel, compound), { solid: compound })
@@ -60,6 +119,8 @@ function sectionByPlaneBrep(input: Shape, params: SectionByPlaneParams): Shape {
  * @name sectionByPlane
  * @note 中立 op：L1 sectionByPlane 两引擎同实现。产物是 1D 曲线（kind:'curve'，
  *       全部交线收拢为一个 compound）；平面不与体相交时显式报错。
+ *       A1: 当形状包围盒中心距原点超过 1000 mm 时，自动做坐标归一化（平移到
+ *       原点附近计算再平移回去），消除大坐标浮点误差导致的静默失败。
  * @returns Shape 1D 截面曲线。
  * @param input - 目标实体。type:Shape required:true
  * @param params.point - 平面上一点 [x,y,z]（mm）。type:Vec3 required:true

@@ -40,11 +40,27 @@ export class OpError extends Error {
   readonly op: string
   /** The `BrepError.code`, or `'E_OP_FAILED'` when the library sent none. */
   readonly code: string
-  constructor(op: string, code: string, message: string, options?: { cause?: unknown }) {
+  /**
+   * Actionable recovery hint (C2). Propagated from `FaijsError` when the
+   * source error carries one; absent for legacy bare `Error` throws.
+   */
+  readonly hint?: string
+  /**
+   * Manual documentation reference (C2). Propagated from `FaijsError`.
+   */
+  readonly docsRef?: string
+  constructor(
+    op: string,
+    code: string,
+    message: string,
+    options?: { cause?: unknown; hint?: string; docsRef?: string },
+  ) {
     super(message, options)
     this.name = 'OpError'
     this.op = op
     this.code = code
+    if (options?.hint) this.hint = options.hint
+    if (options?.docsRef) this.docsRef = options.docsRef
   }
 }
 
@@ -97,7 +113,13 @@ export function toOpFailure(name: string, err: unknown): OpError {
   if (err instanceof Error) {
     const code = (err as { code?: unknown }).code
     const codeStr = typeof code === 'string' ? code : 'E_OP_FAILED'
-    return new OpError(name, codeStr, `[faijs/op] ${name}: ${codeStr}: ${err.message}`)
+    // C2: propagate hint and docsRef from FaijsError-like source errors.
+    const src = err as { hint?: unknown; docsRef?: unknown; cause?: unknown }
+    const opts: { cause?: unknown; hint?: string; docsRef?: string } = {}
+    if (src.cause !== undefined) opts.cause = src.cause
+    if (typeof src.hint === 'string') opts.hint = src.hint
+    if (typeof src.docsRef === 'string') opts.docsRef = src.docsRef
+    return new OpError(name, codeStr, `[faijs/op] ${name}: ${codeStr}: ${err.message}`, opts)
   }
   return new OpError(name, 'E_OP_FAILED', `[faijs/op] ${name}: E_OP_FAILED: ${String(err)}`)
 }
@@ -118,11 +140,15 @@ export function toOpFailure(name: string, err: unknown): OpError {
 export function unwrapResult(r: unknown, name: string): unknown {
   if (!isResultLike(r)) return r
   if (r.ok) return r.value
-  const e = (r.error ?? {}) as { code?: string; message?: string }
+  const e = (r.error ?? {}) as { code?: string; message?: string; hint?: string; docsRef?: string }
   const code = e.code ?? 'E_OP_FAILED'
+  const opts: { hint?: string; docsRef?: string } = {}
+  if (typeof e.hint === 'string') opts.hint = e.hint
+  if (typeof e.docsRef === 'string') opts.docsRef = e.docsRef
   throw new OpError(
     name,
     code,
     `[faijs/op] ${name}: ${code}: ${e.message ?? 'operation failed'}`,
+    opts,
   )
 }
