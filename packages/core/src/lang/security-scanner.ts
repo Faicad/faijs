@@ -162,6 +162,9 @@ export const S4_SAFE_GLOBALS = new Set<string>([
   // Names are UPPERCASE to avoid collisions with user variable names.
   'MM', 'CM', 'METER', 'MICRON', 'INCH', 'FOOT', 'YARD',
   'DEGREE', 'RADIAN', 'GRAM', 'KILOGRAM', 'SECOND',
+  // 2026-12-14: explicit angle conversions (script-face globals registered by the
+  // runtime). Direction is fixed: `toDegrees` takes RADIANS, `toRadians` takes DEGREES.
+  'toDegrees', 'toRadians',
 ])
 
 /**

@@ -885,6 +885,8 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 脚本面角度是度（R-5）。每个角度槽位都声明 `dim: 'angle'`，脚本应当写 `90 * DEGREE` 或 `1.5708 * RADIAN`。裸数字**不阻断执行**：按度读并报 `E_DIM_BARE_NUMBER` 警告 —— 折叠后是 `0` 的值除外（`0` 在度与弧度下是同一个数，不存在歧义）。
 
+弧度与度的换算用两个函数，方向写死在签名里，不做任何猜测：`toDegrees(x)` 的 **x 必须是弧度**（`Math.atan2` / `Math.asin` / `Math.PI` 家族的结果进角度槽），`toRadians(x)` 的 **x 必须是度**（度数进 `Math.sin` / `Math.cos` / `Math.tan` 这类原生弧度 API）。静态层据此给类型：`toDegrees(...)` 是 `angle`，可以直接填角度槽；`toRadians(...)` 是弧度数值，落进角度槽即 `E_DIM_MISMATCH`，文案只有一条出路——删掉 `toRadians(...)`（它的入参本来就是度，包一层只是把数换成弧度；再套 `toDegrees` 方向是反的）。写 `x / RADIAN` 不做换算，见 §15.4。
+
 弧度有三条入口，按优先级：显式 `* RADIAN` / `* DEGREE` 永远优先；含 `Math.PI` 的算式判弧度（不警告）；**静态可折叠的裸数字**若小数位特征像弧度（`0 < |x| < 2π` 且第 3 位小数起有非零数字）判弧度，并报 `E_RADIAN_INFERRED` **警告** —— 启发式是猜测，所以要声明出来；静态改写（`radianWraps`）保证产物与显式写法逐字一致。变量与其余不可折叠表达式仍按度读。
 
 **运行时一致性**：同一启发式在运行时由唯一入口 `angleSlotToRadians(v, onGuess?)`（`packages/core/src/units.ts`）执行。所有角度槽位边界——profile 轮廓弧角、布尔角度容差、草图角度、curve-sketch 弧角——都经过这一个函数，因此一个裸弧度数（如 `1.5708`）无论从变量还是宿主直调进入，都与静态折叠字面量得到一致对待。猜测会触发运行时通知（经 `reportRuntimeNotice`），合并入 `ExecutionResult.infos`。启发式判据与严格模式（§15.5）在静态与运行时路径中是同一套。
@@ -893,7 +895,7 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 | 槽位 | 单位 | 原因 |
 |---|---|---|
-| `cad.revolve(face, { angle })` | **弧度**，缺省 `2π` | brepjs 兼容语义；该槽位未声明 `dim: 'angle'`，上面的数值启发式不作用于它，`6.283185…` 原样按弧度读。要显式就写 `* RADIAN` |
+| `cad.revolve(face, { angle })` | **度**，缺省 `360` | 该槽位声明了 `dim: 'angle'`（2026-12-14 裁定），脚本面角度、`Math.PI` 入口与数值启发式都落到度 |
 | 上面的 `Math.PI` 与数值启发式两条入口 | 弧度 | 静态改写成 `* RADIAN`；数值启发式封顶在 `|x| < 2π`，多圈角度必须写成 PI 表达式或 `* RADIAN` |
 
 内部单位（几何层与内核一律弧度）是实现细节：每个 op 在入口换算一次，调用方见不到。逐 API 的细节见 `docs/sketch-contract.md` §2。

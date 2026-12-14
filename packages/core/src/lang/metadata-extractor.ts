@@ -675,6 +675,16 @@ function inferDim(node: ASTNode, env?: DimEnv): DimName | 'bare' | null {
       }
     }
 
+    case 'CallExpression': {
+      // 显式角度换算函数：唯一一处「返回值单位可静态判定」的调用。
+      // `toDegrees` 的产物是度（angle 基单位），可直接进角度槽；
+      // `toRadians` 的产物是弧度数值，标成哨兵交给 checkDim 报错。
+      const fn = angleConversionOf(node)
+      if (fn === 'toDegrees') return 'angle'
+      if (fn === 'toRadians') return RADIAN_VALUE as unknown as DimName
+      return null
+    }
+
     case 'ParenthesizedExpression':
       return inferDim(node.expression, env)
 
@@ -732,6 +742,38 @@ function isRadianSource(src: string): boolean {
 }
 
 /**
+ * `toRadians(...)` 返回值的内部哨兵（2026-12-14）。
+ *
+ * 它是**裸数字**（弧度数值），不是量纲，但也不能按裸数字放行：角度槽要的是度，
+ * 放行就会被按度读，正好差 57.3 倍——这是本系统最贵的静默错误。
+ * 只作 `inferDim` → `checkDim` 的内部标记：不写进 `dimEnv`，也不参与算子规则
+ * （{@link concreteDim} 把它当"不是量纲"）。
+ */
+const RADIAN_VALUE = 'radian-value'
+
+/** 显式角度换算函数名（脚本面全局，见 `units.ts#SCRIPT_ANGLE_CONVERSIONS`）。 */
+const ANGLE_CONVERSION_FNS: ReadonlySet<string> = new Set(['toDegrees', 'toRadians'])
+
+/** 节点是否是一次显式换算调用；是则返回函数名，否则 `null`。 */
+function angleConversionOf(node: ASTNode): string | null {
+  if (!node || node.type !== 'CallExpression') return null
+  const callee = node.callee
+  if (!callee || callee.type !== 'Identifier') return null
+  return ANGLE_CONVERSION_FNS.has(callee.name) ? callee.name : null
+}
+
+/**
+ * 源码片段里是否出现了显式换算调用。
+ *
+ * 命中时 π 与数值启发式必须让位：`toDegrees(Math.PI)` 的入参本来就是弧度，再包
+ * 一层 `* RADIAN` 会把它放大 57.3 倍；`toRadians(90)` 的产物已经是弧度，再猜一次
+ * 就是双重换算。两处启发式都是"猜"，而这里单位由函数自己声明，不需要猜。
+ */
+function hasAngleConversionCall(src: string): boolean {
+  return /\b(?:toDegrees|toRadians)\s*\(/.test(src)
+}
+
+/**
  * 静态可折叠的裸数字角度实参：命中即按**弧度**解释（2026-12-06 设计 §13.2/§13.5）。
  *
  * 判据只有一条：`0 < |x| < 2π` 且**第 3 位小数及以后有非零数字**。
@@ -776,7 +818,10 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
   // 脚本面角度基准是度，`Math.PI / 2` 直接发射会被读成 1.57°（差 57.3 倍）——是最贵的
   // 静默错误。这里登记一段源码改写区间，运行时在发射前包一层 `* RADIAN`；静态上视为
   // 已带单位，不再报裸数字警告。
-  if (expectedDim === 'angle' && isRadianSource(sliceSource(node, ctx))) {
+  // 显式换算函数自带单位声明（`toDegrees` 入参弧度 / `toRadians` 入参度），
+  // 下面的 π 与数值启发式必须让位，否则会二次换算。
+  const usesConversionFn = hasAngleConversionCall(sliceSource(node, ctx))
+  if (expectedDim === 'angle' && !usesConversionFn && isRadianSource(sliceSource(node, ctx))) {
     ctx.radianWraps.push({ start: node.start - ctx.codeOffset, end: node.end - ctx.codeOffset })
     return
   }
@@ -789,7 +834,7 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
   // 只认 `!usedParam && !usedUnit`：显式 `* DEGREE` / `* RADIAN` 走单位折叠
   // （usedUnit），变量与参数走「按度读 + 既有警告」——静态判据拿不到运行时的值，
   // 猜它就是把启发式变成隐蔽行为。
-  if (expectedDim === 'angle') {
+  if (expectedDim === 'angle' && !usesConversionFn) {
     const folded = tryFoldConstExpr(node, ctx.symbols)
     if (
       folded.ok &&
@@ -823,6 +868,21 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
       userLineOf(node, ctx.lineOffset),
       'E_DIM_MISMATCH',
     ))
+    return
+  }
+
+  // `toRadians(...)`：函数已经声明了「产物是弧度数值」，而角度槽要的是度。
+  // 放行会被按度读（差 57.3 倍），所以这里直接拒绝。出路只有一条——删掉 `toRadians`：
+  // 它的入参本来就是度，包一层只是把数换成弧度；别再套 `toDegrees`（那是"入参为弧度"，
+  // 套上去会再折一次，方向错）。
+  if ((actualDim as string) === RADIAN_VALUE) {
+    const src = ctx.sourceText.slice(node.start, node.end)
+    const message = expectedDim === 'angle'
+      ? `${src} is a RADIAN number, but this slot takes DEGREES: ` +
+        `drop the \`toRadians(...)\` call — its argument is already in degrees, ` +
+        `the call only converts it away`
+      : `${src} is a RADIAN number and cannot fill a ${expectedDim} slot`
+    ctx.dimErrors.push(new ParseError(message, userLineOf(node, ctx.lineOffset), 'E_DIM_MISMATCH'))
     return
   }
 
@@ -903,6 +963,8 @@ function foldsToZero(node: ASTNode, symbols: SymbolTable): boolean {
 /** `inferDim` 结果 → 具体量纲名（剔除 `'bare'` 与内部 `'mismatch'` 哨兵）。 */function concreteDim(dim: DimName | 'bare' | null): DimName | null {
   if (!dim || dim === 'bare') return null
   if ((dim as string) === 'mismatch') return null
+  // 弧度数值不是量纲：算子规则（除数量纲、混合加减）不该把它当成"带量纲的值"。
+  if ((dim as string) === RADIAN_VALUE) return null
   return dim
 }
 

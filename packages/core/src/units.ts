@@ -668,3 +668,67 @@ export function angleSlotToRadians(v: number, onGuess?: (raw: number) => void): 
   }
   return fromBase(v, 'radian', 'angle') // degrees → radians
 }
+
+// ── 显式角度换算函数（脚本面全局，2026-12-14）────────────────────────────────
+//
+// 脚本面角度基单位是**度**；弧度与度之间的换算不再靠 `x / RADIAN` 这类除法
+// （除数是带量纲的值，算子规则 D 一律报 `E_DIM_DIVIDE_BY_UNIT`），改用两个
+// 方向明确、一次算到底的函数：
+//
+// | 写法 | 入参单位 | 出参单位 | 典型场景 |
+// | --- | --- | --- | --- |
+// | `toDegrees(x)` | **弧度** | 度 | `Math.atan2` / `Math.PI` 家族的结果进角度槽 |
+// | `toRadians(x)` | **度** | 弧度 | 度数进 `Math.sin` / `Math.cos` / `Math.tan` |
+//
+// 两个函数都是纯数值换算，不带任何启发式：不做「像不像弧度」的猜测，也不看小数位。
+// 静态层据此给它们各自一个类型（`toDegrees(...)` 是 angle，`toRadians(...)` 是
+// 弧度数值），所以 `toRadians(...)` 落进角度槽会被直接拒绝——那个槽要的是度。
+
+/**
+ * 弧度 → 度。**入参必须是弧度**。
+ *
+ * 用途：JS 原生反三角（`Math.atan2` / `Math.asin` / `Math.acos`）与 `Math.PI`
+ * 家族给出的都是弧度，把它们送进 faijs 的角度槽（基单位是度）时用本函数。
+ *
+ * - `toDegrees(Math.PI)` → 180
+ * - `toDegrees(Math.PI / 2)` → 90
+ * - `toDegrees(1.5707963...)` → 90
+ *
+ * 反方向请用 {@link toRadians}；写 `x / RADIAN` 会被静态层拒绝（除数是带量纲的值）。
+ *
+ * @param radians - 以弧度为单位的数值。
+ * @returns 同一物理角度，以度为单位的数值。
+ */
+export function toDegrees(radians: number): number {
+  return toBase(radians, 'radian', 'angle')
+}
+
+/**
+ * 度 → 弧度。**入参必须是度**。
+ *
+ * 用途：faijs 的角度槽里写的都是度，而 JS 原生三角函数（`Math.sin` / `Math.cos` /
+ * `Math.tan`）吃弧度，喂给它们之前用本函数换一次。
+ *
+ * - `toRadians(180)` → π
+ * - `toRadians(90)` → π/2
+ *
+ * 返回值是**弧度数值**，不是角度槽能用的度数值：`angle: toRadians(90)` 会被静态层
+ * 拒绝（提示删掉 `toRadians`，因为它的入参本来就是度）。
+ *
+ * @param degrees - 以度为单位的数值。
+ * @returns 同一物理角度，以弧度为单位的数值。
+ */
+export function toRadians(degrees: number): number {
+  return fromBase(degrees, 'radian', 'angle')
+}
+
+/**
+ * 脚本面角度换算函数注册表。
+ *
+ * runtime 构造时把这里的每一项挂到 `globalThis`，供 VM 后端（`new Function` 解析
+ * 自由标识符）与解释器后端（`S4_SAFE_GLOBALS` 成员读 `globalThis`）共用同一实现。
+ */
+export const SCRIPT_ANGLE_CONVERSIONS: Readonly<Record<string, (n: number) => number>> = Object.freeze({
+  toDegrees,
+  toRadians,
+})

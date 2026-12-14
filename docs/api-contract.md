@@ -888,6 +888,8 @@ A host that emits `.fai.js` text may rely on "bare number = base unit", but must
 
 Script-face angles are degrees (R-5). Every angle-bearing slot is declared `dim: 'angle'`, so a script should write `90 * DEGREE` or `1.5708 * RADIAN`. A bare number does **not** block execution: it is read as degrees and reported as an `E_DIM_BARE_NUMBER` warning — except a value that folds to `0` (`0` is the same number in degrees and radians, so it carries no ambiguity).
 
+Converting between radians and degrees uses two functions whose direction is baked into the signature, with no guessing: `toDegrees(x)` takes **radians** (`Math.atan2` / `Math.asin` / the `Math.PI` family going into an angle slot), `toRadians(x)` takes **degrees** (degrees going into a native radian API such as `Math.sin` / `Math.cos` / `Math.tan`). The static pass types them accordingly: `toDegrees(...)` is `angle` and fills an angle slot directly; `toRadians(...)` is a radian number and an angle slot rejects it with `E_DIM_MISMATCH`, whose only way out is to drop the `toRadians(...)` call (its argument is already in degrees, the call just converts it away; wrapping it in `toDegrees` points the wrong way). `x / RADIAN` is not a conversion — see §15.4.
+
 Radians have three entries, in priority order: an explicit `* RADIAN` / `* DEGREE` always wins; an expression containing `Math.PI` is radians (no warning); a **statically foldable bare number** whose decimal digits look like radians (`0 < |x| < 2π` with a non-zero digit from the 3rd decimal place on) is radians and gets an `E_RADIAN_INFERRED` **warning** — the heuristic is a guess, so it is announced, and the static writeup (`radianWraps`) keeps the product identical to the explicit form. Variables and other non-foldable expressions stay degrees.
 
 **Runtime consistency**: the same heuristic is applied at runtime by the single entry point `angleSlotToRadians(v, onGuess?)` (`packages/core/src/units.ts`). Every angle-bearing slot boundary — profile contour arcs, boolean angular tolerance, sketch angles, curve-sketch arcs — routes through this one function, so a bare radian-like number (e.g. `1.5708`) arriving via a variable or a host direct-call is treated identically to a statically folded literal. A guess fires a runtime notice (via `reportRuntimeNotice`) that merges into `ExecutionResult.infos`. The heuristic and the strictness mode (§15.5) are the same in the static and runtime paths.
@@ -896,7 +898,7 @@ Radians have three entries, in priority order: an explicit `* RADIAN` / `* DEGRE
 
 | Slot | Unit | Why |
 |---|---|---|
-| `cad.revolve(face, { angle })` | **radians**, default `2π` | brepjs-compatible semantics; the slot declares no `dim: 'angle'`, so the heuristic above does not run there and `6.283185…` stays radians. Use `* RADIAN` when you want it explicit |
+| `cad.revolve(face, { angle })` | **degrees**, default `360` | the slot declares `dim: 'angle'` (2026-12-14 ruling), so script-face angles, the `Math.PI` entry and the numeric heuristic all land as degrees |
 | the `Math.PI` and numeric-heuristic entries above | radians | converted statically to `* RADIAN`; the heuristic is capped at `|x| < 2π`, so a multi-turn angle must be written as a PI expression or `* RADIAN` |
 
 The internal unit (radians, throughout the geometry layers and the kernels) is an implementation detail: each op converts once at its entry via `angleSlotToRadians`, so callers never see it. Per-API detail: `docs/sketch-contract.md` §2.

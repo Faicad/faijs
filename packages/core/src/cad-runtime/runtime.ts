@@ -80,7 +80,7 @@ import {
 import { hasDualOp, dualOpMetaOf } from '../define-op'
 import { computeLibId } from './lib-id'
 import { computeContentKey, stableFingerprint } from './content-key'
-import { SCRIPT_UNIT_CONSTANTS } from '../units'
+import { SCRIPT_UNIT_CONSTANTS, SCRIPT_ANGLE_CONVERSIONS } from '../units'
 export { computeContentKey } from './content-key'
 export { stableFingerprint } from './content-key'
 import { isCompoundLike, brepOf, getSlot, ensureSlot, hasMeshSolid, type CompoundShape } from '../shape'
@@ -1021,6 +1021,11 @@ export class CadRuntime {
     const g = globalThis as Record<string, unknown>
     for (const [name, value] of Object.entries(SCRIPT_UNIT_CONSTANTS)) {
       if (!(name in g)) g[name] = value
+    }
+    // 2026-12-14: 显式角度换算函数（toDegrees / toRadians）。与单位常量同一注册点，
+    // 两个后端取到的是同一个函数对象；脚本里不写 `x / RADIAN`（那条被算子规则 D 拒绝）。
+    for (const [name, fn] of Object.entries(SCRIPT_ANGLE_CONVERSIONS)) {
+      if (!(name in g)) g[name] = fn
     }
 
     this.directExecutor = new DirectExecutor({
