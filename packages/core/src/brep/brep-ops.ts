@@ -107,7 +107,7 @@ export function solidToShape(
 
   const positions = new Float32Array(mesh.positions)
   const indices = new Uint32Array(mesh.indices)
-  const shape: Shape = { positions, indices }
+  const shape: Shape = { positions, indices, normals: new Float32Array(mesh.normals) }
   ;(shape as unknown as Record<symbol, unknown>)[BREP_TESS] = {
     positions,
     indices,

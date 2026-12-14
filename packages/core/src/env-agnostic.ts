@@ -118,6 +118,12 @@ export {
 export { deriveCreasedNormalsData } from './boolean/creased-normals'
 export type { CreasedNormalsInput, CreasedNormalsResult } from './boolean/creased-normals'
 
+// ── 显示几何（渲染就绪的非索引 positions + 法线）：法线的唯一来源 ──
+// BREP / STEP 用 OCCT 节点法线，mesh 源（STL/3MF、网格布尔）用 60° 折痕；
+// 宿主与三端壳只搬结果，缺法线报 no-normals，不在下游补算（2026-12-12 定论）。
+export { displayGeometryOf } from './mesh/display-geometry'
+export type { DisplayGeometry, DisplaySource } from './mesh/display-geometry'
+
 // ── primitives 纯类型（零运行时依赖；primitive-emission 共享层消费）──
 export type {
   PrimitiveType, PrimitiveParamsRecord, PrimitiveArgsRecord, PrimitiveMeta,

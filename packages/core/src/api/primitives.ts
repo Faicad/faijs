@@ -249,7 +249,7 @@ function brepPrimitiveMesh(
   // 规则 1 的字面落实：拓扑只能由用户看到的这份 mesh 生成。
   const positions = new Float32Array(mesh.positions)
   const indices = new Uint32Array(mesh.indices)
-  const shape: Shape = { positions, indices }
+  const shape: Shape = { positions, indices, normals: new Float32Array(mesh.normals) }
   ;(shape as unknown as Record<symbol, unknown>)[BREP_TESS] = {
     positions,
     indices,

@@ -83,6 +83,7 @@ export function materializeTessellation(shape: Shape): BrepMeshResult | undefine
     ...(mesh.faceCount !== undefined ? { faceCount: mesh.faceCount } : {}),
   }
   const shapeRec = shape as unknown as Record<symbol, unknown>
+  shape.normals = brepTess.normals
   shapeRec[BREP_TESS] = brepTess
   delete shapeRec[BREP_LAZY_TESS]
   // 基本体 defer 物化后补挂 faceRanges（eager 路径 primitives.ts 同款结构、同款

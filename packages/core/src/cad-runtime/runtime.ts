@@ -542,6 +542,11 @@ export type RetessellatePartResult =
        */
       positions: Float32Array
       indices: Uint32Array
+      /**
+       * 内核（OCCT）节点法线，与 `positions` 逐顶点对齐（长度 = positions.length）。
+       * 显示法线的唯一来源就是这一份：宿主 / 端侧不许再按位置重算（12-12 定论）。
+       */
+      normals: Float32Array
       triangleCount: number
     }
   | {
@@ -2699,6 +2704,8 @@ export class CadRuntime {
     // 显示 mesh 与拓扑取用的 BREP_TESS 槽共用同一份引用（规则 1 的字面落实）。
     shape.positions = positions
     shape.indices = indices
+    // Shape 上的 `normals` 恒等于显示 mesh 的那一份（诊断/导出都读它）。
+    shape.normals = tess.normals
     ;(shape as unknown as Record<symbol, unknown>)[BREP_TESS] = tess
     // 面区间随新网格重算（只动本来就挂了 faceRanges 的 part——基本体的面集白名单
     // 由 primitiveBrep 决定，精化不扩大它）。
@@ -2731,7 +2738,7 @@ export class CadRuntime {
     // 「拓扑 mesh === 显示 mesh」破掉。下次需要时按精化后的同一份网格重建。
     this.topologyCache.delete(entry.partName)
     this.namingCache.delete(entry.partName)
-    return { positions, indices, triangleCount: mesh.triangleCount }
+    return { positions, indices, normals: tess.normals, triangleCount: mesh.triangleCount }
   }
 
   /**
