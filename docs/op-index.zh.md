@@ -188,4 +188,4 @@ cad.box(40, 30, 20)                              // same size, but the corner si
 | 件上有孔时 `fillet({ edges: '\|Z' })` | 通过：接缝边从来不是候选，圆角落在四条外竖棱上 |
 | `cad.rotate(p, { axis: [0, 0, 1], angle: 30 })` | `E_ARGS_FORM`：指到角度槽并打印正确写法 —— 不再卡住 |
 | `pattern: { kind: 'polar', count: 4 }` | 通过：`mode` / `kind` / `type` 三个别名同义；键名打错报 `E_ARGS_UNKNOWN_KEY` 并列出合法键 |
-| `pocket(...)` 什么都切不掉 | `E_POCKET_NO_MATERIAL`（开口轮廓则是 `E_POCKET_INVALID_RESULT`），不再原样返回输入 |
+| `pocket(...)` 什么都切不掉，或截面是开口轮廓 | 开口轮廓报 `E_PROFILE_OPEN`；切不到材料报 `E_POCKET_NO_MATERIAL` —— 不再原样返回输入 |

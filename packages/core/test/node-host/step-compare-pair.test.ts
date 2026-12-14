@@ -14,6 +14,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { compareStepPair } from '../../src/node-host/step-compare-pair'
+import { createRuntime } from '../../src/index'
+import { createNodePorts } from '../../src/node'
+import { getBackends } from '../../src/runtime-state'
+import { brepOf } from '../../src/shape'
+import { asPartName } from '../../src/identity'
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/data/', import.meta.url))
 const BOX_BOSS = join(FIXTURES, 'box_boss.step')
@@ -73,4 +78,40 @@ describe('compareStepPair: 门禁退出码协议', () => {
     expect(r.result?.auditChannels).toContain('degenerate-tangent')
     expect(r.auditChannels).toContain('degenerate-tangent')
   }, 120000)
+
+  it('全套选项透传：容差 + canonical-pose 的轴/枢轴/刚性组/逐成员枢轴/平移', async () => {
+    // 自比单个盒子（canonical 扫描要跑上千次 cut，用最简实体）：容差与 canonical
+    // 参数不得改变"相同即相同"的结论，扭转角必须是 0。
+    const dir = mkdtempSync(join(tmpdir(), 'step-pair-opts-'))
+    const file = join(dir, 'cube10.step')
+    writeFileSync(file, await boxStepBytes(10, 10, 10))
+    const r = await compareStepPair(file, file, {
+      linearTolerance: 1e-4,
+      volumeRelativeTolerance: 1e-4,
+      booleanVolumeTolerance: 1e-3,
+      poseMode: 'canonical-pose',
+      canonicalFreeAxis: { x: 0, y: 0, z: 1 },
+      canonicalPivot: { x: 5, y: 5, z: 0 },
+      canonicalFreeTranslation: { x: 0, y: 1, z: 0 },
+      canonicalRigidGroups: [[0]],
+      canonicalMemberPivots: [null],
+    })
+    expect(r.exitCode).toBe(0)
+    expect(r.verdict).toBe('MATCH')
+    expect(r.result?.equivalent).toBe(true)
+    expect(r.result?.canonicalPose).toBeDefined()
+    expect(r.result?.canonicalPose?.twistAngleDeg).toBeCloseTo(0, 6)
+  }, 180000)
 })
+
+/** 用 faijs 自身导出一个 box 的 STEP 字节（避免测试依赖内核变换 API）。 */
+async function boxStepBytes(w: number, d: number, h: number): Promise<Uint8Array> {
+  const runtime = createRuntime(createNodePorts(), 'brep')
+  const res = await runtime.execute(
+    ["import * as cad from '@faicad/faijs'", `let part0 = cad.box(${w}, ${d}, ${h})`].join('\n'),
+  )
+  expect(res.failedAt).toBeUndefined()
+  const solid = brepOf(res.outputs.get(asPartName('part0')) as never)
+  const kernel = getBackends().kernel.brep as { exportStep: (h: unknown) => string }
+  return new TextEncoder().encode(kernel.exportStep(solid))
+}

@@ -24,6 +24,13 @@
  * **−27.7 mm³** 的坏实体——用户看到的是"建好了"，模型却已经废了。所以 pocket/boss
  * 在返回前量体积：方向不对（cut 不减材料 / fuse 不加材料）或结果非法（负/NaN）
  * 一律报错，把"什么都没发生"变成"明确报错"。
+ *
+ * ## 5c 前门闭合校验（2026-12-14 追加）
+ *
+ * 体积守门只是兜底：它跑完布尔才判，只能说"结果不对"，说不出"轮廓开口"。闭合性是
+ * 结构性质，调用当刻就能判，因此 `profileToFace` 现在先查 `curveIsClosed`，开口
+ * 直接报 `E_PROFILE_OPEN`（本文件第 5b 组里那个用例随之改判）。体积守门保留，用来
+ * 抓前门管不到的那几类：工具整体在体外、共面退化、自交轮廓。
  */
 import { beforeAll, afterAll, describe, expect, it } from 'vitest'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
@@ -100,12 +107,13 @@ describe('G5b 体积守门：pocket 真的减少了材料', () => {
     expect(volumeOf(out)).toBeCloseTo(3952, 3)
   }, 240_000)
 
-  it('开口轮廓当截面 → E_POCKET_INVALID_RESULT（不再静默返回坏实体）', async () => {
+  it('开口轮廓当截面 → E_PROFILE_OPEN（前门拦下，见 profile-closed-gate.test.ts）', async () => {
     const open = (await wire(CCW as never)) as Shape
     const err = await rejectionOf(
       Promise.resolve().then(async () => pocket((await plate()) as never, { profile: open, depth: 3 } as never)),
     )
-    expect(err.code).toBe('E_POCKET_INVALID_RESULT')
+    // G5c 之后这道闸前移到 profileToFace：不再是"体积算出来不对"，而是"轮廓不闭合"。
+    expect(err.code).toBe('E_PROFILE_OPEN')
     expect(err.message).toMatch(/closed/)
   }, 240_000)
 

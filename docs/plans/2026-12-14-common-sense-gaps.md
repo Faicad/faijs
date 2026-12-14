@@ -174,6 +174,8 @@ return ok(kernel.makeFace(wire))      // 没有朝向规范化
 
 真正的静默失败在实测中被抓到另一处：**开口轮廓当截面**。`pocket` 用一条未闭合的 wire 当 profile 时不报错，但返回的是体积 `−27.733 mm³` 的坏实体。所以第 2 条落地为 `volumeGuard(op, before, after)`（容差 `max(1e-9, |before| * 1e-9)`）：结果非法（负数 / `NaN`）→ `E_POCKET_INVALID_RESULT` / `E_BOSS_INVALID_RESULT`；方向不对（`pocket` 没减少 / `boss` 没增加）→ `E_POCKET_NO_MATERIAL` / `E_BOSS_NO_MATERIAL`，返回前释放那个布尔结果。
 
+**G5c（2026-12-14 追加，用户复核后要求补的）**：上面那道体积守门是**事后**判定——跑完布尔才说"结果不对"，说不出"轮廓开口"，根因一直敞着（`profileToFace` 只调 `makeFace`，从不问 wire 是否闭合）。补法是把闭合性挪到**前门**：`profileToFace` 先 `curveIsClosed` 再 `makeFace`，开口（含"近闭合"这一档，`makeFace` 会造出非法面）报 `E_PROFILE_OPEN`，文案给 `cad.wire(points, { closed: true })` 并说明 `as:'wire'` 的开放链是脊柱/路径。体积守门保留：它继续管前门管不到的三类（工具整体在体外、共面退化、自交轮廓）。对照其他 CAD——SolidWorks / Fusion 360 / FreeCAD / Onshape 都在草图或特征入口拒绝开放轮廓，没有一个是靠"事后量体积"发现的。
+
 ---
 
 ## §4 横切根因

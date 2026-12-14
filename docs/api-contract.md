@@ -323,13 +323,9 @@ The one exception is the shape's dimensionality, not the author's intent: **non-
 
 ### 6.6 Terminal lifecycle and measurement timing
 
-When a shape variable is consumed by a subsequent geometry op, its BREP handle is
-**no longer guaranteed to be accessible** — `brepSolids.get(name)` returns `undefined`
-for consumed variables. The runtime does not emit any warning for this. To measure
-intermediate shapes, follow one of these patterns (in priority order):
+When a shape variable is consumed by a subsequent geometry op, its BREP handle is **no longer guaranteed to be accessible** — `brepSolids.get(name)` returns `undefined` for consumed variables. The runtime does not emit any warning for this. To measure intermediate shapes, follow one of these patterns (in priority order):
 
-**a) Measure before consuming** — call a non-consuming measurement op on the
-   intermediate shape **before** it enters a consuming op:
+**a) Measure before consuming** — call a non-consuming measurement op on the intermediate shape **before** it enters a consuming op:
 
 ```js
 import * as cad from '@faicad/faijs'
@@ -338,8 +334,7 @@ let vol = cad.measureVolume(part0)        // measure BEFORE union
 let part1 = cad.union(part0, other)       // part0 now consumed
 ```
 
-**b) Wrap with `keep()` in a library function** — retain the input inside the
-   library body so it survives the consuming op:
+**b) Wrap with `keep()` in a library function** — retain the input inside the library body so it survives the consuming op:
 
 ```js
 import { keep } from '@faicad/faijs/sdk'
@@ -350,10 +345,7 @@ export const unionKeep = (...ms) => {
 }
 ```
 
-**c) Use `setName` and measure via `executeScript({ includeOutputs: true })`** —
-   for Node.js hosts, the `includeOutputs` option returns all named shape variables
-   (including consumed ones' pre-failure state), and `brepSolids` provides kernel
-   handles for direct measurement:
+**c) Use `setName` and measure via `executeScript({ includeOutputs: true })`** — for Node.js hosts, the `includeOutputs` option returns all named shape variables (including consumed ones' pre-failure state), and `brepSolids` provides kernel handles for direct measurement:
 
 ```js
 import { executeScript } from '@faicad/faijs/node'
@@ -364,9 +356,7 @@ const { kernel, solid } = result.brepSolids.get('part0')
 const vol = kernel.getVolume(solid)
 ```
 
-**Diagnostic info**: when `includeOutputs` is enabled and a consumed terminal was
-previously measured, a diagnostic info is appended to `diagnostics`:
-`terminal '<name>' consumed by <op>; measure before consuming or wrap with keep()`.
+**Diagnostic info**: when `includeOutputs` is enabled and a consumed terminal was previously measured, a diagnostic info is appended to `diagnostics`: `terminal '<name>' consumed by <op>; measure before consuming or wrap with keep()`.
 
 ---
 
@@ -793,7 +783,9 @@ The `@faicad/faijs/extra` sub-path carries the full editor op set. The `@faicad/
 
 The planegcs sketch solver is injected via `setSketchSolverInitFn(fn)` (aligned with `setOcctWasmInitFn` / `setBrepkitWasmInitFn`): Node auto-resolves the wasm; browser/weapp hosts inject a factory that knows the wasm URL. `installSketchSolver` is retained as a deprecated alias.
 
-**`pocket` / `boss` measure the result** (`api/brep-operations/compoundFns.ts`). After the boolean, the volume is compared with the input's; the tolerance is `max(1e-9, |before| * 1e-9)` so it scales with the part and still catches "cut nothing". A result that is not a solid volume (negative or `NaN`) → `E_POCKET_INVALID_RESULT` / `E_BOSS_INVALID_RESULT`; a result that moved the material the wrong way (`pocket` did not remove, `boss` did not add) → `E_POCKET_NO_MATERIAL` / `E_BOSS_NO_MATERIAL`. The offending boolean result is released before the error is returned. The guard is deliberately not applied to the general `cut` / `union` forms, where an unchanged volume is a legitimate answer.
+**`pocket` / `boss` refuse an open profile at the door** (`api/brep-operations/compoundFns.ts`). `profileToFace` asks `curveIsClosed` before `makeFace`, so a wire that is open — or nearly closed, the case where `makeFace` "succeeds" on an illegal face — reports `E_PROFILE_OPEN`. The message names the fix (`cad.wire(points, { closed: true })`) and says that an open chain under `as:'wire'` is a spine/path, not a section. This runs before anything else: an open profile used to pass straight through `makeFace` → `extrude` → `cut` and come back as a **−27.7 mm³** solid with no error at all.
+
+**`pocket` / `boss` measure the result** (`api/brep-operations/compoundFns.ts`). After the boolean, the volume is compared with the input's; the tolerance is `max(1e-9, |before| * 1e-9)` so it scales with the part and still catches "cut nothing". A result that is not a solid volume (negative or `NaN`) → `E_POCKET_INVALID_RESULT` / `E_BOSS_INVALID_RESULT`; a result that moved the material the wrong way (`pocket` did not remove, `boss` did not add) → `E_POCKET_NO_MATERIAL` / `E_BOSS_NO_MATERIAL`. The offending boolean result is released before the error is returned. The guard is deliberately not applied to the general `cut` / `union` forms, where an unchanged volume is a legitimate answer. The door check and this guard cover different failures — a closed profile whose tool sits outside the body, a coplanar degenerate cut, or a self-intersecting contour still reach the volume stage.
 
 Contour winding does **not** steer the cut: measured 2026-12-14, a `pocket` driven by a clockwise and by a counter-clockwise profile over the same solid produced bit-identical volumes, so `profileToFace` takes no `targetNormal` and nothing is reversed behind your back. Which side loses material is decided by the entry face and `depth` alone.
 
@@ -1112,13 +1104,9 @@ executeScript(code, { measure: { includeConsumed: false } })     // live termina
 cad.volumeCenterOfMass(shape: Shape): [number, number, number]
 ```
 
-Returns the volume-weighted center of mass as `[x, y, z]` (array convention, consistent
-with `linearCenterOfMass` and bounding-box APIs). Uses the L1 contract `getCenterOfMass` —
-available on all BREP engines (not occt-specific). **Do not confuse with
-`linearCenterOfMass`** (wire/edge centroid, occt-only, incorrect for solids).
+Returns the volume-weighted center of mass as `[x, y, z]` (array convention, consistent with `linearCenterOfMass` and bounding-box APIs). Uses the L1 contract `getCenterOfMass` — available on all BREP engines (not occt-specific). **Do not confuse with `linearCenterOfMass`** (wire/edge centroid, occt-only, incorrect for solids).
 
-The TS/library surface `measureVolumeProps(shape)` returns `{ volume, centerOfMass: {x,y,z} }`
-(object form) — also exported from `@faicad/faijs/api`.
+The TS/library surface `measureVolumeProps(shape)` returns `{ volume, centerOfMass: {x,y,z} }` (object form) — also exported from `@faicad/faijs/api`.
 
 ### 19.2 `cad.shapeInfo(shape)` — aggregate shape statistics
 
@@ -1131,9 +1119,7 @@ cad.shapeInfo(shape: Shape): {
 }
 ```
 
-Read-only introspection: counts faces/edges/vertices/solids and enumerates surface-type
-distribution. Uses L1 contract `getSubShapes` + `surfaceType` — all engines. Read-only:
-no shape change, volume unchanged after call.
+Read-only introspection: counts faces/edges/vertices/solids and enumerates surface-type distribution. Uses L1 contract `getSubShapes` + `surfaceType` — all engines. Read-only: no shape change, volume unchanged after call.
 
 ### 19.3 `cad.faceDetails(shape)` — per-face detail
 
@@ -1144,9 +1130,7 @@ cad.faceDetails(shape: Shape): Array<{
 }>
 ```
 
-Returns per-face details (surface type, area). `radius`/`axis`/`location` are `undefined`
-when the engine lacks parametric surface access (degraded, not error). Uses L1 contract —
-all engines.
+Returns per-face details (surface type, area). `radius`/`axis`/`location` are `undefined` when the engine lacks parametric surface access (degraded, not error). Uses L1 contract — all engines.
 
 ### 19.4 `cad.exportStep(shape, { schema })` — STEP schema control
 
@@ -1157,7 +1141,4 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 }): string
 ```
 
-The `schema` option controls the STEP `FILE_SCHEMA` header. Default `AP214` (OCCT's native
-output). When `schema: 'AP242'` is specified, the `FILE_SCHEMA` entity is upgraded to
-`AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF`. PMI-driven automatic upgrade
-(when semantic PMI is present) takes priority over the explicit option.
+The `schema` option controls the STEP `FILE_SCHEMA` header. Default `AP214` (OCCT's native output). When `schema: 'AP242'` is specified, the `FILE_SCHEMA` entity is upgraded to `AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF`. PMI-driven automatic upgrade (when semantic PMI is present) takes priority over the explicit option.

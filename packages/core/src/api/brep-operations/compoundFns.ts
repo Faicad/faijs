@@ -115,15 +115,42 @@ function faceCenterAt(kernel: ReturnType<typeof getBrepApi>, face: BrepHandle): 
   return [c.x, c.y, c.z]
 }
 
-/** profile（wire 句柄）→ face handle。 */
+/**
+ * profile（wire 句柄）→ face handle。
+ *
+ * 闭合性在**前门**判定（G5c）：封闭与否是结构性质，调用当刻就能知道，不必等布尔
+ * 之后从体积反推。`makeFace` 对近闭合/退化的开口 wire 会造出非法面——实测
+ * `pocket` 用一条三段的开口 wire 当截面，跑完得到一个 −27.73 mm³ 的实体，全程不报错。
+ *
+ * op 名与错误码由 `defineOp` 包装层统一加前缀（`[faijs/op] pocket: E_PROFILE_OPEN: …`），
+ * 这里只写"发生了什么 + 怎么改"。
+ *
+ * @param kernel - BREP 引擎
+ * @param profile - 截面 wire（句柄或 Shape）
+ * @returns 面句柄；wire 开口或不是 wire 时返回错误
+ */
 function profileToFace(kernel: ReturnType<typeof getBrepApi>, profile: unknown): Result<BrepHandle> {
   try {
     const wire = brepHandleOf(profile)
+    // 先判闭合再 makeFace：开放链能通过 makeFace，损失的是"面"的合法性，
+    // 症状要到布尔之后才显形，且表现为一个负体积的坏实体。
+    if (!kernel.curveIsClosed(wire)) {
+      return err(
+        validationError(
+          'E_PROFILE_OPEN',
+          'the profile is not a closed wire — use cad.wire(points, { closed: true }), ' +
+            'or close the contour in the sketch; an open chain under as:"wire" is a spine/path, not a section',
+        ),
+      )
+    }
     return ok(kernel.makeFace(wire))
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
     return err(
-      validationError('COMPOUND_PROFILE_INVALID', `compoundOps: profile must be a wire handle (${raw})`),
+      validationError(
+        'COMPOUND_PROFILE_INVALID',
+        `compoundOps: profile must be a wire handle (${raw}) — use a closed wire, e.g. cad.wire(points, { closed: true })`,
+      ),
     )
   }
 }

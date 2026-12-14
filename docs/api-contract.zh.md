@@ -323,9 +323,7 @@ keep 语句在提取期校验，违反项经 `CheckResult.errors` 上报，`stag
 
 ### 6.6 终端生命周期与量测时序
 
-当一个 shape 变量被后续几何算子消费后，它的 BREP 句柄**不再保证可访问**——
-`brepSolids.get(name)` 对已消费变量返回 `undefined`。运行时不对此发出任何警告。
-要量测中间件，按以下姿势（按优先级排列）：
+当一个 shape 变量被后续几何算子消费后，它的 BREP 句柄**不再保证可访问**——`brepSolids.get(name)` 对已消费变量返回 `undefined`。运行时不对此发出任何警告。要量测中间件，按以下姿势（按优先级排列）：
 
 **a) 在消费之前量测**——在中间件进入消费算子**之前**，对其调用量测 op（非消费）：
 
@@ -347,9 +345,7 @@ export const unionKeep = (...ms) => {
 }
 ```
 
-**c) 用 `setName` 并经 `executeScript({ includeOutputs: true })` 量测**——
-   对于 Node.js 宿主，`includeOutputs` 选项返回所有命名 shape 变量
-   （含已消费变量的失败前状态），`brepSolids` 提供 kernel 句柄用于直连量测：
+**c) 用 `setName` 并经 `executeScript({ includeOutputs: true })` 量测**——对于 Node.js 宿主，`includeOutputs` 选项返回所有命名 shape 变量（含已消费变量的失败前状态），`brepSolids` 提供 kernel 句柄用于直连量测：
 
 ```js
 import { executeScript } from '@faicad/faijs/node'
@@ -360,9 +356,7 @@ const { kernel, solid } = result.brepSolids.get('part0')
 const vol = kernel.getVolume(solid)
 ```
 
-**诊断信息**：当 `includeOutputs` 开启且被消费的终端此前被量测过时，
-`diagnostics` 中追加一条 info：
-`terminal '<name>' consumed by <op>; measure before consuming or wrap with keep()`。
+**诊断信息**：当 `includeOutputs` 开启且被消费的终端此前被量测过时，`diagnostics` 中追加一条 info：`terminal '<name>' consumed by <op>; measure before consuming or wrap with keep()`。
 
 ---
 
@@ -790,7 +784,9 @@ export const myOp = defineOp({
 
 planegcs 草图求解器经 `setSketchSolverInitFn(fn)` 注入（对齐 `setOcctWasmInitFn` / `setBrepkitWasmInitFn`）：Node 自动解析 wasm；browser/weapp 宿主注入知道 wasm URL 的 factory。`installSketchSolver` 保留为弃用别名。
 
-**`pocket` / `boss` 会量结果**（`api/brep-operations/compoundFns.ts`）。布尔之后把体积与输入比对，容差 `max(1e-9, |before| * 1e-9)`——随件大小缩放，同时还能抓住"什么都没切"。结果不是合法实体体积（负数或 `NaN`）→ `E_POCKET_INVALID_RESULT` / `E_BOSS_INVALID_RESULT`；材料量朝反方向走（`pocket` 没减少 / `boss` 没增加）→ `E_POCKET_NO_MATERIAL` / `E_BOSS_NO_MATERIAL`，并在返回错误前释放那个布尔结果。通用 `cut` / `union` 刻意不加这道守门：体积不变在那里可能是合法答案。
+**`pocket` / `boss` 在前门就拒绝开口轮廓**（`api/brep-operations/compoundFns.ts`）。`profileToFace` 先问 `curveIsClosed` 再 `makeFace`，所以开口的 wire——以及"近闭合"那一档（`makeFace` 会"成功"但造出非法面）——报 `E_PROFILE_OPEN`。文案给出修法（`cad.wire(points, { closed: true })`），并说明 `as:'wire'` 下的开放链是脊柱/路径、不是截面。这道检查在所有动作之前：以前开口轮廓能一路穿过 `makeFace` → `extrude` → `cut`，最后拿回一个 **−27.7 mm³** 的实体，全程没有任何报错。
+
+**`pocket` / `boss` 会量结果**（`api/brep-operations/compoundFns.ts`）。布尔之后把体积与输入比对，容差 `max(1e-9, |before| * 1e-9)`——随件大小缩放，同时还能抓住"什么都没切"。结果不是合法实体体积（负数或 `NaN`）→ `E_POCKET_INVALID_RESULT` / `E_BOSS_INVALID_RESULT`；材料量朝反方向走（`pocket` 没减少 / `boss` 没增加）→ `E_POCKET_NO_MATERIAL` / `E_BOSS_NO_MATERIAL`，并在返回错误前释放那个布尔结果。通用 `cut` / `union` 刻意不加这道守门：体积不变在那里可能是合法答案。前门与守门管的是不同失败：闭合轮廓但工具整体在体外、共面退化切割、自交轮廓，仍然会走到量体积这一步。
 
 轮廓绕向**不**决定切哪一侧：2026-12-14 实测同一实体上顺时针与逆时针轮廓各跑一次 `pocket`，体积逐位相同，所以 `profileToFace` 不接 `targetNormal`，也不在你背后翻面。哪一侧掉材料只由入口面和 `depth` 决定。
 
@@ -1109,12 +1105,9 @@ executeScript(code, { measure: { includeConsumed: false } })     // live termina
 cad.volumeCenterOfMass(shape: Shape): [number, number, number]
 ```
 
-返回体积加权质心 `[x, y, z]`（数组惯例，与 `linearCenterOfMass`、包围盒 API 一致）。
-走 L1 契约 `getCenterOfMass`——所有 BREP 引擎可用（非 occt 专属）。
-**请勿与 `linearCenterOfMass` 混淆**（线框/边质心，仅 occt，实体上结果不正确）。
+返回体积加权质心 `[x, y, z]`（数组惯例，与 `linearCenterOfMass`、包围盒 API 一致）。走 L1 契约 `getCenterOfMass`——所有 BREP 引擎可用（非 occt 专属）。**请勿与 `linearCenterOfMass` 混淆**（线框/边质心，仅 occt，实体上结果不正确）。
 
-TS/库面 `measureVolumeProps(shape)` 返回 `{ volume, centerOfMass: {x,y,z} }`（对象形态）——
-亦从 `@faicad/faijs/api` 导出。
+TS/库面 `measureVolumeProps(shape)` 返回 `{ volume, centerOfMass: {x,y,z} }`（对象形态）——亦从 `@faicad/faijs/api` 导出。
 
 ### 19.2 `cad.shapeInfo(shape)` — 形状统计
 
@@ -1127,8 +1120,7 @@ cad.shapeInfo(shape: Shape): {
 }
 ```
 
-只读内省：计数面/边/顶点/实体并枚举曲面类型分布。走 L1 契约 `getSubShapes` + `surfaceType`——
-所有引擎可用。只读：不改形状，调用后 volume 不变。
+只读内省：计数面/边/顶点/实体并枚举曲面类型分布。走 L1 契约 `getSubShapes` + `surfaceType`——所有引擎可用。只读：不改形状，调用后 volume 不变。
 
 ### 19.3 `cad.faceDetails(shape)` — 逐面明细
 
@@ -1139,8 +1131,7 @@ cad.faceDetails(shape: Shape): Array<{
 }>
 ```
 
-返回每个面的明细（曲面类型、面积）。`radius`/`axis`/`location` 在引擎缺少参数化曲面
-访问时为 `undefined`（降级而非抛错）。走 L1 契约——所有引擎可用。
+返回每个面的明细（曲面类型、面积）。`radius`/`axis`/`location` 在引擎缺少参数化曲面访问时为 `undefined`（降级而非抛错）。走 L1 契约——所有引擎可用。
 
 ### 19.4 `cad.exportStep(shape, { schema })` — STEP schema 控制
 
@@ -1151,7 +1142,4 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 }): string
 ```
 
-`schema` 选项控制 STEP `FILE_SCHEMA` 头。缺省 `AP214`（OCCT 原生输出）。
-指定 `schema: 'AP242'` 时，`FILE_SCHEMA` 实体升级为
-`AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF`。PMI 驱动的自动升级
-（有 semantic PMI 时）优先于此显式选项。
+`schema` 选项控制 STEP `FILE_SCHEMA` 头。缺省 `AP214`（OCCT 原生输出）。指定 `schema: 'AP242'` 时，`FILE_SCHEMA` 实体升级为 `AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF`。PMI 驱动的自动升级（有 semantic PMI 时）优先于此显式选项。

@@ -481,11 +481,15 @@ Library authors who expose angle-bearing parameters should convert at the op ent
 
 ```ts
 import { angleSlotToRadians } from '@faicad/faijs/units'
+import { reportRuntimeNotice } from '@faicad/faijs/runtime-state'
 
-// inside the op body:
-const angleRad = angleSlotToRadians(params.angle, (raw) => {
-  reportRuntimeNotice(`[mylib] bare number ${raw} in angle slot "angle" interpreted as RADIANS`)
-})
+// inside the op body (params is the op's parameter object):
+function myOp(params: { angle: number }) {
+  const angleRad = angleSlotToRadians(params.angle, (raw) => {
+    reportRuntimeNotice(`[mylib] bare number ${raw} in angle slot "angle" interpreted as RADIANS`)
+  })
+  return angleRad
+}
 ```
 
 This ensures the library's runtime behavior matches the static heuristic (`isRadianByValue`): a bare radian-like number arriving via a variable or a host direct-call is treated identically to a statically folded literal. See `docs/api-contract.md` §15.3–§15.5 for the full contract.

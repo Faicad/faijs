@@ -188,4 +188,4 @@ Each of these used to fail without telling you how to fix it. Every one is now e
 | `fillet({ edges: '\|Z' })` on a part that already has holes | works: seam edges are never candidates, so the fillet lands on the four outer vertical edges |
 | `cad.rotate(p, { axis: [0, 0, 1], angle: 30 })` | `E_ARGS_FORM` naming the angle slot and printing the correct call — no hang |
 | `pattern: { kind: 'polar', count: 4 }` | works: `mode` / `kind` / `type` are aliases; a misspelt key reports `E_ARGS_UNKNOWN_KEY` with the allowed keys |
-| `pocket(...)` that would cut nothing | `E_POCKET_NO_MATERIAL` (or `E_POCKET_INVALID_RESULT` for an open profile) instead of returning the input unchanged |
+| `pocket(...)` that would cut nothing, or with an open profile | `E_PROFILE_OPEN` for an open profile, `E_POCKET_NO_MATERIAL` when it would cut nothing — never the input handed back unchanged |

@@ -13,9 +13,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   AREA, ANGLE, BASE_UNITS, CM, FOOT, INCH, M, MASS, MICRON, MM,
-  RADIAN, TIME, UNIT_DIM, UNIT_DIMS, UNIT_SCALE, VOLUME,
-  centimeter, degree, fromBase, gram, inch, isAngle, isLength, kilogram,
-  meter, micron, mm, radian, second, specOfDim, toBase, unitEquals, unitFor,
+  RADIAN, SCRIPT_ANGLE_CONVERSIONS, TIME, UNIT_DIM, UNIT_DIMS, UNIT_SCALE, VOLUME,
+  angleSlotToDegrees, centimeter, degree, fromBase, gram, inch, isAngle, isLength, kilogram,
+  looksLikePiMultiple, meter, micron, mm, radian, second, specOfDim, toBase, unitEquals, unitFor,
   unitScale,
 } from '../src/units'
 
@@ -147,5 +147,48 @@ describe('toBase / fromBase', () => {
   it('unit/dimension mismatch throws', () => {
     expect(() => toBase(1, 'inch', 'angle')).toThrow(/expected angle/)
     expect(() => fromBase(1, 'degree', 'length')).toThrow(/expected length/)
+  })
+})
+
+describe('angle-slot heuristics (looksLikePiMultiple / angleSlotToDegrees)', () => {
+  it('looksLikePiMultiple: π family is recognised, plain degrees are not', () => {
+    expect(looksLikePiMultiple(Math.PI)).toBe(true)
+    expect(looksLikePiMultiple(2 * Math.PI)).toBe(true) // 6.2832 — the whole-turn case isRadianByValue misses
+    expect(looksLikePiMultiple(Math.PI / 2)).toBe(true)
+    expect(looksLikePiMultiple(-Math.PI)).toBe(true)
+    expect(looksLikePiMultiple(90)).toBe(false)
+    expect(looksLikePiMultiple(1.5)).toBe(false)
+    expect(looksLikePiMultiple(0)).toBe(false)
+    expect(looksLikePiMultiple(Number.NaN)).toBe(false)
+  })
+
+  it('angleSlotToDegrees: radians-looking values come back as degrees', () => {
+    expect(angleSlotToDegrees(Math.PI)).toBeCloseTo(180, 9)
+    expect(angleSlotToDegrees(2 * Math.PI)).toBeCloseTo(360, 9)
+    expect(angleSlotToDegrees(Math.PI / 2)).toBeCloseTo(90, 9)
+  })
+
+  it('angleSlotToDegrees: a degree value is passed through untouched', () => {
+    expect(angleSlotToDegrees(90)).toBe(90)
+    expect(angleSlotToDegrees(0)).toBe(0)
+  })
+
+  it('angleSlotToDegrees reports why it read the value as radians', () => {
+    const seen: string[] = []
+    angleSlotToDegrees(Math.PI, (_raw, why) => seen.push(why))
+    angleSlotToDegrees(1.5708, (_raw, why) => seen.push(why))
+    expect(seen).toEqual(['pi-multiple', 'radian-heuristic'])
+    // 度写法不该触发任何猜测回调。
+    const quiet: string[] = []
+    angleSlotToDegrees(45, (_raw, why) => quiet.push(why))
+    expect(quiet).toEqual([])
+  })
+
+  it('SCRIPT_ANGLE_CONVERSIONS is the script-face registry for both directions', () => {
+    expect(Object.keys(SCRIPT_ANGLE_CONVERSIONS).sort()).toEqual(['toDegrees', 'toRadians'])
+    expect(SCRIPT_ANGLE_CONVERSIONS.toRadians?.(180)).toBeCloseTo(Math.PI, 12)
+    expect(SCRIPT_ANGLE_CONVERSIONS.toDegrees?.(Math.PI)).toBeCloseTo(180, 12)
+    // 冻结：运行时把它挂到 globalThis，脚本改动不该渗透回注册表。
+    expect(Object.isFrozen(SCRIPT_ANGLE_CONVERSIONS)).toBe(true)
   })
 })

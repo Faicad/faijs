@@ -10,13 +10,13 @@
  * 6. 参数校验：空平面表、容差不合法都要抛错而不是静默降级。
  */
 
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { diffStepSections, DEFAULT_SECTION_WIREFRAME_OPTIONS } from '../../src/step/section-wireframe-diff'
 import { formatSectionWireframeReport } from '../../src/step/section-wireframe-report'
-import { diffStepSectionFiles } from '../../src/node-host/step-section-diff'
+import { diffStepSectionFiles, printSectionWireframeReport } from '../../src/node-host/step-section-diff'
 import { diffStepSections as viaIndexEntry } from '../../src/index'
 import { diffStepSections as viaBrowserEntry } from '../../src/browser'
 import { diffStepSections as viaNodeEntry } from '../../src/node'
@@ -148,6 +148,37 @@ describe('diffStepSections: L2 截面线框 diff', () => {
     expect(text.endsWith('\n')).toBe(true)
     expect(() => JSON.stringify(r)).not.toThrow()
   }, 120000)
+
+  it('Node 文件适配：显式容差透传，且 printSectionWireframeReport 原样写 stdout', async () => {
+    const r = await diffStepSectionFiles(CLAMP_REF, CLAMP_REB, CLAMP_PLANES.slice(0, 1), {
+      linearTolerance: DEFAULT_SECTION_WIREFRAME_OPTIONS.linearTolerance,
+      paramTolerance: DEFAULT_SECTION_WIREFRAME_OPTIONS.paramTolerance,
+    })
+    expect(r.planes).toHaveLength(1)
+    expect(r.planes[0].status).toBe('compared')
+    expect(r.equivalent).toBe(true)
+
+    // CLI 适配就是「把 format 的产物写进 stdout」——spy 住 stdout 断言逐字一致。
+    const chunks: string[] = []
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: unknown) => {
+      chunks.push(String(chunk))
+      return true
+    }) as typeof process.stdout.write)
+    try {
+      printSectionWireframeReport(r)
+    } finally {
+      spy.mockRestore()
+    }
+    expect(chunks.join('')).toBe(formatSectionWireframeReport(r))
+
+    // 显式收紧容差确实生效（同一个线性容差同时决定配对与微差分档）。
+    const tight = await diffStepSectionFiles(CLAMP_REF, CLAMP_REB, CLAMP_PLANES.slice(0, 1), {
+      linearTolerance: 1e-12,
+      paramTolerance: 1e-9,
+    })
+    expect(tight.planes[0].paramDiffs.length + tight.planes[0].onlyInA.length + tight.planes[0].onlyInB.length)
+      .toBeGreaterThanOrEqual(r.planes[0].paramDiffs.length)
+  }, 180000)
 
   it('参数校验：空平面表 / 非法容差抛错，不静默降级', async () => {
     const data = readFileSync(CLAMP_REF)

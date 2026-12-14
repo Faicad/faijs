@@ -32,6 +32,7 @@ import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { createEditorRuntime } from '../support/editor-ops'
+import { import_step } from '../../src/api/import-step'
 import { asPartName } from '../../src/identity'
 import type { Shape } from '../../src/mesh/types'
 import { brepOf } from '../../src/shape'
@@ -156,5 +157,34 @@ describe('A3: import_step normalize 选项', () => {
     expect(bbox.xmin).toBeCloseTo(0, 6)
     expect(bbox.ymin).toBeCloseTo(0, 6)
     expect(bbox.zmin).toBeCloseTo(0, 6)
+  })
+
+  it('直连 import_step({ path, normalize })：与脚本面同结论（L2 覆盖）', async () => {
+    // 直连路径没有 runtime 的 ports，`assets.resolveFile` 要从 backends 自备——
+    // 这正是"脚本面走 ports、TS 面走 backends"两条通道的分界。
+    const buffer = new TextEncoder().encode(stepText).buffer
+    const brep = await getActiveBrepEngine()
+    configureBackends({
+      contractVersion: CONTRACT_VERSION,
+      config: { mode: 'brep', brepEngineId: 'occt' },
+      kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
+      fonts: undefined,
+      texture: undefined,
+      assets: { resolveFile: async () => buffer },
+      events: { emit: () => undefined },
+    } as unknown as Backends)
+
+    const shape = await import_step({ path: 'offset.step', normalize: true })
+    const bbox = bboxOf(shape)
+    expect(bbox.xmin).toBeCloseTo(0, 1)
+    expect(bbox.ymin).toBeCloseTo(0, 1)
+    expect(bbox.zmin).toBeCloseTo(0, 1)
+    expect(shape.meta?.metadata?.['faijs:normalized']).toBe('true')
+    const placement = JSON.parse(shape.meta!.metadata!['faijs:originalPlacement'])
+    expect(placement.dx).toBeCloseTo(OFFSET.dx, 1)
+
+    // 不传 normalize：原样保留大坐标（同一个直连入口的对照）
+    const raw = await import_step({ path: 'offset.step' })
+    expect(bboxOf(raw).xmin).toBeCloseTo(OFFSET.dx, 1)
   })
 })

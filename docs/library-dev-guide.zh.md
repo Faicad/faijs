@@ -481,11 +481,15 @@ export const myOp = defineOp({
 
 ```ts
 import { angleSlotToRadians } from '@faicad/faijs/units'
+import { reportRuntimeNotice } from '@faicad/faijs/runtime-state'
 
-// inside the op body:
-const angleRad = angleSlotToRadians(params.angle, (raw) => {
-  reportRuntimeNotice(`[mylib] bare number ${raw} in angle slot "angle" interpreted as RADIANS`)
-})
+// inside the op body (params is the op's parameter object):
+function myOp(params: { angle: number }) {
+  const angleRad = angleSlotToRadians(params.angle, (raw) => {
+    reportRuntimeNotice(`[mylib] bare number ${raw} in angle slot "angle" interpreted as RADIANS`)
+  })
+  return angleRad
+}
 ```
 
 这保证库的运行时行为与静态启发式（`isRadianByValue`）一致：一个裸弧度数无论从变量还是宿主直调进入，都与静态折叠字面量得到一致对待。完整契约见 `docs/api-contract.md` §15.3–§15.5。

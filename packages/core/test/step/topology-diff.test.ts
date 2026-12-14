@@ -133,4 +133,17 @@ describe('locateStepTopologyDiff: L3 差异定位', () => {
       locateStepTopologyDiff({ data: readFileSync(REB) }, { data: readFileSync(REB) }, { tolerance: 0 }),
     ).rejects.toThrow(/tolerance/)
   }, 120000)
+
+  it('Node 文件适配：显式 tolerance 透传到内核（自比按默认容差对齐）', async () => {
+    const r = await locateStepTopologyDiffFiles(REB, REB, { tolerance: DEFAULT_TOPOLOGY_LOCATE_TOLERANCE })
+    expect(r.aligned).toBe(true)
+    expect(r.edgesOnlyInA).toEqual([])
+    expect(r.edgesOnlyInB).toEqual([])
+    expect(r.edgesMatched).toBeGreaterThan(0)
+    // 文件适配与缓冲适配同一条内核路径：同一对文件的结论必须一致。
+    const viaBuffers = await locateStepTopologyDiff({ data: readFileSync(REB) }, { data: readFileSync(REB) })
+    expect(r.edgesMatched).toBe(viaBuffers.edgesMatched)
+    // 非法容差在文件入口同样报错，不静默降级。
+    await expect(locateStepTopologyDiffFiles(REB, REB, { tolerance: 0 })).rejects.toThrow(/tolerance/)
+  }, 180000)
 })
