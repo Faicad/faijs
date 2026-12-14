@@ -391,7 +391,7 @@ interface ExecuteScriptResult {
 | `test/api/boolean-multi-operand-semantics.test.ts` | F2 | `62.831853071795855` vs `0`；`984.292036732051` 逐位 |
 | `test/api/anchor-at-defaults.test.ts` | F3 | 5 个 bbox 逐位 + notice 恰一次 |
 | `test/api/args-positional-form.test.ts` | F4 | `E_ARGS_POSITIONAL` + message 含规范签名 |
-| `test/api/section-by-plane-faces.test.ts` | F5 | 缺口截面面积 `70.09`；`E_SECTION_NOT_PLANAR` |
+| `test/api/section-by-plane-faces.test.ts` | F5 | 解析 golden：10³→`100`、带孔→`100−4π`、圆环→`16π`、双区域→`200`、斜切→`100/√2`；`E_SECTION_NOT_PLANAR`（见 §9.2 为何换掉 70.09） |
 | `test/measurement/roster-alias.test.ts` | F6 | names 含 `alias`；`consumedAt`；`includeConsumed:false` 过滤 |
 | `test/node-host/diagnostics-codes.test.ts` | F7 | `W_ANGLE_GUESS` / `W_COINCIDENT_CUT_GUARD` / `W_USE_AFTER_CONSUME` |
 | `test/docs/op-index-coverage.test.ts` | F8 | 索引 op 名全部存在于符号表 |
@@ -452,6 +452,77 @@ interface ExecuteScriptResult {
 - 整周旋转体理论值：`π(2²−1²)·1 = 9.424777960769378`；
 - 单根穿体圆柱：`π·1²·10 = 31.41592653589793`（`box` 居中时），在角点锚点下为 1/4；
 - 两刀等价：`999.9999999999998 − 2×7.853981633974483 = 984.292036732051`；
-- 缺口楔形截面面积 golden：`70.09 mm²`（`slice_slab.mjs`，半边误切的错值 `35.04`）。
+- 缺口楔形截面面积 golden：`70.09 mm²`（`slice_slab.mjs`，半边误切的错值 `35.04`）——**仓外对照值**；
+  core 测试改用解析 golden（§9.2）。
 
 > 探针脚本按“先评估复用价值再删”的规矩处理：`_probe_*` 一次性探针本轮**不删**，留在 `faijs-step/_recover/`，等本方案 P0 落地时把其中“角度槽 / 锚点 / 布尔语义”三条升级为 `test/` 里的正式用例（本方案 §4.4 已给文件名）。
+
+---
+
+## 9. 实施记录（落地时发现与方案不一致的地方）
+
+方案是「写的时候以为」的版本，下面是**写完代码/跑完实测**之后的更正。四批已全部落地并 push：
+
+| 批 | commit | 内容 |
+|:--|:--|:--|
+| P0 | `94633e85` | F1 revolve 度制 + F2 布尔成组可见 + F3 锚点文档 |
+| P1 | `aae1c3dd` | F4 位置参数守卫 + F7 结构化诊断 + F9 错误码 |
+| P2 | `80526036` | F5 剖面「面」档 + F6 名册纳入别名 |
+| P3 | 本提交 | F8 意图索引 + inventory 告警码表 + 本节回填 |
+
+### 9.1 F1 的真实机制与方案写的不同
+
+方案 §3.1 把根因写成「`revolve` 缺 `paramDims.angle` 声明」，并提议在 op 内用
+`angleSlotToDegrees` 换算。**实测发现：声明 `paramDims: { angle: 'angle' }` 之后，静态量纲层
+（`lang/metadata-extractor.ts` 的 `radianWraps` / `isRadianSource`）会把源码里的 π 表达式改写成
+`x * RADIAN`，于是在脚本面 `2 * Math.PI` 到达 op 时已经是 **360**、`Math.PI/2` 已经是 **90**。**
+
+结论：op **不能**再猜一次（会双重换算）。现在 `revolve` 直接按度收值；运行时的
+`angleSlotToDegrees` 只兜「宿主直调 / 变量路径」这两条不经静态层的情况；裸小数（如 `1.5708`）
+由静态层折成弧度并发 `E_RADIAN_INFERRED` 告警。
+
+### 9.2 F5 的实现比方案多一个陷阱，golden 换成解析值
+
+方案 §3.5 只写了「makeCompound 之后调内核封面前先判共面」。**实测：把全部截面边一次性
+`makeWire` 再 `makeFace`，OCCT 会把内环当第二块外区累加** —— 10×10 带 φ4 通孔得
+`112.56637061435916`（= 100 + 4π），而正确答案是 `87.43362938564081`（= 100 − 4π）。
+所以 `sectionByPlane` 的 faces 档必须：采样端点 → 穿环 → 平面基底投影算有向面积 → 最大者为外环、
+其余按「点在环内」归给最小的容器 → `makeFace(外环)` + `addHolesInFace(孔)`。这段装配独立成
+`api/section-face.ts`，可单测（共面断言用纯函数喂点）。
+
+**golden 变更**：方案 §4.4 写的 `1_87/Jante-Arriere` 缺口面积 `70.09` 来自仓库外的
+`slice_slab.mjs` 实测，装不进 core 的测试（依赖 `C:\my\faijs-step` 里的 STEP）。改用**解析值**
+做 golden，同样能卡住累加错误：10³ 中分 `100`、带孔 `100−4π`（并断言 `< 100`）、圆环 `16π`、
+双区域 `200`、斜切 `100/√2`、x=5000 大坐标 `100`。`slice_slab.mjs` 的 70.09 保留为仓外对照。
+
+### 9.3 F6 的「别名 vs 已消费」必须分开
+
+方案 §3.6 只说「输入从 `terminals` 扩到 `outputs`」。**实测：`outputs` 里绝大多数是 `cad.cut` /
+`cad.fuse` 留下的中间件，全列进摘要会淹掉真正的产物。** 所以按 `consumedAt`（`ConsumeTracker`
+当前世代）分成两类：
+
+- `consumedAt` 没有该变量 → 别名（`let alias = b`），**任何时候都在册**；
+- 有 → 已消费中间件，**默认不进**，`includeConsumed: true` 时进并打 `/C<行号>`。
+
+顺带实测：已消费的件 BREP 句柄已释放，只剩 mesh 口径（无 `f/e/V/W`），所以 `/C` 对两种
+`source` 都要追加（`formatOne` 的早退位置改了）。
+
+### 9.4 F7 落地的码表
+
+方案 §3.7 只列了 3 个告警。实际落地 7 个 `W_*` + 复用 `E_DIM_*`：
+`W_ANGLE_GUESS`、`W_COINCIDENT_CUT_GUARD`、`W_BOOLEAN_TOOLS_GROUPED`、`W_ANCHOR_AT_DEFAULT`、
+`W_DETERMINISM`、`W_USE_AFTER_CONSUME`、`W_UNCLASSIFIED`。文案与处置已进
+`ops-api-inventory` §2.1 的告警码表。
+
+### 9.5 F9 的一个连带发现
+
+`box({ size })` 的 `E_ARGS_FORM` 原本是**裸 `Error`**，而 `toOpFailure` 只认 `.code`，于是到
+脚本面变成 `E_OP_FAILED` ——「参数形态写错」和「几何算失败」被压成同一个码。已改成
+`faijsError('E_ARGS_FORM', …)`；这条是 P1 跑测试时才暴露的（`args-positional-form.test.ts`
+第 3 例先红后绿）。
+
+### 9.6 没做的（方案 §6 之外新增）
+
+- 名册把「已消费件」也做成 BREP 口径：需要在消费瞬间快照测量，属执行期改造，收益小，不做。
+- `faijsError` 的 message 在脚本面会出现 `E_XXX: … E_XXX: …` 双前缀（`faijsError` 自带前缀 +
+  `toOpFailure` 再补一次）。这是**既存**格式，动它会影响所有 `toThrow(/E_XXX/)` 断言，单独提案。

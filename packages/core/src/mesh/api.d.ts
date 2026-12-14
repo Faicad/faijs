@@ -187,7 +187,7 @@ export const CAD_ROLE_VOCAB: readonly CadRoleVocab[] = [
   { op: 'scale3d', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:scale3d:<i>'] },
   { op: 'screw', kind: 'construct' as CadRoleVocab['kind'], vocab: [] },
   { op: 'sdf', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "sdf is mesh-only, no BREP face identity", vocab: [] },
-  { op: 'sectionByPlane', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D section curves have no face role vocabulary", vocab: [] },
+  { op: 'sectionByPlane', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "section output (curves or a planar face) has no face role vocabulary", vocab: [] },
   { op: 'sew', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:sew:<i>'] },
   { op: 'sewAndSolidify', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:sewAndSolidify:<i>'] },
   { op: 'shell', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:shell:<i>'] },

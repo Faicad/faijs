@@ -4,6 +4,8 @@
 
 > 本手册由 `scripts/gen-ops-api-inventory.ts` 自动生成。**不要手改**——改 api JSDoc 后运行生成器（或 CI 的 `--check` 会拦截不一致）。
 >
+> **不知道用哪个 op？先看 [意图索引 op-index.zh.md](op-index.zh.md)**（「我要做什么 → 用哪个 op」，约 100 行）。本手册按 op 名排序，适合**查**某个 op 的签名，不适合**找**能力。
+>
 > 逐 op 章节有两个来源：**手写 op** 取 `api/**/*.ts` 的 `@group` JSDoc 契约；**生成 op** 取 `api/surface/arg-spec.ts`（与其派生的 `script-face-manifest.ts` 同源），章节里以「自动派生」标出。生成器会断言章节符号集 == `lang/symbol-table.generated.ts` 键集，缺章即失败。
 >
 > - ✅ = 此接口正确、可放心使用
@@ -44,6 +46,23 @@ faijs 对外 API 全面采用 `Result` / `BrepError` 体系（`ok` / `err` / `is
 | ③ 库边界面 | 库内原样；边界 unwrap | 库内 `err` → 边界 unwrap → 脚本层语句失败 |
 
 > 相关契约：`docs/api-contract.md` § 7（三个库契约面、库接纳）和 § 8（几何契约）定义了 op 与库函数的分派规则。
+
+### 2.1 告警码（`diagnosticEntries` / `infoEntries`）
+
+`executeScript` 同时给两路诊断：`diagnostics: string[]`（旧面，纯文本）与 `diagnosticEntries[]`（新面，**等长同序**、每条带 `code` / `severity` / 可选 `op` / `lineNo`）。要写「这次建模零告警」这类护栏，断言 entries 的 code，不要去 match 文本。
+
+| code | severity | 含义 | 处理 |
+|---|---|---|---|
+| `W_ANGLE_GUESS` | warn | 角度槽收到一个既非 π 倍数、又不在 `[0, 2π)` 弧度区间的小数，按度解释 | 写单位：`90 * DEGREE` 或 `Math.PI/2` |
+| `W_RADIAN_INFERRED` / `E_RADIAN_INFERRED` | warn/info | 角度槽把裸小数当成弧度折叠（静态量纲层） | 同上，显式写单位 |
+| `W_ANCHOR_AT_DEFAULT` | warn | 只给 `at` 没给 `align`，且该轴的默认对齐与本 op 原生锚点不同（几何按 `at` 对齐走，可能与「省略 at」的结果不同） | 想沿用原生锚点就别传 `at`；想钉位置就连 `align` 一起写 |
+| `W_BOOLEAN_TOOLS_GROUPED` | warn | `boolean(args, tools, "common")` 收到多个 tools：它们**成组**（并集）参与，不是链式 | 链式相交请写 `cad.intersect(a, b, c)` |
+| `W_COINCIDENT_CUT_GUARD` | warn | 刀体与目标贴面（共面），自动外扩一点点以免静默失效 | 检查刀体位置；需要精确贴面切请显式外扩 |
+| `W_USE_AFTER_CONSUME` | warn | 变量在布尔里被消费（tombstone）后又被引用 | 加 `.keep()`，或先复制一份再用 |
+| `W_DETERMINISM` | info | 同一脚本两次执行结果不一致（遍历顺序 / 时间戳等） | 固定输入顺序；把不确定性挪出几何 |
+| `W_UNCLASSIFIED` | info | 旧路径上报的提示没有 code（兜底归类） | 该条提示的源头需要补 code |
+
+错误侧（`failedAt.code`）另有 `E_OP_FAILED` / `E_ARGS_FORM` / `E_ARGS_POSITIONAL` / `E_ANCHOR_CONFLICT` / `E_INVALID_ALIGN` / `E_ANGLE_OUT_OF_RANGE` / `E_PATTERN_INVALID_COUNT` / `E_PATTERN_INVALID_STEP` / `E_SECTION_NOT_PLANAR` / `E_SECTION_FACE_FAILED` / `E_DIM_*` 等；结构化错误（`FaijsError`）还带 `hint` 与 `docsRef`，报错即文档。
 
 ---
 
