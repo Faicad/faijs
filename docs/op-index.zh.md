@@ -22,7 +22,7 @@
 | 加料 / 合并 | `union` · `fuse` · `boolean`（`'union'`） |
 | 减料 / 多刀一次切 | `subtract` · `cut`（链式，逐刀都生效） |
 | 求交（链式） | `intersect` |
-| 一组刀体「都切到的区域」 | `boolean(args, tools, 'common')` —— tools **成组**参与 |
+| 一组刀体「都切到的区域」 | `boolean(args, tools, 'intersect')` —— tools **成组**参与 |
 | 按平面切两半 | `splitByPlane` |
 | 打孔 / 沉台 / 凸台 | `drill` · `pocket` · `boss` |
 | 抽壳 / 局部加厚 | `shell` · `thicken` |
@@ -38,7 +38,7 @@
 | 包围盒 / 质心 | `bboxMin` · `bboxMax` · `bboxCenter` · `centerOfMass` |
 | 惯量 / 质量属性 | `inertia` · `inspectMassProps` · `volumeCenterOfMass` |
 | 面数 / 边数 / 顶点数 / 类型 | `faceCount` · `edgeCount` · `vertexCount` · `shapeType` |
-| 两个件差多少（对拍） | `boolean`（双向求 `'common'` 再比体积） |
+| 两个件差多少（对拍） | `boolean`（双向求 `'intersect'` 再比体积） |
 
 - `sectionByPlane` 缺省给 1D 交线；要**面**（能直接量面积）加 `{ as: 'faces' }`，再 `cad.area`。
 - 逐变量的尺寸 / 体积摘要不必自己写测量调用：`executeScript({ measure: true })` 的 `measurements`（逐变量快照）与 CLI 的名册行就够。

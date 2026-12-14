@@ -88,7 +88,7 @@ export {
 // （DEC-6），故库面只留自解释别名 `booleanOp`（指向同一 op）。
 export {
   boolean as booleanOp,
-  type BooleanKind, type BooleanOptions,
+  type BooleanKind, type BooleanKindInput, type BooleanOptions,
 } from './boolean-op'
 // S4（occt-wasm op 接入）：包围盒对齐族（方案 §3.4.9）。
 export { alignTo, type AlignAxis, type AlignAnchor, type AlignOptions } from './align'

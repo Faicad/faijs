@@ -32,6 +32,7 @@ import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { angleSlotToRadians } from '../../units'
+import { faijsError } from '../faijs-error'
 import { getCurrentStmt, reportRuntimeNotice, reportRuntimeNoticeOnce } from '../../runtime-state'
 // OpenSCAD 语义：操作数网格闭合性校验。开关与判定实现都在 `api/boolean`，
 // 本文件只复用（cad.boolean 是带选项的通用形态，与 union/subtract/intersect
@@ -41,8 +42,68 @@ import { getBooleanOperandValidation, isClosedOperandForBooleanOp, emptyBrepShap
 // 自动外扩 clearance 薄壳，把「面贴面」改成「明确越出/侵入」。
 import { coincidentCutProtect, COINCIDENT_EPS } from '../internal/coincident-cut'
 
-/** 布尔算子（脚本面收字符串，映射到 occt-wasm 的 `BooleanOp` 枚举值）。 */
+/** 内核口径的布尔算子（内部规范化后只剩这三个；映射到 occt-wasm 的 `BooleanOp` 枚举值）。 */
 export type BooleanKind = 'fuse' | 'cut' | 'common'
+
+/**
+ * 脚本面**接受的算子拼写**。
+ *
+ * 推荐写法是三个动词 `'unite' | 'subtract' | 'intersect'`（与脚本面 op `union` /
+ * `subtract` / `intersect` 同词性、同语义方向）；`'fuse' | 'cut' | 'common'` 是 OCCT
+ * 原词（`BRepAlgoAPI_Fuse/Cut/Common`），作为兼容写法继续支持；`'union'` 额外接受，
+ * 因为脚本面 op 就叫 `union`（见 `api/boolean.ts`）。
+ *
+ * 为什么允许多种拼写（faijs 设计宗旨）：只要一种写法无歧义，就不该逼人记另一个词。
+ * `common` 是名词、`fuse/cut` 是动词，混在一列里词性不齐——这正是给动词别名当推荐
+ * 写法的理由，而不是改掉内核词（内核词是 OCCT 的事实，改了就对不上原生 API）。
+ */
+export type BooleanKindInput =
+  | 'unite'
+  | 'union'
+  | 'fuse'
+  | 'subtract'
+  | 'cut'
+  | 'intersect'
+  | 'common'
+
+/** 拼写 → 内核算子。`KIND_ALIASES` 的键集合就是报错时要列的全集。 */
+const KIND_ALIASES: Record<BooleanKindInput, BooleanKind> = {
+  unite: 'fuse',
+  union: 'fuse',
+  fuse: 'fuse',
+  subtract: 'cut',
+  cut: 'cut',
+  intersect: 'common',
+  common: 'common',
+}
+
+/** 报错时列出的合法拼写（按推荐顺序：动词在前，OCCT 原词在后）。 */
+const KIND_SPELLINGS = Object.keys(KIND_ALIASES).map((k) => `'${k}'`).join(' | ')
+/** 最小可用提示：一句话说清「推荐写哪个」。 */
+const KIND_HINT = "推荐 'unite' | 'subtract' | 'intersect'（兼容 OCCT 原词 'fuse' | 'cut' | 'common'）"
+
+/**
+ * 把脚本面的算子拼写规范化成内核口径。
+ *
+ * 容错边界（刻意的）：去首尾空白、忽略大小写（`'Intersect'` / `' UNITE '` 都收）——
+ * 这两种偏差无歧义，接受比报错更有用；除此之外**不做模糊匹配**（`'union '` 收，
+ * `'uni'`、`'inter'` 一律报错并列出全集），避免把拼错的意图猜成别的算子。
+ *
+ * @param kind - 脚本面传来的原始值（可能是任意类型，如 `undefined` / 数字）。
+ * @returns 规范化后的内核算子。
+ */
+export function normalizeBooleanKind(kind: unknown): BooleanKind {
+  const key = typeof kind === 'string' ? (kind.trim().toLowerCase() as BooleanKindInput) : undefined
+  const normalized = key === undefined ? undefined : KIND_ALIASES[key]
+  if (normalized === undefined) {
+    throw faijsError(
+      'E_BOOLEAN_BAD_KIND',
+      `kind must be one of ${KIND_SPELLINGS} (got ${JSON.stringify(kind)})`,
+      { hint: KIND_HINT, docsRef: '#boolean' },
+    )
+  }
+  return normalized
+}
 
 /** `boolean` 的选项（与 occt-wasm 的 `BooleanOpOptions` 子集一致）。 */
 export interface BooleanOptions {
@@ -63,7 +124,6 @@ export interface BooleanOptions {
   unify?: boolean
 }
 
-const KINDS: readonly BooleanKind[] = ['fuse', 'cut', 'common']
 const KIND_CODE: Record<BooleanKind, number> = { fuse: 0, cut: 1, common: 2 }
 
 /** 输入 Shape → 内核句柄（无 BREP 槽报错）。句柄判空用 undefined 比较：
@@ -81,14 +141,16 @@ function handleOf(shape: Shape, op: string, which: string): BrepHandle {
  *
  * @param args - the argument shapes (≥1, first is the base).
  * @param tools - the tool shapes (≥1).
- * @param kind - the boolean kind: 'fuse' | 'cut' | 'common'.
+ * @param kindInput - the boolean kind. 推荐 `'unite'` | `'subtract'` | `'intersect'`；
+ *   兼容 OCCT 原词 `'fuse'` | `'cut'` | `'common'`；`'union'` 也接受。
+ *   去首尾空白、忽略大小写。非法值报 `E_BOOLEAN_BAD_KIND`（列出全部拼写）。
  * @param options - optional boolean options (glue/fuzzyValue/simplifyAngularTolerance/clearance).
  * @returns the boolean result as a new BREP Shape.
  */
 export function booleanBrep(
   args: Shape[],
   tools: Shape[],
-  kind: BooleanKind,
+  kindInput: BooleanKindInput,
   options?: BooleanOptions,
 ): Shape {
   if (!Array.isArray(args) || args.length === 0) {
@@ -97,9 +159,8 @@ export function booleanBrep(
   if (!Array.isArray(tools) || tools.length === 0) {
     throw new Error('E_BOOLEAN_NO_TOOLS: boolean requires at least one tool shape')
   }
-  if (!KINDS.includes(kind)) {
-    throw new Error(`E_BOOLEAN_BAD_KIND: kind must be one of fuse/cut/common (got ${String(kind)})`)
-  }
+  // 拼写规范化只在入口做一次：下面全用内核算子，避免每个分支各自比字符串。
+  const kind = normalizeBooleanKind(kindInput)
   if (options !== undefined) {
     if (options.glue !== undefined && ![0, 1, 2].includes(options.glue)) {
       throw new Error(`E_BOOLEAN_BAD_GLUE: glue must be 0|1|2 (got ${String(options.glue)})`)
@@ -231,23 +292,23 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
  * @returns Shape 布尔结果。
  * @param args - 参与运算的形状（≥1）。type:Shape[] required:true
  * @param tools - 工具形状组（≥1，**成组**参与：一次内核调用，`∪tools` 作为一侧）。type:Shape[] required:true
- * @param kind - 算子 fuse|cut|common。type:string required:true
+ * @param kind - 算子，推荐动词 `'unite'` | `'subtract'` | `'intersect'`（兼容 OCCT 原词 `'fuse'` | `'cut'` | `'common'`，另接受 `'union'`；去空白、忽略大小写）。type:string required:true
  * @param options.glue - 共面粘连模式 0|1|2。type:number required:false
  * @param options.fuzzyValue - 模糊容差（模型单位）。type:number required:false
  * @param options.simplifyAngularTolerance - 同域合并角阈值（ANGLE 量纲，写 `1 * DEGREE`；内核收弧度）。type:number required:false
  * @example
  * // 两盒相减（第二个盒作为工具）
- * const hollow = cad.boolean([boxA], [boxB], 'cut')
- * // 带容差的 union（近乎重合的面会被合并）
- * const joined = cad.boolean([p1, p2], [p3], 'fuse', { fuzzyValue: 1e-4 })
+ * const hollow = cad.boolean([boxA], [boxB], 'subtract')
+ * // 带容差的并集（近乎重合的面会被合并）
+ * const joined = cad.boolean([p1, p2], [p3], 'unite', { fuzzyValue: 1e-4 })
  * // 注意语义：tools 成组 ⇒ 结果 = args ∩ (∪tools)
- * const hit = cad.boolean([blank], [hole1, hole2], 'common')
+ * const hit = cad.boolean([blank], [hole1, hole2], 'intersect')
  * // 链式交集请用变参形态： (blank ∩ hole1) ∩ hole2
  * const chain = cad.intersect(blank, hole1, hole2)
  */
 export const boolean = defineOp({
   name: 'boolean',
-  brep(args: Shape[], tools: Shape[], kind: BooleanKind, options?: BooleanOptions) {
+  brep(args: Shape[], tools: Shape[], kind: BooleanKindInput, options?: BooleanOptions) {
     // 角度槽位换算统一走 `angleSlotToRadians`（units.ts 唯一真源）：
     // - 显式量纲优先（`90 * DEGREE` / `1.5708 * RADIAN`），折完的基准单位是度；
     // - 裸数字默认按**度**读，呈 π 分数形态（`isRadianByValue` 判据）时按**弧度**猜测

@@ -22,7 +22,7 @@ English | [中文](op-index.zh.md)
 | Add material / merge | `union` · `fuse` · `boolean` (with `'union'`) |
 | Remove material / cut with several tools at once | `subtract` · `cut` (chained, every tool takes effect) |
 | Intersect (chained) | `intersect` |
-| The region a **group** of tools all cut | `boolean(args, tools, 'common')` — tools join as a group |
+| The region a **group** of tools all cut | `boolean(args, tools, 'intersect')` — tools join as a group |
 | Split in two along a plane | `splitByPlane` |
 | Hole / pocket / boss | `drill` · `pocket` · `boss` |
 | Shell / local thickening | `shell` · `thicken` |
@@ -38,7 +38,7 @@ English | [中文](op-index.zh.md)
 | Bounding box / center of mass | `bboxMin` · `bboxMax` · `bboxCenter` · `centerOfMass` |
 | Inertia / mass properties | `inertia` · `inspectMassProps` · `volumeCenterOfMass` |
 | Face / edge / vertex counts and shape type | `faceCount` · `edgeCount` · `vertexCount` · `shapeType` |
-| How far two parts differ (diffing) | `boolean` (compute `'common'` both ways, compare volumes) |
+| How far two parts differ (diffing) | `boolean` (compute `'intersect'` both ways, compare volumes) |
 
 - `sectionByPlane` returns 1D curves by default; add `{ as: 'faces' }` to get a **face** you can feed to `cad.area`.
 - Per-variable size / volume summaries need no hand-written measurement calls: the `measurements` of `executeScript({ measure: true })` (per-variable snapshot) and the CLI roster line are enough.

@@ -1320,11 +1320,11 @@ const p1 = cad.translate(part0, { offset: [10, 0, 0] })
 
 ```js
 // 两盒相减（第二个盒作为工具）
-const hollow = cad.boolean([boxA], [boxB], 'cut')
-// 带容差的 union（近乎重合的面会被合并）
-const joined = cad.boolean([p1, p2], [p3], 'fuse', { fuzzyValue: 1e-4 })
+const hollow = cad.boolean([boxA], [boxB], 'subtract')
+// 带容差的并集（近乎重合的面会被合并）
+const joined = cad.boolean([p1, p2], [p3], 'unite', { fuzzyValue: 1e-4 })
 // 注意语义：tools 成组 ⇒ 结果 = args ∩ (∪tools)
-const hit = cad.boolean([blank], [hole1, hole2], 'common')
+const hit = cad.boolean([blank], [hole1, hole2], 'intersect')
 // 链式交集请用变参形态： (blank ∩ hole1) ∩ hole2
 const chain = cad.intersect(blank, hole1, hole2)
 ```
@@ -1333,7 +1333,7 @@ const chain = cad.intersect(blank, hole1, hole2)
 |---|---|---|---|---|
 | `args` | `Shape[]` | ✅ | — | 参与运算的形状（≥1） |
 | `tools` | `Shape[]` | ✅ | — | 工具形状组（≥1，**成组**参与：一次内核调用，`∪tools` 作为一侧） |
-| `kind` | `string` | ✅ | — | 算子 fuse|cut|common |
+| `kind` | `string` | ✅ | — | 算子，推荐动词 `'unite'` | `'subtract'` | `'intersect'`（兼容 OCCT 原词 `'fuse'` | `'cut'` | `'common'`，另接受 `'union'`；去空白、忽略大小写） |
 | `glue` | `number` |  | — | 共面粘连模式 0|1|2 |
 | `fuzzyValue` | `number` |  | — | 模糊容差（模型单位） |
 | `simplifyAngularTolerance` | `number` |  | — | 同域合并角阈值（ANGLE 量纲，写 `1 * DEGREE`；内核收弧度） |
