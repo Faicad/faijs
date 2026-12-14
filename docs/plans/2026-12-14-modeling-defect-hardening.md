@@ -526,3 +526,24 @@ interface ExecuteScriptResult {
 - 名册把「已消费件」也做成 BREP 口径：需要在消费瞬间快照测量，属执行期改造，收益小，不做。
 - `faijsError` 的 message 在脚本面会出现 `E_XXX: … E_XXX: …` 双前缀（`faijsError` 自带前缀 +
   `toOpFailure` 再补一次）。这是**既存**格式，动它会影响所有 `toThrow(/E_XXX/)` 断言，单独提案。
+
+### 9.7 验收期暴露的两个既有缺陷（P4，同批修掉）
+
+全量跑 core 包时 5 例失败，其中 4 例是 `test/brep/svg` 的超时（`Test timed out in 300000ms`）。
+追下去不是「跑得慢」，是 `svgToSolid` 在 logo111.svg 上有两个真实缺陷：
+
+1. **逐对链式 fuse 退化**。8 个轮廓（主体带 8 洞 + 7 个 `<rect>`）链式 `kernel.fuse` 时，
+   最后一次融合单独吃 157 s（另一次 232 s），累计 166 s；改成一次 `kernel.fuseAll(solids)`
+   后该段 5.5 s。已改，并保留链式作回落（`fuseAll` 抛错时退回，不因优化丢功能）。
+2. **共面碎面没合并 → 后续每一步都计时爆炸**。fuse 后同一平面留多张 face，随后
+   `translate` 一步要 147 s；补一次 `unifySameDomain` 后 70 ms，整条 `svgToSolid`
+   166 s → 4 s（热）。顺带修正体积：共面重复计入让体积偏大约 4.8%（同口径探针
+   30496.79 → 29102.70）。
+
+两处都改在 `packages/core/src/brep/svg/svg-to-solid.ts`，并把原本只断言「体积 > 0」的用例
+换成钉住 `291.0469` + 120 s 耗时预算（`toBeCloseTo(…, 2)`，同进程连跑两次 6 位相同）。
+
+**同时记下一个没修的既存问题**：该 fixture 融合结果 `isValid=false`，且 `fuseAll` 输出本身
+就已经 false（不是 unify 引入的）；`fixShape` 能修好（体积 29102.70 → 29089.77，-0.04%）。
+修它会让 `svgToSolid` 的产出几何量整体变动、并影响 STEP 导出与拓扑重建的下游 golden，
+不属本次「修失败」，留作单独提案。

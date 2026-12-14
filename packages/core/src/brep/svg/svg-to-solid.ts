@@ -603,13 +603,47 @@ export function svgToSolid(
     throw new Error('[svgToSolid] No solids generated from SVG')
   }
 
-  // 6. Fuse 所有 solid
-  let result = solids[0]
-  for (let i = 1; i < solids.length; i++) {
-    const prev = result
-    result = kernel.fuse(prev, solids[i])
-    kernel.release(prev)
-    kernel.release(solids[i])
+  // 6. Fuse 所有 solid —— 一次 `fuseAll`，不再链式逐对
+  //
+  // 【2026-12-14 实测（logo111.svg，8 个轮廓：主体带 8 洞 + 7 个 rect）】
+  //   链式 fuse 逐个：最后一次 fuse 单独 157 s（累计 166 s；另一次跑 232 s）——已融合的
+  //   复杂体再与邻接体做 BOP，退化到近切触求解，且耗时随次数非线性膨胀；
+  //   `fuseAll(8)` 一次下发同一个 BOP：5.5 s（含建面共 8.3 s）。
+  //   保留链式为回落：`fuseAll` 抛错时（引擎实现差异）退回逐对，不因优化丢功能。
+  let result: BrepHandle
+  if (solids.length === 1) {
+    result = solids[0]
+  } else {
+    try {
+      result = kernel.fuseAll(solids)
+      for (const s of solids) {
+        try { kernel.release(s) } catch { /* fuseAll 可能已消费 */ }
+      }
+    } catch {
+      result = solids[0]
+      for (let i = 1; i < solids.length; i++) {
+        const prev = result
+        result = kernel.fuse(prev, solids[i])
+        kernel.release(prev)
+        kernel.release(solids[i])
+      }
+    }
+  }
+
+  // 6.5. unifySameDomain —— 合并 fuse 留下的共面碎面
+  //
+  // 【为什么必须做，实测 2026-12-14（logo111.svg，8 轮廓）】
+  //   · 平移一步：不合并 147 s → 合并后 70 ms（同一形状、同一次进程）；整条 svgToSolid
+  //     166 s → ~4 s（热）。
+  //   · 体积：共面碎面被重复计入，未合并比合并后偏大约 4.8%
+  //     （探针同口径、均未加 <g transform>：30496.79 → 29102.70）。
+  // 只合并同一平面上的相邻 face，不改几何形状，故对产出实体无副作用。
+  try {
+    const unified = kernel.unifySameDomain(result)
+    kernel.release(result)
+    result = unified
+  } catch {
+    // 引擎不支持 unify（或该形状 unify 失败）→ 保留未合并结果，几何仍正确
   }
 
   // 7. 居中：XY 居中到原点，Z 底部对齐到 0

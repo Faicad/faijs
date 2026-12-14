@@ -461,12 +461,22 @@ describe('svgToSolid with logo111.svg fixture', () => {
     kernel.release(solid)
   })
 
-  it('should produce a solid with non-zero volume', () => {
+  it('should produce a solid with the pinned volume', () => {
+    const t0 = Date.now()
     const solid = svgToSolid(kernel, logoSvg, { depth: 5, targetLongSide: 20 })
+    const buildMs = Date.now() - t0
     expect(solid).toBeDefined()
 
-    const volume = kernel.getVolume(solid)
-    expect(volume).toBeGreaterThan(0)
+    // 【2026-12-14】回归钉住体积。这条以前只断言 > 0，等于对「融合/清理顺序」零保护。
+    // 291.0469 是 targetLongSide=20、depth=5 下的确定性实测量（同进程连跑两次到 6 位相同）；
+    // bbox 17.596×18.050×5 = 1588.1 是它的物理上限，量级错一眼可见。
+    // 注意：该形状 isValid=false —— 是 fuse 出共面碎片的**既存**问题（fuseAll 输出本身即
+    // false，与本次 unify 无关），故这里不 assert 合法性，只钉体积这个稳定观测量。
+    expect(kernel.getVolume(solid)).toBeCloseTo(291.0469, 2)
+
+    // 耗时预算：单次实测 4.0 s（热）/ 9.8 s（进程内首次）。旧实现 166 s（最后一次 fuse 独占 157 s）。
+    // 留 120 s（≥12× 余量）只拦「退回分钟级」的量级回退，不做精确性能断言。
+    expect(buildMs).toBeLessThan(120_000)
 
     kernel.release(solid)
   })
