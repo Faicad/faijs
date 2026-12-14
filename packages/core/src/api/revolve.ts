@@ -191,6 +191,7 @@ export const revolve = defineOp({
       reportRuntimeNotice(
         `[faijs] revolve: bare number ${raw} in "angle" ${how}; read as ${(raw * 180) / Math.PI} deg. ` +
         `Write \`${raw} * RADIAN\` to keep it explicit, or \`${raw} * DEGREE\` if you meant degrees`,
+        { code: 'W_ANGLE_GUESS', op: 'revolve' },
       )
     })
     if (!Number.isFinite(angleDeg) || Math.abs(angleDeg) > 360) {

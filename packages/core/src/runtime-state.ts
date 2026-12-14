@@ -249,6 +249,8 @@ export interface FaijsRuntimeState {
    * 随 CLI 报告统一输出）。可选字段：跨 bundle 共享 state 时旧构建可能没有该字段。
    */
   runtimeNotices?: string[]
+  /** 与 `runtimeNotices` 等长同序的结构化诊断（方案 2026-12-14 F7）。可选字段：旧构建没有。 */
+  runtimeNoticeEntries?: RuntimeNoticeEntry[]
   /**
    * `reportRuntimeNoticeOnce` 的去重键集合（同一 key 一次执行只报一条提示）。
    * 可选字段：同 `runtimeNotices`，跨 bundle 共享 state 时旧构建可能没有。
@@ -556,16 +558,44 @@ export function getRuntimeState(): FaijsRuntimeState {
 // ── 运行时提示收集（供 api 层上报确定性诊断，随 ExecutionResult.infos 输出） ──
 
 /**
+ * 一条结构化运行时诊断（方案 2026-12-14 F7）。
+ *
+ * `message` 与 `ExecutionResult.infos[i]` 是同一条文本；额外字段只做**可断言**：
+ * `code` 让下游能写 `expect(entries).toEqual([])`（纯文本做不到），`op`/`lineNo`
+ * 让"哪条语句放的这一炮"无需再人工二分。
+ */
+export interface RuntimeNoticeEntry {
+  /** 机器可读码：`W_*`（提示）或 `E_*`（降级但继续执行的真错误）。 */
+  code: string
+  /** 严重度：`warn` = 需要人看一眼；`info` = 纯记录。 */
+  severity: 'info' | 'warn'
+  /** 与 `ExecutionResult.infos` 中对应项逐字相同。 */
+  message: string
+  /** 产炮的 op 名（如 `revolve` / `cut` / `boolean`）。 */
+  op?: string
+  /** 语句行号（脚本面 1-based；拿不到时缺省）。 */
+  lineNo?: number
+}
+
+/**
  * 上报一条运行时提示（如布尔减「共面自动规避」）。引擎在 execute/append 成功路径
  * 收尾经 `takeRuntimeNotices` 并入 `ExecutionResult.infos`，由 CLI 报告统一打印。
  * 未进入执行收尾（宿主直调 api 而非 runtime.execute）时提示静默保留在 state 中，
  * 不抛错、不影响结果——提示永远不阻断执行。
  *
  * @param msg 提示文案（含 `[faijs]` 前缀与上下文，如语句 id）。
+ * @param meta 可选的结构化字段（`code` 缺省按 `W_UNCLASSIFIED` 记）。
  */
-export function reportRuntimeNotice(msg: string): void {
+export function reportRuntimeNotice(msg: string, meta?: Omit<RuntimeNoticeEntry, 'message' | 'severity'> & { severity?: 'info' | 'warn' }): void {
   const st = getRuntimeState()
   ;(st.runtimeNotices ??= []).push(msg)
+  ;(st.runtimeNoticeEntries ??= []).push({
+    code: meta?.code ?? 'W_UNCLASSIFIED',
+    severity: meta?.severity ?? 'warn',
+    message: msg,
+    ...(meta?.op === undefined ? {} : { op: meta.op }),
+    ...(meta?.lineNo === undefined ? {} : { lineNo: meta.lineNo }),
+  })
 }
 
 /**
@@ -577,13 +607,18 @@ export function reportRuntimeNotice(msg: string): void {
  *
  * @param key 去重键（建议 `op + ':' + 规则名`）。
  * @param msg 提示文案（同 {@link reportRuntimeNotice}）。
+ * @param meta 结构化字段（告警码 / op / 行号 / 严重度）；缺省按 `W_UNCLASSIFIED` 记录。
  */
-export function reportRuntimeNoticeOnce(key: string, msg: string): void {
+export function reportRuntimeNoticeOnce(
+  key: string,
+  msg: string,
+  meta?: Omit<RuntimeNoticeEntry, 'message' | 'severity'> & { severity?: 'info' | 'warn' },
+): void {
   const st = getRuntimeState()
   const seen = (st.runtimeNoticeKeys ??= new Set<string>())
   if (seen.has(key)) return
   seen.add(key)
-  ;(st.runtimeNotices ??= []).push(msg)
+  reportRuntimeNotice(msg, meta)
 }
 
 /**
@@ -592,13 +627,37 @@ export function reportRuntimeNoticeOnce(key: string, msg: string): void {
  * @returns 本次收集到的全部运行时提示（数组可为空）。
  */
 export function takeRuntimeNotices(): string[] {
+  return takeRuntimeNoticeBatch().messages
+}
+
+/**
+ * 取出并清空运行时提示（**文本 + 结构化**同批取走，引擎收尾用）。
+ *
+ * 与 `takeRuntimeNotices` 是同一份缓存：两者都会清空，所以引擎只能调用其中之一。
+ * 这里返回两路且**等长同序**（`entries[i].message === messages[i]`），下游可以按需只消费一路。
+ *
+ * @returns `messages`（纯文本，进 `infos`）与 `entries`（带 code，进 `infoEntries`）。
+ */
+export function takeRuntimeNoticeBatch(): { messages: string[]; entries: RuntimeNoticeEntry[] } {
   const st = getRuntimeState()
-  const out = st.runtimeNotices ?? []
+  const messages = st.runtimeNotices ?? []
+  const entries = st.runtimeNoticeEntries ?? []
   st.runtimeNotices = []
+  st.runtimeNoticeEntries = []
   // 去重键只在**一次执行内**有效：引擎在每次 execute 收尾取走提示，这里一并清空，
   // 否则第二次执行里同一规则会被上一次的 key 静默吞掉（实测踩过）。
   st.runtimeNoticeKeys = new Set<string>()
-  return out
+  // 兜底：若某条提示只进了 messages 没进 entries（旧代码路径 / 跨 bundle 混合），
+  // 补一条 W_UNCLASSIFIED，保持两路等长——"等长"是这个 API 的契约。
+  if (entries.length !== messages.length) {
+    const patched: RuntimeNoticeEntry[] = messages.map((m, i) => entries[i] ?? {
+      code: 'W_UNCLASSIFIED',
+      severity: 'warn',
+      message: m,
+    })
+    return { messages, entries: patched }
+  }
+  return { messages, entries }
 }
 
 // ── 全量测量开关（方案 2026-12-13 §3） ──

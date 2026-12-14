@@ -109,3 +109,46 @@ export function assertOneOf(value: unknown, name: string, allowed: readonly stri
     throw new Error(`[api] ${name} must be one of ${allowed.join(' | ')}, got ${JSON.stringify(value)}`)
   }
 }
+
+/**
+ * 位置参数被写成了「具名选项对象」时的守卫（方案 2026-12-14 F4）。
+ *
+ * 典型误用：`cad.circularPattern(pin, { count: 10, angleStep: 36 })` —— 选项对象落进了
+ * `axis` 槽，`count` 自然 `undefined`，于是报 `count must be a positive integer, got undefined`：
+ * 既没说"这是位置参数"，也没给签名，调用方只能去翻文档（实测踩过）。
+ *
+ * 判据保守，只拦**明显**的形态误用：值是普通对象（非数组、非 Shape 句柄、非 null），
+ * 且它的键里出现了本 op 的其它参数名。命中就抛 `E_ARGS_POSITIONAL` 并把规范签名
+ * 与一行正确写法直接放进 message —— 报错即文档。
+ *
+ * @param op op 名（错误前缀与 `[faijs/args]` 段落）。
+ * @param slotName 该槽位的形参名（如 `axis`）。
+ * @param slotIndex 该槽位在参数表里的序号（1-based，写进提示便于对号）。
+ * @param value 收到的实参值。
+ * @param optionKeys 本 op 的**参数名全集**（出现任意一个即判为选项对象）。
+ * @param signature 规范签名文本。
+ * @param example 一行正确写法。
+ */
+export function assertSlotIsNotOptionsObject(
+  op: string,
+  slotName: string,
+  slotIndex: number,
+  value: unknown,
+  optionKeys: readonly string[],
+  signature: string,
+  example: string,
+): void {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return
+  const keys = Object.keys(value as Record<string, unknown>)
+  // 只认"看起来像本 op 的选项"：键集与本 op 参数名有交集，且不是 Shape 句柄。
+  const looksLikeOptions = keys.length > 0 && keys.some((k) => optionKeys.includes(k))
+  if (!looksLikeOptions) return
+  const err = new Error(
+    `[faijs/args] ${op}: E_ARGS_POSITIONAL: 第 ${slotIndex} 个参数是 \`${slotName}\`，` +
+    `收到的却是选项对象 {${keys.join(', ')}}。\n` +
+    `规范签名：${signature}\n` +
+    `正确写法：${example}`,
+  )
+  ;(err as Error & { code: string }).code = 'E_ARGS_POSITIONAL'
+  throw err
+}

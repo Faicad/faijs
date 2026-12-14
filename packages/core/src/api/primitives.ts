@@ -26,6 +26,7 @@ import type { Provenance } from '../topology/naming/lineage'
 import { asPartName } from '../identity'
 import { defineOp } from '../sdk'
 import { assertPositiveNumber, assertNonNegativeNumber } from './assert'
+import { faijsError } from './faijs-error'
 import { ALIGN_BASE, ALIGN_CENTER_ALL, ALIGN_MIN_ALL, resolveAlign, type ResolvedAlign } from '../anchor'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
@@ -71,6 +72,7 @@ function assertAnchorParams(
       `[${atAlign.map((a) => `'${a}'`).join(',')}]（X/Y 居中、Z 底面）。` +
       `要三轴居中写 align:'center'；要包围盒某侧贴到 at 写 align:'min'|'max'。` +
       `注意：省略 \`at\` 时用的是原生锚点 [${nativeAlign.map((a) => `'${a}'`).join(',')}]，两者不等价。`,
+      { code: 'W_ANCHOR_AT_DEFAULT', op },
     )
   }
 }
@@ -84,9 +86,17 @@ function assertAnchorParams(
  */
 export function assertBoxParams(params: Record<string, unknown>): void {
   if (params.size !== undefined) {
-    throw new Error(
-      '[faijs/args] box: E_ARGS_FORM: the `box({ size })` object form is removed. ' +
+    // 带 code 抛（`FaijsError`）：裸 `Error` 到脚本面只剩 `E_OP_FAILED`，调用方与 CI
+    // 都读不到到底是哪种参数形态错（2026-12-14 实测：`toOpFailure` 只认 `.code`）。
+    throw faijsError(
+      'E_ARGS_FORM',
+      '[faijs/args] box: the `box({ size })` object form is removed. ' +
       'box now uses `box(width, depth, height, { at?, centered?, segments? })`.',
+      {
+        hint: '位置形态：cad.box(10 * MM, 20 * MM, 30 * MM, { at: [0, 0, 0] })。' +
+          '选项对象只作**尾参**，不替代前三个尺寸。',
+        docsRef: '#box',
+      },
     )
   }
   assertPositiveNumber(params.width, 'box.width')

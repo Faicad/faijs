@@ -128,6 +128,7 @@ export function booleanBrep(
       'boolean:common-multi-tools',
       `[faijs] boolean common: ${tools.length} 个 tools 按「并集成组」参与 —— ` +
       `结果 = args ∩ (∪tools)。链式交集请写 cad.intersect(a, b, c)（= a∩b∩c）。`,
+      { code: 'W_BOOLEAN_TOOLS_GROUPED', op: 'boolean' },
     )
   }
   // OpenSCAD 语义：操作数网格闭合性校验（默认关，仅 OpenSCAD 翻译文件开启）。
@@ -262,6 +263,7 @@ export const boolean = defineOp({
                 `[faijs] boolean: bare number ${raw} in angle slot "simplifyAngularTolerance" interpreted as RADIANS ` +
                 `by numeric heuristic; write \`${raw} * RADIAN\` to make it explicit, ` +
                 `or \`${raw} * DEGREE\` if you meant degrees`,
+                { code: 'W_ANGLE_GUESS', op: 'boolean' },
               )
             }),
           }

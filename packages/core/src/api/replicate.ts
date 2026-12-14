@@ -39,6 +39,8 @@ import type { Provenance } from '../topology/naming/lineage'
 import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { buildReplicaRoleTable, type ReplicaTransform } from './internal/replica-role-table'
+import { assertSlotIsNotOptionsObject } from './assert'
+import { faijsError } from './faijs-error'
 import { mirrorAffine } from './pmi/affine'
 import {
   meshKernelFailure,
@@ -126,6 +128,16 @@ function reflectAcrossPlane(p: BrepVec3, o: BrepVec3, n: Vec3): BrepVec3 {
 
 // ── circularPattern ─────────────────────────────────────────────────────────
 
+/** `circularPattern` 的位置参数契约（错误提示与 F4 守卫共用一份，防两处漂移）。 */
+const CIRCULAR_SIGNATURE = 'circularPattern(shape, axis, count, angleStep?, center?)'
+const CIRCULAR_EXAMPLE = 'cad.circularPattern(pin, [0, 0, 1], 10, 36 * DEGREE)'
+const CIRCULAR_KEYS = ['shape', 'input', 'axis', 'count', 'angleStep', 'center'] as const
+
+/** 第 2 槽（axis）收到选项对象 ⇒ 位置参数错形态（方案 2026-12-14 F4）。 */
+function assertCircularArgs(axis: unknown): void {
+  assertSlotIsNotOptionsObject('circularPattern', 'axis', 2, axis, CIRCULAR_KEYS, CIRCULAR_SIGNATURE, CIRCULAR_EXAMPLE)
+}
+
 /**
  * Resolve the per-instance step angle of a circular pattern: the caller's
  * `angleStep` in degrees, or the full-circle share `360 / count` when omitted.
@@ -140,12 +152,26 @@ function reflectAcrossPlane(p: BrepVec3, o: BrepVec3, n: Vec3): BrepVec3 {
  */
 function circularStep(count: number, angleStep: number | undefined): number {
   if (!Number.isInteger(count) || count < 1) {
-    throw new Error(`[api/circularPattern] count must be a positive integer, got ${String(count)}`)
+    throw faijsError(
+      'E_PATTERN_INVALID_COUNT',
+      `[api/circularPattern] count must be a positive integer, got ${String(count)}`,
+      {
+        hint: 'count 是**第 3 个位置参数**（含原位置的总份数）：' +
+          'cad.circularPattern(shape, axis, count, angleStep?, center?)。' +
+          '把选项对象写到第 2 个位置（axis 槽）会让 count 变成 undefined。',
+        docsRef: '#circularpattern',
+      },
+    )
   }
   const step = angleStep === undefined ? 360 / count : angleStep
   if (count > 1 && (!Number.isFinite(step) || step === 0 || Math.abs(step) >= 360)) {
-    throw new Error(
+    throw faijsError(
+      'E_PATTERN_INVALID_STEP',
       `[api/circularPattern] angleStep must be a non-zero angle with |angleStep| < 360 when count > 1, got ${String(step)}`,
+      {
+        hint: '相邻两份的夹角（度）；缺省 = 360/count。整周请把 count 写足或省略 angleStep。',
+        docsRef: '#circularpattern',
+      },
     )
   }
   return step
@@ -172,6 +198,7 @@ function circularStep(count: number, angleStep: number | undefined): number {
 export const circularPattern = defineOp({
   meshEngines: ['brepkit'],
   mesh(input: Shape, axis: Vec3, count: number, angleStep?: number, center: Vec3 = [0, 0, 0]) {
+    assertCircularArgs(axis)
     const step = circularStep(count, angleStep)
     keepHidden(input)
     const entry = meshSolidBasicEntry(input, 'circularPattern')
@@ -183,6 +210,7 @@ export const circularPattern = defineOp({
     )
   },
   brep(input: Shape, axis: Vec3, count: number, angleStep?: number, center: Vec3 = [0, 0, 0]) {
+    assertCircularArgs(axis)
     const step = circularStep(count, angleStep)
     keepHidden(input)
     const { kernel, solid, outStmt } = prelude(input, 'circularPattern')

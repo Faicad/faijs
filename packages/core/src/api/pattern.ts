@@ -19,6 +19,32 @@ import type { Provenance } from '../topology/naming/lineage'
 import type { BrepHandle } from '../brep/engine/types'
 import { buildReplicaRoleTable, type ReplicaTransform } from './internal/replica-role-table'
 import { meshPatternProduct, meshSolidBasicEntry } from './internal/mesh-solid-op'
+import { assertSlotIsNotOptionsObject } from './assert'
+import { faijsError } from './faijs-error'
+
+/** `linearPattern` 的位置参数契约（F4 守卫与错误提示共用）。 */
+const LINEAR_SIGNATURE = 'linearPattern(shape, direction, count, spacing)'
+const LINEAR_EXAMPLE = 'cad.linearPattern(part0, [1, 0, 0], 3, 20)'
+const LINEAR_KEYS = ['shape', 'input', 'direction', 'count', 'spacing'] as const
+
+/**
+ * 位置参数形态 + count 值域守卫（方案 2026-12-14 F4/F9）。
+ *
+ * 与 `circularPattern` 同一条口径：选项对象写进第 2 槽（direction）时报
+ * `E_ARGS_POSITIONAL` 并给规范签名；count 不是正整数时报 `E_PATTERN_INVALID_COUNT`。
+ */
+function assertLinearArgs(direction: unknown, count: unknown): void {
+  assertSlotIsNotOptionsObject(
+    'linearPattern', 'direction', 2, direction, LINEAR_KEYS, LINEAR_SIGNATURE, LINEAR_EXAMPLE,
+  )
+  if (!Number.isInteger(count) || (count as number) < 1) {
+    throw faijsError(
+      'E_PATTERN_INVALID_COUNT',
+      `[api/linearPattern] count must be a positive integer, got ${String(count)}`,
+      { hint: `规范签名：${LINEAR_SIGNATURE}；正确写法：${LINEAR_EXAMPLE}`, docsRef: '#linearpattern' },
+    )
+  }
+}
 
 /** 归一化向量（零向量 → [0,0,1] 兜底）。 */
 function norm(v: Vec3): [number, number, number] {
@@ -105,12 +131,14 @@ function linearPatternMeshSolid(input: Shape, direction: Vec3, count: number, sp
 export const linearPattern = defineOp({
   meshEngines: ['brepkit'],
   mesh(input: Shape, direction: Vec3, count: number, spacing: number) {
+    assertLinearArgs(direction, count)
     keepHidden(input)
     // 裸网格输入由 `meshSolidBasicEntry` 如实拒绝（近似链没有 role 层，也没有句柄）——
     // 这里不复刻一遍判定，失败面只有一处。
     return linearPatternMeshSolid(input, direction, count, spacing)
   },
   brep(input: Shape, direction: Vec3, count: number, spacing: number) {
+    assertLinearArgs(direction, count)
     // copy-like keep semantics: replicate ops preserve their source shape.
     keepHidden(input)
     return linearPatternBrep(input, direction, count, spacing)

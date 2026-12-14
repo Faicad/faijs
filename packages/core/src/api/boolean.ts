@@ -85,6 +85,7 @@ function extractOptions(shapes: Shape[]): { shapes: Shape[]; options?: BooleanOp
                 `[faijs] boolean: bare number ${raw} in angle slot "simplifyAngularTolerance" interpreted as RADIANS ` +
                 `by numeric heuristic; write \`${raw} * RADIAN\` to make it explicit, ` +
                 `or \`${raw} * DEGREE\` if you meant degrees`,
+                { code: 'W_ANGLE_GUESS', op: 'boolean' },
               )
             }),
           }
@@ -285,6 +286,7 @@ function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: Boo
           `[faijs] coincident-cut guard: ${operation} 检测到 tool 与 base 共面` +
           `（零体积相交风险），已自动外扩 ${COINCIDENT_EPS}mm` +
           (stmtId !== '' ? `（语句 #${stmtId}）` : ''),
+          { code: 'W_COINCIDENT_CUT_GUARD', op: operation },
         )
       }
     }

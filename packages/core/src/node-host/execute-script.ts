@@ -21,7 +21,7 @@ import type { TerminalShape } from '../lang/types'
 import type { Shape } from '../mesh/types'
 import type { CompoundShape } from '../shape'
 import type { LibNamespace } from '../runtime-state'
-import type { ShapeMeasurement, MeasureSpec } from '../runtime-state'
+import type { ShapeMeasurement, MeasureSpec, RuntimeNoticeEntry } from '../runtime-state'
 import { setMeasureMode } from '../runtime-state'
 import { registerOcctBrepEngine } from '../brep/engine/adapters/occt'
 import { createNodePorts } from './index'
@@ -63,6 +63,14 @@ export interface ExecuteScriptResult {
   terminals: TerminalShape[]
   /** 确定性警告等诊断信息。 */
   diagnostics: string[]
+  /**
+   * 结构化的同批诊断（方案 2026-12-14 F7）：与 `diagnostics` **等长同序**，每条带
+   * `code`（`W_*` / `E_DIM_*` 等）、`severity`、可选 `op`/`lineNo`。
+   *
+   * 有了它，调用方才能写"零告警"护栏（`entries.length === 0` 或按 code 过滤）——
+   * 纯文本的 `diagnostics` 里没有可断言的东西，三类静默告警在 CI 侧等于不存在。
+   */
+  diagnosticEntries: RuntimeNoticeEntry[]
   /** 失败时的语句定位（与 ExecutionResult.failedAt 一致）；成功为 undefined。 */
   failedAt?: { index: number; callee: string; message: string; lineNo?: number; code?: string }
   /**
@@ -149,6 +157,7 @@ export async function executeScript(
   return {
     terminals: execResult.terminals ?? [],
     diagnostics: execResult.infos ?? [],
+    diagnosticEntries: execResult.infoEntries ?? [],
     failedAt: execResult.failedAt,
     ...(measurements && measurements.length > 0 ? { measurements } : {}),
     ...(opts?.includeOutputs ? {

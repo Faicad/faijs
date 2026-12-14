@@ -61,7 +61,8 @@ import {
   configureTessellation, getTessellation, type TessellationDensity,
   configureTessellationTiming, getTessellationTiming, setNativeLifetime, type TessellationTiming,
   setChainPreference,
-  takeRuntimeNotices,
+  takeRuntimeNoticeBatch,
+  type RuntimeNoticeEntry,
   getMeasureMode, clearMeasurementBuffer, takeMeasurements, pushMeasurement,
   type ShapeMeasurement,
 } from '../runtime-state'
@@ -202,6 +203,15 @@ export interface ExecutionResult {
   terminals: TerminalShape[]
   /** 信息/警告列表 */
   infos: string[]
+  /**
+   * 结构化的同批诊断（方案 2026-12-14 F7）：与 `infos` **逐条对应、同序、同长度**，
+   * 但每条带 `code`（`W_*` / `E_*`）、`severity` 与可选 `op`/`lineNo`。
+   *
+   * 为什么追加而不是替换：`infos` 是既有宿主/CLI 的消费面（纯文本），换成对象数组会
+   * 打断所有消费方；而"能不能断言零告警"这件事必须靠 code——纯文本里没有可断言的东西，
+   * 于是"三类静默告警"在 CI 侧等于不存在。
+   */
+  infoEntries?: RuntimeNoticeEntry[]
   /** 失败信息（如果执行中途出错）；lineNo 为 DirectExecutor 路径新增（§4.2 E-add，宿主按现状读前三个字段不破裂）；code 为原始错误码（如有，如 E_TOPO_NOT_FOUND / E_ARGS_FORM）；expr/varName 为 C1 新增——出错表达式片段与变量名，使宿主/Agent 无需人工二分定位。 */
   failedAt?: { index: number; callee: string; message: string; lineNo?: number; code?: string; expr?: string; varName?: string }
   /** 逐终端的 BREP 实体（仅持有 solid 的终端出现在此表）。key 为终端 PartName。 */
@@ -1580,12 +1590,37 @@ export class CadRuntime {
     }
     const result = this.collectDirectResult(meta, opts, execution)
     this.pushDimWarnings(result, meta)
-    if (this.determinismWarnings.length > 0) result.infos.push(...this.determinismWarnings)
-    if (this.consumeWarnings.length > 0) result.infos.push(...this.consumeWarnings)
-    const notices = takeRuntimeNotices()
-    if (notices.length > 0) result.infos.push(...notices)
+    this.pushPlainInfos(result, this.determinismWarnings, 'W_DETERMINISM')
+    this.pushPlainInfos(result, this.consumeWarnings, 'W_USE_AFTER_CONSUME')
+    this.pushRuntimeNoticeBatch(result)
     this.recordFingerprints(opts)
     return result
+  }
+
+  /**
+   * 把一批纯文本信息挂到结果，并补齐结构化条目（方案 2026-12-14 F7）。
+   *
+   * `infos` 与 `infoEntries` 必须**等长同序**：前者是既有宿主的消费面（纯文本），
+   * 后者只做"可断言"（code）。两路分开 push 最容易错位，所以统一走这一个小口子。
+   *
+   * @param result 执行结果（就地追加）。
+   * @param messages 纯文本信息。
+   * @param code 这批信息的机器可读码。
+   */
+  private pushPlainInfos(result: ExecutionResult, messages: readonly string[], code: string): void {
+    for (const m of messages) {
+      result.infos.push(m)
+      ;(result.infoEntries ??= []).push({ code, severity: 'warn', message: m })
+    }
+  }
+
+  /** 取走 api 层上报的运行时提示（文本 + 结构化），两路同时并入结果。 */
+  private pushRuntimeNoticeBatch(result: ExecutionResult): void {
+    const { messages, entries } = takeRuntimeNoticeBatch()
+    if (messages.length === 0) return
+    result.infos.push(...messages)
+    const infoEntries = (result.infoEntries ??= [])
+    for (const e of entries) infoEntries.push(e)
   }
 
   /**
@@ -1595,10 +1630,20 @@ export class CadRuntime {
    * 宿主与 CLI 就等于「静默通过」——那和报错时的行为没区别，只是把信息丢了。
    */
   private pushDimWarnings(
-    result: { infos: string[] },
-    meta: { dimWarnings?: Array<{ message: string }> },
+    result: ExecutionResult,
+    meta: { dimWarnings?: Array<{ message: string; code?: string }> },
   ): void {
-    for (const w of meta.dimWarnings ?? []) result.infos.push(w.message)
+    for (const w of meta.dimWarnings ?? []) {
+      result.infos.push(w.message)
+      // 静态量纲警告本身带 ParseError code（E_DIM_BARE_NUMBER / E_RADIAN_INFERRED /
+      // E_DIM_MISMATCH …）——它一直是"降级但继续执行"，所以在结构化通道里按 E_ 码记，
+      // 严重度按 warn（执行没被阻断）。
+      ;(result.infoEntries ??= []).push({
+        code: w.code ?? 'W_DIM',
+        severity: 'warn',
+        message: w.message,
+      })
+    }
   }
 
   /** E6：DirectExecutor 失败行 → 场景语句序数（meta.lines 下标）；不在 lines → undefined。 */  private directStmtOrdinal(meta: UiMetadata, lineNo: number | undefined): number | undefined {
@@ -1747,10 +1792,9 @@ export class CadRuntime {
       skippedUnits: 0,
     })
     this.pushDimWarnings(result, meta)
-    if (this.determinismWarnings.length > 0) result.infos.push(...this.determinismWarnings)
-    if (this.consumeWarnings.length > 0) result.infos.push(...this.consumeWarnings)
-    const notices = takeRuntimeNotices()
-    if (notices.length > 0) result.infos.push(...notices)
+    this.pushPlainInfos(result, this.determinismWarnings, 'W_DETERMINISM')
+    this.pushPlainInfos(result, this.consumeWarnings, 'W_USE_AFTER_CONSUME')
+    this.pushRuntimeNoticeBatch(result)
     this.recordFingerprints(opts)
     return result
   }
