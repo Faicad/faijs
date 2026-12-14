@@ -81,7 +81,7 @@ describe('cad.offset2d — 2D 轮廓偏置（平台 op engines:["occt"]）', () 
     await useOcct()
     const s = await shapeOf('brep', OFFSET_CODE, 'part1')
     // 1D 轮廓：kind='curve' 且无三角载荷
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     expect(s.indices.length).toBe(0)
     const bbox = getBrepApi().getBoundingBox(brepOf(s) as never)
     // 外扩 2 → 边长 14；内缩 2 → 边长 6。二者宽度相同，钉住跨度与中心。
@@ -102,7 +102,7 @@ describe('cad.offset2d — 2D 轮廓偏置（平台 op engines:["occt"]）', () 
         `${SQUARE_WIRE}let part1 = cad.offset2d(part0, 2, { joinType: '${jt}' })\n`,
         'part1',
       )
-      expect(kindOf(s)).toBe('curve')
+      expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     }
   })
 
@@ -167,7 +167,7 @@ describe('cad.offset2d — TS 级直连（L1 覆盖）', () => {
     const result = await runtime.execute(SQUARE_WIRE)
     const wire = result.outputs.get(asPartName('part0')) as Shape
     const s = await offset2d(wire, 2)
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     const bbox = getBrepApi().getBoundingBox(brepOf(s) as never)
     expect(Math.round(bbox.xmax - bbox.xmin)).toBe(14)
   })

@@ -7,8 +7,8 @@
  * 产物档位（`as`，2026-12-14 F5）：
  * - `'curves'`（缺省）→ L1 返回交线句柄**数组**（occt 适配器把 compound 逐条
  *   downcast 成 edge/wire），数组过不了单产物边界 —— 收拢为 **1D compound**
- *   （`makeCompound(edges)`）经 `fromBrepCurve` 登记为 `kind:'curve'`
- *   （Phase 3 判别位；wire/edge 载荷为空，显示走 L1 `wireframe`）。
+ *   （`makeCompound(edges)`）经 `fromBrepCurve` 登记，运行期 kind 由句柄解析为
+ *   `'wire'` / `'edge'`（见 `shape-kind.ts`；wire/edge 载荷为空，显示走 L1 `wireframe`）。
  * - `'faces'` → 把同一批交线穿环、分内外、挖孔，缝成**平面面**，`cad.area` 直接
  *   给截面面积。这是「算截面积」这一档的缺口补丁：过去调用方只能自己搭薄板做布尔
  *   求面积（faijs-step `slice_slab.mjs` 就是这么绕的）。装配逻辑见 `section-face.ts`。
@@ -20,7 +20,7 @@ import type { Shape } from '../mesh/types'
 import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
-import { brepOf, fromBrep, fromBrepCurve } from '../shape'
+import { brepOf, fromBrepCurve, fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
 import { faijsError } from './faijs-error'
 import type { Provenance } from '../topology/naming/lineage'
@@ -138,9 +138,10 @@ function sectionByPlaneBrep(input: Shape, params: SectionByPlaneParams): Shape {
 
   if (as === 'faces') {
     const face = buildSectionFace(kernel, curves, pt, nrm)
-    // 面载荷有三角（kind 维度上不是 'curve'）：沿用 'solid' 判别位，句柄是 face，
-    // `cad.area` 走内核 getSurfaceArea（occt/brepkit 两侧都吃 face）。
-    return fromBrep(solidToShape(kernel, face), { solid: face })
+    // 面产物 kind 由句柄解析为 'face'（不承载体积）：`cad.area` 走内核
+    // getSurfaceArea（occt/brepkit 两侧都吃 face），而它作为实体 op 的输入时
+    // 不会被消费（R6）——截面不"吃掉"它切的那个实体。
+    return fromBrepFace(solidToShape(kernel, face), { solid: face })
   }
   const compound = kernel.makeCompound(curves)
   return fromBrepCurve(solidToShape(kernel, compound), { solid: compound })
@@ -148,13 +149,18 @@ function sectionByPlaneBrep(input: Shape, params: SectionByPlaneParams): Shape {
 
 /**
  * 求实体与无限平面的精确截面（缺省 1D 交线；`as:'faces'` 给平面面可求面积）。
+ *
+ * **产物与消费**：缺省产物是 `compound`（内含 `edge` 交线，运行期 kind 由内核解析），
+ * `as:'faces'` 是 `face`。实体输入**不被消费**——求截面不动实体（R6 产物位：产物全是非体积
+ * 就不消费输入），`p` 仍是可继续用的实体终端；要那张截面面留在画布上就写 `sec.keep()`。
+ * `as:'faces'` 的面若随后喂给体积型语句，会按 R7 隐式隐藏。
  * @group 特征
  * @inputs 1
  * @async true
  * @qual ok
  * @name sectionByPlane
- * @note 中立 op：L1 sectionByPlane 两引擎同实现。缺省产物是 1D 曲线（kind:'curve'，
- *       全部交线收拢为一个 compound）；`as:'faces'` 把同一批交线穿环成一张平面面
+ * @note 中立 op：L1 sectionByPlane 两引擎同实现。缺省产物是 1D 交线（运行期 kind 由内核
+ *       解析为 `wire` / `edge`，全部交线收拢为一个 compound）；`as:'faces'` 把同一批交线穿环成一张平面面
  *       （外环 + 内环作孔），`cad.area(sec)` 即截面面积——不必再自己搭薄板做布尔。
  *       缝面前先判共面，交线离开给定平面超过 1e-6 mm 抛 `E_SECTION_NOT_PLANAR`；
  *       交线不闭合/缝面失败抛 `E_SECTION_FACE_FAILED`。平面不与体相交时显式报错。

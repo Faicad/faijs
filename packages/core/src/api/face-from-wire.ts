@@ -20,7 +20,7 @@ import type { Shape } from '../mesh/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
-import { brepOf, fromBrep } from '../shape'
+import { brepOf, fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 
@@ -43,7 +43,7 @@ function faceFromWireBrep(wire: Shape, holes?: Shape[]): Shape {
   if (kernel.surfaceType(face) !== 'plane') {
     throw new Error('E_FACE_FROM_WIRE_NOT_PLANAR: faceFromWire requires a planar wire (use cad.nonPlanarFace for non-planar boundaries)')
   }
-  return fromBrep(solidToShape(kernel, face), { solid: face })
+  return fromBrepFace(solidToShape(kernel, face), { solid: face })
 }
 
 /**

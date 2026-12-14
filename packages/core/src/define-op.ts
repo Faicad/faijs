@@ -43,6 +43,7 @@ import { materializeTessellation } from './brep/deferred-tess'
 import { fromHandle, meshHandle, isOcctHandle } from './brep/handle-bridge'
 import { positionalToObject, type SlotMap } from './api/internal/dual-form-args'
 import { toOpFailure, unwrapResult, OpError, type ResultLike } from './api/internal/result-unwrap'
+import { getShapeKind, isVolumetric } from './shape-kind'
 import type { Shape } from './mesh/types'
 import { BREP_ENGINE_IDS, type BrepEngineId, type BrepHandle } from './brep/engine/types'
 import type { DimName, DimDecl, DimSpec } from './units'
@@ -191,6 +192,15 @@ paramDims?: Record<string, DimDecl>
    * 共享元数据），别名由装配点的名字清单过滤（见 `SKETCH_OP_ALIASES`）。
    */
   deprecated?: string
+  /**
+   * 输入必须是**实体**（承载体积）：第一个几何入参不是 solid / compsolid / 含实体的
+   * compound 时，在调用实现前抛 `E_OP_NEEDS_SOLID`。
+   *
+   * 面 / 线框上没有"选边选面"的语义（`cad.fillet(face, …)` 是无效组合），让它落进
+   * 内核深层只会在 STEP 边界撞出一句看不懂的错。这个声明**不是**产物分层声明
+   * （那种声明被否掉过，见 docs/api-contract.md §7），只是"输入维度"断言。
+   */
+  needsSolid?: boolean
 }
 
 /** Implementation set (at least one of mesh/brep is required, D1/D1b); options are siblings of the implementations. */
@@ -227,6 +237,8 @@ paramDims?: Record<string, DimDecl>
   pmiRemap?: (params: Record<string, unknown>) => PmiAffine | undefined
   /** 弃用说明（镜像 DualOpOptions.deprecated）：非空 = 文档生成器不再把它当新入口。 */
   deprecated?: string
+  /** 输入必须是实体（镜像 DualOpOptions.needsSolid）：面/线框入参在实现前被拒。 */
+  needsSolid?: boolean
 }
 
 /** Property key carrying DualOpMeta on wrapped functions. */
@@ -536,6 +548,7 @@ export function defineOp<A extends unknown[]>(
     dimCheck: decl.dimCheck,
     pmiRemap: decl.pmiRemap,
     deprecated: decl.deprecated,
+    needsSolid: decl.needsSolid,
   }
 
   // Async wrapper: implementations may be sync or async (api mesh paths are
@@ -553,6 +566,20 @@ export function defineOp<A extends unknown[]>(
     // Compat: bare ManifoldMeshData args (host geoToManifoldMesh output) are
     // geometry inputs too — old form passed [input] so they reached the mesh path.
     const inputs = (callArgs as unknown[]).filter(isGeometryInput) as Shape[]
+    // 输入维度断言（needsSolid）：面 / 线框喂给实体 op 是**无效组合**，不是内核失败。
+    // 在实现前挡住，文案给出下一步（"先用 extrude 变成实体"），错误码可被宿主分类。
+    if (meta.needsSolid) {
+      const nonSolid = inputs.find((s) => !isVolumetric(s))
+      if (nonSolid !== undefined) {
+        throw new OpError(
+          opLabel(meta),
+          'E_OP_NEEDS_SOLID',
+          `${opLabel(meta)} needs a solid input — got ${getShapeKind(nonSolid)}. ` +
+            'Faces/wires are not solids: turn the profile into a solid first (e.g. cad.extrude(profile, height)).',
+          { docsRef: '#conventions' },
+        )
+      }
+    }
     // 注：这里**不**校验/搬运 PMI。标注归零件名所有（`api/pmi/registry.ts`），
     // 几何 op 消费带标注的零件是合法的（先钻孔后倒角是常规工艺），产物既不需要
     // 继承也不需要拦截——查询时沿这条语句登记的血缘图聚合即可。

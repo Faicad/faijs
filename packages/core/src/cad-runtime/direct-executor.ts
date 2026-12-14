@@ -39,6 +39,7 @@ import { ExecutionLimitError } from './execution-limit-error'
 import { assertSecure, isSafeGlobalIdent, type SecurityPolicy } from '../lang/security-scanner'
 import { BANNED_CONTROL_FLOW } from '../lang/metadata-extractor'
 import { getSlot, ensureSlot, brepOf, isShape, isCompoundLike } from '../shape'
+import { volumetricOfValue } from '../shape-kind'
 import { isMeshShape, type Shape } from '../mesh/types'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
@@ -843,7 +844,7 @@ export class DirectExecutor {
 
     // keep 登记 sink（函数体 exec.keep / exec.keepHidden 执行期登记 → 行号键表；
     // 替代 ModuleExecutor.internalKeep 的 StmtId 键——DirectExecutor 无语句模型）
-    setKeepSink((_stmtId, names, hidden) => this.registerKeepByLine(names, hidden))
+    setKeepSink((_stmtId, names, decl) => this.registerKeepByLine(names, decl))
     try {
       // params/imports 预置键作为安全扫描器的 knownNames（避免 SEC_FREE_IDENT 误杀）
       const extraKnown = [
@@ -1182,6 +1183,21 @@ export class DirectExecutor {
   }
 
   /**
+   * 变量名 → 是否承载体积（R6/R7 的唯一输入，三处调用点共用）。
+   *
+   * 与 {@link geometryVarNames} 同源（ctx 现值），值 → 体积性走
+   * `shape-kind.volumetricOfValue`。非几何 / 不可判定 → `undefined`（调用方按
+   * 体积型保守处理）。**不缓存**：ctx 会被覆盖写（同名新值换档位），缓存会给出
+   * 上一代的答案。
+   *
+   * @param name - ctx 变量名。
+   * @returns true / false，非几何或不可判定时 undefined。
+   */
+  volumetricOf(name: string): boolean | undefined {
+    return volumetricOfValue(this.ctx[name])
+  }
+
+  /**
    * R-B：单元执行前的"消费后再引用"检查（§9）。
    *
    * warn 档把违规交给宿主收集（onViolation）；error 档直接抛
@@ -1237,7 +1253,7 @@ export class DirectExecutor {
       if (written.has(name)) continue
       const pn = asPartName(name)
       if (!shapeVars.has(pn)) continue
-      if (lineConsumes(line, pn, rule.keep, shapeVars)) {
+      if (lineConsumes(line, pn, rule.keep, shapeVars, (n) => this.volumetricOf(n))) {
         this.consumeTracker.markConsumed(name, unit.lineNo)
         consumed.push(name)
       }
@@ -1265,7 +1281,7 @@ export class DirectExecutor {
   }
 
   /** 行号 → 函数体 keep 登记（exec.keep/exec.keepHidden；与 live-shapes KeepView 对齐）。 */
-  private registerKeepByLine(names: PartName[], hidden: boolean): void {
+  private registerKeepByLine(names: PartName[], decl: { kept: boolean; hidden: boolean }): void {
     if (this.activeLine === undefined) return
     let rec = this.keepByLine.get(this.activeLine)
     if (!rec) {
@@ -1273,8 +1289,9 @@ export class DirectExecutor {
       this.keepByLine.set(this.activeLine, rec)
     }
     for (const n of names) {
-      rec.kept.add(n)
-      rec.hidden.set(n, hidden)
+      // hidden 表收**所有**声明（含 hide：kept=false），kept 表只收豁免消费的那些。
+      if (decl.kept) rec.kept.add(n)
+      rec.hidden.set(n, decl.hidden)
     }
   }
 

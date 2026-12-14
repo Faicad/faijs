@@ -16,7 +16,7 @@
  */
 
 import type { Shape } from '../../mesh/types'
-import { brepOf, isCurveShape } from '../../shape'
+import { brepOf, isWireLike } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
 import type { BrepHandle } from '../../brep/engine/types'
 
@@ -34,7 +34,7 @@ export interface WireView {
  */
 export function toProfileWireView(section: Shape): WireView {
   const handle = brepOf(section) as BrepHandle
-  if (isCurveShape(section)) return { wrapped: handle, borrowed: true }
+  if (isWireLike(section)) return { wrapped: handle, borrowed: true }
   const kernel = getBrepApi()
   const faces = kernel.getSubShapes(handle, 'face')
   if (faces.length === 0) return { wrapped: handle, borrowed: true }
@@ -59,7 +59,7 @@ export function toProfileWireView(section: Shape): WireView {
  */
 export function toProfileRingsView(section: Shape): WireView[] {
   const handle = brepOf(section) as BrepHandle
-  if (isCurveShape(section)) return [{ wrapped: handle, borrowed: true }]
+  if (isWireLike(section)) return [{ wrapped: handle, borrowed: true }]
   const kernel = getBrepApi()
   const faces = kernel.getSubShapes(handle, 'face')
   if (faces.length === 0) return [{ wrapped: handle, borrowed: true }]

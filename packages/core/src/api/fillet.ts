@@ -309,6 +309,8 @@ function adoptParentPartName(input: Shape, target: Shape): void {
  * const q = meshPart.fillet({ edges: [3], radius: 1 })
  */
 export const fillet = defineOp({
+  // 错误文案里的 op 名（`needsSolid` / 通用 OpError 都取它，缺省会显示 `<anon>`）。
+  name: 'fillet',
   meshEngines: ['brepkit'],
   mesh(input: Shape, params: Record<string, unknown>) {
     assertFilletParams(params, { allowOrdinals: true })
@@ -327,4 +329,6 @@ export const fillet = defineOp({
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
   paramDims: { radius: 'length' },
+  // 圆角在"边"上，面/线框没有这个语义：非实体入参在实现前报 E_OP_NEEDS_SOLID。
+  needsSolid: true,
 })

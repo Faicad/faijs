@@ -74,7 +74,7 @@ describe('cad.wireFromEdges — 边列表 → wire（E2，中立 op）', () => {
   it('直线+圆弧混合组装：3 边 → wire（isWire、长度 = 10+10+2π·5/4）', async () => {
     const s = await shapeOf(MIXED_CHAIN + `const part0 = cad.wireFromEdges([e1, e2, a])\n`, 'part0')
     // 1D 曲线形态（fromBrepCurve 收养）
-    expect((s as { kind?: string }).kind).toBe('curve')
+    expect((s as { kind?: string }).kind).toMatch(/^(wire|edge|curve)$/)
     // isWire：occt 原生类型判定（平台 op TS 直连）
     expect(isWire(s)).toBe(true)
     expect(lengthOf(s)).toBeCloseTo(10 + 10 + (2 * Math.PI * 5) / 4, 3)

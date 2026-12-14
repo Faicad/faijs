@@ -86,7 +86,7 @@ describe('sketchFaces placement (F4, occt)', () => {
 
   it("as:'wire' on XZ returns a 1D curve of positive length (outer loop)", async () => {
     const shape = await sketchFaces(GEOMS, CONSTRAINTS, { solver, plane: 'XZ', as: 'wire' })
-    expect((shape as { kind?: string }).kind).toBe('curve')
+    expect((shape as { kind?: string }).kind).toMatch(/^(wire|edge|curve)$/)
     const wire = brepOf(shape) as never
     expect(getBrepApi().getLength(wire)).toBeCloseTo(2 * (90 + 40), 0)
   })

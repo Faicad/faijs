@@ -149,7 +149,7 @@ describe('sketchOnPlane as:"wire" — 单条开放链契约（brepkit，weapp �
       as: 'wire',
     })
     // 多链整体按 curve 收养（compound of wires）
-    expect((shape as { kind?: string }).kind).toBe('curve')
+    expect((shape as { kind?: string }).kind).toMatch(/^(wire|edge|curve)$/)
     const h = wireHandle(shape)
     // 每条链恰好一条边（第一条链 1 边 + 第二条链 1 边）
     expect(edgesOf(h)).toHaveLength(2)

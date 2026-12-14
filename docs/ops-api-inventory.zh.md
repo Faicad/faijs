@@ -735,7 +735,7 @@ const f = cad.nonPlanarFace(curvedBoundaryWire)
 
 ### 3.27 `profile` ✅
 
-从 2D 轮廓构造平面（creator，无输入）。仅 BREP 可用。
+从 2D 轮廓构造平面（creator，无输入）。仅 BREP 可用。 **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`（多链为 `compound`）；两者都是 2D， **永不被消费**（R6）——同一个 `f` 可以喂给多次 `cad.extrude`。喂进体积型语句后按 R7 隐式隐藏（`hiddenSource: 'implicit'`），`--include-2d` 可与实体一并导出。
 
 ```js
 const f = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }] })
@@ -747,10 +747,10 @@ const fx = cad.profile({ contours: [loop], plane: 'XZ' })
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `contours` | `ProfileLoop[]|Blueprint|Blueprint[]` | ✅ | — | 有序 2D 轮廓（线段/圆弧；外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组） |
-| `as` | `'face'|'wire'` |  | ）构面；'wire' 逐链交 wire（单链 1D 曲线，多链 compound）。type:'face'|'wire' required:false | 产物形态：'face'（ |
+| `as` | `'face'|'wire'` |  | ）构面；'wire' 逐链交 wire（单链 1D 线框，多链 compound）。type:'face'|'wire' required:false | 产物形态：'face'（ |
 | `plane` | `string|object` |  | — | 目标平面：平面名字符串（'XY'（缺省）/ 'XZ' / 'YZ' / …）或 `{ origin, normal, xAxis }` 坐标系（与 `cad.sketchOnPlane` 同口径） |
 
-**同步**。Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 曲线（kind:'curve'，多链为 wire compound）。
+**同步**。Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 线框（运行期 kind 为 `wire` / `edge`，多链为 `compound`）。
 
 ### 3.28 `punchHole` ✅
 
@@ -828,7 +828,7 @@ const s = cad.sdf({ code: 'return sphere(10) - sphere(5, [10,0,0])', box: [[-20,
 
 ### 3.31 `sketchOnFace` ✅
 
-`cad.sketchOnFace`: place 2D contours on a **planar** face of a solid and construct a Shape. Engine-neutral (no `engines` declaration): works on the OCCT BREP engine, the brepkit BREP engine, and the brepkit mesh backend. **网格链**（`meshEngines: ['brepkit']`）：`on` 是网格实体 时，轮廓按面自己的**平面框**铺放（原点 = 面包围盒中心、法向 = 面法向），产物是一张 网格链面，可直接交给 `cad.extrude` 拉伸。该分支只接受平面面、只接受默认 `scaleMode`（`'bounds'`/`'native'` 相对 UV 域定义，网格链上没有 UV 域）、只接受 `as:'face'`、且只接受单个轮廓岛——每一条越界都以 `E_MESH_SOLID_UNSUPPORTED` 说明原因。
+`cad.sketchOnFace`: place 2D contours on a **planar** face of a solid and construct a Shape. Engine-neutral (no `engines` declaration): works on the OCCT BREP engine, the brepkit BREP engine, and the brepkit mesh backend. **网格链**（`meshEngines: ['brepkit']`）：`on` 是网格实体 时，轮廓按面自己的**平面框**铺放（原点 = 面包围盒中心、法向 = 面法向），产物是一张 网格链面，可直接交给 `cad.extrude` 拉伸。该分支只接受平面面、只接受默认 `scaleMode`（`'bounds'`/`'native'` 相对 UV 域定义，网格链上没有 UV 域）、只接受 `as:'face'`、且只接受单个轮廓岛——每一条越界都以 `E_MESH_SOLID_UNSUPPORTED` 说明原因。 **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费** （面是 2D 产物，R6）。产物同样永不被消费，喂进体积型语句后按 R7 隐式隐藏 （`hiddenSource: 'implicit'`）。
 
 ```js
 // loop = 一个闭合 2D 轮廓：{ segments: [{ kind: 'line', x1, y1, x2, y2 }, ...] }
@@ -847,7 +847,7 @@ const face = cad.sketchOnFace({ contours: [loop], on: cad.box(20, 20, 10), face:
 
 ### 3.32 `sketchOnPlane` ✅
 
-`cad.sketchOnPlane`: place 2D contours on a plane and construct a Shape.
+`cad.sketchOnPlane`: place 2D contours on a plane and construct a Shape. **产物与消费**：缺省产物是 `face`（多轮廓为 `compound`），`as:'wire'` 是 `wire`（多链为 `compound`）。产物是 2D，**永不被消费**（R6）——同一个截面可喂给多次 `cad.sweep` / `cad.extrude`；喂进体积型语句后按 R7 隐式隐藏。
 
 ```js
 // loop = 一个闭合 2D 轮廓：{ segments: [{ kind: 'line', x1, y1, x2, y2 }, ...] }
@@ -876,7 +876,7 @@ plane: { origin: [0, 0, 90], normal: [0, 1, 0], xAxis: [1, 0, 0] },
 
 ### 3.33 `sketchOnSurface` ✅
 
-`cad.sketchOnSurface`: place 2D contours on a face of a solid via UV-conform placement and construct a Shape. Curved/UV-conform variant of `cad.sketchOnFace` (which is now planar-only and engine-neutral). This op maps the contour into the face's `(u,v)` domain and snaps it to the surface, a step that needs the OCCT BREP platform, hence `engines: ['occt']`.
+`cad.sketchOnSurface`: place 2D contours on a face of a solid via UV-conform placement and construct a Shape. Curved/UV-conform variant of `cad.sketchOnFace` (which is now planar-only and engine-neutral). This op maps the contour into the face's `(u,v)` domain and snaps it to the surface, a step that needs the OCCT BREP platform, hence `engines: ['occt']`. **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费**。 UV 贴合产物是 2D，永不被消费（R6），喂进体积型语句后按 R7 隐式隐藏。
 
 ```js
 // loop = 一个闭合 2D 轮廓：{ segments: [{ kind: 'line', x1, y1, x2, y2 }, ...] }
@@ -1515,7 +1515,7 @@ drill(shape: Shape, options: DrillOptions): Shape
 
 ### 5.11 `extrude` ✅
 
-沿 normal 拉伸几何（面 → 棱柱）。 up-to 模式（`upTo`）与长度模式（`length`）二选一；长度模式委托生成投影 （brepjs extrude 为唯一引擎），up-to 模式走半空间组合。 **网格链**（`meshEngines: ['brepkit']`，方案 2026-10-01 §4 Phase 3）：输入是 `cad.sketchOnFace` 在网格实体识别面上铺出的网格链面时，本 op 沿同一份方向语义 拉伸出**一个新的网格零件**。网格链上不支持 `upTo` （需精度链求交裁切）——会以 `E_MESH_SOLID_UNSUPPORTED` 明确拒绝，不静默当定长拉伸。
+沿 normal 拉伸几何（面 → 棱柱）。 up-to 模式（`upTo`）与长度模式（`length`）二选一；长度模式委托生成投影 （brepjs extrude 为唯一引擎），up-to 模式走半空间组合。 **网格链**（`meshEngines: ['brepkit']`，方案 2026-10-01 §4 Phase 3）：输入是 `cad.sketchOnFace` 在网格实体识别面上铺出的网格链面时，本 op 沿同一份方向语义 拉伸出**一个新的网格零件**。网格链上不支持 `upTo` （需精度链求交裁切）——会以 `E_MESH_SOLID_UNSUPPORTED` 明确拒绝，不静默当定长拉伸。 **产物与消费**：产物是 `solid`。输入的 2D 草图 / 面**永不被消费**（R6）——`cad.extrude(f, 10)` 之后再 `cad.extrude(f, 6)` 合法；它们会以 `hiddenSource: 'implicit'` 被隐式隐藏（R7）， `--include-2d` 可一并导出。1D 输入（`wire` / `edge`）在预检阶段被拒 （`E_EXTRUDE_NEEDS_FACE`，文案带 `cad.faceFromWire(w)` 修法）。
 
 ```js
 const p = cad.extrude(part0, [0, 0, 10])
@@ -2000,7 +2000,7 @@ roof(wire: Shape, options?: RoofOptions): Shape
 
 ### 5.32 `sectionByPlane` ✅
 
-求实体与无限平面的精确截面（缺省 1D 交线；`as:'faces'` 给平面面可求面积）。
+求实体与无限平面的精确截面（缺省 1D 交线；`as:'faces'` 给平面面可求面积）。 **产物与消费**：缺省产物是 `compound`（内含 `edge` 交线，运行期 kind 由内核解析）， `as:'faces'` 是 `face`。实体输入**不被消费**——求截面不动实体（R6 产物位：产物全是非体积 就不消费输入），`p` 仍是可继续用的实体终端；要那张截面面留在画布上就写 `sec.keep()`。 `as:'faces'` 的面若随后喂给体积型语句，会按 R7 隐式隐藏。
 
 ```js
 const sec = cad.sectionByPlane(part0, { point: [0,0,5], normal: [0,0,1] })
@@ -2015,7 +2015,7 @@ const area = await cad.area(cad.sectionByPlane(part0, { point: [0,0,5], normal: 
 
 **异步**。Shape 1D 截面曲线；`as:'faces'` 时为平面面。
 
-> 中立 op：L1 sectionByPlane 两引擎同实现。缺省产物是 1D 曲线（kind:'curve'， 全部交线收拢为一个 compound）；`as:'faces'` 把同一批交线穿环成一张平面面 （外环 + 内环作孔），`cad.area(sec)` 即截面面积——不必再自己搭薄板做布尔。 缝面前先判共面，交线离开给定平面超过 1e-6 mm 抛 `E_SECTION_NOT_PLANAR`； 交线不闭合/缝面失败抛 `E_SECTION_FACE_FAILED`。平面不与体相交时显式报错。 A1: 当形状包围盒中心距原点超过 1000 mm 时，自动做坐标归一化（平移到 原点附近计算再平移回去），消除大坐标浮点误差导致的静默失败。
+> 中立 op：L1 sectionByPlane 两引擎同实现。缺省产物是 1D 交线（运行期 kind 由内核 解析为 `wire` / `edge`，全部交线收拢为一个 compound）；`as:'faces'` 把同一批交线穿环成一张平面面 （外环 + 内环作孔），`cad.area(sec)` 即截面面积——不必再自己搭薄板做布尔。 缝面前先判共面，交线离开给定平面超过 1e-6 mm 抛 `E_SECTION_NOT_PLANAR`； 交线不闭合/缝面失败抛 `E_SECTION_FACE_FAILED`。平面不与体相交时显式报错。 A1: 当形状包围盒中心距原点超过 1000 mm 时，自动做坐标归一化（平移到 原点附近计算再平移回去），消除大坐标浮点误差导致的静默失败。
 
 ### 5.33 `shell` ✅
 
@@ -3139,9 +3139,9 @@ const ow = cad.outerWire(face0)
 |---|---|---|---|---|
 | `face` | `Shape` | ✅ | — | 输入面 |
 
-**同步**。Shape 面的外环（kind:'curve'）。
+**同步**。Shape 面的外环（1D `wire`）。
 
-> 平台 op：仅 occt 引擎（原生 outerWire）。产物 kind='curve'（1D wire）。
+> 平台 op：仅 occt 引擎（原生 outerWire）。产物是 1D `wire`，**永不被消费**（2D 产物， R6）；喂进体积型语句后按 R7 隐式隐藏。
 
 ### 8.43 `pmiDatums` ✅
 

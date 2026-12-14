@@ -90,7 +90,7 @@ describe('S4 曲线草图族 — occt 正例（脚本级）', () => {
   it('A1. edge：两点构造直线边，长度 10，bbox x∈[0,10]', async () => {
     await useOcct()
     const s = await shapeOf('brep', `let part0 = cad.edge([0,0,0],[10,0,0])\n`, 'part0')
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     expect(curveLen(s)).toBeCloseTo(10, 6)
     const b = bboxOf(s)
     expect(b.xmin).toBeCloseTo(0, 6)
@@ -100,7 +100,7 @@ describe('S4 曲线草图族 — occt 正例（脚本级）', () => {
   it('A2. circleArc 0→90°：四分之一圆弧（角度收**度**，内部换算弧度），bbox x/y∈[0,r]', async () => {
     await useOcct()
     const s = await shapeOf('brep', `let part0 = cad.circleArc([0,0,0],[0,0,1],5,0,90)\n`, 'part0')
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     // 若角度被当作弧度，0→90rad 的弧长会是 ~450，而不是 πr/2 ≈ 7.854。
     expect(curveLen(s)).toBeCloseTo((Math.PI * 5) / 2, 4)
     const b = bboxOf(s)
@@ -114,14 +114,14 @@ describe('S4 曲线草图族 — occt 正例（脚本级）', () => {
   it('A3. circleArc 0→360°：整圆，周长 2πr（同上钉角度约定）', async () => {
     await useOcct()
     const s = await shapeOf('brep', `let part0 = cad.circleArc([0,0,0],[0,0,1],5,0,360)\n`, 'part0')
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     expect(curveLen(s)).toBeCloseTo(2 * Math.PI * 5, 3)
   })
 
   it('A4. ellipseEdge：整椭圆边，bbox [-10,10]×[-5,5]', async () => {
     await useOcct()
     const s = await shapeOf('brep', `let part0 = cad.ellipseEdge([0,0,0],[0,0,1],10,5)\n`, 'part0')
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     const b = bboxOf(s)
     expect(b.xmin).toBeCloseTo(-10, 4)
     expect(b.xmax).toBeCloseTo(10, 4)
@@ -132,7 +132,7 @@ describe('S4 曲线草图族 — occt 正例（脚本级）', () => {
   it('A5. ellipseArc 0→90°：椭圆弧（角度收度），bbox [0,10]×[0,5]', async () => {
     await useOcct()
     const s = await shapeOf('brep', `let part0 = cad.ellipseArc([0,0,0],[0,0,1],10,5,0,90)\n`, 'part0')
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     const b = bboxOf(s)
     expect(b.xmin).toBeCloseTo(0, 4)
     expect(b.xmax).toBeCloseTo(10, 4)
@@ -143,7 +143,7 @@ describe('S4 曲线草图族 — occt 正例（脚本级）', () => {
   it('A6. tangentArc：起点切向出发终于终点，两端点精确', async () => {
     await useOcct()
     const s = await shapeOf('brep', `let part0 = cad.tangentArc([0,0,0],[1,0,0],[5,5,0])\n`, 'part0')
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     const k = getOcctKernel()
     const h = brepOf(s) as never
     const first = k.curvePointAtParam(h, k.curveParameters(h).first) as { x: number; y: number; z: number }
@@ -158,7 +158,7 @@ describe('S4 曲线草图族 — occt 正例（脚本级）', () => {
   it('A7. approximatePoints：点集逼近曲线，bbox 覆盖点集跨度', async () => {
     await useOcct()
     const s = await shapeOf('brep', `let part0 = cad.approximatePoints([[0,0,0],[5,3,0],[10,0,0]])\n`, 'part0')
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     const b = bboxOf(s)
     expect(b.xmin).toBeCloseTo(0, 3)
     expect(b.xmax).toBeCloseTo(10, 3)
@@ -172,7 +172,7 @@ describe('S4 曲线草图族 — occt 正例（脚本级）', () => {
       `let part0 = cad.interpolateWithTangents([[0,0,0],[5,3,0],[10,0,0]],[1,0,0],[1,0,0])\n`,
       'part0',
     )
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     const k = getOcctKernel()
     const h = brepOf(s) as never
     const first = k.curvePointAtParam(h, k.curveParameters(h).first) as { x: number; y: number; z: number }
@@ -204,7 +204,7 @@ describe('S4 曲线草图族 — NURBS 精修（TS 直连，输入为 B 样条�
     const before = nurbsOf(bs)
     const len = curveLen(bs)
     const up = await curveDegreeElevate(bs, 2)
-    expect(kindOf(up)).toBe('curve')
+    expect(kindOf(up)).toMatch(/^(wire|edge|curve)$/)
     const after = nurbsOf(up)
     expect(after.degree).toBe(before.degree + 2)
     // 升阶理论上几何不变，但浮点误差累积 — 容差 1e-4（非 1e-6）。
@@ -217,7 +217,7 @@ describe('S4 曲线草图族 — NURBS 精修（TS 直连，输入为 B 样条�
     const len = curveLen(bs)
     const mid = (data.knots[0]! + data.knots[data.knots.length - 1]!) / 2
     const refined = await curveKnotInsert(bs, mid, 1)
-    expect(kindOf(refined)).toBe('curve')
+    expect(kindOf(refined)).toMatch(/^(wire|edge|curve)$/)
     // 插节点后 knot 序列长度依赖 occt 内部表示（去重/重数展开），
     // 断言精确 +1 太脆弱 — 改断几何不变（长度不变）+ degree 不变。
     expect(nurbsOf(refined).degree).toBe(data.degree)
@@ -230,7 +230,7 @@ describe('S4 曲线草图族 — NURBS 精修（TS 直连，输入为 B 样条�
     const seeded = await curveKnotInsert(bs, 0.5, 1)
     const len = curveLen(seeded)
     const lean = await curveKnotRemove(seeded, 0.5, 1e-3)
-    expect(kindOf(lean)).toBe('curve')
+    expect(kindOf(lean)).toMatch(/^(wire|edge|curve)$/)
     expect(Math.abs(curveLen(lean) - len)).toBeLessThanOrEqual(1e-3)
   })
 
@@ -270,7 +270,7 @@ describe('S4 曲线草图族 — TS 级直连（L1 覆盖门禁 + vertex 入参�
     const v1 = mkVertexShape(0, 0, 0)
     const v2 = mkVertexShape(10, 0, 0)
     const e = await edge(v1, v2)
-    expect(kindOf(e)).toBe('curve')
+    expect(kindOf(e)).toMatch(/^(wire|edge|curve)$/)
     expect(curveLen(e)).toBeCloseTo(10, 6)
   })
 

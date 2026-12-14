@@ -21,11 +21,17 @@ import type { ShapeModelingMethods } from './api/modeling-methods'
 import { getRuntimeState, registerFunctionBrep, nameOf, getCurrentStmt, adoptNativeHandle, type ShapeSlot } from './runtime-state'
 import { asStmtId } from './identity'
 import { runtimeLineage } from './topology/naming/lineage'
+import { kindOfHandle, type ShapeKind } from './shape-kind'
 
 // ── Shape 构造器 ──
 
-/** Discriminator for the concrete shape kinds. */
-export type ShapeKind = 'solid' | 'shape2d' | 'curve' | 'compound'
+/**
+ * 拓扑档位（OCCT `TopAbs_ShapeEnum` 对齐的八档）。
+ *
+ * 定义在 `shape-kind.ts`（唯一解析入口在那里），这里只做 re-export 以保持
+ * `import { ShapeKind } from '@faicad/faijs/shape'` 的旧路径有效。
+ */
+export type { ShapeKind }
 
 /**
  * A solid mesh shape produced by a constructor.
@@ -35,7 +41,7 @@ export type ShapeKind = 'solid' | 'shape2d' | 'curve' | 'compound'
  * `asm1.solve()` 同款语句形态；方法不序列化，`appearance` 字段随产物传递。
  * solid 产物另带几何方法面（attachModelingMethods，链式建模默认化方案 §4）：
  * `cad.box(...).fillet({...})` 等 8 个高频建模 verb（async op 委托、返回新
- * Shape）；curve 产物不带（首批 verb 全部面向实体）。
+ * Shape）；面 / 1D 产物不带（建模 verb 只属于实体）。
  */
 export interface SolidShape extends Shape, ShapeAppearanceMethods, ShapeMetaMethods, ShapePmiMethods, ShapeModelingMethods {
   kind: 'solid'
@@ -50,18 +56,43 @@ export interface CompoundShape {
 }
 
 /**
- * 1D 曲线 Shape（wire / helix / edge-loop 等无三角载荷的 1D 几何）。
+ * 面 Shape（profile / sketch / sectionByPlane(as:'faces') 等的产物）。
  *
- * `kind: 'curve'` 表达「无三角载荷」，与 `'solid'` 对称（见 `curve()` /
- * `fromBrepCurve()`）。执行链路照走 `solidToShape`（wire → 空 0/0 载荷，不抛），
- * 显示经 `wireframe`。
+ * `kind: 'face'` 是拓扑事实，不是"有没有三角载荷"：面有三角载荷、能显示，但它
+ * 不承载体积（{@link isVolumetric} 为 false）——所以它永不被实体 op 消费
+ * （R6），只在被体积型语句读取时隐式隐藏（R7）。
+ * 面**不挂**建模 verb：`face.fillet()` 这种无效组合从类型面上消失。
  */
-export interface CurveShape extends Shape, ShapeAppearanceMethods, ShapeMetaMethods, ShapePmiMethods {
-  kind: 'curve'
+export interface FaceShape extends Shape, ShapeAppearanceMethods, ShapeMetaMethods, ShapePmiMethods {
+  kind: 'face'
 }
 
+/** 1D 线框 Shape 的公共形态（wire / edge 共用外观与元数据方法）。 */
+export interface WireLikeShape extends Shape, ShapeAppearanceMethods, ShapeMetaMethods, ShapePmiMethods {
+  kind: 'wire' | 'edge'
+}
+
+/** A wire (an ordered chain of edges; open or closed). */
+export interface WireShape extends WireLikeShape {
+  kind: 'wire'
+}
+
+/** A single edge (line / arc / bspline segment). */
+export interface EdgeShape extends WireLikeShape {
+  kind: 'edge'
+}
+
+/**
+ * 1D 曲线 Shape（wire 或 edge）。
+ *
+ * 兼容别名：`'curve'` 这个 kind 值已退役（它不是拓扑类型——同时覆盖 wire 与
+ * edge），但类型名保留给既有 import。新代码请用 {@link WireShape} /
+ * {@link EdgeShape}，判定用 {@link isWireLike}。
+ */
+export type CurveShape = WireShape | EdgeShape
+
 /** A shape that the api layer exports as a finished result. */
-export type StdShape = SolidShape | CompoundShape | CurveShape
+export type StdShape = SolidShape | FaceShape | WireShape | EdgeShape | CompoundShape
 
 /**
  * 实体 Shape 构造器：mesh 产物必须经此创建。
@@ -76,18 +107,35 @@ export function solid(mesh: Shape): SolidShape {
 }
 
 /**
+ * 非实体产物的公共构造：外观 / meta / PMI 方法照挂，**不挂**建模 verb。
+ *
+ * 建模 verb（`fillet` / `chamfer` / `cut` …）只属于实体：它们的第一步都是
+ * "在这个实体上选边/选面"，面或线框上根本没有对应语义。类型面已按档位拆开
+ * （`FaceShape` / `WireShape` / `EdgeShape` 不 extends `ShapeModelingMethods`），
+ * 运行时也照同一口径挂载——这正是 `fromMeshFace` 不再走 `solid()` 的原因。
+ *
+ * @param mesh - the mesh payload to wrap.
+ * @param kind - the topological kind snapshot (canonical value comes from `getShapeKind`).
+ * @returns the created shape (appearance/meta/PMI methods attached, no modeling verbs).
+ */
+function baseShape<K extends ShapeKind>(mesh: Shape, kind: K): Shape & { kind: K } & ShapeAppearanceMethods & ShapeMetaMethods & ShapePmiMethods {
+  const s = { ...mesh, kind } as unknown as Shape & { kind: K }
+  getRuntimeState().created.add(s)
+  return attachPmiMethods(attachMetaMethods(attachAppearanceMethods(s))) as unknown as Shape & { kind: K } & ShapeAppearanceMethods & ShapeMetaMethods & ShapePmiMethods
+}
+
+/**
  * 1D 曲线 Shape 构造器（wire / helix / edge-loop 等 1D 产物）。
  *
- * 与 `solid` 对称：登记到 identity 表（供 `isShape` 识别），`kind` 设为 `'curve'`
- * 以表达「无三角载荷的 1D 几何」（执行链路照走 `solidToShape`，显示经 `wireframe`）。
+ * **兼容入口**：`'curve'` 这个 kind 已退役（它不是拓扑类型，同时覆盖 wire 与
+ * edge）。没有句柄时无法区分 wire / edge，字段快照只能写 `'wire'`；有句柄的
+ * 1D 产物一律走 {@link fromBrepCurve}，由内核回答真实的 `'wire'` / `'edge'`。
  *
- * @param mesh - the mesh payload (positions/indices) to wrap as a curve.
- * @returns the created curve shape.
+ * @param mesh - the mesh payload (positions/indices) to wrap as a 1D wire.
+ * @returns the created wire shape.
  */
-export function curve(mesh: Shape): CurveShape {
-  const s = { ...mesh, kind: 'curve' } as CurveShape
-  getRuntimeState().created.add(s)
-  return attachPmiMethods(attachMetaMethods(attachAppearanceMethods(s))) as CurveShape
+export function curve(mesh: Shape): WireShape {
+  return baseShape(mesh, 'wire') as WireShape
 }
 
 /**
@@ -101,19 +149,29 @@ export function curve(mesh: Shape): CurveShape {
  * })
  * ```
  *
+ * **字段快照由句柄解析**：`kind` 不再写死 `'solid'`——同一个出口既要服务实体，
+ * 也要服务面 / 线（`define-op` 的通用 BREP 产品包装就走的这里）。有内核时问一次
+ * `shapeType`（同步、便宜），无引擎或句柄异常时回落到 `'solid'`（保守体积型）。
+ * 建模 verb 只挂给承载体积的档位（面 / 线框上挂 `fillet()` 是无效组合）。
+ *
  * @param mesh - the mesh shape to register.
  * @param holder - the BREP holder providing the OCCT handle and optional face evolution.
- * @returns the created solid shape with the BREP handle attached.
+ * @returns the created shape with the BREP handle attached.
  */
 export function fromBrep(mesh: Shape, holder: BrepHolder): SolidShape {
-  const s = solid(mesh)
+  const kind = kindOfHandle(holder.solid) ?? 'solid'
+  const s = kind === 'solid' || kind === 'compsolid' || kind === 'compound'
+    ? solid(mesh)
+    : baseShape(mesh, kind)
   attachBrep(s, holder)
-  return s
+  return s as SolidShape
 }
 
 /**
- * 1D 曲线产物的 BREP 登记构造器：与 `fromBrep` 对称，但 `kind` 取 `'curve'`
- * （维持既有「有无三角载荷」语义——1D 几何无三角载荷，不得报 `'solid'`）。
+ * 1D 曲线产物的 BREP 登记构造器：与 `fromBrep` 对称。
+ *
+ * `kind` 由句柄解析：wire 写 `'wire'`、edge 写 `'edge'`（内核是唯一权威）。
+ * 解析不出来时按 `'wire'` 保守写入快照——1D 产物在脚本面上都是"线"。
  * 登记逻辑与 `fromBrep` 共用 `attachBrep`，保证两种形态走同一份身份/血缘/释放语义。
  *
  * @param mesh - the mesh payload (positions/indices) to wrap as a curve.
@@ -121,9 +179,29 @@ export function fromBrep(mesh: Shape, holder: BrepHolder): SolidShape {
  * @returns the created curve shape with the BREP handle attached.
  */
 export function fromBrepCurve(mesh: Shape, holder: BrepHolder): CurveShape {
-  const s = curve(mesh)
+  const kind = kindOfHandle(holder.solid) ?? 'wire'
+  const s = baseShape(mesh, kind === 'edge' ? 'edge' : 'wire')
   attachBrep(s, holder)
-  return s
+  return s as CurveShape
+}
+
+/**
+ * BREP **面**产物的构造器（`profile(as:'face')` / `sketchOnPlane` /
+ * `sketchOnFace` / `sketchOnSurface` / `sectionByPlane(as:'faces')` /
+ * `faceFromWire` / `surface` 等的出口）。
+ *
+ * 与 `fromBrep` 的差别只有类型面：返回 {@link FaceShape}（无建模 verb），
+ * 且字段快照固定写 `'face'`——句柄解析通常也是 `'face'`，两者一致；无引擎时
+ * 快照仍然正确（跨 worker / 存盘后靠它兜底）。
+ *
+ * @param mesh - the face's display mesh (its own tessellation).
+ * @param holder - the BREP holder providing the OCCT face handle.
+ * @returns the created face shape with the BREP handle attached.
+ */
+export function fromBrepFace(mesh: Shape, holder: BrepHolder): FaceShape {
+  const s = baseShape(mesh, 'face')
+  attachBrep(s, holder)
+  return s as FaceShape
 }
 
 /**
@@ -157,20 +235,19 @@ export interface MeshSolidHolder {
 }
 
 /**
- * 网格链**面**产物的构造器（方案 2026-10-01 §4 Phase 3）。与 `fromBrep` 的
- * 面产物对称：BREP 侧 `sketchOnFace` 返回 `fromBrep(solidToShape(kernel, face),
- * { solid: face })`，这里返回 `fromMeshFace(meshShape(face), { meshFace: face })`。
+ * 网格链**面**产物的构造器（方案 2026-10-01 §4 Phase 3）。与
+ * {@link fromBrepFace} 对称：BREP 侧面产物走 `fromBrepFace`，这里返回
+ * `fromMeshFace(meshShape(face), { meshFace: face })`。
  *
- * `kind` 沿用 `'solid'`（不是 `'shape2d'`）：与 BREP 侧的面 Shape 保持同一形态，
- * 好让 `extrude` 的 `isCurveShape` 预检在两条链上行为一致——面不是 1D 曲线，
- * 不该被面消费 op 当成曲线拒掉。
+ * 字段快照写 `'face'`，运行期 kind 由 ② 槽推断（`meshFace` ⇒ `face`）——两条链
+ * 对同一张面给出同一个答案，不再需要"面伪装成 solid 好让预检通过"的 hack。
  *
  * @param mesh - the face's display mesh (its own tessellation).
  * @param holder - the mesh-face holder providing the handle identity.
- * @returns the created shape carrying the mesh-face slot.
+ * @returns the created face shape carrying the mesh-face slot.
  */
-export function fromMeshFace(mesh: Shape, holder: MeshFaceHolder): SolidShape {
-  const s = solid(mesh)
+export function fromMeshFace(mesh: Shape, holder: MeshFaceHolder): FaceShape {
+  const s = baseShape(mesh, 'face')
   attachMeshFace(s, holder.meshFace)
   return s
 }
@@ -437,18 +514,36 @@ export function replaceCompoundMember(input: Shape | CompoundShape, partIndex: u
 }
 
 /**
- * 1D 曲线判定（1D 判别位，Phase 3）：`kind === 'curve'`。
+ * 1D 线框判定（1D 判别位）：`kind === 'wire' || kind === 'edge'`。
  *
  * 面消费 op（extrude / revolve / sweep 等）用它做**执行前**输入维度预检——
- * 1D 产物（wire / helix / sketch as:'wire'）喂给面 op 时必须是明确的预检失败，
- * 不得落进内核深层才报「操作失败」。与 SDK 的 WeakSet 严格 `isShape` 不同，
- * 本判定是结构判定（与 `isCompoundLike` 同族），对跨库产物零要求。
+ * 1D 产物（wire / edge / helix / sketch as:'wire'）喂给面 op 时必须是明确的
+ * 预检失败，不得落进内核深层才报「操作失败」。与 SDK 的 WeakSet 严格
+ * `isShape` 不同，本判定是结构判定（与 `isCompoundLike` 同族），对跨库产物零要求。
+ *
+ * 只读字段快照：预检发生在 op 执行前，此时产物可能还没挂句柄；`'curve'` 旧值
+ * 仍在（同一个 `'curve'` 覆盖 wire 与 edge，本来就是 1D 聚合）。
  *
  * @param v - the value to test.
- * @returns true when the value is a 1D curve shape.
+ * @returns true when the value is a 1D wire/edge shape.
+ */
+export function isWireLike(v: unknown): v is CurveShape {
+  if (!v || typeof v !== 'object') return false
+  const kind = (v as { kind?: string }).kind
+  return kind === 'wire' || kind === 'edge' || kind === 'curve'
+}
+
+/**
+ * 1D 曲线判定（兼容别名，等同 {@link isWireLike}）。
+ *
+ * `'curve'` 这个 kind 值已退役，但函数名留在公开面上：老代码 `isCurveShape(x)`
+ * 的语义（"这是不是 1D 几何"）没有变，只是判据扩到了 wire / edge 两档。
+ *
+ * @param v - the value to test.
+ * @returns true when the value is a 1D wire/edge shape.
  */
 export function isCurveShape(v: unknown): v is CurveShape {
-  return !!v && typeof v === 'object' && (v as { kind?: string }).kind === 'curve'
+  return isWireLike(v)
 }
 
 // ── 身份槽 ──

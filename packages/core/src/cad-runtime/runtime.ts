@@ -84,6 +84,7 @@ import { SCRIPT_UNIT_CONSTANTS, SCRIPT_ANGLE_CONVERSIONS } from '../units'
 export { computeContentKey } from './content-key'
 export { stableFingerprint } from './content-key'
 import { isCompoundLike, brepOf, getSlot, ensureSlot, hasMeshSolid, type CompoundShape } from '../shape'
+import { getShapeKind, isVolumetric } from '../shape-kind'
 import { getBrepApi } from '../brep/handle-bridge'
 import type { AssemblyBehavior, AssemblyDecl } from '../extra/ops/compound'
 import type { PartNaming } from '../topology/naming/types'
@@ -2024,6 +2025,18 @@ export class CadRuntime {
       const topoBudgetExceeded = (): boolean => topoBudgetMs > 0 && Date.now() - topoT0 > topoBudgetMs
       let dropped = false
       const buildFor = (partName: PartName): void => {
+        // R6/R7 的连带事实（2026-12-14）：非体积终端（草图面 / 线框 / 边）在 R6 之后
+        // **不再是"被消费掉的中间量"，而是活着的终端**，于是会走到这里来建拓扑。
+        // 拓扑 = 面/边选择器清单，只对承载体积的零件有意义；对一根 wire 调
+        // `getSubShapes(·,'face')` 在能力缺失的引擎上直接抛（smlib 实测），而面片的
+        // "选择器"也没有任何东西可选。所以在这里按体积性挡一次。
+        //
+        // 判据用 `getShapeKind`（单一入口）：brepkit 把 wire 一律报 COMPOUND，
+        // 用"句柄里数得出几个实体"会二次实现判据；compound 档放行（装配/多零件导入
+        // 的成员本来就由 `buildCompoundBrepTopology` 处理）。
+        const v0 = de.getCtxVar(String(partName))
+        const kind0 = v0 && typeof v0 === 'object' ? getShapeKind(v0) : undefined
+        if (kind0 !== undefined && kind0 !== 'compound' && !isVolumetric(v0)) return
         // 2026-10-23 内容指纹缓存（真机 postLastFrame=135.6s 归因后的首刀优化）：
         // statementCache 的 outputContentKey 是对该变量**显示 mesh 几何**的哈希
         // （computeContentKey(positions,indices)，上文 hash 段已算）。几何不变 →
@@ -2250,6 +2263,9 @@ export class CadRuntime {
       // P25 §3.7.4：修改类裸调用原地写回的 producer 精确化（行号 → 写回变量名）
       ...(de.getInplaceWrites().size > 0 ? { inplaceWrites: de.getInplaceWrites() } : {}),
       explicitTerminals: meta.terminalShapes,
+      // R6/R7：体积判定与 ConsumeTracker 共用同一个函数（DirectExecutor.volumetricOf），
+      // 避免"同一份静态信息两个答案"（F3）。
+      volumetricOf: (n) => de.volumetricOf(n),
     })
     // 显式 return 优先（与 collectResult 同）：非显式分支按值判定补 compound kind。
     if (!meta.terminalShapes || meta.terminalShapes.length === 0) {

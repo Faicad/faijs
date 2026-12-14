@@ -125,7 +125,7 @@ describe('cad.profile multi-island semantics (H15)', () => {
     const result = await run([sq(0, 0, 10)], null, 'wire')
     const s = result.outputs.get(asPartName('part0')) as Shape
     // 1D 曲线形态（fromBrepCurve 收养）
-    expect((s as { kind?: string }).kind).toBe('curve')
+    expect((s as { kind?: string }).kind).toMatch(/^(wire|edge|curve)$/)
     const h = handleOf(result, 'part0')
     // 单链 → wire（不是 compound）
     expect(getOcctKernel().getShapeType(h)).toBe('wire')
@@ -136,7 +136,7 @@ describe('cad.profile multi-island semantics (H15)', () => {
     const result = await run([sq(0, 0, 10), sq(20, 0, 40)], null, 'wire')
     const s = result.outputs.get(asPartName('part0')) as Shape
     // 1D 曲线形态（compound of wires 整体按 curve 收养）
-    expect((s as { kind?: string }).kind).toBe('curve')
+    expect((s as { kind?: string }).kind).toMatch(/^(wire|edge|curve)$/)
     const h = handleOf(result, 'part0')
     // 多链 → compound（与单链 wire 经 getShapeType 可区分）
     expect(getOcctKernel().getShapeType(h)).toBe('compound')

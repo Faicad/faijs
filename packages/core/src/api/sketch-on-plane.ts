@@ -15,7 +15,7 @@ import type { Shape } from '../mesh/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { getBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'
-import { fromBrep, fromBrepCurve } from '../shape'
+import { fromBrep, fromBrepCurve, fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { Blueprint } from '../geometry2d/blueprint'
@@ -135,7 +135,7 @@ export function buildShapeFromBlueprints(
 
   if (faces.length === 1) {
     const f = faces[0]!
-    return fromBrep(solidToShape(kernel, f), { solid: f, planeNormal })
+    return fromBrepFace(solidToShape(kernel, f), { solid: f, planeNormal })
   }
   const compound = kernel.makeCompound(faces)
   return fromBrep(solidToShape(kernel, compound), { solid: compound, planeNormal })
@@ -161,6 +161,10 @@ export function buildSketchOnPlaneWith(kernel: BrepEngineApi, params: SketchOnPl
 
 /**
  * `cad.sketchOnPlane`: place 2D contours on a plane and construct a Shape.
+ *
+ * **产物与消费**：缺省产物是 `face`（多轮廓为 `compound`），`as:'wire'` 是 `wire`（多链为
+ * `compound`）。产物是 2D，**永不被消费**（R6）——同一个截面可喂给多次 `cad.sweep` /
+ * `cad.extrude`；喂进体积型语句后按 R7 隐式隐藏。
  * @group 创建
  * @inputs 0
  * @async false

@@ -412,6 +412,60 @@ describe('cliRun: execute and export', () => {
     expect(result.error ?? '').toContain('include2D requires a STEP output')
   }, 60000)
 
+  it('--include-2d 单独出现：取回被实体吸收的隐式隐藏草图（§6 决策 1）', async () => {
+    // R7 之后未消费的草图是 **hidden** 的：不加开关时它连"2D 终端"都算不上，
+    // 所以 `--include-2d` 必须自己顺手放行 hidden，否则这个开关什么也拿不到。
+    const tmpFile = resolve(TMP_DIR, 'consume-r7.sketch.fai.js')
+    writeFileSync(
+      tmpFile,
+      [
+        "const f = cad.beginSketch('XY').rect(60, 40).build()",
+        'const plate = cad.extrude(f, 10)',
+      ].join('\n'),
+    )
+    const withoutFlag = await cliRun(tmpFile, resolve(TMP_DIR, 'consume-r7-off.step'), {
+      mode: 'brep',
+      libs: CAD_LIBS,
+    })
+    expect(withoutFlag.ok, withoutFlag.error ?? '').toBe(true)
+    // 诊断行必须自证"草图去哪了"，否则只表现为少了一个文件
+    expect(withoutFlag.infos.join('\n')).toContain('Hidden 1 intermediate 2D terminal(s)')
+
+    const withFlag = await cliRun(tmpFile, resolve(TMP_DIR, 'consume-r7-on.step'), {
+      mode: 'brep',
+      libs: CAD_LIBS,
+      include2D: true,
+    })
+    expect(withFlag.ok, withFlag.error ?? '').toBe(true)
+    const content = readFileSync(resolve(TMP_DIR, 'consume-r7-on.step'), 'utf-8')
+    // 实体 + 草图面同时落进同一个 STEP：既不是只有实体，也不是只有 2D
+    expect(content).toContain('MANIFOLD_SOLID_BREP')
+    expect(content).toContain('ADVANCED_FACE')
+    expect(content).not.toContain('Hidden 1 intermediate 2D terminal(s)')
+  }, 120000)
+
+  it('--include-hidden 单独出现：只放行隐藏，不额外带出 2D 终端', async () => {
+    // 两个开关语义**不对称**（2026-12-14 裁决）：--include-hidden 是诊断用，
+    // 它不改变"2D 落不进零件"这条判据。
+    const tmpFile = resolve(TMP_DIR, 'consume-2d-hidden.fai.js')
+    writeFileSync(
+      tmpFile,
+      [
+        "const f = cad.beginSketch('XY').rect(60, 40).build()",
+        'const plate = cad.extrude(f, 10)',
+        "const e = cad.edge([0, 0, 0], [10, 0, 0])",
+      ].join('\n'),
+    )
+    const outPath = resolve(TMP_DIR, 'consume-2d-hidden.step')
+    const result = await cliRun(tmpFile, outPath, { mode: 'brep', libs: CAD_LIBS, includeHidden: true })
+    expect(result.ok, result.error ?? '').toBe(true)
+    const content = readFileSync(outPath, 'utf-8')
+    expect(content).toContain('MANIFOLD_SOLID_BREP')
+    // 面/边都没有因为"隐藏被放行"而顺手写进 STEP
+    expect(content).not.toContain('GEOMETRIC_CURVE_SET')
+    expect(result.infos.join('\n')).toContain('Skipped 2 2D terminal(s)')
+  }, 120000)
+
   it('text-engrave.fai.js → single terminal STL output', async () => {
     // box → part0；translate 保名复用 part0；text(part0) 是 creator → 新名 part1
     // DAG leaf: part0 被 text 消耗 → 非终端；part1 是唯一终端

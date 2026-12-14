@@ -99,7 +99,7 @@ describe('S4 曲面面族 — occt 正例（脚本级）', () => {
   it('A2. outerWire：面 → 外环（kind=curve，bbox 与面一致）', async () => {
     await useOcct()
     const s = await shapeOf('brep', `${SQUARE_PROFILE}let part1 = cad.outerWire(part0)\n`, 'part1')
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     const b = bboxOf(s)
     expect(b.xmin).toBeCloseTo(0, 4)
     expect(b.xmax).toBeCloseTo(10, 4)
@@ -218,7 +218,7 @@ describe('S4 曲面面族 — TS 级直连（L1 覆盖门禁）', () => {
     const result = await runtime.execute(SQUARE_PROFILE)
     const face = result.outputs.get(asPartName('part0')) as Shape
     const w = await outerWire(face)
-    expect(kindOf(w)).toBe('curve')
+    expect(kindOf(w)).toMatch(/^(wire|edge|curve)$/)
     const b = bboxOf(w)
     expect(b.xmax - b.xmin).toBeCloseTo(10, 4)
   })

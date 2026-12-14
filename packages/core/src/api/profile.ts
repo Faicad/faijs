@@ -20,7 +20,7 @@ import type { Shape } from '../mesh/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { getBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'
-import { fromBrep, fromBrepCurve } from '../shape'
+import { fromBrep, fromBrepCurve, fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { Blueprint } from '../geometry2d/blueprint'
@@ -385,7 +385,7 @@ export function buildProfileShape(params: ProfileParams): Shape {
     const f = faces[0]!
     // 【缺省方向改造】登记构面平面的法向提示，使后续 extrude 缺省方向与轮廓绕向
     // 无关（正向/反向都稳定）；XY 缺省即 +Z。
-    return fromBrep(solidToShape(kernel, f), { solid: f, planeNormal })
+    return fromBrepFace(solidToShape(kernel, f), { solid: f, planeNormal })
   }
   const compound = kernel.makeCompound(faces as never)
   return fromBrep(solidToShape(kernel, compound), { solid: compound, planeNormal })
@@ -457,14 +457,18 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): Re
 
 /**
  * 从 2D 轮廓构造平面（creator，无输入）。仅 BREP 可用。
+ *
+ * **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`（多链为 `compound`）；两者都是 2D，
+ * **永不被消费**（R6）——同一个 `f` 可以喂给多次 `cad.extrude`。喂进体积型语句后按 R7
+ * 隐式隐藏（`hiddenSource: 'implicit'`），`--include-2d` 可与实体一并导出。
  * @group 创建
  * @inputs 0
  * @async false
  * @qual ok
  * @name profile
- * @returns Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 曲线（kind:'curve'，多链为 wire compound）。
+ * @returns Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 线框（运行期 kind 为 `wire` / `edge`，多链为 `compound`）。
  * @param params.contours - 有序 2D 轮廓（线段/圆弧；外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。type:ProfileLoop[]|Blueprint|Blueprint[] required:true
- * @param params.as - 产物形态：'face'（默认）构面；'wire' 逐链交 wire（单链 1D 曲线，多链 compound）。type:'face'|'wire' required:false
+ * @param params.as - 产物形态：'face'（默认）构面；'wire' 逐链交 wire（单链 1D 线框，多链 compound）。type:'face'|'wire' required:false
  * @param params.plane - 目标平面：平面名字符串（'XY'（缺省）/ 'XZ' / 'YZ' / …）或 `{ origin, normal, xAxis }` 坐标系（与 `cad.sketchOnPlane` 同口径）。type:string|object required:false
  * @example
  * const f = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }] })

@@ -82,7 +82,7 @@ describe('wire — 1D 造线（中立 dual op）', () => {
   it('brep 模式：可达，产出 kind="curve"（无三角载荷）', async () => {
     await useOcct()
     const s = await shapeOf('brep', WIRE_CODE, 'part0')
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     // 1D 载荷为空（wire 实测 0/0，不抛错）
     expect(s.indices.length).toBe(0)
   })
@@ -91,8 +91,8 @@ describe('wire — 1D 造线（中立 dual op）', () => {
     await useOcct()
     const brepShape = await shapeOf('brep', WIRE_CODE, 'part0')
     const meshShape = await shapeOf('mesh', WIRE_CODE, 'part0')
-    expect(kindOf(brepShape)).toBe('curve')
-    expect(kindOf(meshShape)).toBe('curve')
+    expect(kindOf(brepShape)).toMatch(/^(wire|edge|curve)$/)
+    expect(kindOf(meshShape)).toMatch(/^(wire|edge|curve)$/)
     // mesh 路径载荷必须是真实点（闭合 4 点 + 首点回环 = 5 点 × 3 = 15），
     // 防回归：wireMesh 曾按元组索引 {x,y,z} 取点 → 载荷全 NaN。
     expect(meshShape.positions.length).toBe(15)
@@ -151,7 +151,7 @@ describe('helix — 螺旋线（中立 op：手性是 L1 形参，平台差异�
   it('occt 引擎：可达，产出 kind="curve"', async () => {
     await useOcct()
     const s = await shapeOf('brep', HELIX_CODE, 'part0')
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
   })
 
   it('几何语义钉死（Phase 0 makeHelixWire 探针留档）：radius/pitch/turns → bbox', async () => {
@@ -215,7 +215,7 @@ describe('helix — 螺旋线（中立 op：手性是 L1 形参，平台差异�
     __resetEngineRegistriesForTests()
     await registerBrepkitBrepEngine()
     const s = await shapeOf('brep', HELIX_CODE, 'part0')
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     // r=5 / pitch=2 / turns=3 → 直径 10、高 6（brepkit 的 getBoundingBox 对 wire
     // 走 16 点采样，故径向给 1.0 容差、轴向给 1e-2）。
     const bb = getBrepApi().getBoundingBox(brepOf(s) as never)
@@ -257,6 +257,6 @@ describe('sketch as:"wire" — 2D 轮廓直接交出 1D 形态', () => {
       '{ kind: "line", x1: 10, y1: 10, x2: 0, y2: 10 }, ' +
       '{ kind: "line", x1: 0, y1: 10, x2: 0, y2: 0 } ] }], as: "wire" })\n'
     const s = await shapeOf('brep', code, 'part0')
-    expect(kindOf(s)).toBe('curve')
+    expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
   })
 })

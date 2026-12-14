@@ -28,6 +28,7 @@ import { computeLiveShapes, type KeepRegistration } from './live-shapes'
 import type { ExecKeepRecord } from './direct-executor'
 import type { ProjectLoader } from './ports'
 import { asPartName, type PartName } from '../identity'
+import { volumetricOfValue } from '../shape-kind'
 import { ParseError } from '../lang/parse-error'
 
 // ── 导出类型 ──
@@ -276,6 +277,8 @@ export class ModuleRegistry {
       },
       shapeVarNames,
       ...(ipw && ipw.size > 0 ? { inplaceWrites: ipw } : {}),
+      // R6/R7：与 Runtime 同一份体积判定（值 → 体积性只有一处实现）。
+      volumetricOf: (n) => volumetricOfValue(result.getCtxVar(n)),
     })
     const liveShapes = new Set<string>(terminals.map((t) => String(t.id)))
     return { values, fns, liveShapes }

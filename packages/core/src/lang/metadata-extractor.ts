@@ -99,16 +99,27 @@ export interface BlockEntry {
 }
 
 /**
- * 脚本级 keep 声明（独立语句 `a.keep()` / `a.keepHidden()`）。
+ * 脚本级保留/隐藏声明（独立语句 `a.keep()` / `a.keepHidden()` / `a.hide()`）。
  *
- * 语义：该变量**永不**被任何语句消费（与声明位置无关——写在消费语句之后同样生效）。
+ * 两个正交位（2026-12-14 拆分，见 `docs/plans/2026-12-14-consume-rule-2d-hidden.md`）：
+ * - `kept`：该变量**永不**被任何语句消费（与声明位置无关——写在消费语句之后同样
+ *   生效）。只有 `keep` / `keepHidden` 置真。
+ * - `hidden`：该变量不在默认画布/导出里出现。`hide()` 只动这一位，**不豁免消费**。
+ *
+ * 合并成一个消息是对的：用户说的是"这个对象怎么处理"，而不是"给引擎两个开关"
+ * （"多个消息合并成一个"原则）。但我们不把两者**互推**：`hidden` 推不出 `kept`。
+ *
  * 与库函数体的 `exec.keep` 是两条不同通道（后者按"当前执行语句"行号登记）。
  */
 export interface KeepDeclaration {
   /** 被声明的变量名。 */
   target: string
-  /** true = 保留但隐藏（`a.keepHidden()`）。 */
+  /** true = 豁免消费（`a.keep()` / `a.keepHidden()`）；`a.hide()` 为 false。 */
+  kept: boolean
+  /** true = 保留但隐藏（`a.keepHidden()` / `a.hide()`）。 */
   hidden: boolean
+  /** 声明原语（诊断消息用）。 */
+  verb: 'keep' | 'keepHidden' | 'hide'
   /** 声明所在源码行（诊断/高亮用；不参与判定）。 */
   line: number
 }
@@ -1657,25 +1668,27 @@ function parseReturnStatement(
  * 旧版这里做的是**提取**（`{ keep: [...] }` / `{ keepHidden: true }` → 行级 keep 表），
  * 但那条通道半残：`cad.subtract(a, b, { keep: ['a'] })` 的尾随对象会被 op 当成第 3 个
  * 形状（`E_BREP_UNSUPPORTED`），而 `cad.assembly({ …, keep: [...] })` 的键 op 根本不读。
- * 现在是**报错**：任何实参末尾的纯对象里出现 `keep` / `keepHidden` 键即视为写错位置，
- * 引导到独立语句 `a.keep()`。
+ * 现在是**报错**：任何实参末尾的纯对象里出现 `keep` / `keepHidden` / `hide` 键即视为
+ * 写错位置，引导到独立语句 `a.keep()` / `a.hide()`。
  *
  * 只认键名、不认 op——语言层不需要维护"哪些 op 有 options 对象"这张表。
  *
  * @param positional - 位置实参（已解析为 HostArg）。
  * @param line - 语句行号（报错定位）。
- * @throws ParseError `E_STATEMENT` —— 含 `keep` / `keepHidden` 键时。
+ * @throws ParseError `E_STATEMENT` —— 含 `keep` / `keepHidden` / `hide` 键时。
  */
 function rejectInlineKeep(positional: HostArg[], line: number): void {
   const last = positional[positional.length - 1]
   if (!isPlainDataObject(last)) return
   const hasKeep = Object.prototype.hasOwnProperty.call(last, 'keep')
   const hasKeepHidden = Object.prototype.hasOwnProperty.call(last, 'keepHidden')
-  if (!hasKeep && !hasKeepHidden) return
-  const key = hasKeep ? 'keep' : 'keepHidden'
+  const hasHide = Object.prototype.hasOwnProperty.call(last, 'hide')
+  if (!hasKeep && !hasKeepHidden && !hasHide) return
+  const key = hasKeep ? 'keep' : hasKeepHidden ? 'keepHidden' : 'hide'
+  const statement = key === 'hide' ? 'a.hide()' : key === 'keep' ? 'a.keep()' : 'a.keepHidden()'
   throw new ParseError(
     `"${key}" is not an op option: declare it as its own statement ` +
-      `(${hasKeep ? 'a.keep()' : 'a.keepHidden()'}) instead of passing it in the argument object`,
+      `(${statement}) instead of passing it in the argument object`,
     line,
     'E_STATEMENT',
   )
@@ -2569,27 +2582,27 @@ function classifyExpression(
   // 该语句不产生 StatementSummary（无输出、无参数、不进 callees），只登记声明。
   const keepCall = matchKeepCall(expr)
   if (keepCall) {
-    const { target: objName, hidden, argCount } = keepCall
-    const prop = hidden ? 'keepHidden' : 'keep'
+    const { target: objName, verb, kept, hidden, argCount } = keepCall
     if (vctx.symbols.nsBindings.has(objName) || objName === vctx.symbols.defaultNsName) {
       throw new ParseError(
-        `${objName}.${prop}(...) is not supported: write \`<var>.${prop}()\` — ` +
-          'keep declares that a script variable survives, it does not take arguments',
+        `${objName}.${verb}(...) is not supported: write \`<var>.${verb}()\` — ` +
+          'it declares how a script variable is kept/shown, it does not take arguments',
         line,
         'E_STATEMENT',
       )
     }
     if (!vctx.symbols.declared.has(objName) && !vctx.looseVars) {
-      throw new ParseError(`unknown variable "${objName}" in .${prop}() call`, line, 'E_REFERENCE')
+      throw new ParseError(`unknown variable "${objName}" in .${verb}() call`, line, 'E_REFERENCE')
     }
     if (argCount > 0) {
       throw new ParseError(
-        `${prop}() takes no arguments — it declares that "${objName}" is never consumed`,
+        `${verb}() takes no arguments — it declares that "${objName}" ` +
+          (verb === 'hide' ? 'is hidden from the default canvas' : 'is never consumed'),
         line,
         'E_STATEMENT',
       )
     }
-    vctx.symbols.keep.push({ target: objName, hidden, line })
+    vctx.symbols.keep.push({ target: objName, kept, hidden, verb, line })
     return
   }
 

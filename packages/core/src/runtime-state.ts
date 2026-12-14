@@ -978,8 +978,12 @@ export function setName(shape: object, name: PartName): void {
 
 /**
  * 登记回调类型。由 DirectExecutor 在装配时注入（保持 runtime-state 零依赖）。
+ *
+ * 声明拆成两个正交位（2026-12-14）：`kept` = 豁免消费，`hidden` = 默认不显示。
+ * 库函数体只能声明 `keep`（kept && !hidden）与 `keepHidden`（kept && hidden）；
+ * `kept:false + hidden:true` 是脚本级 `a.hide()` 的形态（不豁免消费）。
  */
-export type KeepSink = (stmtId: string, names: PartName[], hidden: boolean) => void
+export type KeepSink = (stmtId: string, names: PartName[], decl: { kept: boolean; hidden: boolean }) => void
 
 let keepSink: KeepSink | undefined
 
@@ -1013,7 +1017,7 @@ export function setKeepSink(sink: KeepSink | undefined): void {
  * @param shapes - the shapes whose corresponding variables should be kept.
  */
 export function keep(...shapes: unknown[]): void {
-  registerKeep(shapes, false)
+  registerKeep(shapes, { kept: true, hidden: false })
 }
 
 /**
@@ -1022,10 +1026,10 @@ export function keep(...shapes: unknown[]): void {
  * @param shapes - the shapes whose corresponding variables should be kept hidden.
  */
 export function keepHidden(...shapes: unknown[]): void {
-  registerKeep(shapes, true)
+  registerKeep(shapes, { kept: true, hidden: true })
 }
 
-function registerKeep(shapes: unknown[], hidden: boolean): void {
+function registerKeep(shapes: unknown[], decl: { kept: boolean; hidden: boolean }): void {
   const stmt = getRuntimeState().currentStmt
   if (!stmt || !keepSink) return
   const names: PartName[] = []
@@ -1035,7 +1039,7 @@ function registerKeep(shapes: unknown[], hidden: boolean): void {
     if (n !== undefined) names.push(n)
   }
   if (names.length === 0) return
-  keepSink(String(stmt.id), names, hidden)
+  keepSink(String(stmt.id), names, decl)
 }
 
 // ── 文件单位登记（unit-system §10.6：load op 的 detectedUnit 回传）──

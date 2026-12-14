@@ -202,8 +202,16 @@ let part6 = makeGear({ count: 8, pitch: 5 })
 
 | 通道 | 写法 | 谁写 | 作用域 |
 |---|---|---|---|
-| **脚本语句** | 独占一行写 `part0.keep()` / `part0.keepHidden()` | 脚本作者 | **全局**——语义是「该变量永不被消费」，与行序无关；且覆盖库内默认 |
+| **脚本语句** | 独占一行写 `part0.keep()` / `part0.keepHidden()` / `part0.hide()` | 脚本作者 | **全局**——`keep` / `keepHidden` 的语义是「该变量永不被消费」，`hide` 是「藏起来但不冻结」，都与行序无关；且覆盖库内默认 |
 | **函数体** | 库实现内部调用 `keep(...)` / `keepHidden(...)` | 库作者 | **当前执行语句**——声明登记在正在执行的那个 op 所在的语句行上 |
+
+脚本级三个动词、两个独立位（`kept` × `hidden`）：
+
+| 语句 | `kept` | `hidden` | 语义 |
+|---|---|---|---|
+| `a.keep()` | `true` | `false` | 永不被消费，保持可见 |
+| `a.keepHidden()` | `true` | `true` | 永不被消费，不上画布（`--include-hidden` 仍可导出） |
+| `a.hide()` | `false` | `true` | **只**改可见性——消费语义照旧（`hide` 不是 `keepHidden`） |
 
 ```js
 let part3 = cad.drill(part0, { diameter: 8 })
@@ -217,15 +225,16 @@ export function group(params) {
 }
 ```
 
-**参数对象里出现 `keep` / `keepHidden` 键一律报错**，不再静默生效——`cad.drill(a, { diameter: 8, keep: ['a'] })` 在提取期即抛 `E_STATEMENT`，报错信息直接指向 `<var>.keep()`。该约束覆盖每个 op 的尾随选项槽**以及** `cad.assembly({ …, keep: [a] })`：装配成员由库内 `keep(...members)` 保留，脚本既不必要也不允许写 `keep` 键。
+**参数对象里出现 `keep` / `keepHidden` / `hide` 键一律报错**，不再静默生效——`cad.drill(a, { diameter: 8, keep: ['a'] })` 在提取期即抛 `E_STATEMENT`，报错信息直接指向 `<var>.keep()`。该约束覆盖每个 op 的尾随选项槽**以及** `cad.assembly({ …, keep: [a] })`：装配成员由库内 `keep(...members)` 保留，脚本既不必要也不允许写 `keep` 键。
 
-### 6.1 `consumes()` 判定链（R1 → R2 → R3 → R5，短路）
+### 6.1 `consumes()` 判定链（R1 → R2 → R3 → R6 → R5，短路）
 
 | 规则 | 条件 | 结果 |
 |---|---|---|
-| **R1** | 变量 ∈ 本行的函数体登记，**或**被任意脚本级 `keep` / `keepHidden` 语句点名 | **不消费** |
+| **R1** | 变量 ∈ 本行的函数体登记，**或**被任意脚本级 `keep` / `keepHidden` 语句点名（`hide` 登记的是 `kept: false`，因此不命中） | **不消费** |
 | **R2** | 语句无赋值（`hasAssignment === false`） | **不消费**任何东西——裸调用，只读与自赋值一视同仁（P25 规则 1） |
 | **R3** | 语句有赋值且所有输出都是非几何 | **不消费**任何输入 |
+| **R6** | 变量本身**非体积**（`face` / `shell` / `wire` / `edge` / `vertex`，或成员不含体积的 `compound`），**或**该行产物全部已知且都非体积 | **不消费**——草图 / 面 / 线框永远不会「用完」 |
 | **R5** | 默认 | **消费**（positional 槽内任意位置的变量引用——含 `ExprIR` 成员链——或 args 中的变量引用） |
 
 补充规则：嵌套调用内的引用是只读查询，不消费；成员调用的 `receiver` 与函数式首参同位——赋值产出几何值时被消费（`let part1 = part0.hole({ … })`），裸调用（R2）或返回纯数据（`let m = part0.getMeta()`，R3）不消费；位置字面量与非末位对象实参不消费任何东西（只有变量引用和表达式标识符算消费）。
@@ -234,7 +243,53 @@ R3 是**零签名知识**的客观默认：返回非几何的函数不可能把�
 
 **原地写回登记（规则 2）。** 修改类裸调用（`cad.fai_drill(part0, …)`）在运行时守卫下（返回值与目标当前值都是几何）把几何结果写回第一个 shape 位置实参（成员调用写回 receiver）。执行行被登记（`inplaceWrites`，行号 → 目标名），把该变量的**最后写者**移到裸调用行：裸调用*之前*的旧消费不能取消新值的终端资格，*之后*的真实消费仍然有效。
 
-`hidden` 合并两条通道的口径是**脚本语句 > 函数体登记**，同一通道内**后声明胜出**：`computeLiveShapes` 先按语句顺序铺函数体登记，再按源码顺序覆盖脚本级声明。同名变量写两次（`a.keep()` … `a.keepHidden()`）最终为隐藏——终端的可见性因此永远只有一个确定的主人。
+`hidden` 合并两条通道的口径是**脚本语句 > 函数体登记**，同一通道内**后声明胜出**：`computeLiveShapes` 先按语句顺序铺函数体登记，再按源码顺序覆盖脚本级声明。「后声明胜出」对**两个位**都成立：`a.keepHidden()` … `a.keep()` 最终可见，`a.hide()` … `a.keep()` 最终可见，而 `a.keep()` … `a.hide()` 会撤销保护（变量重新被消费）。同名变量写两次，终端的可见性永远由最后一条声明独占。
+
+`hidden` 还有**两个来源**，在终端上由 `hiddenSource` 区分：
+
+| `hiddenSource` | 由谁产生 | 是否写回 `.fai.js` |
+|---|---|---|
+| `'declared'` | `a.keepHidden()` / `a.hide()` | 不适用——语句本来就在文本里 |
+| `'implicit'` | **R7**（见 §6.7）：被体积型语句吸收的非体积中间几何 | **永不**——只存在于本次运行的输出里，不改写脚本文本 |
+
+### 6.7 非体积产物（R6）与隐式隐藏（R7）
+
+判据是 `Shape` 的拓扑档位，只有一个入口（`getShapeKind`，`@faicad/faijs/shape-kind`），不是各处「句柄里数得出几个 solid」的探针。
+
+```ts
+type ShapeKind = 'vertex' | 'edge' | 'wire' | 'face' | 'shell' | 'solid' | 'compsolid' | 'compound'
+```
+
+解析顺序（先命中先用，`WeakMap` 缓存——形状不可变）：① BREP 句柄（`kernel.shapeType`，同步、权威）→ ② 网格槽（`meshFace` ⇒ `face`，`meshSolid` ⇒ `solid`）→ ③ 构造时写入的字段快照。两张派生表：
+
+| 派生 | 规则 | 用在 |
+|---|---|---|
+| 体积性 `isVolumetric(s)` | `solid` / `compsolid` ⇒ 是；`face` / `shell` / `wire` / `edge` / `vertex` ⇒ 否；`compound` ⇒ 成员全部承载体积（**空组 ⇒ 否**） | R6 消费判定、R7 隐式隐藏、CLI 的 2D 过滤 |
+| 渲染通道 `displayChannel(s)` | `wire` / `edge` / `vertex` ⇒ `wireframe`；其余 ⇒ `mesh` | 预览 |
+
+**R6——非体积产物永不被消费。** `cad.extrude(f, 10)` 之后再写 `cad.extrude(f, 6)` 不再报 `already consumed`：草图是可以复用的输入；`sectionByPlane(body, …)` 也不再吞掉 `body`。体积型消费（R5）不变——`cad.union(a, b)` 照样消费两个实体。
+
+**R7——隐式隐藏。** 体积型语句读取某个非体积变量时，该变量（连同它整条非体积派生链，**双向**：祖先与后代）标记为 `hidden: true, hiddenSource: 'implicit'`。它仍然可被后续语句读取——隐藏是显示事实，不是生命周期事实。
+
+```js
+const f = cad.beginSketch('XY').rect(60, 40).build()
+const w = cad.outerWire(f)          // non-volumetric derived from non-volumetric
+const face = cad.faceFromWire(w)
+const plate = cad.extrude(face, 10) // absorbs `face` → face, w and f all end up implicitly hidden
+```
+
+显式声明会在该变量处**截断**扩散（按声明处理，且不再穿过它继续）：在上面第二行之前写 `f.keep()`，则 `f` 可见、`w` / `face` 仍隐藏。判不出来的值（`volumetricOf → undefined`）一律不动——不靠猜隐藏实体。
+
+### 6.8 导出开关不对称
+
+`--include-2d` 与 `--include-hidden` **不是**同一个开关：
+
+| 开关 | 取回显式隐藏的终端 | 取回 2D 终端 | 说明 |
+|---|---|---|---|
+| `--include-hidden` | 是 | **否** | 诊断用：不改变「2D 落不进零件」这条判据 |
+| `--include-2d` | 是（隐含） | 是 | R7 之后未消费的草图本来就是 hidden，只放行 2D 而不放行 hidden 等于什么都没放行。仅 STEP——STL 无法表达 2D 几何 |
+
+CLI 还会打印草图为何消失（`Hidden N intermediate 2D terminal(s) absorbed by a solid: …`），而不是静默少写一个文件。
 
 ### 6.2 终端计算
 
@@ -249,11 +304,12 @@ keep 语句在提取期校验，违反项经 `CheckResult.errors` 上报，`stag
 
 | 写法 | 结果 |
 |---|---|
-| `part0.keep()` / `part0.keepHidden()` | 通过——为 `part0` 登记声明 |
+| `part0.keep()` / `part0.keepHidden()` / `part0.hide()` | 通过——为 `part0` 登记声明 |
 | `part0.keep(x)`（任何实参） | `E_STATEMENT`：「keep() takes no arguments」 |
 | `cad.keep(part0)` / `ns.keep(part0)`（命名空间 callee） | `E_STATEMENT`：应声明在变量上，不要走命名空间 |
 | `part0.keep()` 而 `part0` 未声明 | `E_REFERENCE` —— 默认 `strict` 安全策略下，扫描器会先以 `E_SECURITY` / `SEC_FREE_IDENT` 拒绝未知标识符 |
-| 任意参数对象里的 `{ …, keep: […] }` / `{ …, keepHidden: true }` | 提取期 `E_STATEMENT`（见 §6） |
+| 任意参数对象里的 `{ …, keep: […] }` / `{ …, keepHidden: true }` / `{ …, hide: true }` | 提取期 `E_STATEMENT`（见 §6） |
+| `cad.extrude(f, 10).keep()`（链式） | `E_STATEMENT`——声明只能写在变量上、独立成句 |
 
 ### 6.4 终端与执行产物
 
@@ -262,6 +318,8 @@ keep 语句在提取期校验，违反项经 `CheckResult.errors` 上报，`stag
 ### 6.5 一句话口径（2026-11-14 补）
 
 **几何算子的输入一律消费**——`cad.union(a, b)` 之后 `a`/`b` 都已 `consumed`，对同一变量再写一句算子会报 `was already consumed`。**要留下来就显式写 `<var>.keep()`（可见）或 `<var>.keepHidden()`（隐藏）**，不要靠"我后面还要用它"这种意图去推断（R5 只看引用，不看意图）。
+
+唯一的例外来自形状的维度而不是作者的意图：**非体积输入（草图 / 面 / 线框 / 边）永不被消费**（R6）——两张 `cad.extrude(f, 10)`、`cad.sectionByPlane(body, …)`、`cad.outerWire(f)`、`cad.sketchOnFace({ on: base, … })` 都不会吃掉输入。`hide()` **不**制造这种例外：它只改可见性，实体该怎么消费还怎么消费。
 
 ### 6.6 终端生命周期与量测时序
 
@@ -419,7 +477,7 @@ keep(...shapes): void        // keep and render
 keepHidden(...shapes): void  // keep but do not render on canvas
 ```
 
-这两个属于**库**通道：登记在正在执行的语句上。脚本永远不调用它们——脚本写独立语句 `part0.keep()` / `part0.keepHidden()`（§6），那是语言层识别的编译期声明、执行期的 no-op。
+这两个属于**库**通道：登记在正在执行的语句上。脚本永远不调用它们——脚本写独立语句 `part0.keep()` / `part0.keepHidden()`（§6），那是语言层识别的编译期声明、执行期的 no-op。库级**没有** `hide()`：隐藏是作者对画布的显示决定，不该由库替调用方做主。库级**没有** `hide()`：隐藏是作者对画布的显示决定，不该由库替调用方做主。
 
 **两条禁令**：库**不得**访问引擎内部可变状态（无 `currentStmt`／`script`／`outputCache`／`brepChain`）；库**不得**查询或修改 DAG（无 `dependentsOf`／`touch`，禁止原地改写已发布的 Shape）。这些能力由引擎侧承担：`changed` 由引擎比对推导，装配变换的下游失效由引擎 `computeDownstream` 完成。
 
@@ -488,7 +546,7 @@ compat op（原 brepjs 投影的第一方 `brep-operations` 重实现）经共�
 4. **`brep_mock` 豁免**（D11-3）：mock 是测试替身，故意放行引擎身份判定，好让编排链路（naming、`Result` 边界、多输出）可测；真实引擎的身份校验由 parity / engine-switch 测试覆盖。
 5. 脚本面可以同样声明地暴露平台 op——不支持的引擎在语句边界失败（`ExecutionResult.failedAt`，Q11）。
 
-**脚本面新增（2026-09-24，`engines` 声明）**：1D 曲线族（`wire`、`helix`、`sketch` 的 `as:'wire'`）与扫掠/放样族（`sweep`、`loft`、`complexExtrude`、`twistExtrude`、`roof`）已按上述规则进入 cad 面——`sweep`/`loft`/`helix`/`thicken`/`roof` 声明 `engines: ['occt']`；`wire` / `splitByPlane`（具名 `positive`/`negative` 产物）/ `sectionByPlane`（1D 截面曲线）/ `shell` / `draft` / `filletVariable` 是中立（无 `engines`，经 `getBrepApi()` 的纯 L1 实现）。1D 产物（`wire`、`helix`、截面曲线）带 `kind:'curve'`，经 `wireframe` 渲染。参数契约见 `docs/ops-api-inventory.md`。
+**脚本面新增（2026-09-24，`engines` 声明）**：1D 曲线族（`wire`、`helix`、`sketch` 的 `as:'wire'`）与扫掠/放样族（`sweep`、`loft`、`complexExtrude`、`twistExtrude`、`roof`）已按上述规则进入 cad 面——`sweep`/`loft`/`helix`/`thicken`/`roof` 声明 `engines: ['occt']`；`wire` / `splitByPlane`（具名 `positive`/`negative` 产物）/ `sectionByPlane`（1D 截面曲线）/ `shell` / `draft` / `filletVariable` 是中立（无 `engines`，经 `getBrepApi()` 的纯 L1 实现）。1D 产物（`wire`、`helix`、截面曲线）的运行期 `kind` 由内核回答为 `'wire'` / `'edge'`（§6.7 的单一入口），经 `wireframe` 渲染。参数契约见 `docs/ops-api-inventory.md`。
 
 ### 7.12 查询平台限定
 
@@ -618,7 +676,7 @@ export interface HostPorts {
 | 类别 | 手写平台 op |
 |---|---|
 | 创建类 | `box` `sphere` `cylinder` `cone` `wedge` `screw` `sdf` `sketch`（缺省出面；`as:'wire'` 出 1D 曲线） |
-| 1D 曲线 | `wire`（折线/闭合/平滑） `helix`（平台 `engines:['occt']`）——都是 `kind:'curve'` |
+| 1D 曲线 | `wire`（折线/闭合/平滑） `helix`（平台 `engines:['occt']`）——运行期 `kind` 解析为 `'wire'` / `'edge'`（§6.7） |
 | 变换类 | `translate` `rotate_euler` `scale` `scale3d` `place` |
 | 扫掠／放样 | `sweep` `loft`（平台 `engines:['occt']`）。`sweep(profile, spine, opts)` 是一次调用入口：先读脊柱事实（边类型、G0 折角、断裂、闭合），据此选 `single` / `miter` / `segments` / `closed`，把截面落到路径上，再对产物做判据（体积恒等式、端面法向、包围盒覆盖）。扫不出正确几何的脊柱在**扫之前**就用 `E_SPINE_*` 拒绝。`sweepRaw` 保留原始内核控制面，只判体积恒等式 |
 | 特征类 | `extrude` `revolve` `knurl` `chamfer` `fillet` `filletVariable` `shell` `draft` `thicken`（平台 `engines:['occt']`） |
@@ -642,7 +700,7 @@ export interface HostPorts {
 
 ### 10.2 消费语义（声明驱动）
 
-消费不由 op 类别硬编码决定，而是**声明驱动**：默认消费（R5），保留由库函数体的 `keep()` / `keepHidden()` 声明，或被脚本级 `<var>.keep()` / `<var>.keepHidden()` 语句覆盖。**不存在参数位形态**——选项对象里的 `{ keep: […] }` 是 `E_STATEMENT`（§6）。
+消费不由 op 类别硬编码决定，而是**声明驱动**：默认消费（R5），非体积输入永不消费（**R6**，§6.7），保留由库函数体的 `keep()` / `keepHidden()` 声明，或被脚本级 `<var>.keep()` / `<var>.keepHidden()` / `<var>.hide()` 语句覆盖。**不存在参数位形态**——选项对象里的 `{ keep: […] }` 是 `E_STATEMENT`（§6）。
 
 | 库函数 | 声明 | 效果 |
 |---|---|---|
@@ -678,6 +736,7 @@ export const myOp = defineOp({
 
 - 至少声明一个实现；**mesh 为默认路径**（mesh-only／brep-only 均合法）。
 - 几何输入自动收集（`args.filter(isShape)`）；多产物函数用 `outputs: string[]` 声明（如 `split` 的 `{ front, back }`）。
+- `needsSolid: true` 断言「首个几何输入必须承载体积」：`face` / `wire` / `edge` 输入会在**实现体执行之前**被拒，报 `E_OP_NEEDS_SOLID` 并附修法（`cad.fillet(face, …)` → 「先把轮廓变成实体，例如 cad.extrude(profile, height)」）。这是输入维度断言，不是产物分层声明，目前由 `fillet`、`chamfer` 声明；合法接受 2D 输入的 op（`extrude`、`sweep`、`sectionByPlane`、`sketchOnFace`）不得声明它。
 - 包装器按 mode 自动分派（内部走 `dispatchPath`，见 §8.1）；失败抛 `BrepUnsupportedError`／`MeshUnsupportedError`，由引擎转 `ExecutionResult.failedAt`。op 未点名当前引擎时 auto 降级 mesh、brep 模式报错。
 
 #### 量纲声明纪律（`paramDims` / `spec`）

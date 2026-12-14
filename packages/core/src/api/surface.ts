@@ -18,7 +18,7 @@ import type { Shape } from '../mesh/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
-import { fromBrep } from '../shape'
+import { fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
@@ -59,7 +59,7 @@ function surfaceBrep(opts: SurfaceOptions): Shape {
     rows,
     cols,
   ) as unknown as BrepHandle
-  return fromBrep(solidToShape(kernel, handle), { solid: handle }) as Shape
+  return fromBrepFace(solidToShape(kernel, handle), { solid: handle }) as Shape
 }
 
 /**

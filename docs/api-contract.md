@@ -202,8 +202,16 @@ A retention declaration has exactly **two channels**, and neither of them is an 
 
 | Channel | Written as | Who writes it | Scope |
 |---|---|---|---|
-| **Script statement** | `part0.keep()` / `part0.keepHidden()` on its own line | the script author | **Global** — it means "this variable is never consumed", independent of line order; it also wins over a library default |
+| **Script statement** | `part0.keep()` / `part0.keepHidden()` / `part0.hide()` on its own line | the script author | **Global** — it means "this variable is never consumed" (`keep`, `keepHidden`) or "hide it but do not freeze it" (`hide`), independent of line order; it also wins over a library default |
 | **Function body** | `keep(...)` / `keepHidden(...)` inside a library implementation | the library author | The **executed statement** — the declaration lands on the line whose op is running |
+
+Three script-level verbs, two independent bits (`kept` × `hidden`):
+
+| Statement | `kept` | `hidden` | Meaning |
+|---|---|---|---|
+| `a.keep()` | `true` | `false` | Never consumed, stays visible |
+| `a.keepHidden()` | `true` | `true` | Never consumed, kept off the canvas (still exportable with `--include-hidden`) |
+| `a.hide()` | `false` | `true` | **Only** changes visibility — consumption still applies (`hide` is not `keepHidden`) |
 
 ```js
 let part3 = cad.drill(part0, { diameter: 8 })
@@ -217,15 +225,16 @@ export function group(params) {
 }
 ```
 
-**A `keep` / `keepHidden` key inside an argument object is rejected**, not silently honoured — `cad.drill(a, { diameter: 8, keep: ['a'] })` raises `E_STATEMENT` at extraction time with a message pointing at `<var>.keep()`. This covers the trailing options slot of every op **and** `cad.assembly({ …, keep: [a] })`: assembly members are retained by the library's own `keep(...members)`, so a script neither needs nor may write a `keep` key there.
+**A `keep` / `keepHidden` / `hide` key inside an argument object is rejected**, not silently honoured — `cad.drill(a, { diameter: 8, keep: ['a'] })` raises `E_STATEMENT` at extraction time with a message pointing at `<var>.keep()`. This covers the trailing options slot of every op **and** `cad.assembly({ …, keep: [a] })`: assembly members are retained by the library's own `keep(...members)`, so a script neither needs nor may write a `keep` key there.
 
-### 6.1 The `consumes()` decision chain (R1 → R2 → R3 → R5, short-circuiting)
+### 6.1 The `consumes()` decision chain (R1 → R2 → R3 → R6 → R5, short-circuiting)
 
 | Rule | Condition | Result |
 |---|---|---|
-| **R1** | Variable ∈ the function-body registration for this line, **or** named by any script-level `keep` / `keepHidden` statement | **Not consumed** |
+| **R1** | Variable ∈ the function-body registration for this line, **or** named by any script-level `keep` / `keepHidden` statement (`hide` registers `kept: false` and therefore never matches) | **Not consumed** |
 | **R2** | The statement has no assignment (`hasAssignment === false`) | **Consumes** nothing — a bare call, read-only or self-assigning alike, never consumes (P25 rule 1) |
 | **R3** | The statement assigns and every output is non-geometric | **Consumes** no input at all |
+| **R6** | The variable itself is **non-volumetric** (`face` / `shell` / `wire` / `edge` / `vertex`, or a `compound` without volumetric members), **or** every output of the statement is known and non-volumetric | **Not consumed** — a sketch/face/wire is never "used up" |
 | **R5** | Default | **Consumed** (a variable reference anywhere in the positional slot — including `ExprIR` member chains — or in args) |
 
 Additional rules: a reference inside a nested call is a read-only query and does not consume; a member call's `receiver` sits in the functional first-parameter position — it is consumed when the statement's assignment produces geometry (`let part1 = part0.hole({ … })`), while a bare call (R2) or a pure-data return (`let m = part0.getMeta()`, R3) consumes nothing; a positional literal or a non-trailing object argument consumes nothing (only variable references and expression identifiers count as consumption).
@@ -234,7 +243,53 @@ R3 is an objective default that requires **zero signature knowledge**: a functio
 
 **In-place writeback registration (rule 2).** A modification-class bare call (`cad.fai_drill(part0, …)`) writes its geometry result back into the first shape-position argument (a member call into its receiver) under a runtime guard (both the return value and the target's current value are geometry). The executed line is recorded (`inplaceWrites`, line → target name) and moves that variable's **last writer** to the bare-call line: a consumption *before* the bare call (of the old value) cannot cancel the new value's terminal status, while a consumption *after* it still does.
 
-`hidden` merges the two channels with **script statement > function-body registration**, and within one channel the **last declaration wins**: `computeLiveShapes` first lays down the function-body registrations (line by line, in statement order), then overlays every script-level declaration in source order. A variable named twice (`a.keep()` … `a.keepHidden()`) ends up hidden; the visibility of a terminal therefore always has one deterministic owner.
+`hidden` merges the two channels with **script statement > function-body registration**, and within one channel the **last declaration wins**: `computeLiveShapes` first lays down the function-body registrations (line by line, in statement order), then overlays every script-level declaration in source order. "Last wins" covers **both** bits: `a.keepHidden()` … `a.keep()` ends visible, `a.hide()` … `a.keep()` ends visible, `a.keep()` … `a.hide()` revokes the protection (the variable is consumed again). A variable named twice therefore always ends with the declaration of its last statement — one deterministic owner.
+
+`hidden` also has **two sources**, reported as `hiddenSource` on the terminal:
+
+| `hiddenSource` | Produced by | Written back to `.fai.js`? |
+|---|---|---|
+| `'declared'` | `a.keepHidden()` / `a.hide()` | n/a — the statement is already in the text |
+| `'implicit'` | **R7** (see §6.7) — a non-volumetric intermediate absorbed by a volumetric statement | **Never** — it exists only in this run's output; the script text is not rewritten |
+
+### 6.7 Non-volumetric products (R6) and implicit hiding (R7)
+
+The discriminator is `Shape`'s topological kind, owned by one entry point (`getShapeKind`, `@faicad/faijs/shape-kind`), not by "does the handle contain a solid" probes scattered across call sites.
+
+```ts
+type ShapeKind = 'vertex' | 'edge' | 'wire' | 'face' | 'shell' | 'solid' | 'compsolid' | 'compound'
+```
+
+Resolution order (first hit wins, cached in a `WeakMap` — shapes are immutable): ① the BREP handle (`kernel.shapeType`, synchronous, authoritative) → ② the mesh slot (`meshFace` ⇒ `face`, `meshSolid` ⇒ `solid`) → ③ the field snapshot written at construction. Two derived tables:
+
+| Derivation | Rule | Consumers |
+|---|---|---|
+| Volumetric `isVolumetric(s)` | `solid` / `compsolid` ⇒ true; `face` / `shell` / `wire` / `edge` / `vertex` ⇒ false; `compound` ⇒ all members volumetric (**empty group ⇒ false**) | R6 consume decision, R7 implicit hiding, CLI 2D filter |
+| Display channel `displayChannel(s)` | `wire` / `edge` / `vertex` ⇒ `wireframe`; everything else ⇒ `mesh` | preview |
+
+**R6 — a non-volumetric product is never consumed.** `cad.extrude(f, 10)` followed by `cad.extrude(f, 6)` no longer reports `already consumed`: a sketch is an input you can reuse, and `sectionByPlane(body, …)` no longer eats `body`. Volumetric consumption (R5) is unchanged — `cad.union(a, b)` still consumes both solids.
+
+**R7 — implicit hiding.** When a volumetric statement reads a non-volumetric variable, that variable (and its non-volumetric derivation chain, in both directions: ancestors **and** descendants) is marked `hidden: true, hiddenSource: 'implicit'`. It stays readable by later statements — hiding is a display fact, not a lifetime fact.
+
+```js
+const f = cad.beginSketch('XY').rect(60, 40).build()
+const w = cad.outerWire(f)          // non-volumetric derived from non-volumetric
+const face = cad.faceFromWire(w)
+const plate = cad.extrude(face, 10) // absorbs `face` → face, w and f all end up implicitly hidden
+```
+
+An explicit statement **truncates** the propagation at that variable (it is handled by its declaration and the walk does not continue through it): prefixing `f.keep()` above leaves `f` visible while `w` / `face` stay hidden. Undecidable values (`volumetricOf → undefined`) are never touched — a solid is never hidden by guesswork.
+
+### 6.8 Export switches are asymmetric
+
+`--include-2d` and `--include-hidden` are **not** the same switch:
+
+| Switch | Restores declared-hidden terminals | Restores 2D terminals | Notes |
+|---|---|---|---|
+| `--include-hidden` | yes | **no** | Diagnostics only: it does not change "2D cannot land in a part" |
+| `--include-2d` | yes (implied) | yes | Since R7 an unconsumed sketch *is* hidden, so releasing 2D without releasing hidden would release nothing. STEP only — STL cannot express 2D geometry |
+
+The CLI also prints why a sketch disappeared (`Hidden N intermediate 2D terminal(s) absorbed by a solid: …`) instead of silently writing one file less.
 
 ### 6.2 Terminal computation
 
@@ -249,11 +304,12 @@ A keep statement is validated at extraction time, and violations surface through
 
 | Written form | Outcome |
 |---|---|
-| `part0.keep()` / `part0.keepHidden()` | Accepted — registers a declaration for `part0` |
+| `part0.keep()` / `part0.keepHidden()` / `part0.hide()` | Accepted — registers a declaration for `part0` |
 | `part0.keep(x)` (any argument) | `E_STATEMENT`: "keep() takes no arguments" |
 | `cad.keep(part0)` / `ns.keep(part0)` (namespace callee) | `E_STATEMENT`: declare on the variable, not through the namespace |
 | `part0.keep()` where `part0` is undeclared | `E_REFERENCE` — under the default `strict` security policy the scanner rejects the unknown identifier first with `E_SECURITY` / `SEC_FREE_IDENT` |
-| `{ …, keep: […] }` / `{ …, keepHidden: true }` in any argument object | `E_STATEMENT` at extraction (see §6) |
+| `{ …, keep: […] }` / `{ …, keepHidden: true }` / `{ …, hide: true }` in any argument object | `E_STATEMENT` at extraction (see §6) |
+| `cad.extrude(f, 10).keep()` (chained) | `E_STATEMENT` — declarations live on variables, on their own line |
 
 ### 6.4 Terminals and execution products
 
@@ -262,6 +318,8 @@ A keep statement is validated at extraction time, and violations surface through
 ### 6.5 One-line rule (added 2026-11-14)
 
 **Geometry-operator inputs are always consumed** — after `cad.union(a, b)`, both `a` and `b` are consumed; feeding either variable to another operator reports `was already consumed`. **To retain one, write `<var>.keep()` (visible) or `<var>.keepHidden()` (hidden) explicitly** — do not rely on "I will need it later" intent (R5 reads references, not intent).
+
+The one exception is the shape's dimensionality, not the author's intent: **non-volumetric inputs (sketches, faces, wires, edges) are never consumed** (R6) — `cad.extrude(f, 10)` twice, `cad.sectionByPlane(body, …)`, `cad.outerWire(f)` and `cad.sketchOnFace({ on: base, … })` all leave their input alive. `hide()` does **not** create such an exception: it only changes visibility and the entity is consumed exactly as before.
 
 ### 6.6 Terminal lifecycle and measurement timing
 
@@ -422,7 +480,7 @@ keep(...shapes): void        // keep and render
 keepHidden(...shapes): void  // keep but do not render on canvas
 ```
 
-These two belong to the **library** channel: they register against the statement that is executing. A script never calls them — it writes the independent statement `part0.keep()` / `part0.keepHidden()` (§6), which is a compile-time declaration recognised by the language layer and a no-op at run time.
+These two belong to the **library** channel: they register against the statement that is executing. A script never calls them — it writes the independent statement `part0.keep()` / `part0.keepHidden()` (§6), which is a compile-time declaration recognised by the language layer and a no-op at run time. There is deliberately **no library-level `hide()`**: hiding is an author-facing display decision, not something a library should impose on its caller's canvas.
 
 **Two prohibitions**: a library **must not** access engine-internal mutable state (no `currentStmt` / `script` / `outputCache` / `brepChain`); a library **must not** query or modify the DAG (no `dependentsOf` / `touch`, and no in-place mutation of an already published Shape). Those capabilities belong to the engine: `changed` is derived by engine comparison, and downstream invalidation after assembly transforms is done by the engine's `computeDownstream`.
 
@@ -620,8 +678,8 @@ Everything except `events` is optional — a Node test environment can supply on
 
 | Category | Handwritten platform ops |
 |---|---|
-| Creation | `box` `sphere` `cylinder` `cone` `wedge` `screw` `sdf` `sketch` (face or, with `as:'wire'`, a 1D curve) |
-| 1D curves | `wire` (polyline/closed/smooth) `helix` (platform `engines:['occt']`) — both `kind:'curve'` |
+| Creation | `box` `sphere` `cylinder` `cone` `wedge` `screw` `sdf` `sketch` (face, or a 1D wire with `as:'wire'`) |
+| 1D curves | `wire` (polyline/closed/smooth) `helix` (platform `engines:['occt']`) — both resolve to `kind:'wire'` / `'edge'` via §6.7 |
 | Transform | `translate` `rotate_euler` `scale` `scale3d` `place` |
 | Sweep / loft | `sweep` `loft` (platform `engines:['occt']`). `sweep(profile, spine, opts)` is the one-call entry: it reads the spine's facts (edge kinds, G0 corners, gaps, closure) first, picks `single` / `miter` / `segments` / `closed` from them, places the section on the path, and then verifies the result (volume identity, cap normals, bbox coverage). Spines that cannot be swept correctly are rejected *before* sweeping (`E_SPINE_*`). `sweepRaw` keeps the raw kernel control surface and only verifies the volume identity |
 | Feature | `extrude` `revolve` `knurl` `chamfer` `fillet` `filletVariable` `shell` `draft` `thicken` (platform `engines:['occt']`) |
@@ -645,7 +703,7 @@ Beyond the handwritten set, `cad` also carries the **generated first-party BREP 
 
 ### 10.2 Consumption semantics (declaration-driven)
 
-Consumption is not hard-coded per op category; it is **declaration-driven**: consume by default (R5), retention declared by a library function body's `keep()` / `keepHidden()`, and overridden by a script-level `<var>.keep()` / `<var>.keepHidden()` statement. There is **no call-site argument form** — `{ keep: […] }` in an options object is `E_STATEMENT` (§6).
+Consumption is not hard-coded per op category; it is **declaration-driven**: consume by default (R5), non-volumetric inputs never consumed (**R6**, §6.7), retention declared by a library function body's `keep()` / `keepHidden()`, and overridden by a script-level `<var>.keep()` / `<var>.keepHidden()` / `<var>.hide()` statement. There is **no call-site argument form** — `{ keep: […] }` in an options object is `E_STATEMENT` (§6).
 
 | Library function | Declaration | Effect |
 |---|---|---|
@@ -681,6 +739,7 @@ export const myOp = defineOp({
 
 - At least one implementation; **mesh is the default path** (mesh-only / brep-only both legal).
 - Geometry inputs are collected automatically (`args.filter(isShape)`); multi-product functions declare `outputs: string[]` (e.g. `split` → `{ front, back }`).
+- `needsSolid: true` asserts "the first geometry input must carry volume": a `face` / `wire` / `edge` input is rejected **before** the implementation runs with `E_OP_NEEDS_SOLID` and a fix hint (`cad.fillet(face, …)` → "turn the profile into a solid first, e.g. cad.extrude(profile, height)"). This is an input-dimension assertion, not a product-layering declaration; it is declared by `fillet` and `chamfer`. Ops that legitimately accept 2D inputs (`extrude`, `sweep`, `sectionByPlane`, `sketchOnFace`) must not declare it.
 - The wrapper dispatches by mode (internally `dispatchPath`, §8.1); failures raise `BrepUnsupportedError` / `MeshUnsupportedError`, converted to `ExecutionResult.failedAt`. An op that does not name the current engine degrades to mesh in auto mode and raises in brep mode.
 
 #### Dimension declaration discipline (`paramDims` / `spec`)

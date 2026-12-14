@@ -1,101 +1,189 @@
-# op intent index (what I want to do → which op)
+# faijs modelling cheat sheet (what I want to do → which op)
 
 English | [中文](op-index.zh.md)
 
-> Find the intent here first, then open `ops-api-inventory.md` for full signatures, parameters and error codes. This index solves exactly one problem: **not knowing the capability exists** — the 190 KB inventory is sorted by op name, good for lookup, bad for discovery.
+> The goal of this page: **read it and you can write a `.fai.js` that runs**. The first half is the common-sense conventions for authoring scripts, the second half maps intents to ops. Full signatures, parameters and error codes for a single op live in `ops-api-inventory.md` (sorted by op name, 190 KB — open it only when you need an obscure parameter).
+>
+> Defaults and obvious usage are not repeated here; everything written here is the shape you get by writing it the obvious way. Those shapes are expected to run as written — when one does not, follow §10 instead of working around it in the script.
 
-## 1 Primitives
+## 1 Read this before writing a script
 
-| I want to… | op |
+- **One op per line, a variable is a part.** A script is a flat statement sequence (`let p = cad.xxx(...)`); wrapping it in `export default` is legal but unnecessary. `for` / `while` / `switch` / `try` are rejected (`if` is allowed); repeat with a pattern op, or write more lines.
+- **Units are mm, +Z is up, every angle is in degrees.** Bare numbers are read as mm and as degrees — they run, but each one emits a notice; write `20 * MM` / `90 * DEGREE` when you want it silent. Predeclared constants: `MM`, `CM`, `INCH`, `DEGREE` (= 1), `RADIAN` (= 180/π).
+- **The artifact is whatever nobody consumed.** No export statement: when execution ends, every variable that is the last writer and was not consumed by a later op is a terminal part, and the host / CLI exports the terminals.
+- **Ops that return a shape consume their inputs** — unless the input or the output is 2D. After `cad.union(a, b)` a further reference to `a` reports `was already consumed`; keep it with a standalone `a.keep()` line. Ops returning numbers (`volume` / `area` / `bboxMax`…) do not consume, and neither do ops whose inputs and outputs are all non-volumetric (a sketch, a face, a wire) — see §2 and §6.
+- **Sketch figures are centred on `at`** (default: the sketch origin): `rect(60, 40)` spans u ∈ [−30, 30], v ∈ [−20, 20]. Primitive ops do not share this convention — see §9.
+- **Chained and functional forms are the same thing**: `p.fillet({...})` ≡ `cad.fillet(p, {...})`. Prefer the chain.
+- **Three named planes** (sketch u / v against world axes; the normal is the default extrude direction):
+
+| Plane | Sketch u | Sketch v | Face normal |
+|:--|:--|:--|:--|
+| `'XY'` | +X | +Y | +Z |
+| `'XZ'` | +X | +Z | −Y |
+| `'YZ'` | +Y | +Z | +X |
+
+For an arbitrary frame: `cad.beginSketch({ origin: [0, 0, 10], normal: [0, 0, 1] })` (`origin` and `normal` go together).
+
+## 2 Sketch → solid (the default way to make a part)
+
+Any part with a well-defined section starts as a sketch: `cad.beginSketch(plane)` returns a builder, figure methods append to the profile in order, and a terminal method yields the solid. The whole chain as one statement is the idiom.
+
+```js
+// Flange: Φ80 disc, Φ20 centre bore, four Φ8 bolt holes, centre boss
+let flange = cad.beginSketch('XY')
+  .circle(40)
+  .circle(10, { hole: true })
+  .circle(4, { at: [28, 0], pattern: { mode: 'polar', count: 4 }, hole: true })
+  .extrude(8)
+let boss = cad.beginSketch({ origin: [0, 0, 8], normal: [0, 0, 1] }).circle(14).extrude(10)
+let part = cad.union(flange, boss)
+```
+
+| Figure method | Positional order | Notes |
+|:--|:--|:--|
+| `rect(w, d)` | width, depth | rectangle |
+| `roundedRect(w, d, r)` | width, depth, radius | same radius on all four corners |
+| `circle(r)` | radius | |
+| `ellipse(rx, ry)` | both semi-axes | |
+| `polygon(n, r)` | sides, circumradius | a vertex points at +u when n = 6 |
+| `slot(w, d)` | straight length, slot width | obround, half-round ends |
+| `trapezoid(w, h, a1)` | bottom, height, bottom-left angle (degrees) | |
+| `line(from, to)` · `polyline(pts)` · `arc(cx, cy, r, a0, a1)` · `bspline(pts)` | | pen figures for custom outlines |
+| `moveTo` · `lineTo` · `arcTo(r, x, y)` · `close()` | | cursor pen |
+| `point(x, y)` | | participates in constraints, never in the outline |
+
+- Every figure accepts `{ at: [u, v], hole: true }`; `hole: true` is `mode: 's'` (a hole). **Holes are decided by containment**: a loop inside another loop is a hole, no extra declaration needed.
+- Several instances of one figure: `{ pattern: { mode: 'linear' | 'grid' | 'polar', ... } }` (polar spreads over the full circle by default) or `{ sites: [[u, v], ...] }` (absolute table); the two are mutually exclusive. The key is `mode`.
+- Terminals (yield the solid straight away): `.extrude(height)` along the face normal; `.revolve(degrees)` about the sketch local X axis; `.sweep(spine)`; `.loft(otherSection)`. `.build()` yields the flat face only, to be handed to `cad.extrude` / `cad.revolve` / `cad.sweep`.
+- **A sketch is 2D, so it is never consumed**: the same `f` can be extruded twice (`cad.extrude(f, 10)` then `cad.extrude(f, 6)`). Once it feeds a solid it is hidden automatically (`hiddenSource: 'implicit'`), so the source outline is not drawn on top of the body; write `f.keep()` on its own line to bring it back.
+- For an **open** curve (a sweep spine or path) write `cad.wire([[x, y, z], ...])` or `cad.wireFromEdges([...])`.
+
+## 3 Extrude / revolve / sweep / loft
+
+| I want to… | Write |
 |:--|:--|
-| Box / cube | `box` |
-| Sphere / ellipsoid | `sphere` · `ellipsoid` |
-| Cylinder / torus | `cylinder` · `torus` |
-| Cone / wedge | `cone` · `wedge` |
-| Helix (thread base / spring) | `helix` · `screw` |
-| Threaded hole | `thread` · `punchHole` |
+| Extrude a face by a length | `cad.extrude(face, { length: 12 })`, or `cad.extrude(face, [0, 0, 12])`; default is the face normal |
+| Extrude both ways | `cad.extrude(face, { length: 8, backwardLength: 4 })` |
+| Extrude up to a face | `cad.extrude(face, { upTo: '>Z', baseFeature: base })` |
+| Extrude backwards | `cad.extrude(face, { length: 12, mode: 'backward' })` |
+| Revolve into a body | `cad.revolve(profile, { axis: [0, 0, 1], angle: 90 })` (degrees, default 360) |
+| Sweep a constant section along a path | `cad.sweep(section, spine)` |
+| Skin between two sections | `cad.loft([sec1, sec2])` |
 
-## 2 Booleans and cuts
+- The `revolve` section plane **must contain the axis**: with the axis perpendicular to the section the profile just spins in its own plane and is rejected with `E_REVOLVE_ZERO_THICKNESS`. To revolve about Z, draw the section on `'XZ'` or `'YZ'`.
+- `sweep` takes a face or a closed wire as the section and a wire as the spine; G0 corners are mitred automatically, no manual corner filling.
 
-| I want to… | op |
+## 4 Modifying: booleans, fillets, shells, holes
+
+```js
+let plate = cad.beginSketch('XY').rect(60, 40).extrude(10)
+let p2 = plate.fillet({ edges: '|Z', radius: 3 })    // four vertical edges, R3
+let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
+```
+
+| I want to… | Write |
 |:--|:--|
-| Add material / merge | `union` · `fuse` · `boolean` (with `'union'`) |
-| Remove material / cut with several tools at once | `subtract` · `cut` (chained, every tool takes effect) |
-| Intersect (chained) | `intersect` |
-| The region a **group** of tools all cut | `boolean(args, tools, 'intersect')` — tools join as a group |
-| Split in two along a plane | `splitByPlane` |
-| Hole / pocket / boss | `drill` · `pocket` · `boss` |
-| Shell / local thickening | `shell` · `thicken` |
-| Trim with a half space | `halfSpace` |
+| Merge | `cad.union(a, b)` · `a.join(b)` |
+| Subtract | `cad.subtract(a, b, c)` · `a.cut(b, c)` (the first one is the body) |
+| Intersect | `cad.intersect(a, b)` |
+| Generic boolean (body list + tool list + operation) | `cad.boolean([a, b], [tool], 'common')` (CadQuery family; the operation is `'union'` / `'cut'` / `'common'`) |
+| Cut by a plane | `cad.splitByPlane(p, { point: [0, 0, 5], normal: [0, 0, 1] })` → `{ positive, negative }` |
+| Round | `a.fillet({ edges: '\|Z', radius: 3 })`; variable radius `cad.filletVariable(a, '\|Z', 1, 4)` |
+| Chamfer | `a.chamfer({ edges: '>Z', type: 'equal', width: 1 })` |
+| Shell | `a.shell({ openFaces: '>Z', thickness: 2 })` (the result is still a solid) |
+| Drill along +Z | `a.hole({ at: [20, 0], radius: 3 })` (through by default, `depth` for blind) |
+| Pocket | `a.pocket({ profile: cad.wire([...], { closed: true }), depth: 3 })`, or extrude a sketch and subtract |
 
-## 3 Sections and measurement
+**Referring to faces / edges**: CadQuery selector strings, never indices.
 
-| I want to… | op |
+| Selector | Selects |
 |:--|:--|
-| Section curves (for projection / drawings) | `sectionByPlane` |
-| Section area | `sectionByPlane` · `area` |
-| Volume / surface area / edge length | `volume` · `area` · `length` |
-| Bounding box / center of mass | `bboxMin` · `bboxMax` · `bboxCenter` · `centerOfMass` |
-| Inertia / mass properties | `inertia` · `inspectMassProps` · `volumeCenterOfMass` |
-| Face / edge / vertex counts and shape type | `faceCount` · `edgeCount` · `vertexCount` · `shapeType` |
-| How far two parts differ (diffing) | `boolean` (compute `'intersect'` both ways, compare volumes) |
+| `'>Z'` / `'<Z'` | faces whose normal points +Z / −Z; on edges, the ones at max / min Z |
+| `'\|Z'` | faces: normal parallel to Z; edges: vertical edges parallel to Z |
+| `'#Z'` | perpendicular to Z |
+| `'>Z[0]'` | the first when several are tied |
+| `'%PLANE'` · `'%CYLINDER'` | filter by surface type |
+| `'X' 'Y' 'Z' 'XY' 'XZ' 'YZ'` | directions; combine with `and` / `or` / `not` / `except` |
 
-- `sectionByPlane` returns 1D curves by default; add `{ as: 'faces' }` to get a **face** you can feed to `cad.area`.
-- Per-variable size / volume summaries need no hand-written measurement calls: the `measurements` of `executeScript({ measure: true })` (per-variable snapshot) and the CLI roster line are enough.
+- The named views `front` / `back` / `left` / `right` / `top` / `bottom` follow CadQuery (`top` = max +Y, not +Z) — when unsure, write the axis-explicit form such as `'>Z'`.
+- **Fillet first, drill later.** Once the part has holes, `'|Z'` also picks up the seam edges of the cylindrical hole wall and fails with `E_TOPO_NOT_FOUND: edge has 1 adjacent face(s)`.
 
-## 4 Patterns and repetition
+## 5 Patterns, mirroring, transforms
 
-| I want to… | op |
+| I want to… | Write |
 |:--|:--|
-| Circular pattern | `circularPattern` — positional signature `(shape, axis, count, angleStep?)`, angles in **degrees** |
-| Linear pattern | `linearPattern` — `(shape, direction, count, spacing)` |
-| Rectangular (grid) pattern | `rectangularPattern` · `gridPattern` |
+| Linear pattern | `cad.linearPattern(p, [1, 0, 0], 4, 20)` (direction, count incl. original, spacing) |
+| Circular pattern | `cad.circularPattern(p, [0, 0, 1], 6)` (full circle by default; about `center`, origin by default) |
+| Grid pattern | `cad.gridPattern(p, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)` |
+| Translate | `cad.translate(p, [10, 0, 0])` |
+| Rotate (axis-angle) | `cad.rotate(p, 30, { axis: [0, 0, 1], at: [0, 0, 0] })` — the angle is the second positional argument |
+| Rotate (Euler) | `cad.rotate_euler(p, { angles: [0, 0, 90], pivot: [0, 0, 0] })` |
+| Scale | `cad.scale(p, 2)` · `cad.scale3d(p, ...)` |
+| Mirror | `cad.mirror(p, { normal: [1, 0, 0], at: [0, 0, 0] })` (`at` is a point on the mirror plane, origin by default) |
+| Mirror into one body | `cad.mirrorJoin(p, { normal: [1, 0, 0] })` |
 
-## 5 Transform and placement
+Circular patterns and `rotate` pivot about an axis through the **origin** by default, not the part centre. To spin a part about itself, pass `center` / `at` / `pivot`, or move the part near the origin first.
 
-| I want to… | op |
+## 6 Measurement
+
+| I want to… | Write |
 |:--|:--|
-| Translate / rotate / scale | `translate` · `rotate` · `rotate_euler` · `scale` · `scale3d` |
-| Matrix / pose assembly | `applyMatrix` · `place` · `locate` |
-| Mirror | `mirror` · `mirrorJoin` |
-| Align / clone / copy | `alignTo` · `clone` · `copy` |
+| Volume / area / curve length | `cad.volume(p)` · `cad.area(face)` · `cad.length(curve)` |
+| Bounding box / centre of mass | `cad.bboxMin(p)` · `cad.bboxMax(p)` · `cad.centerOfMass(p)` |
+| Section area | `cad.area(cad.sectionByPlane(p, { point: [0, 0, 5], normal: [0, 0, 1], as: 'faces' }))` |
+| Face / edge / vertex counts | `cad.faceCount(p)` · `cad.edgeCount(p)` · `cad.vertexCount(p)` |
+| Validity | `cad.isValid(p)` |
 
-## 6 Features and surfaces
+Measuring a shape into a variable does not create a part, and measuring does not consume its input. **Taking a section does not eat the body either**: `cad.sectionByPlane(p, …)` yields 2D geometry (curves, or a planar face) — it is not a part and does not consume `p`, which stays a usable solid terminal; write `sec.keep()` if you want the section face drawn.
 
-| I want to… | op |
+## 7 Import, export, drawings
+
+- Scripts **do not write files**: the host / CLI exports terminals (`faijs run x.fai.js --out y.step`, also `stl` / `3mf`).
+- When you need text or bytes: `cad.exportStep(p)` · `cad.exportStl(p, { ascii: true })` · `cad.export3mf(p)` · `cad.exportBrep(p)`.
+- Reading geometry: `cad.import_step(text)` · `cad.import_brep(text)`; profiles from files `cad.svgExtrude(...)` · `cad.dxfExtrude(...)`.
+- Raster / drawing: `cad.toPNG(...)` · `cad.toSVG(...)` · `cad.projectView(...)` · `cad.projectSheet(...)`.
+
+## 8 Assembly, topology, repair
+
+| I want to… | Write |
 |:--|:--|
-| Chamfer / fillet (including variable radius) | `chamfer` · `fillet` · `filletVariable` |
-| Extrude / revolve / sweep / loft | `extrude` · `revolve` (angle in **degrees**, default 360) · `sweep` · `loft` |
-| Complex extrude (draft / twist) | `complexExtrude` · `twistExtrude` · `draftPrism` |
-| Patch surfaces / stitching | `surface` · `sew` · `sewAndSolidify` · `nonPlanarFace` |
-| Offset / thicken surfaces | `offset` · `offset2d` |
-| Remove features / simplify | `defeature` · `simplify` · `unifySameDomain` |
+| Group / assemble | `cad.group([a, b])` · `cad.assembly({ ... })` · `cad.compound([...])` |
+| Walk sub-shapes | `cad.iterShapes(p)` · `cad.shapeInfo(p)` · `cad.faceDetails(p)` |
+| Validate / repair | `cad.validateSolid(p)` · `cad.heal(p)` · `cad.fixShape(p)` · `cad.sew(...)` |
 
-## 7 Sketching
+## 9 Primitives (last resort)
 
-| I want to… | op |
+For `box` / `cylinder` / `cone` the `at` anchor is the **base** (a corner for `box`); passing `at` flips the default alignment to "X/Y centred, Z at the base", `centered: true` is what centres on all three axes, and `at: [0, 0, 0]` is not equivalent to omitting `at`. This is the semantics that gets misread most often. The same part is easier to write and align as a sketch extrusion:
+
+```js
+cad.beginSketch('XY').rect(40, 30).extrude(20)   // 40×30×20, centred in the plane, base at z=0
+cad.box(40, 30, 20)                              // same size, but the corner sits at the origin
+```
+
+When a primitive really is what you want:
+
+| Need | op |
 |:--|:--|
-| Start a sketch on a plane / face | `sketchOnPlane` · `sketchOnFace` · `sketchOnSurface` |
-| New sketch / arc / text | `createSketch` · `circleArc` · `tangentArc` · `text` |
-| Make a face from wires | `faceFromWire` · `wireFromEdges` |
+| Box | `cad.box(w, d, h)` |
+| Cylinder / cone | `cad.cylinder(r, h)` · `cad.cone(rBottom, rTop, h)` |
+| Sphere / ellipsoid | `cad.sphere(r)` · `cad.ellipsoid(...)` |
+| Torus / wedge | `cad.torus(...)` · `cad.wedge(...)` |
+| Helix / screw | `cad.helix(...)` · `cad.screw({ spec: 'M16', length: 40 })` |
+| Text | `cad.text({ text: 'faijs', size: 20, depth: 3 })` |
 
-## 8 Import and export
+## 10 When it does not run, or you cannot find it
 
-| I want to… | op |
-|:--|:--|
-| Read STEP / BREP / DXF / SVG | `load` · `import_step` · `import_brep` · `dxfExtrude` · `svgExtrude` |
-| Write STEP / STL / 3MF / BREP | `exportStep` · `exportStl` · `export3mf` · `exportBrep` |
-| Rasterise / project (PNG / SVG) | `toPNG` · `toSVG` · `projectView` · `projectSheet` |
+1. `faijs check x.fai.js` dry-runs the script: no execution, no kernel, but field and argument errors are reported up front.
+2. Errors carry a `hint` and a `docsRef` (the error is the documentation) — read the fix it hands you.
+3. Search the manual by keyword: `rg "section" docs/ops-api-inventory.md`.
+4. Nothing there → it is a **capability gap or a bug**, worth an issue: "obvious code that does not run" is what the engine has to fix, not something the script author should work around.
 
-## 9 Assembly and validation
+## 11 Known deviations from common sense
 
-| I want to… | op |
-|:--|:--|
-| Assembly / grouping / mechanism DOF | `assembly` · `group` · `mechanismDOF` · `inverseKinematics` · `jointTrajectory` |
-| Validate / repair | `validateSolid` · `isValid` · `heal` · `fixShape` |
-| Topology queries (faces / edges / vertices) | `shapeInfo` · `iterShapes` · `subShapeCount` · `faceDetails` |
-
-## 10 When you cannot find it
-
-1. Search the inventory for a keyword (`rg "section" docs/ops-api-inventory.md`);
-2. Still nothing → most likely a **missing tier** of capability, worth an issue: it is not "you did not find it", it is "it genuinely does not exist".
+| You would probably write | Current behaviour | Write this for now |
+|:--|:--|:--|
+| `cad.beginSketch('XZ', { as: 'wire' }).moveTo(0, 0).lineTo(80, 0).build()` | `E_SKETCHC_NO_CONTOUR` (open chains are dropped) | `cad.wire([[0, 0, 0], [80, 0, 0]])` |
+| `fillet({ edges: '\|Z' })` on a part that already has holes | `E_TOPO_NOT_FOUND` (hole-wall seam edges are picked) | fillet first, drill later |
+| `cad.rotate(p, { axis: [0, 0, 1], angle: 30 })` | never returns (hangs) | `cad.rotate(p, 30, { axis: [0, 0, 1] })` |
+| `pattern: { kind: 'polar', count: 4 }` | `E_SKETCH_PATTERN_MODE` | `pattern: { mode: 'polar', count: 4 }` |
+| `pocket(...)` with the profile facing outward | silently cuts nothing (volume unchanged) | extrude a sketch and `cad.subtract` |

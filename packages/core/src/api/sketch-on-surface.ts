@@ -29,7 +29,7 @@ import type { Shape } from '../mesh/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 import { getBrepApi } from '../brep/handle-bridge'
-import { fromBrep, fromBrepCurve } from '../shape'
+import { fromBrep, fromBrepCurve, fromBrepFace } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
@@ -106,7 +106,7 @@ export function buildSketchOnSurfaceWith(kernel: BrepEngineApi, params: SketchOn
   if (faces.length === 0) throw new Error('sketchOnSurface: no contours to place')
   if (faces.length === 1) {
     const f = faces[0]!
-    return fromBrep(solidToShape(kernel, f), { solid: f })
+    return fromBrepFace(solidToShape(kernel, f), { solid: f })
   }
   const compound = kernel.makeCompound(faces)
   return fromBrep(solidToShape(kernel, compound), { solid: compound })
@@ -120,6 +120,9 @@ export function buildSketchOnSurfaceWith(kernel: BrepEngineApi, params: SketchOn
  * engine-neutral). This op maps the contour into the face's `(u,v)` domain and
  * snaps it to the surface, a step that needs the OCCT BREP platform, hence
  * `engines: ['occt']`.
+ *
+ * **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费**。
+ * UV 贴合产物是 2D，永不被消费（R6），喂进体积型语句后按 R7 隐式隐藏。
  *
  * @group 创建
  * @inputs 0

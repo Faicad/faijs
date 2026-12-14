@@ -175,7 +175,7 @@ describe('笔链（builder）：as-authored ≡ solve', () => {
     // `as:'wire'` 的产物是 curve（不是 face）——这条只钉「两次都交出 wire」，
     // 几何等价已由上面的 assertSketchEquivalent 覆盖过面形态。
     const wireKind = (s: Shape): unknown => (s as unknown as { kind?: unknown }).kind
-    expect(wireKind(a)).toBe('curve')
-    expect(wireKind(b)).toBe('curve')
+    expect(wireKind(a)).toMatch(/^(wire|edge|curve)$/)
+    expect(wireKind(b)).toMatch(/^(wire|edge|curve)$/)
   })
 })

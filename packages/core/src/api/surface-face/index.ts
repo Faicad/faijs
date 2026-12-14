@@ -15,14 +15,14 @@
  * - `outerWire`（取面外环）vs `offset2d`（偏置）：纯查询 vs 几何构造。
  *
  * 产物形态：面/实体经 `fromBrep` 收养；wire（outerWire 产物）经 `fromBrepCurve`
- * 登记为 `kind:'curve'`（同 offset2d 口径）。
+ * 登记，运行期 kind 由句柄解析为 `'wire'` / `'edge'`（同 offset2d 口径）。
  */
 
 import type { Shape } from '../../mesh/types'
 import type { BrepHandle } from '../../brep/engine/types'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
-import { brepOf, fromBrep, fromBrepCurve } from '../../shape'
+import { brepOf, fromBrepCurve, fromBrepFace } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
@@ -48,7 +48,7 @@ function faceOnSurfaceBrep(hostFace: Shape, wire: Shape): Shape {
   const fh = handleOf(hostFace, 'faceOnSurface', 'host face')
   const wh = handleOf(wire, 'faceOnSurface', 'boundary wire')
   const handle = getOcctKernel().makeFaceOnSurface(fh as never, wh as never) as unknown as BrepHandle
-  return fromBrep(solidToShape(getBrepApi(), handle), { solid: handle })
+  return fromBrepFace(solidToShape(getBrepApi(), handle), { solid: handle })
 }
 
 /**
@@ -91,7 +91,7 @@ function nonPlanarFaceBrep(wire: Shape): Shape {
   }
   const wh = handleOf(wire, 'nonPlanarFace', 'boundary wire')
   const handle = getOcctKernel().makeNonPlanarFace(wh as never) as unknown as BrepHandle
-  return fromBrep(solidToShape(getBrepApi(), handle), { solid: handle })
+  return fromBrepFace(solidToShape(getBrepApi(), handle), { solid: handle })
 }
 
 /**
@@ -132,7 +132,7 @@ function makeSolidBrep(shell: Shape): Shape {
   }
   const sh = handleOf(shell, 'makeSolid', 'closed shell')
   const handle = getOcctKernel().makeSolid(sh as never) as unknown as BrepHandle
-  return fromBrep(solidToShape(getBrepApi(), handle), { solid: handle })
+  return fromBrepFace(solidToShape(getBrepApi(), handle), { solid: handle })
 }
 
 /**
@@ -173,7 +173,7 @@ function reverseSurfaceUBrep(face: Shape): Shape {
   }
   const fh = handleOf(face, 'reverseSurfaceU', 'face')
   const handle = getOcctKernel().reverseSurfaceU(fh as never) as unknown as BrepHandle
-  return fromBrep(solidToShape(getBrepApi(), handle), { solid: handle })
+  return fromBrepFace(solidToShape(getBrepApi(), handle), { solid: handle })
 }
 
 /**
@@ -225,8 +225,9 @@ function outerWireBrep(face: Shape): Shape {
  * @async false
  * @qual ok
  * @name outerWire
- * @note 平台 op：仅 occt 引擎（原生 outerWire）。产物 kind='curve'（1D wire）。
- * @returns Shape 面的外环（kind:'curve'）。
+ * @note 平台 op：仅 occt 引擎（原生 outerWire）。产物是 1D `wire`，**永不被消费**（2D 产物，
+ *       R6）；喂进体积型语句后按 R7 隐式隐藏。
+ * @returns Shape 面的外环（1D `wire`）。
  * @param face - 输入面。type:Shape required:true
  * @example
  * const ow = cad.outerWire(face0)

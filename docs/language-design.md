@@ -186,7 +186,7 @@ The parser performs syntax analysis only: it copies lexical names into `position
 
 ### 5.1 Declaring retention
 
-A retention declaration says "this variable is never consumed", keeping it on the canvas. It is **always its own statement** — written by the script author as `<var>.keep()` / `<var>.keepHidden()` — or declared once inside a library function body; a script-level statement wins over the library default.
+A retention declaration says "this variable is never consumed", keeping it on the canvas. It is **always its own statement** — written by the script author as `<var>.keep()` / `<var>.keepHidden()` / `<var>.hide()` — or declared once inside a library function body; a script-level statement wins over the library default.
 
 ```js
 let part0 = cad.box(20, 20, 20)
@@ -194,6 +194,7 @@ let part1 = cad.copy(part0)     // copy's body keeps part0
 let part2 = cad.drill(part0, { diameter: 8 })   // drill consumes part0 …
 part0.keep()                    // … unless the script says otherwise (own line, after the consumer)
 part1.keepHidden()              // kept, but not rendered on canvas
+part2.hide()                    // consumed as usual, and not rendered on canvas
 ```
 
 ```js
@@ -203,7 +204,17 @@ export function group(params) {
 }
 ```
 
-A keep statement takes **no arguments**, and its receiver must be a declared variable: `part0.keep(x)` is `E_STATEMENT`, `cad.keep(part0)` is `E_STATEMENT` (declare on the variable, not through the namespace), and `part0.keep()` on an undeclared name is `E_REFERENCE`. The same rejection covers the old argument form — a `keep` / `keepHidden` key anywhere in an argument object is `E_STATEMENT` at extraction time, so `cad.assembly({ …, members: [p], keep: [p] })` no longer compiles (assembly members are retained by the library itself).
+A keep statement takes **no arguments**, and its receiver must be a declared variable: `part0.keep(x)` is `E_STATEMENT`, `cad.keep(part0)` is `E_STATEMENT` (declare on the variable, not through the namespace), a chained `cad.extrude(f, 10).keep()` is `E_STATEMENT` (declare on a variable, on its own line), and `part0.keep()` on an undeclared name is `E_REFERENCE`. The same rejection covers the old argument form — a `keep` / `keepHidden` / `hide` key anywhere in an argument object is `E_STATEMENT` at extraction time, so `cad.assembly({ …, members: [p], keep: [p] })` no longer compiles (assembly members are retained by the library itself).
+
+The three verbs set two independent bits — *kept* (never consumed) and *hidden* (not rendered) — and the **last declaration wins on both bits**:
+
+| Verb | Kept | Hidden | Meaning |
+|---|---|---|---|
+| `keep()` | yes | no | immune to consumption, drawn on canvas |
+| `keepHidden()` | yes | yes | immune to consumption, kept out of the canvas |
+| `hide()` | **no** | yes | drawn nowhere, but consumption still applies — `hide()` is a display decision, not a retention one |
+
+So `part0.hide()` followed by `part0.keep()` makes `part0` visible again, while `part0.keep()` followed by `part0.hide()` **withdraws the protection**: `part0` goes back to being consumed by the statement that reads it.
 
 ### 5.2 Effect
 
@@ -220,8 +231,16 @@ A keep statement takes **no arguments**, and its receiver must be a declared var
 | `cad.fai_drill(part0, …)` | `part0` — the drilled result is written back into `part0` (rule 2), and `part0` stays a terminal |
 | `let p1 = cad.drill(part0, …)` then `part0.keep()` | `part0`, `p1` — the statement protects `part0` no matter where it is written |
 | `part0.keepHidden()` | `part0` with `hidden: true` — kept out of the canvas, still exported with `--include-hidden` |
+| `part0.hide()` | unaffected in terms of consumption — `hidden: true`, no protection (see §5.1) |
+| `let w = cad.outerWire(f)` | `w` **and** `f` — a wire is non-volumetric, so reading `f` consumes nothing (R6), and both get `hiddenSource: 'implicit'` (R7) |
 
-The decision chain behind this table — retention first, "no-assignment bare call never consumes" (rule 1), then "every output is non-geometric", then the default — and the leaf-terminal algorithm are owned by [`docs/api-contract.md`](api-contract.md). **Local function calls** (§2.3) follow the same chain with an opaque body: body intermediates never become terminals, and body-internal `cad.*` calls do not register retention on the top-level DAG (a script-level `keep` statement is the script's channel; a library body's own `keep()` belongs to the library channel).
+The decision chain behind this table — retention first, "no-assignment bare call never consumes" (rule 1), then "the variable is non-volumetric" (R6), then the default — and the leaf-terminal algorithm are owned by [`docs/api-contract.md`](api-contract.md). **Local function calls** (§2.3) follow the same chain with an opaque body: body intermediates never become terminals, and body-internal `cad.*` calls do not register retention on the top-level DAG (a script-level `keep` statement is the script's channel; a library body's own `keep()` belongs to the library channel).
+
+### 5.3 Implicit hiding
+
+Non-volumetric geometry is never consumed (R6), so a sketch or a wire that feeds an extrude stays alive — but nobody wants the source wire drawn on top of the solid. R7 therefore marks it **implicitly hidden**: when a volumetric statement reads a non-volumetric variable, that variable and its whole non-volumetric derivation chain — **both directions**, ancestors and descendants — are flagged `hidden`, and the flag stops at any variable carrying an explicit declaration (`keep()` / `keepHidden()` / `hide()`). An explicit declaration always wins; implicit hiding never overrides it.
+
+Implicit hiding exists only in the run's output metadata (`hiddenSource: 'implicit'`), never in the `.fai.js` source: the script is not rewritten.
 
 ---
 
@@ -254,7 +273,7 @@ no assignment:   await ns.<ns>.<callee>(…)
 
 The `no assignment` form is **dual-semantic** (P25 rule 2): a read-only result passes through unwritten, while a geometry result writes back into the first shape-position argument (a member call writes back into its receiver), under a runtime guard that both values are geometry. The bare call never consumes its input (rule 1) and the write-back line is recorded so producer anchoring stays precise.
 
-Every positional element is emitted in its IR form: `$param` and `$ref` compile to `ctx.<name>`, a nested `$call` to `await ns.<ns>.<callee>(…)`, an `ExprIR` to an arrow wrapper `((<names>) => <text>)(<args>)` guarded by a module-local `__FaiExprEvalError` marker class (an evaluation failure becomes `E_EXPR` on the owning statement, never a raw throw into unrelated code). The trailing options object is emitted verbatim — there is nothing to strip, since a `keep` / `keepHidden` key is rejected during extraction. A parameter declaration is a statement too (`ctx.size = 20`), which is why a parameter change cascades like any other dependency.
+Every positional element is emitted in its IR form: `$param` and `$ref` compile to `ctx.<name>`, a nested `$call` to `await ns.<ns>.<callee>(…)`, an `ExprIR` to an arrow wrapper `((<names>) => <text>)(<args>)` guarded by a module-local `__FaiExprEvalError` marker class (an evaluation failure becomes `E_EXPR` on the owning statement, never a raw throw into unrelated code). The trailing options object is emitted verbatim — there is nothing to strip, since a `keep` / `keepHidden` / `hide` key is rejected during extraction. A parameter declaration is a statement too (`ctx.size = 20`), which is why a parameter change cascades like any other dependency.
 
 A keep statement emits **nothing**: `part0.keep()` compiles to `/* keep directive */`, an empty statement. It is a compile-time declaration read by the language layer, not a method on `Shape` (which is a pure data interface) — emitting the call would raise `__ctx.part0.keep is not a function`.
 

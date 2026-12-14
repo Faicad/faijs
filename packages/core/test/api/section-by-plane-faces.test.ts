@@ -29,7 +29,8 @@ describe("sectionByPlane({ as: 'faces' })：截面面积", () => {
       let f = cad.sectionByPlane(b, { point: [5 * MM, 5 * MM, 5 * MM], normal: [0, 0, 1], as: 'faces' })
       let a = await cad.area(f)
     `)
-    expect(out.kind).toBe('solid')
+    // 2026-12-14：面产物不再借 'solid' 判别位——句柄解析为 'face'（R6 靠它判非体积）。
+    expect(out.kind).toBe('face')
     expect(out.area).toBeCloseTo(100, 6)
   }, 120_000)
 
@@ -94,7 +95,7 @@ describe('sectionByPlane：曲线档零行为变化与参数守卫', () => {
       let b = cad.box(10 * MM, 10 * MM, 10 * MM)
       let f = cad.sectionByPlane(b, { point: [0, 0, 5 * MM], normal: [0, 0, 1] })
     `)
-    expect(out.kind).toBe('curve')
+    expect(out.kind).toMatch(/^(wire|edge|curve)$/)
   }, 120_000)
 
   it("`as` 只接受 'curves' / 'faces'", async () => {

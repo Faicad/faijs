@@ -153,7 +153,7 @@ describe('occt (declared engine): full pipeline works', () => {
 
   it("as:'wire' → closed outer wire of length 2(40+30)", async () => {
     const shape = await sketchFaces(LINES, [], { solver, as: 'wire' })
-    expect((shape as { kind?: string }).kind).toBe('curve')
+    expect((shape as { kind?: string }).kind).toMatch(/^(wire|edge|curve)$/)
     expect(api.getLength(brepOf(shape) as never)).toBeCloseTo(2 * (40 + 30), 0)
   })
 

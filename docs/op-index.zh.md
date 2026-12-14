@@ -1,101 +1,189 @@
-# op 意图索引（我要做什么 → 用哪个 op）
+# faijs 建模速查（我要做什么 → 用哪个 op）
 
 [English](op-index.md) | 中文
 
-> 先在这里找意图，再去 `ops-api-inventory.zh.md` 看完整签名、参数与错误码。本索引只解决一件事：**不知道有这个能力**——190 KB 的清单按 op 名排序，适合查、不适合找。
+> 这一页的目标：**读完就能写出跑得通的 `.fai.js`**。前半是写脚本的常识约定，后半按「我要做什么」查 op。某个 op 的完整签名、参数与错误码在 `ops-api-inventory.zh.md`（按 op 名排序，190 KB，只在需要冷门参数时翻）。
+>
+> 默认值、显而易见的用法不写在这里；写出来的都是「照常识写就该这样」的形态。这些形态应当原样跑通 —— 跑不通按 §10 处理，不要先在脚本里绕。
 
-## 1 造基元
+## 1 写脚本前先知道这几件事
 
-| 我要做… | op |
+- **一行一个 op，变量就是零件。** 脚本是扁平语句序列（`let p = cad.xxx(...)`），通常不必包 `export default`。禁 `for` / `while` / `switch` / `try`（`if` 可以用）；要重复就写阵列 op，或多写几行。
+- **单位 mm，+Z 向上，角度一律是度。** 裸数字按 mm、按度读，能跑，但每个位置会出一条提示；要安静就写 `20 * MM`、`90 * DEGREE`。预置常量：`MM`、`CM`、`INCH`、`DEGREE`（= 1）、`RADIAN`（= 180/π）。
+- **产物 = 没被消费的变量。** 脚本里不用写导出语句：执行结束时，每个「最后一个写者、且之后没被别的 op 吃掉」的变量都是终端件，宿主 / CLI 按终端导出。
+- **返回件的 op 会消费输入** —— 除非输入或产物是 2D。`cad.union(a, b)` 之后再用 `a` 会报 `was already consumed`；要留就写一行 `a.keep()`。返回数字的 op（`volume` / `area` / `bboxMax`…）不消费；输入与产物全是非体积（草图 / 面 / 线框）的 op 也不消费 —— 见 §2、§6。
+- **草图图元以 `at` 为中心**（缺省 = 草图原点）：`rect(60, 40)` 占 u ∈ [−30, 30]、v ∈ [−20, 20]。基元 op 不是这个语义，见 §9。
+- **链式与函数式等价**：`p.fillet({...})` ≡ `cad.fillet(p, {...})`。默认写链式。
+- **三个命名平面**（草图坐标 u / v 到世界轴，法向就是默认拉伸方向）：
+
+| 平面 | 草图 u | 草图 v | 面法向 |
+|:--|:--|:--|:--|
+| `'XY'` | +X | +Y | +Z |
+| `'XZ'` | +X | +Z | −Y |
+| `'YZ'` | +Y | +Z | +X |
+
+任意坐标系：`cad.beginSketch({ origin: [0, 0, 10], normal: [0, 0, 1] })`（`origin` 与 `normal` 必须一起给）。
+
+## 2 草图 → 实体（默认造件方式）
+
+有明确截面的件都从草图开始：`cad.beginSketch(平面)` 返回 builder，图元方法按顺序进轮廓，终端方法直接出实体。整链一条语句是惯用法。
+
+```js
+// Flange: Φ80 disc, Φ20 centre bore, four Φ8 bolt holes, centre boss
+let flange = cad.beginSketch('XY')
+  .circle(40)
+  .circle(10, { hole: true })
+  .circle(4, { at: [28, 0], pattern: { mode: 'polar', count: 4 }, hole: true })
+  .extrude(8)
+let boss = cad.beginSketch({ origin: [0, 0, 8], normal: [0, 0, 1] }).circle(14).extrude(10)
+let part = cad.union(flange, boss)
+```
+
+| 图元方法 | 位置参数顺序 | 说明 |
+|:--|:--|:--|
+| `rect(w, d)` | 宽、深 | 矩形 |
+| `roundedRect(w, d, r)` | 宽、深、圆角 | 四角同半径 |
+| `circle(r)` | 半径 | |
+| `ellipse(rx, ry)` | 两半轴 | |
+| `polygon(n, r)` | 边数、外接圆半径 | n = 6 时一个顶点朝 +u |
+| `slot(w, d)` | 直边、槽宽 | 两端半圆的长圆槽 |
+| `trapezoid(w, h, a1)` | 下底、高、左下底角（度） | |
+| `line(from, to)` · `polyline(pts)` · `arc(cx, cy, r, a0, a1)` · `bspline(pts)` | | 画笔图元，自定义轮廓 |
+| `moveTo` · `lineTo` · `arcTo(r, x, y)` · `close()` | | 游标画笔 |
+| `point(x, y)` | | 只参与约束，不进轮廓 |
+
+- 每个图元都可带 `{ at: [u, v], hole: true }`；`hole: true` 即 `mode: 's'`（孔）。**孔靠包含关系判定**：环落在另一个环里面就是孔，不用额外声明。
+- 同一图元要放多份：`{ pattern: { mode: 'linear' | 'grid' | 'polar', ... } }`（polar 缺省整圈均布）或 `{ sites: [[u, v], ...] }`（绝对坐标表），两者互斥。键名是 `mode`。
+- 终端（直接出实体）：`.extrude(高度)` 沿面法向；`.revolve(角度)` 绕草图局部 X 轴；`.sweep(脊柱)`；`.loft(另一个截面)`。`.build()` 只给平面，之后交给 `cad.extrude` / `cad.revolve` / `cad.sweep`。
+- **草图是 2D，永远不被消费**：同一张草图可以拉伸两次（`cad.extrude(f, 10)` 后再 `cad.extrude(f, 6)`）。但喂进实体之后它会自动隐藏（`hiddenSource: 'implicit'`），画布上不叠画源轮廓；想让它重新可见就写一行 `f.keep()`。
+- 需要一条**开放**线（扫掠脊柱、路径）时写 `cad.wire([[x, y, z], ...])` 或 `cad.wireFromEdges([...])`。
+
+## 3 拉伸 / 旋转 / 扫掠 / 放样
+
+| 我要做… | 写法 |
 |:--|:--|
-| 长方体 / 立方体 | `box` |
-| 球 / 椭球 | `sphere` · `ellipsoid` |
-| 圆柱 / 圆环体 | `cylinder` · `torus` |
-| 圆锥 / 楔形 | `cone` · `wedge` |
-| 螺旋（螺纹基底 / 弹簧） | `helix` · `screw` |
-| 螺纹孔 | `thread` · `punchHole` |
+| 按长度拉伸一个面 | `cad.extrude(face, { length: 12 })`，或 `cad.extrude(face, [0, 0, 12])`；缺省沿面法向 |
+| 双向拉伸 | `cad.extrude(face, { length: 8, backwardLength: 4 })` |
+| 拉到某个面为止 | `cad.extrude(face, { upTo: '>Z', baseFeature: base })` |
+| 反方向 | `cad.extrude(face, { length: 12, mode: 'backward' })` |
+| 绕轴旋转成形 | `cad.revolve(profile, { axis: [0, 0, 1], angle: 90 })`（度，缺省 360） |
+| 等截面沿路径扫出管 | `cad.sweep(section, spine)` |
+| 两个截面之间蒙皮 | `cad.loft([sec1, sec2])` |
 
-## 2 布尔与切除
+- `revolve` 的截面平面**必须包含旋转轴**：轴垂直于截面时轮廓只在自身平面里打转，会以 `E_REVOLVE_ZERO_THICKNESS` 拒绝。绕 Z 转就把截面画在 `'XZ'` 或 `'YZ'` 上。
+- `sweep` 的截面是面或闭合 wire，脊柱是 wire；折角会自动斜接，不用自己切角补料。
 
-| 我要做… | op |
+## 4 改件：布尔、圆角、抽壳、打孔
+
+```js
+let plate = cad.beginSketch('XY').rect(60, 40).extrude(10)
+let p2 = plate.fillet({ edges: '|Z', radius: 3 })    // four vertical edges, R3
+let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
+```
+
+| 我要做… | 写法 |
 |:--|:--|
-| 加料 / 合并 | `union` · `fuse` · `boolean`（`'union'`） |
-| 减料 / 多刀一次切 | `subtract` · `cut`（链式，逐刀都生效） |
-| 求交（链式） | `intersect` |
-| 一组刀体「都切到的区域」 | `boolean(args, tools, 'intersect')` —— tools **成组**参与 |
-| 按平面切两半 | `splitByPlane` |
-| 打孔 / 沉台 / 凸台 | `drill` · `pocket` · `boss` |
-| 抽壳 / 局部加厚 | `shell` · `thicken` |
-| 半边空间裁切 | `halfSpace` |
+| 合并 | `cad.union(a, b)` · `a.join(b)` |
+| 减去 | `cad.subtract(a, b, c)` · `a.cut(b, c)`（第一个是主体） |
+| 求交 | `cad.intersect(a, b)` |
+| 通用布尔（主体表 + 工具表 + 运算名） | `cad.boolean([a, b], [tool], 'common')`（CadQuery 同族；运算名是 `'union'` / `'cut'` / `'common'`） |
+| 按平面切开 | `cad.splitByPlane(p, { point: [0, 0, 5], normal: [0, 0, 1] })` → `{ positive, negative }` |
+| 圆角 | `a.fillet({ edges: '\|Z', radius: 3 })`；变半径 `cad.filletVariable(a, '\|Z', 1, 4)` |
+| 倒角 | `a.chamfer({ edges: '>Z', type: 'equal', width: 1 })` |
+| 抽壳 | `a.shell({ openFaces: '>Z', thickness: 2 })`（产物仍是实体） |
+| 沿 +Z 钻直孔 | `a.hole({ at: [20, 0], radius: 3 })`（缺省通孔，`depth` 给盲孔） |
+| 挖口袋 | `a.pocket({ profile: cad.wire([...], { closed: true }), depth: 3 })`，或直接用草图拉伸求减 |
 
-## 3 剖面与测量
+**面 / 边怎么指**：写 CadQuery 选择器字符串，不要用序号。
 
-| 我要做… | op |
+| 选择器 | 选中 |
 |:--|:--|
-| 截面曲线（投影 / 出图） | `sectionByPlane` |
-| 截面面积 | `sectionByPlane` · `area` |
-| 体积 / 表面积 / 边长 | `volume` · `area` · `length` |
-| 包围盒 / 质心 | `bboxMin` · `bboxMax` · `bboxCenter` · `centerOfMass` |
-| 惯量 / 质量属性 | `inertia` · `inspectMassProps` · `volumeCenterOfMass` |
-| 面数 / 边数 / 顶点数 / 类型 | `faceCount` · `edgeCount` · `vertexCount` · `shapeType` |
-| 两个件差多少（对拍） | `boolean`（双向求 `'intersect'` 再比体积） |
+| `'>Z'` / `'<Z'` | 法向朝 +Z / −Z 的面；用在边上时取 Z 最高 / 最低的那些边 |
+| `'\|Z'` | 面：法向平行 Z；边：平行 Z 的竖直棱 |
+| `'#Z'` | 与 Z 垂直 |
+| `'>Z[0]'` | 并列多张时取第一张 |
+| `'%PLANE'` · `'%CYLINDER'` | 按曲面类型过滤 |
+| `'X' 'Y' 'Z' 'XY' 'XZ' 'YZ'` | 方向；可用 `and` / `or` / `not` / `except` 组合 |
 
-- `sectionByPlane` 缺省给 1D 交线；要**面**（能直接量面积）加 `{ as: 'faces' }`，再 `cad.area`。
-- 逐变量的尺寸 / 体积摘要不必自己写测量调用：`executeScript({ measure: true })` 的 `measurements`（逐变量快照）与 CLI 的名册行就够。
+- 命名视图 `front` / `back` / `left` / `right` / `top` / `bottom` 是 CadQuery 口径（`top` = +Y 最大处，不是 +Z）—— 不确定就写 `'>Z'` 这种轴显式形式。
+- **先圆角，后打孔。** 件上已经有孔时，`'|Z'` 会把孔壁圆柱面的接缝边也选进来，报 `E_TOPO_NOT_FOUND: edge has 1 adjacent face(s)`。
 
-## 4 阵列与重复
+## 5 阵列、镜像、变换
 
-| 我要做… | op |
+| 我要做… | 写法 |
 |:--|:--|
-| 环形阵列 | `circularPattern` —— 位置签名 `(shape, axis, count, angleStep?)`，角度**度**制 |
-| 线性阵列 | `linearPattern` —— `(shape, direction, count, spacing)` |
-| 矩形（栅格）阵列 | `rectangularPattern` · `gridPattern` |
+| 线性阵列 | `cad.linearPattern(p, [1, 0, 0], 4, 20)`（方向、个数含原位、间距） |
+| 环形阵列 | `cad.circularPattern(p, [0, 0, 1], 6)`（缺省整圈均布；绕 `center` 转，缺省原点） |
+| 栅格阵列 | `cad.gridPattern(p, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)` |
+| 平移 | `cad.translate(p, [10, 0, 0])` |
+| 旋转（轴角） | `cad.rotate(p, 30, { axis: [0, 0, 1], at: [0, 0, 0] })` —— 角度是第二个位置参数 |
+| 旋转（欧拉角） | `cad.rotate_euler(p, { angles: [0, 0, 90], pivot: [0, 0, 0] })` |
+| 缩放 | `cad.scale(p, 2)` · `cad.scale3d(p, ...)` |
+| 镜像 | `cad.mirror(p, { normal: [1, 0, 0], at: [0, 0, 0] })`（`at` 是镜像面上一点，缺省过原点） |
+| 镜像并成一体 | `cad.mirrorJoin(p, { normal: [1, 0, 0] })` |
 
-## 5 变换与定位
+环形阵列与 `rotate` 缺省的轴都过**原点**，不是件中心。要绕件自己转，显式给 `center` / `at` / `pivot`，或先把件摆到原点附近。
 
-| 我要做… | op |
+## 6 量测
+
+| 我要做… | 写法 |
 |:--|:--|
-| 平移 / 旋转 / 缩放 | `translate` · `rotate` · `rotate_euler` · `scale` · `scale3d` |
-| 矩阵 / 位姿装配 | `applyMatrix` · `place` · `locate` |
-| 镜像 | `mirror` · `mirrorJoin` |
-| 对齐 / 克隆 / 复制 | `alignTo` · `clone` · `copy` |
+| 体积 / 面积 / 曲线长 | `cad.volume(p)` · `cad.area(face)` · `cad.length(curve)` |
+| 包围盒 / 质心 | `cad.bboxMin(p)` · `cad.bboxMax(p)` · `cad.centerOfMass(p)` |
+| 截面面积 | `cad.area(cad.sectionByPlane(p, { point: [0, 0, 5], normal: [0, 0, 1], as: 'faces' }))` |
+| 面数 / 边数 / 顶点数 | `cad.faceCount(p)` · `cad.edgeCount(p)` · `cad.vertexCount(p)` |
+| 合法性 | `cad.isValid(p)` |
 
-## 6 特征与曲面
+量测结果赋值给变量不会变成零件；量测本身不吃输入。**求截面也不动实体**：`cad.sectionByPlane(p, …)` 的产物是 2D（交线 / 平面面），不进零件、不消费 `p`，`p` 仍是可继续用的实体终端；要那张截面面留在画布上就写 `sec.keep()`。
 
-| 我要做… | op |
+## 7 导入导出、出图
+
+- 脚本里**不写文件**：终端件由宿主 / CLI 导出（`faijs run x.fai.js --out y.step`，也支持 `stl` / `3mf`）。
+- 要文本或字节：`cad.exportStep(p)` · `cad.exportStl(p, { ascii: true })` · `cad.export3mf(p)` · `cad.exportBrep(p)`。
+- 读几何：`cad.import_step(text)` · `cad.import_brep(text)`；轮廓导入 `cad.svgExtrude(...)` · `cad.dxfExtrude(...)`。
+- 出图：`cad.toPNG(...)` · `cad.toSVG(...)` · `cad.projectView(...)` · `cad.projectSheet(...)`。
+
+## 8 装配、拓扑、修复
+
+| 我要做… | 写法 |
 |:--|:--|
-| 倒角 / 圆角（含变半径） | `chamfer` · `fillet` · `filletVariable` |
-| 拉伸 / 旋转 / 扫掠 / 放样 | `extrude` · `revolve`（角度**度**制，缺省 360）· `sweep` · `loft` |
-| 复杂拉伸（带锥度 / 扭转） | `complexExtrude` · `twistExtrude` · `draftPrism` |
-| 曲面补面 / 缝合 | `surface` · `sew` · `sewAndSolidify` · `nonPlanarFace` |
-| 偏置 / 加厚曲面 | `offset` · `offset2d` |
-| 去特征 / 简化 | `defeature` · `simplify` · `unifySameDomain` |
+| 分组 / 装配 | `cad.group([a, b])` · `cad.assembly({ ... })` · `cad.compound([...])` |
+| 遍历子形状 | `cad.iterShapes(p)` · `cad.shapeInfo(p)` · `cad.faceDetails(p)` |
+| 校验 / 修复 | `cad.validateSolid(p)` · `cad.heal(p)` · `cad.fixShape(p)` · `cad.sew(...)` |
 
-## 7 草图
+## 9 造基元（能不用就不用）
 
-| 我要做… | op |
+`box` / `cylinder` / `cone` 的 `at` 是**底面锚点**（`box` 是角点）；`at` 一给，默认对齐就变成「X/Y 居中、Z 底面」，`centered: true` 才是三轴居中，而且 `at: [0, 0, 0]` 与不写 `at` 并不等价。这是写错最多的一处语义。同一个件用草图拉伸更好写、更好对齐：
+
+```js
+cad.beginSketch('XY').rect(40, 30).extrude(20)   // 40×30×20, centred in the plane, base at z=0
+cad.box(40, 30, 20)                              // same size, but the corner sits at the origin
+```
+
+确实需要基元时：
+
+| 需要 | op |
 |:--|:--|
-| 在平面 / 面上开草图 | `sketchOnPlane` · `sketchOnFace` · `sketchOnSurface` |
-| 新建草图 / 画弧 / 写文字 | `createSketch` · `circleArc` · `tangentArc` · `text` |
-| 从线框成面 | `faceFromWire` · `wireFromEdges` |
+| 长方体 | `cad.box(w, d, h)` |
+| 圆柱 / 圆锥 | `cad.cylinder(r, h)` · `cad.cone(rBottom, rTop, h)` |
+| 球 / 椭球 | `cad.sphere(r)` · `cad.ellipsoid(...)` |
+| 圆环 / 楔形 | `cad.torus(...)` · `cad.wedge(...)` |
+| 螺旋 / 螺钉 | `cad.helix(...)` · `cad.screw({ spec: 'M16', length: 40 })` |
+| 文字 | `cad.text({ text: 'faijs', size: 20, depth: 3 })` |
 
-## 8 导入导出
+## 10 跑不通、查不到时
 
-| 我要做… | op |
-|:--|:--|
-| 读 STEP / BREP / DXF / SVG | `load` · `import_step` · `import_brep` · `dxfExtrude` · `svgExtrude` |
-| 写 STEP / STL / 3MF / BREP | `exportStep` · `exportStl` · `export3mf` · `exportBrep` |
-| 出图（PNG / SVG / 投影） | `toPNG` · `toSVG` · `projectView` · `projectSheet` |
+1. `faijs check x.fai.js` 干跑：不执行、不加载内核，直接报字段与参数错误。
+2. 报错自带 `hint` 与 `docsRef`（「报错即文档」）—— 先读它给的修法。
+3. 关键词搜手册：`rg "截面" docs/ops-api-inventory.zh.md`。
+4. 都没有 → 是**能力缺口或 bug**，值得提 issue：「按常识写却跑不通」的形态是引擎要修的对象，不该由脚本作者绕。
 
-## 9 装配与校验
+## 11 已知不按常识走的地方
 
-| 我要做… | op |
-|:--|:--|
-| 装配 / 分组 / 机构自由度 | `assembly` · `group` · `mechanismDOF` · `inverseKinematics` · `jointTrajectory` |
-| 校验 / 修复 | `validateSolid` · `isValid` · `heal` · `fixShape` |
-| 拓扑查询（面 / 边 / 点） | `shapeInfo` · `iterShapes` · `subShapeCount` · `faceDetails` |
-
-## 10 查不到怎么办
-
-1. 在 `ops-api-inventory.zh.md` 里搜关键词（`rg "截面" docs/`）；
-2. 仍没有 → 大概率是**档位缺口**，值得提 issue：这不是「你没找到」，而是「确实没有」。
+| 你大概会写 | 现在的行为 | 暂时这么写 |
+|:--|:--|:--|
+| `cad.beginSketch('XZ', { as: 'wire' }).moveTo(0, 0).lineTo(80, 0).build()` | `E_SKETCHC_NO_CONTOUR`（开放链被丢掉） | `cad.wire([[0, 0, 0], [80, 0, 0]])` |
+| 件上有孔时 `fillet({ edges: '\|Z' })` | `E_TOPO_NOT_FOUND`（选到孔壁接缝边） | 先圆角、后打孔 |
+| `cad.rotate(p, { axis: [0, 0, 1], angle: 30 })` | 不返回（卡住） | `cad.rotate(p, 30, { axis: [0, 0, 1] })` |
+| `pattern: { kind: 'polar', count: 4 }` | `E_SKETCH_PATTERN_MODE` | `pattern: { mode: 'polar', count: 4 }` |
+| `pocket(...)` 轮廓朝外 | 静默不切（体积不变） | 草图拉伸后 `cad.subtract` |

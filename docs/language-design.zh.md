@@ -189,7 +189,7 @@ parser 只做语法分析：把词法名字抄进 `positional`（`VarRefIR`）/ 
 
 ### 5.1 声明保留
 
-保留声明说的是"这个变量永不被消费"，让它留在 canvas 上。它**永远独立成句** —— 脚本作者写 `<var>.keep()` / `<var>.keepHidden()` —— 或在库函数体里声明一次；脚本级语句覆盖库内默认。
+保留声明说的是"这个变量永不被消费"，让它留在 canvas 上。它**永远独立成句** —— 脚本作者写 `<var>.keep()` / `<var>.keepHidden()` / `<var>.hide()` —— 或在库函数体里声明一次；脚本级语句覆盖库内默认。
 
 ```js
 let part0 = cad.box(20, 20, 20)
@@ -197,6 +197,7 @@ let part1 = cad.copy(part0)     // copy's body keeps part0
 let part2 = cad.drill(part0, { diameter: 8 })   // drill consumes part0 …
 part0.keep()                    // … unless the script says otherwise (own line, after the consumer)
 part1.keepHidden()              // kept, but not rendered on canvas
+part2.hide()                    // consumed as usual, and not rendered on canvas
 ```
 
 ```js
@@ -206,7 +207,17 @@ export function group(params) {
 }
 ```
 
-keep 语句**不接受任何实参**，且 receiver 必须是已声明变量：`part0.keep(x)` 是 `E_STATEMENT`，`cad.keep(part0)` 是 `E_STATEMENT`（应声明在变量上，不要走命名空间），未声明的 `part0.keep()` 是 `E_REFERENCE`。同一条拒绝也覆盖旧的参数位形态 —— 任意参数对象里出现 `keep` / `keepHidden` 键即在提取期抛 `E_STATEMENT`，`cad.assembly({ …, members: [p], keep: [p] })` 因此不再通过（装配成员由库自己保留）。
+keep 语句**不接受任何实参**，且 receiver 必须是已声明变量：`part0.keep(x)` 是 `E_STATEMENT`，`cad.keep(part0)` 是 `E_STATEMENT`（应声明在变量上，不要走命名空间），链式写法 `cad.extrude(f, 10).keep()` 是 `E_STATEMENT`（要落到变量上、独立成句），未声明的 `part0.keep()` 是 `E_REFERENCE`。同一条拒绝也覆盖旧的参数位形态 —— 任意参数对象里出现 `keep` / `keepHidden` / `hide` 键即在提取期抛 `E_STATEMENT`，`cad.assembly({ …, members: [p], keep: [p] })` 因此不再通过（装配成员由库自己保留）。
+
+三个动词设的是两个独立的位 —— *保留*（永不被消费）与 *隐藏*（不上画布）—— **最后一句声明在两个位上都胜出**：
+
+| 动词 | 保留 | 隐藏 | 含义 |
+|---|---|---|---|
+| `keep()` | 是 | 否 | 免疫消费，画在 canvas 上 |
+| `keepHidden()` | 是 | 是 | 免疫消费，但不上画布 |
+| `hide()` | **否** | 是 | 哪都不画，但消费照旧 —— `hide()` 是显示决定，不是保留决定 |
+
+所以 `part0.hide()` 之后再来一句 `part0.keep()` 会让 `part0` 重新可见；而 `part0.keep()` 之后再来 `part0.hide()` 会**撤销保护**，`part0` 回到被读取它的语句消费的状态。
 
 ### 5.2 效果
 
@@ -223,8 +234,16 @@ keep 语句**不接受任何实参**，且 receiver 必须是已声明变量：`
 | `cad.fai_drill(part0, …)` | `part0` —— 钻孔结果写回 `part0`（规则 2），`part0` 仍是终端 |
 | `let p1 = cad.drill(part0, …)` 之后 `part0.keep()` | `part0`、`p1` —— 语句保护 `part0`，与写在什么位置无关 |
 | `part0.keepHidden()` | `part0` 带 `hidden: true` —— 不在 canvas 上，`--include-hidden` 仍可导出 |
+| `part0.hide()` | 消费关系不变 —— `hidden: true`，但不带保护（见 §5.1） |
+| `let w = cad.outerWire(f)` | `w` **与** `f` —— 线框是非体积，读 `f` 不消费任何东西（R6），两者都带 `hiddenSource: 'implicit'`（R7） |
 
-这张表背后的判定链 —— 先保留，再"无赋值裸调用永不消费"（规则 1），再"所有输出都是非几何"，最后默认消费 —— 以及叶子终端算法，属于 [`docs/api-contract.zh.md`](api-contract.zh.md)。
+这张表背后的判定链 —— 先保留，再"无赋值裸调用永不消费"（规则 1），再"变量本身非体积"（R6），最后默认消费 —— 以及叶子终端算法，属于 [`docs/api-contract.zh.md`](api-contract.zh.md)。
+
+### 5.3 隐式隐藏
+
+非体积几何永不被消费（R6），所以喂进拉伸的草图或线框会一直活着 —— 但没人愿意在实体上叠画那根源线。R7 因此把它标记为**隐式隐藏**：体积型语句读取某个非体积变量时，该变量连同它整条非体积派生链（**双向**，祖先与后代）都被打上 `hidden`，并且一旦遇到带显式声明的变量（`keep()` / `keepHidden()` / `hide()`）就停下。显式声明永远优先，隐式隐藏绝不会覆盖它。
+
+隐式隐藏只存在于本次运行的输出元数据里（`hiddenSource: 'implicit'`），**永不**写进 `.fai.js` 源码：脚本不会被改写。
 
 ---
 
@@ -257,7 +276,7 @@ no assignment:   await ns.<ns>.<callee>(…)
 
 `no assignment` 形态是**双语义**（P25 规则 2）：只读结果放行不写回；几何结果在运行时守卫（两侧都是几何）下写回第一个 shape 位置实参（成员调用写回其 receiver）。裸调用永不消费输入（规则 1），写回行被登记以保证 producer 锚定精确。
 
-每个位置实参按其 IR 形态发射：`$param` 与 `$ref` 编译成 `ctx.<name>`，嵌套的 `$call` 编译成 `await ns.<ns>.<callee>(…)`，`ExprIR` 编译为箭头包装 `((<names>) => <text>)(<args>)`，外罩模块内联的 `__FaiExprEvalError` 标记类（求值失败变成所属语句的 `E_EXPR`，绝不以裸异常穿透到无关代码）。尾随选项对象原样发射 —— 没有可剥离的东西，因为 `keep` / `keepHidden` 键在提取期就被拒了。参数声明本身也是语句（`ctx.size = 20`），所以改一个参数会像其它依赖一样级联。
+每个位置实参按其 IR 形态发射：`$param` 与 `$ref` 编译成 `ctx.<name>`，嵌套的 `$call` 编译成 `await ns.<ns>.<callee>(…)`，`ExprIR` 编译为箭头包装 `((<names>) => <text>)(<args>)`，外罩模块内联的 `__FaiExprEvalError` 标记类（求值失败变成所属语句的 `E_EXPR`，绝不以裸异常穿透到无关代码）。尾随选项对象原样发射 —— 没有可剥离的东西，因为 `keep` / `keepHidden` / `hide` 键在提取期就被拒了。参数声明本身也是语句（`ctx.size = 20`），所以改一个参数会像其它依赖一样级联。
 
 keep 语句**什么都不发射**：`part0.keep()` 编译成 `/* keep directive */`，一个空语句。它是语言层读取的编译期声明，不是 `Shape` 上的方法（`Shape` 是纯数据接口）—— 照常发射会得到 `__ctx.part0.keep is not a function`。
 

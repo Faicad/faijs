@@ -116,7 +116,7 @@ describe('库面直调：geoms / constraints / as / plane 四个入参', () => {
 
   it("as:'wire' 走同一条 op —— 产物是 curve（外环），不是面", async () => {
     const wireShape = (await createSketch({ geoms: GEOMS, as: 'wire', plane: 'XY' })) as Shape
-    expect((wireShape as unknown as { kind?: string }).kind).toBe('curve')
+    expect((wireShape as unknown as { kind?: string }).kind).toMatch(/^(wire|edge|curve)$/)
   })
 
   it('shapeFromGeoms 与 op 的 as-authored 分支给出同一个面（同一构面核心）', async () => {

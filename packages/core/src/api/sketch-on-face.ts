@@ -35,7 +35,7 @@ import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 import { getBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'
-import { fromBrep, fromBrepCurve, brepOf } from '../shape'
+import { fromBrep, fromBrepCurve, fromBrepFace, brepOf } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { TopoRefError, resolveTopoRef, type FaceTopoRef } from '../topology/naming'
@@ -232,7 +232,7 @@ export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFac
   if (faces.length === 0) throw new Error('sketchOnFace: no contours to place')
   if (faces.length === 1) {
     const f = faces[0]!
-    return fromBrep(solidToShape(kernel, f), { solid: f, planeNormal })
+    return fromBrepFace(solidToShape(kernel, f), { solid: f, planeNormal })
   }
   const compound = kernel.makeCompound(faces)
   return fromBrep(solidToShape(kernel, compound), { solid: compound, planeNormal })
@@ -363,6 +363,10 @@ export function buildSketchOnFaceMesh(params: SketchOnFaceParams): Shape {
  * 网格链面，可直接交给 `cad.extrude` 拉伸。该分支只接受平面面、只接受默认
  * `scaleMode`（`'bounds'`/`'native'` 相对 UV 域定义，网格链上没有 UV 域）、只接受
  * `as:'face'`、且只接受单个轮廓岛——每一条越界都以 `E_MESH_SOLID_UNSUPPORTED` 说明原因。
+ *
+ * **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费**
+ * （面是 2D 产物，R6）。产物同样永不被消费，喂进体积型语句后按 R7 隐式隐藏
+ * （`hiddenSource: 'implicit'`）。
  *
  * @group 创建
  * @inputs 0

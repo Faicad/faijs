@@ -92,18 +92,20 @@ describe('extractMetadata: 行分类与表', () => {
     expect(() => extractMetadata(code)).toThrow(/for loops are not allowed in faijs model code/)
   })
 
-  it('keep/keepHidden 独立语句 → keep 声明列表（与行号无关）', () => {
+  it('keep / keepHidden / hide 独立语句 → 声明列表（kept × hidden 三个组合）', () => {
     const code = [
       'let part0 = cad.box(20, 20, 20, { centered: true })',
       'let part1 = cad.box(20, 20, 20, { centered: true, at: [10, 0, 0] })',
       'let part2 = cad.union(part0, part1)',
       'part0.keep()',
       'part1.keepHidden()',
+      'part2.hide()',
     ].join('\n')
     const meta = extractMetadata(code)
     expect(meta.keep).toEqual([
-      { target: 'part0', hidden: false, line: 4 },
-      { target: 'part1', hidden: true, line: 5 },
+      { target: 'part0', kept: true, hidden: false, verb: 'keep', line: 4 },
+      { target: 'part1', kept: true, hidden: true, verb: 'keepHidden', line: 5 },
+      { target: 'part2', kept: false, hidden: true, verb: 'hide', line: 6 },
     ])
     // keep 语句不是 op 语句：不进 lines（无输出、无参数、不进 callees）
     expect(meta.lines).toHaveLength(3)

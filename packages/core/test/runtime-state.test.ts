@@ -59,8 +59,8 @@ describe('runtime-state', () => {
   })
 
   it('keep/keepHidden 归属当前语句，且经 shapeToName 反查', () => {
-    const calls: Array<{ id: string; names: string[]; hidden: boolean }> = []
-    setKeepSink((id, names, hidden) => calls.push({ id, names: names.map(String), hidden }))
+    const calls: Array<{ id: string; names: string[]; decl: { kept: boolean; hidden: boolean } }> = []
+    setKeepSink((id, names, decl) => calls.push({ id, names: names.map(String), decl }))
 
     const a = { positions: new Float32Array(), indices: new Uint32Array() }
     const b = { positions: new Float32Array(), indices: new Uint32Array() }
@@ -72,8 +72,8 @@ describe('runtime-state', () => {
     keepHidden(b)
 
     expect(calls).toEqual([
-      { id: 's3', names: ['part0'], hidden: false },
-      { id: 's3', names: ['part1'], hidden: true },
+      { id: 's3', names: ['part0'], decl: { kept: true, hidden: false } },
+      { id: 's3', names: ['part1'], decl: { kept: true, hidden: true } },
     ])
   })
 

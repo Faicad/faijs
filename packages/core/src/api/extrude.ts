@@ -26,7 +26,8 @@ import { solidToShape } from '../brep/brep-ops'
 import { getSolidBoundingBox } from '../brep/brep-utils'
 import { getCurrentStmt, getBackends, MeshUnsupportedError } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
-import { fromBrep, brepOf, isCurveShape, planeNormalOf } from '../shape'
+import { fromBrep, brepOf, isWireLike, planeNormalOf } from '../shape'
+import { getShapeKind } from '../shape-kind'
 import { runtimeLineage } from '../topology/naming/lineage'
 import { formatRoleName, semantic, wall } from '../topology/naming/role-name'
 import type { Provenance } from '../topology/naming/lineage'
@@ -398,6 +399,26 @@ function cutFromBase(kernel: BrepEngineApi, cutter: BrepHandle, base: Shape): Sh
 }
 
 /**
+ * 1D 输入（wire / edge）的拒绝文案。
+ *
+ * 为什么带修法：`cad.outerWire(f)`、`cad.sketch(..., { as: 'wire' })` 这类产物是 1D，
+ * 用户很容易顺着"草图 → 拉伸"的直觉直接喂给 `extrude`。只说"需要面"没说该怎么办，
+ * 遇到这类报错的人下次还会再撞一次。
+ *
+ * kind 走 `getShapeKind`（2026-12-14 单一入口），不再硬写 `"curve"`——`curve` 这个聚合档
+ * 已退役，真实拓扑是 `wire` / `edge`，文案要说实话。
+ *
+ * @param input - 被拒的输入
+ * @returns 带修法的错误文案
+ */
+function extrudeNeedsFaceMessage(input: Shape): string {
+  return (
+    `E_EXTRUDE_NEEDS_FACE: extrude requires a 2D face input, got 1D geometry (kind="${getShapeKind(input)}"). ` +
+    'A wire/edge is not a face: wrap it first (e.g. cad.faceFromWire(w)), or use cad.profile(...) / cad.sketchOnPlane(...) which produce faces directly.'
+  )
+}
+
+/**
  * Bidirectional up-to extrusion (正向 upTo/length + 负向 backwardUpTo):
  * each side is clipped to its own target plane, then fused. The profile face
  * becomes an internal plane of the result.
@@ -448,10 +469,8 @@ function extrudeBidirectionalUpTo(
  */
 function extrudeMeshChain(input: Shape, params: unknown): Shape {
   if (!input) throw new Error('[api/extrude] no input geometry')
-  if (isCurveShape(input)) {
-    throw new Error(
-      'E_EXTRUDE_NEEDS_FACE: extrude requires a 2D face input, got a 1D curve (kind="curve")',
-    )
+  if (isWireLike(input)) {
+    throw new Error(extrudeNeedsFaceMessage(input))
   }
   const entry = meshFaceEntry(input, 'extrude')
 
@@ -502,6 +521,11 @@ function extrudeMeshChain(input: Shape, params: unknown): Shape {
  * 拉伸出**一个新的网格零件**。网格链上不支持 `upTo`
  * （需精度链求交裁切）——会以 `E_MESH_SOLID_UNSUPPORTED` 明确拒绝，不静默当定长拉伸。
  *
+ * **产物与消费**：产物是 `solid`。输入的 2D 草图 / 面**永不被消费**（R6）——`cad.extrude(f, 10)`
+ * 之后再 `cad.extrude(f, 6)` 合法；它们会以 `hiddenSource: 'implicit'` 被隐式隐藏（R7），
+ * `--include-2d` 可一并导出。1D 输入（`wire` / `edge`）在预检阶段被拒
+ * （`E_EXTRUDE_NEEDS_FACE`，文案带 `cad.faceFromWire(w)` 修法）。
+ *
  * @group 特征
  * @inputs 1
  * @async true
@@ -537,10 +561,8 @@ export const extrude = defineOp({
     if (!input) throw new Error('[api/extrude] no input geometry')
     // Phase 3 执行前预检：1D 曲线（wire / helix / sketch as:'wire'）不是面，不得落进
     // 内核深层才报「操作失败」——维度不符在调用内核前明确拒绝（1D 判别位 kind='curve'）。
-    if (isCurveShape(input)) {
-      throw new Error(
-        'E_EXTRUDE_NEEDS_FACE: extrude requires a 2D face input, got a 1D curve (kind="curve")',
-      )
+    if (isWireLike(input)) {
+      throw new Error(extrudeNeedsFaceMessage(input))
     }
     const o = normalizeExtrudeOptions(params)
     assertExtrudeOptions(o)

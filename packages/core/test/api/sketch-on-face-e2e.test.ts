@@ -106,7 +106,7 @@ describe('cad.sketchOnFace placement e2e (E3, occt)', () => {
     )
     if (result.failedAt) throw new Error(`sketchOnFace failed: ${result.failedAt.message}`)
     const s = result.outputs.get(asPartName('sk')) as Shape
-    expect((s as { kind?: string }).kind).toBe('curve')
+    expect((s as { kind?: string }).kind).toMatch(/^(wire|edge|curve)$/)
     const len = getBrepApi().getLength(handleOf(result, 'sk'))
     // 'bounds' mode affine-fits the contour onto the top face UV bounds; a closed
     // 4×4 square must yield a non-degenerate on-face wire (length > 0).

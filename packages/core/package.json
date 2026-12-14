@@ -87,6 +87,10 @@
       "types": "./dist/shape.d.ts",
       "default": "./dist/shape.js"
     },
+    "./shape-kind": {
+      "types": "./dist/shape-kind.d.ts",
+      "default": "./dist/shape-kind.js"
+    },
     "./module-resolver": {
       "types": "./dist/module-resolver/index.d.ts",
       "default": "./dist/module-resolver/index.js"

@@ -67,6 +67,15 @@ export interface TerminalShape {
   meta?: ScriptMetaIR
   /** 变量类型（'shape' | 'compound' | 'value'），运行时登记，缺省 'shape' */
   kind?: VarKind
-  /** 保留但 canvas 不渲染（keep-syntax 设计 §6），缺省 undefined → 可见 */
+  /** 保留但 canvas 不渲染（keep-syntax 设计 §6），缺省 undefined → 可见。来源见 `hiddenSource` */
   hidden?: boolean
+  /**
+   * 隐藏的来源（仅在 `hidden === true` 时有意义）：
+   * - `'declared'`：脚本/库显式声明（`keepHidden()` / `hide()`）；
+   * - `'implicit'`：R7 推导——被体积型语句吸收的非体积中间几何（草图 / 面 / 线框）。
+   *
+   * 导出/诊断需要区分"作者说了算"与"引擎推断"，两者的开关不同
+   * （`--include-hidden` vs `--include-2d`）。
+   */
+  hiddenSource?: 'declared' | 'implicit'
 }

@@ -50,12 +50,12 @@ describe('docs/op-index.zh.md：意图索引里的 op 必须真实存在', () =>
   it('每个引用的 op 都在 symbol-table 里', () => {
     const referenced = new Set<string>()
     for (const cell of opCells(markdown)) {
-      // 单元格里只认反引号包住的标识符；`boolean(args, tools, 'common')` 取首个词，
-      // `sectionByPlane(..., { as: 'faces' })` 同理。反引号外的说明文字不解析。
-      for (const m of cell.matchAll(/`([A-Za-z_][A-Za-z0-9_]*)/g)) {
-        const name = m[1]!
-        if (name.startsWith('cad')) continue
-        referenced.add(name)
+      // 只认「反引号紧跟 op 名 + 左括号」的调用形态，两种写法都算：
+      //   `` `sectionByPlane(...)` ``（裸名）与 `` `cad.sectionByPlane(...)` ``（带命名空间）。
+      // 这样既不会把 `` `a.join(b)` `` 里的 receiver 变量 `a` 当 op（`a` 后面是 `.`），
+      // 也不会把 `` `center` `` / `` `at` `` 这类选项键当 op（后面没有 `(`）。
+      for (const m of cell.matchAll(/`(?:cad\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
+        referenced.add(m[1]!)
       }
     }
     const missing = [...referenced].filter((name) => !known.has(name)).sort()
@@ -64,7 +64,8 @@ describe('docs/op-index.zh.md：意图索引里的 op 必须真实存在', () =>
 
   it('索引覆盖了本轮踩过坑的三处能力（切片 / 布尔 / 阵列）', () => {
     for (const op of ['sectionByPlane', 'splitByPlane', 'boolean', 'circularPattern']) {
-      expect(markdown).toContain(`\`${op}`)
+      // 索引里的写法可以是 `op(...)` 或 `cad.op(...)`，只要求这个能力被提到。
+      expect(markdown).toContain(op)
       expect(known.has(op)).toBe(true)
     }
   })

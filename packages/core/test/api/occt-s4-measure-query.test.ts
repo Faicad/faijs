@@ -200,7 +200,7 @@ describe('S4 测量查询族 — occt 正例', () => {
 
   it('A12. liftCurve2d：2D 点集 → z=0 平面 wire（kind 为 curve），端点精确落在首末点上', async () => {
     const w = await liftCurve2d([[0, 0], [10, 0], [10, 5]], [0, 0, 0], [0, 0, 1], [1, 0, 0])
-    expect((w as { kind?: string }).kind).toBe('curve')
+    expect((w as { kind?: string }).kind).toMatch(/^(wire|edge|curve)$/)
     const api = getBrepApi()
     const h = brepOf(w) as never
     const first = api.curvePointAtParam(h, api.curveParameters(h).first)

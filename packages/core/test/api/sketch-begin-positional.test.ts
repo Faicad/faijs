@@ -123,7 +123,7 @@ describe('S1 入口位置参数（A1b）', () => {
     )
     expect(wire.failedAt, wire.failedAt?.message).toBeUndefined()
     // wire 产物不是面：脚本面看到的是曲线（compound of wires 也归 'curve'）
-    expect((wire.outputs.get(asPartName('w')) as { kind?: string } | undefined)?.kind).toBe('curve')
+    expect((wire.outputs.get(asPartName('w')) as { kind?: string } | undefined)?.kind).toMatch(/^(wire|edge|curve)$/)
 
     const bad = await run(
       ['let sk = cad.beginSketch("XY", "wire")', 'sk.rect(60, 40)'].join('\n'),

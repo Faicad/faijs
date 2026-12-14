@@ -48,6 +48,7 @@ import type { Shape } from '../mesh/types'
 import type { CompoundShape } from '../shape'
 import { ensureSlot } from '../shape'
 import { brepOf } from '../shape'
+import { getShapeKind, isVolumetric } from '../shape-kind'
 import type { BrepHandle, BrepSubShapeType } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { asPartName } from '../identity'
@@ -722,13 +723,19 @@ async function exportExecutionResult(
   include2D = false,
   select: ExportSelectOptions = {},
 ): Promise<ExportOutcome> {
-  const { exportable, hiddenCount } = selectExportableTerminals(terminals, includeHidden)
-  // 装配导出（writeAssemblyStep 的兜底路径）同样不得带出隐藏终端；includeHidden 时传 undefined。
-  const hiddenTerminals = includeHidden
+  // ① 可见性过滤：默认剔除 hidden。两个开关的语义**不对称**（2026-12-14 裁决）：
+  // - `--include-hidden`：取回显式声明隐藏的终端（诊断用），**不**顺带放行 2D；
+  // - `--include-2d`：放行 2D 终端——它同时隐含"连隐式隐藏的 2D 也算"，因为
+  //   R7 起未消费的草图是 hidden 的，若不放行就没有任何 2D 可导（旧行为里
+  //   `--include-2d` 就是整层放行）。
+  const releaseHidden = includeHidden || include2D
+  const { exportable, hiddenCount } = selectExportableTerminals(terminals, releaseHidden)
+  // 装配导出（writeAssemblyStep 的兜底路径）同样不得带出隐藏终端；放行时传 undefined。
+  const hiddenTerminals = releaseHidden
     ? undefined
     : new Set(terminals.filter((t) => t.hidden).map((t) => String(t.id)))
   // 有终端但全部隐藏 → 明确报错（不静默回退到「最后一个 output」，那等于把隐藏源漏出去）。
-  if (!includeHidden && exportable.length === 0 && hiddenCount > 0) {
+  if (!releaseHidden && exportable.length === 0 && hiddenCount > 0) {
     return {
       ok: false,
       error: `All ${hiddenCount} live terminal(s) are hidden — nothing to export (pass includeHidden to export them)`,
@@ -736,17 +743,27 @@ async function exportExecutionResult(
   }
 
   // ── 二维终端过滤（G0-D）──：终端集合回答「谁该被看见」，导出层回答「什么能落成零件」。
-  // 未消费的 2D 草图同样是顶层未消费变量 ⇒ 也是终端，但落成 `.step` 会污染 parity 的 area。
+  // 未消费的 2D 产物同样是顶层未消费变量 ⇒ 也是终端，但落成 `.step` 会污染 parity 的 area。
+  // 判据 = `isVolumetric`（拓扑档位，与 R6/R7 同源），不再用"句柄里数得出几个 solid"的
+  // 独立实现——同一份事实两个判据正是 R6 之前 2D 判不干净的原因。
   // 过滤后**不得**回退到「最后一个 output」，否则等于把刚剔除的草图从后门写回去。
   // include2D=true 时整层放行：STEP 规范支持 2D 几何，第三方显式要求即按规范形态
   // 写出（仅 STEP；STL 是三角网格格式，无法表达边/面集合，见下方守卫）。
   const skipped2d: string[] = []
   let solidExportable = exportable
-  if (!includeHidden && !include2D) {
+  if (!include2D) {
     solidExportable = []
     for (const t of exportable) {
+      const shape = execResult.outputs.get(t.id) as Shape | undefined
       const entry = execResult.brepSolids?.get(t.id)
-      if (isExportableSolid(entry?.solid, entry?.kernel)) {
+      // 值缺失时回退到句柄探针（保守放行），不让判定缺口吞掉真零件。
+      // `compound` 例外：它是**容器**（group / assembly），成员由 writeAssemblyStep 逐个
+      // 展开、隐藏成员在那一层被剔除，这里不能因为"空组没有体积"就把整个装配丢掉。
+      const portable =
+        shape !== undefined
+          ? isVolumetric(shape) || getShapeKind(shape) === 'compound'
+          : isExportableSolid(entry?.solid, entry?.kernel)
+      if (portable) {
         solidExportable.push(t)
       } else {
         skipped2d.push(String(t.meta?.name ?? t.id))
@@ -765,6 +782,17 @@ async function exportExecutionResult(
     }
   }
   const solidInfos = skipped2d.length > 0 ? [`Skipped ${skipped2d.length} 2D terminal(s): ${skipped2d.join(', ')}`] : []
+  // R7 诊断：被实体吸收的中间几何（隐式隐藏）逐条列出——"草图没导出"必须能自证原因，
+  // 不能只表现为少了一个文件。显式声明（keepHidden/hide）不在这里报（那是作者的意图）。
+  const implicitHiddenNames = terminals
+    .filter((t) => t.hidden === true && t.hiddenSource === 'implicit')
+    .map((t) => String(t.meta?.name ?? t.id))
+  if (implicitHiddenNames.length > 0) {
+    solidInfos.push(
+      `Hidden ${implicitHiddenNames.length} intermediate 2D terminal(s) absorbed by a solid: ${implicitHiddenNames.join(', ')}` +
+        ' (pass --include-2d to export them with the solids)',
+    )
+  }
 
   // ── 3MF 单文件装配导出 ──：3MF 是多对象容器，与 STL（逐终端分文件）不同，
   // 整车所有可导出终端写入**同一个** .3mf，保留零件名与颜色。每个终端 mesh 已是

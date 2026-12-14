@@ -470,6 +470,8 @@ function adoptParentPartName(input: Shape, target: Shape): void {
  * const q = meshPart.chamfer({ edges: [3], type:'equal', width:1 })
  */
 export const chamfer = defineOp({
+  // 错误文案里的 op 名（`needsSolid` 取它，缺省会显示 `<anon>`）。
+  name: 'chamfer',
   // 中立 op（2026-09-26 B 批）：不再声明 engines——equal 路径按引擎事实静态分派
   // （occt→chamferWithHistory 历史路径；brepkit→裸 kernel.chamfer 无演化降级）。
   // meshEngines：网格实体路径由 brepkit 网格后端提供（方案 2026-10-01 §3.4）。
@@ -495,4 +497,6 @@ export const chamfer = defineOp({
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
   paramDims: { width: 'length', width1: 'length', width2: 'length', angle: 'angle' },
+  // 倒角在"边"上，面/线框没有这个语义：非实体入参在实现前报 E_OP_NEEDS_SOLID。
+  needsSolid: true,
 })

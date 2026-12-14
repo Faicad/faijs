@@ -137,7 +137,7 @@ describe('cad.sketchOnPlane placement e2e (E2, occt)', () => {
     )
     if (result.failedAt) throw new Error(result.failedAt.message)
     const s = result.outputs.get(asPartName('part0')) as Shape
-    expect((s as { kind?: string }).kind).toBe('curve')
+    expect((s as { kind?: string }).kind).toMatch(/^(wire|edge|curve)$/)
     expect(getBrepApi().getLength(handleOf(result, 'part0'))).toBeCloseTo(80, 3)
   })
 
