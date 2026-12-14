@@ -618,6 +618,14 @@ export class DirectExecutor {
     return this.consumeTracker.getConsumedLine(name)
   }
 
+  /**
+   * 当前世代的消费账本快照（2026-12-14 F6：测量名册区分别名/中间件用）。
+   * @returns 变量名 → 消费行号（只读副本，调用方改了也不影响执行期账本）
+   */
+  getConsumedSnapshot(): ReadonlyMap<string, number> {
+    return this.consumeTracker.snapshot()
+  }
+
   /** 本机函数形参表（local ABI，§3.4/§3.6）：函数名 → 形参名序。transformFunction
    *  定义时登记；emitCall 对末尾纯对象实参按名解包（splitPositionalOptions 语义）。 */
   private fnParams = new Map<string, string[]>()

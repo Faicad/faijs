@@ -535,10 +535,14 @@ export async function cliRun(
   const terminals = execResult.terminals ?? []
 
   // 测量摘要（F5）：执行成功即现算，不依赖导出成败、不依赖脚本自己打印。
+  // 候选 = 几何变量全集（F6：别名 `let alias = b` 也算一个件），已消费的中间件默认
+  // 不进；隐藏判定用 terminal 上现成的 hidden 标记换算成名字集合。
   const measurements = measureTerminals({
     terminals,
     outputs: execResult.outputs as ReadonlyMap<string, { positions?: Float32Array }>,
     brepSolids: execResult.brepSolids,
+    hiddenNames: new Set(terminals.filter((t) => t.hidden === true).map((t) => String(t.id))),
+    ...(execResult.consumedAt ? { consumedAt: execResult.consumedAt as ReadonlyMap<string, number> } : {}),
   })
   const roster = formatMeasurementRoster(measurements)
 

@@ -107,6 +107,12 @@ export interface ExecuteScriptResult {
    * getCenterOfMass 等量测。
    */
   brepSolids?: ReadonlyMap<string, { kernel: unknown; solid: unknown }>
+  /**
+   * 变量 → 消费行号（2026-12-14 F6，仅当 `opts.includeOutputs=true` 时出现）：
+   * `ExecutionResult.consumedAt` 的直连透出，供 `measureTerminals` 区分
+   * 「别名变量」与「已消费的中间件」。
+   */
+  consumedAt?: ReadonlyMap<string, number>
 }
 
 /**
@@ -164,6 +170,7 @@ export async function executeScript(
       outputs: execResult.outputs,
       activeValues: mergeActiveValues(execResult.outputs, execResult.activeValues),
       brepSolids: execResult.brepSolids,
+      ...(execResult.consumedAt ? { consumedAt: execResult.consumedAt } : {}),
     } : {}),
   }
 }

@@ -1981,20 +1981,22 @@ roof(wire: Shape, options?: RoofOptions): Shape
 
 ### 5.32 `sectionByPlane` ✅
 
-求实体与无限平面的精确截面线（1D 曲线，可继续建模/导出 STEP）。
+求实体与无限平面的精确截面（缺省 1D 交线；`as:'faces'` 给平面面可求面积）。
 
 ```js
 const sec = cad.sectionByPlane(part0, { point: [0,0,5], normal: [0,0,1] })
+const area = await cad.area(cad.sectionByPlane(part0, { point: [0,0,5], normal: [0,0,1], as: 'faces' }))
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `point` | `Vec3` | ✅ | — | 平面上一点 [x,y,z]（mm） |
 | `normal` | `Vec3` | ✅ | — | 平面法向 [x,y,z] |
+| `as` | `string` |  | — | 产物档位：'curves'（缺省，1D 交线）| 'faces'（平面面） |
 
-**异步**。Shape 1D 截面曲线。
+**异步**。Shape 1D 截面曲线；`as:'faces'` 时为平面面。
 
-> 中立 op：L1 sectionByPlane 两引擎同实现。产物是 1D 曲线（kind:'curve'， 全部交线收拢为一个 compound）；平面不与体相交时显式报错。 A1: 当形状包围盒中心距原点超过 1000 mm 时，自动做坐标归一化（平移到 原点附近计算再平移回去），消除大坐标浮点误差导致的静默失败。
+> 中立 op：L1 sectionByPlane 两引擎同实现。缺省产物是 1D 曲线（kind:'curve'， 全部交线收拢为一个 compound）；`as:'faces'` 把同一批交线穿环成一张平面面 （外环 + 内环作孔），`cad.area(sec)` 即截面面积——不必再自己搭薄板做布尔。 缝面前先判共面，交线离开给定平面超过 1e-6 mm 抛 `E_SECTION_NOT_PLANAR`； 交线不闭合/缝面失败抛 `E_SECTION_FACE_FAILED`。平面不与体相交时显式报错。 A1: 当形状包围盒中心距原点超过 1000 mm 时，自动做坐标归一化（平移到 原点附近计算再平移回去），消除大坐标浮点误差导致的静默失败。
 
 ### 5.33 `shell` ✅
 
@@ -3825,7 +3827,7 @@ BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**�
 | `scale3d` | 内核历史 | `gen:scale3d:<i>` |  |
 | `screw` | 构造语义 | —（不造新面） |  |
 | `sdf` | 未建模 | —（不造新面） | sdf is mesh-only, no BREP face identity |
-| `sectionByPlane` | 未建模 | —（不造新面） | 1D section curves have no face role vocabulary |
+| `sectionByPlane` | 未建模 | —（不造新面） | section output (curves or a planar face) has no face role vocabulary |
 | `sew` | 内核历史 | `gen:sew:<i>` |  |
 | `sewAndSolidify` | 内核历史 | `gen:sewAndSolidify:<i>` |  |
 | `shell` | 内核历史 | `gen:shell:<i>` |  |

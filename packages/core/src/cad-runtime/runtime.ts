@@ -315,6 +315,14 @@ export interface ExecutionResult {
    * 默认 `off` 时此字段不出现（兼容现有消费者）。
    */
   measurements?: ShapeMeasurement[]
+  /**
+   * 变量 → 消费行号（2026-12-14 F6）：`ConsumeTracker` 的当前世代快照。
+   *
+   * 名册（`measureTerminals`）用它区分「别名变量」（`let alias = b`，从未被消费，
+   * 该进名册）与「已消费的中间件」（`let i = cad.cut(b, c)`，默认不进名册，除非
+   * 调用方显式要 `includeConsumed`）。只读、不参与值语义。
+   */
+  consumedAt?: ReadonlyMap<string, number>
 }
 
 /**
@@ -2185,6 +2193,9 @@ export class CadRuntime {
           return consumedAt !== undefined ? { ...m, consumedAt } : m
         })
       : undefined
+    // 消费账本快照（2026-12-14 F6）：名册靠它区分「别名变量」与「已消费中间件」。
+    // 只在真有消费记录时写键（空表不占位），与其它可选字段同一纪律。
+    const consumedAt = de.getConsumedSnapshot()
     return {
       outputs,
       brepChain: this.brepChain!,
@@ -2204,6 +2215,7 @@ export class CadRuntime {
       changed: deChanged ? deChanged.map(asPartName) : undefined,
       activeValues: activeValues.size > 0 ? activeValues : undefined,
       measurements,
+      ...(consumedAt.size > 0 ? { consumedAt } : {}),
       execution,
     }
   }

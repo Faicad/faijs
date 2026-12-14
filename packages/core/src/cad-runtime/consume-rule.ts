@@ -176,6 +176,15 @@ export class ConsumeTracker {
   }
 
   /**
+   * 当前账本快照（2026-12-14 F6）：名册要用它区分「别名变量」（从未消费）与
+   * 「已消费中间件」（默认不进名册）。
+   * @returns 变量名 → 消费行号（只读副本）
+   */
+  snapshot(): ReadonlyMap<string, number> {
+    return new Map(this.consumedAt)
+  }
+
+  /**
    * 单元执行前的 R-B 检查：读到已消费变量 → 违规。
    *
    * 注意调用时机必须是**执行前**——本单元自己的读是输入，不是违规；

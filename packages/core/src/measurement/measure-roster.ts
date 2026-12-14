@@ -4,10 +4,19 @@
  * 作者手写 `cad.volume(...)` 打印。
  *
  * ── 与 weapp 名册（`3d_editor` `member-roster.ts`）的关系 ─────────────────────
- * 同一份口径：**存活终端 ∩ 有几何**、隐藏终端（keep 的过程件）不进，键是**脚本变量名**
- * （终端 id，不是 `setName` 的显示名），尺寸四舍五入到 0.01 mm。差别只在数据源：
- * weapp 只有 mesh（顶点数 + positions 现算包围盒）；这里 BREP 终端优先问内核
- * （包围盒 / 面边顶点计数 / 是否实体 / 类型），得不到内核才退回 mesh。
+ * 同一份口径：**活着且有几何的脚本变量**都进名册，隐藏变量（`keepHidden` 的过程件）
+ * 不进，键是**脚本变量名**（变量名，不是 `setName` 的显示名），尺寸四舍五入到
+ * 0.01 mm。差别只在数据源：weapp 只有 mesh（顶点数 + positions 现算包围盒）；这里
+ * BREP 终端优先问内核（包围盒 / 面边顶点计数 / 是否实体 / 类型），得不到内核才退回 mesh。
+ *
+ * ── 变量全集不是 terminals（2026-12-14 F6） ──────────────────────────────────
+ * 过去只遍历 `ExecutionResult.terminals`（存活终端），于是 `let alias = b` 这种别名
+ * **静默消失**（同一 Shape 身份，不产生新终端），可 `cad.volume(alias)` 又是好的——
+ * 名册说"没有这个件"、语言层说"有这个变量"，两边打架。现在：
+ * - 候选 = `outputs` 的键（几何变量全集），终端的既有顺序优先；
+ * - 已消费的中间件（`consumedAt` 里有行号）默认**不进**（否则每个 `cad.cut` 的中间
+ *   件都会挤进摘要），`includeConsumed: true` 时进、并打 `/C` 标记；
+ * - 隐藏判定优先用调用方给的 `hiddenNames`，缺省从 `terminals[].hidden` 推。
  *
  * ── 为什么格式必须稳定 ───────────────────────────────────────────────────────
  * 摘要会进 AI 上下文。格式稳定是提示词缓存命中的前提（同 weapp `formatRoster` 的注释）；
@@ -51,42 +60,75 @@ export interface PartMeasurement {
   shapeType?: string
   /** 几何来源：`brep` 问内核，`mesh` 读 positions。 */
   source: 'brep' | 'mesh'
+  /**
+   * 该变量被消费的行号（2026-12-14 F6，只追加字段）。
+   *
+   * 只在 `includeConsumed` 打开时出现在册项上：名册默认不列中间件，列出来就要
+   * 明说它「已经没了」（`/C` 后缀），否则调用方会拿它当可导出的件。
+   */
+  consumedAt?: number
 }
 
 /** 计算名册所需的执行结果切片（`ExecutionResult` 的子集，便于宿主与测试注入）。 */
 export interface MeasurementSource {
-  /** 未被消费的终端（`ExecutionResult.terminals`）。 */
+  /** 终端（`ExecutionResult.terminals`；顺序优先，hidden 缺省从这里的标记推）。 */
   terminals: readonly TerminalShape[]
-  /** 终端 → 几何（`ExecutionResult.outputs`；mesh 形态读 `positions`）。 */
+  /** 几何变量全集（`ExecutionResult.outputs`；mesh 形态读 `positions`）。 */
   outputs: ReadonlyMap<string, { positions?: Float32Array } | undefined>
   /** 终端 → BREP 实体（`ExecutionResult.brepSolids`；只有持 solid 的终端在表里）。 */
   brepSolids?: ReadonlyMap<string, { solid: BrepHandle; kernel: BrepEngineApi }>
+  /** 变量 → 隐藏（`keepHidden` 声明）；缺省由 `terminals[].hidden` 推。 */
+  hiddenNames?: ReadonlySet<string>
+  /** 变量 → 消费行号（`ExecutionResult.consumedAt`）。 */
+  consumedAt?: ReadonlyMap<string, number>
+  /**
+   * 是否把「已消费的中间件」也列进名册（缺省 false）。
+   *
+   * 默认关闭是刻意的：一份真实零件脚本里每个 `cad.cut` / `cad.fuse` 都留一个中间
+   * 变量，全列出来摘要会淹没真正的产物。别名（`let alias = b`）不受此开关影响——
+   * 它从未被消费，任何时候都在册。
+   */
+  includeConsumed?: boolean
 }
 
 /**
- * 从一次执行结果算出测量名册（顺序 = 终端顺序；隐藏与无几何终端跳过）。
+ * 从一次执行结果算出测量名册（顺序 = 终端顺序，其后是 outputs 里多出来的变量；
+ * 隐藏与无几何变量跳过）。
  *
  * 逐项失败（某个内核查询抛错）只让该项降级为 mesh 口径，不让整张名册失败——
  * 名册是**摘要**，缺一项字段远好过一条都不出。
  *
- * @param source - 执行结果的终端 / 几何 / BREP 实体切片。
- * @returns 逐终端测量项（可能为空数组）。
+ * @param source - 执行结果的变量全集 / 几何 / BREP 实体切片。
+ * @returns 逐变量测量项（可能为空数组）。
  */
 export function measureTerminals(source: MeasurementSource): PartMeasurement[] {
   const roster: PartMeasurement[] = []
+  const hidden = source.hiddenNames ?? new Set(
+    source.terminals.filter((t) => t.hidden === true).map((t) => String(t.id)),
+  )
+  const names: string[] = []
+  const seen = new Set<string>()
   for (const terminal of source.terminals) {
-    if (terminal.hidden === true) continue
     const name = String(terminal.id)
-    const brep = source.brepSolids?.get(terminal.id)
-    if (brep) {
-      const fromBrep = measureBrep(name, brep)
-      if (fromBrep) {
-        roster.push(fromBrep)
-        continue
-      }
-    }
-    const mesh = measureMesh(name, source.outputs.get(terminal.id))
-    if (mesh) roster.push(mesh)
+    if (seen.has(name)) continue
+    seen.add(name)
+    names.push(name)
+  }
+  for (const key of source.outputs.keys()) {
+    const name = String(key)
+    if (seen.has(name)) continue
+    seen.add(name)
+    names.push(name)
+  }
+
+  for (const name of names) {
+    if (hidden.has(name)) continue
+    const consumedAt = source.consumedAt?.get(name)
+    if (consumedAt !== undefined && source.includeConsumed !== true) continue
+    const brep = source.brepSolids?.get(name)
+    const entry = (brep ? measureBrep(name, brep) : null) ?? measureMesh(name, source.outputs.get(name))
+    if (!entry) continue
+    roster.push(consumedAt === undefined ? entry : { ...entry, consumedAt })
   }
   return roster
 }
@@ -177,10 +219,14 @@ export function formatMeasurementRoster(roster: readonly PartMeasurement[]): str
 /** 单个终端 → 摘要片段（只追加字段，见 {@link formatMeasurementRoster}）。 */
 function formatOne(m: PartMeasurement): string {
   let text = `${m.name} ${m.size.join('×')}/${m.vertexCount}v`
-  if (m.source !== 'brep') return text
-  if (m.faceCount !== undefined) text += `/${m.faceCount}f`
-  if (m.edgeCount !== undefined) text += `/${m.edgeCount}e`
-  if (m.volume !== undefined) text += `/V=${m.volume.toFixed(2)}`
-  if (m.watertight !== undefined) text += `/W=${m.watertight ? 'ok' : 'no'}`
+  if (m.source === 'brep') {
+    if (m.faceCount !== undefined) text += `/${m.faceCount}f`
+    if (m.edgeCount !== undefined) text += `/${m.edgeCount}e`
+    if (m.volume !== undefined) text += `/V=${m.volume.toFixed(2)}`
+    if (m.watertight !== undefined) text += `/W=${m.watertight ? 'ok' : 'no'}`
+  }
+  // `/C<行号>`：该项已被消费（只在 includeConsumed 时出现）。追加在末尾，前缀解析不受影响。
+  // 已消费的件 BREP 句柄已释放 → 只剩 mesh 口径（无 f/e/V/W），所以 /C 对两种 source 都追加。
+  if (m.consumedAt !== undefined) text += `/C${m.consumedAt}`
   return text
 }
