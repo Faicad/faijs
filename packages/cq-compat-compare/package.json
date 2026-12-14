@@ -1,6 +1,6 @@
 {
   "name": "@faicad/cq-compat-compare",
-  "version": "0.49.1",
+  "version": "0.50.0",
   "type": "module",
   "license": "Apache-2.0",
   "repository": {
@@ -35,7 +35,7 @@
   },
   "dependencies": {},
   "peerDependencies": {
-    "@faicad/faijs": "^0.49.0",
+    "@faicad/faijs": "^0.50.0",
     "occt-wasm": "^5.24.1"
   },
   "devDependencies": {
