@@ -30,7 +30,12 @@ import type { SketchParams } from './op.js'
 import { solveSketch, type SolveSketchOptions } from './solve.js'
 import type { SketchSolver } from './solver.js'
 import { toFreeCadGeoms } from './project.js'
-import { extractContours } from './contour.js'
+import { chainOpenSegments, extractContours } from './contour.js'
+
+/** 坐标上报保留 6 位：断点坐标是给作者改代码用的，不需要机器精度。 */
+function coord(v: number): string {
+  return String(Math.round(v * 1e6) / 1e6)
+}
 
 /** One-line description of a conflicting constraint, e.g. `length(bottom) = 80`. */
 function describeConflict(d: ConflictDetail): string {
@@ -127,16 +132,45 @@ export function shapeFromGeoms(
   plane?: SketchParams['plane'],
   expectHoles = false,
 ): Shape {
-  const contours = extractContours(toFreeCadGeoms(geoms))
-  if (contours.length === 0) {
-    throw new Error('E_SKETCHC_NO_CONTOUR: sketch produced no closed loop')
-  }
-  const loops: ProfileLoop[] = contours.map((c) => ({ segments: c.segments }))
+  const freeGeoms = toFreeCadGeoms(geoms)
+  const contours = extractContours(freeGeoms)
   // A3 (D3 (b)): the placement hand-off goes through the SAME shared
   // placement core (`buildSketchOnPlaneWith`) for both named planes and
   // explicit frames — the contours land on the target plane in one step.
   const planeSpec: SketchOnPlaneParams['plane'] =
     typeof plane === 'string' ? { name: plane } : (plane ?? { name: 'XY' })
+  if (contours.length === 0) {
+    // G1（方案 2026-12-14-common-sense-gaps §5.1）：`as:'wire'` 的语义是"我要一根线，
+    // 不必闭合"，所以没有闭合环时改走开放链——按作者书写顺序串边，不排序、不自动闭合。
+    // 只有走 `as:'face'` 时"没有闭合环"才真的是错（面必须有环）。
+    if (as === 'wire') {
+      const chain = chainOpenSegments(freeGeoms)
+      if (chain.segments.length === 0) {
+        throw new Error(
+          'E_SKETCHC_NO_CONTOUR: this sketch has no drawable geometry — add at least one line/arc ' +
+            'segment (e.g. .moveTo(0, 0).lineTo(100, 0)) before .build()',
+        )
+      }
+      if (chain.breakAt) {
+        const { from, to } = chain.breakAt
+        throw new Error(
+          `E_SKETCHC_DISJOINT: the sketch chain is broken between (${coord(from.x)}, ${coord(from.y)}) ` +
+            `and (${coord(to.x)}, ${coord(to.y)}) — draw a segment that joins those two points, ` +
+            'or start a new chain with moveTo(). Nothing is auto-connected.',
+        )
+      }
+      return buildSketchOnPlaneWith(getBrepApi(), {
+        contours: [{ segments: chain.segments }],
+        plane: planeSpec,
+        as,
+      })
+    }
+    throw new Error(
+      'E_SKETCHC_NO_CONTOUR: sketch produced no closed loop — a face needs a closed contour. ' +
+        'For an open chain (a sweep spine, a loft rail) build it with as:"wire".',
+    )
+  }
+  const loops: ProfileLoop[] = contours.map((c) => ({ segments: c.segments }))
   const shape = buildSketchOnPlaneWith(getBrepApi(), {
     contours: loops,
     plane: planeSpec,

@@ -26,6 +26,7 @@ import { isHostRef } from './host-arg'
 import { staticArgsOf } from './static-args'
 import { shapeFromArgs } from '../sketch/shapes'
 import { SKETCH_OP_NAME, SKETCH_OP_ALIASES } from '../sketch/op-names'
+import { PATTERN_TAG_KEYS } from '../sketch/pattern-spec'
 
 /** 对象式草图语句的 callee 白名单：规范名 + 旧名别名（同一可调用体，见 `sketch/op-names.ts`）。 */
 const SKETCH_OBJECT_CALLEES: ReadonlySet<string> = new Set([SKETCH_OP_NAME, ...SKETCH_OP_ALIASES])
@@ -73,12 +74,17 @@ function foldEntry(entry: HostArg): Folded {
   const kind = typeof rawKind === 'string' && rawKind !== '' ? rawKind : 'shape'
 
   // 1) 实例排布（pattern）：linear/polar → count；grid → x.count*y.count。
-  //    字段形状以 `sketch/shapes.ts#planInstances` 为准（`mode` + `x/y` 子对象），不是 `type`。
+  //    字段形状以 `sketch/shapes.ts#planInstances` 为准（`mode` + `x/y` 子对象）；
+  //    标签槽的三个别名（`mode` / `kind` / `type`）同义（G4），check 期必须与运行时
+  //    同判，否则同一段代码"跑出来 6 个圆、算出来 1 个"。
   let count = 1
   const pattern = entry.pattern
   if (pattern !== undefined) {
     if (isHostRef(pattern) || !isPlainObject(pattern)) return { kind, dynamic: true }
-    const mode = pattern.mode
+    const tagValue = PATTERN_TAG_KEYS
+      .map((k) => pattern[k])
+      .find((v) => v !== undefined)
+    const mode = typeof tagValue === 'string' ? tagValue.toLowerCase() : tagValue
     if (mode === 'linear' || mode === 'polar') {
       const n = pattern.count
       if (isHostRef(n) || typeof n !== 'number') return { kind, dynamic: true }

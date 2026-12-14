@@ -53,7 +53,7 @@ let part = cad.union(flange, boss)
 | `point(x, y)` | | 只参与约束，不进轮廓 |
 
 - 每个图元都可带 `{ at: [u, v], hole: true }`；`hole: true` 即 `mode: 's'`（孔）。**孔靠包含关系判定**：环落在另一个环里面就是孔，不用额外声明。
-- 同一图元要放多份：`{ pattern: { mode: 'linear' | 'grid' | 'polar', ... } }`（polar 缺省整圈均布）或 `{ sites: [[u, v], ...] }`（绝对坐标表），两者互斥。键名是 `mode`。
+- 同一图元要放多份：`{ pattern: { mode: 'linear' | 'grid' | 'polar', ... } }`（polar 缺省整圈均布）或 `{ sites: [[u, v], ...] }`（绝对坐标表），两者互斥。模式标签写成 `mode` / `kind` / `type` 都行，三者是同一个槽。
 - 终端（直接出实体）：`.extrude(高度)` 沿面法向；`.revolve(角度)` 绕草图局部 X 轴；`.sweep(脊柱)`；`.loft(另一个截面)`。`.build()` 只给平面，之后交给 `cad.extrude` / `cad.revolve` / `cad.sweep`。
 - **草图是 2D，永远不被消费**：同一张草图可以拉伸两次（`cad.extrude(f, 10)` 后再 `cad.extrude(f, 6)`）。但喂进实体之后它会自动隐藏（`hiddenSource: 'implicit'`），画布上不叠画源轮廓；想让它重新可见就写一行 `f.keep()`。
 - 需要一条**开放**线（扫掠脊柱、路径）时写 `cad.wire([[x, y, z], ...])` 或 `cad.wireFromEdges([...])`。
@@ -106,7 +106,7 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 | `'X' 'Y' 'Z' 'XY' 'XZ' 'YZ'` | 方向；可用 `and` / `or` / `not` / `except` 组合 |
 
 - 命名视图 `front` / `back` / `left` / `right` / `top` / `bottom` 是 CadQuery 口径（`top` = +Y 最大处，不是 +Z）—— 不确定就写 `'>Z'` 这种轴显式形式。
-- **先圆角，后打孔。** 件上已经有孔时，`'|Z'` 会把孔壁圆柱面的接缝边也选进来，报 `E_TOPO_NOT_FOUND: edge has 1 adjacent face(s)`。
+- 接缝边不进候选集：圆柱孔壁上那条接缝边只挂在曲面自己身上，选择器展开时会被跳过。所以件上已经有孔时 `'|Z'` 选到的就是四条外竖棱——先圆角后打孔、先打孔后圆角都行。
 
 ## 5 阵列、镜像、变换
 
@@ -178,12 +178,14 @@ cad.box(40, 30, 20)                              // same size, but the corner si
 3. 关键词搜手册：`rg "截面" docs/ops-api-inventory.zh.md`。
 4. 都没有 → 是**能力缺口或 bug**，值得提 issue：「按常识写却跑不通」的形态是引擎要修的对象，不该由脚本作者绕。
 
-## 11 已知不按常识走的地方
+## 11 曾经踩过的坑（2026-12-14 全部修好）
 
-| 你大概会写 | 现在的行为 | 暂时这么写 |
-|:--|:--|:--|
-| `cad.beginSketch('XZ', { as: 'wire' }).moveTo(0, 0).lineTo(80, 0).build()` | `E_SKETCHC_NO_CONTOUR`（开放链被丢掉） | `cad.wire([[0, 0, 0], [80, 0, 0]])` |
-| 件上有孔时 `fillet({ edges: '\|Z' })` | `E_TOPO_NOT_FOUND`（选到孔壁接缝边） | 先圆角、后打孔 |
-| `cad.rotate(p, { axis: [0, 0, 1], angle: 30 })` | 不返回（卡住） | `cad.rotate(p, 30, { axis: [0, 0, 1] })` |
-| `pattern: { kind: 'polar', count: 4 }` | `E_SKETCH_PATTERN_MODE` | `pattern: { mode: 'polar', count: 4 }` |
-| `pocket(...)` 轮廓朝外 | 静默不切（体积不变） | 草图拉伸后 `cad.subtract` |
+下面每一条原来都会失败、且不说怎么改。现在要么本来就通过，要么报错里带修法。
+
+| 你大概会写 | 现在的行为 |
+|:--|:--|
+| `cad.beginSketch('XZ', { as: 'wire' }).moveTo([0, 0]).lineTo([80, 0]).build()` | 通过：开放链按**你书写的顺序**串成一根 wire（不替你闭合；断开时报出两端坐标） |
+| 件上有孔时 `fillet({ edges: '\|Z' })` | 通过：接缝边从来不是候选，圆角落在四条外竖棱上 |
+| `cad.rotate(p, { axis: [0, 0, 1], angle: 30 })` | `E_ARGS_FORM`：指到角度槽并打印正确写法 —— 不再卡住 |
+| `pattern: { kind: 'polar', count: 4 }` | 通过：`mode` / `kind` / `type` 三个别名同义；键名打错报 `E_ARGS_UNKNOWN_KEY` 并列出合法键 |
+| `pocket(...)` 什么都切不掉 | `E_POCKET_NO_MATERIAL`（开口轮廓则是 `E_POCKET_INVALID_RESULT`），不再原样返回输入 |

@@ -83,8 +83,14 @@ describe('cad.splitByPlane (Phase 6.1)', () => {
 
   it('rejects non-finite vectors before reaching the kernel', async () => {
     const box = box10()
+    // 非有限数由 op 入口的 finite 守门拦下（2026-12-14 起统一为 `E_ARGS_NOT_FINITE`，
+    // 文案带路径 `args[1].point[2]`，比 op 自己的 `E_SPLIT_BY_PLANE_BAD_VEC` 更定位）。
     await expect(
       splitByPlane(box, { point: [0, 0, Number.NaN], normal: [0, 0, 1] }),
+    ).rejects.toThrow(/E_ARGS_NOT_FINITE/)
+    // 形状本身不对（不是三元数组）仍报 op 自己的码，两条错误条件不相交。
+    await expect(
+      splitByPlane(box, { point: [0, 0] as unknown as [number, number, number], normal: [0, 0, 1] }),
     ).rejects.toThrow(/E_SPLIT_BY_PLANE_BAD_VEC/)
   })
 })

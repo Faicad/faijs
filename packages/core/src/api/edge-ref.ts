@@ -83,10 +83,15 @@ export function edgeRef(of: Shape, edgeOrdinal: number): EdgeTopoRef {
     }
   }
   if (faceOrdinals.length < 2) {
+    // 与选择器路径同一个判定（方案 2026-12-14-common-sense-gaps §5.2）：邻面不足
+    // 两面的边是接缝边 / 退化边，它不是模型特征，不可圆角——报 `E_SELECTOR_EMPTY`
+    // 并给出下一步，不再借用 `E_TOPO_NOT_FOUND`（那个码只表示命名血缘缺项）。
     throw new TopoRefError(
-      'E_TOPO_NOT_FOUND',
+      'E_SELECTOR_EMPTY',
       'edge',
-      `edgeRef: edge ${edgeOrdinal} has ${faceOrdinals.length} adjacent face(s); an EdgeTopoRef needs a two-face pair`,
+      `edgeRef: edge ${edgeOrdinal} is a seam or degenerate edge (${faceOrdinals.length} adjacent face(s)) ` +
+        '— a seam edge of a parametric surface cannot be filleted or chamfered. Use another edge ' +
+        '(e.g. a selection string such as "|Z"), or skip it.',
     )
   }
 

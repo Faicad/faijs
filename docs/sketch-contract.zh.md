@@ -131,6 +131,8 @@
 | `sites` | 任意位置表：`[x, y][]`，绝对坐标，按表序 |
 | `overrides` | 逐实例例外（列表）：`{ index, skip?, angle? }`；`index` 只在本条目内有效，`angle` 是**追加**旋转 |
 
+模式标签写成 `mode`、`kind` 或 `type` 都行 —— 三者是同一个槽的别名（`sketch/pattern-spec.ts` 是唯一一张表，运行时、静态检查、`check` 期实例计数三处共读）。两个别名给同一个值放行；给两个不同的值报 `E_ARGS_CONFLICT`。模式名不认识报 `E_SKETCH_PATTERN_MODE`，键不属于该模式报 `E_ARGS_UNKNOWN_KEY` 并列出该模式的合法键。这两类错误在 `check` 期就报，不用等到执行。
+
 三条硬规则：`pattern` 与 `sites` **互斥**；只挂在 8 个区域图元上（画笔图元与 `close` 不接受，链的实例序没有唯一解）；`skip` 后的实例序号**不回收**（跳过一个实例不许让后面的实例改名）。
 
 **实例身份 = 该实例第一条派生 geom 的 tag**（`m3.0`、`oil.4`）—— 不另造分隔符。展开结果里的 `ExpandedShapes.sites` 是下游认身份/位置的唯一入口；单实例条目**不进表**（坐标从 `cx/cy` 直接读）。
@@ -159,9 +161,14 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 
 ## 5. 轮廓抽取
 
-### 5.1 `cad.createSketch` —— 只要闭合链
+### 5.1 `cad.createSketch` —— 闭合环，或 `as:'wire'` 下的一条开放链
 
-`extractContours`（`packages/core/src/sketch/contour.ts`）把求解后的几何串成环，**只保留闭合链与自带闭合的圆；开放链被丢弃**。两个端点在 `JOIN_TOL = 1e-7` 内视为相接，构造几何在最前面就被排除。一个环都没闭合时，`cad.createSketch` 以 `E_SKETCHC_NO_CONTOUR: solved sketch produced no closed loop` 失败 —— 所以 `as:'wire'` 交不出「一条孤弧长出来的开放脊柱」。
+`extractContours`（`packages/core/src/sketch/contour.ts`）把求解后的几何串成环，**环集合里只保留闭合链与自带闭合的圆；开放链被丢弃**。两个端点在 `JOIN_TOL = 1e-7` 内视为相接，构造几何在最前面就被排除。一个环都没闭合时：
+
+- `as:'face'`（缺省）下报 `E_SKETCHC_NO_CONTOUR`，文案指向 `as:'wire'`——那才是保住开放链的写法。
+- `as:'wire'` 下退到 `chainOpenSegments`（`OPEN_CHAIN_TOL = 1e-6`）：按**作者书写顺序**把段串起来，允许单段反向去接前一段，不排序、不补线、不替你闭合；自带闭合的图元跳过。串不下去时报 `E_SKETCHC_DISJOINT` 并给出断点两端坐标，于是一个缺口就显示成一个缺口，而不是「没有轮廓」。
+
+开放链永远不会自己闭合：想围成环，就把收口那段写出来。产物是脊柱或路径、不是面时，用 `as:'wire'`。
 
 ### 5.2 放置入口 —— 轮廓原样使用
 
@@ -170,7 +177,7 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 - `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` 取**第一条**——单条链（开放或闭合）原样返回，于是开放链得到开放 wire（扫掠脊柱路径）；多条不相交链时只返回第一条，因此多段开放路径要先接成一条链。
 - `cad.profile` 取**面积最大**那个岛的外环，并丢弃孔环。
 
-于是同一条开放链被 `cad.createSketch` 拒绝，却被 `cad.sketchOnPlane({ as:'wire' })` 接受：两条入口的差别在于轮廓是**推导出来的**还是**直接给的**。
+现在两条入口在 `as:'wire'` 下都接受开放链，但路径不同：`cad.createSketch` 从求解后的几何**推导**出链（§5.1，保持书写顺序），`cad.sketchOnPlane` 则把你给的轮廓原样放过，从不追问它是否闭合。
 
 ### 5.3 画笔链自带隐式重合
 

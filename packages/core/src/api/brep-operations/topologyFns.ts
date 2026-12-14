@@ -28,7 +28,7 @@ import { hasNativeHistory } from '../../brep/engine/native-history'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { ok, err, type Result } from '../../result/result'
 import { kernelError, validationError } from '../../result/errors'
-import type { FormClass } from '../internal/dual-form-args'
+import type { ArgSpec, FormClass } from '../internal/dual-form-args'
 import { resolveArgs } from '../internal/dual-form-args'
 import type { MatrixInput, Vec3 } from '../geom-types/types'
 import { brepHandleOf, composeAffine, IDENTITY_3X4, rotationMatrix, translationMatrix } from './brepHelpers'
@@ -264,7 +264,23 @@ export function mirrorBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
 // ---------------------------------------------------------------------------
 // rotate — 绕轴旋转（brepjs topology/api.js#rotate + transformFns.ts#rotate）// ---------------------------------------------------------------------------
 
-const ROTATE_PARAMS = { name: 'rotate', params: ['shape', 'angle', 'options'], formClass: 'A' as FormClass }
+/**
+ * rotate 的槽位声明（闸一：槽位类型校验，方案 2026-12-14-common-sense-gaps §5.3）。
+ *
+ * 三个槽都带类型，是为了让 `rotate(p, { axis, angle })` 这种"对象塞进角度槽"
+ * 的误用在进内核之前被拒——否则 `Number(obj)` = `NaN`，OCCT 会挂死整个进程。
+ * `usage` 是文案的一部分：作者要的是"那我该怎么写"，不是"类型错了"。
+ */
+const ROTATE_PARAMS: ArgSpec = {
+  name: 'rotate',
+  params: [
+    { name: 'shape', type: 'shape' },
+    { name: 'angle', type: 'angle' },
+    { name: 'options', type: 'object' },
+  ],
+  usage: 'rotate(shape, 30, { axis: [0, 0, 1] })',
+  formClass: 'A',
+}
 
 /**
  * Rotate the shape around an axis (brepjs topology/api.js#rotate + transformFns.ts#rotate).

@@ -24,19 +24,188 @@ import { isShape } from '../../shape'
 /** 形态分类。 */
 export type FormClass = 'A' | 'B1' | 'B2'
 
+/**
+ * 槽位类型（闸一：槽位类型校验，方案 2026-12-14-common-sense-gaps §5.3）。
+ *
+ * - `shape`  : 几何输入（Shape / 内核句柄）
+ * - `number` : 有限数值
+ * - `angle`  : 有限数值，单位由 op 自己定（faijs 契约面用度）
+ * - `vec3`   : 三个有限数值组成的数组
+ * - `object` : options（plain object）
+ */
+export type SlotType = 'shape' | 'number' | 'angle' | 'vec3' | 'object'
+
+/** 带类型的槽位声明。 */
+export interface TypedParam {
+  /** 参数名（对象形态的键名 + 错误文案用）。 */
+  name: string
+  /** 槽位类型；声明后该槽收错型会报 `E_ARGS_FORM`。 */
+  type: SlotType
+}
+
+/**
+ * 槽位声明：纯字符串 = 只表名字不校验（保持既有 `params: string[]` 兼容）；
+ * 带类型对象 = 额外做槽位类型校验。
+ */
+export type ParamSlot = string | TypedParam
+
 /** 参数规格。 */
 export interface ArgSpec {
   /** op 名（错误信息用）。 */
   name: string
-  /** 机器参数名表（按位置顺序），用于对象形态→位置数组映射。 */
-  params?: string[]
+  /** 机器参数名表（按位置顺序），用于对象形态→位置数组映射；可带槽位类型。 */
+  params?: ParamSlot[]
+  /**
+   * 正确写法（一段可直接抄的调用示例）。槽位类型校验失败时原样贴在文案末尾——
+   * 只说"expects a number"不够，作者要的是"那我该怎么写"。
+   */
+  usage?: string
   /** 形态分类。 */
   formClass: FormClass
+}
+
+/**
+ * 槽位名（字符串槽位 = 无类型声明）。
+ *
+ * @param slot 槽位声明：字符串或带类型的对象
+ * @returns 槽位的机器名，供对象形态→位置数组映射使用
+ */
+export function paramSlotName(slot: ParamSlot): string {
+  return typeof slot === 'string' ? slot : slot.name
+}
+
+/**
+ * 槽位类型（字符串槽位 = undefined，不校验）。
+ *
+ * @param slot 槽位声明：字符串或带类型的对象
+ * @returns 声明的槽位类型；字符串槽位返回 undefined 表示不校验
+ */
+export function paramSlotType(slot: ParamSlot): SlotType | undefined {
+  return typeof slot === 'string' ? undefined : slot.type
 }
 
 /** 句柄类型守卫（compat 句柄有 .wrapped 属性）。 */
 function isHandleLike(v: unknown): boolean {
   return typeof v === 'object' && v !== null && 'wrapped' in v
+}
+
+/**
+ * 参数形状错误（`E_ARGS_FORM` / `E_ARGS_NOT_FINITE`）。
+ *
+ * 携带 `code` 是必需的，不是风格：`define-op.ts#runImpl` 经 `toOpFailure` 把
+ * impl 抛出的异常转成 `OpError`，而 code 只从 `err.code` 读——不带 code 的话
+ * 语句失败会报成 `E_OP_FAILED`，宿主和测试就分不清"参数写错了"和"op 崩了"。
+ */
+export class ArgsError extends Error {
+  /** `E_ARGS_FORM`（形状/类型不符）或 `E_ARGS_NOT_FINITE`（非有限数）。 */
+  readonly code: string
+  constructor(code: string, message: string) {
+    super(message)
+    this.name = 'ArgsError'
+    this.code = code
+  }
+}
+
+/** 值的简短人读描述（错误文案用；不打印内部属性）。 */
+function describeValue(v: unknown): string {
+  if (v === null) return 'null'
+  if (Array.isArray(v)) return `an array of ${v.length} item(s)`
+  const t = typeof v
+  if (t === 'number') return `the number ${String(v)}`
+  if (t === 'string') return `the string ${JSON.stringify(v)}`
+  if (t === 'boolean') return `the boolean ${String(v)}`
+  if (t === 'function') return 'a function'
+  if (t === 'object') {
+    const keys = Object.keys(v as Record<string, unknown>)
+    const head = keys.slice(0, 4).join(', ')
+    const more = keys.length > 4 ? ', …' : ''
+    return keys.length === 0 ? 'an empty object' : `an object {${head}${more}}`
+  }
+  return `a ${t}`
+}
+
+/** 槽位类型的人读描述。 */
+function describeSlotType(type: SlotType): string {
+  switch (type) {
+    case 'shape':
+      return 'a Shape'
+    case 'number':
+      return 'a number'
+    case 'angle':
+      return 'a number of degrees'
+    case 'vec3':
+      return 'an [x, y, z] array of three numbers'
+    case 'object':
+      return 'an options object'
+  }
+}
+
+/**
+ * 闸一：按声明的槽位类型校验位置实参（方案 §5.3）。
+ *
+ * 为什么必须在这里：`params` 表原本只描述"名字与顺序"，所以
+ * `rotate(p, { axis, angle })` 的对象一路进到数值槽，`Number(obj)` = `NaN`，
+ * 再喂给 OCCT 就把进程挂死（报错都没有）。**对象进数值槽，必须在进内核之前
+ * 被拒**，并且文案要给出正确写法（`usage`）。
+ *
+ * 缺省（`undefined` / `null`）不在这里判：必填性由各 op 自己的断言负责，
+ * 这里只判"给了但类型不对"。
+ *
+ * @param args - 归一化后的位置实参
+ * @param spec - 参数规格（读 `params` / `usage` / `name`）
+ * @throws {ArgsError} `E_ARGS_FORM`（槽位类型不符）或 `E_ARGS_NOT_FINITE`（非有限数）
+ */
+export function validateSlotTypes(args: unknown[], spec: ArgSpec): void {
+  const params = spec.params
+  if (!params) return
+  const suffix = spec.usage ? ` Write it as: ${spec.usage}` : ''
+  for (let i = 0; i < params.length; i += 1) {
+    const type = paramSlotType(params[i])
+    if (type === undefined) continue
+    const v = args[i]
+    if (v === undefined || v === null) continue
+    const name = paramSlotName(params[i])
+    const bad = (what: string): ArgsError => new ArgsError(
+      'E_ARGS_FORM',
+      `[faijs/args] ${spec.name}: E_ARGS_FORM: parameter ${i + 1} (${name}) expects `
+        + `${describeSlotType(type)}, got ${what}.${suffix}`,
+    )
+    if (type === 'shape') {
+      if (!isShape(v) && !isHandleLike(v)) throw bad(describeValue(v))
+      continue
+    }
+    if (type === 'object') {
+      if (typeof v !== 'object' || Array.isArray(v) || isShape(v) || isHandleLike(v)) {
+        throw bad(describeValue(v))
+      }
+      continue
+    }
+    if (type === 'vec3') {
+      if (!Array.isArray(v) || v.length !== 3) throw bad(describeValue(v))
+      for (const n of v) {
+        if (typeof n !== 'number' || !Number.isFinite(n)) {
+          throw new ArgsError(
+            'E_ARGS_NOT_FINITE',
+            `[faijs/args] ${spec.name}: E_ARGS_NOT_FINITE: parameter ${i + 1} (${name}) `
+              + `contains a non-finite component (${describeValue(n)}). Non-finite values `
+              + `(NaN / Infinity) hang the geometry kernel — fix the value before calling `
+              + `${spec.name}.${suffix}`,
+          )
+        }
+      }
+      continue
+    }
+    // number / angle
+    if (typeof v !== 'number') throw bad(describeValue(v))
+    if (!Number.isFinite(v)) {
+      throw new ArgsError(
+        'E_ARGS_NOT_FINITE',
+        `[faijs/args] ${spec.name}: E_ARGS_NOT_FINITE: parameter ${i + 1} (${name}) is `
+          + `${String(v)}. Non-finite values (NaN / Infinity) hang the geometry kernel — `
+          + `fix the value before calling ${spec.name}.${suffix}`,
+      )
+    }
+  }
 }
 
 /**
@@ -70,18 +239,19 @@ export function isObjectForm(args: unknown[]): boolean {
  */
 export function normalizeObjectForm(
   obj: Record<string, unknown>,
-  params: string[],
+  params: ParamSlot[],
   opName: string,
 ): unknown[] {
+  const names = params.map(paramSlotName)
   const keys = Object.keys(obj)
-  const unknownKeys = keys.filter(k => !params.includes(k))
+  const unknownKeys = keys.filter(k => !names.includes(k))
   if (unknownKeys.length > 0) {
     throw new Error(
       `[faijs/args] ${opName}: E_ARGS_FORM: unexpected parameter(s): ${unknownKeys.join(', ')}. ` +
-      `Expected: ${params.join(', ')}`
+      `Expected: ${names.join(', ')}`
     )
   }
-  return params.map(k => obj[k])
+  return names.map(k => obj[k])
 }
 
 /**
@@ -126,15 +296,18 @@ export function resolveArgs(args: unknown[], spec: ArgSpec): unknown[] {
 
   // 判定形态
   if (isObjectForm(args)) {
-    // 对象形态 → 位置数组
-    return normalizeObjectForm(
+    // 对象形态 → 位置数组（闸一：槽位类型校验同样作用于对象形态的取值）
+    const normalized = normalizeObjectForm(
       args[0] as Record<string, unknown>,
       spec.params,
       spec.name,
     )
+    validateSlotTypes(normalized, spec)
+    return normalized
   }
 
-  // 位置形态 → 原样返回
+  // 位置形态 → 原样返回（闸一）
+  validateSlotTypes(args, spec)
   return args
 }
 
@@ -174,16 +347,16 @@ export function resolveArgsWithInfo(args: unknown[], spec: ArgSpec): ResolvedArg
   }
 
   if (isObjectForm(args)) {
-    return {
-      args: normalizeObjectForm(
-        args[0] as Record<string, unknown>,
-        spec.params,
-        spec.name,
-      ),
-      isObjectForm: true,
-    }
+    const normalized = normalizeObjectForm(
+      args[0] as Record<string, unknown>,
+      spec.params,
+      spec.name,
+    )
+    validateSlotTypes(normalized, spec)
+    return { args: normalized, isObjectForm: true }
   }
 
+  validateSlotTypes(args, spec)
   return { args, isObjectForm: false }
 }
 
@@ -285,7 +458,8 @@ export function positionalToObject(args: unknown[], form: SlotMap, name: string)
       if (dup.length > 0) {
         throw new Error(
           `[faijs/args] ${name}: E_ARGS_FORM: option key(s) ${dup.join(', ')} ` +
-          `conflict with positional slot(s) (${form.keys.join(', ')})`
+          `conflict with positional slot(s) (${form.keys.join(', ')}) — give each value once: ` +
+          `use either the positional arguments or the trailing options object, not both`
         )
       }
       Object.assign(obj, opts)

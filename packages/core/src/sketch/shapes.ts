@@ -42,6 +42,7 @@
  */
 import type { Ref, SketchConstraint, SketchGeom } from './canonical.js'
 import { interpolateBSpline } from './bspline.js'
+import { PATTERN_MODE_KEYS, PATTERN_MODES, PATTERN_TAG_KEYS } from './pattern-spec.js'
 
 /** 平面内二维点（草图局部坐标，mm）。 */
 export type Pt2 = [number, number]
@@ -93,14 +94,26 @@ export interface SketchSiteOverride {
   angle?: number
 }
 
+/**
+ * 阵列模式的标签槽：`mode` / `kind` / `type` 三个别名同义（G4）。
+ *
+ * 运行时由 `resolvePatternMode` 归一（大小写不敏感、互相矛盾报 `E_ARGS_CONFLICT`）；
+ * 类型层也照做，否则 TS 用户写 `{ kind: 'polar', … }` 会先被类型检查挡住，
+ * 而脚本面（`.fai.js`）是能跑的——同一个字段两套规矩没有道理。
+ */
+type PatternTag<K extends string> =
+  | { mode: K; kind?: K; type?: K }
+  | { mode?: K; kind: K; type?: K }
+  | { mode?: K; kind?: K; type: K }
+
 /** 规则阵列：线性 / 网格 / 环形。 */
 export type SketchPattern =
   /** 单向等距：位移 = 归一化后的 `dir` × `spacing` × k。 */
-  | { mode: 'linear'; dir?: Pt2; count: number; spacing: number }
+  | (PatternTag<'linear'> & { dir?: Pt2; count: number; spacing: number })
   /** 两向网格：x 为内层（先跑完一行）。实例序 = (0,0),(1,0),…,(0,1),(1,1)… */
-  | { mode: 'grid'; x: { count: number; spacing: number }; y: { count: number; spacing: number } }
+  | (PatternTag<'grid'> & { x: { count: number; spacing: number }; y: { count: number; spacing: number } })
   /** 环形：缺省整圈均布（`step = 2π/count`），实例绕自身位置跟着转（`rotate:false` 可关）。 */
-  | { mode: 'polar'; center?: Pt2; count: number; step?: number; rotate?: boolean }
+  | (PatternTag<'polar'> & { center?: Pt2; count: number; step?: number; rotate?: boolean })
 
 
 /**
@@ -1489,6 +1502,76 @@ function applyOverrides(
 }
 
 /**
+ * 阵列模式的**三个别名**（G4，方案 2026-12-14-common-sense-gaps §5.4）。
+ *
+ * 键名契约在 `pattern-spec.ts`（静态面引同一张表，避免两处漂移）：
+ * `mode` / `kind` / `type` 指同一个槽，人的脑子里这三个词是同一个意思。
+ * 既然无歧义，就全部接受——只认 `mode` 会让 `pattern: { kind: 'polar', count: 6 }`
+ * 报 "unknown pattern mode "undefined""，属于把自己的字段名当成用户义务。
+ */
+
+/**
+ * 从 `pattern` 对象里解出模式名：接受 `mode` / `kind` / `type` 三个别名。
+ *
+ * 三条判据，都是"在无歧义处宽容，在有歧义处报错"：
+ * - 只给一个别名 → 用之（大小写不敏感：`'Polar'` = `'polar'`，两个模式名不会靠大小写区分）；
+ * - 给多个且**值相同** → 视为重复声明，放行；
+ * - 给多个且**值不同** → `E_ARGS_CONFLICT`（不猜哪个优先）。
+ *
+ * @param pattern - 图元上的 `pattern` 对象
+ * @returns 归一化后的模式名（小写）
+ * @throws {SketchShapeError} `E_ARGS_CONFLICT`（别名互相矛盾）/ `E_SKETCH_PATTERN_MODE`（值不认识）
+ */
+function resolvePatternMode(pattern: Record<string, unknown>): string {
+  const given = PATTERN_TAG_KEYS.filter((k) => pattern[k] !== undefined)
+  const values = given.map((k) => String(pattern[k]).toLowerCase())
+  if (new Set(values).size > 1) {
+    throw new SketchShapeError(
+      'E_ARGS_CONFLICT',
+      `pattern: ${given.map((k) => `${k}=${JSON.stringify(pattern[k])}`).join(' / ')} disagree — ` +
+        'mode / kind / type are the same slot; give one of them (or the same value twice)',
+    )
+  }
+  if (given.length === 0) {
+    throw new SketchShapeError(
+      'E_SKETCH_PATTERN_MODE',
+      'pattern has no mode — write pattern: { mode: "polar", count: 6 } ' +
+        `(mode / kind / type are aliases; supported: ${PATTERN_MODES.join(' | ')})`,
+    )
+  }
+  const value = values[0] as string
+  if (!(value in PATTERN_MODE_KEYS)) {
+    throw new SketchShapeError(
+      'E_SKETCH_PATTERN_MODE',
+      `unknown pattern mode ${JSON.stringify(value)} — use one of: ${PATTERN_MODES.join(' | ')} ` +
+        '(e.g. pattern: { mode: "polar", count: 6 }); mode / kind / type are the same slot',
+    )
+  }
+  return value
+}
+
+/**
+ * 拒绝 `pattern` 里的未知键（G4 的一半）。
+ *
+ * 为什么必须报：`{ mode: 'polar', cnt: 6 }` 现在会被静默忽略，阵列退回默认
+ * 1 个实例——用户拿到"只有一个圆"的模型，且没有任何提示。键名打错必须响亮。
+ *
+ * @param pattern - 图元上的 `pattern` 对象
+ * @param mode - 已归一化的模式名
+ * @throws {SketchShapeError} `E_ARGS_UNKNOWN_KEY`（文案列出该模式的合法键）
+ */
+function assertPatternKeys(pattern: Record<string, unknown>, mode: string): void {
+  const allowed = new Set<string>([...PATTERN_TAG_KEYS, ...(PATTERN_MODE_KEYS[mode] ?? [])])
+  const unknown = Object.keys(pattern).filter((k) => !allowed.has(k))
+  if (unknown.length === 0) return
+  throw new SketchShapeError(
+    'E_ARGS_UNKNOWN_KEY',
+    `pattern.${unknown.join(', pattern.')} is not a key of a ${mode} pattern — ` +
+      `allowed keys: ${[...allowed].join(', ')}. Fix the spelling, or drop the key.`,
+  )
+}
+
+/**
  * 把一个形状条目算成实例清单（`pattern` 规则 / `sites` 位置表 / 单实例）。
  *
  * 规则与表互斥；`skip` 后的序号不回收（跳过一个实例不许让后面的实例改名）；
@@ -1515,7 +1598,8 @@ function planInstances(shape: SketchShape): { instanced: boolean; list: Instance
     throw new SketchShapeError(
       'E_SKETCH_PATTERN_KIND',
       `${shape.kind} cannot carry pattern/sites — only region shapes ` +
-        `(${[...PATTERNABLE_KINDS].join(' | ')}); a pen chain has no unique instance order`,
+        `(${[...PATTERNABLE_KINDS].join(' | ')}); a pen chain has no unique instance order. ` +
+        'Use a region shape (circle/rect/polygon) as the pattern source, and let the pen chain stay a single line.',
     )
   }
   const base = basePositionOf(shape)!
@@ -1530,21 +1614,27 @@ function planInstances(shape: SketchShape): { instanced: boolean; list: Instance
       list.push({ instance: i, x: point[0], y: point[1], angle: 0 })
     })
   } else {
-    switch (pattern!.mode) {
+    const patternObj = pattern as unknown as Record<string, unknown>
+    const mode = resolvePatternMode(patternObj)
+    assertPatternKeys(patternObj, mode)
+    // 别名归一后交给判别联合：`mode` 一定存在且已是规范值，下面的 case 才能按
+    // `SketchPattern` 收窄（`kind`/`type` 写法的对象在这里补齐成 `mode`）。
+    const plan = { ...patternObj, mode } as unknown as SketchPattern
+    switch (plan.mode) {
       case 'linear': {
-        const count = integerAtLeastOne(pattern!.count, 'pattern.count')
-        const spacing = spacingValue(pattern!.spacing, 'pattern.spacing', count)
-        const [dx, dy] = unitDirection(pattern!.dir ?? [1, 0])
+        const count = integerAtLeastOne(plan.count, 'pattern.count')
+        const spacing = spacingValue(plan.spacing, 'pattern.spacing', count)
+        const [dx, dy] = unitDirection(plan.dir ?? [1, 0])
         for (let k = 0; k < count; k++) {
           list.push({ instance: k, x: base[0] + dx * spacing * k, y: base[1] + dy * spacing * k, angle: 0 })
         }
         break
       }
       case 'grid': {
-        const xCount = integerAtLeastOne(pattern!.x.count, 'pattern.x.count')
-        const yCount = integerAtLeastOne(pattern!.y.count, 'pattern.y.count')
-        const xSpacing = spacingValue(pattern!.x.spacing, 'pattern.x.spacing', xCount)
-        const ySpacing = spacingValue(pattern!.y.spacing, 'pattern.y.spacing', yCount)
+        const xCount = integerAtLeastOne(plan.x.count, 'pattern.x.count')
+        const yCount = integerAtLeastOne(plan.y.count, 'pattern.y.count')
+        const xSpacing = spacingValue(plan.x.spacing, 'pattern.x.spacing', xCount)
+        const ySpacing = spacingValue(plan.y.spacing, 'pattern.y.spacing', yCount)
         // x 为内层：实例序 = (0,0),(1,0),…,(0,1),(1,1)…（UI 的实例行依赖这个顺序）
         let k = 0
         for (let j = 0; j < yCount; j++) {
@@ -1555,10 +1645,10 @@ function planInstances(shape: SketchShape): { instanced: boolean; list: Instance
         break
       }
       case 'polar': {
-        const count = integerAtLeastOne(pattern!.count, 'pattern.count')
-        const center = pattern!.center ?? [0, 0]
-        const step = spacingValue(pattern!.step ?? (Math.PI * 2) / count, 'pattern.step', count)
-        const rotate = pattern!.rotate !== false
+        const count = integerAtLeastOne(plan.count, 'pattern.count')
+        const center = plan.center ?? [0, 0]
+        const step = spacingValue(plan.step ?? (Math.PI * 2) / count, 'pattern.step', count)
+        const rotate = plan.rotate !== false
         const ox = base[0] - center[0]
         const oy = base[1] - center[1]
         for (let k = 0; k < count; k++) {
@@ -1575,10 +1665,12 @@ function planInstances(shape: SketchShape): { instanced: boolean; list: Instance
         break
       }
       default: {
-        const mode = (pattern as { mode?: unknown }).mode
+        // `resolvePatternMode` 已把未知模式拦在外面；留一条兜底是为了"以后新增模式
+        // 却忘了加 case"时仍然响亮，而不是静默产出一个实例。
         throw new SketchShapeError(
           'E_SKETCH_PATTERN_MODE',
-          `unknown pattern mode "${String(mode)}" — supported: linear | grid | polar`,
+          `pattern mode ${JSON.stringify(String((plan as { mode?: unknown }).mode))} has no planning ` +
+            'case — add the case in shapes.ts, or use one of: linear | grid | polar',
         )
       }
     }

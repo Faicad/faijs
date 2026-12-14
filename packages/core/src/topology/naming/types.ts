@@ -234,6 +234,15 @@ export type TopoErrorCode =
   | 'E_TOPO_AMBIGUOUS'
   | 'E_TOPO_NOT_FOUND'
   | 'E_TOPO_MESH_UNSUPPORTED'
+  /**
+   * 选到了**不可指认的边**：接缝边 / 退化边（邻面不足两面）。
+   *
+   * 与 `E_TOPO_NOT_FOUND` 分开是因为两件事完全不同：那个码表示"命名血缘缺项"
+   * （内部数据问题），这个码表示"你选的这条边按定义不可圆角/倒角"（用户可行动）
+   * ——接缝边是参数曲面的表示产物，不是模型特征（方案
+   * 2026-12-14-common-sense-gaps §5.2）。
+   */
+  | 'E_SELECTOR_EMPTY'
 
 /** 解析失败异常：带错误码与 ref 的 kind，禁止静默拿序号硬取。 */
 export class TopoRefError extends Error {

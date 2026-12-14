@@ -755,6 +755,19 @@ Every `defineOp` / `compatOp` **must** declare `paramDims` (or `spec` for struct
 
 **Exhaustiveness (Rule 3, 2026-10-21).** Declaring `paramDims` is not enough — it must cover *every* numeric parameter. `check-op-dims.mjs` parses the JSDoc `@param … type:number` entries of each op and fails CI when one is missing from `paramDims`; `plain` satisfies the rule (it is the declaration for "dimensionless on purpose"). Rationale: an undeclared slot is *invisible* to the dimension pass, so bare numbers sail through and the value is consumed in whatever unit the internals happen to use — the unit system's guarantee is only as strong as its least-declared slot. A 2026-10-21 sweep found 67 such slots and declared all of them.
 
+#### Argument gates that run before the implementation
+
+A few gates sit between the script's arguments and the kernel. Their whole job is to turn "the kernel would misbehave" into an error at the statement boundary.
+
+1. **Slot type check** (`api/internal/dual-form-args.ts`). A dual-form op declares each positional slot as `string` (no check) or `{ name, type }`, where `type` is `'shape' | 'number' | 'angle' | 'vec3' | 'object'`. After the positional and object forms are resolved, every typed slot is checked; a mismatch raises `E_ARGS_FORM`, naming the slot position, the expected type and what actually arrived, and printing the op's `usage` line (`rotate(shape, 30, { axis: [0, 0, 1] })`) so the fix is copy-pasteable. Only ops that opt in are checked — a plain `string` slot keeps the old lax behaviour, which is why `{ value, unit }` objects stay legal in slots not declared as numbers.
+2. **Finite guard** (`api/internal/finite-guard.ts`, called by `defineOp` before `runImpl`). It scans the arguments for non-finite numbers (`NaN` / `±Infinity`) and raises `E_ARGS_NOT_FINITE` with the path (`args[1].offset[0]`). It descends into arrays and plain objects only, skips typed arrays and geometry carriers, and carries a node budget plus a cycle guard, so a huge argument cannot make the gate itself slow. The point is not precision: a `NaN` handed to OCCT hangs the process, so the payoff is an **error instead of a hang**.
+
+Shape-parameter objects (e.g. `pattern`) have two more: `mode` / `kind` / `type` are aliases of one slot, so a genuine disagreement raises `E_ARGS_CONFLICT` and a key belonging to no mode raises `E_ARGS_UNKNOWN_KEY` with the allowed set listed. Both are reported at `check` time as well.
+
+#### Error messages aimed at the author are three-part
+
+Every error a `.fai.js` author can see carries the `E_*` code, what happened, and how to fix it (a copy-pasteable call or the legal value set). Restating an internal quantity (`"undefined"`, `"edge has 1 adjacent face(s)"`) is not an explanation. The gate is `packages/core/test/lang/error-message-shape.test.ts`: it scans `packages/core/src` with the TypeScript AST and fails whenever a code from an author-actionable family (`E_ARGS_*`, `E_SELECTOR_*`, `E_SKETCH_PATTERN_*`, `E_POCKET_*`, `E_BOSS_*`, `E_OP_NEEDS_SOLID`, …) is raised without a fix hint — no whitelist.
+
 ### 10.4 Third-party library channel
 
 - **Registration**: `runtime.registerLib(binding, ns)`; a script writes `import * as mech from 'my-cad-lib'` and calls `mech.fn(...)`. The engine records the call's origin namespace, and the incremental key carries the package-name prefix.
@@ -780,6 +793,10 @@ The `@faicad/faijs/extra` sub-path carries the full editor op set. The `@faicad/
 
 The planegcs sketch solver is injected via `setSketchSolverInitFn(fn)` (aligned with `setOcctWasmInitFn` / `setBrepkitWasmInitFn`): Node auto-resolves the wasm; browser/weapp hosts inject a factory that knows the wasm URL. `installSketchSolver` is retained as a deprecated alias.
 
+**`pocket` / `boss` measure the result** (`api/brep-operations/compoundFns.ts`). After the boolean, the volume is compared with the input's; the tolerance is `max(1e-9, |before| * 1e-9)` so it scales with the part and still catches "cut nothing". A result that is not a solid volume (negative or `NaN`) → `E_POCKET_INVALID_RESULT` / `E_BOSS_INVALID_RESULT`; a result that moved the material the wrong way (`pocket` did not remove, `boss` did not add) → `E_POCKET_NO_MATERIAL` / `E_BOSS_NO_MATERIAL`. The offending boolean result is released before the error is returned. The guard is deliberately not applied to the general `cut` / `union` forms, where an unchanged volume is a legitimate answer.
+
+Contour winding does **not** steer the cut: measured 2026-12-14, a `pocket` driven by a clockwise and by a counter-clockwise profile over the same solid produced bit-identical volumes, so `profileToFace` takes no `targetNormal` and nothing is reversed behind your back. Which side loses material is decided by the entry face and `depth` alone.
+
 ---
 
 ## 11. Topology Contract
@@ -796,6 +813,7 @@ The planegcs sketch solver is injected via `setSketchSolverInitFn(fn)` (aligned 
 - **`ExecutionResult.naming: Map<PartName, {source, faceNaming, edgeNaming}>`** carries naming rows (ordinal 1-based ↔ index); hosts build `TopoRef` from a picked Reference via `captureTopoRef(row)`.
 - **`RoleTable` is execution-time state only** (Shape identity slot + runtime `roleTableCache`, same lifecycle as `faceEvolutionCache`), never serialized; hashes are session-live handles, the table rebuilds across sessions.
 - **Three-state resolution**: `exact` / `geometric-fallback`; failures throw `TopoRefError` (`E_TOPO_DELETED` / `E_TOPO_AMBIGUOUS` / `E_TOPO_NOT_FOUND`).
+- **Seam edges are never candidates** (`api/selectors-to-refs.ts`): an edge with fewer than two adjacent faces is a parameter-space seam of a single face, not a real edge between two faces. It is skipped while a selector expands, and if a selector matched nothing but such edges, the call fails with `E_SELECTOR_EMPTY` — the message says so (`seam`), explains that one adjacent face means a seam, and gives the next step (narrow the selector, or address the edge by `edgeRef(ordinal)`). `E_TOPO_NOT_FOUND` now means "no such topology row at all", which keeps the two failures distinguishable: a wrong ordinal is not the same mistake as asking for a seam.
 - **Source tiers**: BREP carries semantic+positional roles propagated through evolution; primitive fake topology gets the same semantic namer over its fixed face order.
 - **Mesh does not participate in topology identity** (D6): a mesh-chain Shape (3MF) is a data payload only; referencing a face/edge of a mesh Shape throws `E_TOPO_MESH_UNSUPPORTED`. No `role`/`origin` is ever produced for mesh-chain geometry. **STL is not on the mesh path**: since v0.35.6 `load` dispatches STL to the BREP path on both engines (brepkit `importStl` / occt `reconstructSolidFromMesh`) so editor features (fillet/chamfer/drill) work on imported STL; an STL-imported Shape therefore carries BREP identity and participates in topology naming like any BREP part.
 - **Identity coordinate is `(StmtId, RoleName)`** (Phase 1.6/1.7): `origin` is the producing statement's `StmtId` (not a `PartName`), `role` is a structured `RoleName` serialized to a canonical string (`top` / `wall:3` / `replica[2]/wall:3` / `splinter(top)#1` / `gen:fillet:0` / `imported:5`). The wire form in `.fai.js` is the string pair `{origin, role}`; `display` (a `PartName`) is UI-only and never participates in identity or resolution.

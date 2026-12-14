@@ -93,7 +93,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
   // 格式自判：file 后缀白名单 → 归一化格式；未命中即报错（不猜格式）。
   const fmt = formatFromFile(file)
   if (!fmt) {
-    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unsupported file extension in: ${JSON.stringify(file)}`)
+    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unsupported file extension in: ${JSON.stringify(file)} — use one of .step/.stp/.brep/.stl/.3mf/.svg/.dxf (the extension is the format; there is no format option)`)
   }
 
   const buffer = (await assets.resolveByKey(file)).bytes
@@ -152,7 +152,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
       'E_ARGS_FORM',
       `[extra/load] ${JSON.stringify(file)}: unit 参数不支持 ${fmt}（STEP/BREP 走 OCCT 链，` +
       '单位由文件内部声明决定、读取时折算，OCCT 不支持强制设置单位）；' +
-      'unit 仅支持无内部单位声明的 mesh 格式（STL/3MF）。',
+      '请去掉 unit 参数，unit 仅支持无内部单位声明的 mesh 格式（STL/3MF）。',
     )
   }
   const text = new TextDecoder().decode(new Uint8Array(buffer))
@@ -437,7 +437,8 @@ function assertFileMagic(fmt: string, buffer: ArrayBuffer, file: string): void {
     throw new OpError(
       'load',
       'E_ARGS_FORM',
-      `[extra/load] file ${JSON.stringify(file)} has .3mf extension but content is not a 3MF archive`,
+      `[extra/load] file ${JSON.stringify(file)} has .3mf extension but content is not a 3MF archive — ` +
+        'check that the file really is a 3MF (a zip container starting with "PK") and rename it if the extension is wrong',
     )
   }
 }
@@ -453,7 +454,7 @@ function assertFileMagic(fmt: string, buffer: ArrayBuffer, file: string): void {
 function buildImportOpts(unitParam: unknown): { unit: UnitName } | undefined {
   if (typeof unitParam !== 'string' || unitParam === '') return undefined
   if (UNIT_DIM[unitParam as UnitName] !== 'length') {
-    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unknown or non-length unit: ${JSON.stringify(unitParam)}`)
+    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unknown or non-length unit: ${JSON.stringify(unitParam)} — use a length unit name such as "mm", "cm", "m", "inch"`)
   }
   return { unit: unitParam as UnitName }
 }

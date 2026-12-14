@@ -235,6 +235,70 @@ export function drillBrep(...args: unknown[]): Result<BrepHandle> {
 // ---------------------------------------------------------------------------
 
 /**
+ * 全部实体体积之和（布尔结果守门用）。
+ *
+ * @param kernel - 现行 BREP 引擎
+ * @param handle - 要量的实体/复合体
+ * @returns 体积之和（mm³）；结果不合法时可能是 0 / 负数 / NaN，调用方负责判定
+ */
+function solidVolume(kernel: ReturnType<typeof getBrepApi>, handle: BrepHandle): number {
+  const solids = kernel.getSubShapes(handle, 'solid')
+  let sum = 0
+  for (const solid of solids) sum += Number(kernel.getVolume(solid))
+  return sum
+}
+
+/**
+ * 布尔结果的体积守门（G5b，方案 2026-12-14-common-sense-gaps §5.5）。
+ *
+ * 为什么必须有：布尔工具是"用户给的轮廓 + 猜出来的方向"，猜错时 OCCT **不报错**，
+ * 它返回原形状或一个坏实体——`pocket` 静默不切、甚至给出**负体积**的结果
+ * （实测：把开口轮廓当截面，`pocket` 返回 volume = −27.7 的实体，全程无异常）。
+ * "什么都没发生"是最坏的失败：用户以为建好了。所以 `pocket` / `boss` 在返回前
+ * 各量一次体积，方向不对就报错。
+ *
+ * 判据只两条，不猜几何：
+ * - 结果不合法（负数 / NaN）→ `*_INVALID_RESULT`（多半是截面不是闭合轮廓）；
+ * - 体积没有按预期方向变化（pocket 不减少 / boss 不增加）→ `*_NO_MATERIAL`。
+ *
+ * @param op - `pocket`（应减少材料）或 `boss`（应增加材料）
+ * @param before - 操作前体积
+ * @param after - 操作后体积
+ * @returns `undefined` 表示体积按预期变化；否则返回应上报的错误
+ */
+export function volumeGuard(
+  op: 'pocket' | 'boss',
+  before: number,
+  after: number,
+): ReturnType<typeof validationError> | undefined {
+  const tol = Math.max(1e-9, Math.abs(before) * 1e-9)
+  if (!Number.isFinite(after) || after < 0) {
+    const code = op === 'pocket' ? 'E_POCKET_INVALID_RESULT' : 'E_BOSS_INVALID_RESULT'
+    return validationError(
+      code,
+      `${op}: the Boolean returned an invalid solid (volume ${after} mm³, before ${before} mm³) — ` +
+        'the profile is usually not a closed wire. Close it before calling ' +
+        `${op} (cad.wire(points, { closed: true }), or a sketch built from a closed contour).`,
+    )
+  }
+  if (op === 'pocket' ? after >= before - tol : after <= before + tol) {
+    const code = op === 'pocket' ? 'E_POCKET_NO_MATERIAL' : 'E_BOSS_NO_MATERIAL'
+    const effect = op === 'pocket' ? 'removed no material' : 'added no material'
+    const next = op === 'pocket'
+      ? 'check that depth/upTo point into the body, and that "face" is the face you meant ' +
+        '(the default is the highest-Z face)'
+      : 'check that height > 0 points away from the body, and that "face" is the face you meant ' +
+        '(the default is the highest-Z face)'
+    return validationError(
+      code,
+      `${op}: the ${op === 'pocket' ? 'cut' : 'fuse'} ${effect} (volume ${before} → ${after} mm³) — ` +
+        `the tool sits outside the body; ${next}.`,
+    )
+  }
+  return undefined
+}
+
+/**
  * Pocket — extrude a profile inward and cut it from the shape.
  *
  * @param args - Resolved arguments (shape, pocket options).
@@ -254,7 +318,11 @@ export function pocketBrep(...args: unknown[]): Result<BrepHandle> {
   }
 
   if (upTo !== undefined && rawDepth !== undefined) {
-    return err(validationError('E_POCKET_DEPTH_UPTO', 'pocket: depth and upTo are mutually exclusive'))
+    return err(validationError(
+      'E_POCKET_DEPTH_UPTO',
+      'pocket: depth and upTo are mutually exclusive — pass depth (a positive length) or upTo (a face ' +
+        'to stop at), not both',
+    ))
   }
   if (upTo === undefined && (rawDepth === undefined || rawDepth <= 0)) {
     return err(validationError('POCKET_INVALID_DEPTH', 'Pocket depth must be positive'))
@@ -308,7 +376,17 @@ export function pocketBrep(...args: unknown[]): Result<BrepHandle> {
     const extDir = vecScale(nn, -depth)
     tool = kernel.extrude(positioned, extDir[0], extDir[1], extDir[2])
     kernel.release(positioned)
-    return ok(kernel.cut(s, tool))
+    positioned = undefined
+    const before = solidVolume(kernel, s)
+    const out = kernel.cut(s, tool)
+    // 体积守门（G5b）：布尔不报错但没切掉材料（甚至给出坏实体）时，用户看到的
+    // 是"建好了"——必须在返回前拦下。
+    const guard = volumeGuard('pocket', before, solidVolume(kernel, out))
+    if (guard !== undefined) {
+      kernel.release(out)
+      return err(guard)
+    }
+    return ok(out)
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
     return err(kernelError('POCKET_FAILED', `pocket failed: ${raw}`, e))
@@ -355,7 +433,16 @@ export function bossBrep(...args: unknown[]): Result<BrepHandle> {
     const extDir = vecScale(nn, height)
     tool = kernel.extrude(positioned, extDir[0], extDir[1], extDir[2])
     kernel.release(positioned)
-    return ok(kernel.fuse(s, tool))
+    positioned = undefined
+    const before = solidVolume(kernel, s)
+    const out = kernel.fuse(s, tool)
+    // 体积守门（G5b）：与 pocket 同构——fuse 没加上材料说明工具在体内或方向反了。
+    const guard = volumeGuard('boss', before, solidVolume(kernel, out))
+    if (guard !== undefined) {
+      kernel.release(out)
+      return err(guard)
+    }
+    return ok(out)
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
     return err(kernelError('BOSS_FAILED', `boss failed: ${raw}`, e))

@@ -172,11 +172,14 @@ describe('cad.offset2d — TS 级直连（L1 覆盖）', () => {
     expect(Math.round(bbox.xmax - bbox.xmin)).toBe(14)
   })
 
-  it('入参校验在直连路径同样生效：delta 非有限数', async () => {
+  it('入参校验在直连路径同样生效：delta 非有限数 → E_ARGS_NOT_FINITE', async () => {
     const runtime = makeRuntime('brep')
     const result = await runtime.execute(SQUARE_WIRE)
     const wire = result.outputs.get(asPartName('part0')) as Shape
-    await expect(offset2d(wire, Number.NaN)).rejects.toThrow(/E_OFFSET2D_BAD_DELTA/)
+    // 2026-12-14 起非有限数由 op 入口的统一 finite 守门拦下（`E_ARGS_NOT_FINITE`，
+    // 文案带路径），op 自己的 `E_OFFSET2D_BAD_DELTA` 只留作"不是数"的兜底
+    // （上面脚本级 `'x'` 用例覆盖）。
+    await expect(offset2d(wire, Number.NaN)).rejects.toThrow(/E_ARGS_NOT_FINITE/)
   })
 
   it('STEP 往返（方案 §9.3）：导出 STEP → OCCT 回读 → bbox 一致（精确 BREP，非 mesh 回填）', async () => {

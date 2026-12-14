@@ -30,8 +30,17 @@ export interface SplitByPlaneParams {
 
 /** 元组 → BrepVec3 对象（GOTCHA：L1 向量形参是 {x,y,z} 对象，元组会被读成零向量）。 */
 function toVec3(v: Vec3): BrepVec3 {
-  if (!Array.isArray(v) || v.length !== 3 || v.some((n) => typeof n !== 'number' || !Number.isFinite(n))) {
-    throw new Error('E_SPLIT_BY_PLANE_BAD_VEC: point/normal must be [x,y,z] finite numbers')
+  if (!Array.isArray(v) || v.length !== 3 || v.some((n) => typeof n !== 'number')) {
+    throw new Error(
+      'E_SPLIT_BY_PLANE_BAD_VEC: point/normal must be [x, y, z] — write { point: [0, 0, 5], normal: [0, 0, 1] }',
+    )
+  }
+  // 非有限数由 op 入口的 finite 守门先拦（`E_ARGS_NOT_FINITE`，带路径）；这里是
+  // 直接调用实现（绕过 defineOp）时的兜底，语义与守门一致，不另造错误码。
+  if (v.some((n) => !Number.isFinite(n))) {
+    throw new Error(
+      `E_ARGS_NOT_FINITE: point/normal contains a non-finite number (${v.join(', ')}); pass three finite numbers, e.g. { point: [0, 0, 5], normal: [0, 0, 1] }`,
+    )
   }
   return { x: v[0], y: v[1], z: v[2] }
 }

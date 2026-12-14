@@ -26,6 +26,7 @@ import { fnv1a32 } from './fnv-hash'
 import { assertSecure, isSafeGlobalIdent, type SecurityPolicy } from './security-scanner'
 import type { DimName, DimDecl, DimSpec } from '../units'
 import { SCRIPT_UNIT_NAMES, UNIT_DIM, UNIT_SCALE, SCRIPT_UNIT_TO_NAME, isRadianByValue } from '../units'
+import { PATTERN_MODE_KEYS, PATTERN_MODES, PATTERN_TAG_KEYS } from '../sketch/pattern-spec'
 
 // ── UiMetadata 类型（§4.1） ──
 
@@ -1146,6 +1147,13 @@ function checkValueWithSpec(node: ASTNode, spec: DimSpec, ctx: ValueParseCtx): v
     }
     case 'tagged': {
       if (node.type === 'ObjectExpression') {
+        // `pattern` 的标签是 `mode`，但它有 `kind` / `type` 两个别名（G4）。
+        // 别名与未知键必须在**写代码时**就报：运行时报错要等一次求解，
+        // 而键名打错的典型后果（阵列静默退回 1 个实例）在运行时也不容易看出来。
+        if (spec.key === 'mode') {
+          checkPatternTagStatics(node, spec, ctx)
+          return
+        }
         for (const prop of node.properties) {
           if (prop?.type !== 'Property') continue
           const keyNode = prop.key
@@ -1160,6 +1168,73 @@ function checkValueWithSpec(node: ASTNode, spec: DimSpec, ctx: ValueParseCtx): v
       return
     }
   }
+}
+
+/**
+ * 静态检查 `pattern` 对象的标签别名与键名（G4，方案 2026-12-14-common-sense-gaps §5.4）。
+ *
+ * 与运行时同判据、同一张表（`sketch/pattern-spec.ts`）：
+ * - `mode` / `kind` / `type` 都是标签；只给一个就用它，给多个且值不同 → `E_ARGS_CONFLICT`；
+ * - 标签值是字符串字面量且不是已知模式 → `E_SKETCH_PATTERN_MODE`（列出合法集合）；
+ * - 命中的模式的合法键之外出现任何键 → `E_ARGS_UNKNOWN_KEY`。
+ *
+ * 标签值是变量/表达式时**不猜**：跳过静态判据，交给运行时（静态面拿不到值）。
+ *
+ * @param node - `pattern` 的对象字面量
+ * @param spec - `pattern` 的 `tagged` DimSpec（用于按模式下钻字段的量纲）
+ * @param ctx - 值解析上下文（错误入 `dimErrors`，与其他静态判据同一出口）
+ */
+function checkPatternTagStatics(node: ASTNode, spec: DimSpec, ctx: ValueParseCtx): void {
+  if (spec.kind !== 'tagged') return // 调用点只对 `tagged` 规格分派进来
+  interface TagHit { key: string; value: string; raw: string }
+  const props: ASTNode[] = (node.properties ?? []).filter((p: ASTNode) => p?.type === 'Property')
+  const tagProps = props.filter((p: ASTNode) => PATTERN_TAG_KEYS.includes(
+    (p.key?.type === 'Identifier' ? p.key.name : '') as never,
+  ))
+  const literalTags: TagHit[] = tagProps
+    .filter((p: ASTNode) => p.value?.type === 'Literal' && typeof p.value.value === 'string')
+    .map((p: ASTNode): TagHit => ({
+      key: p.key.name as string,
+      value: String(p.value.value),
+      raw: p.value.value as string,
+    }))
+  const distinct = new Set(literalTags.map((t: TagHit) => t.value.toLowerCase()))
+  const line = userLineOf(node, ctx.lineOffset)
+  if (distinct.size > 1) {
+    ctx.dimErrors.push(new ParseError(
+      `pattern: ${literalTags.map((t: TagHit) => `${t.key}=${JSON.stringify(t.raw)}`).join(' / ')} disagree — ` +
+        'mode / kind / type are the same slot; give one of them (or the same value twice)',
+      line,
+      'E_ARGS_CONFLICT',
+    ))
+    return
+  }
+  const mode = literalTags[0]?.value.toLowerCase()
+  if (mode === undefined) return // 标签不是字面量（变量/表达式）→ 交给运行时判
+  if (!(mode in PATTERN_MODE_KEYS)) {
+    ctx.dimErrors.push(new ParseError(
+      `unknown pattern mode ${JSON.stringify(mode)} — use one of: ${PATTERN_MODES.join(' | ')} ` +
+        '(e.g. pattern: { mode: "polar", count: 6 }); mode / kind / type are the same slot',
+      line,
+      'E_SKETCH_PATTERN_MODE',
+    ))
+    return
+  }
+  const allowed = new Set<string>([...PATTERN_TAG_KEYS, ...(PATTERN_MODE_KEYS[mode] ?? [])])
+  const unknown = props
+    .map((p: ASTNode) => (p.key?.type === 'Identifier' ? (p.key.name as string) : undefined))
+    .filter((k: string | undefined): k is string => k !== undefined && !allowed.has(k))
+  if (unknown.length > 0) {
+    ctx.dimErrors.push(new ParseError(
+      `pattern.${unknown.join(', pattern.')} is not a key of a ${mode} pattern — ` +
+        `allowed keys: ${[...allowed].join(', ')}. Fix the spelling, or drop the key.`,
+      line,
+      'E_ARGS_UNKNOWN_KEY',
+    ))
+    return
+  }
+  const caseSpec = spec.cases[mode]
+  if (caseSpec) checkValueWithSpec(node, caseSpec, ctx)
 }
 
 /**

@@ -51,6 +51,16 @@ export type ParseErrorCode =
   /** 语言级消费规则（方案 2026-11-08 §9）：变量已在消费点被消费并释放，之后
    *  再次引用即违规（消费点 = 最后一次合法引用；`keep()` 是唯一豁免）。 */
   | 'E_USE_AFTER_CONSUME'
+  /** 2026-12-14（常识缺口 G4）：参数对象里出现契约不认识的键。
+   *  典型是拼错（`cnt` / `spcing`）。以前静默忽略 → 阵列退回 1 个实例、
+   *  参数按默认值走，用户拿到"看着对但少了一半"的模型。 */
+  | 'E_ARGS_UNKNOWN_KEY'
+  /** 2026-12-14（常识缺口 G4）：同一个槽被两个别名给了**不同的值**
+   *  （如 `pattern: { mode: 'linear', kind: 'polar' }`）。不猜哪个优先，直接报。 */
+  | 'E_ARGS_CONFLICT'
+  /** 2026-12-14（常识缺口 G4）：`pattern` 的模式名不认识（或一个标签都没给）。
+   *  与运行时的 `E_SKETCH_PATTERN_MODE` 同码同文案，静态/运行时一字不差。 */
+  | 'E_SKETCH_PATTERN_MODE'
 
 /**
  * An error raised while parsing faijs source, carrying the offending line

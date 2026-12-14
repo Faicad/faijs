@@ -752,6 +752,19 @@ export const myOp = defineOp({
 
 **穷尽性（规则 3，2026-10-21）。** 光声明 `paramDims` 不够 —— 它必须覆盖**每一个**数值参数。`check-op-dims.mjs` 解析每个 op 的 JSDoc `@param … type:number` 条目，任一条不在 `paramDims` 里就 CI 失败；`plain` 视为满足（它就是"刻意无量纲"的声明）。理由：未声明的槽位对量纲通道是**不可见的**，裸数字会直接通过，值按内部碰巧使用的单位被消费 —— 量纲系统的保证强度等于它声明得最少的那个槽位。2026-10-21 的清扫查出 67 个这样的槽位，已全部声明。
 
+#### 实现运行前的参数闸门
+
+参数与内核之间有若干闸门，它们的唯一目的就是把"内核会失控"变成语句边界上的一个报错。
+
+1. **槽位类型校验**（`api/internal/dual-form-args.ts`）。双形态 op 把每个位置槽声明为 `string`（不校验）或 `{ name, type }`，`type` 取 `'shape' | 'number' | 'angle' | 'vec3' | 'object'`。位置/对象两种形态归一之后逐槽检查；类型不对报 `E_ARGS_FORM`，文案给出第几个槽、期望什么、实际收到什么，并打印该 op 的 `usage` 行（如 `rotate(shape, 30, { axis: [0, 0, 1] })`），可直接抄。只有显式声明类型的 op 受检 —— 纯 `string` 槽保持旧的宽松行为，因此 `{ value, unit }` 这类对象在未声明为数值的槽里依然合法。
+2. **finite 守门**（`api/internal/finite-guard.ts`，由 `defineOp` 在 `runImpl` 之前调用）。扫描实参里的非有限数（`NaN` / `±Infinity`），报 `E_ARGS_NOT_FINITE` 并给出路径（`args[1].offset[0]`）。只下探数组与 plain object，跳过 typed array 与几何载体，带节点预算与防环，所以再大的实参也不会让守门本身变慢。这条不是为了更准：`NaN` 交给 OCCT 会挂死进程，收益是**报错而不是挂死**。
+
+形状参数对象（如 `pattern`）另有两道：`mode` / `kind` / `type` 是同一个槽的别名，取值互相矛盾报 `E_ARGS_CONFLICT`，键不属于该模式报 `E_ARGS_UNKNOWN_KEY` 并列出合法键集合。这两类错误在 `check` 期同样上报。
+
+#### 面向作者的错误文案是三段式
+
+每条发给 `.fai.js` 作者的错误都包含：`E_*` 码、发生了什么、怎么改（可直接抄的调用写法或合法取值集合）。把内部量当解释（`"undefined"`、`"edge has 1 adjacent face(s)"`）不算解释。门禁是 `packages/core/test/lang/error-message-shape.test.ts`：用 TypeScript AST 扫 `packages/core/src`，凡是「作者可行动」码族（`E_ARGS_*`、`E_SELECTOR_*`、`E_SKETCH_PATTERN_*`、`E_POCKET_*`、`E_BOSS_*`、`E_OP_NEEDS_SOLID` 等）抛错时不带修法关键词就判红，无白名单。
+
 ### 10.4 第三方库通道
 
 - **注册**：`runtime.registerLib(binding, ns)`；脚本中 `import * as mech from 'my-cad-lib'` 后以 `mech.fn(...)` 调用。引擎记录调用的来源命名空间，增量键带包名前缀。
@@ -777,6 +790,10 @@ export const myOp = defineOp({
 
 planegcs 草图求解器经 `setSketchSolverInitFn(fn)` 注入（对齐 `setOcctWasmInitFn` / `setBrepkitWasmInitFn`）：Node 自动解析 wasm；browser/weapp 宿主注入知道 wasm URL 的 factory。`installSketchSolver` 保留为弃用别名。
 
+**`pocket` / `boss` 会量结果**（`api/brep-operations/compoundFns.ts`）。布尔之后把体积与输入比对，容差 `max(1e-9, |before| * 1e-9)`——随件大小缩放，同时还能抓住"什么都没切"。结果不是合法实体体积（负数或 `NaN`）→ `E_POCKET_INVALID_RESULT` / `E_BOSS_INVALID_RESULT`；材料量朝反方向走（`pocket` 没减少 / `boss` 没增加）→ `E_POCKET_NO_MATERIAL` / `E_BOSS_NO_MATERIAL`，并在返回错误前释放那个布尔结果。通用 `cut` / `union` 刻意不加这道守门：体积不变在那里可能是合法答案。
+
+轮廓绕向**不**决定切哪一侧：2026-12-14 实测同一实体上顺时针与逆时针轮廓各跑一次 `pocket`，体积逐位相同，所以 `profileToFace` 不接 `targetNormal`，也不在你背后翻面。哪一侧掉材料只由入口面和 `depth` 决定。
+
 ---
 
 ## 11. 拓扑契约
@@ -793,6 +810,7 @@ planegcs 草图求解器经 `setSketchSolverInitFn(fn)` 注入（对齐 `setOcct
 - **`ExecutionResult.naming: Map<PartName, {source, faceNaming, edgeNaming}>`** 与 `topology` 并列携带命名行（序号 1 起 ↔ 下标）；宿主把拾取到的 Reference 序号反查到命名行，经 `captureTopoRef(row)` 造 `TopoRef`。
 - **`RoleTable` 只是执行内状态**（Shape 身份槽 + runtime 持久 `roleTableCache`，与 `faceEvolutionCache` 同生命周期）；绝不序列化。hash 是会话内活句柄；跨会话整体重建，`TopoRef` 的稳定性来自 role/hint 数据。
 - **解析显式三态**：成功 `exact` / `geometric-fallback`；失败抛 `TopoRefError`（`E_TOPO_DELETED` / `E_TOPO_AMBIGUOUS` / `E_TOPO_NOT_FOUND`）——绝不静默拿序号硬取。
+- **接缝边永不是候选**（`api/selectors-to-refs.ts`）：邻面不足两张的边是单张面的参数空间接缝，不是两张面之间的真边。选择器展开时跳过它；若某个选择器只匹配到这类边，报 `E_SELECTOR_EMPTY`，文案点明 `seam`、解释"只有一张邻面 → 曲面接缝边"，并给下一步（收窄选择器，或用 `edgeRef(序号)` 直接点名）。`E_TOPO_NOT_FOUND` 从此只表示"根本没有这一行拓扑"，两种错误不再混在一起。
 - **来源能力分级**：BREP part 带沿演化传播的语义+位置 role；primitive 假拓扑用与 BREP 同一套命名器按固定面序给语义 role；mesh 链（3MF）part 只给 hint（`role=''`），恒走几何解析。**STL 不在 mesh 链上**：自 v0.35.6 起 `load` 把 STL 分派到 BREP 路径（brepkit `importStl` / occt `reconstructSolidFromMesh`，双引擎一致），使编辑器特征（圆角/倒角/钻孔）对导入 STL 可用——STL 导入的 Shape 因此带 BREP 身份，与其它 BREP part 一样参与拓扑命名。
 - **链切换降级**：part 在链中途从 BREP 降级 mesh 时，已累积的 `{origin, role}` 与 hint 作为纯数据保留，解析回落到面 hint 快照（几何兜底）——引用层面的降级，不是引擎路径运行时回退。
 - **身份坐标 = `(StmtId, RoleName)`**（Phase 1.6/1.7）：`origin` 是产出语句的 StmtId（不是 PartName）；`role` 是结构化 RoleName，序列化为规范串（`top` / `wall:3` / `replica[2]/wall:3` / `splinter(top)#1` / `gen:fillet:0` / `imported:5`）。`.fai.js` 里的线形态是字符串对 `{origin, role}`；display（PartName）仅用于 UI，不参与身份、不参与解析。

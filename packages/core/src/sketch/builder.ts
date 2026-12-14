@@ -275,7 +275,8 @@ export function createSketchBuilder(
   const makeHandleRef = (tag: string, handle: ShapeHandleKind, index: unknown): ShapeHandleRef => {
     if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) || index < 0)) {
       throw new Error(
-        `E_SKETCH_BUILDER_BAD_ARGS: ${handle}() takes a non-negative integer index — got ${JSON.stringify(index)}`,
+        `E_SKETCH_BUILDER_BAD_ARGS: ${handle}() takes a non-negative integer index — got ${JSON.stringify(index)}. ` +
+          'Use .corner(0), .edge(1), … (0-based), or pass no index for the whole shape.',
       )
     }
     return { of: { shape: tag, handle, ...(index !== undefined ? { index } : {}) } }
@@ -323,7 +324,8 @@ export function createSketchBuilder(
     ) {
       throw new Error(
         `E_SKETCH_BUILDER_BAD_ARGS: ${method}() takes a point as (x, y) or [x, y] — got ` +
-          `${JSON.stringify(b === undefined ? a : [a, b])}`,
+          `${JSON.stringify(b === undefined ? a : [a, b])}. Use two finite numbers, e.g. ` +
+          `${method}(10, 20) or ${method}([10, 20]).`,
       )
     }
     return [pair[0] as number, pair[1] as number]
@@ -375,7 +377,8 @@ export function createSketchBuilder(
     if (2 * r < chord - 1e-9) {
       throw new Error(
         `E_SKETCH_BUILDER_BAD_ARGS: arcTo() radius ${r} is smaller than half the chord ${chord / 2} ` +
-          '(no arc of that radius reaches the target point)',
+          '(no arc of that radius reaches the target point) — use a radius of at least ' +
+          `${chord / 2}, or a straight lineTo() instead`,
       )
     }
     // 半径 + 两端点确定两段弧；`ccw` 选哪一侧：圆心落在弦方向的左侧（逆时针）或右侧。
@@ -449,7 +452,7 @@ export function createSketchBuilder(
     if (options.as === 'wire') {
       throw new Error(
         `E_SKETCH_BUILDER_WIRE_NO_TERMINAL: this sketch is as:"wire" (a 1D outer wire), ` +
-          `which cannot be ${why} — open the sketch without as:"wire" to get a face`,
+          `which cannot be ${why} — use the default face mode (drop as:"wire") to get a face`,
       )
     }
   }
@@ -467,7 +470,7 @@ export function createSketchBuilder(
       if (params === undefined) {
         throw new Error(
           'E_SKETCH_BUILDER_BAD_ARGS: extrude() takes a length (sk.extrude(10)) or an options object ' +
-            '(sk.extrude({ length: 10 }))',
+            '(sk.extrude({ length: 10 })) — use one of those two forms',
         )
       }
       const face = await doBuild()
@@ -485,7 +488,8 @@ export function createSketchBuilder(
       if (typeof angle !== 'number' || !Number.isFinite(angle)) {
         throw new Error(
           'E_SKETCH_BUILDER_BAD_ARGS: revolve() takes an angle in degrees (sk.revolve(360)) ' +
-            'or an options object (sk.revolve({ angle: 360, axis: [0,0,1], at: [0,0,0] }))',
+            'or an options object (sk.revolve({ angle: 360, axis: [0,0,1], at: [0,0,0] })) — ' +
+            'use one of those two forms',
         )
       }
       // 局部 X 轴必须在 build() 之前从 builder 持有的 frame 解析：build() 只返回

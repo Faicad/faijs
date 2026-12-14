@@ -122,18 +122,26 @@ function faceHandleToRef(
  * 边句柄 → `EdgeTopoRef`：与 `edge-ref.ts` 同构——逐面枚举其边找邻面（不依赖
  * 邻接表下标对齐），两邻面的 role 对合成限定符 + 几何 hint。
  *
+ * **邻面不足两面 → 返回 `undefined`（跳过，不报错）**：那是参数曲面的**接缝边**
+ * （seam：几何首尾同一位置，拓扑上只挂在这张面自己身上）或退化边。接缝边不是
+ * 模型特征，是实现的表示产物——用户写 `'|Z'`（竖边）时脑子里没有这个概念，
+ * 把它选进来再报错等于把自己的内部表示泄漏给用户（方案
+ * 2026-12-14-common-sense-gaps §5.2）。过滤后一条不剩才由调用方报
+ * `E_SELECTOR_EMPTY`。
+ *
  * @param kernel - the active BREP engine.
  * @param shape - the live input shape (for nameOf lineage recovery).
  * @param ctx - the naming resolution context built from the shape.
  * @param handle - the selected edge handle.
- * @returns the EdgeTopoRef, or throws when the edge lacks a two-face role pair.
+ * @returns the EdgeTopoRef, or `undefined` for a seam/degenerate edge (only one adjacent face).
+ * @throws {TopoRefError} 邻面的命名血缘真的缺项时（`E_TOPO_NOT_FOUND`）。
  */
 function edgeHandleToRef(
   kernel: BrepEngineApi,
   shape: Shape,
   ctx: ResolutionContext,
   handle: BrepHandle,
-): EdgeTopoRef {
+): EdgeTopoRef | undefined {
   const faceOrdinals: number[] = []
   for (const f of ctx.faces) {
     if (f.handle === undefined) continue
@@ -141,13 +149,7 @@ function edgeHandleToRef(
       faceOrdinals.push(f.ordinal)
     }
   }
-  if (faceOrdinals.length < 2) {
-    throw new TopoRefError(
-      'E_TOPO_NOT_FOUND',
-      'edge',
-      `selector: edge has ${faceOrdinals.length} adjacent face(s); an EdgeTopoRef needs a two-face pair`,
-    )
-  }
+  if (faceOrdinals.length < 2) return undefined
 
   const table = ctx.roleTable
   if (!table) {
@@ -213,8 +215,9 @@ export function resolveSelectorToFaceRefs(shape: Shape, sel: string): FaceTopoRe
  *
  * @param shape - 目标几何（BREP 实体所在的 Shape）。
  * @param sel - CadQuery 边选择器字符串。
- * @returns 选中边的 `EdgeTopoRef[]`（保持选择器返回顺序）。
- * @throws {TopoRefError} 无 BREP / 选中边邻面不足两面或无 role 血统。
+ * @returns 选中边的 `EdgeTopoRef[]`（保持选择器返回顺序；接缝/退化边已跳过）。
+ * @throws {TopoRefError} 无 BREP / 邻面命名血缘缺项（`E_TOPO_NOT_FOUND`）/
+ *   选中的边全是接缝或退化边（`E_SELECTOR_EMPTY`）。
  */
 export function resolveSelectorToEdgeRefs(shape: Shape, sel: string): EdgeTopoRef[] {
   const kernel = requireBrep(shape, 'resolveSelectorToEdgeRefs')
@@ -228,7 +231,23 @@ export function resolveSelectorToEdgeRefs(shape: Shape, sel: string): EdgeTopoRe
     )
   }
   const handles = resolveStepHandles(solid, 'edge', sel)
-  return handles.map((h) => edgeHandleToRef(kernel, shape, ctx, h))
+  // 接缝边 / 退化边在这里被跳过（`edgeHandleToRef` 返回 undefined）——选择器
+  // 的候选集不该含"只有一张邻面"的边。过滤后一条不剩才是错：那是选择器写得
+  // 太宽（只圈住了接缝边），必须给出下一步而不是让用户回到猜的状态。
+  const refs = handles
+    .map((h) => edgeHandleToRef(kernel, shape, ctx, h))
+    .filter((r): r is EdgeTopoRef => r !== undefined)
+  if (refs.length === 0 && handles.length > 0) {
+    throw new TopoRefError(
+      'E_SELECTOR_EMPTY',
+      'edge',
+      `selector ${JSON.stringify(sel)} matched ${handles.length} edge(s), but all of them are seam or ` +
+        'degenerate edges (a seam edge of a parametric surface has one adjacent face, so it cannot be ' +
+        'filleted or chamfered). Narrow the selector with another geometric clause ' +
+        '(e.g. "|Z and %CIRCLE"), or pass explicit edge refs (edgeRef(ordinal)).',
+    )
+  }
+  return refs
 }
 
 /**

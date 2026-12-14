@@ -42,6 +42,7 @@ import { isSketchBuilder } from './sketch/builder'
 import { materializeTessellation } from './brep/deferred-tess'
 import { fromHandle, meshHandle, isOcctHandle } from './brep/handle-bridge'
 import { positionalToObject, type SlotMap } from './api/internal/dual-form-args'
+import { findNonFinite } from './api/internal/finite-guard'
 import { toOpFailure, unwrapResult, OpError, type ResultLike } from './api/internal/result-unwrap'
 import { getShapeKind, isVolumetric } from './shape-kind'
 import type { Shape } from './mesh/types'
@@ -566,6 +567,21 @@ export function defineOp<A extends unknown[]>(
     // Compat: bare ManifoldMeshData args (host geoToManifoldMesh output) are
     // geometry inputs too — old form passed [input] so they reached the mesh path.
     const inputs = (callArgs as unknown[]).filter(isGeometryInput) as Shape[]
+    // 闸二（方案 2026-12-14-common-sense-gaps §5.3）：内核边界的 non-finite 守门。
+    // NaN / Infinity 进 OCCT 不会报错，而是让布尔/变换进入不可终止状态、挂死进程
+    // ——用户看到"机器卡了"而不是"参数写错了"。所以在**任何实现之前**统一扫一遍
+    // 调用实参（几何内部浮点由内核自己管，整块跳过），命中就报错。
+    const nonFiniteAt = findNonFinite(callArgs as unknown[])
+    if (nonFiniteAt !== undefined) {
+      throw new OpError(
+        opLabel(meta),
+        'E_ARGS_NOT_FINITE',
+        `${opLabel(meta)}: E_ARGS_NOT_FINITE: ${nonFiniteAt} is not a finite number (NaN / Infinity). ` +
+          'Non-finite values hang the geometry kernel — check the values you pass ' +
+          '(a division by zero, a missing argument, or an angle computed from undefined).',
+        { docsRef: '#conventions' },
+      )
+    }
     // 输入维度断言（needsSolid）：面 / 线框喂给实体 op 是**无效组合**，不是内核失败。
     // 在实现前挡住，文案给出下一步（"先用 extrude 变成实体"），错误码可被宿主分类。
     if (meta.needsSolid) {

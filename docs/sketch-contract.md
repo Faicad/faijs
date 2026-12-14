@@ -131,6 +131,8 @@ A shape entry may stand for **several instances** (design and the rejected alter
 | `sites` | Explicit position table: `[x, y][]` in absolute sketch coordinates, in table order |
 | `overrides` | Per-instance exceptions (a list): `{ index, skip?, angle? }`; `index` lives only inside this entry, `angle` is an **additional** rotation |
 
+The mode tag may be written `mode`, `kind` or `type` — the three are aliases of one slot (`sketch/pattern-spec.ts` is the single table the runtime, the static check and the `check`-time instance counter all read). Spelling two of them with the same value is accepted; two different values → `E_ARGS_CONFLICT`. An unknown mode value → `E_SKETCH_PATTERN_MODE`, a key that belongs to no mode → `E_ARGS_UNKNOWN_KEY` with the allowed keys of that mode listed. Both are reported at `check` time as well, so a typo does not wait for execution.
+
 Three hard rules: `pattern` and `sites` are **mutually exclusive**; both only attach to the 8 region shapes (never to pen shapes or `close` — a chain has no unique instance order); a `skip`ped instance number is **never reused** (dropping one instance must not rename the others).
 
 **Instance identity = the tag of that instance's first derived geom** (`m3.0`, `oil.4`) — no second separator. `ExpandedShapes.sites` is the only place downstream reads identity/position from; single-instance entries stay out of the table (their position is `cx/cy` already).
@@ -159,9 +161,14 @@ Two consequences for callers:
 
 ## 5. Contour extraction
 
-### 5.1 `cad.createSketch` — closed loops only
+### 5.1 `cad.createSketch` — closed loops, or one open chain for `as:'wire'`
 
-`extractContours` (`packages/core/src/sketch/contour.ts`) chains solved geometry into loops and **keeps closed chains and self-closed circles only; open chains are dropped**. Two endpoints join at `JOIN_TOL = 1e-7`, and construction geometry is excluded up front. When nothing closes, `cad.createSketch` fails with `E_SKETCHC_NO_CONTOUR: solved sketch produced no closed loop` — so `as:'wire'` cannot produce an open spine from a lone arc.
+`extractContours` (`packages/core/src/sketch/contour.ts`) chains solved geometry into loops and **keeps closed chains and self-closed circles only; open chains are dropped from the loop set**. Two endpoints join at `JOIN_TOL = 1e-7`, and construction geometry is excluded up front. When nothing closes:
+
+- under `as:'face'` (the default) the op fails with `E_SKETCHC_NO_CONTOUR`, and the message points at `as:'wire'` as the way to keep an open chain.
+- under `as:'wire'` the op falls back to `chainOpenSegments` (`OPEN_CHAIN_TOL = 1e-6`): segments are strung together **in the order the author wrote them**, one segment may be reversed to meet its predecessor, and nothing is sorted, supplemented or closed. Self-closing primitives are skipped. A chain that cannot be continued reports `E_SKETCHC_DISJOINT` with both end points of the break, so a single gap shows up as that gap and not as "no contour".
+
+An open chain never closes itself: if you meant a loop, write the closing segment. Use `as:'wire'` when the product is a spine or a path, not a face.
 
 ### 5.2 The placement entries — contours as given
 
@@ -170,7 +177,7 @@ The placement entries neither solve nor re-chain: `toContourBlueprints` turns ea
 - `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` take the **first** entry — a single chain, open or closed, comes back as that chain, so an open chain becomes an open wire (the sweep-spine path); with multiple disjoint chains only the first is returned, so a multi-part open path has to be joined into one chain first.
 - `cad.profile` takes the outer ring of the **largest-area** island and drops hole rings.
 
-The same open chain is therefore rejected by `cad.createSketch` and accepted by `cad.sketchOnPlane({ as:'wire' })`: the entries differ in whether contours are derived or given.
+Both entries now accept an open chain under `as:'wire'`, but they get there differently: `cad.createSketch` derives the chain from solved geometry (§5.1, author order preserved), while `cad.sketchOnPlane` passes the contour you gave straight through and never asks whether it closes.
 
 ### 5.3 Pen chains carry an implicit coincidence
 

@@ -374,3 +374,66 @@ function reverseSeg(s: ContourSeg): ContourSeg {
   if (s.kind === 'parabola') return { ...s, startParam: s.endParam, endParam: s.startParam, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
   return s; // unreachable for known kinds
 }
+
+/** 开放链装配结果（`as:'wire'` 无闭合环时走这条路）。 */
+export interface OpenChainResult {
+  /** 按作者书写顺序串好的段。 */
+  segments: ContourSeg[]
+  /**
+   * 第一处断开：`index` 是"接不上"的那一段在 `segments` 里的下标，
+   * `from` 是上一段的终点、`to` 是该段的起点。`undefined` = 整条链首尾相接。
+   */
+  breakAt?: {
+    index: number
+    from: { x: number; y: number }
+    to: { x: number; y: number }
+  }
+}
+
+/** 开放链的默认接点容差（mm）。比闭合判定（1e-7）宽一档：作者手写的坐标常有浮点误差。 */
+export const OPEN_CHAIN_TOL = 1e-6
+
+/**
+ * 按**作者书写顺序**串一条开放链（G1，方案 2026-12-14-common-sense-gaps §5.1）。
+ *
+ * 三条规则，都是"不猜"：
+ * - 顺序就是意图：不排序、不做最近邻重排（脊柱/导轨的段序是设计信息）；
+ * - 每段方向可翻（上一段终点接本段**起点**就正向，接本段**终点**就反向），但**不跳过断开**；
+ * - 不自动补线、不自动闭合——首尾相接与否原样报告在 `breakAt` 里。
+ *
+ * 闭合环（圆 / 整椭圆）不参与开放链：它们自闭合，`segEnds` 返回 `undefined` 即被跳过。
+ *
+ * @param geoms - solved sketch geometry（与 {@link extractContours} 同一入参）
+ * @param tol - 接点容差（缺省 {@link OPEN_CHAIN_TOL}）
+ * @returns 串好的段 + 第一处断点
+ */
+export function chainOpenSegments(geoms: FcstdSketchGeom[], tol = OPEN_CHAIN_TOL): OpenChainResult {
+  const segments: ContourSeg[] = []
+  let tail: { x: number; y: number } | undefined
+  for (const g of geoms) {
+    if (g.construction) continue;
+    const s = segEnds(g);
+    if (!s) continue;
+    const [seg, a, b] = s;
+    if (tail === undefined) {
+      segments.push(seg);
+      tail = b;
+      continue;
+    }
+    const near = (p: { x: number; y: number }, q: { x: number; y: number }): boolean =>
+      Math.hypot(p.x - q.x, p.y - q.y) <= tol;
+    if (near(tail, a)) {
+      segments.push(seg);
+      tail = b;
+      continue;
+    }
+    if (near(tail, b)) {
+      segments.push(reverseSeg(seg));
+      tail = a;
+      continue;
+    }
+    segments.push(seg);
+    return { segments, breakAt: { index: segments.length - 1, from: tail, to: a } };
+  }
+  return { segments };
+}

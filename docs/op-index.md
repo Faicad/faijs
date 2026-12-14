@@ -53,7 +53,7 @@ let part = cad.union(flange, boss)
 | `point(x, y)` | | participates in constraints, never in the outline |
 
 - Every figure accepts `{ at: [u, v], hole: true }`; `hole: true` is `mode: 's'` (a hole). **Holes are decided by containment**: a loop inside another loop is a hole, no extra declaration needed.
-- Several instances of one figure: `{ pattern: { mode: 'linear' | 'grid' | 'polar', ... } }` (polar spreads over the full circle by default) or `{ sites: [[u, v], ...] }` (absolute table); the two are mutually exclusive. The key is `mode`.
+- Several instances of one figure: `{ pattern: { mode: 'linear' | 'grid' | 'polar', ... } }` (polar spreads over the full circle by default) or `{ sites: [[u, v], ...] }` (absolute table); the two are mutually exclusive. The mode tag may be written `mode`, `kind` or `type` — all three are the same slot.
 - Terminals (yield the solid straight away): `.extrude(height)` along the face normal; `.revolve(degrees)` about the sketch local X axis; `.sweep(spine)`; `.loft(otherSection)`. `.build()` yields the flat face only, to be handed to `cad.extrude` / `cad.revolve` / `cad.sweep`.
 - **A sketch is 2D, so it is never consumed**: the same `f` can be extruded twice (`cad.extrude(f, 10)` then `cad.extrude(f, 6)`). Once it feeds a solid it is hidden automatically (`hiddenSource: 'implicit'`), so the source outline is not drawn on top of the body; write `f.keep()` on its own line to bring it back.
 - For an **open** curve (a sweep spine or path) write `cad.wire([[x, y, z], ...])` or `cad.wireFromEdges([...])`.
@@ -106,7 +106,7 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 | `'X' 'Y' 'Z' 'XY' 'XZ' 'YZ'` | directions; combine with `and` / `or` / `not` / `except` |
 
 - The named views `front` / `back` / `left` / `right` / `top` / `bottom` follow CadQuery (`top` = max +Y, not +Z) — when unsure, write the axis-explicit form such as `'>Z'`.
-- **Fillet first, drill later.** Once the part has holes, `'|Z'` also picks up the seam edges of the cylindrical hole wall and fails with `E_TOPO_NOT_FOUND: edge has 1 adjacent face(s)`.
+- Seam edges are not part of the candidate set: a cylindrical hole wall carries a seam edge that belongs to no pair of faces, and it is skipped when the selector expands. `'|Z'` on a part that already has holes therefore selects exactly the outer vertical edges — fillet before or after drilling, both work.
 
 ## 5 Patterns, mirroring, transforms
 
@@ -178,12 +178,14 @@ When a primitive really is what you want:
 3. Search the manual by keyword: `rg "section" docs/ops-api-inventory.md`.
 4. Nothing there → it is a **capability gap or a bug**, worth an issue: "obvious code that does not run" is what the engine has to fix, not something the script author should work around.
 
-## 11 Known deviations from common sense
+## 11 Traps that used to exist (all fixed 2026-12-14)
 
-| You would probably write | Current behaviour | Write this for now |
-|:--|:--|:--|
-| `cad.beginSketch('XZ', { as: 'wire' }).moveTo(0, 0).lineTo(80, 0).build()` | `E_SKETCHC_NO_CONTOUR` (open chains are dropped) | `cad.wire([[0, 0, 0], [80, 0, 0]])` |
-| `fillet({ edges: '\|Z' })` on a part that already has holes | `E_TOPO_NOT_FOUND` (hole-wall seam edges are picked) | fillet first, drill later |
-| `cad.rotate(p, { axis: [0, 0, 1], angle: 30 })` | never returns (hangs) | `cad.rotate(p, 30, { axis: [0, 0, 1] })` |
-| `pattern: { kind: 'polar', count: 4 }` | `E_SKETCH_PATTERN_MODE` | `pattern: { mode: 'polar', count: 4 }` |
-| `pocket(...)` with the profile facing outward | silently cuts nothing (volume unchanged) | extrude a sketch and `cad.subtract` |
+Each of these used to fail without telling you how to fix it. Every one is now either accepted outright or reports an error that names the fix.
+
+| You would probably write | What happens now |
+|:--|:--|
+| `cad.beginSketch('XZ', { as: 'wire' }).moveTo([0, 0]).lineTo([80, 0]).build()` | works: an open chain is assembled **in the order you wrote it** and comes back as a wire (it is not closed for you; a break is reported with both end points) |
+| `fillet({ edges: '\|Z' })` on a part that already has holes | works: seam edges are never candidates, so the fillet lands on the four outer vertical edges |
+| `cad.rotate(p, { axis: [0, 0, 1], angle: 30 })` | `E_ARGS_FORM` naming the angle slot and printing the correct call — no hang |
+| `pattern: { kind: 'polar', count: 4 }` | works: `mode` / `kind` / `type` are aliases; a misspelt key reports `E_ARGS_UNKNOWN_KEY` with the allowed keys |
+| `pocket(...)` that would cut nothing | `E_POCKET_NO_MATERIAL` (or `E_POCKET_INVALID_RESULT` for an open profile) instead of returning the input unchanged |
