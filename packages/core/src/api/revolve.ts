@@ -26,6 +26,9 @@ import { formatRoleName, semantic, wall } from '../topology/naming/role-name'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 import { assertNotZeroThickness } from './internal/sweep-guard'
+import { angleSlotToDegrees } from '../units'
+import { faijsError } from './faijs-error'
+import { reportRuntimeNotice } from '../runtime-state'
 
 /**
  * revolve 的 construct 词汇表：`bottom` / `top`（旋转轴两端的平面端面）+ `wall:<i>`。
@@ -114,13 +117,21 @@ function revolveConstructRoles(
   }
 }
 
-/** `cad.revolve` 选项。角度单位是**弧度**（兼容 brepjs 语义）。 */
+/**
+ * `cad.revolve` 选项。角度单位是**度**（= 语言基单位，与 `circularPattern.angleStep`、
+ * `rotate_euler.angles` 同口径）。
+ *
+ * 历史：2026-12-14 之前这里收**弧度**（兼容 brepjs 的 `angle` 语义），于是
+ * `angle: 90 * DEGREE` 会被当成 90 rad（≈5156°）旋转——静默产出错几何。现在字面值
+ * 就是度；遗留的弧度写法（`2 * Math.PI`、`Math.PI / 2`、手打 `1.5708`）由
+ * `angleSlotToDegrees` 的启发式识别并**上报 notice**，行为不突变。
+ */
 export interface RevolveOptions {
   /** 旋转轴方向（缺省 `[0, 0, 1]`）。 */
   axis?: [number, number, number] | { x: number; y: number; z: number }
   /** 轴上一点（缺省原点 `[0, 0, 0]`）。 */
   at?: [number, number, number] | { x: number; y: number; z: number }
-  /** 旋转角，**弧度**（缺省 `2π` = 整周）。 */
+  /** 旋转角，**度**（缺省 `360` = 整周）。 */
   angle?: number
 }
 
@@ -141,17 +152,23 @@ export interface RevolveOptions {
  * 需要显式搬运，例如 `cad.rotate_euler(profile, { angles: [90 * DEGREE, 0, 0] })`
  * 把 XY 轮廓绕 X 轴转 90° 落到 XZ。
  *
+ * **角度单位（2026-12-14 裁定）**：`angle` 是**度**，与语言基单位一致；缺省 360。
+ * 遗留弧度写法（`2 * Math.PI` / `Math.PI / 2` / 手打 `1.5708`）被启发式识别并上报
+ * notice（`W_ANGLE_GUESS`）；`|angle| > 360` 抛 `E_ANGLE_OUT_OF_RANGE`（多整周对
+ * OCCT 无意义，且此前 14 圈会静默出怪体）。
+ *
  * @group 特征
  * @inputs 1
  * @async true
  * @qual ok
  * @name revolve
  * @param face - 平面轮廓（**所在平面必须含旋转轴**）。type:Shape required:true
- * @param options - 旋转轴/点/角度（弧度）。type:RevolveOptions
+ * @param options - 旋转轴/点/角度（度）。type:RevolveOptions
  * @returns Shape 旋转体（带链根 roleTable：bottom/top/wall:i）。
  * @throws E_REVOLVE_ZERO_THICKNESS 截面平面不含轴（旋转退化、无体积）。
+ * @throws E_ANGLE_OUT_OF_RANGE 角度换算后超过一整周（360°）。
  * @example
- * const p1 = cad.revolve(part0, { axis: [0, 0, 1], at: [0, 0, 0], angle: 6.283185307179586 })
+ * const p1 = cad.revolve(part0, { axis: [0, 0, 1], at: [0, 0, 0], angle: 90 * DEGREE })
  */
 export const revolve = defineOp({
   brep: async (face: Shape, options?: RevolveOptions) => {
@@ -161,12 +178,35 @@ export const revolve = defineOp({
     const kernel = getBrepApi()
     const handle = brepOf(face) as BrepHandle | undefined
     if (handle === undefined) throw new Error('[revolve] input is not BREP')
-    const { at = [0, 0, 0], axis = [0, 0, 1], angle = 2 * Math.PI } = (options ?? {}) as {
+    const { at = [0, 0, 0], axis = [0, 0, 1], angle = 360 } = (options ?? {}) as {
       at?: [number, number, number]
       axis?: [number, number, number]
       angle?: number
     }
-    const revolved = kernel.revolveVec(handle, { x: at[0], y: at[1], z: at[2] }, { x: axis[0], y: axis[1], z: axis[2] }, (angle * 180) / Math.PI)
+    // 角度槽位：基单位是度（2026-12-14 裁定）。脚本面已在 `paramDims.angle` 声明下由
+    // 量纲层把 π 表达式折成度（`Math.PI/2` → 90），所以这里通常拿到的是度；
+    // 宿主直调 / 参数变量路径仍可能传遗留弧度值，用同一启发式兜住并上报。
+    const angleDeg = angleSlotToDegrees(angle, (raw, why) => {
+      const how = why === 'pi-multiple' ? 'looks like a π multiple' : 'looks like RADIANS by numeric heuristic'
+      reportRuntimeNotice(
+        `[faijs] revolve: bare number ${raw} in "angle" ${how}; read as ${(raw * 180) / Math.PI} deg. ` +
+        `Write \`${raw} * RADIAN\` to keep it explicit, or \`${raw} * DEGREE\` if you meant degrees`,
+      )
+    })
+    if (!Number.isFinite(angleDeg) || Math.abs(angleDeg) > 360) {
+      throw faijsError(
+        'E_ANGLE_OUT_OF_RANGE',
+        `[revolve] angle must resolve to |deg| <= 360 (one full turn), got ${String(angleDeg)} deg ` +
+        `(raw ${String(angle)})`,
+        {
+          hint: 'One revolution is the maximum for a single revolve call. ' +
+            'A value > 360 deg usually means a RADIAN value was passed where DEGREE is expected: ' +
+            'write `angle: 90 * DEGREE` (or `angle: Math.PI / 2`).',
+          docsRef: '#revolve',
+        },
+      )
+    }
+    const revolved = kernel.revolveVec(handle, { x: at[0], y: at[1], z: at[2] }, { x: axis[0], y: axis[1], z: axis[2] }, angleDeg)
     // 零厚度守卫：截面平面**不含**旋转轴时扫出的是二维区域（volume=0），而
     // shapeType 仍报 'solid'（实测见 test/probe-case8-pipe-gap.ts §P3），
     // 所以只能按体积/厚度判。实测哪条对：截面在 XZ、绕 Z 转 182° → 7466.74。
@@ -199,5 +239,7 @@ export const revolve = defineOp({
     },
   } as never,
 
-  paramDims: { face: 'plain' },
+  // angle 槽位要进量纲系统（否则裸数字与写错单位都溜过去——2026-12-14 实测：
+  // `angle: 90 * DEGREE` 曾按弧度被转成 5156°，静默产出 3.0531 而真值 2.3562）。
+  paramDims: { face: 'plain', angle: 'angle' },
 })

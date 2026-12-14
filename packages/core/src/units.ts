@@ -575,6 +575,61 @@ export function isRadianByValue(n: number): boolean {
 }
 
 /**
+ * 静态启发式：这个裸数字是否“看起来是 π 的有理倍数”（即作者按弧度写的）。
+ *
+ * `isRadianByValue` 的判据是“小数位 ≥3 位非零”，因此 **`2π ≈ 6.2832` 会被排除**
+ * （`a >= 2π` 直接返回 `false`）——而 `angle: 2 * Math.PI` 恰好是最常见的整周写法。
+ * 少了这一条，把某个角度槽从弧度改回基单位（度）时，`2π` 会静默变成 6.28°，
+ * 比改之前更坏。
+ *
+ * 判据：`|n| / π` 与最近的「整数或半整数」相差 ≤ 1e-9。
+ * - `π` / `2π` / `π/2` / `3π/2` / `-π` → `true`
+ * - `1.5708`（作者手打的 π/2 近似）→ `false`（由 `isRadianByValue` 兜住）
+ * - `90` / `1.5` / `0` → `false`
+ *
+ * @param n - the bare number to test.
+ * @returns `true` when the value is a π multiple (so radians is the intent).
+ */
+export function looksLikePiMultiple(n: number): boolean {
+  const a = Math.abs(n)
+  if (!(a > 0)) return false
+  const k = a / Math.PI
+  return Math.abs(k - Math.round(k * 2) / 2) <= 1e-9
+}
+
+/**
+ * Convert an angle-slot value into the **base unit (degree)**.
+ *
+ * 与 {@link angleSlotToRadians} 同一套启发式、同一份 `isRadianByValue`，只是终点不同：
+ * 基单位角度是**度**，所以“字面值本来就是度”的槽位（`revolve.angle` 等）需要的是
+ * 一个把遗留弧度写法折回度的入口，而不是换算成弧度。
+ *
+ * 判定顺序（写死）：
+ * 1. `looksLikePiMultiple` → 弧度（π 家族写法，含 `2π`）；
+ * 2. `isRadianByValue` → 弧度（无理性小数签名，如 `1.5708`）；
+ * 3. 其余 → 原样返回（作者写的是度）。
+ *
+ * @param v - the script-face angle value (base unit is degree).
+ * @param onGuess - optional callback fired when the value is read as radians
+ *   (for reporting a notice); receives the raw value and the reason.
+ * @returns the angle in degrees (base unit).
+ */
+export function angleSlotToDegrees(
+  v: number,
+  onGuess?: (raw: number, why: 'pi-multiple' | 'radian-heuristic') => void,
+): number {
+  if (looksLikePiMultiple(v)) {
+    onGuess?.(v, 'pi-multiple')
+    return toBase(v, 'radian', 'angle')
+  }
+  if (isRadianByValue(v)) {
+    onGuess?.(v, 'radian-heuristic')
+    return toBase(v, 'radian', 'angle')
+  }
+  return v
+}
+
+/**
  * Convert an angle-slot bare number into the internal radians value.
  *
  * This is the **sole** angle→radian conversion entry point for runtime op

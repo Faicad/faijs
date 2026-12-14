@@ -49,7 +49,21 @@ faijs 对外 API 全面采用 `Result` / `BrepError` 体系（`ok` / `err` / `is
 
 ## 2.5 基元锚点约定（跨 op 设计决定）
 
-基元 op 遵循 CAD 拉伸语义：**默认底面/角点落在原点平面上，沿 +Z 延伸**——`box` 是角点 (0,0,0) 在原点，`cylinder` / `cone` 是底面轴心在原点。`centered: true` 是显式非默认选项（底面落到 −h/2），仅在确实想把实体居中到原点时才传；生成脚本 / 手写脚本的预期写法是**不带 `centered`**。`at`（cylinder/cone 为 BASE、box 为 CENTER）优先级最高，同时覆盖前两者。
+基元 op 遵循 CAD 拉伸语义：**默认底面/角点落在原点平面上，沿 +Z 延伸**——`box` 是角点 (0,0,0) 在原点，`cylinder` / `cone` 是底面轴心在原点。`centered: true` 是显式非默认选项（底面落到 −h/2），仅在确实想把实体居中到原点时才传；生成脚本 / 手写脚本的预期写法是**不带 `centered`**。
+
+`at` 只回答「锚点落在哪」，**优先级最高**，同时覆盖 `centered` 与原生锚点。它给 box 的语义是**底面中心**（逐轴 `['center','center','min']`），不是三轴居中。
+
+### ⚠️ `at` 的有无会改变默认对齐（实测表）
+
+`align` / `centered` 都没给时，默认对齐取决于 **`at` 是否出现**：省略 `at` → 该图元的原生锚点；给了 `at` → BASE（X/Y 居中、Z 底面）。因此 **`at: [0,0,0]` 与省略 `at` 不等价**（差半个 X/Y 尺寸）。给了 `at` 却没给 `align` 时运行时会报一条 notice 说明这条默认。
+
+| 调用 | 结果包围盒 min → max |
+|---|---|
+| `box(10, 10, 10)` | `[0,0,0] → [10,10,10]`（角点在原点） |
+| `box(10, 10, 10, { at: [1,2,3] })` | `[-4,-3,3] → [6,7,13]`（X/Y 居中于 at，Z 底面在 at.z） |
+| `box(10, 10, 10, { at: [1,2,3], align: 'center' })` | `[-4,-3,-2] → [6,7,8]`（三轴居中于 at） |
+| `box(10, 10, 10, { align: 'center' })` | `[-5,-5,-5] → [5,5,5]`（at 缺省为原点） |
+| `cylinder(1, 10, { at: [1,2,3] })` | `[0,1,3] → [2,3,13]`（底面轴心在 at） |
 
 ```js
 let plate = cad.box(100 * MM, 80 * MM, 10 * MM)          // 角点在原点，+Z 向上
@@ -138,7 +152,7 @@ const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { at: [15 * MM, 10 * MM, 0], se
 | `width` | `number` | ✅ | — | X 方向边长（mm） |
 | `depth` | `number` | ✅ | — | Y 方向边长（mm） |
 | `height` | `number` | ✅ | — | Z 方向边长（mm） |
-| `at` | `[x,y,z] 可选` |  | 锚点 = 底面中心，BASE 语义，与 cylinder/cone 一致）。type:[x,y,z] 可选 | 锚点落点（ |
+| `at` | `[x,y,z] 可选` |  | — | 锚点落点：box 的 `at` 是**底面中心**，逐轴 `['center','center','min']`，不是三轴居中；省略 `at` 时改用原生锚点，`at:[0,0,0]` 与省略 `at` 不等价 |
 | `align` | `string|string[]?` |  | 有 at 时 ['center','center','min']，无 at 时 'none'（角点在原点） | 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴 |
 | `centered` | `boolean` |  | false | `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT） |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
@@ -182,7 +196,7 @@ const c = cad.cone(10, 0, 30, { at: [0, 0, 20], segments: 64 })
 | `radiusBottom` | `number` | ✅ | — | 底半径（mm） |
 | `radiusTop` | `number` | ✅ | — | 顶半径（mm），0 为尖锥，非负，等于 radiusBottom 得圆柱 |
 | `height` | `number` | ✅ | — | 高度（mm），沿 +Z 轴 |
-| `at` | `[x,y,z] 可选` |  | 锚点 = 底面轴心，BASE 语义）。type:[x,y,z] 可选 | 锚点落点（ |
+| `at` | `[x,y,z] 可选` |  | — | 锚点落点：底面轴心，逐轴 `['center','center','min']` |
 | `align` | `string|string[]?` |  | ['center','center','min'] | 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴 |
 | `centered` | `boolean` |  | false | `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT） |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
@@ -338,7 +352,7 @@ const c = cad.cylinder(5, 40, { at: [0, 0, 20], segments: 64 })
 |---|---|---|---|---|
 | `radius` | `number` | ✅ | — | 底面半径（mm） |
 | `height` | `number` | ✅ | — | 高度（mm），沿 +Z 轴 |
-| `at` | `[x,y,z] 可选` |  | 锚点 = 底面轴心，BASE 语义）。type:[x,y,z] 可选 | 锚点落点（ |
+| `at` | `[x,y,z] 可选` |  | — | 锚点落点：底面轴心，逐轴 `['center','center','min']` |
 | `align` | `string|string[]?` |  | ['center','center','min'] | 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴 |
 | `centered` | `boolean` |  | false | `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT） |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
@@ -707,12 +721,15 @@ const f = cad.nonPlanarFace(curvedBoundaryWire)
 ```js
 const f = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }] })
 const w = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }], as: 'wire' })
+// XZ 平面构面（法向 -Y），随后 cad.extrude(f, 5) 缺省即沿 -Y
+const fx = cad.profile({ contours: [loop], plane: 'XZ' })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `contours` | `ProfileLoop[]|Blueprint|Blueprint[]` | ✅ | — | 有序 2D 轮廓（线段/圆弧；外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组） |
 | `as` | `'face'|'wire'` |  | ）构面；'wire' 逐链交 wire（单链 1D 曲线，多链 compound）。type:'face'|'wire' required:false | 产物形态：'face'（ |
+| `plane` | `string|object` |  | — | 目标平面：平面名字符串（'XY'（缺省）/ 'XZ' / 'YZ' / …）或 `{ origin, normal, xAxis }` 坐标系（与 `cad.sketchOnPlane` 同口径） |
 
 **同步**。Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 曲线（kind:'curve'，多链为 wire compound）。
 
@@ -833,7 +850,7 @@ plane: { origin: [0, 0, 90], normal: [0, 1, 0], xAxis: [1, 0, 0] },
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `contours` | `any` | ✅ | — | ordered 2D contours (same shape as `cad.profile`: segment loops, or a drawn `Blueprint`). |
-| `plane` | `any` | ✅ | — | named plane (`'XY'` / `'XZ'`…) or `{ origin, normal, xAxis }`. |
+| `plane` | `any` | ✅ | — | 平面名（`'XY'` / `'XZ'`…，字符串形态）或 `{ origin, normal, xAxis }` 坐标系。. |
 | `as` | `string` |  | — | `'face'` (default) or `'wire'` (one wire per input chain; compound when multiple). |
 
 **同步**。Shape on the target plane (face / face compound, or wire / wire compound when `as:'wire'`).
@@ -1287,12 +1304,16 @@ const p1 = cad.translate(part0, { offset: [10, 0, 0] })
 const hollow = cad.boolean([boxA], [boxB], 'cut')
 // 带容差的 union（近乎重合的面会被合并）
 const joined = cad.boolean([p1, p2], [p3], 'fuse', { fuzzyValue: 1e-4 })
+// 注意语义：tools 成组 ⇒ 结果 = args ∩ (∪tools)
+const hit = cad.boolean([blank], [hole1, hole2], 'common')
+// 链式交集请用变参形态： (blank ∩ hole1) ∩ hole2
+const chain = cad.intersect(blank, hole1, hole2)
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `args` | `Shape[]` | ✅ | — | 参与运算的形状（≥1） |
-| `tools` | `Shape[]` | ✅ | — | 工具形状（≥1） |
+| `tools` | `Shape[]` | ✅ | — | 工具形状组（≥1，**成组**参与：一次内核调用，`∪tools` 作为一侧） |
 | `kind` | `string` | ✅ | — | 算子 fuse|cut|common |
 | `glue` | `number` |  | — | 共面粘连模式 0|1|2 |
 | `fuzzyValue` | `number` |  | — | 模糊容差（模型单位） |
@@ -1490,7 +1511,7 @@ const p = cad.extrude(sk, { upTo: '>Z', baseFeature: part0 })
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `length` | `number` |  | — | 总拉伸量（mm，>0）。up-to 模式下无需给 |
-| `normal` | `[x,y,z]` |  | [0,0,1] | 拉伸方向（世界坐标） |
+| `normal` | `[x,y,z]` |  | 输入面法向（无提示时取 UV 中点 surfaceNormal，再退 +Z） | 拉伸方向（世界坐标） |
 | `mode` | `'forward' | 'backward'` |  | 'forward' | 沿 normal 的前进方向：forward 正向 / backward 反向 |
 | `backwardLength` | `number` |  | 0 | 负向长度（mm，≥0，缺省 0 = 单向）。>0 时与 length 组成双向拉伸（输入面成为棱柱内部平面）；与 mode:'backward' / upTo 互斥 |
 | `upTo` | `'last' | 'first' | 'next' | FaceTopoRef | string` |  | — | 拉伸到面：FaceTopoRef（UI 拾取产物字面量）指定面 / 'last' 支持体远端面 / 'first' 近端面 / 'next' 沿方向遇到的下一个面（面中心投影近似）/ 面选择器字符串（如 ">Z"，在 baseFeature 上解析，多面命中抛错）。提供时忽略 length。❌ 禁止 cad.faceRef 序号 |
@@ -1735,6 +1756,8 @@ const c = part0.intersect(part1)
 
 **异步**。Shape 所有输入的交集。
 
+> 多输入是**链式**：`intersect(a, b, c)` ≡ `(a ∩ b) ∩ c`。这与 `cad.boolean([a], [b, c], 'common')` 的「tools 成组」语义不同 （后者 = `a ∩ (b ∪ c)`，实测 2026-12-14：a=10³ 居中 + 两根不连通穿体圆柱， 成组给 62.83、链式给 0）。两个入口都合法；成组那条运行时会报一条 notice。
+
 ### 5.21 `knurl` ⚠️
 
 施加滚花（顶点位移，非布尔）。mesh-only。
@@ -1922,16 +1945,16 @@ const p = cad.rectangularPattern(part0, { xDir: [1,0,0], xCount: 3, xSpacing: 20
 
 ### 5.30 `revolve` ✅
 
-旋转成形：把平面轮廓绕轴旋转（兼容生成投影签名）。 **硬约束（实测，2026-11-14）**：截面平面必须**包含**旋转轴。轴垂直于截面平面时 轮廓只是在自身平面里打转，永远扫不出体积——产物 volume=0、包围盒某向厚度=0， 而 `shapeType` 仍报 `'solid'`（所以类型判断抓不住）。此时抛 `E_REVOLVE_ZERO_THICKNESS`。 对照（同一台机器、同一内核）： - 截面在 **XZ**、绕 **Z** 转 182° → volume 7466.74（Pappus 精确值）； - 截面在 **XZ**、绕 **Z** 转 2π → volume 14769.37； - 截面在 **XY**、绕 **Z** 转任何角度 → volume 0（退化）。 `cad.profile` 没有 plane 参数（轮廓永远画在 XY），所以"让截面落在含轴平面" 需要显式搬运，例如 `cad.rotate_euler(profile, { angles: [90 * DEGREE, 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。
+旋转成形：把平面轮廓绕轴旋转（兼容生成投影签名）。 **硬约束（实测，2026-11-14）**：截面平面必须**包含**旋转轴。轴垂直于截面平面时 轮廓只是在自身平面里打转，永远扫不出体积——产物 volume=0、包围盒某向厚度=0， 而 `shapeType` 仍报 `'solid'`（所以类型判断抓不住）。此时抛 `E_REVOLVE_ZERO_THICKNESS`。 对照（同一台机器、同一内核）： - 截面在 **XZ**、绕 **Z** 转 182° → volume 7466.74（Pappus 精确值）； - 截面在 **XZ**、绕 **Z** 转 2π → volume 14769.37； - 截面在 **XY**、绕 **Z** 转任何角度 → volume 0（退化）。 `cad.profile` 没有 plane 参数（轮廓永远画在 XY），所以"让截面落在含轴平面" 需要显式搬运，例如 `cad.rotate_euler(profile, { angles: [90 * DEGREE, 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。 **角度单位（2026-12-14 裁定）**：`angle` 是**度**，与语言基单位一致；缺省 360。 遗留弧度写法（`2 * Math.PI` / `Math.PI / 2` / 手打 `1.5708`）被启发式识别并上报 notice（`W_ANGLE_GUESS`）；`|angle| > 360` 抛 `E_ANGLE_OUT_OF_RANGE`（多整周对 OCCT 无意义，且此前 14 圈会静默出怪体）。
 
 ```js
-const p1 = cad.revolve(part0, { axis: [0, 0, 1], at: [0, 0, 0], angle: 6.283185307179586 })
+const p1 = cad.revolve(part0, { axis: [0, 0, 1], at: [0, 0, 0], angle: 90 * DEGREE })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `face` | `Shape` | ✅ | — | 平面轮廓（**所在平面必须含旋转轴**） |
-| `options` | `RevolveOptions` |  | — | 旋转轴/点/角度（弧度） |
+| `options` | `RevolveOptions` |  | — | 旋转轴/点/角度（度） |
 
 **异步**。Shape 旋转体（带链根 roleTable：bottom/top/wall:i）。
 

@@ -32,7 +32,7 @@ import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { angleSlotToRadians } from '../../units'
-import { getCurrentStmt, reportRuntimeNotice } from '../../runtime-state'
+import { getCurrentStmt, reportRuntimeNotice, reportRuntimeNoticeOnce } from '../../runtime-state'
 // OpenSCAD 语义：操作数网格闭合性校验。开关与判定实现都在 `api/boolean`，
 // 本文件只复用（cad.boolean 是带选项的通用形态，与 union/subtract/intersect
 // 走不同的实现，但 OpenSCAD 的丢弃语义对两者一致）。
@@ -116,6 +116,19 @@ export function booleanBrep(
     if (options.clearance !== undefined && (typeof options.clearance !== 'number' || options.clearance < 0)) {
       throw new Error('E_BOOLEAN_BAD_CLEARANCE: clearance must be a non-negative number')
     }
+  }
+  // 多刀 `common` 的语义与变参 `intersect` **不同**，两条路都合法、都静默：
+  //   · cad.boolean([a], [b, c], 'common') → a ∩ (b ∪ c)（tools 一次成组下发内核）
+  //   · cad.intersect(a, b, c)            → (a ∩ b) ∩ c（api/boolean 的链式）
+  // 实测（2026-12-14）：a=10³ 居中、b/c 是两根不连通的穿体圆柱，前者 62.83、后者 0。
+  // 语义不改（成组是内核原生、也是"这一组刀切到的所有区域"的真实需求），
+  // 只把"你选了哪一种"说出来（同一次运行只报一条）。
+  if (kind === 'common' && tools.length > 1) {
+    reportRuntimeNoticeOnce(
+      'boolean:common-multi-tools',
+      `[faijs] boolean common: ${tools.length} 个 tools 按「并集成组」参与 —— ` +
+      `结果 = args ∩ (∪tools)。链式交集请写 cad.intersect(a, b, c)（= a∩b∩c）。`,
+    )
   }
   // OpenSCAD 语义：操作数网格闭合性校验（默认关，仅 OpenSCAD 翻译文件开启）。
   // 与 `api/boolean` 共用同一判据与开关；`cad.boolean` 的 args/tools 分组不改变
@@ -216,7 +229,7 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
  *       输入面→结果面的映射，无法构造 faceEvolution，故 naming 为 unmodeled。
  * @returns Shape 布尔结果。
  * @param args - 参与运算的形状（≥1）。type:Shape[] required:true
- * @param tools - 工具形状（≥1）。type:Shape[] required:true
+ * @param tools - 工具形状组（≥1，**成组**参与：一次内核调用，`∪tools` 作为一侧）。type:Shape[] required:true
  * @param kind - 算子 fuse|cut|common。type:string required:true
  * @param options.glue - 共面粘连模式 0|1|2。type:number required:false
  * @param options.fuzzyValue - 模糊容差（模型单位）。type:number required:false
@@ -226,6 +239,10 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
  * const hollow = cad.boolean([boxA], [boxB], 'cut')
  * // 带容差的 union（近乎重合的面会被合并）
  * const joined = cad.boolean([p1, p2], [p3], 'fuse', { fuzzyValue: 1e-4 })
+ * // 注意语义：tools 成组 ⇒ 结果 = args ∩ (∪tools)
+ * const hit = cad.boolean([blank], [hole1, hole2], 'common')
+ * // 链式交集请用变参形态： (blank ∩ hole1) ∩ hole2
+ * const chain = cad.intersect(blank, hole1, hole2)
  */
 export const boolean = defineOp({
   name: 'boolean',

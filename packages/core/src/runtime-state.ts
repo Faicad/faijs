@@ -250,6 +250,11 @@ export interface FaijsRuntimeState {
    */
   runtimeNotices?: string[]
   /**
+   * `reportRuntimeNoticeOnce` 的去重键集合（同一 key 一次执行只报一条提示）。
+   * 可选字段：同 `runtimeNotices`，跨 bundle 共享 state 时旧构建可能没有。
+   */
+  runtimeNoticeKeys?: Set<string>
+  /**
    * 测量模式（方案 2026-12-13 §3.4）：'off'（默认）不测量；'named' 只测主动测量的；
    * 'all' 全量测量每个产生的 shape。采集在语句收尾（DirectExecutor afterStatement）做。
    */
@@ -564,6 +569,24 @@ export function reportRuntimeNotice(msg: string): void {
 }
 
 /**
+ * 上报一条运行时提示，但**同一 `key` 每次运行只报一次**。
+ *
+ * 用于“参数语义提醒”这类在同一脚本里会重复几十次的情况（阵列里的每个基元都会
+ * 命中同一条规则）。去重键存在 runtime state 里，随一次执行结束一起丢弃，不跨
+ * 执行泄漏。
+ *
+ * @param key 去重键（建议 `op + ':' + 规则名`）。
+ * @param msg 提示文案（同 {@link reportRuntimeNotice}）。
+ */
+export function reportRuntimeNoticeOnce(key: string, msg: string): void {
+  const st = getRuntimeState()
+  const seen = (st.runtimeNoticeKeys ??= new Set<string>())
+  if (seen.has(key)) return
+  seen.add(key)
+  ;(st.runtimeNotices ??= []).push(msg)
+}
+
+/**
  * 取出并清空运行时提示（引擎收尾调用；未消费的提示留在 state 中不丢）。
  *
  * @returns 本次收集到的全部运行时提示（数组可为空）。
@@ -572,6 +595,9 @@ export function takeRuntimeNotices(): string[] {
   const st = getRuntimeState()
   const out = st.runtimeNotices ?? []
   st.runtimeNotices = []
+  // 去重键只在**一次执行内**有效：引擎在每次 execute 收尾取走提示，这里一并清空，
+  // 否则第二次执行里同一规则会被上一次的 key 静默吞掉（实测踩过）。
+  st.runtimeNoticeKeys = new Set<string>()
   return out
 }
 

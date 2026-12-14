@@ -13,6 +13,7 @@ import { primitiveToBrepSolid } from '../primitives/brep-primitives'
 import { resolveTessellationFor } from '../brep/effective-deflection'
 import {
   getBackends, getCurrentStmt, getTessellation, getTessellationTiming,
+  reportRuntimeNoticeOnce,
   setPendingMeshSolid, setPendingMeshTopology, type TessellationDensity,
 } from '../runtime-state'
 import type { MeshSolidBackend } from '../brep/mesh-solid'
@@ -56,6 +57,22 @@ function assertAnchorParams(
     atAlign,
     nativeAlign,
   })
+
+  // 2026-12-14：`at` 的**有无**会改默认对齐（有 at → atAlign，无 at → nativeAlign，
+  // 见 anchor.ts `resolveAlign` 第 4 条）。box 的 `atAlign` 是 ['center','center','min']
+  // 而 `nativeAlign` 是 ['min','min','min'] —— 于是 `box(10,10,10,{at:[0,0,0]})` 与
+  // `box(10,10,10)` 相差半个 X/Y 尺寸。这条规则是设计（存量几何依赖它），但对调用方
+  // 完全不可见，实测直接把“居中盒”读错、进而误判布尔结果。这里只报一次提示，不改几何。
+  if (anchor !== undefined && params.align === undefined && params.centered === undefined
+      && (atAlign[0] !== nativeAlign[0] || atAlign[1] !== nativeAlign[1] || atAlign[2] !== nativeAlign[2])) {
+    reportRuntimeNoticeOnce(
+      `${op}:at-default-align`,
+      `[faijs] ${op}: \`at\` 已给但没给 \`align\` —— 默认逐轴对齐 ` +
+      `[${atAlign.map((a) => `'${a}'`).join(',')}]（X/Y 居中、Z 底面）。` +
+      `要三轴居中写 align:'center'；要包围盒某侧贴到 at 写 align:'min'|'max'。` +
+      `注意：省略 \`at\` 时用的是原生锚点 [${nativeAlign.map((a) => `'${a}'`).join(',')}]，两者不等价。`,
+    )
+  }
 }
 
 /**
@@ -287,7 +304,7 @@ function meshSolidPrimitive(params: Record<string, unknown>, make: () => Shape):
  * @param params.width - X 方向边长（mm）。type:number required:true
  * @param params.depth - Y 方向边长（mm）。type:number required:true
  * @param params.height - Z 方向边长（mm）。type:number required:true
- * @param params.at - 锚点落点（默认锚点 = 底面中心，BASE 语义，与 cylinder/cone 一致）。type:[x,y,z] 可选
+ * @param params.at - 锚点落点：box 的 `at` 是**底面中心**，逐轴 `['center','center','min']`，不是三轴居中；省略 `at` 时改用原生锚点，`at:[0,0,0]` 与省略 `at` 不等价。type:[x,y,z] 可选
  * @param params.align - 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴。type:string|string[]? 默认：有 at 时 ['center','center','min']，无 at 时 'none'（角点在原点）
  * @param params.centered - `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT）。type:boolean 默认 false
  * @param params.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
@@ -387,7 +404,7 @@ function centerParams(params: Record<string, unknown>): Record<string, unknown> 
  * @returns Shape 圆柱体几何，可作为后续 op 的输入。
  * @param params.radius - 底面半径（mm）。type:number required:true
  * @param params.height - 高度（mm），沿 +Z 轴。type:number required:true
- * @param params.at - 锚点落点（默认锚点 = 底面轴心，BASE 语义）。type:[x,y,z] 可选
+ * @param params.at - 锚点落点：底面轴心，逐轴 `['center','center','min']`。type:[x,y,z] 可选
  * @param params.align - 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴。type:string|string[]? 默认 ['center','center','min']
  * @param params.centered - `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT）。type:boolean 默认 false
  * @param params.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
@@ -430,7 +447,7 @@ export const cylinder = defineOp({
  * @param params.radiusBottom - 底半径（mm）。type:number required:true
  * @param params.radiusTop - 顶半径（mm），0 为尖锥，非负，等于 radiusBottom 得圆柱。type:number required:true
  * @param params.height - 高度（mm），沿 +Z 轴。type:number required:true
- * @param params.at - 锚点落点（默认锚点 = 底面轴心，BASE 语义）。type:[x,y,z] 可选
+ * @param params.at - 锚点落点：底面轴心，逐轴 `['center','center','min']`。type:[x,y,z] 可选
  * @param params.align - 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴。type:string|string[]? 默认 ['center','center','min']
  * @param params.centered - `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT）。type:boolean 默认 false
  * @param params.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）

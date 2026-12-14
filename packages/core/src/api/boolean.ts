@@ -596,6 +596,10 @@ export const subtract = defineOp({
  * @name intersect
  * @param shapes - 参与运算的几何（变量引用）。type:Shape[] required:true
  * @returns Shape 所有输入的交集。
+ * @note 多输入是**链式**：`intersect(a, b, c)` ≡ `(a ∩ b) ∩ c`。这与
+ *       `cad.boolean([a], [b, c], 'common')` 的「tools 成组」语义不同
+ *       （后者 = `a ∩ (b ∪ c)`，实测 2026-12-14：a=10³ 居中 + 两根不连通穿体圆柱，
+ *       成组给 62.83、链式给 0）。两个入口都合法；成组那条运行时会报一条 notice。
  * @example
  * const c = part0.intersect(part1)
    */
