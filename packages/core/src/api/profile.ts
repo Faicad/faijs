@@ -506,6 +506,9 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): Re
  * const w = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }], as: 'wire' })
  * // XZ 平面构面（法向 -Y），随后 cad.extrude(f, 5) 缺省即沿 -Y
  * const fx = cad.profile({ contours: [loop], plane: 'XZ' })
+ * // 角度槽位显式带单位：脚本面角度基准是度（DEGREE），* RADIAN 也可用于显式弧度；裸数字/裸弧度表达式会走角度猜测并可能产生 W_ANGLE_GUESS。
+ * const loop = { segments: [{ kind: 'line', x1: -10, y1: 0, x2: 10, y2: 0 }, { kind: 'arc', cx: 0, cy: 0, radius: 10, startAngle: 0 * DEGREE, endAngle: 180 * DEGREE, ccw: true, x1: 10, y1: 0, x2: -10, y2: 0 }] }
+ * const f = cad.profile({ contours: [loop] })
  */
 export const profile = defineOp({
   brep(params: Record<string, unknown>) {

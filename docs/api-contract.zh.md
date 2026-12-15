@@ -971,6 +971,8 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 脚本面角度是度（R-5）。每个角度槽位都声明 `dim: 'angle'`，脚本应当写 `90 * DEGREE` 或 `1.5708 * RADIAN`。裸数字**不阻断执行**：按度读并报 `E_DIM_BARE_NUMBER` 警告 —— 折叠后是 `0` 的值除外（`0` 在度与弧度下是同一个数，不存在歧义）。
 
+以 profile 弧角为例，推荐写成 `startAngle: 0 * DEGREE`、`endAngle: 180 * DEGREE`（或 `Math.PI * RADIAN`）；写成裸 `0`、`180` 会走角度猜测并可能报 `W_ANGLE_GUESS`，裸 `Math.PI` 也会走角度猜测而不是无单位弧度。
+
 弧度与度的换算用两个函数，方向写死在签名里，不做任何猜测：`toDegrees(x)` 的 **x 必须是弧度**（`Math.atan2` / `Math.asin` / `Math.PI` 家族的结果进角度槽），`toRadians(x)` 的 **x 必须是度**（度数进 `Math.sin` / `Math.cos` / `Math.tan` 这类原生弧度 API）。静态层据此给类型：`toDegrees(...)` 是 `angle`，可以直接填角度槽；`toRadians(...)` 是弧度数值，落进角度槽即 `E_DIM_MISMATCH`，文案只有一条出路——删掉 `toRadians(...)`（它的入参本来就是度，包一层只是把数换成弧度；再套 `toDegrees` 方向是反的）。写 `x / RADIAN` 不做换算，见 §15.4。
 
 弧度有三条入口，按优先级：显式 `* RADIAN` / `* DEGREE` 永远优先；含 `Math.PI` 的算式判弧度（不警告）；**静态可折叠的裸数字**若小数位特征像弧度（`0 < |x| < 2π` 且第 3 位小数起有非零数字）判弧度，并报 `E_RADIAN_INFERRED` **警告** —— 启发式是猜测，所以要声明出来；静态改写（`radianWraps`）保证产物与显式写法逐字一致。变量与其余不可折叠表达式仍按度读。
