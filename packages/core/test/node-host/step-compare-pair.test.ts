@@ -68,16 +68,19 @@ describe('compareStepPair: 门禁退出码协议', () => {
     expect(readFileSync(BOX_BOSS).length).toBeGreaterThan(0)
   }, 120000)
 
-  it('clamp 一对件：EQUIVALENT + 退化布尔审计通道透传', async () => {
-    // 真实样本：布尔门双路退化 → status='unavailable'，auditChannels 必须带到调用方，
-    // 且不得把"证据缺失"伪装成"不相等"（E1-2 协议要求）。
+  it('clamp 一对件：FA-1 微扰重算生效，关闭微扰时退回退化审计通道', async () => {
     const r = await compareStepPair(CLAMP_REF, CLAMP_REBUILT)
-    expect(r.exitCode).toBe(0)
-    expect(r.verdict).toBe('MATCH')
-    expect(r.result?.booleanDiff.status).toBe('unavailable')
-    expect(r.result?.auditChannels).toContain('degenerate-tangent')
-    expect(r.auditChannels).toContain('degenerate-tangent')
-  }, 120000)
+    expect(r.result?.booleanDiff.method).toBe('perturbed')
+    expect(r.result?.booleanDiff.perturbation?.sliverBoundMm3).toBeGreaterThan(0)
+    expect(r.auditChannels ?? []).not.toContain('degenerate-tangent')
+    const off = await compareStepPair(CLAMP_REF, CLAMP_REBUILT, { booleanPerturbation: false })
+    expect(off.exitCode).toBe(0)
+    expect(off.verdict).toBe('MATCH')
+    expect(off.result?.booleanDiff.status).toBe('unavailable')
+    expect(off.result?.booleanDiff.degenerateReason).toBe('degenerate-tangent')
+    expect(off.result?.auditChannels).toContain('degenerate-tangent')
+    expect(off.auditChannels).toContain('degenerate-tangent')
+  }, 180000)
 
   it('全套选项透传：容差 + canonical-pose 的轴/枢轴/刚性组/逐成员枢轴/平移', async () => {
     // 自比单个盒子（canonical 扫描要跑上千次 cut，用最简实体）：容差与 canonical

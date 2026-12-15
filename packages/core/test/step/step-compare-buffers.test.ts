@@ -168,4 +168,69 @@ describe('compareStepBuffers: buffer 级入口', () => {
     expect(r.equivalent).toBe(true)
     expect(r.labelA).toBe(file)
   }, 300000)
+
+  describe('FA-1 boolean perturbation fallback', () => {
+    const FIX = fileURLToPath(new URL('../../../fixtures/data/step-compare/', import.meta.url))
+    const CLAMP_A = join(FIX, 'power-supply-clamp.reference.step')
+    const CLAMP_B = join(FIX, 'power-supply-clamp.rebuilt.step')
+
+    it('degenerate fixture: perturbed attempt evidence, sliver bound, audit channel removed', async () => {
+      const r = await compareStepBuffers(
+        { data: readFileSync(CLAMP_A), label: 'a' },
+        { data: readFileSync(CLAMP_B), label: 'b' },
+      )
+      expect(r.booleanDiff.method).toBe('perturbed')
+      expect(r.booleanDiff.status).toBeUndefined()
+      expect(r.booleanDiff.degenerateReason).toBeUndefined()
+      expect(r.booleanDiff.perturbation?.sliverBoundMm3).toBeGreaterThan(0)
+      expect(r.booleanDiff.perturbation?.attempts.length).toBeGreaterThanOrEqual(6)
+      expect(r.auditChannels ?? []).not.toContain('degenerate-tangent')
+    }, 120000)
+
+    it('booleanPerturbation:false keeps unavailable with degenerate-tangent', async () => {
+      const r = await compareStepBuffers(
+        { data: readFileSync(CLAMP_A) },
+        { data: readFileSync(CLAMP_B) },
+        { booleanPerturbation: false },
+      )
+      expect(r.booleanDiff.status).toBe('unavailable')
+      expect(r.booleanDiff.degenerateReason).toBe('degenerate-tangent')
+      expect(r.auditChannels).toContain('degenerate-tangent')
+    }, 120000)
+
+    it('maxEpsilonMm below kernel precision performs no attempt', async () => {
+      const r = await compareStepBuffers(
+        { data: readFileSync(CLAMP_A) },
+        { data: readFileSync(CLAMP_B) },
+        { booleanPerturbation: { maxEpsilonMm: 1e-9 } },
+      )
+      expect(r.booleanDiff.status).toBe('unavailable')
+      expect(r.booleanDiff.degenerateReason).toBe('epsilon-below-kernel-precision')
+      expect(r.booleanDiff.perturbation?.attempts).toEqual([])
+    }, 120000)
+
+    it('0.01 mm shifted pair is not equivalent (match:false)', async () => {
+      const r = await compareStepBuffers(
+        { data: readFileSync(join(FIX, 'fa1-shift-0.01-a.step')) },
+        { data: readFileSync(join(FIX, 'fa1-shift-0.01-b.step')) },
+      )
+      expect(r.equivalent).toBe(false)
+      expect(r.booleanDiff.match).toBe(false)
+    }, 60000)
+
+    it('non-degenerate fixtures keep output free of method/perturbation fields', async () => {
+      const a = readFileSync(join(FIX, 'fa1-tangent-plate-order-a.step'))
+      const b = readFileSync(join(FIX, 'fa1-tangent-plate-order-b.step'))
+      const r = await compareStepBuffers({ data: a }, { data: b })
+      expect(r.equivalent).toBe(true)
+      expect(r.booleanDiff).not.toHaveProperty('method')
+      expect(r.booleanDiff).not.toHaveProperty('perturbation')
+      expect(r.booleanDiff).not.toHaveProperty('degenerateReason')
+      const whole = readFileSync(join(FIX, 'fa1-split-whole.step'))
+      const split = readFileSync(join(FIX, 'fa1-split-touching.step'))
+      const r2 = await compareStepBuffers({ data: whole }, { data: split })
+      expect(r2.booleanDiff).not.toHaveProperty('method')
+      expect(r2.booleanDiff).not.toHaveProperty('perturbation')
+    }, 120000)
+  })
 })

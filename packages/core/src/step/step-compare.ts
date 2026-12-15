@@ -94,6 +94,27 @@ export interface CompareOptions {
    * b3 at its own) — a single canonicalPivot can only align one member.
    */
   canonicalMemberPivots?: Array<BrepVec3 | null>
+  /**
+   * FA-1: when the direct boolean cut path (whole-compound and per-member)
+   * degenerates, retry with small axial perturbations of B. Default `true`.
+   * `false` preserves the historical `unavailable` result with
+   * `degenerateReason: 'degenerate-tangent'`. `maxEpsilonMm` caps the
+   * perturbation epsilon (default 1e-2; values below 5e-8 perform no attempt).
+   */
+  booleanPerturbation?: boolean | { maxEpsilonMm?: number }
+}
+
+/** One single-axis perturbation attempt of the boolean difference (FA-1). */
+export interface BooleanPerturbationAttempt {
+  epsilonMm: number
+  axis: 'x' | 'y' | 'z'
+  sign: 1 | -1
+  volAB: number | null
+  volBA: number | null
+  areaAB: number | null
+  areaBA: number | null
+  outcome: 'equivalent' | 'divergent' | 'error'
+  error?: string
 }
 
 /** Per-metric comparison result. */
@@ -144,6 +165,18 @@ export interface StepCompareResult {
      调用方必须跳过 boolean 门（宁降级不假值），由 vol/bbox/topo 定级。
      */
     status?: 'measured' | 'unavailable'
+    /** Present only when the boolean difference was accepted from the perturbation fallback. */
+    method?: 'perturbed'
+    /** Perturbation evidence: full set when adopted, attempts-only when unavailable. */
+    perturbation?: {
+      epsilonMm?: number
+      shift?: { axis: 'x' | 'y' | 'z'; sign: 1 | -1; vector: [number, number, number] }
+      surfaceArea?: number
+      sliverBoundMm3?: number
+      attempts: BooleanPerturbationAttempt[]
+    }
+    /** Present only when `status === 'unavailable'`. */
+    degenerateReason?: 'degenerate-tangent' | 'epsilon-below-kernel-precision' | 'perturbation-inconsistent'
   }
   /**
    * Audit channels raised during comparison (empty = none). Each entry names a
@@ -223,6 +256,138 @@ class HandleScope {
     for (const handle of this.owned) this.kernel.release(handle)
     this.owned.clear()
   }
+}
+
+/** Result of the FA-1 perturbation retry. */
+interface BooleanPerturbationResult {
+  accepted: boolean
+  match: boolean
+  volAB: number
+  volBA: number
+  epsilonMm?: number
+  shift?: { axis: 'x' | 'y' | 'z'; sign: 1 | -1; vector: [number, number, number] }
+  surfaceArea?: number
+  sliverBoundMm3?: number
+  attempts: BooleanPerturbationAttempt[]
+  reason?: 'perturbation-inconsistent'
+}
+
+/**
+ * FA-1: retry a degenerate boolean difference with small axial perturbations of B.
+ * Fixed order: epsilon [1e-4, 1e-3, 1e-2] filtered by maxEpsilonMm; per epsilon,
+ * axes ['x','y','z'] and signs [1,-1]; voting requires 2 consistent outcomes and
+ * 0 opposite outcomes at one epsilon.
+ */
+function runBooleanPerturbation(
+  kernel: OcctKernel,
+  shapeA: ShapeHandle,
+  shapeB: ShapeHandle,
+  surfaceArea: number,
+  volEqual: boolean,
+  tolerance: number,
+  maxEpsilonMm: number,
+): BooleanPerturbationResult {
+  const attempts: BooleanPerturbationAttempt[] = []
+  const epsilons = [1e-4, 1e-3, 1e-2].filter((e) => e <= maxEpsilonMm)
+  for (const epsilonMm of epsilons) {
+    const round: BooleanPerturbationAttempt[] = []
+    for (const axis of ['x', 'y', 'z'] as const) {
+      for (const sign of [1, -1] as const) {
+        const delta = sign * epsilonMm
+        const matrix = [
+          1, 0, 0, axis === 'x' ? delta : 0,
+          0, 1, 0, axis === 'y' ? delta : 0,
+          0, 0, 1, axis === 'z' ? delta : 0,
+        ]
+        let bPerturbed: ShapeHandle | undefined
+        let x: ShapeHandle | undefined
+        let y: ShapeHandle | undefined
+        try {
+          bPerturbed = kernel.transform(shapeB, matrix)
+          x = kernel.cut(shapeA, bPerturbed)
+          y = kernel.cut(bPerturbed, shapeA)
+          if (!kernel.isValid(x) || !kernel.isValid(y)) throw new Error('perturbed cut returned an invalid shape')
+          const volAB = kernel.getVolume(x)
+          const volBA = kernel.getVolume(y)
+          const areaAB = kernel.getSurfaceArea(x)
+          const areaBA = kernel.getSurfaceArea(y)
+          const volumeEqual =
+            volEqual &&
+            Number.isFinite(volAB) &&
+            Number.isFinite(volBA) &&
+            Math.max(volAB, volBA) <= 2 * surfaceArea * epsilonMm + tolerance
+          const areaEqual =
+            Number.isFinite(areaAB) &&
+            Number.isFinite(areaBA) &&
+            Math.abs(areaAB - areaBA) <= 1e-3 * Math.max(areaAB, areaBA, 1)
+          round.push({
+            epsilonMm, axis, sign,
+            volAB: Number.isFinite(volAB) ? volAB : null,
+            volBA: Number.isFinite(volBA) ? volBA : null,
+            areaAB: Number.isFinite(areaAB) ? areaAB : null,
+            areaBA: Number.isFinite(areaBA) ? areaBA : null,
+            outcome: volumeEqual && areaEqual ? 'equivalent' : 'divergent',
+          })
+        } catch (err) {
+          round.push({
+            epsilonMm, axis, sign,
+            volAB: null, volBA: null, areaAB: null, areaBA: null,
+            outcome: 'error',
+            error: err instanceof Error ? err.message : String(err),
+          })
+        } finally {
+          if (y !== undefined) kernel.release(y)
+          if (x !== undefined) kernel.release(x)
+          if (bPerturbed !== undefined) kernel.release(bPerturbed)
+        }
+      }
+    }
+    attempts.push(...round)
+    const equiv = round.filter((a) => a.outcome === 'equivalent').length
+    const div = round.filter((a) => a.outcome === 'divergent').length
+    if (equiv >= 2 && div === 0) {
+      const chosen = round.find((a) => a.outcome === 'equivalent')!
+      return {
+        accepted: true,
+        match: true,
+        volAB: chosen.volAB ?? 0,
+        volBA: chosen.volBA ?? 0,
+        epsilonMm,
+        shift: { axis: chosen.axis, sign: chosen.sign, vector: shiftVector(chosen.axis, chosen.sign, epsilonMm) },
+        surfaceArea,
+        sliverBoundMm3: 2 * surfaceArea * epsilonMm,
+        attempts,
+      }
+    }
+    if (div >= 2 && equiv === 0) {
+      const chosen = round.find((a) => a.outcome === 'divergent')!
+      return {
+        accepted: true,
+        match: false,
+        volAB: chosen.volAB ?? 0,
+        volBA: chosen.volBA ?? 0,
+        epsilonMm,
+        shift: { axis: chosen.axis, sign: chosen.sign, vector: shiftVector(chosen.axis, chosen.sign, epsilonMm) },
+        surfaceArea,
+        sliverBoundMm3: 2 * surfaceArea * epsilonMm,
+        attempts,
+      }
+    }
+  }
+  return {
+    accepted: false,
+    match: false,
+    volAB: 0,
+    volBA: 0,
+    attempts,
+    reason: 'perturbation-inconsistent',
+  }
+}
+
+function shiftVector(axis: 'x' | 'y' | 'z', sign: 1 | -1, epsilonMm: number): [number, number, number] {
+  const v: [number, number, number] = [0, 0, 0]
+  v[axis === 'x' ? 0 : axis === 'y' ? 1 : 2] = sign * epsilonMm
+  return v
 }
 
 /**
@@ -693,6 +858,9 @@ async function runCompare(
   let volBA = 0
   let boolMatch = true
   let booleanStatus: 'measured' | 'unavailable' | undefined
+  let booleanMethod: 'perturbed' | undefined
+  let booleanPerturbation: StepCompareResult['booleanDiff']['perturbation']
+  let booleanDegenerateReason: StepCompareResult['booleanDiff']['degenerateReason']
   if (hasMass) {
     volA = kernel.getVolume(shapeA)
     volB = kernel.getVolume(shapeB)
@@ -866,6 +1034,60 @@ async function runCompare(
       } else {
         details.push(`boolean diff: A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
       }
+      // FA-1: both direct paths degenerated — retry with axial perturbations.
+      if (booleanStatus === 'unavailable') {
+        const perturbOpt = opts.booleanPerturbation ?? true
+        if (perturbOpt === false) {
+          booleanDegenerateReason = 'degenerate-tangent'
+        } else {
+          const maxEpsilonMm = typeof perturbOpt === 'object' && perturbOpt.maxEpsilonMm !== undefined
+            ? perturbOpt.maxEpsilonMm
+            : 1e-2
+          if (!(maxEpsilonMm >= 5e-8)) {
+            booleanDegenerateReason = 'epsilon-below-kernel-precision'
+            booleanPerturbation = { attempts: [] }
+            details.push('boolean diff: UNAVAILABLE (degenerate-tangent, perturbation skipped, reason: epsilon-below-kernel-precision)')
+          } else {
+            const surfaceArea = Math.max(kernel.getSurfaceArea(shapeA), kernel.getSurfaceArea(shapeB))
+            const volEqual = Math.abs(volA - volB) <= opts.booleanVolumeTolerance
+            const pr = runBooleanPerturbation(kernel, shapeA, shapeB, surfaceArea, volEqual, opts.booleanVolumeTolerance, maxEpsilonMm)
+            if (pr.accepted && pr.match) {
+              booleanStatus = undefined
+              boolMatch = true
+              booleanMethod = 'perturbed'
+              volAB = pr.volAB
+              volBA = pr.volBA
+              booleanPerturbation = {
+                epsilonMm: pr.epsilonMm!,
+                shift: pr.shift!,
+                surfaceArea: pr.surfaceArea!,
+                sliverBoundMm3: pr.sliverBoundMm3!,
+                attempts: pr.attempts,
+              }
+              details.push(`boolean diff (perturbed): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (epsilon ${pr.epsilonMm} mm, sliver bound ${pr.sliverBoundMm3!.toExponential(3)} mm³)`)
+            } else if (pr.accepted && !pr.match) {
+              booleanStatus = undefined
+              boolMatch = false
+              booleanMethod = 'perturbed'
+              volAB = pr.volAB
+              volBA = pr.volBA
+              booleanPerturbation = {
+                epsilonMm: pr.epsilonMm!,
+                shift: pr.shift!,
+                surfaceArea: pr.surfaceArea!,
+                sliverBoundMm3: pr.sliverBoundMm3!,
+                attempts: pr.attempts,
+              }
+              details.push(`boolean diff (perturbed): DIVERGENT A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (epsilon ${pr.epsilonMm} mm, sliver bound ${pr.sliverBoundMm3!.toExponential(3)} mm³)`)
+            } else {
+              boolMatch = false
+              booleanDegenerateReason = 'perturbation-inconsistent'
+              booleanPerturbation = { attempts: pr.attempts }
+              details.push(`boolean diff: UNAVAILABLE (degenerate-tangent, perturbation inconsistent — ${pr.attempts.length} attempts, reason: perturbation-inconsistent)`)
+            }
+          }
+        }
+      }
       // I-6 fix: boolMatch gate must be set from measured volumes, not left at default true.
       // Only 'unavailable' keeps boolMatch=true (evidence absent ≠ evidence of difference).
       if (booleanStatus !== 'unavailable') {
@@ -901,6 +1123,9 @@ async function runCompare(
       bMinusA: { volume: volBA, nonEmpty: volBA > opts.booleanVolumeTolerance },
       match: boolMatch,
       ...(booleanStatus === 'unavailable' ? { status: 'unavailable' as const } : {}),
+      ...(booleanMethod ? { method: booleanMethod } : {}),
+      ...(booleanPerturbation ? { perturbation: booleanPerturbation } : {}),
+      ...(booleanDegenerateReason ? { degenerateReason: booleanDegenerateReason } : {}),
     },
     details,
     ...(auditChannels.length > 0 ? { auditChannels } : {}),

@@ -1593,6 +1593,8 @@ export function parseArgs(argv: string[]): {
   pivotText?: string
   /** 对比不一致时追加 L3 拓扑差异定位报告（compare，opt-in）。 */
   locateTopology?: boolean
+  /** 关闭布尔差退化时的微扰动重算（compare，FA-1）。 */
+  booleanPerturbation?: boolean
 } {
   const args = argv.slice(2) // skip node + script
   if (args.length === 0) return { command: null }
@@ -1625,6 +1627,7 @@ export function parseArgs(argv: string[]): {
   let freeAxisText: string | undefined
   let pivotText: string | undefined
   let locateTopology: boolean | undefined
+  let booleanPerturbation: boolean | undefined
 
   for (let i = 1; i < args.length; i++) {
     const arg = args[i]
@@ -1643,6 +1646,8 @@ export function parseArgs(argv: string[]): {
       pivotText = args[++i]
     } else if (arg === '--locate-topology') {
       locateTopology = true
+    } else if (arg === '--no-boolean-perturbation') {
+      booleanPerturbation = false
     } else if (arg === '--assets') {
       assetsDir = args[++i]
     } else if (arg === '--fonts') {
@@ -1690,7 +1695,7 @@ export function parseArgs(argv: string[]): {
   return {
     command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
     includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
-    strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology,
+    strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation,
   }
 }
 
@@ -1720,7 +1725,7 @@ export async function cliMain(
   const {
     command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
     includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
-    strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology,
+    strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation,
   } = parseArgs(argv)
 
   if (!command) {
@@ -1735,6 +1740,7 @@ export async function cliMain(
     process.stderr.write('  --free-axis <x,y,z>       (compare, canonical-pose) rotation axis left free\n')
     process.stderr.write('  --pivot <x,y,z>           (compare, canonical-pose) pivot point for the free axis\n')
     process.stderr.write('  --locate-topology         (compare) on DIFFERENT, also print L3 unpaired edge/vertex locations\n')
+    process.stderr.write('  --no-boolean-perturbation (compare) disable axial perturbation retry when boolean cuts degenerate\n')
     process.stderr.write('  --json <path>             (compare) write full comparison result as JSON\n')
     process.stderr.write('  --assets <dir>            Asset directory\n')
     process.stderr.write('  --fonts <dir>             Extra fonts directory\n')
@@ -1994,6 +2000,7 @@ export async function cliMain(
         ...(poseMode ? { poseMode } : {}),
         ...(freeAxis ? { canonicalFreeAxis: freeAxis } : {}),
         ...(pivot ? { canonicalPivot: pivot } : {}),
+        ...(booleanPerturbation === false ? { booleanPerturbation: false } : {}),
       })
       printCompareReport(result)
       // L3 差异定位（opt-in）：只解释"多出来的元素在哪"，不改变退出码语义。
