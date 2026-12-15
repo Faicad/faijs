@@ -35,6 +35,14 @@ import { wireFromEdges } from './wire-from-edges'
 // 2026-11-14（I1）：产物体检。返回纯数据报告（非 Shape），故是普通函数形态。
 // 判据与布尔操作数校验共用 internal/mesh-closure。
 import { validateSolid } from './validate-solid'
+// 2026-12-15：截面数据契约（方案 docs/plans/2026-12-15-section-set-api.md）。
+// 四个都是普通函数形态——`SECTIONS` 返回纯数据、`profileFromRings` 返回 Shape[]、
+// `compareSections` 返回报告、`sectionsToJson` 返回字符串，`defineOp` 的 brep 包装
+// 会把返回值一律收养为单个 Shape，装不下这些形态。
+import { sections } from './sections/sections'
+import { profileFromRings } from './sections/profile-from-rings'
+import { sectionsToJson } from './sections/sections-to-json'
+import { compareSections } from './sections/compare'
 import { faceFromWire } from './face-from-wire'
 import { helix } from './helix'
 import { surface } from './surface'
@@ -185,6 +193,8 @@ export function createApiNamespace(): LibNamespace {
     box, sphere, cylinder, cone, wedge,
     screw, profile, sketchOnPlane, sketchOnFace, sketchOnSurface, punchHole, wire, wireFromEdges, faceFromWire, helix,
     validateSolid,
+    // 截面数据契约（2026-12-15）：sections 与 cad_mesh.sections 同名同参同产物。
+    sections, profileFromRings, sectionsToJson, compareSections,
     // D1 选项 C：四个 transform op 全留核心（translate 小程序端在用，同族不拆散）。
     translate, rotate_euler, scale, scale3d,
     chamfer, fillet,

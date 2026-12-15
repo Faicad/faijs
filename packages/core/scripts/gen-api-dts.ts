@@ -212,6 +212,41 @@ const API_ENTRIES: Record<string, ApiEntry> = {
     returns: '[number, number, number]',
   },
 
+  // ── 截面测量（SectionSet；逆向建模主路径，2026-12-15） ──
+  sections: {
+    inputs: 1,
+    params: 'never',
+    returns: 'SectionSet',
+    args:
+      "shape: Shape, opts: { plane?: { axis: 'x' | 'y' | 'z' } | { point: [number, number, number]; normal: [number, number, number] }; levels: number | number[] | { from: number; to: number; step?: number; count?: number }; digits?: number; minArea?: number; tol?: number }",
+    note:
+      'usage: cad.sections(shape, { plane: { axis: "z" }, levels: { from: 0, to: 4, step: 0.05 } }) — BREP 源；STL/3MF 用 cad_mesh.sections（同名同参同产物）',
+  },
+  profileFromRings: {
+    inputs: 0,
+    params: 'never',
+    returns: 'Shape[]',
+    args:
+      "set: SectionSet, opts?: { levels?: number | number[] | { from: number; to: number; step?: number; count?: number }; resample?: number; align?: 'centroid' | 'first' | 'none'; ccw?: boolean }",
+    note: 'usage: cad.profileFromRings(sec, { resample: 20 }) — 环 → 可喂 cad.loft / cad.extrude 的轮廓面',
+  },
+  sectionsToJson: {
+    inputs: 0,
+    params: 'never',
+    returns: 'string',
+    args:
+      "set: SectionSet, opts?: { fields?: 'areas' | 'rings' | 'all'; levels?: number | number[] | { from: number; to: number; step?: number; count?: number }; digits?: number; pretty?: boolean }",
+    note: "usage: cad.sectionsToJson(sec, { fields: 'areas' }) — 配 --save sec=out.json 落盘",
+  },
+  compareSections: {
+    inputs: 0,
+    params: 'never',
+    returns: 'SectionCompareReport',
+    args:
+      'a: SectionSet, b: SectionSet, opts?: { areaAbs?: number; areaRel?: number; centroid?: number; hausdorff?: number; levelTol?: number }',
+    note: 'usage: cad.compareSections(cad.sections(src, opts), cad.sections(reb, opts)) — verdict / volumeIntegralDiff / worstLevel',
+  },
+
   // ── 资产 ──
   asset: {
     inputs: 0,
@@ -265,6 +300,7 @@ const ORDER = [
   'extrude', 'chamfer', 'knurl',
   'compound',
   'faceNormal', 'bboxCenter', 'bboxMin', 'bboxMax',
+  'sections', 'profileFromRings', 'sectionsToJson', 'compareSections',
   'asset',
 ]
 
@@ -279,6 +315,8 @@ function generate(): string {
   lines.push(` */`)
   lines.push(``)
   lines.push(`import type { Shape } from '../shape/types'`)
+  lines.push(`import type { SectionSet } from './sections/contract'`)
+  lines.push(`import type { SectionCompareReport } from './sections/compare'`)
   lines.push(``)
   lines.push(`/**`)
   lines.push(` * The \`cad\` object's runtime API surface: every callable available to a`)
@@ -298,6 +336,7 @@ function generate(): string {
     ['倒角', ['chamfer']],
     ['结构（不消费成员）', ['compound']],
     ['几何查询', ['faceNormal', 'bboxCenter', 'bboxMin', 'bboxMax']],
+    ['截面测量', ['sections', 'profileFromRings', 'sectionsToJson', 'compareSections']],
     ['资产', ['asset']],
     ['查询方法（mesh/query）', []],
   ]

@@ -27,6 +27,7 @@ import { runSdf } from '../sdf/sdf-runner'
 import { exportStl as exportStlBytes } from '@faicad/faijs/api/export-stl'
 import { export3mf as export3mfBytes } from '@faicad/faijs/api/export-3mf'
 import { alignTo as alignToCore, type AlignPlan } from '@faicad/faijs/api/align'
+import { sections } from './sections'
 
 
 // ── 参数归一 ────────────────────────────────────────────────────────────────
@@ -390,13 +391,14 @@ export interface MeshNamespace {
   area: typeof area
   bbox: typeof bbox
   isWatertight: typeof isWatertight
+  sections: typeof sections
   exportStl: typeof exportStl
   export3mf: typeof export3mf
   fromBrep: typeof fromBrep
 }
 
 /**
- * 构造 `cad_mesh` 命名空间（19 个 op，方案 §6.8 的完整面）。
+ * 构造 `cad_mesh` 命名空间（20 个 op：方案 §6.8 的完整面 + `alignTo` + `sections`）。
  * @returns 可直接 `registerLib('cad_mesh', ns)` 的命名空间对象。
  */
 export function createMeshNamespace(): MeshNamespace {
@@ -418,6 +420,7 @@ export function createMeshNamespace(): MeshNamespace {
     area,
     bbox,
     isWatertight,
+    sections,
     exportStl,
     export3mf,
     fromBrep,
@@ -426,8 +429,8 @@ export function createMeshNamespace(): MeshNamespace {
 
 /** 网格 op 的脚本面名字清单（符号表 / 文档校验用）。 */
 export const MESH_OP_NAMES: readonly string[] = Object.freeze([
-  'load', 'sdf', 'knurl', 'union', 'subtract', 'intersect', 'translate', 'alignTo', 'rotate', 'scale',
-  'compound', 'weld', 'volume', 'area', 'bbox', 'isWatertight', 'exportStl', 'export3mf', 'fromBrep',
+'load', 'sdf', 'knurl', 'union', 'subtract', 'intersect', 'translate', 'alignTo', 'rotate', 'scale',
+  'compound', 'weld', 'volume', 'area', 'bbox', 'isWatertight', 'sections', 'exportStl', 'export3mf', 'fromBrep',
 ])
 
 export { isMeshShape }

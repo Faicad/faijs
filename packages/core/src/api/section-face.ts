@@ -73,7 +73,7 @@ export function assertSectionPointsOnPlane(
 }
 
 /** 一条截面边：句柄 + 采样折线 + 两端点。 */
-interface SectionEdge {
+export interface SectionEdge {
   handle: BrepHandle
   /** 沿边顺序的交错 XYZ 采样点。 */
   points: number[]
@@ -82,7 +82,7 @@ interface SectionEdge {
 }
 
 /** 一个穿好的环：按连贯顺序的边句柄（已按需反向）+ 折线点。 */
-interface Loop {
+export interface Loop {
   edges: BrepHandle[]
   points: P3[]
   /** 在平面基底上投影的**有向**面积（外环/内环符号由环走向决定，绝对值用于比较大小）。 */
@@ -97,9 +97,15 @@ function distance(a: P3, b: P3): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 }
 
-/** 采样一条边的折线与两端点（deflection 只影响折线密度，端点恒为真实端点）。 */
-function sampleEdge(kernel: BrepEngineApi, handle: BrepHandle): SectionEdge {
-  const wf = kernel.wireframe(handle, 0.05)
+/**
+ * 采样一条边的折线与两端点（deflection 只影响折线密度，端点恒为真实端点）。
+ * @param kernel - 内核 API（`getBrepApi()`）。
+ * @param handle - 交线句柄（edge）。
+ * @param deflection - 弦高容差 mm（缺省 0.05，与 `as:'faces'` 的既有口径一致）。
+ * @returns 折线 + 两端点 + 原句柄。
+ */
+export function sampleEdge(kernel: BrepEngineApi, handle: BrepHandle, deflection = 0.05): SectionEdge {
+  const wf = kernel.wireframe(handle, deflection)
   const n = Math.max(0, Math.floor(wf.pointCount / 3))
   const points: number[] = []
   for (let i = 0; i < n * 3; i++) points.push(wf.points[i] ?? 0)
@@ -118,8 +124,16 @@ function sampleEdge(kernel: BrepEngineApi, handle: BrepHandle): SectionEdge {
   }
 }
 
-/** 穿环：把无序边按端点连续性串成闭合环；串不成环显式报错（不返回假面）。 */
-function chainLoops(kernel: BrepEngineApi, edges: SectionEdge[]): Loop[] {
+/**
+ * 穿环：把无序边按端点连续性串成闭合环；串不成环显式报错（不返回假面）。
+ *
+ * 闭合环的折线末尾会带一个与首点重合的点（走回起点后才判闭合），下游要 2D 点列时
+ * 自行去重。
+ * @param kernel - 内核 API（`getBrepApi()`）。
+ * @param edges - `collectSectionEdges` 采出的边（无序）。
+ * @returns 闭合环（含边句柄与折线）。
+ */
+export function chainLoops(kernel: BrepEngineApi, edges: SectionEdge[]): Loop[] {
   const used = edges.map(() => false)
   const loops: Loop[] = []
   for (let seed = 0; seed < edges.length; seed++) {
@@ -224,6 +238,35 @@ function pointInLoop(point: P3, loop: Loop, basis: { u: P3; v: P3 }): boolean {
 }
 
 /**
+ * 把交线句柄拆成可穿的边句柄。
+ *
+ * 引擎差异（实测）：occt 逐条给 edge；brepkit 直接给一张平面 face，此时从面里取子边。
+ * `cad.sections` 与 `buildSectionFace` 共用本函数，避免"面/边/wire 三分支"写两遍。
+ * @param kernel 引擎 API。
+ * @param curves 交线句柄（edge / wire / face / compound 混合皆可）。
+ * @returns `direct` 是引擎直接给出的面（brepkit），`edgeHandles` 是拆出的边。
+ */
+export function collectSectionEdges(
+  kernel: BrepEngineApi,
+  curves: BrepHandle[],
+): { direct: BrepHandle[]; edgeHandles: BrepHandle[] } {
+  const direct: BrepHandle[] = []
+  const edgeHandles: BrepHandle[] = []
+  for (const c of curves) {
+    const type = String(kernel.shapeType(c)).toLowerCase()
+    if (type === 'face') {
+      direct.push(c)
+      edgeHandles.push(...kernel.getSubShapes(c, 'edge'))
+    } else if (type === 'edge') {
+      edgeHandles.push(c)
+    } else {
+      edgeHandles.push(...kernel.getSubShapes(c, 'edge'))
+    }
+  }
+  return { direct, edgeHandles }
+}
+
+/**
  * 截面 → 平面面（外环 + 孔）。
  *
  * 外环 = 投影面积绝对值最大的环；其余环若落在某个外环内部即作该外环的孔（支持一层
@@ -242,14 +285,7 @@ export function buildSectionFace(
   planePoint: BrepVec3,
   normal: BrepVec3,
 ): BrepHandle {
-  const direct: BrepHandle[] = []
-  const edgeHandles: BrepHandle[] = []
-  for (const c of curves) {
-    const type = String(kernel.shapeType(c)).toLowerCase()
-    if (type === 'face') direct.push(c)
-    else if (type === 'edge') edgeHandles.push(c)
-    else edgeHandles.push(...kernel.getSubShapes(c, 'edge'))
-  }
+  const { direct, edgeHandles } = collectSectionEdges(kernel, curves)
   // 引擎已经给面（brepkit）→ 直接用，不重复缝。
   if (direct.length > 0) return direct.length === 1 ? direct[0]! : kernel.makeCompound(direct)
 

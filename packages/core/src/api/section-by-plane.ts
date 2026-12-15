@@ -105,10 +105,22 @@ function sectionByPlaneBrep(input: Shape, params: SectionByPlaneParams): Shape {
   const centerMag = Math.hypot(cx, cy, cz)
 
   let curves: BrepHandle[]
+  // 平面代表点改用「包围盒中心在平面上的投影」，而不是用户给的 `point`。
+  //
+  // 实测（OCCT，2026-12-16）：`sectionByPlane` 在**平面点远离几何**时会静默返回空集——
+  // 10 mm 盒子放在 (5000,3000,2000)、平面点仍写 (0,0,2005) 时返回 0 条交线；同一平面
+  // 改用贴着几何的点 (5005,3005,2005) 立刻给出 4 条边。A1 的平移归一化只压住了浮点
+  // 精度，没有解决"点离几何太远"这件事（归一化后的局部点仍可能远在 5005 mm 外）。
+  // 投影点落在同一平面上、且永远贴着当前几何，两种失效都不触发。
+  const nlen = Math.hypot(nrm.x, nrm.y, nrm.z) || 1
+  const un = { x: nrm.x / nlen, y: nrm.y / nlen, z: nrm.z / nlen }
+  const rel = (cx - pt.x) * un.x + (cy - pt.y) * un.y + (cz - pt.z) * un.z
+  const refPt: BrepVec3 = { x: cx - rel * un.x, y: cy - rel * un.y, z: cz - rel * un.z }
+
   if (centerMag > COORD_NORMALIZATION_THRESHOLD) {
     // Translate shape to local frame (near origin)
     const localSolid = kernel.translate(solid, -cx, -cy, -cz)
-    const localPoint: BrepVec3 = { x: pt.x - cx, y: pt.y - cy, z: pt.z - cz }
+    const localPoint: BrepVec3 = { x: refPt.x - cx, y: refPt.y - cy, z: refPt.z - cz }
     try {
       curves = kernel.sectionByPlane(localSolid, localPoint, nrm)
     } finally {
@@ -119,7 +131,7 @@ function sectionByPlaneBrep(input: Shape, params: SectionByPlaneParams): Shape {
       curves = curves.map((c) => kernel.translate(c, cx, cy, cz))
     }
   } else {
-    curves = kernel.sectionByPlane(solid, pt, nrm)
+    curves = kernel.sectionByPlane(solid, refPt, nrm)
   }
 
   if (!curves || curves.length === 0) {

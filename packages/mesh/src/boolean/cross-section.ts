@@ -46,8 +46,30 @@ export interface SectionResult {
 }
 
 const EPS_SURFACE = 1e-6
-/** 线段端点量化容差（平面 2D 坐标），用于缝合相邻线段。 */
+/** 线段端点量化容差（平面 2D 坐标），用于缝合相邻线段。缺省值；大坐标调用方按需放宽。 */
 const STITCH_TOL = 1e-4
+
+/**
+ * 按坐标量级自适应缝合容差。
+ *
+ * `STITCH_TOL` 是绝对量，而顶点载荷是 `Float32Array`（相对 eps ≈ 1.19e-7）：坐标超过
+ * 约 840 mm 后，float32 能表示的相邻值间距就大于 1e-4，同一物理顶点在相邻三角里会
+ * 取到不同数值，端点匹配失败、环缝不上。此时必须把容差放宽到几个 ULP 的量级。
+ *
+ * 注意：位移归一化解决不了这个问题——精度损失发生在 float32 **存储**上，平移不会把
+ * 丢掉的位找回来。放宽容差才是对症的处置。
+ * @param positions - 顶点载荷。
+ * @returns 缝合容差（mm，至少 `STITCH_TOL`）。
+ */
+export function adaptiveStitchTol(positions: ArrayLike<number>): number {
+  let maxAbs = 0
+  for (let i = 0; i < positions.length; i++) {
+    const v = Math.abs(positions[i] ?? 0)
+    if (v > maxAbs) maxAbs = v
+  }
+  // 4 ULP ≈ 4 × 1.19e-7 × |coord|：足以吸收 float32 量化，又远小于真实特征尺寸。
+  return Math.max(STITCH_TOL, maxAbs * 1.19e-7 * 4)
+}
 
 function triangulateWithEarcut(contour: Vec2[], holes: Vec2[][]): number[][] {
   const data: number[] = []
@@ -78,11 +100,11 @@ function project2D(p: Vec3C, u: Vec3C, v: Vec3C): Vec2 {
 }
 
 /**
- * 端点量化到 STITCH_TOL 网格上作为缝合 key。
+ * 端点量化到 `tol` 网格上作为缝合 key。
  * 用 Math.round 而非 toFixed：避免 -0.00001 → "-0.0000" 与 0 → "0.0000" 被当成两个点。
  */
-function key2D(p: Vec2): string {
-  return `${Math.round(p.x / STITCH_TOL)},${Math.round(p.y / STITCH_TOL)}`
+function key2D(p: Vec2, tol: number): string {
+  return `${Math.round(p.x / tol)},${Math.round(p.y / tol)}`
 }
 
 /** 三角形三个顶点索引（索引几何）或顺次顶点（非索引几何）。 */
@@ -96,12 +118,15 @@ interface TriRef {
  * Compute the section of a mesh cut by a plane.
  * @param geometry Source mesh (local space), supports indexed and non-indexed.
  * @param plane    Local-space cutting plane (THREE.Plane semantics: normal·p + constant = 0).
+ * @param options  `stitchTol` 覆盖端点缝合容差（缺省 `STITCH_TOL`；大坐标场景用
+ *                 `adaptiveStitchTol` 算一个值传进来）。
  * @returns The stitched section rings, outers, holes, and diagnostic counters.
  */
-export function computeSection(geometry: Shape, plane: Plane): SectionResult {
+export function computeSection(geometry: Shape, plane: Plane, options?: { stitchTol?: number }): SectionResult {
   const pos = geometry.positions
   const index = geometry.indices
   const triCount = index.length / 3
+  const tol = options?.stitchTol && options.stitchTol > 0 ? options.stitchTol : STITCH_TOL
 
   const refs: TriRef[] = []
   for (let t = 0; t < triCount; t++) {
@@ -185,8 +210,8 @@ export function computeSection(geometry: Shape, plane: Plane): SectionResult {
   // 缝合：按量化端点建邻接，沿共享端点 walk 出闭合环
   const endpoints = new Map<string, Array<{ seg: number; end: 0 | 1 }>>()
   segments.forEach((seg, si) => {
-    const ka = key2D(project2D(seg[0], u, v))
-    const kb = key2D(project2D(seg[1], u, v))
+    const ka = key2D(project2D(seg[0], u, v), tol)
+    const kb = key2D(project2D(seg[1], u, v), tol)
     if (!endpoints.has(ka)) endpoints.set(ka, [])
     if (!endpoints.has(kb)) endpoints.set(kb, [])
     endpoints.get(ka)!.push({ seg: si, end: 0 })
@@ -201,8 +226,8 @@ export function computeSection(geometry: Shape, plane: Plane): SectionResult {
     const start = segments[si][0]
     loop.push(start)
     visited.add(si)
-    let curKey = key2D(project2D(segments[si][1], u, v))
-    const startKey = key2D(project2D(start, u, v))
+    let curKey = key2D(project2D(segments[si][1], u, v), tol)
+    const startKey = key2D(project2D(start, u, v), tol)
     // 防止无限循环
     let guard = 0
     const maxSteps = segments.length * 2 + 4
@@ -213,7 +238,7 @@ export function computeSection(geometry: Shape, plane: Plane): SectionResult {
       const otherEnd = c.end === 0 ? segments[c.seg][1] : segments[c.seg][0]
       loop.push(otherEnd)
       visited.add(c.seg)
-      const nk = key2D(project2D(otherEnd, u, v))
+      const nk = key2D(project2D(otherEnd, u, v), tol)
       if (nk === startKey) break
       curKey = nk
     }

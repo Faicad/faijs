@@ -6,6 +6,8 @@
  */
 
 import type { Shape } from '../shape/types'
+import type { SectionSet } from './sections/contract'
+import type { SectionCompareReport } from './sections/compare'
 
 /**
  * The `cad` object's runtime API surface: every callable available to a
@@ -67,6 +69,12 @@ export interface CadAPI {
   bboxCenter(shape: Shape, params?: never): [number, number, number]
   bboxMin(shape: Shape, params?: never): [number, number, number]
   bboxMax(shape: Shape, params?: never): [number, number, number]
+
+  // ── 截面测量 ──
+  sections(shape: Shape, opts: { plane?: { axis: 'x' | 'y' | 'z' } | { point: [number, number, number]; normal: [number, number, number] }; levels: number | number[] | { from: number; to: number; step?: number; count?: number }; digits?: number; minArea?: number; tol?: number }): SectionSet  // usage: cad.sections(shape, { plane: { axis: "z" }, levels: { from: 0, to: 4, step: 0.05 } }) — BREP 源；STL/3MF 用 cad_mesh.sections（同名同参同产物）
+  profileFromRings(set: SectionSet, opts?: { levels?: number | number[] | { from: number; to: number; step?: number; count?: number }; resample?: number; align?: 'centroid' | 'first' | 'none'; ccw?: boolean }): Shape[]  // usage: cad.profileFromRings(sec, { resample: 20 }) — 环 → 可喂 cad.loft / cad.extrude 的轮廓面
+  sectionsToJson(set: SectionSet, opts?: { fields?: 'areas' | 'rings' | 'all'; levels?: number | number[] | { from: number; to: number; step?: number; count?: number }; digits?: number; pretty?: boolean }): string  // usage: cad.sectionsToJson(sec, { fields: 'areas' }) — 配 --save sec=out.json 落盘
+  compareSections(a: SectionSet, b: SectionSet, opts?: { areaAbs?: number; areaRel?: number; centroid?: number; hausdorff?: number; levelTol?: number }): SectionCompareReport  // usage: cad.compareSections(cad.sections(src, opts), cad.sections(reb, opts)) — verdict / volumeIntegralDiff / worstLevel
 
   // ── 资产 ──
   asset(params?: never): Promise<string>  // usage: cad.asset(key) inside args (nested call)
@@ -171,6 +179,7 @@ export const CAD_ROLE_VOCAB: readonly CadRoleVocab[] = [
   { op: 'offset', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:offset:<i>'] },
   { op: 'offset2d', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D offset contour has no face role vocabulary", vocab: [] },
   { op: 'outerWire', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "extracted sub-wire has no face role vocabulary", vocab: [] },
+  { op: 'pattern', kind: 'replicate' as CadRoleVocab['kind'], vocab: [], note: "replica[k]/<原 role> 由框架生成（k=0..-1）" },
   { op: 'place', kind: 'identity' as CadRoleVocab['kind'], vocab: [], note: "1:1，第 i 面 → 第 i 面（零声明）" },
   { op: 'pocket', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:pocket:<i>'] },
   { op: 'profile', kind: 'construct' as CadRoleVocab['kind'], vocab: [] },

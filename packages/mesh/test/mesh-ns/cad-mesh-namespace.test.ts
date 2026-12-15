@@ -56,11 +56,12 @@ beforeAll(async () => {
 }, 120000)
 
 describe('cad_mesh: 命名空间形态', () => {
-  it('19 个 op 名字齐全（方案 §6.8 的完整面 + alignTo）', () => {
+it('20 个 op 名字齐全（方案 §6.8 的完整面 + alignTo + 2026-12-15 的 sections）', () => {
     const ns = createMeshNamespace() as unknown as Record<string, unknown>
     for (const name of MESH_OP_NAMES) expect(typeof ns[name], `missing op: ${name}`).toBe('function')
-    expect(MESH_OP_NAMES.length).toBe(19)
+    expect(MESH_OP_NAMES.length).toBe(20)
     expect(MESH_OP_NAMES).toContain('alignTo')
+    expect(MESH_OP_NAMES).toContain('sections')
   })
 
   it('cad_mesh 是保留绑定：宿主注册同名绑定抛 E_CAD_RESERVED', () => {
