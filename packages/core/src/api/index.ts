@@ -92,8 +92,6 @@ export {
 } from './boolean-op'
 // S4（occt-wasm op 接入）：包围盒对齐族（方案 §3.4.9）。
 export { alignTo, type AlignAxis, type AlignAnchor, type AlignOptions } from './align'
-export { knurl } from './knurl'
-export { sdf } from './sdf'
 // 应用变换（mesh 顶点烘焙）下沉到引擎侧 src/mesh/rigid-transform.ts（E-b：
 // 引擎不得 import api/compound；公共 API 经本 re-export 保持）。
 export { applyTransform } from '../mesh/rigid-transform'
@@ -113,7 +111,6 @@ export { faceRef } from './face-ref'
 export { asset } from './asset'
 export { solid, isShape, isCompound } from '../shape'
 export { compound as structCompound } from '../shape'
-export { useMeshChain } from './use-mesh-chain'
 export type { ShapeSlot, SolidShape, CompoundShape, CurveShape, StdShape, ShapeKind } from '../shape'
 export type { Shape } from '../shape/types'
 // PBR 外观规格（设计文档 2026-10-05 v2 §4.1）：类型供宿主/第三方消费；

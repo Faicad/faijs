@@ -224,7 +224,7 @@ export async function openFaiZip(bytes: Uint8Array, opts: OpenFaiZipOptions): Pr
   // 4. Assemble a runtime bound to those ports, then execute the active model.
   // After the 2026-10-13 merge, `createRuntime(ports)` provides the full cad
   // namespace (platform + sketch + extra) built-in — no host assembly needed.
-  const runtime = createRuntime(ports, opts?.mode ?? 'auto')
+  const runtime = createRuntime(ports)
   const entryKey = container.activeModel.entry.slice('model/'.length)
   const entrySource = await container.loader.readSource(entryKey)
   const result = await runtime.execute(entrySource, { entryKey })

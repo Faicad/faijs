@@ -35,19 +35,9 @@ export interface ExecutionAnchor {
 // ── 后端配置（宿主注入的环境资源）──
 
 /**
- * 执行模式（与 src/cad-runtime/ports.ts 的 ExecutionMode 保持一致）。
- *
- * 此处重复定义是为了保持本模块零依赖。一致性由 `cad-runtime/runtime.ts:460`
- * （`mode: this.mode`，`ExecutionMode` → 本类型的赋值）在编译期间接钉住：
- * 只给 `ExecutionMode` 加成员而不加到这里 → 该行 tsc 报错。
- * （2026-09-22 核实：无独立守卫测试。）
- */
-export type RuntimeExecutionMode = 'auto' | 'brep' | 'mesh'
-
-/**
  * 宿主环境（与 src/cad-runtime/ports.ts 的 `HostEnv` 保持一致）。
  *
- * 重复定义的理由与 `RuntimeExecutionMode` 相同：本模块零依赖。一致性由
+ * 重复定义的理由是保持本模块零依赖。一致性由
  * `cad-runtime/runtime.ts` 的 `get hostEnv() { return portsOf().hostEnv }`
  * 在编译期间接钉住——只给一侧加成员而另一侧不加 → 该行 tsc 报错。
  *
@@ -63,7 +53,6 @@ export interface Backends {
   readonly contractVersion: number
   /** 执行配置（可变对象，宿主可在运行期切换） */
   readonly config: {
-    mode: RuntimeExecutionMode
     /** 当前 BREP 引擎 id（注册表首个注册者；未注册为 null）。静态判据（引擎身份）读。 */
     brepEngineId?: string | null
     /**
@@ -102,17 +91,6 @@ export interface Backends {
     readonly brep: unknown | null
     readonly csg: unknown | undefined
     readonly sdf: unknown | undefined
-    /**
-     * 网格实体后端（网格语义路径的内核；`brep/mesh-solid.ts` 的 `MeshSolidBackend`）。
-     *
-     * **与 `brep` 独立**：mesh 零件既可以在「宿主用 OCCT 做 BREP、用 brepkit 做
-     * mesh」的装配下产出，也可以在纯 mesh 模式下产出。未装配 → `undefined`，
-     * 此时 `load` 的 mesh 路径保持"裸网格、无近似拓扑"的历史行为（这不是静默
-     * 降级：没有网格内核是宿主的装配事实，与"规范化失败"是两回事）。
-     *
-     * 类型在本模块里写 `unknown`（零依赖红线），权威类型见 `MeshSolidBackend`。
-     */
-    readonly meshSolid?: unknown
   }
   /** 宿主端口（透传 HostPorts） */
   readonly fonts: unknown
@@ -172,30 +150,11 @@ export class BrepUnsupportedError extends Error {
   }
 }
 
-/**
- * Unsupported error for mesh-forced mode (brep-only functions, or auto-mode
- * brep-only functions with a broken input chain).
- *
- * Symmetric to BrepUnsupportedError: thrown statically by the dispatch path,
- * caught by CadRuntime and converted into ExecutionResult.failedAt. A brep-only
- * function being unavailable in mesh mode is expected behavior (mode ×
- * implementation-set mismatch), not a bug fallback — the static-dispatch red
- * line (no try-catch, no runtime fallback) is unchanged.
- */
-export class MeshUnsupportedError extends Error {
-  /** The statement that triggered the unsupported operation, when available. */
-  readonly stmt?: ExecutionAnchor
-  constructor(message: string, stmt?: ExecutionAnchor) {
-    super(message)
-    this.name = 'MeshUnsupportedError'
-    this.stmt = stmt
-  }
-}
 
 /**
  * 宿主环境不支持错误——导出命令只在 node 宿主开放。
  *
- * 与 BrepUnsupportedError / MeshUnsupportedError 并列的第三类「执行前静态拒绝」：
+ * 与 BrepUnsupportedError 并列的另一类「执行前静态拒绝」：
  * 由 API 侧的断言器（`api/internal/l3-bridge.ts#assertHostFor`）在实现体之前抛出，
  * 不经 dispatchPath、不做运行期回退。CadRuntime 捕获后转换为
  * ExecutionResult.failedAt，`failedAt.code` 取本类的 `code`。
@@ -246,11 +205,6 @@ export interface FaijsRuntimeState {
    * 'defer' 见 docs/plans/2026-10-21-weapp-tessellation-defer-plan.md。
    */
   tessellationTiming: 'eager' | 'defer' | undefined
-  /**
-   * 脚本链偏好（`cad.useMeshChain` 语句写入；引擎在每次全量执行起点重置为 null）。
-   * 分派只在 `config.mode === 'auto'` 时读取——宿主显式 mode 是地板。
-   */
-  chainPref: ChainPreference | null | undefined
   /**
    * 运行时提示收集（api 层经 `reportRuntimeNotice` 上报，如布尔减共面自动规避；
    * 引擎在 execute/append 成功路径收尾经 `takeRuntimeNotices` 并入 ExecutionResult.infos，
@@ -314,30 +268,10 @@ export function takeFunctionBrepDomain(): unknown[] {
   return domain
 }
 
-/** Shape 身份槽（OCCT 句柄 + 网格实体句柄 + 网格面句柄 + 面演化 + 拓扑命名 + 装配行为）。 */
+/** Shape 身份槽（OCCT 句柄 + 面演化 + 拓扑命名 + 装配行为）。 */
 export interface ShapeSlot {
-  /** BREP 精度链句柄。与 `meshSolid` / `meshFace` **互斥**（同时存在 = 缺陷）。 */
+  /** BREP 精度链句柄（cad 面唯一的链身份）。 */
   solid?: unknown
-  /**
-   * 网格实体句柄（近似链）。与 `solid` **互斥**——网格零件按定义没有精度链，
-   * BREP 实体也不携带网格实体。互斥由 `backend-dispatch.assertShapeSlotExclusive`
-   * 在分派前静态校验（不给运行时"选边站"的机会；方案 §3.2）。
-   *
-   * 它只表示"这个 Shape 是网格零件"这一事实，句柄的生命周期由
-   * `brep/mesh-solid.ts` 的 `MeshSolidRegistry` 持有。
-   */
-  meshSolid?: unknown
-  /**
-   * 网格链**面**句柄（近似链的构造中几何，方案 2026-10-01 §4 Phase 3）。
-   *
-   * 与 `solid` / `meshSolid` 互斥：它是网格链上的一张面（`sketchOnFace` 在
-   * 近似拓扑面上铺草图后的产物），既不是精度链实体，也不是网格零件本身。
-   * 它存在的原因和 BREP 链上「面 Shape」完全对称——BREP 侧 `sketchOnFace` 返回
-   * `fromBrep(face, { solid: face })`，面句柄同样占着 `solid` 槽；网格侧若把面句柄
-   * 塞进 `solid`，`hasBrep` 会变真、分派会走精度链，在只有网格后端的宿主上必然报错。
-   * 所以面句柄需要自己的一格，不能借位。
-   */
-  meshFace?: unknown
   faceEvolution?: Map<number, number[]>
   /**
    * 【缺省方向改造】平面法向提示（世界坐标单位向量）。由 `fromBrep` 在
@@ -556,7 +490,6 @@ export function getRuntimeState(): FaijsRuntimeState {
     registeredStmtId: undefined,
     tessellation: undefined,
     tessellationTiming: undefined,
-    chainPref: undefined,
     runtimeNotices: [],
   }
   g[KEY] = created
@@ -860,40 +793,6 @@ export function configureTessellationTiming(timing: TessellationTiming): void {
   getRuntimeState().tessellationTiming = timing
 }
 
-// ── 脚本级链偏好（cad.useMeshChain，2026-10-22 weapp mesh 链） ──
-
-/**
- * 脚本声明的执行链偏好：'mesh' 强制 mesh 路径，'brep' 强制 BREP 路径，
- * null = 无偏好（auto 规则）。
- *
- * 语义（三个落点）：
- * - 分派（`cad-runtime/backend-dispatch.ts` decidePath）：只在 `config.mode === 'auto'`
- *   时生效——宿主显式 mode='brep'/'mesh' 是地板，脚本偏好不覆盖宿主配置；
- * - 重置：每次全量执行（DirectExecutor.runCode 起点）重置为 null，脚本从零声明；
- *   update 增量重放**保留**（重放起点前的语句是权威——它们的偏好沿用上次执行结果）；
- *   更新把 useMeshChain 语句本身改掉/删掉时，由 runtime.updateIncremental 的前缀
- *   扫描兜底（新代码前缀不再声明该偏好 → 清除）。
- * - 链互斥红线不变：偏好只是"选路径"，混链输入仍由 assertMeshSolidInputs 静态报错，
- *   绝不会把一侧输入悄悄归约到另一侧。
- */
-export type ChainPreference = 'brep' | 'mesh'
-
-/**
- * 设置脚本链偏好（`cad.useMeshChain` 语句体调用；传 null 清除 = 回到 auto 规则）。
- * @param pref - 'brep' | 'mesh'，或 null（无偏好）。
- */
-export function setChainPreference(pref: ChainPreference | null): void {
-  getRuntimeState().chainPref = pref
-}
-
-/**
- * 读取当前脚本链偏好（未声明 = null）。
- * @returns the active script chain preference, or null.
- */
-export function getChainPreference(): ChainPreference | null {
-  return getRuntimeState().chainPref ?? null
-}
-
 // ── 后端配置读写 ──
 
 /**
@@ -1146,59 +1045,5 @@ export function setPendingImportModel(partName: PartName, model: ImportModel): v
 export function takePendingImportModels(): Map<PartName, ImportModel> {
   const out = new Map(pendingImportModels)
   pendingImportModels.clear()
-  return out
-}
-
-// ── 网格实体登记（方案 2026-10-01 §3.3：load 的 mesh 路径产出网格实体 + 近似拓扑）──
-// 与 pendingDetectedUnits 同模式：load op（在 core/src/extra）不能直接持有
-// CadRuntime 实例，故把"规范化得到的句柄"与"近似拓扑数据"登记到这里，引擎在语句
-// 执行后取走：句柄进 MeshSolidRegistry + 写 Shape 槽，拓扑进 topologyCache。
-//
-// 两步分开登记（而不是塞进一个结构）是为了让**拓扑可缺失**：句柄是 mesh 零件的
-// 身份，拓扑是它的可用性；将来若出现"只有句柄、拓扑延后构建"的路径，不需要改协议。
-
-const pendingMeshSolids = new Map<PartName, unknown>()
-const pendingMeshTopologies = new Map<PartName, unknown>()
-
-/**
- * 登记某 part 的网格实体句柄（load op 调用；由引擎在语句执行后收编）。
- *
- * @param partName - the variable name the loaded mesh shape will be bound to.
- * @param solid - the normalized mesh solid handle (opaque outside the mesh backend).
- */
-export function setPendingMeshSolid(partName: PartName, solid: unknown): void {
-  pendingMeshSolids.set(partName, solid)
-}
-
-/**
- * 取走全部待收编的网格实体句柄并清空（引擎在语句执行后调用，消费一次）。
- *
- * @returns a fresh Map of part name → mesh solid handle.
- */
-export function takePendingMeshSolids(): Map<PartName, unknown> {
-  const out = new Map(pendingMeshSolids)
-  pendingMeshSolids.clear()
-  return out
-}
-
-/**
- * 登记某 part 的近似拓扑数据（load op 调用；`SelectorRuntimeData`，本层只按
- * `unknown` 透传——零依赖红线）。
- *
- * @param partName - the variable name the loaded mesh shape will be bound to.
- * @param data - the serializable selector runtime data built from the mesh solid.
- */
-export function setPendingMeshTopology(partName: PartName, data: unknown): void {
-  pendingMeshTopologies.set(partName, data)
-}
-
-/**
- * 取走全部待收编的近似拓扑数据并清空（引擎在语句执行后调用，消费一次）。
- *
- * @returns a fresh Map of part name → selector runtime data.
- */
-export function takePendingMeshTopologies(): Map<PartName, unknown> {
-  const out = new Map(pendingMeshTopologies)
-  pendingMeshTopologies.clear()
   return out
 }

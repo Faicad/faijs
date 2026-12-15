@@ -18,7 +18,7 @@ import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import { getBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'
-import { curve, fromBrepCurve } from '../shape'
+import { fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 
@@ -49,20 +49,6 @@ function normalizePoints(raw: unknown): BrepVec3[] {
   }
   return pts
 }
-
-/** mesh 路径：折线 mesh 载荷（位置 + 线段索引），包成 curve（kind 维持 'curve'）。 */
-function wireMesh(points: WirePoint[], opts?: WireOptions): Shape {
-  const pts = normalizePoints(points)
-  const closed = !!(opts && opts.closed)
-  const positions: number[] = []
-  for (const p of pts) positions.push(p.x, p.y, p.z)
-  if (closed) positions.push(pts[0]!.x, pts[0]!.y, pts[0]!.z)
-  const n = pts.length + (closed ? 1 : 0)
-  const indices: number[] = []
-  for (let i = 0; i < n - 1; i++) indices.push(i, i + 1)
-  return curve({ positions: new Float32Array(positions), indices: new Uint32Array(indices) })
-}
-
 /** BREP 路径：点列 → wire（折线或平滑样条），经 fromBrepCurve 登记 1D 句柄。 */
 function wireBrep(points: WirePoint[], opts?: WireOptions): Shape {
   const pts = normalizePoints(points)
@@ -103,9 +89,6 @@ function wireBrep(points: WirePoint[], opts?: WireOptions): Shape {
  * const w = cad.wire([[0,0,0],[10,0,0],[10,10,0]], { closed: true })
  */
 export const wire = defineOp({
-  mesh(points: WirePoint[], opts?: WireOptions) {
-    return wireMesh(points, opts)
-  },
   brep(points: WirePoint[], opts?: WireOptions) {
     return wireBrep(points, opts)
   },

@@ -79,13 +79,6 @@ function dxfExtrudeBrep(params: Record<string, unknown>, dxfText: string): Shape
  * const s = cad.dxfExtrude({ dxf: 'logo.dxf', depth: 5, targetLongSide: 20, faceCenter: [0, 0, 15], faceNormal: [0, 0, 1] })
   */
 export const dxfExtrude = defineOp({
-  mesh: async (params: Record<string, unknown>) => {
-    assertDxfExtrudeParams(params)
-    // DXF 只有 BREP 实现（`dxfToSolid` 走内核的面/拉伸）。mesh 几何上前端仍会进
-    // 到这里 —— 静默忽略等于"选了个 DXF 但什么都没刻"，必须报错（与旧 engrave
-    // 的 dxf mesh 拒绝同口径）。
-    throw new Error('[extra/dxfExtrude] dxf source requires BREP geometry (input is mesh)')
-  },
   brep: async (params: Record<string, unknown>) => {
     assertDxfExtrudeParams(params)
     const dxfText = await resolveAssetTextArg(params.dxf, { assets: getBackends().assets as AssetResolver | undefined }, 'DXF')

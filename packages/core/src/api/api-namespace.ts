@@ -24,8 +24,6 @@ import { translate, rotate_euler, scale, scale3d } from './transform'
 // cad.extrude 是平台手写 op（承载 upTo；长度形态委托 generated/operations 的投影），
 // 见 api/extrude.ts 的分层说明——up-to 不落在 fai_extrude（后者已随扩展库迁出）。
 import { extrude } from './extrude'
-import { knurl } from './knurl'
-import { sdf } from './sdf'
 import { screw } from './screw'
 import { profile } from './profile'
 import { sketchOnPlane } from './sketch-on-plane'
@@ -150,7 +148,6 @@ import { load } from '../extra/ops/load'
 import { text } from '../extra/ops/text'
 import { svgExtrude } from '../extra/ops/svg-extrude'
 import { dxfExtrude } from '../extra/ops/dxf-extrude'
-import { useMeshChain } from './use-mesh-chain'
 // PMI 查询函数（普通函数，非 op；方案 2026-10-31-faijs-pmi-design.md §3.3）
 import {
   pmiItems, pmiOn, pmiDatums, pmiThreads, pmiGeneralNotes,
@@ -182,11 +179,11 @@ export function createApiNamespace(): LibNamespace {
   return {
     contractVersion: CONTRACT_VERSION,
     box, sphere, cylinder, cone, wedge,
-    screw, profile, sketchOnPlane, sketchOnFace, sketchOnSurface, punchHole, wire, wireFromEdges, faceFromWire, helix, sdf,
+    screw, profile, sketchOnPlane, sketchOnFace, sketchOnSurface, punchHole, wire, wireFromEdges, faceFromWire, helix,
     validateSolid,
     // D1 选项 C：四个 transform op 全留核心（translate 小程序端在用，同族不拆散）。
     translate, rotate_euler, scale, scale3d,
-    chamfer, fillet, knurl,
+    chamfer, fillet,
     // Phase 5：按面/边选的特征族 + 修复薄包装（shell/draft 中立；thicken 平台 occt）。
     shell, draft, thicken, filletVariable, splitByPlane, sectionByPlane,
     defeature, reverseShape, unifySameDomain, sew, sewAndSolidify, removeHolesFromFace,
@@ -290,7 +287,6 @@ export function createApiNamespace(): LibNamespace {
     clone,
     // 脚本级执行链偏好（2026-10-22）：普通库函数，非 defineOp——无几何输入/产物，
     // 语句值 undefined。gen-symbol-table 按本清单收录（lang/symbol-table 注释）。
-    useMeshChain,
     // OpenSCAD 语义开关（2026-10-28）：普通库函数，非 defineOp——无几何输入/产物，
     // 语句值 undefined。默认关闭；仅 OpenSCAD 翻译产物在文件头开启。
     setBooleanOperandValidation,

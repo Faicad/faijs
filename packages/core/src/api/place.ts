@@ -17,56 +17,14 @@
 
 import type { Shape } from '../shape/types'
 import { getBrepApi } from '../brep/handle-bridge'
-import { fromBrep, brepOf, inputRoleTable, isCompoundLike } from '../shape'
+import { fromBrep, brepOf, inputRoleTable } from '../shape'
 import { solidToShape, applyTransformBrep } from '../brep/brep-ops'
-import { applyTransform } from '../mesh/rigid-transform'
 import { identityEvolution, identityHashEvolution } from '../brep/face-evolution'
 import { propagateAllOrigins } from '../topology/naming/roles'
 import type { RoleTable } from '../topology/naming/types'
 import type { Provenance } from '../topology/naming/lineage'
 import { defineOp } from '../sdk'
 import type { BrepHandle } from '../brep/engine/types'
-
-/** 四元数 (x,y,z,w) → row-major 3×3 旋转矩阵（Hamilton，与 THREE/FreeCAD 同约定）。 */
-function quatToMat3(q: [number, number, number, number]): number[] {
-  const [x, y, z, w] = q
-  const x2 = x * x
-  const y2 = y * y
-  const z2 = z * z
-  return [
-    1 - 2 * (y2 + z2), 2 * (x * y - w * z), 2 * (x * z + w * y),
-    2 * (x * y + w * z), 1 - 2 * (x2 + z2), 2 * (y * z - w * x),
-    2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x2 + y2),
-  ]
-}
-
-/** mesh 路径：展平结构 compound 子节点，逐子 mesh 变换后合并。 */
-function placeMesh(
-  input: Shape,
-  rotation: [number, number, number, number],
-  position: [number, number, number],
-  mat3: number[],
-): Shape {
-  const collect = (s: Shape, out: Shape[]): void => {
-    if (isCompoundLike(s) && (s as { children?: Shape[] }).children) {
-      for (const c of (s as { children: Shape[] }).children) collect(c, out)
-      return
-    }
-    if (s.positions && s.indices) out.push(s)
-  }
-  const subs: Shape[] = []
-  collect(input, subs)
-  const positions: number[] = []
-  const indices: number[] = []
-  for (const sub of subs) {
-    const t = applyTransform(sub, rotation, [0, 0, 0], position, mat3)
-    const base = positions.length / 3
-    positions.push(...t.positions)
-    for (let i = 0; i < t.indices.length; i++) indices.push(t.indices[i] + base)
-  }
-  return { positions: new Float32Array(positions), indices: new Uint32Array(indices) }
-}
-
 /** brep 路径：刚体变换实体 + 恒等面演化 + 恒等 roleTable 传播 + 三角化 + fromBrep 登记。 */
 function placeBrep(input: Shape, rotation: [number, number, number, number], position: [number, number, number]): Shape {
   const kernel = getBrepApi()
@@ -104,12 +62,6 @@ function placeBrep(input: Shape, rotation: [number, number, number, number], pos
  */
 export const place = defineOp({
   name: 'place',
-  mesh: (input: Shape, params: Record<string, unknown>) => {
-    if (!input) throw new Error('[api/place] no input geometry')
-    const rotation = (params.rotation as [number, number, number, number]) ?? [0, 0, 0, 1]
-    const position = (params.position as [number, number, number]) ?? [0, 0, 0]
-    return placeMesh(input, rotation, position, quatToMat3(rotation))
-  },
   brep: (input: Shape, params: Record<string, unknown>) => {
     if (!input) throw new Error('[api/place] no input geometry')
     const rotation = (params.rotation as [number, number, number, number]) ?? [0, 0, 0, 1]

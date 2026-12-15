@@ -7,8 +7,7 @@
 
 import type { Shape, Vec3 } from '../../shape/types'
 import type { AssetResolver } from '../../cad-runtime/ports'
-import { svgExtrude as meshSvgExtrude } from '../mesh/primitives'
-import { parseSvgNaturalSize } from '../../primitives/parse-svg-size'
+import { } from '../../primitives/parse-svg-size'
 import { svgToSolid } from '../../brep/svg/svg-to-solid'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
@@ -77,25 +76,6 @@ function svgExtrudeBrep(params: Record<string, unknown>, svgText: string): Shape
  * const s = cad.svgExtrude({ svg: 'logo.svg', depth: 5, targetLongSide: 20, faceCenter: [0, 0, 15], faceNormal: [0, 0, 1] })
   */
 export const svgExtrude = defineOp({
-  mesh: async (params: Record<string, unknown>) => {
-    assertSvgExtrudeParams(params)
-    // 面上放置只有 BREP 实现（`placeOnFace` 走内核 transform/translate）。mesh 几何上
-    // 静默忽略 faceCenter 等于"选了一张面，轮廓却还躺在世界原点" —— 必须报错（与
-    // `text` 对 faceCenter 的 mesh 拒绝同一口径）。
-    if (params.faceCenter !== undefined && params.faceCenter !== null) {
-      throw new Error('[extra/svgExtrude] faceCenter requires BREP geometry (input is mesh)')
-    }
-    const svgText = await resolveSvgArg(params.svg, { assets: getBackends().assets as AssetResolver | undefined })
-    // mesh 路径：与 BREP 路径一致，内部解析 SVG 自然尺寸后缩放
-    const { naturalWidth, naturalHeight } = parseSvgNaturalSize(svgText)
-    return meshSvgExtrude({
-      svg: svgText,
-      depth: params.depth as number,
-      targetLongSide: (params.targetLongSide as number | undefined) ?? 20,
-      naturalWidth,
-      naturalHeight,
-    })
-  },
   brep: async (params: Record<string, unknown>) => {
     assertSvgExtrudeParams(params)
     const svgText = await resolveSvgArg(params.svg, { assets: getBackends().assets as AssetResolver | undefined })

@@ -39,8 +39,7 @@ import { resolveTopoRef, facesForQualifier, TopoRefError } from '../topology/nam
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext, buildEdgeContextFromSolid } from './topo-resolve'
 import { expandEdgeSelectorRefs } from './selectors-to-refs'
-import { OpError } from './internal/result-unwrap'
-import { meshKernelFailure, meshSolidEntry, meshSolidProduct, resolveMeshEdges } from './internal/mesh-solid-op'
+import { } from './internal/result-unwrap'
 import { angleBetweenNormals, materialDihedralFromNormalAngle, chamferAngleFromDistances } from './chamfer-math'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
 
@@ -391,44 +390,6 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
  * @param params - the validated chamfer parameters.
  * @returns the chamfered mesh solid as a new mesh part.
  */
-function chamferMeshSolid(input: Shape, params: Record<string, unknown>): Shape {
-  const type = params.type as string
-  const edges = (params.edges as unknown as (number | string | EdgeTopoRef)[] | string | undefined) ?? []
-  if (type === 'twoDistances') {
-    throw new OpError(
-      'chamfer',
-      'E_MESH_SOLID_UNSUPPORTED',
-      '[api/chamfer] twoDistances needs role-resolvable adjacent faces to decide which side ' +
-      'carries width1/width2; a mesh solid has no role layer — use type:"equal" or "distanceAngle"',
-    )
-  }
-  const entry = meshSolidEntry(input, 'chamfer')
-  // 选择器字符串只服务精度链（网格零件无 role 层）；网格链用 1 起序号。
-  if (typeof edges === 'string' || (Array.isArray(edges) && edges.some((e) => typeof e === 'string'))) {
-    throw new TopoRefError(
-      'E_TOPO_MESH_UNSUPPORTED',
-      'edge',
-      'chamfer: selector strings are precision-chain only — mesh solids have no role layer (use 1-based edge ordinals)',
-    )
-  }
-  const edgeHandles = resolveMeshEdges(entry, edges as (number | EdgeTopoRef)[], 'chamfer')
-
-  let result: BrepHandle
-  try {
-    result = type === 'distanceAngle'
-      ? entry.kernel.chamferDistAngle(entry.solid, edgeHandles, params.width as number, params.angle as number)
-      : entry.kernel.chamfer(entry.solid, edgeHandles, params.width as number)
-  } catch (cause) {
-    throw meshKernelFailure(
-      'chamfer',
-      'E_CHAMFER_FAILED',
-      `chamfer(type=${type}) on ${edgeHandles.length} edge(s)`,
-      cause,
-    )
-  }
-  return meshSolidProduct(entry, result)
-}
-
 /**
  * 多零件 load 的 compound 成员是匿名 Shape：其面 role（`imported:<memberIdx>:<i>`）
  * 记录在父 compound 变量名（part 键）的合并表里，成员自身没有 part 名。解包后
@@ -474,16 +435,6 @@ export const chamfer = defineOp({
   name: 'chamfer',
   // 中立 op（2026-09-26 B 批）：不再声明 engines——equal 路径按引擎事实静态分派
   // （occt→chamferWithHistory 历史路径；brepkit→裸 kernel.chamfer 无演化降级）。
-  // meshEngines：网格实体路径由 brepkit 网格后端提供（方案 2026-10-01 §3.4）。
-  meshEngines: ['brepkit'],
-  mesh(input: Shape, params: Record<string, unknown>) {
-    assertChamferParams(params, { allowOrdinals: true })
-    // P2：多零件 load 输入是 compound——按 partIndex 取目标成员，结果替换回原
-    // compound（其余 children 原样），与 fai_extrude/fai_drill 同构。
-    const target = resolveCompoundMember(input, params.partIndex, 'chamfer')
-    const result = chamferMeshSolid(target, params)
-    return replaceCompoundMember(input, params.partIndex, result)
-  },
   brep(input: Shape, params: Record<string, unknown>) {
     assertChamferParams(params)
     const target = resolveCompoundMember(input, params.partIndex, 'chamfer')

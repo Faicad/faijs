@@ -1,45 +1,38 @@
 /**
- * define-op — dual-path implementation decorator for geometry functions
- * (D-face contract: mesh mandatory as the default path, BREP optional).
+ * define-op — single-implementation decorator for cad (BREP) geometry functions.
  *
- *
- * `defineOp({ mesh?, brep?, ... })` declares the implementation set of a
- * geometry function (a function whose signature returns `SolidShape`). The
- * wrapper:
+ * `defineOp({ brep, ... })` declares the **one** implementation of a cad-side
+ * geometry function (a function whose signature returns `Shape`). The wrapper:
  * - auto-collects geometry inputs via `args.filter(isGeometryInput)` — a shape
- *   that is identity-registered (`isShape`) or a structural mesh shape
- *   (`isMeshShape`, positions + indices — e.g. bare ManifoldMeshData handed in
- *   by a host via `geoToManifoldMesh`). The old per-function form passed the
- *   actual geometry args (`dispatchPath([input], ...)`), so a bare mesh input
- *   dispatched to the mesh path (`hasBrep=false`); the re-collection must keep
- *   that compatibility. No `inputs` field — decided at runtime by the args
- *   themselves, not the author.
- * - calls the engine's `dispatchPath` to select brep/mesh by mode (static,
- *   no runtime fallback);
- * - wraps raw products: mesh path → `solid()`, brep path → `fromHandle()` /
- *   `fromBrep()` (D3/D4: products must come from constructors, brep products
- *   must carry a BREP slot).
+ *   that is identity-registered (`isShape`) or structurally looks like one
+ *   (`isMeshShape`, positions + indices). No `inputs` field — decided at runtime
+ *   by the args themselves, not the author.
+ * - enforces the op's engine identity (`engines`, D11) **before** the
+ *   implementation runs — static, no runtime fallback;
+ * - wraps raw products: `fromHandle()` / `fromBrep()` (D3/D4: products must come
+ *   from constructors, brep products must carry a BREP slot).
+ *
+ * There is no mesh implementation slot: mesh modelling lives in the separate
+ * `cad_mesh` namespace (`@faicad/faijs-mesh`), which never shares this wrapper.
  *
  * Zero heavy runtime dependencies: imports only runtime-state / shape /
- * handle-bridge / backend-dispatch / mesh/types (a zero-import module holding
- * the Shape type and the structural `isMeshShape` guard) — the dist/sdk.js
- * static-import guard keeps passing.
+ * handle-bridge / shape/types (a zero-import module holding the Shape type and
+ * the structural `isMeshShape` guard) — the dist/sdk.js static-import guard
+ * keeps passing.
  */
 
-import { dispatchPath } from './cad-runtime/backend-dispatch'
 import {
   CONTRACT_VERSION,
   BrepUnsupportedError,
-  MeshUnsupportedError,
+  getBackends,
   getCurrentStmt,
   getRuntimeState,
   nameOf,
 } from './runtime-state'
 import { asStmtId, type PartName, type StmtId } from './identity'
-import { isShape, solid, fromBrep, getSlot, type CompoundShape } from './shape'
+import { isShape, fromBrep, getSlot, type CompoundShape } from './shape'
 import { isMeshShape } from './shape/types'
 import { isSketchBuilder } from './sketch/builder'
-import { materializeTessellation } from './brep/deferred-tess'
 import { fromHandle, meshHandle, isOcctHandle } from './brep/handle-bridge'
 import { positionalToObject, type SlotMap } from './api/internal/dual-form-args'
 import { findNonFinite } from './api/internal/finite-guard'
@@ -56,21 +49,16 @@ import type { PmiAffine } from './api/pmi/affine'
 const BREP_ENGINE_ID_SET = new Set<string>(BREP_ENGINE_IDS)
 
 /** Raw mesh data (structurally identical to Shape; mesh impls return it). */
-export type MeshData = { positions: Float32Array; indices: Uint32Array }
-
 /**
- * Geometry-input recognition for dispatch auto-collection.
+ * Geometry-input recognition for input auto-collection.
  *
- * Compat rule: the old per-function form passed the *actual* geometry args to
- * `dispatchPath` (`[input]` / `shapes`), so a bare ManifoldMeshData object
- * (e.g. `geoToManifoldMesh` output passed straight by a host) had no BREP slot
- * → `hasBrep=false` → mesh path. defineOp must keep that: an input counts as
- * geometry when it is identity-registered (`isShape`, constructor product) OR
- * structurally a mesh shape (`positions` + `indices`). Params objects and other
- * scalar args are not geometry inputs.
+ * An input counts as geometry when it is identity-registered (`isShape`,
+ * constructor product) OR structurally looks like a Shape (`positions` +
+ * `indices`; hosts may hand a bare mesh-shaped record straight to an op).
+ * Params objects and other scalar args are not geometry inputs.
  *
  * @param v - the candidate argument.
- * @returns true when the argument is a geometry input (registered shape or bare mesh data).
+ * @returns true when the argument is a geometry input.
  */
 export function isGeometryInput(v: unknown): v is Shape {
   return isShape(v) || isMeshShape(v)
@@ -88,12 +76,6 @@ export function isGeometryInput(v: unknown): v is Shape {
  * granularity — a TS library function (cq-compat Workplane op, etc.) may call
  * several defineOps within one statement, and only the first one must register.
  */
-
-/** Product of a mesh implementation: raw mesh data, a wrapped Shape, or (with `outputs`) a record of named products. */
-export type MeshProduct = MeshData | Shape | CompoundShape | Record<string, MeshData | Shape | CompoundShape>
-
-/** Mesh implementation: sync or async (api mesh paths are often async); returns a mesh product. */
-export type MeshImpl<A extends unknown[]> = (...args: A) => MeshProduct | Promise<MeshProduct>
 
 /** BREP implementation result: a raw handle, or a handle plus face evolution. */
 export interface BrepResult {
@@ -128,18 +110,6 @@ export interface DualOpOptions {
    * `brep/engine/native-history.ts` 在写代码时刻定死，op 不声明能力、分派时不查能力表。
    */
   engines?: readonly BrepEngineId[]
-  /**
-   * 网格实体路径的引擎要求（方案 2026-10-01 §3.4）：本 op 的 mesh 实现**能接受
-   * 网格实体输入**的前提是「当前装配的网格后端 id 在此名单内」。
-   *
-   * 缺省 = `['manifold']`：mesh 实现跑在内置 `mesh/`（manifold CSG）上，它不认识
-   * 网格实体——拿网格实体喂它必须在**执行前**静态报错
-   * （`E_MESH_SOLID_UNSUPPORTED`），绝不运行时改走别的后端。
-   *
-   * 与 `engines` 正交：`engines` 收窄的是 **BREP 引擎**身份，本字段收窄的是
-   * **网格后端**身份（同一个 op 可以"BREP 走 occt、网格实体走 brepkit"）。
-   */
-  meshEngines?: readonly string[]
   outputs?: string[]
   /** L3 schema per named parameter (G1 codegen + UI panel, plain string form). */
   schema?: Record<string, string>
@@ -205,21 +175,16 @@ paramDims?: Record<string, DimDecl>
 }
 
 /** Implementation set (at least one of mesh/brep is required, D1/D1b); options are siblings of the implementations. */
-export type DualOpImpls<A extends unknown[]> =
-  | (DualOpOptions & { mesh: MeshImpl<A>; brep?: BrepImpl<A> })
-  | (DualOpOptions & { mesh?: never; brep: BrepImpl<A> })
+export type DualOpImpls<A extends unknown[]> = DualOpOptions & { brep: BrepImpl<A> }
 
 /** Metadata hung on the wrapped function object (K5: function info is data). */
 export interface DualOpMeta {
   kind: 'dual-op'
-  mesh?: unknown
   brep?: unknown
   /** Op name (error messages). */
   name?: string
   /** 平台身份声明（D11，镜像 DualOpOptions.engines）。 */
   engines?: readonly BrepEngineId[]
-  /** 网格实体路径的引擎要求（镜像 DualOpOptions.meshEngines；缺省 = `['manifold']`）。 */
-  meshEngines?: readonly string[]
   outputs?: string[]
   schema?: Record<string, string>
   /** D11 slot-map declaration (positional → object boxing table, §9 naming). */
@@ -246,11 +211,6 @@ paramDims?: Record<string, DimDecl>
 export const DUAL_OP_META = '__faijs__dualOp'
 
 type MetaCarrier = { [DUAL_OP_META]?: DualOpMeta }
-
-function wrapMeshOne(v: unknown): Shape {
-  if (isShape(v)) return v
-  return solid(v as MeshData)
-}
 
 function wrapBrepOne(v: unknown): Shape {
   if (isShape(v)) return v
@@ -448,9 +408,9 @@ function finalizePmi(
  *   ② throw              → normalized into an op-labelled error;
  *   ③ return a plain product → passed through untouched.
  *
- * The two engine-level routing errors keep their class: `runtime.ts` matches
- * `BrepUnsupportedError` / `MeshUnsupportedError` by `instanceof` to turn them
- * into `ExecutionResult.failedAt`, so they must not be re-wrapped.
+ * The engine-level routing error keeps its class: `runtime.ts` matches
+ * `BrepUnsupportedError` by `instanceof` to turn it into
+ * `ExecutionResult.failedAt`, so it must not be re-wrapped.
  *
  * @param meta - the op's metadata (name).
  * @param impl - the implementation to run.
@@ -476,7 +436,7 @@ async function runImpl(
   try {
     product = await (impl as (...a: unknown[]) => unknown)(...args)
   } catch (e) {
-    if (e instanceof BrepUnsupportedError || e instanceof MeshUnsupportedError) throw e
+    if (e instanceof BrepUnsupportedError) throw e
     // An OpError is already the engine-recognizable statement failure (thrown
     // by the compat adapter's Result unwrap, or by impls returning a Result);
     // re-wrapping it into a plain Error would make CadRuntime treat it as an
@@ -488,21 +448,18 @@ async function runImpl(
 }
 
 /**
- * Declare a geometry function's dual-path implementation set.
+ * Declare a cad (BREP) geometry function's single implementation.
  *
- * At least one implementation (mesh or brep) is required — enforced at
- * compile time by the union type and at construction time by a runtime check.
- * Geometry inputs are auto-collected by identity-or-structure
- * (`args.filter(isGeometryInput)` = `isShape` ∨ `isMeshShape`); raw mesh
- * products are wrapped by `solid()`, raw brep products by
- * `fromHandle()` / `fromBrep()`. `mode` selects the engine path via the
- * engine's static `dispatchPath` — the author never writes an `if (path)`
- * branch.
+ * The `brep` implementation is required — enforced at compile time by the type
+ * and at construction time by a runtime check. Geometry inputs are
+ * auto-collected by identity-or-structure (`args.filter(isGeometryInput)` =
+ * `isShape` ∨ `isMeshShape`); raw brep products are wrapped by
+ * `fromHandle()` / `fromBrep()`. Engine identity (`engines`) is checked before
+ * the implementation runs — the author never writes an `if (path)` branch.
  *
- * @param decl - the declaration object: implementations `{ mesh }` (mesh-only),
- * `{ brep }` (brep-only, D1b), or `{ mesh, brep }` (dual-path), plus optional
- * `engines` (D11: engine whitelist for the implementation) and `outputs`
- * (named multi-products, e.g. split) as siblings.
+ * @param decl - the declaration object: `{ brep }` plus optional `engines`
+ * (D11: engine whitelist for the implementation) and `outputs` (named
+ * multi-products, e.g. split) as siblings.
  * @returns the wrapped geometry function with dual-op metadata attached.
  */
 export function defineOp<A extends unknown[]>(
@@ -510,7 +467,7 @@ export function defineOp<A extends unknown[]>(
 ): ((...args: A) => Promise<Record<string, Shape>>) & MetaCarrier
 /**
  * Overload without `outputs`: single-product functions resolve to a `Promise<Shape>`.
- * @param decl - the declaration object: implementations `{ mesh }`, `{ brep }`, or `{ mesh, brep }`.
+ * @param decl - the declaration object: the single `{ brep }` implementation.
  * @returns the wrapped geometry function with dual-op metadata attached.
  */
 export function defineOp<A extends unknown[]>(
@@ -520,25 +477,16 @@ export function defineOp<A extends unknown[]>(
 export function defineOp<A extends unknown[]>(
   decl: DualOpImpls<A>,
 ): ((...args: A) => Promise<Shape | Record<string, Shape>>) & MetaCarrier {
-  // Construction-time check (②): implementations must be functions, then at
-  // least one implementation must be present.
-  if (decl.mesh !== undefined && typeof decl.mesh !== 'function') {
-    throw new Error('[faijs/defineOp] mesh must be a function')
-  }
-  if (decl.brep !== undefined && typeof decl.brep !== 'function') {
-    throw new Error('[faijs/defineOp] brep must be a function')
-  }
-  if (typeof decl.mesh !== 'function' && typeof decl.brep !== 'function') {
-    throw new Error('[faijs/defineOp] at least one implementation (mesh or brep) is required')
+  // Construction-time check (②): the single implementation must be a function.
+  if (typeof decl.brep !== 'function') {
+    throw new Error('[faijs/defineOp] brep implementation is required')
   }
 
   const meta: DualOpMeta = {
     kind: 'dual-op',
-    mesh: decl.mesh,
     brep: decl.brep,
     name: decl.name,
     engines: decl.engines,
-    meshEngines: decl.meshEngines,
     outputs: decl.outputs,
     schema: decl.schema,
     slotMap: decl.slotMap,
@@ -644,65 +592,47 @@ export function defineOp<A extends unknown[]>(
           },
         )
       }
-    const path = dispatchPath(inputs, meta, meta.engines)
-    if (path === 'brep') {
-      const r = await runImpl(meta, decl.brep as unknown as ((...a: unknown[]) => unknown) | undefined, callArgs)
-      const out = meta.outputs ? wrapByKeys(r, meta.outputs, wrapBrepOne) : wrapBrepOne(r)
-      inheritInputAppearance(out, inputs)
-      inheritInputMeta(out, inputs)
-      if (anchor == null) inheritInputPmiWhenAnonymous(out, inputs)
-      // 1.10 前置①：执行期把 hash 演化挂到血缘节点（kernel 类回走推进的数据源）。
-      // 演化在几何算完那一刻可得（fromBrep → slot.faceEvolution），事后补挂不参与
-      // N3 的内容比较（lineage.ts 设计如此）。无演化（identity/construct 等无历史
-      // 输出）时跳过——identity 类推进不依赖演化，construct 词汇在节点 provenance 里。
-      const outShape = (typeof out === 'object' && out !== null ? Object.values(out)[0] : out) as Shape | undefined
-      const evolution = outShape ? getSlot(outShape)?.faceEvolution : undefined
-      if (outShape && evolution) {
-        runtimeLineage.attachEvolution(asStmtId(anchor!.id), evolution)
-      }
-      // 1.10 前置③：part 键的 roleTable 旁挂在这里记录（不是 fromBrep）——
-      // impl 返回后 anchor.outputs 名字已定，而 fromBrep 时刻 shape 还未被
-      // executor 命名（nameOf 为 undefined）。op 实现读输入表（inputRoleTable）
-      // 与解析读表（tableOfPart）都走这份 part 键权威表。
-      if (outShape && anchor && anchor.outputs.length > 0) {
-        const stmtId = asStmtId(anchor.id)
-        const table = runtimeLineage.outputTableOf(stmtId)
-        const solid = runtimeLineage.outputHandleOf(stmtId)
-        if (table) runtimeLineage.recordOutput(stmtId, table, solid, anchor.outputs[0] as PartName)
-        // PMI 收尾：impl 内部写在未命名中间产物上的标注归位到产物名下；
-        // 变换类 op 在这里登记坐标矩阵（标注数据不改，读时补偿）。
-        // 只在 `isOuter` 时做——嵌套调用的标注留着，最终都归最外层产物。
-        if (isOuter) finalizePmi(meta, stmtId, anchor.outputs[0] as PartName, callArgs)
-      }
-      return out
-    }
-    // 链切换兜底（'defer' 模式，方案 2026-10-21-weapp-tessellation-defer-plan §2.4）：
-    // 判定走 mesh 链时，mesh 实现直接读输入 shape 的 positions/indices——若输入是
-    // 'defer' 模式产出的懒 BREP shape（空 mesh），在此物化（幂等；物化参数与 eager
-    // 路径一致），否则 mesh 实现会静默拿到垃圾几何。compound 成员一并物化。
-    for (const s of inputs) {
-      if (s && typeof s === 'object') {
-        if ('positions' in s) materializeTessellation(s as Shape)
-        const children = (s as { children?: unknown[] }).children
-        if (Array.isArray(children)) {
-          for (const child of children) {
-            if (child && typeof child === 'object' && 'positions' in child) {
-              materializeTessellation(child as Shape)
-            }
-          }
-        }
+    // 引擎身份校验（原 dispatchPath 的 D11-2/D11-4 责任）：引擎不匹配时没有别的
+    // 可谈——在实现调用前静态抛 `BrepUnsupportedError`，而不是跑进实现再炸。
+    // D11-3（mock 豁免，**有意为之**）：brep_mock 是测试替身，不代表任何真实平台。
+    if (meta.engines && meta.engines.length > 0) {
+      const engineId = getBackends().config.brepEngineId
+      if (engineId !== 'brep_mock' && (engineId === null || engineId === undefined || !meta.engines.some((e) => e === engineId))) {
+        throw new BrepUnsupportedError(
+          `E_BREP_UNSUPPORTED: op${meta.name ? ` '${meta.name}'` : ''} requires engine ${meta.engines.join('/')} (current=${engineId ?? '<none>'})`,
+          getCurrentStmt(),
+        )
       }
     }
-    const m = await runImpl(meta, decl.mesh as unknown as ((...a: unknown[]) => unknown) | undefined, callArgs)
-    const mOut = meta.outputs ? wrapByKeys(m, meta.outputs, wrapMeshOne) : wrapMeshOne(m)
-    inheritInputAppearance(mOut, inputs)
-    inheritInputMeta(mOut, inputs)
-    if (anchor == null) inheritInputPmiWhenAnonymous(mOut, inputs)
-    // PMI 收尾（mesh 链同 brep 链，见上面 brep 分支的注释）。
-    if (isOuter && anchor && anchor.outputs.length > 0) {
-      finalizePmi(meta, asStmtId(anchor.id), anchor.outputs[0] as PartName, callArgs)
+    const r = await runImpl(meta, decl.brep as unknown as ((...a: unknown[]) => unknown) | undefined, callArgs)
+    const out = meta.outputs ? wrapByKeys(r, meta.outputs, wrapBrepOne) : wrapBrepOne(r)
+    inheritInputAppearance(out, inputs)
+    inheritInputMeta(out, inputs)
+    if (anchor == null) inheritInputPmiWhenAnonymous(out, inputs)
+    // 1.10 前置①：执行期把 hash 演化挂到血缘节点（kernel 类回走推进的数据源）。
+    // 演化在几何算完那一刻可得（fromBrep → slot.faceEvolution），事后补挂不参与
+    // N3 的内容比较（lineage.ts 设计如此）。无演化（identity/construct 等无历史
+    // 输出）时跳过——identity 类推进不依赖演化，construct 词汇在节点 provenance 里。
+    const outShape = (typeof out === 'object' && out !== null ? Object.values(out)[0] : out) as Shape | undefined
+    const evolution = outShape ? getSlot(outShape)?.faceEvolution : undefined
+    if (outShape && evolution) {
+      runtimeLineage.attachEvolution(asStmtId(anchor!.id), evolution)
     }
-    return mOut
+    // 1.10 前置③：part 键的 roleTable 旁挂在这里记录（不是 fromBrep）——
+    // impl 返回后 anchor.outputs 名字已定，而 fromBrep 时刻 shape 还未被
+    // executor 命名（nameOf 为 undefined）。op 实现读输入表（inputRoleTable）
+    // 与解析读表（tableOfPart）都走这份 part 键权威表。
+    if (outShape && anchor && anchor.outputs.length > 0) {
+      const stmtId = asStmtId(anchor.id)
+      const table = runtimeLineage.outputTableOf(stmtId)
+      const solid = runtimeLineage.outputHandleOf(stmtId)
+      if (table) runtimeLineage.recordOutput(stmtId, table, solid, anchor.outputs[0] as PartName)
+      // PMI 收尾：impl 内部写在未命名中间产物上的标注归位到产物名下；
+      // 变换类 op 在这里登记坐标矩阵（标注数据不改，读时补偿）。
+      // 只在 `isOuter` 时做——嵌套调用的标注留着，最终都归最外层产物。
+      if (isOuter) finalizePmi(meta, stmtId, anchor.outputs[0] as PartName, callArgs)
+    }
+    return out
     } finally {
       // 同语句去重标记不在 op 粒度清理——语句边界由 runtime-state.setCurrentStmt
       // 在锚点变化时重置；TS 库函数体内连续 op 调用共享锚点，嵌套调用正确跳过。
@@ -768,14 +698,8 @@ export function assertLibConforms(lib: Record<string, unknown>): void {
     if (typeof value !== 'function') continue
     const meta = (value as MetaCarrier)[DUAL_OP_META]
     if (!meta || meta.kind !== 'dual-op') continue
-    if (typeof meta.mesh !== 'function' && typeof meta.brep !== 'function') {
-      throw new Error(`[faijs] lib function '${name}' declares dual-op without any implementation`)
-    }
-    if (meta.mesh !== undefined && typeof meta.mesh !== 'function') {
-      throw new Error(`[faijs] lib function '${name}' declares dual-op with a non-function mesh implementation`)
-    }
-    if (meta.brep !== undefined && typeof meta.brep !== 'function') {
-      throw new Error(`[faijs] lib function '${name}' declares dual-op with a non-function brep implementation`)
+    if (typeof meta.brep !== 'function') {
+      throw new Error(`[faijs] lib function '${name}' declares dual-op without a brep implementation`)
     }
     if (meta.engines !== undefined) {
       if (!Array.isArray(meta.engines) || meta.engines.length === 0) {
@@ -786,14 +710,6 @@ export function assertLibConforms(lib: Record<string, unknown>): void {
         throw new Error(
           `[faijs] lib function '${name}' declares unknown engine '${String(bad)}' — expected one of ${BREP_ENGINE_IDS.join(', ')}`,
         )
-      }
-    }
-    // meshEngines（方案 2026-10-01 §3.4）：非空字符串数组。**不校验 id 是否为
-    // "已注册的网格后端"**——装配在同一时刻前后，且第三方库可以被装配到我们不知道的
-    // 后端上；门禁在 dispatchPath 处按当前装配比对（那里才拿得到真相）。
-    if (meta.meshEngines !== undefined) {
-      if (!Array.isArray(meta.meshEngines) || meta.meshEngines.length === 0 || meta.meshEngines.some((e) => typeof e !== 'string' || e.length === 0)) {
-        throw new Error(`[faijs] lib function '${name}' declares invalid meshEngines (expected non-empty string[])`)
       }
     }
     if (

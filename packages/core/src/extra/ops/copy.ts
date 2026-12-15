@@ -70,15 +70,6 @@ function copyBrep(input: Shape): Shape {
  * const part1 = cad.copy(part0)
   */
 export const copy = defineOp({
-  mesh: (input: Shape) => {
-    if (!input) throw new Error('[extra/copy] no input geometry')
-    keep(input)
-    // mesh 路径：深拷贝到新 TypedArray（改副本不影响源）
-    return {
-      positions: new Float32Array(input.positions),
-      indices: new Uint32Array(input.indices),
-    }
-  },
   brep: (input: Shape) => {
     if (!input) throw new Error('[extra/copy] no input geometry')
     keep(input)

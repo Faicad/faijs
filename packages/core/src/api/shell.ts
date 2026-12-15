@@ -27,7 +27,6 @@ import type { FaceTopoRef } from '../topology/naming'
 import { resolveTopoRef, TopoRefError } from '../topology/naming'
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
-import { meshKernelFailure, meshSolidBasicEntry, meshSolidProduct, resolveMeshFaces } from './internal/mesh-solid-op'
 import { resolveSelectorToFaceRefs } from './selectors-to-refs'
 
 /**
@@ -132,35 +131,6 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
  * @param params - the shell parameters.
  * @returns the shelled mesh solid as a new mesh part.
  */
-function shellMeshSolid(input: Shape, params: ShellParams): Shape {
-  const { openFaces, thickness, tolerance } = params
-  assertShellParams(params)
-  const entry = meshSolidBasicEntry(input, 'shell')
-  // 选择器字符串只服务精度链：网格零件没有 role 层，选择器命中无名实体转
-  // TopoRef 必然失败（方案 R1），显式抛错而非静默降级；网格链用 1 起序号。
-  if (typeof openFaces === 'string' || openFaces.some((s) => typeof s === 'string')) {
-    throw new TopoRefError(
-      'E_TOPO_MESH_UNSUPPORTED',
-      'face',
-      'shell: selector strings are precision-chain only — mesh solids have no role layer (use 1-based face ordinals)',
-    )
-  }
-  const faceHandles = resolveMeshFaces(entry.kernel, input, openFaces as (number | FaceTopoRef)[], 'shell')
-
-  let result: BrepHandle
-  try {
-    result = entry.kernel.shell(entry.solid, faceHandles, thickness, tolerance ?? 1e-6)
-  } catch (cause) {
-    throw meshKernelFailure(
-      'shell',
-      'E_SHELL_FAILED',
-      `shell(thickness=${thickness}) removing ${faceHandles.length} face(s)`,
-      cause,
-    )
-  }
-  return meshSolidProduct(entry, result)
-}
-
 /**
  * 抽壳/薄壁：移除指定面并把余下面偏置成等厚薄壁（产物仍是**实体**，不是壳——壳构造走 `cad.sew`）。
  * @group 特征
@@ -189,10 +159,6 @@ function shellMeshSolid(input: Shape, params: ShellParams): Shape {
  * const sm = meshPart.shell({ openFaces: [4], thickness: 2 })
  */
 export const shell = defineOp({
-  meshEngines: ['brepkit'],
-  mesh(input: Shape, params: ShellParams) {
-    return shellMeshSolid(input, params)
-  },
   brep(input: Shape, params: ShellParams) {
     return shellBrep(input, params)
   },

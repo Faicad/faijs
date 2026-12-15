@@ -421,7 +421,7 @@ export function buildMeshEdgeResolutionContext(
 ): ResolutionContext | undefined {
   if (!shape) return undefined
   const slot = getSlot(shape)
-  const solid = slot?.meshSolid as BrepHandle | undefined
+  const solid = slot?.solid as BrepHandle | undefined
   if (solid === undefined) return undefined
 
   const faceHandles = kernel.getSubShapes(solid, 'face')
@@ -457,7 +457,7 @@ export function buildMeshFaceResolutionContext(
 ): ResolutionContext | undefined {
   if (!shape) return undefined
   const slot = getSlot(shape)
-  const solid = slot?.meshSolid as BrepHandle | undefined
+  const solid = slot?.solid as BrepHandle | undefined
   if (solid === undefined) return undefined
 
   const faces = kernel.getSubShapes(solid, 'face').map((handle, i) => ({ ordinal: i + 1, handle }))

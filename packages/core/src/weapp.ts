@@ -39,15 +39,9 @@ export type { SmlibKernel } from './smlib-kernel/smlibWasm'
 export { registerSmlibBrepEngine, SMLIB_BREP_ENGINE_ID, ensureSmlibDefaultEngine } from './brep/engine/adapters/smlib'
 
 // BREP 引擎注册表（环境无关；ensureBrepChain 见已注册引擎即跳过 OCCT）
-export { registerBrepEngine, getBrepEngine, getActiveBrepEngine, hasBrepEngine, getActiveBrepEngineId, freezeEngineRegistries, registerMeshEngine, getMeshEngine, getActiveMeshEngine, getActiveMeshEngineId, isMeshEngineRegistered, getMeshSolidBackend } from './brep/engine/registry'
+export { registerBrepEngine, getBrepEngine, getActiveBrepEngine, hasBrepEngine, getActiveBrepEngineId, freezeEngineRegistries, registerMeshEngine, getMeshEngine, getActiveMeshEngine, getActiveMeshEngineId, isMeshEngineRegistered } from './brep/engine/registry'
 export type { BrepEngine, BrepEngineProvider, MeshEngine } from './brep/engine/registry'
 export type { BrepEngineApi } from './brep/engine/primitives'
-// 网格实体（近似拓扑的载体）：端口 + 注册表 + 驱动。
-export { MeshSolidRegistry, normalizeMeshSolid, describeMeshSolid, buildMeshSolidTopology, weldToleranceFor } from './brep/mesh-solid'
-export type {
-  MeshSolidBackend, MeshSolidResult, MeshSolidKernelOps, MeshSolidInput, MeshSolidNormalizeOptions,
-} from './brep/mesh-solid'
-export { assertShapeSlotExclusive } from './cad-runtime/backend-dispatch'
 
 // cad-runtime（环境无关执行栈）：createRuntime 为 with-cad 变体（§9.2），与
 // browser/node 入口同口径——自带 cad 命名空间注册，宿主无需手工补注册。

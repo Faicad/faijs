@@ -32,7 +32,6 @@ import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { expandEdgeSelectorRefs } from './selectors-to-refs'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
-import { meshKernelFailure, meshSolidEntry, meshSolidProduct, resolveMeshEdges } from './internal/mesh-solid-op'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
 
@@ -244,34 +243,6 @@ function assertNonDegenerateFilletMesh(
  * @param params - the validated fillet parameters.
  * @returns the filleted mesh solid as a new mesh part.
  */
-function filletMeshSolid(input: Shape, params: Record<string, unknown>): Shape {
-  const edges = params.edges as (number | string | EdgeTopoRef)[] | string
-  const radius = params.radius as number
-  const entry = meshSolidEntry(input, 'fillet')
-  // 选择器字符串只服务精度链（网格零件无 role 层）；网格链用 1 起序号。
-  if (typeof edges === 'string' || edges.some((e) => typeof e === 'string')) {
-    throw new TopoRefError(
-      'E_TOPO_MESH_UNSUPPORTED',
-      'edge',
-      'fillet: selector strings are precision-chain only — mesh solids have no role layer (use 1-based edge ordinals)',
-    )
-  }
-  const edgeHandles = resolveMeshEdges(entry, edges as (number | EdgeTopoRef)[], 'fillet')
-
-  let result: BrepHandle
-  try {
-    result = entry.kernel.fillet(entry.solid, edgeHandles, radius)
-  } catch (cause) {
-    throw meshKernelFailure(
-      'fillet',
-      'E_FILLET_RADIUS_TOO_LARGE',
-      `fillet(r=${radius}) on ${edgeHandles.length} edge(s)`,
-      cause,
-    )
-  }
-  return meshSolidProduct(entry, result)
-}
-
 /**
  * 多零件 compound 成员是匿名 Shape：其面 role 记录在父 compound 的 part 键合并表里。
  * 解包后让 target 继承父 part 名，buildEdgeResolutionContext/inputRoleTable 才能按
@@ -311,14 +282,6 @@ function adoptParentPartName(input: Shape, target: Shape): void {
 export const fillet = defineOp({
   // 错误文案里的 op 名（`needsSolid` / 通用 OpError 都取它，缺省会显示 `<anon>`）。
   name: 'fillet',
-  meshEngines: ['brepkit'],
-  mesh(input: Shape, params: Record<string, unknown>) {
-    assertFilletParams(params, { allowOrdinals: true })
-    // P2：多零件 load 输入是 compound——按 partIndex 取目标成员，结果替换回原 compound。
-    const target = resolveCompoundMember(input, params.partIndex, 'fillet')
-    const result = filletMeshSolid(target, params)
-    return replaceCompoundMember(input, params.partIndex, result)
-  },
   brep(input: Shape, params: Record<string, unknown>) {
     assertFilletParams(params)
     const target = resolveCompoundMember(input, params.partIndex, 'fillet')

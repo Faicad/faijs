@@ -32,12 +32,10 @@ export {
   configureTessellation, getTessellation,
   setPendingAssemblyTransforms, takePendingAssemblyTransforms, assertContractVersion,
   setPendingDetectedUnit, takePendingDetectedUnits,
-  setPendingMeshSolid, takePendingMeshSolids,
-  setPendingMeshTopology, takePendingMeshTopologies,
   CONTRACT_VERSION,
 } from './runtime-state'
 export type {
-  Backends, FaijsRuntimeState, ShapeSlot, KeepSink, RuntimeExecutionMode,
+  Backends, FaijsRuntimeState, ShapeSlot, KeepSink,
   AssemblyTransform, LibFn, LibNamespace, ExecutionAnchor, DetectedUnits,
   TessellationDensity,
 } from './runtime-state'

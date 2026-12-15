@@ -6,7 +6,7 @@
  */
 
 import type { Shape, Vec3 } from '../../shape/types'
-import { splitWithParams as meshSplitWithParams, separationOffset } from '../mesh/fai_split'
+import { separationOffset } from '../mesh/fai_split'
 import { bboxCenter, boundingBox } from '../../mesh/query'
 import {
   splitBrep,
@@ -22,7 +22,7 @@ import {
 } from '../../api/brep-operations/joinery-brep'
 import { computeBasisFromNormal } from '../mesh/fai_split'
 import { getBrepApi } from '../../brep/handle-bridge'
-import { solid, fromBrep, brepOf } from '../../shape'
+import { fromBrep, brepOf } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { assertNonZeroVec3 } from '../../api/assert'
@@ -138,55 +138,6 @@ function splitBrepPath(input: Shape, params: Record<string, unknown>): { front: 
   const backShape = fromBrep(solidToShape(kernel, backSolid), { solid: backSolid })
   return { front: frontShape, back: backShape }
 }
-
-/** mesh 路径：manifold-3d mesh-CSG。 */
-async function splitMeshPath(input: Shape, params: Record<string, unknown>): Promise<{ front: Shape; back: Shape }> {
-  const cutMode = (params.cutMode as string) ?? 'plane'
-  const normal = (params.normal as Vec3) ?? [0, 0, 1]
-  const offset = typeof params.offset === 'number' ? params.offset : 0
-  const inPlaneAngle = typeof params.inPlaneAngle === 'number' ? params.inPlaneAngle : 0
-  const bbCenter = (params.bbCenter as Vec3) ?? bboxCenter(input)
-  const bboxSize = (params.bboxSize as Vec3) ?? boundingBox(input).max.map(
-    (v, i) => v - boundingBox(input).min[i],
-  ) as Vec3
-  // 坐标契约（方向 A）：bbCenter/bboxSize 是模型局部空间值（宿主生成脚本时已转），
-  // 本 op 不做 world→local（无 partTransform 依赖）。
-
-  const result = await meshSplitWithParams({
-    shape: input,
-    cutMode: cutMode as 'plane' | 'dovetail' | 'dowel' | 'straight-tenon' | 'tenon' | 'straight',
-    normal,
-    offset,
-    inPlaneAngle,
-    bbCenter,
-    bboxSize,
-    groove: params.grooveDepth !== undefined ? {
-      depth: params.grooveDepth as number,
-      depthTolerance: (params.grooveDepthTolerance as number) ?? 0,
-      width: (params.grooveWidth as number) ?? 0,
-      widthTolerance: (params.grooveWidthTolerance as number) ?? 0,
-      flapsAngle: (params.grooveFlapsAngle as number) ?? 0,
-    } : undefined,
-    dowel: params.dowelDiameter !== undefined ? {
-      diameter: params.dowelDiameter as number,
-      diameterTolerance: (params.dowelDiameterTolerance as number) ?? 0,
-      height: (params.dowelHeight as number) ?? 0,
-      heightTolerance: (params.dowelHeightTolerance as number) ?? 0,
-    } : undefined,
-    tenon: params.tenonSideLength !== undefined ? {
-      sideLength: params.tenonSideLength as number,
-      sideLengthTolerance: (params.tenonSideLengthTolerance as number) ?? 0,
-      height: (params.tenonHeight as number) ?? 0,
-      heightTolerance: (params.tenonHeightTolerance as number) ?? 0,
-    } : undefined,
-    selectedSections: params.selectedSections as number[] | null | undefined,
-    separationRatio: typeof params.separationRatio === 'number' ? params.separationRatio : undefined,
-    separation: typeof params.separation === 'number' ? params.separation : undefined,
-  })
-
-  return { front: solid(result.front), back: solid(result.back) }
-}
-
 /**
  * 分割几何，返回具名对象 { front, back } 两个独立零件。
  * @group 特征
@@ -224,13 +175,6 @@ async function splitMeshPath(input: Shape, params: Record<string, unknown>): Pro
  * const { front: part1, back: part2 } = cad.fai_split(part0, { normal: [0, 0, 1], offset: 5, cutMode: 'dovetail', grooveDepth: 3, grooveWidth: 5 })
   */
 export const fai_split = defineOp({
-  mesh: (input: Shape, params: Record<string, unknown> = {}) => {
-    if (!input) throw new Error('[extra/split] no input geometry')
-    if (params.normal !== undefined && params.normal !== null) {
-      assertNonZeroVec3(params.normal, 'split.normal')
-    }
-    return splitMeshPath(input, params)
-  },
   brep: (input: Shape, params: Record<string, unknown> = {}) => {
     if (!input) throw new Error('[extra/split] no input geometry')
     if (params.normal !== undefined && params.normal !== null) {

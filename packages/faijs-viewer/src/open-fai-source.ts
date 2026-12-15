@@ -77,7 +77,7 @@ export async function openFaiSource(
     }),
   )
 
-  const runtime = createRuntime(ports, opts?.mode ?? 'auto')
+  const runtime = createRuntime(ports)
   const result = await runtime.execute(source, { entryKey })
 
   if (result.failedAt) {

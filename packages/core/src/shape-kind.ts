@@ -144,14 +144,6 @@ export function getShapeKind(shape: object): ShapeKind {
       return k
     }
   }
-  if (slot?.meshFace !== undefined) {
-    kindCache.set(shape, 'face')
-    return 'face'
-  }
-  if (slot?.meshSolid !== undefined) {
-    kindCache.set(shape, 'solid')
-    return 'solid'
-  }
   return resolveSnapshot(shape)
 }
 

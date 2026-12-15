@@ -18,7 +18,7 @@
 
 import type { Shape } from '../shape/types'
 import { isCompoundLike, brepOf, fromBrep, type CompoundShape } from '../shape'
-import { getBackends, BrepUnsupportedError } from '../runtime-state'
+import { BrepUnsupportedError } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'
 import type { BrepEngineApi } from '../brep/engine/primitives'
@@ -87,7 +87,6 @@ export function compound(params: {
 }): Shape {
   const members = params.members ?? []
   const dropIdx = params.dropSubsumed ?? []
-  const { config } = getBackends()
   // D12 中立取核；引擎未初始化（纯 mesh 场景）→ null 容忍走 mesh 路径。
   let kernel: BrepEngineApi | null = null
   try { kernel = getBrepApi() } catch { /* no engine -> mesh path */ }
@@ -96,14 +95,14 @@ export function compound(params: {
   const handles = members.map((m) => (isCompoundLike(m) ? undefined : brepOf(m)))
   const allBrep = !!kernel && handles.every((h) => h !== undefined)
 
-  if (config.mode === 'brep' && !allBrep) {
+  if (!allBrep) {
     throw new BrepUnsupportedError(
       'E_BREP_UNSUPPORTED: compound members are not all on the BREP chain',
     )
   }
 
   // brep 路径：合并为 TopoDS_Compound 并登记句柄
-  if (allBrep && config.mode !== 'mesh') {
+  {
     let kept = handles as BrepHandle[]
     if (dropIdx.length > 0) kept = dropSubsumedMembers(kernel!, kept, dropIdx)
     const compoundHandle = kernel!.makeCompound(kept)

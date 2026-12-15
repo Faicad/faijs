@@ -12,7 +12,6 @@
  */
 
 import type { Shape, Vec3 } from '../../shape/types'
-import { drill as meshDrill } from '../mesh/fai_drill'
 import {
   buildDrillToolSolid,
   computeDrillGeometry,
@@ -41,7 +40,6 @@ import { threadHole as makeThreadHole } from '../../api/pmi/types'
 import type { PmiThreadHole } from '../../api/pmi/types'
 import { formatThreadHole } from '../../api/pmi/text'
 import { normalizeUpToTarget, resolveUpToPlane } from '../../api/up-to'
-import { MeshUnsupportedError } from '../../runtime-state'
 
 // ── per-op 参数自校验（Phase 2.2；op 被直接 import 时的防御层） ──
 
@@ -639,34 +637,6 @@ export function drillBrepPath(
     : holeWallRef(kernel, resultSolid, roleTable, outStmt)
   return { shape, target }
 }
-
-/** mesh 路径：manifold-3d mesh-CSG。 */
-async function drillMeshPath(input: Shape, params: Record<string, unknown>): Promise<Shape> {
-  const faceNormal = faceNormalFrom(input, params)
-  const direction = resolveDirection(params, faceNormal)
-  // position/diameter/depth/tolerance 契约（方向 A）：全部是模型局部空间值——
-  // diameter 是用户输入的模型孔径（UI 面板），不随渲染层拖拽缩放折算；
-  // position 由宿主在生成脚本时转为局部坐标。本 op 不做任何转换。
-  const localPos = params.position as [number, number, number]
-
-  return meshDrill(input, {
-    diameter: params.diameter as number,
-    depth: params.depth as number,
-    type: (params.depth as number) > 0 ? 'blind' : 'through',
-    position: localPos,
-    direction,
-    faceNormal,
-    tolerance: (params.tolerance as number | undefined) !== undefined ? (params.tolerance as number) : undefined,
-    holeType: params.holeType as 'simple' | 'screw' | 'tapped' | undefined,
-    screwSystem: params.screwSystem as string | undefined,
-    screwSpecIdx: params.screwSpecIdx as number | undefined,
-    screwThread: params.screwThread as string | undefined,
-    screwHead: params.screwHead as string | undefined,
-    threadDepth: params.threadDepth as number | undefined,
-    threadClass: params.threadClass as string | undefined,
-  })
-}
-
 /**
  * 在几何体上钻孔（CSG 减除）。depth=0 为通孔，>0 为盲孔。
  *
@@ -720,29 +690,6 @@ async function drillMeshPath(input: Shape, params: Record<string, unknown>): Pro
  * const p = cad.fai_drill(part0, { position: [47.5, 0, 55], direction: 'x', holeType: 'tapped', screwSystem: 'pipe', screwSpecIdx: 0, diameter: 8.8, depth: 20 })
   */
 export const fai_drill = defineOp({
-  mesh: async (input: Shape, params: Record<string, unknown>) => {
-    if (!input) throw new Error('[extra/drill] no input geometry')
-    if (params.upTo !== undefined) {
-      throw new MeshUnsupportedError(
-        'E_MESH_UNSUPPORTED: fai_drill upTo requires the BREP precision chain (face/plane resolution)',
-        getCurrentStmt(),
-      )
-    }
-    const p = normalizeDrillParams(params)
-    assertDrillParams(p)
-    // P2：多零件 load 的输入是 compound——按 partIndex 取目标成员，
-    // 结果替换回原 compound（其余 children 原样保留）。
-    const target = resolveCompoundMember(input, p.partIndex, 'fai_drill')
-    const result = await drillMeshPath(target, p)
-    // PMI：上游标注归上游零件名所有，不需要搬运（查询时沿血缘聚合），
-    // 这里只补本孔的螺纹孔标注。标注挂在**零件**（成员）上而不是 compound 上。
-    if (producesThreadPmi(p)) {
-      const fn = faceNormalFrom(target, p)
-      const direction = inwardDirection(resolveDirection(p, fn), fn)
-      appendPmiItem(result, buildThreadHolePmi(p, resolveThread(p), direction, p.position as Vec3))
-    }
-    return replaceCompoundMember(input, p.partIndex, result)
-  },
   brep: (input: Shape, params: Record<string, unknown>) => {
     if (!input) throw new Error('[extra/drill] no input geometry')
     const target = resolveCompoundMember(input, params.partIndex, 'fai_drill')

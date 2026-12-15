@@ -6,7 +6,6 @@
  */
 
 import type { Shape, Vec3 } from '../../shape/types'
-import { extrude as meshExtrude } from '../mesh/fai_extrude'
 import { extrudeBrep, solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { fromBrep, brepOf, resolveCompoundMember, replaceCompoundMember } from '../../shape'
@@ -64,20 +63,6 @@ function extrudeBrepPath(input: Shape, params: Record<string, unknown>): Shape {
  * const p = cad.fai_extrude(part0, { length: 10, normal: [0,0,1], planeDistance: 2 })
   */
 export const fai_extrude = defineOp({
-  mesh: async (input: Shape, params: Record<string, unknown>) => {
-    if (!input) throw new Error('[extra/extrude] no input geometry')
-    assertExtrudeParams(params)
-    // P2：多零件 load 的输入是 compound——按 partIndex 取目标成员，
-    // 结果替换回原 compound（其余 children 原样保留）。
-    const target = resolveCompoundMember(input, params.partIndex, 'fai_extrude')
-    const result = await meshExtrude(target, {
-      normal: (params.normal as Vec3 | undefined) ?? [0, 0, 1],
-      planeDistance: (params.planeDistance as number | undefined) ?? 0,
-      length: params.length as number,
-      mode: params.mode as 'centered' | 'forward' | 'backward' | undefined,
-    })
-    return replaceCompoundMember(input, params.partIndex, result)
-  },
   brep: (input: Shape, params: Record<string, unknown>) => {
     if (!input) throw new Error('[extra/extrude] no input geometry')
     assertExtrudeParams(params)

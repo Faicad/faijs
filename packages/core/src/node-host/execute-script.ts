@@ -16,7 +16,7 @@
 // namespace as the default lib (D1, facade-refactor 2026-10-08).
 import { createRuntime } from '../cad-runtime/runtime'
 import type { ExecutionResult } from '../cad-runtime/runtime'
-import type { ExecutionMode, LibLoader } from '../cad-runtime/ports'
+import type { LibLoader } from '../cad-runtime/ports'
 import type { TerminalShape } from '../lang/types'
 import type { Shape } from '../shape/types'
 import type { CompoundShape } from '../shape'
@@ -30,7 +30,6 @@ import { withCliLibLoader } from './cli'
 /** executeScript 的选项。 */
 export interface ExecuteScriptOptions {
   /** 执行模式（缺省 `auto`）。 */
-  mode?: ExecutionMode
   /** 第三方库装载器（缺省：`@faicad/*` scoped 包动态 import，与 CLI 相同）。 */
   libLoader?: LibLoader
   /**
@@ -134,7 +133,7 @@ export async function executeScript(
   await registerOcctBrepEngine()
 
   const ports = withCliLibLoader(createNodePorts())
-  const runtime = createRuntime(ports, opts?.mode ?? 'auto', opts?.libs)
+  const runtime = createRuntime(ports, opts?.libs)
 
   // Measure mode (plan 2026-12-13 §3.4): set before execute so the runtime's
   // afterStatement hook can snapshot every produced shape.

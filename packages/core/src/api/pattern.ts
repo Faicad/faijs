@@ -18,7 +18,6 @@ import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import type { BrepHandle } from '../brep/engine/types'
 import { buildReplicaRoleTable, type ReplicaTransform } from './internal/replica-role-table'
-import { meshPatternProduct, meshSolidBasicEntry } from './internal/mesh-solid-op'
 import { assertSlotIsNotOptionsObject } from './assert'
 import { faijsError } from './faijs-error'
 
@@ -101,14 +100,6 @@ function linearPatternBrep(input: Shape, direction: Vec3, count: number, spacing
  * @param spacing - the spacing between copies.
  * @returns the fused mesh solid as a new mesh part.
  */
-function linearPatternMeshSolid(input: Shape, direction: Vec3, count: number, spacing: number): Shape {
-  const entry = meshSolidBasicEntry(input, 'linearPattern')
-  const d = norm(direction)
-  return meshPatternProduct(entry, 'linearPattern', 'E_PATTERN_FAILED', () =>
-    entry.kernel.linearPattern(entry.solid, { x: d[0], y: d[1], z: d[2] }, spacing, count),
-  )
-}
-
 /**
  * 线性阵列：沿 direction 复制 count 份（含原位置）。
  * @group 特征
@@ -129,14 +120,6 @@ function linearPatternMeshSolid(input: Shape, direction: Vec3, count: number, sp
  * const p = cad.linearPattern(part0, [1, 0, 0], 3, 20)
  */
 export const linearPattern = defineOp({
-  meshEngines: ['brepkit'],
-  mesh(input: Shape, direction: Vec3, count: number, spacing: number) {
-    assertLinearArgs(direction, count)
-    keepHidden(input)
-    // 裸网格输入由 `meshSolidBasicEntry` 如实拒绝（近似链没有 role 层，也没有句柄）——
-    // 这里不复刻一遍判定，失败面只有一处。
-    return linearPatternMeshSolid(input, direction, count, spacing)
-  },
   brep(input: Shape, direction: Vec3, count: number, spacing: number) {
     assertLinearArgs(direction, count)
     // copy-like keep semantics: replicate ops preserve their source shape.

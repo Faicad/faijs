@@ -264,18 +264,24 @@ function mapEvolution(
 /** per-kernel 的 hash↔handle 登记表（fuseWithHistory 溯源对齐用）。 */
 const hashRegistry = new WeakMap<BrepKitKernel, Map<number, number>>()
 
-/** brepkit 适配器返回类型：BrepEngineApi + brepkit 专属诊断 + 网格实体原语。 */
+/** brepkit 适配器返回类型：BrepEngineApi + brepkit 专属诊断。 */
 type BrepkitEngineExtras = BrepEngineApi & {
   getMeshFallbackCount(): number
   /**
-   * 网格实体原语（`brep/mesh-solid.ts` 的 `MeshSolidKernelOps`）。
+   * 网格导入原语（`importMesh` → `weld` → `unify` 三步规范顺序，不可交换）。
    *
-   * 为什么放在适配器而不是 L1 契约面：`weldShellsAndFaces` / `unifyFaces` 是
-   * brepkit **内核私有**的缝合/合并原语（L1 `BrepEngineApi` 没有对应概念——
-   * OCCT 侧用 `sew`+`unifySameDomain` 才有等价语义，形态不同）。挂在适配器
-   * 返回对象上，网格后端（`MeshSolidBackend`）经端口取用，契约面保持干净。
+   * 先留在适配器而不是 L1：`weldShellsAndFaces` / `unifyFaces` 是 brepkit 内核私有
+   * 的缝合/合并原语，L1 目前没有对应概念。跨界 op `cad.fromMesh` 把这三步的全部
+   * 使用面收在自己实现里，换引擎只换该实现。
    */
-  meshSolid: import('../brep/mesh-solid').MeshSolidKernelOps
+  meshSolid: MeshSolidKernelOps
+}
+
+/** 网格导入原语集合（规范顺序不可交换：importMesh → weld → unify）。 */
+export interface MeshSolidKernelOps {
+  importMesh(positions: Float32Array, indices: Uint32Array): BrepHandle
+  weld(faces: BrepHandle[], tolerance: number): BrepHandle
+  unify(solid: BrepHandle): number
 }
 
 /**

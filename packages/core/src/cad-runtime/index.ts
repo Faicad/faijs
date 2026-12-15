@@ -21,7 +21,6 @@ export type {
   TextureSampler,
   AssetResolver,
   EventSink,
-  ExecutionMode,
   MeshData,
   PlaneParams,
   SplitResult,

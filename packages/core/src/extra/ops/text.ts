@@ -6,7 +6,6 @@
  */
 
 import type { Shape, Vec3 } from '../../shape/types'
-import { text as meshText } from '../mesh/primitives'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { textToSolid } from '../../brep/text/text-to-solid'
@@ -116,17 +115,6 @@ function textParamsOf(inputOrParams: unknown, maybeParams?: Record<string, unkno
  * const t = cad.text({ text: 'Hello', size: 20, depth: 5, faceCenter: [0, 0, 15], faceNormal: [0, 0, 1] })
   */
 export const text = defineOp({
-  mesh: async (inputOrParams: unknown, maybeParams?: Record<string, unknown>) => {
-    const params = textParamsOf(inputOrParams, maybeParams)
-    assertTextParams(params)
-    // 面上放置只有 BREP 实现（`placeOnFace` 走内核 transform/translate）。mesh 几何上
-    // 静默忽略 faceCenter 等于"选了一张面，文字却还躺在世界原点" —— 必须报错（与
-    // `engrave` 对 DXF 的 mesh 拒绝同一口径）。
-    if (params.faceCenter !== undefined && params.faceCenter !== null) {
-      throw new Error('[extra/text] faceCenter requires BREP geometry (input is mesh)')
-    }
-    return meshText({ text: params.text as string, size: params.size as number, depth: params.depth as number })
-  },
   brep: async (inputOrParams: unknown, maybeParams?: Record<string, unknown>) => {
     const params = textParamsOf(inputOrParams, maybeParams)
     assertTextParams(params)

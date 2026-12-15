@@ -19,55 +19,37 @@
  * gen-symbol-table.ts 同步 check() 符号表——cad 命名空间、manifest、符号表三处同源。
  */
 
-import { brepOf, meshSolidOf } from '../../shape'
+import { brepOf } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
-import { getBackends } from '../../runtime-state'
-import type { MeshSolidBackend } from '../../brep/mesh-solid'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { Shape, Vec3 } from '../../shape/types'
 import type { BrepHandle, BrepVec3 } from '../../brep/engine/types'
-/** 量测目标：句柄 + 读它的内核（精度链用 BREP 引擎，网格链用网格后端）。 */
+/** 量测目标：句柄 + 读它的 BREP 内核。 */
 interface MeasurementTarget {
   /** 读该句柄的 L1 契约面。 */
   readonly kernel: BrepEngineApi
   /** 被量测的句柄。 */
   readonly handle: BrepHandle
-  /** 量测所在链（`mesh` = 网格零件，量的是面片几何）。 */
-  readonly chain: 'brep' | 'mesh'
+  /** 量测所在链（cad 面只有精度链）。 */
+  readonly chain: 'brep'
 }
 
 /**
- * 取量测目标：精度链句柄优先，其次是网格零件句柄；两者都没有 → 显式报错。
- *
- * 网格零件（方案 2026-10-01 §4 Phase 4 / B4 批）走**网格后端**的 L1 内核。它的
- * 量测值是对**面片几何**的精确量（STL 的曲面本来就是离散的：立方体 1000 与解析值
- * 一致，圆柱侧面则是 32 个面片之和）——不是对原始设计的还原，也不是估算。所以
- * 这里如实量、如实说，不额外加"近似"折扣，也不静默返回 0。
+ * 取量测目标：BREP 句柄；没有 → 显式报错。
  *
  * @param shape - the shape being measured.
  * @param op - the measurement op name (error messages).
  * @returns the handle to measure plus the kernel that can read it.
- * @throws {Error} `E_MEASUREMENT_NO_HANDLE` when the shape carries neither chain handle.
+ * @throws {Error} `E_MEASUREMENT_NO_HANDLE` when the shape carries no BREP handle.
  */
 function requireMeasurementTarget(shape: Shape, op: string): MeasurementTarget {
   const brep = brepOf(shape) as BrepHandle | undefined
   if (brep !== undefined) {
     return { kernel: getBrepApi(), handle: brep, chain: 'brep' }
   }
-  const mesh = meshSolidOf(shape) as BrepHandle | undefined
-  if (mesh !== undefined) {
-    const backend = getBackends().kernel.meshSolid as MeshSolidBackend | undefined
-    if (!backend) {
-      throw new Error(
-        `[faijs/measurement] ${op}: E_MESH_SOLID_UNSUPPORTED: this shape is a mesh solid but no mesh ` +
-        'backend is assembled in this host',
-      )
-    }
-    return { kernel: backend.kernel, handle: mesh, chain: 'mesh' }
-  }
   throw new Error(
-    `[faijs/measurement] ${op}: E_MEASUREMENT_NO_HANDLE: measurement requires a shape with a chain handle ` +
-    '(a bare mesh has neither a BREP handle nor a mesh solid handle)',
+    `[faijs/measurement] ${op}: E_MEASUREMENT_NO_HANDLE: measurement requires a shape with a BREP handle ` +
+    '(a bare mesh has none — mesh measurement lives in @faicad/faijs-mesh)',
   )
 }
 

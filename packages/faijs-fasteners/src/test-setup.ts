@@ -27,7 +27,7 @@ export async function setupWarehouseKernel(): Promise<void> {
   // 本包只消费 kernel.brep；fonts/texture/assets/events 等端口测试用不到，置 null
   const backends: Backends = {
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'brep' },
+    config: {},
     kernel: { brep: kernel, csg: undefined, sdf: undefined },
     fonts: null,
     texture: null,

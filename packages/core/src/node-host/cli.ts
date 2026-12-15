@@ -10,7 +10,6 @@
  *   outline <file.fai.js> --out <x.json> — 执行并输出可见轮廓折线 JSON（viewPolylines）
  *
  * 选项：
- *   --mode <auto|brep|mesh>             — 执行模式（默认 auto；view/outline 需要 BREP 路径）
  *   --assets <dir>                      — 资产目录
  *   --fonts <dir>                       — 额外字体目录
  *   --part <name>                       — (view/outline) 指定投影的 shape 变量名；缺省按终端自动选择
@@ -27,7 +26,7 @@ import { resolve, extname, dirname, join } from 'node:path'
 import { createRuntime } from '../cad-runtime/runtime'
 import type { CadRuntime } from '../cad-runtime/runtime'
 import type { LibNamespace } from '../runtime-state'
-import type { ExecutionMode, HostPorts, LibLoader } from '../cad-runtime/ports'
+import type { HostPorts, LibLoader } from '../cad-runtime/ports'
 import type { LibMeta } from '../cad-runtime/lib-decl'
 import { createNodePorts } from './index'
 import { measureTerminals, formatMeasurementRoster } from '../measurement/measure-roster'
@@ -223,8 +222,6 @@ export interface CliCheckOptions {
 
 /** Options accepted by the `run` command. */
 export interface CliRunOptions {
-  /** Execution mode ('auto' | 'brep' | 'mesh'). */
-  mode?: ExecutionMode
   /** Asset directory used by the node ports. */
   assetsDir?: string
   /** Extra fonts directory used by the node ports. */
@@ -330,8 +327,6 @@ export interface CliRunResult {
 
 /** Options accepted by the `view` command. */
 export interface CliViewOptions {
-  /** Execution mode ('auto' | 'brep' | 'mesh'). view 需要 BREP 路径（mesh-only 无投影）。 */
-  mode?: ExecutionMode
   /** Asset directory used by the node ports. */
   assetsDir?: string
   /** Extra fonts directory used by the node ports. */
@@ -489,7 +484,7 @@ function describeFailure(
  *
  * @param filePath - path to the .fai.js file to execute
  * @param outPath - output file path for the exported result (extension determines format)
- * @param opts - optional run options (mode, assets/fonts directories, injected libs)
+ * @param opts - optional run options (assets/fonts directories, injected libs)
  * @returns the run result describing success or failure
  */
 export async function cliRun(
@@ -517,7 +512,7 @@ export async function cliRun(
     })),
     projectRoot,
   )
-  const runtime = createRuntime(ports, opts?.mode ?? 'auto', opts?.libs)
+  const runtime = createRuntime(ports, opts?.libs)
 
   // Execute（T5 后：direct 路径，源码文本直通执行）
   const execResult = await runtime.execute(code, { entryKey })
@@ -833,7 +828,7 @@ async function exportExecutionResult(
     if (has2d) {
       return {
         ok: false,
-        error: `include2D requires a STEP output (.step); ".${ext}" cannot represent 2D-only geometry (use --mode brep with a .step output)`,
+        error: `include2D requires a STEP output (.step); ".${ext}" cannot represent 2D-only geometry (use a .step output)`,
       }
     }
   }
@@ -1031,11 +1026,11 @@ function selectViewShapes(
  *
  * 投影在宿主侧进行：脚本只需建模（shape 变量或终端），CLI 调 projectView（--view，
  * 缺省 front）或 projectSheet（--sheet）把 SVG 字符串写盘。view 需要 BREP 路径——
- * mesh-only 的 shape 无 brep 槽，projectView 抛 E_BREP_ONLY_INPUT（提示 --mode brep/auto）。
+ * 无 brep 槽的 shape，projectView 抛 E_BREP_ONLY_INPUT。
  *
  * @param filePath - path to the .fai.js file to execute
  * @param outPath - output SVG path (multiple shapes get `<out>_<i>_<name>.svg` suffixes)
- * @param opts - optional view options (mode, part, view/sheet, assets/fonts dirs, libs)
+ * @param opts - optional view options (part, view/sheet, assets/fonts dirs, libs)
  * @returns the view result describing success or failure
  */
 export async function cliView(
@@ -1060,7 +1055,7 @@ export async function cliView(
     })),
     projectRoot,
   )
-  const runtime = createRuntime(ports, opts?.mode ?? 'auto', opts?.libs)
+  const runtime = createRuntime(ports, opts?.libs)
 
   const execResult = await runtime.execute(code, { entryKey })
 
@@ -1114,8 +1109,6 @@ export async function cliView(
  * 自己负责与图纸对齐、度量与判定。
  */
 interface CliOutlineOptions {
-  /** Execution mode ('auto' | 'brep' | 'mesh'). outline 需要 BREP 路径。 */
-  mode?: ExecutionMode
   /** Asset directory used by the node ports. */
   assetsDir?: string
   /** Extra fonts directory used by the node ports. */
@@ -1197,7 +1190,7 @@ function outlinePayload(
  *
  * @param filePath - path to the .fai.js file to execute
  * @param outPath - output JSON path (multiple shapes get `<out>_<i>_<name>.json` suffixes)
- * @param opts - optional outline options (mode, part, views, step, system, asset dirs)
+ * @param opts - optional outline options (part, views, step, system, asset dirs)
  * @returns the outline result describing success or failure
  */
 async function cliOutline(filePath: string, outPath: string, opts?: CliOutlineOptions): Promise<CliOutlineResult> {
@@ -1216,7 +1209,7 @@ async function cliOutline(filePath: string, outPath: string, opts?: CliOutlineOp
     })),
     projectRoot,
   )
-  const runtime = createRuntime(ports, opts?.mode ?? 'auto', opts?.libs)
+  const runtime = createRuntime(ports, opts?.libs)
 
   const execResult = await runtime.execute(code, { entryKey })
   if (execResult.failedAt) {
@@ -1291,8 +1284,7 @@ function writeOutput(
   if (fmt !== 'stl' && fmt !== 'step' && fmt !== '3mf') {
     return { ok: false, error: `Unsupported output format: .${ext} (supported: .stl, .step, .3mf)` }
   }
-  // STL 只吃 mesh（export-model §10.6：solid 条目由调用方先三角化）。auto 模式下
-  // 形状可能是 BREP solid → 导出 STL 前必须先用内核三角化，否则「no mesh entries」。
+  // STL 只吃 mesh（export-model §10.6：solid 条目由调用方先三角化）。  // 形状可能是 BREP solid → 导出 STL 前必须先用内核三角化，否则「no mesh entries」。
   // STEP 则直接走 solid 条目保留 ADVANCED_FACE 拓扑。
   let entry: { solid?: BrepHandle; mesh?: { positions: Float32Array; indices: Uint32Array } }
   if (brepSolid) {
@@ -1418,7 +1410,6 @@ export function parseArgs(argv: string[]): {
   file?: string
   file2?: string
   out?: string
-  mode?: ExecutionMode
   assetsDir?: string
   fontsDir?: string
   projectRoot?: string
@@ -1451,7 +1442,6 @@ export function parseArgs(argv: string[]): {
   let file: string | undefined
   let file2: string | undefined
   let out: string | undefined
-  let mode: ExecutionMode | undefined
   let assetsDir: string | undefined
   let fontsDir: string | undefined
   let projectRoot: string | undefined
@@ -1488,11 +1478,6 @@ export function parseArgs(argv: string[]): {
       pivotText = args[++i]
     } else if (arg === '--locate-topology') {
       locateTopology = true
-    } else if (arg === '--mode' || arg === '-m') {
-      const m = args[++i] as ExecutionMode
-      if (m === 'auto' || m === 'brep' || m === 'mesh') {
-        mode = m
-      }
     } else if (arg === '--assets') {
       assetsDir = args[++i]
     } else if (arg === '--fonts') {
@@ -1525,7 +1510,7 @@ export function parseArgs(argv: string[]): {
   }
 
   return {
-    command, file, file2, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
+    command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
     includeHidden, include2D, allParts, strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology,
   }
 }
@@ -1549,7 +1534,7 @@ function parseVec3(text: string | undefined): { x: number; y: number; z: number 
  */
 export async function cliMain(argv: string[], libs?: Record<string, LibNamespace>): Promise<number> {
   const {
-    command, file, file2, out, mode, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
+    command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
     includeHidden, include2D, allParts, strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology,
   } = parseArgs(argv)
 
@@ -1566,7 +1551,6 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
     process.stderr.write('  --pivot <x,y,z>           (compare, canonical-pose) pivot point for the free axis\n')
     process.stderr.write('  --locate-topology         (compare) on DIFFERENT, also print L3 unpaired edge/vertex locations\n')
     process.stderr.write('  --json <path>             (compare) write full comparison result as JSON\n')
-    process.stderr.write('  --mode <auto|brep|mesh>   Execution mode (view/outline 需要 BREP 路径)\n')
     process.stderr.write('  --assets <dir>            Asset directory\n')
     process.stderr.write('  --fonts <dir>             Extra fonts directory\n')
     process.stderr.write('  --project-root <dir>      Project root for relative .fai.js imports\n')
@@ -1638,7 +1622,7 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
     // 目录形式（`--out out\`）要保留尾分隔符：`resolve` 会吃掉它，而「目录导出」靠它判定。
     const trailingSep = /[\\/]$/.exec(out)?.[0]
     const outPath = trailingSep ? resolve(out) + trailingSep : resolve(out)
-    const result = await cliRun(filePath, outPath, { mode, assetsDir, fontsDir, projectRoot, libs, includeHidden, include2D, part, allParts })
+    const result = await cliRun(filePath, outPath, { assetsDir, fontsDir, projectRoot, libs, includeHidden, include2D, part, allParts })
 
     if (result.ok) {
       process.stdout.write(`✓ ${filePath} → ${outPath} (${result.outputFormat})\n`)
@@ -1686,7 +1670,6 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
           .filter(Boolean) as ViewSpec[])
       : undefined
     const result = await cliView(filePath, outPath, {
-      mode,
       assetsDir,
       fontsDir,
       projectRoot,
@@ -1737,7 +1720,6 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
       return 1
     }
     const result = await cliOutline(filePath, outPath, {
-      mode,
       assetsDir,
       fontsDir,
       projectRoot,

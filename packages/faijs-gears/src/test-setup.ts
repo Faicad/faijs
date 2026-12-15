@@ -33,7 +33,7 @@ export function initOCCT(): Promise<void> {
     // 本包只消费 kernel.brep；fonts/texture/assets/events 测试与脚本都用不到，置 null 并在此注明。
     const backends: Backends = {
       contractVersion: CONTRACT_VERSION,
-      config: { mode: 'brep', brepEngineId: engine.id },
+      config: { brepEngineId: engine.id },
       kernel: { brep: engine.primitives, csg: undefined, sdf: undefined },
       fonts: null,
       texture: null,

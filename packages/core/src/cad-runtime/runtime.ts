@@ -23,12 +23,11 @@ import { BREP_TESS } from '../shape/types'
 import type { BrepChainState } from '../brep/brep-chain'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
-import { getActiveBrepEngine, hasBrepEngine, getActiveBrepEngineId, getMeshSolidBackend } from '../brep/engine/registry'
+import { getActiveBrepEngine, hasBrepEngine, getActiveBrepEngineId } from '../brep/engine/registry'
 import { ensureOcctDefaultEngine } from '../brep/engine/adapters/occt'
-import { MeshSolidRegistry } from '../brep/mesh-solid'
 import { ParseError } from '../lang/parse-error'
 import type { SecurityPolicy } from '../lang/security-scanner'
-import type { HostPorts, ExecutionMode } from './ports'
+import type { HostPorts } from './ports'
 import { clearOpEffects, formatNoEffectWarning, isNoEffect, takeOpEffects, type OpEffect } from '../api/internal/op-effect'
 import { dynamicCountWarning, planInstances, type PlanInstance } from '../lang/plan-instances'
 import { checkSketchStatements } from '../lang/check-sketch'
@@ -60,7 +59,6 @@ import {
   type AssemblyKinematicsPose,
   configureTessellation, getTessellation, type TessellationDensity,
   configureTessellationTiming, getTessellationTiming, setNativeLifetime, type TessellationTiming,
-  setChainPreference,
   takeRuntimeNoticeBatch,
   type RuntimeNoticeEntry,
   getMeasureMode, clearMeasurementBuffer, takeMeasurements, pushMeasurement,
@@ -83,7 +81,7 @@ import { computeContentKey, stableFingerprint } from './content-key'
 import { SCRIPT_UNIT_CONSTANTS, SCRIPT_ANGLE_CONVERSIONS } from '../units'
 export { computeContentKey } from './content-key'
 export { stableFingerprint } from './content-key'
-import { isCompoundLike, brepOf, getSlot, ensureSlot, hasMeshSolid, type CompoundShape } from '../shape'
+import { isCompoundLike, brepOf, getSlot, ensureSlot, type CompoundShape } from '../shape'
 import { getShapeKind, isVolumetric } from '../shape-kind'
 import { getBrepApi } from '../brep/handle-bridge'
 import type { AssemblyBehavior, AssemblyDecl } from '../extra/ops/compound'
@@ -500,7 +498,7 @@ export interface CadRuntimeOptions {
   /**
    * BREP handle lifetime mode (default `'eager'`, the historical behaviour):
    * - `'eager'`: when a variable slot is overwritten or a cache entry is evicted, the runtime
-   *   decides "no other referent" from a registry view (solidCache + meshSolidRegistry) and
+   *   decides "no other referent" from the solidCache registry view and
    *   releases the old handle at once. Shapes that escaped into array elements, nested
    *   objects or closures are outside that view and get freed into dangling handles.
    * - `'gc'`: a native object's lifetime follows JS reachability — overwrite and cache
@@ -589,7 +587,6 @@ export class CadRuntime {
   /** The host-injected environment capabilities. */
   readonly ports: HostPorts
   /** The execution mode (auto/brep/mesh). */
-  readonly mode: ExecutionMode
   /** direct 是唯一执行路径。保留属性以兼容外部读取。 */
   readonly executorMode = 'direct' as const
 
@@ -658,7 +655,6 @@ export class CadRuntime {
    * **与 `solidCache` 并列且互不干扰**：网格零件永不进 BREP 链，BREP 实体也永不
    * 进本表。释放语义与 solidCache 对齐（覆盖不释放、delete/clear 释放）。
    */
-  private readonly meshSolidRegistry = new MeshSolidRegistry()
 
   /**
    * 惰性初始化的 BREP 链：solidCache / faceEvolutionCache 引用实例持久 Map，
@@ -1005,12 +1001,10 @@ export class CadRuntime {
 
   constructor(
     ports: HostPorts,
-    mode: ExecutionMode = 'auto',
     libs: Record<string, LibNamespace> = {},
     options: CadRuntimeOptions = {},
   ) {
     this.ports = ports
-    this.mode = mode
     this.libs = libs
     this.namespaces = { ...libs } as Namespaces
     this.securityPolicy = options.security ?? 'strict'
@@ -1066,7 +1060,6 @@ export class CadRuntime {
     configureBackends({
       contractVersion: CONTRACT_VERSION,
       config: {
-        mode: this.mode,
         get brepEngineId() {
           return getActiveBrepEngineId()
         },
@@ -1087,11 +1080,6 @@ export class CadRuntime {
         get sdf() {
           return portsOf().sdf
         },
-        get meshSolid() {
-          // 网格实体后端来自 mesh 引擎槽（与 BREP 槽独立注册）——换 BREP 引擎
-          // 不影响网格零件能力，反之亦然（R2 双槽位正交）。
-          return getMeshSolidBackend() ?? undefined
-        },
       },
       fonts: this.ports.fonts,
       texture: this.ports.texture,
@@ -1099,8 +1087,6 @@ export class CadRuntime {
       events: this.ports.events,
       cad: this.namespaces.cad,
     })
-    // 网格实体注册表在装配后认领后端（释放句柄要用它；未装配则 null）。
-    this.meshSolidRegistry.setBackend(getMeshSolidBackend())
     // The handle liveness registry belongs to the global state claimed by this instance:
     // install this instance's registry in 'gc' mode, uninstall it in 'eager' mode.
     setNativeLifetime(this.nativeLifetime.active ? this.nativeLifetime : null)
@@ -1108,18 +1094,14 @@ export class CadRuntime {
 
   /**
    * 确保持久 BREP 链存在（惰性初始化）。
-   * 引擎从注册表取当前 BREP 引擎（宿主装配时注册）；无引擎或 mesh 模式 → kernel 为 null。
-   * OCCT 是内置默认引擎：宿主未注册任何引擎时，非 mesh 模式自动装配 OCCT——
-   * 现有宿主无需改动即恢复默认 BREP 行为；换引擎仍是静态的（装配期注册其它引擎即可）。
+   * 引擎从注册表取当前 BREP 引擎（宿主装配时注册）；无引擎 → kernel 为 null。
+   * OCCT 是内置默认引擎：宿主未注册任何引擎时自动装配 OCCT——现有宿主无需改动即
+   * 恢复默认 BREP 行为；换引擎仍是静态的（装配期注册其它引擎即可）。
    */
   private async ensureBrepChain(): Promise<BrepChainState> {
     if (this.brepChain) return this.brepChain
-    if (this.mode !== 'mesh') {
-      await ensureOcctDefaultEngine()
-    }
-    const engine = this.mode === 'mesh' || !hasBrepEngine()
-      ? null
-      : await getActiveBrepEngine()
+    await ensureOcctDefaultEngine()
+    const engine = !hasBrepEngine() ? null : await getActiveBrepEngine()
     const kernel = engine?.primitives ?? null
     this.kernel = kernel
     // 'gc' mode: once a handle has been collected by the GC, withdraw the solidCache name
@@ -1197,7 +1179,6 @@ export class CadRuntime {
   private escapeHandleSet(): Set<number> {
     const keep = new Set<number>()
     for (const h of this.solidCache.values()) keep.add(h as unknown as number)
-    for (const h of this.meshSolidRegistry.values()) keep.add(h as unknown as number)
     if (this.nativeLifetime.active) {
       for (const h of this.nativeLifetime.wrappedHandles()) keep.add(h)
     }
@@ -1559,7 +1540,6 @@ export class CadRuntime {
     // 脚本链偏好（cad.useMeshChain）随全量执行从零声明。增量重放（updateIncremental
     // → replayFrom）与 append 不重置——前缀/累积代码是权威，其声明的偏好沿用；
     // update 把 useMeshChain 语句改掉/删掉时由 updateIncremental 的前缀扫描兜底。
-    setChainPreference(null)
     // 量纲门禁（2026-10-25 阶段 3）：`opDims` 也在这里传 —— execute 与 check 用同一套
     // 判据，两端（web 门禁 / 小程序执行）不再分叉。历史 NOTE（2026-10-21）记录的
     // 「接上后 703 测试失败」全部由 length 槽位的裸数字触发，而 2026-10-25 已把槽位级
@@ -2001,9 +1981,6 @@ export class CadRuntime {
     }
     const brepSolids = this.directBrepSolids(terminals, compounds)
     const tB = Date.now()
-    // 网格零件落位（方案 2026-10-01 §3.3）：load 的 mesh 路径在 op 内完成规范化 +
-    // 近似拓扑构建，把「句柄」与「拓扑数据」登记为 pending；此处收编。
-    this.applyPendingMeshSolids(de.meshSolidSnapshot, de.meshTopologySnapshot)
     // T3：拓扑——宿主注入（mesh/primitive，setTopology 缓存）原样带出 + BREP 真拓扑
     // 自动构建（与 collectResult 的 topology='auto'/'brep' 面同构）。solidCache 已由
     // DirectExecutor 的 setSolid 钩子同步（逐单元执行后写入），此处 buildBrepTopology
@@ -2075,19 +2052,9 @@ export class CadRuntime {
           // 带孔件（面表 528 三角形）再换回素 box（显示 12 三角形），面表与显示几何
           // 彻底对不上，端侧按落点归类必然错。
           // 指纹可判（两侧都有 contentKey）⇒ 走到这里就是"指纹不等"（相等的情形已在
-          // 上面的命中分支 return），必须重建。指纹不可判（宿主 setTopology 注入 /
-          // 网格近似条目）⇒ 维持既有判据（mesh→brep 切链时重建，其余原样带出）。
-          const fingerprintComparable = oldExisting.contentKey !== undefined && ck !== undefined
-          if (!fingerprintComparable) {
-            // 陈旧 mesh 条目遮蔽（2026-10-22 mesh-chain-switch）：上一轮该零件是
-            // **网格零件**（近似拓扑 source='mesh' 已入 topologyCache），本轮重放后它
-            // 已回到 BREP 链（如删掉 `cad.useMeshChain` 语句 → executeDirectText 重跑
-            // 为 auto）——若直接 `return`，结果里 source 还是上一轮的 'mesh'，与当前
-            // 链事实不符（单一真源）。当前 ctx 变量不再是网格实体 → 重建为 brep 拓扑。
-            const v = de.getCtxVar(String(partName))
-            const stillMesh = v != null && typeof v === 'object' && hasMeshSolid(v as Shape)
-            if (oldExisting.source !== 'mesh' || stillMesh) return
-          }
+          // 上面的命中分支 return），必须重建。指纹不可判（宿主 setTopology 注入的
+          // 条目无 contentKey）⇒ 维持既有条目、原样带出。
+          if (oldExisting.contentKey === undefined || ck === undefined) return
         }
         const v = de.getCtxVar(String(partName))
         // 多零件 load（compound）：成员各带 BREP solid（fromBrep(shape,{solid})，
@@ -2833,36 +2800,7 @@ export class CadRuntime {
     }
   }
 
-  /**
-   * 收编 load op 登记的网格实体句柄 + 近似拓扑（方案 2026-10-01 §3.3）。
-   *
-   * **顶替防护**：PartName 会被重写（`let a = cad.load({…})` 之后
-   * `a = cad.boxBrep(…)`）。登记前必须核对「当前 ctx 变量槽里挂的就是这个句柄」
-   * （即 `fromMeshSolid` 确实为**当前**这个输出跑过）——否则会把网格实体身份写到一个
-   * BREP 实体上，破坏 `solid`/`meshSolid` 互斥不变量。核不上就整条跳过（旧句柄由
-   * 链释放兜底）。
-   *
-   * @param solids - 待收编的 网格实体句柄（PartName → handle）。
-   * @param topologies - 待收编的 近似拓扑数据（PartName → SelectorRuntimeData）。
-   */
-  private applyPendingMeshSolids(
-    solids: Map<PartName, unknown>,
-    topologies: Map<PartName, unknown>,
-  ): void {
-    const de = this.directExecutor
-    const accepted = new Set<PartName>()
-    for (const [part, handle] of solids) {
-      const v = de.getCtxVar(String(part))
-      if (!v || typeof v !== 'object') continue
-      if (getSlot(v)?.meshSolid !== handle) continue
-      this.meshSolidRegistry.set(part, handle as BrepHandle)
-      accepted.add(part)
-    }
-    for (const [part, data] of topologies) {
-      if (!accepted.has(part)) continue
-      this.setTopology(part, 'mesh', data as SelectorRuntimeData)
-    }
-  }
+
 
   /**
    * Get the topology data for a part.
@@ -2881,22 +2819,11 @@ export class CadRuntime {
     this.topologyCache.delete(partName)
   }
 
-  /**
-   * 网格实体句柄注册表的只读视图（诊断 / 宿主判定用）。
-   *
-   * 与 `brepChain.solidCache` 平行：宿主想判定"某 part 是不是网格零件"，用
-   * `shape.hasMeshSolid(shape)`；想拿句柄做网格语义操作，从这里取。
-   * @returns the runtime's mesh solid registry.
+    /** Persistent handle counts for bounded leak probes.
+   * @returns solid persistent handle count.
    */
-  get meshSolids(): MeshSolidRegistry {
-    return this.meshSolidRegistry
-  }
-
-  /** Persistent handle counts for bounded leak probes.
-   * @returns solid and mesh persistent handle counts.
-   */
-  persistentHandleCounts(): { solid: number; mesh: number } {
-    return { solid: this.solidCache.size, mesh: this.meshSolidRegistry.size }
+  persistentHandleCounts(): { solid: number } {
+    return { solid: this.solidCache.size }
   }
 
   // ── 公开：实体缓存（BREP 序列化 / 回灌 / 回灌后出 mesh） ──
@@ -3325,13 +3252,10 @@ export class CadRuntime {
     }
   }
 
-  /** 句柄是否仍被 solidCache / meshSolidRegistry 的条目引用（原地变换共享判定）。 */
+  /** 句柄是否仍被 solidCache 的条目引用（原地变换共享判定）。 */
   private isSolidHandleReferenced(handle: BrepHandle): boolean {
     for (const h of this.solidCache.values()) {
       if (h === handle) return true
-    }
-    for (const h of this.meshSolidRegistry.values()) {
-      if ((h as unknown as number) === (handle as unknown as number)) return true
     }
     return false
   }
@@ -3356,8 +3280,6 @@ export class CadRuntime {
       this.brepChain?.meshShapeCache?.delete(name)
       // 同密度精化的幂等记录（引用判据已随 mesh 删除失配，这里删是卫生动作）
       this.refinedDensityCache.delete(name)
-      // 网格实体句柄（网格零件）：释放 + 删键（与 solidCache 同语义）
-      this.meshSolidRegistry.delete(name)
       // faceEvolutionCache / roleTableCache (same Map refs as runtime's)
       this.faceEvolutionCache.delete(name)
       this.roleTableCache.delete(name)
@@ -3567,10 +3489,6 @@ export class CadRuntime {
     // ── 脚本链偏好：前缀声明核对（cad.useMeshChain） ──
     // 增量重放跳过前缀（其效果由上次执行保留）。useMeshChain 语句本身被改掉/删掉时，
     // 新代码前缀不再声明该偏好 → 清除，否则重放会沿用陈旧的链（新代码已不要求它）。
-    // 文本扫描的保守边界：前缀注释里出现同名调用不算声明（偏好不因此被保留）。
-    const prefixHasChainDecl = newLines.slice(0, Math.max(0, startLine - 1)).some((l) => l.includes('useMeshChain'))
-    if (!prefixHasChainDecl) setChainPreference(null)
-
     // ── 重放 ──
     // G4 already checked: no relative imports → moduleLoad.seed = {}
     const libLoadFailure = await this.autoLoadLibsFromImports(meta.imports)
@@ -3664,8 +3582,6 @@ export class CadRuntime {
     // 共享句柄经 Set 去重只释放一次；kernel 侧 disposeHandle 幂等兜底重复释放。
     const handles = new Set<BrepHandle>(this.solidCache.values())
     this.solidCache.clear()
-    // 网格实体句柄（独立注册表，与 solidCache 并列）一并清理（守卫同样按剩余引用判定）
-    this.meshSolidRegistry.clear()
     if (this.nativeLifetime.active) {
       // 'gc' mode: also release handles held only by escaped references (array elements /
       // nested objects) that are in no name registry; then close the registry — no finalizer
@@ -3707,13 +3623,12 @@ import { createApiNamespace } from '../api/api-namespace'
  * Hosts may still register third-party libraries under any other name.
  *
  * @param ports - the host-injected environment capabilities.
- * @param mode - the execution mode (default 'auto').
  * @param libs - the host-injected library namespaces. Must NOT contain `cad`.
  * @param options - optional runtime options (e.g. `execBackend`, `tessellation`).
  * @returns a new CadRuntime with `cad` registered as the default namespace.
  * @throws if `libs.cad` is present (cad is a reserved binding name).
  */
-export function createRuntime(ports: HostPorts, mode?: ExecutionMode, libs?: Record<string, LibNamespace>, options?: CadRuntimeOptions): CadRuntime {
+export function createRuntime(ports: HostPorts, libs?: Record<string, LibNamespace>, options?: CadRuntimeOptions): CadRuntime {
   if (libs && 'cad' in libs) {
     throw new Error(
       'E_CAD_RESERVED: "cad" is an engine-built-in reserved namespace. ' +
@@ -3721,7 +3636,7 @@ export function createRuntime(ports: HostPorts, mode?: ExecutionMode, libs?: Rec
       'custom library, or omit libs.cad to use the built-in cad namespace.',
     )
   }
-  const rt = new CadRuntime(ports, mode, libs, options)
+  const rt = new CadRuntime(ports, libs, options)
   rt.registerLib('cad', createApiNamespace(), {
     default: true,
     packageName: '@faicad/faijs',
@@ -3741,12 +3656,11 @@ export function createRuntime(ports: HostPorts, mode?: ExecutionMode, libs?: Rec
  * counterpart to avoid creating another same-name variant.
  *
  * @param ports - the host-injected environment capabilities.
- * @param mode - the execution mode (default 'auto').
  * @param libs - the host-injected library namespaces (no cad auto-registration).
  * @param options - optional runtime options.
  * @returns a new CadRuntime without cad registered.
  */
-export function createBareRuntime(ports: HostPorts, mode?: ExecutionMode, libs?: Record<string, LibNamespace>, options?: CadRuntimeOptions): CadRuntime {
+export function createBareRuntime(ports: HostPorts, libs?: Record<string, LibNamespace>, options?: CadRuntimeOptions): CadRuntime {
   if (libs && 'cad' in libs) {
     throw new Error(
       'E_CAD_RESERVED: "cad" is an engine-built-in reserved namespace. ' +
@@ -3754,5 +3668,5 @@ export function createBareRuntime(ports: HostPorts, mode?: ExecutionMode, libs?:
       'custom library, or use createRuntime() to get the built-in cad namespace.',
     )
   }
-  return new CadRuntime(ports, mode, libs, options)
+  return new CadRuntime(ports, libs, options)
 }

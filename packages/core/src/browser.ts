@@ -32,7 +32,7 @@ export type { ExecutionStats, ExecutionPath, ExecutionFallbackReason } from './c
 export type {
   HostPorts,
   CsgBackend, SdfBackend, FontProvider, TextureSampler,
-  AssetResolver, EventSink, ExecutionMode, HostEnv, LibLoader,
+  AssetResolver, EventSink, HostEnv, LibLoader,
   MeshData, PlaneParams, SplitResult as CsgSplitResult,
   DovetailGrooveParams as PortDovetailGrooveParams,
   DowelSplitParams as PortDowelSplitParams,
@@ -95,14 +95,9 @@ export type { TopologyLocateOptions, StepTopologyDiffResult } from './step/topol
 export { registerOcctBrepEngine, OCCT_BREP_ENGINE_ID } from './brep/engine/adapters/occt'
 export {
   registerBrepEngine, getBrepEngine, getActiveBrepEngine, hasBrepEngine, getActiveBrepEngineId, freezeEngineRegistries,
-  registerMeshEngine, getMeshEngine, getActiveMeshEngine, getActiveMeshEngineId, isMeshEngineRegistered, getMeshSolidBackend,
+  registerMeshEngine, getMeshEngine, getActiveMeshEngine, getActiveMeshEngineId, isMeshEngineRegistered,
 } from './brep/engine/registry'
 export type { BrepEngine, BrepEngineProvider, MeshEngine } from './brep/engine/registry'
-export { MeshSolidRegistry, normalizeMeshSolid, describeMeshSolid, buildMeshSolidTopology, weldToleranceFor } from './brep/mesh-solid'
-export type {
-  MeshSolidBackend, MeshSolidResult, MeshSolidKernelOps, MeshSolidInput, MeshSolidNormalizeOptions,
-} from './brep/mesh-solid'
-export { assertShapeSlotExclusive } from './cad-runtime/backend-dispatch'
 export type { BrepEngineApi } from './brep/engine/primitives'
 export type {
   BrepHandle, BrepMeshResult, BrepBoundingBox, BrepVec3, BrepEvolutionKind,

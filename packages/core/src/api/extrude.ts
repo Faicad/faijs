@@ -24,7 +24,7 @@ import { extrude as projectedExtrude } from './generated/operations'
 import { Vec3 as Vec3C } from '../math3d'
 import { solidToShape } from '../brep/brep-ops'
 import { getSolidBoundingBox } from '../brep/brep-utils'
-import { getCurrentStmt, getBackends, MeshUnsupportedError } from '../runtime-state'
+import { getCurrentStmt, getBackends } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, isWireLike, planeNormalOf } from '../shape'
 import { getShapeKind } from '../shape-kind'
@@ -34,7 +34,6 @@ import type { Provenance } from '../topology/naming/lineage'
 import { defineOp } from '../sdk'
 import { OpError } from './internal/result-unwrap'
 import { assertPositiveNumber } from './assert'
-import { meshFaceEntry, meshKernelFailure, meshSolidProductWithBackend } from './internal/mesh-solid-op'
 import { normalizeUpToTarget, clipByUpToPlane } from './up-to'
 import type { Shape, Vec3 } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
@@ -467,49 +466,6 @@ function extrudeBidirectionalUpTo(
  * @returns the new mesh solid (a new mesh part).
  * @throws {MeshUnsupportedError} on the mesh path when `upTo` is requested.
  */
-function extrudeMeshChain(input: Shape, params: unknown): Shape {
-  if (!input) throw new Error('[api/extrude] no input geometry')
-  if (isWireLike(input)) {
-    throw new Error(extrudeNeedsFaceMessage(input))
-  }
-  const entry = meshFaceEntry(input, 'extrude')
-
-  const o = normalizeExtrudeOptions(params)
-  assertExtrudeOptions(o)
-  if (o.upTo !== undefined) {
-    throw new MeshUnsupportedError(
-      'E_MESH_SOLID_UNSUPPORTED: extrude upTo is not available on the mesh path — it needs the precision ' +
-      'chain to intersect and trim against a target face. Give an explicit length instead',
-      getCurrentStmt(),
-    )
-  }
-  if ((o.backwardLength ?? 0) > 0) {
-    throw new MeshUnsupportedError(
-      'E_MESH_SOLID_UNSUPPORTED: extrude backwardLength is not available on the mesh path — ' +
-      'bidirectional extrusion needs the precision chain (translate + extrude). Give a single direction instead',
-      getCurrentStmt(),
-    )
-  }
-
-  // 【缺省方向改造】网格链同一条口径：缺省 = 面法向（显式 normal / 向量形态不变）。
-  const normal = new Vec3C(...(o.normal ?? resolveHandleNormal(entry.kernel, entry.face) ?? [0, 0, 1])).normalize()
-  const sign = o.mode === 'backward' ? -1 : 1
-  const v: Vec3 = [normal.x * o.length! * sign, normal.y * o.length! * sign, normal.z * o.length! * sign]
-
-  let solid: BrepHandle
-  try {
-    solid = entry.kernel.extrude(entry.face, v[0]!, v[1]!, v[2]!)
-  } catch (cause) {
-    throw meshKernelFailure(
-      'extrude',
-      'E_EXTRUDE_FAILED',
-      `extruding a mesh-chain face by ${o.length} along [${v.join(', ')}]`,
-      cause,
-    )
-  }
-  return meshSolidProductWithBackend(entry.backend, solid)
-}
-
 /**
  * 沿 normal 拉伸几何（面 → 棱柱）。
  *
@@ -553,10 +509,6 @@ function extrudeMeshChain(input: Shape, params: unknown): Shape {
  */
 export const extrude = defineOp({
   name: 'extrude',
-  meshEngines: ['brepkit'],
-  mesh(input: Shape, params: unknown): Shape {
-    return extrudeMeshChain(input, params)
-  },
   brep: async (input: Shape, params: unknown): Promise<Shape> => {
     if (!input) throw new Error('[api/extrude] no input geometry')
     // Phase 3 执行前预检：1D 曲线（wire / helix / sketch as:'wire'）不是面，不得落进

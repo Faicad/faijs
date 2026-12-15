@@ -2,42 +2,38 @@
  * faijs-extra load — 加载库函数（统一 load 函数）
  *
  * file 指定资产名（用户上传文件名，不含路径、含后缀），经宿主资产解析器按名解析；
- * 格式由 file 后缀白名单自判（不依赖宿主 format 参数），isCadFormat 静态判定 brep/mesh，
- * 产物经 solid()/fromBrep() 构造器创建。
+ * 格式由 file 后缀白名单自判（不依赖宿主 format 参数），产物经 fromBrep() 构造器创建。
  *
- * @platform occt — 本文件 import `occt-kernel/occtKernel`（BREP 路径的 XCAF /
- * `importBrepToMesh` 平台面）。mesh 路径（STL/3MF）不依赖平台模块；本 op 无
- * `engines` 声明（不按 op 整体做引擎门，运行时按引擎能力静态分派，见下方注释）。
+ * cad 面只认 BREP 可承载的源（STEP/BREP/SVG/DXF）。STL / 3MF 这类三角网格源是
+ * 网格面的资产面，走 `@faicad/faijs-mesh` 的 `cad_mesh.load`——那里有 weld/unify
+ * 与近似拓扑的完整管线，cad.load 不代劳。
+ *
+ * @platform occt — 本文件 import `occt-kernel/occtKernel`（XCAF / `importBrepToMesh`
+ * 平台面）。本 op 无 `engines` 声明（运行时按引擎能力静态分派，见下方注释）。
  */
 
 import type { Shape } from '../../shape/types'
 import type { CompoundShape } from '../../shape'
 import type { ImportModel, ImportAssemblyNode } from '../../mesh/import-model'
-import { importFile, detectStepUnit } from '../../mesh/io'
-import { isCadFormat } from '../../brep/brep-chain'
+import { detectStepUnit } from '../../mesh/io'
+import { } from '../../brep/brep-chain'
 import {
   loadBrepAssembly, loadBrepAssemblyNative, solidToShape, type LoadBrepAssemblyPart,
 } from '../../brep/brep-ops'
-import { weldToleranceFor } from '../../brep/mesh-solid'
 import { importBrepToMesh } from '../../occt-kernel/occtKernel'
-import { reconstructSolidFromMesh } from '../../occt-kernel/meshReconstruct'
-import { parseStl } from '../../mesh/stl-loader'
 import { OCCT_BREP_ENGINE_ID } from '../../brep/engine/adapters/occt'
 import type { BrepHandle } from '../../brep/engine/types'
 import { OpError } from '../../api/internal/result-unwrap'
 import {
   getBackends, BrepUnsupportedError, getCurrentStmt,
   setPendingDetectedUnit, setPendingImportModel,
-  setPendingMeshSolid, setPendingMeshTopology,
 } from '../../runtime-state'
-import { solid, compound, fromBrep, fromMeshSolid } from '../../shape'
+import { compound, fromBrep } from '../../shape'
 import { UNIT_DIM, type UnitName } from '../../units'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import { runtimeLineage } from '../../topology/naming/lineage'
 import { asStmtId, type PartName } from '../../identity'
 import { HASH_UPPER_BOUND } from '../../brep/face-evolution'
-// 只取**类型**：后端实现的运行时依赖（内核、拓扑构建器）留在 core，不进扩展库。
-import type { MeshSolidBackend } from '../../brep/mesh-solid'
 
 /**
  * 执行加载操作（统一 load 函数）
@@ -59,18 +55,14 @@ import type { MeshSolidBackend } from '../../brep/mesh-solid'
  * @note 语言正常化后 loadFile/loadUrl/loadByKey 别名已删除（A4），统一为 `load` 一个函数。
  * @returns Shape 加载的几何，永远是 part 的第一条语句，后面可接特征链。
  * @param params.file - 资产文件名（用户上传名，不含路径、含后缀，如 'vise.3mf'）；内容按名从宿主资产库取。type:string
- * @param params.unit - **强制设置模型的源单位**：仅对无内部单位声明的 mesh 格式
- *   （STL/3MF）有效——提供即覆盖/忽略模型内部记录的单位（3MF `<model unit>`），
- *   按指定单位折算坐标；只有调用方确实知道单位时才提供（用户手写脚本）。未提供
- *   时：STL faijs 启发式（guessStlUnit）、3MF 文件声明。**STEP/BREP 不支持**——
- *   走 OCCT 链、单位由文件内部声明决定（读取时折算），提供 unit 直接报错。type:string
- * @note 格式由 `file` 后缀白名单自判：stl/3mf → mesh 路径；step/stp/stpz/brep → BREP 路径。宿主不再传 `format`。
- * @note 后缀白名单未命中 → 报错（不猜格式）；3MF 后缀会做 zip 魔数 sanity（后缀与内容明显不符时报错）。
+ * @param params.unit - **不支持**：STEP/BREP 走 OCCT 链、单位由文件内部声明决定
+ *   （读取时折算）；提供 unit 直接报错。网格源的单位折算属 `cad_mesh.load`。type:string
+ * @note 格式由 `file` 后缀白名单自判：step/stp/stpz/brep/svg/dxf。宿主不再传 `format`。
+ * @note 后缀白名单未命中 → 报错（不猜格式）。
  * @note 本 op 要求导入物含实体（历史契约）。非实体（wire/face/shell）的导入是平台 `cad.import_brep` 的一等能力，不由本 op 承担。
  * @deprecated **`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用的「文件导入 Feature」提供——`file` 读的是应用侧资产库（按用户上传文件名注册），产物语句位置与命名都是画布语义。不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。2026-10-06 起多零件文件不再单零件收敛——全量以 compound + `ExecutionResult.importModels` 返回；宿主按 `importModel.parts` 身份批量建 part。
  * @example
- * const p = cad.load({ file: 'box.stl' })
- * const p = cad.load({ file: 'box.3mf' })
+ * const p = cad.load({ file: 'box.step' })
  * const p = cad.load({ file: 'model.step' })
  */
 export async function load(params: Record<string, unknown>): Promise<Shape | CompoundShape> {
@@ -99,40 +91,20 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
   const buffer = (await assets.resolveByKey(file)).bytes
   assertFileMagic(fmt, buffer, file)
 
-  // 静态判定路径：mesh 模式 / 无 kernel / 非 CAD 源 → mesh 路径；否则 BREP 路径
-  // STL 特例（2026-10-17）：brepkit/occt 的 L1 面都有 importStl——STL 可以在内核里
-  // 直接构造成**真 BREP 实体**（带面-边邻接），而不是走 importIndexedMesh→weld 的
-  // 网格路径。网格路径的产物在 brepkit 下无任何特征操作能力（边无邻接面、钻孔/分割
-  // 无实现）；BREP 路径则圆角可选边、钻孔/分割走内核布尔，全链可用。**3MF 仍走 mesh
-  // 路径**（内核无 import3mf，三角网格只能 importIndexedMesh）。
+  // 静态判定：cad 面只有 BREP 路径。三角网格源（STL/3MF）不在本 op 的资产面内——
+  // 网格源需要 weld/unify + 近似拓扑，那是 `@faicad/faijs-mesh` 的 `cad_mesh.load`。
   const { config, kernel: kernels } = getBackends()
   const kernel = kernels.brep as BrepEngineApi | null
-  const useBrep =
-    config.mode !== 'mesh' && !!kernel &&
-    (isCadFormat({ format: fmt }, true) || fmt === 'stl')
-
-  // brep 模式且将走 mesh-only 路径 → 调用前抛错，不静默回退
-  if (!useBrep && config.mode === 'brep') {
-    throw new BrepUnsupportedError('E_BREP_UNSUPPORTED: load op has no BREP implementation for this source')
+  if (fmt === 'stl' || fmt === '3mf') {
+    throw new OpError(
+      'load',
+      'E_ARGS_FORM',
+      `[extra/load] ${JSON.stringify(file)}: 三角网格源（STL/3MF）走 cad_mesh.load（@faicad/faijs-mesh）——` +
+      'cad.load 只加载 BREP 可承载的源（STEP/BREP/SVG/DXF）。',
+    )
   }
-
-  // mesh 路径：importFile 返回 { shape, parts, unit, importModel? } — unit 是文件
-  // 源单位（必然有值；faijs 单一真源；元数据；坐标已是基准值）。opts.unit 强制
-  // 设置源单位（mesh 格式：STL 直接折算；3MF 覆盖 `<model unit>` 声明）；未提供
-  // 时 STL 走 guessStlUnit 猜测、3MF 走文件声明。P0（方案 §5.4）：多零件 mesh
-  // （多 object 3MF）不再折叠——全量 parts 以 compound 返回 + importModel 登记；
-  // 单零件保持现状（buildMeshPart）。
-  if (!useBrep) {
-    const opts = buildImportOpts(params.unit)
-    const { shape, parts, unit, importModel } = await importFile(buffer, fmt, opts)
-    registerDetectedUnit(unit)
-    if (importModel) registerImportModel(importModel)
-    if (parts.length > 1) {
-      // 多零件：compound 全量返回（children 序 = parts.index = importModel.parts.index）。
-      // 多零件的网格实体/近似拓扑登记属 P2（宿主按 compound.children 建 part 时处理）。
-      return compound(parts)
-    }
-    return buildMeshPart(shape, file)
+  if (!kernel) {
+    throw new BrepUnsupportedError('E_BREP_UNSUPPORTED: load op needs a BREP kernel to import this source')
   }
 
   // BREP 路径（直接执行，不包 try-catch！异常 = 未预期错误，冒泡上报）
@@ -144,7 +116,6 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
   // 单位声明折算（XCAF / fromBREP 均如此），**不支持用户强制设置单位**。因此
   // BREP 路径**拒绝 params.unit**：用户显式提供 unit → 明确报错（不缩放、不
   // workaround——缩放+重三角化会改变几何精度语义，且与文件声明矛盾）。
-  // STL/3MF（mesh 路径，importFile）支持 opts.unit 强制折算（坐标可直接缩放）。
   const forcedUnit = buildImportOpts(params.unit)?.unit
   if (forcedUnit) {
     throw new OpError(
@@ -152,7 +123,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
       'E_ARGS_FORM',
       `[extra/load] ${JSON.stringify(file)}: unit 参数不支持 ${fmt}（STEP/BREP 走 OCCT 链，` +
       '单位由文件内部声明决定、读取时折算，OCCT 不支持强制设置单位）；' +
-      '请去掉 unit 参数，unit 仅支持无内部单位声明的 mesh 格式（STL/3MF）。',
+      '请去掉 unit 参数（cad.load 没有可折算单位的网格源）。',
     )
   }
   const text = new TextDecoder().decode(new Uint8Array(buffer))
@@ -177,41 +148,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
   }
   let brepParts: LoadBrepAssemblyPart[]
   let assembly: ImportAssemblyNode | undefined
-  if (fmt === 'stl') {
-    // STL 原生 BREP 通道：kernel.importStl → 单实体（无装配层级；成员名 imported:0）。
-    // 与 loadBrepAssemblyNative 同一 L1 契约面；STL 无内部单位声明 → 默认 mm
-    // （detectStepUnit 对 STL 文本必然返回 null，registerDetectedUnit 落到 'mm'）。
-    //
-    // importStl 的实体**逐面独立、边不共享**——直接用它，edge naming 没有邻接面
-    // （圆角选不了边）。缝合方式按内核分派（mesh 后端与 brep 引擎**同内核**才可用
-    // 其私有 weld 原语，句柄域必须一致）：
-    //   · brepkit（weapp）：importStl → weld（缝共享边）→ unify（合并共面）——与
-    //     mesh 路径 normalizeMeshSolid 同一规范化管线；
-    //   · occt（web）：网格 → OCCT 愈合管线 reconstructSolidFromMesh（importStl →
-    //     fixShape → healSolid → unifySameDomain，见 occt-kernel/meshReconstruct.ts）——
-    //     brepkit 的 weld 吃 brepkit 句柄，不能处理 occt 句柄。
-    const meshBackend = getBackends().kernel.meshSolid as MeshSolidBackend | undefined
-    const canWeld = meshBackend !== undefined && meshBackend.kernel === kernel
-    let solid: BrepHandle
-    if (canWeld) {
-      const imported = kernel!.importStl(buffer)
-      const faces = kernel!.getSubShapes(imported, 'face')
-      solid = meshBackend!.ops.weld(faces, weldToleranceFor(kernel!, imported))
-      meshBackend!.ops.unify(solid)
-      kernel!.release(imported)
-    } else if (config.brepEngineId === 'smlib') {
-      // smlib：内核级 importStl 桥（SmApiImportStlEx，wasm 0.45.6+ 内置）。
-      // 桥内做顶点焊接（容差由调用方传）→ 产物为水密 B-rep、带面-边邻接
-      // （edge naming 可选边），无需再走 weld/unify——smlib 无 meshSolid
-      // 后端（weapp 只支持 brep），且 reconstructSolidFromMesh（occt 愈合
-      // 管线）对 STL 逐三角平面面的 heal 守卫会误判（2026-10-27 实测）。
-      solid = kernel!.importStl(buffer)
-    } else {
-      const parsed = parseStl(buffer)
-      solid = reconstructSolidFromMesh(kernel!, parsed.positions, parsed.indices)
-    }
-    brepParts = [{ index: 0, name: file, shape: solidToShape(kernel!, solid), solid, color: null }]
-  } else if (fmt === 'brep' && hasXcafChannel) {
+  if (fmt === 'brep' && hasXcafChannel) {
     // CASCADE BREP 文本（单 solid，无装配树）：XCAF（STEPCAFControl_Reader）
     // 读不了 BREP 语法——occt 下唯一读取实现是 kernel.fromBREP（importBrepToMesh）。
     // 非 occt 引擎走下方 `loadBrepAssemblyNative`（同一 kernel.fromBREP，走契约面）。
@@ -344,37 +281,6 @@ function buildImportedRoles(
  * @param file - the source file name (error messages).
  * @returns the constructed shape (mesh solid when a backend is assembled).
  */
-function buildMeshPart(shape: Shape, file: string): Shape {
-  const backend = getBackends().kernel.meshSolid as MeshSolidBackend | undefined
-  if (!backend) return solid(shape)
-
-  const part = getCurrentStmt()?.outputs[0]
-  let result: ReturnType<MeshSolidBackend['normalize']>
-  try {
-    result = backend.normalize({ positions: shape.positions, indices: shape.indices })
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err)
-    throw new OpError(
-      'load',
-      'E_MESH_SOLID_UNWELDABLE',
-      `E_MESH_SOLID_UNWELDABLE: [extra/load] ${JSON.stringify(file)} could not be normalized into a mesh solid` +
-      `${part ? ` (part "${part}")` : ''}: ${reason}`,
-      { cause: err },
-    )
-  }
-
-  // 句柄 + 近似拓扑登记：load op 拿不到 CadRuntime 实例，故走 pending 通道
-  // （与 detectedUnit / multiPartCount 同模式），引擎在语句执行后收编。
-  if (part) {
-    setPendingMeshSolid(part, result.solid)
-    setPendingMeshTopology(part, backend.buildTopologyData(result))
-  }
-  return fromMeshSolid(
-    { positions: result.mesh.positions, indices: result.mesh.indices },
-    { meshSolid: result.solid },
-  )
-}
-
 /**
  * 文件级解析缓存（P2，2026-10-06）：按文件内容 SHA-256 缓存解析产物。
  *

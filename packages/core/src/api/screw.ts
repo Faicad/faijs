@@ -9,8 +9,6 @@
  */
 
 import type { Shape } from '../shape/types'
-// B3 correction (2026-10-06): no library-face cad aggregate — import the impl from its own module.
-import * as meshPrimitives from '../mesh/primitives'
 import { solidToShape } from '../brep/brep-ops'
 import { threadBrep } from './brep-operations/threadFns'
 import { getScrewSpec, threadToPitchMm, SCREW_HEAD_DIMS } from '../primitives/screw/screw-db'
@@ -232,19 +230,6 @@ function normalizeSpecParams(params: Record<string, unknown>): Record<string, un
  * const s = cad.screw({ system: 'metric', specIdx: 6, thread: 'coarse', length: 20, head: 'hex', nRad: 64 })
   */
 export const screw = defineOp({
-  mesh: async (params: Record<string, unknown>) => {
-    assertScrewParams(params)
-    const p = normalizeSpecParams(params)
-    return meshPrimitives.screw({
-      system: p.system as 'metric' | 'imperial',
-      specIdx: p.specIdx as number,
-      thread: p.thread as 'coarse' | 'fine' | 'custom' | 'none',
-      pitchCustom: p.pitchCustom as number | undefined,
-      length: p.length as number,
-      head: p.head as 'hex' | 'chc' | 'none',
-      nRad: p.nRad as number | undefined,
-    })
-  },
   brep: async (params: Record<string, unknown>) => {
     assertScrewParams(params)
     return screwBrep(normalizeSpecParams(params))

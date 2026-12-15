@@ -312,12 +312,3 @@ export interface HostPorts {
 }
 
 // ── 执行模式 ──
-
-/**
- * 执行模式（设计文档 §4.4）。
- *
- * - `auto`（默认）：优先 BREP，断链后自动切 mesh + EventSink 通知
- * - `brep`：强制 BREP，断链即报错 E_BREP_UNSUPPORTED，不自动切换
- * - `mesh`：全部走 mesh 路径
- */
-export type ExecutionMode = 'auto' | 'brep' | 'mesh'
