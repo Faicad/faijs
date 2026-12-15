@@ -59,6 +59,7 @@ import {
   type AssemblyKinematicsPose,
   configureTessellation, getTessellation, type TessellationDensity,
   configureTessellationTiming, getTessellationTiming, setNativeLifetime, type TessellationTiming,
+  takeAssetDigests,
   takeRuntimeNoticeBatch,
   type RuntimeNoticeEntry,
   getMeasureMode, clearMeasurementBuffer, takeMeasurements, pushMeasurement,
@@ -212,6 +213,13 @@ export interface ExecutionResult {
    * 于是"三类静默告警"在 CI 侧等于不存在。
    */
   infoEntries?: RuntimeNoticeEntry[]
+  /**
+   * 本次执行读入的数据资产内容哈希（`fai.data`）：`key → 'sha256:<hex>'`。
+   *
+   * 复现性契约要求资产随内容寻址（同脚本 + 不同资产 ≠ 等价结果）；脚本指纹只覆盖
+   * 源码，所以资产这一半必须单独带出来。无 `fai.data` 调用时缺省。
+   */
+  assetDigests?: Record<string, string>
   /** 失败信息（如果执行中途出错）；lineNo 为 DirectExecutor 路径新增（§4.2 E-add，宿主按现状读前三个字段不破裂）；code 为原始错误码（如有，如 E_TOPO_NOT_FOUND / E_ARGS_FORM）；expr/varName 为 C1 新增——出错表达式片段与变量名，使宿主/Agent 无需人工二分定位。 */
   failedAt?: { index: number; callee: string; message: string; lineNo?: number; code?: string; expr?: string; varName?: string }
   /** 逐终端的 BREP 实体（仅持有 solid 的终端出现在此表）。key 为终端 PartName。 */
@@ -719,7 +727,7 @@ export class CadRuntime {
    * immediately after the internal registration so the guard can distinguish
    * the engine's own first registration from a host's attempt to override.
    */
-  private static readonly RESERVED_BINDINGS = new Set(['cad', 'cad_mesh'])
+  private static readonly RESERVED_BINDINGS = new Set(['cad', 'cad_mesh', 'fai'])
   /**
    * Reserved marker for the `cad` binding: set right after the engine's own
    * registration so the guard can tell it apart from a host override attempt.
@@ -732,6 +740,13 @@ export class CadRuntime {
    * @internal
    */
   _meshNsReserved = false
+  /**
+   * Reserved marker for the `fai` binding（方案 2026-12-15-script-facility-extension §4.3）：
+   * 构造器与阵列原语是脚本面契约的一半，宿主覆盖它会让同一脚本在两家宿主上得到
+   * 不同几何——与 `cad` 同级的保留名。
+   * @internal
+   */
+  _faiReserved = false
 
   /** 宿主注册库（含 cad：由根门面 createRuntime 包装注入；注入编译产物 fn 的第二参 ns） */
   private readonly libs: Record<string, LibNamespace>
@@ -789,7 +804,8 @@ export class CadRuntime {
     // Reserved binding guard (2026-10-13, extended 2026-12-15)：`cad`（实体面）与
     // `cad_mesh`（网格面）都是引擎内置保留名。引擎自身第一次注册时置对应 reserved
     // 标记；此后宿主的任何注册/覆盖尝试一律拒绝。
-    const reserved = binding === 'cad' ? this._cadReserved : binding === 'cad_mesh' ? this._meshNsReserved : false
+    const reserved =
+      binding === 'cad' ? this._cadReserved : binding === 'cad_mesh' ? this._meshNsReserved : binding === 'fai' ? this._faiReserved : false
     if (CadRuntime.RESERVED_BINDINGS.has(binding) && reserved) {
       throw new Error(
         `E_CAD_RESERVED: "${binding}" is an engine-built-in reserved namespace. ` +
@@ -1625,6 +1641,10 @@ export class CadRuntime {
 
   /** 取走 api 层上报的运行时提示（文本 + 结构化），两路同时并入结果。 */
   private pushRuntimeNoticeBatch(result: ExecutionResult): void {
+    const digests = takeAssetDigests()
+    if (digests.length > 0) {
+      result.assetDigests = Object.fromEntries(digests)
+    }
     const { messages, entries } = takeRuntimeNoticeBatch()
     if (messages.length === 0) return
     result.infos.push(...messages)
@@ -3619,6 +3639,7 @@ export class CadRuntime {
 // ── 工厂函数 ──
 
 import { createApiNamespace } from '../api/api-namespace'
+import { createFaiNamespace } from '../api/fai'
 
 /**
  * Create a CadRuntime with the built-in `cad` namespace auto-registered as the
@@ -3657,6 +3678,15 @@ export function createRuntime(ports: HostPorts, libs?: Record<string, LibNamespa
   // Mark `cad` as reserved — any subsequent `registerLib('cad', ...)` from the
   // host will be rejected by the guard at the top of registerLib.
   rt._cadReserved = true
+  // `fai`：几何构造器 / 阵列原语 / 数据表（方案 2026-12-15-script-facility-extension §4）。
+  // autoLift: false —— 这些是纯函数（规则求值、段环构造），不进 op 分派/血缘图；
+  // 注册成 lib 绑定是为了让静态面（metadata-extractor 的 namespaces /
+  // security-scanner 的命名空间保护）与执行面（`__ns.fai.foo(...)`）看到同一个绑定。
+  rt.registerLib('fai', createFaiNamespace(), {
+    packageName: '@faicad/faijs',
+    autoLift: false,
+  })
+  rt._faiReserved = true
   // 网格面命名空间（方案 2026-12-15-api-split-brep-mesh §6.5）：网格 op 的实现住在
   // `@faicad/faijs-mesh`，core 不 import 它——宿主经 `ports.meshNamespace` 注入才存在
   // 保留绑定 `cad_mesh`；不注入则该绑定不存在（纯 BREP 运行时，方案 §6.1 不变量 1）。

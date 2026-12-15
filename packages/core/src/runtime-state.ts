@@ -219,6 +219,15 @@ export interface FaijsRuntimeState {
    */
   runtimeNoticeKeys?: Set<string>
   /**
+   * 本次执行读入的数据资产内容哈希（`fai.data` 写入，key → `sha256:<hex>`）。
+   *
+   * 为什么进运行时状态：`docs/reproducibility-contract.zh.md` 要求"字体、资产、纹理
+   * 必须随源码内容寻址"——同脚本配不同资产不得判为等价。脚本内容相同、资产被换掉时，
+   * 这份表是唯一能暴露差异的东西，所以它必须随结果一起离开执行上下文。
+   * 可选字段：旧构建没有。
+   */
+  assetDigests?: Map<string, string>
+  /**
    * 测量模式（方案 2026-12-13 §3.4）：'off'（默认）不测量；'named' 只测主动测量的；
    * 'all' 全量测量每个产生的 shape。采集在语句收尾（DirectExecutor afterStatement）做。
    */
@@ -560,6 +569,33 @@ export function reportRuntimeNoticeOnce(
   if (seen.has(key)) return
   seen.add(key)
   reportRuntimeNotice(msg, meta)
+}
+
+/**
+ * 登记一次数据资产读取的内容哈希（`fai.data` 调用；同 key 后写覆盖先写）。
+ *
+ * 与 `reportRuntimeNotice` 不同，这里**不产生任何用户可见文案**：资产哈希是给
+ * 复现性比对与导出元数据用的结构化事实，不是提醒。取走由 {@link takeAssetDigests}
+ * 在每次执行收尾完成（与提示同批），因此不会跨执行泄漏。
+ *
+ * @param key - 资产 key（脚本面 `fai.data('disc_blade0')` 里的那个字符串）。
+ * @param digest - `sha256:<hex>` 形态的内容哈希。
+ */
+export function recordAssetDigest(key: string, digest: string): void {
+  const st = getRuntimeState()
+  ;(st.assetDigests ??= new Map<string, string>()).set(key, digest)
+}
+
+/**
+ * 取走本次执行读入的资产哈希表并清空。
+ *
+ * @returns `key → digest` 的快照（无资产读取时为空数组）。
+ */
+export function takeAssetDigests(): Array<[string, string]> {
+  const st = getRuntimeState()
+  const out = [...(st.assetDigests ?? new Map<string, string>()).entries()]
+  st.assetDigests = new Map<string, string>()
+  return out
 }
 
 /**

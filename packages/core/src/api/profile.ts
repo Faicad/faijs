@@ -201,16 +201,45 @@ function isDrawnContour(v: unknown): v is Blueprint {
 }
 
 /**
+ * Flatten one nesting level of `contours`.
+ *
+ * Why: an array-valued producer (`fai.repeated(...)` — one loop per pattern instance)
+ * is the natural way to write "40 holes here", but a `contours` entry is one loop.
+ * Accepting `contours: [plate, holes]` and flattening here keeps that ergonomics
+ * without making any downstream consumer learn about nesting: `assertProfileParams`,
+ * {@link contourAnglesToRadians} and {@link buildProfileShape} all call this first,
+ * so there is exactly one place where nesting is legal.
+ *
+ * Only arrays are flattened (one level); a `ProfileLoop` / `Blueprint` object is
+ * left untouched, and the empty-array case stays visible for the caller's own
+ * `E_PROFILE_*` diagnosis.
+ *
+ * @param contours - raw `contours` argument (may contain one level of nested arrays).
+ * @returns a flat array when the input is an array; the input itself otherwise.
+ */
+export function flattenContours(contours: unknown): unknown {
+  if (!Array.isArray(contours)) return contours
+  const out: unknown[] = []
+  for (const entry of contours) {
+    if (Array.isArray(entry)) out.push(...entry)
+    else out.push(entry)
+  }
+  return out
+}
+
+/**
  * Normalize a `contours` argument to `Blueprint[]`.
  *
  * Accepts the segment-loop data form, a single drawn contour, or an array of
  * drawn contours. The two forms are never mixed — a mixed array is a caller bug
  * and is rejected rather than half-interpreted.
  *
- * @param contours - the raw `contours` argument (`ProfileLoop[]` | `Blueprint` | `Blueprint[]`).
+ * @param rawContours - the raw `contours` argument (`ProfileLoop[]` | `Blueprint` | `Blueprint[]`,
+ *   possibly nested one level deep by `fai.repeated`).
  * @returns one `Blueprint` per contour, in input order.
  */
-export function toContourBlueprints(contours: unknown): Blueprint[] {
+export function toContourBlueprints(rawContours: unknown): Blueprint[] {
+  const contours = flattenContours(rawContours)
   if (isDrawnContour(contours)) return [contours]
   if (!Array.isArray(contours)) {
     throw new Error('E_PROFILE_NO_CONTOURS: profile requires at least one contour')
@@ -253,9 +282,11 @@ export function toContourBlueprints(contours: unknown): Blueprint[] {
  * 无数值参数，原样放过。就地修改入参数组——与 `cad.createSketch` 的
  * `anglesToRadians` 同理：params 每次执行新建，宿主不持有。
  *
- * @param contours - `params.contours` 原值（`ProfileLoop[]` | `Blueprint` | `Blueprint[]`）。
+ * @param rawContours - `params.contours` 原值（`ProfileLoop[]` | `Blueprint` | `Blueprint[]`，
+ *   可能被 `fai.repeated` 嵌套一层）。
  */
-export function contourAnglesToRadians(contours: unknown): void {
+export function contourAnglesToRadians(rawContours: unknown): void {
+  const contours = flattenContours(rawContours)
   if (!Array.isArray(contours)) return
   // Per-loop dedup: each angle slot name only reports once per loop.
   const reported = new Set<string>()
@@ -289,7 +320,7 @@ export function contourAnglesToRadians(contours: unknown): void {
  * @param params the raw profile operation parameters.
  */
 export function assertProfileParams(params: Record<string, unknown>): void {
-  const contours = params.contours
+  const contours = flattenContours(params.contours)
   if (isDrawnContour(contours)) return
   if (!Array.isArray(contours) || contours.length === 0) {
     throw new Error('E_PROFILE_NO_CONTOURS: profile requires at least one contour')

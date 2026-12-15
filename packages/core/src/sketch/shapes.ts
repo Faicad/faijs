@@ -42,7 +42,7 @@
  */
 import type { Ref, SketchConstraint, SketchGeom } from './canonical.js'
 import { interpolateBSpline } from './bspline.js'
-import { PATTERN_MODE_KEYS, PATTERN_MODES, PATTERN_TAG_KEYS } from './pattern-spec.js'
+import { planRulePositions, type RuleIssueKind } from '../lang/locations.js'
 
 /** 平面内二维点（草图局部坐标，mm）。 */
 export type Pt2 = [number, number]
@@ -1444,135 +1444,43 @@ function basePositionOf(shape: SketchShape): Pt2 | undefined {
   return undefined
 }
 
-function integerAtLeastOne(value: unknown, what: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
-    badParam(`${what} must be an integer >= 1, got ${String(value)}`)
-  }
-  return value
-}
-
-/** 间距/步距：必须有限；`count > 1` 时不许为 0（零间距 = 想写 1 个实例，不是阵列）。 */
-function spacingValue(value: unknown, what: string, count: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    badParam(`${what} must be a finite number, got ${String(value)}`)
-  }
-  if (count > 1 && value === 0) {
-    badParam(`${what} must be non-zero when count > 1 (write count:1 if you meant a single instance)`)
-  }
-  return value
-}
-
-/** 方向向量归一化（`dir` 的长度不参与间距计算，写 [1,0] 与 [3,0] 等价）。 */
-function unitDirection(dir: Pt2): Pt2 {
-  const length = Math.hypot(dir[0], dir[1])
-  if (!(length > 0)) badParam(`pattern.dir must be a non-zero vector, got ${JSON.stringify(dir)}`)
-  return [dir[0] / length, dir[1] / length]
-}
-
-/** 应用 `overrides`：`skip` 删行（序号不回收）、`angle` 叠加。越界即报错，不静默忽略。 */
-function applyOverrides(
-  shape: SketchShape,
-  list: InstancePlan[],
-  overrides: readonly SketchSiteOverride[],
-): InstancePlan[] {
-  if (overrides.length === 0) return list
-  const live = new Map<number, InstancePlan>()
-  for (const inst of list) live.set(inst.instance, inst)
-  for (const o of overrides) {
-    if (!Number.isInteger(o.index) || o.index < 0 || o.index >= list.length) {
-      badParam(`overrides index ${String(o.index)} out of range for ${shape.kind} (${list.length} instance(s))`)
-    }
-    const inst = live.get(o.index)
-    if (!inst) continue // 已被前一条 override 跳过
-    if (o.skip === true) {
-      live.delete(o.index)
-      continue
-    }
-    if (o.angle !== undefined) {
-      if (!ROTATABLE_KINDS.has(shape.kind)) {
-        throw new SketchShapeError(
-          'E_SKETCH_PATTERN_ROTATE',
-          `${shape.kind} has no angle parameter — overrides[].angle is not supported on it`,
-        )
-      }
-      inst.angle += o.angle
-    }
-  }
-  return list.filter((inst) => live.has(inst.instance))
+/**
+ * 规则求值失败的分类 → 草图错误码（映射表只有这一处）。
+ *
+ * 求值本体在 `lang/locations.ts`（三层共用：草图 / `fai.repeated` / `cad.pattern`）；
+ * 本表只负责"把共用实现的失败分类翻译成草图层的历史错误码"，已交付件与既有测试
+ * 断言的码因此完全不变。
+ */
+const SKETCH_PATTERN_CODES: Readonly<Record<RuleIssueKind, string>> = {
+  conflict: 'E_SKETCH_PATTERN_CONFLICT',
+  mode: 'E_SKETCH_PATTERN_MODE',
+  'alias-conflict': 'E_ARGS_CONFLICT',
+  'unknown-key': 'E_ARGS_UNKNOWN_KEY',
+  count: 'E_SKETCHC_SHAPE_BAD_PARAM',
+  spacing: 'E_SKETCHC_SHAPE_BAD_PARAM',
+  dir: 'E_SKETCHC_SHAPE_BAD_PARAM',
+  'sites-empty': 'E_SKETCHC_SHAPE_BAD_PARAM',
+  'sites-bad': 'E_SKETCHC_SHAPE_BAD_PARAM',
+  'override-index': 'E_SKETCHC_SHAPE_BAD_PARAM',
+  'override-shape': 'E_SKETCHC_SHAPE_BAD_PARAM',
+  'rotate-instances': 'E_SKETCH_PATTERN_ROTATE',
+  'rotate-override': 'E_SKETCH_PATTERN_ROTATE',
+  'too-large': 'E_SKETCHC_SHAPE_BAD_PARAM',
 }
 
 /**
  * 阵列模式的**三个别名**（G4，方案 2026-12-14-common-sense-gaps §5.4）。
  *
- * 键名契约在 `pattern-spec.ts`（静态面引同一张表，避免两处漂移）：
- * `mode` / `kind` / `type` 指同一个槽，人的脑子里这三个词是同一个意思。
- * 既然无歧义，就全部接受——只认 `mode` 会让 `pattern: { kind: 'polar', count: 6 }`
- * 报 "unknown pattern mode "undefined""，属于把自己的字段名当成用户义务。
+ * 归一与键名校验由 `lang/locations.ts` 统一实现（模式名、别名冲突、未知键的分类
+ * 与文案都在那里）；键名契约仍在 `pattern-spec.ts`，两处引同一张表。
  */
-
-/**
- * 从 `pattern` 对象里解出模式名：接受 `mode` / `kind` / `type` 三个别名。
- *
- * 三条判据，都是"在无歧义处宽容，在有歧义处报错"：
- * - 只给一个别名 → 用之（大小写不敏感：`'Polar'` = `'polar'`，两个模式名不会靠大小写区分）；
- * - 给多个且**值相同** → 视为重复声明，放行；
- * - 给多个且**值不同** → `E_ARGS_CONFLICT`（不猜哪个优先）。
- *
- * @param pattern - 图元上的 `pattern` 对象
- * @returns 归一化后的模式名（小写）
- * @throws {SketchShapeError} `E_ARGS_CONFLICT`（别名互相矛盾）/ `E_SKETCH_PATTERN_MODE`（值不认识）
- */
-function resolvePatternMode(pattern: Record<string, unknown>): string {
-  const given = PATTERN_TAG_KEYS.filter((k) => pattern[k] !== undefined)
-  const values = given.map((k) => String(pattern[k]).toLowerCase())
-  if (new Set(values).size > 1) {
-    throw new SketchShapeError(
-      'E_ARGS_CONFLICT',
-      `pattern: ${given.map((k) => `${k}=${JSON.stringify(pattern[k])}`).join(' / ')} disagree — ` +
-        'mode / kind / type are the same slot; give one of them (or the same value twice)',
-    )
-  }
-  if (given.length === 0) {
-    throw new SketchShapeError(
-      'E_SKETCH_PATTERN_MODE',
-      'pattern has no mode — write pattern: { mode: "polar", count: 6 } ' +
-        `(mode / kind / type are aliases; supported: ${PATTERN_MODES.join(' | ')})`,
-    )
-  }
-  const value = values[0] as string
-  if (!(value in PATTERN_MODE_KEYS)) {
-    throw new SketchShapeError(
-      'E_SKETCH_PATTERN_MODE',
-      `unknown pattern mode ${JSON.stringify(value)} — use one of: ${PATTERN_MODES.join(' | ')} ` +
-        '(e.g. pattern: { mode: "polar", count: 6 }); mode / kind / type are the same slot',
-    )
-  }
-  return value
-}
-
-/**
- * 拒绝 `pattern` 里的未知键（G4 的一半）。
- *
- * 为什么必须报：`{ mode: 'polar', cnt: 6 }` 现在会被静默忽略，阵列退回默认
- * 1 个实例——用户拿到"只有一个圆"的模型，且没有任何提示。键名打错必须响亮。
- *
- * @param pattern - 图元上的 `pattern` 对象
- * @param mode - 已归一化的模式名
- * @throws {SketchShapeError} `E_ARGS_UNKNOWN_KEY`（文案列出该模式的合法键）
- */
-function assertPatternKeys(pattern: Record<string, unknown>, mode: string): void {
-  const allowed = new Set<string>([...PATTERN_TAG_KEYS, ...(PATTERN_MODE_KEYS[mode] ?? [])])
-  const unknown = Object.keys(pattern).filter((k) => !allowed.has(k))
-  if (unknown.length === 0) return
-  throw new SketchShapeError(
-    'E_ARGS_UNKNOWN_KEY',
-    `pattern.${unknown.join(', pattern.')} is not a key of a ${mode} pattern — ` +
-      `allowed keys: ${[...allowed].join(', ')}. Fix the spelling, or drop the key.`,
-  )
-}
 
 /**
  * 把一个形状条目算成实例清单（`pattern` 规则 / `sites` 位置表 / 单实例）。
+ *
+ * 规则求值本体在 `lang/locations.ts`（与 `fai.repeated`、`cad.pattern` 共用同一实现，
+ * 所以三层的模式名、实例序、`overrides` 语义不可能漂移）；本函数只负责草图层特有的
+ * 前置判定（画笔图元不可阵列、单实例带 overrides 无意义）与错误码映射。
  *
  * 规则与表互斥；`skip` 后的序号不回收（跳过一个实例不许让后面的实例改名）；
  * 任何越界、非整数、零间距、在不支持朝向的图元上转实例，都在这里显式报错。
@@ -1582,12 +1490,6 @@ function planInstances(shape: SketchShape): { instanced: boolean; list: Instance
   const sites = 'sites' in shape ? shape.sites : undefined
   const overrides = ('overrides' in shape ? shape.overrides : undefined) ?? []
 
-  if (pattern !== undefined && sites !== undefined) {
-    throw new SketchShapeError(
-      'E_SKETCH_PATTERN_CONFLICT',
-      `${shape.kind}: pattern and sites are mutually exclusive — give the rule or the table, not both`,
-    )
-  }
   if (pattern === undefined && sites === undefined) {
     if (overrides.length > 0) {
       badParam(`overrides on ${shape.kind} needs pattern or sites: a lone shape has no instance index to address`)
@@ -1603,89 +1505,20 @@ function planInstances(shape: SketchShape): { instanced: boolean; list: Instance
     )
   }
   const base = basePositionOf(shape)!
-  const list: InstancePlan[] = []
-
-  if (sites !== undefined) {
-    if (sites.length === 0) badParam(`sites on ${shape.kind} is empty — remove the key if you meant one instance`)
-    sites.forEach((point, i) => {
-      if (!Array.isArray(point) || point.length !== 2 || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) {
-        badParam(`sites[${i}] on ${shape.kind} must be [x, y], got ${JSON.stringify(point)}`)
-      }
-      list.push({ instance: i, x: point[0], y: point[1], angle: 0 })
-    })
-  } else {
-    const patternObj = pattern as unknown as Record<string, unknown>
-    const mode = resolvePatternMode(patternObj)
-    assertPatternKeys(patternObj, mode)
-    // 别名归一后交给判别联合：`mode` 一定存在且已是规范值，下面的 case 才能按
-    // `SketchPattern` 收窄（`kind`/`type` 写法的对象在这里补齐成 `mode`）。
-    const plan = { ...patternObj, mode } as unknown as SketchPattern
-    switch (plan.mode) {
-      case 'linear': {
-        const count = integerAtLeastOne(plan.count, 'pattern.count')
-        const spacing = spacingValue(plan.spacing, 'pattern.spacing', count)
-        const [dx, dy] = unitDirection(plan.dir ?? [1, 0])
-        for (let k = 0; k < count; k++) {
-          list.push({ instance: k, x: base[0] + dx * spacing * k, y: base[1] + dy * spacing * k, angle: 0 })
-        }
-        break
-      }
-      case 'grid': {
-        const xCount = integerAtLeastOne(plan.x.count, 'pattern.x.count')
-        const yCount = integerAtLeastOne(plan.y.count, 'pattern.y.count')
-        const xSpacing = spacingValue(plan.x.spacing, 'pattern.x.spacing', xCount)
-        const ySpacing = spacingValue(plan.y.spacing, 'pattern.y.spacing', yCount)
-        // x 为内层：实例序 = (0,0),(1,0),…,(0,1),(1,1)…（UI 的实例行依赖这个顺序）
-        let k = 0
-        for (let j = 0; j < yCount; j++) {
-          for (let i = 0; i < xCount; i++) {
-            list.push({ instance: k++, x: base[0] + i * xSpacing, y: base[1] + j * ySpacing, angle: 0 })
-          }
-        }
-        break
-      }
-      case 'polar': {
-        const count = integerAtLeastOne(plan.count, 'pattern.count')
-        const center = plan.center ?? [0, 0]
-        const step = spacingValue(plan.step ?? (Math.PI * 2) / count, 'pattern.step', count)
-        const rotate = plan.rotate !== false
-        const ox = base[0] - center[0]
-        const oy = base[1] - center[1]
-        for (let k = 0; k < count; k++) {
-          const angle = step * k
-          const cos = Math.cos(angle)
-          const sin = Math.sin(angle)
-          list.push({
-            instance: k,
-            x: center[0] + ox * cos - oy * sin,
-            y: center[1] + ox * sin + oy * cos,
-            angle: rotate ? angle : 0,
-          })
-        }
-        break
-      }
-      default: {
-        // `resolvePatternMode` 已把未知模式拦在外面；留一条兜底是为了"以后新增模式
-        // 却忘了加 case"时仍然响亮，而不是静默产出一个实例。
-        throw new SketchShapeError(
-          'E_SKETCH_PATTERN_MODE',
-          `pattern mode ${JSON.stringify(String((plan as { mode?: unknown }).mode))} has no planning ` +
-            'case — add the case in shapes.ts, or use one of: linear | grid | polar',
-        )
-      }
-    }
+  const rule: Record<string, unknown> = {
+    ...(pattern as unknown as Record<string, unknown> | undefined),
+    ...(sites !== undefined ? { sites } : {}),
+    ...(overrides.length > 0 ? { overrides } : {}),
   }
-
-  const survivors = applyOverrides(shape, list, overrides)
-  for (const inst of survivors) {
-    if (inst.angle !== 0 && !ROTATABLE_KINDS.has(shape.kind)) {
-      throw new SketchShapeError(
-        'E_SKETCH_PATTERN_ROTATE',
-        `${shape.kind} has no angle parameter — pass rotate:false (or pattern a shape that can turn)`,
-      )
-    }
-  }
-  return { instanced: true, list: survivors }
+  const list = planRulePositions(rule, {
+    base,
+    label: shape.kind,
+    rotatable: ROTATABLE_KINDS.has(shape.kind),
+    onError: (issue) => {
+      throw new SketchShapeError(SKETCH_PATTERN_CODES[issue.kind], issue.message)
+    },
+  })
+  return { instanced: true, list }
 }
 
 /** 把实例的位置/追加朝向写进形状（单实例不动原对象，保持既有行为逐字不变）。 */
