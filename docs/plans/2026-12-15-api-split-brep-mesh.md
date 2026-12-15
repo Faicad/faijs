@@ -11,7 +11,7 @@
 | 阶段 | 状态 | 事实 |
 |---|---|---|
 | P0 类型归位 | 已落地、已推送 `main` | `src/shape/types.ts`、`src/display/`；`npm run typecheck` 绿；core 测试仅剩两个既有基线失败（`brepkit-batchC-fix`、`multi-engine-op-parity` 的 pocket/boss `E_PROFILE_OPEN`） |
-| P1 cad 面单实现化 | 已落地（分支 `wip/p1-cad-single-impl`，未推送） | `defineOp` 只剩 `brep` 槽；`backend-dispatch.ts` / `reconcile.ts` / `use-mesh-chain.ts` / `mesh-solid.ts` / `sdf.ts` / `knurl.ts` 已删；`ExecutionMode` / `config.mode` / `--mode` / 链偏好 / 三槽读写 / `MeshSolidRegistry` 已删；`api.d.ts`、符号表、L3 投影已重生成；`npm run typecheck`（含 `packages/core/test/**`，对比 P0 基线 0 新增）、`npm run lint` 绿 |
+| P1 cad 面单实现化 | 已落地、已推送分支 `wip/p1-cad-single-impl`（基于 `main` `496e74fd`） | `defineOp` 只剩 `brep` 槽；`backend-dispatch.ts` / `reconcile.ts` / `use-mesh-chain.ts` / `mesh-solid.ts` / `sdf.ts` / `knurl.ts` 已删；`ExecutionMode` / `config.mode` / `--mode` / 链偏好 / 三槽读写 / `MeshSolidRegistry` 已删；`api.d.ts`、符号表、L3 投影已重生成；`npm run typecheck`（含 `packages/core/test/**`，与 `main` 的错误集完全相同、0 新增）、`npm run lint` 绿 |
 | P2 第二命名空间 `cad_mesh` | 已落地（**在 core 内**，不是独立包） | `src/shape/mesh-shape.ts`（`MeshShape` 契约 + `isMeshShape`/`assertMeshShape`/`toMeshShape`）、`src/mesh-ns/index.ts`（§6.8 的 18 个 op + `weldIndexedMesh` + `MESH_OP_META` + `hasMeshOp` + `createMeshNamespace`）；`createRuntime` 内置注册保留绑定 `cad_mesh`（`ports.meshNamespace` 可覆盖，`libs.cad_mesh` 抛 `E_CAD_RESERVED`）；`HostPorts.meshNamespace` 已加；`registerLib` 的 autoLift 推断改为 `!hasDualOp && !hasMeshOp`；`ctx.tessellate` 走当前 BREP 内核 `meshShape`（`getTessellation` 缺省密度） |
 | P3 两条边界 | `cad_mesh.fromBrep` 已落地；`cad.fromMesh` 未落地 | `fromBrep` 不传密度时复用 `Shape` 的显示三角，传 `tol` 经内核重三角化且**不改写**原 `Shape`。`cad.fromMesh` 依赖内核 `importIndexedMesh`/`unify` 原语，本轮未实现——`cad.load` 对 STL/3MF 仍报 `E_ARGS_FORM` 并把调用方指向 `cad_mesh.load` |
 | P4 包拆分与文档 | 未开始 | 物理拆包（`packages/mesh`）与 core 对网格**纯数据**模块的强依赖冲突：28 个 core 文件 import `mesh/query`、`mesh/rigid-transform`、`mesh/import-model`、`mesh/io`、`mesh/threemf-pmi`、`mesh/meshdata/*`、`mesh/reconcile`、`mesh/manifold-loader`、`sdf/*`。拆包需要先把这些"数据工具"留在 core（或新 `src/data/`），只把网格操作能力迁出；本轮选择先在 core 内落地语义完整的 `cad_mesh`，把物理拆包留作后续 |
@@ -29,7 +29,7 @@
 - 保留：引擎间 parity、外壳选择器、BREP 单实现契约（`test/mesh-ns/cad-mesh-namespace.test.ts` 新增 10 条覆盖装配守卫 / `load` / 纯三角 op / `fromBrep` 两条路径）。
 - 本轮删除的断言里，有两条属于**能力暂时缺口**，需在 `cad.fromMesh` 落地后按新入口重建：①`smlib importStl` 桥（STL → 水密 BREP，原 `api/load-file-param` 用例）；②`fai_split.inPlaneAngle` 的网格分支覆盖（BREP 分支是否支持该键未验证）。
 
-P1 与 P2 按 §9 的推送纪律须一并推送，因此两者都停在分支 `wip/p1-cad-single-impl` 上，`main` 仍只含 P0。P3 的 `cad.fromMesh` 与 P4 的物理拆包未完成，故本轮**不推送 `main`**。
+P1、P2 与第①步（清 cad 侧三角产线）已一并推送到分支 `wip/p1-cad-single-impl`（基于 `gitcode/main` `496e74fd`），`main` 仍只含 P0。P3 的 `cad.fromMesh` 与第②步（`packages/mesh` 物理拆包）未完成，故**不推送 `main`**。
 
 ### 第①步：清 cad 侧三角产线（2026-12-15 续做）
 
@@ -62,8 +62,8 @@ P1 与 P2 按 §9 的推送纪律须一并推送，因此两者都停在分支 `
 
 **验证**
 
-- `packages/core` 的 `tsc --noEmit`（含 `test/**`）：`src` 0 错，`test` 23 条 = P0 基线 23 条，新增 0。
-- 本轮命中测试：`test/extra`、`test/primitives`、`test/api/geom-query`、`test/brep/export/export-model`、`test/mesh/reconcile`、`test/api/sweep-*`、`test/api/split-by-plane`、`test/topology/naming/geom-hint-*` 共 26 文件 420 条全绿、无 stderr。
+- `packages/core` 的 `tsc --noEmit`（含 `test/**`）：`src` 0 错；`test` 错误集与 `gitcode/main`（`496e74fd`）**完全相同**（20 类，0 新增 0 修复）——`main` 自身在 `packages/core/test/**` 上就是红的，因为仓库根的 `npm run typecheck` 不覆盖 core 的测试目录。
+- 本轮命中测试：`test/extra`、`test/primitives`、`test/api`、`test/mesh-ns`、`test/brep/export`、`test/mesh/reconcile`、`test/topology/naming/*` 合计 218 文件 2320 条全绿、无 stderr。
 
 ---
 
