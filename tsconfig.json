@@ -40,6 +40,21 @@
       ],
       "@faicad/faijs-mesh/*": [
         "./packages/mesh/src/*"
+      ],
+      "@faicad/faijs-gears": [
+        "./packages/faijs-gears/src/index.ts"
+      ],
+      "@faicad/sheetmetal": [
+        "./packages/sheetmetal/src/index.ts"
+      ],
+      "@faicad/faijs-fasteners": [
+        "./packages/faijs-fasteners/src/index.ts"
+      ],
+      "@faicad/faijs-cli": [
+        "./packages/cli/src/index.ts"
+      ],
+      "@faicad/faijs-cli/*": [
+        "./packages/cli/src/*"
       ]
     }
   },

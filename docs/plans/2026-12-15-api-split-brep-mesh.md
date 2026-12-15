@@ -60,9 +60,21 @@
 
 **仍存在的能力缺口（据实记录，不掩盖）**
 
-1. `cliView` / `cliRun` 没有 `meshNamespace` 透传口，core CLI 跑不了网格脚本（网格脚本要用网格包自己的宿主装配）。
+1. ~~`cliView` / `cliRun` 没有 `meshNamespace` 透传口~~ —— **已补**（见下「装配型 CLI」）：`cliRun` / `cliView` / `cliOutline` / `cliCheck` / `cliMain` 统一多了 `ports?: Partial<HostPorts>` 注入口，网格面的 `csg` / `sdf` / `meshNamespace` 从这里进来。
 2. `smlib importStl` 桥（STL → 水密 BREP）仍未重建；`cad.fromMesh` 走的是内核 `importStl` + 愈合，不是 smlib 桥。
 3. `fai_split.inPlaneAngle` 的网格分支覆盖未重建（BREP 分支是否支持该键未验证）。
+
+**装配型 CLI：`packages/cli`（`@faicad/faijs-cli`，2026-12-15 追加）**
+
+需求原话：「是否应该有个全局的 cli，引入所有的包，包括 gears 等包？」「实现这个新包。但是不要带上 cam，这个还是测试阶段的东西。」
+
+- **为什么是叶子包而不是 core 的第二个入口**：core 是所有下游的底座，让它 `import` gears / sheetmetal / fasteners 等于把刚拆掉的环装回去，还会把 occt-wasm / manifold 拖进纯 BREP 用户的安装。判据一句话：**「谁认识所有人」只能发生在叶子**。
+- **core 侧只开一条缝**：`withExtraPorts()`（`node-host/cli.ts`）+ 四个命令选项的 `ports` 字段 + `cliMain(argv, libs, ports)`。core 一个下游包都不认识。
+- **脚本面绑定**：`cad`（内置）、`cad_mesh`（经 ports）、`gears` / `sheetmetal` / `fasteners`（经 libs，`autoLift` 由「命名空间里没有 dual-op」推断为 true）。**cam 故意不在内**。
+- **顺手修掉的两条真缺陷**（不在本方案范围内，但不修 CLI 就跑不起来）：
+  1. `@faicad/faijs-fasteners` 的 dist 里 35 处 `import … from './data/*.json'` 没有 `with { type: 'json' }`，Node 24 直接 `ERR_IMPORT_ATTRIBUTE_MISSING` ——**这个包 npm 装下来 import 即崩**（测试走 vitest 打包解析，所以一直没暴露）。已给 35 处补齐 import attribute。
+  2. `cliCheck` 只把 `libs` 的键名塞进 unknown-op 的 known 集，**却没有用 libs 装配 check 期的运行时**，于是 `gears.spurGear(...)` 被判 `SEC_FREE_IDENT` ——「run 能跑、check 说这不是合法脚本」。已改为 `createRuntime(ports, libs)`，并补一条回归用例。
+- **已知边界**：`cad_mesh.fromBrepX(...)` 这类**成员调用拼错**在 check 期不报（`packageName` 非空的调用被 unknown-op 守卫按设计排除，存在性由真跑兜底）。这条已写成 `GOTCHA:` 用例钉住真实行为。
 
 **测试处置（按 §8 三类执行完毕）**
 

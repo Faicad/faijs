@@ -8,40 +8,40 @@
  * 按目标类型过滤、**过滤空串单元格**。
  */
 
-import hexNutData from './data/hex_nut_parameters.json'
-import hexNutWithFlangeData from './data/hex_nut_with_flange_parameters.json'
-import unchamferedHexNutData from './data/unchamfered_hex_nut_parameters.json'
-import squareNutData from './data/square_nut_parameters.json'
-import domedCapNutData from './data/domed_cap_nut_parameters.json'
-import bradTeeNutData from './data/brad_tee_nut_parameters.json'
-import heatsetData from './data/heatset_nut_parameters.json'
-import buttonHeadData from './data/button_head_parameters.json'
-import buttonHeadWithCollarData from './data/button_head_with_collar_parameters.json'
-import cheeseHeadData from './data/cheese_head_parameters.json'
-import countersunkHeadData from './data/countersunk_head_parameters.json'
-import hexHeadData from './data/hex_head_parameters.json'
-import hexHeadWithFlangeData from './data/hex_head_with_flange_parameters.json'
-import panHeadData from './data/pan_head_parameters.json'
-import panHeadWithCollarData from './data/pan_head_with_collar_parameters.json'
-import raisedCheeseHeadData from './data/raised_cheese_head_parameters.json'
-import raisedCountersunkOvalHeadData from './data/raised_countersunk_oval_head_parameters.json'
-import setscrewData from './data/setscrew_parameters.json'
-import imperialSetscrewData from './data/imperial_set_screw_parameters.json'
-import metricSetscrewData from './data/metric_set_screw_parameters.json'
-import plainWasherData from './data/plain_washer_parameters.json'
-import chamferedWasherData from './data/chamfered_washer_parameters.json'
-import cheeseHeadWasherData from './data/cheese_head_washer_parameters.json'
-import clearanceHoleSizes from './data/clearance_hole_sizes.json'
-import tapHoleSizes from './data/tap_hole_sizes.json'
-import drillSizesData from './data/drill_sizes.json'
-import nominalScrewLengthsData from './data/nominal_screw_lengths.json'
-import iso10664def from './data/iso10664def.json'
-import deepGrooveData from './data/single_row_deep_groove_ball_bearing_parameters.json'
-import cappedDeepGrooveData from './data/single_row_capped_deep_groove_ball_bearing_parameters.json'
-import angularContactData from './data/single_row_angular_contact_ball_bearing_parameters.json'
-import cylindricalRollerData from './data/single_row_cylindrical_roller_bearing_parameters.json'
-import taperedRollerData from './data/single_row_tapered_roller_bearing_parameters.json'
-import socketHeadCapJson from './data/socket_head_cap_parameters.json'
+import hexNutData from './data/hex_nut_parameters.json' with { type: 'json' }
+import hexNutWithFlangeData from './data/hex_nut_with_flange_parameters.json' with { type: 'json' }
+import unchamferedHexNutData from './data/unchamfered_hex_nut_parameters.json' with { type: 'json' }
+import squareNutData from './data/square_nut_parameters.json' with { type: 'json' }
+import domedCapNutData from './data/domed_cap_nut_parameters.json' with { type: 'json' }
+import bradTeeNutData from './data/brad_tee_nut_parameters.json' with { type: 'json' }
+import heatsetData from './data/heatset_nut_parameters.json' with { type: 'json' }
+import buttonHeadData from './data/button_head_parameters.json' with { type: 'json' }
+import buttonHeadWithCollarData from './data/button_head_with_collar_parameters.json' with { type: 'json' }
+import cheeseHeadData from './data/cheese_head_parameters.json' with { type: 'json' }
+import countersunkHeadData from './data/countersunk_head_parameters.json' with { type: 'json' }
+import hexHeadData from './data/hex_head_parameters.json' with { type: 'json' }
+import hexHeadWithFlangeData from './data/hex_head_with_flange_parameters.json' with { type: 'json' }
+import panHeadData from './data/pan_head_parameters.json' with { type: 'json' }
+import panHeadWithCollarData from './data/pan_head_with_collar_parameters.json' with { type: 'json' }
+import raisedCheeseHeadData from './data/raised_cheese_head_parameters.json' with { type: 'json' }
+import raisedCountersunkOvalHeadData from './data/raised_countersunk_oval_head_parameters.json' with { type: 'json' }
+import setscrewData from './data/setscrew_parameters.json' with { type: 'json' }
+import imperialSetscrewData from './data/imperial_set_screw_parameters.json' with { type: 'json' }
+import metricSetscrewData from './data/metric_set_screw_parameters.json' with { type: 'json' }
+import plainWasherData from './data/plain_washer_parameters.json' with { type: 'json' }
+import chamferedWasherData from './data/chamfered_washer_parameters.json' with { type: 'json' }
+import cheeseHeadWasherData from './data/cheese_head_washer_parameters.json' with { type: 'json' }
+import clearanceHoleSizes from './data/clearance_hole_sizes.json' with { type: 'json' }
+import tapHoleSizes from './data/tap_hole_sizes.json' with { type: 'json' }
+import drillSizesData from './data/drill_sizes.json' with { type: 'json' }
+import nominalScrewLengthsData from './data/nominal_screw_lengths.json' with { type: 'json' }
+import iso10664def from './data/iso10664def.json' with { type: 'json' }
+import deepGrooveData from './data/single_row_deep_groove_ball_bearing_parameters.json' with { type: 'json' }
+import cappedDeepGrooveData from './data/single_row_capped_deep_groove_ball_bearing_parameters.json' with { type: 'json' }
+import angularContactData from './data/single_row_angular_contact_ball_bearing_parameters.json' with { type: 'json' }
+import cylindricalRollerData from './data/single_row_cylindrical_roller_bearing_parameters.json' with { type: 'json' }
+import taperedRollerData from './data/single_row_tapered_roller_bearing_parameters.json' with { type: 'json' }
+import socketHeadCapJson from './data/socket_head_cap_parameters.json' with { type: 'json' }
 import { evaluateCell, imperialStrToFloat, INCH } from './measure'
 
 /** Raw table row: column → evaluated value (number | string | '' for empty). */

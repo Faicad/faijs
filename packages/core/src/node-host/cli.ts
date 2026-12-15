@@ -199,6 +199,22 @@ function withCliProjectLoader(ports: HostPorts, root: string | undefined): HostP
   return { ...ports, projectLoader: createFsProjectLoader(root) }
 }
 
+/**
+ * 合入宿主额外端口（装配型 CLI 的注入口）。
+ *
+ * core 不认识任何下游包——网格面的 `csg` / `sdf` / `meshNamespace`、第三方库的
+ * 端口都由宿主自己装配好后从这里塞进来。顺序固定：先本函数、再
+ * `withCliLibLoader` / `withCliProjectLoader`，所以 CLI 自己的两个 loader 始终
+ * 压住宿主传进来的同名字段（`libs` 的自装载通道不能被悄悄替换）。
+ * @param ports - `createNodePorts()` 产出的基础端口。
+ * @param extra - 宿主额外端口（缺省原样返回）。
+ * @returns 合入后的端口。
+ */
+function withExtraPorts(ports: HostPorts, extra: Partial<HostPorts> | undefined): HostPorts {
+  if (!extra) return ports
+  return { ...ports, ...extra }
+}
+
 /** Options accepted by the `check` command. */
 export interface CliCheckOptions {
   /** Asset directory used by the node ports. */
@@ -218,6 +234,15 @@ export interface CliCheckOptions {
    * the caller states its merged entries here.
    */
   libs?: Record<string, unknown>
+  /**
+   * 宿主额外端口（装配型 CLI 用）。
+   *
+   * `check` 只做语法 + 引用预检，不跑几何，但**命名空间解析**发生在 `createRuntime`
+   * 里：不把网格面端口传进来，一份可跑的网格脚本会在这里直接报
+   * `SEC_FREE_IDENT: unknown identifier "cad_mesh"`（命名空间不存在，而不是 op 拼错）。
+   * 传了才与 `run` 看到同一个命名空间。
+   */
+  ports?: Partial<HostPorts>
 }
 
 /** Options accepted by the `run` command. */
@@ -237,6 +262,13 @@ export interface CliRunOptions {
    * libraries here, under any other name.
    */
   libs?: Record<string, LibNamespace>
+  /**
+   * 宿主额外端口：网格包的 `csg` / `sdf` / `meshNamespace` 等在这里进来。
+   *
+   * 典型用法是把网格包的 `createNodeMeshPorts()` 整份传进来——core 不认识网格包，
+   * 传了才有 `cad_mesh` 绑定（`createRuntime` 只在 `ports.meshNamespace` 存在时注册）。
+   */
+  ports?: Partial<HostPorts>
   /**
    * 项目根（多文件 §4.5）：相对 import 的解析基准，moduleKey = 相对它的路径。
    * 缺省由入口文件向上找最近的 package.json。
@@ -335,6 +367,8 @@ export interface CliViewOptions {
   defaultFontPath?: string
   /** Host-injected library namespaces (third-party libs only — `cad` is engine-built-in and reserved). */
   libs?: Record<string, LibNamespace>
+  /** 宿主额外端口（网格包的 `csg` / `sdf` / `meshNamespace` 从这里进来）。 */
+  ports?: Partial<HostPorts>
   /** Project root for relative .fai.js imports. */
   projectRoot?: string
   /** Shape variable name to project; default resolves terminals like `run`. */
@@ -377,16 +411,20 @@ const ARRAY_METHOD_NAMES: ReadonlySet<string> = new Set([
  * Run parse + schema + reference preflight (`runtime.check`) on a `.fai.js`
  * file and map the result into a CLI-check record.
  * @param filePath - Path to the `.fai.js` script to validate.
- * @param _opts - Optional CLI options (assets/fonts directories).
+ * @param _opts - Optional CLI options (assets/fonts directories, injected libs, extra ports).
  * @returns Check result with mapped errors and unknown-op guard info.
  */
 export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckResult {
   const code = readFileSync(filePath, 'utf-8')
-  const ports = withCliLibLoader(createNodePorts({
+  const ports = withCliLibLoader(withExtraPorts(createNodePorts({
     assetsDir: _opts?.assetsDir,
     fontsDir: _opts?.fontsDir,
-  }))
-  const runtime = createRuntime(ports)
+  }), _opts?.ports))
+  // libs 必须真的注册进 check 用的运行时：`extractMetadata` 的 security pass 只认
+  // **已注册**的命名空间，否则 `gears.spurGear(...)` 会被判 `SEC_FREE_IDENT`
+  // ——那等于「run 能跑、check 说不是合法脚本」。以前这里只把 libs 的键名塞进
+  // unknown-op 的 known 集，命名空间本身没注册，症状一样。
+  const runtime = createRuntime(ports, _opts?.libs as Record<string, LibNamespace> | undefined)
   const result = runtime.check(code)
   const errors = result.errors.map((e) => ({
     stage: e.stage,
@@ -409,6 +447,11 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
         for (const key of Object.keys(ns as Record<string, unknown>)) known.add(key)
       }
     }
+    // 网格面不在这张表里也不在这份放行的意义内：`cad_mesh.<op>(…)` 的 callee 带
+    // `packageName`，下面 `checked` 的过滤条件（`packageName === undefined`）本就把它
+    // 排除在 unknown-op 判定外。网格脚本能不能过 check，取决于 `ports.meshNamespace`
+    // 有没有真的注册进去——没有就是 `SEC_FREE_IDENT: unknown identifier "cad_mesh"`，
+    // 那是命名空间级的事实，不是 op 名级的事实。
     // unknown-op 守卫只查**默认命名空间（cad）**里的 op 名是否拼错。
     // 第三方库调用（`import * as sm from '@faicad/sheetmetal'` → `sm.authorPart`）
     // 带 packageName，其 op 不在 cad 静态符号表里是正常的：core 不 import 外层库、
@@ -505,11 +548,11 @@ export async function cliRun(
 
   // Create runtime with node ports
   const ports = withCliProjectLoader(
-    withCliLibLoader(createNodePorts({
+    withCliLibLoader(withExtraPorts(createNodePorts({
       assetsDir: opts?.assetsDir,
       fontsDir: opts?.fontsDir,
       defaultFontPath: opts?.defaultFontPath,
-    })),
+    }), opts?.ports)),
     projectRoot,
   )
   const runtime = createRuntime(ports, opts?.libs)
@@ -1048,11 +1091,11 @@ export async function cliView(
   await registerOcctBrepEngine()
 
   const ports = withCliProjectLoader(
-    withCliLibLoader(createNodePorts({
+    withCliLibLoader(withExtraPorts(createNodePorts({
       assetsDir: opts?.assetsDir,
       fontsDir: opts?.fontsDir,
       defaultFontPath: opts?.defaultFontPath,
-    })),
+    }), opts?.ports)),
     projectRoot,
   )
   const runtime = createRuntime(ports, opts?.libs)
@@ -1117,6 +1160,8 @@ interface CliOutlineOptions {
   defaultFontPath?: string
   /** Host-injected library namespaces (third-party libs only). */
   libs?: Record<string, LibNamespace>
+  /** 宿主额外端口（网格包的 `csg` / `sdf` / `meshNamespace` 从这里进来）。 */
+  ports?: Partial<HostPorts>
   /** Project root for relative .fai.js imports. */
   projectRoot?: string
   /** Shape variable name to project; default resolves terminals like `run`. */
@@ -1202,11 +1247,11 @@ async function cliOutline(filePath: string, outPath: string, opts?: CliOutlineOp
   await registerOcctBrepEngine()
 
   const ports = withCliProjectLoader(
-    withCliLibLoader(createNodePorts({
+    withCliLibLoader(withExtraPorts(createNodePorts({
       assetsDir: opts?.assetsDir,
       fontsDir: opts?.fontsDir,
       defaultFontPath: opts?.defaultFontPath,
-    })),
+    }), opts?.ports)),
     projectRoot,
   )
   const runtime = createRuntime(ports, opts?.libs)
@@ -1526,13 +1571,18 @@ function parseVec3(text: string | undefined): { x: number; y: number; z: number 
 }
 
 /**
- * CLI main entry point (called by scripts/faijs-cli.ts).
+ * CLI main entry point (called by scripts/faijs-cli.ts, and by装配型 CLI 包).
  *
  * @param argv - the raw process argument list
  * @param libs - host-injected library namespaces, forwarded to `cliRun`; `cad` is engine-built-in and reserved, so callers pass third-party libraries only
+ * @param ports - host-injected extra ports (e.g. the mesh package's `createNodeMeshPorts()`); `cad_mesh` only exists when `ports.meshNamespace` is provided
  * @returns the process exit code (0 on success, non-zero on failure)
  */
-export async function cliMain(argv: string[], libs?: Record<string, LibNamespace>): Promise<number> {
+export async function cliMain(
+  argv: string[],
+  libs?: Record<string, LibNamespace>,
+  ports?: Partial<HostPorts>,
+): Promise<number> {
   const {
     command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
     includeHidden, include2D, allParts, strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology,
@@ -1578,7 +1628,7 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
   const filePath = resolve(file)
 
   if (command === 'check') {
-    const result = cliCheck(filePath, { assetsDir, fontsDir })
+    const result = cliCheck(filePath, { assetsDir, fontsDir, libs, ...(ports ? { ports } : {}) })
     if (result.ok) {
       process.stdout.write(`✓ ${filePath}: OK\n`)
       if (result.script) {
@@ -1622,7 +1672,7 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
     // 目录形式（`--out out\`）要保留尾分隔符：`resolve` 会吃掉它，而「目录导出」靠它判定。
     const trailingSep = /[\\/]$/.exec(out)?.[0]
     const outPath = trailingSep ? resolve(out) + trailingSep : resolve(out)
-    const result = await cliRun(filePath, outPath, { assetsDir, fontsDir, projectRoot, libs, includeHidden, include2D, part, allParts })
+    const result = await cliRun(filePath, outPath, { assetsDir, fontsDir, projectRoot, libs, ports, includeHidden, include2D, part, allParts })
 
     if (result.ok) {
       process.stdout.write(`✓ ${filePath} → ${outPath} (${result.outputFormat})\n`)
@@ -1674,6 +1724,7 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
       fontsDir,
       projectRoot,
       libs,
+      ports,
       part,
       view: viewSpec,
       sheet: sheetSpec,
@@ -1724,6 +1775,7 @@ export async function cliMain(argv: string[], libs?: Record<string, LibNamespace
       fontsDir,
       projectRoot,
       libs,
+      ports,
       part,
       views: viewList,
       step: stepNumber,

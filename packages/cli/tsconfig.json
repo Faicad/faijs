@@ -1,0 +1,45 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noFallthroughCasesInSwitch": true,
+    "types": [
+      "node"
+    ],
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@faicad/faijs": ["../core/src/index.ts"],
+      "@faicad/faijs/*": ["../core/src/*"],
+      "@faicad/faijs-mesh": ["../mesh/src/index.ts"],
+      "@faicad/faijs-mesh/*": ["../mesh/src/*"],
+      "@faicad/faijs-gears": ["../faijs-gears/src/index.ts"],
+      "@faicad/sheetmetal": ["../sheetmetal/src/index.ts"],
+      "@faicad/faijs-fasteners": ["../faijs-fasteners/src/index.ts"],
+      "@faicad/faijs-cli": ["./src/index.ts"],
+      "@faicad/faijs-cli/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
+}

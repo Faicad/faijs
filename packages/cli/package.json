@@ -1,0 +1,54 @@
+{
+  "name": "@faicad/faijs-cli",
+  "version": "0.50.0",
+  "faijs": {
+    "lib": {
+      "role": "host"
+    }
+  },
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitcode.com/Faicad/faijs.git"
+  },
+  "description": "Assembled faijs CLI: one `faijs` command that sees cad + cad_mesh + gears + sheetmetal + fasteners (cam excluded)",
+  "keywords": [
+    "cad",
+    "faijs",
+    "cli",
+    "brep",
+    "mesh"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "faijs": "./dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@faicad/faijs": "^0.50.0",
+    "@faicad/faijs-fasteners": "^0.50.0",
+    "@faicad/faijs-gears": "^0.50.0",
+    "@faicad/faijs-mesh": "^0.50.0",
+    "@faicad/sheetmetal": "^0.50.0"
+  },
+  "devDependencies": {
+    "typescript": "*",
+    "vitest": "*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node ../../scripts/fix-import-extensions.mjs dist",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint src"
+  }
+}

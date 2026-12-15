@@ -69,7 +69,9 @@ beforeAll(async () => {
   await registerBrepkitBrepEngine()
   // 测试扮演 node 宿主：用 CLI 白名单装载器装配 ports，`packageName` 才拿得到
   // `libMetaFor`（库级声明的读盘通道）。`createNodePorts()` 本身不含 libLoader。
-  runtime = createRuntime(withCliLibLoader(createNodePorts()), 'brep')
+  // 2026-12-15 分面后 `createRuntime(ports, libs?, options?)` 不再有 mode 参数：
+  // 只有一条 BREP 链，模式选择这个维度已经不存在。
+  runtime = createRuntime(withCliLibLoader(createNodePorts()))
   // 只给 `packageName`：库级声明由 loader 按包名读库自身 package.json 进来
   // （与脚本 `import` 自动装载同一条读盘通道）。
   runtime.registerLib('flib', fasteners as never, {

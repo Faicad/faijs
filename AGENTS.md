@@ -8,7 +8,7 @@
 
 Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**仅 BREP 执行链受支持与维护（2026-11-07 起）；mesh 执行链冻结、不再维护。**
 
-**monorepo（npm workspaces，2026-08-30 P1–P6.6）**：根 `package.json` 为 `@faicad/faijs-monorepo`（private 聚合器，原根门面已废弃、见下）、`packages/core`（`@faicad/faijs` 引擎，2026-09-19 D2-A 升格为公开包名；L3 API 面在 `core/src/api/`，P6 起并入 core）、`packages/mesh`（`@faicad/faijs-mesh`，网格面实现 + `cad_mesh` 命名空间，2026-12-15 分面）、`packages/fixtures`（数据包）、`packages/tests`（集成测试）、`packages/demo`（private）。构建产物各包 `dist/`；**测试/CLI 直接消费 `src/`**（vitest alias + tsconfig paths，M7 免打包；`packages/demo` 例外——独立化后经 workspace 依赖消费各包 `dist/`，见下）。
+**monorepo（npm workspaces，2026-08-30 P1–P6.6）**：根 `package.json` 为 `@faicad/faijs-monorepo`（private 聚合器，原根门面已废弃、见下）、`packages/core`（`@faicad/faijs` 引擎，2026-09-19 D2-A 升格为公开包名；L3 API 面在 `core/src/api/`，P6 起并入 core）、`packages/mesh`（`@faicad/faijs-mesh`，网格面实现 + `cad_mesh` 命名空间，2026-12-15 分面）、`packages/cli`（`@faicad/faijs-cli`，装配型 CLI：`faijs` 命令看见 cad + cad_mesh + gears + sheetmetal + fasteners，**不含 cam**——cam 仍在测试阶段）、`packages/fixtures`（数据包）、`packages/tests`（集成测试）、`packages/demo`（private）。构建产物各包 `dist/`；**测试/CLI 直接消费 `src/`**（vitest alias + tsconfig paths，M7 免打包；`packages/demo` 例外——独立化后经 workspace 依赖消费各包 `dist/`，见下）。
 
 > 2026-10-13 合并：原 `packages/sketch`（`@faicad/faijs-sketch`）、`packages/faijs-extra`（`@faicad/faijs-extra`）、`packages/draw`（`@faicad/faijs-draw`，private）已整体并入 `packages/core`。sketch 源码落 `core/src/sketch/`，extra 源码落 `core/src/extra/`，draw 已删除（能力由 `cad.sketchOnPlane` / `cad.profile` 取代）。cad 命名空间现在由 `createRuntime` 内置且不可被宿主修改（`cad` 是唯一保留绑定名）。子路径：`@faicad/faijs/sketch`、`@faicad/faijs/sketch/node`、`@faicad/faijs/extra`、`@faicad/faijs/extra/browser`、`@faicad/faijs/extra/editor-ops`（全部公开发布）。
 
@@ -51,8 +51,9 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 
 | 命令 | 说明 |
 |---|---|
-| `npm run build` | 按序构建：`core` → `faijs-viewer` → `sheetmetal` → `cam` → `gears`（`tsc` 编译各包 src → dist；demo e2e 与 cq-compat-compare 的 pretest 构建消费这些包的 dist） |
+| `npm run build` | 按序构建：`core` → `mesh` → `faijs-viewer` → `sheetmetal` → `cam` → `gears` → `cli`（`tsc` 编译各包 src → dist；demo e2e 与 cq-compat-compare 的 pretest 构建消费这些包的 dist） |
 | `npm run build -w <pkg>` | 单包构建，如 `npm run build -w @faicad/faijs` |
+| `node packages/cli/dist/bin.js <check\|run\|view\|outline\|compare> …` | 装配型 CLI（`faijs` 命令）：脚本里 `cad` / `cad_mesh` / `gears` / `sheetmetal` / `fasteners` 都在，cam 故意不在。core 侧入口仍是 `scripts/faijs-cli.ts`，两者共用 `cliMain` |
 | `npm run pack` | 构建（workspaces 顺序即依赖拓扑）+ 逐包 `npm pack`，tgz 落在各包目录。开关：`--only <pkg>`、`--no-build`、`--dry-run`、`--strict-lockstep` |
 | `npm run test -w <pkg>` | 单包测试（`-w @faicad/faijs` / `-w @faicad/faijs-tests`；cwd=包目录，fixture 路径已 import.meta.url 化） |
 | `npm run test --workspaces` | 全量测试（stderr 零容忍由 CI 检查） |
