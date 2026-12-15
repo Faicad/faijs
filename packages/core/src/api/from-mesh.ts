@@ -201,6 +201,15 @@ export const fromMesh = defineOp({
   brep: fromMeshImpl,
   // 网格重建依赖内核 importStl + 愈合：只有 brep 链能做，mesh 链没有句柄概念。
   engines: ['occt', 'brepkit'],
+  // 参数量纲（D8+）：网格载荷本身无量纲，选项里只有 `tol` 是长度。
+  spec: {
+    kind: 'object',
+    fields: {
+      tol: { kind: 'dim', dim: 'length' },
+      unit: { kind: 'plain' },
+      heal: { kind: 'plain' },
+    },
+  },
   // 全新几何，没有上游面可继承：`imported:<i>` 按内核子形状哈希序枚举（与
   // `import_brep` 同口径）。
   naming: {

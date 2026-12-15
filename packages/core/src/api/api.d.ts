@@ -147,6 +147,7 @@ export const CAD_ROLE_VOCAB: readonly CadRoleVocab[] = [
   { op: 'filletVariable', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:filletVariable:<i>'] },
   { op: 'fixSelfIntersection', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:fixSelfIntersection:<i>'] },
   { op: 'fixShape', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:fixShape:<i>'] },
+  { op: 'fromMesh', kind: 'construct' as CadRoleVocab['kind'], vocab: ['imported:0'] },
   { op: 'fuse', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:fuse:<i>'] },
   { op: 'gridPattern', kind: 'replicate' as CadRoleVocab['kind'], vocab: [], note: "replica[k]/<原 role> 由框架生成（k=0..-1）" },
   { op: 'halfSpace', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "unbounded half-space has no source-derived face role vocabulary", vocab: [] },
