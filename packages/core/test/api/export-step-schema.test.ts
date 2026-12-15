@@ -42,7 +42,7 @@ function extractFileSchema(stepText: string): string {
 describe('I-8: exportStep schema option', () => {
   it('default export produces AP214 STEP text', async () => {
     const s = await box({ width: 10, depth: 10, height: 10 })
-    const text = exportStep(s)
+    const text = exportStep(s)!
     expect(text).toContain('FILE_SCHEMA')
     const schema = extractFileSchema(text)
     // AP214's formal name is AUTOMOTIVE_DESIGN (ISO 10303-214)
@@ -51,7 +51,7 @@ describe('I-8: exportStep schema option', () => {
 
   it('schema: AP242 upgrades FILE_SCHEMA to AP242', async () => {
     const s = await box({ width: 10, depth: 10, height: 10 })
-    const text = exportStep(s, { schema: 'AP242' })
+    const text = exportStep(s, { schema: 'AP242' })!
     const schema = extractFileSchema(text)
     expect(schema).toMatch(/AP242/i)
     expect(schema).toContain('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF')
@@ -59,7 +59,7 @@ describe('I-8: exportStep schema option', () => {
 
   it('schema: AP214 keeps FILE_SCHEMA as AP214', async () => {
     const s = await box({ width: 10, depth: 10, height: 10 })
-    const text = exportStep(s, { schema: 'AP214' })
+    const text = exportStep(s, { schema: 'AP214' })!
     const schema = extractFileSchema(text)
     // AP214's formal name is AUTOMOTIVE_DESIGN
     expect(schema).toMatch(/AUTOMOTIVE_DESIGN|AP214/i)
@@ -67,7 +67,7 @@ describe('I-8: exportStep schema option', () => {
 
   it('STEP text contains ISO-10303-21 header', async () => {
     const s = await box({ width: 10, depth: 10, height: 10 })
-    const text = exportStep(s)
+    const text = exportStep(s)!
     expect(text).toContain('ISO-10303-21')
     expect(text).toContain('ENDSEC')
     expect(text).toContain('END-ISO-10303-21')
@@ -75,7 +75,7 @@ describe('I-8: exportStep schema option', () => {
 
   it('exported STEP text is non-empty and well-formed', async () => {
     const s = await box({ width: 10, depth: 10, height: 10 })
-    const text = exportStep(s)
+    const text = exportStep(s)!
     expect(text.length).toBeGreaterThan(100)
     // Well-formed STEP starts with ISO-10303-21 and ends with END-ISO-10303-21
     expect(text.startsWith('ISO-10303-21')).toBe(true)
@@ -84,7 +84,7 @@ describe('I-8: exportStep schema option', () => {
 
   it('unit option: exporting with inch unit produces valid STEP', async () => {
     const s = await box({ width: 10, depth: 10, height: 10 })
-    const text = exportStep(s, { unit: 'inch' })
+    const text = exportStep(s, { unit: 'inch' })!
     expect(text).toContain('FILE_SCHEMA')
     expect(text).toContain('ISO-10303-21')
     // The STEP should contain inch unit declaration
@@ -93,8 +93,8 @@ describe('I-8: exportStep schema option', () => {
 
   it('schema option does not corrupt geometric content', async () => {
     const s = await box({ width: 10, depth: 10, height: 10 })
-    const textDefault = exportStep(s)
-    const textAP242 = exportStep(s, { schema: 'AP242' })
+    const textDefault = exportStep(s)!
+    const textAP242 = exportStep(s, { schema: 'AP242' })!
     // Both should contain geometric entities (CARTESIAN_POINT, DIRECTION, etc.)
     expect(textDefault).toContain('CARTESIAN_POINT')
     expect(textAP242).toContain('CARTESIAN_POINT')

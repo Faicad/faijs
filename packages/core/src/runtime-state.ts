@@ -536,7 +536,7 @@ export interface RuntimeNoticeEntry {
  * @param msg 提示文案（含 `[faijs]` 前缀与上下文，如语句 id）。
  * @param meta 可选的结构化字段（`code` 缺省按 `W_UNCLASSIFIED` 记）。
  */
-export function reportRuntimeNotice(msg: string, meta?: Omit<RuntimeNoticeEntry, 'message' | 'severity'> & { severity?: 'info' | 'warn' }): void {
+export function reportRuntimeNotice(msg: string, meta?: Omit<RuntimeNoticeEntry, 'message' | 'severity' | 'code'> & { code?: string; severity?: 'info' | 'warn' }): void {
   const st = getRuntimeState()
   ;(st.runtimeNotices ??= []).push(msg)
   ;(st.runtimeNoticeEntries ??= []).push({
@@ -562,7 +562,7 @@ export function reportRuntimeNotice(msg: string, meta?: Omit<RuntimeNoticeEntry,
 export function reportRuntimeNoticeOnce(
   key: string,
   msg: string,
-  meta?: Omit<RuntimeNoticeEntry, 'message' | 'severity'> & { severity?: 'info' | 'warn' },
+  meta?: Omit<RuntimeNoticeEntry, 'message' | 'severity' | 'code'> & { code?: string; severity?: 'info' | 'warn' },
 ): void {
   const st = getRuntimeState()
   const seen = (st.runtimeNoticeKeys ??= new Set<string>())

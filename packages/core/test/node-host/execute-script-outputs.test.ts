@@ -20,6 +20,7 @@ import { executeScript } from '../../src/node-host/execute-script'
 import { measureVolume } from '../../src/api/generated/measurement'
 import { volumeCenterOfMass } from '../../src/api/measure-query'
 import { brepOf } from '../../src/shape'
+import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 
@@ -50,7 +51,7 @@ describe('I-3: executeScript includeOutputs', () => {
     const result = await executeScript(code, { includeOutputs: true })
 
     expect(result.failedAt).toBeUndefined()
-    const shape = result.activeValues!.get('part0')!
+    const shape = result.activeValues!.get('part0') as Shape
     const volFromMeasure = measureVolume(shape)
 
     const brepEntry = result.brepSolids!.get('part0')!
@@ -102,8 +103,8 @@ describe('I-3: executeScript includeOutputs', () => {
     expect(result.brepSolids!.has('a')).toBe(true)
     expect(result.brepSolids!.has('b')).toBe(true)
 
-    const volA = measureVolume(result.activeValues!.get('a')!)
-    const volB = measureVolume(result.activeValues!.get('b')!)
+    const volA = measureVolume(result.activeValues!.get('a') as Shape)
+    const volB = measureVolume(result.activeValues!.get('b') as Shape)
     expect(volA).toBeCloseTo(1000, 2)
     expect(volB).toBeCloseTo(500, 2)
   })
@@ -116,7 +117,7 @@ describe('I-3: executeScript includeOutputs', () => {
     const result = await executeScript(code, { includeOutputs: true })
 
     expect(result.failedAt).toBeUndefined()
-    const shape = result.activeValues!.get('part0')!
+    const shape = result.activeValues!.get('part0') as Shape
     const vcom = volumeCenterOfMass(shape)
 
     const brepEntry = result.brepSolids!.get('part0')!

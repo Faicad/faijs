@@ -42,7 +42,7 @@ describe('3MF 导出携带 PMI', () => {
     configureHost('node')
     const shape = meshShape()
     appendPmiItem(shape, tappedM6())
-    const bytes = export3mf(shape)
+    const bytes = export3mf(shape)!
     const entries = readZipEntries(bytes)
     const modelKey = [...entries.keys()].find((k) => k.endsWith('.model'))
     expect(modelKey, '3MF 里应有 3D 模型部件').toBeDefined()
@@ -56,7 +56,7 @@ describe('3MF 导出携带 PMI', () => {
 
   it('没有标注时不写空元数据组', () => {
     configureHost('node')
-    const bytes = export3mf(meshShape())
+    const bytes = export3mf(meshShape())!
     const entries = readZipEntries(bytes)
     const modelKey = [...entries.keys()].find((k) => k.endsWith('.model'))!
     const xml = new TextDecoder().decode(entries.get(modelKey)!)

@@ -203,9 +203,9 @@ describe('cad.exportBrep — BREP 文本导出（平台：occt 专属，普通�
     const box = await shapeOf('brep', BOX, 'part0')
     const text = exportBrep(box)
     expect(typeof text).toBe('string')
-    expect(text.length).toBeGreaterThan(0)
+    expect(text!.length).toBeGreaterThan(0)
     const kernel = getBrepApi()
-    const back = kernel.fromBREP(text)
+    const back = kernel.fromBREP(text!)
     expect(Math.abs(kernel.getVolume(back))).toBeCloseTo(1000, 3)
   })
 
@@ -269,7 +269,7 @@ describe('导出族 — TS 级直连（L1 覆盖）', () => {
     const result = await runtime.execute(BOX)
     const box = result.outputs.get(asPartName('part0')) as Shape
     const kernel = getBrepApi()
-    const back = kernel.fromBREP(exportBrep(box))
+    const back = kernel.fromBREP(exportBrep(box)!)
     expect(Math.abs(kernel.getVolume(back))).toBeCloseTo(1000, 3)
   })
 })

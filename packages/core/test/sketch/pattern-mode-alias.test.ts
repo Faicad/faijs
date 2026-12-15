@@ -28,16 +28,15 @@ const opDims: OpDimMap = { 'cad.createSketch': { spec: sketchDimSpec() } }
 /**
  * 取一条静态诊断。
  *
- * `extractMetadata` 对 `dimErrors` 的既有出口是**抛出第一条**（见 dimension-check.test.ts），
- * 所以这里既接抛出、也接返回里的 `dimErrors`——两种出口都要覆盖，否则"改了出口"的
- * 回归不会被发现。
+ * `extractMetadata` 的量纲校验只有**抛出第一条**这一个出口（内部累积到
+ * `ctx.dimErrors`、收尾 `throw allDimErrors[0]`，见 metadata-extractor.ts）；
+ * 返回的 `UiMetadata` 上没有 `dimErrors` 字段。所以这里只接抛出。
  */
 function staticError(body: string): { code?: string; message: string } | undefined {
   const code = `export default async (cad) => {\n  ${body}\n  return { shape: s }\n}`
   try {
-    const meta = extractMetadata(code, { opDims })
-    const first = (meta.dimErrors ?? [])[0]
-    return first === undefined ? undefined : { code: first.code, message: first.message }
+    extractMetadata(code, { opDims })
+    return undefined
   } catch (err) {
     if (err instanceof ParseError) return { code: err.code, message: err.message }
     throw err

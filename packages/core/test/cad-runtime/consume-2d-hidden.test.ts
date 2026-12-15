@@ -18,7 +18,7 @@ import {
   keepViewFromMetadata,
   lineReads,
 } from '../../src/cad-runtime/live-shapes'
-import { asPartName, type PartName } from '../../src/identity'
+import { asPartName, asStmtId, type PartName } from '../../src/identity'
 import type { TerminalShape } from '../../src/lang/types'
 import type { StatementSummary } from '../../src/lang/statement-summary'
 
@@ -96,12 +96,14 @@ describe('R6：非体积产物永不消费', () => {
 
   it('输入非体积 → 永不消费（草图喂给 extrude 不算"用掉"）', () => {
     const line: StatementSummary = {
+      id: asStmtId('s2'),
       line: 2,
       callee: 'extrude',
       positional: [{ kind: 'var-ref', name: 'f' } as never],
       args: {},
       outputs: [asPartName('plate')],
       hasAssignment: true,
+      hasComputedArgs: false,
     }
     const names = new Set([asPartName('f'), asPartName('plate')])
     const vol: VolMap = { f: false, plate: true }
@@ -110,12 +112,14 @@ describe('R6：非体积产物永不消费', () => {
 
   it('产物非体积 → 该行不消费输入（截面不吞实体）', () => {
     const line: StatementSummary = {
+      id: asStmtId('s2'),
       line: 2,
       callee: 'sectionByPlane',
       positional: [{ kind: 'var-ref', name: 'body' } as never],
       args: {},
       outputs: [asPartName('sec')],
       hasAssignment: true,
+      hasComputedArgs: false,
     }
     const names = new Set([asPartName('body'), asPartName('sec')])
     const vol: VolMap = { body: true, sec: false }
@@ -126,12 +130,14 @@ describe('R6：非体积产物永不消费', () => {
 
   it('产物体积性判不出来（undefined）→ 保守按体积型消费', () => {
     const line: StatementSummary = {
+      id: asStmtId('s2'),
       line: 2,
       callee: 'union',
       positional: [{ kind: 'var-ref', name: 'a' } as never],
       args: {},
       outputs: [asPartName('b')],
       hasAssignment: true,
+      hasComputedArgs: false,
     }
     const names = new Set([asPartName('a'), asPartName('b')])
     expect(lineConsumes(line, asPartName('a'), keepViewFromMetadata({ keep: [] }), names, () => undefined)).toBe(true)
@@ -274,6 +280,7 @@ describe('R7：非体积祖先链隐式隐藏', () => {
 
   it('lineReads 的口径与 lineConsumes 同源（receiver / positional / args）', () => {
     const line: StatementSummary = {
+      id: asStmtId('s1'),
       line: 1,
       callee: 'holes',
       receiver: asPartName('part'),
@@ -284,6 +291,7 @@ describe('R7：非体积祖先链隐式隐藏', () => {
       args: { opts: { kind: 'var-ref', name: 'opts' } as never },
       outputs: [asPartName('out')],
       hasAssignment: true,
+      hasComputedArgs: false,
     }
     expect([...lineReads(line)].sort()).toEqual(['a', 'opts', 'part'])
   })

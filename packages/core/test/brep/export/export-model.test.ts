@@ -328,8 +328,8 @@ describe('Shape.transform — 节点位姿字段（§2.1 / §5 第 3 步）', ()
     expect(stlMinZ((exportStl(posed) as Uint8Array).buffer)).toBeCloseTo(5, 5)
     expect(stlMinZ((exportStl(plain) as Uint8Array).buffer)).toBeCloseTo(0, 5)
     // 3MF：transform 不再被忽略，而是写进 build <item transform>（单件也走 item 级变换）。
-    const plainXml = new TextDecoder().decode(readZipEntries(new Uint8Array(export3mf(plain))).get('3D/3dmodel.model')!)
-    const posedXml = new TextDecoder().decode(readZipEntries(new Uint8Array(export3mf(posed))).get('3D/3dmodel.model')!)
+    const plainXml = new TextDecoder().decode(readZipEntries(new Uint8Array(export3mf(plain)!)).get('3D/3dmodel.model')!)
+    const posedXml = new TextDecoder().decode(readZipEntries(new Uint8Array(export3mf(posed)!)).get('3D/3dmodel.model')!)
     expect(plainXml).not.toMatch(/<item[^>]*transform=/)
     // TRANSFORM.matrix 为 12 元组 → 直接写出（行主序，平移在末列）。
     expect(posedXml).toMatch(/<item objectid="1" transform="1 0 0 0 0 1 0 0 0 0 1 5"\/>/)

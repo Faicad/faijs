@@ -23,7 +23,8 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { __resetEngineRegistriesForTests, getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { getBrepApi } from '../../src/brep/handle-bridge'
-import { brepOf, type Shape } from '../../src/shape'
+import { brepOf } from '../../src/shape'
+import type { Shape } from '../../src/shape/types'
 import { box } from '../../src/api/primitives'
 import { wire } from '../../src/api/wire'
 import { pocket, boss } from '../../src/api/generated/operations'
@@ -71,7 +72,7 @@ const OPEN = [[-2, -2, 0], [2, -2, 0], [2, 2, 0], [-2, 2, 0]]
 /** 近闭合：最后一点离起点只差 0.5 mm——`makeFace` 会"成功"并造出非法面。 */
 const NEAR_CLOSED = [[-2, -2, 0], [2, -2, 0], [2, 2, 0], [-2.5, 2, 0], [-2, -2 + 0.0, 0.5]]
 
-const plate = async (): Promise<Shape> => (await box(20, 20, 10, { pnt: [-10, -10, -5] } as never)) as Shape
+const plate = async (): Promise<Shape> => (await box({ width: 20, depth: 20, height: 10, pnt: [-10, -10, -5] })) as Shape
 const openWire = async (): Promise<Shape> => (await wire(OPEN as never)) as Shape
 const closedWire = async (): Promise<Shape> => (await wire(CLOSED as never, { closed: true } as never)) as Shape
 
@@ -132,7 +133,7 @@ describe('G5c 闭合轮廓不受影响', () => {
 
 describe('G5c 错误条件不相交：非 wire 不报 E_PROFILE_OPEN', () => {
   it('面句柄当 profile → COMPOUND_PROFILE_INVALID（不是"开口"）', async () => {
-    const face = (await box(4, 4, 1, { pnt: [-2, -2, -0.5] } as never)) as Shape
+    const face = (await box({ width: 4, depth: 4, height: 1, pnt: [-2, -2, -0.5] })) as Shape
     const err = await rejectionOf(
       Promise.resolve().then(async () =>
         pocket((await plate()) as never, { profile: { ...face, kind: 'face' } as never, depth: 3 } as never),

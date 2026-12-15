@@ -404,7 +404,7 @@ describe('cliRun: execute and export', () => {
     })
     expect(withoutFlag.ok, withoutFlag.error ?? '').toBe(true)
     // 诊断行必须自证"草图去哪了"，否则只表现为少了一个文件
-    expect(withoutFlag.infos.join('\n')).toContain('Hidden 1 intermediate 2D terminal(s)')
+    expect((withoutFlag.infos ?? []).join('\n')).toContain('Hidden 1 intermediate 2D terminal(s)')
 
     const withFlag = await cliRun(tmpFile, resolve(TMP_DIR, 'consume-r7-on.step'), {
       libs: CAD_LIBS,
@@ -437,7 +437,7 @@ describe('cliRun: execute and export', () => {
     expect(content).toContain('MANIFOLD_SOLID_BREP')
     // 面/边都没有因为"隐藏被放行"而顺手写进 STEP
     expect(content).not.toContain('GEOMETRIC_CURVE_SET')
-    expect(result.infos.join('\n')).toContain('Skipped 2 2D terminal(s)')
+    expect((result.infos ?? []).join('\n')).toContain('Skipped 2 2D terminal(s)')
   }, 120000)
 
   it('text-engrave.fai.js → single terminal STL output', async () => {

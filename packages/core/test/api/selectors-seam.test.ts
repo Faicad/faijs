@@ -69,8 +69,8 @@ async function rejectionOf(p: Promise<unknown>): Promise<Error & { code?: string
  * 变成真边（邻面数 = 2），bug 不复现——所以夹具必须居中。
  */
 async function plateWithHole(): Promise<Shape> {
-  const plate = (await box(40, 40, 10)) as Shape
-  const hole = (await cylinder(4, 30, { pnt: [20, 20, 0] } as never)) as Shape
+  const plate = (await box({ width: 40, depth: 40, height: 10 })) as Shape
+  const hole = (await cylinder({ radius: 4, height: 30, pnt: [20, 20, 0] })) as Shape
   return (await subtract(plate, hole)) as Shape
 }
 
@@ -95,7 +95,7 @@ describe('孔后圆角（接缝边不得进入候选集）', () => {
 
   it('只剩接缝边时 → E_SELECTOR_EMPTY，文案含 seam 与下一步', async () => {
     // 裸圆柱的 `|Z` 只有一条候选：圆柱面的接缝边（邻面数 = 1）。
-    const cyl = (await cylinder(4, 30)) as Shape
+    const cyl = (await cylinder({ radius: 4, height: 30 })) as Shape
     const err = await rejectionOf(Promise.resolve().then(() => resolveSelectorToEdgeRefs(cyl, '|Z')))
     expect(err.code).toBe('E_SELECTOR_EMPTY')
     expect(err.message).toContain('seam')
@@ -104,7 +104,7 @@ describe('孔后圆角（接缝边不得进入候选集）', () => {
   }, 240_000)
 
   it('E_TOPO_NOT_FOUND 不再被"选到不可指认的边"借用', async () => {
-    const cyl = (await cylinder(4, 30)) as Shape
+    const cyl = (await cylinder({ radius: 4, height: 30 })) as Shape
     const err = await rejectionOf(Promise.resolve().then(() => resolveSelectorToEdgeRefs(cyl, '|Z')))
     expect(err.code).not.toBe('E_TOPO_NOT_FOUND')
   }, 240_000)

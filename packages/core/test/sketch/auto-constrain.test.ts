@@ -309,7 +309,7 @@ describe('exposeInternalGeometry (G1-1 conic internals)', () => {
   })
 
   it('parabola: adds the focus at vx + focal along the axis direction', () => {
-    const input: SketchInput = { geoms: [{ kind: 'parabola', vx: 0, vy: 0, focal: 2 }] }
+    const input: SketchInput = { geoms: [{ kind: 'parabola', vx: 0, vy: 0, focal: 2, u0: -2, u1: 2 }] }
     const result = exposeInternalGeometry(input, { index: 0 })
     expect(result.geoms).toHaveLength(2)
     expect(result.geoms[1]).toMatchObject({ kind: 'point', construction: true, x: 2, y: 0 })

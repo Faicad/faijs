@@ -61,7 +61,7 @@ describe('I-2: volumeCenterOfMass API', () => {
 
   it('translated box → COM translated accordingly', async () => {
     const s0 = await box({ width: 10, depth: 10, height: 10 })
-    const s = await translate(s0, [5, 0, 0])
+    const s = await translate(s0, { offset: [5, 0, 0] })
     const com = volumeCenterOfMass(s)
     // original COM [5,5,5] + translate [5,0,0] = [10,5,5]
     expect(com[0]).toBeCloseTo(10, 6)
@@ -161,7 +161,7 @@ describe('I-2: COM consistency across different dimension ratios', () => {
 
   it('3D translation: COM shifts by full translation vector', async () => {
     const s0 = await box({ width: 10, depth: 10, height: 10 })
-    const s = await translate(s0, [3, 7, 11])
+    const s = await translate(s0, { offset: [3, 7, 11] })
     const com = volumeCenterOfMass(s)
     // original COM [5,5,5] + translate [3,7,11] = [8,12,16]
     expect(com[0]).toBeCloseTo(8, 4)
