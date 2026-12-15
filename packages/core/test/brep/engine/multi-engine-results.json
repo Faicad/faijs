@@ -905,14 +905,22 @@
     {
       "op": "pocket",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "pocket: [faijs/op] pocket: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
+      "bbox": [
+        20,
+        20,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "boss",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "boss: [faijs/op] boss: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
+      "bbox": [
+        20,
+        20,
+        13
+      ],
+      "status": "pass"
     },
     {
       "op": "mirrorJoin",
@@ -1363,14 +1371,22 @@
     {
       "op": "pocket",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "pocket: [faijs/op] pocket: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
+      "bbox": [
+        20,
+        20,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "boss",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "boss: [faijs/op] boss: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
+      "bbox": [
+        20,
+        20,
+        13
+      ],
+      "status": "pass"
     },
     {
       "op": "mirrorJoin",
@@ -1821,14 +1837,22 @@
     {
       "op": "pocket",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "pocket: [faijs/op] pocket: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
+      "bbox": [
+        20,
+        20,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "boss",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "boss: [faijs/op] boss: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
+      "bbox": [
+        20,
+        20,
+        13
+      ],
+      "status": "pass"
     },
     {
       "op": "mirrorJoin",
@@ -1882,13 +1906,13 @@
       "op": "knurl",
       "engine": "brepkit-2.129.15",
       "error": "knurl: E_UNKNOWN_MEMBER: cad has no \"knurl\" (at line 2). [E_UNKNOWN_MEMBER]",
-      "expected": false
+      "expected": true
     },
     {
       "op": "sdf",
       "engine": "brepkit-2.129.15",
       "error": "sdf: E_UNKNOWN_MEMBER: cad has no \"sdf\" (at line 1). [E_UNKNOWN_MEMBER]",
-      "expected": false
+      "expected": true
     },
     {
       "op": "loftAdvanced",
@@ -1930,13 +1954,13 @@
       "op": "knurl",
       "engine": "brepkit-4.1.49",
       "error": "knurl: E_UNKNOWN_MEMBER: cad has no \"knurl\" (at line 2). [E_UNKNOWN_MEMBER]",
-      "expected": false
+      "expected": true
     },
     {
       "op": "sdf",
       "engine": "brepkit-4.1.49",
       "error": "sdf: E_UNKNOWN_MEMBER: cad has no \"sdf\" (at line 1). [E_UNKNOWN_MEMBER]",
-      "expected": false
+      "expected": true
     },
     {
       "op": "loftAdvanced",
@@ -1978,13 +2002,13 @@
       "op": "knurl",
       "engine": "brepkit-4.0.32",
       "error": "knurl: E_UNKNOWN_MEMBER: cad has no \"knurl\" (at line 2). [E_UNKNOWN_MEMBER]",
-      "expected": false
+      "expected": true
     },
     {
       "op": "sdf",
       "engine": "brepkit-4.0.32",
       "error": "sdf: E_UNKNOWN_MEMBER: cad has no \"sdf\" (at line 1). [E_UNKNOWN_MEMBER]",
-      "expected": false
+      "expected": true
     }
   ]
 }

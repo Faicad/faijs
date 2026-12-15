@@ -584,6 +584,28 @@ suite('brepkit 适配器覆盖：线框 / 面 / 复合体', () => {
       api.makeLineEdge({ x: 0, y: 6, z: 0 }, { x: 0, y: 0, z: 0 }),
     ])
 
+  // GOTCHA（2026-12-16）：`curveIsClosed` 在 brepkit 上要能判**多段折线 wire**。
+  // wasm 的 `isWireClosed` 读的是 `makeWire(edges, closed)` 建线时的标识位（适配器建线
+  // 传 false，实测对闭合环也恒 false）；逐边看曲线类型又全是 LINE（恒不闭合）。修复前
+  // 这里 `curveIsClosed(闭合折线 wire)` 返回 false，导致 G5c 的 pocket/boss 前门闭合
+  // 校验在 brepkit 上把所有 `cad.wire(..., { closed: true })` 判成开口（E_PROFILE_OPEN）。
+  it('curveIsClosed(wire)：闭合折线 true（按端点连接性判），开口链 / 近闭合 false', () => {
+    expect(api.curveIsClosed(makeRectWire())).toBe(true)
+    const open = api.makeWire([
+      api.makeLineEdge({ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 0 }),
+      api.makeLineEdge({ x: 4, y: 0, z: 0 }, { x: 4, y: 6, z: 0 }),
+    ])
+    expect(api.curveIsClosed(open)).toBe(false)
+    // 近闭合（差 0.5 mm 没接上）：端点度 ≠ 2 → false，正是 G5c 要拦的那一档
+    const nearClosed = api.makeWire([
+      api.makeLineEdge({ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 0 }),
+      api.makeLineEdge({ x: 4, y: 0, z: 0 }, { x: 4, y: 6, z: 0 }),
+      api.makeLineEdge({ x: 4, y: 6, z: 0 }, { x: 0, y: 6, z: 0 }),
+      api.makeLineEdge({ x: 0, y: 6, z: 0 }, { x: 0, y: 0.5, z: 0 }),
+    ])
+    expect(api.curveIsClosed(nearClosed)).toBe(false)
+  })
+
   it('makeWire + makeFace：生成平面 face，面中心与 UV 域可用', () => {
     const face = api.makeFace(makeRectWire())
     expect(api.surfaceType(face)).toMatch(/plane/i)

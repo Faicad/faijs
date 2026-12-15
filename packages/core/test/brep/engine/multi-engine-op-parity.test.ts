@@ -14,7 +14,9 @@
  *      ⚠️ 2026-10-10 双引擎化（方案 2026-10-10-sweep-loft-dual-engine-plan）后
  *      **基础 `sweep` / `loft` 已是中立 op**（故列入 A 类 parity 四引擎对拍），
  *      occt-only 的是它们的 advanced 兄弟。
- *   C. mesh-only：knurl / sdf 无 brep 实现 → brep 模式下执行前抛 BrepUnsupportedError。
+ *   C. 已迁出 cad：knurl / sdf 在 2026-12-15 分面（方案 2026-12-15-api-split-brep-mesh
+ *      D5）后只属 `cad_mesh`，`cad` 命名空间上调用报 E_UNKNOWN_MEMBER（旧口径是
+ *      defineOp 双槽时代的 E_BREP_UNSUPPORTED）。
  *
  * 结果收集策略：每个 op × 引擎组合独立 try-catch，**不在首个失败处停止**；全部跑完后
  * 写入 multi-engine-results.json，再统一断言关键不变量（primitives 全引擎通过 + 无意外分歧）。
@@ -481,21 +483,25 @@ const CASES: Case[] = [
     note: '不可降级：splitBrep 直调 getOcctKernel().split 任意 tool 形状，brepkit 只有 splitByPlane',
   },
 
-  // ── D. mesh-only：brep 模式下应执行前报 BrepUnsupportedError ──
+  // ── D. 已迁出 cad：knurl / sdf 分面后只属 cad_mesh，cad 上调用是未知成员 ──
+  // GOTCHA（2026-12-16）：这两条旧预期是 `E_BREP_UNSUPPORTED`（mesh-only op 在 brep 模式
+  // 下执行前报错，defineOp 双槽时代）。2026-12-15 分面后 `defineOp` 只收 brep 槽、knurl/sdf
+  // 迁到 `cad_mesh`，`cad.knurl` / `cad.sdf` 在编译期就报 `E_UNKNOWN_MEMBER`。这里钉住
+  // 「它们不再挂在 cad 上」——若哪天把 mesh-only op 重新挂回 cad 命名空间，本用例会红。
   {
     name: 'knurl',
     code:
       'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
       'const p = cad.knurl(b, { knurlTextureHeight: 0.5 })',
     category: 'expect-error',
-    expectErrorRe: 'E_BREP_UNSUPPORTED',
+    expectErrorRe: 'E_UNKNOWN_MEMBER',
   },
   {
     name: 'sdf',
     code:
       "const p = cad.sdf({ code: 'return sphere(10)', box: [[-15,-15,-15],[15,15,15]], resolution: 2 })",
     category: 'expect-error',
-    expectErrorRe: 'E_BREP_UNSUPPORTED',
+    expectErrorRe: 'E_UNKNOWN_MEMBER',
   },
 ]
 

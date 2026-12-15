@@ -1557,17 +1557,44 @@ export async function createBrepkitPrimitives(): Promise<BrepkitEngineExtras> {
       const d = toNumArray(kernel.getEdgeCurveParameters(asNum(edge)))
       return { first: d[0] ?? 0, last: d[d.length - 1] ?? 1 }
     },
-    curveIsClosed(edge: BrepHandle): boolean {
+    curveIsClosed(handle: BrepHandle): boolean {
+      const s = asNum(handle)
+      // wire：多段折线组成的闭合 wire（如 `cad.wire(points, { closed: true })`）逐边看
+      // 曲线类型全是 LINE（恒不闭合），只能看整圈。brepkit 的 `isWireClosed` 读的是
+      // `makeWire(edges, closed)` 建线时写下的**标识位**（我们建线传 false，实测恒
+      // false，哪怕首尾边真的接上了）；所以先试它，false 再按**端点连接性**判：
+      // 每条边的两个端点都必须恰好被另一条边接住（闭环每个端点度 = 2）。
+      // 2026-12-16：G5c 的 pocket/boss 前门闭合校验在 brepkit 上因此把闭合折线 wire
+      // 误判成开口（E_PROFILE_OPEN）。
+      if (resolveKind(handle, s) === KIND_WIRE) {
+        try { if (kernel.isWireClosed(s)) return true } catch { /* 落到端点连接性判定 */ }
+        try {
+          const es = arr(kernel.getWireEdges(s))
+          if (es.length === 0) return false
+          const degree = new Map<string, number>()
+          const r6 = (x: number): number => Math.round(x * 1e6) / 1e6
+          for (const e of es) {
+            const v = arr(kernel.getEdgeVertices(e))
+            for (const p of [0, 3]) {
+              if (v.length < p + 3) return false
+              const key = `${r6(v[p]!)},${r6(v[p + 1]!)},${r6(v[p + 2]!)}`
+              degree.set(key, (degree.get(key) ?? 0) + 1)
+            }
+          }
+          for (const d of degree.values()) if (d !== 2) return false
+          return true
+        } catch { return false }
+      }
       // brepkit 无直接 edge-isClosed API；按曲线类型 + Nurbs 元数据判定：
       //   CIRCLE/ELLIPSE 类曲线恒闭合；LINE 恒不闭合；
       //   其他曲线尝试 getNurbsCurveData().closed，拿不到时按不闭合处理（保守，不报错）。
       try {
-        const t = String(kernel.getEdgeCurveType(asNum(edge))).toUpperCase()
+        const t = String(kernel.getEdgeCurveType(s)).toUpperCase()
         if (t === 'CIRCLE' || t === 'ELLIPSE') return true
         if (t === 'LINE') return false
       } catch { /* 类型查询失败走 Nurbs 元数据 */ }
       try {
-        const raw = kernel.getNurbsCurveData(asNum(edge))
+        const raw = kernel.getNurbsCurveData(s)
         if (typeof raw === 'string') {
           const p = JSON.parse(raw) as { closed?: boolean; periodic?: boolean }
           return !!p.closed || !!p.periodic
