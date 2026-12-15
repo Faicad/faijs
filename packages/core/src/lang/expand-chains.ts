@@ -18,14 +18,16 @@
  * - 只展开**顶层**语句位链（`let x = a.b(...).c(...)` / 裸语句链）；函数体内、
  *   实参内嵌链（表达式位）不展开；
  * - computed member 调用（`x[k](...)`）不展开；
- * - 多 declarator 声明（`let a = 1, b = ...`）与解构声明不展开；
+ * - 多 declarator 声明按声明符顺序拆成单声明行后再展开（含链时）；解构声明不展开；
  * - 语法错误原样透传（`expanded: false`），由 check 期报告。
  */
 import { parse as acornParse } from 'acorn'
+import { splitVariableDeclaration } from './ast-normalize'
 
 /** acorn 节点的本文件最小结构面（start/end 偏移 + 行号；字段按需声明）。 */
 interface SrcNode {
   type: string
+  kind?: string
   start: number
   end: number
   loc?: { start: { line: number } }
@@ -180,7 +182,45 @@ export function expandChains(code: string, _opts?: ExpandChainsOptions): ExpandC
     }
 
     let expandedText: string | undefined
-    if (head !== undefined && isMemberCallOnCall(head)) {
+    if (stmt.type === 'VariableDeclaration' && (stmt.declarations?.length ?? 0) > 1) {
+      const parts = splitVariableDeclaration(stmt)
+      const lines: string[] = []
+      let anyChain = false
+      for (const part of parts) {
+        const decl = part.declarations?.[0]
+        if (decl === undefined || decl.id?.type !== 'Identifier' || decl.init === undefined) {
+          lines.push(`${stmt.kind ?? 'let'} ${code.slice(decl?.start ?? part.start, decl?.end ?? part.end)}`)
+          continue
+        }
+        const headInit = decl.init
+        if (isMemberCallOnCall(headInit)) {
+          const chain = decomposeChain(headInit)
+          if (chain !== undefined) {
+            anyChain = true
+            const [base, ...memberCalls] = chain
+            let prevTemp = nextTemp()
+            lines.push(`let ${prevTemp} = ${code.slice(base.start, base.end)}${semi}`)
+            for (let i = 0; i < memberCalls.length; i += 1) {
+              const mc = memberCalls[i]
+              const tail = code.slice(mc.callee?.object?.end ?? mc.start, mc.end)
+              if (i < memberCalls.length - 1) {
+                const t = nextTemp()
+                lines.push(`let ${t} = ${prevTemp}${tail}${semi}`)
+                prevTemp = t
+              } else {
+                lines.push(`let ${decl.id.name} = ${prevTemp}${tail}${semi}`)
+              }
+            }
+            continue
+          }
+        }
+        lines.push(`let ${decl.id.name} = ${code.slice(decl.init.start, decl.init.end)}${semi}`)
+      }
+      if (anyChain) {
+        expandedText = lines.join('\n')
+        steps += lines.length
+      }
+    } else if (head !== undefined && isMemberCallOnCall(head)) {
       const chain = decomposeChain(head)
       if (chain !== undefined) {
         const [base, ...memberCalls] = chain

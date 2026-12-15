@@ -175,6 +175,10 @@ describe('不误伤 — 合法的变量中转继续通过', () => {
     expect(check('const a = 10 * MM\nconst half = a / 2\nlet b = cad.box(half, 20, 20)', opDims).ok).toBe(true)
   })
 
+  it('多声明符 const w = 10 * MM, h = w * 2 → 顺序推导，length 槽 ok', () => {
+    expect(check('const w = 10 * MM, h = w * 2\nlet b = cad.box(h, w, 20 * MM)', opDims).ok).toBe(true)
+  })
+
   it('const t = 30 * DEGREE → angle 槽 ok', () => {
     expect(check('const p0 = 0\nconst t = 30 * DEGREE\nlet q = cad.rot(p0, { angle: t })', opDims).ok).toBe(true)
   })

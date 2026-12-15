@@ -29,6 +29,7 @@ import type { LibNamespace } from '../runtime-state'
 import type { PartName } from '../identity'
 import { asPartName } from '../identity'
 import { ParseError } from '../lang/parse-error'
+import { splitVariableDeclaration } from '../lang/ast-normalize'
 import { matchKeepStatement } from '../lang/keep-statement'
 import { setCurrentStmt, setKeepSink, setName, nameOf, takePendingAssemblyTransforms, takePendingAssemblyKinematics, takePendingDetectedUnits, takePendingMultiPartCounts, takePendingImportModels, type AssemblyKinematicsPose, type ExecutionAnchor } from '../runtime-state'
 import type { ImportModel } from '../shape/import-model'
@@ -2009,10 +2010,31 @@ export class DirectExecutor {
       throw new ParseError(`only 'const' or 'let' declarations allowed, got '${node.kind}'`, lineNo, 'E_STATEMENT')
     }
     if (node.declarations.length !== 1) {
-      throw new ParseError('multi-declarator const statements are not supported yet', lineNo, 'E_STATEMENT')
+      // 同一语句内的多个声明符合并为单个执行单元（保持“一行一单元”约束，
+      // 且按声明符顺序求值、更新 declared）；逐声明符复用单声明变换逻辑。
+      const parts = splitVariableDeclaration(node)
+      const bodies: string[] = []
+      const writes: string[] = []
+      const refs: string[] = []
+      let callee: string | undefined
+      for (const part of parts) {
+        const u = this.transformVariable(part, code, declared, lineNo)
+        bodies.push(u.body)
+        for (const w of u.writes) if (!writes.includes(w)) writes.push(w)
+        for (const r of u.refs) if (!refs.includes(r)) refs.push(r)
+        if (u.callee !== undefined) callee = u.callee
+      }
+      return { lineNo, body: bodies.join('\n'), writes, refs, callee, endLine: 0 }
     }
     const d = node.declarations[0]
     const dLine = (d?.loc?.start?.line ?? lineNo)
+    if (d?.init === undefined || d?.init === null) {
+      throw new ParseError(
+        'every declarator must have an initializer; split into separate declarations if needed',
+        dLine,
+        'E_STATEMENT',
+      )
+    }
     // 解构 op 行：const { front: a } = cad.fai_split(...)
     if (d?.id?.type === 'ObjectPattern') {
       const props = d.id.properties as ASTNode[]

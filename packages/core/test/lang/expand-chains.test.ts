@@ -129,11 +129,11 @@ describe('expandChains — 幂等与透传边界', () => {
     expect(out.code).toBe(code)
   })
 
-  it('多 declarator 声明不展开', () => {
+  it('多 declarator 声明中的链按声明符顺序展开', () => {
     const code = 'let a = 1, b = x.f().g()'
     const out = expandChains(code)
-    expect(out.expanded).toBe(false)
-    expect(out.code).toBe(code)
+    expect(out.expanded).toBe(true)
+    expect(out.code).toBe('let a = 1\nlet __c1 = x.f()\nlet b = __c1.g()')
   })
 
   it('函数体内链不展开（首版只展开顶层语句位）', () => {

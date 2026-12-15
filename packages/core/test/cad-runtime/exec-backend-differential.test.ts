@@ -202,6 +202,9 @@ const CASES: Case[] = [
   { kind: 'parity', name: '44 computed member', code: 'let o = { a: 1 }\nlet k = "a"\nlet v = o[k]' },
   { kind: 'parity', name: '45 nested ternary', code: 'let x = 1\nlet r = x > 0 ? x > 5 ? "big" : "small" : "neg"' },
   { kind: 'parity', name: '46 declared shorthand object key', code: 'const contours = [{ segments: [{ kind: "line", x1: 0, y1: 0, x2: 10, y2: 0 }, { kind: "line", x1: 10, y1: 0, x2: 10, y2: 10 }, { kind: "line", x1: 10, y1: 10, x2: 0, y2: 10 }, { kind: "line", x1: 0, y1: 10, x2: 0, y2: 0 }] }]\nconst f = cad.profile({ plane: "XY", contours })' },
+  { kind: 'parity', name: '47 multi declarator sequential values', code: 'const a = 1, b = a + 1\nlet c = b * 2' },
+  { kind: 'parity', name: '48 multi declarator with ops', code: 'const a = cad.box(1, 1, 1, { pnt: [0, 0, 0] }), b = cad.box(2, 2, 2, { pnt: [0, 0, 0] })' },
+  { kind: 'reject', name: '49 multi declarator missing initializer', code: 'let a = 1, b', reason: /every declarator must have an initializer/ },
 ]
 
 describe('exec backend differential (vm vs interpreter)', () => {
