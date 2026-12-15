@@ -31,7 +31,7 @@ import { asPartName } from '../identity'
 import { ParseError } from '../lang/parse-error'
 import { splitVariableDeclaration } from '../lang/ast-normalize'
 import { matchKeepStatement } from '../lang/keep-statement'
-import { setCurrentStmt, setKeepSink, setName, nameOf, takePendingAssemblyTransforms, takePendingAssemblyKinematics, takePendingDetectedUnits, takePendingMultiPartCounts, takePendingImportModels, type AssemblyKinematicsPose, type ExecutionAnchor } from '../runtime-state'
+import { setCurrentStmt, setKeepSink, setName, nameOf, takePendingAssemblyTransforms, takePendingAssemblyKinematics, takePendingDetectedUnits, takePendingMultiPartCounts, takePendingImportModels, reportRuntimeNoticeOnce, getMeasuredNames, type AssemblyKinematicsPose, type ExecutionAnchor } from '../runtime-state'
 import type { ImportModel } from '../shape/import-model'
 import { getBrepApi } from '../brep/handle-bridge'
 import { runtimeLineage } from '../topology/naming/lineage'
@@ -1338,6 +1338,15 @@ export class DirectExecutor {
       if (lineConsumes(line, pn, rule.keep, shapeVars, (n) => this.volumetricOf(n))) {
         this.consumeTracker.markConsumed(name, unit.lineNo)
         consumed.push(name)
+        if (getMeasuredNames().has(name)) {
+          const callee = line.callee ?? unit.callee ?? ''
+          reportRuntimeNoticeOnce(
+            `I_CONSUMED_AFTER_MEASURE:${name}`,
+            `variable "${name}" was measured before being consumed by "${callee}" at line ${unit.lineNo}; ` +
+              `its measurement remains in the execution snapshot (use keep/keepHidden to retain the geometry)`,
+            { code: 'I_CONSUMED_AFTER_MEASURE', severity: 'info', op: callee, lineNo: unit.lineNo },
+          )
+        }
       }
     }
     return consumed

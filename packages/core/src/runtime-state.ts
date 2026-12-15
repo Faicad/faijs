@@ -722,6 +722,32 @@ export function clearMeasurementBuffer(): void {
   measurementBuffer = []
 }
 
+// ── FA-9：执行级「被量测过的变量名」登记（用于消费前量测 info） ──
+let measuredNames = new Set<string>()
+
+/**
+ * 记录本轮执行中被量测过的变量名（同一变量只记一次）。
+ * @param names - 变量名集合（可迭代）。
+ */
+export function recordMeasuredNames(names: Iterable<string>): void {
+  for (const n of names) {
+    if (typeof n === 'string' && n.length > 0) measuredNames.add(n)
+  }
+}
+
+/** 清空本轮执行的量测名登记（runtime.execute 开始/结束时调用）。 */
+export function clearMeasuredNames(): void {
+  measuredNames = new Set<string>()
+}
+
+/**
+ * 读取本轮执行已登记的量测变量名快照。
+ * @returns read-only set of measured variable names.
+ */
+export function getMeasuredNames(): ReadonlySet<string> {
+  return measuredNames
+}
+
 /**
  * 记录一条测量快照（由 DirectExecutor afterStatement 钩子调用）。
  * @param m - 测量结果。

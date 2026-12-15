@@ -49,6 +49,7 @@ import type { ExecBackendChoice } from './exec-backend'
 import { ModuleRegistry, ModuleRegistryError, isRelativeSpecifier } from './module-registry'
 import type { ModuleRunResult } from './module-registry'
 import { computeLiveShapes, lineConsumes, blockConsumes, type KeepView } from './live-shapes'
+import { recordMeasuredLine } from './measure-ops'
 import { describeViolation, type ConsumeRuleMode, type ConsumeRuleOptions } from './consume-rule'
 import { extractMetadata, type UiMetadata, type OpDimMap } from '../lang/metadata-extractor'
 import { applyRadianWraps } from '../lang/radian-wrap'
@@ -62,7 +63,7 @@ import {
   takeAssetDigests,
   takeRuntimeNoticeBatch,
   type RuntimeNoticeEntry,
-  getMeasureMode, getMeasureSpecs, clearMeasurementBuffer, takeMeasurements, pushMeasurement,
+  getMeasureMode, getMeasureSpecs, clearMeasurementBuffer, takeMeasurements, pushMeasurement, clearMeasuredNames, recordMeasuredNames,
   type ShapeMeasurement,
 } from '../runtime-state'
 import { coarseLinearDeflectionFor } from '../brep/effective-deflection'
@@ -1246,6 +1247,21 @@ export class CadRuntime {
    * 内核测量 API（volume/COM/bbox/area/counts），结果 push 到 measurementBuffer。
    * 采集失败降级为缺项，不阻断执行（best-effort）。
    */
+  private wireMeasuredHook(
+    hooks: { beforeStatement?: (stmtId: string, lineNo: number) => void; afterStatement?: (stmtId: string, lineNo: number) => void },
+    meta: UiMetadata,
+  ): { beforeStatement?: (stmtId: string, lineNo: number) => void; afterStatement?: (stmtId: string, lineNo: number) => void } {
+    const userAfter = hooks.afterStatement
+    return {
+      ...(hooks.beforeStatement ? { beforeStatement: hooks.beforeStatement } : {}),
+      afterStatement: async (stmtId: string, lineNo: number) => {
+        await userAfter?.(stmtId, lineNo)
+        const line = meta.lines.find((l) => l.line === lineNo)
+        if (line) recordMeasuredLine(line, meta.argSources)
+      },
+    }
+  }
+
   private wireMeasureHook(
     hooks: { beforeStatement?: (stmtId: string, lineNo: number) => void; afterStatement?: (stmtId: string, lineNo: number) => void },
     meta: UiMetadata,
@@ -1269,7 +1285,10 @@ export class CadRuntime {
             const isShape = 'positions' in (v as Record<string, unknown>) || 'indices' in (v as Record<string, unknown>)
             if (!isShape) continue
             const m = this.measureShape(w, lineNo, v as Shape)
-            if (m) pushMeasurement(m)
+            if (m) {
+              pushMeasurement(m)
+              recordMeasuredNames([w])
+            }
           }
         } catch {
           // best-effort: 采集失败不阻断执行
@@ -1408,13 +1427,18 @@ export class CadRuntime {
    */
   async execute(code: string, opts?: ExecuteOptions): Promise<ExecutionResult> {
     return this.withExecutionLock('execute', async () => {
+      clearMeasuredNames()
       clearOpEffects()
       clearUnbuiltSketchBuilders()
-      const result = await this.executeDirectText(code, opts)
-      this.attachOpEffects(result)
-      this.attachSketchBuilderWarnings(result)
-      this.sweepGcLessTransients()
-      return result
+      try {
+        const result = await this.executeDirectText(code, opts)
+        this.attachOpEffects(result)
+        this.attachSketchBuilderWarnings(result)
+        this.sweepGcLessTransients()
+        return result
+      } finally {
+        clearMeasuredNames()
+      }
     })
   }
 
@@ -1429,13 +1453,18 @@ export class CadRuntime {
    */
   async append(code: string, opts?: ExecuteOptions): Promise<ExecutionResult> {
     return this.withExecutionLock('append', async () => {
+      clearMeasuredNames()
       clearOpEffects()
       clearUnbuiltSketchBuilders()
-      const result = await this.appendDirectText(code, opts)
-      this.attachOpEffects(result)
-      this.attachSketchBuilderWarnings(result)
-      this.sweepGcLessTransients()
-      return result
+      try {
+        const result = await this.appendDirectText(code, opts)
+        this.attachOpEffects(result)
+        this.attachSketchBuilderWarnings(result)
+        this.sweepGcLessTransients()
+        return result
+      } finally {
+        clearMeasuredNames()
+      }
     })
   }
 
@@ -1592,7 +1621,8 @@ export class CadRuntime {
     if (!('seed' in moduleLoad)) return moduleLoad
     await this.ensureBrepChain()
     const scopeHooks = this.wireScopeHooks(opts)
-    const measureHooks = this.wireMeasureHook(scopeHooks, meta)
+    const measuredHooks = this.wireMeasuredHook(scopeHooks, meta)
+    const measureHooks = this.wireMeasureHook(measuredHooks, meta)
     const consumeRule = this.consumeRuleOpts(meta)
     // 2026-12-04：角度槽里写成 `Math.PI` 的实参按弧度解释——静态判据在 meta 里登记了
     // 改写区间，发射前包成 `(…) * RADIAN`（行号不变，两后端同源）。
@@ -1799,7 +1829,7 @@ export class CadRuntime {
     const moduleLoad = await this.loadDirectModuleImports(meta, opts?.entryKey)
     if (!('seed' in moduleLoad)) return moduleLoad
     await this.ensureBrepChain()
-    const appendScopeHooks = this.wireScopeHooks(opts)
+    const appendScopeHooks = this.wireMeasuredHook(this.wireScopeHooks(opts), meta)
     const appendConsumeRule = this.consumeRuleOpts(meta)
     // 弧度改写（2026-12-04）：meta 是对 fullCode 提取的，只取落在**新片段**里的区间并
     // 重新基准化——前缀语句上一轮已经按同样的规则发射过，不重复改写。
@@ -2583,9 +2613,14 @@ export class CadRuntime {
    */
   async update(oldCode: string, newCode: string, opts?: ExecuteOptions): Promise<ExecutionResult> {
     return this.withExecutionLock('update', async () => {
-      const result = await this.updateIncremental(oldCode, newCode, opts)
-      this.sweepGcLessTransients()
-      return result
+      clearMeasuredNames()
+      try {
+        const result = await this.updateIncremental(oldCode, newCode, opts)
+        this.sweepGcLessTransients()
+        return result
+      } finally {
+        clearMeasuredNames()
+      }
     })
   }
 
@@ -3532,7 +3567,7 @@ export class CadRuntime {
     const libLoadFailure = await this.autoLoadLibsFromImports(meta.imports)
     if (libLoadFailure) return libLoadFailure
 
-    const replayScopeHooks = this.wireScopeHooks(opts)
+    const replayScopeHooks = this.wireMeasuredHook(this.wireScopeHooks(opts), meta)
     const replayConsumeRule = this.consumeRuleOpts(meta)
     const execOpts: DirectExecOpts = {
       params: opts?.params,
