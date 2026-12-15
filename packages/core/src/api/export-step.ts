@@ -77,6 +77,75 @@ function stepEntryOf(member: ExportMember): ExportEntry | undefined {
   }
 }
 
+/** `cad.exportStepInfo` 返回值（与同参数 `exportStep` 文本逐字节一致）。 */
+export interface ExportStepInfo {
+  /** STEP text, byte-identical to `exportStep` for the same arguments. */
+  text: string
+  /** UTF-8 byte length of `text`. */
+  bytes: number
+  /** Exported member names in order (`'<unnamed>'` when a member has no name). */
+  members: string[]
+  /** Requested schema option, when supplied. */
+  requestedSchema?: 'AP214' | 'AP242'
+  /** Requested length unit (`'mm'` when not supplied). */
+  requestedUnit: UnitName
+  /** Schema detected from the FILE_SCHEMA header of the produced text. */
+  detectedSchema: 'AP214' | 'AP242' | 'unknown'
+  /** Structured warnings (currently always empty; reserved). */
+  warnings: string[]
+}
+
+function utf8ByteLength(text: string): number {
+  let bytes = 0
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code < 0x80) bytes += 1
+    else if (code < 0x800) bytes += 2
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4
+      i += 1
+    } else bytes += 3
+  }
+  return bytes
+}
+
+function detectStepSchema(text: string): 'AP214' | 'AP242' | 'unknown' {
+  if (text.includes('AP242')) return 'AP242'
+  if (text.includes('AUTOMOTIVE_DESIGN') || text.includes('AP214')) return 'AP214'
+  return 'unknown'
+}
+
+function exportStepInternal(
+  shape: Shape | CompoundShape,
+  options: ExportStepOptions | undefined,
+): { text: string; members: string[]; requestedUnit: UnitName; requestedSchema?: 'AP214' | 'AP242' } {
+  const entries: ExportEntry[] = []
+  const members: string[] = []
+  for (const member of exportMembersOf(shape)) {
+    const entry = stepEntryOf(member)
+    if (!entry) continue
+    entries.push(entry)
+    members.push(member.name ?? '<unnamed>')
+  }
+  if (entries.length === 0) {
+    throw new Error('E_EXPORT_STEP_EMPTY: exportStep input has no exportable member (empty assembly or payload-less members)')
+  }
+  const buffer = exportModelSync(entries, 'step', options === undefined ? undefined : {
+    unit: options.unit,
+    schema: options.schema,
+  })
+  const text = new TextDecoder().decode(new Uint8Array(buffer))
+  if (text.length === 0) {
+    throw new Error('E_EXPORT_STEP_EMPTY: occt produced no STEP text')
+  }
+  return {
+    text,
+    members,
+    requestedUnit: options?.unit ?? 'mm',
+    ...(options?.schema !== undefined ? { requestedSchema: options.schema } : {}),
+  }
+}
+
 /**
  * 导出 STEP 文本（与 `cad.import_step` 成对的导出侧）。
  * @group 导出
@@ -112,21 +181,36 @@ export function exportStep(shape: Shape | CompoundShape, options?: ExportStepOpt
   // (docs/plans/2026-10-11-brepkit-step-io.md): the channel dispatches per engine
   // on the lib face — brepkit -> native kernel channel, occt -> XCAF assembly.
   if (hostGate('exportStep', ['node']) === 'skip') return undefined
-  const entries: ExportEntry[] = []
-  for (const member of exportMembersOf(shape)) {
-    const entry = stepEntryOf(member)
-    if (entry) entries.push(entry)
+  return exportStepInternal(shape, options).text
+}
+
+/**
+ * 导出 STEP 并返回完整导出元信息（文本、字节数、成员名、schema 判定）。
+ * @group 导出
+ * @inputs 1
+ * @async false
+ * @qual ok
+ * @name exportStepInfo
+ * @note 与 `cad.exportStep` 共用同一次序列化，`text` 逐字节一致；宿主门禁
+ *       `'skip'` 时返回 `undefined`。仅 `'node'` 宿主开放。
+ * @returns 导出元信息对象；宿主 skip 时返回 undefined。
+ * @param shape - 目标几何（单件 Shape 或装配 compound）。type:Shape|CompoundShape required:true
+ * @param options - 导出选项（同 `exportStep`：unit / schema）。type:object required:false
+ * @param options.unit - 文件里声明的长度单位，缺省 mm。type:UnitName required:false
+ * @param options.schema - STEP schema 版本（`'AP214'` | `'AP242'`）。type:string required:false
+ * @example
+ * const { text, bytes } = cad.exportStepInfo(part0)
+ */
+export function exportStepInfo(shape: Shape | CompoundShape, options?: ExportStepOptions): ExportStepInfo | undefined {
+  if (hostGate('exportStep', ['node']) === 'skip') return undefined
+  const r = exportStepInternal(shape, options)
+  return {
+    text: r.text,
+    bytes: utf8ByteLength(r.text),
+    members: r.members,
+    ...(r.requestedSchema !== undefined ? { requestedSchema: r.requestedSchema } : {}),
+    requestedUnit: r.requestedUnit,
+    detectedSchema: detectStepSchema(r.text),
+    warnings: [],
   }
-  if (entries.length === 0) {
-    throw new Error('E_EXPORT_STEP_EMPTY: exportStep input has no exportable member (empty assembly or payload-less members)')
-  }
-  const buffer = exportModelSync(entries, 'step', options === undefined ? undefined : {
-    unit: options.unit,
-    schema: options.schema,
-  })
-  const text = new TextDecoder().decode(new Uint8Array(buffer))
-  if (text.length === 0) {
-    throw new Error('E_EXPORT_STEP_EMPTY: occt produced no STEP text')
-  }
-  return text
 }

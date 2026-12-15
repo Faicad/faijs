@@ -17,7 +17,7 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { box } from '../../src/api/primitives'
-import { exportStep } from '../../src/api/export-step'
+import { exportStep, exportStepInfo } from '../../src/api/export-step'
 import { assertHostFor } from '../../src/api/internal/l3-bridge'
 
 beforeAll(async () => {
@@ -106,5 +106,28 @@ describe('I-8: exportStep schema option', () => {
     // Both should have the same number of CARTESIAN_POINT entities
     const countPoints = (text: string) => (text.match(/CARTESIAN_POINT/g) || []).length
     expect(countPoints(textDefault)).toBe(countPoints(textAP242))
+  })
+})
+
+describe('FA-7: exportStepInfo metadata', () => {
+  it('returns text identical to exportStep, byte length, unit and detected schema', async () => {
+    const s = await box({ width: 10, depth: 10, height: 10 })
+    const text = exportStep(s, { schema: 'AP242', unit: 'inch' })!
+    const info = exportStepInfo(s, { schema: 'AP242', unit: 'inch' })!
+    expect(info.text).toBe(text)
+    expect(info.bytes).toBe(Buffer.byteLength(text, 'utf8'))
+    expect(info.requestedSchema).toBe('AP242')
+    expect(info.requestedUnit).toBe('inch')
+    expect(info.detectedSchema).toBe('AP242')
+    expect(info.members).toEqual(['<unnamed>'])
+    expect(info.warnings).toEqual([])
+  })
+
+  it('reports AP214/unknown detection and omits requestedSchema when unspecified', async () => {
+    const s = await box({ width: 10, depth: 10, height: 10 })
+    const info = exportStepInfo(s)!
+    expect(info.requestedSchema).toBeUndefined()
+    expect(info.requestedUnit).toBe('mm')
+    expect(info.detectedSchema).toBe('AP214')
   })
 })

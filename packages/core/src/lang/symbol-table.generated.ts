@@ -59,6 +59,7 @@ export default {
   "exportStl": {},
   "exportBrep": {},
   "exportStep": {},
+  "exportStepInfo": {},
   "export3mf": {},
   "isEdge": {},
   "isFace": {},

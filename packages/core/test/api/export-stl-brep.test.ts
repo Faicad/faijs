@@ -562,6 +562,19 @@ describe('cad.exportStep / cad.export3mf — 脚本面 step / 3mf 出口（§2.6
     expect((text.match(/STYLED_ITEM/g) ?? []).length).toBe(2)
   })
 
+  it('FA-7: exportStepInfo returns assembly member names and matching text', async () => {
+    await useOcct()
+    const r = await runtimeOn('node').execute(`${ASM}let out = cad.exportStepInfo(asm1, { schema: 'AP242' })\n`)
+    expect(r.failedAt).toBeUndefined()
+    const info = r.activeValues?.get('out' as never) as {
+      text: string; bytes: number; members: string[]; requestedSchema?: string; detectedSchema: string
+    }
+    expect(info.members).toEqual(['base', 'cap'])
+    expect(info.requestedSchema).toBe('AP242')
+    expect(info.detectedSchema).toBe('AP242')
+    expect(info.bytes).toBe(Buffer.byteLength(info.text, 'utf8'))
+  })
+
   it('B15 宿主门：browser 下两个新 op 都在实现体之前拒绝（同一门，不存在旁路）', async () => {
     // 脚本面
     await useOcct()

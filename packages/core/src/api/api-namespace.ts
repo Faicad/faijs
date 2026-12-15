@@ -55,7 +55,7 @@ import { exportBrep } from './export-brep'
 // （引擎通道无门禁——库面按当前引擎分派，见 export-step.ts）之后把入参转成 ExportEntry[]，
 // 序列化一律交库面 exportModelSync（单一真源），故与库面逐字节同源。只进脚本面
 // （本字面量 + check() 符号表），**不平铺 api/index.ts**（§2.7 / DEC-6）。
-import { exportStep } from './export-step'
+import { exportStep, exportStepInfo } from './export-step'
 import { export3mf } from './export-3mf'
 // S4（occt-wasm op 接入）：类型判定谓词族（平台 op engines:['occt']，普通函数形态）。
 // 直调 occt 原生 isEdge/isFace/isShell/isVertex/isWire/isCompound/isCompSolid/isEqual
@@ -225,6 +225,7 @@ export function createApiNamespace(): LibNamespace {
     exportBrep,
     // 方案 §2.6：step（occt 必需——装配层级走 XCAF）/ 3mf（引擎中立，纯 XML + ZIP）。
     exportStep,
+    exportStepInfo,
     export3mf,
     // S4（occt-wasm op 接入）：类型判定谓词族（平台 op engines:['occt']，布尔返回）。
     isEdge, isFace, isShell, isVertex, isWire, isCompound, isCompSolid, isEqual,
