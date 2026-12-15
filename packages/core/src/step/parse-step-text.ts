@@ -14,7 +14,7 @@ import type { StepDiagnostic, StepEntity } from './p21-parser'
 export interface ParseStepTextOptions {
   /** Strict syntax; default false (informational parsing). Tests may set true. */
   strict?: boolean
-  /** Over this many bytes the call throws `E_STEP_TOO_LARGE`. Default 8 MiB. */
+  /** Over this many bytes the call throws `E_STEP_TOO_LARGE`. Default 33554432 (32 MiB); must be a finite positive number (`Infinity` is rejected with `E_STEP_BAD_LIMIT`). */
   maxTextBytes?: number
   /** Keep each entity's raw source slice. Default false; tool output should not. */
   includeRaw?: boolean
@@ -64,7 +64,7 @@ export interface DescribeStepOptions extends ParseStepTextOptions {
   maxDiagnostics?: number
 }
 
-const DEFAULT_MAX_TEXT_BYTES = 8 * 1024 * 1024
+const DEFAULT_MAX_TEXT_BYTES = 32 * 1024 * 1024
 
 /** UTF-8 byte length of a string, without allocating the encoded copy. */
 function utf8Length(text: string): number {
@@ -82,11 +82,21 @@ function utf8Length(text: string): number {
 }
 
 function assertSize(bytes: number, options: ParseStepTextOptions): void {
-  const limit = options.maxTextBytes ?? DEFAULT_MAX_TEXT_BYTES
+  const raw = options.maxTextBytes
+  if (raw !== undefined && (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0)) {
+    throw new StepParseError(
+      'E_STEP_BAD_LIMIT',
+      `maxTextBytes must be a finite positive number, got ${String(raw)}`,
+    )
+  }
+  const limit = raw ?? DEFAULT_MAX_TEXT_BYTES
   if (bytes > limit) {
     throw new StepParseError(
       'E_STEP_TOO_LARGE',
-      `E_STEP_TOO_LARGE: STEP text is ${bytes} bytes, over the ${limit} byte limit (maxTextBytes); no partial result is returned`,
+      `E_STEP_TOO_LARGE: STEP text is ${bytes} bytes, over the ${limit} byte limit (maxTextBytes); pass { maxTextBytes: ${bytes} } to parseStepText()/describeStepForAi() to override; no partial result is returned`,
+      undefined,
+      bytes,
+      limit,
     )
   }
 }

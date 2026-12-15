@@ -74,15 +74,27 @@ export interface P21ParseResult {
 /** Thrown for fatal parse failures (strict syntax error, oversize input). */
 export class StepParseError extends Error {
   /** Machine-readable code, stable across versions. */
-  readonly code: 'E_STEP_SYNTAX' | 'E_STEP_TOO_LARGE'
+  readonly code: 'E_STEP_SYNTAX' | 'E_STEP_TOO_LARGE' | 'E_STEP_BAD_LIMIT'
   /** Character offset in the decoded text, when the failure has one. */
   readonly offset?: number
+  /** Input size in bytes; set only for `E_STEP_TOO_LARGE`. */
+  readonly bytes?: number
+  /** Effective byte limit; set only for `E_STEP_TOO_LARGE`. */
+  readonly limit?: number
 
-  constructor(code: 'E_STEP_SYNTAX' | 'E_STEP_TOO_LARGE', message: string, offset?: number) {
+  constructor(
+    code: 'E_STEP_SYNTAX' | 'E_STEP_TOO_LARGE' | 'E_STEP_BAD_LIMIT',
+    message: string,
+    offset?: number,
+    bytes?: number,
+    limit?: number,
+  ) {
     super(message)
     this.name = 'StepParseError'
     this.code = code
     this.offset = offset
+    this.bytes = bytes
+    this.limit = limit
   }
 }
 
