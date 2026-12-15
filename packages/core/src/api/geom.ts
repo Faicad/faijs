@@ -9,7 +9,7 @@
  * - bboxCenter/bboxMin/bboxMax：mesh 包围盒查询
  */
 
-import type { Shape, Vec3 } from '../mesh/types'
+import type { Shape, Vec3 } from '../shape/types'
 // B3 correction (2026-10-06): no library-face cad aggregate — import the impl from its own module.
 import * as meshQuery from '../mesh/query'
 import { getBrepApi } from '../brep/handle-bridge'

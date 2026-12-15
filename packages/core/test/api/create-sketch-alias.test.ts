@@ -16,7 +16,7 @@ import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/ru
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { asPartName } from '../../src/identity'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { SKETCH_OP_ALIASES, SKETCH_OP_NAME, createSketch, sketch } from '../../src/sketch/op'

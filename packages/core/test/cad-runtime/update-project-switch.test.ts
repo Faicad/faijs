@@ -30,7 +30,7 @@
 import { describe, it, expect } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
-import { isMeshShape } from '../../src/mesh/types'
+import { isMeshShape } from '../../src/shape/types'
 import { computeContentKey } from '../../src/cad-runtime/content-key'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 

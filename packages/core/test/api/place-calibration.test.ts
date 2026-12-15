@@ -19,7 +19,7 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { box } from '../../src/api/primitives'
 import { place } from '../../src/api/place'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 beforeAll(async () => {
   await initOcctWasm()

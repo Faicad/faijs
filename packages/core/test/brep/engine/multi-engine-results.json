@@ -905,22 +905,14 @@
     {
       "op": "pocket",
       "engine": "brepkit-2.129.15",
-      "bbox": [
-        20,
-        20,
-        10
-      ],
-      "status": "pass"
+      "status": "fail",
+      "error": "pocket: [faijs/op] pocket: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
     },
     {
       "op": "boss",
       "engine": "brepkit-2.129.15",
-      "bbox": [
-        20,
-        20,
-        13
-      ],
-      "status": "pass"
+      "status": "fail",
+      "error": "boss: [faijs/op] boss: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
     },
     {
       "op": "mirrorJoin",
@@ -1371,22 +1363,14 @@
     {
       "op": "pocket",
       "engine": "brepkit-4.1.49",
-      "bbox": [
-        20,
-        20,
-        10
-      ],
-      "status": "pass"
+      "status": "fail",
+      "error": "pocket: [faijs/op] pocket: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
     },
     {
       "op": "boss",
       "engine": "brepkit-4.1.49",
-      "bbox": [
-        20,
-        20,
-        13
-      ],
-      "status": "pass"
+      "status": "fail",
+      "error": "boss: [faijs/op] boss: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
     },
     {
       "op": "mirrorJoin",
@@ -1837,22 +1821,14 @@
     {
       "op": "pocket",
       "engine": "brepkit-4.0.32",
-      "bbox": [
-        20,
-        20,
-        10
-      ],
-      "status": "pass"
+      "status": "fail",
+      "error": "pocket: [faijs/op] pocket: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
     },
     {
       "op": "boss",
       "engine": "brepkit-4.0.32",
-      "bbox": [
-        20,
-        20,
-        13
-      ],
-      "status": "pass"
+      "status": "fail",
+      "error": "boss: [faijs/op] boss: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
     },
     {
       "op": "mirrorJoin",

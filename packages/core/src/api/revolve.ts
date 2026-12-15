@@ -15,7 +15,7 @@
  * 其余（含圆柱等曲面侧面）→ wall:i。无法分类的面不进表（缺身份是显式状态）。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
 import { getCurrentStmt } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'

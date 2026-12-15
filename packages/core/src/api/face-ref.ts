@@ -15,7 +15,7 @@
  * 绝不静默拿序号硬取。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { getBrepApi } from '../brep/handle-bridge'
 import { hasBrep } from '../shape'
 import { captureFaceHint, findOriginRole, TopoRefError } from '../topology/naming'

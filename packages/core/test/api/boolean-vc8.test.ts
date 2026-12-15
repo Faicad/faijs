@@ -23,7 +23,7 @@ import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/ru
 import { union } from '../../src/api/boolean'
 import { OpError } from '../../src/api/internal/result-unwrap'
 import { fromBrep } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 function makeBackends(kernelBrep: unknown): Backends {
   return {

@@ -11,7 +11,7 @@
  */
 
 import { Vec3 as Vec3C } from '../../math3d'
-import type { Shape } from '../types'
+import type { Shape } from '../../shape/types'
 import { QuantizedPointMap } from './meshIndex'
 import { computeUV, getCubicBlendWeights, type MappingSettings } from './mapping'
 

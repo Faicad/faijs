@@ -15,7 +15,7 @@
 import type { Font } from 'opentype.js'
 import { extrudeShape } from '../../mesh/meshdata/extrude'
 import { mergeShapes } from '../../mesh/meshdata/ops'
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import { getOpentypeFont, opentypePathToContours, centerShapeXZBottom } from './text-geometry'
 
 /**

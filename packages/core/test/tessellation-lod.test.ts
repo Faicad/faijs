@@ -27,12 +27,12 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest'
 import type { HostPorts } from '../src/cad-runtime/ports'
 import type { TessellationDensity } from '../src/runtime-state'
 import type { BrepBoundingBox } from '../src/brep/engine/types'
-import type { Shape } from '../src/mesh/types'
+import type { Shape } from '../src/shape/types'
 import type { BrepMeshResult } from '../src/brep/engine/types'
 import { asPartName, type PartName } from '../src/identity'
 import { createRuntime, type RetessellatePartResult } from '../src/cad-runtime/runtime'
 import { configureTessellation } from '../src/runtime-state'
-import { BREP_TESS } from '../src/mesh/types'
+import { BREP_TESS } from '../src/shape/types'
 import {
   COARSE_BBOX_RATIO,
   COARSE_CAP_MM,

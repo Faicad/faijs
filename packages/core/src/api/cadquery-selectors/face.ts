@@ -16,7 +16,7 @@ import { getBrepApi } from '../../brep/handle-bridge'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { BrepHandle } from '../../brep/engine/types'
 import { brepOf } from '../../shape'
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import { asBrepShape } from './borrow-bridge'
 
 // ── cad namespace singleton (created once at module load) ──────────────────

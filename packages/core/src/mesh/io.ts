@@ -34,7 +34,7 @@ import { parseThreemf, type ThreemfObject, type ThreemfNode } from './threemf-lo
 import { parseBambu3mfFromEntries } from './threemf-bambu'
 import { unitScale, type UnitName } from '../units'
 import { guessStlUnit } from './stl-unit'
-import type { Shape } from './types'
+import type { Shape } from '../shape/types'
 import type { CompoundShape } from '../shape'
 import type { PbrAppearance } from '../api/appearance'
 import type { FileMeta } from '../api/meta'

@@ -33,7 +33,7 @@ import { createRuntime } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { registerOcctBrepEngine } from '@faicad/faijs'
 import { hasBrep } from '@faicad/faijs/shape'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import { createEditorRuntime } from '../_support/editor-runtime'
 
 beforeAll(async () => {

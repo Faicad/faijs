@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { deriveNormals } from '../../src/boolean/deriveNormals'
+import { deriveNormals } from '../../src/display/deriveNormals'
 import { computeVertexNormals } from '../../src/mesh/meshdata/ops'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 // Indexed "folded plane": two triangles sharing edge (v0,v1) with a 90° dihedral
 // fold. The shared vertices v0/v1 sit on the crease.

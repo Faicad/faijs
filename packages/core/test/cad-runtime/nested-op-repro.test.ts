@@ -18,7 +18,7 @@ import { box } from '../../src/api/primitives'
 import { subtract } from '../../src/api/boolean'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { HostPorts } from '../../src/cad-runtime/ports'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 function ports(): HostPorts {
   return { events: { emit: () => {} } } as HostPorts

@@ -23,7 +23,7 @@
  * 直传度，不做二次换算。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import type { BrepHandle } from '../../brep/engine/types'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'

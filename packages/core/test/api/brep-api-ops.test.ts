@@ -16,7 +16,7 @@ import { buildProfileShape, type ProfileLoop } from '../../src/api/profile'
 import { buildPunchHole, punchSolidOf } from '../../src/api/punch-hole'
 import { buildSketchOnFaceWith } from '../../src/api/sketch-on-face'
 import { buildTopologyAdjacency } from '../../src/occt-kernel/topologyExt'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 
 let kernel: any

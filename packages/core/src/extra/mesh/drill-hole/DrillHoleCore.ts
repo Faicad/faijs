@@ -1,5 +1,5 @@
 import { Vec3, Mat4, Quat, Box3 } from '../../../math3d'
-import type { Shape } from '../../../mesh/types'
+import type { Shape } from '../../../shape/types'
 import { makeScrew } from '../../../primitives/screw/screw'
 import { getScrewSpec } from '../../../primitives/screw/screw-db'
 import {
@@ -7,7 +7,7 @@ import {
   geoToManifoldMesh,
   manifoldMeshToGeo,
 } from '../../../boolean/csg-backend'
-import { deriveNormals } from '../../../boolean/deriveNormals'
+import { deriveNormals } from '../../../display/deriveNormals'
 import type { ManifoldMeshData } from '../../../boolean/csg-backend'
 import { cylinderGeometry } from '../../../mesh/meshdata/parametric'
 import { transformShape, translateShape } from '../../../mesh/meshdata/ops'

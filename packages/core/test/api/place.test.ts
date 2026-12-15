@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { place } from '../../src/api/place'
 import { fromBrep, solid, hasBrep, brepOf } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 
 // ── helpers ──

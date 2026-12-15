@@ -8,7 +8,7 @@
  * executeScript 接受代码文本，走 CadRuntime.execute（无 IR 中间层）。
  */
 
-import type { Shape } from '../src/mesh/types'
+import type { Shape } from '../src/shape/types'
 import type { BrepChainState } from '../src/brep/brep-chain'
 import { createRuntime } from '../src/cad-runtime/runtime'
 import { computeContentKey } from '../src/cad-runtime/runtime'

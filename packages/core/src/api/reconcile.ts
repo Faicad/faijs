@@ -17,7 +17,7 @@
  * 不是运行时 try-catch 回退。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { reconcileMesh } from '../mesh/reconcile'
 import { hasBrep } from '../shape'
 

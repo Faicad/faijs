@@ -15,7 +15,7 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import type { SelectorRuntime } from '@faicad/faijs/browser'
 import { createEditorRuntime } from '../_support/editor-runtime'
 

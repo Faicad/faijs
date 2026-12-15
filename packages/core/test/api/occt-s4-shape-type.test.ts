@@ -27,7 +27,7 @@ import { solidToShape } from '../../src/brep/brep-ops'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { fromBrep, solid } from '../../src/shape'
 import type { BrepHandle } from '../../src/brep/engine/types'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import {
   isEdge, isFace, isShell, isVertex, isWire, isCompound, isCompSolid, isEqual,
 } from '../../src/api/shape-type'

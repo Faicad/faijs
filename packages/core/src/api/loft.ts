@@ -13,7 +13,7 @@
  * `tolerance` 只有 occt 有 → 归 `cad.loftAdvanced`。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getBrepApi } from '../brep/handle-bridge'

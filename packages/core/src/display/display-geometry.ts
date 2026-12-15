@@ -1,6 +1,6 @@
-import type { Shape } from './types'
-import { BREP_TESS } from './types'
-import { deriveNormals } from '../boolean/deriveNormals'
+import type { Shape } from '../shape/types'
+import { BREP_TESS } from '../shape/types'
+import { deriveNormals } from './deriveNormals'
 
 /**
  * 显示几何（渲染就绪）——**法线在这里定，宿主与端侧都不再算**。

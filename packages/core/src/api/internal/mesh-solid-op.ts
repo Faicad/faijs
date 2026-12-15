@@ -27,7 +27,7 @@
  * 由引擎在语句执行后收编——收编时会核对存活 ctx 变量仍携带**这个**句柄，防顶替。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { BrepHandle } from '../../brep/engine/types'
 import {

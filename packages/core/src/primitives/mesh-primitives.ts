@@ -1,5 +1,5 @@
 import { Mat4 } from '../math3d'
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { boxGeometry, sphereGeometry, cylinderGeometry, coneGeometry } from '../mesh/meshdata/parametric'
 import { transformShape, translateShape, mergeShapes } from '../mesh/meshdata/ops'
 import type { PrimitiveType } from './types'

@@ -23,7 +23,7 @@ import { meshSplit } from '../../../src/extra/index'
 import { geoToManifoldMesh } from '@faicad/faijs/boolean/csg-backend'
 import { boxGeometry } from '@faicad/faijs/mesh/meshdata/parametric'
 import { Vec3 as Vec3C, Euler } from '@faicad/faijs/math3d'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 
 /** A world-space unit box centred on the origin. */
 function unitBox(): Shape {

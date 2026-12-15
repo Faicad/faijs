@@ -11,7 +11,7 @@ import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepki
 import { configureBackends, CONTRACT_VERSION } from '../../src/runtime-state'
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
 import { brepOf } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 beforeAll(async () => {
   __resetEngineRegistriesForTests()

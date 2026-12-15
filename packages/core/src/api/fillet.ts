@@ -18,7 +18,7 @@
  * - 几何限定符字符串选边（§4）
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
 import { filletWithRoleTable } from '../brep/face-evolution'
 import { getBrepApi } from '../brep/handle-bridge'

@@ -16,7 +16,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { computeContentKey } from '../../src/cad-runtime/content-key'
-import { isMeshShape } from '../../src/mesh/types'
+import { isMeshShape } from '../../src/shape/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 
 function defaultPorts(): HostPorts {

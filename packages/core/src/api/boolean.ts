@@ -8,8 +8,8 @@
  * 阶段 3 将删除 boolean 兼容导出。
  */
 
-import type { Shape } from '../mesh/types'
-import { isMeshShape } from '../mesh/types'
+import type { Shape } from '../shape/types'
+import { isMeshShape } from '../shape/types'
 // B3 correction (2026-10-06): no library-face cad aggregate — import the impl from its own module.
 import * as meshBoolean from '../mesh/boolean'
 import { solidToShape } from '../brep/brep-ops'

@@ -11,7 +11,7 @@ import { extrude } from '../../../src/extra/mesh/fai_extrude'
 import { geoToManifoldMesh } from '@faicad/faijs/boolean/csg-backend'
 import { boxGeometry } from '@faicad/faijs/mesh/meshdata/parametric'
 import { translateShape } from '@faicad/faijs/mesh/meshdata/ops'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 
 /** A world-space box occupying z ∈ [5, 7], horizon at planeDistance=6. */
 function box(): Shape {

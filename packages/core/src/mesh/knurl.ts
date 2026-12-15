@@ -11,7 +11,7 @@
 import { Vec3 as Vec3C } from '../math3d'
 import { boundingBox } from './query'
 import { geoToManifoldMesh, manifoldMeshToGeo } from '../boolean/csg-backend'
-import type { Shape, KnurlParams } from './types'
+import type { Shape, KnurlParams } from '../shape/types'
 
 /**
  * Apply a knurling texture displacement to a shape (vertex displacement, not a

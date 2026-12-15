@@ -83,7 +83,7 @@
  * 才有意义。这决定了 4×4 那格 411.33 × 1.0044 的残差是**斜接口径**，不是算法误差。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getBrepApi } from '../brep/handle-bridge'

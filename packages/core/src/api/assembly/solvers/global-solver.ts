@@ -18,7 +18,7 @@
  * 不抛错（LM 终止即 converged=true）。
  */
 
-import type { Shape } from '../../../mesh/types'
+import type { Shape } from '../../../shape/types'
 import type { BrepEngineApi } from '../../../brep/engine/primitives'
 import { getBrepApi } from '../../../brep/handle-bridge'
 import type { AssemblyTransform } from '../../../runtime-state'

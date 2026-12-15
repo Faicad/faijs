@@ -24,7 +24,7 @@ import { DUAL_OP_META, CONTRACT_VERSION, defineOp } from '@faicad/faijs/sdk'
 import type { LibNamespace } from '@faicad/faijs/runtime-state'
 import { box as apiBox, cylinder as apiCylinder, union as apiUnion } from '@faicad/faijs/api'
 import { asPartName } from '@faicad/faijs/identity'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import type { Provenance } from '@faicad/faijs/topology/naming/lineage'
 import { createEditorRuntime } from '../_support/editor-runtime'
 

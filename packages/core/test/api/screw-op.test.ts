@@ -37,7 +37,7 @@ import { getBrepApi } from '../../src/brep/handle-bridge'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import { fromBrep, brepOf } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { screw, assertScrewParams } from '../../src/api/screw'
 
 let kernel: BrepEngineApi

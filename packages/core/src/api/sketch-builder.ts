@@ -16,7 +16,7 @@ import { extrude } from './extrude'
 import { revolve } from './revolve'
 import { sweep } from './sweep'
 import { loft } from './loft'
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { createSketchBuilder, type SketchBuilder, type SketchBuilderOptions } from '../sketch/builder'
 
 /** 显式平面框架（与 `SketchBuilderOptions['plane']` 的对象形态同一份声明）。 */

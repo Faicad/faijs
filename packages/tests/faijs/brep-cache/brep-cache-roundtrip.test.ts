@@ -14,7 +14,7 @@ import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { createEditorRuntime } from '../_support/editor-runtime'
 import { asPartName } from '@faicad/faijs/identity'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 
 const SCRIPT = [
   'let base = cad.box({ width: 40, height: 24, depth: 12 })',

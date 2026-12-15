@@ -147,9 +147,9 @@
       "types": "./dist/mesh/transform.d.ts",
       "default": "./dist/mesh/transform.js"
     },
-    "./mesh/types": {
-      "types": "./dist/mesh/types.d.ts",
-      "default": "./dist/mesh/types.js"
+    "./shape/types": {
+      "types": "./dist/shape/types.d.ts",
+      "default": "./dist/shape/types.js"
     },
     "./mesh/meshdata/parametric": {
       "types": "./dist/mesh/meshdata/parametric.d.ts",
@@ -422,9 +422,9 @@
       "types": "./dist/boolean/cross-section.d.ts",
       "default": "./dist/boolean/cross-section.js"
     },
-    "./boolean/deriveNormals": {
-      "types": "./dist/boolean/deriveNormals.d.ts",
-      "default": "./dist/boolean/deriveNormals.js"
+    "./display/deriveNormals": {
+      "types": "./dist/display/deriveNormals.d.ts",
+      "default": "./dist/display/deriveNormals.js"
     },
     "./boolean/extrude-helpers": {
       "types": "./dist/boolean/extrude-helpers.d.ts",

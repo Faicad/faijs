@@ -18,7 +18,7 @@
  * 持有 BREP_TESS / BREP_LAZY_TESS / Shape）；`BrepEngineApi` / `BrepHandle` /
  * `BrepMeshResult` 均为类型级 import（构建时擦除，不产生运行时边）。
  */
-import { BREP_LAZY_TESS, BREP_TESS, type Shape } from '../mesh/types'
+import { BREP_LAZY_TESS, BREP_TESS, type Shape } from '../shape/types'
 import type { BrepEngineApi } from './engine/primitives'
 import type { BrepHandle, BrepMeshResult } from './engine/types'
 

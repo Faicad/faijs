@@ -1,5 +1,5 @@
-import { deriveCreasedNormalsData } from './creased-normals'
-import type { Shape } from '../mesh/types'
+import { deriveCreasedNormalsData } from '../boolean/creased-normals'
+import type { Shape } from '../shape/types'
 
 /**
  * 统一的法线派生函数（折边法线）。

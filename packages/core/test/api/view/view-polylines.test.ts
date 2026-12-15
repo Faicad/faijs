@@ -16,7 +16,7 @@ import {
   DEFAULT_VIEW_MARGIN,
 } from '../../../src/api/view/view-projection'
 import { solid } from '../../../src/shape'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
 
 function defaultPorts(): HostPorts {

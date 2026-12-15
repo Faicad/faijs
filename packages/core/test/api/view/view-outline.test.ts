@@ -22,7 +22,7 @@ import type { HostPorts } from '../../../src/cad-runtime/ports'
 import { initOcctWasm } from '../../../src/occt-kernel/occtKernel'
 import { viewPolylines, viewAtSlot, OBSERVER_VIEW, isOrthoView, faijsViewOf, DEFAULT_PROJECTION_SYSTEM, DEFAULT_STEP_MM } from '../../../src/api/view/outline'
 import type { Point2d, ViewPolylines } from '../../../src/api/view/outline'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
 
 function defaultPorts(): HostPorts {

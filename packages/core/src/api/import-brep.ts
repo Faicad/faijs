@@ -14,7 +14,7 @@
  * BREP 专属：`.brp` 无 mesh 解析器；mesh / 无内核模式抛 E_BREP_UNSUPPORTED。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { getBackends, BrepUnsupportedError, getCurrentStmt } from '../runtime-state'
 import { OpError } from './internal/result-unwrap'
 import { loadBrep } from '../brep/brep-ops'

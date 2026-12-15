@@ -11,7 +11,7 @@
  * `mesh/types`——任何新增依赖必须保持 dist/sdk.js 零 heavy 依赖守卫通过。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { getBackends } from '../runtime-state'
 import { fromBrep } from '../shape'
 import type { BrepEngineApi } from './engine/primitives'

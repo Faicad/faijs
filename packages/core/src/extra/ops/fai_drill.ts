@@ -11,7 +11,7 @@
  * BREP 路径：OCCT cut（简单孔）或 threadBrep + cut（螺丝孔）。
  */
 
-import type { Shape, Vec3 } from '../../mesh/types'
+import type { Shape, Vec3 } from '../../shape/types'
 import { drill as meshDrill } from '../mesh/fai_drill'
 import {
   buildDrillToolSolid,

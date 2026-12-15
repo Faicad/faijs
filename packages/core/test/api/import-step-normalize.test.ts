@@ -34,7 +34,7 @@ import { getBrepApi } from '../../src/brep/handle-bridge'
 import { createEditorRuntime } from '../support/editor-ops'
 import { import_step } from '../../src/api/import-step'
 import { asPartName } from '../../src/identity'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { brepOf } from '../../src/shape'
 import type { BrepHandle } from '../../src/brep/engine/types'
 

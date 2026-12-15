@@ -26,7 +26,7 @@
 // earcut 上游仅提供 CJS，浏览器/Vite 直接 serve 无法 default import；vendored
 // ESM（`../third-party/earcut`，算法与 npm earcut@2.2.4 逐字节一致，ISC）。
 import earcut from '../../third-party/earcut'
-import type { Shape } from '../types'
+import type { Shape } from '../../shape/types'
 import { computeVertexNormals } from './ops'
 import type { Contour, P2 } from './contour'
 import { signedArea2 } from './contour'

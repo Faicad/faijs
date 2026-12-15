@@ -12,7 +12,7 @@ import { fai_split } from '../../../src/extra/ops/fai_split'
 import { configureBackends, CONTRACT_VERSION } from '../../../src/runtime-state'
 import { geoToManifoldMesh } from '@faicad/faijs/boolean/csg-backend'
 import { boxGeometry } from '@faicad/faijs/mesh/meshdata/parametric'
-import type { Shape, Vec3 } from '@faicad/faijs/mesh/types'
+import type { Shape, Vec3 } from '@faicad/faijs/shape/types'
 
 /**
  * op 层走 mesh 分支需要宿主装配后端（没有它 `dispatchPath` 抛

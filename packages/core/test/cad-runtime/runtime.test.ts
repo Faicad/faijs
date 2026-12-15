@@ -16,7 +16,7 @@
 
 import { describe, it, expect, beforeAll, vi } from 'vitest'
 import { asPartName } from '../../src/identity'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { getKernel } from '../../src/occt-kernel/occtKernel'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import type { BrepHandle } from '../../src/brep/engine/types'

@@ -20,7 +20,7 @@ import type { ResolutionContext } from '@faicad/faijs/topology/naming/resolve-fa
 import type { CadRuntime, ExecutionResult } from '@faicad/faijs/cad-runtime/runtime'
 import type { BrepEngineApi } from '@faicad/faijs/brep/engine/primitives'
 import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import { createEditorRuntime } from '../_support/editor-runtime'
 
 beforeAll(async () => {

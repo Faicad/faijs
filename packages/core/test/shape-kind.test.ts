@@ -26,7 +26,7 @@ import {
 import { solid, curve, fromBrep, fromBrepFace, fromMeshFace, compound, isWireLike } from '../src/shape'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../src/runtime-state'
 import { createApiNamespaceWithEditorOps } from './support/editor-ops'
-import type { Shape } from '../src/mesh/types'
+import type { Shape } from '../src/shape/types'
 import type { ShapeType } from '../src/brep/engine/types'
 
 /** 空载荷（只关心档位，不关心三角）。 */

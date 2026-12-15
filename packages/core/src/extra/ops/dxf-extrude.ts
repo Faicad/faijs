@@ -9,7 +9,7 @@
  * 与旧 engrave 的 dxf→mesh 拒绝同口径，不静默产出空体）。
  */
 
-import type { Shape, Vec3 } from '../../mesh/types'
+import type { Shape, Vec3 } from '../../shape/types'
 import type { AssetResolver } from '../../cad-runtime/ports'
 import { dxfToSolid } from '../../brep/dxf/dxf-to-solid'
 import { solidToShape } from '../../brep/brep-ops'

@@ -1,4 +1,4 @@
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { getBackends, BrepUnsupportedError, getCurrentStmt } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { OpError } from './internal/result-unwrap'

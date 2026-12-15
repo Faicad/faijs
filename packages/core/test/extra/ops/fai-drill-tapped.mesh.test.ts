@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest'
 import { configureBackends, CONTRACT_VERSION } from '../../../src/runtime-state'
 import { geoToManifoldMesh } from '../../../src/boolean/csg-backend'
 import { boxGeometry } from '../../../src/mesh/meshdata/parametric'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import { fai_drill } from '../../../src/extra/ops/fai_drill'
 import { pmiThreads } from '../../../src/api/pmi/query'
 

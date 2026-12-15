@@ -9,7 +9,7 @@
  * indices + `BREP_TESS` 槽，删除 `BREP_LAZY_TESS`（幂等）；无描述符 no-op。
  */
 import { describe, expect, it } from 'vitest'
-import { BREP_LAZY_TESS, BREP_TESS, type Shape } from '../../src/mesh/types'
+import { BREP_LAZY_TESS, BREP_TESS, type Shape } from '../../src/shape/types'
 import {
   isDeferredTessShape,
   materializeTessellation,

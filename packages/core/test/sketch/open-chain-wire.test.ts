@@ -23,7 +23,7 @@ import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/ru
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
 import { getShapeKind } from '../../src/shape-kind'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { beginSketch } from '../../src/api/sketch-builder'
 import { chainOpenSegments } from '../../src/sketch/contour'
 

@@ -17,7 +17,7 @@ import { __resetEngineRegistriesForTests, getActiveBrepEngine } from '../../src/
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { beginSketch } from '../../src/api/sketch-builder'
 import { extrude } from '../../src/api/extrude'
 import { revolve } from '../../src/api/revolve'

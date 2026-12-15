@@ -16,7 +16,7 @@
  * 无交线（平面不与体相交）显式报错 —— 不返回假空产物（原则 9）。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'

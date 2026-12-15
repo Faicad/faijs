@@ -20,7 +20,7 @@ import { createNodePorts } from '../../src/node'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 beforeAll(async () => { await initOcctWasm() }, 120000)
 

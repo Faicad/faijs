@@ -13,7 +13,7 @@
  * 报 `E_ENGINE_UNSUPPORTED`，不做静默降级（方案 §1.5-3）。
  */
 
-import type { Shape } from '../../../mesh/types'
+import type { Shape } from '../../../shape/types'
 import { brepOf } from '../../../shape'
 import { getBrepApi } from '../../../brep/handle-bridge'
 import type { BrepHandle } from '../../../brep/engine/types'

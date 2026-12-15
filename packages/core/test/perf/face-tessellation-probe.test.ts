@@ -25,7 +25,7 @@
 import { describe, it, expect } from 'vitest'
 import { createRuntime } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 
 const FACE_SCRIPT = `// ===== 3D 人脸：以球体为基础 =====
 let head = cad.sphere({ radius: 10 * MM, segments: 64 })

@@ -11,7 +11,7 @@
  */
 
 import type { TopoRef, FaceTopoRef } from '../../topology/naming/types'
-import type { Vec3 } from '../../mesh/types'
+import type { Vec3 } from '../../shape/types'
 
 // ── 尺寸公差 ──
 

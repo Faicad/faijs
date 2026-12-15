@@ -23,7 +23,7 @@ import { configureBackends, CONTRACT_VERSION, BrepUnsupportedError, MeshUnsuppor
 import type { Backends } from '@faicad/faijs/runtime-state'
 import { defineOp, assertLibConforms } from '@faicad/faijs/sdk'
 import { solid, fromBrep, isShape, hasBrep } from '@faicad/faijs/shape'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import type { Provenance } from '@faicad/faijs/topology/naming/lineage'
 
 /**

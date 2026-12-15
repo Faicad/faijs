@@ -20,7 +20,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest'
 import type { HostPorts } from '../../../src/cad-runtime/ports'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import type { BrepHandle } from '../../../src/brep/engine/types'
 import { asPartName } from '../../../src/identity'
 import { brepOf, hasBrep, fromBrep } from '../../../src/shape'

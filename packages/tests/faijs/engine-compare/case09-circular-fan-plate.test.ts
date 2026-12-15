@@ -34,7 +34,7 @@ import { __resetEngineRegistriesForTests } from '../../../core/src/brep/engine/r
 import { brepOf, getSlot } from '../../../core/src/shape'
 import { createSmlibPrimitives } from '../../../core/src/smlib-kernel/smlibKernel'
 import { initSmlibWasm } from '../../../core/src/smlib-kernel/smlibWasm'
-import type { Shape } from '../../../core/src/mesh/types'
+import type { Shape } from '../../../core/src/shape/types'
 
 const CASE09_SCRIPT = `
 let plateWidth_120 = 120 * MM

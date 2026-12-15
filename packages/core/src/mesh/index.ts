@@ -20,9 +20,9 @@ export type {
   TextParams, SvgExtrudeParams, SdfParams,
   DrillParams, ExtrudeParams, KnurlParams,
   SplitPlane, SplitResult, DovetailSplitParams, TenonSplitParams,
-} from './types'
-export { NRAD_DEFAULT, NRAD_MIN, NRAD_MAX, clampNRad } from './types'
-export { isMeshShape } from './types'
+} from '../shape/types'
+export { NRAD_DEFAULT, NRAD_MIN, NRAD_MAX, clampNRad } from '../shape/types'
+export { isMeshShape } from '../shape/types'
 
 // ── stl-unit ──
 export { guessStlUnit } from './stl-unit'

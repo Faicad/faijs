@@ -14,7 +14,7 @@ import { registerSmlibBrepEngine } from '../../../core/src/brep/engine/adapters/
 import { __resetEngineRegistriesForTests } from '../../../core/src/brep/engine/registry'
 import { brepOf } from '../../../core/src/shape'
 import { getBackends } from '../../../core/src/runtime-state'
-import type { Shape } from '../../../core/src/mesh/types'
+import type { Shape } from '../../../core/src/shape/types'
 
 interface M {
   vol: number

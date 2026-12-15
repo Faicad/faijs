@@ -13,7 +13,7 @@ import { initOcctWasm } from '../../../src/occt-kernel/occtKernel'
 import { projectPartsPolylines } from '../../../src/api/view/view-parts'
 import { projectViewPolylines } from '../../../src/api/view/view-projection'
 import { compound, solid } from '../../../src/shape'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
 
 function defaultPorts(): HostPorts {

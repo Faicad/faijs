@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { extractMeshData } from '../../src/primitives/brep-primitives'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 describe('extractMeshData', () => {
   it('copies position/indices from a Shape', () => {

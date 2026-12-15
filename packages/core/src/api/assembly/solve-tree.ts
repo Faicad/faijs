@@ -12,7 +12,7 @@
  * faijs Shape 不携带 placement → 求解器从 identity 初值求解；父变换在 recompose 阶段复合。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import type { AssemblyTransform } from '../../runtime-state'
 import type { AssemblyConstraint } from './types'
 import type { SolveOptions } from './solvers/types'

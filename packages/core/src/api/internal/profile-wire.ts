@@ -15,7 +15,7 @@
  * 曲线借用（borrowed=true）不 release。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import { brepOf, isWireLike } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
 import type { BrepHandle } from '../../brep/engine/types'

@@ -26,7 +26,7 @@ import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 
 let kernel!: SmlibPrimitives

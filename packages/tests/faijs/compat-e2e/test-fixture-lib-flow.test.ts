@@ -24,7 +24,7 @@ import { hasBrep, isShape } from '@faicad/faijs/shape'
 import { dispatchPath } from '@faicad/faijs/cad-runtime/backend-dispatch'
 import { getKernel } from '@faicad/faijs/occt-kernel/occtKernel'
 import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import { SCRIPT, bootGearRuntime } from './gear-flow-fixture.js'
 import { yieldWorkerRpc } from '../_support/worker-yield.js'
 

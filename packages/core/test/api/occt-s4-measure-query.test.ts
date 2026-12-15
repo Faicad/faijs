@@ -34,7 +34,7 @@ import { solidToShape } from '../../src/brep/brep-ops'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { fromBrep, brepOf, solid } from '../../src/shape'
 import type { BrepHandle } from '../../src/brep/engine/types'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import {
   containsPoint, distanceBetween, inertia, linearCenterOfMass,

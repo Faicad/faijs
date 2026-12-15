@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { subdivide } from '../../../src/mesh/knurl/subdivision'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 
 function triangleGeometry(verts: number[]): Shape {
   const pos = new Float32Array(verts)

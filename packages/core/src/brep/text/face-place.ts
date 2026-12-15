@@ -13,7 +13,7 @@
 
 import type { BrepHandle } from '../engine/types'
 import type { BrepEngineApi } from '../engine/primitives'
-import type { Vec3 } from '../../mesh/types'
+import type { Vec3 } from '../../shape/types'
 import { getSolidBoundingBox } from '../brep-utils'
 
 /**

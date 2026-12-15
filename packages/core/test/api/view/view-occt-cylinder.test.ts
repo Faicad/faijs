@@ -19,7 +19,7 @@ import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../../src/cad-runtime/ports'
 import { initOcctWasm } from '../../../src/occt-kernel/occtKernel'
 import { projectViewSvg } from '../../../src/api/view/view-projection'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
 
 function defaultPorts(): HostPorts {

@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest'
 import { parseStl } from '../../src/mesh/stl-loader'
 import { geoToManifoldMesh } from '../../src/boolean/geo-convert'
 import { buildStlBufferFromMesh } from '../../src/brep/export/stl'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 /** Two triangles forming a unit square in the XY plane (non-indexed). */
 const SQUARE_POSITIONS = new Float32Array([

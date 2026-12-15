@@ -18,7 +18,7 @@
  *   显式去掉继承来的名称）。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 
 // ── 类型 ──
 

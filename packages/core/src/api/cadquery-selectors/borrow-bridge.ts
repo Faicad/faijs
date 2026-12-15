@@ -7,7 +7,7 @@
 
 import { fromHandle } from '../../sdk'
 import { isShape } from '../../shape'
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 
 // ── compatOp 提升边界归一（GOTCHA：compatOp 提升后实参形态可能变化）──
 //

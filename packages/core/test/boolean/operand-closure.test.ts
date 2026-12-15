@@ -17,8 +17,8 @@ import {
   readAuthoredClosure,
   clearAuthoredClosure,
 } from '../../src/api/internal/authored-closure'
-import { AUTHORED_LEAF } from '../../src/mesh/types'
-import type { Shape } from '../../src/mesh/types'
+import { AUTHORED_LEAF } from '../../src/shape/types'
+import type { Shape } from '../../src/shape/types'
 import type { getBrepApi } from '../../src/brep/handle-bridge'
 
 /** 只读 shapeType 的桩内核面。 */

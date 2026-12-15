@@ -41,7 +41,7 @@ import { registerOcctBrepEngine, registerBrepkitMeshEngine, getMeshSolidBackend 
 import { createNodePorts } from '@faicad/faijs/node'
 import { hasMeshSolid } from '@faicad/faijs/shape'
 import { asPartName } from '@faicad/faijs/identity'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import { createEditorRuntime } from '../_support/editor-runtime'
 
 beforeAll(async () => {

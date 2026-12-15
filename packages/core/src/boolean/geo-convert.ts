@@ -6,8 +6,8 @@
  */
 
 import { weldMesh } from '../mesh/meshdata/weld'
-import { deriveNormals } from './deriveNormals'
-import type { Shape } from '../mesh/types'
+import { deriveNormals } from '../display/deriveNormals'
+import type { Shape } from '../shape/types'
 
 // ── 类型（与 csg.ts 保持一致）──
 

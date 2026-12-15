@@ -16,7 +16,7 @@ import { solveAssemblyAndKinematics } from '../../../src/api/assembly/solve'
 import { asPartName } from '../../../src/identity'
 import type { KinematicsPose } from '../../../src/api/assembly/joints'
 import type { AssemblyTransform } from '../../../src/runtime-state'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import type { AssemblyConstraint, AssemblyVec3 } from '../../../src/api/assembly/types'
 
 /** PartName 品牌类型便捷转换（constraints 的 part 字段用）。 */

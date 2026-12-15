@@ -39,7 +39,7 @@ import { revolve } from '../../../src/api/revolve'
 import { sweep } from '../../../src/api/sweep'
 import { thicken } from '../../../src/api/thicken'
 import { mirror } from '../../../src/api/replicate'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 
 let kernel: BrepEngineApi
 

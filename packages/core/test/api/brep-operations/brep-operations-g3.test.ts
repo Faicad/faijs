@@ -34,7 +34,7 @@ import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
 import type { BrepHandle } from '../../../src/brep/engine/types'
 import { fromBrep, brepOf } from '../../../src/shape'
 import type { SolidShape } from '../../../src/shape'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import { solidToShape } from '../../../src/brep/brep-ops'
 import { getSolidBoundingBox } from '../../../src/brep/brep-utils'
 

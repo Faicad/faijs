@@ -16,7 +16,7 @@ import { setupTestFont } from '@faicad/faijs/brep/text/fontTestHelper'
 import { getOpentypeFont, createTextGeometry, opentypePathToGeometry, opentypePathToContours } from '../../../src/extra/extras/text-geometry'
 import { createMixedTextGeometry } from '../../../src/extra/extras/text-cjk'
 import { svgToExtrudedGeometry, parseSvgShapes, extrudeShapes } from '../../../src/extra/extras/svg-extrude'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 

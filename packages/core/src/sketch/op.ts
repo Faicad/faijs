@@ -11,7 +11,7 @@ import { defineOp } from '../sdk'
 import { angleSlotToRadians } from '../units'
 import { reportRuntimeNotice } from '../runtime-state'
 import type { Provenance } from '../topology/naming'
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import {
   solveModeOf,
   type SketchConstraint,

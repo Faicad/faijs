@@ -67,4 +67,4 @@ export type {
   TextParams, SvgExtrudeParams,
   DrillParams, ExtrudeParams,
   SplitPlane, SplitResult, DovetailSplitParams, DowelSplitParams, TenonSplitParams,
-} from '../mesh/types'
+} from '../shape/types'

@@ -23,7 +23,7 @@ export {
 } from './csg-core'
 
 // deriveNormals
-export { deriveNormals } from './deriveNormals'
+export { deriveNormals } from '../display/deriveNormals'
 
 // extrude-helpers
 export { buildExtrudeParts, makeWorldPlane } from './extrude-helpers'

@@ -5,7 +5,7 @@
  * dispatchPath 静态判定 brep/mesh，产物经 solid()/fromBrep() 构造器创建。
  */
 
-import type { Shape, Vec3 } from '../../mesh/types'
+import type { Shape, Vec3 } from '../../shape/types'
 import { extrude as meshExtrude } from '../mesh/fai_extrude'
 import { extrudeBrep, solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'

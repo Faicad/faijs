@@ -9,7 +9,7 @@
  * 倍数即得 k；再按「面内坐标」（centroid − t·dir）匹配输入面对应面，回投其 inner role。
  */
 
-import type { Shape, Vec3 } from '../mesh/types'
+import type { Shape, Vec3 } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getCurrentStmt, keepHidden } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'

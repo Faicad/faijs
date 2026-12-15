@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import type { Shape } from '../../../../src/mesh/types'
+import type { Shape } from '../../../../src/shape/types'
 import type { AssemblyConstraint, EntityRef } from '../../../../src/api/assembly/types'
 import type { SolveOptions } from '../../../../src/api/assembly/solvers/types'
 import { solveGlobal } from '../../../../src/api/assembly/solvers/global-solver'

@@ -11,7 +11,7 @@
  * 2026-09-30). The op therefore carries no engine gate.
  * @module
  */
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { getBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'

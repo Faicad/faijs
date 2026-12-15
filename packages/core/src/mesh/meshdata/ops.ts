@@ -7,7 +7,7 @@
  */
 
 import { Vec3, type MatrixLike } from '../../math3d'
-import type { Shape } from '../types'
+import type { Shape } from '../../shape/types'
 import { weldMesh, type MeshData } from './weld'
 
 export type { MatrixLike }

@@ -25,7 +25,7 @@
  * 同款注释）。
  */
 
-import type { Shape, Vec3 } from '../../mesh/types'
+import type { Shape, Vec3 } from '../../shape/types'
 import type { CompoundShape } from '../../shape'
 import { getSlot, isCompoundLike } from '../../shape'
 import { nameOf } from '../../runtime-state'

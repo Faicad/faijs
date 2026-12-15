@@ -39,7 +39,7 @@ import { __resetEngineRegistriesForTests, getActiveBrepEngine } from '../../src/
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { box } from '../../src/api/primitives'
 import { wire } from '../../src/api/wire'
 import { pocket, boss } from '../../src/api/generated/operations'

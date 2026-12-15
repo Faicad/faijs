@@ -29,7 +29,7 @@
  *   面演化轨由 `hasNativeHistory` 在 mirrorBrep 内部按引擎事实静态分叉。
  */
 
-import type { Shape, Vec3 } from '../mesh/types'
+import type { Shape, Vec3 } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { getCurrentStmt, keep, keepHidden } from '../runtime-state'

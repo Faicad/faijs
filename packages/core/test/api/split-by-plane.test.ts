@@ -23,7 +23,7 @@ import { getBrepApi } from '../../src/brep/handle-bridge'
 import { configureBackends } from '../../src/runtime-state'
 import { solidToShape } from '../../src/brep/brep-ops'
 import { fromBrep, brepOf } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import { splitByPlane } from '../../src/api/split-by-plane'
 

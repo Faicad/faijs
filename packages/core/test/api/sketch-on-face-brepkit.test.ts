@@ -23,7 +23,7 @@ import { registerBrepkitMeshEngine, registerBrepkitBrepEngine } from '../../src/
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { asPartName } from '../../src/identity'
 
 function binaryStl(tris: number[][]): ArrayBuffer {

@@ -26,7 +26,7 @@
  * 直接读 `positions` 会拿到空载荷、把任何实体都误报成"非闭合"。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { brepOf } from '../shape'
 import { getBrepApi } from '../brep/handle-bridge'

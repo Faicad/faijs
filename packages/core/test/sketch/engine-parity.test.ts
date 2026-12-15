@@ -63,7 +63,7 @@ import { registerBrepkitBrepEngine } from '@faicad/faijs/brep/engine/adapters/br
 import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '@faicad/faijs/brep/engine/registry'
 import { configureBackends, CONTRACT_VERSION } from '@faicad/faijs/runtime-state'
 import { brepOf } from '@faicad/faijs/shape'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import type { BrepEngineApi } from '@faicad/faijs/brep/engine/primitives'
 import { extractContours } from '../../src/sketch/contour.js'
 import { toFreeCadGeoms } from '../../src/sketch/project.js'

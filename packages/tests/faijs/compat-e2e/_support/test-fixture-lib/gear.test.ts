@@ -19,7 +19,7 @@ import { createRuntime, registerOcctBrepEngine, isOk } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { hasBrep, isShape } from '@faicad/faijs/shape'
 import { asPartName } from '@faicad/faijs/identity'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import * as gear from './gear'
 import { createEditorRuntime } from '../../../_support/editor-runtime'
 

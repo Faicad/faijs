@@ -38,7 +38,7 @@ import type {
   ConeParams,
   WedgeParams,
   Shape,
-} from '../mesh/types'
+} from '../shape/types'
 
 // ─── 辅助：从 Shape 提取网格数据 ───
 

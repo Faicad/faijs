@@ -23,7 +23,7 @@ import { createNodePorts } from '@faicad/faijs/node'
 import { registerOcctBrepEngine } from '@faicad/faijs'
 import { registerSmlibBrepEngine } from '../../../core/src/brep/engine/adapters/smlib'
 import { __resetEngineRegistriesForTests } from '../../../core/src/brep/engine/registry'
-import type { Shape } from '../../../core/src/mesh/types'
+import type { Shape } from '../../../core/src/shape/types'
 import { yieldWorkerRpc } from '../_support/worker-yield'
 
 /** analyzeCode 已迁至宿主层（A4）；旧实现即 extractMetadata(code).lines。 */

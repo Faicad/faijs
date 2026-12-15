@@ -19,7 +19,7 @@
 import { Vec3 as Vec3C, Mat4, Quat } from '../../math3d'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
-import type { Vec3 } from '../../mesh/types'
+import type { Vec3 } from '../../shape/types'
 import { getSolidBoundingBox } from '../../brep/brep-utils'
 import { splitBrep, matrixToArray } from '../../brep/brep-ops'
 import { DEFAULT_LINEAR_DEFLECTION } from '../../tolerance'

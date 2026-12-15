@@ -22,7 +22,7 @@
  */
 import { getBrepApi } from '../../../src/brep/handle-bridge'
 import { brepOf } from '../../../src/shape'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 
 /** Mixed absolute/relative tolerance: `|a-b| <= t * max(1, |a|, |b|)`. */
 export function near(a: number, b: number, t = 1e-9): boolean {

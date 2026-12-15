@@ -74,7 +74,7 @@ describe('L1 槽位来源：值必须来自 BrepEngine.primitives', () => {
     const imports = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])
     for (const spec of imports) {
       expect(spec, `handle-bridge 不得 import ${spec}`).toMatch(
-        /^\.\.\/(mesh\/types|runtime-state|shape)$|^\.\/engine\/primitives$/,
+        /^\.\.\/(shape\/types|runtime-state|shape)$|^\.\/engine\/primitives$/,
       )
     }
   })

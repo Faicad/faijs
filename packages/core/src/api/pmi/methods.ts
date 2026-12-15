@@ -12,7 +12,7 @@
  * 设计文档：docs/plans/2026-10-31-faijs-pmi-design.md §3.1
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import { nameOf } from '../../runtime-state'
 import type {
   PmiDimension,

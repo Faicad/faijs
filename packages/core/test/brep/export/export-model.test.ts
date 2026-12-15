@@ -10,7 +10,7 @@ import { exportModelSync, readDeclaredUnit, UNIT_NAME_TO_3MF, type ExportEntry }
 import { UNIT_SCALE } from '../../../src/units'
 import { detectStepUnit, importFile } from '../../../src/mesh/io'
 import { readZipEntries } from '../../../src/io/zip'
-import { isMeshShape, type Shape } from '../../../src/mesh/types'
+import { isMeshShape, type Shape } from '../../../src/shape/types'
 import type { CompoundShape } from '../../../src/shape'
 import { exportTreeOf } from '../../../src/api/internal/export-members'
 import { exportStl } from '../../../src/api/export-stl'

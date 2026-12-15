@@ -68,7 +68,7 @@
  *   分配 + 折线绕过，v1 不做。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import type { Camera } from './cameraFns'
 import type { AxisHint, TopoRef } from '../../topology/naming/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'

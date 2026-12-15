@@ -15,7 +15,7 @@
  * 对约束定位的成员施加装配变换（mesh 顶点烘焙 + BREP 刚体变换 + 下游传播）。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import { compound as makeCompound, ensureSlot, isCompoundLike, isShape, type CompoundShape } from '../../shape'
 import { keep, nameOf, setPendingAssemblyTransforms, setPendingAssemblyKinematics, type AssemblyTransform } from '../../runtime-state'
 import { solveAssemblyAndKinematics, type AssemblySolveResult } from '../../api/assembly/solve'

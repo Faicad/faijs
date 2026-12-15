@@ -112,13 +112,13 @@ export { buildTopologyAdjacency, type TopologyAdjacency } from './occt-kernel/to
 
 // keep-syntax（P7）：宿主守卫——outputs 现含 compound，消费端须区分
 export { isCompoundLike } from './shape'
-export { isMeshShape } from './mesh/types'
+export { isMeshShape } from './shape/types'
 
 // ═══════════════════════════════════════════════════════════
 // C 类：执行产物类型（Shape + 拓扑数据类型 + buildSelectorRuntimeMaps）
 // ═══════════════════════════════════════════════════════════
 
-export type { Shape } from './mesh/types'
+export type { Shape } from './shape/types'
 
 // 拓扑数据类型
 export type { SelectorRuntimeData } from './topology/build-selector-runtime'
@@ -148,8 +148,8 @@ export type {
   TextParams, SvgExtrudeParams, SdfParams,
   DrillParams, ExtrudeParams, KnurlParams,
   SplitPlane, SplitResult,
-} from './mesh/types'
-export { NRAD_DEFAULT, NRAD_MIN, NRAD_MAX, clampNRad } from './mesh/types'
+} from './shape/types'
+export { NRAD_DEFAULT, NRAD_MIN, NRAD_MAX, clampNRad } from './shape/types'
 
 // SDF 类型
 export type { SdfMeshData } from './sdf/sdf-runner'
@@ -196,7 +196,7 @@ export type {
 // ═══════════════════════════════════════════════════════════
 
 // 预览 API
-export { deriveNormals } from './boolean/deriveNormals'
+export { deriveNormals } from './display/deriveNormals'
 export { computeSection, buildExtrudedProfile } from './boolean/cross-section'
 export { buildExtrudeParts, makeWorldPlane } from './boolean/extrude-helpers'
 export {

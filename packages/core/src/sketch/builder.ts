@@ -18,7 +18,7 @@
  * - 未知方法名 → `E_SKETCH_BUILDER_UNKNOWN`（动态调用不许落进 `undefined is not a function`）。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { SketchConstraint } from './canonical.js'
 import { shapeFromArgs, type ShapeHandleKind, type ShapeHandleRef, type SketchShape } from './shapes.js'
 import { makePlane, namedPlane } from '../geometry2d/bridge/plane'

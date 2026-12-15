@@ -40,7 +40,7 @@ import { assertSecure, isSafeGlobalIdent, type SecurityPolicy } from '../lang/se
 import { BANNED_CONTROL_FLOW } from '../lang/metadata-extractor'
 import { getSlot, ensureSlot, brepOf, isShape, isCompoundLike } from '../shape'
 import { volumetricOfValue } from '../shape-kind'
-import { isMeshShape, type Shape } from '../mesh/types'
+import { isMeshShape, type Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { applyTransform } from '../mesh/rigid-transform'

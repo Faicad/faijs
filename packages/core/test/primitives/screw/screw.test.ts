@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { makeScrew } from '../../../src/primitives/screw/screw'
 import type { ScrewParams } from '../../../src/primitives/screw/screw-db'
 import { boundingBox } from '../../../src/mesh/query'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 
 function base(): ScrewParams {
   return {

@@ -21,7 +21,7 @@ import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { createSmlibPrimitives } from '../../../src/smlib-kernel/smlibKernel'
 import { createEditorRuntime } from '../../support/editor-ops'
 import { measureVolumeProps } from '../../../src/api/generated/measurement'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 
 /** 同一段 faijs 脚本：构造（box×2）→ 布尔（union）→ 显式保留 part0。 */
 const SCRIPT = `let part0 = cad.box(10, 20, 30)

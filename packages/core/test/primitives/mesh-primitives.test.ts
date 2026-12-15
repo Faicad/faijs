@@ -8,7 +8,7 @@ import {
 } from '../../src/primitives/mesh-primitives'
 import type { PrimitiveType } from '../../src/primitives/types'
 import { boundingBox } from '../../src/mesh/query'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 /** Number of triangles = indices.length / 3. */
 function triCount(geo: Shape): number {

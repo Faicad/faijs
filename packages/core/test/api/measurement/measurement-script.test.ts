@@ -26,7 +26,7 @@ import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
 import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
 import { area, length, volume, centerOfMass, bounds3D, faceCount, edgeCount, vertexCount, isSolid, shapeType } from '../../../src/api/measurement'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import { isValid, isSameShape } from '../../../src/api/generated/topology'
 
 let occtApi: BrepEngineApi

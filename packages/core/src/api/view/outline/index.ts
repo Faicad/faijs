@@ -8,7 +8,7 @@
  * 不进 `cad.*` 命名空间：`Edge` 句柄穿不过 op 边界（方案 §1.5-3），它只能在宿主 TS 里跑。
  */
 
-import type { Shape } from '../../../mesh/types'
+import type { Shape } from '../../../shape/types'
 import { ok, err, type Result } from '../../../result/result'
 import { validationError } from '../../../result/errors'
 import { withSharpOutlineEdges } from './hlr'

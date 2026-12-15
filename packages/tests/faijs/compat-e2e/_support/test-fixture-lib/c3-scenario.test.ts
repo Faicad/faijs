@@ -28,7 +28,7 @@ import { createNodePorts } from '@faicad/faijs/node'
 import { hasBrep } from '@faicad/faijs/shape'
 import { dispatchPath } from '@faicad/faijs/cad-runtime/backend-dispatch'
 import * as gear from './gear'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import type { PartName } from '@faicad/faijs/identity'
 import { createEditorRuntime } from '../../../_support/editor-runtime'
 

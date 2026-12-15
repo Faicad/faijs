@@ -17,7 +17,7 @@ import {
   computeStraightTenonSplit,
 } from '../../boolean/csg-backend'
 import { Euler, Quat, Vec3 as Vec3C } from '../../math3d'
-import type { Shape, SplitResult, SplitPlane, DovetailSplitParams, DowelSplitParams, TenonSplitParams, Vec3 } from '../../mesh/types'
+import type { Shape, SplitResult, SplitPlane, DovetailSplitParams, DowelSplitParams, TenonSplitParams, Vec3 } from '../../shape/types'
 
 // ── 派生量计算（从 split-store 下沉，UI 与重放共用同一份公式） ──
 

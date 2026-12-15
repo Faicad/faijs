@@ -16,7 +16,7 @@
  * @module
  */
 import { Mat4, Euler } from '../../math3d'
-import type { Vec3 } from '../../mesh/types'
+import type { Vec3 } from '../../shape/types'
 
 /** 3×4 行主序矩阵的线性部分作用于向量（列向量约定 p' = M·p）。 */
 function applyLinear3(n: readonly number[], m12: number[]): Vec3 | undefined {

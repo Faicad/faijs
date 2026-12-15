@@ -6,7 +6,7 @@
  * part-brep-lost 事件由引擎统一发（P4，库不再 emit）。
  */
 
-import type { Shape, Vec3 } from '../mesh/types'
+import type { Shape, Vec3 } from '../shape/types'
 // B3 correction (2026-10-06): no library-face cad aggregate — import the impl from its own module.
 import * as meshKnurl from '../mesh/knurl'
 import * as meshQuery from '../mesh/query'

@@ -14,7 +14,7 @@
  * - 1D 产物：经 fromBrepCurve 登记，kind='curve'。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrepCurve } from '../shape'

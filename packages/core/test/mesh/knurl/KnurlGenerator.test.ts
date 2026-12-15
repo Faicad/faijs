@@ -20,7 +20,7 @@ import {
 } from '../../../src/mesh/knurl/KnurlGenerator'
 import { setKnurlTextureLoader } from '../../../src/mesh/knurl/textureLoader'
 import { MODE_TRIPLANAR } from '../../../src/mesh/knurl/mapping'
-import { isMeshShape, type Shape } from '../../../src/mesh/types'
+import { isMeshShape, type Shape } from '../../../src/shape/types'
 
 const BOUNDS_OVERRIDE: KnurlBounds = {
   min: new Vec3C(0, 0, 0),

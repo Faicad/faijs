@@ -15,7 +15,7 @@
  * **序号或 FaceTopoRef** 解析（近似拓扑没有 role 层），产物是新的网格零件。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'

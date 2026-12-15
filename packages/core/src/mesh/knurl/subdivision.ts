@@ -34,7 +34,7 @@
  *     - 原始 bounds [0,0,0]~[150,120,90] → knurl 后 [-0.5,-0.5,0]~[150.5,120.5,90.5]
  */
 
-import type { Shape } from '../types'
+import type { Shape } from '../../shape/types'
 import { toNonIndexed as shapeToNonIndexed } from '../meshdata/ops'
 import { QuantizedPointMap } from './meshIndex'
 

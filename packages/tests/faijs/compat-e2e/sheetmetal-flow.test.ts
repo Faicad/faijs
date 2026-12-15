@@ -33,7 +33,7 @@ import { dispatchPath } from '@faicad/faijs/cad-runtime/backend-dispatch'
 import { getKernel } from '@faicad/faijs/occt-kernel/occtKernel'
 import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import type { LibNamespace } from '@faicad/faijs/runtime-state'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import * as sheetPkg from '@faicad/sheetmetal'
 import { createEditorRuntime } from '../_support/editor-runtime'
 

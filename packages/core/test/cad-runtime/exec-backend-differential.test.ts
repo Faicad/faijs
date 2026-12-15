@@ -28,7 +28,7 @@
 import { describe, it, expect } from 'vitest'
 import { DirectExecutor } from '../../src/cad-runtime/direct-executor'
 import { computeContentKey } from '../../src/cad-runtime/content-key'
-import { isMeshShape } from '../../src/mesh/types'
+import { isMeshShape } from '../../src/shape/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 
 function valueOf(v: unknown): string {

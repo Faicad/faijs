@@ -25,7 +25,7 @@ import { CadRuntime } from '../../src/cad-runtime/runtime'
 import { DirectExecutor } from '../../src/cad-runtime/direct-executor'
 import { stableFingerprint } from '../../src/cad-runtime/content-key'
 import type { HostPorts } from '../../src/cad-runtime/ports'
-import { isMeshShape } from '../../src/mesh/types'
+import { isMeshShape } from '../../src/shape/types'
 import { computeContentKey } from '../../src/cad-runtime/content-key'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 

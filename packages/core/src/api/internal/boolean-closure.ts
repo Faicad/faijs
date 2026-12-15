@@ -19,7 +19,7 @@
  * 判据完全空转（4 例数值与基线逐位相同）。OpenSCAD 看的是网格，不是 BREP 类型。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { fromBrep } from '../../shape'

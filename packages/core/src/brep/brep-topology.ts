@@ -19,7 +19,7 @@
 import type { BrepHandle, BrepMeshResult } from './engine/types'
 import type { BrepEngineApi } from './engine/primitives'
 import type { SelectorRuntime, SelectorBundle, SelectorManifest, SelectorBuffers } from '../topology/types'
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { computeEffectiveDeflection } from './effective-deflection'
 import { buildAssemblySelectorManifest, type PartTopologyInput } from '../occt-kernel/topologyExt'
 import { buildSelectorRuntime } from '../topology/build-selector-runtime'

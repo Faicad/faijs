@@ -42,7 +42,7 @@ import { captureTopoRef } from '../../../src/topology/naming'
 import type { FaceNaming, FaceTopoRef } from '../../../src/topology/naming'
 import { buildShapeResolutionContext, resolveFaceGeometry } from '../../../src/api/topo-resolve'
 import { runtimeLineage } from '../../../src/topology/naming/lineage'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import { scoreCandidate, MIN_SCORE } from '../../../src/topology/naming/score'
 import type { FaceHint } from '../../../src/topology/naming/types'
 

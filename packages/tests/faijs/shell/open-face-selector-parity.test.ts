@@ -22,7 +22,7 @@ import { registerSmlibBrepEngine } from '@faicad/faijs/brep/engine/adapters/smli
 import { __resetEngineRegistriesForTests } from '@faicad/faijs/brep/engine/registry'
 import { brepOf } from '@faicad/faijs/shape'
 import { getBackends } from '@faicad/faijs/runtime-state'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 
 interface ShellMetrics {
   vol: number

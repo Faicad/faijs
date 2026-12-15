@@ -21,7 +21,7 @@ import {
   geoToManifoldMesh,
 } from '../../boolean/csg-backend'
 import { getScrewSpec } from '../../primitives/screw/screw-db'
-import type { Shape, DrillParams } from '../../mesh/types'
+import type { Shape, DrillParams } from '../../shape/types'
 
 /**
  * Drill a hole into a world-space shape, cutting the hole geometry out with a

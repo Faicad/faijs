@@ -36,7 +36,7 @@ import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../../s
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { createApiNamespaceWithEditorOps, registerEditorExtensions } from '../../support/editor-ops'
 import { brepOf } from '../../../src/shape'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import {
   loadBrepkitVersion,
   resetToDefaultBrepkit,

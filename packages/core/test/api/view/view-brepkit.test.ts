@@ -23,7 +23,7 @@ import { registerBrepkitMeshEngine, registerBrepkitBrepEngine } from '../../../s
 import { disposeBrepkit } from '../../../src/brepkit-kernel/brepkitKernel'
 import { projectView, projectViewSvg } from '../../../src/api/view/view-projection'
 import { projectSheet } from '../../../src/api/view/view-sheet'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import { asPartName } from '../../../src/identity'
 
 function ports(): HostPorts {

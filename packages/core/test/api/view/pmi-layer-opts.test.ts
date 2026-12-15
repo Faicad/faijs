@@ -15,7 +15,7 @@ import type { HostPorts } from '../../../src/cad-runtime/ports'
 import { initOcctWasm } from '../../../src/occt-kernel/occtKernel'
 import { buildPmiLayer, buildGlobalPmiBlock, generalNoteTexts, assignPmiToViews } from '../../../src/api/view/pmi-layer'
 import { viewCamera } from '../../../src/api/view/view-camera'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import { createApiNamespace } from '../../../src/api/api-namespace'
 
 function defaultPorts(): HostPorts {

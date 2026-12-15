@@ -14,7 +14,7 @@
  * 的 d 串逐值相等（4dp）。无 SVG、无 PMI、无 `d` 串解析。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import { isCompoundLike, type CompoundShape } from '../../shape'
 import type { ViewSpec } from './view-camera'
 import {

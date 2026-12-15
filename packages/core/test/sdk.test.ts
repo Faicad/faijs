@@ -15,7 +15,7 @@ import {
   keep, keepHidden, getBackends, configureBackends, CONTRACT_VERSION, BrepUnsupportedError,
   MeshUnsupportedError, defineOp, assertLibConforms,
 } from '../src/sdk'
-import type { Shape } from '../src/mesh/types'
+import type { Shape } from '../src/shape/types'
 
 // ── SDK 依赖守卫（dist/sdk.js 静态 import 闭包） ──
 

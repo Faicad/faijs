@@ -34,7 +34,7 @@ import { circularPattern } from '../../src/api/replicate'
 import { circularPatternBrep } from '../../src/api/brep-operations/patternFns'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import type { BrepHandle } from '../../src/brep/engine/types'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 let kernel: BrepEngineApi
 

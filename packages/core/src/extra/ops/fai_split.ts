@@ -5,7 +5,7 @@
  * dispatchPath 静态判定 brep/mesh，双输出以具名对象返回（替代 outputCache 多输出写入）。
  */
 
-import type { Shape, Vec3 } from '../../mesh/types'
+import type { Shape, Vec3 } from '../../shape/types'
 import { splitWithParams as meshSplitWithParams, separationOffset } from '../mesh/fai_split'
 import { bboxCenter, boundingBox } from '../../mesh/query'
 import {

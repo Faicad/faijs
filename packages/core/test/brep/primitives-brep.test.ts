@@ -34,7 +34,7 @@ import { getKernel } from '../../src/occt-kernel/occtKernel'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import * as meshPrimitives from '../../src/mesh/primitives'
 import * as brepPrimitives from '../../src/brep/primitives-brep'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { primitiveToBrepSolid, brepSolidToStep } from '../../src/primitives/brep-primitives'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 

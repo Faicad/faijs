@@ -28,7 +28,7 @@
  * 转入 C1。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import type { ShapeHandle, ViewName, SvgViewOptions, PngViewOptions, MultiviewSvgOptions, MultiviewPngOptions } from 'occt-wasm'
 import { brepOf } from '../../shape'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'

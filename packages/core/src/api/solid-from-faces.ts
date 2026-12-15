@@ -19,7 +19,7 @@
  * `naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } }`（同 sew 族口径）。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'

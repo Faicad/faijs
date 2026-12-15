@@ -39,7 +39,7 @@ export type {
   StdShape,
   BrepHolder,
 } from './shape'
-export type { Shape } from './mesh/types'
+export type { Shape } from './shape/types'
 
 // ── 运行时状态锚点（零依赖层：keep / backends / 契约版本 / 错误类型） ──
 

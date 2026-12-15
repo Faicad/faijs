@@ -30,7 +30,7 @@
  * `E_MESH_SOLID_UNSUPPORTED`).
  * @module
  */
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 import { getBrepApi } from '../brep/handle-bridge'

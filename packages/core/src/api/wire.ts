@@ -13,7 +13,7 @@
  * - 1D 产物命名取 unmodeled（无面 → 无 roleTable，先例 torus/convexHull）。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import { getBrepApi } from '../brep/handle-bridge'

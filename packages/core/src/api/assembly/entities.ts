@@ -14,7 +14,7 @@
  * E_TOPO_NOT_FOUND（方案 R4/P0 验收③：绝不静默降级）。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { PartName } from '../../identity'
 import type { SolverEntity } from './solvers/types'

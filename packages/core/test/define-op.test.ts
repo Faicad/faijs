@@ -20,7 +20,7 @@ import { box } from '../src/api/primitives'
 import { solid, fromBrep, isShape, hasBrep, brepOf } from '../src/shape'
 import { dispatchPath } from '../src/cad-runtime/backend-dispatch'
 import { OpError } from '../src/api/internal/result-unwrap'
-import type { Shape } from '../src/mesh/types'
+import type { Shape } from '../src/shape/types'
 import type { BrepHandle } from '../src/brep/engine/types'
 import type { Provenance } from '../src/topology/naming/lineage'
 

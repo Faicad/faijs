@@ -36,7 +36,7 @@ import {
 } from '../../src/api/brep-topology'
 import { fromBrep } from '../../src/shape'
 import { isOk } from '../../src/result/result'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 
 let kernel: any

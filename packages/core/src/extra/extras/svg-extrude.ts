@@ -16,7 +16,7 @@
 import { svgPathToContours } from '../../primitives/svg/svg-path'
 import { extrudeShape } from '../../mesh/meshdata/extrude'
 import type { Contour } from '../../mesh/meshdata/extrude'
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 
 /**
  * Options controlling an SVG extrusion.

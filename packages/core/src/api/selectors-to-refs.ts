@@ -17,7 +17,7 @@
  * role 层，选择器/命名体系只服务精度链（网格链用序号是设计定论）。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, hasBrep } from '../shape'
 import { nameOf } from '../runtime-state'

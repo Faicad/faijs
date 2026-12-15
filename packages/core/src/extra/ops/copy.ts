@@ -12,7 +12,7 @@
  * - BREP 路径：kernel.copy(inputSolid) → solidToShape → fromBrep 登记
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import { solidToShape } from '../../brep/brep-ops'
 import { identityEvolution, identityHashEvolution } from '../../brep/face-evolution'
 import { getBrepApi } from '../../brep/handle-bridge'

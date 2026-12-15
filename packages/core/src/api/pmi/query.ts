@@ -13,7 +13,7 @@
  * 设计文档：docs/plans/2026-10-31-faijs-pmi-design.md §3.3
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import type { TopoRef } from '../../topology/naming/types'
 import type {
   PmiItem, PmiDatum, PmiItemKind, PmiGeneralNote, PmiThreadHole,

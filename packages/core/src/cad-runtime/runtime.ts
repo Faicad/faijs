@@ -18,8 +18,8 @@
  */
 
 import type { TerminalShape } from '../lang/types'
-import type { Shape } from '../mesh/types'
-import { BREP_TESS } from '../mesh/types'
+import type { Shape } from '../shape/types'
+import { BREP_TESS } from '../shape/types'
 import type { BrepChainState } from '../brep/brep-chain'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'

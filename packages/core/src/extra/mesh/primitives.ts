@@ -10,7 +10,7 @@
  * Both return core `Shape` directly: text/SVG → Contour[] → `extrudeShape`
  * (three-free). Coordinates: Z-up, millimetres.
  */
-import type { Shape, TextParams, SvgExtrudeParams } from '../../mesh/types'
+import type { Shape, TextParams, SvgExtrudeParams } from '../../shape/types'
 import { svgToExtrudedGeometry } from '../extras/svg-extrude'
 import { createTextGeometry, getOpentypeFont } from '../extras/text-geometry'
 import { createMixedTextGeometry } from '../extras/text-cjk'

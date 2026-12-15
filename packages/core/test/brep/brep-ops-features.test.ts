@@ -48,7 +48,7 @@ import {
   releaseBrepChainState,
   isCadFormat,
 } from '../../src/brep'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { executeScript } from '../helpers'
 import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
 import { asPartName } from '../../src/identity'

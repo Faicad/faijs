@@ -33,7 +33,7 @@ import { registerOcctBrepEngine } from '../src/brep/engine/adapters/occt'
 import type { ExecutionResult } from '../src/cad-runtime/runtime'
 import { createNodePorts } from '../src/node-host'
 import type { ExecutionMode } from '../src/cad-runtime/ports'
-import type { Shape } from '../src/mesh/types'
+import type { Shape } from '../src/shape/types'
 import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
 import { createEditorRuntime } from './support/editor-ops'
 

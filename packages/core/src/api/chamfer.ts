@@ -23,7 +23,7 @@
  *     per-edge 调 kernel.chamferDistAngle；凹棱（β ≥ 180°）→ E_CHAMFER_REFLEX_EDGE。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
 import { chamferWithRoleTable, identityEvolution, reconcileRoleTableByGeom } from '../brep/face-evolution'
 import { getBrepApi } from '../brep/handle-bridge'

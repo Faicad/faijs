@@ -25,7 +25,7 @@ const analyzeCode = (code: string) => extractMetadata(code).lines
 import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import { createApiNamespaceWithEditorOps, registerEditorExtensions } from '../../support/editor-ops'
 import { brepOf } from '../../../src/shape'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import type { BrepHandle } from '../../../src/brep/engine/types'
 import { decodeHashEvolution, HASH_UPPER_BOUND } from '../../../src/brep/face-evolution'
 import { disposeBrepkit } from '../../../src/brepkit-kernel/brepkitKernel'

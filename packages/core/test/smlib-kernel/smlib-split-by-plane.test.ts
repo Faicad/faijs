@@ -16,7 +16,7 @@ import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { createEditorRuntime } from '../support/editor-ops'
 import { measureVolumeProps } from '../../src/api/generated/measurement'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 function ports(): HostPorts {
   return { events: { emit: () => undefined } }

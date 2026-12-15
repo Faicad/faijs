@@ -20,7 +20,7 @@ import type {
   FixedAxisConstraint,
   FixedRotationConstraint,
 } from '../../../src/api/assembly/types'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import { asPartName } from '../../../src/identity'
 
 const MEMBERS = ['p0', 'p1']

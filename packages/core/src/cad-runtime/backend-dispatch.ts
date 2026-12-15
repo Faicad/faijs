@@ -17,7 +17,7 @@
 import { getBackends, getCurrentStmt, getChainPreference, BrepUnsupportedError, MeshUnsupportedError } from '../runtime-state'
 import { hasBrep, hasMeshFace, hasMeshSolid, isCompoundLike } from '../shape'
 import type { BrepEngineId } from '../brep/engine/types'
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 
 /** 静态判定的两个可能结果：走 BREP 链或 mesh 链。 */
 export type BrepPath = 'brep' | 'mesh'

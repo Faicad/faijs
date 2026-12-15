@@ -19,7 +19,7 @@ import { faceRef } from '../../src/api/face-ref'
 import { asPartName } from '../../src/identity'
 import { brepOf } from '../../src/shape'
 import { getSolidBoundingBox } from '../../src/brep/brep-utils'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import {

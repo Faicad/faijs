@@ -27,7 +27,7 @@ import { getRuntimeState } from '@faicad/faijs/runtime-state'
 import { asPartName } from '@faicad/faijs/identity'
 import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
 import type { ExecutionResult, CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import { createEditorRuntime } from '../_support/editor-runtime'
 
 const HERE = dirname(fileURLToPath(import.meta.url))

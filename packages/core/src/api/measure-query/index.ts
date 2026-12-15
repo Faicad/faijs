@@ -34,7 +34,7 @@
  * 声明，对应方法即从 C2 转入 C1。
  */
 
-import type { Shape, Vec3 } from '../../mesh/types'
+import type { Shape, Vec3 } from '../../shape/types'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { PointClassification } from 'occt-wasm'
 import { solidToShape } from '../../brep/brep-ops'

@@ -23,7 +23,7 @@
  * 且门在读取 Shape 载荷之前。见 `cad-runtime/ports.ts#HostEnv`。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { buildStlBufferFromMesh, bakeMatrix12ToPositions } from '../brep/export/stl'
 import { transformToMatrix12 } from '../brep/export/export-model'
 import { assertHostFor } from './internal/l3-bridge'

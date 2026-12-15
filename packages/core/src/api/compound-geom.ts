@@ -16,7 +16,7 @@
  * 成员不 keep：复合体是单一几何输出，成员作为子形被吸入，不单独作为终端显示。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { isCompoundLike, brepOf, fromBrep, type CompoundShape } from '../shape'
 import { getBackends, BrepUnsupportedError } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'

@@ -11,7 +11,7 @@
  * Symbol 键）⇒ 视作未标记 ⇒ **不校验** ⇒ 保持现状，绝不会凭空丢掉合法操作数。
  */
 
-import { AUTHORED_LEAF } from '../../mesh/types'
+import { AUTHORED_LEAF } from '../../shape/types'
 
 /**
  * ext（OpenSCAD 库）里的**作者叶子** op 白名单：其产物是 PolySet 级网格，

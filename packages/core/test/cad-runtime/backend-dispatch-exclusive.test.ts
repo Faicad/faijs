@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs'
 import { solid } from '../../src/shape'
 import { ensureSlot, attachMeshSolid, hasBrep, hasMeshSolid } from '../../src/shape'
 import { assertShapeSlotExclusive } from '../../src/cad-runtime/backend-dispatch'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 const mesh = (): Shape => solid({ positions: new Float32Array(9), indices: new Uint32Array(3) })
 

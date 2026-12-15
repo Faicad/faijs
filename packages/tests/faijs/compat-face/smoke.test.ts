@@ -18,7 +18,7 @@ import { getBrepApi } from '@faicad/faijs/brep/handle-bridge'
 import { getBrepEngine } from '@faicad/faijs/brep/engine/registry'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '@faicad/faijs/runtime-state'
 import { brepOf } from '@faicad/faijs/shape'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 
 beforeAll(async () => {
   await registerOcctBrepEngine()

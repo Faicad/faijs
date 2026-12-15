@@ -22,7 +22,7 @@
 import { Vec3 as Vec3C, Mat4, Euler, Quat } from '../math3d'
 import type { BrepHandle, BrepMeshResult } from './engine/types'
 import type { BrepEngineApi } from './engine/primitives'
-import { BREP_LAZY_TESS } from '../mesh/types'
+import { BREP_LAZY_TESS } from '../shape/types'
 import type { BrepLazyTessDescriptor } from './deferred-tess'
 // 延迟三角化的物化实现与描述符类型在零依赖叶子模块 `./deferred-tess`（sdk.js 静态
 // 导入守卫：define-op / backend-dispatch 需在不引重依赖的前提下物化链切换输入）。
@@ -37,8 +37,8 @@ import {
 } from '../occt-kernel/occtKernel'
 import { getSolidColorsOrdered } from '../occt-kernel/stepColorParser'
 import { getActiveBrepEngineId } from './engine/registry'
-import type { Shape, Vec3 } from '../mesh/types'
-import { BREP_TESS } from '../mesh/types'
+import type { Shape, Vec3 } from '../shape/types'
+import { BREP_TESS } from '../shape/types'
 import type { ImportAssemblyNode } from '../mesh/import-model'
 import { getSolidBoundingBox } from './brep-utils'
 import { resolveTessellationFor } from './effective-deflection'

@@ -26,7 +26,7 @@
  * 各视图图层据此关掉全局块（`globalNotes: false`），由本函数在图纸右下角画一次。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import { projectViewSvg, type ProjectViewOptions } from './view-projection'
 import {
   assignPmiToViews,

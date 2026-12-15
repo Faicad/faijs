@@ -29,7 +29,7 @@ import { getBrepApi } from '../../src/brep/handle-bridge'
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import { brepOf } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import type { ProfileSeg } from '../../src/api/profile'
 import { buildSketchOnPlaneWith } from '../../src/api/sketch-on-plane'
 

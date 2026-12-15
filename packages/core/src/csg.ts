@@ -7,7 +7,7 @@
 
 export { manifoldToMeshData, weldPositionsWorker, dovetailBooleanSplit, dowelOrTenonBooleanSplit } from './boolean/csg-core'
 export { computeSection, buildExtrudedProfile } from './boolean/cross-section'
-export { deriveNormals } from './boolean/deriveNormals'
+export { deriveNormals } from './display/deriveNormals'
 export { buildExtrudeParts, makeWorldPlane } from './boolean/extrude-helpers'
 export type { ExtrudeParts, ExtrudeOffsetMode } from './boolean/extrude-helpers'
 export {

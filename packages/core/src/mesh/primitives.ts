@@ -17,8 +17,8 @@ import { Mat4 } from '../math3d'
 import { boxGeometry, cylinderGeometry, coneGeometry, sphereGeometry, type GeoData } from './meshdata/parametric'
 import { transformShape, translateShape } from './meshdata/ops'
 import { geoToManifoldMesh } from '../boolean/csg-backend'
-import type { Shape, BoxParams, SphereParams, CylinderParams, ConeParams, WedgeParams, SdfParams } from './types'
-import { clampNRad } from './types'
+import type { Shape, BoxParams, SphereParams, CylinderParams, ConeParams, WedgeParams, SdfParams } from '../shape/types'
+import { clampNRad } from '../shape/types'
 import { ALIGN_BASE, ALIGN_CENTER_ALL, ALIGN_MIN_ALL, anchorShift, resolveAlign } from '../anchor'
 
 // ── 内部工具 ──

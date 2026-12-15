@@ -14,7 +14,7 @@
 import { computeBoolean } from '../../boolean/csg-backend'
 import { buildExtrudeParts } from '../../boolean/extrude-helpers'
 import type { ManifoldMeshData } from '../../boolean/csg-backend'
-import type { Shape, ExtrudeParams } from '../../mesh/types'
+import type { Shape, ExtrudeParams } from '../../shape/types'
 
 /**
  * Execute a face extrude: cut the model at the cutting plane and extrude the

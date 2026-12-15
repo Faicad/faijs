@@ -16,7 +16,7 @@ import type { ProfileLoop } from '../api/profile'
 import type { SketchOnPlaneParams } from '../api/sketch-on-plane'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf } from '../shape'
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import {
   solveModeOf,
   type SketchConstraint,

@@ -19,7 +19,7 @@ import { viewCamera } from '../../../src/api/view/view-camera'
 import { projectView, projectViewSvg } from '../../../src/api/view/view-projection'
 import { projectSheet } from '../../../src/api/view/view-sheet'
 import { solid } from '../../../src/shape'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
 
 function defaultPorts(): HostPorts {

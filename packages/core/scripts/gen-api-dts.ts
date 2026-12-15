@@ -278,7 +278,7 @@ function generate(): string {
   lines.push(` * 修改 api 函数签名/目录后运行：npx tsx scripts/gen-api-dts.ts`)
   lines.push(` */`)
   lines.push(``)
-  lines.push(`import type { Shape } from './types'`)
+  lines.push(`import type { Shape } from '../shape/types'`)
   lines.push(``)
   lines.push(`/**`)
   lines.push(` * The \`cad\` object's runtime API surface: every callable available to a`)

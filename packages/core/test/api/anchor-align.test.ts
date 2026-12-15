@@ -19,7 +19,7 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { box, cone, cylinder, sphere } from '../../src/api/primitives'
 import { assertBoxParams, assertCylinderParams, assertSphereParams } from '../../src/api/primitives'
-import type { BoxParams, CylinderParams, Shape, SphereParams } from '../../src/mesh/types'
+import type { BoxParams, CylinderParams, Shape, SphereParams } from '../../src/shape/types'
 
 beforeAll(async () => {
   await initOcctWasm()

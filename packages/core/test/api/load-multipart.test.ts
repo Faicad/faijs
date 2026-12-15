@@ -24,7 +24,7 @@ import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { hasBrep, brepOf } from '../../src/shape'
 import { getBrepApi } from '../../src/brep/handle-bridge'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 /** Node Buffer 可能是池化切片的视图（小文件 <8KB 时 .buffer 含偏移/整池），按 byteOffset 正确截取 ArrayBuffer。 */
 function toArrayBuffer(buf: Buffer): ArrayBuffer {

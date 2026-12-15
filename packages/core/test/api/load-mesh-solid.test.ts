@@ -25,7 +25,7 @@ import type { BrepHandle } from '../../src/brep/engine/types'
 import { registerBrepkitMeshEngine } from '../../src/brep/engine/adapters/brepkit'
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
 import { hasBrep, hasMeshSolid } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 // ── 二进制 STL 生成（不引 fixture） ──
 

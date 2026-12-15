@@ -26,7 +26,7 @@ import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { projectViewSvg } from '../../../src/api/view/view-projection'
 import { projectSheet } from '../../../src/api/view/view-sheet'
 import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 
 /** 一份"什么标注都有"的零件：尺寸 ×2 + 公差框 + 基准 + 粗糙度 + 全局注释 + 螺纹孔。 */
 const FULLY_ANNOTATED = `

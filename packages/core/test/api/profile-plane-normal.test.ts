@@ -25,7 +25,7 @@ import { brepOf, planeNormalOf } from '../../src/shape'
 import { getShapeKind } from '../../src/shape-kind'
 import { buildProfileShape, profile } from '../../src/api/profile'
 import type { ProfileLoop } from '../../src/api/profile'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { asPartName } from '../../src/identity'
 

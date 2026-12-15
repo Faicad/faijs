@@ -5,7 +5,7 @@
  * dispatchPath 静态判定 brep/mesh，产物经 solid()/fromBrep() 构造器创建。
  */
 
-import type { Shape, Vec3 } from '../../mesh/types'
+import type { Shape, Vec3 } from '../../shape/types'
 import type { AssetResolver } from '../../cad-runtime/ports'
 import { svgExtrude as meshSvgExtrude } from '../mesh/primitives'
 import { parseSvgNaturalSize } from '../../primitives/parse-svg-size'

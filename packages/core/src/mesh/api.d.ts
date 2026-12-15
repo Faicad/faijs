@@ -5,7 +5,7 @@
  * 修改 api 函数签名/目录后运行：npx tsx scripts/gen-api-dts.ts
  */
 
-import type { Shape } from './types'
+import type { Shape } from '../shape/types'
 
 /**
  * The `cad` object's runtime API surface: every callable available to a

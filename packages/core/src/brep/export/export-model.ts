@@ -17,7 +17,7 @@
 import { buildStlBufferFromMesh, composeMatrix12, bakeMatrix12ToPositions } from './stl'
 import { writeZipEntries } from '../../io/zip'
 import { UNIT_SCALE, type UnitName } from '../../units'
-import type { Vec3 } from '../../mesh/types'
+import type { Vec3 } from '../../shape/types'
 import type { BrepHandle } from '../engine/types'
 import type { BrepEngineApi } from '../engine/primitives'
 import { getBrepApi } from '../handle-bridge'

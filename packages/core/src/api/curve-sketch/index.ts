@@ -27,7 +27,7 @@
  * 覆盖率扫描器经 PLAN_C2_EXTRA 计入。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import type { BrepHandle, BrepVec3 } from '../../brep/engine/types'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'

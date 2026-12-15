@@ -24,7 +24,7 @@ import { getBrepApi } from '../../brep/handle-bridge'
 import { getBackends } from '../../runtime-state'
 import type { MeshSolidBackend } from '../../brep/mesh-solid'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
-import type { Shape, Vec3 } from '../../mesh/types'
+import type { Shape, Vec3 } from '../../shape/types'
 import type { BrepHandle, BrepVec3 } from '../../brep/engine/types'
 /** 量测目标：句柄 + 读它的内核（精度链用 BREP 引擎，网格链用网格后端）。 */
 interface MeasurementTarget {

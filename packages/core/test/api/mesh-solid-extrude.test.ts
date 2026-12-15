@@ -30,7 +30,7 @@ import { __resetEngineRegistriesForTests, getMeshSolidBackend } from '../../src/
 import { registerBrepkitMeshEngine } from '../../src/brep/engine/adapters/brepkit'
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
 import { getSlot, hasMeshFace, hasMeshSolid } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 
 // ── 二进制 STL 生成（与 mesh-solid-ops.test.ts 同口径：不引 fixture） ──

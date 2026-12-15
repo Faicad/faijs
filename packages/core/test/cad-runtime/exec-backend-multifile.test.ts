@@ -22,7 +22,7 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { CadRuntime, type ExecutionResult } from '../../src/cad-runtime/runtime'
 import type { HostPorts, ProjectLoader } from '../../src/cad-runtime/ports'
-import { isMeshShape } from '../../src/mesh/types'
+import { isMeshShape } from '../../src/shape/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 
 /** 内存工程装载器：moduleKey → 源码文本。 */

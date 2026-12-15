@@ -10,7 +10,7 @@
  * 先例：occt 适配器的 splitByPlane 直接返回 `{positive, negative}`。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'

@@ -32,7 +32,7 @@
  *     「parse(SVG d 串)」精确相等（同一把尺，不是近似）。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import { brepOf } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
 import type { BrepHandle } from '../../brep/engine/types'

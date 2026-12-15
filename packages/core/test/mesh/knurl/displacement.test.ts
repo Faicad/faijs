@@ -15,7 +15,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { Vec3 as Vec3C } from '../../../src/math3d'
 import { applyDisplacement, type DisplacementSettings } from '../../../src/mesh/knurl/displacement'
 import { MODE_TRIPLANAR } from '../../../src/mesh/knurl/mapping'
-import { isMeshShape, type Shape } from '../../../src/mesh/types'
+import { isMeshShape, type Shape } from '../../../src/shape/types'
 
 function makeImage(data: number[], width: number, height: number) {
   const bytes = new Uint8ClampedArray(width * height * 4)

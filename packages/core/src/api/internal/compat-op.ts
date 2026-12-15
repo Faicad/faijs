@@ -47,7 +47,7 @@ import { isShape } from '../../shape'
 import { adoptEntity, callBrepjs } from './l3-bridge'
 import { EXT_LEAF_OPS, markAuthoredLeaf } from './authored-leaf'
 import { unwrapResult } from './result-unwrap'
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 
 /** compatOp's static spec: combinatorial inheritance (single source of truth). */
 export interface CompatSpec extends Omit<DualOpOptions, 'mesh' | 'brep'> {

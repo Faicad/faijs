@@ -22,7 +22,7 @@ import { asPartName } from '@faicad/faijs/identity'
 import { hasBrep, isShape } from '@faicad/faijs/shape'
 import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import type { LibNamespace } from '@faicad/faijs/runtime-state'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import * as sheetPkg from '@faicad/sheetmetal'
 import { createEditorRuntime } from '../_support/editor-runtime'
 

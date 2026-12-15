@@ -4,7 +4,7 @@
  * unconstrained root part drifts (nested_assy: b2 stayed at identity).
  */
 import { describe, it, expect } from 'vitest'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import type { AssemblyConstraint, EntityRef } from '../../../src/api/assembly/types'
 import { asPartName } from '../../../src/identity'
 import {

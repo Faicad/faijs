@@ -18,7 +18,7 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { solidToShape } from '../../src/brep/brep-ops'
 import { primitiveToBrepSolid } from '../../src/primitives/brep-primitives'
 import { sphereBrep, cylinderBrep, coneBrep } from '../../src/brep/primitives-brep'
-import { clampNRad, NRAD_MIN, NRAD_MAX } from '../../src/mesh/types'
+import { clampNRad, NRAD_MIN, NRAD_MAX } from '../../src/shape/types'
 
 beforeAll(async () => {
   await registerOcctBrepEngine()

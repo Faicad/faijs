@@ -37,7 +37,7 @@ import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
 import { hostPorts } from '../../support/host-env'
 import type { PmiItem, PmiThreadHole } from '../../../src/api/pmi/types'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import type { ShapePmiMethods } from '../../../src/api/pmi/methods'
 import { projectViewSvg } from '../../../src/api/view/view-projection'
 

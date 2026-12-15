@@ -19,7 +19,7 @@
  *   opts)` 完全同构。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { SolidShape } from '../shape'
 import { setModelingAttacher } from './modeling-attach'
 import { fillet } from './fillet'

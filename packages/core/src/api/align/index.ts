@@ -26,7 +26,7 @@
  * 适配器同时落地，删掉 `engines` 声明改走 getBrepApi()，三个原生方法即从 C2 转入 C1。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { AlignAnchor } from '../../anchor'
 import { solidToShape } from '../../brep/brep-ops'

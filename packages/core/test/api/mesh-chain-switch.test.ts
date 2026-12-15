@@ -34,7 +34,7 @@ import { __resetEngineRegistriesForTests, getMeshSolidBackend } from '../../src/
 import { registerBrepkitBrepEngine, registerBrepkitMeshEngine } from '../../src/brep/engine/adapters/brepkit'
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
 import { hasMeshFace, hasMeshSolid } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 
 function portsFor(): HostPorts {

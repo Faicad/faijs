@@ -12,7 +12,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { asPartName } from '@faicad/faijs/identity'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import { LIB_OPTIONS, SCRIPT, bootGearRuntime, gearNs, gearV2 } from './gear-flow-fixture.js'
 import { yieldWorkerRpc } from '../_support/worker-yield.js'
 

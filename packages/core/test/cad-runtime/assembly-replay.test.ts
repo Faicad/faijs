@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import { asPartName } from '../../src/identity'
 import type { HostPorts } from '../../src/cad-runtime/ports'
-import { isMeshShape } from '../../src/mesh/types'
+import { isMeshShape } from '../../src/shape/types'
 import { configureBackends } from '../../src/runtime-state'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 

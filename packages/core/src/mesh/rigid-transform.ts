@@ -13,7 +13,7 @@
  * Public API is unchanged: api/compound still re-exports applyTransform.
  */
 
-import type { Shape } from './types'
+import type { Shape } from '../shape/types'
 
 /** Matrix × vector (3x3 * 3). */
 function mat3MulVec(m: number[], v: [number, number, number]): [number, number, number] {

@@ -25,7 +25,7 @@
  * 并改走 `getBrepApi()`，该方法即从 C2 转入 C1。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { brepOf } from '../shape'
 import { getOcctKernel } from '../occt-kernel/occtKernel'

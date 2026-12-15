@@ -21,7 +21,7 @@
  * （occt-kernel 的 getOcctKernel 为惰性访问，引擎装配前不触碰 wasm）。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import { fromHandle } from '../../brep/handle-bridge'
 import type { BrepHandle } from '../../brep/engine/types'
 import { getBackends, HostUnsupportedError } from '../../runtime-state'

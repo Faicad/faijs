@@ -50,7 +50,7 @@ import { solveAssembly } from '../../../src/api/assembly/solve'
 import { asPartName } from '../../../src/identity'
 import type { AssemblyConstraint, AssemblyVec3 } from '../../../src/api/assembly/types'
 import type { AssemblyTransform } from '../../../src/runtime-state'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 
 /** PartName 品牌类型便捷转换（测试内统一用 P(...)，与 solve.test.ts 一致）。 */
 const P = asPartName

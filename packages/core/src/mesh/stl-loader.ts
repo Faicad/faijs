@@ -11,7 +11,7 @@
  * triangle, duplicates preserved), sequential `indices`, and `normals`,
  * so callers can keep using `geoToManifoldMesh` for welding.
  */
-import type { Shape } from './types'
+import type { Shape } from '../shape/types'
 
 /** Binary STL layout: 80-byte header + uint32 count + 50 bytes per triangle. */
 const BINARY_HEADER_BYTES = 80

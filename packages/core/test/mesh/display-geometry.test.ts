@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { displayGeometryOf } from '../../src/mesh/display-geometry'
-import { BREP_TESS } from '../../src/mesh/types'
+import { displayGeometryOf } from '../../src/display/display-geometry'
+import { BREP_TESS } from '../../src/shape/types'
 
 const boxPositions = new Float32Array([
   0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0,

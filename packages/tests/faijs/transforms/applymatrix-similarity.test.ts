@@ -20,7 +20,7 @@ import { createEditorRuntime } from '../_support/editor-runtime'
 import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { asPartName } from '@faicad/faijs/identity'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 
 beforeAll(async () => {
   await registerOcctBrepEngine()

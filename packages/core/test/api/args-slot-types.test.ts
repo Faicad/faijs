@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest'
 import { executeScript } from '../../src/node-host/execute-script'
 import { findNonFinite } from '../../src/api/internal/finite-guard'
 import { defineOp } from '../../src/define-op'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 const BOX = `let p = cad.box(10, 20, 30)`
 

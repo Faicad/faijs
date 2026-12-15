@@ -17,7 +17,7 @@ import { releaseSolid, exportStepFromSolidsHighLevel } from '../../src/occt-kern
 import { primitiveToBrepSolid, geometryToBrepSolid } from '../../src/primitives/brep-primitives'
 import { cadShapeIsValid, meshToStepBrep } from '../../src/occt-kernel/meshReconstruct'
 import { fromBrep } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { resolveEdgeSelection, resolveFaceEdgeSelection, resolveVertexSelection } from '../../src/api/cadquery-selectors/edge'
 import { resolveFaceSelector } from '../../src/api/cadquery-selectors/face'
 import { orientedFaceNormal } from '../../src/api/cadquery-selectors/entity'

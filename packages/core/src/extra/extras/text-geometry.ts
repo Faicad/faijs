@@ -20,7 +20,7 @@ import {
 } from '../../primitives/svg/svg-path'
 import { extrudeShape } from '../../mesh/meshdata/extrude'
 import type { Contour } from '../../mesh/meshdata/extrude'
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import type { SvgPoint2 } from '../../primitives/svg/svg-path'
 
 // ── Font loading ──

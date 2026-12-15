@@ -15,7 +15,7 @@ import { goldenMateCase } from '../../../src/api/assembly/golden-mate'
 import { solveAssembly } from '../../../src/api/assembly/solve'
 import type { AssemblyTransform } from '../../../src/runtime-state'
 import type { AssemblyVec3 } from '../../../src/api/assembly/types'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import type { SolverEntity } from '../../../src/api/assembly/solvers/types'
 // 门面导出链断言：api/assembly/index → api/index → browser（P2-f3 三跳）
 import * as browserApi from '@faicad/faijs/browser'

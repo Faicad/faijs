@@ -19,7 +19,7 @@
  * - CSS 颜色名：P1 不支持（抛错），由宿主或后续版本扩展。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 
 // ── 类型 ──
 

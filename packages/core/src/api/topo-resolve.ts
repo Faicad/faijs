@@ -13,7 +13,7 @@
  * 任何一步定不了案 → 抛 TopoRefError（三态错误码），绝不静默拿序号硬取。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { getSlot } from '../shape'
 import { nameOf } from '../runtime-state'
 import type { BrepEngineApi } from '../brep/engine/primitives'

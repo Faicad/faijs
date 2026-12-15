@@ -15,8 +15,8 @@
  */
 
 import { Vec3, Mat4, Euler, type MatrixLike } from '../math3d'
-import type { Shape } from './types'
-import type { Vec3 as Vec3Tuple } from './types'
+import type { Shape } from '../shape/types'
+import type { Vec3 as Vec3Tuple } from '../shape/types'
 
 /**
  * Translate a mesh shape by baking the offset into its vertices.

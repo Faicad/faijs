@@ -8,7 +8,7 @@
  * dispatchPath 静态判定 brep/mesh，产物经 solid()/fromBrep() 构造器创建。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 // B3 correction (2026-10-06): no library-face cad aggregate — import the impl from its own module.
 import * as meshPrimitives from '../mesh/primitives'
 import { solidToShape } from '../brep/brep-ops'

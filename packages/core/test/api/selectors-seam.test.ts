@@ -21,7 +21,7 @@ import { __resetEngineRegistriesForTests, getActiveBrepEngine } from '../../src/
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { box } from '../../src/api/primitives'
 import { cylinder } from '../../src/api/primitives'
 import { subtract } from '../../src/api/boolean'

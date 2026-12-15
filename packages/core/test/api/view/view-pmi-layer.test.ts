@@ -22,7 +22,7 @@ import { projectSheet } from '../../../src/api/view/view-sheet'
 import { buildPmiLayer } from '../../../src/api/view/pmi-layer'
 import { viewCamera } from '../../../src/api/view/view-camera'
 import { solid } from '../../../src/shape'
-import type { Shape } from '../../../src/mesh/types'
+import type { Shape } from '../../../src/shape/types'
 import { createApiNamespace } from '../../../src/api/api-namespace'
 
 function defaultPorts(): HostPorts {

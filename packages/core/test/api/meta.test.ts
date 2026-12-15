@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { mergeMeta, attachMetaMethods, type ShapeMeta } from '../../src/api/meta'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 function fakeShape(meta?: ShapeMeta): Shape {
   return {

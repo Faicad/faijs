@@ -1,7 +1,7 @@
 import { Vec3 as Vec3C, Plane } from '../../src/math3d'
 import { boxGeometry } from '../../src/mesh/meshdata/parametric'
 import { translateShape } from '../../src/mesh/meshdata/ops'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import { describe, it, expect } from 'vitest'
 import { computeSection, buildExtrudedProfile } from '../../src/boolean/cross-section'
 

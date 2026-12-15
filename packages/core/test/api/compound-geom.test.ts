@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { configureBackends, CONTRACT_VERSION, BrepUnsupportedError, type Backends } from '../../src/runtime-state'
 import { compound } from '../../src/api/compound-geom'
 import { compound as structCompound, fromBrep, solid, hasBrep, brepOf } from '../../src/shape'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 
 // ── helpers ──

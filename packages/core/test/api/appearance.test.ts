@@ -13,7 +13,7 @@ import {
   attachAppearanceMethods,
   type PbrAppearance,
 } from '../../src/api/appearance'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 function fakeShape(appearance?: PbrAppearance, faceRanges?: Shape['faceRanges']): Shape {
   return {

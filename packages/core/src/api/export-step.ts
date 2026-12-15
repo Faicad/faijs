@@ -28,7 +28,7 @@
  * 空文件（对齐 `api/export-stl.ts` 的 `E_EXPORT_STL_EMPTY` 口径）。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { CompoundShape } from '../shape'
 import type { BrepHandle } from '../brep/engine/types'
 import type { UnitName } from '../units'

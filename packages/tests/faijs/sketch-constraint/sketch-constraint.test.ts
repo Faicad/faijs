@@ -24,7 +24,7 @@ import {
 import type { SolveOutcome } from '@faicad/faijs/sketch'
 import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node'
 import { asPartName, type PartName } from '@faicad/faijs/identity'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 
 beforeAll(async () => {
   await registerOcctBrepEngine()

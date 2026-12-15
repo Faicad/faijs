@@ -19,7 +19,7 @@
  * 未知/无法判定的输入一律按**体积型**处理（宁可少隐藏，不可把实体当成 2D 免消费）。
  */
 
-import type { Shape } from './mesh/types'
+import type { Shape } from './shape/types'
 import { getRuntimeState } from './runtime-state'
 import type { BrepHandle, ShapeType } from './brep/engine/types'
 

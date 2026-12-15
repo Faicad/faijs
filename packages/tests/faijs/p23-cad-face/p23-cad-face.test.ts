@@ -39,7 +39,7 @@ import { CONTRACT_VERSION } from '@faicad/faijs/runtime-state'
 import { SCRIPT_FACE_OPS } from '@faicad/faijs/api/generated/script-face-manifest'
 import { scriptFaceOps } from '@faicad/faijs/api/generated/script-face'
 import * as facade from '@faicad/faijs'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
 
 let rt: CadRuntime

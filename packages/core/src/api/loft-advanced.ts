@@ -16,7 +16,7 @@
  * 执行前拒绝。文件级标注让守卫①（平台 import 自证身份）识别本文件。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getBrepApi } from '../brep/handle-bridge'

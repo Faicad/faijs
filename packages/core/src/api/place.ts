@@ -15,7 +15,7 @@
  * 变换不改变拓扑，面 ordinal 不变——roleTable 恒等传播（与 transform.ts 同）。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, inputRoleTable, isCompoundLike } from '../shape'
 import { solidToShape, applyTransformBrep } from '../brep/brep-ops'

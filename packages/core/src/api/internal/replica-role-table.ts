@@ -12,7 +12,7 @@
  * from a projection along one direction to arbitrary per-replica inverses.
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import type { BrepHandle, BrepVec3 } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { RoleTable } from '../../topology/naming/types'

@@ -25,7 +25,7 @@ import { asPartName } from '../../src/identity'
 import { attachModelingMethods } from '../../src/api/modeling-methods'
 import { expandChains } from '../../src/lang/expand-chains'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 beforeAll(async () => {
   await initOcctWasm()

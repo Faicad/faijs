@@ -13,7 +13,7 @@ import { applyDisplacement, type DisplacementSettings } from './displacement'
 import { loadKnurlingTexture, type TextureData } from './textureLoader'
 import { MODE_TRIPLANAR } from './mapping'
 import { boundingBox } from '../query'
-import type { Shape } from '../types'
+import type { Shape } from '../../shape/types'
 
 // ── Types ──
 

@@ -10,7 +10,7 @@
  * 与加载器 `parseTransformAttr` / wasm `getLocation` 同约定。
  */
 
-import type { Vec3 } from '../../mesh/types'
+import type { Vec3 } from '../../shape/types'
 
 /** 归一化向量（零向量回退 z 轴）。 */
 function normalize3(v: Vec3): Vec3 {

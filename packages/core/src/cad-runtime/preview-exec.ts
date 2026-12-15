@@ -13,7 +13,7 @@
 
 import type { BrepChainState } from '../brep/brep-chain'
 import type { HostPorts } from './ports'
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { getSlot, ensureSlot } from '../shape'
 

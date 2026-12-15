@@ -6,7 +6,7 @@
  */
 
 import { Vec3 as Vec3C } from '../math3d'
-import type { Shape, Vec3, BoundingBox, FaceDescriptor } from './types'
+import type { Shape, Vec3, BoundingBox, FaceDescriptor } from '../shape/types'
 
 /**
  * Compute the axis-aligned bounding box of a shape.

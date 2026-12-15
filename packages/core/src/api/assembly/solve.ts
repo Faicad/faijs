@@ -9,7 +9,7 @@
  * 恒等位姿的成员（锚定/链根）不输出变换——引擎不做无谓的几何重算。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { AssemblyTransform } from '../../runtime-state'
 import { getBrepApi } from '../../brep/handle-bridge'

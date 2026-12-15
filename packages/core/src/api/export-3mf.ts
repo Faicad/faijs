@@ -33,7 +33,7 @@
  * 自带的三角载荷缺席 / 为空时（例如只有 BREP 槽的跨库产物）才用 `solidToShape` 兜底。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { CompoundShape } from '../shape'
 import type { BrepHandle } from '../brep/engine/types'
 import type { UnitName } from '../units'

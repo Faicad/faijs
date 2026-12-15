@@ -30,8 +30,8 @@ import type {
   CylinderParams,
   ConeParams,
   WedgeParams,
-} from '../mesh/types'
-import { clampNRad } from '../mesh/types'
+} from '../shape/types'
+import { clampNRad } from '../shape/types'
 import { DEFAULT_LINEAR_DEFLECTION } from '../tolerance'
 import { mm } from '../units'
 

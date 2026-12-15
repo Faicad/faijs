@@ -6,7 +6,7 @@
  */
 
 import { computeBoolean } from '../boolean/csg-backend'
-import type { Shape } from './types'
+import type { Shape } from '../shape/types'
 
 /**
  * Boolean union of two or more shapes: the combined volume of every operand,

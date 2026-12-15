@@ -23,7 +23,7 @@
  * 烘焙（manifold 链，无身份可言）。两支靠 `hasMeshSolid` 区分，不靠"能不能跑"试错。
  */
 
-import type { Shape, Vec3 } from '../mesh/types'
+import type { Shape, Vec3 } from '../shape/types'
 // B3 correction (2026-10-06): no library-face cad aggregate — import the impl from its own module.
 import * as meshTransform from '../mesh/transform'
 import { translateBrep, rotateBrep, scaleBrep, solidToShape } from '../brep/brep-ops'

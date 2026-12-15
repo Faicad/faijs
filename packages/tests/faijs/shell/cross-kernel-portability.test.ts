@@ -21,7 +21,7 @@ import { registerBrepkitBrepEngine, BREPKIT_BREP_ENGINE_ID } from '@faicad/faijs
 import { registerOcctBrepEngine, OCCT_BREP_ENGINE_ID } from '@faicad/faijs/brep/engine/adapters/occt'
 import { __resetEngineRegistriesForTests } from '@faicad/faijs/brep/engine/registry'
 import { asPartName } from '@faicad/faijs/identity'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import type { PartNaming } from '@faicad/faijs/topology/naming'
 
 /** 用户真机在微信小程序端实测产出的抽壳代码（逐字，含 hint，无面序号）。 */

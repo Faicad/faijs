@@ -16,7 +16,7 @@
  * 局部系内的定位由调用方（fcstd 端口）在轮廓坐标里预先变换，或由下游特征承担。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { getBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'

@@ -18,7 +18,7 @@ import { createNodePorts } from '@faicad/faijs/node'
 import { createRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import { getActiveBrepEngine } from '@faicad/faijs/brep/engine/registry'
 import type { BrepEngineApi } from '@faicad/faijs/brep/engine/primitives'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 
 beforeAll(async () => {
   // 与 weapp 一致：brepkit 是端侧专属 BREP 引擎（cross-kernel 测试同款生产装配）。

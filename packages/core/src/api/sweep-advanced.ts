@@ -25,7 +25,7 @@
  * `sweepPipeShell` / `sweepFull`），产物经 `fromBrep` 收养。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getBrepApi } from '../brep/handle-bridge'

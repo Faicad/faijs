@@ -34,7 +34,7 @@ import type { MatrixInput, Vec3 } from '../geom-types/types'
 import { brepHandleOf, composeAffine, IDENTITY_3X4, rotationMatrix, translationMatrix } from './brepHelpers'
 // 【缺省方向改造】平面法向提示：rotate / mirror 也带着它走（否则 hint 在变换后丢失）。
 import { planeNormalOf } from '../../shape'
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import { rotateHintAxis, mirrorHint } from '../internal/plane-normal-hint'
 import { applyAffineBrep } from '../../brep/brep-ops'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'

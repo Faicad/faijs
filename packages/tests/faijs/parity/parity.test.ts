@@ -20,7 +20,7 @@ const analyzeCode = (code: string) => extractMetadata(code).lines
 import { createRuntime } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { registerOcctBrepEngine } from '@faicad/faijs'
-import type { Shape } from '@faicad/faijs/mesh/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
 import { yieldWorkerRpc } from '../_support/worker-yield.js'
 import { createEditorRuntime } from '../_support/editor-runtime'

@@ -17,7 +17,7 @@ import * as meshBoolean from '../../src/mesh/boolean'
 import * as meshKnurl from '../../src/mesh/knurl'
 import * as meshQuery from '../../src/mesh/query'
 import * as meshIo from '../../src/mesh/io'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 // A/B 组（`fai_*` / `text` / `svgExtrude`）的 mesh 实现已在 2026-10-13 合并到 core/src/extra；
 // 本文件覆盖「平台面 ∪ 编辑器面」的 mesh 契约：按模块导入实现，不再聚合。
 import {

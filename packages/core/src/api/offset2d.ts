@@ -15,7 +15,7 @@
  * `kind:'curve'`（wire/edge 三角载荷为空，显示走 L1 `wireframe`）。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'

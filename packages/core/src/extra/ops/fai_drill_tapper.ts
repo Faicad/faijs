@@ -20,7 +20,7 @@
  * faceNormal / direction 一律模型局部空间，本 op 不做 world→local。
  */
 
-import type { Shape, Vec3 } from '../../mesh/types'
+import type { Shape, Vec3 } from '../../shape/types'
 import { parseDrillSpec } from '../../primitives/screw/drill-spec'
 import type { ResolvedDrillSpec } from '../../primitives/screw/drill-spec'
 import { parseThreadSpec } from '../../primitives/screw/thread-spec'

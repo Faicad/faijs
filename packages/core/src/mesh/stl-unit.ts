@@ -13,7 +13,7 @@
  *
  * Input is a world-space axis-aligned bounding box. Returns a faijs `UnitName`.
  */
-import type { BoundingBox } from './types'
+import type { BoundingBox } from '../shape/types'
 import type { UnitName } from '../units'
 
 /** Guess the STL source unit from a bounding box volume.

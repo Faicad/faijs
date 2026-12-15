@@ -10,7 +10,7 @@
  * - 新增 hasBrep / brepOf：引擎侧判定"某 Shape 是否在 BREP 链上"。
  */
 
-import type { Shape, Vec3 } from './mesh/types'
+import type { Shape, Vec3 } from './shape/types'
 import { attachAppearanceMethods, type ShapeAppearanceMethods } from './api/appearance'
 import { attachMetaMethods, type ShapeMetaMethods, type ShapeMeta } from './api/meta'
 import { attachPmiMethods, type ShapePmiMethods } from './api/pmi/methods'

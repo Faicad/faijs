@@ -14,7 +14,7 @@
  * unmodeled（无面 → 无 roleTable，先例 `cad.wire` / torus / convexHull）。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'

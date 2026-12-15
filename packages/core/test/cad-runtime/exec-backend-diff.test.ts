@@ -15,7 +15,7 @@ import { CadRuntime } from '../../src/cad-runtime/runtime'
 import { DirectExecutor } from '../../src/cad-runtime/direct-executor'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import { computeContentKey } from '../../src/cad-runtime/content-key'
-import { isMeshShape } from '../../src/mesh/types'
+import { isMeshShape } from '../../src/shape/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 
 function defaultPorts(): HostPorts {

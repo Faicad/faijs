@@ -4,7 +4,7 @@
 
 import type { BrepHandle } from './engine/types'
 import type { BrepEngineApi } from './engine/primitives'
-import type { Vec3 } from '../mesh/types'
+import type { Vec3 } from '../shape/types'
 
 /**
  * Whether a BREP handle is a compound (a boolean may legally return one).

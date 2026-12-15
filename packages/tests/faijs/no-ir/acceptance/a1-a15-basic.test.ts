@@ -16,7 +16,7 @@ import { computeLiveShapes, keepViewFromMetadata } from '@faicad/faijs/cad-runti
 import { extractMetadata } from '@faicad/faijs/lang/metadata-extractor'
 import { createApiNamespace } from '@faicad/faijs/api/api-namespace'
 import { computeContentKey } from '@faicad/faijs/cad-runtime/content-key'
-import { isMeshShape } from '@faicad/faijs/mesh/types'
+import { isMeshShape } from '@faicad/faijs/shape/types'
 import { asPartName, type PartName } from '@faicad/faijs/identity'
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports'
 import { createApiNamespaceWithEditorOps } from '../../_support/editor-runtime'

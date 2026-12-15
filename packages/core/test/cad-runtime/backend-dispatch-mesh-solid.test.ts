@@ -32,7 +32,7 @@ import { extrude } from '../../src/api/extrude'
 import { sketchOnFace } from '../../src/api/sketch-on-face'
 import { linearPattern } from '../../src/api/pattern'
 import { circularPattern, gridPattern, rectangularPattern, mirrorJoin, mirror, clone } from '../../src/api/replicate'
-import type { Shape } from '../../src/mesh/types'
+import type { Shape } from '../../src/shape/types'
 
 /** 一个能被识别为几何输入的最小 mesh 形状。 */
 const mesh = (): Shape => solid({ positions: new Float32Array(9), indices: new Uint32Array(3) })

@@ -10,7 +10,7 @@
  * `engines` 声明（不按 op 整体做引擎门，运行时按引擎能力静态分派，见下方注释）。
  */
 
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 import type { CompoundShape } from '../../shape'
 import type { ImportModel, ImportAssemblyNode } from '../../mesh/import-model'
 import { importFile, detectStepUnit } from '../../mesh/io'

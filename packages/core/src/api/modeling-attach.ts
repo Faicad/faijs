@@ -17,7 +17,7 @@
  * 未经命名空间的路径——此时产物不带几何方法，与外观方法先例一致）。
  */
 
-import type { Shape } from '../mesh/types'
+import type { Shape } from '../shape/types'
 import type { ShapeModelingMethods } from './modeling-methods'
 
 /** 几何方法挂载器（= attachModelingMethods）。 */
