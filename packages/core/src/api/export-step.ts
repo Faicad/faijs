@@ -35,7 +35,7 @@ import type { UnitName } from '../units'
 import { brepOf } from '../shape'
 import { exportModelSync, type ExportEntry } from '../brep/export/export-model'
 import { exportMembersOf, pmiOfShape, type ExportMember } from './internal/export-members'
-import { assertHostFor } from './internal/l3-bridge'
+import { hostGate } from './internal/l3-bridge'
 
 /** `cad.exportStep` 选项。 */
 export interface ExportStepOptions {
@@ -92,6 +92,8 @@ function stepEntryOf(member: ExportMember): ExportEntry | undefined {
  *       compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报
  *       E_EXPORT_STEP_EMPTY，不落空文件。
  *       **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。
+ *       With `scriptExportPolicy: 'noop'` on the host (pure render hosts) this op
+ *       short-circuits to a no-op: returns undefined, produces no bytes.
  *       引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta
  *       不生效），occt → XCAF 装配通道。
  *       **坐标系**：导出坐标系 = 建模坐标系，不自动归一。若导入时用了 `normalize: true`，
@@ -105,11 +107,11 @@ function stepEntryOf(member: ExportMember): ExportEntry | undefined {
  * const text = cad.exportStep(part0)
  * const asm = cad.exportStep(asm1, { unit: 'inch' })
  */
-export function exportStep(shape: Shape | CompoundShape, options?: ExportStepOptions): string {
-  // 门序固定：宿主门（在触碰任何句柄之前）。引擎门已移除（方案
-  // docs/plans/2026-10-11-brepkit-step-io.md）：通道按引擎在库面分派——
-  // brepkit → 内核原生通道，occt → XCAF 装配通道，不因缺特性报错。
-  assertHostFor('exportStep', ['node'])
+export function exportStep(shape: Shape | CompoundShape, options?: ExportStepOptions): string | undefined {
+  // Fixed gate order: host gate before touching any handle. Engine gate removed
+  // (docs/plans/2026-10-11-brepkit-step-io.md): the channel dispatches per engine
+  // on the lib face — brepkit -> native kernel channel, occt -> XCAF assembly.
+  if (hostGate('exportStep', ['node']) === 'skip') return undefined
   const entries: ExportEntry[] = []
   for (const member of exportMembersOf(shape)) {
     const entry = stepEntryOf(member)

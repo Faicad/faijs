@@ -42,7 +42,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'
 import { exportModelSync, type ExportEntry } from '../brep/export/export-model'
 import { exportTreeOf, pmiOfShape, type ExportMemberNode } from './internal/export-members'
-import { assertHostFor } from './internal/l3-bridge'
+import { hostGate } from './internal/l3-bridge'
 
 /** `cad.export3mf` 选项。 */
 export interface Export3mfOptions {
@@ -107,17 +107,19 @@ function entryOfNode(node: ExportMemberNode): ExportEntry {
  *       全体不可导出时显式报 E_EXPORT_3MF_EMPTY。
  *       **宿主门**：仅 `'node'` 宿主可执行；browser / weapp / 未声明宿主报
  *       E_HOST_UNSUPPORTED（门在读取载荷之前）。无引擎门——写出器是纯 XML + ZIP，
- *       与引擎身份无关。
- * @returns Uint8Array 3MF（ZIP）字节。
+ *       与引擎身份无关。With `scriptExportPolicy: 'noop'` on the host (pure render
+ *       hosts) this op short-circuits to a no-op: returns undefined, produces no bytes.
+ * @returns Uint8Array 3MF (ZIP) bytes; undefined on a 'noop' host.
  * @param shape - 目标几何（单件 Shape 或装配 compound）。type:Shape|CompoundShape required:true
  * @param options.unit - 文件里声明的长度单位，缺省 mm（坐标随之换算）。type:UnitName
  * @example
  * const bytes = cad.export3mf(part0)
  * const asmBytes = cad.export3mf(asm1)
  */
-export function export3mf(shape: Shape | CompoundShape, options?: Export3mfOptions): Uint8Array {
-  // 宿主门在实现体最前：非 node 宿主先报 E_HOST_UNSUPPORTED，不读取载荷、不产字节。
-  assertHostFor('export3mf', ['node'])
+export function export3mf(shape: Shape | CompoundShape, options?: Export3mfOptions): Uint8Array | undefined {
+  // Host gate first: on a non-node host the call either throws
+  // E_HOST_UNSUPPORTED or (scriptExportPolicy:'noop') no-ops — no payload read, no bytes.
+  if (hostGate('export3mf', ['node']) === 'skip') return undefined
   const entries = exportTreeOf(shape)
     .map(entryOfNode)
     .filter((e) => e.mesh !== undefined || (e.children?.length ?? 0) > 0)

@@ -25,8 +25,11 @@ import { createApiNamespaceWithEditorOps } from './editor-ops'
 export type TestHostEnv = 'node' | 'browser' | 'weapp' | undefined
 
 /** 宿主声明三值 + 未声明（只给 events 的既有装配形态）。 */
-export function hostPorts(hostEnv?: 'node' | 'browser' | 'weapp'): HostPorts {
-  return { events: { emit: () => {} }, hostEnv } as HostPorts
+export function hostPorts(
+  hostEnv?: 'node' | 'browser' | 'weapp',
+  scriptExportPolicy?: 'deny' | 'noop',
+): HostPorts {
+  return { events: { emit: () => {} }, hostEnv, scriptExportPolicy } as HostPorts
 }
 
 /** 指定宿主声明的 runtime（门禁读装配期的 `HostPorts.hostEnv`）。 */
@@ -34,8 +37,14 @@ export function runtimeOn(
   hostEnv: TestHostEnv,
   mode: ExecutionMode = 'brep',
   options?: CadRuntimeOptions,
+  scriptExportPolicy?: 'deny' | 'noop',
 ): CadRuntime {
-  return new CadRuntime(hostPorts(hostEnv), mode, { cad: createApiNamespaceWithEditorOps() }, options)
+  return new CadRuntime(
+    hostPorts(hostEnv, scriptExportPolicy),
+    mode,
+    { cad: createApiNamespaceWithEditorOps() },
+    options,
+  )
 }
 
 /**
@@ -43,10 +52,14 @@ export function runtimeOn(
  * `config.brepEngineId`）。用来验证库面直连旁路：门在函数体内，TS import 同一函数
  * 同样被拒。
  */
-export function configureHost(hostEnv: TestHostEnv, engineId: string | null = 'occt'): void {
+export function configureHost(
+  hostEnv: TestHostEnv,
+  engineId: string | null = 'occt',
+  scriptExportPolicy?: 'deny' | 'noop',
+): void {
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'auto', brepEngineId: engineId, hostEnv },
+    config: { mode: 'auto', brepEngineId: engineId, hostEnv, scriptExportPolicy },
     kernel: { brep: null, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,

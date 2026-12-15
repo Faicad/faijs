@@ -24,6 +24,7 @@ import { setSketchSolverInitFn } from '@faicad/faijs/sketch'
 import { openContainer, type OpenContainerResult } from '@faicad/faijs/io/fai-zip'
 import { installEngine } from './engine'
 import { createViewerLibLoader } from './libs'
+import { withScriptExportsAsNoop } from './ports'
 import type { FaiViewerMesh, FaiViewerError, OpenFaiZipOptions, OpenFaiResult, FaiZipViewerErrorCode, SketchSolverOptions } from './types'
 
 /** Error codes emitted by this module (a strict subset of the public union). */
@@ -212,11 +213,13 @@ export async function openFaiZip(bytes: Uint8Array, opts: OpenFaiZipOptions): Pr
   //    actually imports. `libs.enabled === false` omits it, so unregistered
   //    library imports fail as unbound namespaces.
   const libLoader = await createViewerLibLoader(opts?.libs)
-  const ports = await createBrowserPorts({
-    assets: containerAssetResolver(container.assets),
-    projectLoader: container.loader,
-    ...(libLoader ? { libLoader } : {}),
-  })
+  const ports = withScriptExportsAsNoop(
+    await createBrowserPorts({
+      assets: containerAssetResolver(container.assets),
+      projectLoader: container.loader,
+      ...(libLoader ? { libLoader } : {}),
+    }),
+  )
 
   // 4. Assemble a runtime bound to those ports, then execute the active model.
   // After the 2026-10-13 merge, `createRuntime(ports)` provides the full cad

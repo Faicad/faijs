@@ -1073,6 +1073,9 @@ export class CadRuntime {
         get hostEnv() {
           return portsOf().hostEnv
         },
+        get scriptExportPolicy() {
+          return portsOf().scriptExportPolicy
+        },
       },
       kernel: {
         get brep() {

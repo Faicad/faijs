@@ -134,12 +134,36 @@ export function assertEngineFor(opName: string, engines: readonly string[]): voi
  * @throws HostUnsupportedError 当当前宿主不在 `hosts` 内（含未声明）。
  */
 export function assertHostFor(opName: string, hosts: readonly string[]): void {
-  const current = getBackends().config.hostEnv
-  if (current === null || current === undefined || !hosts.some((h) => h === current)) {
-    throw new HostUnsupportedError(
-      `E_HOST_UNSUPPORTED: op '${opName}' requires host ${hosts.join(' or ')} (current=${current ?? '<none>'})`,
-    )
+  hostGate(opName, hosts)
+}
+
+/**
+ * Host gate with an opt-in no-op mode for pure render hosts.
+ *
+ * Same criteria as {@link assertHostFor} (assembly-time declaration, no runtime
+ * probing). Returns 'run' when the current host is allowed. On a non-allowed
+ * host with `HostPorts.scriptExportPolicy === 'noop'` (render-only hosts: no
+ * filesystem channel, export statements are mere trailing statements), returns
+ * 'skip' so the op short-circuits to a no-op — no payload read, no
+ * serialization, no bytes. Otherwise throws exactly like {@link assertHostFor}.
+ *
+ * @param opName - op name (error text).
+ * @param hosts - allowed host values.
+ * @returns 'run' to execute normally, 'skip' to no-op.
+ * @throws HostUnsupportedError when not allowed and policy is not 'noop'.
+ */
+export function hostGate(opName: string, hosts: readonly string[]): 'run' | 'skip' {
+  const config = getBackends().config
+  const current = config.hostEnv
+  if (current !== null && current !== undefined && hosts.some((h) => h === current)) {
+    return 'run'
   }
+  if (config.scriptExportPolicy === 'noop') {
+    return 'skip'
+  }
+  throw new HostUnsupportedError(
+    `E_HOST_UNSUPPORTED: op '${opName}' requires host ${hosts.join(' or ')} (current=${current ?? '<none>'})`,
+  )
 }
 
 // ─── adoption (compatOp step 5; R1 fix) ──────────────────────────────────────

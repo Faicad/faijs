@@ -290,6 +290,21 @@ export interface HostPorts {
    * 非 node）效果等价于必填。见 {@link HostEnv}。
    */
   hostEnv?: HostEnv
+  /**
+   * Script-face export policy (declared once at assembly time; default 'deny'
+   * keeps the fail-closed behavior unchanged).
+   *
+   * `'noop'`: on a non-node host, the script-face export commands
+   * (`cad.exportStep` / `cad.exportStl` / `cad.exportBrep` / `cad.export3mf`)
+   * short-circuit to a no-op — no payload read, no serialization, no bytes;
+   * the statement passes with an `undefined` result. Intended for pure render
+   * hosts (e.g. the viewer): they have no filesystem channel, and real-world
+   * scripts routinely end in an export statement — aborting the whole load
+   * would lose an otherwise renderable model. Same assembly-time-declaration
+   * criteria as `hostEnv` (see `api/internal/l3-bridge.ts#hostGate`); no
+   * runtime probing.
+   */
+  scriptExportPolicy?: 'deny' | 'noop'
   /** 库加载器（execute 自动装载未注册库；check 用它做 specifier 预检）。可选——无则仅手工 registerLib。 */
   libLoader?: LibLoader
   /** 项目文件加载器（相对 specifier 的多文件模块，§4.5）。可选——不提供则单文件行为不变。 */

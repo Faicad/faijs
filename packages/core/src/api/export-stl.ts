@@ -26,7 +26,7 @@
 import type { Shape } from '../shape/types'
 import { buildStlBufferFromMesh, bakeMatrix12ToPositions } from '../brep/export/stl'
 import { transformToMatrix12 } from '../brep/export/export-model'
-import { assertHostFor } from './internal/l3-bridge'
+import { hostGate } from './internal/l3-bridge'
 
 /** `cad.exportStl` 选项。 */
 export interface ExportStlOptions {
@@ -119,6 +119,8 @@ function asciiStl(
  *       返回值是**纯数据**（二进制 `Uint8Array` 或 ASCII 文本），由宿主写入文件。
  *       **宿主门**：仅 `'node'` 宿主可执行；browser / weapp / 未声明宿主报
  *       E_HOST_UNSUPPORTED（门在读取载荷之前），浏览器与小程序里导出走宿主入口。
+ *       With `scriptExportPolicy: 'noop'` on the host (pure render hosts) this op
+ *       short-circuits to a no-op: returns undefined, produces no bytes.
  * @returns Uint8Array 二进制 STL 字节；`options.ascii === true` 时返回 ASCII 文本 string。
  * @param shape - 目标几何（brep 或 mesh 链路的 Shape）。type:Shape required:true
  * @param options.ascii - true = ASCII STL 文本，缺省 = 二进制。type:boolean
@@ -127,10 +129,11 @@ function asciiStl(
  * const bytes = cad.exportStl(part0)
  * const text = cad.exportStl(part0, { ascii: true, name: 'bracket' })
  */
-export function exportStl(shape: Shape, options?: ExportStlOptions): Uint8Array | string {
-  // 宿主门在实现体最前：非 node 宿主（browser / weapp / 未声明）一律先报
-  // E_HOST_UNSUPPORTED，不读取 Shape 载荷、不产任何字节。
-  assertHostFor('exportStl', ['node'])
+export function exportStl(shape: Shape, options?: ExportStlOptions): Uint8Array | string | undefined {
+  // Host gate first: on a non-node host (browser / weapp / undeclared) the call
+  // either throws E_HOST_UNSUPPORTED or (scriptExportPolicy:'noop') no-ops —
+  // no payload read, no bytes produced.
+  if (hostGate('exportStl', ['node']) === 'skip') return undefined
   const { positions, indices } = meshOf(shape)
   const name = options?.name ?? 'Faicad STL'
   // 顶点烘焙（方案 §2.1 / §5 步骤 5）：Shape.transform 写回的位姿在此烘焙进每个顶点。

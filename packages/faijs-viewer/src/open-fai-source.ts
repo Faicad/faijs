@@ -16,6 +16,7 @@
 import { createBrowserPorts, createRuntime } from '@faicad/faijs/browser'
 import { installEngine } from './engine'
 import { createViewerLibLoader } from './libs'
+import { withScriptExportsAsNoop } from './ports'
 import { ensureSketchSolver, extractMeshes } from './open-fai-zip'
 import type {
   FaiViewerError,
@@ -68,11 +69,13 @@ export async function openFaiSource(
   // The container path builds these ports from the archive; here the host
   // supplies them. Omitted capabilities leave the script self-contained.
   const libLoader = await createViewerLibLoader(opts?.libs)
-  const ports = await createBrowserPorts({
-    ...(opts?.assets ? { assets: opts.assets } : {}),
-    ...(opts?.projectLoader ? { projectLoader: opts.projectLoader } : {}),
-    ...(libLoader ? { libLoader } : {}),
-  })
+  const ports = withScriptExportsAsNoop(
+    await createBrowserPorts({
+      ...(opts?.assets ? { assets: opts.assets } : {}),
+      ...(opts?.projectLoader ? { projectLoader: opts.projectLoader } : {}),
+      ...(libLoader ? { libLoader } : {}),
+    }),
+  )
 
   const runtime = createRuntime(ports, opts?.mode ?? 'auto')
   const result = await runtime.execute(source, { entryKey })

@@ -29,13 +29,13 @@ import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { brepOf } from '../shape'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
-import { assertEngineFor, assertHostFor } from './internal/l3-bridge'
+import { assertEngineFor, hostGate } from './internal/l3-bridge'
 
 /** BREP 路径：先宿主门 → 引擎门 → 借出 brep 句柄 → occt 原生 toBREP 文本。 */
-function exportBrepNative(shape: Shape): string {
-  // 门序固定：宿主门先于引擎门。门在 `brepOf(shape)` 之前，所以非 node 宿主下
-  // 不读取 Shape 的 BREP 槽、不触碰任何内核。
-  assertHostFor('exportBrep', ['node'])
+function exportBrepNative(shape: Shape): string | undefined {
+  // Fixed gate order: host gate before engine gate, and before `brepOf(shape)` —
+  // on a non-node host the BREP slot is never read and no kernel is touched.
+  if (hostGate('exportBrep', ['node']) === 'skip') return undefined
   assertEngineFor('exportBrep', ['occt'])
   const handle = brepOf(shape) as BrepHandle | undefined
   if (handle === undefined) {
@@ -61,11 +61,13 @@ function exportBrepNative(shape: Shape): string {
  *       经 `import_brep` / L1 `fromBREP` 可无损回读（精确 BREP，非 mesh 回填）。
  *       **宿主门**：仅 `'node'` 宿主可执行，且宿主门先于引擎门——browser / weapp /
  *       未声明宿主报 E_HOST_UNSUPPORTED（不读 BREP 槽、不触碰内核）。
- * @returns string OCCT BREP 文本。
+ *       With `scriptExportPolicy: 'noop'` on the host (pure render hosts) this op
+ *       short-circuits to a no-op: returns undefined, produces no bytes.
+ * @returns string OCCT BREP text; undefined on a 'noop' host.
  * @param shape - 目标几何（必须带 BREP 槽；mesh-only 输入报 E_EXPORT_BREP_NO_BREP）。type:Shape required:true
  * @example
  * const text = cad.exportBrep(part0)
  */
-export function exportBrep(shape: Shape): string {
+export function exportBrep(shape: Shape): string | undefined {
   return exportBrepNative(shape)
 }

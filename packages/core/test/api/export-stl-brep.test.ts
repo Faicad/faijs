@@ -361,6 +361,32 @@ describe('导出命令宿主门 — 仅 node 开放（§2.5，DEC-1 / DEC-2）',
     expect(r.failedAt).toBeUndefined()
     expect(r.activeValues?.get('part1' as never)).toBeInstanceOf(Uint8Array)
   })
+
+  it("scriptExportPolicy:'noop'（纯渲染宿主）：browser 宿主下导出语句短路为无操作，执行不中止", async () => {
+    await useOcct()
+    const r = await runtimeOn('browser', 'brep', undefined, 'noop').execute(
+      `${BOX}let part1 = cad.exportStl(part0)\n`,
+    )
+    expect(r.failedAt).toBeUndefined()
+    // 无操作：不产字节（与 node 放行返回 Uint8Array 相区分）。
+    expect(r.activeValues?.get('part1' as never)).toBeUndefined()
+  })
+
+  it("scriptExportPolicy:'noop'：门仍在引擎门之前——exportBrep 短路为 undefined，不触碰引擎", async () => {
+    __resetEngineRegistriesForTests()
+    await registerBrepkitBrepEngine()
+    const r = await runtimeOn('browser', 'brep', undefined, 'noop').execute(
+      `${BOX}let part1 = cad.exportBrep(part0)\n`,
+    )
+    expect(r.failedAt).toBeUndefined()
+    expect(r.activeValues?.get('part1' as never)).toBeUndefined()
+  })
+
+  it("scriptExportPolicy:'noop'：库面直连同口径短路，且载荷陷阱未被读取", () => {
+    configureHost('browser', 'occt', 'noop')
+    expect(exportStl(payloadTrapShape())).toBeUndefined()
+    expect(exportStep(payloadTrapShape())).toBeUndefined()
+  })
 })
 
 /**

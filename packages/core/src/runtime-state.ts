@@ -72,6 +72,14 @@ export interface Backends {
      * 正交，不做运行期探测。
      */
     hostEnv?: RuntimeHostEnv
+    /**
+     * Script-face export policy (assembly-time declaration; default 'deny'
+     * keeps the fail-closed behavior). 'noop' lets the export ops short-circuit
+     * to a no-op on a non-node host — no payload read, no serialization, no
+     * bytes; the statement passes with an undefined result. Read by
+     * `api/internal/l3-bridge.ts#hostGate` alongside `hostEnv`.
+     */
+    scriptExportPolicy?: 'deny' | 'noop'
   }
   /**
    * 几何后端（**宿主装配槽**）。brep 引擎异步初始化 → 用 getter。
