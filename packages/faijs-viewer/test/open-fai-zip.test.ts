@@ -84,14 +84,15 @@ describe('openFaiZip (e2e, node + local engines)', () => {
     const entryPath = 'model/broken.fai.js'
     const manifest = createManifest({ models: [{ id: 'broken', entry: entryPath }], active: 'broken' })
     // GOTCHA: an entry that `import`s an absent module does NOT fail—the runtime
-    // tolerates it (resolves to an empty import) and still runs to a mesh. To
-    // reliably abort a model in a regression test, force a statement-level throw.
+    // tolerates it (resolves to an empty import) and still runs to a mesh, and a
+    // statement-level `throw` is rejected at parse time since 2026-12-11. To
+    // reliably abort a model in a regression test, call a non-existent op.
     const { bytes } = writeContainer({
       models: manifest.models,
       active: manifest.active,
-      // The entry script throws on first statement, so execution stops with a
-      // failed op rather than producing any grid-shaped output.
-      modules: { [entryPath]: 'throw new Error("boom")\nlet g = cad.box(10, 20, 30)\n' },
+      // The entry script fails on the first statement (unknown op), so execution
+      // stops there rather than producing any grid-shaped output.
+      modules: { [entryPath]: 'cad.noSuchOp()\nlet g = cad.box(10, 20, 30)\n' },
       dataMembers: {},
       files: {},
       assets: {},
@@ -204,7 +205,9 @@ describe('openFaiZip — preset faijs-extra surface (draw removed)', () => {
 
     const result = await openFaiZip(bytes, { wasm: WASM })
     expect(result.error?.code).toBe('E_EXECUTION')
-    expect(result.error?.message).toMatch(/cad\.draw/)
+    // Current message text (E_TYPE_MISMATCH at the statement boundary): the op
+    // name appears bare ("draw"), without the "cad." namespace prefix.
+    expect(result.error?.message).toMatch(/"draw" is not a function/)
   })
 })
 

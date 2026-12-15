@@ -91,11 +91,13 @@ describe('openFaiSource (e2e, node + local engines)', () => {
   })
 
   it('surfaces E_EXECUTION when a statement fails', async () => {
-    // GOTCHA: an import of an absent module is tolerated by the runtime, so a
-    // statement-level throw is the reliable way to abort execution here.
-    const result = await openFaiSource('throw new Error("boom")\n' + BOX, { wasm: WASM })
+    // GOTCHA: an import of an absent module is tolerated by the runtime, and a
+    // statement-level `throw` is rejected at parse time since the 2026-12-11
+    // control-flow narrowing. A call to a non-existent op reliably fails at
+    // the statement boundary (E_TYPE_MISMATCH → E_EXECUTION).
+    const result = await openFaiSource('cad.noSuchOp()\n' + BOX, { wasm: WASM })
     expect(result.error?.code).toBe('E_EXECUTION')
-    expect(result.error?.message).toMatch(/boom/)
+    expect(result.error?.message).toMatch(/noSuchOp/)
   })
 
   it('surfaces E_NO_GEOMETRY when the script produces no visible shape', async () => {
