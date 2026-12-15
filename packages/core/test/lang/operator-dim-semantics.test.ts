@@ -132,7 +132,9 @@ describe('规则 B — "+"/"-" 不得一侧裸数字一侧带量纲', () => {
     expect(r.ok).toBe(false)
     expect(r.code).toBe('E_DIM_MISMATCH')
     // checkDim 的既有文案（不是规则 B 的 "mixes a bare number"）
-    expect(r.message).toContain('dimension mismatch in expression')
+    expect(r.message).toContain('dimension mismatch in "10 * MM + 5 * DEGREE"')
+    expect(r.message).toContain('left of "+" is length ("10 * MM")')
+    expect(r.message).toContain('right is angle ("5 * DEGREE")')
     expect(r.message).not.toContain('mixes a bare number')
   })
 

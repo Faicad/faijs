@@ -73,8 +73,17 @@ export class ParseError extends Error {
   code: ParseErrorCode
   /** SecurityScanner 规则 ID（仅 code='E_SECURITY' 时有值；见 security-scanner.ts SecurityRuleId 枚举）。 */
   ruleId?: string
+  /** 结构化诊断细节（如量纲冲突两侧），供宿主/CLI 透传。 */
+  readonly details?: Record<string, unknown>
 
-  constructor(message: string, line: number, code: ParseErrorCode = 'E_SYNTAX', cause?: unknown, ruleId?: string) {
+  constructor(
+    message: string,
+    line: number,
+    code: ParseErrorCode = 'E_SYNTAX',
+    cause?: unknown,
+    ruleId?: string,
+    details?: Record<string, unknown>,
+  ) {
     super(
       `[parser] line ${line}: ${message}`,
       cause === undefined ? undefined : ({ cause } as unknown as ErrorOptions),
@@ -83,5 +92,6 @@ export class ParseError extends Error {
     this.line = line
     this.code = code
     if (ruleId !== undefined) this.ruleId = ruleId
+    if (details !== undefined) this.details = details
   }
 }

@@ -123,6 +123,8 @@ export interface CheckError {
   code?: string
   /** SecurityScanner rule ID (only when stage='security'; e.g. SEC_IDENT / SEC_SYNTAX / ...). */
   ruleId?: string
+  /** Structured diagnostic details (e.g. dimension conflict sides). */
+  details?: Record<string, unknown>
 }
 
 /**
@@ -3206,7 +3208,7 @@ export class CadRuntime {
           : 'parse'
         return {
           ok: false,
-          errors: [{ stage, message: err.message, line: err.line, ...(err.code ? { code: err.code } : {}), ...(err.ruleId ? { ruleId: err.ruleId } : {}) }],
+          errors: [{ stage, message: err.message, line: err.line, ...(err.code ? { code: err.code } : {}), ...(err.ruleId ? { ruleId: err.ruleId } : {}), ...(err.details ? { details: err.details } : {}) }],
           warnings: [],
         }
       }

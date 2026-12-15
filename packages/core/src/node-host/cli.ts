@@ -305,7 +305,16 @@ export interface CliCheckResult {
   /** Whether the validation passed. */
   ok: boolean
   /** Validation errors found, one per stage. */
-  errors: Array<{ stage: string; message: string; line?: number; stmtId?: string }>
+  errors: Array<{
+    stage: string
+    message: string
+    line?: number
+    stmtId?: string
+    /** Parse diagnostic code when one is available. */
+    code?: string
+    /** Structured diagnostic details (e.g. dimension conflict sides). */
+    details?: Record<string, unknown>
+  }>
   /** Non-fatal warnings reported during validation. */
   warnings: string[]
   /**
@@ -431,6 +440,8 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
     message: e.message,
     line: e.line,
     stmtId: e.stmtId,
+    ...(e.code !== undefined ? { code: e.code } : {}),
+    ...(e.details !== undefined ? { details: e.details } : {}),
   }))
   // D11 (2026-09-28): unknown-op guard. check() is syntax+reference only — an
   // op the cad namespace doesn't have used to pass `check` clean and die at

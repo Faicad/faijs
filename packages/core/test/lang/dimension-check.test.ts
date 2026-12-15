@@ -72,6 +72,9 @@ describe('Dimension check R1–R6', () => {
     const r = checkCode('let p0 = cad.box(45 * DEGREE, 10 * MM, 10 * MM)', opDims)
     expect(r.ok).toBe(false)
     expect(r.error!.code).toBe('E_DIM_MISMATCH')
+    expect(r.error!.message).toContain('dimension mismatch: expected length, got angle in "45 * DEGREE"')
+    expect(r.error!.message).toContain('(basic units: length uses mm, angle uses degree)')
+    expect(r.error!.details).toEqual({ expectedDim: 'length', actualDim: 'angle' })
   })
 
   it('R3: same dim addition is valid (10 * MM + 5 * MM)', () => {
@@ -83,6 +86,20 @@ describe('Dimension check R1–R6', () => {
     const r = checkCode('let p0 = cad.box(10 * MM + 5 * DEGREE, 10 * MM, 10 * MM)', opDims)
     expect(r.ok).toBe(false)
     expect(r.error!.code).toBe('E_DIM_MISMATCH')
+    expect(r.error!.message).toContain('dimension mismatch in "10 * MM + 5 * DEGREE": left of "+" is length ("10 * MM"), right is angle ("5 * DEGREE"); both sides must have the same dimension')
+    expect(r.error!.details).toEqual({
+      conflict: { leftDim: 'length', rightDim: 'angle', leftExpr: '10 * MM', rightExpr: '5 * DEGREE', operator: '+' },
+    })
+  })
+
+  it('R3: nested conflict is located once with inner sides', () => {
+    const r = checkCode('let p0 = cad.box((10 * MM + 5 * DEGREE) * 2, 10 * MM, 10 * MM)', opDims)
+    expect(r.ok).toBe(false)
+    expect(r.error!.code).toBe('E_DIM_MISMATCH')
+    expect(r.error!.message).toContain('left of "+" is length ("10 * MM")')
+    expect(r.error!.details).toEqual({
+      conflict: { leftDim: 'length', rightDim: 'angle', leftExpr: '10 * MM', rightExpr: '5 * DEGREE', operator: '+' },
+    })
   })
 
   it('R4: length * number → length (dimension propagation)', () => {

@@ -939,11 +939,28 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
 
   // R3: mismatched dimensions within the expression (e.g. mm + degree)
   if (actualDim === 'mismatch' as unknown as string) {
-    ctx.dimErrors.push(new ParseError(
-      `dimension mismatch in expression: "${ctx.sourceText.slice(node.start, node.end)}"`,
-      userLineOf(node, ctx.lineOffset),
-      'E_DIM_MISMATCH',
-    ))
+    const fullExpr = sliceSource(node, ctx)
+    const conflict = findDimConflict(node, ctx.dimEnv, ctx.sourceText)
+    if (conflict) {
+      const message =
+        `dimension mismatch in "${fullExpr}": left of "${conflict.operator}" is ${conflict.leftDim} ` +
+        `("${conflict.leftExpr}"), right is ${conflict.rightDim} ("${conflict.rightExpr}"); ` +
+        `both sides must have the same dimension`
+      ctx.dimErrors.push(new ParseError(
+        message,
+        userLineOf(node, ctx.lineOffset),
+        'E_DIM_MISMATCH',
+        undefined,
+        undefined,
+        { conflict },
+      ))
+    } else {
+      ctx.dimErrors.push(new ParseError(
+        `dimension mismatch in expression: "${fullExpr}"`,
+        userLineOf(node, ctx.lineOffset),
+        'E_DIM_MISMATCH',
+      ))
+    }
     return
   }
 
@@ -984,9 +1001,13 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
   // R3: dimension mismatch with expected
   if (actualDim !== expectedDim) {
     ctx.dimErrors.push(new ParseError(
-      `dimension mismatch: expected ${expectedDim}, got ${actualDim} in "${ctx.sourceText.slice(node.start, node.end)}"`,
+      `dimension mismatch: expected ${expectedDim}, got ${actualDim} in "${sliceSource(node, ctx)}" ` +
+        `(basic units: length uses mm, angle uses degree)`,
       userLineOf(node, ctx.lineOffset),
       'E_DIM_MISMATCH',
+      undefined,
+      undefined,
+      { expectedDim, actualDim },
     ))
     return
   }
@@ -1036,12 +1057,53 @@ function foldsToZero(node: ASTNode, symbols: SymbolTable): boolean {
   }
 }
 
-/** `inferDim` 结果 → 具体量纲名（剔除 `'bare'` 与内部 `'mismatch'` 哨兵）。 */function concreteDim(dim: DimName | 'bare' | null): DimName | null {
+/** `inferDim` 结果 → 具体量纲名（剔除 `'bare'` 与内部 `'mismatch'` 哨兵）。 */
+function concreteDim(dim: DimName | 'bare' | null): DimName | null {
   if (!dim || dim === 'bare') return null
   if ((dim as string) === 'mismatch') return null
   // 弧度数值不是量纲：算子规则（除数量纲、混合加减）不该把它当成"带量纲的值"。
   if ((dim as string) === RADIAN_VALUE) return null
   return dim
+}
+
+/** 量纲冲突定位（FA-5）：`+`/`-` 两侧具体量纲不一致时的最小冲突信息。 */
+export interface DimConflict {
+  leftDim: DimName
+  rightDim: DimName
+  leftExpr: string
+  rightExpr: string
+  operator: '+' | '-'
+}
+
+/**
+ * 查找 AST 中第一处 `+`/`-` 两侧具体量纲冲突。
+ * 递归顺序固定：先左子树、再右子树、最后当前节点（源文本最靠左的最深冲突）。
+ */
+function findDimConflict(node: ASTNode | null | undefined, env: DimEnv | undefined, sourceText: string): DimConflict | null {
+  if (!node || typeof node !== 'object') return null
+  if (node.type === 'ParenthesizedExpression' && node.expression) {
+    return findDimConflict(node.expression, env, sourceText)
+  }
+  if (node.type === 'UnaryExpression' && node.argument) {
+    return findDimConflict(node.argument, env, sourceText)
+  }
+  if (node.type !== 'BinaryExpression') return null
+  const fromLeft = findDimConflict(node.left, env, sourceText)
+  if (fromLeft) return fromLeft
+  const fromRight = findDimConflict(node.right, env, sourceText)
+  if (fromRight) return fromRight
+  if (node.operator !== '+' && node.operator !== '-') return null
+  if (!node.left || !node.right) return null
+  const leftDim = concreteDim(inferDim(node.left, env))
+  const rightDim = concreteDim(inferDim(node.right, env))
+  if (!leftDim || !rightDim || leftDim === rightDim) return null
+  return {
+    leftDim,
+    rightDim,
+    leftExpr: sourceText.slice(node.left.start, node.left.end),
+    rightExpr: sourceText.slice(node.right.start, node.right.end),
+    operator: node.operator,
+  }
 }
 
 /**
