@@ -186,6 +186,7 @@ When a primitive really is what you want:
 2. Errors carry a `hint` and a `docsRef` (the error is the documentation) — read the fix it hands you.
 3. Search the manual by keyword: `rg "section" docs/ops-api-inventory.md`.
 4. Nothing there → it is a **capability gap or a bug**, worth an issue: "obvious code that does not run" is what the engine has to fix, not something the script author should work around.
+5. Boolean gate in STEP compare: when both whole-shape and per-member cuts degenerate, FA-1 defaults to axial perturbation retries (6-direction voting) and emits `booleanDiff.method:'perturbed'` with `perturbation` evidence; inconsistent perturbation keeps `status:'unavailable'` with `degenerateReason:'perturbation-inconsistent'`. `--no-boolean-perturbation` (`booleanPerturbation:false`) keeps the old `degenerateReason:'degenerate-tangent'` and the degenerate audit-channel marker.
 
 ## 11 Traps that used to exist (all fixed 2026-12-14)
 

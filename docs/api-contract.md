@@ -1166,3 +1166,7 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 ```
 
 The `schema` option controls the STEP `FILE_SCHEMA` header. Default `AP214` (OCCT's native output). When `schema: 'AP242'` is specified, the `FILE_SCHEMA` entity is upgraded to `AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF`. PMI-driven automatic upgrade (when semantic PMI is present) takes priority over the explicit option.
+
+**`exportStepInfo(shape, options?)` (FA-7)**: shares the single export implementation with `exportStep` and returns `{ text, bytes, members, requestedSchema?, requestedUnit, detectedSchema, warnings }`. Division of labor: `exportStep` returns only STEP text; `exportStepInfo` adds the UTF-8 byte count, assembly member names (`member.name ?? '<unnamed>'`), `detectedSchema` (`AP242`/`AP214`/`unknown`), and requested schema/unit for auditing and pre-write checks. Host gate skip returns `undefined`.
+
+**CLI measurement switches (FA-8)**: `faijs run <file> --measure` / `--measure-all` / `--measure-spec <csv>`. `--measure` and `--measure-all` are mutually exclusive; `--measure-spec` must accompany one of them and accepts `volume,centerOfMass,bbox,area,counts,all` (`all` cannot be combined with other items). The runtime computes and fills only requested measurement fields; `--measure-all` keeps measurements of consumed variables in the snapshot, while default `--measure` omits them.

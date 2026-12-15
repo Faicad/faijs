@@ -186,6 +186,7 @@ let c = cad.cylinder(5, 20)                     // base centre at the origin: x/
 2. 报错自带 `hint` 与 `docsRef`（「报错即文档」）—— 先读它给的修法。
 3. 关键词搜手册：`rg "截面" docs/ops-api-inventory.zh.md`。
 4. 都没有 → 是**能力缺口或 bug**，值得提 issue：「按常识写却跑不通」的形态是引擎要修的对象，不该由脚本作者绕。
+5. STEP 对比的布尔门：整体 cut 与逐成员 cut 都退化时，FA-1 默认做轴向微扰重算（6 方向投票）并输出 `booleanDiff.method:'perturbed'` 与 `perturbation` 证据；微扰结论不一致时保持 `status:'unavailable'`、`degenerateReason:'perturbation-inconsistent'`。`--no-boolean-perturbation`（`booleanPerturbation:false`）保留旧口径 `degenerateReason:'degenerate-tangent'` 与 `auditChannels` 中的退化通道标记。
 
 ## 11 曾经踩过的坑（2026-12-14 全部修好）
 

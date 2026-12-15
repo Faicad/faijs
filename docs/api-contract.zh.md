@@ -1167,3 +1167,7 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 ```
 
 `schema` 选项控制 STEP `FILE_SCHEMA` 头。缺省 `AP214`（OCCT 原生输出）。指定 `schema: 'AP242'` 时，`FILE_SCHEMA` 实体升级为 `AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF`。PMI 驱动的自动升级（有 semantic PMI 时）优先于此显式选项。
+
+**`exportStepInfo(shape, options?)`（FA-7）**：与 `exportStep` 共用一次导出实现，返回 `{ text, bytes, members, requestedSchema?, requestedUnit, detectedSchema, warnings }`。分工：`exportStep` 只要 STEP 文本；`exportStepInfo` 额外给出 UTF-8 字节数、装配成员名列表（`member.name ?? '<unnamed>'`）、`detectedSchema`（`AP242`/`AP214`/`unknown`）与请求的 schema/unit，供审计与落盘前检查。host gate skip 返回 `undefined`。
+
+**CLI 测量开关（FA-8）**：`faijs run <file> --measure` / `--measure-all` / `--measure-spec <csv>`。`--measure` 与 `--measure-all` 互斥；`--measure-spec` 必须与二者之一同用，允许 `volume,centerOfMass,bbox,area,counts,all`（`all` 不能与其它项组合）。运行时只计算并填充请求的测量项；`--measure-all` 保留被消费变量的测量快照，默认 `--measure` 的已消费变量不进快照。
