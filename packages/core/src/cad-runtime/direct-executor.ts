@@ -2343,6 +2343,21 @@ export class DirectExecutor {
         }
         return `(${objText}).${node.property.name}`
       }
+      case 'ArrowFunctionExpression': {
+        // 箭头作值（方案 2026-12-15 §5.1）：文本发射会把形参也当自由标识符提升成
+        // `__ctx.p`（`secs.map(p => p.x)` → `p => __ctx.p.x`），所以体部提升必须
+        // **排除形参名**。体只有表达式（block body 静态面已拒），非 async（体内无
+        // 命名空间调用，不会引入 await）。
+        const names = (node.params as ASTNode[]).map((p) => (p?.type === 'Identifier' ? String(p.name) : ''))
+        if (names.some((n) => n === '')) {
+          return this.hoistText(code.slice(node.start, node.end), declared)
+        }
+        const body = node.body as ASTNode
+        const bodyText = this.hoistText(code.slice(body.start, body.end), declared, new Set(names))
+        // 体包一层括号：对象字面量体（`p => ({ x: p.x })`）不加括号会被解析成语句块
+        // （`Unexpected token ':'`）；括号对其它表达式无副作用。
+        return `((${names.join(', ')}) => (${bodyText}))`
+      }
       default:
         return this.hoistText(code.slice(node.start, node.end), declared)
     }
@@ -2358,9 +2373,12 @@ export class DirectExecutor {
    *  emitCall，若不在此发射 __ns.<binding>，裸名在 vm 包装（只注入 __ctx/__ns/__isGeom）
    *  内即是自由标识符 → ReferenceError（`cad is not defined`）；而执行同段文本的
    *  interpreter 后端靠 env 的 ns 查找能解析，形成两后端差分（约束 2）。 */
-  private hoistText(text: string, declared: Set<string>): string {
+  private hoistText(text: string, declared: Set<string>, skip?: ReadonlySet<string>): string {
     const names = new Set<string>(declared)
     for (const key of Object.keys(this.ctx)) names.add(key)
+    // 箭头形参是**局部绑定**：它们在体内必须保持裸名，否则 `p => p.x` 被提升成
+    // `p => __ctx.p.x`（求值到脚本里同名变量的属性，或直接 TypeError）。
+    if (skip) for (const n of skip) names.delete(n)
     // 命名空间绑定（排除 contractVersion / 已声明同名遮蔽 / 已由 import 预置进 ctx 的绑定）
     const nsNames = Object.keys(this.namespaces).filter((k) => k !== 'contractVersion' && !names.has(k))
     // 标识符 + 命名空间提升统一走 replaceOutsideProtected（F1）：字符串 / 模板文本 /

@@ -243,5 +243,12 @@ async function evalCall(node: ASTNode, env: InterpEnv, state: InterpState): Prom
     }
     throw new TypeError('expression is not a function')
   }
+  // 原生方法（Array.prototype.map/filter/…）同步调用回调：闭包必须先降级成真函数，
+  // 否则原生实现拿到的是 InterpClosure 对象（`… is not a function`）。纯数据箭头可同步
+  // 求值，语义与 vm 后端发射的真箭头一致（见 InterpClosure#toSyncFunction）。
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]
+    if (a instanceof InterpClosure) args[i] = a.toSyncFunction(state)
+  }
   return await (fn as (...a: unknown[]) => unknown).apply(thisArg, args)
 }

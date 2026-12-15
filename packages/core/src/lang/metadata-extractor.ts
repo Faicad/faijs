@@ -421,6 +421,17 @@ export function isExprWhitelist(node: ASTNode): boolean {
       return isExprWhitelist(node.test) && isExprWhitelist(node.consequent) && isExprWhitelist(node.alternate)
     case 'ArrayExpression':
       return node.elements.every((el: ASTNode) => el !== null && el !== undefined && isExprWhitelist(el))
+    case 'ObjectExpression':
+      // 对象字面量作**嵌套**表达式（箭头体 `p => ({ x: p.x })`、数组元素、条件分支）。
+      // 顶层对象实参不走这里（`parseValueExpr` 的 ObjectExpression 分支先接住，走
+      // parseObjectValue 的参数槽记账），所以放开这里不会改变顶层对象实参的语义。
+      return (node.properties as ASTNode[]).every(
+        (p) =>
+          p?.type === 'Property' &&
+          !p.computed &&
+          (p.key?.type === 'Identifier' || p.key?.type === 'Literal') &&
+          isExprWhitelist(p.value),
+      )
     case 'MemberExpression':
       if (node.optional) return false
       if (!isExprWhitelist(node.object)) return false
@@ -430,6 +441,44 @@ export function isExprWhitelist(node: ASTNode): boolean {
       if (!isExprWhitelist(node.callee)) return false
       return (node.arguments as ASTNode[]).every((a) => a.type !== 'SpreadElement' && isExprWhitelist(a))
     }
+    case 'ArrowFunctionExpression': {
+      // 箭头作值（方案 2026-12-15-script-facility-extension §5.1）：
+      // 首期只收**纯数据**箭头——表达式体、参数全是纯标识符、体内不调命名空间函数。
+      // 为什么禁体内调用：vm 后端把 `<ns>.<fn>(` 发射成 `await __ns…`，箭头不是 async，
+      // `x => await f()` 直接是语法错；真要调函数就把它提成单独语句（`const p = f(x)`）。
+      // 这条限制让"箭头作值"退化成"纯映射/提取"，覆盖 `secs.map(p => [p.x, p.y])`。
+      const body = node.body
+      if (node.async) return false
+      if (!body || body.type === 'BlockStatement') return false
+      if (!(node.params as ASTNode[]).every((p) => p?.type === 'Identifier')) return false
+      if (containsNamespaceCall(body)) return false
+      return isExprWhitelist(body)
+    }
+    default:
+      return false
+  }
+}
+
+/** 表达式里是否出现"调用命名空间绑定"（箭头体禁用 await 的判据，见 `isExprWhitelist`）。 */
+function containsNamespaceCall(node: ASTNode): boolean {
+  if (!node || typeof node !== 'object') return false
+  if (node.type === 'CallExpression') return true
+  switch (node.type) {
+    case 'UnaryExpression':
+      return containsNamespaceCall(node.argument)
+    case 'BinaryExpression':
+    case 'LogicalExpression':
+      return containsNamespaceCall(node.left) || containsNamespaceCall(node.right)
+    case 'ConditionalExpression':
+      return containsNamespaceCall(node.test) || containsNamespaceCall(node.consequent) || containsNamespaceCall(node.alternate)
+    case 'ArrayExpression':
+      return (node.elements as ASTNode[]).some((el) => el && containsNamespaceCall(el))
+    case 'ObjectExpression':
+      return (node.properties as ASTNode[]).some((p) => p?.type === 'Property' && containsNamespaceCall(p.value))
+    case 'MemberExpression':
+      return containsNamespaceCall(node.object) || (node.computed ? containsNamespaceCall(node.property) : false)
+    case 'TemplateLiteral':
+      return (node.expressions as ASTNode[]).some((e) => containsNamespaceCall(e))
     default:
       return false
   }
@@ -461,12 +510,16 @@ export function collectExprIdentifiers(
   line: number,
   params: Set<string>,
   refs: Set<string>,
-  opts?: { lenient?: boolean; defaultNs?: string },
+  opts?: { lenient?: boolean; defaultNs?: string; bound?: ReadonlySet<string> },
 ): void {
   if (!node || typeof node !== 'object') return
   switch (node.type) {
     case 'Identifier': {
       const name = node.name
+      if (opts?.bound?.has(name)) {
+        // 箭头参数：作用域内绑定，既不是脚本参数也不是外部引用（记入会产生幻影依赖）
+        return
+      }
       if (symbols.paramNames.has(name)) {
         params.add(name)
       } else if (symbols.declared.has(name)) {
@@ -534,6 +587,17 @@ export function collectExprIdentifiers(
         collectExprIdentifiers(a.type === 'SpreadElement' ? a.argument : a, symbols, line, params, refs, opts)
       }
       return
+    case 'ArrowFunctionExpression': {
+      // 箭头参数进 bound：体内同名标识符不再被当成外部引用（`p => p.x` 的 p 是形参）。
+      const bound = new Set(opts?.bound ?? [])
+      for (const p of node.params as ASTNode[]) {
+        if (p?.type === 'Identifier') bound.add(p.name)
+      }
+      if (node.body && node.body.type !== 'BlockStatement') {
+        collectExprIdentifiers(node.body, symbols, line, params, refs, { ...opts, bound })
+      }
+      return
+    }
     default:
       return
   }
@@ -1453,6 +1517,30 @@ function parseValueExpr(node: ASTNode, ctx: ValueParseCtx, path: string | null):
         } as unknown as HostArg
       }
       throw new ParseError('unsupported member expression in args: optional chaining is not allowed', line, 'E_VALUE')
+    }
+
+    case 'ArrowFunctionExpression': {
+      // 箭头作值（见 isExprWhitelist 的同名分支）：纯数据映射，以 expr-ref 记录原文。
+      // 参数不进 refs/params——它们是箭头内绑定的局部名，记进依赖会让宿主以为脚本依赖了
+      // 一个不存在的变量。
+      if (!isExprWhitelist(node)) {
+        throw new ParseError(
+          'arrow in args must be a pure data arrow: (x) => expression, identifier params only, ' +
+            'no namespace calls inside (hoist the call to its own statement first)',
+          line,
+          'E_VALUE',
+        )
+      }
+      const params = new Set<string>()
+      const refs = new Set<string>()
+      collectExprIdentifiers(node, ctx.symbols, line, params, refs)
+      ctx.computed.value = true
+      return {
+        kind: 'expr-ref',
+        text: ctx.sourceText.slice(node.start, node.end),
+        refs: [...refs],
+        params: [...params],
+      } as unknown as HostArg
     }
 
     default:
