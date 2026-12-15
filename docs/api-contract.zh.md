@@ -190,6 +190,11 @@ let part5 = mech.makeHeadstock({ length: 120 })
 let part6 = makeGear({ count: 8, pitch: 5 })
 ```
 
+**语言子集边界（静态预检口径）**：
+- 支持的声明形态：单声明与带初始化的多声明符 `const/let a = expr, b = expr;`（不支持无初始化声明，无初始化会报 `E_STATEMENT`）；支持对象简写与解构（受既有规则限制）。
+- 明确不支持：`for`、`while`、`do`、`try/catch/finally`、`class`、`new`、`eval`、`with`；替代方式是数据驱动算子，如 `fai.locations`、`fai.repeated`、`cad.pattern`、`cad.sections`。
+- `faijs check`（以及 `fai_run.mjs --check`）能查：语法、安全门禁、未声明引用、量纲/角度规则、未知 op/命名空间（按已注册 libs）；不能查：几何可执行性、布尔/内核运行时失败、数值奇异——这些仍需实际运行。
+
 **keep 指令独立成句**（`part0.keep()` / `part0.keepHidden()`）——绝不嵌套在参数对象里，见 §6。代码文本是唯一事实源；从它编译出的内部表示是实现细节，从内部表示重打文本只用于调试（见 §13.3 PS）。一个操作对应一行代码是扁平格式（UI 录制）的约定。
 
 ---

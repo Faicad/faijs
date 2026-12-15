@@ -190,6 +190,11 @@ let part5 = mech.makeHeadstock({ length: 120 })
 let part6 = makeGear({ count: 8, pitch: 5 })
 ```
 
+**Language subset boundaries (static pre-check)**:
+- Supported declaration forms: single declarations and initialized multi-declarators `const/let a = expr, b = expr;` (declarations without initializers are rejected with `E_STATEMENT`); object shorthand and destructuring are supported within the existing rules.
+- Explicitly unsupported: `for`, `while`, `do`, `try/catch/finally`, `class`, `new`, `eval`, `with`; use data-driven operators instead: `fai.locations`, `fai.repeated`, `cad.pattern`, `cad.sections`.
+- `faijs check` (and `fai_run.mjs --check`) covers: syntax, security gates, undeclared references, dimension/angle rules, unknown ops/namespaces (against registered libs). It does not cover: geometric executability, boolean/kernel runtime failures, numerical singularities — those still require an actual run.
+
 The **keep directive is its own statement** (`part0.keep()` / `part0.keepHidden()`) — it is never nested inside an argument object; see §6. Code text is the single source of truth; the internal representation compiled from it is an implementation detail, and re-printing text from it is debug-only (see §13.3 PS). One operation is one line of code is a flat-format convention.
 
 ---
