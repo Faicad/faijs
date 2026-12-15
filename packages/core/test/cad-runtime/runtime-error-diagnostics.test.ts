@@ -67,7 +67,7 @@ describe('C1: runtime failedAt carries expr and varName', () => {
 })
 
 describe('C1: classified error codes for execution-time errors', () => {
-  it('E_TYPE_MISMATCH: "no_such_op is not a function" gets classified', async () => {
+  it('E_UNKNOWN_MEMBER: a misspelled cad op names the member, the suggestion and the namespace', async () => {
     const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const result = await runtime.execute([
       'let part0 = cad.box(10, 10, 10, { centered: true })',
@@ -75,14 +75,37 @@ describe('C1: classified error codes for execution-time errors', () => {
     ].join('\n'))
 
     expect(result.failedAt).toBeDefined()
-    // no_such_op → cad.no_such_op is undefined → TypeError: no_such_op is not a function
-    // The error code should be E_TYPE_MISMATCH
-    expect(result.failedAt!.code).toBe('E_TYPE_MISMATCH')
-    // Message should contain the op name and line reference
-    expect(result.failedAt!.message).toContain('no_such_op')
+    // `cad.no_such_op` 的 receiver 解析得到、且 cad 里确实没有这个名字 → 走
+    // E_UNKNOWN_MEMBER（不是笼统的 E_TYPE_MISMATCH）。
+    expect(result.failedAt!.code).toBe('E_UNKNOWN_MEMBER')
+    expect(result.failedAt!.message).toContain('cad has no "no_such_op"')
     expect(result.failedAt!.message).toMatch(/line/i)
+    // 报错里必须带该命名空间的成员名单（作者据此自查），而不是只说"不是函数"。
+    expect(result.failedAt!.message).toMatch(/callable name\(s\) in cad:/)
     // varName should be the assigned variable
     expect(result.failedAt!.varName).toBe('part1')
+  })
+
+  it('E_UNKNOWN_MEMBER: near-miss spelling gets an actionable "did you mean"', async () => {
+    const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
+    const result = await runtime.execute('let part0 = cad.boxx(1, 1, 1)')
+
+    expect(result.failedAt).toBeDefined()
+    expect(result.failedAt!.code).toBe('E_UNKNOWN_MEMBER')
+    expect(result.failedAt!.message).toContain('did you mean "box"')
+  })
+
+  it('keeps E_TYPE_MISMATCH when the callee is not a namespace member (local object)', async () => {
+    const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
+    // `o` 是脚本内对象，不在已装配命名空间集合里 —— 猜候选只会指错命名空间，
+    // 所以退回泛化码，不冒充 E_UNKNOWN_MEMBER。
+    const result = await runtime.execute([
+      'let o = { a: 1 }',
+      'let v = o.nope()',
+    ].join('\n'))
+
+    expect(result.failedAt).toBeDefined()
+    expect(result.failedAt!.code).toBe('E_TYPE_MISMATCH')
   })
 
   it('E_VAR_UNDEFINED: Cannot read properties of undefined (reading X)', async () => {

@@ -60,6 +60,75 @@ import { InterpBackend } from './exec-backends/interp-backend'
 type ASTNode = any
 
 /**
+ * 命名空间里**可调用**成员的名单（排好序；`contractVersion` 之类的常量不在内）。
+ * @param ns - 已装配命名空间对象。
+ * @returns 函数名数组；非对象输入返回空数组。
+ */
+function callableNames(ns: unknown): string[] {
+  if (!ns || typeof ns !== 'object') return []
+  return Object.keys(ns as Record<string, unknown>)
+    .filter((k) => typeof (ns as Record<string, unknown>)[k] === 'function')
+    .sort()
+}
+
+/**
+ * 从失败语句的源码文本里找出 `<receiver>.<member>(` 的 receiver。
+ *
+ * 只在**唯一命中**时返回：同一行里出现两个同名成员调用时，猜错 receiver 比不猜更糟
+ * （会给作者指错命名空间）。
+ * @param body - 失败语句的源码文本（`unit.body`）。
+ * @param member - 报错里的成员名。
+ * @returns receiver 标识符；零命中或多命中返回 undefined。
+ */
+function receiverOfCall(body: string, member: string): string | undefined {
+  const escaped = member.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = new RegExp(`\\b([A-Za-z_$][\\w$]*)\\s*\\.\\s*${escaped}\\s*\\(`, 'g')
+  const hits = new Set<string>()
+  let m: RegExpExecArray | null
+  while ((m = re.exec(body)) !== null) hits.add(m[1] as string)
+  return hits.size === 1 ? [...hits][0] : undefined
+}
+
+/** 编辑距离（Levenshtein，两行滚动数组；名字都很短，不必优化）。 */
+function editDistance(a: string, b: string): number {
+  const prev = new Array<number>(b.length + 1)
+  const cur = new Array<number>(b.length + 1)
+  for (let j = 0; j <= b.length; j++) prev[j] = j
+  for (let i = 1; i <= a.length; i++) {
+    cur[0] = i
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      cur[j] = Math.min((prev[j] as number) + 1, (cur[j - 1] as number) + 1, (prev[j - 1] as number) + cost)
+    }
+    for (let j = 0; j <= b.length; j++) prev[j] = cur[j] as number
+  }
+  return prev[b.length] as number
+}
+
+/**
+ * 最近的候选名（拼写建议）。
+ *
+ * 阈值随名字长度放宽但**有上限**：短名（`box`）只容 1 处差异，避免
+ * `no_such_op` 被硬塞一个毫不相干的建议；长名最多容 3 处。
+ * @param name - 报错的成员名。
+ * @param candidates - 命名空间里的可调用成员名。
+ * @returns 最近候选；超出阈值返回 undefined。
+ */
+function nearestName(name: string, candidates: readonly string[]): string | undefined {
+  const limit = Math.min(3, Math.max(1, Math.floor(name.length / 4)))
+  let best: string | undefined
+  let bestDist = Infinity
+  for (const c of candidates) {
+    const d = editDistance(name, c)
+    if (d < bestDist) {
+      bestDist = d
+      best = c
+    }
+  }
+  return bestDist <= limit ? best : undefined
+}
+
+/**
  * C1（建模实测问题整改）：运行时错误分类器。
  *
  * 将常见 JS 运行时错误映射到 faijs 错误码 + 修复建议，使 failedAt 携带
@@ -69,15 +138,23 @@ type ASTNode = any
  * 处理的错误类型：
  * - `Identifier 'x' has already been declared` → E_VAR_REDECLARED
  * - `x is not defined` / `Cannot read properties of undefined` → E_VAR_UNDEFINED
- * - `TypeError: ... is not a function` → E_TYPE_MISMATCH
+ * - `TypeError: ... is not a function` → E_UNKNOWN_MEMBER（命名空间里确实没这个名字，
+ *   带最近候选与该命名空间的成员名单）或 E_TYPE_MISMATCH（无法定位命名空间时）
  * - 其他 → 不覆盖（原 message 透传）
  *
+ * @param err - 捕获到的原始错误。
+ * @param varName - 本单元写入的变量名（可静态判定时）。
+ * @param lineNo - 本单元的行号。
+ * @param body - 本单元的源码文本（用于还原 `<receiver>.<member>(` 的 receiver）。
+ * @param resolveMembers - receiver 名 → 该命名空间的可调用成员名；非命名空间返回 undefined。
  * @returns `{ message, code? }` — code 仅在匹配到已知模式时填充。
  */
 function enrichRuntimeError(
   err: unknown,
   varName: string | undefined,
   lineNo: number | undefined,
+  body = '',
+  resolveMembers?: (receiver: string) => string[] | undefined,
 ): { message: string; code?: string } {
   const rawMsg = err instanceof Error ? err.message : String(err)
 
@@ -117,7 +194,22 @@ function enrichRuntimeError(
   // TypeError: x is not a function
   const notFnMatch = rawMsg.match(/(\w+) is not a function/)
   if (notFnMatch && err instanceof TypeError) {
-    const name = notFnMatch[1]
+    const name = notFnMatch[1] as string
+    // 成员拼错（`cad_mesh.fromBrepX` / `gears.spurGearr`）优先按「命名空间里没有这个
+    // 名字」报：能查出该命名空间的可调用成员名单，才给得出候选与建议。
+    const receiver = receiverOfCall(body, name)
+    const members = receiver ? resolveMembers?.(receiver) : undefined
+    if (receiver && members && !members.includes(name)) {
+      const suggestion = nearestName(name, members)
+      const preview = members.slice(0, 12).join(', ') + (members.length > 12 ? ', …' : '')
+      const head = suggestion
+        ? `E_UNKNOWN_MEMBER: ${receiver} has no "${name}" (at line ${lineNo ?? '?'}) — did you mean "${suggestion}"?`
+        : `E_UNKNOWN_MEMBER: ${receiver} has no "${name}" (at line ${lineNo ?? '?'}).`
+      return {
+        message: `${head} ${members.length} callable name(s) in ${receiver}: ${preview}`,
+        code: 'E_UNKNOWN_MEMBER',
+      }
+    }
     return {
       message: `E_TYPE_MISMATCH: "${name}" is not a function (at line ${lineNo ?? '?'}). Check that the op name is correct and the namespace binding exists.`,
       code: 'E_TYPE_MISMATCH',
@@ -1110,7 +1202,12 @@ export class DirectExecutor {
       const rawExpr = unit.body
       const expr = rawExpr.length > 120 ? rawExpr.slice(0, 120) + '…' : rawExpr
       // Classify common runtime errors with specific codes + hints.
-      const enriched = enrichRuntimeError(err, varName, unit.lineNo)
+      const enriched = enrichRuntimeError(err, varName, unit.lineNo, rawExpr, (receiver) => {
+        // 只有「已装配命名空间」才查：ctx 里的数组/对象（`a.map(...)`）不在其列，
+        // 它们的成员由 JS 语义决定，猜候选只会指错方向。
+        const ns = Object.hasOwn(this.namespaces, receiver) ? this.namespaces[receiver] : undefined
+        return ns === undefined ? undefined : callableNames(ns)
+      })
       return {
         ok: false,
         failedAt: {

@@ -14,7 +14,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cliCheck } from '@faicad/faijs/node'
+import { cliCheck, cliRun } from '@faicad/faijs/node'
 import { LIB_BINDINGS, createAssembledLibs, createAssembledPorts, runFaijsCli } from '../src/index'
 
 let workDir: string
@@ -112,6 +112,30 @@ describe('check sees the assembled namespace', () => {
 })
 
 describe('run through the assembled CLI', () => {
+  it('names the missing mesh member and suggests the real one', async () => {
+    const file = writeScript('mesh-typo-run.fai.js', [
+      'let b = cad.box(20, 20, 5, { align: "min" })',
+      'let m = cad_mesh.fromBrepX(b)',
+    ])
+    const out = join(workDir, 'mesh-typo.step')
+    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    let result: Awaited<ReturnType<typeof cliRun>>
+    try {
+      result = await cliRun(file, out, { libs: createAssembledLibs(), ports: createAssembledPorts() })
+    } finally {
+      stdout.mockRestore()
+      stderr.mockRestore()
+    }
+    expect(result.ok).toBe(false)
+    // 命名空间 + 缺的成员 + 候选 + 成员名单，一次性给全
+    expect(result.error).toContain('E_UNKNOWN_MEMBER: cad_mesh has no "fromBrepX"')
+    expect(result.error).toContain('did you mean "fromBrep"')
+    expect(result.error).toMatch(/callable name\(s\) in cad_mesh:/)
+    // 源码上下文：三行、出错行带 `>` 且居中
+    expect(result.error).toMatch(/\n {2}> 2 \| let m = cad_mesh\.fromBrepX\(b\)/)
+  })
+
   it('builds a gear, unions it with a box and converts to a mesh in one script', async () => {
     const file = writeScript('gear-part.fai.js', [
       'let base = cad.box(40, 20, 4, { align: "min" })',

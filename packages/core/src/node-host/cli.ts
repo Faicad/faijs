@@ -499,15 +499,47 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
 }
 
 /**
- * 执行失败的统一文案：`line N`（1 基，与编辑器/Timeline 的 `s<lineNo>` 一致）+ 出错语句原文。
+ * 出错行的上下文块：固定三行源码，出错行居中，每行前置行号。
+ *
+ * 为什么是「居中」而不是「只打一行」：作者看报错时最需要的是**邻行**——上一行
+ * 定义了什么、下一行有没有继续用同一个错名字。只给一行时，判断"这是本行拼错还是
+ * 上游变量不对"要自己翻文件。
+ *
+ * 边界：出错行在文件首行/末行时无法居中（只有两行可给），此时块从首行或末行起算，
+ * 三行仍填满；文件不足三行时按实际行数输出。行号右对齐，列宽按块内最大行号算，
+ * 三个行号才能对齐。
+ *
+ * @param code - 脚本原文。
+ * @param lineNo - 出错行号（1 基）。
+ * @returns 三行文本（含行号与居中标记），每行已带两空格缩进。
+ */
+function formatSourceContext(code: string, lineNo: number): string {
+  const lines = code.split(/\r?\n/)
+  const total = lines.length
+  if (total === 0 || lineNo < 1) return ''
+  // 居中：起算行 = lineNo-1，夹在 [1, total-2] 里；文件不足三行时退回 1。
+  const start = Math.max(1, Math.min(lineNo - 1, Math.max(1, total - 2)))
+  const end = Math.min(total, start + 2)
+  const width = String(end).length
+  const out: string[] = []
+  for (let n = start; n <= end; n++) {
+    const marker = n === lineNo ? '>' : ' '
+    out.push(`  ${marker} ${String(n).padStart(width, ' ')} | ${lines[n - 1] ?? ''}`)
+  }
+  return out.join('\n')
+}
+
+/**
+ * 执行失败的统一文案：`line N`（1 基，与编辑器/Timeline 的 `s<lineNo>` 一致）+ 出错语句的
+ * 三行上下文（出错行居中、带行号）。
  *
  * `lineNo` 由 DirectExecutor 按语句单元的行号填进 `failedAt`（`direct-executor.ts` 的 catch），
  * runtime 层原样透传；只有「语句还没开始跑」的失败（依赖装载 `index: -1`）才没有行号，
  * 那种情况退回 `statement N`。
  *
- * @param code - 脚本原文（按行切分取第 lineNo 行作为源码片段）
+ * @param code - 脚本原文
  * @param failedAt - `ExecutionResult.failedAt`
- * @returns 两行文案：首行定位 + 原因，次行源码（有行号时）
+ * @returns 首行定位 + 原因，其后是源码上下文块（有行号时）
  */
 function describeFailure(
   code: string,
@@ -518,8 +550,8 @@ function describeFailure(
     ? `line ${lineNo} (statement ${index + 1}, callee: ${callee})`
     : `statement ${index + 1} (callee: ${callee})`
   if (lineNo === undefined) return `${head}: ${message}`
-  const source = (code.split(/\r?\n/)[lineNo - 1] ?? '').trim()
-  return source ? `${head}: ${message}\n  ${source}` : `${head}: ${message}`
+  const context = formatSourceContext(code, lineNo)
+  return context ? `${head}: ${message}\n${context}` : `${head}: ${message}`
 }
 
 /**

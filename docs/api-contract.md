@@ -409,6 +409,19 @@ export interface ExecutionResult {
 }
 ```
 
+`failedAt` additionally carries diagnostics when the executor can classify the failure: `lineNo` (1-based), `code` (`E_VAR_REDECLARED` / `E_VAR_UNDEFINED` / `E_UNKNOWN_MEMBER` / `E_TYPE_MISMATCH`), `expr` (the failing statement, truncated to 120 chars), and `varName` (the variable the statement writes).
+
+`E_UNKNOWN_MEMBER` means "this namespace has no such name": the message names the namespace, the missing member, the closest candidate (`did you mean "fromBrep"?`) and the namespace's callable names. It is raised only when the receiver resolves to an assembled namespace (a host-registered library or the built-in `cad`); calls on script objects keep `E_TYPE_MISMATCH`, because guessing a namespace there would point the author at the wrong one.
+
+The CLI prints a three-line source context under the failure: the failing line centred, its neighbours above and below, each prefixed with its line number and the failing line marked `>`. A member typo therefore reads:
+
+```text
+✗ part.fai.js: line 2 (statement 2, callee: fromBrepX): E_UNKNOWN_MEMBER: cad_mesh has no "fromBrepX" (at line 2) — did you mean "fromBrep"? 18 callable name(s) in cad_mesh: …
+    1 | let b = cad.box(20, 20, 5, { align: 'min' })
+  > 2 | let m = cad_mesh.fromBrepX(b)
+    3 | let g = cad.gears…
+```
+
 ### 7.4 `ExecuteOptions`
 
 ```ts ignore-check
