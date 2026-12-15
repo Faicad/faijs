@@ -5,7 +5,7 @@
  * 螺纹经 `threadBrep`（brep-operations/threadFns.ts）走 occt-only `loft`（D3）→
  * `engines: ['occt']`。mesh 路径（cad.screw）在 auto 模式下正常降级。
  *
- * dispatchPath 静态判定 brep/mesh，产物经 solid()/fromBrep() 构造器创建。
+ * 实现在唯一 BREP 链上运行，产物经 fromBrep() 构造器创建。
  */
 
 import type { Shape } from '../shape/types'

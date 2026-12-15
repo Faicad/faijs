@@ -1,11 +1,13 @@
 /**
  * B4 — mock 库 fixture 验收测试
  *
+ * 验收：BREP 版 mock 库可被 `registerLib` 接受并**真正求值**（经 ns.<binding>.<callee>
+ * 调用产出可用的 faijs Shape）。
  *
- * 验收：两版（mesh / BREP）均可被 `registerLib` 接受并**真正求值**
- * （经 ns.<binding>.<callee> 调用产出可用的 faijs Shape）。
+ * 2026-12-15 分面后 `defineOp` 只收 brep 槽（mesh 槽已废除，网格面在独立的
+ * `cad_mesh` 命名空间）——原「mesh 版」夹具及其用例随之删除。
  *
- * Run: npx vitest run test/faijs/libs/mock-lib.test.ts
+ * Run: npx vitest run faijs/compat-e2e/_support/test-fixture-lib/mock-lib.test.ts
  */
 
 import { describe, it, expect, beforeAll } from 'vitest'
@@ -15,7 +17,6 @@ import { initOcctWasm } from '@faicad/faijs'
 import { hasBrep } from '@faicad/faijs/shape'
 import { CONTRACT_VERSION } from '@faicad/faijs/sdk'
 import type { Shape } from '@faicad/faijs/shape/types'
-import * as mockMechMesh from './mock-mech-mesh'
 import * as mockMechBrep from './mock-mech-brep'
 import { createEditorRuntime } from '../../../_support/editor-runtime'
 
@@ -29,7 +30,7 @@ async function executeWithLib(
   lib: unknown,
   code: string,
 ): Promise<Shape> {
-  const runtime = createEditorRuntime(createNodePorts(), 'auto')
+  const runtime = createEditorRuntime(createNodePorts())
   runtime.registerLib(binding, lib as never)
   const result = await runtime.execute(code)
   expect(result.failedAt).toBeUndefined()
@@ -47,28 +48,10 @@ function lastShape(
   return outputs[outputs.length - 1]?.[1] as Shape | undefined
 }
 
-describe('B4: mock 库 fixture — mesh 版', () => {
-  it('带 contractVersion，可被 registerLib 接受', () => {
-    expect(mockMechMesh.contractVersion).toBe(CONTRACT_VERSION)
-    const runtime = createEditorRuntime(createNodePorts(), 'auto')
-    expect(() => runtime.registerLib('mech', mockMechMesh as never)).not.toThrow()
-  })
-
-  it('经 ns.mech.makeHeadstock 真正求值 → 非空 mesh、无 BREP 槽', async () => {
-    const shape = await executeWithLib('mech', mockMechMesh, [
-      "import * as mech from 'test-fixture-lib'",
-      'let part0 = mech.makeHeadstock({ size: 20 })',
-    ].join('\n'))
-    expect(shape.positions.length).toBeGreaterThan(0)
-    expect(shape.indices.length).toBeGreaterThan(0)
-    expect(hasBrep(shape)).toBe(false)
-  })
-})
-
 describe('B4: mock 库 fixture — BREP 版', () => {
   it('带 contractVersion，可被 registerLib 接受', () => {
     expect(mockMechBrep.contractVersion).toBe(CONTRACT_VERSION)
-    const runtime = createEditorRuntime(createNodePorts(), 'auto')
+    const runtime = createEditorRuntime(createNodePorts())
     expect(() => runtime.registerLib('mech', mockMechBrep as never)).not.toThrow()
   })
 
@@ -83,7 +66,7 @@ describe('B4: mock 库 fixture — BREP 版', () => {
   })
 
   it('BREP 产物可与内置 op 混合布尔（跨命名空间消费）', async () => {
-    const runtime = createEditorRuntime(createNodePorts(), 'auto')
+    const runtime = createEditorRuntime(createNodePorts())
     runtime.registerLib('mech', mockMechBrep as never)
     const result = await runtime.execute([
       "import * as mech from 'test-fixture-lib'",
@@ -95,19 +78,5 @@ describe('B4: mock 库 fixture — BREP 版', () => {
     const shape = lastShape(result)
     expect(shape).toBeDefined()
     expect(shape!.positions.length).toBeGreaterThan(0)
-  })
-
-  it('mesh 模式：makeHeadstock 产 mesh box（mesh-first，不再崩溃，hasBrep false）', async () => {
-    const runtime = createEditorRuntime(createNodePorts(), 'mesh')
-    runtime.registerLib('mech', mockMechBrep as never)
-    const result = await runtime.execute([
-      "import * as mech from 'test-fixture-lib'",
-      'let part0 = mech.makeHeadstock({ size: 20 })',
-    ].join('\n'))
-    expect(result.failedAt).toBeUndefined()
-    const shape = lastShape(result)
-    expect(shape).toBeDefined()
-    expect(shape!.positions.length).toBeGreaterThan(0)
-    expect(hasBrep(shape!)).toBe(false)
   })
 })

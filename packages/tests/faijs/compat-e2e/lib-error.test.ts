@@ -3,9 +3,8 @@
  * (`ExecutionResult.failedAt`), not an uncaught exception through `execute()`.
  *
  * Root cause (fixed): `unwrapResult` threw a plain `Error`, and
- * `runWithFailureHandling` only recognized `BrepUnsupportedError`/
- * `MeshUnsupportedError` by `instanceof` — the library err path re-threw out
- * of `execute()`. The statement boundary now throws `OpError`, which the
+ * `runWithFailureHandling` only recognized `BrepUnsupportedError` by `instanceof`
+ * — the library err path re-threw out of `execute()`. The statement boundary now throws `OpError`, which the
  * engine converts into `failedAt` (statement index + callee resolved via the
  * engine's current-statement tracking).
  *
@@ -54,7 +53,7 @@ beforeAll(async () => {
 
 describe('P0 — library err becomes a statement failure, not an uncaught throw', () => {
   it('A: synthetic lib err → failedAt with code + callee; earlier statement survives', async () => {
-    const r = createEditorRuntime(createNodePorts(), 'auto')
+    const r = createEditorRuntime(createNodePorts())
     try {
       // 命名空间键 = 顶层 import 绑定名（parser F2）：绑定名 boom → 注册键必须也是 boom
       r.registerLib('boom', boomNs, { autoLift: true })
@@ -75,7 +74,7 @@ describe('P0 — library err becomes a statement failure, not an uncaught throw'
 
   it('B: real sheetmetal addCutout with an unknown region → failedAt UNKNOWN_REGION; p0 stays in outputs', async () => {
     // T5: direct-mode outputs contains all written values including non-Shape compat data.
-    const r = createEditorRuntime(createNodePorts(), 'auto')
+    const r = createEditorRuntime(createNodePorts())
     try {
       r.registerLib('sheet', sheetNs, { autoLift: true })
       const res = await r.execute(SHEET_SCRIPT)
@@ -88,15 +87,4 @@ describe('P0 — library err becomes a statement failure, not an uncaught throw'
     }
   }, 120000)
 
-  it('C: mesh mode still reports E_MESH_UNSUPPORTED through the same failure path', async () => {
-    const r = createEditorRuntime(createNodePorts(), 'mesh')
-    try {
-      r.registerLib('boom', boomNs, { autoLift: true })
-      const res = await r.execute(BOOM_SCRIPT)
-      expect(res.failedAt).toBeDefined()
-      expect(res.failedAt!.message).toMatch(/E_MESH_UNSUPPORTED|not supported|mesh/i)
-    } finally {
-      r.dispose()
-    }
-  }, 120000)
 })

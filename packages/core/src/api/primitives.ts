@@ -2,7 +2,7 @@
  * api primitives — 基本体创建库函数（box/sphere/cylinder/cone/wedge）
  *
  *
- * dispatchPath 静态判定 brep/mesh，产物经 solid()/fromBrep() 构造器创建。
+ * 实现在唯一 BREP 链上运行，产物经 fromBrep() 构造器创建。
  */
 
 import type { Shape } from '../shape/types'

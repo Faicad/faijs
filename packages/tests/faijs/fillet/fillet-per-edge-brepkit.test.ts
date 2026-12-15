@@ -47,7 +47,7 @@ describe('fillet per-edge breakdown（brepkit 内核 = weapp worker）', () => {
   }, 120000)
 
   beforeEach(() => {
-    runtime = createEditorRuntime(createNodePorts(), 'brep')
+    runtime = createEditorRuntime(createNodePorts())
   })
   afterEach(() => runtime.dispose())
 

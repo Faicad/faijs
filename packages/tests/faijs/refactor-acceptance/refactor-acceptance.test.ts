@@ -108,7 +108,7 @@ describe('上层契约：宿主可读代码文本 API', () => {
  */
 describe('P0：ExecutionResult 十一字段（含 naming）', () => {
   it('单次 BREP 执行产出全部契约字段且失败位为空', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     const result: ExecutionResult = await rt.execute(CODE_BREP)
     try {
       expect(result.failedAt).toBeUndefined()
@@ -167,7 +167,7 @@ describe('P0：ExecutionResult 十一字段（含 naming）', () => {
   })
 
   it('U2 增量：append 只重算新增语句，前缀不进循环', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'auto')
+    const rt = createEditorRuntime(createNodePorts())
     try {
       const first = await rt.execute('let p = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
       expect(first.brepChain.solidCache.has(asPartName('p'))).toBe(true)
@@ -188,7 +188,7 @@ describe('P0：ExecutionResult 十一字段（含 naming）', () => {
   })
 
   it('失败语义：执行错误进入 failedAt（T5 direct-only：所有语句级错误进 failedAt，不抛出）', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'auto')
+    const rt = createEditorRuntime(createNodePorts())
     try {
       // T5 direct-only: all execution errors (including parameter validation)
       // land in failedAt — no re-throw. The runtime does not silently swallow

@@ -61,8 +61,8 @@ function computeMetrics(shape: Shape): Omit<M, 'ok' | 'failedAt' | 'brepOnly'> {
 
 async function execute(code: string, libNames: string[] = []): Promise<M> {
   const runtime = libNames.length
-    ? (createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }), 'auto') as ReturnType<typeof createRuntime>)
-    : createRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }), 'brep')
+    ? (createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR })) as ReturnType<typeof createRuntime>)
+    : createRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }))
   for (const name of libNames) {
     const lib = LIBS[name]
     runtime.registerLib(name, lib.ns as never, {

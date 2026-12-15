@@ -13,7 +13,7 @@ English | [中文](library-dev-guide.zh.md)
 ```mermaid
 flowchart LR
   A[Library author writes] -->|exported functions + annotations + contractVersion| B[Host assembles & admits]
-  B -->|registerLib: dual-ops pass through, bare fns lifted| C[.fai.js calls]
+  B -->|registerLib: defineOp ops pass through, bare fns lifted| C[.fai.js calls]
   C -->|ns.fn / cad.* + Result unwrap at statement boundary| D[Engine dispatches & bridges]
   D -->|Shape / handle / data record| C
 ```
@@ -71,15 +71,14 @@ The `Promise` row is the dangerous one: nothing in the pipeline reports it. §4.
 
 `unwrapResult` recognises a `Result` by one structural test — `typeof v.ok === 'boolean'` (`api/internal/result-unwrap.ts`). A data record carrying a boolean field named `ok` is therefore unwrapped as a Result: `ok: true` yields `v.value`, `ok: false` throws `OpError`. Never name a field `ok` in a returned data record.
 
-### 2.4 Dual-path ops: `defineOp`
+### 2.4 Ops: `defineOp`
 
-Declare both implementation paths and L3 metadata with `defineOp` (from `@faicad/faijs/sdk`):
+Declare the implementation and L3 metadata with `defineOp` (from `@faicad/faijs/sdk`):
 
 ```ts ignore-check
 import { defineOp } from '@faicad/faijs/sdk'
 
 export const intersect = defineOp({
-  mesh: (...shapes: Shape[]) => booleanMesh(reconcileBrepInputs(shapes), 'intersect'),
   brep: (...shapes: Shape[]) => booleanBrep(shapes, 'intersect'),
   outputs: [...],             // named multi-product fields (§2.6)
   schema: { ... },            // param types for the UI panel (L3)
@@ -87,9 +86,9 @@ export const intersect = defineOp({
 })
 ```
 
-Note what is **absent**: no `keepHidden(...)` in either path. A boolean merges its operands, so it consumes them (§2.5) — declaring retention there would be the bug this example exists to prevent.
+Note what is **absent**: no `keepHidden(...)` in the implementation. A boolean merges its operands, so it consumes them (§2.5) — declaring retention there would be the bug this example exists to prevent.
 
-- **`mesh` / `brep`**: the two engine paths. `mesh` is the default; `brep` is optional. A brep-only op raises `E_MESH_UNSUPPORTED` on the mesh path.
+- **`brep`**: the only implementation slot. `defineOp` declares ops for the BREP chain (`cad`); a declaration without a `brep` function throws at construction. Mesh operations are not declared through `defineOp` — they live in the separate `cad_mesh` namespace (`@faicad/faijs-mesh`).
 - **`engines`** (not in the example above — `intersect` is neutral): required only for a *platform op*, i.e. an implementation that statically imports `occt-kernel/*` or `brepkit-kernel/*`. It names the engines the op was written for (`engines: ['occt']`). Every other op omits it and must stay on L1 (`getBrepApi()`). There is no second declaration axis inside op metadata: what a kernel can do is read from the engine itself (see pitfall 2 below), never listed in op metadata. The *library* level is a separate axis that records positioning rather than implementation (§2.11).
 - **`outputs`**: named multi-product fields (the only recognized multi-output contract name; array fields adopted element-by-element).
 - **`schema` / `slotMap`**: L3 metadata — parameter types for the UI panel, and the positional → object boxing table for brepjs-style calls.
@@ -136,7 +135,7 @@ export function solidOf(part: SheetMetalPart): Result<ValidSolid> {
 
 ### 2.8 Hard constraints
 
-1. **`contractVersion`**: match the runtime's (`assertContractVersion`); dual-ops are rejected without it.
+1. **`contractVersion`**: match the runtime's (`assertContractVersion`); a library exporting `defineOp` ops is rejected without it.
 2. **No engine internals**: no access to engine-internal mutable state (`currentStmt` / `script` / `outputCache` / `brepChain`), no DAG queries or mutation of published `Shape`s.
 3. **Handle ownership**: once a returned handle is adopted by the engine, do not `delete()` it afterward (return = transfer). A handle is a number allocated from `0`, so `0` is a valid handle — see the engine-boundary contract in `docs/api-contract.md` §8.6.
 4. **No kernel bootstrapping**: no `initOcctWasm()` / `setOcctWasmInitFn()` / `initBrepkitWasm()` calls and no `import 'occt-wasm'` — starting a kernel belongs to the Host (§3.1.1). A host-role package's own `test-setup.ts` is the sole exception.
@@ -217,7 +216,7 @@ export function buildThread(params: ThreadParams): Result<Solid> { … }
 
 Two consequences worth knowing before you declare:
 
-- The effective engine set is resolved at admission, which only exists on the **lifted** path, and a library-level `platform` is injected into bare functions only. So a declaration that cannot be honoured is refused at registration, never silently dropped: a bare function's `engines` or a non-empty `platform` while the library is admitted `autoLift: false`, and a non-empty `platform` when the library also exports a dual-op that carries no `engines` of its own. Declare `"faijs": { "autoLift": true }` in the library's `package.json` (or register with `autoLift: true`) so the declaration has somewhere to land.
+- The effective engine set is resolved at admission, which only exists on the **lifted** path, and a library-level `platform` is injected into bare functions only. So a declaration that cannot be honoured is refused at registration, never silently dropped: a bare function's `engines` or a non-empty `platform` while the library is admitted `autoLift: false`, and a non-empty `platform` when the library also exports a `defineOp` op that carries no `engines` of its own. Declare `"faijs": { "autoLift": true }` in the library's `package.json` (or register with `autoLift: true`) so the declaration has somewhere to land.
 - A declaration covers a whole function. Where the platform dependency forks on a parameter, declare the conservative value (the function is platform-bound) or split it into two functions — there is no per-call-site declaration.
 
 #### The Host's query surface
@@ -345,7 +344,7 @@ Lifting is decided once for the whole namespace, not per export: `autoLift ?? !h
 
 When a script calls an admitted function, the engine itself handles the boundary mechanics — the Host writes none of this:
 
-1. **Dispatch**: mesh / brep path chosen statically (chain state + engine identity), no runtime fallback.
+1. **Engine check**: the op's `engines` whitelist is checked statically against the current BREP engine before execution; no runtime fallback.
 2. **Pass-through**: faijs `Shape` arguments reach the library unchanged, as they are (no rewriting on the way in).
 3. **Call + unwrap**: the function runs; a `Result` `err` is unwrapped into a statement failure.
 4. **Adopt**: geometry products cross back as faijs `Shape`s (tessellation + BREP slot); plain data passes through (§2.3).
@@ -425,10 +424,10 @@ export const myOp = defineOp({
 Rules (D11, checked by `assertLibConforms` + the `check-platform-imports.mjs` CI guard):
 
 1. **`engines` lists real engine ids** — `'occt'` / `'brepkit'` / `'brep_mock'` (never a bare string).
-2. **`engines` is the whole op-level declaration** — at op level it is the only narrowing axis, with nothing to declare alongside it. An op names its engines, or it is neutral. Both empty is allowed only for mesh-only ops. The library level is a *separate* axis that records positioning rather than implementation (§2.11).
+2. **`engines` is the whole op-level declaration** — at op level it is the only narrowing axis, with nothing to declare alongside it. An op names its engines, or it is neutral. The library level is a *separate* axis that records positioning rather than implementation (§2.11).
 3. **Interception happens at execution** — under a non-listed engine the op fails before touching the kernel (`BrepUnsupportedError` → `ExecutionResult.failedAt`). The static guard only enforces the declaration, it does not substitute for it.
 4. **`brep_mock` is exempt** from the interception (test stand-in, D11-3) — declared `engines` are still honored for parity/switch tests.
-5. **Library dual-ops that import a platform module are bound by the same rule** — write `engines` in `defineOp`; interception occurs in `dispatchPath` at execution time. The library-level `platform` in `package.json` is validated at registration instead; engine *matching* is still not a registration-time concern.
+5. **Library `defineOp` ops that import a platform module are bound by the same rule** — write `engines` in `defineOp`; interception happens at execution time, before the implementation is called. The library-level `platform` in `package.json` is validated at registration instead; engine *matching* is still not a registration-time concern.
 
 A neutral op (implementation uses only `getBrepApi()` L1 methods) must *not* write `engines` — the L1 contract face is engine-agnostic by construction.
 

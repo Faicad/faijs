@@ -19,7 +19,7 @@ import { yieldWorkerRpc } from '../_support/worker-yield.js'
 describe('P26 test-fixture-lib §8.4 ⑤c — same binding, changed library version recomputes in full (B2)', () => {
   it('⑤c re-registering a changed library implementation recomputes all lib-bound statements', async () => {
     // T5: plan() deleted; verify recompute via update().
-    const r = await bootGearRuntime('auto')
+    const r = await bootGearRuntime()
     try {
       const r1 = await r.execute(SCRIPT)
       expect(r1.failedAt).toBeUndefined()

@@ -14,7 +14,7 @@
  *     primitives / transforms 抽样同规则。
  *  ③ 生成脚本面 op 在 `.fai.js` 中可执行：compatOp 包装的 brep-only op
  *     （`cad.torus` / `cad.fuse` / `cad.cut` / `cad.offset` / `cad.clone`）端到端
- *     跑通；mesh 强制模式按红线抛 E_MESH_UNSUPPORTED（不静默回退）。
+ *     跑通（2026-12-15 分面后 cad 只有 BREP 一条链，无 mesh 模式可切）。
  *
  *  ⚠️ 语言边界历史记录（true-JS-subset 方案 2026-09-04 已放开）：P23 当时
  *  `.fai.js` 解析器的调用实参白名单只有 Identifier（变量引用 → inputs）与
@@ -48,7 +48,7 @@ beforeAll(async () => {
   await registerOcctBrepEngine()
   // 一个活着的 brep 模式 runtime：既给直调的 cad 面函数提供内核上下文，
   // 又充当 `.fai.js` 执行环境（内核绑定是进程级单例，runtime 只注入库面）。
-  rt = createRuntime(createNodePorts(), 'brep')
+  rt = createRuntime(createNodePorts())
   const warm = await rt.execute('const g = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })')
   expect(warm.failedAt).toBeUndefined()
 }, 120000)
@@ -129,7 +129,7 @@ describe('② D11 双形态：位置形态与对象形态归一到同一实现',
     const res = await rt.execute('const g = cad.box(10, 20, 30, { pnt: [0, 0, 0] })')
     expect(res.failedAt).toBeUndefined()
     const scripted = res.outputs.get(asPartName('g')) as Shape
-    const direct = await cadFn('box')({ width: 10, depth: 20, height: 30, align: 'min' })
+    const direct = await cadFn('box')({ width: 10, depth: 20, height: 30, pnt: [0, 0, 0] })
     expect(bbox(scripted)).toEqual(bbox(direct))
   })
 
@@ -171,8 +171,8 @@ describe('③ 生成脚本面 op 在 .fai.js 中执行', () => {
     }
   })
 
-  it('auto 模式下同样跑通（brep 链在链上 → 静态分派 brep）', async () => {
-    const auto = createRuntime(createNodePorts(), 'auto')
+  it('createRuntime 默认即 BREP 链：cad.clone / cad.fuse 跑通', async () => {
+    const auto = createRuntime(createNodePorts())
     try {
       const res = await auto.execute(
         'const p0 = cad.box(15, 15, 15, { pnt: [-7.5, -7.5, -7.5] })\nconst p1 = cad.clone(p0)\nconst p2 = cad.fuse(p0, p1)',
@@ -181,19 +181,6 @@ describe('③ 生成脚本面 op 在 .fai.js 中执行', () => {
       expect(res.outputs.get(asPartName('p2'))).toBeDefined()
     } finally {
       auto.dispose()
-    }
-  })
-
-  it('mesh 强制模式下按红线抛 E_MESH_UNSUPPORTED（不静默回退）', async () => {
-    const meshRt = createRuntime(createNodePorts(), 'mesh')
-    try {
-      const res = await meshRt.execute('const p0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\nconst p1 = cad.torus({ majorRadius: 8, minorRadius: 2 })')
-      expect(res.failedAt).toBeDefined()
-      // ExecutionResult 没有 errors 字段（P23 提交时的笔误）：引擎把模式不支持
-      // 归并为 failedAt（index/callee/message），错误码在 message 里。
-      expect(res.failedAt!.message).toContain('E_MESH_UNSUPPORTED')
-    } finally {
-      meshRt.dispose()
     }
   })
 

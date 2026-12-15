@@ -107,10 +107,8 @@ function linearPatternBrep(input: Shape, direction: Vec3, count: number, spacing
  * @async true
  * @qual ok
  * @name linearPattern
- * @note BREP 输入走质心聚类回投，结果面按份数 k 回投影到输入面角色，产出
- *       `replica[k]/<inner>` 面命名；**网格实体**输入走网格后端，
- *       阵列后融合为一个新的网格零件，近似拓扑没有 role 层故不产 replica 命名。
- *       裸网格输入仍抛 `E_MESH_UNSUPPORTED`。
+ * @note 输入走质心聚类回投，结果面按份数 k 回投影到输入面角色，产出
+ *       `replica[k]/<inner>` 面命名。只收 BREP 实体；非 BREP 输入被拒绝。
  * @returns Shape 所有副本 fused 后的几何。
  * @param input - 目标几何。type:Shape required:true
  * @param direction - 阵列方向。type:[x,y,z] required:true

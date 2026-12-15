@@ -43,7 +43,7 @@ describe('edgeRef recovers an unnamed adjacent face via lineage walk', () => {
   let runtime: CadRuntime
 
   beforeEach(() => {
-    runtime = createEditorRuntime(createNodePorts(), 'brep')
+    runtime = createEditorRuntime(createNodePorts())
   })
 
   afterEach(() => {

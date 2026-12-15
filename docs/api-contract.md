@@ -46,12 +46,12 @@ Dependencies are one-directional and acyclic: `faijs-gears / faijs-fasteners / s
 │   chamfer fillet boolean split compound copy geom reconcile  │
 ├──────────────────────────────────────────────────────────────┤
 │ L1' engine core  packages/core/src/{mesh,brep,topology}/     │
-│   mesh path + CSG | brep/engine (two-slot registry) | topo   │
+│   brep/engine registry | topology | 2D geometry | measures  │
 ├──────────────────────────────────────────────────────────────┤
 │ L2  orchestration  packages/core/src/cad-runtime/            │
 │   CadRuntime (execute/append/update/check — text in, result out)│
 │   ModuleExecutor (module load + incremental + persistent ctx)│
-│   backend-dispatch (dispatchPath)   terminal-dag             │
+│   direct-executor (op engine check)   terminal-dag          │
 │   module-resolver (on-demand library resolution)             │
 ├──────────────────────────────────────────────────────────────┤
 │ L3  Host  node-host (fs/CLI)   browser-host (worker/fetch)   │
@@ -362,18 +362,15 @@ const vol = kernel.getVolume(solid)
 
 ## 7. Execution Contract (`CadRuntime`)
 
-### 7.1 Factory and execution modes
+### 7.1 Factory
 
 ```ts ignore-check
-createRuntime(ports: HostPorts, mode?: ExecutionMode, libs?: Record<string, LibNamespace>): CadRuntime
-export type ExecutionMode = 'auto' | 'brep' | 'mesh'
+createRuntime(ports: HostPorts, libs?: Record<string, LibNamespace>, options?: CadRuntimeOptions): CadRuntime
 ```
 
-- `auto` (default): prefer BREP; a mesh-only op, a broken input chain, or an op that does not name the current engine falls back to mesh statically.
-- `brep`: force BREP; anything unsupported raises (`BrepUnsupportedError` → `failedAt`) and **never switches automatically**.
-- `mesh`: every op takes the mesh path.
+Execution is **BREP-only**: there is no execution mode and no second implementation slot. Every `cad` op runs on the single BREP chain; an op that cannot run on the current engine raises (`BrepUnsupportedError` → `failedAt`) and nothing switches paths automatically. Mesh modelling is a separate face — the `cad_mesh` namespace (`@faicad/faijs-mesh`, §8.1); `options` carries execution backend / security settings, not a mode.
 
-**`cad` is built-in**: `createRuntime` itself assembles and injects the `cad` namespace via `registerLib('cad', createApiNamespace(), { default: true })` — the host does **not** register `cad`. The `cad` binding name is reserved (`E_CAD_RESERVED`); hosts cannot register or override it. Third-party libraries are always registered through `runtime.registerLib(binding, ns)` or passed via the `libs` argument to `createRuntime`.
+**`cad` is built-in**: `createRuntime` itself assembles and injects the `cad` namespace via `registerLib('cad', createApiNamespace(), { default: true })` — the host does **not** register `cad`. The `cad` binding name (and `cad_mesh`) is reserved (`E_CAD_RESERVED`); hosts cannot register or override it. Third-party libraries are always registered through `runtime.registerLib(binding, ns)` or passed via the `libs` argument to `createRuntime`.
 
 ### 7.2 `CadRuntime` API
 
@@ -458,12 +455,12 @@ configureBackends(backends: Backends): void   // called once at host startup
 getBackends(): Backends                       // throws when unconfigured; no silent default
 export interface Backends {
   readonly contractVersion: number
-  readonly config: { mode; brepEngineId?; partTransform? }
+  readonly config: { brepEngineId?; hostEnv?; scriptExportPolicy? }
   readonly kernel: { readonly brep: unknown | null; readonly csg?; readonly sdf? }
   readonly fonts; texture; assets; events
   readonly cad?: LibNamespace
 }
-export const CONTRACT_VERSION = 1
+export const CONTRACT_VERSION = 3
 ```
 
 **Surface B — Shape constructors (zero bookkeeping in libraries)**
@@ -519,7 +516,7 @@ A library namespace registered with `runtime.registerLib(binding, ns, { compat: 
 
 ### 7.9 BREP engine switchability and the `engines` declaration
 
-The BREP engine is **switchable at assembly time** (not at runtime): the host registers exactly one default engine via `registerBrepEngine` (§8.2), and the registry is read-only afterwards. Every engine exposes `BrepEngineApi` primitives and nothing else; **static determination, no runtime fallback** — whether an op can run on the current engine is decided before execution from the op's `engines` declaration against the current engine identity, never by try-catch probing.
+The BREP engine is **switchable at assembly time** (not at runtime): the host registers exactly one default engine via `registerBrepEngine` (§8.2), and the registry is read-only afterwards. The `cad` face has only the BREP chain — there is no mesh fallback. Every engine exposes `BrepEngineApi` primitives and nothing else; **static determination, no runtime fallback** — whether an op can run on the current engine is decided before execution from the op's `engines` declaration against the current engine identity, never by try-catch probing.
 
 **`engines` is the only narrowing axis.** An op whose implementation statically imports `occt-kernel/*` or `brepkit-kernel/*` is a platform op and must name the engines it was written for; a neutral op (no `engines`) is written against L1 only and is available on every engine. The rules are in §7.11.
 
@@ -546,9 +543,9 @@ The engine surface is split into three layers (narrowing plan §1, D11):
 
 **What is a platform op?** An op whose implementation statically imports `occt-kernel/*` or `brepkit-kernel/*` — the import is the sole judge. Platform ops must declare `engines: ['occt']` (and/or `'brepkit'`) in `defineOp` (D11). Rules:
 
-1. **`engines` is checked first** — the engine-identity check runs before mode, chain and everything else in `dispatchPath` (D11-2); an engine the op is not built for is the first fact that matters.
+1. **`engines` is checked first** — the engine-identity check runs before the implementation is called (D11-2); an engine the op is not built for is the first fact that matters.
 2. **`engines` is the only narrowing axis** — no second declaration may narrow executability. An op is either a platform op (names its engines) or neutral (no `engines`, L1 only). Whether a kernel can actually perform the work is settled in code (the adapters, and `native-history.ts` for the `*WithHistory` question), never by a declared list the dispatch layer intersects at runtime.
-3. **Interception before execution** — under a non-listed engine: brep mode throws `BrepUnsupportedError`; auto mode statically degrades to mesh (`MeshUnsupportedError` when no mesh implementation exists). `mode='mesh'` is exempt (D11-6): a host forcing mesh never errors on platform identity.
+3. **Interception before execution** — under a non-listed engine the op throws `BrepUnsupportedError` before its implementation runs; there is no mode in which the check is skipped.
 4. **`brep_mock` is exempt** (D11-3): mock is a test stand-in, deliberately allowed through the engine-identity check so the orchestration path (naming, `Result` boundary, multi-output) stays testable; real-engine identity checks are covered by parity / engine-switch tests.
 5. The script face may expose platform ops under the same declaration — unsupported engines fail at the statement boundary (`ExecutionResult.failedAt`, Q11).
 
@@ -563,46 +560,40 @@ The engine surface is split into three layers (narrowing plan §1, D11):
 | `runtime.describeLib('cad')` | per-op `engines` as declared in `defineOp` |
 | `runtime.libsUnder(engineId)` | callable vs. statically-rejected split over the whole registered surface — built-in `cad` included — each rejection carrying its reason |
 
-Both read the same `engines` declaration `dispatchPath` enforces, so the answer cannot disagree with what execution does. There is deliberately no separate capability matrix to maintain; per-op, the generated manual marks platform-bound ops with a platform-limitation note.
+Both read the same `engines` declaration the execution-time engine check enforces, so the answer cannot disagree with what execution does. There is deliberately no separate capability matrix to maintain; per-op, the generated manual marks platform-bound ops with a platform-limitation note.
 
 
 ---
 
-## 8. Geometry Contract (BREP / Mesh dual path)
+## 8. Geometry Contract (BREP chain, single path)
 
-### 8.1 `dispatchPath` (static determination, no runtime fallback)
+The `cad` face has one execution chain — BREP (OCCT / brepkit). Every `cad` op declares exactly one implementation, its `brep` slot (`defineOp({ brep })`, §10.3); there is no second slot, no execution mode, and no runtime fallback (R-7). Mesh modelling is a separate namespace (`cad_mesh`, `@faicad/faijs-mesh`) with its own ops that never reach `defineOp`; the two faces meet only at `cad.fromMesh` and `cad_mesh.fromBrep`.
 
-Located in `packages/core/src/cad-runtime/backend-dispatch.ts` (**not on the SDK public surface** — library authors declare implementation sets via `defineOp`, see §10.3):
+### 8.1 Implementation slot and engine check (static determination, no runtime fallback)
 
-```ts ignore-check
-dispatchPath(inputs: Shape[], impls: { mesh?: UnknownFn; brep?: UnknownFn }, engines?: readonly BrepEngineId[]): 'brep' | 'mesh'
-```
+Op implementations are declared through `defineOp` (§10.3); the returned op carries the `brep` implementation plus optional `engines`. When an op is invoked:
 
-Decision order (D11-2: engine identity precedes mode and chain):
+1. **Input gates** — geometry inputs are collected (`args.filter(isShape)`); `needsSolid` / `paramDims` gates run before anything else (§10.3).
+2. **`engines` identity check (D11-2)** — when the op declares `engines` and the active BREP engine is not `brep_mock` (D11-3 exempt) and not listed in `engines` → **throw `BrepUnsupportedError`** before the implementation is called. Neutral ops (no `engines`) skip this step.
+3. **The `brep` implementation runs** on the single BREP chain and returns the geometry product; the `defineOp` boundary unwraps a `Result` and adopts the product (`fromBrep`) into the statement's BREP domain (§7.7).
 
-1. `mode='mesh'` → no `impls.mesh` → **throw `MeshUnsupportedError`** (`E_MESH_UNSUPPORTED`); else mesh (D11-6 — a host forcing mesh never errors on platform identity).
-2. **`engines` identity check (D11-2)** — current engine is not `brep_mock` (D11-3 exempt) and not listed in the op's `engines` → brep mode **throws `BrepUnsupportedError`**; auto mode degrades to mesh (`MeshUnsupportedError` when no mesh implementation exists). Neutral ops (no `engines`) skip this step.
-3. `mode='brep'` → no `impls.brep` or inputs off-chain → **throw `BrepUnsupportedError`**.
-4. `mode='auto'` → `impls.brep` present and all inputs on the chain → brep; else mesh (static degradation), or `MeshUnsupportedError` when there is no mesh implementation to degrade to.
+`BrepUnsupportedError` and `Result` errors are both captured by the engine as `ExecutionResult.failedAt`. There is no path that degrades to mesh: an exception on the BREP path is a bug or a missing capability and surfaces as a failure.
 
+### 8.2 Engine registry
 
-Creation ops (empty inputs) satisfy `[].every(hasBrep) === true`, so they take the brep path. Both unsupported errors are captured by the engine as `ExecutionResult.failedAt`.
-
-### 8.2 Two-slot engine registry
-
-The mesh engine and the BREP engine are **two orthogonal slots**, not alternatives: mesh is mandatory for every chain (`Shape` is the required payload plus display tessellation), while BREP is an optional precision layer that can break away at any time. Switching one does not affect the other.
+The engine registry (`brep/engine/registry.ts`) keeps two slots, each read-only after assembly (`freezeEngineRegistries()`):
 
 ```ts ignore-check
 registerBrepEngine(id: string, provider: BrepEngineProvider): void  // first registrant becomes default
 registerMeshEngine(id: string, engine: MeshEngine): void
-getBrepEngine(id?): Promise<BrepEngine>     // async provider, result cached
-getMeshEngine(id?): MeshEngine
-freezeEngineRegistries(): void              // freeze after assembly; further registration throws
+getActiveBrepEngine(): Promise<BrepEngine>   // async provider, result cached
+getActiveMeshEngine(): MeshEngine
+freezeEngineRegistries(): void               // freeze after assembly; further registration throws
 export interface BrepEngine { readonly id: string; readonly primitives: BrepEngineApi }
 export type BrepEngineProvider = () => Promise<BrepEngine>
 ```
 
-**Registration happens only during host startup assembly; the registry is read-only at runtime** and offers no unregister / setDefault / runtime switching. OCCT is installed as the default BREP engine by the adapter's idempotent `ensureOcctDefaultEngine()`.
+The **BREP slot** serves the `cad` face. The **mesh slot** serves the mesh face (`cad_mesh`); it is never consulted by `cad` op execution and is not an execution mode. **Registration happens only during host startup assembly; the registry is read-only at runtime** and offers no unregister / setDefault / runtime switching. OCCT is installed as the default BREP engine by the adapter's idempotent `ensureOcctDefaultEngine()`.
 
 **An engine is its primitives.** There is no declaration to attach: the adapter's implementation is the whole statement of what that engine can do, and `BrepEngine` carries only `id` + `primitives`. The single engine-facts query an op body may need — "does this engine natively implement `XWithHistory`?" — lives in `brep/engine/native-history.ts` (`hasNativeHistory(kind)`, §7.9) and answers from the engine id, so it can never disagree with the registry. What a given engine lacks shows up as the absence of a real implementation behind an L1 method, not as a missing entry in a list.
 
@@ -610,8 +601,8 @@ export type BrepEngineProvider = () => Promise<BrepEngine>
 
 ```ts ignore-check
 export interface BrepChainState {
-  solidCache: Map<PartName, BrepHandle>       // present = still BREP; absent = downgraded
-  kernel: BrepEngineApi | null                // null in mesh mode
+  solidCache: Map<PartName, BrepHandle>       // present = on the BREP chain
+  kernel: BrepEngineApi | null                // active BREP engine (nullable for historical reasons)
   partTransform?: { position: Vec3; scale?: Vec3 }
   faceEvolutionCache?: Map<PartName, Map<number, number[]>>
   meshShapeCache?: Map<PartName, WasmMesh>    // tessellation cache (topology mesh = display mesh)
@@ -622,19 +613,13 @@ export interface BrepChainState {
 
 ### 8.4 Shape and identity slots
 
-`Shape` is the **mandatory payload** (mesh); BREP is an **optional layer** on top of the identity slot. The identity tables (`created` WeakSet / `slots` WeakMap / `shapeToName`) hang off the global anchor `runtime-state` on `globalThis` — this lets "two copies of faijs code" (one in the host bundle, one bundled into a third-party library) share one state and avoids Shape identity islands.
+`Shape` is the **mandatory payload** (display mesh + BREP handle for every `cad` product). The identity tables (`created` WeakSet / `slots` WeakMap / `shapeToName`) hang off the global anchor `runtime-state` on `globalThis` — this lets "two copies of faijs code" (one in the host bundle, one bundled into a third-party library) share one state and avoids Shape identity islands.
 
 `isShape` recognizes only constructor products (WeakSet registration) and is the sole basis for terminal detection. `isCompoundLike` is a structural test (`kind === 'compound' && Array.isArray(children)`); the engine uses it for internal terminal/consumption decisions, and it also works for unregistered compounds returned by third-party libraries.
 
-### 8.5 Chain break materialization
+### 8.5 Off-chain products
 
-**A chain break** is when a product uses `solid()` instead of `fromBrep()` → it has no BREP handle → that part keeps only its mesh layer from then on, **permanently and non-recoverably**. The moment of the break is when `dispatchPath` returns `'mesh'`.
-
-Three triggers: T1 a mesh-only op (such as knurl/sdf); T2 mixed inputs (`inputs.every(hasBrep)` is false); T3 explicit `mode='mesh'`.
-
-**Materialization entry point** `reconcileBrepInputs(inputs)` (`packages/core/src/api/reconcile.ts`): BREP-side inputs are tessellated and reduced (weld vertices → remove degenerate faces → unify orientation → assert 2-manifold), while mesh-side inputs pass through unchanged.
-
-The `part-brep-lost` event is emitted **uniformly by the engine** (libraries do not emit it): the criterion is that the statement has geometry inputs, all inputs are on the chain, but the output is not.
+A `cad` op produces a BREP-bearing `Shape` via `fromBrep`; a product constructed with `solid()` instead carries no BREP handle and is **off-chain**. There is no downgrade path: a downstream `cad` op that requires a solid input rejects an off-chain input (`E_OP_NEEDS_SOLID` / type mismatch) rather than switching to a mesh implementation. The `part-brep-lost` event is emitted **by the engine** when a statement with geometry inputs produces an output that is not on the chain.
 
 ### 8.6 BREP handle semantics
 
@@ -736,7 +721,7 @@ Consumption is not hard-coded per op category; it is **declaration-driven**: con
 
 ### 10.3 Uniform library function shape (`defineOp`)
 
-Library functions declare implementations with `defineOp` (`@faicad/faijs/sdk`); do not hand-write `dispatchPath` (not on the SDK public surface, §8.1):
+Library functions declare implementations with `defineOp` (`@faicad/faijs/sdk`); `defineOp` is the only op-declaration path — there is no hand-written dispatch (§8.1):
 
 ```ts
 import { defineOp } from '@faicad/faijs/sdk'

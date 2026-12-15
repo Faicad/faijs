@@ -262,9 +262,10 @@ async function resolveSolver(): Promise<SketchSolver> {
  *   canonical 几何 + 形状自带约束，再与调用方给的 `constraints` 合并求解；
  * - `geoms`：直接给展开后的 canonical 几何（存量语句形态）。
  *
- * Permanently brep-only: the mesh path reports
- * `E_MESH_UNSUPPORTED`. Sketch APIs never get a mesh path — industry
- * precedent (CadQuery, FreeCAD) solves sketches onto exact BREP edges.
+ * BREP-only (the `cad` face has only the BREP chain); mesh modelling lives
+ * in the separate `cad_mesh` namespace. Sketch APIs are never part of the
+ * mesh face — industry precedent (CadQuery, FreeCAD) solves sketches onto
+ * exact BREP edges.
  *
   * 推荐写法：草图链整链一条语句——`cad.beginSketch('XY').rect(60, 40)
   * .circle(5, { hole: true }).extrude(10)` 是默认建模惯用法（执行原样放行；语句位链

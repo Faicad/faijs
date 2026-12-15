@@ -448,25 +448,6 @@ function extrudeBidirectionalUpTo(
 }
 
 /**
- * `cad.extrude` 的**网格链**实现（方案 2026-10-01 §4 Phase 3-2）。
- *
- * 输入是一张**网格链面**（`cad.sketchOnFace` 在近似拓扑面上铺出来的那种），
- * 输出是一个**新的网格零件**——与输入网格实体同链。
- *
- * 只支持"面 + 方向 + 距离"这一支：`upTo` 需要精度链上的求交/裁切（`extrudeUpToSolid`
- * 走 BREP 内核），近似链没有对应能力，故如实拒绝而不是静默退化成普通拉伸——
- * "拉伸到那张面"和"拉伸这么长"是两件不同的事，悄悄替换会让用户拿到一个错的实体。
- *
- * 方向语义与 BREP 侧**完全一致**（同一份 `normalizeExtrudeOptions`）：位置形态
- * `cad.extrude(face, [x,y,z])` 沿该向量；缺省（数字 / `{length}`）取**面法向**
- * （UV 中点 `surfaceNormal`），两条链同一条口径，不分叉。
- *
- * @param input - the mesh-chain face to extrude.
- * @param params - the same positional/object forms the BREP branch accepts.
- * @returns the new mesh solid (a new mesh part).
- * @throws {MeshUnsupportedError} on the mesh path when `upTo` is requested.
- */
-/**
  * 沿 normal 拉伸几何（面 → 棱柱）。
  *
  * up-to 模式（`upTo`）与长度模式（`length`）二选一；长度模式委托生成投影

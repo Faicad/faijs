@@ -21,7 +21,7 @@ import { yieldWorkerRpc } from '../_support/worker-yield.js'
 
 describe('P26 test-fixture-lib §8.4 ⑤ — incremental recompute (key stability, param change)', () => {
   it('⑤a re-registering the same library keeps the statementKey (no spurious recompute)', async () => {
-    const r = await bootGearRuntime('auto')
+    const r = await bootGearRuntime()
     try {
       await r.execute(SCRIPT)
       const u1Key0 = r.getStatementCacheEntry(asPartName('u1'))?.statementKey
@@ -37,7 +37,7 @@ describe('P26 test-fixture-lib §8.4 ⑤ — incremental recompute (key stabilit
 
   it('⑤b external-param change: full re-run via update; geometry changes', async () => {
     // T5: plan() deleted; use update() to verify recompute happens.
-    const r = await bootGearRuntime('auto')
+    const r = await bootGearRuntime()
     try {
       const r1 = await r.execute(SCRIPT)
       expect(r1.failedAt).toBeUndefined()

@@ -46,12 +46,12 @@ faijs 是 **npm workspaces monorepo**。根包 `@faicad/faijs-monorepo` 是私�
 │   chamfer fillet boolean split compound copy geom reconcile  │
 ├──────────────────────────────────────────────────────────────┤
 │ L1' engine core  packages/core/src/{mesh,brep,topology}/     │
-│   mesh path + CSG | brep/engine (two-slot registry) | topo   │
+│   brep/engine registry | topology | 2D geometry | measures  │
 ├──────────────────────────────────────────────────────────────┤
 │ L2  orchestration  packages/core/src/cad-runtime/            │
 │   CadRuntime (execute/append/update/check — text in, result out)│
 │   ModuleExecutor (module load + incremental + persistent ctx)│
-│   backend-dispatch (dispatchPath)   terminal-dag             │
+│   direct-executor (op engine check)   terminal-dag          │
 │   module-resolver (on-demand library resolution)             │
 ├──────────────────────────────────────────────────────────────┤
 │ L3  Host  node-host (fs/CLI)   browser-host (worker/fetch)   │
@@ -362,16 +362,13 @@ const vol = kernel.getVolume(solid)
 
 ## 7. 执行契约（`CadRuntime`）
 
-### 7.1 工厂与执行模式
+### 7.1 工厂
 
 ```ts ignore-check
-createRuntime(ports: HostPorts, mode?: ExecutionMode, libs?: Record<string, LibNamespace>): CadRuntime
-export type ExecutionMode = 'auto' | 'brep' | 'mesh'
+createRuntime(ports: HostPorts, libs?: Record<string, LibNamespace>, options?: CadRuntimeOptions): CadRuntime
 ```
 
-- `auto`（默认）：优先 BREP；mesh-only op、输入断链、或 op 未点名当前引擎 → 静态走 mesh。
-- `brep`：强制 BREP，不支持即报错（`BrepUnsupportedError` → `failedAt`），**不自动切换**。
-- `mesh`：全部走 mesh 路径。
+执行面**只有 BREP 一条链**：没有执行模式，也没有第二个实现槽。所有 `cad` op 都跑在唯一的 BREP 链上；op 在当前引擎上跑不了就报错（`BrepUnsupportedError` → `failedAt`），不会自动切换路径。网格建模是独立的另一面——`cad_mesh` 命名空间（`@faicad/faijs-mesh`，§8.1）；`options` 装的是执行后端 / 安全策略等配置，不是模式。
 
 **cad 默认命名空间内置引擎**：`createRuntime`（core 入口）自注册 `cad` 为默认命名空间（`registerLib('cad', createApiNamespace(), { default: true })`）。这与 K5 不冲突——cad 经 `defineOp` 注册为均匀库数据，与第三方库走完全相同的 `registerLib` 路径，引擎并未对其特判。第三方库一律经 `runtime.registerLib(binding, ns)` 注册，库作者无需依赖任何门面包。
 
@@ -459,12 +456,12 @@ configureBackends(backends: Backends): void   // called once at host startup
 getBackends(): Backends                       // throws when unconfigured; no silent default
 export interface Backends {
   readonly contractVersion: number
-  readonly config: { mode; brepEngineId?; partTransform? }
+  readonly config: { brepEngineId?; hostEnv?; scriptExportPolicy? }
   readonly kernel: { readonly brep: unknown | null; readonly csg?; readonly sdf? }
   readonly fonts; texture; assets; events
   readonly cad?: LibNamespace
 }
-export const CONTRACT_VERSION = 1
+export const CONTRACT_VERSION = 3
 ```
 
 **面 B —— Shape 构造器（库零记账）**
@@ -547,9 +544,9 @@ compat op（原 brepjs 投影的第一方 `brep-operations` 重实现）经共�
 
 **什么是平台 op？** 实现**静态 import 了** `occt-kernel/*` 或 `brepkit-kernel/*` 的 op——import 是唯一判据。平台 op 必须在 `defineOp` 里声明 `engines: ['occt']`（和/或 `'brepkit'`）（D11）。规则：
 
-1. **`engines` 最先判定**——引擎身份判定在 `dispatchPath` 中最先执行，先于 mode、链状态与其它一切（D11-2）；对一个没打算跑的引擎谈其余都是空话。
+1. **`engines` 最先判定**——引擎身份判定在调用实现之前执行（D11-2）；对一个没打算跑的引擎谈其余都是空话。
 2. **`engines` 是唯一收窄轴**——不允许第二条声明再收窄可执行性。op 要么是平台 op（点名自己的引擎），要么是中立 op（无 `engines`，只用 L1）。内核实际能不能做这件事由代码定（适配器，以及 `*WithHistory` 这个问题由 `native-history.ts` 回答），绝不由分派层在运行时求交某张声明表。
-3. **执行前拦截**——非目标引擎下：brep 模式抛 `BrepUnsupportedError`；auto 模式静态降级 mesh（无 mesh 实现 → `MeshUnsupportedError`）。`mode='mesh'` 豁免（D11-6）：宿主强制 mesh 时不会因平台身份报错。
+3. **执行前拦截**——非目标引擎下，op 在实现被调用之前抛 `BrepUnsupportedError`，没有任何模式会跳过这项检查。
 4. **`brep_mock` 豁免**（D11-3）：mock 是测试替身，故意放行引擎身份判定，好让编排链路（naming、`Result` 边界、多输出）可测；真实引擎的身份校验由 parity / engine-switch 测试覆盖。
 5. 脚本面可以同样声明地暴露平台 op——不支持的引擎在语句边界失败（`ExecutionResult.failedAt`，Q11）。
 
@@ -564,46 +561,40 @@ compat op（原 brepjs 投影的第一方 `brep-operations` 重实现）经共�
 | `runtime.describeLib('cad')` | 逐 op 的 `engines`（即 `defineOp` 里的声明） |
 | `runtime.libsUnder(engineId)` | 整个已注册面（含内置 `cad`）的「可调用 / 静态拒绝」两分，每条拒绝都带原因 |
 
-两者读的都是 `dispatchPath` 实际强制的那份 `engines` 声明，所以查询结果不可能与实际执行不一致。这里刻意不维护第二张能力矩阵；逐 op 层面，生成的手册会给平台限定 op 打上平台限定标记。
+两者读的都是执行期引擎校验实际强制的那份 `engines` 声明，所以查询结果不可能与实际执行不一致。这里刻意不维护第二张能力矩阵；逐 op 层面，生成的手册会给平台限定 op 打上平台限定标记。
 
 
 ---
 
-## 8. 几何契约（BREP／Mesh 双链路）
+## 8. 几何契约（BREP 单链）
 
-### 8.1 `dispatchPath`（静态判定，禁止运行时回退）
+`cad` 面只有一条执行链——BREP（OCCT / brepkit）。每个 `cad` op 只声明一个实现，即它的 `brep` 槽（`defineOp({ brep })`，§10.3）；没有第二个槽、没有执行模式、没有运行时回退（R-7）。网格建模是独立的命名空间（`cad_mesh`，`@faicad/faijs-mesh`），有自己的 op，从不经 `defineOp` 声明；两面之间只在 `cad.fromMesh` 与 `cad_mesh.fromBrep` 处交汇。
 
-位于 `packages/core/src/cad-runtime/backend-dispatch.ts`（**不在 SDK 公开面**——库作者经 `defineOp` 声明实现集，见 §10.3）：
+### 8.1 实现槽与引擎校验（静态判定，禁止运行时回退）
 
-```ts ignore-check
-dispatchPath(inputs: Shape[], impls: { mesh?: UnknownFn; brep?: UnknownFn }, engines?: readonly BrepEngineId[]): 'brep' | 'mesh'
-```
+op 实现经 `defineOp` 声明（§10.3）；返回的 op 带 `brep` 实现与可选的 `engines`。op 被调用时：
 
-判定顺序（D11-2：引擎身份先于 mode 与链判定）：
+1. **输入门禁**——自动收集几何输入（`args.filter(isShape)`）；`needsSolid` / `paramDims` 门禁最先执行（§10.3）。
+2. **`engines` 身份判定（D11-2）**——op 声明了 `engines`，而当前 BREP 引擎不是 `brep_mock`（D11-3 豁免）也不在 `engines` 列表里 → 在调用实现之前**抛 `BrepUnsupportedError`**。中立 op（无 `engines`）跳过此步。
+3. **执行 `brep` 实现**——在唯一的 BREP 链上运行并返回几何产物；`defineOp` 边界解包 `Result`、把产物（`fromBrep`）收进该语句的 BREP 域（§7.7）。
 
-1. `mode='mesh'` → 无 `impls.mesh` → **抛 `MeshUnsupportedError`**（`E_MESH_UNSUPPORTED`）；否则 mesh（D11-6——宿主强制 mesh 时不会因平台身份报错）。
-2. **`engines` 身份判定（D11-2）**——当前引擎非 `brep_mock`（D11-3 豁免）且不在 op 的 `engines` 列表 → brep 模式**抛 `BrepUnsupportedError`**；auto 模式降级 mesh（无 mesh 实现 → `MeshUnsupportedError`）。中立 op（无 `engines`）跳过此步。
-3. `mode='brep'` → 无 `impls.brep`、输入不全在链（`hasBrep`）→ **抛 `BrepUnsupportedError`**。
-4. `mode='auto'` → 有 `impls.brep` 且全部输入在链 → brep；否则 mesh（静态降级）；无 mesh 实现可降 → `MeshUnsupportedError`。
+`BrepUnsupportedError` 与 `Result` 错误都被引擎捕获为 `ExecutionResult.failedAt`。不存在降级到 mesh 的路径：BREP 链上抛异常就是缺陷或能力缺口，必须作为失败暴露。
 
+### 8.2 引擎注册表
 
-空输入的创建类 op 满足 `[].every(hasBrep) === true`，因此走 brep。两种不支持错误（`BrepUnsupportedError`／`MeshUnsupportedError`）都被引擎捕获为 `ExecutionResult.failedAt`，不冒泡、不静默。
-
-### 8.2 双引擎槽位注册表
-
-mesh 引擎与 BREP 引擎是**两个正交槽位**，不是互相替代：mesh 是每条链的必经之路（`Shape` 是必有载荷 + 显示三角化），BREP 是可选的精度增强层，可随时断链。切换其中一个不影响另一个。
+引擎注册表（`brep/engine/registry.ts`）保留两个槽位，装配后都由 `freezeEngineRegistries()` 冻结为只读：
 
 ```ts ignore-check
 registerBrepEngine(id: string, provider: BrepEngineProvider): void  // first registrant becomes default
 registerMeshEngine(id: string, engine: MeshEngine): void
-getBrepEngine(id?): Promise<BrepEngine>     // async provider, result cached
-getMeshEngine(id?): MeshEngine
-freezeEngineRegistries(): void              // freeze after assembly; further registration throws
+getActiveBrepEngine(): Promise<BrepEngine>   // async provider, result cached
+getActiveMeshEngine(): MeshEngine
+freezeEngineRegistries(): void               // freeze after assembly; further registration throws
 export interface BrepEngine { readonly id: string; readonly primitives: BrepEngineApi }
 export type BrepEngineProvider = () => Promise<BrepEngine>
 ```
 
-**注册只发生在宿主启动装配期，注册表运行期只读**；不提供 unregister／setDefault／运行时切换。OCCT 作为默认 BREP 引擎由适配器 `ensureOcctDefaultEngine()` 幂等装配。
+**BREP 槽**服务 `cad` 面；**mesh 槽**服务网格面（`cad_mesh`），`cad` 的 op 执行从不读取它，它也不是执行模式。**注册只发生在宿主启动装配期，注册表运行期只读**；不提供 unregister／setDefault／运行时切换。OCCT 作为默认 BREP 引擎由适配器 `ensureOcctDefaultEngine()` 幂等装配。
 
 **引擎就是它的原语。** 没有可挂的声明：适配器的实现就是该引擎能力的全部陈述，`BrepEngine` 只带 `id` + `primitives`。op 实现体唯一可能要问的引擎事实——「这个引擎原生实现 `XWithHistory` 吗」——在 `brep/engine/native-history.ts`（`hasNativeHistory(kind)`，§7.9），依据引擎 id 回答，故永不可能与注册表不一致。某引擎缺什么，表现为 L1 方法背后没有真实现，而不是名单里少一项。
 
@@ -611,8 +602,8 @@ export type BrepEngineProvider = () => Promise<BrepEngine>
 
 ```ts ignore-check
 export interface BrepChainState {
-  solidCache: Map<PartName, BrepHandle>       // present = still BREP; absent = downgraded
-  kernel: BrepEngineApi | null                // null in mesh mode
+  solidCache: Map<PartName, BrepHandle>       // present = on the BREP chain
+  kernel: BrepEngineApi | null                // active BREP engine (nullable for historical reasons)
   partTransform?: { position: Vec3; scale?: Vec3 }
   faceEvolutionCache?: Map<PartName, Map<number, number[]>>
   meshShapeCache?: Map<PartName, WasmMesh>    // tessellation cache (topology mesh = display mesh)
@@ -623,19 +614,13 @@ export interface BrepChainState {
 
 ### 8.4 Shape 与身份槽
 
-`Shape` 是**必有载荷**（mesh），BREP 是身份槽上的**可选叠加层**。身份表（`created` WeakSet / `slots` WeakMap / `shapeToName`）挂在 `globalThis` 上的全局锚点 `runtime-state`——这让"两份 faijs 代码"（宿主 bundle 一份、第三方库打进一份）共享同一份状态，避免 Shape 身份孤岛。
+`Shape` 是**必有载荷**（显示三角化 + 每个 `cad` 产物的 BREP 句柄）。身份表（`created` WeakSet / `slots` WeakMap / `shapeToName`）挂在 `globalThis` 上的全局锚点 `runtime-state`——这让"两份 faijs 代码"（宿主 bundle 一份、第三方库打进一份）共享同一份状态，避免 Shape 身份孤岛。
 
 `isShape` 只认构造器产物（WeakSet 登记），是终端判定的唯一依据。`isCompoundLike` 是结构判定（`kind === 'compound' && Array.isArray(children)`），引擎内部的终端／消费判定用它，对第三方返回的未注册 compound 同样生效。
 
-### 8.5 断链物化
+### 8.5 链外产物
 
-**断链（chain break）** = 产物用 `solid()` 而非 `fromBrep()` → 无 BREP 句柄 → 该 part 从此只剩 mesh 层，**永久不可自动恢复**。断链时刻 = `dispatchPath` 返回 `'mesh'` 的那一刻。
-
-三种触发：T1 mesh-only op（如 knurl／sdf）；T2 混合输入（`inputs.every(hasBrep)` 不成立）；T3 显式 `mode='mesh'`。
-
-**物化入口** `reconcileBrepInputs(inputs)`（`packages/core/src/api/reconcile.ts`）：对 BREP 侧输入做三角化归约（焊接顶点 → 去退化面 → 统一朝向 → 断言 2-manifold），mesh 侧透传。
-
-`part-brep-lost` 事件由**引擎统一发送**（库不 emit）：判据是语句有几何输入、全部输入在链上、但输出不在链上。
+`cad` op 用 `fromBrep` 产出带 BREP 句柄的 `Shape`；改用 `solid()` 构造的产物没有 BREP 句柄，属于**链外**。没有降级通道：下游需要实体输入的 `cad` op 会拒绝链外输入（`E_OP_NEEDS_SOLID` / 类型不匹配），而不是切换到网格实现。`part-brep-lost` 事件由**引擎统一发送**：判据是语句有几何输入，但输出不在链上。
 
 ### 8.6 BREP 句柄语义
 
@@ -737,7 +722,7 @@ export interface HostPorts {
 
 ### 10.3 库函数统一形态（defineOp）
 
-库函数统一用 `defineOp`（`@faicad/faijs/sdk`）声明实现集——**不手写 `dispatchPath`**（该函数不在 SDK 公开面，见 §8.1）：
+库函数统一用 `defineOp`（`@faicad/faijs/sdk`）声明实现——`defineOp` 是唯一的 op 声明路径，没有手写分派（见 §8.1）：
 
 ```ts
 import { defineOp } from '@faicad/faijs/sdk'

@@ -27,7 +27,7 @@ let fb: string
 
 beforeAll(async () => {
   await registerOcctBrepEngine()
-  const runtime = createRuntime(createNodePorts(), 'brep')
+  const runtime = createRuntime(createNodePorts())
   runtime.registerLib('cq', cq as never, { packageName: '@faicad/faijs-cadquery' } as never)
   const res = await runtime.execute([
     "import * as cq from '@faicad/faijs-cadquery'",

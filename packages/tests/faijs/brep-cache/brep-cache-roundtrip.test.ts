@@ -44,7 +44,7 @@ function bboxOf(shape: Shape): [number, number, number, number, number, number] 
 
 describe('BREP 缓存往返（exportBrepCache → hydrateBrep → tessellatePart）', () => {
   it('三件套往返：三角数/面数/包围盒逐件一致', async () => {
-    const rt = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }), 'brep')
+    const rt = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }))
     const result = await rt.execute(SCRIPT)
     expect(result.failedAt, JSON.stringify(result.failedAt)).toBeUndefined()
 
@@ -72,7 +72,7 @@ describe('BREP 缓存往返（exportBrepCache → hydrateBrep → tessellatePart
     }
 
     // 新 runtime 回灌（模拟「冷启动 + 缓存命中」）
-    const rt2 = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }), 'brep')
+    const rt2 = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }))
     const hydrated = await rt2.hydrateBrep(exported.parts)
     expect(hydrated.failed, JSON.stringify(hydrated.failed)).toEqual([])
     expect(hydrated.ok).toBe(true)
@@ -98,7 +98,7 @@ describe('BREP 缓存往返（exportBrepCache → hydrateBrep → tessellatePart
   })
 
   it('字节损坏 → 全成或全不成（ok:false 且句柄零残留）', async () => {
-    const rt = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }), 'brep')
+    const rt = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }))
     const result = await rt.execute('let base = cad.box({ width: 10, height: 10, depth: 10, pnt: [0, 0, 0] })')
     expect(result.failedAt).toBeUndefined()
     const exported = await rt.exportBrepCache()
@@ -108,7 +108,7 @@ describe('BREP 缓存往返（exportBrepCache → hydrateBrep → tessellatePart
     const good = exported.parts[0]!
     const broken = { name: asPartName('broken'), brep: new Uint8Array([1, 2, 3, 4]) }
 
-    const rt2 = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }), 'brep')
+    const rt2 = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }))
     const bad = await rt2.hydrateBrep([good, broken])
     expect(bad.ok).toBe(false)
     expect(bad.hydrated).toBe(0)
@@ -126,13 +126,13 @@ describe('BREP 缓存往返（exportBrepCache → hydrateBrep → tessellatePart
   })
 
   it('导出后重灌同名零件：旧句柄被覆盖释放，不累积', async () => {
-    const rt = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }), 'brep')
+    const rt = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }))
     await rt.execute('let a = cad.box({ width: 8, height: 8, depth: 8, pnt: [0, 0, 0] })')
     const exported = await rt.exportBrepCache()
     expect(exported.ok).toBe(true)
     if (!exported.ok) return
 
-    const rt2 = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }), 'brep')
+    const rt2 = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }))
     expect((await rt2.hydrateBrep(exported.parts)).ok).toBe(true)
     expect((await rt2.hydrateBrep(exported.parts)).ok).toBe(true)
     expect(rt2.persistentHandleCounts().solid).toBe(1)

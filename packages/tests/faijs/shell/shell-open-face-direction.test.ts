@@ -72,7 +72,7 @@ const LEFT_REF_CODE = `${BOX_LINE}
 let part1 = cad.shell(part0, { openFaces: [{ kind: 'face', origin: 's1', role: 'left' }], thickness: 2 * MM })`
 
 async function run(code: string): Promise<Shape> {
-  const rt = createEditorRuntime(createNodePorts(), 'brep')
+  const rt = createEditorRuntime(createNodePorts())
   const res = await rt.execute(code)
   expect(res.failedAt, `执行失败: ${JSON.stringify(res.failedAt)}`).toBeUndefined()
   const shape = res.outputs.get('part1' as never) as Shape | undefined
@@ -82,7 +82,7 @@ async function run(code: string): Promise<Shape> {
 
 describe('shell 开面方向（occt / brep 链）', () => {
   it('base：box 两个端面各 600（开面前基准）', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     const res = await rt.execute(BOX_LINE)
     const shape = res.outputs.get('part0' as never) as Shape
     expect(areaAtPlaneX(shape, 0)).toBeCloseTo(600, 0)

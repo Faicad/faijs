@@ -2,7 +2,7 @@
  * faijs-extra split — 分割库函数（返回具名对象 { front, back }）
  *
  *
- * dispatchPath 静态判定 brep/mesh，双输出以具名对象返回（替代 outputCache 多输出写入）。
+ * 双输出以具名对象返回（替代 outputCache 多输出写入）。
  */
 
 import type { Shape, Vec3 } from '../../shape/types'

@@ -11,7 +11,7 @@
  * M1：
  * - 等半径（number）：kernel.filletWithHistory(solid, edges, radius, hashes, bound)
  * - 走 filletWithRoleTable 传播 roleTable
- * - BREP-only：mesh 输入 → E_MESH_UNSUPPORTED（backend-dispatch 静态判定）
+ * - BREP-only：非 BREP 输入被拒绝（cad 只有 BREP 链）
  *
  * M2（未实施）：
  * - 变半径 [r1, r2]：filletVariable + 单边 + 不产 roleTable（降级）

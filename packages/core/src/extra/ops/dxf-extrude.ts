@@ -5,8 +5,7 @@
  * DXF 是组码流实体（LINE/CIRCLE/ARC/LWPOLYLINE/POLYLINE），经本仓自带的
  * `brep/dxf/dxf-import.ts` 解析——**不依赖任何第三方 DXF 库**。
  *
- * dispatchPath 静态判定 brep/mesh；DXF 只有 BREP 实现（mesh 路径显式报错，
- * 与旧 engrave 的 dxf→mesh 拒绝同口径，不静默产出空体）。
+ * 只走唯一 BREP 链；非 BREP 轮廓被拒绝（不静默产出空体）。
  */
 
 import type { Shape, Vec3 } from '../../shape/types'

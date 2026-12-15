@@ -22,7 +22,7 @@ const WARMUP = 'let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })'
 
 describe('T2/T5: full-result direct 执行 — 结果键集合验证（mesh 场景）', () => {
   const cadNs = createApiNamespaceWithEditorOps()
-  const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
+  const rt = new CadRuntime(defaultPorts(), { cad: cadNs })
 
   beforeAll(async () => {
     await rt.execute(WARMUP)

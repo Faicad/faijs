@@ -240,7 +240,7 @@ convexHull(points: Vec3[]): Shape
 
 ### 3.7 `createSketch` ✅
 
-Sketch (semantic shapes / geometry + constraints) → solve → face / outer wire. 两条入口（二选一）： - `shapes`：语义图元（矩形/圆/……/画笔图元/close）→ 库面 `expandShapes` 展开成 canonical 几何 + 形状自带约束，再与调用方给的 `constraints` 合并求解； - `geoms`：直接给展开后的 canonical 几何（存量语句形态）。 Permanently brep-only: the mesh path reports `E_MESH_UNSUPPORTED`. Sketch APIs never get a mesh path — industry precedent (CadQuery, FreeCAD) solves sketches onto exact BREP edges. 推荐写法：草图链整链一条语句——`cad.beginSketch('XY').rect(60, 40) .circle(5, { hole: true }).extrude(10)` 是默认建模惯用法（执行原样放行；语句位链 元数据零登记，宿主要逐步特征节点先 `expandChains` 展开，`check` 逐行警告 `metadata invisible`）。位置参数、字段别名、游标画笔、`hole:true`、句柄引用、 终端 `.extrude()` 都在这条路上。下面的例子先给整链金样例与逐图元种类示例 （模型该照着写的样子），最后是对象式 `cad.createSketch` 的参数参考。
+Sketch (semantic shapes / geometry + constraints) → solve → face / outer wire. 两条入口（二选一）： - `shapes`：语义图元（矩形/圆/……/画笔图元/close）→ 库面 `expandShapes` 展开成 canonical 几何 + 形状自带约束，再与调用方给的 `constraints` 合并求解； - `geoms`：直接给展开后的 canonical 几何（存量语句形态）。 BREP-only (the `cad` face has only the BREP chain); mesh modelling lives in the separate `cad_mesh` namespace. Sketch APIs are never part of the mesh face — industry precedent (CadQuery, FreeCAD) solves sketches onto exact BREP edges. 推荐写法：草图链整链一条语句——`cad.beginSketch('XY').rect(60, 40) .circle(5, { hole: true }).extrude(10)` 是默认建模惯用法（执行原样放行；语句位链 元数据零登记，宿主要逐步特征节点先 `expandChains` 展开，`check` 逐行警告 `metadata invisible`）。位置参数、字段别名、游标画笔、`hole:true`、句柄引用、 终端 `.extrude()` 都在这条路上。下面的例子先给整链金样例与逐图元种类示例 （模型该照着写的样子），最后是对象式 `cad.createSketch` 的参数参考。
 
 ```js
 // 金样例①：板件带孔，一次出实体（整链一条语句）
@@ -1802,7 +1802,7 @@ const p = cad.linearPattern(part0, [1, 0, 0], 3, 20)
 
 **异步**。Shape 所有副本 fused 后的几何。
 
-> BREP 输入走质心聚类回投，结果面按份数 k 回投影到输入面角色，产出 `replica[k]/<inner>` 面命名；**网格实体**输入走网格后端， 阵列后融合为一个新的网格零件，近似拓扑没有 role 层故不产 replica 命名。 裸网格输入仍抛 `E_MESH_UNSUPPORTED`。
+> 输入走质心聚类回投，结果面按份数 k 回投影到输入面角色，产出 `replica[k]/<inner>` 面命名。只收 BREP 实体；非 BREP 输入被拒绝。
 
 ### 5.22 `loft` ✅
 
@@ -2077,7 +2077,7 @@ const pieces = cad.split(part0, [part1])
 
 **异步**。Shape 切分后的几何（compound of pieces）。
 
-> BREP-only：非 BREP 输入抛 E_MESH_UNSUPPORTED。切分产生的截面 / 被切细的侧面 片记 `splinter(#j)` 命名。平台 op：仅 occt 引擎（原生 split）。
+> BREP-only：非 BREP 输入被拒绝。切分产生的截面 / 被切细的侧面 片记 `splinter(#j)` 命名。平台 op：仅 occt 引擎（原生 split）。
 
 ### 5.36 `splitByPlane` ✅
 

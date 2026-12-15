@@ -30,7 +30,7 @@ const CODE = [
 
 /** @param mode - 消费规则档位 @returns 执行结果里的 solidCache 键（升序） */
 async function solidCacheKeys(mode: 'warn' | 'error'): Promise<string[]> {
-  const rt: CadRuntime = createRuntime(createNodePorts(), undefined, undefined, { consumeRule: mode })
+  const rt: CadRuntime = createRuntime(createNodePorts(), undefined, { consumeRule: mode })
   const res = await rt.execute(CODE)
   expect(res.failedAt).toBeUndefined()
   return [...res.brepChain.solidCache.keys()].map(String).sort()

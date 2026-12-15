@@ -123,7 +123,7 @@ const CASES: Array<{ name: string; code: string }> = [
 describe('BREP 面表行 ↔ 显示 mesh 几何自洽（occt）', () => {
   for (const c of CASES) {
     it(`${c.name}: 每行区间与行自身几何一致`, async () => {
-      const rt = createEditorRuntime(createNodePorts(), 'brep')
+      const rt = createEditorRuntime(createNodePorts())
       const result = await rt.execute(c.code)
       expect(result.failedAt).toBeUndefined()
       const partName = [...result.outputs.keys()][0]!

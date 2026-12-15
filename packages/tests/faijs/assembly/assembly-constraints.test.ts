@@ -58,7 +58,7 @@ function refForRole(naming: PartNaming, origin: string, role: string) {
 describe('P0 验收：hint 轴采集（真内核）', () => {
   let runtime: CadRuntime
   beforeEach(() => {
-    runtime = createEditorRuntime(createNodePorts(), 'brep')
+    runtime = createEditorRuntime(createNodePorts())
   })
   afterEach(() => {
     runtime.dispose()
@@ -111,7 +111,7 @@ describe('P0 验收：hint 轴采集（真内核）', () => {
 describe('P1 新约束类型 e2e（真内核全链路）', () => {
   let runtime: CadRuntime
   beforeEach(() => {
-    runtime = createEditorRuntime(createNodePorts(), 'brep')
+    runtime = createEditorRuntime(createNodePorts())
   })
   afterEach(() => {
     runtime.dispose()

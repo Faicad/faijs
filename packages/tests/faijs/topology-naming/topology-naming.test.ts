@@ -66,7 +66,7 @@ describe('topology naming .fai.js integration', () => {
   let runtime: CadRuntime
 
   beforeEach(() => {
-    runtime = createEditorRuntime(createNodePorts(), 'brep')
+    runtime = createEditorRuntime(createNodePorts())
   })
 
   afterEach(() => {

@@ -45,7 +45,7 @@ describe('fillet per-edge breakdown（OCCT 内核 = web 默认）', () => {
   }, 120000)
 
   beforeEach(() => {
-    runtime = createEditorRuntime(createNodePorts(), 'brep')
+    runtime = createEditorRuntime(createNodePorts())
   })
   afterEach(() => runtime.dispose())
 

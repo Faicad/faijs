@@ -36,7 +36,7 @@ beforeAll(async () => {
  * write it to a temp file, and return the file path.
  */
 async function stepFromScript(script: string, varName: string, fileName: string): Promise<string> {
-  const runtime = createRuntime(createNodePorts(), 'brep')
+  const runtime = createRuntime(createNodePorts())
   const res = await runtime.execute(script)
   expect(res.failedAt).toBeUndefined()
   const solid = brepOf(res.outputs.get(asPartName(varName)) as never)

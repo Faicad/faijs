@@ -2,7 +2,7 @@
  * api boolean — 布尔库函数（union/subtract/intersect，多输入）
  *
  *
- * dispatchPath 静态判定 brep/mesh，BREP 路径用 *WithHistory 收集面演化。
+ * 实现在唯一 BREP 链上运行，用 *WithHistory 收集面演化。
  *
  * 阶段 1：拆为三个薄函数 union/subtract/intersect + 兼容 boolean 导出（过渡）。
  * 阶段 3 将删除 boolean 兼容导出。

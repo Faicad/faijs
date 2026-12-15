@@ -38,7 +38,7 @@ describe('P四 4.4 autoLoadLibs with the full test-fixture-lib namespace', () =>
 
   beforeAll(async () => {
     await registerOcctBrepEngine()
-    const runtime = createEditorRuntime({ ...createNodePorts(), libLoader: loader }, 'auto')
+    const runtime = createEditorRuntime({ ...createNodePorts(), libLoader: loader })
     result = await runtime.execute(SCRIPT)
   }, 240000)
 

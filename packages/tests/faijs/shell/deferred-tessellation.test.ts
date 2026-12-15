@@ -44,7 +44,7 @@ async function countMeshShape(
   const kernel = engine.primitives as BrepEngineApi
   const spy = vi.spyOn(kernel, 'meshShape')
   try {
-    const rt = createRuntime(createNodePorts(), 'brep', undefined, rtOpts)
+    const rt = createRuntime(createNodePorts(), undefined, rtOpts)
     const res = await rt.execute(code, execOpts as never)
     expect(res.failedAt, `执行失败: ${JSON.stringify(res.failedAt)}`).toBeUndefined()
     return spy.mock.calls.length
@@ -59,7 +59,7 @@ async function runOnce(code: string, rtOpts: Record<string, unknown>, execOpts?:
   const kernel = engine.primitives as BrepEngineApi
   const spy = vi.spyOn(kernel, 'meshShape')
   try {
-    const rt = createRuntime(createNodePorts(), 'brep', undefined, rtOpts)
+    const rt = createRuntime(createNodePorts(), undefined, rtOpts)
     const res = await rt.execute(code, execOpts as never)
     expect(res.failedAt, `执行失败: ${JSON.stringify(res.failedAt)}`).toBeUndefined()
     return { res, count: spy.mock.calls.length, rt }
@@ -119,7 +119,7 @@ describe('topoMode off：隐藏终端不物化；getCachedOutput 按需物化且
     const kernel = engine.primitives as BrepEngineApi
     const spy = vi.spyOn(kernel, 'meshShape')
     try {
-      const rt = createRuntime(createNodePorts(), 'brep', undefined, { tessellationTiming: 'defer' })
+      const rt = createRuntime(createNodePorts(), undefined, { tessellationTiming: 'defer' })
       const res = await rt.execute(CHAIN_CODE, { topology: 'off' } as never)
       expect(res.failedAt, `执行失败: ${JSON.stringify(res.failedAt)}`).toBeUndefined()
       // 可见终端 result 物化 1 次；隐藏 head/eye 不物化

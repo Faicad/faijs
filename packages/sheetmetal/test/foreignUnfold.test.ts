@@ -29,7 +29,7 @@ function cylindricalFace(solid: Solid): Face | undefined {
 
 describe('fitCylinder — accuracy vs a known primitive', () => {
   it('recovers radius and axis of an axis-aligned cylinder to high precision', async () => {
-    const cyl = await cylinder(5, 20, { axis: [0, 0, 1], pnt: [1, 2, 3] });
+    const cyl = await cylinder(5, 20, { axis: [0, 0, 1], at: [1, 2, 3] });
     const face = cylindricalFace(cyl as Solid);
     expect(face).toBeDefined();
     if (face === undefined) return;
@@ -47,7 +47,7 @@ describe('fitCylinder — accuracy vs a known primitive', () => {
 
   it('recovers a tilted cylinder axis direction', async () => {
     const axis: [number, number, number] = [1, 1, 1];
-    const cyl = await cylinder(3, 15, { axis, pnt: [0, 0, 0] });
+    const cyl = await cylinder(3, 15, { axis, at: [0, 0, 0] });
     const face = cylindricalFace(cyl as Solid);
     expect(face).toBeDefined();
     if (face === undefined) return;

@@ -91,7 +91,7 @@ let result: ExecutionResult
 
 beforeAll(async () => {
   await registerOcctBrepEngine()
-  runtime = createEditorRuntime(createNodePorts(), 'brep')
+  runtime = createEditorRuntime(createNodePorts())
   runtime.registerLib('gears', gears as never, {
     autoLift: true,
     packageName: '@faicad/faijs-gears',
@@ -173,7 +173,7 @@ describe('行星齿轮组静态装配 BREP e2e（真实齿轮 + global solver）
 
 describe('GOTCHA：fixedRotation 走缺省 solver（chain）在脚本全链路响亮失败', () => {
   it('不写 solver: global → 语句失败并带 only supported by the global solver（不静默降级）', async () => {
-    const chainRuntime = createEditorRuntime(createNodePorts(), 'brep')
+    const chainRuntime = createEditorRuntime(createNodePorts())
     try {
       // 便宜零件（圆柱）就够验证分派行为——真齿轮路径由上面三个用例覆盖
       const code = [

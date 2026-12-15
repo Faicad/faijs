@@ -27,7 +27,7 @@ async function countMeshShape(code: string): Promise<number> {
   const kernel = engine.primitives as BrepEngineApi
   const spy = vi.spyOn(kernel, 'meshShape')
   try {
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     const res = await rt.execute(code)
     expect(res.failedAt, `执行失败: ${JSON.stringify(res.failedAt)}`).toBeUndefined()
     return spy.mock.calls.length

@@ -439,7 +439,7 @@ const CHAINS: readonly ChainSpec[] = [
  * 自建+dispose 让每条链完全独立（当前 `for` 循环本身是串行的，不违反 C1）。
  */
 async function replayChain(chain: ChainSpec): Promise<[ExecutionResult, ExecutionResult, () => void]> {
-  const runtime: CadRuntime = createEditorRuntime(createNodePorts(), 'brep')
+  const runtime: CadRuntime = createEditorRuntime(createNodePorts())
   const a = await runtime.execute(chain.codeA, { topology: 'auto' })
   const b = await runtime.execute(chain.codeB, { topology: 'auto' })
   return [a, b, () => runtime.dispose()]

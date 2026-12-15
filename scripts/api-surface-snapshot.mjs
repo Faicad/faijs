@@ -17,11 +17,12 @@ import { writeFileSync } from 'node:fs'
 // import，不列入；两者本就不等长，禁止互相反推。
 // 纪律：package.json 删掉某个具体子路径时，必须同步从本数组移除，否则该子路径
 // import 失败会让本脚本以非 0 退出（CI 5/8 因此报红）。
+// 2026-12-15 分面：./csg、./sdf、./mesh 已随网格面迁到 @faicad/faijs-mesh，core 不再导出这些子路径。
 const SUBPATHS = [
   '.', './api',
-  './sdk', './symbol-table', './csg', './sdf', './node', './browser',
+  './sdk', './symbol-table', './node', './browser',
   './weapp', './runtime-state', './identity', './shape', './module-resolver',
-  './mesh', './topology/naming', './env-agnostic', './units',
+  './topology/naming', './env-agnostic', './units',
 ]
 
 const snapshot = {}

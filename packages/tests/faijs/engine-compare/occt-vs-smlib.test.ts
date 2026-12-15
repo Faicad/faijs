@@ -34,7 +34,7 @@ const FAIJS_DIR = resolve(HERE, '..')
 /** fixtures/data：STL 等资产目录（cad.load({file}) 的 key 即完整文件名，见 FsAssetResolver.scanDirectory）。 */
 const FIXTURES_DIR = resolve(HERE, '../../../fixtures/data')
 
-/** 语料：全部 40 个 .fai.js（41 - compat-e2e/aluminum-enclosure 第三方库通道）。 */
+/** 语料：cad 面可执行的全部 .fai.js（剔除 compat-e2e 第三方库通道与只含 consume/tapper 的用例脚本）。 */
 const CORPUS: string[] = [
   'boolean/boolean-ops.fai.js',
   'boolean/box-boolean.fai.js',
@@ -46,12 +46,6 @@ const CORPUS: string[] = [
   'features/screw.fai.js',
   'features/split.fai.js',
   'features/text-engrave.fai.js',
-  'mesh-solid/stl-detect-edit.fai.js',
-  'mixed/m1-stl-box-union.fai.js',
-  'mixed/m2-stl-cylinder-union.fai.js',
-  'mixed/m3-sdf-box-union.fai.js',
-  'mixed/m4-box-box-union.fai.js',
-  'mixed/m5-stl-stl-union.fai.js',
   'multi-mesh/multi-return.fai.js',
   'multi-mesh/split-dag.fai.js',
   'parity/parity-boolean.fai.js',
@@ -163,7 +157,7 @@ function computeMetrics(shape: Shape): Metrics {
 
 /** 执行脚本，取最后一个赋值语句的输出 Shape。 */
 async function executeScript(code: string): Promise<Metrics> {
-  const runtime = createRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }), 'brep')
+  const runtime = createRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }))
   const result: Awaited<ReturnType<typeof runtime.execute>> = await runtime.execute(code)
   if (result.failedAt) {
     return { ok: false, failedAt: `${result.failedAt.callee}: ${result.failedAt.message}`, triCount: 0, faceGroupCount: 0, meshArea: 0, signedVolume: 0, bbox: [0, 0, 0] }

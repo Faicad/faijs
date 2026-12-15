@@ -53,7 +53,7 @@ function terminalKeys(terminals: Array<{ id: PartName; hidden?: boolean }>): str
 
 describe('A-17: CadRuntime.execute 行为基线（fixture 全集，mesh）', () => {
   const cadNs = createApiNamespaceWithEditorOps()
-  const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
+  const rt = new CadRuntime(defaultPorts(), { cad: cadNs })
   beforeAll(async () => {
     await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)

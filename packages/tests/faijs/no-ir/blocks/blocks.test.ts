@@ -34,7 +34,7 @@ function defaultPorts(): HostPorts {
 
 describe('A-6: 数组推导产出多个 shape — 全部进 ctx，terminals 含存活者', () => {
   const cadNs = createApiNamespaceWithEditorOps()
-  const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
+  const rt = new CadRuntime(defaultPorts(), { cad: cadNs })
   beforeAll(async () => {
     await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
@@ -115,7 +115,7 @@ describe('A-6: 数组推导产出多个 shape — 全部进 ctx，terminals 含�
 
 describe('A-11: 自由语法回归 — 条件块 / 嵌套块', () => {
   const cadNs = createApiNamespaceWithEditorOps()
-  const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
+  const rt = new CadRuntime(defaultPorts(), { cad: cadNs })
   beforeAll(async () => {
     await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
@@ -192,7 +192,7 @@ describe('A-11: 自由语法回归 — 条件块 / 嵌套块', () => {
 
 describe('A-6: append 后的块行号稳定（整段重放）', () => {
   const cadNs = createApiNamespaceWithEditorOps()
-  const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
+  const rt = new CadRuntime(defaultPorts(), { cad: cadNs })
   beforeAll(async () => {
     await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)

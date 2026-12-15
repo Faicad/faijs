@@ -10,8 +10,8 @@
  *
  * Assertions:
  *  1. part0 is BREP (hasBrep === true, exact geometry, non-faceted)
- *  2. cad.union dispatch path is BREP (dispatchPath == 'brep', not mesh;
- *     the result keeps its BREP slot — an exact boolean, no mixed mesh degrade)
+ *  2. cad.union runs on the BREP chain (cad is BREP-only since the 2026-12-15 split;
+ *     the result keeps its BREP slot — an exact boolean, no mesh degrade)
  *  3. UNION result exported to STEP is exact (contains `ADVANCED_FACE`)
  *  4. geometry cross-check: upstream GearResult fields (pitch=48, tip=52) are
  *     consistent with the mesh outer radius (assertions 5/6 live in the host)
@@ -26,7 +26,6 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { createRuntime, registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { hasBrep } from '@faicad/faijs/shape'
-import { dispatchPath } from '@faicad/faijs/cad-runtime/backend-dispatch'
 import * as gear from './gear'
 import type { Shape } from '@faicad/faijs/shape/types'
 import type { PartName } from '@faicad/faijs/identity'
@@ -37,7 +36,7 @@ let result: Awaited<ReturnType<ReturnType<typeof createRuntime>['execute']>>
 
 beforeAll(async () => {
   await registerOcctBrepEngine()
-  runtime = createEditorRuntime(createNodePorts(), 'auto')
+  runtime = createEditorRuntime(createNodePorts())
   runtime.registerLib('gear', gear as never, { autoLift: true, packageName: 'test-fixture-lib' })
   result = await runtime.execute([
     "import * as gear from 'test-fixture-lib'",
@@ -62,14 +61,13 @@ describe('C3 external-CAD end-to-end scenario (assertions 1–4)', () => {
     expect(p0.indices.length).toBeGreaterThan(0)
   })
 
-  it('assertion 2: cad.union runs on the BREP path (dispatchPath(part0,part1) === "brep", not mesh)', () => {
+  it('assertion 2: cad.union runs on the BREP chain (result keeps its BREP slot)', () => {
     const p0 = shapeOf('part0')
     const p1 = shapeOf('part1')
+    expect(hasBrep(p0)).toBe(true)
     expect(hasBrep(p1)).toBe(true)
-    // static dispatch: auto mode + all inputs hasBrep + brep implementation → 'brep'
-    const path = dispatchPath([p0, p1], { brep: () => undefined })
-    expect(path).toBe('brep')
-    // and the union result keeps its BREP slot — exact boolean, no mesh degrade
+    // cad is BREP-only (2026-12-15 分面：无 mode / 无 dispatchPath) — the union
+    // result keeps its BREP slot: exact boolean, no mesh degrade.
     const p2 = shapeOf('part2')
     expect(hasBrep(p2)).toBe(true)
   })

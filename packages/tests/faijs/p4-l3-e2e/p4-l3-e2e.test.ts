@@ -56,7 +56,7 @@ const P1 = asPartName('part1')
 
 describe('P4· 宿主链路 end-to-end（.fai.js → execute → terminals → ExecutionResult）', () => {
   it('box + cylinder + union 执行成功：terminals/naming/brepSolids/topology 齐全', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     const code = [
       'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.cylinder(6, 30, { pnt: [0, 0, -15] })',
@@ -119,11 +119,12 @@ describe('C5 默认消费（无 keep、无声明）', () => {
   }
 
   it('无任何保留声明 → 上游被消费，只剩末位终端', async () => {
-    const absorb = defineOp({ naming: NAMING, mesh: (_s) => cubeMesh(1) })
-    const box = defineOp({ naming: NAMING, mesh: (_p: Record<string, unknown>) => cubeMesh(20) })
+    // 2026-12-15 分面后 defineOp 只收 brep 槽（mesh 槽已废除）。
+    const absorb = defineOp({ naming: NAMING, brep: (..._s: unknown[]) => cubeMesh(1) })
+    const box = defineOp({ naming: NAMING, brep: (..._p: unknown[]) => cubeMesh(20) })
     // 2026-10-13 装配单点化后 `cad` 是唯一保留绑定名，宿主不得注册或覆盖；
     // 自定义库须用非保留名（此处 `demo`）。脚本内以 `demo.box` / `demo.absorb` 引用。
-    const rt = coreCreateRuntime(createNodePorts(), 'auto', { demo: lib({ box, absorb }) })
+    const rt = coreCreateRuntime(createNodePorts(), { demo: lib({ box, absorb }) })
     const result: ExecutionResult = await rt.execute('let part0 = demo.box(20, 20, 20, { pnt: [-10, -10, -10] })\nlet part1 = demo.absorb(part0)')
     try {
       const terms = result.terminals.map((t) => String(t.id))

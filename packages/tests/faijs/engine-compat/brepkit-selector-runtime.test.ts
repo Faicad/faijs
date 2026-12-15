@@ -49,7 +49,7 @@ interface PickChain {
 }
 
 async function pickChain(engineLabel: string): Promise<PickChain> {
-  const runtime = createRuntime(createNodePorts(), 'brep', undefined, { execBackend: 'interpreter' })
+  const runtime = createRuntime(createNodePorts(), undefined, { execBackend: 'interpreter' })
   const result = await runtime.execute(WEB_CODE, { topology: 'auto' })
   expect(result.failedAt, `[${engineLabel}] execute 失败`).toBeUndefined()
   const topo = result.topology?.get(asPartName('part1')) ?? result.topology?.get(asPartName('part0'))

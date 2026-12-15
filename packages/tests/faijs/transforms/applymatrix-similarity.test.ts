@@ -10,7 +10,7 @@
  * `isSimilarityAffine` / `applyAffineBrep`。
  *
  * 用例代码内联而非放 `.fai.js` 文件：`transforms/` 目录被 `transforms.test.ts`
- * 以 **mesh 模式**全量遍历，而这里的用例依赖 brep-only 的 `profile`/`extrude`，
+ * 以 **旧 mesh 模式**全量遍历（该模式已随 2026-12-15 分面废除），而这里的用例依赖 brep-only 的 `profile`/`extrude`，
  * 放成 fixture 会让那个遍历报 `E_MESH_UNSUPPORTED`。
  *
  * 运行：npx vitest run faijs/transforms/applymatrix-similarity.test.ts
@@ -54,7 +54,7 @@ let part0 = ${PROFILE}
 let part1 = cad.extrude(part0, { length: 5 * MM })
 ${tail}
 `
-  const rt = createEditorRuntime(createNodePorts(), 'brep')
+  const rt = createEditorRuntime(createNodePorts())
   const result = await rt.execute(code, { topology: 'auto' })
   expect(result.failedAt, JSON.stringify(result.failedAt)).toBeUndefined()
   const shape = result.outputs.get(asPartName(outName)) as Shape | undefined

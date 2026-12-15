@@ -5,8 +5,8 @@
  * - T-F1 等半径 radius=2：box 20³ → fillet(edges, radius:2) → BREP 未断链、
  *   面数 6→7、体积减少 ΔV = (4-π)·r²·L/4 (r=2, L=20 ⇒ 约 17.17 mm³)。
  * - T-F2 roleTable 传播：圆角后 faceNaming.role 非空、edgeNaming.faces 可解析。
- * - T-F3 错误路径：空 edges、radius≤0、缺 faces、mesh 模式下裸网格输入
- *   → E_MESH_SOLID_UNSUPPORTED（fillet 自 2026-10-01 起有网格实现，BREP 侧见 T-F1）。
+ * - T-F3 错误路径：空 edges、radius≤0、缺 faces。
+ *   （2026-12-15 分面后 cad 只有 BREP 链，原「mesh 模式 + 裸网格输入 → E_MESH_SOLID_UNSUPPORTED」用例已删除）
  *
  * stderr 零容忍（CI 强制）：故意失败用例内 spy console.warn/error 并断言未被调用。
  */
@@ -53,7 +53,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
   let runtime: CadRuntime
 
   beforeEach(() => {
-    runtime = createEditorRuntime(createNodePorts(), 'brep')
+    runtime = createEditorRuntime(createNodePorts())
   })
 
   afterEach(() => {
@@ -112,29 +112,6 @@ describe('fillet e2e (BREP/OCCT)', () => {
     expect(errorSpy).not.toHaveBeenCalled()
   })
 
-  it('T-F3b: mesh 模式 + 裸网格输入 → E_MESH_SOLID_UNSUPPORTED（不静默回退 BREP）', async () => {
-    const meshRuntime = createEditorRuntime(createNodePorts(), 'mesh')
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const code = `
-      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.fillet(part0, { edges: [${BOX_EDGE}], radius: 2 })
-    `
-    try {
-      const result = await meshRuntime.execute(code, { topology: 'auto' })
-      // fillet 自 2026-10-01 起有 mesh 实现（brepkit 网格后端），mesh 模式因此走**网格路径**，
-      // 不再是"无 mesh 实现 → E_MESH_UNSUPPORTED"。网格路径只认网格实体 + 已装配的网格后端；
-      // 本宿主两者皆无（box 在 mesh 模式下是裸网格），故如实拒绝。
-      expect(result.failedAt).toBeDefined()
-      expect(result.failedAt!.message).toMatch(/E_MESH_SOLID_UNSUPPORTED/)
-      // 关键红线：拒绝是**静态**的，没有偷偷回退到 BREP 链把 part1 做出来。
-      expect(result.brepChain.solidCache.has(asPartName('part1'))).toBe(false)
-    } finally {
-      meshRuntime.dispose()
-      warnSpy.mockRestore()
-      errorSpy.mockRestore()
-    }
-  })
 
   it('T-F3c: EdgeTopoRef 缺 faces → E_FILLET_BAD_EDGE_REF (spy stderr)', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -226,10 +203,10 @@ describe('fillet e2e (BREP/OCCT)', () => {
   it('T-F6: 复杂板件圆角选择器 —— `|Z and <X and <Y` 可圆角，`#Z and <X and <Y` 报半径过大', async () => {
     const build = (selector: string) => `
       const t = 16 * MM
-      const p0 = cad.box(240, 160, t, { pnt: [0 * MM - 240 / 2, 0 * MM - 160 / 2, 0 * MM] })
-      const winTool = cad.box(113, 42, t + 20 * MM, { pnt: [0 * MM - 113 / 2, 0 * MM - 42 / 2, -10 * MM] })
+      const p0 = cad.box(240, 160, t, { pnt: [-120 * MM, -80 * MM, 0 * MM] })
+      const winTool = cad.box(113, 42, t + 20 * MM, { pnt: [-56.5 * MM, -21 * MM, -10 * MM] })
       const p1 = cad.subtract(p0, winTool)
-      const hole = cad.cylinder(2.6, 14, { pnt: [-110 * MM - 2 * 2.6 / 2 + 2.6, -65 * MM - 2 * 2.6 / 2 + 2.6, 0 * MM] })
+      const hole = cad.cylinder(2.6, 14, { pnt: [-110 * MM, -65 * MM, 0 * MM] })
       const p2 = cad.subtract(p1, hole)
       cad.fillet(p2, { edges: '${selector}', radius: 3 * MM })
     `

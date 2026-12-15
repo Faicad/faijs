@@ -2,10 +2,10 @@
 
 [English](README.md) | 中文
 
-Faicad CAD 执行引擎——`faijs` 语言 parser、BREP/mesh 双链路几何运算与 `CadRuntime` 编排器。
+Faicad CAD 执行引擎——`faijs` 语言 parser、BREP 几何运算（`cad` 命名空间）与独立的网格命名空间（`cad_mesh`，`@faicad/faijs-mesh`），以及 `CadRuntime` 编排器。
 
 - **L0 文本层**（`src/lang/`）：`faijs` 是合法的 JavaScript 子集，仅保留 `if`／`else`（顶层与函数体均可），其余控制流（`for`/`while`/`do`/`switch`/`try` 等）在任意 AST 位置拒绝。脚本经 acorn 解析、编译为零 import 的 ESM 模块，由 JS VM 执行（不使用 `eval`/`new Function`）。
-- **L1 几何层**（`src/brep/` + `src/mesh/`）：每个 op 有 BREP（OCCT）路径和 mesh（manifold-3d）路径；`src/cad-runtime/backend-dispatch.ts` 按静态规则分派。
+- **L1 几何层**：`cad` 命名空间只有 BREP（`src/brep/`，OCCT）；网格运算在独立的 `cad_mesh` 命名空间（`packages/mesh`，manifold-3d），两面之间只有 `cad.fromMesh`（网格 → BREP，有损）与 `cad_mesh.fromBrep`（BREP → 网格）两条跨界 op。
 - **L2 编排**（`src/cad-runtime/`）：`CadRuntime` + `HostPorts`。
 - **L3 宿主**（`src/node-host/` / `src/browser-host/`）。
 
@@ -70,6 +70,6 @@ Contract points:
 - **Shape identity**: every returned shape must come from `solid(mesh)` / `fromBrep(mesh, holder)` / `compound(children)`; otherwise the engine treats it as an opaque value and downstream geometry ops (union, drill, …) reject it.
 - **`keep(...shapes)` / `keepHidden(...shapes)`**: call inside your function body to declare which input shapes stay visible / hidden after your op (replaces the old per-op `keep` type annotations).
 - **`contractVersion`**: export it (matching `CONTRACT_VERSION`) so `registerLib` can reject incompatible versions loudly instead of silently misbehaving.
-- **Brevity on BREP**: `hasBrep(shape)` / `brepOf(shape)` let you check whether an input is on the BREP chain; mesh-only fallbacks must be decided statically per the dispatch rules, not by try/catch at runtime.
+- **BREP 单链**：`hasBrep(shape)` / `brepOf(shape)` 用来判断输入是否在 BREP 链上；`defineOp` 声明的 op 只走 BREP 链，非 BREP 输入在执行前静态拒绝，绝不在运行时 try/catch 降级到 mesh。
 
 Loading is the host's job (URL → `import(url)` → `registerLib`); the SDK never loads modules itself and ships with **zero heavy runtime dependencies** (no `three`, `occt-wasm`, `manifold`, `node:*`) — enforced by a dist guard test.

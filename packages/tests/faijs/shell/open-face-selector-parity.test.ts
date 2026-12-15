@@ -77,7 +77,7 @@ async function runAuditOn(
   __resetEngineRegistriesForTests()
   if (engine === 'occt') await registerOcctBrepEngine()
   else await registerSmlibBrepEngine()
-  const rt = createRuntime(createNodePorts(), 'brep')
+  const rt = createRuntime(createNodePorts())
   const res = await rt.execute(code)
   if (res.failedAt) {
     return { faces: 0, inverted: 0, failedAt: `${res.failedAt.callee}: ${res.failedAt.message}` }
@@ -122,7 +122,7 @@ async function runOn(engine: 'occt' | 'smlib', code: string): Promise<ShellMetri
   __resetEngineRegistriesForTests()
   if (engine === 'occt') await registerOcctBrepEngine()
   else await registerSmlibBrepEngine()
-  const rt = createRuntime(createNodePorts(), 'brep')
+  const rt = createRuntime(createNodePorts())
   const res = await rt.execute(code)
   if (res.failedAt) {
     return { vol: 0, area: 0, tri: 0, bbox: [0, 0, 0], faceCount: 0, failedAt: `${res.failedAt.callee}: ${res.failedAt.message}` }

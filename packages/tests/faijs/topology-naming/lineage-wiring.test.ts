@@ -35,7 +35,7 @@ describe('§1.4/1.5 lineage wiring (integration)', () => {
   }, 120000)
 
   it('populates the blood-line graph for a hand-written chain', async () => {
-    const runtime = createEditorRuntime(createNodePorts(), 'brep')
+    const runtime = createEditorRuntime(createNodePorts())
     try {
       const res = await runtime.execute(CODE, { topology: 'auto' })
       expect(res.failedAt, `执行失败：${res.failedAt?.message}`).toBeUndefined()
@@ -54,7 +54,7 @@ describe('§1.4/1.5 lineage wiring (integration)', () => {
   })
 
   it('replay re-registration is idempotent (N3 does not misfire)', async () => {
-      const runtime = createEditorRuntime(createNodePorts(), 'brep')
+      const runtime = createEditorRuntime(createNodePorts())
     try {
       const r1 = await runtime.execute(CODE, { topology: 'auto' })
       expect(r1.failedAt, `第一次执行失败：${r1.failedAt?.message}`).toBeUndefined()

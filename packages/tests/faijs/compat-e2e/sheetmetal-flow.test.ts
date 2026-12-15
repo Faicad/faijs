@@ -11,7 +11,8 @@
  *   let u1 = sheet.unfold(p1)                  // multi-output record
  *   let r1 = sheet.report(p1)                  // pure data query
  *
- * Seven assertions (plan §8.4):
+ * Assertions (plan §8.4; 原 ⑥「mesh 模式 → E_MESH_UNSUPPORTED」已随 2026-12-15 分面删除——
+ * cad 只有 BREP 链，没有 mesh 模式可切):
  *   ① s1 is a faijs Shape (hasBrep === true, mesh payload non-empty)
  *   ② the union boolean runs on the BREP chain (no mesh degrade)
  *   ③ the multi-output record ({ pattern, report, warnings }) and the data
@@ -19,7 +20,6 @@
  *   ④ STEP export of the derived solid carries ADVANCED_FACE
  *   ⑤ B2 incremental: re-register keeps keys; author-param change recomputes
  *      only downstream; a changed library version recomputes all lib-bound
- *   ⑥ mesh-mode invocation → E_MESH_UNSUPPORTED (no silent fallback)
  *   ⑦ repeated same-code executions keep the kernel arena bounded (no
  *      per-statement handle leak through the compat bridge)
  */
@@ -29,7 +29,6 @@ import { createRuntime, registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { asPartName } from '@faicad/faijs/identity'
 import { hasBrep, isShape } from '@faicad/faijs/shape'
-import { dispatchPath } from '@faicad/faijs/cad-runtime/backend-dispatch'
 import { getKernel } from '@faicad/faijs/occt-kernel/occtKernel'
 import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import type { LibNamespace } from '@faicad/faijs/runtime-state'
@@ -78,7 +77,7 @@ let result: Awaited<ReturnType<CadRuntime['execute']>>
 
 beforeAll(async () => {
   await registerOcctBrepEngine()
-  runtime = createEditorRuntime(createNodePorts(), 'auto')
+  runtime = createEditorRuntime(createNodePorts())
   runtime.registerLib('sheet', sheetNs, { autoLift: true })
   result = await runtime.execute(SCRIPT)
 }, 180000)
@@ -111,7 +110,8 @@ describe('P26 sheet §8.4 — seven acceptance assertions', () => {
     expect(hasBrep(b1)).toBe(true)
     // union of a brep-only s1 re-tessellates: the derived solid carries a mesh payload
     expect(b1.positions.length).toBeGreaterThan(0)
-    expect(dispatchPath([s1, b1], { brep: () => undefined })).toBe('brep')
+    // cad is BREP-only since the 2026-12-15 split (no mode / no dispatchPath)
+    expect(hasBrep(shapeOf('b1'))).toBe(true)
   })
 
   it('③ the multi-output record { pattern, report, warnings } and the data query keep their structure', () => {
@@ -149,7 +149,7 @@ describe('P26 sheet §8.4 — seven acceptance assertions', () => {
     {
       // (a) re-registering the same library keeps the statement keys (B2:
       //     no spurious recompute for an unchanged lib content).
-      const r = createEditorRuntime(createNodePorts(), 'auto')
+      const r = createEditorRuntime(createNodePorts())
       try {
         r.registerLib('sheet', sheetNs, { autoLift: true })
         await r.execute(SCRIPT)
@@ -166,7 +166,7 @@ describe('P26 sheet §8.4 — seven acceptance assertions', () => {
     {
       // (b) author-param change: full re-run via update; geometry changes.
       // T5: plan() deleted; use update() to verify recompute happens.
-      const r = createEditorRuntime(createNodePorts(), 'auto')
+      const r = createEditorRuntime(createNodePorts())
       try {
         r.registerLib('sheet', sheetNs, { autoLift: true })
         const r1 = await r.execute(SCRIPT)
@@ -200,7 +200,7 @@ describe('P26 sheet §8.4 — seven acceptance assertions', () => {
     {
       // (c) same binding, changed library implementation → full recompute.
       // T5: plan() deleted; verify recompute via update().
-      const r = createEditorRuntime(createNodePorts(), 'auto')
+      const r = createEditorRuntime(createNodePorts())
       try {
         r.registerLib('sheet', sheetNs, { autoLift: true })
         const r1 = await r.execute(SCRIPT)
@@ -214,18 +214,6 @@ describe('P26 sheet §8.4 — seven acceptance assertions', () => {
       } finally {
         r.dispose()
       }
-    }
-  }, 120_000)
-
-  it('⑥ mesh mode hits E_MESH_UNSUPPORTED when invoking the sheet library (no silent fallback)', async () => {
-    const r = createEditorRuntime(createNodePorts(), 'mesh')
-    try {
-      r.registerLib('sheet', sheetNs, { autoLift: true })
-      const res = await r.execute(SCRIPT)
-      expect(res.failedAt).toBeDefined()
-      expect(res.failedAt!.message).toMatch(/E_MESH_UNSUPPORTED|not supported|mesh/i)
-    } finally {
-      r.dispose()
     }
   }, 120_000)
 

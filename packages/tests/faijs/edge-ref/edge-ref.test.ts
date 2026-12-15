@@ -46,7 +46,7 @@ describe('cad.edgeRef e2e (BREP/OCCT)', () => {
   let runtime: CadRuntime
 
   beforeEach(() => {
-    runtime = createEditorRuntime(createNodePorts(), 'brep')
+    runtime = createEditorRuntime(createNodePorts())
   })
 
   afterEach(() => {
@@ -170,7 +170,7 @@ describe('naming chain across cad.extrude (E3 后续)', () => {
   ], closed: true }] }`
 
   beforeEach(() => {
-    runtime = createEditorRuntime(createNodePorts(), 'brep')
+    runtime = createEditorRuntime(createNodePorts())
   })
 
   afterEach(() => {

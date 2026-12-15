@@ -70,7 +70,7 @@ beforeAll(async () => {
  * @returns the callback's return value.
  */
 async function withRun<T>(code: string, read: (result: ExecutionResult) => T): Promise<T> {
-  const runtime: CadRuntime = createEditorRuntime(createNodePorts(), 'brep')
+  const runtime: CadRuntime = createEditorRuntime(createNodePorts())
   try {
     const result = await runtime.execute(code, { topology: 'auto' })
     return read(result)

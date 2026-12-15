@@ -46,7 +46,7 @@ function normalizeTerminals(terminals: Array<{ id: PartName; hidden?: boolean }>
 
 describe('A-14: fixture — direct terminals 行为基线', () => {
   const cadNs = createApiNamespaceWithEditorOps()
-  const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
+  const rt = new CadRuntime(defaultPorts(), { cad: cadNs })
   beforeAll(async () => {
     await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
@@ -79,7 +79,7 @@ describe('A-14: fixture — direct terminals 行为基线', () => {
 
 describe('A-14b: P25 C4 —— 无赋值裸调用不消费（静态/运行时对拍）', () => {
   const cadNs = createApiNamespaceWithEditorOps()
-  const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
+  const rt = new CadRuntime(defaultPorts(), { cad: cadNs })
   beforeAll(async () => {
     await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)

@@ -78,7 +78,7 @@ function visible(views: TerminalView[]): TerminalView[] {
 
 describe('R6/R7 行为回归（真实 BREP）', () => {
   it('A：一草图两拉伸 → 两张板可见，草图隐式隐藏且不报消费', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     const res = await rt.execute(fixture('a-reuse-sketch.fai.js'))
     expect(res.failedAt).toBeUndefined()
     expect(res.infos.join('\n')).not.toContain('already consumed')
@@ -94,7 +94,7 @@ describe('R6/R7 行为回归（真实 BREP）', () => {
   }, 300000)
 
   it('A2：草图 → 外环线 → 板 → 整条非体积祖先链都隐式隐藏', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     const res = await rt.execute(fixture('a2-ancestor-chain.fai.js'))
     expect(res.failedAt).toBeUndefined()
 
@@ -111,7 +111,7 @@ describe('R6/R7 行为回归（真实 BREP）', () => {
   }, 300000)
 
   it('B：求截面不吞实体 → 实体与截面都还在终端里，且都没被隐藏', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     const res = await rt.execute(fixture('b-section-keeps-body.fai.js'))
     expect(res.failedAt).toBeUndefined()
 
@@ -127,7 +127,7 @@ describe('R6/R7 行为回归（真实 BREP）', () => {
   }, 300000)
 
   it('C：面上长凸台 → base 不被 sketchOnFace 消费，union 才消费它', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     const res = await rt.execute(fixture('c-sketch-on-face.fai.js'))
     expect(res.failedAt).toBeUndefined()
     // base 在 sketchOnFace 那一步不该被判消费；这里只允许 union 那一次实体语义的消费
@@ -145,7 +145,7 @@ describe('R6/R7 行为回归（真实 BREP）', () => {
   }, 300000)
 
   it('D：hide() 只改可见性，不豁免消费 → jig 被 union 吃掉，终端只剩一个实体', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     const res = await rt.execute(fixture('d-hide-does-not-exempt.fai.js'))
     expect(res.failedAt).toBeUndefined()
 
@@ -156,7 +156,7 @@ describe('R6/R7 行为回归（真实 BREP）', () => {
   }, 300000)
 
   it('D + hide() 写在 union 之后：同样是"消费 + 声明"，不因行序变成可见终端', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     const code = [
       'const jig = cad.box(120, 80, 6, { pnt: [0, 0, 0] })',
       'const boss = cad.box(20, 20, 10, { pnt: [-10, -10, 6] })',
@@ -175,13 +175,13 @@ describe('metadata：隐式 hidden 只活在本次运行里', () => {
   it('夹具源码在运行前后逐字节一致（不写回 .fai.js）', async () => {
     const file = resolve(HERE, 'a-reuse-sketch.fai.js')
     const before = readFileSync(file, 'utf-8')
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     await rt.execute(before)
     expect(readFileSync(file, 'utf-8')).toBe(before)
   }, 300000)
 
   it('显式 hide() → hiddenSource 为 declared；隐式吸收 → implicit（同一份结果里并存）', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     const code = [
       "const f = cad.beginSketch('XY').rect(60, 40).build()",
       'const plate = cad.extrude(f, 10)',
@@ -207,7 +207,7 @@ describe('metadata：隐式 hidden 只活在本次运行里', () => {
 
 describe('consumeRule 档位：只影响体积链', () => {
   it('error 档：实体链消费后再引用仍抛 E_USE_AFTER_CONSUME', async () => {
-    const rt: CadRuntime = createRuntime(createNodePorts(), 'brep', undefined, { consumeRule: 'error' })
+    const rt: CadRuntime = createRuntime(createNodePorts(), undefined, { consumeRule: 'error' })
     const code = [
       'let a = cad.box(20, 20, 20, { pnt: [0, 0, 0] })',
       'let b = cad.box(10, 10, 10, { pnt: [15, -5, 0] })',
@@ -218,7 +218,7 @@ describe('consumeRule 档位：只影响体积链', () => {
   }, 300000)
 
   it('error 档：同一草图两次拉伸（2D 链）不抛——R6 之后它压根不算消费', async () => {
-    const rt: CadRuntime = createRuntime(createNodePorts(), 'brep', undefined, { consumeRule: 'error' })
+    const rt: CadRuntime = createRuntime(createNodePorts(), undefined, { consumeRule: 'error' })
     const res = await rt.execute(fixture('a-reuse-sketch.fai.js'))
     expect(res.failedAt).toBeUndefined()
     expect(res.terminals.filter((t) => !t.hidden)).toHaveLength(2)
@@ -227,7 +227,7 @@ describe('consumeRule 档位：只影响体积链', () => {
 
 describe('错误码：实体 op 拿到非实体', () => {
   it('cad.fillet(face) → E_OP_NEEDS_SOLID，文案给出修法', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     const code = [
       'const body = cad.box(40, 40, 10, { pnt: [0, 0, 0] })',
       'const face = cad.sketchOnFace({ contours: [{ segments: [',
@@ -249,10 +249,10 @@ describe('错误码：实体 op 拿到非实体', () => {
 
 describe('单一入口：getShapeKind 与内核回答一致', () => {
   it('BREP：每个终端的 getShapeKind == kernel.shapeType(handle) 的映射', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'brep')
+    const rt = createEditorRuntime(createNodePorts())
     const res = await rt.execute(fixture('a2-ancestor-chain.fai.js'))
     expect(res.failedAt).toBeUndefined()
-    const kernel = getRuntimeState().backends?.kernel.brep
+    const kernel = getRuntimeState().backends?.kernel.brep as { shapeType: (h: BrepHandle) => string } | null | undefined
     expect(kernel).toBeDefined()
     let checked = 0
     for (const t of res.terminals) {
@@ -266,34 +266,27 @@ describe('单一入口：getShapeKind 与内核回答一致', () => {
     expect(checked).toBeGreaterThanOrEqual(3)
   }, 300000)
 
-  it('双链对拍：同一脚本以 brep / mesh 运行，体积性判定一致', async () => {
-    // 为什么对拍"体积性"而不是逐档字面相等：两条链对 `union` 的**结构**本来就不一样。
-    // OCCT 把相交的两个盒子融合成一张 `solid`，mesh 链保留成员结构回 `compound`
-    // （成员全是实体 ⇒ 体积性相同）。这是既有的引擎差异，不是本次改动的回归——
-    // 本次要保证的是"同一份拓扑事实只有一处判据"，即 `isVolumetric` 不许分叉。
-    // 草图类脚本不在这里对拍：`beginSketch` 没有 mesh 实现（mesh 链已冻结，
-    // 见 AGENTS.md「仅 BREP 链受支持与维护」），强行对拍只会得到 E_MESH_UNSUPPORTED。
+  it('体积性判定：叶子实体为 solid，并集结果为 solid / compound（BEP 单链）', async () => {
+    // 2026-12-15 分面后 cad 只有 BREP 一条链（不再有 brep / mesh 双链对拍）：
+    // 同一脚本跑两次结果一致；叶子实体 kind = solid，并集结果 solid / compound。
     const code = [
       'const jig = cad.box(120, 80, 6, { pnt: [0, 0, 0] })',
       'const boss = cad.box(20, 20, 10, { pnt: [0, 0, 3] })',
       'jig.hide()',
       'const part = cad.union(jig, boss)',
     ].join('\n')
-    const brep = await createEditorRuntime(createNodePorts(), 'brep').execute(code)
-    const mesh = await createEditorRuntime(createNodePorts(), 'mesh').execute(code)
-    expect(brep.failedAt).toBeUndefined()
-    expect(mesh.failedAt).toBeUndefined()
+    const first = await createEditorRuntime(createNodePorts()).execute(code)
+    const second = await createEditorRuntime(createNodePorts()).execute(code)
+    expect(first.failedAt).toBeUndefined()
+    expect(second.failedAt).toBeUndefined()
 
     const volumetricOf_ = (res: ExecutionResult) =>
       [...res.outputs.entries()].map(([id, s]) => `${String(id)}=${isVolumetric(s as Shape)}`).sort()
-    expect(volumetricOf_(brep)).toEqual(volumetricOf_(mesh))
+    expect(volumetricOf_(first)).toEqual(volumetricOf_(second))
 
-    // 叶子实体两侧都是 solid；并集那一步允许 solid / compound 的引擎结构差异
     const kindOfBox = (res: ExecutionResult) => getShapeKind(res.outputs.get(asPartName('jig')) as Shape)
-    expect(kindOfBox(brep)).toBe('solid')
-    expect(kindOfBox(mesh)).toBe('solid')
+    expect(kindOfBox(first)).toBe('solid')
     const unionKind = (res: ExecutionResult) => getShapeKind(res.outputs.get(asPartName('part')) as Shape)
-    expect(['solid', 'compound']).toContain(unionKind(brep))
-    expect(['solid', 'compound']).toContain(unionKind(mesh))
+    expect(['solid', 'compound']).toContain(unionKind(first))
   }, 300000)
 })

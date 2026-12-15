@@ -13,7 +13,7 @@
 ```mermaid
 flowchart LR
   A[Library author writes] -->|exported functions + annotations + contractVersion| B[Host assembles & admits]
-  B -->|registerLib: dual-ops pass through, bare fns lifted| C[.fai.js calls]
+  B -->|registerLib: defineOp ops pass through, bare fns lifted| C[.fai.js calls]
   C -->|ns.fn / cad.* + Result unwrap at statement boundary| D[Engine dispatches & bridges]
   D -->|Shape / handle / data record| C
 ```
@@ -71,15 +71,14 @@ export function external(params: { teeth: number; moduleSize: number; thickness:
 
 `unwrapResult` 只用一条结构判定识别 `Result`——`typeof v.ok === 'boolean'`（`api/internal/result-unwrap.ts`）。因此带布尔字段 `ok` 的数据记录会被当成 Result 解包：`ok: true` 取 `v.value`，`ok: false` 抛 `OpError`。返回的数据记录里绝不要用 `ok` 作字段名。
 
-### 2.4 双路径 op：`defineOp`
+### 2.4 op 声明：`defineOp`
 
-用 `defineOp`（来自 `@faicad/faijs/sdk`）声明两条实现路径和 L3 元数据：
+用 `defineOp`（来自 `@faicad/faijs/sdk`）声明实现与 L3 元数据：
 
 ```ts ignore-check
 import { defineOp } from '@faicad/faijs/sdk'
 
 export const intersect = defineOp({
-  mesh: (...shapes: Shape[]) => booleanMesh(reconcileBrepInputs(shapes), 'intersect'),
   brep: (...shapes: Shape[]) => booleanBrep(shapes, 'intersect'),
   outputs: [...],             // named multi-product fields (§2.6)
   schema: { ... },            // param types for the UI panel (L3)
@@ -87,9 +86,9 @@ export const intersect = defineOp({
 })
 ```
 
-注意这里**缺席**的东西：两条路径都没有 `keepHidden(...)`。布尔把操作数合并，因此消费它们（§2.5）——在那里声明保留，正是这个例子要防的 bug。
+注意这里**缺席**的东西：实现里没有 `keepHidden(...)`。布尔把操作数合并，因此消费它们（§2.5）——在那里声明保留，正是这个例子要防的 bug。
 
-- **`mesh` / `brep`**：两条引擎路径。`mesh` 是默认；`brep` 可选。brep-only op 在 mesh 路径抛 `E_MESH_UNSUPPORTED`。
+- **`brep`**：唯一的实现槽。`defineOp` 为 BREP 链（`cad`）声明 op；缺 `brep` 函数在构建期就抛错。网格运算不经 `defineOp` 声明——它们在独立的 `cad_mesh` 命名空间（`@faicad/faijs-mesh`）。
 - **`engines`**（上例没有它——`intersect` 是中立 op）：只有**平台 op**才需要，即实现里静态 import 了 `occt-kernel/*` 或 `brepkit-kernel/*` 的 op。它点名这个 op 为哪些引擎而写（`engines: ['occt']`）。其余 op 一律不写它，且只能停留在 L1（`getBrepApi()`）。op 元数据里没有第二条声明轴：内核能做什么从引擎本身读（见下方陷阱 2），绝不写在 op 元数据里。**库级**是另一条轴，记的是定位而非实现（§2.11）。
 - **`outputs`**：命名多产物字段（唯一被识别的多产物契约名；数组字段逐元素收养）。
 - **`schema` / `slotMap`**：L3 元数据——UI 面板的参数类型，以及 brepjs 风格调用所需的位置 → 对象装箱表。
@@ -136,7 +135,7 @@ export function solidOf(part: SheetMetalPart): Result<ValidSolid> {
 
 ### 2.8 硬约束
 
-1. **`contractVersion`**：与运行时匹配（`assertContractVersion`）；双路径 op 缺它会被拒绝。
+1. **`contractVersion`**：与运行时匹配（`assertContractVersion`）；导出 `defineOp` op 的库缺它会被拒绝。
 2. **不碰引擎内部**：不得访问引擎内部可变状态（`currentStmt` / `script` / `outputCache` / `brepChain`），不得查询或修改 DAG，不得原地修改已发布的 `Shape`。
 3. **句柄所有权**：返回的句柄一旦被引擎收养，之后不得再 `delete()`（返回即转移）。句柄是从 `0` 起分配的数字，`0` 是合法句柄——见 `docs/api-contract.md` §8.6 的引擎边界契约。
 4. **不启动内核**：不得调用 `initOcctWasm()` / `setOcctWasmInitFn()` / `initBrepkitWasm()`，不得 `import 'occt-wasm'`——启动内核是 Host 的职责（§3.1.1）。唯一例外是宿主角色包自己的 `test-setup.ts`。
@@ -217,12 +216,12 @@ export function buildThread(params: ThreadParams): Result<Solid> { … }
 
 声明前有两点要知道：
 
-- 有效引擎是在**接纳**时解析的，而接纳只存在于**提升**通路上，且库级 `platform` 只注入给裸函数。所以无法兑现的声明一律在装配期被拒，绝不静默丢掉：库以 `autoLift: false` 被接纳，而函数带 `engines` 或库级 `platform` 非空；或者库级 `platform` 非空、库里又导出了未带自身 `engines` 的 dual-op。请在库的 `package.json` 里写 `"faijs": { "autoLift": true }`（或以 `autoLift: true` 注册），让声明有落脚处。
+- 有效引擎是在**接纳**时解析的，而接纳只存在于**提升**通路上，且库级 `platform` 只注入给裸函数。所以无法兑现的声明一律在装配期被拒，绝不静默丢掉：库以 `autoLift: false` 被接纳，而函数带 `engines` 或库级 `platform` 非空；或者库级 `platform` 非空、库里又导出了未带自身 `engines` 的 `defineOp` op。请在库的 `package.json` 里写 `"faijs": { "autoLift": true }`（或以 `autoLift: true` 注册），让声明有落脚处。
 - 一条声明覆盖整个函数。平台依赖按参数分叉时，要么取保守值（整个函数算平台函数），要么把它拆成两个函数——没有按调用点声明的余地。
 
 #### Host 侧的查询面
 
-调用方的两个问题都由**同一份声明**回答，所以两个视图既不会互相矛盾，也不会与实际分派矛盾：
+调用方的两个问题都由**同一份声明**回答，所以两个视图既不会互相矛盾，也不会与执行期的引擎校验矛盾：
 
 | 查询 | 回答 |
 |---|---|
@@ -345,7 +344,7 @@ faijs 原生库（消费 core `Shape`、内部调 core op，如 `sheetmetal`）�
 
 脚本调用已接纳的函数时，边界机制由**引擎自己**处理——Host 不写任何这部分：
 
-1. **分派**：mesh / brep 路径静态判定（链状态 + 引擎身份），无运行时回退。
+1. **引擎校验**：执行前按 op 的 `engines` 白名单对当前 BREP 引擎做静态校验，无运行时回退。
 2. **直传**：faijs `Shape` 实参原样送达库函数（入向不做改写）。
 3. **调用 + unwrap**：函数运行；`Result` 的 `err` 被 unwrap 成语句失败。
 4. **收养**：几何产物跨回成为 faijs `Shape`（三角化 + BREP 槽）；纯数据原样透传（§2.3）。
@@ -425,10 +424,10 @@ export const myOp = defineOp({
 规则（D11，由 `assertLibConforms` + CI 守卫 `check-platform-imports.mjs` 检查）：
 
 1. **`engines` 只写真实引擎 id**——`'occt'` / `'brepkit'` / `'brep_mock'`（禁止裸 `string`）。
-2. **`engines` 就是全部 op 级声明**——在 op 这一级它是唯一的收窄轴，没有别的东西与它并列可声明。op 要么点名自己的引擎，要么是中立 op。两者皆空只允许 mesh-only op。库级是**另一条**轴，记的是定位而非实现（§2.11）。
+2. **`engines` 就是全部 op 级声明**——在 op 这一级它是唯一的收窄轴，没有别的东西与它并列可声明。op 要么点名自己的引擎，要么是中立 op。库级是**另一条**轴，记的是定位而非实现（§2.11）。
 3. **拦截发生在执行期**——非目标引擎下 op 在触碰内核之前失败（`BrepUnsupportedError` → `ExecutionResult.failedAt`）。静态守卫只强制声明本身，不能替代声明。
 4. **`brep_mock` 豁免拦截**（测试替身，D11-3）——但声明的 `engines` 仍参与 parity / engine-switch 测试。
-5. **库的 dual-op 若 import 了平台模块，同样受此约束**——在 `defineOp` 写 `engines`，拦截发生在执行期 `dispatchPath`。`package.json` 的库级 `platform` 则在注册期校验；引擎**匹配**依旧不是注册期的事。
+5. **库的 `defineOp` op 若 import 了平台模块，同样受此约束**——在 `defineOp` 写 `engines`，拦截发生在执行期、调用实现之前。`package.json` 的库级 `platform` 则在注册期校验；引擎**匹配**依旧不是注册期的事。
 
 中立 op（实现只经 `getBrepApi()` L1 方法）*不得*写 `engines`——L1 契约面天然与引擎无关。
 

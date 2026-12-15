@@ -73,9 +73,9 @@ export const LIB_OPTIONS: Parameters<CadRuntime['registerLib']>[2] = {
  * `registerOcctBrepEngine` is idempotent (already-registered → wasm pre-init
  * only), so calling it once per file or per test is equivalent.
  */
-export async function bootGearRuntime(mode: 'auto' | 'mesh' = 'auto'): Promise<CadRuntime> {
+export async function bootGearRuntime(): Promise<CadRuntime> {
   await registerOcctBrepEngine()
-  const runtime = createEditorRuntime(createNodePorts(), mode)
+  const runtime = createEditorRuntime(createNodePorts())
   runtime.registerLib('gear', gearNs, LIB_OPTIONS)
   return runtime
 }

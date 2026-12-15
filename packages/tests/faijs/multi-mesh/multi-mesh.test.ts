@@ -3,7 +3,7 @@
  *
  * For each .fai.js file in test/faijs/multi-mesh/:
  * 1. Analyze with analyzeCode (syntax check + statement summary)
- * 2. Execute with createRuntime (mesh mode)
+ * 2. Execute with createRuntime (cad is BREP-only since the 2026-12-15 split)
  * 3. Verify multiple terminal shapes
  *
  * Run: npx vitest run test/faijs/multi-mesh/multi-mesh.test.ts
@@ -61,8 +61,8 @@ describe('multi-mesh .fai.js tests', () => {
       expect(summaries.length).toBeGreaterThan(0)
     })
 
-    it(`${file}: executes in mesh mode → multiple terminal shapes`, async () => {
-      const runtime = createEditorRuntime(createNodePorts(), 'mesh')
+    it(`${file}: executes on the BREP chain → multiple terminal shapes`, async () => {
+      const runtime = createEditorRuntime(createNodePorts())
       const result = await runtime.execute(code)
 
       expect(result.failedAt).toBeUndefined()

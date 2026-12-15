@@ -190,7 +190,7 @@ interface Coverage {
  * @returns the coverage counts for its final part.
  */
 async function measureUncached(row: CoverageRow): Promise<Coverage> {
-  const runtime: CadRuntime = createEditorRuntime(createNodePorts(), 'brep')
+  const runtime: CadRuntime = createEditorRuntime(createNodePorts())
   try {
     const result: ExecutionResult = await runtime.execute(row.code, { topology: 'auto' })
     expect(result.failedAt, `[${row.label}] 执行失败：${result.failedAt?.message}`).toBeUndefined()

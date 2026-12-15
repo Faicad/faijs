@@ -8,7 +8,7 @@
  * - PMI round-trip：pmiThreads(tapped 形状) 恰 1 条，label 'M3-6H 通（底孔 Φ2.5 通，攻丝）'，
  *   axis 朝下 [0,0,-1]、process 'tapped'。
  *
- * 注：features/features.test.ts 走 mesh 模式，而 fai_drill_tapper 是 brep-only op，
+ * 注：features/features.test.ts 走 cad（BREP 链），fai_drill_tapper 是 brep-only op，
  * 故本 fixture 不放 features/ 目录、由本文件以 brep 模式驱动。
  *
  * Run: npx vitest run faijs/tapper/tapper.test.ts
@@ -52,7 +52,7 @@ describe('fai_drill_tapper e2e (BREP/OCCT)', () => {
   let tappedShape: Shape | undefined
 
   beforeAll(async () => {
-    runtime = createEditorRuntime(createNodePorts(), 'brep')
+    runtime = createEditorRuntime(createNodePorts())
     result = await runtime.execute(readFileSync(FIXTURE, 'utf-8'), { topology: 'auto' })
     tappedShape = result.outputs.get('tapped' as never) as Shape | undefined
   }, 300000)

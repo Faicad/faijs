@@ -43,7 +43,7 @@ function faceRolesOf(runtime: CadRuntime, result: ExecutionResult, part: string)
 describe('D13: extrude first-stmt solid must register role table (0-based handle)', () => {
   for (const engine of ['occt', 'brepkit'] as const) {
     it(`${engine}: sketch+extrude (extrude first entity stmt) → full faceNaming`, async () => {
-      const runtime: CadRuntime = createRuntime(createNodePorts(), 'brep')
+      const runtime: CadRuntime = createRuntime(createNodePorts())
       try {
         const result: ExecutionResult = await runtime.execute(SKETCH_EXTRUDE_FIRST_STMT, { topology: 'auto' })
         expect(result.failedAt).toBeUndefined()
@@ -57,7 +57,7 @@ describe('D13: extrude first-stmt solid must register role table (0-based handle
     }, 120000)
 
     it(`${engine}: box BEFORE sketch+extrude (non-zero handle) → full faceNaming too`, async () => {
-      const runtime: CadRuntime = createRuntime(createNodePorts(), 'brep')
+      const runtime: CadRuntime = createRuntime(createNodePorts())
       try {
         const result: ExecutionResult = await runtime.execute(BOX_THEN_SKETCH_EXTRUDE, { topology: 'auto' })
         expect(result.failedAt).toBeUndefined()
@@ -70,7 +70,7 @@ describe('D13: extrude first-stmt solid must register role table (0-based handle
   }
 
   it('brepkit: every edge of sketch-extruded part0 is edgeRef+chamfer-able', async () => {
-    const runtime: CadRuntime = createRuntime(createNodePorts(), 'brep')
+    const runtime: CadRuntime = createRuntime(createNodePorts())
     try {
       const base: ExecutionResult = await runtime.execute(SKETCH_EXTRUDE_FIRST_STMT, { topology: 'auto' })
       expect(base.failedAt).toBeUndefined()
@@ -82,7 +82,7 @@ describe('D13: extrude first-stmt solid must register role table (0-based handle
       expect(edgeCount).toBeGreaterThan(0)
       const fails: string[] = []
       for (let n = 1; n <= edgeCount; n++) {
-        const r2 = createRuntime(createNodePorts(), 'brep')
+        const r2 = createRuntime(createNodePorts())
         try {
           const code = `${SKETCH_EXTRUDE_FIRST_STMT}\n  let part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, ${n})], type: 'equal', width: 1 })`
           const res: ExecutionResult = await r2.execute(code, { topology: 'auto' })

@@ -109,7 +109,7 @@ async function run(engine: 'occt' | 'smlib'): Promise<RunResult> {
   __resetEngineRegistriesForTests()
   if (engine === 'occt') await registerOcctBrepEngine()
   else await registerSmlibBrepEngine()
-  const rt = createRuntime(createNodePorts(), 'brep')
+  const rt = createRuntime(createNodePorts())
   const res = await rt.execute(CASE09_SCRIPT)
   if (res.failedAt) {
     return { failedAt: `${res.failedAt.callee}: ${res.failedAt.message}`, bbox: null, outputs: res.outputs.size }
@@ -153,7 +153,7 @@ describe('case09 circular fan plate：双引擎执行', () => {
     await registerSmlibBrepEngine()
     const kernel = await createSmlibPrimitives()
     const k = await initSmlibWasm()
-    const rt = createRuntime(createNodePorts(), 'brep')
+    const rt = createRuntime(createNodePorts())
     const res = await rt.execute(CASE09_SCRIPT)
     const partShape = res.outputs.get('part' as never) as Shape | undefined
     expect(partShape).toBeDefined()
@@ -197,7 +197,7 @@ describe('case09 circular fan plate：双引擎执行', () => {
         throw e
       }
     }
-    const rt = createRuntime(createNodePorts(), 'brep')
+    const rt = createRuntime(createNodePorts())
     const res = await rt.execute(CASE09_SCRIPT)
     kernel.getSubShapes = original
     const fails = calls.filter((c) => c.startsWith('FAIL'))

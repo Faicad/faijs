@@ -56,13 +56,13 @@ function rightFaceRole(naming: PartNaming | undefined): string | null | undefine
 }
 
 async function kernelCase(label: string): Promise<{ cx10: number; cx0: number; role: string | null | undefined }> {
-  const rt = createRuntime(createNodePorts(), 'brep', undefined, { execBackend: 'interpreter' })
+  const rt = createRuntime(createNodePorts(), undefined, { execBackend: 'interpreter' })
   const shell = await rt.execute(WEAPP_SHELL_CODE)
   expect(shell.failedAt, `[${label}] 抽壳执行失败: ${JSON.stringify(shell.failedAt)}`).toBeUndefined()
   const shape = shell.outputs.get(asPartName('part1')) as Shape | undefined
   expect(shape, `[${label}] 应产出 part1`).toBeDefined()
 
-  const rt2 = createRuntime(createNodePorts(), 'brep', undefined, { execBackend: 'interpreter' })
+  const rt2 = createRuntime(createNodePorts(), undefined, { execBackend: 'interpreter' })
   const box = await rt2.execute(BOX_ONLY_CODE)
   expect(box.failedAt, `[${label}] box 执行失败`).toBeUndefined()
 

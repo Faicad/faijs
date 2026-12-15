@@ -39,7 +39,7 @@ async function runScript(code: string): Promise<{
   shape: Shape | undefined
   failedAt: unknown
 }> {
-  const runtime = createRuntime(createNodePorts(), 'brep')
+  const runtime = createRuntime(createNodePorts())
   const result = await runtime.execute(code)
   const outputs = Array.from(result.outputs.entries())
   const last = outputs[outputs.length - 1]

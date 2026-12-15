@@ -1,12 +1,16 @@
 /**
- * Parity .fai.js tests — test BREP/mesh equivalence
+ * Determinism .fai.js tests — two independent runs agree on bbox
+ *
+ * 2026-12-15 分面后 cad 只有 BREP 一条链（原「BREP vs mesh」双链对拍已废除：没有 mesh 模式）。
+ * 这个文件保留原有夹具（boolean / drill / primitives / screw / text / transforms）作为
+ * BREP 链的冒烟覆盖，断言改为「两个独立 runtime 执行同一脚本，包围盒一致」。
  *
  * For each .fai.js file in test/faijs/parity/:
  * 1. Analyze with analyzeCode (syntax check + statement summary)
- * 2. Execute in BREP mode and mesh mode
+ * 2. Execute the script in two fresh runtimes (both BREP-only)
  * 3. Verify bbox/size are equivalent (within tolerance)
  *
- * Run: npx vitest run test/faijs/parity/parity.test.ts
+ * Run: npx vitest run faijs/parity/parity.test.ts
  */
 
 import { describe, it, expect, beforeAll } from 'vitest'
@@ -67,7 +71,7 @@ function closeTo(a: number, b: number, relTol: number = 0.01): boolean {
   return diff <= relTol * mag || diff < 1e-6
 }
 
-describe('parity .fai.js tests (BREP vs mesh)', () => {
+describe('determinism .fai.js tests (two fresh runtimes, BREP-only)', () => {
   const files = listFaijsFiles()
 
   for (const file of files) {
@@ -79,9 +83,9 @@ describe('parity .fai.js tests (BREP vs mesh)', () => {
       expect(summaries.length).toBeGreaterThan(0)
     })
 
-    it(`${file}: BREP and mesh modes produce equivalent bbox (1% tolerance)`, async () => {
-      // Execute in BREP mode
-      const brepRuntime = createEditorRuntime(createNodePorts(), 'brep')
+    it(`${file}: two independent runs produce equivalent bbox (1% tolerance)`, async () => {
+      // First run
+      const brepRuntime = createEditorRuntime(createNodePorts())
       const brepResult = await brepRuntime.execute(code)
       expect(brepResult.failedAt).toBeUndefined()
 
@@ -102,8 +106,8 @@ describe('parity .fai.js tests (BREP vs mesh)', () => {
       // that single atomic execute past 60s.
       await yieldWorkerRpc()
 
-      // Execute in mesh mode
-      const meshRuntime = createEditorRuntime(createNodePorts(), 'mesh')
+      // Second, independent run (same BREP chain — there is no mesh mode any more)
+      const meshRuntime = createEditorRuntime(createNodePorts())
       const meshResult = await meshRuntime.execute(code)
       expect(meshResult.failedAt).toBeUndefined()
 
@@ -112,7 +116,7 @@ describe('parity .fai.js tests (BREP vs mesh)', () => {
       const meshBBox = computeBBox(meshShape!.positions)
       const meshSize = bboxSize(meshBBox)
 
-      // For screw, allow larger tolerance due to thread differences
+      // For screw, allow a slightly larger tolerance (thread tessellation is the heaviest read)
       const tolerance = file.includes('screw') ? 0.05 : 0.01
 
       // Verify bbox sizes are close (tolerance)

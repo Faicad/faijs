@@ -22,7 +22,7 @@ import type { Shape } from '@faicad/faijs/api'
 const cadNs = createApiNamespaceWithEditorOps()
 
 function brepRuntime(): CadRuntime {
-  return new CadRuntime(createNodePorts(), 'brep', { cad: cadNs })
+  return new CadRuntime(createNodePorts(), { cad: cadNs })
 }
 
 const runtimes: CadRuntime[] = []

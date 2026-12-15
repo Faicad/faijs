@@ -9,10 +9,9 @@
  * This file: the scenario build plus the acceptance assertions that only need
  * the one built result.
  *   ① g1 is a faijs Shape (hasBrep === true, mesh payload non-empty)
- *   ② the cad.union boolean runs on the BREP chain ("brep" path, no degrade)
+ *   ② the cad.union boolean runs on the BREP chain (cad is BREP-only, no degrade)
  *   ③ the planetary multi-output record { sun, planets, ring } keeps structure
  *   ④ STEP export of the union carries ADVANCED_FACE (exact, not faceting)
- *   ⑥ mesh-mode invocation → E_MESH_UNSUPPORTED (no silent fallback)
  *   ⑦ repeated same-code executions keep the kernel arena bounded
  * ⑤ (incremental recompute policy) lives in `test-fixture-lib-recompute.test.ts`
  * and `test-fixture-lib-recompute-lib-change.test.ts`.
@@ -21,7 +20,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { asPartName } from '@faicad/faijs/identity'
 import { hasBrep, isShape } from '@faicad/faijs/shape'
-import { dispatchPath } from '@faicad/faijs/cad-runtime/backend-dispatch'
 import { getKernel } from '@faicad/faijs/occt-kernel/occtKernel'
 import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import type { Shape } from '@faicad/faijs/shape/types'
@@ -32,7 +30,7 @@ let runtime: CadRuntime
 let result: Awaited<ReturnType<CadRuntime['execute']>>
 
 beforeAll(async () => {
-  runtime = await bootGearRuntime('auto')
+  runtime = await bootGearRuntime()
   result = await runtime.execute(SCRIPT)
 }, 240000)
 
@@ -46,7 +44,7 @@ function activeValue(part: string): unknown {
   return result.activeValues?.get(asPartName(part))
 }
 
-describe('P26 test-fixture-lib §8.4 — build, acceptance ①②③④⑥ and kernel arena ⑦', () => {
+describe('P26 test-fixture-lib §8.4 — build, acceptance ①②③④ and kernel arena ⑦', () => {
   it('① g1 is a faijs Shape: hasBrep === true and a non-empty mesh payload', () => {
     expect(result.failedAt).toBeUndefined()
     const g1 = shapeOf('g1')
@@ -56,11 +54,9 @@ describe('P26 test-fixture-lib §8.4 — build, acceptance ①②③④⑥ and k
     expect(g1.indices.length).toBeGreaterThan(0)
   })
 
-  it('② the cad.union boolean runs on the BREP chain ("brep" path, result keeps its slot)', () => {
-    const g = shapeOf('g1')
+  it('② the cad.union boolean runs on the BREP chain (cad is BREP-only; result keeps its slot)', () => {
     const u1 = shapeOf('u1')
     expect(hasBrep(u1)).toBe(true)
-    expect(dispatchPath([g, u1], { brep: () => undefined })).toBe('brep')
   })
 
   it('③ the planetary multi-output record { sun, planets, ring } keeps its structure', () => {
@@ -83,17 +79,6 @@ describe('P26 test-fixture-lib §8.4 — build, acceptance ①②③④⑥ and k
     expect(step).toContain('ADVANCED_FACE')
     expect(step).not.toContain('POLY_FACE')
   })
-
-  it('⑥ mesh mode hits E_MESH_UNSUPPORTED when invoking the gear library (no silent fallback)', async () => {
-    const r = await bootGearRuntime('mesh')
-    try {
-      const res = await r.execute(SCRIPT)
-      expect(res.failedAt).toBeDefined()
-      expect(res.failedAt!.message).toMatch(/E_MESH_UNSUPPORTED|not supported|mesh/i)
-    } finally {
-      r.dispose()
-    }
-  }, 120_000)
 
   it('⑦ repeated identical executions keep the kernel arena bounded (no per-statement handle leak)', async () => {
     const kernel = getKernel() as unknown as { shapeCount: number }

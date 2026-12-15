@@ -13,7 +13,7 @@
  * - A7：多输入 op（union）取第一个携带外观的输入（inputs.find 语义）。
  *
  * 限制：多输出（outputs: [...]）record 分支的继承目前只存在于 brep-only op
- * （splitByPlane/split），需 OCCT wasm——本文件 mesh 模式不覆盖该分支；
+ * （splitByPlane/split），需 OCCT wasm——2026-12-15 分面后 cad 只有 BREP 链（原「mesh 模式」分支已废除）；
  * wrapByKeys 路径与单产物共用 inheritInputAppearance（define-op.ts），
  * 单产物行为已由 A3/A4 锁定。
  */
@@ -108,11 +108,11 @@ return { shape: u }
 const cadNs = createApiNamespaceWithEditorOps()
 
 function moduleRuntime(): CadRuntime {
-  return new CadRuntime(createNodePorts(), 'mesh', { cad: cadNs })
+  return new CadRuntime(createNodePorts(), { cad: cadNs })
 }
 
 function directRuntime(): CadRuntime {
-  return new CadRuntime(createNodePorts(), 'mesh', { cad: cadNs })
+  return new CadRuntime(createNodePorts(), { cad: cadNs })
 }
 
 const runtimes: CadRuntime[] = []

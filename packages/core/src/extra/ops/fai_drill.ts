@@ -7,7 +7,7 @@
  * 本 op 不做任何 world→local 转换、不读取 partTransform。同一脚本在任何入口
  * （交互式 / 容器重放 / 手写）重放结果一致。
  *
- * dispatchPath 静态判定 brep/mesh。
+ * 只走唯一 BREP 链。
  * BREP 路径：OCCT cut（简单孔）或 threadBrep + cut（螺丝孔）。
  */
 

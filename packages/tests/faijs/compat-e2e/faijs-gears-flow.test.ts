@@ -10,8 +10,8 @@
  *   ① the async product is adopted into a faijs Shape on the BREP chain
  *      (not a promise leaking out of the statement);
  *   ② the downstream cad op keeps the BREP chain (no degrade to mesh);
- *   ③ STEP export carries ADVANCED_FACE (exact geometry, not faceting);
- *   ④ mesh mode rejects loudly (E_MESH_UNSUPPORTED — brep-only compat op).
+ *   ③ STEP export carries ADVANCED_FACE (exact geometry, not faceting).
+ *   (④「mesh 模式 → E_MESH_UNSUPPORTED」已随 2026-12-15 分面删除：cad 只有 BREP 一条链。)
  */
 
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -39,7 +39,7 @@ let result: Awaited<ReturnType<CadRuntime['execute']>>
 
 beforeAll(async () => {
   await registerOcctBrepEngine()
-  runtime = createEditorRuntime(createNodePorts(), 'auto')
+  runtime = createEditorRuntime(createNodePorts())
   runtime.registerLib('gears', gears as never, {
     autoLift: true,
     packageName: '@faicad/faijs-gears',
@@ -78,16 +78,4 @@ describe('@faicad/faijs-gears through the compat boundary', () => {
     await yieldWorkerRpc()
   })
 
-  it('④ mesh mode rejects loudly: E_MESH_UNSUPPORTED, no fallback', async () => {
-    const meshRuntime = createEditorRuntime(createNodePorts(), 'mesh')
-    meshRuntime.registerLib('gears', gears as never, {
-      autoLift: true,
-      packageName: '@faicad/faijs-gears',
-    })
-    const meshResult = await meshRuntime.execute(SCRIPT)
-    expect(meshResult.failedAt).toBeDefined()
-    expect(String(meshResult.failedAt?.message ?? '')).toMatch(/E_MESH_UNSUPPORTED/)
-    meshRuntime.dispose()
-    await yieldWorkerRpc()
-  })
 })

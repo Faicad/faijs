@@ -2,7 +2,7 @@
  * faijs-extra svgExtrude — SVG 挤出创建库函数（creator 函数，无输入）
  *
  *
- * dispatchPath 静态判定 brep/mesh，产物经 solid()/fromBrep() 构造器创建。
+ * 实现在唯一 BREP 链上运行，产物经 fromBrep() 构造器创建。
  */
 
 import type { Shape, Vec3 } from '../../shape/types'

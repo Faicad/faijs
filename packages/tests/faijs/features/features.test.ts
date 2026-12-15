@@ -3,7 +3,7 @@
  *
  * For each .fai.js file in test/faijs/features/:
  * 1. Analyze with analyzeCode (syntax check + statement summary)
- * 2. Execute with createRuntime (mesh mode)
+ * 2. Execute with createRuntime (cad is BREP-only since the 2026-12-15 split)
  * 3. Verify non-empty mesh, valid bbox
  *
  * Run: npx vitest run test/faijs/features/features.test.ts
@@ -63,8 +63,8 @@ describe('features .fai.js tests', () => {
       expect(summaries.length).toBeGreaterThan(0)
     })
 
-    it(`${file}: executes in mesh mode → non-empty mesh`, async () => {
-      const runtime = createEditorRuntime(createNodePorts(), 'mesh')
+    it(`${file}: executes on the BREP chain → non-empty mesh`, async () => {
+      const runtime = createEditorRuntime(createNodePorts())
       const result = await runtime.execute(code)
 
       expect(result.failedAt).toBeUndefined()

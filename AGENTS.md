@@ -6,7 +6,7 @@
 2. **分析 bug 不准钻牛角尖。** 遇到难解 bug，必须先给出**全局清单**（总共哪些点可能挂死/出错、各自条件），先报全局再谈单点；不准几个小时死盯一个点、被问「有哪些死锁」却回答不出来。单点长时间无解就上浮问题、如实告知，而不是无限深挖。
 3. **如实汇报一切。** 未解决的 bug 永远不写成「已解决 / implemented」；用户叫停 / 禁跑后立即停手，不在未授权下继续跑任务。
 
-Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**仅 BREP 执行链受支持与维护（2026-11-07 起）；mesh 执行链冻结、不再维护。**
+Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**`cad` 面只有 BREP 一条执行链（无执行模式、无 mesh 实现槽）；网格建模是独立的 `cad_mesh` 命名空间（`@faicad/faijs-mesh`）。**
 
 **monorepo（npm workspaces，2026-08-30 P1–P6.6）**：根 `package.json` 为 `@faicad/faijs-monorepo`（private 聚合器，原根门面已废弃、见下）、`packages/core`（`@faicad/faijs` 引擎，2026-09-19 D2-A 升格为公开包名；L3 API 面在 `core/src/api/`，P6 起并入 core）、`packages/mesh`（`@faicad/faijs-mesh`，网格面实现 + `cad_mesh` 命名空间，2026-12-15 分面）、`packages/cli`（`@faicad/faijs-cli`，装配型 CLI：`faijs` 命令看见 cad + cad_mesh + gears + sheetmetal + fasteners，**不含 cam**——cam 仍在测试阶段）、`packages/fixtures`（数据包）、`packages/tests`（集成测试）、`packages/demo`（private）。构建产物各包 `dist/`；**测试/CLI 直接消费 `src/`**（vitest alias + tsconfig paths，M7 免打包；`packages/demo` 例外——独立化后经 workspace 依赖消费各包 `dist/`，见下）。
 
@@ -67,7 +67,7 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 | `pwsh -NoProfile scripts/ci.ps1` | Windows 全量 CI：lint → typecheck → build → workspace 测试 + stderr 检查 → 守卫 → demo e2e ×2 → pack |
 | `scripts/ci.sh` | Linux/macOS 版；Windows 下会报错提示改用 ps1 |
 | `npx tsx packages/core/scripts/faijs-cli.ts check <f.fai.js>` | 干跑校验（parse + schema + 引用预检） |
-| `npx tsx packages/core/scripts/faijs-cli.ts run <f.fai.js> --out x.stl\|step [--mode auto\|brep\|mesh]` | 执行并导出；STEP 需要 BREP 链存活 |
+| `npx tsx packages/core/scripts/faijs-cli.ts run <f.fai.js> --out x.stl\|step` | 执行并导出（单链 BREP）；STEP 需要 BREP 链存活 |
 | `npm run doc-sync` | 文档规范全量检查（10 项门禁：inventory、脚本面 JSDoc、链接、换行、双语、类型等价、Mermaid、导出 JSDoc、ts 编译、引用） |
 | `npm run archive-plans` | 归档上月 docs/plans/ 文档到 yyyy-mm/ 文件夹（每月 1 号运行） |
 | `npx tsx scripts/check-api-test-coverage.ts --package=<dir>` | API 测试覆盖门禁：基于源码 AST，检查每包导出 API 是否被本包 `test/` 引用（L1），且每个参数是否在调用点被覆盖（L2）。不依赖 build。各包可经 `npm run check:api-coverage -w <pkg>` 单独运行。已知缺口由各包 `api-coverage-baseline.json` 暂放过（防退化），`--generate-baseline` 刷新 baseline |
@@ -75,14 +75,14 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 ## 架构（L0–L3 分层，全部位于 `packages/core/src/`）
 
 - **L0 文本层** `lang/`：parser（acorn，**先解析后编译，执行交给 JS 虚拟机**）、codegen、args-schema。`.fai.js` 是合法 JS 子集，语句 id 用 `sN`（StmtId），产出变量名用词法名（UI 自动生成代码采用 `partN` 形式，见 `lang/allocate-id.ts`）。
-- **L1 几何层**：`brep/`（OCCT brep 链）、`mesh/`（manifold-3d mesh 路径，按模块具名导出，**无任何聚合门面**）、`boolean/`、`primitives/`、`sdf/`、`topology/`、`sketch/`（planegcs 草图求解）、`extra/`（编辑器 op：`fai_drill`/`fai_extrude`/`fai_split`/`group`/`assembly`/`copy`/`load`/`text`/`svgExtrude`）；**L3 API 库面在 `api/`（core 内）——库函数经 `@faicad/faijs/api` 导入，`cad` 命名空间经 `createRuntime` 内置注入（保留绑定，不可被宿主修改）**。
+- **L1 几何层**：`brep/`（OCCT / brepkit BREP 引擎链与注册表）、`primitives/`、`topology/`、`geometry2d/`、`sketch/`（planegcs 草图求解）、`extra/`（编辑器 op：`fai_drill`/`fai_extrude`/`fai_split`/`group`/`assembly`/`copy`/`load`/`text`/`svgExtrude`）；**L3 API 库面在 `api/`（core 内）——库函数经 `@faicad/faijs/api` 导入，`cad` 命名空间经 `createRuntime` 内置注入（保留绑定，不可被宿主修改）**。网格实现（manifold-3d 等）在 `packages/mesh`（`@faicad/faijs-mesh`），core 零网格依赖。
 - **L2 编排** `cad-runtime/`：`CadRuntime` + `HostPorts`（csg/sdf/fonts/assets/events 注入接口）。
 - **L3 Host**：`node-host/`（fs）+ `browser-host/`（worker）。
-- **双链路执行（仅 BREP 受支持）**：库函数经 `defineOp` 声明实现集（`@faicad/faijs/sdk`），`cad-runtime/backend-dispatch.ts` 按静态规则分派，无运行时回退；BREP 链状态在 `brep/brep-chain.ts`。**2026-11-07 起，仅 BREP 链受支持与维护**：新 op、新能力、缺陷修复、新测试一律只落 BREP 实现；mesh 实现为冻结遗留面——不新增能力、不修复缺陷（已知缺陷只登记不修）、不写新测试，既有 mesh 测试文件仅作冻结基线（不红即可）。**冻结的是 op 内的 mesh 实现槽，不约束 `cad_mesh` 命名空间**：`cad_mesh`（`@faicad/faijs-mesh`）是 2026-12-15 分面后独立维护的网格面，可以新增网格能力（先例：`cad_mesh.sections`，2026-12-16）。单位 mm、+Z 向上、角度用度（契约见 `docs/api-contract.md`）。
-- **op 三分类**：① faijs 特有 dual-op（`defineOp({mesh, brep})`，如 `box`/`union`/`knurl`——存量双实现仍在运行，但 mesh 实现冻结，改动只落 brep 实现）；② compat op（`compatOp(fn, spec)`，brep-only，如 `fuse`/`cut`/`extrude`——从早期 brepjs 投影（已内化为第一方代码），mesh 模式抛 `E_MESH_UNSUPPORTED`）；③ TS 兼容面纯投影（re-export，非 op——`Sketcher`/`Blueprint`/`draw` DSL、`ok`/`err`/`isErr` 组合子、子形状查询 `getFaces`/`getEdges`）。`compatOp` 和 `admitCompatLib` 的底层封装见 `docs/api-contract.md` § 7.7–7.8。
+- **单链 BREP 执行**：库函数经 `defineOp({ brep })` 声明实现（`@faicad/faijs/sdk`，`brep` 是唯一实现槽）；op 调用时先过输入门禁（`needsSolid` / `paramDims`），再按 op 的 `engines` 白名单对当前 BREP 引擎做静态校验（不匹配抛 `BrepUnsupportedError`，`brep_mock` 豁免），然后执行 `brep` 实现——无运行时回退、无执行模式。BREP 链状态在 `brep/brep-chain.ts`。`cad_mesh`（`@faicad/faijs-mesh`）是独立维护的网格面，可以自由新增网格能力（如 `cad_mesh.sections`）。单位 mm、+Z 向上、角度用度（契约见 `docs/api-contract.md`）。
+- **op 三分类**：① `defineOp({ brep })` op（cad 面主体，如 `box`/`union`/`fillet`——唯一实现槽 `brep`，`defineOp({ mesh, brep })` / `defineOp({ mesh })` 在构建期即抛错）；② compat op（`compatOp(fn, spec)`，如 `fuse`/`cut`/`extrude`——从早期 brepjs 投影（已内化为第一方代码），内核句柄 + Result 边界）；③ TS 兼容面纯投影（re-export，非 op——`Sketcher`/`Blueprint`/`draw` DSL、`ok`/`err`/`isErr` 组合子、子形状查询 `getFaces`/`getEdges`）。`compatOp` 和 `admitCompatLib` 的底层封装见 `docs/api-contract.md` § 7.7–7.8。
 - **错误体系 = Result 原生**：对外 API 全面采用 `Result`/`BrepError` 体系（`ok`/`err`/`isOk`/`isErr`/`map`/`andThen`/`unwrap`）。TS 兼容面 Result 原样返回；cad 脚本面语句边界自动 unwrap（err → `ExecutionResult.failedAt`，存量 `.fai.js` 零修改）；库边界面经 `compatOp` 边界 unwrap。
-- **引擎定位（与 brepjs 项目不同）**：faijs 明确区分 mesh 引擎与 brep 引擎——mesh 是正式数据、不是预览（如 sdf 模型只能以 mesh 表示）。**但自 2026-11-07 起，mesh 执行链冻结、不再维护，BREP 链是唯一受支持的执行链**（mesh 作为数据表示的事实不变）。UI 层预览应采用更轻量级的方式实现（如幽灵渲染/叠加层），不应依赖"先用 mesh 拆解重建几何来充当预览"。
-- 入口：`@faicad/faijs` = `packages/core`（原根门面已删除，公开名由 core 升格继承，D2-A）。`packages/core/src/index.ts` 是引擎主入口，`createRuntime` 内置注入 `cad` 命名空间（不需要外部包装）。子路径包括 `/browser`（不含 node-host）/ `/node` / `/sdk` / `/api` / `/csg` / `/sdf` / `/sketch` / `/extra` / `/mesh/*` / `/brep/*` / `/topology/*` / `/dual-engine/*` / `/occt-kernel/*` / `/primitives/*` 等 116 个。浏览器构建里静态 import node-host 会 404——Node 专用代码一律从 `@faicad/faijs/node` 导入。
+- **引擎定位**：faijs 区分 BREP 面（`cad`，精确几何）与网格面（`cad_mesh`，三角网格是正式数据而非预览）——两个独立命名空间，只在 `cad.fromMesh` / `cad_mesh.fromBrep` 处交汇。`cad` 只有 BREP 链。UI 层预览应采用更轻量级的方式实现（如幽灵渲染/叠加层），不应依赖"先用 mesh 拆解重建几何来充当预览"。
+- 入口：`@faicad/faijs` = `packages/core`（原根门面已删除，公开名由 core 升格继承，D2-A）。`packages/core/src/index.ts` 是引擎主入口，`createRuntime` 内置注入 `cad` 命名空间（不需要外部包装）。子路径包括 `/browser`（不含 node-host）/ `/node` / `/sdk` / `/api` / `/sketch` / `/extra` / `/brep/*` / `/topology/*` / `/occt-kernel/*` / `/primitives/*` 等（网格子路径在 `@faicad/faijs-mesh`）。浏览器构建里静态 import node-host 会 404——Node 专用代码一律从 `@faicad/faijs/node` 导入。
 
 ## 库开发者 vs 脚本开发者：两套 API 面，禁止混用
 
@@ -90,8 +90,8 @@ faijs 同时服务两类人，他们看到的是**不同的 API 面**。混为�
 
 ### 一、脚本开发者（写 `.fai.js` 模型的人）
 
-- **只面对一样东西：`cad` 命名空间**（`cad.box(...)`、`cad.union(a, b)`、`cad.fillet(...)`）。它由 `createRuntime` 内置注入（`cad` 是唯一保留绑定名，宿主不得注册或覆盖）；脚本面可见的 op 名以 `lang/symbol-table.generated.ts` 为权威清单。
-- **`cad.<op>` 是语言/运行时契约，不是模块路径**：它解析到 `api/` 里的 op 定义对象（`defineOp({ mesh, brep })`），再由 `cad-runtime/backend-dispatch.ts` 按静态规则分派到 mesh 或 brep 实现。
+- **主要面对 `cad` 命名空间**（`cad.box(...)`、`cad.union(a, b)`、`cad.fillet(...)`），网格面则用独立的 `cad_mesh` 命名空间（由 HostPorts 注入）。`cad` 由 `createRuntime` 内置注入（`cad` 与 `cad_mesh` 是保留绑定名，宿主不得注册或覆盖）；脚本面可见的 op 名以 `lang/symbol-table.generated.ts` 为权威清单。
+- **`cad.<op>` 是语言/运行时契约，不是模块路径**：它解析到 `api/` 里的 op 定义对象（`defineOp({ brep })`），由 `defineOp` 边界在唯一 BREP 链上执行并做引擎校验。
 - **不受本仓文件组织变化影响**：op 名、签名、语义不变，存量 `.fai.js` 一律无需改写。
 - 编辑器专用 op（`fai_drill` / `fai_extrude` / `fai_split` / `group` / `assembly` / `copy` / `load` / `text` / `svgExtrude`）以及 `sketch` 由 `createRuntime` 内置进 `cad` 命名空间——脚本开发者只需知道它们可用，不需要知道包结构。
 
@@ -101,7 +101,7 @@ faijs 同时服务两类人，他们看到的是**不同的 API 面**。混为�
   - API / sdk：`@faicad/faijs/api`、`@faicad/faijs/sdk`（`defineOp` / `compatOp`）
   - 几何内核：`@faicad/faijs/mesh/{primitives,transform,boolean,query,io,stl-loader,import-model,manifold-loader,rigid-transform,stl-unit,threemf-bambu,threemf-view,types,meshdata/*}`、`@faicad/faijs/brep/*`、`@faicad/faijs/primitives/*`
   - 运行时 / 解析：`@faicad/faijs/runtime-state`、`@faicad/faijs/symbol-table`、`@faicad/faijs/identity`、`@faicad/faijs/shape`、`@faicad/faijs/api/api-namespace`
-- **⛔ 禁止把 `packages/core/src/mesh/` 的内核门面当公开 API。** 该目录**不提供**任何 `cad` / `meshCad` 形状的聚合对象（2026-10-06 B3 补正已整体删除）。要 `box` 就 `import { box } from '@faicad/faijs/mesh/primitives'`；找不到「什么都有的那个对象」是**预期行为**，不是缺 API。
+- **⛔ 禁止把网格内核当 `cad` 的公开 API。** 网格实现位于 `packages/mesh`（`@faicad/faijs-mesh`），不提供任何 `cad` / `meshCad` 形状的聚合对象；要网格操作就走 `cad_mesh` 命名空间。找不到「什么都有的那个对象」是**预期行为**，不是缺 API。
 - **需要用「脚本面那套 op 对象」时，拿命名空间本身**：`createApiNamespace()`（`@faicad/faijs/api/api-namespace`）——这是完整的 cad 面（平台 + sketch + extra），不再有独立的编辑器面装配入口。core 内部就是这么做的（见 `api/cadquery-selectors/face.ts`）。
 - **命名纪律**：`cad` 这个名字只属于脚本面。库层面再出现 `cad` / `xxxCad` 形状的聚合对象，一律视为设计缺陷。
 - 用自己的库扩展 faijs（写 op、做下游库）另见 `docs/library-dev-guide.md`。
@@ -116,7 +116,7 @@ faijs 同时服务两类人，他们看到的是**不同的 API 面**。混为�
 - **`packages/core/src/api/api.d.ts` 是生成文件**：由 `packages/core/scripts/gen-api-dts.ts` 生成（内嵌函数目录），禁止手改；改 schema 后必须重跑 `npx tsx packages/core/scripts/gen-api-dts.ts`。
 - **测试 stderr 零容忍**（CI 强制）：任何测试输出 `stderr |` 行即判失败。测试若故意触发错误，必须在测试内 spy `console.warn/error` 并断言；禁止全局静默 stderr。
 - **typecheck/lint 覆盖测试**：各包 `tsc --noEmit` 的 include 含 `src/**/*.ts` + `test/**/*.ts`；`packages/tests` 的集成测试由 `npm run typecheck -w @faicad/faijs-tests` 单独覆盖——改动后手动跑 vitest 验证。
-- 测试分布：各包 `test/**/*.test.ts(x)`（与 `src/` 平级、独立目录，不再与源码同目录）、`packages/tests/faijs/`（按功能分目录，含 `.fai.js` fixture）、`packages/fixtures/data/`（step/stl/3mf/svg 数据）。第三方库通道测试 fixture 在 `packages/tests/faijs/compat-e2e/_support/`。parity 测试（BREP vs mesh 一致性）在 `beforeAll` 里 `initOcctWasm()`。fixture 路径已 `import.meta.url` 化（与 cwd 无关）。
+- 测试分布：各包 `test/**/*.test.ts(x)`（与 `src/` 平级、独立目录，不再与源码同目录）、`packages/tests/faijs/`（按功能分目录，含 `.fai.js` fixture）、`packages/fixtures/data/`（step/stl/3mf/svg 数据）。第三方库通道测试 fixture 在 `packages/tests/faijs/compat-e2e/_support/`。BREP 确定性测试（两次独立运行结果一致）与 parity 夹具在 `beforeAll` 里 `initOcctWasm()`。fixture 路径已 `import.meta.url` 化（与 cwd 无关）。
 - **API 测试覆盖门禁**（CI 强制）：每个可发布包的导出 API 必须被本包 `test/` 引用（L1），且每个参数必须在调用点被覆盖（L2）。由 `scripts/check-api-test-coverage.ts` 基于源码 AST 判定，不依赖 build。新增导出 API 或新参数未测试 → CI 失败。
 - 仓库文档双语配对（英文 `foo.md` + 中文 `foo.zh.md` + `foo.i18n.yaml`），见 [docs/i18n/README.md](docs/i18n/README.md)。例外：`docs/plans/`、`docs/analysis/`、`AGENTS.md` 不配对。commit message 用 conventional commits（英文）；代码注释用英文。
 
@@ -146,13 +146,9 @@ faijs 同时服务两类人，他们看到的是**不同的 API 面**。混为�
 
 ## ⚠️ BREP/mesh 路径判定红线：静态规则，禁止运行时回退
 
-**BREP 链是否可用，由静态规则在执行前判定，不是运行时 try-catch 判定。** 
+**op 能否在当前引擎执行，由静态规则在执行前判定，不是运行时 try-catch 判定。**
 
-是否用 mesh 在执行前就应知道。BREP 路径执行抛异常 = 设计缺陷或 bug，必须直接报错暴露。
-
-Brep链可以切换，没有回退。在链上增加一个brep不支持的操作后，该链的后续部分采用mesh处理。该链之前的部分不变，仍然是brep处理。这就是切换。
-
-链切换机制仍在：切换后的 mesh 段是**冻结遗留面**，不受支持与维护；新开发的唯一目标链是 BREP。
+`cad` 只有唯一一条 BREP 链：没有执行模式、没有 mesh 实现槽、没有运行时降级。BREP 路径执行抛异常 = 设计缺陷或 bug，必须直接报错暴露。网格建模一律走独立命名空间 `cad_mesh`；两层之间只经 `cad.fromMesh` / `cad_mesh.fromBrep` 显式转换。
 
 
 拓扑数据必须来自faijs，其他使用faijs的上层应用不准自己写拓扑；而且拓扑数据必须和显示拾取时的mesh必须一一对应。

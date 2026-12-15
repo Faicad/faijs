@@ -58,7 +58,7 @@ function computeMetrics(shape: Shape): M {
 }
 
 async function runScript(code: string): Promise<M> {
-  const runtime = createRuntime(createNodePorts(), 'brep')
+  const runtime = createRuntime(createNodePorts())
   const res = await runtime.execute(code)
   if (res.failedAt) {
     return { vol: 0, area: 0, tri: 0, faceGroups: 0, bbox: [0, 0, 0], ok: false, failedAt: `${res.failedAt.callee}: ${res.failedAt.message}`, faceCount: 0 }
@@ -84,7 +84,7 @@ async function runScript(code: string): Promise<M> {
 
 /** 同时度量脚本所有输出（如 splitByPlane 的 positive/negative） */
 async function runScriptAll(code: string): Promise<Record<string, M>> {
-  const runtime = createRuntime(createNodePorts(), 'brep')
+  const runtime = createRuntime(createNodePorts())
   const res = await runtime.execute(code)
   const out: Record<string, M> = {}
   for (const [name, shape] of res.outputs as Map<string, Shape>) {

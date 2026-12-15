@@ -5,8 +5,8 @@
  * - T-A4 `equal`：box → chamfer(edges, type:'equal', width:1) → BREP 未断链、
  *   面数 6→7、体积减少 ½·w²·L = ½·1·20 = 10（区域 for 盒子棱长 20）。
  * - T-A5 `twoDistances` / `distanceAngle`：实测体积减少符合 §3.5 三角形换算。
- * - T-A6 错误路径：空 edges、缺 faces、width≤0、angle=0/90、mesh 模式下裸网格输入
- *   → E_MESH_SOLID_UNSUPPORTED（chamfer 自 2026-10-01 起有网格实现，BREP 侧见 T-A4/T-A5）。
+ * - T-A6 错误路径：空 edges、缺 faces、width≤0、angle=0/90。
+ *   （2026-12-15 分面后 cad 只有 BREP 链，原「mesh 模式 + 裸网格输入 → E_MESH_SOLID_UNSUPPORTED」用例已删除）
  *
  * stderr 零容忍（CI 强制）：故意失败用例内 spy console.warn/error 并断言未被调用。
  */
@@ -53,7 +53,7 @@ describe('chamfer e2e (BREP/OCCT)', () => {
   let runtime: CadRuntime
 
   beforeEach(() => {
-    runtime = createEditorRuntime(createNodePorts(), 'brep')
+    runtime = createEditorRuntime(createNodePorts())
   })
 
   afterEach(() => {
@@ -115,29 +115,6 @@ describe('chamfer e2e (BREP/OCCT)', () => {
     expect(errorSpy).not.toHaveBeenCalled()
   })
 
-  it('T-A6b: mesh 模式 + 裸网格输入 → E_MESH_SOLID_UNSUPPORTED（不静默回退 BREP）', async () => {
-    const meshRuntime = createEditorRuntime(createNodePorts(), 'mesh')
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const code = `
-      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
-      const part1 = cad.chamfer(part0, { edges: [${BOX_EDGE}], type: 'equal', width: 1 })
-    `
-    try {
-      const result = await meshRuntime.execute(code, { topology: 'auto' })
-      // chamfer 自 2026-10-01 起有 mesh 实现（brepkit 网格后端），mesh 模式因此走**网格路径**，
-      // 不再是"无 mesh 实现 → E_MESH_UNSUPPORTED"。网格路径只认网格实体 + 已装配的网格后端；
-      // 本宿主两者皆无（box 在 mesh 模式下是裸网格），故如实拒绝。
-      expect(result.failedAt).toBeDefined()
-      expect(result.failedAt!.message).toMatch(/E_MESH_SOLID_UNSUPPORTED/)
-      // 关键红线：拒绝是**静态**的，没有偷偷回退到 BREP 链把 part1 做出来。
-      expect(result.brepChain.solidCache.has(asPartName('part1'))).toBe(false)
-    } finally {
-      meshRuntime.dispose()
-      warnSpy.mockRestore()
-      errorSpy.mockRestore()
-    }
-  })
 
   it('T-A6c: EdgeTopoRef 缺 faces → E_CHAMFER_BAD_EDGE_REF (spy stderr)', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})

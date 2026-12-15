@@ -13,8 +13,7 @@
  * 度→弧度方言在 brepkitKernel 内消化）；occt 上仍挂 identityEvolution + 原 roleTable
  * （既有行为，零回退），brepkit 上同样不伪造演化。
  *
- * 与 drill 的差异：没有 mesh 实现（defineOp({ brep })），输入非 BREP
- * 时由 dispatchPath 抛 E_MESH_UNSUPPORTED。
+ * 实现槽只有 brep（defineOp({ brep })）；输入非 BREP 时被拒绝（cad 只有 BREP 链）。
  *
  * 类型：
  * - equal（对称）：occt→chamferWithHistory；brepkit→kernel.chamfer(solid, edges, width)

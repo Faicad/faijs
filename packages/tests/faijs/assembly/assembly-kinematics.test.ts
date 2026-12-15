@@ -8,7 +8,7 @@
  * - J12c：仅 constraints（无 joints）→ `ExecutionResult.kinematics` 留空（undefined），
  *   不产生脏数据。
  *
- * 求解是纯位姿层（D1：装配不参与 BREP/mesh 链判定）→ 用 mesh 模式跑，无需 OCCT。
+ * 求解是纯位姿层（D1：装配不参与 BREP/mesh 链判定）→ 2026-12-15 分面后无 mesh 模式（cad 只有 BREP 链）。
  */
 
 import { describe, it, expect, afterEach } from 'vitest'
@@ -51,11 +51,11 @@ asm1.solve()
 const cadNs = createApiNamespaceWithEditorOps()
 
 function moduleRuntime(): CadRuntime {
-  return new CadRuntime(createNodePorts(), 'mesh', { cad: cadNs })
+  return new CadRuntime(createNodePorts(), { cad: cadNs })
 }
 
 function directRuntime(): CadRuntime {
-  return new CadRuntime(createNodePorts(), 'mesh', { cad: cadNs })
+  return new CadRuntime(createNodePorts(), { cad: cadNs })
 }
 
 /** 与 FIXTURE 装配一致的库面直调预期（成员名全集恒定）。 */

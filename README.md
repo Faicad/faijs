@@ -2,10 +2,10 @@
 
 English | [中文](README.zh.md)
 
-Faicad CAD execution engine — a `faijs` language parser, BREP/mesh dual-path geometry operations, and a `CadRuntime` orchestrator.
+Faicad CAD execution engine — a `faijs` language parser, BREP geometry operations (the `cad` namespace) plus a separate mesh namespace (`cad_mesh`, `@faicad/faijs-mesh`), and a `CadRuntime` orchestrator.
 
 - **L0 text layer** (`src/lang/`): `faijs` = a legal subset of JavaScript that keeps only `if`/`else` (top level and function bodies); all other control flow (`for`/`while`/`do`/`switch`/`try`, etc.) is rejected at every AST position. Scripts are parsed with acorn, compiled to a zero-import ESM module, and executed by the JS VM (never `eval`/`new Function`).
-- **L1 geometry layer** (`src/brep/` + `src/mesh/`): every op has a BREP (OCCT) path and a mesh (manifold-3d) path; `src/cad-runtime/backend-dispatch.ts` picks statically.
+- **L1 geometry layer**: the `cad` namespace is BREP-only (`src/brep/`, OCCT); mesh operations live in the separate `cad_mesh` namespace (`packages/mesh`, manifold-3d) and cross the boundary only via `cad.fromMesh` (mesh → BREP, lossy) and `cad_mesh.fromBrep` (BREP → mesh).
 - **L2 orchestration** (`src/cad-runtime/`): `CadRuntime` + `HostPorts`.
 - **L3 host** (`src/node-host/` / `src/browser-host/`).
 
@@ -70,6 +70,6 @@ Contract points:
 - **Shape identity**: every returned shape must come from `solid(mesh)` / `fromBrep(mesh, holder)` / `compound(children)`; otherwise the engine treats it as an opaque value and downstream geometry ops (union, drill, …) reject it.
 - **`keep(...shapes)` / `keepHidden(...shapes)`**: call inside your function body to declare which input shapes stay visible / hidden after your op (replaces the old per-op `keep` type annotations).
 - **`contractVersion`**: export it (matching `CONTRACT_VERSION`) so `registerLib` can reject incompatible versions loudly instead of silently misbehaving.
-- **Brevity on BREP**: `hasBrep(shape)` / `brepOf(shape)` let you check whether an input is on the BREP chain; mesh-only fallbacks must be decided statically per the dispatch rules, not by try/catch at runtime.
+- **Brep-only**: `hasBrep(shape)` / `brepOf(shape)` let you check whether an input is on the BREP chain; a `defineOp` op runs on the BREP chain only and a non-BREP input is rejected statically, never downgraded to mesh by try/catch at runtime.
 
 Loading is the host's job (URL → `import(url)` → `registerLib`); the SDK never loads modules itself and ships with **zero heavy runtime dependencies** (no `three`, `occt-wasm`, `manifold`, `node:*`) — enforced by a dist guard test.

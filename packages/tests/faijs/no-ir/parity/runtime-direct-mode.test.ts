@@ -62,7 +62,7 @@ const WARMUP = 'let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })'
 
 describe('T5：CadRuntime direct 执行（fixture 全集，mesh）', () => {
   const cadNs = createApiNamespaceWithEditorOps()
-  const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
+  const rt = new CadRuntime(defaultPorts(), { cad: cadNs })
 
   beforeAll(async () => {
     await rt.execute(WARMUP)
@@ -82,7 +82,7 @@ describe('T5：CadRuntime direct 执行（fixture 全集，mesh）', () => {
 describe('T5：CadRuntime direct 模式 runtime 面语义', () => {
   const cadNs = createApiNamespaceWithEditorOps()
   const mk = (): CadRuntime =>
-    new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
+    new CadRuntime(defaultPorts(), { cad: cadNs })
 
   it('A-1：execute 产出 terminals（outputs + terminals 与预期同形）', async () => {
     const rt = mk()
@@ -139,7 +139,7 @@ describe('T5：CadRuntime direct 模式 runtime 面语义', () => {
 describe('T5：CadRuntime direct 模式 E4 执行选项', () => {
   const cadNs = createApiNamespaceWithEditorOps()
   const mk = (): CadRuntime =>
-    new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
+    new CadRuntime(defaultPorts(), { cad: cadNs })
   const CODE = [
     'let bp = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })',
     'let t = cad.translate(bp, [5, 0, 0])',
@@ -180,7 +180,7 @@ describe('T5：CadRuntime direct 模式 E4 执行选项', () => {
 describe('T5/P5：参数引用保真（A-5）— 编辑 height 后 update 全量重跑，代码行保留参数引用形态', () => {
   const cadNs = createApiNamespaceWithEditorOps()
   const mk = (): CadRuntime =>
-    new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
+    new CadRuntime(defaultPorts(), { cad: cadNs })
   it('改参数值：几何内容 key 变化且 terminals 仍为 bp（引用形态未破坏）', async () => {
     const rt = mk()
     const oldCode = 'const height = 10\nlet bp = cad.box(10, 20, height, { pnt: [-5, -10, -height / 2] })'
@@ -204,7 +204,7 @@ describe('T5/P5：参数引用保真（A-5）— 编辑 height 后 update 全量
 describe('E6/E7：direct 面 failedAt.index 语句序数与 check() 语法门禁', () => {
   const cadNs = createApiNamespaceWithEditorOps()
   const directMk = (): CadRuntime =>
-    new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
+    new CadRuntime(defaultPorts(), { cad: cadNs })
 
   it('E6：failedAt.index 为场景语句序数（参数行不计入；与 lines 位置一致）', async () => {
     const code = [

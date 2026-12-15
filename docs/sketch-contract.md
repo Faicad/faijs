@@ -19,7 +19,7 @@ English | [中文](sketch-contract.zh.md)
 
 `cad.sketch` is the **compatibility alias** of `cad.createSketch` (same callable body, not a second implementation): existing scripts need no change, but new code writes `cad.createSketch` — that is `SKETCH_OP_NAME` and the only name the skill-doc generator recognises.
 
-`cad.createSketch` is BREP-only — the mesh path reports `E_MESH_UNSUPPORTED`. `cad.profile` and `cad.sketchOnPlane` are BREP-only with no engine gate; `cad.sketchOnFace` is engine-neutral (it also runs on the brepkit mesh chain); `cad.sketchOnSurface` declares `engines: ['occt']`.
+`cad.createSketch`, `cad.profile` and `cad.sketchOnPlane` are BREP-only (the `cad` face has no mesh path); `cad.createSketch` carries no engine gate; `cad.sketchOnFace` is engine-neutral; `cad.sketchOnSurface` declares `engines: ['occt']`.
 
 The two entries meet at one place: a solved `cad.createSketch` hands its contours to the same placement core (`buildSketchOnPlaneWith`) that the placement entries call directly.
 

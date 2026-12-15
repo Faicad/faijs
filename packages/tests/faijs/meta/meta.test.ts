@@ -78,7 +78,7 @@ return { shape: u }
 const cadNs = createApiNamespaceWithEditorOps()
 
 function moduleRuntime(): CadRuntime {
-  return new CadRuntime(createNodePorts(), 'mesh', { cad: cadNs })
+  return new CadRuntime(createNodePorts(), { cad: cadNs })
 }
 
 const runtimes: CadRuntime[] = []

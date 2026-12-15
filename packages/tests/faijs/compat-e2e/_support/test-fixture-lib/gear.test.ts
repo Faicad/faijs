@@ -8,7 +8,6 @@
  *    the static `outputs` annotation (outbound adoption point).
  *  - through `registerLib(…, { autoLift: true })` the boundary adopts the raw
  *    handles into faijs Shapes (Shape + hasBrep).
- *  - mesh mode → E_MESH_UNSUPPORTED (brep-only, no fallback).
  *
  * Host timing (§6.4): build the runtime first, warm it up (one box statement;
  * `registerOcctBrepEngine()` has bound the brep kernel), then use the lib.
@@ -27,7 +26,7 @@ let runtime: ReturnType<typeof createRuntime>
 
 beforeAll(async () => {
   await registerOcctBrepEngine()
-  runtime = createEditorRuntime(createNodePorts(), 'auto')
+  runtime = createEditorRuntime(createNodePorts())
   // warm the shared occt kernel + dispatch state; the produced shape is
   // intentionally discarded (the execute() call itself is the warm-up)
   const warm = await runtime.execute('let a = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
@@ -81,7 +80,7 @@ describe('gear raw Result contract (§8.1)', () => {
 
 describe('gear through registerLib({ autoLift: true })', () => {
   it('script `gear.external(...)` yields a faijs Shape with a brep slot', async () => {
-    const rt = createEditorRuntime(createNodePorts(), 'auto')
+    const rt = createEditorRuntime(createNodePorts())
     try {
       rt.registerLib('gear', gear as never, { autoLift: true, packageName: 'test-fixture-lib' } as never)
       const res = await rt.execute([
@@ -94,21 +93,6 @@ describe('gear through registerLib({ autoLift: true })', () => {
       expect(hasBrep(g!)).toBe(true)
     } finally {
       rt.dispose()
-    }
-  })
-
-  it('mesh mode → E_MESH_UNSUPPORTED (no silent mesh fallback)', async () => {
-    const meshRt = createEditorRuntime(createNodePorts(), 'mesh')
-    try {
-      meshRt.registerLib('gear', gear as never, { autoLift: true, packageName: 'test-fixture-lib' } as never)
-      const res = await meshRt.execute([
-        "import * as gear from 'test-fixture-lib'",
-        'let g0 = gear.external({ teeth: 24, moduleSize: 2, thickness: 8, bore: 8 })',
-      ].join('\n'))
-      expect(res.failedAt).toBeDefined()
-      expect(res.failedAt!.message).toMatch(/E_MESH_UNSUPPORTED|not supported/i)
-    } finally {
-      meshRt.dispose()
     }
   })
 })

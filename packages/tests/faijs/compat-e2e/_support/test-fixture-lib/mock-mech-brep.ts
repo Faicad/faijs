@@ -1,20 +1,18 @@
 /**
- * B4 — mock library fixture: BREP version (B4), defineOp mesh-first rewrite.
- *
+ * B4 — mock library fixture: BREP version.
  *
  * Simulates a third-party library module (the target of
  * `import * as mech from 'test-fixture-lib'`):
  * - carries `contractVersion` (= CONTRACT_VERSION, registerLib check passes);
- * - declares its implementation set via `defineOp` (D-face contract:
- *   mesh mandatory as the default path, BREP optional);
- * - **mesh-first**: mesh mode produces a mesh cube (hasBrep === false);
- *   auto/brep mode produces a BREP cube (registered via the wrapper's
- *   fromHandle path, hasBrep === true).
+ * - declares its implementation set via `defineOp` — **brep slot only**
+ *   (2026-12-15 分面后 defineOp 不再接受 mesh 槽，网格面属于独立的 cad_mesh 命名空间);
+ * - every op produces a BREP cube (registered via the wrapper's fromHandle path,
+ *   hasBrep === true).
  *
  * Difference from a real library: a real one (e.g. an external adapter) injects
  * the kernel at module load and builds handles via `kernel.makeXxx`; here the
  * brep implementation consumes a handle already built by the kernel (tests
- * initialize the kernel via an auto-mode runtime first).
+ * initialize the kernel via `initOcctWasm()` first).
  */
 
 import {
@@ -23,6 +21,7 @@ import {
   getBackends,
 } from '@faicad/faijs/sdk'
 import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
+import type { Shape } from '@faicad/faijs/shape/types'
 import type { Provenance } from '@faicad/faijs/topology/naming/lineage'
 
 /**
@@ -91,36 +90,35 @@ function boxSolidHandle(size: number): BrepHandle {
     | null
     | undefined
   if (!kernel || typeof kernel.makeBox !== 'function') {
-    throw new Error('[mock-mech-brep] OCCT kernel not available (run in auto/brep mode)')
+    throw new Error('[mock-mech-brep] OCCT kernel not available (run initOcctWasm() first)')
   }
   return kernel.makeBox(size, size, size) as BrepHandle
 }
 
 /**
- * Build a cube as a faijs SolidShape (dual-path, mesh-first).
+ * Build a cube as a faijs SolidShape (brep slot only).
  * @param params - configuration for the cube; `size` is the edge length.
  * @returns the cube as a faijs SolidShape.
  */
 export const makeHeadstock = defineOp({ naming: NAMING,
-  mesh: (params: { size: number }) => cubeMesh(params.size),
   brep: (params: { size: number }) => boxSolidHandle(params.size),
 })
 
 /**
- * Parameterless demo function; the caller is responsible for invoking it in
- * auto mode once the OCCT kernel is ready.
+ * Parameterless demo function; the caller is responsible for invoking it once
+ * the OCCT kernel is ready.
  * @returns a fixed-size cube as a faijs SolidShape.
  */
 export const makeBox = defineOp({ naming: NAMING,
-  mesh: () => cubeMesh(10),
   brep: () => boxSolidHandle(10),
 })
 
 /**
- * Retained mesh-only function (proves a library can mix mesh and BREP products).
+ * Sphere fixture: the brep slot may return a plain mesh Shape as well — the
+ * wrapper passes any non-handle value through (`wrapBrepOne`).
  * @param params - configuration for the sphere; `radius` is the sphere radius.
- * @returns the sphere as a mesh-only faijs SolidShape.
+ * @returns the sphere as a faijs Shape (no BREP slot — the fixture only has mesh data).
  */
 export const makeBall = defineOp({ naming: NAMING,
-  mesh: (params: { radius: number }) => sphereMesh(params.radius),
+  brep: (params: { radius: number }) => sphereMesh(params.radius) as unknown as Shape,
 })
