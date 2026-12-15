@@ -36,7 +36,7 @@ function defaultPorts(): HostPorts {
  * front 视图（dir (0,-1,0)、xAxis (1,0,0)、yAxis (0,0,1)）：
  * - 面3 正面（n·d=1，可见）、面4 背面（n·d=−1，跳过）、面1/2 侧立（n·d=0，不算背面）。
  */
-const BOX = 'let part0 = cad.box(10, 20, 30)'
+const BOX = 'let part0 = cad.box(10, 20, 30, { align: "min" })'
 
 describe('PMI 图层：坐标系与图层结构', () => {
   let rt: CadRuntime
@@ -238,7 +238,7 @@ part0.addGeneralNote({ items: [{ text: '未注公差按 GB/T 1804-m' }] })`)
   })
 
   it('螺纹孔：走 formatThreadHole，底孔与螺纹一体呈现', async () => {
-    const res = await rt.execute(`let part0 = cad.box(40, 40, 10)
+    const res = await rt.execute(`let part0 = cad.box(40, 40, 10, { align: 'min' })
 let part1 = cad.fai_drill(part0, { holeType: 'tapped', position: [20, 20, 10], diameter: 5, depth: 10, threadDepth: 8 })`)
     expect(res.failedAt).toBeUndefined()
     const p = res.outputs.get('part1' as never) as Shape

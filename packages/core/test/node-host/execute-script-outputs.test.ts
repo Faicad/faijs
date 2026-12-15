@@ -31,7 +31,7 @@ describe('I-3: executeScript includeOutputs', () => {
   it('includeOutputs=true returns activeValues and brepSolids', async () => {
     const code = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10)',
+      'let part0 = cad.box(10, 10, 10, { align: "min" })',
     ].join('\n')
     const result = await executeScript(code, { includeOutputs: true })
 
@@ -45,7 +45,7 @@ describe('I-3: executeScript includeOutputs', () => {
   it('brepSolids kernel.getVolume matches measureVolume', async () => {
     const code = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10)',
+      'let part0 = cad.box(10, 10, 10, { align: "min" })',
     ].join('\n')
     const result = await executeScript(code, { includeOutputs: true })
 
@@ -65,7 +65,7 @@ describe('I-3: executeScript includeOutputs', () => {
   it('default behavior: no activeValues or brepSolids', async () => {
     const code = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10)',
+      'let part0 = cad.box(10, 10, 10, { align: "min" })',
     ].join('\n')
     const result = await executeScript(code)
 
@@ -77,7 +77,7 @@ describe('I-3: executeScript includeOutputs', () => {
   it('failed script: failedAt set, includeOutputs still returns pre-failure outputs', async () => {
     const code = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10)',
+      'let part0 = cad.box(10, 10, 10, { align: "min" })',
       'let part1 = cad.fillet(part0, { radius: 2 })',
       // This will fail: fillet needs faces/edges spec, not just radius on a raw box
     ].join('\n')
@@ -91,8 +91,8 @@ describe('I-3: executeScript includeOutputs', () => {
   it('multiple variables: all named shapes accessible', async () => {
     const code = [
       "import * as cad from '@faicad/faijs'",
-      'let a = cad.box(10, 10, 10)',
-      'let b = cad.box(20, 5, 5)',
+      'let a = cad.box(10, 10, 10, { align: "min" })',
+      'let b = cad.box(20, 5, 5, { align: "min" })',
     ].join('\n')
     const result = await executeScript(code, { includeOutputs: true })
 
@@ -111,7 +111,7 @@ describe('I-3: executeScript includeOutputs', () => {
   it('kernel.getCenterOfMass on brepSolids matches volumeCenterOfMass', async () => {
     const code = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(20, 10, 5)',
+      'let part0 = cad.box(20, 10, 5, { align: "min" })',
     ].join('\n')
     const result = await executeScript(code, { includeOutputs: true })
 
@@ -132,7 +132,7 @@ describe('I-3: executeScript includeOutputs', () => {
   it('includeOutputs + measure combined: both returned', async () => {
     const code = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10)',
+      'let part0 = cad.box(10, 10, 10, { align: "min" })',
     ].join('\n')
     const result = await executeScript(code, { includeOutputs: true, measure: true })
 
@@ -150,8 +150,8 @@ describe('I-3: executeScript includeOutputs', () => {
     // may be undefined, but activeValues should still have the pre-consumption shape.
     const code = [
       "import * as cad from '@faicad/faijs'",
-      'let a = cad.box(10, 10, 10)',
-      'let b = cad.box(10, 10, 10)',
+      'let a = cad.box(10, 10, 10, { align: "min" })',
+      'let b = cad.box(10, 10, 10, { align: "min" })',
       'let c = cad.union(a, b)',
     ].join('\n')
     const result = await executeScript(code, { includeOutputs: true })
@@ -180,7 +180,7 @@ describe('I-3: executeScript includeOutputs', () => {
 describe('值通道：activeValues 含非几何产物（2026-12-14）', () => {
   const code = [
     "import * as cad from '@faicad/faijs'",
-    'let part0 = cad.box(10, 10, 10)',
+    'let part0 = cad.box(10, 10, 10, { align: "min" })',
     'const step = cad.exportStep(part0)',
     'const vol = cad.volume(part0)',
   ].join('\n')
@@ -242,7 +242,7 @@ describe('值通道：activeValues 含非几何产物（2026-12-14）', () => {
   it('失败前的字符串产物仍可取（failedAt 非空时 activeValues 照常返回）', async () => {
     const failing = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10)',
+      'let part0 = cad.box(10, 10, 10, { align: "min" })',
       'const step = cad.exportStep(part0)',
       'let part1 = cad.fillet(part0, { radius: 2 })',
     ].join('\n')

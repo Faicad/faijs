@@ -34,7 +34,7 @@ async function rosterOf(
 describe('measureTerminals：别名变量在册（F6）', () => {
   it('`let alias = b` + 只读用法 → alias 出现在名册里', async () => {
     const { names } = await rosterOf(`
-      let b = cad.box(10 * MM, 10 * MM, 10 * MM)
+      let b = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
       let alias = b
       let v = cad.volume(alias)
     `)
@@ -44,7 +44,7 @@ describe('measureTerminals：别名变量在册（F6）', () => {
 
   it('根变量 b 与别名 alias 同时占据名册（同一几何两条记录，名字不同）', async () => {
     const { names, line } = await rosterOf(`
-      let b = cad.box(10 * MM, 10 * MM, 10 * MM)
+      let b = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
       let alias = b
       let v = cad.volume(alias)
     `)
@@ -56,7 +56,7 @@ describe('measureTerminals：别名变量在册（F6）', () => {
 
 describe('measureTerminals：已消费中间件的显式标记（F6）', () => {
   const CODE = `
-    let base = cad.box(10 * MM, 10 * MM, 10 * MM)
+    let base = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
     let holed = cad.cut(base, cad.cylinder(2 * MM, 20 * MM, { at: [5 * MM, 5 * MM, -5 * MM] }))
   `
 
@@ -83,8 +83,8 @@ describe('measureTerminals：已消费中间件的显式标记（F6）', () => {
 describe('measureTerminals：隐藏变量与既有口径不变', () => {
   it('`keepHidden()` 的变量不进名册', async () => {
     const { names } = await rosterOf(`
-      let vis = cad.box(10 * MM, 10 * MM, 10 * MM)
-      let hid = cad.box(3 * MM, 3 * MM, 3 * MM)
+      let vis = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
+      let hid = cad.box(3 * MM, 3 * MM, 3 * MM, { align: 'min' })
       hid.keepHidden()
       let both = cad.union(vis, hid)
     `)

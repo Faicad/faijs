@@ -53,7 +53,7 @@ let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 0], n
   })
 
   it('非居中方体（z∈[0,30]）在 z=15 切：两半各 3000', async () => {
-    const r = await run(`let part0 = cad.box(10, 20, 30)
+    const r = await run(`let part0 = cad.box(10, 20, 30, { align: 'min' })
 let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 15], normal: [0, 0, 1] })
 `)
     expect(r.failedAt?.message ?? null).toBeNull()

@@ -69,7 +69,7 @@ describe('规则 P — "**" 的指数必须无量纲', () => {
   })
 
   it('op 实参位置的 `2 ** MM` 也报', () => {
-    const r = check('let p0 = cad.box(2 ** MM, 20 * MM, 30 * MM)')
+    const r = check('let p0 = cad.box(2 ** MM, 20 * MM, 30 * MM, { align: "min" })')
     expect(r.ok).toBe(false)
     expect(r.code).toBe('E_DIM_MISMATCH')
     expect(r.message).toContain('exponent of "**" must be dimensionless')
@@ -128,7 +128,7 @@ describe('规则 B — "+"/"-" 不得一侧裸数字一侧带量纲', () => {
   })
 
   it('两侧都带量纲但不同 → 仍由 checkDim 的 mismatch 路径报，规则 B 不抢报', () => {
-    const r = check('let p0 = cad.box(10 * MM + 5 * DEGREE, 20 * MM, 30 * MM)', opDims)
+    const r = check('let p0 = cad.box(10 * MM + 5 * DEGREE, 20 * MM, 30 * MM, { align: "min" })', opDims)
     expect(r.ok).toBe(false)
     expect(r.code).toBe('E_DIM_MISMATCH')
     // checkDim 的既有文案（不是规则 B 的 "mixes a bare number"）
@@ -148,14 +148,14 @@ describe('规则 B — "+"/"-" 不得一侧裸数字一侧带量纲', () => {
 
 describe('位置覆盖 — 整棵 AST 单遍，不只看 op 实参', () => {
   it('op 实参里的 `10 + MM` 由规则 B 报（不是被 checkDim 顺手拦下）', () => {
-    const r = check('let p0 = cad.box(10 + MM, 20 * MM, 30 * MM)', opDims)
+    const r = check('let p0 = cad.box(10 + MM, 20 * MM, 30 * MM, { align: "min" })', opDims)
     expect(r.ok).toBe(false)
     expect(r.code).toBe('E_DIM_MISMATCH')
     expect(r.message).toContain('"+" mixes a bare number with a length')
   })
 
   it('if 条件里的 `10 + MM` 也报（控制流块不经过 checkDim）', () => {
-    const r = check('if (10 + MM > 5) {\n  const k = 1\n}\nconst p0 = cad.box(10 * MM, 10 * MM, 10 * MM)')
+    const r = check('if (10 + MM > 5) {\n  const k = 1\n}\nconst p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { align: "min" })')
     expect(r.ok).toBe(false)
     expect(r.code).toBe('E_DIM_MISMATCH')
     expect(r.message).toContain('"+" mixes a bare number with a length')
@@ -165,21 +165,21 @@ describe('位置覆盖 — 整棵 AST 单遍，不只看 op 实参', () => {
 // ── R2 收窄：裸数字按基本单位读 ──
 
 describe('R2 收窄 — length 槽位裸数字合法（默认 mm）', () => {
-  it('`cad.box(20, 20, 20)` 通过（永久放行）', () => {
-    expect(check('let p0 = cad.box(20, 20, 20)', opDims).ok).toBe(true)
+  it('`cad.box(20, 20, 20, { align: "min" })` 通过（永久放行）', () => {
+    expect(check('let p0 = cad.box(20, 20, 20, { align: "min" })', opDims).ok).toBe(true)
   })
 
   it('对象形态 `{ width: 10, depth: 10, height: 10 }` 通过', () => {
-    expect(check('let p0 = cad.box({ width: 10, depth: 10, height: 10 })', opDims).ok).toBe(true)
+    expect(check('let p0 = cad.box({ align: "min", width: 10, depth: 10, height: 10 })', opDims).ok).toBe(true)
   })
 
   it('负裸数字与 `-10 * MM` 都通过', () => {
-    expect(check('let p0 = cad.box(-10, -10, -10)', opDims).ok).toBe(true)
-    expect(check('let p0 = cad.box(-10 * MM, -10 * MM, -10 * MM)', opDims).ok).toBe(true)
+    expect(check('let p0 = cad.box(-10, -10, -10, { align: "min" })', opDims).ok).toBe(true)
+    expect(check('let p0 = cad.box(-10 * MM, -10 * MM, -10 * MM, { align: "min" })', opDims).ok).toBe(true)
   })
 
   it('量的量纲不符（45 * DEGREE 落在 length 槽位）仍然报 E_DIM_MISMATCH', () => {
-    const r = check('let p0 = cad.box(45 * DEGREE, 10 * MM, 10 * MM)', opDims)
+    const r = check('let p0 = cad.box(45 * DEGREE, 10 * MM, 10 * MM, { align: "min" })', opDims)
     expect(r.ok).toBe(false)
     expect(r.code).toBe('E_DIM_MISMATCH')
   })
@@ -225,13 +225,13 @@ describe('angle 槽位 — 缺单位警告，0 放行', () => {
   })
 
   it('0 例外不限角度：`0 * DEGREE` 落在 length 槽位也放行且无警告', () => {
-    const r = check('let p0 = cad.box(0 * DEGREE, 20 * MM, 30 * MM)', opDims)
+    const r = check('let p0 = cad.box(0 * DEGREE, 20 * MM, 30 * MM, { align: "min" })', opDims)
     expect(r.ok).toBe(true)
     expect(r.warnings).toEqual([])
   })
 
-  it('`cad.box(0, 0, 0)` 通过且无警告', () => {
-    const r = check('let p0 = cad.box(0, 0, 0)', opDims)
+  it('`cad.box(0, 0, 0, { align: "min" })` 通过且无警告', () => {
+    const r = check('let p0 = cad.box(0, 0, 0, { align: "min" })', opDims)
     expect(r.ok).toBe(true)
     expect(r.warnings).toEqual([])
   })
@@ -327,14 +327,14 @@ describe('接线 — check() 与 execute() 同一判据', () => {
   const bad = `// apiVersion: 1
 export default async (cad) => {
   const zz = 26.0 ** MM
-  const p0 = cad.box(26.0 * MM, 20.5 * MM, zz)
+  const p0 = cad.box(26.0 * MM, 20.5 * MM, zz, { align: 'min' })
   return { shape: p0 }
 }`
 
   const good = `// apiVersion: 1
 export default async (cad) => {
   const zz = 26.0 * MM
-  const p0 = cad.box(26.0 * MM, 20.5 * MM, zz)
+  const p0 = cad.box(26.0 * MM, 20.5 * MM, zz, { align: 'min' })
   return { shape: p0 }
 }`
 
@@ -361,16 +361,16 @@ export default async (cad) => {
     const rt = makeRuntime()
     const code = `export default async (cad) => {
   const w = 10 + MM
-  const p0 = cad.box(w, 20 * MM, 30 * MM)
+  const p0 = cad.box(w, 20 * MM, 30 * MM, { align: 'min' })
   return { shape: p0 }
 }`
     await expect(rt.execute(code)).rejects.toMatchObject({ code: 'E_DIM_MISMATCH' })
   })
 
-  it('execute() 接受 length 裸数字（`cad.box(20, 20, 20)`）', async () => {
+  it('execute() 接受 length 裸数字（`cad.box(20, 20, 20, { align: "min" })`）', async () => {
     const rt = makeRuntime()
     const code = `export default async (cad) => {
-  const p0 = cad.box(20, 20, 20)
+  const p0 = cad.box(20, 20, 20, { align: 'min' })
   return { shape: p0 }
 }`
     const result = await rt.execute(code)
@@ -380,7 +380,7 @@ export default async (cad) => {
   it('规则 D 同样两条路径生效：check() 报 stage=dimension、execute() 抛同码', async () => {
     const code = `export default async (cad) => {
   const a = 98.5524 / RADIAN
-  const p0 = cad.box(a, 20 * MM, 30 * MM)
+  const p0 = cad.box(a, 20 * MM, 30 * MM, { align: 'min' })
   return { shape: p0 }
 }`
     const r = makeRuntime().check(code)

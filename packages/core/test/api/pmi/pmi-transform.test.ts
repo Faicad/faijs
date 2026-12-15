@@ -99,7 +99,7 @@ const NOTE_AT_CENTER = `part0.addLocalNote({ text: '基准孔', anchor: [20, 20,
 describe('translate — 裸坐标跟着走', () => {
   it('note.anchor 平移，且与原点的标注互不影响（数据未被改写）', async () => {
     const r = await exec(`
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 ${NOTE_AT_CENTER}
 let part1 = cad.translate(part0, { offset: [100, 0, 0] })
 `)
@@ -114,7 +114,7 @@ let part1 = cad.translate(part0, { offset: [100, 0, 0] })
 
   it('螺纹孔的 axis.origin 一起走（drill → translate 的老缺口）', async () => {
     const r = await exec(`
-let part0 = cad.box(60, 40, 10)
+let part0 = cad.box(60, 40, 10, { align: 'min' })
 part0 = cad.fai_drill(part0, { position: [30, 20, 10], direction: 'z', holeType: 'tapped', screwSpecIdx: 5, depth: 16, threadDepth: 14 })
 let part1 = cad.translate(part0, { offset: [0, 0, 50] })
 `)
@@ -125,7 +125,7 @@ let part1 = cad.translate(part0, { offset: [0, 0, 50] })
 
   it('连续平移按链累积（T3 ∘ T2 ∘ T1）', async () => {
     const r = await exec(`
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 ${NOTE_AT_CENTER}
 let part1 = cad.translate(part0, { offset: [100, 0, 0] })
 let part2 = cad.translate(part1, { offset: [0, 60, 0] })
@@ -138,7 +138,7 @@ let part3 = cad.translate(part2, { offset: [0, 0, 5] })
 
   it('平移之后新写的标注不被再次变换', async () => {
     const r = await exec(`
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 ${NOTE_AT_CENTER}
 let part1 = cad.translate(part0, { offset: [100, 0, 0] })
 part1.addLocalNote({ text: '已平移', anchor: [140, 20, 10] })
@@ -155,7 +155,7 @@ part1.addLocalNote({ text: '已平移', anchor: [140, 20, 10] })
 describe('rotate_euler — 与内核同一套 Euler 约定', () => {
   it('绕 Z 转 90°，标注落在旋转后的几何中心', async () => {
     const r = await exec(`
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 ${NOTE_AT_CENTER}
 let part1 = cad.rotate_euler(part0, { angles: [0, 0, 90 * DEGREE] })
 `)
@@ -169,7 +169,7 @@ let part1 = cad.rotate_euler(part0, { angles: [0, 0, 90 * DEGREE] })
 
   it('绕 X 转 90°，孔轴方向跟着转（方向按线性部分变换并归一化）', async () => {
     const r = await exec(`
-let part0 = cad.box(60, 40, 20)
+let part0 = cad.box(60, 40, 20, { align: 'min' })
 part0 = cad.fai_drill(part0, { position: [30, 20, 20], direction: 'z', holeType: 'tapped', screwSpecIdx: 5, depth: 16, threadDepth: 14 })
 let part1 = cad.rotate_euler(part0, { angles: [90 * DEGREE, 0, 0] })
 `)
@@ -182,7 +182,7 @@ let part1 = cad.rotate_euler(part0, { angles: [90 * DEGREE, 0, 0] })
 
   it('带 pivot 的旋转绕不动点，且与几何一致', async () => {
     const r = await exec(`
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 ${NOTE_AT_CENTER}
 let part1 = cad.rotate_euler(part0, { angles: [0, 0, 90 * DEGREE], pivot: [20, 20, 10] })
 `)
@@ -197,7 +197,7 @@ let part1 = cad.rotate_euler(part0, { angles: [0, 0, 90 * DEGREE], pivot: [20, 2
 describe('scale / scale3d — 不动点与方向归一化', () => {
   it('等比缩放：标注按 factor 拉开', async () => {
     const r = await exec(`
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 ${NOTE_AT_CENTER}
 let part1 = cad.scale(part0, { factor: 2 })
 `)
@@ -208,7 +208,7 @@ let part1 = cad.scale(part0, { factor: 2 })
 
   it('指定不动点：点围绕 center 缩放', async () => {
     const r = await exec(`
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 ${NOTE_AT_CENTER}
 let part1 = cad.scale(part0, { factor: 2, center: [20, 20, 10] })
 `)
@@ -219,7 +219,7 @@ let part1 = cad.scale(part0, { factor: 2, center: [20, 20, 10] })
 
   it('非等比缩放后孔轴仍是单位向量', async () => {
     const r = await exec(`
-let part0 = cad.box(60, 40, 20)
+let part0 = cad.box(60, 40, 20, { align: 'min' })
 part0 = cad.fai_drill(part0, { position: [30, 20, 20], direction: 'z', holeType: 'tapped', screwSpecIdx: 5, depth: 16, threadDepth: 14 })
 let part1 = cad.scale3d(part0, { factor: [2, 1, 3] })
 `)
@@ -233,9 +233,9 @@ let part1 = cad.scale3d(part0, { factor: [2, 1, 3] })
 describe('坐标系没变的 op 不做补偿', () => {
   it('union 之后标注坐标原样（布尔不改坐标系）', async () => {
     const r = await exec(`
-let a = cad.box(40, 40, 20)
+let a = cad.box(40, 40, 20, { align: 'min' })
 a.addLocalNote({ text: '主体', anchor: [20, 20, 10] })
-let b = cad.translate(cad.box(20, 20, 10), { offset: [100, 0, 0] })
+let b = cad.translate(cad.box(20, 20, 10, { align: 'min' }), { offset: [100, 0, 0] })
 let c = cad.union(a, b)
 `)
     expect(r.failedAt).toBeUndefined()
@@ -246,7 +246,7 @@ let c = cad.union(a, b)
 describe('渲染与数据一致', () => {
   it('平移后 projectView 的 viewBox 跟着标注走（标注在图内，不飞出去）', async () => {
     const r = await exec(`
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 ${NOTE_AT_CENTER}
 let part1 = cad.translate(part0, { offset: [100, 0, 0] })
 `)
@@ -318,7 +318,7 @@ describe('PmiAffine det=−1 探针（mirrorAffine 的矩阵性质）', () => {
 describe('mirror — det=−1 镜像补偿（#15）', () => {
   it('note.anchor 随镜像平面反射，与真实几何对账', async () => {
     const r = await exec(`
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 ${NOTE_AT_CENTER}
 let part1 = cad.mirror(part0, { normal: [1, 0, 0], at: [10, 0, 0] })
 `)
@@ -332,7 +332,7 @@ let part1 = cad.mirror(part0, { normal: [1, 0, 0], at: [10, 0, 0] })
 
   it('缺省镜像面（x=0，无 options 对象）：补偿也要登记（lastParamsOf ?? {} 回退）', async () => {
     const r = await exec(`
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 ${NOTE_AT_CENTER}
 let part1 = cad.mirror(part0)
 `)
@@ -343,7 +343,7 @@ let part1 = cad.mirror(part0)
 
   it('螺纹孔 axis（origin + direction）随镜像反射', async () => {
     const r = await exec(`
-let part0 = cad.box(60, 40, 10)
+let part0 = cad.box(60, 40, 10, { align: 'min' })
 part0 = cad.fai_drill(part0, { position: [30, 20, 10], direction: 'z', holeType: 'tapped', screwSpecIdx: 5, depth: 16, threadDepth: 14 })
 let part1 = cad.mirror(part0, { normal: [1, 0, 0] })
 `)
@@ -356,7 +356,7 @@ let part1 = cad.mirror(part0, { normal: [1, 0, 0] })
 
   it('镜像 ∘ 平移链式累积（composeAffine 跨 det=±1）', async () => {
     const r = await exec(`
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 ${NOTE_AT_CENTER}
 let part1 = cad.translate(part0, { offset: [10, 0, 0] })
 let part2 = cad.mirror(part1, { normal: [1, 0, 0] })

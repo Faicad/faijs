@@ -68,7 +68,7 @@ function stlTriCount(bytes: Uint8Array): number {
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(80, true)
 }
 
-const BOX = 'let part0 = cad.box(10, 20, 30)\n'
+const BOX = 'let part0 = cad.box(10, 20, 30, { align: "min" })\n'
 
 describe('smlib 引擎 × 引擎中立导出族', () => {
   beforeAll(async () => {

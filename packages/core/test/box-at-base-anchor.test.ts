@@ -2,19 +2,15 @@
  * box 的 `at` 锚点语义测试（BASE 语义回归 + 复现用例）
  *
  * 背景（2026-10-16 缺陷）：box 的 `at` 此前是 CENTER 语义（at = 长方体的中心），
- * 与 cylinder/cone 的 BASE 语义（at = 底面中心）不一致。而 box 默认形态
- * （无 at、无 centered）是「角点在原点、底面贴地」（z∈[0,h]），于是
+ * 与 cylinder/cone 的 BASE 语义（at = 底面中心）不一致，导致带 at 的 box 半埋地下。
+ * 修复后 `at` 统一为 BASE 语义：at = 底面中心（与 cylinder/cone 一致），
+ * `at + centered:true` 时以 at 为中心（不变）。
  *
- *   let part0 = cad.box(10 * MM, 20 * MM, 30 * MM)
- *   let part1 = cad.box(10 * MM, 20 * MM, 30 * MM, { at: [10, 0, 0] })
+ * 2026-12-15 起默认对齐也统一成 BASE：裸调 `box(w,d,h)` ≡ `box(w,d,h,{at:[0,0,0]})`。
+ * 因此本文件断言的"默认形态"是 X/Y 居中、Z 底面；要老的"角点在原点、底面贴地"
+ * 必须显式写 `align:'min'`。
  *
- * 中 part1 会被 CENTER 语义解释为「中心落在 (10,0,0)」→ 底面沉到 z=-15，
- * 半埋在地下、位置错误。修复后 `at` 统一为 BASE 语义：at = 底面中心
- * （与 cylinder/cone 一致），`at + centered:true` 时以 at 为中心（不变）。
- *
- * 本文件同时断言：
- * - 默认 box 的等价 at 写法（BASE 语义下为 at:[w/2, d/2, 0]）；
- * - mesh 路径与 brep 路径产出的最终 mesh 包围盒一致。
+ * 本文件同时断言 mesh 路径与 brep 路径产出的最终 mesh 包围盒一致。
  *
  * 运行：npx vitest run packages/core/test/box-at-base-anchor.test.ts
  */
@@ -105,9 +101,9 @@ function expectBBoxClose(a: BBox, b: BBox): void {
 // ── mesh 路径（无 OCCT，快） ──
 
 describe('box at 锚点语义 — mesh 路径', () => {
-  it('默认 box(10,20,30)：角点在原点、底面贴地 [0,10]×[0,20]×[0,30]（回归守卫）', () => {
+  it('默认 box(10,20,30)：BASE（X/Y 居中、Z 底面）→ [-5,-10,0]×[5,10,30]（回归守卫）', () => {
     const bb = bboxOf(meshPrimitives.box({ width: 10, depth: 20, height: 30 }))
-    expectBBox(bb, [0, 0, 0], [10, 20, 30])
+    expectBBox(bb, [-5, -10, 0], [5, 10, 30])
   })
 
   it('复现缺陷：box(10,20,30,{at:[10,0,0]}) 修复后底面中心落在 (10,0,0) → [5,15]×[-10,10]×[0,30]', () => {
@@ -116,10 +112,15 @@ describe('box at 锚点语义 — mesh 路径', () => {
     expectBBox(bb, [5, -10, 0], [15, 10, 30])
   })
 
-  it('默认 box 的等价 at 写法 = at:[w/2, d/2, 0]（底面中心）', () => {
+  it('默认 box 的等价 at 写法 = at:[0,0,0]（统一后唯一的默认形态）', () => {
     const a = bboxOf(meshPrimitives.box({ width: 10, depth: 20, height: 30 }))
-    const b = bboxOf(meshPrimitives.box({ width: 10, depth: 20, height: 30, at: [5, 10, 0] }))
+    const b = bboxOf(meshPrimitives.box({ width: 10, depth: 20, height: 30, at: [0, 0, 0] }))
     expectBBoxClose(a, b)
+  })
+
+  it("box(10,20,30,{align:'min'})：显式复原老语义（角点在原点、底面贴地）", () => {
+    const bb = bboxOf(meshPrimitives.box({ width: 10, depth: 20, height: 30, align: 'min' }))
+    expectBBox(bb, [0, 0, 0], [10, 20, 30])
   })
 
   it('box(10,20,30,{centered:true})：居中到原点（回归守卫，不变）', () => {
@@ -143,10 +144,10 @@ const USER_SCENARIO = [
 describe('box at 锚点语义 — 脚本执行（mesh 与 brep 双模式）', () => {
   const cases: Array<{ name: string; code: string; min: [number, number, number]; max: [number, number, number] }> = [
     {
-      name: 'box(10,20,30) 默认：角点原点、底面贴地',
+      name: 'box(10,20,30) 默认：BASE（X/Y 居中、Z 底面）',
       code: 'const p = cad.box(10, 20, 30)',
-      min: [0, 0, 0],
-      max: [10, 20, 30],
+      min: [-5, -10, 0],
+      max: [5, 10, 30],
     },
     {
       name: 'box(10,20,30,{at:[10,0,0]})：底面中心在 (10,0,0)，贴地',
@@ -155,8 +156,14 @@ describe('box at 锚点语义 — 脚本执行（mesh 与 brep 双模式）', ()
       max: [15, 10, 30],
     },
     {
-      name: 'box(10,20,30,{at:[5,10,0]})：等价于默认形态',
-      code: 'const p = cad.box(10, 20, 30, { at: [5, 10, 0] })',
+      name: 'box(10,20,30,{at:[0,0,0]})：等价于默认形态',
+      code: 'const p = cad.box(10, 20, 30, { at: [0, 0, 0] })',
+      min: [-5, -10, 0],
+      max: [5, 10, 30],
+    },
+    {
+      name: "box(10,20,30,{align:'min'})：角点在原点（老语义显式写法）",
+      code: "const p = cad.box(10, 20, 30, { align: 'min' })",
       min: [0, 0, 0],
       max: [10, 20, 30],
     },

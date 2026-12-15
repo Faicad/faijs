@@ -47,7 +47,7 @@ async function stepBytes(script: string, varName: string): Promise<Uint8Array> {
 
 /** One box of given dimensions, as STEP bytes. */
 function boxBytes(x: number, y: number, z: number): Promise<Uint8Array> {
-  return stepBytes(["import * as cad from '@faicad/faijs'", `let part0 = cad.box(${x}, ${y}, ${z})`].join('\n'), 'part0')
+  return stepBytes(["import * as cad from '@faicad/faijs'", `let part0 = cad.box(${x}, ${y}, ${z}, { align: 'min' })`].join('\n'), 'part0')
 }
 
 /** Strip labels so two results can be compared field by field. */

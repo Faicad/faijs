@@ -22,7 +22,7 @@ function defaultPorts(): HostPorts {
   return { events: { emit: () => {} } } as HostPorts
 }
 
-const BOX = 'let part0 = cad.box(10, 20, 30)'
+const BOX = 'let part0 = cad.box(10, 20, 30, { align: "min" })'
 
 describe('buildPmiLayer 全选项直呼（L2）', () => {
   let rt: CadRuntime

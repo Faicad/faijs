@@ -1,11 +1,16 @@
 /**
  * anchor — 基本体「锚点在哪 + 锚点落到哪」的唯一裁决点。
  *
- * 设计口径（2026-11-03，蓝本 build123d 的 `align`）：
+ * 设计口径（2026-11-03 立，2026-12-15 统一，蓝本 build123d 的 `align`）：
  * - `align` 只说**包围盒的哪一侧贴到锚点**（`min` / `center` / `max`，可逐轴）。
  * - `at` 只说**锚点落在哪个坐标**，其含义不被任何其它参数改写。
- * - `align:'none'` 是"该图元的原生锚点"的简写（box = 角点、cylinder/cone = 底面轴心、
- *   sphere = 球心），因此 `align:'none'` 与省略 `at` 的裸调用逐点等价。
+ * - **默认对齐是每个图元的一个固定值，与 `at` 有无无关**（2026-12-15 统一）：
+ *   box/cylinder/cone = `ALIGN_BASE`（底面中心/底面轴心），sphere = 三轴居中。
+ *   于是 `box(w,d,h)` ≡ `box(w,d,h,{at:[0,0,0]})`，`at` 退化成纯平移。
+ *   统一前"无 `at` 取原生锚点、有 `at` 取 BASE"曾让 `box(10,10,10)` 与
+ *   `box(10,10,10,{at:[0,0,0]})` 差半个 X/Y，是 2026-12-14 两次误判的直接原因。
+ * - 不再有 `align:'none'`：它唯一的用途是回到"内核原生锚点"，而 brep 与 mesh 的
+ *   原生锚点不同（box 角点 vs 几何中心），保留它等于保留一条后端相关的隐藏分叉。
  * - `centered:true` 是 `align:['center','center','center']` 的语法糖；`centered:false`
  *   等价于省略（历史行为：`params.centered === true` 才生效）。两者与显式 `align`
  *   同给即 `E_ANCHOR_CONFLICT`——同一件事的两种写法不允许同时出现。
@@ -24,8 +29,8 @@
  * 同一条 `align` 在两条路径上因此得到**逐点相同的最终包围盒**：brep 的 box
  * `nativeMin = 0`、mesh 的 box `nativeMin = −size/2`，代入同一式子后结果一致。
  *
- * `none` 不会流到 `anchorShift`：`resolveAlign` 已把它展开成该图元的 `nativeAlign`，
- * 否则 'none' 在 brep（角点在原点）与 mesh（中心在原点）会得到不同几何。
+ * `align` 不存在"后端原生"取值：默认值由 op 自己给（`defaultAlign`），因此 brep 与
+ * mesh 拿到的最终包围盒必然逐点一致，不依赖任何后端分支。
  *
  * @platform — 纯算术，无内核依赖（library 侧任何层都可 import）。
  */
@@ -34,49 +39,48 @@
 export type AlignAnchor = 'min' | 'center' | 'max'
 
 /**
- * `align` 的入参取值：`min`/`center`/`max` 把该侧贴到锚点；`none` = 该图元的原生锚点
- * （等价于省略 `at` 的裸调用）。
+ * `align` 的入参取值：`min`/`center`/`max` 把该侧贴到锚点。
+ * （不再有 `'none'`：那等于要求"内核原生锚点"，而 brep/mesh 的原生锚点不同。）
  */
-export type AlignMode = AlignAnchor | 'none'
+export type AlignMode = AlignAnchor
 
 /**
  * `align` 参数取值：单值 = 三轴同取；三元组 = 逐轴 X/Y/Z。
- * `none` 只允许单值形态（逐轴 `none` 与 `min` 在无 `at` 时结果相同，属语义噪音）。
  */
 export type AlignSpec = AlignMode | readonly [AlignMode, AlignMode, AlignMode]
 
-/** 解析后的逐轴对齐方式（长度恒为 3，顺序 X/Y/Z；`none` 已被展开）。 */
+/** 解析后的逐轴对齐方式（长度恒为 3，顺序 X/Y/Z）。 */
 export type ResolvedAlign = readonly [AlignAnchor, AlignAnchor, AlignAnchor]
 
 /** 常用组合：三轴全居中（`centered:true` 的等价物）。 */
 export const ALIGN_CENTER_ALL: ResolvedAlign = ['center', 'center', 'center']
 
-/** 常用组合：三轴都取 bbox 最小值（box 的原生锚点 = 角点在原点）。 */
+/** 常用组合：三轴都取 bbox 最小值（"角点贴到锚点"；box 想要老的角点在原点就显式写它）。 */
 export const ALIGN_MIN_ALL: ResolvedAlign = ['min', 'min', 'min']
 
 /**
- * 常用组合：XY 居中、Z 取 bbox 最小 —— box/cylinder/cone 给了 `at` 时的默认锚点
- * （box = 底面中心、cylinder/cone = 底面轴心，即 BASE 语义）。
+ * 常用组合：XY 居中、Z 取 bbox 最小 —— box/cylinder/cone 的**默认**锚点
+ * （box = 底面中心、cylinder/cone = 底面轴心，即 BASE 语义）。与 `at` 有无无关。
  */
 export const ALIGN_BASE: ResolvedAlign = ['center', 'center', 'min']
 
 const AXIS_MODES: readonly AlignAnchor[] = ['min', 'center', 'max']
-const ALL_MODES: readonly AlignMode[] = ['min', 'center', 'max', 'none']
+const ALL_MODES: readonly AlignMode[] = ['min', 'center', 'max']
 
 /** 解析锚点参数时需要的入参（`op` 只用于错误信息定位）。 */
 export interface AnchorRequest {
   /** op 名，用于错误前缀（`box` / `cylinder` / `cone` / `sphere`）。 */
   op: string
-  /** 锚点落点；缺省 = 该图元原生锚点落在原点。 */
-  at?: readonly [number, number, number]
   /** 显式对齐方式（未经校验的原始值）。 */
   align?: unknown
   /** 历史布尔开关（未经校验的原始值）。 */
   centered?: unknown
-  /** 给了 `at` 但没给 `align`/`centered` 时的逐轴默认对齐。 */
-  atAlign: ResolvedAlign
-  /** 该图元的原生锚点（`align:'none'` 与"无 at 裸调用"都用它）。 */
-  nativeAlign: ResolvedAlign
+  /**
+   * 该图元的固定默认对齐。
+   * 刻意**不接受** `at`：默认值必须与"有没有写锚点"无关，否则又会退回
+   * "裸调用 / 有 at"两套语义（2026-12-15 统一前的状态）。
+   */
+  defaultAlign: ResolvedAlign
 }
 
 /** 计算平移量时需要的入参。 */
@@ -85,7 +89,7 @@ export interface ShiftRequest {
   size: readonly [number, number, number]
   /** 内核原生几何在当前轴的最小值。 */
   nativeMin: readonly [number, number, number]
-  /** 解析后的逐轴对齐（`none` 已展开）。 */
+  /** 解析后的逐轴对齐（长度恒为 3）。 */
   align: ResolvedAlign
   /** 锚点落点；缺省视为原点。 */
   at?: readonly [number, number, number]
@@ -105,25 +109,30 @@ export function isAlignMode(value: unknown): value is AlignMode {
 function invalidAlign(op: string, received: unknown): Error {
   return new Error(
     `[faijs/args] ${op}: E_INVALID_ALIGN: \`align\` 只接受 ` +
-    "'min' | 'center' | 'max' | 'none'（单值，三轴同取）或三元组 [X, Y, Z]（逐轴；" +
-    `三元组里不允许 'none'）。收到 ${JSON.stringify(received)}。`,
+    "'min' | 'center' | 'max'（单值，三轴同取）或三元组 [X, Y, Z]（逐轴）。" +
+    `不再接受 'none'——默认对齐已由图元固定，不再有"后端原生锚点"这一档。` +
+    `收到 ${JSON.stringify(received)}。`,
   )
 }
 
 /**
- * 把 `align` / `centered` / `at` 三个入参解析成逐轴对齐方式。
+ * 把 `align` / `centered` 解析成逐轴对齐方式。
  *
  * 判定顺序（写死，不留实现空间）：
  * 1. `align` 与 `centered` 同给 → `E_ANCHOR_CONFLICT`（同一件事的两种写法）；
  * 2. `centered:true` → 三轴全 `center`；`centered:false` → 走第 4 条（与今天等价）；
- * 3. 显式 `align` → 校验后展开为三元组；`'none'` 展开为该图元的 `nativeAlign`；
- * 4. 都没给 → 有 `at` 用 `atAlign`，无 `at` 用 `nativeAlign`。
+ * 3. 显式 `align` → 校验后展开为三元组；
+ * 4. 都没给 → `defaultAlign`（每个图元的固定值，**与 `at` 有无无关**）。
  *
- * @param request - 锚点参数与图元的两套默认值。
- * @returns 逐轴对齐方式（长度 3，不含 `none`）。
+ * 注意第 4 条：2026-12-15 之前这里分"有 `at` 用 `atAlign`、无 `at` 用 `nativeAlign`"，
+ * 导致 `box(10,10,10)` ≠ `box(10,10,10,{at:[0,0,0]})`。统一后 `at` 只影响平移量，
+ * 不再参与本函数——入参里干脆没有它。
+ *
+ * @param request - 锚点参数与该图元的固定默认值。
+ * @returns 逐轴对齐方式（长度 3）。
  */
 export function resolveAlign(request: AnchorRequest): ResolvedAlign {
-  const { op, at, align, centered, atAlign, nativeAlign } = request
+  const { op, align, centered, defaultAlign } = request
   if (align !== undefined && centered !== undefined) {
     throw new Error(
       `[faijs/args] ${op}: E_ANCHOR_CONFLICT: \`centered\` 与 \`align\` 不能同时给——` +
@@ -139,29 +148,23 @@ export function resolveAlign(request: AnchorRequest): ResolvedAlign {
       )
     }
     // centered:false ≡ 省略（历史行为：只有 === true 才生效）。
-    return at !== undefined ? atAlign : nativeAlign
+    return defaultAlign
   }
   if (align !== undefined) {
     if (typeof align === 'string') {
       if (!isAlignMode(align)) throw invalidAlign(op, align)
-      return align === 'none' ? nativeAlign : [align, align, align]
+      return [align, align, align]
     }
     if (Array.isArray(align) && align.length === 3) {
       const triple = align as unknown[]
       for (const axis of triple) {
-        if (axis === 'none') {
-          throw new Error(
-            `[faijs/args] ${op}: E_INVALID_ALIGN: 三元组里不允许 'none'（逐轴 'none' 与 ` +
-            "'min' 在无 at 时结果相同）；整体取原生锚点请写 `align:'none'`。",
-          )
-        }
         if (!(AXIS_MODES as readonly unknown[]).includes(axis)) throw invalidAlign(op, align)
       }
       return triple as unknown as ResolvedAlign
     }
     throw invalidAlign(op, align)
   }
-  return at !== undefined ? atAlign : nativeAlign
+  return defaultAlign
 }
 
 /**

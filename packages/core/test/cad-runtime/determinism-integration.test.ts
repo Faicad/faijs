@@ -55,7 +55,7 @@ describe('determinism gate integration', () => {
 
   it('error: deterministic code → executes normally', async () => {
     const rt = makeRuntime('error')
-    const result = await rt.execute('const s1 = cad.box(10, 10, 10)')
+    const result = await rt.execute('const s1 = cad.box(10, 10, 10, { align: "min" })')
     expect(result.failedAt).toBeUndefined()
     expect(result.outputs.size).toBeGreaterThan(0)
   })
@@ -73,7 +73,7 @@ describe('determinism gate integration', () => {
     const rt = makeRuntime('error')
     const result = await rt.execute([
       'const t = Date.now()',
-      'const s1 = cad.box(10, 10, 10)',
+      'const s1 = cad.box(10, 10, 10, { align: "min" })',
     ].join('\n'))
     expect(result.failedAt).toBeUndefined()
   })
@@ -102,7 +102,7 @@ describe('determinism gate integration', () => {
     const result = await rt.execute([
       'const d = new Date()',
       'const r = d.getSeconds()',
-      'const s1 = cad.box(r, 10, 10)',
+      'const s1 = cad.box(r, 10, 10, { align: "min" })',
     ].join('\n'))
     expect(result.failedAt?.code).toBe('E_DETERMINISM')
   })
@@ -117,7 +117,7 @@ describe('determinism gate integration', () => {
 
   it('error: plain-JS library source is scanned normally (violations still detected)', async () => {
     // strict 只对"非法 JS"显式报错；合法 JS 库源码照常扫描，违规照常检出。
-    const rt = makeRuntime('error', libLoaderWithSource('export function make() { return cad.box(Math.random(), 10, 10) }'))
+    const rt = makeRuntime('error', libLoaderWithSource('export function make() { return cad.box(Math.random(), 10, 10, { align: "min" }) }'))
     const result = await rt.execute("import * as gear from '@faicad/gear-demo'\nlet p = gear.make(1)")
     expect(result.failedAt?.code).toBe('E_DETERMINISM')
   })

@@ -92,7 +92,7 @@ describe('smlib importStep — AP203 平面+直线 MVP', () => {
   })
 
   it('STL 导入体（12 三角面）→ exportStep → importStep → 体积≈6000', async () => {
-    const boxShape = await shapeOf('let part0 = cad.box(10, 20, 30)\n', 'part0')
+    const boxShape = await shapeOf('let part0 = cad.box(10, 20, 30, { align: "min" })\n', 'part0')
     const bytes = exportStl(boxShape) as Uint8Array
     const stlSolid = kernel.importStl(
       bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,

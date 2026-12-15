@@ -20,7 +20,7 @@ import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { initSmlibWasm, type SmlibKernel } from '../../src/smlib-kernel/smlibWasm'
 import { createEditorRuntime } from '../support/editor-ops'
 
-const SCRIPT = `const b = cad.box(10, 10, 10)
+const SCRIPT = `const b = cad.box(10, 10, 10, { align: 'min' })
 const s = cad.sphere({ radius: 5 * MM, segments: 48 })
 const u = cad.union(b, s)
 const c = cad.cylinder(3, 12)

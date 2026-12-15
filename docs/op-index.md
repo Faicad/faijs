@@ -153,11 +153,14 @@ Measuring a shape into a variable does not create a part, and measuring does not
 
 ## 9 Primitives (last resort)
 
-For `box` / `cylinder` / `cone` the `at` anchor is the **base** (a corner for `box`); passing `at` flips the default alignment to "X/Y centred, Z at the base", `centered: true` is what centres on all three axes, and `at: [0, 0, 0]` is not equivalent to omitting `at`. This is the semantics that gets misread most often. The same part is easier to write and align as a sketch extrusion:
+`at` is the **placement point**, not a kind of anchor: it only says where this part's alignment frame lands, and no other parameter redefines it. The default alignment is one fixed value per primitive and does not depend on whether `at` is written — `box` / `cylinder` / `cone` are BASE (centred in X/Y, Z at the base), `sphere` / `ellipsoid` are centred on all three axes; so `cad.box(w, d, h)` and `cad.box(w, d, h, { at: [0, 0, 0] })` are the same part, and `at` degenerates into a plain translation.
+
+To change the alignment, say so: `align: 'min'` (take the minimum on all three axes — for `box` that puts the corner on `at`) · `align: 'center'` · `align: 'max'`, or a per-axis triple like `['center', 'center', 'min']`; `centered: true` is only sugar for `align: 'center'`, and giving it together with an explicit `align` raises `E_ANCHOR_CONFLICT`. The same part is easier to write and align as a sketch extrusion:
 
 ```js
 cad.beginSketch('XY').rect(40, 30).extrude(20)   // 40×30×20, centred in the plane, base at z=0
-cad.box(40, 30, 20)                              // same size, but the corner sits at the origin
+cad.box(40, 30, 20)                              // same size, likewise centred in X/Y, base at z=0
+cad.box(40, 30, 20, { align: 'min' })            // corner on the origin: 0..40 / 0..30 / 0..20
 ```
 
 When a primitive really is what you want:

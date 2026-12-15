@@ -136,7 +136,7 @@ describe('A-3: update 全量重跑 + failedAt.lineNo 指向真实行号', () => 
     const out = await ex.execute([
       'let part0 = cad.box(10, 10, 10, { centered: true })',
       'let boom = cad.no_such_op(part0)',
-      'let after = cad.box(1, 1, 1)',
+      'let after = cad.box(1, 1, 1, { align: "min" })',
     ].join('\n'))
     expect(out.failedAt).toBeDefined()
     expect(out.failedAt?.lineNo).toBe(2)

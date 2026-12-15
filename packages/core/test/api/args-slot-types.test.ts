@@ -17,7 +17,7 @@ import { findNonFinite } from '../../src/api/internal/finite-guard'
 import { defineOp } from '../../src/define-op'
 import type { Shape } from '../../src/shape/types'
 
-const BOX = `let p = cad.box(10, 20, 30)`
+const BOX = `let p = cad.box(10, 20, 30, { align: 'min' })`
 
 describe('闸一：槽位类型校验（E_ARGS_FORM + 正确写法）', () => {
   it('rotate(p, { axis, angle })：对象进角度槽 → 立即 E_ARGS_FORM 并给出正确写法', async () => {
@@ -74,7 +74,7 @@ describe('闸一：槽位类型校验（E_ARGS_FORM + 正确写法）', () => {
 
 describe('闸二：finite 守门（E_ARGS_NOT_FINITE）', () => {
   it('box 尺寸算出 NaN → E_ARGS_NOT_FINITE（在进内核之前）', async () => {
-    const r = await executeScript(`let p = cad.box(0 / 0, 10, 10)`, { mode: 'brep' })
+    const r = await executeScript(`let p = cad.box(0 / 0, 10, 10, { align: 'min' })`, { mode: 'brep' })
     expect(r.failedAt?.code).toBe('E_ARGS_NOT_FINITE')
     expect(r.failedAt?.message).toContain('args[0]')
     expect(r.failedAt?.message).toMatch(/hang/)

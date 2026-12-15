@@ -15,7 +15,7 @@ import { executeScript } from '../../src/node-host/execute-script'
 describe('diagnosticEntries：可断言的告警通道', () => {
   it('贴面 cut 自动外扩 → W_COINCIDENT_CUT_GUARD', async () => {
     const r = await executeScript(`
-      let a = cad.box(10, 10, 10)
+      let a = cad.box(10, 10, 10, { align: 'min' })
       let b = cad.box(2, 10, 10, { at: [-1, 5, 5], align: 'center' })
       let c = cad.cut(a, b)
     `, { mode: 'brep' })
@@ -29,7 +29,7 @@ describe('diagnosticEntries：可断言的告警通道', () => {
 
   it('消费后再引用 → W_USE_AFTER_CONSUME', async () => {
     const r = await executeScript(`
-      let b = cad.box(10, 10, 10)
+      let b = cad.box(10, 10, 10, { align: 'min' })
       let t = cad.cylinder(1, 20, { at: [0, 0, -5] })
       let i = cad.intersect(b, t)
       let j = cad.intersect(b, cad.cylinder(1, 20, { at: [2, 0, -5] }))
@@ -52,14 +52,14 @@ describe('diagnosticEntries：可断言的告警通道', () => {
   }, 120_000)
 
   it('静态量纲警告也带 code（E_DIM_BARE_NUMBER）', async () => {
-    const r = await executeScript(`let p = cad.box(10, 10, 10)`, { mode: 'brep' })
+    const r = await executeScript(`let p = cad.box(10, 10, 10, { align: 'min' })`, { mode: 'brep' })
     expect(r.diagnosticEntries.some((e) => e.code === 'E_DIM_BARE_NUMBER')).toBe(true)
   }, 120_000)
 
   it('两路等长同序：entries[i].message === diagnostics[i]', async () => {
     const r = await executeScript(`
       let a = cad.box(10, 10, 10, { at: [1, 2, 3] })
-      let b = cad.box(2, 2, 2)
+      let b = cad.box(2, 2, 2, { align: 'min' })
       let u = cad.union(a, b)
     `, { mode: 'brep' })
     expect(r.diagnosticEntries).toHaveLength(r.diagnostics.length)

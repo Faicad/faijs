@@ -71,25 +71,25 @@ async function runBoth(script: string, part: string): Promise<{ occt: Observed; 
 }
 
 const LINEAR = [
-  'let base = cad.box({ width: 10, depth: 10, height: 10 })',
+  'let base = cad.box({ align: "min", width: 10, depth: 10, height: 10 })',
   'let arr = cad.linearPattern(base, [1, 0, 0], 3, 20)',
   'arr.keep()',
 ].join('\n')
 
 const CIRCULAR = [
-  'let base = cad.box({ width: 4, depth: 4, height: 10 })',
+  'let base = cad.box({ align: "min", width: 4, depth: 4, height: 10 })',
   'let arr = cad.circularPattern(base, [0, 0, 1], 3, 120, [20, 0, 0])',
   'arr.keep()',
 ].join('\n')
 
 const RECTANGULAR = [
-  'let base = cad.box({ width: 4, depth: 4, height: 4 })',
+  'let base = cad.box({ align: "min", width: 4, depth: 4, height: 4 })',
   'let arr = cad.rectangularPattern(base, { xDir: [1, 0, 0], xCount: 2, xSpacing: 10, yDir: [0, 1, 0], yCount: 2, ySpacing: 10 })',
   'arr.keep()',
 ].join('\n')
 
 const GRID = [
-  'let base = cad.box({ width: 10, depth: 10, height: 10 })',
+  'let base = cad.box({ align: "min", width: 10, depth: 10, height: 10 })',
   'let g = cad.gridPattern(base, [1, 0, 0], [0, 1, 0], 2, 2, 15, 15)',
   'g.keep()',
 ].join('\n')

@@ -188,8 +188,8 @@ describe('smlib shell/split 缺陷探针（观测）', () => {
     await registerSmlibBrepEngine()
     const s =
       'let p = cad.box(20*MM, 20*MM, 20*MM, { centered: true })\n' +
-      'let pos = cad.intersect(p, cad.box(20*MM, 20*MM, 5*MM, { point: [0, 0, 7.5] }))\n' +
-      'let neg = cad.intersect(p, cad.box(20*MM, 20*MM, 15*MM, { point: [0, 0, -2.5] }))'
+      'let pos = cad.intersect(p, cad.box(20*MM, 20*MM, 5*MM, { align: "min", point: [0, 0, 7.5] }))\n' +
+      'let neg = cad.intersect(p, cad.box(20*MM, 20*MM, 15*MM, { align: "min", point: [0, 0, -2.5] }))'
     const b = await runScriptAll(s)
     console.log(`[split-bool] smlib pos=${JSON.stringify(b['pos'])} neg=${JSON.stringify(b['neg'])}`)
     console.log(`  预期：pos(高5半)=2000, neg(高15半)=6000`)

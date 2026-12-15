@@ -52,7 +52,7 @@ export default async (cad) => {
     // 无需 core import 任何外层库。
     const code = `import * as sm from '@faicad/sheetmetal'
 export default async (cad) => {
-  const part0 = cad.box({ size: 10 })
+  const part0 = cad.box({ align: 'min', size: 10 })
   const w = sm.validate(part0)
   return { shape: part0 }
 }`
@@ -224,7 +224,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('bare number on an angle slot → ok=true，warnings 带「按度读」（2026-12-04 起只警告）', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM)
+  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { align: 'min' })
   const part1 = cad.rotate_euler(part0, { angles: [45, 0, 0] })
   return { shape: part1 }
 }`
@@ -236,7 +236,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('angle slot with a unit, and 0 angles → ok=true', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM)
+  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { align: 'min' })
   const part1 = cad.rotate_euler(part0, { angles: [45 * DEGREE, 0, 0] })
   return { shape: part1 }
 }`
@@ -247,7 +247,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
   it('E_DIM_MISMATCH: operator pass is always on (26.0 ** MM) → stage=dimension', () => {
     const code = `export default async (cad) => {
   const zz = 26.0 ** MM
-  const part0 = cad.box(26.0 * MM, 20.5 * MM, zz)
+  const part0 = cad.box(26.0 * MM, 20.5 * MM, zz, { align: 'min' })
   return { shape: part0 }
 }`
     const result = makeRuntime().check(code)
@@ -276,7 +276,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('object form with a bare length → ok=true (5 means 5 mm)', () => {
     const code = `export default async (cad) => {
-  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM)
+  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
   const p1 = cad.fai_extrude(p0, { length: 5 })
   return { shape: p1 }
 }`
@@ -286,7 +286,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('object form with a bare angle → ok=true，warnings 带 (angle slot)', () => {
     const code = `export default async (cad) => {
-  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM)
+  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
   const p1 = cad.draft(p0, { faces: "|Z", angleDeg: 3 })
   return { shape: p1 }
 }`
@@ -297,7 +297,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('object form with a unit angle → ok=true', () => {
     const code = `export default async (cad) => {
-  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM)
+  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
   const p1 = cad.draft(p0, { faces: "|Z", angleDeg: 3 * DEGREE })
   return { shape: p1 }
 }`
@@ -307,7 +307,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('fai_extrude with 5 * MM → ok=true', () => {
     const code = `export default async (cad) => {
-  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM)
+  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
   const p1 = cad.fai_extrude(p0, { length: 5 * MM })
   return { shape: p1 }
 }`
@@ -332,7 +332,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('box object form with bare lengths → ok=true', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box({ width: 10, depth: 10, height: 10 })
+  const part0 = cad.box({ align: 'min', width: 10, depth: 10, height: 10 })
   return { shape: part0 }
 }`
     const result = makeRuntime().check(code)
@@ -341,7 +341,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('box object form with a bare 0 → ok=true (zero exception)', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box({ width: 0, depth: 0, height: 0 })
+  const part0 = cad.box({ align: 'min', width: 0, depth: 0, height: 0 })
   return { shape: part0 }
 }`
     expect(makeRuntime().check(code).ok).toBe(true)

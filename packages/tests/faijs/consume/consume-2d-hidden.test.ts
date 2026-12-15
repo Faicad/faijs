@@ -158,7 +158,7 @@ describe('R6/R7 行为回归（真实 BREP）', () => {
   it('D + hide() 写在 union 之后：同样是"消费 + 声明"，不因行序变成可见终端', async () => {
     const rt = createEditorRuntime(createNodePorts(), 'brep')
     const code = [
-      'const jig = cad.box(120, 80, 6)',
+      'const jig = cad.box(120, 80, 6, { align: "min" })',
       'const boss = cad.box(20, 20, 10, { at: [0, 0, 6] })',
       'const part = cad.union(jig, boss)',
       'jig.hide()',
@@ -185,7 +185,7 @@ describe('metadata：隐式 hidden 只活在本次运行里', () => {
     const code = [
       "const f = cad.beginSketch('XY').rect(60, 40).build()",
       'const plate = cad.extrude(f, 10)',
-      'const spare = cad.box(5, 5, 5)',
+      'const spare = cad.box(5, 5, 5, { align: "min" })',
       'const part = cad.union(plate, spare)',
       'spare.keepHidden()',
       'plate.keep()',
@@ -209,7 +209,7 @@ describe('consumeRule 档位：只影响体积链', () => {
   it('error 档：实体链消费后再引用仍抛 E_USE_AFTER_CONSUME', async () => {
     const rt: CadRuntime = createRuntime(createNodePorts(), 'brep', undefined, { consumeRule: 'error' })
     const code = [
-      'let a = cad.box(20, 20, 20)',
+      'let a = cad.box(20, 20, 20, { align: "min" })',
       'let b = cad.box(10, 10, 10, { at: [20, 0, 0] })',
       'let c = cad.subtract(a, b)',
       'let d = cad.subtract(a, c)',
@@ -229,7 +229,7 @@ describe('错误码：实体 op 拿到非实体', () => {
   it('cad.fillet(face) → E_OP_NEEDS_SOLID，文案给出修法', async () => {
     const rt = createEditorRuntime(createNodePorts(), 'brep')
     const code = [
-      'const body = cad.box(40, 40, 10)',
+      'const body = cad.box(40, 40, 10, { align: "min" })',
       'const face = cad.sketchOnFace({ contours: [{ segments: [',
       "  { kind: 'line', x1: -10, y1: -10, x2: 10, y2: -10 },",
       "  { kind: 'line', x1: 10, y1: -10, x2: 10, y2: 10 },",
@@ -274,7 +274,7 @@ describe('单一入口：getShapeKind 与内核回答一致', () => {
     // 草图类脚本不在这里对拍：`beginSketch` 没有 mesh 实现（mesh 链已冻结，
     // 见 AGENTS.md「仅 BREP 链受支持与维护」），强行对拍只会得到 E_MESH_UNSUPPORTED。
     const code = [
-      'const jig = cad.box(120, 80, 6)',
+      'const jig = cad.box(120, 80, 6, { align: "min" })',
       'const boss = cad.box(20, 20, 10, { at: [10, 10, 3] })',
       'jig.hide()',
       'const part = cad.union(jig, boss)',

@@ -73,7 +73,7 @@ async function shapeOf(mode: ExecutionMode, code: string, part: string): Promise
 }
 
 // 非居中 box → [0,10]³；半空间平面 z=5、法向 +Z（保留 z>=5 侧）。
-const BOX = 'let part0 = cad.box(10, 10, 10)\n'
+const BOX = 'let part0 = cad.box(10, 10, 10, { align: "min" })\n'
 const HALF = 'let part1 = cad.halfSpace({ origin: [0, 0, 5], normal: [0, 0, 1] })\n'
 const CUT = `${BOX}${HALF}let part2 = cad.cut(part0, part1)\n`
 

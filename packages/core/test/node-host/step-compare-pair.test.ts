@@ -108,7 +108,7 @@ describe('compareStepPair: 门禁退出码协议', () => {
 async function boxStepBytes(w: number, d: number, h: number): Promise<Uint8Array> {
   const runtime = createRuntime(createNodePorts(), 'brep')
   const res = await runtime.execute(
-    ["import * as cad from '@faicad/faijs'", `let part0 = cad.box(${w}, ${d}, ${h})`].join('\n'),
+    ["import * as cad from '@faicad/faijs'", `let part0 = cad.box(${w}, ${d}, ${h}, { align: 'min' })`].join('\n'),
   )
   expect(res.failedAt).toBeUndefined()
   const solid = brepOf(res.outputs.get(asPartName('part0')) as never)

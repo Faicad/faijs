@@ -235,7 +235,7 @@ describe('cad.load（STL）→ 网格实体 + 近似拓扑（Phase 1 验收）',
     const runtime = createEditorRuntime(portsFor({ 'cube10.stl': BOX_STL }), 'mesh')
     const result = await runtime.execute(
       "let a = cad.load({ file: 'cube10.stl' })\n" +
-      "a = cad.box(1, 1, 1)",
+      "a = cad.box(1, 1, 1, { align: 'min' })",
     )
     expect(result.failedAt).toBeUndefined()
     const shape = result.outputs.get(asPartName('a')) as Shape

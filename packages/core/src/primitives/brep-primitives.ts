@@ -30,7 +30,7 @@ import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { PrimitiveType } from './types'
 import { reconstructSolidFromMesh } from '../occt-kernel/meshReconstruct'
-import { ALIGN_BASE, ALIGN_CENTER_ALL, ALIGN_MIN_ALL, anchorShift, resolveAlign } from '../anchor'
+import { ALIGN_BASE, ALIGN_CENTER_ALL, anchorShift, resolveAlign } from '../anchor'
 import type {
   BoxParams,
   SphereParams,
@@ -84,11 +84,9 @@ function cubeToCadSolid(kernel: BrepEngineApi, params: BoxParams): BrepHandle {
   // nativeMin = −size/2 代入同一条 shift 公式后包围盒逐点相同。
   const align = resolveAlign({
     op: 'box',
-    at: params.at,
     align: params.align,
     centered: params.centered,
-    atAlign: ALIGN_BASE,
-    nativeAlign: ALIGN_MIN_ALL,
+    defaultAlign: ALIGN_BASE,
   })
   const [dx, dy, dz] = anchorShift({
     size: [w, d, h],
@@ -120,10 +118,8 @@ function sphereToCadSolid(kernel: BrepEngineApi, params: SphereParams): BrepHand
   const r = params.radius
   const align = resolveAlign({
     op: 'sphere',
-    at: params.center,
     align: params.align,
-    atAlign: ALIGN_CENTER_ALL,
-    nativeAlign: ALIGN_CENTER_ALL,
+    defaultAlign: ALIGN_CENTER_ALL,
   })
   const [dx, dy, dz] = anchorShift({
     size: [2 * r, 2 * r, 2 * r],
@@ -152,11 +148,9 @@ function cylinderToCadSolid(kernel: BrepEngineApi, params: CylinderParams): Brep
   const solid = kernel.makeCylinder(params.radius, params.height)
   const align = resolveAlign({
     op: 'cylinder',
-    at: params.at,
     align: params.align,
     centered: params.centered,
-    atAlign: ALIGN_BASE,
-    nativeAlign: ALIGN_BASE,
+    defaultAlign: ALIGN_BASE,
   })
   const [dx, dy, dz] = anchorShift({
     size: [2 * params.radius, 2 * params.radius, params.height],
@@ -183,11 +177,9 @@ function coneToCadSolid(kernel: BrepEngineApi, params: ConeParams): BrepHandle {
   const solid = kernel.makeCone(params.radiusBottom, params.radiusTop, params.height)
   const align = resolveAlign({
     op: 'cone',
-    at: params.at,
     align: params.align,
     centered: params.centered,
-    atAlign: ALIGN_BASE,
-    nativeAlign: ALIGN_BASE,
+    defaultAlign: ALIGN_BASE,
   })
   const r = Math.max(params.radiusBottom, params.radiusTop)
   const [dx, dy, dz] = anchorShift({

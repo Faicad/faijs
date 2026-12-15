@@ -19,7 +19,7 @@ import { transformShape, translateShape } from './meshdata/ops'
 import { geoToManifoldMesh } from '../boolean/csg-backend'
 import type { Shape, BoxParams, SphereParams, CylinderParams, ConeParams, WedgeParams, SdfParams } from '../shape/types'
 import { clampNRad } from '../shape/types'
-import { ALIGN_BASE, ALIGN_CENTER_ALL, ALIGN_MIN_ALL, anchorShift, resolveAlign } from '../anchor'
+import { ALIGN_BASE, ALIGN_CENTER_ALL, anchorShift, resolveAlign } from '../anchor'
 
 // ── 内部工具 ──
 
@@ -60,11 +60,9 @@ export function box(params: BoxParams): Shape {
   // 两边代入同一条 shift 公式后包围盒逐点相同（这就是两路径不会分叉的保证）。
   const align = resolveAlign({
     op: 'box',
-    at: params.at,
     align: params.align,
     centered: params.centered,
-    atAlign: ALIGN_BASE,
-    nativeAlign: ALIGN_MIN_ALL,
+    defaultAlign: ALIGN_BASE,
   })
   const [tx, ty, tz] = anchorShift({
     size: [width, depth, height],
@@ -103,10 +101,8 @@ export function sphere(params: SphereParams): Shape {
   // 球面对称 ⇒ 原生锚点（球心在原点）就是三轴居中；`center`/`at` 是锚点落点。
   const align = resolveAlign({
     op: 'sphere',
-    at: params.center,
     align: params.align,
-    atAlign: ALIGN_CENTER_ALL,
-    nativeAlign: ALIGN_CENTER_ALL,
+    defaultAlign: ALIGN_CENTER_ALL,
   })
   const r = params.radius
   const [tx, ty, tz] = anchorShift({
@@ -140,11 +136,9 @@ export function cylinder(params: CylinderParams): Shape {
   // 为 (−r, −r, −h/2)；锚点解析与 brep 侧共用 src/anchor.ts 的一条公式。
   const align = resolveAlign({
     op: 'cylinder',
-    at: params.at,
     align: params.align,
     centered: params.centered,
-    atAlign: ALIGN_BASE,
-    nativeAlign: ALIGN_BASE,
+    defaultAlign: ALIGN_BASE,
   })
   const [tx, ty, tz] = anchorShift({
     size: [2 * params.radius, 2 * params.radius, params.height],
@@ -189,11 +183,9 @@ export function cone(params: ConeParams): Shape {
   // 同 cylinder：原生沿 z ∈ [-h/2, +h/2]，锚点解析走 src/anchor.ts 的统一公式。
   const align = resolveAlign({
     op: 'cone',
-    at: params.at,
     align: params.align,
     centered: params.centered,
-    atAlign: ALIGN_BASE,
-    nativeAlign: ALIGN_BASE,
+    defaultAlign: ALIGN_BASE,
   })
   const bottomR = Math.max(params.radiusBottom, params.radiusTop)
   const [tx, ty, tz] = anchorShift({

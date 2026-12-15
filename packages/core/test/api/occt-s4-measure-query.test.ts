@@ -294,7 +294,7 @@ describe('S4 测量查询族 — defineOp 形态的平台身份（脚本级，br
   // test/api/occt-s4-solid-offset.test.ts 的 C 组同口径：必须经脚本 'brep' 模式。
   const CALLS: Array<[string, string]> = [
     ['liftCurve2d', `let part0 = cad.liftCurve2d([[0,0],[10,0],[10,5]], [0,0,0], [0,0,1], [1,0,0])\n`],
-    ['commonCells', `let part0 = cad.box(10,10,10)\nlet part1 = cad.translate(part0,5,0,0)\nlet part2 = cad.commonCells([part0, part1])\n`],
+    ['commonCells', `let part0 = cad.box(10,10,10, { align: 'min' })\nlet part1 = cad.translate(part0,5,0,0)\nlet part2 = cad.commonCells([part0, part1])\n`],
   ]
 
   for (const [op, code] of CALLS) {

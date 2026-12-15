@@ -66,7 +66,7 @@ const TAP = (pos: string): string =>
 describe('标注之后继续建模 — 标注不丢', () => {
   it('translate 之后 datum 仍在', async () => {
     const r = await exec(`
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(part0, 5) })
 part0 = cad.translate(part0, { offset: [10, 0, 0] })
 `)
@@ -76,7 +76,7 @@ part0 = cad.translate(part0, { offset: [10, 0, 0] })
 
   it('fillet 之后 datum 仍在（面只是被切角，身份不变）', async () => {
     const r = await exec(`
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(part0, 5) })
 part0 = cad.fillet(part0, { edges: [cad.edgeRef(part0, 1)], radius: 2 })
 `)
@@ -86,9 +86,9 @@ part0 = cad.fillet(part0, { edges: [cad.edgeRef(part0, 1)], radius: 2 })
 
   it('union 之后两侧标注都在', async () => {
     const r = await exec(`
-let a = cad.box(40, 40, 20)
+let a = cad.box(40, 40, 20, { align: 'min' })
 a.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(a, 5) })
-let b = cad.box(20, 20, 40)
+let b = cad.box(20, 20, 40, { align: 'min' })
 b.addLocalSurfaceTexture({ target: cad.faceRef(b, 5), profile: 'R', parameter: 'Ra', value: 3.2 })
 let c = cad.union(a, b)
 `)
@@ -98,12 +98,12 @@ let c = cad.union(a, b)
 
   it('链式多 op（translate → fillet → union）之后全在', async () => {
     const r = await exec(`
-let a = cad.box(40, 40, 20)
+let a = cad.box(40, 40, 20, { align: 'min' })
 a.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(a, 5) })
 a.addGeneralNote({ items: [{ text: '未注公差按 GB/T 1804-m' }] })
 a = cad.translate(a, { offset: [5, 0, 0] })
 a = cad.fillet(a, { edges: [cad.edgeRef(a, 1)], radius: 2 })
-let b = cad.box(10, 10, 10)
+let b = cad.box(10, 10, 10, { align: 'min' })
 let c = cad.union(a, b)
 `)
     expect(r.failedAt).toBeUndefined()
@@ -114,7 +114,7 @@ let c = cad.union(a, b)
 describe('钻孔与倒角的顺序自由（用户指出的核心场景）', () => {
   it('fai_drill(tapped) 之后再 fillet 不报错，threadHole 仍在', async () => {
     const r = await exec(`
-let part0 = cad.box(60, 60, 20)
+let part0 = cad.box(60, 60, 20, { align: 'min' })
 ${TAP('[15, 15, 20]')}
 part0 = cad.fillet(part0, { edges: [cad.edgeRef(part0, 1)], radius: 3 })
 `)
@@ -126,7 +126,7 @@ part0 = cad.fillet(part0, { edges: [cad.edgeRef(part0, 1)], radius: 3 })
 
   it('先倒角后钻孔也成立（顺序可反）', async () => {
     const r = await exec(`
-let part0 = cad.box(60, 60, 20)
+let part0 = cad.box(60, 60, 20, { align: 'min' })
 part0 = cad.fillet(part0, { edges: [cad.edgeRef(part0, 1)], radius: 3 })
 ${TAP('[15, 15, 20]')}
 `)
@@ -136,7 +136,7 @@ ${TAP('[15, 15, 20]')}
 
   it('连续钻两个攻丝孔，两条标注都累积', async () => {
     const r = await exec(`
-let part0 = cad.box(60, 60, 20)
+let part0 = cad.box(60, 60, 20, { align: 'min' })
 ${TAP('[15, 15, 20]')}
 ${TAP('[45, 45, 20]')}
 `)
@@ -151,9 +151,9 @@ ${TAP('[45, 45, 20]')}
 
   it('攻丝之后 union 也不报错，标注跟着主体走', async () => {
     const r = await exec(`
-let part0 = cad.box(60, 60, 20)
+let part0 = cad.box(60, 60, 20, { align: 'min' })
 ${TAP('[15, 15, 20]')}
-let extra = cad.box(10, 10, 10)
+let extra = cad.box(10, 10, 10, { align: 'min' })
 part0 = cad.union(part0, extra)
 `)
     expect(r.failedAt).toBeUndefined()
@@ -164,9 +164,9 @@ part0 = cad.union(part0, extra)
 describe('subtract — 被减掉那侧不跟过来', () => {
   it('主体标注保留，且不因 B 侧未标注而减少', async () => {
     const r = await exec(`
-let a = cad.box(40, 40, 20)
+let a = cad.box(40, 40, 20, { align: 'min' })
 a.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(a, 5) })
-let b = cad.box(10, 10, 10)
+let b = cad.box(10, 10, 10, { align: 'min' })
 let c = cad.subtract(a, b)
 `)
     expect(r.failedAt).toBeUndefined()
@@ -177,9 +177,9 @@ let c = cad.subtract(a, b)
 describe('逐零件隔离 — 标注不串到无关零件', () => {
   it('独立新建的零件看不到别人的标注', async () => {
     const r = await exec(`
-let a = cad.box(40, 40, 20)
+let a = cad.box(40, 40, 20, { align: 'min' })
 a.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(a, 5) })
-let b = cad.box(10, 10, 10)
+let b = cad.box(10, 10, 10, { align: 'min' })
 `)
     expect(kindsOf(pmiOfPart(r, 'a'))).toEqual(['datum'])
     expect(pmiOfPart(r, 'b')).toEqual([])
@@ -189,7 +189,7 @@ let b = cad.box(10, 10, 10)
 describe('clearPmi — 清空并砍断上游继承', () => {
   it('clearPmi() 之后聚合为空', async () => {
     const r = await exec(`
-let a = cad.box(40, 40, 20)
+let a = cad.box(40, 40, 20, { align: 'min' })
 a.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(a, 5) })
 let b = cad.translate(a, { offset: [5, 0, 0] })
 b.clearPmi()
@@ -200,7 +200,7 @@ b.clearPmi()
 
   it('clearPmi() 之后重新标注，只看到新的', async () => {
     const r = await exec(`
-let a = cad.box(40, 40, 20)
+let a = cad.box(40, 40, 20, { align: 'min' })
 a.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(a, 5) })
 a.addGeneralNote({ items: [{ text: '旧注释' }] })
 a.clearPmi()
@@ -215,7 +215,7 @@ a.addGeneralNote({ items: [{ text: '新注释' }] })
 describe('getPmi() 与渲染 — 读的都是聚合结果', () => {
   it('getPmi() 在 op 产物上返回继承来的标注', async () => {
     const r = await exec(`
-let a = cad.box(40, 40, 20)
+let a = cad.box(40, 40, 20, { align: 'min' })
 a.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(a, 5) })
 let b = cad.translate(a, { offset: [5, 0, 0] })
 `)
@@ -226,7 +226,7 @@ let b = cad.translate(a, { offset: [5, 0, 0] })
 
   it('projectView 在 op 产物上渲染出继承来的标注', async () => {
     const r = await exec(`
-let a = cad.box(40, 40, 20)
+let a = cad.box(40, 40, 20, { align: 'min' })
 a.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(a, 5) })
 let b = cad.translate(a, { offset: [100, 0, 0] })
 `)

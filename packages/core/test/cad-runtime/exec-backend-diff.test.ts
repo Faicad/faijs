@@ -304,7 +304,7 @@ describe('exec-backend differential: functions, blocks, control flow', () => {
  * sequence) and asserts both backends succeed with identical results.
  */
 describe('exec-backend differential: constraint 2 — namespace binding in non-statement positions', () => {
-  it('array literal: [cad.box(...)] — identical geometry', async () => {
+  it('array literal: [cad.box(..., { align: "min" })] — identical geometry', async () => {
     const code = [
       'let arr = [cad.box(4, 4, 4, { centered: true })]',
       'let b = arr[0]',
@@ -328,7 +328,7 @@ describe('exec-backend differential: constraint 2 — namespace binding in non-s
     expect(r.interp.fp).toEqual(r.vm.fp)
   })
 
-  it('conditional expression: cond ? cad.box(...) : cad.sphere(...)', async () => {
+  it('conditional expression: cond ? cad.box(..., { align: "min" }) : cad.sphere(...)', async () => {
     const code = [
       'let pick = 1',
       'let s = pick > 0 ? cad.box(5, 5, 5, { centered: true }) : cad.sphere({ radius: 3 })',
@@ -340,7 +340,7 @@ describe('exec-backend differential: constraint 2 — namespace binding in non-s
     expect(r.interp.fp).toEqual(r.vm.fp)
   })
 
-  it('member access chain: [cad.box(...)].length — identical values', async () => {
+  it('member access chain: [cad.box(..., { align: "min" })].length — identical values', async () => {
     const code = [
       'let arr = [cad.box(2, 2, 2, { centered: true })]',
       'let n = arr.length',

@@ -44,7 +44,7 @@ beforeAll(async () => {
   await registerOcctBrepEngine()
   // CadRuntime.execute 会按 registry 配置 backends（feature-family 同款路径）；
   // 先跑一个最小脚本触发配置，之后 getBrepApi 才可用。
-  await run('const p0 = cad.box(1,1,1)\n')
+  await run('const p0 = cad.box(1,1,1, { align: "min" })\n')
   kernel = getBrepApi()
 }, 120000)
 
@@ -67,7 +67,7 @@ async function run(code: string) {
 
 /** 执行脚本取回命名产物（box 位于原点一角，20×20×10，顶面 z=10）。 */
 async function box20(): Promise<Shape> {
-  const outputs = await run('const p0 = cad.box(20,20,10)\n')
+  const outputs = await run('const p0 = cad.box(20,20,10, { align: "min" })\n')
   const s = outputs.get(asPartName('p0'))
   if (!s) throw new Error('no p0 output')
   return s as Shape

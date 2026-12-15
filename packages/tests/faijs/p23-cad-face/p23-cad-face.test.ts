@@ -101,7 +101,7 @@ describe('① 双源一致（符号表 ≡ cad 命名空间）', () => {
 })
 
 describe('② D11 双形态：位置形态与对象形态归一到同一实现', () => {
-  it('cad.box(10,20,30) ≡ cad.box({width:10,depth:20,height:30})（几何一致）', async () => {
+  it('cad.box(10,20,30, { align: "min" }) ≡ cad.box({ align: "min",width:10,depth:20,height:30})（几何一致）', async () => {
     const a = await cadFn('box')(10, 20, 30)
     const b = await cadFn('box')({ width: 10, depth: 20, height: 30 })
     expect(isShape(a)).toBe(true)
@@ -109,7 +109,7 @@ describe('② D11 双形态：位置形态与对象形态归一到同一实现',
     expect(bbox(a)).toEqual(bbox(b))
   })
 
-  it('cad.box(20,20,20)（立方体）≡ cad.box({width:20,depth:20,height:20})', async () => {
+  it('cad.box(20,20,20, { align: "min" })（立方体）≡ cad.box({ align: "min",width:20,depth:20,height:20})', async () => {
     expect(bbox(await cadFn('box')(20, 20, 20))).toEqual(bbox(await cadFn('box')({ width: 20, depth: 20, height: 20 })))
   })
 
@@ -126,10 +126,10 @@ describe('② D11 双形态：位置形态与对象形态归一到同一实现',
   })
 
   it('跨层等价：.fai.js 位置形态产物 == 对象形态直调产物', async () => {
-    const res = await rt.execute('const g = cad.box(10, 20, 30)')
+    const res = await rt.execute('const g = cad.box(10, 20, 30, { align: "min" })')
     expect(res.failedAt).toBeUndefined()
     const scripted = res.outputs.get(asPartName('g')) as Shape
-    const direct = await cadFn('box')({ width: 10, depth: 20, height: 30 })
+    const direct = await cadFn('box')({ width: 10, depth: 20, height: 30, align: 'min' })
     expect(bbox(scripted)).toEqual(bbox(direct))
   })
 

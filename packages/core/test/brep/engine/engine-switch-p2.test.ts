@@ -153,7 +153,7 @@ describe('Phase 2 静态判定：brepkit 下非白名单平台 op 执行前明�
     // brepkit 为默认引擎（mode 'brep' 强制 BREP 链）
     __resetEngineRegistriesForTests()
     await registerBrepkitBrepEngine()
-    const result = await runBreps('const s0 = cad.box(20, 20, 20)\nconst s1 = cad.reverseShape(s0)')
+    const result = await runBreps('const s0 = cad.box(20, 20, 20, { align: "min" })\nconst s1 = cad.reverseShape(s0)')
     expect(result.failedAt).toBeDefined()
     const msg = JSON.stringify(result.failedAt)
     // 平台归属前置判定（D11-4 报错形态）：op 名 + 要求引擎 + 当前引擎必须出现。

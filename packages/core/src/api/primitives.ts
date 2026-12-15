@@ -13,7 +13,6 @@ import { primitiveToBrepSolid } from '../primitives/brep-primitives'
 import { resolveTessellationFor } from '../brep/effective-deflection'
 import {
   getBackends, getCurrentStmt, getTessellation, getTessellationTiming,
-  reportRuntimeNoticeOnce,
   setPendingMeshSolid, setPendingMeshTopology, type TessellationDensity,
 } from '../runtime-state'
 import type { MeshSolidBackend } from '../brep/mesh-solid'
@@ -27,7 +26,7 @@ import { asPartName } from '../identity'
 import { defineOp } from '../sdk'
 import { assertPositiveNumber, assertNonNegativeNumber } from './assert'
 import { faijsError } from './faijs-error'
-import { ALIGN_BASE, ALIGN_CENTER_ALL, ALIGN_MIN_ALL, resolveAlign, type ResolvedAlign } from '../anchor'
+import { ALIGN_BASE, ALIGN_CENTER_ALL, resolveAlign, type ResolvedAlign } from '../anchor'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 
@@ -37,44 +36,26 @@ import type { BrepEngineApi } from '../brep/engine/primitives'
  * 锚点参数自校验：`align` / `centered` 的冲突与值域在 api 层就报错（run 之前的第一道防线）。
  * 真正的平移量在 brep/mesh 两条路径里由同一套 `anchorShift` 计算，这里只做判定。
  *
+ * 2026-12-15 起默认对齐由 op 固定（`defaultAlign`），与 `at` 有无无关，于是这里不再需要
+ * 感知锚点：`box(10,10,10)` ≡ `box(10,10,10,{at:[0,0,0]})`。原先那条
+ * `W_ANCHOR_AT_DEFAULT` 提示（"at 已给但没给 align，两者不等价"）随之删除——
+ * 前提不存在了，再报就是误导。
+ *
  * @param op - op 名（错误前缀）。
  * @param params - 原始 op 参数。
- * @param anchor - 锚点落点（sphere 把 `center` 传进来，其余传 `at`）。
- * @param atAlign - 给了锚点、未给 align/centered 时的默认逐轴对齐。
- * @param nativeAlign - 该图元的原生锚点（`align:'none'` 与裸调用共用）。
+ * @param defaultAlign - 该图元的固定默认逐轴对齐。
  */
 function assertAnchorParams(
   op: string,
   params: Record<string, unknown>,
-  anchor: unknown,
-  atAlign: ResolvedAlign,
-  nativeAlign: ResolvedAlign,
+  defaultAlign: ResolvedAlign,
 ): void {
   resolveAlign({
     op,
-    at: anchor as readonly [number, number, number] | undefined,
     align: params.align,
     centered: params.centered,
-    atAlign,
-    nativeAlign,
+    defaultAlign,
   })
-
-  // 2026-12-14：`at` 的**有无**会改默认对齐（有 at → atAlign，无 at → nativeAlign，
-  // 见 anchor.ts `resolveAlign` 第 4 条）。box 的 `atAlign` 是 ['center','center','min']
-  // 而 `nativeAlign` 是 ['min','min','min'] —— 于是 `box(10,10,10,{at:[0,0,0]})` 与
-  // `box(10,10,10)` 相差半个 X/Y 尺寸。这条规则是设计（存量几何依赖它），但对调用方
-  // 完全不可见，实测直接把“居中盒”读错、进而误判布尔结果。这里只报一次提示，不改几何。
-  if (anchor !== undefined && params.align === undefined && params.centered === undefined
-      && (atAlign[0] !== nativeAlign[0] || atAlign[1] !== nativeAlign[1] || atAlign[2] !== nativeAlign[2])) {
-    reportRuntimeNoticeOnce(
-      `${op}:at-default-align`,
-      `[faijs] ${op}: \`at\` 已给但没给 \`align\` —— 默认逐轴对齐 ` +
-      `[${atAlign.map((a) => `'${a}'`).join(',')}]（X/Y 居中、Z 底面）。` +
-      `要三轴居中写 align:'center'；要包围盒某侧贴到 at 写 align:'min'|'max'。` +
-      `注意：省略 \`at\` 时用的是原生锚点 [${nativeAlign.map((a) => `'${a}'`).join(',')}]，两者不等价。`,
-      { code: 'W_ANCHOR_AT_DEFAULT', op },
-    )
-  }
 }
 
 /**
@@ -102,7 +83,7 @@ export function assertBoxParams(params: Record<string, unknown>): void {
   assertPositiveNumber(params.width, 'box.width')
   assertPositiveNumber(params.depth, 'box.depth')
   assertPositiveNumber(params.height, 'box.height')
-  assertAnchorParams('box', params, params.at, ALIGN_BASE, ALIGN_MIN_ALL)
+  assertAnchorParams('box', params, ALIGN_BASE)
 }
 
 /**
@@ -112,7 +93,7 @@ export function assertBoxParams(params: Record<string, unknown>): void {
  */
 export function assertSphereParams(params: Record<string, unknown>): void {
   assertPositiveNumber(params.radius, 'sphere.radius')
-  assertAnchorParams('sphere', params, params.at ?? params.center, ALIGN_CENTER_ALL, ALIGN_CENTER_ALL)
+  assertAnchorParams('sphere', params, ALIGN_CENTER_ALL)
 }
 
 /**
@@ -131,7 +112,7 @@ export function assertCylinderParams(params: Record<string, unknown>): void {
   }
   assertPositiveNumber(params.radius, 'cylinder.radius')
   assertPositiveNumber(params.height, 'cylinder.height')
-  assertAnchorParams('cylinder', params, params.at, ALIGN_BASE, ALIGN_BASE)
+  assertAnchorParams('cylinder', params, ALIGN_BASE)
 }
 
 /**
@@ -152,7 +133,7 @@ export function assertConeParams(params: Record<string, unknown>): void {
   assertPositiveNumber(params.radiusBottom, 'cone.radiusBottom')
   assertNonNegativeNumber(params.radiusTop, 'cone.radiusTop')
   assertPositiveNumber(params.height, 'cone.height')
-  assertAnchorParams('cone', params, params.at, ALIGN_BASE, ALIGN_BASE)
+  assertAnchorParams('cone', params, ALIGN_BASE)
 }
 
 /**
@@ -314,8 +295,8 @@ function meshSolidPrimitive(params: Record<string, unknown>, make: () => Shape):
  * @param params.width - X 方向边长（mm）。type:number required:true
  * @param params.depth - Y 方向边长（mm）。type:number required:true
  * @param params.height - Z 方向边长（mm）。type:number required:true
- * @param params.at - 锚点落点：box 的 `at` 是**底面中心**，逐轴 `['center','center','min']`，不是三轴居中；省略 `at` 时改用原生锚点，`at:[0,0,0]` 与省略 `at` 不等价。type:[x,y,z] 可选
- * @param params.align - 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴。type:string|string[]? 默认：有 at 时 ['center','center','min']，无 at 时 'none'（角点在原点）
+ * @param params.at - 锚点落点：box 的 `at` 是**底面中心**，逐轴 `['center','center','min']`，不是三轴居中。`at` 只平移，与默认对齐无关：`at:[0,0,0]` 与省略 `at` 完全等价。type:[x,y,z] 可选
+ * @param params.align - 包围盒哪一侧贴到 at：'min'|'center'|'max'，或 [X,Y,Z] 逐轴。type:string|string[]? 默认 ['center','center','min']（恒为 BASE，与 at 有无无关）
  * @param params.centered - `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT）。type:boolean 默认 false
  * @param params.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
  * @example
@@ -326,7 +307,9 @@ function meshSolidPrimitive(params: Record<string, unknown>, make: () => Shape):
  * 有量纲位必须写单位字面量（基准单位亦然，`10` 这类裸数字会被拒）。
  * 两种写法归一到同一对象（位置→对象 + 尾参 options 合并）。旧 `{ size }` 对象形态已废弃，
  * 传入会抛 `E_ARGS_FORM`（错误提示 ≠ 兼容）。
- * 锚点：默认角点在原点、底面贴地，`box(w, d, h)` ≡ `box(w, d, h, { at: [w/2, d/2, 0] })`。
+ * 锚点：默认 BASE——X/Y 居中、Z 底面贴地，即 `box(w, d, h)` ≡ `box(w, d, h, { at: [0, 0, 0] })`。
+ * 要"角点在原点"这类老形态必须显式写 `align:'min'`（2026-12-15 统一前，省略 `at`
+ * 走的是角点在原点、给了 `at` 走 BASE，两套默认让调用方无法从代码读出位置）。
  * `at` 与 `align` 正交：`at` 只管"锚点落在哪"，`align` 只管"包围盒哪一侧贴上去"
  * （`align:'min'` = 角点落在 at，`['center','center','max']` = 顶面落在 at）。
    */

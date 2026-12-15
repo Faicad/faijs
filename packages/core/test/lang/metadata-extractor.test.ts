@@ -43,7 +43,7 @@ describe('extractMetadata: 行分类与表', () => {
   })
 
   it('import 行 → imports 表（namespace：localName/packageName）', () => {
-    const meta = extractMetadata("import * as mech from 'test-fixture-lib'\nlet p = cad.box(1, 2, 3)")
+    const meta = extractMetadata("import * as mech from 'test-fixture-lib'\nlet p = cad.box(1, 2, 3, { align: 'min' })")
     expect(meta.imports).toHaveLength(1)
     expect(meta.imports[0]).toMatchObject({
       kind: 'namespace',
@@ -217,7 +217,7 @@ describe('extractMetadata: HostArg 引用形态与 hasComputedArgs', () => {
     const code = [
       "let asm0 = cad.assembly({ name: 'A' })",
       'asm0.do_assemble()',
-      'let part0 = cad.box(10, 10, 10)',
+      'let part0 = cad.box(10, 10, 10, { align: "min" })',
       'const { front: part1, back: part2 } = cad.fai_split(part0)',
     ].join('\n')
     const meta = extractMetadata(code)
@@ -308,7 +308,7 @@ describe('extractMetadata: 语法自由回归（A-6/A-7/A-11）', () => {
     const code = [
       'let part0 = cad.box(20, 20, 20, { centered: true })',
       'if (part0 != null) {',
-      '  cad.box(5, 5, 5)',
+      '  cad.box(5, 5, 5, { align: "min" })',
       '}',
     ].join('\n')
     const meta = extractMetadata(code)
@@ -478,7 +478,7 @@ describe('A3: 引用错误分类诚实化（E_GLOBAL_NOT_ADMITTED vs E_REFERENCE
     // 曾经 `{ Math }` 在提取阶段抛 E_REFERENCE "unknown shorthand identifier" —— 与 longhand
     // `{ q: Math }` 放行形态矛盾，且文案误导为「Math 不认识」。现与 longhand 一致放行。
     expect(() => extractMetadata('let p = { Math }')).not.toThrow()
-    expect(() => extractMetadata('let p = cad.box(1, 1, 1, { center: Math.PI > 3 })')).not.toThrow()
+    expect(() => extractMetadata('let p = cad.box(1, 1, 1, { align: "min", center: Math.PI > 3 })')).not.toThrow()
   })
 })
 
@@ -504,15 +504,15 @@ describe('控制流收窄（2026-12-11）：禁用构造全 AST 位拒绝，if �
 
   /** 禁用构造 × 三位置：一律 E_CONTROL_FLOW（循环安全三缺口收口）。 */
   const banned: Array<[name: string, construct: RegExp, stmt: string]> = [
-    ['for', /for loops are not allowed in faijs model code/, 'for (let i = 0; i < 3; i++) { cad.box(1, 1, 1) }'],
-    ['for-in', /for-in loops are not allowed in faijs model code/, 'for (const k in { a: 1 }) { cad.box(1, 1, 1) }'],
-    ['for-of', /for-of loops are not allowed in faijs model code/, 'for (const v of [1]) { cad.box(1, 1, 1) }'],
-    ['while', /while loops are not allowed in faijs model code/, 'while (false) { cad.box(1, 1, 1) }'],
-    ['do-while', /do-while loops are not allowed in faijs model code/, 'do { cad.box(1, 1, 1) } while (false)'],
-    ['switch', /switch statements are not allowed in faijs model code/, 'switch (1) { case 1: cad.box(1, 1, 1) }'],
-    ['try', /try\/catch are not allowed in faijs model code/, 'try { cad.box(1, 1, 1) } catch (e) { }'],
+    ['for', /for loops are not allowed in faijs model code/, 'for (let i = 0; i < 3; i++) { cad.box(1, 1, 1, { align: "min" }) }'],
+    ['for-in', /for-in loops are not allowed in faijs model code/, 'for (const k in { a: 1 }) { cad.box(1, 1, 1, { align: "min" }) }'],
+    ['for-of', /for-of loops are not allowed in faijs model code/, 'for (const v of [1]) { cad.box(1, 1, 1, { align: "min" }) }'],
+    ['while', /while loops are not allowed in faijs model code/, 'while (false) { cad.box(1, 1, 1, { align: "min" }) }'],
+    ['do-while', /do-while loops are not allowed in faijs model code/, 'do { cad.box(1, 1, 1, { align: "min" }) } while (false)'],
+    ['switch', /switch statements are not allowed in faijs model code/, 'switch (1) { case 1: cad.box(1, 1, 1, { align: "min" }) }'],
+    ['try', /try\/catch are not allowed in faijs model code/, 'try { cad.box(1, 1, 1, { align: "min" }) } catch (e) { }'],
     ['throw', /throw statements are not allowed in faijs model code/, "throw new Error('x')"],
-    ['labeled', /labeled statements are not allowed in faijs model code/, 'lbl: cad.box(1, 1, 1)'],
+    ['labeled', /labeled statements are not allowed in faijs model code/, 'lbl: cad.box(1, 1, 1, { align: "min" })'],
   ]
 
   for (const [name, reason, stmt] of banned) {
@@ -543,7 +543,7 @@ describe('控制流收窄（2026-12-11）：禁用构造全 AST 位拒绝，if �
   })
 
   it('if/else 全位放行（顶层 blocks kind=condition；函数体/箭头块体不抛）', () => {
-    const p = positions('if (true) { cad.box(2, 2, 2) } else { cad.box(3, 3, 3) }')
+    const p = positions('if (true) { cad.box(2, 2, 2, { align: "min" }) } else { cad.box(3, 3, 3, { align: "min" }) }')
     const meta = extractMetadata(p.top)
     expect(meta.blocks).toHaveLength(1)
     expect(meta.blocks[0].kind).toBe('condition')
@@ -557,7 +557,7 @@ describe('控制流收窄（2026-12-11）：禁用构造全 AST 位拒绝，if �
       extractMetadata([
         'function mk() {',
         '  for (let i = 0; i < 2; i++) {',
-        '    if (i > 0) { return cad.box(1, 1, 1) }',
+        '    if (i > 0) { return cad.box(1, 1, 1, { align: "min" }) }',
         '  }',
         '}',
         'let p = mk()',
@@ -595,7 +595,7 @@ describe('extractMetadata: 预扫描失败路径报错保真', () => {
   it('头部 import + 重复 let：真实文案 + 原文行号，不退化', () => {
     const code = [
       IMP,
-      'let part0 = cad.box(1, 1, 1)',
+      'let part0 = cad.box(1, 1, 1, { align: "min" })',
       'let part1 = cad.translate(part0, [20, 0, 0])',
       'let part1 = cad.rotate_euler(part1, { angles: [0, 0, 30], pivot: [0, 0, 0] })',
     ].join('\n')
@@ -623,7 +623,7 @@ describe('extractMetadata: 预扫描失败路径报错保真', () => {
   })
 
   it('头部 import + 顶层 return：合法终端声明，不再报误导错误', () => {
-    const meta = extractMetadata([IMP, 'let p = cad.box(1, 1, 1)', 'return p'].join('\n'))
+    const meta = extractMetadata([IMP, 'let p = cad.box(1, 1, 1, { align: "min" })', 'return p'].join('\n'))
     expect(meta.terminalShapes).toEqual([{ id: 'p' }])
   })
 

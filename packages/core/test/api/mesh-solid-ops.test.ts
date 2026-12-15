@@ -276,7 +276,7 @@ describe('网格实体的 mesh op（Phase 2 验收：B1 批）', () => {
     const runtime = createEditorRuntime(portsFor({ 'cube10.stl': BOX_STL }), 'mesh')
     const result = await runtime.execute(
       "let a = cad.load({ file: 'cube10.stl' })\n" +
-      'let b = cad.box(5, 5, 5)\n' +
+      'let b = cad.box(5, 5, 5, { align: "min" })\n' +
       'let c = cad.union(a, b)',
     )
     expect(result.failedAt?.message ?? 'no failure').toBe('no failure')

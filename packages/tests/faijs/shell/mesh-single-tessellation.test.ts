@@ -49,7 +49,7 @@ describe('I1 一次执行一份 mesh（BREP 参数化基本体）', () => {
 
   it('box + shell：每个 part 各一次（box 1 + shell 结果 1）', async () => {
     const n = await countMeshShape(
-      'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM)\nlet part1 = cad.shell(part0, { openFaces: ">X", thickness: 2 * MM })',
+      'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { align: "min" })\nlet part1 = cad.shell(part0, { openFaces: ">X", thickness: 2 * MM })',
     )
     expect(n).toBe(2)
   })

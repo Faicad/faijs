@@ -60,7 +60,7 @@ async function shapeOf(mode: ExecutionMode, code: string, part: string): Promise
 describe('validateSolid', () => {
   it('V1. 干净实体 box 10×10×10 → watertight / 0 非流形 / 0 边界 / vol 1000 / bbox 精确', async () => {
     await useOcct()
-    const s = await shapeOf('brep', 'let part0 = cad.box(10,10,10)\n', 'part0')
+    const s = await shapeOf('brep', 'let part0 = cad.box(10,10,10, { align: "min" })\n', 'part0')
     const r = validateSolid(s)
     expect(r.watertight).toBe(true)
     expect(r.nonmanifold_edges).toBe(0)
@@ -78,7 +78,7 @@ describe('validateSolid', () => {
     await useOcct()
     const s = await shapeOf(
       'brep',
-      `let part0 = cad.box(10,10,10)
+      `let part0 = cad.box(10,10,10, { align: 'min' })
 let part1 = cad.translate(part0, [5,0,0])
 let part2 = cad.translate(part0, [10,0,0])
 let part3 = cad.translate(part0, [15,0,0])
@@ -127,7 +127,7 @@ let part1 = cad.faceFromWire(part0)
     await useOcct()
     const result = await exec(
       'brep',
-      `let part0 = cad.box(10,10,10)
+      `let part0 = cad.box(10,10,10, { align: 'min' })
 let part1 = cad.validateSolid(part0)
 `,
     )

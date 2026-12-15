@@ -48,11 +48,11 @@ describe('多操作数布尔：成组（boolean）vs 链式（intersect/cut）',
 
   it('cut(a,b,c) 逐刀都跑，与 cut(cut(a,b),c) 逐位一致', async () => {
     const r = await executeScript(`
-      let a1 = cad.box(10, 10, 10)
+      let a1 = cad.box(10, 10, 10, { align: 'min' })
       let k1 = cad.cylinder(1, 20, { at: [-2, 0, -10] })
       let k2 = cad.cylinder(1, 20, { at: [2, 0, -10] })
       let step = cad.cut(cad.cut(a1, k1), k2)
-      let a2 = cad.box(10, 10, 10)
+      let a2 = cad.box(10, 10, 10, { align: 'min' })
       let k3 = cad.cylinder(1, 20, { at: [-2, 0, -10] })
       let k4 = cad.cylinder(1, 20, { at: [2, 0, -10] })
       let multi = cad.cut(a2, k3, k4)

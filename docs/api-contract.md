@@ -631,6 +631,21 @@ A `BrepHandle` is a kernel handle — a number that indexes the engine's own obj
 - `NaN` is not an absence sentinel either; treat it as a broken value and surface it.
 - The rule covers every number-domain value at the engine boundary — handles, indices and ordinals are not booleans, and truthiness is not a validity test on any of them.
 
+### 8.7 Primitive anchor contract (`at` / `align` / `centered`)
+
+`packages/core/src/anchor.ts` is the single decision point; both chains (brep / mesh) only call it, so the same arguments always yield a **point-for-point identical** bounding box. The three parameters never overlap:
+
+| Parameter | Says exactly one thing | Values |
+|:--|:--|:--|
+| `at` | where the alignment frame lands (origin by default) | `[x, y, z]` |
+| `align` | **which side** of the bounding box sits on `at` | `'min'` / `'center'` / `'max'`, or a per-axis triple |
+| `centered` | sugar for `align: 'center'` | `true` / `false` (`false` ≡ omitted) |
+
+- **The default alignment is one fixed value per primitive and does not depend on `at`**: `box` / `cylinder` / `cone` use `ALIGN_BASE` (centred in X/Y, Z at the base), `sphere` / `ellipsoid` are centred on all three axes. Hence `box(w, d, h)` ≡ `box(w, d, h, { at: [0, 0, 0] })` — `at` is only a translation.
+- The single formula (per axis, independently): `bbox_min = at + offset(align)`, with `offset` equal to `min → 0`, `center → −size/2`, `max → −size`; `align:'min'` means "the bounding box's minimum corner lands exactly on `at`".
+- `align` together with `centered` → `E_ANCHOR_CONFLICT`; an invalid value → `E_INVALID_ALIGN` (listing the domain and the received value).
+- There is no `align:'none'`: it would mean "the kernel's native anchor", yet brep puts a box's native corner at the origin while mesh centres on the origin — keeping it would keep a backend-dependent hidden fork.
+
 ---
 
 ## 9. Host Contract

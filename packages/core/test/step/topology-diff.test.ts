@@ -50,7 +50,7 @@ async function stepBytes(script: string, varName: string): Promise<Uint8Array> {
 /** 带位移的盒子 STEP 字节（用 faijs 自身导出，避免测试依赖内核变换 API）。 */
 function boxAtBytes(dx: number, dy: number, dz: number): Promise<Uint8Array> {
   return stepBytes(
-    ["import * as cad from '@faicad/faijs'", 'let part0 = cad.box(10, 10, 10)', `let part1 = cad.translate(part0, [${dx}, ${dy}, ${dz}])`].join('\n'),
+    ["import * as cad from '@faicad/faijs'", 'let part0 = cad.box(10, 10, 10, { align: "min" })', `let part1 = cad.translate(part0, [${dx}, ${dy}, ${dz}])`].join('\n'),
     'part1',
   )
 }

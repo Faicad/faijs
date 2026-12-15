@@ -150,7 +150,7 @@ describe('R6：非体积产物永不消费', () => {
 describe('声明原语：keep / keepHidden / hide（kept × hidden 四组合 + 行序）', () => {
   /** 实体链：a、b 建件，c = union(a, b) 消费 a、b。 */
   const SOLIDS = [
-    'const a = cad.box(20, 20, 20)',
+    'const a = cad.box(20, 20, 20, { align: "min" })',
     'const b = cad.box(20, 20, 20, { at: [20, 0, 0] })',
     'const c = cad.union(a, b)',
   ].join('\n')

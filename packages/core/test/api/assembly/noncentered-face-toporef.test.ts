@@ -71,7 +71,7 @@ afterAll(() => {
 })
 
 /** 两个非居中长方体（默认语义：角点在原点、底面贴地）——用户的最简场景。 */
-const GEOM = ['let a = cad.box(40 * MM, 40 * MM, 8 * MM)', 'let b = cad.box(30 * MM, 30 * MM, 12 * MM)'].join('\n')
+const GEOM = ['let a = cad.box(40 * MM, 40 * MM, 8 * MM, { align: "min" })', 'let b = cad.box(30 * MM, 30 * MM, 12 * MM, { align: "min" })'].join('\n')
 
 /** 一次执行 + 取 naming / shape / kernel 的四件套（kernel 从执行结果拿，不用全局当前值）。 */
 async function execNonCentered(): Promise<{

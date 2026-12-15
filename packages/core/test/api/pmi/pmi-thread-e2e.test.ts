@@ -42,7 +42,7 @@ function exec(code: string): Promise<ExecutionResult> {
 }
 
 const SCRIPT = `
-let part0 = cad.box(40, 40, 20)
+let part0 = cad.box(40, 40, 20, { align: 'min' })
 part0 = cad.fai_drill(part0, {
   position: [20, 20, 20],
   direction: 'z',

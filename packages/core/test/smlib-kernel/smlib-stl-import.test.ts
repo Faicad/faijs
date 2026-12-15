@@ -75,7 +75,7 @@ async function shapeOf(code: string, part: string): Promise<Shape> {
 let kernel!: SmlibPrimitives
 
 beforeAll(async () => {
-  await exec('let part0 = cad.box(10, 20, 30)\n')
+  await exec('let part0 = cad.box(10, 20, 30, { align: "min" })\n')
   kernel = await createSmlibPrimitives()
 }, 120000)
 
@@ -86,7 +86,7 @@ afterAll(() => {
 
 describe('smlib importStl — 真 B-rep 路径', () => {
   it('往返：box(10,20,30) → exportStl → importStl → 体积 ≈ 6000', async () => {
-    const box = await shapeOf('let part0 = cad.box(10, 20, 30)\n', 'part0')
+    const box = await shapeOf('let part0 = cad.box(10, 20, 30, { align: "min" })\n', 'part0')
 
     // 导出：引擎中立的纯数据序列化（只读 Shape 三角载荷）
     const bytes = exportStl(box) as Uint8Array
@@ -106,7 +106,7 @@ describe('smlib importStl — 真 B-rep 路径', () => {
   })
 
   it('往返：是真 B-rep（面数 ≥ 6 且体积守恒）', async () => {
-    const box = await shapeOf('let part0 = cad.box(10, 20, 30)\n', 'part0')
+    const box = await shapeOf('let part0 = cad.box(10, 20, 30, { align: "min" })\n', 'part0')
     const bytes = exportStl(box) as Uint8Array
     const solid = kernel.importStl(bytes.buffer.slice(
       bytes.byteOffset,

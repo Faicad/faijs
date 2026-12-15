@@ -106,7 +106,7 @@ describe('P0-1: unitRanges + endLine', () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const code = [
       'if (true) {',
-      '  let p = cad.box(2, 2, 2)',
+      '  let p = cad.box(2, 2, 2, { align: "min" })',
       '}',
     ].join('\n')
     const { ranges, lineOffset } = ex.unitRanges(code)
@@ -144,8 +144,8 @@ describe('M6: 语句分隔契约（; ≡ 换行）', () => {
   const ex = new DirectExecutor({ namespaces: { cad: createApiNamespaceWithEditorOps() } })
 
   it('单行分号分隔 → 三条 unit，与换行版条数一致', () => {
-    const oneLine = 'let a = cad.box(1,1,1); let b = cad.box(2,2,2); let c = cad.box(3,3,3)'
-    const multiLine = 'let a = cad.box(1,1,1)\nlet b = cad.box(2,2,2)\nlet c = cad.box(3,3,3)'
+    const oneLine = 'let a = cad.box(1,1,1, { align: "min" }); let b = cad.box(2,2,2, { align: "min" }); let c = cad.box(3,3,3, { align: "min" })'
+    const multiLine = 'let a = cad.box(1,1,1, { align: "min" })\nlet b = cad.box(2,2,2, { align: "min" })\nlet c = cad.box(3,3,3, { align: "min" })'
     const a = ex.unitRanges(oneLine)
     const b = ex.unitRanges(multiLine)
     expect(a.ranges).toHaveLength(3)
@@ -164,7 +164,7 @@ describe('M6: 语句分隔契约（; ≡ 换行）', () => {
   })
 
   it('单行无分隔符 → SyntaxError（正确 JS 行为，非静默截断）', () => {
-    expect(() => ex.unitRanges('let a = cad.box(1,1,1) let b = cad.box(2,2,2)')).toThrow(/Unexpected token/)
+    expect(() => ex.unitRanges('let a = cad.box(1,1,1, { align: "min" }) let b = cad.box(2,2,2, { align: "min" })')).toThrow(/Unexpected token/)
   })
 })
 
@@ -386,7 +386,7 @@ for (const backend of BACKENDS) {
   // ── 重赋值链（回归 §4.3 公式） ──
 
   describe('重赋值链：replayKeys 不误删前缀产出', () => {
-    it('前缀 partA = cad.box(...) + 重放区间 partA = cad.subtract(partA, ...) → 结果与全量一致', async () => {
+    it('前缀 partA = cad.box(..., { align: "min" }) + 重放区间 partA = cad.subtract(partA, ...) → 结果与全量一致', async () => {
       const code = [
         'let partA = cad.box(20, 20, 20, { centered: true })',
         'let partB = cad.sphere({ radius: 8 })',

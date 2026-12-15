@@ -59,17 +59,17 @@ try {
 
 // 10×10×10 盒，translate [0,3,2] → 仍 10×10×10，bbox 整体平移。
 const TRANSLATE_CODE =
-  'const a = cad.box(10, 10, 10)\n' +
+  'const a = cad.box(10, 10, 10, { align: "min" })\n' +
   'const t = cad.translate(a, { offset: [0, 3, 2] })'
 
 // 10×10×10 盒，uniform scale 2 → bbox 20×20×20。
 const SCALE_CODE =
-  'const a = cad.box(10, 10, 10)\n' +
+  'const a = cad.box(10, 10, 10, { align: "min" })\n' +
   'const s = cad.scale(a, 2)'
 
 // 10×10×10 盒，scale3d 非等比 [2,1,0.5] → bbox 20×10×5（中立 op，跨引擎应一致）。
 const SCALE3D_CODE =
-  'const a = cad.box(10, 10, 10)\n' +
+  'const a = cad.box(10, 10, 10, { align: "min" })\n' +
   'const s = cad.scale3d(a, [2, 1, 0.5])'
 
 interface Measured {
@@ -148,7 +148,7 @@ describe('brepkit D 批降级：translate / scale（裸路径）+ occt 历史路
 
     it('naming：translate/scale 后的 faceRef(…,1) 能解析（不报 E_TOPO_NOT_FOUND nameless shape）', async () => {
       const r = await runExec(
-        'const a = cad.box(10, 10, 10)\n' +
+        'const a = cad.box(10, 10, 10, { align: "min" })\n' +
           'const t = cad.translate(a, { offset: [0, 3, 2] })\n' +
           'const s = cad.scale(a, 2)\n' +
           'const rt = cad.faceRef(t, 1)\n' +
@@ -189,7 +189,7 @@ describe('brepkit D 批降级：translate / scale（裸路径）+ occt 历史路
 
       it('translate → scale 链式：bbox 20×20×20（下游仍可消费，无运行时回退拦截）', async () => {
         const code =
-          'const a = cad.box(10, 10, 10)\n' +
+          'const a = cad.box(10, 10, 10, { align: "min" })\n' +
           'const t = cad.translate(a, { offset: [5, 0, 0] })\n' +
           'const s = cad.scale(t, 2)'
         const r = await runMeasure(code)
@@ -200,7 +200,7 @@ describe('brepkit D 批降级：translate / scale（裸路径）+ occt 历史路
       // 若 identity 面演化/roleTable 传播缺失，cad.faceRef 会抛 E_TOPO_NOT_FOUND nameless shape。
       it('naming：translate/scale 后的 faceRef(…,1) 能解析（选面/点名成功，非 nameless shape）', async () => {
         const r = await runExec(
-          'const a = cad.box(10, 10, 10)\n' +
+          'const a = cad.box(10, 10, 10, { align: "min" })\n' +
             'const t = cad.translate(a, { offset: [0, 3, 2] })\n' +
             'const s = cad.scale(a, 2)\n' +
             'const rt = cad.faceRef(t, 1)\n' +

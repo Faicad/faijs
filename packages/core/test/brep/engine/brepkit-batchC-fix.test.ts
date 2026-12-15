@@ -177,7 +177,7 @@ describe('brepkit-batchC-fix（section/drill/pocket/boss/mirrorJoin 降级 + spl
     'mirrorJoin：所有引擎上成功，bbox≈[20,20,20]，volume≈8000',
     async () => {
       const code = [
-        'const b = cad.box(10, 20, 20)',
+        'const b = cad.box(10, 20, 20, { align: "min" })',
         'const m = cad.mirrorJoin(b, { normal: [1, 0, 0] })',
       ].join('\n')
       for (const engine of ENGINES) {

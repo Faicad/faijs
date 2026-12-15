@@ -64,8 +64,8 @@ describe('boolean kind：推荐动词拼写与 OCCT 原词结果一致', () => {
 describe('boolean kind：非法拼写与提醒', () => {
   it('非法拼写报 E_BOOLEAN_BAD_KIND，message 列全部拼写，hint 给推荐写法', async () => {
     const r = await executeScript(`
-      let a = cad.box(10, 10, 10)
-      let b = cad.box(2, 2, 2)
+      let a = cad.box(10, 10, 10, { align: 'min' })
+      let b = cad.box(2, 2, 2, { align: 'min' })
       let res = cad.boolean([a], [b], 'inter')
     `, { mode: 'brep', includeOutputs: true })
     expect(r.failedAt).toBeDefined()

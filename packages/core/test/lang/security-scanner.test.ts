@@ -142,13 +142,13 @@ describe('SecurityScanner: channel consistency (S-17)', () => {
 
 describe('SecurityScanner: must pass (S-18 ~ S-24, no false positives)', () => {
   it('S-18: basic op call', () => {
-    expectPassed('const part0 = cad.box(10, 10, 10)')
+    expectPassed('const part0 = cad.box(10, 10, 10, { align: "min" })')
   })
 
   it('S-19: chaining and destructuring', () => {
     // w0 must be declared first; the scanner checks free identifiers
-    expectPassed('const w0 = cad.box(1,1,1); let w1 = w0.rect(100, 100)')
-    expectPassed('let part0 = cad.box(1,1,1); const { front: a } = cad.fai_split(part0)')
+    expectPassed('const w0 = cad.box(1,1,1, { align: "min" }); let w1 = w0.rect(100, 100)')
+    expectPassed('let part0 = cad.box(1,1,1, { align: "min" }); const { front: a } = cad.fai_split(part0)')
   })
 
   it('S-20: derived constants and negative literals', () => {
@@ -187,7 +187,7 @@ describe('SecurityScanner: must pass (S-18 ~ S-24, no false positives)', () => {
   })
 
   it('S-24: top-level await and console.log', () => {
-    expectPassed('const r = await cad.box(1,1,1)')
+    expectPassed('const r = await cad.box(1,1,1, { align: "min" })')
     expectPassed('console.log("hello")')
   })
 })
@@ -322,8 +322,8 @@ describe('SecurityScanner: SEC_RESERVED_ASSIGN (P6/D7)', () => {
     expectPassed('const x = 10 * MM')
   })
 
-  it('allows using unit constants in cad calls: cad.box(20 * MM, 20 * MM, 20 * MM)', () => {
-    expectPassed('let p0 = cad.box(20 * MM, 20 * MM, 20 * MM)')
+  it('allows using unit constants in cad calls: cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" })', () => {
+    expectPassed('let p0 = cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" })')
   })
 
   it('allows non-unit S4 globals as declaration names (Math, console, etc)', () => {

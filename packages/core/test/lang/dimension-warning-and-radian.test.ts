@@ -17,7 +17,7 @@ const runtime = createRuntime(PORTS, 'mesh')
 
 describe('裸数字：全部警告、不阻断', () => {
   it('length 槽位裸数字 → warnings，errors 为空，文案按 mm 读', () => {
-    const r = runtime.check('let b = cad.box(20, 30, 40)')
+    const r = runtime.check('let b = cad.box(20, 30, 40, { align: "min" })')
     expect(r.errors).toEqual([])
     expect(r.warnings.length).toBe(3)
     expect(r.warnings[0]).toContain('read in mm')
@@ -45,7 +45,7 @@ describe('裸数字：全部警告、不阻断', () => {
 
 describe('PI 常量：按弧度解释', () => {
   const CODE = [
-    'let b = cad.box(20 * MM, 10 * MM, 5 * MM)',
+    'let b = cad.box(20 * MM, 10 * MM, 5 * MM, { align: "min" })',
     'let r = cad.rotate_euler(b, { angles: [0, 0, Math.PI / 2] })',
   ].join('\n')
 
@@ -72,14 +72,14 @@ describe('PI 常量：按弧度解释', () => {
   })
 
   it('已带 RADIAN 的写法不再包一层', () => {
-    const code = 'let b = cad.box(20 * MM, 10 * MM, 5 * MM)\nlet r = cad.rotate_euler(b, { angles: [0, 0, Math.PI / 2 * RADIAN] })'
+    const code = 'let b = cad.box(20 * MM, 10 * MM, 5 * MM, { align: "min" })\nlet r = cad.rotate_euler(b, { angles: [0, 0, Math.PI / 2 * RADIAN] })'
     const runtime3 = createRuntime(PORTS, 'mesh')
     const meta = extractMetadata(code, { defaultNs: 'cad', security: 'strict', opDims: runtime3.getOpDims() })
     expect(meta.radianWraps ?? []).toEqual([])
   })
 
   it('长度槽里的 Math.PI 不受影响（不得乘 RADIAN）', () => {
-    const code = 'let b = cad.box(2 * Math.PI * MM, 10 * MM, 5 * MM)'
+    const code = 'let b = cad.box(2 * Math.PI * MM, 10 * MM, 5 * MM, { align: "min" })'
     const runtime4 = createRuntime(PORTS, 'mesh')
     const meta = extractMetadata(code, { defaultNs: 'cad', security: 'strict', opDims: runtime4.getOpDims() })
     expect(meta.radianWraps ?? []).toEqual([])

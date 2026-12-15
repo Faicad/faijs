@@ -26,14 +26,14 @@ describe('E_ARGS_POSITIONAL：位置参数被写成选项对象', () => {
 
   it('linearPattern(shape, {count, spacing}) → E_ARGS_POSITIONAL', async () => {
     const r = await executeScript(`
-      let p = cad.linearPattern(cad.box(2, 2, 2), { count: 3, spacing: 5 })
+      let p = cad.linearPattern(cad.box(2, 2, 2, { align: 'min' }), { count: 3, spacing: 5 })
     `, { mode: 'brep' })
     expect(r.failedAt?.code).toBe('E_ARGS_POSITIONAL')
     expect(r.failedAt?.message).toContain('linearPattern(shape, direction, count, spacing)')
   }, 120_000)
 
   it('旧的 box({ size }) 形态仍走 E_ARGS_FORM（两种错形态不许互相吃掉）', async () => {
-    const r = await executeScript(`let p = cad.box({ size: 10 })`, { mode: 'brep' })
+    const r = await executeScript(`let p = cad.box({ align: 'min', size: 10 })`, { mode: 'brep' })
     expect(r.failedAt?.code).toBe('E_ARGS_FORM')
   }, 120_000)
 })
@@ -56,7 +56,7 @@ describe('E_PATTERN_INVALID_COUNT / STEP：值域错误带 code 与签名 hint',
 
   it('linearPattern 的 count 同样受校验', async () => {
     const r = await executeScript(`
-      let p = cad.linearPattern(cad.box(2, 2, 2), [1, 0, 0], 0, 5)
+      let p = cad.linearPattern(cad.box(2, 2, 2, { align: 'min' }), [1, 0, 0], 0, 5)
     `, { mode: 'brep' })
     expect(r.failedAt?.code).toBe('E_PATTERN_INVALID_COUNT')
   }, 120_000)

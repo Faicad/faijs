@@ -50,10 +50,10 @@ afterAll(() => {
 
 // occt 版：含 fuse（compat 投影，occt-only，Phase 5 补漏 engines）——证明脚本内
 // 数字变量与派生 Shape 共存（fuse 消费证明执行完整）。volume/centerOfMass 同为 L1 中立测量面。
-const SCRIPT_OCCT = `const b = cad.box(20, 10, 5)\nconst a = cad.area(b)\nconst l = cad.length(b)\nconst v = cad.volume(b)\nconst com = cad.centerOfMass(b)\nconst c = cad.fuse(b, b)`
+const SCRIPT_OCCT = `const b = cad.box(20, 10, 5, { align: 'min' })\nconst a = cad.area(b)\nconst l = cad.length(b)\nconst v = cad.volume(b)\nconst com = cad.centerOfMass(b)\nconst c = cad.fuse(b, b)`
 // 中立版（平台无关契约，§1.5 推论 1）：只用 L1 面 op（box / area / length / volume / centerOfMass），
 // 同一份脚本在 occt 与 brepkit 都能跑。
-const SCRIPT_NEUTRAL = `const b = cad.box(20, 10, 5)\nconst a = cad.area(b)\nconst l = cad.length(b)\nconst v = cad.volume(b)\nconst com = cad.centerOfMass(b)`
+const SCRIPT_NEUTRAL = `const b = cad.box(20, 10, 5, { align: 'min' })\nconst a = cad.area(b)\nconst l = cad.length(b)\nconst v = cad.volume(b)\nconst com = cad.centerOfMass(b)`
 
 describe('Phase 7: cad.area / cad.length（脚本面测量 op）', () => {
   it('occt：脚本可调用测量 op，数字变量与派生 Shape 共存（fuse 消费证明执行完整）', async () => {
@@ -67,7 +67,7 @@ describe('Phase 7: cad.area / cad.length（脚本面测量 op）', () => {
   })
 
   it('occt：值与引擎一致（20×10×5 盒 → 面积 700、体积 1000、边总长 140）', async () => {
-    const r = await runBreps('const b = cad.box(20, 10, 5)')
+    const r = await runBreps('const b = cad.box(20, 10, 5, { align: "min" })')
     expect(r.failedAt).toBeUndefined()
     const shape = r.outputs.get(asPartName('b'))! as Shape
     const a = await area(shape)
@@ -103,7 +103,7 @@ describe('Phase 7: cad.area / cad.length（脚本面测量 op）', () => {
     const r = await runBreps(SCRIPT_NEUTRAL)
     expect(r.failedAt).toBeUndefined()
 
-    const r2 = await runBreps('const b = cad.box(20, 10, 5)')
+    const r2 = await runBreps('const b = cad.box(20, 10, 5, { align: "min" })')
     expect(r2.failedAt).toBeUndefined()
     const shape = r2.outputs.get(asPartName('b'))! as Shape
     const bkApi = (await getActiveBrepEngine()).primitives
@@ -128,7 +128,7 @@ describe('Phase 2: 中立 query op（脚本面可调用 + 语义正确）', () =
   it('occt：isValid / isSameShape 可调用且语义正确', async () => {
     __resetEngineRegistriesForTests()
     await registerOcctBrepEngine()
-    const r = await runBreps('const b = cad.box(10, 10, 10)\nconst b2 = cad.box(5, 5, 5)')
+    const r = await runBreps('const b = cad.box(10, 10, 10, { align: "min" })\nconst b2 = cad.box(5, 5, 5, { align: "min" })')
     expect(r.failedAt).toBeUndefined()
     const b = r.outputs.get(asPartName('b'))! as Shape
     const b2 = r.outputs.get(asPartName('b2'))! as Shape
@@ -144,9 +144,9 @@ describe('Phase 2: 中立 query op（脚本面可调用 + 语义正确）', () =
     await registerOcctBrepEngine()
     // 把 query 结果喂给一个依赖布尔值的后续动作，证明它们是可用纯数据。
     const r = await runBreps(
-      'const b = cad.box(10, 10, 10)\n' +
+      'const b = cad.box(10, 10, 10, { align: "min" })\n' +
         'const ok = cad.isValid(b)\n' +
-        'const kept = ok ? b : cad.box(1, 1, 1)',
+        'const kept = ok ? b : cad.box(1, 1, 1, { align: "min" })',
     )
     expect(r.failedAt).toBeUndefined()
     expect(r.outputs.get(asPartName('kept'))).toBeDefined()
@@ -155,7 +155,7 @@ describe('Phase 2: 中立 query op（脚本面可调用 + 语义正确）', () =
 
 describe('F4 (2026-12-04): 几何查询面（bounds3D / faceCount / edgeCount / vertexCount / isSolid / shapeType）', () => {
   const QUERY_SCRIPT =
-    'const b = cad.box(20, 10, 5)\n' +
+    'const b = cad.box(20, 10, 5, { align: "min" })\n' +
     'const bb = cad.bounds3D(b)\n' +
     'const f = cad.faceCount(b)\n' +
     'const e = cad.edgeCount(b)\n' +
@@ -174,7 +174,7 @@ describe('F4 (2026-12-04): 几何查询面（bounds3D / faceCount / edgeCount / 
   it('occt：值与几何事实一致（20×10×5 盒 → 6 面 / 12 边 / 8 顶点 / 实体）', async () => {
     __resetEngineRegistriesForTests()
     await registerOcctBrepEngine()
-    const r = await runBreps('const b = cad.box(20, 10, 5)')
+    const r = await runBreps('const b = cad.box(20, 10, 5, { align: "min" })')
     const shape = r.outputs.get(asPartName('b'))! as Shape
 
     const bb = await bounds3D(shape)
@@ -195,7 +195,7 @@ describe('F4 (2026-12-04): 几何查询面（bounds3D / faceCount / edgeCount / 
     const r = await runBreps(QUERY_SCRIPT)
     expect(r.failedAt).toBeUndefined()
 
-    const r2 = await runBreps('const b = cad.box(20, 10, 5)')
+    const r2 = await runBreps('const b = cad.box(20, 10, 5, { align: "min" })')
     const shape = r2.outputs.get(asPartName('b'))! as Shape
     expect(await faceCount(shape)).toBe(6)
     expect(await edgeCount(shape)).toBe(12)

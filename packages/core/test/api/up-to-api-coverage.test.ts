@@ -77,7 +77,7 @@ describe('up-to parameter call-site coverage', () => {
   })
 
   it('buildPunchHole + punchSolidOf: upTo + baseFeature + offset call sites', async () => {
-    const base = (await outputs(`let base = cad.box(20, 20, 10)`)).get(asPartName('base'))!
+    const base = (await outputs(`let base = cad.box(20, 20, 10, { align: 'min' })`)).get(asPartName('base'))!
     const holed = buildPunchHole(kernel(), {
       contours: [SQUARE],
       on: base,
@@ -99,7 +99,7 @@ describe('up-to parameter call-site coverage', () => {
   })
 
   it('fai_drill: upTo + baseFeature + offset call site', async () => {
-    const base = (await outputs(`let base = cad.box(20, 20, 10)`)).get(asPartName('base'))!
+    const base = (await outputs(`let base = cad.box(20, 20, 10, { align: 'min' })`)).get(asPartName('base'))!
     const baseHandle = brepOf(base) as BrepHandle
     const baseVolume = kernel().getVolume(baseHandle)
     const entryZ = kernel().getBoundingBox(baseHandle).zmax

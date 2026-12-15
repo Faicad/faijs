@@ -14,15 +14,15 @@ import { executeScript } from '../../src/node-host/execute-script'
 
 describe('executeScript (B6)', () => {
   it('代码字符串 → 终端产物（零装配）', async () => {
-    const r = await executeScript(`let p = cad.box(10, 10, 5)`)
+    const r = await executeScript(`let p = cad.box(10, 10, 5, { align: 'min' })`)
     expect(r.failedAt).toBeUndefined()
     expect(r.terminals.length).toBeGreaterThan(0)
   }, 120_000)
 
   it('BREP 链布尔可用——证明内部装配完整（B4 坑不复发）', async () => {
     const r = await executeScript(`
-      let a = cad.box(10, 10, 10)
-      let b = cad.box(5, 5, 5)
+      let a = cad.box(10, 10, 10, { align: 'min' })
+      let b = cad.box(5, 5, 5, { align: 'min' })
       let c = cad.union(a, b)
     `, { mode: 'brep' })
     expect(r.failedAt).toBeUndefined()
@@ -40,7 +40,7 @@ describe('executeScript (B6)', () => {
     // executeScript 内部走 createNodePorts()，宿主环境由工厂声明，因此这里必须
     // 跑得通——若工厂漏声明 hostEnv，本用例会翻成 E_HOST_UNSUPPORTED。
     const r = await executeScript(`
-      let a = cad.box(10, 10, 10)
+      let a = cad.box(10, 10, 10, { align: 'min' })
       let s = cad.exportStl(a, { ascii: true })
     `)
     expect(r.failedAt).toBeUndefined()

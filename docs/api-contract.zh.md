@@ -632,6 +632,21 @@ export interface BrepChainState {
 - `NaN` 也不是「不存在」的哨兵；它是坏值，要暴露而不是当作缺席。
 - 这条规则覆盖引擎边界上一切 number 域的值——句柄、下标、序号都不是布尔，truthiness 对其中任何一个都不是有效性判据。
 
+### 8.7 基元锚点契约（`at` / `align` / `centered`）
+
+`packages/core/src/anchor.ts` 是唯一裁决点，两条链路（brep / mesh）都只调它，因此同一份参数必然得到**逐点相同**的包围盒。三个参数职责互不重叠：
+
+| 参数 | 只说一件事 | 取值 |
+|:--|:--|:--|
+| `at` | 对齐框落到哪个坐标（缺省原点） | `[x, y, z]` |
+| `align` | 包围盒的**哪一侧**贴到 `at` | `'min'` / `'center'` / `'max'`，或逐轴三元组 |
+| `centered` | `align: 'center'` 的语法糖 | `true` / `false`（`false` ≡ 省略） |
+
+- **默认对齐是每个图元的固定值，与 `at` 有无无关**：`box` / `cylinder` / `cone` 为 `ALIGN_BASE`（X/Y 居中、Z 底面），`sphere` / `ellipsoid` 为三轴居中。故 `box(w, d, h)` ≡ `box(w, d, h, { at: [0, 0, 0] })`——`at` 只是平移。
+- 唯一公式（逐轴独立）：`bbox_min = at + offset(align)`，`offset` 为 `min → 0`、`center → −size/2`、`max → −size`；`align:'min'` 即「bbox 最小角点精确落在 `at`」。
+- `align` 与 `centered` 同给 → `E_ANCHOR_CONFLICT`；非法值 → `E_INVALID_ALIGN`（列出值域与实收值）。
+- 不存在 `align:'none'`：那等于要求「内核原生锚点」，而 brep 的 box 原生角点在原点、mesh 以中心为原点，保留它即保留一条后端相关的隐藏分叉。
+
 ---
 
 ## 9. 宿主契约

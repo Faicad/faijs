@@ -146,7 +146,7 @@ describe('smlib exportStep — AP203', () => {
     __resetEngineRegistriesForTests()
     await registerSmlibBrepEngine()
     const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
-    const result = await runtime.execute('let part0 = cad.box(10, 20, 30)')
+    const result = await runtime.execute('let part0 = cad.box(10, 20, 30, { align: "min" })')
     if (result.failedAt) throw new Error(`exec failed: ${result.failedAt.message}`)
     const entry = result.brepSolids?.get(asPartName('part0'))
     expect(entry, 'brepSolids entry').toBeDefined()
@@ -156,7 +156,7 @@ describe('smlib exportStep — AP203', () => {
   })
 
   it('集成：box → exportStl → importStl（真 B-rep）→ exportStep 仍合法 AP203', async () => {
-    const boxShape = await shapeOf('let part0 = cad.box(10, 20, 30)\n', 'part0')
+    const boxShape = await shapeOf('let part0 = cad.box(10, 20, 30, { align: "min" })\n', 'part0')
     const bytes = exportStl(boxShape) as Uint8Array
     const solid = kernel.importStl(
       bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,

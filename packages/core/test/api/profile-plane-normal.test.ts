@@ -116,7 +116,7 @@ describe('cad.profile 登记平面法向提示', () => {
   })
 
   it('没有登记提示的形状读口返回 undefined（box 不是按已知平面构的面）', async () => {
-    const result = await exec(`const part0 = cad.box(10, 10, 10)`)
+    const result = await exec(`const part0 = cad.box(10, 10, 10, { align: 'min' })`)
     expect(planeNormalOf(output(result, 'part0'))).toBeUndefined()
   })
 })

@@ -27,7 +27,7 @@ import type { ExecutionResult } from '@faicad/faijs/cad-runtime/runtime'
 import type { Shape, PbrAppearance } from '@faicad/faijs/api'
 
 /** 成员调用语句形态：setColor 后 return 该 shape。 */
-const SET_COLOR = `let box1 = cad.box(10, 10, 10)
+const SET_COLOR = `let box1 = cad.box(10, 10, 10, { align: 'min' })
 box1.setColor('#e53935')
 return { shape: box1 }
 `
@@ -36,21 +36,21 @@ return { shape: box1 }
  * 注：脚本面（.fai.js）一次一条 setX 语句（解析器只识别单层 receiver 调用，
  * 链式 `a.setX(...).setY(...)` 是 CallExpression receiver，见 v2 §3.3.1 注记）；
  * TS 库面方法返回 this 仍可链式（core 单测 appearance.test.ts 覆盖）。 */
-const CHAINED = `let box1 = cad.box(10, 10, 10)
+const CHAINED = `let box1 = cad.box(10, 10, 10, { align: 'min' })
 box1.setColor([1, 0, 0, 0.5])
 box1.setMaterial({ metalness: 0.8, roughness: 0.2 })
 return { shape: box1 }
 `
 
 /** 继承：box1 设色后经 translate 派生 box2。 */
-const INHERIT = `let box1 = cad.box(10, 10, 10)
+const INHERIT = `let box1 = cad.box(10, 10, 10, { align: 'min' })
 box1.setColor('#e53935')
 let box2 = cad.translate(box1, { offset: [10, 0, 0] })
 return { shape: box2 }
 `
 
 /** 产物自带外观优先：box2 先继承 box1 再自行 setColor。 */
-const PRODUCT_OVERRIDES = `let box1 = cad.box(10, 10, 10)
+const PRODUCT_OVERRIDES = `let box1 = cad.box(10, 10, 10, { align: 'min' })
 box1.setColor('#e53935')
 let box2 = cad.translate(box1, { offset: [10, 0, 0] })
 box2.setColor('#2196f3')
@@ -58,48 +58,48 @@ return { shape: box2 }
 `
 
 /** 死特性回归：return 三字段不再注入外观（shape 未 setColor → 无外观）。 */
-const LEGACY_RETURN = `let box1 = cad.box(10, 10, 10)
+const LEGACY_RETURN = `let box1 = cad.box(10, 10, 10, { align: 'min' })
 return { shape: box1, color: '#ff0000', metalness: 1, roughness: 0 }
 `
 
 /** getAppearance() 语句形态（不 return 该值，只验证执行不抛错）。 */
-const GET_APPEARANCE = `let box1 = cad.box(10, 10, 10)
+const GET_APPEARANCE = `let box1 = cad.box(10, 10, 10, { align: 'min' })
 box1.setColor('#00ff00')
 let a1 = box1.getAppearance()
 return { shape: box1 }
 `
 
 /** 多输入：union 取第一个携带外观的几何输入（box1 在前）。 */
-const UNION_FIRST = `let box1 = cad.box(10, 10, 10)
+const UNION_FIRST = `let box1 = cad.box(10, 10, 10, { align: 'min' })
 box1.setColor('#e53935')
-let box2 = cad.box(5, 5, 5)
+let box2 = cad.box(5, 5, 5, { align: 'min' })
 box2.setColor('#2196f3')
 let u = cad.union(box1, box2)
 return { shape: u }
 `
 
 /** 面级：box1.setFaceColor([3], ...) 成员调用 → materialGroups（面 3 = −Y，tri 6..7）。 */
-const FACE_COLOR = `let box1 = cad.box(10, 10, 10)
+const FACE_COLOR = `let box1 = cad.box(10, 10, 10, { align: 'min' })
 box1.setFaceColor([3], '#e53935')
 return { shape: box1 }
 `
 
 /** 面级材质：多个面一次设置 + 面级与整体外观互不影响。 */
-const FACE_MATERIAL = `let box1 = cad.box(10, 10, 10)
+const FACE_MATERIAL = `let box1 = cad.box(10, 10, 10, { align: 'min' })
 box1.setFaceColor([0], '#ff0000')
 box1.setFaceMaterial([1, 2], { metalness: 0.8, roughness: 0.2 })
 return { shape: box1 }
 `
 
 /** 面级越界：face index 6 超出 box 的 0..5 → E_FACE_INDEX，执行失败。 */
-const FACE_OUT_OF_RANGE = `let box1 = cad.box(10, 10, 10)
+const FACE_OUT_OF_RANGE = `let box1 = cad.box(10, 10, 10, { align: 'min' })
 box1.setFaceColor([6], '#ff0000')
 return { shape: box1 }
 `
 
 /** 面级不可用：union 布尔产物无面结构 → E_FACE_UNAVAILABLE，执行失败。 */
-const FACE_UNAVAILABLE = `let box1 = cad.box(10, 10, 10)
-let box2 = cad.box(5, 5, 5)
+const FACE_UNAVAILABLE = `let box1 = cad.box(10, 10, 10, { align: 'min' })
+let box2 = cad.box(5, 5, 5, { align: 'min' })
 let u = cad.union(box1, box2)
 u.setFaceColor([0], '#ff0000')
 return { shape: u }

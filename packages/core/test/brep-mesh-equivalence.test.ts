@@ -296,7 +296,7 @@ describe('BREP/Mesh equivalence: primitives', () => {
   })
 })
 
-// ── box 契约验收（§4.1：X=width, Y=depth, Z=height，默认 min 角点在原点） ──
+// ── box 契约验收（§4.1：X=width, Y=depth, Z=height，默认 BASE 对齐） ──
 
 describe('box 契约: bbox 黄金值（双路径逐点一致）', () => {
   function assertBBox(shape: Shape, min: [number, number, number], max: [number, number, number], label: string) {
@@ -310,9 +310,17 @@ describe('box 契约: bbox 黄金值（双路径逐点一致）', () => {
 
   for (const mode of ['brep', 'mesh'] as const) {
     describe(`${mode} 路径`, () => {
-      it('box(30,20,10) → 默认 min 角点在原点（0,0,0）.. (30,20,10)（X=width,Y=depth,Z=height）', async () => {
+      it('box(30,20,10) → 默认 BASE 对齐：XY 居中、Z 底面在 0（-15,-10,0）.. (15,10,10)', async () => {
         const shape = await runMode(makePartScript([makeStmt('s1', 'box', { width: 30, depth: 20, height: 10 })]), mode)
-        assertBBox(shape, [0, 0, 0], [30, 20, 10], 'corner-origin')
+        assertBBox(shape, [-15, -10, 0], [15, 10, 10], 'base-align')
+      })
+
+      it('box(30,20,10,{align:"min"}) → 显式角点对齐：min 角点在原点（0,0,0）.. (30,20,10)', async () => {
+        const shape = await runMode(
+          makePartScript([makeStmt('s1', 'box', { width: 30, depth: 20, height: 10, align: 'min' })]),
+          mode,
+        )
+        assertBBox(shape, [0, 0, 0], [30, 20, 10], 'min-align')
       })
 
       it('box(30,20,10,{centered:true}) → 居中到原点 (-15,-10,-5)..(15,10,5)', async () => {
@@ -335,7 +343,7 @@ describe('box 契约: bbox 黄金值（双路径逐点一致）', () => {
         const ports = createNodePorts()
         const runtime = createEditorRuntime(ports, mode)
         // T5: op errors now land in failedAt (OpError → directFailedAtOrThrow keeps it)
-        const r = await runtime.execute('const s1 = cad.box({ size: 20 })')
+        const r = await runtime.execute('const s1 = cad.box({ align: "min", size: 20 })')
         expect(r.failedAt).toBeDefined()
         expect(r.failedAt!.message).toMatch(/E_ARGS_FORM/)
         expect(r.failedAt!.message).toMatch(/box\(width, depth, height/)
@@ -573,9 +581,9 @@ describe('P6 scale/scale3d 契约: bbox 黄金值 + 负例（双路径逐点一�
   for (const mode of ['brep', 'mesh'] as const) {
     describe(`${mode} 路径`, () => {
       it('scale(p,2) → 原点不动点（默认 center [0,0,0]）：bbox (0,0,0)..(60,40,20)', async () => {
-        // box：(0,0,0)..(30,20,10)；绕原点×2 → (0,0,0)..(60,40,20)
+        // box（显式 align:"min"）：(0,0,0)..(30,20,10)；绕原点×2 → (0,0,0)..(60,40,20)
         const shape = await runMode(makePartScript([
-          makeStmt('s1', 'box', { width: 30, depth: 20, height: 10 }),
+          makeStmt('s1', 'box', { width: 30, depth: 20, height: 10, align: 'min' }),
           makeStmt('s2', 'scale', { factor: 2 }, ['s1']),
         ]), mode)
         assertBBox(shape, [0, 0, 0], [60, 40, 20], 'scale(2) default center')
@@ -584,7 +592,7 @@ describe('P6 scale/scale3d 契约: bbox 黄金值 + 负例（双路径逐点一�
       it('scale(p,2,{center:[10,10,10]}) → 不动点撑住（等价 brepjs {center}）', async () => {
         // p' = c+2·(p−c)；min: 10+2·(−10)=−10；max: x 10+2·20=50, y 10+2·10=30, z 10+2·0=10
         const shape = await runMode(makePartScript([
-          makeStmt('s1', 'box', { width: 30, depth: 20, height: 10 }),
+          makeStmt('s1', 'box', { width: 30, depth: 20, height: 10, align: 'min' }),
           makeStmt('s2', 'scale', { factor: 2, center: [10, 10, 10] }, ['s1']),
         ]), mode)
         assertBBox(shape, [-10, -10, -10], [50, 30, 10], 'scale about center')
@@ -594,7 +602,7 @@ describe('P6 scale/scale3d 契约: bbox 黄金值 + 负例（双路径逐点一�
         // p' = c + S·(p−c)；x: 10+2·(−10..20)=(−10..50), y: 10+1·(−10..10)=(0..20),
         // z: 10+0.5·(−10..0)=(5..10)
         const shape = await runMode(makePartScript([
-          makeStmt('s1', 'box', { width: 30, depth: 20, height: 10 }),
+          makeStmt('s1', 'box', { width: 30, depth: 20, height: 10, align: 'min' }),
           makeStmt('s2', 'scale3d', { factor: [2, 1, 0.5], center: [10, 10, 10] }, ['s1']),
         ]), mode)
         assertBBox(shape, [-10, 0, 5], [50, 20, 10], 'scale3d about center')

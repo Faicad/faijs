@@ -126,19 +126,19 @@ describe('8 个几何方法链式执行（真实 occt 引擎，vm）', () => {
   const METHOD_CASES: Array<{ label: string; code: string; min: number; max: number }> = [
     {
       label: 'fillet(|Z, r=2)：4 竖边圆角',
-      code: "let result = cad.box(30, 30, 30).fillet({ edges: '|Z', type: 'equal', radius: 2 })",
+      code: "let result = cad.box(30, 30, 30, { align: 'min' }).fillet({ edges: '|Z', type: 'equal', radius: 2 })",
       min: 26890,
       max: 26905,
     },
     {
       label: 'chamfer(|Z, equal w=1)：4 竖边 45° 倒角',
-      code: "let result = cad.box(30, 30, 30).chamfer({ edges: '|Z', type: 'equal', width: 1 })",
+      code: "let result = cad.box(30, 30, 30, { align: 'min' }).chamfer({ edges: '|Z', type: 'equal', width: 1 })",
       min: 26937,
       max: 26943,
     },
     {
       label: 'cut(box)：20³ − 2×2×20 = 7920（centered 切除盒仅一个象限相交）',
-      code: 'let result = cad.box(20, 20, 20).cut(cad.box(4, 4, 40, { centered: true }))',
+      code: 'let result = cad.box(20, 20, 20, { align: "min" }).cut(cad.box(4, 4, 40, { centered: true }))',
       min: 7918,
       max: 7922,
     },
@@ -170,7 +170,7 @@ describe('8 个几何方法链式执行（真实 occt 引擎，vm）', () => {
     },
     {
       label: 'shell(>Z, t=2)：8000 − 16×16×18 = 3392',
-      code: "let result = cad.box(20, 20, 20).shell({ openFaces: '>Z', thickness: 2 })",
+      code: "let result = cad.box(20, 20, 20, { align: 'min' }).shell({ openFaces: '>Z', thickness: 2 })",
       min: 3385,
       max: 3400,
     },
@@ -189,13 +189,13 @@ describe('naming 同构：链式 vs 手写嵌套（方案 §3.2）', () => {
   const ISOMORPHISM_CASES: Array<{ label: string; chained: string; nested: string }> = [
     {
       label: 'fillet',
-      chained: "let result = cad.box(30, 30, 30).fillet({ edges: '|Z', type: 'equal', radius: 2 })",
-      nested: "let result = cad.fillet(cad.box(30, 30, 30), { edges: '|Z', type: 'equal', radius: 2 })",
+      chained: "let result = cad.box(30, 30, 30, { align: 'min' }).fillet({ edges: '|Z', type: 'equal', radius: 2 })",
+      nested: "let result = cad.fillet(cad.box(30, 30, 30, { align: 'min' }), { edges: '|Z', type: 'equal', radius: 2 })",
     },
     {
       label: 'cut→subtract',
-      chained: 'let result = cad.box(20, 20, 20).cut(cad.box(4, 4, 40, { centered: true }))',
-      nested: 'let result = cad.subtract(cad.box(20, 20, 20), cad.box(4, 4, 40, { centered: true }))',
+      chained: 'let result = cad.box(20, 20, 20, { align: "min" }).cut(cad.box(4, 4, 40, { centered: true }))',
+      nested: 'let result = cad.subtract(cad.box(20, 20, 20, { align: "min" }), cad.box(4, 4, 40, { centered: true }))',
     },
     {
       label: 'hole→drill',
@@ -204,8 +204,8 @@ describe('naming 同构：链式 vs 手写嵌套（方案 §3.2）', () => {
     },
     {
       label: 'shell',
-      chained: "let result = cad.box(20, 20, 20).shell({ openFaces: '>Z', thickness: 2 })",
-      nested: "let result = cad.shell(cad.box(20, 20, 20), { openFaces: '>Z', thickness: 2 })",
+      chained: "let result = cad.box(20, 20, 20, { align: 'min' }).shell({ openFaces: '>Z', thickness: 2 })",
+      nested: "let result = cad.shell(cad.box(20, 20, 20, { align: 'min' }), { openFaces: '>Z', thickness: 2 })",
     },
   ]
 
@@ -231,7 +231,7 @@ describe('naming 同构：链式 vs 手写嵌套（方案 §3.2）', () => {
 })
 
 describe('三面一致：check / vm / interpreter', () => {
-  const CODE = "let result = cad.box(30, 30, 30).fillet({ edges: '|Z', type: 'equal', radius: 2 })"
+  const CODE = "let result = cad.box(30, 30, 30, { align: 'min' }).fillet({ edges: '|Z', type: 'equal', radius: 2 })"
 
   it('check：ok、无 error、带链式信息 warning（P1 行为，链式是默认惯用法）', () => {
     const runtime = createRuntime(createNodePorts(), 'brep')
@@ -262,7 +262,7 @@ describe('三面一致：check / vm / interpreter', () => {
 
 describe('混合链：几何方法 + 外观方法', () => {
   const CODE =
-    "let result = cad.box(20, 20, 20).fillet({ edges: '|Z', type: 'equal', radius: 2 }).setColor('#2e8b57')"
+    "let result = cad.box(20, 20, 20, { align: 'min' }).fillet({ edges: '|Z', type: 'equal', radius: 2 }).setColor('#2e8b57')"
 
   for (const backend of ['vm', 'interpreter'] as const) {
     it(`${backend}：.fillet(...).setColor(...) 执行成功，外观落盘`, async () => {
@@ -324,7 +324,7 @@ describe('终端语义：方法面 receiver 消费（返回值结构判定，202
 
   it('变参形态：join 的 receiver 与 positional 同时被消费', async () => {
     const terminals = await terminalIds(
-      ['let part3 = cad.box(20, 20, 20)', 'let part5 = cad.cylinder({ radius: 5, height: 40 })', 'let part6 = part3.join(part5)'].join('\n'),
+      ['let part3 = cad.box(20, 20, 20, { align: "min" })', 'let part5 = cad.cylinder({ radius: 5, height: 40 })', 'let part6 = part3.join(part5)'].join('\n'),
     )
     expect(terminals).toEqual(['part6'])
   })

@@ -69,7 +69,7 @@ describe('SMLib: face↔edge adjacency and edge naming lineage', () => {
 
   beforeAll(async () => {
     box = await run(
-      ['let part0 = cad.box({ width: 40, depth: 30, height: 20 })', 'part0.keep()'].join('\n'),
+      ['let part0 = cad.box({ align: "min", width: 40, depth: 30, height: 20 })', 'part0.keep()'].join('\n'),
       'part0',
     )
   }, 180_000)

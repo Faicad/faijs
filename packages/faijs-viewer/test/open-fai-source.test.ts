@@ -17,7 +17,7 @@ const WASM = {
   manifoldUrl: 'http://localhost:0/wasm/manifold.wasm',
 }
 
-const BOX = 'let g = cad.box(10, 20, 30)\n'
+const BOX = 'let g = cad.box(10, 20, 30, { align: "min" })\n'
 
 function expectTriangleSoup(meshes: Array<{ positions: Float32Array; indices: Uint32Array }>): void {
   expect(meshes.length).toBeGreaterThan(0)

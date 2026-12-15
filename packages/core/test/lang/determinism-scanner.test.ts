@@ -28,14 +28,14 @@ describe('determinism-scanner: allowed (console / non-geometry flow)', () => {
 })
 
 describe('determinism-scanner: rejected (source reaches geometry sink)', () => {
-  it('cad.box(Date.now(), ...) direct argument', () => {
-    const r = scan('let part0 = cad.box(Date.now(), 10, 10)')
+  it('cad.box(Date.now(), ..., { align: "min" }) direct argument', () => {
+    const r = scan('let part0 = cad.box(Date.now(), 10, 10, { align: "min" })')
     expect(r.ok).toBe(false)
     expect(r.violations[0].source).toBe('Date')
   })
 
   it('taint carried through a variable into cad.*', () => {
-    const r = scan('const w = Date.now()\nlet part0 = cad.box(w, 10, 10)')
+    const r = scan('const w = Date.now()\nlet part0 = cad.box(w, 10, 10, { align: "min" })')
     expect(r.ok).toBe(false)
   })
 
@@ -46,7 +46,7 @@ describe('determinism-scanner: rejected (source reaches geometry sink)', () => {
   })
 
   it('new Date() into geometry', () => {
-    const r = scan('let part0 = cad.box(new Date(), 1, 1)')
+    const r = scan('let part0 = cad.box(new Date(), 1, 1, { align: "min" })')
     expect(r.ok).toBe(false)
     expect(r.violations[0].source).toBe('Date')
   })
@@ -67,17 +67,17 @@ describe('determinism-scanner: rejected (source reaches geometry sink)', () => {
   })
 
   it('function body uses Date.now directly in geometry', () => {
-    const r = scan('function f() { return cad.box(Date.now(), 1, 1) }')
+    const r = scan('function f() { return cad.box(Date.now(), 1, 1, { align: "min" }) }')
     expect(r.ok).toBe(false)
   })
 
   it('performance.now into geometry', () => {
-    const r = scan('let part0 = cad.box(performance.now(), 1, 1)')
+    const r = scan('let part0 = cad.box(performance.now(), 1, 1, { align: "min" })')
     expect(r.ok).toBe(false)
   })
 
   it('crypto.getRandomValues into geometry', () => {
-    const r = scan('let part0 = cad.box(crypto.getRandomValues(new Uint8Array(1))[0], 1, 1)')
+    const r = scan('let part0 = cad.box(crypto.getRandomValues(new Uint8Array(1))[0], 1, 1, { align: "min" })')
     expect(r.ok).toBe(false)
   })
 })
@@ -94,7 +94,7 @@ describe('determinism-scanner: library call sites', () => {
   })
 
   it('cad default namespace still detected with extra hints', () => {
-    const r = scan('let part0 = cad.box(Date.now(), 1, 1)', { extraNamespaces: ['sheet'], extraCallees: ['gear'] })
+    const r = scan('let part0 = cad.box(Date.now(), 1, 1, { align: "min" })', { extraNamespaces: ['sheet'], extraCallees: ['gear'] })
     expect(r.ok).toBe(false)
   })
 })
@@ -106,7 +106,7 @@ describe('determinism-scanner: strict parse (library source contract)', () => {
   })
 
   it('strict: plain JS parses and scans normally (violations still detected)', () => {
-    const r = scan('const w = Math.random()\nlet part0 = cad.box(w, 10, 10)', { strict: true })
+    const r = scan('const w = Math.random()\nlet part0 = cad.box(w, 10, 10, { align: "min" })', { strict: true })
     expect(r.ok).toBe(false)
     expect(r.violations[0].source).toBe('Math.random')
   })
@@ -140,7 +140,7 @@ describe('determinism-scanner: A4 derivation guards (single source of truth)', (
     // Date/crypto/performance are S4-invisible (never admitted) and remain
     // taint sources via SOURCE_IDENTS / SOURCE_MEMBERS — e.g. `new Date()`
     // flows into geometry → violation.
-    const r = scan('const d = new Date()\nlet part0 = cad.box(d.getTime(), 10, 10)')
+    const r = scan('const d = new Date()\nlet part0 = cad.box(d.getTime(), 10, 10, { align: "min" })')
     expect(r.ok).toBe(false)
   })
 

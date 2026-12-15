@@ -54,10 +54,10 @@ function assertOneCallPerLine(code: string): void {
 
 describe('expandChains — 变换规则与产物纪律', () => {
   it('let 链：逐环节拆分、temp 承接、最终绑回原变量名', () => {
-    const out = expandChains('let box = cad.box(10, 20, 30).fillet(1)')
+    const out = expandChains('let box = cad.box(10, 20, 30, { align: "min" }).fillet(1)')
     expect(out.expanded).toBe(true)
     expect(out.steps).toBe(2)
-    expect(out.code).toBe('let __c1 = cad.box(10, 20, 30)\nlet box = __c1.fillet(1)')
+    expect(out.code).toBe('let __c1 = cad.box(10, 20, 30, { align: "min" })\nlet box = __c1.fillet(1)')
     assertOneCallPerLine(out.code)
   })
 
@@ -70,15 +70,15 @@ describe('expandChains — 变换规则与产物纪律', () => {
   })
 
   it('裸语句链：尾环节保持裸调用（丢弃语义不变）', () => {
-    const out = expandChains('cad.box(1).fillet(0.1)')
+    const out = expandChains('cad.box(1, { align: "min" }).fillet(0.1)')
     expect(out.expanded).toBe(true)
     expect(out.steps).toBe(2)
-    expect(out.code).toBe('let __c1 = cad.box(1)\n__c1.fillet(0.1)')
+    expect(out.code).toBe('let __c1 = cad.box(1, { align: "min" })\n__c1.fillet(0.1)')
   })
 
   it('分号保留：原语句带 `;` 时展开行同样带 `;`', () => {
-    const out = expandChains('let box = cad.box(1).fillet(1);')
-    expect(out.code).toBe('let __c1 = cad.box(1);\nlet box = __c1.fillet(1);')
+    const out = expandChains('let box = cad.box(1, { align: "min" }).fillet(1);')
+    expect(out.code).toBe('let __c1 = cad.box(1, { align: "min" });\nlet box = __c1.fillet(1);')
   })
 
   it('源码同行多语句拆分规范化（产物纪律：一语句一行）', () => {
@@ -89,8 +89,8 @@ describe('expandChains — 变换规则与产物纪律', () => {
   })
 
   it('temp 冲突逃逸：源代码已占用 `__c1` 时从下一个空闲编号起', () => {
-    const out = expandChains('let __c1 = 1\nlet box = cad.box(1).fillet(1)')
-    expect(out.code).toBe('let __c1 = 1\nlet __c2 = cad.box(1)\nlet box = __c2.fillet(1)')
+    const out = expandChains('let __c1 = 1\nlet box = cad.box(1, { align: "min" }).fillet(1)')
+    expect(out.code).toBe('let __c1 = 1\nlet __c2 = cad.box(1, { align: "min" })\nlet box = __c2.fillet(1)')
   })
 
   it('行间注释与空行按原文保留', () => {
@@ -101,7 +101,7 @@ describe('expandChains — 变换规则与产物纪律', () => {
 
 describe('expandChains — 幂等与透传边界', () => {
   it('幂等：展开产物再跑 expanded=false 且逐字相同', () => {
-    const once = expandChains('let box = cad.box(10, 20, 30).fillet(1)')
+    const once = expandChains('let box = cad.box(10, 20, 30, { align: "min" }).fillet(1)')
     const twice = expandChains(once.code)
     expect(twice.expanded).toBe(false)
     expect(twice.steps).toBe(0)
@@ -109,14 +109,14 @@ describe('expandChains — 幂等与透传边界', () => {
   })
 
   it('无链代码原样返回（expanded=false）', () => {
-    const code = 'let a = cad.box(1, 2, 3)\nlet b = a'
+    const code = 'let a = cad.box(1, 2, 3, { align: "min" })\nlet b = a'
     const out = expandChains(code)
     expect(out.expanded).toBe(false)
     expect(out.code).toBe(code)
   })
 
   it('表达式位（实参内嵌链）首版不展开', () => {
-    const code = 'let r = cad.cut(cad.box(1).fillet(1), other)'
+    const code = 'let r = cad.cut(cad.box(1, { align: "min" }).fillet(1), other)'
     const out = expandChains(code)
     expect(out.expanded).toBe(false)
     expect(out.code).toBe(code)
@@ -137,7 +137,7 @@ describe('expandChains — 幂等与透传边界', () => {
   })
 
   it('函数体内链不展开（首版只展开顶层语句位）', () => {
-    const code = 'function build() {\n  return cad.box(1).fillet(1)\n}'
+    const code = 'function build() {\n  return cad.box(1, { align: "min" }).fillet(1)\n}'
     const out = expandChains(code)
     expect(out.expanded).toBe(false)
     expect(out.code).toBe(code)
@@ -159,9 +159,9 @@ describe('expandChains — 幂等与透传边界', () => {
 
 describe('expandChains — 展开等价性（vm/interp 双后端）', () => {
   const CHAINED = [
-    'let part = cad.box(10, 20, 30).fillet(1)',
+    'let part = cad.box(10, 20, 30, { align: "min" }).fillet(1)',
     "let sk = cad.beginSketch('XY').rect(60, 40).circle(5)",
-    'cad.box(1).fillet(0.1)',
+    'cad.box(1, { align: "min" }).fillet(0.1)',
   ].join('\n')
 
   it('展开产物与原链式代码在 vm 下执行结果一致', async () => {
@@ -196,7 +196,7 @@ describe('expandChains — 展开等价性（vm/interp 双后端）', () => {
 
 describe('findStatementChains — check 期链式 warning', () => {
   it('返回链语句行号（升序）', () => {
-    const code = 'let a = cad.box(1)\nlet b = cad.box(1).fillet(1)\ncad.box(1).fillet(0.1)'
+    const code = 'let a = cad.box(1, { align: "min" })\nlet b = cad.box(1, { align: "min" }).fillet(1)\ncad.box(1, { align: "min" }).fillet(0.1)'
     expect(findStatementChains(code)).toEqual([2, 3])
   })
 
@@ -207,11 +207,11 @@ describe('findStatementChains — check 期链式 warning', () => {
 
   it('check() 对链式语句给出 warning（执行面照常放行）', () => {
     const rt = new CadRuntime(defaultPorts(), 'mesh', chainMockNs())
-    const check = rt.check('let box = cad.box(1).fillet(1)')
+    const check = rt.check('let box = cad.box(1, { align: "min" }).fillet(1)')
     expect(check.ok).toBe(true)
     expect(check.warnings).toContain('chained statement (line 1): metadata invisible; UI hosts should expandChains')
     // 展开后 warning 消失（幂等口径：展开产物无链）
-    const expanded = expandChains('let box = cad.box(1).fillet(1)')
+    const expanded = expandChains('let box = cad.box(1, { align: "min" }).fillet(1)')
     const checkExpanded = rt.check(expanded.code)
     expect(checkExpanded.warnings).not.toContain('chained statement (line 1): metadata invisible; UI hosts should expandChains')
     expect(checkExpanded.warnings.some((w) => w.includes('expandChains'))).toBe(false)
@@ -219,7 +219,7 @@ describe('findStatementChains — check 期链式 warning', () => {
 
   it('check() 无链代码不含链式 warning', () => {
     const rt = new CadRuntime(defaultPorts(), 'mesh', chainMockNs())
-    const check = rt.check('let a = cad.box(1)')
+    const check = rt.check('let a = cad.box(1, { align: "min" })')
     expect(check.warnings.some((w) => w.includes('expandChains'))).toBe(false)
   })
 })

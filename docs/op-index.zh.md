@@ -153,11 +153,14 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 
 ## 9 造基元（能不用就不用）
 
-`box` / `cylinder` / `cone` 的 `at` 是**底面锚点**（`box` 是角点）；`at` 一给，默认对齐就变成「X/Y 居中、Z 底面」，`centered: true` 才是三轴居中，而且 `at: [0, 0, 0]` 与不写 `at` 并不等价。这是写错最多的一处语义。同一个件用草图拉伸更好写、更好对齐：
+`at` 是**放置点**，不是「锚点种类」：它只说这个件的对齐框落到哪个坐标，含义不被任何其它参数改写。默认对齐每个图元固定一个值、与是否写 `at` 无关——`box` / `cylinder` / `cone` 是 BASE（X/Y 居中、Z 底面），`sphere` / `ellipsoid` 是三轴居中；所以 `cad.box(w, d, h)` 与 `cad.box(w, d, h, { at: [0, 0, 0] })` 是同一个件，`at` 退化成纯平移。
+
+要换对齐就显式写：`align: 'min'`（三轴都取最小，box 就是角点贴 `at`）· `align: 'center'` · `align: 'max'`，或逐轴三元组 `['center', 'center', 'min']`；`centered: true` 只是 `align: 'center'` 的语法糖，与显式 `align` 同给会报 `E_ANCHOR_CONFLICT`。同一个件用草图拉伸更好写、更好对齐：
 
 ```js
 cad.beginSketch('XY').rect(40, 30).extrude(20)   // 40×30×20, centred in the plane, base at z=0
-cad.box(40, 30, 20)                              // same size, but the corner sits at the origin
+cad.box(40, 30, 20)                              // same size, likewise centred in X/Y, base at z=0
+cad.box(40, 30, 20, { align: 'min' })            // corner on the origin: 0..40 / 0..30 / 0..20
 ```
 
 确实需要基元时：

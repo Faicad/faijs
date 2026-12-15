@@ -32,7 +32,7 @@ afterAll(() => {
   disposeBrepkit()
 })
 
-const USER_UNION = `let part0 = cad.box(10, 20, 30)
+const USER_UNION = `let part0 = cad.box(10, 20, 30, { align: 'min' })
 let sk0 = cad.createSketch({ shapes:[{kind:'roundedRect', cx:0.5, cy:-1, w:9, d:10, r:2.25}], constraints:[], plane:{origin:[10,10,15], normal:[1,0,0], xAxis:[0,1,0]} })
 let part1 = cad.extrude(sk0, { length:10, backwardLength:4, normal:[1,0,0] })
 let part2 = cad.union(part0, part1)`

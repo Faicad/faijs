@@ -24,7 +24,7 @@ function assembly(overrides: Partial<ContainerAssembly> = {}): ContainerAssembly
   return {
     models: [{ id: 'plate', entry: 'model/plate.fai.js' }],
     modules: {
-      'model/plate.fai.js': 'const part0 = cad.box(20, 20, 20)',
+      'model/plate.fai.js': 'const part0 = cad.box(20, 20, 20, { align: "min" })',
       'model/lib.fai.js': 'export const helper = 1',
     },
     dataMembers: {},
@@ -185,7 +185,7 @@ describe('writeContainer — round trip through openContainer', () => {
       },
       modules: {
         'model/main.fai.js': 'import { Body_out } from "./Body.fai.js"',
-        'model/Body.fai.js': 'const Body_out = cad.box(1, 1, 1)',
+        'model/Body.fai.js': 'const Body_out = cad.box(1, 1, 1, { align: "min" })',
       },
       dataMembers: {
         'data/main.json': '{"sceneTree":[]}',
@@ -205,7 +205,7 @@ describe('writeContainer — round trip through openContainer', () => {
     expect(opened.manifest).toEqual(manifest)
     expect(opened.activeModel.id).toBe('Body')
     expect(opened.loader.listModules()).toEqual(['Body.fai.js', 'main.fai.js'])
-    expect(await opened.loader.readSource('Body.fai.js')).toBe('const Body_out = cad.box(1, 1, 1)')
+    expect(await opened.loader.readSource('Body.fai.js')).toBe('const Body_out = cad.box(1, 1, 1, { align: "min" })')
     expect(readDataMember(bytes, 'data/Body.json')).toBe('{"sceneTree":[1]}')
     expect(listModules(bytes)).toEqual(['Body.fai.js', 'main.fai.js'])
     expect(Object.keys(opened.files)).toEqual(['9f1c2a'])

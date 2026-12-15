@@ -1,12 +1,14 @@
 /**
- * `align` 逐轴锚点（A7）回归：`at` 与 `align` 正交、`centered` 降级为语法糖。
+ * `align` 逐轴锚点回归：`at` 只负责平移，默认对齐由 op 固定（2026-12-15 统一）。
  *
  * 三件事必须同时钉住，缺一个就可能在别的路径上悄悄错位：
- * 1. **向后兼容**：`box(w,d,h)` / `{at}` / `{centered:true}` / `{at,centered:true}` 的
- *    包围盒与改造前逐点相同（历史语义与实测表在 drawing 仓
- *    `docs/2026-11-03-faijs-pitfalls.md §6.4`）。
- * 2. **新能力**：`align:'min'` 角点落在 at、`['center','center','max']` 顶面落在 at、
- *    `align:'none'` ≡ 该图元的原生锚点（box 角点 / cylinder 底面轴心 / sphere 球心）。
+ * 1. **默认值唯一**：`box(w,d,h)` ≡ `box(w,d,h,{at:[0,0,0]})`，默认即 BASE
+ *    （X/Y 居中、Z 底面）；想要老的"角点在原点"必须显式写 `align:'min'`。
+ *    统一前"裸调用取原生锚点、有 at 取 BASE"两套语义并存，是 2026-12-14
+ *    两次误判（多刀 cut 只吃一刀、common 数量级离谱）的直接原因。
+ * 2. **`at` 与 `align` 正交**：`align:'min'` 让角点落在 at、`['center','center','max']`
+ *    让顶面落在 at、`centered:true` 是三轴居中的语法糖；`align:'none'` 已删除
+ *    （它要求"内核原生锚点"，而 brep/mesh 的原生锚点不同，等于留一条后端分叉）。
  * 3. **两条路径同结果**：brep（OCCT，原生角点/底面在原点）与 mesh（three，几何中心在原点）
  *    的 nativeMin 不同，代入同一条 `anchorShift` 公式后包围盒必须逐点一致。
  *
@@ -82,10 +84,20 @@ interface Case {
 }
 
 const CASES: Case[] = [
-  // ── 向后兼容：改造前语义逐点不变 ──
+  // ── 默认值：唯一一条，与 at 有无无关 ──
   {
-    name: 'box 裸调用：角点在原点',
+    name: 'box 裸调用：BASE（X/Y 居中、Z 底面）',
     make: () => mkBox({ width: 10, depth: 10, height: 10 }),
+    span: [[-5, 5], [-5, 5], [0, 10]],
+  },
+  {
+    name: 'box {at:[0,0,0]}：与裸调用逐点相同（统一的判据）',
+    make: () => mkBox({ width: 10, depth: 10, height: 10, at: [0, 0, 0] }),
+    span: [[-5, 5], [-5, 5], [0, 10]],
+  },
+  {
+    name: "box {align:'min'}：显式取老语义（角点在原点）",
+    make: () => mkBox({ width: 10, depth: 10, height: 10, align: 'min' }),
     span: [[0, 10], [0, 10], [0, 10]],
   },
   {
@@ -140,9 +152,9 @@ const CASES: Case[] = [
     span: [[45, 55], [-5, 5], [10, 20]],
   },
   {
-    name: "box {at, align:'none'}：原生锚点（角点）移到 at",
-    make: () => mkBox({ width: 10, depth: 10, height: 10, at: [50, 0, 20], align: 'none' }),
-    span: [[50, 60], [0, 10], [20, 30]],
+    name: "box {at, align:'max'}：远角落在 at",
+    make: () => mkBox({ width: 10, depth: 10, height: 10, at: [50, 0, 20], align: 'max' }),
+    span: [[40, 50], [-10, 0], [10, 20]],
   },
   {
     name: "cylinder {at, align:'min'}：bbox 最小角落在 at",
@@ -228,10 +240,12 @@ describe('align 与 centered 的冲突/值域（api 层第一道防线）', () =
     expect(bad).toThrow(/align:\['center','center','center'\]/)
   })
 
-  it('非法 align 单值 / 非法三元组 → E_INVALID_ALIGN', () => {
+  it('非法 align 单值 / 非法三元组 / 已删除的 none → E_INVALID_ALIGN', () => {
     expect(() => assertCylinderParams({ radius: 1, height: 1, align: 'centre' })).toThrow(/E_INVALID_ALIGN/)
     expect(() => assertCylinderParams({ radius: 1, height: 1, align: ['min', 'center'] })).toThrow(/E_INVALID_ALIGN/)
     expect(() => assertCylinderParams({ radius: 1, height: 1, align: ['min', 'none', 'max'] })).toThrow(/E_INVALID_ALIGN/)
+    // `none` 曾等于"内核原生锚点"；统一后不再有这一档（brep 角点 ≠ mesh 中心，必须拒绝）。
+    expect(() => assertCylinderParams({ radius: 1, height: 1, align: 'none' })).toThrow(/E_INVALID_ALIGN/)
   })
 
   it('centered:false 与省略等价（不改变默认锚点）', () => {

@@ -49,84 +49,84 @@ describe('Dimension check R1–R6', () => {
   })
 
   it('R2: bare number on a length slot → ok (object form)', () => {
-    const r = checkCode('let p0 = cad.box({ width: 10, depth: 10, height: 10 })', opDims)
+    const r = checkCode('let p0 = cad.box({ align: "min", width: 10, depth: 10, height: 10 })', opDims)
     expect(r.ok).toBe(true)
   })
 
   it('R2: 10 * MM is valid (not bare)', () => {
-    const r = checkCode('let p0 = cad.box(10 * MM, 10 * MM, 10 * MM)', opDims)
+    const r = checkCode('let p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { align: "min" })', opDims)
     expect(r.ok).toBe(true)
   })
 
   it('R2: 10 * INCH is valid (length unit)', () => {
-    const r = checkCode('let p0 = cad.box(10 * INCH, 10 * INCH, 10 * INCH)', opDims)
+    const r = checkCode('let p0 = cad.box(10 * INCH, 10 * INCH, 10 * INCH, { align: "min" })', opDims)
     expect(r.ok).toBe(true)
   })
 
   it('R2: bare 10 on a length slot is 10 mm — base unit needs no suffix', () => {
-    const r = checkCode('let p0 = cad.box(10, 10, 10)', opDims)
+    const r = checkCode('let p0 = cad.box(10, 10, 10, { align: "min" })', opDims)
     expect(r.ok).toBe(true)
   })
 
   it('R3: dimension mismatch — DEGREE on length slot → E_DIM_MISMATCH', () => {
-    const r = checkCode('let p0 = cad.box(45 * DEGREE, 10 * MM, 10 * MM)', opDims)
+    const r = checkCode('let p0 = cad.box(45 * DEGREE, 10 * MM, 10 * MM, { align: "min" })', opDims)
     expect(r.ok).toBe(false)
     expect(r.error!.code).toBe('E_DIM_MISMATCH')
   })
 
   it('R3: same dim addition is valid (10 * MM + 5 * MM)', () => {
-    const r = checkCode('let p0 = cad.box(10 * MM + 5 * MM, 10 * MM, 10 * MM)', opDims)
+    const r = checkCode('let p0 = cad.box(10 * MM + 5 * MM, 10 * MM, 10 * MM, { align: "min" })', opDims)
     expect(r.ok).toBe(true)
   })
 
   it('R3: dim mismatch in addition → E_DIM_MISMATCH (10 * MM + 5 * DEGREE)', () => {
-    const r = checkCode('let p0 = cad.box(10 * MM + 5 * DEGREE, 10 * MM, 10 * MM)', opDims)
+    const r = checkCode('let p0 = cad.box(10 * MM + 5 * DEGREE, 10 * MM, 10 * MM, { align: "min" })', opDims)
     expect(r.ok).toBe(false)
     expect(r.error!.code).toBe('E_DIM_MISMATCH')
   })
 
   it('R4: length * number → length (dimension propagation)', () => {
-    const r = checkCode('let p0 = cad.box(10 * MM * 2, 10 * MM, 10 * MM)', opDims)
+    const r = checkCode('let p0 = cad.box(10 * MM * 2, 10 * MM, 10 * MM, { align: "min" })', opDims)
     expect(r.ok).toBe(true)
   })
 
   it('R4: number * length → length (reversed multiply)', () => {
-    const r = checkCode('let p0 = cad.box(2 * 10 * MM, 10 * MM, 10 * MM)', opDims)
+    const r = checkCode('let p0 = cad.box(2 * 10 * MM, 10 * MM, 10 * MM, { align: "min" })', opDims)
     expect(r.ok).toBe(true)
   })
 
   it('R4: length / number → length', () => {
-    const r = checkCode('let p0 = cad.box(10 * MM / 2, 10 * MM, 10 * MM)', opDims)
+    const r = checkCode('let p0 = cad.box(10 * MM / 2, 10 * MM, 10 * MM, { align: "min" })', opDims)
     expect(r.ok).toBe(true)
   })
 
   it('R4: length / length → dimensionless (bare) → ok on a length slot', () => {
     // 10 * MM / (5 * MM) = 2 (bare number) → 2026-10-25 起 length 槽位接受裸数字
-    const r = checkCode('let p0 = cad.box(10 * MM / (5 * MM), 10 * MM, 10 * MM)', opDims)
+    const r = checkCode('let p0 = cad.box(10 * MM / (5 * MM), 10 * MM, 10 * MM, { align: "min" })', opDims)
     expect(r.ok).toBe(true)
   })
 
   it('R5: variable reference → pass through (cannot determine)', () => {
-    const r = checkCode('const size = 10\nlet p0 = cad.box(size, size, size)', opDims)
+    const r = checkCode('const size = 10\nlet p0 = cad.box(size, size, size, { align: "min" })', opDims)
     expect(r.ok).toBe(true)
   })
 
   it('R5: function call result → pass through', () => {
     const r = checkCode([
       'function getSize() { return 10 }',
-      'let p0 = cad.box(getSize(), getSize(), getSize())',
+      'let p0 = cad.box(getSize(), getSize(), getSize(), { align: "min" })',
     ].join('\n'), opDims)
     expect(r.ok).toBe(true)
   })
 
   it('R5: negative literal → bare (same as positive) → ok on a length slot', () => {
-    const r = checkCode('let p0 = cad.box(-10, -10, -10)', opDims)
+    const r = checkCode('let p0 = cad.box(-10, -10, -10, { align: "min" })', opDims)
     expect(r.ok).toBe(true)
   })
 
   it('R5: negative unit literal → valid (-10 * MM)', () => {
     // -10 * MM → UnaryExpression(-, BinaryExpression(10, *, MM)) → length
-    const r = checkCode('let p0 = cad.box(-10 * MM, -10 * MM, -10 * MM)', opDims)
+    const r = checkCode('let p0 = cad.box(-10 * MM, -10 * MM, -10 * MM, { align: "min" })', opDims)
     expect(r.ok).toBe(true)
   })
 
@@ -137,14 +137,14 @@ describe('Dimension check R1–R6', () => {
   })
 
   it('no opDims passed → no dimension checking (all pass)', () => {
-    const r = checkCode('let p0 = cad.box(20, 20, 20)')
+    const r = checkCode('let p0 = cad.box(20, 20, 20, { align: "min" })')
     expect(r.ok).toBe(true)
   })
 
   it('positional and object form have same judgment', () => {
     // Both accepted (length slot, bare = mm)
-    const posR = checkCode('let p0 = cad.box(10, 10, 10)', opDims)
-    const objR = checkCode('let p0 = cad.box({ width: 10, depth: 10, height: 10 })', opDims)
+    const posR = checkCode('let p0 = cad.box(10, 10, 10, { align: "min" })', opDims)
+    const objR = checkCode('let p0 = cad.box({ align: "min", width: 10, depth: 10, height: 10 })', opDims)
     expect(posR.ok).toBe(true)
     expect(objR.ok).toBe(true)
   })

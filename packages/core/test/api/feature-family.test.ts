@@ -170,7 +170,7 @@ describe('shell — 抽壳（中立 op，无引擎门）', () => {
     await useOcct()
     const sh = await shapeOf(
       'brep',
-      `const p0 = cad.box(20,20,10)\nlet part1 = cad.shell(p0, { openFaces: [cad.faceRef(p0, 1)], thickness: 2 })\n`,
+      `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.shell(p0, { openFaces: [cad.faceRef(p0, 1)], thickness: 2 })\n`,
       'part1',
     )
     expectSameBBox(bboxOf(sh), { xmin: 0, xmax: 20, ymin: 0, ymax: 20, zmin: 0, zmax: 10 })
@@ -182,7 +182,7 @@ describe('shell — 抽壳（中立 op，无引擎门）', () => {
 
   it('两引擎 parity：bbox 一致且两侧都确实成薄壁（不断言体积数值相等，见 GOTCHA-4）', async () => {
     const code =
-      `const p0 = cad.box(20,20,10)\nlet part1 = cad.shell(p0, { openFaces: [cad.faceRef(p0, 1)], thickness: 2 })\n`
+      `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.shell(p0, { openFaces: [cad.faceRef(p0, 1)], thickness: 2 })\n`
     // ⚠️ GOTCHA-5：BREP 句柄只在**创建它的内核实例**内有效。跨引擎比对必须在切引擎
     // 之前先把该引擎的量测值取出来 —— 否则切到 brepkit 后再对 occt 产物调
     // getBoundingBox 会用 brepkit 内核去解析 occt 的 arena id，报
@@ -208,7 +208,7 @@ describe('shell — 抽壳（中立 op，无引擎门）', () => {
     await useOcct()
     const bad = await exec(
       'brep',
-      `const p0 = cad.box(10,10,5)\nlet part1 = cad.shell(p0, { openFaces: [], thickness: -1 })\n`,
+      `const p0 = cad.box(10,10,5, { align: 'min' })\nlet part1 = cad.shell(p0, { openFaces: [], thickness: -1 })\n`,
     )
     expect(bad.failedAt).toBeDefined()
     expect(bad.failedAt!.message).toMatch(/E_SHELL_BAD_THICKNESS/)
@@ -218,7 +218,7 @@ describe('shell — 抽壳（中立 op，无引擎门）', () => {
     await useOcct()
     const selShape = await shapeOf(
       'brep',
-      `const p0 = cad.box(20,20,10)\nlet part1 = cad.shell(p0, { openFaces: ">Z", thickness: 2 })\n`,
+      `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.shell(p0, { openFaces: ">Z", thickness: 2 })\n`,
       'part1',
     )
     const selBox = bboxOf(selShape)
@@ -231,7 +231,7 @@ describe('shell — 抽壳（中立 op，无引擎门）', () => {
     for (let k = 1; k <= 6; k++) {
       const refShape = await shapeOf(
         'brep',
-        `const p0 = cad.box(20,20,10)\nlet part1 = cad.shell(p0, { openFaces: [cad.faceRef(p0, ${k})], thickness: 2 })\n`,
+        `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.shell(p0, { openFaces: [cad.faceRef(p0, ${k})], thickness: 2 })\n`,
         'part1',
       )
       if (Math.abs(volOf(refShape) - selVol) < 1e-6) {
@@ -246,7 +246,7 @@ describe('shell — 抽壳（中立 op，无引擎门）', () => {
     await useOcct()
     const two = await shapeOf(
       'brep',
-      `const p0 = cad.box(20,20,10)\nlet part1 = cad.shell(p0, { openFaces: "|Z", thickness: 2 })\n`,
+      `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.shell(p0, { openFaces: "|Z", thickness: 2 })\n`,
       'part1',
     )
     const volTwo = volOf(two)
@@ -257,7 +257,7 @@ describe('shell — 抽壳（中立 op，无引擎门）', () => {
     for (let k = 1; k <= 6; k++) {
       const one = await shapeOf(
         'brep',
-        `const p0 = cad.box(20,20,10)\nlet part1 = cad.shell(p0, { openFaces: [cad.faceRef(p0, ${k})], thickness: 2 })\n`,
+        `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.shell(p0, { openFaces: [cad.faceRef(p0, ${k})], thickness: 2 })\n`,
         'part1',
       )
       singleVol = Math.min(singleVol, volOf(one))
@@ -269,7 +269,7 @@ describe('shell — 抽壳（中立 op，无引擎门）', () => {
     await useOcct()
     const bad = await exec(
       'brep',
-      `const p0 = cad.box(10,10,5)\nlet part1 = cad.shell(p0, { openFaces: "bogus", thickness: 2 })\n`,
+      `const p0 = cad.box(10,10,5, { align: 'min' })\nlet part1 = cad.shell(p0, { openFaces: "bogus", thickness: 2 })\n`,
     )
     expect(bad.failedAt).toBeDefined()
   })
@@ -280,7 +280,7 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     await useOcct()
     const d = await shapeOf(
       'brep',
-      `const p0 = cad.box(20,20,10)\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleDeg: 3 * DEGREE })\n`,
+      `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleDeg: 3 * DEGREE })\n`,
       'part1',
     )
     expectSameBBox(bboxOf(d), { xmin: 0, xmax: 20, ymin: 0, ymax: 20, zmin: 0, zmax: 10 })
@@ -297,7 +297,7 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     for (const ord of [1, 2, 3, 4]) {
       const s = await shapeOf(
         'brep',
-        `const p0 = cad.box(20,20,10)\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, ${ord})], angleDeg: 3 * DEGREE })\n`,
+        `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, ${ord})], angleDeg: 3 * DEGREE })\n`,
         'part1',
       )
       vols.push(volOf(s))
@@ -314,7 +314,7 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     await useOcct()
     const bad = await exec(
       'brep',
-      `const p0 = cad.box(10,10,10)\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleDeg: 0 })\n`,
+      `const p0 = cad.box(10,10,10, { align: 'min' })\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleDeg: 0 })\n`,
     )
     expect(bad.failedAt).toBeDefined()
     expect(bad.failedAt!.message).toMatch(/E_DRAFT_BAD_ANGLE/)
@@ -324,7 +324,7 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     await useOcct()
     const bad = await exec(
       'brep',
-      `const p0 = cad.box(10,10,10)\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleDeg: 3 * DEGREE, neutral: { point: [0,0,0], normal: [0,0,1] } })\n`,
+      `const p0 = cad.box(10,10,10, { align: 'min' })\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleDeg: 3 * DEGREE, neutral: { point: [0,0,0], normal: [0,0,1] } })\n`,
     )
     expect(bad.failedAt).toBeDefined()
     expect(bad.failedAt!.message).toMatch(/E_DRAFT_NEUTRAL_NORMAL_UNUSED/)
@@ -334,7 +334,7 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     await useOcct()
     const bad = await exec(
       'brep',
-      `const p0 = cad.box(10,10,10)\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleDeg: 3 * DEGREE, neutral: { point: [0,0,5] } })\n`,
+      `const p0 = cad.box(10,10,10, { align: 'min' })\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleDeg: 3 * DEGREE, neutral: { point: [0,0,5] } })\n`,
     )
     expect(bad.failedAt).toBeDefined()
     expect(bad.failedAt!.message).toMatch(/neutral plane is not supported/)
@@ -344,7 +344,7 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     await useBrepkit()
     const r = await exec(
       'brep',
-      `const p0 = cad.box(20,20,10)\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleDeg: 3 * DEGREE })\n`,
+      `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleDeg: 3 * DEGREE })\n`,
     )
     expect(r.failedAt).toBeDefined()
     expect(r.failedAt!.callee).toBe('draft')
@@ -357,7 +357,7 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     await useBrepMock()
     const r = await exec(
       'brep',
-      `const p0 = cad.box(20,20,10)\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleDeg: 3 * DEGREE })\n`,
+      `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleDeg: 3 * DEGREE })\n`,
     )
     // 只断言「不是被引擎门拦下的」；mock 内核能不能真拔模不在本用例范围。
     expect(JSON.stringify(r.failedAt ?? {})).not.toMatch(/requires engine occt/)
@@ -369,12 +369,12 @@ describe('filletVariable — 变半径圆角（方案 §5.6：r1 == r2 与 fille
     await useOcct()
     const v = await shapeOf(
       'brep',
-      `const p0 = cad.box(10,10,10)\nlet part1 = cad.filletVariable(p0, cad.edgeRef(p0, 1), 2, 2)\n`,
+      `const p0 = cad.box(10,10,10, { align: 'min' })\nlet part1 = cad.filletVariable(p0, cad.edgeRef(p0, 1), 2, 2)\n`,
       'part1',
     )
     const u = await shapeOf(
       'brep',
-      `const p0 = cad.box(10,10,10)\nlet part2 = cad.fillet(p0, { edges: [cad.edgeRef(p0, 1)], radius: 2 })\n`,
+      `const p0 = cad.box(10,10,10, { align: 'min' })\nlet part2 = cad.fillet(p0, { edges: [cad.edgeRef(p0, 1)], radius: 2 })\n`,
       'part2',
     )
     // 实测两者 vol 均为 991.4159，bbox 均为 [0,10]^3
@@ -388,7 +388,7 @@ describe('filletVariable — 变半径圆角（方案 §5.6：r1 == r2 与 fille
     await useOcct()
     const bad = await exec(
       'brep',
-      `const p0 = cad.box(10,10,10)\nlet part1 = cad.filletVariable(p0, cad.edgeRef(p0, 1), -1, 2)\n`,
+      `const p0 = cad.box(10,10,10, { align: 'min' })\nlet part1 = cad.filletVariable(p0, cad.edgeRef(p0, 1), -1, 2)\n`,
     )
     expect(bad.failedAt).toBeDefined()
     expect(bad.failedAt!.message).toMatch(/E_FILLETVAR_BAD_RADIUS/)
@@ -434,7 +434,7 @@ describe('thicken — 加厚（平台 op engines:["occt"]）', () => {
 describe('修复薄包装 — reverseShape / unifySameDomain / sew / removeHolesFromFace', () => {
   it('reverseShape(box) 把有向体积翻成负值（朝向反转的语义表现）', async () => {
     await useOcct()
-    const s = await shapeOf('brep', `let part1 = cad.reverseShape(cad.box(10,10,10))\n`, 'part1')
+    const s = await shapeOf('brep', `let part1 = cad.reverseShape(cad.box(10,10,10, { align: 'min' }))\n`, 'part1')
     // GOTCHA-6（Phase 5 实测）：`cad.reverseShape` 反转壳朝向 ⇒ `getVolume` 返回
     // **有向**体积 -1000（原体 +1000）。这是语义正确的表现，不是缺陷；断言体积守恒
     // 必须写成 |vol|，直接 vol === 1000 会误判（差 2000）。
@@ -446,7 +446,7 @@ describe('修复薄包装 — reverseShape / unifySameDomain / sew / removeHoles
 
   it('unifySameDomain(box) 体积守恒（合并同域面不改形状）', async () => {
     await useOcct()
-    const s = await shapeOf('brep', `let part1 = cad.unifySameDomain(cad.box(10,10,10))\n`, 'part1')
+    const s = await shapeOf('brep', `let part1 = cad.unifySameDomain(cad.box(10,10,10, { align: 'min' }))\n`, 'part1')
     expect(Math.abs(volOf(s) - 1000)).toBeLessThanOrEqual(1e-6)
     expectSameBBox(bboxOf(s), { xmin: 0, xmax: 10, ymin: 0, ymax: 10, zmin: 0, zmax: 10 })
   })
@@ -461,14 +461,14 @@ describe('修复薄包装 — reverseShape / unifySameDomain / sew / removeHoles
 
   it('defeature 空面表 → E_DEFEATURE_NO_FACES（执行前）', async () => {
     await useOcct()
-    const bad = await exec('brep', `const p0 = cad.box(10,10,10)\nlet part1 = cad.defeature(p0, [])\n`)
+    const bad = await exec('brep', `const p0 = cad.box(10,10,10, { align: 'min' })\nlet part1 = cad.defeature(p0, [])\n`)
     expect(bad.failedAt).toBeDefined()
     expect(bad.failedAt!.message).toMatch(/E_DEFEATURE_NO_FACES/)
   })
 
   it('brepkit：reverseShape 被静态门**执行前**拒绝（实证收窄 engines:["occt"]，见 GOTCHA-3）', async () => {
     await useBrepkit()
-    const r = await exec('brep', `let part1 = cad.reverseShape(cad.box(10,10,10))\n`)
+    const r = await exec('brep', `let part1 = cad.reverseShape(cad.box(10,10,10, { align: 'min' }))\n`)
     expect(r.failedAt).toBeDefined()
     expect(r.failedAt!.callee).toBe('reverseShape')
     const msg = JSON.stringify(r.failedAt)
@@ -482,7 +482,7 @@ describe('P2 — 选择器字符串接入（fillet / chamfer / filletVariable / 
     await useOcct()
     const s = await shapeOf(
       'brep',
-      `const p0 = cad.box(20,20,10)\nlet part1 = cad.fillet(p0, { edges: "|Z", radius: 2 })\n`,
+      `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.fillet(p0, { edges: "|Z", radius: 2 })\n`,
       'part1',
     )
     expectSameBBox(bboxOf(s), { xmin: 0, xmax: 20, ymin: 0, ymax: 20, zmin: 0, zmax: 10 })
@@ -495,7 +495,7 @@ describe('P2 — 选择器字符串接入（fillet / chamfer / filletVariable / 
     await useOcct()
     const s = await shapeOf(
       'brep',
-      `const p0 = cad.box(20,20,10)\nlet part1 = cad.chamfer(p0, { edges: "|Z", type: "equal", width: 2 })\n`,
+      `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.chamfer(p0, { edges: "|Z", type: "equal", width: 2 })\n`,
       'part1',
     )
     expectSameBBox(bboxOf(s), { xmin: 0, xmax: 20, ymin: 0, ymax: 20, zmin: 0, zmax: 10 })
@@ -508,7 +508,7 @@ describe('P2 — 选择器字符串接入（fillet / chamfer / filletVariable / 
     await useOcct()
     const bad = await exec(
       'brep',
-      `const p0 = cad.box(10,10,10)\nlet part1 = cad.filletVariable(p0, "|Z", 2, 2)\n`,
+      `const p0 = cad.box(10,10,10, { align: 'min' })\nlet part1 = cad.filletVariable(p0, "|Z", 2, 2)\n`,
     )
     expect(bad.failedAt).toBeDefined()
     const msg = JSON.stringify(bad.failedAt)
@@ -520,7 +520,7 @@ describe('P2 — 选择器字符串接入（fillet / chamfer / filletVariable / 
     await useOcct()
     const sel = await shapeOf(
       'brep',
-      `const p0 = cad.box(20,20,10)\nlet part1 = cad.draft(p0, { faces: ">X", angleDeg: 3 * DEGREE })\n`,
+      `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.draft(p0, { faces: ">X", angleDeg: 3 * DEGREE })\n`,
       'part1',
     )
     const selVol = volOf(sel)
@@ -530,7 +530,7 @@ describe('P2 — 选择器字符串接入（fillet / chamfer / filletVariable / 
     for (let k = 1; k <= 6; k++) {
       const one = await shapeOf(
         'brep',
-        `const p0 = cad.box(20,20,10)\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, ${k})], angleDeg: 3 * DEGREE })\n`,
+        `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, ${k})], angleDeg: 3 * DEGREE })\n`,
         'part1',
       )
       if (Math.abs(volOf(one) - selVol) < 1e-6) {
@@ -543,7 +543,7 @@ describe('P2 — 选择器字符串接入（fillet / chamfer / filletVariable / 
 
   it('defeature: 无效选择器字符串 → 执行失败（选择器解析路径被走到，不静默降级）', async () => {
     await useOcct()
-    const bad = await exec('brep', `const p0 = cad.box(10,10,10)\nlet part1 = cad.defeature(p0, "bogus")\n`)
+    const bad = await exec('brep', `const p0 = cad.box(10,10,10, { align: 'min' })\nlet part1 = cad.defeature(p0, "bogus")\n`)
     expect(bad.failedAt).toBeDefined()
   })
 
@@ -551,7 +551,7 @@ describe('P2 — 选择器字符串接入（fillet / chamfer / filletVariable / 
     await useOcct()
     const s = await shapeOf(
       'brep',
-      `const p0 = cad.box(20,20,10)\nconst f0 = ${SQUARE_SKETCH}\nlet part1 = cad.extrude(f0, { upTo: ">Z", baseFeature: p0 })\n`,
+      `const p0 = cad.box(20,20,10, { align: 'min' })\nconst f0 = ${SQUARE_SKETCH}\nlet part1 = cad.extrude(f0, { upTo: ">Z", baseFeature: p0 })\n`,
       'part1',
     )
     const b = bboxOf(s)
@@ -568,7 +568,7 @@ describe('P2 — 选择器字符串接入（fillet / chamfer / filletVariable / 
     await useOcct()
     const s = await shapeOf(
       'brep',
-      `const p0 = cad.box(20,20,10)\nconst f0 = cad.sketchOnFace({ ${SMALL_LOOPS}, on: p0, face: ">Z" })\nlet part1 = f0\n`,
+      `const p0 = cad.box(20,20,10, { align: 'min' })\nconst f0 = cad.sketchOnFace({ ${SMALL_LOOPS}, on: p0, face: ">Z" })\nlet part1 = f0\n`,
       'part1',
     )
     const b = bboxOf(s)
@@ -580,7 +580,7 @@ describe('P2 — 选择器字符串接入（fillet / chamfer / filletVariable / 
     await useOcct()
     const s = await shapeOf(
       'brep',
-      `const p0 = cad.box(20,20,10)\nlet part1 = cad.punchHole({ ${SMALL_LOOPS}, on: p0, face: ">Z" })\n`,
+      `const p0 = cad.box(20,20,10, { align: 'min' })\nlet part1 = cad.punchHole({ ${SMALL_LOOPS}, on: p0, face: ">Z" })\n`,
       'part1',
     )
     const vol = volOf(s)

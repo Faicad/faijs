@@ -55,7 +55,6 @@ faijs 对外 API 全面采用 `Result` / `BrepError` 体系（`ok` / `err` / `is
 |---|---|---|---|
 | `W_ANGLE_GUESS` | warn | 角度槽收到一个既非 π 倍数、又不在 `[0, 2π)` 弧度区间的小数，按度解释 | 写单位：`90 * DEGREE` 或 `Math.PI/2` |
 | `W_RADIAN_INFERRED` / `E_RADIAN_INFERRED` | warn/info | 角度槽把裸小数当成弧度折叠（静态量纲层） | 同上，显式写单位 |
-| `W_ANCHOR_AT_DEFAULT` | warn | 只给 `at` 没给 `align`，且该轴的默认对齐与本 op 原生锚点不同（几何按 `at` 对齐走，可能与「省略 at」的结果不同） | 想沿用原生锚点就别传 `at`；想钉位置就连 `align` 一起写 |
 | `W_BOOLEAN_TOOLS_GROUPED` | warn | `boolean(args, tools, "common")` 收到多个 tools：它们**成组**（并集）参与，不是链式 | 链式相交请写 `cad.intersect(a, b, c)` |
 | `W_COINCIDENT_CUT_GUARD` | warn | 刀体与目标贴面（共面），自动外扩一点点以免静默失效 | 检查刀体位置；需要精确贴面切请显式外扩 |
 | `W_USE_AFTER_CONSUME` | warn | 变量在布尔里被消费（tombstone）后又被引用 | 加 `.keep()`，或先复制一份再用 |
@@ -68,24 +67,27 @@ faijs 对外 API 全面采用 `Result` / `BrepError` 体系（`ok` / `err` / `is
 
 ## 2.5 基元锚点约定（跨 op 设计决定）
 
-基元 op 遵循 CAD 拉伸语义：**默认底面/角点落在原点平面上，沿 +Z 延伸**——`box` 是角点 (0,0,0) 在原点，`cylinder` / `cone` 是底面轴心在原点。`centered: true` 是显式非默认选项（底面落到 −h/2），仅在确实想把实体居中到原点时才传；生成脚本 / 手写脚本的预期写法是**不带 `centered`**。
+默认对齐是**每个图元的一个固定值，与 `at` 有没有写无关**（2026-12-15 统一）：`box` / `cylinder` / `cone` 是 BASE——X/Y 居中、Z 底面；`sphere` 是三轴居中。所以 `box(w, d, h)` 与 `box(w, d, h, { at: [0,0,0] })` **逐点相同**，`at` 就是一次纯平移。
 
-`at` 只回答「锚点落在哪」，**优先级最高**，同时覆盖 `centered` 与原生锚点。它给 box 的语义是**底面中心**（逐轴 `['center','center','min']`），不是三轴居中。
+要"角点在原点、底面贴地"这类老形态，必须显式写 `align: 'min'`。`at` 只回答「锚点落在哪」，与 `align` 正交：`align` 选包围盒的哪一侧贴上去，`at` 说那个点落在哪个坐标。
 
-### ⚠️ `at` 的有无会改变默认对齐（实测表）
-
-`align` / `centered` 都没给时，默认对齐取决于 **`at` 是否出现**：省略 `at` → 该图元的原生锚点；给了 `at` → BASE（X/Y 居中、Z 底面）。因此 **`at: [0,0,0]` 与省略 `at` 不等价**（差半个 X/Y 尺寸）。给了 `at` 却没给 `align` 时运行时会报一条 notice 说明这条默认。
+### 默认对齐实测表（`at` 未出现 / `at: [0,0,0]` 同一行结果）
 
 | 调用 | 结果包围盒 min → max |
 |---|---|
-| `box(10, 10, 10)` | `[0,0,0] → [10,10,10]`（角点在原点） |
+| `box(10, 10, 10)` ≡ `box(10, 10, 10, { at: [0,0,0] })` | `[-5,-5,0] → [5,5,10]`（X/Y 居中、Z 底面） |
 | `box(10, 10, 10, { at: [1,2,3] })` | `[-4,-3,3] → [6,7,13]`（X/Y 居中于 at，Z 底面在 at.z） |
+| `box(10, 10, 10, { align: 'min' })` | `[0,0,0] → [10,10,10]`（老语义：角点在原点） |
+| `box(10, 10, 10, { align: 'center' })` | `[-5,-5,-5] → [5,5,5]`（三轴居中） |
 | `box(10, 10, 10, { at: [1,2,3], align: 'center' })` | `[-4,-3,-2] → [6,7,8]`（三轴居中于 at） |
-| `box(10, 10, 10, { align: 'center' })` | `[-5,-5,-5] → [5,5,5]`（at 缺省为原点） |
+| `cylinder(1, 10)` ≡ `cylinder(1, 10, { at: [0,0,0] })` | `[-1,-1,0] → [1,1,10]`（底面轴心在原点） |
 | `cylinder(1, 10, { at: [1,2,3] })` | `[0,1,3] → [2,3,13]`（底面轴心在 at） |
 
+`align` 只接受 `'min' | 'center' | 'max'`（单值或 `[X,Y,Z]` 三元组）。`'none'` 已删除：它的唯一含义是"内核原生锚点"，而 brep 与 mesh 的原生锚点不同（box 角点 vs 几何中心），留着就是一条后端相关的隐藏分叉。
+
 ```js
-let plate = cad.box(100 * MM, 80 * MM, 10 * MM)          // 角点在原点，+Z 向上
+let plate = cad.box(100 * MM, 80 * MM, 10 * MM)          // X/Y 居中、底面在 z=0
+let plate2 = cad.box(100 * MM, 80 * MM, 10 * MM, { align: 'min' })  // 角点在原点
 let shaft = cad.cylinder(5 * MM, 40 * MM)                // 底面轴心在原点，+Z 向上
 let shaft2 = cad.cylinder(5 * MM, 40 * MM, { at: [0, 0, 10 * MM] })  // 显式定位
 ```
@@ -161,7 +163,9 @@ const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { at: [15 * MM, 10 * MM, 0], se
 有量纲位必须写单位字面量（基准单位亦然，`10` 这类裸数字会被拒）。
 两种写法归一到同一对象（位置→对象 + 尾参 options 合并）。旧 `{ size }` 对象形态已废弃，
 传入会抛 `E_ARGS_FORM`（错误提示 ≠ 兼容）。
-锚点：默认角点在原点、底面贴地，`box(w, d, h)` ≡ `box(w, d, h, { at: [w/2, d/2, 0] })`。
+锚点：默认 BASE——X/Y 居中、Z 底面贴地，即 `box(w, d, h)` ≡ `box(w, d, h, { at: [0, 0, 0] })`。
+要"角点在原点"这类老形态必须显式写 `align:'min'`（2026-12-15 统一前，省略 `at`
+走的是角点在原点、给了 `at` 走 BASE，两套默认让调用方无法从代码读出位置）。
 `at` 与 `align` 正交：`at` 只管"锚点落在哪"，`align` 只管"包围盒哪一侧贴上去"
 （`align:'min'` = 角点落在 at，`['center','center','max']` = 顶面落在 at）。
 ```
@@ -171,8 +175,8 @@ const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { at: [15 * MM, 10 * MM, 0], se
 | `width` | `number` | ✅ | — | X 方向边长（mm） |
 | `depth` | `number` | ✅ | — | Y 方向边长（mm） |
 | `height` | `number` | ✅ | — | Z 方向边长（mm） |
-| `at` | `[x,y,z] 可选` |  | — | 锚点落点：box 的 `at` 是**底面中心**，逐轴 `['center','center','min']`，不是三轴居中；省略 `at` 时改用原生锚点，`at:[0,0,0]` 与省略 `at` 不等价 |
-| `align` | `string|string[]?` |  | 有 at 时 ['center','center','min']，无 at 时 'none'（角点在原点） | 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴 |
+| `at` | `[x,y,z] 可选` |  | 对齐无关：`at:[0,0,0]` 与省略 `at` 完全等价。type:[x,y,z] 可选 | 锚点落点：box 的 `at` 是**底面中心**，逐轴 `['center','center','min']`，不是三轴居中。`at` 只平移，与 |
+| `align` | `string|string[]?` |  | ['center','center','min']（恒为 BASE，与 at 有无无关） | 包围盒哪一侧贴到 at：'min'|'center'|'max'，或 [X,Y,Z] 逐轴 |
 | `centered` | `boolean` |  | false | `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT） |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
 
@@ -3548,9 +3552,9 @@ const asmBytes = cad.export3mf(asm1)
 | `shape` | `Shape|CompoundShape` | ✅ | — | 目标几何（单件 Shape 或装配 compound） |
 | `unit` | `UnitName` |  | — | 文件里声明的长度单位，缺省 mm（坐标随之换算） |
 
-**同步**。Uint8Array 3MF（ZIP）字节。
+**同步**。Uint8Array 3MF (ZIP) bytes; undefined on a 'noop' host.
 
-> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'3mf',{unit})` 序列化， 故同一入参下脚本面字节与库面**逐字节一致**（同一真源）。返回 **ZIP 字节** （`Uint8Array`），由宿主写入 `.3mf` 文件——内核不 import fs。`unit` 只声明单位 （写 `<model unit>`），坐标随之换算，两者同源（缺省 mm）。 入参可为单件 Shape 或装配 compound；compound 逐成员导出并带上成员名与 `memberColors`（basematerials）。条目**只交 mesh**：无 mesh 的条目会被写出器 静默跳过、产出「ZIP 合法但对象为空」的假成功，故三角数为 0 的成员视为不可导出， 全体不可导出时显式报 E_EXPORT_3MF_EMPTY。 **宿主门**：仅 `'node'` 宿主可执行；browser / weapp / 未声明宿主报 E_HOST_UNSUPPORTED（门在读取载荷之前）。无引擎门——写出器是纯 XML + ZIP， 与引擎身份无关。
+> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'3mf',{unit})` 序列化， 故同一入参下脚本面字节与库面**逐字节一致**（同一真源）。返回 **ZIP 字节** （`Uint8Array`），由宿主写入 `.3mf` 文件——内核不 import fs。`unit` 只声明单位 （写 `<model unit>`），坐标随之换算，两者同源（缺省 mm）。 入参可为单件 Shape 或装配 compound；compound 逐成员导出并带上成员名与 `memberColors`（basematerials）。条目**只交 mesh**：无 mesh 的条目会被写出器 静默跳过、产出「ZIP 合法但对象为空」的假成功，故三角数为 0 的成员视为不可导出， 全体不可导出时显式报 E_EXPORT_3MF_EMPTY。 **宿主门**：仅 `'node'` 宿主可执行；browser / weapp / 未声明宿主报 E_HOST_UNSUPPORTED（门在读取载荷之前）。无引擎门——写出器是纯 XML + ZIP， 与引擎身份无关。With `scriptExportPolicy: 'noop'` on the host (pure render hosts) this op short-circuits to a no-op: returns undefined, produces no bytes.
 
 ### 11.2 `exportBrep` ✅
 
@@ -3564,9 +3568,9 @@ const text = cad.exportBrep(part0)
 |---|---|---|---|---|
 | `shape` | `Shape` | ✅ | — | 目标几何（必须带 BREP 槽；mesh-only 输入报 E_EXPORT_BREP_NO_BREP） |
 
-**同步**。string OCCT BREP 文本。
+**同步**。string OCCT BREP text; undefined on a 'noop' host.
 
-> 平台 op：仅 occt 引擎（原生 toBREP，L1 契约无对应导出成员）。非 occt 引擎 执行前报 E_BREP_UNSUPPORTED；brep_mock 不拦截（引擎身份判定读 `config.brepEngineId`）。返回**纯文本**，由宿主写入 `.brep` 文件； 经 `import_brep` / L1 `fromBREP` 可无损回读（精确 BREP，非 mesh 回填）。 **宿主门**：仅 `'node'` 宿主可执行，且宿主门先于引擎门——browser / weapp / 未声明宿主报 E_HOST_UNSUPPORTED（不读 BREP 槽、不触碰内核）。
+> 平台 op：仅 occt 引擎（原生 toBREP，L1 契约无对应导出成员）。非 occt 引擎 执行前报 E_BREP_UNSUPPORTED；brep_mock 不拦截（引擎身份判定读 `config.brepEngineId`）。返回**纯文本**，由宿主写入 `.brep` 文件； 经 `import_brep` / L1 `fromBREP` 可无损回读（精确 BREP，非 mesh 回填）。 **宿主门**：仅 `'node'` 宿主可执行，且宿主门先于引擎门——browser / weapp / 未声明宿主报 E_HOST_UNSUPPORTED（不读 BREP 槽、不触碰内核）。 With `scriptExportPolicy: 'noop'` on the host (pure render hosts) this op short-circuits to a no-op: returns undefined, produces no bytes.
 
 ### 11.3 `exportStep` ✅
 
@@ -3585,7 +3589,7 @@ const asm = cad.exportStep(asm1, { unit: 'inch' })
 
 **同步**。string STEP（ISO-10303-21）文本。
 
-> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'step',{unit})` 序列化， 故同一入参下脚本面文本与库面**逐字节一致**（同一真源，不另起写出通道）。 返回**纯文本**（ISO-10303-21），由宿主写入 `.step` / `.stp` 文件——内核不 import fs。`unit` 只声明单位，坐标换算与声明由库面成对完成（缺省 mm）。 入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物）， compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报 E_EXPORT_STEP_EMPTY，不落空文件。 **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。 引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta 不生效），occt → XCAF 装配通道。 **坐标系**：导出坐标系 = 建模坐标系，不自动归一。若导入时用了 `normalize: true`， 导出的几何已平移到原点附近；要还原原始坐标系，用 `shape.meta.metadata['faijs:originalPlacement']` 中的偏移量做反向 `cad.translate`。
+> 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'step',{unit})` 序列化， 故同一入参下脚本面文本与库面**逐字节一致**（同一真源，不另起写出通道）。 返回**纯文本**（ISO-10303-21），由宿主写入 `.step` / `.stp` 文件——内核不 import fs。`unit` 只声明单位，坐标换算与声明由库面成对完成（缺省 mm）。 入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物）， compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报 E_EXPORT_STEP_EMPTY，不落空文件。 **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。 With `scriptExportPolicy: 'noop'` on the host (pure render hosts) this op short-circuits to a no-op: returns undefined, produces no bytes. 引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta 不生效），occt → XCAF 装配通道。 **坐标系**：导出坐标系 = 建模坐标系，不自动归一。若导入时用了 `normalize: true`， 导出的几何已平移到原点附近；要还原原始坐标系，用 `shape.meta.metadata['faijs:originalPlacement']` 中的偏移量做反向 `cad.translate`。
 
 ### 11.4 `exportStl` ✅
 
@@ -3604,7 +3608,7 @@ const text = cad.exportStl(part0, { ascii: true, name: 'bracket' })
 
 **同步**。Uint8Array 二进制 STL 字节；`options.ascii === true` 时返回 ASCII 文本 string。
 
-> 中立 op：只序列化 Shape 自带的三角载荷（brep 与 mesh 链路同一份实现）， 不走原生二次三角化，产物与显示 mesh 逐三角形一致。空 mesh（如 `cad.halfSpace` 产的无界体）显式报 E_EXPORT_STL_EMPTY，不返回空文件。 返回值是**纯数据**（二进制 `Uint8Array` 或 ASCII 文本），由宿主写入文件。 **宿主门**：仅 `'node'` 宿主可执行；browser / weapp / 未声明宿主报 E_HOST_UNSUPPORTED（门在读取载荷之前），浏览器与小程序里导出走宿主入口。
+> 中立 op：只序列化 Shape 自带的三角载荷（brep 与 mesh 链路同一份实现）， 不走原生二次三角化，产物与显示 mesh 逐三角形一致。空 mesh（如 `cad.halfSpace` 产的无界体）显式报 E_EXPORT_STL_EMPTY，不返回空文件。 返回值是**纯数据**（二进制 `Uint8Array` 或 ASCII 文本），由宿主写入文件。 **宿主门**：仅 `'node'` 宿主可执行；browser / weapp / 未声明宿主报 E_HOST_UNSUPPORTED（门在读取载荷之前），浏览器与小程序里导出走宿主入口。 With `scriptExportPolicy: 'noop'` on the host (pure render hosts) this op short-circuits to a no-op: returns undefined, produces no bytes.
 
 ---
 

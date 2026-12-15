@@ -125,7 +125,7 @@ const cases: Case[] = [
   {
     name: '工程换短（行数减少）',
     a: A3,
-    b: 'let part0 = cad.box(10, 20, 30)',
+    b: 'let part0 = cad.box(10, 20, 30, { align: "min" })',
     path: 'full',
   },
 

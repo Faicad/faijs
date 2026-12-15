@@ -73,7 +73,7 @@ function solidsOf(handle: never): never[] {
 
 /** Build a 20×20×10 box and return its +Z-outer-normal face ordinal (1-based). */
 async function boxTopFaceOrdinal(): Promise<number> {
-  const base = await exec('const p0 = cad.box(20, 20, 10)\n')
+  const base = await exec('const p0 = cad.box(20, 20, 10, { align: "min" })\n')
   if (base.failedAt) throw new Error(base.failedAt.message)
   const boxHandle = handleOf(base, 'p0')
   const faces = getBrepApi().getSubShapes(boxHandle, 'face' as never) as never[]
@@ -88,7 +88,7 @@ describe('cad.sketchOnFace placement e2e (E3, occt)', () => {
   it('places a square contour on the box top face and extrudes → positive volume', async () => {
     const topOrd = await boxTopFaceOrdinal()
     const result = await exec(
-      `const p0 = cad.box(20, 20, 10)\n` +
+      `const p0 = cad.box(20, 20, 10, { align: 'min' })\n` +
         `const sk = cad.sketchOnFace({ contours: ${JSON.stringify([sq(5, 5, 5)])}, on: p0, face: ${topOrd}, scaleMode: 'original' })\n` +
         `const part1 = cad.extrude(sk, [0, 0, 3])`,
     )
@@ -101,7 +101,7 @@ describe('cad.sketchOnFace placement e2e (E3, occt)', () => {
   it("as:'wire' returns a 1D curve placed on the face", async () => {
     const topOrd = await boxTopFaceOrdinal()
     const result = await exec(
-      `const p = cad.box(20, 20, 10)\n` +
+      `const p = cad.box(20, 20, 10, { align: 'min' })\n` +
         `const sk = cad.sketchOnFace({ contours: ${JSON.stringify([sq(0, 0, 4)])}, on: p, face: ${topOrd}, scaleMode: 'bounds', as: 'wire' })\n`,
     )
     if (result.failedAt) throw new Error(`sketchOnFace failed: ${result.failedAt.message}`)
@@ -116,7 +116,7 @@ describe('cad.sketchOnFace placement e2e (E3, occt)', () => {
   it("scaleMode 'bounds' affine-fits the contour onto the face UV bounds and still extrudes", async () => {
     const topOrd = await boxTopFaceOrdinal()
     const result = await exec(
-      `const p0 = cad.box(20, 20, 10)\n` +
+      `const p0 = cad.box(20, 20, 10, { align: 'min' })\n` +
         `const sk = cad.sketchOnFace({ contours: ${JSON.stringify([sq(0, 0, 4)])}, on: p0, face: ${topOrd}, scaleMode: 'bounds' })\n` +
         `const part1 = cad.extrude(sk, [0, 0, 3])`,
     )

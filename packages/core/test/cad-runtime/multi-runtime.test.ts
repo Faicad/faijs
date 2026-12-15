@@ -151,7 +151,7 @@ describe('C1 — concurrent multi-runtime execution is rejected, not tolerated',
 
     // Same-instance re-entry is NOT concurrency: update lands on rt1's own call
     // stack through executeDirectText. A serial rt1 update must not self-reject.
-    const upd = await rt1.update(BOX, `${BOX}\nconst p1 = cad.box(5, 5, 5)`)
+    const upd = await rt1.update(BOX, `${BOX}\nconst p1 = cad.box(5, 5, 5, { align: 'min' })`)
     expect(upd.failedAt).toBeUndefined()
   }, 120000)
 

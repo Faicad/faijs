@@ -116,7 +116,7 @@ const SYNTHETIC: string[] = [
   // 负字面量
   'let part0 = cad.box(20, 20, 20, { centered: true })\nlet part1 = cad.fai_drill(part0, { diameter: 5, position: [0, 10, -10] })',
   // 模板字符串折叠
-  'const n = 3\nlet part0 = cad.box(20, 20, 20, { name: `板-${n}` })',
+  'const n = 3\nlet part0 = cad.box(20, 20, 20, { align: "min", name: `板-${n}` })',
   // 三元折叠
   'const g = true\nlet part0 = cad.box(20, 20, 20, { centered: true })\nlet part1 = cad.fai_drill(part0, { depth: g ? 5 : 0 })',
   // import + 命名空间调用

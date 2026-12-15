@@ -147,7 +147,7 @@ describe('cliCheck: dryRun validation', () => {
   // 应有正确值：ok=true（faijs run 本来就能执行这一行）。
   it('cliCheck accepts Shape instance methods such as part.addGeneralNote', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box({ size: 20 })
+  const part0 = cad.box({ align: 'min', size: 20 })
   part0.addGeneralNote({ items: [{ text: 'x' }] })
   return { shape: part0 }
 }`
@@ -164,7 +164,7 @@ describe('cliCheck: dryRun validation', () => {
     const code = `export default async (cad) => {
   let pts = [[0, 0, 0]]
   pts.push([10, 0, 0])
-  return { shape: cad.box({ size: 20 }) }
+  return { shape: cad.box({ align: 'min', size: 20 }) }
 }`
     const tmpFile = resolve(TMP_DIR, 'cli-receiver-array-method.fai.js')
     writeFileSync(tmpFile, code)
@@ -226,7 +226,7 @@ export default async (cad) => {
 
   it('cliCheck still rejects a wild namespace with no import (parser security)', () => {
     const code = `export default async (cad) => {
-  const p = cad.box({ size: 20 })
+  const p = cad.box({ align: 'min', size: 20 })
   foo.bar(p)
   return { shape: p }
 }`

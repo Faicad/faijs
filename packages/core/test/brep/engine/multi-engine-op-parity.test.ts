@@ -394,7 +394,7 @@ const CASES: Case[] = [
   {
     name: 'chamfer',
     code:
-      'const b = cad.box(10, 10, 10)\n' +
+      'const b = cad.box(10, 10, 10, { align: "min" })\n' +
       'const p = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: "equal", width: 1 })',
     category: 'parity',
     note: 'occt 走 chamferWithHistory（带面演化），brepkit 走裸 kernel.chamfer（降级，无面演化）',
@@ -428,7 +428,7 @@ const CASES: Case[] = [
   {
     name: 'mirrorJoin',
     code:
-      'const b = cad.box(10, 20, 20)\n' +
+      'const b = cad.box(10, 20, 20, { align: "min" })\n' +
       'const p = cad.mirrorJoin(b, { normal: [1, 0, 0] })',
     category: 'parity',
     note: '镜像+合并，bbox≈20×20×20 体积≈8000',
@@ -447,7 +447,7 @@ const CASES: Case[] = [
   {
     name: 'sweepAdvanced',
     code:
-      'const b = cad.box(1, 1, 1)\n' +
+      'const b = cad.box(1, 1, 1, { align: "min" })\n' +
       'const p = cad.sweepRaw(b, b, { orientation: "frenet" })',
     category: 'expect-error',
     expectErrorRe: 'requires engine occt',

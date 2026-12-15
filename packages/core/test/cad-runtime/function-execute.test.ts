@@ -49,7 +49,7 @@ describe('Phase2 executor: keep 隔离（§5.5 / D5）', () => {
   it('独立 keep 声明是唯一保留通道：part0.keep() → 被 myFn 消费的 part0 仍进终端', async () => {
     const code = [
       'function myFn(a) {',
-      '  return cad.box(1, 1, 1)',
+      '  return cad.box(1, 1, 1, { align: "min" })',
       '}',
       'let part0 = cad.box(20, 20, 20, { centered: true })',
       'let part1 = myFn(part0)',

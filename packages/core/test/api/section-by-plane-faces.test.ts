@@ -25,7 +25,7 @@ async function run(code: string): Promise<{ failedCode?: string; area?: number; 
 describe("sectionByPlane({ as: 'faces' })：截面面积", () => {
   it('中分 10³ 立方体 → 100 mm²', async () => {
     const out = await run(`
-      let b = cad.box(10 * MM, 10 * MM, 10 * MM)
+      let b = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
       let f = cad.sectionByPlane(b, { point: [5 * MM, 5 * MM, 5 * MM], normal: [0, 0, 1], as: 'faces' })
       let a = await cad.area(f)
     `)
@@ -36,7 +36,7 @@ describe("sectionByPlane({ as: 'faces' })：截面面积", () => {
 
   it('带 φ4 通孔的板 → 100 − 4π（不是 100 + 4π）', async () => {
     const out = await run(`
-      let b = cad.box(10 * MM, 10 * MM, 10 * MM)
+      let b = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
       let c = cad.cylinder(2 * MM, 20 * MM, { at: [5 * MM, 5 * MM, -5 * MM] })
       let h = cad.cut(b, c)
       let f = cad.sectionByPlane(h, { point: [0, 0, 5 * MM], normal: [0, 0, 1], as: 'faces' })
@@ -60,7 +60,7 @@ describe("sectionByPlane({ as: 'faces' })：截面面积", () => {
 
   it('同一平面两个互不相连的区域 → 两片面积求和（底板 + 双柱 = 200）', async () => {
     const out = await run(`
-      let base = cad.box(30 * MM, 10 * MM, 2 * MM)
+      let base = cad.box(30 * MM, 10 * MM, 2 * MM, { align: 'min' })
       let p1 = cad.box(10 * MM, 10 * MM, 8 * MM, { at: [0, 0, 2 * MM] })
       let p2 = cad.box(10 * MM, 10 * MM, 8 * MM, { at: [20 * MM, 0, 2 * MM] })
       let part = cad.union(base, p1, p2)
@@ -72,7 +72,7 @@ describe("sectionByPlane({ as: 'faces' })：截面面积", () => {
 
   it('斜切：法向 [1,0,1] 过 (0,0,5) 切 10³ → 100/√2（平面 x+z=5 在体内是一条 10 × 5√2 的带）', async () => {
     const out = await run(`
-      let b = cad.box(10 * MM, 10 * MM, 10 * MM)
+      let b = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
       let f = cad.sectionByPlane(b, { point: [0, 0, 5 * MM], normal: [1, 0, 1], as: 'faces' })
       let a = await cad.area(f)
     `)
@@ -92,7 +92,7 @@ describe("sectionByPlane({ as: 'faces' })：截面面积", () => {
 describe('sectionByPlane：曲线档零行为变化与参数守卫', () => {
   it("缺省仍给 1D 曲线（kind:'curve'）", async () => {
     const out = await run(`
-      let b = cad.box(10 * MM, 10 * MM, 10 * MM)
+      let b = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
       let f = cad.sectionByPlane(b, { point: [0, 0, 5 * MM], normal: [0, 0, 1] })
     `)
     expect(out.kind).toMatch(/^(wire|edge|curve)$/)
@@ -100,7 +100,7 @@ describe('sectionByPlane：曲线档零行为变化与参数守卫', () => {
 
   it("`as` 只接受 'curves' / 'faces'", async () => {
     const out = await run(`
-      let b = cad.box(10 * MM, 10 * MM, 10 * MM)
+      let b = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
       let f = cad.sectionByPlane(b, { point: [0, 0, 5 * MM], normal: [0, 0, 1], as: 'face' })
     `)
     expect(out.failedCode).toBe('E_ARGS_FORM')

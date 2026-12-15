@@ -111,7 +111,7 @@ describe('cad.sketchOnSurface on a curved face — pinned boundary (G2/fixWireOn
   })
 
   it('control: planar top-face sketchOnFace still extrudes (harness + planar valid)', async () => {
-    const base = await exec('const p0 = cad.box(20, 20, 10)\n')
+    const base = await exec('const p0 = cad.box(20, 20, 10, { align: "min" })\n')
     if (base.failedAt) throw new Error(base.failedAt.message)
     const box = handleOf(base, 'p0')
     const faces = getBrepApi().getSubShapes(box, 'face' as never) as never[]
@@ -124,7 +124,7 @@ describe('cad.sketchOnSurface on a curved face — pinned boundary (G2/fixWireOn
       }
     }
     const result = await exec(
-      `const p0 = cad.box(20, 20, 10)\n` +
+      `const p0 = cad.box(20, 20, 10, { align: 'min' })\n` +
         `const sk = cad.sketchOnFace({ contours: ${JSON.stringify([sq(5, 5, 5)])}, on: p0, face: ${top}, scaleMode: 'original' })\n` +
         `const part1 = cad.extrude(sk, [0, 0, 3])`,
     )

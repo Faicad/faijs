@@ -36,9 +36,9 @@ const TMP_DIR = join(tmpdir(), 'faijs-cli-export-out')
 
 /** 三个互不消费的实体终端，包围盒各不相同（20³ / 12²×10 / 8²×10）。 */
 const THREE_TERMINALS = [
-  'let base = cad.box({ width: 20, depth: 20, height: 10 })',
-  'let ring = cad.box({ width: 12, depth: 12, height: 10 })',
-  'let part = cad.box({ width: 8, depth: 8, height: 10 })',
+  'let base = cad.box({ align: "min", width: 20, depth: 20, height: 10 })',
+  'let ring = cad.box({ align: "min", width: 12, depth: 12, height: 10 })',
+  'let part = cad.box({ align: "min", width: 8, depth: 8, height: 10 })',
 ].join('\n')
 
 /** 读二进制 STL 的顶点包围盒（用来判「a.stl 里到底装的是哪一件」）。 */
@@ -138,7 +138,7 @@ describe('cliRun 多终端导出（P6）', () => {
 
   it('P6-5 单终端 + --out a.stl：路径不变（回归）', async () => {
     const file = join(TMP_DIR, 'p6-5.fai.js')
-    writeFileSync(file, 'let only = cad.box({ width: 10, depth: 10, height: 10 })')
+    writeFileSync(file, 'let only = cad.box({ align: "min", width: 10, depth: 10, height: 10 })')
     const out = join(TMP_DIR, 'p6-5.stl')
 
     const result = await cliRun(file, out, { mode: 'brep', libs: CAD_LIBS })

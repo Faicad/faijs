@@ -81,11 +81,11 @@ describe('createZipProjectLoader: readSource / refresh', () => {
     const loader = await createZipProjectLoader(
       zipBytes({
         'src/config.fai.js': '// 中文注释\nconst OUTX = 100',
-        'src/parts/a.fai.js': 'let a = cad.box(1, 1, 1)',
+        'src/parts/a.fai.js': 'let a = cad.box(1, 1, 1, { align: "min" })',
       }),
     )
     expect(await loader.readSource('src/config.fai.js')).toBe('// 中文注释\nconst OUTX = 100')
-    expect(await loader.readSource('src/parts/a.fai.js')).toBe('let a = cad.box(1, 1, 1)')
+    expect(await loader.readSource('src/parts/a.fai.js')).toBe('let a = cad.box(1, 1, 1, { align: "min" })')
     // B2：越界文案与 folder 通道逐字相同（escapeError 是两通道公共出厂）
     await expect(loader.readSource('nope.fai.js')).rejects.toThrow(
       `module "nope.fai.js" escapes the project (not in enumeration)`,

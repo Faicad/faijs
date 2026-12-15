@@ -63,7 +63,7 @@ const PROGRAMS: Array<{ op: string; code: string; imports?: () => Record<string,
   {
     op: 'circularPattern',
     // 非居中 box：绕 z 转 90° 的四份落在四个象限，不重合（居中方盒绕原点阵列会退化成一坨）
-    code: ['const s0 = cad.box(20, 20, 20)', 'const s1 = cad.circularPattern(s0, [0, 0, 1], 4, 90)'].join('\n'),
+    code: ['const s0 = cad.box(20, 20, 20, { align: "min" })', 'const s1 = cad.circularPattern(s0, [0, 0, 1], 4, 90)'].join('\n'),
   },
   {
     op: 'gridPattern',
@@ -79,7 +79,7 @@ const PROGRAMS: Array<{ op: string; code: string; imports?: () => Record<string,
   {
     op: 'mirrorJoin',
     // 偏置 box：镜像面 x=0 右侧，镜像后两份不重合（居中 box 会让两副本质心重合）
-    code: ['const s0 = cad.box(10, 20, 20)', 'const s1 = cad.mirrorJoin(s0, { normal: [1, 0, 0] })'].join('\n'),
+    code: ['const s0 = cad.box(10, 20, 20, { align: "min" })', 'const s1 = cad.mirrorJoin(s0, { normal: [1, 0, 0] })'].join('\n'),
   },
   {
     op: 'mirror',
@@ -132,7 +132,7 @@ describe('multi-replica patterns build replica[*] role tables', () => {
     {
       op: 'circularPattern',
       // 非居中 box：绕 z 转 90° 的四份落在四个象限，不重合（居中方盒绕原点阵列会退化成一坨）
-    code: ['const s0 = cad.box(20, 20, 20)', 'const s1 = cad.circularPattern(s0, [0, 0, 1], 4, 90)'].join('\n'),
+    code: ['const s0 = cad.box(20, 20, 20, { align: "min" })', 'const s1 = cad.circularPattern(s0, [0, 0, 1], 4, 90)'].join('\n'),
       expectedLabels: ['replica[0]', 'replica[1]', 'replica[2]', 'replica[3]'],
     },
     {
@@ -150,7 +150,7 @@ describe('multi-replica patterns build replica[*] role tables', () => {
     },
     {
       op: 'mirrorJoin',
-      code: ['const s0 = cad.box(10, 20, 20)', 'const s1 = cad.mirrorJoin(s0, { normal: [1, 0, 0] })'].join('\n'),
+      code: ['const s0 = cad.box(10, 20, 20, { align: "min" })', 'const s1 = cad.mirrorJoin(s0, { normal: [1, 0, 0] })'].join('\n'),
       expectedLabels: ['replica[0]', 'replica[1]'],
     },
   ]

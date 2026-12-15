@@ -198,7 +198,7 @@ describe('DirectExecutor: 本机函数 ABI（§3.4/§3.6 位置 + 按名）', ()
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const code = [
       'async function makeArray(n) {',
-      '  let parts = [cad.box(10, 10, 10), cad.box(10, 10, 10)].slice(0, n)',
+      '  let parts = [cad.box(10, 10, 10, { align: "min" }), cad.box(10, 10, 10, { align: "min" })].slice(0, n)',
       '  return cad.union(parts[0], parts[1])',
       '}',
       'let n = 4',

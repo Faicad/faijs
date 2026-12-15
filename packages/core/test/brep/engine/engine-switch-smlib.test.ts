@@ -24,7 +24,7 @@ import { measureVolumeProps } from '../../../src/api/generated/measurement'
 import type { Shape } from '../../../src/shape/types'
 
 /** 同一段 faijs 脚本：构造（box×2）→ 布尔（union）→ 显式保留 part0。 */
-const SCRIPT = `let part0 = cad.box(10, 20, 30)
+const SCRIPT = `let part0 = cad.box(10, 20, 30, { align: 'min' })
 let part1 = cad.box(5, 5, 5, { at: [10, 10, 10] })
 let part2 = cad.union(part0, part1)
 part0.keep()
