@@ -139,6 +139,7 @@ export default {
   "circularPattern": {},
   "gridPattern": {},
   "rectangularPattern": {},
+  "pattern": {},
   "mirrorJoin": {},
   "mirror": {},
   "clone": {},

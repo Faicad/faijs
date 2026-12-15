@@ -104,6 +104,9 @@ import { sweepRaw } from './sweep-advanced'
 import { loft } from './loft'
 import { loftAdvanced } from './loft-advanced'
 import { linearPattern } from './pattern'
+// 统一规则入口（方案 2026-12-15-script-facility-extension §4.6）：与草图 `pattern` /
+// `fai.repeated` 同一套规则对象，内部只翻译参数后交给既有 pattern op。
+import { pattern as patternRule } from './pattern-object'
 import { circularPattern, gridPattern, rectangularPattern, mirrorJoin, mirror, clone } from './replicate'
 import { chamfer } from './chamfer'
 import { fillet } from './fillet'
@@ -285,6 +288,9 @@ export function createApiNamespace(): LibNamespace {
     circularPattern,
     gridPattern,
     rectangularPattern,
+    // 统一规则入口（普通 async 函数）：规则对象与草图 pattern 同名同义，内部委托上面
+    // 三个 op（融合/keep/roleTable 都不复制）。
+    pattern: patternRule,
     mirrorJoin,
     mirror,
     clone,

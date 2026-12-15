@@ -289,6 +289,12 @@ fai.data('disc_blade0')   // → 解析后的数组（JSON 资产），形状 [{
 
 效果：profile 级阵列在 check 期**不比草图级差**，而且绕开了「count 引用变量才数不出」之外的黑箱。
 
+**本期未做**（2026-12-15 实现时裁定延后）：`lang/plan-instances.ts` 的 `call-ref` 求值分支没有接
+`fai.repeated`。原因：该文件的白名单是「草图语句」，profile 语句的条目归并逻辑与草图不同（草图条目按
+`shapes[].kind` 计数，profile 的孔是 `contours` 里的一个数组元素），要接就得同时改条目形状与名册口径；
+而它只是 check 期的**诊断增强**，不影响任何执行结果。现状：`fai.repeated` 的位置在 check 期不打印实例数，
+run 完看名册仍是权威口径。单独立项时连同名册形状一起改。
+
 ### 4.6 实体级：新增 `cad.pattern(solid, rule)` 统一入口（P1）
 
 既有 `linearPattern / circularPattern / gridPattern / rectangularPattern` 全部保留（已交付件零改动）。
@@ -298,15 +304,24 @@ fai.data('disc_blade0')   // → 解析后的数组（JSON 资产），形状 [{
 cad.pattern(blade, { mode:'polar', axis:[0,0,1], center:[0,0,0], count:10 })      // = circularPattern
 cad.pattern(disc,  { mode:'grid', x:{ dir:[1,0,0], count:2, spacing:14.298*MM },
                             y:{ dir:[0,1,0], count:2, spacing:14.298*MM } })      // = gridPattern
-cad.pattern(pin,   { sites:[[0,0],[20,0],[0,20]], plane:'XY' })                     // 草图点表驱动 3D（SW Sketch Driven）
 ```
 
-- 实现 = `fai.locations` 的三维形态 + 既有 `kernel.translate / circularPattern / fuseAll` 与
-  `buildReplicaRoleTable`（`replica[k]` 角色表照旧）。
+落地形态（2026-12-15 实现，`api/pattern-object.ts`）：
+
+- **是一个 `defineOp`，不是普通函数**：它产出几何、要被 `check` 的符号表认识、要被 op 手册收录，三条都要求
+  它走 op 注册通道；实现体只做「模式归一 + 参数翻译」，然后交给既有 `linearPattern / circularPattern /
+  gridPattern`（`define-op` 的嵌套调用守卫会跳过内层语句锚点，角色表仍由被委托 op 产出，`replica[k]` 照旧）。
+- 归一：`mode` / `kind` / `type` 三个别名都收，**同时出现且不一致**报 `E_PATTERN_MODE`（alias conflict），
+  不猜意图；未知模式同样显式报错，不静默当 `linear`。
+- 单轴退化：`grid` 的某一向 `count === 1` 时退化成 `linear`，避免 `gridPattern` 把标签写成 `replica[ix_iy]`
+  （几何等价，标签变差）。
+- 份数/间距/轴的合法性**不在这里重复校验**，由被委托 op 自己的断言负责，错误码与直接调用完全一致。
 - 新 API 一律选项对象，不再增加位置参数（仓库已为位置参数错槽做过 F4 守卫，七参数的 `gridPattern`
   是同类风险）；`rectangularPattern` 与 `gridPattern` 是同一件事的两个签名，API 手册标注
   `rectangularPattern` 为兼容别名、推荐 `cad.pattern`。
-- `sites` 形态把 §2.3 第 2 条（2D 点表驱动 3D）打通。
+- **`sites` 放弃在本期打通**（初稿把「2D 点表驱动 3D」列在本节）：它需要逐点平移 + `fuse` 的独立 BREP
+  路径，与「只翻译参数」的定位不同；本期给显式 `E_PATTERN_UNSUPPORTED`（提示改用 `fai.repeated` 做 2D），
+  不静默降级。§2.3 第 2 条的关系仍然成立，只是**实现侧**留作独立功能点。
 
 ## §5 语法层设计
 
@@ -351,8 +366,10 @@ pushboton 件 → `fai.data` 承载截面表（其多边形离散性天然适配
    （`E_PATTERN_TOO_LARGE`），避免 UI 场景误用炸内存；`fai.locations` 实例数上限 1e4。
 3. 规则词汇表收口的回归风险：`sketch/shapes.ts#planInstances` 改为调用 `fai.locations` 的实现后，
    既有 `shapes.test.ts` / `pattern-dims.test.ts` 必须零改动全绿；`gridPattern` 的标签顺序不动。
-4. 精确 helper 的端到端验证：`fai.circle` 拉伸后的孔必须是**一个圆柱面**（面数断言），STEP 导出含
-   `CYLINDRICAL_SURFACE`；这条测试是防止 `circleRing` 类回潮的钉子。
+4. 精确 helper 的端到端验证：`fai.circle` 拉伸后的孔必须是**圆柱面**（面类型断言），STEP 导出含
+   `CYLINDRICAL_SURFACE`；这条测试是防止 `circleRing` 类回潮的钉子。实测口径（2026-12-15）：孔的环由
+   两段半圆边组成（`blueprintToWire` 把整圆拆两段 `makeArcEdge`），因此**每个孔是 2 个圆柱面**（母线处
+   切开），断言写 `70 * 2` 而不是 `70`；若谁改回 48 段多边形，圆柱面数会归零（变 48 个平面），断言立刻红。
 5. 兼容性：所有新增均为可选参数/新增函数/新增 op，旧脚本（含已交付的 9 个件）零改动回放通过。
 
 ## §8 验收
@@ -368,16 +385,31 @@ pushboton 件 → `fai.data` 承载截面表（其多边形离散性天然适配
 
 ## §9 分期与裁决点
 
-| 批次 | 内容 | 风险 | 依赖 |
-|:--|:--|:--|:--|
-| P0 | §4.1 `fai.locations`（含 `planInstances` 收口）+ §4.2 `fai.repeated` + §4.3 精确 helper + §4.5 check 计数 | 低 | 无 |
-| P1 | §4.4 `fai.data`（含资产哈希）+ §4.6 `cad.pattern` | 低 | P0 |
-| P2 | §5.1 箭头作值 | 低 | P0 并行 |
-| ~~P3~~ | ~~§5.2 受控循环~~ **建议取消** | — | — |
-| P4 | §6 迁移与生成器退役 | 中 | P0–P2 |
+| 批次 | 内容 | 风险 | 依赖 | 状态（2026-12-15） |
+|:--|:--|:--|:--|:--|
+| P0 | §4.1 `fai.locations`（含 `planInstances` 收口）+ §4.2 `fai.repeated` + §4.3 精确 helper + §4.5 check 计数 | 低 | 无 | 已交付；§4.5 延后（见该节） |
+| P1 | §4.4 `fai.data`（含资产哈希）+ §4.6 `cad.pattern` | 低 | P0 | 已交付；`sites` 延后（见 §4.6） |
+| P2 | §5.1 箭头作值 | 低 | P0 并行 | 已交付（vm / interp 双后端） |
+| ~~P3~~ | ~~§5.2 受控循环~~ **已取消** | — | — | 按裁决不做 |
+| P4 | §6 迁移与生成器退役 | 中 | P0–P2 | 未开始（依赖已齐） |
 
-裁决点：
+落地清单（对应源码，便于核对）：
 
-1. P0 的 `fai.locations` 是否按本方案作为三层共用原语落地（初稿列为「待裁决」，评审意见为升为必做）；
-2. P3 是否取消（评审意见：取消；若 Owner 认为仍有循环场景，按初稿三层护栏另立项）；
-3. `rectangularPattern` 降为兼容别名、推荐 `cad.pattern` 的手册口径。
+- `lang/locations.ts`：三层唯一规则求值器（`planRuleInstances` / `planRulePositions` / `instancePoints`），
+  14 种 `RuleIssueKind`；`sketch/shapes.ts#planInstances` 改调它后 `test/sketch` 594 项零改动全绿。
+- `geometry2d/profile-construct.ts`：`fai.pt/polar/arcSeg/circle/slotRing/polygonRing/locations/repeated`，
+  `circle` 是真圆弧（不是多边形环），六种段精确仿射，`sites` 表挂在返回数组的**不可枚举**属性上。
+- `api/fai.ts` + `runtime-state.ts`：命名空间注入、`fai.data` 的 SHA-256 登记（`ExecutionResult.assetDigests`）。
+- `api/pattern-object.ts`：`cad.pattern(solid, rule)`（defineOp，委托既有 pattern op）。
+- `lang/metadata-extractor.ts` + `cad-runtime/{direct-executor,interp/closure,interp/eval-expr}.ts`：箭头作值
+  （vm 与 interp 双后端，含同名遮蔽用例）。
+
+测试：`test/lang/locations`(20)、`test/geometry2d/profile-construct`(15)、`test/cad-runtime/fai-namespace`(6)、
+`test/cad-runtime/arrow-args`(4)、`test/cad-runtime/pattern-object`(10)、`test/runtime-state-asset-digests`(4)；
+另 `test/lang test/geometry2d test/sketch test/api` 合计 268 文件 / 3074 项全绿。
+
+裁决点（均已裁决）：
+
+1. `fai.locations` 作为三层共用原语落地 —— **是**；
+2. P3 受控循环 —— **取消**；
+3. `rectangularPattern` 降为兼容别名、推荐 `cad.pattern` —— **是**（手册随生成器口径）。
