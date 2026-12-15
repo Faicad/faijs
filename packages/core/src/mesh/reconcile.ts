@@ -7,7 +7,7 @@
  * weld（顶点焊接）只是其中一步，故文件名为 reconcile 而非 weld。
  *
  * 纯数据、无 wasm 依赖、可单测。四步按顺序执行，每步可独立断言：
- *   1. 顶点焊接（复用 csg-core 的 weldPositionsWorker，1e-6 mm 量化，推原始坐标无精度损失）
+ *   1. 顶点焊接（`shape/weld.ts` 的 weldByPosition，1e-6 mm 量化，推原始坐标无精度损失）
  *   2. 退化剔除（零面积三角形）
  *   3. 朝向统一（连通分量内面法向传播，翻转不一致者）
  *   4. 2-manifold 断言（每条边恰好被 2 个三角形共享；不满足即显式报错，不静默、不 try-catch 回退）
@@ -16,7 +16,9 @@
  * mesh 路径）在 dispatchPath 静态判定为 'mesh' 之后、进入 manifold 之前调用。
  */
 
-import { weldPositionsWorker } from '../boolean/csg-core'
+import { unifyOrientation, weldByPosition } from '../shape/weld'
+
+export { unifyOrientation }
 
 /**
  * Result of one reconciliation step: the reduced vertex buffer and the index
@@ -42,8 +44,7 @@ export function weldVertices(
   positions: Float32Array,
   indices: Uint32Array,
 ): ReconcileResult {
-  const welded = weldPositionsWorker(positions, indices, indices.length)
-  return { positions: welded.positions, indices: welded.indices }
+  return weldByPosition(positions, indices, indices.length)
 }
 
 // ── 步骤 2：退化剔除 ──
@@ -134,108 +135,7 @@ export function removeDegenerate(
 
 // ── 步骤 3：朝向统一 ──
 
-interface EdgeRef {
-  /** 三角形序号（indices / 3） */
-  tri: number
-  /** 该三角形沿排序后边的遍历方向：+1 = a→b，-1 = b→a */
-  dir: 1 | -1
-}
 
-/**
- * Propagate face winding across each connected component: adjacent triangles
- * sharing an edge must traverse it in opposite directions (manifold winding
- * consistency). Triangles that violate this are flipped (v1/v2 swapped).
- *
- * BFS propagates a flip state f ∈ {+1, -1} per connected component:
- *   f(neighbor) = -f(cur) * baseDir(cur, e) * baseDir(neighbor, e)
- * A conflict (one triangle demanded to flip by two different paths) means the
- * mesh is not orientable — the first assignment is kept and step 4's
- * 2-manifold assertion reports the error explicitly.
- * @param positions - flat XYZ vertex buffer.
- * @param indices - triangle index buffer.
- * @returns the orientation-unified mesh as a new ReconcileResult.
- */
-export function unifyOrientation(
-  positions: Float32Array,
-  indices: Uint32Array,
-): ReconcileResult {
-  const triCount = indices.length / 3
-  if (triCount === 0) return { positions, indices }
-
-  // 无向边 → 共享它的 (tri, dir) 列表
-  const edgeMap = new Map<number, Map<number, EdgeRef[]>>()
-  for (let t = 0; t < triCount; t++) {
-    const i0 = indices[t * 3]
-    const i1 = indices[t * 3 + 1]
-    const i2 = indices[t * 3 + 2]
-    addEdgeRef(i0, i1, t)
-    addEdgeRef(i1, i2, t)
-    addEdgeRef(i2, i0, t)
-  }
-
-  function addEdgeRef(a: number, b: number, tri: number): void {
-    const lo = a < b ? a : b
-    const hi = a < b ? b : a
-    let inner = edgeMap.get(lo)
-    if (!inner) {
-      inner = new Map()
-      edgeMap.set(lo, inner)
-    }
-    let refs = inner.get(hi)
-    if (!refs) {
-      refs = []
-      inner.set(hi, refs)
-    }
-    refs.push({ tri, dir: a < b ? 1 : -1 })
-  }
-
-  // 0 = 未访问，1 = 原朝向，2 = 需翻转
-  const flip = new Uint8Array(triCount)
-  const queue: number[] = []
-
-  for (let seed = 0; seed < triCount; seed++) {
-    if (flip[seed] !== 0) continue
-    flip[seed] = 1
-    queue.length = 0
-    queue.push(seed)
-
-    while (queue.length > 0) {
-      const cur = queue.pop()!
-      const curFlip = flip[cur] === 2 ? -1 : 1
-
-      for (let k = 0; k < 3; k++) {
-        const a = indices[cur * 3 + k]
-        const b = indices[cur * 3 + (k + 1) % 3]
-        const lo = a < b ? a : b
-        const hi = a < b ? b : a
-        const refs = edgeMap.get(lo)?.get(hi)
-        if (!refs) continue
-
-        const baseDirCur: 1 | -1 = a < b ? 1 : -1
-        for (const ref of refs) {
-          if (ref.tri === cur) continue
-          if (flip[ref.tri] !== 0) continue
-          // f(n) = -f(c) × dir(c) × dir(n)
-          const needFlip = curFlip * baseDirCur * ref.dir === 1 ? 2 : 1
-          flip[ref.tri] = needFlip
-          queue.push(ref.tri)
-        }
-      }
-    }
-  }
-
-  // 应用翻转：交换每个三角形 v1/v2
-  const out = new Uint32Array(indices)
-  for (let t = 0; t < triCount; t++) {
-    if (flip[t] === 2) {
-      const tmp = out[t * 3 + 1]
-      out[t * 3 + 1] = out[t * 3 + 2]
-      out[t * 3 + 2] = tmp
-    }
-  }
-
-  return { positions, indices: out }
-}
 
 // ── 步骤 4：2-manifold 断言 ──
 

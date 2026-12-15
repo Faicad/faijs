@@ -15,7 +15,7 @@
 import type { Shape } from '../../shape/types'
 import type { CompoundShape } from '../../shape'
 import type { ImportModel, ImportAssemblyNode } from '../../mesh/import-model'
-import { detectStepUnit } from '../../mesh/io'
+import { detectStepUnit } from '../../brep/step/step-unit'
 import { } from '../../brep/brep-chain'
 import {
   loadBrepAssembly, loadBrepAssemblyNative, solidToShape, type LoadBrepAssemblyPart,

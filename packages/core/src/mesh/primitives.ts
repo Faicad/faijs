@@ -292,7 +292,7 @@ export async function screw(params: {
   head: 'hex' | 'chc' | 'none'
   nRad?: number
 }): Promise<Shape> {
-  const { makeScrew } = await import('../primitives/screw/screw')
+  const { makeScrew } = await import('./primitives/screw')
   const geo = makeScrew({
     system: params.system,
     specIdx: params.specIdx,

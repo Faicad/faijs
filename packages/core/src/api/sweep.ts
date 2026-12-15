@@ -91,7 +91,7 @@ import { getActiveBrepEngineId } from '../brep/engine/registry'
 import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import { brepOf, fromBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
-import { unifyOrientation, weldVertices } from '../mesh/reconcile'
+import { unifyOrientation, weldByPosition } from '../shape/weld'
 import { OpError, unwrapResult } from './internal/result-unwrap'
 import {
   areaOfProfileFace,
@@ -187,7 +187,7 @@ const ENGINE_GAP: Record<string, string> = {
 function withConsistentWinding(s: Shape): Shape {
   // 只做「焊接 + 绕序统一」，**不做退化剔除**：这两步都不改变三角形数量与顺序，
   // 因此 `materialGroups` 的 (start,count) 仍然有效。
-  const welded = weldVertices(s.positions, s.indices)
+  const welded = weldByPosition(s.positions, s.indices)
   const unified = unifyOrientation(welded.positions, welded.indices)
   // **就地替换载荷，不要 `{...s}`**：BREP 句柄挂在 runtime slots 上、以 shape 对象
   // 引用为键（`shape.ts:480 brepOf`），换新对象会让 brepOf 返回 undefined。

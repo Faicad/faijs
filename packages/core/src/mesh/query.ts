@@ -5,8 +5,10 @@
  * 这些函数不产生几何，供 GeomRef 求值与面板显示使用。
  */
 
-import { Vec3 as Vec3C } from '../math3d'
-import type { Shape, Vec3, BoundingBox, FaceDescriptor } from '../shape/types'
+import type { Shape, Vec3, BoundingBox } from '../shape/types'
+
+// faceAt 的唯一实现在 shape/tri-query（只读 Shape 自带三角载荷，不依赖 mesh 引擎）。
+export { faceAt } from '../shape/tri-query'
 
 /**
  * Compute the axis-aligned bounding box of a shape.
@@ -67,66 +69,4 @@ export function volume(shape: Shape): number {
     vol += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6
   }
   return Math.abs(vol)
-}
-
-/**
- * Find the face nearest to an anchor (a pick point plus an optional reference
- * normal). Used for GeomRef faceNormal evaluation: faces whose
- * normal is closer to the target normal are weighted more favorably.
- *
- * @param shape - the shape to search.
- * @param anchor - the target point with an optional reference normal.
- * @returns the closest face descriptor, or null when the mesh has no faces.
- */
-export function faceAt(shape: Shape, anchor: { point: Vec3; normal?: Vec3 }): FaceDescriptor | null {
-  const targetPoint = new Vec3C(anchor.point[0], anchor.point[1], anchor.point[2])
-  const targetNormal = anchor.normal ? new Vec3C(anchor.normal[0], anchor.normal[1], anchor.normal[2]) : null
-
-  let bestDist = Infinity
-  let bestFace: FaceDescriptor | null = null
-
-  const indices = shape.indices
-  const positions = shape.positions
-
-  for (let i = 0; i < indices.length; i += 3) {
-    const a = indices[i] * 3
-    const b = indices[i + 1] * 3
-    const c = indices[i + 2] * 3
-
-    const va = new Vec3C(positions[a], positions[a + 1], positions[a + 2])
-    const vb = new Vec3C(positions[b], positions[b + 1], positions[b + 2])
-    const vc = new Vec3C(positions[c], positions[c + 1], positions[c + 2])
-
-    // 面中心
-    const center = new Vec3C().addVectors(va, vb).add(vc).divideScalar(3)
-    const dist = center.distanceTo(targetPoint)
-
-    // 面法向
-    const normal = new Vec3C()
-      .subVectors(vb, va)
-      .cross(new Vec3C().subVectors(vc, va))
-      .normalize()
-
-    // 如果有目标法向，加权距离（法向不匹配的面惩罚更大）
-    let weightedDist = dist
-    if (targetNormal) {
-      const dot = Math.abs(normal.dot(targetNormal))
-      weightedDist = dist / (dot + 0.01) // 法向越匹配，权重越小
-    }
-
-    if (weightedDist < bestDist) {
-      bestDist = weightedDist
-      const area = new Vec3C()
-        .subVectors(vb, va)
-        .cross(new Vec3C().subVectors(vc, va))
-        .length() / 2
-      bestFace = {
-        center: [center.x, center.y, center.z],
-        normal: [normal.x, normal.y, normal.z],
-        area,
-      }
-    }
-  }
-
-  return bestFace
 }

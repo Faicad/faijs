@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { makeScrew } from '../../../src/primitives/screw/screw'
+import { makeScrew } from '../../../src/mesh/primitives/screw'
 import type { ScrewParams } from '../../../src/primitives/screw/screw-db'
 import { boundingBox } from '../../../src/mesh/query'
 import type { Shape } from '../../../src/shape/types'

@@ -33,6 +33,8 @@ import { boundingBox } from './query'
 import { parseThreemf, type ThreemfObject, type ThreemfNode } from './threemf-loader'
 import { parseBambu3mfFromEntries } from './threemf-bambu'
 import { unitScale, type UnitName } from '../units'
+// STEP 单位声明解析属于 BREP 侧，唯实现在 brep/step/step-unit（io 仅转出以保持既有入口）。
+export { detectStepUnit, STEP_UNIT_SCAN_PREFIX } from '../brep/step/step-unit'
 import { guessStlUnit } from './stl-unit'
 import type { Shape } from '../shape/types'
 import type { CompoundShape } from '../shape'
@@ -85,76 +87,6 @@ export interface ImportFileResult {
   assembly?: Shape | CompoundShape
 }
 
-/** SI prefixes that may precede .METRE. in a STEP SI_UNIT, → faijs UnitName. */
-const SI_PREFIX_TO_UNIT: Record<string, UnitName> = {
-  '.MILLI.': 'mm',
-  '.CENTI.': 'cm',
-  '$': 'm',
-}
-
-/** CONVERSION_BASED_UNIT names (uppercased) found in real-world STEP files. */
-const CONVERSION_NAME_TO_UNIT: Record<string, UnitName> = {
-  'METRE': 'm',
-  'METER': 'm',
-  'MILLIMETRE': 'mm',
-  'MILLIMETER': 'mm',
-  'CENTIMETRE': 'cm',
-  'CENTIMETER': 'cm',
-  'MICROMETRE': 'micron',
-  'MICROMETER': 'micron',
-  'INCH': 'inch',
-  'FOOT': 'foot',
-}
-
-/**
- * Bounded scan window for `detectStepUnit`. Unit entities sit at the front of
- * the DATA section (right after the product/context blocks); 256 KiB covers
- * every real-world header+context preamble observed so far. Recomputable
- * constant — raise if a fixture ever misses.
- */
-export const STEP_UNIT_SCAN_PREFIX = 256 * 1024
-
-/**
- * Parse the declared length unit from STEP text (unit-system §10.4).
- *
- * Unit entities live in the DATA section (not HEADER — ISO 10303-21 reserves
- * HEADER for FILE_DESCRIPTION/FILE_NAME/FILE_SCHEMA), near its start. We scan
- * a bounded prefix; the justification is "unit entities sit at the front of
- * the DATA section", not "top of file".
- *
- * Recognized forms, both attached to a LENGTH_UNIT():
- * - `SI_UNIT(<prefix>, .METRE.)` — prefix `.MILLI.`/`.CENTI.`/`.MICRO.` or `$`.
- * - `CONVERSION_BASED_UNIT('<NAME>', #n)` — inch/foot/etc.
- *
- * Metadata only — NEVER used to scale geometry (OCCT already normalizes on
- * read; re-scaling = double conversion).
- *
- * @param stepText - the full STEP file text to scan (only a bounded prefix is read).
- * @returns the faijs UnitName, or null when no length-unit declaration is found
- *   (STEP permits omitting it; caller falls back to the base unit).
- */
-export function detectStepUnit(stepText: string): UnitName | null {
-  const head = stepText.slice(0, STEP_UNIT_SCAN_PREFIX)
-
-  // 1) CONVERSION_BASED_UNIT('<NAME>', #n) — non-SI units (inch/foot/…).
-  const conv = head.match(/CONVERSION_BASED_UNIT\s*\(\s*'([^']+)'/i)
-  if (conv) {
-    const mapped = CONVERSION_NAME_TO_UNIT[conv[1].toUpperCase()]
-    if (mapped) return mapped
-  }
-
-  // 2) SI_UNIT(<prefix>, .METRE.) — the .METRE. guard excludes angle entities
-  //    (they carry .RADIAN./.STERADIAN., never .METRE.).
-  const si = head.match(/SI_UNIT\s*\(\s*([^)]*?)\s*,\s*\.METRE\.\s*\)/i)
-  if (si) {
-    const prefix = si[1].trim().toUpperCase()
-    if (prefix === '.MICRO.') return 'micron'
-    const mapped = SI_PREFIX_TO_UNIT[prefix]
-    if (mapped) return mapped
-  }
-
-  return null
-}
 
 /**
  * Load geometry from raw file bytes (headless variant).

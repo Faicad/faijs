@@ -1,6 +1,6 @@
 import { Vec3, Mat4, Quat, Box3 } from '../../../math3d'
 import type { Shape } from '../../../shape/types'
-import { makeScrew } from '../../../primitives/screw/screw'
+import { makeScrew } from '../../../mesh/primitives/screw'
 import { getScrewSpec } from '../../../primitives/screw/screw-db'
 import {
   computeBoolean,

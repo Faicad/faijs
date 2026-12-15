@@ -6,8 +6,8 @@
  */
 
 import type { Shape, Vec3 } from '../../shape/types'
-import { separationOffset } from '../mesh/fai_split'
-import { bboxCenter, boundingBox } from '../../mesh/query'
+import { separationOffset } from '../split-math'
+import { shapeBoundingBoxCenter, shapeBoundingBoxSize } from '../../brep/shape-bbox'
 import {
   splitBrep,
   solidToShape,
@@ -20,7 +20,7 @@ import {
   type GrooveParams,
   type DowelOrTenonParams,
 } from '../../api/brep-operations/joinery-brep'
-import { computeBasisFromNormal } from '../mesh/fai_split'
+import { computeBasisFromNormal } from '../split-math'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { fromBrep, brepOf } from '../../shape'
 import { defineOp } from '../../sdk'
@@ -40,10 +40,8 @@ function splitBrepPath(input: Shape, params: Record<string, unknown>): { front: 
   const inPlaneAngle = typeof params.inPlaneAngle === 'number' ? params.inPlaneAngle : 0
   // 坐标契约（方向 A）：bbCenter/bboxSize 是模型局部空间值——宿主生成脚本时已把
   // 交互世界坐标转换好，本 op 不做 world→local（无 partTransform 依赖）。
-  const bbCenter = (params.bbCenter as Vec3) ?? bboxCenter(input)
-  const bboxSize = (params.bboxSize as Vec3) ?? boundingBox(input).max.map(
-    (v, i) => v - boundingBox(input).min[i],
-  ) as Vec3
+  const bbCenter = (params.bbCenter as Vec3) ?? shapeBoundingBoxCenter(input)
+  const bboxSize = (params.bboxSize as Vec3) ?? shapeBoundingBoxSize(input)
   const planeCenter: Vec3 = [
     bbCenter[0] + offset * normal[0],
     bbCenter[1] + offset * normal[1],

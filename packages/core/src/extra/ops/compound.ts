@@ -78,9 +78,8 @@ export type { AssemblySolveResult } from '../../api/assembly/solve'
 // brepjs utils/quaternion.ts，输出经 api/assembly/pose.ts fromBrepjsQuat 重排。
 // （utils/quaternion.ts 已内化为第一方代码，函数名保留历史来源标识。）
 
-// 应用变换（mesh 顶点烘焙）下沉到引擎侧 src/mesh/rigid-transform.ts（E-b：
-// 引擎不得 import api/compound；公共 API 经本 re-export 保持）。
-export { applyTransform } from '../../mesh/rigid-transform'
+// 应用变换（mesh 顶点烘焙）属于 mesh 面，不在 cad 面 re-export：它只改 `positions`
+// 而不动 BREP 句柄，挂在 cad 面上会让「句柄 vs 三角载荷」失配。
 
 // ── AssemblyBehavior ──
 

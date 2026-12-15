@@ -19,6 +19,13 @@ import {
   buildStraightTenonGeometry,
 } from './joinery-shapes'
 
+import { weldByPosition } from '../shape/weld'
+
+// 顶点焊接的唯一实现在 `shape/weld`（纯数据、无 wasm），这里保留历史名字做转发，
+// 避免 mesh 侧调用点与测试各自改名（一个事实一个家）。
+export { weldByPosition as weldPositionsWorker }
+import { weldByPosition as weldPositionsWorker } from '../shape/weld'
+
 // ── 类型别名 ──
 
 type ManifoldCtor = typeof import('manifold-3d/manifold').Manifold
@@ -115,56 +122,6 @@ export function chainBoolean(
 
 // ── 顶点焊接 ──
 
-/**
- * Weld duplicate vertices using a quantized 1 µm grid.
- * Uses three nested numeric Maps (no string allocation).
- * @param positions The input vertex positions.
- * @param indices   The input triangle indices.
- * @param count     The number of indices to process.
- * @returns The welded positions and remapped indices buffers.
- */
-export function weldPositionsWorker(
-  positions: Float32Array,
-  indices: Uint32Array,
-  count: number,
-): { positions: Float32Array; indices: Uint32Array } {
-  const mapX = new Map<number, Map<number, Map<number, number>>>()
-  const weldedPosArr: number[] = []
-  const weldedIdxArr: number[] = []
-
-  for (let i = 0; i < count; i++) {
-    const vi = indices[i]
-    const x = positions[vi * 3]
-    const y = positions[vi * 3 + 1]
-    const z = positions[vi * 3 + 2]
-    const qx = Math.round(x * 1e6)
-    const qy = Math.round(y * 1e6)
-    const qz = Math.round(z * 1e6)
-
-    let mapY = mapX.get(qx)
-    if (mapY === undefined) {
-      mapY = new Map<number, Map<number, number>>()
-      mapX.set(qx, mapY)
-    }
-    let mapZ = mapY.get(qy)
-    if (mapZ === undefined) {
-      mapZ = new Map<number, number>()
-      mapY.set(qy, mapZ)
-    }
-    let ni = mapZ.get(qz)
-    if (ni === undefined) {
-      ni = weldedPosArr.length / 3
-      mapZ.set(qz, ni)
-      weldedPosArr.push(x, y, z)
-    }
-    weldedIdxArr.push(ni)
-  }
-
-  return {
-    positions: new Float32Array(weldedPosArr),
-    indices: new Uint32Array(weldedIdxArr),
-  }
-}
 
 // ── Union-Find ──
 

@@ -1,8 +1,8 @@
 import { Mat4 } from '../../math3d'
-import { transformShape } from '../../mesh/meshdata/ops'
-import type { GeoData } from '../../mesh/meshdata/parametric'
-import type { ScrewParams } from './screw-db'
-import { getScrewSpec, threadToPitchMm, SCREW_HEAD_DIMS } from './screw-db'
+import { transformShape } from '../meshdata/ops'
+import type { GeoData } from '../meshdata/parametric'
+import type { ScrewParams } from '../../primitives/screw/screw-db'
+import { getScrewSpec, threadToPitchMm, SCREW_HEAD_DIMS } from '../../primitives/screw/screw-db'
 
 /** Max axial rings */
 const N_AX_MAX = 3200

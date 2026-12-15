@@ -215,7 +215,7 @@ export { applyDisplacement, type DisplacementSettings } from './mesh/knurl/displ
 
 // Primitive D 类（预览用）
 export { mergeBufferGeometries, makePrimitiveGeo, DEFAULT_SIZE, applyPrimitiveOffset } from './primitives/mesh-primitives'
-export { makeScrew } from './primitives/screw/screw'
+export { makeScrew } from './mesh/primitives/screw'
 export {
   extractMeshData, primitiveToBrepSolid, geometryToBrepSolid,
   brepSolidToStep, primitiveToBrepStep,

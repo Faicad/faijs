@@ -10,7 +10,7 @@
 export { mergeBufferGeometries, makePrimitiveGeo, DEFAULT_SIZE, applyPrimitiveOffset } from './mesh-primitives'
 
 // screw
-export { makeScrew } from './screw/screw'
+export { makeScrew } from '../mesh/primitives/screw'
 
 // screw-db
 export { getScrewSpec, getScrewSpecs, threadToPitchMm, SCREW_HEAD_DIMS } from './screw/screw-db'

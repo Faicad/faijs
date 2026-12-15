@@ -31,6 +31,40 @@
 
 P1 与 P2 按 §9 的推送纪律须一并推送，因此两者都停在分支 `wip/p1-cad-single-impl` 上，`main` 仍只含 P0。P3 的 `cad.fromMesh` 与 P4 的物理拆包未完成，故本轮**不推送 `main`**。
 
+### 第①步：清 cad 侧三角产线（2026-12-15 续做）
+
+用户批准的路线是先清 cad 侧残留的三角代码（17 条依赖边），再把 `cad_mesh` 连同网格引擎搬进 `packages/mesh`，最后让 `packages/mesh` 单向依赖 core。本轮完成第一步。
+
+**处置结论（逐文件）**
+
+- `api/geom.ts`：`bboxMin` / `bboxMax` / `bboxCenter` 原来用三角包围盒（`mesh/query.boundingBox`），改为问内核（新 `src/brep/shape-bbox.ts`，`kernel.getBoundingBox` 优先、三角载荷仅作无句柄兜底）。包围盒是精确几何量，混进"显示密度"是错的。
+- `api/geom.ts`：`faceNormal` 的 anchor 兜底从 `mesh/query.faceAt` 改为新 `src/shape/tri-query.ts:faceAt`——同一算法，但只读 `Shape` 自带的三角载荷，不 import mesh 引擎（符合 §6.1「三角化是派生物」）。
+- `extra/ops/fai_split.ts`：缺省 `bbCenter` / `bboxSize` 推导改走 `shape-bbox`；`computeBasisFromNormal` / `separationOffset` 从 `extra/mesh/fai_split.ts` 迁到新 `src/extra/split-math.ts`（纯数学，两侧共用），mesh 侧保留同名转出。
+- `api/sweep.ts`：`weldVertices` / `unifyOrientation` 原从 `mesh/reconcile` 取，改为新 `src/shape/weld.ts`（纯数据规整的唯一实现）。
+- `api/index.ts`、`extra/ops/compound.ts`：不再 re-export `applyTransform`。它只改 `positions`、不动 BREP 句柄，挂在 cad 库面上会让"句柄 vs 三角载荷"失配；cad 侧整件变换用 `applyTransformBrep` / `cad.place` 族，mesh 侧由 `cad_mesh.translate|rotate` 承担。
+- `extra/ops/load.ts`：`detectStepUnit`（STEP 声明的长度单位）原寄生在 `mesh/io.ts`，迁到新 `src/brep/step/step-unit.ts`（STEP 是 BREP 侧格式），`mesh/io.ts` 仅转出；`brep/export/export-model.ts` 的导出回读同改。
+
+**实现归位（一个事实一个家）**
+
+- 新 `src/shape/weld.ts`：`weldByPosition` + `unifyOrientation`。原先三份焊接实现（`mesh/meshdata/weld.weldMesh`、`boolean/csg-core.weldPositionsWorker`、`mesh/reconcile.weldVertices`）统一到此，三处保留历史名字转发。
+- 新 `src/shape/rigid-transform.ts`：`applyTransform` 唯一实现；`mesh/rigid-transform.ts` 转发；装配回放（`cad-runtime/direct-executor.ts`）改指新家。
+
+**screw / svg / text 三条的核查结论**
+
+- **screw 是拆开，不是整块归 mesh**：`cad.screw` 一直是 BREP 实现（`api/screw.ts:screwBrep`），mesh 版是另一个函数 `makeScrew`（返回 `GeoData`）。故把 mesh 版从 `src/primitives/screw/screw.ts` 迁到 `src/mesh/primitives/screw.ts`；`screw-db` / `thread-spec` / `drill-spec` 留在 `primitives/screw/`（两侧共用的规格数据）。
+- **text / svg 本来就已经分开**，无需再拆：cad 侧 `extra/ops/text.ts`、`extra/ops/svg-extrude.ts` 走 `brep/text/text-to-solid`、`brep/svg/svg-to-solid` + `fromBrep`；mesh 版在 `extra/extras/{text-geometry,text-cjk,svg-extrude}.ts`，只被 `extra/mesh/primitives.ts` 消费。P4 搬包时随网格引擎一起走即可。
+
+**实测（脚本 `mesh-dep-scan` 口径：core 非网格目录对 `mesh/**` `sdf/**` 的 import）**
+
+- 模块数 28 → 27、引用文件数 31 → 26。（模块数没降反升 1，是因为 `mesh/primitives/screw` 经 `primitives/index.ts`、`browser.ts` 两个统一出口转出；这两个出口属 P4 搬迁范围。）
+- cad 侧"真遗留缺陷"从约 17 条边清到只剩 2 类，且都属方案允许的"三角化派生物"：`extra/ops/load.ts` 的 `ImportModel` 类型、`brep/export/export-model.ts` 的 STL 写出器与 3MF PMI 序列化。
+- 其余 22 条边全部是"`cad_mesh` 暂住 core"与"宿主装配面注入"（`manifold-loader`、`sdf/*`、`knurl/*`、`mesh/boolean|transform`、`mesh-ns`、`mesh/query`、`mesh/io`、`meshdata/*`、`extra/mesh/*`、`extra/extras/*`、`primitives/mesh-primitives`），P4 搬包后自然消失。
+
+**验证**
+
+- `packages/core` 的 `tsc --noEmit`（含 `test/**`）：`src` 0 错，`test` 23 条 = P0 基线 23 条，新增 0。
+- 本轮命中测试：`test/extra`、`test/primitives`、`test/api/geom-query`、`test/brep/export/export-model`、`test/mesh/reconcile`、`test/api/sweep-*`、`test/api/split-by-plane`、`test/topology/naming/geom-hint-*` 共 26 文件 420 条全绿、无 stderr。
+
 ---
 
 ## 1. 需求原话

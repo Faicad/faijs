@@ -92,9 +92,9 @@ export {
 } from './boolean-op'
 // S4（occt-wasm op 接入）：包围盒对齐族（方案 §3.4.9）。
 export { alignTo, type AlignAxis, type AlignAnchor, type AlignOptions } from './align'
-// 应用变换（mesh 顶点烘焙）下沉到引擎侧 src/mesh/rigid-transform.ts（E-b：
-// 引擎不得 import api/compound；公共 API 经本 re-export 保持）。
-export { applyTransform } from '../mesh/rigid-transform'
+// 应用变换（mesh 顶点烘焙）属于 mesh 面，不再出现在 cad 库面：它只改 `positions`
+// 而不动 BREP 句柄，挂在 cad 面上会让「句柄 vs 三角载荷」失配。cad 侧请用
+// `cad.place` / `translate` / `rotate` 等 op；mesh 侧由 `cad_mesh.translate|rotate` 承担。
 // P2-f3：装配子层全量导出（solvePreview/entityFromGeometry 等经此到门面）。
 // A/B 组 op（fai_* / group / assembly / copy / load / text / svgExtrude）现已
 // 并入 core（core/src/extra）；装配**求解器**（solve/validate/joints/solvers）

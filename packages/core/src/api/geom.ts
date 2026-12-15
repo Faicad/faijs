@@ -10,8 +10,8 @@
  */
 
 import type { Shape, Vec3 } from '../shape/types'
-// B3 correction (2026-10-06): no library-face cad aggregate — import the impl from its own module.
-import * as meshQuery from '../mesh/query'
+import { shapeBoundingBox, shapeBoundingBoxCenter } from '../brep/shape-bbox'
+import { faceAt } from '../shape/tri-query'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf } from '../shape'
 import type { BrepHandle } from '../brep/engine/types'
@@ -57,7 +57,7 @@ function geomQuery(
   if (!anchor) {
     throw new Error('[GeomRef] faceNormal requires anchor or faceOrdinal')
   }
-  const face = meshQuery.faceAt(of, { point: anchor })
+  const face = faceAt(of, { point: anchor })
   if (!face) {
     throw new Error(`[GeomRef] faceAt failed for anchor at ${anchor}`)
   }
@@ -95,7 +95,7 @@ export function faceNormal(of: Shape, anchor?: Vec3, ordinal?: number): Vec3 {
  * const c = cad.bboxCenter(part0)
   */
 export function bboxCenter(of: Shape): Vec3 {
-  return meshQuery.bboxCenter(of)
+  return shapeBoundingBoxCenter(of)
 }
 
 /**
@@ -111,7 +111,7 @@ export function bboxCenter(of: Shape): Vec3 {
  * const mn = cad.bboxMin(part0)
   */
 export function bboxMin(of: Shape): Vec3 {
-  return meshQuery.boundingBox(of).min
+  return shapeBoundingBox(of).min
 }
 
 /**
@@ -127,5 +127,5 @@ export function bboxMin(of: Shape): Vec3 {
  * const mx = cad.bboxMax(part0)
   */
 export function bboxMax(of: Shape): Vec3 {
-  return meshQuery.boundingBox(of).max
+  return shapeBoundingBox(of).max
 }
