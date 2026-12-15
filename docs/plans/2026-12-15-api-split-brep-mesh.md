@@ -1,10 +1,23 @@
 # faijs 双面分离：cad（BREP）/ cad_mesh（网格）改造方案
 
-状态：方案（未实施）
+状态：实施中（P0 已落地并推送；P1 代码改造完成但未推送；P2–P4 未开始）
 版本影响：**breaking（major）**
 范围：`packages/core` 全量、新增 `packages/mesh`、宿主装配面、语言层命名空间解析、测试与文档
 
 本文件是执行依据。实现者只需按 §9 的阶段任务卡逐条执行；凡涉决策，以 §3 的 D1–D17 为准，不需要重新论证。
+
+### 实施进度（2026-12-15）
+
+| 阶段 | 状态 | 事实 |
+|---|---|---|
+| P0 类型归位 | 已落地、已推送 `main` | `src/shape/types.ts`、`src/display/`；`npm run typecheck` 绿；core 测试仅剩两个既有基线失败（`brepkit-batchC-fix`、`multi-engine-op-parity` 的 pocket/boss `E_PROFILE_OPEN`） |
+| P1 cad 面单实现化 | 代码改造完成，分支 `wip/p1-cad-single-impl`，未推送 | `defineOp` 只剩 `brep` 槽；`backend-dispatch.ts` / `reconcile.ts` / `use-mesh-chain.ts` / `mesh-solid.ts` / `sdf.ts` / `knurl.ts` 已删；`ExecutionMode` / `config.mode` / `--mode` / 链偏好 / 三槽读写 / `MeshSolidRegistry` 已删；`api.d.ts`、符号表、L3 投影已重生成；`npm run typecheck`、`npm run lint` 绿 |
+| P1 验收缺口 | 未达成 | core 测试 201 文件 / 1175 用例失败：一部分是 §8 判"作废"的链切换与网格实体用例（P1 未删），另一部分是 §8 判"迁包"的网格数据处理用例（属 P2）；§9 P1 的 grep 断言尚有残留（`E_MESH_UNSUPPORTED` / `E_MESH_SOLID_UNSUPPORTED` / `part-brep-lost` / `input is not BREP` 的路径类文案），其中 `input is not BREP` 属不变量 1 的"句柄非可选"改造，需与 `brepOf` 返回类型一并处理 |
+| P2 建 `packages/mesh` | 未开始 | 需把 `src/mesh/`、`src/sdf/`、`src/knurl/`、threemf/stl 导入、`csg`/`sdf` 端口迁入新包，并区分"留 core"的部分（STL/3MF 写出器、`brep-topology`、`retessellate`） |
+| P3 两条边界 | 未开始 | `importIndexedMesh`/`unify` 三引擎实现、`cad.fromMesh`、`cad_mesh.fromBrep` |
+| P4 清理与文档 | 未开始 | 删 `manifold-3d` 依赖与 20 个网格子路径，同步六份文档 |
+
+P1 与 P2 按 §9 的推送纪律须一并推送，因此 P1 单独停在分支上，`main` 仍只含 P0。
 
 ---
 
