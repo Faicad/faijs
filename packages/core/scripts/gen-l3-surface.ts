@@ -184,7 +184,7 @@ function renderImports(entries: ArgSpecEntry[]): string[] {
     lines.push(`import { brepOf } from '../../shape'`)
     lines.push(`import { getBrepApi } from '../../brep/handle-bridge'`)
     lines.push(`import type { BrepHandle } from '../../brep/engine/types'`)
-    lines.push(`import type { Shape } from '../../mesh/types'`)
+    lines.push(`import type { Shape } from '../../shape/types'`)
   }
   const seenValue = new Set<string>()
   for (const e of entries) {

@@ -10,7 +10,7 @@
 import { brepOf } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
 import type { BrepHandle } from '../../brep/engine/types'
-import type { Shape } from '../../mesh/types'
+import type { Shape } from '../../shape/types'
 
 /**
  * measureVolumeProps — 查询（core，生成文件，勿手改；来源 api/surface/arg-spec.ts）。
