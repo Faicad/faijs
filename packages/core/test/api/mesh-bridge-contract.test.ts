@@ -78,6 +78,22 @@ describe('cad.fromMesh: 入参契约（不依赖网格包）', () => {
   }, 120000)
 })
 
+describe('defaultTessellate: 缺省网格 ctx 的密度契约', () => {
+  it('按 { tol, angular } 重新三角化副本，原 Shape 的三角不被改写', async () => {
+    const rt = createRuntime(ports())
+    const r = await rt.execute(`const s = cad.box(20 * MM, 20 * MM, 20 * MM)\nreturn { shape: s }`)
+    const src = [...r.outputs.values()][0] as unknown as { positions: ArrayLike<number>; indices: ArrayLike<number> }
+    expect(src).toBeDefined()
+    const beforePos = Array.from(src.positions)
+    const copy = defaultTessellate(src as never, { tol: 0.1, angular: 0.2 })
+    expect(copy).not.toBe(src)
+    expect(copy.positions.length).toBeGreaterThan(0)
+    expect(copy.indices.length % 3).toBe(0)
+    // 副本是新的三角缓冲；原 Shape 的载荷一个数都不变
+    expect(Array.from(src.positions)).toEqual(beforePos)
+  }, 120000)
+})
+
 describe('weldIndexedMesh: 容差焊接（D14 单点实现）', () => {
   it('重合顶点合并，索引 remap 到焊接后的位置', () => {
     const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0])

@@ -1881,13 +1881,13 @@
     {
       "op": "knurl",
       "engine": "brepkit-2.129.15",
-      "error": "knurl: E_TYPE_MISMATCH: \"knurl\" is not a function (at line 2). Check that the op name is correct and the namespace binding exists. [E_TYPE_MISMATCH]",
+      "error": "knurl: E_UNKNOWN_MEMBER: cad has no \"knurl\" (at line 2). [E_UNKNOWN_MEMBER]",
       "expected": false
     },
     {
       "op": "sdf",
       "engine": "brepkit-2.129.15",
-      "error": "sdf: E_TYPE_MISMATCH: \"sdf\" is not a function (at line 1). Check that the op name is correct and the namespace binding exists. [E_TYPE_MISMATCH]",
+      "error": "sdf: E_UNKNOWN_MEMBER: cad has no \"sdf\" (at line 1). [E_UNKNOWN_MEMBER]",
       "expected": false
     },
     {
@@ -1929,13 +1929,13 @@
     {
       "op": "knurl",
       "engine": "brepkit-4.1.49",
-      "error": "knurl: E_TYPE_MISMATCH: \"knurl\" is not a function (at line 2). Check that the op name is correct and the namespace binding exists. [E_TYPE_MISMATCH]",
+      "error": "knurl: E_UNKNOWN_MEMBER: cad has no \"knurl\" (at line 2). [E_UNKNOWN_MEMBER]",
       "expected": false
     },
     {
       "op": "sdf",
       "engine": "brepkit-4.1.49",
-      "error": "sdf: E_TYPE_MISMATCH: \"sdf\" is not a function (at line 1). Check that the op name is correct and the namespace binding exists. [E_TYPE_MISMATCH]",
+      "error": "sdf: E_UNKNOWN_MEMBER: cad has no \"sdf\" (at line 1). [E_UNKNOWN_MEMBER]",
       "expected": false
     },
     {
@@ -1977,13 +1977,13 @@
     {
       "op": "knurl",
       "engine": "brepkit-4.0.32",
-      "error": "knurl: E_TYPE_MISMATCH: \"knurl\" is not a function (at line 2). Check that the op name is correct and the namespace binding exists. [E_TYPE_MISMATCH]",
+      "error": "knurl: E_UNKNOWN_MEMBER: cad has no \"knurl\" (at line 2). [E_UNKNOWN_MEMBER]",
       "expected": false
     },
     {
       "op": "sdf",
       "engine": "brepkit-4.0.32",
-      "error": "sdf: E_TYPE_MISMATCH: \"sdf\" is not a function (at line 1). Check that the op name is correct and the namespace binding exists. [E_TYPE_MISMATCH]",
+      "error": "sdf: E_UNKNOWN_MEMBER: cad has no \"sdf\" (at line 1). [E_UNKNOWN_MEMBER]",
       "expected": false
     }
   ]
