@@ -19,30 +19,42 @@
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
-import { createRuntime, type CadRuntime } from '../../src/cad-runtime/runtime'
+import { createRuntime } from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
+import { getBrepApi } from '../../src/brep/handle-bridge'
+import { asPartName } from '../../src/identity'
 
 function ports(): HostPorts {
   return { events: { emit: () => undefined } } as HostPorts
 }
-
-let vm: CadRuntime
-let interp: CadRuntime
 
 beforeAll(async () => {
   await initOcctWasm()
   await getActiveBrepEngine()
 }, 120_000)
 
+type RunResult = {
+  failedAt?: { message: string; code?: string }
+  infos: string[]
+  brepSolids?: Map<unknown, { solid: unknown }>
+}
+
 /** 每段脚本两个后端各跑一遍（每个后端一个干净 runtime，避免测试间串 ctx）。 */
-async function both(code: string): Promise<Array<{ failedAt?: { message: string; code?: string }; infos: string[] }>> {
-  const out: Array<{ failedAt?: { message: string; code?: string }; infos: string[] }> = []
+async function both(code: string): Promise<RunResult[]> {
+  const out: RunResult[] = []
   for (const backend of ['vm', 'interpreter'] as const) {
     const rt = createRuntime(ports(), undefined, { execBackend: backend })
-    out.push(await rt.execute(code))
+    out.push((await rt.execute(code)) as RunResult)
   }
   return out
+}
+
+/** 终端 part 的轴对齐包围盒尺寸（把「跑通」升级成「算对」）。 */
+function bboxSize(out: RunResult, name = 'part'): [number, number, number] {
+  const solid = out.brepSolids?.get(asPartName(name))?.solid
+  const b = getBrepApi().getBoundingBox(solid as never, true)
+  return [b.xmax - b.xmin, b.ymax - b.ymin, b.zmax - b.zmin]
 }
 
 describe('箭头作值 — 静态面', () => {
@@ -63,6 +75,14 @@ describe('箭头作值 — 静态面', () => {
       'const f = rows.map(({ x }) => x)',
       'const f = rows.map(p => fai.circle(p.x))',
       'const f = rows.map(async p => p.x)',
+      // 白名单的其余边界：可选链、展开、默认值形参、剩余形参、方法调用、嵌套箭头里的调用
+      'const f = rows.map(p => p?.x)',
+      'const f = rows.map(p => ({ ...p }))',
+      'const f = rows.map((p = 1) => p.x)',
+      'const f = rows.map((...p) => p.length)',
+      'const f = rows.map(p => p.x.toFixed(1))',
+      'const f = rows.map(p => Math.abs(p.x))',
+      'const f = rows.map(p => q => fai.circle(q))',
     ]
     for (const stmt of cases) {
       for (const backend of ['vm', 'interpreter'] as const) {
@@ -116,6 +136,70 @@ describe('箭头作值 — 两个后端一致', () => {
 
     for (const out of await both(code)) {
       expect(out.failedAt).toBeUndefined()
+      // 只看「没报错」是不够的：若形参被误提升成 __ctx.p，宽度会变成 999 仍能拉伸成功。
+      expect(bboxSize(out)[0]).toBeCloseTo(3, 6)
+    }
+  }, 180_000)
+
+  it('箭头直接写在 op 实参里（contours 内的 segments.map）→ 两个后端几何一致', async () => {
+    const code = [
+      'const rows = [{ x: 0, y: 0 }, { x: 20 * MM, y: 0 }, { x: 20 * MM, y: 20 * MM }, { x: 0, y: 20 * MM }]',
+      'const face = cad.profile({ contours: [{ segments: rows.map((p, i) => ({',
+      '  kind: "line", x1: p.x, y1: p.y,',
+      '  x2: rows[(i + 1) % 4].x, y2: rows[(i + 1) % 4].y,',
+      '})) }] })',
+      'const part = cad.extrude(face, 5 * MM)',
+    ].join('\n')
+    for (const out of await both(code)) {
+      expect(out.failedAt).toBeUndefined()
+      expect(bboxSize(out)[0]).toBeCloseTo(20, 6)
+      expect(bboxSize(out)[1]).toBeCloseTo(20, 6)
+      expect(bboxSize(out)[2]).toBeCloseTo(5, 6)
+    }
+  }, 180_000)
+
+  it('捕获脚本外部常量 + filter/some/find/reduce + 简写对象/模板/条件', async () => {
+    const code = [
+      'const k = 2',
+      'const ns = [1, 2, 3, 4]',
+      'const evens = ns.filter(n => n % 2 === 0)',
+      'const hasBig = ns.some(n => n > 3)',
+      'const total = ns.reduce((a, b) => a + b, 0)',
+      'const first = ns.find(n => n === 3)',
+      'const rows = [{ x: 3, name: "a" }]',
+      'const o = rows.map(p => ({ p, tag: `${p.name}-${p.x > 1 ? "big" : "small"}` }))[0]',
+      '// 期望宽度 = k*evens.length + (hasBig?10:0) + total + first + o.p.x = 4+10+10+3+3 = 30',
+      'const w = k * evens.length + (hasBig ? 10 : 0) + total + first + o.p.x',
+      'const face = cad.profile({ contours: [{ segments: [',
+      '  { kind: "line", x1: 0, y1: 0, x2: w, y2: 0 },',
+      '  { kind: "line", x1: w, y1: 0, x2: w, y2: 1 },',
+      '  { kind: "line", x1: w, y1: 1, x2: 0, y2: 1 },',
+      '  { kind: "line", x1: 0, y1: 1, x2: 0, y2: 0 },',
+      '] }] })',
+      'const part = cad.extrude(face, 1 * MM)',
+    ].join('\n')
+    for (const out of await both(code)) {
+      expect(out.failedAt).toBeUndefined()
+      expect(bboxSize(out)[0]).toBeCloseTo(30, 6)
+    }
+  }, 180_000)
+
+  it('嵌套箭头值经变量在 map 回调里调用（interp 的 CallExpression 分支回归）', async () => {
+    const code = [
+      'const rows = [{ x: 2 }]',
+      'const fn = rows.map(p => ((q) => p.x + q))[0]',
+      'const v = [10].map(q => fn(q))[0]',
+      'const face = cad.profile({ contours: [{ segments: [',
+      '  { kind: "line", x1: 0, y1: 0, x2: v, y2: 0 },',
+      '  { kind: "line", x1: v, y1: 0, x2: v, y2: 1 },',
+      '  { kind: "line", x1: v, y1: 1, x2: 0, y2: 1 },',
+      '  { kind: "line", x1: 0, y1: 1, x2: 0, y2: 0 },',
+      '] }] })',
+      'const part = cad.extrude(face, 1 * MM)',
+    ].join('\n')
+    for (const out of await both(code)) {
+      expect(out.failedAt).toBeUndefined()
+      expect(bboxSize(out)[0]).toBeCloseTo(12, 6)
     }
   }, 180_000)
 })

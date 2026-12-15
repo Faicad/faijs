@@ -122,9 +122,10 @@ export class InterpClosure {
 /**
  * 同步求值「纯数据表达式」（箭头体的受限子集）。
  *
- * 覆盖范围就是静态白名单放行的子集：字面量 / 标识符 / 一元 / 二元 / 逻辑 / 条件 /
- * 数组 / 对象 / 成员访问 / 模板 / 链式 / 嵌套纯数据箭头。**不含调用与 await**
- * ——那正是它能同步求值的原因。
+ * 覆盖范围：字面量 / 标识符 / 一元 / 二元 / 逻辑 / 条件 / 数组 / 对象 / 成员访问 /
+ * 模板 / 链式 / 同步调用 / 嵌套纯数据箭头。**不含 await**——那正是它能同步求值的原因；
+ * op 实参里的箭头另由静态白名单把调用整个挡在外面（`isExprWhitelist`），这里的调用
+ * 分支只服务顶层语句中由直接执行器提升的真 JS 箭头。
  *
  * @param node - 表达式 AST。
  * @param env - 箭头调用时的词法环境（形参已绑好）。
@@ -194,6 +195,28 @@ function evalDataExpr(node: ASTNode, env: InterpEnv, state: InterpState): unknow
     }
     case 'ChainExpression':
       return evalDataExpr(node.expression, env, state)
+    case 'CallExpression': {
+      // 顶层语句里的箭头不走静态白名单（那是 op 实参的口径），体里可以调用同步函数：
+      // 捕获的箭头变量（`[10].map(q => fn(q))`）、`Math.abs`、字符串方法等。vm 后端发射
+      // 的是真 JS 箭头，天然支持；interp 原先没有这个分支，同一脚本只在 interp 报
+      // `E_UNSUPPORTED_SYNTAX: CallExpression in data arrow`（两后端分叉）。
+      const callee = node.callee
+      let fn: unknown
+      let thisArg: unknown
+      if (callee?.type === 'MemberExpression') {
+        const obj = evalDataExpr(callee.object, env, state)
+        if (obj === null || obj === undefined) throw new TypeError(`Cannot read properties of ${obj}`)
+        const key = callee.computed ? evalDataExpr(callee.property, env, state) : callee.property.name
+        fn = (obj as Record<string, unknown>)[key as string]
+        thisArg = obj
+      } else {
+        fn = evalDataExpr(callee, env, state)
+        thisArg = undefined
+      }
+      if (typeof fn !== 'function') throw new TypeError('expression is not a function')
+      const args = ((node.arguments ?? []) as ASTNode[]).map((a) => evalDataExpr(a, env, state))
+      return (fn as (...a: unknown[]) => unknown).apply(thisArg, args)
+    }
     case 'TemplateLiteral': {
       const quasis = node.quasis ?? []
       const exprs = node.expressions ?? []
