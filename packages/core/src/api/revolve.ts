@@ -150,9 +150,10 @@ export interface RevolveOptions {
  * - 截面在 **XZ**、绕 **Z** 转 2π → volume 14769.37；
  * - 截面在 **XY**、绕 **Z** 转任何角度 → volume 0（退化）。
  *
- * `cad.profile` 没有 plane 参数（轮廓永远画在 XY），所以"让截面落在含轴平面"
- * 需要显式搬运，例如 `cad.rotate_euler(profile, { angles: [90 * DEGREE, 0, 0] })`
- * 把 XY 轮廓绕 X 轴转 90° 落到 XZ。
+ * `cad.profile({ contours, plane: 'XZ' })` 可在含轴平面构面（法向 -Y），也可用
+ * `cad.rotate_euler(profile, { angles: [90 * DEGREE, 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。
+ * 起始相位：θ 自 +Y 轴向 +Z 量（与 STEP `AXIS2_PLACEMENT_3D` 的 `atan2(z,y)` 同口径），
+ * 起始母线位于 θ=90°。
  *
  * **角度单位（2026-12-14 裁定）**：`angle` 是**度**，与语言基单位一致；缺省 360。
  * 遗留弧度写法（`2 * Math.PI` / `Math.PI / 2` / 手打 `1.5708`）被启发式识别并上报

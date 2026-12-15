@@ -646,6 +646,8 @@ A `BrepHandle` is a kernel handle — a number that indexes the engine's own obj
 - `align` / `centered` are removed: passing them throws `E_ARGS_REMOVED` (the message points at `alignTo`). `AlignMode` / `AlignSpec` / `E_ANCHOR_CONFLICT` / `E_INVALID_ALIGN` are removed with them.
 - The historical names `at` (and `center` for sphere) survive in the type as `@deprecated` and are silently equivalent to `pnt` at runtime; passing both with different values yields `E_ARGS_DUP`. **The documentation surface (JSDoc / op-index parameter tables / prompts) never shows the historical names.**
 
+Plane mapping convention (see `docs/op-index.md` §1): `plane:'XZ'` maps section-local `(u,v)` to world `(x=u, z=v)`, so a section with `v >= 0` falls on the +Z half-side; `plane:'XY'` maps to `(x=u, y=v)`.
+
 ---
 
 ## 9. Host Contract
@@ -984,6 +986,8 @@ Radians have three entries, in priority order: an explicit `* RADIAN` / `* DEGRE
 |---|---|---|
 | `cad.revolve(face, { angle })` | **degrees**, default `360` | the slot declares `dim: 'angle'` (2026-12-14 ruling), so script-face angles, the `Math.PI` entry and the numeric heuristic all land as degrees |
 | the `Math.PI` and numeric-heuristic entries above | radians | converted statically to `* RADIAN`; the heuristic is capped at `|x| < 2π`, so a multi-turn angle must be written as a PI expression or `* RADIAN` |
+
+`revolve` start-phase convention (see `docs/op-index.md` §1): θ is measured from +Y toward +Z (same convention as STEP `AXIS2_PLACEMENT_3D`'s `atan2(z,y)`), the start generatrix sits at θ=90°, and aligning a sector-gap/spoke model to that reference uses an angular compensation of `-90°`.
 
 The internal unit (radians, throughout the geometry layers and the kernels) is an implementation detail: each op converts once at its entry via `angleSlotToRadians`, so callers never see it. Per-API detail: `docs/sketch-contract.md` §2.
 

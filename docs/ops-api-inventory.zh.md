@@ -753,6 +753,9 @@ const f = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y
 const w = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }], as: 'wire' })
 // XZ 平面构面（法向 -Y），随后 cad.extrude(f, 5) 缺省即沿 -Y
 const fx = cad.profile({ contours: [loop], plane: 'XZ' })
+// 角度槽位显式带单位：脚本面角度基准是度（DEGREE），* RADIAN 也可用于显式弧度；裸数字/裸弧度表达式会走角度猜测并可能产生 W_ANGLE_GUESS。
+const loop = { segments: [{ kind: 'line', x1: -10, y1: 0, x2: 10, y2: 0 }, { kind: 'arc', cx: 0, cy: 0, radius: 10, startAngle: 0 * DEGREE, endAngle: 180 * DEGREE, ccw: true, x1: 10, y1: 0, x2: -10, y2: 0 }] }
+const f = cad.profile({ contours: [loop] })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -1969,7 +1972,7 @@ const p = cad.rectangularPattern(part0, { xDir: [1,0,0], xCount: 3, xSpacing: 20
 
 ### 5.30 `revolve` ✅
 
-旋转成形：把平面轮廓绕轴旋转（兼容生成投影签名）。 **硬约束（实测，2026-11-14）**：截面平面必须**包含**旋转轴。轴垂直于截面平面时 轮廓只是在自身平面里打转，永远扫不出体积——产物 volume=0、包围盒某向厚度=0， 而 `shapeType` 仍报 `'solid'`（所以类型判断抓不住）。此时抛 `E_REVOLVE_ZERO_THICKNESS`。 对照（同一台机器、同一内核）： - 截面在 **XZ**、绕 **Z** 转 182° → volume 7466.74（Pappus 精确值）； - 截面在 **XZ**、绕 **Z** 转 2π → volume 14769.37； - 截面在 **XY**、绕 **Z** 转任何角度 → volume 0（退化）。 `cad.profile` 没有 plane 参数（轮廓永远画在 XY），所以"让截面落在含轴平面" 需要显式搬运，例如 `cad.rotate_euler(profile, { angles: [90 * DEGREE, 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。 **角度单位（2026-12-14 裁定）**：`angle` 是**度**，与语言基单位一致；缺省 360。 遗留弧度写法（`2 * Math.PI` / `Math.PI / 2` / 手打 `1.5708`）被启发式识别并上报 notice（`W_ANGLE_GUESS`）；`|angle| > 360` 抛 `E_ANGLE_OUT_OF_RANGE`（多整周对 OCCT 无意义，且此前 14 圈会静默出怪体）。
+旋转成形：把平面轮廓绕轴旋转（兼容生成投影签名）。 **硬约束（实测，2026-11-14）**：截面平面必须**包含**旋转轴。轴垂直于截面平面时 轮廓只是在自身平面里打转，永远扫不出体积——产物 volume=0、包围盒某向厚度=0， 而 `shapeType` 仍报 `'solid'`（所以类型判断抓不住）。此时抛 `E_REVOLVE_ZERO_THICKNESS`。 对照（同一台机器、同一内核）： - 截面在 **XZ**、绕 **Z** 转 182° → volume 7466.74（Pappus 精确值）； - 截面在 **XZ**、绕 **Z** 转 2π → volume 14769.37； - 截面在 **XY**、绕 **Z** 转任何角度 → volume 0（退化）。 `cad.profile({ contours, plane: 'XZ' })` 可在含轴平面构面（法向 -Y），也可用 `cad.rotate_euler(profile, { angles: [90 * DEGREE, 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。 起始相位：θ 自 +Y 轴向 +Z 量（与 STEP `AXIS2_PLACEMENT_3D` 的 `atan2(z,y)` 同口径）， 起始母线位于 θ=90°。 **角度单位（2026-12-14 裁定）**：`angle` 是**度**，与语言基单位一致；缺省 360。 遗留弧度写法（`2 * Math.PI` / `Math.PI / 2` / 手打 `1.5708`）被启发式识别并上报 notice（`W_ANGLE_GUESS`）；`|angle| > 360` 抛 `E_ANGLE_OUT_OF_RANGE`（多整周对 OCCT 无意义，且此前 14 圈会静默出怪体）。
 
 ```js
 const p1 = cad.revolve(part0, { axis: [0, 0, 1], axisPoint: [0, 0, 0], angle: 90 * DEGREE })
@@ -3651,7 +3654,26 @@ const asm = cad.exportStep(asm1, { unit: 'inch' })
 
 > 薄壳 op：条目构造后一律交库面 `exportModelSync(entries,'step',{unit})` 序列化， 故同一入参下脚本面文本与库面**逐字节一致**（同一真源，不另起写出通道）。 返回**纯文本**（ISO-10303-21），由宿主写入 `.step` / `.stp` 文件——内核不 import fs。`unit` 只声明单位，坐标换算与声明由库面成对完成（缺省 mm）。 入参可为单件 Shape 或装配 compound（`cad.assembly` / `cad.group` 产物）， compound 逐成员导出并带上成员名与 `memberColors`；空装配显式报 E_EXPORT_STEP_EMPTY，不落空文件。 **宿主门**：仅 `'node'`（browser / weapp / 未声明报 E_HOST_UNSUPPORTED）。 With `scriptExportPolicy: 'noop'` on the host (pure render hosts) this op short-circuits to a no-op: returns undefined, produces no bytes. 引擎通道无门禁：库面按当前引擎分派——brepkit → 内核原生通道（unit/fileMeta 不生效），occt → XCAF 装配通道。 **坐标系**：导出坐标系 = 建模坐标系，不自动归一。若导入时用了 `normalize: true`， 导出的几何已平移到原点附近；要还原原始坐标系，用 `shape.meta.metadata['faijs:originalPlacement']` 中的偏移量做反向 `cad.translate`。
 
-### 11.4 `exportStl` ✅
+### 11.4 `exportStepInfo` ✅
+
+导出 STEP 并返回完整导出元信息（文本、字节数、成员名、schema 判定）。
+
+```js
+const { text, bytes } = cad.exportStepInfo(part0)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape|CompoundShape` | ✅ | — | 目标几何（单件 Shape 或装配 compound） |
+| `options` | `object` |  | — | 导出选项（同 `exportStep`：unit / schema） |
+| `unit` | `UnitName` |  | — | 文件里声明的长度单位，缺省 mm |
+| `schema` | `string` |  | — | STEP schema 版本（`'AP214'` | `'AP242'`） |
+
+**同步**。导出元信息对象；宿主 skip 时返回 undefined。
+
+> 与 `cad.exportStep` 共用同一次序列化，`text` 逐字节一致；宿主门禁 `'skip'` 时返回 `undefined`。仅 `'node'` 宿主开放。
+
+### 11.5 `exportStl` ✅
 
 导出 STL（二进制 / ASCII 双形态）。
 
@@ -3813,7 +3835,7 @@ const svg = cad.toSVG(box, 'iso')
 查询: area / asset / bboxCenter / bboxMax / bboxMin / bounds3D / centerOfMass / classifyPointOnFace / compareSections / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeCount / edgeRef / faceBySelector / faceCount / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / sections / sectionsToJson / shapeType / subShapeCount / uvFromPoint / vertexCount / vertexPosition / viewCamera / volume
 测量: faceDetails / shapeInfo / volumeCenterOfMass
 布尔: commonCells
-导出: export3mf / exportBrep / exportStep / exportStl
+导出: export3mf / exportBrep / exportStep / exportStepInfo / exportStl
 视图: toMultiviewPNG / toMultiviewSVG / toPNG / toSVG
 废弃（勿用，`fai_` 前缀 / ../3d_editor 特有，将迁出）: translate、rotate_euler、scale、scale3d、group、assembly、copy、fai_drill、fai_drill_tapper、fai_extrude、fai_split、load
 ```

@@ -647,6 +647,8 @@ export interface BrepChainState {
 - `align` / `centered` 已删除：传入抛 `E_ARGS_REMOVED`（提示指向 `alignTo`）。`AlignMode` / `AlignSpec` / `E_ANCHOR_CONFLICT` / `E_INVALID_ALIGN` 一并删除。
 - 历史名 `at`（sphere 为 `center`）在类型上保留为 `@deprecated`，运行时静默等价于 `pnt`：两个都给且不同值 → `E_ARGS_DUP`。**文档面（JSDoc / op-index 参数表 / 提示词）不出现历史名**。
 
+平面映射约定见 `docs/op-index.zh.md` §1：`plane:'XZ'` 的剖面局部 `(u,v)` 映射到世界 `(x=u, z=v)`，`v >= 0` 的剖面落在 +Z 半侧；`plane:'XY'` 为 `(x=u, y=v)`。
+
 ---
 
 ## 9. 宿主契约
@@ -985,6 +987,8 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 |---|---|---|
 | `cad.revolve(face, { angle })` | **度**，缺省 `360` | 该槽位声明了 `dim: 'angle'`（2026-12-14 裁定），脚本面角度、`Math.PI` 入口与数值启发式都落到度 |
 | 上面的 `Math.PI` 与数值启发式两条入口 | 弧度 | 静态改写成 `* RADIAN`；数值启发式封顶在 `|x| < 2π`，多圈角度必须写成 PI 表达式或 `* RADIAN` |
+
+`revolve` 起始相位约定见 `docs/op-index.zh.md` §1：θ 自 +Y 轴向 +Z 量（与 STEP `AXIS2_PLACEMENT_3D` 的 `atan2(z,y)` 同口径），起始母线位于 θ=90°，带扇区缺口/辐板对齐时的角度补偿为 `-90°`。
 
 内部单位（几何层与内核一律弧度）是实现细节：每个 op 在入口换算一次，调用方见不到。逐 API 的细节见 `docs/sketch-contract.md` §2。
 

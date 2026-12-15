@@ -24,6 +24,9 @@ English | [中文](op-index.zh.md)
 
 For an arbitrary frame: `cad.beginSketch({ origin: [0, 0, 10], normal: [0, 0, 1] })` (`origin` and `normal` go together).
 
+- **Named plane mapping**: `plane:'XZ'` maps section-local `(u,v)` to world `(x=u, z=v)`, so a section with `v >= 0` falls on the +Z half-side; `plane:'XY'` maps to `(x=u, y=v)`.
+- **`revolve` start phase**: θ is measured from +Y toward +Z (the same convention as STEP `AXIS2_PLACEMENT_3D`'s `atan2(z,y)`), and the `revolve` start generatrix sits at θ=90°. With the start generatrix pointing along +Z, θ=90°; to align a model with sector gaps or spokes to that reference, the angular compensation is `-90°`.
+
 ## 2 Sketch → solid (the default way to make a part)
 
 Any part with a well-defined section starts as a sketch: `cad.beginSketch(plane)` returns a builder, figure methods append to the profile in order, and a terminal method yields the solid. The whole chain as one statement is the idiom.
