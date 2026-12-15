@@ -35,7 +35,7 @@ describe('CadRuntime.check() — dryRun validation', () => {
   it('valid script: single box → ok', () => {
     const code = `// apiVersion: 1
 export default async (cad) => {
-  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { centered: true })
+  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })
   return { shape: part0 }
 }`
     const result = makeRuntime().check(code)
@@ -52,7 +52,7 @@ export default async (cad) => {
     // 无需 core import 任何外层库。
     const code = `import * as sm from '@faicad/sheetmetal'
 export default async (cad) => {
-  const part0 = cad.box({ align: 'min', size: 10 })
+  const part0 = cad.box({ size: 10, pnt: [0, 0, 0] })
   const w = sm.validate(part0)
   return { shape: part0 }
 }`
@@ -69,8 +69,8 @@ export default async (cad) => {
   it('valid script: box + sphere boolean subtract → ok', () => {
     const code = `// apiVersion: 1
 export default async (cad) => {
-  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { centered: true })
-  const part1 = cad.sphere({ radius: 8 * MM, center: [5, 0, 0] })
+  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })
+  const part1 = cad.sphere({ radius: 8 * MM, pnt: [5 * MM, 0 * MM, 0 * MM] })
   const part2 = cad.subtract(part0, part1)
   return { shape: part2 }
 }`
@@ -95,7 +95,7 @@ export default async (cad) => {
     // 文档标准形态：split 解构后引用 back 输出 part2
     const code = `// apiVersion: 1
 export default async (cad) => {
-  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { centered: true })
+  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })
   const { front: part1, back: part2 } = cad.fai_split(part0, { normal: [0, 0, 1], offset: 0 })
   const part3 = cad.translate({ offset: [5, 0, 0] }, part2)
   return { shape: part3 }
@@ -110,7 +110,7 @@ export default async (cad) => {
     // extractMetadata checks references: unknown identifiers throw E_REFERENCE.
     const code = `// apiVersion: 1
 export default async (cad) => {
-  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { centered: true })
+  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })
   const { front: part1, back: part2 } = cad.fai_split(part0, { normal: [0, 0, 1], offset: 0 })
   const part3 = cad.translate({ offset: [5, 0, 0] }, part999)
   return { shape: part3 }
@@ -127,7 +127,7 @@ export default async (cad) => {
     // 是宿主（web / 小程序）能发射它们的前提。
     const code = `// apiVersion: 1
 export default async (cad) => {
-  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { centered: true })
+  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })
   const { front: part1, back: part2 } = cad.fai_split(part0, { normal: [0, 0, 1], offset: 0, separationRatio: 0.02, separation: 2.5 * MM })
   return { shape: part1 }
 }`
@@ -170,7 +170,7 @@ export default async (cad) => {
   it('member method calls are valid syntax', () => {
     // 成员方法（asm.do_assemble）语法合法，check() 放行
     const code = `export default async (cad) => {
-  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { centered: true })
+  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })
   const asm0 = cad.assembly({ members: [part0] })
   asm0.do_assemble()
   return { shape: part0 }
@@ -182,7 +182,7 @@ export default async (cad) => {
 
   it('check is zero-geometry-side-effect: no OCCT init needed', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { centered: true })
+  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })
   return { shape: part0 }
 }`
     const runtime = makeRuntime()
@@ -195,7 +195,7 @@ export default async (cad) => {
   it('check provides structured context for AI self-correction', () => {
     const code = `// apiVersion: 1
 export default async (cad) => {
-  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { centered: true })
+  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })
   const part1 = cad.sphere({ radius: 10 * MM })
   const part2 = cad.union(part0, part1)
   return { shape: part2 }
@@ -214,7 +214,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
   // 2026-10-25 收窄：length 槽位的裸数字按基本单位（mm）读 ⇒ `cad.box(20, 20, 20)` 合法。
   it('bare number on a length slot → ok=true (read as mm)', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box(20, 20, 20, { centered: true })
+  const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
   return { shape: part0 }
 }`
     const result = makeRuntime().check(code)
@@ -224,7 +224,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('bare number on an angle slot → ok=true，warnings 带「按度读」（2026-12-04 起只警告）', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { align: 'min' })
+  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] })
   const part1 = cad.rotate_euler(part0, { angles: [45, 0, 0] })
   return { shape: part1 }
 }`
@@ -236,7 +236,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('angle slot with a unit, and 0 angles → ok=true', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { align: 'min' })
+  const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] })
   const part1 = cad.rotate_euler(part0, { angles: [45 * DEGREE, 0, 0] })
   return { shape: part1 }
 }`
@@ -247,7 +247,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
   it('E_DIM_MISMATCH: operator pass is always on (26.0 ** MM) → stage=dimension', () => {
     const code = `export default async (cad) => {
   const zz = 26.0 ** MM
-  const part0 = cad.box(26.0 * MM, 20.5 * MM, zz, { align: 'min' })
+  const part0 = cad.box(26.0 * MM, 20.5 * MM, zz, { pnt: [0, 0, 0] })
   return { shape: part0 }
 }`
     const result = makeRuntime().check(code)
@@ -258,7 +258,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('10 * MM on dimensioned slot → ok=true (unit literal is valid)', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box(10 * MM, 10 * MM, 10 * MM, { centered: true })
+  const part0 = cad.box(10 * MM, 10 * MM, 10 * MM, { pnt: [-5 * MM, -5 * MM, -5 * MM] })
   return { shape: part0 }
 }`
     const result = makeRuntime().check(code)
@@ -267,7 +267,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('10 * INCH on dimensioned slot → ok=true (inch is also length)', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box(10 * INCH, 10 * INCH, 10 * INCH, { centered: true })
+  const part0 = cad.box(10 * INCH, 10 * INCH, 10 * INCH, { pnt: [-5 * INCH, -5 * INCH, -5 * INCH] })
   return { shape: part0 }
 }`
     const result = makeRuntime().check(code)
@@ -276,7 +276,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('object form with a bare length → ok=true (5 means 5 mm)', () => {
     const code = `export default async (cad) => {
-  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
+  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { pnt: [0, 0, 0] })
   const p1 = cad.fai_extrude(p0, { length: 5 })
   return { shape: p1 }
 }`
@@ -286,7 +286,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('object form with a bare angle → ok=true，warnings 带 (angle slot)', () => {
     const code = `export default async (cad) => {
-  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
+  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { pnt: [0, 0, 0] })
   const p1 = cad.draft(p0, { faces: "|Z", angleDeg: 3 })
   return { shape: p1 }
 }`
@@ -297,7 +297,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('object form with a unit angle → ok=true', () => {
     const code = `export default async (cad) => {
-  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
+  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { pnt: [0, 0, 0] })
   const p1 = cad.draft(p0, { faces: "|Z", angleDeg: 3 * DEGREE })
   return { shape: p1 }
 }`
@@ -307,7 +307,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('fai_extrude with 5 * MM → ok=true', () => {
     const code = `export default async (cad) => {
-  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { align: 'min' })
+  const p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { pnt: [0, 0, 0] })
   const p1 = cad.fai_extrude(p0, { length: 5 * MM })
   return { shape: p1 }
 }`
@@ -332,7 +332,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('box object form with bare lengths → ok=true', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box({ align: 'min', width: 10, depth: 10, height: 10 })
+  const part0 = cad.box({ width: 10, depth: 10, height: 10, pnt: [0, 0, 0] })
   return { shape: part0 }
 }`
     const result = makeRuntime().check(code)
@@ -341,7 +341,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 
   it('box object form with a bare 0 → ok=true (zero exception)', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box({ align: 'min', width: 0, depth: 0, height: 0 })
+  const part0 = cad.box({ width: 0, depth: 0, height: 0, pnt: [0, 0, 0] })
   return { shape: part0 }
 }`
     expect(makeRuntime().check(code).ok).toBe(true)

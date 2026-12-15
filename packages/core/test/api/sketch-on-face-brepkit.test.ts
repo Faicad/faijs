@@ -125,7 +125,7 @@ async function topFaceRefOf(runtime: ReturnType<typeof createEditorRuntime>): Pr
 
 /** 1-based ordinal of the box face whose outward normal is +Z (brepkit BREP engine). */
 async function boxTopFaceOrdinal(runtime: ReturnType<typeof createEditorRuntime>): Promise<number> {
-  const base = await runtime.execute('const p0 = cad.box(10, 10, 10, { align: "min" })\n')
+  const base = await runtime.execute('const p0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n')
   if (base.failedAt) throw new Error(base.failedAt.message)
   const s = base.outputs.get(asPartName('p0')) as Shape | undefined
   if (!s) throw new Error('no box output')
@@ -164,7 +164,7 @@ describe('brepkit × cad.sketchOnFace engine verdict', () => {
     const runtime = createEditorRuntime(PORTS(), 'brep')
     const top = await boxTopFaceOrdinal(runtime)
     const result = await runtime.execute(
-      `const p0 = cad.box(10, 10, 10, { align: 'min' })\n` +
+      `const p0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n` +
         `const sk = cad.sketchOnFace({ contours: ${squareContour()}, on: p0, face: ${top} })\n`,
     )
     expect(result.failedAt?.message ?? 'no failure').toBe('no failure')

@@ -57,11 +57,11 @@ describe('occt × 圆柱投影（母线存在 + y 向上契约留档）', () => 
   beforeAll(async () => {
     await initOcctWasm()
     rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   async function cylinderShape(): Promise<Shape> {
-    const res = await rt.execute('let p0 = cad.cylinder(10, 30, { centered: true })')
+    const res = await rt.execute('let p0 = cad.cylinder(10, 30, { pnt: [0, 0, -15] })')
     expect(res.failedAt?.message ?? 'no failure').toBe('no failure')
     const s = res.outputs.get('p0' as never) as Shape
     expect(s).toBeDefined()

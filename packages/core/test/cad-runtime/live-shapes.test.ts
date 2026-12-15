@@ -41,8 +41,8 @@ function liveShapeNames(
 describe('computeLiveShapes: 消费判定', () => {
   it('boolean: box + sphere + subtract → 仅 subtract 终端', () => {
     const names = liveShapeNames([
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
-      'let part1 = cad.sphere({ radius: 8, center: [5, 0, 0] })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'let part1 = cad.sphere({ radius: 8, pnt: [5, 0, 0] })',
       'let part2 = cad.subtract(part0, part1)',
     ].join('\n'))
     expect(names).toEqual(['part2'])
@@ -56,7 +56,7 @@ describe('computeLiveShapes: 消费判定', () => {
     //      就取消该行的消费判定（阵列/镜像/compound 走这条通道；布尔 2026-10-22 起
     //      不再声明，改为默认消费）。
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.cylinder({ radius: 5, height: 20 })',
       'let part2 = cad.subtract(part0, part1)',
     ].join('\n')
@@ -76,7 +76,7 @@ describe('computeLiveShapes: 消费判定', () => {
 
   it('链式重赋值 → 仅 1 终端', () => {
     const names = liveShapeNames([
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'part0 = cad.translate(part0, { offset: [5, 0, 0] })',
     ].join('\n'))
     expect(names).toEqual(['part0'])
@@ -85,7 +85,7 @@ describe('computeLiveShapes: 消费判定', () => {
   it('被 keep 声明的输入不被消费（独立语句 → R1，且与位置无关）', () => {
     // keep 声明写在**消费语句之后**照样生效（全局声明语义）——用户示例即是此形态。
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.union(part0)',
       'part0.keep()',
     ].join('\n')
@@ -94,7 +94,7 @@ describe('computeLiveShapes: 消费判定', () => {
 
   it('keepHidden 声明保留但隐藏（hidden=true）', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.union(part0)',
       'part0.keepHidden()',
     ].join('\n')
@@ -114,7 +114,7 @@ describe('computeLiveShapes: 消费判定', () => {
   it('R3：赋值但输出非几何（测量/查询）→ 不消费输入', () => {
     // 模拟第三方测量函数：输出是数值（非 shape）——R3 短路
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
     ].join('\n')
     const meta = extractMetadata(code)
     const measureLine: StatementSummary = {
@@ -142,7 +142,7 @@ describe('computeLiveShapes: 消费判定', () => {
 
   it('函数体 keep 登记（C1）→ 输入不被消费', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.group(part0, { members: [part0] })',
     ].join('\n')
     const fnKeep = new Map<number, KeepRegistration>()
@@ -152,7 +152,7 @@ describe('computeLiveShapes: 消费判定', () => {
 
   it('hidden：脚本声明覆盖库函数体登记（keep() 让 hidden=false 胜出）', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.union(part0)',
       'part0.keepHidden()',
       'let part2 = cad.scale(part1, 2)',
@@ -175,7 +175,7 @@ describe('computeLiveShapes: 消费判定', () => {
   })
 
   it('无生产者（跨文件引用/手工注入）→ 直接终端', () => {
-    const meta = extractMetadata('let part1 = cad.box(10, 10, 10, { centered: true })')
+    const meta = extractMetadata('let part1 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })')
     const terminals = computeLiveShapes({
       lines: meta.lines,
       blocks: [],
@@ -189,7 +189,7 @@ describe('computeLiveShapes: 消费判定', () => {
 describe('P25 §3.7 规则 1：无赋值裸调用默认不消费（R2）', () => {
   it('R2：只读裸调用（projectView）不消费输入 → 输入仍终端', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'cad.projectView(part0, "front")',
     ].join('\n')
     expect(liveShapeNames(code)).toEqual(['part0'])
@@ -197,7 +197,7 @@ describe('P25 §3.7 规则 1：无赋值裸调用默认不消费（R2）', () =>
 
   it('R2：修改类裸调用（fai_drill）本身不消费 → 输入仍终端（写回由 inplaceWrites 登记）', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'cad.fai_drill(part0, { diameter: 3 })',
     ].join('\n')
     expect(liveShapeNames(code)).toEqual(['part0'])
@@ -205,7 +205,7 @@ describe('P25 §3.7 规则 1：无赋值裸调用默认不消费（R2）', () =>
 
   it('R2：多行裸调用都不消费（自赋值与只读一视同仁）', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'cad.projectView(part0, "front")',
       'cad.faceNormal(part0, 0)',
     ].join('\n')
@@ -214,7 +214,7 @@ describe('P25 §3.7 规则 1：无赋值裸调用默认不消费（R2）', () =>
 
   it('R2 不破坏 R5：赋值语句（const/重赋值）仍按原规则消费', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.subtract(part0)',
     ].join('\n')
     // part0 被 subtract 赋值行消费 → 仅 part1 终端
@@ -223,7 +223,7 @@ describe('P25 §3.7 规则 1：无赋值裸调用默认不消费（R2）', () =>
 
   it('inplaceWrites：修改类裸调用把 producer 锚到该行——写回前的旧消费不误伤新值', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })', // 行1 producer
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', // 行1 producer
       'const p1 = cad.subtract(part0)',                      // 行2 消费旧 part0
       'cad.fai_drill(part0, { diameter: 3 })',               // 行3 裸调用写回
     ].join('\n')
@@ -235,7 +235,7 @@ describe('P25 §3.7 规则 1：无赋值裸调用默认不消费（R2）', () =>
 
   it('inplaceWrites：登记行之后的真实消费仍取消终端资格', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })', // 行1
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', // 行1
       'cad.fai_drill(part0, { diameter: 3 })',               // 行2 写回
       'const p1 = cad.scale(part0, 2)',                      // 行3 消费新值
     ].join('\n')
@@ -244,7 +244,7 @@ describe('P25 §3.7 规则 1：无赋值裸调用默认不消费（R2）', () =>
 
   it('inplaceWrites：只读裸调用行即使有登记也不会被 producer 误用（行号无对应 line 则忽略）', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })', // 行1
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', // 行1
       'cad.projectView(part0, "front")',                     // 行2 只读
     ].join('\n')
     // 即使外部误传了不存在的行号登记，也不影响（找不到 line 时忽略）
@@ -290,7 +290,7 @@ describe('P25 §3.7 规则 1：无赋值裸调用默认不消费（R2）', () =>
 
     it('mirror 消费 fillet/extrude 声明 → 仅 mirroring 终端（fillet 2 / extrude 4 样本形态）', () => {
       const code = [
-        'let base = cad.box(20, 20, 20, { centered: true })',
+        'let base = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
         'let fil = cad.fillet(base, { edges: [cad.edgeRef(base, 0)], radius: 2 })',
         'let mir = cad.mirror(fil, { normal: [0, 1, 0], at: [0, 0, 0] })',
       ].join('\n')

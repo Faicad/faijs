@@ -43,7 +43,7 @@ function volumeOf(s: Shape): number {
 }
 
 const TWO_BOXES =
-  `let part0 = cad.box(10,10,10, { align: 'min' })\n` +
+  `let part0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\n` +
   `let part1 = cad.translate(part0, 5, 0, 0)\n`
 
 beforeAll(async () => {

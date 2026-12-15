@@ -45,8 +45,8 @@ describe('GOTCHA: nested defineOp calls inside a TS library function', () => {
     const rt = createRuntime(ports(), { mylib: nestedLib as never })
     const result = await rt.execute(
       [
-        'let part0 = cad.box(20, 20, 20, { align: "min" })',
-        'let part1 = mylib.subtractTwice(part0, cad.box(4, 4, 40, { align: "min" }))',
+        'let part0 = cad.box(20, 20, 20, { pnt: [0, 0, 0] })',
+        'let part1 = mylib.subtractTwice(part0, cad.box(4, 4, 40, { pnt: [0, 0, 0] }))',
       ].join('\n'),
     )
     expect(result.failedAt).toBeUndefined()
@@ -57,7 +57,7 @@ describe('GOTCHA: nested defineOp calls inside a TS library function', () => {
     const rt = createRuntime(ports(), { mylib: nestedLib as never })
     const result = await rt.execute(
       [
-        'let part0 = cad.box(20, 20, 20, { align: "min" })',
+        'let part0 = cad.box(20, 20, 20, { pnt: [0, 0, 0] })',
         'let part1 = mylib.boxThenSubtract(part0)',
       ].join('\n'),
     )

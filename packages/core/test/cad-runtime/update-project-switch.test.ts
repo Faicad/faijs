@@ -93,8 +93,8 @@ interface Case {
 }
 
 const A3 = [
-  'let part0 = cad.box(10, 10, 10, { centered: true })',
-  'let part1 = cad.box(20, 10, 10, { centered: true })',
+  'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+  'let part1 = cad.box(20, 10, 10, { pnt: [-10, -5, -5] })',
   'let part2 = cad.union(part0, part1)',
 ].join('\n')
 
@@ -103,7 +103,7 @@ const cases: Case[] = [
   {
     name: '追加一行',
     a: A3,
-    b: `${A3}\nlet part3 = cad.box(5, 5, 5, { centered: true })`,
+    b: `${A3}\nlet part3 = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })`,
     path: 'incremental',
     startLine: 4,
   },
@@ -125,7 +125,7 @@ const cases: Case[] = [
   {
     name: '工程换短（行数减少）',
     a: A3,
-    b: 'let part0 = cad.box(10, 20, 30, { align: "min" })',
+    b: 'let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })',
     path: 'full',
   },
 
@@ -133,13 +133,13 @@ const cases: Case[] = [
   {
     name: 'B 少了 pin 且更长（旧变量残留回归）',
     a: [
-      'let base = cad.box(20, 20, 10, { centered: true })',
-      'let pin = cad.cylinder(3, 10, { centered: true })',
+      'let base = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })',
+      'let pin = cad.cylinder(3, 10, { pnt: [0, 0, -5] })',
       'let part0 = cad.union(base, pin)',
     ].join('\n'),
     b: [
-      'let base = cad.box(20, 20, 10, { centered: true })',
-      'let boss = cad.cylinder(6, 12, { centered: true })',
+      'let base = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })',
+      'let boss = cad.cylinder(6, 12, { pnt: [0, 0, -6] })',
       'let cut = cad.subtract(base, boss)',
       'let part0 = cad.union(cut, base)',
     ].join('\n'),
@@ -149,15 +149,15 @@ const cases: Case[] = [
   {
     name: 'A 有函数定义、B 没有（函数产出同样不得残留）',
     a: [
-      'let base = cad.box(10, 10, 10, { centered: true })',
+      'let base = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'function makeBox(w) {',
-      '  return cad.box(w, w, w, { centered: true })',
+      '  return cad.box(w, w, w, { pnt: [-w / 2, -w / 2, -w / 2] })',
       '}',
       'let part0 = makeBox(10)',
     ].join('\n'),
     b: [
-      'let base = cad.box(10, 10, 10, { centered: true })',
-      'let part1 = cad.box(20, 20, 20, { centered: true })',
+      'let base = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'let part1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part2 = cad.union(base, part1)',
       'let part3 = cad.subtract(part2, part1)',
       'let part4 = cad.union(part3, base)',
@@ -170,12 +170,12 @@ const cases: Case[] = [
   {
     name: 'A 的裸调用原地写回 part0、B 同一行是普通语句',
     a: [
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'cad.translate(part0, { offset: [5, 0, 0] })',
     ].join('\n'),
     b: [
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
-      'let part1 = cad.box(5, 5, 5, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'let part1 = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })',
       'let part2 = cad.union(part0, part1)',
     ].join('\n'),
     path: 'incremental',
@@ -186,12 +186,12 @@ const cases: Case[] = [
   {
     name: 'A 显式重赋值 part0、B 不再重赋值（显式链同样要回退）',
     a: [
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'part0 = cad.translate(part0, { offset: [5, 0, 0] })',
     ].join('\n'),
     b: [
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
-      'let part1 = cad.box(5, 5, 5, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'let part1 = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })',
       'let part2 = cad.union(part0, part1)',
     ].join('\n'),
     path: 'incremental',

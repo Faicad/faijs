@@ -38,11 +38,11 @@ describe('执行结果范围 = 本轮零件（跨 execute 收敛）', () => {
   }, 120000)
 
   it('改名后 topology / naming 只剩本轮零件', async () => {
-    const first = await rt.execute('let a = cad.box(10, 10, 10, { centered: true })')
+    const first = await rt.execute('let a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })')
     expect(first.failedAt).toBeUndefined()
     expect(keysOf(first.topology)).toEqual(['a'])
 
-    const second = await rt.execute('let b = cad.cylinder(3, 10, { centered: true, segments: 24 })')
+    const second = await rt.execute('let b = cad.cylinder(3, 10, { segments: 24, pnt: [0, 0, -5] })')
     expect(second.failedAt).toBeUndefined()
 
     // 三个结果面同一套键集：brepSolids / topology / naming 都只描述本轮 ctx。
@@ -54,7 +54,7 @@ describe('执行结果范围 = 本轮零件（跨 execute 收敛）', () => {
   }, 120000)
 
   it('同几何重跑仍走指纹复用（收敛不破坏缓存命中）', async () => {
-    const code = 'let c = cad.box(12, 12, 12, { centered: true })'
+    const code = 'let c = cad.box(12, 12, 12, { pnt: [-6, -6, -6] })'
     const first = await rt.execute(code)
     const second = await rt.execute(code)
 
@@ -70,7 +70,7 @@ describe('执行结果范围 = 本轮零件（跨 execute 收敛）', () => {
     // 归属都是旧几何的）。端侧探针就是这么炸的：drill 过的 part0（7 张面）换回素
     // box（6 张），面表行覆盖的三角形数与显示 mesh 对不上 → E_TOPO_FACE_MESH_MISMATCH。
     const drilled = await rt.execute([
-      'let p = cad.box(10, 20, 30, { centered: true })',
+      'let p = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })',
       "p = cad.fai_drill(p, { diameter: 5, depth: 0, holeType: 'simple', direction: 'normal', tolerance: 0.3, snapEnabled: true, position: [0, 0, 15] })",
     ].join('\n'))
     expect(drilled.failedAt).toBeUndefined()
@@ -78,7 +78,7 @@ describe('执行结果范围 = 本轮零件（跨 execute 收敛）', () => {
     // 带孔件：上下端面 + 4 侧壁 + 孔壁 = 7 张面。
     expect(drilledTopo?.data.faces?.length).toBe(7)
 
-    const plain = await rt.execute('let p = cad.box(10, 20, 30, { centered: true })')
+    const plain = await rt.execute('let p = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })')
     expect(plain.failedAt).toBeUndefined()
     const plainTopo = plain.topology?.get(asPartName('p'))
 

@@ -33,7 +33,7 @@ function dump(label: string, part: string): void {
 const runtime = createRuntime(createNodePorts(), 'brep')
 try {
   const result = await runtime.execute(`
-    const b = cad.box({ width: 10, depth: 10, height: 10, at: [0,0,0], centered: false })
+    const b = cad.box({ width: 10, depth: 10, height: 10, pnt: [0, 0, 0] })
     const s = cad.createSketch(${SQUARE})
     const e = cad.extrude(s, [0, 0, 10])
     const p = cad.place(e, { rotation: [0,0,0,1], position: [0,0,10] })

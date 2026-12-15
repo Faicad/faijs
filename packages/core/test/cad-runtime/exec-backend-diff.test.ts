@@ -35,7 +35,7 @@ let rt: CadRuntime
 
 beforeAll(async () => {
   rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
-  await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+  await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
 })
 
 /** Run code on both backends; return per-backend ctx fingerprints + failure. */
@@ -64,7 +64,7 @@ async function runBoth(code: string): Promise<{
 describe('exec-backend differential: vm vs interpreter (expressions & simple statements)', () => {
   it('three-line op pipeline: identical geometry fingerprints', async () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.sphere({ radius: 10 })',
       'let part2 = cad.union(part0, part1)',
     ].join('\n')
@@ -111,7 +111,7 @@ describe('exec-backend differential: functions, blocks, control flow', () => {
   it('hoisted function + call: identical geometry fingerprints', async () => {
     const code = [
       'function mk(d) {',
-      '  return cad.box(d, d, d, { centered: true })',
+      '  return cad.box(d, d, d, { pnt: [-d / 2, -d / 2, -d / 2] })',
       '}',
       'let s = mk(12)',
       'let t = mk(6)',
@@ -131,7 +131,7 @@ describe('exec-backend differential: functions, blocks, control flow', () => {
     const code = [
       'let part0 = mk(12)',
       'function mk(d) {',
-      '  return cad.box(d, d, d, { centered: true })',
+      '  return cad.box(d, d, d, { pnt: [-d / 2, -d / 2, -d / 2] })',
       '}',
     ].join('\n')
     const r = await runBoth(code)
@@ -249,7 +249,7 @@ describe('exec-backend differential: functions, blocks, control flow', () => {
 
   it('bare call writeback (union in place): identical fingerprints', async () => {
     const code = [
-      'let a = cad.box(10, 10, 10, { centered: true })',
+      'let a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let b = cad.sphere({ radius: 4 })',
       'cad.union(a, b)',
     ].join('\n')
@@ -262,7 +262,7 @@ describe('exec-backend differential: functions, blocks, control flow', () => {
 
   it('in-place member method call: both fail identically (mesh path has no .fuse)', async () => {
     const code = [
-      'let a = cad.box(10, 10, 10, { centered: true })',
+      'let a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let b = cad.sphere({ radius: 4 })',
       'a.fuse(b)',
     ].join('\n')
@@ -304,9 +304,9 @@ describe('exec-backend differential: functions, blocks, control flow', () => {
  * sequence) and asserts both backends succeed with identical results.
  */
 describe('exec-backend differential: constraint 2 — namespace binding in non-statement positions', () => {
-  it('array literal: [cad.box(..., { align: "min" })] — identical geometry', async () => {
+  it('array literal: [cad.box(..., { pnt: [-2,-2,-2] })] — identical geometry', async () => {
     const code = [
-      'let arr = [cad.box(4, 4, 4, { centered: true })]',
+      'let arr = [cad.box(4, 4, 4, { pnt: [-2, -2, -2] })]',
       'let b = arr[0]',
     ].join('\n')
     const r = await runBoth(code)
@@ -328,10 +328,10 @@ describe('exec-backend differential: constraint 2 — namespace binding in non-s
     expect(r.interp.fp).toEqual(r.vm.fp)
   })
 
-  it('conditional expression: cond ? cad.box(..., { align: "min" }) : cad.sphere(...)', async () => {
+  it('conditional expression: cond ? cad.box(..., { pnt: [-2,-2,-2] }) : cad.sphere(...)', async () => {
     const code = [
       'let pick = 1',
-      'let s = pick > 0 ? cad.box(5, 5, 5, { centered: true }) : cad.sphere({ radius: 3 })',
+      'let s = pick > 0 ? cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] }) : cad.sphere({ radius: 3 })',
     ].join('\n')
     const r = await runBoth(code)
     expect(r.vm.failedAt).toBeUndefined()
@@ -340,9 +340,9 @@ describe('exec-backend differential: constraint 2 — namespace binding in non-s
     expect(r.interp.fp).toEqual(r.vm.fp)
   })
 
-  it('member access chain: [cad.box(..., { align: "min" })].length — identical values', async () => {
+  it('member access chain: [cad.box(..., { pnt: [-2,-2,-2] })].length — identical values', async () => {
     const code = [
-      'let arr = [cad.box(2, 2, 2, { centered: true })]',
+      'let arr = [cad.box(2, 2, 2, { pnt: [-1, -1, -1] })]',
       'let n = arr.length',
     ].join('\n')
     const r = await runBoth(code)
@@ -353,7 +353,7 @@ describe('exec-backend differential: constraint 2 — namespace binding in non-s
 
   it('template literal with ns call in interpolation — identical values', async () => {
     const code = [
-      'let a = cad.box(2, 2, 2, { centered: true })',
+      'let a = cad.box(2, 2, 2, { pnt: [-1, -1, -1] })',
       'let tag = `has:${a === null ? "no" : "yes"}`',
     ].join('\n')
     const r = await runBoth(code)
@@ -364,7 +364,7 @@ describe('exec-backend differential: constraint 2 — namespace binding in non-s
 
   it('binary expression with ns call operand — identical values', async () => {
     const code = [
-      'let a = cad.box(5, 5, 5, { centered: true })',
+      'let a = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })',
       'let kind = a === null ? 0 : 1',
     ].join('\n')
     const r = await runBoth(code)
@@ -386,7 +386,7 @@ describe('exec-backend differential: constraint 2 — namespace binding in non-s
 
   it('nested array + object + conditional combined — identical geometry', async () => {
     const code = [
-      'let parts = [{ box: cad.box(3, 3, 3, { centered: true }) }, { sph: cad.sphere({ radius: 2 }) }]',
+      'let parts = [{ box: cad.box(3, 3, 3, { pnt: [-1.5, -1.5, -1.5] }) }, { sph: cad.sphere({ radius: 2 }) }]',
       'let pick = 0',
       'let extra = pick === 0 ? parts[0].box : parts[1].sph',
     ].join('\n')
@@ -403,7 +403,7 @@ describe('exec-backend differential: constraint 1 — function body reads top-le
     const code = [
       'const SIZE = 5',
       'function mk(d) {',
-      '  return cad.box(SIZE + d, SIZE, SIZE, { centered: true })',
+      '  return cad.box(SIZE + d, SIZE, SIZE, { pnt: [-SIZE + d / 2, -SIZE / 2, -SIZE / 2] })',
       '}',
       'let part = mk(2)',
     ].join('\n')
@@ -418,7 +418,7 @@ describe('exec-backend differential: constraint 1 — function body reads top-le
     const code = [
       'let W = 5',
       'function mk() {',
-      '  return cad.box(W, W, W, { centered: true })',
+      '  return cad.box(W, W, W, { pnt: [-W / 2, -W / 2, -W / 2] })',
       '}',
       'let a = mk()',
       'W = 8',
@@ -439,7 +439,7 @@ describe('exec-backend differential: constraint 1 — function body reads top-le
       '  return helper()',
       '}',
       'function helper() {',
-      '  return cad.box(3, 3, 3, { centered: true })',
+      '  return cad.box(3, 3, 3, { pnt: [-1.5, -1.5, -1.5] })',
       '}',
       'let part = mk()',
     ].join('\n')
@@ -453,7 +453,7 @@ describe('exec-backend differential: constraint 1 — function body reads top-le
   it('function defined before top-level const (forward reference to variable)', async () => {
     const code = [
       'function mk(d) {',
-      '  return cad.box(SIZE + d, SIZE, SIZE, { centered: true })',
+      '  return cad.box(SIZE + d, SIZE, SIZE, { pnt: [-SIZE + d / 2, -SIZE / 2, -SIZE / 2] })',
       '}',
       'const SIZE = 5',
       'let part = mk(2)',
@@ -470,7 +470,7 @@ describe('exec-backend differential: constraint 1 — function body reads top-le
       'const SIZE = 5',
       'function mk() {',
       '  let SIZE = 10',
-      '  return cad.box(SIZE, SIZE, SIZE, { centered: true })',
+      '  return cad.box(SIZE, SIZE, SIZE, { pnt: [-SIZE / 2, -SIZE / 2, -SIZE / 2] })',
       '}',
       'let part = mk()',
     ].join('\n')
@@ -493,7 +493,7 @@ describe('exec-backend differential: constraint 1 — function body reads top-le
       '  return SIZE + helper()',
       '}',
       'let n = mk()',
-      'let part = cad.box(n, 1, 1, { centered: true })',
+      'let part = cad.box(n, 1, 1, { pnt: [-n / 2, -0.5, -0.5] })',
     ].join('\n')
     const r = await runBoth(code)
     expect(r.vm.failedAt).toBeUndefined()
@@ -515,7 +515,7 @@ describe('exec-backend differential: constraint 1 — function body reads top-le
       '}',
       'let a = mk(true)',
       'let b = mk(false)',
-      'let part = cad.box(a + b, 1, 1, { centered: true })',
+      'let part = cad.box(a + b, 1, 1, { pnt: [-a + b / 2, -0.5, -0.5] })',
     ].join('\n')
     const r = await runBoth(code)
     expect(r.vm.failedAt).toBeUndefined()
@@ -529,7 +529,7 @@ describe('exec-backend differential: constraint 1 — function body reads top-le
       'const SIZE = 5',
       'function mk() {',
       '  let dims = { SIZE }',
-      '  return cad.box(dims.SIZE, dims.SIZE, dims.SIZE, { centered: true })',
+      '  return cad.box(dims.SIZE, dims.SIZE, dims.SIZE, { pnt: [-dims.SIZE / 2, -dims.SIZE / 2, -dims.SIZE / 2] })',
       '}',
       'let part = mk()',
     ].join('\n')
@@ -545,11 +545,11 @@ describe('exec-backend differential: constraint 1 — function body reads top-le
       'const SIZE = 5',
       'function mk() {',
       '  SIZE = 20',
-      '  return cad.box(SIZE, 1, 1, { centered: true })',
+      '  return cad.box(SIZE, 1, 1, { pnt: [-SIZE / 2, -0.5, -0.5] })',
       '}',
       'let p = mk()',
       'let q = SIZE',
-      'let outer = cad.box(q, 1, 1, { centered: true })',
+      'let outer = cad.box(q, 1, 1, { pnt: [-q / 2, -0.5, -0.5] })',
     ].join('\n')
     // fp：p = 20×1×1（写本地后同调用内可见），outer = 5×1×1（顶层不变）
     const r = await runBoth(code)
@@ -576,7 +576,7 @@ describe('exec-backend differential: constraint 1 — function body reads top-le
       '  return fib(n - 1) + fib(n - 2)',
       '}',
       'let f10 = fib(10)',
-      'let part = cad.box(f10, 1, 1, { centered: true })',
+      'let part = cad.box(f10, 1, 1, { pnt: [-f10 / 2, -0.5, -0.5] })',
     ].join('\n')
     const r = await runBoth(code)
     expect(r.vm.failedAt).toBeUndefined()
@@ -591,7 +591,7 @@ describe('exec-backend differential: constraint 1 — function body reads top-le
     const code = [
       'const SIZE = 5',
       'function mk(d = SIZE) {',
-      '  return cad.box(d, 1, 1, { centered: true })',
+      '  return cad.box(d, 1, 1, { pnt: [-d / 2, -0.5, -0.5] })',
       '}',
       'let part = mk()',
     ].join('\n')

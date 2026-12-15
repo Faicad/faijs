@@ -19,7 +19,7 @@ import { transformShape, translateShape } from './meshdata/ops'
 import { geoToManifoldMesh } from '../boolean/csg-backend'
 import type { Shape, BoxParams, SphereParams, CylinderParams, ConeParams, WedgeParams, SdfParams } from '@faicad/faijs/shape/types'
 import { clampNRad } from '@faicad/faijs/shape/types'
-import { ALIGN_BASE, ALIGN_CENTER_ALL, anchorShift, resolveAlign } from '@faicad/faijs/anchor'
+import { rejectAlignParams, resolvePnt } from '@faicad/faijs/anchor'
 
 // ── 内部工具 ──
 
@@ -36,17 +36,14 @@ const ROT_Y_TO_Z = new Mat4().makeRotationX(Math.PI / 2)
 // ── 创建 API ──
 
 /**
- * Create a box solid (brepjs contract, §4.1 A 决策).
+ * Create a box solid.
  *
- * `box(width, depth, height)` — X=width, Y=depth, Z=height — places the
- * min-corner at the origin by default (`centered:false`), bottom flush at
- * z=0. `centered: true` centers the box at the origin; `at` is BASE
- * semantics (bottom-center, same as cylinder/cone) — with `centered: true`
- * given together, `at` is the box center. The `segments` option is consumed
- * by the tessellation caller (this mesh builder keeps it via clampNRad when
- * present).
+ * `box(width, depth, height)` — X=width, Y=depth, Z=height. Placement follows
+ * FreeCAD `Part.makeBox`: `pnt` is the **min corner**, so a bare call spans
+ * `0..width / 0..depth / 0..height` — the same vertex coordinates the brep chain
+ * produces. `segments` is consumed by `clampNRad` when present.
  *
- * @param params - box parameters (width/depth/height, optional at/centered/segments).
+ * @param params - box parameters (width/depth/height, optional pnt/segments).
  * @returns the box shape.
  */
 export function box(params: BoxParams): Shape {
@@ -55,21 +52,13 @@ export function box(params: BoxParams): Shape {
   // after the +90° rotateX the dims map to X=width, Y=depth, Z=height.
   const geo = boxGeometry(width, height, depth)
   const rotated = transformShape(geo, ROT_Y_TO_Z)
-  // 锚点（2026-11-03：`at`/`align` 正交，解析统一在 src/anchor.ts）：three 的
-  // BoxGeometry 以原点为中心 ⇒ nativeMin = −size/2，而 brep 侧 nativeMin = 0；
-  // 两边代入同一条 shift 公式后包围盒逐点相同（这就是两路径不会分叉的保证）。
-  const align = resolveAlign({
-    op: 'box',
-    align: params.align,
-    centered: params.centered,
-    defaultAlign: ALIGN_BASE,
-  })
-  const [tx, ty, tz] = anchorShift({
-    size: [width, depth, height],
-    nativeMin: [-width / 2, -depth / 2, -height / 2],
-    align,
-    at: params.at,
-  })
+  rejectAlignParams('box', params as unknown as Record<string, unknown>)
+  const pnt = resolvePnt({ op: 'box', pnt: params.pnt, legacy: params.at, legacyName: 'at' })
+  // 生成器是 three 系（原点居中）⇒ 换算到契约帧要 +size/2。该换算**只在这一处**发生，
+  // 且与 pnt 合并成一次平移：产物即 0..size 再整体落到 pnt。
+  const tx = pnt[0] + width / 2
+  const ty = pnt[1] + depth / 2
+  const tz = pnt[2] + height / 2
   const translated = tx !== 0 || ty !== 0 || tz !== 0
     ? translateShape(rotated, tx, ty, tz)
     : rotated
@@ -98,19 +87,10 @@ export function sphere(params: SphereParams): Shape {
   const segs = clampNRad(params.nRad ?? params.segments)
   const geo = sphereGeometry(params.radius, segs, segs)
   const rotated = transformShape(geo, ROT_Y_TO_Z)
-  // 球面对称 ⇒ 原生锚点（球心在原点）就是三轴居中；`center`/`at` 是锚点落点。
-  const align = resolveAlign({
-    op: 'sphere',
-    align: params.align,
-    defaultAlign: ALIGN_CENTER_ALL,
-  })
-  const r = params.radius
-  const [tx, ty, tz] = anchorShift({
-    size: [2 * r, 2 * r, 2 * r],
-    nativeMin: [-r, -r, -r],
-    align,
-    at: params.center,
-  })
+  // 球心即原点 ⇒ 生成器帧与契约帧一致，无需换算；`pnt` 直接就是平移量。
+  rejectAlignParams('sphere', params as unknown as Record<string, unknown>)
+  const pnt = resolvePnt({ op: 'sphere', pnt: params.pnt, legacy: params.center, legacyName: 'center' })
+  const [tx, ty, tz] = pnt
   const translated = tx !== 0 || ty !== 0 || tz !== 0
     ? translateShape(rotated, tx, ty, tz)
     : rotated
@@ -132,20 +112,13 @@ export function cylinder(params: CylinderParams): Shape {
   const segs = clampNRad(params.nRad ?? params.segments)
   const geo = cylinderGeometry(params.radius, params.radius, params.height, segs)
   const rotated = transformShape(geo, ROT_Y_TO_Z)
-  // geometry（rotateX 后）沿 z ∈ [-h/2, +h/2]（three 默认 Y-up 居中）⇒ nativeMin
-  // 为 (−r, −r, −h/2)；锚点解析与 brep 侧共用 src/anchor.ts 的一条公式。
-  const align = resolveAlign({
-    op: 'cylinder',
-    align: params.align,
-    centered: params.centered,
-    defaultAlign: ALIGN_BASE,
-  })
-  const [tx, ty, tz] = anchorShift({
-    size: [2 * params.radius, 2 * params.radius, params.height],
-    nativeMin: [-params.radius, -params.radius, -params.height / 2],
-    align,
-    at: params.at,
-  })
+  // 生成器 XY 以轴心为原点、轴向 ±h/2（three 默认居中）⇒ 要落成「pnt = 底面轴心」，
+  // 平移量是 (pnt.x, pnt.y, pnt.z + h/2)：XY 不加 r（契约里 r 本来就是半径的偏移）。
+  rejectAlignParams('cylinder', params as unknown as Record<string, unknown>)
+  const pnt = resolvePnt({ op: 'cylinder', pnt: params.pnt, legacy: params.at, legacyName: 'at' })
+  const tx = pnt[0]
+  const ty = pnt[1]
+  const tz = pnt[2] + params.height / 2
   const translated = translateShape(rotated, tx, ty, tz)
   // 面结构（P4 面级）：CylinderGeometry 三角形布局稳定——侧面 2*segs（tri 0..2segs-1）、
   // 顶盖 segs、底盖 segs。面号（本链行号）：0=侧面, 1=顶, 2=底。
@@ -180,20 +153,12 @@ export function cone(params: ConeParams): Shape {
     geo = cylinderGeometry(params.radiusTop, params.radiusBottom, params.height, segs)
   }
   const rotated = transformShape(geo, ROT_Y_TO_Z)
-  // 同 cylinder：原生沿 z ∈ [-h/2, +h/2]，锚点解析走 src/anchor.ts 的统一公式。
-  const align = resolveAlign({
-    op: 'cone',
-    align: params.align,
-    centered: params.centered,
-    defaultAlign: ALIGN_BASE,
-  })
-  const bottomR = Math.max(params.radiusBottom, params.radiusTop)
-  const [tx, ty, tz] = anchorShift({
-    size: [2 * bottomR, 2 * bottomR, params.height],
-    nativeMin: [-bottomR, -bottomR, -params.height / 2],
-    align,
-    at: params.at,
-  })
+  // 同 cylinder：生成器 XY 以轴心为原点、轴向 ±h/2 ⇒ 平移量 (pnt.x, pnt.y, pnt.z + h/2)。
+  rejectAlignParams('cone', params as unknown as Record<string, unknown>)
+  const pnt = resolvePnt({ op: 'cone', pnt: params.pnt, legacy: params.at, legacyName: 'at' })
+  const tx = pnt[0]
+  const ty = pnt[1]
+  const tz = pnt[2] + params.height / 2
   const translated = translateShape(rotated, tx, ty, tz)
   // 面结构（P4 面级）：radiusTop=0 的 ConeGeometry 只有 2 面——侧面（segs 个
   // 三角扇）+ 底盖（segs 个）；radiusTop>0 的圆台 CylinderGeometry 3 面

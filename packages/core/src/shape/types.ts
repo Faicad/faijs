@@ -15,7 +15,6 @@
 import type { PbrAppearance } from '../api/appearance'
 import type { ShapeMeta } from '../api/meta'
 import type { PmiSet } from '../api/pmi/types'
-import type { AlignSpec } from '../anchor'
 
 // ── 基础类型 ──
 
@@ -208,14 +207,13 @@ export function clampNRad(n: number | undefined): number {
 }
 
 /**
- * Parameters for creating a box (原 brepjs `box(width, depth, height, {at?, centered?, segments?})`
- * contract, §4.1 A 决策). Default: min-corner at the origin, bottom flush at z=0.
- * `centered: true` shifts so the box is centered at the origin; `at` is BASE semantics
- * (bottom-center, same as cylinder/cone); with `centered: true` given together, `at` is the center.
+ * Parameters for creating a box (`box(width, depth, height, { pnt?, segments? })`).
  *
- * 2026-11-03 起新增 `align`（逐轴 min/center/max/none）：`at` 只表"锚点落在哪"，
- * `align` 只表"包围盒哪一侧贴上去"，两者正交，`centered` 降级为
- * `align:['center','center','center']` 的语法糖（解析见 `src/anchor.ts`）。
+ * Placement follows FreeCAD `Part.makeBox(length, width, height, pnt)`: `pnt` is the
+ * **min corner**. Bare call spans `0..width / 0..depth / 0..height`; both geometry
+ * chains (brep and mesh) produce the same vertex coordinates.
+ *
+ * To center a part or put it on a face, build it here and move it with `cad.alignTo`.
  */
 export interface BoxParams {
   /** Side length along X (mm). */
@@ -224,40 +222,37 @@ export interface BoxParams {
   depth: number
   /** Side length along Z (mm). */
   height: number
-  /** Bottom-center position (原 brepjs `at`, BASE semantics, same as cylinder/cone); with `centered` it is the center. */
+  /** Origin of the box: the min corner (mm). Default `[0,0,0]`. */
+  pnt?: Vec3
+  /** @deprecated Use `pnt` — same value, same meaning. */
   at?: Vec3
-  /** 逐轴对齐：`min`/`center`/`max`/`none`，或三元组 [X,Y,Z]。缺省：有 `at` 时 `['center','center','min']`，无 `at` 时 `'none'`（角点在原点）。 */
-  align?: AlignSpec
-  /** Center the box at the origin when `at` is absent. Default: false (min-corner at origin). 与 `align` 同给报 `E_ANCHOR_CONFLICT`。 */
-  centered?: boolean
   /** Tessellation segment count (box: affects only brep/mesh tessellation, not topology). */
   segments?: number
   /** Internal historical alias for `segments` (accepted by clampNRad, §5.1). */
   nRad?: number
 }
 
-/** Parameters for creating a sphere. */
+/** Parameters for creating a sphere (`sphere(radius, { pnt?, segments? })`). */
 export interface SphereParams {
   radius: number
-  segments?: number
+  /** Origin of the sphere: its center (mm). Default `[0,0,0]`. */
+  pnt?: Vec3
+  /** @deprecated Use `pnt` — same value, same meaning. */
   center?: Vec3
-  /** 逐轴对齐（球体四面对称，`center` 与 `none` 等价，`min`/`max` 会把包围盒某一侧贴到 `center`）。 */
-  align?: AlignSpec
+  segments?: number
   nRad?: number
 }
 
-/** Parameters for creating a cylinder (原 brepjs contract, §4.3 A). */
+/** Parameters for creating a cylinder (`cylinder(radius, height, { pnt?, segments? })`). */
 export interface CylinderParams {
   /** Radius (mm). */
   radius: number
   /** Height along +Z (mm). */
   height: number
-  /** Base circle center (原 brepjs `at`, BASE semantics; default [0, 0, 0]). */
+  /** Origin of the cylinder: the **base circle center** (mm). Default `[0,0,0]`, so a bare cylinder spans `±r, ±r, 0..h`. */
+  pnt?: Vec3
+  /** @deprecated Use `pnt` — same value, same meaning. */
   at?: Vec3
-  /** 逐轴对齐：缺省有 `at` 时 `['center','center','min']`（底面轴心落在 at），无 `at` 时 `'none'`。与 `centered` 同给报 `E_ANCHOR_CONFLICT`。 */
-  align?: AlignSpec
-  /** Center the cylinder (base at −h/2 / center at `at`) instead of base at `at`/origin. */
-  centered?: boolean
   /** Tessellation segment count (cylinder: affects only tessellation, not topology). */
   segments?: number
   /** Internal historical alias for `segments` (accepted by clampNRad, §5.1). */
@@ -272,13 +267,11 @@ export interface ConeParams {
   radiusTop: number
   /** Height along +Z (mm). */
   height: number
-  /** Base circle center (原 brepjs `at`, BASE semantics; default [0, 0, 0]). */
+  /** Origin of the cone: the **base circle center** (mm). Default `[0,0,0]`. */
+  pnt?: Vec3
+  /** @deprecated Use `pnt` — same value, same meaning. */
   at?: Vec3
-  /** 逐轴对齐：缺省有 `at` 时 `['center','center','min']`（底面轴心落在 at），无 `at` 时 `'none'`。与 `centered` 同给报 `E_ANCHOR_CONFLICT`。 */
-  align?: AlignSpec
-  /** Center the cone (base at −h/2 / center at `at`) instead of base at `at`/origin. */
-  centered?: boolean
-  /** Tessellation segment count (cone: affects only mere tessellation, not topology). */
+  /** Tessellation segment count (cone: affects only tessellation, not topology). */
   segments?: number
   /** Internal historical alias for `segments` (accepted by clampNRad, §5.1). */
   nRad?: number

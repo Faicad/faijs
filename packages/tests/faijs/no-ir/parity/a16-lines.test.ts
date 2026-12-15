@@ -87,44 +87,44 @@ function expectImportsConsistent(meta: UiMetadata): void {
 
 const SYNTHETIC: string[] = [
   // 基础 op 行（位置实参 + 选项对象）
-  'let part0 = cad.box(20, 20, 20, { centered: true })',
-  'let part0 = cad.box(20, 20, 20, { centered: true, at: [10, 0, 0] })',
+  'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+  'let part0 = cad.box(20, 20, 20, { pnt: [0, -10, -10] })',
   'let part0 = cad.sphere({ radius: 10 })',
   // 裸重赋值
-  'let part0 = cad.box(20, 20, 20, { centered: true })\npart0 = cad.translate(part0, { offset: [5, 0, 0] })',
+  'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\npart0 = cad.translate(part0, { offset: [5, 0, 0] })',
   // 参数 + 位置参数引用（var-ref）
-  'const size = 20\nlet part0 = cad.box(size, size, size, { centered: true })',
+  'const size = 20\nlet part0 = cad.box(size, size, size, { pnt: [-size / 2, -size / 2, -size / 2] })',
   // 对象值 param-ref
-  'const radius = 10\nlet part1 = cad.sphere({ radius: radius, center: [30, 0, 0] })',
+  'const radius = 10\nlet part1 = cad.sphere({ radius: radius, pnt: [30 - 1 * radius + radius, -1 * radius + radius, -1 * radius + radius] })',
   // 纯字面量折叠（不标 computed）
-  'let part0 = cad.box(20 + 4 * 3, 20 + 4 * 3, 20 + 4 * 3, { centered: true })',
+  'let part0 = cad.box(20 + 4 * 3, 20 + 4 * 3, 20 + 4 * 3, { pnt: [-20 + 4 * 3 / 2, -20 + 4 * 3 / 2, -20 + 4 * 3 / 2] })',
   // 参数折叠（标 computed）
-  'const base = 20\nlet part0 = cad.box(base + 20, base + 20, base + 20, { centered: true })',
+  'const base = 20\nlet part0 = cad.box(base + 20, base + 20, base + 20, { pnt: [-base + 20 / 2, -base + 20 / 2, -base + 20 / 2] })',
   // 语句变量表达式 → expr-ref
-  'let part0 = cad.box(20, 20, 20, { centered: true })\nlet part1 = cad.box(part0 + 1, part0 + 1, part0 + 1, { centered: true })',
+  'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nlet part1 = cad.box(part0 + 1, part0 + 1, part0 + 1, { pnt: [-part0 + 1 / 2, -part0 + 1 / 2, -part0 + 1 / 2] })',
   // keep / keepHidden（独立语句；参数位写法 2026-10-22 起被拒绝）
-  'let part0 = cad.box(20, 20, 20, { centered: true })\nlet part1 = cad.union(part0)\npart0.keep()',
-  'let part0 = cad.box(20, 20, 20, { centered: true })\nlet part1 = cad.union(part0)\npart0.keepHidden()',
+  'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nlet part1 = cad.union(part0)\npart0.keep()',
+  'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nlet part1 = cad.union(part0)\npart0.keepHidden()',
   // 解构
-  'let part0 = cad.box(30, 30, 30, { centered: true })\nconst { front: part1, back: part2 } = cad.fai_split(part0)',
+  'let part0 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })\nconst { front: part1, back: part2 } = cad.fai_split(part0)',
   // 成员方法调用
   "let asm0 = cad.assembly({ name: 'A' })\nasm0.do_assemble()",
   // 参数行 + 注释 + 空行（行号语义）
-  'const height = 10\n\nlet part0 = cad.box(height, height, height, { centered: true })',
+  'const height = 10\n\nlet part0 = cad.box(height, height, height, { pnt: [-height / 2, -height / 2, -height / 2] })',
   // 多个空行/注释
-  '// header comment\n\nlet part0 = cad.box(20, 20, 20, { centered: true })\n// middle\n\npart0 = cad.scale(part0, 2)',
+  '// header comment\n\nlet part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n// middle\n\npart0 = cad.scale(part0, 2)',
   // 负字面量
-  'let part0 = cad.box(20, 20, 20, { centered: true })\nlet part1 = cad.fai_drill(part0, { diameter: 5, position: [0, 10, -10] })',
+  'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nlet part1 = cad.fai_drill(part0, { diameter: 5, position: [0, 10, -10] })',
   // 模板字符串折叠
-  'const n = 3\nlet part0 = cad.box(20, 20, 20, { align: "min", name: `板-${n}` })',
+  'const n = 3\nlet part0 = cad.box(20, 20, 20, { name: `板-${n}`, pnt: [0, 0, 0] })',
   // 三元折叠
-  'const g = true\nlet part0 = cad.box(20, 20, 20, { centered: true })\nlet part1 = cad.fai_drill(part0, { depth: g ? 5 : 0 })',
+  'const g = true\nlet part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nlet part1 = cad.fai_drill(part0, { depth: g ? 5 : 0 })',
   // import + 命名空间调用
-  "import * as mech from 'test-fixture-lib'\n\nlet part0 = cad.box(20, 20, 20, { centered: true })\nlet part1 = mech.makeHeadstock(part0, { axis: 'x' })",
+  "import * as mech from 'test-fixture-lib'\n\nlet part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nlet part1 = mech.makeHeadstock(part0, { axis: 'x' })",
   // 容器代码
-  'export default async (cad) => {\n  let part0 = cad.box(20, 20, 20, { centered: true })\n  return { shape: part0, name: \'demo\' }\n}',
+  'export default async (cad) => {\n  let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n  return { shape: part0, name: \'demo\' }\n}',
   // 本机函数定义 + 本机调用（行号含函数行）
-  'function doubleIt(x) { return cad.scale(x, 2) }\nlet part0 = cad.box(20, 20, 20, { centered: true })\nlet part1 = doubleIt(part0)',
+  'function doubleIt(x) { return cad.scale(x, 2) }\nlet part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nlet part1 = doubleIt(part0)',
 ]
 
 describe('A-16: fixture corpus — extractMetadata 行为基线', () => {

@@ -23,7 +23,7 @@ describe('api per-op assert: 创建类', () => {
     expect(() => assertBoxParams({ size: [1, 2, 3] })).toThrow(/E_ARGS_FORM/)
     expect(() => assertBoxParams({ width: 1, depth: 2, height: 3 })).not.toThrow()
     expect(() =>
-      assertBoxParams({ width: 1, depth: 2, height: 3, centered: true, at: [0, 0, 0], segments: 32 }),
+      assertBoxParams({ width: 1, depth: 2, height: 3, pnt: [0, 0, 0], segments: 32 }),
     ).not.toThrow()
   })
 

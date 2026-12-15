@@ -17,7 +17,7 @@ function defaultPorts(): HostPorts {
   return { events: { emit: () => {} } } as HostPorts
 }
 
-const WARMUP = 'let warmup = cad.box(1, 1, 1, { centered: true })'
+const WARMUP = 'let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })'
 
 describe('T3/T5: BREP/topology/naming direct execution (auto 模式)', () => {
   const cadNs = createApiNamespaceWithEditorOps()
@@ -31,7 +31,7 @@ describe('T3/T5: BREP/topology/naming direct execution (auto 模式)', () => {
 
   it('brepSolids 含 box→translate 链的终端', async () => {
     const code = [
-      'let bp = cad.box(10, 20, 30, { centered: true })',
+      'let bp = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })',
       'let t = cad.translate(bp, { offset: [5, 0, 0] })',
     ].join('\n')
 
@@ -46,7 +46,7 @@ describe('T3/T5: BREP/topology/naming direct execution (auto 模式)', () => {
 
   it('topology.source 在 auto 模式为 brep', async () => {
     const code = [
-      'let bp = cad.box(20, 20, 20, { centered: true })',
+      'let bp = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
     ].join('\n')
 
     const result = await rt.execute(code)
@@ -64,7 +64,7 @@ describe('T3/T5: BREP/topology/naming direct execution (auto 模式)', () => {
 
   it('naming 逐 part 正确产出（box terminal）', async () => {
     const code = [
-      'let bp = cad.box(15, 25, 35, { centered: true })',
+      'let bp = cad.box(15, 25, 35, { pnt: [-7.5, -12.5, -17.5] })',
     ].join('\n')
 
     const result = await rt.execute(code)
@@ -80,8 +80,8 @@ describe('T3/T5: BREP/topology/naming direct execution (auto 模式)', () => {
 
   it('多终端 BREP 链：brepSolids + topology + naming 正确产出', async () => {
     const code = [
-      'let bp = cad.box(10, 10, 10, { centered: true })',
-      'let cyl = cad.cylinder(5, 20, { centered: true, segments: 24 })',
+      'let bp = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'let cyl = cad.cylinder(5, 20, { segments: 24, pnt: [0, 0, -10] })',
       'let result = cad.subtract(bp, cyl)',
       // 布尔消费其输入（2026-10-22）：cyl 被吃掉；bp 由独立声明保留下来，
       // 从而让本用例仍然覆盖"多终端"的 solids/topology/naming 产出。

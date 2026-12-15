@@ -48,7 +48,7 @@ describe('normalizeModuleKey / isRelativeSpecifier', () => {
 
 describe('ModuleRegistry: named 绑定 gate + seed', () => {
   const loader = memLoader({
-    'bp.fai.js': 'let bp = cad.box(10, 10, 10, { centered: true })',
+    'bp.fai.js': 'let bp = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
   })
 
   it('live shape 绑定 → seed 含值', async () => {

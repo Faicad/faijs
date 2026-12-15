@@ -45,7 +45,7 @@ function buildContainer(overrides?: {
   }
   const members: Record<string, string> = {
     'manifest.json': JSON.stringify(manifest),
-    ...(overrides?.baseModule === false ? {} : { 'model/plate.fai.js': 'const part0 = cad.box(20, 20, 20, { centered: true })' }),
+    ...(overrides?.baseModule === false ? {} : { 'model/plate.fai.js': 'const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })' }),
     ...(overrides?.extraMembers ?? {}),
   }
   return zipSync(Object.fromEntries(Object.entries(members).map(([k, v]) => [k, strToU8(v)])))

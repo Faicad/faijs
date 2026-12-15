@@ -35,8 +35,8 @@ function expectRejected(code: string, expected: 'E_STATEMENT' | 'E_REFERENCE', o
   return first.message
 }
 
-const BOX_A = 'let part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { centered: true })'
-const BOX_B = 'let part1 = cad.box(10 * MM, 10 * MM, 10 * MM, { centered: true })'
+const BOX_A = 'let part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })'
+const BOX_B = 'let part1 = cad.box(10 * MM, 10 * MM, 10 * MM, { pnt: [-5 * MM, -5 * MM, -5 * MM] })'
 
 describe('keep in the argument object is rejected', () => {
   it('选项对象里的 keep: [...] → E_STATEMENT，并指向 a.keep()', () => {

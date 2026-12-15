@@ -50,7 +50,7 @@ beforeAll(async () => {
 describe('B: 零件级元数据 brep 链（编辑器默认链）', () => {
   it('B1：brep box setName/setDescription 成员调用语句形态', async () => {
     const rt = track(brepRuntime())
-    const r = await rt.execute(`let box1 = cad.box(10, 10, 10, { align: 'min' })
+    const r = await rt.execute(`let box1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
 box1.setName('gearbox')
 box1.setDescription('brep housing')
 return { shape: box1 }
@@ -60,7 +60,7 @@ return { shape: box1 }
 
   it('B2：brep 链几何 op 产物继承输入 meta（translate 派生产物）', async () => {
     const rt = track(brepRuntime())
-    const r = await rt.execute(`let box1 = cad.box(10, 10, 10, { align: 'min' })
+    const r = await rt.execute(`let box1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
 box1.setName('gearbox')
 let box2 = cad.translate(box1, { offset: [10, 0, 0] })
 return { shape: box2 }
@@ -70,9 +70,9 @@ return { shape: box2 }
 
   it('B3：brep 链 union 产物继承第一个携带 meta 的输入', async () => {
     const rt = track(brepRuntime())
-    const r = await rt.execute(`let box1 = cad.box(10, 10, 10, { align: 'min' })
+    const r = await rt.execute(`let box1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
 box1.setName('main')
-let box2 = cad.box(5, 5, 5, { align: 'min' })
+let box2 = cad.box(5, 5, 5, { pnt: [0, 0, 0] })
 let u = cad.union(box1, box2)
 return { shape: u }
 `)

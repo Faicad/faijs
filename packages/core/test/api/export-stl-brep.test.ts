@@ -88,7 +88,7 @@ async function shapeOf(mode: ExecutionMode, code: string, part: string): Promise
 }
 
 // 非居中 10³ box（原点到 +10）。脚本面用 cad.box（中立 dual op）。
-const BOX = 'let part0 = cad.box(10, 10, 10, { align: "min" })\n'
+const BOX = 'let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n'
 
 // ── 宿主 / 引擎装配工具 ──
 // 宿主装配（`hostPorts` / `runtimeOn` / `configureHost`）在 `test/support/host-env.ts`
@@ -415,7 +415,7 @@ describe('cad.exportStep / cad.export3mf — 脚本面 step / 3mf 出口（§2.6
   /** 两件装配（显式 memberNames，使 memberColors 的键确定）。 */
   const ASM = [
     BOX.trimEnd(),
-    'let part1 = cad.box(10, 10, 10, { align: "min" })',
+    'let part1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
     // 颜色取**非预定义色**：OCCT 对精确原色会写 DRAUGHTING_PRE_DEFINED_COLOUR('red')，
     // 任意色才写 COLOUR_RGB——两者都是合法 XCAF 形态，这里用任意色以便逐值核对
     // （5.24.1 起 XCAF 不再做 linear↔sRGB 转换，COLOUR_RGB 直接是 sRGB 原值）。

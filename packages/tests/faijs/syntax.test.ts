@@ -51,23 +51,23 @@ describe('syntax: analyzeCode on fixture files', () => {
 
 describe('syntax features', () => {
   it('single mesh flat code', () => {
-    const code = `let part0 = cad.box(20, 20, 20, { centered: true })`
+    const code = `let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`
     const summaries = analyzeCode(code)
     expect(summaries).toHaveLength(1)
     expect(summaries[0].callee).toBe('box')
   })
 
   it('Vec3 parameter forms (array vs number)', () => {
-    const codeScalar = `let part0 = cad.box(20, 20, 20, { centered: true })`
-    const codeVec3 = `let part0 = cad.box(20, 30, 40, { centered: true })`
+    const codeScalar = `let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`
+    const codeVec3 = `let part0 = cad.box(20, 30, 40, { pnt: [-10, -15, -20] })`
     const s1 = analyzeCode(codeScalar)
     const s2 = analyzeCode(codeVec3)
-    expect(s1[0].positional).toEqual([20, 20, 20, { centered: true }])
-    expect(s2[0].positional).toEqual([20, 30, 40, { centered: true }])
+    expect(s1[0].positional).toEqual([20, 20, 20, { pnt: [-10, -10, -10] }])
+    expect(s2[0].positional).toEqual([20, 30, 40, { pnt: [-10, -15, -20] }])
   })
 
   it('chained operations preserve input references', () => {
-    const code = `let part0 = cad.box(20, 20, 20, { centered: true })
+    const code = `let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
 part0 = cad.translate({ offset: [5, 0, 0] }, part0)
 part0 = cad.rotate_euler({ angles: [0, 0, 45] }, part0)`
     const summaries = analyzeCode(code)
@@ -80,8 +80,8 @@ part0 = cad.rotate_euler({ angles: [0, 0, 45] }, part0)`
   })
 
   it('multi mesh: two independent primitives → two outputs', () => {
-    const code = `let part0 = cad.box(20, 20, 20, { centered: true })
-let part1 = cad.sphere({ radius: 10, center: [30, 0, 0] })`
+    const code = `let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
+let part1 = cad.sphere({ radius: 10, pnt: [30, 0, 0] })`
     const summaries = analyzeCode(code)
     expect(summaries).toHaveLength(2)
     expect(summaries[0].outputs).toEqual(['part0'])

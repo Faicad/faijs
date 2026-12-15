@@ -80,7 +80,7 @@ async function rejectionOf(p: Promise<unknown>): Promise<Error & { code?: string
 const CCW = [[-2, -2, 0], [2, -2, 0], [2, 2, 0], [-2, 2, 0]]
 const CW = [[-2, -2, 0], [-2, 2, 0], [2, 2, 0], [2, -2, 0]]
 
-const plate = async (): Promise<Shape> => (await box(20, 20, 10, { centered: true } as never)) as Shape
+const plate = async (): Promise<Shape> => (await box(20, 20, 10, { pnt: [-10, -10, -5] } as never)) as Shape
 
 describe('G5a 朝向双向验证（结论：绕向无关，故不做朝向规范化）', () => {
   it('同一轮廓正/反绕向，pocket 后体积逐位相同', async () => {

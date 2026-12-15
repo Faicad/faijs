@@ -54,8 +54,8 @@ async function runMeasure(code: string): Promise<{ volume: number; bbox: [number
 
 // 两个 10³ 盒，第二个居中于 (5,5,5)：重叠 [0,5]³=125 → 并集 2000−125=1875，bbox [15,15,15]。
 const FUSE_CODE =
-  'const a = cad.box(10, 10, 10, { centered: true })\n' +
-  'const b = cad.box(10, 10, 10, { centered: true, at: [5, 5, 5] })\n' +
+  'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\n' +
+  'const b = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n' +
   'const p = cad.fuse(a, b)'
 
 describe('脚本面 fuse op：brepkit 门禁放开（几何真值判据）', () => {

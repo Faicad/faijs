@@ -25,7 +25,7 @@ const DIRECT = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEdito
 
 beforeAll(async () => {
   // 全局 backends 认领（mesh 模式；与 direct-executor.test 同构）
-  await MODULE.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+  await MODULE.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   void configureBackends
 })
 
@@ -48,8 +48,8 @@ function bbox(shape: unknown): { min: [number, number, number]; max: [number, nu
 describe('T9/R11②: 装配 mesh 重放（module vs direct）', () => {
   it('遗留 face_mate（快照面）：两执行器结果逐分量一致', async () => {
     const code = [
-      "let part0 = cad.box(20, 20, 10, { centered: true })",
-      "let part1 = cad.box(20, 20, 10, { centered: true, at: [40, 0, 0] })",
+      "let part0 = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })",
+      "let part1 = cad.box(20, 20, 10, { pnt: [30, -10, -5] })",
       "let asm0 = cad.assembly({ name: 'A', members: [part0, part1], constraints: [{",
       "  type: 'face_mate',",
       "  fixedPartName: 'part0',",
@@ -87,8 +87,8 @@ describe('T9/R11②: 装配 mesh 重放（module vs direct）', () => {
 
   it('新形态 mate/fixed + asm.solve()：与 do_assemble 同义（module 与 direct）', async () => {
     const code = [
-      "let part0 = cad.box(20, 20, 10, { centered: true })",
-      "let part1 = cad.box(20, 20, 10, { centered: true, at: [40, 0, 0] })",
+      "let part0 = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })",
+      "let part1 = cad.box(20, 20, 10, { pnt: [30, -10, -5] })",
       "let asm1 = cad.assembly({ name: 'B', members: [part0, part1], constraints: [",
       "  { type: 'fixed', part: 'part0' },",
       "  { type: 'mate',",
@@ -118,8 +118,8 @@ describe('T9/R11②: 装配 mesh 重放（module vs direct）', () => {
 
   it('L6 修复：两条约束打同一成员 → per-member 终态，不叠加', async () => {
     const code = [
-      "let part0 = cad.box(20, 20, 10, { centered: true })",
-      "let part1 = cad.box(20, 20, 10, { centered: true, at: [40, 0, 0] })",
+      "let part0 = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })",
+      "let part1 = cad.box(20, 20, 10, { pnt: [30, -10, -5] })",
       "let asm2 = cad.assembly({ name: 'C', members: [part0, part1], constraints: [",
       "  { type: 'mate',",
       "    a: { part: 'part0', face: { center: [0, 0, 5], normal: [0, 0, 1] } },",

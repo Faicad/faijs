@@ -44,7 +44,7 @@ describe('brepkit × 圆柱投影（已知限制留档 + 数据语义契约）',
 
   it('front/right/iso 无竖直母线（GOTCHA: brepkit 内核 projectEdges 不输出曲面 silhouette）', async () => {
     const runtime = createEditorRuntime(ports(), 'brep')
-    const res = await runtime.execute('const p0 = cad.cylinder(10, 30, { centered: true })\n')
+    const res = await runtime.execute('const p0 = cad.cylinder(10, 30, { pnt: [0, 0, -15] })\n')
     expect(res.failedAt?.message ?? 'no failure').toBe('no failure')
     const s = res.outputs.get(asPartName('p0')) as Parameters<typeof projectViewSvg>[0]
     expect(s).toBeDefined()
@@ -64,7 +64,7 @@ describe('brepkit × 圆柱投影（已知限制留档 + 数据语义契约）',
 
   it('iso 数据语义：顶部（y 大）visible、底部（y 小）hidden —— y 向上的相机平面坐标', async () => {
     const runtime = createEditorRuntime(ports(), 'brep')
-    const res = await runtime.execute('const p0 = cad.cylinder(10, 30, { centered: true })\n')
+    const res = await runtime.execute('const p0 = cad.cylinder(10, 30, { pnt: [0, 0, -15] })\n')
     expect(res.failedAt?.message ?? 'no failure').toBe('no failure')
     const s = res.outputs.get(asPartName('p0')) as Parameters<typeof projectViewSvg>[0]
     expect(s).toBeDefined()

@@ -164,7 +164,7 @@ describe('S4 曲面面族 — 平台身份（brepkit 下执行前静态拒绝，
   const CALLS: Array<[string, string]> = [
     ['faceOnSurface', `${SQUARE_PROFILE}let part1 = cad.faceOnSurface(part0, part0)\n`],
     ['nonPlanarFace', `let part0 = cad.wire([[0,0,0],[10,0,0],[10,10,0],[0,10,0]], { closed: true })\nlet part1 = cad.nonPlanarFace(part0)\n`],
-    ['makeSolid', `let part0 = cad.box(10, 10, 10, { align: 'min' })\nlet part1 = cad.makeSolid(part0)\n`],
+    ['makeSolid', `let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\nlet part1 = cad.makeSolid(part0)\n`],
     ['reverseSurfaceU', `${SQUARE_PROFILE}let part1 = cad.reverseSurfaceU(part0)\n`],
     ['outerWire', `${SQUARE_PROFILE}let part1 = cad.outerWire(part0)\n`],
   ]
@@ -208,7 +208,7 @@ describe('S4 曲面面族 — TS 级直连（L1 覆盖门禁）', () => {
 
   it('D2. makeSolid：已是 solid 的输入原样升实体（上游语义：return as-is）', async () => {
     const runtime = new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
-    const result = await runtime.execute(`let part0 = cad.box(10, 10, 10, { align: 'min' })\n`)
+    const result = await runtime.execute(`let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n`)
     const box = result.outputs.get(asPartName('part0')) as Shape
     const s = await makeSolid(box)
     expect(volumeOf(s)).toBeCloseTo(1000, 3)

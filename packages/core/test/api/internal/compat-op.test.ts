@@ -198,7 +198,7 @@ describe('§5 keep — 兼容 op 调用点声明（UI 层显示契约不改）',
   it('独立 keep 声明在兼容 op 上同样生效；keepHidden 隐藏', async () => {
     const base = [
       "import * as gear from 'test-fixture-lib'",
-      'const part0 = cad.box(20, 20, 20, { centered: true })',
+      'const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
     ].join('\n')
 
     const kept = await run(base + '\n' + 'const part1 = gear.dup(part0)\npart0.keep()')

@@ -20,7 +20,7 @@ import { isHostVarRef } from '../../src/lang/host-arg'
 const analyzeCode = (code: string) => extractMetadata(code).lines
 
 const BOX_DRILL_SPLIT = [
-  'let part0 = cad.box(20, 20, 20, { centered: true })',
+  'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
   'part0 = cad.fai_drill(part0, { diameter: 5 })',
   'const { front: part1, back: part2 } = cad.fai_split(part0, { normal: [0,0,1], offset: 0 })',
 ].join('\n')
@@ -99,7 +99,7 @@ describe('analyzeCode: line 为源码行号', () => {
     const code = [
       'const height = 10',
       '',
-      'let part0 = cad.box(height, height, height, { centered: true })',
+      'let part0 = cad.box(height, height, height, { pnt: [-0.5 * height, -0.5 * height, -0.5 * height] })',
     ].join('\n')
     const summaries = analyzeCode(code)
     expect(summaries).toHaveLength(1)
@@ -116,7 +116,7 @@ describe('analyzeCode: line 为源码行号', () => {
 describe('§7.1-B: analyzeCode summary.args 形态（T3-b / T4-a）', () => {
   it('summary.args 含 HostArg 引用形态', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'part0 = cad.chamfer(part0, { edgeLength: 3, faceCenter: cad.faceNormal(part0, [10, 10, 0], 4) })',
     ].join('\n')
     const summary = analyzeCode(code)[1]

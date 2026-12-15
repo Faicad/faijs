@@ -66,7 +66,7 @@ describe('P0 验收：hint 轴采集（真内核）', () => {
 
   it('P0①：圆柱侧壁面 hint 含 axis（origin 轴点 / direction 轴向）', async () => {
     // 非居中圆柱：底面 z=0 → 侧壁轴 origin 应为轴上一点 (0,0,~0)，direction ≈ +Z
-    const code = `const part0 = cad.cylinder(10, 20, { centered: false })`
+    const code = `const part0 = cad.cylinder(10, 20, { pnt: [0, 0, 0] })`
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
     const kernel = result.brepChain.kernel as BrepEngineApi
@@ -85,7 +85,7 @@ describe('P0 验收：hint 轴采集（真内核）', () => {
   })
 
   it('P0②：顶面圆边 EdgeHint.axis（origin 圆心 / direction ±Z）', async () => {
-    const code = `const part0 = cad.cylinder(10, 20, { centered: false })`
+    const code = `const part0 = cad.cylinder(10, 20, { pnt: [0, 0, 0] })`
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt).toBeUndefined()
     const ctx = buildCtx(result, asPartName('part0'))
@@ -137,8 +137,8 @@ describe('P1 新约束类型 e2e（真内核全链路）', () => {
     // part0：r=10 h=20 底在原点；part1：r=4 h=10 居中在 [30,0,5]
     // 同轴约束 → part1 轴线与 part0 轴线（Z 轴）重合：平移 (−30,0,0)，z 保持 [0,10]
     const code = `
-      const part0 = cad.cylinder(10, 20, { centered: false })
-      const part1 = cad.cylinder(4, 10, { centered: true, at: [30, 0, 5] })
+      const part0 = cad.cylinder(10, 20, { pnt: [0, 0, 0] })
+      const part1 = cad.cylinder(4, 10, { pnt: [30, 0, 0] })
       let asm0 = cad.assembly({ name: 'A', members: [part0, part1], constraints: [
         { type: 'fixed', part: 'part0' },
         { type: 'concentric',
@@ -161,8 +161,8 @@ describe('P1 新约束类型 e2e（真内核全链路）', () => {
 
   it('mate（新类型名，topoRef 面引用）：底面贴顶面', async () => {
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
-      const part1 = cad.box(20, 20, 20, { centered: true, at: [40, 0, 0] })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
+      const part1 = cad.box(20, 20, 20, { pnt: [30, -10, -10] })
       let asm0 = cad.assembly({ name: 'B', members: [part0, part1], constraints: [
         { type: 'fixed', part: 'part0' },
         { type: 'mate',
@@ -185,8 +185,8 @@ describe('P1 新约束类型 e2e（真内核全链路）', () => {
 
   it('mate 悬空实体：mesh 快照缺 axis 的圆柱面 → E_TOPO_NOT_FOUND（不静默）', async () => {
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
-      const part1 = cad.box(20, 20, 20, { centered: true, at: [40, 0, 0] })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
+      const part1 = cad.box(20, 20, 20, { pnt: [30, -10, -10] })
       let asm0 = cad.assembly({ name: 'C', members: [part0, part1], constraints: [
         { type: 'concentric',
           a: { part: 'part0', face: { surfaceType: 'cylinder', center: [0, 0, 0], normal: [0, 0, 1] } },

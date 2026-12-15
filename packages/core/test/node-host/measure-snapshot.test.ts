@@ -21,15 +21,15 @@ afterEach(() => {
 
 describe('executeScript measure (plan §3)', () => {
   it('measure off by default — measurements field absent', async () => {
-    const r = await executeScript(`let p = cad.box(10, 10, 5, { align: 'min' })`)
+    const r = await executeScript(`let p = cad.box(10, 10, 5, { pnt: [0, 0, 0] })`)
     expect(r.failedAt).toBeUndefined()
     expect(r.measurements).toBeUndefined()
   }, 120_000)
 
   it('measure: true — snapshots all produced shapes (live + consumed)', async () => {
     const r = await executeScript(
-      `let a = cad.box(10, 10, 10, { align: 'min' })
-       let b = cad.box(5, 5, 5, { align: 'min' })
+      `let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
+       let b = cad.box(5, 5, 5, { pnt: [0, 0, 0] })
        let c = cad.cut(a, b)`,
       { measure: true },
     )
@@ -55,8 +55,8 @@ describe('executeScript measure (plan §3)', () => {
 
   it('consumedAt backfill: a.cut(c) marks a as consumed', async () => {
     const r = await executeScript(
-      `let a = cad.box(20, 20, 20, { align: 'min' })
-       let c = cad.box(5, 5, 5, { align: 'min' })
+      `let a = cad.box(20, 20, 20, { pnt: [0, 0, 0] })
+       let c = cad.box(5, 5, 5, { pnt: [0, 0, 0] })
        let b = a.cut(c)`,
       { measure: true },
     )
@@ -82,8 +82,8 @@ describe('executeScript measure (plan §3)', () => {
 
   it('includeConsumed: false — only live (terminal) shapes returned', async () => {
     const r = await executeScript(
-      `let a = cad.box(10, 10, 10, { align: 'min' })
-       let b = cad.box(5, 5, 5, { align: 'min' })
+      `let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
+       let b = cad.box(5, 5, 5, { pnt: [0, 0, 0] })
        let c = cad.cut(a, b)`,
       { measure: { includeConsumed: false } },
     )
@@ -102,7 +102,7 @@ describe('executeScript measure (plan §3)', () => {
 
   it('measurements contain volume/bbox for BREP shapes', async () => {
     const r = await executeScript(
-      `let p = cad.box(10, 10, 10, { align: 'min' })`,
+      `let p = cad.box(10, 10, 10, { pnt: [0, 0, 0] })`,
       { measure: true },
     )
     expect(r.failedAt).toBeUndefined()
@@ -127,12 +127,12 @@ describe('executeScript measure (plan §3)', () => {
   it('setMeasureMode off then on — respects current setting', async () => {
     // Explicitly set off, execute → no measurements
     setMeasureMode('off')
-    const r1 = await executeScript(`let p = cad.box(10, 10, 5, { align: 'min' })`)
+    const r1 = await executeScript(`let p = cad.box(10, 10, 5, { pnt: [0, 0, 0] })`)
     expect(r1.measurements).toBeUndefined()
 
     // Now set 'all' and execute → measurements present
     // Note: executeScript({ measure: true }) internally calls setMeasureMode('all')
-    const r2 = await executeScript(`let p = cad.box(10, 10, 5, { align: 'min' })`, { measure: true })
+    const r2 = await executeScript(`let p = cad.box(10, 10, 5, { pnt: [0, 0, 0] })`, { measure: true })
     expect(r2.measurements).toBeDefined()
   }, 120_000)
 
@@ -141,8 +141,8 @@ describe('executeScript measure (plan §3)', () => {
     // The measurement should still capture bbox from positions if available,
     // and should not throw or produce failedAt.
     const r = await executeScript(
-      `let a = cad.box(10, 10, 10, { align: 'min' })
-       let b = cad.box(5, 5, 5, { align: 'min' })`,
+      `let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
+       let b = cad.box(5, 5, 5, { pnt: [0, 0, 0] })`,
       { measure: true },
     )
     // Either succeeds with measurements or fails with a structured error.
@@ -164,8 +164,8 @@ describe('executeScript measure (plan §3)', () => {
 
   it('producerLine is set for each measurement', async () => {
     const r = await executeScript(
-      `let a = cad.box(10, 10, 10, { align: "min" })
-       let b = cad.box(5, 5, 5, { align: "min" })`,
+      `let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
+       let b = cad.box(5, 5, 5, { pnt: [0, 0, 0] })`,
       { measure: true },
     )
     expect(r.failedAt).toBeUndefined()
@@ -180,15 +180,15 @@ describe('executeScript measure (plan §3)', () => {
 
   it('multiple executes do not leak measurements between calls', async () => {
     // First call with measure
-    const r1 = await executeScript(`let p = cad.box(10, 10, 5, { align: "min" })`, { measure: true })
+    const r1 = await executeScript(`let p = cad.box(10, 10, 5, { pnt: [0, 0, 0] })`, { measure: true })
     expect(r1.measurements).toBeDefined()
 
     // Second call without measure — should not have measurements
-    const r2 = await executeScript(`let q = cad.box(10, 10, 5, { align: "min" })`)
+    const r2 = await executeScript(`let q = cad.box(10, 10, 5, { pnt: [0, 0, 0] })`)
     expect(r2.measurements).toBeUndefined()
 
     // Third call with measure again — should only have 'r' not 'p'
-    const r3 = await executeScript(`let r = cad.box(10, 10, 5, { align: "min" })`, { measure: true })
+    const r3 = await executeScript(`let r = cad.box(10, 10, 5, { pnt: [0, 0, 0] })`, { measure: true })
     expect(r3.measurements).toBeDefined()
     const names = r3.measurements!.map((m) => m.name)
     expect(names).toContain('r')

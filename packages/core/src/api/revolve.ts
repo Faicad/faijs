@@ -129,7 +129,9 @@ function revolveConstructRoles(
 export interface RevolveOptions {
   /** 旋转轴方向（缺省 `[0, 0, 1]`）。 */
   axis?: [number, number, number] | { x: number; y: number; z: number }
-  /** 轴上一点（缺省原点 `[0, 0, 0]`）。 */
+  /** 旋转轴上的一点（缺省原点 `[0, 0, 0]`）。与 `Part::Revolution` 的 `axisPoint` 同名同义。 */
+  axisPoint?: [number, number, number] | { x: number; y: number; z: number }
+  /** @deprecated Use `axisPoint`. */
   at?: [number, number, number] | { x: number; y: number; z: number }
   /** 旋转角，**度**（缺省 `360` = 整周）。 */
   angle?: number
@@ -168,7 +170,7 @@ export interface RevolveOptions {
  * @throws E_REVOLVE_ZERO_THICKNESS 截面平面不含轴（旋转退化、无体积）。
  * @throws E_ANGLE_OUT_OF_RANGE 角度换算后超过一整周（360°）。
  * @example
- * const p1 = cad.revolve(part0, { axis: [0, 0, 1], at: [0, 0, 0], angle: 90 * DEGREE })
+ * const p1 = cad.revolve(part0, { axis: [0, 0, 1], axisPoint: [0, 0, 0], angle: 90 * DEGREE })
  */
 export const revolve = defineOp({
   brep: async (face: Shape, options?: RevolveOptions) => {
@@ -178,11 +180,19 @@ export const revolve = defineOp({
     const kernel = getBrepApi()
     const handle = brepOf(face) as BrepHandle | undefined
     if (handle === undefined) throw new Error('[revolve] input is not BREP')
-    const { at = [0, 0, 0], axis = [0, 0, 1], angle = 360 } = (options ?? {}) as {
+    const {
+      axisPoint,
+      at: legacyAxisPoint,
+      axis = [0, 0, 1],
+      angle = 360,
+    } = (options ?? {}) as {
+      axisPoint?: [number, number, number]
       at?: [number, number, number]
       axis?: [number, number, number]
       angle?: number
     }
+    // `at` 是同一个点的历史名，静默兼容（不进文档面）。
+    const at = axisPoint ?? legacyAxisPoint ?? [0, 0, 0]
     // 角度槽位：基单位是度（2026-12-14 裁定）。脚本面已在 `paramDims.angle` 声明下由
     // 量纲层把 π 表达式折成度（`Math.PI/2` → 90），所以这里通常拿到的是度；
     // 宿主直调 / 参数变量路径仍可能传遗留弧度值，用同一启发式兜住并上报。

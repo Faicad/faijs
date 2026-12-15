@@ -20,7 +20,7 @@ describe('faijs source code: parse error handling', () => {
   })
 
   it('rejects non-cad expression statements with unknown identifiers', () => {
-    const code = `let part0 = cad.box(20, 20, 20, { centered: true })
+    const code = `let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
 console.log(part0)`
     // extractMetadata checks references: `console` is an unknown identifier → E_REFERENCE
     expect(() => analyzeCode(code)).toThrow(ParseError)

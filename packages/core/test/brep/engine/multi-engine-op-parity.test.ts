@@ -99,22 +99,22 @@ const SQUARE = `{ contours: [{ segments: [
 
 const CASES: Case[] = [
   // ── A. primitives ──
-  { name: 'box', code: 'const p = cad.box(20, 10, 5, { centered: true })', category: 'parity' },
+  { name: 'box', code: 'const p = cad.box(20, 10, 5, { pnt: [-10, -5, -2.5] })', category: 'parity' },
   { name: 'sphere', code: 'const p = cad.sphere(10)', category: 'parity' },
-  { name: 'cylinder', code: 'const p = cad.cylinder(5, 30, { centered: true })', category: 'parity' },
-  { name: 'cone', code: 'const p = cad.cone(10, 4, 30, { centered: true })', category: 'parity' },
+  { name: 'cylinder', code: 'const p = cad.cylinder(5, 30, { pnt: [0, 0, -15] })', category: 'parity' },
+  { name: 'cone', code: 'const p = cad.cone(10, 4, 30, { pnt: [0, 0, -15] })', category: 'parity' },
   { name: 'wedge', code: 'const p = cad.wedge({ width: 20, height: 10, angle: 30 * DEGREE, length: 15 })', category: 'parity' },
   { name: 'torus', code: 'const p = cad.torus(20, 5)', category: 'parity' },
 
   // ── A. transform（中立：rotate_euler / scale3d；translate/scale 是 occt-only） ──
   {
     name: 'rotate_euler',
-    code: 'const b = cad.box(20, 10, 5, { centered: true })\nconst p = cad.rotate_euler(b, { angles: [0, 0, 45 * DEGREE] })',
+    code: 'const b = cad.box(20, 10, 5, { pnt: [-10, -5, -2.5] })\nconst p = cad.rotate_euler(b, { angles: [0, 0, 45 * DEGREE] })',
     category: 'parity',
   },
   {
     name: 'scale3d',
-    code: 'const b = cad.box(10, 10, 10, { centered: true })\nconst p = cad.scale3d(b, { factor: [2, 1, 0.5] })',
+    code: 'const b = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\nconst p = cad.scale3d(b, { factor: [2, 1, 0.5] })',
     category: 'parity',
   },
 
@@ -122,32 +122,32 @@ const CASES: Case[] = [
   {
     name: 'union',
     code:
-      'const a = cad.box(20, 20, 20, { centered: true })\n' +
-      'const b = cad.box(20, 20, 20, { centered: true, at: [10, 0, 0] })\n' +
+      'const a = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
+      'const b = cad.box(20, 20, 20, { pnt: [0, -10, -10] })\n' +
       'const p = cad.union(a, b)',
     category: 'parity',
   },
   {
     name: 'cut',
     code:
-      'const a = cad.box(20, 20, 20, { centered: true })\n' +
-      'const b = cad.cylinder(5, 30, { centered: true })\n' +
+      'const a = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
+      'const b = cad.cylinder(5, 30, { pnt: [0, 0, -15] })\n' +
       'const p = cad.cut(a, b)',
     category: 'parity',
   },
   {
     name: 'subtract',
     code:
-      'const a = cad.box(20, 20, 20, { centered: true })\n' +
-      'const b = cad.cylinder(5, 30, { centered: true })\n' +
+      'const a = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
+      'const b = cad.cylinder(5, 30, { pnt: [0, 0, -15] })\n' +
       'const p = cad.subtract(a, b)',
     category: 'parity',
   },
   {
     name: 'intersect',
     code:
-      'const a = cad.box(20, 20, 20, { centered: true })\n' +
-      'const b = cad.cylinder(8, 30, { centered: true })\n' +
+      'const a = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
+      'const b = cad.cylinder(8, 30, { pnt: [0, 0, -15] })\n' +
       'const p = cad.intersect(a, b)',
     category: 'parity',
     note: 'brepkit 走裸 kernel.intersect（无面演化降级），occt 走 intersectWithHistory——几何 bbox 对拍；z 受盒限 20、xy 受圆柱 r=8 限 ≈[16,16,20]',
@@ -157,14 +157,14 @@ const CASES: Case[] = [
   {
     name: 'linearPattern',
     code:
-      'const b = cad.box(10, 10, 10, { centered: true })\n' +
+      'const b = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\n' +
       'const p = cad.linearPattern(b, [1, 0, 0], 20, 3)',
     category: 'parity',
   },
   {
     name: 'circularPattern',
     code:
-      'const b = cad.box(10, 10, 10, { centered: true, at: [30, 0, 0] })\n' +
+      'const b = cad.box(10, 10, 10, { pnt: [25, -5, -5] })\n' +
       'const p = cad.circularPattern(b, [0, 0, 1], 3)',
     category: 'parity',
     note: '盒平移到旋转半径外（center 在原点会原地旋转重叠），与 engine-switch-p2 同口径',
@@ -172,20 +172,20 @@ const CASES: Case[] = [
   {
     name: 'gridPattern',
     code:
-      'const b = cad.box(10, 10, 10, { centered: true })\n' +
+      'const b = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\n' +
       'const p = cad.gridPattern(b, [1, 0, 0], [0, 1, 0], 2, 2, 20, 20)',
     category: 'parity',
   },
   {
     name: 'rectangularPattern',
     code:
-      'const b = cad.box(10, 10, 10, { centered: true })\n' +
+      'const b = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\n' +
       'const p = cad.rectangularPattern(b, { xDir: [1, 0, 0], xCount: 2, xSpacing: 20, yDir: [0, 1, 0], yCount: 2, ySpacing: 20 })',
     category: 'parity',
   },
   {
     name: 'clone',
-    code: 'const b = cad.box(20, 10, 5, { centered: true })\nconst p = cad.clone(b)',
+    code: 'const b = cad.box(20, 10, 5, { pnt: [-10, -5, -2.5] })\nconst p = cad.clone(b)',
     category: 'parity',
   },
 
@@ -193,7 +193,7 @@ const CASES: Case[] = [
   {
     name: 'fillet',
     code:
-      'const b = cad.box(20, 20, 20, { centered: true })\n' +
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
       'const p = cad.fillet(b, { edges: [cad.edgeRef(b, 1)], radius: 2 })',
     category: 'parity',
     note: '简化输入：仅圆第 1 条边',
@@ -201,7 +201,7 @@ const CASES: Case[] = [
   {
     name: 'filletVariable',
     code:
-      'const b = cad.box(20, 20, 20, { centered: true })\n' +
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
       'const p = cad.filletVariable(b, cad.edgeRef(b, 1), 1, 3)',
     category: 'parity',
     note: '简化输入：仅第 1 条边，r1=1 r2=3',
@@ -209,7 +209,7 @@ const CASES: Case[] = [
   {
     name: 'shell',
     code:
-      'const b = cad.box(20, 20, 20, { centered: true })\n' +
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
       'const p = cad.shell(b, { openFaces: [cad.faceRef(b, 1)], thickness: 2 })',
     category: 'parity',
     note: '简化输入：开口面 = 第 1 张面',
@@ -219,7 +219,7 @@ const CASES: Case[] = [
   {
     name: 'splitByPlane',
     code:
-      'const b = cad.box(20, 20, 20, { centered: true })\n' +
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
       'const { positive, negative } = cad.splitByPlane(b, { point: [0, 0, 0], normal: [0, 0, 1] })',
     category: 'parity',
     outputVar: 'positive',
@@ -228,7 +228,7 @@ const CASES: Case[] = [
   {
     name: 'sectionByPlane',
     code:
-      'const b = cad.box(20, 20, 20, { centered: true })\n' +
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
       'const p = cad.sectionByPlane(b, { point: [0, 0, 0], normal: [0, 0, 1] })',
     category: 'parity',
     note: '1D 截面曲线，z 尺寸≈0',
@@ -288,7 +288,7 @@ const CASES: Case[] = [
   {
     name: 'dxfExtrude',
     code:
-      'const b = cad.box(40, 40, 20, { centered: true })\n' +
+      'const b = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })\n' +
       "const d = cad.dxfExtrude({ dxf: '0\\nSECTION\\n2\\nENTITIES\\n0\\nLWPOLYLINE\\n8\\nP\\n90\\n0\\n10\\n0\\n20\\n0\\n10\\n10\\n20\\n0\\n10\\n10\\n20\\n10\\n10\\n0\\n20\\n10\\n0\\nENDSEC\\n0\\nEOF', depth: -2, targetLongSide: 10, faceCenter: [0, 0, 10], faceNormal: [0, 0, 1] })\n" +
       'const p = cad.subtract(b, d)',
     category: 'parity',
@@ -297,7 +297,7 @@ const CASES: Case[] = [
   {
     name: 'place',
     code:
-      'const b = cad.box(10, 10, 10, { centered: true })\n' +
+      'const b = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\n' +
       'const p = cad.place(b, { position: [15, 25, 35] })',
     category: 'parity',
     note: '刚体平移，bbox 尺寸不变',
@@ -306,13 +306,13 @@ const CASES: Case[] = [
   // ── A. 修复 ──
   {
     name: 'unifySameDomain',
-    code: 'const b = cad.box(20, 20, 20, { centered: true })\nconst p = cad.unifySameDomain(b)',
+    code: 'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nconst p = cad.unifySameDomain(b)',
     category: 'parity',
   },
   {
     name: 'defeature',
     code:
-      'const b = cad.box(20, 20, 20, { centered: true })\n' +
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
       'const p = cad.defeature(b, [cad.faceRef(b, 1)])',
     category: 'parity',
     note: '简化输入：移除第 1 张面',
@@ -363,7 +363,7 @@ const CASES: Case[] = [
   {
     name: 'rotate',
     code:
-      'const b = cad.box(20, 10, 5, { centered: true })\n' +
+      'const b = cad.box(20, 10, 5, { pnt: [-10, -5, -2.5] })\n' +
       'const p = cad.rotate(b, 90, { axis: [0, 0, 1] })',
     category: 'parity',
     note: '90° Z 旋转，dx↔dy → 10×20×5',
@@ -371,14 +371,14 @@ const CASES: Case[] = [
   {
     name: 'mirror',
     code:
-      'const b = cad.box(20, 10, 5, { centered: true })\n' +
+      'const b = cad.box(20, 10, 5, { pnt: [-10, -5, -2.5] })\n' +
       'const p = cad.mirror(b, { normal: [1, 0, 0], at: [0, 0, 0] })',
     category: 'parity',
   },
   {
     name: 'applyMatrix',
     code:
-      'const b = cad.box(20, 10, 5, { centered: true })\n' +
+      'const b = cad.box(20, 10, 5, { pnt: [-10, -5, -2.5] })\n' +
       'const p = cad.applyMatrix(b, [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])',
     category: 'parity',
     note: '90° Z 旋转矩阵，dx↔dy → 10×20×5',
@@ -386,7 +386,7 @@ const CASES: Case[] = [
   {
     name: 'healSolid',
     code:
-      'const b = cad.box(20, 10, 5, { centered: true })\n' +
+      'const b = cad.box(20, 10, 5, { pnt: [-10, -5, -2.5] })\n' +
       'const p = cad.healSolid(b)',
     category: 'parity',
   },
@@ -394,7 +394,7 @@ const CASES: Case[] = [
   {
     name: 'chamfer',
     code:
-      'const b = cad.box(10, 10, 10, { align: "min" })\n' +
+      'const b = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n' +
       'const p = cad.chamfer(b, { edges: [cad.edgeRef(b, 1)], type: "equal", width: 1 })',
     category: 'parity',
     note: 'occt 走 chamferWithHistory（带面演化），brepkit 走裸 kernel.chamfer（降级，无面演化）',
@@ -402,7 +402,7 @@ const CASES: Case[] = [
   {
     name: 'drill',
     code:
-      'const b = cad.box(30, 30, 30, { centered: true })\n' +
+      'const b = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })\n' +
       'const p = cad.drill(b, { at: [0, 0], radius: 3 })',
     category: 'parity',
     note: '钻孔=makeCylinder+cut，bbox 不变体积略减',
@@ -410,7 +410,7 @@ const CASES: Case[] = [
   {
     name: 'pocket',
     code:
-      'const b = cad.box(20, 20, 10, { centered: true })\n' +
+      'const b = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })\n' +
       'const w = cad.wire([[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]], { closed: true })\n' +
       'const p = cad.pocket(b, { profile: w, depth: 3 })',
     category: 'parity',
@@ -419,7 +419,7 @@ const CASES: Case[] = [
   {
     name: 'boss',
     code:
-      'const b = cad.box(20, 20, 10, { centered: true })\n' +
+      'const b = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })\n' +
       'const w = cad.wire([[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]], { closed: true })\n' +
       'const p = cad.boss(b, { profile: w, height: 3 })',
     category: 'parity',
@@ -428,7 +428,7 @@ const CASES: Case[] = [
   {
     name: 'mirrorJoin',
     code:
-      'const b = cad.box(10, 20, 20, { align: "min" })\n' +
+      'const b = cad.box(10, 20, 20, { pnt: [0, 0, 0] })\n' +
       'const p = cad.mirrorJoin(b, { normal: [1, 0, 0] })',
     category: 'parity',
     note: '镜像+合并，bbox≈20×20×20 体积≈8000',
@@ -447,34 +447,34 @@ const CASES: Case[] = [
   {
     name: 'sweepAdvanced',
     code:
-      'const b = cad.box(1, 1, 1, { align: "min" })\n' +
+      'const b = cad.box(1, 1, 1, { pnt: [0, 0, 0] })\n' +
       'const p = cad.sweepRaw(b, b, { orientation: "frenet" })',
     category: 'expect-error',
     expectErrorRe: 'requires engine occt',
   },
   {
     name: 'screw',
-    code: 'const b = cad.box(20, 20, 20, { centered: true })\nconst p = cad.screw(b, {})',
+    code: 'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nconst p = cad.screw(b, {})',
     category: 'expect-error',
     expectErrorRe: 'screw|requires engine occt',
   },
   {
     name: 'draft',
-    code: 'const b = cad.box(20, 20, 20, { centered: true })\nconst p = cad.draft(b, {})',
+    code: 'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nconst p = cad.draft(b, {})',
     category: 'expect-error',
     expectErrorRe: 'draft|requires engine occt',
   },
   {
     name: 'thicken',
-    code: 'const b = cad.box(20, 20, 20, { centered: true })\nconst p = cad.thicken(b, 2)',
+    code: 'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\nconst p = cad.thicken(b, 2)',
     category: 'expect-error',
     expectErrorRe: 'thicken|requires engine occt',
   },
   {
     name: 'split',
     code:
-      'const b = cad.box(20, 20, 20, { centered: true })\n' +
-      'const t = cad.box(10, 10, 10, { centered: true })\n' +
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
+      'const t = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\n' +
       'const s = cad.split(b, [t])',
     category: 'expect-error',
     expectErrorRe: 'split|requires engine occt',
@@ -485,7 +485,7 @@ const CASES: Case[] = [
   {
     name: 'knurl',
     code:
-      'const b = cad.box(20, 20, 20, { centered: true })\n' +
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
       'const p = cad.knurl(b, { knurlTextureHeight: 0.5 })',
     category: 'expect-error',
     expectErrorRe: 'E_BREP_UNSUPPORTED',

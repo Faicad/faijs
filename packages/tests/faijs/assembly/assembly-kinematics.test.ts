@@ -21,8 +21,8 @@ import type { ExecutionResult } from '@faicad/faijs/cad-runtime/runtime'
 import { createApiNamespaceWithEditorOps } from '../_support/editor-runtime'
 
 /** 单 revolute：part0 固定，part1 绕原点 Z 轴转 90°（与 J5 同一场景）。 */
-const FIXTURE = `let part0 = cad.box(60, 40, 10, { centered: true })
-let part1 = cad.box(30, 30, 20, { centered: true })
+const FIXTURE = `let part0 = cad.box(60, 40, 10, { pnt: [-30, -20, -5] })
+let part1 = cad.box(30, 30, 20, { pnt: [-15, -15, -10] })
 let asm1 = cad.assembly({
   name: 'revolute-demo',
   members: [part0, part1],
@@ -38,8 +38,8 @@ asm1.solve()
 `
 
 /** 仅 constraints（无 joints）——J12c 对照组。 */
-const NO_JOINTS = `let part0 = cad.box(60, 40, 10, { centered: true })
-let part1 = cad.box(30, 30, 20, { centered: true })
+const NO_JOINTS = `let part0 = cad.box(60, 40, 10, { pnt: [-30, -20, -5] })
+let part1 = cad.box(30, 30, 20, { pnt: [-15, -15, -10] })
 let asm1 = cad.assembly({
   name: 'fixed-only',
   members: [part0, part1],

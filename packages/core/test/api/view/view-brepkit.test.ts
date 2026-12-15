@@ -39,7 +39,7 @@ describe('brepkit × SVG 视图投影（原生折线通道）', () => {
 
   async function boxShape(mode: 'brep' | 'auto' = 'brep'): Promise<Shape> {
     const runtime = createEditorRuntime(ports(), mode)
-    const res = await runtime.execute('const p0 = cad.box(10, 20, 30, { align: "min" })\n')
+    const res = await runtime.execute('const p0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })\n')
     expect(res.failedAt?.message ?? 'no failure').toBe('no failure')
     const s = res.outputs.get(asPartName('p0')) as Shape | undefined
     expect(s).toBeDefined()

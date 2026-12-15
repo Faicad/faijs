@@ -91,7 +91,7 @@ export {
   type BooleanKind, type BooleanKindInput, type BooleanOptions,
 } from './boolean-op'
 // S4（occt-wasm op 接入）：包围盒对齐族（方案 §3.4.9）。
-export { alignTo, type AlignAxis, type AlignAnchor, type AlignOptions } from './align'
+export { alignTo, type AlignAxis, type AlignAnchor, type AlignAxisSpec, type AlignPlan } from './align'
 // 应用变换（mesh 顶点烘焙）属于 mesh 面，不再出现在 cad 库面：它只改 `positions`
 // 而不动 BREP 句柄，挂在 cad 面上会让「句柄 vs 三角载荷」失配。cad 侧请用
 // `cad.place` / `translate` / `rotate` 等 op；mesh 侧由 `cad_mesh.translate|rotate` 承担。

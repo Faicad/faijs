@@ -47,7 +47,7 @@ describe('environment', () => {
 // 覆盖：基础几何 + 布尔 + 变换（与 execute-code.test.ts 的 CODE 同源形态，
 // box 用位置参数形态——对象形态 box({ size }) 已移除）。
 const SCRIPT = [
-  'let part0 = cad.box(20, 20, 20, { centered: true })',
+  'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
   'let part1 = cad.sphere({ radius: 10 })',
   'let part2 = cad.union(part0, part1)',
   'let part3 = cad.translate(part2, { offset: [5, 0, 0] })',

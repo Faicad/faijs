@@ -53,7 +53,7 @@ describe('I-6: boolean gate effectiveness', () => {
   it('identical shapes → equivalent=true, boolean match=true', async () => {
     const script = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10, { align: "min" })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
     ].join('\n')
     const fa = await stepFromScript(script, 'part0', 'identical_a.step')
     const fb = await stepFromScript(script, 'part0', 'identical_b.step')
@@ -69,11 +69,11 @@ describe('I-6: boolean gate effectiveness', () => {
     // A = 10×10×10, B = 12.5×8×10 → same volume but boolean diff is large.
     const scriptA = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10, { align: "min" })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
     ].join('\n')
     const scriptB = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(12.5, 8, 10, { align: "min" })',
+      'let part0 = cad.box(12.5, 8, 10, { pnt: [0, 0, 0] })',
     ].join('\n')
     const fa = await stepFromScript(scriptA, 'part0', 'diff_shape_a.step')
     const fb = await stepFromScript(scriptB, 'part0', 'diff_shape_b.step')
@@ -88,7 +88,7 @@ describe('I-6: boolean gate effectiveness', () => {
   it('details array has no duplicate entries', async () => {
     const script = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10, { align: "min" })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
     ].join('\n')
     const fa = await stepFromScript(script, 'part0', 'dedup_a.step')
     const fb = await stepFromScript(script, 'part0', 'dedup_b.step')
@@ -105,7 +105,7 @@ describe('I-6: boolean gate effectiveness', () => {
   it('boolean detail lines include "absolute mm³" caliber annotation', async () => {
     const script = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10, { align: "min" })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
     ].join('\n')
     const fa = await stepFromScript(script, 'part0', 'caliber_a.step')
     const fb = await stepFromScript(script, 'part0', 'caliber_b.step')
@@ -140,11 +140,11 @@ describe('I-6: custom booleanVolumeTolerance', () => {
     // Boolean diff = volume of the sliver ≈ 1 mm³
     const scriptA = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10, { align: "min" })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
     ].join('\n')
     const scriptB = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10.1, 10, 10, { align: "min" })',
+      'let part0 = cad.box(10.1, 10, 10, { pnt: [0, 0, 0] })',
     ].join('\n')
     const fa = await stepFromScript(scriptA, 'part0', 'tol_wide_a.step')
     const fb = await stepFromScript(scriptB, 'part0', 'tol_wide_b.step')
@@ -163,7 +163,7 @@ describe('I-6: result field completeness', () => {
   it('result has all required fields', async () => {
     const script = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10, { align: "min" })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
     ].join('\n')
     const fa = await stepFromScript(script, 'part0', 'fields_a.step')
     const fb = await stepFromScript(script, 'part0', 'fields_b.step')
@@ -188,7 +188,7 @@ describe('I-6: result field completeness', () => {
   it('booleanDiff.aMinusB and bMinusA have volume and nonEmpty fields', async () => {
     const script = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10, { align: "min" })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
     ].join('\n')
     const fa = await stepFromScript(script, 'part0', 'bool_fields_a.step')
     const fb = await stepFromScript(script, 'part0', 'bool_fields_b.step')

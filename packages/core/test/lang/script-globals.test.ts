@@ -179,7 +179,7 @@ describe('script-globals: 端到端求值（mesh；两种执行后端）', () =>
 
   /** 执行 code 并返回唯一几何产出的 X 跨度。 */
   async function runSpanX(code: string, backend: 'vm' | 'interpreter'): Promise<number> {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const ex = new DirectExecutor({ namespaces: { cad: createApiNamespaceWithEditorOps() }, execBackend: backend })
     const out = await ex.execute(code)
     expect(out.failedAt, `${code} :: ${JSON.stringify(out.failedAt)}`).toBeUndefined()
@@ -226,7 +226,7 @@ describe('script-globals: 端到端求值（mesh；两种执行后端）', () =>
       })
 
       it('Infinity 被正确求值，并在 op 层被有限性校验拒绝（而非提取期 E_REFERENCE）', async () => {
-        await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+        await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
         const ex = new DirectExecutor({ namespaces: { cad: createApiNamespaceWithEditorOps() }, execBackend: backend })
         const out = await ex.execute('let p = cad.box(Infinity, 1, 1)')
         expect(out.failedAt?.message).toContain('finite number')

@@ -20,10 +20,10 @@ describe('per-statement scope：中间体在语句结束后释放', () => {
     const runtime = createEditorRuntime({ events: { emit: () => undefined } }, 'brep')
 
     const script = `
-const a = cad.box(10, 10, 10, { centered: true })
-const b = cad.box(5, 5, 5, { centered: true })
+const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })
+const b = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })
 const c = cad.union(a, b)
-const d = cad.box(8, 8, 8, { centered: true })
+const d = cad.box(8, 8, 8, { pnt: [-4, -4, -4] })
 const e = cad.subtract(c, d)
 `
     const r = await runtime.execute(script)
@@ -42,8 +42,8 @@ const e = cad.subtract(c, d)
     const k = await initSmlibWasm()
 
     const script = `
-const a = cad.box(10, 10, 10, { centered: true })
-const b = cad.box(5, 5, 5, { centered: true })
+const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })
+const b = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })
 const c = cad.union(a, b)
 `
     const counts: number[] = []

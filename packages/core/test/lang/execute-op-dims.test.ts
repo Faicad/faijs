@@ -47,7 +47,7 @@ async function execCode(rt: CadRuntime, code: string): Promise<{ code: string; l
   }
 }
 
-const BOX = 'const p0 = cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" })'
+const BOX = 'const p0 = cad.box(20 * MM, 20 * MM, 20 * MM)'
 
 // ── 1. execute：角度槽位裸数字 → 警告（不阻断） ──
 
@@ -70,7 +70,7 @@ describe('execute 也跑槽位判据（警告面）', () => {
   })
 
   it('draft 的 angleDeg 裸数字 → 执行成功且带警告（对象形态槽位）', async () => {
-    const r = await execCode(runtime(), wrap(`const p0 = cad.box(20, 20, 10, { align: 'min' })\nconst p1 = cad.draft(p0, { faces: ">X", angleDeg: 3 })\nreturn { shape: p1 }`))
+    const r = await execCode(runtime(), wrap(`const p0 = cad.box(20, 20, 10)\nconst p1 = cad.draft(p0, { faces: ">X", angleDeg: 3 })\nreturn { shape: p1 }`))
     expect(r.code).toBe('OK')
     expect(r.infos.join('\n')).toContain('(angle slot)')
   })
@@ -79,9 +79,9 @@ describe('execute 也跑槽位判据（警告面）', () => {
 // ── 2. 裸数字政策：一律警告、0 例外、显式单位静默 ──
 
 describe('裸数字政策（全部警告 / 0 例外）', () => {
-  it('cad.box(20, 20, 20, { align: "min" }) → 正常执行（length 裸数字 = mm），并带 3 条警告', async () => {
+  it('cad.box(20, 20, 20) → 正常执行（length 裸数字 = mm），并带 3 条警告', async () => {
     const rt = runtime()
-    const r = await execCode(rt, wrap('const p0 = cad.box(20, 20, 20, { align: "min" })\nreturn { shape: p0 }'))
+    const r = await execCode(rt, wrap('const p0 = cad.box(20, 20, 20)\nreturn { shape: p0 }'))
     expect(r.code).toBe('OK')
     expect(rt.getCachedOutput('p0' as never)).toBeDefined()
     expect(r.infos.filter((i) => i.includes('read in mm')).length).toBe(3)
@@ -122,7 +122,7 @@ return { shape: p1 }`))
 describe('append 路径同样受门禁', () => {
   it('append 一条含角度裸数字的语句 → 执行成功，infos 带警告', async () => {
     const rt = runtime()
-    await rt.execute(`let part0 = cad.box(20, 20, 20, { centered: true })`)
+    await rt.execute(`let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`)
     const r = await rt.append('let part1 = cad.rotate_euler(part0, { angles: [45, 0, 0] })')
     expect(r.failedAt ?? null).toBeNull()
     expect(r.infos.join('\n')).toContain('read in degree')
@@ -130,7 +130,7 @@ describe('append 路径同样受门禁', () => {
 
   it('append 的 Math.PI 角度按弧度发射（不是 1.57°）', async () => {
     const rt = runtime()
-    await rt.execute(`let part0 = cad.box(20 * MM, 10 * MM, 5 * MM, { align: 'min' })`)
+    await rt.execute(`let part0 = cad.box(20 * MM, 10 * MM, 5 * MM)`)
     const r = await rt.append('let part1 = cad.rotate_euler(part0, { angles: [0, 0, Math.PI / 2] })')
     expect(r.failedAt ?? null).toBeNull()
     expect(r.infos).toEqual([])
@@ -138,7 +138,7 @@ describe('append 路径同样受门禁', () => {
 
   it('append 带单位的角度 → 正常执行', async () => {
     const rt = runtime()
-    await rt.execute(`let part0 = cad.box(20, 20, 20, { centered: true })`)
+    await rt.execute(`let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`)
     const result = await rt.append('let part1 = cad.rotate_euler(part0, { angles: [45 * DEGREE, 0, 0] })')
     expect(result.failedAt ?? null).toBeNull()
     expect(result.terminals.some((t) => String(t.id) === 'part1')).toBe(true)
@@ -149,7 +149,7 @@ describe('append 路径同样受门禁', () => {
 
 describe('update 路径同样受门禁', () => {
   const BASE = [
-    'let part0 = cad.box(20, 20, 20, { centered: true })',
+    'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
     'let part1 = cad.rotate_euler(part0, { angles: [30 * DEGREE, 0, 0] })',
   ].join('\n')
 

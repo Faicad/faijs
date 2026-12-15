@@ -79,19 +79,19 @@ describe('内联输入上的选择器（F8）', () => {
   it('chamfer(box) —— 内联输入带 role 表', async () => {
     await expectSameTopo(
       'chamfer',
-      'const a = cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" })\n' +
+      'const a = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] })\n' +
         "const part = cad.chamfer(a, { edges: '|Z', type: 'equal', width: 1 * MM })\n",
-      "const part = cad.chamfer(cad.box(20 * MM, 20 * MM, 20 * MM, { align: 'min' }), { edges: '|Z', type: 'equal', width: 1 * MM })\n",
+      "const part = cad.chamfer(cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] }), { edges: '|Z', type: 'equal', width: 1 * MM })\n",
     )
   }, 120000)
 
   it('fillet(chamfer(box)) —— 两层内联，origin 不互相覆盖', async () => {
     await expectSameTopo(
       'fillet-chamfer',
-      'const a = cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" })\n' +
+      'const a = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] })\n' +
         "const b = cad.chamfer(a, { edges: '|Z', type: 'equal', width: 1 * MM })\n" +
         "const part = cad.fillet(b, { edges: '|X', type: 'equal', radius: 2 * MM })\n",
-      'const part = cad.fillet(cad.chamfer(cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" }), ' +
+      'const part = cad.fillet(cad.chamfer(cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] }), ' +
         "{ edges: '|Z', type: 'equal', width: 1 * MM }), { edges: '|X', type: 'equal', radius: 2 * MM })\n",
     )
   }, 120000)
@@ -99,10 +99,10 @@ describe('内联输入上的选择器（F8）', () => {
   it('shell(chamfer(box)) —— 内联输入上按面选择器（openFaces）', async () => {
     await expectSameTopo(
       'shell-chamfer',
-      'const a = cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" })\n' +
+      'const a = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] })\n' +
         "const b = cad.chamfer(a, { edges: '|Z', type: 'equal', width: 1 * MM })\n" +
         "const part = cad.shell(b, { openFaces: '>Z', thickness: 1 * MM })\n",
-      'const part = cad.shell(cad.chamfer(cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" }), ' +
+      'const part = cad.shell(cad.chamfer(cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] }), ' +
         "{ edges: '|Z', type: 'equal', width: 1 * MM }), { openFaces: '>Z', thickness: 1 * MM })\n",
     )
   }, 120000)
@@ -114,11 +114,11 @@ describe('内联输入上的选择器（F8）', () => {
     // 拓扑等价 / 选择器读 role 表）的验证意图。
     await expectSameTopo(
       'shell-fillet-chamfer',
-      'const a = cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" })\n' +
+      'const a = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] })\n' +
         "const b = cad.fillet(a, { edges: '|Z', type: 'equal', radius: 2 * MM })\n" +
         "const c = cad.chamfer(b, { edges: '|X', type: 'equal', width: 1 * MM })\n" +
         "const part = cad.fillet(c, { edges: '|Y', type: 'equal', radius: 1 * MM })\n",
-      'const part = cad.fillet(cad.chamfer(cad.fillet(cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" }), ' +
+      'const part = cad.fillet(cad.chamfer(cad.fillet(cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] }), ' +
         "{ edges: '|Z', type: 'equal', radius: 2 * MM }), { edges: '|X', type: 'equal', width: 1 * MM }), " +
         "{ edges: '|Y', type: 'equal', radius: 1 * MM })\n",
     )
@@ -127,12 +127,12 @@ describe('内联输入上的选择器（F8）', () => {
   it('fillet(fuse(box, box)) —— 布尔内联产物上选边', async () => {
     await expectSameTopo(
       'fillet-fuse',
-      'const a = cad.box(40 * MM, 20 * MM, 10 * MM, { align: "min" })\n' +
-        'const b = cad.box(20 * MM, 20 * MM, 10 * MM, { at: [40 * MM, 0, 0] })\n' +
+      'const a = cad.box(40 * MM, 20 * MM, 10 * MM, { pnt: [0, 0, 0] })\n' +
+        'const b = cad.box(20 * MM, 20 * MM, 10 * MM, { pnt: [40 * MM - 10 * MM, -10 * MM, 0] })\n' +
         'const c = cad.fuse(a, b)\n' +
         "const part = cad.fillet(c, { edges: '|Z', type: 'equal', radius: 2 * MM })\n",
-      'const part = cad.fillet(cad.fuse(cad.box(40 * MM, 20 * MM, 10 * MM, { align: "min" }), ' +
-        "cad.box(20 * MM, 20 * MM, 10 * MM, { at: [40 * MM, 0, 0] })), { edges: '|Z', type: 'equal', radius: 2 * MM })\n",
+      'const part = cad.fillet(cad.fuse(cad.box(40 * MM, 20 * MM, 10 * MM, { pnt: [0, 0, 0] }), ' +
+        "cad.box(20 * MM, 20 * MM, 10 * MM, { pnt: [40 * MM - 10 * MM, -10 * MM, 0] })), { edges: '|Z', type: 'equal', radius: 2 * MM })\n",
     )
   }, 120000)
 })

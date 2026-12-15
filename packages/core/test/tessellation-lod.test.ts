@@ -176,19 +176,19 @@ describe('L0 执行档（smlib = weapp 引擎）', () => {
 
   it('球：L0 = 显式 {2π/16, 0.5mm} 那一档，且明显粗于 L1', async () => {
     // r=5 球的包围盒对角线 = 2r√3 ≈ 17.3mm → 17.3/50 ≈ 0.35 → floor 到 0.5mm。
-    const coarse = await execAt('let p = cad.sphere({ radius: 5, centered: true })', L0)
-    const reference = await execAt('let p = cad.sphere({ radius: 5, centered: true })', {
+    const coarse = await execAt('let p = cad.sphere({ radius: 5, pnt: [0, 0, 0] })', L0)
+    const reference = await execAt('let p = cad.sphere({ radius: 5, pnt: [0, 0, 0] })', {
       angularDeflection: (2 * Math.PI) / 16,
       linearDeflection: 0.5,
     })
     expect(coarse.tris).toBe(reference.tris)
-    const fine = await execAt('let p = cad.sphere({ radius: 5, centered: true })', L1)
+    const fine = await execAt('let p = cad.sphere({ radius: 5, pnt: [0, 0, 0] })', L1)
     expect(coarse.tris).toBeLessThan(fine.tris / 2)
   }, 120000)
 
   it('1m 球：L0 不再被 0.1mm 矢高切成上百段；1m 立方体 L0 恒 12 三角形', async () => {
-    const sphereL0 = await execAt('let p = cad.sphere({ radius: 500, centered: true })', L0)
-    const sphereL1 = await execAt('let p = cad.sphere({ radius: 500, centered: true })', L1)
+    const sphereL0 = await execAt('let p = cad.sphere({ radius: 500, pnt: [0, 0, 0] })', L0)
+    const sphereL1 = await execAt('let p = cad.sphere({ radius: 500, pnt: [0, 0, 0] })', L1)
     // 实测（smlib）：r=500 球 L0=528 三角形、L1=57344 三角形 —— 同一颗球在现状档
     // 下被 0.1mm 矢高切成 108 倍。曲率主导：L0 由段数下限（16 段）说了算，
     // linear 的 20mm 上限不再推着它细分。
@@ -198,24 +198,24 @@ describe('L0 执行档（smlib = weapp 引擎）', () => {
     // 平面特征矢高恒 0 → 不细分 → 立方体永远是 12 个三角形
     // （无论 linear 是 0.1mm 还是 20mm）。这正是「1 米模型用 1mm 过细」的
     // 另一半答案：平面不受影响，被切细的只有曲面。
-    const cubeL0 = await execAt('let p = cad.box(1000, 1000, 1000, { centered: true })', L0)
-    const cubeL1 = await execAt('let p = cad.box(1000, 1000, 1000, { centered: true })', L1)
+    const cubeL0 = await execAt('let p = cad.box(1000, 1000, 1000, { pnt: [-500, -500, -500] })', L0)
+    const cubeL1 = await execAt('let p = cad.box(1000, 1000, 1000, { pnt: [-500, -500, -500] })', L1)
     expect(cubeL0.tris).toBe(12)
     expect(cubeL1.tris).toBe(12)
   }, 120000)
 
   it('显式 segments 优先：L0 档下 {segments: 64} 仍是 64 段密度', async () => {
     const withSegments = await execAt(
-      'let p = cad.sphere({ radius: 5, centered: true, segments: 64 })',
+      'let p = cad.sphere({ radius: 5, segments: 64, pnt: [0, 0, 0] })',
       L0,
     )
     const explicit = await execAt(
-      'let p = cad.sphere({ radius: 5, centered: true, segments: 64 })',
+      'let p = cad.sphere({ radius: 5, segments: 64, pnt: [0, 0, 0] })',
       L1,
     )
     // 段数由脚本说了算（$fn 语义），与全局档无关 —— 两条档位给出同一结果。
     expect(withSegments.tris).toBe(explicit.tris)
-    const coarse = await execAt('let p = cad.sphere({ radius: 5, centered: true })', L0)
+    const coarse = await execAt('let p = cad.sphere({ radius: 5, pnt: [0, 0, 0] })', L0)
     expect(withSegments.tris).toBeGreaterThan(coarse.tris)
   }, 120000)
 })
@@ -244,7 +244,7 @@ describe('retessellate（L0 → L1，不重跑脚本）', () => {
   }
 
   it('精度提升：三角形数增加，且内接体积误差收敛（方向正确）', async () => {
-    const runtime = await runtimeAt('let p = cad.sphere({ radius: 50, centered: true })')
+    const runtime = await runtimeAt('let p = cad.sphere({ radius: 50, pnt: [0, 0, 0] })')
     try {
       const before = tessOf(runtime, asPartName('p'))
       const trisBefore = before.indices.length / 3
@@ -269,7 +269,7 @@ describe('retessellate（L0 → L1，不重跑脚本）', () => {
   }, 120000)
 
   it('拓扑同源：精化后 buildBrepTopology 的面行区间 === 精化 mesh 的 faceGroups', async () => {
-    const runtime = await runtimeAt('let p = cad.sphere({ radius: 50, centered: true })')
+    const runtime = await runtimeAt('let p = cad.sphere({ radius: 50, pnt: [0, 0, 0] })')
     try {
       const trisBefore = tessOf(runtime, asPartName('p')).indices.length / 3
 
@@ -300,7 +300,7 @@ describe('retessellate（L0 → L1，不重跑脚本）', () => {
   }, 120000)
 
   it('缓存同步 + 同密度幂等：二次精化 skipped，mesh 引用与指纹一概不动；更细密度照常精化', async () => {
-    const runtime = await runtimeAt('let p = cad.sphere({ radius: 50, centered: true })')
+    const runtime = await runtimeAt('let p = cad.sphere({ radius: 50, pnt: [0, 0, 0] })')
     try {
       const keyBefore = runtime.getStatementCacheEntry(asPartName('p'))?.outputContentKey
       const first = await runtime.retessellate([{ partName: asPartName('p'), density: L1 }])
@@ -330,7 +330,7 @@ describe('retessellate（L0 → L1，不重跑脚本）', () => {
   }, 120000)
 
   it('幂等记录的失效：重新执行换新 mesh → 同密度精化照常重算（不跳过陈旧记录）', async () => {
-    const runtime = await runtimeAt('let p = cad.sphere({ radius: 50, centered: true })')
+    const runtime = await runtimeAt('let p = cad.sphere({ radius: 50, pnt: [0, 0, 0] })')
     try {
       const first = await runtime.retessellate([{ partName: asPartName('p'), density: L1 }])
       const r1 = refinedGeometryOf(first.p, 'p (first refine)')
@@ -339,7 +339,7 @@ describe('retessellate（L0 → L1，不重跑脚本）', () => {
 
       // 重新执行：执行期写入新 mesh（引用变）→ 记录失配 → 同密度精化重算。
       // 这是引用同一性判据的安全底线：mesh 变了绝不能跳过。
-      const result = await runtime.execute('let p = cad.sphere({ radius: 50, centered: true })')
+      const result = await runtime.execute('let p = cad.sphere({ radius: 50, pnt: [0, 0, 0] })')
       expect(result.failedAt).toBeUndefined()
       const third = await runtime.retessellate([{ partName: asPartName('p'), density: L1 }])
       const r3 = refinedGeometryOf(third.p, 'p (after re-execute)')
@@ -353,7 +353,7 @@ describe('retessellate（L0 → L1，不重跑脚本）', () => {
     // 组壳是 compound（成员才是零件）→ solidCache 里没有它；这是**静态事实**
     // （与 mesh 源零件同源：都没有可精化的 BREP 显示几何），不是探测失败。
     const runtime = await runtimeAt(
-      'let p = cad.sphere({ radius: 20, centered: true })\n' +
+      'let p = cad.sphere({ radius: 20, pnt: [0, 0, 0] })\n' +
       'let g = cad.group([p])\n' +
       'g.keep()\n',
     )
@@ -371,7 +371,7 @@ describe('retessellate（L0 → L1，不重跑脚本）', () => {
   }, 120000)
 
   it('非法密度整批抛错（动任何状态之前）', async () => {
-    const runtime = await runtimeAt('let p = cad.sphere({ radius: 20, centered: true })')
+    const runtime = await runtimeAt('let p = cad.sphere({ radius: 20, pnt: [0, 0, 0] })')
     try {
       const trisBefore = tessOf(runtime, asPartName('p')).indices.length / 3
       await expect(
@@ -388,7 +388,7 @@ describe('retessellate（L0 → L1，不重跑脚本）', () => {
   }, 120000)
 
   it('精化 ≡ 直接以 L1 执行（LOD 路径与直执行路径逐项对账）', async () => {
-    const code = 'let p = cad.sphere({ radius: 50, centered: true })'
+    const code = 'let p = cad.sphere({ radius: 50, pnt: [0, 0, 0] })'
     let lod: { tris: number; vertices: number; volume: number; positions: Float32Array; indices: Uint32Array }
     const runtime = await runtimeAt(code)
     try {

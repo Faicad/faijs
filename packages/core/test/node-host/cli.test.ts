@@ -147,7 +147,7 @@ describe('cliCheck: dryRun validation', () => {
   // 应有正确值：ok=true（faijs run 本来就能执行这一行）。
   it('cliCheck accepts Shape instance methods such as part.addGeneralNote', () => {
     const code = `export default async (cad) => {
-  const part0 = cad.box({ align: 'min', size: 20 })
+  const part0 = cad.box({ size: 20, pnt: [0, 0, 0] })
   part0.addGeneralNote({ items: [{ text: 'x' }] })
   return { shape: part0 }
 }`
@@ -164,7 +164,7 @@ describe('cliCheck: dryRun validation', () => {
     const code = `export default async (cad) => {
   let pts = [[0, 0, 0]]
   pts.push([10, 0, 0])
-  return { shape: cad.box({ align: 'min', size: 20 }) }
+  return { shape: cad.box({ size: 20, pnt: [0, 0, 0] }) }
 }`
     const tmpFile = resolve(TMP_DIR, 'cli-receiver-array-method.fai.js')
     writeFileSync(tmpFile, code)
@@ -226,7 +226,7 @@ export default async (cad) => {
 
   it('cliCheck still rejects a wild namespace with no import (parser security)', () => {
     const code = `export default async (cad) => {
-  const p = cad.box({ align: 'min', size: 20 })
+  const p = cad.box({ size: 20, pnt: [0, 0, 0] })
   foo.bar(p)
   return { shape: p }
 }`
@@ -243,7 +243,7 @@ describe('cliRun: execute and export', () => {
     const tmpFile = resolve(TMP_DIR, 'fail-line-no.fai.js')
     writeFileSync(
       tmpFile,
-      'let a = cad.box(10, 10, 10, { at: [0, 0, 0] })\n' +
+      'let a = cad.box(10, 10, 10, { pnt: [-5, -5, 0] })\n' +
         'let b = cad.chamfer(a, { edges: "|Z", distance: 1 })',
     )
     const result = await cliRun(tmpFile, resolve(TMP_DIR, 'fail-line-no.stl'), { libs: CAD_LIBS })
@@ -301,8 +301,8 @@ describe('cliRun: execute and export', () => {
     // 空成员 group → mesh-less 结构 compound 且 memberNames 为空 ⇒ 走 writeAssemblyStep 的
     // 「导出全部 brepSolids」兜底路径——这正是隐藏源最容易被顺手带出去的地方。
     const code = [
-      `let part0 = cad.box(20, 20, 20, { centered: true })`,
-      `let part1 = cad.sphere({ radius: 8, center: [0, 0, 0] })`,
+      `let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`,
+      `let part1 = cad.sphere({ radius: 8, pnt: [0, 0, 0] })`,
       `let part2 = cad.subtract(part0, part1)`,
       // 布尔消费输入（2026-10-22）→ 用独立 keepHidden 声明造 hidden 终端
       `part0.keepHidden()`,
@@ -330,8 +330,8 @@ describe('cliRun: execute and export', () => {
     // `part0.keepHidden()` 声明——本用例锁的是 CLI 的 --include-hidden 机制。
     const tmpFile = resolve(TMP_DIR, 'keep-hidden.fai.js')
     writeFileSync(tmpFile, [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
-      'let part1 = cad.sphere({ radius: 8, center: [0, 0, 0] })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'let part1 = cad.sphere({ radius: 8, pnt: [0, 0, 0] })',
       'let part2 = cad.subtract(part0, part1)',
       'part0.keepHidden()',
     ].join('\n'))
@@ -713,7 +713,7 @@ describe('cliRun: 2D 终端（游离草图）不落盘 —— G0-D', () => {
     const tmpFile = resolve(TMP_DIR, 'g0d-mixed.fai.js')
     writeFileSync(
       tmpFile,
-      `let Section = cad.profile(${TRI})\nlet Body = cad.box(20, 20, 20, { centered: true })`,
+      `let Section = cad.profile(${TRI})\nlet Body = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`,
     )
     const outPath = resolve(TMP_DIR, 'g0d-mixed.step')
 
@@ -764,7 +764,7 @@ describe('cliRun: 2D 终端（游离草图）不落盘 —— G0-D', () => {
 describe('cliView: execute and project view SVG', () => {
   // 20×30×40 centered box：front 视图（xz 平面投影）宽 20、高 40，margin=1 → viewBox "-11 -21 22 42"
   // 单行脚本：part0 是唯一顶层变量 → 唯一终端（顶层未消费变量都是终端）
-  const BOX_CODE = `let part0 = cad.box(20, 30, 40, { centered: true })`
+  const BOX_CODE = `let part0 = cad.box(20, 30, 40, { pnt: [-10, -15, -20] })`
 
   it('writes single-view SVG (default front) with correct viewBox', async () => {
     const tmpFile = resolve(TMP_DIR, 'view-box.fai.js')
@@ -823,8 +823,8 @@ describe('cliView: execute and project view SVG', () => {
 
   it('writes one file per terminal for multi-terminal scripts', async () => {
     const code = [
-      `let part0 = cad.box(10, 10, 10, { centered: true })`,
-      `let part1 = cad.box(20, 20, 20, { centered: true })`,
+      `let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })`,
+      `let part1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`,
       `let result = part1`,
     ].join('\n')
     const tmpFile = resolve(TMP_DIR, 'view-multi.fai.js')
@@ -846,8 +846,8 @@ describe('cliView: execute and project view SVG', () => {
     // 修复前：part0/part1(hidden)/part2 三个终端各写一份 svg（隐藏源泄漏）；
     // 修复后：只剩可见终端 part2 → 单文件直写 outPath。
     const code = [
-      `let part0 = cad.box(20, 20, 20, { centered: true })`,
-      `let part1 = cad.sphere({ radius: 8, center: [5, 0, 0] })`,
+      `let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`,
+      `let part1 = cad.sphere({ radius: 8, pnt: [5, 0, 0] })`,
       `let part2 = cad.subtract(part0, part1)`,
     ].join('\n')
     const tmpFile = resolve(TMP_DIR, 'view-hidden.fai.js')
@@ -892,8 +892,8 @@ describe('cliView: execute and project view SVG', () => {
 describe.skip('cliRun: assembly STEP export preserves member names', () => {
   it('cad.assembly with explicit memberNames exports members under those names', async () => {
     const code = [
-      `let part0 = cad.box(10, 10, 10, { centered: true })`,
-      `let part1 = cad.box(10, 10, 10, { centered: true, at: [20, 0, 0] })`,
+      `let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })`,
+      `let part1 = cad.box(10, 10, 10, { pnt: [15, -5, -5] })`,
       `let asm = cad.assembly({ name: 'A', members: [part0, part1], memberNames: ['left', 'right'] })`,
       `let result = asm`,
     ].join('\n')
@@ -927,8 +927,8 @@ describe.skip('cliRun: assembly do_assemble with explicit short memberNames', ()
   // 修复前本测试 failedAt；修复后求解位姿应用 + STEP 导出成功且成员名保真。
   it('applies solved transforms and exports without INVALID_SHAPE_ID', async () => {
     const code = [
-      `let part0 = cad.box(10, 10, 10, { centered: true })`,
-      `let part1 = cad.box(10, 10, 10, { centered: true, at: [0, 0, 20] })`,
+      `let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })`,
+      `let part1 = cad.box(10, 10, 10, { pnt: [-5, -5, 15] })`,
       `let asm = cad.assembly({ name: 'A', members: [part0, part1], memberNames: ['left', 'right'], constraints: [{ type: 'mate', a: { part: 'left', face: { surfaceType: 'plane', center: [0, 0, 5], normal: [0, 0, 1] } }, b: { part: 'right', face: { surfaceType: 'plane', center: [0, 0, 15], normal: [0, 0, -1] } } }] })`,
       `asm.do_assemble()`,
       `let result = asm`,

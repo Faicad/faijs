@@ -58,7 +58,7 @@ async function shapeOf(mode: ExecutionMode, code: string, part: string): Promise
   return s as Shape
 }
 
-const FIVE_BOXES = `let part0 = cad.box(10,10,10, { align: 'min' })
+const FIVE_BOXES = `let part0 = cad.box(10,10,10, { pnt: [0, 0, 0] })
 let part1 = cad.translate(part0, [5,0,0])
 let part2 = cad.translate(part0, [10,0,0])
 let part3 = cad.translate(part0, [15,0,0])
@@ -88,7 +88,7 @@ describe('union 多输入 → fuseAll', () => {
     await useOcct()
     const s = await shapeOf(
       'brep',
-      `let part0 = cad.box(10,10,10, { align: 'min' })
+      `let part0 = cad.box(10,10,10, { pnt: [0, 0, 0] })
 let part1 = cad.translate(part0, [5,0,0])
 let part2 = cad.union(part0, part1)
 `,

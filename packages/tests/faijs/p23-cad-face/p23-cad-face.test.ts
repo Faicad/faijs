@@ -49,7 +49,7 @@ beforeAll(async () => {
   // 一个活着的 brep 模式 runtime：既给直调的 cad 面函数提供内核上下文，
   // 又充当 `.fai.js` 执行环境（内核绑定是进程级单例，runtime 只注入库面）。
   rt = createRuntime(createNodePorts(), 'brep')
-  const warm = await rt.execute('const g = cad.box(10, 10, 10, { centered: true })')
+  const warm = await rt.execute('const g = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })')
   expect(warm.failedAt).toBeUndefined()
 }, 120000)
 
@@ -101,7 +101,7 @@ describe('① 双源一致（符号表 ≡ cad 命名空间）', () => {
 })
 
 describe('② D11 双形态：位置形态与对象形态归一到同一实现', () => {
-  it('cad.box(10,20,30, { align: "min" }) ≡ cad.box({ align: "min",width:10,depth:20,height:30})（几何一致）', async () => {
+  it('cad.box(10,20,30, { pnt: [0, 0, 0] }) ≡ cad.box({ width:10, depth:20, height:30, pnt: [0, 0, 0] })（几何一致）', async () => {
     const a = await cadFn('box')(10, 20, 30)
     const b = await cadFn('box')({ width: 10, depth: 20, height: 30 })
     expect(isShape(a)).toBe(true)
@@ -109,7 +109,7 @@ describe('② D11 双形态：位置形态与对象形态归一到同一实现',
     expect(bbox(a)).toEqual(bbox(b))
   })
 
-  it('cad.box(20,20,20, { align: "min" })（立方体）≡ cad.box({ align: "min",width:20,depth:20,height:20})', async () => {
+  it('cad.box(20,20,20, { pnt: [0, 0, 0] })（立方体）≡ cad.box({ width:20, depth:20, height:20, pnt: [0, 0, 0] })', async () => {
     expect(bbox(await cadFn('box')(20, 20, 20))).toEqual(bbox(await cadFn('box')({ width: 20, depth: 20, height: 20 })))
   })
 
@@ -126,7 +126,7 @@ describe('② D11 双形态：位置形态与对象形态归一到同一实现',
   })
 
   it('跨层等价：.fai.js 位置形态产物 == 对象形态直调产物', async () => {
-    const res = await rt.execute('const g = cad.box(10, 20, 30, { align: "min" })')
+    const res = await rt.execute('const g = cad.box(10, 20, 30, { pnt: [0, 0, 0] })')
     expect(res.failedAt).toBeUndefined()
     const scripted = res.outputs.get(asPartName('g')) as Shape
     const direct = await cadFn('box')({ width: 10, depth: 20, height: 30, align: 'min' })
@@ -134,7 +134,7 @@ describe('② D11 双形态：位置形态与对象形态归一到同一实现',
   })
 
   it('translate / scale 位置形态 ≡ 对象形态（Shape 前置形参透传；P6：等比用 scale）', async () => {
-    const warm = await rt.execute('const g = cad.box(10, 10, 10, { centered: true })')
+    const warm = await rt.execute('const g = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })')
     const base = warm.outputs.get(asPartName('g')) as Shape
     expect(bbox(await cadFn('translate')(base, 10, 0, 0))).toEqual(
       bbox(await cadFn('translate')(base, { offset: [10, 0, 0] })),
@@ -155,7 +155,7 @@ describe('③ 生成脚本面 op 在 .fai.js 中执行', () => {
   // 分析：docs/analysis/2026-09-04-p23-cad-face-offset-vitest-hang.md
   it.skip('cad.torus / cad.offset / cad.fuse / cad.cut 端到端（brep 模式）', async () => {
     const code = [
-      'const p0 = cad.box(20, 20, 20, { centered: true })',
+      'const p0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const p1 = cad.torus({ majorRadius: 8, minorRadius: 2 })',
       'const p2 = cad.offset(p0, { distance: 1 })',
       'const p3 = cad.fuse(p2, p1)',
@@ -175,7 +175,7 @@ describe('③ 生成脚本面 op 在 .fai.js 中执行', () => {
     const auto = createRuntime(createNodePorts(), 'auto')
     try {
       const res = await auto.execute(
-        'const p0 = cad.box(15, 15, 15, { centered: true })\nconst p1 = cad.clone(p0)\nconst p2 = cad.fuse(p0, p1)',
+        'const p0 = cad.box(15, 15, 15, { pnt: [-7.5, -7.5, -7.5] })\nconst p1 = cad.clone(p0)\nconst p2 = cad.fuse(p0, p1)',
       )
       expect(res.failedAt).toBeUndefined()
       expect(res.outputs.get(asPartName('p2'))).toBeDefined()
@@ -187,7 +187,7 @@ describe('③ 生成脚本面 op 在 .fai.js 中执行', () => {
   it('mesh 强制模式下按红线抛 E_MESH_UNSUPPORTED（不静默回退）', async () => {
     const meshRt = createRuntime(createNodePorts(), 'mesh')
     try {
-      const res = await meshRt.execute('const p0 = cad.box(10, 10, 10, { centered: true })\nconst p1 = cad.torus({ majorRadius: 8, minorRadius: 2 })')
+      const res = await meshRt.execute('const p0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\nconst p1 = cad.torus({ majorRadius: 8, minorRadius: 2 })')
       expect(res.failedAt).toBeDefined()
       // ExecutionResult 没有 errors 字段（P23 提交时的笔误）：引擎把模式不支持
       // 归并为 failedAt（index/callee/message），错误码在 message 里。
@@ -199,7 +199,7 @@ describe('③ 生成脚本面 op 在 .fai.js 中执行', () => {
 
   it('脚本面可用：cad.clone 收 faijs Shape，返回 faijs Shape（§6.3，2026-09-25 core-decouple）', async () => {
     // 脚本面：cad.clone 收 faijs Shape，返回 faijs Shape（brepjsCompat 面已随旧子包删除）
-    const res = await rt.execute('const p0 = cad.box(10, 10, 10, { centered: true })\nconst p1 = cad.clone(p0)')
+    const res = await rt.execute('const p0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\nconst p1 = cad.clone(p0)')
     expect(res.failedAt).toBeUndefined()
     expect(res.outputs.get(asPartName('p1'))).toBeDefined()
   })
@@ -219,7 +219,7 @@ describe('③ 生成脚本面 op 在 .fai.js 中执行', () => {
   // 被正确收敛为 failedAt（callee/code 准确），而非崩溃或未定义行为。
   it('Phase 1 提拔：cad.fixSelfIntersection 在 .fai.js 中可达且错误被 compat 边界正确收敛', async () => {
     const res = await rt.execute(
-      'const p0 = cad.box(10, 10, 10, { centered: true })\nconst p1 = cad.fixSelfIntersection(p0)',
+      'const p0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\nconst p1 = cad.fixSelfIntersection(p0)',
     )
     expect(res, 'execute 必须返回（不崩溃）').toBeDefined()
     expect(res.failedAt, '非 wire 入参必须被 compat 边界收敛为 failedAt').toBeDefined()

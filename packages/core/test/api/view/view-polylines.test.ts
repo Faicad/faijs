@@ -50,7 +50,7 @@ describe('projectViewPolylines：数值折线 == SVG d 串（精确相等）', (
   beforeAll(async () => {
     await initOcctWasm()
     rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   async function shapeOf(code: string, name: string): Promise<Shape> {
@@ -62,7 +62,7 @@ describe('projectViewPolylines：数值折线 == SVG d 串（精确相等）', (
   }
 
   it('box 三视图：visible/hidden 与 parse(SVG paths) 逐点精确相等，viewBox 字符串相同', async () => {
-    const part = await shapeOf('let box0 = cad.box(10, 20, 30, { centered: true })', 'box0')
+    const part = await shapeOf('let box0 = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })', 'box0')
     for (const view of ['front', 'top', 'right', 'iso'] as const) {
       const numeric = projectViewPolylines(part, view)
       const svg = projectViewSvg(part, view, { pmi: false })
@@ -73,7 +73,7 @@ describe('projectViewPolylines：数值折线 == SVG d 串（精确相等）', (
   })
 
   it('圆柱 iso：hidden 组非空，条数与 SVG paths.hidden 相同', async () => {
-    const part = await shapeOf('let cyl0 = cad.cylinder(10, 30, { centered: true })', 'cyl0')
+    const part = await shapeOf('let cyl0 = cad.cylinder(10, 30, { pnt: [0, 0, -15] })', 'cyl0')
     const numeric = projectViewPolylines(part, 'iso')
     const svg = projectViewSvg(part, 'iso', { pmi: false })
     expect(numeric.hidden.length).toBeGreaterThan(0)
@@ -96,7 +96,7 @@ describe('projectViewPolylines：数值折线 == SVG d 串（精确相等）', (
   })
 
   it('退化折线（采样失败曲线）被丢弃：所有返回折线点数 >= 2', async () => {
-    const part = await shapeOf('let box1 = cad.box(5, 5, 5, { centered: true })', 'box1')
+    const part = await shapeOf('let box1 = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })', 'box1')
     const numeric = projectViewPolylines(part, 'iso')
     for (const poly of [...numeric.visible, ...numeric.hidden]) {
       expect(poly.length).toBeGreaterThanOrEqual(2)
@@ -104,7 +104,7 @@ describe('projectViewPolylines：数值折线 == SVG d 串（精确相等）', (
   })
 
   it('margin 只改 viewBox，不改折线坐标', async () => {
-    const part = await shapeOf('let box2 = cad.box(8, 8, 8, { centered: true })', 'box2')
+    const part = await shapeOf('let box2 = cad.box(8, 8, 8, { pnt: [-4, -4, -4] })', 'box2')
     const a = projectViewPolylines(part, 'front', { margin: 1 })
     const b = projectViewPolylines(part, 'front', { margin: 5 })
     expect(flatten(a.visible)).toEqual(flatten(b.visible))

@@ -31,8 +31,8 @@ import { createEditorRuntime } from '../../support/editor-ops'
  *  唯一差异是 STEP 导出标记（`ADVANCED_FACE` vs `brep-mock-engine`）。
  *  `part0.keep()` 是独立保留声明（2026-10-22 起布尔消费输入，源不再自动保留）：
  *  它让本用例仍然覆盖"多终端 → brepSolids 多条目"的产出形状。 */
-const SCRIPT = `let part0 = cad.box(10, 10, 10, { centered: true })
-let part1 = cad.box(10, 10, 10, { centered: true, at: [15, 0, 0] })
+const SCRIPT = `let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })
+let part1 = cad.box(10, 10, 10, { pnt: [10, -5, -5] })
 let part2 = cad.union(part0, part1)
 part0.keep()
 `

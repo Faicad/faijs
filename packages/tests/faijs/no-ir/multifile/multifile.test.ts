@@ -31,7 +31,7 @@ function mkRuntime(loader: ProjectLoader): CadRuntime {
   return new CadRuntime(ports, 'mesh', { cad: createApiNamespaceWithEditorOps() })
 }
 
-const SHAPE = (name: string): string => `let ${name} = cad.box(10, 20, 30, { centered: true })`
+const SHAPE = (name: string): string => `let ${name} = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })`
 const term = (r: ExecutionResult): string[] => r.terminals.map((t) => String(t.id))
 
 function hasShape(r: ExecutionResult, name: string): boolean {
@@ -47,7 +47,7 @@ describe('A-8：多文件 import + 引用通过 / 缺失导出 / 缺失模块 / 
   const warm = new CadRuntime(ports0, 'mesh', { cad: cadNs })
 
   beforeAll(async () => {
-    await warm.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await warm.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   it('named import：依赖 shape 直接可用，union 结果正确（无 failedAt）', async () => {
@@ -57,7 +57,7 @@ describe('A-8：多文件 import + 引用通过 / 缺失导出 / 缺失模块 / 
     const rt = mkRuntime(loader)
     const r = await rt.execute([
       "import { bp } from './bp.fai.js'",
-      'let extra = cad.box(10, 10, 10, { centered: true })',
+      'let extra = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let part = cad.union(bp, extra)',
     ].join('\n'))
     expect(r.failedAt).toBeUndefined()
@@ -106,12 +106,12 @@ describe('A-8：多文件 import + 引用通过 / 缺失导出 / 缺失模块 / 
 
   it('命名空间 import：模块常量经 cfg.OUTX 引用可用', async () => {
     const loader = memLoader({
-      'cfg.fai.js': 'const OUTX = 24\n' + 'let base = cad.box(OUTX, OUTX, OUTX, { centered: true })',
+      'cfg.fai.js': 'const OUTX = 24\n' + 'let base = cad.box(OUTX, OUTX, OUTX, { pnt: [-OUTX / 2, -OUTX / 2, -OUTX / 2] })',
     })
     const rt = mkRuntime(loader)
     const r = await rt.execute([
       "import * as cfg from './cfg.fai.js'",
-      'let part = cad.box(cfg.OUTX, 1, 1, { centered: true })',
+      'let part = cad.box(cfg.OUTX, 1, 1, { pnt: [-cfg.OUTX / 2, -0.5, -0.5] })',
     ].join('\n'))
     expect(r.failedAt).toBeUndefined()
     expect(hasShape(r, 'part')).toBe(true)
@@ -128,7 +128,7 @@ describe('A-8：多文件 import + 引用通过 / 缺失导出 / 缺失模块 / 
     const rt = mkRuntime(loader)
     const r = await rt.execute([
       "import { lift } from './fn.fai.js'",
-      'let base = cad.box(10, 10, 10, { centered: true })',
+      'let base = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let p = lift(base)',
     ].join('\n'))
     expect(r.failedAt).toBeUndefined()
@@ -142,12 +142,12 @@ describe('A-9/A-10：引用判定与显示判定一致；跨文件引用不取�
   const warm = new CadRuntime(ports0, 'mesh', { cad: cadNs })
 
   beforeAll(async () => {
-    await warm.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await warm.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   // A 模块：base 被 translate 消费（不进 liveShapes）；moved 是存活导出。
   const A = [
-    'let base = cad.box(10, 10, 10, { centered: true })',
+    'let base = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
     'let moved = cad.translate(base, [0, 0, 10])',
   ].join('\n')
 
@@ -169,7 +169,7 @@ describe('A-9/A-10：引用判定与显示判定一致；跨文件引用不取�
     const rt = mkRuntime(loader)
     const r = await rt.execute([
       "import { moved } from './a.fai.js'",
-      'let extra = cad.box(5, 5, 20, { centered: true })',
+      'let extra = cad.box(5, 5, 20, { pnt: [-2.5, -2.5, -10] })',
       'let part = cad.union(moved, extra)',
     ].join('\n'))
     expect(r.failedAt).toBeUndefined()
@@ -197,8 +197,8 @@ describe('A-9/A-10：引用判定与显示判定一致；跨文件引用不取�
  */
 describe('A-11：cad.assembly 不消费成员导出面（与修饰型 op 的消费相反）', () => {
   const MAIN = [
-    'let partA = cad.box(10, 10, 10, { centered: true })',
-    'let partB = cad.box(10, 10, 10, { centered: true })',
+    'let partA = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+    'let partB = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
   ].join('\n')
   const ASSEMBLY = [
     "import { partA, partB } from './main.fai.js'",
@@ -215,8 +215,8 @@ describe('A-11：cad.assembly 不消费成员导出面（与修饰型 op 的消�
 
   it('本模块声明的 shape 被 cad.assembly 引用后仍可被下游 import（不是消费）', async () => {
     const SELF = [
-      'let a = cad.box(10, 10, 10, { centered: true })',
-      'let b = cad.box(10, 10, 10, { centered: true })',
+      'let a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'let b = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       "let asm = cad.assembly({ name: 'S', members: [a, b], memberNames: ['a', 'b'] })",
     ].join('\n')
     const rt = mkRuntime(memLoader({ 'self.fai.js': SELF }))
@@ -232,7 +232,7 @@ describe('A-11：cad.assembly 不消费成员导出面（与修饰型 op 的消�
 
   it('对照：修饰型 op（translate）的消费确实取消导出面（证明消费规则本身有效，只是不适用于 assembly）', async () => {
     const MODIFIED = [
-      'let a = cad.box(10, 10, 10, { centered: true })',
+      'let a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let moved = cad.translate(a, [0, 0, 5])',
     ].join('\n')
     const rt = mkRuntime(memLoader({ 'mod.fai.js': MODIFIED }))

@@ -56,18 +56,18 @@ async function runMeasure(code: string, outputVar?: string): Promise<{ volume: n
 }
 
 const UNION_CODE =
-  'const a = cad.box(20, 20, 20, { centered: true })\n' +
-  'const b = cad.box(20, 20, 20, { centered: true, at: [10, 0, 0] })\n' +
+  'const a = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
+  'const b = cad.box(20, 20, 20, { pnt: [0, -10, -10] })\n' +
   'const p = cad.union(a, b)'
 
 const CUT_CODE =
-  'const a = cad.box(20, 20, 20, { centered: true })\n' +
-  'const b = cad.cylinder(5, 30, { centered: true })\n' +
+  'const a = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
+  'const b = cad.cylinder(5, 30, { pnt: [0, 0, -15] })\n' +
   'const p = cad.cut(a, b)'
 
 const SUBTRACT_CODE =
-  'const a = cad.box(20, 20, 20, { centered: true })\n' +
-  'const b = cad.cylinder(5, 30, { centered: true })\n' +
+  'const a = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
+  'const b = cad.cylinder(5, 30, { pnt: [0, 0, -15] })\n' +
   'const p = cad.subtract(a, b)'
 
 describe('brepkit boolean fix（union/cut/subtract 不崩 + occt 不回退）', () => {
@@ -115,8 +115,8 @@ describe('brepkit boolean fix（union/cut/subtract 不崩 + occt 不回退）', 
     it('fuseWithHistory 返回的 evolution.modified 是合法分段格式（decodeHashEvolution 不抛）', async () => {
       const rt = new CadRuntime({ events: { emit() {} } }, { cad: createApiNamespaceWithEditorOps() })
       const code =
-        'const a = cad.box(20, 20, 20, { centered: true })\n' +
-        'const b = cad.box(20, 20, 20, { centered: true, at: [10, 0, 0] })\n' +
+        'const a = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
+        'const b = cad.box(20, 20, 20, { pnt: [0, -10, -10] })\n' +
         'const p = cad.union(a, b)'
       const result = await rt.execute(code)
       expect(result.failedAt).toBeUndefined()

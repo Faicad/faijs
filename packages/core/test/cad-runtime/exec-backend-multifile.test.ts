@@ -41,7 +41,7 @@ function mkRuntime(backend: 'vm' | 'interpreter', loader?: ProjectLoader): CadRu
   })
 }
 
-const SHAPE = (name: string): string => `let ${name} = cad.box(10, 20, 30, { centered: true })`
+const SHAPE = (name: string): string => `let ${name} = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })`
 
 /** ExecutionResult 里真几何的键（排序，便于跨后端逐项比对）。 */
 function shapeKeys(r: ExecutionResult): string[] {
@@ -61,7 +61,7 @@ let warm: CadRuntime
 
 beforeAll(async () => {
   warm = mkRuntime('vm')
-  await warm.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+  await warm.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
 }, 120000)
 
 // ─────────────────────────────────────────────────────────────
@@ -75,7 +75,7 @@ describe('多模块 × interpreter 后端：装载 / 绑定 / 失败', () => {
     const r = await rt.execute(
       [
         "import { bp } from './bp.fai.js'",
-        'let extra = cad.box(10, 10, 10, { centered: true })',
+        'let extra = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
         'let part = cad.union(bp, extra)',
       ].join('\n'),
     )
@@ -87,7 +87,7 @@ describe('多模块 × interpreter 后端：装载 / 绑定 / 失败', () => {
 
   it('被依赖模块内部消费掉的 shape 不可 import：interpreter 下同样报 not exported', async () => {
     const shifted = [
-      'let base = cad.box(10, 10, 10, { centered: true })',
+      'let base = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let moved = cad.translate(base, [0, 0, 10])',
     ].join('\n')
     const rt = mkRuntime('interpreter', memLoader({ 'a.fai.js': shifted }))
@@ -119,7 +119,7 @@ describe('多模块 × interpreter 后端：装载 / 绑定 / 失败', () => {
     const r = await rt.execute(
       [
         "import * as cfg from './cfg.fai.js'",
-        'let part = cad.box(cfg.OUTX, 1, 1, { centered: true })',
+        'let part = cad.box(cfg.OUTX, 1, 1, { pnt: [-cfg.OUTX / 2, -0.5, -0.5] })',
       ].join('\n'),
     )
     expect(r.failedAt).toBeUndefined()
@@ -139,7 +139,7 @@ describe('多模块 × 后端差异：vm 与 interpreter 结果一致', () => {
   const SCRIPT = [
     "import { bp } from './bp.fai.js'",
     "import * as cfg from './cfg.fai.js'",
-    'let extra = cad.box(cfg.OUTX, 10, 10, { centered: true })',
+    'let extra = cad.box(cfg.OUTX, 10, 10, { pnt: [-cfg.OUTX / 2, -5, -5] })',
     'let part = cad.union(bp, extra)',
   ].join('\n')
 
@@ -174,7 +174,7 @@ describe('entryKey 决定相对 import 的解析基准', () => {
   /** 相对 `./parts/a.fai.js` —— 只有 entry 在 `src/` 下时才解析得到。 */
   const ENTRY_SRC = [
     "import { pa } from './parts/a.fai.js'",
-    'let extra = cad.box(1, 1, 1, { centered: true })',
+    'let extra = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })',
     'let part = cad.union(pa, extra)',
   ].join('\n')
   const MODULES: Record<string, string> = {

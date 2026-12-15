@@ -92,7 +92,7 @@ describe('resolveUpToPlane', () => {
   })
 
   it('extent last/first resolves to the support body far/near end along direction', async () => {
-    const outputs = await runCode(`let base = cad.box(10, 10, 100, { centered: false })`)
+    const outputs = await runCode(`let base = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })`)
     const base = outputs.get(asPartName('base'))!
     const bb = bboxOf(base)
     const ctx = {
@@ -108,7 +108,7 @@ describe('resolveUpToPlane', () => {
   })
 
   it('face target uses the faceRef hint snapshot', async () => {
-    const outputs = await runCode(`let base = cad.box(10, 10, 100, { centered: false })`)
+    const outputs = await runCode(`let base = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })`)
     const base = outputs.get(asPartName('base'))!
     const ref = faceRef(base, 6) // +Z top face at z=100
     const ctx = {
@@ -131,7 +131,7 @@ describe('resolveUpToPlane', () => {
   })
 
   it('selector target resolves to the one matching face on the base', async () => {
-    const outputs = await runCode(`let base = cad.box(10, 10, 100, { centered: false })`)
+    const outputs = await runCode(`let base = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })`)
     const base = outputs.get(asPartName('base'))!
     const plane = resolveUpToPlane({ kind: 'selector', selector: '>Z' }, {
       kernel: kernel(), base,
@@ -149,8 +149,8 @@ describe('resolveUpToPlane', () => {
 
   it('next picks the closest qualifying face, not the far end', async () => {
     const outputs = await runCode(`
-      let low = cad.box(10, 10, 50, { centered: false })
-      let high = cad.box(10, 10, 50, { at: [0, 0, 50], centered: false })
+      let low = cad.box(10, 10, 50, { pnt: [-5, -5, 0] })
+      let high = cad.box(10, 10, 50, { pnt: [-5, -5, 50] })
       let stack = cad.compound({ members: [low, high] })
     `)
     const stack = outputs.get(asPartName('stack'))!
@@ -166,7 +166,7 @@ describe('resolveUpToPlane', () => {
   })
 
   it('next with no face ahead throws E_UP_TO_NEXT_NOT_FOUND', async () => {
-    const outputs = await runCode(`let base = cad.box(10, 10, 50, { centered: false })`)
+    const outputs = await runCode(`let base = cad.box(10, 10, 50, { pnt: [-5, -5, 0] })`)
     const base = outputs.get(asPartName('base'))!
     expect(() => resolveUpToPlane({ kind: 'extent', which: 'next' }, {
       kernel: kernel(), base,
@@ -220,7 +220,7 @@ describe('clipByUpToPlane', () => {
   })
 
   it('trimToPlane rejects a tool entirely on the discarded side', async () => {
-    const outputs = await runCode(`let far = cad.box(2, 2, 1, { at: [0, 0, 20], centered: false })`)
+    const outputs = await runCode(`let far = cad.box(2, 2, 1, { pnt: [-1, -1, 20] })`)
     const far = outputs.get(asPartName('far'))!
     const solid = brepOf(far) as BrepHandle
     expect(() => trimToPlane(

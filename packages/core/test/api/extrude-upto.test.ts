@@ -58,7 +58,7 @@ describe('cad.extrude upTo mode (plan §5-B DoD)', () => {
     // part0 = 竖墙 box(10,10,100)（沿 Z 向上）；轮廓 = XY 平面 2x2 方形，
     // 从 z=0 拉伸到墙面（part0 的 +Z 面 = face 6）
     const outputs = await runCode(`
-      let part0 = cad.box(10, 10, 100, { centered: false })
+      let part0 = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })
       let sk = cad.profile({ contours: [${SQUARE_2X2}] })
       let part1 = cad.extrude(sk, { upTo: cad.faceRef(part0, 6) })
     `)
@@ -75,7 +75,7 @@ describe('cad.extrude upTo mode (plan §5-B DoD)', () => {
 
   it('UpToLast: extrude to the far end of the base feature', async () => {
     const outputs = await runCode(`
-      let base = cad.box(10, 10, 100, { centered: false })
+      let base = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })
       let sk = cad.profile({ contours: [${SQUARE_2X2}] })
       let part1 = cad.extrude(sk, { upTo: 'last', baseFeature: base })
     `)
@@ -90,7 +90,7 @@ describe('cad.extrude upTo mode (plan §5-B DoD)', () => {
   it('offset shifts the truncation plane along the face normal', async () => {
     // 目标面 z=100（face 6, normal +Z），offset=+5 → 截断在 z=105
     const outputs = await runCode(`
-      let part0 = cad.box(10, 10, 100, { centered: false })
+      let part0 = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })
       let sk = cad.profile({ contours: [${SQUARE_2X2}] })
       let part1 = cad.extrude(sk, { upTo: cad.faceRef(part0, 6), offset: 5 })
     `)

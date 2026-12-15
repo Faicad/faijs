@@ -750,7 +750,7 @@ describe('expandShapes — 综合：矩形 + 画笔链 + 闭合 + 减孔', () =>
 describe('arcSweep — 有符号扫角（方向由 ccw 决定，与 adapt.ts 同解）', () => {
   it('ccw 显式：逆时针为正、顺时针为负，绝对值同', () => {
     expect(arcSweep(0, Math.PI / 2, true)).toBeCloseTo(Math.PI / 2, 12)
-    expect(arcSweep(0, Math.PI / 2, false)).toBeCloseTo(-3 * Math.PI / 2, 12)
+    expect(arcSweep(0, Math.PI / 2, false)).toBeCloseTo(-1.5 * Math.PI, 12)
   })
 
   it('ccw 缺省按 a1 > a0 推断（canonical 的既有约定）', () => {
@@ -772,7 +772,7 @@ describe('arcSweep — 有符号扫角（方向由 ccw 决定，与 adapt.ts 同
     // 同样的两端点、方向给成 CCW → 补角长弧
     expect(arcSweep(0.1, -0.1, true)).toBeCloseTo(2 * Math.PI - 0.2, 12)
     // 逆时针跨 2π 回绕（a1 < a0）同样要绕回来，不是负扫角
-    expect(arcSweep(0, -Math.PI / 2, true)).toBeCloseTo(3 * Math.PI / 2, 12)
+    expect(arcSweep(0, -Math.PI / 2, true)).toBeCloseTo(1.5 * Math.PI, 12)
   })
 
   it('绝对值恒落在 (0, 2π]', () => {

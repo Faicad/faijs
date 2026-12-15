@@ -20,8 +20,8 @@ describe('extractMetadata: argSources（P0-A）', () => {
   it('折叠成功/失败、字面量/引用/表达式槽都有记录，且每个 code.slice(start, end) === text', () => {
     const code = [
       'const size = 20',
-      'let r1 = cad.box(size, 2, size * 1, { centered: true })',
-      'let r2 = cad.box(size, { align: "min", offset: [5, 0, 0], label: size })',
+      'let r1 = cad.box(size, 2, size * 1, { pnt: [-0.5 * size, -1, -0.5 * size] })',
+      'let r2 = cad.box(size, { pnt: [0, 0, 0], offset: [5, 0, 0], label: size })',
     ].join('\n')
     const meta = extractMetadata(code)
 
@@ -87,8 +87,8 @@ describe('extractMetadata: argSources（P0-A）', () => {
     const code = [
       'const w = 1',
       'const h = 2',
-      'let p0 = cad.box(0.5, 0.5, 0.5, { align: "min" })',
-      'let p1 = cad.translate(cad.box(2, { align: "min" }), { offset: [w, 0, h], points: [{ x: w }] })',
+      'let p0 = cad.box(0.5, 0.5, 0.5)',
+      'let p1 = cad.translate(cad.box(2, { pnt: [0, 0, 0] }), { offset: [w, 0, h], points: [{ x: w }] })',
     ].join('\n')
     const meta = extractMetadata(code)
 
@@ -103,7 +103,7 @@ describe('extractMetadata: argSources（P0-A）', () => {
   })
 
   it('封装一致性：扁平无 import / 扁平带 import / 容器 / CRLF 各偏移归一正确', () => {
-    const flat = 'const w = 1\nlet p0 = cad.box(w, 1, { align: "min" })'
+    const flat = 'const w = 1\nlet p0 = cad.box(w, 1)'
     const m1 = extractMetadata(flat)
     expect(m1.params[0].lineNo).toBe(1)
     for (const s of m1.argSources) expect(flat.slice(s.start, s.end)).toBe(s.text)
@@ -115,12 +115,12 @@ describe('extractMetadata: argSources（P0-A）', () => {
     expect(rhs2?.text).toBe('1')
     for (const s of m2.argSources) expect(withImport.slice(s.start, s.end)).toBe(s.text)
 
-    const container = 'export default async (cad) => {\n  const w = 1\n  let pw = cad.box(w, 1, { align: "min" })\n}'
+    const container = 'export default async (cad) => {\n  const w = 1\n  let pw = cad.box(w, 1)\n}'
     const m3 = extractMetadata(container)
     expect(m3.params[0].lineNo).toBe(2)
     for (const s of m3.argSources) expect(container.slice(s.start, s.end)).toBe(s.text)
 
-    const crlf = 'const w = 1\r\nlet p0 = cad.box(w, 1, { align: "min" })\r\n'
+    const crlf = 'const w = 1\r\nlet p0 = cad.box(w, 1)\r\n'
     const m4 = extractMetadata(crlf)
     expect(m4.params[0].lineNo).toBe(1)
     for (const s of m4.argSources) expect(crlf.slice(s.start, s.end)).toBe(s.text)
@@ -133,7 +133,7 @@ describe('extractMetadata: names（P0-B）', () => {
       "import * as mat from 'mat'",
       'function helper(x) { return x }',
       'const w = 0.4, h = 0.3',
-      'let part0 = cad.box(w, h, { align: "min" })',
+      'let part0 = cad.box(w, h)',
       'let part1 = mat.dup(w, 1, { a: h })',
     ].join('\n')
     const meta = extractMetadata(code)
@@ -147,7 +147,7 @@ describe('extractMetadata: names（P0-B）', () => {
   })
 
   it('names 可直接用作 validateExpression 的 knownNames', () => {
-    const code = 'const w = 1\nconst d = w * 2\nlet p0 = cad.box(d, { align: "min" })'
+    const code = 'const w = 1\nconst d = w * 2\nlet p0 = cad.box(d, { pnt: [0, 0, 0] })'
     const meta = extractMetadata(code)
     for (const n of ['w', 'd', 'p0']) expect(meta.names).toContain(n)
   })

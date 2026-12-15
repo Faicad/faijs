@@ -32,7 +32,7 @@ import { RuntimeConcurrentError } from '../../src/cad-runtime/runtime-concurrent
 import type { EventSink, HostPorts } from '../../src/cad-runtime/ports'
 import { createEditorRuntime } from '../support/editor-ops'
 
-const BOX = 'const p0 = cad.box(10, 10, 10, { centered: true })'
+const BOX = 'const p0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })'
 const TORUS = 'const t0 = cad.torus({ majorRadius: 8, minorRadius: 2 })'
 
 class TestEventSink implements EventSink {
@@ -138,7 +138,7 @@ describe('C1 — concurrent multi-runtime execution is rejected, not tolerated',
 
     // Same-instance re-entry is NOT concurrency: update lands on rt1's own call
     // stack through executeDirectText. A serial rt1 update must not self-reject.
-    const upd = await rt1.update(BOX, `${BOX}\nconst p1 = cad.box(5, 5, 5, { align: 'min' })`)
+    const upd = await rt1.update(BOX, `${BOX}\nconst p1 = cad.box(5, 5, 5, { pnt: [0, 0, 0] })`)
     expect(upd.failedAt).toBeUndefined()
   }, 120000)
 

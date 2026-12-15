@@ -199,7 +199,7 @@ describe('cad.solidFromFaces — TS 级直连（L1 覆盖）', () => {
 
   it('box 的 6 个面 → solidFromFaces → volume==1000（bbox 不变）', async () => {
     const runtime = makeRuntime('brep')
-    const result = await runtime.execute('let part0 = cad.box(10, 10, 10, { align: "min" })\n')
+    const result = await runtime.execute('let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n')
     const boxShape = result.outputs.get(asPartName('part0')) as Shape
     const faces = getFaces(boxShape) as unknown as Shape[]
     expect(faces.length).toBe(6)
@@ -217,7 +217,7 @@ describe('cad.solidFromFaces — TS 级直连（L1 覆盖）', () => {
 
   it('STEP 往返（方案 §9.3）：导出 STEP → OCCT 回读 → 体积/bbox 一致（精确 BREP）', async () => {
     const runtime = makeRuntime('brep')
-    const result = await runtime.execute('let part0 = cad.box(10, 10, 10, { align: "min" })\n')
+    const result = await runtime.execute('let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n')
     const boxShape = result.outputs.get(asPartName('part0')) as Shape
     const s = await solidFromFaces(getFaces(boxShape) as unknown as Shape[])
     const kernel = getBrepApi()

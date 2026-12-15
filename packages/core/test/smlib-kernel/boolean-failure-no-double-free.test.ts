@@ -27,8 +27,8 @@ describe('booleanOp 失败路径：drainScopeFrames 不吞真实 SM 错误', () 
     // a 被 b 完全包裹 → subtract 结果为空壳，smlib 布尔可能返回非 SUCCESS。
     // 关键断言：execute() resolve（drain 不 throw），failedAt.message 不是 double-free。
     const script = `
-const a = cad.box(10, 10, 10, { centered: true })
-const b = cad.box(30, 30, 30, { centered: true })
+const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })
+const b = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })
 const c = cad.subtract(a, b)
 `
     let result: ExecutionResult | undefined
@@ -52,10 +52,10 @@ const c = cad.subtract(a, b)
     const runtime = createEditorRuntime({ events: { emit: () => undefined } }, 'brep')
 
     const script = `
-const a = cad.box(10, 10, 10, { centered: true })
-const b = cad.box(30, 30, 30, { centered: true })
+const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })
+const b = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })
 const bad = cad.subtract(a, b)
-const c = cad.box(5, 5, 5, { centered: true })
+const c = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })
 `
     let result: ExecutionResult | undefined
     let thrown: unknown
@@ -76,12 +76,12 @@ const c = cad.box(5, 5, 5, { centered: true })
 
     // 第一轮：触发布尔失败（或至少执行完）
     await runtime.execute(`
-const a = cad.box(10, 10, 10, { centered: true })
-const b = cad.box(30, 30, 30, { centered: true })
+const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })
+const b = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })
 const c = cad.subtract(a, b)
 `)
     // 第二轮：正常脚本必须成功（registry/scope 状态未被 double-free 损坏）
-    const r2 = await runtime.execute('const x = cad.box(5, 5, 5, { centered: true })')
+    const r2 = await runtime.execute('const x = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })')
     expect(r2.failedAt).toBeUndefined()
   })
 })

@@ -24,7 +24,7 @@ function defaultPorts(): HostPorts {
 }
 
 const CODE = [
-  'let part0 = cad.box(20, 20, 20, { centered: true })',
+  'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
   'let part1 = cad.sphere({ radius: 10 })',
   'let part2 = cad.union(part0, part1)',
 ].join('\n')
@@ -47,7 +47,7 @@ describe('DirectExecutor: execute（共享 ctx / 基本产出）', () => {
   it('execute 三行 op：ctx 含全部 shape 且几何内容合法', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     // 先让全局 backends 归属一个存活 runtime（mesh 模式），几何 op 才能 dispatch
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const out = await ex.execute(CODE)
     expect(out.failedAt).toBeUndefined()
     expect(out.ctxKeys).toContain('part0')
@@ -75,7 +75,7 @@ describe('DirectExecutor: execute（共享 ctx / 基本产出）', () => {
 
   it('append：只执行新行（旧 op 不重跑），共享 ctx 可见旧变量', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const first = await ex.execute(CODE.split('\n').slice(0, 2).join('\n'))
     expect(first.executedLines).toEqual([1, 2])
 
@@ -88,9 +88,9 @@ describe('DirectExecutor: execute（共享 ctx / 基本产出）', () => {
 
   it('update：清 ctx 全量重跑（R3）', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
-    await ex.execute('let part0 = cad.box(10, 10, 10, { centered: true })')
-    const out = await ex.update('let part0 = cad.box(10, 10, 10, { centered: true })', 'let part0 = cad.box(20, 20, 20, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
+    await ex.execute('let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })')
+    const out = await ex.update('let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })', 'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
     expect(out.failedAt).toBeUndefined()
     const fp = fingerprint(ex.ctx)
     expect(fp).toHaveLength(1)
@@ -103,11 +103,11 @@ describe('DirectExecutor: 顶层函数 / 解构 / 参数', () => {
   it('顶层函数定义提升到 ctx 并可被后续行调用', async () => {
     const rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const cadNs = createApiNamespaceWithEditorOps()
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const code = [
       'function doubleIt(x) { return cad.scale(x, 2) }',
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let part1 = doubleIt(part0)',
     ].join('\n')
     const out = await ex.execute(code)
@@ -119,10 +119,10 @@ describe('DirectExecutor: 顶层函数 / 解构 / 参数', () => {
   it('解构 op 行：多输出写入 ctx', async () => {
     const rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const cadNs = createApiNamespaceWithEditorOps()
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const code = [
-      'let part0 = cad.box(30, 30, 30, { centered: true })',
+      'let part0 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })',
       'const { front: part1, back: part2 } = cad.fai_split(part0)',
     ].join('\n')
     const out = await ex.execute(code)
@@ -134,9 +134,9 @@ describe('DirectExecutor: 顶层函数 / 解构 / 参数', () => {
   it('参数预置（opts.params）注入 ctx', async () => {
     const rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const cadNs = createApiNamespaceWithEditorOps()
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
-    const out = await ex.execute('let part0 = cad.box(size, size, size, { centered: true })', {
+    const out = await ex.execute('let part0 = cad.box(size, size, size, { pnt: [-size / 2, -size / 2, -size / 2] })', {
       params: { size: 20 },
     })
     expect(out.failedAt).toBeUndefined()
@@ -147,10 +147,10 @@ describe('DirectExecutor: 顶层函数 / 解构 / 参数', () => {
   it('单行失败 → failedAt 携带行号（不中断后续 API 使用）', async () => {
     const rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const cadNs = createApiNamespaceWithEditorOps()
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const code = [
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let part1 = cad.no_such_op(part0)',
     ].join('\n')
     const out = await ex.execute(code)
@@ -167,7 +167,7 @@ describe('DirectExecutor: 本机函数 ABI（§3.4/§3.6 位置 + 按名）', ()
   const cadNs = createApiNamespaceWithEditorOps()
 
   beforeEach(async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   })
 
   it('对象实参按形参名解包：makeArray({ n: 3 }) 的 n 是 3 而非对象（ABI 回归）', async () => {
@@ -198,7 +198,7 @@ describe('DirectExecutor: 本机函数 ABI（§3.4/§3.6 位置 + 按名）', ()
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const code = [
       'async function makeArray(n) {',
-      '  let parts = [cad.box(10, 10, 10, { align: "min" }), cad.box(10, 10, 10, { align: "min" })].slice(0, n)',
+      '  let parts = [cad.box(10, 10, 10, { pnt: [0, 0, 0] }), cad.box(10, 10, 10, { pnt: [0, 0, 0] })].slice(0, n)',
       '  return cad.union(parts[0], parts[1])',
       '}',
       'let n = 4',
@@ -213,7 +213,7 @@ describe('DirectExecutor: 本机函数 ABI（§3.4/§3.6 位置 + 按名）', ()
   it('命名空间调用的对象实参保持对象原样（ABI 不作用于命名空间）', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     // 尾随 { centered: true } 必须原样到达 cad.box（若被 ABI 误解包会丢 centered 语义）
-    const out = await ex.execute('let part0 = cad.box(10, 10, 10, { centered: true })')
+    const out = await ex.execute('let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })')
     expect(out.failedAt).toBeUndefined()
     expect(isMeshShape(ex.ctx.part0)).toBe(true)
   })
@@ -236,7 +236,7 @@ describe('DirectExecutor A-17: fixture 对拍（扁平行式 op 行）', () => {
   const cadNs = createApiNamespaceWithEditorOps()
   beforeAll(async () => {
     rt = new CadRuntime(defaultPorts(), { cad: cadNs })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   })
 
   it.each(files.map((f) => [f]))('parity outputs: %s', async (file: string) => {
@@ -284,7 +284,7 @@ describe('DirectExecutor: E4 执行选项（beforeStatement / executionTimeoutMs
   const cadNs = createApiNamespaceWithEditorOps()
 
   beforeEach(async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   })
 
   it('beforeStatement：execute 每个已执行单元触发一次（第一参数 s+行号，第二参数行号）', async () => {
@@ -334,9 +334,9 @@ describe('DirectExecutor: transformArg 保留嵌套算术括号（回归 2026-09
 
   it('op 实参 `-((((15-8)/2)+(10/2))+0.555)` 求值为 -9.055（而非 JS 优先级重解释的 -13.445）', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const out = await ex.execute([
-      'let a = cad.box(2, 2, 2, { centered: true })',
+      'let a = cad.box(2, 2, 2, { pnt: [-1, -1, -1] })',
       'let b = cad.translate(a, { offset: [-((((15 - 8) / 2) + (10 / 2)) + 0.555), 0, 0] })',
       'let result = b',
     ].join('\n'))
@@ -358,11 +358,11 @@ describe('DirectExecutor: P25 裸调用原地写回（§3.7 规则 2）', () => 
 
   it('修改类裸调用 fai_drill(part0) 无赋值 → 结果落在 part0（几何变化 + inplaceWrites 登记）', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const before = new DirectExecutor({ namespaces: { cad: cadNs } })
-    await before.execute('let part0 = cad.box(20, 20, 20, { centered: true })')
+    await before.execute('let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
     const out = await ex.execute([
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'cad.fai_drill(part0, { diameter: 4, depth: 0, position: [0, 0, 0] })',
     ].join('\n'))
     expect(out.failedAt).toBeUndefined()
@@ -374,15 +374,15 @@ describe('DirectExecutor: P25 裸调用原地写回（§3.7 规则 2）', () => 
   })
 
   it('裸调用写回几何 = 显式赋值几何（双语义一致）', async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const bare = new DirectExecutor({ namespaces: { cad: cadNs } })
     await bare.execute([
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'cad.fai_drill(part0, { diameter: 4, depth: 0, position: [0, 0, 0] })',
     ].join('\n'))
     const assigned = new DirectExecutor({ namespaces: { cad: cadNs } })
     await assigned.execute([
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'part0 = cad.fai_drill(part0, { diameter: 4, depth: 0, position: [0, 0, 0] })',
     ].join('\n'))
     expect(fingerprint(bare.ctx)).toEqual(fingerprint(assigned.ctx))
@@ -390,11 +390,11 @@ describe('DirectExecutor: P25 裸调用原地写回（§3.7 规则 2）', () => 
 
   it('只读裸调用（bboxCenter 返回纯数据）不写回：登记候选但值不变（运行时守卫）', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const before = new DirectExecutor({ namespaces: { cad: cadNs } })
-    await before.execute('let part0 = cad.box(20, 20, 20, { centered: true })')
+    await before.execute('let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
     const out = await ex.execute([
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'cad.bboxCenter(part0)',
     ].join('\n'))
     expect(out.failedAt).toBeUndefined()
@@ -406,9 +406,9 @@ describe('DirectExecutor: P25 裸调用原地写回（§3.7 规则 2）', () => 
 
   it('裸调用写回参与后续语句（新值被消费）', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const out = await ex.execute([
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'cad.fai_drill(part0, { diameter: 4, depth: 0, position: [0, 0, 0] })',
       'let part1 = cad.scale(part0, 2)',
     ].join('\n'))
@@ -419,10 +419,10 @@ describe('DirectExecutor: P25 裸调用原地写回（§3.7 规则 2）', () => 
 
   it('本机函数裸调用返回 shape → 写回首参', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const out = await ex.execute([
       'function scale2(x) { return cad.scale(x, 2) }',
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'scale2(part0)',
     ].join('\n'))
     expect(out.failedAt).toBeUndefined()
@@ -443,10 +443,10 @@ describe('DirectExecutor: P25 裸调用原地写回（§3.7 规则 2）', () => 
 
   it('多 shape 参数裸调用写回第一个（subtract(part0, part1) → part0）', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const out = await ex.execute([
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
-      'let part1 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'let part1 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'cad.subtract(part0, part1)',
     ].join('\n'))
     expect(out.failedAt).toBeUndefined()
@@ -457,9 +457,9 @@ describe('DirectExecutor: P25 裸调用原地写回（§3.7 规则 2）', () => 
 
   it('receiver 非几何对象（本机对象方法）不写回：值不变（运行时守卫兜底）', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const out = await ex.execute([
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let meta = { label: "x", touch() { return "touched" } }',
       'meta.touch()',
     ].join('\n'))
@@ -574,7 +574,7 @@ describe('DirectExecutor: 逐单元耗时（unitTimings）', () => {
   const cadNs = createApiNamespaceWithEditorOps()
 
   it('三行 op：每行一条，行号与 callee 对应，ms 非负且累计不超过墙钟', async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const wall0 = Date.now()
     const out = await ex.execute(CODE)
@@ -594,7 +594,7 @@ describe('DirectExecutor: 逐单元耗时（unitTimings）', () => {
   })
 
   it('第二轮只重放后缀：unitTimings 不得残留上一轮的行号', async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     await ex.execute(CODE)
     // 追加一行（append 只执行新单元）
@@ -606,10 +606,10 @@ describe('DirectExecutor: 逐单元耗时（unitTimings）', () => {
   })
 
   it('失败单元也记一条（便于判断"卡在哪一行失败"）', async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const out = await ex.execute([
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let part1 = cad.no_such_op(part0)',
     ].join('\n'))
     expect(out.failedAt).toBeDefined()

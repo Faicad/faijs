@@ -63,7 +63,7 @@ function areaAtPlaneX(shape: Shape, xTarget: number, tol = 1e-4): number {
   return area
 }
 
-const BOX_LINE = 'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { align: "min" })'
+const BOX_LINE = 'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0] })'
 const SELECTOR_CODE = `${BOX_LINE}
 let part1 = cad.shell(part0, { openFaces: ">X", thickness: 2 * MM })`
 const RIGHT_REF_CODE = `${BOX_LINE}

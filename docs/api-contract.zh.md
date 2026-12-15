@@ -645,20 +645,22 @@ export interface BrepChainState {
 - `NaN` 也不是「不存在」的哨兵；它是坏值，要暴露而不是当作缺席。
 - 这条规则覆盖引擎边界上一切 number 域的值——句柄、下标、序号都不是布尔，truthiness 对其中任何一个都不是有效性判据。
 
-### 8.7 基元锚点契约（`at` / `align` / `centered`）
+### 8.7 基元落位契约（`pnt`，FreeCAD `Part` 口径）
 
-`packages/core/src/anchor.ts` 是唯一裁决点，两条链路（brep / mesh）都只调它，因此同一份参数必然得到**逐点相同**的包围盒。三个参数职责互不重叠：
+`packages/core/src/anchor.ts` 是唯一裁决点，两条链路（brep / mesh）都只调它，因此同一份参数必然得到**逐点相同**的包围盒。
 
-| 参数 | 只说一件事 | 取值 |
+**只有一个落位参数：`pnt`**——该图元的**构造原点**，含义按图元不同（这也是 FreeCAD `Part.makeBox/makeCylinder/makeSphere` 的 `pnt`）：
+
+| 图元 | `pnt` 指 | 裸调 `pnt = [0,0,0]` 的包围盒 |
 |:--|:--|:--|
-| `at` | 对齐框落到哪个坐标（缺省原点） | `[x, y, z]` |
-| `align` | 包围盒的**哪一侧**贴到 `at` | `'min'` / `'center'` / `'max'`，或逐轴三元组 |
-| `centered` | `align: 'center'` 的语法糖 | `true` / `false`（`false` ≡ 省略） |
+| `box` / `wedge` | 最小角点 | `0..w` / `0..d` / `0..h` |
+| `cylinder` / `cone` | 底面圆心（轴心） | `−r..r` / `−r..r` / `0..h` |
+| `sphere` | 球心 | `−r..r` 三轴 |
 
-- **默认对齐是每个图元的固定值，与 `at` 有无无关**：`box` / `cylinder` / `cone` 为 `ALIGN_BASE`（X/Y 居中、Z 底面），`sphere` / `ellipsoid` 为三轴居中。故 `box(w, d, h)` ≡ `box(w, d, h, { at: [0, 0, 0] })`——`at` 只是平移。
-- 唯一公式（逐轴独立）：`bbox_min = at + offset(align)`，`offset` 为 `min → 0`、`center → −size/2`、`max → −size`；`align:'min'` 即「bbox 最小角点精确落在 `at`」。
-- `align` 与 `centered` 同给 → `E_ANCHOR_CONFLICT`；非法值 → `E_INVALID_ALIGN`（列出值域与实收值）。
-- 不存在 `align:'none'`：那等于要求「内核原生锚点」，而 brep 的 box 原生角点在原点、mesh 以中心为原点，保留它即保留一条后端相关的隐藏分叉。
+- 唯一公式（逐轴独立）：`bbox_min = pnt + nativeMinOffset`，`nativeMinOffset` 为 box `0`、cylinder/cone `(−r,−r,0)`、sphere `(−r,−r,−r)`。不再有 `align` / `centered` / 默认对齐表。
+- 没有「anchor」概念：想居中或贴面，用 `cad.alignTo(件, { x: ['center', 0], y: ['center', 0], z: ['min', 0] })`，不要手算 `pnt` 偏移。
+- `align` / `centered` 已删除：传入抛 `E_ARGS_REMOVED`（提示指向 `alignTo`）。`AlignMode` / `AlignSpec` / `E_ANCHOR_CONFLICT` / `E_INVALID_ALIGN` 一并删除。
+- 历史名 `at`（sphere 为 `center`）在类型上保留为 `@deprecated`，运行时静默等价于 `pnt`：两个都给且不同值 → `E_ARGS_DUP`。**文档面（JSDoc / op-index 参数表 / 提示词）不出现历史名**。
 
 ---
 

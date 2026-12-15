@@ -86,7 +86,8 @@ export interface ShapeModelingMethods {
    *   `[0, 0, 1]`；`depth` 与 `upTo` 互斥，缺省为通孔。
    * @returns 钻孔后的新 Shape。
    * @example
-   * let f = cad.box(30, 30, 30, { centered: true }).hole({ at: [0, 0], radius: 3 })
+   * let f = cad.box(30 * MM, 30 * MM, 30 * MM, { pnt: [-15 * MM, -15 * MM, -15 * MM] })
+ *   .hole({ at: [0, 0], radius: 3 })
    */
   hole(options: Record<string, unknown>): Promise<SolidShape>
   /**
@@ -95,7 +96,7 @@ export interface ShapeModelingMethods {
    *   （`cad.wire(...)` 产物）；`depth` 与 `upTo` 互斥。
    * @returns 挖空后的新 Shape。
    * @example
-   * let f = cad.box(20, 20, 10, { centered: true })
+   * let f = cad.box(20 * MM, 20 * MM, 10 * MM, { pnt: [-10 * MM, -10 * MM, -5 * MM] })
    *   .pocket({ profile: cad.wire([[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]], { closed: true }), depth: 3 })
    */
   pocket(options: Record<string, unknown>): Promise<SolidShape>

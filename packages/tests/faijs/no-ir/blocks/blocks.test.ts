@@ -36,13 +36,13 @@ describe('A-6: 数组推导产出多个 shape — 全部进 ctx，terminals 含�
   const cadNs = createApiNamespaceWithEditorOps()
   const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
   beforeAll(async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   it('数组字面量产出 3 个 hole 全部进 ctx，重赋值的 base 是终端', async () => {
     const code = [
-      'const holes = [cad.cylinder(5, 10, { centered: true, segments: 24 }), cad.cylinder(6, 10, { centered: true, segments: 24 }), cad.cylinder(7, 10, { centered: true, segments: 24 })]',
-      'let base = cad.box(40, 40, 10, { centered: true })',
+      'const holes = [cad.cylinder(5, 10, { segments: 24, pnt: [0, 0, -5] }), cad.cylinder(6, 10, { segments: 24, pnt: [0, 0, -5] }), cad.cylinder(7, 10, { segments: 24, pnt: [0, 0, -5] })]',
+      'let base = cad.box(40, 40, 10, { pnt: [-20, -20, -5] })',
       'base = cad.subtract(base, holes[0])',
       'base = cad.subtract(base, holes[1])',
       'base = cad.subtract(base, holes[2])',
@@ -80,7 +80,7 @@ describe('A-6: 数组推导产出多个 shape — 全部进 ctx，terminals 含�
     const code = [
       'const makePart = true',
       'if (makePart) {',
-      '  const part = cad.box(10, 10, 10, { centered: true })',
+      '  const part = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       '}',
     ].join('\n')
 
@@ -117,15 +117,15 @@ describe('A-11: 自由语法回归 — 条件块 / 嵌套块', () => {
   const cadNs = createApiNamespaceWithEditorOps()
   const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
   beforeAll(async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   it('if 块：条件成立时执行块内 shape 产出', async () => {
     const code = [
       'const makeHole = true',
-      'let base = cad.box(30, 30, 10, { centered: true })',
+      'let base = cad.box(30, 30, 10, { pnt: [-15, -15, -5] })',
       'if (makeHole) {',
-      '  const hole = cad.cylinder(5, 10, { centered: true, segments: 24 })',
+      '  const hole = cad.cylinder(5, 10, { segments: 24, pnt: [0, 0, -5] })',
       '  base = cad.subtract(base, hole)',
       '}',
     ].join('\n')
@@ -147,10 +147,10 @@ describe('A-11: 自由语法回归 — 条件块 / 嵌套块', () => {
 
   it('嵌套块：if 内嵌 if，内层 shape 进 ctx', async () => {
     const code = [
-      'let result = cad.box(50, 50, 10, { centered: true })',
+      'let result = cad.box(50, 50, 10, { pnt: [-25, -25, -5] })',
       'if (true) {',
       '  if (true) {',
-      '    const extra = cad.box(5, 5, 5, { centered: true })',
+      '    const extra = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })',
       '    result = cad.union(result, extra)',
       '  }',
       '}',
@@ -174,8 +174,8 @@ describe('A-11: 自由语法回归 — 条件块 / 嵌套块', () => {
 
   it('数组推导累加：两个 piece 逐个 union 进 acc', async () => {
     const code = [
-      'const pieces = [cad.box(5, 5, 5, { centered: true }), cad.box(5, 5, 5, { centered: true })]',
-      'let acc = cad.box(10, 10, 10, { centered: true })',
+      'const pieces = [cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] }), cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })]',
+      'let acc = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'acc = cad.union(acc, pieces[0])',
       'acc = cad.union(acc, pieces[1])',
     ].join('\n')
@@ -194,18 +194,18 @@ describe('A-6: append 后的块行号稳定（整段重放）', () => {
   const cadNs = createApiNamespaceWithEditorOps()
   const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
   beforeAll(async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   it('append if 块：块起始行号 = append 后全文中的行号', async () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
-    const first = await ex.execute('let bp = cad.box(20, 20, 20, { centered: true })')
+    const first = await ex.execute('let bp = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
     expect(first.failedAt).toBeUndefined()
 
     const blockCode = [
       'const drill = true',
       'if (drill) {',
-      '  const hole = cad.cylinder(3, 10, { centered: true, segments: 24 })',
+      '  const hole = cad.cylinder(3, 10, { segments: 24, pnt: [0, 0, -5] })',
       '  bp = cad.subtract(bp, hole)',
       '}',
     ].join('\n')

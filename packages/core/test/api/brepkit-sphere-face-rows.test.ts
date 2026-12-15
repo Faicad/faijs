@@ -35,7 +35,7 @@ describe('brepkit: 球面两张面行各自独立', () => {
 
   it('两个半球面的三角形区间 / center / bbox 互不相同', async () => {
     const rt = createEditorRuntime(ports(), 'auto')
-    const result = await rt.execute('let p = cad.sphere({ radius: 5, centered: true })')
+    const result = await rt.execute('let p = cad.sphere({ radius: 5, pnt: [0, 0, 0] })')
     expect(result.failedAt).toBeUndefined()
 
     const faces = result.topology?.get(asPartName('p'))?.data.faces ?? []

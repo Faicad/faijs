@@ -70,7 +70,7 @@ async function rejectionOf(p: Promise<unknown>): Promise<Error & { code?: string
  */
 async function plateWithHole(): Promise<Shape> {
   const plate = (await box(40, 40, 10)) as Shape
-  const hole = (await cylinder(4, 30, { at: [20, 20, 0] } as never)) as Shape
+  const hole = (await cylinder(4, 30, { pnt: [20, 20, 0] } as never)) as Shape
   return (await subtract(plate, hole)) as Shape
 }
 

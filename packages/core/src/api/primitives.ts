@@ -22,36 +22,25 @@ import { asPartName } from '../identity'
 import { defineOp } from '../sdk'
 import { assertPositiveNumber, assertNonNegativeNumber } from './assert'
 import { faijsError } from './faijs-error'
-import { ALIGN_BASE, ALIGN_CENTER_ALL, resolveAlign, type ResolvedAlign } from '../anchor'
+import { rejectAlignParams, resolvePnt } from '../anchor'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 
 // ── per-op 参数自校验（Phase 2.2；api 层被直接 import 时的防御层） ──
 
 /**
- * 锚点参数自校验：`align` / `centered` 的冲突与值域在 api 层就报错（run 之前的第一道防线）。
- * 真正的平移量在 brep/mesh 两条路径里由同一套 `anchorShift` 计算，这里只做判定。
+ * 落位参数自校验：`pnt` 的形态、以及「`pnt` 与历史名同给且不同值」在 api 层就报错
+ * （run 之前的第一道防线）。同时拒绝已删除的 `align` / `centered`。
  *
- * 2026-12-15 起默认对齐由 op 固定（`defaultAlign`），与 `at` 有无无关，于是这里不再需要
- * 感知锚点：`box(10,10,10)` ≡ `box(10,10,10,{at:[0,0,0]})`。原先那条
- * `W_ANCHOR_AT_DEFAULT` 提示（"at 已给但没给 align，两者不等价"）随之删除——
- * 前提不存在了，再报就是误导。
+ * 平移量本身由 brep/mesh 两条路径各自按 `shift = pnt` 施加（`src/anchor.ts`）。
  *
  * @param op - op 名（错误前缀）。
  * @param params - 原始 op 参数。
- * @param defaultAlign - 该图元的固定默认逐轴对齐。
+ * @param legacyKey - 该图元历史名的键名（仅运行时兜底，不进文档）。
  */
-function assertAnchorParams(
-  op: string,
-  params: Record<string, unknown>,
-  defaultAlign: ResolvedAlign,
-): void {
-  resolveAlign({
-    op,
-    align: params.align,
-    centered: params.centered,
-    defaultAlign,
-  })
+function assertPntParams(op: string, params: Record<string, unknown>, legacyKey: string): void {
+  rejectAlignParams(op, params)
+  resolvePnt({ op, pnt: params.pnt, legacy: params[legacyKey], legacyName: legacyKey })
 }
 
 /**
@@ -68,7 +57,7 @@ export function assertBoxParams(params: Record<string, unknown>): void {
     throw faijsError(
       'E_ARGS_FORM',
       '[faijs/args] box: the `box({ size })` object form is removed. ' +
-      'box now uses `box(width, depth, height, { at?, centered?, segments? })`.',
+      'box now uses `box(width, depth, height, { pnt?, segments? })`.',
       {
         hint: '位置形态：cad.box(10 * MM, 20 * MM, 30 * MM, { at: [0, 0, 0] })。' +
           '选项对象只作**尾参**，不替代前三个尺寸。',
@@ -79,7 +68,7 @@ export function assertBoxParams(params: Record<string, unknown>): void {
   assertPositiveNumber(params.width, 'box.width')
   assertPositiveNumber(params.depth, 'box.depth')
   assertPositiveNumber(params.height, 'box.height')
-  assertAnchorParams('box', params, ALIGN_BASE)
+  assertPntParams('box', params, 'at')
 }
 
 /**
@@ -89,7 +78,7 @@ export function assertBoxParams(params: Record<string, unknown>): void {
  */
 export function assertSphereParams(params: Record<string, unknown>): void {
   assertPositiveNumber(params.radius, 'sphere.radius')
-  assertAnchorParams('sphere', params, ALIGN_CENTER_ALL)
+  assertPntParams('sphere', params, 'center')
 }
 
 /**
@@ -103,12 +92,12 @@ export function assertCylinderParams(params: Record<string, unknown>): void {
   if (params.center !== undefined || params.size !== undefined) {
     throw new Error(
       '[faijs/args] cylinder: E_ARGS_FORM: the legacy object form is removed. ' +
-      'cylinder now uses `cylinder(radius, height, { at?, centered?, segments? })`.',
+      'cylinder now uses `cylinder(radius, height, { pnt?, segments? })`.',
     )
   }
   assertPositiveNumber(params.radius, 'cylinder.radius')
   assertPositiveNumber(params.height, 'cylinder.height')
-  assertAnchorParams('cylinder', params, ALIGN_BASE)
+  assertPntParams('cylinder', params, 'at')
 }
 
 /**
@@ -123,13 +112,13 @@ export function assertConeParams(params: Record<string, unknown>): void {
   if (params.center !== undefined || params.size !== undefined) {
     throw new Error(
       '[faijs/args] cone: E_ARGS_FORM: the legacy object form is removed. ' +
-      'cone now uses `cone(bottomRadius, topRadius, height, { at?, centered?, segments? })`.',
+      'cone now uses `cone(bottomRadius, topRadius, height, { pnt?, segments? })`.',
     )
   }
   assertPositiveNumber(params.radiusBottom, 'cone.radiusBottom')
   assertNonNegativeNumber(params.radiusTop, 'cone.radiusTop')
   assertPositiveNumber(params.height, 'cone.height')
-  assertAnchorParams('cone', params, ALIGN_BASE)
+  assertPntParams('cone', params, 'at')
 }
 
 /**
@@ -249,7 +238,7 @@ function brepPrimitiveMesh(
 }
 
 /**
- * 创建长方体（brepjs 契约）。
+ * 创建长方体。
  * @group 创建
  * @inputs 0
  * @async false
@@ -259,24 +248,20 @@ function brepPrimitiveMesh(
  * @param params.width - X 方向边长（mm）。type:number required:true
  * @param params.depth - Y 方向边长（mm）。type:number required:true
  * @param params.height - Z 方向边长（mm）。type:number required:true
- * @param params.at - 锚点落点：box 的 `at` 是**底面中心**，逐轴 `['center','center','min']`，不是三轴居中。`at` 只平移，与默认对齐无关：`at:[0,0,0]` 与省略 `at` 完全等价。type:[x,y,z] 可选
- * @param params.align - 包围盒哪一侧贴到 at：'min'|'center'|'max'，或 [X,Y,Z] 逐轴。type:string|string[]? 默认 ['center','center','min']（恒为 BASE，与 at 有无无关）
- * @param params.centered - `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT）。type:boolean 默认 false
+ * @param params.pnt - 最小角点位置（mm），缺省 [0,0,0]：裸调包围盒为 0..width / 0..depth / 0..height。type:[x,y,z] 可选
  * @param params.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
  * @example
  * const part0 = cad.box(10 * MM, 20 * MM, 30 * MM)
- * const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { at: [15 * MM, 10 * MM, 0], segments: 64 })
+ * const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { pnt: [15 * MM, 10 * MM, 0], segments: 64 })
  *
- * 位置原生：`box(width, depth, height)` 与 `box(10 * MM, 20 * MM, 30 * MM, { at: [1, 2, 3] })`
+ * 位置原生：`box(width, depth, height)` 与 `box(10 * MM, 20 * MM, 30 * MM, { pnt: [1, 2, 3] })`
  * 有量纲位必须写单位字面量（基准单位亦然，`10` 这类裸数字会被拒）。
  * 两种写法归一到同一对象（位置→对象 + 尾参 options 合并）。旧 `{ size }` 对象形态已废弃，
  * 传入会抛 `E_ARGS_FORM`（错误提示 ≠ 兼容）。
- * 锚点：默认 BASE——X/Y 居中、Z 底面贴地，即 `box(w, d, h)` ≡ `box(w, d, h, { at: [0, 0, 0] })`。
- * 要"角点在原点"这类老形态必须显式写 `align:'min'`（2026-12-15 统一前，省略 `at`
- * 走的是角点在原点、给了 `at` 走 BASE，两套默认让调用方无法从代码读出位置）。
- * `at` 与 `align` 正交：`at` 只管"锚点落在哪"，`align` 只管"包围盒哪一侧贴上去"
- * （`align:'min'` = 角点落在 at，`['center','center','max']` = 顶面落在 at）。
-   */
+ * 落位：`pnt` 是**最小角点**，与 FreeCAD `Part.makeBox` 一致；brep 与 mesh 两条链路的顶点坐标逐点相同。
+ * 要居中或把底面贴到某个高度，用 cad.alignTo（一条表达式，不必手算 pnt）：
+ *   cad.alignTo(cad.box(10 * MM, 20 * MM, 30 * MM), { x: ['center', 0], y: ['center', 0], z: ['min', 0] })
+ */
 export const box = defineOp({
   name: 'box',
   brep: (params: Record<string, unknown>) => {
@@ -288,9 +273,7 @@ export const box = defineOp({
     width: 'number',
     depth: 'number',
     height: 'number',
-    at: 'vec3?',
-    align: 'string|string[]?',
-    centered: 'boolean?',
+    pnt: 'vec3?',
     segments: 'number?',
   },
   // D11 位置→对象（§4.1/§6.2）：三个标量装箱成 { width, depth, height }，尾参
@@ -309,14 +292,12 @@ export const box = defineOp({
  * @name sphere
  * @returns Shape 球体几何，可作为后续 op 的输入。
  * @param params.radius - 半径（mm）。type:number required:true
+ * @param params.pnt - 球心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius。type:[x,y,z] 可选
  * @param params.segments - 细分度（影响面数）。type:number 默认 64（= brepjs standard 等效）
- * @param params.center - 球心位置（at 的同义别名）。type:[x,y,z] 默认 [0,0,0]（原点）。
- * @param params.at - 球心位置（center 的同义别名，brepjs 契约；双形态合法）。
- * @param params.align - 包围盒哪一侧贴到球心位置：'min'|'center'|'max'|'none'，或 [X,Y,Z]。type:string|string[]? 默认 'center'（球心落在该点）
  * @example
- * const r = cad.sphere({ radius: 10 })
- * const r = cad.sphere(10, { at: [0, 0, 10], segments: 64 })
- * const r = cad.sphere({ radius: 10, segments: 64, center: [0,0,10] })
+ * const r0 = cad.sphere(10)
+ * const r1 = cad.sphere(10, { pnt: [0, 0, 10], segments: 64 })
+ * const r2 = cad.sphere({ radius: 10, segments: 64 })
  */
 export const sphere = defineOp({
   name: 'sphere',
@@ -324,7 +305,7 @@ export const sphere = defineOp({
     assertSphereParams(params)
     return primitiveBrep('sphere', centerParams(params))
   },
-  schema: { radius: 'number', segments: 'number?', center: 'vec3?', at: 'vec3?', align: 'string|string[]?' },
+  schema: { radius: 'number', segments: 'number?', pnt: 'vec3?' },
   // D11: `sphere(10)` == `sphere({ radius: 10 })`; 尾参 options（{at, segments}）
   // 经 dual-form-args 的尾参合并规则归一（裁决 4，§6.2）。
   slotMap: { keys: ['radius'] },
@@ -333,18 +314,18 @@ export const sphere = defineOp({
 })
 
 /**
- * 位置归一：把 brepjs 契约的 `at`（= faijs 的 `center`，球心语义）归一为一个
- * `center` 输入，mesh/brep 两条消费路径共用（裁决 1/4，§4.2）。
+ * 位置归一：历史键 `at` 与 `center` 都指向球心，统一收进 `center` 供下游 legacy 读取。
+ * 正式名是 `pnt`（`shape/types.ts` 的 `SphereParams.pnt`）。
  */
 function centerParams(params: Record<string, unknown>): Record<string, unknown> {
+  if (params.pnt !== undefined) return { ...params, center: params.pnt }
   if (params.at !== undefined) return { ...params, center: params.at }
   return params
 }
 
 /**
- * 创建圆柱体（brepjs 契约）。
- * 锚点：`at` 只表"锚点落在哪"（默认锚点 = **底面轴心**，BASE 语义，底面在原点、+Z 延伸）；
- * `align` 表"包围盒哪一侧贴上去"，`centered:true` ≡ `align:['center','center','center']`。
+ * 创建圆柱体。
+ * 落位：`pnt` 是**底面轴心**（FreeCAD `Part.makeCylinder`），缺省原点 ⇒ 底面在 z=0、沿 +Z 延伸。
  * @group 创建
  * @inputs 0
  * @async false
@@ -353,25 +334,23 @@ function centerParams(params: Record<string, unknown>): Record<string, unknown> 
  * @returns Shape 圆柱体几何，可作为后续 op 的输入。
  * @param params.radius - 底面半径（mm）。type:number required:true
  * @param params.height - 高度（mm），沿 +Z 轴。type:number required:true
- * @param params.at - 锚点落点：底面轴心，逐轴 `['center','center','min']`。type:[x,y,z] 可选
- * @param params.align - 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴。type:string|string[]? 默认 ['center','center','min']
- * @param params.centered - `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT）。type:boolean 默认 false
+ * @param params.pnt - 底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius, ±radius, 0..height。type:[x,y,z] 可选
  * @param params.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
  * @example
- * const c = cad.cylinder(5, 40)
- * const c = cad.cylinder(5, 40, { at: [0, 0, 20], segments: 64 })
+ * const c0 = cad.cylinder(5, 40)
+ * const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
  *
- * 位置原生：`cylinder(5, 40)` 与 `cylinder(5, 40, { at: [0, 0, 20] })`
+ * 位置原生：`cylinder(5, 40)` 与 `cylinder(5, 40, { pnt: [0, 0, 20] })`
  * 归一到同一对象（位置→装箱 + 尾参 options 合并）。旧 `{ center }` 对象形态已废弃，
  * 传入会抛 `E_ARGS_FORM`（错误提示 ≠ 兼容）。
-  */
+ */
 export const cylinder = defineOp({
   name: 'cylinder',
   brep: (params: Record<string, unknown>) => {
     assertCylinderParams(params)
     return primitiveBrep('cylinder', params)
   },
-  schema: { radius: 'number', height: 'number', at: 'vec3?', align: 'string|string[]?', centered: 'boolean?', segments: 'number?' },
+  schema: { radius: 'number', height: 'number', pnt: 'vec3?', segments: 'number?' },
   // D11（§4.1/§6.2）：`cylinder(5, 40)` 两个标量装箱成 { radius, height }；尾参 options
   // 经 dual-form-args 尾参合并并入。
   slotMap: { keys: ['radius', 'height'] },
@@ -380,9 +359,8 @@ export const cylinder = defineOp({
 })
 
 /**
- * 创建圆锥体（brepjs 契约）。radiusTop 等于 radiusBottom 时即圆柱，0 为尖锥。
- * 锚点：`at` 只表"锚点落在哪"（默认锚点 = **底面轴心**，BASE 语义，底面在原点、+Z 延伸）；
- * `align` 表"包围盒哪一侧贴上去"，`centered:true` ≡ `align:['center','center','center']`。
+ * 创建圆锥体。radiusTop 等于 radiusBottom 时即圆柱，0 为尖锥。
+ * 落位：`pnt` 是**底面轴心**（FreeCAD `Part.makeCone`），缺省原点 ⇒ 底面在 z=0、沿 +Z 延伸。
  * @group 创建
  * @inputs 0
  * @async false
@@ -392,17 +370,15 @@ export const cylinder = defineOp({
  * @param params.radiusBottom - 底半径（mm）。type:number required:true
  * @param params.radiusTop - 顶半径（mm），0 为尖锥，非负，等于 radiusBottom 得圆柱。type:number required:true
  * @param params.height - 高度（mm），沿 +Z 轴。type:number required:true
- * @param params.at - 锚点落点：底面轴心，逐轴 `['center','center','min']`。type:[x,y,z] 可选
- * @param params.align - 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴。type:string|string[]? 默认 ['center','center','min']
- * @param params.centered - `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT）。type:boolean 默认 false
+ * @param params.pnt - 底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height。type:[x,y,z] 可选
  * @param params.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
  * @example
- * const c = cad.cone(10, 4, 30)
- * const c = cad.cone(10, 0, 30, { at: [0, 0, 20], segments: 64 })
- * 位置原生：`cone(10, 4, 30)` 与 `cone(10, 4, 30, { at: [0, 0, 20] })`
+ * const c0 = cad.cone(10, 4, 30)
+ * const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
+ * 位置原生：`cone(10, 4, 30)` 与 `cone(10, 4, 30, { pnt: [0, 0, 20] })`
  * 归一到同一对象（位置→装箱 + 尾参 options 合并）。旧 `{ center }`/`{ size }` 对象形态
  * 已废弃，传入会抛 E_ARGS_FORM（错误提示 ≠ 兼容）。
-  */
+ */
 export const cone = defineOp({
   name: 'cone',
   brep: (params: Record<string, unknown>) => {
@@ -413,13 +389,11 @@ export const cone = defineOp({
     radiusBottom: 'number',
     radiusTop: 'number',
     height: 'number',
-    at: 'vec3?',
-    align: 'string|string[]?',
-    centered: 'boolean?',
+    pnt: 'vec3?',
     segments: 'number?',
   },
   // D11（§4.1/§6.2）: `cone(10, 4, 30)` 三个标量装箱成 { radiusBottom, radiusTop, height }。
-  // 尾参 options（{at, centered, segments}）经 dual-form-args 尾参合并并入。
+  // 尾参 options（{pnt, segments}）经 dual-form-args 尾参合并并入。
   slotMap: { keys: ['radiusBottom', 'radiusTop', 'height'] },
   paramDims: { radiusBottom: 'length', radiusTop: 'length', height: 'length', segments: 'plain' },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'lateral' }] } } as Provenance,

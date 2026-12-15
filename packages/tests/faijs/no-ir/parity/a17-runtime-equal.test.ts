@@ -55,7 +55,7 @@ describe('A-17: CadRuntime.execute 行为基线（fixture 全集，mesh）', () 
   const cadNs = createApiNamespaceWithEditorOps()
   const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
   beforeAll(async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   it.each(fixtureFiles.map((f) => [f]))('runtime baseline: %s', async (file: string) => {

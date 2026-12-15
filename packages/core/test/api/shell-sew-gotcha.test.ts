@@ -60,7 +60,7 @@ async function shapeOf(code: string, part: string): Promise<Shape> {
 describe('E3 GOTCHA — cad.shell（抽壳）vs cad.sew（成壳）', () => {
   it('cad.shell：名字带 shell，产物是 solid（抽壳/薄壁，不是壳）', async () => {
     const s = await shapeOf(
-      `let p = cad.box(20, 20, 20, { align: 'min' })\n` +
+      `let p = cad.box(20, 20, 20, { pnt: [0, 0, 0] })\n` +
       `let part0 = cad.shell(p, { openFaces: ">Z", thickness: 2 })\n`,
       'part0',
     )

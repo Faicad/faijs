@@ -252,28 +252,28 @@ describe('dual-form-args', () => {
 
     // ── §6.2：尾参 options 合并（brepjs 形态 + options 尾参） ──
 
-    it('三个位置槽装箱后尾参 options 合并（box(10,20,30,{centered:true})）', () => {
-      expect(positionalToObject([10, 20, 30, { centered: true }], boxForm, 'box')).toEqual([
-        { width: 10, depth: 20, height: 30, centered: true },
+    it('三个位置槽装箱后尾参 options 合并（box(10,20,30,{ pnt: [-5, -10, -15] })）', () => {
+      expect(positionalToObject([10, 20, 30, { pnt: [-5, -10, -15] }], boxForm, 'box')).toEqual([
+        { width: 10, depth: 20, height: 30, pnt: [-5, -10, -15] },
       ])
     })
 
-    it('单标量 + options（box(20,{centered:true}) → {width:20,centered:true}）', () => {
-      expect(positionalToObject([20, { centered: true }], boxForm, 'box')).toEqual([
-        { width: 20, centered: true },
+    it('单标量 + options（box(20,{ pnt:[0,0,0] }) → {width:20,pnt:[0,0,0]}）', () => {
+      expect(positionalToObject([20, { pnt: [0, 0, 0] }], boxForm, 'box')).toEqual([
+        { width: 20, pnt: [0, 0, 0] },
       ])
     })
 
-    it('位置槽 + options（cylinder(5,40,{centered:true}）', () => {
-      expect(positionalToObject([5, 40, { centered: true }], cylinderForm, 'cylinder')).toEqual([
-        { radius: 5, height: 40, centered: true },
+    it('位置槽 + options（cylinder(5,40,{ pnt:[0,0,-20] }）', () => {
+      expect(positionalToObject([5, 40, { pnt: [0, 0, -20] }], cylinderForm, 'cylinder')).toEqual([
+        { radius: 5, height: 40, pnt: [0, 0, -20] },
       ])
     })
 
-    it('单槽 + options（sphere(5,{at:[0,0,10],segments:32})）', () => {
+    it('单槽 + options（sphere(5,{ segments:32, pnt: [0, 0, 10] })）', () => {
       const sphereForm: SlotMap = { keys: ['radius'] }
-      expect(positionalToObject([5, { at: [0, 0, 10], segments: 32 }], sphereForm, 'sphere')).toEqual([
-        { radius: 5, at: [0, 0, 10], segments: 32 },
+      expect(positionalToObject([5, { pnt: [0, 0, 10], segments: 32 }], sphereForm, 'sphere')).toEqual([
+        { radius: 5, pnt: [0, 0, 10], segments: 32 },
       ])
     })
 

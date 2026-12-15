@@ -29,8 +29,8 @@ beforeAll(async () => {
  * 第 4 行再读 a → R-B 违规。
  */
 const CODE = [
-  'let a = cad.box(20, 20, 20, { align: "min" })',
-  'let b = cad.box(10, 10, 10, { align: "min" })',
+  'let a = cad.box(20, 20, 20, { pnt: [0, 0, 0] })',
+  'let b = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
   'let c = cad.subtract(a, b)',
   'let d = cad.subtract(a, c)',
 ].join('\n')

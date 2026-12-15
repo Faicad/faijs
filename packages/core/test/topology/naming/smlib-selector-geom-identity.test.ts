@@ -39,7 +39,7 @@ import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
  * 而本用例要验的是「跨 op 选择器靠几何键找回身份」，与倒角能力无关。
  */
 const SCRIPT = [
-  'let part0 = cad.box({ align: "min", width: 40, depth: 30, height: 20 })',
+  'let part0 = cad.box({ width: 40, depth: 30, height: 20, pnt: [0, 0, 0] })',
   "let part1 = cad.fillet(part0, { edges: '|Z', type: 'equal', radius: 2 })",
   "let part2 = cad.fillet(part1, { edges: '>Z', type: 'equal', radius: 1.5 })",
   'part2.keep()',

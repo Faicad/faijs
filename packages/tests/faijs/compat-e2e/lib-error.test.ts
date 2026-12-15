@@ -38,7 +38,7 @@ const sheetNs: LibNamespace = {
 
 const BOOM_SCRIPT = [
   "import * as boom from 'boom-lib'",
-  'let b0 = cad.box(5, 5, 5, { centered: true })',
+  'let b0 = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })',
   'let x1 = boom.boom()',
 ].join('\n')
 

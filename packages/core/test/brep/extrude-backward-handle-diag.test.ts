@@ -36,7 +36,7 @@ afterAll(() => {
   disposeBrepkit()
 })
 
-const STEP1 = `let part0 = cad.box(10, 20, 30, { align: 'min' })`
+const STEP1 = `let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })`
 const STEP2 = `${STEP1}
 let sk0 = cad.createSketch({ shapes:[{kind:'roundedRect', cx:0.5, cy:-1, w:9, d:10, r:2.25}], constraints:[], plane:{origin:[10,10,15], normal:[1,0,0], xAxis:[0,1,0]} })`
 const STEP3_BIDIR = `${STEP2}

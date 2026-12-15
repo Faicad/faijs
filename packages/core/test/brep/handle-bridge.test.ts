@@ -83,10 +83,10 @@ describe('handle-bridge: meshHandle / fromHandle with real OCCT kernel', () => {
     await registerOcctBrepEngine()
     // 用 runtime 装配真实 backends（auto 模式 → kernel 存在），再建一个 box solid
     runtime = createEditorRuntime(createNodePorts(), 'auto')
-    await runtime.execute('let part0 = cad.box({ width: 10, depth: 10, height: 10, centered: true })')
+    await runtime.execute('let part0 = cad.box({ width: 10, depth: 10, height: 10, pnt: [-5, -5, -5] })')
     // 经 L3 api/ 层的 box
     const { box } = await import('@faicad/faijs/api')
-    const shape = await box({ width: 10, depth: 10, height: 10, centered: true })
+    const shape = await box({ width: 10, depth: 10, height: 10, pnt: [-5, -5, -5] })
     // 从全局 slot 取回句柄
     const { brepOf } = await import('../../src/shape')
     solidHandle = brepOf(shape)

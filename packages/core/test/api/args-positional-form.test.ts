@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest'
 import { executeScript } from '../../src/node-host/execute-script'
 
-const PIN = `let pin = cad.cylinder(0.3, 4, { at: [8, 0, -1] })`
+const PIN = `let pin = cad.cylinder(0.3, 4, { pnt: [8, 0, -1] })`
 
 describe('E_ARGS_POSITIONAL：位置参数被写成选项对象', () => {
   it('circularPattern(shape, {count, angleStep}) → 报签名而非 undefined', async () => {
@@ -26,7 +26,7 @@ describe('E_ARGS_POSITIONAL：位置参数被写成选项对象', () => {
 
   it('linearPattern(shape, {count, spacing}) → E_ARGS_POSITIONAL', async () => {
     const r = await executeScript(`
-      let p = cad.linearPattern(cad.box(2, 2, 2, { align: 'min' }), { count: 3, spacing: 5 })
+      let p = cad.linearPattern(cad.box(2, 2, 2, { pnt: [0, 0, 0] }), { count: 3, spacing: 5 })
     `, { })
     expect(r.failedAt?.code).toBe('E_ARGS_POSITIONAL')
     expect(r.failedAt?.message).toContain('linearPattern(shape, direction, count, spacing)')
@@ -56,7 +56,7 @@ describe('E_PATTERN_INVALID_COUNT / STEP：值域错误带 code 与签名 hint',
 
   it('linearPattern 的 count 同样受校验', async () => {
     const r = await executeScript(`
-      let p = cad.linearPattern(cad.box(2, 2, 2, { align: 'min' }), [1, 0, 0], 0, 5)
+      let p = cad.linearPattern(cad.box(2, 2, 2, { pnt: [0, 0, 0] }), [1, 0, 0], 0, 5)
     `, {})
     expect(r.failedAt?.code).toBe('E_PATTERN_INVALID_COUNT')
   }, 120_000)

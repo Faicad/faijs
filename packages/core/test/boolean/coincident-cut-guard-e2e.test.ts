@@ -23,7 +23,7 @@ beforeAll(async () => {
 }, 120000)
 
 /** base：100×100×10 居中 ⇒ z∈[-5,5]（板顶 z=5、板底 z=-5）。 */
-const BASE_LINE = 'let base = cad.box(100 * MM, 100 * MM, 10 * MM, { centered: true, at: [0 * MM, 0 * MM, 0 * MM] })'
+const BASE_LINE = 'let base = cad.box(100 * MM, 100 * MM, 10 * MM, { pnt: [0 * MM - 50 * MM, 0 * MM - 50 * MM, 0 * MM - 5 * MM] })'
 
 async function runCode(runtime: CadRuntime, code: string): Promise<{ ok: boolean; infos: string[]; error?: string }> {
   const result = await runtime.execute(code)
@@ -43,7 +43,7 @@ describe('L3 双入口（内核级）', () => {
     try {
       const { ok, infos, error } = await runCode(runtime, [
         BASE_LINE,
-        'let tool = cad.box(20 * MM, 20 * MM, 5 * MM, { centered: true, at: [0 * MM, 0 * MM, 7.5 * MM] })',
+        'let tool = cad.box(20 * MM, 20 * MM, 5 * MM, { pnt: [0 * MM - 10 * MM, 0 * MM - 10 * MM, 7.5 * MM - 2.5 * MM] })',
         'let out = cad.subtract(base, tool)',
       ].join('\n'))
       expect(error ?? 'no error').toBe('no error')
@@ -62,7 +62,7 @@ describe('L3 双入口（内核级）', () => {
     try {
       const { ok, infos, error } = await runCode(runtime, [
         BASE_LINE,
-        'let tool = cad.box(20 * MM, 20 * MM, 5 * MM, { centered: true, at: [0 * MM, 0 * MM, 7.5 * MM] })',
+        'let tool = cad.box(20 * MM, 20 * MM, 5 * MM, { pnt: [0 * MM - 10 * MM, 0 * MM - 10 * MM, 7.5 * MM - 2.5 * MM] })',
         'let out = cad.boolean([base], [tool], \'cut\')',
       ].join('\n'))
       expect(error ?? 'no error').toBe('no error')
@@ -82,7 +82,7 @@ describe('L3 双入口（内核级）', () => {
       // tool z∈[3,5]：已侵入 base（交叠 z[3,5]），顶面 z=5 贴 base 顶面 5
       const { ok, infos, error } = await runCode(runtime, [
         BASE_LINE,
-        'let tool = cad.box(20 * MM, 20 * MM, 2 * MM, { centered: true, at: [0 * MM, 0 * MM, 4 * MM] })',
+        'let tool = cad.box(20 * MM, 20 * MM, 2 * MM, { pnt: [0 * MM - 10 * MM, 0 * MM - 10 * MM, 4 * MM - 1 * MM] })',
         'let out = cad.boolean([base], [tool], \'cut\')',
       ].join('\n'))
       expect(error ?? 'no error').toBe('no error')
@@ -98,7 +98,7 @@ describe('L3 双入口（内核级）', () => {
     try {
       const { ok, infos, error } = await runCode(runtime, [
         BASE_LINE,
-        'let tool = cad.box(20 * MM, 20 * MM, 5 * MM, { centered: true, at: [0 * MM, 0 * MM, 7.5 * MM] })',
+        'let tool = cad.box(20 * MM, 20 * MM, 5 * MM, { pnt: [0 * MM - 10 * MM, 0 * MM - 10 * MM, 7.5 * MM - 2.5 * MM] })',
         'let out = cad.boolean([base], [tool], \'cut\', { clearance: 0 })',
       ].join('\n'))
       expect(error ?? 'no error').toBe('no error')
@@ -117,7 +117,7 @@ describe('L3 非轴对齐方向判定三态（斜置 tool 绕 z 旋转 45°，bb
       // tool 20×20×5 centered at [0,0,0]（z∈[-2.5,2.5]）绕 z 转 45°：完全在 base 内
       const { ok, infos, error } = await runCode(runtime, [
         BASE_LINE,
-        'let tool = cad.rotate(cad.box(20 * MM, 20 * MM, 5 * MM, { centered: true, at: [0 * MM, 0 * MM, 0 * MM] }), 45, { axis: [0 * MM, 0 * MM, 1] })',
+        'let tool = cad.rotate(cad.box(20 * MM, 20 * MM, 5 * MM, { pnt: [0 * MM - 10 * MM, 0 * MM - 10 * MM, 0 * MM - 2.5 * MM] }), 45, { axis: [0 * MM, 0 * MM, 1] })',
         'let out = cad.boolean([base], [tool], \'cut\')',
       ].join('\n'))
       expect(error ?? 'no error').toBe('no error')
@@ -135,7 +135,7 @@ describe('L3 非轴对齐方向判定三态（斜置 tool 绕 z 旋转 45°，bb
       // （z 半高仍 2.5），bbox 在 z 轴零交叠 ⇒ 判定贴面，外扩 z-min。
       const { ok, infos, error } = await runCode(runtime, [
         BASE_LINE,
-        'let tool = cad.rotate(cad.box(20 * MM, 20 * MM, 5 * MM, { centered: true, at: [0 * MM, 0 * MM, 7.5 * MM] }), 45, { axis: [0 * MM, 0 * MM, 1] })',
+        'let tool = cad.rotate(cad.box(20 * MM, 20 * MM, 5 * MM, { pnt: [0 * MM - 10 * MM, 0 * MM - 10 * MM, 7.5 * MM - 2.5 * MM] }), 45, { axis: [0 * MM, 0 * MM, 1] })',
         'let out = cad.boolean([base], [tool], \'cut\')',
       ].join('\n'))
       expect(error ?? 'no error').toBe('no error')
@@ -154,7 +154,7 @@ describe('L3 非轴对齐方向判定三态（斜置 tool 绕 z 旋转 45°，bb
       // 正体积交叠 ⇒ 判定「已侵入」跳过（外扩对已侵入者是噪音，与轴对齐同规则）。
       const { ok, infos, error } = await runCode(runtime, [
         BASE_LINE,
-        'let tool = cad.rotate(cad.box(20 * MM, 20 * MM, 5 * MM, { centered: true, at: [0 * MM, 0 * MM, 6 * MM] }), 45, { axis: [0 * MM, 0 * MM, 1] })',
+        'let tool = cad.rotate(cad.box(20 * MM, 20 * MM, 5 * MM, { pnt: [0 * MM - 10 * MM, 0 * MM - 10 * MM, 6 * MM - 2.5 * MM] }), 45, { axis: [0 * MM, 0 * MM, 1] })',
         'let out = cad.boolean([base], [tool], \'cut\')',
       ].join('\n'))
       expect(error ?? 'no error').toBe('no error')

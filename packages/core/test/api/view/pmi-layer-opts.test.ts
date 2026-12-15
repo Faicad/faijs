@@ -22,7 +22,7 @@ function defaultPorts(): HostPorts {
   return { events: { emit: () => {} } } as HostPorts
 }
 
-const BOX = 'let part0 = cad.box(10, 20, 30, { align: "min" })'
+const BOX = 'let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })'
 
 describe('buildPmiLayer 全选项直呼（L2）', () => {
   let rt: CadRuntime
@@ -30,7 +30,7 @@ describe('buildPmiLayer 全选项直呼（L2）', () => {
   beforeAll(async () => {
     await initOcctWasm()
     rt = new CadRuntime(defaultPorts(), { cad: createApiNamespace() })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   async function annotatedPart(): Promise<Shape> {

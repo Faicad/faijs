@@ -38,7 +38,7 @@ async function countMeshShape(code: string): Promise<number> {
 
 describe('I1 一次执行一份 mesh（BREP 参数化基本体）', () => {
   it('box 单语句：只三角化 1 次（拓扑复用显示 mesh 的 BREP_TESS）', async () => {
-    const n = await countMeshShape('let part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { centered: true })')
+    const n = await countMeshShape('let part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })')
     expect(n).toBe(1)
   })
 
@@ -49,7 +49,7 @@ describe('I1 一次执行一份 mesh（BREP 参数化基本体）', () => {
 
   it('box + shell：每个 part 各一次（box 1 + shell 结果 1）', async () => {
     const n = await countMeshShape(
-      'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { align: "min" })\nlet part1 = cad.shell(part0, { openFaces: ">X", thickness: 2 * MM })',
+      'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0] })\nlet part1 = cad.shell(part0, { openFaces: ">X", thickness: 2 * MM })',
     )
     expect(n).toBe(2)
   })

@@ -54,10 +54,10 @@ function assertOneCallPerLine(code: string): void {
 
 describe('expandChains — 变换规则与产物纪律', () => {
   it('let 链：逐环节拆分、temp 承接、最终绑回原变量名', () => {
-    const out = expandChains('let box = cad.box(10, 20, 30, { align: "min" }).fillet(1)')
+    const out = expandChains('let box = cad.box(10, 20, 30).fillet(1)')
     expect(out.expanded).toBe(true)
     expect(out.steps).toBe(2)
-    expect(out.code).toBe('let __c1 = cad.box(10, 20, 30, { align: "min" })\nlet box = __c1.fillet(1)')
+    expect(out.code).toBe('let __c1 = cad.box(10, 20, 30)\nlet box = __c1.fillet(1)')
     assertOneCallPerLine(out.code)
   })
 
@@ -101,7 +101,7 @@ describe('expandChains — 变换规则与产物纪律', () => {
 
 describe('expandChains — 幂等与透传边界', () => {
   it('幂等：展开产物再跑 expanded=false 且逐字相同', () => {
-    const once = expandChains('let box = cad.box(10, 20, 30, { align: "min" }).fillet(1)')
+    const once = expandChains('let box = cad.box(10, 20, 30).fillet(1)')
     const twice = expandChains(once.code)
     expect(twice.expanded).toBe(false)
     expect(twice.steps).toBe(0)
@@ -109,7 +109,7 @@ describe('expandChains — 幂等与透传边界', () => {
   })
 
   it('无链代码原样返回（expanded=false）', () => {
-    const code = 'let a = cad.box(1, 2, 3, { align: "min" })\nlet b = a'
+    const code = 'let a = cad.box(1, 2, 3)\nlet b = a'
     const out = expandChains(code)
     expect(out.expanded).toBe(false)
     expect(out.code).toBe(code)
@@ -159,7 +159,7 @@ describe('expandChains — 幂等与透传边界', () => {
 
 describe('expandChains — 展开等价性（vm/interp 双后端）', () => {
   const CHAINED = [
-    'let part = cad.box(10, 20, 30, { align: "min" }).fillet(1)',
+    'let part = cad.box(10, 20, 30).fillet(1)',
     "let sk = cad.beginSketch('XY').rect(60, 40).circle(5)",
     'cad.box(1).fillet(0.1)',
   ].join('\n')

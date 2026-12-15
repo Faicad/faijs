@@ -23,8 +23,8 @@ beforeAll(async () => {
 
 /** 三段最小脚本：a、b 各自建件，c = a - b（唯一消费点在第 3 行）。 */
 const CODE = [
-  'let a = cad.box(20, 20, 20, { align: "min" })',
-  'let b = cad.box(10, 10, 10, { align: "min" })',
+  'let a = cad.box(20, 20, 20, { pnt: [0, 0, 0] })',
+  'let b = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
   'let c = cad.subtract(a, b)',
 ].join('\n')
 

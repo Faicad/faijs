@@ -143,7 +143,7 @@ describe('topoMode brep：全部 ctx shape（含隐藏终端/非终端）物化�
   it('sphere + scale + box 三个命名 shape：3 次 meshShape（隐藏终端不跳过，无兜底三角化）', async () => {
     const code = `let a = cad.sphere({ radius: 5 * MM, segments: 32 })
 let b = cad.scale3d(a, { factor: [1, 1.2, 1] })
-let c = cad.box(10 * MM, 20 * MM, 30 * MM, { align: 'min' })`
+let c = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0] })`
     // 与 'off'（只物化可见终端）对比：'brep' 物化全部 ctx shape——此处 a/b/c 全在 ctx，
     // 3 次；若走隐藏跳过/兜底会少于 3 或引入额外调用。
     const n = await countMeshShape(code, { tessellationTiming: 'defer' }, { topology: 'brep' })

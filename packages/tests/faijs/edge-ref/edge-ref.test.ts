@@ -55,7 +55,7 @@ describe('cad.edgeRef e2e (BREP/OCCT)', () => {
 
   it('resolves edge 1 of a box and chamfers it (face 6→7, removed volume 10)', async () => {
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, 1)], type: 'equal', width: 1 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
@@ -66,7 +66,7 @@ describe('cad.edgeRef e2e (BREP/OCCT)', () => {
 
   it('resolves the last edge ordinal (12) of a box', async () => {
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, 12)], type: 'equal', width: 1 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
@@ -77,7 +77,7 @@ describe('cad.edgeRef e2e (BREP/OCCT)', () => {
 
   it('feeds cad.fillet from an edge anchor', async () => {
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.fillet(part0, { edges: [cad.edgeRef(part0, 1)], radius: 2 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
@@ -89,7 +89,7 @@ describe('cad.edgeRef e2e (BREP/OCCT)', () => {
 
   it('chamfers several anchored edges in one call', async () => {
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, 1), cad.edgeRef(part0, 2)], type: 'equal', width: 1 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
@@ -102,7 +102,7 @@ describe('cad.edgeRef e2e (BREP/OCCT)', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, 999)], type: 'equal', width: 1 })
     `
     try {
@@ -123,7 +123,7 @@ describe('cad.edgeRef e2e (BREP/OCCT)', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, 0)], type: 'equal', width: 1 })
     `
     try {

@@ -27,13 +27,13 @@ function makeRuntime(): CadRuntime {
 }
 
 const CODE = [
-  'let part0 = cad.box(20, 20, 20, { centered: true })',
+  'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
   'let part1 = cad.sphere({ radius: 10 })',
   'let part2 = cad.union(part0, part1)',
 ].join('\n')
 
 const CODE2 = [
-  'let part0 = cad.box(20, 20, 20, { centered: true })',
+  'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
   'let part1 = cad.translate(part0, { offset: [1, 0, 0] })',
 ].join('\n')
 
@@ -79,7 +79,7 @@ describe('append(code, opts): 只传新增语句文本', () => {
 
   it('append 多语句：新行间互相引用，全部执行', async () => {
     const rt = makeRuntime()
-    await rt.execute('let part0 = cad.box(20, 20, 20, { centered: true })')
+    await rt.execute('let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
     const result = await rt.append([
       'let part1 = cad.sphere({ radius: 10 })',
       'let part2 = cad.union(part0, part1)',
@@ -95,7 +95,7 @@ describe('append(code, opts): 只传新增语句文本', () => {
 
   it('append 引用此前已执行的 part（单 runtime 跨语句引用）→ 正常命中', async () => {
     const rt = makeRuntime()
-    await rt.execute('let part0 = cad.box(20, 20, 20, { centered: true })')
+    await rt.execute('let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
     const result = await rt.append('let part1 = cad.translate(part0, { offset: [1, 2, 3] })')
     expect(result.outputs.has(asPartName('part1'))).toBe(true)
     expect(result.terminals.some((t) => String(t.id) === 'part1')).toBe(true)
@@ -115,7 +115,7 @@ describe('append(code, opts): 只传新增语句文本', () => {
 
   it('append 后持久 ctx 完整：旧语句输出仍出现在结果中（不 reconcile 清空）', async () => {
     const rt = makeRuntime()
-    await rt.execute('let part0 = cad.box(20, 20, 20, { centered: true })')
+    await rt.execute('let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
     const result = await rt.append('let part1 = cad.sphere({ radius: 10 })')
     expect(result.outputs.has(asPartName('part0'))).toBe(true)
     expect(result.outputs.has(asPartName('part1'))).toBe(true)
@@ -131,7 +131,7 @@ describe('update(oldCode, newCode, opts): 全量重跑（R3 语义）', () => {
   it('参数修改 → 全量重跑，几何与全量 execute 一致', async () => {
     const oldCode = CODE2
     const newCode = [
-      'let part0 = cad.box(40, 40, 40, { centered: true })',
+      'let part0 = cad.box(40, 40, 40, { pnt: [-20, -20, -20] })',
       'let part1 = cad.translate(part0, { offset: [1, 0, 0] })',
     ].join('\n')
     const rt = makeRuntime()
@@ -179,7 +179,7 @@ describe('update(oldCode, newCode, opts): 全量重跑（R3 语义）', () => {
     const rt = makeRuntime()
     await rt.execute(CODE)
     const newCode = [
-      'let part0 = cad.box(40, 40, 40, { centered: true })',
+      'let part0 = cad.box(40, 40, 40, { pnt: [-20, -20, -20] })',
       'let part1 = cad.sphere({ radius: 10 })',
       'let part2 = cad.union(part0, part1)',
     ].join('\n')
@@ -191,8 +191,8 @@ describe('update(oldCode, newCode, opts): 全量重跑（R3 语义）', () => {
   })
 
   it('参数行修改（const 字面量）→ 全量重跑，几何与全量一致', async () => {
-    const oldCode = ['const size = 20', 'let part0 = cad.box(size, size, size, { centered: true })'].join('\n')
-    const newCode = ['const size = 40', 'let part0 = cad.box(size, size, size, { centered: true })'].join('\n')
+    const oldCode = ['const size = 20', 'let part0 = cad.box(size, size, size, { pnt: [-size / 2, -size / 2, -size / 2] })'].join('\n')
+    const newCode = ['const size = 40', 'let part0 = cad.box(size, size, size, { pnt: [-size / 2, -size / 2, -size / 2] })'].join('\n')
     const rt = makeRuntime()
     await rt.execute(oldCode)
     const result = await rt.update(oldCode, newCode)
@@ -207,8 +207,8 @@ describe('update(oldCode, newCode, opts): 全量重跑（R3 语义）', () => {
 
 describe('表达式编辑：全量重跑一致性', () => {
   const CODE_EXPR = [
-    'let part0 = cad.box(20, 20, 20, { centered: true })',
-    'let part1 = cad.box(part0 ? 30 : 10, part0 ? 30 : 10, part0 ? 30 : 10, { centered: true })',
+    'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+    'let part1 = cad.box(part0 ? 30 : 10, part0 ? 30 : 10, part0 ? 30 : 10, { pnt: [-part0 ? 30 : 10 / 2, -part0 ? 30 : 10 / 2, -part0 ? 30 : 10 / 2] })',
   ].join('\n')
 
   it('编辑表达式分支值 → 全量重跑，几何与全量一致', async () => {
@@ -216,8 +216,8 @@ describe('表达式编辑：全量重跑一致性', () => {
     await rt.execute(CODE_EXPR)
 
     const newCode = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
-      'let part1 = cad.box(part0 ? 40 : 10, part0 ? 40 : 10, part0 ? 40 : 10, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'let part1 = cad.box(part0 ? 40 : 10, part0 ? 40 : 10, part0 ? 40 : 10, { pnt: [-part0 ? 40 : 10 / 2, -part0 ? 40 : 10 / 2, -part0 ? 40 : 10 / 2] })',
     ].join('\n')
     const result = await rt.update(CODE_EXPR, newCode)
 
@@ -230,8 +230,8 @@ describe('表达式编辑：全量重跑一致性', () => {
     const rt = makeRuntime()
     await rt.execute(CODE_EXPR)
     const newCode = [
-      'let part0 = cad.box(40, 40, 40, { centered: true })',
-      'let part1 = cad.box(part0 ? 30 : 10, part0 ? 30 : 10, part0 ? 30 : 10, { centered: true })',
+      'let part0 = cad.box(40, 40, 40, { pnt: [-20, -20, -20] })',
+      'let part1 = cad.box(part0 ? 30 : 10, part0 ? 30 : 10, part0 ? 30 : 10, { pnt: [-part0 ? 30 : 10 / 2, -part0 ? 30 : 10 / 2, -part0 ? 30 : 10 / 2] })',
     ].join('\n')
     const result = await rt.update(CODE_EXPR, newCode)
 

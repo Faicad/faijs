@@ -62,7 +62,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
 
   it('T-F1 equal radius=2: 面数 6→7, 体积减少 ≈(4-π)·r²·L/4, BREP 未断链', async () => {
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.fillet(part0, { edges: [${BOX_EDGE}], radius: 2 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
@@ -77,7 +77,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
 
   it('T-F2 roleTable 传播：圆角后 faceNaming.role 非空', async () => {
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.fillet(part0, { edges: [${BOX_EDGE}], radius: 2 })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
@@ -97,7 +97,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.fillet(part0, { edges: [], radius: 2 })
     `
     try {
@@ -117,7 +117,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.fillet(part0, { edges: [${BOX_EDGE}], radius: 2 })
     `
     try {
@@ -140,7 +140,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.fillet(part0, { edges: [{ kind: 'edge', hint: { kind: 'edge' } }], radius: 2 })
     `
     try {
@@ -159,7 +159,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.fillet(part0, { edges: [${BOX_EDGE}], radius: 0 })
     `
     try {
@@ -178,7 +178,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.fillet(part0, { edges: [${BOX_EDGE}], radius: 100 })
     `
     try {
@@ -205,7 +205,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     // 见 weapp diag F12），导致圆角预览失败 → 画布消失。本用例钉死乘法形态在 faijs 层
     // 必须可解析可执行（与裸数字 T-F1 同结果）。
     const code = `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.fillet(part0, { edges: [${BOX_EDGE}], radius: 2 * MM })
     `
     const result = await runtime.execute(code, { topology: 'auto' })
@@ -226,10 +226,10 @@ describe('fillet e2e (BREP/OCCT)', () => {
   it('T-F6: 复杂板件圆角选择器 —— `|Z and <X and <Y` 可圆角，`#Z and <X and <Y` 报半径过大', async () => {
     const build = (selector: string) => `
       const t = 16 * MM
-      const p0 = cad.box(240, 160, t, { at: [0 * MM, 0 * MM, 0 * MM] })
-      const winTool = cad.box(113, 42, t + 20 * MM, { at: [0 * MM, 0 * MM, -10 * MM] })
+      const p0 = cad.box(240, 160, t, { pnt: [0 * MM - 240 / 2, 0 * MM - 160 / 2, 0 * MM] })
+      const winTool = cad.box(113, 42, t + 20 * MM, { pnt: [0 * MM - 113 / 2, 0 * MM - 42 / 2, -10 * MM] })
       const p1 = cad.subtract(p0, winTool)
-      const hole = cad.cylinder(2.6, 14, { at: [-110 * MM, -65 * MM, 0 * MM] })
+      const hole = cad.cylinder(2.6, 14, { pnt: [-110 * MM - 2 * 2.6 / 2 + 2.6, -65 * MM - 2 * 2.6 / 2 + 2.6, 0 * MM] })
       const p2 = cad.subtract(p1, hole)
       cad.fillet(p2, { edges: '${selector}', radius: 3 * MM })
     `

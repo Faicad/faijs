@@ -21,9 +21,9 @@ const TWO_CYL = 2 * Math.PI * 1 * 1 * 10 // 62.83185307179586
 describe('多操作数布尔：成组（boolean）vs 链式（intersect/cut）', () => {
   it('boolean([a],[b,c],"common") = a ∩ (b∪c)', async () => {
     const r = await executeScript(`
-      let a = cad.box(10, 10, 10, { at: [0, 0, 0], align: 'center' })
-      let b = cad.cylinder(1, 20, { at: [-2, 0, -10] })
-      let c = cad.cylinder(1, 20, { at: [2, 0, -10] })
+      let a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })
+      let b = cad.cylinder(1, 20, { pnt: [-2, 0, -10] })
+      let c = cad.cylinder(1, 20, { pnt: [2, 0, -10] })
       let hit = cad.boolean([a], [b, c], "common")
       let v = cad.volume(hit)
     `, { includeOutputs: true })
@@ -36,9 +36,9 @@ describe('多操作数布尔：成组（boolean）vs 链式（intersect/cut）',
 
   it('intersect(a,b,c) = (a∩b)∩c（不连通的 b/c ⇒ 0）', async () => {
     const r = await executeScript(`
-      let a = cad.box(10, 10, 10, { at: [0, 0, 0], align: 'center' })
-      let b = cad.cylinder(1, 20, { at: [-2, 0, -10] })
-      let c = cad.cylinder(1, 20, { at: [2, 0, -10] })
+      let a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })
+      let b = cad.cylinder(1, 20, { pnt: [-2, 0, -10] })
+      let c = cad.cylinder(1, 20, { pnt: [2, 0, -10] })
       let both = cad.intersect(a, b, c)
       let v = cad.volume(both)
     `, { includeOutputs: true })
@@ -48,13 +48,13 @@ describe('多操作数布尔：成组（boolean）vs 链式（intersect/cut）',
 
   it('cut(a,b,c) 逐刀都跑，与 cut(cut(a,b),c) 逐位一致', async () => {
     const r = await executeScript(`
-      let a1 = cad.box(10, 10, 10, { align: 'min' })
-      let k1 = cad.cylinder(1, 20, { at: [-2, 0, -10] })
-      let k2 = cad.cylinder(1, 20, { at: [2, 0, -10] })
+      let a1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
+      let k1 = cad.cylinder(1, 20, { pnt: [-2, 0, -10] })
+      let k2 = cad.cylinder(1, 20, { pnt: [2, 0, -10] })
       let step = cad.cut(cad.cut(a1, k1), k2)
-      let a2 = cad.box(10, 10, 10, { align: 'min' })
-      let k3 = cad.cylinder(1, 20, { at: [-2, 0, -10] })
-      let k4 = cad.cylinder(1, 20, { at: [2, 0, -10] })
+      let a2 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
+      let k3 = cad.cylinder(1, 20, { pnt: [-2, 0, -10] })
+      let k4 = cad.cylinder(1, 20, { pnt: [2, 0, -10] })
       let multi = cad.cut(a2, k3, k4)
       let vs = cad.volume(step)
       let vm = cad.volume(multi)

@@ -52,8 +52,8 @@ try {
 // 两个 20×20×20 盒：a 居中于原点，b 沿 x 平移 10。交集 = x 宽 10、y/z 宽 20 →
 // bbox [10,20,20]，volume = 10·20·20 = 4000。
 const INTERSECT_CODE =
-  'const a = cad.box(20, 20, 20, { centered: true })\n' +
-  'const b = cad.box(20, 20, 20, { centered: true, at: [10, 0, 0] })\n' +
+  'const a = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
+  'const b = cad.box(20, 20, 20, { pnt: [0, -10, -10] })\n' +
   'const p = cad.intersect(a, b)'
 
 interface Measured {

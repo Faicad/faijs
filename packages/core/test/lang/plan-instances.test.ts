@@ -130,7 +130,7 @@ describe('P3 check 期实例计数', () => {
   })
 
   it('没有草图语句时不给 instances（零成本、零回归）', () => {
-    const result = check('let b = cad.box({ align: "min", width: 10, depth: 10, height: 10 })\nb.keep()')
+    const result = check('let b = cad.box({ width: 10, depth: 10, height: 10, pnt: [0, 0, 0] })\nb.keep()')
     expect(result.instances).toBeUndefined()
   })
 })

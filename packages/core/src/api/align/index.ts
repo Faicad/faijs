@@ -1,130 +1,172 @@
 /**
- * api align — 包围盒锚点对齐族（S4 剩余，平台 op engines:['occt']）
+ * api align — 包围盒对齐：把一个已建成的件沿轴平移到指定坐标。
  *
- * @platform occt — 三个原生方法 `alignX` / `alignY` / `alignZ`（occt-wasm 5.6.0 有）
- * 直调 occt：**不在** L1 契约 `BrepEngineApi` 里（L1 只有 `translate` 这类按向量平移，
- * 没有「把包围盒某个锚点挪到目标坐标」的成员）⇒ 平台 op。
+ * 语义一句话：**不建造、不改形，只做一次刚体平移**；平移量由「包围盒某条边或中线
+ * 现在在哪」与「你要它在哪」之差决定。
  *
- * 方案落点：docs/plans/2026-10-07-occt-wasm-op-enablement-plan.md §3.4.9。落地为一个
- * **脚本符号** `alignTo(shape, axis, options?)`：三轴的动作是同一能力的三参数形态，
- * 分成三个符号会平白制造三个名字（同一治理理由见 `liftCurve2d` 与 `view-export`）。
+ * ```js
+ * cad.alignTo(shape, { x: ['min', 0], y: ['center', 50], z: ['max', 100] })
+ * ```
  *
- * 语义：按 `anchor`（min / center / max）取形状包围盒在该轴的极值，平移使该值落到
- * `target`。**输入形状不动**（原生返回新句柄）。
+ * - 键只能是 `x`/`y`/`z`，值 `[anchor, target]`，两者都必填（不存在"省略取默认"的读法）。
+ * - 未出现的轴不动；多轴一次算完，合成**一个**位移向量、一次平移。
+ * - 输入 shape 不变，返回新 shape。
  *
- * GOTCHA（实测钉住，test/api/occt-s4-boolean-align.test.ts A4b）：`target` 与 `anchor`
- * 在 d.ts 里都写作可选，但原生的**默认值**是 `target = 0` 且 **`anchor = 'center'`**
- * （dist/index.js:549-553 的默认参数）——不是直觉上的 min。缺省调用
- * `alignTo(shape, 'z')` 会把包围盒的 **中点** 挪到 z=0，而不是把最低点抬到 z=0。
- * 本 op 不替上游编默认值（缺省一律透传 undefined 让原生默认生效），因此这条语义
- * 变化会直接透到脚本面。
+ * 实现：读包围盒（BREP 走内核 `getBoundingBox`，纯网格走三角缓冲，见
+ * `brep/shape-bbox.ts`）→ 算 `delta` → 走 L1 平移。因此**不吃引擎**：两条链路同一套
+ * 逻辑，`engines` 不声明（与 `shell` 同口径）。
  *
- * naming：本族是刚体平移 ⇒ `kernel` + `newFaces: { via: 'byAdjacency' }`，与
- * api/transform.ts 的 `translate` 同口径（刚体变换不改面集，演化由邻接关系推导）。
- *
- * §9.5 降级路径：一旦 L1 契约补上「把包围盒某个锚点挪到目标坐标」的对齐成员且两侧
- * 适配器同时落地，删掉 `engines` 声明改走 getBrepApi()，三个原生方法即从 C2 转入 C1。
+ * naming：刚体平移不改面集 ⇒ `kernel` + `byAdjacency`。
  */
 
 import type { Shape } from '../../shape/types'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { AlignAnchor } from '../../anchor'
+export type { AlignAnchor } from '../../anchor'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
-import { brepOf, fromBrep } from '../../shape'
+import { shapeBoundingBox } from '../../brep/shape-bbox'
+import { applyTransform } from '../../shape/rigid-transform'
+import { brepOf, fromBrep, hasBrep } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
-import { getOcctKernel } from '../../occt-kernel/occtKernel'
+import { asStmtId } from '../../identity'
+import { getCurrentStmt } from '../../runtime-state'
+import { translationAffine } from '../pmi/affine'
+import { registerPmiTransform } from '../pmi/registry'
 
 /** 对齐的目标轴。 */
 export type AlignAxis = 'x' | 'y' | 'z'
 
 /**
- * 包围盒上被对齐的那个锚点（与 occt-wasm 的 `AlignAnchor` 字面量一致）。
- * 词表真源在 `src/anchor.ts`——基本体的 `align` 参数用的是同一套 `min/center/max`。
+ * 单轴计划：`[锚点, 目标坐标]`。
+ * 锚点取包围盒在该轴的 `min` / `center` / `max`，目标坐标是它要落到的值（mm）。
  */
-export type { AlignAnchor }
+export type AlignAxisSpec = readonly [AlignAnchor, number]
 
-/** `alignTo` 的选项（两个字段都缺省时取原生默认：target `0` / anchor `center`，见上方 GOTCHA）。 */
-export interface AlignOptions {
-  /** 目标坐标；缺省交由原生默认（0）。type:number required:false */
-  target?: number
-  /** 包围盒锚点；缺省交由原生默认（**center**，不是 min）。type:string required:false */
-  anchor?: AlignAnchor
+/** 对齐计划：每轴一项，未出现的轴不动。 */
+export interface AlignPlan {
+  x?: AlignAxisSpec
+  y?: AlignAxisSpec
+  z?: AlignAxisSpec
 }
 
 const AXES: readonly AlignAxis[] = ['x', 'y', 'z']
 const ANCHORS: readonly AlignAnchor[] = ['min', 'center', 'max']
+const IDENTITY3 = [1, 0, 0, 0, 1, 0, 0, 0, 1]
 
-/** 输入 Shape → 内核句柄（无 BREP 槽报错）。判空用 undefined 比较：句柄可为 0。 */
-function handleOf(shape: Shape): BrepHandle {
-  const h = brepOf(shape) as BrepHandle | undefined
-  if (h === undefined) {
-    throw new Error('E_ALIGNTO_NO_BREP: alignTo requires a BREP handle (mesh-only shape has none)')
-  }
-  return h
+/** 取某轴包围盒的锚点值。 */
+function anchorValue(
+  bbox: { min: readonly [number, number, number]; max: readonly [number, number, number] },
+  axis: AlignAxis,
+  anchor: AlignAnchor,
+): number {
+  const i = axis === 'x' ? 0 : axis === 'y' ? 1 : 2
+  const lo = bbox.min[i]!
+  const hi = bbox.max[i]!
+  if (anchor === 'min') return lo
+  if (anchor === 'max') return hi
+  return (lo + hi) / 2
 }
 
-/** BREP 路径：按轴分派到 occt 原生 alignX / alignY / alignZ。 */
-function alignToBrep(shape: Shape, axis: AlignAxis, options?: AlignOptions): Shape {
-  if (!shape) {
-    throw new Error('E_ALIGNTO_NO_INPUT: alignTo requires an input shape')
+/** 校验并展开计划，返回逐轴位移量（未给的轴为 0）。 */
+function planDelta(shape: Shape, plan: AlignPlan): [number, number, number] {
+  if (plan === null || typeof plan !== 'object' || Array.isArray(plan)) {
+    throw new Error(
+      'E_ALIGNTO_BAD_SPEC: alignTo(shape, plan) — plan must be an object like ' +
+        `{ z: ['min', 0] }. Got ${JSON.stringify(plan)}.`,
+    )
   }
-  if (!AXES.includes(axis)) {
-    throw new Error(`E_ALIGNTO_BAD_AXIS: axis must be one of x/y/z (got ${String(axis)})`)
+  const keys = Object.keys(plan)
+  const unknown = keys.filter((k) => !(AXES as readonly string[]).includes(k))
+  if (unknown.length > 0) {
+    throw new Error(
+      `E_ALIGNTO_BAD_AXIS: unknown axis ${unknown.map((k) => `\`${k}\``).join(', ')} — ` +
+        'alignTo accepts only x / y / z.',
+    )
   }
-  const opts = options ?? {}
-  if (opts.target !== undefined && (typeof opts.target !== 'number' || !Number.isFinite(opts.target))) {
-    throw new Error('E_ALIGNTO_BAD_TARGET: target must be a finite number')
+  if (keys.length === 0) {
+    throw new Error('E_ALIGNTO_EMPTY: alignTo got an empty plan — give at least one axis ({ z: [\'min\', 0] }).')
   }
-  if (opts.anchor !== undefined && !ANCHORS.includes(opts.anchor)) {
-    throw new Error(`E_ALIGNTO_BAD_ANCHOR: anchor must be one of min/center/max (got ${String(opts.anchor)})`)
+  const bbox = shapeBoundingBox(shape)
+  const delta: [number, number, number] = [0, 0, 0]
+  for (const axis of AXES) {
+    const spec = plan[axis]
+    if (spec === undefined) continue
+    if (!Array.isArray(spec) || spec.length !== 2) {
+      throw new Error(
+        `E_ALIGNTO_BAD_SPEC: \`${axis}\` must be [anchor, target] — e.g. ['min', 0]. ` +
+          `Got ${JSON.stringify(spec)}.`,
+      )
+    }
+    const [anchor, target] = spec as readonly [unknown, unknown]
+    if (typeof anchor !== 'string' || !(ANCHORS as readonly string[]).includes(anchor)) {
+      throw new Error(
+        `E_ALIGNTO_BAD_ANCHOR: \`${axis}\` anchor must be 'min' | 'center' | 'max'. ` +
+          `Got ${JSON.stringify(anchor)}.`,
+      )
+    }
+    if (typeof target !== 'number' || !Number.isFinite(target)) {
+      throw new Error(
+        `E_ALIGNTO_BAD_TARGET: \`${axis}\` target must be a finite number (mm). ` +
+          `Got ${JSON.stringify(target)}.`,
+      )
+    }
+    const i = axis === 'x' ? 0 : axis === 'y' ? 1 : 2
+    delta[i] = target - anchorValue(bbox, axis, anchor as AlignAnchor)
   }
-  const h = handleOf(shape)
-  const k = getOcctKernel()
-  const { target, anchor } = opts
-  // 三分支**显式直调**（不用 `const native = axis === 'x' ? k.alignX : …` 再
-  // `.call()`）：动态取属性会让覆盖率扫描器（scan-occt-op-coverage.ts）看不见
-  // alignX/alignY/alignZ，它们会掉回 C4 而被误判成「未接入」。
-  const handle = (
-    axis === 'x'
-      ? k.alignX(h as never, target, anchor as never)
-      : axis === 'y'
-        ? k.alignY(h as never, target, anchor as never)
-        : k.alignZ(h as never, target, anchor as never)
-  ) as unknown as BrepHandle
+  return delta
+}
+
+/** BREP 路径：内核 L1 平移（`brep/engine/primitives.ts` 的 `translate`）。 */
+function translateBrep(shape: Shape, delta: [number, number, number]): Shape {
+  const h = brepOf(shape) as BrepHandle | undefined
+  if (h === undefined) throw new Error('E_ALIGNTO_NO_INPUT: alignTo requires a shape')
+  const handle = getBrepApi().translate(h, delta[0], delta[1], delta[2]) as unknown as BrepHandle
   return fromBrep(solidToShape(getBrepApi(), handle), { solid: handle })
 }
 
+/** 网格路径：三角载荷上的刚体平移（`shape/rigid-transform.ts`，纯数据）。 */
+function translateMesh(shape: Shape, delta: [number, number, number]): Shape {
+  const moved = applyTransform(shape, [0, 0, 0, 1], [0, 0, 0], delta, IDENTITY3)
+  return { ...shape, ...moved } as Shape
+}
+
 /**
- * 把形状沿某一轴平移，使其包围盒的指定锚点落到目标坐标。
+ * 把形状沿轴平移，使其包围盒的指定锚点落到目标坐标。
  * @group 变换
  * @inputs 1
  * @async false
  * @qual ok
  * @name alignTo
- * @note 平台 op：仅 occt 引擎（原生 alignX/alignY/alignZ，L1 契约无对应成员）。
- *       非 occt 引擎执行前报错；brep_mock 不拦截。
- *       输入的原形状**不会被改动**——原生返回新句柄。
+ * @note 输入的原形状**不会被改动**——返回新形状。
+ *       多轴一次算完，只施加一次平移（不产生中间形状、不重复推导拓扑命名）。
  * @returns Shape 对齐后的形状。
  * @param shape - 被对齐的形状。type:Shape required:true
- * @param axis - 对齐的目标轴（x/y/z）。type:string required:true
- * @param options.target - 目标坐标（缺省交由原生默认）。type:number required:false
- * @param options.anchor - 包围盒锚点 min|center|max（缺省交由原生默认）。type:string required:false
+ * @param plan - 对齐计划：`{ x?: [anchor, target], y?: ..., z?: ... }`，锚点取包围盒 `min|center|max`，两者都必填。type:object required:true
  * @example
- * // 把零件放到 XY 平面上（最低点抬到 z=0）
- * const flat = cad.alignTo(part0, 'z')
- * // 居中：把 x 方向的包围盒中点移到 0
- * const centered = cad.alignTo(part0, 'x', { target: 0, anchor: 'center' })
+ * // 居中放在原点
+ * const centered = cad.alignTo(part0, { x: ['center', 0], y: ['center', 0], z: ['center', 0] })
+ * // 底面贴 z=0、XY 居中（最常见的"摆到台面上"）
+ * const onTable = cad.alignTo(part0, { x: ['center', 0], y: ['center', 0], z: ['min', 0] })
+ * // 只动一个轴：让右端面落到 x=100
+ * const moved = cad.alignTo(part0, { x: ['max', 100] })
  */
 export const alignTo = defineOp({
   name: 'alignTo',
-  // `target` 是嵌套在 options 里的坐标（length）；用 spec 而非 paramDims ——
-  // paramDims 只能声明顶层键，写 `options: 'length'` 会让量纲 pass 拿不到 target。
-  spec: { kind: 'object', fields: { target: { kind: 'dim', dim: 'length' } } },
-  brep(shape: Shape, axis: AlignAxis, options?: AlignOptions) {
-    return alignToBrep(shape, axis, options)
+  brep(input: Shape, plan: AlignPlan) {
+    if (!input) throw new Error('E_ALIGNTO_NO_INPUT: alignTo requires an input shape')
+    const delta = planDelta(input, plan)
+    const out = hasBrep(input)
+      ? translateBrep(input, delta)
+      : translateMesh(input, delta)
+    // PMI 注记的裸世界坐标要跟着走。`pmiRemap` 只拿得到 params、算不出 bbox，
+    // 所以在这里（位移已算出）直接登记，落到与 `translate` 同一条链上。
+    const stmt = getCurrentStmt()
+    if (stmt !== undefined) registerPmiTransform(asStmtId(stmt.id), translationAffine(delta))
+    return out
   },
-  engines: ['occt'],
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
+  // 每轴是 `[anchor, target]`，只有 target 是长度（anchor 是 `'min'|'center'|'max'` 字面量）。
+  paramDims: { x: 'length', y: 'length', z: 'length' },
 })

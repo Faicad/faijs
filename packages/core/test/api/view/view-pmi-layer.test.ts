@@ -36,7 +36,7 @@ function defaultPorts(): HostPorts {
  * front 视图（dir (0,-1,0)、xAxis (1,0,0)、yAxis (0,0,1)）：
  * - 面3 正面（n·d=1，可见）、面4 背面（n·d=−1，跳过）、面1/2 侧立（n·d=0，不算背面）。
  */
-const BOX = 'let part0 = cad.box(10, 20, 30, { align: "min" })'
+const BOX = 'let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })'
 
 describe('PMI 图层：坐标系与图层结构', () => {
   let rt: CadRuntime
@@ -44,7 +44,7 @@ describe('PMI 图层：坐标系与图层结构', () => {
   beforeAll(async () => {
     await initOcctWasm()
     rt = new CadRuntime(defaultPorts(), { cad: createApiNamespace() })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   async function part(code: string): Promise<Shape> {
@@ -112,7 +112,7 @@ describe('PMI 图层：可见性与各类标注渲染', () => {
   beforeAll(async () => {
     await initOcctWasm()
     rt = new CadRuntime(defaultPorts(), { cad: createApiNamespace() })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   async function part(code: string): Promise<Shape> {
@@ -238,7 +238,7 @@ part0.addGeneralNote({ items: [{ text: '未注公差按 GB/T 1804-m' }] })`)
   })
 
   it('螺纹孔：走 formatThreadHole，底孔与螺纹一体呈现', async () => {
-    const res = await rt.execute(`let part0 = cad.box(40, 40, 10, { align: 'min' })
+    const res = await rt.execute(`let part0 = cad.box(40, 40, 10, { pnt: [0, 0, 0] })
 let part1 = cad.fai_drill(part0, { holeType: 'tapped', position: [20, 20, 10], diameter: 5, depth: 10, threadDepth: 8 })`)
     expect(res.failedAt).toBeUndefined()
     const p = res.outputs.get('part1' as never) as Shape
@@ -256,7 +256,7 @@ describe('PMI 图层：多视图图纸', () => {
   beforeAll(async () => {
     await initOcctWasm()
     rt = new CadRuntime(defaultPorts(), { cad: createApiNamespace() })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   it('projectSheet：分到标注的视图各一份图层，id 与 marker id 均唯一', async () => {
@@ -291,7 +291,7 @@ describe('buildPmiLayer：直接调用（宿主自定义摆放的入口）', () 
   beforeAll(async () => {
     await initOcctWasm()
     rt = new CadRuntime(defaultPorts(), { cad: createApiNamespace() })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   it('返回 markup/count/skipped/extent，可自行塞进任意 SVG', async () => {

@@ -208,7 +208,7 @@ describe('sketch dim-check — plane', () => {
 describe('sketch dim-check — box bare numbers', () => {
   it('cad.box bare numbers → ok，3 条「按 mm 读」警告', () => {
     const result = check(`export default async (cad) => {
-  const b = cad.box(20, 20, 20, { align: 'min' })
+  const b = cad.box(20, 20, 20, { pnt: [0, 0, 0] })
   return { shape: b }
 }`)
     expect(result.ok).toBe(true)
@@ -217,7 +217,7 @@ describe('sketch dim-check — box bare numbers', () => {
 
   it('cad.box with units → ok, no warnings', () => {
     const result = check(`export default async (cad) => {
-  const b = cad.box(20 * MM, 20 * MM, 20 * MM, { align: 'min' })
+  const b = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] })
   return { shape: b }
 }`)
     expect(result.ok).toBe(true)

@@ -37,7 +37,7 @@ describe('Phase2 executor: keep 隔离（§5.5 / D5）', () => {
       '  let b = cad.copy(a)',
       '  return b',
       '}',
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = myFn(part0)',
     ].join('\n')
     const rt = makeRuntime()
@@ -49,9 +49,9 @@ describe('Phase2 executor: keep 隔离（§5.5 / D5）', () => {
   it('独立 keep 声明是唯一保留通道：part0.keep() → 被 myFn 消费的 part0 仍进终端', async () => {
     const code = [
       'function myFn(a) {',
-      '  return cad.box(1, 1, 1, { align: "min" })',
+      '  return cad.box(1, 1, 1, { pnt: [0, 0, 0] })',
       '}',
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = myFn(part0)',
     ].join('\n')
     const rt = makeRuntime()
@@ -70,7 +70,7 @@ describe('Phase2 executor: bodyHash 增量（direct 路径：全量重跑）', (
     'function scaleBy(a, k) {',
     '  return cad.scale(a, k.k)',
     '}',
-    'let part0 = cad.box(20, 20, 20, { centered: true })',
+    'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
     'let part1 = scaleBy(part0, { k: 2 })',
   ].join('\n')
 
@@ -81,7 +81,7 @@ describe('Phase2 executor: bodyHash 增量（direct 路径：全量重跑）', (
       'function scaleBy(a, k) {',
       '  return cad.scale(a, k.k * 3)',
       '}',
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = scaleBy(part0, { k: 2 })',
     ].join('\n')
     const result = await rt.update(base, newCode)
@@ -110,7 +110,7 @@ describe('Phase2 executor: 整轮超时护栏（§6.3 / D8）', () => {
   it('executionTimeoutMs 不改变正常（有限）执行的结果', async () => {
     const code = [
       'function f(a) { return a }',
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = f(part0)',
     ].join('\n')
     const rt = makeRuntime()
@@ -121,7 +121,7 @@ describe('Phase2 executor: 整轮超时护栏（§6.3 / D8）', () => {
   it('不设 executionTimeoutMs → 无超时（现状行为不变）', async () => {
     const code = [
       'function f(a) { return a }',
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = f(part0)',
     ].join('\n')
     const rt = makeRuntime()
@@ -142,7 +142,7 @@ describe('Phase2 executor: live-shapes（本机调用语句消费判定）', () 
       '  let mid = cad.scale(a, 2)',
       '  return mid',
       '}',
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = double(part0)',
     ].join('\n')
     const rt = makeRuntime()
@@ -159,7 +159,7 @@ describe('Phase2 executor: live-shapes（本机调用语句消费判定）', () 
       'function boom(a) {',
       '  return a.no_such_member.deep',
       '}',
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = boom(part0)',
     ].join('\n')
     const rt = makeRuntime()
@@ -180,11 +180,11 @@ describe('Phase2 executor: 函数 BREP 域（§5.6 / D13，句柄释放）', () 
       'async function gear(count) {',
       '  let parts = []',
       '  for (let i = 0; i < count; i++) {',
-      '    parts.push(cad.box(i + 1, i + 1, i + 1, { centered: true }))',
+      '    parts.push(cad.box(i + 1, i + 1, i + 1, { pnt: [-i + 1 / 2, -i + 1 / 2, -i + 1 / 2] }))',
       '  }',
       '  return cad.union(parts[0], parts[1])',
       '}',
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = gear({ count: 10 })',
     ].join('\n')
     const rt = makeRuntime('auto')
@@ -210,7 +210,7 @@ describe('Phase2 executor: 模块结构（DirectExecutor 执行）', () => {
   it('DirectExecutor 执行含函数定义的脚本，函数体可被调用', async () => {
     const code = [
       'function f(a) { return cad.scale(a, { factor: 2 }) }',
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = f(part0)',
     ].join('\n')
     const rt = makeRuntime()

@@ -36,7 +36,7 @@ async function runCode(code: string, part: string): Promise<Shape> {
 describe('faceRef', () => {
   it('resolves face 1 of a box with role lineage and a plane hint', async () => {
     // box 的面序数在 OCCT 现场枚举下稳定：face 1 必有 origin/role 血统
-    const shape = await runCode(`let part0 = cad.box(10, 20, 30, { align: 'min' })\n`, 'part0')
+    const shape = await runCode(`let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })\n`, 'part0')
     const { faceRef } = await import('../../src/api/face-ref')
     const ref = faceRef(shape, 1)
     expect(ref.kind).toBe('face')
@@ -47,7 +47,7 @@ describe('faceRef', () => {
   })
 
   it('out-of-range ordinal → E_TOPO_NOT_FOUND', async () => {
-    const shape = await runCode(`let part0 = cad.box(10, 20, 30, { align: 'min' })\n`, 'part0')
+    const shape = await runCode(`let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })\n`, 'part0')
     const { faceRef } = await import('../../src/api/face-ref')
     const { TopoRefError } = await import('../../src/topology/naming')
     expect(() => faceRef(shape, 0)).toThrow(TopoRefError) // 0 起 → 非法（GOTCHA：1 起）
@@ -62,7 +62,7 @@ describe('faceRef', () => {
   })
 
   it('ordinal 0 → E_TOPO_NOT_FOUND (1-based GOTCHA, unlike faceNormal 0-based)', async () => {
-    const shape = await runCode(`let part0 = cad.box(10, 20, 30, { align: 'min' })\n`, 'part0')
+    const shape = await runCode(`let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })\n`, 'part0')
     const { faceRef } = await import('../../src/api/face-ref')
     expect(() => faceRef(shape, 0)).toThrow(/must be an integer >= 1/)
   })

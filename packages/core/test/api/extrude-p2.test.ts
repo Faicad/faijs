@@ -58,7 +58,7 @@ const SQUARE_2X2 = `{"segments":[
 describe('cad.extrude extent next (P2)', () => {
   it('upTo next reaches the first +Z face of the base (matches last here)', async () => {
     const outputs = await runCode(`
-      let base = cad.box(10, 10, 100, { centered: false })
+      let base = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })
       let sk = cad.profile({ contours: [${SQUARE_2X2}] })
       let part1 = cad.extrude(sk, { upTo: 'next', baseFeature: base })
       let sk2 = cad.profile({ contours: [${SQUARE_2X2}] })
@@ -81,7 +81,7 @@ describe('cad.extrude combine cut (P2)', () => {
     // base box 10×10×100; extrude [0,2]² up to z=100 with cut → base minus prism.
     // base volume 10000; prism 4×100=400 → 9600.
     const outputs = await runCode(`
-      let base = cad.box(10, 10, 100, { centered: false })
+      let base = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })
       let sk = cad.profile({ contours: [${SQUARE_2X2}] })
       let result = cad.extrude(sk, { upTo: 'last', baseFeature: base, combine: 'cut' })
     `)
@@ -97,7 +97,7 @@ describe('cad.extrude combine cut (P2)', () => {
 
   it('combine cut without upTo throws E_EXTRUDE_CUT_REQUIRES_UPTO', async () => {
     await expect(runCode(`
-      let base = cad.box(10, 10, 100, { centered: false })
+      let base = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })
       let sk = cad.profile({ contours: [${SQUARE_2X2}] })
       let result = cad.extrude(sk, { length: 10, baseFeature: base, combine: 'cut' })
     `)).rejects.toThrow(/E_EXTRUDE_CUT_REQUIRES_UPTO/)
@@ -124,8 +124,8 @@ describe('cad.extrude backwardUpTo (P2)', () => {
 
   it('upTo next stops at the closest intermediate face, not the far end', async () => {
     const outputs = await runCode(`
-      let low = cad.box(10, 10, 50, { centered: false })
-      let high = cad.box(10, 10, 50, { at: [0, 0, 50], centered: false })
+      let low = cad.box(10, 10, 50, { pnt: [-5, -5, 0] })
+      let high = cad.box(10, 10, 50, { pnt: [-5, -5, 50] })
       let stack = cad.compound({ members: [low, high] })
       let sk = cad.profile({ contours: [${SQUARE_2X2}] })
       let part = cad.extrude(sk, { upTo: 'next', baseFeature: stack })

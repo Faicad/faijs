@@ -13,7 +13,7 @@
 
 | 案例 | 路径 | 生成展开规模 | 对应本方案 |
 |:--|:--|:--|:--|
-| discs（STL→参数化，本次主案例） | `model3/discs_recon/`（交付根：`discs.fai.js` 954KB；`rebuilt.step`；`doc/APPROACH.md`、`doc/SEMANTIC_PIPELINE.md`、`doc/CGAL_VS_NUMPY.md`；脚本 `scripts/_tmp_*.py`，产物 `out/compare_v*.log`、`blades3.json`） | 10 叶片 × 9 层截面 + 4 盘字面展开 | §3.1 / §3.2 / §3.4 / §5 的迁移表 |
+| discs（STL→参数化，本次主案例） | `model3/discs_recon/`（交付根：`discs.fai.js` 954KB；`rebuilt.step`；`doc/APPROACH.md`、`doc/SEMANTIC_PIPELINE.md`、`doc/CGAL_VS_NUMPY.md`；脚本 `scripts/_tmp_*.py`，产物 `out/compare_v*.log`、`blades3.json`） | 10 叶片 × 9 层截面 + 4 盘字面展开 | §3.1 / §3.2 / §5 的迁移表 |
 | Grid_box（STEP→精确重建，70 键孔） | `Dani_GT/Grid_box/`（`Grid_box.fai.js` 536 行；`doc/APPROACH.md`） | 70 × 4 段弧逐条手写 | §3.1 profile 级阵列的首个落地对象 |
 | pushboton v4（离散 B-rep） | `Dani_GT/Polyformer_pushboton_v4/`（`v4_freecad.fai.js`；`doc/APPROACH.md`、`../../docs/2026-12-14-pushboton近似重建方案.md`） | 8136 面切片数据驱动 | §3.2 `fai.data` 的目标场景 |
 
@@ -37,17 +37,18 @@ discs 的 `discs.fai.js` 954 KB、Grid_box 的键孔逐条手写弧。这种产�
 
 | 层 | 设施 | 状态 |
 |:--|:--|:--|
-| 实体级 | `linearPattern` / `circularPattern` / `gridPattern` / `rectangularPattern` / `mirrorJoin` | 已有；BREP 路径 `kernel.fuseAll(raw)` 融合为单实体并回投 `replica[k]/<inner>` 角色；keep 语义不消费输入 |
+| 实体级 | `linearPattern` / `circularPattern` / `gridPattern` / `rectangularPattern` / `mirrorJoin` | 已有；BREP 路径把全部副本融合为单实体并回投 `replica[k]/<inner>` 角色；keep 语义不消费输入 |
 | 草图级 | `cad.sketch` 形状条目上的 `pattern`(linear/grid/polar) + `sites` + `overrides`，实例表 `SketchSite` | 已有（2026-12-04 落地，plan 见 sketch-pattern-sites） |
 | **profile 级** | 轮廓阵列构造器（`fai.repeated(loop, rule)`） | **空白**：`api/profile.ts` 与脚本面均无；discs 的叶片 loft、Grid_box 的 70 键孔都需要它 |
 
-两个待处理事项（本方案 §3.4 先行）：
+待处理事项只剩一项：
 
-- **fuseAll 语义未实测**：discs 中 `cad.union` 会丢弃互不相交成员（4 盘阵列因此改用
-  `cad.compound`）。`linearPattern` BREP 路径同样 `fuseAll` 后返回单实体，若内核适配器
-  同语义，则 10 叶片（互不相交）与 4 盘这类最自然的用法会丢件。必须先实测再定 API。
 - **动态数量**：sketch-pattern-sites §7 已记账「count 引用变量时 check 数不出实例数」，
   profile 级阵列沿用同一限制。
+
+实体级 pattern 的融合与布尔操作已实测无异常，互不相交的副本不会丢件，因此 profile 级阵列
+沿用同一口径即可，不需要额外的「保留成员」选项；discs 的 10 叶片、4 盘这类最自然的用法
+可直接用 pattern 家族表达（§5）。
 
 ### 1.2 函数：声明式一等公民，箭头作值是缺口
 
@@ -151,17 +152,6 @@ fai.data('disc_blade0')   // → 解析后的数组（JSON 资产），形状 [{
 注册落点：units.ts 同级新增 helper 模块 + runtime 注册循环（与 `SCRIPT_ANGLE_CONVERSIONS`
 同一位置，L1033 同款）；`namespaces` 增加 `'fai'`。`A()` 类手算 atan2 的场景整体消失。
 
-### 3.4 pattern 不相交保留语义
-
-第一步实测：对互不相交的两份副本分别跑 `kernel.fuseAll` 与 `cad.union`，比较成员数。
-两种结果对应两个设计：
-
-- 若 `fuseAll` 已保留全部成员 → 只需在文档明确该语义，discs 的 4 盘/10 叶片即可改用
-  pattern 家族（附测试锁死语义）。
-- 若同 `union` 丢成员 → 五个 pattern op 增加选项 `fuse?: boolean`（默认 true 保持兼容），
-  `fuse:false` 返回 `cad.compound` 形态的成员集合；角色表对「未融合」形态如实缺席
-  （同网格链口径）。另加 `cad.patternMembers(...)`？不需要——compound 已是既有设施。
-
 ## §4 语法层设计
 
 ### 4.1 箭头作值（P1，低风险，等价于既有 FunctionDeclaration 能力）
@@ -197,8 +187,8 @@ fai.data('disc_blade0')   // → 解析后的数组（JSON 资产），形状 [{
 
 | 现状 | 目标形态 |
 |:--|:--|
-| 4 盘 `buildDisc()` ×4 + translate + compound | `cad.gridPattern(disc, [1,0,0],[0,1,0], 2,2, 14.298*MM,14.298*MM, {fuse:false})` |
-| 10 叶片各自 loft 展开 | `cad.circularPattern(blade, [0,0,1], 10, 36*DEGREE, {fuse:false})` |
+| 4 盘 `buildDisc()` ×4 + translate + compound | `cad.gridPattern(disc, [1,0,0],[0,1,0], 2,2, 14.298*MM,14.298*MM)` |
+| 10 叶片各自 loft 展开 | `cad.circularPattern(blade, [0,0,1], 10, 36*DEGREE)` |
 | 49 层 × 20 点截面字面量 | `fai.data('disc_blade0')` JSON 资产 + `flare` 变 helper `fai.flare(...)` |
 | 954 KB JS | 参数区 + 数据资产 + ≤200 行脚本 |
 
@@ -208,13 +198,12 @@ Grid_box 的 70 键孔 → `fai.repeated`（§3.1）。pushboton 件 → `fai.da
 
 ## §6 风险与护栏清单
 
-1. `fuseAll` 语义未定前不得宣称 pattern 可用于不相交件（§3.4 先行实测）。
-2. `fai.data` 资产须纳入 harness 校验（存在性、JSON 合法、量纲由 dim-spec 管）；资产缺失
+1. `fai.data` 资产须纳入 harness 校验（存在性、JSON 合法、量纲由 dim-spec 管）；资产缺失
    报 `E_ASSET_MISSING`，与 import 的错误面一致。
-3. 循环放行的静态证明误判（把动态当上界）→ 单测覆盖反例；run 侧限额兜底。
-4. 体积/质量：profile pattern 展开发生在 op 内，展开规模 = 实例数 × loop 大小，需上限
+2. 循环放行的静态证明误判（把动态当上界）→ 单测覆盖反例；run 侧限额兜底。
+3. 体积/质量：profile pattern 展开发生在 op 内，展开规模 = 实例数 × loop 大小，需上限
    （默认 1e4 loop，超出 `E_PATTERN_TOO_LARGE`），避免 UI 场景误用炸内存。
-5. 兼容性：所有新增均为可选参数/新增函数，旧脚本（含已交付的 9 个件）零改动回放通过。
+4. 兼容性：所有新增均为可选参数/新增函数，旧脚本（含已交付的 9 个件）零改动回放通过。
 
 ## §7 验收
 
@@ -230,7 +219,7 @@ Grid_box 的 70 键孔 → `fai.repeated`（§3.1）。pushboton 件 → `fai.da
 | 批次 | 内容 | 风险 | 依赖 |
 |:--|:--|:--|:--|
 | P0 | §3.1 profile pattern + §3.3 helper 库 | 低 | 无 |
-| P1 | §3.4 fuse 语义实测与选项 + §3.2 fai.data | 低 | P0 |
+| P1 | §3.2 `fai.data` | 低 | P0 |
 | P2 | §4.1 箭头作值 | 低 | P0/P1 并行 |
 | P3 | §4.2 受控循环 | 高（重开裁决） | P2 + 三层护栏 + parity |
 | P4 | §5 迁移与生成器退役 | 中 | P0–P3 |

@@ -120,13 +120,13 @@ describe('静态类型：toDegrees 是角度，toRadians 是弧度数值', () =>
   })
 
   it('长度槽收到 toDegrees(...) → E_DIM_MISMATCH（角度不能填长度）', () => {
-    const err = errOf('let b = cad.box(toDegrees(1), 1, 1, { align: "min" })')
+    const err = errOf('let b = cad.box(toDegrees(1), 1, 1)')
     expect(err.code).toBe('E_DIM_MISMATCH')
     expect(err.message).toContain('expected length, got angle')
   })
 
   it('长度槽收到 toRadians(...) → E_DIM_MISMATCH（弧度数值也填不了长度）', () => {
-    const err = errOf('let b = cad.box(toRadians(1), 1, 1, { align: "min" })')
+    const err = errOf('let b = cad.box(toRadians(1), 1, 1)')
     expect(err.code).toBe('E_DIM_MISMATCH')
     expect(err.message).toContain('cannot fill a length slot')
   })

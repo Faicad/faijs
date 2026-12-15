@@ -151,12 +151,12 @@ describe('createFolderProjectLoader: 枚举', () => {
 describe('createFolderProjectLoader: readSource', () => {
   const FILES = {
     'config.fai.js': 'const OUTX = 100',
-    'parts/a.fai.js': 'let a = cad.box(1, 1, 1, { align: "min" })',
+    'parts/a.fai.js': 'let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })',
   }
 
   it('命中 key 返回文本', async () => {
     const loader = await createFolderProjectLoader(createFakeRoot(FILES))
-    expect(await loader.readSource('parts/a.fai.js')).toBe('let a = cad.box(1, 1, 1, { align: "min" })')
+    expect(await loader.readSource('parts/a.fai.js')).toBe('let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })')
     expect(await loader.readSource('config.fai.js')).toBe('const OUTX = 100')
   })
 

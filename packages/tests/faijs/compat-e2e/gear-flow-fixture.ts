@@ -32,7 +32,7 @@ import { createEditorRuntime } from '../_support/editor-runtime'
  *   import * as gear from '<test-fixture-lib>'
  *   let g1 = gear.external({ teeth: 20, moduleSize: 2, thickness: 10 })
  *   let t1 = gear.thread({ radius: 5, pitch: 1, height: 20 })
- *   let u1 = cad.union(g1, cad.box(30, 30, 5, { centered: true }))
+ *   let u1 = cad.union(g1, cad.box(30, 30, 5, { pnt: [-15, -15, -2.5] }))
  *
  * plus the `planetary` multi-output record (§8.1 outputs).
  */
@@ -41,9 +41,9 @@ export const SCRIPT = [
   'let g1 = gear.external({ teeth: 20, moduleSize: 2, thickness: 10 })',
   'let t1 = gear.thread({ radius: 5, pitch: 1, height: 20 })',
   'let a1 = gear.planetary({ thickness: 8, sunTeeth: 12, planetTeeth: 6, numPlanets: 3 })',
-  'let b0 = cad.box(30, 30, 5, { centered: true })',
+  'let b0 = cad.box(30, 30, 5, { pnt: [-15, -15, -2.5] })',
   'let u1 = cad.union(g1, b0)',
-  'let x1 = cad.box(1, 1, 1, { centered: true })',
+  'let x1 = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })',
 ].join('\n')
 
 /** Registered library projection: the test-fixture-lib fixture entries (in-repo). */

@@ -135,7 +135,7 @@ async function runOn(engine: 'occt' | 'smlib', code: string): Promise<ShellMetri
   return { ...metrics(last), failedAt: null }
 }
 
-const BOX = 'let p = cad.box(20*MM, 20*MM, 20*MM, { centered: true })\n'
+const BOX = 'let p = cad.box(20*MM, 20*MM, 20*MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })\n'
 const shellCode = (openFaces: string): string => `${BOX}let s = cad.shell(p, { openFaces: ${JSON.stringify(openFaces)}, thickness: 2 })`
 
 describe('抽壳开面选择器：occt vs smlib 逐值等价', () => {
@@ -190,7 +190,7 @@ describe('抽壳结果的面朝向：法向必须朝外（正面不该看穿）'
   // 渲染上正面被剔除 → "正面看镂空、反面看才封闭"。根因是桥的
   // `SmApiSurfaceNormalEx` 只对曲面求法向、丢弃 `SmFace` 朝向；适配器改用三角化
   // 绕序定符号（见 smlibKernel.ts 的 faceDirectionsOf 注释）。
-  const ROUNDED = `let p = cad.box(200*MM, 100*MM, 40*MM, { at: [0, 0, 0] })
+  const ROUNDED = `let p = cad.box(200*MM, 100*MM, 40*MM, { pnt: [-100 * MM, -50 * MM, 0] })
 let r = await cad.fillet(p, { edges: '|Z', radius: 10*MM })
 let s = await cad.shell(r, { openFaces: '>Z', thickness: 3*MM })`
 

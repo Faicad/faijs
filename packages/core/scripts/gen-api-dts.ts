@@ -65,28 +65,28 @@ const API_ENTRIES: Record<string, ApiEntry> = {
     inputs: 0,
     args:
       'width: number, depth: number, height: number, options?: ' +
-      '{ at?: [number, number, number]; centered?: boolean; segments?: number }',
+      '{ pnt?: [number, number, number]; segments?: number }',
     params: 'never',
     returns: 'Shape',
   },
   sphere: {
     inputs: 0,
-    params: '{ radius: number; segments?: number; center?: [number, number, number]; nRad?: number }',
+    params: '{ radius: number; pnt?: [number, number, number]; segments?: number }',
     returns: 'Shape',
   },
   cylinder: {
     inputs: 0,
-    params: '{ radius: number; height: number; at?: [number, number, number]; centered?: boolean; segments?: number; nRad?: number }',
+    params: '{ radius: number; height: number; pnt?: [number, number, number]; segments?: number }',
     returns: 'Shape',
   },
   cone: {
     inputs: 0,
-    params: '{ radiusBottom: number; radiusTop: number; height: number; at?: [number, number, number]; centered?: boolean; segments?: number; nRad?: number }',
+    params: '{ radiusBottom: number; radiusTop: number; height: number; pnt?: [number, number, number]; segments?: number }',
     returns: 'Shape',
   },
   wedge: {
     inputs: 0,
-    params: '{ width: number; height: number; angle: number; length: number; center?: [number, number, number]; nRad?: number }',
+    params: '{ width: number; height: number; angle: number; length: number; center?: [number, number, number] }',
     returns: 'Shape',
   },
   screw: {

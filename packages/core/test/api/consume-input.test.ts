@@ -54,40 +54,40 @@ function terminalIds(result: ExecutionResult): string[] {
 const PROGRAMS: Array<{ op: string; code: string; imports?: () => Record<string, unknown>; skip?: boolean }> = [
   {
     op: 'copy',
-    code: ['const s0 = cad.box(20, 20, 20, { centered: true })', 'const s1 = cad.copy(s0)'].join('\n'),
+    code: ['const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', 'const s1 = cad.copy(s0)'].join('\n'),
   },
   {
     op: 'linearPattern',
-    code: ['const s0 = cad.box(20, 20, 20, { centered: true })', 'const s1 = cad.linearPattern(s0, [1, 0, 0], 3, 20)'].join('\n'),
+    code: ['const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', 'const s1 = cad.linearPattern(s0, [1, 0, 0], 3, 20)'].join('\n'),
   },
   {
     op: 'circularPattern',
     // 非居中 box：绕 z 转 90° 的四份落在四个象限，不重合（居中方盒绕原点阵列会退化成一坨）
-    code: ['const s0 = cad.box(20, 20, 20, { align: "min" })', 'const s1 = cad.circularPattern(s0, [0, 0, 1], 4, 90)'].join('\n'),
+    code: ['const s0 = cad.box(20, 20, 20, { pnt: [0, 0, 0] })', 'const s1 = cad.circularPattern(s0, [0, 0, 1], 4, 90)'].join('\n'),
   },
   {
     op: 'gridPattern',
-    code: ['const s0 = cad.box(20, 20, 20, { centered: true })', 'const s1 = cad.gridPattern(s0, [1, 0, 0], [0, 1, 0], 2, 2, 30, 30)'].join('\n'),
+    code: ['const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', 'const s1 = cad.gridPattern(s0, [1, 0, 0], [0, 1, 0], 2, 2, 30, 30)'].join('\n'),
   },
   {
     op: 'rectangularPattern',
     code: [
-      'const s0 = cad.box(20, 20, 20, { centered: true })',
+      'const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s1 = cad.rectangularPattern(s0, { xDir: [1, 0, 0], xCount: 2, xSpacing: 30, yDir: [0, 1, 0], yCount: 2, ySpacing: 30 })',
     ].join('\n'),
   },
   {
     op: 'mirrorJoin',
     // 偏置 box：镜像面 x=0 右侧，镜像后两份不重合（居中 box 会让两副本质心重合）
-    code: ['const s0 = cad.box(10, 20, 20, { align: "min" })', 'const s1 = cad.mirrorJoin(s0, { normal: [1, 0, 0] })'].join('\n'),
+    code: ['const s0 = cad.box(10, 20, 20, { pnt: [0, 0, 0] })', 'const s1 = cad.mirrorJoin(s0, { normal: [1, 0, 0] })'].join('\n'),
   },
   {
     op: 'mirror',
-    code: ['const s0 = cad.box(20, 20, 20, { centered: true })', 'const s1 = cad.mirror(s0, { normal: [1, 0, 0] })'].join('\n'),
+    code: ['const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', 'const s1 = cad.mirror(s0, { normal: [1, 0, 0] })'].join('\n'),
   },
   {
     op: 'clone',
-    code: ['const s0 = cad.box(20, 20, 20, { centered: true })', 'const s1 = cad.clone(s0)'].join('\n'),
+    code: ['const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', 'const s1 = cad.clone(s0)'].join('\n'),
   },
   // transformCopy 不再是脚本面 op（arg-spec skip：ComposedTransform 在 .fai.js
   // 不可构造，仅保留 TS 库导出）——keep 覆盖为 8 个脚本面复制 op。
@@ -126,31 +126,31 @@ describe('multi-replica patterns build replica[*] role tables', () => {
   const CASES: Array<{ op: string; code: string; expectedLabels: string[]; skip?: boolean }> = [
     {
       op: 'linearPattern',
-      code: ['const s0 = cad.box(20, 20, 20, { centered: true })', 'const s1 = cad.linearPattern(s0, [1, 0, 0], 3, 20)'].join('\n'),
+      code: ['const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', 'const s1 = cad.linearPattern(s0, [1, 0, 0], 3, 20)'].join('\n'),
       expectedLabels: ['replica[0]', 'replica[1]', 'replica[2]'],
     },
     {
       op: 'circularPattern',
       // 非居中 box：绕 z 转 90° 的四份落在四个象限，不重合（居中方盒绕原点阵列会退化成一坨）
-    code: ['const s0 = cad.box(20, 20, 20, { align: "min" })', 'const s1 = cad.circularPattern(s0, [0, 0, 1], 4, 90)'].join('\n'),
+    code: ['const s0 = cad.box(20, 20, 20, { pnt: [0, 0, 0] })', 'const s1 = cad.circularPattern(s0, [0, 0, 1], 4, 90)'].join('\n'),
       expectedLabels: ['replica[0]', 'replica[1]', 'replica[2]', 'replica[3]'],
     },
     {
       op: 'gridPattern',
-      code: ['const s0 = cad.box(20, 20, 20, { centered: true })', 'const s1 = cad.gridPattern(s0, [1, 0, 0], [0, 1, 0], 2, 2, 30, 30)'].join('\n'),
+      code: ['const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', 'const s1 = cad.gridPattern(s0, [1, 0, 0], [0, 1, 0], 2, 2, 30, 30)'].join('\n'),
       expectedLabels: ['replica[0_0]', 'replica[0_1]', 'replica[1_0]', 'replica[1_1]'],
     },
     {
       op: 'rectangularPattern',
       code: [
-        'const s0 = cad.box(20, 20, 20, { centered: true })',
+        'const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
         'const s1 = cad.rectangularPattern(s0, { xDir: [1, 0, 0], xCount: 2, xSpacing: 30, yDir: [0, 1, 0], yCount: 2, ySpacing: 30 })',
       ].join('\n'),
       expectedLabels: ['replica[0_0]', 'replica[0_1]', 'replica[1_0]', 'replica[1_1]'],
     },
     {
       op: 'mirrorJoin',
-      code: ['const s0 = cad.box(10, 20, 20, { align: "min" })', 'const s1 = cad.mirrorJoin(s0, { normal: [1, 0, 0] })'].join('\n'),
+      code: ['const s0 = cad.box(10, 20, 20, { pnt: [0, 0, 0] })', 'const s1 = cad.mirrorJoin(s0, { normal: [1, 0, 0] })'].join('\n'),
       expectedLabels: ['replica[0]', 'replica[1]'],
     },
   ]

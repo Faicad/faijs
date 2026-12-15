@@ -61,7 +61,7 @@ try {
 // 10×10×10 盒，倒角第 1 条边（equal, width=1）。倒角切掉一条棱的楔形：
 // 横截面积 1·1/2 = 0.5，棱长长 10 → 切去 ≈ 5 体积 ⇒ volume ≈ 995；整体 bbox 不变 ≈10。
 const CHAMFER_CODE =
-  'const box = cad.box(10, 10, 10, { align: "min" })\n' +
+  'const box = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n' +
   'const c = cad.chamfer(box, { edges: [cad.edgeRef(box, 1)], type: \'equal\', width: 1 })\n'
 
 // 四面体 4 顶点（沿坐标轴），凸包 = 四面体，体积 = 10³/6 ≈ 166.67，bbox = 10×10×10。

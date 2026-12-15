@@ -48,15 +48,15 @@ describe('syntax .fai.js tests', () => {
   }
 
   it('single mesh flat code: one statement with output', () => {
-    const code = `let part0 = cad.box(20, 20, 20, { centered: true })`
+    const code = `let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`
     const summaries = analyzeCode(code)
     expect(summaries).toHaveLength(1)
     expect(summaries[0].outputs).toEqual(['part0'])
   })
 
   it('multi mesh flat code: two independent outputs', () => {
-    const code = `let part0 = cad.box(20, 20, 20, { centered: true })
-let part1 = cad.sphere({ radius: 10, center: [30, 0, 0] })`
+    const code = `let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
+let part1 = cad.sphere({ radius: 10, pnt: [30, 0, 0] })`
     const summaries = analyzeCode(code)
     expect(summaries.length).toBeGreaterThan(1)
     expect(summaries[0].outputs).toEqual(['part0'])

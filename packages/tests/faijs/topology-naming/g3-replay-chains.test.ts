@@ -307,13 +307,13 @@ const CHAINS: readonly ChainSpec[] = [
     codeA: `
       const part0 = cad.profile(${SQUARE})
       const part1 = cad.extrude(part0, [0, 0, 10])
-      const part2 = cad.cylinder(3, 30, { centered: true, at: [5, 5, 0] })
+      const part2 = cad.cylinder(3, 30, { pnt: [5, 5, -15] })
       const part3 = cad.cut(part1, part2)
     `,
     codeB: `
       const part0 = cad.profile(${SQUARE})
       const part1 = cad.extrude(part0, [0, 0, 10])
-      const part2 = cad.cylinder(4, 30, { centered: true, at: [5, 5, 0] })
+      const part2 = cad.cylinder(4, 30, { pnt: [5, 5, -15] })
       const part3 = cad.cut(part1, part2)
     `,
     part: asPartName('part3'),
@@ -331,11 +331,11 @@ const CHAINS: readonly ChainSpec[] = [
     label: 'L3 box → linearPattern(3)',
     // 改参：只改间距（20 → 30）；份数不变 ⇒ replica[k] 的 k 语义必须稳定
     codeA: `
-      const part0 = cad.box(10, 10, 10, { centered: true })
+      const part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })
       const part1 = cad.linearPattern(part0, [1, 0, 0], 3, 20)
     `,
     codeB: `
-      const part0 = cad.box(10, 10, 10, { centered: true })
+      const part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })
       const part1 = cad.linearPattern(part0, [1, 0, 0], 3, 30)
     `,
     part: asPartName('part1'),
@@ -348,13 +348,13 @@ const CHAINS: readonly ChainSpec[] = [
     label: 'L4 box → split',
     // 改参：切刀位置（中心 → z=2）；片数不变 ⇒ splinter(#j) 必须稳定
     codeA: `
-      const part0 = cad.box(20, 20, 20, { centered: true })
-      const part1 = cad.box(40, 40, 1, { centered: true, at: [0, 0, 0] })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
+      const part1 = cad.box(40, 40, 1, { pnt: [-20, -20, -0.5] })
       const part2 = cad.split(part0, [part1])
     `,
     codeB: `
-      const part0 = cad.box(20, 20, 20, { centered: true })
-      const part1 = cad.box(40, 40, 1, { centered: true, at: [0, 0, 2] })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
+      const part1 = cad.box(40, 40, 1, { pnt: [-20, -20, 1.5] })
       const part2 = cad.split(part0, [part1])
     `,
     part: asPartName('part2'),
@@ -367,7 +367,7 @@ const CHAINS: readonly ChainSpec[] = [
     label: 'L5 box → fai_drill',
     // 改参：只改孔径（4 → 6）；孔的拓扑结构不变 ⇒ hole:<j> 必须稳定
     codeA: `
-      const part0 = cad.box(20, 20, 20, { centered: true, at: [0, 0, 0] })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.fai_drill(part0, {
         diameter: 4, depth: 5, holeType: 'simple',
         position: [0, 0, 10], direction: 'normal',
@@ -375,7 +375,7 @@ const CHAINS: readonly ChainSpec[] = [
       })
     `,
     codeB: `
-      const part0 = cad.box(20, 20, 20, { centered: true, at: [0, 0, 0] })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.fai_drill(part0, {
         diameter: 6, depth: 5, holeType: 'simple',
         position: [0, 0, 10], direction: 'normal',
@@ -398,7 +398,7 @@ const CHAINS: readonly ChainSpec[] = [
     label: 'L6 box →（role 字面量构造 edge ref）→ fillet',
     // 改参：只改 box 尺寸（20 → 30）；role 字面量写在脚本里，必须仍然解析到同一张面
     codeA: `
-      const part0 = cad.box(20, 20, 20, { centered: true })
+      const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const part1 = cad.fillet(part0, {
         edges: [{
           kind: 'edge',
@@ -412,7 +412,7 @@ const CHAINS: readonly ChainSpec[] = [
       })
     `,
     codeB: `
-      const part0 = cad.box(30, 30, 30, { centered: true })
+      const part0 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })
       const part1 = cad.fillet(part0, {
         edges: [{
           kind: 'edge',

@@ -80,12 +80,12 @@ describe('op-dims invariant: bare-number sampling (dimensioned ops)', () => {
     // box(width, depth, height) — these are positional, the dim check only
     // applies to object-form params. Positional form bypasses dim check.
     // This test verifies the runtime doesn't crash on a basic call.
-    const result = await rt.execute('let p = cad.box(10, 20, 5, { align: "min" })')
+    const result = await rt.execute('let p = cad.box(10, 20, 5)')
     expect(result.failedAt).toBeUndefined()
   })
 
   it('box with object form and unit literal passes', async () => {
-    const result = await rt.execute('let p = cad.box({ align: "min", width: 10 * MM, depth: 20 * MM, height: 5 * MM })')
+    const result = await rt.execute('let p = cad.box({ width: 10 * MM, depth: 20 * MM, height: 5 * MM, pnt: [0, 0, 0] })')
     expect(result.failedAt).toBeUndefined()
   })
 
@@ -93,7 +93,7 @@ describe('op-dims invariant: bare-number sampling (dimensioned ops)', () => {
     // extrude has paramDims: { length: 'length', offset: 'length' }
     // The dim check runs in extractMetadata; the mesh path may fail for
     // other reasons (no mesh backend). We only verify no crash.
-    const result = await rt.execute('let p = cad.extrude(cad.box(10, 10, 1, { align: "min" }), { length: 5 })')
+    const result = await rt.execute('let p = cad.extrude(cad.box(10, 10, 1), { length: 5 })')
     expect(result).toBeDefined()
   })
 })

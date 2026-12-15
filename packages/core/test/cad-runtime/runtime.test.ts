@@ -76,7 +76,7 @@ function getFirstBrepSolid(result: { brepSolids?: Map<string, { solid: BrepHandl
 
 describe('CadRuntime: auto mode (BREP-first, per-part)', () => {
   it('BREP-native op (box): solid in cache, brepSolids is set', async () => {
-    const { result } = await run('const s1 = cad.box(20, 20, 20, { centered: true })')
+    const { result } = await run('const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
 
     expect(result.brepChain.solidCache.has(asPartName('s1'))).toBe(true)
     expect(result.brepSolids).toBeDefined()
@@ -87,7 +87,7 @@ describe('CadRuntime: auto mode (BREP-first, per-part)', () => {
     // sdf is mesh-only → mesh path → fails in node (no Worker)
     // T5: op errors land in failedAt (OpError → directFailedAtOrThrow keeps it)
     const { result } = await run([
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s2 = cad.sdf({ code: "0", box: [[-5,-5,-5],[5,5,5]], resolution: 8 })',
     ].join('\n'))
     expect(result.failedAt).toBeDefined()
@@ -119,7 +119,7 @@ describe('CadRuntime: auto mode (BREP-first, per-part)', () => {
 
 describe('CadRuntime: brep mode (strict BREP, no fallback)', () => {
   it('BREP-native op (box): solid in cache', async () => {
-    const { result } = await run('const s1 = cad.box(20, 20, 20, { centered: true })', 'brep')
+    const { result } = await run('const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', 'brep')
 
     expect(result.brepChain.solidCache.has(asPartName('s1'))).toBe(true)
     expect(result.brepSolids).toBeDefined()
@@ -150,7 +150,7 @@ describe('CadRuntime: brep mode (strict BREP, no fallback)', () => {
 
 describe('CadRuntime: mesh mode (all mesh, no BREP)', () => {
   it('kernel is created on demand (single BREP chain, no mesh fallback)', async () => {
-    const { result } = await run('const s1 = cad.box(20, 20, 20, { centered: true })')
+    const { result } = await run('const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
 
     expect(result.brepChain.kernel).not.toBeNull()
     // BREP 是唯一实现：产物必然登记 brepSolids
@@ -158,7 +158,7 @@ describe('CadRuntime: mesh mode (all mesh, no BREP)', () => {
   })
 
   it('box executes via mesh path (output is set)', async () => {
-    const { result } = await run('const s1 = cad.box(20, 20, 20, { centered: true })', 'mesh')
+    const { result } = await run('const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', 'mesh')
 
     // Output should still be set (mesh path produces geometry)
     const output = result.outputs.get(asPartName('s1'))
@@ -175,7 +175,7 @@ describe('CadRuntime: mesh mode (all mesh, no BREP)', () => {
     const sink = ports.events as TestEventSink
     const runtime = createEditorRuntime(ports, 'mesh')
     const code = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s2 = cad.sdf({ code: "0", box: [[-5,-5,-5],[5,5,5]], resolution: 8 })',
     ].join('\n')
     // sdf mesh path fails in node (no Worker) → failedAt
@@ -193,7 +193,7 @@ describe('CadRuntime: instance management', () => {
   it('statementCache is populated after execution', async () => {
     const runtime = makeRuntime()
     const code = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s2 = cad.translate(s1, { offset: [5, 0, 0] })',
     ].join('\n')
     await runtime.execute(code)
@@ -205,7 +205,7 @@ describe('CadRuntime: instance management', () => {
 
   it('brepSolids is populated after BREP execution', async () => {
     const runtime = makeRuntime()
-    const result = await runtime.execute('const s1 = cad.box(20, 20, 20, { centered: true })')
+    const result = await runtime.execute('const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
 
     // brepSolids is the single source of truth for terminal solids
     expect(result.brepSolids).toBeDefined()
@@ -214,7 +214,7 @@ describe('CadRuntime: instance management', () => {
 
   it('brepSolids updates after re-execute (overwrite)', async () => {
     const runtime = makeRuntime()
-    const result1 = await runtime.execute('const s1 = cad.box(20, 20, 20, { centered: true })')
+    const result1 = await runtime.execute('const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
     const solid1 = getFirstBrepSolid(result1)
     expect(solid1).toBeDefined()
 
@@ -229,7 +229,7 @@ describe('CadRuntime: instance management', () => {
 
   it('dispose() clears all caches', async () => {
     const runtime = makeRuntime()
-    await runtime.execute('const s1 = cad.box(20, 20, 20, { centered: true })')
+    await runtime.execute('const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
 
     runtime.dispose()
     expect(runtime.getCachedOutput(asPartName('s1'))).toBeUndefined()
@@ -237,7 +237,7 @@ describe('CadRuntime: instance management', () => {
 
   it('buildBrepTopology(stmtId) returns SelectorRuntime from solidCache', async () => {
     const runtime = makeRuntime()
-    await runtime.execute('const s1 = cad.box(20, 20, 20, { centered: true })')
+    await runtime.execute('const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
 
     // buildBrepTopology takes stmtId (not scopedId), queries solidCache directly
     const topo = runtime.buildBrepTopology(asPartName('s1'))
@@ -246,14 +246,14 @@ describe('CadRuntime: instance management', () => {
 
   it('buildBrepTopology returns null for unknown stmtId', async () => {
     const runtime = makeRuntime()
-    await runtime.execute('const s1 = cad.box(20, 20, 20, { centered: true })')
+    await runtime.execute('const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
 
     expect(runtime.buildBrepTopology(asPartName('nonexistent'))).toBeNull()
   })
 
   it('clearStatementCache clears all entries', async () => {
     const runtime = makeRuntime()
-    await runtime.execute('const s1 = cad.box(20, 20, 20, { centered: true })')
+    await runtime.execute('const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
 
     expect(runtime.getCachedOutput(asPartName('s1'))).toBeDefined()
     runtime.clearStatementCache()
@@ -274,7 +274,7 @@ describe('CadRuntime: instance management', () => {
   it('void/same_shape statements are skipped during execution', async () => {
     const runtime = makeRuntime()
     const code = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const grp_1 = cad.group({ name: "G", members: [s1] })',
       'const s3 = cad.translate(s1, { offset: [5, 0, 0] })',
     ].join('\n')
@@ -290,7 +290,7 @@ describe('CadRuntime: instance management', () => {
   it('group product supports setName → compoundNames carries display name', async () => {
     const runtime = makeRuntime()
     const code = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let face = cad.group({ name: "G", members: [s1] })',
       'face.setName("3D人脸")',
     ].join('\n')
@@ -330,7 +330,7 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
   it('append: 只执行新增语句，前缀语句不进循环（beforeStatement 只对新增语句触发）', async () => {
     const runtime = makeRuntime()
     const baseCode = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s2 = cad.translate(s1, { offset: [5, 0, 0] })',
     ].join('\n')
     await runtime.execute(baseCode)
@@ -357,14 +357,14 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
   it('update: 参数变更只重算变更点及下游（变更点之前语句不进循环）', async () => {
     const runtime = makeRuntime()
     const baseCode = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s2 = cad.translate(s1, { offset: [5, 0, 0] })',
     ].join('\n')
     await runtime.execute(baseCode)
 
     // 改 s1 args → s1 与下游 s2 都是 stale
     const modifiedCode = [
-      'const s1 = cad.box(30, 30, 30, { centered: true })',
+      'const s1 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })',
       'const s2 = cad.translate(s1, { offset: [5, 0, 0] })',
     ].join('\n')
     const beforeCalls: string[] = []
@@ -378,7 +378,7 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
 
   it('update: 无变化 → 全量重跑（direct 路径 R3 语义）', async () => {
     const runtime = makeRuntime()
-    const code = 'const s1 = cad.box(20, 20, 20, { centered: true })'
+    const code = 'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })'
     await runtime.execute(code)
 
     const result = await runtime.update(code, code)
@@ -389,13 +389,13 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
 
   it('顶替释放: 同 id 重算后旧 solid 句柄被 release（kernel spy）', async () => {
     const runtime = makeRuntime()
-    const code = 'const s1 = cad.box(20, 20, 20, { centered: true })'
+    const code = 'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })'
     await runtime.execute(code)
 
     const releaseSpy = vi.spyOn(kernel, 'release')
     try {
       // 用不同 args 重算同一 id → 旧 handle 应被 release
-      const modifiedCode = 'const s1 = cad.box(30, 30, 30, { centered: true })'
+      const modifiedCode = 'const s1 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })'
       await runtime.execute(modifiedCode)
       expect(releaseSpy).toHaveBeenCalled()
     } finally {
@@ -405,12 +405,12 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
 
   it('失败回滚: 执行失败语句不写缓存，已成功语句 solid 保留', async () => {
     const runtime = makeRuntime()
-    const baseCode = 'const s1 = cad.box(20, 20, 20, { centered: true })'
+    const baseCode = 'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })'
     await runtime.execute(baseCode)
 
     // sdf 是 mesh-only，node 下失败 → 整次执行 failedAt
     const failCode = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s2 = cad.sdf({ code: "0", box: [[-5,-5,-5],[5,5,5]], resolution: 8 })',
     ].join('\n')
     const failResult = await runtime.execute(failCode)
@@ -429,8 +429,8 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
   // ── P6：装配重做（求解 ≠ 传播）专项 ──
 
   const ASM_CODE = [
-    'const s1 = cad.box(10, 10, 10, { centered: true })',
-    'const s2 = cad.box(10, 10, 10, { centered: true })',
+    'const s1 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+    'const s2 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
     'const asm1 = cad.assembly({',
     '  name: "testAssembly",',
     '  members: [s1, s2],',
@@ -465,8 +465,8 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
   it('P6: 装配后下游 drill 的 mesh 与 BREP 句柄同步（下游重算）', async () => {
     const runtime = makeRuntime()
     const code = [
-      'const s1 = cad.box(10, 10, 10, { centered: true })',
-      'const s2 = cad.box(10, 10, 10, { centered: true })',
+      'const s1 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const s2 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'const s3 = cad.fai_drill(s2, { diameter: 4, depth: -1, position: [0, 5, 0], faceNormal: [0, 1, 0], faceCenter: [0, 5, 0] })',
       'const asm1 = cad.assembly({',
       '  name: "testAssembly",',
@@ -501,8 +501,8 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
   it('P6: 装配 + 下游 drill 后 STEP 导出为有效实体', async () => {
     const runtime = makeRuntime()
     const code = [
-      'const s1 = cad.box(10, 10, 10, { centered: true })',
-      'const s2 = cad.box(10, 10, 10, { centered: true })',
+      'const s1 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const s2 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'const s3 = cad.fai_drill(s2, { diameter: 4, depth: -1, position: [0, 5, 0], faceNormal: [0, 1, 0], faceCenter: [0, 5, 0] })',
       'const asm1 = cad.assembly({',
       '  name: "testAssembly",',
@@ -530,8 +530,8 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
   it('P6: ExecutionResult.compounds 仍产出成员名（nameOfShapes 反查）', async () => {
     const runtime = makeRuntime()
     const code = [
-      'const s1 = cad.box(10, 10, 10, { centered: true })',
-      'const s2 = cad.box(10, 10, 10, { centered: true })',
+      'const s1 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const s2 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'const asm1 = cad.assembly({',
       '  name: "testAssembly",',
       '  members: [s1, s2],',
@@ -554,8 +554,8 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
     const runtime = makeRuntime()
     // 不调 do_assemble——声明面与求解/烘焙解耦（宿主侧纯求解，禁烘焙）
     const code = [
-      'const s1 = cad.box(10, 10, 10, { centered: true })',
-      'const s2 = cad.box(10, 10, 10, { centered: true })',
+      'const s1 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const s2 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'const asm1 = cad.assembly({',
       '  name: "testAssembly",',
       '  members: [s1, s2],',
@@ -597,9 +597,9 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
   it('F3: group 产物不进 assemblies（无约束/关节），多 assembly 按声明序产出', async () => {
     const runtime = makeRuntime()
     const code = [
-      'const s1 = cad.box(10, 10, 10, { centered: true })',
-      'const s2 = cad.box(10, 10, 10, { centered: true })',
-      'const s3 = cad.box(10, 10, 10, { centered: true })',
+      'const s1 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const s2 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const s3 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'const grp1 = cad.group({ name: "g", members: [s3] })',
       'const asmA = cad.assembly({',
       '  name: "A",',
@@ -631,8 +631,8 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
   it('append: do_assemble 后 brepSolids 返回有效新 handle（T6.5 槽位反同步）', async () => {
     const runtime = makeRuntime()
     const baseCode = [
-      'const s1 = cad.box(10, 10, 10, { centered: true })',
-      'const s2 = cad.box(10, 10, 10, { centered: true })',
+      'const s1 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const s2 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
     ].join('\n')
     const first = await runtime.execute(baseCode)
 
@@ -681,8 +681,8 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
     // 3d_editor appendAndCommit 分次调用 runtime.append（每次新建 exec）。
     const runtime = makeRuntime()
     const baseCode = [
-      'const s1 = cad.box(10, 10, 10, { centered: true })',
-      'const s2 = cad.box(10, 10, 10, { centered: true })',
+      'const s1 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const s2 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
     ].join('\n')
     const first = await runtime.execute(baseCode)
     const s2SolidBefore = first.brepSolids?.get(asPartName('s2'))
@@ -722,7 +722,7 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
 describe('CadRuntime: DAG leaf terminal detection', () => {
   it('boolean: box + sphere + subtract → 仅 subtract 终端（输入被消费）', async () => {
     const code = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s2 = cad.sphere({ radius: 8 })',
       'const s3 = cad.subtract(s1, s2)',
     ].join('\n')
@@ -737,7 +737,7 @@ describe('CadRuntime: DAG leaf terminal detection', () => {
 
   it('boolean + 独立 keep 声明 → 被声明的输入保留（hidden 由 keepHidden 决定）', async () => {
     const code = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s2 = cad.sphere({ radius: 8 })',
       'const s3 = cad.subtract(s1, s2)',
       's1.keepHidden()',
@@ -752,7 +752,7 @@ describe('CadRuntime: DAG leaf terminal detection', () => {
 
   it('链式重赋值: part0 = translate(part0) → 仅 1 终端', async () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'part0 = cad.translate(part0, { offset: [5, 0, 0] })',
     ].join('\n')
     const { result } = await run(code)
@@ -761,14 +761,14 @@ describe('CadRuntime: DAG leaf terminal detection', () => {
   })
 
   it('单 box → 单终端', async () => {
-    const { result } = await run('const part0 = cad.box(20, 20, 20, { centered: true })')
+    const { result } = await run('const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
     expect(result.terminals.length).toBe(1)
     expect(result.terminals[0].id).toBe(asPartName('part0'))
   })
 
   it('三个独立原语 → 3 个终端', async () => {
     const code = [
-      'const part0 = cad.box(20, 20, 20, { centered: true })',
+      'const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const part1 = cad.sphere({ radius: 8 })',
       'const part2 = cad.cylinder({ radius: 5, height: 20 })',
     ].join('\n')
@@ -783,7 +783,7 @@ describe('CadRuntime: copy op (deep clone)', () => {
   it('mesh 深拷贝独立性: 改副本 positions 不影响源', async () => {
     const runtime = makeRuntime('mesh')
     const code = [
-      'const part0 = cad.box(20, 20, 20, { centered: true })',
+      'const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const part1 = cad.copy(part0)',
     ].join('\n')
     const result = await runtime.execute(code)
@@ -806,7 +806,7 @@ describe('CadRuntime: copy op (deep clone)', () => {
   it('BREP 实体复制: copy 产出独立 solid handle', async () => {
     const runtime = makeRuntime('brep')
     const code = [
-      'const part0 = cad.box(20, 20, 20, { centered: true })',
+      'const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const part1 = cad.copy(part0)',
     ].join('\n')
     const result = await runtime.execute(code)
@@ -833,7 +833,7 @@ describe('CadRuntime: copy op (deep clone)', () => {
   it('终端判定: part0=box; part1=copy(part0) → 两者都是终端', async () => {
     const runtime = makeRuntime('brep')
     const code = [
-      'const part0 = cad.box(20, 20, 20, { centered: true })',
+      'const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const part1 = cad.copy(part0)',
     ].join('\n')
     const result = await runtime.execute(code)
@@ -871,8 +871,8 @@ describe('P7: 第三方库通道（registerLib / statementKey 包名前缀 / 版
     }, { autoLift: false })
     const code = [
       "import * as mech from 'test-fixture-lib'",
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
-      'const s2 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'const s2 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s3 = mech.box({ size: 20 })',
     ].join('\n')
 
@@ -900,7 +900,7 @@ describe('P7: 第三方库通道（registerLib / statementKey 包名前缀 / 版
     runtime.registerLib('geom', { box: () => solid(cubeMesh(20)) }, { default: true, autoLift: false })
     expect(runtime.defaultNs).toBe('geom')
     // direct 路径 statementKey 格式为 'direct:sN'（不含 callee/namespace）
-    const result = await runtime.execute('const s1 = cad.box(20, 20, 20, { centered: true })')
+    const result = await runtime.execute('const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
     expect(result.failedAt).toBeUndefined()
     const entry = runtime.getStatementCacheEntry(asPartName('s1'))!
     expect(entry.statementKey).toBeDefined()
@@ -1042,7 +1042,7 @@ describe('V5.3: 第三方库声明实现集（defineOp，单实现契约）', ()
     runtime.registerLib('gearlib', gearLib)
 
     const code = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s2 = gearlib.importGear(s1)',
     ].join('\n')
     const result = await runtime.execute(code)

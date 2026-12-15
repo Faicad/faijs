@@ -16,11 +16,11 @@ import type { Shape } from '../shape/types'
  */
 export interface CadAPI {
   // ── 创建 ──
-  box(width: number, depth: number, height: number, options?: { at?: [number, number, number]; centered?: boolean; segments?: number }): Shape
-  sphere(params: { radius: number; segments?: number; center?: [number, number, number]; nRad?: number }): Shape
-  cylinder(params: { radius: number; height: number; at?: [number, number, number]; centered?: boolean; segments?: number; nRad?: number }): Shape
-  cone(params: { radiusBottom: number; radiusTop: number; height: number; at?: [number, number, number]; centered?: boolean; segments?: number; nRad?: number }): Shape
-  wedge(params: { width: number; height: number; angle: number; length: number; center?: [number, number, number]; nRad?: number }): Shape
+  box(width: number, depth: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape
+  sphere(params: { radius: number; pnt?: [number, number, number]; segments?: number }): Shape
+  cylinder(params: { radius: number; height: number; pnt?: [number, number, number]; segments?: number }): Shape
+  cone(params: { radiusBottom: number; radiusTop: number; height: number; pnt?: [number, number, number]; segments?: number }): Shape
+  wedge(params: { width: number; height: number; angle: number; length: number; center?: [number, number, number] }): Shape
   screw(params: { system: string; specIdx: number; thread: string; pitchCustom?: number; length: number; head: string; nRad?: number }): Promise<Shape>
   sdf(params: { code: string; box?: any; resolution?: number; params?: any }): Promise<Shape>
   import_brep(params: { asset: string }): Promise<Shape>  // usage: cad.import_brep({asset}) — platform BREP asset import (non-solid wire/face/shell allowed, C6)

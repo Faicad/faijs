@@ -30,7 +30,7 @@ beforeAll(async () => {
   runtime = createEditorRuntime(createNodePorts(), 'auto')
   // warm the shared occt kernel + dispatch state; the produced shape is
   // intentionally discarded (the execute() call itself is the warm-up)
-  const warm = await runtime.execute('let a = cad.box(1, 1, 1, { centered: true })')
+  const warm = await runtime.execute('let a = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   expect(warm.failedAt).toBeUndefined()
 }, 120000)
 

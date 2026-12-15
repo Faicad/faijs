@@ -42,13 +42,13 @@ export interface SketchFrame {
 export interface SketchTerminals {
   /** `sk.extrude(...)` → `cad.extrude(face, params)`。 */
   extrude?: (face: Shape, params: unknown) => Promise<Shape>
-  /** `sk.revolve(...)` → `cad.revolve(face, { angle: rad, axis, at })`。 */
+  /** `sk.revolve(...)` → `cad.revolve(face, { angle: rad, axis, axisPoint })`。 */
   revolve?: (
     face: Shape,
     angleDeg: number,
     frame: SketchFrame,
     axis?: [number, number, number],
-    at?: [number, number, number],
+    axisPoint?: [number, number, number],
   ) => Promise<Shape>
   /** `sk.sweep(spine, config?)` → `cad.sweep(section, spine, config)`。 */
   sweep?: (section: Shape, spine: unknown, config: unknown) => Promise<Shape>
@@ -137,7 +137,7 @@ export type SketchBuilder = {
    * 终端算子：绕草图局部 X 轴（过草图原点）旋转成形。
    *
    * 角度收**度**（`sk.revolve(360)`），内部转弧度再调 `cad.revolve`；也可显式给轴：
-   * `sk.revolve(360, [0,0,1])` / `sk.revolve({ angle, axis, at })`。
+   * `sk.revolve(360, [0,0,1])` / `sk.revolve({ angle, axis, axisPoint })`。
    * `as:'wire'` → `E_SKETCH_BUILDER_WIRE_NO_TERMINAL`。
    */
   revolve?(angleOrOptions?: number | Record<string, unknown>, axis?: unknown): Promise<Shape>
@@ -482,13 +482,13 @@ export function createSketchBuilder(
     const revolveFace = terminals.revolve
     api.revolve = async (angleOrOptions?: unknown, axis?: unknown): Promise<Shape> => {
       assertFaceTerminal('revolve', 'revolved')
-      // 三种写法：revolve(360) / revolve(360, [0,0,1]) / revolve({ angle, axis, at })
+      // 三种写法：revolve(360) / revolve(360, [0,0,1]) / revolve({ angle, axis, axisPoint })
       const opts = asRecord(angleOrOptions)
       const angle = typeof angleOrOptions === 'number' ? angleOrOptions : opts?.angle
       if (typeof angle !== 'number' || !Number.isFinite(angle)) {
         throw new Error(
           'E_SKETCH_BUILDER_BAD_ARGS: revolve() takes an angle in degrees (sk.revolve(360)) ' +
-            'or an options object (sk.revolve({ angle: 360, axis: [0,0,1], at: [0,0,0] })) — ' +
+            'or an options object (sk.revolve({ angle: 360, axis: [0,0,1], axisPoint: [0,0,0] })) — ' +
             'use one of those two forms',
         )
       }
@@ -496,9 +496,10 @@ export function createSketchBuilder(
       // Shape，不带平面信息，事后反推平面是不允许的。
       const frame = frameOf(options.plane)
       const axisOverride = vec3OrUndefined(opts?.axis) ?? vec3OrUndefined(axis)
-      const atOverride = vec3OrUndefined(opts?.at)
+      // `at` 是历史名，静默兼容（不进文档面）。
+      const axisPointOverride = vec3OrUndefined(opts?.axisPoint ?? opts?.at)
       const face = await doBuild()
-      return revolveFace(face, angle, frame, axisOverride, atOverride)
+      return revolveFace(face, angle, frame, axisOverride, axisPointOverride)
     }
   }
 

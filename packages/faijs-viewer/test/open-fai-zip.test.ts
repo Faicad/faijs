@@ -32,7 +32,7 @@ function makeBoxContainer(): Uint8Array {
     models: manifest.models,
     active: manifest.active,
     meta: { source: { file: 'minimal.FCStd', programVersion: '0.0.0', schemaVersion: 0 } },
-    modules: { [entryPath]: 'let g = cad.box(10, 20, 30, { align: "min" })\n' },
+    modules: { [entryPath]: 'let g = cad.box(10, 20, 30, { pnt: [0, 0, 0] })\n' },
     dataMembers: {},
     files: {},
     assets: {},
@@ -92,7 +92,7 @@ describe('openFaiZip (e2e, node + local engines)', () => {
       active: manifest.active,
       // The entry script fails on the first statement (unknown op), so execution
       // stops there rather than producing any grid-shaped output.
-      modules: { [entryPath]: 'cad.noSuchOp()\nlet g = cad.box(10, 20, 30, { align: "min" })\n' },
+      modules: { [entryPath]: 'cad.noSuchOp()\nlet g = cad.box(10, 20, 30, { pnt: [0, 0, 0] })\n' },
       dataMembers: {},
       files: {},
       assets: {},
@@ -163,7 +163,7 @@ describe('openFaiZip — preset faijs-extra surface (draw removed)', () => {
     const { bytes } = writeContainer({
       models: [{ id: 'copy', entry: entryPath }],
       active: 'copy',
-      modules: { [entryPath]: 'let a = cad.box(10, 20, 30, { align: "min" })\nlet b = cad.copy(a)\n' },
+      modules: { [entryPath]: 'let a = cad.box(10, 20, 30, { pnt: [0, 0, 0] })\nlet b = cad.copy(a)\n' },
       dataMembers: {},
       files: {},
       assets: {},
@@ -221,7 +221,7 @@ describe('openFaiZip — dynamic third-party libraries (libs)', () => {
       modules: {
         [entryPath]: [
           "import * as x from '@suspicious/not-faicad'",
-          'let a = cad.box(10, 20, 30, { align: "min" })',
+          'let a = cad.box(10, 20, 30, { pnt: [0, 0, 0] })',
         ].join('\n'),
       },
       dataMembers: {},

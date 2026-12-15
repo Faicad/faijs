@@ -236,7 +236,7 @@ function memberNamesOf(params: { memberNames?: unknown }, members: Shape[]): str
  * @param more - 位置参数形态的成员（cad.group(a, b, ...)），经 normalizeGroupCall 归入 members。type:Shape[]
  * @note members 在 .fai.js 里是裸变量引用（编译为 ctx.<var>），字符串数组形态的成员名经 keep() 反查兼容历史 IR。
  * @example
- * const part0 = cad.box(30, 20, 10, { centered: true })
+ * const part0 = cad.box(30 * MM, 20 * MM, 10 * MM, { pnt: [-15 * MM, -10 * MM, -5 * MM] })
  * cad.group({ name: '底板组', members: [part0] })
   */
 export function group(params?: GroupCallArgs, ...more: Shape[]): CompoundShape {

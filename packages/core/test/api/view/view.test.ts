@@ -26,8 +26,8 @@ function defaultPorts(): HostPorts {
   return { events: { emit: () => {} } } as HostPorts
 }
 
-const WARMUP = 'let warmup = cad.box(1, 1, 1, { centered: true })'
-const BOX_CODE = 'let part0 = cad.box(10, 20, 30, { centered: true })'
+const WARMUP = 'let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })'
+const BOX_CODE = 'let part0 = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })'
 
 describe('viewCamera：视图规格 → 相机纯数据', () => {
   it('六个标准视图方向映射（早期 PROJECTION_PLANES / FreeCAD 惯例）', () => {

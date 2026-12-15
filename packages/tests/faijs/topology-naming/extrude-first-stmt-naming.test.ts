@@ -28,7 +28,7 @@ const SKETCH_EXTRUDE_FIRST_STMT = `
 `
 
 const BOX_THEN_SKETCH_EXTRUDE = `
-  let partA = cad.box(20, 20, 20, { centered: true })
+  let partA = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
   let sk0 = cad.createSketch({ plane: 'XZ', shapes: [{ kind: 'rect', w: 8, d: 8, tag: 'g0' }], constraints: [] })
   let part0 = cad.extrude(sk0, { length: 10, normal: [0, -1, 0] })
 `

@@ -77,7 +77,7 @@ function shapeBoundingBox(s: Shape): { min: [number, number, number]; max: [numb
 
 describe('BREP primitives: basic validity', () => {
   it('boxBrep: returns valid Shape with positions and indices', async () => {
-    const s = await brepPrimitives.boxBrep({ width: 20, depth: 20, height: 20, centered: true })
+    const s = await brepPrimitives.boxBrep({ width: 20, depth: 20, height: 20, pnt: [-10, -10, -10] })
     expect(s.positions).toBeInstanceOf(Float32Array)
     expect(s.indices).toBeInstanceOf(Uint32Array)
     expect(shapeVertexCount(s)).toBeGreaterThan(0)
@@ -113,7 +113,7 @@ describe('BREP primitives: basic validity', () => {
 
 describe('BREP primitives: bounding box dimensions', () => {
   it('boxBrep: 20×20×20 cube', async () => {
-    const s = await brepPrimitives.boxBrep({ width: 20, depth: 20, height: 20, centered: true })
+    const s = await brepPrimitives.boxBrep({ width: 20, depth: 20, height: 20, pnt: [-10, -10, -10] })
     const bb = shapeBoundingBox(s)
     expect(bb.max[0] - bb.min[0]).toBeCloseTo(20, 1)
     expect(bb.max[1] - bb.min[1]).toBeCloseTo(20, 1)
@@ -121,7 +121,7 @@ describe('BREP primitives: bounding box dimensions', () => {
   })
 
   it('boxBrep: Vec3 size [10, 20, 30]', async () => {
-    const s = await brepPrimitives.boxBrep({ width: 10, depth: 20, height: 30, centered: true })
+    const s = await brepPrimitives.boxBrep({ width: 10, depth: 20, height: 30, pnt: [-5, -10, -15] })
     const bb = shapeBoundingBox(s)
     const dims = [bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]].sort((a, b) => a - b)
     expect(dims[0]).toBeCloseTo(10, 1)
@@ -183,56 +183,54 @@ describe('BREP primitives: bounding box dimensions', () => {
 
 describe('BREP primitives: center offset', () => {
   it('boxBrep: center [100, 0, 0] shifts bbox', async () => {
-    const s = await brepPrimitives.boxBrep({ width: 10, depth: 10, height: 10, centered: true, at: [100, 0, 0] })
+    const s = await brepPrimitives.boxBrep({ width: 10, depth: 10, height: 10, pnt: [95, -5, -5] })
     const bb = shapeBoundingBox(s)
     expect(bb.min[0]).toBeCloseTo(95, 1)
     expect(bb.max[0]).toBeCloseTo(105, 1)
   })
 
   it('sphereBrep: center [0, 50, 0] shifts bbox', async () => {
-    const s = await brepPrimitives.sphereBrep({ radius: 10, center: [0, 50, 0] })
+    const s = await brepPrimitives.sphereBrep({ radius: 10, pnt: [0, 50, 0] })
     const bb = shapeBoundingBox(s)
     expect(bb.min[1]).toBeCloseTo(40, 1)
     expect(bb.max[1]).toBeCloseTo(60, 1)
   })
 
-  it('cylinderBrep: at [0, 0, 100] centered shifts bbox', async () => {
-    const s = await brepPrimitives.cylinderBrep({ radius: 5, height: 10, centered: true, at: [0, 0, 100] })
+  it('cylinderBrep: pnt [0,0,95] 把底面轴心挪到 z=95', async () => {
+    const s = await brepPrimitives.cylinderBrep({ radius: 5, height: 10, pnt: [0, 0, 95] })
     const bb = shapeBoundingBox(s)
     expect(bb.min[2]).toBeCloseTo(95, 1)
     expect(bb.max[2]).toBeCloseTo(105, 1)
   })
 })
 
-// ── 锚点（A7）：`align` 决定包围盒哪一侧贴到 `at` ──
+// ── pnt 落位（FreeCAD 口径）：box 角点 / cylinder·cone 底面轴心 / sphere 球心 ──
 
-describe('BREP primitives: align (anchor A7)', () => {
-  it('boxBrep: align "min" 把角点贴到 at', async () => {
-    const s = await brepPrimitives.boxBrep({ width: 10, depth: 10, height: 10, at: [50, 0, 20], align: 'min' })
+describe('BREP primitives: pnt 落位语义', () => {
+  it('boxBrep: pnt 是最小角点', async () => {
+    const s = await brepPrimitives.boxBrep({ width: 10, depth: 10, height: 10, pnt: [50, 0, 20] })
     const bb = shapeBoundingBox(s)
     expect(bb.min).toEqual([50, 0, 20])
     expect(bb.max).toEqual([60, 10, 30])
   })
 
-  it('boxBrep: align [center,center,max] 把顶面贴到 at.z', async () => {
-    const s = await brepPrimitives.boxBrep({
-      width: 10, depth: 10, height: 10, at: [50, 0, 20], align: ['center', 'center', 'max'],
-    })
+  it('boxBrep: 只给 pnt 时顶面 = pnt.z + height', async () => {
+    const s = await brepPrimitives.boxBrep({ width: 10, depth: 10, height: 10, pnt: [45, -5, 10] })
     const bb = shapeBoundingBox(s)
     expect(bb.min[0]).toBeCloseTo(45, 6)
     expect(bb.min[2]).toBeCloseTo(10, 6)
     expect(bb.max[2]).toBeCloseTo(20, 6)
   })
 
-  it('boxBrep: 不给 align 时仍是底面中心（向后兼容）', async () => {
-    const s = await brepPrimitives.boxBrep({ width: 10, depth: 10, height: 10, at: [50, 0, 20] })
+  it('boxBrep: 裸调用即角点在原点（0..size）', async () => {
+    const s = await brepPrimitives.boxBrep({ width: 10, depth: 10, height: 10, pnt: [45, -5, 20] })
     const bb = shapeBoundingBox(s)
     expect(bb.min).toEqual([45, -5, 20])
     expect(bb.max).toEqual([55, 5, 30])
   })
 
-  it('sphereBrep: align "min" 把包围盒最小角贴到 center（球的 bbox 是 2r 立方）', async () => {
-    const s = await brepPrimitives.sphereBrep({ radius: 10, center: [0, 0, 10], align: 'min' })
+  it('sphereBrep: pnt 是球心（bbox = pnt ± r）', async () => {
+    const s = await brepPrimitives.sphereBrep({ radius: 10, pnt: [10, 10, 20] })
     const bb = shapeBoundingBox(s)
     // 三轴同取 min ⇒ bbox 的 (−r,−r,−r) 角落在 center：x ∈ [0,20]、z ∈ [10,30]
     expect(bb.min[0]).toBeCloseTo(0, 0)
@@ -241,8 +239,8 @@ describe('BREP primitives: align (anchor A7)', () => {
     expect(bb.max[2]).toBeCloseTo(30, 0)
   })
 
-  it('cylinderBrep: align "min" 把包围盒最小角贴到 at（不是底面轴心）', async () => {
-    const s = await brepPrimitives.cylinderBrep({ radius: 5, height: 10, at: [0, 0, 20], align: 'min' })
+  it('cylinderBrep: pnt 是底面轴心（bbox = pnt −(r,r,0)）', async () => {
+    const s = await brepPrimitives.cylinderBrep({ radius: 5, height: 10, pnt: [5, 5, 20] })
     const bb = shapeBoundingBox(s)
     // 三轴同取 min ⇒ bbox 的 (−r,−r,0) 角落在 at：x/y ∈ [0,10]、z ∈ [20,30]
     expect(bb.min[0]).toBeCloseTo(0, 0)
@@ -251,19 +249,19 @@ describe('BREP primitives: align (anchor A7)', () => {
     expect(bb.max[2]).toBeCloseTo(30, 0)
   })
 
-  it('coneBrep: align "min" 与 cylinder 同义（bbox 最小角贴 at）', async () => {
-    const s = await brepPrimitives.coneBrep({ radiusBottom: 5, radiusTop: 0, height: 10, at: [0, 0, 20], align: 'min' })
+  it('coneBrep: pnt 与 cylinder 同义（底面轴心）', async () => {
+    const s = await brepPrimitives.coneBrep({ radiusBottom: 5, radiusTop: 0, height: 10, pnt: [5, 5, 20] })
     const bb = shapeBoundingBox(s)
     expect(bb.min[2]).toBeCloseTo(20, 0)
     expect(bb.max[2]).toBeCloseTo(30, 0)
   })
 })
 
-// ── 居中测试：所有基本体默认以原点为中心 ──
+// ── 显式把 pnt 放到 -half：等价于几何居中于原点（用 alignTo 一行即可，这里钉裸 pnt 的算法） ──
 
-describe('BREP primitives: centered at origin by default', () => {
-  it('boxBrep: centered at origin', async () => {
-    const s = await brepPrimitives.boxBrep({ width: 20, depth: 20, height: 20, centered: true })
+describe('BREP primitives: pnt 放在 -half 时几何居中于原点', () => {
+  it('boxBrep: pnt [-10,-10,-10] ⇒ 居中原点', async () => {
+    const s = await brepPrimitives.boxBrep({ width: 20, depth: 20, height: 20, pnt: [-10, -10, -10] })
     const bb = shapeBoundingBox(s)
     expect(bb.min[0]).toBeCloseTo(-10, 1)
     expect(bb.max[0]).toBeCloseTo(10, 1)
@@ -271,15 +269,15 @@ describe('BREP primitives: centered at origin by default', () => {
     expect(bb.max[2]).toBeCloseTo(10, 1)
   })
 
-  it('cylinderBrep: centered at origin', async () => {
-    const s = await brepPrimitives.cylinderBrep({ radius: 10, height: 20, centered: true })
+  it('cylinderBrep: pnt [0,0,-10] ⇒ 轴向居中原点', async () => {
+    const s = await brepPrimitives.cylinderBrep({ radius: 10, height: 20, pnt: [0, 0, -10] })
     const bb = shapeBoundingBox(s)
     expect(bb.min[2]).toBeCloseTo(-10, 1)
     expect(bb.max[2]).toBeCloseTo(10, 1)
   })
 
-  it('coneBrep: centered at origin', async () => {
-    const s = await brepPrimitives.coneBrep({ radiusBottom: 10, radiusTop: 0, height: 20, centered: true })
+  it('coneBrep: pnt [0,0,-10] ⇒ 轴向居中原点', async () => {
+    const s = await brepPrimitives.coneBrep({ radiusBottom: 10, radiusTop: 0, height: 20, pnt: [0, 0, -10] })
     const bb = shapeBoundingBox(s)
     expect(bb.min[2]).toBeCloseTo(-10, 1)
     expect(bb.max[2]).toBeCloseTo(10, 1)
@@ -291,7 +289,7 @@ describe('BREP primitives: centered at origin by default', () => {
 describe('BREP primitives: STEP export has precise surfaces', () => {
   it('boxBrep: underlying solid exports as ADVANCED_FACE with PLANE', async () => {
     // BREP 函数内部用 primitiveToBrepSolid 构造实体，我们直接验证实体导出
-    const result = primitiveToBrepSolid(kernel, 'box', { width: 20, depth: 20, height: 20, centered: true })
+    const result = primitiveToBrepSolid(kernel, 'box', { width: 20, depth: 20, height: 20, pnt: [-10, -10, -10] })
     try {
       const step = brepSolidToStep(kernel, result.solid)
       expect(step).toContain('ADVANCED_FACE')
@@ -340,8 +338,8 @@ describe('BREP primitives: STEP export has precise surfaces', () => {
 
 describe('BREP vs mesh: geometry equivalence', () => {
   it('box: BREP and mesh have same bounding box', async () => {
-    const brepShape = await brepPrimitives.boxBrep({ width: 20, depth: 20, height: 20, centered: true })
-    const meshShape = meshPrimitives.box({ width: 20, depth: 20, height: 20, centered: true })
+    const brepShape = await brepPrimitives.boxBrep({ width: 20, depth: 20, height: 20, pnt: [-10, -10, -10] })
+    const meshShape = meshPrimitives.box({ width: 20, depth: 20, height: 20, pnt: [-10, -10, -10] })
     const brepBB = shapeBoundingBox(brepShape)
     const meshBB = shapeBoundingBox(meshShape)
 
@@ -388,7 +386,7 @@ describe('primitiveToBrepSolid: backward compat with size number', () => {
   })
 
   it('box with full params object (width/depth/height) works', () => {
-    const result = primitiveToBrepSolid(kernel, 'box', { width: 30, depth: 30, height: 30, centered: true })
+    const result = primitiveToBrepSolid(kernel, 'box', { width: 30, depth: 30, height: 30, pnt: [-15, -15, -15] })
     try {
       const bb = kernel.getBoundingBox(result.solid, false)
       expect(bb.xmax - bb.xmin).toBeCloseTo(30, 1)
@@ -420,7 +418,7 @@ describe('primitiveToBrepSolid: backward compat with size number', () => {
   })
 
   it('cube with center offset via params', () => {
-    const result = primitiveToBrepSolid(kernel, 'box', { width: 10, depth: 10, height: 10, centered: true, at: [50, 0, 0] })
+    const result = primitiveToBrepSolid(kernel, 'box', { width: 10, depth: 10, height: 10, pnt: [45, -5, -5] })
     try {
       const bb = kernel.getBoundingBox(result.solid, false)
       expect(bb.xmin).toBeCloseTo(45, 1)

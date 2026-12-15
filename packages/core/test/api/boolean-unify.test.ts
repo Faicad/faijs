@@ -75,7 +75,7 @@ describe('B3: union unify option', () => {
   // boxA: [0,10]×[0,10]×[0,10], boxB: [10,20]×[0,10]×[0,10]
   // union 后 [0,20]×[0,10]×[0,10]——共面在 x=10 处被分割。
   const TWO_ADJACENT_BOXES =
-    `let part0 = cad.box(10, 10, 10, { align: 'min' })\n` +
+    `let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n` +
     `let part1 = cad.translate(part0, 10, 0, 0)\n`
 
   it('无 unify：union 保留共面分割（面数可能 > 6）', async () => {

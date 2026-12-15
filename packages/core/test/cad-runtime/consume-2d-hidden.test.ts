@@ -71,13 +71,13 @@ const ANCESTOR_CHAIN = [
 
 /** B：截面不吞实体。 */
 const SECTION = [
-  'const body = cad.box(40, 40, 20, { centered: true })',
+  'const body = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })',
   'const sec = cad.sectionByPlane(body, { point: [0, 0, 0], normal: [0, 0, 1] })',
 ].join('\n')
 
 /** D：hide() 只改可见性。 */
 const HIDE_THEN_USE = [
-  'const base = cad.box(20, 20, 10, { centered: true })',
+  'const base = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })',
   "const face = cad.sketchOnFace({ contours: [], on: base, face: '>Z' })",
   'base.hide()',
   'const part = cad.union(base, face)',
@@ -150,8 +150,8 @@ describe('R6：非体积产物永不消费', () => {
 describe('声明原语：keep / keepHidden / hide（kept × hidden 四组合 + 行序）', () => {
   /** 实体链：a、b 建件，c = union(a, b) 消费 a、b。 */
   const SOLIDS = [
-    'const a = cad.box(20, 20, 20, { align: "min" })',
-    'const b = cad.box(20, 20, 20, { at: [20, 0, 0] })',
+    'const a = cad.box(20, 20, 20, { pnt: [0, 0, 0] })',
+    'const b = cad.box(20, 20, 20, { pnt: [10, -10, 0] })',
     'const c = cad.union(a, b)',
   ].join('\n')
   const VOL: VolMap = { a: true, b: true, c: true }

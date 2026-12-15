@@ -43,17 +43,17 @@ import {
 import { untilAfterGc, churnFor } from '../support/force-gc'
 
 const ESCAPE_CONTROL = `let xs = []
-let a = cad.box(1, 1, 1, { align: 'min' })
+let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })
 xs.push(a)
-a = cad.box(2, 2, 2, { align: 'min' })
+a = cad.box(2, 2, 2, { pnt: [0, 0, 0] })
 let c = cad.compound({ members: xs })
 c.keep()
 `
 
 const ESCAPE_REPRO = `let xs = []
-let a = cad.box(1, 1, 1, { align: 'min' })
+let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })
 let n = xs.push(a)
-a = cad.box(2, 2, 2, { align: 'min' })
+a = cad.box(2, 2, 2, { pnt: [0, 0, 0] })
 let c = cad.compound({ members: xs })
 c.keep()
 `
@@ -166,12 +166,12 @@ describe('原生句柄生命周期：gc 档（nativeLifetime: "gc"）', () => {
     const api = await kernel()
     const runtime = makeRuntime('gc')
     try {
-      let r1 = await runtime.execute(`let a = cad.box(1, 1, 1, { align: 'min' })`)
+      let r1 = await runtime.execute(`let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })`)
       expect(r1.failedAt).toBeUndefined()
       const first = solidCacheOf(runtime).get('a' as PartName)!
       r1 = null as never
 
-      let r2 = await runtime.append(`a = cad.box(2, 2, 2, { align: 'min' })`)
+      let r2 = await runtime.append(`a = cad.box(2, 2, 2, { pnt: [0, 0, 0] })`)
       expect(r2.failedAt).toBeUndefined()
       const second = solidCacheOf(runtime).get('a' as PartName)
       r2 = null as never
@@ -202,9 +202,9 @@ describe('原生句柄生命周期：gc 档（nativeLifetime: "gc"）', () => {
     const runtime = makeRuntime('gc')
     try {
       let r = await runtime.execute(`let xs = []
-let a = cad.box(1, 1, 1, { align: 'min' })
+let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })
 let n = xs.push(a)
-a = cad.box(2, 2, 2, { align: 'min' })
+a = cad.box(2, 2, 2, { pnt: [0, 0, 0] })
 `)
       expect(r.failedAt).toBeUndefined()
       r = null as never
@@ -232,7 +232,7 @@ c.keep()
     const api = await kernel()
     const runtime = makeRuntime('gc')
     try {
-      let r = await runtime.execute(`let c = cad.compound({ members: [cad.box(1, 1, 1, { align: 'min' }), cad.box(2, 2, 2, { align: 'min' })] })
+      let r = await runtime.execute(`let c = cad.compound({ members: [cad.box(1, 1, 1, { pnt: [0, 0, 0] }), cad.box(2, 2, 2, { pnt: [0, 0, 0] })] })
 `)
       expect(r.failedAt).toBeUndefined()
       const compound = solidCacheOf(runtime).get('c' as PartName)
@@ -253,7 +253,7 @@ c.keep()
       let r1 = await runtime.execute(ESCAPE_REPRO)
       expect(r1.failedAt).toBeUndefined()
       r1 = null as never
-      const next = ESCAPE_REPRO.replace("cad.box(2, 2, 2, { align: 'min' })", "cad.box(3, 3, 3, { align: 'min' })")
+      const next = ESCAPE_REPRO.replace("cad.box(2, 2, 2, { pnt: [0, 0, 0] })", "cad.box(3, 3, 3, { pnt: [0, 0, 0] })")
       let r2 = await runtime.update(ESCAPE_REPRO, next)
       expect(r2.failedAt).toBeUndefined()
       const cache = solidCacheOf(runtime)
@@ -276,9 +276,9 @@ c.keep()
     const runtime = makeRuntime('gc')
     try {
       let r = await runtime.execute(`let xs = []
-let a = cad.box(1, 1, 1, { align: 'min' })
+let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })
 let n = xs.push(a)
-a = cad.box(2, 2, 2, { align: 'min' })
+a = cad.box(2, 2, 2, { pnt: [0, 0, 0] })
 `)
       expect(r.failedAt).toBeUndefined()
       const current = solidCacheOf(runtime).get('a' as PartName)!
@@ -306,7 +306,7 @@ a = cad.box(2, 2, 2, { align: 'min' })
     expect(getNativeLifetime()).toBeNull()
     const eager = makeRuntime('eager')
     try {
-      await eager.execute(`let a = cad.box(1, 1, 1, { align: 'min' })\na.keep()\n`)
+      await eager.execute(`let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })\na.keep()\n`)
       expect(getNativeLifetimeMode()).toBe('eager')
       expect(getNativeLifetime()).toBeNull()
     } finally {
@@ -314,7 +314,7 @@ a = cad.box(2, 2, 2, { align: 'min' })
     }
     const gc = makeRuntime('gc')
     try {
-      let r = await gc.execute(`let a = cad.box(1, 1, 1, { align: 'min' })\na.keep()\n`)
+      let r = await gc.execute(`let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })\na.keep()\n`)
       expect(r.failedAt).toBeUndefined()
       expect(getNativeLifetimeMode()).toBe('gc')
       const registry = getNativeLifetime()

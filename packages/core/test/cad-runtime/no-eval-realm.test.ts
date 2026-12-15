@@ -28,7 +28,7 @@ function defaultPorts(): HostPorts {
 const SCENE = [
   'function dbl(x) { return x * 2 }',
   'let n = dbl(21)',
-  'let part0 = cad.box(n, 10, 10, { centered: true })',
+  'let part0 = cad.box(n, 10, 10, { pnt: [-n / 2, -5, -5] })',
   'let part1 = cad.sphere({ radius: 4 })',
   'let part2 = cad.union(part0, part1)',
 ].join('\n')
@@ -44,7 +44,7 @@ beforeAll(async () => {
   // invokers exist; the patch then proves the ENGINE layer needs no eval.
   rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
   await rt.execute([
-    'let w0 = cad.box(1, 1, 1, { centered: true })',
+    'let w0 = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })',
     'let w1 = cad.sphere({ radius: 1 })',
     'let w2 = cad.union(w0, w1)',
   ].join('\n'))

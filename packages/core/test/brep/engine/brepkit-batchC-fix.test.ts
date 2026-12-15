@@ -131,7 +131,7 @@ describe('brepkit-batchC-fix（section/drill/pocket/boss/mirrorJoin 降级 + spl
       // sectionBrep 的 engines:[occt] 收窄并移除 getOcctKernel().IsNull 耦合）。
       // 这里通过 cad.sectionByPlane 验证 brepkit 的 L1 sectionByPlane+makeCompound 链路几何有效。
       const code = [
-        'const b = cad.box(20, 10, 5, { centered: true })',
+        'const b = cad.box(20, 10, 5, { pnt: [-10, -5, -2.5] })',
         'const s = cad.sectionByPlane(b, { point: [0, 0, 0], normal: [0, 0, 1] })',
       ].join('\n')
       for (const engine of ENGINES) {
@@ -153,7 +153,7 @@ describe('brepkit-batchC-fix（section/drill/pocket/boss/mirrorJoin 降级 + spl
     'drill：所有引擎上成功，bbox 仍 [30,30,30]，体积 < 27000（孔去掉一部分）',
     async () => {
       const code = [
-        'const b = cad.box(30, 30, 30, { centered: true })',
+        'const b = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })',
         'const d = cad.drill(b, { at: [0, 0], radius: 3 })',
       ].join('\n')
       for (const engine of ENGINES) {
@@ -177,7 +177,7 @@ describe('brepkit-batchC-fix（section/drill/pocket/boss/mirrorJoin 降级 + spl
     'mirrorJoin：所有引擎上成功，bbox≈[20,20,20]，volume≈8000',
     async () => {
       const code = [
-        'const b = cad.box(10, 20, 20, { align: "min" })',
+        'const b = cad.box(10, 20, 20, { pnt: [0, 0, 0] })',
         'const m = cad.mirrorJoin(b, { normal: [1, 0, 0] })',
       ].join('\n')
       for (const engine of ENGINES) {
@@ -200,7 +200,7 @@ describe('brepkit-batchC-fix（section/drill/pocket/boss/mirrorJoin 降级 + spl
     'pocket：所有引擎上成功，体积 < 原体积（凹槽切去一块）',
     async () => {
       const code = [
-        'const b = cad.box(20, 20, 10, { centered: true })',
+        'const b = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })',
         'const w = cad.wire([[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]], { closed: true })',
         'const p = cad.pocket(b, { profile: w, depth: 3 })',
       ].join('\n')
@@ -222,7 +222,7 @@ describe('brepkit-batchC-fix（section/drill/pocket/boss/mirrorJoin 降级 + spl
     'boss：所有引擎上成功，体积 > 原体积（凸台加一块）',
     async () => {
       const code = [
-        'const b = cad.box(20, 20, 10, { centered: true })',
+        'const b = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })',
         'const w = cad.wire([[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]], { closed: true })',
         'const bos = cad.boss(b, { profile: w, height: 3 })',
       ].join('\n')
@@ -244,8 +244,8 @@ describe('brepkit-batchC-fix（section/drill/pocket/boss/mirrorJoin 降级 + spl
     'split：brepkit 三版本上静态报 requires engine occt（不崩溃、不伪造）；occt 正常',
     async () => {
       const code = [
-        'const b = cad.box(20, 20, 20, { centered: true })',
-        'const t = cad.box(10, 10, 10, { centered: true })',
+        'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+        'const t = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
         'const s = cad.split(b, [t])',
       ].join('\n')
       for (const engine of ENGINES) {

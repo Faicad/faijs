@@ -30,7 +30,7 @@ import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { PrimitiveType } from './types'
 import { reconstructSolidFromMesh } from '../occt-kernel/meshReconstruct'
-import { ALIGN_BASE, ALIGN_CENTER_ALL, anchorShift, resolveAlign } from '../anchor'
+import { rejectAlignParams, resolvePnt } from '../anchor'
 import type {
   BoxParams,
   SphereParams,
@@ -66,39 +66,23 @@ function applyCenter(kernel: BrepEngineApi, solid: BrepHandle, center?: [number,
 }
 
 /**
- * 用 OCCT 直接构造一个长方体 Solid（原 brepjs `box(width, depth, height,
- * {at?, align?, centered?})` 契约，§4.1 A 决策；与 mesh 路径逐点对齐）。
+ * 用 OCCT 直接构造一个长方体 Solid（`box(width, depth, height, { pnt?, segments? })`）。
  *
- * 锚点（2026-11-03 起 `at` 与 `align` 正交，解析见 `src/anchor.ts`）：
- * - 默认（无 at、无 align、无 centered）：角点在原点，底面贴地（z∈[0,h]）；
- * - `at`：底面中心落在 at（BASE 语义，与 cylinder/cone 一致）；
- * - `align`：包围盒的哪一侧贴到 at（`min` 角点 / `center` 中心 / `max` 顶面，可逐轴）；
- * - `centered:true` ≡ `align:['center','center','center']`（与 `align` 同给报 `E_ANCHOR_CONFLICT`）。
- * 等价写法：`box(w, d, h)` ≡ `box(w, d, h, { at: [w/2, d/2, 0] })`。
+ * 落位（FreeCAD `Part.makeBox` 语义）：`pnt` 是**最小角点**，缺省 `[0,0,0]`，
+ * 即裸调包围盒为 `0..w / 0..d / 0..h`。几何按角点在原点构造，再整体平移到 `pnt`。
  */
 function cubeToCadSolid(kernel: BrepEngineApi, params: BoxParams): BrepHandle {
   const w = params.width
   const d = params.depth
   const h = params.height
-  // OCCT makeBoxFromCorners 原生角点在原点 ⇒ nativeMin = (0,0,0)，与 mesh 侧
-  // nativeMin = −size/2 代入同一条 shift 公式后包围盒逐点相同。
-  const align = resolveAlign({
-    op: 'box',
-    align: params.align,
-    centered: params.centered,
-    defaultAlign: ALIGN_BASE,
-  })
-  const [dx, dy, dz] = anchorShift({
-    size: [w, d, h],
-    nativeMin: [0, 0, 0],
-    align,
-    at: params.at,
-  })
-  // 角点实体 (0,0,0)-(w,d,h)，按解析出的锚点整体平移。
+  rejectAlignParams('box', params as unknown as Record<string, unknown>)
+  const pnt = resolvePnt({ op: 'box', pnt: params.pnt, legacy: params.at, legacyName: 'at' })
+  // 角点实体 (0,0,0)-(w,d,h)，按 pnt 整体平移（shift = pnt）。
   const solid = kernel.makeBoxFromCorners(
     { x: 0, y: 0, z: 0 },
     { x: w, y: d, z: h },
   )
+  const [dx, dy, dz] = pnt
   if (dx !== 0 || dy !== 0 || dz !== 0) {
     const translated = kernel.translate(solid, dx, dy, dz)
     kernel.release(solid)
@@ -110,24 +94,15 @@ function cubeToCadSolid(kernel: BrepEngineApi, params: BoxParams): BrepHandle {
 /**
  * 用 OCCT 直接构造一个球体 Solid。
  *
- * 接收完整 SphereParams：radius 是球体半径，segments 不影响 BREP（仅影响 mesh 离散化）。
- * 锚点：OCCT makeSphere 以原点为球心 ⇒ nativeMin = (−r,−r,−r)；`center`/`at` 是锚点落点，
- * `align` 可把包围盒某一侧贴到该点（球四面对称，故 `center` 与缺省等价）。
+ * 落位（FreeCAD `Part.makeSphere` 语义）：`pnt` 是**球心**，缺省 `[0,0,0]`，
+ * 即裸调包围盒为 `±r`。`segments` 不影响 BREP（仅影响 mesh 离散化）。
  */
 function sphereToCadSolid(kernel: BrepEngineApi, params: SphereParams): BrepHandle {
   const r = params.radius
-  const align = resolveAlign({
-    op: 'sphere',
-    align: params.align,
-    defaultAlign: ALIGN_CENTER_ALL,
-  })
-  const [dx, dy, dz] = anchorShift({
-    size: [2 * r, 2 * r, 2 * r],
-    nativeMin: [-r, -r, -r],
-    align,
-    at: params.center,
-  })
+  rejectAlignParams('sphere', params as unknown as Record<string, unknown>)
+  const pnt = resolvePnt({ op: 'sphere', pnt: params.pnt, legacy: params.center, legacyName: 'center' })
   const solid = kernel.makeSphere(r)
+  const [dx, dy, dz] = pnt
   if (dx !== 0 || dy !== 0 || dz !== 0) {
     const translated = kernel.translate(solid, dx, dy, dz)
     kernel.release(solid)
@@ -137,27 +112,16 @@ function sphereToCadSolid(kernel: BrepEngineApi, params: SphereParams): BrepHand
 }
 
 /**
- * 用 OCCT 直接构造一个圆柱体 Solid（原 brepjs `cylinder(radius, height, {
- * at, align, centered })` 契约，§4.3 A 决策；与 mesh 路径逐点对齐）。
+ * 用 OCCT 直接构造一个圆柱体 Solid（`cylinder(radius, height, { pnt?, segments? })`）。
  *
- * 锚点（2026-11-03 起 `at`/`align` 正交，解析见 `src/anchor.ts`）：OCCT makeCylinder
- * 原生从 z=0 沿 +Z 建高、XY 以原点为轴心 ⇒ nativeMin = (−r,−r,0)；
- * `at` 是锚点落点（默认锚点 = 底面轴心，即 BASE 语义）。
+ * 落位（FreeCAD `Part.makeCylinder` 语义）：`pnt` 是**底面圆心**，缺省 `[0,0,0]`，
+ * 即裸调包围盒为 `±r, ±r, 0..h`。OCCT makeCylinder 原生就从 z=0 沿 +Z 建高、XY 以原点为轴心。
  */
 function cylinderToCadSolid(kernel: BrepEngineApi, params: CylinderParams): BrepHandle {
   const solid = kernel.makeCylinder(params.radius, params.height)
-  const align = resolveAlign({
-    op: 'cylinder',
-    align: params.align,
-    centered: params.centered,
-    defaultAlign: ALIGN_BASE,
-  })
-  const [dx, dy, dz] = anchorShift({
-    size: [2 * params.radius, 2 * params.radius, params.height],
-    nativeMin: [-params.radius, -params.radius, 0],
-    align,
-    at: params.at,
-  })
+  rejectAlignParams('cylinder', params as unknown as Record<string, unknown>)
+  const pnt = resolvePnt({ op: 'cylinder', pnt: params.pnt, legacy: params.at, legacyName: 'at' })
+  const [dx, dy, dz] = pnt
   if (dx !== 0 || dy !== 0 || dz !== 0) {
     const translated = kernel.translate(solid, dx, dy, dz)
     kernel.release(solid)
@@ -167,27 +131,16 @@ function cylinderToCadSolid(kernel: BrepEngineApi, params: CylinderParams): Brep
 }
 
 /**
- * 用 OCCT 直接构造一个圆锥体 Solid（原 brepjs `cone(bottomRadius, topRadius,
- * height, { at, align, centered })` 契约，§4.1 P 决策；与 mesh 路径逐点对齐）。
+ * 用 OCCT 直接构造一个圆锥体 Solid（`cone(bottomRadius, topRadius, height, { pnt?, segments? })`）。
  *
- * 锚点：OCCT makeCone 原生从 z=0 沿 +Z 建高、XY 以原点为轴心 ⇒ nativeMin = (−r,−r,0)；
- * `at` 是锚点落点（默认锚点 = 底面轴心）。解析与 cylinder 同一套（`src/anchor.ts`）。
+ * 落位（FreeCAD `Part.makeCone` 语义）：`pnt` 是**底面圆心**，缺省 `[0,0,0]`，
+ * 即裸调包围盒为 `±rBottom, ±rBottom, 0..h`。OCCT makeCone 原生从 z=0 沿 +Z 建高、XY 以原点为轴心。
  */
 function coneToCadSolid(kernel: BrepEngineApi, params: ConeParams): BrepHandle {
   const solid = kernel.makeCone(params.radiusBottom, params.radiusTop, params.height)
-  const align = resolveAlign({
-    op: 'cone',
-    align: params.align,
-    centered: params.centered,
-    defaultAlign: ALIGN_BASE,
-  })
-  const r = Math.max(params.radiusBottom, params.radiusTop)
-  const [dx, dy, dz] = anchorShift({
-    size: [2 * r, 2 * r, params.height],
-    nativeMin: [-r, -r, 0],
-    align,
-    at: params.at,
-  })
+  rejectAlignParams('cone', params as unknown as Record<string, unknown>)
+  const pnt = resolvePnt({ op: 'cone', pnt: params.pnt, legacy: params.at, legacyName: 'at' })
+  const [dx, dy, dz] = pnt
   if (dx !== 0 || dy !== 0 || dz !== 0) {
     const translated = kernel.translate(solid, dx, dy, dz)
     kernel.release(solid)

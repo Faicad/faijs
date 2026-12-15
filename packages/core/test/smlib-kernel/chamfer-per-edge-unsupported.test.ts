@@ -42,7 +42,7 @@ async function runOn(engineId: 'occt' | 'smlib', script: string) {
 }
 
 const LOCAL_EDGES = [
-  'let base = cad.box(20, 20, 20, { align: "min" })',
+  'let base = cad.box(20, 20, 20, { pnt: [0, 0, 0] })',
   "let part = cad.chamfer(base, { edges: '|Z', type: 'equal', width: 1 })",
 ].join('\n')
 
@@ -60,7 +60,7 @@ describe('smlib chamfer 不逐边 → 明确报错', () => {
 
   it('B smlib 请求全部边：放行（全边语义一致），18 面', async () => {
     const script = [
-      'let base = cad.box(20, 20, 20, { align: "min" })',
+      'let base = cad.box(20, 20, 20, { pnt: [0, 0, 0] })',
       "let part = cad.chamfer(base, { edges: '%LINE', type: 'equal', width: 1 })",
     ].join('\n')
     const out = await runOn('smlib', script)

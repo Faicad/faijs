@@ -76,13 +76,13 @@ describe('constraint 5: one statement per line (no silent drop)', () => {
 
   it('op call + plain JS on one line → ParseError', async () => {
     const ex = makeExecutor()
-    await expect(ex.execute('let a = cad.box(1, 1, 1, { align: "min" }); let n = 42')).rejects.toBeInstanceOf(ParseError)
+    await expect(ex.execute('let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] }); let n = 42')).rejects.toBeInstanceOf(ParseError)
   })
 
   it('two op calls on one line → ParseError', async () => {
     const ex = makeExecutor()
     await expect(
-      ex.execute('let a = cad.box(1, 1, 1, { align: "min" }); let b = cad.sphere({ radius: 2 })'),
+      ex.execute('let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] }); let b = cad.sphere({ radius: 2 })'),
     ).rejects.toBeInstanceOf(ParseError)
   })
 

@@ -58,8 +58,8 @@ describe('P4· 宿主链路 end-to-end（.fai.js → execute → terminals → E
   it('box + cylinder + union 执行成功：terminals/naming/brepSolids/topology 齐全', async () => {
     const rt = createEditorRuntime(createNodePorts(), 'brep')
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
-      'let part1 = cad.cylinder(6, 30, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'let part1 = cad.cylinder(6, 30, { pnt: [0, 0, -15] })',
       'let part2 = cad.union(part0, part1)',
       // 布尔消费输入（2026-10-22）：本用例刻意用独立 keepHidden 声明把两个输入
       // 保留为 hidden 终端，从而继续覆盖"多终端 + hidden"的宿主编排链路。
@@ -124,7 +124,7 @@ describe('C5 默认消费（无 keep、无声明）', () => {
     // 2026-10-13 装配单点化后 `cad` 是唯一保留绑定名，宿主不得注册或覆盖；
     // 自定义库须用非保留名（此处 `demo`）。脚本内以 `demo.box` / `demo.absorb` 引用。
     const rt = coreCreateRuntime(createNodePorts(), 'auto', { demo: lib({ box, absorb }) })
-    const result: ExecutionResult = await rt.execute('let part0 = demo.box(20, 20, 20, { centered: true })\nlet part1 = demo.absorb(part0)')
+    const result: ExecutionResult = await rt.execute('let part0 = demo.box(20, 20, 20, { pnt: [-10, -10, -10] })\nlet part1 = demo.absorb(part0)')
     try {
       const terms = result.terminals.map((t) => String(t.id))
       expect(terms).toEqual(['part1'])
@@ -142,16 +142,13 @@ describe('P4·D2 元数据装配（codegen / UI 面板取用面）', () => {
       return meta!
     }
     const boxMeta = metaOf(apiBox)
-    // §4.1 新契约：box(width, depth, height, { at?, centered?, segments?, align? })
-    // align 由 a2c21f4 引入（build123d 蓝本锚点参数）
+    // FreeCAD Part 口径：落位只有 pnt（box 为最小角点），三角化只认 segments
     expect(boxMeta.schema).toEqual({
       width: 'number',
       depth: 'number',
       height: 'number',
-      at: 'vec3?',
-      centered: 'boolean?',
+      pnt: 'vec3?',
       segments: 'number?',
-      align: 'string|string[]?',
     })
 
     const cylMeta = metaOf(apiCylinder)

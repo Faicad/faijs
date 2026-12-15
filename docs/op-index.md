@@ -121,6 +121,7 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 | Scale | `cad.scale(p, 2)` · `cad.scale3d(p, ...)` |
 | Mirror | `cad.mirror(p, { normal: [1, 0, 0], at: [0, 0, 0] })` (`at` is a point on the mirror plane, origin by default) |
 | Mirror into one body | `cad.mirrorJoin(p, { normal: [1, 0, 0] })` |
+| Sit on a table / centre it | `cad.alignTo(p, { x: ['center', 0], y: ['center', 0], z: ['min', 0] })` (anchor `min`/`center`/`max` plus a target coordinate; omitted axes stay put, all axes in one pass) |
 
 Circular patterns and `rotate` pivot about an axis through the **origin** by default, not the part centre. To spin a part about itself, pass `center` / `at` / `pivot`, or move the part near the origin first.
 
@@ -153,15 +154,17 @@ Measuring a shape into a variable does not create a part, and measuring does not
 
 ## 9 Primitives (last resort)
 
-`at` is the **placement point**, not a kind of anchor: it only says where this part's alignment frame lands, and no other parameter redefines it. The default alignment is one fixed value per primitive and does not depend on whether `at` is written — `box` / `cylinder` / `cone` are BASE (centred in X/Y, Z at the base), `sphere` / `ellipsoid` are centred on all three axes; so `cad.box(w, d, h)` and `cad.box(w, d, h, { at: [0, 0, 0] })` are the same part, and `at` degenerates into a plain translation.
+**A primitive's position parameter is `pnt`, its construction origin**: `box` / `wedge` means the minimum corner, `cylinder` / `cone` the centre of the base circle, `sphere` the centre. This is exactly FreeCAD's `Part.makeBox/makeCylinder/makeSphere` `pnt` — there is no second alignment rule and no default-alignment table.
 
-To change the alignment, say so: `align: 'min'` (take the minimum on all three axes — for `box` that puts the corner on `at`) · `align: 'center'` · `align: 'max'`, or a per-axis triple like `['center', 'center', 'min']`; `centered: true` is only sugar for `align: 'center'`, and giving it together with an explicit `align` raises `E_ANCHOR_CONFLICT`. The same part is easier to write and align as a sketch extrusion:
+To centre a part or put it on a face, use `alignTo` instead of hand-computing a `pnt` offset:
 
 ```js
-cad.beginSketch('XY').rect(40, 30).extrude(20)   // 40×30×20, centred in the plane, base at z=0
-cad.box(40, 30, 20)                              // same size, likewise centred in X/Y, base at z=0
-cad.box(40, 30, 20, { align: 'min' })            // corner on the origin: 0..40 / 0..30 / 0..20
+let b = cad.box(40, 30, 20)                     // corner at the origin: 0..40 / 0..30 / 0..20
+let onTable = cad.alignTo(b, { x: ['center', 0], y: ['center', 0], z: ['min', 0] })  // centred in XY, base on z=0
+let c = cad.cylinder(5, 20)                     // base centre at the origin: x/y in -5..5, z in 0..20
 ```
+
+For "centred on the origin" you may also pass `pnt` directly: `cad.box(40, 30, 20, { pnt: [-20, -15, -10] })`. A sketch extrusion of the same part is easier to align:
 
 When a primitive really is what you want:
 

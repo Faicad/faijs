@@ -39,7 +39,7 @@ async function runOn(engine: 'occt' | 'smlib', script: string): Promise<Executio
 }
 
 const CHAMFER_20 = [
-  'let b = cad.box({ align: "min", width: 20, depth: 20, height: 20 })',
+  'let b = cad.box({ width: 20, depth: 20, height: 20, pnt: [0, 0, 0] })',
   "let p = cad.chamfer(b, { edges: '>Z', type: 'equal', width: 2 })",
   'p.keep()',
 ].join('\n')
@@ -64,7 +64,7 @@ describe('P4 倒角/圆角生效量（occt）', () => {
 
   it('P4-3 fillet 20³ r=2：4 条边、体积 −65.6047 mm³、面 +4', async () => {
     const script = [
-      'let b = cad.box({ align: "min", width: 20, depth: 20, height: 20 })',
+      'let b = cad.box({ width: 20, depth: 20, height: 20, pnt: [0, 0, 0] })',
       "let p = cad.fillet(b, { edges: '>Z', type: 'equal', radius: 2 })",
       'p.keep()',
     ].join('\n')
@@ -82,7 +82,7 @@ describe('P4 倒角/圆角生效量（occt）', () => {
     // 第一次倒角后 `'>Z'` 的选择集变了（新倒角面与顶面之间的边），第二次仍改变几何。
     // 本用例把这一点钉住——「零效果」判据不能靠这个场景验证（见下方 isNoEffect 单测）。
     const script = [
-      'let b = cad.box({ align: "min", width: 20, depth: 20, height: 20 })',
+      'let b = cad.box({ width: 20, depth: 20, height: 20, pnt: [0, 0, 0] })',
       "let p = cad.chamfer(b, { edges: '>Z', type: 'equal', width: 2 })",
       "let q = cad.chamfer(p, { edges: '>Z', type: 'equal', width: 2 })",
       'q.keep()',

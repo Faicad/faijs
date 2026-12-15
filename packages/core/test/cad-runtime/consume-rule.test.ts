@@ -133,7 +133,7 @@ describe('ConsumeTracker 世代语义', () => {
 
 describe('DirectExecutor + consumeRule', () => {
   const consumedLater = [
-    'let a = cad.box(10, 10, 10, { align: "min" })',
+    'let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
     'let b = cad.sphere({ radius: 3 })',
     'let c = cad.subtract(a, b)',
     'let d = cad.union(a)',
@@ -161,7 +161,7 @@ describe('DirectExecutor + consumeRule', () => {
 
   it('keep 豁免：keep 的件被布尔消费后再引用不报错', async () => {
     const code = [
-      'let a = cad.box(10, 10, 10, { align: "min" })',
+      'let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
       'let b = cad.sphere({ radius: 3 })',
       'a.keep()',
       'let c = cad.subtract(a, b)',
@@ -174,7 +174,7 @@ describe('DirectExecutor + consumeRule', () => {
 
   it('自赋值 a = a.subtract(b)：a 可继续用，b 被消费后再用报错', async () => {
     const okCode = [
-      'let a = cad.box(10, 10, 10, { align: "min" })',
+      'let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
       'let b = cad.sphere({ radius: 3 })',
       'a = cad.subtract(a, b)',
       'let d = cad.union(a)',
@@ -190,7 +190,7 @@ describe('DirectExecutor + consumeRule', () => {
 
   it('R3：纯测量语句不消费输入（volume 之后 a 仍可用）', async () => {
     const code = [
-      'let a = cad.box(10, 10, 10, { align: "min" })',
+      'let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
       'let v = cad.volume(a)',
       'let d = cad.union(a)',
     ].join('\n')
@@ -200,7 +200,7 @@ describe('DirectExecutor + consumeRule', () => {
 
   it('R-C 释放：error 档下被消费的变量当场从 ctx 消失', async () => {
     const code = [
-      'let a = cad.box(10, 10, 10, { align: "min" })',
+      'let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
       'let b = cad.sphere({ radius: 3 })',
       'let c = cad.subtract(a, b)',
     ].join('\n')
@@ -212,7 +212,7 @@ describe('DirectExecutor + consumeRule', () => {
 
   it('R-C 释放：keep 过的件不进释放回调、ctx 里保留', async () => {
     const code = [
-      'let a = cad.box(10, 10, 10, { align: "min" })',
+      'let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
       'let b = cad.sphere({ radius: 3 })',
       'a.keep()',
       'let c = cad.subtract(a, b)',
@@ -224,7 +224,7 @@ describe('DirectExecutor + consumeRule', () => {
 
   it('R-C 释放：off / warn 档不释放（warn 只报不破坏），error 档才释放', async () => {
     const code = [
-      'let a = cad.box(10, 10, 10, { align: "min" })',
+      'let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
       'let b = cad.sphere({ radius: 3 })',
       'let c = cad.subtract(a, b)',
     ].join('\n')
@@ -241,7 +241,7 @@ describe('DirectExecutor + consumeRule', () => {
 
   it('装配成员不算消费：R3（输出非几何）——不是白名单，是既有判定', async () => {
     const code = [
-      'let a = cad.box(10, 10, 10, { align: "min" })',
+      'let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
       'let b = cad.sphere({ radius: 3 })',
       'let asm = cad.assembly({ members: [a, b] })',
       'let d = cad.union(a)',
@@ -253,7 +253,7 @@ describe('DirectExecutor + consumeRule', () => {
 
   it('派生型但产出几何的 op 照样消费（drill：输出是 shape → R5 命中）', async () => {
     const code = [
-      'let a = cad.box(10, 10, 10, { align: "min" })',
+      'let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
       'let d0 = cad.drill(a)',
       'let d = cad.union(a)',
     ].join('\n')
@@ -264,7 +264,7 @@ describe('DirectExecutor + consumeRule', () => {
 
   it('R2：无赋值裸调用不消费（保留 = 已有语义）', async () => {
     const code = [
-      'let a = cad.box(10, 10, 10, { align: "min" })',
+      'let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
       'cad.union(a)',
       'let d = cad.union(a)',
     ].join('\n')

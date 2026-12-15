@@ -105,12 +105,12 @@ async function runScriptAll(code: string): Promise<Record<string, M>> {
   return out
 }
 
-const SHELL_FULL = 'let p = cad.box(20*MM, 20*MM, 20*MM, { centered: true })\nlet s = cad.shell(p, { openFaces: [], thickness: 2 })'
-const SHELL_TOP = 'let p = cad.box(20*MM, 20*MM, 20*MM, { centered: true })\nlet s = cad.shell(p, { openFaces: ">Z", thickness: 2 })'
-const SHELL_THIN = 'let p = cad.box(30*MM, 20*MM, 10*MM, { centered: true })\nlet s = cad.shell(p, { openFaces: ">Z", thickness: 1 })'
-const SHELL_TWO = 'let p = cad.box(20*MM, 20*MM, 20*MM, { centered: true })\nlet s = cad.shell(p, { openFaces: "|Z", thickness: 2 })'
-const SPLIT = 'let p = cad.box(20*MM, 20*MM, 20*MM, { centered: true })\nlet { positive, negative } = cad.splitByPlane(p, { point: [0, 0, 5], normal: [0, 0, 1] })'
-const SPLIT_SKEW = 'let p = cad.box(20*MM, 20*MM, 20*MM, { centered: true })\nlet { positive, negative } = cad.splitByPlane(p, { point: [2, 3, 4], normal: [1, 1, 0] })'
+const SHELL_FULL = 'let p = cad.box(20*MM, 20*MM, 20*MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })\nlet s = cad.shell(p, { openFaces: [], thickness: 2 })'
+const SHELL_TOP = 'let p = cad.box(20*MM, 20*MM, 20*MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })\nlet s = cad.shell(p, { openFaces: ">Z", thickness: 2 })'
+const SHELL_THIN = 'let p = cad.box(30*MM, 20*MM, 10*MM, { pnt: [-15 * MM, -10 * MM, -5 * MM] })\nlet s = cad.shell(p, { openFaces: ">Z", thickness: 1 })'
+const SHELL_TWO = 'let p = cad.box(20*MM, 20*MM, 20*MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })\nlet s = cad.shell(p, { openFaces: "|Z", thickness: 2 })'
+const SPLIT = 'let p = cad.box(20*MM, 20*MM, 20*MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })\nlet { positive, negative } = cad.splitByPlane(p, { point: [0, 0, 5], normal: [0, 0, 1] })'
+const SPLIT_SKEW = 'let p = cad.box(20*MM, 20*MM, 20*MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })\nlet { positive, negative } = cad.splitByPlane(p, { point: [2, 3, 4], normal: [1, 1, 0] })'
 
 describe('smlib shell/split 缺陷探针（观测）', () => {
   beforeAll(async () => {
@@ -187,9 +187,9 @@ describe('smlib shell/split 缺陷探针（观测）', () => {
     __resetEngineRegistriesForTests()
     await registerSmlibBrepEngine()
     const s =
-      'let p = cad.box(20*MM, 20*MM, 20*MM, { centered: true })\n' +
-      'let pos = cad.intersect(p, cad.box(20*MM, 20*MM, 5*MM, { align: "min", point: [0, 0, 7.5] }))\n' +
-      'let neg = cad.intersect(p, cad.box(20*MM, 20*MM, 15*MM, { align: "min", point: [0, 0, -2.5] }))'
+      'let p = cad.box(20*MM, 20*MM, 20*MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })\n' +
+      'let pos = cad.intersect(p, cad.box(20*MM, 20*MM, 5*MM, { point: [0, 0, 7.5], pnt: [0, 0, 0] }))\n' +
+      'let neg = cad.intersect(p, cad.box(20*MM, 20*MM, 15*MM, { point: [0, 0, -2.5], pnt: [0, 0, 0] }))'
     const b = await runScriptAll(s)
     console.log(`[split-bool] smlib pos=${JSON.stringify(b['pos'])} neg=${JSON.stringify(b['neg'])}`)
     console.log(`  预期：pos(高5半)=2000, neg(高15半)=6000`)

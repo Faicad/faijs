@@ -121,6 +121,7 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 | 缩放 | `cad.scale(p, 2)` · `cad.scale3d(p, ...)` |
 | 镜像 | `cad.mirror(p, { normal: [1, 0, 0], at: [0, 0, 0] })`（`at` 是镜像面上一点，缺省过原点） |
 | 镜像并成一体 | `cad.mirrorJoin(p, { normal: [1, 0, 0] })` |
+| 摆在台面上 / 居中对齐 | `cad.alignTo(p, { x: ['center', 0], y: ['center', 0], z: ['min', 0] })`（锚点 `min`/`center`/`max` + 目标坐标；未写的轴不动，多轴一次算） |
 
 环形阵列与 `rotate` 缺省的轴都过**原点**，不是件中心。要绕件自己转，显式给 `center` / `at` / `pivot`，或先把件摆到原点附近。
 
@@ -153,15 +154,17 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 
 ## 9 造基元（能不用就不用）
 
-`at` 是**放置点**，不是「锚点种类」：它只说这个件的对齐框落到哪个坐标，含义不被任何其它参数改写。默认对齐每个图元固定一个值、与是否写 `at` 无关——`box` / `cylinder` / `cone` 是 BASE（X/Y 居中、Z 底面），`sphere` / `ellipsoid` 是三轴居中；所以 `cad.box(w, d, h)` 与 `cad.box(w, d, h, { at: [0, 0, 0] })` 是同一个件，`at` 退化成纯平移。
+**基元的位置参数是 `pnt`，指该图元的构造原点**：`box` / `wedge` 是最小角点，`cylinder` / `cone` 是底面圆心，`sphere` 是球心。这与 FreeCAD `Part.makeBox/makeCylinder/makeSphere` 的 `pnt` 同一个意思——没有第二种对齐规则，也没有默认对齐表。
 
-要换对齐就显式写：`align: 'min'`（三轴都取最小，box 就是角点贴 `at`）· `align: 'center'` · `align: 'max'`，或逐轴三元组 `['center', 'center', 'min']`；`centered: true` 只是 `align: 'center'` 的语法糖，与显式 `align` 同给会报 `E_ANCHOR_CONFLICT`。同一个件用草图拉伸更好写、更好对齐：
+要居中或对齐到某个坐标，用 `alignTo`，不要手算 `pnt` 的偏移：
 
 ```js
-cad.beginSketch('XY').rect(40, 30).extrude(20)   // 40×30×20, centred in the plane, base at z=0
-cad.box(40, 30, 20)                              // same size, likewise centred in X/Y, base at z=0
-cad.box(40, 30, 20, { align: 'min' })            // corner on the origin: 0..40 / 0..30 / 0..20
+let b = cad.box(40, 30, 20)                     // corner at the origin: 0..40 / 0..30 / 0..20
+let onTable = cad.alignTo(b, { x: ['center', 0], y: ['center', 0], z: ['min', 0] })  // centred in XY, base on z=0
+let c = cad.cylinder(5, 20)                     // base centre at the origin: x/y in -5..5, z in 0..20
 ```
+
+想「居中原点」也可以直接给 `pnt`：`cad.box(40, 30, 20, { pnt: [-20, -15, -10] })`。同一个件用草图拉伸更好对齐：
 
 确实需要基元时：
 

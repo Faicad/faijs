@@ -62,7 +62,7 @@ describe('inspectMassProps（§5.5 第 2 条自有化：core 直连，中立 L1 
     await useOcct()
     const vol = await execViaNs<{ volume: number; area: number; centerOfMass: { x: number; y: number; z: number } }>(
       async (cad) => {
-        const p0 = await cad.box(10, 10, 10, { align: 'min' })
+        const p0 = await cad.box(10, 10, 10, { pnt: [0, 0, 0] })
         return cad.inspectMassProps(p0) as { volume: number; area: number; centerOfMass: { x: number; y: number; z: number } }
       },
     )
@@ -80,7 +80,7 @@ describe('inspectMassProps（§5.5 第 2 条自有化：core 直连，中立 L1 
     await useBrepMock()
     const result = await exec(
       'brep',
-      `const p0 = cad.box(10,10,10, { align: 'min' })\nconst m = cad.inspectMassProps(p0)\nconst part1 = cad.box(1,1,1, { align: 'min' })\n`,
+      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\nconst m = cad.inspectMassProps(p0)\nconst part1 = cad.box(1,1,1, { pnt: [0, 0, 0] })\n`,
     )
     if (result.failedAt) {
       expect(result.failedAt.message).not.toMatch(/E_ENGINE|not registered/i)

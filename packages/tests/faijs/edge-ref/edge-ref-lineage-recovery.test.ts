@@ -53,7 +53,7 @@ describe('edgeRef recovers an unnamed adjacent face via lineage walk', () => {
   it('edgeRef resolves an edge whose adjacent face lost its role entry (drift), via lineage recovery', async () => {
     const result = await runtime.execute(
       `
-      const base = cad.box(20, 20, 20, { centered: true })
+      const base = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
       const placed = cad.place(base, { position: [0, 0, 5] })
     `,
       { topology: 'auto' },
@@ -141,7 +141,7 @@ describe('edgeRef recovers an unnamed adjacent face via lineage walk', () => {
     // 但 lineage 根表同样删掉该面 —— 此时血缘回走找不到任何候选，必须保持原报错。
     const result = await runtime.execute(
       `
-      const base = cad.box(20, 20, 20, { centered: true })
+      const base = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
     `,
       { topology: 'auto' },
     )

@@ -18,10 +18,11 @@ import { createRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports'
 import { registerOcctBrepEngine } from '@faicad/faijs/brep/engine/adapters/occt'
 import { asPartName } from '@faicad/faijs/identity'
-import { isMeshShape, type MeshShape } from '@faicad/faijs/shape/mesh-shape'
+import { isMeshShape, toMeshShape, type MeshShape } from '@faicad/faijs/shape/mesh-shape'
 import { hasBrep } from '@faicad/faijs/shape'
 import type { Shape } from '@faicad/faijs/shape/types'
 import { createMeshNamespace, MESH_OP_NAMES } from '@faicad/faijs-mesh/mesh-ns'
+import { box } from '@faicad/faijs-mesh/mesh/primitives'
 import { weldIndexedMesh } from '@faicad/faijs/shape/weld-indexed'
 
 const STL_KEY = 'cube-10x5x5.stl'
@@ -55,10 +56,11 @@ beforeAll(async () => {
 }, 120000)
 
 describe('cad_mesh: 命名空间形态', () => {
-  it('18 个 op 名字齐全（方案 §6.8 的完整面）', () => {
+  it('19 个 op 名字齐全（方案 §6.8 的完整面 + alignTo）', () => {
     const ns = createMeshNamespace() as unknown as Record<string, unknown>
     for (const name of MESH_OP_NAMES) expect(typeof ns[name], `missing op: ${name}`).toBe('function')
-    expect(MESH_OP_NAMES.length).toBe(18)
+    expect(MESH_OP_NAMES.length).toBe(19)
+    expect(MESH_OP_NAMES).toContain('alignTo')
   })
 
   it('cad_mesh 是保留绑定：宿主注册同名绑定抛 E_CAD_RESERVED', () => {
@@ -110,6 +112,23 @@ describe('cad_mesh: 纯三角 op', () => {
     expect(ns.area(m)).toBeGreaterThan(0)
     expect(ns.isWatertight(m)).toBe(true)
     expect(Array.from(m.positions)).toEqual(Array.from(before))
+  })
+
+  it('alignTo：包围盒锚点落到目标，多轴一次算（与 cad.alignTo 同一份实现）', async () => {
+    const ns = createMeshNamespace()
+    const m = toMeshShape(box({ width: 10, depth: 10, height: 10 }), 'mm') as MeshShape
+    const out = (await ns.alignTo(m, {
+      x: ['center', 0],
+      y: ['center', 50],
+      z: ['min', 0],
+    })) as MeshShape
+    const b = ns.bbox(out)
+    expect(b.min.map((v) => Math.round(v))).toEqual([-5, 45, 0])
+    expect(b.max.map((v) => Math.round(v))).toEqual([5, 55, 10])
+    // 纯平移：顶点数、unit 都不变，输入不被改写
+    expect(out.positions.length).toBe(m.positions.length)
+    expect(out.unit).toBe('mm')
+    expect(ns.bbox(m).min.map((v) => Math.round(v))).toEqual([0, 0, 0])
   })
 
   it('weld 幂等：已焊接网格再焊一次顶点数不变', async () => {

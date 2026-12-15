@@ -118,7 +118,7 @@ describe('收益 2 — 带错量纲的值经变量进入槽位', () => {
   })
 
   it('角度值经变量进入长度槽 → E_DIM_MISMATCH（反方向同样拦）', () => {
-    const r = check('const t = 30 * DEGREE\nlet b = cad.box(t, 20 * MM, 20 * MM, { align: "min" })', opDims)
+    const r = check('const t = 30 * DEGREE\nlet b = cad.box(t, 20 * MM, 20 * MM)', opDims)
     expect(r.ok).toBe(false)
     expect(r.code).toBe('E_DIM_MISMATCH')
   })
@@ -160,19 +160,19 @@ describe('收益 3 — 比较运算的量纲是 bare', () => {
 
 describe('不误伤 — 合法的变量中转继续通过', () => {
   it('const a = 10 * MM 用在 length 槽 → ok', () => {
-    expect(check('const a = 10 * MM\nlet b = cad.box(a, 20 * MM, 20 * MM, { align: "min" })', opDims).ok).toBe(true)
+    expect(check('const a = 10 * MM\nlet b = cad.box(a, 20 * MM, 20 * MM)', opDims).ok).toBe(true)
   })
 
   it('const w = 10（裸数字）用在 length 槽 → ok（裸数字 = mm）', () => {
-    expect(check('const w = 10\nlet b = cad.box(w, 20, 20, { align: "min" })', opDims).ok).toBe(true)
+    expect(check('const w = 10\nlet b = cad.box(w, 20, 20)', opDims).ok).toBe(true)
   })
 
   it('const a = 10 * MM；const c = a * 2（长度×纯数 = 长度）→ length 槽 ok', () => {
-    expect(check('const a = 10 * MM\nconst c = a * 2\nlet b = cad.box(c, 20, 20, { align: "min" })', opDims).ok).toBe(true)
+    expect(check('const a = 10 * MM\nconst c = a * 2\nlet b = cad.box(c, 20, 20)', opDims).ok).toBe(true)
   })
 
   it('const a = 10 * MM；const half = a / 2 → length 槽 ok', () => {
-    expect(check('const a = 10 * MM\nconst half = a / 2\nlet b = cad.box(half, 20, 20, { align: "min" })', opDims).ok).toBe(true)
+    expect(check('const a = 10 * MM\nconst half = a / 2\nlet b = cad.box(half, 20, 20)', opDims).ok).toBe(true)
   })
 
   it('const t = 30 * DEGREE → angle 槽 ok', () => {
@@ -182,7 +182,7 @@ describe('不误伤 — 合法的变量中转继续通过', () => {
   it('变量存在但量纲不可知（op 输出）仍是 R5 放行', () => {
     // 未声明标识符会被 SEC_FREE_IDENT 先拦，测不到 R5；op 输出的量纲要靠 retDim
     // （阶段 4，全仓 0 处声明），今天属于"知不道"，必须放行而不是猜一个。
-    expect(check('const b = cad.box(10, 10, 10, { align: "min" })\nconst p0 = 0\nlet q = cad.rot(p0, { angle: b })').ok).toBe(true)
+    expect(check('const b = cad.box(10, 10, 10)\nconst p0 = 0\nlet q = cad.rot(p0, { angle: b })').ok).toBe(true)
   })
 
   it('0 例外优先：const ZERO = 0 → angle: ZERO → ok', () => {
@@ -199,7 +199,7 @@ describe('两条路径一致（execute 也传 opDims）', () => {
   // opDims 接到 execute/append/update 三处后，两条路径给出同一个错误码。
   it('const a = 10 * MM → 角度槽：check 与 execute 都报 E_DIM_MISMATCH', async () => {
     const r = await bothPaths(
-      'const p0 = cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" })\nconst a = 10 * MM\nconst q = cad.rotate_euler(p0, { angles: [a, a, a] })',
+      'const p0 = cad.box(20 * MM, 20 * MM, 20 * MM)\nconst a = 10 * MM\nconst q = cad.rotate_euler(p0, { angles: [a, a, a] })',
     )
     expect(r.check).toBe('E_DIM_MISMATCH')
     expect(r.execute).toBe('E_DIM_MISMATCH')
@@ -209,7 +209,7 @@ describe('两条路径一致（execute 也传 opDims）', () => {
     // 2026-12-04 起：缺单位不阻断，两路径都不报错；警告由 check().warnings 与
     // execute 结果的 infos 承载（见 execute-op-dims.test.ts）。
     const r = await bothPaths(
-      'const p0 = cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" })\nconst tilt = 45\nconst q = cad.rotate_euler(p0, { angles: [tilt, 0, 0] })',
+      'const p0 = cad.box(20 * MM, 20 * MM, 20 * MM)\nconst tilt = 45\nconst q = cad.rotate_euler(p0, { angles: [tilt, 0, 0] })',
     )
     expect(r.check).toBe('OK')
     expect(r.execute).toBe('OK')

@@ -95,8 +95,8 @@ describe('diffStepSections: L2 截面线框 diff', () => {
     const a = { data: await stepBytes(
       [
         "import * as cad from '@faicad/faijs'",
-        'let base = cad.box(20, 10, 5, { align: "min" })',
-        'let lug = cad.translate(cad.box(5, 5, 5, { align: "min" }), 12.5, 0, 0)',
+        'let base = cad.box(20, 10, 5, { pnt: [0, 0, 0] })',
+        'let lug = cad.translate(cad.box(5, 5, 5, { pnt: [0, 0, 0] }), 12.5, 0, 0)',
         'let part0 = cad.union(base, lug)',
       ].join('\n'),
       'part0',
@@ -104,9 +104,9 @@ describe('diffStepSections: L2 截面线框 diff', () => {
     const b = { data: await stepBytes(
       [
         "import * as cad from '@faicad/faijs'",
-        'let base = cad.box(20, 10, 5, { align: "min" })',
-        'let lug = cad.translate(cad.box(5, 5, 5, { align: "min" }), 12.5, 0, 0)',
-        'let scrap = cad.translate(cad.box(5, 5, 5, { align: "min" }), -12.5, 0, 0)',
+        'let base = cad.box(20, 10, 5, { pnt: [0, 0, 0] })',
+        'let lug = cad.translate(cad.box(5, 5, 5, { pnt: [0, 0, 0] }), 12.5, 0, 0)',
+        'let scrap = cad.translate(cad.box(5, 5, 5, { pnt: [0, 0, 0] }), -12.5, 0, 0)',
         'let part0 = cad.union(cad.union(base, lug), scrap)',
       ].join('\n'),
       'part0',

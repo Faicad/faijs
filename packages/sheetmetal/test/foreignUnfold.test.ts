@@ -29,7 +29,7 @@ function cylindricalFace(solid: Solid): Face | undefined {
 
 describe('fitCylinder — accuracy vs a known primitive', () => {
   it('recovers radius and axis of an axis-aligned cylinder to high precision', async () => {
-    const cyl = await cylinder(5, 20, { at: [1, 2, 3], axis: [0, 0, 1] });
+    const cyl = await cylinder(5, 20, { axis: [0, 0, 1], pnt: [1, 2, 3] });
     const face = cylindricalFace(cyl as Solid);
     expect(face).toBeDefined();
     if (face === undefined) return;
@@ -47,7 +47,7 @@ describe('fitCylinder — accuracy vs a known primitive', () => {
 
   it('recovers a tilted cylinder axis direction', async () => {
     const axis: [number, number, number] = [1, 1, 1];
-    const cyl = await cylinder(3, 15, { at: [0, 0, 0], axis });
+    const cyl = await cylinder(3, 15, { axis, pnt: [0, 0, 0] });
     const face = cylindricalFace(cyl as Solid);
     expect(face).toBeDefined();
     if (face === undefined) return;
@@ -64,7 +64,7 @@ describe('fitCylinder — accuracy vs a known primitive', () => {
   });
 
   it('returns null for a non-cylindrical (spherical) face', async () => {
-    const sph = await sphere({ radius: 4, at: [0, 0, 0] });
+    const sph = await sphere({ radius: 4, pnt: [0, 0, 0] });
     for (const f of getFaces(sph)) {
       expect(fitCylinder(f)).toBeNull();
     }
@@ -213,7 +213,7 @@ describe('unfoldForeignSolid — honest scope (no silently-wrong answer)', async
   });
 
   it('errors clearly on a bare sphere (no planar panels)', async () => {
-    const sph = await sphere({ radius: 5, at: [0, 0, 0] });
+    const sph = await sphere({ radius: 5, pnt: [0, 0, 0] });
     const result = await unfoldForeignSolid(sph as Solid, { kFactor: 0.5 });
     // A sphere has no planar panels: the unfold fails clearly rather than inventing
     // a flat pattern.
@@ -231,7 +231,7 @@ describe('unfoldForeignSolid — honest scope (no silently-wrong answer)', async
     });
     expect(part.ok).toBe(true);
     if (!part.ok) return;
-    const dome = await translate(await sphere({ radius: 3, at: [0, 0, 0] }), [20, 10, 0.5]);
+    const dome = await translate(await sphere({ radius: 3, pnt: [0, 0, 0] }), [20, 10, 0.5]);
     const fused = await fuse(part.value.solid as Solid, dome);
 
     const result = await unfoldForeignSolid(fused as Solid, { kFactor: 0.5 });

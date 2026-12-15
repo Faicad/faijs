@@ -28,8 +28,8 @@ const SELECTOR = {
 }
 
 const EXAMPLE_SNIPPETS: Record<string, string> = {
-  'box-boolean': 'cad.box(20 * MM, 20 * MM, 20 * MM, { centered: true })',
-  'drill-test': 'cad.cylinder(5 * MM, 20 * MM, { centered: true',
+  'box-boolean': 'cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })',
+  'drill-test': 'cad.cylinder(5 * MM, 20 * MM, { pnt: [0, 0, -10 * MM]',
   'text-engrave': "cad.text(part0, { text: 'HELLO'",
   'transform-chain': 'cad.rotate_euler(part0, { angles: [0 * DEGREE, 0 * DEGREE, 30 * DEGREE] }',
   'gear-demo': "gears.spurGear({ module: 2, teeth_number: 24",
@@ -194,7 +194,7 @@ test.describe('faijs demo', () => {
     await waitForStatusOk(page)
 
     await page.locator(SELECTOR.editor).fill(
-      `import * as none from '@faicad/no-such-lib-demo'\nlet part0 = cad.box(10 * MM, 10 * MM, 10 * MM, { centered: true })`,
+      `import * as none from '@faicad/no-such-lib-demo'\nlet part0 = cad.box(10 * MM, 10 * MM, 10 * MM, { pnt: [-5 * MM, -5 * MM, -5 * MM] })`,
     )
     await page.locator(SELECTOR.runBtn).click()
     // 装载是异步的：点 Run 后状态栏先是 "Executing…"，必须等最终态再断言。
@@ -233,7 +233,7 @@ test.describe('faijs demo', () => {
     await page.goto('/')
     await waitForStatusOk(page)
 
-    const snippet = `let part0 = cad.box(7 * MM, 7 * MM, 7 * MM, { centered: true })\nlet part1 = cad.cylinder(2 * MM, 12 * MM, { centered: true, at: [0, 0, 0] })\nlet part2 = cad.subtract(part0, part1)`
+    const snippet = `let part0 = cad.box(7 * MM, 7 * MM, 7 * MM, { pnt: [-3.5 * MM, -3.5 * MM, -3.5 * MM] })\nlet part1 = cad.cylinder(2 * MM, 12 * MM, { pnt: [0, 0, -6 * MM] })\nlet part2 = cad.subtract(part0, part1)`
     await page.locator(SELECTOR.fileInput).setInputFiles({
       name: 'custom-part.fai.js',
       mimeType: 'text/plain',
@@ -287,7 +287,7 @@ test.describe('faijs demo', () => {
     await page.goto('/')
     await waitForStatusOk(page)
 
-    const snippet = `let part0 = cad.box(7 * MM, 7 * MM, 7 * MM, { centered: true })\nlet part1 = cad.cylinder(2 * MM, 12 * MM, { centered: true, at: [0, 0, 0] })\nlet part2 = cad.subtract(part0, part1)`
+    const snippet = `let part0 = cad.box(7 * MM, 7 * MM, 7 * MM, { pnt: [-3.5 * MM, -3.5 * MM, -3.5 * MM] })\nlet part1 = cad.cylinder(2 * MM, 12 * MM, { pnt: [0, 0, -6 * MM] })\nlet part2 = cad.subtract(part0, part1)`
     await page.locator(SELECTOR.fileInput).setInputFiles({
       name: 'custom-part.fai.js',
       mimeType: 'text/plain',
@@ -325,8 +325,8 @@ test.describe('faijs demo', () => {
     await page.goto('/')
     await waitForStatusOk(page)
 
-    await page.locator(SELECTOR.editor).fill(`let part0 = cad.box(10 * MM, 10 * MM, 10 * MM, { centered: true })
-let part1 = cad.sphere({ radius: 4 * MM, center: [2 * MM, 0, 0] })
+    await page.locator(SELECTOR.editor).fill(`let part0 = cad.box(10 * MM, 10 * MM, 10 * MM, { pnt: [-5 * MM, -5 * MM, -5 * MM] })
+let part1 = cad.sphere({ radius: 4 * MM, pnt: [2 * MM, 0, 0] })
 let part2 = cad.subtract(part0, part1)`)
     await page.locator(SELECTOR.runBtn).click()
     await waitForStatusOk(page)
@@ -346,7 +346,7 @@ let part2 = cad.subtract(part0, part1)`)
     await expect(page.locator(SELECTOR.runBtn)).toBeDisabled()
 
     // 手动修改代码 → 按钮恢复可用
-    await page.locator(SELECTOR.editor).fill(`let part0 = cad.box(3 * MM, 3 * MM, 3 * MM, { centered: true })`)
+    await page.locator(SELECTOR.editor).fill(`let part0 = cad.box(3 * MM, 3 * MM, 3 * MM, { pnt: [-1.5 * MM, -1.5 * MM, -1.5 * MM] })`)
     await expect(page.locator(SELECTOR.runBtn)).toBeEnabled()
 
     // 点击运行 → 完成后内容无变化 → 再次置灰
@@ -364,7 +364,7 @@ let part2 = cad.subtract(part0, part1)`)
     await page.goto('/')
     await waitForStatusOk(page)
 
-    await page.locator(SELECTOR.editor).fill(`let part0 = cad.box(6 * MM, 6 * MM, 6 * MM, { centered: true })`)
+    await page.locator(SELECTOR.editor).fill(`let part0 = cad.box(6 * MM, 6 * MM, 6 * MM, { pnt: [-3 * MM, -3 * MM, -3 * MM] })`)
     await page.locator(SELECTOR.editor).press('Control+Enter')
     await waitForStatusOk(page)
 
@@ -574,7 +574,7 @@ let part2 = cad.subtract(part0, part1)`)
     await expect(page.locator(SELECTOR.statusBar)).toHaveClass(/error/)
 
     // 页面不崩:后续点击 Run 仍可成功执行
-    await page.locator(SELECTOR.editor).fill(`let part0 = cad.box(8 * MM, 8 * MM, 8 * MM, { centered: true })`)
+    await page.locator(SELECTOR.editor).fill(`let part0 = cad.box(8 * MM, 8 * MM, 8 * MM, { pnt: [-4 * MM, -4 * MM, -4 * MM] })`)
     await page.locator(SELECTOR.runBtn).click()
     await waitForStatusOk(page)
   })

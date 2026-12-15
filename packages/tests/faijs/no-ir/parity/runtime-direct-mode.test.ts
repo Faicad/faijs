@@ -58,7 +58,7 @@ function compoundKeys(compounds: Map<PartName, PartName[]> | undefined): string[
     .sort()
 }
 
-const WARMUP = 'let warmup = cad.box(1, 1, 1, { centered: true })'
+const WARMUP = 'let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })'
 
 describe('T5：CadRuntime direct 执行（fixture 全集，mesh）', () => {
   const cadNs = createApiNamespaceWithEditorOps()
@@ -86,7 +86,7 @@ describe('T5：CadRuntime direct 模式 runtime 面语义', () => {
 
   it('A-1：execute 产出 terminals（outputs + terminals 与预期同形）', async () => {
     const rt = mk()
-    const r = await rt.execute('let bp = cad.box(10, 20, 30, { centered: true })\nlet t = cad.translate(bp, [5, 0, 0])')
+    const r = await rt.execute('let bp = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })\nlet t = cad.translate(bp, [5, 0, 0])')
     expect(r.failedAt).toBeUndefined()
     expect(r.outputs.size).toBe(2)
     // 最后写者 bp 被 translate 消费 → 只剩 t 存活
@@ -95,7 +95,7 @@ describe('T5：CadRuntime direct 模式 runtime 面语义', () => {
 
   it('A-2：append 共享 ctx 增量执行（新行引用先前产出）', async () => {
     const rt = mk()
-    await rt.execute('let bp = cad.box(10, 20, 30, { centered: true })')
+    await rt.execute('let bp = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })')
     const r2 = await rt.append('let t = cad.translate(bp, [5, 0, 0])')
     expect(r2.failedAt).toBeUndefined()
     expect(r2.terminals.map((t) => String(t.id)).sort()).toEqual(['t'])
@@ -103,16 +103,16 @@ describe('T5：CadRuntime direct 模式 runtime 面语义', () => {
 
   it('append 引用不在 ctx 的变量 → AppendPrefixError（宿主升级为 execute）', async () => {
     const rt = mk()
-    await rt.execute('let bp = cad.box(10, 20, 30, { centered: true })')
+    await rt.execute('let bp = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })')
     await expect(rt.append('let t = cad.translate(missingPart, [5, 0, 0])')).rejects.toBeInstanceOf(AppendPrefixError)
   })
 
   it('A-3：update 全量重跑；失败记 failedAt 且带 lineNo', async () => {
     const rt = mk()
-    const goodCode = 'let bp = cad.box(10, 20, 30, { centered: true })\nlet t = cad.translate(bp, [5, 0, 0])'
+    const goodCode = 'let bp = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })\nlet t = cad.translate(bp, [5, 0, 0])'
     await rt.execute(goodCode)
     // update 把第二行换成不存在的 op → failedAt.lineNo 指向该行
-    const badCode = 'let bp = cad.box(10, 20, 30, { centered: true })\nlet boom = cad.no_such_op(bp)'
+    const badCode = 'let bp = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })\nlet boom = cad.no_such_op(bp)'
     const bad = await rt.update(goodCode, badCode)
     expect(bad.failedAt).toBeDefined()
     expect(bad.failedAt?.lineNo).toBe(2)
@@ -126,7 +126,7 @@ describe('T5：CadRuntime direct 模式 runtime 面语义', () => {
 
   it('E8：execute 后 getCachedOutput 从 direct ctx 派生缓存可读', async () => {
     const rt = mk()
-    const r = await rt.execute('let p1 = cad.box(1, 2, 3, { centered: true })')
+    const r = await rt.execute('let p1 = cad.box(1, 2, 3, { pnt: [-0.5, -1, -1.5] })')
     expect(r.failedAt).toBeUndefined()
     const cached = rt.getCachedOutput(asPartName('p1'))
     expect(cached).toBeDefined()
@@ -141,7 +141,7 @@ describe('T5：CadRuntime direct 模式 E4 执行选项', () => {
   const mk = (): CadRuntime =>
     new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
   const CODE = [
-    'let bp = cad.box(10, 20, 30, { centered: true })',
+    'let bp = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })',
     'let t = cad.translate(bp, [5, 0, 0])',
   ].join('\n')
 
@@ -183,8 +183,8 @@ describe('T5/P5：参数引用保真（A-5）— 编辑 height 后 update 全量
     new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
   it('改参数值：几何内容 key 变化且 terminals 仍为 bp（引用形态未破坏）', async () => {
     const rt = mk()
-    const oldCode = 'const height = 10\nlet bp = cad.box(10, 20, height, { centered: true })'
-    const newCode = 'const height = 30\nlet bp = cad.box(10, 20, height, { centered: true })'
+    const oldCode = 'const height = 10\nlet bp = cad.box(10, 20, height, { pnt: [-5, -10, -height / 2] })'
+    const newCode = 'const height = 30\nlet bp = cad.box(10, 20, height, { pnt: [-5, -10, -height / 2] })'
     const before = await rt.execute(oldCode)
     expect(before.failedAt).toBeUndefined()
     const after = await rt.update(oldCode, newCode)
@@ -209,11 +209,11 @@ describe('E6/E7：direct 面 failedAt.index 语句序数与 check() 语法门禁
   it('E6：failedAt.index 为场景语句序数（参数行不计入；与 lines 位置一致）', async () => {
     const code = [
       'const height = 10',
-      'let okp = cad.box(height, height, height, { centered: true })',
+      'let okp = cad.box(height, height, height, { pnt: [-height / 2, -height / 2, -height / 2] })',
       'let boom = cad.no_such_op(okp)',
     ].join('\n')
     const dr = directMk()
-    await dr.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await dr.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
     const direct = await dr.execute(code)
     expect(direct.failedAt).toBeDefined()
     expect(direct.failedAt?.callee).toBe('no_such_op')
@@ -225,7 +225,7 @@ describe('E6/E7：direct 面 failedAt.index 语句序数与 check() 语法门禁
   it('E7：direct check = 语法门禁（未知 callee 放行；语法错 ok=false 带行号）', async () => {
     const direct = directMk()
     // 语法门禁：未知 callee 不报错（执行期才 failedAt）
-    const loose = direct.check('let x = cad.no_such_op()\nlet ok = cad.box(1 * MM, 1 * MM, 1 * MM, { align: "min" })')
+    const loose = direct.check('let x = cad.no_such_op()\nlet ok = cad.box(1 * MM, 1 * MM, 1 * MM, { pnt: [0, 0, 0] })')
     expect(loose.ok).toBe(true)
     expect(loose.script?.statements).toBe(2)
     // 语法错误 → ok=false，stage=parse，带 E_SYNTAX 与行号

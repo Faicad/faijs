@@ -91,15 +91,15 @@ const foot_right = cad.translate(foot_right_scaled, { offset: [13 * MM, -6 * MM,
 foot_right.setColor(COLOR_YELLOW)
 foot_right.setName('右脚')
 
-const tail_a_box = cad.box(8 * MM, 10 * MM, 31 * MM, { centered: true })
+const tail_a_box = cad.box(8 * MM, 10 * MM, 31 * MM, { pnt: [-4 * MM, -5 * MM, -15.5 * MM] })
 const tail_a_rot = cad.rotate_euler(tail_a_box, { angles: [-31.6 * DEGREE, 0 * DEGREE, 0 * DEGREE] })
 const tail_a = cad.translate(tail_a_rot, { offset: [0 * MM, 30 * MM, 33 * MM] })
 
-const tail_b_box = cad.box(8 * MM, 10 * MM, 22 * MM, { centered: true })
+const tail_b_box = cad.box(8 * MM, 10 * MM, 22 * MM, { pnt: [-4 * MM, -5 * MM, -11 * MM] })
 const tail_b_rot = cad.rotate_euler(tail_b_box, { angles: [21.8 * DEGREE, 0 * DEGREE, 0 * DEGREE] })
 const tail_b = cad.translate(tail_b_rot, { offset: [0 * MM, 34 * MM, 56 * MM] })
 
-const tail_c_box = cad.box(8 * MM, 10 * MM, 27 * MM, { centered: true })
+const tail_c_box = cad.box(8 * MM, 10 * MM, 27 * MM, { pnt: [-4 * MM, -5 * MM, -13.5 * MM] })
 const tail_c_rot = cad.rotate_euler(tail_c_box, { angles: [-36 * DEGREE, 0 * DEGREE, 0 * DEGREE] })
 const tail_c = cad.translate(tail_c_rot, { offset: [0 * MM, 38 * MM, 77 * MM] })
 

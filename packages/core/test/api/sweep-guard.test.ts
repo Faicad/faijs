@@ -161,7 +161,7 @@ describe('C2 端面法向（专抓「截面没转」）', () => {
 describe('C3 包围盒覆盖（专抓「体积勉强对、整段丢失」）', () => {
   it('C3a. 产物在原点、脊柱在 z=90 → E_SWEEP_BBOX_MISMATCH', async () => {
     const { box, sp } = await shapes(
-      `let box = cad.box(10, 10, 10, { align: 'min' })\nlet sp = cad.wire([[0,0,90],[0,50,90]])\n`,
+      `let box = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\nlet sp = cad.wire([[0,0,90],[0,50,90]])\n`,
       ['box', 'sp'],
     )
     const api = getBrepApi()

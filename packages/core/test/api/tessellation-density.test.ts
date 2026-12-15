@@ -49,7 +49,7 @@ describe('tessellation density (proposal 2026-10-07)', () => {
   })
 
   it('coarse global tessellation ($fa=12° / $fs=2mm) yields far fewer triangles on union of spheres', async () => {
-    const code = 'const part0 = cad.union(cad.sphere(10), cad.sphere(10, { at: [8, 0, 0] }))'
+    const code = 'const part0 = cad.union(cad.sphere(10), cad.sphere(10, { pnt: [8, 0, 0] }))'
     const fine = await sphereTriCount(code)
     const coarse = await sphereTriCount(code, {
       angularDeflection: (12 * Math.PI) / 180,

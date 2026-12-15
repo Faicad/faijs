@@ -22,14 +22,14 @@ import type { ExecutionResult } from '@faicad/faijs/cad-runtime/runtime'
 import type { Shape, ShapeMeta } from '@faicad/faijs/api'
 
 /** 成员调用语句形态：setName + setDescription 后 return 该 shape。 */
-const SET_META = `let box1 = cad.box(10, 10, 10, { align: 'min' })
+const SET_META = `let box1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
 box1.setName('gearbox')
 box1.setDescription('input housing')
 return { shape: box1 }
 `
 
 /** 分条合并：name + partNumber + 自定义键。 */
-const CHAINED = `let box1 = cad.box(10, 10, 10, { align: 'min' })
+const CHAINED = `let box1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
 box1.setName('gearbox')
 box1.setPartNumber('GB-001')
 box1.setMetaField('faijs:source', 'designed')
@@ -37,14 +37,14 @@ return { shape: box1 }
 `
 
 /** 继承：box1 设置 meta 后经 translate 派生 box2。 */
-const INHERIT = `let box1 = cad.box(10, 10, 10, { align: 'min' })
+const INHERIT = `let box1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
 box1.setName('gearbox')
 let box2 = cad.translate(box1, { offset: [10, 0, 0] })
 return { shape: box2 }
 `
 
 /** 产物自带 meta 优先：box2 先继承 box1 再自行 setName。 */
-const PRODUCT_OVERRIDES = `let box1 = cad.box(10, 10, 10, { align: 'min' })
+const PRODUCT_OVERRIDES = `let box1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
 box1.setName('gearbox')
 let box2 = cad.translate(box1, { offset: [10, 0, 0] })
 box2.setName('cover')
@@ -52,7 +52,7 @@ return { shape: box2 }
 `
 
 /** 空串清除：box1 继承自 box2 的 name 被 setName('') 删除。 */
-const CLEAR = `let box1 = cad.box(10, 10, 10, { align: 'min' })
+const CLEAR = `let box1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
 box1.setName('gearbox')
 let box2 = cad.translate(box1, { offset: [10, 0, 0] })
 box2.setName('')
@@ -60,16 +60,16 @@ return { shape: box2 }
 `
 
 /** getMeta() 语句形态（不 return 该值，只验证执行不抛错）。 */
-const GET_META = `let box1 = cad.box(10, 10, 10, { align: 'min' })
+const GET_META = `let box1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
 box1.setName('gearbox')
 let m1 = box1.getMeta()
 return { shape: box1 }
 `
 
 /** 多输入：union 取第一个携带 meta 的几何输入（box1 在前）。 */
-const UNION_FIRST = `let box1 = cad.box(10, 10, 10, { align: 'min' })
+const UNION_FIRST = `let box1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
 box1.setName('main')
-let box2 = cad.box(5, 5, 5, { align: 'min' })
+let box2 = cad.box(5, 5, 5, { pnt: [0, 0, 0] })
 box2.setName('sub')
 let u = cad.union(box1, box2)
 return { shape: u }

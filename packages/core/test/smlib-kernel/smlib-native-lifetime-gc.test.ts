@@ -38,15 +38,15 @@ import {
 import { untilAfterGc } from '../support/force-gc'
 
 const ESCAPE_REPRO = `let xs = []
-let a = cad.box(1, 1, 1, { align: 'min' })
+let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })
 let n = xs.push(a)
-a = cad.box(2, 2, 2, { align: 'min' })
+a = cad.box(2, 2, 2, { pnt: [0, 0, 0] })
 let c = cad.compound({ members: xs })
 c.keep()
 `
 
 const STMT_SCOPE_REPRO = `let xs = []
-let n = xs.push(cad.box(1, 1, 1, { align: 'min' }))
+let n = xs.push(cad.box(1, 1, 1, { pnt: [0, 0, 0] }))
 let c = cad.compound({ members: xs })
 c.keep()
 `
@@ -104,7 +104,7 @@ describe('smlib：GC 驱动的原生句柄生命周期', () => {
         expect(r.failedAt, code).toBeUndefined()
         r = null as never
         // 再跑一轮 append：轮末清扫 releaseAllExcept 之后逃逸元素仍是活体。
-        let r2 = await runtime.append(`let d = cad.box(4, 4, 4, { align: 'min' })
+        let r2 = await runtime.append(`let d = cad.box(4, 4, 4, { pnt: [0, 0, 0] })
 `)
         expect(r2.failedAt).toBeUndefined()
         const cache = solidCacheOf(runtime)
@@ -119,7 +119,7 @@ describe('smlib：GC 驱动的原生句柄生命周期', () => {
   it('gc 档: 内联成员的 compound——成员 wrapper 语句末即不可达，容器仍持有成员', async () => {
     const runtime = makeRuntime('gc')
     try {
-      let r = await runtime.execute(`let c = cad.compound({ members: [cad.box(1, 1, 1, { align: 'min' }), cad.box(1, 1, 1, { align: 'min' })] })
+      let r = await runtime.execute(`let c = cad.compound({ members: [cad.box(1, 1, 1, { pnt: [0, 0, 0] }), cad.box(1, 1, 1, { pnt: [0, 0, 0] })] })
 `)
       expect(r.failedAt).toBeUndefined()
       const compound = solidCacheOf(runtime).get('c' as PartName) as number
@@ -143,12 +143,12 @@ describe('smlib：GC 驱动的原生句柄生命周期', () => {
     }
     const runtime = makeRuntime('gc')
     try {
-      let r = await runtime.execute(`let a = cad.box(1, 1, 1, { align: 'min' })
+      let r = await runtime.execute(`let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })
 `)
       expect(r.failedAt).toBeUndefined()
       const first = solidCacheOf(runtime).get('a' as PartName)!
       r = null as never
-      let r2 = await runtime.append(`a = cad.box(2, 2, 2, { align: 'min' })
+      let r2 = await runtime.append(`a = cad.box(2, 2, 2, { pnt: [0, 0, 0] })
 `)
       expect(r2.failedAt).toBeUndefined()
       const second = solidCacheOf(runtime).get('a' as PartName)
@@ -180,7 +180,7 @@ describe('smlib：GC 驱动的原生句柄生命周期', () => {
       released++
       original(shape)
     }
-    const script = `const b = cad.box(10, 10, 10, { align: 'min' })
+    const script = `const b = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
 const s = cad.sphere({ radius: 5 * MM, segments: 24 })
 const u = cad.union(b, s)
 const c = cad.cylinder(3, 12)

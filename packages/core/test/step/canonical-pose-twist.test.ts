@@ -40,7 +40,7 @@ async function stepBytes(script: string, varName: string): Promise<Uint8Array> {
 function clampAtBytes(angleDeg: number): Promise<Uint8Array> {
   const lines = [
     "import * as cad from '@faicad/faijs'",
-    'let part0 = cad.box(10, 10, 10, { align: "min" })',
+    'let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
     'let part1 = cad.translate(part0, [20, 0, 0])',
   ]
   let outName = 'part1'
@@ -80,7 +80,7 @@ describe('canonical-pose：绕 Z 扭转副本', () => {
     // 用内核把整件沿 Y 平移 5mm 生成副本（faijs 脚本里再平移一次即可）
     const script = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10, { align: "min" })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })',
       'let part1 = cad.translate(part0, [20, 5, 0])',
     ].join('\n')
     const b = await stepBytes(script, 'part1')

@@ -71,7 +71,7 @@ const CASES: Array<{ label: string; part: string; script: string }> = [
     label: 'edges: box→fillet(|Z, r=2)',
     part: 'part',
     script: [
-      'let base = cad.box(40, 30, 20, { align: "min" })',
+      'let base = cad.box(40, 30, 20, { pnt: [0, 0, 0] })',
       "let part = cad.fillet(base, { edges: '|Z', type: 'equal', radius: 2 })",
       'part.keep()',
     ].join('\n'),
@@ -80,7 +80,7 @@ const CASES: Array<{ label: string; part: string; script: string }> = [
     label: 'edges: box→fillet(>Z, r=2)',
     part: 'part',
     script: [
-      'let base = cad.box(40, 30, 20, { align: "min" })',
+      'let base = cad.box(40, 30, 20, { pnt: [0, 0, 0] })',
       "let part = cad.fillet(base, { edges: '>Z', type: 'equal', radius: 2 })",
       'part.keep()',
     ].join('\n'),
@@ -89,7 +89,7 @@ const CASES: Array<{ label: string; part: string; script: string }> = [
     label: 'openFaces: box→shell(>Z, t=2)',
     part: 'part',
     script: [
-      'let base = cad.box(40, 30, 20, { align: "min" })',
+      'let base = cad.box(40, 30, 20, { pnt: [0, 0, 0] })',
       "let part = cad.shell(base, { openFaces: '>Z', thickness: 2 })",
       'part.keep()',
     ].join('\n'),
@@ -99,8 +99,8 @@ const CASES: Array<{ label: string; part: string; script: string }> = [
     label: 'cut 后选边: box→cut(方孔)→fillet(|Z, r=1)',
     part: 'part',
     script: [
-      'let a = cad.box(40, 30, 20, { align: "min" })',
-      'let b = cad.box(10, 10, 40, { at: [20, 15, 0] })',
+      'let a = cad.box(40, 30, 20, { pnt: [0, 0, 0] })',
+      'let b = cad.box(10, 10, 40, { pnt: [15, 10, 0] })',
       'let c = cad.cut(a, b)',
       "let part = cad.fillet(c, { edges: '|Z', type: 'equal', radius: 1 })",
       'part.keep()',

@@ -83,7 +83,7 @@ function volumeOf(kernel: BrepEngineApi, solid: BrepHandle): number {
 
 /** 面上草图 + 双向拉升 + 布尔 的共用代码前缀（p2 为布尔结果）。 */
 const FACE_BOOL_PREFIX = `
-  let part0 = cad.box(20, 20, 20, { centered: true })
+  let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
   let sk0 = cad.createSketch({ plane: { origin: [0, 0, 10], normal: [0, 0, 1] }, shapes: [{ kind: 'rect', w: 4, d: 4, tag: 'g0' }], constraints: [] })
   let p1 = cad.extrude(sk0, { length: 5, backwardLength: 15, normal: [0, 0, 1] })
 `

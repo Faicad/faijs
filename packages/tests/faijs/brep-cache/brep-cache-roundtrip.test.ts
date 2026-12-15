@@ -17,7 +17,7 @@ import { asPartName } from '@faicad/faijs/identity'
 import type { Shape } from '@faicad/faijs/shape/types'
 
 const SCRIPT = [
-  'let base = cad.box({ align: "min", width: 40, height: 24, depth: 12 })',
+  'let base = cad.box({ width: 40, height: 24, depth: 12, pnt: [0, 0, 0] })',
   'let hole = cad.cylinder({ radius: 6, height: 40 })',
   'let cut1 = cad.cut(base, hole)',
   'let fin = cad.fillet(cut1, { edges: "|Z", radius: 1.5 })',
@@ -99,7 +99,7 @@ describe('BREP 缓存往返（exportBrepCache → hydrateBrep → tessellatePart
 
   it('字节损坏 → 全成或全不成（ok:false 且句柄零残留）', async () => {
     const rt = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }), 'brep')
-    const result = await rt.execute('let base = cad.box({ align: "min", width: 10, height: 10, depth: 10 })')
+    const result = await rt.execute('let base = cad.box({ width: 10, height: 10, depth: 10, pnt: [0, 0, 0] })')
     expect(result.failedAt).toBeUndefined()
     const exported = await rt.exportBrepCache()
     expect(exported.ok).toBe(true)
@@ -127,7 +127,7 @@ describe('BREP 缓存往返（exportBrepCache → hydrateBrep → tessellatePart
 
   it('导出后重灌同名零件：旧句柄被覆盖释放，不累积', async () => {
     const rt = createEditorRuntime(createNodePorts({ assetsDir: FIXTURES_DIR }), 'brep')
-    await rt.execute('let a = cad.box({ align: "min", width: 8, height: 8, depth: 8 })')
+    await rt.execute('let a = cad.box({ width: 8, height: 8, depth: 8, pnt: [0, 0, 0] })')
     const exported = await rt.exportBrepCache()
     expect(exported.ok).toBe(true)
     if (!exported.ok) return

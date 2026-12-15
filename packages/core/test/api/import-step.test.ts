@@ -221,7 +221,7 @@ describe('import_step: brepkit engine (no gate)', () => {
     // 第一段：建 box 并导出 STEP 文本（exportStep 返回 activeValue，不落盘）。
     const runtimeA = createEditorRuntime(brepkitPorts(), 'brep')
     const r0 = await runtimeA.execute(
-      `let p = cad.box(10, 10, 10, { align: 'min' })\nlet txt = cad.exportStep(p)`,
+      `let p = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\nlet txt = cad.exportStep(p)`,
     )
     expect(r0.failedAt).toBeUndefined()
     const stepText = r0.activeValues!.get('txt' as never) as string

@@ -1,4 +1,4 @@
-let part0 = cad.box(40 * MM, 40 * MM, 20 * MM, { centered: true })
+let part0 = cad.box(40 * MM, 40 * MM, 20 * MM, { pnt: [-20 * MM, -20 * MM, -10 * MM] })
 // 底孔参照与攻丝是同一毛坯上的**两路派生**：part0 被第一条 fai_drill 消费后不能再引用，
 // 所以先声明 keep（语言级消费规则的唯一显式豁免路径，方案 §9.3 R-D）。
 part0.keep()

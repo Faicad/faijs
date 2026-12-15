@@ -142,13 +142,13 @@ describe('SecurityScanner: channel consistency (S-17)', () => {
 
 describe('SecurityScanner: must pass (S-18 ~ S-24, no false positives)', () => {
   it('S-18: basic op call', () => {
-    expectPassed('const part0 = cad.box(10, 10, 10, { align: "min" })')
+    expectPassed('const part0 = cad.box(10, 10, 10)')
   })
 
   it('S-19: chaining and destructuring', () => {
     // w0 must be declared first; the scanner checks free identifiers
-    expectPassed('const w0 = cad.box(1,1,1, { align: "min" }); let w1 = w0.rect(100, 100)')
-    expectPassed('let part0 = cad.box(1,1,1, { align: "min" }); const { front: a } = cad.fai_split(part0)')
+    expectPassed('const w0 = cad.box(1,1,1); let w1 = w0.rect(100, 100)')
+    expectPassed('let part0 = cad.box(1,1,1); const { front: a } = cad.fai_split(part0)')
   })
 
   it('S-20: derived constants and negative literals', () => {
@@ -187,7 +187,7 @@ describe('SecurityScanner: must pass (S-18 ~ S-24, no false positives)', () => {
   })
 
   it('S-24: top-level await and console.log', () => {
-    expectPassed('const r = await cad.box(1,1,1, { align: "min" })')
+    expectPassed('const r = await cad.box(1,1,1)')
     expectPassed('console.log("hello")')
   })
 })
@@ -244,16 +244,16 @@ describe('SecurityScanner: balanced policy', () => {
 describe('SecurityScanner: existing fixture code passes', () => {
   it('box.fai.js', () => {
     expectPassed([
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
-      'let part1 = cad.box(10, 20, 30, { centered: true })',
-      'let part2 = cad.box(15, 15, 15, { centered: true, at: [5,5,5] })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'let part1 = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })',
+      'let part2 = cad.box(15, 15, 15, { pnt: [-2.5, -2.5, -2.5] })',
     ].join('\n'))
   })
 
   it('union.fai.js', () => {
     expectPassed([
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
-      'let part1 = cad.box(20, 20, 20, { centered: true, at: [10,0,0] })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'let part1 = cad.box(20, 20, 20, { pnt: [0, -10, -10] })',
       'let part2 = cad.union(part0, part1)',
     ].join('\n'))
   })
@@ -262,22 +262,22 @@ describe('SecurityScanner: existing fixture code passes', () => {
     expectPassed([
       'const size = 20',
       'const radius = 10',
-      'let part0 = cad.box(size, size, size, { centered: true })',
-      'let part1 = cad.sphere({ radius:radius, center:[30,0,0] })',
+      'let part0 = cad.box(size, size, size, { pnt: [-0.5 * size, -0.5 * size, -0.5 * size] })',
+      'let part1 = cad.sphere({ radius:radius, pnt: [30, 0, 0] })',
       'let part2 = cad.union(part0, part1)',
     ].join('\n'))
   })
 
   it('split.fai.js (destructuring)', () => {
     expectPassed([
-      'let part0 = cad.box(30, 30, 30, { centered: true })',
+      'let part0 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })',
       'const { front: part1, back: part2 } = cad.fai_split(part0)',
     ].join('\n'))
   })
 
   it('geom-ref.fai.js (re-assignment)', () => {
     expectPassed([
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'part0 = cad.translate(part0, { offset:[10,0,0] })',
     ].join('\n'))
   })
@@ -322,8 +322,8 @@ describe('SecurityScanner: SEC_RESERVED_ASSIGN (P6/D7)', () => {
     expectPassed('const x = 10 * MM')
   })
 
-  it('allows using unit constants in cad calls: cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" })', () => {
-    expectPassed('let p0 = cad.box(20 * MM, 20 * MM, 20 * MM, { align: "min" })')
+  it('allows using unit constants in cad calls: cad.box(20 * MM, 20 * MM, 20 * MM)', () => {
+    expectPassed('let p0 = cad.box(20 * MM, 20 * MM, 20 * MM)')
   })
 
   it('allows non-unit S4 globals as declaration names (Math, console, etc)', () => {

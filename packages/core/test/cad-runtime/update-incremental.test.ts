@@ -86,13 +86,13 @@ describe('P0-1: unitRanges + endLine', () => {
   const cadNs = createApiNamespaceWithEditorOps()
 
   beforeAll(async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   })
 
   it('扁平行 → 每行一个单行区间', () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const code = [
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let part1 = cad.sphere({ radius: 5 })',
     ].join('\n')
     const { ranges, lineOffset } = ex.unitRanges(code)
@@ -106,7 +106,7 @@ describe('P0-1: unitRanges + endLine', () => {
     const ex = new DirectExecutor({ namespaces: { cad: cadNs } })
     const code = [
       'if (true) {',
-      '  let p = cad.box(2, 2, 2, { align: "min" })',
+      '  let p = cad.box(2, 2, 2, { pnt: [0, 0, 0] })',
       '}',
     ].join('\n')
     const { ranges, lineOffset } = ex.unitRanges(code)
@@ -122,7 +122,7 @@ describe('P0-1: unitRanges + endLine', () => {
       'function myFn(a) {',
       '  return cad.scale(a, 2)',
       '}',
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
     ].join('\n')
     const { ranges } = ex.unitRanges(code)
     expect(ranges).toHaveLength(2)
@@ -144,8 +144,8 @@ describe('M6: 语句分隔契约（; ≡ 换行）', () => {
   const ex = new DirectExecutor({ namespaces: { cad: createApiNamespaceWithEditorOps() } })
 
   it('单行分号分隔 → 三条 unit，与换行版条数一致', () => {
-    const oneLine = 'let a = cad.box(1,1,1, { align: "min" }); let b = cad.box(2,2,2, { align: "min" }); let c = cad.box(3,3,3, { align: "min" })'
-    const multiLine = 'let a = cad.box(1,1,1, { align: "min" })\nlet b = cad.box(2,2,2, { align: "min" })\nlet c = cad.box(3,3,3, { align: "min" })'
+    const oneLine = 'let a = cad.box(1,1,1, { pnt: [0, 0, 0] }); let b = cad.box(2,2,2, { pnt: [0, 0, 0] }); let c = cad.box(3,3,3, { pnt: [0, 0, 0] })'
+    const multiLine = 'let a = cad.box(1,1,1, { pnt: [0, 0, 0] })\nlet b = cad.box(2,2,2, { pnt: [0, 0, 0] })\nlet c = cad.box(3,3,3, { pnt: [0, 0, 0] })'
     const a = ex.unitRanges(oneLine)
     const b = ex.unitRanges(multiLine)
     expect(a.ranges).toHaveLength(3)
@@ -164,7 +164,7 @@ describe('M6: 语句分隔契约（; ≡ 换行）', () => {
   })
 
   it('单行无分隔符 → SyntaxError（正确 JS 行为，非静默截断）', () => {
-    expect(() => ex.unitRanges('let a = cad.box(1,1,1, { align: "min" }) let b = cad.box(2,2,2, { align: "min" })')).toThrow(/Unexpected token/)
+    expect(() => ex.unitRanges('let a = cad.box(1,1,1, { pnt: [0, 0, 0] }) let b = cad.box(2,2,2, { pnt: [0, 0, 0] })')).toThrow(/Unexpected token/)
   })
 })
 
@@ -175,12 +175,12 @@ describe('P0-2: replayFrom', () => {
   const cadNs = createApiNamespaceWithEditorOps()
 
   beforeAll(async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   })
 
   it('replayFrom(code, 1) 的结果与 execute(code) 全量一致', async () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.sphere({ radius: 10 })',
       'let part2 = cad.union(part0, part1)',
     ].join('\n')
@@ -256,7 +256,7 @@ for (const backend of BACKENDS) {
 
   describe('P0-5/P0-6: update 增量等价对拍', () => {
     const base = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.sphere({ radius: 10 })',
       'let part2 = cad.union(part0, part1)',
     ].join('\n')
@@ -265,7 +265,7 @@ for (const backend of BACKENDS) {
       const rt = makeRuntime('mesh', backend)
       await rt.execute(base)
       const newCode = [
-        'let part0 = cad.box(30, 30, 30, { centered: true })',
+        'let part0 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })',
         'let part1 = cad.sphere({ radius: 10 })',
         'let part2 = cad.union(part0, part1)',
       ].join('\n')
@@ -278,7 +278,7 @@ for (const backend of BACKENDS) {
     it('③ 末尾追加一条语句 → 增量与全量一致', async () => {
       const rt = makeRuntime('mesh', backend)
       await rt.execute(base)
-      const newCode = base + '\nlet part3 = cad.box(5, 5, 5, { centered: true })'
+      const newCode = base + '\nlet part3 = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })'
       const result = await rt.update(base, newCode)
       const baseline = await fullBaseline(newCode, backend)
       expect(fingerprintOutputs(result)).toEqual(baseline.outputs)
@@ -288,13 +288,13 @@ for (const backend of BACKENDS) {
     it('⑤ 改参数行（字面量）→ 增量与全量一致', async () => {
       const codeWithParam = [
         'let size = 20',
-        'let part0 = cad.box(size, size, size, { centered: true })',
+        'let part0 = cad.box(size, size, size, { pnt: [-size / 2, -size / 2, -size / 2] })',
       ].join('\n')
       const rt = makeRuntime('mesh', backend)
       await rt.execute(codeWithParam)
       const newCode = [
         'let size = 30',
-        'let part0 = cad.box(size, size, size, { centered: true })',
+        'let part0 = cad.box(size, size, size, { pnt: [-size / 2, -size / 2, -size / 2] })',
       ].join('\n')
       const result = await rt.update(codeWithParam, newCode)
       const baseline = await fullBaseline(newCode, backend)
@@ -304,13 +304,13 @@ for (const backend of BACKENDS) {
     it('⑥ 只改注释 → 零变更路径，outputs 不变', async () => {
       const code = [
         '// this is a comment',
-        'let part0 = cad.box(10, 10, 10, { centered: true })',
+        'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       ].join('\n')
       const rt = makeRuntime('mesh', backend)
       const first = await rt.execute(code)
       const newCode = [
         '// changed comment',
-        'let part0 = cad.box(10, 10, 10, { centered: true })',
+        'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       ].join('\n')
       const result = await rt.update(code, newCode)
       expect(result.failedAt).toBeUndefined()
@@ -322,7 +322,7 @@ for (const backend of BACKENDS) {
 
     it('⑦ 只增删空行 → 零变更路径，outputs 不变', async () => {
       const code = [
-        'let part0 = cad.box(10, 10, 10, { centered: true })',
+        'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
         '',
         'let part1 = cad.sphere({ radius: 5 })',
       ].join('\n')
@@ -330,7 +330,7 @@ for (const backend of BACKENDS) {
       const first = await rt.execute(code)
       // Remove the blank line
       const newCode = [
-        'let part0 = cad.box(10, 10, 10, { centered: true })',
+        'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
         'let part1 = cad.sphere({ radius: 5 })',
       ].join('\n')
       const result = await rt.update(code, newCode)
@@ -368,7 +368,7 @@ for (const backend of BACKENDS) {
   describe('P0-7: 零变更路径', () => {
     it('update(c, c) → executedLines 为空、changed 为空、outputs 与上轮相同', async () => {
       const code = [
-        'let part0 = cad.box(10, 10, 10, { centered: true })',
+        'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
         'let part1 = cad.sphere({ radius: 5 })',
       ].join('\n')
       const rt = makeRuntime('mesh', backend)
@@ -386,9 +386,9 @@ for (const backend of BACKENDS) {
   // ── 重赋值链（回归 §4.3 公式） ──
 
   describe('重赋值链：replayKeys 不误删前缀产出', () => {
-    it('前缀 partA = cad.box(..., { align: "min" }) + 重放区间 partA = cad.subtract(partA, ...) → 结果与全量一致', async () => {
+    it('前缀 partA = cad.box(..., { pnt: [0,0,0] }) + 重放区间 partA = cad.subtract(partA, ...) → 结果与全量一致', async () => {
       const code = [
-        'let partA = cad.box(20, 20, 20, { centered: true })',
+        'let partA = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
         'let partB = cad.sphere({ radius: 8 })',
         'partA = cad.subtract(partA, partB)',
       ].join('\n')
@@ -396,7 +396,7 @@ for (const backend of BACKENDS) {
       await rt.execute(code)
       // Change partB's radius (line 2) which forces replay from line 2
       const newCode = [
-        'let partA = cad.box(20, 20, 20, { centered: true })',
+        'let partA = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
         'let partB = cad.sphere({ radius: 12 })',
         'partA = cad.subtract(partA, partB)',
       ].join('\n')
@@ -411,7 +411,7 @@ for (const backend of BACKENDS) {
   describe('闸门退化', () => {
     it('G2: 删除语句 → 退化为全量，结果与全量一致', async () => {
       const code = [
-        'let part0 = cad.box(20, 20, 20, { centered: true })',
+        'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
         'let part1 = cad.sphere({ radius: 10 })',
         'let part2 = cad.union(part0, part1)',
       ].join('\n')
@@ -419,7 +419,7 @@ for (const backend of BACKENDS) {
       await rt.execute(code)
       // Delete the last line
       const newCode = [
-        'let part0 = cad.box(20, 20, 20, { centered: true })',
+        'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
         'let part1 = cad.sphere({ radius: 10 })',
       ].join('\n')
       const result = await rt.update(code, newCode)
@@ -428,12 +428,12 @@ for (const backend of BACKENDS) {
     })
 
     it('G3: oldCode 与内部基准不一致 → 退化为全量', async () => {
-      const code = 'let part0 = cad.box(10, 10, 10, { centered: true })'
+      const code = 'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })'
       const rt = makeRuntime('mesh', backend)
       await rt.execute(code)
       // Pass a wrong oldCode
-      const wrongOld = 'let part0 = cad.box(999, 999, 999, { centered: true })'
-      const newCode = 'let part0 = cad.box(20, 20, 20, { centered: true })'
+      const wrongOld = 'let part0 = cad.box(999, 999, 999, { pnt: [-499.5, -499.5, -499.5] })'
+      const newCode = 'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })'
       const result = await rt.update(wrongOld, newCode)
       const baseline = await fullBaseline(newCode, backend)
       expect(fingerprintOutputs(result)).toEqual(baseline.outputs)
@@ -445,14 +445,14 @@ for (const backend of BACKENDS) {
   describe('失败降级', () => {
     it('重放区间内注入失败语句 → 最终结果与全量失败一致', async () => {
       const code = [
-        'let part0 = cad.box(10, 10, 10, { centered: true })',
+        'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
         'let part1 = cad.sphere({ radius: 5 })',
       ].join('\n')
       const rt = makeRuntime('mesh', backend)
       await rt.execute(code)
       // Inject a failure in the second line
       const newCode = [
-        'let part0 = cad.box(10, 10, 10, { centered: true })',
+        'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
         'let part1 = cad.no_such_op(part0)',
       ].join('\n')
       const result = await rt.update(code, newCode)
@@ -473,7 +473,7 @@ for (const backend of BACKENDS) {
 
   describe('执行路径观测', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.sphere({ radius: 10 })',
       'let part2 = cad.union(part0, part1)',
     ].join('\n')

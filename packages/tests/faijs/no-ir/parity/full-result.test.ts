@@ -18,7 +18,7 @@ function defaultPorts(): HostPorts {
   return { events: { emit: () => {} } } as HostPorts
 }
 
-const WARMUP = 'let warmup = cad.box(1, 1, 1, { centered: true })'
+const WARMUP = 'let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })'
 
 describe('T2/T5: full-result direct 执行 — 结果键集合验证（mesh 场景）', () => {
   const cadNs = createApiNamespaceWithEditorOps()
@@ -30,7 +30,7 @@ describe('T2/T5: full-result direct 执行 — 结果键集合验证（mesh 场�
 
   it('普通 mesh 脚本：outputs / terminals / compounds 正确产出', async () => {
     const code = [
-      'let bp = cad.box(10, 20, 30, { centered: true })',
+      'let bp = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })',
       'let t = cad.translate(bp, [5, 0, 0])',
     ].join('\n')
 
@@ -48,7 +48,7 @@ describe('T2/T5: full-result direct 执行 — 结果键集合验证（mesh 场�
 
   it('非几何查询叶子：cad.bboxCenter 返回 Vec3 → activeValues 含非几何叶子', async () => {
     const code = [
-      'let bp = cad.box(20, 20, 20, { centered: true })',
+      'let bp = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let center = cad.bboxCenter(bp)',
     ].join('\n')
 
@@ -69,7 +69,7 @@ describe('T2/T5: full-result direct 执行 — 结果键集合验证（mesh 场�
     // translate(bp, ...) consumes bp (a shape), not center.
     // center has no downstream consumer → it IS a leaf → appears in activeValues.
     const code = [
-      'let bp = cad.box(10, 10, 10, { centered: true })',
+      'let bp = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let center = cad.bboxCenter(bp)',
       'let offset = cad.translate(bp, [1, 2, 3])',
     ].join('\n')
@@ -87,8 +87,8 @@ describe('T2/T5: full-result direct 执行 — 结果键集合验证（mesh 场�
 
   it('多终端 + 非几何叶子混合：activeValues 与 terminals 正确', async () => {
     const code = [
-      'let bp = cad.box(10, 10, 10, { centered: true })',
-      'let cyl = cad.cylinder(5, 20, { centered: true, segments: 24 })',
+      'let bp = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'let cyl = cad.cylinder(5, 20, { segments: 24, pnt: [0, 0, -10] })',
       'let result = cad.subtract(bp, cyl)',
       'let center = cad.bboxCenter(result)',
       // 布尔消费输入（2026-10-22）→ bp 由独立声明保留，cyl 被吃掉。

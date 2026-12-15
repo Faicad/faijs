@@ -23,7 +23,7 @@ describe('extractMetadata: 行分类与表', () => {
   it('扁平 op 行 → lines；参数行 → params（不进 lines）', () => {
     const code = [
       'const size = 20',
-      'let part0 = cad.box(size, size, size, { centered: true })',
+      'let part0 = cad.box(size, size, size)',
       'let part1 = cad.translate(part0, { offset: [5, 0, 0] })',
     ].join('\n')
     const meta = extractMetadata(code)
@@ -43,7 +43,7 @@ describe('extractMetadata: 行分类与表', () => {
   })
 
   it('import 行 → imports 表（namespace：localName/packageName）', () => {
-    const meta = extractMetadata("import * as mech from 'test-fixture-lib'\nlet p = cad.box(1, 2, 3, { align: 'min' })")
+    const meta = extractMetadata("import * as mech from 'test-fixture-lib'\nlet p = cad.box(1, 2, 3)")
     expect(meta.imports).toHaveLength(1)
     expect(meta.imports[0]).toMatchObject({
       kind: 'namespace',
@@ -58,7 +58,7 @@ describe('extractMetadata: 行分类与表', () => {
       'function makeDouble(x) {',
       '  return cad.scale(x, 2)',
       '}',
-      'let part0 = cad.box(1, 1, 1, { centered: true })',
+      'let part0 = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })',
     ].join('\n')
     const meta = extractMetadata(code)
     expect(meta.functions).toHaveLength(1)
@@ -70,7 +70,7 @@ describe('extractMetadata: 行分类与表', () => {
   it('if 块 → blocks 只读节点（kind=condition，R8）', () => {
     const code = [
       'const useSphere = true',
-      'let part0 = cad.box(1, 1, 1, { centered: true })',
+      'let part0 = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })',
       'if (useSphere) {',
       '  let part1 = cad.sphere({ radius: 2 })',
       '}',
@@ -84,7 +84,7 @@ describe('extractMetadata: 行分类与表', () => {
 
   it('循环语句 → E_CONTROL_FLOW（2026-12-11 控制流收窄）', () => {
     const code = [
-      'let part0 = cad.box(1, 1, 1, { centered: true })',
+      'let part0 = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })',
       'for (let i = 0; i < 3; i++) {',
       '  let part1 = cad.sphere({ radius: i + 1 })',
       '}',
@@ -94,8 +94,8 @@ describe('extractMetadata: 行分类与表', () => {
 
   it('keep / keepHidden / hide 独立语句 → 声明列表（kept × hidden 三个组合）', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
-      'let part1 = cad.box(20, 20, 20, { centered: true, at: [10, 0, 0] })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'let part1 = cad.box(20, 20, 20, { pnt: [0, -10, -10] })',
       'let part2 = cad.union(part0, part1)',
       'part0.keep()',
       'part1.keepHidden()',
@@ -114,12 +114,12 @@ describe('extractMetadata: 行分类与表', () => {
 
   it('参数位 keep / keepHidden 一律拒绝（keep 只能独立成句）', () => {
     const withKeep = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.union(part0, { keep: [part0] })',
     ].join('\n')
     expect(() => extractMetadata(withKeep)).toThrow(/not an op option/)
     const withKeepHidden = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.union(part0, { keepHidden: true })',
     ].join('\n')
     expect(() => extractMetadata(withKeepHidden)).toThrow(/not an op option/)
@@ -127,12 +127,12 @@ describe('extractMetadata: 行分类与表', () => {
 
   it('keep 语句形态校验：带实参 / 命名空间写法都报 E_STATEMENT', () => {
     const withArg = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'part0.keep(part0)',
     ].join('\n')
     expect(() => extractMetadata(withArg)).toThrow(/takes no arguments/)
     const nsForm = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'cad.keep(part0)',
     ].join('\n')
     expect(() => extractMetadata(nsForm)).toThrow(/is not supported/)
@@ -141,7 +141,7 @@ describe('extractMetadata: 行分类与表', () => {
   it('容器代码：行号 = 原文行号（容器不封装）', () => {
     const code = [
       'export default async (cad) => {',
-      '  let part0 = cad.box(20, 20, 20, { centered: true })',
+      '  let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       '  return { shape: part0, name: \'demo\' }',
       '}',
     ].join('\n')
@@ -156,7 +156,7 @@ describe('extractMetadata: 行分类与表', () => {
     const code = [
       'const size = 20',
       '',
-      'let part0 = cad.box(size, size, size, { centered: true })',
+      'let part0 = cad.box(size, size, size)',
     ].join('\n')
     const meta = extractMetadata(code)
     expect(meta.lines[0].line).toBe(3)
@@ -168,12 +168,12 @@ describe('extractMetadata: HostArg 引用形态与 hasComputedArgs', () => {
   it('param-ref in object（radius:radius → param-ref）', () => {
     const code = [
       'const radius = 10',
-      'let part1 = cad.sphere({ radius: radius, center: [30, 0, 0] })',
+      'let part1 = cad.sphere({ radius: radius, pnt: [30, 0, 0] })',
     ].join('\n')
     const meta = extractMetadata(code)
     expect(meta.lines[0].positional[0]).toEqual({
       radius: { kind: 'param-ref', name: 'radius' },
-      center: [30, 0, 0],
+      pnt: [30, 0, 0],
     })
     expect(meta.lines[0].hasComputedArgs).toBe(false)
   })
@@ -181,7 +181,7 @@ describe('extractMetadata: HostArg 引用形态与 hasComputedArgs', () => {
   it('折叠表达式引用参数 → computed=true（F1-E1）', () => {
     const code = [
       'const base = 20',
-      'let part0 = cad.box(base + 20, base + 20, base + 20, { centered: true })',
+      'let part0 = cad.box(base + 20, base + 20, base + 20, { pnt: [-0.5 * (base + 20), -0.5 * (base + 20), -0.5 * (base + 20)] })',
     ].join('\n')
     const meta = extractMetadata(code)
     expect(meta.lines[0].positional[0]).toBe(40)
@@ -189,21 +189,21 @@ describe('extractMetadata: HostArg 引用形态与 hasComputedArgs', () => {
   })
 
   it('纯字面量折叠不标 computed；负字面量是字面量', () => {
-    const code = 'let part0 = cad.box(20 + 4 * 3, 20 + 4 * 3, 20 + 4 * 3, { centered: true })'
+    const code = 'let part0 = cad.box(20 + 4 * 3, 20 + 4 * 3, 20 + 4 * 3, { pnt: [-0.5 * (20 + 4 * 3), -0.5 * (20 + 4 * 3), -0.5 * (20 + 4 * 3)] })'
     const meta = extractMetadata(code)
     expect(meta.lines[0].positional[0]).toBe(32)
     expect(meta.lines[0].hasComputedArgs).toBe(false)
 
     const neg = 'let part1 = cad.fai_drill(part0, { diameter: 5, position: [0, 10, -10] })'
-    const meta2 = extractMetadata('let part0 = cad.box(20, 20, 20, { centered: true })\n' + neg)
+    const meta2 = extractMetadata('let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' + neg)
     expect(meta2.lines[1].args.position).toEqual([0, 10, -10])
     expect(meta2.lines[1].hasComputedArgs).toBe(false)
   })
 
   it('引用语句变量的表达式 → expr-ref（文本 + refs）且 computed=true', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
-      'let part1 = cad.box(part0 + 1, part0 + 1, part0 + 1, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'let part1 = cad.box(part0 + 1, part0 + 1, part0 + 1, { pnt: [-0.5 * (part0 + 1), -0.5 * (part0 + 1), -0.5 * (part0 + 1)] })',
     ].join('\n')
     const meta = extractMetadata(code)
     const first = meta.lines[1].positional[0] as { kind: string; text: string; refs: string[]; params: string[] }
@@ -217,7 +217,7 @@ describe('extractMetadata: HostArg 引用形态与 hasComputedArgs', () => {
     const code = [
       "let asm0 = cad.assembly({ name: 'A' })",
       'asm0.do_assemble()',
-      'let part0 = cad.box(10, 10, 10, { align: "min" })',
+      'let part0 = cad.box(10, 10, 10)',
       'const { front: part1, back: part2 } = cad.fai_split(part0)',
     ].join('\n')
     const meta = extractMetadata(code)
@@ -237,7 +237,7 @@ describe('extractMetadata: HostArg 引用形态与 hasComputedArgs', () => {
   it('命名空间 import 调用：namespace + packageName', () => {
     const code = [
       "import * as mech from 'test-fixture-lib'",
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       "let part1 = mech.makeHeadstock(part0, { axis: 'x' })",
     ].join('\n')
     const meta = extractMetadata(code)
@@ -255,7 +255,7 @@ describe('extractMetadata: 语法自由回归（A-6/A-7/A-11）', () => {
       'const wide = true',
       'let parts = cad.array({ n: 3, step: 10 })',
       'if (wide) {',
-      '  cad.box(10, 10, 10, { at: [20, 0, 0] })',
+      '  cad.box(10, 10, 10, { pnt: [15, -5, 0] })',
       '}',
     ].join('\n')
     const meta = extractMetadata(code)
@@ -289,7 +289,7 @@ describe('extractMetadata: 语法自由回归（A-6/A-7/A-11）', () => {
     const code = [
       'const OUTX = 24',
       'const INX = OUTX - 10',
-      'let part0 = cad.box(INX, -10, 30, { centered: true })',
+      'let part0 = cad.box(INX, -10, 30, { pnt: [-0.5 * INX, 5, -15] })',
     ].join('\n')
     const meta = extractMetadata(code)
     expect(meta.lines).toHaveLength(1)
@@ -306,9 +306,9 @@ describe('extractMetadata: 语法自由回归（A-6/A-7/A-11）', () => {
 
   it('A-11 条件块：只读节点不分析内部语义', () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'if (part0 != null) {',
-      '  cad.box(5, 5, 5, { align: "min" })',
+      '  cad.box(5, 5, 5)',
       '}',
     ].join('\n')
     const meta = extractMetadata(code)
@@ -338,8 +338,8 @@ describe('extractMetadata: lines 与固定 fixture 逐字相等（原 A-16 抽�
 describe('extractMetadata: 装配语句识别（P2-f4）', () => {
   it('cad.assembly + asmN.do_assemble：摘要 {name, memberCount, constraintTypes}，普通行不标记', () => {
     const code = [
-      'const part0 = cad.box(20, 20, 20, { centered: true })',
-      'const part1 = cad.box(10, 10, 10, { centered: true })',
+      'const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'const part1 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'const asm1 = cad.assembly({',
       "  name: 'demo',",
       '  members: [part0, part1],',
@@ -376,8 +376,8 @@ describe('extractMetadata: 装配语句识别（P2-f4）', () => {
 
   it('cad.assembly + asmN.solve()：无 name 摘要；solve 行 isAssembly + outputs', () => {
     const code = [
-      'const part0 = cad.box(20, 20, 20, { centered: true })',
-      'const part1 = cad.box(10, 10, 10, { centered: true })',
+      'const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'const part1 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'const asm1 = cad.assembly({',
       '  members: [part0, part1],',
       '  constraints: [',
@@ -401,8 +401,8 @@ describe('extractMetadata: 装配语句识别（P2-f4）', () => {
 
   it('含 face_mate legacy 约束：constraintTypes 收录 face_mate', () => {
     const code = [
-      'const part0 = cad.box(20, 20, 20, { centered: true })',
-      'const part1 = cad.box(10, 10, 10, { centered: true })',
+      'const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'const part1 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'const asm1 = cad.assembly({',
       '  members: [part0, part1],',
       '  constraints: [',
@@ -478,25 +478,25 @@ describe('A3: 引用错误分类诚实化（E_GLOBAL_NOT_ADMITTED vs E_REFERENCE
     // 曾经 `{ Math }` 在提取阶段抛 E_REFERENCE "unknown shorthand identifier" —— 与 longhand
     // `{ q: Math }` 放行形态矛盾，且文案误导为「Math 不认识」。现与 longhand 一致放行。
     expect(() => extractMetadata('let p = { Math }')).not.toThrow()
-    expect(() => extractMetadata('let p = cad.box(1, 1, 1, { align: "min", center: Math.PI > 3 })')).not.toThrow()
+    expect(() => extractMetadata('let p = cad.box(1, 1, 1, { segments: 8, center: Math.PI > 3 })')).not.toThrow()
   })
 })
 
 describe('控制流收窄（2026-12-11）：禁用构造全 AST 位拒绝，if 全位放行', () => {
   /** 构造 → 三位置模板。`%s` 为构造体（声明 + 语句形态由用例给出）。 */
   const positions = (stmt: string): Record<'top' | 'fnBody' | 'arrowBody', string> => ({
-    top: `let warm = cad.box(1, 1, 1, { centered: true })\n${stmt}`,
+    top: `let warm = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })\n${stmt}`,
     fnBody: [
       'function makePart() {',
       `  ${stmt}`,
-      '  return cad.box(1, 1, 1, { centered: true })',
+      '  return cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })',
       '}',
       'let part0 = makePart()',
     ].join('\n'),
     arrowBody: [
       'const mk = () => {',
       `  ${stmt}`,
-      '  return cad.box(1, 1, 1, { centered: true })',
+      '  return cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })',
       '}',
       'let part0 = mk()',
     ].join('\n'),
@@ -504,15 +504,15 @@ describe('控制流收窄（2026-12-11）：禁用构造全 AST 位拒绝，if �
 
   /** 禁用构造 × 三位置：一律 E_CONTROL_FLOW（循环安全三缺口收口）。 */
   const banned: Array<[name: string, construct: RegExp, stmt: string]> = [
-    ['for', /for loops are not allowed in faijs model code/, 'for (let i = 0; i < 3; i++) { cad.box(1, 1, 1, { align: "min" }) }'],
-    ['for-in', /for-in loops are not allowed in faijs model code/, 'for (const k in { a: 1 }) { cad.box(1, 1, 1, { align: "min" }) }'],
-    ['for-of', /for-of loops are not allowed in faijs model code/, 'for (const v of [1]) { cad.box(1, 1, 1, { align: "min" }) }'],
-    ['while', /while loops are not allowed in faijs model code/, 'while (false) { cad.box(1, 1, 1, { align: "min" }) }'],
-    ['do-while', /do-while loops are not allowed in faijs model code/, 'do { cad.box(1, 1, 1, { align: "min" }) } while (false)'],
-    ['switch', /switch statements are not allowed in faijs model code/, 'switch (1) { case 1: cad.box(1, 1, 1, { align: "min" }) }'],
-    ['try', /try\/catch are not allowed in faijs model code/, 'try { cad.box(1, 1, 1, { align: "min" }) } catch (e) { }'],
+    ['for', /for loops are not allowed in faijs model code/, 'for (let i = 0; i < 3; i++) { cad.box(1, 1, 1) }'],
+    ['for-in', /for-in loops are not allowed in faijs model code/, 'for (const k in { a: 1 }) { cad.box(1, 1, 1) }'],
+    ['for-of', /for-of loops are not allowed in faijs model code/, 'for (const v of [1]) { cad.box(1, 1, 1) }'],
+    ['while', /while loops are not allowed in faijs model code/, 'while (false) { cad.box(1, 1, 1) }'],
+    ['do-while', /do-while loops are not allowed in faijs model code/, 'do { cad.box(1, 1, 1) } while (false)'],
+    ['switch', /switch statements are not allowed in faijs model code/, 'switch (1) { case 1: cad.box(1, 1, 1) }'],
+    ['try', /try\/catch are not allowed in faijs model code/, 'try { cad.box(1, 1, 1) } catch (e) { }'],
     ['throw', /throw statements are not allowed in faijs model code/, "throw new Error('x')"],
-    ['labeled', /labeled statements are not allowed in faijs model code/, 'lbl: cad.box(1, 1, 1, { align: "min" })'],
+    ['labeled', /labeled statements are not allowed in faijs model code/, 'lbl: cad.box(1, 1, 1)'],
   ]
 
   for (const [name, reason, stmt] of banned) {
@@ -543,7 +543,7 @@ describe('控制流收窄（2026-12-11）：禁用构造全 AST 位拒绝，if �
   })
 
   it('if/else 全位放行（顶层 blocks kind=condition；函数体/箭头块体不抛）', () => {
-    const p = positions('if (true) { cad.box(2, 2, 2, { align: "min" }) } else { cad.box(3, 3, 3, { align: "min" }) }')
+    const p = positions('if (true) { cad.box(2, 2, 2) } else { cad.box(3, 3, 3) }')
     const meta = extractMetadata(p.top)
     expect(meta.blocks).toHaveLength(1)
     expect(meta.blocks[0].kind).toBe('condition')
@@ -557,7 +557,7 @@ describe('控制流收窄（2026-12-11）：禁用构造全 AST 位拒绝，if �
       extractMetadata([
         'function mk() {',
         '  for (let i = 0; i < 2; i++) {',
-        '    if (i > 0) { return cad.box(1, 1, 1, { align: "min" }) }',
+        '    if (i > 0) { return cad.box(1, 1, 1) }',
         '  }',
         '}',
         'let p = mk()',
@@ -595,7 +595,7 @@ describe('extractMetadata: 预扫描失败路径报错保真', () => {
   it('头部 import + 重复 let：真实文案 + 原文行号，不退化', () => {
     const code = [
       IMP,
-      'let part0 = cad.box(1, 1, 1, { align: "min" })',
+      'let part0 = cad.box(1, 1, 1)',
       'let part1 = cad.translate(part0, [20, 0, 0])',
       'let part1 = cad.rotate_euler(part1, { angles: [0, 0, 30], pivot: [0, 0, 0] })',
     ].join('\n')
@@ -623,7 +623,7 @@ describe('extractMetadata: 预扫描失败路径报错保真', () => {
   })
 
   it('头部 import + 顶层 return：合法终端声明，不再报误导错误', () => {
-    const meta = extractMetadata([IMP, 'let p = cad.box(1, 1, 1, { align: "min" })', 'return p'].join('\n'))
+    const meta = extractMetadata([IMP, 'let p = cad.box(1, 1, 1)', 'return p'].join('\n'))
     expect(meta.terminalShapes).toEqual([{ id: 'p' }])
   })
 

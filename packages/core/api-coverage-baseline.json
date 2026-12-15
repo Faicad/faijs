@@ -1,8 +1,5 @@
 {
   "l1Missing": [
-    "ALIGN_BASE",
-    "ALIGN_CENTER_ALL",
-    "ALIGN_MIN_ALL",
     "AMBIGUITY_THRESHOLD",
     "AUTHORED_LEAF",
     "AXIS_THRESHOLD",
@@ -38,7 +35,6 @@
     "alignOffset",
     "allConstraintsSupported",
     "anchorPoints",
-    "anchorShift",
     "andThen",
     "applyTransformBrep",
     "assertMeshShape",
@@ -138,7 +134,6 @@
     "registerFunctionBrep",
     "releaseShape",
     "replaceCompoundMember",
-    "resolveAlign",
     "resolveCamera",
     "resolveCompoundMember",
     "rotateWithHashEvolution",
@@ -174,9 +169,25 @@
   ],
   "l2Missing": [
     {
+      "name": "CadRuntime",
+      "missing": [
+        "security",
+        "tessellation"
+      ]
+    },
+    {
+      "name": "DirectExecutor",
+      "missing": [
+        "security",
+        "setFaceEvolution",
+        "setRoleTable",
+        "setSolid"
+      ]
+    },
+    {
       "name": "alignTo",
       "missing": [
-        "axis"
+        "plan"
       ]
     },
     {
@@ -247,13 +258,6 @@
       "missing": [
         "as",
         "scaleMode"
-      ]
-    },
-    {
-      "name": "CadRuntime",
-      "missing": [
-        "security",
-        "tessellation"
       ]
     },
     {
@@ -340,15 +344,6 @@
       "name": "defeature",
       "missing": [
         "faces"
-      ]
-    },
-    {
-      "name": "DirectExecutor",
-      "missing": [
-        "security",
-        "setFaceEvolution",
-        "setRoleTable",
-        "setSolid"
       ]
     },
     {
@@ -682,6 +677,12 @@
       "missing": [
         "at",
         "segments"
+      ]
+    },
+    {
+      "name": "sphereBrep",
+      "missing": [
+        "center"
       ]
     },
     {

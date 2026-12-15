@@ -109,7 +109,7 @@ describe('brepkit-clone-fix（clone 能力路由回归）', () => {
     async () => {
       // 20×10×5 box → clone；期望 clone 与源同尺寸同体积。
       const code = [
-        'const b = cad.box(20, 10, 5, { centered: true })',
+        'const b = cad.box(20, 10, 5, { pnt: [-10, -5, -2.5] })',
         'const c = cad.clone(b)',
       ].join('\n')
 
@@ -144,7 +144,7 @@ describe('brepkit-clone-fix（clone 能力路由回归）', () => {
       // identity 命名不在裸 handle 投影上传播（与手写 place 全传播区分）——
       // clone 产物无名，edgeRef 必须结构化报错 E_TOPO_NOT_FOUND，绝不静默选错面。
       const code = [
-        'const b = cad.box(20, 20, 20, { centered: true })',
+        'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
         'const c = cad.clone(b)',
         'const e = cad.edgeRef(c, 1)',
       ].join('\n')

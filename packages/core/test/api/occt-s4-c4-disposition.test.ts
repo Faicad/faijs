@@ -101,7 +101,7 @@ describe('C4-1. cutAll ⇒ 链式 subtract / 一次 boolean（脚本级 + 原生
   // A = [0,10]³；B = A+(5,0,0)；C = A+(0,5,0)
   // A − (B∪C)  = x∈[0,5] ∧ y∈[0,5] ⇒ 体积 5×5×10 = 250
   const SCRIPT =
-    `let part0 = cad.box(10,10,10, { align: 'min' })\n` +
+    `let part0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\n` +
     `let part1 = cad.translate(part0, 5, 0, 0)\n` +
     `let part2 = cad.translate(part0, 0, 5, 0)\n` +
     `let part3 = cad.subtract(part0, part1, part2)\n` +
@@ -271,7 +271,7 @@ describe('C4-3. chamferAsymmetric ⇒ chamfer(type:"twoDistances")', () => {
   it('C3. 脚本面 cad.chamfer(type:"twoDistances") 可执行且体积下降', async () => {
     const r = await exec(
       'brep',
-      `let part0 = cad.box(10,10,10, { align: 'min' })\n` +
+      `let part0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\n` +
         // edges 用 cad.edgeRef(part0, 1) 合成（手写 role 字面量对不上 box 的命名槽，
         // 实测报 E_TOPO_NOT_FOUND）。序号 1 起，与 C1/C2 里 edges[0] 同一个次序口径。
         `let part1 = cad.chamfer(part0, { edges: [cad.edgeRef(part0, 1)], ` +

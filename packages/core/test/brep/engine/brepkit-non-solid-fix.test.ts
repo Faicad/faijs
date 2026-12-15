@@ -166,7 +166,7 @@ describe('brepkit non-solid handle fix（wire/profile/extrude/revolve/section/se
 
     it('sectionByPlane：box → 截面 compound 不崩，mesh 非空', async () => {
       const code =
-        'const b = cad.box(20, 20, 20, { centered: true })\n' +
+        'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
         'const p = cad.sectionByPlane(b, { point: [0, 0, 0], normal: [0, 0, 1] })'
       const shape = await runShape(code, 'p')
       await expectMeshNonEmpty(shape)

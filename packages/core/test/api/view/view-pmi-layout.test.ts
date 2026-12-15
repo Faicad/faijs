@@ -30,7 +30,7 @@ import type { Shape } from '../../../src/shape/types'
 
 /** 一份"什么标注都有"的零件：尺寸 ×2 + 公差框 + 基准 + 粗糙度 + 全局注释 + 螺纹孔。 */
 const FULLY_ANNOTATED = `
-let part0 = cad.box(60, 40, 10, { align: 'min' })
+let part0 = cad.box(60, 40, 10, { pnt: [0, 0, 0] })
 part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceRef(part0, 5) })
 part0.addDimension({ dimType: 'linearX', targets: [cad.faceRef(part0, 1), cad.faceRef(part0, 2)], upperTolerance: 0.1, lowerTolerance: -0.1, symmetric: true })
 part0.addDimension({ dimType: 'linearZ', targets: [cad.faceRef(part0, 5), cad.faceRef(part0, 6)] })
@@ -48,7 +48,7 @@ beforeAll(async () => {
   rt = new CadRuntime({ events: { emit: () => {} } } as HostPorts, {
     cad: createApiNamespaceWithEditorOps(),
   })
-  await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+  await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
 }, 120000)
 
 async function fullyAnnotated(): Promise<Shape> {

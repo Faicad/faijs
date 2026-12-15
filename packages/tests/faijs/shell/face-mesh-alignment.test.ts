@@ -114,8 +114,8 @@ function assertRowMeshAligned(shape: Shape, runtime: SelectorRuntime, label: str
 }
 
 const CASES: Array<{ name: string; code: string }> = [
-  { name: 'box(centered)', code: 'let part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { centered: true })' },
-  { name: 'box(BASE)', code: 'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { align: "min" })' },
+  { name: 'box(centered)', code: 'let part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })' },
+  { name: 'box(BASE)', code: 'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0] })' },
   { name: 'cylinder', code: 'let part0 = cad.cylinder(10 * MM, 20 * MM, { segments: 16 })' },
   { name: 'cone', code: 'let part0 = cad.cone(10 * MM, 0 * MM, 20 * MM, { segments: 16 })' },
 ]

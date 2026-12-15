@@ -65,32 +65,32 @@ faijs 对外 API 全面采用 `Result` / `BrepError` 体系（`ok` / `err` / `is
 
 ---
 
-## 2.5 基元锚点约定（跨 op 设计决定）
+## 2.5 基元落位约定（跨 op 设计决定）
 
-默认对齐是**每个图元的一个固定值，与 `at` 有没有写无关**（2026-12-15 统一）：`box` / `cylinder` / `cone` 是 BASE——X/Y 居中、Z 底面；`sphere` 是三轴居中。所以 `box(w, d, h)` 与 `box(w, d, h, { at: [0,0,0] })` **逐点相同**，`at` 就是一次纯平移。
+**基元的位置参数是 `pnt`，指该图元的构造原点**：`box` / `wedge` 是最小角点，`cylinder` / `cone` 是底面圆心，`sphere` 是球心。与 FreeCAD `Part.makeBox/makeCylinder/makeSphere` 的 `pnt` 同义。
 
-要"角点在原点、底面贴地"这类老形态，必须显式写 `align: 'min'`。`at` 只回答「锚点落在哪」，与 `align` 正交：`align` 选包围盒的哪一侧贴上去，`at` 说那个点落在哪个坐标。
+唯一公式（逐轴独立）：`bbox_min = pnt + nativeMinOffset`，`nativeMinOffset` 为 box `0`、cylinder/cone `(−r,−r,0)`、sphere `(−r,−r,−r)`。没有 `align` / `centered`，也没有默认对齐表。
 
-### 默认对齐实测表（`at` 未出现 / `at: [0,0,0]` 同一行结果）
+### 裸调实测表（`pnt` 缺省 = `[0,0,0]`）
 
 | 调用 | 结果包围盒 min → max |
 |---|---|
-| `box(10, 10, 10)` ≡ `box(10, 10, 10, { at: [0,0,0] })` | `[-5,-5,0] → [5,5,10]`（X/Y 居中、Z 底面） |
-| `box(10, 10, 10, { at: [1,2,3] })` | `[-4,-3,3] → [6,7,13]`（X/Y 居中于 at，Z 底面在 at.z） |
-| `box(10, 10, 10, { align: 'min' })` | `[0,0,0] → [10,10,10]`（老语义：角点在原点） |
-| `box(10, 10, 10, { align: 'center' })` | `[-5,-5,-5] → [5,5,5]`（三轴居中） |
-| `box(10, 10, 10, { at: [1,2,3], align: 'center' })` | `[-4,-3,-2] → [6,7,8]`（三轴居中于 at） |
-| `cylinder(1, 10)` ≡ `cylinder(1, 10, { at: [0,0,0] })` | `[-1,-1,0] → [1,1,10]`（底面轴心在原点） |
-| `cylinder(1, 10, { at: [1,2,3] })` | `[0,1,3] → [2,3,13]`（底面轴心在 at） |
+| `box(10, 10, 10)` | `[0,0,0] → [10,10,10]`（角点在原点） |
+| `box(10, 10, 10, { pnt: [1,2,3] })` | `[1,2,3] → [11,12,13]`（角点在 pnt） |
+| `cylinder(1, 10)` | `[-1,-1,0] → [1,1,10]`（底面轴心在原点） |
+| `cylinder(1, 10, { pnt: [1,2,3] })` | `[0,1,3] → [2,3,13]`（底面轴心在 pnt） |
+| `sphere(1)` | `[-1,-1,-1] → [1,1,1]`（球心在原点） |
 
-`align` 只接受 `'min' | 'center' | 'max'`（单值或 `[X,Y,Z]` 三元组）。`'none'` 已删除：它的唯一含义是"内核原生锚点"，而 brep 与 mesh 的原生锚点不同（box 角点 vs 几何中心），留着就是一条后端相关的隐藏分叉。
+要居中或贴面，用 `alignTo` 一次算完三个轴（`{轴: [锚点, 目标]}`，锚点取 `min` / `center` / `max`，未出现的轴不动）：
 
 ```js
-let plate = cad.box(100 * MM, 80 * MM, 10 * MM)          // X/Y 居中、底面在 z=0
-let plate2 = cad.box(100 * MM, 80 * MM, 10 * MM, { align: 'min' })  // 角点在原点
+let plate = cad.box(100 * MM, 80 * MM, 10 * MM)          // 角点在原点：0..100 / 0..80 / 0..10
+let seated = cad.alignTo(plate, { x: ['center', 0], y: ['center', 0], z: ['min', 0] })  // XY 居中、底面贴 z=0
 let shaft = cad.cylinder(5 * MM, 40 * MM)                // 底面轴心在原点，+Z 向上
-let shaft2 = cad.cylinder(5 * MM, 40 * MM, { at: [0, 0, 10 * MM] })  // 显式定位
+let raised = cad.alignTo(shaft, { z: ['min', 10 * MM] }) // 底面抬到 z=10mm
 ```
+
+`align` / `centered` 已删除（传入抛 `E_ARGS_REMOVED`）；`AlignMode` / `AlignSpec` / `E_ANCHOR_CONFLICT` / `E_INVALID_ALIGN` 一并删除。
 
 涉及 op：`box`、`cylinder`、`cone`、`makeBaseBox`。
 
@@ -154,20 +154,18 @@ let f = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)
 
 ### 3.3 `box` ✅
 
-创建长方体（brepjs 契约）。
+创建长方体。
 
 ```js
 const part0 = cad.box(10 * MM, 20 * MM, 30 * MM)
-const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { at: [15 * MM, 10 * MM, 0], segments: 64 })
-位置原生：`box(width, depth, height)` 与 `box(10 * MM, 20 * MM, 30 * MM, { at: [1, 2, 3] })`
+const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { pnt: [15 * MM, 10 * MM, 0], segments: 64 })
+位置原生：`box(width, depth, height)` 与 `box(10 * MM, 20 * MM, 30 * MM, { pnt: [1, 2, 3] })`
 有量纲位必须写单位字面量（基准单位亦然，`10` 这类裸数字会被拒）。
 两种写法归一到同一对象（位置→对象 + 尾参 options 合并）。旧 `{ size }` 对象形态已废弃，
 传入会抛 `E_ARGS_FORM`（错误提示 ≠ 兼容）。
-锚点：默认 BASE——X/Y 居中、Z 底面贴地，即 `box(w, d, h)` ≡ `box(w, d, h, { at: [0, 0, 0] })`。
-要"角点在原点"这类老形态必须显式写 `align:'min'`（2026-12-15 统一前，省略 `at`
-走的是角点在原点、给了 `at` 走 BASE，两套默认让调用方无法从代码读出位置）。
-`at` 与 `align` 正交：`at` 只管"锚点落在哪"，`align` 只管"包围盒哪一侧贴上去"
-（`align:'min'` = 角点落在 at，`['center','center','max']` = 顶面落在 at）。
+落位：`pnt` 是**最小角点**，与 FreeCAD `Part.makeBox` 一致；brep 与 mesh 两条链路的顶点坐标逐点相同。
+要居中或把底面贴到某个高度，用 cad.alignTo（一条表达式，不必手算 pnt）：
+cad.alignTo(cad.box(10 * MM, 20 * MM, 30 * MM), { x: ['center', 0], y: ['center', 0], z: ['min', 0] })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -175,9 +173,7 @@ const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { at: [15 * MM, 10 * MM, 0], se
 | `width` | `number` | ✅ | — | X 方向边长（mm） |
 | `depth` | `number` | ✅ | — | Y 方向边长（mm） |
 | `height` | `number` | ✅ | — | Z 方向边长（mm） |
-| `at` | `[x,y,z] 可选` |  | 对齐无关：`at:[0,0,0]` 与省略 `at` 完全等价。type:[x,y,z] 可选 | 锚点落点：box 的 `at` 是**底面中心**，逐轴 `['center','center','min']`，不是三轴居中。`at` 只平移，与 |
-| `align` | `string|string[]?` |  | ['center','center','min']（恒为 BASE，与 at 有无无关） | 包围盒哪一侧贴到 at：'min'|'center'|'max'，或 [X,Y,Z] 逐轴 |
-| `centered` | `boolean` |  | false | `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT） |
+| `pnt` | `[x,y,z] 可选` |  | — | 最小角点位置（mm），缺省 [0,0,0]：裸调包围盒为 0..width / 0..depth / 0..height |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
 
 **同步**。Shape 长方体几何，可作为后续 op 的输入。
@@ -204,12 +200,12 @@ const a = cad.circleArc([0,0,0], [0,0,1], 5, 0, 90)
 
 ### 3.5 `cone` ✅
 
-创建圆锥体（brepjs 契约）。radiusTop 等于 radiusBottom 时即圆柱，0 为尖锥。 锚点：`at` 只表"锚点落在哪"（默认锚点 = **底面轴心**，BASE 语义，底面在原点、+Z 延伸）； `align` 表"包围盒哪一侧贴上去"，`centered:true` ≡ `align:['center','center','center']`。
+创建圆锥体。radiusTop 等于 radiusBottom 时即圆柱，0 为尖锥。 落位：`pnt` 是**底面轴心**（FreeCAD `Part.makeCone`），缺省原点 ⇒ 底面在 z=0、沿 +Z 延伸。
 
 ```js
-const c = cad.cone(10, 4, 30)
-const c = cad.cone(10, 0, 30, { at: [0, 0, 20], segments: 64 })
-位置原生：`cone(10, 4, 30)` 与 `cone(10, 4, 30, { at: [0, 0, 20] })`
+const c0 = cad.cone(10, 4, 30)
+const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
+位置原生：`cone(10, 4, 30)` 与 `cone(10, 4, 30, { pnt: [0, 0, 20] })`
 归一到同一对象（位置→装箱 + 尾参 options 合并）。旧 `{ center }`/`{ size }` 对象形态
 已废弃，传入会抛 E_ARGS_FORM（错误提示 ≠ 兼容）。
 ```
@@ -219,9 +215,7 @@ const c = cad.cone(10, 0, 30, { at: [0, 0, 20], segments: 64 })
 | `radiusBottom` | `number` | ✅ | — | 底半径（mm） |
 | `radiusTop` | `number` | ✅ | — | 顶半径（mm），0 为尖锥，非负，等于 radiusBottom 得圆柱 |
 | `height` | `number` | ✅ | — | 高度（mm），沿 +Z 轴 |
-| `at` | `[x,y,z] 可选` |  | — | 锚点落点：底面轴心，逐轴 `['center','center','min']` |
-| `align` | `string|string[]?` |  | ['center','center','min'] | 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴 |
-| `centered` | `boolean` |  | false | `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT） |
+| `pnt` | `[x,y,z] 可选` |  | — | 底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
 
 **同步**。Shape 圆锥体几何，可作为后续 op 的输入。
@@ -361,12 +355,12 @@ constraints: [{ kind:'horizontal', of: { tag:'bottom' } }, { kind:'length', of: 
 
 ### 3.8 `cylinder` ✅
 
-创建圆柱体（brepjs 契约）。 锚点：`at` 只表"锚点落在哪"（默认锚点 = **底面轴心**，BASE 语义，底面在原点、+Z 延伸）； `align` 表"包围盒哪一侧贴上去"，`centered:true` ≡ `align:['center','center','center']`。
+创建圆柱体。 落位：`pnt` 是**底面轴心**（FreeCAD `Part.makeCylinder`），缺省原点 ⇒ 底面在 z=0、沿 +Z 延伸。
 
 ```js
-const c = cad.cylinder(5, 40)
-const c = cad.cylinder(5, 40, { at: [0, 0, 20], segments: 64 })
-位置原生：`cylinder(5, 40)` 与 `cylinder(5, 40, { at: [0, 0, 20] })`
+const c0 = cad.cylinder(5, 40)
+const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
+位置原生：`cylinder(5, 40)` 与 `cylinder(5, 40, { pnt: [0, 0, 20] })`
 归一到同一对象（位置→装箱 + 尾参 options 合并）。旧 `{ center }` 对象形态已废弃，
 传入会抛 `E_ARGS_FORM`（错误提示 ≠ 兼容）。
 ```
@@ -375,9 +369,7 @@ const c = cad.cylinder(5, 40, { at: [0, 0, 20], segments: 64 })
 |---|---|---|---|---|
 | `radius` | `number` | ✅ | — | 底面半径（mm） |
 | `height` | `number` | ✅ | — | 高度（mm），沿 +Z 轴 |
-| `at` | `[x,y,z] 可选` |  | — | 锚点落点：底面轴心，逐轴 `['center','center','min']` |
-| `align` | `string|string[]?` |  | ['center','center','min'] | 包围盒哪一侧贴到 at：'min'|'center'|'max'|'none'，或 [X,Y,Z] 逐轴 |
-| `centered` | `boolean` |  | false | `align:['center','center','center']` 的语法糖（与 align 同给报 E_ANCHOR_CONFLICT） |
+| `pnt` | `[x,y,z] 可选` |  | — | 底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius, ±radius, 0..height |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
 
 **同步**。Shape 圆柱体几何，可作为后续 op 的输入。
@@ -898,18 +890,16 @@ const sk = cad.sketchOnSurface({ contours: [loop], on: cad.cylinder(20, 30), fac
 创建球体。
 
 ```js
-const r = cad.sphere({ radius: 10 })
-const r = cad.sphere(10, { at: [0, 0, 10], segments: 64 })
-const r = cad.sphere({ radius: 10, segments: 64, center: [0,0,10] })
+const r0 = cad.sphere(10)
+const r1 = cad.sphere(10, { pnt: [0, 0, 10], segments: 64 })
+const r2 = cad.sphere({ radius: 10, segments: 64 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `radius` | `number` | ✅ | — | 半径（mm） |
+| `pnt` | `[x,y,z] 可选` |  | — | 球心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响面数） |
-| `center` | `[x,y,z]` |  | [0,0,0]（原点） | 球心位置（at 的同义别名） |
-| `at` | `` |  | — | 球心位置（center 的同义别名，brepjs 契约；双形态合法） |
-| `align` | `string|string[]?` |  | 'center'（球心落在该点） | 包围盒哪一侧贴到球心位置：'min'|'center'|'max'|'none'，或 [X,Y,Z] |
 
 **同步**。Shape 球体几何，可作为后续 op 的输入。
 
@@ -1122,25 +1112,25 @@ const spine = cad.wireFromEdges([cad.circleArc([0,-10,0],[1,0,0],10,0*DEGREE,90*
 
 ### 4.1 `alignTo` ✅
 
-把形状沿某一轴平移，使其包围盒的指定锚点落到目标坐标。
+把形状沿轴平移，使其包围盒的指定锚点落到目标坐标。
 
 ```js
-// 把零件放到 XY 平面上（最低点抬到 z=0）
-const flat = cad.alignTo(part0, 'z')
-// 居中：把 x 方向的包围盒中点移到 0
-const centered = cad.alignTo(part0, 'x', { target: 0, anchor: 'center' })
+// 居中放在原点
+const centered = cad.alignTo(part0, { x: ['center', 0], y: ['center', 0], z: ['center', 0] })
+// 底面贴 z=0、XY 居中（最常见的"摆到台面上"）
+const onTable = cad.alignTo(part0, { x: ['center', 0], y: ['center', 0], z: ['min', 0] })
+// 只动一个轴：让右端面落到 x=100
+const moved = cad.alignTo(part0, { x: ['max', 100] })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shape` | `Shape` | ✅ | — | 被对齐的形状 |
-| `axis` | `string` | ✅ | — | 对齐的目标轴（x/y/z） |
-| `target` | `number` |  | ）。type:number required:false | 目标坐标（缺省交由原生 |
-| `anchor` | `string` |  | ）。type:string required:false | 包围盒锚点 min|center|max（缺省交由原生 |
+| `plan` | `object` | ✅ | — | 对齐计划：`{ x?: [anchor, target], y?: ..., z?: ... }`，锚点取包围盒 `min|center|max`，两者都必填 |
 
 **同步**。Shape 对齐后的形状。
 
-> 平台 op：仅 occt 引擎（原生 alignX/alignY/alignZ，L1 契约无对应成员）。 非 occt 引擎执行前报错；brep_mock 不拦截。 输入的原形状**不会被改动**——原生返回新句柄。
+> 输入的原形状**不会被改动**——返回新形状。 多轴一次算完，只施加一次平移（不产生中间形状、不重复推导拓扑命名）。
 
 ### 4.2 `applyMatrix` ✅
 
@@ -1944,7 +1934,7 @@ const p = cad.rectangularPattern(part0, { xDir: [1,0,0], xCount: 3, xSpacing: 20
 旋转成形：把平面轮廓绕轴旋转（兼容生成投影签名）。 **硬约束（实测，2026-11-14）**：截面平面必须**包含**旋转轴。轴垂直于截面平面时 轮廓只是在自身平面里打转，永远扫不出体积——产物 volume=0、包围盒某向厚度=0， 而 `shapeType` 仍报 `'solid'`（所以类型判断抓不住）。此时抛 `E_REVOLVE_ZERO_THICKNESS`。 对照（同一台机器、同一内核）： - 截面在 **XZ**、绕 **Z** 转 182° → volume 7466.74（Pappus 精确值）； - 截面在 **XZ**、绕 **Z** 转 2π → volume 14769.37； - 截面在 **XY**、绕 **Z** 转任何角度 → volume 0（退化）。 `cad.profile` 没有 plane 参数（轮廓永远画在 XY），所以"让截面落在含轴平面" 需要显式搬运，例如 `cad.rotate_euler(profile, { angles: [90 * DEGREE, 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。 **角度单位（2026-12-14 裁定）**：`angle` 是**度**，与语言基单位一致；缺省 360。 遗留弧度写法（`2 * Math.PI` / `Math.PI / 2` / 手打 `1.5708`）被启发式识别并上报 notice（`W_ANGLE_GUESS`）；`|angle| > 360` 抛 `E_ANGLE_OUT_OF_RANGE`（多整周对 OCCT 无意义，且此前 14 圈会静默出怪体）。
 
 ```js
-const p1 = cad.revolve(part0, { axis: [0, 0, 1], at: [0, 0, 0], angle: 90 * DEGREE })
+const p1 = cad.revolve(part0, { axis: [0, 0, 1], axisPoint: [0, 0, 0], angle: 90 * DEGREE })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -2442,7 +2432,7 @@ const c = cad.compound({ members: [pad, pocket, pad001], dropSubsumed: [0, 1, 2]
 > 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（无几何输出，服务于编辑器画布与时间线），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。**平台侧需要几何复合体请用 `cad.compound`**（内核 `makeCompound`，持 OCCT 句柄，可变换/可导出）。
 
 ```js
-const part0 = cad.box(30, 20, 10, { centered: true })
+const part0 = cad.box(30 * MM, 20 * MM, 10 * MM, { pnt: [-15 * MM, -10 * MM, -5 * MM] })
 cad.group({ name: '底板组', members: [part0] })
 ```
 

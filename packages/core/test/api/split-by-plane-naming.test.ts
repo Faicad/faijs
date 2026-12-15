@@ -21,7 +21,7 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { createEditorRuntime } from '../support/editor-ops'
 
-const BOX = `const b = cad.box(10, 10, 10, { align: 'min' })`
+const BOX = `const b = cad.box(10, 10, 10, { pnt: [0, 0, 0] })`
 
 /** 契约写法：解构具名产物。 */
 const DESTRUCTURE = `${BOX}

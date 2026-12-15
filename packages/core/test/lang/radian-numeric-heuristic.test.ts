@@ -129,7 +129,7 @@ describe('回归：既有角度规则不变', () => {
   })
 
   it('长度槽的数值不受影响（1.5708 在 length 槽按 mm 读）', () => {
-    const meta = metaOf('let b = cad.box(1.5708, 10 * MM, 5 * MM, { align: "min" })')
+    const meta = metaOf('let b = cad.box(1.5708, 10 * MM, 5 * MM)')
     expect(meta.radianWraps).toHaveLength(0)
     expect(codes(meta.dimWarnings)).toEqual(['E_DIM_BARE_NUMBER'])
   })

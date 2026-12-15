@@ -1,18 +1,15 @@
 /**
- * `align` 逐轴锚点回归：`at` 只负责平移，默认对齐由 op 固定（2026-12-15 统一）。
+ * 基元落位语义（FreeCAD `Part` 口径）：`pnt` 是**构造原点**。
  *
- * 三件事必须同时钉住，缺一个就可能在别的路径上悄悄错位：
- * 1. **默认值唯一**：`box(w,d,h)` ≡ `box(w,d,h,{at:[0,0,0]})`，默认即 BASE
- *    （X/Y 居中、Z 底面）；想要老的"角点在原点"必须显式写 `align:'min'`。
- *    统一前"裸调用取原生锚点、有 at 取 BASE"两套语义并存，是 2026-12-14
- *    两次误判（多刀 cut 只吃一刀、common 数量级离谱）的直接原因。
- * 2. **`at` 与 `align` 正交**：`align:'min'` 让角点落在 at、`['center','center','max']`
- *    让顶面落在 at、`centered:true` 是三轴居中的语法糖；`align:'none'` 已删除
- *    （它要求"内核原生锚点"，而 brep/mesh 的原生锚点不同，等于留一条后端分叉）。
- * 3. **两条路径同结果**：brep（OCCT，原生角点/底面在原点）与 mesh（three，几何中心在原点）
- *    的 nativeMin 不同，代入同一条 `anchorShift` 公式后包围盒必须逐点一致。
+ * - box：最小角点 → bbox = `pnt .. pnt + size`
+ * - cylinder / cone：底面轴心 → bbox = `pnt - (r, r, 0) .. pnt + (r, r, h)`
+ * - sphere：球心 → bbox = `pnt - (r, r, r) .. pnt + (r, r, r)`
  *
- * 公式来源：`packages/core/src/anchor.ts`。
+ * 钉三件事：
+ * 1. **两条链路逐点一致**：brep（OCCT，角点/底面本就在原点）与 mesh（three，几何中心在原点）
+ *    各自在构造处一次性换算，最终包围盒必须相同。
+ * 2. **旧参数确实没了**：`align` / `centered` 报 `E_ARGS_REMOVED`，`at` / `center` 静默兼容。
+ * 3. **要居中/对齐用 `alignTo`**：它按包围盒锚点平移，不新增几何概念。
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
@@ -20,7 +17,8 @@ import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { box, cone, cylinder, sphere } from '../../src/api/primitives'
-import { assertBoxParams, assertCylinderParams, assertSphereParams } from '../../src/api/primitives'
+import { alignTo, type AlignPlan } from '../../src/api/align'
+import { rejectAlignParams, resolvePnt } from '../../src/anchor'
 import type { BoxParams, CylinderParams, Shape, SphereParams } from '../../src/shape/types'
 
 beforeAll(async () => {
@@ -40,22 +38,17 @@ async function setBackend(mode: 'mesh' | 'brep'): Promise<void> {
   } as unknown as Backends)
 }
 
-/**
- * op 返回值是 awaitable 句柄，测试里统一折成 Shape 再量包围盒。
- * op 的脚本面入参是 `Record<string, unknown>`（双形态归一后的 baggage），这里用
- * 字面量展开拿到隐式索引签名，保留上面 `BoxParams` 等强类型对用例本身的检查。
- */
 async function mkBox(params: BoxParams): Promise<Shape> {
-  const p: Record<string, unknown> = { ...params }
-  return (await box(p)) as Shape
+  return (await box({ ...params } as Record<string, unknown>)) as Shape
 }
 async function mkCylinder(params: CylinderParams): Promise<Shape> {
-  const p: Record<string, unknown> = { ...params }
-  return (await cylinder(p)) as Shape
+  return (await cylinder({ ...params } as Record<string, unknown>)) as Shape
+}
+async function mkCone(params: CylinderParams): Promise<Shape> {
+  return (await cone({ ...params } as Record<string, unknown>)) as Shape
 }
 async function mkSphere(params: SphereParams): Promise<Shape> {
-  const p: Record<string, unknown> = { ...params }
-  return (await sphere(p)) as Shape
+  return (await sphere({ ...params } as Record<string, unknown>)) as Shape
 }
 
 /** 载荷三角化的三轴 bbox（`[minX,minY,minZ,maxX,maxY,maxZ]`）。 */
@@ -72,65 +65,47 @@ function bbox6(s: Shape): [number, number, number, number, number, number] {
   return out
 }
 
-/** 期望 bbox 用「每轴 [min,max]」表达，读起来跟断言一致。 */
 type Span = [number, number]
 interface Case {
   name: string
   make: () => Promise<Shape>
-  /** [x, y, z] 三个跨度 */
   span: [Span, Span, Span]
-  /** 曲面（圆柱/球）三角化内接带来的偏差；box 用 1e-6。 */
+  /** 曲面三角化内接带来的偏差；box 用 1e-6。 */
   tol?: number
 }
 
 const CASES: Case[] = [
-  // ── 默认值：唯一一条，与 at 有无无关 ──
   {
-    name: 'box 裸调用：BASE（X/Y 居中、Z 底面）',
+    name: 'box 裸调用：最小角点在原点',
     make: () => mkBox({ width: 10, depth: 10, height: 10 }),
-    span: [[-5, 5], [-5, 5], [0, 10]],
-  },
-  {
-    name: 'box {at:[0,0,0]}：与裸调用逐点相同（统一的判据）',
-    make: () => mkBox({ width: 10, depth: 10, height: 10, at: [0, 0, 0] }),
-    span: [[-5, 5], [-5, 5], [0, 10]],
-  },
-  {
-    name: "box {align:'min'}：显式取老语义（角点在原点）",
-    make: () => mkBox({ width: 10, depth: 10, height: 10, align: 'min' }),
     span: [[0, 10], [0, 10], [0, 10]],
   },
   {
-    name: 'box {at}：底面中心落在 at',
-    make: () => mkBox({ width: 10, depth: 10, height: 10, at: [50, 0, 20] }),
-    span: [[45, 55], [-5, 5], [20, 30]],
+    name: 'box {pnt:[0,0,5]}：最小角点落在 pnt',
+    make: () => mkBox({ width: 10, depth: 10, height: 10, pnt: [0, 0, 5] }),
+    span: [[0, 10], [0, 10], [5, 15]],
   },
   {
-    name: 'box {centered:true}：原点居中',
-    make: () => mkBox({ width: 10, depth: 10, height: 10, centered: true }),
-    span: [[-5, 5], [-5, 5], [-5, 5]],
+    name: 'box {at}：旧名静默兼容，语义同 pnt',
+    make: () => mkBox({ width: 10, depth: 10, height: 10, at: [0, 0, 5] }),
+    span: [[0, 10], [0, 10], [5, 15]],
   },
   {
-    name: 'box {at,centered:true}：at 成为几何中心（糖）',
-    make: () => mkBox({ width: 10, depth: 10, height: 10, at: [50, 0, 20], centered: true }),
-    span: [[45, 55], [-5, 5], [15, 25]],
+    name: 'cylinder 裸调用：底面轴心在原点',
+    make: () => mkCylinder({ radius: 5, height: 10 }),
+    span: [[-5, 5], [-5, 5], [0, 10]],
+    tol: 0.05,
   },
   {
-    name: 'cylinder {at}：底面轴心落在 at',
-    make: () => mkCylinder({ radius: 5, height: 10, at: [0, 0, 20] }),
+    name: 'cylinder {pnt:[0,0,20]}：底面轴心落在 pnt',
+    make: () => mkCylinder({ radius: 5, height: 10, pnt: [0, 0, 20] }),
     span: [[-5, 5], [-5, 5], [20, 30]],
     tol: 0.05,
   },
   {
-    name: 'cylinder {at,centered:true}：at 成为中心',
-    make: () => mkCylinder({ radius: 5, height: 10, at: [0, 0, 20], centered: true }),
-    span: [[-5, 5], [-5, 5], [15, 25]],
-    tol: 0.05,
-  },
-  {
-    name: 'sphere {center}：球心落在 center',
-    make: () => mkSphere({ radius: 5, center: [0, 0, 10] }),
-    span: [[-5, 5], [-5, 5], [5, 15]],
+    name: 'cone {pnt:[10,0,0]}：底面轴心落在 pnt',
+    make: () => mkCone({ radiusBottom: 5, radiusTop: 2, height: 10, pnt: [10, 0, 0] } as never),
+    span: [[5, 15], [-5, 5], [0, 10]],
     tol: 0.05,
   },
   {
@@ -139,33 +114,10 @@ const CASES: Case[] = [
     span: [[-5, 5], [-5, 5], [-5, 5]],
     tol: 0.05,
   },
-
-  // ── 新能力：align 决定"哪一侧贴到 at" ──
   {
-    name: "box {at, align:'min'}：角点落在 at",
-    make: () => mkBox({ width: 10, depth: 10, height: 10, at: [50, 0, 20], align: 'min' }),
-    span: [[50, 60], [0, 10], [20, 30]],
-  },
-  {
-    name: "box {at, align:['center','center','max']}：顶面落在 at",
-    make: () => mkBox({ width: 10, depth: 10, height: 10, at: [50, 0, 20], align: ['center', 'center', 'max'] }),
-    span: [[45, 55], [-5, 5], [10, 20]],
-  },
-  {
-    name: "box {at, align:'max'}：远角落在 at",
-    make: () => mkBox({ width: 10, depth: 10, height: 10, at: [50, 0, 20], align: 'max' }),
-    span: [[40, 50], [-10, 0], [10, 20]],
-  },
-  {
-    name: "cylinder {at, align:'min'}：bbox 最小角落在 at",
-    make: () => mkCylinder({ radius: 5, height: 10, at: [0, 0, 20], align: 'min' }),
-    span: [[0, 10], [0, 10], [20, 30]],
-    tol: 0.05,
-  },
-  {
-    name: "sphere {center, align:'min'}：bbox 最小角落在 center",
-    make: () => mkSphere({ radius: 5, center: [0, 0, 10], align: 'min' }),
-    span: [[0, 10], [0, 10], [10, 20]],
+    name: 'sphere {center:[0,0,10]}：旧名兼容，球心落在 center',
+    make: () => mkSphere({ radius: 5, center: [0, 0, 10] }),
+    span: [[-5, 5], [-5, 5], [5, 15]],
     tol: 0.05,
   },
 ]
@@ -180,7 +132,7 @@ function expectSpan(shape: Shape, span: [Span, Span, Span], tol: number): void {
   }
 }
 
-describe.each(['brep', 'mesh'] as const)('align 语义（%s 路径）', (mode) => {
+describe.each(['brep', 'mesh'] as const)('pnt 语义（%s 路径）', (mode) => {
   for (const c of CASES) {
     it(c.name, async () => {
       await setBackend(mode)
@@ -190,71 +142,52 @@ describe.each(['brep', 'mesh'] as const)('align 语义（%s 路径）', (mode) =
   }
 })
 
-/**
- * 字面量调用点：L2 参数覆盖扫描（`scripts/check-api-test-coverage.ts`）只认
- * `sphere({...})` 这种直呼形态，走 `mkSphere(params)` 的变量传参会把 `align`
- * 误判成"未覆盖"。这条既锁语义、也让扫描看得见。
- */
-describe('字面量调用点：sphere 的 align 真被带到 op 入参', () => {
-  it('sphere({ radius, center, align:"min" }) → 最小角落在 center', async () => {
-    await setBackend('brep')
-    const shape = (await sphere({ radius: 5, center: [0, 0, 10], align: 'min' })) as Shape
-    expectSpan(shape, [[0, 10], [0, 10], [10, 20]], 0.05)
+describe('已删除的锚点参数：报 E_ARGS_REMOVED', () => {
+  it('box 收到 align 直接拒绝，并指向 alignTo', async () => {
+    await expect(box({ width: 10, depth: 10, height: 10, align: 'center' } as never)).rejects.toThrow(/E_ARGS_REMOVED/)
+  })
+
+  it('cylinder 收到 centered 直接拒绝', async () => {
+    await expect(cylinder({ radius: 5, height: 10, centered: true } as never)).rejects.toThrow(/E_ARGS_REMOVED/)
   })
 })
 
-/**
- * 字面量调用点：box/cone/cylinder 同 sphere（上方 describe）——L2 参数覆盖扫描
- * （`scripts/check-api-test-coverage.ts`）只认 `box({...})` 这种直呼形态，
- * 走 `mkBox(params)` 的变量传参会把 `align` 误判成"未覆盖"。每图元钉一条。
- */
-describe('字面量调用点：box/cone/cylinder 的 align 真被带到 op 入参', () => {
-  it('box({ width, depth, height, at, align:"min" }) → bbox 最小角落在 at', async () => {
-    await setBackend('brep')
-    const shape = (await box({ width: 10, depth: 10, height: 10, at: [50, 0, 20], align: 'min' })) as Shape
-    expectSpan(shape, [[50, 60], [0, 10], [20, 30]], 1e-6)
+describe('anchor.ts 的两个裁决函数（唯一落位入口）', () => {
+  it('resolvePnt：都不给 → 原点；只给 pnt → pnt；只给旧名 → 旧名；同值双写 → 接受', () => {
+    expect(resolvePnt({ op: 'box' })).toEqual([0, 0, 0])
+    expect(resolvePnt({ op: 'box', pnt: [1, 2, 3] })).toEqual([1, 2, 3])
+    expect(resolvePnt({ op: 'box', legacy: [4, 5, 6], legacyName: 'at' })).toEqual([4, 5, 6])
+    expect(resolvePnt({ op: 'sphere', legacy: [7, 8, 9], legacyName: 'center' })).toEqual([7, 8, 9])
+    expect(resolvePnt({ op: 'box', pnt: [1, 2, 3], legacy: [1, 2, 3], legacyName: 'at' })).toEqual([1, 2, 3])
   })
 
-  it("cone({ radiusBottom, radiusTop, height, at, align:['min','min','max'] }) → 底面在 z=at、顶面收缩端贴 at", async () => {
-    await setBackend('brep')
-    const shape = (await cone({
-      radiusBottom: 5, radiusTop: 2, height: 10, at: [20, 0, 30], align: ['min', 'min', 'max'],
-    })) as Shape
-    // align max on z：z 跨度 [at-10, at]；xy 以 bbox 最小角贴 at（三角化容差放宽）
-    expectSpan(shape, [[20, 30], [0, 10], [20, 30]], 0.05)
+  it('resolvePnt：pnt 与旧名异值 → E_ARGS_DUP', () => {
+    expect(() =>
+      resolvePnt({ op: 'box', pnt: [1, 2, 3], legacy: [9, 9, 9], legacyName: 'at' }),
+    ).toThrow(/E_ARGS_DUP/)
   })
 
-  it("cylinder({ radius, height, at, align:'min' }) → bbox 最小角落在 at", async () => {
-    await setBackend('brep')
-    const shape = (await cylinder({ radius: 5, height: 10, at: [30, 0, 40], align: 'min' })) as Shape
-    expectSpan(shape, [[30, 40], [0, 10], [40, 50]], 0.05)
+  it('rejectAlignParams：认得 align / centered，其它键放行', () => {
+    expect(() => rejectAlignParams('box', { align: 'center' })).toThrow(/E_ARGS_REMOVED/)
+    expect(() => rejectAlignParams('box', { centered: true })).toThrow(/E_ARGS_REMOVED/)
+    expect(() => rejectAlignParams('box', { pnt: [0, 0, 0], segments: 8 })).not.toThrow()
   })
 })
 
-describe('align 与 centered 的冲突/值域（api 层第一道防线）', () => {
-  it('centered + align 同给 → E_ANCHOR_CONFLICT（并印出等价写法）', () => {
-    const bad = () => assertBoxParams({
-      width: 1, depth: 1, height: 1, at: [0, 0, 0], centered: true, align: 'center',
-    })
-    expect(bad).toThrow(/E_ANCHOR_CONFLICT/)
-    expect(bad).toThrow(/align:\['center','center','center'\]/)
+describe('alignTo：包围盒锚点落到目标（多轴一次算）', () => {
+  it('center-all @ 原点：box 变成 [-5,5]³', async () => {
+    await setBackend('brep')
+    const b = (await mkBox({ width: 10, depth: 10, height: 10 })) as Shape
+    const plan: AlignPlan = { x: ['center', 0], y: ['center', 0], z: ['center', 0] }
+    const moved = (await alignTo(b, plan)) as Shape
+    expectSpan(moved, [[-5, 5], [-5, 5], [-5, 5]], 1e-6)
   })
 
-  it('非法 align 单值 / 非法三元组 / 已删除的 none → E_INVALID_ALIGN', () => {
-    expect(() => assertCylinderParams({ radius: 1, height: 1, align: 'centre' })).toThrow(/E_INVALID_ALIGN/)
-    expect(() => assertCylinderParams({ radius: 1, height: 1, align: ['min', 'center'] })).toThrow(/E_INVALID_ALIGN/)
-    expect(() => assertCylinderParams({ radius: 1, height: 1, align: ['min', 'none', 'max'] })).toThrow(/E_INVALID_ALIGN/)
-    // `none` 曾等于"内核原生锚点"；统一后不再有这一档（brep 角点 ≠ mesh 中心，必须拒绝）。
-    expect(() => assertCylinderParams({ radius: 1, height: 1, align: 'none' })).toThrow(/E_INVALID_ALIGN/)
-  })
-
-  it('centered:false 与省略等价（不改变默认锚点）', () => {
-    expect(() => assertBoxParams({ width: 1, depth: 1, height: 1, centered: false })).not.toThrow()
-    expect(() => assertBoxParams({ width: 1, depth: 1, height: 1, centered: false, at: [1, 2, 3] })).not.toThrow()
-  })
-
-  it('sphere 把 center 当锚点校验冲突', () => {
-    expect(() => assertSphereParams({ radius: 1, center: [0, 0, 1], centered: true, align: 'center' }))
-      .toThrow(/E_ANCHOR_CONFLICT/)
+  it('只给一轴时其余轴不动；输入形状不被改写', async () => {
+    await setBackend('brep')
+    const b = (await mkBox({ width: 10, depth: 10, height: 10 })) as Shape
+    const moved = (await alignTo(b, { x: ['max', 100] } as never)) as Shape
+    expectSpan(moved, [[90, 100], [0, 10], [0, 10]], 1e-6)
+    expectSpan(b, [[0, 10], [0, 10], [0, 10]], 1e-6)
   })
 })

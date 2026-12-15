@@ -37,7 +37,7 @@ function exec(code: string): Promise<ExecutionResult> {
 }
 
 async function boxShape(): Promise<Shape> {
-  const result = await exec('let part0 = cad.box(10, 20, 30, { align: "min" })\n')
+  const result = await exec('let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })\n')
   expect(result.failedAt).toBeUndefined()
   const shape = result.outputs.get(asPartName('part0'))
   expect(shape).toBeDefined()
@@ -116,7 +116,7 @@ describe('faceBySelector — 语义选择器 → FaceTopoRef', () => {
 describe('B′ 端到端：脚本里把选择器结果喂给 PMI target', () => {
   it('cad.faceBySelector(part0, ">Z") → addDatum → ExecutionResult.pmi', async () => {
     const result = await exec(`
-let part0 = cad.box(10, 20, 30, { align: 'min' })
+let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })
 part0.addDatum({ identifier: 'A', datumType: 'datumPlane', target: cad.faceBySelector(part0, '>Z') })
 `)
     expect(result.failedAt).toBeUndefined()

@@ -53,13 +53,13 @@ function structureOf(result: { compounds?: Map<string, string[]>; terminals?: Ar
 describe('cad.group 双调用形态（mesh 模式）', () => {
   it('位置参数 cad.group(a, b) 与对象形态 cad.group({ members }) 结构面等价', async () => {
     const positional = await run('mesh', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
-      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const g = cad.group(a, b)',
     ].join('\n'))
     const object = await run('mesh', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
-      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const g = cad.group({ members: [a, b] })',
     ].join('\n'))
 
@@ -75,13 +75,13 @@ describe('cad.group 双调用形态（mesh 模式）', () => {
 
   it('数组形态 cad.group([a, b]) 与位置参数结构面等价（此前被当成 options → 空组）', async () => {
     const arrayForm = await run('mesh', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
-      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const g = cad.group([a, b])',
     ].join('\n'))
     const positional = await run('mesh', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
-      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const g = cad.group(a, b)',
     ].join('\n'))
     expect(structureOf(arrayForm.result)).toEqual(structureOf(positional.result))
@@ -98,8 +98,8 @@ describe('cad.group 双调用形态（mesh 模式）', () => {
 
   it('位置参数 + setName → compoundNames 携带显示名（与对象形态同口径）', async () => {
     const code = [
-      'const a = cad.box(10, 10, 10, { centered: true })',
-      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const g = cad.group(a, b)',
       'g.setName("皮卡丘")',
     ].join('\n')
@@ -110,7 +110,7 @@ describe('cad.group 双调用形态（mesh 模式）', () => {
 
   it('单成员位置参数 cad.group(a) → 单成员组（此前是空组，无存量依赖）', async () => {
     const { result } = await run('mesh', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'const g = cad.group(a)',
     ].join('\n'))
     expect(result.compounds?.get(asPartName('g'))).toEqual([asPartName('a')])
@@ -119,7 +119,7 @@ describe('cad.group 双调用形态（mesh 模式）', () => {
 
   it('对象形态回归：name / members / 空对象 / 空调用行为不变', async () => {
     const named = await run('mesh', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'const g = cad.group({ name: "G", members: [a] })',
     ].join('\n'))
     expect(named.result.compounds?.get(asPartName('g'))).toEqual([asPartName('a')])
@@ -127,13 +127,13 @@ describe('cad.group 双调用形态（mesh 模式）', () => {
     expect(named.result.compoundNames?.size ?? 0).toBe(0)
 
     const emptyObj = await run('mesh', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'const g = cad.group({})',
     ].join('\n'))
     expect(emptyObj.result.compounds?.get(asPartName('g'))).toEqual([])
 
     const emptyCall = await run('mesh', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'const g = cad.group()',
     ].join('\n'))
     expect(emptyCall.result.compounds?.get(asPartName('g'))).toEqual([])
@@ -141,8 +141,8 @@ describe('cad.group 双调用形态（mesh 模式）', () => {
 
   it('位置参数形态不产生 group_o<n> 成员副本（结构壳不展开）', async () => {
     const { result } = await run('mesh', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
-      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const g = cad.group(a, b)',
     ].join('\n'))
     const terminalIds = (result.terminals ?? []).map((t) => t.id)
@@ -157,8 +157,8 @@ describe('cad.group 双调用形态（mesh 模式）', () => {
     // 判定：每个无几何输出的终端必须被认作「用户组」或经 outputs 提供几何，
     // 否则即为可复现该报错的数据缺陷。
     const { result } = await run('mesh', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
-      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const g = cad.group(a, b)',
       'g.setName("皮卡丘")',
     ].join('\n'))
@@ -183,9 +183,9 @@ describe('cad.group 双调用形态（mesh 模式）', () => {
     // 贴近 2026-10-23 用户脚本：尾巴 = union 结果，group 成员里含它。union 消费
     // 其输入（a/b），keep 保留 union 产物与另一成员 → terminals 只含存活件与组。
     const { result } = await run('mesh', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
-      'const b = cad.box(20, 20, 20, { centered: true })',
-      'const c = cad.box(5, 5, 5, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+      'const c = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })',
       'const tail = cad.union(a, b)',
       'const g = cad.group(tail, c)',
     ].join('\n'))
@@ -210,13 +210,13 @@ describe('cad.group 双调用形态（mesh 模式）', () => {
 describe('cad.assembly 双调用形态（mesh 模式）', () => {
   it('位置参数 cad.assembly(a, b) 与对象形态结构面等价（无约束语义）', async () => {
     const positional = await run('mesh', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
-      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const g = cad.assembly(a, b)',
     ].join('\n'))
     const object = await run('mesh', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
-      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const g = cad.assembly({ members: [a, b] })',
     ].join('\n'))
     expect(structureOf(positional.result)).toEqual(structureOf(object.result))
@@ -232,8 +232,8 @@ describe('group 双调用形态：mesh / brep 链路结构面一致', () => {
 
   it('位置参数 cad.group(a, b) 在两种模式下结构面相同', async () => {
     const code = [
-      'const a = cad.box(10, 10, 10, { centered: true })',
-      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const g = cad.group(a, b)',
     ].join('\n')
     const mesh = await run('mesh', code)
@@ -251,8 +251,8 @@ describe('结构壳 group / assembly 不登记合并拓扑（2026-10-23）', () 
 
   const pikachuLike = (groupCall: string) =>
     [
-      'const a = cad.box(10, 10, 10, { centered: true })',
-      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       `const g = ${groupCall}`,
       'g.setName("皮卡丘")',
     ].join('\n')
@@ -282,8 +282,8 @@ describe('结构壳 group / assembly 不登记合并拓扑（2026-10-23）', () 
 
   it('位置参数 cad.assembly(a, b) 不登记装配合并拓扑', async () => {
     const { result } = await run('brep', [
-      'const a = cad.box(10, 10, 10, { centered: true })',
-      'const b = cad.box(20, 20, 20, { centered: true })',
+      'const a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const g = cad.assembly(a, b)',
     ].join('\n'))
     expect(result.topology?.has(asPartName('g'))).toBe(false)

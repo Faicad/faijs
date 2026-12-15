@@ -177,8 +177,8 @@ describe('GOTCHA：fixedRotation 走缺省 solver（chain）在脚本全链路�
     try {
       // 便宜零件（圆柱）就够验证分派行为——真齿轮路径由上面三个用例覆盖
       const code = [
-        'let c0 = cad.cylinder(10, 20, { centered: false })',
-        'let c1 = cad.cylinder(4, 10, { centered: true, at: [30, 0, 5] })',
+        'let c0 = cad.cylinder(10, 20, { pnt: [0, 0, 0] })',
+        'let c1 = cad.cylinder(4, 10, { pnt: [30, 0, 0] })',
         'let asm0 = cad.assembly({ name: "A", members: [c0, c1], constraints: [',
         "  { type: 'fixed', part: 'c0' },",
         "  { type: 'fixedRotation', part: 'c1' },",

@@ -44,7 +44,7 @@ function terminalIds(result: ExecutionResult): string[] {
   return result.terminals.map((t) => String(t.id)).sort()
 }
 
-const BOX = 'let part0 = cad.box(20, 20, 20, { centered: true })'
+const BOX = 'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })'
 const SPHERE = 'let part1 = cad.sphere({ radius: 8 })'
 
 describe('boolean family: consumes its inputs', () => {
@@ -100,7 +100,7 @@ describe('boolean aliases: one function object, no second implementation', () =>
       [
         BOX,
         SPHERE,
-        'let part2 = cad.box(6, 30, 6, { centered: true })',
+        'let part2 = cad.box(6, 30, 6, { pnt: [-3, -15, -3] })',
         'let part3 = cad.cut(part0, part1, part2)',
         'let part4 = cad.subtract(part0, part1, part2)',
       ].join('\n'),
@@ -149,10 +149,10 @@ describe('cad.extrude combine:"cut" equivalence (BREP)', () => {
     ], closed: true }])
     const runtime = createRuntime(PORTS)
     const result = await runtime.execute(`
-      let base = cad.box(10, 10, 20, { centered: false })
+      let base = cad.box(10, 10, 20, { pnt: [-5, -5, 0] })
       let sk = cad.profile({ contours: ${SQUARE} })
       let direct = cad.extrude(sk, { upTo: 'last', baseFeature: base, combine: 'cut' })
-      let base2 = cad.box(10, 10, 20, { centered: false })
+      let base2 = cad.box(10, 10, 20, { pnt: [-5, -5, 0] })
       let sk2 = cad.profile({ contours: ${SQUARE} })
       let tool = cad.extrude(sk2, { upTo: 'last', baseFeature: base2 })
       let twoStep = cad.subtract(base2, tool)

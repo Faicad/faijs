@@ -26,6 +26,7 @@ import { boundingBox, volume as meshVolume } from '../mesh/query'
 import { runSdf } from '../sdf/sdf-runner'
 import { exportStl as exportStlBytes } from '@faicad/faijs/api/export-stl'
 import { export3mf as export3mfBytes } from '@faicad/faijs/api/export-3mf'
+import { alignTo as alignToCore, type AlignPlan } from '@faicad/faijs/api/align'
 
 
 // ── 参数归一 ────────────────────────────────────────────────────────────────
@@ -174,6 +175,19 @@ const intersect = meshOp('intersect', async (a: MeshShape, b: MeshShape): Promis
 const translate = meshOp('translate', (mesh: MeshShape, offset: [number, number, number]): MeshShape => {
   const input = assertMeshShape(mesh, 'translate')
   const out = translateMesh(input as unknown as Shape, offset)
+  return toMeshShape(out, input.unit, { name: input.name })
+})
+
+/**
+ * 包围盒对齐：沿轴平移，使包围盒的指定锚点落到目标坐标。
+ * 与 `cad.alignTo` 同一份实现（`@faicad/faijs/api/align`），网格侧只差重新贴回
+ * `unit` / `name`。
+ * @param mesh - 输入网格。
+ * @param plan - `{ x?: [anchor, target], y?: ..., z?: ... }`，锚点 `min|center|max`。
+ */
+const alignTo = meshOp('alignTo', async (mesh: MeshShape, plan: AlignPlan): Promise<MeshShape> => {
+  const input = assertMeshShape(mesh, 'alignTo')
+  const out = await alignToCore(input as unknown as Shape, plan)
   return toMeshShape(out, input.unit, { name: input.name })
 })
 
@@ -367,6 +381,7 @@ export interface MeshNamespace {
   subtract: typeof subtract
   intersect: typeof intersect
   translate: typeof translate
+  alignTo: typeof alignTo
   rotate: typeof rotate
   scale: typeof scale
   compound: typeof compound
@@ -381,7 +396,7 @@ export interface MeshNamespace {
 }
 
 /**
- * 构造 `cad_mesh` 命名空间（18 个 op，方案 §6.8 的完整面）。
+ * 构造 `cad_mesh` 命名空间（19 个 op，方案 §6.8 的完整面）。
  * @returns 可直接 `registerLib('cad_mesh', ns)` 的命名空间对象。
  */
 export function createMeshNamespace(): MeshNamespace {
@@ -394,6 +409,7 @@ export function createMeshNamespace(): MeshNamespace {
     subtract,
     intersect,
     translate,
+    alignTo,
     rotate,
     scale,
     compound,
@@ -410,7 +426,7 @@ export function createMeshNamespace(): MeshNamespace {
 
 /** 网格 op 的脚本面名字清单（符号表 / 文档校验用）。 */
 export const MESH_OP_NAMES: readonly string[] = Object.freeze([
-  'load', 'sdf', 'knurl', 'union', 'subtract', 'intersect', 'translate', 'rotate', 'scale',
+  'load', 'sdf', 'knurl', 'union', 'subtract', 'intersect', 'translate', 'alignTo', 'rotate', 'scale',
   'compound', 'weld', 'volume', 'area', 'bbox', 'isWatertight', 'exportStl', 'export3mf', 'fromBrep',
 ])
 

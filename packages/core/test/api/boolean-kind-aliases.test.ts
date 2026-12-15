@@ -22,8 +22,8 @@ const BOX = 1000
 /** 跑一段取体积的脚本，返回 `v`（失败则抛带 failedAt 的错，便于定位）。 */
 async function volumeOf(call: string): Promise<number> {
   const r = await executeScript(`
-    let a = cad.box(10, 10, 10, { at: [0, 0, 0], align: 'center' })
-    let b = cad.cylinder(1, 20, { at: [0, 0, -10] })
+    let a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })
+    let b = cad.cylinder(1, 20, { pnt: [0, 0, -10] })
     let res = ${call}
     let v = cad.volume(res)
   `, { includeOutputs: true })
@@ -64,8 +64,8 @@ describe('boolean kind：推荐动词拼写与 OCCT 原词结果一致', () => {
 describe('boolean kind：非法拼写与提醒', () => {
   it('非法拼写报 E_BOOLEAN_BAD_KIND，message 列全部拼写，hint 给推荐写法', async () => {
     const r = await executeScript(`
-      let a = cad.box(10, 10, 10, { align: 'min' })
-      let b = cad.box(2, 2, 2, { align: 'min' })
+      let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
+      let b = cad.box(2, 2, 2, { pnt: [0, 0, 0] })
       let res = cad.boolean([a], [b], 'inter')
     `, { includeOutputs: true })
     expect(r.failedAt).toBeDefined()
@@ -79,9 +79,9 @@ describe('boolean kind：非法拼写与提醒', () => {
 
   it('推荐拼写写多刀 intersect，仍报「并集成组」notice（别名不影响语义提醒）', async () => {
     const r = await executeScript(`
-      let a = cad.box(10, 10, 10, { at: [0, 0, 0], align: 'center' })
-      let b = cad.cylinder(1, 20, { at: [-2, 0, -10] })
-      let c = cad.cylinder(1, 20, { at: [2, 0, -10] })
+      let a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })
+      let b = cad.cylinder(1, 20, { pnt: [-2, 0, -10] })
+      let c = cad.cylinder(1, 20, { pnt: [2, 0, -10] })
       let hit = cad.boolean([a], [b, c], 'intersect')
       let v = cad.volume(hit)
     `, { includeOutputs: true })

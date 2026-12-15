@@ -113,14 +113,14 @@ interface CoverageRow {
 const ROWS: readonly CoverageRow[] = [
   {
     label: 'box',
-    code: `const part0 = cad.box(20, 20, 20, { centered: true })`,
+    code: `const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`,
     part: 'part0',
     expect: { total: 6, semantic: 6, positional: 0, empty: 0 },
   },
   {
     label: 'box → fillet',
     // 圆角过渡面在权威映射里没有任何来源（Phase 0.4 实测）⇒ 唯一 null（身份待 Phase 3）
-    code: `const part0 = cad.box(20, 20, 20, { centered: true })
+    code: `const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
            const part1 = cad.fillet(part0, { edges: [cad.edgeRef(part0, 2)], radius: 2 })`,
     part: 'part1',
     expect: { total: 7, semantic: 7, positional: 0, empty: 0 },
@@ -135,8 +135,8 @@ const ROWS: readonly CoverageRow[] = [
   },
   {
     label: 'box → cylinder → subtract（faijs 双 op）',
-    code: `const part0 = cad.box(20, 20, 20, { centered: true })
-           const part1 = cad.cylinder(3, 30, { centered: true })
+    code: `const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
+           const part1 = cad.cylinder(3, 30, { pnt: [0, 0, -15] })
            const part2 = cad.subtract(part0, part1)`,
     part: 'part2',
     expect: { total: 7, semantic: 7, positional: 0, empty: 0 },
@@ -144,8 +144,8 @@ const ROWS: readonly CoverageRow[] = [
   {
     label: 'box → cylinder → cut（Phase 3 handwritten cut）',
     // Phase 3: cut overridden with handwritten boolean.ts:cut → roleTable propagation
-    code: `const part0 = cad.box(20, 20, 20, { centered: true })
-           const part1 = cad.cylinder(3, 30, { centered: true })
+    code: `const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })
+           const part1 = cad.cylinder(3, 30, { pnt: [0, 0, -15] })
            const part2 = cad.cut(part0, part1)`,
     part: 'part2',
     expect: { total: 7, semantic: 7, positional: 0, empty: 0 },
@@ -155,7 +155,7 @@ const ROWS: readonly CoverageRow[] = [
     // Phase 1 后：extrude 的 wall:i + cylinder 的 lateral 全语义
     code: `const part0 = cad.profile(${SQUARE})
            const part1 = cad.extrude(part0, [0, 0, 10])
-           const part2 = cad.cylinder(3, 30, { centered: true, at: [5, 5, 0] })
+           const part2 = cad.cylinder(3, 30, { pnt: [5, 5, -15] })
            const part3 = cad.subtract(part1, part2)`,
     part: 'part3',
     expect: { total: 7, semantic: 7, positional: 0, empty: 0 },
@@ -165,7 +165,7 @@ const ROWS: readonly CoverageRow[] = [
     // Phase 3: cut overridden with handwritten boolean.ts:cut → roleTable propagation
     code: `const part0 = cad.profile(${SQUARE})
            const part1 = cad.extrude(part0, [0, 0, 10])
-           const part2 = cad.cylinder(3, 30, { centered: true, at: [5, 5, 0] })
+           const part2 = cad.cylinder(3, 30, { pnt: [5, 5, -15] })
            const part3 = cad.cut(part1, part2)`,
     part: 'part3',
     expect: { total: 7, semantic: 7, positional: 0, empty: 0 },

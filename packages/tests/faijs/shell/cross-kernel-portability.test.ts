@@ -25,10 +25,10 @@ import type { Shape } from '@faicad/faijs/shape/types'
 import type { PartNaming } from '@faicad/faijs/topology/naming'
 
 /** 用户真机在微信小程序端实测产出的抽壳代码（逐字，含 hint，无面序号）。 */
-const WEAPP_SHELL_CODE = `let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { align: 'min' })
+const WEAPP_SHELL_CODE = `let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0] })
 let part1 = cad.shell(part0, { openFaces:[{kind:'face', origin:'s1', role:'right', hint:{kind:'face', surfaceType:'plane', normal:[1,0,0], area:600, center:[10,10,15]}}], thickness:2 * MM })`
 
-const BOX_ONLY_CODE = 'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { align: "min" })'
+const BOX_ONLY_CODE = 'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0] })'
 
 /** x = xTarget 平面上三角形（三顶点 x 同值）的面积和；+X 开面后 = 184（边界环）。 */
 function areaAtPlaneX(shape: Shape, xTarget: number, tol = 1e-4): number {

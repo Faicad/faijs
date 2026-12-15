@@ -48,7 +48,7 @@ describe('A-14: fixture — direct terminals 行为基线', () => {
   const cadNs = createApiNamespaceWithEditorOps()
   const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
   beforeAll(async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   it.each(fixtureFiles.map((f) => [f]))('terminals: %s', async (file: string) => {
@@ -81,12 +81,12 @@ describe('A-14b: P25 C4 —— 无赋值裸调用不消费（静态/运行时对
   const cadNs = createApiNamespaceWithEditorOps()
   const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: cadNs })
   beforeAll(async () => {
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   it('只读裸调用（bboxCenter）：输入仍终端，静态与运行时一致', async () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'cad.bboxCenter(part0)',
     ].join('\n')
     const result = await rt.execute(code)
@@ -108,7 +108,7 @@ describe('A-14b: P25 C4 —— 无赋值裸调用不消费（静态/运行时对
 
   it('修改类裸调用（fai_drill）：写回登记 → 输入仍终端（producer 锚到裸调用行）', async () => {
     const code = [
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'cad.fai_drill(part0, { diameter: 4, depth: 0, position: [0, 0, 0] })',
       'const p1 = cad.scale(part0, 2)',
     ].join('\n')

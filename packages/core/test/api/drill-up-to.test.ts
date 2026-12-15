@@ -48,9 +48,9 @@ function volumeOf(shape: Shape): number {
 describe('cad.drill upTo (P1)', () => {
   it('upTo plane z=10 equals fixed depth 10 (blind hole geometry)', async () => {
     const outputs = await runCode(`
-      let base = cad.box(10, 10, 20, { centered: false })
+      let base = cad.box(10, 10, 20)
       let up = cad.drill(base, { at: [5, 5], radius: 2, upTo: { plane: { point: [0, 0, 10], normal: [0, 0, 1] } } })
-      let base2 = cad.box(10, 10, 20, { centered: false })
+      let base2 = cad.box(10, 10, 20)
       let fixed = cad.drill(base2, { at: [5, 5], radius: 2, depth: 10 })
     `)
     const vUp = volumeOf(outputs.get(asPartName('up'))!)
@@ -63,7 +63,7 @@ describe('cad.drill upTo (P1)', () => {
 
   it('upTo extent last drills through the support (through hole geometry)', async () => {
     const outputs = await runCode(`
-      let base = cad.box(10, 10, 20, { centered: false })
+      let base = cad.box(10, 10, 20)
       let up = cad.drill(base, { at: [5, 5], radius: 2, upTo: 'last', baseFeature: base })
     `)
     // Through hole full height 20 → 2000 - pi*4*20 ≈ 1748.67
@@ -72,14 +72,14 @@ describe('cad.drill upTo (P1)', () => {
 
   it('depth + upTo is rejected with E_DRILL_DEPTH_UPTO', async () => {
     await expect(runCode(`
-      let base = cad.box(10, 10, 20, { centered: false })
+      let base = cad.box(10, 10, 20)
       let up = cad.drill(base, { at: [5, 5], radius: 2, depth: 5, upTo: { plane: { point: [0, 0, 10], normal: [0, 0, 1] } } })
     `)).rejects.toThrow(/E_DRILL_DEPTH_UPTO/)
   })
 
   it('fixed-depth blind hole remains unchanged (no upTo)', async () => {
     const outputs = await runCode(`
-      let base = cad.box(10, 10, 20, { centered: false })
+      let base = cad.box(10, 10, 20)
       let d = cad.drill(base, { at: [5, 5], radius: 2, depth: 10 })
     `)
     expect(volumeOf(outputs.get(asPartName('d'))!)).toBeCloseTo(2000 - Math.PI * 4 * 10, 1)
@@ -87,7 +87,7 @@ describe('cad.drill upTo (P1)', () => {
 
   it('fixed through hole (no depth, no upTo) remains unchanged', async () => {
     const outputs = await runCode(`
-      let base = cad.box(10, 10, 20, { centered: false })
+      let base = cad.box(10, 10, 20)
       let d = cad.drill(base, { at: [5, 5], radius: 2 })
     `)
     expect(volumeOf(outputs.get(asPartName('d'))!)).toBeCloseTo(2000 - Math.PI * 4 * 20, 1)
@@ -95,7 +95,7 @@ describe('cad.drill upTo (P1)', () => {
 
   it('upTo a picked face (FaceTopoRef) drills to that face', async () => {
     const outputs = await runCode(`
-      let base = cad.box(10, 10, 20, { centered: false })
+      let base = cad.box(10, 10, 20)
       let up = cad.drill(base, { at: [5, 5], radius: 2, upTo: cad.faceRef(base, 6) })
     `)
     // faceRef(base, 6) is the +Z cap at z=20 → through hole.
@@ -104,8 +104,8 @@ describe('cad.drill upTo (P1)', () => {
 
   it("upTo a '>Z' selector resolves on baseFeature and stops at its top face", async () => {
     const outputs = await runCode(`
-      let base = cad.box(10, 10, 20, { centered: false })
-      let stop = cad.box(10, 10, 12, { centered: false })
+      let base = cad.box(10, 10, 20)
+      let stop = cad.box(10, 10, 12)
       let up = cad.drill(base, { at: [5, 5], radius: 2, upTo: '>Z', baseFeature: stop })
     `)
     // The selector reads the support body (depth 12), not the drilled solid.
@@ -115,7 +115,7 @@ describe('cad.drill upTo (P1)', () => {
   it('hole bottom follows the target plane (depth 5 / 10 / 15), bbox unchanged', async () => {
     for (const z of [5, 10, 15]) {
       const outputs = await runCode(`
-        let base = cad.box(10, 10, 20, { centered: false })
+        let base = cad.box(10, 10, 20)
         let up = cad.drill(base, { at: [5, 5], radius: 2, upTo: { plane: { point: [0, 0, ${z}], normal: [0, 0, 1] } } })
       `)
       const result = outputs.get(asPartName('up'))!
@@ -127,13 +127,13 @@ describe('cad.drill upTo (P1)', () => {
 
   it('upTo preserves the hole centre and radius of the fixed-depth path', async () => {
     const outputs = await runCode(`
-      let b1 = cad.box(10, 10, 20, { centered: false })
+      let b1 = cad.box(10, 10, 20)
       let up1 = cad.drill(b1, { at: [5, 5], radius: 2, upTo: { plane: { point: [0, 0, 10], normal: [0, 0, 1] } } })
-      let b2 = cad.box(10, 10, 20, { centered: false })
+      let b2 = cad.box(10, 10, 20)
       let fixed1 = cad.drill(b2, { at: [5, 5], radius: 2, depth: 10 })
-      let b3 = cad.box(10, 10, 20, { centered: false })
+      let b3 = cad.box(10, 10, 20)
       let up2 = cad.drill(b3, { at: [4, 4], radius: 2, upTo: { plane: { point: [0, 0, 10], normal: [0, 0, 1] } } })
-      let b4 = cad.box(10, 10, 20, { centered: false })
+      let b4 = cad.box(10, 10, 20)
       let fixed2 = cad.drill(b4, { at: [4, 4], radius: 2, depth: 10 })
     `)
     const v = (name: string) => volumeOf(outputs.get(asPartName(name))!)
@@ -148,7 +148,7 @@ describe('cad.drill upTo (P1)', () => {
 
   it('offset shifts the termination plane along its normal', async () => {
     const outputs = await runCode(`
-      let base = cad.box(10, 10, 20, { centered: false })
+      let base = cad.box(10, 10, 20)
       let up = cad.drill(base, {
         at: [5, 5], radius: 2,
         upTo: { plane: { point: [0, 0, 10], normal: [0, 0, 1] } }, offset: 3,
@@ -158,7 +158,7 @@ describe('cad.drill upTo (P1)', () => {
   })
 
   it('an axis parallel to the target plane is rejected with E_DRILL_UPTO_AXIS', async () => {
-    const outputs = await runCode(`let base = cad.box(10, 10, 20, { centered: false })`)
+    const outputs = await runCode(`let base = cad.box(10, 10, 20)`)
     const base = outputs.get(asPartName('base'))!
     // Call the BREP op directly: the script schema drops `axis`, so only the
     // library surface can pin the degenerate axis/plane combination.

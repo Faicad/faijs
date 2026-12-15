@@ -52,7 +52,7 @@ describe('viewPolylines × occt', () => {
   beforeAll(async () => {
     await initOcctWasm()
     rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
-    await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+    await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
   }, 120000)
 
   async function shapeOf(code: string): Promise<Shape> {
@@ -64,7 +64,7 @@ describe('viewPolylines × occt', () => {
   }
 
   it('box 20×30×40：front = 4 条折线、包围盒 20×40 mm、弦长恒为 step', async () => {
-    const s = await shapeOf('let p0 = cad.box(20, 30, 40, { centered: true })')
+    const s = await shapeOf('let p0 = cad.box(20, 30, 40, { pnt: [-10, -15, -20] })')
     const v = expectOk(viewPolylines(s, 'front'))
     expect(v.view).toBe('front')
     expect(v.faijsView).toBe('front')
@@ -88,7 +88,7 @@ describe('viewPolylines × occt', () => {
   })
 
   it('四条折线端点精确落在四个角上（≤ 1e-9 mm）', async () => {
-    const s = await shapeOf('let p0 = cad.box(20, 30, 40, { centered: true })')
+    const s = await shapeOf('let p0 = cad.box(20, 30, 40, { pnt: [-10, -15, -20] })')
     const v = expectOk(viewPolylines(s, 'front'))
     const corners: Point2d[] = [
       [-10, -20],
@@ -106,7 +106,7 @@ describe('viewPolylines × occt', () => {
   })
 
   it('圆柱 front：sharp 3 + outline 1（两组缺一都只有半个轮廓）', async () => {
-    const s = await shapeOf('let p0 = cad.cylinder(10, 30, { centered: true })')
+    const s = await shapeOf('let p0 = cad.cylinder(10, 30, { pnt: [0, 0, -15] })')
     const v = expectOk(viewPolylines(s, 'front'))
     expect(v.polylines.length).toBe(4)
     expect(v.counts.sharp).toBe(3)
@@ -117,7 +117,7 @@ describe('viewPolylines × occt', () => {
   })
 
   it('圆柱 top：整圆一条折线，点数 = ⌈周长/step⌉、点全在 R10 上、首尾间距 = step', async () => {
-    const s = await shapeOf('let p0 = cad.cylinder(10, 30, { centered: true })')
+    const s = await shapeOf('let p0 = cad.cylinder(10, 30, { pnt: [0, 0, -15] })')
     const v = expectOk(viewPolylines(s, 'top'))
     // top 是观察方向语义（俯视）→ faijs 名是 bottom
     expect(v.faijsView).toBe('bottom')
@@ -133,7 +133,7 @@ describe('viewPolylines × occt', () => {
   })
 
   it('step 参数生效：step=1 → 40 mm 边长 41 点', async () => {
-    const s = await shapeOf('let p0 = cad.box(20, 30, 40, { centered: true })')
+    const s = await shapeOf('let p0 = cad.box(20, 30, 40, { pnt: [-10, -15, -20] })')
     const v = expectOk(viewPolylines(s, 'front', { step: 1 }))
     expect(v.stepMm).toBe(1)
     const counts = v.polylines.map((p) => p.length).sort((a, b) => a - b)
@@ -141,7 +141,7 @@ describe('viewPolylines × occt', () => {
   })
 
   it('system 参数回显：省略即 first-angle，显式 third-angle 亦回显', async () => {
-    const s = await shapeOf('let p0 = cad.box(10, 10, 10, { centered: true })')
+    const s = await shapeOf('let p0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })')
     expect(expectOk(viewPolylines(s, 'front')).system).toBe(DEFAULT_PROJECTION_SYSTEM)
     expect(DEFAULT_PROJECTION_SYSTEM).toBe('first-angle')
     expect(expectOk(viewPolylines(s, 'front', { system: 'third-angle' })).system).toBe('third-angle')
@@ -152,7 +152,7 @@ describe('viewPolylines × occt', () => {
   })
 
   it('非法入参：未知名 / 非正步长给出结构化错误', async () => {
-    const s = await shapeOf('let p0 = cad.box(10, 10, 10, { centered: true })')
+    const s = await shapeOf('let p0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })')
     const badView = viewPolylines(s, 'iso' as never)
     expect(badView.ok).toBe(false)
     if (!badView.ok) expect(badView.error.code).toBe('E_VIEW_UNKNOWN')

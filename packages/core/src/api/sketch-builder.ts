@@ -146,11 +146,11 @@ export function beginSketch(
     // cad.revolve 本身仍是弧度口径（brepjs 遗留，见 sketch-contract §2.2）。
     {
       extrude: (face, params) => extrude(face as never, params as never) as Promise<Shape>,
-      revolve: (face, angleDeg, frame, axis, at) =>
+      revolve: (face, angleDeg, frame, axis, axisPoint) =>
         revolve(face as never, {
           angle: (angleDeg * Math.PI) / 180,
           axis: axis ?? frame.xAxis,
-          at: at ?? frame.origin,
+          axisPoint: axisPoint ?? frame.origin,
         } as never) as Promise<Shape>,
       sweep: (section, spine, config) => sweep(section as never, spine as never, config as never) as Promise<Shape>,
       loft: (sections, opts) => loft(sections as never, opts as never) as Promise<Shape>,

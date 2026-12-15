@@ -21,7 +21,7 @@ function defaultPorts(): HostPorts {
 }
 
 const CODE = [
-  'let part0 = cad.box(20, 20, 20, { centered: true })',
+  'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
   'let part1 = cad.sphere({ radius: 10 })',
   'let part2 = cad.union(part0, part1)',
 ].join('\n')
@@ -57,7 +57,7 @@ describe('afterStatement 钩子', () => {
     // fillet 负半径在 op 层抛 OpError（E_FILLET_BAD_RADIUS）→ 留在 failedAt、
     // execute 正常 resolve。s1 已成功触发钩子，s2（失败单元）不触发。
     const badCode = [
-      'let p = cad.box(10, 10, 10, { centered: true })',
+      'let p = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let q = cad.fillet(p, { radius: -1 })',
     ].join('\n')
     const out = await rt.execute(badCode, {
@@ -101,7 +101,7 @@ describe('afterStatement 钩子', () => {
   it('update 增量重放路径透传（F3）', async () => {
     await rt.execute(CODE)
     const calls: string[] = []
-    const newCode = CODE + '\nlet part3 = cad.box(3, 3, 3, { centered: true })'
+    const newCode = CODE + '\nlet part3 = cad.box(3, 3, 3, { pnt: [-1.5, -1.5, -1.5] })'
     const out = await rt.update(CODE, newCode, {
       afterStatement: (id) => { calls.push(id) },
     })
@@ -208,8 +208,8 @@ describe('getLiveOutput', () => {
 
   it('无该变量 / 非 shape（compound）返回 undefined', async () => {
     const groupCode = [
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
-      'let part1 = cad.box(5, 5, 5, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'let part1 = cad.box(5, 5, 5, { pnt: [-2.5, -2.5, -2.5] })',
       'let g = cad.group({ name: "g", members: [part0, part1] })',
     ].join('\n')
     await rt.execute(groupCode)

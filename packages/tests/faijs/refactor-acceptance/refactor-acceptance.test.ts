@@ -32,9 +32,9 @@ const P1 = asPartName('part1')
 const P2 = asPartName('part2')
 
 const CODE_BREP = [
-  'let part0 = cad.box(20, 20, 20, { centered: true })',
-  'let part1 = cad.box(30, 10, 10, { centered: true })',
-  'let part2 = cad.box(10, 5, 5, { centered: true })',
+  'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
+  'let part1 = cad.box(30, 10, 10, { pnt: [-15, -5, -5] })',
+  'let part2 = cad.box(10, 5, 5, { pnt: [-5, -2.5, -2.5] })',
 ].join('\n')
 
 beforeAll(async () => {
@@ -80,10 +80,10 @@ describe('上层契约：宿主可读代码文本 API', () => {
     // 编辑器回填链路现在由宿主层承担；本包要保证的是「文本 → 结构化 args」这一步
     // 仍然只经公开面（extractMetadata），宿主不需要接触任何引擎内部符号。
     const facade = await import('@faicad/faijs')
-    const meta = facade.extractMetadata('let part0 = cad.box(20, 20, 20, { centered: true })')
+    const meta = facade.extractMetadata('let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
     expect(meta.lines).toHaveLength(1)
     expect(meta.lines[0].positional.slice(0, 3)).toEqual([20, 20, 20])
-    expect(meta.lines[0].args).toEqual({ centered: true })
+    expect(meta.lines[0].args).toEqual({ pnt: [-10, -10, -10] })
   })
 
   it('D1-⓪ 桥接：编辑器 op 已从核心门面迁到扩展库，engrave 仍是平台 op', async () => {
@@ -169,12 +169,12 @@ describe('P0：ExecutionResult 十一字段（含 naming）', () => {
   it('U2 增量：append 只重算新增语句，前缀不进循环', async () => {
     const rt = createEditorRuntime(createNodePorts(), 'auto')
     try {
-      const first = await rt.execute('let p = cad.box(20, 20, 20, { centered: true })')
+      const first = await rt.execute('let p = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })')
       expect(first.brepChain.solidCache.has(asPartName('p'))).toBe(true)
 
       const beforeCalls: string[] = []
       const second = await rt.append(
-        'let q = cad.box(10, 10, 10, { centered: true })\nlet q2 = cad.box(9, 9, 9, { centered: true })',
+        'let q = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\nlet q2 = cad.box(9, 9, 9, { pnt: [-4.5, -4.5, -4.5] })',
         { beforeStatement: (id) => beforeCalls.push(id) },
       )
       // 新增两语句，只执行自己（前缀 p 不重进循环）
@@ -193,7 +193,7 @@ describe('P0：ExecutionResult 十一字段（含 naming）', () => {
       // T5 direct-only: all execution errors (including parameter validation)
       // land in failedAt — no re-throw. The runtime does not silently swallow
       // errors; it returns them in the result's failedAt field.
-      const result = await rt.execute('let bad = cad.box("oops", "oops", "oops", { centered: true })')
+      const result = await rt.execute('let bad = cad.box("oops", "oops", "oops", { pnt: [-"oops" / 2, -"oops" / 2, -"oops" / 2] })')
       expect(result.failedAt).toBeDefined()
       // BREP 模式缺能力 → failedAt（runtime.test.ts:1188 已有精确锚点，此处不重复）
     } finally {

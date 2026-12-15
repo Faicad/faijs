@@ -30,14 +30,14 @@ const rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps
 
 beforeAll(async () => {
   // Claim global backends with a warmup run
-  await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
+  await rt.execute('let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })')
 })
 
 describe('C1: runtime failedAt carries expr and varName', () => {
   it('op failure (no_such_op) → failedAt has varName and expr', async () => {
     const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const result = await runtime.execute([
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let part1 = cad.no_such_op(part0)',
     ].join('\n'))
 
@@ -55,7 +55,7 @@ describe('C1: runtime failedAt carries expr and varName', () => {
     const longComment = '// ' + 'x'.repeat(200)
     const result = await runtime.execute([
       longComment,
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let part1 = cad.no_such_op(part0)',
     ].join('\n'))
 
@@ -70,7 +70,7 @@ describe('C1: classified error codes for execution-time errors', () => {
   it('E_UNKNOWN_MEMBER: a misspelled cad op names the member, the suggestion and the namespace', async () => {
     const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const result = await runtime.execute([
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let part1 = cad.no_such_op(part0)',
     ].join('\n'))
 
@@ -117,7 +117,7 @@ describe('C1: classified error codes for execution-time errors', () => {
     // cad.projectView returns plain data (not a shape with methods).
     // Calling .nonexistent on the result triggers the error.
     const result = await runtime.execute([
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       // cad.volume 返回纯数值：再取属性会命中「Cannot read properties of
       // undefined (reading 'x')」这一路分类（P1 后它不再是对象返回值）
       'let vol = cad.volume(part0)',
@@ -137,16 +137,16 @@ describe('C1: parse-time errors carry line + code (not in failedAt)', () => {
     // ParseError is thrown, not landed in failedAt
     await expect(
       runtime.execute([
-        'let part0 = cad.box(10, 10, 10, { centered: true })',
-        'let part0 = cad.box(20, 20, 20, { centered: true })',
+        'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+        'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       ].join('\n')),
     ).rejects.toThrow(/already been declared/)
 
     // The thrown error should carry the variable name and line number
     try {
       await runtime.execute([
-        'let part0 = cad.box(10, 10, 10, { centered: true })',
-        'let part0 = cad.box(20, 20, 20, { centered: true })',
+        'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+        'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       ].join('\n'))
     } catch (err: unknown) {
       expect(err).toBeInstanceOf(Error)
@@ -162,8 +162,8 @@ describe('C1: parse-time errors carry line + code (not in failedAt)', () => {
     const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const script = [
       "import * as cad from '@faicad/faijs'",
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
     ].join('\n')
     let err: Error | undefined
     try {
@@ -179,8 +179,8 @@ describe('C1: parse-time errors carry line + code (not in failedAt)', () => {
   it('duplicate declaration → check() reports it with code', () => {
     const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const checkResult = runtime.check([
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
-      'let part0 = cad.box(20, 20, 20, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+      'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
     ].join('\n'))
 
     expect(checkResult.ok).toBe(false)
@@ -195,7 +195,7 @@ describe('C1: backward compatibility — existing failedAt fields preserved', ()
   it('failedAt still has index, callee, message, lineNo', async () => {
     const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const result = await runtime.execute([
-      'let part0 = cad.box(10, 10, 10, { centered: true })',
+      'let part0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let part1 = cad.no_such_op(part0)',
     ].join('\n'))
 

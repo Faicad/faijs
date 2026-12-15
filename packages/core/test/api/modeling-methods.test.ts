@@ -121,51 +121,51 @@ describe('8 个几何方法链式执行（真实 occt 引擎，vm）', () => {
   const METHOD_CASES: Array<{ label: string; code: string; min: number; max: number }> = [
     {
       label: 'fillet(|Z, r=2)：4 竖边圆角',
-      code: "let result = cad.box(30, 30, 30, { align: 'min' }).fillet({ edges: '|Z', type: 'equal', radius: 2 })",
+      code: "let result = cad.box(30, 30, 30, { pnt: [0, 0, 0] }).fillet({ edges: '|Z', type: 'equal', radius: 2 })",
       min: 26890,
       max: 26905,
     },
     {
       label: 'chamfer(|Z, equal w=1)：4 竖边 45° 倒角',
-      code: "let result = cad.box(30, 30, 30, { align: 'min' }).chamfer({ edges: '|Z', type: 'equal', width: 1 })",
+      code: "let result = cad.box(30, 30, 30, { pnt: [0, 0, 0] }).chamfer({ edges: '|Z', type: 'equal', width: 1 })",
       min: 26937,
       max: 26943,
     },
     {
       label: 'cut(box)：20³ − 2×2×20 = 7920（centered 切除盒仅一个象限相交）',
-      code: 'let result = cad.box(20, 20, 20, { align: "min" }).cut(cad.box(4, 4, 40, { centered: true }))',
+      code: 'let result = cad.box(20, 20, 20, { pnt: [0, 0, 0] }).cut(cad.box(4, 4, 40, { pnt: [-2, -2, -20] }))',
       min: 7918,
       max: 7922,
     },
     {
       label: 'join(sphere r=12)：并集体积 > 方块单独',
-      code: 'let result = cad.box(20, 20, 20, { centered: true }).join(cad.sphere({ radius: 12 }))',
+      code: 'let result = cad.box(20, 20, 20, { pnt: [-10, -10, -10] }).join(cad.sphere({ radius: 12 }))',
       min: 8100,
       max: 12000,
     },
     {
       label: 'intersect(box)：10×10×20 = 2000',
-      code: 'let result = cad.box(20, 20, 20, { centered: true }).intersect(cad.box(10, 10, 40, { centered: true }))',
+      code: 'let result = cad.box(20, 20, 20, { pnt: [-10, -10, -10] }).intersect(cad.box(10, 10, 40, { pnt: [-5, -5, -20] }))',
       min: 1998,
       max: 2002,
     },
     {
       label: 'hole({at:[0,0], radius:3})：27000 − π·9·30',
-      code: 'let result = cad.box(30, 30, 30, { centered: true }).hole({ at: [0, 0], radius: 3 })',
+      code: 'let result = cad.box(30, 30, 30, { pnt: [-15, -15, -15] }).hole({ at: [0, 0], radius: 3 })',
       min: 26149,
       max: 26154,
     },
     {
       label: 'pocket({profile, depth:3})：挖去 4×4×3',
       code:
-        'let result = cad.box(20, 20, 10, { centered: true })' +
+        'let result = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })' +
         ".pocket({ profile: cad.wire([[-2, -2, 0], [2, -2, 0], [2, 2, 0], [-2, 2, 0]], { closed: true }), depth: 3 })",
       min: 3940,
       max: 3965,
     },
     {
       label: 'shell(>Z, t=2)：8000 − 16×16×18 = 3392',
-      code: "let result = cad.box(20, 20, 20, { align: 'min' }).shell({ openFaces: '>Z', thickness: 2 })",
+      code: "let result = cad.box(20, 20, 20, { pnt: [0, 0, 0] }).shell({ openFaces: '>Z', thickness: 2 })",
       min: 3385,
       max: 3400,
     },
@@ -184,23 +184,23 @@ describe('naming 同构：链式 vs 手写嵌套（方案 §3.2）', () => {
   const ISOMORPHISM_CASES: Array<{ label: string; chained: string; nested: string }> = [
     {
       label: 'fillet',
-      chained: "let result = cad.box(30, 30, 30, { align: 'min' }).fillet({ edges: '|Z', type: 'equal', radius: 2 })",
-      nested: "let result = cad.fillet(cad.box(30, 30, 30, { align: 'min' }), { edges: '|Z', type: 'equal', radius: 2 })",
+      chained: "let result = cad.box(30, 30, 30, { pnt: [0, 0, 0] }).fillet({ edges: '|Z', type: 'equal', radius: 2 })",
+      nested: "let result = cad.fillet(cad.box(30, 30, 30, { pnt: [0, 0, 0] }), { edges: '|Z', type: 'equal', radius: 2 })",
     },
     {
       label: 'cut→subtract',
-      chained: 'let result = cad.box(20, 20, 20, { align: "min" }).cut(cad.box(4, 4, 40, { centered: true }))',
-      nested: 'let result = cad.subtract(cad.box(20, 20, 20, { align: "min" }), cad.box(4, 4, 40, { centered: true }))',
+      chained: 'let result = cad.box(20, 20, 20, { pnt: [0, 0, 0] }).cut(cad.box(4, 4, 40, { pnt: [-2, -2, -20] }))',
+      nested: 'let result = cad.subtract(cad.box(20, 20, 20, { pnt: [0, 0, 0] }), cad.box(4, 4, 40, { pnt: [-2, -2, -20] }))',
     },
     {
       label: 'hole→drill',
-      chained: 'let result = cad.box(30, 30, 30, { centered: true }).hole({ at: [0, 0], radius: 3 })',
-      nested: 'let result = cad.drill(cad.box(30, 30, 30, { centered: true }), { at: [0, 0], radius: 3 })',
+      chained: 'let result = cad.box(30, 30, 30, { pnt: [-15, -15, -15] }).hole({ at: [0, 0], radius: 3 })',
+      nested: 'let result = cad.drill(cad.box(30, 30, 30, { pnt: [-15, -15, -15] }), { at: [0, 0], radius: 3 })',
     },
     {
       label: 'shell',
-      chained: "let result = cad.box(20, 20, 20, { align: 'min' }).shell({ openFaces: '>Z', thickness: 2 })",
-      nested: "let result = cad.shell(cad.box(20, 20, 20, { align: 'min' }), { openFaces: '>Z', thickness: 2 })",
+      chained: "let result = cad.box(20, 20, 20, { pnt: [0, 0, 0] }).shell({ openFaces: '>Z', thickness: 2 })",
+      nested: "let result = cad.shell(cad.box(20, 20, 20, { pnt: [0, 0, 0] }), { openFaces: '>Z', thickness: 2 })",
     },
   ]
 
@@ -226,7 +226,7 @@ describe('naming 同构：链式 vs 手写嵌套（方案 §3.2）', () => {
 })
 
 describe('三面一致：check / vm / interpreter', () => {
-  const CODE = "let result = cad.box(30, 30, 30, { align: 'min' }).fillet({ edges: '|Z', type: 'equal', radius: 2 })"
+  const CODE = "let result = cad.box(30, 30, 30, { pnt: [0, 0, 0] }).fillet({ edges: '|Z', type: 'equal', radius: 2 })"
 
   it('check：ok、无 error、带链式信息 warning（P1 行为，链式是默认惯用法）', () => {
     const runtime = createRuntime(createNodePorts())
@@ -257,7 +257,7 @@ describe('三面一致：check / vm / interpreter', () => {
 
 describe('混合链：几何方法 + 外观方法', () => {
   const CODE =
-    "let result = cad.box(20, 20, 20, { align: 'min' }).fillet({ edges: '|Z', type: 'equal', radius: 2 }).setColor('#2e8b57')"
+    "let result = cad.box(20, 20, 20, { pnt: [0, 0, 0] }).fillet({ edges: '|Z', type: 'equal', radius: 2 }).setColor('#2e8b57')"
 
   for (const backend of ['vm', 'interpreter'] as const) {
     it(`${backend}：.fillet(...).setColor(...) 执行成功，外观落盘`, async () => {
@@ -295,9 +295,9 @@ async function terminalIds(code: string): Promise<string[]> {
 describe('终端语义：方法面 receiver 消费（返回值结构判定，2026-12-06 用户裁决）', () => {
   it('返回几何值：函数式 / 方法面（bare receiver）/ 链式三形态的 terminals 全等 [part1]', async () => {
     const cases: Array<[string, string]> = [
-      ['functional', 'let part0 = cad.box(30, 30, 30, { centered: true })\nlet part1 = cad.drill(part0, { at: [0, 0], radius: 3 })'],
-      ['method', 'let part0 = cad.box(30, 30, 30, { centered: true })\nlet part1 = part0.hole({ at: [0, 0], radius: 3 })'],
-      ['chain', 'let part1 = cad.box(30, 30, 30, { centered: true }).hole({ at: [0, 0], radius: 3 })'],
+      ['functional', 'let part0 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })\nlet part1 = cad.drill(part0, { at: [0, 0], radius: 3 })'],
+      ['method', 'let part0 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })\nlet part1 = part0.hole({ at: [0, 0], radius: 3 })'],
+      ['chain', 'let part1 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] }).hole({ at: [0, 0], radius: 3 })'],
     ]
     for (const [label, code] of cases) {
       const terminals = await terminalIds(code)
@@ -307,20 +307,20 @@ describe('终端语义：方法面 receiver 消费（返回值结构判定，202
 
   it('返回纯数据：成员方法（getMeta）不消费 receiver（R3 短路）', async () => {
     const terminals = await terminalIds(
-      ['let part0 = cad.box(30, 30, 30, { centered: true })', 'let m = part0.getMeta()'].join('\n'),
+      ['let part0 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })', 'let m = part0.getMeta()'].join('\n'),
     )
     expect(terminals).toEqual(['part0'])
   })
 
   it('变参形态：join 的 receiver 与 positional 同时被消费', async () => {
     const terminals = await terminalIds(
-      ['let part3 = cad.box(20, 20, 20, { align: "min" })', 'let part5 = cad.cylinder({ radius: 5, height: 40 })', 'let part6 = part3.join(part5)'].join('\n'),
+      ['let part3 = cad.box(20, 20, 20, { pnt: [0, 0, 0] })', 'let part5 = cad.cylinder({ radius: 5, height: 40 })', 'let part6 = part3.join(part5)'].join('\n'),
     )
     expect(terminals).toEqual(['part6'])
   })
 
   it('展开等价（terminals 层）：expandChains 产物与原链式 terminals 一致', async () => {
-    const chained = 'let part1 = cad.box(30, 30, 30, { centered: true }).hole({ at: [0, 0], radius: 3 })'
+    const chained = 'let part1 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] }).hole({ at: [0, 0], radius: 3 })'
     const expanded = expandChains(chained)
     expect(expanded.expanded, 'expander 未展开（形态漂移）').toBe(true)
     expect(await terminalIds(chained)).toEqual(await terminalIds(expanded.code))
@@ -329,7 +329,7 @@ describe('终端语义：方法面 receiver 消费（返回值结构判定，202
   it('keep 胜出（R1）：part0.keep() 后方法面消费不生效', async () => {
     const terminals = await terminalIds(
       [
-        'let part0 = cad.box(30, 30, 30, { centered: true })',
+        'let part0 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })',
         'let part1 = part0.hole({ at: [0, 0], radius: 3 })',
         'part0.keep()',
       ].join('\n'),
@@ -339,7 +339,7 @@ describe('终端语义：方法面 receiver 消费（返回值结构判定，202
 
   it('裸成员调用不消费（R2）：无赋值语句维持现状', async () => {
     const terminals = await terminalIds(
-      ['let part0 = cad.box(30, 30, 30, { centered: true })', 'part0.setColor("#404040")'].join('\n'),
+      ['let part0 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })', 'part0.setColor("#404040")'].join('\n'),
     )
     expect(terminals).toEqual(['part0'])
   })

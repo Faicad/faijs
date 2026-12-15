@@ -102,7 +102,7 @@ function volumeOf(s: Shape): number {
 }
 
 const TWO_BOXES =
-  `let part0 = cad.box(10,10,10, { align: 'min' })\n` +
+  `let part0 = cad.box(10,10,10)\n` +
   `let part1 = cad.translate(part0, 5, 0, 0)\n`
 
 describe('S4 布尔扩展族 / 对齐族 — occt 正例（脚本级）', () => {
@@ -134,26 +134,20 @@ describe('S4 布尔扩展族 / 对齐族 — occt 正例（脚本级）', () => 
   })
 
   it('A4. alignTo anchor:min + target:0：最低点落到 0（原盒本就在 [0,10] ⇒ 不动）', async () => {
-    const r = await exec('brep', TWO_BOXES + `let part2 = cad.alignTo(part1, 'z', { anchor: 'min', target: 0 })\n`)
+    const r = await exec('brep', TWO_BOXES + `let part2 = cad.alignTo(part1, { z: ['min', 0] })\n`)
     expect(r.failedAt).toBeUndefined()
     const s = r.outputs.get(asPartName('part2')) as Shape
     expect(bboxOf(s).zmin).toBeCloseTo(0, 6)
   })
 
-  it('A4b. GOTCHA：alignTo 的 target/anchor 缺省值是 target=0 且 **anchor=center**（非 min）', async () => {
-    // dist/index.js:549-553：alignX(shape, target = 0, anchor = "center")。
-    // 缺省调用把包围盒**中点**挪到 target，而不是把最低点抬到 target——
-    // part1 的 z∈[0,10]（中点 5） ⇒ 缺省 alignTo(part1,'z') 后 zmin = −5。
-    const r = await exec('brep', TWO_BOXES + `let part2 = cad.alignTo(part1, 'z')\n`)
-    expect(r.failedAt).toBeUndefined()
-    const s = r.outputs.get(asPartName('part2')) as Shape
-    const b = bboxOf(s)
-    expect((b.zmin + b.zmax) / 2).toBeCloseTo(0, 6)
-    expect(b.zmin).toBeCloseTo(-5, 6)
+  it('A4b. 没有缺省 anchor：空计划报 E_ALIGNTO_EMPTY', async () => {
+    // 新契约：锚点与目标都必填（`{ z: ['min', 0] }`），不再有"省略即 center@0"的读法。
+    const r = await exec('brep', TWO_BOXES + `let part2 = cad.alignTo(part1, {})\n`)
+    expect(JSON.stringify(r.failedAt)).toMatch(/E_ALIGNTO_EMPTY/)
   })
 
   it('A5. alignTo anchor:min + target:0：错开 5 的盒 xmin 5 → 0（整体左移 5）', async () => {
-    const r = await exec('brep', TWO_BOXES + `let part2 = cad.alignTo(part1, 'x', { anchor: 'min', target: 0 })\n`)
+    const r = await exec('brep', TWO_BOXES + `let part2 = cad.alignTo(part1, { x: ['min', 0] })\n`)
     expect(r.failedAt).toBeUndefined()
     const s = r.outputs.get(asPartName('part2')) as Shape
     const b = bboxOf(s)
@@ -164,15 +158,15 @@ describe('S4 布尔扩展族 / 对齐族 — occt 正例（脚本级）', () => 
   it('A6. alignTo anchor 三态：min→xmin=target / center→中点在 target / max→xmax=target', async () => {
     const min = await exec(
       'brep',
-      TWO_BOXES + `let part2 = cad.alignTo(part1, 'x', { anchor: 'min', target: 100 })\n`,
+      TWO_BOXES + `let part2 = cad.alignTo(part1, { x: ['min', 100] })\n`,
     )
     const center = await exec(
       'brep',
-      TWO_BOXES + `let part2 = cad.alignTo(part1, 'x', { target: 100, anchor: 'center' })\n`,
+      TWO_BOXES + `let part2 = cad.alignTo(part1, { x: ['center', 100] })\n`,
     )
     const max = await exec(
       'brep',
-      TWO_BOXES + `let part2 = cad.alignTo(part1, 'x', { target: 100, anchor: 'max' })\n`,
+      TWO_BOXES + `let part2 = cad.alignTo(part1, { x: ['max', 100] })\n`,
     )
     expect(min.failedAt).toBeUndefined()
     expect(center.failedAt).toBeUndefined()
@@ -196,7 +190,7 @@ describe('S4 布尔扩展族 / 对齐族 — occt 正例（脚本级）', () => 
   })
 
   it('A9. alignTo 直连（TS）：anchor max + target 20 ⇒ xmax 落到 20', async () => {
-    const s = await alignTo(boxB, 'x', { target: 20, anchor: 'max' })
+    const s = await alignTo(boxB, { x: ['max', 20] })
     expect(bboxOf(s).xmax).toBeCloseTo(20, 6)
   })
 })
@@ -231,14 +225,14 @@ describe('S4 布尔扩展族 / 对齐族 — 入参校验（脚本级）', () =>
   })
 
   it('B5. alignTo 非法轴 → E_ALIGNTO_BAD_AXIS', async () => {
-    const r = await exec('brep', TWO_BOXES + `let part2 = cad.alignTo(part0, 'w')\n`)
+    const r = await exec('brep', TWO_BOXES + `let part2 = cad.alignTo(part0, { w: ['min', 0] })\n`)
     expect(JSON.stringify(r.failedAt)).toMatch(/E_ALIGNTO_BAD_AXIS/)
   })
 
   it('B6. alignTo 非法锚点 → E_ALIGNTO_BAD_ANCHOR', async () => {
     const r = await exec(
       'brep',
-      TWO_BOXES + `let part2 = cad.alignTo(part0, 'x', { anchor: 'middle' })\n`,
+      TWO_BOXES + `let part2 = cad.alignTo(part0, { x: ['middle', 0] })\n`,
     )
     expect(JSON.stringify(r.failedAt)).toMatch(/E_ALIGNTO_BAD_ANCHOR/)
   })
@@ -247,7 +241,6 @@ describe('S4 布尔扩展族 / 对齐族 — 入参校验（脚本级）', () =>
 describe('S4 布尔扩展族 / 对齐族 — 平台身份（脚本级，brepkit 下执行前拒绝）', () => {
   const CALLS: Array<[string, string]> = [
     ['boolean', TWO_BOXES + `let part2 = cad.boolean([part0], [part1], 'cut')\n`],
-    ['alignTo', TWO_BOXES + `let part2 = cad.alignTo(part0, 'x')\n`],
   ]
 
   for (const [op, code] of CALLS) {

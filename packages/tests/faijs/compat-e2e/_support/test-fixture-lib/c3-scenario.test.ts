@@ -5,7 +5,7 @@
  * Scenario:
  *   import * as gear from 'test-fixture-lib'
  *   let part0 = gear.external({ teeth: 24, moduleSize: 2, thickness: 8, bore: 8 })
- *   let part1 = cad.box(48, 48, 8, { centered: true })
+ *   let part1 = cad.box(48, 48, 8, { pnt: [-24, -24, -4] })
  *   let part2 = cad.union(part0, part1)
  *
  * Assertions:
@@ -42,7 +42,7 @@ beforeAll(async () => {
   result = await runtime.execute([
     "import * as gear from 'test-fixture-lib'",
     'let part0 = gear.external({ teeth: 24, moduleSize: 2, thickness: 8, bore: 8 })',
-    'let part1 = cad.box(48, 48, 8, { centered: true })',
+    'let part1 = cad.box(48, 48, 8, { pnt: [-24, -24, -4] })',
     'let part2 = cad.union(part0, part1)',
   ].join('\n'))
 }, 120000)

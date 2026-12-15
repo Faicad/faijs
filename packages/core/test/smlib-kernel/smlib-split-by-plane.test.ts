@@ -1,7 +1,7 @@
 /**
  * smlib 平面二分（`cad.splitByPlane`）回归 —— 端侧 test:ops 两条 `ConvertToPolyBrep failed` 的真身。
  *
- * 症状：`cad.box(..., {centered:true})` 再 `splitByPlane({point:[0,0,15]})` —— z=15 是居中 box
+ * 症状：`cad.box(..., {pnt:[-h,-h,-h]})` 再 `splitByPlane({point:[0,0,15]})` —— z=15 是居中 box
  * 的**顶面**，平面只擦过实体、一侧为空。旧 smlib 适配器不看这个前提，直接拿一个与顶面
  * **共面**的半空间盒做布尔减，产出带瑕疵的 BREP，随后三角化报
  * `smw_tessellate failed: ConvertToPolyBrep failed`（错误信息指向三角化，根因在分割）。
@@ -44,7 +44,7 @@ function volumeOf(r: ExecutionResult, name: string): number {
 
 describe('smlib splitByPlane', () => {
   it('中面切割：两半各 3000，且都能三角化（不再 ConvertToPolyBrep failed）', async () => {
-    const r = await run(`let part0 = cad.box(10, 20, 30, { centered: true })
+    const r = await run(`let part0 = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })
 let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 0], normal: [0, 0, 1] })
 `)
     expect(r.failedAt?.message ?? null).toBeNull()
@@ -53,7 +53,7 @@ let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 0], n
   })
 
   it('非居中方体（z∈[0,30]）在 z=15 切：两半各 3000', async () => {
-    const r = await run(`let part0 = cad.box(10, 20, 30, { align: 'min' })
+    const r = await run(`let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })
 let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 15], normal: [0, 0, 1] })
 `)
     expect(r.failedAt?.message ?? null).toBeNull()
@@ -62,7 +62,7 @@ let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 15], 
   })
 
   it('斜切（法向 [1,1,1] 过中心）：体积守恒 6000', async () => {
-    const r = await run(`let part0 = cad.box(10, 20, 30, { centered: true })
+    const r = await run(`let part0 = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })
 let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 0], normal: [1, 1, 1] })
 `)
     expect(r.failedAt?.message ?? null).toBeNull()
@@ -70,7 +70,7 @@ let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 0], n
   })
 
   it('平面只擦过顶面（居中 box @ z=15）→ 与 occt 同文案拒绝，不进内核布尔', async () => {
-    const r = await run(`let part0 = cad.box(10, 20, 30, { centered: true })
+    const r = await run(`let part0 = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })
 let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 15], normal: [0, 0, 1] })
 `)
     expect(r.failedAt).toBeDefined()
@@ -79,7 +79,7 @@ let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 15], 
   })
 
   it('平面在实体之外（z=100）→ 同样拒绝', async () => {
-    const r = await run(`let part0 = cad.box(10, 20, 30, { centered: true })
+    const r = await run(`let part0 = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })
 let { positive, negative } = await cad.splitByPlane(part0, { point: [0, 0, 100], normal: [0, 0, 1] })
 `)
     expect(r.failedAt).toBeDefined()

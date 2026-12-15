@@ -22,7 +22,7 @@ describe('scanAst', () => {
   })
 
   it('returns ok with no violations for a benign AST', () => {
-    const ast = parseAst('const box = cad.box({ align: "min", size: [1,2,3] })')
+    const ast = parseAst('const box = cad.box({ size: [1,2,3], pnt: [0, 0, 0] })')
     const r = scanAst(ast, { policy: 'strict', knownNames: ['cad'] })
     expect(r.ok).toBe(true)
     expect(r.violations).toHaveLength(0)

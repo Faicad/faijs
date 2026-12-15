@@ -98,7 +98,7 @@ function shapeBoundingBox(s: Shape) {
 }
 
 function makeBox(size = 20): BrepHandle {
-  return primitiveToBrepSolid(kernel, 'box', { width: size, depth: size, height: size, centered: true }).solid
+  return primitiveToBrepSolid(kernel, 'box', { width: size, depth: size, height: size, pnt: [-size / 2, -size / 2, -size / 2] }).solid
 }
 
 function makeCylinder(radius: number, height: number): BrepHandle {
@@ -123,8 +123,8 @@ describe('BREP transform ops', () => {
 
   it('rotateBrep: rotates solid 90° around Z', () => {
     // box 契约：X=width, Y=depth, Z=height（裁决 7）
-    // So box(10, 20, 30, {centered:true}) → X=10, Y=20, Z=30
-    const box = primitiveToBrepSolid(kernel, 'box', { width: 10, depth: 20, height: 30, centered: true }).solid
+    // So box(10, 20, 30) → X=10, Y=20, Z=30（pnt 在原点）
+    const box = primitiveToBrepSolid(kernel, 'box', { width: 10, depth: 20, height: 30, pnt: [-5, -10, -15] }).solid
     try {
       const rotated = rotateBrep(kernel, box, [0, 0, 90])
       const bb = getSolidBoundingBox(kernel, rotated)
@@ -557,7 +557,7 @@ describe('getSolidBoundingBox', () => {
 describe('BREP chain reversibility (§1.6: mesh-only op breakage is derived from statement chain)', () => {
   it('executeScript(box → drill, brep) → solid in cache', async () => {
     const code = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s2 = cad.fai_drill(s1, { diameter: 6, depth: 0, position: [0, 0, 10], direction: "normal", faceNormal: [0, 0, 1], holeType: "simple" })',
     ].join('\n')
 
@@ -574,7 +574,7 @@ describe('BREP chain reversibility (§1.6: mesh-only op breakage is derived from
   it('executeScript(box → drill → text deco → subtract, brep) → chain stays active (creator + cut implemented)', async () => {
     // BREP 链中遇到 creator（cad.text）+ 二元 cut（cad.subtract）→ 链不断裂。
     const code = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s2 = cad.fai_drill(s1, { diameter: 6, depth: 0, position: [0, 0, 10], direction: "normal", faceNormal: [0, 0, 1], holeType: "simple" })',
       'const deco = cad.text({ text: "A", size: 10, depth: 1 })',
       'const s3 = cad.subtract(s2, deco)',
@@ -608,7 +608,7 @@ describe('BREP chain reversibility (§1.6: mesh-only op breakage is derived from
       '0', 'ENDSEC', '0', 'EOF',
     ].join('\n')
     const code = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       `const deco = cad.dxfExtrude({ dxf: ${JSON.stringify(DXF)}, depth: -2, targetLongSide: 10, faceCenter: [0, 0, 10], faceNormal: [0, 0, 1] })`,
       'const s2 = cad.subtract(s1, deco)',
     ].join('\n')
@@ -713,7 +713,7 @@ describe('BREP chain reversibility (§1.6: mesh-only op breakage is derived from
     // cad.subtract 把每个输入都当工具送 kernel.cut，OCCT 减法原生支持 compound 工具，
     // 所以"物体面 + 凹陷"可直接 cad.subtract(target, deco) 而无需先 fuse 成单 solid。
     const code = [
-      'const box = cad.box(40, 40, 40, { centered: true })',
+      'const box = cad.box(40, 40, 40, { pnt: [-20, -20, -20] })',
       'const t1 = cad.text({ text: "Hi", size: 10, depth: 3, faceCenter: [0, 0, 20], faceNormal: [0, 0, 1] })',
       'const cut = cad.subtract(box, t1)',
     ].join('\n')
@@ -732,7 +732,7 @@ describe('BREP chain reversibility (§1.6: mesh-only op breakage is derived from
     // 核心测试：BREP 状态不是持久状态。每次 executeScript 创建新的 BrepChainState，
     // 删除 mesh-only 语句后重放 → solidCache 仍有 drill solid
     const code = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s2 = cad.fai_drill(s1, { diameter: 6, depth: 0, position: [0, 0, 10], direction: "normal", faceNormal: [0, 0, 1], holeType: "simple" })',
       // 没有 mesh-only op — 链应保持活跃
     ].join('\n')
@@ -749,7 +749,7 @@ describe('BREP chain reversibility (§1.6: mesh-only op breakage is derived from
   it('STEP export from unbroken BREP chain contains ADVANCED_FACE (not POLYGONAL_FACE)', async () => {
     // 验证未断裂的 BREP 链终端 solid 导出为原生 STEP（精确曲面）
     const code = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
+      'const s1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'const s2 = cad.fai_drill(s1, { diameter: 6, depth: 0, position: [0, 0, 10], direction: "normal", faceNormal: [0, 0, 1], holeType: "simple" })',
     ].join('\n')
 

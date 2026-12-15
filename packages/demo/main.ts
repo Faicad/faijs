@@ -197,17 +197,17 @@ const demoLibLoader: LibLoader = {
 // ── Example .fai.js files ──
 
 const EXAMPLES: Record<string, string> = {
-  'box-boolean': `let part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { centered: true })
-let part1 = cad.sphere({ radius: 8 * MM, center: [5 * MM, 0, 0] })
+  'box-boolean': `let part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })
+let part1 = cad.sphere({ radius: 8 * MM, pnt: [5 * MM, 0, 0] })
 let part2 = cad.subtract(part0, part1)`,
-  'drill-test': `let part0 = cad.box(30 * MM, 20 * MM, 15 * MM, { centered: true })
-let part1 = cad.cylinder(5 * MM, 20 * MM, { centered: true, at: [0, 0, 0] })
+  'drill-test': `let part0 = cad.box(30 * MM, 20 * MM, 15 * MM, { pnt: [-15 * MM, -10 * MM, -7.5 * MM] })
+let part1 = cad.cylinder(5 * MM, 20 * MM, { pnt: [0, 0, -10 * MM] })
 let part2 = cad.subtract(part0, part1)
 part2 = cad.translate(part2, { offset: [10 * MM, 0 * MM, 0 * MM] })`,
-  'text-engrave': `let part0 = cad.box(30 * MM, 30 * MM, 30 * MM, { centered: true })
+  'text-engrave': `let part0 = cad.box(30 * MM, 30 * MM, 30 * MM, { pnt: [-15 * MM, -15 * MM, -15 * MM] })
 part0 = cad.translate(part0, { offset: [0 * MM, 0 * MM, 14 * MM] })
 let part1 = cad.text(part0, { text: 'HELLO', size: 8, depth: 2 })`,
-  'transform-chain': `let part0 = cad.box(20 * MM, 10 * MM, 5 * MM, { centered: true })
+  'transform-chain': `let part0 = cad.box(20 * MM, 10 * MM, 5 * MM, { pnt: [-10 * MM, -5 * MM, -2.5 * MM] })
 part0 = cad.rotate_euler(part0, { angles: [0 * DEGREE, 0 * DEGREE, 30 * DEGREE] })
 part0 = cad.translate(part0, { offset: [5 * MM, 0 * MM, 0 * MM] })
 part0 = cad.scale3d(part0, { factor: [1, 1, 2] })`,

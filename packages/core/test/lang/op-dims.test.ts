@@ -15,10 +15,10 @@ import type { BrepHandle } from '../../src/brep/engine/types'
 
 describe('opDims option accepts dimension declarations (P4/D8)', () => {
   it('extractMetadata accepts opDims without changing non-dimension output', () => {
-    const withDims = extractMetadata('const p = cad.box(10, 20, 30, { align: "min" })\n', {
+    const withDims = extractMetadata('const p = cad.box(10, 20, 30)\n', {
       opDims: { 'cad.box': { paramDims: { width: 'length', depth: 'length', height: 'length' }, retDim: undefined } },
     })
-    const without = extractMetadata('const p = cad.box(10, 20, 30, { align: "min" })\n')
+    const without = extractMetadata('const p = cad.box(10, 20, 30)\n')
     expect(withDims.lines.length).toBe(without.lines.length)
     expect(withDims.lines[0].positional).toEqual(without.lines[0].positional)
   })

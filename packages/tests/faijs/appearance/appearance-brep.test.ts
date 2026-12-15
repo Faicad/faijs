@@ -59,7 +59,7 @@ beforeAll(async () => {
 describe('B: PBR 外观 brep 链面级（编辑器默认链）', () => {
   it('B1：brep box setFaceColor([0]) → 契约序 materialGroups（面 0 = +X, tri 0..1）', async () => {
     const rt = track(brepRuntime())
-    const r = await rt.execute(`let box1 = cad.box(10, 10, 10, { align: 'min' })
+    const r = await rt.execute(`let box1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
 box1.setFaceColor([0], '#ff0000')
 return { shape: box1 }
 `)
@@ -89,8 +89,8 @@ return { shape: cyl1 }
 
   it('B3：brep 布尔产物 setFaceColor → E_FACE_UNAVAILABLE', async () => {
     const rt = track(brepRuntime())
-    const r = await rt.execute(`let box1 = cad.box(10, 10, 10, { align: 'min' })
-let box2 = cad.box(5, 5, 5, { align: 'min' })
+    const r = await rt.execute(`let box1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
+let box2 = cad.box(5, 5, 5, { pnt: [0, 0, 0] })
 let u = cad.union(box1, box2)
 u.setFaceColor([0], '#ff0000')
 return { shape: u }

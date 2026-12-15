@@ -171,7 +171,7 @@ describe('smlib — single / miter / segments / closed（P0 放宽后全开）',
     expect(Math.abs(volumeOfPart2(r) - 16 * 30)).toBeLessThan(0.1)
   })
   it('S8 真弧脊柱（cad.circleArc + wireFromEdges）→ 251.33（16 × 15.708）', async () => {
-    expect(volumeOfPart2(await runOn('smlib', S8))).toBeCloseTo(16 * Math.PI / 2 * 10, 2)
+    expect(volumeOfPart2(await runOn('smlib', S8))).toBeCloseTo(8 * Math.PI * 10, 2)
   })
   it('S9 混合边 G1（弧 + 相切直腿，segments 逐段扫 + fuse）→ 411.33', async () => {
     expect(volumeOfPart2(await runOn('smlib', S9_SMLIB))).toBeCloseTo(16 * (Math.PI / 2 * 10 + 10), 2)
@@ -196,7 +196,7 @@ describe('occt — miter / segments 的对照（同一批脚本，数字必须�
     expect(volumeOfPart2(await runOn('occt', S7))).toBeCloseTo(16 * 30, 2)
   })
   it('S8 真弧脊柱 → 251.33', async () => {
-    expect(volumeOfPart2(await runOn('occt', S8))).toBeCloseTo(16 * Math.PI / 2 * 10, 2)
+    expect(volumeOfPart2(await runOn('occt', S8))).toBeCloseTo(8 * Math.PI * 10, 2)
   })
   // S9（混合边 segments）在 occt 上不在这里量：occt 的 `cad.circleArc` 产物是**反向
   // 裁剪曲线**（`curveParameters` 的 first→last 与 wire 走向相反），拼腿时必须按

@@ -108,7 +108,7 @@ function close(a: number, b: number): boolean {
 
 // 20×10×5 centered box → volume 1000.
 const BOX_CODE =
-  'const b = cad.box(20, 10, 5, { centered: true })\n' +
+  'const b = cad.box(20, 10, 5, { pnt: [-10, -5, -2.5] })\n' +
   // ellipsoid rx3 ry2 rz1 → bbox 6×4×2, vol (4/3)π·6 = 8π ≈ 25.13
   'const e = cad.ellipsoid(3, 2, 1)\n' +
   // makeBaseBox 20×10×5 → bbox 20×10×5, vol 1000

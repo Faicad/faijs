@@ -644,20 +644,22 @@ A `BrepHandle` is a kernel handle — a number that indexes the engine's own obj
 - `NaN` is not an absence sentinel either; treat it as a broken value and surface it.
 - The rule covers every number-domain value at the engine boundary — handles, indices and ordinals are not booleans, and truthiness is not a validity test on any of them.
 
-### 8.7 Primitive anchor contract (`at` / `align` / `centered`)
+### 8.7 Primitive placement contract (`pnt`, FreeCAD `Part` semantics)
 
-`packages/core/src/anchor.ts` is the single decision point; both chains (brep / mesh) only call it, so the same arguments always yield a **point-for-point identical** bounding box. The three parameters never overlap:
+`packages/core/src/anchor.ts` is the single decision point; both chains (brep / mesh) only call it, so the same arguments always yield a **point-for-point identical** bounding box.
 
-| Parameter | Says exactly one thing | Values |
+**There is exactly one placement parameter: `pnt`** — the primitive's *construction origin*, whose meaning depends on the primitive (identical to FreeCAD's `Part.makeBox/makeCylinder/makeSphere`):
+
+| Primitive | `pnt` means | Bounding box of a bare call (`pnt = [0,0,0]`) |
 |:--|:--|:--|
-| `at` | where the alignment frame lands (origin by default) | `[x, y, z]` |
-| `align` | **which side** of the bounding box sits on `at` | `'min'` / `'center'` / `'max'`, or a per-axis triple |
-| `centered` | sugar for `align: 'center'` | `true` / `false` (`false` ≡ omitted) |
+| `box` / `wedge` | minimum corner | `0..w` / `0..d` / `0..h` |
+| `cylinder` / `cone` | centre of the base circle (axis point) | `-r..r` / `-r..r` / `0..h` |
+| `sphere` | centre | `-r..r` on all axes |
 
-- **The default alignment is one fixed value per primitive and does not depend on `at`**: `box` / `cylinder` / `cone` use `ALIGN_BASE` (centred in X/Y, Z at the base), `sphere` / `ellipsoid` are centred on all three axes. Hence `box(w, d, h)` ≡ `box(w, d, h, { at: [0, 0, 0] })` — `at` is only a translation.
-- The single formula (per axis, independently): `bbox_min = at + offset(align)`, with `offset` equal to `min → 0`, `center → −size/2`, `max → −size`; `align:'min'` means "the bounding box's minimum corner lands exactly on `at`".
-- `align` together with `centered` → `E_ANCHOR_CONFLICT`; an invalid value → `E_INVALID_ALIGN` (listing the domain and the received value).
-- There is no `align:'none'`: it would mean "the kernel's native anchor", yet brep puts a box's native corner at the origin while mesh centres on the origin — keeping it would keep a backend-dependent hidden fork.
+- The single formula (per axis, independently): `bbox_min = pnt + nativeMinOffset`, where `nativeMinOffset` is `0` for box, `(-r,-r,0)` for cylinder/cone and `(-r,-r,-r)` for sphere. There is no `align` / `centered` and no default-alignment table any more.
+- There is no "anchor" concept: to centre a part or put it on a face, use `cad.alignTo(part, { x: ['center', 0], y: ['center', 0], z: ['min', 0] })` instead of hand-computing a `pnt` offset.
+- `align` / `centered` are removed: passing them throws `E_ARGS_REMOVED` (the message points at `alignTo`). `AlignMode` / `AlignSpec` / `E_ANCHOR_CONFLICT` / `E_INVALID_ALIGN` are removed with them.
+- The historical names `at` (and `center` for sphere) survive in the type as `@deprecated` and are silently equivalent to `pnt` at runtime; passing both with different values yields `E_ARGS_DUP`. **The documentation surface (JSDoc / op-index parameter tables / prompts) never shows the historical names.**
 
 ---
 
