@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest'
 import { executeScript } from '../../src/node-host/execute-script'
 
-const PIN = `let pin = cad.cylinder(0.3, 4, { at: [8, 0, -1] }, { align: 'min' })`
+const PIN = `let pin = cad.cylinder(0.3, 4, { at: [8, 0, -1] })`
 
 describe('E_ARGS_POSITIONAL：位置参数被写成选项对象', () => {
   it('circularPattern(shape, {count, angleStep}) → 报签名而非 undefined', async () => {

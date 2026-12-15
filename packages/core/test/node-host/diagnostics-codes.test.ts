@@ -30,9 +30,9 @@ describe('diagnosticEntries：可断言的告警通道', () => {
   it('消费后再引用 → W_USE_AFTER_CONSUME', async () => {
     const r = await executeScript(`
       let b = cad.box(10, 10, 10, { align: 'min' })
-      let t = cad.cylinder(1, 20, { at: [0, 0, -5] }, { align: 'min' })
+      let t = cad.cylinder(1, 20, { at: [0, 0, -5] })
       let i = cad.intersect(b, t)
-      let j = cad.intersect(b, cad.cylinder(1, 20, { at: [2, 0, -5] }, { align: 'min' }))
+      let j = cad.intersect(b, cad.cylinder(1, 20, { at: [2, 0, -5] }))
     `, { })
     const hit = r.diagnosticEntries.find((e) => e.code === 'W_USE_AFTER_CONSUME')!
     expect(hit).toBeDefined()
@@ -42,8 +42,8 @@ describe('diagnosticEntries：可断言的告警通道', () => {
   it('成组 common → W_BOOLEAN_TOOLS_GROUPED（且只一条）', async () => {
     const r = await executeScript(`
       let a = cad.box(10, 10, 10, { at: [0, 0, 0], align: 'center' })
-      let b = cad.cylinder(1, 20, { at: [-2, 0, -10] }, { align: 'min' })
-      let c = cad.cylinder(1, 20, { at: [2, 0, -10] }, { align: 'min' })
+      let b = cad.cylinder(1, 20, { at: [-2, 0, -10] })
+      let c = cad.cylinder(1, 20, { at: [2, 0, -10] })
       let hit = cad.boolean([a], [b, c], "common")
     `, {})
     const grouped = r.diagnosticEntries.filter((e) => e.code === 'W_BOOLEAN_TOOLS_GROUPED')
