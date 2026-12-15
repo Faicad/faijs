@@ -357,7 +357,7 @@ describe('导出命令宿主门 — 仅 node 开放（§2.5，DEC-1 / DEC-2）',
 
   it('安全档位放宽（security: off）不解除导出门禁', async () => {
     await useOcct()
-    const r = await runtimeOn('browser', 'brep', { security: 'off' }).execute(
+    const r = await runtimeOn('browser', { security: 'off' }).execute(
       `${BOX}let part1 = cad.exportStl(part0)\n`,
     )
     expect(r.failedAt?.message).toMatch(/^E_HOST_UNSUPPORTED:/)
@@ -373,7 +373,7 @@ describe('导出命令宿主门 — 仅 node 开放（§2.5，DEC-1 / DEC-2）',
 
   it("scriptExportPolicy:'noop'（纯渲染宿主）：browser 宿主下导出语句短路为无操作，执行不中止", async () => {
     await useOcct()
-    const r = await runtimeOn('browser', 'brep', undefined, 'noop').execute(
+    const r = await runtimeOn('browser', undefined, 'noop').execute(
       `${BOX}let part1 = cad.exportStl(part0)\n`,
     )
     expect(r.failedAt).toBeUndefined()
@@ -384,7 +384,7 @@ describe('导出命令宿主门 — 仅 node 开放（§2.5，DEC-1 / DEC-2）',
   it("scriptExportPolicy:'noop'：门仍在引擎门之前——exportBrep 短路为 undefined，不触碰引擎", async () => {
     __resetEngineRegistriesForTests()
     await registerBrepkitBrepEngine()
-    const r = await runtimeOn('browser', 'brep', undefined, 'noop').execute(
+    const r = await runtimeOn('browser', undefined, 'noop').execute(
       `${BOX}let part1 = cad.exportBrep(part0)\n`,
     )
     expect(r.failedAt).toBeUndefined()

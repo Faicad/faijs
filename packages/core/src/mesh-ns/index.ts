@@ -433,20 +433,30 @@ const isWatertight = meshOp('isWatertight', (mesh: MeshShape): boolean => {
 
 /**
  * 导出 STL 字节（与 `cad.exportStl` 共用底层写出器）。
+ *
+ * 宿主门禁与 cad 侧同源：`scriptExportPolicy: 'noop'` 的纯渲染宿主上直接 no-op，
+ * 返回 `undefined`（不读载荷、不序列化、不产字节）；否则非 node 宿主抛
+ * `E_HOST_UNSUPPORTED`。
  * @param mesh - 输入网格。
  * @param options - 沿用 `cad.exportStl` 的选项（`binary` / `ascii` 等）。
  */
-const exportStl = meshOp('exportStl', (mesh: MeshShape, options?: Record<string, unknown>): Uint8Array | string =>
-  exportStlBytes(assertMeshShape(mesh, 'exportStl') as unknown as Shape, options as never),
+const exportStl = meshOp(
+  'exportStl',
+  (mesh: MeshShape, options?: Record<string, unknown>): Uint8Array | string | undefined =>
+    exportStlBytes(assertMeshShape(mesh, 'exportStl') as unknown as Shape, options as never),
 )
 
 /**
  * 导出 3MF 字节（与 `cad.export3mf` 共用底层写出器）。
+ *
+ * no-op 策略同 `exportStl`：纯渲染宿主返回 `undefined`。
  * @param mesh - 输入网格。
  * @param options - 沿用 `cad.export3mf` 的选项。
  */
-const export3mf = meshOp('export3mf', (mesh: MeshShape, options?: Record<string, unknown>): Uint8Array =>
-  export3mfBytes(assertMeshShape(mesh, 'export3mf') as unknown as Shape, options as never),
+const export3mf = meshOp(
+  'export3mf',
+  (mesh: MeshShape, options?: Record<string, unknown>): Uint8Array | undefined =>
+    export3mfBytes(assertMeshShape(mesh, 'export3mf') as unknown as Shape, options as never),
 )
 
 // ── 跨界（唯一 brep → mesh 入口） ───────────────────────────────────────────
