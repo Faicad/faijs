@@ -4,7 +4,7 @@
  * `@faicad/faijs` executes a `.fai.zip` model through environment-level kernel
  * singletons: the OCCT kernel (BREP chain) and the manifold mesh engine. Those
  * singletons are configured through the `setOcctWasmInitFn` /
- * `setManifoldWasmUrl` hooks exported by core. This module maps the two wasm
+ * `setManifoldWasmUrl` hook exported by `@faicad/faijs-mesh`. This module maps the two wasm
  * URLs from the v1 contract onto those hooks.
  *
  * No brepkit wasm is installed: the viewer's BREP chain runs on OCCT, and
@@ -24,7 +24,8 @@
  * faijs-expected return shape; the viewer mirrors that established pattern.
  */
 
-import { setOcctWasmInitFn, setManifoldWasmUrl } from '@faicad/faijs/browser'
+import { setOcctWasmInitFn } from '@faicad/faijs/browser'
+import { setManifoldWasmUrl } from '@faicad/faijs-mesh/browser'
 
 /** A wasm URL pair (same shape as the v1 contract). */
 export interface ViewerWasmUrls {
