@@ -480,6 +480,28 @@ describe('A3: 引用错误分类诚实化（E_GLOBAL_NOT_ADMITTED vs E_REFERENCE
     expect(() => extractMetadata('let p = { Math }')).not.toThrow()
     expect(() => extractMetadata('let p = cad.box(1, 1, 1, { segments: 8, center: Math.PI > 3 })')).not.toThrow()
   })
+
+  it('已声明变量的 shorthand 对象键放行，与 longhand 同形；未声明仍报 E_REFERENCE', () => {
+    const code = [
+      'const contours = [{ segments: [] }]',
+      'const f = cad.profile({ plane: "XZ", contours })',
+      'const g = cad.profile({ plane: "XZ", contours: contours })',
+    ].join('\n')
+    const meta = extractMetadata(code)
+    expect(meta.lines).toHaveLength(2)
+    expect(meta.lines[0].refs).toContain('contours')
+    expect(meta.lines[1].refs).toContain('contours')
+
+    let err: ParseError | undefined
+    try {
+      extractMetadata('const f = cad.profile({ plane: "XZ", missing_contours })')
+    } catch (e) {
+      err = e as ParseError
+    }
+    expect(err).toBeInstanceOf(ParseError)
+    expect(err!.message).toContain('unknown identifier')
+    expect(err!.message).toContain('missing_contours')
+  })
 })
 
 describe('控制流收窄（2026-12-11）：禁用构造全 AST 位拒绝，if 全位放行', () => {

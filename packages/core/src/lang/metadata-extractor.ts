@@ -1567,7 +1567,7 @@ function parseObjectValue(node: ASTNode, ctx: ValueParseCtx, path: string | null
       : null
     if (key === null) throw new ParseError('invalid object key', line, 'E_VALUE')
     if (prop.shorthand) {
-      // shorthand { size } → { size: param-ref }；已声明变量 shorthand 现状报 E_REFERENCE
+      // shorthand { size } → { size: param-ref }；已声明变量与 longhand 同口径放行
       const name = key
       let slotParams: string[] = []
       let slotRefs: string[] = []
@@ -1580,6 +1580,9 @@ function parseObjectValue(node: ASTNode, ctx: ValueParseCtx, path: string | null
         obj[key] = parseGlobalIdentArg(name, prop.key, ctx) as unknown as HostArg
       } else if (ctx.looseVars) {
         ctx.symbols.declared.add(name)
+        obj[key] = { kind: 'var-ref', name } as unknown as HostArg
+        slotRefs = [name]
+      } else if (ctx.symbols.declared.has(name)) {
         obj[key] = { kind: 'var-ref', name } as unknown as HostArg
         slotRefs = [name]
       } else {

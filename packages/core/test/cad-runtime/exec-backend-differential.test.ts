@@ -193,15 +193,7 @@ const CASES: Case[] = [
   // this case becomes `parity`. Error text is asserted loosely because the
   // interpreter backend wording may carry structured diagnostics
   // (`E_TYPE_MISMATCH` + hint), which must not break this differential case.
-  {
-    kind: 'divergence',
-    name: '38 array methods',
-    code: 'let a = [1,2,3]\nlet b = a.map((x) => x * 2)\nlet c = a.length',
-    vmKeys: ['a', 'b', 'c'],
-    interpKeys: ['a'],
-    interpFailed: /TypeError:.*object.*is not a function/,
-    should: 'interpreter must bind b = [2,4,6] and c = 3 exactly like vm',
-  },
+  { kind: 'parity', name: '38 array methods', code: 'let a = [1,2,3]\nlet b = a.map((x) => x * 2)\nlet c = a.length' },
   { kind: 'parity', name: '39 string template', code: 'let n = 3\nlet s = `n=${n}`' },
   { kind: 'reject', name: '40 do-while continue', code: 'let i = 0\nlet s = 0\ndo { i++\nif (i === 2) continue\ns = s + i } while (i < 4)', reason: /do-while loops are not allowed in faijs model code/ },
   { kind: 'reject', name: '41 for continue', code: 'let s = 0\nfor (let i = 0; i < 5; i++) { if (i % 2 === 0) continue; s = s + i }', reason: /for loops are not allowed in faijs model code/ },
@@ -209,6 +201,7 @@ const CASES: Case[] = [
   { kind: 'parity', name: '43 logical short circuit', code: 'let a = []\nlet b = a.length === 0 && "empty"' },
   { kind: 'parity', name: '44 computed member', code: 'let o = { a: 1 }\nlet k = "a"\nlet v = o[k]' },
   { kind: 'parity', name: '45 nested ternary', code: 'let x = 1\nlet r = x > 0 ? x > 5 ? "big" : "small" : "neg"' },
+  { kind: 'parity', name: '46 declared shorthand object key', code: 'const contours = [{ segments: [{ kind: "line", x1: 0, y1: 0, x2: 10, y2: 0 }, { kind: "line", x1: 10, y1: 0, x2: 10, y2: 10 }, { kind: "line", x1: 10, y1: 10, x2: 0, y2: 10 }, { kind: "line", x1: 0, y1: 10, x2: 0, y2: 0 }] }]\nconst f = cad.profile({ plane: "XY", contours })' },
 ]
 
 describe('exec backend differential (vm vs interpreter)', () => {
