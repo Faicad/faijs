@@ -51,14 +51,15 @@ export interface SectionsToJsonOptions {
  *
  * @param set - `cad.sections` / `cad_mesh.sections` 的产物。
  * @param opts - 档位、层子集、再量化位数、缩进。
- * @returns JSON 字符串（可直接 `--save` 落盘）。
+ * @returns JSON 字符串（宿主的 `--save 名字=路径` 可直接落盘）。
  * @group 查询
  * @inputs 0
  * @async false
  * @qual ok
  * @name sectionsToJson
- * @note 这是 `SectionSet` 的**唯一导出通道**：产物是字符串，配 CLI 现成的
- *       `run x.fai.js --save sec=out.json` 就落盘，不需要新增文件 IO op，也不受
+ * @note 这是 `SectionSet` 的**唯一导出通道**：产物是字符串，宿主的运行器直接落盘
+ *       （如 faijs-step 的 `fai_run.mjs scan.fai.js --save json=out/sections.json`；本仓
+ *       `faijs` CLI 没有 `--save`），不需要新增文件 IO op，也不受
  *       `scriptExportPolicy: 'noop'` 门禁。`fields: 'areas'` 只出 A(z) 表（几十 KB），
  *       要拿去和 Python 的测量结果比对就用这档。
  * @example

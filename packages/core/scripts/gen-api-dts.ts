@@ -236,7 +236,7 @@ const API_ENTRIES: Record<string, ApiEntry> = {
     returns: 'string',
     args:
       "set: SectionSet, opts?: { fields?: 'areas' | 'rings' | 'all'; levels?: number | number[] | { from: number; to: number; step?: number; count?: number }; digits?: number; pretty?: boolean }",
-    note: "usage: cad.sectionsToJson(sec, { fields: 'areas' }) — 配 --save sec=out.json 落盘",
+    note: "usage: cad.sectionsToJson(sec, { fields: 'areas' }) — 字符串产物，由宿主运行器落盘（faijs-step: fai_run.mjs --save json=out.json）",
   },
   compareSections: {
     inputs: 0,
