@@ -249,13 +249,13 @@ The neutral face also keeps library code from re-deriving engine dialect: `shape
 
 The Host (a Node host or browser worker) assembles the engine and makes libraries callable:
 
-1. Provides the engine: kernel (`brep` / `csg` / `sdf`), backends, fonts/assets — via `createRuntime(ports, mode)`.
+1. Provides the engine: BREP kernel, backends, fonts/assets — via `createRuntime(ports, libs?, options?)`. Mesh ports (`csg` / `sdf` / `meshNamespace`) come from `@faicad/faijs-mesh`, not from core.
 2. Registers libraries with `runtime.registerLib(binding, ns, { autoLift: true })`.
 3. Provides the `cad` namespace (built-in ops) and hosts the value store.
 
 ### 3.1.1 Assembling the engine — kernel, BREP engine, and backends
 
-`createRuntime(ports, mode)` creates a *runtime instance*; it does **not** by itself provide a geometry kernel. A usable Host must additionally initialize the OCCT wasm kernel, register the BREP engine, and push the backend configuration into the global runtime state. Without these, bare calls to the ① TS-compat face (`box`, `union`, …) and script-face booleans fail.
+`createRuntime(ports, libs?, options?)` creates a *runtime instance*; it does **not** by itself provide a geometry kernel. A usable Host must additionally initialize the OCCT wasm kernel, register the BREP engine, and push the backend configuration into the global runtime state. Without these, bare calls to the ① TS-compat face (`box`, `union`, …) and script-face booleans fail.
 
 A complete, copy-pasteable bootstrap:
 
@@ -279,7 +279,6 @@ export async function assembleHost(): Promise<void> {
   configureBackends({
     contractVersion: CONTRACT_VERSION,
     config: {
-      mode: 'brep',
       brepEngineId: getActiveBrepEngineId() ?? OCCT_BREP_ENGINE_ID,
     },
     kernel: { brep: eng.primitives, csg: undefined, sdf: undefined },

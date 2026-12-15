@@ -1,4 +1,4 @@
-import { deriveCreasedNormalsData } from '../boolean/creased-normals'
+import { deriveCreasedNormalsData } from '../display/creased-normals'
 import type { Shape } from '../shape/types'
 
 /**

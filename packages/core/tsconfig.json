@@ -23,8 +23,18 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": {
-      "@faicad/faijs": ["./src/index.ts"],
-      "@faicad/faijs/*": ["./src/*"]
+      "@faicad/faijs": [
+        "./src/index.ts"
+      ],
+      "@faicad/faijs/*": [
+        "./src/*"
+      ],
+      "@faicad/faijs-mesh": [
+        "../mesh/src/index.ts"
+      ],
+      "@faicad/faijs-mesh/*": [
+        "../mesh/src/*"
+      ]
     }
   },
   "include": [

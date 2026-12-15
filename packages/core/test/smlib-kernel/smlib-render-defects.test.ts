@@ -32,7 +32,7 @@ import {
   type GrooveParams,
   type DowelOrTenonParams,
 } from '../../src/api/brep-operations/joinery-brep'
-import { computeBasisFromNormal, separationOffset } from '../../src/extra/mesh/fai_split'
+import { computeBasisFromNormal, separationOffset } from '@faicad/faijs-mesh/extra/mesh/fai_split'
 import { DEFAULT_LINEAR_DEFLECTION } from '../../src/tolerance'
 import { mm } from '../../src/units'
 import type { BrepHandle } from '../../src/brep/engine/types'

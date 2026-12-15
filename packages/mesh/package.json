@@ -1,0 +1,96 @@
+{
+  "name": "@faicad/faijs-mesh",
+  "version": "0.50.0",
+  "faijs": {
+    "lib": {
+      "role": "host"
+    }
+  },
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitcode.com/Faicad/faijs.git"
+  },
+  "description": "Mesh surface for faijs (cad_mesh): manifold-3d kernels, mesh ops, SDF — depends on @faicad/faijs, never the other way round",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./mesh-ns": {
+      "types": "./dist/mesh-ns/index.d.ts",
+      "default": "./dist/mesh-ns/index.js"
+    },
+    "./csg": {
+      "types": "./dist/csg.d.ts",
+      "default": "./dist/csg.js"
+    },
+    "./sdf": {
+      "types": "./dist/sdf/index.d.ts",
+      "default": "./dist/sdf/index.js"
+    },
+    "./mesh": {
+      "types": "./dist/mesh/index.d.ts",
+      "default": "./dist/mesh/index.js"
+    },
+    "./mesh/*": {
+      "types": "./dist/mesh/*.d.ts",
+      "default": "./dist/mesh/*.js"
+    },
+    "./boolean/*": {
+      "types": "./dist/boolean/*.d.ts",
+      "default": "./dist/boolean/*.js"
+    },
+    "./sdf/*": {
+      "types": "./dist/sdf/*.d.ts",
+      "default": "./dist/sdf/*.js"
+    },
+    "./hosts/*": {
+      "types": "./dist/hosts/*.d.ts",
+      "default": "./dist/hosts/*.js"
+    },
+    "./extra/mesh/*": {
+      "types": "./dist/extra/mesh/*.d.ts",
+      "default": "./dist/extra/mesh/*.js"
+    },
+    "./extra/extras/*": {
+      "types": "./dist/extra/extras/*.d.ts",
+      "default": "./dist/extra/extras/*.js"
+    },
+    "./primitives/mesh-primitives": {
+      "types": "./dist/primitives/mesh-primitives.d.ts",
+      "default": "./dist/primitives/mesh-primitives.js"
+    }
+  },
+  "files": [
+    "dist",
+    "NOTICE",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@faicad/faijs": "^0.50.0",
+    "manifold-3d": "^3.5.1",
+    "opentype.js": "^1.3.4"
+  },
+  "devDependencies": {
+    "typescript": "*",
+    "vitest": "*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node ../../scripts/fix-import-extensions.mjs dist",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint src"
+  }
+}

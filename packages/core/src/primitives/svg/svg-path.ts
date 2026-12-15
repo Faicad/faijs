@@ -16,7 +16,7 @@
  * - fill-rule：仅按 evenodd 做孔洞判定；SVG 缺省（nonzero）素材若存在嵌套
  *   反向轮廓，以 evenodd 语义解释（与 SVGLoader.createShapes 行为一致）。
  */
-import type { Contour, P2 } from '../../mesh/meshdata/contour'
+import type { Contour, P2 } from '../../shape/contour'
 import {
   computeSignedArea as _computeSignedArea,
   pointInPolygon as _pointInPolygon,

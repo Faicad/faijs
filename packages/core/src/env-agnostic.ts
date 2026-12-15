@@ -113,8 +113,8 @@ export {
 // （端侧只能有一份 0.162）。算法在 boolean/creased-normals.ts（零依赖移植 three 的
 // toCreasedNormals）；three 版 deriveNormals（boolean/deriveNormals.ts）只是本数据版
 // 的 BufferGeometry 薄适配，留在 browser/index 面供 web 场景使用。
-export { deriveCreasedNormalsData } from './boolean/creased-normals'
-export type { CreasedNormalsInput, CreasedNormalsResult } from './boolean/creased-normals'
+export { deriveCreasedNormalsData } from './display/creased-normals'
+export type { CreasedNormalsInput, CreasedNormalsResult } from './display/creased-normals'
 
 // ── 显示几何（渲染就绪的非索引 positions + 法线）：法线的唯一来源 ──
 // BREP / STEP 用 OCCT 节点法线，mesh 源（STL/3MF、网格布尔）用 60° 折痕；

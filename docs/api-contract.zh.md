@@ -730,11 +730,9 @@ import type { Shape } from '@faicad/faijs/sdk'
 import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
 
 interface MyParams { size: number }
-declare function myOpMesh(input: Shape, params: MyParams): { positions: Float32Array; indices: Uint32Array }
 declare function myOpBrep(input: Shape, params: MyParams): BrepHandle
 
 export const myOp = defineOp({
-  mesh: (input: Shape, params: MyParams) => myOpMesh(input, params),
   brep: (input: Shape, params: MyParams) => myOpBrep(input, params),
   paramDims: { size: 'length' },
   naming: { kind: 'identity' },
@@ -743,10 +741,10 @@ export const myOp = defineOp({
 
 `defineOp` 的约束：
 
-- 至少声明一个实现；**mesh 为默认路径**（mesh-only／brep-only 均合法）。
+- `brep` 是**唯一**实现槽（`defineOp({ brep })`）。2026-12-15 分面后网格面住在 `@faicad/faijs-mesh`、经 `cad_mesh` 命名空间暴露，`defineOp` 永远够不到它；两面之间只有两个跨界 op（`cad.fromMesh`、`cad_mesh.fromBrep`）。
 - 几何输入自动收集（`args.filter(isShape)`）；多产物函数用 `outputs: string[]` 声明（如 `split` 的 `{ front, back }`）。
 - `needsSolid: true` 断言「首个几何输入必须承载体积」：`face` / `wire` / `edge` 输入会在**实现体执行之前**被拒，报 `E_OP_NEEDS_SOLID` 并附修法（`cad.fillet(face, …)` → 「先把轮廓变成实体，例如 cad.extrude(profile, height)」）。这是输入维度断言，不是产物分层声明，目前由 `fillet`、`chamfer` 声明；合法接受 2D 输入的 op（`extrude`、`sweep`、`sectionByPlane`、`sketchOnFace`）不得声明它。
-- 包装器按 mode 自动分派（内部走 `dispatchPath`，见 §8.1）；失败抛 `BrepUnsupportedError`／`MeshUnsupportedError`，由引擎转 `ExecutionResult.failedAt`。op 未点名当前引擎时 auto 降级 mesh、brep 模式报错。
+- 只有一条执行链（BREP），没有模式切换：op 未点名当前引擎时抛 `BrepUnsupportedError`，落成 `ExecutionResult.failedAt`。网格产物永远进不到 op 的 `brep` 实现。
 
 #### 量纲声明纪律（`paramDims` / `spec`）
 
@@ -891,7 +889,7 @@ PS：从 IR 重打文本只用于调试，不属于任何契约。
 ### 13.4 生成文件红线
 
 - `docs/ops-api-inventory.md` 由 `scripts/gen-ops-api-inventory.ts` 从 api JSDoc 生成，**禁止手改**（CI `--check` 守卫）。
-- `packages/core/src/mesh/api.d.ts` 由 `packages/core/scripts/gen-api-dts.ts` 从 api 函数目录生成，**禁止手改**（守卫测试 `packages/core/src/api-dts-sync.test.ts`）。
+- `packages/core/src/api/api.d.ts` 由 `packages/core/scripts/gen-api-dts.ts` 从 api 函数目录生成，**禁止手改**（守卫测试 `packages/core/src/api-dts-sync.test.ts`）。
 
 ### 13.5 兼容性
 

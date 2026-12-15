@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { InlineSdfBackend } from '../../src/browser-host/inline-sdf-backend'
+import { InlineSdfBackend } from '@faicad/faijs-mesh/hosts/inline-sdf-backend'
 import type { MeshData } from '../../src/cad-runtime/ports'
 
 // ── helpers ──

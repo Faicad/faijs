@@ -6,6 +6,7 @@
     "@faicad/faijs-fasteners": "https://cdn.jsdelivr.net/npm/@faicad/faijs-fasteners/+esm",
     "@faicad/faijs-gears": "https://cdn.jsdelivr.net/npm/@faicad/faijs-gears/+esm",
     "@faicad/faijs-viewer": "https://cdn.jsdelivr.net/npm/@faicad/faijs-viewer/+esm",
+    "@faicad/faijs-mesh": "https://cdn.jsdelivr.net/npm/@faicad/faijs-mesh/+esm",
     "@faicad/sheetmetal": "https://cdn.jsdelivr.net/npm/@faicad/sheetmetal/+esm"
   }
 }

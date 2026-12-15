@@ -5,7 +5,7 @@
  * 输入：api 函数目录（声明式数据，callee → 参数/返回形状，字段与真实 api
  *       契约一致，原 SCHEMAS 数据迁移）—— 无 per-函数代码路径（SPECIAL_OPS /
  *       isAsync 名单死亡）。
- * 输出：src/mesh/api.d.ts（AI/UI 参考书，不参与任何语言机制）
+ * 输出：src/api/api.d.ts（AI/UI 参考书，不参与任何语言机制；2026-12-15 分面后从 src/mesh/ 迁回）
  *
  * 用法：npx tsx scripts/gen-api-dts.ts
  */
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { collectRoleVocab } from './role-vocab'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const outputPath = resolve(__dirname, '..', 'src', 'mesh', 'api.d.ts')
+const outputPath = resolve(__dirname, '..', 'src', 'api', 'api.d.ts')
 
 // ── 函数目录（声明式数据，均匀查表；字段 = 真实 api 契约） ──
 

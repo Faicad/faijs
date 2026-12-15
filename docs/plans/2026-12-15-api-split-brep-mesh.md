@@ -13,14 +13,43 @@
 | P0 类型归位 | 已落地、已推送 `main` | `src/shape/types.ts`、`src/display/`；`npm run typecheck` 绿；core 测试仅剩两个既有基线失败（`brepkit-batchC-fix`、`multi-engine-op-parity` 的 pocket/boss `E_PROFILE_OPEN`） |
 | P1 cad 面单实现化 | 已落地、已推送分支 `wip/p1-cad-single-impl`（基于 `main` `496e74fd`） | `defineOp` 只剩 `brep` 槽；`backend-dispatch.ts` / `reconcile.ts` / `use-mesh-chain.ts` / `mesh-solid.ts` / `sdf.ts` / `knurl.ts` 已删；`ExecutionMode` / `config.mode` / `--mode` / 链偏好 / 三槽读写 / `MeshSolidRegistry` 已删；`api.d.ts`、符号表、L3 投影已重生成；`npm run typecheck`（含 `packages/core/test/**`，与 `main` 的错误集完全相同、0 新增）、`npm run lint` 绿 |
 | P2 第二命名空间 `cad_mesh` | 已落地（**在 core 内**，不是独立包） | `src/shape/mesh-shape.ts`（`MeshShape` 契约 + `isMeshShape`/`assertMeshShape`/`toMeshShape`）、`src/mesh-ns/index.ts`（§6.8 的 18 个 op + `weldIndexedMesh` + `MESH_OP_META` + `hasMeshOp` + `createMeshNamespace`）；`createRuntime` 内置注册保留绑定 `cad_mesh`（`ports.meshNamespace` 可覆盖，`libs.cad_mesh` 抛 `E_CAD_RESERVED`）；`HostPorts.meshNamespace` 已加；`registerLib` 的 autoLift 推断改为 `!hasDualOp && !hasMeshOp`；`ctx.tessellate` 走当前 BREP 内核 `meshShape`（`getTessellation` 缺省密度） |
-| P3 两条边界 | `cad_mesh.fromBrep` 已落地；`cad.fromMesh` 未落地 | `fromBrep` 不传密度时复用 `Shape` 的显示三角，传 `tol` 经内核重三角化且**不改写**原 `Shape`。`cad.fromMesh` 依赖内核 `importIndexedMesh`/`unify` 原语，本轮未实现——`cad.load` 对 STL/3MF 仍报 `E_ARGS_FORM` 并把调用方指向 `cad_mesh.load` |
-| P4 包拆分与文档 | 未开始 | 物理拆包（`packages/mesh`）与 core 对网格**纯数据**模块的强依赖冲突：28 个 core 文件 import `mesh/query`、`mesh/rigid-transform`、`mesh/import-model`、`mesh/io`、`mesh/threemf-pmi`、`mesh/meshdata/*`、`mesh/reconcile`、`mesh/manifold-loader`、`sdf/*`。拆包需要先把这些"数据工具"留在 core（或新 `src/data/`），只把网格操作能力迁出；本轮选择先在 core 内落地语义完整的 `cad_mesh`，把物理拆包留作后续 |
+| P3 两条边界 | 两条都已落地 | `fromBrep` 不传密度时复用 `Shape` 的显示三角，传 `tol` 经内核重三角化且**不改写**原 `Shape`。`cad.fromMesh` 走「`weldIndexedMesh(tol)` → 内核 `importStl` + `reconstructSolidFromMesh` 愈合 → `fromBrep`」，`tol` 缺省 `max(1e-6, 包围盒对角 × 1e-6)`，错误码 `E_ARGS_FORM`/`E_FROM_MESH_EMPTY`/`E_FROM_MESH_NO_ENGINE`/`E_FROM_MESH_FAILED`/`E_FROM_MESH_NOT_SOLID`，新面登记 `imported:<i>` |
+| P4 包拆分与文档 | 已落地（**物理拆包完成**，改动在本分支待提交） | 网格实现 67 个文件 + 3 个共享文件归位，42 个测试迁移；`packages/core/src` **零**网格依赖（tsc 通过 + 3 条 grep 断言）、`packages/mesh` 单向依赖 core；`cad.fromMesh` 已实现并双向有用例；core/mesh 两侧 tsc、lint、madge、build、覆盖率门禁、`doc-sync` 全绿 |
 
 **与方案的偏差（据实记录）**
 
 1. **P2 改为 core 内第二命名空间，没有新建 `packages/mesh`。** 原因见 P4 那一行的依赖清单：本轮无法在不破坏 core 的前提下物理拆包。用户可见契约（`cad` 只有 BREP、网格能力全在 `cad_mesh`、`MeshShape`、`fromBrep` 口子）已按 §6.5/§6.7/§6.8 落地，剩余差异是"包边界"而非"语义边界"。
 2. **`cad_mesh` 默认内置注册**（方案 §6.5 规则 1 要求宿主经 `ports.meshNamespace` 注入）。core 自带实现时内置注册更符合"开箱即用"；宿主注入仍然优先，可用于替换实现。
 3. **`defineMeshOp` 未作为独立构造函数导出**：18 个 op 在 `mesh-ns` 内以 `meshOp(name, fn)` 挂 `MESH_OP_META`，注册时显式 `autoLift: false`。`hasMeshOp` 与元数据槽已就位，后续拆包时把 `defineMeshOp` 补成公开 SDK 即可。
+
+4. **协议层留在 core，实现层搬去网格包。** `MESH_OP_META` / `meshOp` / `hasMeshOp` / `MeshOpCtx` / `setMeshOpCtxProvider` / `getMeshOpCtx` / `defaultTessellate` 拆到新建的 `core/src/cad-runtime/mesh-op-bridge.ts`，网格包的 `mesh-ns` 只留 18 个 op + `createMeshNamespace` + `MESH_OP_NAMES`，改为 import core 的协议。理由：`registerLib` 的 autoLift 推断在 core，协议归 core 才不会让 core 反向依赖网格包。
+5. **`weldIndexedMesh` 归 core**（`core/src/shape/weld-indexed.ts`，D14 单点实现）：`cad.fromMesh` 与 `cad_mesh.weld` 共用一份容差语义，否则两种焊接会给出不同顶点数。
+6. **三个共享文件搬回 core**：`mesh/import-model.ts → shape/import-model.ts`、`mesh/threemf-pmi.ts → brep/export/threemf-pmi.ts`、`boolean/creased-normals.ts → display/creased-normals.ts`。它们是 BREP 侧也要用的纯数据/格式代码，留在网格包里会让 core 反向依赖它。
+7. **`cad_mesh` 不再是内置绑定**（与上一轮偏差 2 相反，按 §6.5 规则 1 归位）：`createRuntime` 只在 `ports.meshNamespace` 提供时注册保留绑定；`packages/mesh` 的 `createNodeMeshPorts()` / `createBrowserMeshPorts()` 就是宿主那一侧。core 的 node/browser 宿主不再构造 `csg`/`sdf`。
+8. **`E_BREP_ONLY_INPUT` 那条用例换了家**：原来的脚本用 `cad_mesh.fromBrep(...)` 造网格产物，core 宿主没有 `cad_mesh` 后该脚本连标识符都解析不到——覆盖随能力一起搬到 `packages/mesh/test/api/view-rejects-mesh.test.ts`（`cad.projectView` / `cad.projectSheet` 对 mesh-only 产物报 `E_BREP_ONLY_INPUT`），core 侧改由 `test/api/mesh-bridge-contract.test.ts` 钉 `cad.fromMesh` 入参契约、`weldIndexedMesh`、`mesh-op-bridge` 协议。
+9. **覆盖率 baseline 有净变化**：`packages/mesh/api-coverage-baseline.json` 新建（L1 15 条、L2 10 条）；core 侧 baseline 因测试随实现迁出而重录——新增 24 条（align 助手、法线派生、PMI 序列化、`mesh-shape` 助手、`weldByPosition` 等，覆盖现在住在网格包），移除 36 条（`sdf`/`knurl`/`WorkerCsgBackend` 等已不在 core 导出）。`fromMesh`、`weldIndexedMesh`、`mesh-op-bridge` 三项**没有**进 baseline，是 core 自带用例真覆盖的。
+
+**第二轮验证（2026-12-15 物理拆包）**
+
+| 门禁 | 结果 |
+|---|---|
+| `packages/core` tsc（含 test） | 40 条错误 = `gitcode/main` 基线（20 类，全在 `test/**`），0 新增 |
+| `packages/mesh` tsc（含 test） | 0 错误 |
+| core 测试全套 | 1932 文件 / 5722 通过 / 3 失败（`brepkit-batchC-fix` pocket+boss 的 `E_PROFILE_OPEN`、`multi-engine-op-parity` 跨引擎分歧 —— 均为既有基线） |
+| 网格包测试全套 | 41 文件 / 356 通过 / 7 跳过 |
+| `npm run lint`（core src + mesh src） | 绿 |
+| `npx madge --circular packages/mesh/src` | 无环 |
+| `npx madge --circular packages/core/src` | 38 条（基线 35 条）；**无一条包含本次新增文件**，差异来自 `brep/mesh-solid.ts`、`api/internal/mesh-solid-op.ts`、`api/reconcile.ts` 已迁出（基线里 18 条含 `mesh-solid` 的环现为 0 条） |
+| `npm run build -w @faicad/faijs` / `-w @faicad/faijs-mesh` | 双绿；`dist` 级冒烟（`cad_mesh.fromBrep` → `cad_mesh.volume` → `cad.fromMesh`）通过 |
+| `check-api-test-coverage --package=core` / `=mesh` | 双绿 |
+| `check-workspaces-order` / `check-ghost-deps` / `check-lockstep` | 全绿（11 workspaces、621 文件、8 包同线 0.50.0） |
+| `npm run doc-sync` | 10 项门禁全绿（含重生成的 `docs/ops-api-inventory`） |
+
+**仍存在的能力缺口（据实记录，不掩盖）**
+
+1. `cliView` / `cliRun` 没有 `meshNamespace` 透传口，core CLI 跑不了网格脚本（网格脚本要用网格包自己的宿主装配）。
+2. `smlib importStl` 桥（STL → 水密 BREP）仍未重建；`cad.fromMesh` 走的是内核 `importStl` + 愈合，不是 smlib 桥。
+3. `fai_split.inPlaneAngle` 的网格分支覆盖未重建（BREP 分支是否支持该键未验证）。
 
 **测试处置（按 §8 三类执行完毕）**
 

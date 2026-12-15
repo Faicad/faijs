@@ -115,6 +115,7 @@ export default {
   "asset": {},
   "import_brep": {},
   "import_step": {},
+  "fromMesh": {},
   "compound": {},
   "place": {},
   "createSketch": {},

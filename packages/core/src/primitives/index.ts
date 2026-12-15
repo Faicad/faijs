@@ -6,11 +6,8 @@
  * PrimitiveGeometryData, PrimitiveRecord, DEFAULT_SEGMENTS) are NOT re-exported.
  */
 
-// mesh-primitives
-export { mergeBufferGeometries, makePrimitiveGeo, DEFAULT_SIZE, applyPrimitiveOffset } from './mesh-primitives'
-
-// screw
-export { makeScrew } from '../mesh/primitives/screw'
+// mesh-primitives / makeScrew 已随网格面迁往 @faicad/faijs-mesh；本入口只剩数据类型与
+// 两侧共用的规格表（screw-db / thread-spec / drill-spec）。
 
 // screw-db
 export { getScrewSpec, getScrewSpecs, threadToPitchMm, SCREW_HEAD_DIMS } from './screw/screw-db'

@@ -40,7 +40,7 @@ import type { SelectorRuntime } from '../topology/types'
 import { buildSolidTopologyRuntime, buildCompoundTopologyRuntime } from '../brep/brep-topology'
 import type { SolidTopologyResult } from '../brep/brep-topology'
 import { solidToShape } from '../brep/brep-ops'
-import type { ImportModel } from '../mesh/import-model'
+import type { ImportModel } from '../shape/import-model'
 import { buildTopologyFromMesh } from '../brep/brep-topology'
 import type { BrepMeshResult } from '../brep/engine/types'
 import { asPartName, type PartName, type StmtId } from '../identity'
@@ -76,7 +76,7 @@ import {
   type LibsUnderEngine,
 } from './lib-decl'
 import { hasDualOp, dualOpMetaOf } from '../define-op'
-import { createMeshNamespace, hasMeshOp } from '../mesh-ns'
+import { hasMeshOp } from './mesh-op-bridge'
 import { computeLibId } from './lib-id'
 import { computeContentKey, stableFingerprint } from './content-key'
 import { SCRIPT_UNIT_CONSTANTS, SCRIPT_ANGLE_CONVERSIONS } from '../units'
@@ -3657,12 +3657,14 @@ export function createRuntime(ports: HostPorts, libs?: Record<string, LibNamespa
   // Mark `cad` as reserved — any subsequent `registerLib('cad', ...)` from the
   // host will be rejected by the guard at the top of registerLib.
   rt._cadReserved = true
-  // 网格面命名空间（方案 2026-12-15-api-split-brep-mesh §6.5）：宿主可以经
-  // `ports.meshNamespace` 注入自己的实现（装配优先级最高），否则用引擎内置的
-  // `cad_mesh`（core 内的网格 op 面）。两种情况都登记为保留绑定 `cad_mesh`。
-  const meshNs = (ports.meshNamespace ?? createMeshNamespace()) as unknown as LibNamespace
-  rt.registerLib('cad_mesh', meshNs, { packageName: '@faicad/faijs-mesh', autoLift: false })
-  rt._meshNsReserved = true
+  // 网格面命名空间（方案 2026-12-15-api-split-brep-mesh §6.5）：网格 op 的实现住在
+  // `@faicad/faijs-mesh`，core 不 import 它——宿主经 `ports.meshNamespace` 注入才存在
+  // 保留绑定 `cad_mesh`；不注入则该绑定不存在（纯 BREP 运行时，方案 §6.1 不变量 1）。
+  const meshNs = ports.meshNamespace as unknown as LibNamespace | undefined
+  if (meshNs) {
+    rt.registerLib('cad_mesh', meshNs, { packageName: '@faicad/faijs-mesh', autoLift: false })
+    rt._meshNsReserved = true
+  }
   return rt
 }
 

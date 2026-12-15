@@ -9,15 +9,16 @@
 // ── 共享面（env-agnostic：identity + runtime-state + lang/*）──
 export * from './env-agnostic'
 
-// ── L1 Mesh（types + knurl + decoration + manifold-loader + query + import-model）──
-export * from './mesh'
-// ── 网格面（cad_mesh）：MeshShape 值类型 + 18 个网格 op ──
+// ── 网格面契约（`cad_mesh` 的实现在 `@faicad/faijs-mesh`，core 只留值类型与协议）──
+// 分面后 core 不得 import 任何网格实现（`mesh/**`、`sdf/**`、`manifold`）：三角产线
+// 由 `@faicad/faijs-mesh` 装配并经 `HostPorts.meshNamespace` 注入为保留绑定 `cad_mesh`。
 export { isMeshShape, assertMeshShape, toMeshShape } from './shape/mesh-shape'
 export type { MeshShape, MeshTransform } from './shape/mesh-shape'
 export {
-  createMeshNamespace, hasMeshOp, weldIndexedMesh, MESH_OP_NAMES, MESH_OP_META, setMeshOpCtxProvider,
-} from './mesh-ns'
-export type { MeshNamespace, MeshOpCtx, MeshOpMeta } from './mesh-ns'
+  MESH_OP_META, hasMeshOp, meshOp, setMeshOpCtxProvider, getMeshOpCtx,
+} from './cad-runtime/mesh-op-bridge'
+export type { MeshOpMeta, MeshOpCtx } from './cad-runtime/mesh-op-bridge'
+export { weldIndexedMesh } from './shape/weld-indexed'
 
 // ── L1 BREP（ops + chain + utils + export）──
 export * from './brep'
@@ -25,14 +26,8 @@ export { buildStlBufferFromMesh } from './brep/export/stl'
 export { exportStepFromSolid, exportStepFromSolids } from './brep/export/step'
 export type { StepExportEntry } from './brep/export/step'
 
-// ── L1 Boolean/CSG ──
-export * from './boolean'
-
 // ── L1 Primitives ──
 export * from './primitives'
-
-// ── L1 SDF ──
-export * from './sdf'
 
 // ── L1 Topology ──
 export { TOPOLOGY_FACE_ID_NONE, buildFaceIdsForPart } from './topology/build-face-ids'

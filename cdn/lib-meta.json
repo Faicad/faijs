@@ -64,6 +64,12 @@
       "three": "^0.162.0 || ^0.184.0"
     }
   },
+  "@faicad/faijs-mesh": {
+    "lib": {
+      "role": "host"
+    },
+    "peers": {}
+  },
   "@faicad/sheetmetal": {
     "autoLift": true,
     "lib": {

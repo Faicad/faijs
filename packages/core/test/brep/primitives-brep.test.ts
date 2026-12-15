@@ -32,7 +32,7 @@ console.log = (...args: unknown[]) => {
 import { describe, it, expect, beforeAll } from 'vitest'
 import { getKernel } from '../../src/occt-kernel/occtKernel'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import * as meshPrimitives from '../../src/mesh/primitives'
+import * as meshPrimitives from '@faicad/faijs-mesh/mesh/primitives'
 import * as brepPrimitives from '../../src/brep/primitives-brep'
 import type { Shape } from '../../src/shape/types'
 import { primitiveToBrepSolid, brepSolidToStep } from '../../src/primitives/brep-primitives'

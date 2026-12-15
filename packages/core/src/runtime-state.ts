@@ -16,7 +16,7 @@
 
 import type { NativeLifetimeMode, NativeRef } from './brep/native-lifetime'
 import type { PartName, StmtId } from './identity'
-import type { ImportModel } from './mesh/import-model'
+import type { ImportModel } from './shape/import-model'
 import type { Vec3 } from './shape/types'
 
 /**

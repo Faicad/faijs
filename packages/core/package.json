@@ -47,14 +47,6 @@
       "types": "./dist/symbol-table.d.ts",
       "default": "./dist/symbol-table.js"
     },
-    "./csg": {
-      "types": "./dist/csg.d.ts",
-      "default": "./dist/csg.js"
-    },
-    "./sdf": {
-      "types": "./dist/sdf.d.ts",
-      "default": "./dist/sdf.js"
-    },
     "./node": {
       "types": "./dist/node.d.ts",
       "default": "./dist/node.js"
@@ -95,73 +87,9 @@
       "types": "./dist/module-resolver/index.d.ts",
       "default": "./dist/module-resolver/index.js"
     },
-    "./mesh": {
-      "types": "./dist/mesh/index.d.ts",
-      "default": "./dist/mesh/index.js"
-    },
-    "./mesh/boolean": {
-      "types": "./dist/mesh/boolean.d.ts",
-      "default": "./dist/mesh/boolean.js"
-    },
-    "./mesh/stl-loader": {
-      "types": "./dist/mesh/stl-loader.d.ts",
-      "default": "./dist/mesh/stl-loader.js"
-    },
-    "./mesh/import-model": {
-      "types": "./dist/mesh/import-model.d.ts",
-      "default": "./dist/mesh/import-model.js"
-    },
-    "./mesh/io": {
-      "types": "./dist/mesh/io.d.ts",
-      "default": "./dist/mesh/io.js"
-    },
-    "./mesh/manifold-loader": {
-      "types": "./dist/mesh/manifold-loader.d.ts",
-      "default": "./dist/mesh/manifold-loader.js"
-    },
-    "./mesh/primitives": {
-      "types": "./dist/mesh/primitives.d.ts",
-      "default": "./dist/mesh/primitives.js"
-    },
-    "./mesh/query": {
-      "types": "./dist/mesh/query.d.ts",
-      "default": "./dist/mesh/query.js"
-    },
-    "./mesh/rigid-transform": {
-      "types": "./dist/mesh/rigid-transform.d.ts",
-      "default": "./dist/mesh/rigid-transform.js"
-    },
-    "./mesh/stl-unit": {
-      "types": "./dist/mesh/stl-unit.d.ts",
-      "default": "./dist/mesh/stl-unit.js"
-    },
-    "./mesh/threemf-bambu": {
-      "types": "./dist/mesh/threemf-bambu.d.ts",
-      "default": "./dist/mesh/threemf-bambu.js"
-    },
-    "./mesh/threemf-view": {
-      "types": "./dist/mesh/threemf-view.d.ts",
-      "default": "./dist/mesh/threemf-view.js"
-    },
-    "./mesh/transform": {
-      "types": "./dist/mesh/transform.d.ts",
-      "default": "./dist/mesh/transform.js"
-    },
     "./shape/types": {
       "types": "./dist/shape/types.d.ts",
       "default": "./dist/shape/types.js"
-    },
-    "./mesh/meshdata/parametric": {
-      "types": "./dist/mesh/meshdata/parametric.d.ts",
-      "default": "./dist/mesh/meshdata/parametric.js"
-    },
-    "./mesh/meshdata/ops": {
-      "types": "./dist/mesh/meshdata/ops.d.ts",
-      "default": "./dist/mesh/meshdata/ops.js"
-    },
-    "./mesh/meshdata/extrude": {
-      "types": "./dist/mesh/meshdata/extrude.d.ts",
-      "default": "./dist/mesh/meshdata/extrude.js"
     },
     "./math3d": {
       "types": "./dist/math3d/index.d.ts",
@@ -235,11 +163,7 @@
       "types": "./dist/brep/handle-bridge.d.ts",
       "default": "./dist/brep/handle-bridge.js"
     },
-    "./brep/mesh-solid": {
-      "types": "./dist/brep/mesh-solid.d.ts",
-      "default": "./dist/brep/mesh-solid.js"
-    },
-    "./brep/primitives-brep": {
+        "./brep/primitives-brep": {
       "types": "./dist/brep/primitives-brep.d.ts",
       "default": "./dist/brep/primitives-brep.js"
     },
@@ -271,10 +195,6 @@
       "types": "./dist/primitives/brep-primitives.d.ts",
       "default": "./dist/primitives/brep-primitives.js"
     },
-    "./primitives/mesh-primitives": {
-      "types": "./dist/primitives/mesh-primitives.d.ts",
-      "default": "./dist/primitives/mesh-primitives.js"
-    },
     "./primitives/parse-svg-size": {
       "types": "./dist/primitives/parse-svg-size.d.ts",
       "default": "./dist/primitives/parse-svg-size.js"
@@ -282,10 +202,6 @@
     "./primitives/svg/svg-path": {
       "types": "./dist/primitives/svg/svg-path.d.ts",
       "default": "./dist/primitives/svg/svg-path.js"
-    },
-    "./primitives/screw/screw": {
-      "types": "./dist/primitives/screw/screw.d.ts",
-      "default": "./dist/primitives/screw/screw.js"
     },
     "./primitives/screw/screw-db": {
       "types": "./dist/primitives/screw/screw-db.d.ts",
@@ -299,11 +215,7 @@
       "types": "./dist/primitives/types.d.ts",
       "default": "./dist/primitives/types.js"
     },
-    "./cad-runtime/backend-dispatch": {
-      "types": "./dist/cad-runtime/backend-dispatch.d.ts",
-      "default": "./dist/cad-runtime/backend-dispatch.js"
-    },
-    "./cad-runtime/browser-lib-loader": {
+        "./cad-runtime/browser-lib-loader": {
       "types": "./dist/cad-runtime/browser-lib-loader.d.ts",
       "default": "./dist/cad-runtime/browser-lib-loader.js"
     },
@@ -410,37 +322,9 @@
       "types": "./dist/topology/types.d.ts",
       "default": "./dist/topology/types.js"
     },
-    "./boolean/csg-backend": {
-      "types": "./dist/boolean/csg-backend.d.ts",
-      "default": "./dist/boolean/csg-backend.js"
-    },
-    "./boolean/csg-core": {
-      "types": "./dist/boolean/csg-core.d.ts",
-      "default": "./dist/boolean/csg-core.js"
-    },
-    "./boolean/cross-section": {
-      "types": "./dist/boolean/cross-section.d.ts",
-      "default": "./dist/boolean/cross-section.js"
-    },
     "./display/deriveNormals": {
       "types": "./dist/display/deriveNormals.d.ts",
       "default": "./dist/display/deriveNormals.js"
-    },
-    "./boolean/extrude-helpers": {
-      "types": "./dist/boolean/extrude-helpers.d.ts",
-      "default": "./dist/boolean/extrude-helpers.js"
-    },
-    "./boolean/geo-convert": {
-      "types": "./dist/boolean/geo-convert.d.ts",
-      "default": "./dist/boolean/geo-convert.js"
-    },
-    "./boolean/joinery-shapes": {
-      "types": "./dist/boolean/joinery-shapes.d.ts",
-      "default": "./dist/boolean/joinery-shapes.js"
-    },
-    "./boolean/manifold-preview": {
-      "types": "./dist/boolean/manifold-preview.d.ts",
-      "default": "./dist/boolean/manifold-preview.js"
     },
     "./geometry2d": {
       "types": "./dist/geometry2d/index.d.ts",
@@ -485,6 +369,66 @@
     "./extra/editor-ops": {
       "types": "./dist/extra/editor-ops.d.ts",
       "default": "./dist/extra/editor-ops.js"
+    },
+    "./shape/weld": {
+      "types": "./dist/shape/weld.d.ts",
+      "default": "./dist/shape/weld.js"
+    },
+    "./shape/weld-indexed": {
+      "types": "./dist/shape/weld-indexed.d.ts",
+      "default": "./dist/shape/weld-indexed.js"
+    },
+    "./shape/rigid-transform": {
+      "types": "./dist/shape/rigid-transform.d.ts",
+      "default": "./dist/shape/rigid-transform.js"
+    },
+    "./shape/tri-query": {
+      "types": "./dist/shape/tri-query.d.ts",
+      "default": "./dist/shape/tri-query.js"
+    },
+    "./shape/contour": {
+      "types": "./dist/shape/contour.d.ts",
+      "default": "./dist/shape/contour.js"
+    },
+    "./shape/import-model": {
+      "types": "./dist/shape/import-model.d.ts",
+      "default": "./dist/shape/import-model.js"
+    },
+    "./shape/mesh-shape": {
+      "types": "./dist/shape/mesh-shape.d.ts",
+      "default": "./dist/shape/mesh-shape.js"
+    },
+    "./cad-runtime/mesh-op-bridge": {
+      "types": "./dist/cad-runtime/mesh-op-bridge.d.ts",
+      "default": "./dist/cad-runtime/mesh-op-bridge.js"
+    },
+    "./cad-runtime/csg-port-types": {
+      "types": "./dist/cad-runtime/csg-port-types.d.ts",
+      "default": "./dist/cad-runtime/csg-port-types.js"
+    },
+    "./brep/step/step-unit": {
+      "types": "./dist/brep/step/step-unit.d.ts",
+      "default": "./dist/brep/step/step-unit.js"
+    },
+    "./brep/export/threemf-pmi": {
+      "types": "./dist/brep/export/threemf-pmi.d.ts",
+      "default": "./dist/brep/export/threemf-pmi.js"
+    },
+    "./display/creased-normals": {
+      "types": "./dist/display/creased-normals.d.ts",
+      "default": "./dist/display/creased-normals.js"
+    },
+    "./extra/split-math": {
+      "types": "./dist/extra/split-math.d.ts",
+      "default": "./dist/extra/split-math.js"
+    },
+    "./third-party/earcut": {
+      "types": "./dist/third-party/earcut.d.ts",
+      "default": "./dist/third-party/earcut.js"
+    },
+    "./anchor": {
+      "types": "./dist/anchor.d.ts",
+      "default": "./dist/anchor.js"
     }
   },
   "files": [
@@ -497,7 +441,6 @@
     "@xmldom/xmldom": "^0.9.8",
     "acorn": "^8.18.0",
     "fflate": "^0.8.3",
-    "manifold-3d": "^3.5.1",
     "opentype.js": "^1.3.4"
   },
   "peerDependencies": {

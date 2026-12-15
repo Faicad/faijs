@@ -29,7 +29,7 @@ import { detectStepUnit, STEP_UNIT_SCAN_PREFIX } from '../step/step-unit'
 import type { PbrAppearance } from '../../api/appearance'
 import type { ShapeMeta, FileMeta } from '../../api/meta'
 import type { PmiSet } from '../../api/pmi/types'
-import { serializePmiFor3mf } from '../../mesh/threemf-pmi'
+import { serializePmiFor3mf } from '../../brep/export/threemf-pmi'
 
 /** 导出条目：一个 part 的几何来源。精确 BREP 与三角网格二选一，solid 优先。 */
 export interface ExportEntry {

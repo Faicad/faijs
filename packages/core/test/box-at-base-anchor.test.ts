@@ -35,8 +35,8 @@ import { registerOcctBrepEngine } from '../src/brep/engine/adapters/occt'
 import { createNodePorts } from '../src/node-host'
 
 import type { Shape } from '../src/shape/types'
-import * as meshPrimitives from '../src/mesh/primitives'
-import * as meshQuery from '../src/mesh/query'
+import * as meshPrimitives from '@faicad/faijs-mesh/mesh/primitives'
+import * as meshQuery from '@faicad/faijs-mesh/mesh/query'
 import { createEditorRuntime } from './support/editor-ops'
 import type { ExecutionMode } from './support/modes'
 

@@ -8,6 +8,10 @@ export default defineConfig({
       // 2026-10-13 merge：`@faicad/faijs-extra`（及 `@faicad/faijs-sketch`）已并入
       // core，别名删除——旧别名指向 ../faijs-extra/src，路径已不存在。
       { find: '@faicad/faijs', replacement: resolve(__dirname, 'src') },
+      // 网格包（方案 2026-12-15-api-split-brep-mesh）：core 的测试引用网格实现时
+      // 走包名，源指向 ../mesh/src（与 tsconfig paths 一致，不经 dist）。
+      { find: /^@faicad\/faijs-mesh$/, replacement: resolve(__dirname, '../mesh/src/index.ts') },
+      { find: /^@faicad\/faijs-mesh\//, replacement: resolve(__dirname, '../mesh/src') + '/' },
       { find: '@faicad/faijs', replacement: resolve(__dirname, '../../src') },
     ],
   },

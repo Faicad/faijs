@@ -40,11 +40,11 @@ export type {
 } from './cad-runtime/ports'
 
 // 外部资源注入点
-export { setManifoldWasmUrl, getManifoldWasmUrl } from './mesh/manifold-loader'
+// 网格面（manifold / knurl / csg / sdf / mesh 图元）的导出已迁往 `@faicad/faijs-mesh`
+// （方案 2026-12-15-api-split-brep-mesh §6.6）：core 的浏览器入口只剩 BREP 与宿主装配面。
 export { setOcctWasmInitFn } from './occt-kernel/occtKernel'
 export { setFontLoader, getFontLoader, loadFont, ensureDefaultFont, ensureFont, getFont, clearFonts } from './brep/text/fontRegistry'
 export type { FontLoader } from './brep/text/fontRegistry'
-export { setKnurlTextureLoader } from './mesh/knurl/textureLoader'
 
 // L3 Browser Host 工厂
 export { createBrowserPorts } from './browser-host'
@@ -65,8 +65,6 @@ export { BrowserFontProvider } from './browser-host/browser-font-provider'
 export type { BrowserFontProviderOptions } from './browser-host/browser-font-provider'
 export { FetchAssetResolver } from './browser-host/fetch-asset-resolver'
 export type { FetchAssetResolverOptions } from './browser-host/fetch-asset-resolver'
-export { WorkerCsgBackend } from './browser-host/worker-csg-backend'
-export { WorkerSdfBackend } from './browser-host/worker-sdf-backend'
 
 // E12.2: OCCT 高层 API（B 类——宿主用这些替代底层 kernel 函数）
 export { importStep, importStepMultiPart, exportStep, releaseSolid, ensureOcctKernel, disposeOcct, exportStepFromSolidsHighLevel } from './occt-kernel/highLevelApi'
@@ -135,8 +133,6 @@ export { buildVertexAdjacency } from './topology/build-vertex-adjacency'
 export { buildFaceIdsForPart } from './topology/build-face-ids'
 export type { SolidTopologyResult } from './brep/brep-topology'
 
-// C 类辅助：面查询
-export { faceAt } from './mesh/query'
 export type {
   BoundingBox, FaceDescriptor,
   BoxParams, SphereParams, CylinderParams, ConeParams, WedgeParams,
@@ -146,14 +142,6 @@ export type {
 } from './shape/types'
 export { NRAD_DEFAULT, NRAD_MIN, NRAD_MAX, clampNRad } from './shape/types'
 
-// SDF 类型
-export type { SdfMeshData } from './sdf/sdf-runner'
-export { SDF_TEMPLATES, DEFAULT_SDF_TEMPLATE } from './sdf/templates'
-export type {
-  SdfMeta, SdfBox, SdfParamDef, SdfTemplateCategory,
-  SdfWorkerInput, SdfWorkerMessage,
-} from './sdf/types'
-export { boxToTuple, parseParamDefs, defaultParamValues } from './sdf/types'
 
 // Primitive 类型
 export type {
@@ -169,22 +157,13 @@ export type { ResolvedDrillSpec } from './primitives/screw/drill-spec'
 export type { CjkFontResult } from './primitives/text/cjk-font'
 export { loadSystemCjkFont, containsCjk, isCjkChar } from './primitives/text/cjk-font'
 
-// Boolean/CSG 辅助类型
-export type { ExtrudeParts, ExtrudeOffsetMode } from './boolean/extrude-helpers'
-export type { JoineryMeshData } from './boolean/joinery-shapes'
-export type {
-  ManifoldMeshData, BooleanOperation,
-  DovetailGrooveParams, DowelSplitParams, StraightTenonSplitParams,
-} from './boolean/geo-convert'
-export type { TextureData } from './mesh/knurl/textureLoader'
-export type { KnurlBounds } from './mesh/knurl/KnurlGenerator'
 export type { DrillBrepParams, SplitBrepParams, SplitBrepResult, ExtrudeBrepParams } from './brep/brep-ops'
 export type { PrimitiveToBrepResult, PrimitiveParams } from './primitives/brep-primitives'
 
 // ── 导入模型结构（P0）──
 export type {
   ImportModel, ImportPart, ImportAssemblyNode, ImportBambuViews,
-} from './mesh/import-model'
+} from './shape/import-model'
 
 // ═══════════════════════════════════════════════════════════
 // D 类：辅助函数 + 预览 API
@@ -192,30 +171,9 @@ export type {
 
 // 预览 API
 export { deriveNormals } from './display/deriveNormals'
-export { computeSection, buildExtrudedProfile } from './boolean/cross-section'
-export { buildExtrudeParts, makeWorldPlane } from './boolean/extrude-helpers'
-export {
-  buildWedgeGeometry, buildDowelGeometry, buildStraightTenonGeometry,
-} from './boolean/joinery-shapes'
-export { geoToManifoldMesh, manifoldMeshToGeo } from './boolean/geo-convert'
-export { manifoldToMeshData, weldPositionsWorker, dovetailBooleanSplit, dowelOrTenonBooleanSplit, chainBoolean, meshToManifold } from './boolean/csg-core'
-export { previewMeshIntersect } from './boolean/manifold-preview'
-export type { ManifoldMeshData as PreviewManifoldMeshData } from './boolean/manifold-preview'
-export { runSdfInline } from './sdf/sdf-core'
-export { runSdf as runSdfMain } from './sdf/sdf-runner'
-export type { SdfMeshData as PreviewSdfMesh } from './sdf/sdf-runner'
 
-// Knurl D 类
-export { applyKnurlDisplacement, KNURL_DEFAULTS } from './mesh/knurl/KnurlGenerator'
-export { subdivide } from './mesh/knurl/subdivision'
-export { loadKnurlingTexture } from './mesh/knurl/textureLoader'
-export { QuantizedPointMap, weldVertices } from './mesh/knurl/meshIndex'
-export { computeUV, MODE_TRIPLANAR, getCubicBlendWeights, type MappingSettings } from './mesh/knurl/mapping'
-export { applyDisplacement, type DisplacementSettings } from './mesh/knurl/displacement'
 
 // Primitive D 类（预览用）
-export { mergeBufferGeometries, makePrimitiveGeo, DEFAULT_SIZE, applyPrimitiveOffset } from './primitives/mesh-primitives'
-export { makeScrew } from './mesh/primitives/screw'
 export {
   extractMeshData, primitiveToBrepSolid, geometryToBrepSolid,
   brepSolidToStep, primitiveToBrepStep,

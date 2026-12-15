@@ -23,10 +23,24 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": {
-      "@faicad/faijs": ["./packages/core/src/index.ts"],
-      "@faicad/faijs/*": ["./packages/core/src/*"],
-      "@faicad/faijs-viewer": ["./packages/faijs-viewer/src/index.ts"],
-      "@faicad/cq-compat-compare": ["./packages/cq-compat-compare/src/index.ts"]
+      "@faicad/faijs": [
+        "./packages/core/src/index.ts"
+      ],
+      "@faicad/faijs/*": [
+        "./packages/core/src/*"
+      ],
+      "@faicad/faijs-viewer": [
+        "./packages/faijs-viewer/src/index.ts"
+      ],
+      "@faicad/cq-compat-compare": [
+        "./packages/cq-compat-compare/src/index.ts"
+      ],
+      "@faicad/faijs-mesh": [
+        "./packages/mesh/src/index.ts"
+      ],
+      "@faicad/faijs-mesh/*": [
+        "./packages/mesh/src/*"
+      ]
     }
   },
   "include": [

@@ -22,7 +22,7 @@ import {
   extractGroupTransform,
   parseSvgTransform,
 } from '../../src/primitives/svg/svg-path'
-import { extrudeShape } from '../../src/mesh/meshdata/extrude'
+import { extrudeShape } from '@faicad/faijs-mesh/mesh/meshdata/extrude'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 

@@ -164,8 +164,8 @@ describe('executeScript measure (plan §3)', () => {
 
   it('producerLine is set for each measurement', async () => {
     const r = await executeScript(
-      `let a = cad.box(10, 10, 10, { align: 'min' })
-       let b = cad.box(5, 5, 5, { align: 'min' })`,
+      `let a = cad.box(10, 10, 10, { align: "min" })
+       let b = cad.box(5, 5, 5, { align: "min" })`,
       { measure: true },
     )
     expect(r.failedAt).toBeUndefined()
@@ -180,15 +180,15 @@ describe('executeScript measure (plan §3)', () => {
 
   it('multiple executes do not leak measurements between calls', async () => {
     // First call with measure
-    const r1 = await executeScript(`let p = cad.box(10, 10, 5, { align: 'min' })`, { measure: true })
+    const r1 = await executeScript(`let p = cad.box(10, 10, 5, { align: "min" })`, { measure: true })
     expect(r1.measurements).toBeDefined()
 
     // Second call without measure — should not have measurements
-    const r2 = await executeScript(`let q = cad.box(10, 10, 5, { align: 'min' })`)
+    const r2 = await executeScript(`let q = cad.box(10, 10, 5, { align: "min" })`)
     expect(r2.measurements).toBeUndefined()
 
     // Third call with measure again — should only have 'r' not 'p'
-    const r3 = await executeScript(`let r = cad.box(10, 10, 5, { align: 'min' })`, { measure: true })
+    const r3 = await executeScript(`let r = cad.box(10, 10, 5, { align: "min" })`, { measure: true })
     expect(r3.measurements).toBeDefined()
     const names = r3.measurements!.map((m) => m.name)
     expect(names).toContain('r')

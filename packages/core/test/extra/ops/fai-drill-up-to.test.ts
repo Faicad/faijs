@@ -73,7 +73,7 @@ async function drill(shape: Shape, params: Record<string, unknown>): Promise<Sha
 async function namedBlock(): Promise<Shape> {
   const ports = { events: { emit: () => {} } } as HostPorts
   const rt = new CadRuntime(ports, { cad: createApiNamespaceWithEditorOps() })
-  const result = await rt.execute('let base = cad.box(40, 40, 20, { align: 'min' })')
+  const result = await rt.execute('let base = cad.box(40, 40, 20, { align: "min" })')
   if (result.failedAt) throw new Error(result.failedAt.message)
   return [...result.outputs.values()][0] as Shape
 }

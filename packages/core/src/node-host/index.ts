@@ -8,8 +8,6 @@
  * - CLI 入口
  */
 
-export { InlineCsgBackend } from '../browser-host/inline-csg-backend'
-export { InlineSdfBackend } from '../browser-host/inline-sdf-backend'
 export { NodeFontProvider } from './node-font-provider'
 export type { NodeFontProviderOptions } from './node-font-provider'
 export { FsAssetResolver } from './fs-asset-resolver'
@@ -19,8 +17,6 @@ export { measureTerminals, formatMeasurementRoster } from '../measurement/measur
 export type { PartMeasurement, MeasurementSource } from '../measurement/measure-roster'
 
 import type { HostPorts } from '../cad-runtime/ports'
-import { InlineCsgBackend } from '../browser-host/inline-csg-backend'
-import { InlineSdfBackend } from '../browser-host/inline-sdf-backend'
 import { NodeFontProvider } from './node-font-provider'
 import { FsAssetResolver } from './fs-asset-resolver'
 import { CliEventSink } from './cli-event-sink'
@@ -49,13 +45,15 @@ export interface CreateNodePortsOptions {
 /**
  * Create Node-side HostPorts (for injecting into CadRuntime).
  *
- * Assembles all inline backends into HostPorts:
- * - csg: InlineCsgBackend (runs manifold-3d directly on the main thread)
- * - sdf: InlineSdfBackend (runs directly on the main thread)
+ * Assembles the BREP-side ports:
  * - fonts: NodeFontProvider (fs font loading)
  * - assets: FsAssetResolver (fs asset resolution)
  * - events: CliEventSink (writes to stderr + collects)
  * - hostEnv: 'node' (script-face export commands are open on this host)
+ *
+ * **网格端口不在这里装配**（方案 2026-12-15-api-split-brep-mesh §6.5）：csg / sdf /
+ * `meshNamespace` 由 `@faicad/faijs-mesh` 提供（`createNodeMeshPorts()`），宿主合并。
+ * 不合并 → 纯 BREP 运行时，`cad_mesh` 绑定不存在。
  *
  * Also connects the NodeFontProvider to fontRegistry (setFontLoader), so that
  * brep/text's ensureDefaultFont() can load fonts via the filesystem.
@@ -79,8 +77,6 @@ export function createNodePorts(opts?: CreateNodePortsOptions): HostPorts {
   })
 
   return {
-    csg: new InlineCsgBackend(),
-    sdf: new InlineSdfBackend(),
     fonts: fontProvider,
     assets,
     events: new CliEventSink(),

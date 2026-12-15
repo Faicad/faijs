@@ -13,11 +13,11 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { InlineCsgBackend } from '../../src/browser-host/inline-csg-backend'
-import { geoToManifoldMesh } from '../../src/boolean/csg-backend'
+import { InlineCsgBackend } from '@faicad/faijs-mesh/hosts/inline-csg-backend'
+import { geoToManifoldMesh } from '@faicad/faijs-mesh/boolean/csg-backend'
 import type { MeshData } from '../../src/cad-runtime/ports'
-import { boxGeometry } from '../../src/mesh/meshdata/parametric'
-import { translateShape } from '../../src/mesh/meshdata/ops'
+import { boxGeometry } from '@faicad/faijs-mesh/mesh/meshdata/parametric'
+import { translateShape } from '@faicad/faijs-mesh/mesh/meshdata/ops'
 
 // ── helpers ──
 

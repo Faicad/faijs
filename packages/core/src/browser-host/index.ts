@@ -44,16 +44,18 @@ export interface CreateBrowserPortsOptions {
   /** Additional font registry entries. */
   fontUrls?: BrowserFontProviderOptions['fontUrls']
   /**
-   * Whether to use worker backends (moving CSG/SDF computation off the main
-   * thread). Defaults to whichever Worker availability warrants: worker when a
-   * Web Worker environment exists, otherwise inline. Passing false forces the
-   * inline backend; passing true in an environment without Worker throws.
+   * Retained for source compatibility only — core no longer builds CSG/SDF
+   * backends. Mesh hosts inject them (plus `meshNamespace`) from
+   * `@faicad/faijs-mesh`; without them the runtime is pure BREP.
+   * @deprecated inject the mesh ports instead of relying on this flag.
    */
   useWorker?: boolean
   /** Consumer-injectable custom CSG backend. */
   csg?: HostPorts['csg']
   /** Consumer-injectable custom SDF backend. */
   sdf?: HostPorts['sdf']
+  /** Consumer-injectable mesh namespace (registers the reserved `cad_mesh` binding). */
+  meshNamespace?: HostPorts['meshNamespace']
   /** Consumer-injectable custom asset resolver. */
   assets?: HostPorts['assets']
   /** Consumer-injectable custom event sink. */
@@ -67,20 +69,18 @@ export interface CreateBrowserPortsOptions {
 /**
  * Create browser HostPorts to inject into a CadRuntime.
  *
- * By default this wires up: a WorkerCsgBackend (via csg-worker postMessage,
- * lazily loaded), a WorkerSdfBackend (via sdf-worker postMessage, lazily
- * loaded), a BrowserFontProvider (fetch font URLs), a FetchAssetResolver (fetch
- * URLs) and a BrowserEventSink (window.dispatchEvent). In environments without
- * a Web Worker (Node/tests) it falls back to the inline backends. Consumers may
- * inject custom backends through opts; injecting one prevents the default from
- * loading. It also connects the BrowserFontProvider to the fontRegistry via
- * setFontLoader so brep/text can load fonts through fetch. Consumers may inject
- * a projectLoader (multi-file §4.5) through opts; absent → projectLoader is not
- * installed and single-file behavior is unchanged. The returned ports declare
- * `hostEnv: 'browser'`, so script-face export commands (cad.exportStl /
- * cad.exportBrep) are rejected here — exports must be triggered by a host entry
- * point (see cad-runtime/ports.ts#HostEnv).
- * @param opts - options controlling font, worker, and backend selection.
+ * Wires up a BrowserFontProvider (fetch font URLs), a FetchAssetResolver (fetch
+ * URLs) and a BrowserEventSink (window.dispatchEvent), and connects the font
+ * provider to the fontRegistry via setFontLoader so brep/text can load fonts
+ * through fetch. Consumers may inject a projectLoader (multi-file §4.5) through
+ * opts; absent → projectLoader is not installed and single-file behavior unchanged.
+ *
+ * **网格端口不在这里装配**（方案 2026-12-15-api-split-brep-mesh §6.5）：csg / sdf /
+ * `meshNamespace` 由 `@faicad/faijs-mesh` 提供，宿主把它们合并进来。不合并 → 纯
+ * BREP 运行时（`cad_mesh` 绑定不存在），这正是 core 不依赖网格引擎的判据。
+ * 返回的端口声明 `hostEnv: 'browser'`，故脚本面导出命令（cad.exportStl /
+ * cad.exportBrep）在此被拒——导出必须走宿主入口（见 cad-runtime/ports.ts#HostEnv）。
+ * @param opts - options controlling font, asset resolver, event sink and passthrough ports.
  * @returns promise resolving to the assembled HostPorts.
  */
 export async function createBrowserPorts(opts?: CreateBrowserPortsOptions): Promise<HostPorts> {
@@ -92,40 +92,14 @@ export async function createBrowserPorts(opts?: CreateBrowserPortsOptions): Prom
   // 连接 BrowserFontProvider 到 fontRegistry
   setFontLoader(fontProvider)
 
-  // CSG/SDF 后端：优先注入，否则按 useWorker 选择 Worker/Inline 后端
-  let csg = opts?.csg
-  if (!csg) {
-    const useWorker = opts?.useWorker ?? typeof Worker !== 'undefined'
-    if (useWorker) {
-      if (typeof Worker === 'undefined') {
-        throw new Error('createBrowserPorts: useWorker=true 但当前环境无 Web Worker')
-      }
-      const { WorkerCsgBackend } = await import('./worker-csg-backend')
-      csg = new WorkerCsgBackend()
-    } else {
-      const { InlineCsgBackend } = await import('./inline-csg-backend')
-      csg = new InlineCsgBackend()
-    }
-  }
-
-  let sdf = opts?.sdf
-  if (!sdf) {
-    const useWorker = opts?.useWorker ?? typeof Worker !== 'undefined'
-    if (useWorker) {
-      if (typeof Worker === 'undefined') {
-        throw new Error('createBrowserPorts: useWorker=true 但当前环境无 Web Worker')
-      }
-      const { WorkerSdfBackend } = await import('./worker-sdf-backend')
-      sdf = new WorkerSdfBackend()
-    } else {
-      const { InlineSdfBackend } = await import('./inline-sdf-backend')
-      sdf = new InlineSdfBackend()
-    }
-  }
-
+  // CSG / SDF 后端**不由 core 构造**（方案 2026-12-15-api-split-brep-mesh §6.5）：网格
+  // 引擎住在 `@faicad/faijs-mesh`，宿主把它的端口合并进来
+  // （`{ ...await createBrowserPorts(), ...createBrowserMeshPorts() }`）。未注入 →
+  // 纯 BREP 运行时，`cad_mesh` 绑定不存在。
   return {
-    csg,
-    sdf,
+    csg: opts?.csg,
+    sdf: opts?.sdf,
+    meshNamespace: opts?.meshNamespace,
     fonts: fontProvider,
     assets: opts?.assets ?? new FetchAssetResolver(),
     events: opts?.events ?? new BrowserEventSink(),

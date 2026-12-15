@@ -18,7 +18,7 @@ import { threadHole } from '../../../src/api/pmi/types'
 import { export3mf } from '../../../src/api/export-3mf'
 import { readZipEntries } from '../../../src/io/zip'
 import { configureHost } from '../../support/host-env'
-import { PMI_3MF_METADATA_NAME } from '../../../src/mesh/threemf-pmi'
+import { PMI_3MF_METADATA_NAME } from '@faicad/faijs/brep/export/threemf-pmi'
 
 /** 带三角载荷的最小实体（3MF 只吃 mesh，不需要内核）。 */
 function meshShape(): SolidShape {

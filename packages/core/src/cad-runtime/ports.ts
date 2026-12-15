@@ -28,18 +28,18 @@ export interface PlaneParams {
   offset: number
 }
 
-// Re-export joinery param types from boolean/geo-convert to ensure
-// structural identity across CsgBackend interface and implementations.
+// Joinery param types live in `csg-port-types` (core) and are re-exported by the mesh
+// implementation (`boolean/geo-convert`) so both sides share one structural identity.
 export type {
   DovetailGrooveParams,
   DowelSplitParams,
   StraightTenonSplitParams,
-} from '../boolean/geo-convert'
+} from './csg-port-types'
 import type {
   DovetailGrooveParams,
   DowelSplitParams,
   StraightTenonSplitParams,
-} from '../boolean/geo-convert'
+} from './csg-port-types'
 
 /** 分割结果 */
 export interface SplitResult {
@@ -311,7 +311,10 @@ export interface HostPorts {
   projectLoader?: ProjectLoader
   /**
    * 网格面命名空间（方案 2026-12-15-api-split-brep-mesh §6.5）。提供即注册为保留绑定
-   * `cad_mesh`；不提供则使用引擎内置的网格 op 面（core 内的 `mesh-ns`）。
+   * `cad_mesh`；不提供则该绑定根本不存在（core 不内置网格实现，也不 import 网格包）。
+   *
+   * 装配方是宿主：`@faicad/faijs-mesh` 由宿主注入本字段（例如 `createMeshNamespace()`），
+   * core 只按 `hasMeshOp` 认出它是网格面并把 `autoLift` 关掉。
    */
   meshNamespace?: LibNamespace
 }

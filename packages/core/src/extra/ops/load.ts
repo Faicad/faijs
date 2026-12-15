@@ -14,7 +14,7 @@
 
 import type { Shape } from '../../shape/types'
 import type { CompoundShape } from '../../shape'
-import type { ImportModel, ImportAssemblyNode } from '../../mesh/import-model'
+import type { ImportModel, ImportAssemblyNode } from '../../shape/import-model'
 import { detectStepUnit } from '../../brep/step/step-unit'
 import { } from '../../brep/brep-chain'
 import {

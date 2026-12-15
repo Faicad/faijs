@@ -5,5 +5,6 @@
   "@faicad/faijs-fasteners": "0.50.0",
   "@faicad/faijs-gears": "0.50.0",
   "@faicad/faijs-viewer": "0.50.0",
+  "@faicad/faijs-mesh": "0.50.0",
   "@faicad/sheetmetal": "0.50.0"
 }

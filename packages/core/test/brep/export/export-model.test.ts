@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import { exportModelSync, readDeclaredUnit, UNIT_NAME_TO_3MF, type ExportEntry } from '../../../src/brep/export/export-model'
 import { UNIT_SCALE } from '../../../src/units'
-import { detectStepUnit, importFile } from '../../../src/mesh/io'
+import { detectStepUnit, importFile } from '@faicad/faijs-mesh/mesh/io'
 import { readZipEntries } from '../../../src/io/zip'
 import { isMeshShape, type Shape } from '../../../src/shape/types'
 import type { CompoundShape } from '../../../src/shape'

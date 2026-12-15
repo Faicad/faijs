@@ -18,9 +18,8 @@ export {
   projectKeyOf,
 } from './node-host/fs-project-loader'
 export type { ProjectLoader } from './cad-runtime/ports'
-export { setManifoldWasmUrl, getManifoldWasmUrl, getManifoldModule } from './mesh/manifold-loader'
-export { InlineCsgBackend } from './browser-host/inline-csg-backend'
-export { InlineSdfBackend } from './browser-host/inline-sdf-backend'
+// 网格侧（manifold / InlineCsgBackend / InlineSdfBackend）不在 core 的 /node 入口：
+// 它们在 `@faicad/faijs-mesh/node`（方案 2026-12-15-api-split-brep-mesh §6.6）。
 export { NodeFontProvider } from './node-host/node-font-provider'
 export { FsAssetResolver } from './node-host/fs-asset-resolver'
 export { readFileArrayBuffer } from './io/bytes-node'

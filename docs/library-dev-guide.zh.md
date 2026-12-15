@@ -249,13 +249,13 @@ export function buildThread(params: ThreadParams): Result<Solid> { … }
 
 Host（Node 宿主或浏览器 worker）装配引擎并让库可被调用：
 
-1. 提供引擎：内核（`brep` / `csg` / `sdf`）、backends、字体/资源——经 `createRuntime(ports, mode)`。
+1. 提供引擎：内核（`brep` / `csg` / `sdf`）、backends、字体/资源——经 `createRuntime(ports, libs?, options?)`。
 2. 用 `runtime.registerLib(binding, ns, { autoLift: true })` 注册库。
 3. 提供 `cad` 命名空间（内置 op）与值存储。
 
 ### 3.1.1 装配引擎——内核、BREP 引擎与 backends
 
-`createRuntime(ports, mode)` 创建的是**运行时实例**，它**本身并不提供几何内核**。一个可用的 Host 还必须在之外：初始化 OCCT wasm 内核、注册 BREP 引擎、并把后端配置推入全局运行时状态。缺了这些，裸调 ① TS 兼容面（`box`、`union` …）与脚本面的布尔运算都会失败。
+`createRuntime(ports, libs?, options?)` 创建的是**运行时实例**，它**本身并不提供几何内核**。一个可用的 Host 还必须在之外：初始化 OCCT wasm 内核、注册 BREP 引擎、并把后端配置推入全局运行时状态。缺了这些，裸调 ① TS 兼容面（`box`、`union` …）与脚本面的布尔运算都会失败。
 
 一个完整、可复制的引导函数：
 
@@ -279,7 +279,6 @@ export async function assembleHost(): Promise<void> {
   configureBackends({
     contractVersion: CONTRACT_VERSION,
     config: {
-      mode: 'brep',
       brepEngineId: getActiveBrepEngineId() ?? OCCT_BREP_ENGINE_ID,
     },
     kernel: { brep: eng.primitives, csg: undefined, sdf: undefined },

@@ -1,0 +1,143 @@
+{
+  "l1Missing": [
+    "DEFAULT_SDF_TEMPLATE",
+    "DEFAULT_SEGMENTS",
+    "DEFAULT_SIZE",
+    "NRAD_DEFAULT",
+    "NRAD_MAX",
+    "NRAD_MIN",
+    "WorkerCsgBackend",
+    "WorkerSdfBackend",
+    "applyPrimitiveOffset",
+    "chainBoolean",
+    "clampNRad",
+    "makePrimitiveGeo",
+    "makeScrew",
+    "mergeBufferGeometries",
+    "meshToManifold"
+  ],
+  "l2Missing": [
+    {
+      "name": "applyDisplacement",
+      "missing": [
+        "bottomAngleLimit",
+        "capAngle",
+        "cylinderCenterX",
+        "cylinderCenterY",
+        "cylinderRadius",
+        "mappingBlend",
+        "mappingMode",
+        "offsetU",
+        "offsetV",
+        "rotation",
+        "scaleU",
+        "scaleV",
+        "seamBandWidth",
+        "textureAspectU",
+        "textureAspectV",
+        "topAngleLimit"
+      ]
+    },
+    {
+      "name": "applyKnurlDisplacement",
+      "missing": [
+        "bottomAngleLimit",
+        "faceWeights",
+        "invertDisplacement",
+        "mappingBlend",
+        "mappingMode",
+        "offsetU",
+        "offsetV",
+        "refineLength",
+        "rotation",
+        "scaleU",
+        "scaleV",
+        "seamBandWidth",
+        "textureHeight",
+        "topAngleLimit"
+      ]
+    },
+    {
+      "name": "computeUV",
+      "missing": [
+        "capAngle",
+        "cylinderCenterX",
+        "cylinderCenterY",
+        "cylinderRadius",
+        "offsetU",
+        "offsetV",
+        "rotation",
+        "scaleU",
+        "scaleV",
+        "seamBandWidth",
+        "textureAspectU",
+        "textureAspectV"
+      ]
+    },
+    {
+      "name": "dovetailSplit",
+      "missing": [
+        "bboxWidthOnWidthDir",
+        "groove",
+        "plane",
+        "planeCenter",
+        "widthDir"
+      ]
+    },
+    {
+      "name": "dowelSplit",
+      "missing": [
+        "dowel",
+        "plane",
+        "planeCenter",
+        "selectedSections",
+        "widthDir"
+      ]
+    },
+    {
+      "name": "drill",
+      "missing": [
+        "depth",
+        "holeType",
+        "screwHead",
+        "screwSpecIdx",
+        "screwSystem",
+        "screwThread",
+        "threadClass",
+        "threadDepth",
+        "tolerance"
+      ]
+    },
+    {
+      "name": "extrudeShapes",
+      "missing": [
+        "targetLongSide"
+      ]
+    },
+    {
+      "name": "geoToManifoldMesh",
+      "missing": [
+        "indices",
+        "positions"
+      ]
+    },
+    {
+      "name": "meshText",
+      "missing": [
+        "depth",
+        "size",
+        "text"
+      ]
+    },
+    {
+      "name": "tenonSplit",
+      "missing": [
+        "plane",
+        "planeCenter",
+        "selectedSections",
+        "tenon",
+        "widthDir"
+      ]
+    }
+  ]
+}

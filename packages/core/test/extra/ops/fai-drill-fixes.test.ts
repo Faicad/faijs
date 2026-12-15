@@ -41,7 +41,7 @@ import type { Shape } from '../../../src/shape/types'
 import { fai_drill } from '../../../src/extra/ops/fai_drill'
 import { pmiThreads } from '../../../src/api/pmi/query'
 import { threadBrep } from '../../../src/api/brep-operations/threadFns'
-import type { ScrewThread } from '../../../src/extra/mesh/drill-hole/drill-types'
+import type { ScrewThread } from '@faicad/faijs-mesh/extra/mesh/drill-hole/drill-types'
 
 let kernel: BrepEngineApi
 

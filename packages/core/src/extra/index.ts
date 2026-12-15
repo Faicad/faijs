@@ -44,24 +44,8 @@ export { text, assertTextParams } from './ops/text'
 export { svgExtrude, assertSvgExtrudeParams } from './ops/svg-extrude'
 export { dxfExtrude, assertDxfExtrudeParams } from './ops/dxf-extrude'
 
-// ── B 组：预览辅助函数（宿主交互预览用，不提交几何）──
-export {
-  svgToExtrudedGeometry, parseSvgShapes, extrudeShapes,
-  type SvgExtrudeOptions,
-} from './extras/svg-extrude'
-export {
-  createTextGeometry, getOpentypeFont, opentypePathToGeometry,
-} from './extras/text-geometry'
-export { createMixedTextGeometry } from './extras/text-cjk'
-
-// ── mesh implementations (editor script face / previews; exported per module, no aggregate) ──
-export {
-  split as meshSplit, splitWithParams, dovetailSplit, dowelSplit, tenonSplit,
-  computeBasisFromNormal,
-} from './mesh/fai_split'
-export { drill } from './mesh/fai_drill'
-export { extrude as meshExtrude } from './mesh/fai_extrude'
-export { text as meshText, svgExtrude as meshSvgExtrude } from './mesh/primitives'
+// ── B 组的网格实现（svg/text 几何与 mesh 版编辑器 op）已随网格面迁往
+// `@faicad/faijs-mesh`（`./extras/*`、`./mesh/*`）。core 只留 BREP 侧 op。──
 export type {
   Shape, Vec3, BoundingBox, FaceDescriptor,
   TextParams, SvgExtrudeParams,

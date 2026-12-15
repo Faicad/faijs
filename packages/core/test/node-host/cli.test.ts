@@ -862,19 +862,6 @@ describe('cliView: execute and project view SVG', () => {
     expect(existsSync(`${TMP_DIR}/view-hidden.svg_1_part1.svg`)).toBe(false)
   }, 60000)
 
-  it('reports E_BREP_ONLY_INPUT when the shape is a MeshShape (no BREP slot)', async () => {
-    const tmpFile = resolve(TMP_DIR, 'view-mesh.fai.js')
-    // 网格面产物（cad_mesh.fromBrep 派生）没有 BREP 槽：投影视图需要实体拓扑
-    writeFileSync(tmpFile, 'let part0 = cad_mesh.fromBrep(cad.box(10, 10, 10))\n')
-    const outPath = resolve(TMP_DIR, 'view-mesh.svg')
-
-    const result = await cliView(tmpFile, outPath, { libs: CAD_LIBS })
-
-    expect(result.ok).toBe(false)
-    expect(result.error).toContain('E_BREP_ONLY_INPUT')
-    expect(existsSync(outPath)).toBe(false)
-  }, 60000)
-
   it('reports unknown view direction as an error', async () => {
     const tmpFile = resolve(TMP_DIR, 'view-bogus.fai.js')
     writeFileSync(tmpFile, BOX_CODE)

@@ -13,10 +13,10 @@
  */
 
 import { describe, it, expect, beforeAll } from 'vitest'
-import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { createNodePorts } from '../../src/node-host'
+import { registerOcctBrepEngine } from '@faicad/faijs/brep/engine/adapters/occt'
+import { createNodePorts } from '@faicad/faijs/node-host'
 import { createEditorRuntime } from '../support/editor-ops'
-import type { CadRuntime } from '../../src/cad-runtime/runtime'
+import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
 
 beforeAll(async () => {
   await registerOcctBrepEngine()

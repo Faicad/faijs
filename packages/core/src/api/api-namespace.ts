@@ -125,6 +125,7 @@ import { jointTrajectory, inverseKinematics, mechanismDOF } from './assembly'
 import { asset } from './asset'
 import { import_brep } from './import-brep'
 import { import_step } from './import-step'
+import { fromMesh } from './from-mesh'
 import { compound as geometricCompound } from './compound-geom'
 import { place } from './place'
 import { scriptFaceOps } from './generated/script-face'
@@ -244,6 +245,8 @@ export function createApiNamespace(): LibNamespace {
     // （group/translate/rotate_euler）；这几个与 ../3d_editor 无关系。
     import_brep,
     import_step,
+    // 网格 → 实体（方案 2026-12-15-api-split-brep-mesh §6.2）：产出 Shape，故住 cad。
+    fromMesh,
     compound: geometricCompound,
     place,
     // Merged sketch + extra ops (2026-10-13): these 10 ops were previously

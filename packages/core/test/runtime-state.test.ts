@@ -13,7 +13,7 @@ import {
   type Backends, type ExecutionAnchor,
 } from '../src/runtime-state'
 import { asPartName } from '../src/identity'
-import type { ImportModel } from '../src/mesh/import-model'
+import type { ImportModel } from '@faicad/faijs/shape/import-model'
 
 function fakeBackends(): Backends {
   return {

@@ -1,13 +1,17 @@
 {
   "l1Missing": [
+    "ALIGN_BASE",
+    "ALIGN_CENTER_ALL",
+    "ALIGN_MIN_ALL",
     "AMBIGUITY_THRESHOLD",
+    "AUTHORED_LEAF",
     "AXIS_THRESHOLD",
     "BlueprintSketcher",
     "Blueprints",
     "CONSTRAINT_NAMES",
+    "CONVERSION_NAME_TO_UNIT",
     "CURRENT",
     "CliEventSink",
-    "DEFAULT_SDF_TEMPLATE",
     "DEFAULT_ZIP_LEVEL",
     "DEG2RAD",
     "FsAssetResolver",
@@ -22,22 +26,22 @@
     "RESERVED_UNIT_NAMES",
     "SCRIPT_UNIT_CONSTANTS",
     "SCRIPT_UNIT_TO_NAME",
-    "SKETCH_OP_NAME",
+    "SI_PREFIX_TO_UNIT",
     "STEP_UNIT_SCAN_PREFIX",
     "SUPPORTED_CONSTRAINT_TYPES",
-    "SimpleUnionFind",
     "TEMPERATURE",
     "UnresolvedImportError",
     "ValueWithUnits",
-    "WorkerCsgBackend",
-    "WorkerSdfBackend",
     "XCAFDocument",
     "YARD",
     "addPoints",
+    "alignOffset",
     "allConstraintsSupported",
     "anchorPoints",
+    "anchorShift",
     "andThen",
     "applyTransformBrep",
+    "assertMeshShape",
     "assertSatisfies",
     "atFromCadQuery",
     "atFromFreeCad",
@@ -45,43 +49,34 @@
     "atToFreeCad",
     "bakeMatrix12ToPositions",
     "bboxContains",
+    "bboxDiagonal",
     "blockConsumes",
     "boundsOf",
     "bsplineToSegments",
     "buildDrillToolSolid",
-    "buildMeshSolidTopology",
     "buildSelectorManifest",
     "buildSketchOnSurfaceWith",
+    "buildStlBufferFromMesh",
     "buildTagIndex",
     "centerOf",
-    "chainBoolean",
-    "chamferWithRoleTable",
     "classifyContours",
     "classifySketch",
-    "cliMain",
     "composeMatrix12",
-    "computeCrossSectionCentroid",
-    "computeDovetailSplit",
-    "computeDowelSplit",
     "computeDrillGeometry",
-    "computeStraightTenonSplit",
     "containsCjk",
     "convertSvgEllipseParams",
     "createBBox2d",
-    "createDowel",
     "createNamedPlane",
     "createPlane",
-    "createStraightTenon",
-    "curve",
     "decodeDeleted",
     "decodeEvolution",
     "decodeMemberText",
-    "describeMeshSolid",
-    "detectCapComponents",
+    "deriveCreasedNormalsData",
+    "deriveNormals",
     "directEditWithRoleTable",
+    "displayGeometryOf",
     "disposeOcct",
     "distance2d",
-    "drillBrepWithRoleTable",
     "emptyKeepView",
     "encodeMemberText",
     "ensureDefaultFont",
@@ -89,16 +84,15 @@
     "ensureOcctKernel",
     "ensureSmlibDefaultEngine",
     "enterFunctionBrep",
-    "evalBSpline",
     "exitFunctionBrep",
     "exportModel",
+    "exportStepFromSolid",
     "extractVerticesFromEdges",
+    "faceAt",
     "faceRunColumnIndexes",
     "filletWithRoleTable",
     "foot",
     "fromBrepCurve",
-    "fromMeshFace",
-    "fromMeshSolid",
     "getConfiguredBrepEngineId",
     "hasDualOp",
     "heightOf",
@@ -109,34 +103,29 @@
     "importStepMultiPart",
     "inputRoleTable",
     "intersectWithHistoryBrep",
+    "isAlignMode",
     "isBBoxOut",
     "isBrepEngineRegistered",
     "isCjkChar",
     "isEditorOp",
+    "isEmpty",
     "isErr",
     "isHostExprRef",
     "isMeshEngineRegistered",
     "isOnCurve",
     "isSmlibInitialized",
     "kernelError",
-    "lineConsumes",
     "loadBrepAssemblyNative",
     "loadSystemCjkFont",
     "lowerEntities",
     "makeEllipseArcFromCenter",
-    "makeTranslationMatrix",
     "maxPointDistance",
     "mergeBBox",
-    "mergeShapes",
-    "meshFaceOf",
-    "meshSolidOf",
-    "meshToManifold",
     "mirrorWithHashEvolution",
     "nameOfShapes",
     "normalize2d",
     "outsidePointOf",
-    "parse3mfBuild",
-    "parseModelMeta",
+    "parsePmiFrom3mfMetadata",
     "parseVersion",
     "pointInPolygon",
     "polarAngle2d",
@@ -149,29 +138,27 @@
     "registerFunctionBrep",
     "releaseShape",
     "replaceCompoundMember",
+    "resolveAlign",
     "resolveCamera",
     "resolveCompoundMember",
     "rotateWithHashEvolution",
-    "runSdfMain",
     "samePoint",
     "sampleBSpline",
     "satisfies",
     "scaleWithHashEvolution",
-    "setSketchDiagnosticSink",
-    "shapeFromMesh",
+    "serializePmiFor3mf",
     "shapeFromSolved",
     "shellWithHashEvolution",
     "sketchOnPlane",
     "sketchOnSurface",
     "splitVersionRange",
-    "stripExtension",
     "sweepRaw",
     "takeFunctionBrepDomain",
-    "terminateWorker",
-    "toNonIndexed",
+    "toMeshShape",
     "toVec3",
     "transformToMatrix12",
     "translateWithHashEvolution",
+    "unifyOrientation",
     "unregisterSymbolTableEntries",
     "unwrapOr",
     "validationError",
@@ -182,6 +169,7 @@
     "vecNormalize",
     "vecScale",
     "vecSub",
+    "weldByPosition",
     "widthOf"
   ],
   "l2Missing": [
@@ -189,46 +177,6 @@
       "name": "alignTo",
       "missing": [
         "axis"
-      ]
-    },
-    {
-      "name": "applyDisplacement",
-      "missing": [
-        "bottomAngleLimit",
-        "capAngle",
-        "cylinderCenterX",
-        "cylinderCenterY",
-        "cylinderRadius",
-        "mappingBlend",
-        "mappingMode",
-        "offsetU",
-        "offsetV",
-        "rotation",
-        "scaleU",
-        "scaleV",
-        "seamBandWidth",
-        "textureAspectU",
-        "textureAspectV",
-        "topAngleLimit"
-      ]
-    },
-    {
-      "name": "applyKnurlDisplacement",
-      "missing": [
-        "bottomAngleLimit",
-        "faceWeights",
-        "invertDisplacement",
-        "mappingBlend",
-        "mappingMode",
-        "offsetU",
-        "offsetV",
-        "refineLength",
-        "rotation",
-        "scaleU",
-        "scaleV",
-        "seamBandWidth",
-        "textureHeight",
-        "topAngleLimit"
       ]
     },
     {
@@ -342,31 +290,6 @@
       ]
     },
     {
-      "name": "computeUV",
-      "missing": [
-        "capAngle",
-        "cylinderCenterX",
-        "cylinderCenterY",
-        "cylinderRadius",
-        "offsetU",
-        "offsetV",
-        "rotation",
-        "scaleU",
-        "scaleV",
-        "seamBandWidth",
-        "textureAspectU",
-        "textureAspectV"
-      ]
-    },
-    {
-      "name": "computeViewDelta",
-      "missing": [
-        "assembleTransforms",
-        "buildItems",
-        "importTransforms"
-      ]
-    },
-    {
       "name": "cone",
       "missing": [
         "segments"
@@ -429,33 +352,6 @@
       ]
     },
     {
-      "name": "dispatchPath",
-      "missing": [
-        "meshEngines",
-        "name"
-      ]
-    },
-    {
-      "name": "dovetailSplit",
-      "missing": [
-        "bboxWidthOnWidthDir",
-        "groove",
-        "plane",
-        "planeCenter",
-        "widthDir"
-      ]
-    },
-    {
-      "name": "dowelSplit",
-      "missing": [
-        "dowel",
-        "plane",
-        "planeCenter",
-        "selectedSections",
-        "widthDir"
-      ]
-    },
-    {
       "name": "draft",
       "missing": [
         "angleDeg",
@@ -470,12 +366,6 @@
         "angleDeg",
         "base",
         "direction"
-      ]
-    },
-    {
-      "name": "drill",
-      "missing": [
-        "screwHead"
       ]
     },
     {
@@ -514,15 +404,7 @@
     {
       "name": "extrude",
       "missing": [
-        "baseFeature",
-        "offset",
-        "upTo"
-      ]
-    },
-    {
-      "name": "extrudeShapes",
-      "missing": [
-        "targetLongSide"
+        "mode"
       ]
     },
     {
@@ -561,6 +443,7 @@
       "missing": [
         "bbCenter",
         "bboxSize",
+        "cutMode",
         "dowelDiameter",
         "dowelDiameterTolerance",
         "dowelHeight",
@@ -571,7 +454,11 @@
         "grooveWidth",
         "grooveWidthTolerance",
         "inPlaneAngle",
+        "normal",
+        "offset",
         "selectedSections",
+        "separation",
+        "separationRatio",
         "tenonHeight",
         "tenonHeightTolerance",
         "tenonSideLength",
@@ -587,17 +474,9 @@
       ]
     },
     {
-      "name": "geoToManifoldMesh",
+      "name": "fromMesh",
       "missing": [
-        "indices",
-        "positions"
-      ]
-    },
-    {
-      "name": "hasViewData",
-      "missing": [
-        "assembleTransforms",
-        "importTransforms"
+        "mesh"
       ]
     },
     {
@@ -606,25 +485,6 @@
         "endTangent",
         "points",
         "startTangent"
-      ]
-    },
-    {
-      "name": "keepViewFromMetadata",
-      "missing": [
-        "keep"
-      ]
-    },
-    {
-      "name": "knurl",
-      "missing": [
-        "faceCenter",
-        "faceNormal",
-        "knurlInvertDisplacement",
-        "knurlMappingMode",
-        "knurlRefineLength",
-        "knurlScaleU",
-        "knurlScaleV",
-        "knurlTextureHeight"
       ]
     },
     {
@@ -657,14 +517,6 @@
       ]
     },
     {
-      "name": "meshText",
-      "missing": [
-        "depth",
-        "size",
-        "text"
-      ]
-    },
-    {
       "name": "nonPlanarFace",
       "missing": [
         "wire"
@@ -686,8 +538,7 @@
     {
       "name": "profile",
       "missing": [
-        "as",
-        "contours"
+        "as"
       ]
     },
     {
@@ -856,16 +707,6 @@
       ]
     },
     {
-      "name": "tenonSplit",
-      "missing": [
-        "plane",
-        "planeCenter",
-        "selectedSections",
-        "tenon",
-        "widthDir"
-      ]
-    },
-    {
       "name": "text",
       "missing": [
         "font"
@@ -924,7 +765,6 @@
     {
       "name": "wire",
       "missing": [
-        "closed",
         "degree",
         "points",
         "smooth"

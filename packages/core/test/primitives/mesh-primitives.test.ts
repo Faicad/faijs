@@ -5,9 +5,9 @@ import {
   mergeBufferGeometries,
   DEFAULT_SIZE,
   DEFAULT_SEGMENTS,
-} from '../../src/primitives/mesh-primitives'
+} from '@faicad/faijs-mesh/primitives/mesh-primitives'
 import type { PrimitiveType } from '../../src/primitives/types'
-import { boundingBox } from '../../src/mesh/query'
+import { boundingBox } from '@faicad/faijs-mesh/mesh/query'
 import type { Shape } from '../../src/shape/types'
 
 /** Number of triangles = indices.length / 3. */
