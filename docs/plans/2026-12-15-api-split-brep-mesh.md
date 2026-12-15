@@ -14,7 +14,7 @@
 | P1 cad 面单实现化 | 已落地、已推送分支 `wip/p1-cad-single-impl`（基于 `main` `496e74fd`） | `defineOp` 只剩 `brep` 槽；`backend-dispatch.ts` / `reconcile.ts` / `use-mesh-chain.ts` / `mesh-solid.ts` / `sdf.ts` / `knurl.ts` 已删；`ExecutionMode` / `config.mode` / `--mode` / 链偏好 / 三槽读写 / `MeshSolidRegistry` 已删；`api.d.ts`、符号表、L3 投影已重生成；`npm run typecheck`（含 `packages/core/test/**`，与 `main` 的错误集完全相同、0 新增）、`npm run lint` 绿 |
 | P2 第二命名空间 `cad_mesh` | 已落地（**在 core 内**，不是独立包） | `src/shape/mesh-shape.ts`（`MeshShape` 契约 + `isMeshShape`/`assertMeshShape`/`toMeshShape`）、`src/mesh-ns/index.ts`（§6.8 的 18 个 op + `weldIndexedMesh` + `MESH_OP_META` + `hasMeshOp` + `createMeshNamespace`）；`createRuntime` 内置注册保留绑定 `cad_mesh`（`ports.meshNamespace` 可覆盖，`libs.cad_mesh` 抛 `E_CAD_RESERVED`）；`HostPorts.meshNamespace` 已加；`registerLib` 的 autoLift 推断改为 `!hasDualOp && !hasMeshOp`；`ctx.tessellate` 走当前 BREP 内核 `meshShape`（`getTessellation` 缺省密度） |
 | P3 两条边界 | 两条都已落地 | `fromBrep` 不传密度时复用 `Shape` 的显示三角，传 `tol` 经内核重三角化且**不改写**原 `Shape`。`cad.fromMesh` 走「`weldIndexedMesh(tol)` → 内核 `importStl` + `reconstructSolidFromMesh` 愈合 → `fromBrep`」，`tol` 缺省 `max(1e-6, 包围盒对角 × 1e-6)`，错误码 `E_ARGS_FORM`/`E_FROM_MESH_EMPTY`/`E_FROM_MESH_NO_ENGINE`/`E_FROM_MESH_FAILED`/`E_FROM_MESH_NOT_SOLID`，新面登记 `imported:<i>` |
-| P4 包拆分与文档 | 已落地（**物理拆包完成**，改动在本分支待提交） | 网格实现 67 个文件 + 3 个共享文件归位，42 个测试迁移；`packages/core/src` **零**网格依赖（tsc 通过 + 3 条 grep 断言）、`packages/mesh` 单向依赖 core；`cad.fromMesh` 已实现并双向有用例；core/mesh 两侧 tsc、lint、madge、build、覆盖率门禁、`doc-sync` 全绿 |
+| P4 包拆分与文档 | 已落地（**物理拆包完成并已合并到 `main`**，`57272eb3` 起在主线） | 网格实现 67 个文件 + 3 个共享文件归位，42 个测试迁移；`packages/core/src` **零**网格依赖（tsc 通过 + 3 条 grep 断言）、`packages/mesh` 单向依赖 core；`cad.fromMesh` 已实现并双向有用例；core/mesh 两侧 tsc、lint、madge、build、覆盖率门禁、`doc-sync` 全绿 |
 
 **与方案的偏差（据实记录）**
 
