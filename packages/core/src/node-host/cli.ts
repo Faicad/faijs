@@ -26,6 +26,8 @@ import { resolve, extname, dirname, join } from 'node:path'
 import { createRuntime } from '../cad-runtime/runtime'
 import type { CadRuntime } from '../cad-runtime/runtime'
 import type { LibNamespace } from '../runtime-state'
+import { setMeasureMode } from '../runtime-state'
+import type { MeasureSpec, ShapeMeasurement } from '../runtime-state'
 import type { HostPorts, LibLoader } from '../cad-runtime/ports'
 import type { LibMeta } from '../cad-runtime/lib-decl'
 import { createNodePorts } from './index'
@@ -298,6 +300,8 @@ export interface CliRunOptions {
    * 与 `part` 同时给时 `part` 优先。
    */
   allParts?: boolean
+  /** Opt-in runtime measurement snapshot (`--measure` / `--measure-all`). */
+  measure?: { includeConsumed: boolean; spec?: MeasureSpec[] }
 }
 
 /** Result of the `check` (dry-run validation) command. */
@@ -364,6 +368,8 @@ export interface CliRunResult {
    * `ops: chamfer 8 edges -12.35 mm³`；零效果条目另在 `infos` 里以 `W_OP_NO_EFFECT` 出现。
    */
   effects?: OpEffect[]
+  /** Filtered runtime measurement snapshot; present only when `opts.measure` was supplied. */
+  measurementSnapshot?: ShapeMeasurement[]
 }
 
 /** Options accepted by the `view` command. */
@@ -565,6 +571,41 @@ function describeFailure(
   return context ? `${head}: ${message}\n${context}` : `${head}: ${message}`
 }
 
+const MEASURE_SPEC_VALUES: readonly MeasureSpec[] = ['volume', 'centerOfMass', 'bbox', 'area', 'counts', 'all']
+
+function parseMeasureSpecCsv(raw: string): { spec?: MeasureSpec[]; error?: string } {
+  const tokens = raw.split(',').map((s) => s.trim())
+  if (tokens.length === 0 || tokens.some((t) => t.length === 0)) {
+    return { error: `--measure-spec: invalid spec "${raw}" (allowed: ${MEASURE_SPEC_VALUES.join(',')})` }
+  }
+  const specs: MeasureSpec[] = []
+  for (const t of tokens) {
+    if (!(MEASURE_SPEC_VALUES as readonly string[]).includes(t)) {
+      return { error: `--measure-spec: invalid spec "${t}" (allowed: ${MEASURE_SPEC_VALUES.join(',')})` }
+    }
+    if (!specs.includes(t as MeasureSpec)) specs.push(t as MeasureSpec)
+  }
+  if (specs.includes('all') && specs.length > 1) {
+    return { error: '--measure-spec: "all" cannot be combined with other specs' }
+  }
+  return { spec: specs }
+}
+
+function formatSnapshotVec(v: readonly number[]): string {
+  return v.map((n) => n.toFixed(6)).join(',')
+}
+
+function formatMeasurementSnapshotLine(m: ShapeMeasurement): string {
+  const v = m.values
+  const volume = v.volume === undefined ? '-' : v.volume.toFixed(6)
+  const area = v.area === undefined ? '-' : v.area.toFixed(6)
+  const bbox = v.bbox === undefined
+    ? '-'
+    : `${formatSnapshotVec(v.bbox.min)}..${formatSnapshotVec(v.bbox.max)}`
+  const com = v.centerOfMass === undefined ? '-' : formatSnapshotVec(v.centerOfMass)
+  return `name=${m.name} volume=${volume} area=${area} bbox=${bbox} com=${com}`
+}
+
 /**
  * Execute the `run` command: execute a .fai.js file and export STL/STEP.
  *
@@ -601,13 +642,23 @@ export async function cliRun(
   const runtime = createRuntime(ports, opts?.libs)
 
   // Execute（T5 后：direct 路径，源码文本直通执行）
-  const execResult = await runtime.execute(code, { entryKey })
+  let execResult: Awaited<ReturnType<typeof runtime.execute>>
+  if (opts?.measure) setMeasureMode('all', opts.measure.spec)
+  try {
+    execResult = await runtime.execute(code, { entryKey })
+  } finally {
+    if (opts?.measure) setMeasureMode('off')
+  }
+  const measurementSnapshot = opts?.measure
+    ? (execResult.measurements ?? []).filter((m) => opts.measure!.includeConsumed || m.consumedAt === undefined)
+    : undefined
 
   if (execResult.failedAt) {
     return {
       ok: false,
       error: describeFailure(code, execResult.failedAt),
       infos: execResult.infos,
+      ...(measurementSnapshot !== undefined ? { measurementSnapshot } : {}),
     }
   }
 
@@ -639,9 +690,22 @@ export async function cliRun(
     // 运行时提示（如布尔减共面自动规避）随报告输出：并入成功路径的 infos，
     // 否则 execute 期收集的提示（execResult.infos）在成功导出时丢失。
     if (execResult.infos && execResult.infos.length > 0) {
-      return { ...exported, measurements, roster, effects: execResult.effects, infos: [...(execResult.infos ?? []), ...(exported.infos ?? [])] }
+      return {
+        ...exported,
+        measurements,
+        roster,
+        effects: execResult.effects,
+        infos: [...(execResult.infos ?? []), ...(exported.infos ?? [])],
+        ...(measurementSnapshot !== undefined ? { measurementSnapshot } : {}),
+      }
     }
-    return { ...exported, measurements, roster, effects: execResult.effects }
+    return {
+      ...exported,
+      measurements,
+      roster,
+      effects: execResult.effects,
+      ...(measurementSnapshot !== undefined ? { measurementSnapshot } : {}),
+    }
   } catch (e) {
     return {
       ok: false,
@@ -649,6 +713,7 @@ export async function cliRun(
       measurements,
       roster,
       infos: execResult.infos,
+      ...(measurementSnapshot !== undefined ? { measurementSnapshot } : {}),
     }
   }
 }
@@ -1510,6 +1575,14 @@ export function parseArgs(argv: string[]): {
   includeHidden?: boolean
   include2D?: boolean
   allParts?: boolean
+  /** Whether `--measure` was present (run). */
+  measureFlag?: boolean
+  /** Whether `--measure-all` was present (run). */
+  measureAllFlag?: boolean
+  /** Last `--measure-spec <csv>` value (run), unvalidated here. */
+  measureSpecRaw?: string
+  /** True when the last `--measure-spec` occurrence had no value. */
+  measureSpecMissing?: boolean
   strictTopology?: boolean
   jsonOut?: string
   /** canonical-pose 位姿对齐模式（compare）；缺省 bitwise。 */
@@ -1542,6 +1615,10 @@ export function parseArgs(argv: string[]): {
   let includeHidden: boolean | undefined
   let include2D: boolean | undefined
   let allParts: boolean | undefined
+  let measureFlag: boolean | undefined
+  let measureAllFlag: boolean | undefined
+  let measureSpecRaw: string | undefined
+  let measureSpecMissing: boolean | undefined
   let strictTopology: boolean | undefined
   let jsonOut: string | undefined
   let poseMode: 'bitwise' | 'canonical-pose' | undefined
@@ -1590,6 +1667,19 @@ export function parseArgs(argv: string[]): {
       include2D = true
     } else if (arg === '--all-parts') {
       allParts = true
+    } else if (arg === '--measure') {
+      measureFlag = true
+    } else if (arg === '--measure-all') {
+      measureAllFlag = true
+    } else if (arg === '--measure-spec') {
+      const v = args[++i]
+      if (v === undefined || v.startsWith('--')) {
+        measureSpecRaw = undefined
+        measureSpecMissing = true
+      } else {
+        measureSpecRaw = v
+        measureSpecMissing = false
+      }
     } else if (!arg.startsWith('-')) {
       // compare 命令吃两个位置参数（参考件 / 被测件）；其它命令只吃第一个。
       if (!file) file = arg
@@ -1599,7 +1689,8 @@ export function parseArgs(argv: string[]): {
 
   return {
     command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
-    includeHidden, include2D, allParts, strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology,
+    includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
+    strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology,
   }
 }
 
@@ -1628,7 +1719,8 @@ export async function cliMain(
 ): Promise<number> {
   const {
     command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
-    includeHidden, include2D, allParts, strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology,
+    includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
+    strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology,
   } = parseArgs(argv)
 
   if (!command) {
@@ -1651,6 +1743,9 @@ export async function cliMain(
     process.stderr.write('  --include-2d              (run) also export 2D-only terminals as STEP (edge/face sets; default off)\n')
     process.stderr.write('  --part <name>             (run/view/outline) export/project this terminal only (default: run writes last solid)\n')
     process.stderr.write('  --all-parts               (run) write every terminal as <out>_<i>_<name>.<ext> (old behavior)\n')
+    process.stderr.write('  --measure                 (run) include unconsumed measurement snapshot\n')
+    process.stderr.write('  --measure-all             (run) include all measurements (including consumed intermediates)\n')
+    process.stderr.write('  --measure-spec <csv>      (run) measurement specs: volume,centerOfMass,bbox,area,counts,all\n')
     process.stderr.write('  --view <dir>              (view) single view: front|back|top|bottom|left|right|iso|"x,y,z" (default front)\n')
     process.stderr.write('  --sheet <a,b,c>           (view) multi-view sheet: front,top,right,iso (mutually exclusive with --view)\n')
     process.stderr.write('  --views <a,b,c>           (outline) observer views: front,top,right (default front,top,right)\n')
@@ -1707,6 +1802,31 @@ export async function cliMain(
   }
 
   if (command === 'run') {
+    if (measureFlag && measureAllFlag) {
+      process.stderr.write('Error: --measure and --measure-all are mutually exclusive\n')
+      return 2
+    }
+    if (measureSpecMissing) {
+      process.stderr.write('Error: --measure-spec requires a value\n')
+      return 2
+    }
+    if (measureSpecRaw !== undefined && !measureFlag && !measureAllFlag) {
+      process.stderr.write('Error: --measure-spec requires --measure or --measure-all\n')
+      return 2
+    }
+    let measureOpt: { includeConsumed: boolean; spec?: MeasureSpec[] } | undefined
+    if (measureFlag || measureAllFlag) {
+      if (measureSpecRaw !== undefined) {
+        const parsed = parseMeasureSpecCsv(measureSpecRaw)
+        if (parsed.error) {
+          process.stderr.write(`Error: ${parsed.error}\n`)
+          return 2
+        }
+        measureOpt = { includeConsumed: measureAllFlag === true, spec: parsed.spec }
+      } else {
+        measureOpt = { includeConsumed: measureAllFlag === true }
+      }
+    }
     if (!out) {
       process.stderr.write('Error: --out is required for "run" command\n')
       return 1
@@ -1715,7 +1835,10 @@ export async function cliMain(
     // 目录形式（`--out out\`）要保留尾分隔符：`resolve` 会吃掉它，而「目录导出」靠它判定。
     const trailingSep = /[\\/]$/.exec(out)?.[0]
     const outPath = trailingSep ? resolve(out) + trailingSep : resolve(out)
-    const result = await cliRun(filePath, outPath, { assetsDir, fontsDir, projectRoot, libs, ports, includeHidden, include2D, part, allParts })
+    const result = await cliRun(filePath, outPath, {
+      assetsDir, fontsDir, projectRoot, libs, ports, includeHidden, include2D, part, allParts,
+      ...(measureOpt ? { measure: measureOpt } : {}),
+    })
 
     if (result.ok) {
       process.stdout.write(`✓ ${filePath} → ${outPath} (${result.outputFormat})\n`)
@@ -1723,6 +1846,12 @@ export async function cliMain(
       for (const line of result.exportLines ?? []) process.stdout.write(`  ${line}\n`)
       // 测量摘要（F5）：执行完主动给，不再由 AI 猜尺寸/拓扑。
       if (result.roster) process.stdout.write(`  parts: ${result.roster}\n`)
+      if (result.measurementSnapshot && result.measurementSnapshot.length > 0) {
+        process.stdout.write('  measurement snapshot:\n')
+        for (const m of result.measurementSnapshot) {
+          process.stdout.write(`  ${formatMeasurementSnapshotLine(m)}\n`)
+        }
+      }
       // P4：倒角/圆角「实际改了多少」——名册之后追加一行，零效果另有 W_OP_NO_EFFECT 警告。
       const ops = formatOpEffects(result.effects)
       if (ops) process.stdout.write(`  ops: ${ops}\n`)

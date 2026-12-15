@@ -62,7 +62,7 @@ import {
   takeAssetDigests,
   takeRuntimeNoticeBatch,
   type RuntimeNoticeEntry,
-  getMeasureMode, clearMeasurementBuffer, takeMeasurements, pushMeasurement,
+  getMeasureMode, getMeasureSpecs, clearMeasurementBuffer, takeMeasurements, pushMeasurement,
   type ShapeMeasurement,
 } from '../runtime-state'
 import { coarseLinearDeflectionFor } from '../brep/effective-deflection'
@@ -1287,17 +1287,24 @@ export class CadRuntime {
     const indices = shape.indices
     if (!(positions instanceof Float32Array) || !(indices instanceof Uint32Array)) return undefined
 
-    // 包围盒从 positions 直接算
-    let minX = Infinity, minY = Infinity, minZ = Infinity
-    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
-    for (let i = 0; i < positions.length; i += 3) {
-      const x = positions[i]!, y = positions[i + 1]!, z = positions[i + 2]!
-      if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z
-      if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z
+    const specs = getMeasureSpecs()
+    const wants = (key: 'volume' | 'centerOfMass' | 'bbox' | 'area' | 'counts'): boolean =>
+      specs === undefined || specs.includes('all') || specs.includes(key)
+
+    // 包围盒从 positions 直接算（仅在被请求时扫描）
+    let bbox: { min: [number, number, number]; max: [number, number, number] } | undefined
+    if (wants('bbox')) {
+      let minX = Infinity, minY = Infinity, minZ = Infinity
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
+      for (let i = 0; i < positions.length; i += 3) {
+        const x = positions[i]!, y = positions[i + 1]!, z = positions[i + 2]!
+        if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z
+        if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z
+      }
+      if (Number.isFinite(minX) && Number.isFinite(maxX)) {
+        bbox = { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] }
+      }
     }
-    const bbox = (Number.isFinite(minX) && Number.isFinite(maxX))
-      ? { min: [minX, minY, minZ] as [number, number, number], max: [maxX, maxY, maxZ] as [number, number, number] }
-      : undefined
 
     // 尝试从 BREP 内核获取更精确的测量值
     let volume: number | undefined
@@ -1313,26 +1320,28 @@ export class CadRuntime {
       if (solid !== undefined && solid !== null) {
         engine = 'occt'
         const kernel = getBrepApi()
-        try { volume = kernel.getVolume(solid) } catch { /* best-effort */ }
-        try { const com = kernel.getCenterOfMass(solid); centerOfMass = [com.x, com.y, com.z] } catch { /* best-effort */ }
-        try { area = kernel.getSurfaceArea(solid) } catch { /* best-effort */ }
-        try {
-          const sub = kernel.getSubShapes(solid, 'face')
-          faces = sub.length
-        } catch { /* best-effort */ }
-        try {
-          const sub = kernel.getSubShapes(solid, 'edge')
-          edges = sub.length
-        } catch { /* best-effort */ }
-        try {
-          const sub = kernel.getSubShapes(solid, 'vertex')
-          vertices = sub.length
-        } catch { /* best-effort */ }
+        if (wants('volume')) try { volume = kernel.getVolume(solid) } catch { /* best-effort */ }
+        if (wants('centerOfMass')) try { const com = kernel.getCenterOfMass(solid); centerOfMass = [com.x, com.y, com.z] } catch { /* best-effort */ }
+        if (wants('area')) try { area = kernel.getSurfaceArea(solid) } catch { /* best-effort */ }
+        if (wants('counts')) {
+          try {
+            const sub = kernel.getSubShapes(solid, 'face')
+            faces = sub.length
+          } catch { /* best-effort */ }
+          try {
+            const sub = kernel.getSubShapes(solid, 'edge')
+            edges = sub.length
+          } catch { /* best-effort */ }
+          try {
+            const sub = kernel.getSubShapes(solid, 'vertex')
+            vertices = sub.length
+          } catch { /* best-effort */ }
+        }
       }
     } catch { /* best-effort: 内核不可用时只给 mesh 层的 bbox */ }
 
     // 从 mesh 估算面数（每个三角形算一个面，简化版）
-    if (faces === undefined && indices) {
+    if (wants('counts') && faces === undefined && indices) {
       faces = Math.floor(indices.length / 3)
     }
 
