@@ -32,7 +32,7 @@ import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { angleSlotToRadians } from '../../units'
-import { faijsError } from '../faijs-error'
+import { faijsError, FaijsError } from '../faijs-error'
 import { getCurrentStmt, reportRuntimeNotice, reportRuntimeNoticeOnce } from '../../runtime-state'
 // OpenSCAD 语义：操作数网格闭合性校验。开关与判定实现都在 `api/boolean`，
 // 本文件只复用（cad.boolean 是带选项的通用形态，与 union/subtract/intersect
@@ -41,6 +41,7 @@ import { getBooleanOperandValidation, isClosedOperandForBooleanOp, emptyBrepShap
 // 贴面减除防护（2026-11-03 L3 默认自动规避共面）：cut 前检测 tool 与 base 共面，
 // 自动外扩 clearance 薄壳，把「面贴面」改成「明确越出/侵入」。
 import { coincidentCutProtect, COINCIDENT_EPS } from '../internal/coincident-cut'
+import { collectBooleanDetails, emitBooleanDiagnoseNotice } from '../internal/boolean-diagnostics'
 
 /** 内核口径的布尔算子（内部规范化后只剩这三个；映射到 occt-wasm 的 `BooleanOp` 枚举值）。 */
 export type BooleanKind = 'fuse' | 'cut' | 'common'
@@ -118,6 +119,8 @@ export interface BooleanOptions {
    * 自动外扩余量（mm）。默认 `COINCIDENT_EPS`（0.01，自动规避，无需配置）；
    * 制造级场景传 0.1 及以上；传 `0` 显式关闭自动规避（回到旧行为）。 */
   clearance?: number
+  /** 可选结构化诊断：true 时成功也产出 `I_BOOLEAN_DIAGNOSTICS` info（默认 false）。 */
+  diagnose?: boolean
   /** B3（建模实测问题整改）：`true` 时在布尔完成后自动追加一次 `unifySameDomain`，
    * 合并共面处留下的冗余细分面。默认 `false`（不合并）——合并会丢失面演化/roleTable
    * （内核 unify 不产历史）。仅 BREP 路径生效。 */
@@ -145,9 +148,40 @@ function handleOf(shape: Shape, op: string, which: string): BrepHandle {
  *   兼容 OCCT 原词 `'fuse'` | `'cut'` | `'common'`；`'union'` 也接受。
  *   去首尾空白、忽略大小写。非法值报 `E_BOOLEAN_BAD_KIND`（列出全部拼写）。
  * @param options - optional boolean options (glue/fuzzyValue/simplifyAngularTolerance/clearance).
+ * @param operationName - calling op name used in failure diagnostics (default `'boolean'`).
  * @returns the boolean result as a new BREP Shape.
  */
 export function booleanBrep(
+  args: Shape[],
+  tools: Shape[],
+  kindInput: BooleanKindInput,
+  options?: BooleanOptions,
+  operationName?: string,
+): Shape {
+  const operation = operationName ?? 'boolean'
+  try {
+    return booleanBrepCore(args, tools, kindInput, options)
+  } catch (err) {
+    if (err instanceof FaijsError) throw err
+    const inputs = [
+      ...(Array.isArray(args) ? args : []),
+      ...(Array.isArray(tools) ? tools : []),
+    ]
+    const message = err instanceof Error ? err.message : String(err)
+    const code = (() => {
+      const raw = err && typeof err === 'object' ? (err as { code?: unknown }).code : undefined
+      if (typeof raw === 'string' && raw.startsWith('E_')) return raw
+      const m = /(E_[A-Z0-9_]+)/.exec(message)
+      return m ? m[1]! : 'E_BOOLEAN_FAILED'
+    })()
+    throw new FaijsError(code, message, {
+      cause: err,
+      details: { boolean: collectBooleanDetails(operation, inputs, true) },
+    })
+  }
+}
+
+function booleanBrepCore(
   args: Shape[],
   tools: Shape[],
   kindInput: BooleanKindInput,
@@ -328,7 +362,9 @@ export const boolean = defineOp({
               )
             }),
           }
-    return booleanBrep(args, tools, kind, opts)
+    const result = booleanBrep(args, tools, kind, opts)
+    emitBooleanDiagnoseNotice('boolean', [...args, ...tools], opts)
+    return result
   },
   engines: ['occt'],
   naming: {

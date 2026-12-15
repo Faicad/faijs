@@ -46,6 +46,7 @@ import {
 import { coincidentCutProtect, COINCIDENT_EPS } from './internal/coincident-cut'
 import { angleSlotToRadians } from '../units'
 import type { BooleanOptions } from './boolean-op'
+import { collectBooleanDetails, emitBooleanDiagnoseNotice } from './internal/boolean-diagnostics'
 
 export { setBooleanOperandValidation }
 
@@ -123,7 +124,7 @@ function applyUnify(result: Shape): Shape {
  *
  * 定轨只读引擎事实 `hasNativeHistory`（`brep/engine/native-history.ts`），op 侧不声明能力。
  */
-function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
+function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
   // A2: When options are provided (glue/fuzzy/simplify), delegate to cad.boolean's
   // booleanOp path which supports these options natively (occt only).
   if (options && (options.glue !== undefined || options.fuzzyValue !== undefined || options.simplifyAngularTolerance !== undefined)) {
@@ -133,7 +134,7 @@ function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: Boo
     // This preserves the existing semantics: args[0] is the base, rest are tools.
     const args = [inputs[0]!] as Shape[]
     const tools = inputs.slice(1)
-    const result = booleanOpBrep(args, tools, kind, options)
+    const result = booleanOpBrep(args, tools, kind, options, operation)
     // B3: unify option — post-boolean unifySameDomain to merge redundant coplanar faces.
     if (options?.unify === true) return applyUnify(result)
     return result
@@ -424,8 +425,46 @@ function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: Boo
   )
 }
 
+function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
+  try {
+    const result = booleanBrepImpl(inputs, operation, options)
+    emitBooleanDiagnoseNotice(operation, inputs, options)
+    return result
+  } catch (err) {
+    const details = err instanceof OpError && err.details
+      ? err.details
+      : { boolean: collectBooleanDetails(operation, inputs, true) }
+    if (err instanceof OpError) {
+      throw new OpError(err.op, err.code, err.message, {
+        cause: (err as { cause?: unknown }).cause ?? err,
+        ...(err.hint !== undefined ? { hint: err.hint } : {}),
+        ...(err.docsRef !== undefined ? { docsRef: err.docsRef } : {}),
+        details,
+      })
+    }
+    if (err instanceof Error) {
+      const rawCode = (err as { code?: unknown }).code
+      const code = typeof rawCode === 'string' && rawCode.length > 0 ? rawCode : 'E_OP_FAILED'
+      throw new OpError(
+        `boolean/${operation}`,
+        code,
+        `[api/boolean] ${operation}: ${err.message}`,
+        {
+          cause: err,
+          hint: 'Near-tangent or degenerate contact may cause boolean failure. ' +
+            'Try: cad.subtract(a, b, { fuzzyValue: 1e-6 }) to merge near-coincident geometry, ' +
+            'or cad.subtract(a, b, { glue: 1 }) for coplanar faces. ' +
+            'If still failing, verify with volume/section comparison instead of boolean.',
+          docsRef: 'docs/ops-api-inventory.md#boolean',
+          details,
+        },
+      )
+    }
+    throw err
+  }
+}
+
 // ── 三个薄导出（多输入 variadic，defineOp 声明单实现；面演化进路由引擎事实 ──
-// ── `hasNativeHistory` 定，op 不声明、不查表——见下方各 op 的分叉注释） ──
 // 布尔 op **消费其输入**（无函数体 keep 声明）：结果取代输入成为活终端，
 // 输入变量从 terminals 中消失。要留下某个输入，脚本里显式声明 `a.keep()`。
 

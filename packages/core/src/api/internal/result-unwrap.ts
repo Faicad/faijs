@@ -49,11 +49,13 @@ export class OpError extends Error {
    * Manual documentation reference (C2). Propagated from `FaijsError`.
    */
   readonly docsRef?: string
+  /** Structured diagnostic details (propagated from `FaijsError`). */
+  readonly details?: Record<string, unknown>
   constructor(
     op: string,
     code: string,
     message: string,
-    options?: { cause?: unknown; hint?: string; docsRef?: string },
+    options?: { cause?: unknown; hint?: string; docsRef?: string; details?: Record<string, unknown> },
   ) {
     super(message, options)
     this.name = 'OpError'
@@ -61,6 +63,7 @@ export class OpError extends Error {
     this.code = code
     if (options?.hint) this.hint = options.hint
     if (options?.docsRef) this.docsRef = options.docsRef
+    if (options?.details !== undefined) this.details = options.details
   }
 }
 
@@ -114,11 +117,14 @@ export function toOpFailure(name: string, err: unknown): OpError {
     const code = (err as { code?: unknown }).code
     const codeStr = typeof code === 'string' ? code : 'E_OP_FAILED'
     // C2: propagate hint and docsRef from FaijsError-like source errors.
-    const src = err as { hint?: unknown; docsRef?: unknown; cause?: unknown }
-    const opts: { cause?: unknown; hint?: string; docsRef?: string } = {}
+    const src = err as { hint?: unknown; docsRef?: unknown; cause?: unknown; details?: unknown }
+    const opts: { cause?: unknown; hint?: string; docsRef?: string; details?: Record<string, unknown> } = {}
     if (src.cause !== undefined) opts.cause = src.cause
     if (typeof src.hint === 'string') opts.hint = src.hint
     if (typeof src.docsRef === 'string') opts.docsRef = src.docsRef
+    if (src.details !== undefined && typeof src.details === 'object' && src.details !== null) {
+      opts.details = src.details as Record<string, unknown>
+    }
     return new OpError(name, codeStr, `[faijs/op] ${name}: ${codeStr}: ${err.message}`, opts)
   }
   return new OpError(name, 'E_OP_FAILED', `[faijs/op] ${name}: E_OP_FAILED: ${String(err)}`)
@@ -140,11 +146,12 @@ export function toOpFailure(name: string, err: unknown): OpError {
 export function unwrapResult(r: unknown, name: string): unknown {
   if (!isResultLike(r)) return r
   if (r.ok) return r.value
-  const e = (r.error ?? {}) as { code?: string; message?: string; hint?: string; docsRef?: string }
+  const e = (r.error ?? {}) as { code?: string; message?: string; hint?: string; docsRef?: string; details?: Record<string, unknown> }
   const code = e.code ?? 'E_OP_FAILED'
-  const opts: { hint?: string; docsRef?: string } = {}
+  const opts: { hint?: string; docsRef?: string; details?: Record<string, unknown> } = {}
   if (typeof e.hint === 'string') opts.hint = e.hint
   if (typeof e.docsRef === 'string') opts.docsRef = e.docsRef
+  if (e.details !== undefined) opts.details = e.details
   throw new OpError(
     name,
     code,

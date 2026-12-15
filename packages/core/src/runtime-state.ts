@@ -525,6 +525,8 @@ export interface RuntimeNoticeEntry {
   op?: string
   /** 语句行号（脚本面 1-based；拿不到时缺省）。 */
   lineNo?: number
+  /** 结构化诊断载荷（如布尔操作数摘要）；纯文本消费者可忽略。 */
+  details?: Record<string, unknown>
 }
 
 /**
@@ -545,6 +547,7 @@ export function reportRuntimeNotice(msg: string, meta?: Omit<RuntimeNoticeEntry,
     message: msg,
     ...(meta?.op === undefined ? {} : { op: meta.op }),
     ...(meta?.lineNo === undefined ? {} : { lineNo: meta.lineNo }),
+    ...(meta?.details === undefined ? {} : { details: meta.details }),
   })
 }
 

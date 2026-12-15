@@ -37,17 +37,20 @@ export class FaijsError extends Error {
   readonly hint?: string
   /** Reference to manual documentation (optional, URL or anchor). */
   readonly docsRef?: string
+  /** Structured diagnostic details (optional; e.g. `{ boolean: ... }`). */
+  readonly details?: Record<string, unknown>
 
   constructor(
     code: string,
     message: string,
-    options?: { hint?: string; docsRef?: string; cause?: unknown },
+    options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown> },
   ) {
     super(message, options as ErrorOptions)
     this.name = 'FaijsError'
     this.code = code
     if (options?.hint) this.hint = options.hint
     if (options?.docsRef) this.docsRef = options.docsRef
+    if (options?.details !== undefined) this.details = options.details
   }
 
   /**
@@ -61,14 +64,18 @@ export class FaijsError extends Error {
     message: string
     hint?: string
     docsRef?: string
+    details?: Record<string, unknown>
   } {
-    const base: { name: string; code: string; message: string; hint?: string; docsRef?: string } = {
+    const base: {
+      name: string; code: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>
+    } = {
       name: this.name,
       code: this.code,
       message: this.message,
     }
     if (this.hint) base.hint = this.hint
     if (this.docsRef) base.docsRef = this.docsRef
+    if (this.details !== undefined) base.details = this.details
     return base
   }
 }
@@ -97,7 +104,7 @@ export class FaijsError extends Error {
 export function faijsError(
   code: string,
   detail: string,
-  options?: { hint?: string; docsRef?: string; cause?: unknown },
+  options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown> },
 ): FaijsError {
   return new FaijsError(code, `${code}: ${detail}`, options)
 }

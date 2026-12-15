@@ -378,6 +378,8 @@ expr?: string
 varName?: string
 /** C1：分类后的错误码（E_VAR_REDECLARED / E_VAR_UNDEFINED / E_TYPE_MISMATCH）。 */
 code?: string
+/** 结构化诊断载荷（来自 OpError / FaijsError，如有）。 */
+details?: Record<string, unknown>
 }
 
 /** 单轮执行产出：ctx 快照 + 失败信息 + 已执行行号 + 块产出登记 + changed。 */
@@ -1207,6 +1209,12 @@ export class DirectExecutor {
         const ns = Object.hasOwn(this.namespaces, receiver) ? this.namespaces[receiver] : undefined
         return ns === undefined ? undefined : callableNames(ns)
       })
+      const rawDetails = err && typeof err === 'object'
+        ? (err as { details?: unknown }).details
+        : undefined
+      const details = rawDetails && typeof rawDetails === 'object' && !Array.isArray(rawDetails)
+        ? rawDetails as Record<string, unknown>
+        : undefined
       return {
         ok: false,
         failedAt: {
@@ -1218,6 +1226,7 @@ export class DirectExecutor {
           expr,
           varName,
           ...(enriched.code ? { code: enriched.code } : {}),
+          ...(details ? { details } : {}),
         },
       }
     } finally {

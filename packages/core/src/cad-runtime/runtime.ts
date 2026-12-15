@@ -223,7 +223,7 @@ export interface ExecutionResult {
    */
   assetDigests?: Record<string, string>
   /** 失败信息（如果执行中途出错）；lineNo 为 DirectExecutor 路径新增（§4.2 E-add，宿主按现状读前三个字段不破裂）；code 为原始错误码（如有，如 E_TOPO_NOT_FOUND / E_ARGS_FORM）；expr/varName 为 C1 新增——出错表达式片段与变量名，使宿主/Agent 无需人工二分定位。 */
-  failedAt?: { index: number; callee: string; message: string; lineNo?: number; code?: string; expr?: string; varName?: string }
+  failedAt?: { index: number; callee: string; message: string; lineNo?: number; code?: string; expr?: string; varName?: string; details?: Record<string, unknown> }
   /** 逐终端的 BREP 实体（仅持有 solid 的终端出现在此表）。key 为终端 PartName。 */
   brepSolids?: Map<PartName, { solid: BrepHandle; kernel: BrepEngineApi }>
   /**
@@ -1694,7 +1694,7 @@ export class CadRuntime {
    * failedAt.code so hosts can programmatically distinguish error kinds.
    */
   private directFailedAtOrThrow(
-    failedAt: { index: number; callee: string; message: string; lineNo?: number; error?: unknown; expr?: string; varName?: string },
+    failedAt: { index: number; callee: string; message: string; lineNo?: number; error?: unknown; expr?: string; varName?: string; details?: Record<string, unknown> },
     meta: UiMetadata,
     execution: ExecutionStats,
   ): ExecutionResult {
@@ -1717,7 +1717,7 @@ export class CadRuntime {
       brepChain: this.brepChain!,
       terminals: [],
       infos: [],
-      failedAt: { index, callee: failedAt.callee, message: failedAt.message, lineNo: failedAt.lineNo, code, ...(failedAt.expr ? { expr: failedAt.expr } : {}), ...(failedAt.varName ? { varName: failedAt.varName } : {}) },
+      failedAt: { index, callee: failedAt.callee, message: failedAt.message, lineNo: failedAt.lineNo, code, ...(failedAt.expr ? { expr: failedAt.expr } : {}), ...(failedAt.varName ? { varName: failedAt.varName } : {}), ...(failedAt.details ? { details: failedAt.details } : {}) },
       execution,
       ...(scalars.size > 0 ? { activeValues: scalars } : {}),
     }

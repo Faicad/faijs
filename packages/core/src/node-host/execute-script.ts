@@ -71,7 +71,7 @@ export interface ExecuteScriptResult {
    */
   diagnosticEntries: RuntimeNoticeEntry[]
   /** 失败时的语句定位（与 ExecutionResult.failedAt 一致）；成功为 undefined。 */
-  failedAt?: { index: number; callee: string; message: string; lineNo?: number; code?: string }
+  failedAt?: { index: number; callee: string; message: string; lineNo?: number; code?: string; details?: Record<string, unknown> }
   /**
    * 全量测量结果（仅当 `opts.measure` 开启时出现）：包含所有产生过的 shape 变量
    * 的测量快照（按 `consumedAt` 区分已消费/未消费）。

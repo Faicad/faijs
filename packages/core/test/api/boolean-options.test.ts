@@ -28,6 +28,8 @@ import { brepOf } from '../../src/shape'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { OpError } from '../../src/api/internal/result-unwrap'
+import { FaijsError } from '../../src/api/faijs-error'
+import { executeScript } from '../../src/node-host/execute-script'
 import type { ExecutionMode } from '../support/modes'
 
 function ports(): HostPorts {
@@ -181,5 +183,75 @@ describe('A2: 布尔失败时的结构化诊断', () => {
     expect(err.docsRef).toContain('boolean')
     expect(err.message).toMatch(/kernel cut failed/)
     expect(err instanceof Error).toBe(true)
+  })
+})
+
+describe('FA-6: boolean operand diagnostics', () => {
+  it('failure carries details.boolean with operand summaries and contact pairs', async () => {
+    const r = await exec(
+      'brep',
+      TWO_BOXES +
+      `let wire0 = cad.wire([[0,0,0],[10,0,0],[10,10,0],[0,0,0]])\n` +
+      `let part2 = cad.subtract(part0, wire0)\n`,
+    )
+    expect(r.failedAt).toBeDefined()
+    const d = r.failedAt!.details?.boolean as Record<string, unknown>
+    expect(d).toBeDefined()
+    expect(d.operation).toBe('subtract')
+    expect(d.operandCount).toBe(2)
+    const operands = d.operands as Array<Record<string, unknown>>
+    expect(operands).toHaveLength(2)
+    expect(operands[0]!.index).toBe(0)
+    expect(operands[0]!.shapeType).toBe('solid')
+    expect(operands[0]!.isSolid).toBe(true)
+    expect(typeof operands[0]!.volume).toBe('number')
+    expect(operands[0]!.bbox).toBeDefined()
+    expect(operands[1]!.index).toBe(1)
+    expect(operands[1]!.shapeType).toBe('wire')
+    const pairs = d.bboxContactPairs as Array<Record<string, unknown>>
+    expect(Array.isArray(pairs)).toBe(true)
+    const retry = d.suggestedRetry as Record<string, unknown>
+    expect(retry.fuzzyValue).toBe(1e-6)
+    if (pairs.length > 0) expect(retry.glueOptions).toEqual(['shift', 'full'])
+  })
+
+  it('diagnose:true emits I_BOOLEAN_DIAGNOSTICS info with details; default emits none', async () => {
+    const withDiag = await exec(
+      'brep',
+      TWO_BOXES + `let part2 = cad.union(part0, part1, { diagnose: true })\n`,
+    )
+    expect(withDiag.failedAt).toBeUndefined()
+    const entry = withDiag.infoEntries?.find((e) => e.code === 'I_BOOLEAN_DIAGNOSTICS')
+    expect(entry).toBeDefined()
+    expect(entry!.severity).toBe('info')
+    expect(entry!.op).toBe('union')
+    expect(entry!.lineNo).toBe(3)
+    expect(entry!.message).toBe('boolean union ok: operands=2, nearBboxPairs=1')
+    const bool = entry!.details?.boolean as Record<string, unknown>
+    expect(bool.operation).toBe('union')
+    expect(bool.operandCount).toBe(2)
+    expect(bool.suggestedRetry).toBeUndefined()
+
+    const defaultRun = await exec(
+      'brep',
+      TWO_BOXES + `let part2 = cad.union(part0, part1)\n`,
+    )
+    expect(defaultRun.infoEntries?.some((e) => e.code === 'I_BOOLEAN_DIAGNOSTICS')).toBe(false)
+  })
+
+  it('executeScript exposes failedAt.details for boolean failures', async () => {
+    const r = await executeScript(
+      TWO_BOXES +
+      `let wire0 = cad.wire([[0,0,0],[10,0,0],[10,10,0],[0,0,0]])\n` +
+      `let part2 = cad.subtract(part0, wire0)\n`,
+    )
+    expect(r.failedAt?.details?.boolean).toBeDefined()
+  }, 60000)
+
+  it('FaijsError.toJSON includes details when present', () => {
+    const err = new FaijsError('E_X', 'msg', { details: { a: 1 } })
+    expect(err.details).toEqual({ a: 1 })
+    expect(err.toJSON().details).toEqual({ a: 1 })
+    expect(new FaijsError('E_Y', 'msg').toJSON().details).toBeUndefined()
   })
 })
