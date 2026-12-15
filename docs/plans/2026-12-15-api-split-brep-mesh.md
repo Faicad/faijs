@@ -35,8 +35,8 @@
 |---|---|
 | `packages/core` tsc（含 test） | 40 条错误 = `gitcode/main` 基线（20 类，全在 `test/**`），0 新增 |
 | `packages/mesh` tsc（含 test） | 0 错误 |
-| core 测试全套 | 1932 文件 / 5722 通过 / 3 失败（`brepkit-batchC-fix` pocket+boss 的 `E_PROFILE_OPEN`、`multi-engine-op-parity` 跨引擎分歧 —— 均为既有基线） |
-| 网格包测试全套 | 41 文件 / 356 通过 / 7 跳过 |
+| core 测试全套 | 1936 文件 / 5806 条 / 5708 通过 / 36 失败；**36 条在未改动的上游基线 worktree（`24463115`）上同样红**，不是本次拆分引入（详见下「上游既有红」） |
+| 网格包测试全套 | 46 文件 / 392 条 / 385 通过 / 7 跳过 / 0 失败 |
 | `npm run lint`（core src + mesh src） | 绿 |
 | `npx madge --circular packages/mesh/src` | 无环 |
 | `npx madge --circular packages/core/src` | 38 条（基线 35 条）；**无一条包含本次新增文件**，差异来自 `brep/mesh-solid.ts`、`api/internal/mesh-solid-op.ts`、`api/reconcile.ts` 已迁出（基线里 18 条含 `mesh-solid` 的环现为 0 条） |
@@ -44,6 +44,19 @@
 | `check-api-test-coverage --package=core` / `=mesh` | 双绿 |
 | `check-workspaces-order` / `check-ghost-deps` / `check-lockstep` | 全绿（11 workspaces、621 文件、8 包同线 0.50.0） |
 | `npm run doc-sync` | 10 项门禁全绿（含重生成的 `docs/ops-api-inventory`） |
+
+**上游既有红（与本拆分无关，需单独处理）**
+
+`gitcode/main` 的 `24463115`（基元默认对齐统一到 BASE + 给 621 处裸调 `cad.box` 补 `align:'min'`）把 Z 向几何从「居中」改成「底面贴 0」，测试期望没跟着改。在**未改动的基线 worktree**（`C:\my\faijs-mainwt`，detached `24463115`）上实测：
+
+- `test/api/drill-up-to.test.ts` 9 条失败
+- `test/api/cadquery-selectors/selectors.test.ts` 15 条失败
+- `test/api/measure-query/volume-center-of-mass.test.ts` 6 条失败
+- `test/api/selectors-seam.test.ts` 1 条失败
+- `test/brep/engine/brepkit-batchC-fix.test.ts` 2–6 条（`E_PROFILE_OPEN`，环境相关波动）
+- `test/brep/engine/multi-engine-op-parity.test.ts` 1 条（跨引擎分歧）
+
+本次拆分**没有新增**失败：拆分最初引入的 2 条（`api-dts-sync` 失配、`op-dims-invariant` 找不到 `fromMesh` 条目）已分别用「重跑 `gen-api-dts`」和「给 `fromMesh` 补 `DimSpec`」修掉，复测均绿。上述约 34 条属上游 anchor 变更的历史账，不在本方案范围内。
 
 **仍存在的能力缺口（据实记录，不掩盖）**
 
@@ -58,7 +71,7 @@
 - 保留：引擎间 parity、外壳选择器、BREP 单实现契约（`test/mesh-ns/cad-mesh-namespace.test.ts` 新增 10 条覆盖装配守卫 / `load` / 纯三角 op / `fromBrep` 两条路径）。
 - 本轮删除的断言里，有两条属于**能力暂时缺口**，需在 `cad.fromMesh` 落地后按新入口重建：①`smlib importStl` 桥（STL → 水密 BREP，原 `api/load-file-param` 用例）；②`fai_split.inPlaneAngle` 的网格分支覆盖（BREP 分支是否支持该键未验证）。
 
-P1、P2 与第①步（清 cad 侧三角产线）已一并推送到分支 `wip/p1-cad-single-impl`（基于 `gitcode/main` `496e74fd`），`main` 仍只含 P0。P3 的 `cad.fromMesh` 与第②步（`packages/mesh` 物理拆包）未完成，故**不推送 `main`**。
+P1、P2、P3、P4 与第①②步全部**已合并到 `main` 并推送**（`gitcode/main` 从 `24463115` 推进到 `f9e5cd00`，两条跨界 op、物理拆包、文档与守卫同步都在主线）。旧工作分支 `wip/p1-cad-single-impl` 已完全包含在 `main` 中，按用户要求不再往分支写代码：改一处、commit 一处、立刻 push。
 
 ### 第①步：清 cad 侧三角产线（2026-12-15 续做）
 
