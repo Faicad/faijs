@@ -205,10 +205,10 @@ describe('openFaiZip — preset faijs-extra surface (draw removed)', () => {
 
     const result = await openFaiZip(bytes, { wasm: WASM })
     expect(result.error?.code).toBe('E_EXECUTION')
-    // 2026-12-15：命名空间成员拼错/缺失统一按 E_UNKNOWN_MEMBER 报——带命名空间名、
-    // 缺的成员名与该命名空间的可调用成员名单（`cad.draw` 的 receiver 解析得到 `cad`）。
+    // 2026-12-15：命名空间成员拼错/缺失统一按 E_UNKNOWN_MEMBER 报——只给命名空间名、
+    // 缺的成员名和（够近时的）一个候选；不列全量成员。
     expect(result.error?.message).toMatch(/E_UNKNOWN_MEMBER: cad has no "draw"/)
-    expect(result.error?.message).toMatch(/callable name\(s\) in cad:/)
+    expect(result.error?.message).not.toMatch(/callable name\(s\)/)
   })
 })
 

@@ -128,10 +128,10 @@ describe('run through the assembled CLI', () => {
       stderr.mockRestore()
     }
     expect(result.ok).toBe(false)
-    // 命名空间 + 缺的成员 + 候选 + 成员名单，一次性给全
+    // 命名空间 + 缺的成员 + 一个候选就够；成员全量清单不进报错。
     expect(result.error).toContain('E_UNKNOWN_MEMBER: cad_mesh has no "fromBrepX"')
     expect(result.error).toContain('did you mean "fromBrep"')
-    expect(result.error).toMatch(/callable name\(s\) in cad_mesh:/)
+    expect(result.error).not.toMatch(/callable name\(s\)/)
     // 源码上下文：三行、出错行带 `>` 且居中
     expect(result.error).toMatch(/\n {2}> 2 \| let m = cad_mesh\.fromBrepX\(b\)/)
   })

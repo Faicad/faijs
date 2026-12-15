@@ -139,7 +139,7 @@ function nearestName(name: string, candidates: readonly string[]): string | unde
  * - `Identifier 'x' has already been declared` → E_VAR_REDECLARED
  * - `x is not defined` / `Cannot read properties of undefined` → E_VAR_UNDEFINED
  * - `TypeError: ... is not a function` → E_UNKNOWN_MEMBER（命名空间里确实没这个名字，
- *   带最近候选与该命名空间的成员名单）或 E_TYPE_MISMATCH（无法定位命名空间时）
+ *   附最近候选）或 E_TYPE_MISMATCH（无法定位命名空间时）
  * - 其他 → 不覆盖（原 message 透传）
  *
  * @param err - 捕获到的原始错误。
@@ -201,14 +201,12 @@ function enrichRuntimeError(
     const members = receiver ? resolveMembers?.(receiver) : undefined
     if (receiver && members && !members.includes(name)) {
       const suggestion = nearestName(name, members)
-      const preview = members.slice(0, 12).join(', ') + (members.length > 12 ? ', …' : '')
+      // 只给结论 + 一个候选。全量成员名单不进报错：`cad` 有上百个名字，
+      // 一条错别字换来一屏清单是把噪声当信息（作者要看成员，走文档/编辑器补全）。
       const head = suggestion
         ? `E_UNKNOWN_MEMBER: ${receiver} has no "${name}" (at line ${lineNo ?? '?'}) — did you mean "${suggestion}"?`
         : `E_UNKNOWN_MEMBER: ${receiver} has no "${name}" (at line ${lineNo ?? '?'}).`
-      return {
-        message: `${head} ${members.length} callable name(s) in ${receiver}: ${preview}`,
-        code: 'E_UNKNOWN_MEMBER',
-      }
+      return { message: head, code: 'E_UNKNOWN_MEMBER' }
     }
     return {
       message: `E_TYPE_MISMATCH: "${name}" is not a function (at line ${lineNo ?? '?'}). Check that the op name is correct and the namespace binding exists.`,

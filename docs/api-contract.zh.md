@@ -411,12 +411,12 @@ export interface ExecutionResult {
 
 执行器能分类的失败，`failedAt` 额外带诊断字段：`lineNo`（1 基）、`code`（`E_VAR_REDECLARED` / `E_VAR_UNDEFINED` / `E_UNKNOWN_MEMBER` / `E_TYPE_MISMATCH`）、`expr`（出错语句，截断到 120 字符）、`varName`（该语句写入的变量）。
 
-`E_UNKNOWN_MEMBER` 的语义是「这个命名空间里没有这个名字」：报错会给出命名空间名、缺的成员、最近候选（`did you mean "fromBrep"?`）以及该命名空间的可调用成员名单。它只在 receiver 能解析成**已装配命名空间**（宿主注册的库或内置 `cad`）时抛出；对脚本内对象的调用仍报 `E_TYPE_MISMATCH`——那种情况猜命名空间只会把作者指向错误的地方。
+`E_UNKNOWN_MEMBER` 的语义是「这个命名空间里没有这个名字」：报错给出命名空间名、缺的成员，以及**够近时的一个候选**（`did you mean "fromBrep"?`）。它刻意**不列**该命名空间的成员清单——`cad` 有一百多个名字，一个错别字不该换来一屏清单。它只在 receiver 能解析成**已装配命名空间**（宿主注册的库或内置 `cad`）时抛出；对脚本内对象的调用仍报 `E_TYPE_MISMATCH`——那种情况猜命名空间只会把作者指向错误的地方。
 
 CLI 在失败信息下方打印三行源码上下文：出错行居中，上下各一行邻行，每行前置行号，出错行以 `>` 标记。成员拼错因此长这样：
 
 ```text
-✗ part.fai.js: line 2 (statement 2, callee: fromBrepX): E_UNKNOWN_MEMBER: cad_mesh has no "fromBrepX" (at line 2) — did you mean "fromBrep"? 18 callable name(s) in cad_mesh: …
+✗ part.fai.js: line 2 (statement 2, callee: fromBrepX): E_UNKNOWN_MEMBER: cad_mesh has no "fromBrepX" (at line 2) — did you mean "fromBrep"?
     1 | let b = cad.box(20, 20, 5, { align: 'min' })
   > 2 | let m = cad_mesh.fromBrepX(b)
     3 | let g = cad.gears…

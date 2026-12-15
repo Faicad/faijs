@@ -80,8 +80,8 @@ describe('C1: classified error codes for execution-time errors', () => {
     expect(result.failedAt!.code).toBe('E_UNKNOWN_MEMBER')
     expect(result.failedAt!.message).toContain('cad has no "no_such_op"')
     expect(result.failedAt!.message).toMatch(/line/i)
-    // 报错里必须带该命名空间的成员名单（作者据此自查），而不是只说"不是函数"。
-    expect(result.failedAt!.message).toMatch(/callable name\(s\) in cad:/)
+    // 报错只给结论 +（有候选时的）一个建议，不列全量成员：一条错别字不该换一屏清单。
+    expect(result.failedAt!.message).not.toMatch(/callable name\(s\)/)
     // varName should be the assigned variable
     expect(result.failedAt!.varName).toBe('part1')
   })
