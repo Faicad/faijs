@@ -26,7 +26,7 @@ function defaultPorts(): HostPorts {
 
 describe('op-dims invariant: every op has paramDims in getOpDims()', () => {
   const ns = createApiNamespaceWithEditorOps()
-  const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: ns })
+  const rt = new CadRuntime(defaultPorts(), { cad: ns })
 
   it('getOpDims() returns a non-empty map', () => {
     const dims = rt.getOpDims()
@@ -74,7 +74,7 @@ describe('op-dims invariant: every op has paramDims in getOpDims()', () => {
 
 describe('op-dims invariant: bare-number sampling (dimensioned ops)', () => {
   const ns = createApiNamespaceWithEditorOps()
-  const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: ns })
+  const rt = new CadRuntime(defaultPorts(), { cad: ns })
 
   it('box with bare number for width passes (box has paramDims but width is the first positional)', async () => {
     // box(width, depth, height) — these are positional, the dim check only

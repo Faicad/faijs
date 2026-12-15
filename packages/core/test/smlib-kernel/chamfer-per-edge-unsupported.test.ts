@@ -34,7 +34,7 @@ async function runOn(engineId: 'occt' | 'smlib', script: string) {
   __resetEngineRegistriesForTests()
   if (engineId === 'smlib') await registerSmlibBrepEngine()
   else await registerOcctBrepEngine()
-  const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
   const result = await runtime.execute(script)
   if (result.failedAt) return { failed: `${result.failedAt.callee}: ${result.failedAt.message}` }
   const topo = result.topology?.get(asPartName('part'))?.data as SelectorRuntimeData | undefined

@@ -46,7 +46,7 @@ async function runOn(engineId: EngineId, script: string, part: string): Promise<
   __resetEngineRegistriesForTests()
   if (engineId === 'smlib') await registerSmlibBrepEngine()
   else await registerOcctBrepEngine()
-  const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
   const result: ExecutionResult = await runtime.execute(script)
   expect(
     result.failedAt,
@@ -166,7 +166,7 @@ describe('P1 双内核阵列验收（occt vs smlib）', () => {
       __resetEngineRegistriesForTests()
       if (engine === 'smlib') await registerSmlibBrepEngine()
       else await registerOcctBrepEngine()
-      const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+      const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
       const result = await runtime.execute(script)
       expect(result.failedAt, `${engine}: ${result.failedAt?.message}`).toBeUndefined()
       const moved = result.brepSolids?.get(asPartName('moved'))
@@ -191,7 +191,7 @@ describe('P1 双内核阵列验收（occt vs smlib）', () => {
       __resetEngineRegistriesForTests()
       if (engine === 'smlib') await registerSmlibBrepEngine()
       else await registerOcctBrepEngine()
-      const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+      const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
       const gridResult = await runtime.execute(GRID)
       expect(gridResult.failedAt, `${engine} grid: ${gridResult.failedAt?.message}`).toBeUndefined()
       const gridKeys = replicaRoles(gridResult, 'g')

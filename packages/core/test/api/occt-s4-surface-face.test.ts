@@ -21,7 +21,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
@@ -35,6 +35,7 @@ import { brepOf, fromBrep } from '../../src/shape'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { faceOnSurface, nonPlanarFace, makeSolid, reverseSurfaceU, outerWire } from '../../src/api/surface-face'
+import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -54,7 +55,7 @@ async function useOcct(): Promise<void> {
 }
 
 function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {
-  return new CadRuntime(ports(), mode, { cad: createApiNamespaceWithEditorOps() }).execute(code)
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 
 async function shapeOf(mode: ExecutionMode, code: string, part: string): Promise<Shape> {
@@ -187,7 +188,7 @@ describe('S4 曲面面族 — TS 级直连（L1 覆盖门禁）', () => {
     const brep = await getActiveBrepEngine()
     configureBackends({
       contractVersion: CONTRACT_VERSION,
-      config: { mode: 'auto', brepEngineId: 'occt' },
+      config: { brepEngineId: 'occt' },
       kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
       fonts: undefined,
       texture: undefined,
@@ -206,7 +207,7 @@ describe('S4 曲面面族 — TS 级直连（L1 覆盖门禁）', () => {
   })
 
   it('D2. makeSolid：已是 solid 的输入原样升实体（上游语义：return as-is）', async () => {
-    const runtime = new CadRuntime(ports(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
     const result = await runtime.execute(`let part0 = cad.box(10, 10, 10, { align: 'min' })\n`)
     const box = result.outputs.get(asPartName('part0')) as Shape
     const s = await makeSolid(box)
@@ -214,7 +215,7 @@ describe('S4 曲面面族 — TS 级直连（L1 覆盖门禁）', () => {
   })
 
   it('D3. outerWire：面 → 外环 kind=curve', async () => {
-    const runtime = new CadRuntime(ports(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
     const result = await runtime.execute(SQUARE_PROFILE)
     const face = result.outputs.get(asPartName('part0')) as Shape
     const w = await outerWire(face)
@@ -224,7 +225,7 @@ describe('S4 曲面面族 — TS 级直连（L1 覆盖门禁）', () => {
   })
 
   it('D4. nonPlanarFace：闭合 wire → 面', async () => {
-    const runtime = new CadRuntime(ports(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
     const result = await runtime.execute(
       `let part0 = cad.wire([[0,0,0],[10,0,0],[10,10,0],[0,10,0]], { closed: true })\n`,
     )

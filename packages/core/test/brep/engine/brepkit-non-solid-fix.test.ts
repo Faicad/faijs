@@ -66,7 +66,7 @@ const SQUARE_WITH_HOLE = `{ contours: [
 
 /** 跑一条 .fai.js 脚本，返回指定变量的 Shape。 */
 async function runShape(code: string, varName?: string): Promise<Shape> {
-  const rt = new CadRuntime({ events: { emit() {} } }, 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const rt = new CadRuntime({ events: { emit() {} } }, { cad: createApiNamespaceWithEditorOps() })
   const result = await rt.execute(code)
   if (result.failedAt) {
     throw new Error(`script failed at ${result.failedAt.callee}: ${result.failedAt.message}`)

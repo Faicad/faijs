@@ -32,7 +32,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
@@ -42,6 +42,7 @@ import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { analyzeSpine } from '../../src/api/internal/spine-analysis'
+import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -61,7 +62,7 @@ async function useOcct(): Promise<void> {
 }
 
 function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {
-  return new CadRuntime(ports(), mode, { cad: createApiNamespaceWithEditorOps() }).execute(code)
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 
 const R_SECTION = 6

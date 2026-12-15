@@ -32,7 +32,7 @@ beforeEach(() => {
   // 每用例新实例：ctx 干净，collectLiveSnapshot 断言不受前例污染。
   // CadRuntime.execute 每次执行前自认领全局 backends（runtime.ts claimBackends），
   // 无需像 DirectExecutor 裸用那样先 warmup。
-  rt = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+  rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
 })
 
 afterEach(() => {
@@ -145,12 +145,12 @@ describe('collectLiveSnapshot', () => {
   })
 
   it('无活跃执行时 getCurrentChanged 返回 []', () => {
-    const fresh = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+    const fresh = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     expect(fresh.getCurrentChanged()).toEqual([])
   })
 
   it('无活跃执行时返回 []', () => {
-    const fresh = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+    const fresh = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     expect(fresh.collectLiveSnapshot()).toEqual([])
   })
 })

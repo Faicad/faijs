@@ -45,7 +45,7 @@ let rt: CadRuntime
 beforeAll(async () => {
   await initOcctWasm()
   await registerOcctBrepEngine()
-  rt = new CadRuntime({ events: { emit: () => {} } } as HostPorts, 'brep', {
+  rt = new CadRuntime({ events: { emit: () => {} } } as HostPorts, {
     cad: createApiNamespaceWithEditorOps(),
   })
   await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')

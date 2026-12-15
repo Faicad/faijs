@@ -18,7 +18,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
@@ -28,6 +28,7 @@ import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { sweep } from '../../src/api/sweep'
+import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -47,7 +48,7 @@ async function useOcct(): Promise<void> {
 }
 
 function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {
-  return new CadRuntime(ports(), mode, { cad: createApiNamespaceWithEditorOps() }).execute(code)
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 
 async function shapeOf(mode: ExecutionMode, code: string, part: string): Promise<Shape> {
@@ -556,7 +557,7 @@ describe('P1 · 按「空间点 + 法向」放截面（sketchOnPlane 的 PlaneSp
 describe('sweep — TS 级直连（L1 覆盖门禁）', () => {
   it('L1. sweep(section, spine, opts) 三个参数全覆盖：单段直脊体积 = 面积 × 长', async () => {
     await useOcct()
-    const rt = new CadRuntime(ports(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+    const rt = new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
     const r = await rt.execute(
       `let sec = ${discFace(6, 's')}\nlet sp = cad.wire([[0,0,0],[0,0,40]])\n`,
     )

@@ -34,7 +34,7 @@ describe('执行结果范围 = 本轮零件（跨 execute 收敛）', () => {
 
   beforeAll(async () => {
     await initOcctWasm()
-    rt = new CadRuntime(defaultPorts(), 'auto', { cad: createApiNamespaceWithEditorOps() })
+    rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
   }, 120000)
 
   it('改名后 topology / naming 只剩本轮零件', async () => {

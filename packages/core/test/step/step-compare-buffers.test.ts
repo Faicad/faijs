@@ -37,7 +37,7 @@ beforeAll(async () => {
 
 /** Build STEP bytes from a faijs script that produces one named solid. */
 async function stepBytes(script: string, varName: string): Promise<Uint8Array> {
-  const runtime = createRuntime(createNodePorts(), 'brep')
+  const runtime = createRuntime(createNodePorts())
   const res = await runtime.execute(script)
   expect(res.failedAt).toBeUndefined()
   const solid = brepOf(res.outputs.get(asPartName(varName)) as never)

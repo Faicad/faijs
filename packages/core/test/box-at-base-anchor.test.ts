@@ -33,11 +33,12 @@ console.log = (...args: unknown[]) => {
 import { describe, it, expect, beforeAll } from 'vitest'
 import { registerOcctBrepEngine } from '../src/brep/engine/adapters/occt'
 import { createNodePorts } from '../src/node-host'
-import type { ExecutionMode } from '../src/cad-runtime/ports'
+
 import type { Shape } from '../src/shape/types'
 import * as meshPrimitives from '../src/mesh/primitives'
 import * as meshQuery from '../src/mesh/query'
 import { createEditorRuntime } from './support/editor-ops'
+import type { ExecutionMode } from './support/modes'
 
 beforeAll(async () => {
   await registerOcctBrepEngine()

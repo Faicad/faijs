@@ -30,7 +30,7 @@ beforeAll(async () => {
   const brep = (await getActiveBrepEngine()).primitives
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'brep', brepEngineId: 'occt' },
+    config: { brepEngineId: 'occt' },
     kernel: { brep, csg: undefined, sdf: undefined },
     fonts: undefined, texture: undefined, assets: undefined,
     events: { emit: () => undefined },
@@ -42,7 +42,7 @@ afterAll(() => {
 })
 
 async function exec(code: string): Promise<ExecutionResult> {
-  return new CadRuntime({ events: { emit: () => {} } } as HostPorts, 'brep', {
+  return new CadRuntime({ events: { emit: () => {} } } as HostPorts, {
     cad: createApiNamespaceWithEditorOps(),
   }).execute(code)
 }

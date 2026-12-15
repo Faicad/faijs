@@ -58,14 +58,14 @@ describe('D1 — built-in cad namespace', () => {
 
   it('createRuntime rejects libs.cad (cad is a reserved binding)', () => {
     const customCad = { box: () => 'custom' } as unknown as Record<string, unknown>;
-    expect(() => createRuntime(ports(), undefined, { cad: customCad as never })).toThrow(
+    expect(() => createRuntime(ports(), { cad: customCad as never })).toThrow(
       /E_CAD_RESERVED/,
     );
   });
 
   it('createRuntime accepts third-party libs (non-cad binding)', () => {
     const myLib = { hello: () => 'world' } as unknown as Record<string, unknown>;
-    const rt = createRuntime(ports(), undefined, { mylib: myLib as never });
+    const rt = createRuntime(ports(), { mylib: myLib as never });
     expect(libsOf(rt).cad).toBeDefined();
     expect(libsOf(rt).mylib).toBeDefined();
   });

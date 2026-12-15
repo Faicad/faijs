@@ -41,7 +41,7 @@ async function executeOk(
   code: string,
   run: (kernel: BrepEngineApi, result: ExecutionResult) => void,
 ): Promise<void> {
-  const runtime: CadRuntime = createRuntime(createNodePorts(), 'brep')
+  const runtime: CadRuntime = createRuntime(createNodePorts())
   try {
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt, `执行失败: ${result.failedAt?.message ?? ''}`).toBeUndefined()
@@ -56,7 +56,7 @@ async function executeOk(
 
 /** 执行代码并断言 failedAt 携带指定错误码（校验类测试用）。 */
 async function expectFailure(code: string, errCode: string): Promise<void> {
-  const runtime: CadRuntime = createRuntime(createNodePorts(), 'brep')
+  const runtime: CadRuntime = createRuntime(createNodePorts())
   try {
     const result = await runtime.execute(code, { topology: 'auto' })
     expect(result.failedAt, '应失败').toBeDefined()

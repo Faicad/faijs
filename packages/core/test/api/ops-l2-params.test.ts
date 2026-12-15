@@ -126,7 +126,7 @@ describe('PMI 构造器直呼：历史未覆盖参数', () => {
 describe('extrude backwardLength（双向拉伸，brep 路径）', () => {
   it('XY 矩形 sketch 双向拉伸：z 跨度 [-backwardLength, +length]', async () => {
     await setBackend('brep')
-    const runtime = createRuntime({ events: { emit: () => undefined } } as never, 'auto')
+    const runtime = createRuntime({ events: { emit: () => undefined } } as never)
     const res = await runtime.execute(
       "let sk0 = cad.createSketch({ plane: 'XY', shapes: [{ kind: 'rect', w: 20, d: 10, tag: 'g0' }], constraints: [] })",
     )
@@ -223,7 +223,7 @@ describe('CadRuntime tessellationTiming（构造器时机选项）', () => {
   it("tessellationTiming:'defer' 生效并可读回，恢复 eager 后回到默认", async () => {
     // 调用点必须直写 `new CadRuntime(...)`：L2 扫描按调用名 CadRuntime 收集
     // options 容器参数（createRuntime 工厂的名字对不上）。
-    const rt = new CadRuntime({ events: { emit: () => undefined } } as never, 'auto', {}, {
+    const rt = new CadRuntime({ events: { emit: () => undefined } } as never, {}, {
       tessellationTiming: 'defer',
     })
     expect(getTessellationTiming()).toBe('defer')

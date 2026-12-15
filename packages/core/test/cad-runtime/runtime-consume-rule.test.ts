@@ -45,12 +45,7 @@ const CODE = [
  * @returns 已注册 cad 命名空间的运行时
  */
 function makeRuntime(consumeRule: ConsumeRuleMode): CadRuntime {
-  return new CadRuntime(
-    { events: { emit() {} } },
-    'brep',
-    { cad: createApiNamespaceWithEditorOps() },
-    { consumeRule },
-  )
+  return new CadRuntime({ events: { emit() {} } }, { cad: createApiNamespaceWithEditorOps() }, { consumeRule }, )
 }
 
 /** @param consumeRule - 档位 @returns 四行脚本的执行结果 */

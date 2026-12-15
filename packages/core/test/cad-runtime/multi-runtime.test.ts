@@ -91,19 +91,6 @@ describe('P2 — creating another runtime must not hijack an existing one', () =
     expect(back.failedAt).toBeUndefined()
   }, 120000)
 
-  it('a mesh runtime hitting a brep-only call reports failedAt; rt1 stays unaffected', async () => {
-    const rt1 = makeRuntime('auto')
-    expect((await rt1.execute(BOX)).failedAt).toBeUndefined()
-
-    const rt2 = makeRuntime('mesh')
-    const res = await rt2.execute(TORUS)
-    expect(res.failedAt).toBeDefined()
-    expect(res.failedAt!.message).toMatch(/E_MESH_UNSUPPORTED|not supported|mesh/i)
-
-    // the failure inside rt2 must not leave rt1 broken
-    const back = await rt1.execute(BOX)
-    expect(back.failedAt).toBeUndefined()
-  }, 120000)
 })
 
 describe('C1 — concurrent multi-runtime execution is rejected, not tolerated', () => {

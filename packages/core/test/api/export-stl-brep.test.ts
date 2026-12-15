@@ -27,7 +27,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode } from '../../src/cad-runtime/ports'
+
 import { asPartName } from '../../src/identity'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
@@ -49,6 +49,7 @@ import { readZipEntries } from '../../src/io/zip'
 import SYMBOL_TABLE from '../../src/lang/symbol-table.generated'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { configureHost, hostPorts, runtimeOn } from '../support/host-env'
+import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -69,7 +70,7 @@ async function useOcct(): Promise<void> {
 }
 
 function makeRuntime(mode: ExecutionMode): CadRuntime {
-  return new CadRuntime(hostPorts('node'), mode, { cad: createApiNamespaceWithEditorOps() })
+  return new CadRuntime(hostPorts('node'), { cad: createApiNamespaceWithEditorOps() })
 }
 
 function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {
@@ -102,6 +103,14 @@ function payloadTrapShape(): Shape {
     get indices(): Uint32Array {
       throw new Error('PAYLOAD_READ: indices')
     },
+  } as unknown as Shape
+}
+
+/** 只有三角载荷、没有 BREP 槽的形状（cad 面已无法产出，用于守导出侧的错误分支）。 */
+function meshOnlyShape(): Shape {
+  return {
+    positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+    indices: new Uint32Array([0, 1, 2]),
   } as unknown as Shape
 }
 
@@ -182,7 +191,7 @@ describe('cad.exportStl — STL 导出（中立：纯数据序列化）', () => 
 
   it('中立性：mesh 链路同样可达（同一份实现，无引擎分支）', async () => {
     __resetEngineRegistriesForTests()
-    const box = await shapeOf('mesh', BOX, 'part0')
+    const box = meshOnlyShape()
     const bytes = exportStl(box) as Uint8Array
     expect(bytes.byteLength).toBe(84 + (box.indices.length / 3) * 50)
   })
@@ -214,7 +223,7 @@ describe('cad.exportBrep — BREP 文本导出（平台：occt 专属，普通�
   it('mesh-only 输入 → E_EXPORT_BREP_NO_BREP（不静默产空文本）', async () => {
     __resetEngineRegistriesForTests()
     await registerOcctBrepEngine()
-    const box = await shapeOf('mesh', BOX, 'part0')
+    const box = meshOnlyShape()
     expect(brepOf(box)).toBeUndefined()
     expect(() => exportBrep(box)).toThrow(/E_EXPORT_BREP_NO_BREP/)
   })
@@ -237,7 +246,7 @@ describe('导出族 — TS 级直连（L1 覆盖）', () => {
     const brep = await getActiveBrepEngine()
     configureBackends({
       contractVersion: CONTRACT_VERSION,
-      config: { mode: 'auto', brepEngineId: 'occt', hostEnv: 'node' },
+      config: { brepEngineId: 'occt', hostEnv: 'node' },
       kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
       fonts: undefined,
       texture: undefined,
@@ -337,7 +346,7 @@ describe('导出命令宿主门 — 仅 node 开放（§2.5，DEC-1 / DEC-2）',
 
   it('exportBrep：门在实现体之前（node 报无 BREP 槽，browser 报宿主门）', async () => {
     await useOcct()
-    const box = await shapeOf('mesh', BOX, 'part0')
+    const box = meshOnlyShape()
     configureHost('node')
     expect(() => exportBrep(box)).toThrow(/E_EXPORT_BREP_NO_BREP/)
     configureHost('browser')

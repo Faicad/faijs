@@ -43,7 +43,7 @@ describe('PMI 图层：坐标系与图层结构', () => {
 
   beforeAll(async () => {
     await initOcctWasm()
-    rt = new CadRuntime(defaultPorts(), 'auto', { cad: createApiNamespace() })
+    rt = new CadRuntime(defaultPorts(), { cad: createApiNamespace() })
     await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
   }, 120000)
 
@@ -111,7 +111,7 @@ describe('PMI 图层：可见性与各类标注渲染', () => {
 
   beforeAll(async () => {
     await initOcctWasm()
-    rt = new CadRuntime(defaultPorts(), 'auto', { cad: createApiNamespace() })
+    rt = new CadRuntime(defaultPorts(), { cad: createApiNamespace() })
     await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
   }, 120000)
 
@@ -255,7 +255,7 @@ describe('PMI 图层：多视图图纸', () => {
 
   beforeAll(async () => {
     await initOcctWasm()
-    rt = new CadRuntime(defaultPorts(), 'auto', { cad: createApiNamespace() })
+    rt = new CadRuntime(defaultPorts(), { cad: createApiNamespace() })
     await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
   }, 120000)
 
@@ -290,7 +290,7 @@ describe('buildPmiLayer：直接调用（宿主自定义摆放的入口）', () 
 
   beforeAll(async () => {
     await initOcctWasm()
-    rt = new CadRuntime(defaultPorts(), 'auto', { cad: createApiNamespace() })
+    rt = new CadRuntime(defaultPorts(), { cad: createApiNamespace() })
     await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
   }, 120000)
 

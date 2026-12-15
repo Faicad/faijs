@@ -13,7 +13,6 @@ import { fai_drill } from '../../../src/extra/ops/fai_drill'
 import { fai_split } from '../../../src/extra/ops/fai_split'
 import { box, sphere, cylinder, cone, wedge } from '@faicad/faijs/api/primitives'
 import { translate, rotate_euler } from '@faicad/faijs/api/transform'
-import { knurl } from '@faicad/faijs/api/knurl'
 
 describe('fai_extrude dimension declaration (unit-system D8/P4)', () => {
   it('declares length dims for length/planeDistance params', () => {
@@ -82,15 +81,6 @@ describe('op paramDims declarations (unit-system G3)', () => {
     expect(dualOpMetaOf(rotate_euler)?.paramDims).toEqual({ angles: 'angle', pivot: 'length' })
   })
 
-  it('knurl', () => {
-    expect(dualOpMetaOf(knurl)?.paramDims).toEqual({
-      knurlTextureHeight: 'length',
-      knurlRefineLength: 'length',
-      knurlScaleU: 'plain',
-      knurlScaleV: 'plain',
-      knurlMappingMode: 'plain',
-    })
-  })
 
   it('fai_drill', () => {
     expect(dualOpMetaOf(fai_drill)?.paramDims).toEqual({

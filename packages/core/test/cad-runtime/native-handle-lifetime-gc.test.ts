@@ -110,7 +110,7 @@ function extentsOf(api: BrepEngineApi, handle: number | undefined): number[] {
 }
 
 function makeRuntime(nativeLifetime: 'eager' | 'gc'): CadRuntime {
-  return createRuntime(ports(), 'brep', undefined, { nativeLifetime })
+  return createRuntime(ports(), undefined, { nativeLifetime })
 }
 
 describe('原生句柄生命周期：eager 档（缺省）行为不变', () => {
@@ -299,7 +299,7 @@ a = cad.box(2, 2, 2, { align: 'min' })
 
   it('登记表接线：默认档为 eager；gc 档按 runtime 安装登记表；同一句柄共用一个 RefBox；dispose 后卸载', async () => {
     // 构造参数即公开契约：CadRuntime 的 options.nativeLifetime。
-    const direct = new CadRuntime(ports(), 'brep', undefined, { nativeLifetime: 'gc' })
+    const direct = new CadRuntime(ports(), undefined, { nativeLifetime: 'gc' })
     direct.dispose()
     // 没有 runtime 时：历史档位、无登记表。
     expect(getNativeLifetimeMode()).toBe('eager')

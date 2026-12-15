@@ -45,7 +45,7 @@ async function activate(engine: EngineName): Promise<void> {
   const brep = await getActiveBrepEngine()
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'auto', brepEngineId: engine },
+    config: { brepEngineId: engine },
     kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,

@@ -23,7 +23,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
@@ -33,6 +33,7 @@ import { brepOf } from '../../src/shape'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { analyzeSpine } from '../../src/api/internal/spine-analysis'
 import { selectStrategy } from '../../src/api/internal/sweep-strategy'
+import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -54,7 +55,7 @@ function ports(): HostPorts {
 }
 
 function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {
-  return new CadRuntime(ports(), mode, { cad: createApiNamespaceWithEditorOps() }).execute(code)
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 
 const SEC = `cad.createSketch({ plane: 'XY', shapes: [{ kind: 'circle', r: ${R}, cx: 0, cy: 0, tag: 's' }], constraints: [] })`

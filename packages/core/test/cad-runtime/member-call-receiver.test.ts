@@ -85,7 +85,7 @@ describe('member call on non-Identifier receiver (emitCall relaxation)', () => {
   })
 
   it('check() agrees with execute on these forms (acceptance unification)', () => {
-    const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+    const rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const check = rt.check(MODEL)
     expect(check.ok).toBe(true)
     expect(check.errors).toEqual([])

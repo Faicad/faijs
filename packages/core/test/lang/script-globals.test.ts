@@ -175,7 +175,7 @@ describe('script-globals: append 前缀校验（missingPrefixVar）', () => {
 })
 
 describe('script-globals: 端到端求值（mesh；两种执行后端）', () => {
-  const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+  const rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
 
   /** 执行 code 并返回唯一几何产出的 X 跨度。 */
   async function runSpanX(code: string, backend: 'vm' | 'interpreter'): Promise<number> {

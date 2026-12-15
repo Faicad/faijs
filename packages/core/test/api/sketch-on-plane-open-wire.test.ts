@@ -39,7 +39,7 @@ beforeAll(async () => {
   const brep = await getActiveBrepEngine()
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'auto', brepEngineId: 'brepkit' },
+    config: { brepEngineId: 'brepkit' },
     kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
     fonts: undefined,
   } as never)

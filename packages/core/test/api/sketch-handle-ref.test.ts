@@ -30,7 +30,7 @@ function hostPorts(): HostPorts {
 async function run(script: string): Promise<ExecutionResult> {
   __resetEngineRegistriesForTests()
   await registerOcctBrepEngine()
-  const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
   return runtime.execute(script)
 }
 

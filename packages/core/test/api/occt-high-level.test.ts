@@ -55,7 +55,7 @@ describe('occt high-level step/brep bridging', () => {
     const { createOcctPrimitives } = await import('../../src/occt-kernel/occt-primitives')
     configureBackends({
       contractVersion: CONTRACT_VERSION,
-      config: { mode: 'brep' },
+      config: {},
       kernel: { brep: await createOcctPrimitives(), csg: undefined, sdf: undefined },
       fonts: undefined,
       texture: undefined,

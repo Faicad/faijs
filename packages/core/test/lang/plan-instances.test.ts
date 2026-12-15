@@ -23,7 +23,7 @@ function hostPorts(): HostPorts {
 }
 
 function check(code: string) {
-  const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
   return runtime.check(code)
 }
 

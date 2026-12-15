@@ -42,7 +42,7 @@ describe('GOTCHA: nested defineOp calls inside a TS library function', () => {
   }, 120000)
 
   it('two consecutive subtract calls produce a live Shape', async () => {
-    const rt = createRuntime(ports(), 'brep', { mylib: nestedLib as never })
+    const rt = createRuntime(ports(), { mylib: nestedLib as never })
     const result = await rt.execute(
       [
         'let part0 = cad.box(20, 20, 20, { align: "min" })',
@@ -54,7 +54,7 @@ describe('GOTCHA: nested defineOp calls inside a TS library function', () => {
   })
 
   it('a library-created tool plus subtract keeps the result usable', async () => {
-    const rt = createRuntime(ports(), 'brep', { mylib: nestedLib as never })
+    const rt = createRuntime(ports(), { mylib: nestedLib as never })
     const result = await rt.execute(
       [
         'let part0 = cad.box(20, 20, 20, { align: "min" })',

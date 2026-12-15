@@ -76,6 +76,7 @@ import {
   type LibsUnderEngine,
 } from './lib-decl'
 import { hasDualOp, dualOpMetaOf } from '../define-op'
+import { createMeshNamespace, hasMeshOp } from '../mesh-ns'
 import { computeLibId } from './lib-id'
 import { computeContentKey, stableFingerprint } from './content-key'
 import { SCRIPT_UNIT_CONSTANTS, SCRIPT_ANGLE_CONVERSIONS } from '../units'
@@ -718,13 +719,19 @@ export class CadRuntime {
    * immediately after the internal registration so the guard can distinguish
    * the engine's own first registration from a host's attempt to override.
    */
-  private static readonly RESERVED_BINDINGS = new Set(['cad'])
+  private static readonly RESERVED_BINDINGS = new Set(['cad', 'cad_mesh'])
   /**
    * Reserved marker for the `cad` binding: set right after the engine's own
    * registration so the guard can tell it apart from a host override attempt.
    * @internal
    */
   _cadReserved = false
+  /**
+   * Reserved marker for the `cad_mesh` binding（方案 2026-12-15-api-split-brep-mesh
+   * §6.5 规则 4）：与 `_cadReserved` 同款用途——区分引擎自身注册与宿主覆盖尝试。
+   * @internal
+   */
+  _meshNsReserved = false
 
   /** 宿主注册库（含 cad：由根门面 createRuntime 包装注入；注入编译产物 fn 的第二参 ns） */
   private readonly libs: Record<string, LibNamespace>
@@ -779,11 +786,11 @@ export class CadRuntime {
    *   exports a dual-op without its own `engines`.
    */
   registerLib(binding: string, ns: LibNamespace, options?: { default?: boolean; autoLift?: boolean; packageName?: string; lib?: unknown; peers?: Readonly<Record<string, string>> }): void {
-    // Reserved binding guard (2026-10-13): `cad` is the only reserved name.
-    // The engine's own first registration (from `createRuntime`) sets the
-    // `_cadReserved` flag; any subsequent attempt to register or override
-    // `cad` from the host is rejected.
-    if (CadRuntime.RESERVED_BINDINGS.has(binding) && this._cadReserved) {
+    // Reserved binding guard (2026-10-13, extended 2026-12-15)：`cad`（实体面）与
+    // `cad_mesh`（网格面）都是引擎内置保留名。引擎自身第一次注册时置对应 reserved
+    // 标记；此后宿主的任何注册/覆盖尝试一律拒绝。
+    const reserved = binding === 'cad' ? this._cadReserved : binding === 'cad_mesh' ? this._meshNsReserved : false
+    if (CadRuntime.RESERVED_BINDINGS.has(binding) && reserved) {
       throw new Error(
         `E_CAD_RESERVED: "${binding}" is an engine-built-in reserved namespace. ` +
         'Hosts cannot register or override it. Use a different binding name ' +
@@ -817,7 +824,7 @@ export class CadRuntime {
     // Naming (2026-09-23): library authors no longer declare face naming; every
     // bare function is admitted with the default unmodeled provenance (see
     // admit-compat-lib.ts).
-    const lift = options?.autoLift ?? !hasDualOp(ns as unknown as Record<string, unknown>)
+    const lift = options?.autoLift ?? (!hasDualOp(ns as unknown as Record<string, unknown>) && !hasMeshOp(ns as unknown as Record<string, unknown>))
     // 引擎约束（库级 `faijs.lib.platform` 与函数级 `fn.engines`）只在**提升通路**上落地：
     // admitCompatLib 包装裸函数并把解析后的有效引擎写进 op 元数据，分派侧只读元数据。
     // 于是有两种「声明了却无法兑现」的形态，都在装配期当场拒绝——静默放行会让声明变成
@@ -2430,7 +2437,7 @@ export class CadRuntime {
       // registerLib → assertLibDecl / admitCompatLib 里做，装配期一次完成。
       const libMeta = loader.libMetaFor?.(resolved)
       this.registerLib(imp.localName, ns, {
-        autoLift: loader.options?.autoLiftFor?.(resolved) ?? loader.options?.autoLift ?? !hasDualOp(ns as unknown as Record<string, unknown>),
+        autoLift: loader.options?.autoLiftFor?.(resolved) ?? loader.options?.autoLift ?? (!hasDualOp(ns as unknown as Record<string, unknown>) && !hasMeshOp(ns as unknown as Record<string, unknown>)),
         packageName: imp.packageName,
         lib: libMeta?.lib,
         peers: libMeta?.peers,
@@ -3636,6 +3643,12 @@ export function createRuntime(ports: HostPorts, libs?: Record<string, LibNamespa
       'custom library, or omit libs.cad to use the built-in cad namespace.',
     )
   }
+  if (libs && 'cad_mesh' in libs) {
+    throw new Error(
+      'E_CAD_RESERVED: "cad_mesh" is an engine-built-in reserved namespace. ' +
+      'Inject a custom mesh surface through ports.meshNamespace instead.',
+    )
+  }
   const rt = new CadRuntime(ports, libs, options)
   rt.registerLib('cad', createApiNamespace(), {
     default: true,
@@ -3644,6 +3657,12 @@ export function createRuntime(ports: HostPorts, libs?: Record<string, LibNamespa
   // Mark `cad` as reserved — any subsequent `registerLib('cad', ...)` from the
   // host will be rejected by the guard at the top of registerLib.
   rt._cadReserved = true
+  // 网格面命名空间（方案 2026-12-15-api-split-brep-mesh §6.5）：宿主可以经
+  // `ports.meshNamespace` 注入自己的实现（装配优先级最高），否则用引擎内置的
+  // `cad_mesh`（core 内的网格 op 面）。两种情况都登记为保留绑定 `cad_mesh`。
+  const meshNs = (ports.meshNamespace ?? createMeshNamespace()) as unknown as LibNamespace
+  rt.registerLib('cad_mesh', meshNs, { packageName: '@faicad/faijs-mesh', autoLift: false })
+  rt._meshNsReserved = true
   return rt
 }
 

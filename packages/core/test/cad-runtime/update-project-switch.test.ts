@@ -42,7 +42,7 @@ function defaultPorts(): HostPorts {
 }
 
 function makeRuntime(execBackend: Backend): CadRuntime {
-  return new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() }, { execBackend })
+  return new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() }, { execBackend })
 }
 
 interface Summary {

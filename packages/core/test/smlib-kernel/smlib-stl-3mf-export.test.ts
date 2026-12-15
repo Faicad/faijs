@@ -19,7 +19,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
@@ -31,6 +31,7 @@ import { brepOf } from '../../src/shape'
 import { exportStl } from '../../src/api/export-stl'
 import { export3mf } from '../../src/api/export-3mf'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
+import type { ExecutionMode } from '../support/modes'
 
 /** 简化宿主端口（node 宿主——导出命令的宿主门要求）。 */
 function hostPorts(): HostPorts {
@@ -46,7 +47,7 @@ async function runtimeWith(
   __resetEngineRegistriesForTests()
   await register()
   expect(getActiveBrepEngineId()).toBe(engineId)
-  return new CadRuntime(hostPorts(), mode, { cad: createApiNamespaceWithEditorOps() })
+  return new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
 }
 
 /** 执行脚本并取出指定 part 的 Shape。 */

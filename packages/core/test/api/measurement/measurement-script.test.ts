@@ -32,7 +32,7 @@ import { isValid, isSameShape } from '../../../src/api/generated/topology'
 let occtApi: BrepEngineApi
 
 function makeRuntime(): CadRuntime {
-  return new CadRuntime({ events: { emit() {} } }, 'brep', { cad: createApiNamespaceWithEditorOps() })
+  return new CadRuntime({ events: { emit() {} } }, { cad: createApiNamespaceWithEditorOps() })
 }
 
 async function runBreps(code: string): Promise<ExecutionResult> {

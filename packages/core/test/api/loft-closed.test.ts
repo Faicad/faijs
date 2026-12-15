@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
@@ -17,6 +17,7 @@ import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import { asPartName } from '../../src/identity'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
+import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -31,7 +32,7 @@ afterAll(() => {
 const ports = (): HostPorts => ({ events: { emit: () => {} } } as HostPorts)
 
 function run(code: string) {
-  return new CadRuntime(ports(), 'brep' as ExecutionMode, { cad: createApiNamespaceWithEditorOps() }).execute(code)
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 
 describe('cad.loft closed', () => {

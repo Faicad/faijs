@@ -48,49 +48,6 @@ const TRIS = 12
 
 // ── mesh 路径：合并 ──
 
-describe('compound: mesh path merge', () => {
-  beforeEach(() => configureBackends(makeBackends('mesh')))
-
-  it('merges two member meshes: positions/indices concatenated, index offset correct', () => {
-    const a = solid(cubeMesh(2))
-    const b = solid(cubeMesh(4))
-    const out = compound({ members: [a, b] })
-    expect(out.positions.length).toBe(2 * VERTS * 3)
-    expect(out.indices.length).toBe(2 * TRIS * 3)
-    // 第二个 cube 的索引整体偏移了第一个 cube 的顶点数
-    const base = VERTS
-    expect(out.indices[TRIS * 3 + 0]).toBe(base + 0)
-    expect(out.indices[TRIS * 3 + 1]).toBe(base + 1)
-  })
-
-  it('flattens structural compound children (single member that is a struct compound)', () => {
-    const inner = structCompound([solid(cubeMesh(2)), solid(cubeMesh(3))])
-    const out = compound({ members: [inner] })
-    // 展平后两个子 mesh 都进入结果，不把 compound 当整体
-    expect(out.positions.length).toBe(2 * VERTS * 3)
-    expect(out.indices.length).toBe(2 * TRIS * 3)
-  })
-
-  it('mixes plain mesh members and struct-compound members', () => {
-    const inner = structCompound([solid(cubeMesh(2)), solid(cubeMesh(2))])
-    const out = compound({ members: [solid(cubeMesh(2)), inner] })
-    // 1 个独立 + (2 个内层) = 3 个 cube
-    expect(out.positions.length).toBe(3 * VERTS * 3)
-    expect(out.indices.length).toBe(3 * TRIS * 3)
-  })
-
-  it('empty members → empty mesh (no throw)', () => {
-    const out = compound({ members: [] })
-    expect(out.positions.length).toBe(0)
-    expect(out.indices.length).toBe(0)
-  })
-
-  it('does NOT register a BREP handle on the mesh-path output', () => {
-    const out = compound({ members: [solid(cubeMesh(2))] })
-    expect(hasBrep(out)).toBe(false)
-  })
-})
-
 // ── brep 路径（fake kernel） ──
 
 describe('compound: brep path (fake kernel)', () => {

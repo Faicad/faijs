@@ -16,8 +16,9 @@ import { asPartName } from '../../src/identity'
 import { getKernel } from '../../src/occt-kernel/occtKernel'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
-import type { HostPorts, EventSink, ExecutionMode } from '../../src/cad-runtime/ports'
+import type { HostPorts, EventSink } from '../../src/cad-runtime/ports'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
+import type { ExecutionMode } from '../support/modes'
 
 class TestEventSink implements EventSink {
   readonly events: Array<{ event: string; detail: unknown }> = []
@@ -30,7 +31,7 @@ class TestEventSink implements EventSink {
 }
 
 function makeRuntime(mode: ExecutionMode): CadRuntime {
-  return new CadRuntime({ events: new TestEventSink() } as HostPorts, mode, {
+  return new CadRuntime({ events: new TestEventSink() } as HostPorts, {
     cad: createApiNamespaceWithEditorOps(),
   })
 }

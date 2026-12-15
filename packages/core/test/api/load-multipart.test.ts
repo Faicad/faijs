@@ -78,37 +78,31 @@ function meshPorts(n: number): HostPorts {
   } as unknown as HostPorts
 }
 
-describe('cad.load multi-part contract (P0) — mesh 3MF', () => {
-  it('single-object 3MF → single part, no multiPartCounts', async () => {
-    const runtime = createEditorRuntime(meshPorts(1), 'mesh')
-    const result = await runtime.execute('let a = cad.load({ file: \'k.3mf\' })')
+describe('cad_mesh.load multi-part contract (P0) — mesh 3MF', () => {
+  it('single-object 3MF → single MeshShape, no multiPartCounts, no importModels', async () => {
+    const runtime = createEditorRuntime(meshPorts(1))
+    const result = await runtime.execute("let a = cad_mesh.load({ file: 'k.3mf' })")
     expect(result.failedAt).toBeUndefined()
     expect(result.multiPartCounts).toBeUndefined()
-    const entry = result.outputs.get(asPartName('a'))
-    expect((entry as { kind?: string }).kind).toBe('solid')
-    // importModels 登记：parts 长度 1
-    expect(result.importModels).toBeDefined()
-    expect(result.importModels!.get(asPartName('a'))!.parts).toHaveLength(1)
+    const entry = result.outputs.get(asPartName('a')) as { kind?: string; children?: unknown[] }
+    expect(entry.kind).toBe('mesh')
+    // 网格面没有拓扑身份：importModels 不登记（方案 §6.7）
+    expect(result.importModels).toBeUndefined()
   })
 
-  it('multi-object 3MF → compound of all parts + importModels, no downgrade', async () => {
-    const runtime = createEditorRuntime(meshPorts(3), 'mesh')
-    const result = await runtime.execute('let a = cad.load({ file: \'k.3mf\' })')
+  it('multi-object 3MF → single MeshShape with children in declaration order', async () => {
+    const runtime = createEditorRuntime(meshPorts(3))
+    const result = await runtime.execute("let a = cad_mesh.load({ file: 'k.3mf' })")
     expect(result.failedAt).toBeUndefined()
-    // multiPartCounts 退役：不再登记降级
     expect(result.multiPartCounts).toBeUndefined()
-    // compound：children = 声明序全部零件
-    const entry = result.outputs.get(asPartName('a'))
-    expect(entry).toBeDefined()
-    expect((entry as { kind?: string }).kind).toBe('compound')
-    const children = (entry as { children: ArrayLike<{ positions: ArrayLike<number> }> }).children
-    expect(children).toHaveLength(3)
-    // importModels 登记身份（index 与 children 一一对应）
-    const model = result.importModels!.get(asPartName('a'))
-    expect(model).toBeDefined()
-    expect(model!.format).toBe('3mf')
-    expect(model!.parts).toHaveLength(3)
-    expect(model!.parts.map((p) => p.index)).toEqual([0, 1, 2])
+    const entry = result.outputs.get(asPartName('a')) as {
+      kind?: string
+      children?: Array<{ positions: ArrayLike<number> }>
+    }
+    expect(entry.kind).toBe('mesh')
+    expect(entry.children).toHaveLength(3)
+    for (const child of entry.children!) expect(child.positions.length).toBeGreaterThan(0)
+    expect(result.importModels).toBeUndefined()
   })
 })
 

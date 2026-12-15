@@ -60,7 +60,7 @@ function solidCacheOf(runtime: CadRuntime): Map<PartName, number> {
 }
 
 function makeRuntime(nativeLifetime: 'eager' | 'gc'): CadRuntime {
-  return createRuntime(ports(), 'brep', undefined, { nativeLifetime })
+  return createRuntime(ports(), undefined, { nativeLifetime })
 }
 
 describe('smlib：GC 驱动的原生句柄生命周期', () => {

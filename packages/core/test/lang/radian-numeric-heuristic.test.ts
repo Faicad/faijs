@@ -19,7 +19,7 @@ import { applyRadianWraps } from '../../src/lang/radian-wrap'
 import type { ParseError } from '../../src/lang/parse-error'
 
 const PORTS: HostPorts = { events: { emit: (): void => { /* noop */ } } }
-const runtime = createRuntime(PORTS, 'mesh')
+const runtime = createRuntime(PORTS)
 
 /** 把实参塞进 wedge 的角度槽（第 3 参）。 */
 function wedge(angleArg: string): string {

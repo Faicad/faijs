@@ -54,7 +54,7 @@ async function exec(code: string): Promise<ExecutionResult> {
   __resetEngineRegistriesForTests()
   await registerSmlibBrepEngine()
   expect(getActiveBrepEngineId()).toBe(SMLIB_BREP_ENGINE_ID)
-  const runtime = new CadRuntime(hostPorts(), 'brep', {
+  const runtime = new CadRuntime(hostPorts(), {
     cad: createApiNamespaceWithEditorOps(),
   })
   return runtime.execute(code)

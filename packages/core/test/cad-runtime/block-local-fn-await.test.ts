@@ -173,7 +173,7 @@ describe('top-level blocks calling local functions (await injection)', () => {
   })
 
   it('check() agrees with execute on the main form (acceptance was already open)', () => {
-    const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+    const rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const check = rt.check(BLOCK_CALL)
     expect(check.ok).toBe(true)
     expect(check.errors).toEqual([])

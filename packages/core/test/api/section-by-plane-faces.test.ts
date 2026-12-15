@@ -15,7 +15,7 @@ import { assertSectionPointsOnPlane } from '../../src/api/section-by-plane'
 
 /** 跑脚本并取标量结果（读完就返回，失败抛断言信息）。 */
 async function run(code: string): Promise<{ failedCode?: string; area?: number; kind?: string }> {
-  const r = await executeScript(code, { mode: 'brep', includeOutputs: true })
+  const r = await executeScript(code, { includeOutputs: true })
   if (r.failedAt) return { failedCode: r.failedAt.code }
   const area = r.activeValues?.get('a')
   const kind = (r.activeValues?.get('f') as { kind?: string } | undefined)?.kind

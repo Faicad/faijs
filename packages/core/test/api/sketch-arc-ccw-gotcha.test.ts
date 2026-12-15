@@ -39,7 +39,7 @@ const TREE_PROFILE = `{ contours: [{ segments: [
 
 describe('GOTCHA: sketch arc ccw:false must not become a CCW long arc (A3 regression)', () => {
   it('ccw:false arcs revolve in seconds (no degenerate solid, no mesher hang)', async () => {
-    const runtime = createRuntime(createNodePorts(), 'brep')
+    const runtime = createRuntime(createNodePorts())
     try {
       const result = await runtime.execute(`
         const part0 = cad.profile(${TREE_PROFILE})
@@ -56,7 +56,7 @@ describe('GOTCHA: sketch arc ccw:false must not become a CCW long arc (A3 regres
   }, 120000)
 
   it('ccw:false full circle splits into CW halves (arc direction preserved)', async () => {
-    const runtime = createRuntime(createNodePorts(), 'brep')
+    const runtime = createRuntime(createNodePorts())
     try {
       const result = await runtime.execute(`
         const p = cad.profile({ contours: [{ segments: [

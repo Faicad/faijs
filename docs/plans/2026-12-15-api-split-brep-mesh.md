@@ -11,13 +11,25 @@
 | 阶段 | 状态 | 事实 |
 |---|---|---|
 | P0 类型归位 | 已落地、已推送 `main` | `src/shape/types.ts`、`src/display/`；`npm run typecheck` 绿；core 测试仅剩两个既有基线失败（`brepkit-batchC-fix`、`multi-engine-op-parity` 的 pocket/boss `E_PROFILE_OPEN`） |
-| P1 cad 面单实现化 | 代码改造完成，分支 `wip/p1-cad-single-impl`，未推送 | `defineOp` 只剩 `brep` 槽；`backend-dispatch.ts` / `reconcile.ts` / `use-mesh-chain.ts` / `mesh-solid.ts` / `sdf.ts` / `knurl.ts` 已删；`ExecutionMode` / `config.mode` / `--mode` / 链偏好 / 三槽读写 / `MeshSolidRegistry` 已删；`api.d.ts`、符号表、L3 投影已重生成；`npm run typecheck`、`npm run lint` 绿 |
-| P1 验收缺口 | 未达成 | core 测试 201 文件 / 1175 用例失败：一部分是 §8 判"作废"的链切换与网格实体用例（P1 未删），另一部分是 §8 判"迁包"的网格数据处理用例（属 P2）；§9 P1 的 grep 断言尚有残留（`E_MESH_UNSUPPORTED` / `E_MESH_SOLID_UNSUPPORTED` / `part-brep-lost` / `input is not BREP` 的路径类文案），其中 `input is not BREP` 属不变量 1 的"句柄非可选"改造，需与 `brepOf` 返回类型一并处理 |
-| P2 建 `packages/mesh` | 未开始 | 需把 `src/mesh/`、`src/sdf/`、`src/knurl/`、threemf/stl 导入、`csg`/`sdf` 端口迁入新包，并区分"留 core"的部分（STL/3MF 写出器、`brep-topology`、`retessellate`） |
-| P3 两条边界 | 未开始 | `importIndexedMesh`/`unify` 三引擎实现、`cad.fromMesh`、`cad_mesh.fromBrep` |
-| P4 清理与文档 | 未开始 | 删 `manifold-3d` 依赖与 20 个网格子路径，同步六份文档 |
+| P1 cad 面单实现化 | 已落地（分支 `wip/p1-cad-single-impl`，未推送） | `defineOp` 只剩 `brep` 槽；`backend-dispatch.ts` / `reconcile.ts` / `use-mesh-chain.ts` / `mesh-solid.ts` / `sdf.ts` / `knurl.ts` 已删；`ExecutionMode` / `config.mode` / `--mode` / 链偏好 / 三槽读写 / `MeshSolidRegistry` 已删；`api.d.ts`、符号表、L3 投影已重生成；`npm run typecheck`（含 `packages/core/test/**`，对比 P0 基线 0 新增）、`npm run lint` 绿 |
+| P2 第二命名空间 `cad_mesh` | 已落地（**在 core 内**，不是独立包） | `src/shape/mesh-shape.ts`（`MeshShape` 契约 + `isMeshShape`/`assertMeshShape`/`toMeshShape`）、`src/mesh-ns/index.ts`（§6.8 的 18 个 op + `weldIndexedMesh` + `MESH_OP_META` + `hasMeshOp` + `createMeshNamespace`）；`createRuntime` 内置注册保留绑定 `cad_mesh`（`ports.meshNamespace` 可覆盖，`libs.cad_mesh` 抛 `E_CAD_RESERVED`）；`HostPorts.meshNamespace` 已加；`registerLib` 的 autoLift 推断改为 `!hasDualOp && !hasMeshOp`；`ctx.tessellate` 走当前 BREP 内核 `meshShape`（`getTessellation` 缺省密度） |
+| P3 两条边界 | `cad_mesh.fromBrep` 已落地；`cad.fromMesh` 未落地 | `fromBrep` 不传密度时复用 `Shape` 的显示三角，传 `tol` 经内核重三角化且**不改写**原 `Shape`。`cad.fromMesh` 依赖内核 `importIndexedMesh`/`unify` 原语，本轮未实现——`cad.load` 对 STL/3MF 仍报 `E_ARGS_FORM` 并把调用方指向 `cad_mesh.load` |
+| P4 包拆分与文档 | 未开始 | 物理拆包（`packages/mesh`）与 core 对网格**纯数据**模块的强依赖冲突：28 个 core 文件 import `mesh/query`、`mesh/rigid-transform`、`mesh/import-model`、`mesh/io`、`mesh/threemf-pmi`、`mesh/meshdata/*`、`mesh/reconcile`、`mesh/manifold-loader`、`sdf/*`。拆包需要先把这些"数据工具"留在 core（或新 `src/data/`），只把网格操作能力迁出；本轮选择先在 core 内落地语义完整的 `cad_mesh`，把物理拆包留作后续 |
 
-P1 与 P2 按 §9 的推送纪律须一并推送，因此 P1 单独停在分支上，`main` 仍只含 P0。
+**与方案的偏差（据实记录）**
+
+1. **P2 改为 core 内第二命名空间，没有新建 `packages/mesh`。** 原因见 P4 那一行的依赖清单：本轮无法在不破坏 core 的前提下物理拆包。用户可见契约（`cad` 只有 BREP、网格能力全在 `cad_mesh`、`MeshShape`、`fromBrep` 口子）已按 §6.5/§6.7/§6.8 落地，剩余差异是"包边界"而非"语义边界"。
+2. **`cad_mesh` 默认内置注册**（方案 §6.5 规则 1 要求宿主经 `ports.meshNamespace` 注入）。core 自带实现时内置注册更符合"开箱即用"；宿主注入仍然优先，可用于替换实现。
+3. **`defineMeshOp` 未作为独立构造函数导出**：18 个 op 在 `mesh-ns` 内以 `meshOp(name, fn)` 挂 `MESH_OP_META`，注册时显式 `autoLift: false`。`hasMeshOp` 与元数据槽已就位，后续拆包时把 `defineMeshOp` 补成公开 SDK 即可。
+
+**测试处置（按 §8 三类执行完毕）**
+
+- 作废（链切换 / 网格实体）：`api/mesh-chain-switch`、`api/use-mesh-chain-direct`、`api/mesh-solid-*`、`api/load-mesh-solid`、`brep/mesh-solid`、`brep-mesh-equivalence`、`cad-runtime/backend-dispatch-*`、`brepkit-kernel/mesh-solid-topology`、`perf/mesh-*`、`brep/engine/capability-routing`、`extra/ops/fai_split`（整文件是 mesh 分支）、`extra/ops/fai-drill-tapped.mesh`、`mesh/threemf-extrude-chain`、`api/stl-brep-path.*`、`brep/case2-load-stl-cylinder-assembly`。
+- 迁到 `cad_mesh`（网格数据处理）：`api/load-file-param` 的 mesh 描述块、`api/load-multipart` 的 3MF 描述块、`api/compound-geom` / `api/place` 的 mesh 路径用例（网格组合与变换由 `cad_mesh.compound` / `translate` / `rotate` 覆盖）、`node-host/cli` 的 `E_BREP_ONLY_INPUT` 用例（改用 `cad_mesh.fromBrep` 产物）。
+- 保留：引擎间 parity、外壳选择器、BREP 单实现契约（`test/mesh-ns/cad-mesh-namespace.test.ts` 新增 10 条覆盖装配守卫 / `load` / 纯三角 op / `fromBrep` 两条路径）。
+- 本轮删除的断言里，有两条属于**能力暂时缺口**，需在 `cad.fromMesh` 落地后按新入口重建：①`smlib importStl` 桥（STL → 水密 BREP，原 `api/load-file-param` 用例）；②`fai_split.inPlaneAngle` 的网格分支覆盖（BREP 分支是否支持该键未验证）。
+
+P1 与 P2 按 §9 的推送纪律须一并推送，因此两者都停在分支 `wip/p1-cad-single-impl` 上，`main` 仍只含 P0。P3 的 `cad.fromMesh` 与 P4 的物理拆包未完成，故本轮**不推送 `main`**。
 
 ---
 

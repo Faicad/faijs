@@ -19,7 +19,7 @@ import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import { createEditorRuntime } from '../support/editor-ops'
 import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
-import { registerBrepkitBrepEngine, registerBrepkitMeshEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
 
 function ports(): HostPorts {
@@ -30,7 +30,6 @@ describe('brepkit: 球面两张面行各自独立', () => {
   beforeAll(async () => {
     __resetEngineRegistriesForTests()
     await registerBrepkitBrepEngine()
-    await registerBrepkitMeshEngine()
   })
   afterAll(() => { disposeBrepkit() })
 

@@ -64,7 +64,7 @@ interface Measured {
 
 /** 跑一条 .fai.js 脚本，返回最终实体的 volume / bbox 尺寸 / 是否带面演化。 */
 async function runMeasure(): Promise<Measured> {
-  const rt = new CadRuntime({ events: { emit() {} } }, 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const rt = new CadRuntime({ events: { emit() {} } }, { cad: createApiNamespaceWithEditorOps() })
   const result = await rt.execute(INTERSECT_CODE)
   if (result.failedAt) {
     throw new Error(`script failed at ${result.failedAt.callee}: ${result.failedAt.message}`)

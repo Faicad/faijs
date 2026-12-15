@@ -23,7 +23,7 @@ import type { CadRuntimeOptions, CheckResult } from '../../src/cad-runtime/runti
 const PORTS: HostPorts = { events: { emit: (): void => { /* nothing to observe */ } } }
 
 function check(code: string, options?: CadRuntimeOptions): CheckResult {
-  return createRuntime(PORTS, 'mesh', undefined, options).check(code)
+  return createRuntime(PORTS, undefined, options).check(code)
 }
 
 /** 断言静态检查失败，且第一条错误命中期望的诊断码。 */

@@ -27,7 +27,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import type { Shape } from '../../src/shape/types'
 import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
@@ -40,6 +40,7 @@ import {
   DEFAULT_SWEEP_VOLUME_TOLERANCE,
   setSweepVolumeTolerance,
 } from '../../src/api/internal/sweep-guard'
+import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -66,7 +67,7 @@ function ports(): HostPorts {
 }
 
 function makeRuntime(mode: ExecutionMode): CadRuntime {
-  return new CadRuntime(ports(), mode, { cad: createApiNamespaceWithEditorOps() })
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
 }
 
 async function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {

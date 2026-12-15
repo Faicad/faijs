@@ -34,7 +34,7 @@ function fingerprint(ctx: Record<string, unknown>): string[] {
 let rt: CadRuntime
 
 beforeAll(async () => {
-  rt = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+  rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
   await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
 })
 

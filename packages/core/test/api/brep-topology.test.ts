@@ -50,7 +50,7 @@ beforeAll(async () => {
 function makeBackends(kernelBrep: unknown): Backends {
   return {
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'brep' },
+    config: {},
     kernel: { brep: kernelBrep, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,

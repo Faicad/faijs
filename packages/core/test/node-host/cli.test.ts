@@ -246,7 +246,7 @@ describe('cliRun: execute and export', () => {
       'let a = cad.box(10, 10, 10, { at: [0, 0, 0] })\n' +
         'let b = cad.chamfer(a, { edges: "|Z", distance: 1 })',
     )
-    const result = await cliRun(tmpFile, resolve(TMP_DIR, 'fail-line-no.stl'), { mode: 'brep', libs: CAD_LIBS })
+    const result = await cliRun(tmpFile, resolve(TMP_DIR, 'fail-line-no.stl'), { libs: CAD_LIBS })
 
     expect(result.ok).toBe(false)
     // 首行：line N（1 基）+ 1 基 statement 序号 + callee；次行：出错语句原文。
@@ -258,7 +258,7 @@ describe('cliRun: execute and export', () => {
     const filePath = resolve(FIXTURES_DIR, 'boolean/box-boolean.fai.js')
     const outPath = resolve(TMP_DIR, 'box-boolean.stl')
 
-    const result = await cliRun(filePath, outPath, { mode: 'auto', libs: CAD_LIBS })
+    const result = await cliRun(filePath, outPath, { libs: CAD_LIBS })
 
     expect(result.ok).toBe(true)
     expect(result.outputFormat).toBe('stl')
@@ -282,7 +282,7 @@ describe('cliRun: execute and export', () => {
     const filePath = resolve(FIXTURES_DIR, 'boolean/box-boolean.fai.js')
     const outPath = resolve(TMP_DIR, 'box-boolean.step')
 
-    const result = await cliRun(filePath, outPath, { mode: 'brep', libs: CAD_LIBS })
+    const result = await cliRun(filePath, outPath, { libs: CAD_LIBS })
 
     expect(result.ok).toBe(true)
     expect(result.outputFormat).toBe('step')
@@ -296,30 +296,6 @@ describe('cliRun: execute and export', () => {
     expect(content).toContain('ISO-10303-21')
     expect(content).toContain('ADVANCED_FACE')
   }, 60000)
-
-  it('纯网格零件（STL 导入）→ STEP 导出仍可用（mesh 重建通路）', async () => {
-    // 2026-10-02 曾把这条通路从导出入口整体摘掉（E_STEP_MESH_PART）：网格零件被
-    // 结构性拒绝导出 STEP。该改动已撤销——脚本面纯网格模型导 STEP 必须照旧可用，
-    // 本用例钉住它，防止再次被无声摘掉。
-    const tmpFile = resolve(TMP_DIR, 'mesh-load.fai.js')
-    writeFileSync(tmpFile, "let a = cad.load({ file: 'cube-10x5x5.stl' })")
-    const outPath = resolve(TMP_DIR, 'mesh-load.step')
-    const meshAssets = fileURLToPath(new URL('../../../fixtures/data', import.meta.url))
-
-    const result = await cliRun(tmpFile, outPath, {
-      mode: 'auto',
-      libs: CAD_LIBS,
-      assetsDir: meshAssets,
-    })
-
-    expect(result.ok, result.error ?? '').toBe(true)
-    expect(result.outputFormat).toBe('step')
-    expect(existsSync(outPath)).toBe(true)
-    const content = readFileSync(outPath, 'utf-8')
-    expect(content).toContain('ISO-10303-21')
-    // 网格零件经 reconstructSolidFromMesh 重建后按精确 BREP 形态写出。
-    expect(content).toContain('ADVANCED_FACE')
-  }, 120000)
 
   it('装配兜底导出（writeAssemblyStep fallback）同样剔除隐藏终端', async () => {
     // 空成员 group → mesh-less 结构 compound 且 memberNames 为空 ⇒ 走 writeAssemblyStep 的
@@ -337,8 +313,8 @@ describe('cliRun: execute and export', () => {
     const allPath = resolve(TMP_DIR, 'asm-fallback-hidden.step')
     writeFileSync(tmpFile, code)
 
-    const visible = await cliRun(tmpFile, visiblePath, { mode: 'brep', libs: CAD_LIBS })
-    const all = await cliRun(tmpFile, allPath, { mode: 'brep', libs: CAD_LIBS, includeHidden: true })
+    const visible = await cliRun(tmpFile, visiblePath, { libs: CAD_LIBS })
+    const all = await cliRun(tmpFile, allPath, { libs: CAD_LIBS, includeHidden: true })
     expect(visible.ok).toBe(true)
     expect(all.ok).toBe(true)
 
@@ -363,7 +339,7 @@ describe('cliRun: execute and export', () => {
 
     // 2 个终端（part0 为 hidden，part2 可见）。P6 起默认只写最后一个终端，
     // 逐件旧命名要显式 --all-parts —— 这里锁的是 --include-hidden + --all-parts 一起生效。
-    const result = await cliRun(tmpFile, outPath, { mode: 'auto', libs: CAD_LIBS, includeHidden: true, allParts: true })
+    const result = await cliRun(tmpFile, outPath, { libs: CAD_LIBS, includeHidden: true, allParts: true })
 
     expect(result.ok, result.error ?? '').toBe(true)
     expect(existsSync(`${TMP_DIR}/keep-hidden.stl_0_part0.stl`)).toBe(true)
@@ -376,7 +352,7 @@ describe('cliRun: execute and export', () => {
     writeFileSync(tmpFile, `let e = cad.edge([0,0,0], [10,0,0])`)
     const outPath = resolve(TMP_DIR, 'edge-2d-default.step')
 
-    const result = await cliRun(tmpFile, outPath, { mode: 'brep', libs: CAD_LIBS })
+    const result = await cliRun(tmpFile, outPath, { libs: CAD_LIBS })
 
     expect(result.ok).toBe(false)
     expect(result.error ?? '').toContain('are 2D (no solid)')
@@ -389,7 +365,7 @@ describe('cliRun: execute and export', () => {
     writeFileSync(tmpFile, `let e = cad.edge([0,0,0], [10,0,0])`)
     const outPath = resolve(TMP_DIR, 'edge-2d-on.step')
 
-    const result = await cliRun(tmpFile, outPath, { mode: 'brep', libs: CAD_LIBS, include2D: true })
+    const result = await cliRun(tmpFile, outPath, { libs: CAD_LIBS, include2D: true })
 
     expect(result.ok, result.error ?? '').toBe(true)
     expect(existsSync(outPath)).toBe(true)
@@ -406,7 +382,7 @@ describe('cliRun: execute and export', () => {
     writeFileSync(tmpFile, `let e = cad.edge([0,0,0], [10,0,0])`)
     const outPath = resolve(TMP_DIR, 'edge-2d.stl')
 
-    const result = await cliRun(tmpFile, outPath, { mode: 'brep', libs: CAD_LIBS, include2D: true })
+    const result = await cliRun(tmpFile, outPath, { libs: CAD_LIBS, include2D: true })
 
     expect(result.ok).toBe(false)
     expect(result.error ?? '').toContain('include2D requires a STEP output')
@@ -424,7 +400,6 @@ describe('cliRun: execute and export', () => {
       ].join('\n'),
     )
     const withoutFlag = await cliRun(tmpFile, resolve(TMP_DIR, 'consume-r7-off.step'), {
-      mode: 'brep',
       libs: CAD_LIBS,
     })
     expect(withoutFlag.ok, withoutFlag.error ?? '').toBe(true)
@@ -432,7 +407,6 @@ describe('cliRun: execute and export', () => {
     expect(withoutFlag.infos.join('\n')).toContain('Hidden 1 intermediate 2D terminal(s)')
 
     const withFlag = await cliRun(tmpFile, resolve(TMP_DIR, 'consume-r7-on.step'), {
-      mode: 'brep',
       libs: CAD_LIBS,
       include2D: true,
     })
@@ -457,7 +431,7 @@ describe('cliRun: execute and export', () => {
       ].join('\n'),
     )
     const outPath = resolve(TMP_DIR, 'consume-2d-hidden.step')
-    const result = await cliRun(tmpFile, outPath, { mode: 'brep', libs: CAD_LIBS, includeHidden: true })
+    const result = await cliRun(tmpFile, outPath, { libs: CAD_LIBS, includeHidden: true })
     expect(result.ok, result.error ?? '').toBe(true)
     const content = readFileSync(outPath, 'utf-8')
     expect(content).toContain('MANIFOLD_SOLID_BREP')
@@ -473,7 +447,7 @@ describe('cliRun: execute and export', () => {
     const filePath = resolve(FIXTURES_DIR, 'features/text-engrave.fai.js')
     const outPath = resolve(TMP_DIR, 'text-engrave.stl')
 
-    const result = await cliRun(filePath, outPath, { mode: 'auto', libs: CAD_LIBS })
+    const result = await cliRun(filePath, outPath, { libs: CAD_LIBS })
 
     expect(result.ok).toBe(true)
     expect(existsSync(outPath)).toBe(true)
@@ -502,11 +476,6 @@ describe('parseArgs', () => {
     expect(off.include2D).toBeUndefined()
     const on = parseArgs(['node', 'cli.ts', 'run', 'model.fai.js', '--out', 'o.step', '--include-2d'])
     expect(on.include2D).toBe(true)
-  })
-
-  it('parses --mode option', () => {
-    const result = parseArgs(['node', 'cli.ts', 'run', 'model.fai.js', '--out', 'out.step', '--mode', 'brep'])
-    expect(result.mode).toBe('brep')
   })
 
   it('parses --assets option', () => {
@@ -748,7 +717,7 @@ describe('cliRun: 2D 终端（游离草图）不落盘 —— G0-D', () => {
     )
     const outPath = resolve(TMP_DIR, 'g0d-mixed.step')
 
-    const result = await cliRun(tmpFile, outPath, { mode: 'brep', libs: CAD_LIBS })
+    const result = await cliRun(tmpFile, outPath, { libs: CAD_LIBS })
 
     expect(result.ok, result.error ?? '').toBe(true)
     // 过滤后只剩 1 个可导出终端（Body）→ 走单终端分支，直接写 outPath（无索引后缀）。
@@ -770,7 +739,7 @@ describe('cliRun: 2D 终端（游离草图）不落盘 —— G0-D', () => {
     )
     const outPath = resolve(TMP_DIR, 'g0d-all2d.step')
 
-    const result = await cliRun(tmpFile, outPath, { mode: 'brep', libs: CAD_LIBS })
+    const result = await cliRun(tmpFile, outPath, { libs: CAD_LIBS })
 
     // 关键回归守卫：修复前这里会从后门用「最后一个 output」（= SecB）写出 STEP，污染 parity。
     expect(result.ok).toBe(false)
@@ -784,7 +753,7 @@ describe('cliRun: 2D 终端（游离草图）不落盘 —— G0-D', () => {
     // box-boolean 的 hidden 源（part0/part1）在 2D 过滤前后都应被同一套 hidden 判据剔除。
     const filePath = resolve(FIXTURES_DIR, 'boolean/box-boolean.fai.js')
     const outPath = resolve(TMP_DIR, 'g0d-hidden.step')
-    const result = await cliRun(filePath, outPath, { mode: 'brep', libs: CAD_LIBS })
+    const result = await cliRun(filePath, outPath, { libs: CAD_LIBS })
     expect(result.ok).toBe(true)
     expect(existsSync(outPath)).toBe(true)
     expect(existsSync(`${outPath}_0_part0.step`)).toBe(false)
@@ -893,12 +862,13 @@ describe('cliView: execute and project view SVG', () => {
     expect(existsSync(`${TMP_DIR}/view-hidden.svg_1_part1.svg`)).toBe(false)
   }, 60000)
 
-  it('reports E_BREP_ONLY_INPUT when the shape has no BREP slot (mesh mode)', async () => {
+  it('reports E_BREP_ONLY_INPUT when the shape is a MeshShape (no BREP slot)', async () => {
     const tmpFile = resolve(TMP_DIR, 'view-mesh.fai.js')
-    writeFileSync(tmpFile, BOX_CODE)
+    // 网格面产物（cad_mesh.fromBrep 派生）没有 BREP 槽：投影视图需要实体拓扑
+    writeFileSync(tmpFile, 'let part0 = cad_mesh.fromBrep(cad.box(10, 10, 10))\n')
     const outPath = resolve(TMP_DIR, 'view-mesh.svg')
 
-    const result = await cliView(tmpFile, outPath, { libs: CAD_LIBS, mode: 'mesh' })
+    const result = await cliView(tmpFile, outPath, { libs: CAD_LIBS })
 
     expect(result.ok).toBe(false)
     expect(result.error).toContain('E_BREP_ONLY_INPUT')
@@ -944,7 +914,7 @@ describe.skip('cliRun: assembly STEP export preserves member names', () => {
     writeFileSync(tmpFile, code)
     const outPath = resolve(TMP_DIR, 'asm-export.step')
 
-    const result = await cliRun(tmpFile, outPath, { mode: 'brep', libs: CAD_LIBS })
+    const result = await cliRun(tmpFile, outPath, { libs: CAD_LIBS })
     expect(result.ok).toBe(true)
     expect(result.outputFormat).toBe('step')
 
@@ -980,7 +950,7 @@ describe.skip('cliRun: assembly do_assemble with explicit short memberNames', ()
     writeFileSync(tmpFile, code)
     const outPath = resolve(TMP_DIR, 'asm-solve-short-names.step')
 
-    const result = await cliRun(tmpFile, outPath, { mode: 'brep', libs: CAD_LIBS })
+    const result = await cliRun(tmpFile, outPath, { libs: CAD_LIBS })
     expect(result.ok).toBe(true)
     expect(result.outputFormat).toBe('step')
 

@@ -78,7 +78,7 @@ describe('projectView：单视图投影 SVG', () => {
 
   beforeAll(async () => {
     await initOcctWasm()
-    rt = new CadRuntime(defaultPorts(), 'auto', { cad: cadNs })
+    rt = new CadRuntime(defaultPorts(), { cad: cadNs })
     await rt.execute(WARMUP)
   }, 120000)
 
@@ -150,7 +150,7 @@ describe('projectSheet：多视图图纸 SVG', () => {
 
   beforeAll(async () => {
     await initOcctWasm()
-    rt = new CadRuntime(defaultPorts(), 'auto', { cad: cadNs })
+    rt = new CadRuntime(defaultPorts(), { cad: cadNs })
     await rt.execute(WARMUP)
   }, 120000)
 

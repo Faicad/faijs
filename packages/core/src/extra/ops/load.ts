@@ -99,8 +99,8 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
     throw new OpError(
       'load',
       'E_ARGS_FORM',
-      `[extra/load] ${JSON.stringify(file)}: 三角网格源（STL/3MF）走 cad_mesh.load（@faicad/faijs-mesh）——` +
-      'cad.load 只加载 BREP 可承载的源（STEP/BREP/SVG/DXF）。',
+      `[extra/load] ${JSON.stringify(file)}: 三角网格源走网格面——把 cad.load(...) 改成 ` +
+      "cad_mesh.load('scan.stl', { unit: 'mm' })；cad.load 只收 STEP/BREP/SVG/DXF 这四类 BREP 可承载的源。",
     )
   }
   if (!kernel) {

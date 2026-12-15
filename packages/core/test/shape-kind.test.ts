@@ -23,7 +23,7 @@ import {
   clearShapeKindCacheForTest,
   SHAPE_KINDS,
 } from '../src/shape-kind'
-import { solid, curve, fromBrep, fromBrepFace, fromMeshFace, compound, isWireLike } from '../src/shape'
+import { solid, curve, fromBrep, fromBrepFace, compound, isWireLike } from '../src/shape'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../src/runtime-state'
 import { createApiNamespaceWithEditorOps } from './support/editor-ops'
 import type { Shape } from '../src/shape/types'
@@ -46,7 +46,7 @@ function fakeKernel() {
 function useFakeKernel(): void {
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'brep' },
+    config: {},
     kernel: { brep: fakeKernel() as never, csg: undefined, sdf: undefined },
     fonts: undefined, texture: undefined, assets: undefined, events: undefined,
     cad: {},
@@ -97,12 +97,6 @@ describe('getShapeKind（三级解析序）', () => {
     const s = fromBrep(mesh(), { solid: { type: 'compound', solids: 2 } })
     expect(getShapeKind(s)).toBe('compound')
     expect(isVolumetric(s)).toBe(true)
-  })
-
-  it('② 网格槽：meshFace ⇒ face、meshSolid ⇒ solid（不靠字段）', () => {
-    const f = fromMeshFace(mesh(), { meshFace: { tag: 'mf' } })
-    expect(getShapeKind(f)).toBe('face')
-    expect((f as { kind: string }).kind).toBe('face')
   })
 
   it('③ 字段快照 + 旧值兼容：curve → wire、shape2d → face', () => {
@@ -189,7 +183,7 @@ describe('缓存与兼容入口', () => {
     }
     configureBackends({
       contractVersion: CONTRACT_VERSION,
-      config: { mode: 'brep' },
+      config: { },
       kernel: { brep: kernel as never, csg: undefined, sdf: undefined },
       fonts: undefined, texture: undefined, assets: undefined, events: undefined, cad: {},
     } as unknown as Backends)

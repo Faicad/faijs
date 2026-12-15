@@ -17,7 +17,7 @@
 
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { CadRuntimeOptions } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { createApiNamespaceWithEditorOps } from './editor-ops'
 
@@ -35,13 +35,11 @@ export function hostPorts(
 /** 指定宿主声明的 runtime（门禁读装配期的 `HostPorts.hostEnv`）。 */
 export function runtimeOn(
   hostEnv: TestHostEnv,
-  mode: ExecutionMode = 'brep',
   options?: CadRuntimeOptions,
   scriptExportPolicy?: 'deny' | 'noop',
 ): CadRuntime {
   return new CadRuntime(
     hostPorts(hostEnv, scriptExportPolicy),
-    mode,
     { cad: createApiNamespaceWithEditorOps() },
     options,
   )
@@ -59,7 +57,7 @@ export function configureHost(
 ): void {
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'auto', brepEngineId: engineId, hostEnv, scriptExportPolicy },
+    config: { brepEngineId: engineId, hostEnv, scriptExportPolicy },
     kernel: { brep: null, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,

@@ -34,7 +34,7 @@ async function revolveVolume(angleLiteral: string): Promise<{ volume: number; di
   const r = await executeScript(`${PROFILE}
 let p = cad.revolve(f, { axis: [1, 0, 0], at: [0, 0, 0], angle: ${angleLiteral} })
 let v = cad.volume(p)
-`, { mode: 'brep', includeOutputs: true })
+`, { includeOutputs: true })
   return {
     volume: Number(r.activeValues?.get('v')),
     diagnostics: r.diagnostics,
@@ -47,7 +47,7 @@ describe('revolve.angle —— 单位是度（基单位）', () => {
     const r = await executeScript(`${PROFILE}
 let p = cad.revolve(f, { axis: [1, 0, 0], at: [0, 0, 0] })
 let v = cad.volume(p)
-`, { mode: 'brep', includeOutputs: true })
+`, { includeOutputs: true })
     expect(r.failedAt).toBeUndefined()
     expect(Number(r.activeValues?.get('v'))).toBeCloseTo(FULL_TURN, 9)
   }, 120_000)

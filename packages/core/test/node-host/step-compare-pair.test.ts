@@ -106,7 +106,7 @@ describe('compareStepPair: 门禁退出码协议', () => {
 
 /** 用 faijs 自身导出一个 box 的 STEP 字节（避免测试依赖内核变换 API）。 */
 async function boxStepBytes(w: number, d: number, h: number): Promise<Uint8Array> {
-  const runtime = createRuntime(createNodePorts(), 'brep')
+  const runtime = createRuntime(createNodePorts())
   const res = await runtime.execute(
     ["import * as cad from '@faicad/faijs'", `let part0 = cad.box(${w}, ${d}, ${h}, { align: 'min' })`].join('\n'),
   )

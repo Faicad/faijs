@@ -38,7 +38,7 @@ beforeAll(async () => {
   const brep = (await getActiveBrepEngine()).primitives
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'brep', brepEngineId: 'occt' },
+    config: { brepEngineId: 'occt' },
     kernel: { brep, csg: undefined, sdf: undefined },
     fonts: undefined, texture: undefined, assets: undefined,
     events: { emit: () => undefined },
@@ -124,11 +124,7 @@ describe('G5c 闭合轮廓不受影响', () => {
       "const sk = cad.createSketch({ shapes: [{ kind: 'rect', w: 4, d: 4 }], as: 'wire' })",
       'const out = cad.pocket(base, { profile: sk, depth: 3 })',
     ].join('\n')
-    const result = await new CadRuntime(
-      { events: { emit: () => undefined }, hostEnv: 'node' } as HostPorts,
-      'brep',
-      { cad: createApiNamespaceWithEditorOps() },
-    ).execute(code)
+    const result = await new CadRuntime({ events: { emit: () => undefined }, hostEnv: 'node' } as HostPorts, { cad: createApiNamespaceWithEditorOps() }, ).execute(code)
     expect(result.failedAt).toBeUndefined()
     expect(volumeOf(result.outputs.get(asPartName('out')) as Shape)).toBeCloseTo(3952, 3)
   }, 240_000)

@@ -45,7 +45,7 @@ describe('L1 槽位来源：值必须来自 BrepEngine.primitives', () => {
     // 宿主侧回填（runtime.claimBackends 的同构装配）→ getBrepApi 的原样透传
     configureBackends({
       contractVersion: CONTRACT_VERSION,
-      config: { mode: 'brep' },
+      config: {},
       kernel: {
         get brep() {
           return chain.kernel

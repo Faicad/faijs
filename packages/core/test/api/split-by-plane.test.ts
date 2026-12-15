@@ -33,7 +33,7 @@ beforeAll(async () => {
   await registerOcctBrepEngine()
   configureBackends({
     contractVersion: 1,
-    config: { mode: 'brep', brepEngineId: 'occt' },
+    config: { brepEngineId: 'occt' },
     kernel: { brep: (await getActiveBrepEngine()).primitives, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,

@@ -15,7 +15,7 @@ async function rosterOf(
   code: string,
   opts?: { includeConsumed?: boolean },
 ): Promise<{ names: string[]; line: string; consumedAt: ReadonlyMap<string, number> }> {
-  const r = await executeScript(code, { mode: 'brep', includeOutputs: true })
+  const r = await executeScript(code, { includeOutputs: true })
   expect(r.failedAt).toBeUndefined()
   const roster = measureTerminals({
     terminals: r.terminals,

@@ -8,7 +8,7 @@
  * This module remains as a thin compatibility layer so existing test imports
  * continue to resolve without per-file changes:
  * - `createApiNamespaceWithEditorOps()` → `createApiNamespace()` (already full)
- * - `createEditorRuntime(ports, mode?)` → `createRuntime(ports, mode)`
+ * - `createEditorRuntime(ports, mode?)` → `createRuntime(ports)`
  * - `registerEditorExtensions()` → no-op (cad is built-in, nothing to register)
  *
  * Not part of the published package: `tsconfig.build.json` excludes
@@ -28,15 +28,16 @@ import { createApiNamespace } from '../../src/api/api-namespace'
 import { createRuntime } from '../../src/cad-runtime/runtime'
 import type { LibNamespace } from '../../src/runtime-state'
 import type { HostPorts } from '../../src/cad-runtime/ports'
-import type { ExecutionMode } from '../../src/cad-runtime/ports'
+
 import type { CadRuntime } from '../../src/cad-runtime/runtime'
+import type { ExecutionMode } from '../support/modes'
 
 /**
  * Returns the full cad namespace (platform + sketch + extra).
  *
  * After the merge, `createApiNamespace()` already contains all ops.
  * This function is kept as a compatibility wrapper for tests that pass it
- * to `new CadRuntime(ports, mode, { cad: ... })`.
+ * to `new CadRuntime(ports, { cad: ... })`.
  */
 export function createApiNamespaceWithEditorOps(): LibNamespace {
   return createApiNamespace()
@@ -53,7 +54,7 @@ export function createEditorRuntime(
   mode?: ExecutionMode,
   options?: { determinism?: 'error' | 'warn' | 'off' },
 ): CadRuntime {
-  return createRuntime(ports, mode, undefined, options)
+  return createRuntime(ports, undefined, options)
 }
 
 /**

@@ -5,8 +5,6 @@ import {
   setPendingAssemblyTransforms, takePendingAssemblyTransforms,
   setPendingDetectedUnit, takePendingDetectedUnits,
   setPendingMultiPartCount, takePendingMultiPartCounts,
-  setPendingMeshSolid, takePendingMeshSolids,
-  setPendingMeshTopology, takePendingMeshTopologies,
   setPendingAssemblyKinematics, takePendingAssemblyKinematics,
   setPendingImportModel, takePendingImportModels,
   setMeasureMode, getMeasureMode, getMeasureSpecs,
@@ -20,7 +18,7 @@ import type { ImportModel } from '../src/mesh/import-model'
 function fakeBackends(): Backends {
   return {
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'auto' },
+    config: {},
     kernel: { brep: { tag: 'fake-brep' }, csg: undefined, sdf: undefined },
     fonts: undefined, texture: undefined, assets: undefined, events: undefined,
     cad: {},
@@ -54,8 +52,8 @@ describe('runtime-state', () => {
     const b = fakeBackends()
     configureBackends(b)
     expect(getBackends()).toBe(b)
-    b.config.mode = 'mesh'                    // config 是可变对象
-    expect(getBackends().config.mode).toBe('mesh')
+    b.config.brepEngineId = 'occt'            // config 是可变对象
+    expect(getBackends().config.brepEngineId).toBe('occt')
   })
 
   it('keep/keepHidden 归属当前语句，且经 shapeToName 反查', () => {
@@ -142,15 +140,6 @@ describe('pending detected units / multi-part counts / mesh solid / topology', (
     setPendingMultiPartCount('p' as never, 4)
     expect(takePendingMultiPartCounts().get('p' as never)).toBe(4)
     expect(takePendingMultiPartCounts().size).toBe(0)
-  })
-
-  it('mesh solids / topologies stored independently per part and clear on take', () => {
-    setPendingMeshSolid('p' as never, { handle: 7 })
-    setPendingMeshTopology('p' as never, { faces: 6 })
-    expect(takePendingMeshSolids().get('p' as never)).toEqual({ handle: 7 })
-    expect(takePendingMeshTopologies().get('p' as never)).toEqual({ faces: 6 })
-    expect(takePendingMeshSolids().size).toBe(0)
-    expect(takePendingMeshTopologies().size).toBe(0)
   })
 
   it('import models round-trip per part and clear on take (P0 multi-part contract)', () => {

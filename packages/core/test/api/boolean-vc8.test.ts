@@ -34,7 +34,7 @@ function makeBackends(kernelBrep: unknown): Backends {
     // the only knob here: `'occt'` is the engine that natively implements
     // `fuseWithHistory` (the stub kernel below stands in for it). A made-up id
     // falls to the plain `kernel.fuse` route, which this stub does not provide.
-    config: { mode: 'brep', brepEngineId: 'occt' },
+    config: { brepEngineId: 'occt' },
     kernel: { brep: kernelBrep, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,

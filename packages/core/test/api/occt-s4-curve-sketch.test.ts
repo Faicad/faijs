@@ -23,7 +23,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import { initOcctWasm, getOcctKernel } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
@@ -41,6 +41,7 @@ import {
   approximatePoints, interpolateWithTangents,
   curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic,
 } from '../../src/api/curve-sketch'
+import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -60,7 +61,7 @@ async function useOcct(): Promise<void> {
 }
 
 function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {
-  return new CadRuntime(ports(), mode, { cad: createApiNamespaceWithEditorOps() }).execute(code)
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 
 async function shapeOf(mode: ExecutionMode, code: string, part: string): Promise<Shape> {
@@ -190,7 +191,7 @@ describe('S4 曲线草图族 — NURBS 精修（TS 直连，输入为 B 样条�
     const brep = await getActiveBrepEngine()
     configureBackends({
       contractVersion: CONTRACT_VERSION,
-      config: { mode: 'auto', brepEngineId: 'occt' },
+      config: { brepEngineId: 'occt' },
       kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
       fonts: undefined,
       texture: undefined,
@@ -250,7 +251,7 @@ describe('S4 曲线草图族 — TS 级直连（L1 覆盖门禁 + vertex 入参�
     const brep = await getActiveBrepEngine()
     configureBackends({
       contractVersion: CONTRACT_VERSION,
-      config: { mode: 'auto', brepEngineId: 'occt' },
+      config: { brepEngineId: 'occt' },
       kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
       fonts: undefined,
       texture: undefined,

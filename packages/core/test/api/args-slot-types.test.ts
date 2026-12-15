@@ -23,7 +23,7 @@ describe('闸一：槽位类型校验（E_ARGS_FORM + 正确写法）', () => {
   it('rotate(p, { axis, angle })：对象进角度槽 → 立即 E_ARGS_FORM 并给出正确写法', async () => {
     const r = await executeScript(`${BOX}
       let q = cad.rotate(p, { axis: [0, 0, 1], angle: 30 })
-    `, { mode: 'brep' })
+    `, {})
     expect(r.failedAt?.code).toBe('E_ARGS_FORM')
     // 文案三段：码 + 发生了什么（哪个槽）+ 怎么改（可直接抄的调用）
     expect(r.failedAt?.message).toContain('E_ARGS_FORM')
@@ -35,13 +35,13 @@ describe('闸一：槽位类型校验（E_ARGS_FORM + 正确写法）', () => {
     const started = Date.now()
     const r = await executeScript(`${BOX}
       let q = cad.rotate(p, { axis: [0, 0, 1], angle: 30 })
-    `, { mode: 'brep' })
+    `, { })
     expect(r.failedAt?.code).toBe('E_ARGS_FORM')
     expect(Date.now() - started).toBeLessThan(30_000)
   }, 30_000)
 
   it('shape 槽收错型 → E_ARGS_FORM 说明要 Shape', async () => {
-    const r = await executeScript(`let q = cad.rotate(30, 30)`, { mode: 'brep' })
+    const r = await executeScript(`let q = cad.rotate(30, 30)`, {})
     expect(r.failedAt?.code).toBe('E_ARGS_FORM')
     expect(r.failedAt?.message).toMatch(/\(shape\) expects a Shape/)
   }, 30_000)
@@ -49,7 +49,7 @@ describe('闸一：槽位类型校验（E_ARGS_FORM + 正确写法）', () => {
   it('options 槽收错型（数字）→ E_ARGS_FORM 说明要 options 对象', async () => {
     const r = await executeScript(`${BOX}
       let q = cad.rotate(p, 30, 5)
-    `, { mode: 'brep' })
+    `, {})
     expect(r.failedAt?.code).toBe('E_ARGS_FORM')
     expect(r.failedAt?.message).toMatch(/\(options\) expects an options object/)
   }, 30_000)
@@ -57,14 +57,14 @@ describe('闸一：槽位类型校验（E_ARGS_FORM + 正确写法）', () => {
   it('对象形态（{ shape, angle, options }）仍然合法——闸一只校验类型，不禁止双形态', async () => {
     const r = await executeScript(`${BOX}
       let q = cad.rotate({ shape: p, angle: 30, options: { axis: [0, 0, 1] } })
-    `, { mode: 'brep' })
+    `, {})
     expect(r.failedAt).toBeUndefined()
   }, 60_000)
 
   it('G3b 回归：rotate(p, 30, { axis }) 与改造前一致（体积不变、Z 方向尺寸换位）', async () => {
     const r = await executeScript(`${BOX}
       let q = cad.rotate(p, 90, { axis: [0, 0, 1] })
-    `, { mode: 'brep', measure: true })
+    `, { measure: true })
     expect(r.failedAt).toBeUndefined()
     // 绕 Z 转 90°：10x20 底面的长宽互换，30 的高不变 → 体积仍是 6000。
     const vol = r.measurements?.find((x) => x.name === 'q')?.values.volume
@@ -74,7 +74,7 @@ describe('闸一：槽位类型校验（E_ARGS_FORM + 正确写法）', () => {
 
 describe('闸二：finite 守门（E_ARGS_NOT_FINITE）', () => {
   it('box 尺寸算出 NaN → E_ARGS_NOT_FINITE（在进内核之前）', async () => {
-    const r = await executeScript(`let p = cad.box(0 / 0, 10, 10, { align: 'min' })`, { mode: 'brep' })
+    const r = await executeScript(`let p = cad.box(0 / 0, 10, 10, { align: 'min' })`, {})
     expect(r.failedAt?.code).toBe('E_ARGS_NOT_FINITE')
     expect(r.failedAt?.message).toContain('args[0]')
     expect(r.failedAt?.message).toMatch(/hang/)
@@ -83,7 +83,7 @@ describe('闸二：finite 守门（E_ARGS_NOT_FINITE）', () => {
   it('角度是 NaN → E_ARGS_NOT_FINITE，不落进 Transform', async () => {
     const r = await executeScript(`${BOX}
       let q = cad.rotate(p, 0 / 0)
-    `, { mode: 'brep' })
+    `, {})
     expect(r.failedAt?.code).toBe('E_ARGS_NOT_FINITE')
     expect(r.failedAt?.message).toContain('args[1]')
   }, 30_000)
@@ -91,7 +91,7 @@ describe('闸二：finite 守门（E_ARGS_NOT_FINITE）', () => {
   it('Infinity 在 vec3 分量里同样被拒，路径指到分量', async () => {
     const r = await executeScript(`${BOX}
       let q = cad.translate(p, [1 / 0, 0, 0])
-    `, { mode: 'brep' })
+    `, {})
     expect(r.failedAt?.code).toBe('E_ARGS_NOT_FINITE')
     // translate 的 vec3 槽经 slotMap 装箱成 `{ offset: [...] }`，路径指到具体分量
     expect(r.failedAt?.message).toContain('args[1].offset[0]')

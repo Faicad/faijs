@@ -35,7 +35,7 @@ beforeAll(async () => {
 }, 120000)
 
 function makeRuntime(): CadRuntime {
-  return new CadRuntime({ events: { emit() {} } }, undefined, { cad: createApiNamespaceWithEditorOps() })
+  return new CadRuntime({ events: { emit() {} } }, { cad: createApiNamespaceWithEditorOps() })
 }
 
 async function run(code: string, imports?: Record<string, unknown>): Promise<ExecutionResult> {

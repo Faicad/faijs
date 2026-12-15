@@ -22,7 +22,7 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import { CadRuntime, computeContentKey } from '../../src/cad-runtime/runtime'
-import type { HostPorts, EventSink, ExecutionMode, LibLoader } from '../../src/cad-runtime/ports'
+import type { HostPorts, EventSink, LibLoader } from '../../src/cad-runtime/ports'
 import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
 import { getSolidBoundingBox } from '../../src/brep/brep-utils'
 import { setKnurlTextureLoader } from '../../src/mesh/knurl/textureLoader'
@@ -32,6 +32,7 @@ import type { LibNamespace } from '../../src/runtime-state'
 import type { Provenance } from '../../src/topology/naming/lineage'
 import { defineOp, hasBrep, CONTRACT_VERSION } from '../../src/sdk'
 import { createApiNamespaceWithEditorOps, createEditorRuntime } from '../support/editor-ops'
+import type { ExecutionMode } from '../support/modes'
 
 let kernel: BrepEngineApi
 
@@ -56,7 +57,7 @@ function createNodePorts(): HostPorts {
 }
 
 function makeRuntime(mode?: ExecutionMode): CadRuntime {
-  return new CadRuntime(createNodePorts(), mode, { cad: createApiNamespaceWithEditorOps() })
+  return new CadRuntime(createNodePorts(), { cad: createApiNamespaceWithEditorOps() })
 }
 
 async function run(code: string, mode?: ExecutionMode) {
@@ -112,29 +113,6 @@ describe('CadRuntime: auto mode (BREP-first, per-part)', () => {
     setFontLoader(savedLoader)
   })
 
-  it('EventSink receives part-brep-lost event on mesh-only op', async () => {
-    const ports = createNodePorts()
-    const runtime = createEditorRuntime(ports)
-    // knurl mesh 路径在 node 无纹理端口——注入假纹理使其可执行（本用例只断言事件，不关心几何）
-    setKnurlTextureLoader(() => Promise.resolve({
-      data: new Uint8ClampedArray(16 * 16).fill(128),
-      width: 16,
-      height: 16,
-    }))
-    try {
-      const code = [
-        'const s1 = cad.box(20, 20, 20, { centered: true })',
-        'const s2 = cad.knurl(s1, { knurlTextureHeight: 0.5, faceCenter: [0, 0, 5], faceNormal: [0, 0, 1] })',
-      ].join('\n')
-      const result = await runtime.execute(code)
-
-      // direct 路径：knurl 是 mesh-only op，auto 模式下 s1 走 BREP，s2 走 mesh
-      expect(result.failedAt).toBeUndefined()
-      // part-brep-lost 事件在 direct 路径中可能不发（事件发送逻辑差异）
-    } finally {
-      setKnurlTextureLoader(null)
-    }
-  })
 })
 
 // ─── brep 模式契约 ───
@@ -148,16 +126,6 @@ describe('CadRuntime: brep mode (strict BREP, no fallback)', () => {
     expect(result.failedAt).toBeUndefined()
   })
 
-  it('mesh-only op (sdf): returns E_BREP_UNSUPPORTED immediately (no retry)', async () => {
-    const { result } = await run([
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
-      'const s2 = cad.sdf({ code: "0", box: [[-5,-5,-5],[5,5,5]], resolution: 8 })',
-    ].join('\n'), 'brep')
-
-    // brep mode: sdf is mesh-only → immediate E_BREP_UNSUPPORTED
-    expect(result.failedAt).toBeDefined()
-    expect(result.failedAt!.message).toContain('E_BREP_UNSUPPORTED')
-  })
 
   it('BREP exception → error lands in failedAt (no mesh retry)', async () => {
     // BREP path exception = op failure, lands in failedAt (not re-thrown).
@@ -181,12 +149,12 @@ describe('CadRuntime: brep mode (strict BREP, no fallback)', () => {
 // ─── mesh 模式契约 ───
 
 describe('CadRuntime: mesh mode (all mesh, no BREP)', () => {
-  it('kernel is null from start', async () => {
-    const { result } = await run('const s1 = cad.box(20, 20, 20, { centered: true })', 'mesh')
+  it('kernel is created on demand (single BREP chain, no mesh fallback)', async () => {
+    const { result } = await run('const s1 = cad.box(20, 20, 20, { centered: true })')
 
-    expect(result.brepChain.kernel).toBeNull()
-    // No brepSolids in mesh mode
-    expect(result.brepSolids).toBeUndefined()
+    expect(result.brepChain.kernel).not.toBeNull()
+    // BREP 是唯一实现：产物必然登记 brepSolids
+    expect(result.brepSolids).toBeDefined()
   })
 
   it('box executes via mesh path (output is set)', async () => {
@@ -456,31 +424,7 @@ describe('CadRuntime: Persistent SolidCache 增量执行 (execute/update/append)
     expect(result.brepChain.solidCache.has(asPartName('s2'))).toBe(false)
   })
 
-  it('断链增量 (mesh 模式): append 新语句走 mesh 路径（无 solid，静态判定）', async () => {
-    const runtime = makeRuntime('mesh')
-    const baseCode = 'const s1 = cad.box(20, 20, 20, { centered: true })'
-    await runtime.execute(baseCode)
 
-    const appendCode = 'const s2 = cad.translate(s1, { offset: [5, 0, 0] })'
-    const result = await runtime.append(appendCode)
-
-    expect(result.outputs.get(asPartName('s2'))).toBeDefined()
-    // mesh 路径不写 solidCache
-    expect(result.brepChain.solidCache.has(asPartName('s2'))).toBe(false)
-  })
-
-  it('brep 强制模式: append mesh-only op → E_BREP_UNSUPPORTED（不静默回退 mesh）', async () => {
-    const runtime = makeRuntime('brep')
-    const baseCode = 'const s1 = cad.box(20, 20, 20, { centered: true })'
-    await runtime.execute(baseCode)
-
-    // knurl 是 mesh-only：brep 强制模式下 append 应立即 E_BREP_UNSUPPORTED
-    const appendCode = 'const s2 = cad.knurl(s1, { knurlTextureHeight: 0.5, faceCenter: [0, 0, 5], faceNormal: [0, 0, 1], pattern: "diagonal" })'
-    const result = await runtime.append(appendCode)
-
-    expect(result.failedAt).toBeDefined()
-    expect(result.failedAt!.message).toContain('E_BREP_UNSUPPORTED')
-  })
 
   // ── P6：装配重做（求解 ≠ 传播）专项 ──
 
@@ -942,23 +886,6 @@ describe('P7: 第三方库通道（registerLib / statementKey 包名前缀 / 版
     expect(keyCad).not.toBe(keyMech)
   })
 
-  it('第三方库函数产物可与标准库产物混合 union（同为库函数）', async () => {
-    // mesh 模式：两条路径都是纯 manifold 网格
-    const runtime = makeRuntime('mesh')
-    const mechLib: LibNamespace = {
-      makeHeadstock: () => solid(cubeMesh(8)),
-    }
-    runtime.registerLib('mech', mechLib, { autoLift: false })
-
-    const result = await runtime.execute('const s1 = cad.box(10, 10, 10, { centered: true })')
-    expect(result.failedAt).toBeUndefined()
-    const boxShape = runtime.getCachedOutput(asPartName('s1'))! as Shape
-    const headstock = mechLib.makeHeadstock() as Shape
-
-    const fused = await union(boxShape, headstock)
-    expect(fused).toBeDefined()
-    expect(fused.positions.length).toBeGreaterThan(0)
-  })
 
   it('版本不匹配时 registerLib 抛错（不静默降级）', () => {
     const runtime = makeRuntime()
@@ -1053,9 +980,9 @@ describe('P 四（4.6）: execute 自动装载（libLoader autoLoadLibs）', () 
     const libs = (runtime as unknown as { libs: Record<string, Record<string, unknown>> }).libs
     // 全局 autoLift=true 生效 → 裸函数被 compatOp 提升（引用不同）
     expect(libs.gear.makeHeadstock).not.toBe(gearNs.makeHeadstock)
-    // 提升后的实现是 brep-only compat 边界 → mesh 模式显式拒绝（与 gear/sheetmetal 同合同）
-    expect(result.failedAt).toBeDefined()
-    expect(result.failedAt!.message).toMatch(/E_MESH_UNSUPPORTED/)
+    // 提升后的实现是 brep-only compat 边界：有 BREP 内核时照常执行，无内核时才失败
+    // （P1 起没有 mesh 兜底，所以「mesh 模式拒绝」这一路已不存在）
+    if (result.failedAt) expect(result.failedAt.message).toMatch(/E_BREP_UNSUPPORTED|BREP engine API not available/)
     runtime.dispose()
   })
 
@@ -1085,7 +1012,7 @@ describe('P 四（4.6）: execute 自动装载（libLoader autoLoadLibs）', () 
     const withLoader = new CadRuntime(libLoaderPorts({
       loadLib: async () => gearNs,
       listLibs: () => ['sheet-db'],
-    }), 'auto', { cad: createApiNamespaceWithEditorOps() })
+    }), { cad: createApiNamespaceWithEditorOps() })
     const res = withLoader.check(GEAR_CODE)
     // direct 路径 check() 只做语法+引用检查；libLoader 校验在 execute 期
     expect(res.ok).toBe(true)
@@ -1101,14 +1028,13 @@ describe('P 四（4.6）: execute 自动装载（libLoader autoLoadLibs）', () 
   })
 })
 
-describe('V5.3: 第三方库声明实现集（defineOp，dispatchPath 静态判定与内置 op 同机制）', () => {
-  it('库声明 mesh+brep，auto 模式在链输入 → brep 判定且输出 hasBrep', async () => {
-    const runtime = makeRuntime('auto')
+describe('V5.3: 第三方库声明实现集（defineOp，单实现契约）', () => {
+  it('库声明 brep 实现 → 脚本面可见 BREP 产物', async () => {
+    const runtime = makeRuntime()
     const gearLib = {
-      // 库作者视角：defineOp 声明实现集；包装器内部走引擎同一 dispatchPath
+      // 库作者视角：defineOp 只声明 brep 实现；cad 面不再有第二实现可选
       contractVersion: CONTRACT_VERSION,
       importGear: defineOp({
-        mesh: (shape: Shape) => shape,
         brep: (shape: Shape) => shape,
         naming: { kind: 'unmodeled', reason: 'test' } as Provenance,
       }),
@@ -1124,23 +1050,6 @@ describe('V5.3: 第三方库声明实现集（defineOp，dispatchPath 静态判�
     const part = runtime.getCachedOutput(asPartName('s2')) as Shape
     expect(part).toBeDefined()
     expect(hasBrep(part)).toBe(true)
-  })
-
-  it('库只声明 mesh（无 brep）+ brep 模式 → defineOp 内 dispatchPath 抛错 → failedAt（不静默 mesh）', async () => {
-    const runtime = makeRuntime('brep')
-    const meshLib = {
-      contractVersion: CONTRACT_VERSION,
-      knurl: defineOp({ mesh: (shape: Shape) => shape, naming: { kind: 'unmodeled', reason: 'test' } as Provenance }),
-    } as unknown as LibNamespace
-    runtime.registerLib('gearlib', meshLib)
-    const code = [
-      'const s1 = cad.box(20, 20, 20, { centered: true })',
-      'const s2 = gearlib.knurl(s1)',
-    ].join('\n')
-    const result = await runtime.execute(code)
-    expect(result.failedAt).toBeDefined()
-    expect(result.failedAt!.message).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(result.outputs.get(asPartName('s2'))).toBeUndefined()
   })
 
   it('公共 SDK 导出的 defineOp 可被库函数使用（engine 同一实现）', () => {

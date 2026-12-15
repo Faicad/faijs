@@ -33,7 +33,7 @@ const PORTS: HostPorts = { events: { emit: (): void => { /* no events asserted h
 
 /** 执行一段脚本（mesh 模式），断言无失败并返回结果。 */
 async function runMesh(code: string): Promise<ExecutionResult> {
-  const runtime = createRuntime(PORTS, 'mesh')
+  const runtime = createRuntime(PORTS)
   const result = await runtime.execute(code)
   expect(result.failedAt).toBeUndefined()
   return result
@@ -147,7 +147,7 @@ describe('cad.extrude combine:"cut" equivalence (BREP)', () => {
       { kind: 'line', x1: 2, y1: 2, x2: 0, y2: 2 },
       { kind: 'line', x1: 0, y1: 2, x2: 0, y2: 0 },
     ], closed: true }])
-    const runtime = createRuntime(PORTS, 'brep')
+    const runtime = createRuntime(PORTS)
     const result = await runtime.execute(`
       let base = cad.box(10, 10, 20, { centered: false })
       let sk = cad.profile({ contours: ${SQUARE} })

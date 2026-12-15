@@ -60,7 +60,7 @@ async function runOn(engineId: 'occt' | 'smlib', script: string, part: string): 
   __resetEngineRegistriesForTests()
   if (engineId === 'smlib') await registerSmlibBrepEngine()
   else await registerOcctBrepEngine()
-  const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
   const result: ExecutionResult = await runtime.execute(script)
   expect(
     result.failedAt,

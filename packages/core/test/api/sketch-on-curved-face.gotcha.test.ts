@@ -31,7 +31,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
@@ -41,6 +41,7 @@ import type { Shape } from '../../src/shape/types'
 import type { ProfileLoop } from '../../src/api/profile'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { asPartName } from '../../src/identity'
+import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -56,7 +57,7 @@ function ports(): HostPorts {
 }
 
 async function exec(code: string): Promise<ExecutionResult> {
-  return new CadRuntime(ports(), 'brep' as ExecutionMode, {
+  return new CadRuntime(ports(), {
     cad: createApiNamespaceWithEditorOps(),
   }).execute(code)
 }

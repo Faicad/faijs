@@ -143,7 +143,7 @@ describe('executeScript measure (plan §3)', () => {
     const r = await executeScript(
       `let a = cad.box(10, 10, 10, { align: 'min' })
        let b = cad.box(5, 5, 5, { align: 'min' })`,
-      { measure: true, mode: 'mesh' },
+      { measure: true },
     )
     // Either succeeds with measurements or fails with a structured error.
     // The key assertion is: measurement collection never causes a crash.

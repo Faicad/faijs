@@ -25,7 +25,7 @@ describe('T3/T5: BREP/topology/naming direct execution (auto 模式)', () => {
 
   beforeAll(async () => {
     await initOcctWasm()
-    rt = new CadRuntime(defaultPorts(), 'auto', { cad: cadNs })
+    rt = new CadRuntime(defaultPorts(), { cad: cadNs })
     await rt.execute(WARMUP)
   }, 120000)
 

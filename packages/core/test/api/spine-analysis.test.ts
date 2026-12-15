@@ -53,7 +53,7 @@ function ports(): HostPorts {
 
 /** 跑一段脚本，返回名为 `sp` 的产物。 */
 async function spineOf(code: string): Promise<Shape> {
-  const rt = new CadRuntime(ports(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const rt = new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
   const r: ExecutionResult = await rt.execute(`${code}\n`)
   if (r.failedAt) throw new Error(`execution failed at ${r.failedAt.callee}: ${r.failedAt.message}`)
   const s = r.outputs.get(asPartName('sp'))

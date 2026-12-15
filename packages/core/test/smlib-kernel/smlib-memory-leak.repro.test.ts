@@ -158,7 +158,8 @@ describe('smlib 内存泄漏考古复现（repro）', () => {
     expect(liveLast.Mesh - liveBaseline.Mesh, 'Mesh 缓存槽位不应随执行轮次单调增长').toBeLessThanOrEqual(4)
     expect(persistentFinal, '持久句柄注册表不应随重复执行增长').toEqual(persistentBaseline)
     expect(liveLast.Solid, '内核存活 Solid 不得超过持久 solidCache 条目数').toBeLessThanOrEqual(persistentFinal.solid)
-    expect(liveLast.Mesh, '内核存活 Mesh 不得超过持久 meshRegistry 条目数').toBeLessThanOrEqual(persistentFinal.mesh)
+    // P1 起持久句柄只剩 solid 槽（MeshSolidRegistry 已删除），不再有 mesh 条目可对齐
+    expect(persistentFinal).not.toHaveProperty('mesh')
   })
 })
 

@@ -34,7 +34,7 @@ const SQUARE = `{ contours: [{ segments: [
 
 describe('H14: loft of placed (non-coplanar) sketch sections yields a real solid', () => {
   it('placing the second section at z=250 before lofting gives a non-degenerate 10×10×250 prism (volume ≈ 25000)', async () => {
-    const runtime = createRuntime(createNodePorts(), 'brep')
+    const runtime = createRuntime(createNodePorts())
     try {
       const result = await runtime.execute(`
         const s0 = cad.profile(${SQUARE})

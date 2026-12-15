@@ -3,1275 +3,1987 @@
     {
       "op": "box",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "sphere",
       "engine": "occt",
-      "status": "fail",
-      "error": "sphere: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "cylinder",
       "engine": "occt",
-      "status": "fail",
-      "error": "cylinder: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "cone",
       "engine": "occt",
-      "status": "fail",
-      "error": "cone: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        30.000000000000004
+      ],
+      "status": "pass"
     },
     {
       "op": "wedge",
       "engine": "occt",
-      "status": "fail",
-      "error": "wedge: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        15,
+        20,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "torus",
       "engine": "occt",
-      "status": "fail",
-      "error": "torus: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        50.0000002,
+        50.0000002,
+        10.0000002
+      ],
+      "status": "pass"
     },
     {
       "op": "rotate_euler",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        21.213203435596427,
+        21.213203435596427,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "scale3d",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20.0000002,
+        10.0000002,
+        5.0000002
+      ],
+      "status": "pass"
     },
     {
       "op": "union",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        30,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "cut",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "subtract",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "intersect",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        16,
+        16,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "linearPattern",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        67,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "circularPattern",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        56.83012701892221,
+        65.62177826491072,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "gridPattern",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        30,
+        30,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "rectangularPattern",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        30,
+        30,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "clone",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "fillet",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "filletVariable",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20.000000399999998,
+        20.000000399999998,
+        20.000000399999998
+      ],
+      "status": "pass"
     },
     {
       "op": "shell",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "splitByPlane",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "sectionByPlane",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "extrude",
       "engine": "occt",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        15
+      ],
+      "status": "pass"
     },
     {
       "op": "revolve",
       "engine": "occt",
       "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "error": "revolve: [api/revolve] revolve produced a zero-thickness result (volume=0, bbox size=[36.056, 36.056, 0.000]). The section plane does not contain the rotation axis: when the axis is perpendicular to the section plane, the section merely spins inside its own plane and never sweeps a volume. Put the section on a plane that CONTAINS the axis (e.g. a profile in XZ revolved about Z works; a profile in XY revolved about Z does not). shapeType alone will not catch this — it still reports 'solid'. [E_REVOLVE_ZERO_THICKNESS]"
     },
     {
       "op": "sweep",
       "engine": "occt",
-      "status": "fail",
-      "error": "wire: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        8,
+        8,
+        25
+      ],
+      "status": "pass"
     },
     {
       "op": "loft",
       "engine": "occt",
-      "status": "fail",
-      "error": "wire: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10.0000002,
+        10.0000002,
+        10.000000199999999
+      ],
+      "status": "pass"
     },
     {
       "op": "wire",
       "engine": "occt",
-      "status": "fail",
-      "error": "wire: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "profile",
       "engine": "occt",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "dxfExtrude",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        40,
+        40,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "place",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "unifySameDomain",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "defeature",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "sew",
       "engine": "occt",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "sewAndSolidify",
       "engine": "occt",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "removeHolesFromFace",
       "engine": "occt",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "ellipsoid",
       "engine": "occt",
-      "status": "fail",
-      "error": "ellipsoid: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        6.0000002,
+        4.000000199780997,
+        2.0000002
+      ],
+      "status": "pass"
     },
     {
       "op": "makeBaseBox",
       "engine": "occt",
-      "status": "fail",
-      "error": "makeBaseBox: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "rotate",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10.000000000000004,
+        20,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "mirror",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "applyMatrix",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        20,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "healSolid",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "convexHull",
       "engine": "occt",
-      "status": "fail",
-      "error": "convexHull: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "chamfer",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "drill",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        30,
+        30,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "pocket",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "boss",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        13
+      ],
+      "status": "pass"
     },
     {
       "op": "mirrorJoin",
       "engine": "occt",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "box",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "sphere",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "sphere: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "cylinder",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "cylinder: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "cone",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "cone: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "wedge",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "wedge: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        15,
+        20,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "torus",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "torus: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        50,
+        50,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "rotate_euler",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        21.213203435596427,
+        21.213203435596427,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "scale3d",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "union",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        30,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "cut",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "subtract",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "intersect",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        16,
+        16,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "linearPattern",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        67,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "circularPattern",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        56.83012701892221,
+        65.6217782649107,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "gridPattern",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "rectangularPattern",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        30,
+        30,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "clone",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "fillet",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "filletVariable",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "shell",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "splitByPlane",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "sectionByPlane",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "extrude",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        15
+      ],
+      "status": "pass"
     },
     {
       "op": "revolve",
       "engine": "brepkit-2.129.15",
       "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "error": "revolve: [api/revolve] revolve produced a zero-thickness result (volume=0, bbox size=[35.355, 35.355, 0.000]). The section plane does not contain the rotation axis: when the axis is perpendicular to the section plane, the section merely spins inside its own plane and never sweeps a volume. Put the section on a plane that CONTAINS the axis (e.g. a profile in XZ revolved about Z works; a profile in XY revolved about Z does not). shapeType alone will not catch this — it still reports 'solid'. [E_REVOLVE_ZERO_THICKNESS]"
     },
     {
       "op": "sweep",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "wire: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        8,
+        8,
+        25
+      ],
+      "status": "pass"
     },
     {
       "op": "loft",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "wire: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "wire",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "wire: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "profile",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "dxfExtrude",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        40,
+        40,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "place",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "unifySameDomain",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "defeature",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "sew",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "sewAndSolidify",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "removeHolesFromFace",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "ellipsoid",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "ellipsoid: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        6,
+        4,
+        0.9606046984843457
+      ],
+      "status": "pass"
     },
     {
       "op": "makeBaseBox",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "makeBaseBox: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "rotate",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10.000000000000002,
+        20,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "mirror",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "applyMatrix",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        20,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "healSolid",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "convexHull",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "convexHull: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "chamfer",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "drill",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        30,
+        30,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "pocket",
       "engine": "brepkit-2.129.15",
       "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "error": "pocket: [faijs/op] pocket: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
     },
     {
       "op": "boss",
       "engine": "brepkit-2.129.15",
       "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "error": "boss: [faijs/op] boss: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
     },
     {
       "op": "mirrorJoin",
       "engine": "brepkit-2.129.15",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "box",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "sphere",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "sphere: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "cylinder",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "cylinder: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "cone",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "cone: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "wedge",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "wedge: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        15,
+        20,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "torus",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "torus: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        50,
+        50,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "rotate_euler",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        21.213203435596427,
+        21.213203435596427,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "scale3d",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "union",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        30,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "cut",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "subtract",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "intersect",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        16,
+        16,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "linearPattern",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        67,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "circularPattern",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        56.83012701892221,
+        65.6217782649107,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "gridPattern",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "rectangularPattern",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        30,
+        30,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "clone",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "fillet",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "filletVariable",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "shell",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "splitByPlane",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "sectionByPlane",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "extrude",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        15
+      ],
+      "status": "pass"
     },
     {
       "op": "revolve",
       "engine": "brepkit-4.1.49",
       "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "error": "revolve: [api/revolve] revolve produced a zero-thickness result (volume=0, bbox size=[36.088, 36.088, 0.000]). The section plane does not contain the rotation axis: when the axis is perpendicular to the section plane, the section merely spins inside its own plane and never sweeps a volume. Put the section on a plane that CONTAINS the axis (e.g. a profile in XZ revolved about Z works; a profile in XY revolved about Z does not). shapeType alone will not catch this — it still reports 'solid'. [E_REVOLVE_ZERO_THICKNESS]"
     },
     {
       "op": "sweep",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "wire: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        8,
+        8,
+        25
+      ],
+      "status": "pass"
     },
     {
       "op": "loft",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "wire: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "wire",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "wire: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "profile",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "dxfExtrude",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        40,
+        40,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "place",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "unifySameDomain",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "defeature",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "sew",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "sewAndSolidify",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "removeHolesFromFace",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "ellipsoid",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "ellipsoid: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        6,
+        4,
+        1.8595766021248603
+      ],
+      "status": "pass"
     },
     {
       "op": "makeBaseBox",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "makeBaseBox: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "rotate",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10.000000000000002,
+        20,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "mirror",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "applyMatrix",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        20,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "healSolid",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "convexHull",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "convexHull: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "chamfer",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "drill",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        30,
+        30,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "pocket",
       "engine": "brepkit-4.1.49",
       "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "error": "pocket: [faijs/op] pocket: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
     },
     {
       "op": "boss",
       "engine": "brepkit-4.1.49",
       "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "error": "boss: [faijs/op] boss: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
     },
     {
       "op": "mirrorJoin",
       "engine": "brepkit-4.1.49",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "box",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "sphere",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "sphere: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "cylinder",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "cylinder: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "cone",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "cone: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "wedge",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "wedge: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        15,
+        20,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "torus",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "torus: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        50,
+        50,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "rotate_euler",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        21.213203435596427,
+        21.213203435596427,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "scale3d",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "union",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        30,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "cut",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "subtract",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "intersect",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        16,
+        16,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "linearPattern",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        67,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "circularPattern",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        56.83012701892221,
+        65.6217782649107,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "gridPattern",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "rectangularPattern",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        30,
+        30,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "clone",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "fillet",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "filletVariable",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "shell",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "splitByPlane",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "sectionByPlane",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "extrude",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        15
+      ],
+      "status": "pass"
     },
     {
       "op": "revolve",
       "engine": "brepkit-4.0.32",
       "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "error": "revolve: [api/revolve] revolve produced a zero-thickness result (volume=0, bbox size=[36.088, 36.088, 0.000]). The section plane does not contain the rotation axis: when the axis is perpendicular to the section plane, the section merely spins inside its own plane and never sweeps a volume. Put the section on a plane that CONTAINS the axis (e.g. a profile in XZ revolved about Z works; a profile in XY revolved about Z does not). shapeType alone will not catch this — it still reports 'solid'. [E_REVOLVE_ZERO_THICKNESS]"
     },
     {
       "op": "sweep",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "wire: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        8,
+        8,
+        25
+      ],
+      "status": "pass"
     },
     {
       "op": "loft",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "wire: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "wire",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "wire: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "profile",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "dxfExtrude",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        40,
+        40,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "place",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "unifySameDomain",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "defeature",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     },
     {
       "op": "sew",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "sewAndSolidify",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "removeHolesFromFace",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "profile: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        0
+      ],
+      "status": "pass"
     },
     {
       "op": "ellipsoid",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "ellipsoid: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        6,
+        4,
+        1.8595766021248603
+      ],
+      "status": "pass"
     },
     {
       "op": "makeBaseBox",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "makeBaseBox: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "rotate",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10.000000000000002,
+        20,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "mirror",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "applyMatrix",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        20,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "healSolid",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        10,
+        5
+      ],
+      "status": "pass"
     },
     {
       "op": "convexHull",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "convexHull: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "chamfer",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        10,
+        10,
+        10
+      ],
+      "status": "pass"
     },
     {
       "op": "drill",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        30,
+        30,
+        30
+      ],
+      "status": "pass"
     },
     {
       "op": "pocket",
       "engine": "brepkit-4.0.32",
       "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "error": "pocket: [faijs/op] pocket: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
     },
     {
       "op": "boss",
       "engine": "brepkit-4.0.32",
       "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "error": "boss: [faijs/op] boss: E_PROFILE_OPEN: the profile is not a closed wire — use cad.wire(points, { closed: true }), or close the contour in the sketch; an open chain under as:\"wire\" is a spine/path, not a section [E_PROFILE_OPEN]"
     },
     {
       "op": "mirrorJoin",
       "engine": "brepkit-4.0.32",
-      "status": "fail",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]"
+      "bbox": [
+        20,
+        20,
+        20
+      ],
+      "status": "pass"
     }
   ],
   "errors": [
     {
       "op": "loftAdvanced",
       "engine": "brepkit-2.129.15",
-      "error": "loftAdvanced: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "loftAdvanced: E_BREP_UNSUPPORTED: op 'loftAdvanced' requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-2.129.15",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "sweepRaw: E_BREP_UNSUPPORTED: op 'sweepRaw' requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "screw",
       "engine": "brepkit-2.129.15",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "screw: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "draft",
       "engine": "brepkit-2.129.15",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "draft: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "thicken",
       "engine": "brepkit-2.129.15",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "thicken: E_BREP_UNSUPPORTED: op 'thicken' requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "split",
       "engine": "brepkit-2.129.15",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "split: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "knurl",
       "engine": "brepkit-2.129.15",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
+      "error": "knurl: E_TYPE_MISMATCH: \"knurl\" is not a function (at line 2). Check that the op name is correct and the namespace binding exists. [E_TYPE_MISMATCH]",
       "expected": false
     },
     {
       "op": "sdf",
       "engine": "brepkit-2.129.15",
-      "error": "sdf: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
+      "error": "sdf: E_TYPE_MISMATCH: \"sdf\" is not a function (at line 1). Check that the op name is correct and the namespace binding exists. [E_TYPE_MISMATCH]",
       "expected": false
     },
     {
       "op": "loftAdvanced",
       "engine": "brepkit-4.1.49",
-      "error": "loftAdvanced: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "loftAdvanced: E_BREP_UNSUPPORTED: op 'loftAdvanced' requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-4.1.49",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "sweepRaw: E_BREP_UNSUPPORTED: op 'sweepRaw' requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "screw",
       "engine": "brepkit-4.1.49",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "screw: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "draft",
       "engine": "brepkit-4.1.49",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "draft: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "thicken",
       "engine": "brepkit-4.1.49",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "thicken: E_BREP_UNSUPPORTED: op 'thicken' requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "split",
       "engine": "brepkit-4.1.49",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "split: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "knurl",
       "engine": "brepkit-4.1.49",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
+      "error": "knurl: E_TYPE_MISMATCH: \"knurl\" is not a function (at line 2). Check that the op name is correct and the namespace binding exists. [E_TYPE_MISMATCH]",
       "expected": false
     },
     {
       "op": "sdf",
       "engine": "brepkit-4.1.49",
-      "error": "sdf: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
+      "error": "sdf: E_TYPE_MISMATCH: \"sdf\" is not a function (at line 1). Check that the op name is correct and the namespace binding exists. [E_TYPE_MISMATCH]",
       "expected": false
     },
     {
       "op": "loftAdvanced",
       "engine": "brepkit-4.0.32",
-      "error": "loftAdvanced: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "loftAdvanced: E_BREP_UNSUPPORTED: op 'loftAdvanced' requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-4.0.32",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "sweepRaw: E_BREP_UNSUPPORTED: op 'sweepRaw' requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "screw",
       "engine": "brepkit-4.0.32",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "screw: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "draft",
       "engine": "brepkit-4.0.32",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "draft: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "thicken",
       "engine": "brepkit-4.0.32",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "thicken: E_BREP_UNSUPPORTED: op 'thicken' requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "split",
       "engine": "brepkit-4.0.32",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
-      "expected": false
+      "error": "split: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "expected": true
     },
     {
       "op": "knurl",
       "engine": "brepkit-4.0.32",
-      "error": "box: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
+      "error": "knurl: E_TYPE_MISMATCH: \"knurl\" is not a function (at line 2). Check that the op name is correct and the namespace binding exists. [E_TYPE_MISMATCH]",
       "expected": false
     },
     {
       "op": "sdf",
       "engine": "brepkit-4.0.32",
-      "error": "sdf: E_VAR_UNDEFINED: variable \"cad\" is not defined (at line 1). Check for typos or ensure the variable is declared before use. [E_VAR_UNDEFINED]",
+      "error": "sdf: E_TYPE_MISMATCH: \"sdf\" is not a function (at line 1). Check that the op name is correct and the namespace binding exists. [E_TYPE_MISMATCH]",
       "expected": false
     }
   ]

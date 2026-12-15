@@ -108,12 +108,7 @@ function snapshotOf(r: ExecutionResult, part: string): Snapshot {
 }
 
 async function runChain(code: string, part: string, backend: 'vm' | 'interpreter' = 'vm'): Promise<Snapshot> {
-  const runtime = createRuntime(
-    createNodePorts(),
-    'brep',
-    undefined,
-    backend === 'interpreter' ? { execBackend: 'interpreter' } : undefined,
-  )
+  const runtime = createRuntime(createNodePorts(), undefined, backend === 'interpreter' ? { execBackend: 'interpreter' } : undefined, )
   try {
     const r: ExecutionResult = await runtime.execute(code, { topology: 'auto' })
     return snapshotOf(r, part)
@@ -234,7 +229,7 @@ describe('三面一致：check / vm / interpreter', () => {
   const CODE = "let result = cad.box(30, 30, 30, { align: 'min' }).fillet({ edges: '|Z', type: 'equal', radius: 2 })"
 
   it('check：ok、无 error、带链式信息 warning（P1 行为，链式是默认惯用法）', () => {
-    const runtime = createRuntime(createNodePorts(), 'brep')
+    const runtime = createRuntime(createNodePorts())
     try {
       const chk = runtime.check(CODE)
       expect(chk.ok, `check errors: ${JSON.stringify(chk.errors)}`).toBe(true)
@@ -266,12 +261,7 @@ describe('混合链：几何方法 + 外观方法', () => {
 
   for (const backend of ['vm', 'interpreter'] as const) {
     it(`${backend}：.fillet(...).setColor(...) 执行成功，外观落盘`, async () => {
-      const runtime = createRuntime(
-        createNodePorts(),
-        'brep',
-        undefined,
-        backend === 'interpreter' ? { execBackend: 'interpreter' } : undefined,
-      )
+      const runtime = createRuntime(createNodePorts(), undefined, backend === 'interpreter' ? { execBackend: 'interpreter' } : undefined, )
       try {
         const r: ExecutionResult = await runtime.execute(CODE, { topology: 'auto' })
         expect(r.failedAt, `${backend} 执行失败：${String(r.failedAt?.message ?? '')}`).toBeUndefined()
@@ -292,7 +282,7 @@ describe('混合链：几何方法 + 外观方法', () => {
 
 /** 真实引擎执行并返回 terminals（id 列表，按名排序便于比较）。 */
 async function terminalIds(code: string): Promise<string[]> {
-  const runtime = createRuntime(createNodePorts(), 'brep')
+  const runtime = createRuntime(createNodePorts())
   try {
     const r: ExecutionResult = await runtime.execute(code, { topology: 'auto' })
     expect(r.failedAt, `执行失败：${String(r.failedAt?.message ?? '')}`).toBeUndefined()

@@ -26,7 +26,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
@@ -39,6 +39,7 @@ import { brepOf } from '../../src/shape'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { draftPrism } from '../../src/api/solid-offset'
 import { sweep } from '../../src/api/sweep'
+import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -58,7 +59,7 @@ async function useOcct(): Promise<void> {
 }
 
 function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {
-  return new CadRuntime(ports(), mode, { cad: createApiNamespaceWithEditorOps() }).execute(code)
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 
 async function shapeOf(mode: ExecutionMode, code: string, part: string): Promise<Shape> {
@@ -208,7 +209,7 @@ describe('S4 实体偏置族剩余 — TS 级直连（L1 覆盖门禁）', () =>
     const brep = await getActiveBrepEngine()
     configureBackends({
       contractVersion: CONTRACT_VERSION,
-      config: { mode: 'auto', brepEngineId: 'occt' },
+      config: { brepEngineId: 'occt' },
       kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
       fonts: undefined,
       texture: undefined,
@@ -218,7 +219,7 @@ describe('S4 实体偏置族剩余 — TS 级直连（L1 覆盖门禁）', () =>
   }, 120000)
 
   it('D. draftPrism 直连：零角 = 普通挤出，体积 1000', async () => {
-    const runtime = new CadRuntime(ports(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
     const result = await runtime.execute(SQUARE_PROFILE)
     const face = result.outputs.get(asPartName('part0')) as Shape
     const s = await draftPrism(face, [0, 0, 10], 0)
@@ -226,7 +227,7 @@ describe('S4 实体偏置族剩余 — TS 级直连（L1 覆盖门禁）', () =>
   })
 
   it('D. sweep 直连：edge 截面 → 实体（edge 被包成 wire，闭合 ⇒ 实体）', async () => {
-    const runtime = new CadRuntime(ports(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
     const result = await runtime.execute(
       `let part0 = cad.circleArc([0,0,0],[0,1,0],2,0,360)\nlet part1 = cad.wire([[0,0,0],[0,20,0]])\n`,
     )

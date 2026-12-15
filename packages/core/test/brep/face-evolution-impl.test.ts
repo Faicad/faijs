@@ -39,7 +39,7 @@ beforeAll(async () => {
   // 配置引擎身份（D3 分叉读 backends.config.brepEngineId；内核仍用上面的 L1 实例）。
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'brep', brepEngineId: 'occt' },
+    config: { brepEngineId: 'occt' },
     kernel: { brep: kernel, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,

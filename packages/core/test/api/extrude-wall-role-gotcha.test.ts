@@ -70,7 +70,7 @@ function rolesOf(part: string): Map<string, number[]> {
 
 describe('GOTCHA: extrude must name curved side faces and use the extruded axis', () => {
   it('names every face of an arc-containing profile (wall:<i> covers cylinders)', async () => {
-    const runtime = createRuntime(createNodePorts(), 'brep')
+    const runtime = createRuntime(createNodePorts())
     try {
       const result = await runtime.execute(`
         const part0 = cad.profile(${ROUNDED_SQUARE})
@@ -96,7 +96,7 @@ describe('GOTCHA: extrude must name curved side faces and use the extruded axis'
   }, 120000)
 
   it('assigns top/bottom to the faces perpendicular to the extrusion axis, not to side walls', async () => {
-    const runtime = createRuntime(createNodePorts(), 'brep')
+    const runtime = createRuntime(createNodePorts())
     try {
       const result = await runtime.execute(`
         const part0 = cad.profile(${SQUARE})

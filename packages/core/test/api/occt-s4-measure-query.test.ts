@@ -24,7 +24,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
@@ -42,6 +42,7 @@ import {
   uvFromPoint, vertexPosition, subShapeCount, iterShapes,
   liftCurve2d, commonCells,
 } from '../../src/api/measure-query'
+import type { ExecutionMode } from '../support/modes'
 
 let backends: Backends
 let box: Shape, boxShifted: Shape, boxOverlap: Shape
@@ -54,7 +55,7 @@ beforeAll(async () => {
   const brep = await getActiveBrepEngine()
   backends = {
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'auto', brepEngineId: 'occt' },
+    config: { brepEngineId: 'occt' },
     kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,
@@ -105,7 +106,7 @@ function ports(): HostPorts {
 }
 
 function exec(mode: ExecutionMode, code: string) {
-  return new CadRuntime(ports(), mode, { cad: createApiNamespaceWithEditorOps() }).execute(code)
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 
 describe('S4 测量查询族 — occt 正例', () => {
@@ -302,7 +303,7 @@ describe('S4 测量查询族 — defineOp 形态的平台身份（脚本级，br
       __resetEngineRegistriesForTests()
       await registerBrepkitBrepEngine()
       try {
-        const runtime = new CadRuntime(ports(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+        const runtime = new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
         const result = await runtime.execute(code)
         expect(result.failedAt).toBeDefined()
         const msg = JSON.stringify(result.failedAt)

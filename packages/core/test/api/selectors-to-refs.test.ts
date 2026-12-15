@@ -19,7 +19,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
@@ -35,6 +35,7 @@ import {
   resolveSelectorToVertexPts,
 } from '../../src/api/selectors-to-refs'
 import { faceRef } from '../../src/api/face-ref'
+import type { ExecutionMode } from '../support/modes'
 
 let kernel: ReturnType<typeof getBrepApi>
 
@@ -57,7 +58,7 @@ function ports(): HostPorts {
 }
 
 async function run(code: string) {
-  const rt = new CadRuntime(ports(), 'brep', { cad: createApiNamespace() })
+  const rt = new CadRuntime(ports(), { cad: createApiNamespace() })
   const result = await rt.execute(code)
   if (result.failedAt) {
     throw new Error(`execution failed at ${result.failedAt.callee}: ${result.failedAt.message}`)

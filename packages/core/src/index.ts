@@ -11,6 +11,13 @@ export * from './env-agnostic'
 
 // ── L1 Mesh（types + knurl + decoration + manifold-loader + query + import-model）──
 export * from './mesh'
+// ── 网格面（cad_mesh）：MeshShape 值类型 + 18 个网格 op ──
+export { isMeshShape, assertMeshShape, toMeshShape } from './shape/mesh-shape'
+export type { MeshShape, MeshTransform } from './shape/mesh-shape'
+export {
+  createMeshNamespace, hasMeshOp, weldIndexedMesh, MESH_OP_NAMES, MESH_OP_META, setMeshOpCtxProvider,
+} from './mesh-ns'
+export type { MeshNamespace, MeshOpCtx, MeshOpMeta } from './mesh-ns'
 
 // ── L1 BREP（ops + chain + utils + export）──
 export * from './brep'

@@ -51,7 +51,7 @@ describe('viewPolylines × occt', () => {
   let rt: CadRuntime
   beforeAll(async () => {
     await initOcctWasm()
-    rt = new CadRuntime(defaultPorts(), 'auto', { cad: createApiNamespaceWithEditorOps() })
+    rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
   }, 120000)
 

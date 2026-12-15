@@ -19,9 +19,9 @@ function defaultPorts(): HostPorts {
   return { events: { emit: () => {} } } as HostPorts
 }
 
-const MODULE = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+const MODULE = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
 // direct 是唯一执行路径（executorMode 恒为 'direct'）；两个实例仅用于对照一致性。
-const DIRECT = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+const DIRECT = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
 
 beforeAll(async () => {
   // 全局 backends 认领（mesh 模式；与 direct-executor.test 同构）

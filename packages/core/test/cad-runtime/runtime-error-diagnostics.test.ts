@@ -26,7 +26,7 @@ function defaultPorts(): HostPorts {
   return { events: { emit: () => {} } } as HostPorts
 }
 
-const rt = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+const rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
 
 beforeAll(async () => {
   // Claim global backends with a warmup run
@@ -35,7 +35,7 @@ beforeAll(async () => {
 
 describe('C1: runtime failedAt carries expr and varName', () => {
   it('op failure (no_such_op) → failedAt has varName and expr', async () => {
-    const runtime = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const result = await runtime.execute([
       'let part0 = cad.box(10, 10, 10, { centered: true })',
       'let part1 = cad.no_such_op(part0)',
@@ -50,7 +50,7 @@ describe('C1: runtime failedAt carries expr and varName', () => {
   })
 
   it('op failure → expr is truncated when body is long', async () => {
-    const runtime = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     // Build a line with a very long comment to exceed 120 chars
     const longComment = '// ' + 'x'.repeat(200)
     const result = await runtime.execute([
@@ -68,7 +68,7 @@ describe('C1: runtime failedAt carries expr and varName', () => {
 
 describe('C1: classified error codes for execution-time errors', () => {
   it('E_TYPE_MISMATCH: "no_such_op is not a function" gets classified', async () => {
-    const runtime = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const result = await runtime.execute([
       'let part0 = cad.box(10, 10, 10, { centered: true })',
       'let part1 = cad.no_such_op(part0)',
@@ -86,7 +86,7 @@ describe('C1: classified error codes for execution-time errors', () => {
   })
 
   it('E_VAR_UNDEFINED: Cannot read properties of undefined (reading X)', async () => {
-    const runtime = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     // part0 is a valid shape; calling a non-existent method on it
     // should trigger "Cannot read properties of undefined (reading 'x')"
     // or a TypeError that enrichRuntimeError can classify.
@@ -95,7 +95,10 @@ describe('C1: classified error codes for execution-time errors', () => {
     // Calling .nonexistent on the result triggers the error.
     const result = await runtime.execute([
       'let part0 = cad.box(10, 10, 10, { centered: true })',
-      'let part1 = cad.volume(part0).nonexistent',
+      // cad.volume 返回纯数值：再取属性会命中「Cannot read properties of
+      // undefined (reading 'x')」这一路分类（P1 后它不再是对象返回值）
+      'let vol = cad.volume(part0)',
+      'let part1 = vol.nonexistent.x',
     ].join('\n'))
 
     expect(result.failedAt).toBeDefined()
@@ -107,7 +110,7 @@ describe('C1: classified error codes for execution-time errors', () => {
 
 describe('C1: parse-time errors carry line + code (not in failedAt)', () => {
   it('duplicate declaration → ParseError thrown (not in failedAt)', async () => {
-    const runtime = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     // ParseError is thrown, not landed in failedAt
     await expect(
       runtime.execute([
@@ -133,7 +136,7 @@ describe('C1: parse-time errors carry line + code (not in failedAt)', () => {
   it('头部 import + 重复声明：execute 报真实文案与原文行号，不误报 import/export', async () => {
     // 回归：预扫描失败曾把任意语法错误伪装成 "'import' and 'export' may only appear
     // at the top level"（见 docs/analysis/2026-12-13-metadata-extractor-prescan-misleading-error.md）
-    const runtime = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const script = [
       "import * as cad from '@faicad/faijs'",
       'let part0 = cad.box(10, 10, 10, { centered: true })',
@@ -151,7 +154,7 @@ describe('C1: parse-time errors carry line + code (not in failedAt)', () => {
   })
 
   it('duplicate declaration → check() reports it with code', () => {
-    const runtime = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const checkResult = runtime.check([
       'let part0 = cad.box(10, 10, 10, { centered: true })',
       'let part0 = cad.box(20, 20, 20, { centered: true })',
@@ -167,7 +170,7 @@ describe('C1: parse-time errors carry line + code (not in failedAt)', () => {
 
 describe('C1: backward compatibility — existing failedAt fields preserved', () => {
   it('failedAt still has index, callee, message, lineNo', async () => {
-    const runtime = new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     const result = await runtime.execute([
       'let part0 = cad.box(10, 10, 10, { centered: true })',
       'let part1 = cad.no_such_op(part0)',

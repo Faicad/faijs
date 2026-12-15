@@ -18,7 +18,7 @@ import { executeScript } from '../../src/node-host/execute-script'
 interface Bbox { min: [number, number, number]; max: [number, number, number] }
 
 async function bboxOf(variable: string, code: string): Promise<Bbox> {
-  const r = await executeScript(code, { mode: 'brep', measure: true })
+  const r = await executeScript(code, { measure: true })
   expect(r.failedAt).toBeUndefined()
   const m = r.measurements?.find((x) => x.name === variable)
   expect(m, `measurement for ${variable}`).toBeDefined()
@@ -93,7 +93,7 @@ describe('anchor: 默认对齐唯一（与 at 有无无关）', () => {
       let c = cad.box(10, 10, 10, { at: [40, 0, 0] })
       let u = cad.union(a, b)
       let u2 = cad.union(u, c)
-    `, { mode: 'brep' })
+    `, {})
     expect(r.failedAt).toBeUndefined()
     expect(r.diagnostics.filter((d) => d.includes('已给但没给'))).toHaveLength(0)
   }, 120_000)

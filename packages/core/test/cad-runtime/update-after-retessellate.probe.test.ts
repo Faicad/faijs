@@ -65,7 +65,7 @@ function ports(): HostPorts {
 }
 
 function makeWeappRuntime() {
-  return createRuntime(ports(), 'auto', undefined, {
+  return createRuntime(ports(), undefined, {
     execBackend: 'interpreter',
     tessellationTiming: 'eager',
     tessellation: L0,

@@ -56,7 +56,7 @@ describe('occt × 圆柱投影（母线存在 + y 向上契约留档）', () => 
   let rt: CadRuntime
   beforeAll(async () => {
     await initOcctWasm()
-    rt = new CadRuntime(defaultPorts(), 'auto', { cad: createApiNamespaceWithEditorOps() })
+    rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
     await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
   }, 120000)
 

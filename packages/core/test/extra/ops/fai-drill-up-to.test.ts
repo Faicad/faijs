@@ -48,7 +48,7 @@ beforeAll(async () => {
   const brep = await getActiveBrepEngine()
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'auto', brepEngineId: 'occt' },
+    config: { brepEngineId: 'occt' },
     kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
     fonts: undefined, texture: undefined, assets: undefined,
     events: { emit: () => undefined },
@@ -72,8 +72,8 @@ async function drill(shape: Shape, params: Record<string, unknown>): Promise<Sha
 /** A box made by a real op, so `faceRef` has a naming context to resolve against. */
 async function namedBlock(): Promise<Shape> {
   const ports = { events: { emit: () => {} } } as HostPorts
-  const rt = new CadRuntime(ports, 'brep', { cad: createApiNamespaceWithEditorOps() })
-  const result = await rt.execute('let base = cad.box(40, 40, 20, { align: "min" })')
+  const rt = new CadRuntime(ports, { cad: createApiNamespaceWithEditorOps() })
+  const result = await rt.execute('let base = cad.box(40, 40, 20, { align: 'min' })')
   if (result.failedAt) throw new Error(result.failedAt.message)
   return [...result.outputs.values()][0] as Shape
 }
@@ -192,16 +192,6 @@ describe('fai_drill upTo (P1)', () => {
     })
     // entry z=10, plane z=5 shifted +2 along +Z → stop z=7 → depth 3
     expect(volumeOf(up)).toBeCloseTo(40 * 40 * 20 - Math.PI * 9 * 3, 1)
-  })
-
-  it('upTo on the frozen mesh chain is rejected explicitly', async () => {
-    const meshShape = solid({ positions: new Float32Array(9), indices: new Uint32Array(3) })
-    const meshImpl = dualOpMetaOf(fai_drill)!.mesh as (
-      input: Shape, params: Record<string, unknown>,
-    ) => Promise<Shape>
-    await expect(meshImpl(meshShape, {
-      position: [0, 0, 0], direction: 'z', diameter: 6, upTo: 'last',
-    })).rejects.toThrow(/E_MESH_UNSUPPORTED/)
   })
 
   it('fixed-depth paths remain unchanged (no upTo)', async () => {

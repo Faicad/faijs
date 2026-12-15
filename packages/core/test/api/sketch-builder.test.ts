@@ -30,7 +30,7 @@ function hostPorts(): HostPorts {
 async function run(script: string): Promise<ExecutionResult> {
   __resetEngineRegistriesForTests()
   await registerOcctBrepEngine()
-  const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
   return runtime.execute(script)
 }
 
@@ -112,7 +112,7 @@ describe('P2 草图链式 builder', () => {
     expect(areaOf(result, 'f')).toBe(areaOf(objectForm, 'f'))
 
     // check 期（P3）也要能在链式写法上数出 4 个实例
-    const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+    const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
     const checked = runtime.check(script)
     expect(checked.instances).toEqual([
       { shapeId: 's2', kind: 'rect', count: 1 },

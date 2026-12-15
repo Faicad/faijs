@@ -46,13 +46,6 @@ describe('weapp entry export surface (shared face computed + weapp-specific lite
     'getActiveMeshEngine',
     'getActiveMeshEngineId',
     'isMeshEngineRegistered',
-    'getMeshSolidBackend',
-    'MeshSolidRegistry',
-    'normalizeMeshSolid',
-    'describeMeshSolid',
-    'buildMeshSolidTopology',
-    'weldToleranceFor',
-    'assertShapeSlotExclusive',
     'createRuntime',
   ]
   const expected = new Set([...shared, ...WEAPP_SPECIFIC])

@@ -34,7 +34,7 @@ function hostPorts(): HostPorts {
 async function shapeOf(code: string, part: string): Promise<Shape> {
   __resetEngineRegistriesForTests()
   await registerSmlibBrepEngine()
-  const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
   const result = await runtime.execute(code)
   if (result.failedAt) throw new Error(`exec failed: ${result.failedAt.message}`)
   const s = result.outputs.get(asPartName(part))

@@ -35,7 +35,7 @@ const HORN_PROFILE = `{ contours: [{ segments: [
 
 describe("GOTCHA: cad.mirror positional form (A1' Futaba3003 regression)", () => {
   it('cad.mirror(part, {normal, at}) executes and fuses like the corpus model', async () => {
-    const runtime = createRuntime(createNodePorts(), 'brep')
+    const runtime = createRuntime(createNodePorts())
     try {
       // Same statement chain as Futaba3003-4-arms-horn s0..s5
       const result = await runtime.execute(`

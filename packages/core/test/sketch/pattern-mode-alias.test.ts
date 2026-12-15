@@ -67,11 +67,7 @@ describe('G4 运行时：mode / kind / type 三个别名同义', () => {
   ].join('\n')
 
   const check = (code: string) => {
-    const runtime = new CadRuntime(
-      { events: { emit: () => undefined }, hostEnv: 'node' } as HostPorts,
-      'brep',
-      { cad: createApiNamespaceWithEditorOps() },
-    )
+    const runtime = new CadRuntime({ events: { emit: () => undefined }, hostEnv: 'node' } as HostPorts, { cad: createApiNamespaceWithEditorOps() }, )
     return runtime.check(code)
   }
 

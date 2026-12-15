@@ -54,7 +54,7 @@ async function run(code: string, part: string): Promise<{ naming: PartNaming; to
   __resetEngineRegistriesForTests()
   await registerSmlibBrepEngine()
   expect(getActiveBrepEngineId()).toBe(SMLIB_BREP_ENGINE_ID)
-  const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
   const result: ExecutionResult = await runtime.execute(code)
   expect(result.failedAt, `execution failed: ${result.failedAt?.callee} ${result.failedAt?.message}`).toBeUndefined()
   const naming = result.naming?.get(asPartName(part))

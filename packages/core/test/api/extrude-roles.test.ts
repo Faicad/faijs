@@ -32,7 +32,7 @@ const SQUARE = `{ contours: [{ segments: [
 
 describe('E3-b extrude role table', () => {
   it('records a non-empty part-key role table for the length path', async () => {
-    const runtime = createRuntime(createNodePorts(), 'brep')
+    const runtime = createRuntime(createNodePorts())
     try {
       const code = `
         const part0 = cad.profile(${SQUARE})

@@ -35,7 +35,7 @@ try { require.resolve('brepkit-wasm'); brepkitAvailable = true } catch { brepkit
 
 /** 跑一条 .fai.js 脚本，返回最终实体的 volume 与 bbox 尺寸。 */
 async function runMeasure(code: string): Promise<{ volume: number; bbox: [number, number, number] }> {
-  const rt = new CadRuntime({ events: { emit() {} } }, 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const rt = new CadRuntime({ events: { emit() {} } }, { cad: createApiNamespaceWithEditorOps() })
   const result = await rt.execute(code)
   if (result.failedAt) {
     throw new Error(`script failed at ${result.failedAt.callee}: ${result.failedAt.message}`)

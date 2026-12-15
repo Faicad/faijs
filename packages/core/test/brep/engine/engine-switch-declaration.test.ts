@@ -27,7 +27,7 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../../src/cad-runtime/ports'
+import type { HostPorts } from '../../../src/cad-runtime/ports'
 import type { Shape } from '../../../src/shape/types'
 import { initOcctWasm } from '../../../src/occt-kernel/occtKernel'
 import { defineOp, assertLibConforms, dualOpMetaOf } from '../../../src/define-op'
@@ -38,6 +38,7 @@ import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
 import { registerBrepMockEngine } from '../../../src/brep/engine/adapters/brep-mock'
 import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
+import type { ExecutionMode } from '../../support/modes'
 
 /** 极小 mesh 立方体——探针实现产物（本文件不验几何）。 */
 function cubeMesh(size: number): Shape {
@@ -83,7 +84,7 @@ function ports(): HostPorts {
 function makeRuntime(mode: ExecutionMode): CadRuntime {
   const cad = createApiNamespaceWithEditorOps()
   const withProbe = { ...cad, probeEngineGated: PROBE_ENGINE_GATED } as typeof cad
-  return new CadRuntime(ports(), mode, { cad: withProbe })
+  return new CadRuntime(ports(), { cad: withProbe })
 }
 
 const SCRIPT = 'let part1 = cad.probeEngineGated()\n'

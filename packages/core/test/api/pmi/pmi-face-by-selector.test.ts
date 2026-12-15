@@ -33,7 +33,7 @@ beforeAll(async () => {
 }, 120000)
 
 function exec(code: string): Promise<ExecutionResult> {
-  return new CadRuntime(hostPorts('node'), 'brep', { cad: createApiNamespaceWithEditorOps() }).execute(code)
+  return new CadRuntime(hostPorts('node'), { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 
 async function boxShape(): Promise<Shape> {

@@ -127,7 +127,7 @@ async function execAt(
   indices: Uint32Array
   volume: number
 }> {
-  const runtime = createRuntime(ports(), 'brep', undefined, { tessellation: density })
+  const runtime = createRuntime(ports(), undefined, { tessellation: density })
   try {
     const result = await runtime.execute(code)
     expect(result.failedAt).toBeUndefined()
@@ -237,7 +237,7 @@ describe('retessellate（L0 → L1，不重跑脚本）', () => {
 
   /** 在 L0 档下执行一段脚本，返回 runtime（调用方负责 dispose）。 */
   async function runtimeAt(code: string): Promise<ReturnType<typeof createRuntime>> {
-    const runtime = createRuntime(ports(), 'brep', undefined, { tessellation: L0 })
+    const runtime = createRuntime(ports(), undefined, { tessellation: L0 })
     const result = await runtime.execute(code)
     expect(result.failedAt).toBeUndefined()
     return runtime

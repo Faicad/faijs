@@ -502,7 +502,7 @@ const CASES: Case[] = [
 // ── 运行时/测量辅助 ────────────────────────────────────────────────────────
 
 function makeRuntime(): CadRuntime {
-  return new CadRuntime({ events: { emit() {} } }, 'brep', {
+  return new CadRuntime({ events: { emit() {} } }, {
     cad: createApiNamespaceWithEditorOps(),
   })
 }

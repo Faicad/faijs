@@ -44,7 +44,7 @@ function ports(): HostPorts {
 }
 
 async function outputs(code: string): Promise<Map<string, Shape>> {
-  const r = await new CadRuntime(ports(), 'brep', { cad: createApiNamespaceWithEditorOps() }).execute(code)
+  const r = await new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
   if (r.failedAt) throw new Error(r.failedAt.message)
   return r.outputs as unknown as Map<string, Shape>
 }

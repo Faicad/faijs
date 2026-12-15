@@ -96,7 +96,7 @@ async function useEngine(register: () => Promise<void>): Promise<BrepEngineApi> 
   api = engine.primitives
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'brep' },
+    config: {},
     kernel: { brep: api, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,

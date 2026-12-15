@@ -74,7 +74,7 @@ describe('cliRun 多终端导出（P6）', () => {
     writeFileSync(file, THREE_TERMINALS)
     const out = join(TMP_DIR, 'p6-1.stl')
 
-    const result = await cliRun(file, out, { mode: 'brep', libs: CAD_LIBS })
+    const result = await cliRun(file, out, { libs: CAD_LIBS })
 
     expect(result.ok, result.error ?? '').toBe(true)
     expect(existsSync(out)).toBe(true) // 就是 out，不叫 out_2_part.stl
@@ -93,7 +93,7 @@ describe('cliRun 多终端导出（P6）', () => {
     writeFileSync(file, THREE_TERMINALS)
     const out = join(TMP_DIR, 'p6-2.stl')
 
-    const result = await cliRun(file, out, { mode: 'brep', libs: CAD_LIBS, part: 'ring' })
+    const result = await cliRun(file, out, { libs: CAD_LIBS, part: 'ring' })
 
     expect(result.ok, result.error ?? '').toBe(true)
     expect(existsSync(out)).toBe(true)
@@ -108,7 +108,7 @@ describe('cliRun 多终端导出（P6）', () => {
     writeFileSync(file, THREE_TERMINALS)
     const out = join(TMP_DIR, 'p6-3.stl')
 
-    const result = await cliRun(file, out, { mode: 'brep', libs: CAD_LIBS, allParts: true })
+    const result = await cliRun(file, out, { libs: CAD_LIBS, allParts: true })
 
     expect(result.ok, result.error ?? '').toBe(true)
     for (const [i, name] of ['base', 'ring', 'part'].entries()) {
@@ -125,7 +125,7 @@ describe('cliRun 多终端导出（P6）', () => {
     const dir = join(TMP_DIR, 'p6-4-out') + '/'
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
 
-    const result = await cliRun(file, dir, { mode: 'brep', libs: CAD_LIBS })
+    const result = await cliRun(file, dir, { libs: CAD_LIBS })
 
     expect(result.ok, result.error ?? '').toBe(true)
     for (const [name, size] of [['base', 20], ['ring', 12], ['part', 8]] as const) {
@@ -141,7 +141,7 @@ describe('cliRun 多终端导出（P6）', () => {
     writeFileSync(file, 'let only = cad.box({ align: "min", width: 10, depth: 10, height: 10 })')
     const out = join(TMP_DIR, 'p6-5.stl')
 
-    const result = await cliRun(file, out, { mode: 'brep', libs: CAD_LIBS })
+    const result = await cliRun(file, out, { libs: CAD_LIBS })
 
     expect(result.ok, result.error ?? '').toBe(true)
     expect(existsSync(out)).toBe(true)
@@ -153,7 +153,7 @@ describe('cliRun 多终端导出（P6）', () => {
     writeFileSync(file, THREE_TERMINALS)
     const out = join(TMP_DIR, 'p6-6.stl')
 
-    const result = await cliRun(file, out, { mode: 'brep', libs: CAD_LIBS, part: 'nope' })
+    const result = await cliRun(file, out, { libs: CAD_LIBS, part: 'nope' })
 
     expect(result.ok).toBe(false)
     expect(result.error ?? '').toContain('E_PART_NOT_FOUND')

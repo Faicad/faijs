@@ -25,7 +25,7 @@ beforeAll(async () => {
   const brep = await getActiveBrepEngine()
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'auto', brepEngineId: 'occt', hostEnv: 'node' },
+    config: { brepEngineId: 'occt', hostEnv: 'node' },
     kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,

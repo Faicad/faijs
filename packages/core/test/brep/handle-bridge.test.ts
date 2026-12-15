@@ -25,7 +25,7 @@ describe('handle-bridge: getBrepApi 与 raw 内核可用性', () => {
     // 显式装配 mesh 模式（kernel.brep = null）→ getBrepApi 必须抛错，不静默返回 null
     configureBackends({
       contractVersion: 1,
-      config: { mode: 'mesh' },
+      config: {},
       kernel: { brep: null, csg: undefined, sdf: undefined },
       fonts: undefined,
       texture: undefined,
@@ -55,7 +55,7 @@ describe('handle-bridge: OCC handle identity contract (isOcctHandle)', () => {
     // 断言在取内核之前执行；配 fake kernel 让合法路径（number / 标记对象）真实跑通
     configureBackends({
       contractVersion: 1,
-      config: { mode: 'auto' },
+      config: { },
       kernel: {
         brep: { meshShape: () => ({ positions: [0, 0, 0], indices: [0] }) },
         csg: undefined,

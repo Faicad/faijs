@@ -50,7 +50,7 @@ import {
 import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
 
 function makeRuntime(): CadRuntime {
-  return new CadRuntime({ events: { emit() {} } }, 'brep', {
+  return new CadRuntime({ events: { emit() {} } }, {
     cad: createApiNamespaceWithEditorOps(),
   })
 }

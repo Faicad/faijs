@@ -41,7 +41,7 @@ function disposeAll(kernel: BrepEngineApi, handles: unknown[]): void {
 }
 
 function makeRuntime(): CadRuntime {
-  return new CadRuntime({ events: { emit() {} } }, 'brep', { cad: createApiNamespaceWithEditorOps() })
+  return new CadRuntime({ events: { emit() {} } }, { cad: createApiNamespaceWithEditorOps() })
 }
 
 async function runBreps(code: string): Promise<ExecutionResult> {

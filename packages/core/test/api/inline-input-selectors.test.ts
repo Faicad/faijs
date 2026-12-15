@@ -54,7 +54,7 @@ interface Topo {
 async function runTopo(name: string, source: string): Promise<Topo> {
   const file = join(TMP_DIR, `${name}.fai.js`)
   writeFileSync(file, source, 'utf8')
-  const result = await cliRun(file, join(TMP_DIR, `${name}.stl`), { mode: 'brep', libs: CAD_LIBS })
+  const result = await cliRun(file, join(TMP_DIR, `${name}.stl`), { libs: CAD_LIBS })
   if (!result.ok) throw new Error(`run failed: ${result.error}`)
   const m = result.measurements?.[0]
   if (!m) throw new Error('run produced no terminal measurement')

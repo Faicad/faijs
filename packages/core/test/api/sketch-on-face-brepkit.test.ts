@@ -19,7 +19,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import { createEditorRuntime } from '../support/editor-ops'
 import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
-import { registerBrepkitMeshEngine, registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
@@ -156,21 +156,9 @@ async function cylinderFaceOrdinal(runtime: ReturnType<typeof createEditorRuntim
 describe('brepkit × cad.sketchOnFace engine verdict', () => {
   beforeAll(async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitMeshEngine()
     await registerBrepkitBrepEngine()
   })
   afterAll(() => { disposeBrepkit() })
-
-  it('mesh-solid path: sketchOnFace succeeds on a brepkit mesh solid', async () => {
-    const runtime = createEditorRuntime(PORTS(), 'mesh')
-    const ref = await topFaceRefOf(runtime)
-    const result = await runtime.execute(
-      "let a = cad.load({ file: 'cube10.stl' })\n" +
-      `let s = cad.sketchOnFace({ contours: ${squareContour()}, on: a, face: ${ref} })\n`,
-    )
-    expect(result.failedAt?.message ?? 'no failure').toBe('no failure')
-    expect(result.outputs.has(asPartName('s'))).toBe(true)
-  })
 
   it('BREP path: sketchOnFace succeeds on a brepkit PLANAR BREP face (common op, no engine declaration)', async () => {
     const runtime = createEditorRuntime(PORTS(), 'brep')

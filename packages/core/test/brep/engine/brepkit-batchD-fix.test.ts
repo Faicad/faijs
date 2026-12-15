@@ -79,7 +79,7 @@ interface Measured {
 
 /** 跑一条 .fai.js 脚本，返回最后赋值实体的 bbox 尺寸 / 是否带 faceEvolution。 */
 async function runMeasure(code: string): Promise<Measured> {
-  const rt = new CadRuntime({ events: { emit() {} } }, 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const rt = new CadRuntime({ events: { emit() {} } }, { cad: createApiNamespaceWithEditorOps() })
   const result = await rt.execute(code)
   if (result.failedAt) {
     throw new Error(`script failed at ${result.failedAt.callee}: ${result.failedAt.message}`)
@@ -102,7 +102,7 @@ async function runMeasure(code: string): Promise<Measured> {
 
 /** 执行一条 .fai.js 脚本（不预判成败），返回 ExecutionResult 供命名用例断言。 */
 async function runExec(code: string): Promise<ReturnType<CadRuntime['execute']>> {
-  const rt = new CadRuntime({ events: { emit() {} } }, 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const rt = new CadRuntime({ events: { emit() {} } }, { cad: createApiNamespaceWithEditorOps() })
   return rt.execute(code)
 }
 

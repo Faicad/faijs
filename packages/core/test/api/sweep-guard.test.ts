@@ -54,7 +54,7 @@ function ports(): HostPorts {
 }
 
 function exec(code: string): Promise<ExecutionResult> {
-  return new CadRuntime(ports(), 'brep', { cad: createApiNamespaceWithEditorOps() }).execute(code)
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 
 async function shapes(code: string, names: string[]): Promise<Record<string, Shape>> {

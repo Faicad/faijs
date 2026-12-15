@@ -49,41 +49,6 @@ const Q_Z90: [number, number, number, number] = [0, 0, Math.SQRT1_2, Math.SQRT1_
 
 // ── mesh 路径：旋转 + 平移 ──
 
-describe('place: mesh path transform', () => {
-  beforeEach(() => configureBackends(makeBackends('mesh')))
-
-  it('identity rotation + translation shifts every vertex by t', async () => {
-    const out = await place(solid(cubeMesh(2)), { rotation: [0, 0, 0, 1], position: [5, 0, 0] })
-    // vertex 0 = (-1,-1,-1) → (4,-1,-1)
-    expect(out.positions[0]).toBeCloseTo(4)
-    expect(out.positions[1]).toBeCloseTo(-1)
-    expect(out.positions[2]).toBeCloseTo(-1)
-    // 顶点数不变（同形）
-    expect(out.positions.length).toBe(8 * 3)
-  })
-
-  it('90° about Z rotates (x,y)→(-y,x), z unchanged (Hamilton convention)', async () => {
-    // 顶点 6 = (1,1,1) → (-1,1,1)
-    const out = await place(solid(cubeMesh(2)), { rotation: Q_Z90, position: [0, 0, 0] })
-    expect(out.positions[18]).toBeCloseTo(-1)
-    expect(out.positions[19]).toBeCloseTo(1)
-    expect(out.positions[20]).toBeCloseTo(1)
-    // 顶点 0 = (-1,-1,-1) → (1,-1,-1)
-    expect(out.positions[0]).toBeCloseTo(1)
-    expect(out.positions[1]).toBeCloseTo(-1)
-    expect(out.positions[2]).toBeCloseTo(-1)
-  })
-
-  it('flattens structural compound children before transforming', async () => {
-    const inner = { kind: 'compound', children: [solid(cubeMesh(2)), solid(cubeMesh(2))] } as unknown as Shape
-    const out = await place(inner, { rotation: [0, 0, 0, 1], position: [3, 0, 0] })
-    // 2 个 cube 被展平，顶点数 = 2*8
-    expect(out.positions.length).toBe(2 * 8 * 3)
-    // 第一个 cube 顶点 0 = (-1,-1,-1) → (2,-1,-1)
-    expect(out.positions[0]).toBeCloseTo(2)
-  })
-})
-
 // ── brep 路径（fake kernel） ──
 
 describe('place: brep path (fake kernel)', () => {

@@ -54,7 +54,7 @@ const ALL_KINDS: readonly BrepEvolutionKind[] = [
 function backendsFor(engineId: string | null): Backends {
   return {
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'brep', brepEngineId: engineId },
+    config: { brepEngineId: engineId },
     kernel: { brep: null, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,

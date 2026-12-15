@@ -20,7 +20,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
@@ -31,6 +31,7 @@ import { registerBrepMockEngine } from '../../src/brep/engine/adapters/brep-mock
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
+import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -51,7 +52,7 @@ async function useOcct(): Promise<void> {
 }
 
 function makeRuntime(mode: ExecutionMode): CadRuntime {
-  return new CadRuntime(ports(), mode, { cad: createApiNamespaceWithEditorOps() })
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
 }
 
 function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {
@@ -85,18 +86,6 @@ describe('wire — 1D 造线（中立 dual op）', () => {
     expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     // 1D 载荷为空（wire 实测 0/0，不抛错）
     expect(s.indices.length).toBe(0)
-  })
-
-  it('kind 不随 mode 漂移：brep=curve 且 mesh=curve（§7.1 附带子项②推荐 (i)）', async () => {
-    await useOcct()
-    const brepShape = await shapeOf('brep', WIRE_CODE, 'part0')
-    const meshShape = await shapeOf('mesh', WIRE_CODE, 'part0')
-    expect(kindOf(brepShape)).toMatch(/^(wire|edge|curve)$/)
-    expect(kindOf(meshShape)).toMatch(/^(wire|edge|curve)$/)
-    // mesh 路径载荷必须是真实点（闭合 4 点 + 首点回环 = 5 点 × 3 = 15），
-    // 防回归：wireMesh 曾按元组索引 {x,y,z} 取点 → 载荷全 NaN。
-    expect(meshShape.positions.length).toBe(15)
-    for (const v of meshShape.positions) expect(Number.isFinite(v)).toBe(true)
   })
 
   it('点列少于 2 点 → E_WIRE_TOO_FEW_POINTS', async () => {

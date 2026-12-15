@@ -23,7 +23,7 @@ function defaultPorts(): HostPorts {
 }
 
 function makeRuntime(): CadRuntime {
-  return new CadRuntime(defaultPorts(), 'mesh', { cad: createApiNamespaceWithEditorOps() })
+  return new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
 }
 
 const CODE = [

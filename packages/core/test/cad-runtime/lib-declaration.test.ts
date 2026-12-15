@@ -181,7 +181,7 @@ describe('函数级 fn.engines：提升通路透传后在非声明引擎下执�
 
   function runOn(engine: 'occt' | 'brepkit', ns: LibNamespace, code: string): Promise<ExecutionResult> {
     return withEngine(engine).then(async () => {
-      const rt: CadRuntime = createRuntime(ports(), 'brep')
+      const rt: CadRuntime = createRuntime(ports())
       try {
         rt.registerLib('lib', ns, { autoLift: true, packageName: 'decl-lib' })
         return await rt.execute(code)
@@ -233,7 +233,7 @@ describe('库级 platform：裸函数自动继承，fn.engines 覆盖它', () =>
     code: string,
   ): Promise<ExecutionResult> {
     return withEngine(engine).then(async () => {
-      const rt = createRuntime(ports(), 'brep')
+      const rt = createRuntime(ports())
       try {
         rt.registerLib('lib', ns, {
           autoLift: true,
@@ -296,7 +296,7 @@ describe('库级 platform：裸函数自动继承，fn.engines 覆盖它', () =>
 
   it('装配期拒绝：库级 platform=[occt] + 无 occt-wasm peer（`peers: {}` = 查过了、确实没有）', async () => {
     await withEngine('brepkit')
-    const rt = createRuntime(ports(), 'brep')
+    const rt = createRuntime(ports())
     try {
       expect(() =>
         rt.registerLib('lib', OCCT_LIB, {
@@ -323,7 +323,7 @@ describe('库级 platform：裸函数自动继承，fn.engines 覆盖它', () =>
 
   it('peers 缺省（事实未提供）→ 跳过单向校验；`peers: {}` 与 `undefined` 语义不同', async () => {
     await withEngine('brepkit')
-    const rt = createRuntime(ports(), 'brep')
+    const rt = createRuntime(ports())
     try {
       // 宿主不提供 peer 事实时不能凭空判定 —— 手工注册的免校验通道。
       expect(() =>
@@ -342,7 +342,7 @@ describe('库级 platform：裸函数自动继承，fn.engines 覆盖它', () =>
 
   it('装配期拒绝：不提升（autoLift=false）时任何引擎声明都是死声明（库级或函数级）', async () => {
     await withEngine('occt')
-    const rt = createRuntime(ports(), 'brep')
+    const rt = createRuntime(ports())
     try {
       // 库级声明 + 不提升 → 拒
       expect(() =>
@@ -387,7 +387,7 @@ describe('库级 platform：裸函数自动继承，fn.engines 覆盖它', () =>
       naming: { kind: 'unmodeled', reason: 'lib-declaration guard probe' },
     })
     await withEngine('occt')
-    const rt = createRuntime(ports(), 'brep')
+    const rt = createRuntime(ports())
     try {
       // assertContractVersion 先跑（dual-op 库必须声明 contractVersion），随后才是
       // 库级声明与「无法兑现」的守卫。必须显式 autoLift —— 不提升时更早的那条守卫会先
@@ -434,7 +434,7 @@ describe('查询面 describeLib / libsUnder', () => {
 
   it('describeLib：库级定位 + 逐函数有效引擎；未写 fn.engines 的回报中立', async () => {
     await withEngine('occt')
-    const rt = createRuntime(ports(), 'brep')
+    const rt = createRuntime(ports())
     try {
       registerMixed(rt)
       const desc = rt.describeLib('flib')
@@ -456,7 +456,7 @@ describe('查询面 describeLib / libsUnder', () => {
 
   it('describeLib：库级 platform=[occt] 时，未写 fn.engines 的函数回报继承来的 platform', async () => {
     await withEngine('occt')
-    const rt = createRuntime(ports(), 'brep')
+    const rt = createRuntime(ports())
     try {
       rt.registerLib('glib', { neutral } as unknown as LibNamespace, {
         autoLift: true,
@@ -474,7 +474,7 @@ describe('查询面 describeLib / libsUnder', () => {
 
   it('libsUnder：给定引擎分可调用 / 静态拒绝，且与 describeLib 的 engines 互推一致', async () => {
     await withEngine('occt')
-    const rt = createRuntime(ports(), 'brep')
+    const rt = createRuntime(ports())
     try {
       registerMixed(rt)
       const desc = rt.describeLib('flib')!
@@ -518,7 +518,7 @@ describe('查询面 describeLib / libsUnder', () => {
 
   it('libsUnder 的拒绝与分派侧实际拒绝一致（同一份声明的两个视图）', async () => {
     await withEngine('brepkit')
-    const rt = createRuntime(ports(), 'brep')
+    const rt = createRuntime(ports())
     try {
       registerMixed(rt)
       const brepkitMine = rt.libsUnder('brepkit').rejected.filter((r) => r.binding === 'flib')
@@ -551,10 +551,7 @@ describe('LibLoader.libMetaFor — 逐库声明经自动装载进入装配期', 
 
   it('提供 libMetaFor → 库级声明进入 registerLib：brepkit 下执行前被拒', async () => {
     await withEngine('brepkit')
-    const rt = createRuntime(
-      ports(loaderWith({ 'decl-lib': { lib: { role: 'library', conformsTo: 'cadquery', platform: ['occt'] }, peers: OCCT_PEERS } })),
-      'brep',
-    )
+    const rt = createRuntime(ports(loaderWith({ 'decl-lib': { lib: { role: 'library', conformsTo: 'cadquery', platform: ['occt'] }, peers: OCCT_PEERS } })))
     try {
       const result = await rt.execute(SCRIPT)
       expect(failingMessage(result)).toMatch(/requires engine occt \(current=brepkit\)/)
@@ -569,7 +566,7 @@ describe('LibLoader.libMetaFor — 逐库声明经自动装载进入装配期', 
 
   it('不提供 libMetaFor → 按未声明处理（中立），brepkit 下照常执行（今日行为）', async () => {
     await withEngine('brepkit')
-    const rt = createRuntime(ports(loaderWith(undefined)), 'brep')
+    const rt = createRuntime(ports(loaderWith(undefined)))
     try {
       const result = await rt.execute(SCRIPT)
       expect(failingMessage(result)).not.toMatch(/requires engine/)
@@ -582,10 +579,7 @@ describe('LibLoader.libMetaFor — 逐库声明经自动装载进入装配期', 
 
   it('libMetaFor 声明 platform=[occt] 但 peers 缺 occt-wasm → 装配期直接抛（读盘通道不绕过单向约束）', async () => {
     await withEngine('brepkit')
-    const rt = createRuntime(
-      ports(loaderWith({ 'decl-lib': { lib: { platform: ['occt'] }, peers: { three: '^1.0.0' } } })),
-      'brep',
-    )
+    const rt = createRuntime(ports(loaderWith({ 'decl-lib': { lib: { platform: ['occt'] }, peers: { three: '^1.0.0' } } })))
     try {
       // 装配期校验失败是宿主/库作者的错（不是脚本的错），所以是抛错而非 failedAt：
       // 自动装载调用 registerLib，校验在 registerLib 内，异常不被 loadLib 的 catch 吞掉。
@@ -601,7 +595,7 @@ describe('LibLoader.libMetaFor — 逐库声明经自动装载进入装配期', 
     const loader = loaderWith({
       'decl-lib': { lib: { role: 'library', conformsTo: 'cadquery', platform: ['occt'] }, peers: OCCT_PEERS },
     })
-    const rt = createRuntime(ports(loader), 'brep')
+    const rt = createRuntime(ports(loader))
     try {
       // 宿主只声明「这个命名空间是哪个包」，没搬 lib —— 声明必须仍然落地，否则
       // describeLib 会对调用方撒谎（「声明了却不生效」）。

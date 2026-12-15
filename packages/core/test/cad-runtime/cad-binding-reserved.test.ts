@@ -6,10 +6,10 @@
  * affected, including `cad`-prefixed names like `cadx`).
  *
  * Guards (plan §7.4):
- * - `createRuntime(ports, mode, { cad: fake })` → throws E_CAD_RESERVED.
+ * - `createRuntime(ports, { cad: fake })` → throws E_CAD_RESERVED.
  * - `rt.registerLib('cad', fake)` after createRuntime → throws E_CAD_RESERVED.
  * - `rt.registerLib('mylib', ns)` → works (third-party libs unaffected).
- * - `createRuntime(ports, mode, { mylib: ns })` → works.
+ * - `createRuntime(ports, { mylib: ns })` → works.
  * - `rt.registerLib('cadx', ns)` → works (only exact `cad` is reserved).
  * - `createBareRuntime` also rejects `cad` (reserved globally).
  */
@@ -34,7 +34,7 @@ const fakeNs = { foo: () => 'bar' } as unknown as Record<string, unknown>
 describe('cad-binding-reserved: `cad` is the only reserved binding', () => {
   it('createRuntime rejects libs.cad', () => {
     expect(() =>
-      createRuntime(ports(), undefined, { cad: fakeNs as never }),
+      createRuntime(ports(), { cad: fakeNs as never }),
     ).toThrow(/E_CAD_RESERVED/)
   })
 
@@ -50,7 +50,7 @@ describe('cad-binding-reserved: `cad` is the only reserved binding', () => {
   })
 
   it('createRuntime accepts third-party libs (non-cad binding)', () => {
-    const rt = createRuntime(ports(), undefined, { mylib: fakeNs as never })
+    const rt = createRuntime(ports(), { mylib: fakeNs as never })
     expect(libsOf(rt).cad).toBeDefined()
     expect(libsOf(rt).mylib).toBeDefined()
   })
@@ -63,12 +63,12 @@ describe('cad-binding-reserved: `cad` is the only reserved binding', () => {
 
   it('createBareRuntime also rejects libs.cad', () => {
     expect(() =>
-      createBareRuntime(ports(), undefined, { cad: fakeNs as never }),
+      createBareRuntime(ports(), { cad: fakeNs as never }),
     ).toThrow(/E_CAD_RESERVED/)
   })
 
   it('createBareRuntime with non-cad lib works', () => {
-    const rt = createBareRuntime(ports(), undefined, { mylib: fakeNs as never })
+    const rt = createBareRuntime(ports(), { mylib: fakeNs as never })
     expect(libsOf(rt).cad).toBeUndefined()
     expect(libsOf(rt).mylib).toBeDefined()
   })

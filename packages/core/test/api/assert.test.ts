@@ -11,9 +11,7 @@ import { describe, it, expect } from 'vitest'
 import { assertBoxParams, assertSphereParams, assertCylinderParams, assertConeParams, assertWedgeParams } from '../../src/api/primitives'
 import { assertTranslateParams, assertRotateParams, assertScaleParams, assertScale3dParams } from '../../src/api/transform'
 import { assertDxfExtrudeParams } from '../../src/extra/ops/dxf-extrude'
-import { assertSdfParams } from '../../src/api/sdf'
 import { assertScrewParams } from '../../src/api/screw'
-import { assertKnurlParams } from '../../src/api/knurl'
 import { assertNonZeroVec3 } from '../../src/api/assert'
 
 describe('api per-op assert: 创建类', () => {
@@ -98,20 +96,9 @@ describe('api per-op assert: 阶段 4 补入的校验（§6.3）', () => {
     expect(() => assertNonZeroVec3([0, 0, 1], 'split.normal')).not.toThrow()
   })
 
-  it('sdf: code 必填非空字符串', () => {
-    expect(() => assertSdfParams({})).toThrow(/sdf.*code/)
-    expect(() => assertSdfParams({ code: '' })).toThrow(/sdf.*code/)
-    expect(() => assertSdfParams({ code: 'fn' })).not.toThrow()
-  })
-
   it('screw: system/specIdx/length 必填', () => {
     expect(() => assertScrewParams({})).toThrow(/screw/)
     expect(() => assertScrewParams({ system: 'metric', specIdx: 0, length: 10 })).not.toThrow()
   })
 
-  it('knurl: knurlTextureHeight 必填 > 0', () => {
-    expect(() => assertKnurlParams({})).toThrow(/knurl/)
-    expect(() => assertKnurlParams({ knurlTextureHeight: 0 })).toThrow(/knurl/)
-    expect(() => assertKnurlParams({ knurlTextureHeight: 0.5 })).not.toThrow()
-  })
 })

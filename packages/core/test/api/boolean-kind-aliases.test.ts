@@ -26,7 +26,7 @@ async function volumeOf(call: string): Promise<number> {
     let b = cad.cylinder(1, 20, { at: [0, 0, -10] })
     let res = ${call}
     let v = cad.volume(res)
-  `, { mode: 'brep', includeOutputs: true })
+  `, { includeOutputs: true })
   if (r.failedAt !== undefined) throw new Error(`script failed: ${JSON.stringify(r.failedAt)}`)
   return Number(r.activeValues?.get('v'))
 }
@@ -67,7 +67,7 @@ describe('boolean kind：非法拼写与提醒', () => {
       let a = cad.box(10, 10, 10, { align: 'min' })
       let b = cad.box(2, 2, 2, { align: 'min' })
       let res = cad.boolean([a], [b], 'inter')
-    `, { mode: 'brep', includeOutputs: true })
+    `, { includeOutputs: true })
     expect(r.failedAt).toBeDefined()
     expect(r.failedAt?.code).toBe('E_BOOLEAN_BAD_KIND')
     const msg = String(r.failedAt?.message)
@@ -84,7 +84,7 @@ describe('boolean kind：非法拼写与提醒', () => {
       let c = cad.cylinder(1, 20, { at: [2, 0, -10] })
       let hit = cad.boolean([a], [b, c], 'intersect')
       let v = cad.volume(hit)
-    `, { mode: 'brep', includeOutputs: true })
+    `, { includeOutputs: true })
     expect(r.failedAt).toBeUndefined()
     expect(Number(r.activeValues?.get('v'))).toBeCloseTo(2 * CYL_THROUGH, 9)
     expect(r.diagnostics.filter((d) => d.includes('并集成组'))).toHaveLength(1)

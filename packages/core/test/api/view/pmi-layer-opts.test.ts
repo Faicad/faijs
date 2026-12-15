@@ -29,7 +29,7 @@ describe('buildPmiLayer 全选项直呼（L2）', () => {
 
   beforeAll(async () => {
     await initOcctWasm()
-    rt = new CadRuntime(defaultPorts(), 'auto', { cad: createApiNamespace() })
+    rt = new CadRuntime(defaultPorts(), { cad: createApiNamespace() })
     await rt.execute('let warmup = cad.box(1, 1, 1, { centered: true })')
   }, 120000)
 

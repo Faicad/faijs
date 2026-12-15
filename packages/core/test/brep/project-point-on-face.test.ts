@@ -19,7 +19,7 @@ beforeAll(async () => {
   const active = await getActiveBrepEngine()
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'brep' },
+    config: {},
     kernel: { brep: active.primitives, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,

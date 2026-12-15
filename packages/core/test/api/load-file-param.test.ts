@@ -12,6 +12,7 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest'
 import { readFileSync } from 'node:fs'
 import type { HostPorts } from '../../src/cad-runtime/ports'
+import type { MeshShape } from '../../src/shape/mesh-shape'
 import { createEditorRuntime } from '../support/editor-ops'
 import { zipSync, strToU8 } from 'fflate'
 import { asPartName } from '../../src/identity'
@@ -98,62 +99,57 @@ const stepBuf = toArrayBuffer(
   readFileSync(new URL('../../../fixtures/data/test-model.step', import.meta.url)),
 )
 
-describe('cad.load file 参数面 + 后缀自判（P8 §4.2/§4.3）— mesh 路径', () => {
-  it('STL：file 后缀 .stl → mesh 路径成功，无需 format', async () => {
-    const runtime = createEditorRuntime(portsFor({ 'cube-10x5x5.stl': stlBuf }), 'mesh')
-    const result = await runtime.execute('let a = cad.load({ file: \'cube-10x5x5.stl\' })')
+describe('cad_mesh.load file 参数面 + 后缀自判（方案 §6.8 导入行）', () => {
+  it('STL：file 后缀 .stl → MeshShape 成功，无需 format', async () => {
+    const runtime = createEditorRuntime(portsFor({ 'cube-10x5x5.stl': stlBuf }))
+    const result = await runtime.execute("let a = cad_mesh.load({ file: 'cube-10x5x5.stl' })")
     expect(result.failedAt).toBeUndefined()
-    const entry = result.outputs.get(asPartName('a'))
+    const entry = result.outputs.get(asPartName('a')) as unknown as MeshShape
     expect(entry).toBeDefined()
-    expect((entry as { positions: ArrayLike<number> }).positions.length).toBeGreaterThan(0)
+    expect(entry.kind).toBe('mesh')
+    expect(entry.unit).toBeTruthy()
+    expect(entry.positions.length).toBeGreaterThan(0)
   })
 
-  it('3MF：file 后缀 .3mf → mesh 路径成功（无 format）', async () => {
-    const runtime = createEditorRuntime(portsFor({ 'cube334.3mf': threemfBuf }), 'mesh')
-    const result = await runtime.execute('let a = cad.load({ file: \'cube334.3mf\' })')
+  it('3MF：file 后缀 .3mf → MeshShape 成功（无 format）', async () => {
+    const runtime = createEditorRuntime(portsFor({ 'cube334.3mf': threemfBuf }))
+    const result = await runtime.execute("let a = cad_mesh.load({ file: 'cube334.3mf' })")
     expect(result.failedAt).toBeUndefined()
-    expect(result.outputs.get(asPartName('a'))).toBeDefined()
+    const entry = result.outputs.get(asPartName('a')) as unknown as MeshShape
+    expect(entry.kind).toBe('mesh')
   })
 
-  it('多对象 3MF → CompoundShape（children = 声明序）+ importModels（P0 契约）', async () => {
-    const runtime = createEditorRuntime(portsFor({ 'multi.3mf': threemfBytes(3, 10) }), 'mesh')
-    const result = await runtime.execute('let a = cad.load({ file: \'multi.3mf\' })')
+  it('多对象 3MF → 单个 MeshShape，子件在 children（声明序，方案 D15）', async () => {
+    const runtime = createEditorRuntime(portsFor({ 'multi.3mf': threemfBytes(3, 10) }))
+    const result = await runtime.execute("let a = cad_mesh.load({ file: 'multi.3mf' })")
     expect(result.failedAt).toBeUndefined()
-    // 多零件不再折叠：multiPartCounts 不再登记
     expect(result.multiPartCounts).toBeUndefined()
-    // 返回 CompoundShape：children = 3 个零件（声明序）
-    const entry = result.outputs.get(asPartName('a'))
-    expect(entry).toBeDefined()
-    expect((entry as { kind?: string }).kind).toBe('compound')
-    const children = (entry as { children: ArrayLike<{ positions: ArrayLike<number> }> }).children
-    expect(children).toHaveLength(3)
-    // importModels 登记零件身份（index 与 children 一一对应）
-    expect(result.importModels).toBeDefined()
-    const model = result.importModels!.get(asPartName('a'))
-    expect(model).toBeDefined()
-    expect(model!.format).toBe('3mf')
-    expect(model!.parts).toHaveLength(3)
-    expect(model!.parts.map((p) => p.index)).toEqual([0, 1, 2])
+    const entry = result.outputs.get(asPartName('a')) as unknown as MeshShape
+    expect(entry.kind).toBe('mesh')
+    expect(entry.children).toHaveLength(3)
+    // 网格面没有拓扑身份，不登记 importModels（方案 §6.7）
+    expect(result.importModels).toBeUndefined()
   })
 
-  it('STL：unit 参数保留（R17 固化进语句行）', async () => {
-    const runtime = createEditorRuntime(portsFor({ 'cube-10x5x5.stl': stlBuf }), 'mesh')
+  it('STL：unit 参数保留（显式单位覆盖启发式）', async () => {
+    const runtime = createEditorRuntime(portsFor({ 'cube-10x5x5.stl': stlBuf }))
     const result = await runtime.execute(
-      'let a = cad.load({ file: \'cube-10x5x5.stl\', unit: \'mm\' })',
+      "let a = cad_mesh.load({ file: 'cube-10x5x5.stl', unit: 'mm' })",
     )
     expect(result.failedAt).toBeUndefined()
-    expect(result.outputs.get(asPartName('a'))).toBeDefined()
+    const entry = result.outputs.get(asPartName('a')) as unknown as MeshShape
+    expect(entry.unit).toBe('mm')
   })
 
   it('后缀白名单外 → 报错（不猜格式）', async () => {
-    const runtime = createEditorRuntime(portsFor({ 'box.xyz': stlBuf }), 'mesh')
-    const result = await runtime.execute('let a = cad.load({ file: \'box.xyz\' })')
+    const runtime = createEditorRuntime(portsFor({ 'box.xyz': stlBuf }))
+    const result = await runtime.execute("let a = cad_mesh.load({ file: 'box.xyz' })")
     expect(result.failedAt).toBeDefined()
   })
 
   it('魔数 sanity：后缀 .3mf 但字节非 3MF 头 → 报错（后缀定格式后校验文件头）', async () => {
-    const runtime = createEditorRuntime(portsFor({ 'fake.3mf': stlBuf }), 'mesh')
-    const result = await runtime.execute('let a = cad.load({ file: \'fake.3mf\' })')
+    const runtime = createEditorRuntime(portsFor({ 'fake.3mf': stlBuf }))
+    const result = await runtime.execute("let a = cad_mesh.load({ file: 'fake.3mf' })")
     expect(result.failedAt).toBeDefined()
   })
 })
@@ -209,19 +205,9 @@ describe('cad.load BREP 路径 — smlib 引擎（IO 桥，wasm 0.45.6+）', () 
     __resetEngineRegistriesForTests()
   })
 
-  it('STL：走 smlib importStl 桥（水密 B-rep、体积守恒），不落 reconstruct 愈合管线', async () => {
-    await registerSmlibBrepEngine()
-    const runtime = createEditorRuntime(portsFor({ 'cube-10x5x5.stl': stlBuf }), 'brep')
-    const result = await runtime.execute('let a = cad.load({ file: \'cube-10x5x5.stl\' })')
-    expect(result.failedAt, `failedAt: ${result.failedAt?.message ?? ''}`).toBeUndefined()
-    const solidEntry = result.brepSolids?.get(asPartName('a'))
-    expect(solidEntry, 'BREP STL load lands in brepSolids').toBeDefined()
-    // 体积守恒是水密实体最硬证据：cube-10x5x5.stl 实际顶点 ±10/±5/±5 → 20×10×10 = 2000
-    const prim = await createSmlibPrimitives()
-    const vol = prim.getVolume(solidEntry!.solid as BrepHandle)
-    expect(vol).toBeGreaterThan(0)
-    expect(vol).toBeCloseTo(2000, 0)
-  })
+  // STL → BREP 的桥（原 smlib importStl 用例）随「cad 面只有 BREP 单实现」消失：
+  // 网格 → 实体的唯一入口是 `cad.fromMesh`（方案 §6.4，尚未落地），
+  // 该重建用例在 fromMesh 落地后按新入口重建（见方案文档的实施进度表）。
 
   it('STEP：走 smlib importStep（AP203 平面 MVP，自产 box 往返出几何）', async () => {
     await registerSmlibBrepEngine()

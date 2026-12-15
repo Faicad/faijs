@@ -19,12 +19,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { registerBrepMockEngine } from '../../src/brep/engine/adapters/brep-mock'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
+import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -49,7 +50,7 @@ async function useBrepMock(): Promise<void> {
 }
 
 function makeRuntime(mode: ExecutionMode): CadRuntime {
-  return new CadRuntime(ports(), mode, { cad: createApiNamespaceWithEditorOps() })
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
 }
 
 function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {
@@ -99,7 +100,7 @@ async function execViaNs<T>(fn: (cad: Record<string, (...a: unknown[]) => unknow
   const prim = (await getActiveBrepEngine()).primitives
   configureBackends({
     contractVersion: 1,
-    config: { mode: 'brep', brepEngineId: 'occt' },
+    config: { brepEngineId: 'occt' },
     kernel: { brep: prim, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,

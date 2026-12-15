@@ -19,7 +19,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { HostPorts } from '../../../src/cad-runtime/ports'
 import { createEditorRuntime } from '../../support/editor-ops'
 import { __resetEngineRegistriesForTests } from '../../../src/brep/engine/registry'
-import { registerBrepkitMeshEngine, registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
+import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
 import { disposeBrepkit } from '../../../src/brepkit-kernel/brepkitKernel'
 import { projectViewSvg } from '../../../src/api/view/view-projection'
 import { asPartName } from '../../../src/identity'
@@ -36,7 +36,6 @@ function firstTwo(d: string): [number, number] {
 describe('brepkit × 圆柱投影（已知限制留档 + 数据语义契约）', () => {
   beforeAll(async () => {
     __resetEngineRegistriesForTests()
-    await registerBrepkitMeshEngine()
     await registerBrepkitBrepEngine()
   })
   afterAll(() => {

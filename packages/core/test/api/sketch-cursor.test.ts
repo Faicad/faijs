@@ -29,7 +29,7 @@ function hostPorts(): HostPorts {
 async function run(script: string): Promise<ExecutionResult> {
   __resetEngineRegistriesForTests()
   await registerOcctBrepEngine()
-  const runtime = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
   return runtime.execute(script)
 }
 
@@ -67,7 +67,7 @@ describe('S3 游标画笔（A2）', () => {
     expect(result.failedAt, result.failedAt?.message).toBeUndefined()
     expect(areaOf(result, 'f')).toBeCloseTo(2400, 2)
 
-    const checked = new CadRuntime(hostPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() }).check(script)
+    const checked = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() }).check(script)
     const callees = checked.script?.callees ?? []
     expect(callees).toContain('moveTo')
     expect(callees).toContain('lineTo')

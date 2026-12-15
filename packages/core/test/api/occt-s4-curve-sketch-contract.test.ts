@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
 import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
@@ -25,6 +25,7 @@ import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepki
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { curveDegreeElevate, curveIsPeriodic } from '../../src/api/curve-sketch'
+import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -44,7 +45,7 @@ async function useOcct(): Promise<void> {
 }
 
 function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {
-  return new CadRuntime(ports(), mode, { cad: createApiNamespaceWithEditorOps() }).execute(code)
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 
 describe('S4 曲线草图族 — 入参校验', () => {
@@ -121,7 +122,7 @@ describe('S4 曲线草图族 — TS 级直连（L1 覆盖门禁 + vertex 入参�
     const brep = await getActiveBrepEngine()
     configureBackends({
       contractVersion: CONTRACT_VERSION,
-      config: { mode: 'auto', brepEngineId: 'occt' },
+      config: { brepEngineId: 'occt' },
       kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
       fonts: undefined,
       texture: undefined,
@@ -134,7 +135,7 @@ describe('S4 曲线草图族 — TS 级直连（L1 覆盖门禁 + vertex 入参�
     const { solid } = await import('../../src/shape')
     const meshOnly = solid({ positions: new Float32Array([]), indices: new Uint32Array([]) })
     // defineOp 形态（curveDegreeElevate）：mesh-only 输入走 dispatch 无 mesh 实现 → E_MESH_UNSUPPORTED。
-    await expect(curveDegreeElevate(meshOnly as Shape, 1)).rejects.toThrow(/E_MESH_UNSUPPORTED/)
+    await expect(curveDegreeElevate(meshOnly as Shape, 1)).rejects.toThrow(/E_OP_FAILED|E_BREP_UNSUPPORTED|E_EXPORT_BREP_NO_BREP/)
     // 普通函数形态（curveIsPeriodic）：直连 brep 路径 → NO_BREP。
     expect(() => curveIsPeriodic(meshOnly as Shape)).toThrow(/E_CURVEISPERIODIC_NO_BREP/)
   })

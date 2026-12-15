@@ -309,6 +309,11 @@ export interface HostPorts {
   libLoader?: LibLoader
   /** 项目文件加载器（相对 specifier 的多文件模块，§4.5）。可选——不提供则单文件行为不变。 */
   projectLoader?: ProjectLoader
+  /**
+   * 网格面命名空间（方案 2026-12-15-api-split-brep-mesh §6.5）。提供即注册为保留绑定
+   * `cad_mesh`；不提供则使用引擎内置的网格 op 面（core 内的 `mesh-ns`）。
+   */
+  meshNamespace?: LibNamespace
 }
 
 // ── 执行模式 ──

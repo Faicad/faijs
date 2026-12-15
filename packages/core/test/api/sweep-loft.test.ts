@@ -47,7 +47,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode, HostPorts } from '../../src/cad-runtime/ports'
+import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
@@ -58,6 +58,7 @@ import { registerBrepMockEngine } from '../../src/brep/engine/adapters/brep-mock
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
+import type { ExecutionMode } from '../support/modes'
 
 /** 捕获的上游（compat/occt-wasm）console.warn 内容，见文件头 GOTCHA-4。 */
 const upstreamWarns: unknown[][] = []
@@ -105,7 +106,7 @@ async function useBrepMock(): Promise<void> {
 }
 
 function makeRuntime(mode: ExecutionMode): CadRuntime {
-  return new CadRuntime(ports(), mode, { cad: createApiNamespaceWithEditorOps() })
+  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
 }
 
 function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {

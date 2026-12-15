@@ -23,13 +23,14 @@ import { createBrowserPorts } from '../../src/browser-host'
 import { createNodePorts } from '../../src/node-host'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import type { ExecutionMode } from '../../src/cad-runtime/ports'
+
 import type { Shape } from '../../src/shape/types'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
 import { computeContentKey } from '../../src/cad-runtime/content-key'
 import { asPartName } from '../../src/identity'
 import { createEditorRuntime } from '../support/editor-ops'
+import type { ExecutionMode } from '../support/modes'
 
 // ── worker-like 环境前提钉死 ──
 // 若未来有人在 vitest 配置里给本文件换上 DOM 环境，这里立刻失败——

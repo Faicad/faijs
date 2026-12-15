@@ -23,7 +23,7 @@ function defaultPorts(): HostPorts {
 }
 
 async function runCode(code: string, part: string): Promise<Shape> {
-  const rt = new CadRuntime(defaultPorts(), 'brep', { cad: createApiNamespaceWithEditorOps() })
+  const rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
   const result = await rt.execute(code)
   if (result.failedAt) {
     throw new Error(`execution failed at ${result.failedAt.callee}: ${result.failedAt.message}`)

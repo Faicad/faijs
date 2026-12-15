@@ -42,7 +42,7 @@ function makeAnimNs(calls: MotionCall[]): LibNamespace {
 /** interpreter 后端的 runtime + 已注册的 `anim` 命名空间。 */
 function mkRuntime(calls: MotionCall[]): CadRuntime {
   const ports = { events: { emit: () => {} } } as unknown as HostPorts
-  const rt = createRuntime(ports, 'mesh', undefined, { execBackend: 'interpreter' })
+  const rt = createRuntime(ports, undefined, { execBackend: 'interpreter' })
   rt.registerLib('anim', makeAnimNs(calls), { packageName: 'fai-animation', autoLift: false })
   return rt
 }
@@ -78,7 +78,7 @@ describe('宿主注入命名空间：免 import 与显式 import 并存（interp
   it('与后端无关：vm 后端下免 import 形态同样成立', async () => {
     const calls: MotionCall[] = []
     const ports = { events: { emit: () => {} } } as unknown as HostPorts
-    const rt = createRuntime(ports, 'mesh', undefined, { execBackend: 'vm' })
+    const rt = createRuntime(ports, undefined, { execBackend: 'vm' })
     rt.registerLib('anim', makeAnimNs(calls), { packageName: 'fai-animation', autoLift: false })
     const r = await rt.execute("let j = anim.motion('wave', 90)")
     expect(r.failedAt).toBeUndefined()

@@ -24,7 +24,7 @@ describe('executeScript (B6)', () => {
       let a = cad.box(10, 10, 10, { align: 'min' })
       let b = cad.box(5, 5, 5, { align: 'min' })
       let c = cad.union(a, b)
-    `, { mode: 'brep' })
+    `, {})
     expect(r.failedAt).toBeUndefined()
     expect(r.terminals.length).toBeGreaterThan(0)
   }, 120_000)

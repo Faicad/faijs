@@ -21,12 +21,10 @@ import {
   configureBackends,
   CONTRACT_VERSION,
   BrepUnsupportedError,
-  MeshUnsupportedError,
   type Backends,
 } from '../../../src/runtime-state'
 import { compatOp } from '../../../src/api/internal/compat-op'
 import { defineOp, DUAL_OP_META, type DualOpMeta } from '../../../src/define-op'
-import { dispatchPath } from '../../../src/cad-runtime/backend-dispatch'
 import { solid, fromBrep, isShape, hasBrep } from '../../../src/shape'
 import { asPartName } from '../../../src/identity'
 import type { Shape } from '../../../src/shape/types'
@@ -112,48 +110,11 @@ describe('§ single entry — compat product is a defineOp product', () => {
     const dm = metaOf(defineProduct)
     expect(Object.keys(cm).sort()).toEqual(Object.keys(dm).sort())
     expect(cm.kind).toBe('dual-op')
-    expect(cm.mesh).toBeUndefined()
     expect(cm.name).toBe('mine')
     expect(cm.engines).toEqual(['occt'])
     expect(cm.outputs).toEqual(['front', 'back'])
     expect(cm.schema).toEqual({ size: 'number' })
     expect(cm.slotMap).toEqual({ keys: ['size'] })
-  })
-})
-
-describe('§ dispatch 矩阵 — 与 brep-only defineOp 一致', () => {
-  it('mode×chain：mesh→E_MESH；brep on→brep/off→E_BREP；auto on→brep/off→E_MESH', () => {
-    const op = compatOp(() => ({ ok: true, value: null }), { name: 'plain', naming: { kind: 'unmodeled', reason: 'test' } })
-    const meta = metaOf(op)
-
-    configureBackends(makeBackends('mesh'))
-    expect(() => dispatchPath([onChain], meta)).toThrow(MeshUnsupportedError)
-
-    configureBackends(makeBackends('brep'))
-    expect(dispatchPath([onChain], meta)).toBe('brep')
-    expect(() => dispatchPath([offChain], meta)).toThrow(BrepUnsupportedError)
-
-    configureBackends(makeBackends('auto'))
-    expect(dispatchPath([onChain], meta)).toBe('brep')
-    expect(() => dispatchPath([offChain], meta)).toThrow(MeshUnsupportedError)
-  })
-
-  it('engines 路由：brep 引擎不匹配→E_BREP；auto 不匹配（brep-only）→E_MESH；mesh 模式先行', () => {
-    // 唯一的收窄轴是引擎身份（D11）；能力声明轴已于 2026-10-08 删除。
-    const op = compatOp(() => ({ ok: true, value: null }), { name: 'occtOnly', engines: ['occt'], naming: { kind: 'unmodeled', reason: 'test' } })
-    const meta = metaOf(op)
-
-    // 当前引擎不在白名单（config 只给 mode，brepEngineId 缺省即不匹配）
-    configureBackends(makeBackends('brep'))
-    expect(() => dispatchPath([onChain], meta, meta.engines)).toThrow(BrepUnsupportedError)
-
-    configureBackends(makeBackends('auto'))
-    expect(() => dispatchPath([onChain], meta, meta.engines)).toThrow(MeshUnsupportedError)
-
-    // D11-6：mode='mesh' 分支先于引擎门（宿主强制 mesh 时不因平台身份报错）；
-    // 但本 op 无 mesh 实现 → MeshUnsupportedError。
-    configureBackends(makeBackends('mesh'))
-    expect(() => dispatchPath([onChain], meta, meta.engines)).toThrow(MeshUnsupportedError)
   })
 })
 

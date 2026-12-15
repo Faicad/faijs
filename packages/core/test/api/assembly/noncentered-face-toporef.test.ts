@@ -57,7 +57,7 @@ beforeAll(async () => {
   const brep = await getActiveBrepEngine()
   configureBackends({
     contractVersion: CONTRACT_VERSION,
-    config: { mode: 'auto', brepEngineId: 'brepkit' },
+    config: { brepEngineId: 'brepkit' },
     kernel: { brep: brep.primitives, csg: undefined, sdf: undefined },
     fonts: undefined,
     texture: undefined,
@@ -79,7 +79,7 @@ async function execNonCentered(): Promise<{
   shape: object
   rows: readonly FaceNaming[]
 }> {
-  const runtime = createRuntime(createNodePorts(), 'brep', undefined, { execBackend: 'interpreter' })
+  const runtime = createRuntime(createNodePorts(), undefined, { execBackend: 'interpreter' })
   try {
     const r1 = await runtime.execute(GEOM, { topology: 'auto' })
     expect(r1.failedAt, `执行失败：${String(r1.failedAt)}`).toBeUndefined()

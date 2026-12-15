@@ -23,7 +23,7 @@ import type { ParseError } from '../../src/lang/parse-error'
 import { toDegrees, toRadians } from '../../src/units'
 
 const PORTS: HostPorts = { events: { emit: (): void => { /* noop */ } } }
-const runtime = createRuntime(PORTS, 'mesh')
+const runtime = createRuntime(PORTS)
 
 /** 角度槽：wedge 的第 3 参（`paramDims.angle = 'angle'`）。 */
 function wedge(angleArg: string): string {

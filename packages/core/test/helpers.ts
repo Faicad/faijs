@@ -12,7 +12,8 @@ import type { Shape } from '../src/shape/types'
 import type { BrepChainState } from '../src/brep/brep-chain'
 import { createRuntime } from '../src/cad-runtime/runtime'
 import { computeContentKey } from '../src/cad-runtime/runtime'
-import type { HostPorts, ExecutionMode } from '../src/cad-runtime/ports'
+import type { HostPorts } from '../src/cad-runtime/ports'
+import type { ExecutionMode } from './support/modes'
 
 /** Result of executing a script via the test helper. */
 export interface ExecuteOutput {
@@ -45,7 +46,7 @@ export async function executeScript(
   _brepChain?: BrepChainState,
 ): Promise<ExecuteOutput> {
   // cad 命名空间已内置 createRuntime（平台 + sketch + extra 全量），无需手动注入
-  const runtime = createRuntime(ports ?? defaultPorts(), mode)
+  const runtime = createRuntime(ports ?? defaultPorts())
   const result = await runtime.execute(code, { params })
 
   // 从 outputs 中取最后一个 shape（与原逻辑一致）

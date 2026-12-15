@@ -11,7 +11,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createRequire } from 'node:module'
 import { initBrepkitWasm, isBrepkitInitialized } from '../../src/brepkit-kernel/brepkitWasm'
-import { ensureBrepkitDefaultEngine, BREPKIT_MESH_ENGINE_ID } from '../../src/brep/engine/adapters/brepkit'
+import { ensureBrepkitDefaultEngine } from '../../src/brep/engine/adapters/brepkit'
 import { hasBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
 
@@ -53,7 +53,4 @@ suite('brepkit 初始化入口直呼', () => {
     expect(hasBrepEngine()).toBe(true)
   })
 
-  it('BREPKIT_MESH_ENGINE_ID 与 defineOp.meshEngines 门禁名同源（恒为 "brepkit"）', () => {
-    expect(BREPKIT_MESH_ENGINE_ID).toBe('brepkit')
-  })
 })

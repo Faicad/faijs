@@ -36,7 +36,7 @@ function memLoader(map: Record<string, string>): ProjectLoader {
 /** 构造指定后端的 runtime（可选内存 projectLoader）。 */
 function mkRuntime(backend: 'vm' | 'interpreter', loader?: ProjectLoader): CadRuntime {
   const ports = { events: { emit: () => {} }, projectLoader: loader } as unknown as HostPorts
-  return new CadRuntime(ports, 'mesh', { cad: createApiNamespaceWithEditorOps() }, {
+  return new CadRuntime(ports, { cad: createApiNamespaceWithEditorOps() }, {
     execBackend: backend,
   })
 }
