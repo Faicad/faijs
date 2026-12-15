@@ -84,10 +84,14 @@ export function getMeshOpCtx(): MeshOpCtx {
 
 /**
  * 缺省 `tessellate`：按给定密度调当前 BREP 内核重新三角化**副本**（原 `Shape` 不变）。
+ *
+ * 导出是给宿主与测试用的：网格包在 `MeshOpCtx` 缺省装配里引用它，core 的协议
+ * 契约测试也直接钉它（`packages/core/test/api/mesh-bridge-contract.test.ts`）。
  * @param shape - 待三角化的实体。
  * @param density - `tol` 弦高 / `angular` 角度；缺省项沿用当前显示密度。
+ * @returns 带新三角的 `Shape` 副本（句柄与拓扑不变，原 `Shape` 不被改写）。
  */
-function defaultTessellate(shape: Shape, density: { tol?: number; angular?: number }): Shape {
+export function defaultTessellate(shape: Shape, density: { tol?: number; angular?: number }): Shape {
   const kernel = (getBackends().kernel as {
     brep?: {
       meshShape?: (
