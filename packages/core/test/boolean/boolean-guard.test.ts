@@ -15,7 +15,7 @@
  * - 合法的部分重叠融合：resV < sum 但每个输入都被结果包含 ⇒ 不得误报。
  */
 import { describe, it, expect } from 'vitest'
-import { guardBooleanReport, type BooleanGuardKind } from '../../src/api/internal/boolean-guard'
+import { guardBooleanReport, assertBooleanGuard, type BooleanGuardKind } from '../../src/api/internal/boolean-guard'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import type { BrepHandle } from '../../src/brep/engine/types'
 
@@ -221,3 +221,29 @@ describe('guardCutReport / guardCommonReport 基本分支', () => {
 
 // 类型导出占位：确保 BooleanGuardKind 导入在编译期有效（运行时不影响）。
 export type __GuardKind = BooleanGuardKind
+
+describe('assertBooleanGuard P0-2 invalid 出口', () => {
+  it('kernel isValid=false 优先抛 E_BOOLEAN_INVALID_SHAPE 且 details 带 solid 摘要', () => {
+    const solids = [{ volume: 195.1762, bbox: { min: [0, 0, 0], max: [1, 1, 1] }, valid: false }]
+    let caught: unknown
+    try {
+      assertBooleanGuard('boolean/union', {
+        ok: true,
+        reasons: [],
+        resultVolume: 195.1762,
+        inputVolumes: [194.7097, 0.5192],
+        valid: false,
+        solidCount: 1,
+        solids,
+      } as never)
+    } catch (err) {
+      caught = err
+    }
+    expect(caught).toBeDefined()
+    const e = caught as { code?: string; message?: string; details?: { boolean?: { isValid?: boolean; solidCount?: number } } }
+    expect(e.code).toBe('E_BOOLEAN_INVALID_SHAPE')
+    expect(e.message ?? '').toContain('isValid=false')
+    expect(e.details?.boolean?.isValid).toBe(false)
+    expect(e.details?.boolean?.solidCount).toBe(1)
+  })
+})

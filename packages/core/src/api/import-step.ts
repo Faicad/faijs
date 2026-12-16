@@ -9,6 +9,87 @@ import type { Provenance } from '../topology/naming/lineage'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { parseStepPartMeta } from '../step/stepMetaParser'
 import type { ShapeMeta } from './meta'
+import { reportRuntimeNotice } from '../runtime-state'
+import { inspectShapeHealth, inspectTolerances, type ToleranceReport } from './internal/shape-health'
+
+/** Self-heal options accepted by `cad.import_step({ heal })`. */
+export interface StepHealOptions {
+  /** Maximum allowed tolerance (mm) or `'auto'`. Default 0.01. */
+  maxTolerance?: number | 'auto'
+  /** Sew sheet faces before healing (default false). */
+  sew?: boolean
+  /** Unify same-domain faces after healing (default false). */
+  unifySameDomain?: boolean
+  /** Fix face orientations (default true). */
+  fixOrientation?: boolean
+}
+
+interface StepHealRecord {
+  requested: 'auto' | 'force'
+  executed: boolean
+  skipped: boolean
+  reason?: string
+  maxTolerance: number | 'auto'
+  before: {
+    maxVertexTolerance: number | null
+    maxEdgeTolerance: number | null
+    outlierVertices: number
+    outlierEdges: number
+    outlierCount: number
+    isValid: boolean | null
+  }
+  after: {
+    maxVertexTolerance: number | null
+    maxEdgeTolerance: number | null
+    outlierVertices: number
+    outlierEdges: number
+    outlierCount: number
+    isValid: boolean | null
+  }
+  operations: string[]
+}
+
+function tolSummary(t: ToleranceReport, healthValid: boolean | null): StepHealRecord['before'] {
+  return {
+    maxVertexTolerance: t.max_vertex,
+    maxEdgeTolerance: t.max_edge,
+    outlierVertices: t.outlier_vertices,
+    outlierEdges: t.outlier_edges,
+    outlierCount: t.outlier_vertices + t.outlier_edges,
+    isValid: healthValid,
+  }
+}
+
+function parseHealRequest(raw: unknown):
+  | { requested: 'auto'; config: StepHealOptions }
+  | { requested: 'force'; config: StepHealOptions }
+  | undefined {
+  if (raw === undefined || raw === false) return undefined
+  if (raw === 'auto') return { requested: 'auto', config: {} }
+  if (raw === true) return { requested: 'force', config: {} }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return { requested: 'force', config: raw as StepHealOptions }
+  }
+  throw new OpError('import_step', 'E_ARGS', '[api/import_step] heal must be "auto" | boolean | { maxTolerance?, sew?, unifySameDomain?, fixOrientation? }')
+}
+
+function emitToleranceOutlier(diag: ToleranceReport, op: string): void {
+  reportRuntimeNotice(
+    `[faijs] import_step: tolerance outlier detected (vertices=${diag.outlier_vertices}, edges=${diag.outlier_edges}, ` +
+      `maxVertex=${diag.max_vertex ?? 'n/a'}, maxEdge=${diag.max_edge ?? 'n/a'}); re-import with { heal: 'auto' } to align tolerances`,
+    {
+      code: 'W_STEP_TOLERANCE_OUTLIER',
+      severity: 'warn',
+      op,
+      details: {
+        outlierVertices: diag.outlier_vertices,
+        outlierEdges: diag.outlier_edges,
+        maxVertexTolerance: diag.max_vertex,
+        maxEdgeTolerance: diag.max_edge,
+      },
+    },
+  )
+}
 
 /** 尽力把 ArrayBuffer 当 UTF-8 文本解出；非文本（如 .brp 二进制）返回 undefined。 */
 function decodeStepText(buffer: ArrayBuffer): string | undefined {
@@ -58,6 +139,171 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
   // 文本走 kernel.fromBREP，其余（STEP/STP）走 kernel.importStep。
   const { solid: solidHandle, shape } = loadBrep(kernel, buffer, { allowNonSolid: true })
   let solid = solidHandle
+  const diagnose = params.diagnose === true
+  const healReq = parseHealRequest(params.heal)
+  if (healReq !== undefined) {
+    if (params.maxTolerance !== undefined) healReq.config = { ...healReq.config, maxTolerance: params.maxTolerance as number | 'auto' }
+    if (params.sew !== undefined) healReq.config = { ...healReq.config, sew: params.sew === true }
+    if (params.unifySameDomain !== undefined) healReq.config = { ...healReq.config, unifySameDomain: params.unifySameDomain === true }
+    if (params.fixOrientation !== undefined) healReq.config = { ...healReq.config, fixOrientation: params.fixOrientation === true }
+  }
+  let healRecord: StepHealRecord | undefined
+
+  // ── P1-7: optional tolerance self-heal (never moves geometry points) ──
+  const beforeTol = inspectTolerances(kernel, solid)
+  const beforeHealth = inspectShapeHealth(kernel, solid)
+  if (healReq === undefined) {
+    if (diagnose && (beforeTol.outlier_vertices > 0 || beforeTol.outlier_edges > 0)) {
+      emitToleranceOutlier(beforeTol, 'import_step')
+    }
+  } else {
+    const cfg = healReq.config
+    const maxTolerance: number | 'auto' = cfg.maxTolerance ?? 0.01
+    if (maxTolerance !== 'auto' && (typeof maxTolerance !== 'number' || !Number.isFinite(maxTolerance) || maxTolerance < 0)) {
+      throw new OpError('import_step', 'E_ARGS', `[api/import_step] heal.maxTolerance must be a number >= 0 or 'auto', got ${String(cfg.maxTolerance)}`)
+    }
+    const fixOrientation = cfg.fixOrientation ?? true
+    const sew = cfg.sew === true
+    const unifySameDomain = cfg.unifySameDomain === true
+    const beforeSummary = tolSummary(beforeTol, beforeHealth.is_valid)
+    const hasAnomaly =
+      beforeTol.outlier_vertices > 0 ||
+      beforeTol.outlier_edges > 0 ||
+      beforeHealth.is_valid === false
+    const maxObserved = Math.max(beforeTol.max_vertex ?? 0, beforeTol.max_edge ?? 0)
+    const effectiveTol = maxTolerance === 'auto'
+      ? Math.max(0.01, maxObserved * 2)
+      : maxTolerance
+
+    const record: StepHealRecord = {
+      requested: healReq.requested,
+      executed: false,
+      skipped: false,
+      maxTolerance,
+      before: beforeSummary,
+      after: { ...beforeSummary },
+      operations: [],
+    }
+    healRecord = record
+
+    const shouldRun = healReq.requested === 'force' || hasAnomaly
+    let skipReason: string | undefined
+    if (!shouldRun) {
+      skipReason = 'no tolerance/orientation anomalies detected'
+    } else if (maxTolerance !== 'auto' && maxObserved > maxTolerance + 1e-12) {
+      skipReason = `max observed tolerance ${maxObserved} exceeds heal.maxTolerance ${maxTolerance}`
+    }
+    if (skipReason !== undefined) {
+      record.skipped = true
+      record.reason = skipReason
+      if (healReq.requested === 'force') {
+        throw new OpError(
+          'import_step',
+          'E_STEP_HEAL_FAILED',
+          `[api/import_step] E_STEP_HEAL_FAILED: ${skipReason}`,
+        )
+      }
+      if (diagnose) {
+        reportRuntimeNotice(
+          `[faijs] import_step: STEP heal skipped (${skipReason}); keeping the original shape`,
+          { code: 'W_STEP_HEAL_SKIPPED', severity: 'warn', op: 'import_step', details: { reason: skipReason } },
+        )
+      }
+    } else {
+      let current = solid
+      const operations: string[] = []
+      try {
+        // 1) tolerance alignment (ShapeFix_Shape via healSolid) — tolerances only
+        if (typeof kernel.healSolid === 'function') {
+          const repaired = kernel.healSolid(current, effectiveTol)
+          if (repaired !== current) {
+            try { kernel.release(current) } catch { /* ignore */ }
+            current = repaired
+          }
+          operations.push('healSolid')
+        }
+        // 2) face orientation fix
+        if (fixOrientation && typeof kernel.fixFaceOrientations === 'function') {
+          const fixed = kernel.fixFaceOrientations(current)
+          if (fixed !== current) {
+            try { kernel.release(current) } catch { /* ignore */ }
+            current = fixed
+          }
+          operations.push('fixFaceOrientations')
+        }
+        // 3) explicit sew (faces → sewn solid/shell)
+        if (sew) {
+          let faces: ReturnType<BrepEngineApi['getSubShapes']> = []
+          try { faces = kernel.getSubShapes(current, 'face') } catch { faces = [] }
+          if (faces.length > 0) {
+            let sewn: ReturnType<BrepEngineApi['sewAndSolidify']> | undefined
+            if (typeof kernel.sewAndSolidify === 'function') sewn = kernel.sewAndSolidify(faces, effectiveTol)
+            else if (typeof kernel.sew === 'function') sewn = kernel.sew(faces, effectiveTol)
+            for (const f of faces) { try { kernel.release(f) } catch { /* ignore */ } }
+            if (sewn !== undefined && sewn !== current) {
+              try { kernel.release(current) } catch { /* ignore */ }
+              current = sewn
+              operations.push('sew')
+            }
+          }
+        }
+        // 4) explicit unifySameDomain
+        if (unifySameDomain && typeof kernel.unifySameDomain === 'function') {
+          const unified = kernel.unifySameDomain(current)
+          if (unified !== current) {
+            try { kernel.release(current) } catch { /* ignore */ }
+            current = unified
+          }
+          operations.push('unifySameDomain')
+        }
+        const afterHealth = inspectShapeHealth(kernel, current)
+        const afterTol = inspectTolerances(kernel, current)
+        if (afterHealth.is_valid === false) {
+          throw new Error('result shape is still invalid after healing')
+        }
+        solid = current
+        record.executed = operations.length > 0
+        record.operations = operations
+        record.after = tolSummary(afterTol, afterHealth.is_valid)
+        if (diagnose) {
+          reportRuntimeNotice(
+            `[faijs] import_step: STEP heal executed (${operations.join(', ') || 'no-op'}); ` +
+              `maxVertex ${record.before.maxVertexTolerance ?? 'n/a'} → ${record.after.maxVertexTolerance ?? 'n/a'}, ` +
+              `maxEdge ${record.before.maxEdgeTolerance ?? 'n/a'} → ${record.after.maxEdgeTolerance ?? 'n/a'}, ` +
+              `outliers ${record.before.outlierCount} → ${record.after.outlierCount}`,
+            {
+              code: 'I_STEP_HEAL',
+              severity: 'info',
+              op: 'import_step',
+              details: { ...record },
+            },
+          )
+        }
+      } catch (err) {
+        if (healReq.requested === 'force') {
+          throw new OpError(
+            'import_step',
+            'E_STEP_HEAL_FAILED',
+            `[api/import_step] E_STEP_HEAL_FAILED: STEP heal failed: ${err instanceof Error ? err.message : String(err)}`,
+          )
+        }
+        // auto: keep the original shape and report the skip
+        if (current !== solid) {
+          try { kernel.release(current) } catch { /* ignore */ }
+        }
+        record.executed = false
+        record.skipped = true
+        record.reason = err instanceof Error ? err.message : String(err)
+        if (diagnose) {
+          reportRuntimeNotice(
+            `[faijs] import_step: STEP heal skipped (${record.reason}); keeping the original shape`,
+            { code: 'W_STEP_HEAL_SKIPPED', severity: 'warn', op: 'import_step', details: { reason: record.reason } },
+          )
+        }
+        if (diagnose) emitToleranceOutlier(beforeTol, 'import_step')
+      }
+    }
+  }
   // P2（设计文档 2026-10-05-meta §5.2 读）：从 STEP (P21) 文本捞伙伴级描述/属性
   // 挂 `shape.meta`（name 已由 OCCT label 提供，description/UDA 由纯文本补充）。
   // 非文本/非 STEP 内容跳过，绝不抛。
@@ -91,6 +337,16 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
       shape.meta = shapeMeta
     }
   }
+  if (healRecord !== undefined) {
+    const shapeMeta: ShapeMeta = {
+      ...(shape.meta ?? {}),
+      metadata: {
+        ...(shape.meta?.metadata ?? {}),
+        'faijs:stepHeal': JSON.stringify(healRecord),
+      },
+    }
+    shape.meta = shapeMeta
+  }
   // E3（H12）：链根建 roleTable——导入文件的面没有语义名，按枚举序命名
   // imported:<i>（同一文件重复导入，枚举序稳定，role 名跨次导入保持一致）。
   const stmtId = String(getCurrentStmt()?.id ?? '')
@@ -122,6 +378,9 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
  * @name import_step
  * @param params.path - 本地绝对路径（宿主 resolveFile 解析）。type:string required:true
  * @param params.normalize - `true` 时平移几何使包围盒最小角对齐原点（xmin/ymin/zmin → 0），消除大坐标偏移；原始 placement 记录在 `shape.meta.metadata['faijs:originalPlacement']`。type:boolean required:false
+ * @param params.heal - 容差自愈：'auto' 检测到异常才修（不改坐标），true/对象强制修复；默认不修。type:'auto'|boolean|{maxTolerance?:number|'auto',sew?:boolean,unifySameDomain?:boolean,fixOrientation?:boolean} required:false
+ * @param params.maxTolerance - heal 的最大容差（mm），默认 0.01；可写 'auto'。type:number|'auto' required:false
+ * @param params.diagnose - true 时输出 W_STEP_TOLERANCE_OUTLIER（未修时）或 I_STEP_HEAL / W_STEP_HEAL_SKIPPED。type:boolean required:false
  * @returns Promise<Shape> 持 OCCT 句柄的几何（非实体亦可）。
  * @example
  * const a = cad.import_step({ path: 'D:/models/box.step' })

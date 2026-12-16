@@ -95,12 +95,13 @@ describe('cad.extrude combine cut (P2)', () => {
     `)).rejects.toThrow(/E_EXTRUDE_CUT_NO_BASE/)
   })
 
-  it('combine cut without upTo throws E_EXTRUDE_CUT_REQUIRES_UPTO', async () => {
-    await expect(runCode(`
+  it('combine cut with fixed length subtracts prism from baseFeature (P0-3)', async () => {
+    const outputs = await runCode(`
       let base = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })
       let sk = cad.profile({ contours: [${SQUARE_2X2}] })
       let result = cad.extrude(sk, { length: 10, baseFeature: base, combine: 'cut' })
-    `)).rejects.toThrow(/E_EXTRUDE_CUT_REQUIRES_UPTO/)
+    `)
+    expect(volumeOf(outputs.get(asPartName('result'))!)).toBeCloseTo(10000 - 4 * 10, 1)
   })
 })
 

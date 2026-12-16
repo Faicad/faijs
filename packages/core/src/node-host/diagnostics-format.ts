@@ -14,6 +14,8 @@ export interface DiagnosticFormatOptions {
   verbose?: boolean
   /** 每个 code 默认最多展示的不同示例数（缺省 3）。 */
   maxExamples?: number
+  /** 隐藏展示的 warning code 列表；'all' 隐藏全部 warning 组。不影响原始条目/JSON。 */
+  quietWarnings?: string[]
 }
 
 /** 诊断格式化结果（摘要行 + 计数）。 */
@@ -153,7 +155,11 @@ export function formatDiagnosticEntries(
   }
 
   formatGroup('errors', groups.errors)
-  formatGroup('warnings', groups.warnings)
+  const quiet = options?.quietWarnings
+  const visibleWarnings = !quiet || quiet.length === 0
+    ? groups.warnings
+    : groups.warnings.filter((e) => !(quiet.includes('all') || quiet.includes(e.code)))
+  formatGroup('warnings', visibleWarnings)
 
   if (groups.info.length === 0) {
     lines.push('info: none')

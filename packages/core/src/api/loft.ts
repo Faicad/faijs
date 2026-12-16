@@ -20,6 +20,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
 import { toProfileWireView } from './internal/profile-wire'
+import { analyzeLoftInput, formatLoftSectionFailure } from './internal/loft-diagnostics'
 
 /** 放样配置（基础 = 两内核交集）。 */
 export interface LoftOptions {
@@ -32,6 +33,8 @@ export interface LoftOptions {
    * 先放样为壳，再缝合、固化成实体。**occt-only**（brepkit/smlib 的 `loftShell` 显式失败）。
    */
   closed?: boolean
+  /** 输出 I_LOFT_INPUT 截面诊断（截面数/顶点/边/绕向/是否线性排列）。 */
+  diagnose?: boolean
 }
 
 /** PointInput → BrepVec3（旧 toVec3 同口径）。 */
@@ -56,6 +59,7 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
     throw new Error('E_LOFT_CLOSED_SECTIONS: closed loft needs at least 3 sections')
   }
   const kernel = getBrepApi()
+  const analysis = analyzeLoftInput(kernel, wireViews, ruled, opts?.diagnose, 'loft')
   try {
     if (closed) {
       // Repeat the first section, loft as an open shell, sew the seam, then solidify.
@@ -73,7 +77,7 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
     return fromBrep(solidToShape(kernel, h), { solid: h })
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    throw new Error(`E_LOFT_FAILED: loft failed: ${raw}`, { cause: e })
+    throw new Error(`E_LOFT_FAILED: loft failed${formatLoftSectionFailure(analysis)}: ${raw}`, { cause: e })
   } finally {
     // 面→外环产出的 wire 是 arena 新句柄（曲线借用不 release）
     for (const w of wireViews) {

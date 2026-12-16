@@ -54,19 +54,19 @@ describe('fai_split dimension declaration (unit-system G3; §9.2 补齐)', () =>
 
 describe('op paramDims declarations (unit-system G3)', () => {
   it('box', () => {
-    expect(dualOpMetaOf(box)?.paramDims).toEqual({ width: 'length', depth: 'length', height: 'length', segments: 'plain' })
+    expect(dualOpMetaOf(box)?.paramDims).toEqual({ width: 'length', depth: 'length', height: 'length', pnt: 'length', segments: 'plain' })
   })
 
   it('sphere', () => {
-    expect(dualOpMetaOf(sphere)?.paramDims).toEqual({ radius: 'length', segments: 'plain' })
+    expect(dualOpMetaOf(sphere)?.paramDims).toEqual({ radius: 'length', pnt: 'length', segments: 'plain' })
   })
 
   it('cylinder', () => {
-    expect(dualOpMetaOf(cylinder)?.paramDims).toEqual({ radius: 'length', height: 'length', segments: 'plain' })
+    expect(dualOpMetaOf(cylinder)?.paramDims).toEqual({ radius: 'length', height: 'length', pnt: 'length', segments: 'plain' })
   })
 
   it('cone', () => {
-    expect(dualOpMetaOf(cone)?.paramDims).toEqual({ radiusBottom: 'length', radiusTop: 'length', height: 'length', segments: 'plain' })
+    expect(dualOpMetaOf(cone)?.paramDims).toEqual({ radiusBottom: 'length', radiusTop: 'length', height: 'length', pnt: 'length', segments: 'plain' })
   })
 
   it('wedge', () => {

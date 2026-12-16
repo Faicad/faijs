@@ -27,6 +27,13 @@ import { assertSecure, isSafeGlobalIdent, type SecurityPolicy } from './security
 import type { DimName, DimDecl, DimSpec } from '../units'
 import { SCRIPT_UNIT_NAMES, UNIT_DIM, UNIT_SCALE, SCRIPT_UNIT_TO_NAME, isRadianByValue } from '../units'
 import { PATTERN_MODE_KEYS, PATTERN_MODES, PATTERN_TAG_KEYS } from '../sketch/pattern-spec'
+import {
+  validateScriptUnitsObject,
+  unitWrapConstant,
+  describeDefaultUnits,
+  type ScriptUnitDecls,
+  type ScriptUnitDim,
+} from './script-units'
 
 // ── UiMetadata 类型（§4.1） ──
 
@@ -129,6 +136,8 @@ export interface KeepDeclaration {
 export interface RadianWrapRange {
   start: number
   end: number
+  /** 乘的脚本常量名；缺省 'RADIAN'。setUnits 默认单位换算用 'INCH'/'CM' 等。 */
+  unit?: string
 }
 
 /** 元数据提取器输出：UI 通道的完整元数据面（§4.1）。 */
@@ -165,6 +174,10 @@ export interface UiMetadata {
    * 只给区间不给文本，运行时按自己的 `code` 切片改写（行号不变、不改 AST）。
    */
   radianWraps?: RadianWrapRange[]
+  /** setUnits 默认单位换算的源码改写区间（`* INCH` / `* RADIAN` 等）。 */
+  unitWraps?: RadianWrapRange[]
+  /** 脚本 cad.setUnits 显式声明的默认单位（未调用时为空对象）。 */
+  scriptUnits?: ScriptUnitDecls
 }
 
 // ── AST 辅助 ──
@@ -628,6 +641,12 @@ interface ValueParseCtx {
   dimWarnings: ParseError[]
   /** 弧度实参改写区间累积（角度槽里含 `Math.PI` 的实参 → 运行时包 `* RADIAN`） */
   radianWraps: RadianWrapRange[]
+  /** setUnits 默认单位换算改写区间（裸数字按非基本默认单位读 → 运行时包 `* INCH` 等） */
+  unitWraps: RadianWrapRange[]
+  /** 脚本级默认单位声明（cad.setUnits）；未声明的维度参与一次性裸数字警告 */
+  scriptUnits: ScriptUnitDecls
+  /** 未显式声明默认单位的裸数字出现点（汇总成一次 E_DIM_BARE_NUMBER 警告） */
+  bareNumberSites: Array<{ line: number; dim: DimName; src: string }>
   /** 扁平代码封装头占用行数（容器代码为 0）。报错行号必须扣掉它，见 userLineOf */
   lineOffset?: number
   /**
@@ -931,7 +950,11 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
   // 只认 `!usedParam && !usedUnit`：显式 `* DEGREE` / `* RADIAN` 走单位折叠
   // （usedUnit），变量与参数走「按度读 + 既有警告」——静态判据拿不到运行时的值，
   // 猜它就是把启发式变成隐蔽行为。
-  if (expectedDim === 'angle' && !usesConversionFn) {
+  // P1-5：脚本显式声明了该维度默认单位时不做弧度猜测——裸数字严格按声明单位读。
+  const scriptDimUnit = (expectedDim === 'length' || expectedDim === 'angle')
+    ? ctx.scriptUnits[expectedDim as ScriptUnitDim]
+    : undefined
+  if (expectedDim === 'angle' && !usesConversionFn && scriptDimUnit === undefined) {
     const folded = tryFoldConstExpr(node, ctx.symbols)
     if (
       folded.ok &&
@@ -1011,16 +1034,21 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
   // 差 57.3 倍，读错一次就静默错）。
   if (actualDim === 'bare') {
     const src = ctx.sourceText.slice(node.start, node.end)
-    // 角度槽要多给一条出路（2026-12-06 设计 §13.5「静态可达边界」）：变量的值静态
-    // 不可知，数值启发式不猜它——调用方要么写 `* RADIAN`，要么写 `* DEGREE`。
-    const angleHint = expectedDim === 'angle' ? `, or \`${src} * RADIAN\` if you meant radians` : ''
-    ctx.dimWarnings.push(new ParseError(
-      `bare number without a unit is read in ${BASE_UNIT_OF_DIM[expectedDim] ?? 'the base unit'} ` +
-        `(${expectedDim} slot); write the unit explicitly (e.g. \`20 * MM\`, \`45 * DEGREE\`${angleHint}): ` +
-        `"${src}"`,
-      userLineOf(node, ctx.lineOffset),
-      'E_DIM_BARE_NUMBER',
-    ))
+    // P1-5: script explicitly declared a default unit for this dimension ⇒
+    // no warning; wrap source range with the unit constant (inch → * INCH).
+    if (scriptDimUnit !== undefined) {
+      const unitConst = unitWrapConstant(scriptDimUnit)
+      if (unitConst !== null) {
+        ctx.unitWraps.push({
+          start: node.start - ctx.codeOffset,
+          end: node.end - ctx.codeOffset,
+          unit: unitConst,
+        })
+      }
+      return
+    }
+    // Undeclared dimension: accumulate; one aggregated warning per execution.
+    ctx.bareNumberSites.push({ line: userLineOf(node, ctx.lineOffset), dim: expectedDim, src })
     return
   }
 
@@ -2012,6 +2040,163 @@ export type OpDimMap = Record<string, OpDimDecl>
  * @returns the full UI metadata surface.
  * @throws ParseError — 含行号（analyzeCode 抛错契约不变）。
  */
+function isCadSetUnitsCall(node: ASTNode, nsNames: Set<string>): boolean {
+  if (!node || node.type !== 'CallExpression') return false
+  const callee = node.callee
+  if (!callee || callee.type !== 'MemberExpression' || callee.computed) return false
+  if (callee.property?.type !== 'Identifier' || callee.property.name !== 'setUnits') return false
+  if (callee.object?.type !== 'Identifier') return false
+  return nsNames.has(callee.object.name)
+}
+
+function findSetUnitsCalls(node: ASTNode, nsNames: Set<string>, out: ASTNode[]): void {
+  if (!node || typeof node !== 'object') return
+  if (Array.isArray(node)) {
+    for (const item of node) findSetUnitsCalls(item, nsNames, out)
+    return
+  }
+  if (isCadSetUnitsCall(node, nsNames)) out.push(node)
+  for (const key of Object.keys(node)) {
+    if (key === 'loc' || key === 'range' || key === 'start' || key === 'end') continue
+    const v = node[key]
+    if (v && typeof v === 'object') findSetUnitsCalls(v, nsNames, out)
+  }
+}
+
+function parseSetUnitsCall(call: ASTNode, line: number): ScriptUnitDecls {
+  const args = call.arguments ?? []
+  if (args.length !== 1) {
+    throw new ParseError(
+      'cad.setUnits expects exactly one literal object argument, e.g. cad.setUnits({ length: "inch" })',
+      line,
+      'E_UNITS_POSITION',
+      undefined,
+      undefined,
+      undefined,
+      '把 cad.setUnits 放在脚本第一条建模语句之前，并只传一个字面量对象：cad.setUnits({ length: "mm", angle: "degree" })',
+    )
+  }
+  const arg = args[0]
+  if (!arg || arg.type !== 'ObjectExpression') {
+    throw new ParseError(
+      'cad.setUnits argument must be an object literal (variable/dynamic expressions are not allowed)',
+      line,
+      'E_UNITS_POSITION',
+      undefined,
+      undefined,
+      undefined,
+      'cad.setUnits({ length: "mm", angle: "degree" })，字段仅支持 length / angle。',
+    )
+  }
+  const obj: Record<string, unknown> = {}
+  for (const prop of arg.properties ?? []) {
+    if (prop.type !== 'Property' || prop.computed || prop.kind !== 'init' || prop.method || prop.shorthand) {
+      throw new ParseError(
+        'cad.setUnits object must be a plain literal object with static keys/values',
+        line,
+        'E_UNITS_POSITION',
+      )
+    }
+    const keyNode = prop.key
+    const key = keyNode?.type === 'Identifier'
+      ? keyNode.name
+      : (keyNode?.type === 'Literal' && typeof keyNode.value === 'string' ? keyNode.value : null)
+    if (key === null) {
+      throw new ParseError('cad.setUnits keys must be static identifiers/strings', line, 'E_UNITS_POSITION')
+    }
+    const valueNode = prop.value
+    if (!valueNode || valueNode.type !== 'Literal') {
+      throw new ParseError(
+        `cad.setUnits value for "${key}" must be a string literal unit name`,
+        line,
+        'E_UNITS_POSITION',
+      )
+    }
+    obj[key] = valueNode.value
+  }
+  const validated = validateScriptUnitsObject(obj)
+  if (!validated.ok) {
+    throw new ParseError(
+      validated.message,
+      line,
+      validated.code,
+      undefined,
+      undefined,
+      undefined,
+      'length 可取 mm/cm/m/micron/inch/foot/yard；angle 可取 degree/radian。',
+    )
+  }
+  return validated.decls
+}
+
+/**
+ * P1-5: scan top-level `cad.setUnits` calls (single, first configuration call,
+ * literal object); any nested/repeated/late call is E_UNITS_POSITION.
+ */
+function extractSetUnitsDeclaration(
+  bodyNodes: ASTNode[],
+  nsNames: Set<string>,
+  lineOffset: number,
+): { stmt: ASTNode | undefined; decls: ScriptUnitDecls } {
+  const topCalls: Array<{ call: ASTNode; stmt: ASTNode; index: number }> = []
+  for (let i = 0; i < bodyNodes.length; i++) {
+    const stmt = bodyNodes[i]
+    if (stmt.type === 'ExpressionStatement' && isCadSetUnitsCall(stmt.expression, nsNames)) {
+      topCalls.push({ call: stmt.expression, stmt, index: i })
+      continue
+    }
+    const nested: ASTNode[] = []
+    findSetUnitsCalls(stmt, nsNames, nested)
+    if (nested.length > 0) {
+      throw new ParseError(
+        'cad.setUnits(...) must be a top-level configuration call (not inside a block/function/expression)',
+        userLineOf(nested[0], lineOffset),
+        'E_UNITS_POSITION',
+        undefined,
+        undefined,
+        undefined,
+        '把 cad.setUnits({ length: "mm", angle: "degree" }) 单独写在脚本顶部、第一条建模语句之前。',
+      )
+    }
+  }
+  if (topCalls.length > 1) {
+    throw new ParseError(
+      'cad.setUnits(...) may only be called once per script',
+      userLineOf(topCalls[1]!.stmt, lineOffset),
+      'E_UNITS_POSITION',
+      undefined,
+      undefined,
+      undefined,
+      '合并为一次 cad.setUnits({ length: ..., angle: ... }) 调用。',
+    )
+  }
+  if (topCalls.length === 0) return { stmt: undefined, decls: {} }
+  const { call, stmt, index } = topCalls[0]!
+  for (let i = 0; i < index; i++) {
+    const prev = bodyNodes[i]
+    if (prev.type === 'FunctionDeclaration' || prev.type === 'EmptyStatement' || prev.type === 'ImportDeclaration') {
+      continue
+    }
+    throw new ParseError(
+      'cad.setUnits(...) must appear before the first modeling statement',
+      userLineOf(stmt, lineOffset),
+      'E_UNITS_POSITION',
+      undefined,
+      undefined,
+      undefined,
+      '把 cad.setUnits 移到第一条建模语句之前（可在 import 之后、const/几何调用之前）。',
+    )
+  }
+  const decls = parseSetUnitsCall(call, userLineOf(stmt, lineOffset))
+  return { stmt, decls }
+}
+
+/**
+ * Extract script UI metadata (symbols, graph, units, diagnostics).
+ * @param code - faijs source text.
+ * @param options - extraction options.
+ * @returns extracted UI metadata.
+ */
 export function extractMetadata(code: string, options?: ExtractMetadataOptions): UiMetadata {
   // A1：安全门禁前置——在 acornParse 之前对原始 code 扫描，行号与用户编辑器一致。
   // security 与 looseVars 正交：安全规则不受 looseVars 影响。
@@ -2179,6 +2364,12 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
   }
   const bodyNodes = body.body
 
+  // P1-5: cad.setUnits 顶层配置调用（重复/非顶层/首条建模语句之后 → E_UNITS_POSITION）。
+  const setUnitsNsNames = new Set<string>([defaultNsName, 'cad', ...symbols.nsBindings.keys()])
+  const setUnitsDecl = extractSetUnitsDeclaration(bodyNodes, setUnitsNsNames, lineOffset)
+  const setUnitsStmtNode = setUnitsDecl.stmt
+  const scriptUnits: ScriptUnitDecls = setUnitsDecl.decls
+
   // 顶层函数预扫描（本机函数集）
   for (const n of bodyNodes) {
     if (n.type === 'FunctionDeclaration' && n.id?.type === 'Identifier') {
@@ -2206,11 +2397,15 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
   const allDimWarnings: ParseError[] = []
   // 2026-12-04：角度槽里的弧度实参（含 Math.PI）→ 运行时包 `* RADIAN` 的改写区间
   const allRadianWraps: RadianWrapRange[] = []
+  // P1-5: setUnits 默认单位换算改写区间 + 裸数字汇总点
+  const allUnitWraps: RadianWrapRange[] = []
+  const allBareNumberSites: Array<{ line: number; dim: DimName; src: string }> = []
   // 阶段 2：变量量纲环境（跨语句共享，按声明顺序填充）——见 ValueParseCtx.dimEnv
   const dimEnv: DimEnv = new Map()
 
   // ── 逐顶层语句分类 ──
   for (const stmtNode of bodyNodes) {
+    if (stmtNode === setUnitsStmtNode) continue // cad.setUnits 是配置声明，不是建模语句/块
     const rawLine = lineOf(stmtNode)
     const line = lineOffset ? rawLine - lineOffset : rawLine
     const vctx: ValueParseCtx = {
@@ -2226,6 +2421,9 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
       dimErrors: allDimErrors,
       dimWarnings: allDimWarnings,
       radianWraps: allRadianWraps,
+      unitWraps: allUnitWraps,
+      scriptUnits,
+      bareNumberSites: allBareNumberSites,
       lineOffset,
       dimEnv,
     }
@@ -2405,6 +2603,43 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
     ]),
   ].sort()
 
+  // P1-5: 未显式声明默认单位的裸数字汇总为一条 E_DIM_BARE_NUMBER 警告（不阻断）。
+  // 已用 cad.setUnits 声明的维度不会进入 allBareNumberSites（checkDim 直接返回）。
+  if (allBareNumberSites.length > 0) {
+    const firstLine = Math.min(...allBareNumberSites.map((s) => s.line))
+    const count = allBareNumberSites.length
+    const defaults = describeDefaultUnits(scriptUnits)
+    const dims = [...new Set(allBareNumberSites.map((s) => s.dim))]
+    const dimDesc = dims.map((d) => `${d} defaults to ${(defaults as Record<string, string>)[d as string] ?? BASE_UNIT_OF_DIM[d as DimName] ?? 'base'}`).join(', ')
+    // 保留每个维度的槽位标签、默认读法与代表性字面量，旧诊断文案（read in degree / (angle slot) / "20"）仍可检索。
+    const siteSummary = dims.map((d) => {
+      const unit = (defaults as Record<string, string>)[d as string] ?? BASE_UNIT_OF_DIM[d as DimName] ?? 'the base unit'
+      const vals = [...new Set(allBareNumberSites.filter((s) => s.dim === d).map((s) => `"${s.src}"`))]
+      const shown = vals.slice(0, 8).join(', ') + (vals.length > 8 ? `, … (+${vals.length - 8} more)` : '')
+      return `(${d} slot) is read in ${unit} by default: ${shown}`
+    }).join('; ')
+    const radianHint = dims.includes('angle')
+      ? `; for angles you can also write \`value * RADIAN\` if you meant radians`
+      : ''
+    allDimWarnings.push(new ParseError(
+      `bare number without a unit: ${count} occurrence${count === 1 ? '' : 's'} (first at line ${firstLine}); ` +
+        `default units: ${dimDesc}; ${siteSummary}. Write units explicitly (e.g. \`20 * MM\`, \`45 * DEGREE\`${radianHint}) ` +
+        `or declare script defaults with cad.setUnits({ length: '...', angle: '...' })`,
+      firstLine,
+      'E_DIM_BARE_NUMBER',
+      undefined,
+      undefined,
+      {
+        count,
+        firstLine,
+        defaults,
+        sites: allBareNumberSites.slice(0, 20),
+      },
+      `在脚本顶部写 cad.setUnits({ length: 'mm', angle: 'degree' }) 可声明默认单位，` +
+        `或给裸数字补显式单位（20 * MM / 45 * DEGREE）。`,
+    ))
+  }
+
   // P6/D8+（2026-10-25）：算子级量纲语义——常开 pass（`**` 指数必须无量纲；`+`/`-` 不得
   // 裸数字混量纲）。不依赖 opDims ⇒ check() 与 execute() 同时生效。
   // 放在结尾统一抛错之前：两条路径都只认 allDimErrors[0]。
@@ -2415,7 +2650,7 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
     throw allDimErrors[0]
   }
 
-  return { lines, params, imports, functions, blocks, keep: symbols.keep, meta, terminalShapes, argSources, names, dimWarnings: allDimWarnings, radianWraps: allRadianWraps }
+  return { lines, params, imports, functions, blocks, keep: symbols.keep, meta, terminalShapes, argSources, names, dimWarnings: allDimWarnings, radianWraps: allRadianWraps, unitWraps: allUnitWraps, scriptUnits }
 }
 
 function isLiteralValue(init: ASTNode): boolean {
@@ -2442,12 +2677,28 @@ function onlyWhitespaceAndComments(text: string): boolean {
  * （顶层、函数体、箭头块体）拒绝。动机：循环语法无法被安全执行——静态只
  * 告警不拒绝、运行期无迭代上限、deadline 管不到块内原生死循环（R-7）。
  */
+/** 禁用循环的统一改写示例（2026-12-16 P1-6）。 */
+export const LOOP_REWRITE_HINT =
+  'Use array methods instead:\n' +
+  '  const parts = [0, 1, 2].map((i) => cad.box(10, 10, 10, { pnt: [i * 12, 0, 0] }));\n' +
+  '  const holes = specs.flatMap((s) => [cad.cylinder(s.r, s.h, { pnt: s.p })]);\n' +
+  '  const body = specs.reduce((acc, s) => cad.cut(acc, makeCut(s)), base);'
+
+const LOOP_NODE_TYPES = new Set([
+  'ForStatement',
+  'ForInStatement',
+  'ForOfStatement',
+  'WhileStatement',
+  'DoWhileStatement',
+])
+
+/** Banned control-flow AST node types mapped to [label, rewrite hint]. */
 export const BANNED_CONTROL_FLOW: Record<string, [string, string]> = {
-  ForStatement: ['for loops', 'use array comprehensions (map/filter/flatMap) or unrolled statements'],
-  ForInStatement: ['for-in loops', 'iterate Object.keys(...) with array methods'],
-  ForOfStatement: ['for-of loops', 'use array methods (map/filter/flatMap/forEach) or unrolled statements'],
-  WhileStatement: ['while loops', 'use array methods or unrolled statements'],
-  DoWhileStatement: ['do-while loops', 'use array methods or unrolled statements'],
+  ForStatement: ['for loops', LOOP_REWRITE_HINT],
+  ForInStatement: ['for-in loops', LOOP_REWRITE_HINT],
+  ForOfStatement: ['for-of loops', LOOP_REWRITE_HINT],
+  WhileStatement: ['while loops', LOOP_REWRITE_HINT],
+  DoWhileStatement: ['do-while loops', LOOP_REWRITE_HINT],
   SwitchStatement: ['switch statements', 'use if/else chains'],
   TryStatement: ['try/catch', 'errors surface through failedAt — remove the try/catch'],
   ThrowStatement: ['throw statements', 'return a value instead of throwing'],
@@ -2471,10 +2722,18 @@ function assertNoBannedControlFlow(root: ASTNode, lineOffset: number): void {
     if (typeof n.type !== 'string') return
     const banned = BANNED_CONTROL_FLOW[n.type]
     if (banned) {
+      const isLoop = LOOP_NODE_TYPES.has(n.type)
+      const message = isLoop
+        ? `${banned[0]} are not allowed in faijs model code. ${banned[1]}`
+        : `${banned[0]} are not allowed in faijs model code (2026-12-11 control-flow narrowing): ${banned[1]}`
       throw new ParseError(
-        `${banned[0]} are not allowed in faijs model code (2026-12-11 control-flow narrowing): ${banned[1]}`,
+        message,
         userLineOf(n, lineOffset),
         'E_CONTROL_FLOW',
+        undefined,
+        undefined,
+        undefined,
+        banned[1],
       )
     }
     for (const key of Object.keys(n)) {

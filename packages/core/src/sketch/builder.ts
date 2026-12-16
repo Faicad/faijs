@@ -21,7 +21,8 @@
 import type { Shape } from '../shape/types'
 import type { SketchConstraint } from './canonical.js'
 import { shapeFromArgs, type ShapeHandleKind, type ShapeHandleRef, type SketchShape } from './shapes.js'
-import { makePlane, namedPlane } from '../geometry2d/bridge/plane'
+import { makePlane, namedPlane, type Vec3Input } from '../geometry2d/bridge/plane'
+import type { PlaneSpec } from '../api/sketch-on-plane'
 
 /** 草图平面的 3D 框架（终端把「草图局部轴」换算成全局轴要用它）。 */
 export interface SketchFrame {
@@ -58,26 +59,40 @@ export interface SketchTerminals {
 
 /** 把 builder 的平面声明解析成 3D 框架（不做任何几何）。 */
 function frameOf(plane: SketchBuilderOptions['plane']): SketchFrame {
-  if (typeof plane === 'string') {
-    const f = namedPlane(plane)
-    return {
-      origin: [f.origin.x, f.origin.y, f.origin.z],
-      xAxis: [f.xDir.x, f.xDir.y, f.xDir.z],
-      normal: [f.zDir.x, f.zDir.y, f.zDir.z],
+  const toV = (v: Vec3Input): [number, number, number] =>
+    Array.isArray(v) ? [v[0]!, v[1]!, v[2]!] : [(v as { x: number }).x, (v as { y: number }).y, (v as { z: number }).z]
+  const spec: PlaneSpec = typeof plane === 'string' ? { plane } : (plane ?? { plane: 'XY' })
+  const name = spec.plane ?? spec.name
+  if (spec.plane !== undefined && spec.name !== undefined && spec.plane !== spec.name) {
+    throw new Error(`E_PLANE_SPEC_CONFLICT: plane spec gives both plane:"${spec.plane}" and name:"${spec.name}"`)
+  }
+  if (name !== undefined && spec.normal !== undefined) {
+    throw new Error(`E_PLANE_SPEC_CONFLICT: plane spec mixes named plane "${name}" with explicit normal`)
+  }
+  const baseOrigin = spec.origin ?? [0, 0, 0]
+  let f = name !== undefined
+    ? namedPlane(name, baseOrigin)
+    : spec.normal !== undefined
+      ? makePlane(baseOrigin, spec.normal, spec.xAxis)
+      : namedPlane('XY', baseOrigin)
+  const offset = spec.offset ?? 0
+  if (!Number.isFinite(offset)) {
+    throw new Error(`E_PLANE_SPEC_BAD_OFFSET: plane offset must be a finite number (mm), got ${String(spec.offset)}`)
+  }
+  if (offset !== 0) {
+    f = {
+      ...f,
+      origin: {
+        x: f.origin.x + offset * f.zDir.x,
+        y: f.origin.y + offset * f.zDir.y,
+        z: f.origin.z + offset * f.zDir.z,
+      },
     }
   }
-  const f = plane
-    ? makePlane(
-        { x: plane.origin[0], y: plane.origin[1], z: plane.origin[2] },
-        { x: plane.normal[0], y: plane.normal[1], z: plane.normal[2] },
-        plane.xAxis ? { x: plane.xAxis[0], y: plane.xAxis[1], z: plane.xAxis[2] } : undefined,
-      )
-    : namedPlane('XY')
-  return {
-    origin: [f.origin.x, f.origin.y, f.origin.z],
-    xAxis: [f.xDir.x, f.xDir.y, f.xDir.z],
-    normal: [f.zDir.x, f.zDir.y, f.zDir.z],
-  }
+  const o = toV(f.origin)
+  const x = toV(f.xDir)
+  const n = toV(f.zDir)
+  return { origin: o, xAxis: x, normal: n }
 }
 
 /** 把 `[x,y,z]`-形状的轴/点收成三元组（其余形态交给下游 op 报错）。 */
@@ -99,10 +114,16 @@ export type SketchBuilderKind = (typeof SKETCH_BUILDER_KINDS)[number]
 
 /** builder 的构造选项（与 `cad.createSketch` 的同名字段同义）。 */
 export interface SketchBuilderOptions {
-  /** 命名平面（默认 'XY'）或显式框架。 */
-  plane?: string | { origin: [number, number, number]; normal: [number, number, number]; xAxis?: [number, number, number] }
+  /** 命名平面（默认 'XY'）、`{ plane, origin?, offset? }` 或显式框架 `{ origin, normal, xAxis? }`。 */
+  plane?: PlaneSpec | string
   /** 产物形态：'face'（默认）| 'wire'。 */
   as?: 'face' | 'wire'
+  /** true 时输出 I_SKETCH_FRAME 诊断。 */
+  diagnose?: boolean
+  /** 位置写法 `beginSketch('XZ', { origin, offset })` 的世界原点（合并进 PlaneSpec）。 */
+  origin?: Vec3Input
+  /** 位置写法 `beginSketch('XZ', { offset })` 的沿法向偏移（mm，合并进 PlaneSpec）。 */
+  offset?: number
 }
 
 /** 交给注入构建函数的参数（与 `cad.createSketch` 的入参逐字同名）。 */
@@ -436,7 +457,7 @@ export function createSketchBuilder(
       built = true
       unbuilt--
     }
-    return build({ shapes, constraints, plane: options.plane, as: options.as })
+    return build({ shapes, constraints, plane: options.plane, as: options.as, ...(options.diagnose ? { diagnose: true } : {}) })
   }
 
   api.build = doBuild

@@ -102,6 +102,17 @@ export interface CompareOptions {
    * perturbation epsilon (default 1e-2; values below 5e-8 perform no attempt).
    */
   booleanPerturbation?: boolean | { maxEpsilonMm?: number }
+  /** Optional progress callback for staged CLI runners (phase name: importA/importB/metrics/booleanAB/booleanBA/perturbation). */
+  onProgress?: (phase: string) => void
+  /**
+   * Optional geometry snapshot callback fired after bbox / topology / volume / COM
+   * metrics are computed and before the boolean stage. A CLI runner can use it to
+   * keep geometry metrics if the (potentially slow) boolean phase is terminated.
+   */
+  onMetrics?: (partial: Pick<
+    StepCompareResult,
+    'labelA' | 'labelB' | 'fileA' | 'fileB' | 'equivalent' | 'bbox' | 'volume' | 'centerOfMass' | 'topology' | 'details' | 'canonicalPose'
+  >) => void
 }
 
 /** One single-axis perturbation attempt of the boolean difference (FA-1). */
@@ -507,7 +518,9 @@ async function runCompare(
   const details: string[] = []
 
   const shapeA = scope.track(kernel.importStep(toExactArrayBuffer(a.data)))
+  opts.onProgress?.('importA')
   let shapeB = scope.track(kernel.importStep(toExactArrayBuffer(b.data)))
+  opts.onProgress?.('importB')
 
   // P7/D3: canonical-pose pre-alignment. Two legal solutions of an
   // underdetermined constraint set differ only by the twist about the free
@@ -845,6 +858,7 @@ async function runCompare(
   // pure edges compound; BRepGProp volume / BRepAlgoAPI_Cut throw on those).
   const hasMass =
     (topoA.solids > 0 || topoA.faces > 0) && (topoB.solids > 0 || topoB.faces > 0)
+  if (!hasMass) opts.onProgress?.('metrics')
   let volA = 0
   let volB = 0
   let volDiff = 0
@@ -861,6 +875,25 @@ async function runCompare(
   let booleanMethod: 'perturbed' | undefined
   let booleanPerturbation: StepCompareResult['booleanDiff']['perturbation']
   let booleanDegenerateReason: StepCompareResult['booleanDiff']['degenerateReason']
+
+  const emitMetrics = (): void => {
+    opts.onMetrics?.({
+      labelA,
+      labelB,
+      fileA: labelA,
+      fileB: labelB,
+      equivalent: false,
+      bbox: { a: bboxA, b: bboxB, match: bboxMatch, maxDiff: bboxDiff },
+      volume: { a: volA, b: volB, match: volMatch, diff: volDiff, diffPct: volPct },
+      centerOfMass: { a: comA, b: comB, match: comMatch, maxDiff: comDiff },
+      topology: { a: topoA, b: topoB, match: topoMatch },
+      details: [...details],
+      ...(canonicalTwistAngle !== undefined
+        ? { canonicalPose: { twistAngleDeg: canonicalTwistAngle, alignedBboxDiff: bboxDiff } }
+        : {}),
+    })
+  }
+
   if (hasMass) {
     volA = kernel.getVolume(shapeA)
     volB = kernel.getVolume(shapeB)
@@ -874,6 +907,9 @@ async function runCompare(
     comDiff = comMaxDiff(comA, comB)
     comMatch = comDiff <= opts.linearTolerance
     details.push(`center-of-mass diff: ${comDiff.toExponential(3)} mm (tol ${opts.linearTolerance})`)
+    opts.onProgress?.('metrics')
+    emitMetrics()
+    opts.onProgress?.('booleanAB')
 
     // canonical-pose pairing is only meaningful for SOLID compounds — a wire/
     // edge compound (2D parametric curves) has no solids; cutting those
@@ -1051,6 +1087,7 @@ async function runCompare(
             const surfaceArea = Math.max(kernel.getSurfaceArea(shapeA), kernel.getSurfaceArea(shapeB))
             const volEqual = Math.abs(volA - volB) <= opts.booleanVolumeTolerance
             const pr = runBooleanPerturbation(kernel, shapeA, shapeB, surfaceArea, volEqual, opts.booleanVolumeTolerance, maxEpsilonMm)
+            opts.onProgress?.('perturbation')
             if (pr.accepted && pr.match) {
               booleanStatus = undefined
               boolMatch = true
@@ -1096,9 +1133,11 @@ async function runCompare(
     }
   } else {
     details.push('volume/COM/boolean: skipped (no solid or face topology in either shape)')
+    emitMetrics()
   }
 
   // Cleanup
+  opts.onProgress?.('booleanBA')
   scope.release(shapeA)
   scope.release(shapeB)
 

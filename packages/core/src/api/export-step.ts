@@ -51,6 +51,12 @@ export interface ExportStepOptions {
    * 引擎不支持指定值时报错，不静默降级。
    */
   schema?: 'AP214' | 'AP242'
+  /**
+   * 是否静默 OCCT 导出日志（默认 `true`）：不把 `Statistics on Transfer (Write)` 等
+   * 内核横幅打印到 stdout/stderr；显式 `false` 可恢复旧日志。只影响日志，不改变
+   * STEP 文本、字节数与 unit/schema 行为。
+   */
+  quiet?: boolean
 }
 
 /** 一个成员 → step 条目：有活句柄给精确 BREP，没有才退回自带三角载荷。 */
@@ -133,6 +139,7 @@ function exportStepInternal(
   const buffer = exportModelSync(entries, 'step', options === undefined ? undefined : {
     unit: options.unit,
     schema: options.schema,
+    quiet: options.quiet ?? true,
   })
   const text = new TextDecoder().decode(new Uint8Array(buffer))
   if (text.length === 0) {

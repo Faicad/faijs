@@ -124,6 +124,55 @@ let part1 = cad.faceFromWire(part0)
     expect(() => validateSolid(meshOnly)).toThrow(/E_VALIDATE_NO_BREP/)
   })
 
+  it('V1b. 新增字段：solid_count / is_valid / shape_type / tolerances / perSolid', async () => {
+    await useOcct()
+    const s = await shapeOf('brep', 'let part0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\nlet p2 = cad.box(10,10,10, { pnt: [30, 0, 0] })\nlet part1 = cad.union(part0, p2, { expectSolids: \'any\' })\n', 'part1')
+    const r = validateSolid(s)
+    expect(r.solid_count).toBe(2)
+    expect(r.shape_type.toLowerCase()).toContain('compound')
+    expect(r.is_valid).toBe(true)
+    expect(typeof r.tolerances.max_vertex).toBe('number')
+    expect(typeof r.tolerances.max_edge).toBe('number')
+    expect(typeof r.tolerances.outlier_vertices).toBe('number')
+    expect(typeof r.tolerances.outlier_edges).toBe('number')
+    expect(r.solids?.length).toBe(2)
+    expect(r.solids![0]!.volume_mm3).toBeCloseTo(1000, 2)
+    expect(r.solids![1]!.box.min[0]).toBeCloseTo(30, 5)
+
+    const single = await shapeOf('brep', 'let part0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\n', 'part0')
+    const rSingle = validateSolid(single)
+    expect(rSingle.solid_count).toBe(1)
+    expect(rSingle.is_valid).toBe(true)
+    expect(rSingle.solids).toBeUndefined()
+    expect(validateSolid(single, { perSolid: true }).solids?.length).toBe(1)
+  })
+
+  it('V1c. 连通并集为 1 solid；双 box 并集为 2 solid 且 expectSolids 三态', async () => {
+    await useOcct()
+    const connected = await shapeOf(
+      'brep',
+      `let a = cad.box(10,10,10)\nlet b = cad.translate(a, [5,0,0])\nlet part0 = cad.union(a, b, { expectSolids: 1 })\n`,
+      'part0',
+    )
+    expect(validateSolid(connected).solid_count).toBe(1)
+    const disjoint = await shapeOf(
+      'brep',
+      `let a = cad.box(10,10,10)\nlet b = cad.box(10,10,10, { pnt: [30,0,0] })\nlet part0 = cad.union(a, b, { expectSolids: 2 })\n`,
+      'part0',
+    )
+    expect(validateSolid(disjoint).solid_count).toBe(2)
+    const fail = await exec(
+      'brep',
+      `let a = cad.box(10,10,10)\nlet b = cad.box(10,10,10, { pnt: [30,0,0] })\nlet p = cad.union(a, b, { expectSolids: 1 })\n`,
+    )
+    expect(fail.failedAt).toBeDefined()
+    expect(fail.failedAt!.code).toBe('E_BOOLEAN_SOLID_COUNT_MISMATCH')
+    const details = fail.failedAt!.details?.boolean as Record<string, unknown>
+    expect(details.expected).toBe(1)
+    expect(details.actual).toBe(2)
+    expect(Array.isArray(details.solids)).toBe(true)
+  })
+
   it('V6. 脚本面 cad.validateSolid(part) 可调用（已注册进 cad 命名空间）', async () => {
     await useOcct()
     const result = await exec(

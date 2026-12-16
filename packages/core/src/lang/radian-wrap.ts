@@ -29,7 +29,7 @@ export function applyRadianWraps(code: string, wraps?: readonly RadianWrapRange[
   const seen = new Set<string>()
   const uniq: RadianWrapRange[] = []
   for (const w of wraps) {
-    const key = `${w.start}:${w.end}`
+    const key = `${w.start}:${w.end}:${w.unit ?? 'RADIAN'}`
     if (seen.has(key)) continue
     seen.add(key)
     uniq.push(w)
@@ -38,7 +38,8 @@ export function applyRadianWraps(code: string, wraps?: readonly RadianWrapRange[
   let out = code
   for (const w of uniq) {
     const src = out.slice(w.start, w.end)
-    out = `${out.slice(0, w.start)}(${src}) * RADIAN${out.slice(w.end)}`
+    const unit = w.unit ?? 'RADIAN'
+    out = `${out.slice(0, w.start)}(${src}) * ${unit}${out.slice(w.end)}`
   }
   return out
 }

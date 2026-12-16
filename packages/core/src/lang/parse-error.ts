@@ -63,6 +63,10 @@ export type ParseErrorCode =
   | 'E_SKETCH_PATTERN_MODE'
   /** 2026-12-16 (2.3): legacy profile segment `kind:'arc'` deprecation warning. */
   | 'W_PROFILE_SEG_DEPRECATED_ARC'
+  /** 2026-12-16 (P1-5): cad.setUnits 参数含未知字段/未知单位/维度不匹配。 */
+  | 'E_UNITS_INVALID'
+  /** 2026-12-16 (P1-5): cad.setUnits 重复/非顶层/位于首条建模语句之后/参数非字面量对象。 */
+  | 'E_UNITS_POSITION'
 
 /**
  * An error raised while parsing faijs source, carrying the offending line
@@ -77,6 +81,8 @@ export class ParseError extends Error {
   ruleId?: string
   /** 结构化诊断细节（如量纲冲突两侧），供宿主/CLI 透传。 */
   readonly details?: Record<string, unknown>
+  /** 可直接照做的修正提示（如禁用循环的等价写法）；CLI 与 JSON 诊断带出。 */
+  readonly hint?: string
 
   constructor(
     message: string,
@@ -85,6 +91,7 @@ export class ParseError extends Error {
     cause?: unknown,
     ruleId?: string,
     details?: Record<string, unknown>,
+    hint?: string,
   ) {
     super(
       `[parser] line ${line}: ${message}`,
@@ -95,5 +102,6 @@ export class ParseError extends Error {
     this.code = code
     if (ruleId !== undefined) this.ruleId = ruleId
     if (details !== undefined) this.details = details
+    if (hint !== undefined) this.hint = hint
   }
 }

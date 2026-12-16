@@ -9,6 +9,7 @@
     "docs/handover/",
     "packages/core/src/vendored/",
     "packages/core/src/brepkit-kernel/_test-kernels/",
+    "packages/core/test/boolean/fixtures/README.md",
     "packages/brepjs/src/"
   ]
 }

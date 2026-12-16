@@ -24,6 +24,7 @@ import { sketchFaces } from './faces.js'
 import { expandShapes, normalizeShape, resolveConstraintRefs, type SketchShape } from './shapes.js'
 import { sketchDimSpec } from './dim-spec.js'
 import type { SketchSolver, ExternalFixedSeg } from './solver.js'
+import type { PlaneSpec } from '../api/sketch-on-plane'
 import { setSketchSolverInitFn, initSketchSolver } from './solver-loader.js'
 
 // The op's canonical name + legacy aliases live in `op-names.ts` (a leaf
@@ -210,7 +211,9 @@ export interface SketchParams {
    * contours on an arbitrary plane in one step (the sketchOnPlane hand-off;
    * no post-hoc `cad.place` needed).
    */
-  plane?: string | { origin: [number, number, number]; normal: [number, number, number]; xAxis?: [number, number, number] }
+  plane?: PlaneSpec | string
+  /** true emits I_SKETCH_FRAME (resolved origin/axes/mapping formula). */
+  diagnose?: boolean
   /**
    * Fixed external geometry the constraints may reference: each entry is the
    * geoId (geoId <= -3), pinned as fixed solver points so external refs
@@ -243,10 +246,8 @@ export function assertSketchParams(params: Record<string, unknown>): void {
     throw new Error('E_SKETCHC_BAD_CONSTRAINTS: constraints must be an array')
   }
   if (params.plane !== undefined && typeof params.plane !== 'string' &&
-      (typeof params.plane !== 'object' || params.plane === null ||
-        !Array.isArray((params.plane as { origin?: unknown }).origin) ||
-        !Array.isArray((params.plane as { normal?: unknown }).normal))) {
-    throw new Error('E_SKETCHC_BAD_PLANE: plane must be a named plane string or an explicit frame { origin, normal, xAxis? }')
+      (typeof params.plane !== 'object' || params.plane === null)) {
+    throw new Error('E_SKETCHC_BAD_PLANE: plane must be a named plane string or a plane spec { plane, origin?, offset? } / { origin, normal, xAxis? }')
   }
 }
 
@@ -380,6 +381,7 @@ export const createSketch = defineOp({
       solverFactory: resolveSolver,
       as: p.as,
       plane: p.plane,
+      diagnose: p.diagnose,
       external: p.external,
       expectHoles: (expansion?.subtractRanges.length ?? 0) > 0,
       onDiagnostic: (outcome) => {

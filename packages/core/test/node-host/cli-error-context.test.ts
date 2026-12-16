@@ -41,7 +41,7 @@ function contextLines(text: string): string[] {
 describe('failure output prints a three-line source context', () => {
   it('prints the line before, the failing line (centred + marked) and the line after', async () => {
     const text = await failureText([
-      'let b = cad.box(20, 20, 5, { align: "min" })',
+      'let b = cad.box(20, 20, 5)',
       'let g = cad.boxx(1, 1, 1)',
       'let m = cad.union(b, g)',
     ])
@@ -58,7 +58,7 @@ describe('failure output prints a three-line source context', () => {
   it('keeps three lines when the failure is on the first line (cannot centre)', async () => {
     const text = await failureText([
       'let g = cad.boxx(1, 1, 1)',
-      'let h = cad.box(1, 1, 1, { align: "min" })',
+      'let h = cad.box(1, 1, 1)',
       'let m = cad.union(g, h)',
     ])
     const ctx = contextLines(text)
@@ -68,7 +68,7 @@ describe('failure output prints a three-line source context', () => {
 
   it('keeps the failing line in the block at the end of the file', async () => {
     const text = await failureText([
-      'let b = cad.box(20, 20, 5, { align: "min" })',
+      'let b = cad.box(20, 20, 5)',
       'let c = b',
       'let g = cad.boxx(1, 1, 1)',
     ])

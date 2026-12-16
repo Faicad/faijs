@@ -69,6 +69,26 @@ import type { Shape } from '../../shape/types'
 import { brepOf } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { OpError } from './result-unwrap'
+import { reportRuntimeNoticeOnce } from '../../runtime-state'
+import { inspectShapeHealth } from './shape-health'
+
+/** 布尔结果中单个 solid 的摘要（供报告 / 诊断 / 错误 details 使用）。 */
+export interface BooleanSolidInfo {
+  /** 体积（mm³）；量不到为 null。 */
+  volume: number | null
+  /** 包围盒；量不到为 null。 */
+  bbox: { min: [number, number, number]; max: [number, number, number] } | null
+  /** 内核有效性；无法查询为 null。 */
+  valid: boolean | null
+}
+
+/** 布尔结果健康检查选项。 */
+export interface BooleanHealthOptions {
+  /** 期望 solid 数：N 不符抛 E_BOOLEAN_SOLID_COUNT_MISMATCH；'any' 关闭多 solid 警告。 */
+  expectSolids?: number | 'any'
+  /** 触发诊断的 op 名（默认 boolean）。 */
+  op?: string
+}
 
 /** 内核算子口径（与 `api/boolean-op` 的 BooleanKind 一致）。 */
 export type BooleanGuardKind = 'fuse' | 'cut' | 'common'
@@ -106,7 +126,36 @@ export interface BooleanGuardReport {
   reasons: string[]
   resultVolume: number | undefined
   inputVolumes: Array<number | undefined>
+  /** 内核 isValid；无法查询为 null。 */
+  valid: boolean | null
+  /** 结果 solid 成员数。 */
+  solidCount: number
+  /** 逐 solid 体积/包围盒/有效性。 */
+  solids: BooleanSolidInfo[]
 }
+
+/**
+ * 结果健康摘要（不判体积，只收集 solid/valid）。
+ * @param api - BREP engine API.
+ * @param result - boolean result handle.
+ * @returns valid flag, solid count and per-solid summaries.
+ */
+export function inspectBooleanResult(
+  api: BrepEngineApi,
+  result: BrepHandle,
+): { valid: boolean | null; solidCount: number; solids: BooleanSolidInfo[] } {
+  const h = inspectShapeHealth(api, result)
+  return {
+    valid: h.is_valid,
+    solidCount: h.solid_count,
+    solids: h.solids.map((s) => ({
+      volume: s.volume_mm3,
+      bbox: s.box === null ? null : { min: s.box.min, max: s.box.max },
+      valid: s.is_valid,
+    })),
+  }
+}
+
 
 /** 相对容差：1e-6。比 OCCT 默认形状容差小三个量级，又远大于双精度噪声。 */
 const REL_TOL = 1e-6
@@ -398,7 +447,7 @@ export function guardFuseReport(
     }
   }
 
-  return { ok: reasons.length === 0, reasons, resultVolume: resV, inputVolumes: vols }
+  return { ok: reasons.length === 0, reasons, resultVolume: resV, inputVolumes: vols, ...inspectBooleanResult(api, result) }
 }
 
 /**
@@ -436,7 +485,7 @@ export function guardCutReport(
     reasons.push(`结果包围盒超出基体包围盒 —— 减法不可能越出基体`)
   }
 
-  return { ok: reasons.length === 0, reasons, resultVolume: resV, inputVolumes: [baseV, ...toolVols] }
+  return { ok: reasons.length === 0, reasons, resultVolume: resV, inputVolumes: [baseV, ...toolVols], ...inspectBooleanResult(api, result) }
 }
 
 /**
@@ -492,7 +541,7 @@ export function guardCommonReport(
     reasons.push(`结果包围盒超出输入交集盒 —— 交集不可能越出任何输入`)
   }
 
-  return { ok: reasons.length === 0, reasons, resultVolume: resV, inputVolumes: vols }
+  return { ok: reasons.length === 0, reasons, resultVolume: resV, inputVolumes: vols, ...inspectBooleanResult(api, result) }
 }
 
 /**
@@ -530,7 +579,119 @@ export function guardBooleanReport(
  * @param report - 未通过的体检报告（`ok=false`）。
  * @returns 永不返回（始终抛 `E_BOOLEAN_SUSPECT` 或内部误用错）。
  */
+function fmtSolids(solids: BooleanSolidInfo[]): string {
+  return solids
+    .map((s, i) => {
+      const bb = s.bbox === null ? 'n/a' : `[${s.bbox.min.map(fmt).join(',')}]..[${s.bbox.max.map(fmt).join(',')}]`
+      return `solid[${i}] volume=${fmt(s.volume ?? undefined)} bbox=${bb}`
+    })
+    .join('; ')
+}
+
+/**
+ * 布尔出口统一后置检查（两入口共用）：
+ * - `requireValid=true` 且结果 isValid=false ⇒ 抛 E_BOOLEAN_INVALID_SHAPE（恢复重算后的出口）；
+ * - expectSolids=N 且实际不符 ⇒ 抛 E_BOOLEAN_SOLID_COUNT_MISMATCH；
+ * - 未给 expectSolids 且 solidCount>1 ⇒ 发一次 W_BOOLEAN_MULTI_SOLID；
+ * - expectSolids='any' ⇒ 关闭多 solid 警告且不报错。
+ *
+ * 注意：正常主路径（体积/包围盒体检已通过）不因内核 isValid=false 拒收——OCCT 对含
+ * NURBS 叶片的复杂布尔会给出 isValid=false 但体积/包围盒合法的结果（旧脚本依赖此行为）；
+ * 只有 recovery 重算后的结果才按 `requireValid` 走 E_BOOLEAN_INVALID_SHAPE 拒绝。
+ *
+ * @param result - boolean result shape.
+ * @param options - optional expectSolids option.
+ * @param op - op name for errors/diagnostics.
+ * @param requireValid - true 时对 isValid=false 抛 E_BOOLEAN_INVALID_SHAPE。
+ */
+export function finalizeBooleanHealth(
+  result: Shape,
+  options?: { expectSolids?: number | 'any' },
+  op = 'boolean',
+  requireValid = false,
+): void {
+  const handle = brepOf(result) as BrepHandle | undefined
+  if (handle === undefined) return
+  const kernel = getBrepApi()
+  const info = inspectBooleanResult(kernel, handle)
+
+  if (requireValid && info.valid === false) {
+    throw new OpError(
+      op,
+      'E_BOOLEAN_INVALID_SHAPE',
+      `E_BOOLEAN_INVALID_SHAPE: [api/${op}] boolean result failed kernel validation (isValid=false): ` +
+        `solidCount=${info.solidCount}; ${fmtSolids(info.solids)}. ` +
+        `恢复重算后结果仍不合法，拒绝把坏形状交给后续步骤。`,
+      {
+        hint: '布尔结果仍不合法：检查输入是否有退化/自交几何，或尝试 { glue: 2 } / { fuzzyValue: 1e-4 }；' +
+          '仍失败需重建退化输入几何而不是放大容差。',
+        details: { boolean: { isValid: info.valid, solidCount: info.solidCount, solids: info.solids } },
+      },
+    )
+  }
+
+  const expect = options?.expectSolids
+  if (expect === 'any') return
+  if (typeof expect === 'number') {
+    if (info.solidCount !== expect) {
+      throw new OpError(
+        op,
+        'E_BOOLEAN_SOLID_COUNT_MISMATCH',
+        `E_BOOLEAN_SOLID_COUNT_MISMATCH: [api/${op}] boolean result has ${info.solidCount} solid(s), expected ${expect}; ${fmtSolids(info.solids)}`,
+        {
+          hint: '结果分裂或合并成了不符数量的 solid：检查布尔输入是否真正相交，或显式传 expectSolids: \'any\' 允许任意数量。',
+          details: {
+            boolean: {
+              expected: expect,
+              actual: info.solidCount,
+              solidCount: info.solidCount,
+              solids: info.solids,
+            },
+            expected: expect,
+            actual: info.solidCount,
+            solids: info.solids,
+          },
+        },
+      )
+    }
+    return
+  }
+  if (info.solidCount > 1) {
+    reportRuntimeNoticeOnce(
+      'boolean:multi-solid',
+      `[faijs] boolean ${op}: result contains ${info.solidCount} solids — ${fmtSolids(info.solids)}. ` +
+        `同一零件分裂成多个 solid 可能导致导出/比较失配；` +
+        `传 { expectSolids: 'any' } 可关闭本警告，或传 { expectSolids: N } 断言数量。`,
+      {
+        code: 'W_BOOLEAN_MULTI_SOLID',
+        op,
+        details: { boolean: { solidCount: info.solidCount, solids: info.solids } },
+      },
+    )
+  }
+}
+
+/**
+ * Fail with a structured error when a boolean guard report did not pass.
+ * @param op - op name for errors/diagnostics.
+ * @param report - failed guard report.
+ * @returns never (always throws).
+ */
 export function assertBooleanGuard(op: string, report: BooleanGuardReport): never {
+  if (report.valid === false) {
+    throw new OpError(
+      op,
+      'E_BOOLEAN_INVALID_SHAPE',
+      `E_BOOLEAN_INVALID_SHAPE: [api/${op}] boolean result failed kernel validation (isValid=false): ` +
+        `solidCount=${report.solidCount}; ${fmtSolids(report.solids)}. ` +
+        `恢复重算后结果仍不合法，拒绝把坏形状交给后续步骤。`,
+      {
+        hint: '布尔结果仍不合法：检查输入是否有退化/自交几何，或尝试 { glue: 2 } / { fuzzyValue: 1e-4 }；' +
+          '仍失败需重建退化输入几何而不是放大容差。',
+        details: { boolean: { isValid: report.valid, solidCount: report.solidCount, solids: report.solids } },
+      },
+    )
+  }
   if (report.ok) {
     throw new Error(`E_BOOLEAN_GUARD_INTERNAL: assertBooleanGuard called on a passing report (${op})`)
   }
@@ -550,6 +711,16 @@ export function assertBooleanGuard(op: string, report: BooleanGuardReport): neve
     {
       hint: '布尔结果未过体积/包围盒体检（恢复重算仍败）。常见于近切触/共面退化接触。' +
         '先试 glue:2 或 fuzzyValue；仍败说明该对几何确实退化，应改几何而不是放大容差。',
+      details: {
+        boolean: {
+          reasons: report.reasons,
+          isValid: report.valid,
+          solidCount: report.solidCount,
+          solids: report.solids,
+          resultVolume: report.resultVolume,
+          inputVolumes: report.inputVolumes,
+        },
+      },
       docsRef: 'docs/ops-api-inventory.md#boolean',
     },
   )

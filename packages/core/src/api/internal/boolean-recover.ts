@@ -118,6 +118,9 @@ export function recoverWithExplodedSolids(
   const rh = brepOf(recovered) as BrepHandle | undefined
   // 量不全就不背书：缺句柄/缺结果句柄时返回 undefined，由调用方抛显式错。
   // （旧行为是直接返回 recovered——恰好会在「恢复了但仍是坏壳」时放行。）
+  // 这里仍以体积/包围盒复检为准；内核 isValid 的最终判定交给调用方出口的
+  // finalizeBooleanHealth/assertBooleanGuard（invalid ⇒ E_BOOLEAN_INVALID_SHAPE），
+  // 避免把「恢复后有实体但 isValid=false」误当成可继续尝试 fuseAll 的场景。
   if (handles.length !== shapes.length || rh === undefined) return undefined
   const report = guardBooleanReport(kernel, kind, handles, rh)
   if (report.ok) return recovered

@@ -126,6 +126,8 @@ export interface CheckError {
   ruleId?: string
   /** Structured diagnostic details (e.g. dimension conflict sides). */
   details?: Record<string, unknown>
+  /** Copy-pasteable fix hint when available (e.g. banned loop rewrite examples). */
+  hint?: string
 }
 
 /**
@@ -135,6 +137,8 @@ export interface CheckResult {
   ok: boolean
   errors: CheckError[]
   warnings: string[]
+  /** Structured warning entries with codes (for display filters; warnings stays complete). */
+  warningEntries?: Array<{ code?: string; message: string }>
   /**
    * P3：`check` 期从语句摘要数出的草图实例（对象式 `cad.createSketch` + 链式 builder）。
    * 只有能折叠出字面量数量时才给 `count`；变量来的数量标 `dynamic:true` 且不填 count。
@@ -224,7 +228,7 @@ export interface ExecutionResult {
    */
   assetDigests?: Record<string, string>
   /** 失败信息（如果执行中途出错）；lineNo 为 DirectExecutor 路径新增（§4.2 E-add，宿主按现状读前三个字段不破裂）；code 为原始错误码（如有，如 E_TOPO_NOT_FOUND / E_ARGS_FORM）；expr/varName 为 C1 新增——出错表达式片段与变量名，使宿主/Agent 无需人工二分定位。 */
-  failedAt?: { index: number; callee: string; message: string; lineNo?: number; code?: string; expr?: string; varName?: string; details?: Record<string, unknown> }
+  failedAt?: { index: number; callee: string; message: string; lineNo?: number; code?: string; expr?: string; varName?: string; details?: Record<string, unknown>; hint?: string }
   /** 逐终端的 BREP 实体（仅持有 solid 的终端出现在此表）。key 为终端 PartName。 */
   brepSolids?: Map<PartName, { solid: BrepHandle; kernel: BrepEngineApi }>
   /**
@@ -1627,7 +1631,7 @@ export class CadRuntime {
     const consumeRule = this.consumeRuleOpts(meta)
     // 2026-12-04：角度槽里写成 `Math.PI` 的实参按弧度解释——静态判据在 meta 里登记了
     // 改写区间，发射前包成 `(…) * RADIAN`（行号不变，两后端同源）。
-    const execCode = applyRadianWraps(code, meta.radianWraps)
+    const execCode = applyRadianWraps(code, [...(meta.radianWraps ?? []), ...(meta.unitWraps ?? [])])
     // 测量模式：执行前清空收集区
     if (getMeasureMode() !== 'off') clearMeasurementBuffer()
     const outcome = await de.execute(execCode, {
@@ -1734,7 +1738,7 @@ export class CadRuntime {
    * failedAt.code so hosts can programmatically distinguish error kinds.
    */
   private directFailedAtOrThrow(
-    failedAt: { index: number; callee: string; message: string; lineNo?: number; error?: unknown; expr?: string; varName?: string; details?: Record<string, unknown> },
+    failedAt: { index: number; callee: string; message: string; lineNo?: number; error?: unknown; expr?: string; varName?: string; details?: Record<string, unknown>; hint?: string },
     meta: UiMetadata,
     execution: ExecutionStats,
   ): ExecutionResult {
@@ -1757,7 +1761,7 @@ export class CadRuntime {
       brepChain: this.brepChain!,
       terminals: [],
       infos: [],
-      failedAt: { index, callee: failedAt.callee, message: failedAt.message, lineNo: failedAt.lineNo, code, ...(failedAt.expr ? { expr: failedAt.expr } : {}), ...(failedAt.varName ? { varName: failedAt.varName } : {}), ...(failedAt.details ? { details: failedAt.details } : {}) },
+      failedAt: { index, callee: failedAt.callee, message: failedAt.message, lineNo: failedAt.lineNo, code, ...(failedAt.expr ? { expr: failedAt.expr } : {}), ...(failedAt.varName ? { varName: failedAt.varName } : {}), ...(failedAt.details ? { details: failedAt.details } : {}), ...(failedAt.hint ? { hint: failedAt.hint } : {}) },
       execution,
       ...(scalars.size > 0 ? { activeValues: scalars } : {}),
     }
@@ -1835,9 +1839,10 @@ export class CadRuntime {
     // 弧度改写（2026-12-04）：meta 是对 fullCode 提取的，只取落在**新片段**里的区间并
     // 重新基准化——前缀语句上一轮已经按同样的规则发射过，不重复改写。
     const prefixLen = fullCode.length - code.length
-    const appendWraps = (meta.radianWraps ?? [])
+    const allAppendWraps = [...(meta.radianWraps ?? []), ...(meta.unitWraps ?? [])]
+    const appendWraps = allAppendWraps
       .filter((w) => w.start >= prefixLen)
-      .map((w) => ({ start: w.start - prefixLen, end: w.end - prefixLen }))
+      .map((w) => ({ ...w, start: w.start - prefixLen, end: w.end - prefixLen }))
     const appendCode = applyRadianWraps(code, appendWraps)
     const outcome = await de.append(appendCode, {
       imports: moduleLoad.seed,
@@ -3204,18 +3209,26 @@ export class CadRuntime {
       const meta = extractMetadata(code, { defaultNs: this.defaultNsName, security: this.securityPolicy, namespaces: Object.keys(this.libs), opDims: this.buildOpDims() })
       // ParseError.message 已带 `[parser] line N: ` 前缀，这里不再重复加行号。
       const dimWarnings = (meta.dimWarnings ?? []).map((w) => w.message)
+      const warningEntries: Array<{ code?: string; message: string }> = (meta.dimWarnings ?? []).map((w) => ({
+        ...(w.code !== undefined ? { code: w.code } : {}),
+        message: w.message,
+      }))
       // P3：实例计数（纯折叠语句摘要，不新解析、不求值）。
       const instances = planInstances(meta.lines)
       const warnings = [...dimWarnings]
       // 链式语句元数据零登记（特征树/check 看不见链上调用）——warning 提示宿主
       // 按需 expandChains 展开；执行面照常放行（链式是默认惯用法）。
       for (const chainLine of findStatementChains(code)) {
-        warnings.push(`chained statement (line ${chainLine}): metadata invisible; UI hosts should expandChains`)
+        const msg = `chained statement (line ${chainLine}): metadata invisible; UI hosts should expandChains`
+        warnings.push(msg)
+        warningEntries.push({ code: 'W_CHAIN_STATEMENT', message: msg })
       }
       for (const inst of instances) {
         if (inst.dynamic !== true) continue
         const line = meta.lines.find((l) => l.id === inst.shapeId)?.line ?? 0
-        warnings.push(dynamicCountWarning(line))
+        const msg = dynamicCountWarning(line)
+        warnings.push(msg)
+        warningEntries.push({ code: 'W_DYNAMIC_COUNT', message: msg })
       }
       // A6：草图字段级 + 展开级校验（纯函数，不求解、不加载 wasm）。错在 check 期就红，
       // 而不是等执行期报「缺字段」——那条消息从不点出作者写了什么。
@@ -3230,6 +3243,7 @@ export class CadRuntime {
         ok: sketchErrors.length === 0,
         errors: sketchErrors,
         warnings,
+        ...(warningEntries.length === warnings.length ? { warningEntries } : {}),
         ...(instances.length > 0 ? { instances } : {}),
         ...(sketchCheck.shapes.length > 0 ? { sketch: sketchCheck.shapes } : {}),
         script: {
@@ -3253,7 +3267,7 @@ export class CadRuntime {
           : 'parse'
         return {
           ok: false,
-          errors: [{ stage, message: err.message, line: err.line, ...(err.code ? { code: err.code } : {}), ...(err.ruleId ? { ruleId: err.ruleId } : {}), ...(err.details ? { details: err.details } : {}) }],
+          errors: [{ stage, message: err.message, line: err.line, ...(err.code ? { code: err.code } : {}), ...(err.ruleId ? { ruleId: err.ruleId } : {}), ...(err.details ? { details: err.details } : {}), ...(err.hint ? { hint: err.hint } : {}) }],
           warnings: [],
         }
       }

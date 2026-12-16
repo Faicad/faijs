@@ -84,7 +84,8 @@ describe('裸数字政策（全部警告 / 0 例外）', () => {
     const r = await execCode(rt, wrap('const p0 = cad.box(20, 20, 20)\nreturn { shape: p0 }'))
     expect(r.code).toBe('OK')
     expect(rt.getCachedOutput('p0' as never)).toBeDefined()
-    expect(r.infos.filter((i) => i.includes('read in mm')).length).toBe(3)
+    expect(r.infos.filter((i) => i.includes('read in mm')).length).toBe(1)
+    expect(r.infos.find((i) => i.includes('read in mm'))).toContain('3 occurrences')
   })
 
   it('angles: [0, 0, 0] → 正常执行且无警告（所有度量里的 0 都放行）', async () => {

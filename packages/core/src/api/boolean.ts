@@ -49,7 +49,7 @@ import type { BooleanOptions } from './boolean-op'
 import { collectBooleanDetails, emitBooleanDiagnoseNotice } from './internal/boolean-diagnostics'
 // 布尔产物体检（体积/包围盒不变量）与确定性恢复（compound 拆 solid 成员重算）。
 // 背景与判据见这两个模块的头注（真实件实测表）。
-import { guardBooleanReport, assertBooleanGuard, measurableSolidHandles } from './internal/boolean-guard'
+import { guardBooleanReport, assertBooleanGuard, measurableSolidHandles, finalizeBooleanHealth } from './internal/boolean-guard'
 import { recoverWithExplodedSolids } from './internal/boolean-recover'
 
 export { setBooleanOperandValidation }
@@ -434,30 +434,54 @@ function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?:
   const kernel = getBrepApi()
   const handles = measurableSolidHandles(inputs)
   const resultHandle = brepOf(result) as BrepHandle | undefined
-  if (handles.length < 2 || resultHandle === undefined) return result
+  if (handles.length < 2 || resultHandle === undefined) {
+    finalizeBooleanHealth(result, options, `boolean/${operation}`)
+    return result
+  }
 
   const kind = operation === 'union' ? 'fuse' : operation === 'subtract' ? 'cut' : 'common'
   const report = guardBooleanReport(kernel, kind, handles, resultHandle)
-  if (report.ok) return result
+  if (report.ok) {
+    finalizeBooleanHealth(result, options, `boolean/${operation}`)
+    return result
+  }
 
   // 恢复①：compound 拆 solid 成员重算（对「布尔产物再布尔」实测稳定有效）。
   const recovered = recoverWithExplodedSolids(inputs, kind, (shapes) =>
     booleanBrepPrimary(shapes, operation, options),
   )
-  if (recovered !== undefined) return recovered
+  if (recovered !== undefined) {
+    finalizeBooleanHealth(recovered, options, `boolean/${operation}`, true)
+    return recovered
+  }
 
   // 恢复②：union 仍败 ⇒ 内核 fuseAll 一次调用（两输入时这是链式之外唯一的差别路径）。
-  if (operation === 'union' && handles.length >= 2) {
+  // 若输入含 compound/compsolid，恢复①已经拆成员重算并复检过；再对原始 compound 跑
+  // fuseAll 只会重复同一 OCCT 退化路径（实测数分钟级仍失败），故跳过。
+  const hasContainerInput = inputs.some((s) => {
+    const h = brepOf(s) as BrepHandle | undefined
+    if (h === undefined) return false
+    try {
+      const t = String(kernel.shapeType(h)).toLowerCase()
+      return t === 'compound' || t === 'compsolid'
+    } catch {
+      return false
+    }
+  })
+  if (operation === 'union' && handles.length >= 2 && !hasContainerInput) {
     let merged: BrepHandle | undefined
     let adopted = false
     try {
       merged = kernel.fuseAll(handles) as BrepHandle
       const r2 = guardBooleanReport(kernel, 'fuse', handles, merged)
-      if (r2.ok) {
+      if (r2.ok && r2.valid !== false) {
         adopted = true
-        return fromBrep(solidToShape(kernel, merged), { solid: merged })
+        const mergedShape = fromBrep(solidToShape(kernel, merged), { solid: merged })
+        finalizeBooleanHealth(mergedShape, options, `boolean/${operation}`, true)
+        return mergedShape
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof OpError) throw err
       // 后端无 fuseAll / 调用失败：落到报错。
     } finally {
       if (merged !== undefined && !adopted) {
@@ -466,7 +490,7 @@ function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?:
     }
   }
 
-  // 恢复无效 ⇒ 显式失败（带全部判据原因与读数），绝不把坏壳交回脚本面。
+  // 恢复无效 ⇒ 显式失败（invalid → E_BOOLEAN_INVALID_SHAPE；体积/包围盒 → E_BOOLEAN_SUSPECT）。
   assertBooleanGuard(`boolean/${operation}`, report)
 }
 

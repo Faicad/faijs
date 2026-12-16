@@ -102,7 +102,8 @@ describe('2.6 primitive trailing [x,y,z] runtime fallback', () => {
     expect((withUnits.diagnosticEntries ?? []).some((e) => e.code === 'E_DIM_BARE_NUMBER')).toBe(false)
     const bare = await executeScript(`let b = cad.box(10 * MM, 20 * MM, 30 * MM, [1, 2, 3])`, {})
     const bareWarnings = (bare.diagnosticEntries ?? []).filter((e) => e.code === 'E_DIM_BARE_NUMBER')
-    expect(bareWarnings).toHaveLength(3)
+    expect(bareWarnings).toHaveLength(1)
+    expect(bareWarnings[0]!.message).toContain('3 occurrences')
   }, 90_000)
 })
 

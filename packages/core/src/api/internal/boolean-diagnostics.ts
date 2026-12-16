@@ -10,6 +10,7 @@ import { brepOf } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { getCurrentStmt, nameOf, reportRuntimeNotice } from '../../runtime-state'
 import type { BrepHandle } from '../../brep/engine/types'
+import { inspectBooleanResult } from './boolean-guard'
 
 /** 3D point tuple [x, y, z] in millimetres. */
 export type BboxTuple = [number, number, number]
@@ -48,6 +49,12 @@ export interface BooleanFailureDetails {
   inputFaceCount?: number
   /** 结果面数相对输入明显增加时，建议尝试 `{ unify: true }`。 */
   suggestedUnify?: boolean
+  /** 结果内核有效性（成功诊断且可查询时）。 */
+  isValid?: boolean | null
+  /** 结果 solid 成员数（成功诊断且可查询时）。 */
+  solidCount?: number
+  /** 逐 solid 体积/包围盒/有效性（成功诊断且可查询时）。 */
+  solids?: Array<{ volume: number | null; bbox: { min: BboxTuple; max: BboxTuple } | null; valid: boolean | null }>
 }
 
 function safeNumber(fn: () => number): number | undefined {
@@ -223,6 +230,20 @@ export function emitBooleanDiagnoseNotice(
     if (resultFaceCount > Math.max(inputFaceCount + 8, 12)) {
       boolean.suggestedUnify = true
       message += `; result faces ${resultFaceCount} (inputs ${inputFaceCount}), consider { unify: true }`
+    }
+  }
+  if (result !== undefined) {
+    try {
+      const rh = brepOf(result) as BrepHandle | undefined
+      if (rh !== undefined) {
+        const health = inspectBooleanResult(getBrepApi(), rh)
+        boolean.isValid = health.valid
+        boolean.solidCount = health.solidCount
+        boolean.solids = health.solids
+        // Validity/solid-count live in details.boolean; keep the human message stable.
+      }
+    } catch {
+      // diagnostics are best-effort
     }
   }
   const lineNo = currentLineNo()

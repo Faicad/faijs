@@ -81,6 +81,8 @@ export interface SketchFacesOptions extends SolveSketchOptions {
   expectHoles?: boolean
   /** Diagnostics observer (the script-face op forwards this to the host sink). */
   onDiagnostic?: (outcome: SolveOutcome) => void
+  /** true emits I_SKETCH_FRAME for the resolved sketch plane. */
+  diagnose?: boolean
   /**
    * Execution mode. The script face passes the verdict it computed from the
    * **user** constraint set; direct library callers may omit it and get the
@@ -124,6 +126,7 @@ function assertHolesMade(shape: Shape, contourCount: number): void {
  * @param as - product form: `'face'` (default) or `'wire'`.
  * @param plane - named plane or explicit frame `{ origin, normal, xAxis? }` (default `'XY'`).
  * @param expectHoles - 本次草图声明了 `mode:'s'` 内环 → 构面后校验孔确实被包含。
+ * @param diagnose - 是否输出 I_SKETCH_FRAME 诊断。
  * @returns the placement face or outer wire.
  */
 export function shapeFromGeoms(
@@ -131,6 +134,7 @@ export function shapeFromGeoms(
   as?: 'face' | 'wire',
   plane?: SketchParams['plane'],
   expectHoles = false,
+  diagnose = false,
 ): Shape {
   const freeGeoms = toFreeCadGeoms(geoms)
   const contours = extractContours(freeGeoms)
@@ -163,6 +167,7 @@ export function shapeFromGeoms(
         contours: [{ segments: chain.segments }],
         plane: planeSpec,
         as,
+        ...(diagnose ? { diagnose: true } : {}),
       })
     }
     throw new Error(
@@ -175,6 +180,7 @@ export function shapeFromGeoms(
     contours: loops,
     plane: planeSpec,
     as,
+    ...(diagnose ? { diagnose: true } : {}),
   })
   // `as:'wire'` 只交外环，孔不参与成面 —— 那种调用没有"孔没被包含"可言。
   if (expectHoles && as !== 'wire') assertHolesMade(shape, contours.length)
@@ -188,6 +194,7 @@ export function shapeFromGeoms(
  * @param as - product form: `'face'` (default) or `'wire'`.
  * @param plane - named plane or explicit frame `{ origin, normal, xAxis? }` (default `'XY'`).
  * @param expectHoles - 本次草图声明了 `mode:'s'` 内环 → 构面后校验孔确实被包含。
+ * @param diagnose - 是否输出 I_SKETCH_FRAME 诊断。
  * @returns the placement face or outer wire.
  */
 export function shapeFromSolved(
@@ -195,6 +202,7 @@ export function shapeFromSolved(
   as?: 'face' | 'wire',
   plane?: SketchParams['plane'],
   expectHoles = false,
+  diagnose = false,
 ): Shape {
   // 2026-09-27裁定: a conflicting over-constraint is a HARD error on the
   // script face — the message must point at the clashing constraints (§3.2).
@@ -206,7 +214,7 @@ export function shapeFromSolved(
   if (!outcome.converged) {
     throw new Error(`E_SKETCHC_SOLVE_FAILED: ${outcome.reason ?? outcome.status}`)
   }
-  return shapeFromGeoms(outcome.geoms, as, plane, expectHoles)
+  return shapeFromGeoms(outcome.geoms, as, plane, expectHoles, diagnose)
 }
 
 /** Message for `sketch:external-unused`: accepted, ignored, but never silent. */
@@ -244,7 +252,7 @@ export async function sketchFaces(
     if ((opts?.external?.length ?? 0) > 0) {
       opts?.onWarning?.({ code: 'sketch:external-unused', message: externalUnusedMessage() })
     }
-    return shapeFromGeoms(geoms, opts?.as, opts?.plane, opts?.expectHoles ?? false)
+    return shapeFromGeoms(geoms, opts?.as, opts?.plane, opts?.expectHoles ?? false, opts?.diagnose === true)
   }
   const solver = opts?.solver ?? (await opts?.solverFactory?.())
   // GOTCHA: the resolved solver MUST be written back — solve.ts's resolveSolver
@@ -257,5 +265,5 @@ export async function sketchFaces(
     wasmBytes: opts?.wasmBytes,
   })
   opts?.onDiagnostic?.(outcome)
-  return shapeFromSolved(outcome, opts?.as, opts?.plane, opts?.expectHoles ?? false)
+  return shapeFromSolved(outcome, opts?.as, opts?.plane, opts?.expectHoles ?? false, opts?.diagnose === true)
 }

@@ -182,6 +182,7 @@ async function planSolidPattern(input: Shape, rule: unknown): Promise<Shape> {
  */
 export const pattern = defineOp({
   name: 'pattern',
+  paramDims: { input: 'plain', rule: 'plain' },
   brep: (input: Shape, rule: unknown) => planSolidPattern(input, rule),
   // 与被委托的 pattern op 同一来源类型：副本语义、命名族都归 replicate。
   naming: { kind: 'replicate', k: 0 } as Parameters<typeof defineOp>[0]['naming'],

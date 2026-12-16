@@ -86,10 +86,11 @@ function resolveBuilderOptions(
   if (!isRecord(first)) {
     badArgs(`got ${JSON.stringify(first)}`)
   }
-  const hasOptionKeys = first.plane !== undefined || first.as !== undefined
+  // resolveBuilderOptions now accepts PlaneSpec via SketchBuilderOptions; entry type stays compatible.
+  const hasOptionKeys = first.plane !== undefined || first.as !== undefined || first.diagnose !== undefined
   const hasFrame = isPlaneFrame(first)
   if (hasOptionKeys && hasFrame) {
-    const keys = [first.plane !== undefined ? 'plane' : null, first.as !== undefined ? 'as' : null]
+    const keys = [first.plane !== undefined ? 'plane' : null, first.as !== undefined ? 'as' : null, first.diagnose !== undefined ? 'diagnose' : null]
       .filter((k): k is string => k !== null)
     badArgs(
       `{ ${keys.join(', ')} } and { origin, normal } name two different things — ` +
@@ -132,15 +133,33 @@ export function beginSketch(
   optionsOrPlane?: SketchBuilderEntryOptions,
   extra?: SketchBuilderOptions,
 ): SketchBuilder {
+  const opts = resolveBuilderOptions(optionsOrPlane, extra)
+  const planeOpt = opts.plane
+  const hasPosOrigin = opts.origin !== undefined || opts.offset !== undefined
+  let plane: SketchBuilderOptions['plane'] = planeOpt
+  if (hasPosOrigin) {
+    if (typeof planeOpt === 'string') {
+      plane = { plane: planeOpt, ...(opts.origin !== undefined ? { origin: opts.origin } : {}), ...(opts.offset !== undefined ? { offset: opts.offset } : {}) }
+    } else if (planeOpt && typeof planeOpt === 'object') {
+      plane = {
+        ...planeOpt,
+        ...(opts.origin !== undefined ? { origin: opts.origin } : {}),
+        ...(opts.offset !== undefined ? { offset: opts.offset } : {}),
+      }
+    } else {
+      plane = { plane: 'XY', ...(opts.origin !== undefined ? { origin: opts.origin } : {}), ...(opts.offset !== undefined ? { offset: opts.offset } : {}) }
+    }
+  }
   return createSketchBuilder(
     (input) =>
       createSketch({
         shapes: input.shapes,
         constraints: input.constraints,
-        ...(input.plane !== undefined ? { plane: input.plane } : {}),
-        ...(input.as !== undefined ? { as: input.as } : {}),
+        ...(plane !== undefined ? { plane } : {}),
+        ...(opts.as !== undefined ? { as: opts.as } : {}),
+        ...(opts.diagnose !== undefined ? { diagnose: opts.diagnose } : {}),
       } as Record<string, unknown>),
-    resolveBuilderOptions(optionsOrPlane, extra),
+    opts,
     // 终端表：四个终端各自走**同名 op 的同一条可调用体**，本文件不做任何几何。
     // revolve 的度 → 弧度、缺省轴（草图局部 X 轴过草图原点）都在这里落地；
     // cad.revolve 本身仍是弧度口径（brepjs 遗留，见 sketch-contract §2.2）。

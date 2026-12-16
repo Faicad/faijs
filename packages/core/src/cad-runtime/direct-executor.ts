@@ -380,6 +380,8 @@ varName?: string
 code?: string
 /** 结构化诊断载荷（来自 OpError / FaijsError，如有）。 */
 details?: Record<string, unknown>
+/** Copy-pasteable fix hint (from ParseError/OpError/FaijsError when available). */
+hint?: string
 }
 
 /** 单轮执行产出：ctx 快照 + 失败信息 + 已执行行号 + 块产出登记 + changed。 */
@@ -1215,6 +1217,14 @@ export class DirectExecutor {
       const details = rawDetails && typeof rawDetails === 'object' && !Array.isArray(rawDetails)
         ? rawDetails as Record<string, unknown>
         : undefined
+      const rawHint = err && typeof err === 'object'
+        ? (err as { hint?: unknown }).hint
+        : undefined
+      const hint = typeof rawHint === 'string' && rawHint.length > 0
+        ? rawHint
+        : (typeof (enriched as { hint?: unknown }).hint === 'string'
+            ? (enriched as { hint?: string }).hint
+            : undefined)
       return {
         ok: false,
         failedAt: {
@@ -1227,6 +1237,7 @@ export class DirectExecutor {
           varName,
           ...(enriched.code ? { code: enriched.code } : {}),
           ...(details ? { details } : {}),
+          ...(hint ? { hint } : {}),
         },
       }
     } finally {
@@ -1582,10 +1593,19 @@ export class DirectExecutor {
         // E_CONTROL_FLOW 拒绝，vm 不再经块文本原生执行循环）。
         const banned = BANNED_CONTROL_FLOW[node.type]
         if (banned) {
+          const isLoop = node.type === 'ForStatement' || node.type === 'ForInStatement' || node.type === 'ForOfStatement' ||
+            node.type === 'WhileStatement' || node.type === 'DoWhileStatement'
+          const message = isLoop
+            ? `${banned[0]} are not allowed in faijs model code. ${banned[1]}`
+            : `${banned[0]} are not allowed in faijs model code (2026-12-11 control-flow narrowing): ${banned[1]}`
           throw new ParseError(
-            `${banned[0]} are not allowed in faijs model code (2026-12-11 control-flow narrowing): ${banned[1]}`,
+            message,
             lineNo,
             'E_CONTROL_FLOW',
+            undefined,
+            undefined,
+            undefined,
+            banned[1],
           )
         }
         // 其余未知节点（ThrowStatement 等 extractMetadata 已拒绝的类型之外）

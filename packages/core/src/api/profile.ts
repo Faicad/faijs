@@ -33,7 +33,8 @@ import type { Plane } from '../geometry2d/bridge/plane'
 import { angleSlotToRadians } from '../units'
 import { reportRuntimeNotice } from '../runtime-state'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
-import { resolvePlane, type PlaneSpec } from './sketch-on-plane'
+import { resolvePlane, reportSketchFrame, planeSpecName, type PlaneSpec } from './sketch-on-plane'
+import { OpError } from './internal/result-unwrap'
 import { ensureClosedBlueprints } from './internal/contour-closure'
 import { FaijsError } from './faijs-error'
 
@@ -293,8 +294,10 @@ export interface ProfileParams {
    * 反向挤出用 `mode:'backward'` 或负挤出距离。
    */
   plane?: PlaneSpec | string
+  /** 沿目标平面正法向的偏移（mm）；与 `plane` 对象中的 offset 同时给定且不一致报 E_PROFILE_PLANE_CONFLICT。 */
+  planeOffset?: number
   /**
-   * true 时在运行诊断中输出 `I_PROFILE_PLANE_NORMAL`（面法向与 extrude 缺省方向提示）；
+   * true 时在运行诊断中输出 `I_SKETCH_FRAME`（及兼容的 `I_PROFILE_PLANE_NORMAL`）面法向与 extrude 缺省方向提示；
    * 默认 false，不进入普通错误输出。
    */
   diagnose?: boolean
@@ -623,7 +626,21 @@ export function buildProfileShape(params: ProfileParams): Shape {
   // 【plane 支持，2026-12-13】与 `cad.sketchOnPlane` 共用 resolvePlane：平面名字符串、
   // `{origin, normal, xAxis}` 坐标系、缺省 XY 三种形态同口径；轮廓按平面框抬升
   // （XY 时即旧的 z=0 行为），面/线的平面法向随之确定，供下游 extrude 缺省使用。
-  const plane = resolvePlane(params.plane ?? 'XY')
+  let planeSpec: PlaneSpec | string = params.plane ?? 'XY'
+  if (params.planeOffset !== undefined) {
+    if (typeof planeSpec === 'string') {
+      planeSpec = { plane: planeSpec, offset: params.planeOffset }
+    } else if (planeSpec.offset !== undefined && planeSpec.offset !== params.planeOffset) {
+      throw new OpError(
+        'profile',
+        'E_PROFILE_PLANE_CONFLICT',
+        `[api/profile] E_PROFILE_PLANE_CONFLICT: plane.offset=${planeSpec.offset} conflicts with planeOffset=${params.planeOffset}`,
+      )
+    } else {
+      planeSpec = { ...planeSpec, offset: params.planeOffset }
+    }
+  }
+  const plane = resolvePlane(planeSpec)
   const planeNormal: [number, number, number] = [plane.zDir.x, plane.zDir.y, plane.zDir.z]
   if (params.diagnose === true) {
     const n = planeNormal
@@ -637,6 +654,7 @@ export function buildProfileShape(params: ProfileParams): Shape {
       `[faijs] profile plane normal (${n.join(', ')}), extrude default direction ${axisName(n)}`,
       { code: 'I_PROFILE_PLANE_NORMAL', severity: 'info', op: 'profile' },
     )
+    reportSketchFrame(plane, planeSpecName(planeSpec), 'profile', true)
   }
 
   // F2（2026-09-27）：环分类统一到纯 2D 管线 `organiseBlueprints`

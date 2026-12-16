@@ -101,10 +101,11 @@ beforeAll(async () => {
 }, 120000)
 
 /**
- * occt-wasm@5.24.1 暴露的全部 `*WithHistory`（runtime 枚举 own+inherited 属性名，共 21 个）。
+ * occt-wasm@5.28.0 暴露的全部 `*WithHistory`（runtime 枚举 own+inherited 属性名，共 24 个）。
  *
  * 5.6.0→5.24.1 新增 9 个：extrude / revolve / pipe / sweep / loft / draft /
- * transform / unifySameDomain / chamferDistAngle。这些 op 有了权威历史 ⇒
+ * transform / unifySameDomain / chamferDistAngle；5.28.0 再增 3 个：
+ * offsetFaces / stretchFace / stretch。这些 op 有了权威历史 ⇒
  * naming 归账架构可从「几何归账」升级到「权威历史」（独立特性，不在本计划范围）。
  *
  * healing 家族（heal / simplify / fix / sew / repair）仍为空 ⇒ 分支 B 维持。
@@ -134,6 +135,10 @@ const ALL_WITH_HISTORY = [
   'transformWithHistory',
   'unifySameDomainWithHistory',
   'chamferDistAngleWithHistory',
+  // 5.28.0 新增的 3 个
+  'offsetFacesWithHistory',
+  'stretchFaceWithHistory',
+  'stretchWithHistory',
 ] as const
 
 /** healing 家族的名字判据（**作用在剥掉 `WithHistory` 后的词干上**，见文件头注 GOTCHA）。 */

@@ -117,7 +117,7 @@ const NAMED_PLANES: Record<string, { xDir: Vec3; zDir: Vec3 }> = {
  */
 export function namedPlane(name: string, origin: Vec3Input = { x: 0, y: 0, z: 0 }): Plane {
   const cfg = NAMED_PLANES[name]
-  if (!cfg) throw new Error(`unknown plane '${name}' (expected XY | YZ | ZX | XZ | YX | ZY | front/back/left/right/top/bottom)`)
+  if (!cfg) throw new Error(`E_PLANE_UNKNOWN: unknown plane '${name}' (expected XY | YZ | ZX | XZ | YX | ZY | front/back/left/right/top/bottom)`)
   return makePlane(toVec3(origin), cfg.zDir, cfg.xDir)
 }
 

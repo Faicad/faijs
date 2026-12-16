@@ -45,7 +45,7 @@ import { collectBooleanDetails, emitBooleanDiagnoseNotice } from '../internal/bo
 // 布尔产物体检（体积/包围盒不变量）与确定性恢复（compound 拆 solid 成员重算）。
 // 背景与判据见这两个模块的头注（真实件实测表）。与 `api/boolean` 的链式出口
 // 共用同一套「主实现 → 体检 → 恢复 → 显式报错」，避免两条布尔路径行为漂移。
-import { guardBooleanReport, assertBooleanGuard, measurableSolidHandles } from '../internal/boolean-guard'
+import { guardBooleanReport, assertBooleanGuard, measurableSolidHandles, finalizeBooleanHealth } from '../internal/boolean-guard'
 import { recoverWithExplodedSolids } from '../internal/boolean-recover'
 import { OpError } from '../internal/result-unwrap'
 
@@ -131,6 +131,9 @@ export interface BooleanOptions {
    * 适合 STEP 逆向重建等只要求几何等价的场景。默认 `false`（不合并）——合并会丢失面演化/roleTable
    * （内核 unify 不产历史）。仅 BREP 路径生效。 */
   unify?: boolean
+  /** 期望 solid 数：N 不符抛 `E_BOOLEAN_SOLID_COUNT_MISMATCH`；`'any'` 关闭多 solid 警告；
+   * 不传时结果分裂成多个 solid 发一次 `W_BOOLEAN_MULTI_SOLID`。 */
+  expectSolids?: number | 'any'
 }
 
 const KIND_CODE: Record<BooleanKind, number> = { fuse: 0, cut: 1, common: 2 }
@@ -374,18 +377,26 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
 
   const kernel = getBrepApi()
   const handles = measurableSolidHandles(shapes)
-  if (handles.length < 2) return result
   const resultHandle = brepOf(result) as BrepHandle | undefined
-  if (resultHandle === undefined) return result
+  if (handles.length < 2 || resultHandle === undefined) {
+    finalizeBooleanHealth(result, options, `boolean/${kind}`)
+    return result
+  }
 
   const report = guardBooleanReport(kernel, kind, handles, resultHandle)
-  if (report.ok) return result
+  if (report.ok) {
+    finalizeBooleanHealth(result, options, `boolean/${kind}`)
+    return result
+  }
 
   // 恢复①：compound 拆 solid 成员重算（对「布尔产物再布尔」实测稳定有效）。
   const recovered = recoverWithExplodedSolids(shapes, kind, (s) => runBooleanOpOnce(s, kind, options))
-  if (recovered !== undefined) return recovered
+  if (recovered !== undefined) {
+    finalizeBooleanHealth(recovered, options, `boolean/${kind}`, true)
+    return recovered
+  }
 
-  // 恢复无效 ⇒ 显式失败（带全部判据原因与读数）。
+  // 恢复无效 ⇒ 显式失败（invalid → E_BOOLEAN_INVALID_SHAPE；体积/包围盒 → E_BOOLEAN_SUSPECT）。
   assertBooleanGuard(`boolean/${kind}`, report)
 }
 

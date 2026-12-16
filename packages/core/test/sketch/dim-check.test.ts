@@ -44,7 +44,9 @@ describe('sketch dim-check — error mode (bare numbers)', () => {
       'const s = cad.createSketch({ shapes: [{ kind: "rect", w: 100, d: 50 }] })',
     ))
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(2)
+    expect(result.dimWarnings).toHaveLength(1)
+    expect(result.dimWarnings[0]).toContain('2 occurrences')
+    expect(result.dimWarnings[0]).toContain('read in mm')
   })
 
   it('rect w/d with units → ok, no errors', () => {
@@ -124,7 +126,8 @@ describe('sketch dim-check — error mode (bare numbers)', () => {
       'const s = cad.createSketch({ shapes: [{ kind: "line", from: [10, 20], to: [30, 40] }] })',
     ))
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(4)
+    expect(result.dimWarnings).toHaveLength(1)
+    expect(result.dimWarnings[0]).toContain('4 occurrences')
   })
 
   it('line from/to with units → ok', () => {
@@ -193,7 +196,8 @@ describe('sketch dim-check — plane', () => {
       'const s = cad.createSketch({ shapes: [{ kind: "circle", r: 50 * MM }], plane: { origin: [10, 20, 30], normal: [0, 1, 0] } })',
     ))
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(3)
+    expect(result.dimWarnings).toHaveLength(1)
+    expect(result.dimWarnings[0]).toContain('3 occurrences')
   })
 
   it('plane origin with units, normal bare → ok', () => {
@@ -212,7 +216,8 @@ describe('sketch dim-check — box bare numbers', () => {
   return { shape: b }
 }`)
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(3)
+    expect(result.dimWarnings).toHaveLength(1)
+    expect(result.dimWarnings[0]).toContain('3 occurrences')
   })
 
   it('cad.box with units → ok, no warnings', () => {

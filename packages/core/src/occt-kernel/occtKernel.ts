@@ -167,7 +167,30 @@ export async function initOcctWasm(): Promise<OcctKernel> {
       const wasmPath = resolveOcctWasmPath()
       const buf = fsBuiltin.readFileSync(wasmPath)
       const wasmBinary = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
-      s.kernelInstance = await Ctor.init({ wasm: wasmBinary })
+      // Route OCCT stdout/stderr through a runtime filter hook so callers (e.g.
+      // exportModel quiet mode) can suppress kernel banners even though Emscripten
+      // binds console.log once at module init.
+      const routeOutput = (isErr: boolean) => (text: unknown): void => {
+        const msg = typeof text === 'string' ? text : String(text)
+        const filter = (globalThis as unknown as {
+          __FAICAD_OCCT_LOG_FILTER__?: (text: string, isErr: boolean) => boolean
+        }).__FAICAD_OCCT_LOG_FILTER__
+        if (typeof filter === 'function' && filter(msg, isErr)) return
+        if (isErr) console.error(msg)
+        else console.log(msg)
+      }
+      const factorySpecifier = 'occt-wasm/dist/occt-wasm.js'
+      const factoryMod = await import(/* @vite-ignore */ factorySpecifier) as {
+        default: (opts: Record<string, unknown>) => Promise<OcctKernel>
+      }
+      s.kernelInstance = await Ctor.init({
+        wasm: wasmBinary,
+        createModule: (moduleOpts: Record<string, unknown>) => factoryMod.default({
+          ...moduleOpts,
+          print: routeOutput(false),
+          printErr: routeOutput(true),
+        }),
+      } as never)
       return s.kernelInstance
     }
 

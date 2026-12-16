@@ -41,7 +41,7 @@ import {
   readLibPackageJson as readLibPackageJsonShared,
   resolveLibPackageJsonPath,
 } from './lib-package-json'
-import { exportModelSync, type ExportEntry } from '../brep/export/export-model'
+import { exportModelSync, runWithQuietOcct, type ExportEntry } from '../brep/export/export-model'
 import { exportStepFromSolids, type StepExportEntry } from '../brep/export/step'
 import { solidToShape } from '../brep/brep-ops'
 import { registerOcctBrepEngine } from '../brep/engine/adapters/occt'
@@ -50,6 +50,8 @@ import type { CompoundShape } from '../shape'
 import { ensureSlot } from '../shape'
 import { brepOf } from '../shape'
 import { getShapeKind, isVolumetric } from '../shape-kind'
+import { inspectShapeHealth, type SolidSummary } from '../api/internal/shape-health'
+import { getBrepApi } from '../brep/handle-bridge'
 import type { BrepHandle, BrepSubShapeType } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { asPartName } from '../identity'
@@ -221,8 +223,10 @@ function withExtraPorts(ports: HostPorts, extra: Partial<HostPorts> | undefined)
 export interface CliCheckOptions {
   /** Asset directory used by the node ports. */
   assetsDir?: string
-  /** Extra fonts directory used by the node ports. */
+  /** Fonts directory used by the node ports. */
   fontsDir?: string
+  /** Warning codes hidden from display (comma-less list; 'all' hides every warning). */
+  quietWarnings?: string[]
   /**
    * Extra cad-namespace entries the host merges at run time (`cad.createSketch`
    * built into core).
@@ -255,6 +259,12 @@ export interface CliRunOptions {
   fontsDir?: string
   /** Default font path used by the node ports. */
   defaultFontPath?: string
+  /** Warning codes hidden from display ('all' hides every warning). */
+  quietWarnings?: string[]
+  /** Keep OCCT STEP export transfer banner on stdout/stderr (CLI default quiet). */
+  verboseOcct?: boolean
+  /** Expected solid count for `run` output validation. */
+  expectSolids?: number | 'any'
   /**
    * Host-injected library namespaces, forwarded to `createRuntime`.
    *
@@ -318,6 +328,8 @@ export interface CliCheckResult {
     code?: string
     /** Structured diagnostic details (e.g. dimension conflict sides). */
     details?: Record<string, unknown>
+    /** Copy-pasteable fix hint when available. */
+    hint?: string
   }>
   /** Non-fatal warnings reported during validation. */
   warnings: string[]
@@ -448,6 +460,7 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
     stmtId: e.stmtId,
     ...(e.code !== undefined ? { code: e.code } : {}),
     ...(e.details !== undefined ? { details: e.details } : {}),
+    ...(e.hint !== undefined ? { hint: e.hint } : {}),
   }))
   // D11 (2026-09-28): unknown-op guard. check() is syntax+reference only — an
   // op the cad namespace doesn't have used to pass `check` clean and die at
@@ -505,14 +518,53 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
       })
     }
   }
+  const warnings = result.warnings.filter((w, i) => {
+    const code = result.warningEntries?.[i]?.code
+    return !isQuietWarning(code, _opts?.quietWarnings)
+  })
   return {
     ok: result.ok && errors.length === 0,
     errors,
-    warnings: result.warnings,
+    warnings,
     ...(result.instances !== undefined ? { instances: result.instances } : {}),
     ...(result.sketch !== undefined ? { sketch: result.sketch } : {}),
     script: result.script,
   }
+}
+
+/**
+ * Parse `--quiet-warnings` value (`E_DIM_BARE_NUMBER,W_...` / `all`).
+ * @param raw - raw option value.
+ * @returns list of warning codes (empty when absent).
+ */
+export function parseQuietWarnings(raw: string | undefined): string[] {
+  if (!raw) return []
+  return raw.split(',').map((s) => s.trim()).filter(Boolean)
+}
+
+/** True when a warning code/entry is hidden by quietWarnings. */
+function isQuietWarning(code: string | undefined, quiet: readonly string[] | undefined): boolean {
+  if (!quiet || quiet.length === 0) return false
+  if (quiet.includes('all')) return true
+  return code !== undefined && quiet.includes(code)
+}
+
+/** Filter display-only info/warning strings by quiet warning codes (entries untouched). */
+function filterInfoStrings(
+  infos: string[] | undefined,
+  entries: ReadonlyArray<{ code: string; severity?: string; message: string }> | undefined,
+  quiet: readonly string[] | undefined,
+): string[] | undefined {
+  if (!infos || infos.length === 0 || !quiet || quiet.length === 0) return infos
+  const hidden = new Set<string>()
+  for (const e of entries ?? []) {
+    const isInfo = e.severity === 'info' || e.code.startsWith('I_')
+    const hit = quiet.includes('all')
+      ? e.severity === 'warn' || (e.severity === undefined && !isInfo)
+      : quiet.includes(e.code)
+    if (hit) hidden.add(e.message)
+  }
+  return infos.filter((m) => !hidden.has(m))
 }
 
 /**
@@ -560,15 +612,16 @@ function formatSourceContext(code: string, lineNo: number): string {
  */
 function describeFailure(
   code: string,
-  failedAt: { index: number; callee: string; message: string; lineNo?: number },
+  failedAt: { index: number; callee: string; message: string; lineNo?: number; hint?: string },
 ): string {
-  const { index, callee, message, lineNo } = failedAt
+  const { index, callee, message, lineNo, hint } = failedAt
   const head = lineNo !== undefined
     ? `line ${lineNo} (statement ${index + 1}, callee: ${callee})`
     : `statement ${index + 1} (callee: ${callee})`
-  if (lineNo === undefined) return `${head}: ${message}`
+  const hintTail = hint ? `\n${hint}` : ''
+  if (lineNo === undefined) return `${head}: ${message}${hintTail}`
   const context = formatSourceContext(code, lineNo)
-  return context ? `${head}: ${message}\n${context}` : `${head}: ${message}`
+  return context ? `${head}: ${message}${hintTail}\n${context}` : `${head}: ${message}${hintTail}`
 }
 
 const MEASURE_SPEC_VALUES: readonly MeasureSpec[] = ['volume', 'centerOfMass', 'bbox', 'area', 'counts', 'all']
@@ -652,12 +705,14 @@ export async function cliRun(
   const measurementSnapshot = opts?.measure
     ? (execResult.measurements ?? []).filter((m) => opts.measure!.includeConsumed || m.consumedAt === undefined)
     : undefined
+  const displayInfos = (list: string[] | undefined): string[] | undefined =>
+    filterInfoStrings(list, (execResult as { infoEntries?: Array<{ code: string; severity?: string; message: string }> }).infoEntries, opts?.quietWarnings)
 
   if (execResult.failedAt) {
     return {
       ok: false,
       error: describeFailure(code, execResult.failedAt),
-      infos: execResult.infos,
+      infos: displayInfos(execResult.infos),
       ...(measurementSnapshot !== undefined ? { measurementSnapshot } : {}),
     }
   }
@@ -679,6 +734,43 @@ export async function cliRun(
   })
   const roster = formatMeasurementRoster(measurements)
 
+  // P0-2: --expect-solids <n|any> — validate final output shapes before export;
+  // on mismatch return a structured failure naming every solid's bbox / volume.
+  if (opts?.expectSolids !== undefined && opts.expectSolids !== 'any') {
+    const expected = opts.expectSolids
+    const targets = terminals.filter((t) => t.hidden !== true)
+    const list = targets.length > 0 ? targets : terminals
+    const fmtSolid = (s: SolidSummary, i: number): string => {
+      const vol = s.volume_mm3 == null ? 'n/a' : `${s.volume_mm3.toFixed(6)}mm3`
+      const bb = s.box
+      const boxText = bb
+        ? `bbox=min(${bb.min.map((n) => n.toFixed(4)).join(',')})..max(${bb.max.map((n) => n.toFixed(4)).join(',')})`
+        : 'bbox=n/a'
+      return `solid[${i}] volume=${vol} ${boxText}`
+    }
+    for (const t of list) {
+      const shape = execResult.outputs.get(t.id) as Shape | undefined
+      const entry = execResult.brepSolids?.get(t.id)
+      const handle = (shape ? brepOf(shape) : entry?.solid) as BrepHandle | undefined
+      const kernel = entry?.kernel ?? getBrepApi()
+      if (handle === undefined) {
+        return { ok: false, error: `E_EXPECT_SOLIDS_MISMATCH: terminal "${String(t.meta?.name ?? t.id)}" has no BREP solid (expected ${expected})` }
+      }
+      const health = inspectShapeHealth(kernel, handle)
+      if (health.solid_count !== expected) {
+        const details = health.solids.length > 0
+          ? health.solids.map(fmtSolid).join('; ')
+          : 'no solids'
+        return {
+          ok: false,
+          error:
+            `E_EXPECT_SOLIDS_MISMATCH: expected ${expected} solid(s), got ${health.solid_count} ` +
+            `for terminal "${String(t.meta?.name ?? t.id)}" — ${details}`,
+        }
+      }
+    }
+  }
+
   // E1 (H12): export-side failures must surface as a structured result, not an
   // exception — the census and batch driver treat a throw as a process crash,
   // while `{ ok: false, error }` keeps it a per-file, classifiable failure.
@@ -686,6 +778,7 @@ export async function cliRun(
     const exported = await exportExecutionResult(outPath, ext, execResult, terminals, opts?.includeHidden ?? false, opts?.include2D ?? false, {
       part: opts?.part,
       allParts: opts?.allParts,
+      quiet: opts?.verboseOcct !== true,
     })
     // 运行时提示（如布尔减共面自动规避）随报告输出：并入成功路径的 infos，
     // 否则 execute 期收集的提示（execResult.infos）在成功导出时丢失。
@@ -695,7 +788,7 @@ export async function cliRun(
         measurements,
         roster,
         effects: execResult.effects,
-        infos: [...(execResult.infos ?? []), ...(exported.infos ?? [])],
+        infos: [...(displayInfos(execResult.infos) ?? []), ...(exported.infos ?? [])],
         ...(measurementSnapshot !== undefined ? { measurementSnapshot } : {}),
       }
     }
@@ -712,7 +805,7 @@ export async function cliRun(
       error: `Export failed: ${String((e as Error)?.message ?? e)}`,
       measurements,
       roster,
-      infos: execResult.infos,
+      infos: displayInfos(execResult.infos),
       ...(measurementSnapshot !== undefined ? { measurementSnapshot } : {}),
     }
   }
@@ -829,6 +922,8 @@ interface ExportSelectOptions {
   part?: string
   /** 恢复旧行为：逐件写 `<out>_<i>_<name>.<ext>`。 */
   allParts?: boolean
+  /** OCCT 导出静默（缺省 true；--verbose-occt 传 false）。 */
+  quiet?: boolean
 }
 
 /** `outPath` 是否目录形式（以 `/` 或 `\` 结尾）。 */
@@ -996,7 +1091,7 @@ async function exportExecutionResult(
       return { ok: false, error: `No output for part "${lastPartName}"` }
     }
     const solidEntry = execResult.brepSolids?.get(asPartName(lastPartName))
-    const r = writeOutput(outPath, ext, shape, solidEntry ? { solid: solidEntry.solid, kernel: solidEntry.kernel } : undefined)
+    const r = writeOutput(outPath, ext, shape, solidEntry ? { solid: solidEntry.solid, kernel: solidEntry.kernel } : undefined, select.quiet ?? true)
     return solidInfos.length > 0 ? { ...r, infos: [...(r.infos ?? []), ...solidInfos] } : r
   }
 
@@ -1009,13 +1104,13 @@ async function exportExecutionResult(
     }
     // Assembly (compound with behavior) → expand members with colors
     if (!('positions' in shape) || !('indices' in shape)) {
-      const asmResult = writeAssemblyStep(outPath, ext, shape as CompoundShape, execResult, hiddenTerminals)
+      const asmResult = writeAssemblyStep(outPath, ext, shape as CompoundShape, execResult, hiddenTerminals, select.quiet ?? true)
       if (asmResult) {
         return solidInfos.length > 0 ? { ...asmResult, infos: [...(asmResult.infos ?? []), ...solidInfos] } : asmResult
       }
     }
     const solidEntry = execResult.brepSolids?.get(terminal.id)
-    const r = writeOutput(outPath, ext, shape, solidEntry ? { solid: solidEntry.solid, kernel: solidEntry.kernel } : undefined)
+    const r = writeOutput(outPath, ext, shape, solidEntry ? { solid: solidEntry.solid, kernel: solidEntry.kernel } : undefined, select.quiet ?? true)
     return solidInfos.length > 0 ? { ...r, infos: [...(r.infos ?? []), ...solidInfos] } : r
   }
 
@@ -1034,11 +1129,11 @@ async function exportExecutionResult(
       const shape = execResult.outputs.get(terminal.id)
       if (!shape) return { ok: false, error: `No output for terminal "${String(terminal.id)}"` }
       if (!('positions' in shape) || !('indices' in shape)) {
-        const asmResult = writeAssemblyStep(path, ext, shape as CompoundShape, execResult, hiddenTerminals)
+        const asmResult = writeAssemblyStep(path, ext, shape as CompoundShape, execResult, hiddenTerminals, select.quiet ?? true)
         if (asmResult) return asmResult
       }
       const solidEntry = execResult.brepSolids?.get(terminal.id)
-      return writeOutput(path, ext, shape, solidEntry ? { solid: solidEntry.solid, kernel: solidEntry.kernel } : undefined)
+      return writeOutput(path, ext, shape, solidEntry ? { solid: solidEntry.solid, kernel: solidEntry.kernel } : undefined, select.quiet ?? true)
     }
     const withSolidInfos = (r: ExportOutcome): ExportOutcome =>
       solidInfos.length > 0 ? { ...r, infos: [...(r.infos ?? []), ...solidInfos] } : r
@@ -1424,6 +1519,7 @@ function writeOutput(
   ext: string,
   shape: Shape | CompoundShape,
   brepSolid?: { solid: BrepHandle; kernel: BrepEngineApi },
+  quiet = true,
 ): CliRunResult {
   if (!('positions' in shape) || !('indices' in shape)) {
     return {
@@ -1450,7 +1546,7 @@ function writeOutput(
   } else {
     entry = { mesh: { positions: shape.positions, indices: shape.indices } }
   }
-  const buffer = exportModelSync([entry], fmt)
+  const buffer = exportModelSync([entry], fmt, { quiet })
   writeFileSync(outPath, Buffer.from(buffer))
   return { ok: true, outputFile: outPath, outputFormat: fmt }
 }
@@ -1471,6 +1567,7 @@ function writeAssemblyStep(
     brepSolids?: Map<unknown, { solid: BrepHandle; kernel: BrepEngineApi }>
   },
   hiddenTerminals?: ReadonlySet<string>,
+  quiet = true,
 ): CliRunResult | null {
   if (ext !== 'step' && ext !== 'stp') return null
   const slot = ensureSlot(compound)
@@ -1547,7 +1644,7 @@ function writeAssemblyStep(
     return null // Let writeOutput handle the error
   }
 
-  const buffer = exportStepFromSolids(kernel, entries)
+  const buffer = runWithQuietOcct(quiet, () => exportStepFromSolids(kernel, entries))
   writeFileSync(outPath, Buffer.from(buffer))
   return { ok: true, outputFile: outPath, outputFormat: 'step' }
 }
@@ -1595,6 +1692,12 @@ export function parseArgs(argv: string[]): {
   locateTopology?: boolean
   /** 关闭布尔差退化时的微扰动重算（compare，FA-1）。 */
   booleanPerturbation?: boolean
+  /** --quiet-warnings <codes[,codes]|all>: hide warning groups from display only. */
+  quietWarnings?: string[]
+  /** --verbose-occt / --no-quiet: keep OCCT step export transfer banner. */
+  verboseOcct?: boolean
+  /** --expect-solids <n|any>: expected solid count for run export. */
+  expectSolids?: number | 'any'
 } {
   const args = argv.slice(2) // skip node + script
   if (args.length === 0) return { command: null }
@@ -1628,6 +1731,9 @@ export function parseArgs(argv: string[]): {
   let pivotText: string | undefined
   let locateTopology: boolean | undefined
   let booleanPerturbation: boolean | undefined
+  let quietWarnings: string[] | undefined
+  let verboseOcct: boolean | undefined
+  let expectSolids: number | 'any' | undefined
 
   for (let i = 1; i < args.length; i++) {
     const arg = args[i]
@@ -1648,6 +1754,18 @@ export function parseArgs(argv: string[]): {
       locateTopology = true
     } else if (arg === '--no-boolean-perturbation') {
       booleanPerturbation = false
+    } else if (arg === '--quiet-warnings') {
+      const raw = args[++i]
+      quietWarnings = parseQuietWarnings(raw)
+    } else if (arg === '--verbose-occt' || arg === '--no-quiet') {
+      verboseOcct = true
+    } else if (arg === '--expect-solids') {
+      const raw = args[++i]
+      if (raw === 'any') expectSolids = 'any'
+      else {
+        const n = Number(raw)
+        if (Number.isInteger(n) && n >= 0) expectSolids = n
+      }
     } else if (arg === '--assets') {
       assetsDir = args[++i]
     } else if (arg === '--fonts') {
@@ -1696,6 +1814,7 @@ export function parseArgs(argv: string[]): {
     command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
     includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
     strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation,
+    quietWarnings, verboseOcct, expectSolids,
   }
 }
 
@@ -1726,6 +1845,7 @@ export async function cliMain(
     command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
     includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
     strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation,
+    quietWarnings, verboseOcct, expectSolids,
   } = parseArgs(argv)
 
   if (!command) {
@@ -1772,7 +1892,7 @@ export async function cliMain(
   const filePath = resolve(file)
 
   if (command === 'check') {
-    const result = cliCheck(filePath, { assetsDir, fontsDir, libs, ...(ports ? { ports } : {}) })
+    const result = cliCheck(filePath, { assetsDir, fontsDir, libs, ...(quietWarnings ? { quietWarnings } : {}), ...(ports ? { ports } : {}) })
     if (result.ok) {
       process.stdout.write(`✓ ${filePath}: OK\n`)
       if (result.script) {
@@ -1802,6 +1922,9 @@ export async function cliMain(
       for (const err of result.errors) {
         const loc = err.line ? ` (line ${err.line})` : err.stmtId ? ` (stmt: ${err.stmtId})` : ''
         process.stderr.write(`  [${err.stage}] ${err.message}${loc}\n`)
+        if (err.hint) {
+          for (const hintLine of err.hint.split('\n')) process.stderr.write(`    hint: ${hintLine}\n`)
+        }
       }
       return 1
     }
@@ -1841,10 +1964,23 @@ export async function cliMain(
     // 目录形式（`--out out\`）要保留尾分隔符：`resolve` 会吃掉它，而「目录导出」靠它判定。
     const trailingSep = /[\\/]$/.exec(out)?.[0]
     const outPath = trailingSep ? resolve(out) + trailingSep : resolve(out)
-    const result = await cliRun(filePath, outPath, {
-      assetsDir, fontsDir, projectRoot, libs, ports, includeHidden, include2D, part, allParts,
-      ...(measureOpt ? { measure: measureOpt } : {}),
-    })
+    let result: Awaited<ReturnType<typeof cliRun>>
+    try {
+      result = await cliRun(filePath, outPath, {
+        assetsDir, fontsDir, projectRoot, libs, ports, includeHidden, include2D, part, allParts,
+        ...(measureOpt ? { measure: measureOpt } : {}),
+        ...(quietWarnings ? { quietWarnings } : {}),
+        ...(verboseOcct ? { verboseOcct } : {}),
+        ...(expectSolids !== undefined ? { expectSolids } : {}),
+      })
+    } catch (err) {
+      const e = err as { message?: string; hint?: string }
+      process.stderr.write(`✗ ${filePath}: ${String(e?.message ?? err)}\n`)
+      if (e?.hint) {
+        for (const hintLine of e.hint.split('\n')) process.stderr.write(`  hint: ${hintLine}\n`)
+      }
+      return 1
+    }
 
     if (result.ok) {
       process.stdout.write(`✓ ${filePath} → ${outPath} (${result.outputFormat})\n`)

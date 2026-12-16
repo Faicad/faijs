@@ -98,6 +98,76 @@ export interface ExportOptions {
    * 指定引擎不支持的值时报错，不静默降级（对齐 I-1「不静默」原则）。
    */
   schema?: 'AP214' | 'AP242'
+  /** STEP 导出静默（默认 true）：屏蔽 OCCT 的传输统计横幅；false 时原样打印内核日志。 */
+  quiet?: boolean
+}
+
+const LEGACY_OCCT_LOG = /Statistics on Transfer|Transfer Mode\s*=|Transferring Shape|\*{10,}/
+
+/**
+ * OCCT STEP 导出会直接 console.log 打印 `Statistics on Transfer (Write)` 横幅
+ * （occt-wasm 的 stdout 通道）。quiet 时在同步导出调用期间临时拦截 console.log /
+ * console.error，只吞 OCCT 类横幅，不吞异常、不改变导出结果；finally 必还原。
+ * @param quiet - suppress OCCT banner output when true.
+ * @param fn - synchronous export callback.
+ * @returns the callback result.
+ */
+export function runWithQuietOcct<T>(quiet: boolean, fn: () => T): T {
+  if (!quiet) return fn()
+  const origLog = console.log
+  const origError = console.error
+  const proc = (globalThis as unknown as {
+    process?: {
+      stdout?: { write: (...args: unknown[]) => unknown }
+      stderr?: { write: (...args: unknown[]) => unknown }
+    }
+  }).process
+  const origStdoutWrite = proc?.stdout?.write
+  const origStderrWrite = proc?.stderr?.write
+  const shouldSwallow = (args: unknown[]): boolean => {
+    const first = args[0]
+    if (typeof first !== 'string') return false
+    return isOcctBannerText(first)
+  }
+  const isOcctBannerText = (text: string): boolean => {
+    // Single-line banner or a multi-line chunk made solely of banner lines.
+    const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '')
+    if (lines.length === 0) return false
+    return lines.every((l) => LEGACY_OCCT_LOG.test(l))
+  }
+  const wrapWrite = (orig: (...args: unknown[]) => unknown) =>
+    function (this: unknown, ...args: unknown[]): unknown {
+      const chunk = args[0]
+      if (typeof chunk === 'string' && isOcctBannerText(chunk)) {
+        const cb = args.find((a) => typeof a === 'function') as (() => void) | undefined
+        if (cb) cb()
+        return true
+      }
+      return orig.apply(this, args)
+    }
+  console.log = (...args: unknown[]) => {
+    if (!shouldSwallow(args)) origLog.apply(console, args)
+  }
+  console.error = (...args: unknown[]) => {
+    if (!shouldSwallow(args)) origError.apply(console, args)
+  }
+  const g = globalThis as unknown as {
+    __FAICAD_OCCT_LOG_FILTER__?: ((text: string, isErr: boolean) => boolean) | undefined
+  }
+  const prevFilter = g.__FAICAD_OCCT_LOG_FILTER__
+  const isOcctBannerChunk = (text: string): boolean => isOcctBannerText(text)
+  g.__FAICAD_OCCT_LOG_FILTER__ = (text: string) => isOcctBannerChunk(text)
+  if (proc?.stdout && origStdoutWrite) proc.stdout.write = wrapWrite(origStdoutWrite) as typeof proc.stdout.write
+  if (proc?.stderr && origStderrWrite) proc.stderr.write = wrapWrite(origStderrWrite) as typeof proc.stderr.write
+  try {
+    return fn()
+  } finally {
+    console.log = origLog
+    console.error = origError
+    g.__FAICAD_OCCT_LOG_FILTER__ = prevFilter
+    if (proc?.stdout && origStdoutWrite) proc.stdout.write = origStdoutWrite
+    if (proc?.stderr && origStderrWrite) proc.stderr.write = origStderrWrite
+  }
 }
 
 /** UnitName → 3MF <model unit> 枚举全名（唯一真源；yard 无对应值）。 */
@@ -519,7 +589,7 @@ export function exportModelSync(
     // 层级映射（步骤 7 / P3）：ExportEntry 树 → StepExportEntry 树（映射器见
     // makeStepEntryMapper——同步/异步分支共用，单一真源）。
     const stepEntries: StepExportEntry[] = entries.map(makeStepEntryMapper(kernel, scale, ownedHandles))
-    const buffer = exportStepFromSolids(kernel, stepEntries)
+    const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries))
     for (const h of ownedHandles) {
       try { kernel.release(h) } catch { /* already released */ }
     }
@@ -620,7 +690,7 @@ export async function exportModel(
     const ownedHandles: BrepHandle[] = []
     // 同步分支同一映射器（单一真源）。
     const stepEntries: StepExportEntry[] = entries.map(makeStepEntryMapper(kernel, scale, ownedHandles))
-    const buffer = exportStepFromSolids(kernel, stepEntries)
+    const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries))
     for (const h of ownedHandles) {
       try { kernel.release(h) } catch { /* already released */ }
     }

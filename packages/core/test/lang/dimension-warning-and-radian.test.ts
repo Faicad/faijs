@@ -16,18 +16,20 @@ const PORTS: HostPorts = { events: { emit: (): void => { /* noop */ } } }
 const runtime = createRuntime(PORTS)
 
 describe('裸数字：全部警告、不阻断', () => {
-  it('length 槽位裸数字 → warnings，errors 为空，文案按 mm 读', () => {
+  it('length 槽位裸数字 → 聚合单条 warning，errors 为空，文案按 mm 读', () => {
     const r = runtime.check('let b = cad.box(20, 30, 40)')
     expect(r.errors).toEqual([])
-    expect(r.warnings.length).toBe(3)
-    expect(r.warnings[0]).toContain('read in mm')
-    expect(r.warnings[0]).toContain('(length slot)')
+    expect(r.warnings.length).toBe(1)
+    expect(r.warnings[0]).toContain('3 occurrences')
+    expect(r.warnings[0]).toContain('length defaults to mm')
+    expect(r.warningEntries?.[0]?.code).toBe('E_DIM_BARE_NUMBER')
   })
 
   it('angle 槽位裸数字 → 同样只是警告（不再是 E_DIM_BARE_NUMBER 错误）', () => {
     const r = runtime.check('let w = cad.wedge(30 * MM, 20 * MM, 45, 10 * MM)')
     expect(r.errors).toEqual([])
-    expect(r.warnings.join('\n')).toContain('read in degree')
+    expect(r.warnings.length).toBe(1)
+    expect(r.warnings.join('\n')).toContain('angle defaults to degree')
   })
 
   it('带单位的写法不产生任何警告', () => {

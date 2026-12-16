@@ -7,24 +7,26 @@
  * （10 叶盘：plate/rim/hub + 10 片真曲线 NURBS 截面叶片）。把盘体三段先融成基座
  * `nb = union(union(plate,rim),hubSolid)`（体积 194.7097），再**逐叶裸 fuse**：
  *
- * - 案例 A：`union(nb, blade6)` 内核给出 **−208.35**（反转壳）⇒ 现在由体检命中、
- *   确定性恢复（compound 拆 solid 成员）重算为 **195.1762**（正确）。
- * - 案例 D：`union(nb, blade9)` 内核给出 **0**（吞成空），拆成员重算仍坏 ⇒ 抛
- *   `E_BOOLEAN_SUSPECT`（显式失败，不再静默交付）。
+ * - 案例 A：`union(nb, blade6)` 内核给出 **−208.35**（反转壳）⇒ P0-2 体检命中，
+ *   拆 compound 成员重算后得到正体积 **195.1762**，但内核 `isValid` 仍为 false；
+ *   新契约下「恢复后仍非法」必须显式拒绝，抛 `E_BOOLEAN_INVALID_SHAPE`
+ *   （不再把 isValid=false 的坏形状交给后续步骤）。
+ * - 案例 D：`union(nb, blade9)` 内核给出 **0**（空壳，顶层 compound isValid=true 但
+ *   无 solid 成员）⇒ 拆成员重算仍体积非正 ⇒ 抛 `E_BOOLEAN_SUSPECT`（显式失败）。
  * - 案例 C：`boolean([nb],[b6],'fuse',{glue:2})` 得 195.2289；再接
  *   `boolean([g2_a],[b7],'fuse',{glue:2})` 第二叶被吞（零增长）⇒ 抛 `E_BOOLEAN_SUSPECT`
  *   （残量疑点 + 顶点见证裁决）。
  * - 案例 B（对照）：同一叶 blade6 在 `hub∪rim`（不含 plate）基座上 fuse 完全正常。
  *
- * ## 为什么拆两个变体执行
+ * ## 为什么拆多个变体执行
  *
- * D 与 C 现在都**按设计抛错**，而脚本语言没有 try/catch——一个变体里两处抛错只能
- * 观测到第一处。所以：变体①跑 A/B/D（D 的抛错是预期终点），变体②跑 C。
- * 夹具前段（三片 loft 叶片）两个变体各建一次，这是本测试的主要成本。
+ * A 与 D、C 现在都**按设计抛错**，而脚本语言没有 try/catch——一个变体里两处抛错只能
+ * 观测到第一处。所以：变体①跑 B 对照组 + A（A 的抛错是预期终点），变体②跑 C，
+ * 变体③跑 D（D 的抛错是预期终点）。（夹具前段三片 loft 叶片各建一次，这是主要成本。）
  *
  * ## 运行代价
  *
- * 单次变体执行在本机约数分钟级（真实 OCCT 布尔 + 恢复重算）；用大超时保护。
+ * 单次变体执行在本机约数秒级（真实 OCCT 布尔 + 恢复重算）；用大超时保护。
  */
 import { describe, it, expect, beforeAll } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -70,14 +72,12 @@ const v_nb = cad.volume(nb);
 const v_b6 = cad.volume(blade6);
 const v_b7 = cad.volume(blade7);
 const v_b9 = cad.volume(blade9);
-const bad = cad.union(nb, blade6);
-const v_bad = cad.volume(bad);
 const hr = cad.union(hubSolid, rim);
 const v_hr = cad.volume(hr);
 const o2 = cad.union(hr, blade6);
 const v_o2 = cad.volume(o2);
-const bad9 = cad.union(nb, blade9);
-const v_bad9 = cad.volume(bad9);
+const bad = cad.union(nb, blade6);
+const v_bad = cad.volume(bad);
 `
 
 const V2 = `
@@ -89,12 +89,20 @@ const g2_b = cad.boolean([g2_a], [blade7], 'fuse', { glue: 2 });
 const v_g2_b = cad.volume(g2_b);
 `
 
+const V3 = `
+const nb = cad.union(cad.union(plate, rim), hubSolid);
+const bad9 = cad.union(nb, blade9);
+const v_bad9 = cad.volume(bad9);
+`
+
 let r1: VariantResult
 let r2: VariantResult
+let r3: VariantResult
 
 beforeAll(async () => {
   r1 = await runVariant(V1)
   r2 = await runVariant(V2)
+  r3 = await runVariant(V3)
 }, 3_000_000)
 
 function vol(r: VariantResult, name: string): number {
@@ -121,18 +129,16 @@ describe('叶片逐叶融合顺序回归（discs.stl 逆向件）', () => {
     nearRel(vol(r1, 'v_b9'), 0.550071, 0.01)
   })
 
-  it('案例 A：union(nb, blade6) 体检命中后被确定性恢复为包含基座的正体积实体', () => {
-    const vNb = vol(r1, 'v_nb')
-    const vB6 = vol(r1, 'v_b6')
-    const vBad = vol(r1, 'v_bad')
-    expect(Number.isFinite(vBad)).toBe(true)
-    // 融合体必然包含整个基座（体积下界），且不超过两者体积之和（不相交时取等）
-    expect(vBad).toBeGreaterThan(vNb - 1e-6)
-    expect(vBad).toBeLessThan(vNb + vB6 + 1e-6)
-    // 实测 195.1762（内核原始值是 −208.35，靠拆 compound 成员重算救回）
-    nearRel(vBad, 195.1762, 0.005)
-    // 变体①的失败点必须落在 bad9，而不是 bad —— 即 A 不再抛错
-    expect(String(r1.failedAt?.expr ?? '')).toContain('bad9')
+  it('案例 A：union(nb, blade6) 原始结果反转壳，恢复重算仍 isValid=false ⇒ 显式 E_BOOLEAN_INVALID_SHAPE', () => {
+    // 原始内核结果 −208.35 被体检拦截；拆 compound 重算可得正体积 195.1762，
+    // 但内核 isValid 仍为 false ⇒ P0-2 按契约拒绝交付坏形状。
+    expect(r1.vols.has('v_bad')).toBe(false)
+    const f = r1.failedAt
+    expect(f).toBeDefined()
+    expect(f?.code).toBe('E_BOOLEAN_INVALID_SHAPE')
+    expect(String(f?.expr ?? '')).toContain('bad')
+    expect(String(f?.message ?? '')).toContain('isValid=false')
+    expect(String(f?.message ?? '')).toMatch(/195\.176/)
   })
 
   it('案例 B（对照）：hub∪rim 打底后 fuse blade6 正常——同一叶、换基座顺序即通过', () => {
@@ -143,14 +149,14 @@ describe('叶片逐叶融合顺序回归（discs.stl 逆向件）', () => {
     expect(vO2).toBeLessThan(vHr + vB6 + 1e-6)
   })
 
-  it('案例 D：union(nb, blade9) 恢复无效 ⇒ 显式 E_BOOLEAN_SUSPECT（不再静默返回空壳）', () => {
-    const f = r1.failedAt
+  it('案例 D：union(nb, blade9) 恢复无效（体积 0 空壳）⇒ 显式 E_BOOLEAN_SUSPECT', () => {
+    const f = r3.failedAt
     expect(f).toBeDefined()
     expect(f?.code).toBe('E_BOOLEAN_SUSPECT')
     expect(String(f?.expr ?? '')).toContain('bad9')
     expect(String(f?.message ?? '')).toMatch(/非正|空壳|反转壳/)
     // 失败前 bad9 没有数值产出（语句未走完）
-    expect(r1.vols.has('v_bad9')).toBe(false)
+    expect(r3.vols.has('v_bad9')).toBe(false)
   })
 
   it('案例 C：glue:2 链式逐叶第二叶被吞 ⇒ 显式 E_BOOLEAN_SUSPECT（顶点见证裁决）', () => {

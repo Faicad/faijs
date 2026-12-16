@@ -33,7 +33,7 @@ import { formatRoleName, semantic, wall } from '../topology/naming/role-name'
 import type { Provenance } from '../topology/naming/lineage'
 import { defineOp } from '../sdk'
 import { OpError } from './internal/result-unwrap'
-import { assertPositiveNumber } from './assert'
+import { reportRuntimeNotice } from '../runtime-state'
 import { normalizeUpToTarget, clipByUpToPlane } from './up-to'
 import type { Shape, Vec3 } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
@@ -212,6 +212,41 @@ export interface ExtrudeOptions {
   combine?: 'union' | 'cut'
   /** 负向 up-to 目标：与正向 upTo 组成双向到面拉伸；与 backwardLength 互斥。 */
   backwardUpTo?: ExtrudeUpTo
+  /** 关于草图面对称拉伸：length 为总长，法向两侧各 length/2；与 through/upTo/backwardUpTo/backwardLength 互斥。 */
+  both?: boolean
+  /** 贯穿切削：true 等价 `{ direction:'both', margin:1 }`；也可写 'forward'|'backward'|'both' 或 `{ direction?, margin? }`。 */
+  through?: boolean | 'forward' | 'backward' | 'both' | { direction?: 'forward' | 'backward' | 'both'; margin?: number }
+  /** true 时输出 I_EXTRUDE_FRAME（输入坐标系、解析方向、最终拉伸范围）。 */
+  diagnose?: boolean
+}
+
+interface NormalizedThrough {
+  direction: 'forward' | 'backward' | 'both'
+  margin: number
+}
+
+/** Normalize the `through` option; throws E_EXTRUDE_BAD_PARAMS on malformed input. */
+function normalizeThroughOption(t: ExtrudeOptions['through']): NormalizedThrough {
+  if (t === undefined || t === false) return { direction: 'both', margin: 1 }
+  if (t === true) return { direction: 'both', margin: 1 }
+  if (typeof t === 'string') {
+    if (t !== 'forward' && t !== 'backward' && t !== 'both') {
+      throw new OpError('extrude', 'E_EXTRUDE_BAD_PARAMS', `[api/extrude] E_EXTRUDE_BAD_PARAMS: through direction must be 'forward' | 'backward' | 'both', got "${t}"`)
+    }
+    return { direction: t, margin: 1 }
+  }
+  if (isPlainObject(t)) {
+    const direction = (t.direction ?? 'both') as string
+    if (direction !== 'forward' && direction !== 'backward' && direction !== 'both') {
+      throw new OpError('extrude', 'E_EXTRUDE_BAD_PARAMS', `[api/extrude] E_EXTRUDE_BAD_PARAMS: through.direction must be 'forward' | 'backward' | 'both', got "${direction}"`)
+    }
+    const margin = t.margin ?? 1
+    if (typeof margin !== 'number' || !Number.isFinite(margin) || margin < 0) {
+      throw new OpError('extrude', 'E_EXTRUDE_THROUGH_MARGIN', `[api/extrude] E_EXTRUDE_THROUGH_MARGIN: through.margin must be a finite number >= 0, got ${String(t.margin)}`)
+    }
+    return { direction, margin }
+  }
+  throw new OpError('extrude', 'E_EXTRUDE_BAD_PARAMS', '[api/extrude] E_EXTRUDE_BAD_PARAMS: through must be boolean, a direction string, or { direction?, margin? }')
 }
 
 /** 判定是否为朴素对象（对象形态判别器，避免误吞 Shape / 数组）。 */
@@ -305,6 +340,13 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
       `[api/extrude] backwardLength must be >= 0, got ${back}`,
     )
   }
+  if (o.normal !== undefined) {
+    const n = o.normal as unknown as number[]
+    const len = Array.isArray(n) ? Math.hypot(n[0] ?? 0, n[1] ?? 0, n[2] ?? 0) : 0
+    if (!Number.isFinite(len) || len < 1e-12) {
+      throw new OpError('extrude', 'E_EXTRUDE_ZERO_NORMAL', '[api/extrude] E_EXTRUDE_ZERO_NORMAL: normal must be a non-zero finite vector')
+    }
+  }
   if (back > 0 && o.mode === 'backward') {
     throw new OpError(
       'extrude',
@@ -328,21 +370,44 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
       )
     }
   }
-  if (o.combine === 'cut') {
-    if (o.baseFeature === undefined) {
+  const hasThrough = o.through !== undefined && o.through !== false
+  if (hasThrough) {
+    if (o.length !== undefined || o.both === true || o.upTo !== undefined || o.backwardUpTo !== undefined || back > 0) {
       throw new OpError(
         'extrude',
-        'E_EXTRUDE_CUT_NO_BASE',
-        '[api/extrude] E_EXTRUDE_CUT_NO_BASE: combine:"cut" requires a baseFeature shape',
+        'E_EXTRUDE_THROUGH_CONFLICT',
+        '[api/extrude] E_EXTRUDE_THROUGH_CONFLICT: through cannot be combined with length/both/upTo/backwardUpTo/backwardLength',
       )
     }
-    if (o.upTo === undefined && o.backwardUpTo === undefined) {
+    if (o.combine !== 'cut' || o.baseFeature === undefined) {
       throw new OpError(
         'extrude',
-        'E_EXTRUDE_CUT_REQUIRES_UPTO',
-        '[api/extrude] E_EXTRUDE_CUT_REQUIRES_UPTO: combine:"cut" requires upTo or backwardUpTo (cutting a fixed-length prism is not supported)',
+        'E_EXTRUDE_THROUGH_REQUIRES_CUT',
+        '[api/extrude] E_EXTRUDE_THROUGH_REQUIRES_CUT: through requires combine:"cut" and a baseFeature shape',
       )
     }
+    normalizeThroughOption(o.through)
+    return
+  }
+  if (o.combine === 'cut' && o.baseFeature === undefined) {
+    throw new OpError(
+      'extrude',
+      'E_EXTRUDE_CUT_NO_BASE',
+      '[api/extrude] E_EXTRUDE_CUT_NO_BASE: combine:"cut" requires a baseFeature shape',
+    )
+  }
+  if (o.both === true) {
+    if (o.upTo !== undefined || o.backwardUpTo !== undefined || back > 0) {
+      throw new OpError(
+        'extrude',
+        'E_EXTRUDE_BOTH_CONFLICT',
+        '[api/extrude] E_EXTRUDE_BOTH_CONFLICT: both cannot be combined with upTo/backwardUpTo/backwardLength/through',
+      )
+    }
+    if (typeof o.length !== 'number' || !Number.isFinite(o.length) || o.length === 0) {
+      throw new OpError('extrude', 'E_EXTRUDE_ZERO_LENGTH', `[api/extrude] E_EXTRUDE_ZERO_LENGTH: extrude.length must be a non-zero finite number, got ${String(o.length)}`)
+    }
+    return
   }
   if (o.upTo !== undefined) {
     if (back > 0) {
@@ -354,7 +419,18 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
     }
     return // up-to 模式：长度由目标面决定
   }
-  if (o.backwardUpTo === undefined) assertPositiveNumber(o.length, 'extrude.length')
+  if (o.backwardUpTo !== undefined) {
+    if (typeof o.length !== 'number' || !Number.isFinite(o.length) || o.length === 0) {
+      throw new OpError('extrude', 'E_EXTRUDE_ZERO_LENGTH', `[api/extrude] E_EXTRUDE_ZERO_LENGTH: extrude.length must be a non-zero finite number, got ${String(o.length)}`)
+    }
+    return
+  }
+  if (typeof o.length !== 'number' || !Number.isFinite(o.length) || o.length === 0) {
+    throw new OpError('extrude', 'E_EXTRUDE_ZERO_LENGTH', `[api/extrude] E_EXTRUDE_ZERO_LENGTH: extrude.length must be a non-zero finite number, got ${String(o.length)}`)
+  }
+  if (o.mode !== 'backward' && o.length < 0 && back > 0) {
+    // signed negative length + backwardLength is ambiguous; fold into backward range via extrudeRange instead of failing.
+  }
 }
 
 
@@ -488,6 +564,84 @@ function extrudeBidirectionalUpTo(
  * // AI 生成可写 CadQuery 面选择器字符串（在 baseFeature 上解析）
  * const p = cad.extrude(sk, { upTo: '>Z', baseFeature: part0 })
  */
+/**
+ * Extrude a face over an explicit signed range along `normal`: `forward` mm
+ * along +normal and `backward` mm along -normal. Uses the kernel's native
+ * translate + extrude path (works on occt and brepkit alike).
+ */
+function extrudeRangeKernel(
+  kernel: BrepEngineApi,
+  face: BrepHandle,
+  normal: Vec3C,
+  forward: number,
+  backward: number,
+): BrepHandle {
+  if (backward > 0) {
+    const moved = kernel.translate(face, -normal.x * backward, -normal.y * backward, -normal.z * backward)
+    const solid = kernel.extrude(moved, normal.x * (backward + forward), normal.y * (backward + forward), normal.z * (backward + forward))
+    try { kernel.release(moved) } catch { /* ignore */ }
+    return solid
+  }
+  return kernel.extrude(face, normal.x * forward, normal.y * forward, normal.z * forward)
+}
+
+/** Wrap a BREP solid handle with the construct role table for downstream naming. */
+function wrapExtrudedSolid(kernel: BrepEngineApi, solid: BrepHandle, normal: Vec3C): Shape {
+  const origin = String(getCurrentStmt()?.id ?? '')
+  return fromBrep(solidToShape(kernel, solid), {
+    solid,
+    roleTable: new Map([[origin, extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]]),
+  })
+}
+
+/** Emit the opt-in I_EXTRUDE_FRAME diagnostic. */
+function reportExtrudeFrame(
+  o: ExtrudeOptions,
+  normal: Vec3C,
+  range: { from: number; to: number; forward: number; backward: number },
+  inputOrigin?: [number, number, number],
+): void {
+  if (o.diagnose !== true) return
+  const dir = [normal.x, normal.y, normal.z]
+  const text =
+    `[faijs] extrude frame: input normal=(${(o.normal ?? dir).join(', ')})` +
+    (inputOrigin ? ` input origin=(${inputOrigin.join(', ')})` : '') +
+    `; resolved direction=(${dir.join(', ')})` +
+    `; range along normal=[${range.from.toFixed(4)}, ${range.to.toFixed(4)}] mm` +
+    ` (forward=${range.forward}, backward=${range.backward})`
+  reportRuntimeNotice(text, {
+    code: 'I_EXTRUDE_FRAME',
+    severity: 'info',
+    op: 'extrude',
+    details: {
+      inputNormal: o.normal ?? dir,
+      ...(inputOrigin ? { inputOrigin } : {}),
+      resolvedDirection: dir,
+      range,
+      both: o.both === true,
+      through: o.through ?? false,
+    },
+  })
+}
+
+/** Project all 8 bbox corners onto an axis; returns [min, max]. */
+function projectedRange(min: readonly number[], max: readonly number[], dir: Vec3C): [number, number] {
+  let lo = Infinity
+  let hi = -Infinity
+  for (let i = 0; i < 8; i++) {
+    const p = [
+      (i & 1) ? max[0]! : min[0]!,
+      (i & 2) ? max[1]! : min[1]!,
+      (i & 4) ? max[2]! : min[2]!,
+    ]
+    const t = p[0]! * dir.x + p[1]! * dir.y + p[2]! * dir.z
+    if (t < lo) lo = t
+    if (t > hi) hi = t
+  }
+  return [lo, hi]
+}
+
+/** `cad.extrude` op definition (behavior and parameter contract documented above). */
 export const extrude = defineOp({
   name: 'extrude',
   brep: async (input: Shape, params: unknown): Promise<Shape> => {
@@ -503,6 +657,33 @@ export const extrude = defineOp({
     // 两条路径（定长 / up-to）都要用，故提到分支之前。
     // 【缺省方向改造】缺省（未给 normal）改为面法向；显式 normal / 向量形态不变。
     const normal = new Vec3C(...(o.normal ?? resolveFaceNormal(getBrepApi(), input) ?? [0, 0, 1])).normalize()
+
+    // ── through: 贯穿 baseFeature 包围盒的切削（CadQuery cutThruAll 语义）──
+    if (o.through !== undefined && o.through !== false) {
+      const kernel = getBrepApi()
+      const inputSolid = brepOf(input) as BrepHandle | undefined
+      const baseSolid = brepOf(o.baseFeature!) as BrepHandle | undefined
+      if (inputSolid === undefined) throw new Error('[api/extrude] through path: input is not BREP')
+      if (baseSolid === undefined) throw new Error('E_EXTRUDE_CUT_NO_BASE: combine:"cut" baseFeature is not BREP')
+      const t = normalizeThroughOption(o.through)
+      const inBb = getSolidBoundingBox(kernel, inputSolid)
+      const baseBb = getSolidBoundingBox(kernel, baseSolid)
+      const t0 =
+        ((inBb.min[0] + inBb.max[0]) / 2) * normal.x +
+        ((inBb.min[1] + inBb.max[1]) / 2) * normal.y +
+        ((inBb.min[2] + inBb.max[2]) / 2) * normal.z
+      const [tMin, tMax] = projectedRange(baseBb.min, baseBb.max, normal)
+      const forward = t.direction === 'backward' ? 0 : Math.max(0, tMax - t0) + t.margin
+      const backward = t.direction === 'forward' ? 0 : Math.max(0, t0 - tMin) + t.margin
+      const solid = extrudeRangeKernel(kernel, inputSolid, normal, forward, backward)
+      reportExtrudeFrame(o, normal, {
+        from: t0 - backward,
+        to: t0 + forward,
+        forward,
+        backward,
+      }, [(inBb.min[0] + inBb.max[0]) / 2, (inBb.min[1] + inBb.max[1]) / 2, (inBb.min[2] + inBb.max[2]) / 2])
+      return cutFromBase(kernel, solid, o.baseFeature!)
+    }
 
     if (o.upTo !== undefined) {
       const kernel = getBrepApi()
@@ -536,24 +717,43 @@ export const extrude = defineOp({
       })
     }
 
+    // ── both: 关于草图面对称拉伸（length 为总长，两侧各 length/2）──
+    if (o.both === true) {
+      const kernel = getBrepApi()
+      const inputSolid = brepOf(input) as BrepHandle | undefined
+      if (inputSolid === undefined) throw new Error('[api/extrude] both path: input is not BREP')
+      const half = Math.abs(o.length!) / 2
+      const solid = extrudeRangeKernel(kernel, inputSolid, normal, half, half)
+      const inBb = getSolidBoundingBox(kernel, inputSolid)
+      const t0 =
+        ((inBb.min[0] + inBb.max[0]) / 2) * normal.x +
+        ((inBb.min[1] + inBb.max[1]) / 2) * normal.y +
+        ((inBb.min[2] + inBb.max[2]) / 2) * normal.z
+      reportExtrudeFrame(o, normal, { from: t0 - half, to: t0 + half, forward: half, backward: half }, [
+        (inBb.min[0] + inBb.max[0]) / 2, (inBb.min[1] + inBb.max[1]) / 2, (inBb.min[2] + inBb.max[2]) / 2,
+      ])
+      if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
+      return wrapExtrudedSolid(kernel, solid, normal)
+    }
+
     // 长度形态：委托生成投影（生成投影自带 Result 翻转 / adopt 收养）
     const sign = o.mode === 'backward' ? -1 : 1
+    const signedLen = o.length! * sign
     const back = o.backwardLength ?? 0
-    const total = o.length! + back
+    const forwardLen = signedLen > 0 ? signedLen : 0
+    const backwardLen = back + (signedLen < 0 ? -signedLen : 0)
     let result: Shape
-    // 双向（backwardLength > 0；校验已保证 mode==='forward'、无 upTo）：输入面是棱柱的
-    // 内部平面。实现：面先沿 −normal·backwardLength 平移，再沿 normal·(length+backwardLength)
-    // 拉伸。L1 的 translate + extrude 两引擎（occt / brepkit）都实现，统一走内核；
-    // 现状单向两条路径一字不改（backwardLength 缺省 / 0 行为与现在逐字节一致）。
-    if (back > 0) {
+    // 双向（backwardLength > 0 或负 length）：面先沿 −normal·backwardLen 平移，
+    // 再沿 normal·(forwardLen+backwardLen) 拉伸。统一走内核 translate + extrude。
+    if (backwardLen > 0) {
       const kernel = getBrepApi()
       const faceHandle = brepOf(input) as BrepHandle | undefined
       if (faceHandle === undefined) throw new Error('[api/extrude] bidirectional path: input is not BREP')
-      const moved = kernel.translate(faceHandle, -normal.x * back, -normal.y * back, -normal.z * back)
-      const solid = kernel.extrude(moved, normal.x * total, normal.y * total, normal.z * total)
-      result = fromBrep(solidToShape(kernel, solid), { solid })
+      const solid = extrudeRangeKernel(kernel, faceHandle, normal, forwardLen, backwardLen)
+      if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
+      result = wrapExtrudedSolid(kernel, solid, normal)
     } else {
-      const v: Vec3 = [normal.x * o.length! * sign, normal.y * o.length! * sign, normal.z * o.length! * sign]
+      const v: Vec3 = [normal.x * forwardLen, normal.y * forwardLen, normal.z * forwardLen]
       // GOTCHA：projectedExtrude 是 occt-gated 的生成投影 op，
       // 在 brepkit 引擎下执行前即抛 E_BREP_UNSUPPORTED。brepkit 有原生 L1 extrude
       // （face→solid），直接走 kernel.extrude——与 revolve.ts 同路径（不经生成投影）。
@@ -563,11 +763,34 @@ export const extrude = defineOp({
         const faceHandle = brepOf(input) as BrepHandle | undefined
         if (faceHandle === undefined) throw new Error('[api/extrude] brepkit path: input is not BREP')
         const solid = kernel.extrude(faceHandle, v[0]!, v[1]!, v[2]!)
+        if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
         result = fromBrep(solidToShape(kernel, solid), { solid })
       } else {
         result = (await projectedExtrude(input, v)) as Shape
+        if (o.combine === 'cut') {
+          const k = getBrepApi()
+          const cutter = brepOf(result) as BrepHandle | undefined
+          if (cutter === undefined) throw new Error('E_EXTRUDE_CUT_NO_BASE: extruded cutter has no BREP handle')
+          return cutFromBase(k, cutter, o.baseFeature!)
+        }
       }
     }
+    // diagnose: report the resolved frame/range for the length path.
+    try {
+      const k = getBrepApi()
+      const faceH = brepOf(input) as BrepHandle | undefined
+      if (faceH !== undefined) {
+        const bb = getSolidBoundingBox(k, faceH)
+        const c: [number, number, number] = [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2, (bb.min[2] + bb.max[2]) / 2]
+        const t0 = c[0] * normal.x + c[1] * normal.y + c[2] * normal.z
+        reportExtrudeFrame(o, normal, {
+          from: t0 - backwardLen,
+          to: t0 + forwardLen,
+          forward: forwardLen,
+          backward: backwardLen,
+        }, c)
+      }
+    } catch { /* diagnostics best-effort */ }
     // E3 后续：委托路径同样要建链根表（投影只给几何，命名是 faijs 语义）。
     // E3-b（2026-09-23，同 revolve 修法）：不能对投影产物再走一次 fromBrep——
     // 同语句 registeredStmtId 去重会吞掉第二次登记（part 键保持空表，下游
@@ -590,5 +813,5 @@ export const extrude = defineOp({
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'wall', index: 0 }] } } as Provenance,
 
-  paramDims: { length: 'length', offset: 'length', backwardLength: 'length', normal: 'plain', backwardUpTo: 'plain' },
+  paramDims: { length: 'length', offset: 'length', backwardLength: 'length', normal: 'plain', backwardUpTo: 'plain', both: 'plain', through: 'plain', diagnose: 'plain' },
 })

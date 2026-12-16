@@ -32,6 +32,13 @@ import { brepOf } from '../shape'
 import { getBrepApi } from '../brep/handle-bridge'
 import { materializeTessellation } from '../brep/brep-ops'
 import { meshClosure } from './internal/mesh-closure'
+import { inspectShapeHealth, inspectTolerances, type SolidSummary, type ToleranceReport } from './internal/shape-health'
+
+/** validateSolid 选项。 */
+export interface ValidateSolidOptions {
+  /** true 时同时返回逐 solid 明细（solid_count>1 时默认也会返回）。 */
+  perSolid?: boolean
+}
 
 /** 产物体检报告。字段与 `case8/run/part_stl_check.json` 的 `stats` 同名同义。 */
 export interface SolidReport {
@@ -55,6 +62,16 @@ export interface SolidReport {
   watertight: boolean
   /** 退化为零面积的面数（BREP 面面积 ≈ 0）。 */
   degenerate_faces: number
+  /** 内核形状类型（'solid' | 'compound' | ...）。 */
+  shape_type: string
+  /** solid 成员数（solid=1；compound 为成员数；无 solid 为 0）。 */
+  solid_count: number
+  /** 内核 isValid；无法查询为 null。 */
+  is_valid: boolean | null
+  /** 容差巡检摘要（mm）。 */
+  tolerances: ToleranceReport
+  /** 逐 solid 明细（perSolid:true 或 solid_count>1 时提供）。 */
+  solids?: SolidSummary[]
 }
 
 /** 退化面判定阈值（mm²）。低于此值视为零面积碎片。 */
@@ -64,11 +81,12 @@ const DEGENERATE_AREA_EPS = 1e-9
  * 产物体检：非流形边 / 边界边 / 闭合性 / 包围盒 / 体积 / 退化面。
  *
  * @param shape - 待体检的产物（任意 Shape；mesh-only 形状报 `E_VALIDATE_NO_BREP`）。
+ * @param options - optional report options (perSolid).
  * @returns 体检报告（纯数据）。
  * @throws `E_VALIDATE_NOT_TESSELATED` 网格为空（未物化且无三角载荷）。
  * @throws `E_VALIDATE_NO_BREP` 形状不带 BREP 句柄（只有 mesh，量不了体积/包围盒）。
  */
-export function validateSolid(shape: Shape): SolidReport {
+export function validateSolid(shape: Shape, options?: ValidateSolidOptions): SolidReport {
   const handle = brepOf(shape) as BrepHandle | undefined
   if (handle === undefined) {
     throw new Error('E_VALIDATE_NO_BREP: validateSolid requires a BREP handle (mesh-only shape has none)')
@@ -116,6 +134,9 @@ export function validateSolid(shape: Shape): SolidReport {
     }
   }
   const edgeCount = kernel.subShapeCount(handle, 'edge')
+  const health = inspectShapeHealth(kernel, handle)
+  const tolerances = inspectTolerances(kernel, handle)
+  const wantSolids = options?.perSolid === true || health.solid_count > 1
 
   return {
     triangles: closure.tris,
@@ -130,5 +151,10 @@ export function validateSolid(shape: Shape): SolidReport {
     boundary_edges: closure.boundaryEdges,
     watertight: closure.closed,
     degenerate_faces: degenerateFaces,
+    shape_type: health.shape_type,
+    solid_count: health.solid_count,
+    is_valid: health.is_valid,
+    tolerances,
+    ...(wantSolids ? { solids: health.solids } : {}),
   }
 }
