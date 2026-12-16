@@ -11,7 +11,8 @@
  * 4. Convert line to bspline: same endpoints.
  * 5. Convert arc to bspline: same shape.
  * 6. Convert circle to bspline: same center/radius.
- * 7. Stubbed functions throw E_BSPLINE_EDIT_KERNEL_STUB.
+ * 7. setBSplineKnotMultiplicity validates input (occt-wasm 5.28+).
+ * 8. reduceBSplineDegree validates input (occt-wasm 5.28+).
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
@@ -169,13 +170,19 @@ describe('G3-4: B-spline editing on sketch declarations', () => {
     expect(result.weights!.length).toBe(result.poles.length - 1)
   })
 
-  it('7. setBSplineKnotMultiplicity throws KERNEL_STUB', async () => {
+  it('7. setBSplineKnotMultiplicity validates input (no longer KERNEL_STUB)', async () => {
     const geoms: SketchGeom[] = [baseGeom]
-    await expect(setBSplineKnotMultiplicity(geoms, 0, 0, 1)).rejects.toThrow(/KERNEL_STUB/)
+    // knotIndex must be ≥ 1
+    await expect(setBSplineKnotMultiplicity(geoms, 0, 0, 1)).rejects.toThrow(/BAD_KNOT_INDEX/)
+    // multiplicity must be ≤ degree
+    await expect(setBSplineKnotMultiplicity(geoms, 0, 1, 99)).rejects.toThrow(/BAD_MULTIPLICITY/)
   })
 
-  it('8. reduceBSplineDegree throws KERNEL_STUB', async () => {
+  it('8. reduceBSplineDegree validates input (no longer KERNEL_STUB)', async () => {
     const geoms: SketchGeom[] = [baseGeom]
-    await expect(reduceBSplineDegree(geoms, 0, 2, 1e-6)).rejects.toThrow(/KERNEL_STUB/)
+    // targetDegree must be < current degree (baseGeom is degree 3)
+    await expect(reduceBSplineDegree(geoms, 0, 3, 1e-6)).rejects.toThrow(/BAD_TARGET/)
+    // tolerance must be positive
+    await expect(reduceBSplineDegree(geoms, 0, 2, -1)).rejects.toThrow(/BAD_TOLERANCE/)
   })
 })

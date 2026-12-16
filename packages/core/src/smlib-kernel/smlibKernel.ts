@@ -1027,6 +1027,18 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       k.transformMatrix(c as never, circlePlacementMatrix(center, normal))
       return c as unknown as BrepHandle
     },
+    makeHyperbolaArc(
+      _center: BrepVec3, _normal: BrepVec3, _majorRadius: number, _minorRadius: number,
+      _startParam: number, _endParam: number,
+    ): BrepHandle {
+      throw new Error('[smlib-kernel] makeHyperbolaArc: smlib has no hyperbola primitive, use occt engine')
+    },
+    makeParabolaArc(
+      _vertex: BrepVec3, _normal: BrepVec3, _focal: number,
+      _startParam: number, _endParam: number,
+    ): BrepHandle {
+      throw new Error('[smlib-kernel] makeParabolaArc: smlib has no parabola primitive, use occt engine')
+    },
     makeHelixWire(
       origin: BrepVec3, axis: BrepVec3, pitch: number, height: number, radius: number, leftHanded?: boolean,
     ): BrepHandle {

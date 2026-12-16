@@ -1171,6 +1171,25 @@ export async function createBrepkitPrimitives(): Promise<BrepkitEngineExtras> {
     ): BrepHandle {
       return fail('makeEllipseArc: brepkit has no analytic ellipse (engine retired)')
     },
+    makeHyperbolaArc(
+      _center: BrepVec3,
+      _normal: BrepVec3,
+      _majorRadius: number,
+      _minorRadius: number,
+      _startParam: number,
+      _endParam: number,
+    ): BrepHandle {
+      return fail('makeHyperbolaArc: brepkit engine retired, use occt')
+    },
+    makeParabolaArc(
+      _vertex: BrepVec3,
+      _normal: BrepVec3,
+      _focal: number,
+      _startParam: number,
+      _endParam: number,
+    ): BrepHandle {
+      return fail('makeParabolaArc: brepkit engine retired, use occt')
+    },
     makeHelixWire(
       origin: BrepVec3,
       axis: BrepVec3,

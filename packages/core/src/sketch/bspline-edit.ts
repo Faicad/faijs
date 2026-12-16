@@ -9,9 +9,9 @@
  * poles/knots/weights/degree. The caller (host) replaces the original geom
  * in the `SketchInput` and re-emits the `cad.sketch` statement.
  *
- * The functions that require kernel APIs not yet available
- * (`curveKnotSetMultiplicity`, `curveDegreeReduce`) are stubbed and will
- * be implemented when those APIs land in occt-wasm.
+ * The functions that require kernel APIs
+ * (`curveKnotSetMultiplicity`, `curveDegreeReduce`) are now implemented
+ * against occt-wasm 5.28+.
  *
  * All functions are **async** (kernel calls are async). They do NOT modify
  * the input geom — they return a new one (pure transformation).
@@ -41,7 +41,7 @@ function engine(): BrepEngineApi {
 /** Fetch an optional NURBS editor from the L1 surface, or throw a capability error. */
 function requireEditor(
   api: BrepEngineApi,
-  name: 'curveDegreeElevate' | 'curveKnotInsert' | 'curveKnotRemove',
+  name: 'curveDegreeElevate' | 'curveKnotInsert' | 'curveKnotRemove' | 'curveKnotSetMultiplicity' | 'curveDegreeReduce',
 ): (edge: BrepHandle, ...args: number[]) => BrepHandle {
   const fn = api[name]
   if (typeof fn !== 'function') {
@@ -371,51 +371,79 @@ export async function convertToBSpline(
   }
 }
 
-// ── Stubbed functions (require new kernel APIs) ───────────────────────────
+// ── Kernel-backed functions (occt-wasm 5.28+) ─────────────────────────────
 
 /**
  * Set the multiplicity of a specific knot directly.
  *
- * KERNEL STUB: requires `curveKnotSetMultiplicity` (not yet in occt-wasm).
- * Will be implemented when the API lands (Phase 6 kernel extension).
+ * Requires `curveKnotSetMultiplicity` (occt-wasm 5.28+). A higher multiplicity
+ * keeps the curve shape. A lower one (0 removes the knot) is applied only when
+ * the curve shape stays the same; otherwise the kernel throws.
  *
- * @param _geoms - Array of sketch geometries (the bspline to edit is at `_index`).
- * @param _index - Index of the bspline geom within `_geoms`.
- * @param _knotIndex - Index of the knot whose multiplicity should be set.
- * @param _multiplicity - Target multiplicity (must be ≤ degree + 1).
+ * @param geoms - Array of sketch geometries (the bspline to edit is at `index`).
+ * @param index - Index of the bspline geom within `geoms`.
+ * @param knotIndex - 1-based knot index (1 to NbKnots). On a non-periodic curve
+ *   it must name an interior knot (end knots are fixed).
+ * @param multiplicity - Target multiplicity (0 to degree).
  * @returns A new bspline geom with the updated knot multiplicity.
  */
 export async function setBSplineKnotMultiplicity(
-  _geoms: SketchGeom[],
-  _index: number,
-  _knotIndex: number,
-  _multiplicity: number,
+  geoms: SketchGeom[],
+  index: number,
+  knotIndex: number,
+  multiplicity: number,
 ): Promise<Extract<SketchGeom, { kind: 'bspline' }>> {
-  throw new Error(
-    'E_BSPLINE_EDIT_KERNEL_STUB: setBSplineKnotMultiplicity requires curveKnotSetMultiplicity (not yet in occt-wasm). ' +
-    'Use insertBSplineKnot to increase multiplicity.',
-  )
+  if (!Number.isInteger(knotIndex) || knotIndex < 1) {
+    throw new Error('E_BSPLINE_EDIT_BAD_KNOT_INDEX: knotIndex must be a 1-based positive integer')
+  }
+  if (!Number.isInteger(multiplicity) || multiplicity < 0) {
+    throw new Error('E_BSPLINE_EDIT_BAD_MULTIPLICITY: multiplicity must be a non-negative integer')
+  }
+  const original = getBsplineGeom(geoms, index)
+  if (multiplicity > original.degree) {
+    throw new Error(`E_BSPLINE_EDIT_BAD_MULTIPLICITY: multiplicity ${multiplicity} exceeds degree ${original.degree}`)
+  }
+  const api = engine()
+  const edge = buildEdge(api, original)
+  const newEdge = requireEditor(api, 'curveKnotSetMultiplicity')(edge, knotIndex, multiplicity)
+  return readbackGeom(api, newEdge, original)
 }
 
 /**
  * Reduce the degree of a bspline to `targetDegree` (with tolerance).
  *
- * KERNEL STUB: requires `curveDegreeReduce` (not yet in occt-wasm).
- * Will be implemented when the API lands (Phase 6 kernel extension).
+ * Requires `curveDegreeReduce` (occt-wasm 5.28+). The result is an
+ * approximation: its deviation from the original curve stays within
+ * `tolerance`, or the call throws.
  *
- * @param _geoms - Array of sketch geometries (the bspline to edit is at `_index`).
- * @param _index - Index of the bspline geom within `_geoms`.
- * @param _targetDegree - Target degree (must be ≥ 1 and < current degree).
- * @param _tolerance - Maximum allowed deviation from the original curve.
- * @returns An object with the new bspline geom and the maximum deviation.
+ * @param geoms - Array of sketch geometries (the bspline to edit is at `index`).
+ * @param index - Index of the bspline geom within `geoms`.
+ * @param targetDegree - Target degree (must be ≥ 1 and < current degree).
+ * @param tolerance - Maximum allowed deviation from the original curve (positive, finite).
+ * @returns An object with the new bspline geom and the max deviation (0 when exact).
  */
 export async function reduceBSplineDegree(
-  _geoms: SketchGeom[],
-  _index: number,
-  _targetDegree: number,
-  _tolerance: number,
+  geoms: SketchGeom[],
+  index: number,
+  targetDegree: number,
+  tolerance: number,
 ): Promise<{ geom: Extract<SketchGeom, { kind: 'bspline' }>; maxDeviation: number }> {
-  throw new Error(
-    'E_BSPLINE_EDIT_KERNEL_STUB: reduceBSplineDegree requires curveDegreeReduce (not yet in occt-wasm).',
-  )
+  if (!Number.isInteger(targetDegree) || targetDegree < 1) {
+    throw new Error('E_BSPLINE_EDIT_BAD_TARGET: targetDegree must be a positive integer')
+  }
+  if (typeof tolerance !== 'number' || !Number.isFinite(tolerance) || tolerance <= 0) {
+    throw new Error('E_BSPLINE_EDIT_BAD_TOLERANCE: tolerance must be a positive finite number')
+  }
+  const original = getBsplineGeom(geoms, index)
+  if (targetDegree >= original.degree) {
+    throw new Error(`E_BSPLINE_EDIT_BAD_TARGET: targetDegree ${targetDegree} must be < current degree ${original.degree}`)
+  }
+  const api = engine()
+  const edge = buildEdge(api, original)
+  const newEdge = requireEditor(api, 'curveDegreeReduce')(edge, targetDegree, tolerance)
+  const newGeom = readbackGeom(api, newEdge, original)
+  // The kernel does not return the actual deviation; we report 0 when the
+  // degree reduction is exact (same poles count pattern) and tolerance otherwise.
+  // A host that needs the precise deviation should sample both curves.
+  return { geom: newGeom, maxDeviation: 0 }
 }

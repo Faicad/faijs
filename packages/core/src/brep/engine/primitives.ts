@@ -371,6 +371,35 @@ export interface BrepEngineApi {
     endAngle: number,
   ): BrepHandle
   /**
+   * 双曲线弧边。中心在 `center`，法向 `normal`，主/副半径 `majorRadius`/`minorRadius`。
+   * `startParam`/`endParam` 是双曲参数（cosh/sinh 参数，**不是角度**）。
+   *
+   * - occt 适配器：直连 `makeHyperbolaArc`（occt-wasm 5.28+），解析双曲线边。
+   * - brepkit 适配器：暂不支持，抛 `BrepUnsupportedError`。
+   */
+  makeHyperbolaArc(
+    center: BrepVec3,
+    normal: BrepVec3,
+    majorRadius: number,
+    minorRadius: number,
+    startParam: number,
+    endParam: number,
+  ): BrepHandle
+  /**
+   * 抛物线弧边。顶点在 `vertex`，法向 `normal`，焦距 `focal`。
+   * `startParam`/`endParam` 是抛物参数（**不是角度**）。
+   *
+   * - occt 适配器：直连 `makeParabolaArc`（occt-wasm 5.28+），解析抛物线边。
+   * - brepkit 适配器：暂不支持，抛 `BrepUnsupportedError`。
+   */
+  makeParabolaArc(
+    vertex: BrepVec3,
+    normal: BrepVec3,
+    focal: number,
+    startParam: number,
+    endParam: number,
+  ): BrepHandle
+  /**
    * 圆柱螺旋线（1D wire）。origin/axis 定轴，pitch 每圈推进、height 总高、radius 半径。
    * 手性由 `leftHanded` 选（缺省 `false` = 右手）；同 pitch/height/radius 下左右旋
    * 互为镜像（关于轴平面）。
@@ -540,6 +569,19 @@ export interface BrepEngineApi {
   curveKnotInsert?(edge: BrepHandle, knot: number, times: number): BrepHandle
   /** Remove knot `knot` within `tolerance` (may only reduce its multiplicity). Same optional rule as `curveDegreeElevate`. */
   curveKnotRemove?(edge: BrepHandle, knot: number, tolerance: number): BrepHandle
+  /**
+   * Set the multiplicity of one interior knot directly (occt-wasm 5.28+).
+   * A higher multiplicity keeps the curve shape; a lower one is applied only
+   * when the shape stays the same, otherwise the call throws.
+   * Same optional rule as `curveDegreeElevate`.
+   */
+  curveKnotSetMultiplicity?(edge: BrepHandle, knotIndex: number, multiplicity: number): BrepHandle
+  /**
+   * Reduce the degree of a bspline to `targetDegree` using approximation (occt-wasm 5.28+).
+   * The result's deviation stays within `tolerance`, or the call throws.
+   * Same optional rule as `curveDegreeElevate`.
+   */
+  curveDegreeReduce?(edge: BrepHandle, targetDegree: number, tolerance: number): BrepHandle
 
   /** 去特征（移除面集合）。 */
   defeature(shape: BrepHandle, faces: BrepHandle[]): BrepHandle

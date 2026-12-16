@@ -401,6 +401,8 @@ export function createBrepMockApi(): BrepEngineApi {
     makeCircleArc: (center, _normal, radius, a0, a1) => alloc({ kind: 'edge', bbox: bboxOf('edge', [radius * 2, radius * 2, 0]), tag: `arc(${center.x},${center.y},${center.z},r=${radius},${a0}..${a1})` }),
     makeEllipseEdge: (center, _normal, a, b) => alloc({ kind: 'edge', bbox: bboxOf('edge', [a * 2, b * 2, 0]), tag: `ellipse(${center.x},${center.y},${center.z},a=${a},b=${b})` }),
     makeEllipseArc: (center, _normal, a, b, a0, a1) => alloc({ kind: 'edge', bbox: bboxOf('edge', [a * 2, b * 2, 0]), tag: `ellipseArc(${center.x},${center.y},${center.z},a=${a},b=${b},${a0}..${a1})` }),
+    makeHyperbolaArc: (center, _normal, majorR, minorR, u0, u1) => alloc({ kind: 'edge', bbox: bboxOf('edge', [majorR * 2, minorR * 2, 0]), tag: `hyperbolaArc(${center.x},${center.y},${center.z},a=${majorR},b=${minorR},${u0}..${u1})` }),
+    makeParabolaArc: (vertex, _normal, focal, u0, u1) => alloc({ kind: 'edge', bbox: bboxOf('edge', [Math.abs(u1 - u0) * 2, focal * 2, 0]), tag: `parabolaArc(${vertex.x},${vertex.y},${vertex.z},f=${focal},${u0}..${u1})` }),
     makeHelixWire: (_origin, _axis, pitch, height, radius, leftHanded) => {
       // 每圈沿轴推进 pitch → 圈数 = height/pitch；轴向跨度取总高的绝对值。
       const turns = pitch !== 0 ? Math.abs(height / pitch) : 0

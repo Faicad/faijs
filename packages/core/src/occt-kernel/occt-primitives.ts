@@ -494,6 +494,12 @@ export async function createOcctPrimitives(): Promise<BrepEngineApi> {
       asHandle(k.makeEllipseEdge(center, normal, majorRadius, minorRadius)),
     makeEllipseArc: (center, normal, majorRadius, minorRadius, startAngle, endAngle) =>
       ellipseArcOcct(center, normal, majorRadius, minorRadius, startAngle, endAngle),
+    // 圆锥曲线弧（Phase 5 G1-1）：occt-wasm 5.28+ 原生解析边直连。
+    // 参数为双曲/抛物参数（非角度），与 canonical SketchGeom 的 u0/u1 对应。
+    makeHyperbolaArc: (center, normal, majorRadius, minorRadius, startParam, endParam) =>
+      asHandle(k.makeHyperbolaArc(center as never, normal as never, majorRadius, minorRadius, startParam, endParam)),
+    makeParabolaArc: (vertex, normal, focal, startParam, endParam) =>
+      asHandle(k.makeParabolaArc(vertex as never, normal as never, focal, startParam, endParam)),
     // 螺旋线：右手走原生 makeHelixWire（保持既有几何路径不变）；左手走带手性入口
     // makeHelixWireHanded(..., true) —— occt-wasm d.ts 明示后者才是 "Prefer this for
     // new code" 的入口。两侧都在本契约实现层直调，故 cad.helix 无需 import 平台模块、
@@ -615,6 +621,8 @@ export async function createOcctPrimitives(): Promise<BrepEngineApi> {
     curveDegreeElevate: (edge, elevateBy) => asHandle(k.curveDegreeElevate(asShape(edge), elevateBy)),
     curveKnotInsert: (edge, knot, times) => asHandle(k.curveKnotInsert(asShape(edge), knot, times)),
     curveKnotRemove: (edge, knot, tolerance) => asHandle(k.curveKnotRemove(asShape(edge), knot, tolerance)),
+    curveKnotSetMultiplicity: (edge, knotIndex, multiplicity) => asHandle(k.curveKnotSetMultiplicity(asShape(edge), knotIndex, multiplicity)),
+    curveDegreeReduce: (edge, targetDegree, tolerance) => asHandle(k.curveDegreeReduce(asShape(edge), targetDegree, tolerance)),
 
     defeature: (shape, facesList) => asHandle(k.defeature(asShape(shape), shapes(facesList), 0)),
     draft: (shape, facesList, pull, neutral, angleDeg) => {

@@ -346,7 +346,7 @@ describe('conic rational Bézier probe (Phase 0)', () => {
   // Probe 7: Verify curve editing APIs exist (for Phase 6)
   // ─────────────────────────────────────────────────────────────────────────
 
-  it('probe 7: bspline editing APIs are available in occt-wasm 5.24.1', () => {
+  it('probe 7: bspline editing + conic APIs are available in occt-wasm 5.28+', () => {
     // These were already in 5.6.0 per the plan's findings
     expect(typeof kernel.curveDegreeElevate).toBe('function')
     expect(typeof kernel.curveKnotInsert).toBe('function')
@@ -354,11 +354,11 @@ describe('conic rational Bézier probe (Phase 0)', () => {
     expect(typeof kernel.curveSplit).toBe('function')
     expect(typeof kernel.interpolatePoints).toBe('function')
 
-    // These do NOT exist yet (will be added in Phase 5/6 per D11)
-    expect((kernel as unknown as Record<string, unknown>).curveKnotSetMultiplicity).toBeUndefined()
-    expect((kernel as unknown as Record<string, unknown>).curveDegreeReduce).toBeUndefined()
-    expect((kernel as unknown as Record<string, unknown>).makeHyperbolaArc).toBeUndefined()
-    expect((kernel as unknown as Record<string, unknown>).makeParabolaArc).toBeUndefined()
+    // These were added in occt-wasm 5.28.0 (PR #628)
+    expect(typeof (kernel as unknown as Record<string, unknown>).curveKnotSetMultiplicity).toBe('function')
+    expect(typeof (kernel as unknown as Record<string, unknown>).curveDegreeReduce).toBe('function')
+    expect(typeof (kernel as unknown as Record<string, unknown>).makeHyperbolaArc).toBe('function')
+    expect(typeof (kernel as unknown as Record<string, unknown>).makeParabolaArc).toBe('function')
   })
 
   // ─────────────────────────────────────────────────────────────────────────

@@ -30,6 +30,8 @@ export type PlaneWireKernel = Pick<
   | 'makeCircleEdge'
   | 'makeEllipseEdge'
   | 'makeEllipseArc'
+  | 'makeHyperbolaArc'
+  | 'makeParabolaArc'
   | 'curveSplit'
   | 'curveParameters'
   | 'makeWire'
@@ -99,6 +101,40 @@ export function liftCurve2dToPlane(kernel: PlaneWireKernel, plane: Plane, c: Cur
       }
       return [edge]
     }
+    case 'hyperbola': {
+      // Phase 5 (G1-1): build a real hyperbola edge on the plane.
+      // The 2D hyperbola carries center (cx,cy), major/minor radii, xDirAngle
+      // (major-axis rotation). It is a FULL hyperbola (no trim interval here;
+      // arcs come through the 'trimmed' case).
+      const center = liftPointToPlane(plane, c.cx, c.cy)
+      const normal = c.sense ? plane.zDir : { x: -plane.zDir.x, y: -plane.zDir.y, z: -plane.zDir.z }
+      // occt-wasm makeHyperbolaArc uses hyperbolic parameters. For a full
+      // hyperbola we use a symmetric parameter range [-large, +large].
+      // The kernel validates that arc ends don't overflow.
+      const maxParam = 10.0 // reasonable range for a full hyperbola arc
+      const edge = kernel.makeHyperbolaArc(center, normal, c.majorRadius, c.minorRadius, -maxParam, maxParam)
+      // Rotate by xDirAngle around (center, normal) to align the major axis.
+      if (Math.abs(c.xDirAngle) > 1e-12) {
+        return [kernel.rotate(edge, { point: center, direction: normal }, c.xDirAngle)]
+      }
+      return [edge]
+    }
+    case 'parabola': {
+      // Phase 5 (G1-1): build a real parabola edge on the plane.
+      // The 2D parabola carries vertex (vx,vy), focal distance, xDirAngle
+      // (axis rotation). It is a FULL parabola (no trim interval here;
+      // arcs come through the 'trimmed' case).
+      const vertex = liftPointToPlane(plane, c.vx, c.vy)
+      const normal = c.sense ? plane.zDir : { x: -plane.zDir.x, y: -plane.zDir.y, z: -plane.zDir.z }
+      // For a full parabola we use a symmetric parameter range.
+      const maxParam = 10.0 * c.focal // reasonable range for a full parabola arc
+      const edge = kernel.makeParabolaArc(vertex, normal, c.focal, -maxParam, maxParam)
+      // Rotate by xDirAngle around (vertex, normal) to align the axis.
+      if (Math.abs(c.xDirAngle) > 1e-12) {
+        return [kernel.rotate(edge, { point: vertex, direction: normal }, c.xDirAngle)]
+      }
+      return [edge]
+    }
     case 'trimmed': {
       if (c.basis.kind2d === 'circle') return [kernel.makeArcEdge(on(c, 0), on(c, 0.5), on(c, 1))]
       // Phase 3 (G1-7): trimmed ellipse → makeEllipseArc with the trim angles.
@@ -106,6 +142,26 @@ export function liftCurve2dToPlane(kernel: PlaneWireKernel, plane: Plane, c: Cur
         const center = liftPointToPlane(plane, c.basis.cx, c.basis.cy)
         const normal = c.basis.sense ? plane.zDir : { x: -plane.zDir.x, y: -plane.zDir.y, z: -plane.zDir.z }
         return [kernel.makeEllipseArc(center, normal, c.basis.majorRadius, c.basis.minorRadius, c.tStart, c.tEnd)]
+      }
+      // Phase 5 (G1-1): trimmed hyperbola → makeHyperbolaArc with trim params.
+      if (c.basis.kind2d === 'hyperbola') {
+        const center = liftPointToPlane(plane, c.basis.cx, c.basis.cy)
+        const normal = c.basis.sense ? plane.zDir : { x: -plane.zDir.x, y: -plane.zDir.y, z: -plane.zDir.z }
+        const edge = kernel.makeHyperbolaArc(center, normal, c.basis.majorRadius, c.basis.minorRadius, c.tStart, c.tEnd)
+        if (Math.abs(c.basis.xDirAngle) > 1e-12) {
+          return [kernel.rotate(edge, { point: center, direction: normal }, c.basis.xDirAngle)]
+        }
+        return [edge]
+      }
+      // Phase 5 (G1-1): trimmed parabola → makeParabolaArc with trim params.
+      if (c.basis.kind2d === 'parabola') {
+        const vertex = liftPointToPlane(plane, c.basis.vx, c.basis.vy)
+        const normal = c.basis.sense ? plane.zDir : { x: -plane.zDir.x, y: -plane.zDir.y, z: -plane.zDir.z }
+        const edge = kernel.makeParabolaArc(vertex, normal, c.basis.focal, c.tStart, c.tEnd)
+        if (Math.abs(c.basis.xDirAngle) > 1e-12) {
+          return [kernel.rotate(edge, { point: vertex, direction: normal }, c.basis.xDirAngle)]
+        }
+        return [edge]
       }
       // A trimmed spline is built WHOLE and then cut by the kernel, so the
       // sub-curve is the kernel's own exact subdivision rather than a

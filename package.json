@@ -92,7 +92,7 @@
     "vitest": "^4.1.12"
   },
   "overrides": {
-    "occt-wasm": "5.24.1",
+    "occt-wasm": "5.28.0",
     "cross-spawn": "^7.1.2",
     "undici": "^7.30.5",
     "minimatch": "^11.0.12",
