@@ -21,7 +21,6 @@ import { brepOf } from '@faicad/faijs/shape'
 import { writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import * as cq from '@faicad/faijs-cadquery'
 import { asPartName } from '@faicad/faijs/identity'
 import { compareStepFiles } from '../src/index'
 
@@ -46,10 +45,9 @@ function rodrigues(axis: [number, number, number], deg: number): number[] {
 beforeAll(async () => {
   await registerOcctBrepEngine()
   const runtime = createRuntime(createNodePorts())
-  runtime.registerLib('cq', cq as never, { packageName: '@faicad/faijs-cadquery' } as never)
   const res = await runtime.execute([
-    "import * as cq from '@faicad/faijs-cadquery'",
-    'let b = cq.val(cq.box(cq.Workplane("XY"), 10, 4, 2))',
+    "import * as cad from '@faicad/faijs'",
+    'let b = cad.box(10, 4, 2, { pnt: [-5, -2, -1] })',
   ].join('\n'))
   expect(res.failedAt).toBeUndefined()
   const box = brepOf(res.outputs.get(asPartName('b')) as never)

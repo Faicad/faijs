@@ -19,7 +19,6 @@ import { asPartName } from '@faicad/faijs/identity'
 import { writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import * as cq from '@faicad/faijs-cadquery'
 import { compareAssemblyFiles } from '../src/index'
 
 let fa: string
@@ -28,11 +27,10 @@ let fb: string
 beforeAll(async () => {
   await registerOcctBrepEngine()
   const runtime = createRuntime(createNodePorts())
-  runtime.registerLib('cq', cq as never, { packageName: '@faicad/faijs-cadquery' } as never)
   const res = await runtime.execute([
-    "import * as cq from '@faicad/faijs-cadquery'",
-    'let small = cq.val(cq.box(cq.Workplane("XY"), 10, 10, 10))',
-    'let big = cq.val(cq.box(cq.Workplane("XY"), 30, 30, 30))',
+    "import * as cad from '@faicad/faijs'",
+    'let small = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+    'let big = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })',
   ].join('\n'))
   expect(res.failedAt).toBeUndefined()
   const small = res.outputs.get(asPartName('small')) as never
