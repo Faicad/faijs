@@ -149,18 +149,19 @@ const API_ENTRIES: Record<string, ApiEntry> = {
   // ── 布尔类 ──
   union: {
     inputs: 2,
-    params: 'never',
+    params: '{ glue?: 0 | 1 | 2; fuzzyValue?: number; simplifyAngularTolerance?: number; clearance?: number; diagnose?: boolean; unify?: boolean }',
     returns: 'Promise<Shape>',
-    note: 'variadic: union(a, b, ...rest)',
+    note: 'variadic: union(a, b, ...rest, options?); options.unify merges coplanar faces',
   },
   subtract: {
     inputs: 2,
-    params: 'never',
+    params: '{ glue?: 0 | 1 | 2; fuzzyValue?: number; simplifyAngularTolerance?: number; clearance?: number; diagnose?: boolean; unify?: boolean }',
     returns: 'Promise<Shape>',
+    note: 'variadic: subtract(a, b, ...rest, options?)',
   },
   intersect: {
     inputs: 2,
-    params: 'never',
+    params: '{ glue?: 0 | 1 | 2; fuzzyValue?: number; simplifyAngularTolerance?: number; clearance?: number; diagnose?: boolean; unify?: boolean }',
     returns: 'Promise<Shape>',
   },
 

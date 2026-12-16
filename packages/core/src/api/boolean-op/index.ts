@@ -121,8 +121,8 @@ export interface BooleanOptions {
   clearance?: number
   /** 可选结构化诊断：true 时成功也产出 `I_BOOLEAN_DIAGNOSTICS` info（默认 false）。 */
   diagnose?: boolean
-  /** B3（建模实测问题整改）：`true` 时在布尔完成后自动追加一次 `unifySameDomain`，
-   * 合并共面处留下的冗余细分面。默认 `false`（不合并）——合并会丢失面演化/roleTable
+  /** 合并共面冗余细分面：`true` 时在布尔完成后自动追加一次 `unifySameDomain`，
+   * 适合 STEP 逆向重建等只要求几何等价的场景。默认 `false`（不合并）——合并会丢失面演化/roleTable
    * （内核 unify 不产历史）。仅 BREP 路径生效。 */
   unify?: boolean
 }
@@ -312,8 +312,44 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
 }
 
 /**
+ * 对布尔结果追加 `unifySameDomain`，合并共面冗余细分面并报告前后三角面（face）数。
+ *
+ * 布尔（尤其 STEP 逆向重建）会把同一平面切成多个面；需要几何等价但不在意面演化时
+ * 可开启 `unify: true`。此步骤不产生历史，会丢失 faceEvolution/roleTable。
+ *
+ * @param result - 布尔结果 Shape（需带 BREP 句柄；无句柄时原样返回）。
+ * @returns 合并同域面后的 Shape。
+ */
+export function unifyBooleanResult(result: Shape): Shape {
+  const kernel = getBrepApi()
+  const handle = brepOf(result) as BrepHandle | undefined
+  if (handle === undefined) return result
+  const countFaces = (h: BrepHandle): number | undefined => {
+    try {
+      return kernel.subShapeCount(h, 'face')
+    } catch {
+      try {
+        return kernel.getSubShapes(h, 'face').length
+      } catch {
+        return undefined
+      }
+    }
+  }
+  const before = countFaces(handle)
+  const unified = kernel.unifySameDomain(handle)
+  const after = countFaces(unified)
+  if (before !== undefined && after !== undefined) {
+    reportRuntimeNotice(
+      `[faijs] boolean unifySameDomain: faces ${before} -> ${after}`,
+      { code: 'I_BOOLEAN_UNIFIED', severity: 'info', op: 'boolean' },
+    )
+  }
+  return fromBrep(solidToShape(kernel, unified), { solid: unified })
+}
+
+/**
  * 通用布尔运算：一次调用对 args / tools 两组形状做布尔，并支持粘连、模糊容差与
- * 结果简化选项（脚本面的 union/subtract/intersect 是无选项形态）。
+ * 结果简化选项（脚本面的 union/subtract/intersect 同样支持尾参选项对象）。
  * @group 特征
  * @inputs 2
  * @async false
@@ -330,9 +366,13 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
  * @param options.glue - 共面粘连模式 0|1|2。type:number required:false
  * @param options.fuzzyValue - 模糊容差（模型单位）。type:number required:false
  * @param options.simplifyAngularTolerance - 同域合并角阈值（ANGLE 量纲，写 `1 * DEGREE`；内核收弧度）。type:number required:false
+ * @param options.diagnose - true 时成功也输出 `I_BOOLEAN_DIAGNOSTICS` 诊断。type:boolean required:false
+ * @param options.unify - true 时布尔后追加 `unifySameDomain` 合并共面冗余细分面（默认 false，会丢失面演化/roleTable）。type:boolean required:false
  * @example
  * // 两盒相减（第二个盒作为工具）
  * const hollow = cad.boolean([boxA], [boxB], 'subtract')
+ * // STEP 逆向重建只关心几何等价：布尔后合并共面冗余面
+ * const cleaned = cad.boolean([boxA], [boxB], 'subtract', { unify: true })
  * // 带容差的并集（近乎重合的面会被合并）
  * const joined = cad.boolean([p1, p2], [p3], 'unite', { fuzzyValue: 1e-4 })
  * // 注意语义：tools 成组 ⇒ 结果 = args ∩ (∪tools)
@@ -363,8 +403,9 @@ export const boolean = defineOp({
             }),
           }
     const result = booleanBrep(args, tools, kind, opts)
-    emitBooleanDiagnoseNotice('boolean', [...args, ...tools], opts)
-    return result
+    const out = opts?.unify === true ? unifyBooleanResult(result) : result
+    emitBooleanDiagnoseNotice('boolean', [...args, ...tools], opts, out)
+    return out
   },
   engines: ['occt'],
   naming: {

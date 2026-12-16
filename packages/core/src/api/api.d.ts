@@ -48,9 +48,9 @@ export interface CadAPI {
   place(shape: Shape, params: { position?: [number, number, number]; rotation?: [number, number, number, number] }): Shape  // rigid placement: rotate (quaternion, about local origin) then translate; = FreeCAD Placement T∘R
 
   // ── 布尔 ──
-  union(shape: Shape, shape1: Shape, params?: never): Promise<Shape>  // variadic: union(a, b, ...rest)
-  subtract(shape: Shape, shape1: Shape, params?: never): Promise<Shape>
-  intersect(shape: Shape, shape1: Shape, params?: never): Promise<Shape>
+  union(shape: Shape, shape1: Shape, params: { glue?: 0 | 1 | 2; fuzzyValue?: number; simplifyAngularTolerance?: number; clearance?: number; diagnose?: boolean; unify?: boolean }): Promise<Shape>  // variadic: union(a, b, ...rest, options?); options.unify merges coplanar faces
+  subtract(shape: Shape, shape1: Shape, params: { glue?: 0 | 1 | 2; fuzzyValue?: number; simplifyAngularTolerance?: number; clearance?: number; diagnose?: boolean; unify?: boolean }): Promise<Shape>  // variadic: subtract(a, b, ...rest, options?)
+  intersect(shape: Shape, shape1: Shape, params: { glue?: 0 | 1 | 2; fuzzyValue?: number; simplifyAngularTolerance?: number; clearance?: number; diagnose?: boolean; unify?: boolean }): Promise<Shape>
 
   // ── 拉伸 ──
   extrude(shape: Shape, params: { length?: number; normal?: [number, number, number]; mode?: string; upTo?: any; baseFeature?: Shape; offset?: number }): Promise<Shape>

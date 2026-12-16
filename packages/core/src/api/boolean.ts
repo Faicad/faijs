@@ -23,7 +23,7 @@ import { defineOp } from '../sdk'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import type { Provenance } from '../topology/naming/lineage'
 import type { BrepEvolutionKind, BrepHandle } from '../brep/engine/types'
-import { booleanBrep as booleanOpBrep } from './boolean-op'
+import { booleanBrep as booleanOpBrep, unifyBooleanResult } from './boolean-op'
 
 type BooleanOperation = 'union' | 'subtract' | 'intersect'
 
@@ -91,22 +91,6 @@ function extractOptions(shapes: Shape[]): { shapes: Shape[]; options?: BooleanOp
   return { shapes }
 }
 
-/**
- * B3: Apply unifySameDomain to a boolean result Shape.
- *
- * Wraps the post-boolean unify step so both the options-delegated path and
- * the chain path can call it uniformly. The kernel's `unifySameDomain`
- * merges coplanar faces split by the boolean — reducing face count to match
- * reference geometry. Costs faceEvolution/roleTable (kernel unify produces
- * no history).
- */
-function applyUnify(result: Shape): Shape {
-  const kernel = getBrepApi()
-  const handle = brepOf(result) as BrepHandle | undefined
-  if (handle === undefined) return result
-  const unified = kernel.unifySameDomain(handle)
-  return fromBrep(solidToShape(kernel, unified), { solid: unified })
-}
 
 /**
  * BREP 路径：fuse/cut/intersect。
@@ -136,7 +120,7 @@ function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?:
     const tools = inputs.slice(1)
     const result = booleanOpBrep(args, tools, kind, options, operation)
     // B3: unify option — post-boolean unifySameDomain to merge redundant coplanar faces.
-    if (options?.unify === true) return applyUnify(result)
+    if (options?.unify === true) return unifyBooleanResult(result)
     return result
   }
 
@@ -413,7 +397,7 @@ function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?:
   }
 
   // B3: unify option on the chain path — post-boolean unifySameDomain.
-  if (options?.unify === true) return applyUnify(
+  if (options?.unify === true) return unifyBooleanResult(
     fromBrep(
       solidToShape(kernel, resultSolid),
       lastEvolution ? { solid: resultSolid, faceEvolution: lastEvolution, roleTable } : { solid: resultSolid, roleTable },
@@ -428,7 +412,7 @@ function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?:
 function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
   try {
     const result = booleanBrepImpl(inputs, operation, options)
-    emitBooleanDiagnoseNotice(operation, inputs, options)
+    emitBooleanDiagnoseNotice(operation, inputs, options, result)
     return result
   } catch (err) {
     const details = err instanceof OpError && err.details
@@ -477,8 +461,9 @@ function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: Boo
  * @name union
  * @param shapes - 参与运算的几何（变量引用，≥2 个）。type:Shape[] required:true
  * @returns Shape 所有输入的并集。函数名即操作，输入全是变量引用，可用 `cad.union(a, b, c)` 多输入。
+ * @param options.unify - 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（默认 false，会丢失面演化/roleTable）。type:boolean required:false
  * @example
- * const a = part0.join(part1)
+ * const joined = cad.union(part0, part1, { unify: true })
    */
 export const union = defineOp({
   brep: (...shapes: Shape[]) => {
@@ -500,8 +485,9 @@ export const union = defineOp({
  * @name subtract
  * @param shapes - 参与运算的几何（变量引用，第一个为主体）。type:Shape[] required:true
  * @returns Shape part0 减 part1 的差集（第一个为主体）。
+ * @param options.unify - 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（默认 false，会丢失面演化/roleTable）。type:boolean required:false
  * @example
- * const b = part0.cut(part1)
+ * const hollow = cad.subtract(part0, part1, { unify: true })
    */
 export const subtract = defineOp({
   brep: (...shapes: Shape[]) => {
@@ -526,8 +512,9 @@ export const subtract = defineOp({
  *       `cad.boolean([a], [b, c], 'common')` 的「tools 成组」语义不同
  *       （后者 = `a ∩ (b ∪ c)`，实测 2026-12-14：a=10³ 居中 + 两根不连通穿体圆柱，
  *       成组给 62.83、链式给 0）。两个入口都合法；成组那条运行时会报一条 notice。
+ * @param options.unify - 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（默认 false，会丢失面演化/roleTable）。type:boolean required:false
  * @example
- * const c = part0.intersect(part1)
+ * const overlap = cad.intersect(part0, part1, { unify: true })
    */
 export const intersect = defineOp({
   brep: (...shapes: Shape[]) => {
@@ -566,8 +553,9 @@ export const intersect = defineOp({
  * @name cut
  * @param shapes - 参与运算的几何（第一个为主体）。type:Shape[] required:true
  * @returns Shape base 依次减去其余输入。
+ * @param options.unify - 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（默认 false）。type:boolean required:false
  * @example
- * const b = part0.cut(part1)
+ * const hollow = cad.cut(part0, part1, { unify: true })
  */
 export const cut = subtract
 
@@ -584,7 +572,8 @@ export const cut = subtract
  * @name fuse
  * @param shapes - 参与运算的几何（变量引用，≥2 个）。type:Shape[] required:true
  * @returns Shape 所有输入的并集。
+ * @param options.unify - 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（默认 false）。type:boolean required:false
  * @example
- * const c = part0.join(part1)
+ * const joined = cad.fuse(part0, part1, { unify: true })
  */
 export const fuse = union

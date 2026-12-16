@@ -132,4 +132,45 @@ describe('B3: union unify option', () => {
     // 体积一致
     expect(volumeOf(sOption)).toBeCloseTo(volumeOf(sManual), 3)
   })
+
+  it('subtract: unify: true 与手动 unifySameDomain 面数一致、体积不变', async () => {
+    const code =
+      `let base = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n` +
+      `let hole = cad.box(10, 10, 10, { pnt: [5, 5, 0] })\n`
+    const viaOption = await exec('brep', code + `let part2 = cad.subtract(base, hole, { unify: true })\n`)
+    const viaManual = await exec(
+      'brep',
+      code +
+      `let cut0 = cad.subtract(base, hole)\n` +
+      `let part2 = cad.unifySameDomain(cut0)\n`,
+    )
+    const without = await exec('brep', code + `let part2 = cad.subtract(base, hole)\n`)
+    expect(viaOption.failedAt).toBeUndefined()
+    expect(viaManual.failedAt).toBeUndefined()
+    expect(without.failedAt).toBeUndefined()
+    const sOption = viaOption.outputs.get(asPartName('part2')) as Shape
+    const sManual = viaManual.outputs.get(asPartName('part2')) as Shape
+    const sWithout = without.outputs.get(asPartName('part2')) as Shape
+    expect(faceCountOf(sOption)).toBe(faceCountOf(sManual))
+    expect(faceCountOf(sOption)).toBeLessThanOrEqual(faceCountOf(sWithout))
+    expect(volumeOf(sOption)).toBeCloseTo(volumeOf(sManual), 3)
+    expect(volumeOf(sOption)).toBeCloseTo(volumeOf(sWithout), 3)
+    const notice = viaOption.infoEntries?.find((e) => e.code === 'I_BOOLEAN_UNIFIED')
+    expect(notice?.message).toContain('faces')
+    expect(notice?.message).toMatch(/faces \d+ -> \d+/)
+  })
+
+  it('cad.boolean(..., { unify: true }) 同样合并共面冗余面', async () => {
+    const code =
+      `let base = cad.box(20, 20, 10, { pnt: [0, 0, 0] })\n` +
+      `let hole = cad.box(10, 10, 10, { pnt: [5, 5, 0] })\n`
+    const viaOption = await exec('brep', code + `let part2 = cad.boolean([base], [hole], 'subtract', { unify: true })\n`)
+    const without = await exec('brep', code + `let part2 = cad.boolean([base], [hole], 'subtract')\n`)
+    expect(viaOption.failedAt).toBeUndefined()
+    expect(without.failedAt).toBeUndefined()
+    const sOption = viaOption.outputs.get(asPartName('part2')) as Shape
+    const sWithout = without.outputs.get(asPartName('part2')) as Shape
+    expect(faceCountOf(sOption)).toBeLessThanOrEqual(faceCountOf(sWithout))
+    expect(volumeOf(sOption)).toBeCloseTo(volumeOf(sWithout), 3)
+  })
 })

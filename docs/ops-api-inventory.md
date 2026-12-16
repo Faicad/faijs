@@ -1331,11 +1331,13 @@ const p1 = cad.translate(part0, { offset: [10, 0, 0] })
 
 ### 5.1 `boolean` ✅
 
-通用布尔运算：一次调用对 args / tools 两组形状做布尔，并支持粘连、模糊容差与 结果简化选项（脚本面的 union/subtract/intersect 是无选项形态）。
+通用布尔运算：一次调用对 args / tools 两组形状做布尔，并支持粘连、模糊容差与 结果简化选项（脚本面的 union/subtract/intersect 同样支持尾参选项对象）。
 
 ```js
 // 两盒相减（第二个盒作为工具）
 const hollow = cad.boolean([boxA], [boxB], 'subtract')
+// STEP 逆向重建只关心几何等价：布尔后合并共面冗余面
+const cleaned = cad.boolean([boxA], [boxB], 'subtract', { unify: true })
 // 带容差的并集（近乎重合的面会被合并）
 const joined = cad.boolean([p1, p2], [p3], 'unite', { fuzzyValue: 1e-4 })
 // 注意语义：tools 成组 ⇒ 结果 = args ∩ (∪tools)
@@ -1352,6 +1354,8 @@ const chain = cad.intersect(blank, hole1, hole2)
 | `glue` | `number` |  | — | 共面粘连模式 0|1|2 |
 | `fuzzyValue` | `number` |  | — | 模糊容差（模型单位） |
 | `simplifyAngularTolerance` | `number` |  | — | 同域合并角阈值（ANGLE 量纲，写 `1 * DEGREE`；内核收弧度） |
+| `diagnose` | `boolean` |  | — | true 时成功也输出 `I_BOOLEAN_DIAGNOSTICS` 诊断 |
+| `unify` | `boolean` |  | false，会丢失面演化/roleTable）。type:boolean required:false | true 时布尔后追加 `unifySameDomain` 合并共面冗余细分面（ |
 
 **同步**。Shape 布尔结果。
 
@@ -1478,12 +1482,13 @@ const part1 = cad.copy(part0)
 Boolean cut (subtract): remove `tool` from `base` — {@link subtract} 的别名。 brepjs 兼容名。与 `subtract` 是同一个函数对象（同一实现、同一 schema、同一 消费语义），`cut(a, b)` ≡ `subtract(a, b)`；变参形态同样适用（`cut(a, b, c)` 从 a 中依次减去 b、c）。
 
 ```js
-const b = part0.cut(part1)
+const hollow = cad.cut(part0, part1, { unify: true })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shapes` | `Shape[]` | ✅ | — | 参与运算的几何（第一个为主体） |
+| `unify` | `boolean` |  | false）。type:boolean required:false | 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（ |
 
 **异步**。Shape base 依次减去其余输入。
 
@@ -1746,12 +1751,13 @@ const v2 = cad.filletVariable(part0, "|Z", 1, 4)
 Boolean fuse (union) — {@link union} 的别名。 brepjs 兼容名。与 `union` 是同一个函数对象（同一实现、同一 schema、同一 消费语义），`fuse(a, b)` ≡ `union(a, b)`；变参形态同样适用。
 
 ```js
-const c = part0.join(part1)
+const joined = cad.fuse(part0, part1, { unify: true })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shapes` | `Shape[]` | ✅ | — | 参与运算的几何（变量引用，≥2 个） |
+| `unify` | `boolean` |  | false）。type:boolean required:false | 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（ |
 
 **异步**。Shape 所有输入的并集。
 
@@ -1781,12 +1787,13 @@ const p = cad.gridPattern(part0, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)
 布尔交集：所有输入的重叠部分。
 
 ```js
-const c = part0.intersect(part1)
+const overlap = cad.intersect(part0, part1, { unify: true })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shapes` | `Shape[]` | ✅ | — | 参与运算的几何（变量引用） |
+| `unify` | `boolean` |  | false，会丢失面演化/roleTable）。type:boolean required:false | 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（ |
 
 **异步**。Shape 所有输入的交集。
 
@@ -2107,12 +2114,13 @@ const { positive, negative } = cad.splitByPlane(part0, { point: [0,0,5], normal:
 布尔差集：第一个为主体，减去其余输入。
 
 ```js
-const b = part0.cut(part1)
+const hollow = cad.subtract(part0, part1, { unify: true })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shapes` | `Shape[]` | ✅ | — | 参与运算的几何（变量引用，第一个为主体） |
+| `unify` | `boolean` |  | false，会丢失面演化/roleTable）。type:boolean required:false | 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（ |
 
 **异步**。Shape part0 减 part1 的差集（第一个为主体）。
 
@@ -2185,12 +2193,13 @@ twistExtrude(wire: Shape, angleDegrees: number, center: Vec3, normal: Vec3): Sha
 布尔并集：合并所有输入几何（≥2 个输入）。
 
 ```js
-const a = part0.join(part1)
+const joined = cad.union(part0, part1, { unify: true })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shapes` | `Shape[]` | ✅ | — | 参与运算的几何（变量引用，≥2 个） |
+| `unify` | `boolean` |  | false，会丢失面演化/roleTable）。type:boolean required:false | 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（ |
 
 **异步**。Shape 所有输入的并集。函数名即操作，输入全是变量引用，可用 `cad.union(a, b, c)` 多输入。
 

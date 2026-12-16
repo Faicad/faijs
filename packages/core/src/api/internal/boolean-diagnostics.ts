@@ -42,6 +42,12 @@ export interface BooleanFailureDetails {
   operands: BooleanOperandSummary[]
   bboxContactPairs: BooleanBboxContactPair[]
   suggestedRetry?: { fuzzyValue?: number; glueOptions?: Array<'shift' | 'full'> }
+  /** 结果面数（仅成功诊断且能读取时）。 */
+  resultFaceCount?: number
+  /** 输入面数之和（仅成功诊断且能读取时）。 */
+  inputFaceCount?: number
+  /** 结果面数相对输入明显增加时，建议尝试 `{ unify: true }`。 */
+  suggestedUnify?: boolean
 }
 
 function safeNumber(fn: () => number): number | undefined {
@@ -187,23 +193,44 @@ function currentLineNo(): number | undefined {
  * @param operation - calling op name.
  * @param inputs - operand shapes in argument order.
  * @param options - boolean options; only `diagnose: true` emits a notice.
+ * @param result - optional result shape; when supplied, face-count growth may suggest `unify: true`.
  */
 export function emitBooleanDiagnoseNotice(
   operation: string,
   inputs: Shape[],
   options?: { diagnose?: boolean },
+  result?: Shape,
 ): void {
   if (options?.diagnose !== true) return
   const boolean = collectBooleanDetails(operation, inputs, false)
+  let message = `boolean ${operation} ok: operands=${boolean.operandCount}, nearBboxPairs=${boolean.bboxContactPairs.length}`
+  const inputFaceCount = boolean.operands.reduce((sum, o) => sum + (o.faceCount ?? 0), 0)
+  let resultFaceCount: number | undefined
+  if (result !== undefined) {
+    try {
+      const handle = brepOf(result) as BrepHandle | undefined
+      if (handle !== undefined) {
+        const kernel = getBrepApi()
+        resultFaceCount = kernel.subShapeCount(handle, 'face')
+      }
+    } catch {
+      resultFaceCount = undefined
+    }
+  }
+  if (resultFaceCount !== undefined) {
+    boolean.resultFaceCount = resultFaceCount
+    boolean.inputFaceCount = inputFaceCount
+    if (resultFaceCount > Math.max(inputFaceCount + 8, 12)) {
+      boolean.suggestedUnify = true
+      message += `; result faces ${resultFaceCount} (inputs ${inputFaceCount}), consider { unify: true }`
+    }
+  }
   const lineNo = currentLineNo()
-  reportRuntimeNotice(
-    `boolean ${operation} ok: operands=${boolean.operandCount}, nearBboxPairs=${boolean.bboxContactPairs.length}`,
-    {
-      code: 'I_BOOLEAN_DIAGNOSTICS',
-      severity: 'info',
-      op: operation,
-      ...(lineNo !== undefined ? { lineNo } : {}),
-      details: { boolean },
-    },
-  )
+  reportRuntimeNotice(message, {
+    code: 'I_BOOLEAN_DIAGNOSTICS',
+    severity: 'info',
+    op: operation,
+    ...(lineNo !== undefined ? { lineNo } : {}),
+    details: { boolean },
+  })
 }
