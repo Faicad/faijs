@@ -30,6 +30,8 @@ export type { CliCheckResult, CliRunResult, CliRunOptions } from './node-host/cl
 // assembly (node ports + libLoader + OCCT BREP engine) is done internally.
 export { executeScript } from './node-host/execute-script'
 export type { ExecuteScriptOptions, ExecuteScriptResult } from './node-host/execute-script'
+export { formatDiagnosticEntries } from './node-host/diagnostics-format'
+export type { DiagnosticFormatOptions, FormattedDiagnostics } from './node-host/diagnostics-format'
 
 // STEP 几何等价比对（从 @faicad/cq-compat-compare 迁入）
 // 算法在 ./step/step-compare（buffer 级，环境无关）；此处额外给出 Node 路径适配与 CLI 打印。
