@@ -339,6 +339,33 @@ export function isPlanarWire(wire: Shape): boolean {
  * @returns ok with the face shape, or FACE_BUILD_FAILED / FACE_NOT_PLANAR.
  */
 export function face(w: Shape, holes?: Shape[]): Result<SolidShape> {
+  const kernel = getBrepApi()
+  if (!kernel.curveIsClosed(asHandle(w))) {
+    return err(
+      validationError(
+        'E_PROFILE_OPEN',
+        'face: wire is not closed — start and end points do not coincide',
+        undefined,
+        undefined,
+        'close the wire before building a face (or keep open chains as wire-only)',
+      ),
+    )
+  }
+  if (holes !== undefined) {
+    for (let i = 0; i < holes.length; i++) {
+      if (!kernel.curveIsClosed(asHandle(holes[i]!))) {
+        return err(
+          validationError(
+            'E_PROFILE_OPEN',
+            `face: hole ${i + 1} is not closed — start and end points do not coincide`,
+            undefined,
+            undefined,
+            'close every hole wire before building a face',
+          ),
+        )
+      }
+    }
+  }
   let f: BrepHandle
   try {
     f = getBrepApi().makeFace(asHandle(w))

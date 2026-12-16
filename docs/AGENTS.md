@@ -17,6 +17,10 @@ This file defines the documentation standard for the faijs repository. Read this
 
 Each rule has exactly one authoritative home. Other locations link, never duplicate. If a fact changes, update the authoritative source — do not add a changelog entry.
 
+## JSDoc documents one canonical form only
+
+JSDoc describes exactly one canonical call form for each API. Compatibility forms, syntactic sugar, historical aliases, and deprecated forms must not appear in JSDoc prose, `@param` descriptions, or `@example` blocks. They exist only as runtime fallbacks for callers (especially AI) that did not read the documentation carefully and wrote a plausible non-canonical form; runtime errors and hints guide those callers back to the canonical form. Documentation generated from JSDoc inherits the same restriction.
+
 ## Build artifacts are generated, not authoritative
 
 `packages/core/dist/**` is a build output (`npm run build`), gitignored, and never the source of truth. Generated *source* files — `packages/core/src/lang/symbol-table.generated.ts` and `packages/core/src/api/generated/**` — are tracked and ARE authoritative; they are produced by generators (`scripts/gen-symbol-table.ts`, `packages/core/scripts/gen-l3-surface.ts`) that you must re-run after changing their inputs (`npm run gen:surface`, `npm run gen-ops-api-inventory`). Never enumerate ops or capabilities from a built `dist` — it can lag `src` by any number of symbols (v1 勘误 M4 就是这么踩的：读 dist 比源码少一整批 op，误判 faijs 缺能力). `scripts/check-dist-sync.mjs` guards this after every build in CI (it fails when the built symbol table drifts from the source one); run `npm run build` before trusting any built artifact, and rebuild before publishing.

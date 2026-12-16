@@ -34,6 +34,8 @@ import { resolveFaceHandle, type FaceSelector } from './sketch-on-face'
 import { makeUvMap, curves2dBounds, type UvMap } from '../geometry2d/bridge/on-surface'
 import { evaluateCurve2d } from '../geometry2d/curve2d'
 import { profileSegToCurve } from '../geometry2d/adapt'
+import { Blueprint } from '../geometry2d/blueprint'
+import { ensureClosedBlueprint } from './internal/contour-closure'
 import { assertProfileParams, contourAnglesToRadians, type ProfileLoop } from './profile'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { normalizeUpToTarget, resolveUpToPlane, trimToPlane, type CutPlane } from './up-to'
@@ -194,8 +196,10 @@ export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: P
 
   const bounds = ub
   let result = solid
-  for (const contour of params.contours) {
+  for (let ci = 0; ci < params.contours.length; ci++) {
+    const contour = params.contours[ci]!
     const curves = contour.segments.map((s) => profileSegToCurve(s as never))
+    ensureClosedBlueprint(new Blueprint(curves), { op: 'punchHole', contourIndex: ci, close: false })
     const uv = makeUvMap(mode, curves2dBounds(curves), bounds)
     const mouth = buildPolygon3d(kernel, host, uv, anchor, n, contour)
     if (mouth.length < 3) throw new Error('punchHole: contour is degenerate (fewer than 3 distinct points)')

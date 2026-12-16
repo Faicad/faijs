@@ -21,6 +21,7 @@ import type { Provenance } from '../topology/naming/lineage'
 import { Blueprint } from '../geometry2d/blueprint'
 import { CompoundBlueprint } from '../geometry2d/compound-blueprint'
 import { organiseBlueprints } from '../geometry2d/organise'
+import { ensureClosedBlueprints } from './internal/contour-closure'
 import { namedPlane, makePlane, toVec3, type Plane, type Vec3Input } from '../geometry2d/bridge/plane'
 import { assembleWire } from '../geometry2d/bridge/lift-on-plane'
 import { assertProfileParams, contourAnglesToRadians, toContourBlueprints, type DrawnContours, type ProfileLoop } from './profile'
@@ -116,7 +117,8 @@ export function buildShapeFromBlueprints(
     return fromBrepCurve(solidToShape(kernel, compound), { solid: compound })
   }
 
-  const organised = organiseBlueprints(blueprints)
+  const closedBlueprints = ensureClosedBlueprints(blueprints, { op: 'sketchOnPlane', close: false })
+  const organised = organiseBlueprints(closedBlueprints)
   // 【缺省方向改造】支持平面法向随面/compound 带走（与轮廓绕向无关的确定口径）。
   const planeNormal: [number, number, number] = [plane.zDir.x, plane.zDir.y, plane.zDir.z]
   const faces: ReturnType<BrepEngineApi['makeFace']>[] = []

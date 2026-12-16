@@ -42,6 +42,7 @@ import { assertProfileParams, contourAnglesToRadians, type ProfileLoop } from '.
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { fixWireOnFaceBrep } from './brep-operations/healingFns'
 import { resolveFaceHandle, orientLikeHost, type SketchOnFaceParams } from './sketch-on-face'
+import { ensureClosedBlueprints } from './internal/contour-closure'
 
 /** Build one face (outer + optional holes) on the host face for an organised contour entry (UV-conform). */
 function buildOnFace(kernel: BrepEngineApi, host: BrepHandle, mode: FaceScaleMode, entry: Blueprint | CompoundBlueprint): BrepHandle {
@@ -72,9 +73,10 @@ export function placeContoursOnFace(
   mode: FaceScaleMode,
   contours: ProfileLoop[],
 ): BrepHandle[] {
-  const blueprints = contours.map(
+  const rawBlueprints = contours.map(
     (loop) => new Blueprint(loop.segments.map((s) => profileSegToCurve(s as ProfileSegLike))),
   )
+  const blueprints = ensureClosedBlueprints(rawBlueprints, { op: 'sketchOnSurface', close: false })
   const organised = organiseBlueprints(blueprints)
   return organised.blueprints.map((entry) => buildOnFace(kernel, host, mode, entry))
 }

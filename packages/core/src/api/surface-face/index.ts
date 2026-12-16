@@ -26,6 +26,7 @@ import { brepOf, fromBrepCurve, fromBrepFace } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
+import { assertClosedBrepWire } from '../internal/contour-closure'
 
 /** 输入 Shape → 内核句柄（无 BREP 槽报错）。判空用 undefined 比较：句柄可为 0。 */
 function handleOf(shape: Shape, op: string, which: string): BrepHandle {
@@ -47,6 +48,7 @@ function faceOnSurfaceBrep(hostFace: Shape, wire: Shape): Shape {
   }
   const fh = handleOf(hostFace, 'faceOnSurface', 'host face')
   const wh = handleOf(wire, 'faceOnSurface', 'boundary wire')
+  assertClosedBrepWire(getBrepApi(), wh, 'faceOnSurface', 'boundary wire')
   const handle = getOcctKernel().makeFaceOnSurface(fh as never, wh as never) as unknown as BrepHandle
   return fromBrepFace(solidToShape(getBrepApi(), handle), { solid: handle })
 }
@@ -90,6 +92,7 @@ function nonPlanarFaceBrep(wire: Shape): Shape {
     throw new Error('E_NONPLANARFACE_NO_WIRE: nonPlanarFace requires a boundary wire')
   }
   const wh = handleOf(wire, 'nonPlanarFace', 'boundary wire')
+  assertClosedBrepWire(getBrepApi(), wh, 'nonPlanarFace', 'boundary wire')
   const handle = getOcctKernel().makeNonPlanarFace(wh as never) as unknown as BrepHandle
   return fromBrepFace(solidToShape(getBrepApi(), handle), { solid: handle })
 }

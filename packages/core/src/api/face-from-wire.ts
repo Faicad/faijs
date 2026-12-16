@@ -23,6 +23,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
+import { assertClosedBrepWire } from './internal/contour-closure'
 
 /** BREP 路径：借入 wire 句柄 → L1 makeFace（平面路径）→ 平面校验 → （可选）加孔 → 有网格收养。 */
 function faceFromWireBrep(wire: Shape, holes?: Shape[]): Shape {
@@ -36,6 +37,8 @@ function faceFromWireBrep(wire: Shape, holes?: Shape[]): Shape {
     return hh
   })
   const kernel = getBrepApi()
+  assertClosedBrepWire(kernel, wh, 'faceFromWire')
+  holeHandles.forEach((hh, i) => assertClosedBrepWire(kernel, hh, 'faceFromWire', `hole ${i + 1}`))
   let face = kernel.makeFace(wh)
   if (holeHandles.length > 0) {
     face = kernel.addHolesInFace(face, holeHandles)

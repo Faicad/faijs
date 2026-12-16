@@ -34,6 +34,7 @@ import { angleSlotToRadians } from '../units'
 import { reportRuntimeNotice } from '../runtime-state'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { resolvePlane, type PlaneSpec } from './sketch-on-plane'
+import { ensureClosedBlueprints } from './internal/contour-closure'
 
 // ── 参数形状（与 fcstd Contour 结构相同，避免引擎依赖端口层）──
 
@@ -178,6 +179,12 @@ export interface ProfileParams {
    * 供扫掠族（sweep/loft/…）直接作 spine。'wire' 形态丢弃孔环（扫掠脊柱为单闭合轮廓）。
    */
   as?: 'face' | 'wire'
+  /**
+   * 构面时自动闭合轮廓：默认 `false`，轮廓末点与首点不重合抛 `E_PROFILE_OPEN`；
+   * `true` 时在末点与首点之间补一条直线边并记录 `I_PROFILE_AUTO_CLOSED` 提示。
+   * 仅对 `as:'face'` 生效；`as:'wire'` 保持允许开口链。
+   */
+  close?: boolean
   /**
    * 目标平面（2026-12-13）：与 `cad.sketchOnPlane` 同口径——接受平面名字符串
    * （`'XY'`（缺省）/ `'XZ'` / `'YZ'` / `'front'` / …）或 `{ origin, normal, xAxis }`
@@ -391,7 +398,11 @@ export function buildProfileShape(params: ProfileParams): Shape {
     return fromBrepCurve(solidToShape(kernel, compound), { solid: compound })
   }
 
-  const organised = organiseBlueprints(rawBlueprints)
+  const closedBlueprints = ensureClosedBlueprints(rawBlueprints, {
+    op: 'profile',
+    close: params.close === true,
+  })
+  const organised = organiseBlueprints(closedBlueprints)
 
   // 每岛一面（岛的外环 + 直接子环为孔）
   const faces: ReturnType<BrepEngineApi['makeFace']>[] = []
@@ -500,6 +511,7 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): Re
  * @returns Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 线框（运行期 kind 为 `wire` / `edge`，多链为 `compound`）。
  * @param params.contours - 有序 2D 轮廓（线段/圆弧；外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。type:ProfileLoop[]|Blueprint|Blueprint[] required:true
  * @param params.as - 产物形态：'face'（默认）构面；'wire' 逐链交 wire（单链 1D 线框，多链 compound）。type:'face'|'wire' required:false
+ * @param params.close - 构面时自动闭合轮廓：默认 false，首尾不重合抛 E_PROFILE_OPEN；true 时补一条首尾直线边并报 I_PROFILE_AUTO_CLOSED。type:boolean required:false
  * @param params.plane - 目标平面：平面名字符串（'XY'（缺省）/ 'XZ' / 'YZ' / …）或 `{ origin, normal, xAxis }` 坐标系（与 `cad.sketchOnPlane` 同口径）。type:string|object required:false
  * @example
  * const f = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }] })

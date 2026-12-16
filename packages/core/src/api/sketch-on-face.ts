@@ -36,6 +36,7 @@ import { organiseBlueprints } from '../geometry2d/organise'
 import { assembleWireOnFace, type FaceScaleMode } from '../geometry2d/bridge/on-surface'
 import type { } from '../geometry2d/bridge/lift-on-plane'
 import { profileSegToCurve, type ProfileSegLike } from '../geometry2d/adapt'
+import { ensureClosedBlueprints } from './internal/contour-closure'
 import { assertProfileParams, contourAnglesToRadians,  type ProfileLoop } from './profile'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { BrepUnsupportedError, getCurrentStmt, getBackends } from '../runtime-state'
@@ -191,9 +192,12 @@ export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFac
     )
   }
 
-  const blueprints = params.contours.map(
+  let blueprints = params.contours.map(
     (loop) => new Blueprint(loop.segments.map((s) => profileSegToCurve(s as ProfileSegLike))),
   )
+  if (params.as !== 'wire') {
+    blueprints = ensureClosedBlueprints(blueprints, { op: 'sketchOnFace', close: false })
+  }
   const organised = organiseBlueprints(blueprints)
 
   // 【缺省方向改造】宿主面法向随产物登记：与 orientLikeHost 的对齐口径一致
