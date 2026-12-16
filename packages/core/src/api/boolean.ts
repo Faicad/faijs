@@ -47,6 +47,10 @@ import { coincidentCutProtect, COINCIDENT_EPS } from './internal/coincident-cut'
 import { angleSlotToRadians } from '../units'
 import type { BooleanOptions } from './boolean-op'
 import { collectBooleanDetails, emitBooleanDiagnoseNotice } from './internal/boolean-diagnostics'
+// 布尔产物体检（体积/包围盒不变量）与确定性恢复（compound 拆 solid 成员重算）。
+// 背景与判据见这两个模块的头注（真实件实测表）。
+import { guardBooleanReport, assertBooleanGuard, measurableSolidHandles } from './internal/boolean-guard'
+import { recoverWithExplodedSolids } from './internal/boolean-recover'
 
 export { setBooleanOperandValidation }
 
@@ -108,7 +112,7 @@ function extractOptions(shapes: Shape[]): { shapes: Shape[]; options?: BooleanOp
  *
  * 定轨只读引擎事实 `hasNativeHistory`（`brep/engine/native-history.ts`），op 侧不声明能力。
  */
-function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
+function booleanBrepPrimary(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
   // A2: When options are provided (glue/fuzzy/simplify), delegate to cad.boolean's
   // booleanOp path which supports these options natively (occt only).
   if (options && (options.glue !== undefined || options.fuzzyValue !== undefined || options.simplifyAngularTolerance !== undefined)) {
@@ -407,6 +411,63 @@ function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?:
     solidToShape(kernel, resultSolid),
     lastEvolution ? { solid: resultSolid, faceEvolution: lastEvolution, roleTable } : { solid: resultSolid, roleTable },
   )
+}
+
+/** 是否委托给 `cad.boolean`（boolean-op）路径——该模块出口自带体检，避免双份。 */
+function delegatesToBooleanOp(options?: BooleanOptions): boolean {
+  return options !== undefined &&
+    (options.glue !== undefined || options.fuzzyValue !== undefined || options.simplifyAngularTolerance !== undefined)
+}
+
+/**
+ * 布尔出口 driver：主实现 → 体检 → （未过）确定性恢复 → 复检 → 显式报错。
+ *
+ * 为什么放在这一层而不在 primary 内部：primary 的提前返回路径里有**有意为空**的
+ * 合法分支（OpenSCAD 丢弃语义的 emptySolid、cut 无刀时返回基体），那些不该被体检
+ * 拦；由 driver 判定「正常算完的结果」最干净。
+ */
+function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
+  const result = booleanBrepPrimary(inputs, operation, options)
+  // 带 glue/fuzzy/simplify 的委托路径：boolean-op 的 callBooleanOp 出口已体检+恢复。
+  if (delegatesToBooleanOp(options)) return result
+
+  const kernel = getBrepApi()
+  const handles = measurableSolidHandles(inputs)
+  const resultHandle = brepOf(result) as BrepHandle | undefined
+  if (handles.length < 2 || resultHandle === undefined) return result
+
+  const kind = operation === 'union' ? 'fuse' : operation === 'subtract' ? 'cut' : 'common'
+  const report = guardBooleanReport(kernel, kind, handles, resultHandle)
+  if (report.ok) return result
+
+  // 恢复①：compound 拆 solid 成员重算（对「布尔产物再布尔」实测稳定有效）。
+  const recovered = recoverWithExplodedSolids(inputs, kind, (shapes) =>
+    booleanBrepPrimary(shapes, operation, options),
+  )
+  if (recovered !== undefined) return recovered
+
+  // 恢复②：union 仍败 ⇒ 内核 fuseAll 一次调用（两输入时这是链式之外唯一的差别路径）。
+  if (operation === 'union' && handles.length >= 2) {
+    let merged: BrepHandle | undefined
+    let adopted = false
+    try {
+      merged = kernel.fuseAll(handles) as BrepHandle
+      const r2 = guardBooleanReport(kernel, 'fuse', handles, merged)
+      if (r2.ok) {
+        adopted = true
+        return fromBrep(solidToShape(kernel, merged), { solid: merged })
+      }
+    } catch {
+      // 后端无 fuseAll / 调用失败：落到报错。
+    } finally {
+      if (merged !== undefined && !adopted) {
+        try { kernel.release(merged) } catch { /* 已释放 */ }
+      }
+    }
+  }
+
+  // 恢复无效 ⇒ 显式失败（带全部判据原因与读数），绝不把坏壳交回脚本面。
+  assertBooleanGuard(`boolean/${operation}`, report)
 }
 
 function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {

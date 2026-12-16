@@ -42,6 +42,12 @@ import { getBooleanOperandValidation, isClosedOperandForBooleanOp, emptyBrepShap
 // 自动外扩 clearance 薄壳，把「面贴面」改成「明确越出/侵入」。
 import { coincidentCutProtect, COINCIDENT_EPS } from '../internal/coincident-cut'
 import { collectBooleanDetails, emitBooleanDiagnoseNotice } from '../internal/boolean-diagnostics'
+// 布尔产物体检（体积/包围盒不变量）与确定性恢复（compound 拆 solid 成员重算）。
+// 背景与判据见这两个模块的头注（真实件实测表）。与 `api/boolean` 的链式出口
+// 共用同一套「主实现 → 体检 → 恢复 → 显式报错」，避免两条布尔路径行为漂移。
+import { guardBooleanReport, assertBooleanGuard, measurableSolidHandles } from '../internal/boolean-guard'
+import { recoverWithExplodedSolids } from '../internal/boolean-recover'
+import { OpError } from '../internal/result-unwrap'
 
 /** 内核口径的布尔算子（内部规范化后只剩这三个；映射到 occt-wasm 的 `BooleanOp` 枚举值）。 */
 export type BooleanKind = 'fuse' | 'cut' | 'common'
@@ -162,6 +168,9 @@ export function booleanBrep(
   try {
     return booleanBrepCore(args, tools, kindInput, options)
   } catch (err) {
+    // OpError 是语句级失败载体（带 code/hint/docsRef）——原样上抛，
+    // 不包成 FaijsError 丢掉结构化诊断（体检命中走的就是这条路）。
+    if (err instanceof OpError) throw err
     if (err instanceof FaijsError) throw err
     const inputs = [
       ...(Array.isArray(args) ? args : []),
@@ -259,8 +268,13 @@ function booleanBrepCore(
   return callBooleanOp([...args, ...tools], kind, options)
 }
 
-/** 实际下发 occt 原生 booleanOp（args[0] 作 arg，其余作 tool）。 */
-function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOptions): Shape {
+/**
+ * 实际下发 occt 原生 booleanOp（args[0] 作 arg，其余作 tool）——**无体检**。
+ *
+ * 单独拆出是为了让「恢复重算」走同一条路径（含贴面减除防护）：恢复不是另写一份
+ * 简化版布尔，而是拿拆解后的输入原样再算一次。
+ */
+function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanOptions): Shape {
   const handles = shapes.map((s, i) => {
     if (!s) throw new Error(`E_BOOLEAN_MISSING_ARG: input[${i}] is empty`)
     return handleOf(s, 'BOOLEAN', `input[${i}]`)
@@ -345,6 +359,34 @@ export function unifyBooleanResult(result: Shape): Shape {
     )
   }
   return fromBrep(solidToShape(kernel, unified), { solid: unified })
+}
+
+/**
+ * 布尔出口 driver：原生调用 → 体检 → （未过）确定性恢复 → 复检 → 显式报错。
+ *
+ * 与 `api/boolean` 的链式出口同一套纪律（背景见 `internal/boolean-guard.ts` 头注）：
+ * OCCT 在退化接触上不报错只给坏几何，出口用体积/包围盒不变量拦；命中后先试
+ * 「compound 拆 solid 成员重算」，仍败则抛 `E_BOOLEAN_SUSPECT`——绝不把坏壳
+ * 静默交回脚本面。
+ */
+function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOptions): Shape {
+  const result = runBooleanOpOnce(shapes, kind, options)
+
+  const kernel = getBrepApi()
+  const handles = measurableSolidHandles(shapes)
+  if (handles.length < 2) return result
+  const resultHandle = brepOf(result) as BrepHandle | undefined
+  if (resultHandle === undefined) return result
+
+  const report = guardBooleanReport(kernel, kind, handles, resultHandle)
+  if (report.ok) return result
+
+  // 恢复①：compound 拆 solid 成员重算（对「布尔产物再布尔」实测稳定有效）。
+  const recovered = recoverWithExplodedSolids(shapes, kind, (s) => runBooleanOpOnce(s, kind, options))
+  if (recovered !== undefined) return recovered
+
+  // 恢复无效 ⇒ 显式失败（带全部判据原因与读数）。
+  assertBooleanGuard(`boolean/${kind}`, report)
 }
 
 /**

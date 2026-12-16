@@ -35,11 +35,37 @@ interface MemShape {
   bbox: BrepBoundingBox
   /** 人类可读描述（导出标记用）。 */
   tag: string
+  /**
+   * 解析体积（mock 近似值；缺省时 getVolume 退回 bbox 体积）。
+   *
+   * 为什么需要：`getVolume` 原先只返回 bbox 体积——对**不相交**的两盒做 fuse 时
+   * 合并 bbox 的体积 > 两体积之和，触发 api 层布尔体检的「结果 > 输入总和」不变量
+   * （engine-switch 实测）。体积是布尔体检的核心证据，mock 既已声称覆盖布尔路径，
+   * 就应在图元/布尔处给出不违反该不变量的近似值。
+   */
+  vol?: number
 }
 
 function bboxOf(kind: MemShape['kind'], size: [number, number, number]): BrepBoundingBox {
   const [x, y, z] = size
   return { xmin: -x / 2, ymin: -y / 2, zmin: -z / 2, xmax: x / 2, ymax: y / 2, zmax: z / 2 }
+}
+
+/** 图元的解析体积（mock 近似；size 为 bbox 三边，回转体按对应半径换算）。 */
+function primitiveVolume(kind: MemShape['kind'], size: [number, number, number]): number | undefined {
+  const [x, y, z] = size
+  switch (kind) {
+    case 'box': return x * y * z
+    case 'sphere': return (4 / 3) * Math.PI * Math.pow(x / 2, 3)
+    case 'cylinder': return Math.PI * Math.pow(x / 2, 2) * z
+    case 'cone': return (Math.PI * z / 3) * (Math.pow(x / 2, 2) + Math.pow(y / 2, 2) + (x / 2) * (y / 2))
+    default: return undefined // face/edge/wire：无体积语义
+  }
+}
+
+/** bbox 体积（vol 缺省时的回退口径）。 */
+function bboxVol(b: BrepBoundingBox): number {
+  return Math.max(0, b.xmax - b.xmin) * Math.max(0, b.ymax - b.ymin) * Math.max(0, b.zmax - b.zmin)
 }
 
 /** 1×1×1 单位盒三角化（8 顶点 / 12 三角形；memory 引擎的 meshShape 输出）。 */
@@ -97,12 +123,15 @@ export function createBrepMockApi(): BrepEngineApi {
     zmax: Math.max(a.zmax, b.zmax),
   })
 
+  /** 记录体积：优先解析值，缺省退回 bbox 体积。 */
+  const volOfRec = (rec: MemShape): number => rec.vol ?? bboxVol(rec.bbox)
+
 
   const primitive = (
     kind: MemShape['kind'],
     size: [number, number, number],
     tag: string,
-  ): BrepHandle => alloc({ kind, bbox: bboxOf(kind, size), tag })
+  ): BrepHandle => alloc({ kind, bbox: bboxOf(kind, size), vol: primitiveVolume(kind, size), tag })
 
   const primitives: BrepEngineApi = {
     // ── 生命周期 ──
@@ -252,21 +281,24 @@ export function createBrepMockApi(): BrepEngineApi {
     fuse: (a, b) => {
       const sa = need(a, 'fuse')
       const sb = need(b, 'fuse')
-      return alloc({ kind: 'solid', bbox: mergeBbox(sa.bbox, sb.bbox), tag: `fuse(${sa.tag},${sb.tag})` })
+      // 近似：体积相加（mock 不建真几何，重叠部分不裁；引擎切换验证只要求
+      // 「结果不小于任一输入且不大于总和」这条体检不变量成立）。
+      return alloc({ kind: 'solid', bbox: mergeBbox(sa.bbox, sb.bbox), vol: volOfRec(sa) + volOfRec(sb), tag: `fuse(${sa.tag},${sb.tag})` })
     },
     cut: (a, b) => {
       const sa = need(a, 'cut')
-      return alloc({ kind: 'solid', bbox: { ...sa.bbox }, tag: `cut(${sa.tag},#${b})` })
+      const sb = need(b, 'cut')
+      return alloc({ kind: 'solid', bbox: { ...sa.bbox }, vol: Math.max(volOfRec(sa) - volOfRec(sb), 0), tag: `cut(${sa.tag},#${b})` })
     },
     common: (a, b) => {
       const sa = need(a, 'common')
       const sb = need(b, 'common')
-      return alloc({ kind: 'solid', bbox: mergeBbox(sa.bbox, sb.bbox), tag: `common(${sa.tag},${sb.tag})` })
+      return alloc({ kind: 'solid', bbox: mergeBbox(sa.bbox, sb.bbox), vol: Math.min(volOfRec(sa), volOfRec(sb)), tag: `common(${sa.tag},${sb.tag})` })
     },
     intersect: (a, b) => {
       const sa = need(a, 'intersect')
       const sb = need(b, 'intersect')
-      return alloc({ kind: 'solid', bbox: mergeBbox(sa.bbox, sb.bbox), tag: `intersect(${sa.tag},${sb.tag})` })
+      return alloc({ kind: 'solid', bbox: mergeBbox(sa.bbox, sb.bbox), vol: Math.min(volOfRec(sa), volOfRec(sb)), tag: `intersect(${sa.tag},${sb.tag})` })
     },
     sectionByPlane: (shape, _point, _normal) => {
       // Mock approximation: section curves keep the input bbox as a wire-ish record.
@@ -283,13 +315,15 @@ export function createBrepMockApi(): BrepEngineApi {
     },
     fuseAll: (shapesIn) => {
       let bbox: BrepBoundingBox | null = null
+      let vol = 0
       let tag = 'fuseAll('
       for (const s of shapesIn) {
         const rec = need(s, 'fuseAll')
         bbox = bbox ? mergeBbox(bbox, rec.bbox) : { ...rec.bbox }
+        vol += volOfRec(rec)
         tag += `${rec.tag},`
       }
-      return alloc({ kind: 'solid', bbox: bbox ?? bboxOf('solid', [0, 0, 0]), tag: `${tag})` })
+      return alloc({ kind: 'solid', bbox: bbox ?? bboxOf('solid', [0, 0, 0]), vol, tag: `${tag})` })
     },
 
     // ── 变换 ──
@@ -301,31 +335,33 @@ export function createBrepMockApi(): BrepEngineApi {
           xmin: s.bbox.xmin + dx, ymin: s.bbox.ymin + dy, zmin: s.bbox.zmin + dz,
           xmax: s.bbox.xmax + dx, ymax: s.bbox.ymax + dy, zmax: s.bbox.zmax + dz,
         },
+        vol: s.vol,
         tag: `translate(${s.tag},${dx},${dy},${dz})`,
       })
     },
     scale: (shape, _center, factor) => {
       const s = need(shape, 'scale')
+      const k3 = Math.abs(factor) ** 3
       return alloc({ kind: 'solid', bbox: {
         xmin: s.bbox.xmin * factor, ymin: s.bbox.ymin * factor, zmin: s.bbox.zmin * factor,
         xmax: s.bbox.xmax * factor, ymax: s.bbox.ymax * factor, zmax: s.bbox.zmax * factor,
-      }, tag: `scale(${s.tag},${factor})` })
+      }, vol: s.vol === undefined ? undefined : s.vol * k3, tag: `scale(${s.tag},${factor})` })
     },
     transform: (shape, _matrix) => {
       const s = need(shape, 'transform')
-      return alloc({ kind: 'solid', bbox: { ...s.bbox }, tag: `transform(${s.tag})` })
+      return alloc({ kind: 'solid', bbox: { ...s.bbox }, vol: s.vol, tag: `transform(${s.tag})` })
     },
     located: (shape, _matrix) => {
       const s = need(shape, 'located')
-      return alloc({ kind: 'solid', bbox: { ...s.bbox }, tag: `located(${s.tag})` })
+      return alloc({ kind: 'solid', bbox: { ...s.bbox }, vol: s.vol, tag: `located(${s.tag})` })
     },
     generalTransform: (shape, _matrix) => {
       const s = need(shape, 'generalTransform')
-      return alloc({ kind: 'solid', bbox: { ...s.bbox }, tag: `generalTransform(${s.tag})` })
+      return alloc({ kind: 'solid', bbox: { ...s.bbox }, vol: s.vol, tag: `generalTransform(${s.tag})` })
     },
     copy: (shape) => {
       const s = need(shape, 'copy')
-      return alloc({ kind: 'solid', bbox: { ...s.bbox }, tag: `copy(${s.tag})` })
+      return alloc({ kind: 'solid', bbox: { ...s.bbox }, vol: s.vol, tag: `copy(${s.tag})` })
     },
 
     // ── 阵列（Phase 2 接口新增；mock 只重打标签/复制，不做真几何） ──
@@ -474,8 +510,8 @@ export function createBrepMockApi(): BrepEngineApi {
     // ── 测量 ──
     getBoundingBox: (shape) => ({ ...need(shape, 'getBoundingBox').bbox }),
     getVolume: (shape) => {
-      const b = need(shape, 'getVolume').bbox
-      return (b.xmax - b.xmin) * (b.ymax - b.ymin) * (b.zmax - b.zmin)
+      const s = need(shape, 'getVolume')
+      return s.vol ?? bboxVol(s.bbox)
     },
     getCenterOfMass: (shape) => {
       const b = need(shape, 'getCenterOfMass').bbox
