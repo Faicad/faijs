@@ -754,7 +754,7 @@ const w = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y
 // XZ 平面构面（法向 -Y），随后 cad.extrude(f, 5) 缺省即沿 -Y
 const fx = cad.profile({ contours: [loop], plane: 'XZ' })
 // 角度槽位显式带单位：脚本面角度基准是度（DEGREE），* RADIAN 也可用于显式弧度；裸数字/裸弧度表达式会走角度猜测并可能产生 W_ANGLE_GUESS。
-const loop = { segments: [{ kind: 'line', x1: -10, y1: 0, x2: 10, y2: 0 }, { kind: 'arc', cx: 0, cy: 0, radius: 10, startAngle: 0 * DEGREE, endAngle: 180 * DEGREE, ccw: true, x1: 10, y1: 0, x2: -10, y2: 0 }] }
+const loop = { segments: [{ kind: 'line', x1: -10, y1: 0, x2: 10, y2: 0 }, { kind: 'centerAngleArc', cx: 0, cy: 0, radius: 10, startAngle: 0 * DEGREE, endAngle: 180 * DEGREE, ccw: true }] }
 const f = cad.profile({ contours: [loop] })
 ```
 
@@ -762,6 +762,7 @@ const f = cad.profile({ contours: [loop] })
 |---|---|---|---|---|
 | `contours` | `ProfileLoop[]|Blueprint|Blueprint[]` | ✅ | — | 有序 2D 轮廓（线段/圆弧；外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组） |
 | `as` | `'face'|'wire'` |  | ）构面；'wire' 逐链交 wire（单链 1D 线框，多链 compound）。type:'face'|'wire' required:false | 产物形态：'face'（ |
+| `close` | `boolean` |  | false，首尾不重合抛 E_PROFILE_OPEN；true 时补一条首尾直线边并报 I_PROFILE_AUTO_CLOSED。type:boolean required:false | 构面时自动闭合轮廓： |
 | `plane` | `string|object` |  | — | 目标平面：平面名字符串（'XY'（缺省）/ 'XZ' / 'YZ' / …）或 `{ origin, normal, xAxis }` 坐标系（与 `cad.sketchOnPlane` 同口径） |
 
 **同步**。Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 线框（运行期 kind 为 `wire` / `edge`，多链为 `compound`）。
@@ -1251,6 +1252,8 @@ rotate(shape: Shape, angle: number, options?: { at?, axis? }): Shape
 > 自动派生自 `api/surface/arg-spec.ts`（module `topology`）——生成 op 无手写 JSDoc 契约。
 >
 > 实现：`brep-operations/topologyFns.ts#rotateBrep`。
+>
+> 参数量纲：`angle`→`angle`。
 
 ### 4.7 `rotate_euler` ✅ 🚫
 

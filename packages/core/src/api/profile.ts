@@ -35,6 +35,7 @@ import { reportRuntimeNotice } from '../runtime-state'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { resolvePlane, type PlaneSpec } from './sketch-on-plane'
 import { ensureClosedBlueprints } from './internal/contour-closure'
+import { FaijsError } from './faijs-error'
 
 // ── 参数形状（与 fcstd Contour 结构相同，避免引擎依赖端口层）──
 
@@ -47,30 +48,114 @@ export interface ProfileLineSeg {
   y2: number
 }
 
-/** 圆弧段（圆心 + 半径 + 起止角；z=0）。
-
- * ⚠️ 单位边界：`startAngle`/`endAngle` 是 ANGLE 量纲。脚本面写入的是**度**
- * （角度基准单位：DEGREE=1、RADIAN=180/π），而 `profileSegToCurve` 及其下游
- * 几何内部一律用**弧度**。换算只在 op 入口做一次（见
- * {@link contourAnglesToRadians}）——直接调 `buildProfileShape` 的非脚本调用方
- * 传的仍是弧度，两边不会互相污染。别把换算放进 `profileSegToCurve`，那会让
- * 内核产出的（`extractContours`，弧度）再进来时被乘第二次。
+/**
+ * 旧圆弧段（内部兼容别名，等价于 `centerAngleArc`）。
+ * @deprecated 使用 `centerAngleArc`；仅保留用于兼容旧脚本。
  */
 export interface ProfileArcSeg {
   kind: 'arc'
   cx: number
   cy: number
   radius: number
-  /** 起始角（脚本面：度；内部：弧度，由入口换算） */
   startAngle: number
-  /** 终止角（脚本面：度；内部：弧度，由入口换算） */
   endAngle: number
   ccw: boolean
+  x1?: number
+  y1?: number
+  x2?: number
+  y2?: number
+}
+
+/** 圆心 + 半径 + 起止角 + 旋向的圆弧段；角度字段为度。 */
+export interface ProfileCenterAngleArcSeg {
+  kind: 'centerAngleArc'
+  cx: number
+  cy: number
+  radius: number
+  startAngle: number
+  endAngle: number
+  ccw: boolean
+}
+
+/** 圆心 + 半径 + 起始角 + 有符号扫角的圆弧段；角度字段为度。 */
+export interface ProfileCenterSweepArcSeg {
+  kind: 'centerSweepArc'
+  cx: number
+  cy: number
+  radius: number
+  startAngle: number
+  sweepAngle: number
+}
+
+/** 圆心 + 起点 + 终点 + 方向的圆弧段；direction 取 short/long/ccw/cw。 */
+export interface ProfileCenterStartEndArcSeg {
+  kind: 'centerStartEndArc'
+  cx: number
+  cy: number
   x1: number
   y1: number
   x2: number
   y2: number
+  direction: 'short' | 'long' | 'ccw' | 'cw'
 }
+
+/** 起点 + 弧上一点 + 终点的三点圆弧段。 */
+export interface ProfileThreePointArcSeg {
+  kind: 'threePointArc'
+  x1: number
+  y1: number
+  xm: number
+  ym: number
+  x2: number
+  y2: number
+}
+
+/** 起点 + 终点 + 半径 + 侧别 + 短/长弧的圆弧段。 */
+export interface ProfileRadiusArcSeg {
+  kind: 'radiusArc'
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  radius: number
+  side: 'left' | 'right'
+  span?: 'short' | 'long'
+}
+
+/** 起点 + 终点 + 有符号拱高的圆弧段。 */
+export interface ProfileSagittaArcSeg {
+  kind: 'sagittaArc'
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  sagitta: number
+}
+
+/** 起点 + 起点切向 + 终点的圆弧段。 */
+export interface ProfileTangentArcSeg {
+  kind: 'tangentArc'
+  x1: number
+  y1: number
+  tx: number
+  ty: number
+  x2: number
+  y2: number
+}
+
+/** 起点 + 起点切向 + 半径 + 有符号扫角的圆弧段。 */
+export interface ProfileTangentRadiusArcSeg {
+  kind: 'tangentRadiusArc'
+  x1: number
+  y1: number
+  tx: number
+  ty: number
+  radius: number
+  sweepAngle: number
+}
+
+/** `centerAngleArc` 的兼容别名（旧脚本中的 `arc`）。 */
+export type ProfileLegacyArcSeg = ProfileArcSeg
 
 /**
  * 参数曲线段（NURBS 控制数据；`kind:'spline'` 同时承载 Bézier 与 B 样条 ——
@@ -146,7 +231,21 @@ export interface ProfileParabolaSeg {
 }
 
 /** 一条有序 2D 轮廓段（直线、圆弧、参数曲线、椭圆、双曲线或抛物线）。 */
-export type ProfileSeg = ProfileLineSeg | ProfileArcSeg | ProfileSplineSeg | ProfileEllipseSeg | ProfileHyperbolaSeg | ProfileParabolaSeg
+export type ProfileSeg =
+  | ProfileLineSeg
+  | ProfileArcSeg
+  | ProfileCenterAngleArcSeg
+  | ProfileCenterSweepArcSeg
+  | ProfileCenterStartEndArcSeg
+  | ProfileThreePointArcSeg
+  | ProfileRadiusArcSeg
+  | ProfileSagittaArcSeg
+  | ProfileTangentArcSeg
+  | ProfileTangentRadiusArcSeg
+  | ProfileSplineSeg
+  | ProfileEllipseSeg
+  | ProfileHyperbolaSeg
+  | ProfileParabolaSeg
 
 /** 单个轮廓环：有序段序列（首尾相接）。 */
 export interface ProfileLoop {
@@ -311,12 +410,152 @@ export function contourAnglesToRadians(rawContours: unknown): void {
     if (!loop || typeof loop !== 'object') continue
     const segments = (loop as ProfileLoop).segments
     if (!Array.isArray(segments)) continue
-    for (const seg of segments) {
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i] as ProfileSeg | undefined
       if (!seg || typeof seg !== 'object') continue
-      if ((seg as ProfileSeg).kind !== 'arc') continue
-      const arc = seg as ProfileArcSeg
-      if (typeof arc.startAngle === 'number') arc.startAngle = angleSlotToRadians(arc.startAngle, onGuess('startAngle'))
-      if (typeof arc.endAngle === 'number') arc.endAngle = angleSlotToRadians(arc.endAngle, onGuess('endAngle'))
+      if (seg.kind === 'arc') {
+        const arc = seg as ProfileArcSeg
+        if (typeof arc.startAngle === 'number') arc.startAngle = angleSlotToRadians(arc.startAngle, onGuess('startAngle'))
+        if (typeof arc.endAngle === 'number') arc.endAngle = angleSlotToRadians(arc.endAngle, onGuess('endAngle'))
+        const tol = 1e-6 * Math.max(1, Math.abs(arc.radius))
+        const sx = arc.cx + arc.radius * Math.cos(arc.startAngle)
+        const sy = arc.cy + arc.radius * Math.sin(arc.startAngle)
+        const ex = arc.cx + arc.radius * Math.cos(arc.endAngle)
+        const ey = arc.cy + arc.radius * Math.sin(arc.endAngle)
+        for (const [label, actual, expected] of [
+          ['x1', arc.x1, sx], ['y1', arc.y1, sy], ['x2', arc.x2, ex], ['y2', arc.y2, ey],
+        ] as const) {
+          if (actual !== undefined && Math.abs(actual - expected) > tol) {
+            throw new FaijsError(
+              'E_PROFILE_ARC_INCONSISTENT',
+              `legacy arc ${label}=${actual} does not match endpoint derived from center/angles (${expected})`,
+            )
+          }
+        }
+        // 运行时入口立即归一为 centerAngleArc，下游只认一套几何实现。
+        segments[i] = {
+          kind: 'centerAngleArc',
+          cx: arc.cx,
+          cy: arc.cy,
+          radius: arc.radius,
+          startAngle: arc.startAngle,
+          endAngle: arc.endAngle,
+          ccw: arc.ccw,
+        }
+        continue
+      }
+      if (seg.kind === 'centerAngleArc') {
+        const arc = seg as ProfileCenterAngleArcSeg
+        if (typeof arc.startAngle === 'number') arc.startAngle = angleSlotToRadians(arc.startAngle, onGuess('startAngle'))
+        if (typeof arc.endAngle === 'number') arc.endAngle = angleSlotToRadians(arc.endAngle, onGuess('endAngle'))
+        continue
+      }
+      if (seg.kind === 'centerSweepArc') {
+        const arc = seg as ProfileCenterSweepArcSeg
+        if (typeof arc.startAngle === 'number') arc.startAngle = angleSlotToRadians(arc.startAngle, onGuess('startAngle'))
+        if (typeof arc.sweepAngle === 'number') arc.sweepAngle = angleSlotToRadians(arc.sweepAngle, onGuess('sweepAngle'))
+        continue
+      }
+      if (seg.kind === 'tangentRadiusArc') {
+        const arc = seg as ProfileTangentRadiusArcSeg
+        if (typeof arc.sweepAngle === 'number') arc.sweepAngle = angleSlotToRadians(arc.sweepAngle, onGuess('sweepAngle'))
+      }
+    }
+  }
+}
+
+const KNOWN_SEGMENT_KINDS = new Set([
+  'line', 'arc', 'centerAngleArc', 'centerSweepArc', 'centerStartEndArc',
+  'threePointArc', 'radiusArc', 'sagittaArc', 'tangentArc', 'tangentRadiusArc',
+  'spline', 'ellipse', 'hyperbola', 'parabola',
+])
+
+interface ArcFieldRule {
+  required: readonly string[]
+  optional?: readonly string[]
+  enums?: Record<string, readonly string[]>
+  booleans?: readonly string[]
+}
+
+const ARC_FIELD_RULES: Record<string, ArcFieldRule> = {
+  arc: {
+    required: ['cx', 'cy', 'radius', 'startAngle', 'endAngle', 'ccw'],
+    optional: ['x1', 'y1', 'x2', 'y2'],
+    booleans: ['ccw'],
+  },
+  centerAngleArc: {
+    required: ['cx', 'cy', 'radius', 'startAngle', 'endAngle', 'ccw'],
+    booleans: ['ccw'],
+  },
+  centerSweepArc: { required: ['cx', 'cy', 'radius', 'startAngle', 'sweepAngle'] },
+  centerStartEndArc: {
+    required: ['cx', 'cy', 'x1', 'y1', 'x2', 'y2', 'direction'],
+    enums: { direction: ['short', 'long', 'ccw', 'cw'] },
+  },
+  threePointArc: { required: ['x1', 'y1', 'xm', 'ym', 'x2', 'y2'] },
+  radiusArc: {
+    required: ['x1', 'y1', 'x2', 'y2', 'radius', 'side'],
+    optional: ['span'],
+    enums: { side: ['left', 'right'], span: ['short', 'long'] },
+  },
+  sagittaArc: { required: ['x1', 'y1', 'x2', 'y2', 'sagitta'] },
+  tangentArc: { required: ['x1', 'y1', 'tx', 'ty', 'x2', 'y2'] },
+  tangentRadiusArc: { required: ['x1', 'y1', 'tx', 'ty', 'radius', 'sweepAngle'] },
+}
+
+function validateProfileSegmentShape(seg: unknown, loopIndex: number, segIndex: number): void {
+  const where = `contour ${loopIndex} segment ${segIndex}`
+  if (!seg || typeof seg !== 'object' || Array.isArray(seg)) {
+    throw new FaijsError('E_PROFILE_SEG_FIELD', `${where} must be an object`)
+  }
+  const record = seg as Record<string, unknown>
+  const kind = record.kind
+  if (typeof kind !== 'string' || !KNOWN_SEGMENT_KINDS.has(kind)) {
+    throw new FaijsError(
+      'E_PROFILE_SEG_UNKNOWN_KIND',
+      `${where} has unknown kind "${String(kind)}"; expected one of ${[...KNOWN_SEGMENT_KINDS].join(', ')}`,
+    )
+  }
+  const rule = ARC_FIELD_RULES[kind]
+  if (!rule) return
+  const allowed = [...rule.required, ...(rule.optional ?? [])]
+  for (const key of Object.keys(record)) {
+    if (key !== 'kind' && !allowed.includes(key)) {
+      throw new FaijsError(
+        'E_PROFILE_SEG_FIELD',
+        `${where} (${kind}) has unsupported field "${key}"; valid fields are: ${allowed.join(', ')}`,
+      )
+    }
+  }
+  for (const key of rule.required) {
+    if (record[key] === undefined || record[key] === null) {
+      throw new FaijsError(
+        'E_PROFILE_SEG_FIELD',
+        `${where} (${kind}) is missing required field "${key}"; valid fields are: ${allowed.join(', ')}`,
+      )
+    }
+  }
+  for (const key of allowed) {
+    const value = record[key]
+    if (value === undefined) continue
+    const enumVals = rule.enums?.[key]
+    if (enumVals) {
+      if (typeof value !== 'string' || !enumVals.includes(value)) {
+        throw new FaijsError(
+          'E_PROFILE_SEG_FIELD',
+          `${where} (${kind}) field "${key}" must be one of ${enumVals.join(' | ')}, got ${JSON.stringify(value)}`,
+        )
+      }
+      continue
+    }
+    if (rule.booleans?.includes(key)) {
+      if (typeof value !== 'boolean') {
+        throw new FaijsError('E_PROFILE_SEG_FIELD', `${where} (${kind}) field "${key}" must be boolean`)
+      }
+      continue
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      throw new FaijsError('E_PROFILE_SEG_FIELD', `${where} (${kind}) field "${key}" must be a finite number`)
     }
   }
 }
@@ -345,12 +584,15 @@ export function assertProfileParams(params: Record<string, unknown>): void {
     }
     return
   }
-  for (const loop of contours) {
+  for (const [loopIndex, loop] of contours.entries()) {
     if (!loop || typeof loop !== 'object' || !Array.isArray((loop as ProfileLoop).segments)) {
       throw new Error('E_PROFILE_BAD_LOOP: each contour must have a segments array')
     }
     if ((loop as ProfileLoop).segments.length === 0) {
       throw new Error('E_PROFILE_EMPTY_LOOP: a contour must have at least one segment')
+    }
+    for (const [segIndex, seg] of (loop as ProfileLoop).segments.entries()) {
+      validateProfileSegmentShape(seg, loopIndex, segIndex)
     }
   }
 }
@@ -519,7 +761,7 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): Re
  * // XZ 平面构面（法向 -Y），随后 cad.extrude(f, 5) 缺省即沿 -Y
  * const fx = cad.profile({ contours: [loop], plane: 'XZ' })
  * // 角度槽位显式带单位：脚本面角度基准是度（DEGREE），* RADIAN 也可用于显式弧度；裸数字/裸弧度表达式会走角度猜测并可能产生 W_ANGLE_GUESS。
- * const loop = { segments: [{ kind: 'line', x1: -10, y1: 0, x2: 10, y2: 0 }, { kind: 'arc', cx: 0, cy: 0, radius: 10, startAngle: 0 * DEGREE, endAngle: 180 * DEGREE, ccw: true, x1: 10, y1: 0, x2: -10, y2: 0 }] }
+ * const loop = { segments: [{ kind: 'line', x1: -10, y1: 0, x2: 10, y2: 0 }, { kind: 'centerAngleArc', cx: 0, cy: 0, radius: 10, startAngle: 0 * DEGREE, endAngle: 180 * DEGREE, ccw: true }] }
  * const f = cad.profile({ contours: [loop] })
  */
 export const profile = defineOp({

@@ -40,14 +40,18 @@ function codeOf(fn: () => unknown): string {
 
 /** 环上相邻段端点是否首尾相接（1e-9 容差）。 */
 function isClosed(loop: CLoop): boolean {
+  const pt = (seg: CArcSeg, angle: number): [number, number] => [
+    seg.cx + seg.radius * Math.cos((angle * Math.PI) / 180),
+    seg.cy + seg.radius * Math.sin((angle * Math.PI) / 180),
+  ]
   const ends = (seg: CSeg): [number, number] => {
     if (seg.kind === 'line') return [seg.x2, seg.y2]
-    if (seg.kind === 'arc') return [seg.x2, seg.y2]
+    if (seg.kind === 'centerAngleArc') return pt(seg, seg.endAngle)
     return [Number.NaN, Number.NaN]
   }
   const starts = (seg: CSeg): [number, number] => {
     if (seg.kind === 'line') return [seg.x1, seg.y1]
-    if (seg.kind === 'arc') return [seg.x1, seg.y1]
+    if (seg.kind === 'centerAngleArc') return pt(seg, seg.startAngle)
     return [Number.NaN, Number.NaN]
   }
   for (let i = 0; i < loop.segments.length; i++) {
@@ -64,14 +68,11 @@ describe('fai 构造器 — 精确几何', () => {
     const loop = circle(1.2)
     expect(loop.segments).toHaveLength(1)
     const seg = loop.segments[0]!
-    expect(seg.kind).toBe('arc')
-    if (seg.kind !== 'arc') throw new Error('unreachable')
+    expect(seg.kind).toBe('centerAngleArc')
+    if (seg.kind !== 'centerAngleArc') throw new Error('unreachable')
     expect(seg.radius).toBeCloseTo(1.2, 12)
     expect(seg.endAngle - seg.startAngle).toBe(360)
     expect(seg.ccw).toBe(true)
-    // 端点重合（整圆）
-    expect(seg.x1).toBeCloseTo(seg.x2, 12)
-    expect(seg.y1).toBeCloseTo(seg.y2, 12)
   })
 
   it('polygonRing 的 n 必填（没有默认段数）', () => {
@@ -82,7 +83,7 @@ describe('fai 构造器 — 精确几何', () => {
 
   it('slotRing 四段闭合，两段直线 + 两段半圆', () => {
     const loop = slotRing(20, 6)
-    expect(loop.segments.map((s) => s.kind)).toEqual(['line', 'arc', 'line', 'arc'])
+    expect(loop.segments.map((s) => s.kind)).toEqual(['line', 'centerAngleArc', 'line', 'centerAngleArc'])
     expect(isClosed(loop)).toBe(true)
   })
 
@@ -121,11 +122,11 @@ describe('fai.repeated — 三条语义', () => {
     const loops = repeated(hole, { mode: 'linear', count: 3, spacing: 10 })
     expect(loops).toHaveLength(3)
     const first = loops[0]!.segments[0]!
-    expect(first.kind).toBe('arc')
-    if (first.kind !== 'arc') throw new Error('unreachable')
+    expect(first.kind).toBe('centerAngleArc')
+    if (first.kind !== 'centerAngleArc') throw new Error('unreachable')
     expect(first.cx).toBeCloseTo(0, 12)
     const third = loops[2]!.segments[0]!
-    if (third.kind !== 'arc') throw new Error('unreachable')
+    if (third.kind !== 'centerAngleArc') throw new Error('unreachable')
     expect(third.cx).toBeCloseTo(20, 12)
   })
 
@@ -134,7 +135,7 @@ describe('fai.repeated — 三条语义', () => {
     expect(loops).toHaveLength(2)
     const a = loops[0]!.segments[0]!
     const b = loops[1]!.segments[0]!
-    if (a.kind !== 'arc' || b.kind !== 'arc') throw new Error('unreachable')
+    if (a.kind !== 'centerAngleArc' || b.kind !== 'centerAngleArc') throw new Error('unreachable')
     expect([a.cx, a.cy]).toEqual([85, 157])
     expect([b.cx, b.cy]).toEqual([-85, 157])
   })
@@ -150,10 +151,10 @@ describe('fai.repeated — 三条语义', () => {
     const src = circle(2)
     const loops = repeated(src, { mode: 'linear', count: 2, spacing: 10 })
     const target = loops[1]!.segments[0]!
-    if (target.kind !== 'arc') throw new Error('unreachable')
+    if (target.kind !== 'centerAngleArc') throw new Error('unreachable')
     target.startAngle = 999
     const original = src.segments[0]!
-    if (original.kind !== 'arc') throw new Error('unreachable')
+    if (original.kind !== 'centerAngleArc') throw new Error('unreachable')
     expect(original.startAngle).toBe(0)
     expect(loops[0]!.segments[0]).not.toBe(src.segments[0])
   })
@@ -164,17 +165,13 @@ describe('fai.repeated — 三条语义', () => {
       segments: [
         { kind: 'line', x1: 10, y1: 0, x2: 20, y2: 0 },
         {
-          kind: 'arc',
+          kind: 'centerAngleArc',
           cx: 10,
           cy: 0,
           radius: 5,
           startAngle: 0,
           endAngle: 180,
           ccw: true,
-          x1: 15,
-          y1: 0,
-          x2: 5,
-          y2: 0,
         },
         { kind: 'spline', degree: 2, poles: [10, 0, 20, 10, 30, 0], knots: [0, 1], multiplicities: [3, 3] },
         { kind: 'ellipse', cx: 10, cy: 0, majorRadius: 8, minorRadius: 3, angleXU: 0, startAngle: 0, endAngle: 6.283185307179586 },
@@ -186,7 +183,7 @@ describe('fai.repeated — 三条语义', () => {
     const turned = repeated(loop, { mode: 'polar', count: 4, center: [0, 0] })[1]!
     const [line, arc, spline, ellipse, hyperbola, parabola] = turned.segments as [
       Extract<CSeg, { kind: 'line' }>,
-      Extract<CSeg, { kind: 'arc' }>,
+      Extract<CSeg, { kind: 'centerAngleArc' }>,
       Extract<CSeg, { kind: 'spline' }>,
       Extract<CSeg, { kind: 'ellipse' }>,
       Extract<CSeg, { kind: 'hyperbola' }>,

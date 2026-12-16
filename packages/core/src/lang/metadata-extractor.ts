@@ -2592,12 +2592,46 @@ function classifyOpCall(
  *
  * Errors are accumulated in `ctx.dimErrors` (does not throw).
  */
+const CONTOUR_OPS = new Set(['profile', 'sketchOnPlane', 'sketchOnFace', 'sketchOnSurface', 'punchHole'])
+
+function containsLegacyArcKind(node: ASTNode | undefined): boolean {
+  if (!node || typeof node !== 'object') return false
+  if (
+    node.type === 'Property' &&
+    node.key?.type === 'Identifier' &&
+    node.key.name === 'kind' &&
+    node.value?.type === 'Literal' &&
+    node.value.value === 'arc'
+  ) return true
+  for (const key of ['properties', 'elements', 'arguments'] as const) {
+    const children = (node as unknown as Record<string, unknown>)[key]
+    if (Array.isArray(children) && children.some((c) => containsLegacyArcKind(c as ASTNode))) return true
+  }
+  const value = (node as unknown as Record<string, unknown>).value
+  if (value && typeof value === 'object' && containsLegacyArcKind(value as ASTNode)) return true
+  return false
+}
+
 function checkOpCallDims(call: ASTNode, calleeKey: string, ctx: ValueParseCtx): void {
   const decl = ctx.opDims?.[calleeKey]
   if (!decl) return
 
   const args = call.arguments ?? []
   if (args.length === 0) return
+
+  // 2.3: legacy `kind:'arc'` is compatibility-only; warn once per file.
+  const opShortName = calleeKey.includes('.') ? calleeKey.slice(calleeKey.lastIndexOf('.') + 1) : calleeKey
+  if (
+    CONTOUR_OPS.has(opShortName) &&
+    containsLegacyArcKind(call) &&
+    !ctx.dimWarnings.some((w) => w.code === 'W_PROFILE_SEG_DEPRECATED_ARC')
+  ) {
+    ctx.dimWarnings.push(new ParseError(
+      "profile segment kind 'arc' is deprecated; use kind 'centerAngleArc'",
+      userLineOf(call, ctx.lineOffset),
+      'W_PROFILE_SEG_DEPRECATED_ARC',
+    ))
+  }
 
   // D8+: redirect dim errors to warnings for ops in 'warn' mode
   const savedTarget = ctx.dimErrors

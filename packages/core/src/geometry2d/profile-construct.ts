@@ -37,17 +37,13 @@ export interface CLineSeg {
 
 /** 圆弧段（角度为**度**；`ccw` 决定扫向）。 */
 export interface CArcSeg {
-  kind: 'arc'
+  kind: 'centerAngleArc'
   cx: number
   cy: number
   radius: number
   startAngle: number
   endAngle: number
   ccw: boolean
-  x1: number
-  y1: number
-  x2: number
-  y2: number
 }
 
 /** 参数曲线段（扁平控制点；`first`/`last` 为裁剪区间）。 */
@@ -205,24 +201,20 @@ export function circle(r: number, center: CPoint = [0, 0]): CLoop {
   return {
     segments: [
       {
-        kind: 'arc',
+        kind: 'centerAngleArc',
         cx,
         cy,
         radius: rr,
         startAngle: 0,
         endAngle: 360,
         ccw: true,
-        x1: cx + rr,
-        y1: cy,
-        x2: cx + rr,
-        y2: cy,
       },
     ],
   }
 }
 
 /**
- * 单个圆弧段构成的环（取代手写 `{kind:'arc', …}` 六字段）。
+ * 单个圆弧段构成的环（取代手写 `{kind:'centerAngleArc', …}` 六字段）。
  *
  * 注意：这是**开放**的弧（不算闭合环），只适合作为更大的环的一部分被手工拼装；
  * 单独作 `contours` 条目会被构面判为不闭合。整圆用 {@link circle}。
@@ -242,17 +234,13 @@ export function arcSeg(cx: number, cy: number, r: number, a0: number, a1: number
   return {
     segments: [
       {
-        kind: 'arc',
+        kind: 'centerAngleArc',
         cx: finiteNumber(cx, 'arcSeg.cx'),
         cy: finiteNumber(cy, 'arcSeg.cy'),
         radius: rr,
         startAngle: start,
         endAngle: end,
         ccw,
-        x1: cx + rr * Math.cos(start * DEG),
-        y1: cy + rr * Math.sin(start * DEG),
-        x2: cx + rr * Math.cos(end * DEG),
-        y2: cy + rr * Math.sin(end * DEG),
       },
     ],
   }
@@ -281,31 +269,23 @@ export function slotRing(w: number, d: number, center: CPoint = [0, 0]): CLoop {
     segments: [
       { kind: 'line', x1: left, y1: cy - r, x2: right, y2: cy - r },
       {
-        kind: 'arc',
+        kind: 'centerAngleArc',
         cx: right,
         cy,
         radius: r,
         startAngle: -90,
         endAngle: 90,
         ccw: true,
-        x1: right,
-        y1: cy - r,
-        x2: right,
-        y2: cy + r,
       },
       { kind: 'line', x1: right, y1: cy + r, x2: left, y2: cy + r },
       {
-        kind: 'arc',
+        kind: 'centerAngleArc',
         cx: left,
         cy,
         radius: r,
         startAngle: 90,
         endAngle: 270,
         ccw: true,
-        x1: left,
-        y1: cy + r,
-        x2: left,
-        y2: cy - r,
       },
     ],
   }
@@ -394,20 +374,14 @@ function transformSeg(seg: CSeg, a: Affine, placeDeg: number): CSeg {
       const [x2, y2] = mapPoint(a, seg.x2, seg.y2)
       return { ...seg, x1, y1, x2, y2 }
     }
-    case 'arc': {
+    case 'centerAngleArc': {
       const [cx, cy] = mapPoint(a, seg.cx, seg.cy)
-      const [x1, y1] = mapPoint(a, seg.x1, seg.y1)
-      const [x2, y2] = mapPoint(a, seg.x2, seg.y2)
       return {
         ...seg,
         cx,
         cy,
         startAngle: seg.startAngle + placeDeg,
         endAngle: seg.endAngle + placeDeg,
-        x1,
-        y1,
-        x2,
-        y2,
       }
     }
     case 'spline': {

@@ -303,7 +303,6 @@ describe('S1: contourAnglesToRadians', () => {
       segments: [{
         kind: 'arc', cx: 0, cy: 0, radius: 10,
         startAngle: 0, endAngle: 30, ccw: true,
-        x1: 10, y1: 0, x2: 10, y2: 0,
       }],
     }]
     contourAnglesToRadians(contours)
@@ -319,7 +318,6 @@ describe('S1: contourAnglesToRadians', () => {
       segments: [{
         kind: 'arc', cx: 0, cy: 0, radius: 10,
         startAngle: 0, endAngle: 1.5708, ccw: true,
-        x1: 10, y1: 0, x2: 10, y2: 0,
       }],
     }]
     contourAnglesToRadians(contours)
@@ -339,7 +337,6 @@ describe('S1: contourAnglesToRadians', () => {
       segments: [{
         kind: 'arc', cx: 0, cy: 0, radius: 10,
         startAngle: 0, endAngle: explicitVal, ccw: true,
-        x1: 10, y1: 0, x2: 10, y2: 0,
       }],
     }]
     contourAnglesToRadians(contours)
@@ -361,8 +358,8 @@ describe('S1: contourAnglesToRadians', () => {
   it('dedups notices for same slot+value within a loop', () => {
     const contours = [{
       segments: [
-        { kind: 'arc', cx: 0, cy: 0, radius: 10, startAngle: 1.5708, endAngle: 1.5708, ccw: true, x1: 10, y1: 0, x2: 10, y2: 0 },
-        { kind: 'arc', cx: 0, cy: 0, radius: 5, startAngle: 1.5708, endAngle: 1.5708, ccw: true, x1: 5, y1: 0, x2: 5, y2: 0 },
+        { kind: 'arc', cx: 0, cy: 0, radius: 10, startAngle: 1.5708, endAngle: 1.5708, ccw: true },
+        { kind: 'arc', cx: 0, cy: 0, radius: 5, startAngle: 1.5708, endAngle: 1.5708, ccw: true },
       ],
     }]
     contourAnglesToRadians(contours)

@@ -61,6 +61,8 @@ export type ParseErrorCode =
   /** 2026-12-14（常识缺口 G4）：`pattern` 的模式名不认识（或一个标签都没给）。
    *  与运行时的 `E_SKETCH_PATTERN_MODE` 同码同文案，静态/运行时一字不差。 */
   | 'E_SKETCH_PATTERN_MODE'
+  /** 2026-12-16 (2.3): legacy profile segment `kind:'arc'` deprecation warning. */
+  | 'W_PROFILE_SEG_DEPRECATED_ARC'
 
 /**
  * An error raised while parsing faijs source, carrying the offending line

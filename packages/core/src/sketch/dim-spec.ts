@@ -175,6 +175,38 @@ const segmentCases: Record<string, DimSpec> = {
       x1: LENGTH, y1: LENGTH, x2: LENGTH, y2: LENGTH,
     },
   },
+  centerAngleArc: {
+    kind: 'object',
+    fields: { cx: LENGTH, cy: LENGTH, radius: LENGTH, startAngle: ANGLE, endAngle: ANGLE, ccw: PLAIN },
+  },
+  centerSweepArc: {
+    kind: 'object',
+    fields: { cx: LENGTH, cy: LENGTH, radius: LENGTH, startAngle: ANGLE, sweepAngle: ANGLE },
+  },
+  centerStartEndArc: {
+    kind: 'object',
+    fields: { cx: LENGTH, cy: LENGTH, x1: LENGTH, y1: LENGTH, x2: LENGTH, y2: LENGTH, direction: PLAIN },
+  },
+  threePointArc: {
+    kind: 'object',
+    fields: { x1: LENGTH, y1: LENGTH, xm: LENGTH, ym: LENGTH, x2: LENGTH, y2: LENGTH },
+  },
+  radiusArc: {
+    kind: 'object',
+    fields: { x1: LENGTH, y1: LENGTH, x2: LENGTH, y2: LENGTH, radius: LENGTH, side: PLAIN, span: PLAIN },
+  },
+  sagittaArc: {
+    kind: 'object',
+    fields: { x1: LENGTH, y1: LENGTH, x2: LENGTH, y2: LENGTH, sagitta: LENGTH },
+  },
+  tangentArc: {
+    kind: 'object',
+    fields: { x1: LENGTH, y1: LENGTH, tx: PLAIN, ty: PLAIN, x2: LENGTH, y2: LENGTH },
+  },
+  tangentRadiusArc: {
+    kind: 'object',
+    fields: { x1: LENGTH, y1: LENGTH, tx: PLAIN, ty: PLAIN, radius: LENGTH, sweepAngle: ANGLE },
+  },
   spline: {
     kind: 'object',
     fields: {

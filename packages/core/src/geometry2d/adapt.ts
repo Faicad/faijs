@@ -21,10 +21,98 @@ export interface ProfileLineSegLike {
   y2: number
 }
 
-/** Arc segment in profile form (2D, z=0). `x1/y1/x2/y2` are the sampled arc
- * endpoints, but many inputs omit them (e.g. FCBL corpus), so endpoints are
- * always re-derived from `(cx, cy, radius, startAngle, endAngle)` — matching
- * the original kernel construction. */
+/** 圆心 + 半径 + 起止角 + 旋向的圆弧（角度为弧度，内部归一后形态）。 */
+export interface ProfileCenterAngleArcSegLike {
+  kind: 'centerAngleArc'
+  cx: number
+  cy: number
+  radius: number
+  startAngle: number
+  endAngle: number
+  ccw: boolean
+}
+
+/** 圆心 + 半径 + 起始角 + 有符号扫角的圆弧（角度为弧度）。 */
+export interface ProfileCenterSweepArcSegLike {
+  kind: 'centerSweepArc'
+  cx: number
+  cy: number
+  radius: number
+  startAngle: number
+  sweepAngle: number
+}
+
+/** 圆心 + 起点 + 终点 + 短/长/逆/顺方向的圆弧。 */
+export interface ProfileCenterStartEndArcSegLike {
+  kind: 'centerStartEndArc'
+  cx: number
+  cy: number
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  direction: 'short' | 'long' | 'ccw' | 'cw'
+}
+
+/** 起点 + 弧上点 + 终点的圆弧。 */
+export interface ProfileThreePointArcSegLike {
+  kind: 'threePointArc'
+  x1: number
+  y1: number
+  xm: number
+  ym: number
+  x2: number
+  y2: number
+}
+
+/** 起点 + 终点 + 半径 + 圆心侧别 + 短/长弧的圆弧。 */
+export interface ProfileRadiusArcSegLike {
+  kind: 'radiusArc'
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  radius: number
+  side: 'left' | 'right'
+  span?: 'short' | 'long'
+}
+
+/** 起点 + 终点 + 有符号拱高的圆弧。 */
+export interface ProfileSagittaArcSegLike {
+  kind: 'sagittaArc'
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  sagitta: number
+}
+
+/** 起点 + 起点切向 + 终点的圆弧。 */
+export interface ProfileTangentArcSegLike {
+  kind: 'tangentArc'
+  x1: number
+  y1: number
+  tx: number
+  ty: number
+  x2: number
+  y2: number
+}
+
+/** 起点 + 起点切向 + 半径 + 有符号扫角的圆弧。 */
+export interface ProfileTangentRadiusArcSegLike {
+  kind: 'tangentRadiusArc'
+  x1: number
+  y1: number
+  tx: number
+  ty: number
+  radius: number
+  sweepAngle: number
+}
+
+/**
+ * 旧圆弧段 `kind:'arc'`：`centerAngleArc` 的内部兼容别名。
+ * `x1/y1/x2/y2` 仅用于一致性校验，几何端点始终由圆心与角度重算。
+ */
 export interface ProfileArcSegLike {
   kind: 'arc'
   cx: number
@@ -38,6 +126,17 @@ export interface ProfileArcSegLike {
   x2?: number
   y2?: number
 }
+
+/** 新式圆弧段（八种构造方式）。 */
+export type ProfileNamedArcSegLike =
+  | ProfileCenterAngleArcSegLike
+  | ProfileCenterSweepArcSegLike
+  | ProfileCenterStartEndArcSegLike
+  | ProfileThreePointArcSegLike
+  | ProfileRadiusArcSegLike
+  | ProfileSagittaArcSegLike
+  | ProfileTangentArcSegLike
+  | ProfileTangentRadiusArcSegLike
 
 /**
  * Spline segment in profile form — the NURBS control data of one curve, as the
@@ -127,7 +226,210 @@ export interface ProfileParabolaSegLike {
 }
 
 /** A profile segment: a line, an arc, a parametric spline, an ellipse, a hyperbola, or a parabola. */
-export type ProfileSegLike = ProfileLineSegLike | ProfileArcSegLike | ProfileSplineSegLike | ProfileEllipseSegLike | ProfileHyperbolaSegLike | ProfileParabolaSegLike
+export type ProfileSegLike = ProfileLineSegLike | ProfileArcSegLike | ProfileNamedArcSegLike | ProfileSplineSegLike | ProfileEllipseSegLike | ProfileHyperbolaSegLike | ProfileParabolaSegLike
+
+const ARC_EPS = 1e-9
+
+function codedProfileError(code: string, message: string): Error {
+  const err = new Error(`${code}: ${message}`) as Error & { code: string }
+  err.code = code
+  return err
+}
+
+function arcDegenerate(message: string): never {
+  throw codedProfileError('E_PROFILE_ARC_DEGENERATE', message)
+}
+
+function finiteArcNumber(v: unknown, name: string): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) {
+    arcDegenerate(`${name} must be a finite number`)
+  }
+  return v
+}
+
+function centerArcCurve(
+  cx: number,
+  cy: number,
+  radius: number,
+  startAngle: number,
+  endAngle: number,
+  ccw: boolean,
+): Curve2dObj {
+  finiteArcNumber(cx, 'cx')
+  finiteArcNumber(cy, 'cy')
+  finiteArcNumber(radius, 'radius')
+  finiteArcNumber(startAngle, 'startAngle')
+  finiteArcNumber(endAngle, 'endAngle')
+  if (!(radius > 0)) arcDegenerate(`radius must be > 0, got ${radius}`)
+  // CW 弧的正向扫角是 startAngle→endAngle 递减；归一化沿用原实现（while 平移，
+  // 避免浮点取模把整圆误判成 0）。旧 `arc` 与 `centerAngleArc` 共用这条唯一实现。
+  let sweep = ccw ? endAngle - startAngle : startAngle - endAngle
+  while (sweep <= 0) sweep += 2 * Math.PI
+  while (sweep > 2 * Math.PI) sweep -= 2 * Math.PI
+  if (sweep < ARC_EPS) return makeLine2d(
+    cx + radius * Math.cos(startAngle), cy + radius * Math.sin(startAngle),
+    cx + radius * Math.cos(endAngle), cy + radius * Math.sin(endAngle),
+  )
+  if (sweep >= 2 * Math.PI - ARC_EPS) return makeCircle2d(cx, cy, radius, ccw)
+  const sx = cx + radius * Math.cos(startAngle)
+  const sy = cy + radius * Math.sin(startAngle)
+  const ex = cx + radius * Math.cos(endAngle)
+  const ey = cy + radius * Math.sin(endAngle)
+  const midAngle = ccw ? startAngle + sweep / 2 : startAngle - sweep / 2
+  const mx = cx + radius * Math.cos(midAngle)
+  const my = cy + radius * Math.sin(midAngle)
+  return makeArc2dThreePoints(sx, sy, mx, my, ex, ey)
+}
+
+function centerStartEndArcCurve(seg: ProfileCenterStartEndArcSegLike): Curve2dObj {
+  finiteArcNumber(seg.cx, 'cx')
+  finiteArcNumber(seg.cy, 'cy')
+  finiteArcNumber(seg.x1, 'x1')
+  finiteArcNumber(seg.y1, 'y1')
+  finiteArcNumber(seg.x2, 'x2')
+  finiteArcNumber(seg.y2, 'y2')
+  const r1 = Math.hypot(seg.x1 - seg.cx, seg.y1 - seg.cy)
+  const r2 = Math.hypot(seg.x2 - seg.cx, seg.y2 - seg.cy)
+  if (!(r1 > ARC_EPS) || !(r2 > ARC_EPS)) arcDegenerate('start/end point coincides with the center')
+  const tol = 1e-7 * Math.max(1, r1, r2)
+  if (Math.abs(r1 - r2) > tol) arcDegenerate(`start and end are not equidistant from the center (${r1} vs ${r2})`)
+  if (Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1) <= tol) arcDegenerate('start point equals end point')
+  const start = Math.atan2(seg.y1 - seg.cy, seg.x1 - seg.cx)
+  const end = Math.atan2(seg.y2 - seg.cy, seg.x2 - seg.cx)
+  let ccwDelta = end - start
+  while (ccwDelta <= 0) ccwDelta += 2 * Math.PI
+  while (ccwDelta > 2 * Math.PI) ccwDelta -= 2 * Math.PI
+  const dir = seg.direction
+  if (dir === 'short' || dir === 'long') {
+    if (Math.abs(ccwDelta - Math.PI) <= 1e-7) {
+      arcDegenerate('start and end are diametrically opposite; short/long is ambiguous — use direction ccw or cw')
+    }
+  }
+  const ccw = dir === 'ccw' || (dir === 'short' ? ccwDelta < Math.PI : dir === 'long' ? ccwDelta > Math.PI : false)
+  return centerArcCurve(seg.cx, seg.cy, r1, start, end, ccw)
+}
+
+function threePointArcCurve(seg: ProfileThreePointArcSegLike): Curve2dObj {
+  finiteArcNumber(seg.x1, 'x1')
+  finiteArcNumber(seg.y1, 'y1')
+  finiteArcNumber(seg.xm, 'xm')
+  finiteArcNumber(seg.ym, 'ym')
+  finiteArcNumber(seg.x2, 'x2')
+  finiteArcNumber(seg.y2, 'y2')
+  const distinct = (ax: number, ay: number, bx: number, by: number): boolean => Math.hypot(ax - bx, ay - by) > 1e-12
+  if (!distinct(seg.x1, seg.y1, seg.xm, seg.ym) || !distinct(seg.xm, seg.ym, seg.x2, seg.y2) || !distinct(seg.x1, seg.y1, seg.x2, seg.y2)) {
+    arcDegenerate('three-point arc points must be distinct')
+  }
+  const cross = (seg.xm - seg.x1) * (seg.y2 - seg.y1) - (seg.ym - seg.y1) * (seg.x2 - seg.x1)
+  const scale = Math.max(1, Math.abs(seg.x1), Math.abs(seg.y1), Math.abs(seg.xm), Math.abs(seg.ym), Math.abs(seg.x2), Math.abs(seg.y2))
+  if (Math.abs(cross) <= 1e-12 * scale * scale) arcDegenerate('three-point arc points are collinear')
+  return makeArc2dThreePoints(seg.x1, seg.y1, seg.xm, seg.ym, seg.x2, seg.y2)
+}
+
+function radiusArcCurve(seg: ProfileRadiusArcSegLike): Curve2dObj {
+  finiteArcNumber(seg.x1, 'x1')
+  finiteArcNumber(seg.y1, 'y1')
+  finiteArcNumber(seg.x2, 'x2')
+  finiteArcNumber(seg.y2, 'y2')
+  finiteArcNumber(seg.radius, 'radius')
+  if (!(seg.radius > 0)) arcDegenerate(`radius must be > 0, got ${seg.radius}`)
+  const dx = seg.x2 - seg.x1
+  const dy = seg.y2 - seg.y1
+  const chord = Math.hypot(dx, dy)
+  if (!(chord > 1e-12)) arcDegenerate('start point equals end point')
+  const tol = 1e-9 * Math.max(1, seg.radius, chord)
+  if (chord > 2 * seg.radius + tol) arcDegenerate(`chord length ${chord} exceeds diameter ${2 * seg.radius}`)
+  const h2 = Math.max(0, seg.radius * seg.radius - (chord * chord) / 4)
+  const h = Math.sqrt(h2)
+  const nx = -dy / chord
+  const ny = dx / chord
+  const sign = seg.side === 'left' ? 1 : -1
+  const cx = (seg.x1 + seg.x2) / 2 + sign * h * nx
+  const cy = (seg.y1 + seg.y2) / 2 + sign * h * ny
+  const start = Math.atan2(seg.y1 - cy, seg.x1 - cx)
+  const end = Math.atan2(seg.y2 - cy, seg.x2 - cx)
+  let delta = end - start
+  while (delta <= 0) delta += 2 * Math.PI
+  while (delta > 2 * Math.PI) delta -= 2 * Math.PI
+  const wantShort = seg.span !== 'long'
+  const half = Math.abs(delta - Math.PI) <= 1e-7
+  const ccw = half ? true : wantShort ? delta < Math.PI : delta > Math.PI
+  return centerArcCurve(cx, cy, seg.radius, start, end, ccw)
+}
+
+function sagittaArcCurve(seg: ProfileSagittaArcSegLike): Curve2dObj {
+  finiteArcNumber(seg.x1, 'x1')
+  finiteArcNumber(seg.y1, 'y1')
+  finiteArcNumber(seg.x2, 'x2')
+  finiteArcNumber(seg.y2, 'y2')
+  finiteArcNumber(seg.sagitta, 'sagitta')
+  if (Math.abs(seg.sagitta) <= ARC_EPS) arcDegenerate('sagitta must be non-zero')
+  const dx = seg.x2 - seg.x1
+  const dy = seg.y2 - seg.y1
+  const chord = Math.hypot(dx, dy)
+  if (!(chord > 1e-12)) arcDegenerate('start point equals end point')
+  const h = Math.abs(seg.sagitta)
+  const radius = (chord * chord) / (8 * h) + h / 2
+  const nx = -dy / chord
+  const ny = dx / chord
+  const centerOffset = seg.sagitta - Math.sign(seg.sagitta) * radius
+  const cx = (seg.x1 + seg.x2) / 2 + centerOffset * nx
+  const cy = (seg.y1 + seg.y2) / 2 + centerOffset * ny
+  const start = Math.atan2(seg.y1 - cy, seg.x1 - cx)
+  const end = Math.atan2(seg.y2 - cy, seg.x2 - cx)
+  return centerArcCurve(cx, cy, radius, start, end, seg.sagitta < 0)
+}
+
+function tangentArcCurve(seg: ProfileTangentArcSegLike): Curve2dObj {
+  finiteArcNumber(seg.x1, 'x1')
+  finiteArcNumber(seg.y1, 'y1')
+  finiteArcNumber(seg.tx, 'tx')
+  finiteArcNumber(seg.ty, 'ty')
+  finiteArcNumber(seg.x2, 'x2')
+  finiteArcNumber(seg.y2, 'y2')
+  const tlen = Math.hypot(seg.tx, seg.ty)
+  if (!(tlen > 1e-12)) arcDegenerate('tangent vector must be non-zero')
+  const vx = seg.x2 - seg.x1
+  const vy = seg.y2 - seg.y1
+  if (!(Math.hypot(vx, vy) > 1e-12)) arcDegenerate('start point equals end point')
+  const nx = -seg.ty / tlen
+  const ny = seg.tx / tlen
+  const denom = vx * nx + vy * ny
+  if (Math.abs(denom) <= 1e-12 * Math.max(1, Math.hypot(vx, vy))) {
+    arcDegenerate('end point lies on the start tangent line; no unique circle')
+  }
+  const d = (vx * vx + vy * vy) / (2 * denom)
+  if (Math.abs(d) <= 1e-12) arcDegenerate('degenerate tangent arc radius')
+  const radius = Math.abs(d)
+  const cx = seg.x1 + d * nx
+  const cy = seg.y1 + d * ny
+  const start = Math.atan2(seg.y1 - cy, seg.x1 - cx)
+  const end = Math.atan2(seg.y2 - cy, seg.x2 - cx)
+  return centerArcCurve(cx, cy, radius, start, end, d > 0)
+}
+
+function tangentRadiusArcCurve(seg: ProfileTangentRadiusArcSegLike): Curve2dObj {
+  finiteArcNumber(seg.x1, 'x1')
+  finiteArcNumber(seg.y1, 'y1')
+  finiteArcNumber(seg.tx, 'tx')
+  finiteArcNumber(seg.ty, 'ty')
+  finiteArcNumber(seg.radius, 'radius')
+  finiteArcNumber(seg.sweepAngle, 'sweepAngle')
+  if (!(seg.radius > 0)) arcDegenerate(`radius must be > 0, got ${seg.radius}`)
+  if (Math.abs(seg.sweepAngle) <= ARC_EPS || Math.abs(seg.sweepAngle) > 2 * Math.PI + ARC_EPS) {
+    arcDegenerate(`sweepAngle must satisfy 0 < |sweepAngle| <= 360 degrees, got ${seg.sweepAngle}`)
+  }
+  const tlen = Math.hypot(seg.tx, seg.ty)
+  if (!(tlen > 1e-12)) arcDegenerate('tangent vector must be non-zero')
+  const nx = -seg.ty / tlen
+  const ny = seg.tx / tlen
+  const side = seg.sweepAngle > 0 ? 1 : -1
+  const cx = seg.x1 + side * seg.radius * nx
+  const cy = seg.y1 + side * seg.radius * ny
+  const start = Math.atan2(seg.y1 - cy, seg.x1 - cx)
+  const end = start + seg.sweepAngle
+  return centerArcCurve(cx, cy, seg.radius, start, end, seg.sweepAngle > 0)
+}
 
 /**
  * Convert a single profile segment to the equivalent 2D curve.
@@ -137,6 +439,45 @@ export type ProfileSegLike = ProfileLineSegLike | ProfileArcSegLike | ProfileSpl
  */
 export function profileSegToCurve(seg: ProfileSegLike): Curve2dObj {
   if (seg.kind === 'line') return makeLine2d(seg.x1, seg.y1, seg.x2, seg.y2)
+  if (seg.kind === 'centerAngleArc') return centerArcCurve(seg.cx, seg.cy, seg.radius, seg.startAngle, seg.endAngle, seg.ccw)
+  if (seg.kind === 'centerSweepArc') {
+    finiteArcNumber(seg.cx, 'cx')
+    finiteArcNumber(seg.cy, 'cy')
+    finiteArcNumber(seg.radius, 'radius')
+    finiteArcNumber(seg.startAngle, 'startAngle')
+    finiteArcNumber(seg.sweepAngle, 'sweepAngle')
+    if (Math.abs(seg.sweepAngle) <= ARC_EPS || Math.abs(seg.sweepAngle) > 2 * Math.PI + ARC_EPS) {
+      arcDegenerate(`sweepAngle must satisfy 0 < |sweepAngle| <= 360 degrees, got ${seg.sweepAngle}`)
+    }
+    const end = seg.startAngle + seg.sweepAngle
+    return centerArcCurve(seg.cx, seg.cy, seg.radius, seg.startAngle, end, seg.sweepAngle > 0)
+  }
+  if (seg.kind === 'centerStartEndArc') return centerStartEndArcCurve(seg)
+  if (seg.kind === 'threePointArc') return threePointArcCurve(seg)
+  if (seg.kind === 'radiusArc') return radiusArcCurve(seg)
+  if (seg.kind === 'sagittaArc') return sagittaArcCurve(seg)
+  if (seg.kind === 'tangentArc') return tangentArcCurve(seg)
+  if (seg.kind === 'tangentRadiusArc') return tangentRadiusArcCurve(seg)
+  if (seg.kind === 'arc') {
+    // 旧 arc：内部兼容别名，几何完全等价于 centerAngleArc；可选端点只做一致性校验。
+    const curve = centerArcCurve(seg.cx, seg.cy, seg.radius, seg.startAngle, seg.endAngle, seg.ccw)
+    const tol = 1e-6 * Math.max(1, seg.radius)
+    const sx = seg.cx + seg.radius * Math.cos(seg.startAngle)
+    const sy = seg.cy + seg.radius * Math.sin(seg.startAngle)
+    const ex = seg.cx + seg.radius * Math.cos(seg.endAngle)
+    const ey = seg.cy + seg.radius * Math.sin(seg.endAngle)
+    for (const [label, actual, expected] of [
+      ['x1', seg.x1, sx], ['y1', seg.y1, sy], ['x2', seg.x2, ex], ['y2', seg.y2, ey],
+    ] as const) {
+      if (actual !== undefined && Math.abs(actual - expected) > tol) {
+        throw codedProfileError(
+          'E_PROFILE_ARC_INCONSISTENT',
+          `legacy arc ${label}=${actual} does not match the endpoint derived from center/angles (${expected})`,
+        )
+      }
+    }
+    return curve
+  }
   if (seg.kind === 'ellipse') {
     // Phase 3 (G1-7): build a real ellipse curve. Full ellipse (sweep ≈ 2π)
     // is untrimmed; arc-of-ellipse is trimmed to [startAngle, endAngle].
@@ -190,30 +531,5 @@ export function profileSegToCurve(seg: ProfileSegLike): Curve2dObj {
     // the kernel splits the rebuilt edge instead of us re-deriving the poles.
     return seg.first !== undefined && seg.last !== undefined ? trimCurve(curve, seg.first, seg.last) : curve
   }
-  // GOTCHA（2026-09-25, A3 FCBL_tree_entourage）：`ccw` 决定几何方向，非元数据。
-  // CW 弧的正向扫角是 startAngle→endAngle **递减**：不能沿用 `endAngle−startAngle`
-  // 再归一化到 (0,2π]，那样会把短 CW 弧（如 65°）算成 CCW 的补角长弧
-  // （294°），使 makeArcEdge 收到穿过旋转轴的补角弧 → revolve 退化 → BRepMesh 挂死
-  // （进程无声死亡，正被 sketch-arc-ccw-gotcha.test.ts 护栏锁定）。
-  // 归一化沿用 brepjs/旧 `arcToHandles`：`while` 平移而非 `%`（`%` 会把
-  // 恰为 2π 的整圆扫角消成 0——fp 上 `x % x === 0`——把整圆误判成退化线段）。
-  let sweep = seg.ccw ? seg.endAngle - seg.startAngle : seg.startAngle - seg.endAngle
-  while (sweep <= 0) sweep += 2 * Math.PI
-  while (sweep > 2 * Math.PI) sweep -= 2 * Math.PI
-  // 极小扫角（退化弧）→ 退化为线段。
-  if (sweep < 1e-9) return makeLine2d(seg.cx + seg.radius * Math.cos(seg.startAngle), seg.cy + seg.radius * Math.sin(seg.startAngle), seg.cx + seg.radius * Math.cos(seg.endAngle), seg.cy + seg.radius * Math.sin(seg.endAngle))
-  // 整圆（扫 ≈ 2π，起点≈终点）须保留为真圆：三点构造过奇异点退化（→line）。
-  if (sweep >= 2 * Math.PI - 1e-9) return makeCircle2d(seg.cx, seg.cy, seg.radius, seg.ccw)
-  // 端点/中点一律由 (cx, cy, radius, angle) 解析（缺失 x1/y1/x2/y2 时仍精确），
-  // 与旧 `arcToHandles` 一致：这样相邻线段的接缝点完全重合，wire 闭合。
-  const sx = seg.cx + seg.radius * Math.cos(seg.startAngle)
-  const sy = seg.cy + seg.radius * Math.sin(seg.startAngle)
-  const ex = seg.cx + seg.radius * Math.cos(seg.endAngle)
-  const ey = seg.cy + seg.radius * Math.sin(seg.endAngle)
-  // 几何中点：CCW 从 startAngle 顺向 +sweep/2；CW 从 startAngle 反向 −sweep/2；
-  // 三点(起点/中点/终点)定唯一弧。
-  const midAngle = seg.ccw ? seg.startAngle + sweep / 2 : seg.startAngle - sweep / 2
-  const mx = seg.cx + seg.radius * Math.cos(midAngle)
-  const my = seg.cy + seg.radius * Math.sin(midAngle)
-  return makeArc2dThreePoints(sx, sy, mx, my, ex, ey)
+  return makeLine2d(0, 0, 0, 0)
 }
