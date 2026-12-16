@@ -29,7 +29,7 @@ import { contoursDimSpec } from '../sketch/dim-spec.js'
 
 /** A plane given by a named plane and/or an explicit frame (coords accept both array and `{x,y,z}`). */
 export interface PlaneSpec {
-  /** Named plane (`'XY'` / `'XZ'` / `'YZ'` / `'front'` / `'back'` / `'left'` / …). */
+  /** Named plane (`'XY'` / `'YZ'` / `'ZX'` / `'XZ'` / `'YX'` / `'ZY'` / `'front'` …；与 CadQuery Plane.named 一致，如 ZX 法向 +Y、XZ 法向 -Y). */
   name?: string
   /** The plane origin (default [0,0,0]; array `[x,y,z]` or `{x,y,z}`). */
   origin?: Vec3Input
@@ -55,7 +55,7 @@ export interface SketchOnPlaneParams {
    * face — see `organiseBlueprints`.)
    */
   contours: ProfileLoop[] | DrawnContours
-  /** Named plane string (`'XY'`/`'XZ'`/`'YZ'`/…) or explicit `{ origin, normal, xAxis }` frame. */
+  /** Named plane string (`'XY'`/`'YZ'`/`'ZX'`/`'XZ'`/`'YX'`/`'ZY'`/…) or explicit `{ origin, normal, xAxis }` frame. */
   plane: PlaneSpec | string
   /** Result shape: 'face' (default) builds planar faces; 'wire' returns one wire per input chain (compound when multiple). */
   as?: 'face' | 'wire'

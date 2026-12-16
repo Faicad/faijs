@@ -750,6 +750,10 @@ function isValidSlotMap(form: unknown): form is SlotMap {
   if (vec3 !== undefined && (!Array.isArray(vec3) || vec3.some((k) => typeof k !== 'string'))) return false
   const arity = (form as { shapeArity?: unknown }).shapeArity
   if (arity !== undefined && (typeof arity !== 'number' || !Number.isInteger(arity) || arity < 0)) return false
+  const trailing = (form as { trailingVec3Key?: unknown }).trailingVec3Key
+  if (trailing !== undefined && (typeof trailing !== 'string' || trailing.length === 0)) return false
+  const usage = (form as { usage?: unknown }).usage
+  if (usage !== undefined && typeof usage !== 'string') return false
   return true
 }
 

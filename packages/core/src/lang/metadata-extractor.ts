@@ -1982,7 +1982,7 @@ export interface OpDimDecl {
   /** 函数调用结果的量纲。 */
   retDim?: DimName
   /** D11 slot-map（positional→object 装箱表）；位置形态校验用。 */
-  slotMap?: { keys: string[]; vec3Keys?: string[]; shapeArity?: number }
+  slotMap?: { keys: string[]; vec3Keys?: string[]; shapeArity?: number; trailingVec3Key?: string }
   /** 位置参数名顺序（无 slotMap 的生成 op 用）；仅静态量纲校验使用，不参与装箱。 */
   argNames?: string[]
   /** D8+: 递归 DimSpec（结构化参数，如 cad.createSketch 的 shapes[]/constraints[]）。 */
@@ -2730,7 +2730,8 @@ function checkOpCallDims(call: ASTNode, calleeKey: string, ctx: ValueParseCtx): 
     const keys = slotMap.keys
     const vec3Keys = new Set(slotMap.vec3Keys ?? [])
     let keyIdx = 0
-    for (let i = shapeArity; i < args.length && keyIdx < keys.length; i++) {
+    let i = shapeArity
+    for (; i < args.length && keyIdx < keys.length; i++) {
       const arg = args[i]
       if (arg?.type === 'ObjectExpression') break // trailing options object
 
@@ -2746,6 +2747,21 @@ function checkOpCallDims(call: ASTNode, calleeKey: string, ctx: ValueParseCtx): 
         }
       } else if (arg) {
         checkDim(arg, dim, ctx)
+      }
+    }
+    // 尾随裸数组兼容兜底（如 `box(10, 20, 30, [x, y, z])`）：运行时装箱为
+    // `trailingVec3Key`（`pnt`），这里让坐标元素照常参与单位/裸数字检查。
+    if (slotMap.trailingVec3Key && keyIdx >= keys.length && i < args.length) {
+      const trailing = args[i]
+      const trailingDim = decl.paramDims[slotMap.trailingVec3Key]
+      if (
+        trailing?.type === 'ArrayExpression' &&
+        trailingDim &&
+        trailingDim !== 'plain'
+      ) {
+        for (const el of trailing.elements ?? []) {
+          if (el) checkDim(el, trailingDim, ctx)
+        }
       }
     }
   } finally {

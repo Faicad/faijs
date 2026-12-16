@@ -396,6 +396,16 @@ export interface SlotMap {
    * 例：`translate(shape, 1, 0, 0)` → `shapeArity: 1`。
    */
   shapeArity?: number
+  /**
+   * 可选：尾随位置实参的裸数组兜底键（仅运行时兼容，不进 JSDoc/类型/手册）。
+   * 消费完 `keys` 个位置槽后若恰好剩余一个数组，就搬进该选项键（如 `pnt`），
+   * 由 op 的 `resolvePnt` 校验长度与有限数并报 `E_INVALID_PNT`。
+   */
+  trailingVec3Key?: string
+  /**
+   * 可选：标准调用签名（仅用于参数形态错误文案，方便作者直接照抄修正）。
+   */
+  usage?: string
 }
 
 /** 判定值是否是可作为对象形态形参的 plain object（与 {@link isObjectForm} 同判别式）。 */
@@ -448,6 +458,18 @@ export function positionalToObject(args: unknown[], form: SlotMap, name: string)
     obj[key] = rest[i]
     i += 1
   }
+  // 运行时兼容兜底：尾随裸数组（如 `box(10, 20, 30, [1, 2, 3])`）归一为选项键
+  // `trailingVec3Key`（`pnt`）；不写进 JSDoc/类型/手册。非法长度/非有限数交给
+  // op 的 resolvePnt 统一报 E_INVALID_PNT。
+  if (
+    i < rest.length &&
+    form.trailingVec3Key !== undefined &&
+    rest.length - i === 1 &&
+    Array.isArray(rest[i])
+  ) {
+    obj[form.trailingVec3Key] = rest[i]
+    i += 1
+  }
   // D11 尾参 options 合并（§6.2）：位置槽装箱后，若剩余实参恰好 1 个且为
   // plain object → 作为 options 并入 args。让 `box(10,20,30,{segments:8})`、
   // `sphere(5,{pnt,segments})`、`cylinder(5,40,{pnt})` 在脚本面可用。
@@ -456,19 +478,23 @@ export function positionalToObject(args: unknown[], form: SlotMap, name: string)
       const opts = rest[i] as Record<string, unknown>
       const dup = Object.keys(opts).filter((k) => form.keys.includes(k) || k in obj)
       if (dup.length > 0) {
-        throw new Error(
+        throw new ArgsError(
+          'E_ARGS_FORM',
           `[faijs/args] ${name}: E_ARGS_FORM: option key(s) ${dup.join(', ')} ` +
           `conflict with positional slot(s) (${form.keys.join(', ')}) — give each value once: ` +
-          `use either the positional arguments or the trailing options object, not both`
+          `use either the positional arguments or the trailing options object, not both`,
         )
       }
       Object.assign(obj, opts)
       return [...args.slice(0, shapeArity), obj]
     }
-    throw new Error(
+    const signature = form.usage ? ` Standard signature: ${form.usage}` : ''
+    throw new ArgsError(
+      'E_ARGS_FORM',
       `[faijs/args] ${name}: E_ARGS_FORM: expected ${form.keys.join(', ')} ` +
         `(${form.keys.length} positional slot(s)); got ${rest.length} value(s): ` +
-        rest.map((a) => (typeof a === 'object' ? '[object]' : String(a))).join(', ')
+        rest.map((a) => (typeof a === 'object' ? '[object]' : String(a))).join(', ') +
+        `.${signature}`,
     )
   }
   return [...args.slice(0, shapeArity), obj]

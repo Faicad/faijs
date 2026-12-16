@@ -286,11 +286,18 @@ export interface ProfileParams {
   close?: boolean
   /**
    * 目标平面（2026-12-13）：与 `cad.sketchOnPlane` 同口径——接受平面名字符串
-   * （`'XY'`（缺省）/ `'XZ'` / `'YZ'` / `'front'` / …）或 `{ origin, normal, xAxis }`
-   * 坐标系。缺省 XY：输入 2D 点即 (x, y, 0)、法向 +Z；给 `'XZ'` 时轮廓落在 XZ
-   * 平面、面法向 -Y，后续 `extrude` 缺省沿该法向。
+   * （`'XY'`（缺省）/ `'YZ'` / `'ZX'` / `'XZ'` / `'YX'` / `'ZY'` / `'front'` / …）
+   * 或 `{ origin, normal, xAxis }` 坐标系；平面名与方向表与 CadQuery `Plane.named` 一致。
+   * 缺省 XY：输入 2D 点即 (x, y, 0)、法向 +Z；`'XZ'`：局部 (u,v)->(X,Z)、面法向 -Y；
+   * `'ZX'`：局部 (u,v)->(Z,X)、面法向 +Y（需要 +Y 时用它）。挤出默认沿该法向，
+   * 反向挤出用 `mode:'backward'` 或负挤出距离。
    */
   plane?: PlaneSpec | string
+  /**
+   * true 时在运行诊断中输出 `I_PROFILE_PLANE_NORMAL`（面法向与 extrude 缺省方向提示）；
+   * 默认 false，不进入普通错误输出。
+   */
+  diagnose?: boolean
 }
 
 // ── 参数自校验 ──
@@ -618,6 +625,19 @@ export function buildProfileShape(params: ProfileParams): Shape {
   // （XY 时即旧的 z=0 行为），面/线的平面法向随之确定，供下游 extrude 缺省使用。
   const plane = resolvePlane(params.plane ?? 'XY')
   const planeNormal: [number, number, number] = [plane.zDir.x, plane.zDir.y, plane.zDir.z]
+  if (params.diagnose === true) {
+    const n = planeNormal
+    const axisName = (v: readonly number[]): string => {
+      if (v[0] !== 0) return v[0]! > 0 ? '+X' : '-X'
+      if (v[1] !== 0) return v[1]! > 0 ? '+Y' : '-Y'
+      if (v[2] !== 0) return v[2]! > 0 ? '+Z' : '-Z'
+      return `(${v.join(', ')})`
+    }
+    reportRuntimeNotice(
+      `[faijs] profile plane normal (${n.join(', ')}), extrude default direction ${axisName(n)}`,
+      { code: 'I_PROFILE_PLANE_NORMAL', severity: 'info', op: 'profile' },
+    )
+  }
 
   // F2（2026-09-27）：环分类统一到纯 2D 管线 `organiseBlueprints`
   // （geometry2d/，brepjs 移植）。「嵌套=孔，不相交=独立岛」语义与既有
@@ -754,12 +774,15 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): Re
  * @param params.contours - 有序 2D 轮廓（线段/圆弧；外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。type:ProfileLoop[]|Blueprint|Blueprint[] required:true
  * @param params.as - 产物形态：'face'（默认）构面；'wire' 逐链交 wire（单链 1D 线框，多链 compound）。type:'face'|'wire' required:false
  * @param params.close - 构面时自动闭合轮廓：默认 false，首尾不重合抛 E_PROFILE_OPEN；true 时补一条首尾直线边并报 I_PROFILE_AUTO_CLOSED。type:boolean required:false
- * @param params.plane - 目标平面：平面名字符串（'XY'（缺省）/ 'XZ' / 'YZ' / …）或 `{ origin, normal, xAxis }` 坐标系（与 `cad.sketchOnPlane` 同口径）。type:string|object required:false
+ * @param params.plane - 目标平面：平面名字符串（'XY'（缺省）/ 'YZ' / 'ZX' / 'XZ' / 'YX' / 'ZY' / 'front' / …，命名与方向表与 CadQuery Plane.named 一致）或 `{ origin, normal, xAxis }` 坐标系（与 `cad.sketchOnPlane` 同口径）。XZ 法向 -Y，ZX 法向 +Y。type:string|object required:false
+ * @param params.diagnose - true 时输出 I_PROFILE_PLANE_NORMAL 信息提示面法向与 extrude 缺省方向（默认 false）。type:boolean required:false
  * @example
  * const f = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }] })
  * const w = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }], as: 'wire' })
- * // XZ 平面构面（法向 -Y），随后 cad.extrude(f, 5) 缺省即沿 -Y
+ * // XZ 平面构面（法向 -Y），随后 cad.extrude(f, 5) 缺省即沿 -Y；反向挤出用 cad.extrude(f, 5, { mode: 'backward' })
  * const fx = cad.profile({ contours: [loop], plane: 'XZ' })
+ * // 需要面法向 +Y 时用成对反向平面 ZX（局部 (u,v)->(Z,X)），与 CadQuery Plane.named 一致
+ * const fz = cad.profile({ contours: [loop], plane: 'ZX' })
  * // 角度槽位显式带单位：脚本面角度基准是度（DEGREE），* RADIAN 也可用于显式弧度；裸数字/裸弧度表达式会走角度猜测并可能产生 W_ANGLE_GUESS。
  * const loop = { segments: [{ kind: 'line', x1: -10, y1: 0, x2: 10, y2: 0 }, { kind: 'centerAngleArc', cx: 0, cy: 0, radius: 10, startAngle: 0 * DEGREE, endAngle: 180 * DEGREE, ccw: true }] }
  * const f = cad.profile({ contours: [loop] })

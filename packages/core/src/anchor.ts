@@ -21,6 +21,8 @@
  * @platform — 纯算术，无内核依赖。
  */
 
+import { FaijsError } from './api/faijs-error'
+
 /** 包围盒上被对齐的那个极值（`cad.alignTo` 的词表，与基元无关）。 */
 export type AlignAnchor = 'min' | 'center' | 'max'
 
@@ -67,21 +69,24 @@ export function resolvePnt(request: PntRequest): Vec3Tuple {
   const { op, pnt, legacy, legacyName } = request
   const p = pnt === undefined ? undefined : asVec3(pnt)
   if (pnt !== undefined && p === undefined) {
-    throw new Error(
+    throw new FaijsError(
+      'E_INVALID_PNT',
       `[faijs/args] ${op}: E_INVALID_PNT: \`pnt\` must be [x, y, z] with three finite numbers, ` +
         `got ${JSON.stringify(pnt)}.`,
     )
   }
   const l = legacy === undefined ? undefined : asVec3(legacy)
   if (legacy !== undefined && l === undefined) {
-    throw new Error(
+    throw new FaijsError(
+      'E_INVALID_PNT',
       `[faijs/args] ${op}: E_INVALID_PNT: \`${legacyName ?? 'legacy'}\` must be [x, y, z] ` +
         `with three finite numbers, got ${JSON.stringify(legacy)}. Use \`pnt\`.`,
     )
   }
   if (p !== undefined && l !== undefined) {
     if (p[0] !== l[0] || p[1] !== l[1] || p[2] !== l[2]) {
-      throw new Error(
+      throw new FaijsError(
+        'E_ARGS_DUP',
         `[faijs/args] ${op}: E_ARGS_DUP: \`pnt\` and \`${legacyName ?? 'legacy'}\` are the same ` +
           `parameter with different values (pnt=${JSON.stringify(p)}, ` +
           `${legacyName ?? 'legacy'}=${JSON.stringify(l)}). Keep \`pnt\` only.`,

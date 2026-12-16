@@ -159,11 +159,9 @@ let f = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)
 ```js
 const part0 = cad.box(10 * MM, 20 * MM, 30 * MM)
 const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { pnt: [15 * MM, 10 * MM, 0], segments: 64 })
-位置原生：`box(width, depth, height)` 与 `box(10 * MM, 20 * MM, 30 * MM, { pnt: [1, 2, 3] })`
-有量纲位必须写单位字面量（基准单位亦然，`10` 这类裸数字会被拒）。
-两种写法归一到同一对象（位置→对象 + 尾参 options 合并）。旧 `{ size }` 对象形态已废弃，
-传入会抛 `E_ARGS_FORM`（错误提示 ≠ 兼容）。
+标准签名：`box(width: number, depth: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape`。
 落位：`pnt` 是**最小角点**，与 FreeCAD `Part.makeBox` 一致；brep 与 mesh 两条链路的顶点坐标逐点相同。
+裸数字只警告并按基本单位（mm）读；建议长度写 `* MM` 单位字面量。
 要居中或把底面贴到某个高度，用 cad.alignTo（一条表达式，不必手算 pnt）：
 cad.alignTo(cad.box(10 * MM, 20 * MM, 30 * MM), { x: ['center', 0], y: ['center', 0], z: ['min', 0] })
 ```
@@ -173,7 +171,7 @@ cad.alignTo(cad.box(10 * MM, 20 * MM, 30 * MM), { x: ['center', 0], y: ['center'
 | `width` | `number` | ✅ | — | X 方向边长（mm） |
 | `depth` | `number` | ✅ | — | Y 方向边长（mm） |
 | `height` | `number` | ✅ | — | Z 方向边长（mm） |
-| `pnt` | `[x,y,z] 可选` |  | — | 最小角点位置（mm），缺省 [0,0,0]：裸调包围盒为 0..width / 0..depth / 0..height |
+| `pnt` | `[x,y,z] 可选` |  | — | 尾参选项对象 `{ pnt?: [number, number, number]; segments?: number }` 中的最小角点位置（mm），缺省 [0,0,0]：裸调包围盒为 0..width / 0..depth / 0..height。外层必须写 `{ pnt: [x, y, z] }`（不是 `pnt[...]`） |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
 
 **同步**。Shape 长方体几何，可作为后续 op 的输入。
@@ -205,9 +203,8 @@ const a = cad.circleArc([0,0,0], [0,0,1], 5, 0, 90)
 ```js
 const c0 = cad.cone(10, 4, 30)
 const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
-位置原生：`cone(10, 4, 30)` 与 `cone(10, 4, 30, { pnt: [0, 0, 20] })`
-归一到同一对象（位置→装箱 + 尾参 options 合并）。旧 `{ center }`/`{ size }` 对象形态
-已废弃，传入会抛 E_ARGS_FORM（错误提示 ≠ 兼容）。
+标准签名：`cone(radiusBottom: number, radiusTop: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape`。
+落位：`pnt` 是底面轴心，缺省原点。
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -215,7 +212,7 @@ const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
 | `radiusBottom` | `number` | ✅ | — | 底半径（mm） |
 | `radiusTop` | `number` | ✅ | — | 顶半径（mm），0 为尖锥，非负，等于 radiusBottom 得圆柱 |
 | `height` | `number` | ✅ | — | 高度（mm），沿 +Z 轴 |
-| `pnt` | `[x,y,z] 可选` |  | — | 底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height |
+| `pnt` | `[x,y,z] 可选` |  | — | 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height。外层写 `{ pnt: [x, y, z] }` |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
 
 **同步**。Shape 圆锥体几何，可作为后续 op 的输入。
@@ -360,16 +357,15 @@ constraints: [{ kind:'horizontal', of: { tag:'bottom' } }, { kind:'length', of: 
 ```js
 const c0 = cad.cylinder(5, 40)
 const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
-位置原生：`cylinder(5, 40)` 与 `cylinder(5, 40, { pnt: [0, 0, 20] })`
-归一到同一对象（位置→装箱 + 尾参 options 合并）。旧 `{ center }` 对象形态已废弃，
-传入会抛 `E_ARGS_FORM`（错误提示 ≠ 兼容）。
+标准签名：`cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape`。
+落位：`pnt` 是底面轴心，缺省原点。
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `radius` | `number` | ✅ | — | 底面半径（mm） |
 | `height` | `number` | ✅ | — | 高度（mm），沿 +Z 轴 |
-| `pnt` | `[x,y,z] 可选` |  | — | 底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius, ±radius, 0..height |
+| `pnt` | `[x,y,z] 可选` |  | — | 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius, ±radius, 0..height。外层写 `{ pnt: [x, y, z] }` |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
 
 **同步**。Shape 圆柱体几何，可作为后续 op 的输入。
@@ -751,8 +747,10 @@ const f = cad.nonPlanarFace(curvedBoundaryWire)
 ```js
 const f = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }] })
 const w = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y2:0 }, ...] }], as: 'wire' })
-// XZ 平面构面（法向 -Y），随后 cad.extrude(f, 5) 缺省即沿 -Y
+// XZ 平面构面（法向 -Y），随后 cad.extrude(f, 5) 缺省即沿 -Y；反向挤出用 cad.extrude(f, 5, { mode: 'backward' })
 const fx = cad.profile({ contours: [loop], plane: 'XZ' })
+// 需要面法向 +Y 时用成对反向平面 ZX（局部 (u,v)->(Z,X)），与 CadQuery Plane.named 一致
+const fz = cad.profile({ contours: [loop], plane: 'ZX' })
 // 角度槽位显式带单位：脚本面角度基准是度（DEGREE），* RADIAN 也可用于显式弧度；裸数字/裸弧度表达式会走角度猜测并可能产生 W_ANGLE_GUESS。
 const loop = { segments: [{ kind: 'line', x1: -10, y1: 0, x2: 10, y2: 0 }, { kind: 'centerAngleArc', cx: 0, cy: 0, radius: 10, startAngle: 0 * DEGREE, endAngle: 180 * DEGREE, ccw: true }] }
 const f = cad.profile({ contours: [loop] })
@@ -763,7 +761,8 @@ const f = cad.profile({ contours: [loop] })
 | `contours` | `ProfileLoop[]|Blueprint|Blueprint[]` | ✅ | — | 有序 2D 轮廓（线段/圆弧；外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组） |
 | `as` | `'face'|'wire'` |  | ）构面；'wire' 逐链交 wire（单链 1D 线框，多链 compound）。type:'face'|'wire' required:false | 产物形态：'face'（ |
 | `close` | `boolean` |  | false，首尾不重合抛 E_PROFILE_OPEN；true 时补一条首尾直线边并报 I_PROFILE_AUTO_CLOSED。type:boolean required:false | 构面时自动闭合轮廓： |
-| `plane` | `string|object` |  | — | 目标平面：平面名字符串（'XY'（缺省）/ 'XZ' / 'YZ' / …）或 `{ origin, normal, xAxis }` 坐标系（与 `cad.sketchOnPlane` 同口径） |
+| `plane` | `string|object` |  | — | 目标平面：平面名字符串（'XY'（缺省）/ 'YZ' / 'ZX' / 'XZ' / 'YX' / 'ZY' / 'front' / …，命名与方向表与 CadQuery Plane.named 一致）或 `{ origin, normal, xAxis }` 坐标系（与 `cad.sketchOnPlane` 同口径）。XZ 法向 -Y，ZX 法向 +Y |
+| `diagnose` | `boolean` |  | false）。type:boolean required:false | true 时输出 I_PROFILE_PLANE_NORMAL 信息提示面法向与 extrude 缺省方向（ |
 
 **同步**。Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 线框（运行期 kind 为 `wire` / `edge`，多链为 `compound`）。
 
@@ -915,13 +914,12 @@ const sk = cad.sketchOnSurface({ contours: [loop], on: cad.cylinder(20, 30), fac
 ```js
 const r0 = cad.sphere(10)
 const r1 = cad.sphere(10, { pnt: [0, 0, 10], segments: 64 })
-const r2 = cad.sphere({ radius: 10, segments: 64 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `radius` | `number` | ✅ | — | 半径（mm） |
-| `pnt` | `[x,y,z] 可选` |  | — | 球心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius |
+| `pnt` | `[x,y,z] 可选` |  | — | 尾参选项对象中的球心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius。外层写 `{ pnt: [x, y, z] }` |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响面数） |
 
 **同步**。Shape 球体几何，可作为后续 op 的输入。

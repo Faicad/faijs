@@ -90,11 +90,16 @@ export function makePlane(origin: Vec3Input, normal: Vec3Input, xDir?: Vec3Input
   return { origin: o, xDir: x, yDir: y, zDir: z }
 }
 
-/** Named CAD planes with their canonical frames (origin defaults to [0,0,0]). */
+/** Named CAD planes with their canonical frames (origin defaults to [0,0,0]).
+ * 有向平面基表与 CadQuery `Plane.named` 一致：XY/YZ/ZX/XZ/YX/ZY + 方向别名；
+ * 例如 `XZ` 法向 -Y，反向 `ZX` 法向 +Y。 */
 const NAMED_PLANES: Record<string, { xDir: Vec3; zDir: Vec3 }> = {
   XY: { xDir: { x: 1, y: 0, z: 0 }, zDir: { x: 0, y: 0, z: 1 } },
-  XZ: { xDir: { x: 1, y: 0, z: 0 }, zDir: { x: 0, y: -1, z: 0 } },
   YZ: { xDir: { x: 0, y: 1, z: 0 }, zDir: { x: 1, y: 0, z: 0 } },
+  ZX: { xDir: { x: 0, y: 0, z: 1 }, zDir: { x: 0, y: 1, z: 0 } },
+  XZ: { xDir: { x: 1, y: 0, z: 0 }, zDir: { x: 0, y: -1, z: 0 } },
+  YX: { xDir: { x: 0, y: 1, z: 0 }, zDir: { x: 0, y: 0, z: -1 } },
+  ZY: { xDir: { x: 0, y: 0, z: 1 }, zDir: { x: -1, y: 0, z: 0 } },
   front: { xDir: { x: 1, y: 0, z: 0 }, zDir: { x: 0, y: 0, z: 1 } },
   back: { xDir: { x: -1, y: 0, z: 0 }, zDir: { x: 0, y: 0, z: -1 } },
   left: { xDir: { x: 0, y: 0, z: 1 }, zDir: { x: -1, y: 0, z: 0 } },
@@ -112,7 +117,7 @@ const NAMED_PLANES: Record<string, { xDir: Vec3; zDir: Vec3 }> = {
  */
 export function namedPlane(name: string, origin: Vec3Input = { x: 0, y: 0, z: 0 }): Plane {
   const cfg = NAMED_PLANES[name]
-  if (!cfg) throw new Error(`unknown plane '${name}' (expected XY | XZ | YZ | front/back/left/right/top/bottom)`)
+  if (!cfg) throw new Error(`unknown plane '${name}' (expected XY | YZ | ZX | XZ | YX | ZY | front/back/left/right/top/bottom)`)
   return makePlane(toVec3(origin), cfg.zDir, cfg.xDir)
 }
 

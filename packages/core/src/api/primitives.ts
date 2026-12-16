@@ -59,7 +59,7 @@ export function assertBoxParams(params: Record<string, unknown>): void {
       '[faijs/args] box: the `box({ size })` object form is removed. ' +
       'box now uses `box(width, depth, height, { pnt?, segments? })`.',
       {
-        hint: '位置形态：cad.box(10 * MM, 20 * MM, 30 * MM, { at: [0, 0, 0] })。' +
+        hint: '标准写法：cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0 * MM, 0 * MM, 0 * MM] })。' +
           '选项对象只作**尾参**，不替代前三个尺寸。',
         docsRef: '#box',
       },
@@ -248,17 +248,15 @@ function brepPrimitiveMesh(
  * @param params.width - X 方向边长（mm）。type:number required:true
  * @param params.depth - Y 方向边长（mm）。type:number required:true
  * @param params.height - Z 方向边长（mm）。type:number required:true
- * @param params.pnt - 最小角点位置（mm），缺省 [0,0,0]：裸调包围盒为 0..width / 0..depth / 0..height。type:[x,y,z] 可选
- * @param params.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
+ * @param options.pnt - 尾参选项对象 `{ pnt?: [number, number, number]; segments?: number }` 中的最小角点位置（mm），缺省 [0,0,0]：裸调包围盒为 0..width / 0..depth / 0..height。外层必须写 `{ pnt: [x, y, z] }`（不是 `pnt[...]`）。type:[x,y,z] 可选
+ * @param options.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
  * @example
  * const part0 = cad.box(10 * MM, 20 * MM, 30 * MM)
  * const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { pnt: [15 * MM, 10 * MM, 0], segments: 64 })
  *
- * 位置原生：`box(width, depth, height)` 与 `box(10 * MM, 20 * MM, 30 * MM, { pnt: [1, 2, 3] })`
- * 有量纲位必须写单位字面量（基准单位亦然，`10` 这类裸数字会被拒）。
- * 两种写法归一到同一对象（位置→对象 + 尾参 options 合并）。旧 `{ size }` 对象形态已废弃，
- * 传入会抛 `E_ARGS_FORM`（错误提示 ≠ 兼容）。
+ * 标准签名：`box(width: number, depth: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape`。
  * 落位：`pnt` 是**最小角点**，与 FreeCAD `Part.makeBox` 一致；brep 与 mesh 两条链路的顶点坐标逐点相同。
+ * 裸数字只警告并按基本单位（mm）读；建议长度写 `* MM` 单位字面量。
  * 要居中或把底面贴到某个高度，用 cad.alignTo（一条表达式，不必手算 pnt）：
  *   cad.alignTo(cad.box(10 * MM, 20 * MM, 30 * MM), { x: ['center', 0], y: ['center', 0], z: ['min', 0] })
  */
@@ -278,8 +276,12 @@ export const box = defineOp({
   },
   // D11 位置→对象（§4.1/§6.2）：三个标量装箱成 { width, depth, height }，尾参
   // options 经 dual-form-args 的尾参合并（§6.2）并入。
-  slotMap: { keys: ['width', 'depth', 'height'] },
-  paramDims: { width: 'length', depth: 'length', height: 'length', segments: 'plain' },
+  slotMap: {
+    keys: ['width', 'depth', 'height'],
+    trailingVec3Key: 'pnt',
+    usage: 'box(width: number, depth: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape',
+  },
+  paramDims: { width: 'length', depth: 'length', height: 'length', pnt: 'length', segments: 'plain' },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'front' }, { kind: 'semantic', name: 'back' }, { kind: 'semantic', name: 'left' }, { kind: 'semantic', name: 'right' }] } } as Provenance,
 })
 
@@ -292,12 +294,11 @@ export const box = defineOp({
  * @name sphere
  * @returns Shape 球体几何，可作为后续 op 的输入。
  * @param params.radius - 半径（mm）。type:number required:true
- * @param params.pnt - 球心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius。type:[x,y,z] 可选
- * @param params.segments - 细分度（影响面数）。type:number 默认 64（= brepjs standard 等效）
+ * @param options.pnt - 尾参选项对象中的球心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius。外层写 `{ pnt: [x, y, z] }`。type:[x,y,z] 可选
+ * @param options.segments - 细分度（影响面数）。type:number 默认 64（= brepjs standard 等效）
  * @example
  * const r0 = cad.sphere(10)
  * const r1 = cad.sphere(10, { pnt: [0, 0, 10], segments: 64 })
- * const r2 = cad.sphere({ radius: 10, segments: 64 })
  */
 export const sphere = defineOp({
   name: 'sphere',
@@ -308,8 +309,12 @@ export const sphere = defineOp({
   schema: { radius: 'number', segments: 'number?', pnt: 'vec3?' },
   // D11: `sphere(10)` == `sphere({ radius: 10 })`; 尾参 options（{at, segments}）
   // 经 dual-form-args 的尾参合并规则归一（裁决 4，§6.2）。
-  slotMap: { keys: ['radius'] },
-  paramDims: { radius: 'length', segments: 'plain' },
+  slotMap: {
+    keys: ['radius'],
+    trailingVec3Key: 'pnt',
+    usage: 'sphere(radius: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape',
+  },
+  paramDims: { radius: 'length', pnt: 'length', segments: 'plain' },
   naming: { kind: 'unmodeled', reason: 'sphere face vocabulary pending Phase 3' } as Provenance,
 })
 
@@ -334,15 +339,14 @@ function centerParams(params: Record<string, unknown>): Record<string, unknown> 
  * @returns Shape 圆柱体几何，可作为后续 op 的输入。
  * @param params.radius - 底面半径（mm）。type:number required:true
  * @param params.height - 高度（mm），沿 +Z 轴。type:number required:true
- * @param params.pnt - 底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius, ±radius, 0..height。type:[x,y,z] 可选
- * @param params.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
+ * @param options.pnt - 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius, ±radius, 0..height。外层写 `{ pnt: [x, y, z] }`。type:[x,y,z] 可选
+ * @param options.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
  * @example
  * const c0 = cad.cylinder(5, 40)
  * const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
  *
- * 位置原生：`cylinder(5, 40)` 与 `cylinder(5, 40, { pnt: [0, 0, 20] })`
- * 归一到同一对象（位置→装箱 + 尾参 options 合并）。旧 `{ center }` 对象形态已废弃，
- * 传入会抛 `E_ARGS_FORM`（错误提示 ≠ 兼容）。
+ * 标准签名：`cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape`。
+ * 落位：`pnt` 是底面轴心，缺省原点。
  */
 export const cylinder = defineOp({
   name: 'cylinder',
@@ -353,8 +357,12 @@ export const cylinder = defineOp({
   schema: { radius: 'number', height: 'number', pnt: 'vec3?', segments: 'number?' },
   // D11（§4.1/§6.2）：`cylinder(5, 40)` 两个标量装箱成 { radius, height }；尾参 options
   // 经 dual-form-args 尾参合并并入。
-  slotMap: { keys: ['radius', 'height'] },
-  paramDims: { radius: 'length', height: 'length', segments: 'plain' },
+  slotMap: {
+    keys: ['radius', 'height'],
+    trailingVec3Key: 'pnt',
+    usage: 'cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape',
+  },
+  paramDims: { radius: 'length', height: 'length', pnt: 'length', segments: 'plain' },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'lateral' }] } } as Provenance,
 })
 
@@ -370,14 +378,14 @@ export const cylinder = defineOp({
  * @param params.radiusBottom - 底半径（mm）。type:number required:true
  * @param params.radiusTop - 顶半径（mm），0 为尖锥，非负，等于 radiusBottom 得圆柱。type:number required:true
  * @param params.height - 高度（mm），沿 +Z 轴。type:number required:true
- * @param params.pnt - 底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height。type:[x,y,z] 可选
- * @param params.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
+ * @param options.pnt - 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height。外层写 `{ pnt: [x, y, z] }`。type:[x,y,z] 可选
+ * @param options.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
  * @example
  * const c0 = cad.cone(10, 4, 30)
  * const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
- * 位置原生：`cone(10, 4, 30)` 与 `cone(10, 4, 30, { pnt: [0, 0, 20] })`
- * 归一到同一对象（位置→装箱 + 尾参 options 合并）。旧 `{ center }`/`{ size }` 对象形态
- * 已废弃，传入会抛 E_ARGS_FORM（错误提示 ≠ 兼容）。
+ *
+ * 标准签名：`cone(radiusBottom: number, radiusTop: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape`。
+ * 落位：`pnt` 是底面轴心，缺省原点。
  */
 export const cone = defineOp({
   name: 'cone',
@@ -394,8 +402,12 @@ export const cone = defineOp({
   },
   // D11（§4.1/§6.2）: `cone(10, 4, 30)` 三个标量装箱成 { radiusBottom, radiusTop, height }。
   // 尾参 options（{pnt, segments}）经 dual-form-args 尾参合并并入。
-  slotMap: { keys: ['radiusBottom', 'radiusTop', 'height'] },
-  paramDims: { radiusBottom: 'length', radiusTop: 'length', height: 'length', segments: 'plain' },
+  slotMap: {
+    keys: ['radiusBottom', 'radiusTop', 'height'],
+    trailingVec3Key: 'pnt',
+    usage: 'cone(radiusBottom: number, radiusTop: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape',
+  },
+  paramDims: { radiusBottom: 'length', radiusTop: 'length', height: 'length', pnt: 'length', segments: 'plain' },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'lateral' }] } } as Provenance,
 })
 

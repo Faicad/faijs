@@ -71,17 +71,26 @@ const API_ENTRIES: Record<string, ApiEntry> = {
   },
   sphere: {
     inputs: 0,
-    params: '{ radius: number; pnt?: [number, number, number]; segments?: number }',
+    args:
+      'radius: number, options?: ' +
+      '{ pnt?: [number, number, number]; segments?: number }',
+    params: 'never',
     returns: 'Shape',
   },
   cylinder: {
     inputs: 0,
-    params: '{ radius: number; height: number; pnt?: [number, number, number]; segments?: number }',
+    args:
+      'radius: number, height: number, options?: ' +
+      '{ pnt?: [number, number, number]; segments?: number }',
+    params: 'never',
     returns: 'Shape',
   },
   cone: {
     inputs: 0,
-    params: '{ radiusBottom: number; radiusTop: number; height: number; pnt?: [number, number, number]; segments?: number }',
+    args:
+      'radiusBottom: number, radiusTop: number, height: number, options?: ' +
+      '{ pnt?: [number, number, number]; segments?: number }',
+    params: 'never',
     returns: 'Shape',
   },
   wedge: {
