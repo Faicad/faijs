@@ -42,6 +42,17 @@ describe('2.2 Math radians dimension propagation', () => {
     expect(failed?.message).toContain('RADIAN')
   }, 60_000)
 
+  it('manual radian→degree conversion with / Math.PI is not wrapped again', async () => {
+    const slash = await failedOf(
+      `${BOX}\nlet q = cad.rotate(s, Math.atan2(1, 2) * 180 / Math.PI)`,
+    )
+    expect(slash).toBeUndefined()
+    const factored = await failedOf(
+      `${BOX}\nlet q = cad.rotate(s, Math.atan2(1, 2) * (180 / Math.PI))`,
+    )
+    expect(factored).toBeUndefined()
+  }, 90_000)
+
   it('explicit radian/degree conversions pass', async () => {
     const rad = await failedOf(`${BOX}\nlet q = cad.rotate(s, Math.atan2(1, 2) * RADIAN)`)
     expect(rad).toBeUndefined()

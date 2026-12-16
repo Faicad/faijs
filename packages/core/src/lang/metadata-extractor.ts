@@ -816,7 +816,12 @@ function sliceSource(node: ASTNode, ctx: ValueParseCtx): string {
  */
 function isRadianSource(src: string): boolean {
   if (!/\bMath\s*\.\s*PI\b/.test(src)) return false
-  return !/\b(RADIAN|DEGREE)\b/.test(src)
+  if (/\b(RADIAN|DEGREE)\b/.test(src)) return false
+  // 手工弧度→度换算（如 `Math.atan2(y, x) * 180 / Math.PI`、`x * (180 / Math.PI)`、
+  // `x / Math.PI * 180`）已经产出度，不能再包一层 `* RADIAN`；
+  // `Math.PI / 2` 这类 PI 在分子上的才是弧度表达。
+  if (/\/\s*Math\s*\.\s*PI\b/.test(src)) return false
+  return true
 }
 
 /**
