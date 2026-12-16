@@ -121,6 +121,12 @@ export interface DualOpOptions {
    */
   slotMap?: SlotMap
   /**
+   * Static positional parameter-name order (shape, angle, options, …). Used by
+   * the AST dimension checker for ops without a runtime `slotMap`; it does not
+   * participate in argument boxing.
+   */
+  argNames?: string[]
+  /**
    * Topology identity provenance (plan §4.4 / Phase 2.3, **required**).
    * Declares the op's face-mapping category + new-face vocabulary.
    * The lineage registrar (§4.3) reads this to build the blood-line graph;
@@ -189,6 +195,8 @@ export interface DualOpMeta {
   schema?: Record<string, string>
   /** D11 slot-map declaration (positional → object boxing table, §9 naming). */
   slotMap?: SlotMap
+  /** Static positional parameter-name order for the AST dimension checker. */
+  argNames?: string[]
   /** Topology identity provenance (Phase 2.3, mirrors DualOpOptions.naming). */
   naming: Provenance
 /** Script-side dimension declaration (D8, mirrors DualOpOptions.paramDims). */
@@ -490,6 +498,7 @@ export function defineOp<A extends unknown[]>(
     outputs: decl.outputs,
     schema: decl.schema,
     slotMap: decl.slotMap,
+    argNames: decl.argNames,
     naming: decl.naming,
     paramDims: decl.paramDims,
     retDim: decl.retDim,

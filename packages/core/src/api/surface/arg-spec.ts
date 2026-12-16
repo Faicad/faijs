@@ -3138,6 +3138,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
       + '（§5.1 D-ROTATE / §4.7）。⚠️ cad.rotate 是 brep-only（compatOp 契约：mesh 模式/断链抛错，从不回退），'
       + '3d_editor UI 不得暴露；将来暴露前必须先补 mesh 实现。',
     params: ['shape', 'angle', 'options'], formClass: 'A',
+    paramDims: { angle: 'angle' },
     scriptFace: true,
     naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },

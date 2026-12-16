@@ -81,6 +81,7 @@ function renderBrepOp(entry: ArgSpecEntry): string {
   const outputsLit = entry.outputs?.length ? `, outputs: ${JSON.stringify(entry.outputs)}` : ''
   const schemaLit = entry.schema ? `, schema: ${JSON.stringify(entry.schema)}` : ''
   const slotMapLit = entry.slotMap ? `, slotMap: ${JSON.stringify(entry.slotMap)}` : ''
+  const argNamesLit = entry.params ? `, argNames: ${JSON.stringify(entry.params)}` : ''
   // P26 (unit-system D8): dimension declarations thread into the defineOp
   // so the static dimension stage can read them. Always emit paramDims (even
   // empty {}) so the AST guard (check-op-dims.mjs) passes on generated files.
@@ -97,7 +98,7 @@ function renderBrepOp(entry: ArgSpecEntry): string {
     ` */`,
     `export const ${entry.name} = defineOp({`,
     `  brep: ${ownName},`,
-    `  name: '${entry.name}'${namingLit}${enginesLit}${outputsLit}${schemaLit}${slotMapLit}${paramDimsLit}${retDimLit},`,
+    `  name: '${entry.name}'${namingLit}${enginesLit}${outputsLit}${schemaLit}${slotMapLit}${argNamesLit}${paramDimsLit}${retDimLit},`,
     `})`,
   ].join('\n')
 }

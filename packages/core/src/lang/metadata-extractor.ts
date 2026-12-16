@@ -758,6 +758,8 @@ function inferDim(node: ASTNode, env?: DimEnv): DimName | 'bare' | null {
       const fn = angleConversionOf(node)
       if (fn === 'toDegrees') return 'angle'
       if (fn === 'toRadians') return RADIAN_VALUE as unknown as DimName
+      // JS 原生反三角函数返回弧度数值，和 `toRadians(...)` 一样必须拦在角度槽外。
+      if (mathRadianFnOf(node) !== null) return RADIAN_VALUE as unknown as DimName
       return null
     }
 
@@ -836,6 +838,20 @@ function angleConversionOf(node: ASTNode): string | null {
   const callee = node.callee
   if (!callee || callee.type !== 'Identifier') return null
   return ANGLE_CONVERSION_FNS.has(callee.name) ? callee.name : null
+}
+
+/** JS 原生返回弧度的 Math 函数名（`Math.atan2` 等）；非此类调用返回 `null`。 */
+const MATH_RADIAN_FNS: ReadonlySet<string> = new Set(['atan2', 'atan', 'asin', 'acos'])
+
+/** 节点是否是一次 `Math.atan2` / `atan` / `asin` / `acos` 调用；是则返回函数名，否则 `null`。 */
+function mathRadianFnOf(node: ASTNode): string | null {
+  if (!node || node.type !== 'CallExpression') return null
+  const callee = node.callee
+  if (!callee || callee.type !== 'MemberExpression' || callee.computed) return null
+  if (callee.object?.type !== 'Identifier' || callee.object.name !== 'Math') return null
+  const prop = callee.property
+  if (!prop || prop.type !== 'Identifier') return null
+  return MATH_RADIAN_FNS.has(prop.name) ? prop.name : null
 }
 
 /**
@@ -969,11 +985,16 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
   // 它的入参本来就是度，包一层只是把数换成弧度；别再套 `toDegrees`（那是"入参为弧度"，
   // 套上去会再折一次，方向错）。
   if ((actualDim as string) === RADIAN_VALUE) {
-    const src = ctx.sourceText.slice(node.start, node.end)
+    const src = sliceSource(node, ctx)
+    const isToRadiansCall = angleConversionOf(node) === 'toRadians'
     const message = expectedDim === 'angle'
-      ? `${src} is a RADIAN number, but this slot takes DEGREES: ` +
-        `drop the \`toRadians(...)\` call — its argument is already in degrees, ` +
-        `the call only converts it away`
+      ? isToRadiansCall
+        ? `${src} is a RADIAN number, but this slot takes DEGREES: ` +
+          `drop the \`toRadians(...)\` call — its argument is already in degrees, ` +
+          `the call only converts it away`
+        : `${src} is a RADIAN number, but this slot takes DEGREES: ` +
+          `multiply by RADIAN (\`${src} * RADIAN\`), or convert to degrees ` +
+          `(\`${src} * 180 / Math.PI * DEGREE\` or \`toDegrees(${src})\`)`
       : `${src} is a RADIAN number and cannot fill a ${expectedDim} slot`
     ctx.dimErrors.push(new ParseError(message, userLineOf(node, ctx.lineOffset), 'E_DIM_MISMATCH'))
     return
@@ -1957,6 +1978,8 @@ export interface OpDimDecl {
   retDim?: DimName
   /** D11 slot-map（positional→object 装箱表）；位置形态校验用。 */
   slotMap?: { keys: string[]; vec3Keys?: string[]; shapeArity?: number }
+  /** 位置参数名顺序（无 slotMap 的生成 op 用）；仅静态量纲校验使用，不参与装箱。 */
+  argNames?: string[]
   /** D8+: 递归 DimSpec（结构化参数，如 cad.createSketch 的 shapes[]/constraints[]）。 */
   spec?: DimSpec
   /** D8+: 量纲校验模式：'error'（缺省，阻断）或 'warn'（警告不阻断）。 */
@@ -2252,7 +2275,12 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
           // （`const a = 10 * MM` 之后再写 `angle: a` 就能判出角度槽收到了长度）。
           // 只记**可判定**的量纲：null 是 R5"不可知"（op 输出等 retDim，阶段 4），
           // 'mismatch' 说明该表达式自身已被判据报错，写进去只会污染同名变量。
-          if (init && init.type !== 'CallExpression') {
+          if (
+            init &&
+            (init.type !== 'CallExpression' ||
+              mathRadianFnOf(init) !== null ||
+              angleConversionOf(init) === 'toRadians')
+          ) {
             const declaredDim = inferDim(init, dimEnv)
             if (declaredDim && (declaredDim as string) !== 'mismatch') dimEnv.set(name, declaredDim)
           }
@@ -2645,7 +2673,21 @@ function checkOpCallDims(call: ASTNode, calleeKey: string, ctx: ValueParseCtx): 
     }
 
     // ── Positional form ──
-    if (!slotMap) return
+    if (!slotMap) {
+      if (decl.argNames) {
+        const n = Math.min(args.length, decl.argNames.length)
+        for (let i = 0; i < n; i++) {
+          const arg = args[i]
+          const paramName = decl.argNames[i]
+          if (!paramName) continue
+          const dim = decl.paramDims[paramName]
+          if (!dim || dim === 'plain') continue
+          if (arg?.type === 'ObjectExpression') continue
+          if (arg) checkDim(arg, dim, ctx)
+        }
+      }
+      return
+    }
     const keys = slotMap.keys
     const vec3Keys = new Set(slotMap.vec3Keys ?? [])
     let keyIdx = 0

@@ -50,7 +50,7 @@ export const SCRIPT_FACE_OPS: readonly ScriptFaceOp[] = [
   { name: 'convexHull', module: 'operations' },
   { name: 'makeBaseBox', module: 'sketching' },
   { name: 'ellipsoid', module: 'topology' },
-  { name: 'rotate', module: 'topology' },
+  { name: 'rotate', module: 'topology', paramDims: {"angle":"angle"} },
   { name: 'mirror', module: 'topology' },
   { name: 'clone', module: 'topology' },
   { name: 'applyMatrix', module: 'topology' },

@@ -1004,6 +1004,7 @@ export class CadRuntime {
           paramDims: meta.paramDims,
           retDim: meta.retDim,
           ...(meta.slotMap ? { slotMap: meta.slotMap } : {}),
+          ...(meta.argNames ? { argNames: meta.argNames } : {}),
           ...(meta.spec ? { spec: meta.spec } : {}),
           ...(meta.dimCheck ? { dimCheck: meta.dimCheck } : {}),
         }
