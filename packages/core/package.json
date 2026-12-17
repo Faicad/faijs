@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs",
-  "version": "0.50.0",
+  "version": "0.50.1",
   "faijs": {
     "lib": {
       "role": "host"
@@ -167,7 +167,7 @@
       "types": "./dist/brep/handle-bridge.d.ts",
       "default": "./dist/brep/handle-bridge.js"
     },
-        "./brep/primitives-brep": {
+    "./brep/primitives-brep": {
       "types": "./dist/brep/primitives-brep.d.ts",
       "default": "./dist/brep/primitives-brep.js"
     },
@@ -219,7 +219,7 @@
       "types": "./dist/primitives/types.d.ts",
       "default": "./dist/primitives/types.js"
     },
-        "./cad-runtime/browser-lib-loader": {
+    "./cad-runtime/browser-lib-loader": {
       "types": "./dist/cad-runtime/browser-lib-loader.d.ts",
       "default": "./dist/cad-runtime/browser-lib-loader.js"
     },

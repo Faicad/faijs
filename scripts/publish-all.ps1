@@ -8,7 +8,8 @@
   -> npm view verification -> git tag v<Version> (local only) -> emit a publish record.
 
   Publish scope:
-    @faicad/faijs (core) -> @faicad/cq-compat-compare
+    @faicad/faijs (core) -> @faicad/faijs-mesh
+    -> @faicad/faijs-viewer -> @faicad/cq-compat-compare
     -> @faicad/faijs-gears -> @faicad/faijs-fasteners -> @faicad/sheetmetal
 
 .PARAMETER DryRun
@@ -80,6 +81,10 @@ function Run-Npm {
 # that needs a different version line cannot live in this list.
 $Packages = @(
   @{ Name = '@faicad/faijs';           Path = 'packages/core' },
+  # @faicad/faijs-mesh must be built+published before the viewer: the viewer has
+  # a peerDependency on it (file:../mesh dev link), so its tsc build resolves
+  # '@faicad/faijs-mesh/browser' from packages/mesh/dist.
+  @{ Name = '@faicad/faijs-mesh';      Path = 'packages/mesh' },
   @{ Name = '@faicad/faijs-viewer';     Path = 'packages/faijs-viewer' },
   @{ Name = '@faicad/cq-compat-compare'; Path = 'packages/cq-compat-compare' },
   @{ Name = '@faicad/faijs-gears';     Path = 'packages/faijs-gears' },
