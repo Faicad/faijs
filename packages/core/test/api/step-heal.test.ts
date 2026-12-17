@@ -16,6 +16,8 @@ import { asPartName } from '../../src/identity'
 import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
+import type { BrepEngineApi } from '../../src/brep/engine/primitives'
+import { takeRuntimeNoticeBatch } from '../../src/runtime-state'
 
 let stepText: string
 const BOX = 10
@@ -57,6 +59,20 @@ function makePorts(buffer: ArrayBuffer): HostPorts {
 
 function bboxOf(s: Shape) {
   return getBrepApi().getBoundingBox(brepOf(s) as BrepHandle)
+}
+
+const FAKE_OUTLIER_BREP = 'Ve\n1.0\nVe\n0.001\nVe\n0.001\nVe\n0.001\nVe\n0.001\nVe\n0.001\n'
+
+function configureKernelBackends(brep: BrepEngineApi, buffer: ArrayBuffer): void {
+  configureBackends({
+    contractVersion: CONTRACT_VERSION,
+    config: { brepEngineId: 'occt' },
+    kernel: { brep, csg: undefined, sdf: undefined },
+    fonts: undefined,
+    texture: undefined,
+    assets: { resolveFile: async () => buffer },
+    events: { emit: () => undefined },
+  } as unknown as Backends)
 }
 
 describe('import_step heal', () => {
@@ -112,5 +128,39 @@ describe('import_step heal', () => {
     expect((r.infoEntries ?? []).some((e) => e.code === 'W_STEP_HEAL_SKIPPED')).toBe(true)
     const s = r.outputs.get(asPartName('a')) as Shape
     expect(bboxOf(s).xmax).toBeCloseTo(BOX, 6)
+  })
+
+  it('auto skip exceeding maxTolerance emits W_STEP_HEAL_SKIPPED without diagnose', async () => {
+    const buffer = new TextEncoder().encode(stepText).buffer
+    const brep = await getActiveBrepEngine()
+    const patched: BrepEngineApi = { ...brep.primitives, toBREP: () => FAKE_OUTLIER_BREP }
+    configureKernelBackends(patched, buffer)
+    takeRuntimeNoticeBatch()
+    const out = await importStepImpl({ path: 'b.step', heal: 'auto', maxTolerance: 0 })
+    expect(out).toBeDefined()
+    const { entries } = takeRuntimeNoticeBatch()
+    expect(entries.some((e) => e.code === 'W_STEP_HEAL_SKIPPED')).toBe(true)
+  })
+
+  it('auto heal failure after a successful healSolid keeps the original shape valid', async () => {
+    const buffer = new TextEncoder().encode(stepText).buffer
+    const brep = await getActiveBrepEngine()
+    const patched: BrepEngineApi = {
+      ...brep.primitives,
+      toBREP: () => FAKE_OUTLIER_BREP,
+      fixFaceOrientations: () => { throw new Error('injected orientation failure') },
+    }
+    configureKernelBackends(patched, buffer)
+    takeRuntimeNoticeBatch()
+    const out = await importStepImpl({ path: 'b.step', heal: 'auto', maxTolerance: 'auto' })
+    expect(out).toBeDefined()
+    const bb = bboxOf(out)
+    expect(bb.xmin).toBeCloseTo(0, 6)
+    expect(bb.xmax).toBeCloseTo(BOX, 6)
+    expect(getBrepApi().getVolume(brepOf(out) as BrepHandle)).toBeCloseTo(BOX ** 3, 4)
+    const rec = JSON.parse(out.meta!.metadata!['faijs:stepHeal'])
+    expect(rec.skipped).toBe(true)
+    const { entries } = takeRuntimeNoticeBatch()
+    expect(entries.some((e) => e.code === 'W_STEP_HEAL_SKIPPED')).toBe(true)
   })
 })

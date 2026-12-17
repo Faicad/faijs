@@ -203,7 +203,8 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
           `[api/import_step] E_STEP_HEAL_FAILED: ${skipReason}`,
         )
       }
-      if (diagnose) {
+      const noAnomalies = skipReason === 'no tolerance/orientation anomalies detected'
+      if (diagnose || !noAnomalies) {
         reportRuntimeNotice(
           `[faijs] import_step: STEP heal skipped (${skipReason}); keeping the original shape`,
           { code: 'W_STEP_HEAL_SKIPPED', severity: 'warn', op: 'import_step', details: { reason: skipReason } },
@@ -211,24 +212,27 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
       }
     } else {
       let current = solid
+      const originalSolid = solid
       const operations: string[] = []
+      const adopt = (next: ReturnType<BrepEngineApi['healSolid']>): void => {
+        if (next === current) return
+        const prev = current
+        current = next
+        if (prev !== originalSolid) {
+          try { kernel.release(prev) } catch { /* ignore */ }
+        }
+      }
       try {
         // 1) tolerance alignment (ShapeFix_Shape via healSolid) — tolerances only
         if (typeof kernel.healSolid === 'function') {
           const repaired = kernel.healSolid(current, effectiveTol)
-          if (repaired !== current) {
-            try { kernel.release(current) } catch { /* ignore */ }
-            current = repaired
-          }
+          adopt(repaired)
           operations.push('healSolid')
         }
         // 2) face orientation fix
         if (fixOrientation && typeof kernel.fixFaceOrientations === 'function') {
           const fixed = kernel.fixFaceOrientations(current)
-          if (fixed !== current) {
-            try { kernel.release(current) } catch { /* ignore */ }
-            current = fixed
-          }
+          adopt(fixed)
           operations.push('fixFaceOrientations')
         }
         // 3) explicit sew (faces → sewn solid/shell)
@@ -241,8 +245,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
             else if (typeof kernel.sew === 'function') sewn = kernel.sew(faces, effectiveTol)
             for (const f of faces) { try { kernel.release(f) } catch { /* ignore */ } }
             if (sewn !== undefined && sewn !== current) {
-              try { kernel.release(current) } catch { /* ignore */ }
-              current = sewn
+              adopt(sewn)
               operations.push('sew')
             }
           }
@@ -250,10 +253,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
         // 4) explicit unifySameDomain
         if (unifySameDomain && typeof kernel.unifySameDomain === 'function') {
           const unified = kernel.unifySameDomain(current)
-          if (unified !== current) {
-            try { kernel.release(current) } catch { /* ignore */ }
-            current = unified
-          }
+          adopt(unified)
           operations.push('unifySameDomain')
         }
         const afterHealth = inspectShapeHealth(kernel, current)
@@ -261,7 +261,10 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
         if (afterHealth.is_valid === false) {
           throw new Error('result shape is still invalid after healing')
         }
-        solid = current
+        if (current !== originalSolid) {
+          solid = current
+          try { kernel.release(originalSolid) } catch { /* ignore */ }
+        }
         record.executed = operations.length > 0
         record.operations = operations
         record.after = tolSummary(afterTol, afterHealth.is_valid)
@@ -280,6 +283,9 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
           )
         }
       } catch (err) {
+        if (current !== originalSolid) {
+          try { kernel.release(current) } catch { /* ignore */ }
+        }
         if (healReq.requested === 'force') {
           throw new OpError(
             'import_step',
@@ -288,18 +294,13 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
           )
         }
         // auto: keep the original shape and report the skip
-        if (current !== solid) {
-          try { kernel.release(current) } catch { /* ignore */ }
-        }
         record.executed = false
         record.skipped = true
         record.reason = err instanceof Error ? err.message : String(err)
-        if (diagnose) {
-          reportRuntimeNotice(
-            `[faijs] import_step: STEP heal skipped (${record.reason}); keeping the original shape`,
-            { code: 'W_STEP_HEAL_SKIPPED', severity: 'warn', op: 'import_step', details: { reason: record.reason } },
-          )
-        }
+        reportRuntimeNotice(
+          `[faijs] import_step: STEP heal skipped (${record.reason}); keeping the original shape`,
+          { code: 'W_STEP_HEAL_SKIPPED', severity: 'warn', op: 'import_step', details: { reason: record.reason } },
+        )
         if (diagnose) emitToleranceOutlier(beforeTol, 'import_step')
       }
     }

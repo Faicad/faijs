@@ -85,6 +85,14 @@ describe('compareStepBuffers: buffer 级入口', () => {
     expect(report.endsWith('\n')).toBe(true)
   })
 
+  it('onProgress 在阶段开始前上报，阶段标签不包含清理用的 booleanBA', async () => {
+    const data = readFileSync(BOX_BOSS)
+    const phases: string[] = []
+    await compareStepBuffers({ data }, { data }, { onProgress: (p) => phases.push(p), booleanPerturbation: false })
+    expect(phases.slice(0, 4)).toEqual(['importA', 'importB', 'metrics', 'booleanAB'])
+    expect(phases).not.toContain('booleanBA')
+  })
+
   it('与 compareStepFiles 在相同选项下逐字段一致（除 label）', async () => {
     const fromBuffers = await compareStepBuffers(
       { data: readFileSync(BOX_BOSS), label: BOX_BOSS },

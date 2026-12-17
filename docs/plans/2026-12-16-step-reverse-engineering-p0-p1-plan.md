@@ -1,6 +1,6 @@
 # STEP 逆向暴露的 faijs P0/P1 改进开发计划
 
-> 2026-12-17｜状态：方案（未实施）
+> 2026-12-17｜状态：已落地
 > 范围：
 >
 > `D:\Faicad\faijs-step\docs\逆向工作总结与faijs改进建议.md`
@@ -404,7 +404,7 @@ const d = cad.import_step({
 | 写法                       | 结果                                                                            |
 | ------------------------ | ----------------------------------------------------------------------------- |
 | 不传 `heal` / `heal:false` | 几何与现在逐字节一致；`diagnose:true` 时若发现容差异常仍会发 `W_STEP_TOLERANCE_OUTLIER`             |
-| `heal:'auto'`            | 先检测；只有发现异常才做容差对齐 / 朝向修正，不改坐标；修不了则保留原形状并发 `W_STEP_HEAL_SKIPPED`                |
+| `heal:'auto'`            | 先检测；只有发现异常才做容差对齐 / 朝向修正，不改坐标；发现异常但修不了则保留原形状并发 `W_STEP_HEAL_SKIPPED`（无需 `diagnose`） |
 | `heal:true` 或对象          | 按选项强制修复；超过 `maxTolerance` 或内核拒绝时抛 `E_STEP_HEAL_FAILED`                        |
 | `diagnose:true`          | 修过发 `I_STEP_HEAL`，没修 / 跳过发 warning                                            |
 | 结果里的自愈记录                 | `shape.meta.metadata['faijs:stepHeal']` 含请求模式、是否执行、修复前后最大顶点 / 边容差、异常数量、执行过的操作 |

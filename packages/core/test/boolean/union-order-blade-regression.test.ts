@@ -42,7 +42,7 @@ const PREAMBLE = FIXTURE.slice(0, FIXTURE.indexOf('// ---------------- 回归场
 interface FailedAt {
   index?: number
   code?: string
-  callee?: string
+  expr?: string
   lineNo?: number
   message?: string
 }
@@ -61,7 +61,7 @@ async function runVariant(body: string): Promise<VariantResult> {
   return {
     vols,
     failedAt: f
-      ? { index: f.index, code: f.code, callee: f.callee, lineNo: f.lineNo, message: f.message }
+      ? { index: f.index, code: f.code, expr: f.expr, lineNo: f.lineNo, message: f.message }
       : undefined,
   }
 }
@@ -136,7 +136,7 @@ describe('叶片逐叶融合顺序回归（discs.stl 逆向件）', () => {
     const f = r1.failedAt
     expect(f).toBeDefined()
     expect(f?.code).toBe('E_BOOLEAN_INVALID_SHAPE')
-    expect(String(f?.callee ?? '')).toContain('bad')
+    expect(String(f?.expr ?? '')).toContain('bad')
     expect(String(f?.message ?? '')).toContain('isValid=false')
     expect(String(f?.message ?? '')).toMatch(/195\.176/)
   })
@@ -153,7 +153,7 @@ describe('叶片逐叶融合顺序回归（discs.stl 逆向件）', () => {
     const f = r3.failedAt
     expect(f).toBeDefined()
     expect(f?.code).toBe('E_BOOLEAN_SUSPECT')
-    expect(String(f?.callee ?? '')).toContain('bad9')
+    expect(String(f?.expr ?? '')).toContain('bad9')
     expect(String(f?.message ?? '')).toMatch(/非正|空壳|反转壳/)
     // 失败前 bad9 没有数值产出（语句未走完）
     expect(r3.vols.has('v_bad9')).toBe(false)
@@ -165,7 +165,7 @@ describe('叶片逐叶融合顺序回归（discs.stl 逆向件）', () => {
     const f = r2.failedAt
     expect(f).toBeDefined()
     expect(f?.code).toBe('E_BOOLEAN_SUSPECT')
-    expect(String(f?.callee ?? '')).toContain('g2_b')
+    expect(String(f?.expr ?? '')).toContain('g2_b')
     // 报错原因必须来自容纳性复核（顶点见证读数进消息）
     expect(String(f?.message ?? '')).toContain('输入[1]未被结果包含')
     expect(String(f?.message ?? '')).toContain('顶点见证')

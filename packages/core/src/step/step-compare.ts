@@ -104,7 +104,7 @@ export interface CompareOptions {
    * perturbation epsilon (default 1e-2; values below 5e-8 perform no attempt).
    */
   booleanPerturbation?: boolean | { maxEpsilonMm?: number }
-  /** Optional progress callback for staged CLI runners (phase name: importA/importB/metrics/booleanAB/booleanBA/perturbation). */
+  /** Optional progress callback fired at the START of each stage (importA/importB/metrics/booleanAB/perturbation). */
   onProgress?: (phase: string) => void
   /**
    * Optional geometry snapshot callback fired after bbox / topology / volume / COM
@@ -519,10 +519,11 @@ async function runCompare(
   const labelB = b.label ?? '<bufferB>'
   const details: string[] = []
 
-  const shapeA = scope.track(kernel.importStep(toExactArrayBuffer(a.data)))
   opts.onProgress?.('importA')
-  let shapeB = scope.track(kernel.importStep(toExactArrayBuffer(b.data)))
+  const shapeA = scope.track(kernel.importStep(toExactArrayBuffer(a.data)))
   opts.onProgress?.('importB')
+  let shapeB = scope.track(kernel.importStep(toExactArrayBuffer(b.data)))
+  opts.onProgress?.('metrics')
 
   // P7/D3: canonical-pose pre-alignment. Two legal solutions of an
   // underdetermined constraint set differ only by the twist about the free
@@ -860,7 +861,6 @@ async function runCompare(
   // pure edges compound; BRepGProp volume / BRepAlgoAPI_Cut throw on those).
   const hasMass =
     (topoA.solids > 0 || topoA.faces > 0) && (topoB.solids > 0 || topoB.faces > 0)
-  if (!hasMass) opts.onProgress?.('metrics')
   let volA = 0
   let volB = 0
   let volDiff = 0
@@ -909,7 +909,6 @@ async function runCompare(
     comDiff = comMaxDiff(comA, comB)
     comMatch = comDiff <= opts.linearTolerance
     details.push(`center-of-mass diff: ${comDiff.toExponential(3)} mm (tol ${opts.linearTolerance})`)
-    opts.onProgress?.('metrics')
     emitMetrics()
     opts.onProgress?.('booleanAB')
 
@@ -1088,8 +1087,8 @@ async function runCompare(
           } else {
             const surfaceArea = Math.max(kernel.getSurfaceArea(shapeA), kernel.getSurfaceArea(shapeB))
             const volEqual = Math.abs(volA - volB) <= opts.booleanVolumeTolerance
-            const pr = runBooleanPerturbation(kernel, shapeA, shapeB, surfaceArea, volEqual, opts.booleanVolumeTolerance, maxEpsilonMm)
             opts.onProgress?.('perturbation')
+            const pr = runBooleanPerturbation(kernel, shapeA, shapeB, surfaceArea, volEqual, opts.booleanVolumeTolerance, maxEpsilonMm)
             if (pr.accepted && pr.match) {
               booleanStatus = undefined
               boolMatch = true
@@ -1139,7 +1138,6 @@ async function runCompare(
   }
 
   // Cleanup
-  opts.onProgress?.('booleanBA')
   scope.release(shapeA)
   scope.release(shapeB)
 

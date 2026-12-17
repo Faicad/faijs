@@ -3714,6 +3714,7 @@ const { text, bytes } = cad.exportStepInfo(part0)
 | `options` | `object` |  | — | 导出选项（同 `exportStep`：unit / schema） |
 | `unit` | `UnitName` |  | — | 文件里声明的长度单位，缺省 mm |
 | `schema` | `string` |  | — | STEP schema 版本（`'AP214'` | `'AP242'`） |
+| `quiet` | `boolean` |  | — | 是否静默 OCCT 传输横幅，缺省 true |
 
 **同步**。导出元信息对象；宿主 skip 时返回 undefined。
 

@@ -225,7 +225,11 @@ export interface CliCheckOptions {
   assetsDir?: string
   /** Fonts directory used by the node ports. */
   fontsDir?: string
-  /** Warning codes hidden from display (comma-less list; 'all' hides every warning). */
+  /**
+   * Warning codes hidden from display (comma-less list; 'all' hides every warning).
+   * Retained for compatibility; cliCheck always returns the full diagnostics, and
+   * CLI display layers apply this filter themselves.
+   */
   quietWarnings?: string[]
   /**
    * Extra cad-namespace entries the host merges at run time (`cad.createSketch`
@@ -333,6 +337,8 @@ export interface CliCheckResult {
   }>
   /** Non-fatal warnings reported during validation. */
   warnings: string[]
+  /** Structured entries aligned 1:1 with `warnings` (used by display-only quiet filtering). */
+  warningEntries?: Array<{ code?: string; message: string }>
   /**
    * P3：`check` 期数出的草图实例（`{kind:'rect',count:1}` …）。CLI 打成
    * `plan: rect×1, circle×4`（`dynamic` 条目打 `circle×?`）。
@@ -518,14 +524,13 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
       })
     }
   }
-  const warnings = result.warnings.filter((w, i) => {
-    const code = result.warningEntries?.[i]?.code
-    return !isQuietWarning(code, _opts?.quietWarnings)
-  })
   return {
     ok: result.ok && errors.length === 0,
     errors,
-    warnings,
+    warnings: result.warnings,
+    ...(result.warningEntries !== undefined
+      ? { warningEntries: result.warningEntries.map((e) => ({ ...(e.code !== undefined ? { code: e.code } : {}), message: e.message })) }
+      : {}),
     ...(result.instances !== undefined ? { instances: result.instances } : {}),
     ...(result.sketch !== undefined ? { sketch: result.sketch } : {}),
     script: result.script,
@@ -1892,7 +1897,7 @@ export async function cliMain(
   const filePath = resolve(file)
 
   if (command === 'check') {
-    const result = cliCheck(filePath, { assetsDir, fontsDir, libs, ...(quietWarnings ? { quietWarnings } : {}), ...(ports ? { ports } : {}) })
+    const result = cliCheck(filePath, { assetsDir, fontsDir, libs, ...(ports ? { ports } : {}) })
     if (result.ok) {
       process.stdout.write(`✓ ${filePath}: OK\n`)
       if (result.script) {
@@ -1912,9 +1917,11 @@ export async function cliMain(
       }
       // 警告不再静默（2026-12-04）：裸数字（缺单位）等只警告不阻断的判据，必须能被
       // 看见——`✓ OK` 却不打印警告，等于把「裸数字全部警告」这条口径白改了。
-      if (result.warnings.length > 0) {
-        process.stdout.write(`  ${result.warnings.length} warning(s):\n`)
-        for (const w of result.warnings) process.stdout.write(`    ! ${w}\n`)
+      const displayWarnings = result.warnings.filter((w, i) =>
+        !isQuietWarning(result.warningEntries?.[i]?.code, quietWarnings))
+      if (displayWarnings.length > 0) {
+        process.stdout.write(`  ${displayWarnings.length} warning(s):\n`)
+        for (const w of displayWarnings) process.stdout.write(`    ! ${w}\n`)
       }
       return 0
     } else {

@@ -205,6 +205,7 @@ export function exportStep(shape: Shape | CompoundShape, options?: ExportStepOpt
  * @param options - 导出选项（同 `exportStep`：unit / schema）。type:object required:false
  * @param options.unit - 文件里声明的长度单位，缺省 mm。type:UnitName required:false
  * @param options.schema - STEP schema 版本（`'AP214'` | `'AP242'`）。type:string required:false
+ * @param options.quiet - 是否静默 OCCT 传输横幅，缺省 true。type:boolean required:false
  * @example
  * const { text, bytes } = cad.exportStepInfo(part0)
  */
