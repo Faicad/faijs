@@ -24,16 +24,6 @@
       "occt-wasm": "^5.24.1"
     }
   },
-  "@faicad/cq-compat-compare": {
-    "autoLift": false,
-    "lib": {
-      "role": "host"
-    },
-    "peers": {
-      "@faicad/faijs": "^0.50.0",
-      "occt-wasm": "^5.24.1"
-    }
-  },
   "@faicad/faijs-all": {
     "peers": {}
   },

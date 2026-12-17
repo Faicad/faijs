@@ -1,6 +1,7 @@
 {
   "name": "@faicad/cq-compat-compare",
   "version": "0.50.2",
+  "private": true,
   "type": "module",
   "license": "Apache-2.0",
   "repository": {

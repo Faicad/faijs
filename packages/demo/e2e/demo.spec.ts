@@ -113,7 +113,7 @@ test.describe('faijs demo', () => {
   test('页面加载：标题、默认示例代码、初始状态栏', async ({ page }) => {
     await page.goto('/')
     await expect(page).toHaveTitle('faijs — CAD Scripting Demo')
-    await expect(page.locator(SELECTOR.editor)).toHaveValue(/cad\.box\(20 \* MM, 20 \* MM, 20 \* MM, \{ centered: true \}\)/)
+    await expect(page.locator(SELECTOR.editor)).toHaveValue(/cad\.box\(20 \* MM, 20 \* MM, 20 \* MM, \{ pnt: \[-10 \* MM, -10 \* MM, -10 \* MM\] \}\)/)
     await expect(page.locator(SELECTOR.exampleSelect)).toHaveValue('box-boolean')
     // 下载按钮初始为 disabled（尚无成功运行结果）
     await expect(page.locator(SELECTOR.btnStep)).toBeDisabled()
@@ -298,12 +298,12 @@ test.describe('faijs demo', () => {
     // 切到内置示例：编辑器变为示例内容
     await page.locator(SELECTOR.exampleSelect).selectOption('drill-test')
     await waitForStatusOk(page)
-    await expect(page.locator(SELECTOR.editor)).toHaveValue(/cad\.cylinder\(5 \* MM, 20 \* MM, { centered: true, at: \[0, 0, 0\] }\)/)
+    await expect(page.locator(SELECTOR.editor)).toHaveValue(/cad\.cylinder\(5 \* MM, 20 \* MM, \{ pnt: \[0, 0, -10 \* MM\] \}\)/)
 
     // 切回 __file__：恢复文件内容，下拉仍显示文件名
     await page.locator(SELECTOR.exampleSelect).selectOption('__file__')
     await waitForStatusOk(page)
-    await expect(page.locator(SELECTOR.editor)).toHaveValue(/cad\.cylinder\(2 \* MM, 12 \* MM, { centered: true, at: \[0, 0, 0\] }\)/)
+    await expect(page.locator(SELECTOR.editor)).toHaveValue(/cad\.cylinder\(2 \* MM, 12 \* MM, \{ pnt: \[0, 0, -6 \* MM\] \}\)/)
     await expect(page.locator(SELECTOR.exampleSelect)).toHaveValue('__file__')
     await expect(page.locator(`${SELECTOR.exampleSelect} option[value="__file__"]`)).toHaveText('custom-part.fai.js')
   })

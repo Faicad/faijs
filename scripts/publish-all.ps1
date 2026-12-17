@@ -87,11 +87,13 @@ $Packages = @(
   # a peerDependency on it (file:../mesh dev link), so its tsc build resolves
   # '@faicad/faijs-mesh/browser' from packages/mesh/dist.
   @{ Name = '@faicad/faijs-mesh';      Path = 'packages/mesh';        IsUmbrella = $false },
+  # @faicad/cq-compat-compare is deliberately NOT published (private, 2026-12-17):
+  # its compare APIs live in core (@faicad/faijs/node compareStepFiles etc.).
   @{ Name = '@faicad/faijs-viewer';     Path = 'packages/faijs-viewer'; IsUmbrella = $false },
-  @{ Name = '@faicad/cq-compat-compare'; Path = 'packages/cq-compat-compare'; IsUmbrella = $false },
   @{ Name = '@faicad/faijs-gears';     Path = 'packages/faijs-gears'; IsUmbrella = $false },
   @{ Name = '@faicad/faijs-fasteners'; Path = 'packages/faijs-fasteners'; IsUmbrella = $false },
   @{ Name = '@faicad/sheetmetal';       Path = 'packages/sheetmetal';  IsUmbrella = $false },
+  @{ Name = '@faicad/cam';              Path = 'packages/cam';         IsUmbrella = $false },
   # Umbrella package — no dist/, just index.js + index.d.ts + package.json.
   @{ Name = '@faicad/faijs-all';        Path = 'packages/faijs-all';   IsUmbrella = $true }
 )

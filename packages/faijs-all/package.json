@@ -1,7 +1,7 @@
 {
   "name": "@faicad/faijs-all",
   "version": "0.50.2",
-  "description": "Umbrella package — install @faicad/faijs, faijs-mesh, faijs-viewer, faijs-gears, faijs-fasteners, sheetmetal, and cq-compat-compare in one dependency",
+  "description": "Umbrella package — install @faicad/faijs, faijs-mesh, faijs-viewer, faijs-gears, faijs-fasteners, sheetmetal, and cam in one dependency",
   "keywords": [
     "cad",
     "faijs",
@@ -33,9 +33,9 @@
     "@faicad/faijs": "^0.50.0",
     "@faicad/faijs-mesh": "^0.50.0",
     "@faicad/faijs-viewer": "^0.50.0",
-    "@faicad/cq-compat-compare": "^0.50.0",
     "@faicad/faijs-gears": "^0.50.0",
     "@faicad/faijs-fasteners": "^0.50.0",
-    "@faicad/sheetmetal": "^0.50.0"
+    "@faicad/sheetmetal": "^0.50.0",
+    "@faicad/cam": "^0.50.0"
   }
 }
