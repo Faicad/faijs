@@ -44,7 +44,7 @@ describe('exportStep quiet', () => {
         let text = cad.exportStep(p)
       `)
       expect(r.failedAt).toBeUndefined()
-      const text = r.activeValues?.get('text') as string | undefined
+      const text = r.activeValues?.get(asPartName('text')) as string | undefined
       expect(typeof text).toBe('string')
       expect(text).toContain('ISO-10303-21')
       expect(logged.join('\n')).not.toContain('Statistics on Transfer')
@@ -61,8 +61,8 @@ describe('exportStep quiet', () => {
       let b = cad.exportStep(p, { quiet: false })
     `)
     expect(r.failedAt).toBeUndefined()
-    const a = r.activeValues?.get('a') as string
-    const b = r.activeValues?.get('b') as string
+    const a = r.activeValues?.get(asPartName('a')) as string
+    const b = r.activeValues?.get(asPartName('b')) as string
     expect(a).toBe(b)
     const s = r.outputs.get(asPartName('p')) as Shape
     expect(s).toBeDefined()

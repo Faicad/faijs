@@ -26,7 +26,10 @@
       "@faicad/faijs": ["../core/src/index.ts"],
       "@faicad/faijs/browser": ["../core/src/browser.ts"],
       "@faicad/faijs/*": ["../core/src/*"],
-      "@faicad/faijs-gears": ["../faijs-gears/src/index.ts"]
+      "@faicad/faijs-gears": ["../faijs-gears/src/index.ts"],
+      "@faicad/faijs-mesh": ["../mesh/src/index.ts"],
+      "@faicad/faijs-mesh/browser": ["../mesh/src/browser.ts"],
+      "@faicad/faijs-mesh/*": ["../mesh/src/*"]
     }
   },
   "include": [

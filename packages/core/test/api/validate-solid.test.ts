@@ -137,7 +137,7 @@ let part1 = cad.faceFromWire(part0)
     expect(typeof r.tolerances.outlier_edges).toBe('number')
     expect(r.solids?.length).toBe(2)
     expect(r.solids![0]!.volume_mm3).toBeCloseTo(1000, 2)
-    expect(r.solids![1]!.box.min[0]).toBeCloseTo(30, 5)
+    expect(r.solids![1]!.box!.min[0]).toBeCloseTo(30, 5)
 
     const single = await shapeOf('brep', 'let part0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\n', 'part0')
     const rSingle = validateSolid(single)

@@ -2,6 +2,8 @@
  * api/from-mesh — `cad.fromMesh`：网格 → BREP 实体的**唯一**入口（方案 2026-12-15
  * api-split-brep-mesh §6.2 / D4 / D12 / D14）。
  *
+ * @platform occt
+ *
  * 归属判据（§6.2）：产出什么就住在哪一侧——`fromMesh` 产出 `Shape`，所以它住 `cad`；
  * 反向的 `cad_mesh.fromBrep` 住在网格包。两条边之外，两个命名空间互不吃吐对方的类型。
  *

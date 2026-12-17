@@ -1,6 +1,8 @@
 /**
  * STEP geometry equivalence comparison on raw buffers (environment-agnostic).
  *
+ * @platform occt
+ *
  * Compares two STEP payloads across five dimensions:
  * 1. Bounding box
  * 2. Volume

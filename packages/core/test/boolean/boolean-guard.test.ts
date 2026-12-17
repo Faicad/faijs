@@ -25,6 +25,9 @@ function box(x0: number, x1: number): Box {
   return { xmin: x0, xmax: x1, ymin: 0, ymax: 1, zmin: 0, zmax: 1 }
 }
 
+/** Brand a number as BrepHandle (stub handles are numeric ids). */
+const h = (n: number): BrepHandle => n as BrepHandle
+
 /**
  * 最小 stub：句柄是数字 id。
  *
@@ -62,13 +65,13 @@ function stubKernel(opts: {
     },
     getBoundingBox: (h: BrepHandle): Box => boxes[h] ?? box(0, 1),
     shapeType: (h: BrepHandle): string => typeOf(h),
-    getSubShapes: (h: BrepHandle, kind: string): BrepHandle[] => {
-      if (kind === 'solid') return members[h] ?? []
+    getSubShapes: (bh: BrepHandle, kind: string): BrepHandle[] => {
+      if (kind === 'solid') return (members[bh] ?? []).map(h)
       if (kind === 'vertex') {
-        return (vertices[h] ?? []).map((p) => {
+        return (vertices[bh] ?? []).map((p) => {
           const id = 50_000 + vertPos.size
           vertPos.set(id, p)
-          return id
+          return h(id)
         })
       }
       return []
@@ -89,7 +92,7 @@ function stubKernel(opts: {
       // 残量做成匿名句柄：只保证 getVolume 可读，随后由 release 回收。
       const id = nextId++
       volumes[id] = v
-      return id
+      return h(id)
     },
     release: (_h: BrepHandle): void => { /* stub 无真句柄 */ },
   }
@@ -105,7 +108,7 @@ describe('guardFuseReport 容纳性复核', () => {
         throw new Error('不应走到 cut：结果等于输入总和，无质量缺失')
       },
     })
-    const report = guardBooleanReport(kernel, 'fuse', [1, 2], 3)
+    const report = guardBooleanReport(kernel, 'fuse', [h(1), h(2)], h(3))
     expect(report.ok).toBe(true)
   })
 
@@ -119,7 +122,7 @@ describe('guardFuseReport 容纳性复核', () => {
       vertices: { 2: [{ x: 2.05, y: 0.5, z: 0.5 }, { x: 2.06, y: 0.5, z: 0.5 }, { x: 2.07, y: 0.5, z: 0.5 }, { x: 2.08, y: 0.5, z: 0.5 }] },
       inside: () => false, // 顶点几乎全在外 ⇒ 真缺失
     })
-    const report = guardBooleanReport(kernel, 'fuse', [1, 2], 3)
+    const report = guardBooleanReport(kernel, 'fuse', [h(1), h(2)], h(3))
     expect(report.ok).toBe(false)
     expect(report.reasons.join('\n')).toContain('输入[1]未被结果包含')
   })
@@ -137,7 +140,7 @@ describe('guardFuseReport 容纳性复核', () => {
       vertices: { 2: pts },
       inside: (_s, p) => p.x < 1.98, // 98/100 在内
     })
-    const report = guardBooleanReport(kernel, 'fuse', [1, 2], 3)
+    const report = guardBooleanReport(kernel, 'fuse', [h(1), h(2)], h(3))
     expect(report.ok).toBe(true)
   })
 
@@ -149,8 +152,8 @@ describe('guardFuseReport 容纳性复核', () => {
       vertices: { 2: [{ x: 2.05, y: 0.5, z: 0.5 }] },
       inside: () => inside,
     })
-    expect(guardBooleanReport(mk(false), 'fuse', [1, 2], 3).ok).toBe(false)
-    expect(guardBooleanReport(mk(true), 'fuse', [1, 2], 3).ok).toBe(true)
+    expect(guardBooleanReport(mk(false), 'fuse', [h(1), h(2)], h(3)).ok).toBe(false)
+    expect(guardBooleanReport(mk(true), 'fuse', [h(1), h(2)], h(3)).ok).toBe(true)
   })
 
   it('compound 结果整体 cut 抛错时，退到 solid 成员两两 cut 求和仍能识别被吞', () => {
@@ -169,7 +172,7 @@ describe('guardFuseReport 容纳性复核', () => {
       vertices: { 2: [{ x: 2.05, y: 0.5, z: 0.5 }, { x: 2.06, y: 0.5, z: 0.5 }] },
       inside: () => true, // 顶点见证不可用时的对照：此处见证=1 会放行，故另测低比例
     })
-    const report = guardBooleanReport(kernel, 'fuse', [1, 2], 3)
+    const report = guardBooleanReport(kernel, 'fuse', [h(1), h(2)], h(3))
     // 见证为 1（全含）时按「输入确在结果内」放行——与旧行为相反，正是防误报的方向。
     expect(report.ok).toBe(true)
   })
@@ -185,7 +188,7 @@ describe('guardFuseReport 容纳性复核', () => {
       vertices: { 2: [{ x: 2.05, y: 0.5, z: 0.5 }, { x: 2.06, y: 0.5, z: 0.5 }] },
       inside: () => false,
     })
-    const report = guardBooleanReport(kernel, 'fuse', [1, 2], 3)
+    const report = guardBooleanReport(kernel, 'fuse', [h(1), h(2)], h(3))
     expect(report.ok).toBe(false)
     expect(report.reasons.join('\n')).toContain('输入[1]未被结果包含')
   })
@@ -198,7 +201,7 @@ describe('guardFuseReport 容纳性复核', () => {
         throw new Error('微小输入不该触发 cut')
       },
     })
-    const report = guardBooleanReport(kernel, 'fuse', [1, 2], 3)
+    const report = guardBooleanReport(kernel, 'fuse', [h(1), h(2)], h(3))
     expect(report.ok).toBe(true)
   })
 })
@@ -206,14 +209,14 @@ describe('guardFuseReport 容纳性复核', () => {
 describe('guardCutReport / guardCommonReport 基本分支', () => {
   it('cut 减法不可能增料', () => {
     const kernel = stubKernel({ volumes: { 1: 10, 2: 1, 3: 11 } })
-    const report = guardBooleanReport(kernel, 'cut', [1, 2], 3)
+    const report = guardBooleanReport(kernel, 'cut', [h(1), h(2)], h(3))
     expect(report.ok).toBe(false)
     expect(report.reasons.join('\n')).toContain('减法不可能增料')
   })
 
   it('common 交集不可能比输入还大', () => {
     const kernel = stubKernel({ volumes: { 1: 10, 2: 10, 3: 12 } })
-    const report = guardBooleanReport(kernel, 'common', [1, 2], 3)
+    const report = guardBooleanReport(kernel, 'common', [h(1), h(2)], h(3))
     expect(report.ok).toBe(false)
     expect(report.reasons.join('\n')).toContain('交集不可能比输入还大')
   })

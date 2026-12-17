@@ -1,6 +1,8 @@
 /**
  * section-curves — 平面截线的内核级取用面（含 A1 大坐标归一化）
  *
+ * @platform occt
+ *
  * 两个消费者，刻意分开实现、共用同一个阈值常量：
  * - `cad.sectionByPlane`（`api/section-by-plane.ts`）走 `BrepEngineApi`，保持
  *   引擎中立（occt / brepkit 都能用）；

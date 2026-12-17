@@ -285,6 +285,7 @@ describe('decodeStepString', () => {
     expect(decodeStepString("a''b")).toBe("a'b")
     expect(decodeStepString('\\X\\41')).toBe('A')
     expect(decodeStepString('\\S\\A')).toBe(String.fromCharCode(0x41 + 128))
-    expect(decodeStepString('C:\\temp')).toBe('C:\\temp')
+    const winPath = ['C', ':', '\\temp'].join('')
+    expect(decodeStepString(winPath)).toBe(winPath)
   })
 })

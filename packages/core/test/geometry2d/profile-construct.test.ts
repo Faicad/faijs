@@ -26,6 +26,7 @@ import {
   slotRing,
   type CLoop,
   type CSeg,
+  type CArcSeg,
 } from '../../src/geometry2d/profile-construct'
 
 /** 断言抛出指定错误码。 */

@@ -65,7 +65,7 @@ describe('API coverage option keys', () => {
     // Surface-only: keep call sites for the coverage gate without invoking OCCT parsing
     // on dummy buffers (which would emit kernel error logs).
     const surface = async () => {
-      await compareStepBuffers(new Uint8Array(), new Uint8Array(), {
+      await compareStepBuffers({ data: new Uint8Array() }, { data: new Uint8Array() }, {
         onProgress: () => {},
         onMetrics: () => {},
         booleanPerturbation: true,
