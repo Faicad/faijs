@@ -89,6 +89,7 @@ export type BrepProduct =
   | BrepResult
   | Shape
   | CompoundShape
+  | Shape[]
   | Record<string, BrepHandle | BrepResult | Shape | CompoundShape>
   | ResultLike
 
@@ -222,6 +223,9 @@ type MetaCarrier = { [DUAL_OP_META]?: DualOpMeta }
 
 function wrapBrepOne(v: unknown): Shape {
   if (isShape(v)) return v
+  // Shape-array product (e.g. cad.pattern(..., { as: 'shapes' })): wrap element-wise,
+  // keeping the array shape so callers can hand it to multi-operand ops directly.
+  if (Array.isArray(v)) return v.map((el) => wrapBrepOne(el)) as unknown as Shape
   if (v !== null && typeof v === 'object' && 'faceEvolution' in v) {
     const res = v as BrepResult
     return fromBrep(meshHandle(res.solid), res)
@@ -264,7 +268,7 @@ function wrapByKeys(r: unknown, keys: string[], wrapOne: (v: unknown) => Shape):
  * 已有外观则不动（后置 setColor 优先）。实现集中在产物包装点，避免每个 op
  * 手写——mesh 与 brep 两条路径的产物都经此补齐。
  */
-function inheritInputAppearance(out: Shape | Record<string, Shape>, inputs: Shape[]): void {
+function inheritInputAppearance(out: Shape | Shape[] | Record<string, Shape>, inputs: Shape[]): void {
   const src = inputs.find((i) => i.appearance !== undefined)
   if (!src?.appearance) return
   const setIfEmpty = (v: unknown): void => {
@@ -277,7 +281,7 @@ function inheritInputAppearance(out: Shape | Record<string, Shape>, inputs: Shap
     return
   }
   for (const k of Object.keys(out)) {
-    const v = out[k]
+    const v = (out as Record<string, unknown>)[k]
     if (Array.isArray(v)) (v as unknown[]).forEach(setIfEmpty)
     else setIfEmpty(v)
   }
@@ -290,7 +294,7 @@ function inheritInputAppearance(out: Shape | Record<string, Shape>, inputs: Shap
  * 与 brep 两条路径的产物都经此补齐。名称是显式声明，继承只是保底——需要新名的
  * 产物（组合/变换后）由用户显式 `setName` 覆盖。
  */
-function inheritInputMeta(out: Shape | Record<string, Shape>, inputs: Shape[]): void {
+function inheritInputMeta(out: Shape | Shape[] | Record<string, Shape>, inputs: Shape[]): void {
   const src = inputs.find((i) => i.meta !== undefined)
   if (!src?.meta) return
   const setIfEmpty = (v: unknown): void => {
@@ -303,7 +307,7 @@ function inheritInputMeta(out: Shape | Record<string, Shape>, inputs: Shape[]): 
     return
   }
   for (const k of Object.keys(out)) {
-    const v = out[k]
+    const v = (out as Record<string, unknown>)[k]
     if (Array.isArray(v)) (v as unknown[]).forEach(setIfEmpty)
     else setIfEmpty(v)
   }
@@ -324,7 +328,7 @@ function inheritInputMeta(out: Shape | Record<string, Shape>, inputs: Shape[]): 
  * @param out - the op product (or its named outputs).
  * @param inputs - the op's geometry inputs.
  */
-function inheritInputPmiWhenAnonymous(out: Shape | Record<string, Shape>, inputs: readonly Shape[]): void {
+function inheritInputPmiWhenAnonymous(out: Shape | Shape[] | Record<string, Shape>, inputs: readonly Shape[]): void {
   const inherited = inputs.flatMap((i) => (i.pmi?.items ?? []) as unknown[])
   if (inherited.length === 0) return
   const mergeInto = (v: unknown): void => {
@@ -338,7 +342,7 @@ function inheritInputPmiWhenAnonymous(out: Shape | Record<string, Shape>, inputs
     return
   }
   for (const k of Object.keys(out)) {
-    const v = out[k]
+    const v = (out as Record<string, unknown>)[k]
     if (Array.isArray(v)) (v as unknown[]).forEach(mergeInto)
     else mergeInto(v)
   }

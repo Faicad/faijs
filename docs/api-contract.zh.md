@@ -727,6 +727,12 @@ export interface HostPorts {
 
 `fuse` 是 `union` 的别名、`cut` 是 `subtract` 的别名——同一函数对象、一套实现、行为毫无差别（§10.1）。
 
+### 10.2.1 布尔默认恢复与阵列刀体差集
+
+布尔 op（`union` / `subtract` / `intersect`、别名及 `cad.boolean`）默认鲁棒：主内核结果抛错或未通过出口体检时，两条布尔路径共用同一固定恢复阶梯——`explode-solids` → `unify-inputs` → `grouped-boolean` → `fuzzy-*`（仅当调用方未传 `fuzzyValue`/`glue` 时自动使用 `fuzzyValue = 1e-6`）。每一级都由同一体检复检，首个通过级被采纳并发 `W_BOOLEAN_AUTO_RECOVERED`（`details.method`），如实说明丢失面演化/roleTable；全部失败仍抛既有错误码，`details.attempts` 记录每一级结果。主路径通过的行为逐位不变，也不发新 notice。为避免高面数 NURBS 装配卡顿，输入总面数超过 128 时跳过 R2–R4（在 `attempts` 记 `skipped`），R1 仍执行。
+
+阵列刀体做差集用 `cad.pattern(tool, rule, { as: 'shapes' })`（独立副本、源保留、不融合）配合 `cad.boolean([base], tools, 'subtract')`（一次成组 OCCT 布尔调用），不要反复调用 `cad.subtract`。`cad.pattern` 同时支持 `{ mode: 'sites', sites: [[x,y,z], …] }` 三维绝对位置表。
+
 ### 10.3 库函数统一形态（defineOp）
 
 库函数统一用 `defineOp`（`@faicad/faijs/sdk`）声明实现——`defineOp` 是唯一的 op 声明路径，没有手写分派（见 §8.1）：

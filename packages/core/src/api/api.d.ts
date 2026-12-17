@@ -47,6 +47,9 @@ export interface CadAPI {
   scale3d(shape: Shape, factor: [number, number, number], options?: { center?: [number, number, number] }): Shape
   place(shape: Shape, params: { position?: [number, number, number]; rotation?: [number, number, number, number] }): Shape  // rigid placement: rotate (quaternion, about local origin) then translate; = FreeCAD Placement T∘R
 
+  // ── 阵列 ──
+  pattern(shape: Shape, rule: { mode?: string; kind?: string; type?: string; dir?: [number, number, number]; count?: number; spacing?: number; axis?: [number, number, number]; step?: number; center?: [number, number, number]; x?: any; y?: any; sites?: [number, number, number][] }, options?: { as?: "fuse" | "shapes" }): Promise<Shape | Shape[]>  // options.as: "fuse" (default, fused Shape with replica[k] roles) | "shapes" (independent Shape[] copies, source kept; combine with cad.boolean([base], tools, "subtract") for one grouped cut)
+
   // ── 布尔 ──
   union(shape: Shape, shape1: Shape, params: { glue?: 0 | 1 | 2; fuzzyValue?: number; simplifyAngularTolerance?: number; clearance?: number; diagnose?: boolean; unify?: boolean }): Promise<Shape>  // variadic: union(a, b, ...rest, options?); options.unify merges coplanar faces
   subtract(shape: Shape, shape1: Shape, params: { glue?: 0 | 1 | 2; fuzzyValue?: number; simplifyAngularTolerance?: number; clearance?: number; diagnose?: boolean; unify?: boolean }): Promise<Shape>  // variadic: subtract(a, b, ...rest, options?)

@@ -1,5 +1,5 @@
 /**
- * api pattern-object — `cad.pattern(solid, rule)`：实体级阵列的**统一规则入口**。
+ * api pattern-object — `cad.pattern(solid, rule, options?)`：实体级阵列的**统一规则入口**。
  *
  * 为什么需要它：实体级现在有四套签名——`linearPattern(solid, dir, count, spacing)`、
  * `circularPattern(solid, axis, count, step?)`、`gridPattern(solid, dx, dy, countX,
@@ -7,7 +7,7 @@
  * （键名又不同）。同一件事四种写法，学一种不够、错一个槽还不报错。
  *
  * 本入口接受与草图 `pattern` / `fai.repeated` **同一套规则对象**（键名契约在
- * `sketch/pattern-spec.ts`），向量升三维，内部只做参数翻译后交给既有 op：
+ * `sketch/pattern-spec.ts`），向量升三维：
  *
  * ```js
  * cad.pattern(blade, { mode: 'polar', axis: [0, 0, 1], count: 10 })
@@ -15,14 +15,15 @@
  *                                 y: { dir: [0, 1, 0], count: 2, spacing: 14.298 * MM } })
  * ```
  *
- * **为什么是普通函数而不是新 op**：它没有自己的几何语义——每一份副本的融合、`keep`
- * 语义、`replica[k]` 角色表都由被委托的 op 负责（那些 op 已经过验收）。再定义一遍
- * 等于把角色表逻辑复制第三份。代价是规则对象不走 arg-schema 校验，因此这里自己做
- * 形态校验并抛出带码的错误。
+ * 第三参选项对象（2026-12-17 布尔默认鲁棒化与阵列刀体方案）：
+ * - 省略或 `{ as: 'fuse' }`：原有行为——副本融合成一个 Shape（委托既有 pattern op，
+ *   融合、keep、`replica[k]` 角色表不复制）；
+ * - `{ as: 'shapes' }`：返回 `Shape[]`（每份副本是独立 Shape、不融合、源 `shape` 不消费），
+ *   供 `cad.boolean([base], tools, 'subtract')` 一次成组差集使用。
  *
- * `sites`（点表驱动实体阵列，对齐 SolidWorks Sketch Driven Pattern）暂不支持：它需要
- * 逐点平移 + fuse 的新 BREP 路径，与"只翻译参数"的定位不同，留作独立功能点
- * （方案 2026-12-15-script-facility-extension §4.6 / §9）。给显式错误码而不是静默降级。
+ * `sites`（点表驱动实体阵列，对齐 SolidWorks Sketch Driven Pattern）已支持：
+ * `{ mode: 'sites', sites: [[x, y, z], …] }`，实例 k 的局部原点平移到 sites[k]（绝对坐标，
+ * 与草图 `fai.repeated` 的「sites 是绝对」口径一致），不旋转。
  *
  * @module
  */
@@ -30,14 +31,35 @@
 import { linearPattern } from './pattern'
 import { circularPattern, gridPattern } from './replicate'
 import type { Shape, Vec3 } from '../shape/types'
+import type { BrepHandle } from '../brep/engine/types'
 import { FaiProfileError } from '../geometry2d/profile-construct'
 import { defineOp } from '../sdk'
+import { getBrepApi } from '../brep/handle-bridge'
+import { brepOf, fromBrep } from '../shape'
+import { solidToShape } from '../brep/brep-ops'
+import { keepHidden } from '../runtime-state'
+
+/** `cad.pattern` 第三参选项对象。 */
+export interface PatternOptions {
+  /** `'fuse'`（默认）返回融合后的单个 Shape；`'shapes'` 返回 N 个独立副本（不融合）。 */
+  as?: 'fuse' | 'shapes'
+}
+
+/** 实体阵列实例数上限（与草图 pattern 的口径一致，防失控内存）。 */
+const MAX_PATTERN_INSTANCES = 10_000
 
 /** 三维规则里的 x/y 子规则（grid / rectangular）。 */
 interface AxisRule {
   dir?: unknown
   count?: unknown
   spacing?: unknown
+}
+
+/** 归一化向量（零向量 → [0,0,1] 兜底，与 pattern/replicate 同口径）。 */
+function norm(v: Vec3): Vec3 {
+  const len = Math.hypot(v[0], v[1], v[2])
+  if (len < 1e-9) return [0, 0, 1]
+  return [v[0] / len, v[1] / len, v[2] / len]
 }
 
 /**
@@ -55,7 +77,7 @@ function ruleMode(obj: Record<string, unknown>): string {
     seen.push(v.toLowerCase())
   }
   if (seen.length === 0) {
-    throw new FaiProfileError('E_PATTERN_MODE', 'pattern rule needs { mode: "linear" | "polar" | "grid", … }')
+    throw new FaiProfileError('E_PATTERN_MODE', 'pattern rule needs { mode: "linear" | "polar" | "grid" | "sites", … }')
   }
   if (new Set(seen).size > 1) {
     throw new FaiProfileError(
@@ -66,7 +88,7 @@ function ruleMode(obj: Record<string, unknown>): string {
   return seen[0] as string
 }
 
-/** 取三维方向向量（缺省给主轴），长度归一由被委托的 op 负责。 */
+/** 取三维方向向量（缺省给主轴），长度归一由使用方负责。 */
 function dirOf(value: unknown, fallback: Vec3, what = 'dir'): Vec3 {
   if (value === undefined) return fallback
   const ok =
@@ -82,31 +104,254 @@ function dirOf(value: unknown, fallback: Vec3, what = 'dir'): Vec3 {
   return value as Vec3
 }
 
+function assertCount(value: unknown, what = 'count'): number {
+  const n = Number(value)
+  if (!Number.isInteger(n) || n < 1) {
+    throw new FaiProfileError('E_PATTERN_INVALID_COUNT', `pattern.${what} must be a positive integer, got ${String(value)}`)
+  }
+  if (n > MAX_PATTERN_INSTANCES) {
+    throw new FaiProfileError(
+      'E_PATTERN_TOO_LARGE',
+      `pattern.${what}=${n} exceeds the limit ${MAX_PATTERN_INSTANCES} instances`,
+    )
+  }
+  return n
+}
+
+function assertSpacing(value: unknown, what = 'spacing'): number {
+  const n = Number(value)
+  if (!Number.isFinite(n)) {
+    throw new FaiProfileError('E_PATTERN_INVALID_STEP', `pattern.${what} must be a finite number, got ${String(value)}`)
+  }
+  return n
+}
+
+/** 解析第三参选项对象。 */
+function optionsAs(options: unknown): 'fuse' | 'shapes' {
+  if (options === undefined) return 'fuse'
+  if (options === null || typeof options !== 'object' || Array.isArray(options)) {
+    throw new FaiProfileError('E_PATTERN_INVALID_AS', 'pattern options must be an object, e.g. { as: "shapes" }')
+  }
+  const as = (options as { as?: unknown }).as
+  if (as === undefined || as === 'fuse') return 'fuse'
+  if (as === 'shapes') return 'shapes'
+  throw new FaiProfileError('E_PATTERN_INVALID_AS', `pattern option "as" must be "fuse" or "shapes", got ${JSON.stringify(as)}`)
+}
+
+/** 解析 `sites` 三维位置表。 */
+function parseSites(raw: unknown): Vec3[] {
+  if (!Array.isArray(raw)) {
+    throw new FaiProfileError('E_PATTERN_INVALID_COUNT', `pattern.sites must be an array of [x, y, z] points, got ${JSON.stringify(raw)}`)
+  }
+  if (raw.length === 0) {
+    throw new FaiProfileError('E_PATTERN_INVALID_COUNT', 'pattern.sites must contain at least one [x, y, z] point')
+  }
+  if (raw.length > MAX_PATTERN_INSTANCES) {
+    throw new FaiProfileError(
+      'E_PATTERN_TOO_LARGE',
+      `pattern.sites has ${raw.length} points, exceeds the limit ${MAX_PATTERN_INSTANCES}`,
+    )
+  }
+  return raw.map((p, i) => {
+    if (
+      !Array.isArray(p) ||
+      p.length !== 3 ||
+      !p.every((v) => typeof v === 'number' && Number.isFinite(v))
+    ) {
+      throw new FaiProfileError(
+        'E_PATTERN_INVALID_COUNT',
+        `pattern.sites[${i}] must be [x, y, z] finite numbers, got ${JSON.stringify(p)}`,
+      )
+    }
+    return p as Vec3
+  })
+}
+
 /** op 的返回类型是 `Shape | Record<string, Shape>`（多输出 op 才用后者），pattern op 恒单输出。 */
 async function asShape(p: Promise<Shape | Record<string, Shape>>): Promise<Shape> {
   return (await p) as Shape
 }
 
+/** 取输入的 BREP 句柄；非 BREP 报错（与既有 pattern op 的 'input is not BREP' 一致）。 */
+function inputSolid(input: Shape): BrepHandle {
+  const solid = brepOf(input) as BrepHandle | undefined
+  if (solid === undefined) throw new Error('[api/pattern] input is not BREP')
+  return solid
+}
+
+/** 把一批新句柄包成独立 Shape 数组。 */
+function wrapCopies(handles: BrepHandle[]): Shape[] {
+  const kernel = getBrepApi()
+  const shapes: Shape[] = []
+  try {
+    for (const h of handles) shapes.push(fromBrep(solidToShape(kernel, h), { solid: h }))
+  } catch (err) {
+    for (const h of handles) {
+      try { kernel.release(h) } catch { /* 已释放 */ }
+    }
+    throw err
+  }
+  return shapes
+}
+
+/** 生成实例副本句柄（含原位置 k=0；调用方负责句柄生命周期）。 */
+function buildInstanceHandles(input: Shape, rule: Record<string, unknown>, mode: string): BrepHandle[] {
+  const kernel = getBrepApi()
+  const solid = inputSolid(input)
+
+  if (mode === 'linear') {
+    const count = assertCount(rule.count)
+    const spacing = assertSpacing(rule.spacing)
+    const dir = norm(dirOf(rule.dir, [1, 0, 0]))
+    return kernel.linearPattern(solid, { x: dir[0], y: dir[1], z: dir[2] }, spacing, count)
+  }
+
+  if (mode === 'polar') {
+    const count = assertCount(rule.count)
+    const axis = norm(dirOf(rule.axis, [0, 0, 1], 'axis'))
+    const center = dirOf(rule.center, [0, 0, 0], 'center')
+    const stepRaw = rule.step === undefined ? 360 / count : Number(rule.step)
+    if (count > 1 && (!Number.isFinite(stepRaw) || stepRaw === 0 || Math.abs(stepRaw) >= 360)) {
+      throw new FaiProfileError(
+        'E_PATTERN_INVALID_STEP',
+        `pattern.step must be a non-zero angle with |step| < 360 when count > 1, got ${String(stepRaw)}`,
+      )
+    }
+    const step = stepRaw
+    const handles: BrepHandle[] = []
+    try {
+      for (let k = 0; k < count; k++) {
+        if (k === 0) {
+          handles.push(kernel.copyShape(solid) as BrepHandle)
+        } else {
+          const theta = (k * step * Math.PI) / 180
+          handles.push(
+            kernel.rotate(solid, {
+              point: { x: center[0], y: center[1], z: center[2] },
+              direction: { x: axis[0], y: axis[1], z: axis[2] },
+            }, theta) as BrepHandle,
+          )
+        }
+      }
+    } catch (err) {
+      for (const h of handles) {
+        try { kernel.release(h) } catch { /* 已释放 */ }
+      }
+      throw err
+    }
+    return handles
+  }
+
+  if (mode === 'grid' || mode === 'rectangular') {
+    const x = (rule.x ?? {}) as AxisRule
+    const y = (rule.y ?? {}) as AxisRule
+    const xCount = assertCount(x.count, 'x.count')
+    const yCount = assertCount(y.count, 'y.count')
+    if (xCount * yCount > MAX_PATTERN_INSTANCES) {
+      throw new FaiProfileError(
+        'E_PATTERN_TOO_LARGE',
+        `pattern grid ${xCount}x${yCount} exceeds the limit ${MAX_PATTERN_INSTANCES} instances`,
+      )
+    }
+    const xSpacing = assertSpacing(x.spacing, 'x.spacing')
+    const ySpacing = assertSpacing(y.spacing, 'y.spacing')
+    const dx = norm(dirOf(x.dir, [1, 0, 0], 'x.dir'))
+    const dy = norm(dirOf(y.dir, [0, 1, 0], 'y.dir'))
+    const handles: BrepHandle[] = []
+    try {
+      for (let ix = 0; ix < xCount; ix++) {
+        for (let iy = 0; iy < yCount; iy++) {
+          const ox = ix * xSpacing
+          const oy = iy * ySpacing
+          if (ix === 0 && iy === 0) {
+            handles.push(kernel.copyShape(solid) as BrepHandle)
+          } else {
+            handles.push(
+              kernel.translate(
+                solid,
+                ox * dx[0] + oy * dy[0],
+                ox * dx[1] + oy * dy[1],
+                ox * dx[2] + oy * dy[2],
+              ) as BrepHandle,
+            )
+          }
+        }
+      }
+    } catch (err) {
+      for (const h of handles) {
+        try { kernel.release(h) } catch { /* 已释放 */ }
+      }
+      throw err
+    }
+    return handles
+  }
+
+  if (mode === 'sites') {
+    const sites = parseSites(rule.sites)
+    const handles: BrepHandle[] = []
+    try {
+      for (let i = 0; i < sites.length; i++) {
+        const p = sites[i]!
+        if (p[0] === 0 && p[1] === 0 && p[2] === 0) {
+          handles.push(kernel.copyShape(solid) as BrepHandle)
+        } else {
+          handles.push(kernel.translate(solid, p[0], p[1], p[2]) as BrepHandle)
+        }
+      }
+    } catch (err) {
+      for (const h of handles) {
+        try { kernel.release(h) } catch { /* 已释放 */ }
+      }
+      throw err
+    }
+    return handles
+  }
+
+  throw new FaiProfileError('E_PATTERN_MODE', `unsupported pattern mode ${JSON.stringify(mode)} for solids`)
+}
+
+/** 按规则生成一批独立副本 Shape（`as: 'shapes'` 的公共实现）。 */
+function buildInstanceShapes(input: Shape, rule: Record<string, unknown>, mode: string): Shape[] {
+  keepHidden(input)
+  const handles = buildInstanceHandles(input, rule, mode)
+  return wrapCopies(handles)
+}
+
 /** 规则翻译 + 分派（`pattern` op 的实现体；拆出来便于单测直接调用）。 */
-async function planSolidPattern(input: Shape, rule: unknown): Promise<Shape> {
+async function planSolidPattern(
+  input: Shape,
+  rule: unknown,
+  options?: PatternOptions,
+): Promise<Shape | Shape[]> {
   if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
     throw new FaiProfileError('E_PATTERN_MODE', 'pattern rule must be an object, e.g. { mode: "polar", axis: [0,0,1], count: 10 }')
   }
   const obj = rule as Record<string, unknown>
-  // `sites`（点表驱动）先判：它可能没写 mode，若先走模式归一会报"缺 mode"，把"不支持"
-  // 这一真实原因藏起来。
-  if (obj.sites !== undefined) {
-    throw new FaiProfileError(
-      'E_PATTERN_UNSUPPORTED',
-      'cad.pattern does not support sites yet — use fai.repeated for 2D contours, ' +
-        'or linearPattern/circularPattern for solids',
-    )
-  }
-  // 只做**模式归一与分派**：份数/间距/轴的合法性由被委托的 op 自己断言（`assertLinearArgs` /
-  // `circularStep` / grid 内部），错误码与文案因此与直接调用 op 完全一致——这是"不复制语义"
-  // 的一半；另一半是不复制 fusion 与 roleTable。
-  const mode = ruleMode(obj)
+  const as = optionsAs(options)
 
+  // `sites`（点表驱动）：可只写 sites 不写 mode；若同时写模式则必须一致。
+  const hasSites = obj.sites !== undefined
+  const hasModeKey = obj.mode !== undefined || obj.kind !== undefined || obj.type !== undefined
+  let mode: string
+  if (hasSites && !hasModeKey) {
+    mode = 'sites'
+  } else {
+    const declared = ruleMode(obj)
+    if (hasSites && declared !== 'sites') {
+      throw new FaiProfileError(
+        'E_PATTERN_CONFLICT',
+        `pattern rule has both sites and mode ${JSON.stringify(declared)} — use mode: "sites" for point-driven solids`,
+      )
+    }
+    mode = hasSites ? 'sites' : declared
+  }
+
+  if (as === 'shapes') {
+    if (mode === 'sites') parseSites(obj.sites)
+    return buildInstanceShapes(input, obj, mode)
+  }
+
+  // as:'fuse'：linear/polar/grid 仍委托既有 op（保留融合、keep、replica[k] 角色表）。
   if (mode === 'linear') {
     return asShape(linearPattern(input, dirOf(obj.dir, [1, 0, 0]), Number(obj.count), Number(obj.spacing)))
   }
@@ -129,6 +374,12 @@ async function planSolidPattern(input: Shape, rule: unknown): Promise<Shape> {
     const yCount = Number(y.count)
     const xSpacing = Number(x.spacing)
     const ySpacing = Number(y.spacing)
+    if (xCount * yCount > MAX_PATTERN_INSTANCES) {
+      throw new FaiProfileError(
+        'E_PATTERN_TOO_LARGE',
+        `pattern grid ${xCount}x${yCount} exceeds the limit ${MAX_PATTERN_INSTANCES} instances`,
+      )
+    }
     // 单轴 → 退化成 linear（`gridPattern` 的单向副本与 linear 同一几何，但角色表标签
     // 会变成 replica[ix_iy]，与 linear 的 replica[k] 不同；退让给 linear 保持标签稳定）。
     if (yCount === 1) return asShape(linearPattern(input, dirOf(x.dir, [1, 0, 0], 'x.dir'), xCount, xSpacing))
@@ -146,44 +397,64 @@ async function planSolidPattern(input: Shape, rule: unknown): Promise<Shape> {
     )
   }
   if (mode === 'sites') {
-    throw new FaiProfileError(
-      'E_PATTERN_UNSUPPORTED',
-      'cad.pattern does not support sites yet — use fai.repeated for 2D contours, ' +
-        'or linearPattern/circularPattern for solids',
-    )
+    // fuse 模式：逐点平移副本后一次 fuseAll（plan 2026-12-15 §9 预留路径）。
+    keepHidden(input)
+    const handles = buildInstanceHandles(input, obj, mode)
+    const kernel = getBrepApi()
+    let merged: BrepHandle
+    try {
+      merged = kernel.fuseAll(handles) as BrepHandle
+    } finally {
+      for (const h of handles) {
+        try { kernel.release(h) } catch { /* 已释放 */ }
+      }
+    }
+    return fromBrep(solidToShape(kernel, merged), { solid: merged })
   }
   throw new FaiProfileError('E_PATTERN_MODE', `unsupported pattern mode ${JSON.stringify(mode)} for solids`)
+}
+
+interface PatternFn {
+  (input: Shape, rule: unknown): Promise<Shape>
+  (input: Shape, rule: unknown, options: PatternOptions): Promise<Shape | Shape[]>
 }
 
 /**
  * 实体级阵列（统一规则入口）。
  *
- * 与草图 `cad.pattern` / `fai.repeated` **同一套规则对象**，向量升到三维；实现上只做
- * 参数翻译后交给既有 pattern op，因此融合、`keep`、`replica[k]` 角色表都不复制。
+ * 与草图 `cad.pattern` / `fai.repeated` **同一套规则对象**，向量升到三维。
  *
  * 支持的规则（其余模式显式报错，不猜）：
  * - `{ mode: 'linear', dir?: [x,y,z], count, spacing }`
  * - `{ mode: 'polar', axis?: [x,y,z], count, step?, center? }`（`step` 缺省 360/count，单位度）
- * - `{ mode: 'grid', x: { dir?, count, spacing }, y: { dir?, count, spacing } }`
+ * - `{ mode: 'grid', x: { dir?, count, spacing }, y: { dir?, count?, spacing } }`
+ * - `{ mode: 'sites', sites: [[x,y,z], …] }`（三维绝对位置表，实例原点平移到各点）
+ *
+ * 第三参选项（默认 `{ as: 'fuse' }`，保持原有融合行为与 `replica[k]` 角色表）：
+ * - `{ as: 'shapes' }`：返回 `Shape[]`，每份副本独立、不融合、不消费源 `shape`；
+ *   常与 `cad.boolean([base], tools, 'subtract')` 组合成一次成组差集。
  *
  * @group 特征
  * @inputs 1
  * @async true
  * @qual ok
  * @name pattern
- * @note BREP-only。keep 语义与角色表由被委托的 op 负责（`replica[k]` 命名照旧）。
- * @note `sites`（点表驱动实体阵列）**尚未支持**，显式抛 `E_PATTERN_UNSUPPORTED`；2D 轮廓的点表驱动请用 `fai.repeated`。
- * @returns Shape 全部副本融合（grid 为 compound）后的几何。
+ * @note BREP-only。keep 语义：默认 `as:'fuse'` 由被委托 op 负责（`replica[k]` 命名照旧）；
+ *       `as:'shapes'` 不融合、不产 `replica[k]` 角色表，源 `shape` 保留，返回的每个副本是独立 Shape。
+ * @returns 默认返回融合后的 Shape；`{ as: 'shapes' }` 返回 `Shape[]` 副本数组。
  * @param input - 目标几何。type:Shape required:true
  * @param rule - 阵列规则对象（与草图 pattern 同名同义）。type:object required:true
+ * @param options.as - 取值 fuse（缺省，融合为单实体）或 shapes（返回独立副本数组）。type:string required:false
  * @example
  * const ring = cad.pattern(blade, { mode: 'polar', axis: [0, 0, 1], count: 10 })
  * const mat = cad.pattern(cell, { mode: 'grid', x: { count: 3, spacing: 20 }, y: { count: 2, spacing: 20 } })
+ * const holes = cad.pattern(drill, { mode: 'sites', sites: [[10, 10, 0], [30, 10, 0]] }, { as: 'shapes' })
+ * const plate2 = cad.boolean([plate], holes, 'subtract')
  */
 export const pattern = defineOp({
   name: 'pattern',
   paramDims: { input: 'plain', rule: 'plain' },
-  brep: (input: Shape, rule: unknown) => planSolidPattern(input, rule),
+  brep: (input: Shape, rule: unknown, options?: PatternOptions) => planSolidPattern(input, rule, options),
   // 与被委托的 pattern op 同一来源类型：副本语义、命名族都归 replicate。
   naming: { kind: 'replicate', k: 0 } as Parameters<typeof defineOp>[0]['naming'],
-})
+}) as unknown as PatternFn

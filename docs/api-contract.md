@@ -726,6 +726,12 @@ Consumption is not hard-coded per op category; it is **declaration-driven**: con
 
 `fuse` is an alias of `union` and `cut` is an alias of `subtract` — the same function object, one implementation, no behavioural difference whatsoever (§10.1).
 
+### 10.2.1 Boolean default recovery and array-tool subtraction
+
+Boolean ops (`union` / `subtract` / `intersect`, their aliases, and `cad.boolean`) are robust by default: when the primary kernel result throws or fails the exit health check, both boolean paths share one fixed recovery ladder — `explode-solids` → `unify-inputs` → `grouped-boolean` → `fuzzy-*` (automatic `fuzzyValue = 1e-6` only when the caller did not pass `fuzzyValue` or `glue`). Each rung is re-checked by the same guard; the first passing rung is adopted and emits `W_BOOLEAN_AUTO_RECOVERED` (with `details.method`), honestly noting that face evolution / roleTable are lost. When every rung fails, the existing error code is still raised with `details.attempts` recording each rung's outcome. Where the primary result passes, behaviour is unchanged and no notice is emitted. To keep dense NURBS assemblies from stalling, R2–R4 are skipped (recorded as `skipped` in `attempts`) when total input faces exceed 128; R1 still runs.
+
+For an array of cutting tools, use `cad.pattern(tool, rule, { as: 'shapes' })` (independent copies, source kept, no fuse) together with `cad.boolean([base], tools, 'subtract')` (one grouped OCCT boolean call) instead of repeated `cad.subtract`. `cad.pattern` also accepts `{ mode: 'sites', sites: [[x,y,z], …] }` as a 3D absolute position table.
+
 ### 10.3 Uniform library function shape (`defineOp`)
 
 Library functions declare implementations with `defineOp` (`@faicad/faijs/sdk`); `defineOp` is the only op-declaration path — there is no hand-written dispatch (§8.1):

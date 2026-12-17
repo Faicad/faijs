@@ -15,15 +15,20 @@ import { solidToShape } from '../brep/brep-ops'
 import {
   booleanWithRoleTable,
 } from '../brep/face-evolution'
-import { getCurrentStmt,  nameOf, reportRuntimeNotice } from '../runtime-state'
+import { getCurrentStmt, getConfiguredBrepEngineId, nameOf, reportRuntimeNotice } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, inputRoleTable, isShape } from '../shape'
+import { getActiveBrepEngineId } from '../brep/engine/registry'
 import { OpError } from './internal/result-unwrap'
 import { defineOp } from '../sdk'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import type { Provenance } from '../topology/naming/lineage'
 import type { BrepEvolutionKind, BrepHandle } from '../brep/engine/types'
-import { booleanBrep as booleanOpBrep, unifyBooleanResult } from './boolean-op'
+import {
+  booleanBrep as booleanOpBrep,
+  runBooleanOpOnceForRecovery,
+  unifyBooleanResult,
+} from './boolean-op'
 
 type BooleanOperation = 'union' | 'subtract' | 'intersect'
 
@@ -49,8 +54,13 @@ import type { BooleanOptions } from './boolean-op'
 import { collectBooleanDetails, emitBooleanDiagnoseNotice } from './internal/boolean-diagnostics'
 // 布尔产物体检（体积/包围盒不变量）与确定性恢复（compound 拆 solid 成员重算）。
 // 背景与判据见这两个模块的头注（真实件实测表）。
-import { guardBooleanReport, assertBooleanGuard, measurableSolidHandles, finalizeBooleanHealth } from './internal/boolean-guard'
-import { recoverWithExplodedSolids } from './internal/boolean-recover'
+import { finalizeBooleanHealth, measurableSolidHandles } from './internal/boolean-guard'
+import {
+  runGuardedBoolean,
+  isContainerShape,
+  explodeCompoundSolids,
+  kernelOptionsForRecovery,
+} from './internal/boolean-recover'
 
 export { setBooleanOperandValidation }
 
@@ -277,8 +287,9 @@ function booleanBrepPrimary(inputs: Shape[], operation: BooleanOperation, option
     }
 
     if (useHistory) {
-      // §3.4：一次内核调用，A/B 拆流各自传播后合表（缝面 origin=本次语句 StmtId）
-      // V-C8：内核裸错误在此包一层——带上 op 名、两个输入的变量名与 cause。
+      // 主路径单次干净尝试：*WithHistory 抛错时由出口恢复阶梯处理（不再内嵌裸布尔/
+      // unify 重试，避免两处重试叠加与语义分叉）。内核裸错误在此包一层——带上 op 名、
+      // 两个输入的变量名与 cause。
       const prevTable = roleTable
       const toolTable = inputRoleTable(inputs[i]) as ReadonlyMap<unknown, unknown> | undefined
       // Phase 1.6：新 origin = 本次语句的 StmtId。
@@ -295,47 +306,21 @@ function booleanBrepPrimary(inputs: Shape[], operation: BooleanOperation, option
           outStmt,
         )
       } catch (cause) {
-        // GOTCHA: OCCT 的 *WithHistory 在两输入共享子结构/历史（如布尔产物的布尔）
-        // 时可能 "operation failed"，而同一几何的裸布尔可以成功。降级重试一次裸
-        // kernel[op]：几何结果正确，代价是丢本次面演化/roleTable（如实降级，同下方
-        // 裸路径语义）。裸布尔也失败时，再试 unifySameDomain(两输入) 后重算——
-        // 真实语料（disk-drive）中 tool 是布尔产物且与 target 共享子域，裸 cut 仍失败、
-        // unify 后成功。全部失败才真正抛错。
-        try {
-          resultSolid = kernel[op](prev, guardedTool ?? tool)
-          lastEvolution = undefined
-          roleTable = undefined
-          if (i > 1) kernel.release(prev)
-          continue
-        } catch {
-          try {
-            const uPrev = kernel.unifySameDomain(prev)
-            const uTool = kernel.unifySameDomain(guardedTool ?? tool)
-            resultSolid = kernel[op](uPrev, uTool)
-            kernel.release(uPrev)
-            kernel.release(uTool)
-            lastEvolution = undefined
-            roleTable = undefined
-            if (i > 1) kernel.release(prev)
-            continue
-          } catch {
-            const msg = cause instanceof Error ? cause.message : String(cause)
-            throw new OpError(
-              `boolean/${operation}`,
-              'E_OP_FAILED',
-              `[api/boolean] ${operation}: kernel ${op} failed for inputs ` +
-              `${nameOf(inputs[0]!) ?? 'input[0]'} × ${nameOf(inputs[i]!) ?? `input[${i}]`} — ${msg}`,
-              {
-                cause,
-                hint: 'Near-tangent or degenerate contact may cause boolean failure. ' +
-                  'Try: cad.subtract(a, b, { fuzzyValue: 1e-6 }) to merge near-coincident geometry, ' +
-                  'or cad.subtract(a, b, { glue: 1 }) for coplanar faces. ' +
-                  'If still failing, verify with volume/section comparison instead of boolean.',
-                docsRef: 'docs/ops-api-inventory.md#boolean',
-              },
-            )
-          }
-        }
+        const msg = cause instanceof Error ? cause.message : String(cause)
+        throw new OpError(
+          `boolean/${operation}`,
+          'E_OP_FAILED',
+          `[api/boolean] ${operation}: kernel ${op} failed for inputs ` +
+          `${nameOf(inputs[0]!) ?? 'input[0]'} × ${nameOf(inputs[i]!) ?? `input[${i}]`} — ${msg}`,
+          {
+            cause,
+            hint: 'Near-tangent or degenerate contact may cause boolean failure. ' +
+              'Try: cad.subtract(a, b, { fuzzyValue: 1e-6 }) to merge near-coincident geometry, ' +
+              'or cad.subtract(a, b, { glue: 1 }) for coplanar faces. ' +
+              'If still failing, verify with volume/section comparison instead of boolean.',
+            docsRef: 'docs/ops-api-inventory.md#boolean',
+          },
+        )
       }
       resultSolid = r.result
       lastEvolution = r.faceEvolution
@@ -419,79 +404,62 @@ function delegatesToBooleanOp(options?: BooleanOptions): boolean {
     (options.glue !== undefined || options.fuzzyValue !== undefined || options.simplifyAngularTolerance !== undefined)
 }
 
+/** 是否可走 occt 原生成组布尔（恢复 R3/R4 的引擎门；静态事实，不探测）。 */
+function canUseOcctGrouped(): boolean {
+  const active = getActiveBrepEngineId()
+  if (active !== null) return active === 'occt'
+  const configured = getConfiguredBrepEngineId()
+  return configured === null || configured === 'occt'
+}
+
 /**
- * 布尔出口 driver：主实现 → 体检 → （未过）确定性恢复 → 复检 → 显式报错。
+ * 成组一次布尔（恢复阶梯 R3/R4）。
+ * - union 的普通成组：`kernel.fuseAll`（L1 中立；含 compound 输入时跳过，交给 R1/R4）；
+ * - cut/common 与 fuzzy 级：occt 原生 `booleanOp` 全工具成组（非 occt 引擎跳过）。
+ */
+function groupedRecovery(
+  shapes: Shape[],
+  kind: 'fuse' | 'cut' | 'common',
+  options: BooleanOptions | undefined,
+  fuzzyValue?: number,
+): Shape | undefined {
+  const kernel = getBrepApi()
+  if (kind === 'fuse' && fuzzyValue === undefined) {
+    const effective = shapes.some((s) => isContainerShape(s))
+      ? explodeCompoundSolids(shapes).shapes
+      : shapes
+    if (effective.some((s) => isContainerShape(s))) return undefined
+    const handles = measurableSolidHandles(effective)
+    if (handles.length < 2) return undefined
+    const merged = kernel.fuseAll(handles) as BrepHandle
+    return fromBrep(solidToShape(kernel, merged), { solid: merged })
+  }
+  if (!canUseOcctGrouped()) return undefined
+  return runBooleanOpOnceForRecovery(shapes, kind, kernelOptionsForRecovery(options, fuzzyValue))
+}
+
+/**
+ * 布尔出口 driver：主实现 → 体检 → （抛错或未过）固定恢复阶梯 → 复检 → 显式报错。
  *
  * 为什么放在这一层而不在 primary 内部：primary 的提前返回路径里有**有意为空**的
  * 合法分支（OpenSCAD 丢弃语义的 emptySolid、cut 无刀时返回基体），那些不该被体检
  * 拦；由 driver 判定「正常算完的结果」最干净。
  */
 function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
-  const result = booleanBrepPrimary(inputs, operation, options)
-  // 带 glue/fuzzy/simplify 的委托路径：boolean-op 的 callBooleanOp 出口已体检+恢复。
-  if (delegatesToBooleanOp(options)) return result
-
-  const kernel = getBrepApi()
-  const handles = measurableSolidHandles(inputs)
-  const resultHandle = brepOf(result) as BrepHandle | undefined
-  if (handles.length < 2 || resultHandle === undefined) {
-    finalizeBooleanHealth(result, options, `boolean/${operation}`)
-    return result
-  }
+  // 带 glue/fuzzy/simplify 的委托路径：boolean-op 的 callBooleanOp 出口已体检+恢复阶梯。
+  if (delegatesToBooleanOp(options)) return booleanBrepPrimary(inputs, operation, options)
 
   const kind = operation === 'union' ? 'fuse' : operation === 'subtract' ? 'cut' : 'common'
-  const report = guardBooleanReport(kernel, kind, handles, resultHandle)
-  if (report.ok) {
-    finalizeBooleanHealth(result, options, `boolean/${operation}`)
-    return result
-  }
-
-  // 恢复①：compound 拆 solid 成员重算（对「布尔产物再布尔」实测稳定有效）。
-  const recovered = recoverWithExplodedSolids(inputs, kind, (shapes) =>
-    booleanBrepPrimary(shapes, operation, options),
-  )
-  if (recovered !== undefined) {
-    finalizeBooleanHealth(recovered, options, `boolean/${operation}`, true)
-    return recovered
-  }
-
-  // 恢复②：union 仍败 ⇒ 内核 fuseAll 一次调用（两输入时这是链式之外唯一的差别路径）。
-  // 若输入含 compound/compsolid，恢复①已经拆成员重算并复检过；再对原始 compound 跑
-  // fuseAll 只会重复同一 OCCT 退化路径（实测数分钟级仍失败），故跳过。
-  const hasContainerInput = inputs.some((s) => {
-    const h = brepOf(s) as BrepHandle | undefined
-    if (h === undefined) return false
-    try {
-      const t = String(kernel.shapeType(h)).toLowerCase()
-      return t === 'compound' || t === 'compsolid'
-    } catch {
-      return false
-    }
+  const outcome = runGuardedBoolean({
+    op: `boolean/${operation}`,
+    kind,
+    inputs,
+    rerun: (shapes) => booleanBrepPrimary(shapes, operation, options),
+    grouped: (shapes, k, fuzzyValue) => groupedRecovery(shapes, k, options, fuzzyValue),
+    autoFuzzy: options?.fuzzyValue === undefined && options?.glue === undefined,
   })
-  if (operation === 'union' && handles.length >= 2 && !hasContainerInput) {
-    let merged: BrepHandle | undefined
-    let adopted = false
-    try {
-      merged = kernel.fuseAll(handles) as BrepHandle
-      const r2 = guardBooleanReport(kernel, 'fuse', handles, merged)
-      if (r2.ok && r2.valid !== false) {
-        adopted = true
-        const mergedShape = fromBrep(solidToShape(kernel, merged), { solid: merged })
-        finalizeBooleanHealth(mergedShape, options, `boolean/${operation}`, true)
-        return mergedShape
-      }
-    } catch (err) {
-      if (err instanceof OpError) throw err
-      // 后端无 fuseAll / 调用失败：落到报错。
-    } finally {
-      if (merged !== undefined && !adopted) {
-        try { kernel.release(merged) } catch { /* 已释放 */ }
-      }
-    }
-  }
-
-  // 恢复无效 ⇒ 显式失败（invalid → E_BOOLEAN_INVALID_SHAPE；体积/包围盒 → E_BOOLEAN_SUSPECT）。
-  assertBooleanGuard(`boolean/${operation}`, report)
+  finalizeBooleanHealth(outcome.result, options, `boolean/${operation}`, outcome.recovered)
+  return outcome.result
 }
 
 function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
@@ -500,9 +468,13 @@ function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: Boo
     emitBooleanDiagnoseNotice(operation, inputs, options, result)
     return result
   } catch (err) {
-    const details = err instanceof OpError && err.details
+    const baseDetails = err instanceof OpError && err.details
       ? err.details
       : { boolean: collectBooleanDetails(operation, inputs, true) }
+    const errAttempts = (err as { attempts?: unknown }).attempts
+    const details = errAttempts !== undefined && baseDetails.attempts === undefined
+      ? { ...baseDetails, attempts: errAttempts }
+      : baseDetails
     if (err instanceof OpError) {
       throw new OpError(err.op, err.code, err.message, {
         cause: (err as { cause?: unknown }).cause ?? err,
@@ -570,6 +542,7 @@ export const union = defineOp({
  * @name subtract
  * @param shapes - 参与运算的几何（变量引用，第一个为主体）。type:Shape[] required:true
  * @returns Shape part0 减 part1 的差集（第一个为主体）。
+ * @note 默认鲁棒：出口体检失败/抛错时自动走固定恢复阶梯（explode-solids → unify-inputs → grouped-boolean → fuzzy-*，自动 fuzzy 仅在未显式给 fuzzyValue/glue 时），成功后发 `W_BOOLEAN_AUTO_RECOVERED`；全败仍抛既有错误码，`details.attempts` 记录每一级结果。
  * @param options.unify - 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（默认 false，会丢失面演化/roleTable）。type:boolean required:false
  * @example
  * const hollow = cad.subtract(part0, part1, { unify: true })
@@ -593,6 +566,7 @@ export const subtract = defineOp({
  * @name intersect
  * @param shapes - 参与运算的几何（变量引用）。type:Shape[] required:true
  * @returns Shape 所有输入的交集。
+ * @note 默认鲁棒：出口体检失败/抛错时自动走固定恢复阶梯（explode-solids → unify-inputs → grouped-boolean → fuzzy-*，自动 fuzzy 仅在未显式给 fuzzyValue/glue 时），成功后发 `W_BOOLEAN_AUTO_RECOVERED`；全败仍抛既有错误码，`details.attempts` 记录每一级结果。
  * @note 多输入是**链式**：`intersect(a, b, c)` ≡ `(a ∩ b) ∩ c`。这与
  *       `cad.boolean([a], [b, c], 'common')` 的「tools 成组」语义不同
  *       （后者 = `a ∩ (b ∪ c)`，实测 2026-12-14：a=10³ 居中 + 两根不连通穿体圆柱，
@@ -657,6 +631,7 @@ export const cut = subtract
  * @name fuse
  * @param shapes - 参与运算的几何（变量引用，≥2 个）。type:Shape[] required:true
  * @returns Shape 所有输入的并集。
+ * @note 默认鲁棒：出口体检失败/抛错时自动走固定恢复阶梯（explode-solids → unify-inputs → grouped-boolean → fuzzy-*，自动 fuzzy 仅在未显式给 fuzzyValue/glue 时），成功后发 `W_BOOLEAN_AUTO_RECOVERED`；全败仍抛既有错误码，`details.attempts` 记录每一级结果。
  * @param options.unify - 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（默认 false）。type:boolean required:false
  * @example
  * const joined = cad.fuse(part0, part1, { unify: true })

@@ -18,7 +18,10 @@ import { createRuntime, type CadRuntime } from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { getBrepApi } from '../../src/brep/handle-bridge'
+import { brepOf } from '../../src/shape'
+import type { Shape } from '../../src/shape/types'
 import { asPartName } from '../../src/identity'
+import { executeScript } from '../../src/node-host/execute-script'
 
 function ports(): HostPorts {
   return { events: { emit: () => undefined } } as HostPorts
@@ -130,13 +133,13 @@ describe('cad.pattern — 错误路径', () => {
     expect(out.failedAt?.message ?? '').toMatch(/unsupported pattern mode/)
   }, 120_000)
 
-  it('sites → E_PATTERN_UNSUPPORTED（显式延后，不静默降级）', async () => {
+  it('sites 是三维点表，2D 点按非法点报 E_PATTERN_INVALID_COUNT（不静默降级）', async () => {
     const out = await runtime.execute([
       'const c = cad.box(1 * MM, 1 * MM, 1 * MM)',
       'const p = cad.pattern(c, { sites: [[0, 0], [5, 5]] })',
     ].join('\n'))
     expect(out.failedAt).toBeDefined()
-    expect(out.failedAt?.message ?? '').toMatch(/E_PATTERN_UNSUPPORTED/)
+    expect(out.failedAt?.message ?? '').toMatch(/E_PATTERN_INVALID_COUNT/)
   }, 120_000)
 
   it('计数非法仍由被委托的 op 报原有错误码（E_PATTERN_INVALID_COUNT）', async () => {
@@ -155,5 +158,134 @@ describe('cad.pattern — 错误路径', () => {
     ].join('\n'))
     expect(out.failedAt).toBeDefined()
     expect(out.failedAt?.message ?? '').toMatch(/E_PATTERN_INVALID_STEP/)
+  }, 120_000)
+
+  it('sites 空表 → E_PATTERN_INVALID_COUNT', async () => {
+    const out = await runtime.execute([
+      'const c = cad.box(1 * MM, 1 * MM, 1 * MM)',
+      'const p = cad.pattern(c, { mode: "sites", sites: [] })',
+    ].join('\n'))
+    expect(out.failedAt).toBeDefined()
+    expect(out.failedAt?.message ?? '').toMatch(/E_PATTERN_INVALID_COUNT/)
+  }, 120_000)
+
+  it('sites 与 mode 冲突 → E_PATTERN_CONFLICT', async () => {
+    const out = await runtime.execute([
+      'const c = cad.box(1 * MM, 1 * MM, 1 * MM)',
+      'const p = cad.pattern(c, { mode: "linear", count: 2, spacing: 1 * MM, sites: [[0, 0, 0]] })',
+    ].join('\n'))
+    expect(out.failedAt).toBeDefined()
+    expect(out.failedAt?.message ?? '').toMatch(/E_PATTERN_CONFLICT/)
+  }, 120_000)
+
+  it('options.as 非法值 → E_PATTERN_INVALID_AS', async () => {
+    const out = await runtime.execute([
+      'const c = cad.box(1 * MM, 1 * MM, 1 * MM)',
+      'const p = cad.pattern(c, { mode: "linear", count: 2, spacing: 1 * MM }, { as: "list" })',
+    ].join('\n'))
+    expect(out.failedAt).toBeDefined()
+    expect(out.failedAt?.message ?? '').toMatch(/E_PATTERN_INVALID_AS/)
+  }, 120_000)
+})
+
+
+function toolShapes(out: { activeValues?: Map<string, unknown> }): Shape[] {
+  return out.activeValues?.get('tools') as Shape[]
+}
+function volumeOf(s: Shape): number {
+  return getBrepApi().getVolume(brepOf(s) as never)
+}
+function bboxMinOf(s: Shape): [number, number, number] {
+  const b = getBrepApi().getBoundingBox(brepOf(s) as never, true)
+  return [b.xmin, b.ymin, b.zmin]
+}
+
+describe('cad.pattern — as:"shapes" 与 sites（阵列刀体一次差集）', () => {
+  for (const [label, rule] of [
+    ['linear', '{ mode: "linear", dir: [1, 0, 0], count: 3, spacing: 5 }'],
+    ['sites', '{ mode: "sites", sites: [[0, 0, 0], [5, 0, 0], [10, 0, 0]] }'],
+  ] as const) {
+    it(`${label} 返回 3 个独立副本，源保留，并可与一次成组差集组合`, async () => {
+      const shapeOut = await executeScript([
+        'let c = cad.box(1, 1, 1)',
+        `let tools = cad.pattern(c, ${rule}, { as: "shapes" })`,
+        'let vc = cad.volume(c)',
+      ].join('\n'), { includeOutputs: true })
+      expect(shapeOut.failedAt).toBeUndefined()
+      expect(Number(shapeOut.activeValues?.get('vc'))).toBeCloseTo(1, 6)
+      const tools = toolShapes(shapeOut)
+      expect(tools).toHaveLength(3)
+      for (const v of tools.map((t) => volumeOf(t))) expect(v).toBeCloseTo(1, 6)
+      expect(bboxMinOf(tools[0]!)[0]).toBeCloseTo(0, 6)
+      expect(bboxMinOf(tools[1]!)[0]).toBeCloseTo(5, 6)
+      expect(bboxMinOf(tools[2]!)[0]).toBeCloseTo(10, 6)
+
+      const cutOut = await executeScript([
+        'let c = cad.box(1, 1, 1)',
+        `let tools = cad.pattern(c, ${rule}, { as: "shapes" })`,
+        'let plate = cad.box(20, 5, 5)',
+        'let out = cad.boolean([plate], tools, "subtract")',
+        'let vout = cad.volume(out)',
+      ].join('\n'), { includeOutputs: true })
+      expect(cutOut.failedAt).toBeUndefined()
+      expect(Number(cutOut.activeValues?.get('vout'))).toBeCloseTo(500 - 3, 5)
+    }, 120_000)
+  }
+
+  it('polar 4 份 90° 绕 z：每个副本独立、总体积与 fuse 模式一致', async () => {
+    const shapeOut = await executeScript([
+      'let c = cad.box(1, 1, 1)',
+      'let moved = cad.translate(c, [10, 0, 0])',
+      'let tools = cad.pattern(moved, { mode: "polar", axis: [0, 0, 1], count: 4 }, { as: "shapes" })',
+      'let vf = cad.volume(cad.pattern(moved, { mode: "polar", axis: [0, 0, 1], count: 4 }))',
+    ].join('\n'), { includeOutputs: true })
+    expect(shapeOut.failedAt).toBeUndefined()
+    const tools = toolShapes(shapeOut)
+    expect(tools).toHaveLength(4)
+    for (const v of tools.map(volumeOf)) expect(v).toBeCloseTo(1, 6)
+    expect(Number(shapeOut.activeValues?.get('vf'))).toBeCloseTo(4, 6)
+  }, 120_000)
+
+  it('grid 2×3：返回 6 个副本，位置正确', async () => {
+    const out = await executeScript([
+      'let c = cad.box(1, 1, 1)',
+      'let tools = cad.pattern(c, {',
+      '  mode: "grid",',
+      '  x: { dir: [1, 0, 0], count: 2, spacing: 4 },',
+      '  y: { dir: [0, 1, 0], count: 3, spacing: 2 },',
+      '}, { as: "shapes" })',
+    ].join('\n'), { includeOutputs: true })
+    expect(out.failedAt).toBeUndefined()
+    const tools = toolShapes(out)
+    expect(tools).toHaveLength(6)
+    const last = bboxMinOf(tools[5]!)
+    expect(last[0]).toBeCloseTo(4, 6)
+    expect(last[1]).toBeCloseTo(4, 6)
+  }, 120_000)
+
+  it('sites 与 as:"fuse" 组合：融合成单个 compound，体积为各份之和', async () => {
+    const out = await executeScript([
+      'let c = cad.box(1, 1, 1)',
+      'let p = cad.pattern(c, { mode: "sites", sites: [[0, 0, 0], [5, 0, 0]] })',
+      'let v = cad.volume(p)',
+    ].join('\n'), { includeOutputs: true })
+    expect(out.failedAt).toBeUndefined()
+    expect(Number(out.activeValues?.get('v'))).toBeCloseTo(2, 6)
+  }, 120_000)
+
+  it('8 孔极坐标阵列刀体 + cad.boolean 一次成组差集：体积=解析值、无使用后消费告警、源可复用两批', async () => {
+    const out = await executeScript([
+      'let plate = cad.box(20, 20, 5, { pnt: [-10, -10, 0] })',
+      'let tool = cad.box(1, 1, 5, { pnt: [3, -0.5, 0] })',
+      'let holes = cad.pattern(tool, { mode: "polar", axis: [0, 0, 1], count: 8 }, { as: "shapes" })',
+      'let holes2 = cad.pattern(tool, { mode: "polar", axis: [0, 0, 1], count: 8 }, { as: "shapes" })',
+      'let out = cad.boolean([plate], holes, "subtract")',
+      'let v = cad.volume(out)',
+      'let v2 = cad.volume(tool)',
+    ].join('\n'), { includeOutputs: true })
+    expect(out.failedAt).toBeUndefined()
+    expect(Number(out.activeValues?.get('v'))).toBeCloseTo(2000 - 40, 5)
+    expect(Number(out.activeValues?.get('v2'))).toBeCloseTo(5, 6)
+    expect(out.diagnosticEntries.some((e) => e.code === 'W_USE_AFTER_CONSUME')).toBe(false)
   }, 120_000)
 })

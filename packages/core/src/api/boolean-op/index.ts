@@ -45,8 +45,12 @@ import { collectBooleanDetails, emitBooleanDiagnoseNotice } from '../internal/bo
 // 布尔产物体检（体积/包围盒不变量）与确定性恢复（compound 拆 solid 成员重算）。
 // 背景与判据见这两个模块的头注（真实件实测表）。与 `api/boolean` 的链式出口
 // 共用同一套「主实现 → 体检 → 恢复 → 显式报错」，避免两条布尔路径行为漂移。
-import { guardBooleanReport, assertBooleanGuard, measurableSolidHandles, finalizeBooleanHealth } from '../internal/boolean-guard'
-import { recoverWithExplodedSolids } from '../internal/boolean-recover'
+import { finalizeBooleanHealth } from '../internal/boolean-guard'
+import {
+  runGuardedBoolean,
+  kernelOptionsForRecovery,
+  type RecoveryBooleanOptions,
+} from '../internal/boolean-recover'
 import { OpError } from '../internal/result-unwrap'
 
 /** 内核口径的布尔算子（内部规范化后只剩这三个；映射到 occt-wasm 的 `BooleanOp` 枚举值）。 */
@@ -365,39 +369,45 @@ export function unifyBooleanResult(result: Shape): Shape {
 }
 
 /**
- * 布尔出口 driver：原生调用 → 体检 → （未过）确定性恢复 → 复检 → 显式报错。
+ * 供 `api/boolean` 的恢复阶梯调用的成组入口：与 `runBooleanOpOnce` 同一实现，
+ * 只做选项净化（去掉 unify/diagnose/expectSolids 等非内核字段）+ fuzzy 覆盖。
+ * 不做体检（体检由调用方的恢复驱动负责）。
+ * @param shapes - 布尔输入（cut/common 下第一个为 base）。
+ * @param kind - 内核算子口径（fuse/cut/common）。
+ * @param options - 内核选项（可只含 glue/fuzzy/simplify/clearance）。
+ * @returns 单次内核布尔结果 Shape（未体检）。
+ */
+export function runBooleanOpOnceForRecovery(
+  shapes: Shape[],
+  kind: BooleanKind,
+  options?: BooleanOptions,
+): Shape {
+  return runBooleanOpOnce(shapes, kind, kernelOptionsForRecovery(options) as BooleanOptions)
+}
+
+/**
+ * 布尔出口 driver：原生调用 → 体检 → （抛错或未过）固定恢复阶梯 → 复检 → 显式报错。
  *
- * 与 `api/boolean` 的链式出口同一套纪律（背景见 `internal/boolean-guard.ts` 头注）：
- * OCCT 在退化接触上不报错只给坏几何，出口用体积/包围盒不变量拦；命中后先试
- * 「compound 拆 solid 成员重算」，仍败则抛 `E_BOOLEAN_SUSPECT`——绝不把坏壳
- * 静默交回脚本面。
+ * 与 `api/boolean` 的链式出口共用 `internal/boolean-recover` 的同一套阶梯
+ * （explode-solids → unify-inputs → grouped-boolean → fuzzy-*），避免两条布尔
+ * 路径行为漂移。绝不把坏壳静默交回脚本面。
  */
 function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOptions): Shape {
-  const result = runBooleanOpOnce(shapes, kind, options)
-
-  const kernel = getBrepApi()
-  const handles = measurableSolidHandles(shapes)
-  const resultHandle = brepOf(result) as BrepHandle | undefined
-  if (handles.length < 2 || resultHandle === undefined) {
-    finalizeBooleanHealth(result, options, `boolean/${kind}`)
-    return result
-  }
-
-  const report = guardBooleanReport(kernel, kind, handles, resultHandle)
-  if (report.ok) {
-    finalizeBooleanHealth(result, options, `boolean/${kind}`)
-    return result
-  }
-
-  // 恢复①：compound 拆 solid 成员重算（对「布尔产物再布尔」实测稳定有效）。
-  const recovered = recoverWithExplodedSolids(shapes, kind, (s) => runBooleanOpOnce(s, kind, options))
-  if (recovered !== undefined) {
-    finalizeBooleanHealth(recovered, options, `boolean/${kind}`, true)
-    return recovered
-  }
-
-  // 恢复无效 ⇒ 显式失败（invalid → E_BOOLEAN_INVALID_SHAPE；体积/包围盒 → E_BOOLEAN_SUSPECT）。
-  assertBooleanGuard(`boolean/${kind}`, report)
+  const outcome = runGuardedBoolean({
+    op: `boolean/${kind}`,
+    kind,
+    inputs: shapes,
+    rerun: (s) => runBooleanOpOnce(s, kind, options),
+    grouped: (s, k, fuzzyValue) =>
+      runBooleanOpOnce(
+        s,
+        k,
+        kernelOptionsForRecovery(options as RecoveryBooleanOptions | undefined, fuzzyValue) as BooleanOptions,
+      ),
+    autoFuzzy: options?.fuzzyValue === undefined && options?.glue === undefined,
+  })
+  finalizeBooleanHealth(outcome.result, options, `boolean/${kind}`, outcome.recovered)
+  return outcome.result
 }
 
 /**
@@ -412,6 +422,11 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
  *       非 occt 引擎执行前报错；brep_mock 不拦截。
  *       血缘：原生只回扁平的面 hash 列表（modified/generated/deleted），不是
  *       输入面→结果面的映射，无法构造 faceEvolution，故 naming 为 unmodeled。
+ *       默认鲁棒：出口体检失败/抛错时自动走固定恢复阶梯（explode-solids →
+ *       unify-inputs → grouped-boolean → fuzzy-*，自动 fuzzy 仅在未显式给
+ *       fuzzyValue/glue 时），成功后发 `W_BOOLEAN_AUTO_RECOVERED`；全败仍抛既有
+ *       错误码，`details.attempts` 记录每一级结果。阵列刀体一次差集写法：
+ *       `cad.pattern(tool, rule, { as: 'shapes' })` + `cad.boolean([base], tools, 'subtract')`。
  * @returns Shape 布尔结果。
  * @param args - 参与运算的形状（≥1）。type:Shape[] required:true
  * @param tools - 工具形状组（≥1，**成组**参与：一次内核调用，`∪tools` 作为一侧）。type:Shape[] required:true
@@ -432,6 +447,9 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
  * const hit = cad.boolean([blank], [hole1, hole2], 'intersect')
  * // 链式交集请用变参形态： (blank ∩ hole1) ∩ hole2
  * const chain = cad.intersect(blank, hole1, hole2)
+ * // 阵列刀体一次差集
+ * const holes = cad.pattern(hole, { mode: 'polar', axis: [0, 0, 1], count: 8 }, { as: 'shapes' })
+ * const drilled = cad.boolean([plate], holes, 'subtract')
  */
 export const boolean = defineOp({
   name: 'boolean',

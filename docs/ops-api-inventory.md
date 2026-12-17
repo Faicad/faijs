@@ -56,12 +56,13 @@ faijs 对外 API 全面采用 `Result` / `BrepError` 体系（`ok` / `err` / `is
 | `W_ANGLE_GUESS` | warn | 角度槽收到一个既非 π 倍数、又不在 `[0, 2π)` 弧度区间的小数，按度解释 | 写单位：`90 * DEGREE` 或 `Math.PI/2` |
 | `W_RADIAN_INFERRED` / `E_RADIAN_INFERRED` | warn/info | 角度槽把裸小数当成弧度折叠（静态量纲层） | 同上，显式写单位 |
 | `W_BOOLEAN_TOOLS_GROUPED` | warn | `boolean(args, tools, "common")` 收到多个 tools：它们**成组**（并集）参与，不是链式 | 链式相交请写 `cad.intersect(a, b, c)` |
+| `W_BOOLEAN_AUTO_RECOVERED` | warn | 主布尔结果未通过体检/抛错，已用固定恢复阶梯某一级（explode-solids / unify-inputs / grouped-boolean / fuzzy-*）重算成功；丢失面演化/roleTable | 需要命名/面演化时改建模；查看 notice 的 details.method |
 | `W_COINCIDENT_CUT_GUARD` | warn | 刀体与目标贴面（共面），自动外扩一点点以免静默失效 | 检查刀体位置；需要精确贴面切请显式外扩 |
 | `W_USE_AFTER_CONSUME` | warn | 变量在布尔里被消费（tombstone）后又被引用 | 加 `.keep()`，或先复制一份再用 |
 | `W_DETERMINISM` | info | 同一脚本两次执行结果不一致（遍历顺序 / 时间戳等） | 固定输入顺序；把不确定性挪出几何 |
 | `W_UNCLASSIFIED` | info | 旧路径上报的提示没有 code（兜底归类） | 该条提示的源头需要补 code |
 
-错误侧（`failedAt.code`）另有 `E_OP_FAILED` / `E_ARGS_FORM` / `E_ARGS_POSITIONAL` / `E_ANCHOR_CONFLICT` / `E_INVALID_ALIGN` / `E_ANGLE_OUT_OF_RANGE` / `E_PATTERN_INVALID_COUNT` / `E_PATTERN_INVALID_STEP` / `E_SECTION_NOT_PLANAR` / `E_SECTION_FACE_FAILED` / `E_DIM_*` 等；结构化错误（`FaijsError`）还带 `hint` 与 `docsRef`，报错即文档。
+错误侧（`failedAt.code`）另有 `E_OP_FAILED` / `E_ARGS_FORM` / `E_ARGS_POSITIONAL` / `E_ANCHOR_CONFLICT` / `E_INVALID_ALIGN` / `E_ANGLE_OUT_OF_RANGE` / `E_PATTERN_INVALID_COUNT` / `E_PATTERN_INVALID_STEP` / `E_PATTERN_INVALID_AS` / `E_PATTERN_CONFLICT` / `E_SECTION_NOT_PLANAR` / `E_SECTION_FACE_FAILED` / `E_DIM_*` 等；结构化错误（`FaijsError`）还带 `hint` 与 `docsRef`，报错即文档。
 
 ---
 
@@ -1345,6 +1346,9 @@ const joined = cad.boolean([p1, p2], [p3], 'unite', { fuzzyValue: 1e-4 })
 const hit = cad.boolean([blank], [hole1, hole2], 'intersect')
 // 链式交集请用变参形态： (blank ∩ hole1) ∩ hole2
 const chain = cad.intersect(blank, hole1, hole2)
+// 阵列刀体一次差集
+const holes = cad.pattern(hole, { mode: 'polar', axis: [0, 0, 1], count: 8 }, { as: 'shapes' })
+const drilled = cad.boolean([plate], holes, 'subtract')
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -1360,7 +1364,7 @@ const chain = cad.intersect(blank, hole1, hole2)
 
 **同步**。Shape 布尔结果。
 
-> 平台 op：仅 occt 引擎（原生 booleanOp，L1 契约无对应成员）。 非 occt 引擎执行前报错；brep_mock 不拦截。 血缘：原生只回扁平的面 hash 列表（modified/generated/deleted），不是 输入面→结果面的映射，无法构造 faceEvolution，故 naming 为 unmodeled。
+> 平台 op：仅 occt 引擎（原生 booleanOp，L1 契约无对应成员）。 非 occt 引擎执行前报错；brep_mock 不拦截。 血缘：原生只回扁平的面 hash 列表（modified/generated/deleted），不是 输入面→结果面的映射，无法构造 faceEvolution，故 naming 为 unmodeled。 默认鲁棒：出口体检失败/抛错时自动走固定恢复阶梯（explode-solids → unify-inputs → grouped-boolean → fuzzy-*，自动 fuzzy 仅在未显式给 fuzzyValue/glue 时），成功后发 `W_BOOLEAN_AUTO_RECOVERED`；全败仍抛既有 错误码，`details.attempts` 记录每一级结果。阵列刀体一次差集写法： `cad.pattern(tool, rule, { as: 'shapes' })` + `cad.boolean([base], tools, 'subtract')`。
 
 ### 5.2 `boss` ✅
 
@@ -1762,6 +1766,8 @@ const joined = cad.fuse(part0, part1, { unify: true })
 
 **异步**。Shape 所有输入的并集。
 
+> 默认鲁棒：出口体检失败/抛错时自动走固定恢复阶梯（explode-solids → unify-inputs → grouped-boolean → fuzzy-*，自动 fuzzy 仅在未显式给 fuzzyValue/glue 时），成功后发 `W_BOOLEAN_AUTO_RECOVERED`；全败仍抛既有错误码，`details.attempts` 记录每一级结果。
+
 ### 5.19 `gridPattern` ✅
 
 二维栅格阵列：沿 directionX × directionY 复制 countX×countY 份（含原位置）。
@@ -1798,6 +1804,8 @@ const overlap = cad.intersect(part0, part1, { unify: true })
 
 **异步**。Shape 所有输入的交集。
 
+> 默认鲁棒：出口体检失败/抛错时自动走固定恢复阶梯（explode-solids → unify-inputs → grouped-boolean → fuzzy-*，自动 fuzzy 仅在未显式给 fuzzyValue/glue 时），成功后发 `W_BOOLEAN_AUTO_RECOVERED`；全败仍抛既有错误码，`details.attempts` 记录每一级结果。
+>
 > 多输入是**链式**：`intersect(a, b, c)` ≡ `(a ∩ b) ∩ c`。这与 `cad.boolean([a], [b, c], 'common')` 的「tools 成组」语义不同 （后者 = `a ∩ (b ∪ c)`，实测 2026-12-14：a=10³ 居中 + 两根不连通穿体圆柱， 成组给 62.83、链式给 0）。两个入口都合法；成组那条运行时会报一条 notice。
 
 ### 5.21 `linearPattern` ✅
@@ -1929,22 +1937,23 @@ const outer = cad.offset2d(c, 2)
 
 ### 5.27 `pattern` ✅
 
-实体级阵列（统一规则入口）。 与草图 `cad.pattern` / `fai.repeated` **同一套规则对象**，向量升到三维；实现上只做 参数翻译后交给既有 pattern op，因此融合、`keep`、`replica[k]` 角色表都不复制。 支持的规则（其余模式显式报错，不猜）： - `{ mode: 'linear', dir?: [x,y,z], count, spacing }` - `{ mode: 'polar', axis?: [x,y,z], count, step?, center? }`（`step` 缺省 360/count，单位度） - `{ mode: 'grid', x: { dir?, count, spacing }, y: { dir?, count, spacing } }`
+实体级阵列（统一规则入口）。 与草图 `cad.pattern` / `fai.repeated` **同一套规则对象**，向量升到三维。 支持的规则（其余模式显式报错，不猜）： - `{ mode: 'linear', dir?: [x,y,z], count, spacing }` - `{ mode: 'polar', axis?: [x,y,z], count, step?, center? }`（`step` 缺省 360/count，单位度） - `{ mode: 'grid', x: { dir?, count, spacing }, y: { dir?, count?, spacing } }` - `{ mode: 'sites', sites: [[x,y,z], …] }`（三维绝对位置表，实例原点平移到各点） 第三参选项（默认 `{ as: 'fuse' }`，保持原有融合行为与 `replica[k]` 角色表）： - `{ as: 'shapes' }`：返回 `Shape[]`，每份副本独立、不融合、不消费源 `shape`； 常与 `cad.boolean([base], tools, 'subtract')` 组合成一次成组差集。
 
 ```js
 const ring = cad.pattern(blade, { mode: 'polar', axis: [0, 0, 1], count: 10 })
 const mat = cad.pattern(cell, { mode: 'grid', x: { count: 3, spacing: 20 }, y: { count: 2, spacing: 20 } })
+const holes = cad.pattern(drill, { mode: 'sites', sites: [[10, 10, 0], [30, 10, 0]] }, { as: 'shapes' })
+const plate2 = cad.boolean([plate], holes, 'subtract')
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `rule` | `object` | ✅ | — | 阵列规则对象（与草图 pattern 同名同义） |
+| `as` | `string` |  | — | 取值 fuse（缺省，融合为单实体）或 shapes（返回独立副本数组） |
 
-**异步**。Shape 全部副本融合（grid 为 compound）后的几何。
+**异步**。默认返回融合后的 Shape；`{ as: 'shapes' }` 返回 `Shape[]` 副本数组。
 
-> BREP-only。keep 语义与角色表由被委托的 op 负责（`replica[k]` 命名照旧）。
->
-> `sites`（点表驱动实体阵列）**尚未支持**，显式抛 `E_PATTERN_UNSUPPORTED`；2D 轮廓的点表驱动请用 `fai.repeated`。
+> BREP-only。keep 语义：默认 `as:'fuse'` 由被委托 op 负责（`replica[k]` 命名照旧）； `as:'shapes'` 不融合、不产 `replica[k]` 角色表，源 `shape` 保留，返回的每个副本是独立 Shape。
 
 ### 5.28 `pocket` ✅
 
@@ -2124,6 +2133,8 @@ const hollow = cad.subtract(part0, part1, { unify: true })
 | `unify` | `boolean` |  | false，会丢失面演化/roleTable）。type:boolean required:false | 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（ |
 
 **异步**。Shape part0 减 part1 的差集（第一个为主体）。
+
+> 默认鲁棒：出口体检失败/抛错时自动走固定恢复阶梯（explode-solids → unify-inputs → grouped-boolean → fuzzy-*，自动 fuzzy 仅在未显式给 fuzzyValue/glue 时），成功后发 `W_BOOLEAN_AUTO_RECOVERED`；全败仍抛既有错误码，`details.attempts` 记录每一级结果。
 
 ### 5.38 `sweepRaw` ✅
 

@@ -155,6 +155,15 @@ const API_ENTRIES: Record<string, ApiEntry> = {
     note: 'rigid placement: rotate (quaternion, about local origin) then translate; = FreeCAD Placement T∘R',
   },
 
+  // ── 阵列（规则对象） ──
+  pattern: {
+    inputs: 1,
+    args: 'shape: Shape, rule: { mode?: string; kind?: string; type?: string; dir?: [number, number, number]; count?: number; spacing?: number; axis?: [number, number, number]; step?: number; center?: [number, number, number]; x?: any; y?: any; sites?: [number, number, number][] }, options?: { as?: "fuse" | "shapes" }',
+    params: 'never',
+    returns: 'Promise<Shape | Shape[]>',
+    note: 'options.as: "fuse" (default, fused Shape with replica[k] roles) | "shapes" (independent Shape[] copies, source kept; combine with cad.boolean([base], tools, "subtract") for one grouped cut)',
+  },
+
   // ── 布尔类 ──
   union: {
     inputs: 2,
@@ -306,6 +315,7 @@ const ORDER = [
   'box', 'sphere', 'cylinder', 'cone', 'wedge',
   'screw', 'sdf', 'import_brep', 'import_step',
   'translate', 'rotate_euler', 'scale', 'scale3d', 'place',
+  'pattern',
   'union', 'subtract', 'intersect',
   'extrude', 'chamfer', 'knurl',
   'compound',
@@ -340,6 +350,7 @@ function generate(): string {
   const sections: Array<[string, string[]]> = [
     ['创建', ['box', 'sphere', 'cylinder', 'cone', 'wedge', 'screw', 'sdf', 'import_brep', 'import_step']],
     ['变换', ['translate', 'rotate_euler', 'scale', 'scale3d', 'place']],
+    ['阵列', ['pattern']],
     ['布尔', ['union', 'subtract', 'intersect']],
     ['拉伸', ['extrude']],
     ['滚花', ['knurl']],
