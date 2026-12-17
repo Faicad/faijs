@@ -26,9 +26,9 @@ import type { Provenance } from '../topology/naming/lineage'
 import { Blueprint } from '../geometry2d/blueprint'
 import { CompoundBlueprint } from '../geometry2d/compound-blueprint'
 import { organiseBlueprints } from '../geometry2d/organise'
-import { curveBounds, evaluateCurve2d } from '../geometry2d/curve2d'
+import { evaluateCurve2d } from '../geometry2d/curve2d'
 import { profileSegToCurve, type ProfileSegLike } from '../geometry2d/adapt'
-import { liftPointToPlane } from '../geometry2d/bridge/lift-on-plane'
+import { liftPointToPlane, liftCurve2dToPlane } from '../geometry2d/bridge/lift-on-plane'
 import type { Plane } from '../geometry2d/bridge/plane'
 import { angleSlotToRadians } from '../units'
 import { reportRuntimeNotice } from '../runtime-state'
@@ -751,25 +751,14 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): Re
           edges.push(kernel.makeArcEdge(pt3(evaluateCurve2d(c, 0)), pt3(evaluateCurve2d(c, 0.5)), pt3(evaluateCurve2d(c, 1))))
           break
         }
-        const b = curveBounds(c)
-        const pts: Array<{ x: number; y: number; z: number }> = []
-        for (let k = 0; k <= 32; k++) {
-          const t = b.first + ((b.last - b.first) * k) / 32
-          pts.push(pt3(evaluateCurve2d(c, t)))
-        }
-        for (let k = 0; k < pts.length - 1; k++) edges.push(kernel.makeLineEdge(pts[k]!, pts[k + 1]!))
+        // Exact trimmed curve lift (B-spline / ellipse / ...): keep a real
+        // NURBS/analytic edge and split by parameter, never sample into lines.
+        edges.push(...liftCurve2dToPlane(kernel, plane, c))
         break
       }
       case 'ellipse':
       case 'bspline': {
-        const b = curveBounds(c)
-        const n = 32
-        const pts: Array<{ x: number; y: number; z: number }> = []
-        for (let k = 0; k <= n; k++) {
-          const t = b.first + ((b.last - b.first) * k) / n
-          pts.push(pt3(evaluateCurve2d(c, t)))
-        }
-        for (let k = 0; k < pts.length - 1; k++) edges.push(kernel.makeLineEdge(pts[k]!, pts[k + 1]!))
+        edges.push(...liftCurve2dToPlane(kernel, plane, c))
         break
       }
     }
