@@ -11,6 +11,7 @@
     @faicad/faijs (core) -> @faicad/faijs-mesh
     -> @faicad/faijs-viewer -> @faicad/cq-compat-compare
     -> @faicad/faijs-gears -> @faicad/faijs-fasteners -> @faicad/sheetmetal
+    -> @faicad/faijs-all (umbrella)
 
 .PARAMETER DryRun
   Only run checks/build/pack-assert; do NOT actually publish (recommended default;
@@ -79,17 +80,20 @@ function Run-Npm {
 # (and its assembly layer with it, 2026-10-02) and is deliberately withheld.
 # The family publishes under ONE lockstep version (step 1 below): a package
 # that needs a different version line cannot live in this list.
+# @faicad/faijs-all is the umbrella package — published last, no dist/ build.
 $Packages = @(
-  @{ Name = '@faicad/faijs';           Path = 'packages/core' },
+  @{ Name = '@faicad/faijs';           Path = 'packages/core';        IsUmbrella = $false },
   # @faicad/faijs-mesh must be built+published before the viewer: the viewer has
   # a peerDependency on it (file:../mesh dev link), so its tsc build resolves
   # '@faicad/faijs-mesh/browser' from packages/mesh/dist.
-  @{ Name = '@faicad/faijs-mesh';      Path = 'packages/mesh' },
-  @{ Name = '@faicad/faijs-viewer';     Path = 'packages/faijs-viewer' },
-  @{ Name = '@faicad/cq-compat-compare'; Path = 'packages/cq-compat-compare' },
-  @{ Name = '@faicad/faijs-gears';     Path = 'packages/faijs-gears' },
-  @{ Name = '@faicad/faijs-fasteners'; Path = 'packages/faijs-fasteners' },
-  @{ Name = '@faicad/sheetmetal';       Path = 'packages/sheetmetal' }
+  @{ Name = '@faicad/faijs-mesh';      Path = 'packages/mesh';        IsUmbrella = $false },
+  @{ Name = '@faicad/faijs-viewer';     Path = 'packages/faijs-viewer'; IsUmbrella = $false },
+  @{ Name = '@faicad/cq-compat-compare'; Path = 'packages/cq-compat-compare'; IsUmbrella = $false },
+  @{ Name = '@faicad/faijs-gears';     Path = 'packages/faijs-gears'; IsUmbrella = $false },
+  @{ Name = '@faicad/faijs-fasteners'; Path = 'packages/faijs-fasteners'; IsUmbrella = $false },
+  @{ Name = '@faicad/sheetmetal';       Path = 'packages/sheetmetal';  IsUmbrella = $false },
+  # Umbrella package — no dist/, just index.js + index.d.ts + package.json.
+  @{ Name = '@faicad/faijs-all';        Path = 'packages/faijs-all';   IsUmbrella = $true }
 )
 
 # Step 1: family lockstep (hard constraint) — one shared version + coherent
@@ -131,7 +135,7 @@ $DenyPatterns = @(
   '\.test\.', '\.spec\.', '\.fai\.js$', '\.brp$', '\.step$', '\.log$'
 )
 function Assert-Tarball {
-  param([string]$JsonText, [string]$PkgName)
+  param([string]$JsonText, [string]$PkgName, [switch]$IsUmbrella)
   $m = [regex]::Match($JsonText, '\[.*\]|\{.*\}', [System.Text.RegularExpressions.RegexOptions]::Singleline)
   if (-not $m.Success) { throw "Cannot parse npm pack output as JSON: $JsonText" }
   $data = $m.Value | ConvertFrom-Json
@@ -144,7 +148,12 @@ function Assert-Tarball {
   }
   if ($bad.Count -gt 0) { throw "[$PkgName] tarball contains forbidden files (R-N2 leak/volume risk): $($bad -join ', ')" }
   if (-not ($files -contains 'package.json')) { throw "[$PkgName] tarball missing package.json" }
-  if (-not ($files -match '^dist/')) { throw "[$PkgName] tarball has no dist/ content (empty? build first)" }
+  if ($IsUmbrella) {
+    # Umbrella package has no dist/ — it ships index.js + index.d.ts directly.
+    if (-not ($files -contains 'index.js')) { throw "[$PkgName] umbrella tarball missing index.js" }
+  } else {
+    if (-not ($files -match '^dist/')) { throw "[$PkgName] tarball has no dist/ content (empty? build first)" }
+  }
   Write-Host "   OK [E2] white-list passed ($($files.Count) files, $([math]::Round($data.unpackedSize/1024, 1)) KB)" -ForegroundColor Green
 }
 
@@ -162,9 +171,10 @@ foreach ($p in $Packages) {
     continue
   }
   $dir = Join-Path $RepoRoot $p.Path
+  $isUmbrella = [bool]$p.IsUmbrella
   Write-Host "-> [3/6] processing $($p.Name) ..." -ForegroundColor Cyan
 
-  if (-not $SkipBuild) {
+  if (-not $SkipBuild -and -not $isUmbrella) {
     Write-Host "   -> build ..." -ForegroundColor DarkGray
     Run-Npm $dir run build
   }
@@ -182,7 +192,7 @@ foreach ($p in $Packages) {
     Pop-Location
   }
   if ($packExit -ne 0) { throw "[$($p.Name)] npm pack failed (exit $packExit):`n$packJson" }
-  Assert-Tarball $packJson $p.Name
+  Assert-Tarball $packJson $p.Name -IsUmbrella:$isUmbrella
 
   if (-not $DryRun) {
     $pubArgs = @('publish', '--access', 'public')
