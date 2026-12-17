@@ -50,10 +50,12 @@ if [ -n "$unexpected_stderr" ]; then
   exit 1
 fi
 
-echo "==> 5/8  守卫：幽灵依赖 / workspaces 顺序 / 包族版本 lockstep / 包图无环 / 导出面 / dist 脱节"
+echo "==> 5/8  守卫：幽灵依赖 / workspaces 顺序 / 包族版本 lockstep / 发布包 zero-three / 包图无环 / 导出面 / dist 脱节"
 node scripts/check-ghost-deps.mjs
 node scripts/check-workspaces-order.mjs
 node scripts/check-lockstep.mjs
+# 发布包 zero-three 门禁（测试基准 three-162 与 private demo 按约定放行）
+node scripts/check-no-three-published.mjs
 node scripts/check-facade.mjs
 npx madge --circular packages/core/src
 node scripts/api-surface-snapshot.mjs

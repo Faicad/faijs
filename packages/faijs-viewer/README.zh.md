@@ -115,5 +115,4 @@ viewer 的 BREP 链只跑 OCCT。**不要依赖 `brepkit-wasm`**：本包从不�
 ## 依赖
 
 - 预置 peer `@faicad/faijs`、`@faicad/faijs-sketch`、`@faicad/faijs-extra` —— 合入默认 `cad` binding（三个家族包都由宿主提供）。
-- peer `three` —— 由 faijs-extra 的 B 组 op（`cad.text` / `cad.svgExtrude` mesh 路径）携带；返回值不触碰它。
 - peer `occt-wasm` —— 仅浏览器路径（`bindBrowserWasm`）懒加载；Node 测试从不加载。

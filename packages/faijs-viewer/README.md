@@ -115,5 +115,4 @@ In a Node/worker runner the two urls are still validated (v1 contract), but the 
 ## Dependencies
 
 - preset peers `@faicad/faijs`, `@faicad/faijs-sketch`, `@faicad/faijs-extra` — merged into the default `cad` binding (a host provides all three family packages).
-- peer `three` — carried by faijs-extra's B-group ops (`cad.text` / `cad.svgExtrude` mesh path); not touched by the return value.
 - peer `occt-wasm` — lazily imported only by the browser path (`bindBrowserWasm`); never loaded in Node tests.

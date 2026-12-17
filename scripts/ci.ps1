@@ -202,12 +202,16 @@ if ($global:LASTEXITCODE -ne 0) {
     }
 }
 
-Step -Label '5/8  守卫：幽灵依赖 / workspaces 顺序 / 包族版本 lockstep / 包图无环 / 导出面 / 平台 import 隔离 / 库分层 / API 测试覆盖 / dist 脱节' -Block {
+Step -Label '5/8  守卫：幽灵依赖 / workspaces 顺序 / 包族版本 lockstep / 发布包 zero-three / 包图无环 / 导出面 / 平台 import 隔离 / 库分层 / API 测试覆盖 / dist 脱节' -Block {
     node scripts/check-ghost-deps.mjs
     if ($global:LASTEXITCODE -ne 0) { return }
     node scripts/check-workspaces-order.mjs
     if ($global:LASTEXITCODE -ne 0) { return }
     node scripts/check-lockstep.mjs
+    if ($global:LASTEXITCODE -ne 0) { return }
+    # 发布包 zero-three 门禁：可发布包的依赖声明层与 src/dist 不得携带 three.js
+    # （测试基准 three-162 与 private demo 按约定放行）
+    node scripts/check-no-three-published.mjs
     if ($global:LASTEXITCODE -ne 0) { return }
     node scripts/check-facade.mjs
     if ($global:LASTEXITCODE -ne 0) { return }

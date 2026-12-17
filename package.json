@@ -42,6 +42,7 @@
     "set-version": "node scripts/set-version.mjs",
     "pack": "node scripts/pack.mjs",
     "check-lockstep": "node scripts/check-lockstep.mjs",
+    "check-no-three-published": "node scripts/check-no-three-published.mjs",
     "check-dist-sync": "node scripts/check-dist-sync.mjs",
     "check-deprecated-op-names": "node scripts/check-deprecated-op-names.mjs",
     "gen-ops-api-inventory": "npx tsx scripts/gen-ops-api-inventory.ts",
