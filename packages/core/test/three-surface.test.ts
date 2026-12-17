@@ -1,17 +1,19 @@
 /**
  * three-surface — three.js dependency-surface guard (plan §4.4 M4).
  *
- * After M0–M3, core's source no longer imports `three` at all: the math layer
- * is `math3d/`, the geometry container is `Shape`, and triangulation is `earcut`.
- * `three` remains only as a *test-only* dev tool:
- *  - `three-162` (npm alias for r0.162) — the reference oracle for parity tests.
- *  - `@types/three` — types for the `test/support/three-162.d.ts` shim.
+ * Core's source no longer imports `three` at all: the math layer is `math3d/`,
+ * the geometry container is `Shape`, and triangulation is `earcut`.
+ * Since 2026-12-17 the last *test-only* use (`three-162` r162 oracle) was also
+ * removed: parity tests now consume pre-collected golden constants from
+ * `test/math3d/three-r162.golden.ts` (captured from three r162 via
+ * `scripts/collect-three-r162-golden.mjs`), so the repo is three-free except
+ * the private demo (out of scope).
  *
  * Guards, in the plan's R-notation:
  *  - R1: no `three` or `three/**` import may appear in core's source.
  *  - R1 (built): the static import closure of core's built entries is `three`-free.
- *  - M4: `three` is absent from `dependencies`, `peerDependencies`, and
- *    `devDependencies` (the r184 install is gone; only `three-162` stays).
+ *  - M4: `three`, `three-162`, `@types/three` are absent from `dependencies`,
+ *    `peerDependencies`, and `devDependencies`.
  *
  * Precedent: `sdk.test.ts` scans a built entry's static specifiers the same way.
  *
@@ -140,16 +142,39 @@ describe('M4 — three is absent from core runtime deps', () => {
     expect(pkg.peerDependencies?.three).toBeUndefined()
   })
 
-  it('three (r184) is not in devDependencies', () => {
+  it('three is not in devDependencies', () => {
     expect(pkg.devDependencies?.three).toBeUndefined()
   })
 
-  it('three-162 stays in devDependencies (parity-test oracle)', () => {
-    expect(pkg.devDependencies?.['three-162']).toBeDefined()
+  it('three-162 is gone (parity uses golden constants)', () => {
+    expect(pkg.devDependencies?.['three-162']).toBeUndefined()
   })
 
-  it('@types/three stays in devDependencies (type shim for three-162.d.ts)', () => {
-    expect(pkg.devDependencies?.['@types/three']).toBeDefined()
+  it('@types/three is gone (no three-162.d.ts shim remains)', () => {
+    expect(pkg.devDependencies?.['@types/three']).toBeUndefined()
+  })
+})
+
+describe('M4 — parity tests are three-free and golden-backed', () => {
+  it('golden constants file exists', () => {
+    expect(existsSync(join(pkgRoot, 'test/math3d/three-r162.golden.ts'))).toBe(true)
+  })
+
+  it('no test file imports three or three-162', () => {
+    const testRoot = join(pkgRoot, 'test')
+    const offenders: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry)
+        if (statSync(full).isDirectory()) { walk(full); continue }
+        if (!entry.endsWith('.ts') || entry.endsWith('.golden.ts')) continue
+        for (const spec of specifiersOf(readFileSync(full, 'utf-8'))) {
+          if (isThreeSpecifier(spec) || spec === 'three-162') offenders.push(`${relative(pkgRoot, full)} → ${spec}`)
+        }
+      }
+    }
+    walk(testRoot)
+    expect(offenders, `parity tests must use golden constants, not three:\n${offenders.join('\n')}`).toEqual([])
   })
 })
 

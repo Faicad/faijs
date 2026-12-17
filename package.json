@@ -75,7 +75,6 @@
     "@types/mdast": "^4.0.4",
     "@types/node": "^26.2.0",
     "@types/opentype.js": "^1.3.4",
-    "@types/three": "^0.184.1",
     "@vitest/coverage-v8": "^4.1.12",
     "dompurify": "^3.5.1",
     "eslint": "^10.8.1",

@@ -4,37 +4,20 @@
  * 对照策略（方案 R1/R2/R6）：
  * - three `Shape.extractPoints(curveSegments)` 会把每段（含直线）细分为
  *   curveSegments+1 个冗余点；`extrudeShape` 输出干净网格（不细分直线）。
- *   因此 three 参照输出（非索引三角流）先按坐标**去重**、再与我们的输出比对：
- *   positions 顶点集合、重映射后的三角形序列、每顶点法线均须逐位相等（Object.is）。
+ *   因此 three 参照输出（非索引三角流，已由 three r162 预采集到
+ *   `meshdata-extrude.golden.ts`）先按坐标**去重**、再与我们的输出比对：
+ *   positions 顶点集合、面法线集合均须逐位相等（Object.is）。
  * - 曲线采样（bezier/arc）的一致性由 `primitives/svg/svg-path` 层负责
  *   （见 test/primitives/svg-path.test.ts），本文件只验证折线轮廓的拉伸语义。
+ * - golden 来源：three r162（REVISION=162），固定输入，2026-12-17 采集，
+ *   见 golden 文件头 / scripts/collect-three-r162-golden.mjs。测试不依赖 three 包。
  *
  * 运行：npx vitest run test/mesh/meshdata-extrude.test.ts
  */
 import { describe, it, expect } from 'vitest'
-import * as THREE from 'three-162'
 import { extrudeShape } from '@faicad/faijs-mesh/mesh/meshdata/extrude'
 import type { Contour } from '@faicad/faijs-mesh/mesh/meshdata/contour'
-
-/** 去重（坐标 string key → 首现索引）；返回去重顶点与索引重映射。 */
-function dedup(positions: ArrayLike<number>, indices: ArrayLike<number>) {
-  const map = new Map<string, number>()
-  const pos: number[] = []
-  const remap: number[] = new Array(positions.length / 3)
-  for (let i = 0; i < positions.length / 3; i++) {
-    const key = `${positions[i * 3]},${positions[i * 3 + 1]},${positions[i * 3 + 2]}`
-    let idx = map.get(key)
-    if (idx === undefined) {
-      idx = pos.length / 3
-      map.set(key, idx)
-      pos.push(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2])
-    }
-    remap[i] = idx
-  }
-  const tri: number[] = []
-  for (let i = 0; i < indices.length; i++) tri.push(remap[indices[i]])
-  return { positions: pos, indices: tri }
-}
+import { GOLDEN } from './meshdata-extrude.golden'
 
 /** 逐位比较两个数组（Object.is，-0/0 视为相等——浮点符号无关）。 */
 function expectExact(actual: ArrayLike<number>, expected: ArrayLike<number>, label: string): void {
@@ -43,37 +26,6 @@ function expectExact(actual: ArrayLike<number>, expected: ArrayLike<number>, lab
     if (!(Object.is(actual[i], expected[i]) || (actual[i] === 0 && expected[i] === 0))) {
       throw new Error(`${label}: bit mismatch at [${i}]: ${actual[i]} !== ${expected[i]}`)
     }
-  }
-}
-
-/**
- * 用 three r162 对同一轮廓生成 ExtrudeGeometry（bevel off），返回原始非索引三角流：
- * positions / normals 均为「每三角形 3 顶点副本」顺序（与三角形流同序）。
- */
-function threeExtrude(contours: Contour[], depth: number): { positions: Float32Array; normals: Float32Array } {
-  const shapes: THREE.Shape[] = []
-  for (const c of contours) {
-    const shape = new THREE.Shape()
-    shape.moveTo(c.outer[0].x, c.outer[0].y)
-    for (let i = 1; i < c.outer.length; i++) shape.lineTo(c.outer[i].x, c.outer[i].y)
-    shape.closePath()
-    for (const h of c.holes) {
-      const path = new THREE.Path()
-      path.moveTo(h[0].x, h[0].y)
-      for (let i = 1; i < h.length; i++) path.lineTo(h[i].x, h[i].y)
-      path.closePath()
-      shape.holes.push(path)
-    }
-    shapes.push(shape)
-  }
-  const geo = new THREE.ExtrudeGeometry(shapes, {
-    depth,
-    bevelEnabled: false,
-    curveSegments: 12,
-  })
-  return {
-    positions: geo.getAttribute('position').array as Float32Array,
-    normals: geo.getAttribute('normal').array as Float32Array,
   }
 }
 
@@ -103,59 +55,50 @@ function rectWithHole(cwOuter: boolean): Contour {
   }
 }
 
-function compareWithThree(contours: Contour[], depth: number): void {
-  const ours = oursExtrude(contours, depth)
-  const ref = threeExtrude(contours, depth)
-
-  // 登记分歧（方案 R1/R2/R6）：three 内置 Earcut（2.2.x 快照）与 npm earcut 2.2.4
-  // 在凹多边形上的**三角划分**可能不同（几何等价、三角形集不同）。因此不做
-  // 三角形流的逐位比对，改为几何等价断言：
-  // 1) 顶点集合（去重坐标排序）逐位一致 —— winding 归一与坐标完全对齐
-  // 2) 面法线集合（每三角形叉积 normalize 后排序）逐位一致 —— 朝向/法线语义对齐
-  const dedupPos = (arr: ArrayLike<number>) => {
-    const seen = new Set<string>()
-    const out: number[] = []
-    for (let i = 0; i < arr.length / 3; i++) {
-      const k = `${arr[i * 3]},${arr[i * 3 + 1]},${arr[i * 3 + 2]}`
-      if (!seen.has(k)) {
-        seen.add(k)
-        out.push(arr[i * 3], arr[i * 3 + 1], arr[i * 3 + 2])
-      }
+/** 去重后的顶点集合（排序），与 golden 的 verts 同构。 */
+function dedupSorted(arr: ArrayLike<number>): number[] {
+  const seen = new Set<string>()
+  const out: number[] = []
+  for (let i = 0; i < arr.length / 3; i++) {
+    const k = `${arr[i * 3]},${arr[i * 3 + 1]},${arr[i * 3 + 2]}`
+    if (!seen.has(k)) {
+      seen.add(k)
+      out.push(arr[i * 3], arr[i * 3 + 1], arr[i * 3 + 2])
     }
-    return out.sort((a, b) => a - b)
   }
-  expectExact(dedupPos(ours.positions), dedupPos(ref.positions), 'vertex set (sorted)')
-
-  const faceNormals = (arr: ArrayLike<number>) => {
-    // 非索引三角流：每 9 个浮点一个三角形
-    const set = new Set<string>()
-    for (let i = 0; i < arr.length; i += 9) {
-      const ax = arr[i], ay = arr[i + 1], az = arr[i + 2]
-      const bx = arr[i + 3], by = arr[i + 4], bz = arr[i + 5]
-      const cx = arr[i + 6], cy = arr[i + 7], cz = arr[i + 8]
-      const ux = bx - ax, uy = by - ay, uz = bz - az
-      const vx = cx - ax, vy = cy - ay, vz = cz - az
-      let nx = uy * vz - uz * vy
-      let ny = uz * vx - ux * vz
-      let nz = ux * vy - uy * vx
-      const len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
-      nx /= len; ny /= len; nz /= len
-      set.add(`${nx},${ny},${nz}`)
-    }
-    return [...set].sort()
-  }
-  expectExact(
-    faceNormals(ours.positions).flatMap((s) => s.split(',').map(Number)),
-    faceNormals(ref.positions).flatMap((s) => s.split(',').map(Number)),
-    'face normal set',
-  )
+  return out.sort((a, b) => a - b)
 }
 
-describe('extrudeShape ≡ three r162 ExtrudeGeometry (dedup-level, bit-for-bit)', () => {
-  it('self-check: the reference is really r162', () => {
-    expect(Number(THREE.REVISION)).toBe(162)
-  })
+/** 三角流的面法线集合（排序后展开为数值），与 golden 的 normals 同构。 */
+function faceNormalSet(arr: ArrayLike<number>): number[] {
+  const set = new Set<string>()
+  for (let i = 0; i < arr.length; i += 9) {
+    const ax = arr[i], ay = arr[i + 1], az = arr[i + 2]
+    const bx = arr[i + 3], by = arr[i + 4], bz = arr[i + 5]
+    const cx = arr[i + 6], cy = arr[i + 7], cz = arr[i + 8]
+    const ux = bx - ax, uy = by - ay, uz = bz - az
+    const vx = cx - ax, vy = cy - ay, vz = cz - az
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    const len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
+    nx /= len; ny /= len; nz /= len
+    set.add(`${nx},${ny},${nz}`)
+  }
+  return [...set].sort().flatMap((t) => t.split(',').map(Number))
+}
 
+/** 用预采集的 three r162 golden 对照同轮廓的自研输出。 */
+function compareWithGolden(contours: Contour[], depth: number, key: keyof typeof GOLDEN): void {
+  const ours = oursExtrude(contours, depth)
+  const ref = GOLDEN[key]
+  // 顶点集合（去重坐标排序）逐位一致 —— winding 归一与坐标完全对齐
+  expectExact(dedupSorted(ours.positions), ref.verts, 'vertex set (sorted)')
+  // 面法线集合（每三角形叉积 normalize 后排序）逐位一致 —— 朝向/法线语义对齐
+  expectExact(faceNormalSet(ours.positions), ref.normals, 'face normal set')
+}
+
+describe('extrudeShape ≡ three r162 ExtrudeGeometry (dedup-level, golden)', () => {
   it('rectangle with hole — outer CCW / hole CW (reverse-normalize branch)', () => {
     const contour = rectWithHole(false)
     const depth = 5
@@ -169,12 +112,11 @@ describe('extrudeShape ≡ three r162 ExtrudeGeometry (dedup-level, bit-for-bit)
       keys.add(`${shape.positions[i]},${shape.positions[i + 1]},${shape.positions[i + 2]}`)
     }
     expect(keys.size).toBe(16)
-    compareWithThree([contour], depth)
+    compareWithGolden([contour], depth, 'RECT_CCW_CW')
   })
 
   it('rectangle with hole — outer CW / hole CCW (no-reverse branch)', () => {
-    const contour = rectWithHole(true)
-    compareWithThree([contour], 3)
+    compareWithGolden([rectWithHole(true)], 3, 'RECT_CW_CCW')
   })
 
   it('two independent contours (multi-contour merge order)', () => {
@@ -183,7 +125,7 @@ describe('extrudeShape ≡ three r162 ExtrudeGeometry (dedup-level, bit-for-bit)
       outer: [{ x: 20, y: 0 }, { x: 24, y: 0 }, { x: 24, y: 4 }, { x: 20, y: 4 }],
       holes: [],
     }
-    compareWithThree([c1, c2], 2)
+    compareWithGolden([c1, c2], 2, 'TWO_CONTOURS')
   })
 
   it('L-shaped polygon (concave, no hole)', () => {
@@ -191,7 +133,7 @@ describe('extrudeShape ≡ three r162 ExtrudeGeometry (dedup-level, bit-for-bit)
       outer: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 4, y: 10 }, { x: 4, y: 4 }, { x: 0, y: 4 }],
       holes: [],
     }
-    compareWithThree([c], 7)
+    compareWithGolden([c], 7, 'L_SHAPE')
   })
 
   it('rejects bevel (unsupported, explicit error)', () => {

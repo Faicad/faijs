@@ -3,7 +3,18 @@
 > 方案出处：claude-opus-6 + WorkBuddy
 > 写作日期：2026-12-17
 > 范围界定：**只针对发布到 npm 的包产物（tarball 内的 package.json 依赖声明 + 入包文件）**。`packages/demo`（private）排除在外，其查看器仍可自由使用 three。
-> 取证口径：仅依据当前工作区源码 / 配置 / `package.json` / `package-lock.json` 与 `npm pack --dry-run` 实扫结果；不引用历史方案文档。当前工作区存在他人未提交改动（多份 `core/test/*` 与两份 12-16 分析文档），本方案不触碰它们。
+> 取证口径：仅依据当前工作区源码 / 配置 / `package.json` / `package-lock.json` 与 `npm pack --dry-run` 实扫结果；不引用历史方案文档。
+
+## 实施结果（2026-12-17 已落地）
+
+用户拍板：three.js 只允许测试与 private demo 使用，其余一律禁止；能移除的依赖全部移除。据此在本文方案基础上进一步完成：
+
+1. **golden 固化，删除 `three-162`**：三个 parity 测试的 three r162 参照输出由 `scripts/collect-three-r162-golden.mjs` 预采集为测试内常量（`test/**/three-r162.golden.ts`，含固定输入与来源说明）。每个用例自带输入，测试遍历用例把输入喂给自研实现逐位比对（`Object.is`），不依赖 three 包、不依赖 PRNG 顺序。
+2. **依赖清零**：删除 core dev 的 `three-162` + `@types/three`、root dev 的 `@types/three`、两份 `three-162.d.ts` shim；viewer 的 peer/dev/keywords three 已在上一步删除。刷新 lock 后 `three-162` 解析条目消失，`three`/`@types/three` 仅因 private demo 保留。
+3. **守卫更新**：`three-surface.test.ts` 改为断言"three/three-162/@types/three 全部不在 core 依赖 + parity 测试不 import three + golden 文件存在"；新增 `scripts/check-no-three-published.mjs`（发布包零 three 门禁，含 7 例自测）接入 CI。
+4. **验证**：core parity 44 例、three-surface 13 例、mesh parametric 4 例 + extrude 6 例、typecheck、ghost-deps、lockstep、zero-three 门禁全部通过；`npm pack --dry-run` 确认 viewer tarball 零 three 字样。
+
+> 下方为原始分析与实施计划（保留作决策依据）。
 
 ---
 

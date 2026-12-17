@@ -2,12 +2,14 @@
  * meshdata-parametric — 参数化几何与 three r162 的逐位一致性测试。
  *
  * 面序契约（`faceRanges`）建立在顶点/索引生成顺序之上，因此这里必须逐位对照：
- * three 生成 normal/uv，但 position/index 必须与本模块完全一致。
+ * three 生成的 position/index 已由 `three-r162.golden.ts` 预采集为固定输入的
+ * (输入 → 输出) 用例，本测试把同一输入喂给自研 meshdata，逐位比对，不依赖 three 包。
+ * golden 来源与重采集见 golden 文件头 / scripts/collect-three-r162-golden.mjs。
  */
 
 import { describe, it, expect } from 'vitest'
-import * as THREE from 'three-162'
 import { boxGeometry, cylinderGeometry, coneGeometry, sphereGeometry } from '@faicad/faijs-mesh/mesh/meshdata'
+import { GOLDEN } from './meshdata-parametric.golden'
 
 function expectExact(actual: ArrayLike<number>, expected: ArrayLike<number>): void {
   expect(actual.length).toBe(expected.length)
@@ -18,47 +20,23 @@ function expectExact(actual: ArrayLike<number>, expected: ArrayLike<number>): vo
   }
 }
 
-describe('meshdata parametric ≡ three r162 (bit-for-bit)', () => {
-  it('boxGeometry (multi-segment)', () => {
-    for (const [w, h, d, ws, hs, ds] of [
-      [2, 3, 4, 1, 1, 1],
-      [10, 20, 30, 2, 3, 4],
-    ] as const) {
-      const mine = boxGeometry(w, h, d, ws, hs, ds)
-      const three = new THREE.BoxGeometry(w, h, d, ws, hs, ds)
-      expectExact(mine.positions, three.attributes.position.array as Float32Array)
-      expectExact(mine.indices, three.index!.array as Uint32Array)
-    }
-  })
+const BUILDERS: Record<string, (i: number[]) => { positions: ArrayLike<number>; indices: ArrayLike<number> }> = {
+  BOX: (i) => boxGeometry(i[0], i[1], i[2], i[3], i[4], i[5]),
+  CYL: (i) => cylinderGeometry(i[0], i[1], i[2], i[3]),
+  CONE: (i) => coneGeometry(i[0], i[1], i[2]),
+  SPHERE: (i) => sphereGeometry(i[0], i[1], i[2]),
+}
 
-  it('cylinderGeometry (torso + caps, frustum)', () => {
-    for (const [rt, rb, h, seg] of [
-      [1, 1, 3, 16],
-      [2, 1, 5, 12],
-    ] as const) {
-      const mine = cylinderGeometry(rt, rb, h, seg)
-      const three = new THREE.CylinderGeometry(rt, rb, h, seg)
-      expectExact(mine.positions, three.attributes.position.array as Float32Array)
-      expectExact(mine.indices, three.index!.array as Uint32Array)
-    }
-  })
-
-  it('coneGeometry (apex) ≡ CylinderGeometry(0, r, ...)', () => {
-    const mine = coneGeometry(3, 4, 12)
-    const three = new THREE.ConeGeometry(3, 4, 12)
-    expectExact(mine.positions, three.attributes.position.array as Float32Array)
-    expectExact(mine.indices, three.index!.array as Uint32Array)
-  })
-
-  it('sphereGeometry', () => {
-    for (const [r, ws, hs] of [
-      [5, 12, 8],
-      [2, 16, 10],
-    ] as const) {
-      const mine = sphereGeometry(r, ws, hs)
-      const three = new THREE.SphereGeometry(r, ws, hs)
-      expectExact(mine.positions, three.attributes.position.array as Float32Array)
-      expectExact(mine.indices, three.index!.array as Uint32Array)
-    }
-  })
+describe('meshdata parametric ≡ three r162 golden (bit-for-bit)', () => {
+  for (const [group, cases] of Object.entries(GOLDEN)) {
+    it(`${group} — ${cases.length} fixed-input cases`, () => {
+      const build = BUILDERS[group]
+      expect(build, `no builder for golden group ${group}`).toBeTruthy()
+      for (const c of cases) {
+        const mine = build(c.inputs)
+        expectExact(mine.positions, c.positions)
+        expectExact(mine.indices, c.indices)
+      }
+    })
+  }
 })
