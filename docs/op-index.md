@@ -135,6 +135,8 @@ Circular patterns and `rotate` pivot about an axis through the **origin** by def
 | Volume / area / curve length | `cad.volume(p)` · `cad.area(face)` · `cad.length(curve)` |
 | Bounding box / centre of mass | `cad.bboxMin(p)` · `cad.bboxMax(p)` · `cad.centerOfMass(p)` |
 | Section area | `cad.area(cad.sectionByPlane(p, { point: [0, 0, 5], normal: [0, 0, 1], as: 'faces' }))` |
+| Exact section segments (LINE/arc params, angles in degrees) | `cad.sections(p, { plane: { axis: 'z' }, levels: [1] }).levels[0].rings[0].segments` |
+| Band cross-section profiles (prismatic reverse modelling) | `cad.bandProfiles(p, { axis: 'z' })` · `cad.formatBandProfilesSummary(bp)` · `cad.sliceBandProfiles(bp, { band: 0 })` |
 | Face / edge / vertex counts | `cad.faceCount(p)` · `cad.edgeCount(p)` · `cad.vertexCount(p)` |
 | Validity | `cad.isValid(p)` |
 
@@ -152,7 +154,7 @@ Measuring a shape into a variable does not create a part, and measuring does not
 | I want to… | Write |
 |:--|:--|
 | Group / assemble | `cad.group([a, b])` · `cad.assembly({ ... })` · `cad.compound([...])` |
-| Walk sub-shapes | `cad.iterShapes(p)` · `cad.shapeInfo(p)` · `cad.faceDetails(p)` |
+| Walk sub-shapes | `cad.iterShapes(p)` · `cad.shapeInfo(p)` · `cad.faceDetails(p)` (analytic surface normal/radius/axis) · `cad.edgeDetails(p)` (exact edge curve params) |
 | Validate / repair | `cad.validateSolid(p)` · `cad.heal(p)` · `cad.fixShape(p)` · `cad.sew(...)` |
 
 ## 9 Primitives (last resort)

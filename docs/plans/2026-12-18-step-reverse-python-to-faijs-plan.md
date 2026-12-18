@@ -2,7 +2,7 @@
 
 > 日期：2026-12-18
 > 范围：把 faijs-step 的 `stepgeom.py`、`analyze_geom.py`、`section_profiles.py` 三个本地 Python 取证脚本的能力迁入 faijs 核心，使 STEP 逆向取证链路在浏览器（OCCT wasm）里也能完整跑起来。
-> 状态：**实施中**（2026-12-18 用户拍板后开始实施；P0、P1、P2 已完成并提交；P3 进行中）。
+> 状态：**已完成**（2026-12-18 用户拍板后开始实施；P0、P1、P2、P3 全部完成并提交）。
 
 ### 用户拍板记录（2026-12-18）
 
@@ -353,12 +353,20 @@ type BandSeg =
 - **CLI 薄包装与 Python 的差异（有意/语义等价）**：`step_geom.mjs` 与 `stepgeom.py --json` 字段集与数值一致，仅 `plane_normals` 键顺序（Python `Counter.most_common` 降序，且键字符串保留 `-0.0`）与负零格式化不同，数值向量语义相等；`analyze_geom.mjs` 对 `SEAM_CURVE` 包裹的边解引用给出 `type/point/direction`（P0 的有意增强，Python 留 untyped），与 P0 golden 的 `projectSeamCurvesForOracle` 口径一致。
 - **测试与门禁**：`band-profiles.test.ts` 9 tests、`band-profiles-browser.test.ts` 2 tests 全绿；`gen-ops-api-inventory`（含 `--check`）、`gen-symbol-table`、`gen-api-dts`、`verify-script-face-jsdoc`、`verify-export-jsdoc`、`verify-doc-refs`、`verify-md-wrap`、`verify-md-links`、`verify-type-equiv`、`verify-translation-pairing`、`doc-typecheck`、`check-lib-layering`、`check-api-test-coverage`、ESLint 全通过。
 
-### P3 — 流程切换与文档（配套）
+### P3 — 流程切换与文档（配套）✔ 2026-12-18 已完成
 
-1. `faijs-step/skills/step-reverse-engineering/SKILL.md` 与 `scripts/README.md`：推荐命令切到 `.mjs`；三份 `.py` 标注 `oracle (frozen)` 与用途（独立复核/夹具生成）。
-2. 更新 `faijs/docs/op-index.zh.md` / `ops-api-inventory.zh.md`（新增 `bandProfiles`、`edgeDetails`，`sections` 增 `segments`，`faceDetails` 补全）。
-3. ~~app_faicad web 工具面~~：D4 拍板暂不处理，本方案不排期。
-4. 冻结确认：Python 三脚本仅修致命 bug，不再加功能；其输出冻结为夹具。
+**实际交付**
+
+1. `faijs-step/skills/step-reverse-engineering/SKILL.md`：推荐取证命令切到 `step_geom.mjs` / `analyze_geom.mjs` / `band_profiles.mjs`；`stepgeom.py` / `analyze_geom.py` / `section_profiles.py` 明确标注冻结 oracle（只修致命 bug，仅用于独立复核/夹具生成）；能力速查补 `sections` 精确 `segments`、`bandProfiles`（`formatBandProfilesSummary` / `sliceBandProfiles`）、`faceDetails` / `edgeDetails`；备注新输出角度为度与 `build_from_profiles.mjs` 只吃 `angleUnit:'deg'`。
+2. `faijs-step/scripts/README.md`：端到端流水线与 1_87 批次命令切到 `.mjs`；新增 `step_geom.mjs` / `analyze_geom.mjs` / `band_profiles.mjs` / `compare_band_profiles.mjs` 索引；三份 Python 脚本标 `oracle (frozen)` 并写清用途；依赖说明补 core dist 能力与 `deg` 口径。
+3. `faijs/docs/op-index.zh.md` 与 `op-index.md`：量测表新增「精确截面段（`sections...segments`）」「band 截面轮廓（`bandProfiles` / 汇总 / 切片）」；子形状表补 `faceDetails` 解析面参数与 `edgeDetails`；`op-index.i18n.yaml` 配对哈希已重录。`ops-api-inventory.*` 已由 `gen-ops-api-inventory` 自动生成（含 `bandProfiles` / `sliceBandProfiles` / `formatBandProfilesSummary` / `edgeDetails` 与 `sections` / `faceDetails` 新字段）。
+4. app_faicad web 工具面按 D4 不排期。
+
+**验收结果**
+
+- `faijs-step` 三份 oracle 输出与迁移前冻结文件一致（未改 `.py`）；`band_profiles.mjs` / `step_geom.mjs` / `analyze_geom.mjs` 薄包装已与 Python oracle 对拍（见 P2 验收）。
+- `faijs` 文档门禁通过：`verify-translation-pairing`、`verify-md-wrap`、`verify-md-links`、`verify-doc-refs`、`gen-ops-api-inventory --check`。
+- **冻结确认**：`stepgeom.py`、`analyze_geom.py`、`section_profiles.py` 仅修致命 bug，不再加功能；输出冻结为夹具。
 
 ---
 

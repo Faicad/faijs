@@ -135,6 +135,8 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 | 体积 / 面积 / 曲线长 | `cad.volume(p)` · `cad.area(face)` · `cad.length(curve)` |
 | 包围盒 / 质心 | `cad.bboxMin(p)` · `cad.bboxMax(p)` · `cad.centerOfMass(p)` |
 | 截面面积 | `cad.area(cad.sectionByPlane(p, { point: [0, 0, 5], normal: [0, 0, 1], as: 'faces' }))` |
+| 精确截面段（LINE/圆弧参数，角度为度） | `cad.sections(p, { plane: { axis: 'z' }, levels: [1] }).levels[0].rings[0].segments` |
+| band 截面轮廓（棱柱逆向） | `cad.bandProfiles(p, { axis: 'z' })` · `cad.formatBandProfilesSummary(bp)` · `cad.sliceBandProfiles(bp, { band: 0 })` |
 | 面数 / 边数 / 顶点数 | `cad.faceCount(p)` · `cad.edgeCount(p)` · `cad.vertexCount(p)` |
 | 合法性 | `cad.isValid(p)` |
 
@@ -152,7 +154,7 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 | 我要做… | 写法 |
 |:--|:--|
 | 分组 / 装配 | `cad.group([a, b])` · `cad.assembly({ ... })` · `cad.compound([...])` |
-| 遍历子形状 | `cad.iterShapes(p)` · `cad.shapeInfo(p)` · `cad.faceDetails(p)` |
+| 遍历子形状 | `cad.iterShapes(p)` · `cad.shapeInfo(p)` · `cad.faceDetails(p)`（含解析面法向/半径/轴向） · `cad.edgeDetails(p)`（边精确曲线参数） |
 | 校验 / 修复 | `cad.validateSolid(p)` · `cad.heal(p)` · `cad.fixShape(p)` · `cad.sew(...)` |
 
 ## 9 造基元（能不用就不用）
