@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs-cli",
-  "version": "0.50.2",
+  "version": "0.51.0",
   "faijs": {
     "lib": {
       "role": "host"
@@ -35,11 +35,11 @@
     "dist"
   ],
   "dependencies": {
-    "@faicad/faijs": "^0.50.0",
-    "@faicad/faijs-fasteners": "^0.50.0",
-    "@faicad/faijs-gears": "^0.50.0",
-    "@faicad/faijs-mesh": "^0.50.0",
-    "@faicad/sheetmetal": "^0.50.0"
+    "@faicad/faijs": "^0.51.0",
+    "@faicad/faijs-fasteners": "^0.51.0",
+    "@faicad/faijs-gears": "^0.51.0",
+    "@faicad/faijs-mesh": "^0.51.0",
+    "@faicad/sheetmetal": "^0.51.0"
   },
   "devDependencies": {
     "typescript": "*",

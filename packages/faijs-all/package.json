@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs-all",
-  "version": "0.50.2",
+  "version": "0.51.0",
   "description": "Umbrella package — install @faicad/faijs, faijs-mesh, faijs-viewer, faijs-gears, faijs-fasteners, sheetmetal, and cam in one dependency",
   "keywords": [
     "cad",
@@ -30,12 +30,12 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@faicad/faijs": "^0.50.0",
-    "@faicad/faijs-mesh": "^0.50.0",
-    "@faicad/faijs-viewer": "^0.50.0",
-    "@faicad/faijs-gears": "^0.50.0",
-    "@faicad/faijs-fasteners": "^0.50.0",
-    "@faicad/sheetmetal": "^0.50.0",
-    "@faicad/cam": "^0.50.0"
+    "@faicad/faijs": "^0.51.0",
+    "@faicad/faijs-mesh": "^0.51.0",
+    "@faicad/faijs-viewer": "^0.51.0",
+    "@faicad/faijs-gears": "^0.51.0",
+    "@faicad/faijs-fasteners": "^0.51.0",
+    "@faicad/sheetmetal": "^0.51.0",
+    "@faicad/cam": "^0.51.0"
   }
 }
