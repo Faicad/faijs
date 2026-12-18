@@ -40,6 +40,7 @@ type EngineName = 'occt' | 'smlib'
 
 const ENGINES: EngineName[] = ['occt', 'smlib']
 const DEG = Math.PI / 180
+const D2R = (deg: number): number => deg * DEG
 
 function createNodePorts(): HostPorts {
   return { events: { emit: () => undefined } }
@@ -143,12 +144,12 @@ interface ArcCase {
 
 /** 覆盖三个轴向的法向 + 对称/非对称跨度（非对称跨度是"基准真的被归一"的关键证据）。 */
 const ARC_CASES: ArcCase[] = [
-  { label: 'n=+Z 0..90', center: [0, 0, 0], normal: [0, 0, 1], radius: 10, a0: 0, a1: 90 },
-  { label: 'n=+Y 0..90（S9 原案）', center: [0, 0, 10], normal: [0, 1, 0], radius: 10, a0: 0, a1: 90 },
-  { label: 'n=+Y 0..30（非对称）', center: [0, 0, 0], normal: [0, 1, 0], radius: 10, a0: 0, a1: 30 },
-  { label: 'n=+Y -90..90', center: [0, 0, 0], normal: [0, 1, 0], radius: 6, a0: -90, a1: 90 },
-  { label: 'n=+X 0..90（退用 +Y 基准）', center: [0, -10, 0], normal: [1, 0, 0], radius: 10, a0: 0, a1: 90 },
-  { label: 'n=(1,1,1) 20..200（跨 180°）', center: [1, 2, 3], normal: [1, 1, 1], radius: 4, a0: 20, a1: 200 },
+  { label: 'n=+Z 0..90', center: [0, 0, 0], normal: [0, 0, 1], radius: 10, a0: 0, a1: D2R(90) },
+  { label: 'n=+Y 0..90（S9 原案）', center: [0, 0, 10], normal: [0, 1, 0], radius: 10, a0: 0, a1: D2R(90) },
+  { label: 'n=+Y 0..30（非对称）', center: [0, 0, 0], normal: [0, 1, 0], radius: 10, a0: 0, a1: D2R(30) },
+  { label: 'n=+Y -90..90', center: [0, 0, 0], normal: [0, 1, 0], radius: 6, a0: D2R(-90), a1: D2R(90) },
+  { label: 'n=+X 0..90（退用 +Y 基准）', center: [0, -10, 0], normal: [1, 0, 0], radius: 10, a0: 0, a1: D2R(90) },
+  { label: 'n=(1,1,1) 20..200（跨 180°）', center: [1, 2, 3], normal: [1, 1, 1], radius: 4, a0: D2R(20), a1: D2R(200) },
 ]
 
 /**
@@ -168,7 +169,7 @@ function expectedPoint(center: Vec3, normal: Vec3, radius: number, thetaDeg: num
     n[2] * u[0] - n[0] * u[2],
     n[0] * u[1] - n[1] * u[0],
   ]
-  const th = thetaDeg * DEG
+  const th = thetaDeg
   const c = Math.cos(th)
   const s = Math.sin(th)
   return [
@@ -202,7 +203,7 @@ describe('cad.circleArc — 角度基准与参数方向：两引擎给出同一�
     it(`${ec} · 弧长 = r × 跨度（几何不是"补弧"）`, async () => {
       for (const c of ARC_CASES) {
         const len = await arcLengthOf(ec, () => circleArc(c.center, c.normal, c.radius, c.a0, c.a1))
-        const expected = c.radius * Math.abs(c.a1 - c.a0) * DEG
+        const expected = c.radius * Math.abs(c.a1 - c.a0)
         expect(Math.abs(len - expected) / expected, `${c.label}: len=${len} expected=${expected}`).toBeLessThan(1e-6)
       }
     })
@@ -220,14 +221,14 @@ describe('cad.circleArc — 角度基准与参数方向：两引擎给出同一�
 
   it('闭合边（0→360）照旧可用：弧长 = 2πr（接缝位置随引擎，几何无差别）', async () => {
     for (const ec of ENGINES) {
-      const len = await arcLengthOf(ec, () => circleArc([0, 0, 0], [0, 0, 1], 5, 0, 360))
+      const len = await arcLengthOf(ec, () => circleArc([0, 0, 0], [0, 0, 1], 5, 0, 2 * Math.PI))
       expect(Math.abs(len - 2 * Math.PI * 5)).toBeLessThan(1e-6)
     }
   })
 
   it('跨度超过一整圈 → E_CIRCLEARC_SPAN（裁剪圆边表达不了多圈）', async () => {
     for (const ec of ENGINES) {
-      const msg = await errorOfBuild(ec, () => circleArc([0, 0, 0], [0, 0, 1], 5, 0, 720))
+      const msg = await errorOfBuild(ec, () => circleArc([0, 0, 0], [0, 0, 1], 5, 0, 4 * Math.PI))
       expect(msg).toMatch(/E_CIRCLEARC_SPAN/)
     }
   })
@@ -239,7 +240,7 @@ describe('用户症状回归：弧 + 切向直段拼成 wire 后不再"静默空
   // 弧 = circleArc([0,0,10],[0,1,0],10,0,90)；按新契约它的终点是 (0,0,0)、末端切向 −X，
   // 所以直腿从 (0,0,0) 沿 −X 出发正好 G1。修之前 occt 的弧是从 (0,0,0) 走到 (10,0,10)，
   // 接腿必须"按引擎各写一份"（旧 S9 注释里就写着这句）—— 现在一份就够，两引擎都通。
-  const ARC = 'cad.circleArc([0,0,10],[0,1,0],10,0,90)'
+  const ARC = 'cad.circleArc([0,0,10],[0,1,0],10,0,Math.PI/2)'
   const SPINE = `cad.wireFromEdges([${ARC}, cad.edge([0,0,0],[-10,0,0])])`
   const ARC_LEN = 10 * (Math.PI / 2)
   const EXPECT = 16 * (ARC_LEN + 10)

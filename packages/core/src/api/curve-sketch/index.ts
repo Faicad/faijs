@@ -17,7 +17,7 @@
  * 角度约定（实测钉住，见 test/api/occt-s4-curve-sketch.test.ts）：occt 原生
  * `makeCircleArc` / `makeEllipseArc` 的起止角走 `Geom_TrimmedCurve`（**弧度**，
  * 见 occt-wasm facade `Geom_TrimmedCurve(new Geom_Circle(circle), startAngle, endAngle)`）；
- * 本仓契约「角度用度」（docs/api-contract.md）⇒ 脚本面收**度**、内部换算弧度。
+ * 本仓契约（2026-12-18 起）角度统一用**弧度**，脚本面直接收弧度。
  *
  * 产物形态（同 offset2d / helix）：1D 曲线经 `fromBrepCurve` 登记为 `kind:'curve'`
  * （wire/edge 三角载荷为空，显示走 L1 `wireframe`）。
@@ -36,23 +36,12 @@ import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { assertEngineFor } from '../internal/l3-bridge'
-import { angleSlotToRadians } from '../../units'
-import { reportRuntimeNotice } from '../../runtime-state'
 
 type Vec3 = [number, number, number]
 
-/**
- * 角度槽位 → 弧度唯一入口（units.ts 唯一真源）。脚本面角度以度为基准，
- * 裸数字呈无理数形态时猜弧度并告警，显式量纲始终优先。
- */
-function curveAngleToRad(v: number, slot: string): number {
-  return angleSlotToRadians(v, (raw) => {
-    reportRuntimeNotice(
-      `[faijs] curve-sketch: bare number ${raw} in angle slot "${slot}" interpreted as RADIANS ` +
-      `by numeric heuristic; write \`${raw} * RADIAN\` to make it explicit, ` +
-      `or \`${raw} * DEGREE\` if you meant degrees`,
-    )
-  })
+/** 角度槽位直接使用：2026-12-18 起脚本/API/内核统一为弧度。 */
+function curveAngleToRad(v: number, _slot: string): number {
+  return v
 }
 
 /** 1D 曲线产物登记：内核句柄 → kind:'curve' 的 faijs Shape。 */
@@ -188,7 +177,7 @@ function rotateAbout3(v: Vec3, axis: Vec3, ang: number): Vec3 {
  *     σ=−1 反向/反射约定都覆盖），再按 δ、σ 反解入参重建一次；
  *  ④ 仍对不上 ⇒ `E_CIRCLEARC_DATUM`（宁可失败，也不静默交付一条方向不明的边）。
  *
- * 闭合圆（|跨度| = 360°）不纠：几何只有一种解释，接缝位置随引擎（见 `circleArc` 文档）。
+ * 闭合圆（|跨度| = 2π）不纠：几何只有一种解释，接缝位置随引擎（见 `circleArc` 文档）。
  * 跨度超过一整圈直接拒（`E_CIRCLEARC_SPAN`）—— 一条裁剪圆边表达不了多圈。
  */
 function neutralCircleArc(
@@ -205,7 +194,7 @@ function neutralCircleArc(
   const span = a1 - a0
   if (Math.abs(span) > 2 * Math.PI + 1e-9) {
     throw new Error(
-      'E_CIRCLEARC_SPAN: circleArc span must stay within 360° — a trimmed circle edge cannot ' +
+      'E_CIRCLEARC_SPAN: circleArc span must stay within 2π rad — a trimmed circle edge cannot ' +
       'represent more than one turn (use cad.helix for a coil, or concatenate arcs)',
     )
   }
@@ -296,7 +285,7 @@ export const edge = defineOp({
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// circleArc — 圆心+法向+半径+起止角（度）构造圆弧
+// circleArc — 圆心+法向+半径+起止角（弧度）构造圆弧
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** BREP 路径：中立圆弧（`neutralCircleArc`：角度基准归一 + 端点顺序归一）。 */
@@ -314,7 +303,7 @@ function circleArcBrep(
     typeof startAngleDeg !== 'number' || !Number.isFinite(startAngleDeg) ||
     typeof endAngleDeg !== 'number' || !Number.isFinite(endAngleDeg)
   ) {
-    throw new Error('E_CIRCLEARC_BAD_ANGLE: startAngle/endAngle must be finite numbers (degrees)')
+    throw new Error('E_CIRCLEARC_BAD_ANGLE: startAngle/endAngle must be finite numbers (radians)')
   }
   const c = toVec3(center, 'circleArc', 'center')
   const n = toNonZeroVec3(normal, 'circleArc', 'normal')
@@ -323,7 +312,7 @@ function circleArcBrep(
 }
 
 /**
- * 构造圆弧：圆心 + 法向 + 半径 + 起止角（度，绕法向右手逆时针）。
+ * 构造圆弧：圆心 + 法向 + 半径 + 起止角（弧度，绕法向右手逆时针）。
  * @group 创建
  * @inputs 0
  * @async false
@@ -331,16 +320,16 @@ function circleArcBrep(
  * @name circleArc
  * @note 中立 op：角度基准由本 op 定死（世界 +X 在圆面内的投影为 0°，绕法向逆时针为正），
  *       **参数起点恒为 startAngle 对应的点**，两个引擎给出同一条弧、同一方向。闭合边
- *       （跨度 360°）的接缝位置随引擎、几何无差别。跨度超过 360° 报 `E_CIRCLEARC_SPAN`。
- *       角度单位是**度**（内部换算弧度传给引擎）。
+ *       （跨度 2π）的接缝位置随引擎、几何无差别。跨度超过 2π 报 `E_CIRCLEARC_SPAN`。
+ *       角度单位是**弧度**。
  * @returns Shape 1D 圆弧（kind:'curve'）。
  * @param center - 圆心 [x,y,z]。type:Vec3 required:true
  * @param normal - 圆面法向 [x,y,z]（非零）。type:Vec3 required:true
  * @param radius - 半径（mm，>0）。type:number required:true
- * @param startAngle - 起始角（度，自法向基准 X 方向起量）。type:number required:true
- * @param endAngle - 终止角（度）。type:number required:true
+ * @param startAngle - 起始角（弧度，自法向基准 X 方向起量）。type:number required:true
+ * @param endAngle - 终止角（弧度）。type:number required:true
  * @example
- * const a = cad.circleArc([0,0,0], [0,0,1], 5, 0, 90)
+ * const a = cad.circleArc([0,0,0], [0,0,1], 5, 0, DEGREE(90))
  */
 export const circleArc = defineOp({
   name: 'circleArc',
@@ -409,7 +398,7 @@ export const ellipseEdge = defineOp({
   naming: { kind: 'unmodeled', reason: '1D ellipse has no face role vocabulary' } as Provenance,
 })
 
-/** BREP 路径：中立 `makeEllipseArc`（弧度契约在 L1；脚本面收度）。 */
+/** BREP 路径：中立 `makeEllipseArc`（弧度契约在 L1；脚本面收弧度）。 */
 function ellipseArcBrep(
   center: Vec3,
   normal: Vec3,
@@ -423,11 +412,11 @@ function ellipseArcBrep(
     typeof startAngleDeg !== 'number' || !Number.isFinite(startAngleDeg) ||
     typeof endAngleDeg !== 'number' || !Number.isFinite(endAngleDeg)
   ) {
-    throw new Error('E_ELLIPSEARC_BAD_ANGLE: startAngle/endAngle must be finite numbers (degrees)')
+    throw new Error('E_ELLIPSEARC_BAD_ANGLE: startAngle/endAngle must be finite numbers (radians)')
   }
   const span = curveAngleToRad(endAngleDeg, 'ellipseArc.endAngle') - curveAngleToRad(startAngleDeg, 'ellipseArc.startAngle')
   if (Math.abs(span) > 2 * Math.PI + 1e-9) {
-    throw new Error('E_ELLIPSEARC_SPAN: |endAngle - startAngle| must be <= 360 degrees')
+    throw new Error('E_ELLIPSEARC_SPAN: |endAngle - startAngle| must be <= 2π radians')
   }
   // 跨度 = 0 没有可交付的 1D 几何（两面都退化成同一个点），显式拒绝而不是丢给内核报方言错。
   if (!(Math.abs(span) > 1e-12)) {
@@ -443,27 +432,27 @@ function ellipseArcBrep(
 }
 
 /**
- * 构造椭圆弧：中心 + 法向 + 长短半轴 + 起止角（度）。
+ * 构造椭圆弧：中心 + 法向 + 长短半轴 + 起止角（弧度）。
  * @group 创建
  * @inputs 0
  * @async false
  * @qual ok
  * @name ellipseArc
- * @note 中立 op（occt + smlib）。角度单位是**度**（L1 契约收弧度，op 边界换算）。语义如实：
+ * @note 中立 op（occt + smlib）。角度单位是**弧度**（L1 契约同口径）。语义如实：
  * occt 走原生解析椭圆（`curveType` = `ellipse`，参数域 = [起角, 止角]，经内核轴基旋转对齐后
  * 端点落在契约帧的起止角点）；smlib 走精确有理二次 NURBS（`curveType` = `bspline`、
- * 参数域 = [0, nSeg]、nSeg = ceil(|跨度|/90°)）。负跨度 = 顺时针（CW）—— 走向按
+ * 参数域 = [0, nSeg]、nSeg = ceil(|跨度|/(π/2))）。负跨度 = 顺时针（CW）—— 走向按
  * `shapeOrientation` 读：occt 上是 REVERSED 边，smlib 上是真实反向参数化。跨度必须
- * 0 < |end − start| <= 360（度），否则 E_ELLIPSEARC_ZERO_SPAN / E_ELLIPSEARC_SPAN。
+ * 0 < |end − start| <= 2π（弧度），否则 E_ELLIPSEARC_ZERO_SPAN / E_ELLIPSEARC_SPAN。
  * @returns Shape 1D 椭圆弧（kind:'curve'）。
  * @param center - 椭圆中心 [x,y,z]。type:Vec3 required:true
  * @param normal - 椭圆面法向 [x,y,z]（非零）。type:Vec3 required:true
  * @param majorRadius - 长半轴（mm，>0）。type:number required:true
  * @param minorRadius - 短半轴（mm，>0 且 <= 长半轴）。type:number required:true
- * @param startAngle - 起始角（度）。type:number required:true
- * @param endAngle - 终止角（度）。type:number required:true
+ * @param startAngle - 起始角（弧度）。type:number required:true
+ * @param endAngle - 终止角（弧度）。type:number required:true
  * @example
- * const a = cad.ellipseArc([0,0,0], [0,0,1], 10, 5, 0, 90)
+ * const a = cad.ellipseArc([0,0,0], [0,0,1], 10, 5, 0, DEGREE(90))
  */
 export const ellipseArc = defineOp({
   name: 'ellipseArc',

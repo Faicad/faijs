@@ -8,9 +8,12 @@
  * serialization pipeline (codegen), platform-neutral imports, and static
  * dimension checks without dragging in a WASM chain.
  *
- * Base units (user-裁定, 2026-09-28):
- *   length: mm | angle: degree | mass: gram | temperature: kelvin
+ * Base units:
+ *   length: mm | angle: radian | mass: gram | temperature: kelvin
  *   time: second | current: ampere
+ *
+ * 2026-12-18: 角度基准单位从 degree 改为 radian（与 JS Math / OCCT 统一）。
+ * `DEGREE` 单位常量因此变为 `π/180`（1° 对应的弧度数），`RADIAN` 为 `1`。
  *
  * `ValueWithUnits.value` is ALWAYS the base-unit numeric value. There is no
  * "this value remembers it is inches" — conversion happens only at construction
@@ -282,7 +285,7 @@ function normalizeSpec(spec: Record<BaseDimension, number>): UnitSpec {
 // constants, the pure-number constants and everything else derive from them.
 
 /**
- * Unit name → base-unit scale factor. `length`: 1 mm; `angle`: 1 degree;
+ * Unit name → base-unit scale factor. `length`: 1 mm; `angle`: 1 radian;
  * `mass`: 1 gram; `time`: 1 second.
  */
 export const UNIT_SCALE: Readonly<Record<UnitName, number>> = Object.freeze({
@@ -294,9 +297,9 @@ export const UNIT_SCALE: Readonly<Record<UnitName, number>> = Object.freeze({
   inch: 25.4,
   foot: 304.8,
   yard: 914.4,
-  // angle (base = degree)
-  degree: 1,
-  radian: 180 / Math.PI,
+  // angle (base = radian)
+  degree: Math.PI / 180,
+  radian: 1,
   // mass (base = gram)
   gram: 1,
   kilogram: 1000,
@@ -342,8 +345,8 @@ export const SCRIPT_UNIT_CONSTANTS: Readonly<Record<string, number>> = Object.fr
   INCH: 25.4,
   FOOT: 304.8,
   YARD: 914.4,
-  DEGREE: 1,
-  RADIAN: 180 / Math.PI,
+  DEGREE: Math.PI / 180,
+  RADIAN: 1,
   GRAM: 1,
   KILOGRAM: 1000,
   SECOND: 1,
@@ -382,10 +385,10 @@ export const foot = new ValueWithUnits(304.8, LENGTH)
 /** 1 yard = 914.4 mm. */
 export const yard = new ValueWithUnits(914.4, LENGTH)
 
-/** The base angle unit — 1 degree. */
-export const degree = new ValueWithUnits(1, ANGLE)
-/** 1 radian = 180/π degrees (base is degree). */
-export const radian = new ValueWithUnits(180 / Math.PI, ANGLE)
+/** 1 degree = π/180 radians (angle base is radian). */
+export const degree = new ValueWithUnits(Math.PI / 180, ANGLE)
+/** The base angle unit — 1 radian. */
+export const radian = new ValueWithUnits(1, ANGLE)
 
 /** 1 gram (base mass unit). */
 export const gram = new ValueWithUnits(1, MASS)
@@ -412,10 +415,15 @@ export const INCH = 25.4
 export const FOOT = 304.8
 /** 914.4 (mm). */
 export const YARD = 914.4
-/** 1 (degree). */
-export const DEGREE = 1
-/** 180/π (degree). */
-export const RADIAN = 180 / Math.PI
+/** π/180 (radian). */
+export const DEGREE = Math.PI / 180
+/** 1 (radian). */
+export const RADIAN = 1
+
+/** Degrees → radians scale factor (single source of truth). */
+export const DEG_TO_RAD = Math.PI / 180
+/** Radians → degrees scale factor (single source of truth). */
+export const RAD_TO_DEG = 180 / Math.PI
 
 // ── System display unit ─────────────────────────────────────────────────────
 
@@ -428,8 +436,8 @@ export interface UnitContext {
   angle: UnitName
 }
 
-/** Base display units (mm / degree). */
-export const BASE_UNITS: UnitContext = Object.freeze({ length: 'mm', angle: 'degree' })
+/** Base display units (mm / radian). */
+export const BASE_UNITS: UnitContext = Object.freeze({ length: 'mm', angle: 'radian' })
 
 /**
  * The display unit for a dimension within a context. Only `length` and
@@ -510,216 +518,82 @@ export function isAngle(v: ValueWithUnits): boolean {
   return unitEquals(v.spec, ANGLE)
 }
 
-// ── Angle-slot heuristic: bare number → radians or degrees ─────────────────
-// The single source of truth for "guess radians vs read degrees" on a bare
-// number in an angle slot. Migrated here from lang/metadata-extractor.ts so
-// that **every** angle→radian boundary (static metadata extraction *and*
-// runtime op entry) uses the same judgment. The angle base unit is DEGREE,
-// so `fromBase(v, 'radian', 'angle')` converts degrees→radians.
+
+// ── 脚本面角度构造器（DEGREE(x) / RADIAN(x)）与显式换算 ─────────────────────
 //
-// Angle slots: explicit units always win (`90 * DEGREE`, `1.5708 * RADIAN`).
-// Bare numbers default to degrees (the base unit). But a bare number that
-// "looks like" a radian value (an irrational-decimal signature) is guessed
-// as radians — because the common radian angles (π/2≈1.5708, π/4≈0.785398…)
-// are infinite non-repeating decimals, while human-written degrees rarely
-// exceed 2 decimal places. This is a **heuristic** — hits must produce a
-// warning/notice.
+// 2026-12-18: 角度基准单位是**弧度**，与 JS Math / OCCT 一致。
+// - `DEGREE(x)` 返回 x * π/180 的弧度数值；
+// - `RADIAN(x)` 返回 x 的弧度数值；
+// - 二者同时是可强制转换为旧数值常量的函数对象（valueOf → π/180 / 1），
+//   保证旧写法 `59 * DEGREE`、`x * RADIAN` 的物理角度不变。
+// - `toDegrees(rad)` / `toRadians(deg)` 是纯数值换算函数：
+//   `toRadians` 的产物是弧度，可直接进角度槽；`toDegrees` 的产物是度，仅用于显示/输出。
 
-/** Strictness mode for the angle-slot heuristic. */
-export type UnitStrictness = 'warn' | 'error'
-
-let unitStrictness: UnitStrictness = 'warn'
-
-/**
- * Set the strictness for bare-number angle-slot handling.
- * - `'warn'` (default): guess + report a notice/warning.
- * - `'error'`: guess is replaced by a thrown error (E_DIM_BARE_NUMBER).
- * @param mode - the strictness mode.
- */
-export function setUnitStrictness(mode: UnitStrictness): void {
-  unitStrictness = mode
+/** 可在表达式中当旧数值常量使用的脚本角度构造器。 */
+export interface ScriptAngleUnit {
+  /** 按指定单位构造弧度值。 */
+  (value: number): number
+  /** 兼容旧写法 `x * DEGREE` / `x * RADIAN` 的数值因子（弧度/单位）。 */
+  valueOf(): number
 }
 
-/**
- * Get the current strictness for bare-number angle-slot handling.
- * @returns the current mode (`'warn'` or `'error'`).
- */
-export function getUnitStrictness(): UnitStrictness {
-  return unitStrictness
-}
-
-/**
- * Static heuristic: does this bare numeric value look like radians?
- *
- * Judgment: `0 < |x| < 2π` **and** the 3rd decimal place onward has a non-zero
- * digit.
- *
- * - `1.571` / `1.5708` / `1.570796` / `0.785398` / `-1.5708` → `true`
- * - `1.5` / `2` / `1.57` (at most 2 decimal places) → `false`
- * - `|x| ≥ 2π` (e.g. `4π ≈ 12.566`) → `false` (multi-turn needs explicit `* RADIAN`)
- * - `0` → `false` (degree and radian are the same; the 0-exception is handled upstream)
- *
- * This is the **unique** heuristic — both the static metadata layer and the
- * runtime op-entry layer call this function.
- *
- * @param n - the bare number to test.
- * @returns `true` when the value is guessed to be radians.
- */
-export function isRadianByValue(n: number): boolean {
-  const a = Math.abs(n)
-  if (!(a > 0) || a >= 2 * Math.PI) return false
-  // 3rd decimal place non-zero (1.571 → 1571 % 10 = 1)
-  if (Math.round(a * 1e3) % 10 !== 0) return true
-  // 4th–6th decimal places non-zero (1.5708 → 1570800 % 1000 = 800)
-  return Math.round(a * 1e6) % 1000 !== 0
-}
-
-/**
- * 静态启发式：这个裸数字是否“看起来是 π 的有理倍数”（即作者按弧度写的）。
- *
- * `isRadianByValue` 的判据是“小数位 ≥3 位非零”，因此 **`2π ≈ 6.2832` 会被排除**
- * （`a >= 2π` 直接返回 `false`）——而 `angle: 2 * Math.PI` 恰好是最常见的整周写法。
- * 少了这一条，把某个角度槽从弧度改回基单位（度）时，`2π` 会静默变成 6.28°，
- * 比改之前更坏。
- *
- * 判据：`|n| / π` 与最近的「整数或半整数」相差 ≤ 1e-9。
- * - `π` / `2π` / `π/2` / `3π/2` / `-π` → `true`
- * - `1.5708`（作者手打的 π/2 近似）→ `false`（由 `isRadianByValue` 兜住）
- * - `90` / `1.5` / `0` → `false`
- *
- * @param n - the bare number to test.
- * @returns `true` when the value is a π multiple (so radians is the intent).
- */
-export function looksLikePiMultiple(n: number): boolean {
-  const a = Math.abs(n)
-  if (!(a > 0)) return false
-  const k = a / Math.PI
-  return Math.abs(k - Math.round(k * 2) / 2) <= 1e-9
-}
-
-/**
- * Convert an angle-slot value into the **base unit (degree)**.
- *
- * 与 {@link angleSlotToRadians} 同一套启发式、同一份 `isRadianByValue`，只是终点不同：
- * 基单位角度是**度**，所以“字面值本来就是度”的槽位（`revolve.angle` 等）需要的是
- * 一个把遗留弧度写法折回度的入口，而不是换算成弧度。
- *
- * 判定顺序（写死）：
- * 1. `looksLikePiMultiple` → 弧度（π 家族写法，含 `2π`）；
- * 2. `isRadianByValue` → 弧度（无理性小数签名，如 `1.5708`）；
- * 3. 其余 → 原样返回（作者写的是度）。
- *
- * @param v - the script-face angle value (base unit is degree).
- * @param onGuess - optional callback fired when the value is read as radians
- *   (for reporting a notice); receives the raw value and the reason.
- * @returns the angle in degrees (base unit).
- */
-export function angleSlotToDegrees(
-  v: number,
-  onGuess?: (raw: number, why: 'pi-multiple' | 'radian-heuristic') => void,
-): number {
-  if (looksLikePiMultiple(v)) {
-    onGuess?.(v, 'pi-multiple')
-    return toBase(v, 'radian', 'angle')
+/** 校验角度构造器入参：必须是有限 number。 */
+function requireFiniteAngleArg(value: unknown, name: 'DEGREE' | 'RADIAN'): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    const err = new Error(
+      `[faijs] ${name}(x) requires a finite number, got ${String(value)}`,
+    ) as Error & { code?: string }
+    err.code = 'E_ANGLE_ARG'
+    throw err
   }
-  if (isRadianByValue(v)) {
-    onGuess?.(v, 'radian-heuristic')
-    return toBase(v, 'radian', 'angle')
-  }
-  return v
+  return value
 }
+
+/** 构造一个可调用且带旧数值语义的角度单位函数。 */
+function makeAngleUnit(name: 'DEGREE' | 'RADIAN', scale: number): ScriptAngleUnit {
+  const fn = ((value: unknown): number => requireFiniteAngleArg(value, name) * scale) as ScriptAngleUnit
+  Object.defineProperty(fn, 'valueOf', { value: () => scale })
+  return Object.freeze(fn)
+}
+
+/** 脚本面角度构造器：`DEGREE(x)` / `RADIAN(x)`。 */
+export const SCRIPT_ANGLE_UNITS: Readonly<Record<'DEGREE' | 'RADIAN', ScriptAngleUnit>> = Object.freeze({
+  DEGREE: makeAngleUnit('DEGREE', DEG_TO_RAD),
+  RADIAN: makeAngleUnit('RADIAN', 1),
+})
 
 /**
- * Convert an angle-slot bare number into the internal radians value.
- *
- * This is the **sole** angle→radian conversion entry point for runtime op
- * boundaries. It applies the `isRadianByValue` heuristic: if the number looks
- * like radians, it is returned as-is; otherwise it is converted from degrees
- * (the angle base unit) to radians via `fromBase`.
- *
- * - Explicit units (`90 * DEGREE`, `1.5708 * RADIAN`) are already resolved to
- *   base-unit (degree) numbers by the time they reach here — the heuristic
- *   only fires on the **resolved numeric value**, so `1.5708 * RADIAN` (which
- *   evaluates to `1.5708 * 180/π ≈ 90`) is correctly treated as degrees.
- * - Bare numbers that look like radians (e.g. `1.5708`) are returned as-is
- *   and `onGuess` is invoked.
- * - Bare numbers that look like degrees (e.g. `30`) are converted via `fromBase`.
- *
- * @param v - the script-face angle value (already in base=degree; host direct
- *   calls also follow this convention).
- * @param onGuess - optional callback fired when the heuristic guesses radians
- *   (for reporting a notice/warning). In `'error'` strictness, this is **not**
- *   called — instead an `Error` with code `E_DIM_BARE_NUMBER` is thrown.
- * @returns the angle in radians.
+ * 实际注册到 `globalThis` 的脚本单位全局表：
+ * 标量单位常量仍为 number，DEGREE/RADIAN 为可调用函数对象。
  */
-export function angleSlotToRadians(v: number, onGuess?: (raw: number) => void): number {
-  if (isRadianByValue(v)) {
-    if (unitStrictness === 'error') {
-      const err = new Error(
-        `[faijs] bare number ${v} in an angle slot looks like RADIANS ` +
-        `by numeric heuristic; strict mode requires explicit units ` +
-        `(write \`${v} * RADIAN\` or \`${v} * DEGREE\`)`,
-      )
-      ;(err as Error & { code: string }).code = 'E_DIM_BARE_NUMBER'
-      throw err
-    }
-    onGuess?.(v)
-    return v // already radians
-  }
-  return fromBase(v, 'radian', 'angle') // degrees → radians
-}
-
-// ── 显式角度换算函数（脚本面全局，2026-12-14）────────────────────────────────
-//
-// 脚本面角度基单位是**度**；弧度与度之间的换算不再靠 `x / RADIAN` 这类除法
-// （除数是带量纲的值，算子规则 D 一律报 `E_DIM_DIVIDE_BY_UNIT`），改用两个
-// 方向明确、一次算到底的函数：
-//
-// | 写法 | 入参单位 | 出参单位 | 典型场景 |
-// | --- | --- | --- | --- |
-// | `toDegrees(x)` | **弧度** | 度 | `Math.atan2` / `Math.PI` 家族的结果进角度槽 |
-// | `toRadians(x)` | **度** | 弧度 | 度数进 `Math.sin` / `Math.cos` / `Math.tan` |
-//
-// 两个函数都是纯数值换算，不带任何启发式：不做「像不像弧度」的猜测，也不看小数位。
-// 静态层据此给它们各自一个类型（`toDegrees(...)` 是 angle，`toRadians(...)` 是
-// 弧度数值），所以 `toRadians(...)` 落进角度槽会被直接拒绝——那个槽要的是度。
+export const SCRIPT_UNIT_GLOBALS: Readonly<Record<string, number | ScriptAngleUnit>> = Object.freeze({
+  ...SCRIPT_UNIT_CONSTANTS,
+  ...SCRIPT_ANGLE_UNITS,
+})
 
 /**
  * 弧度 → 度。**入参必须是弧度**。
  *
- * 用途：JS 原生反三角（`Math.atan2` / `Math.asin` / `Math.acos`）与 `Math.PI`
- * 家族给出的都是弧度，把它们送进 faijs 的角度槽（基单位是度）时用本函数。
- *
- * - `toDegrees(Math.PI)` → 180
- * - `toDegrees(Math.PI / 2)` → 90
- * - `toDegrees(1.5707963...)` → 90
- *
- * 反方向请用 {@link toRadians}；写 `x / RADIAN` 会被静态层拒绝（除数是带量纲的值）。
+ * 用途：显示、日志、对外输出结果。返回值是度数值，不能直接填进角度槽
+ * （角度槽基准是弧度）；`toDegrees(...)` 入角度槽会被静态层拒绝/提示。
  *
  * @param radians - 以弧度为单位的数值。
  * @returns 同一物理角度，以度为单位的数值。
  */
 export function toDegrees(radians: number): number {
-  return toBase(radians, 'radian', 'angle')
+  return radians * RAD_TO_DEG
 }
 
 /**
  * 度 → 弧度。**入参必须是度**。
  *
- * 用途：faijs 的角度槽里写的都是度，而 JS 原生三角函数（`Math.sin` / `Math.cos` /
- * `Math.tan`）吃弧度，喂给它们之前用本函数换一次。
- *
- * - `toRadians(180)` → π
- * - `toRadians(90)` → π/2
- *
- * 返回值是**弧度数值**，不是角度槽能用的度数值：`angle: toRadians(90)` 会被静态层
- * 拒绝（提示删掉 `toRadians`，因为它的入参本来就是度）。
+ * 返回弧度数值，可直接进角度槽（角度槽基准是弧度），也可喂给 `Math.sin/cos/tan`。
  *
  * @param degrees - 以度为单位的数值。
  * @returns 同一物理角度，以弧度为单位的数值。
  */
 export function toRadians(degrees: number): number {
-  return fromBase(degrees, 'radian', 'angle')
+  return degrees * DEG_TO_RAD
 }
 
 /**

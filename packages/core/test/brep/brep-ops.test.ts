@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @vitest-environment node
  *
  * Core BREP operations unit tests.
@@ -94,7 +94,7 @@ describe('translateBrep', () => {
 describe('rotateBrep', () => {
   it('should rotate a box 90 degrees around Z', () => {
     const box = kernel.makeBoxFromCorners({ x: 0, y: 0, z: 0 }, { x: 10, y: 2, z: 2 })
-    const rotated = rotateBrep(kernel, box, [0, 0, 90])
+    const rotated = rotateBrep(kernel, box, [0, 0, Math.PI / 2])
     const bb = getSolidBoundingBox(kernel, rotated)
     // After 90° Z rotation: X→Y, Y→-X → bbox should be [-2..0, 0..10, 0..2]
     const xSize = bb.max[0] - bb.min[0]

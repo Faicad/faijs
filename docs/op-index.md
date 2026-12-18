@@ -9,7 +9,7 @@ English | [中文](op-index.zh.md)
 ## 1 Read this before writing a script
 
 - **One op per line, a variable is a part.** A script is a flat statement sequence (`let p = cad.xxx(...)`); wrapping it in `export default` is legal but unnecessary. `for` / `while` / `switch` / `try` are rejected (`if` is allowed); repeat with a pattern op, or write more lines.
-- **Units are mm, +Z is up, every angle is in degrees.** Bare numbers are read as mm and as degrees — they run, but each one emits a notice; write `20 * MM` / `90 * DEGREE` when you want it silent. Predeclared constants: `MM`, `CM`, `INCH`, `DEGREE` (= 1), `RADIAN` (= 180/π).
+- **Units are mm, +Z is up, every angle is in radians.** Bare numbers are read as mm and as radians — they run, but each one emits a notice; write `20 * MM` when you want it silent, and write degrees as `DEGREE(90)` (compatible form `90 * DEGREE`). Predeclared constants: `MM`, `CM`, `INCH`, `DEGREE` (= π/180, callable as `DEGREE(x)`), `RADIAN` (= 1, callable as `RADIAN(x)`).
 - **The artifact is whatever nobody consumed.** No export statement: when execution ends, every variable that is the last writer and was not consumed by a later op is a terminal part, and the host / CLI exports the terminals.
 - **Ops that return a shape consume their inputs** — unless the input or the output is 2D. After `cad.union(a, b)` a further reference to `a` reports `was already consumed`; keep it with a standalone `a.keep()` line. Ops returning numbers (`volume` / `area` / `bboxMax`…) do not consume, and neither do ops whose inputs and outputs are all non-volumetric (a sketch, a face, a wire) — see §2 and §6.
 - **Sketch figures are centred on `at`** (default: the sketch origin): `rect(60, 40)` spans u ∈ [−30, 30], v ∈ [−20, 20]. Primitive ops do not share this convention — see §9.
@@ -50,14 +50,14 @@ let part = cad.union(flange, boss)
 | `ellipse(rx, ry)` | both semi-axes | |
 | `polygon(n, r)` | sides, circumradius | a vertex points at +u when n = 6 |
 | `slot(w, d)` | straight length, slot width | obround, half-round ends |
-| `trapezoid(w, h, a1)` | bottom, height, bottom-left angle (degrees) | |
+| `trapezoid(w, h, a1)` | bottom, height, bottom-left angle (radians) | |
 | `line(from, to)` · `polyline(pts)` · `arc(cx, cy, r, a0, a1)` · `bspline(pts)` | | pen figures for custom outlines |
 | `moveTo` · `lineTo` · `arcTo(r, x, y)` · `close()` | | cursor pen |
 | `point(x, y)` | | participates in constraints, never in the outline |
 
 - Every figure accepts `{ at: [u, v], hole: true }`; `hole: true` is `mode: 's'` (a hole). **Holes are decided by containment**: a loop inside another loop is a hole, no extra declaration needed.
 - Several instances of one figure: `{ pattern: { mode: 'linear' | 'grid' | 'polar', ... } }` (polar spreads over the full circle by default) or `{ sites: [[u, v], ...] }` (absolute table); the two are mutually exclusive. The mode tag may be written `mode`, `kind` or `type` — all three are the same slot.
-- Terminals (yield the solid straight away): `.extrude(height)` along the face normal; `.revolve(degrees)` about the sketch local X axis; `.sweep(spine)`; `.loft(otherSection)`. `.build()` yields the flat face only, to be handed to `cad.extrude` / `cad.revolve` / `cad.sweep`.
+- Terminals (yield the solid straight away): `.extrude(height)` along the face normal; `.revolve(angleRad)` about the sketch local X axis; `.sweep(spine)`; `.loft(otherSection)`. `.build()` yields the flat face only, to be handed to `cad.extrude` / `cad.revolve` / `cad.sweep`.
 - **A sketch is 2D, so it is never consumed**: the same `f` can be extruded twice (`cad.extrude(f, 10)` then `cad.extrude(f, 6)`). Once it feeds a solid it is hidden automatically (`hiddenSource: 'implicit'`), so the source outline is not drawn on top of the body; write `f.keep()` on its own line to bring it back.
 - For an **open** curve (a sweep spine or path) write `cad.wire([[x, y, z], ...])` or `cad.wireFromEdges([...])`.
 
@@ -69,7 +69,7 @@ let part = cad.union(flange, boss)
 | Extrude both ways | `cad.extrude(face, { length: 8, backwardLength: 4 })` |
 | Extrude up to a face | `cad.extrude(face, { upTo: '>Z', baseFeature: base })` |
 | Extrude backwards | `cad.extrude(face, { length: 12, mode: 'backward' })` |
-| Revolve into a body | `cad.revolve(profile, { axis: [0, 0, 1], angle: 90 })` (degrees, default 360) |
+| Revolve into a body | `cad.revolve(profile, { axis: [0, 0, 1], angle: Math.PI / 2 })` (radians, default 2π) |
 | Sweep a constant section along a path | `cad.sweep(section, spine)` |
 | Skin between two sections | `cad.loft([sec1, sec2])` |
 
@@ -119,8 +119,8 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 | Circular pattern | `cad.circularPattern(p, [0, 0, 1], 6)` (full circle by default; about `center`, origin by default) |
 | Grid pattern | `cad.gridPattern(p, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)` |
 | Translate | `cad.translate(p, [10, 0, 0])` |
-| Rotate (axis-angle) | `cad.rotate(p, 30, { axis: [0, 0, 1], at: [0, 0, 0] })` — the angle is the second positional argument |
-| Rotate (Euler) | `cad.rotate_euler(p, { angles: [0, 0, 90], pivot: [0, 0, 0] })` |
+| Rotate (axis-angle) | `cad.rotate(p, DEGREE(30), { axis: [0, 0, 1], at: [0, 0, 0] })` — the angle is the second positional argument (radians) |
+| Rotate (Euler) | `cad.rotate_euler(p, { angles: [0, 0, DEGREE(90)], pivot: [0, 0, 0] })` (radians) |
 | Scale | `cad.scale(p, 2)` · `cad.scale3d(p, ...)` |
 | Mirror | `cad.mirror(p, { normal: [1, 0, 0], at: [0, 0, 0] })` (`at` is a point on the mirror plane, origin by default) |
 | Mirror into one body | `cad.mirrorJoin(p, { normal: [1, 0, 0] })` |
@@ -135,7 +135,7 @@ Circular patterns and `rotate` pivot about an axis through the **origin** by def
 | Volume / area / curve length | `cad.volume(p)` · `cad.area(face)` · `cad.length(curve)` |
 | Bounding box / centre of mass | `cad.bboxMin(p)` · `cad.bboxMax(p)` · `cad.centerOfMass(p)` |
 | Section area | `cad.area(cad.sectionByPlane(p, { point: [0, 0, 5], normal: [0, 0, 1], as: 'faces' }))` |
-| Exact section segments (LINE/arc params, angles in degrees) | `cad.sections(p, { plane: { axis: 'z' }, levels: [1] }).levels[0].rings[0].segments` |
+| Exact section segments (LINE/arc params, angles in radians) | `cad.sections(p, { plane: { axis: 'z' }, levels: [1] }).levels[0].rings[0].segments` |
 | Band cross-section profiles (prismatic reverse modelling) | `cad.bandProfiles(p, { axis: 'z' })` · `cad.formatBandProfilesSummary(bp)` · `cad.sliceBandProfiles(bp, { band: 0 })` |
 | Face / edge / vertex counts | `cad.faceCount(p)` · `cad.edgeCount(p)` · `cad.vertexCount(p)` |
 | Validity | `cad.isValid(p)` |

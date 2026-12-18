@@ -182,7 +182,7 @@ describe('G1 单元层（brep-operations 自有实现）', () => {
 
   it('locateBrep：rotate 后 bbox 沿轴旋转', () => {
     const src = boxSolidShape()
-    const h = locateBrep(src, { type: 'rotate', angle: 90, axis: [0, 1, 0] })
+    const h = locateBrep(src, { type: 'rotate', angle: Math.PI / 2, axis: [0, 1, 0] })
     expect(h.ok).toBe(true)
     const handle = (h as { ok: true; value: BrepHandle }).value
     const bb = getSolidBoundingBox(kernel, handle)

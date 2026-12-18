@@ -25,7 +25,7 @@ import { ParseError } from './parse-error'
 import { fnv1a32 } from './fnv-hash'
 import { assertSecure, isSafeGlobalIdent, type SecurityPolicy } from './security-scanner'
 import type { DimName, DimDecl, DimSpec } from '../units'
-import { SCRIPT_UNIT_NAMES, UNIT_DIM, UNIT_SCALE, SCRIPT_UNIT_TO_NAME, isRadianByValue } from '../units'
+import { SCRIPT_UNIT_NAMES, UNIT_DIM, UNIT_SCALE, SCRIPT_UNIT_TO_NAME } from '../units'
 import { PATTERN_MODE_KEYS, PATTERN_MODES, PATTERN_TAG_KEYS } from '../sketch/pattern-spec'
 import {
   validateScriptUnitsObject,
@@ -168,12 +168,7 @@ export interface UiMetadata {
   names: string[]
   /** P6/D8+: dimension 校验警告（dimCheck='warn' 的 op；不阻断执行）。 */
   dimWarnings?: ParseError[]
-  /**
-   * 弧度实参的源码改写区间（2026-12-04）：角度槽位里写成 `Math.PI`（或含 PI 的算式）
-   * 的实参，按**弧度**解释。发射前由运行时在这些区间外包一层 `* RADIAN`。
-   * 只给区间不给文本，运行时按自己的 `code` 切片改写（行号不变、不改 AST）。
-   */
-  radianWraps?: RadianWrapRange[]
+
   /** setUnits 默认单位换算的源码改写区间（`* INCH` / `* RADIAN` 等）。 */
   unitWraps?: RadianWrapRange[]
   /** 脚本 cad.setUnits 显式声明的默认单位（未调用时为空对象）。 */
@@ -640,7 +635,6 @@ interface ValueParseCtx {
   /** P6/D8+: dimension 校验警告累积（dimCheck='warn' 的 op） */
   dimWarnings: ParseError[]
   /** 弧度实参改写区间累积（角度槽里含 `Math.PI` 的实参 → 运行时包 `* RADIAN`） */
-  radianWraps: RadianWrapRange[]
   /** setUnits 默认单位换算改写区间（裸数字按非基本默认单位读 → 运行时包 `* INCH` 等） */
   unitWraps: RadianWrapRange[]
   /** 脚本级默认单位声明（cad.setUnits）；未声明的维度参与一次性裸数字警告 */
@@ -771,14 +765,16 @@ function inferDim(node: ASTNode, env?: DimEnv): DimName | 'bare' | null {
     }
 
     case 'CallExpression': {
-      // 显式角度换算函数：唯一一处「返回值单位可静态判定」的调用。
-      // `toDegrees` 的产物是度（angle 基单位），可直接进角度槽；
-      // `toRadians` 的产物是弧度数值，标成哨兵交给 checkDim 报错。
+      // 2026-12-18: 角度槽基准是弧度。
+      // - `DEGREE(x)` / `RADIAN(x)` 返回弧度数值（angle 量纲）；
+      // - `toRadians(x)` 返回弧度数值，可直接入角度槽；
+      // - `Math.atan2/asin/acos/atan` 返回弧度，可直接入角度槽；
+      // - `toDegrees(x)` 返回**度数值**，标成哨兵交给 checkDim 拒绝（仅用于显示/输出）。
+      if (angleUnitCtorOf(node) !== null) return 'angle'
       const fn = angleConversionOf(node)
-      if (fn === 'toDegrees') return 'angle'
-      if (fn === 'toRadians') return RADIAN_VALUE as unknown as DimName
-      // JS 原生反三角函数返回弧度数值，和 `toRadians(...)` 一样必须拦在角度槽外。
-      if (mathRadianFnOf(node) !== null) return RADIAN_VALUE as unknown as DimName
+      if (fn === 'toRadians') return 'angle'
+      if (fn === 'toDegrees') return DEGREE_VALUE as unknown as DimName
+      if (mathRadianFnOf(node) !== null) return 'angle'
       return null
     }
 
@@ -801,10 +797,12 @@ function inferDim(node: ASTNode, env?: DimEnv): DimName | 'bare' | null {
  * P6/D8: Check if an argument expression has the required dimension.
  *
  * - 0 例外（2026-10-25 拍板：所有度量里的 0 都放行）→ 折叠后是数值 0 ⇒ 任何槽位放行
- * - R2（2026-12-04 改口径）: 任何量纲槽位上的裸数字 → **警告**（解析进 `dimWarnings`，
- *   不阻断执行）。按槽位基本单位读：length=mm / angle=degree / mass=g / time=s / temperature=K
- * - R2b（2026-12-04）: 角度槽里含 `Math.PI` 的算式视为**弧度**——登记源码改写区间
- *   （`ctx.radianWraps`），运行时发射前包 `* RADIAN`；不报警告
+ * - R2（2026-12-18 默认弧度版）: 任何量纲槽位上的裸数字 → **警告**（解析进
+ *   `dimWarnings`，不阻断执行）。按槽位基本单位读：length=mm / angle=radian /
+ *   mass=g / time=s / temperature=K
+ * - R2b（2026-12-18）: 角度槽基准已是弧度，不再需要 π / 小数位启发式与
+ *   `radianWraps`；`DEGREE(x)`、`RADIAN(x)`、`toRadians(x)`、`Math.atan2(...)`
+ *   直接是合法角度表达式；`toDegrees(x)` 产物是度，入角度槽报 E_DIM_MISMATCH
  * - R3: mismatched dimensions → E_DIM_MISMATCH
  * - R5: cannot determine → pass (no error)
  *
@@ -814,7 +812,7 @@ function inferDim(node: ASTNode, env?: DimEnv): DimName | 'bare' | null {
 /** 量纲 → 脚本面基本单位名（裸数字提示文案用）。 */
 const BASE_UNIT_OF_DIM: Partial<Record<string, string>> = {
   length: 'mm',
-  angle: 'degree',
+  angle: 'radian',
   mass: 'g',
   time: 's',
   temperature: 'K',
@@ -826,32 +824,25 @@ function sliceSource(node: ASTNode, ctx: ValueParseCtx): string {
 }
 
 /**
- * 是否是「按弧度写」的角度表达式（2026-12-04）：
- * 含 `Math.PI`（任何写法：`Math.PI`、`Math . PI`）且**没有**显式角度单位常量
- * （`RADIAN` / `DEGREE`）。
- *
- * 为什么按 `Math.PI` 认：脚本面角度基准是度，π 只可能出自弧度表达
- * （`Math.PI / 2` = 90°）。带 `* RADIAN` 的写法已经自带单位，不能再包一层。
+ * `DEGREE(x)` / `RADIAN(x)` 调用识别（2026-12-18 新语法）。
+ * 二者返回弧度数值（angle 量纲），可直接填角度槽、喂 Math.*。
  */
-function isRadianSource(src: string): boolean {
-  if (!/\bMath\s*\.\s*PI\b/.test(src)) return false
-  if (/\b(RADIAN|DEGREE)\b/.test(src)) return false
-  // 手工弧度→度换算（如 `Math.atan2(y, x) * 180 / Math.PI`、`x * (180 / Math.PI)`、
-  // `x / Math.PI * 180`）已经产出度，不能再包一层 `* RADIAN`；
-  // `Math.PI / 2` 这类 PI 在分子上的才是弧度表达。
-  if (/\/\s*Math\s*\.\s*PI\b/.test(src)) return false
-  return true
+const ANGLE_UNIT_CTORS: ReadonlySet<string> = new Set(['DEGREE', 'RADIAN'])
+function angleUnitCtorOf(node: ASTNode): string | null {
+  if (!node || node.type !== 'CallExpression') return null
+  const callee = node.callee
+  if (!callee || callee.type !== 'Identifier') return null
+  return ANGLE_UNIT_CTORS.has(callee.name) ? callee.name : null
 }
 
 /**
- * `toRadians(...)` 返回值的内部哨兵（2026-12-14）。
+ * `toDegrees(...)` 返回值的内部哨兵（2026-12-18）。
  *
- * 它是**裸数字**（弧度数值），不是量纲，但也不能按裸数字放行：角度槽要的是度，
- * 放行就会被按度读，正好差 57.3 倍——这是本系统最贵的静默错误。
+ * 角度槽基准是弧度；`toDegrees(x)` 的产物是**度**，放行会被当弧度读（差 57.3 倍）。
  * 只作 `inferDim` → `checkDim` 的内部标记：不写进 `dimEnv`，也不参与算子规则
  * （{@link concreteDim} 把它当"不是量纲"）。
  */
-const RADIAN_VALUE = 'radian-value'
+const DEGREE_VALUE = 'degree-value'
 
 /** 显式角度换算函数名（脚本面全局，见 `units.ts#SCRIPT_ANGLE_CONVERSIONS`）。 */
 const ANGLE_CONVERSION_FNS: ReadonlySet<string> = new Set(['toDegrees', 'toRadians'])
@@ -878,34 +869,6 @@ function mathRadianFnOf(node: ASTNode): string | null {
   return MATH_RADIAN_FNS.has(prop.name) ? prop.name : null
 }
 
-/**
- * 源码片段里是否出现了显式换算调用。
- *
- * 命中时 π 与数值启发式必须让位：`toDegrees(Math.PI)` 的入参本来就是弧度，再包
- * 一层 `* RADIAN` 会把它放大 57.3 倍；`toRadians(90)` 的产物已经是弧度，再猜一次
- * 就是双重换算。两处启发式都是"猜"，而这里单位由函数自己声明，不需要猜。
- */
-function hasAngleConversionCall(src: string): boolean {
-  return /\b(?:toDegrees|toRadians)\s*\(/.test(src)
-}
-
-/**
- * 静态可折叠的裸数字角度实参：命中即按**弧度**解释（2026-12-06 设计 §13.2/§13.5）。
- *
- * 判据只有一条：`0 < |x| < 2π` 且**第 3 位小数及以后有非零数字**。
- *
- * - `1.571` / `1.5708` / `1.570796` / `0.785398` / `-1.5708` → 弧度；
- * - `1.5` / `2` / `1.57`（至多 2 位小数）→ 度（默认）；
- * - `|x| ≥ 2π`（如 `4π ≈ 12.566`）不认：多圈旋转必须显式写 PI 表达式或 `* RADIAN`；
- * - `0` 不进判据（度弧度同值，`checkDim` 的 0 例外已先放行）。
- *
- * 为什么是「小数位」而不是别的特征：弧度制的常见角度（π/2=1.5708、π/4=0.785398）
- * 都是无限不循环小数，实际写出来必然带 3 位以上；而人写角度（45、1.5、2.5）几乎不会
- * 超过 2 位。这是一个**启发式**，所以命中也要警告（`E_RADIAN_INFERRED`）。
- *
- * 实现已迁移至 `units.ts#isRadianByValue`（唯一真源，静态层与运行时层共用）。
- * 本处直接调用 `import { isRadianByValue } from '../units'`，不再有本地定义。
- */
 
 function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void {
   // 0 例外：折叠后是 0 的值在任何量纲槽位都放行。0 在度/弧度、各长度单位下同一个数，
@@ -930,51 +893,10 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
     return
   }
 
-  // 弧度：角度槽里写成 `Math.PI` / 含 PI 的算式 ⇒ 按**弧度**解释（2026-12-04 用户口径）。
-  // 脚本面角度基准是度，`Math.PI / 2` 直接发射会被读成 1.57°（差 57.3 倍）——是最贵的
-  // 静默错误。这里登记一段源码改写区间，运行时在发射前包一层 `* RADIAN`；静态上视为
-  // 已带单位，不再报裸数字警告。
-  // 显式换算函数自带单位声明（`toDegrees` 入参弧度 / `toRadians` 入参度），
-  // 下面的 π 与数值启发式必须让位，否则会二次换算。
-  const usesConversionFn = hasAngleConversionCall(sliceSource(node, ctx))
-  if (expectedDim === 'angle' && !usesConversionFn && isRadianSource(sliceSource(node, ctx))) {
-    ctx.radianWraps.push({ start: node.start - ctx.codeOffset, end: node.end - ctx.codeOffset })
-    return
-  }
-
-  // 数值特征兜底（2026-12-06 设计 §13.5 第 3 步）：静态可折叠的**裸数字**角度，
-  // 小数位特征像弧度 ⇒ 按弧度发射（同一段 `radianWraps`），但**必须警告**：
-  // 这是猜测，不是声明。命中后直接 return，不再走 `E_DIM_BARE_NUMBER`（一次实参
-  // 只出一条警告）。
-  //
-  // 只认 `!usedParam && !usedUnit`：显式 `* DEGREE` / `* RADIAN` 走单位折叠
-  // （usedUnit），变量与参数走「按度读 + 既有警告」——静态判据拿不到运行时的值，
-  // 猜它就是把启发式变成隐蔽行为。
-  // P1-5：脚本显式声明了该维度默认单位时不做弧度猜测——裸数字严格按声明单位读。
+  // P1-5：脚本显式声明了该维度默认单位时，裸数字按声明单位读（非基准单位包 `* UNIT_CONST`）。
   const scriptDimUnit = (expectedDim === 'length' || expectedDim === 'angle')
     ? ctx.scriptUnits[expectedDim as ScriptUnitDim]
     : undefined
-  if (expectedDim === 'angle' && !usesConversionFn && scriptDimUnit === undefined) {
-    const folded = tryFoldConstExpr(node, ctx.symbols)
-    if (
-      folded.ok &&
-      !folded.usedParam &&
-      !folded.usedUnit &&
-      typeof folded.value === 'number' &&
-      isRadianByValue(folded.value)
-    ) {
-      const src = sliceSource(node, ctx)
-      ctx.radianWraps.push({ start: node.start - ctx.codeOffset, end: node.end - ctx.codeOffset })
-      ctx.dimWarnings.push(new ParseError(
-        `${src} in an angle slot is interpreted as RADIANS by numeric heuristic ` +
-          `(${folded.value}); write \`${src} * RADIAN\` to make it explicit, ` +
-          `or \`${src} * DEGREE\` if you meant degrees`,
-        userLineOf(node, ctx.lineOffset),
-        'E_RADIAN_INFERRED',
-      ))
-      return
-    }
-  }
 
   const actualDim = inferDim(node, ctx.dimEnv)
 
@@ -1008,34 +930,27 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
     return
   }
 
-  // `toRadians(...)`：函数已经声明了「产物是弧度数值」，而角度槽要的是度。
-  // 放行会被按度读（差 57.3 倍），所以这里直接拒绝。出路只有一条——删掉 `toRadians`：
-  // 它的入参本来就是度，包一层只是把数换成弧度；别再套 `toDegrees`（那是"入参为弧度"，
-  // 套上去会再折一次，方向错）。
-  if ((actualDim as string) === RADIAN_VALUE) {
+  // `toDegrees(...)`：产物是**度数值**，而角度槽基准是弧度。
+  // 直接拒绝，提示回到原始弧度值或显式用 `DEGREE(...)` / `* DEGREE`。
+  if ((actualDim as string) === DEGREE_VALUE) {
     const src = sliceSource(node, ctx)
-    const isToRadiansCall = angleConversionOf(node) === 'toRadians'
     const message = expectedDim === 'angle'
-      ? isToRadiansCall
-        ? `${src} is a RADIAN number, but this slot takes DEGREES: ` +
-          `drop the \`toRadians(...)\` call — its argument is already in degrees, ` +
-          `the call only converts it away`
-        : `${src} is a RADIAN number, but this slot takes DEGREES: ` +
-          `multiply by RADIAN (\`${src} * RADIAN\`), or convert to degrees ` +
-          `(\`${src} * 180 / Math.PI * DEGREE\` or \`toDegrees(${src})\`)`
-      : `${src} is a RADIAN number and cannot fill a ${expectedDim} slot`
+      ? `${src} is a DEGREE number, but angle slots take RADIANS: ` +
+        `use the original radian value directly (drop \`toDegrees(...)\`), ` +
+        `or pass \`${src} * DEGREE\` if you really mean that many degrees`
+      : `${src} is a DEGREE number and cannot fill a ${expectedDim} slot`
     ctx.dimErrors.push(new ParseError(message, userLineOf(node, ctx.lineOffset), 'E_DIM_MISMATCH'))
     return
   }
 
   // R2: bare number on a dimensioned slot —— **一律警告，不再报错**（2026-12-04 用户口径：
-  // 裸数字全部警告）。length / mass / time 的裸数字按基本单位读（mm / g / s），角度按度读：
-  // 语义都不是二义的，缺单位是风格与可读性问题，不该阻断执行；但角度必须提醒（度与弧度
-  // 差 57.3 倍，读错一次就静默错）。
+  // 裸数字全部警告）。length / mass / time 的裸数字按基本单位读（mm / g / s），角度按弧度读；
+  // 缺单位是风格与可读性问题，不该阻断执行；但角度仍提醒：弧度数字不易读，建议写 DEGREE(x)。
   if (actualDim === 'bare') {
     const src = ctx.sourceText.slice(node.start, node.end)
     // P1-5: script explicitly declared a default unit for this dimension ⇒
-    // no warning; wrap source range with the unit constant (inch → * INCH).
+    // no warning; wrap source range with the unit constant (inch → * INCH,
+    // degree → * DEGREE).
     if (scriptDimUnit !== undefined) {
       const unitConst = unitWrapConstant(scriptDimUnit)
       if (unitConst !== null) {
@@ -1056,7 +971,7 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
   if (actualDim !== expectedDim) {
     ctx.dimErrors.push(new ParseError(
       `dimension mismatch: expected ${expectedDim}, got ${actualDim} in "${sliceSource(node, ctx)}" ` +
-        `(basic units: length uses mm, angle uses degree)`,
+        `(basic units: length uses mm, angle uses radian)`,
       userLineOf(node, ctx.lineOffset),
       'E_DIM_MISMATCH',
       undefined,
@@ -1115,8 +1030,8 @@ function foldsToZero(node: ASTNode, symbols: SymbolTable): boolean {
 function concreteDim(dim: DimName | 'bare' | null): DimName | null {
   if (!dim || dim === 'bare') return null
   if ((dim as string) === 'mismatch') return null
-  // 弧度数值不是量纲：算子规则（除数量纲、混合加减）不该把它当成"带量纲的值"。
-  if ((dim as string) === RADIAN_VALUE) return null
+  // 度数值不是量纲：算子规则（除数量纲、混合加减）不该把它当成"带量纲的值"。
+  if ((dim as string) === DEGREE_VALUE) return null
   return dim
 }
 
@@ -1221,9 +1136,9 @@ function checkOperatorDimSemantics(
       const action = op === '%' ? 'modulo by' : 'division by'
       return report(
         `${action} a value carrying ${rightDim} is not a unit conversion: "${src}". ` +
-        `Script-face values are already in the base unit (mm / degree), so this yields ` +
-        `1/${rightDim}, not a scale factor. To convert rad → deg multiply instead: ` +
-        `\`x * RADIAN\` (= x × 180/π); for a dimensionless ratio give the dividend the ` +
+        `Script-face values are already in the base unit (mm / radian), so this yields ` +
+        `1/${rightDim}, not a scale factor. To express degrees as radians use \`DEGREE(x)\` ` +
+        `or \`x * DEGREE\`; for a dimensionless ratio give the dividend the ` +
         `same dimension (\`a / (2 * MM)\`); a unit ratio divides two dimensioned values ` +
         `(\`INCH / MM\`)`,
         'E_DIM_DIVIDE_BY_UNIT',
@@ -2396,7 +2311,6 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
   // P6/D8+: dimension 校验警告累积（dimCheck='warn' 的 op；不阻断）
   const allDimWarnings: ParseError[] = []
   // 2026-12-04：角度槽里的弧度实参（含 Math.PI）→ 运行时包 `* RADIAN` 的改写区间
-  const allRadianWraps: RadianWrapRange[] = []
   // P1-5: setUnits 默认单位换算改写区间 + 裸数字汇总点
   const allUnitWraps: RadianWrapRange[] = []
   const allBareNumberSites: Array<{ line: number; dim: DimName; src: string }> = []
@@ -2420,7 +2334,7 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
       opDims: options?.opDims,
       dimErrors: allDimErrors,
       dimWarnings: allDimWarnings,
-      radianWraps: allRadianWraps,
+
       unitWraps: allUnitWraps,
       scriptUnits,
       bareNumberSites: allBareNumberSites,
@@ -2482,7 +2396,8 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
             init &&
             (init.type !== 'CallExpression' ||
               mathRadianFnOf(init) !== null ||
-              angleConversionOf(init) === 'toRadians')
+              angleUnitCtorOf(init) !== null ||
+              angleConversionOf(init) !== null)
           ) {
             const declaredDim = inferDim(init, dimEnv)
             if (declaredDim && (declaredDim as string) !== 'mismatch') dimEnv.set(name, declaredDim)
@@ -2650,7 +2565,7 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
     throw allDimErrors[0]
   }
 
-  return { lines, params, imports, functions, blocks, keep: symbols.keep, meta, terminalShapes, argSources, names, dimWarnings: allDimWarnings, radianWraps: allRadianWraps, unitWraps: allUnitWraps, scriptUnits }
+  return { lines, params, imports, functions, blocks, keep: symbols.keep, meta, terminalShapes, argSources, names, dimWarnings: allDimWarnings, unitWraps: allUnitWraps, scriptUnits }
 }
 
 function isLiteralValue(init: ASTNode): boolean {

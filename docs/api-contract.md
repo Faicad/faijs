@@ -95,7 +95,7 @@ The package also exposes fine-grained subpaths (`@faicad/faijs/runtime-state`, `
 - **R-2 A library function signature is exactly what the source says.** Implicit injection is forbidden: `cad.box(10, 20, 30)` compiles to `cad.box(10, 20, 30)`, no more and no fewer parameters; no appending a trailing parameter at compile time, no `rest.pop()` to obtain context.
 - **R-3 User source text is never executed directly.** acorn parse (syntax gate) → engine compiles into a zero-import module → JS VM dynamic import. The security boundary is the syntax gate plus engine-generated output; **user text is never eval'd**.
 - **R-4 Naming and terminal semantics are owned by the engine.** `partN` allocation, DAG leaf detection and consumption validation all live inside the engine; the host does not reimplement them.
-- **R-5 Coordinate space**: millimeters (mm), +Z up, angles in degrees (the angle-unit exceptions are listed in `docs/sketch-contract.md` §2). Every `cad.*` input and output is a world-space `Shape`.
+- **R-5 Coordinate space**: millimeters (mm), +Z up, angles in **radians** (script-face default is radians; write `DEGREE(x)` for degrees; per-API notes in `docs/sketch-contract.md` §2). Every `cad.*` input and output is a world-space `Shape`.
 - **R-6 The BREP chain is per part.** Whether a part is still BREP is decided solely by whether `solidCache` holds a handle for it; there is no global flag, and sibling parts never contaminate each other.
 - **R-7 Static dispatch, no runtime fallback.** An exception on the BREP path is a bug — surface it, never catch it and silently switch to mesh. An engine that cannot serve the op is rejected statically or raises a clear error; **never fake an API**.
 - **R-8 keep is the only coupling point between faijs and the UI.** faijs defines no features, UI forms, icons or edit panels — those belong to the upper-layer application (3d_editor).
@@ -961,17 +961,17 @@ The `CadRuntime` constructor registers `SCRIPT_UNIT_CONSTANTS` (`packages/core/s
 | `INCH` | 25.4 | length |
 | `FOOT` | 304.8 | length |
 | `YARD` | 914.4 | length |
-| `DEGREE` | 1 | angle |
-| `RADIAN` | 180 / π | angle |
+| `DEGREE` | π / 180 (callable: `DEGREE(x)` = x·π/180) | angle |
+| `RADIAN` | 1 (callable: `RADIAN(x)` = x) | angle |
 | `GRAM` | 1 | mass |
 | `KILOGRAM` | 1000 | mass |
 | `SECOND` | 1 | time |
 
-Base units are **mm** for length and **degree** for angle. The names are uppercase so they cannot collide with user variable names.
+Base units are **mm** for length and **radians** for angle. The names are uppercase so they cannot collide with user variable names. At script runtime `DEGREE` and `RADIAN` are callable function objects: prefer `DEGREE(59)` / `RADIAN(1.5)` for explicit angles (safe under nesting, e.g. `DEGREE(30) + DEGREE(15)` or `cad.rotate(shape, DEGREE(59))`); `59 * DEGREE` and `1.5 * RADIAN` remain compatible and numerically identical.
 
 ### 15.2 Literals carry their unit
 
-A dimensioned parameter may be written with its unit literal — `{ size: 20 * MM }`. A bare number on a `length`, `mass` or `time` slot is read in that dimension's base unit (mm / g / s), so `{ size: 20 }` means 20 mm; `angle` slots are the exception (§15.3). The dimension pass in `extractMetadata` infers a dimension for each argument expression and reports `E_DIM_MISMATCH` for a wrong dimension; a value that statically folds to `0` passes on any slot, and an expression whose dimension cannot be inferred passes unchecked.
+A dimensioned parameter may be written with its unit literal — `{ size: 20 * MM }`. A bare number on a `length`, `mass` or `time` slot is read in that dimension's base unit (mm / g / s), so `{ size: 20 }` means 20 mm; `angle` slots work the same way with **radians** as the base unit and report `E_DIM_BARE_NUMBER` (§15.3). The dimension pass in `extractMetadata` infers a dimension for each argument expression and reports `E_DIM_MISMATCH` for a wrong dimension; a value that statically folds to `0` passes on any slot, and an expression whose dimension cannot be inferred passes unchecked.
 
 Inference follows declared variables: `const a = 10 * MM` gives `a` the `length` dimension for the rest of the script, so passing `a` to an `angle` slot is `E_DIM_MISMATCH`, and `const tilt = 30` makes `angles: [tilt, 0, 0]` a bare number (`E_DIM_BARE_NUMBER`). What stays unchecked is what has no static dimension at all: the result of a function call, a local function parameter, or a compound product such as `MM * MM`.
 
@@ -979,45 +979,27 @@ A host that emits `.fai.js` text may rely on "bare number = base unit", but must
 
 ### 15.3 Angles
 
-Script-face angles are degrees (R-5). Every angle-bearing slot is declared `dim: 'angle'`, so a script should write `90 * DEGREE` or `1.5708 * RADIAN`. A bare number does **not** block execution: it is read as degrees and reported as an `E_DIM_BARE_NUMBER` warning — except a value that folds to `0` (`0` is the same number in degrees and radians, so it carries no ambiguity).
+Script-face, op angle slots and kernel boundaries all use **radians** (R-5). Every angle-bearing slot declares `dim: 'angle'`; write degrees as `DEGREE(x)` (or the compatible `x * DEGREE`), radians as `RADIAN(x)` / `x * RADIAN` or directly with `Math.PI` expressions. A bare number does **not** block execution: it is read as **radians** and reported as an `E_DIM_BARE_NUMBER` warning — except a value that folds to `0` (`0` is the same number in degrees and radians). The old numeric heuristic (`isRadianByValue` / `E_RADIAN_INFERRED` / `radianWraps`) is removed.
 
-For a profile arc angle, write `startAngle: 0 * DEGREE` and `endAngle: 180 * DEGREE` (or `Math.PI * RADIAN`); bare `0` and `180` go through angle guessing and may report `W_ANGLE_GUESS`, and a bare `Math.PI` is guessed rather than treated as a unitless radian.
+For a profile arc angle write `startAngle: DEGREE(0)` and `endAngle: DEGREE(180)`, or radians `startAngle: 0`, `endAngle: Math.PI`; the legacy `180 * DEGREE` form keeps working. Bare numbers still get the style warning (its message says angle defaults to radian).
 
-Converting between radians and degrees uses two functions whose direction is baked into the signature, with no guessing: `toDegrees(x)` takes **radians** (`Math.atan2` / `Math.asin` / the `Math.PI` family going into an angle slot), `toRadians(x)` takes **degrees** (degrees going into a native radian API such as `Math.sin` / `Math.cos` / `Math.tan`). The static pass types them accordingly: `toDegrees(...)` is `angle` and fills an angle slot directly; `toRadians(...)` is a radian number and an angle slot rejects it with `E_DIM_MISMATCH`, whose only way out is to drop the `toRadians(...)` call (its argument is already in degrees, the call just converts it away; wrapping it in `toDegrees` points the wrong way). `x / RADIAN` is not a conversion — see §15.4.
+`toDegrees(x)` converts radians to degrees (returns a **degree number**, not an angle-slot value; passing it to an angle slot is `E_DIM_MISMATCH` — drop it or write `x * DEGREE`). `toRadians(x)` converts degrees to radians and is accepted in angle slots. `Math.atan2` / `Math.asin` / `Math.acos` / `Math.atan` results, together with `DEGREE(x)` / `RADIAN(x)` / `toRadians(x)`, are typed as `angle`. `Math.sin` / `Math.cos` / `Math.tan` are native radian APIs and take radians directly (`Math.tan(DEGREE(59))` is tan 59°).
 
-Radians have three entries, in priority order: an explicit `* RADIAN` / `* DEGREE` always wins; an expression containing `Math.PI` is radians (no warning); a **statically foldable bare number** whose decimal digits look like radians (`0 < |x| < 2π` with a non-zero digit from the 3rd decimal place on) is radians and gets an `E_RADIAN_INFERRED` **warning** — the heuristic is a guess, so it is announced, and the static writeup (`radianWraps`) keeps the product identical to the explicit form. Variables and other non-foldable expressions stay degrees.
+`cad.revolve(face, { angle })` takes radians with default `2π` and range `|angle| <= 2π`. `revolve` start-phase convention (see `docs/op-index.md` §1): θ is measured from +Y toward +Z (same convention as STEP `AXIS2_PLACEMENT_3D`'s `atan2(z,y)`), the start generatrix sits at θ=90°, and aligning a sector-gap/spoke model to that reference uses `-90°` (`-Math.PI / 2`).
 
-**Runtime consistency**: the same heuristic is applied at runtime by the single entry point `angleSlotToRadians(v, onGuess?)` (`packages/core/src/units.ts`). Every angle-bearing slot boundary — profile contour arcs, boolean angular tolerance, sketch angles, curve-sketch arcs — routes through this one function, so a bare radian-like number (e.g. `1.5708`) arriving via a variable or a host direct-call is treated identically to a statically folded literal. A guess fires a runtime notice (via `reportRuntimeNotice`) that merges into `ExecutionResult.infos`. The heuristic and the strictness mode (§15.5) are the same in the static and runtime paths.
-
-**Exception list** (the ones that are not degrees):
-
-| Slot | Unit | Why |
-|---|---|---|
-| `cad.revolve(face, { angle })` | **degrees**, default `360` | the slot declares `dim: 'angle'` (2026-12-14 ruling), so script-face angles, the `Math.PI` entry and the numeric heuristic all land as degrees |
-| the `Math.PI` and numeric-heuristic entries above | radians | converted statically to `* RADIAN`; the heuristic is capped at `|x| < 2π`, so a multi-turn angle must be written as a PI expression or `* RADIAN` |
-
-`revolve` start-phase convention (see `docs/op-index.md` §1): θ is measured from +Y toward +Z (same convention as STEP `AXIS2_PLACEMENT_3D`'s `atan2(z,y)`), the start generatrix sits at θ=90°, and aligning a sector-gap/spoke model to that reference uses an angular compensation of `-90°`.
-
-The internal unit (radians, throughout the geometry layers and the kernels) is an implementation detail: each op converts once at its entry via `angleSlotToRadians`, so callers never see it. Per-API detail: `docs/sketch-contract.md` §2.
+The script, API and kernel L1 boundary units are all radians. Legacy `*Deg` fields in returned objects remain in degrees for read-back compatibility (output only). Per-API detail: `docs/sketch-contract.md` §2.
 
 ### 15.4 Two judgments, and where they run
 
 **Operator semantics** is enforced on the whole program AST, unconditionally: the exponent of `**` must be dimensionless, `+` / `-` must not mix a bare number with a dimensioned value, and the divisor of `/` (including `/=`, `%`, `%=`) must not carry a dimension. The first two are reported as `E_DIM_MISMATCH`; the third as `E_DIM_DIVIDE_BY_UNIT` — on the `check()` path and the `execute()` path alike.
 
-The division rule (2026-12-14) targets a reversed conversion: script-face values are already in the base unit (mm / degree), so `x / RADIAN` yields 1.72 instead of 98.55, and it used to pass completely silently (`inferDim` treated `bare / dim` as undeterminable and let it through). The judgment looks **only at the divisor**: it fires when the divisor has a determinable dimension and the dividend does not, so `Math.atan2(y, x) / RADIAN` — unknown dividend — is caught too. `dim / dim` is a legitimate ratio (`INCH / MM` = 25.4, `(60 * DEGREE) / RADIAN` = 1.047) and passes; a value that statically folds to `0` still passes on any slot (`0 / RADIAN`).
+The division rule (updated 2026-12-18) targets a reversed conversion: script-face values are already in the base unit (mm / radian), so `x / RADIAN` no longer converts anything (`RADIAN = 1`). `Math.atan2(y, x) / RADIAN` now has angle on both sides and is a legitimate ratio; `1 / RADIAN` (bare number over angle) still raises `E_DIM_DIVIDE_BY_UNIT`. `dim / dim` is a legitimate ratio (`INCH / MM` = 25.4, `DEGREE(60) / RADIAN(1)` = π/3) and passes; a value that statically folds to `0` still passes on any slot (`0 / RADIAN`).
 
 **Slot declarations** (`paramDims` / `spec`) need the op declarations, which the runtime hands in as `opDims` (`buildOpDims()`, cached per runtime and invalidated whenever a library is registered). Every path that parses script text passes them — `check()`, `execute()`, `append()` and `update()` — so a bare number on a declared slot is reported identically (as a warning) by dry-run validation and by execution.
 
-That symmetry is newer than the rule itself: `execute()` and `update()` only started passing `opDims` on 2026-10-25. Enabling it cost 27 test-fixture migrations (fixtures that wrote bare angles; they now write `* DEGREE`) and **zero `.fai.js` migrations** — the 2026-10-21 estimate of 703 failures was entirely bare numbers on `length` slots, which §15.2 has accepted ever since the rule narrowed to angles.
+### 15.5 Old angle strictness mode removed
 
-### 15.5 Angle unit strictness mode
-
-```ts ignore-check
-setUnitStrictness(mode: 'warn' | 'error'): void
-getUnitStrictness(): UnitStrictness
-```
-
-By default, a bare radian-like number (matching the `isRadianByValue` heuristic) is guessed as radians with a warning — both at the static pass (`E_RADIAN_INFERRED` → `dimWarnings` → `ExecutionResult.infos`) and at runtime (via `angleSlotToRadians` → `reportRuntimeNotice` → `ExecutionResult.infos`). Setting strictness to `'error'` promotes the runtime guess to a thrown `E_DIM_BARE_NUMBER` error, which surfaces as `ExecutionResult.failedAt`. This is intended for library authors and CI pipelines that want to enforce explicit unit annotations (`* RADIAN` / `* DEGREE`) and reject any heuristic guess. The default `'warn'` preserves backward compatibility.
+`setUnitStrictness` / `getUnitStrictness` / `UnitStrictness` and the old numeric heuristic (`isRadianByValue`, `looksLikePiMultiple`, `angleSlotToDegrees/ToRadians`, `radianWraps`) are deleted. Angle input is never guessed: the default is radians, and degrees are written as `DEGREE(x)`. `setUnits({ angle: 'degree' })` remains as a migration bridge and wraps bare script-side angle arguments with `* DEGREE`.
 
 ## 16. `@faicad/cam` — CAM declarative-library contract (2026-11-02)
 

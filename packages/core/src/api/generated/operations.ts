@@ -71,13 +71,13 @@ export const complexExtrude = defineOp({
 
 /**
  * twistExtrude — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
- * twistExtrude(wire: Shape, angleDegrees: number, center: Vec3, normal: Vec3): Shape
+ * twistExtrude(wire: Shape, angleRad: number, center: Vec3, normal: Vec3): Shape
  * 桥接：defineOp({ brep: __own_twistExtrudeBrep })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const twistExtrude = defineOp({
   brep: __own_twistExtrudeBrep,
-  name: 'twistExtrude', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["wire","angleDegrees","center","normal"], paramDims: {},
+  name: 'twistExtrude', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["wire","angleRad","center","normal"], paramDims: {"angleRad":"angle"},
 })
 
 /**
@@ -99,7 +99,7 @@ export const linearPattern = defineOp({
  */
 export const circularPattern = defineOp({
   brep: __own_circularPatternBrep,
-  name: 'circularPattern', naming: {"kind":"replicate","k":0}, engines: ["occt","smlib"], argNames: ["shape","axis","count","angleStep","center"], paramDims: {},
+  name: 'circularPattern', naming: {"kind":"replicate","k":0}, engines: ["occt","smlib"], argNames: ["shape","axis","count","angleStep","center"], paramDims: {"angleStep":"angle"},
 })
 
 /**

@@ -161,13 +161,13 @@ export function beginSketch(
       } as Record<string, unknown>),
     opts,
     // 终端表：四个终端各自走**同名 op 的同一条可调用体**，本文件不做任何几何。
-    // revolve 的度 → 弧度、缺省轴（草图局部 X 轴过草图原点）都在这里落地；
-    // cad.revolve 本身仍是弧度口径（brepjs 遗留，见 sketch-contract §2.2）。
+    // 缺省轴（草图局部 X 轴过草图原点）在这里落地；
+    // 2026-12-18 起 cad.revolve 与 sk.revolve 统一收弧度，不再做度→弧度换算。
     {
       extrude: (face, params) => extrude(face as never, params as never) as Promise<Shape>,
-      revolve: (face, angleDeg, frame, axis, axisPoint) =>
+      revolve: (face, angleRad, frame, axis, axisPoint) =>
         revolve(face as never, {
-          angle: (angleDeg * Math.PI) / 180,
+          angle: angleRad,
           axis: axis ?? frame.xAxis,
           axisPoint: axisPoint ?? frame.origin,
         } as never) as Promise<Shape>,

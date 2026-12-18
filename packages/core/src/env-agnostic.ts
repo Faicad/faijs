@@ -40,11 +40,10 @@ export type {
   TessellationDensity,
 } from './runtime-state'
 
-// ── units：角度量纲严格模式（env-agnostic 零依赖叶子）────────────────────────
-// api-contract §15.5 声明的公开 API；units.ts 无平台依赖，随 env-agnostic 一起
-// 进 browser / weapp / main 三个宿主入口，避免只有 main 能调 strict mode。
-export { setUnitStrictness, getUnitStrictness } from './units'
-export type { UnitStrictness } from './units'
+// ── units：脚本角度构造器（env-agnostic 零依赖叶子）──────────────────────────
+// 2026-12-18: 角度默认弧度，提供 DEGREE(x) / RADIAN(x) 调用语法。
+export { DEGREE, RADIAN, SCRIPT_ANGLE_UNITS } from './units'
+export type { ScriptAngleUnit } from './units'
 
 // ── L0 lang/ 文本面（IR 是引擎内部实现细节，不导出；公开面只有代码文本工具与结果类型）──
 export type {

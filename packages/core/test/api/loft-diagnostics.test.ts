@@ -36,7 +36,7 @@ describe('loft rules and diagnostics', () => {
     // Rotate the second section 45° about Z so straight vs smooth differ.
     const base = (opts: string) => {
       const a = `cad.wire(${RECT_A}, { closed: true })`
-      const b = `cad.translate(cad.rotate_euler(cad.wire(${RECT_A}, { closed: true }), { angles: [0, 0, 45] }), [0, 0, 10])`
+      const b = `cad.translate(cad.rotate_euler(cad.wire(${RECT_A}, { closed: true }), { angles: [0, 0, DEGREE(45)] }), [0, 0, 10])`
       return `let s0 = ${a}\nlet s1 = ${b}\nlet p = cad.loft([s0, s1]${opts})`
     }
     const rDefault = await run(base(''))

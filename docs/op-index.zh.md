@@ -9,7 +9,7 @@
 ## 1 写脚本前先知道这几件事
 
 - **一行一个 op，变量就是零件。** 脚本是扁平语句序列（`let p = cad.xxx(...)`），通常不必包 `export default`。禁 `for` / `while` / `switch` / `try`（`if` 可以用）；要重复就写阵列 op，或多写几行。
-- **单位 mm，+Z 向上，角度一律是度。** 裸数字按 mm、按度读，能跑，但每个位置会出一条提示；要安静就写 `20 * MM`、`90 * DEGREE`。预置常量：`MM`、`CM`、`INCH`、`DEGREE`（= 1）、`RADIAN`（= 180/π）。
+- **单位 mm，+Z 向上，角度一律弧度。** 裸数字按 mm、按弧度读，能跑，但每个位置会出一条提示；要安静就写 `20 * MM`，按度写用 `DEGREE(90)`（兼容写法 `90 * DEGREE`）。预置常量：`MM`、`CM`、`INCH`、`DEGREE`（= π/180，可调用 `DEGREE(x)`）、`RADIAN`（= 1，可调用 `RADIAN(x)`）。
 - **产物 = 没被消费的变量。** 脚本里不用写导出语句：执行结束时，每个「最后一个写者、且之后没被别的 op 吃掉」的变量都是终端件，宿主 / CLI 按终端导出。
 - **返回件的 op 会消费输入** —— 除非输入或产物是 2D。`cad.union(a, b)` 之后再用 `a` 会报 `was already consumed`；要留就写一行 `a.keep()`。返回数字的 op（`volume` / `area` / `bboxMax`…）不消费；输入与产物全是非体积（草图 / 面 / 线框）的 op 也不消费 —— 见 §2、§6。
 - **草图图元以 `at` 为中心**（缺省 = 草图原点）：`rect(60, 40)` 占 u ∈ [−30, 30]、v ∈ [−20, 20]。基元 op 不是这个语义，见 §9。
@@ -69,7 +69,7 @@ let part = cad.union(flange, boss)
 | 双向拉伸 | `cad.extrude(face, { length: 8, backwardLength: 4 })` |
 | 拉到某个面为止 | `cad.extrude(face, { upTo: '>Z', baseFeature: base })` |
 | 反方向 | `cad.extrude(face, { length: 12, mode: 'backward' })` |
-| 绕轴旋转成形 | `cad.revolve(profile, { axis: [0, 0, 1], angle: 90 })`（度，缺省 360） |
+| 绕轴旋转成形 | `cad.revolve(profile, { axis: [0, 0, 1], angle: Math.PI / 2 })`（弧度，缺省 2π） |
 | 等截面沿路径扫出管 | `cad.sweep(section, spine)` |
 | 两个截面之间蒙皮 | `cad.loft([sec1, sec2])` |
 
@@ -119,8 +119,8 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 | 环形阵列 | `cad.circularPattern(p, [0, 0, 1], 6)`（缺省整圈均布；绕 `center` 转，缺省原点） |
 | 栅格阵列 | `cad.gridPattern(p, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)` |
 | 平移 | `cad.translate(p, [10, 0, 0])` |
-| 旋转（轴角） | `cad.rotate(p, 30, { axis: [0, 0, 1], at: [0, 0, 0] })` —— 角度是第二个位置参数 |
-| 旋转（欧拉角） | `cad.rotate_euler(p, { angles: [0, 0, 90], pivot: [0, 0, 0] })` |
+| 旋转（轴角） | `cad.rotate(p, DEGREE(30), { axis: [0, 0, 1], at: [0, 0, 0] })` —— 角度是第二个位置参数（弧度） |
+| 旋转（欧拉角） | `cad.rotate_euler(p, { angles: [0, 0, DEGREE(90)], pivot: [0, 0, 0] })`（弧度） |
 | 缩放 | `cad.scale(p, 2)` · `cad.scale3d(p, ...)` |
 | 镜像 | `cad.mirror(p, { normal: [1, 0, 0], at: [0, 0, 0] })`（`at` 是镜像面上一点，缺省过原点） |
 | 镜像并成一体 | `cad.mirrorJoin(p, { normal: [1, 0, 0] })` |
@@ -135,7 +135,7 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 | 体积 / 面积 / 曲线长 | `cad.volume(p)` · `cad.area(face)` · `cad.length(curve)` |
 | 包围盒 / 质心 | `cad.bboxMin(p)` · `cad.bboxMax(p)` · `cad.centerOfMass(p)` |
 | 截面面积 | `cad.area(cad.sectionByPlane(p, { point: [0, 0, 5], normal: [0, 0, 1], as: 'faces' }))` |
-| 精确截面段（LINE/圆弧参数，角度为度） | `cad.sections(p, { plane: { axis: 'z' }, levels: [1] }).levels[0].rings[0].segments` |
+| 精确截面段（LINE/圆弧参数，角度为弧度） | `cad.sections(p, { plane: { axis: 'z' }, levels: [1] }).levels[0].rings[0].segments` |
 | band 截面轮廓（棱柱逆向） | `cad.bandProfiles(p, { axis: 'z' })` · `cad.formatBandProfilesSummary(bp)` · `cad.sliceBandProfiles(bp, { band: 0 })` |
 | 面数 / 边数 / 顶点数 | `cad.faceCount(p)` · `cad.edgeCount(p)` · `cad.vertexCount(p)` |
 | 合法性 | `cad.isValid(p)` |

@@ -7,8 +7,8 @@
  * 1. 几何：终端产物 == 「先 `build()` 再把同一产物交给同名 op」的体积（同一个数）；
  * 2. 契约：`as:'wire'` 的矩阵（面终端拒绝 / `sweep` 只收无孔 wire）。
  *
- * 单位口径：`sk.revolve` 收**度**，`cad.revolve` 收**弧度**——终端必须替调用方换算，
- * 因此 revolve 用例里同时断言「转弧度」而不是「照搬数字」。
+ * 单位口径：`sk.revolve` 与 `cad.revolve` 均收**弧度**（2026-12-18 默认弧度）。
+ * 按度书写时在脚本里用 `DEGREE(x)`。
  */
 import { beforeAll, afterAll, describe, expect, it } from 'vitest'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
@@ -100,11 +100,11 @@ describe('终端 extrude：与「build() + cad.extrude」同一产物', () => {
   })
 })
 
-describe('终端 revolve：度进、弧度出（与 cad.revolve 的弧度口径对齐）', () => {
-  it('sk.revolve(360) 绕草图局部 X 轴：环形体体积 == cad.revolve(2π, [1,0,0], [0,0,0])', async () => {
+describe('终端 revolve：收弧度（与 cad.revolve 同一口径）', () => {
+  it('sk.revolve(2π) 绕草图局部 X 轴：环形体体积 == cad.revolve(2π, [1,0,0], [0,0,0])', async () => {
     // rect 全在 y>0 一侧（y∈[10,30]），绕局部 X 轴转一圈 → 环形，体积 = A·2π·r̄
     const opts = { w: 10, d: 20, at: [5, 20] } as const
-    const chained = volumeOf(await begin('XY').rect(opts).revolve(360))
+    const chained = volumeOf(await begin('XY').rect(opts).revolve(2 * Math.PI))
 
     const face = await begin('XY').rect(opts).build()
     const manual = volumeOf(
@@ -120,9 +120,9 @@ describe('终端 revolve：度进、弧度出（与 cad.revolve 的弧度口径�
     expect(near(chained, manual)).toBe(true)
   })
 
-  it('显式轴覆盖缺省轴（sk.revolve(360, [0,1,0]) 与 cad.revolve 的 [0,1,0] 一致）', async () => {
+  it('显式轴覆盖缺省轴（sk.revolve(2π, [0,1,0]) 与 cad.revolve 的 [0,1,0] 一致）', async () => {
     const opts = { w: 10, d: 20, at: [20, 5] } as const
-    const chained = volumeOf(await begin('XY').rect(opts).revolve(360, [0, 1, 0]))
+    const chained = volumeOf(await begin('XY').rect(opts).revolve(2 * Math.PI, [0, 1, 0]))
     const face = await begin('XY').rect(opts).build()
     const manual = volumeOf(
       (await revolve(face as never, { angle: 2 * Math.PI, axis: [0, 1, 0], at: [0, 0, 0] } as never)) as Shape,
@@ -200,7 +200,7 @@ describe('wire 草图的终端矩阵', () => {
       begin({ plane: 'XY', as: 'wire' }).rect({ w: 10, d: 10 })
 
     expect(await reject(mk().extrude(5))).toContain('E_SKETCH_BUILDER_WIRE_NO_TERMINAL')
-    expect(await reject(mk().revolve(360))).toContain('E_SKETCH_BUILDER_WIRE_NO_TERMINAL')
+    expect(await reject(mk().revolve(2 * Math.PI))).toContain('E_SKETCH_BUILDER_WIRE_NO_TERMINAL')
     expect(await reject(mk().loft())).toContain('E_SKETCH_BUILDER_WIRE_NO_TERMINAL')
   })
 })

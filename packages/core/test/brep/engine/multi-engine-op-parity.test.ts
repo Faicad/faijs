@@ -366,7 +366,7 @@ const CASES: Case[] = [
     name: 'rotate',
     code:
       'const b = cad.box(20, 10, 5, { pnt: [-10, -5, -2.5] })\n' +
-      'const p = cad.rotate(b, 90, { axis: [0, 0, 1] })',
+      'const p = cad.rotate(b, DEGREE(90), { axis: [0, 0, 1] })',
     category: 'parity',
     note: '90° Z 旋转，dx↔dy → 10×20×5',
   },

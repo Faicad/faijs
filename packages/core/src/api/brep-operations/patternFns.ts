@@ -96,12 +96,13 @@ export function circularPatternBrep(...args: unknown[]): Result<BrepHandle> {
   if (vecIsZero(ax)) {
     return err(validationError('PATTERN_ZERO_AXIS', 'Pattern axis cannot be zero'))
   }
-  const angleStep = angleStepRaw === undefined ? 360 / n : Number(angleStepRaw)
-  if (!Number.isFinite(angleStep) || angleStep === 0 || Math.abs(angleStep) >= 360) {
+  const FULL_TURN = 2 * Math.PI
+  const angleStep = angleStepRaw === undefined ? FULL_TURN / n : Number(angleStepRaw)
+  if (!Number.isFinite(angleStep) || angleStep === 0 || Math.abs(angleStep) >= FULL_TURN - 1e-12) {
     return err(
       validationError(
         'PATTERN_INVALID_STEP',
-        `Pattern angleStep must be a non-zero angle with |angleStep| < 360 when count > 1, got ${String(angleStepRaw)}`,
+        `Pattern angleStep must be a non-zero angle in radians with |angleStep| < 2π when count > 1, got ${String(angleStepRaw)}`,
       ),
     )
   }

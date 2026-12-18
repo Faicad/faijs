@@ -19,7 +19,7 @@
  * - `draftPrism` vs `draft`：draft 对已有实体面加拔模斜度；draftPrism 是拔模挤出。
  *
  * 角度约定（实测钉住，见 test/api/occt-s4-solid-offset.test.ts）：occt 原生
- * `draftPrism` 的形参名即 `angleDeg`（**度**，facade 内部自行换算弧度）——脚本面
+ * `draftPrism` 的形参名即 `angleRad`（**度**，occt-wasm 原生吃度）——faijs API 现收弧度，边界显式转度后传入
  * 直传度，不做二次换算。
  */
 
@@ -31,6 +31,7 @@ import { brepOf, fromBrep } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
+import { toDegrees } from '../../units'
 
 type Vec3 = [number, number, number]
 
@@ -47,8 +48,8 @@ function handleOf(shape: Shape, op: string, which: string): BrepHandle {
 // draftPrism — 拔模棱柱（带角度挤出）
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** BREP 路径：occt 原生 draftPrism（angleDeg 度，原生内部换算弧度）。 */
-function draftPrismBrep(base: Shape, direction: Vec3, angleDeg: number): Shape {
+/** BREP 路径：occt 原生 draftPrism（原生接口吃度，API 口径为弧度，边界显式 toDegrees）。 */
+function draftPrismBrep(base: Shape, direction: Vec3, angleRad: number): Shape {
   if (!base) {
     throw new Error('E_DRAFTPRISM_NO_BASE: draftPrism requires a planar base (face or wire)')
   }
@@ -60,12 +61,12 @@ function draftPrismBrep(base: Shape, direction: Vec3, angleDeg: number): Shape {
   ) {
     throw new Error('E_DRAFTPRISM_BAD_DIRECTION: direction must be a non-zero [dx,dy,dz]')
   }
-  if (typeof angleDeg !== 'number' || !Number.isFinite(angleDeg)) {
-    throw new Error('E_DRAFTPRISM_BAD_ANGLE: angleDeg must be a finite number (degrees)')
+  if (typeof angleRad !== 'number' || !Number.isFinite(angleRad)) {
+    throw new Error('E_DRAFTPRISM_BAD_ANGLE: angleRad must be a finite number (radians)')
   }
   const bh = handleOf(base, 'draftPrism', 'base shape')
   const handle = getOcctKernel().draftPrism(
-    bh as never, direction[0], direction[1], direction[2], angleDeg,
+    bh as never, direction[0], direction[1], direction[2], toDegrees(angleRad),
   ) as unknown as BrepHandle
   return fromBrep(solidToShape(getBrepApi(), handle), { solid: handle })
 }
@@ -77,20 +78,20 @@ function draftPrismBrep(base: Shape, direction: Vec3, angleDeg: number): Shape {
  * @async false
  * @qual ok
  * @name draftPrism
- * @note 平台 op：仅 occt 引擎（原生 draftPrism，形参即 angleDeg——角度单位是**度**，
- *       原生内部换算）。角度为 0 时等价普通挤出。
+ * @note 平台 op：仅 occt 引擎（原生 draftPrism，形参即 angleDeg——原生吃**度**，faijs 收弧度，
+ *       原生接口吃度，这里 toDegrees 传入）。角度为 0 时等价普通挤出。
  * @returns Shape 拔模挤出体。
  * @param base - 平面基底（face 或闭合 wire）。type:Shape required:true
  * @param direction - 挤出方向 [dx,dy,dz]（非零；长度即挤出距离）。type:Vec3 required:true
- * @param angleDeg - 拔模角（度）。type:number required:true
+ * @param angleRad - 拔模角（弧度）。type:number required:true
  * @example
- * const s = cad.draftPrism(squareFace, [0, 0, 10], 5)
+ * const s = cad.draftPrism(squareFace, [0, 0, 10], DEGREE(5))
  */
 export const draftPrism = defineOp({
   name: 'draftPrism',
-  paramDims: { direction: 'length', angleDeg: 'angle' },
-  brep(base: Shape, direction: Vec3, angleDeg: number) {
-    return draftPrismBrep(base, direction, angleDeg)
+  paramDims: { direction: 'length', angleRad: 'angle' },
+  brep(base: Shape, direction: Vec3, angleRad: number) {
+    return draftPrismBrep(base, direction, angleRad)
   },
   engines: ['occt'],
   naming: {

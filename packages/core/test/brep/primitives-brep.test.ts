@@ -103,7 +103,7 @@ describe('BREP primitives: basic validity', () => {
   })
 
   it('wedgeBrep: returns valid Shape', async () => {
-    const s = await brepPrimitives.wedgeBrep({ width: 20, height: 10, angle: 60, length: 50 })
+    const s = await brepPrimitives.wedgeBrep({ width: 20, height: 10, angle: Math.PI / 3, length: 50 })
     expect(shapeVertexCount(s)).toBeGreaterThan(0)
     expect(shapeTriangleCount(s)).toBeGreaterThan(0)
   })
@@ -171,7 +171,7 @@ describe('BREP primitives: bounding box dimensions', () => {
   })
 
   it('wedgeBrep: extrude length 50, width 20, height 10', async () => {
-    const s = await brepPrimitives.wedgeBrep({ width: 20, height: 10, angle: 60, length: 50 })
+    const s = await brepPrimitives.wedgeBrep({ width: 20, height: 10, angle: Math.PI / 3, length: 50 })
     const bb = shapeBoundingBox(s)
     expect(bb.max[0] - bb.min[0]).toBeCloseTo(50, 0) // extrude length
     expect(bb.max[1] - bb.min[1]).toBeCloseTo(20, 0) // width
@@ -359,8 +359,8 @@ describe('BREP vs mesh: geometry equivalence', () => {
   })
 
   it('wedge: BREP and mesh have same bounding box', async () => {
-    const brepShape = await brepPrimitives.wedgeBrep({ width: 20, height: 10, angle: 60, length: 50 })
-    const meshShape = meshPrimitives.wedge({ width: 20, height: 10, angle: 60, length: 50 })
+    const brepShape = await brepPrimitives.wedgeBrep({ width: 20, height: 10, angle: Math.PI / 3, length: 50 })
+    const meshShape = meshPrimitives.wedge({ width: 20, height: 10, angle: Math.PI / 3, length: 50 })
     const brepBB = shapeBoundingBox(brepShape)
     const meshBB = shapeBoundingBox(meshShape)
 

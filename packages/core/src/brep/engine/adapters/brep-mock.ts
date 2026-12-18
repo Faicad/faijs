@@ -152,19 +152,19 @@ export function createBrepMockApi(): BrepEngineApi {
       const s = need(shape, 'extrude')
       return alloc({ kind: 'solid', bbox: { ...s.bbox, xmax: s.bbox.xmax + dx, ymax: s.bbox.ymax + dy, zmax: s.bbox.zmax + dz }, tag: `extrude(${s.tag})` })
     },
-    revolveVec: (shape, _center, direction, angleDeg) => {
+    revolveVec: (shape, _center, direction, angleRad) => {
       // Mock approximation: revolve grows the bbox by sweeping the profile's
       // extent around the axis — approximate with the direction-scaled extent
       // (signature-level coverage only, like extrude above).
       const s = need(shape, 'revolveVec')
-      const grow = (Math.abs(angleDeg) / 360) * Math.hypot(direction.x, direction.y, direction.z) * 2
+      const grow = (Math.abs(angleRad) / (2 * Math.PI)) * Math.hypot(direction.x, direction.y, direction.z) * 2
       return alloc({
         kind: 'solid',
         bbox: {
           xmin: s.bbox.xmin - grow, ymin: s.bbox.ymin - grow, zmin: s.bbox.zmin,
           xmax: s.bbox.xmax + grow, ymax: s.bbox.ymax + grow, zmax: s.bbox.zmax,
         },
-        tag: `revolveVec(${s.tag},a=${angleDeg})`,
+        tag: `revolveVec(${s.tag},a=${angleRad})`,
       })
     },
     sweep: (profile, spine) => {
@@ -258,9 +258,9 @@ export function createBrepMockApi(): BrepEngineApi {
       const s = need(solid, 'chamfer')
       return alloc({ kind: 'solid', bbox: { ...s.bbox }, tag: `chamfer(${s.tag},d=${distance},e=${edges.length})` })
     },
-    chamferDistAngle: (solid, edges, distance, angleDeg) => {
+    chamferDistAngle: (solid, edges, distance, angleRad) => {
       const s = need(solid, 'chamferDistAngle')
-      return alloc({ kind: 'solid', bbox: { ...s.bbox }, tag: `chamferDA(${s.tag},d=${distance},a=${angleDeg},e=${edges.length})` })
+      return alloc({ kind: 'solid', bbox: { ...s.bbox }, tag: `chamferDA(${s.tag},d=${distance},a=${angleRad},e=${edges.length})` })
     },
     fillet: (solid, edges, radius) => {
       const s = need(solid, 'fillet')

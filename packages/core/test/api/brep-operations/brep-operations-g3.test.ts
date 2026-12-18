@@ -132,7 +132,7 @@ describe('G3 单元层（brep-operations 自有实现）', () => {
 
   it('rotateBrep：box 绕 z 轴 180° → bbox 不变', () => {
     const src = boxShape()
-    const r = rotateBrep(src, 180, { at: [0, 0, 0], axis: [0, 0, 1] })
+    const r = rotateBrep(src, Math.PI, { at: [0, 0, 0], axis: [0, 0, 1] })
     expect(r.ok).toBe(true)
     const out = (r as { ok: true; value: { solid: BrepHandle; faceEvolution: Map<number, number[]> } }).value
     const h = out.solid
@@ -210,7 +210,7 @@ describe('G3 单元层（brep-operations 自有实现）', () => {
 
   it('twistExtrudeBrep：wire 扭转 90° 挤出 → 体积正确', () => {
     const wire = boxWire()
-    const r = twistExtrudeBrep(wire, 90, [0, 0, 0], [0, 0, 25])
+    const r = twistExtrudeBrep(wire, Math.PI / 2, [0, 0, 0], [0, 0, 25])
     expect(r.ok).toBe(true)
     const h = (r as { ok: true; value: BrepHandle }).value
     expect(kernel.getVolume(h)).toBeCloseTo(10 * 10 * 25, 2)
@@ -220,7 +220,7 @@ describe('G3 单元层（brep-operations 自有实现）', () => {
 
   it('twistExtrudeBrep：负角度 → TWIST_NEGATIVE_ANGLE_UNSUPPORTED', () => {
     const wire = boxWire()
-    const r = twistExtrudeBrep(wire, -90, [0, 0, 0], [0, 0, 25])
+    const r = twistExtrudeBrep(wire, -Math.PI / 2, [0, 0, 0], [0, 0, 25])
     expect(r.ok).toBe(false)
     expect((r as { error: { code: string } }).error.code).toBe('TWIST_NEGATIVE_ANGLE_UNSUPPORTED')
     kernel.release(wire.wrapped)
@@ -243,7 +243,7 @@ describe('G3 生成层（generated defineOp core 直连）', () => {
 
   it('rotate / shell / offset：投影 op 产出有效 Shape', async () => {
     const src = boxShape()
-    const rt = await rotate(src, 180, { at: [0, 0, 0], axis: [0, 0, 1] })
+    const rt = await rotate(src, Math.PI, { at: [0, 0, 0], axis: [0, 0, 1] })
     expectValidSolid(rt, 'rotate-op')
     const of = await offset(src, 1)
     expectValidSolid(of, 'offset-op')

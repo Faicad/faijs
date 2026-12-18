@@ -35,7 +35,7 @@ export interface CLineSeg {
   y2: number
 }
 
-/** 圆弧段（角度为**度**；`ccw` 决定扫向）。 */
+/** 圆弧段（角度为**弧度**；`ccw` 决定扫向）。 */
 export interface CArcSeg {
   kind: 'centerAngleArc'
   cx: number
@@ -206,7 +206,7 @@ export function circle(r: number, center: CPoint = [0, 0]): CLoop {
         cy,
         radius: rr,
         startAngle: 0,
-        endAngle: 360,
+        endAngle: 2 * Math.PI,
         ccw: true,
       },
     ],
@@ -222,8 +222,8 @@ export function circle(r: number, center: CPoint = [0, 0]): CLoop {
  * @param cx - 圆心横坐标（mm）。
  * @param cy - 圆心纵坐标（mm）。
  * @param r - 半径（mm）。
- * @param a0 - 起始角（度）。
- * @param a1 - 终止角（度）。
+ * @param a0 - 起始角（弧度）。
+ * @param a1 - 终止角（弧度）。
  * @param ccw - 是否逆时针（缺省 true）。
  * @returns 单段弧的"环"（段数 1）。
  */
@@ -273,8 +273,8 @@ export function slotRing(w: number, d: number, center: CPoint = [0, 0]): CLoop {
         cx: right,
         cy,
         radius: r,
-        startAngle: -90,
-        endAngle: 90,
+        startAngle: -Math.PI / 2,
+        endAngle: Math.PI / 2,
         ccw: true,
       },
       { kind: 'line', x1: right, y1: cy + r, x2: left, y2: cy + r },
@@ -283,8 +283,8 @@ export function slotRing(w: number, d: number, center: CPoint = [0, 0]): CLoop {
         cx: left,
         cy,
         radius: r,
-        startAngle: 90,
-        endAngle: 270,
+        startAngle: Math.PI / 2,
+        endAngle: (3 * Math.PI) / 2,
         ccw: true,
       },
     ],
@@ -364,10 +364,10 @@ function mapPoint(a: Affine, x: number, y: number): CPoint {
  *
  * @param seg - 源段（只读）。
  * @param a - 仿射。
- * @param placeDeg - 摆放角（度）；只有 arc 的角度槽需要它。
+ * @param placeRad - 摆放角（弧度）；arc 的角度槽需要它。
  * @returns 变换后的新段。
  */
-function transformSeg(seg: CSeg, a: Affine, placeDeg: number): CSeg {
+function transformSeg(seg: CSeg, a: Affine, placeRad: number): CSeg {
   switch (seg.kind) {
     case 'line': {
       const [x1, y1] = mapPoint(a, seg.x1, seg.y1)
@@ -380,8 +380,8 @@ function transformSeg(seg: CSeg, a: Affine, placeDeg: number): CSeg {
         ...seg,
         cx,
         cy,
-        startAngle: seg.startAngle + placeDeg,
-        endAngle: seg.endAngle + placeDeg,
+        startAngle: seg.startAngle + placeRad,
+        endAngle: seg.endAngle + placeRad,
       }
     }
     case 'spline': {
@@ -395,11 +395,11 @@ function transformSeg(seg: CSeg, a: Affine, placeDeg: number): CSeg {
     case 'ellipse':
     case 'hyperbola': {
       const [cx, cy] = mapPoint(a, seg.cx, seg.cy)
-      return { ...seg, cx, cy, angleXU: seg.angleXU + placeDeg * DEG }
+      return { ...seg, cx, cy, angleXU: seg.angleXU + placeRad }
     }
     case 'parabola': {
       const [vx, vy] = mapPoint(a, seg.vx, seg.vy)
-      return { ...seg, vx, vy, angleXU: seg.angleXU + placeDeg * DEG }
+      return { ...seg, vx, vy, angleXU: seg.angleXU + placeRad }
     }
   }
 }
@@ -499,8 +499,7 @@ export function repeated(loop: CLoop, rule: unknown, opts: RepeatOptions = {}): 
   const sites: ProfileSite[] = []
   for (const inst of instances) {
     const a = affineOf(inst.place, inst.center, inst.offset)
-    const placeDeg = inst.place / DEG
-    out.push({ segments: loop.segments.map((seg) => transformSeg(seg, a, placeDeg)) })
+    out.push({ segments: loop.segments.map((seg) => transformSeg(seg, a, inst.place)) })
     const [x, y] = mapPoint(a, base[0], base[1])
     sites.push({ tag: `${tag}.${inst.instance}`, x, y, angle: inst.spin, instance: inst.instance })
   }

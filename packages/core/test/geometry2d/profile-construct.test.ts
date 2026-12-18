@@ -42,8 +42,8 @@ function codeOf(fn: () => unknown): string {
 /** 环上相邻段端点是否首尾相接（1e-9 容差）。 */
 function isClosed(loop: CLoop): boolean {
   const pt = (seg: CArcSeg, angle: number): [number, number] => [
-    seg.cx + seg.radius * Math.cos((angle * Math.PI) / 180),
-    seg.cy + seg.radius * Math.sin((angle * Math.PI) / 180),
+    seg.cx + seg.radius * Math.cos(angle),
+    seg.cy + seg.radius * Math.sin(angle),
   ]
   const ends = (seg: CSeg): [number, number] => {
     if (seg.kind === 'line') return [seg.x2, seg.y2]
@@ -72,7 +72,7 @@ describe('fai 构造器 — 精确几何', () => {
     expect(seg.kind).toBe('centerAngleArc')
     if (seg.kind !== 'centerAngleArc') throw new Error('unreachable')
     expect(seg.radius).toBeCloseTo(1.2, 12)
-    expect(seg.endAngle - seg.startAngle).toBe(360)
+    expect(seg.endAngle - seg.startAngle).toBeCloseTo(2 * Math.PI, 12)
     expect(seg.ccw).toBe(true)
   })
 
@@ -171,7 +171,7 @@ describe('fai.repeated — 三条语义', () => {
           cy: 0,
           radius: 5,
           startAngle: 0,
-          endAngle: 180,
+          endAngle: Math.PI,
           ccw: true,
         },
         { kind: 'spline', degree: 2, poles: [10, 0, 20, 10, 30, 0], knots: [0, 1], multiplicities: [3, 3] },
@@ -195,11 +195,11 @@ describe('fai.repeated — 三条语义', () => {
     expect(line.y1).toBeCloseTo(10, 9)
     expect(line.x2).toBeCloseTo(0, 9)
     expect(line.y2).toBeCloseTo(20, 9)
-    // arc：圆心转过去，起止角各加 90°（度），半径与 ccw 不变
+    // arc：圆心转过去，起止角各加 π/2（弧度），半径与 ccw 不变
     expect(arc.cx).toBeCloseTo(0, 9)
     expect(arc.cy).toBeCloseTo(10, 9)
-    expect(arc.startAngle).toBeCloseTo(90, 9)
-    expect(arc.endAngle).toBeCloseTo(270, 9)
+    expect(arc.startAngle).toBeCloseTo(Math.PI / 2, 9)
+    expect(arc.endAngle).toBeCloseTo((3 * Math.PI) / 2, 9)
     expect(arc.radius).toBe(5)
     expect(arc.ccw).toBe(true)
     // spline：控制点整体刚性旋转

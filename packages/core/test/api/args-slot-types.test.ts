@@ -63,7 +63,7 @@ describe('闸一：槽位类型校验（E_ARGS_FORM + 正确写法）', () => {
 
   it('G3b 回归：rotate(p, 30, { axis }) 与改造前一致（体积不变、Z 方向尺寸换位）', async () => {
     const r = await executeScript(`${BOX}
-      let q = cad.rotate(p, 90, { axis: [0, 0, 1] })
+      let q = cad.rotate(p, DEGREE(90), { axis: [0, 0, 1] })
     `, { measure: true })
     expect(r.failedAt).toBeUndefined()
     // 绕 Z 转 90°：10x20 底面的长宽互换，30 的高不变 → 体积仍是 6000。

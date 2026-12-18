@@ -126,7 +126,7 @@ describe('BREP transform ops', () => {
     // So box(10, 20, 30) → X=10, Y=20, Z=30（pnt 在原点）
     const box = primitiveToBrepSolid(kernel, 'box', { width: 10, depth: 20, height: 30, pnt: [-5, -10, -15] }).solid
     try {
-      const rotated = rotateBrep(kernel, box, [0, 0, 90])
+      const rotated = rotateBrep(kernel, box, [0, 0, Math.PI / 2])
       const bb = getSolidBoundingBox(kernel, rotated)
       // After 90° Z rotation: X←Y, Y←-X, Z stays
       // Original: X=10, Y=20, Z=30 → Rotated: X=20, Y=10, Z=30

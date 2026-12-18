@@ -30,7 +30,7 @@ const EXTRUDE_PARAMS = { name: 'extrude', params: ['face', 'height'], formClass:
 const REVOLVE_PARAMS = { name: 'revolve', params: ['face', 'options'], formClass: 'A' as FormClass }
 const SWEEP_PARAMS = { name: 'sweep', params: ['wire', 'spine', 'config', 'shellMode'], formClass: 'A' as FormClass }
 const COMPLEX_EXTRUDE_PARAMS = { name: 'complexExtrude', params: ['wire', 'center', 'normal', 'profile'], formClass: 'A' as FormClass }
-const TWIST_EXTRUDE_PARAMS = { name: 'twistExtrude', params: ['wire', 'angleDegrees', 'center', 'normal', 'profile'], formClass: 'A' as FormClass }
+const TWIST_EXTRUDE_PARAMS = { name: 'twistExtrude', params: ['wire', 'angleRad', 'center', 'normal', 'profile'], formClass: 'A' as FormClass }
 
 function vecLength(v: readonly number[]): number {
   return Math.hypot(v[0], v[1], v[2])
@@ -94,7 +94,7 @@ export function revolveBrep(...args: unknown[]): Result<BrepHandle> {
       f,
       { x: at[0], y: at[1], z: at[2] },
       { x: axis[0], y: axis[1], z: axis[2] },
-      (angle * 180) / Math.PI,
+      angle,
     )
     return ok(h)
   } catch (e) {
@@ -334,14 +334,14 @@ export function complexExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
 /**
  * Extrude a wire along a helical path (brepjs sweepFns.ts#twistExtrude).
  *
- * @param args - Resolved arguments (wire, angleDegrees, center, normal, profile).
+ * @param args - Resolved arguments (wire, angleRad, center, normal, profile).
  * @returns The twisted extrusion as a `BrepHandle`.
  */
 export function twistExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
-  const [wire, angleDegrees, center, normal, profile] = resolveArgs(args, TWIST_EXTRUDE_PARAMS)
+  const [wire, angleRad, center, normal, profile] = resolveArgs(args, TWIST_EXTRUDE_PARAMS)
   const kernel = getBrepApi()
   const w = brepHandleOf(wire)
-  const angle = Number(angleDegrees)
+  const angle = Number(angleRad)
   const c = (center ?? [0, 0, 0]) as Vec3
   const n = (normal ?? [0, 0, 0]) as Vec3
 
@@ -368,7 +368,7 @@ export function twistExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
     )
   }
   const extrusionLength = vecLength(n)
-  const pitch = (360.0 / Math.abs(angle)) * extrusionLength
+  const pitch = ((2 * Math.PI) / Math.abs(angle)) * extrusionLength
   // brepjs 语义：主 spine=直线、auxiliary=helix，sweepPipeShell 传对象参数
   // （occt-wasm 运行时接受 auxiliary 键；d.ts 窄签名用 as never 绕过）
   const endPointTwist: Vec3 = [c[0] + n[0], c[1] + n[1], c[2] + n[2]]

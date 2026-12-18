@@ -185,7 +185,7 @@ describe('revolveVec 收 wire + makeSolid 幂等（中立调用方方言归一�
   for (const eng of ENGINES) {
     it(`${eng.label}: makeSolid(revolveVec(wire, Z 轴, 360°)) = 环形柱 V=3π`, () => {
       const api = eng.api()
-      const shell = api.revolveVec(annulusProfile(api), v(0, 0, 0), v(0, 0, 1), 360)
+      const shell = api.revolveVec(annulusProfile(api), v(0, 0, 0), v(0, 0, 1), 2 * Math.PI)
       assertHandle(shell, `${eng.label}.revolveVec`)
       const solid = api.makeSolid(shell)
       expect(api.getVolume(solid)).toBeCloseTo(3 * Math.PI, 1)

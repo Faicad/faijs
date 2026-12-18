@@ -98,9 +98,9 @@ describe('S4 曲线草图族 — occt 正例（脚本级）', () => {
     expect(b.xmax).toBeCloseTo(10, 6)
   })
 
-  it('A2. circleArc 0→90°：四分之一圆弧（角度收**度**，内部换算弧度），bbox x/y∈[0,r]', async () => {
+  it('A2. circleArc 0→90°：四分之一圆弧（角度收弧度，按度写用 DEGREE(...)），bbox x/y∈[0,r]', async () => {
     await useOcct()
-    const s = await shapeOf('brep', `let part0 = cad.circleArc([0,0,0],[0,0,1],5,0,90)\n`, 'part0')
+    const s = await shapeOf('brep', `let part0 = cad.circleArc([0,0,0],[0,0,1],5,0,DEGREE(90))\n`, 'part0')
     expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     // 若角度被当作弧度，0→90rad 的弧长会是 ~450，而不是 πr/2 ≈ 7.854。
     expect(curveLen(s)).toBeCloseTo((Math.PI * 5) / 2, 4)
@@ -114,7 +114,7 @@ describe('S4 曲线草图族 — occt 正例（脚本级）', () => {
 
   it('A3. circleArc 0→360°：整圆，周长 2πr（同上钉角度约定）', async () => {
     await useOcct()
-    const s = await shapeOf('brep', `let part0 = cad.circleArc([0,0,0],[0,0,1],5,0,360)\n`, 'part0')
+    const s = await shapeOf('brep', `let part0 = cad.circleArc([0,0,0],[0,0,1],5,0,DEGREE(360))\n`, 'part0')
     expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     expect(curveLen(s)).toBeCloseTo(2 * Math.PI * 5, 3)
   })
@@ -130,9 +130,9 @@ describe('S4 曲线草图族 — occt 正例（脚本级）', () => {
     expect(b.ymax).toBeCloseTo(5, 4)
   })
 
-  it('A5. ellipseArc 0→90°：椭圆弧（角度收度），bbox [0,10]×[0,5]', async () => {
+  it('A5. ellipseArc 0→90°：椭圆弧（角度收弧度），bbox [0,10]×[0,5]', async () => {
     await useOcct()
-    const s = await shapeOf('brep', `let part0 = cad.ellipseArc([0,0,0],[0,0,1],10,5,0,90)\n`, 'part0')
+    const s = await shapeOf('brep', `let part0 = cad.ellipseArc([0,0,0],[0,0,1],10,5,0,DEGREE(90))\n`, 'part0')
     expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     const b = bboxOf(s)
     expect(b.xmin).toBeCloseTo(0, 4)
@@ -236,7 +236,7 @@ describe('S4 曲线草图族 — NURBS 精修（TS 直连，输入为 B 样条�
   })
 
   it('A12. curveIsPeriodic：整圆 true、直线边 false（occt 原生周期性语义）', async () => {
-    const circle = await circleArc([0, 0, 0], [0, 0, 1], 5, 0, 360)
+    const circle = await circleArc([0, 0, 0], [0, 0, 1], 5, 0, 2 * Math.PI)
     const line = await edge([0, 0, 0], [10, 0, 0])
     expect(curveIsPeriodic(circle)).toBe(true)
     expect(curveIsPeriodic(line)).toBe(false)

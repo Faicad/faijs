@@ -423,10 +423,10 @@ export const cone = defineOp({
  * @returns Shape 楔形体几何，可作为后续 op 的输入。
  * @param params.width - 底面宽度（mm）。type:number required:true
  * @param params.height - 高度（mm）。type:number required:true
- * @param params.angle - 楔形角度（度）。type:number required:true
+ * @param params.angle - 楔形角度（弧度）。type:number required:true
  * @param params.length - 沿切割方向的长度（mm）。type:number required:true
  * @example
- * const w = cad.wedge({ width: 30, height: 20, angle: 45, length: 10 })
+ * const w = cad.wedge({ width: 30, height: 20, angle: DEGREE(45), length: 10 })
   */
 export const wedge = defineOp({
   name: 'wedge',
@@ -434,7 +434,7 @@ export const wedge = defineOp({
     assertWedgeParams(params)
     return primitiveBrep('wedge', params)
   },
-  // D11: `wedge(30, 20, 45, 10)` == `wedge({ width: 30, height: 20, angle: 45, length: 10 })`.
+  // D11: `wedge(30, 20, DEGREE(45), 10)` == `wedge({ width: 30, height: 20, angle: DEGREE(45), length: 10 })`.
   slotMap: { keys: ['width', 'height', 'angle', 'length'] },
   paramDims: { width: 'length', height: 'length', angle: 'angle', length: 'length' },
   naming: { kind: 'unmodeled', reason: 'wedge face vocabulary pending Phase 3' } as Provenance,

@@ -75,21 +75,21 @@ suite('smlib circularPattern：angleStep 即步距', () => {
     expect(pass, `angles[${i}]=${got.toFixed(4)}, expected ${want} or ${mirror.toFixed(4)}`).toBe(true)
   }
 
-  it('angleStep=30 / count=4 → 极角 0/30/60/90', () => {
+  it('angleStep=π/6 / count=4 → 极角 0/30/60/90', () => {
     const k = p as NonNullable<typeof p>
     const base = boxAtRadius()
     const baseDeg = polarAngle(k as unknown as BrepEngineApi, base)
-    const copies = k.circularPattern(base, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, 30, 4)
+    const copies = k.circularPattern(base, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, Math.PI / 6, 4)
     expect(copies).toHaveLength(4)
     const angles = stepAnglesAbs(k as unknown as BrepEngineApi, copies, baseDeg)
     ;[0, 30, 60, 90].forEach((want, i) => expectAngle(angles, i, want))
   }, 120000)
 
-  it('缺省语义等价：angleStep=360/count 与 occt 整圈一致（count=4 → 90）', () => {
+  it('缺省语义等价：angleStep=2π/count 与 occt 整圈一致（count=4 → 90）', () => {
     const k = p as NonNullable<typeof p>
     const base = boxAtRadius()
     const baseDeg = polarAngle(k as unknown as BrepEngineApi, base)
-    const copies = k.circularPattern(base, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, 90, 4)
+    const copies = k.circularPattern(base, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, Math.PI / 2, 4)
     const angles = stepAnglesAbs(k as unknown as BrepEngineApi, copies, baseDeg)
     ;[0, 90, 180, 270].forEach((want, i) => expectAngle(angles, i, want))
   }, 120000)

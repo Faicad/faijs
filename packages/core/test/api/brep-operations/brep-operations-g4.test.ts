@@ -87,7 +87,7 @@ describe('G4 单元层（brep-operations 自有实现）', () => {
 
   it('circularPatternBrep：4 个 box 绕 z 整圈 → 对称、bbox 直径合理', () => {
     const s = kernel.makeBox(10, 10, 5)
-    const r = circularPatternBrep({ wrapped: s }, [0, 0, 1], 4, 90, [0, 0, 0])
+    const r = circularPatternBrep({ wrapped: s }, [0, 0, 1], 4, Math.PI / 2, [0, 0, 0])
     expect(r.ok).toBe(true)
     const h = (r as { ok: true; value: BrepHandle }).value
     const bb = getSolidBoundingBox(kernel, h)
@@ -127,7 +127,7 @@ describe('G4 单元层（brep-operations 自有实现）', () => {
 
   it('roofBrep：10×10 方框 wire → 实体、脊线抬起', () => {
     const wire = boxWire()
-    const r = roofBrep(wire, { angle: 45 })
+    const r = roofBrep(wire, { angle: Math.PI / 4 })
     expect(r.ok).toBe(true)
     const h = (r as { ok: true; value: BrepHandle }).value
     const bb = getSolidBoundingBox(kernel, h)

@@ -19,7 +19,6 @@ import {
   vecIsZero,
   vecRotate,
 } from './vecOps';
-import { DEG2RAD } from './constants';
 import { type Result, ok, err, unwrap } from '../../result/result';
 import { validationError } from '../../result/errors';
 
@@ -217,13 +216,12 @@ export function translatePlane(plane: Plane, offset: Vec3): Plane {
 /**
  * Pivot a plane by rotating its axes around a world-space axis.
  *
- * @param angleDeg - Rotation angle in **degrees**.
+ * @param angleRad - Rotation angle in **radians**.
  * @param axis - World-space axis to rotate around.
  * @param plane - Plane to pivot.
  * @returns The pivoted plane.
  */
-export function pivotPlane(plane: Plane, angleDeg: number, axis: Vec3 = [1, 0, 0]): Plane {
-  const angleRad = angleDeg * DEG2RAD;
+export function pivotPlane(plane: Plane, angleRad: number, axis: Vec3 = [1, 0, 0]): Plane {
   const newZDir = vecRotate(plane.zDir, axis, angleRad);
   const newXDir = vecRotate(plane.xDir, axis, angleRad);
   const newYDir = vecNormalize(vecCross(newZDir, newXDir));

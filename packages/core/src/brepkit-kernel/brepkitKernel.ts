@@ -24,7 +24,7 @@
 
 import { initBrepkitWasm, resetBrepkitWasm, type BrepKitKernel } from './brepkitWasm'
 import { DEFAULT_LINEAR_DEFLECTION } from '../tolerance'
-import { mm } from '../units'
+import { mm, toDegrees } from '../units'
 import type { OcctBrepEngineApi } from '../brep/engine/primitives'
 import { BREP_HASH_BOUND } from '../brep/engine/types'
 import type {
@@ -781,14 +781,15 @@ export async function createBrepkitPrimitives(): Promise<BrepkitEngineExtras> {
       if (len === 0) fail('extrude: zero-length extrusion vector')
       return asHandle(markSolid(kernel.extrude(s, dx / len, dy / len, dz / len, len)))
     },
-    revolveVec(shape: BrepHandle, center: BrepVec3, direction: BrepVec3, angleDeg: number): BrepHandle {
+    revolveVec(shape: BrepHandle, center: BrepVec3, direction: BrepVec3, angleRad: number): BrepHandle {
       // 方言归一（与 sweep / loft 同款）：brepkit 原生 revolve 只吃 face，而 L1 调用方
       // 传的是**闭合轮廓 wire**（如 faijs-fasteners 的 revolveProfile 直传 wire）；
       // occt 侧原生 revolve 两者都吃。方言在适配器消化：wire → makeFaceFromWire 升面，
       // 升面失败（开口 wire）由内核报错，不在适配器预判（与 sweep 同一纪律）。
+      // ⚠️ 单位方言：L1 口径为弧度；brepkit 原生 revolve 的 angle_degrees 吃**度**，边界显式转度。
       const faceNum = profileFaceOf(shape, 'revolveVec')
       return asHandle(markSolid(kernel.revolve(
-        faceNum, center.x, center.y, center.z, direction.x, direction.y, direction.z, angleDeg,
+        faceNum, center.x, center.y, center.z, direction.x, direction.y, direction.z, toDegrees(angleRad),
       )))
     },
     sweep(profile: BrepHandle, spine: BrepHandle): BrepHandle {
@@ -928,11 +929,9 @@ export async function createBrepkitPrimitives(): Promise<BrepkitEngineExtras> {
     chamfer(solid: BrepHandle, edges: BrepHandle[], distance: number): BrepHandle {
       return asHandle(markSolid(trackFallback(kernel.chamfer(asNum(solid), Uint32Array.from(edges.map(asNum)), distance))))
     },
-    chamferDistAngle(solid: BrepHandle, edges: BrepHandle[], distance: number, angleDeg: number): BrepHandle {
+    chamferDistAngle(solid: BrepHandle, edges: BrepHandle[], distance: number, angleRad: number): BrepHandle {
       // 方言映射：L1 chamferDistAngle ↔ brepkit chamferDistanceAngle。
-      // ⚠️ 单位方言：L1 口径是**度**（`AddDA(distance, angleDeg, E, F)`），brepkit 内核吃**弧度**
-      // （2026-09-25 实证：传 45 抛 "angle must be less than π/2"；传 π/4 正常倒角）。
-      const angleRad = (angleDeg * Math.PI) / 180
+      // 2026-12-18: L1 与 brepkit 内核统一为弧度，直接透传（不再 *π/180）。
       return asHandle(markSolid(trackFallback(kernel.chamferDistanceAngle(
         asNum(solid), Uint32Array.from(edges.map(asNum)), distance, angleRad,
       ))))
@@ -1007,11 +1006,10 @@ export async function createBrepkitPrimitives(): Promise<BrepkitEngineExtras> {
     },
     circularPattern(shape: BrepHandle, _center: BrepVec3, axis: BrepVec3, angleStep: number, count: number): BrepHandle[] {
       // ⚠️ brepkit wasm circularPattern(solid, ax, ay, az, count) 无 center/angle 参数：
-      // 固定整圆均分（每份 360°/count）。仅当 angleStep == 360/count 时与请求一致，
-      // 其它步距无法表达——静默返回错位实例比失败更危险，故显式 fail。
-      if (count > 1 && Math.abs(angleStep - 360 / count) > 1e-9) {
+      // 2026-12-18: L1 步距为弧度；brepkit 只支持整圆均分，按 2π/count 比较。
+      if (count > 1 && Math.abs(angleStep - (2 * Math.PI) / count) > 1e-9) {
         fail(
-          `circularPattern: angleStep=${angleStep} is not expressible on brepkit (only 360/count=${360 / count})`,
+          `circularPattern: angleStep=${angleStep} rad is not expressible on brepkit (only 2π/count=${(2 * Math.PI) / count} rad)`,
         )
       }
       const compound = kernel.circularPattern(asNum(shape), axis.x, axis.y, axis.z, count)
@@ -1712,13 +1710,14 @@ export async function createBrepkitPrimitives(): Promise<BrepkitEngineExtras> {
     defeature(shape: BrepHandle, faces: BrepHandle[]): BrepHandle {
       return asHandle(markSolid(kernel.defeature(asNum(shape), Uint32Array.from(faces.map(asNum)))))
     },
-    draft(shape: BrepHandle, faces: BrepHandle[], pull: BrepVec3, neutral: BrepVec3, angleDeg: number): BrepHandle {
+    draft(shape: BrepHandle, faces: BrepHandle[], pull: BrepVec3, neutral: BrepVec3, angleRad: number): BrepHandle {
+      // brepkit 原生 draft 的 angle_degrees 吃**度**，L1 弧度在此显式转换。
       return asHandle(kernel.draft(
         asNum(shape),
         Uint32Array.from(faces.map(asNum)),
         pull.x, pull.y, pull.z,
         neutral.x, neutral.y, neutral.z,
-        angleDeg,
+        toDegrees(angleRad),
       ))
     },
     removeHolesFromFace(face: BrepHandle): BrepHandle {

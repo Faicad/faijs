@@ -94,8 +94,8 @@ export function assertChamferParams(
     }
     if (type === 'distanceAngle') {
       const angle = params.angle
-      if (typeof angle !== 'number' || !Number.isFinite(angle) || angle <= 0 || angle >= 90) {
-        throw new Error('E_CHAMFER_BAD_ANGLE: chamfer.angle must be in (0, 90) degrees')
+      if (typeof angle !== 'number' || !Number.isFinite(angle) || angle <= 0 || angle >= Math.PI / 2) {
+        throw new Error('E_CHAMFER_BAD_ANGLE: chamfer.angle must be in (0, π/2) radians')
       }
     }
   } else {
@@ -123,9 +123,6 @@ function dot3(a: readonly number[], b: readonly number[]): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-function radToDeg(rad: number): number {
-  return (rad * 180) / Math.PI
-}
 
 /** 复刻 occt-wasm 的双层枚举（config.rs:517-527）：返回内核选用的参考面在
  *  `faceHandles`（getSubShapes(solid,'face')）数组中的下标（0 起）；找不到 → null。 */
@@ -160,7 +157,7 @@ function materialDihedralRad(kernel: OcctBrepEngineApi, ctx: ResolutionContext, 
  * @param refOrdinal    the kernel reference face ordinal (1-based; the F in §3.5).
  * @param width1        the `width1` argument.
  * @param width2        the `width2` argument.
- * @returns { dF, angleDeg } for a single `kernel.chamferDistAngle` call.
+ * @returns { dF, angleRad } for a single `kernel.chamferDistAngle` call.
  */
 export function twoDistParams(
   kernel: OcctBrepEngineApi,
@@ -170,7 +167,7 @@ export function twoDistParams(
   refOrdinal: number,
   width1: number,
   width2: number,
-): { distance: number; angleDeg: number } {
+): { distance: number; angleRad: number } {
   const betaRad = materialDihedralRad(kernel, ctx, refAOrdinal, refBOrdinal)
   // dF/dO：§3.5 —— 内核参考面 == faces[0] → width1，== faces[1] → width2。
   let dF: number
@@ -185,7 +182,7 @@ export function twoDistParams(
     throw new Error(`E_CHAMFER_EDGE_MISMATCH: kernel ref face ordinal ${refOrdinal} not in [${refAOrdinal}, ${refBOrdinal}]`)
   }
   const angleRad = chamferAngleFromDistances(dF, dO, betaRad)
-  return { distance: dF, angleDeg: radToDeg(angleRad) }
+  return { distance: dF, angleRad }
 }
 
 /** 解析一条 EdgeTopoRef → (ordinal, handle)；失败抛命名层 TopoRefError。 */
@@ -259,7 +256,7 @@ function chamferTwoDistances(
     const b = facesForQualifier(ref.faces[1], ctx)[0]
     const refOrdinal = idx + 1
     const p = twoDistParams(kernel, ctx, a?.ordinal ?? -1, b?.ordinal ?? -1, refOrdinal, width1, width2)
-    resultSolid = kernel.chamferDistAngle(resultSolid, [entity.handle], p.distance, p.angleDeg)
+    resultSolid = kernel.chamferDistAngle(resultSolid, [entity.handle], p.distance, p.angleRad)
   }
   return resultSolid
 }
@@ -422,7 +419,7 @@ function adoptParentPartName(input: Shape, target: Shape): void {
  * @param params.width - type=equal: 倒角宽度（mm）。type:number 默认 1
  * @param params.width1 - type=twoDistances: 沿 faces[0] 侧距离（mm）。type:number
  * @param params.width2 - type=twoDistances: 沿 faces[1] 侧距离（mm）。type:number
- * @param params.angle - type=distanceAngle: 与参考面夹角（度，(0,90)）。type:number
+ * @param params.angle - type=distanceAngle: 与参考面夹角（弧度，(0,π/2)）。type:number
  * @example
  * const p = part0.chamfer({ edges: [{ kind:'edge', faces:[{ origin:'box', role:'box:top' }, { origin:'box', role:'box:front' }], hint:{ kind:'edge' } }], type:'equal', width:1 })
  * // AI 生成可写 CadQuery 边选择器字符串

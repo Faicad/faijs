@@ -268,7 +268,7 @@ function makeBasisTransform(basis: JoineryBasis, origin: Vec3): Mat4 {
  * @param basis - the joinery coordinate frame (normal/widthDir/depthDir/planeCenter).
  * @param depth - the wedge depth along the normal direction.
  * @param width - the wedge bottom width.
- * @param angleDeg - the dovetail flap angle in degrees.
+ * @param angleRad - the dovetail flap angle in radians.
  * @param extrudeLength - the extrusion length along the width direction.
  * @returns the constructed wedge solid handle.
  */
@@ -277,12 +277,10 @@ export function buildWedgeSolid(
   basis: JoineryBasis,
   depth: number,
   width: number,
-  angleDeg: number,
+  angleRad: number,
   extrudeLength: number,
 ): BrepHandle {
   const { planeCenter } = basis
-  const angleRad = (angleDeg * Math.PI) / 180
-
   const halfWidth = width / 2
   const halfTopWidth = Math.max(0, halfWidth - depth / Math.tan(angleRad))
   const halfExtrude = extrudeLength / 2

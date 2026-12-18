@@ -78,7 +78,7 @@ const S6 =
 const S7 = `let s = ${RECT4}\nlet w = cad.wire([[0,0,0],[0,0,10],[10,0,10],[10,10,10]])\nlet part2 = cad.sweep(s, w, { strict: false })\n`
 /** S8：真弧脊柱（`cad.circleArc` → `cad.wireFromEdges` 单边）r=10 / 90° → 16 × 15.708。 */
 const S8 =
-  `let s = ${RECT4}\nlet arc = cad.circleArc([0,0,10],[0,1,0],10,0,90)\n` +
+  `let s = ${RECT4}\nlet arc = cad.circleArc([0,0,10],[0,1,0],10,0,DEGREE(90))\n` +
   `let w = cad.wireFromEdges([arc])\nlet part2 = cad.sweep(s, w, { strict: false })\n`
 /**
  * S9：混合边类型全 G1（真弧 + 相切直腿）→ segments 逐段扫 + fuse，16 × 25.708。
@@ -89,7 +89,7 @@ const S8 =
  * 脊柱在 junction 上断（`spine edges 0 and 1 do not meet`）。
  */
 const S9_SMLIB =
-  `let s = ${RECT4}\nlet arc = cad.circleArc([0,0,10],[0,1,0],10,0,90)\n` +
+  `let s = ${RECT4}\nlet arc = cad.circleArc([0,0,10],[0,1,0],10,0,DEGREE(90))\n` +
   `let leg = cad.edge([0,0,0],[-10,0,0])\nlet w = cad.wireFromEdges([arc, leg])\n` +
   `let part2 = cad.sweep(s, w, { strict: false })\n`
 
@@ -105,11 +105,11 @@ const S9_SMLIB =
  * 两者解析体积相同：16 × (15.708 + 10) = 411.327。
  */
 const S12_SMLIB_PLANAR =
-  `let s = ${RECT4}\nlet arc = cad.circleArc([0,0,10],[0,1,0],10,0,90)\n` +
+  `let s = ${RECT4}\nlet arc = cad.circleArc([0,0,10],[0,1,0],10,0,DEGREE(90))\n` +
   `let leg = cad.edge([0,0,0],[0,0,-10])\nlet w = cad.wireFromEdges([arc, leg])\n` +
   `let part2 = cad.sweep(s, w, { strict: false })\n`
 const S12_SMLIB_SPATIAL =
-  `let s = ${RECT4}\nlet arc = cad.circleArc([0,0,10],[0,1,0],10,0,90)\n` +
+  `let s = ${RECT4}\nlet arc = cad.circleArc([0,0,10],[0,1,0],10,0,DEGREE(90))\n` +
   `let leg = cad.edge([0,0,0],[0,-10,0])\nlet w = cad.wireFromEdges([arc, leg])\n` +
   `let part2 = cad.sweep(s, w, { strict: false })\n`
 

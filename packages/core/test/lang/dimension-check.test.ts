@@ -73,7 +73,7 @@ describe('Dimension check R1–R6', () => {
     expect(r.ok).toBe(false)
     expect(r.error!.code).toBe('E_DIM_MISMATCH')
     expect(r.error!.message).toContain('dimension mismatch: expected length, got angle in "45 * DEGREE"')
-    expect(r.error!.message).toContain('(basic units: length uses mm, angle uses degree)')
+    expect(r.error!.message).toContain('(basic units: length uses mm, angle uses radian)')
     expect(r.error!.details).toEqual({ expectedDim: 'length', actualDim: 'angle' })
   })
 

@@ -31,7 +31,6 @@ import { brepOf, fromBrep } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
-import { angleSlotToRadians } from '../../units'
 import { faijsError, FaijsError } from '../faijs-error'
 import { getCurrentStmt, reportRuntimeNotice, reportRuntimeNoticeOnce } from '../../runtime-state'
 // OpenSCAD 语义：操作数网格闭合性校验。开关与判定实现都在 `api/boolean`，
@@ -122,8 +121,7 @@ export interface BooleanOptions {
   glue?: 0 | 1 | 2
   /** 模糊容差（模型单位）：在此范围内的近乎重合几何会被合并。 */
   fuzzyValue?: number
-  /** 结果内同域面/边的合并角阈值。脚本面写**带单位的角度量**（`1 * DEGREE`），
-   * 经 op 入口 `fromBase(…, 'radian', 'angle')` 折成内核要的**弧度**后再下发。 */
+  /** 结果内同域面/边的合并角阈值（弧度）。脚本面按度写用 `DEGREE(1)` / `1 * DEGREE`。 */
   simplifyAngularTolerance?: number
   /** 贴面减除防护（2026-11-03 L3）：`cut` 时 tool 与 base 共面（零体积相交）
    * 自动外扩余量（mm）。默认 `COINCIDENT_EPS`（0.01，自动规避，无需配置）；
@@ -433,7 +431,7 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
  * @param kind - 算子，推荐动词 `'unite'` | `'subtract'` | `'intersect'`（兼容 OCCT 原词 `'fuse'` | `'cut'` | `'common'`，另接受 `'union'`；去空白、忽略大小写）。type:string required:true
  * @param options.glue - 共面粘连模式 0|1|2。type:number required:false
  * @param options.fuzzyValue - 模糊容差（模型单位）。type:number required:false
- * @param options.simplifyAngularTolerance - 同域合并角阈值（ANGLE 量纲，写 `1 * DEGREE`；内核收弧度）。type:number required:false
+ * @param options.simplifyAngularTolerance - 同域合并角阈值（弧度；按度写 `DEGREE(1)`）。type:number required:false
  * @param options.diagnose - true 时成功也输出 `I_BOOLEAN_DIAGNOSTICS` 诊断。type:boolean required:false
  * @param options.unify - true 时布尔后追加 `unifySameDomain` 合并共面冗余细分面（默认 false，会丢失面演化/roleTable）。type:boolean required:false
  * @example
@@ -454,25 +452,8 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
 export const boolean = defineOp({
   name: 'boolean',
   brep(args: Shape[], tools: Shape[], kind: BooleanKindInput, options?: BooleanOptions) {
-    // 角度槽位换算统一走 `angleSlotToRadians`（units.ts 唯一真源）：
-    // - 显式量纲优先（`90 * DEGREE` / `1.5708 * RADIAN`），折完的基准单位是度；
-    // - 裸数字默认按**度**读，呈 π 分数形态（`isRadianByValue` 判据）时按**弧度**猜测
-    //   并产生告警（经 `reportRuntimeNotice` 进入 `ExecutionResult.infos`）；
-    // - 建议始终显式书写量纲。
-    const opts =
-      options?.simplifyAngularTolerance === undefined
-        ? options
-        : {
-            ...options,
-            simplifyAngularTolerance: angleSlotToRadians(options.simplifyAngularTolerance, (raw) => {
-              reportRuntimeNotice(
-                `[faijs] boolean: bare number ${raw} in angle slot "simplifyAngularTolerance" interpreted as RADIANS ` +
-                `by numeric heuristic; write \`${raw} * RADIAN\` to make it explicit, ` +
-                `or \`${raw} * DEGREE\` if you meant degrees`,
-                { code: 'W_ANGLE_GUESS', op: 'boolean' },
-              )
-            }),
-          }
+    // 2026-12-18: simplifyAngularTolerance 已是弧度，直接透传。
+    const opts = options
     const result = booleanBrep(args, tools, kind, opts)
     const out = opts?.unify === true ? unifyBooleanResult(result) : result
     emitBooleanDiagnoseNotice('boolean', [...args, ...tools], opts, out)
@@ -487,7 +468,7 @@ export const boolean = defineOp({
   paramDims: {
     glue: 'plain',
     fuzzyValue: 'length',
-    // 脚本面写带单位的角度量（度）；booleanBrep 入口转成内核弧度。
+    // 2026-12-18: 角度统一弧度，直接下发。
     simplifyAngularTolerance: 'angle',
   },
 })

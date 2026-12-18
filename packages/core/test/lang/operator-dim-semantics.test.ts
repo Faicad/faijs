@@ -257,13 +257,18 @@ describe('规则 D — 除以带量纲的量不是换算（E_DIM_DIVIDE_BY_UNIT�
     expect(r.line).toBe(1)
     expect(r.message).toContain('division by a value carrying angle')
     expect(r.message).toContain('98.5524 / RADIAN')
-    expect(r.message).toContain('x * RADIAN')
+    expect(r.message).toContain('DEGREE(x)')
   })
 
-  it('`Math.atan2(y, x) / RADIAN`（被除数不可知）也报 —— 判据只看除数', () => {
-    const r = check('const a = Math.atan2(1, 1) / RADIAN')
+  it('`1 / RADIAN`（被除数是裸数字）报 —— 判据只看除数', () => {
+    const r = check('const a = 1 / RADIAN')
     expect(r.code).toBe('E_DIM_DIVIDE_BY_UNIT')
-    expect(r.message).toContain('Math.atan2(1, 1) / RADIAN')
+    expect(r.message).toContain('1 / RADIAN')
+  })
+
+  it('`Math.atan2(y, x) / RADIAN` 合法：两侧同为 angle，得到无量纲比值', () => {
+    const r = check('const a = Math.atan2(1, 1) / RADIAN')
+    expect(r.code).toBeUndefined()
   })
 
   it('经变量中转（`const U = RADIAN` 后 `1 / U`）也报 —— dimEnv 认得 U 是 angle', () => {

@@ -49,7 +49,7 @@ describe('buildWedgeSolid', () => {
       kernel, defaultBasis,
       5,   // depth
       10,  // width
-      60,  // angleDeg
+      Math.PI / 3,  // angleRad (60°)
       20,  // extrudeLength
     )
     expect(wedge).toBeDefined()
@@ -69,7 +69,7 @@ describe('buildWedgeSolid', () => {
   })
 
   it('should produce ADVANCED_FACE in STEP export (not polygonal)', () => {
-    const wedge = buildWedgeSolid(kernel, defaultBasis, 5, 10, 60, 20)
+    const wedge = buildWedgeSolid(kernel, defaultBasis, 5, 10, Math.PI / 3, 20)
     const step = kernel.exportStep(wedge)
     expect(step).toContain('ADVANCED_FACE')
     kernel.release(wedge)
@@ -166,7 +166,7 @@ describe('dovetailBooleanSplitBrep', () => {
       depthTolerance: 0.2,
       width: 8,
       widthTolerance: 0.2,
-      flapsAngle: 60,
+      flapsAngle: Math.PI / 3,
     })
 
     expect(result.front).toBeDefined()

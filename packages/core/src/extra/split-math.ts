@@ -19,7 +19,7 @@ import type { Vec3 } from '../shape/types'
  *   ry = asin(normal[0])
  *   rx = atan2(-normal[1], normal[2])  (when cos(ry) !== 0)
  * @param normal - cutting-plane unit normal.
- * @param inPlaneAngle - in-plane rotation about the normal, in degrees.
+ * @param inPlaneAngle - in-plane rotation about the normal, in radians.
  * @returns the in-plane width and depth directions.
  */
 export function computeBasisFromNormal(
@@ -38,7 +38,7 @@ export function computeBasisFromNormal(
     rx = Math.atan2(-normal[1], normal[2])
   }
 
-  const rz = (inPlaneAngle * Math.PI) / 180
+  const rz = inPlaneAngle
 
   // R = RX(rx) · RY(ry)（不含 rz 的部分）
   // widthDir = R · (cos(rz), sin(rz), 0)

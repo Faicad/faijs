@@ -28,7 +28,7 @@ import {
   signedArea2D,
 } from './plane-geometry'
 import { faijsError } from '../faijs-error'
-import { RADIAN } from '../../units'
+import { toRadians } from '../../units'
 
 /** 契约版本。字段语义变化必须进位。 */
 export type SectionSetVersion = 1
@@ -371,7 +371,7 @@ function reverseSegmentCycle(segments: SectionSegment[]): SectionSegment[] {
 
 function segmentStartPoint(seg: SectionSegment): Point2 {
   if (seg.kind === 'arc') {
-    const a = seg.startDeg / RADIAN
+    const a = toRadians(seg.startDeg)
     return [seg.cx + seg.r * Math.cos(a), seg.cy + seg.r * Math.sin(a)]
   }
   return [seg.x1, seg.y1]

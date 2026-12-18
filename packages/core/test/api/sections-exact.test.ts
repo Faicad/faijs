@@ -5,7 +5,7 @@
  * 补齐与 `cad.edgeDetails`、`cad.sections` 精确 `segments`、`sectionsToJson` 的
  * `'segments'` 档、`profileFromRings({ exact:true })`、`compareSections` 精确段比对。
  *
- * 角度字段一律为度（内核原生弧度经 `× RADIAN`）。
+ * 角度字段一律为度（测试内用 toRadians 转换后做三角函数计算）。
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
@@ -27,7 +27,7 @@ import { sectionsToJson } from '../../src/api/sections/sections-to-json'
 import { compareSections } from '../../src/api/sections/compare'
 import { normalizeRings } from '../../src/api/sections/contract'
 import type { SectionArcSegment, SectionOtherSegment, SectionSegment } from '../../src/api/sections/contract'
-import { RADIAN } from '../../src/units'
+import { toRadians } from '../../src/units'
 
 function configureWith(primitives: unknown, id: string): void {
   configureBackends({
@@ -64,8 +64,8 @@ function areaOfSegments(segs: SectionSegment[]): number {
     if (seg.kind === 'line') {
       s += seg.x1 * seg.y2 - seg.x2 * seg.y1
     } else if (seg.kind === 'arc') {
-      const a1 = seg.startDeg / RADIAN
-      const a2 = seg.endDeg / RADIAN
+      const a1 = toRadians(seg.startDeg)
+      const a2 = toRadians(seg.endDeg)
       // Green's theorem: ∫(x dy − y dx)/2 for x = cx + r cos t, y = cy + r sin t
       // = 0.5 * [ r·cx (sin a2 − sin a1) − r·cy (cos a2 − cos a1) + r² (a2 − a1) ]
       s += seg.r * seg.cx * (Math.sin(a2) - Math.sin(a1)) - seg.r * seg.cy * (Math.cos(a2) - Math.cos(a1)) + seg.r * seg.r * (a2 - a1)

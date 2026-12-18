@@ -1,8 +1,9 @@
 /**
  * @vitest-environment node
  *
- * 2.2 — JS inverse trig functions return radians and must not silently fill
- * faijs degree-angle slots.
+ * 2026-12-18 — faijs angle slots are radian-native. JS inverse trig functions
+ * return radians and may fill angle slots directly; `toDegrees(...)` produces
+ * degrees (display/output only) and is rejected in angle slots.
  */
 import { describe, expect, it } from 'vitest'
 import { executeScript } from '../../src/node-host/execute-script'
@@ -20,47 +21,48 @@ async function failedOf(code: string): Promise<{ code?: string; message?: string
   }
 }
 
-describe('2.2 Math radians dimension propagation', () => {
+describe('Math radians are directly usable as angle inputs', () => {
   it.each([
     ['atan2', 'Math.atan2(1, 2)'],
     ['atan', 'Math.atan(1)'],
     ['asin', 'Math.asin(0.5)'],
     ['acos', 'Math.acos(0.5)'],
-  ])('%s directly in rotate angle slot → E_DIM_MISMATCH with RADIAN fixes', async (_fn, expr) => {
+    ['Math.PI / 2', 'Math.PI / 2'],
+  ])('%s directly in rotate angle slot → accepted', async (_name, expr) => {
     const failed = await failedOf(`${BOX}\nlet q = cad.rotate(s, ${expr})`)
-    expect(failed?.code).toBe('E_DIM_MISMATCH')
-    expect(failed?.message).toContain('RADIAN')
-    expect(failed?.message).toContain('* RADIAN')
-    expect(failed?.message).toContain('* 180 / Math.PI')
+    expect(failed).toBeUndefined()
   }, 60_000)
 
-  it('variable initialized from Math.atan2 propagates RADIAN_VALUE', async () => {
+  it('variable initialized from Math.atan2 propagates angle dimension', async () => {
     const failed = await failedOf(
       `${BOX}\nconst a = Math.atan2(1, 2)\nlet q = cad.rotate(s, a)`,
     )
-    expect(failed?.code).toBe('E_DIM_MISMATCH')
-    expect(failed?.message).toContain('RADIAN')
+    expect(failed).toBeUndefined()
   }, 60_000)
 
-  it('manual radian→degree conversion with / Math.PI is not wrapped again', async () => {
-    const slash = await failedOf(
-      `${BOX}\nlet q = cad.rotate(s, Math.atan2(1, 2) * 180 / Math.PI)`,
-    )
-    expect(slash).toBeUndefined()
-    const factored = await failedOf(
-      `${BOX}\nlet q = cad.rotate(s, Math.atan2(1, 2) * (180 / Math.PI))`,
-    )
-    expect(factored).toBeUndefined()
-  }, 90_000)
+  it('toDegrees(...) in an angle slot is rejected (degrees, not radians)', async () => {
+    const direct = await failedOf(`${BOX}\nlet q = cad.rotate(s, toDegrees(Math.PI / 2))`)
+    expect(direct?.code).toBe('E_DIM_MISMATCH')
+    expect(direct?.message).toMatch(/DEGREE number.*RADIANS/i)
 
-  it('explicit radian/degree conversions pass', async () => {
-    const rad = await failedOf(`${BOX}\nlet q = cad.rotate(s, Math.atan2(1, 2) * RADIAN)`)
-    expect(rad).toBeUndefined()
-    const deg = await failedOf(
-      `${BOX}\nlet q = cad.rotate(s, Math.atan2(1, 2) * 180 / Math.PI * DEGREE)`,
+    const viaVar = await failedOf(
+      `${BOX}\nconst d = toDegrees(Math.PI / 2)\nlet q = cad.rotate(s, d)`,
     )
-    expect(deg).toBeUndefined()
-    const degHelper = await failedOf(`${BOX}\nlet q = cad.rotate(s, 30 * DEGREE)`)
-    expect(degHelper).toBeUndefined()
+    expect(viaVar?.code).toBe('E_DIM_MISMATCH')
+    expect(viaVar?.message).toMatch(/RADIANS/i)
+  }, 60_000)
+
+  it('DEGREE(x), RADIAN(x), * DEGREE, toRadians, and explicit degree->radian round-trip pass', async () => {
+    for (const expr of [
+      'DEGREE(59)',
+      'RADIAN(1.5)',
+      '30 * DEGREE',
+      'toRadians(90)',
+      'Math.atan2(1, 2) + DEGREE(15)',
+      'toDegrees(Math.atan2(1, 2)) * DEGREE',
+    ]) {
+      const failed = await failedOf(`${BOX}\nlet q = cad.rotate(s, ${expr})`)
+      expect(failed, expr).toBeUndefined()
+    }
   }, 90_000)
 })

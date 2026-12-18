@@ -155,7 +155,7 @@ const geomCases: Record<string, DimSpec> = {
 // ── contours[] (segment loops: cad.profile / punchHole / sketchOn*) ────────
 // The segment-loop data form shared by every 2D placement entry. Coordinates
 // and radii are lengths; arc `startAngle`/`endAngle` are ANGLE — on the script
-// face that means degrees (DEGREE = 1, RADIAN = 180/π), and the entry points
+// face that means radians (RADIAN = 1, DEGREE = π/180), and the entry points
 // convert once to the radians the geometry internals use. Never declare these
 // `plain`: an arc's sweep IS dimensioned, and `plain` would let a bare number
 // through — which is exactly what the unit system exists to refuse.

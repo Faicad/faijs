@@ -43,24 +43,27 @@
 
 ### 2.1 规则
 
-**角度基准是度。** 每个角度参数都声明为 `dim: 'angle'`，推荐写带单位的量 —— `90 * DEGREE` 或 `1.5708 * RADIAN`。裸数字**不阻断执行**，按度读，并出一条 `E_DIM_BARE_NUMBER` 警告（度与弧度差 57.3 倍，读错一次就是静默错）。折叠后为 `0` 的值是例外：它在度与弧度下是同一个数，不必带单位。（长度槽位同理：裸数字按基本单位 mm 读 + 警告。）
+**角度基准是弧度（rad）。** 每个角度参数都声明为 `dim: 'angle'`，脚本直接写弧度，按度写请用 `DEGREE(x)`（推荐，嵌套安全）或兼容写法 `x * DEGREE`；旧写法 `x * RADIAN` / `RADIAN(x)` 也有效（`RADIAN = 1`）。裸数字**不阻断执行**，按弧度读，并出一条 `E_DIM_BARE_NUMBER` 警告；折叠后为 `0` 的值是例外（`0` 在度与弧度下是同一个数，不必带单位）。
+
+`DEGREE` 和 `RADIAN` 在运行时是**可调用函数对象**：`DEGREE(59)` 得到 59° 的弧度值，`DEGREE(x).valueOf()` 等于 `x * π/180` 以兼容旧乘法；`RADIAN(x)` 原样返回 x。嵌套运算（如 `DEGREE(30) + DEGREE(15)`、`Math.tan(DEGREE(59))`）不会出错。
+
+**旧的角度猜测机制已删除**：`isRadianByValue` / `looksLikePiMultiple` / `E_RADIAN_INFERRED` / `E_RADIAN_WRAP` / `angleSlotToRadians` / `radianWraps` / `setUnitStrictness` 均已移除。不再按小数位判断“像不像弧度”——`1.5708` 就是 1.5708 弧度，`90` 就是 90 弧度（`revolve` 会因超过 2π 报 `E_ANGLE_OUT_OF_RANGE`，而不是静默当成 90°）。
+
+`cad.revolve` / `sk.revolve` / `cad.rotate` / `cad.rotate_euler` / `cad.wedge` / `createSketch` 的角度字段全部直接收弧度；`setUnits({ angle: 'degree' })` 仍会把脚本面的裸数字角度包装成 `* DEGREE`，作为旧脚本迁移兼容。
 
 弧度有三条入口，**优先级不可颠倒**：
 
 | 顺序 | 判据 | 处理 | 警告 |
 |---|---|---|---|
-| 1 | 显式 `* RADIAN` / `* DEGREE` | 尊重声明，不再猜 | 无 |
-| 2 | 源码含 `Math.PI` 且无显式单位（`Math.PI / 2`、`45 * Math.PI / 180`） | 静态包 `* RADIAN` | 无（结构证据无歧义） |
-| 3 | **静态可折叠的裸数字**，小数位特征像弧度（`1.5708`、`0.785398`） | 静态包 `* RADIAN` | **`E_RADIAN_INFERRED`** |
-| 4 | 变量 / 函数返回值 / 不可折叠表达式 | 按度读 | `E_DIM_BARE_NUMBER`（文案给出 `* RADIAN` 出路） |
+| 写法 | 解释 | 警告 |
+|---|---|---|
+| `DEGREE(x)` / `x * DEGREE` | 显式按度声明，换算为弧度 | 无 |
+| `RADIAN(x)` / `x * RADIAN` / 含 `Math.PI` 的算式 | 显式按弧度（`RADIAN = 1`） | 无 |
+| 裸数字（`1.5708`、`90`、变量、函数返回值） | **按弧度读**，不做小数位猜测 | `E_DIM_BARE_NUMBER`（提示改用 `DEGREE(x)`） |
 
-第 3 条的判据：`0 < |x| < 2π` 且第 3 位小数起有非零数字。所以 `1.571` / `1.5708` / `1.570796` / `0.785398` / `-1.5708` 判弧度；`1.5` / `2` / `1.57` 判度；`|x| ≥ 2π`（如 `4π ≈ 12.566`）**不判弧度** —— 多圈旋转必须显式写 PI 表达式或 `* RADIAN`。命中也要警告：这是启发式猜测，不是声明；写 `* RADIAN` 才是声明。
+单位常量的数值：`DEGREE = π/180`、`RADIAN = 1`。`toDegrees(x)` 返回度数值（进角度槽报 `E_DIM_MISMATCH`），`toRadians(x)` 返回弧度数值（可进角度槽）。
 
-**静态可达边界**：只有静态可折叠的实参进第 3 条。`let a = 1.5708` 后传 `a` 按度读（警告文案点明 `a * RADIAN`）——静态判据拿不到运行时的值，猜它会把启发式变成隐蔽行为。
-
-**`cad.revolve` 的 `angle` 是弧度（brepjs 兼容口径），不参与上面这套判据**：那个槽位没有声明 `dim: 'angle'`，写 `6.283185…` 或 `2 * Math.PI` 都原样按弧度读。要让弧度在任何角度槽位都明确，写 `* RADIAN`。
-
-单位常量就是普通数字，角度基准单位是度 —— `DEGREE = 1`、`RADIAN = 180/π` —— 所以两种写法表示同一个角，写哪个都行。
+**静态可达边界**：裸数字无论是否为字面量都按弧度处理；来源为 `Math.PI` 的表达式无需换算也无需包装。
 
 **内部用什么单位不属于契约。** sketch 库、`geometry2d/` 与各内核一律用弧度；每个 op 在自己的入口换算一次，下游见不到度。调用方只写"量"，所以将来改内部单位对调用方是不可见的。
 
@@ -68,56 +71,34 @@
 
 | API | 角度字段 | 声明 | 换算 |
 |---|---|---|---|
-| `cad.createSketch` `shapes[]` | `angle`（rect / roundedRect / ellipse / polygon / slot / trapezoid）、`a1` `a2`（trapezoid）、`a0` `a1`（arc） | `angle` | `anglesToRadians` → `angleSlotToRadians` |
-| `cad.createSketch` `geoms[]` | `a0` `a1`（arc）；`angle` `a0` `a1`（ellipse） | `angle` | `anglesToRadians` → `angleSlotToRadians` |
-| `cad.createSketch` `constraints[]` | kind 为 `angle` / `arcAngle` 的 `value` | `angle` | `anglesToRadians` → `angleSlotToRadians` |
-| `cad.circleArc` / `cad.ellipseArc` | `startAngle`、`endAngle` | `angle` | `angleSlotToRadians` |
-| `cad.rotate_euler` | `angles` | `angle` | — |
-| `cad.wedge` | `angle` | `angle` | — |
-| `cad.profile` / `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` / `cad.punchHole` | `contours[].segments[]` → `startAngle`、`endAngle` | `angle` | `contourAnglesToRadians` → `angleSlotToRadians` |
-| `cad.boolean` | `options.simplifyAngularTolerance` | `angle` | `angleSlotToRadians` |
+| `cad.createSketch` `shapes[]` | `angle`（rect / roundedRect / ellipse / polygon / slot / trapezoid）、`a1` `a2`（trapezoid）、`a0` `a1`（arc） | `angle` | 直接按弧度 |
+| `cad.createSketch` `geoms[]` | `a0` `a1`（arc）；`angle` `a0` `a1`（ellipse） | `angle` | 直接按弧度 |
+| `cad.createSketch` `constraints[]` | kind 为 `angle` / `arcAngle` 的 `value` | `angle` | 直接按弧度 |
+| `cad.circleArc` / `cad.ellipseArc` | `startAngle`、`endAngle` | `angle` | 直接按弧度 |
+| `cad.rotate_euler` | `angles` | `angle` | 直接按弧度 |
+| `cad.wedge` | `angle` | `angle` | 直接按弧度 |
+| `cad.profile` / `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` / `cad.punchHole` | `contours[].segments[]` → `startAngle`、`endAngle` | `angle` | 直接按弧度 |
+| `cad.boolean` | `options.simplifyAngularTolerance` | `angle` | 直接按弧度（内核吃弧度） |
 
-已经没有"裸弧度"那一行了。原先未声明的两个槽位 —— 轮廓弧角与 `simplifyAngularTolerance` —— 现在都声明 `angle` 并在边界换算，往那里传裸数字是**报错**，而不是静默产出错误几何。
+不再有“入参按度、内部转弧度/去度”的换算层：所有脚本角度槽都是弧度原生；需要按度书写时在脚本里用 `DEGREE(x)`。返回对象的 `*Deg` 字段仍按度输出（兼容回读）。
 
 ### 2.3 换算发生在哪里
 
-每个 op 在入口换算一次，且经统一入口 `angleSlotToRadians(value, onGuess?)`（`packages/core/src/units.ts`）——全引擎所有角度槽位边界共用同一个函数。裸数字命中 `isRadianByValue` 启发式时按弧度处理（并经 `reportRuntimeNotice` 报运行时通知），其余按度经 `fromBase(value, 'radian', 'angle')` 换算。
+没有“入口统一换算”了：脚本面角度、op 参数与内部 几何层/Blueprint/kernel 全部弧度，入口直接透传。需要按度书写的脚本用 `DEGREE(x)` 在脚本运行期完成一次乘法换算。
 
-- `cad.createSketch` → `anglesToRadians`（`packages/core/src/sketch/op.ts`），对 `shapes` / `geoms` / `constraints` 一趟扫过。每个角度字段将其槽位 key 传给 `angleSlotToRadians` 以精确定位通知。
-- 四个放置入口 → `contourAnglesToRadians`（`packages/core/src/api/profile.ts`），对 `contours[].segments[]` 一趟扫过。通知在循环内按槽位+值去重。
-- `cad.boolean` `options.simplifyAngularTolerance` → `angleSlotToRadians` 在布尔 op 入口换算。
-- `cad.circleArc` / `cad.ellipseArc` `startAngle` / `endAngle` → `angleSlotToRadians` 在 curve-sketch op 入口换算。
-
-因此 `profileSegToCurve`（`packages/core/src/geometry2d/adapt.ts`）及其下游只见到弧度 —— 这也正是换算必须留在 **op 入口**的原因：内核产出的轮廓（`extractContours`，弧度）会经非脚本调用方到达同一批 helper，把换算放进 helper 会把它们换算两次。
+因此 `profileSegToCurve`（`packages/core/src/geometry2d/adapt.ts`）、`sketch/op.ts` 及其下游见到的都是弧度。
 
 ### 2.4 检查在哪一步跑
 
-`check()`（dry-run）会跑量纲 pass 并拒绝裸数字。**`execute()` 路径目前不跑** —— 见 `docs/api-contract.md` §15.3。
+`check()` 与 `execute()` 都会跑量纲 pass：裸数字按弧度读并报 `E_DIM_BARE_NUMBER` 警告，`toDegrees(...)` 进角度槽报 `E_DIM_MISMATCH`。
 
 ---
 
-## 3. 角度字段登记表
+## 3. 角度字段
 
-一个度值只有在字段被登记后才会进入弧度内部。`SHAPE_ANGLE_KEYS`、`GEOM_ANGLE_KEYS`、`ANGLE_VALUE_CONSTRAINTS`（`packages/core/src/sketch/op.ts`）是 `anglesToRadians` 遍历的登记表，按 shape / geom / constraint 的 kind 索引。
+原先的 `SHAPE_ANGLE_KEYS` / `GEOM_ANGLE_KEYS` / `ANGLE_VALUE_CONSTRAINTS` 登记表与 `anglesToRadians` 已删除；所有角度字段直接按弧度消费，不再有“未登记就被当弧度”的隐患。
 
-| 语义图元 kind（`shapes[]`） | 角度字段 |
-|---|---|
-| `rect`、`roundedRect`、`ellipse`、`polygon`、`slot` | `angle` |
-| `trapezoid` | `angle`、`a1`、`a2` |
-| `arc` | `a0`、`a1` |
-
-| canonical geom kind（`geoms[]`） | 角度字段 |
-|---|---|
-| `arc` | `a0`、`a1` |
-| `ellipse` | `angle`、`a0`、`a1` |
-
-| 约束 kind（`constraints[]`） | 角度字段 |
-|---|---|
-| `angle`、`arcAngle` | `value` |
-
-**某个 kind 新增了角度字段，必须同时登记。** 未登记的字段会被 `anglesToRadians` 跳过，度值就当弧度被消费 —— 不报错，几何悄悄变错。没有任何检查把登记表与图元声明对齐，所以「给图元加一个角度字段」等于「同时改这里」。
-
-`shapes[]` 的实例字段（`pattern.step`、`overrides[].angle`）也在同一趟换算（`anglesToRadians` → `convertInstanceAngles`）。
+`shapes[]` 的实例字段（`pattern.step`、`overrides[].angle`）同样是弧度。
 
 ---
 
@@ -200,7 +181,7 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 | 字段别名 | `width`/`x`/`xLen` → `w`、`depth`/`height`/`y`/`yLen` → `d`（rect/roundedRect/slot）；`radius` → `r`（circle/arc）；`radiusX`/`a` → `rx`、`radiusY`/`b` → `ry`；`sides` → `n`；`baseAngle` → `a1`（trapezoid）；`startAngle`/`endAngle` → `a0`/`a1`（arc）；`at: [x, y]` → `cx`/`cy`。别名只在 `normalizeShape` 一处归一；主名与别名数值不等 → `E_SKETCHC_ALIAS_CONFLICT` |
 | `mode` | **builder 不改写**：沿用草图缺省 `mode:'a'`（并入轮廓）。`'s'` 是**挖孔**，必须显式写；不在任何外轮廓内的 `'s'` 图元会以 `E_SKETCHC_SUBTRACT_NOT_CONTAINED` 失败 |
 | `hole: true` | `mode: 's'` 的可读写法：`normalizeShape` 置 `mode:'s'` 并删掉该标志，孔的身份仍由**轮廓包含关系**判定。`hole: false` 归一到「未声明 `mode`」；`hole` 与不同的 `mode` 同时出现 → `E_SKETCHC_ALIAS_CONFLICT`；`hole` 不是布尔 → `E_SKETCHC_SHAPE_BAD_PARAM` |
-| 终端（四个） | `sk.extrude(10)` = 先 `sk.build()` 再 `cad.extrude(face, {length:10})`；`sk.revolve(360)` = `cad.revolve(face, {angle: 2π, axis: 草图局部 X 轴, at: 草图原点})`（**收度**，内部转弧度）；`sk.sweep(spine)` = `cad.sweep(section, spine)`；`sk.loft(other)` = `cad.loft([first, second])`（`others` 里的未 build builder 由终端内部 build）。四个终端都走**同名 op 的同一条可调用体**，返回实体 `Shape`（链到此为止）；之后再调图元方法 → `E_SKETCH_BUILDER_BUILT`；参数缺失或形态不对 → `E_SKETCH_BUILDER_BAD_ARGS`。只有注入了对应终端的宿主才有该方法（编辑器宿主可省略） |
+| 终端（四个） | `sk.extrude(10)` = 先 `sk.build()` 再 `cad.extrude(face, {length:10})`；`sk.revolve(angleRad)` = `cad.revolve(face, {angle: angleRad, axis: 草图局部 X 轴, at: 草图原点})`（**收弧度**，如 `sk.revolve(Math.PI)` 或 `sk.revolve(2 * Math.PI)`）；`sk.sweep(spine)` = `cad.sweep(section, spine)`；`sk.loft(other)` = `cad.loft([first, second])`（`others` 里的未 build builder 由终端内部 build）。四个终端都走**同名 op 的同一条可调用体**，返回实体 `Shape`（链到此为止）；之后再调图元方法 → `E_SKETCH_BUILDER_BUILT`；参数缺失或形态不对 → `E_SKETCH_BUILDER_BAD_ARGS`。只有注入了对应终端的宿主才有该方法（编辑器宿主可省略） |
 | 终端 × `as:'wire'` | 面类终端（`extrude` / `revolve` / `loft`）遇 `as:'wire'` → `E_SKETCH_BUILDER_WIRE_NO_TERMINAL`。`sweep` 接受**闭合且无孔**的 wire（`cad.sweep` 本来就收闭合 wire 作截面）；带孔（`mode:'s'` 或 `hole:true`）→ `E_SKETCH_BUILDER_WIRE_HOLES_DROPPED` —— wire 只交外环，孔不参与构面，放过去就是一根静默的实心管。开放链既不能当终端产物，也不能当截面（`E_SKETCHC_NO_CONTOUR`），但可以作为**别的** sweep 的 spine |
 | 句柄引用 | 图元方法返回的对象**既是 builder**（链式照旧）**也是**该图元的引用：`let r = sk.rect(60, 40)` → `r.of` 是 `{ shape: 'g0' }`，`r.corner(k)` / `r.edge(k)` / `r.center()` / `r.radius(k)` / `r.start()` / `r.end()` / `r.mid()` / `r.vertex(k)` 返回可序列化的 `{ of: { shape, handle, index? } }`。builder 给每条图元显式分配 `g<N>`（与自动编号同号）；用户自己写了 `tag` 就沿用，编号跳过已占用的。`at` / `sites` 接受引用（展开前解析成**声明值**坐标）；约束的 `of`/`a`/`b` 也接受（`edge(k)` → `{ tag: '<shape>.<k>' }`，`start`/`end`/`mid`/`center` → `{ tag, at }`）。序号是**同种手柄内**的序号，不是 `shapeHandles` 的扁平下标：`rect` 角序为左下 → 右下 → 右上 → 左上（数学坐标，y 向上）。越界 → `E_SKETCHC_HANDLE_BAD_INDEX`；点手柄当约束元素 → `E_SKETCHC_HANDLE_NOT_AN_ELEMENT`；tag 不存在 → `E_SKETCHC_REF_UNKNOWN_SHAPE`；引用后文才出现（或自身也由引用定位）的形状 → `E_SKETCHC_REF_NOT_SETTLED`；两条图元同 tag → `E_SKETCHC_DUPLICATE_TAG`。字符串 tag 处处继续可用 |
 | `pattern` / `sites` / `overrides` | 写在图元自己的参数里（不做 `.pattern()` 方法——那会引入「作用于哪一条」的隐式语义） |

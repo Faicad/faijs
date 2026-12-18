@@ -45,8 +45,8 @@ export type ParseErrorCode =
   /** 2026-12-14（算子规则 D）：`/`、`/=`、`%`、`%=` 的除数可判定带量纲。
    *  脚本面不存在 1/dim 这种量（`div` 只除纯数，见 unit-system 设计 §263），所以
    *  除一个带量纲的值必然是写错了方向：`98.5524 / RADIAN` 得到 1.72 而不是 98.55。
-   *  判据只看除数，因此 `Math.atan2(y, x) / RADIAN`（被除数不可知）同样拦下；
-   *  `dim/dim`（`INCH / MM`、`(60 * DEGREE) / RADIAN`）是合法比值，不报。 */
+   *  判据只看除数；默认弧度后 RADIAN = 1，`Math.atan2(y, x) / RADIAN`（angle/angle）是合法比值；
+   *  `1 / RADIAN`（裸数字除 angle）仍报，`dim/dim`（`INCH / MM`）合法。 */
   | 'E_DIM_DIVIDE_BY_UNIT'
   /** 语言级消费规则（方案 2026-11-08 §9）：变量已在消费点被消费并释放，之后
    *  再次引用即违规（消费点 = 最后一次合法引用；`keep()` 是唯一豁免）。 */

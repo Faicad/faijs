@@ -1,10 +1,10 @@
 /**
  * Script-level default units (`cad.setUnits`) — zero-dependency leaf.
  *
- * `cad.setUnits({ length: 'inch', angle: 'radian' })` declares the script's
+ * `cad.setUnits({ length: 'inch', angle: 'degree' })` declares the script's
  * default units. Bare numbers in dimension slots are interpreted in these
  * units; metadata extraction wraps the source range with `* UNIT_CONST` when
- * the default unit differs from the internal base (mm / degree).
+ * the default unit differs from the internal base (mm / radian, since 2026-12-18).
  */
 
 import { UNIT_DIM, UNIT_SCALE, type DimName, type UnitName } from '../units'
@@ -18,7 +18,7 @@ export type ScriptUnitDecls = Partial<Record<ScriptUnitDim, UnitName>>
 /** Default unit used when a dimension was not declared. */
 export const DEFAULT_SCRIPT_UNIT: Readonly<Record<ScriptUnitDim, UnitName>> = Object.freeze({
   length: 'mm',
-  angle: 'degree',
+  angle: 'radian',
 })
 
 /** UnitName → script unit constant name (null = base unit, no source wrap needed). */
@@ -30,8 +30,8 @@ export const UNIT_SCRIPT_CONSTANT: Readonly<Partial<Record<UnitName, string>>> =
   inch: 'INCH',
   foot: 'FOOT',
   yard: 'YARD',
-  degree: null as unknown as string, // scale 1 — no wrap needed
-  radian: 'RADIAN',
+  radian: null as unknown as string, // base unit — no wrap needed
+  degree: 'DEGREE', // scale π/180 — wrap bare numbers as `(x) * DEGREE`
   gram: null as unknown as string,
   kilogram: 'KILOGRAM',
   second: null as unknown as string,

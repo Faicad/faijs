@@ -37,18 +37,14 @@ function normalize3(v: readonly number[]): Vec3 | undefined {
 }
 
 /**
- * 欧拉角（XYZ，度）旋转：矩阵与 `brep-ops.rotateBrep` 完全同源（three Mat4/Euler）。
+ * 欧拉角（XYZ，弧度）旋转：矩阵与 `brep-ops.rotateBrep` 完全同源（three Mat4/Euler）。
  *
  * @param n - 输入方向。
- * @param anglesDeg - XYZ 欧拉角（度）。
+ * @param anglesRad - XYZ 欧拉角（弧度）。
  * @returns 旋转后的单位方向或 undefined。
  */
-export function rotateHintEuler(n: readonly number[], anglesDeg: readonly number[]): Vec3 | undefined {
-  const e = new Euler(
-    (anglesDeg[0] * Math.PI) / 180,
-    (anglesDeg[1] * Math.PI) / 180,
-    (anglesDeg[2] * Math.PI) / 180,
-  )
+export function rotateHintEuler(n: readonly number[], anglesRad: readonly number[]): Vec3 | undefined {
+  const e = new Euler(anglesRad[0], anglesRad[1], anglesRad[2])
   const m = new Mat4().makeRotationFromEuler(e)
   const el = m.elements // column-major
   return applyLinear3(n, [
@@ -63,17 +59,17 @@ export function rotateHintEuler(n: readonly number[], anglesDeg: readonly number
  *
  * @param n - 输入方向。
  * @param axis - 旋转轴（自动单位化）。
- * @param angleDeg - 旋转角（度）。
+ * @param angleRad - 旋转角（弧度）。
  * @returns 旋转后的单位方向或 undefined。
  */
-export function rotateHintAxis(n: readonly number[], axis: readonly number[], angleDeg: number): Vec3 | undefined {
+export function rotateHintAxis(n: readonly number[], axis: readonly number[], angleRad: number): Vec3 | undefined {
   let [ux, uy, uz] = axis
   const alen = Math.hypot(ux, uy, uz)
   if (alen < 1e-12) return undefined
   ux /= alen
   uy /= alen
   uz /= alen
-  const theta = (angleDeg * Math.PI) / 180
+  const theta = angleRad
   const c = Math.cos(theta)
   const s = Math.sin(theta)
   const t = 1 - c

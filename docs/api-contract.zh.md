@@ -95,7 +95,7 @@ faijs 是 **npm workspaces monorepo**。根包 `@faicad/faijs-monorepo` 是私�
 - **R-2 库函数签名 = 源码里写的样子。** 禁止隐式注入：`cad.box(10, 20, 30)` 编译后就是 `cad.box(10, 20, 30)`，参数一个不多一个不少；禁止编译期追加末参，禁止用 `rest.pop()` 取上下文。
 - **R-3 用户原文不直接执行。** 先 acorn 解析（语法闸门）→ 引擎编译为零 import 模块 → JS VM 动态 import 执行。安全边界 = 语法闸门 + 产物由引擎生成，**不 eval 用户文本**。
 - **R-4 命名与终端语义由引擎统一。** `partN` 分配、DAG 叶子判定、消费合法性校验全部封装在引擎内，宿主不重复实现。
-- **R-5 坐标空间**：毫米（mm）、+Z 向上、角度用度（角度单位的例外逐 API 列在 `docs/sketch-contract.md` §2）。所有 `cad.*` 输入／输出均为世界空间 `Shape`。
+- **R-5 坐标空间**：毫米（mm）、+Z 向上、角度一律弧度（脚本面默认弧度，按度写请用 `DEGREE(x)`；逐 API 差异见 `docs/sketch-contract.md` §2）。所有 `cad.*` 输入／输出均为世界空间 `Shape`。
 - **R-6 BREP 链是逐 part 的。** 一个 part 是否仍为 BREP，由 `solidCache` 中是否有它的句柄唯一决定；不存在全局标志，兄弟 part 互不污染。
 - **R-7 静态分派，禁止运行时回退。** BREP 路径执行抛异常 = bug，直接报错暴露，绝不 try-catch 后改走 mesh；引擎不能服务该 op 时按静态规则拒绝或明确报错，**绝不伪造 API**。
 - **R-8 keep 是 faijs 与 UI 的唯一耦合点。** faijs 不定义 feature／UI 表单／图标／编辑面板——它们属于上层应用（3d_editor）。
@@ -962,17 +962,17 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 | `INCH` | 25.4 | 长度 |
 | `FOOT` | 304.8 | 长度 |
 | `YARD` | 914.4 | 长度 |
-| `DEGREE` | 1 | 角度 |
-| `RADIAN` | 180 / π | 角度 |
+| `DEGREE` | π / 180（可调用：`DEGREE(x)` = x·π/180） | 角度 |
+| `RADIAN` | 1（可调用：`RADIAN(x)` = x） | 角度 |
 | `GRAM` | 1 | 质量 |
 | `KILOGRAM` | 1000 | 质量 |
 | `SECOND` | 1 | 时间 |
 
-基本单位是长度的 **mm** 与角度的 **度**。常量名全大写，因此不会与用户变量名冲突。
+基本单位是长度的 **mm** 与角度的 **弧度（rad）**。常量名全大写，因此不会与用户变量名冲突。`DEGREE`、`RADIAN` 在脚本运行时同时是函数对象：推荐用 `DEGREE(59)`、`RADIAN(1.5)` 显式声明角度，嵌套运算（如 `DEGREE(30) + DEGREE(15)`、`cad.rotate(shape, DEGREE(59))`）不会出错；`59 * DEGREE`、`1.5 * RADIAN` 保留为兼容写法，数值上等价。
 
 ### 15.2 字面量带单位
 
-带量纲的参数可以写成带单位字面量——`{ size: 20 * MM }`。`length`、`mass`、`time` 槽位上的裸数字按该量纲的基本单位读（mm / g / s），即 `{ size: 20 }` 就是 20 mm；`angle` 槽位是例外（§15.3）。`extractMetadata` 里的量纲校验通道对每个实参表达式推定量纲，量纲不符报 `E_DIM_MISMATCH`；静态折叠后是 `0` 的值在任何槽位都放行；推不出量纲的表达式不检查。
+带量纲的参数可以写成带单位字面量——`{ size: 20 * MM }`。`length`、`mass`、`time` 槽位上的裸数字按该量纲的基本单位读（mm / g / s），即 `{ size: 20 }` 就是 20 mm；`angle` 槽位同理，裸数字按 **弧度** 读并报 `E_DIM_BARE_NUMBER` 警告（§15.3）。`extractMetadata` 里的量纲校验通道对每个实参表达式推定量纲，量纲不符报 `E_DIM_MISMATCH`；静态折叠后是 `0` 的值在任何槽位都放行；推不出量纲的表达式不检查。
 
 推断会跟着已声明的变量走：`const a = 10 * MM` 之后，`a` 在余下脚本里都是 `length`，把它传给角度槽位即 `E_DIM_MISMATCH`；`const tilt = 30` 之后再写 `angles: [tilt, 0, 0]` 就是裸数字（`E_DIM_BARE_NUMBER`）。仍然不检查的是本来就没有静态量纲的东西：函数调用的返回值、本机函数的形参、以及 `MM * MM` 这类复合乘积。
 
@@ -980,45 +980,27 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 ### 15.3 角度
 
-脚本面角度是度（R-5）。每个角度槽位都声明 `dim: 'angle'`，脚本应当写 `90 * DEGREE` 或 `1.5708 * RADIAN`。裸数字**不阻断执行**：按度读并报 `E_DIM_BARE_NUMBER` 警告 —— 折叠后是 `0` 的值除外（`0` 在度与弧度下是同一个数，不存在歧义）。
+脚本面、op 角度槽与内核边界统一用**弧度**（R-5）。每个角度槽位声明 `dim: 'angle'`；按度写请用 `DEGREE(x)`（或兼容写法 `x * DEGREE`），弧度可直接写 `x * RADIAN` 或 `RADIAN(x)`，也可直接用 `Math.PI` 家族表达式。裸数字**不阻断执行**：按弧度读并报 `E_DIM_BARE_NUMBER` 警告 —— 折叠后是 `0` 的值除外（`0` 在度与弧度下是同一个数，不存在歧义）。旧的裸数字数值启发式（`isRadianByValue` / `E_RADIAN_INFERRED` / `radianWraps`）已删除。
 
-以 profile 弧角为例，推荐写成 `startAngle: 0 * DEGREE`、`endAngle: 180 * DEGREE`（或 `Math.PI * RADIAN`）；写成裸 `0`、`180` 会走角度猜测并可能报 `W_ANGLE_GUESS`，裸 `Math.PI` 也会走角度猜测而不是无单位弧度。
+以 profile 弧角为例，推荐写成 `startAngle: DEGREE(0)`、`endAngle: DEGREE(180)`，或弧度 `startAngle: 0`、`endAngle: Math.PI`；旧写法 `180 * DEGREE` 继续有效。静态层对裸数字仍会报样式警告（文案说明 angle defaults to radian）。
 
-弧度与度的换算用两个函数，方向写死在签名里，不做任何猜测：`toDegrees(x)` 的 **x 必须是弧度**（`Math.atan2` / `Math.asin` / `Math.PI` 家族的结果进角度槽），`toRadians(x)` 的 **x 必须是度**（度数进 `Math.sin` / `Math.cos` / `Math.tan` 这类原生弧度 API）。静态层据此给类型：`toDegrees(...)` 是 `angle`，可以直接填角度槽；`toRadians(...)` 是弧度数值，落进角度槽即 `E_DIM_MISMATCH`，文案只有一条出路——删掉 `toRadians(...)`（它的入参本来就是度，包一层只是把数换成弧度；再套 `toDegrees` 方向是反的）。写 `x / RADIAN` 不做换算，见 §15.4。
+弧度与度的换算用两个函数，方向写死在签名里，不做任何猜测：`toDegrees(x)` 把弧度换成度（返回**度数值**，不是角度槽可用的 angle；直接塞进角度槽报 `E_DIM_MISMATCH`，请删掉它或改用 `x * DEGREE`），`toRadians(x)` 把度换成弧度（返回弧度数值，可直接落角度槽）。`Math.atan2` / `Math.asin` / `Math.acos` / `Math.atan` 的结果与 `DEGREE(x)` / `RADIAN(x)` / `toRadians(x)` 一样视为 angle。`Math.sin` / `Math.cos` / `Math.tan` 是原生弧度 API，直接传弧度即可；传 `DEGREE(59)` 自然得到 sin(59°)。
 
-弧度有三条入口，按优先级：显式 `* RADIAN` / `* DEGREE` 永远优先；含 `Math.PI` 的算式判弧度（不警告）；**静态可折叠的裸数字**若小数位特征像弧度（`0 < |x| < 2π` 且第 3 位小数起有非零数字）判弧度，并报 `E_RADIAN_INFERRED` **警告** —— 启发式是猜测，所以要声明出来；静态改写（`radianWraps`）保证产物与显式写法逐字一致。变量与其余不可折叠表达式仍按度读。
+`cad.revolve(face, { angle })` 的 `angle` 也是弧度、缺省 `2π`，范围 `|angle| <= 2π`。`revolve` 起始相位约定见 `docs/op-index.zh.md` §1：θ 自 +Y 轴向 +Z 量（与 STEP `AXIS2_PLACEMENT_3D` 的 `atan2(z,y)` 同口径），起始母线位于 θ=90°，带扇区缺口/辐板对齐时的角度补偿为 `-90°`（即 `-Math.PI / 2`）。
 
-**运行时一致性**：同一启发式在运行时由唯一入口 `angleSlotToRadians(v, onGuess?)`（`packages/core/src/units.ts`）执行。所有角度槽位边界——profile 轮廓弧角、布尔角度容差、草图角度、curve-sketch 弧角——都经过这一个函数，因此一个裸弧度数（如 `1.5708`）无论从变量还是宿主直调进入，都与静态折叠字面量得到一致对待。猜测会触发运行时通知（经 `reportRuntimeNotice`），合并入 `ExecutionResult.infos`。启发式判据与严格模式（§15.5）在静态与运行时路径中是同一套。
-
-**例外清单**（不按度读的槽位）：
-
-| 槽位 | 单位 | 原因 |
-|---|---|---|
-| `cad.revolve(face, { angle })` | **度**，缺省 `360` | 该槽位声明了 `dim: 'angle'`（2026-12-14 裁定），脚本面角度、`Math.PI` 入口与数值启发式都落到度 |
-| 上面的 `Math.PI` 与数值启发式两条入口 | 弧度 | 静态改写成 `* RADIAN`；数值启发式封顶在 `|x| < 2π`，多圈角度必须写成 PI 表达式或 `* RADIAN` |
-
-`revolve` 起始相位约定见 `docs/op-index.zh.md` §1：θ 自 +Y 轴向 +Z 量（与 STEP `AXIS2_PLACEMENT_3D` 的 `atan2(z,y)` 同口径），起始母线位于 θ=90°，带扇区缺口/辐板对齐时的角度补偿为 `-90°`。
-
-内部单位（几何层与内核一律弧度）是实现细节：每个 op 在入口换算一次，调用方见不到。逐 API 的细节见 `docs/sketch-contract.md` §2。
+内部单位与脚本、API、内核 L1 边界一致：一律弧度。返回对象里历史遗留的 `*Deg` 字段仍按度输出（只影响回读展示，不改变输入口径）。逐 API 的细节见 `docs/sketch-contract.md` §2。
 
 ### 15.4 两条判据，以及各自在哪一步跑
 
 **算子语义**在整棵程序 AST 上无条件生效：`**` 的指数必须无量纲，`+` / `-` 两侧不得一侧是裸数字、另一侧带量纲，`/`（含 `/=`、`%`、`%=`）的除数不得带量纲。前两者报 `E_DIM_MISMATCH`，第三条报 `E_DIM_DIVIDE_BY_UNIT`；`check()` 与 `execute()` 两条路径一致。
 
-除法这条（2026-12-14）针对的是「换算方向写反」：脚本面的值已经是基准单位（mm / degree），`x / RADIAN` 得到的是 1.72 而不是 98.55，且此前完全静默（`inferDim` 把 `bare / dim` 判成不可知 → 放行）。判据**只看除数**：除数可判定带量纲、而被除数不带量纲时报错，因此 `Math.atan2(y, x) / RADIAN`（被除数不可知）同样拦下。`dim / dim` 是合法比值（`INCH / MM` = 25.4、`(60 * DEGREE) / RADIAN` = 1.047），不报；折叠后是 `0` 的值照旧放行（`0 / RADIAN`）。
+除法这条（2026-12-18 更新）针对的是「换算方向写反」：脚本面值已经是基准单位（mm / radian），`x / RADIAN` 不再做换算（`RADIAN = 1`）。`Math.atan2(y, x) / RADIAN` 两侧同为 angle，是合法比值；`1 / RADIAN`（裸数字除 angle）仍报 `E_DIM_DIVIDE_BY_UNIT`。`dim / dim` 是合法比值（`INCH / MM` = 25.4、`DEGREE(60) / RADIAN(1)` = π/3），不报；折叠后是 `0` 的值照旧放行（`0 / RADIAN`）。
 
 **槽位声明**（`paramDims` / `spec`）需要 op 的量纲声明，由运行时以 `opDims`（`buildOpDims()` 的结果按 runtime 缓存，注册新库时失效）传入。**每一条解析脚本文本的路径都传**——`check()`、`execute()`、`append()`、`update()`——因此声明槽位上的裸数字在 dry-run 校验与真实执行下被同样**警告**。
 
-这个对称比规则本身要新：`execute()` / `update()` 是 2026-10-25 才开始传 `opDims` 的。接通的代价是 **27 处测试 fixture 迁移**（写在测试脚本里的裸角度改成 `* DEGREE`）、**0 个 `.fai.js` 迁移** —— 2026-10-21 估的那个 703 全部是 `length` 槽位上的裸数字，而规则收窄到只管角度之后，那种写法一直是合法的。
+### 15.5 旧角度严格模式已删除
 
-### 15.5 角度单位严格模式
-
-```ts ignore-check
-setUnitStrictness(mode: 'warn' | 'error'): void
-getUnitStrictness(): UnitStrictness
-```
-
-默认地，裸弧度数（命中 `isRadianByValue` 启发式）被猜为弧度并告警——静态路径报 `E_RADIAN_INFERRED`（经 `dimWarnings` 进 `ExecutionResult.infos`），运行时路径经 `angleSlotToRadians` → `reportRuntimeNotice` 进 `ExecutionResult.infos`。将严格模式设为 `'error'` 后，运行时猜测升级为抛出 `E_DIM_BARE_NUMBER` 错误，经 `ExecutionResult.failedAt` 回报。面向库作者与 CI 管道，用于强制显式量纲标注（`* RADIAN` / `* DEGREE`）并拒绝任何启发式猜测。默认 `'warn'` 保持兼容。
+`setUnitStrictness` / `getUnitStrictness` / `UnitStrictness` 与旧的数值启发式（`isRadianByValue`、`looksLikePiMultiple`、`angleSlotToDegrees/ToRadians`、`radianWraps`）一并删除。角度输入不再猜测：默认弧度，按度写用 `DEGREE(x)`；`setUnits({ angle: 'degree' })` 仍会把脚本面的裸数字参数按 `* DEGREE` 包装以兼容旧脚本。
 
 ## 16. `@faicad/cam` — CAM 声明库契约（2026-11-02）
 

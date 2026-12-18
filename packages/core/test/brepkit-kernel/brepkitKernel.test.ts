@@ -427,11 +427,11 @@ suite('brepkit 操作能力：倒角（chamfer）', () => {
     expect(api.exportStep(r)).toContain('PLANE')
   })
 
-  it('chamferDistAngle：角度单位为度，45° 等价内核 π/4 弧度（方言转换回归）', () => {
+  it('chamferDistAngle：收弧度，45° 即 π/4（内核原生口径）', () => {
     // 回归：适配器曾把「度」直接传给内核，而 brepkit chamferDistanceAngle 吃**弧度**：
     // 传 45 会抛 "angle must be less than π/2"；传 π/4 才正常倒角。
     const box = api.makeBox(BOX, BOX, BOX)
-    const r = api.chamferDistAngle(box, pickVerticalEdges(box), 1, 45)
+    const r = api.chamferDistAngle(box, pickVerticalEdges(box), 1, Math.PI / 4)
     // v4+：严格 validateSolid 也通过（v2 误报非流形已修复）。
     expect(api.isValid(r)).toBe(true)
     // 4 条竖边、d=1、45°：每边切截面 = 0.5×1×1 = 0.5，长 10 → 去料 0.5×10×4 = 20。
@@ -439,10 +439,10 @@ suite('brepkit 操作能力：倒角（chamfer）', () => {
     expect(api.getVolume(r)).toBeCloseTo(980, 0)
   })
 
-  it('chamferDistAngle：90° 经转换后恰为内核上界 π/2，应如实抛错（不掩盖）', () => {
+  it('chamferDistAngle：90° = π/2 恰为内核上界，应如实抛错（不掩盖）', () => {
     const box = api.makeBox(BOX, BOX, BOX)
     const edges = pickVerticalEdges(box)
-    expect(() => api.chamferDistAngle(box, edges, 1, 90)).toThrow()
+    expect(() => api.chamferDistAngle(box, edges, 1, Math.PI / 2)).toThrow()
   })
 })
 
@@ -531,7 +531,7 @@ suite('brepkit 适配器覆盖：实体图元', () => {
       api.makeLineEdge({ x: -2, y: 6, z: 0 }, { x: -2, y: 0, z: 0 }),
     ])
     const face = api.makeFace(w)
-    const solid = api.revolveVec(face, { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, 360)
+    const solid = api.revolveVec(face, { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, 2 * Math.PI)
     expect(Math.abs(api.getVolume(solid) - 144 * Math.PI)).toBeLessThan(0.5)
   })
 })
@@ -710,15 +710,15 @@ suite('brepkit 适配器覆盖：阵列', () => {
     expect(parts).toHaveLength(3)
   })
 
-  it('circularPattern：整圆均分 4 份返回 4 个实体（angleStep=90=360/4）', () => {
-    const parts = api.circularPattern(api.makeBox(2, 2, 2), { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, 90, 4)
+  it('circularPattern：整圆均分 4 份返回 4 个实体（angleStep=π/2=2π/4）', () => {
+    const parts = api.circularPattern(api.makeBox(2, 2, 2), { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, Math.PI / 2, 4)
     expect(parts).toHaveLength(4)
   })
 
   it('circularPattern：非整圆步距（angleStep≠360/count）在 brepkit 上显式失败而非错位', () => {
     expect(() =>
-      api.circularPattern(api.makeBox(2, 2, 2), { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, 30, 4),
-    ).toThrow(/angleStep=30/)
+      api.circularPattern(api.makeBox(2, 2, 2), { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, Math.PI / 6, 4),
+    ).toThrow(/angleStep=0\.523598/)
   })
 
   it('gridPattern：2×2 网格产出含 4 个实体的复合体', () => {

@@ -26,7 +26,7 @@ import type { LevelsSpec, SectionRing, SectionSet } from './contract'
 import { expandLevels } from './contract'
 import { buildProfileShape, type ProfileLineSeg, type ProfileLoop, type ProfileSeg } from '../profile'
 import { faijsError } from '../faijs-error'
-import { RADIAN } from '../../units'
+import { toRadians } from '../../units'
 
 /** `cad.profileFromRings` 参数。 */
 export interface ProfileFromRingsOptions {
@@ -145,9 +145,9 @@ function exactContourSegments(
     }
     if (seg.kind === 'arc') {
       // buildProfileShape 的几何内部角度是**弧度**（脚本面在 op 入口才由度换算）；
-      // 度 ÷ RADIAN = 弧度（RADIAN = 180/π）。
-      const startRad = seg.startDeg / RADIAN
-      const sweepRad = (seg.endDeg - seg.startDeg) / RADIAN
+      // 度 → 弧度（toRadians）。
+      const startRad = toRadians(seg.startDeg)
+      const sweepRad = toRadians(seg.endDeg - seg.startDeg)
       // centerSweepArc 只接受 0 < |sweep| <= 2π；整圆按构边规则拆成两段半圆。
       if (Math.abs(sweepRad) >= 2 * Math.PI - 1e-9) {
         const half = sweepRad / 2

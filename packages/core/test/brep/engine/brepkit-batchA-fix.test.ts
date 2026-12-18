@@ -114,7 +114,7 @@ const BOX_CODE =
   // makeBaseBox 20×10×5 → bbox 20×10×5, vol 1000
   'const bb = cad.makeBaseBox(20, 10, 5)\n' +
   // rotate 90° about Z (pivot origin): dx↔dy → 10×20×5
-  'const r = cad.rotate(b, 90, { axis: [0, 0, 1] })\n' +
+  'const r = cad.rotate(b, DEGREE(90), { axis: [0, 0, 1] })\n' +
   // mirror across plane x=0, normal +X: dimensions unchanged → 20×10×5
   'const m = cad.mirror(b, { normal: [1, 0, 0], at: [0, 0, 0] })\n' +
   // applyMatrix 90° Z rotation (4×4 row-major): dx↔dy → 10×20×5

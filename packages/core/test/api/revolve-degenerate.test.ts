@@ -70,7 +70,7 @@ describe('revolveVec near-degenerate cone preservation', () => {
       [0, 0, -160],
       [0, 0, 0],
     ])
-    const solid = api.revolveVec(asH(face), ORIGIN, Z, 360)
+    const solid = api.revolveVec(asH(face), ORIGIN, Z, 2 * Math.PI)
     const exact = Math.PI * (138 / 3) * (4.999 * 4.999 + 4.999 * 5 + 25) + Math.PI * 25 * 22
     // GOTCHA: without the repair OCCT collapses the sliver to a cylinder
     // (volume 12562.4000385…, off by ~1.8) — the tolerance below only holds
@@ -103,7 +103,7 @@ describe('revolveVec near-degenerate cone preservation', () => {
     ])
     const face = raw.makeFace(wire)
 
-    const solid = api.revolveVec(asH(face), ORIGIN, Z, 360)
+    const solid = api.revolveVec(asH(face), ORIGIN, Z, 2 * Math.PI)
     // truth: volume of the Revolve solid saved in the corpus .fcstd (brp)
     expect(raw.getVolume(asS(solid))).toBeCloseTo(15328.40362, 5)
     // truth face set: cone×2 (sliver frustum + chamfer), cyl×2, torus×1 (fillet)
@@ -120,12 +120,12 @@ describe('revolveVec near-degenerate cone preservation', () => {
       [0, 6, 10],
       [0, 5, 10],
     ])
-    const solid = api.revolveVec(asH(face), ORIGIN, Z, 360)
+    const solid = api.revolveVec(asH(face), ORIGIN, Z, 2 * Math.PI)
     // Pappus: A = 5, x̄ = 16/3 → V = 2π·5·16/3 = 160π/3
     expect(raw.getVolume(asS(solid))).toBeCloseTo((160 * Math.PI) / 3, 6)
   })
 
-  it('partial angle (<360°) is never repaired: exact plain-sweep passthrough', () => {
+  it('partial angle (<2π) is never repaired: exact plain-sweep passthrough', () => {
     const face = xzFace([
       [0, 4.999, 0],
       [0, 5, -138],
@@ -134,7 +134,7 @@ describe('revolveVec near-degenerate cone preservation', () => {
       [0, 0, 0],
     ])
     // 180°: gate rejects (full-revolution only) → identical to the raw sweep.
-    const half = api.revolveVec(asH(face), ORIGIN, Z, 180)
+    const half = api.revolveVec(asH(face), ORIGIN, Z, Math.PI)
     const plain = raw.revolve(face, { point: ORIGIN, direction: Z }, Math.PI)
     expect(raw.getVolume(asS(half))).toBeCloseTo(raw.getVolume(plain), 9)
     // sanity: a half revolve of the full profile is roughly half the solid
@@ -155,7 +155,7 @@ describe('revolveVec near-degenerate cone preservation', () => {
       [0, 0, -11.2],
       [0, 0, 0],
     ])
-    const solid = api.revolveVec(asH(face), ORIGIN, Z, 360)
+    const solid = api.revolveVec(asH(face), ORIGIN, Z, 2 * Math.PI)
     // exact value: cone(2.499→2.5, h=0.2) + cyl(2.5, h=11) — the 3e-11 noise
     // is far below BREP precision and cannot move the volume.
     const exact =

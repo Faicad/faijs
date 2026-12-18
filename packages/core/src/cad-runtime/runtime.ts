@@ -83,7 +83,7 @@ import { hasDualOp, dualOpMetaOf } from '../define-op'
 import { hasMeshOp } from './mesh-op-bridge'
 import { computeLibId } from './lib-id'
 import { computeContentKey, stableFingerprint } from './content-key'
-import { SCRIPT_UNIT_CONSTANTS, SCRIPT_ANGLE_CONVERSIONS } from '../units'
+import { SCRIPT_UNIT_GLOBALS, SCRIPT_ANGLE_CONVERSIONS } from '../units'
 export { computeContentKey } from './content-key'
 export { stableFingerprint } from './content-key'
 import { isCompoundLike, brepOf, getSlot, ensureSlot, type CompoundShape } from '../shape'
@@ -1073,7 +1073,9 @@ export class CadRuntime {
     // and the interpreter backend (env.ts reads globalThis[name] for S4_SAFE_GLOBALS)
     // need these values. Idempotent — safe to call across multiple runtime instances.
     const g = globalThis as Record<string, unknown>
-    for (const [name, value] of Object.entries(SCRIPT_UNIT_CONSTANTS)) {
+    // 2026-12-18: DEGREE/RADIAN 同时注册为可调用角度构造器（DEGREE(59)）与
+    // 旧数值常量（59 * DEGREE 经 valueOf 得到 π/180），详见 units.ts#SCRIPT_UNIT_GLOBALS。
+    for (const [name, value] of Object.entries(SCRIPT_UNIT_GLOBALS)) {
       if (!(name in g)) g[name] = value
     }
     // 2026-12-14: 显式角度换算函数（toDegrees / toRadians）。与单位常量同一注册点，
@@ -1652,9 +1654,9 @@ export class CadRuntime {
     const measuredHooks = this.wireMeasuredHook(scopeHooks, meta)
     const measureHooks = this.wireMeasureHook(measuredHooks, meta)
     const consumeRule = this.consumeRuleOpts(meta)
-    // 2026-12-04：角度槽里写成 `Math.PI` 的实参按弧度解释——静态判据在 meta 里登记了
-    // 改写区间，发射前包成 `(…) * RADIAN`（行号不变，两后端同源）。
-    const execCode = applyRadianWraps(code, [...(meta.radianWraps ?? []), ...(meta.unitWraps ?? [])])
+    // 2026-12-18：角度默认弧度，旧 radianWraps 已删除；仅保留 setUnits 的 unitWraps 改写
+    // （如 setUnits({angle:"degree"}) 时给裸数字包 `* DEGREE`，行号不变）。
+    const execCode = applyRadianWraps(code, [...(meta.unitWraps ?? [])])
     // 测量模式：执行前清空收集区
     if (getMeasureMode() !== 'off') clearMeasurementBuffer()
     const outcome = await de.execute(execCode, {
@@ -1859,10 +1861,10 @@ export class CadRuntime {
     await this.ensureBrepChain()
     const appendScopeHooks = this.wireMeasuredHook(this.wireScopeHooks(opts), meta)
     const appendConsumeRule = this.consumeRuleOpts(meta)
-    // 弧度改写（2026-12-04）：meta 是对 fullCode 提取的，只取落在**新片段**里的区间并
+    // 单位改写：meta 是对 fullCode 提取的，只取落在**新片段**里的区间并
     // 重新基准化——前缀语句上一轮已经按同样的规则发射过，不重复改写。
     const prefixLen = fullCode.length - code.length
-    const allAppendWraps = [...(meta.radianWraps ?? []), ...(meta.unitWraps ?? [])]
+    const allAppendWraps = [...(meta.unitWraps ?? [])]
     const appendWraps = allAppendWraps
       .filter((w) => w.start >= prefixLen)
       .map((w) => ({ ...w, start: w.start - prefixLen, end: w.end - prefixLen }))

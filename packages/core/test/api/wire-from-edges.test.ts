@@ -69,7 +69,7 @@ const lengthOf = (s: Shape): number => getBrepApi().getLength(brepOf(s) as never
 const MIXED_CHAIN =
   `const e1 = cad.edge([0,0,0], [10,0,0])\n` +
   `const e2 = cad.edge([10,0,0], [10,10,0])\n` +
-  `const a = cad.circleArc([5,10,0], [0,0,1], 5, 0, 90)\n`
+  `const a = cad.circleArc([5,10,0], [0,0,1], 5, 0, DEGREE(90))\n`
 
 describe('cad.wireFromEdges — 边列表 → wire（E2，中立 op）', () => {
   it('直线+圆弧混合组装：3 边 → wire（isWire、长度 = 10+10+2π·5/4）', async () => {

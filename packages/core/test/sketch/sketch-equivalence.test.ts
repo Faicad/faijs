@@ -102,7 +102,7 @@ describe('语义图元：as-authored ≡ solve（恒真约束）', () => {
   it('trapezoid — length(bottom) = w', async () => {
     await compare(
       'trapezoid',
-      () => [{ kind: 'trapezoid', tag: 'a', w: 60, h: 30, a1: 15 }],
+      () => [{ kind: 'trapezoid', tag: 'a', w: 60, h: 30, a1: Math.PI / 12 }],
       { kind: 'length', of: { tag: 'a.0' }, value: 60 },
     )
   })

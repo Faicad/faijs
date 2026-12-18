@@ -49,7 +49,6 @@ import {
 // 贴面减除防护（2026-11-03 L3 默认自动规避共面）：cut 前检测 tool 与 base 共面，
 // 自动外扩 ε 薄壳，把「面贴面」改成「明确越出/侵入」——内核不再处理共面退化。
 import { coincidentCutProtect, COINCIDENT_EPS } from './internal/coincident-cut'
-import { angleSlotToRadians } from '../units'
 import type { BooleanOptions } from './boolean-op'
 import { collectBooleanDetails, emitBooleanDiagnoseNotice } from './internal/boolean-diagnostics'
 // 布尔产物体检（体积/包围盒不变量）与确定性恢复（compound 拆 solid 成员重算）。
@@ -85,21 +84,7 @@ function extractOptions(shapes: Shape[]): { shapes: Shape[]; options?: BooleanOp
   if (!isShape(last) && !isMeshShape(last) && typeof last === 'object') {
     const opts = last as unknown as BooleanOptions
     shapes = shapes.slice(0, -1)
-    // Convert angle slots (same as cad.boolean does).
-    const options =
-      opts.simplifyAngularTolerance === undefined
-        ? opts
-        : {
-            ...opts,
-            simplifyAngularTolerance: angleSlotToRadians(opts.simplifyAngularTolerance, (raw) => {
-              reportRuntimeNotice(
-                `[faijs] boolean: bare number ${raw} in angle slot "simplifyAngularTolerance" interpreted as RADIANS ` +
-                `by numeric heuristic; write \`${raw} * RADIAN\` to make it explicit, ` +
-                `or \`${raw} * DEGREE\` if you meant degrees`,
-                { code: 'W_ANGLE_GUESS', op: 'boolean' },
-              )
-            }),
-          }
+    const options = opts
     return { shapes, options }
   }
   return { shapes }

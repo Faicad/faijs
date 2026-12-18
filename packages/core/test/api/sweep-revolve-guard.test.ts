@@ -134,7 +134,7 @@ describe('sweep-guard · 扫掠体积对账', () => {
     await useOcct()
     const s = await shapeOf(
       'brep',
-      `let part0 = cad.circleArc([0,0,0],[0,1,0],2,0,360)\n` +
+      `let part0 = cad.circleArc([0,0,0],[0,1,0],2,0,2 * Math.PI)\n` +
         `let part1 = cad.wire([[0,0,0],[0,20,0]])\nlet part2 = cad.sweep(part0, part1)\n`,
       'part2',
     )

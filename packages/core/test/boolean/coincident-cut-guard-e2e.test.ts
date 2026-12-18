@@ -117,7 +117,7 @@ describe('L3 非轴对齐方向判定三态（斜置 tool 绕 z 旋转 45°，bb
       // tool 20×20×5 centered at [0,0,0]（z∈[-2.5,2.5]）绕 z 转 45°：完全在 base 内
       const { ok, infos, error } = await runCode(runtime, [
         BASE_LINE,
-        'let tool = cad.rotate(cad.box(20 * MM, 20 * MM, 5 * MM, { pnt: [0 * MM - 10 * MM, 0 * MM - 10 * MM, 0 * MM - 2.5 * MM] }), 45, { axis: [0 * MM, 0 * MM, 1] })',
+        'let tool = cad.rotate(cad.box(20 * MM, 20 * MM, 5 * MM, { pnt: [0 * MM - 10 * MM, 0 * MM - 10 * MM, 0 * MM - 2.5 * MM] }), DEGREE(45), { axis: [0 * MM, 0 * MM, 1] })',
         'let out = cad.boolean([base], [tool], \'cut\')',
       ].join('\n'))
       expect(error ?? 'no error').toBe('no error')
@@ -135,7 +135,7 @@ describe('L3 非轴对齐方向判定三态（斜置 tool 绕 z 旋转 45°，bb
       // （z 半高仍 2.5），bbox 在 z 轴零交叠 ⇒ 判定贴面，外扩 z-min。
       const { ok, infos, error } = await runCode(runtime, [
         BASE_LINE,
-        'let tool = cad.rotate(cad.box(20 * MM, 20 * MM, 5 * MM, { pnt: [0 * MM - 10 * MM, 0 * MM - 10 * MM, 7.5 * MM - 2.5 * MM] }), 45, { axis: [0 * MM, 0 * MM, 1] })',
+        'let tool = cad.rotate(cad.box(20 * MM, 20 * MM, 5 * MM, { pnt: [0 * MM - 10 * MM, 0 * MM - 10 * MM, 7.5 * MM - 2.5 * MM] }), DEGREE(45), { axis: [0 * MM, 0 * MM, 1] })',
         'let out = cad.boolean([base], [tool], \'cut\')',
       ].join('\n'))
       expect(error ?? 'no error').toBe('no error')
@@ -154,7 +154,7 @@ describe('L3 非轴对齐方向判定三态（斜置 tool 绕 z 旋转 45°，bb
       // 正体积交叠 ⇒ 判定「已侵入」跳过（外扩对已侵入者是噪音，与轴对齐同规则）。
       const { ok, infos, error } = await runCode(runtime, [
         BASE_LINE,
-        'let tool = cad.rotate(cad.box(20 * MM, 20 * MM, 5 * MM, { pnt: [0 * MM - 10 * MM, 0 * MM - 10 * MM, 6 * MM - 2.5 * MM] }), 45, { axis: [0 * MM, 0 * MM, 1] })',
+        'let tool = cad.rotate(cad.box(20 * MM, 20 * MM, 5 * MM, { pnt: [0 * MM - 10 * MM, 0 * MM - 10 * MM, 6 * MM - 2.5 * MM] }), DEGREE(45), { axis: [0 * MM, 0 * MM, 1] })',
         'let out = cad.boolean([base], [tool], \'cut\')',
       ].join('\n'))
       expect(error ?? 'no error').toBe('no error')

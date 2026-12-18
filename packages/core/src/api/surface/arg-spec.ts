@@ -1948,8 +1948,9 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   {
     name: 'twistExtrude', source: 'brep-operations/sweepFns.ts#twistExtrudeBrep', kind: 'brep-op', engines: ['occt'], module: 'operations',
     geometryArgs: [0], reason: 'wire → Result(Shape3D)，brep-op',
-    args: 'twistExtrude(wire: Shape, angleDegrees: number, center: Vec3, normal: Vec3): Shape',
-    params: ['wire', 'angleDegrees', 'center', 'normal'], formClass: 'A',
+    args: 'twistExtrude(wire: Shape, angleRad: number, center: Vec3, normal: Vec3): Shape',
+    params: ['wire', 'angleRad', 'center', 'normal'], formClass: 'A',
+    paramDims: { angleRad: 'angle' },
     scriptFace: true,
     naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
@@ -1967,6 +1968,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     args: 'circularPattern(shape: Shape, axis: Vec3, count: number, angleStep?: number, center?: Vec3): Shape',
     params: ['shape', 'axis', 'count', 'angleStep', 'center'], formClass: 'A',
     scriptFace: true,
+    paramDims: { angleStep: 'angle' },
     naming: { kind: 'replicate', k: 0 },
   },
   {

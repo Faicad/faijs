@@ -6,7 +6,7 @@
  * 必须让静态门在执行前拒绝（红线：BREP 链可用性执行前静态判定，不允许
  * 「门说能、内核说不能」；也不允许静默产出错几何）。
  *
- * 实证（同脚本、box(20,20,10)、angleDeg=3，两引擎同一次运行）：
+ * 实证（同脚本、box(20,20,10)、angleRad=3，两引擎同一次运行）：
  * - occt：4 个侧面（faceRef ordinal 1–4）**都给一致 delta = −52.4078**
  *   —— 对称输入 ⇒ 对称输出，几何自洽；⊥ pull 的端面由内核报 KERNEL_ERROR。
  * - brepkit：ordinal 1–5 给 +60.29 / 0 / 0 / +17.47 / 0 —— **对称性被破坏**
@@ -38,8 +38,8 @@ type Vec3 = [number, number, number]
 export interface DraftParams {
   /** 拔模面：面选择器字符串（如 "|Z"，AI 生成）或 FaceTopoRef[]（UI 拾取产物字面量）。 */
   faces: FaceTopoRef[] | string
-  /** 拔模角（度）。 */
-  angleDeg: number
+  /** 拔模角（弧度，≠0）。 */
+  angleRad: number
   /** 拔模方向（默认 +Z）。 */
   pull?: Vec3
   /**
@@ -52,12 +52,12 @@ export interface DraftParams {
 
 /** BREP 路径：解析面引用 → L1 draft → 收养。 */
 function draftBrep(input: Shape, params: DraftParams): Shape {
-  const { faces, angleDeg } = params ?? ({} as DraftParams)
+  const { faces, angleRad } = params ?? ({} as DraftParams)
   if ((typeof faces !== 'string' && (!Array.isArray(faces) || faces.length === 0))) {
     throw new Error('E_DRAFT_NO_FACES: draft requires at least one FaceTopoRef or a face selector string in faces')
   }
-  if (typeof angleDeg !== 'number' || !Number.isFinite(angleDeg) || angleDeg === 0) {
-    throw new Error('E_DRAFT_BAD_ANGLE: draft.angleDeg must be a non-zero number (degrees)')
+  if (typeof angleRad !== 'number' || !Number.isFinite(angleRad) || angleRad === 0) {
+    throw new Error('E_DRAFT_BAD_ANGLE: draft.angleRad must be a non-zero number (radians)')
   }
   const kernel = getOcctBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
@@ -101,7 +101,7 @@ function draftBrep(input: Shape, params: DraftParams): Shape {
     )
   }
 
-  const result = kernel.draft(solid, faceHandles, pullVec, neutralVec, angleDeg)
+  const result = kernel.draft(solid, faceHandles, pullVec, neutralVec, angleRad)
   return fromBrep(solidToShape(kernel, result), { solid: result })
 }
 
@@ -121,14 +121,14 @@ function draftBrep(input: Shape, params: DraftParams): Shape {
  * @returns Shape 拔模后的几何。
  * @param input - 目标几何。type:Shape required:true
  * @param params.faces - 拔模面：面选择器字符串（如 "|Z"，AI 生成）或 FaceTopoRef[]（UI 拾取产物字面量；禁止 cad.faceRef 序号）。type:FaceTopoRef[]|string required:true
- * @param params.angleDeg - 拔模角（度，≠0）。type:number required:true
+ * @param params.angleRad - 拔模角（弧度，≠0）。type:number required:true
  * @param params.pull - 拔模方向（默认 +Z）。type:Vec3 required:false
  * @param params.neutral - 中性面**点**（{point}；normal 无消费者）。type:{point:Vec3,normal?:Vec3} required:false
  * @example
  * // faces 取 UI 拾取产物的 FaceTopoRef 字面量；❌ 禁止 cad.faceRef 序号（跨内核不可移植）
- * const d = cad.draft(part0, { faces: pickedFaces, angleDeg: 3 })
+ * const d = cad.draft(part0, { faces: pickedFaces, angleRad: DEGREE(3) })
  * // AI 生成可写 CadQuery 面选择器字符串（"|Z" 法向平行 Z 的面）
- * const d2 = cad.draft(part0, { faces: "|Z", angleDeg: 3 })
+ * const d2 = cad.draft(part0, { faces: "|Z", angleRad: DEGREE(3) })
  */
 export const draft = defineOp({
   // 实证收窄（2026-09-24）：brepkit 的 L1 draft 产出错误几何（破坏对称性 / 静默无操作），
@@ -139,5 +139,5 @@ export const draft = defineOp({
   },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
-  paramDims: { angleDeg: 'angle' },
+  paramDims: { angleRad: 'angle' },
 })

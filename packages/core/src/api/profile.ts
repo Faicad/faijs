@@ -30,7 +30,6 @@ import { evaluateCurve2d } from '../geometry2d/curve2d'
 import { profileSegToCurve, type ProfileSegLike } from '../geometry2d/adapt'
 import { liftPointToPlane, liftCurve2dToPlane } from '../geometry2d/bridge/lift-on-plane'
 import type { Plane } from '../geometry2d/bridge/plane'
-import { angleSlotToRadians } from '../units'
 import { reportRuntimeNotice } from '../runtime-state'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { resolvePlane, reportSketchFrame, planeSpecName, type PlaneSpec } from './sketch-on-plane'
@@ -67,7 +66,7 @@ export interface ProfileArcSeg {
   y2?: number
 }
 
-/** 圆心 + 半径 + 起止角 + 旋向的圆弧段；角度字段为度。 */
+/** 圆心 + 半径 + 起止角 + 旋向的圆弧段；角度字段为弧度。 */
 export interface ProfileCenterAngleArcSeg {
   kind: 'centerAngleArc'
   cx: number
@@ -78,7 +77,7 @@ export interface ProfileCenterAngleArcSeg {
   ccw: boolean
 }
 
-/** 圆心 + 半径 + 起始角 + 有符号扫角的圆弧段；角度字段为度。 */
+/** 圆心 + 半径 + 起始角 + 有符号扫角的圆弧段；角度字段为弧度。 */
 export interface ProfileCenterSweepArcSeg {
   kind: 'centerSweepArc'
   cx: number
@@ -380,42 +379,16 @@ export function toContourBlueprints(rawContours: unknown): Blueprint[] {
 }
 
 /**
- * 脚本面单位边界：把段环数据里 arc 的 `startAngle`/`endAngle` 从度换成弧度。
+ * 段环数据入口归一（2026-12-18: arc 角度字段已是弧度，不再换算）。
  *
- * 角度槽位换算统一走 `angleSlotToRadians`（`units.ts` 唯一真源）：
- * - 显式量纲优先（`90 * DEGREE` / `1.5708 * RADIAN`），折完的基准单位是度；
- * - 裸数字默认按**度**读，呈 π 分数形态（`isRadianByValue` 判据）时按**弧度**猜测
- *   并产生告警（经 `reportRuntimeNotice` 进入 `ExecutionResult.infos`）；
- * - 建议始终显式书写量纲。
+ * 仍做两件事：legacy `arc` 端点一致性校验并归一为 `centerAngleArc`。
+ * 只认段环数据形态（`{segments:[…]}`）；已绘制轮廓（`Blueprint`）原样放过。
  *
- * 为什么必须在这里做（而不是在 `profileSegToCurve` 里）：
- * - 量纲系统把这两个槽位声明成 `dim:'angle'`；
- * - 而 `geometry2d/` 的几何内部、以及内核产出的 `extractContours`（弧度）都是
- *   弧度。换算放在 op 入口，是"脚本面 ⟷ 内部"唯一的那道门；放进共享 helper
- *   会让内核产出回灌时被换算两次。
- *
- * 只认段环数据形态（`{segments:[…]}`）；已绘制轮廓（`Blueprint`）是纯几何，
- * 无数值参数，原样放过。就地修改入参数组——与 `cad.createSketch` 的
- * `anglesToRadians` 同理：params 每次执行新建，宿主不持有。
- *
- * @param rawContours - `params.contours` 原值（`ProfileLoop[]` | `Blueprint` | `Blueprint[]`，
- *   可能被 `fai.repeated` 嵌套一层）。
+ * @param rawContours - 原始 contours（段环数据或 Blueprint 数组，可嵌套）。
  */
 export function contourAnglesToRadians(rawContours: unknown): void {
   const contours = flattenContours(rawContours)
   if (!Array.isArray(contours)) return
-  // Per-loop dedup: each angle slot name only reports once per loop.
-  const reported = new Set<string>()
-  const onGuess = (slot: string) => (raw: number) => {
-    const key = `${slot}:${raw}`
-    if (reported.has(key)) return
-    reported.add(key)
-    reportRuntimeNotice(
-      `[faijs] profile: bare number ${raw} in angle slot "${slot}" interpreted as RADIANS ` +
-      `by numeric heuristic; write \`${raw} * RADIAN\` to make it explicit, ` +
-      `or \`${raw} * DEGREE\` if you meant degrees`,
-    )
-  }
   for (const loop of contours) {
     if (!loop || typeof loop !== 'object') continue
     const segments = (loop as ProfileLoop).segments
@@ -425,8 +398,6 @@ export function contourAnglesToRadians(rawContours: unknown): void {
       if (!seg || typeof seg !== 'object') continue
       if (seg.kind === 'arc') {
         const arc = seg as ProfileArcSeg
-        if (typeof arc.startAngle === 'number') arc.startAngle = angleSlotToRadians(arc.startAngle, onGuess('startAngle'))
-        if (typeof arc.endAngle === 'number') arc.endAngle = angleSlotToRadians(arc.endAngle, onGuess('endAngle'))
         const tol = 1e-6 * Math.max(1, Math.abs(arc.radius))
         const sx = arc.cx + arc.radius * Math.cos(arc.startAngle)
         const sy = arc.cy + arc.radius * Math.sin(arc.startAngle)
@@ -455,20 +426,13 @@ export function contourAnglesToRadians(rawContours: unknown): void {
         continue
       }
       if (seg.kind === 'centerAngleArc') {
-        const arc = seg as ProfileCenterAngleArcSeg
-        if (typeof arc.startAngle === 'number') arc.startAngle = angleSlotToRadians(arc.startAngle, onGuess('startAngle'))
-        if (typeof arc.endAngle === 'number') arc.endAngle = angleSlotToRadians(arc.endAngle, onGuess('endAngle'))
         continue
       }
       if (seg.kind === 'centerSweepArc') {
-        const arc = seg as ProfileCenterSweepArcSeg
-        if (typeof arc.startAngle === 'number') arc.startAngle = angleSlotToRadians(arc.startAngle, onGuess('startAngle'))
-        if (typeof arc.sweepAngle === 'number') arc.sweepAngle = angleSlotToRadians(arc.sweepAngle, onGuess('sweepAngle'))
         continue
       }
       if (seg.kind === 'tangentRadiusArc') {
-        const arc = seg as ProfileTangentRadiusArcSeg
-        if (typeof arc.sweepAngle === 'number') arc.sweepAngle = angleSlotToRadians(arc.sweepAngle, onGuess('sweepAngle'))
+        // sweepAngle 已是弧度，无需换算
       }
     }
   }
@@ -790,7 +754,7 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): Re
  * const fx = cad.profile({ contours: [loop], plane: 'XZ' })
  * // 需要面法向 +Y 时用成对反向平面 ZX（局部 (u,v)->(Z,X)），与 CadQuery Plane.named 一致
  * const fz = cad.profile({ contours: [loop], plane: 'ZX' })
- * // 角度槽位显式带单位：脚本面角度基准是度（DEGREE），* RADIAN 也可用于显式弧度；裸数字/裸弧度表达式会走角度猜测并可能产生 W_ANGLE_GUESS。
+ * // 角度槽位显式带单位：脚本面角度基准是弧度；按度写请用 DEGREE(x) 或 x * DEGREE。
  * const loop = { segments: [{ kind: 'line', x1: -10, y1: 0, x2: 10, y2: 0 }, { kind: 'centerAngleArc', cx: 0, cy: 0, radius: 10, startAngle: 0 * DEGREE, endAngle: 180 * DEGREE, ccw: true }] }
  * const f = cad.profile({ contours: [loop] })
  */

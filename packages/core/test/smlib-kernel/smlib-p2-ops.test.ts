@@ -1,4 +1,4 @@
-﻿/**
+/**
  * smlib-kernel/smlib-p2-ops — P2 全 API 对账接线验收（node 直跑）
  *
  * P2 验收：smlibKernel 造型/曲线/拓扑/求值/修复各区段由 unsupported 桩替换为
@@ -78,7 +78,7 @@ describe('P2 造型区', () => {
     const face = p.makeRectangle(1, 1)
     // makeRectangle 在 XY 平面左下角原点；先平移到 x∈[2,3] 再绕 Y 轴。
     const placed = p.translate(face, 2, 0, 0)
-    const solid = p.revolveVec(placed, { x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, 360)
+    const solid = p.revolveVec(placed, { x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, 2 * Math.PI)
     expect(p.isSolid(solid)).toBe(true)
     expect(p.getVolume(solid)).toBeGreaterThan(1)
   })
@@ -206,7 +206,7 @@ describe('P2 变换/阵列区', () => {
   })
 
   it('circularPattern 绕轴均匀分布', () => {
-    const arr = p.circularPattern(p.translate(box(), 10, 0, 0), { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, 90, 4)
+    const arr = p.circularPattern(p.translate(box(), 10, 0, 0), { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, Math.PI / 2, 4)
     expect(arr.length).toBe(4)
     const bb = p.getBoundingBox(arr[1])
     // makeBox(10,20,30)：x∈[10,20] y∈[0,20]（y 尺寸 20）；绕 Z 轴 90°：

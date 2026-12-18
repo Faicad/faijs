@@ -45,7 +45,7 @@ function clampAtBytes(angleDeg: number): Promise<Uint8Array> {
   ]
   let outName = 'part1'
   if (angleDeg !== 0) {
-    lines.push(`let part2 = cad.rotate_euler(part1, { angles: [0, 0, ${angleDeg}], pivot: [0, 0, 0] })`)
+    lines.push(`let part2 = cad.rotate_euler(part1, { angles: [0, 0, DEGREE(${angleDeg})], pivot: [0, 0, 0] })`)
     outName = 'part2'
   }
   return stepBytes(lines.join('\n'), outName)

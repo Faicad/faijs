@@ -170,14 +170,12 @@ export {
   MM, CM, M, MICRON, INCH, FOOT, YARD,
   DEGREE, RADIAN,
   SCRIPT_UNIT_NAMES,
-  // 显式角度换算（脚本面全局）：脚本基单位是度，弧度/度换算不再写成 `x / RADIAN`。
-  toDegrees, toRadians, SCRIPT_ANGLE_CONVERSIONS,
-  // 15.5 文档已声明为公开 API（面向库作者 / CI 强制显式角度量纲），
-  // 此前只存在于 units.ts，未从任何公开入口导出 → 外部无法调用。
-  setUnitStrictness, getUnitStrictness,
+  // 显式角度换算（脚本面全局）：角度基准是弧度，`DEGREE(x)` 返回弧度，
+  // `toDegrees(x)` 产物仅用于显示/输出。
+  toDegrees, toRadians, SCRIPT_ANGLE_CONVERSIONS, SCRIPT_ANGLE_UNITS,
 } from './units'
 export type {
-  DimName, DimDecl, DimSpec, BaseDimension, UnitName, UnitStrictness,
+  DimName, DimDecl, DimSpec, BaseDimension, UnitName, ScriptAngleUnit,
 } from './units'
 
 // ── 重名消歧：Vec3 双源（lang/types vs mesh/types），显式指定 lang 版 ──

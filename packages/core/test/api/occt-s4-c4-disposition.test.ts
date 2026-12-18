@@ -255,8 +255,8 @@ describe('C4-3. chamferAsymmetric ⇒ chamfer(type:"twoDistances")', () => {
     const nb = faceMidNormal(faces[1]!)
     const dot = na[0] * nb[0] + na[1] * nb[1] + na[2] * nb[2]
     const beta = materialDihedralFromNormalAngle(angleBetweenNormals(dot))
-    const thetaDeg = (chamferAngleFromDistances(d1, d2, beta) * 180) / Math.PI
-    const converted = k.chamferDistAngle(solid, [edge], d1, thetaDeg)
+    const thetaRad = chamferAngleFromDistances(d1, d2, beta)
+    const converted = k.chamferDistAngle(solid, [edge], d1, thetaRad)
     const volConverted = k.getVolume(converted)
 
     // 倒角后体积 < 1000 且 > 900（切掉的是一条棱上的小楔体）

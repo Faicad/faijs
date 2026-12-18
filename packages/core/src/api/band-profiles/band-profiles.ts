@@ -17,7 +17,7 @@ import { brepOf } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { buildSectionFace, chainLoops, collectSectionEdges, sampleEdge } from '../section-face'
 import { faijsError } from '../faijs-error'
-import { RADIAN } from '../../units'
+import { toRadians } from '../../units'
 import type { Point2, Vec3 } from '../sections/plane-geometry'
 import { pointInPolygon2D, signedArea2D } from '../sections/plane-geometry'
 import type { SectionSegment } from '../sections/contract'
@@ -343,8 +343,8 @@ function ringGreenArea(segs: BandSeg[]): number {
     const cx = t.cx
     const cy = t.cy
     const r = t.r
-    const a1 = t.a1 / RADIAN
-    const a2 = t.a2 / RADIAN
+    const a1 = toRadians(t.a1)
+    const a2 = toRadians(t.a2)
     let t1: number
     if (t.ccw) {
       let sweep = mod(a2 - a1, TAU)
@@ -381,7 +381,7 @@ function reverseBandSegs(segs: BandSeg[]): BandSeg[] {
 
 function segStart(seg: BandSeg): Point2 {
   if (seg.kind === 'arc') {
-    const a = seg.a1 / RADIAN
+    const a = toRadians(seg.a1)
     return [seg.cx + seg.r * Math.cos(a), seg.cy + seg.r * Math.sin(a)]
   }
   return [seg.x1, seg.y1]
@@ -389,7 +389,7 @@ function segStart(seg: BandSeg): Point2 {
 
 function segEnd(seg: BandSeg): Point2 {
   if (seg.kind === 'arc') {
-    const a = seg.a2 / RADIAN
+    const a = toRadians(seg.a2)
     return [seg.cx + seg.r * Math.cos(a), seg.cy + seg.r * Math.sin(a)]
   }
   return [seg.x2, seg.y2]

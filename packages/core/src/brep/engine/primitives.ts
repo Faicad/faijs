@@ -107,8 +107,8 @@ export interface BrepEngineApi {
    * `len === 0` 抛错；输入不是 face → 报错（显式失败，不静默降级，§3.6-1）。
    */
   extrude(shape: BrepHandle, dx: number, dy: number, dz: number): BrepHandle
-  /** 旋转挤出（绕过 center、方向 direction 的轴，angle 为度；输入需 face，brepkit 方言断言同 extrude）。 */
-  revolveVec(shape: BrepHandle, center: BrepVec3, direction: BrepVec3, angleDeg: number): BrepHandle
+  /** 旋转挤出（绕过 center、方向 direction 的轴，angleRad 为**弧度**；输入需 face，brepkit 方言断言同 extrude）。 */
+  revolveVec(shape: BrepHandle, center: BrepVec3, direction: BrepVec3, angleRad: number): BrepHandle
   /**
    * 扫掠（基础）：闭合截面沿路径脊柱蒙皮成体。
    *
@@ -201,10 +201,6 @@ export interface BrepEngineApi {
   // ── 倒角与圆角（Q7：只对齐等距 + 距角两种粒度）──
   /** 等距倒角：逐边 `BRepFilletAPI_MakeChamfer::Add(distance, E)`。 */
   chamfer(solid: BrepHandle, edges: BrepHandle[], distance: number): BrepHandle
-  /**
-   * 距角倒角：`AddDA(distance, angleDeg, E, F)`（brepkit 原生 chamferDistanceAngle，方言映射）。
-   * ⚠️ F 由内核自选（外层第一个含该边的面），调用方不可指定。
-   */
   /** 等半径圆角：`BRepFilletAPI_MakeFillet::Add(radius, E)`。 */
   fillet(solid: BrepHandle, edges: BrepHandle[], radius: number): BrepHandle
   /** 变半径圆角：单边 `Add(startRadius, endRadius, E)`（brepkit 吃 json 描述，适配器消化）。 */
@@ -255,7 +251,7 @@ export interface BrepEngineApi {
   // 口径：两内核的 pattern 内核函数都返回 compound（含全部副本），适配器负责拆成数组。
   /** 线性阵列：沿 direction 复制 count 份（含原位置），返回各份副本句柄数组。 */
   linearPattern(shape: BrepHandle, direction: BrepVec3, spacing: number, count: number): BrepHandle[]
-  /** 环形阵列：绕 axis 均分 angleStep 每份，返回各份副本句柄数组。 */
+  /** 环形阵列：绕 axis 每份步距 angleStep（**弧度**），返回各份副本句柄数组。 */
   circularPattern(
     shape: BrepHandle,
     center: BrepVec3,
@@ -585,7 +581,7 @@ export interface BrepEngineApi {
   curveDegreeReduce?(edge: BrepHandle, targetDegree: number, tolerance: number): BrepHandle
 
   /** 去特征（移除面集合）。 */
-  /** 拔模。 */
+  /** 拔模（angleRad 弧度）。 */
   /** 边投影（方言参数由适配器消化）。 */
 
   // ── 测量（D5/D6：核心面只进双方都有的；linearCenterOfMass/inertia/distance 是 L2 平台面）──
@@ -643,7 +639,7 @@ export interface OcctBrepEngineApi extends BrepEngineApi {
   hullFromPoints(points: BrepVec3[], tolerance: number): BrepHandle
   thicken(shape: BrepHandle, thickness: number, tolerance?: number): BrepHandle
   chamferDistAngle(
-    solid: BrepHandle, edges: BrepHandle[], distance: number, angleDeg: number,
+    solid: BrepHandle, edges: BrepHandle[], distance: number, angleRad: number,
   ): BrepHandle
   filletVariable(solid: BrepHandle, edge: BrepHandle, startRadius: number, endRadius: number): BrepHandle
   curveSplit(edge: BrepHandle, param: number): [BrepHandle, BrepHandle]
@@ -651,7 +647,7 @@ export interface OcctBrepEngineApi extends BrepEngineApi {
   shapeOrientation(shape: BrepHandle): string
   getNurbsCurveData(edge: BrepHandle): BrepNurbsCurveData | null
   defeature(shape: BrepHandle, faces: BrepHandle[]): BrepHandle
-  draft(shape: BrepHandle, faces: BrepHandle[], pull: BrepVec3, neutral: BrepVec3, angleDeg: number): BrepHandle
+  draft(shape: BrepHandle, faces: BrepHandle[], pull: BrepVec3, neutral: BrepVec3, angleRad: number): BrepHandle
   removeHolesFromFace(face: BrepHandle): BrepHandle
   reverseShape(shape: BrepHandle): BrepHandle
   projectEdges(shape: BrepHandle, origin: BrepVec3, direction: BrepVec3, xAxis: BrepVec3, hiddenLines: boolean, deflection: number): unknown

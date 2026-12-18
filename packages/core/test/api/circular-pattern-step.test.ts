@@ -1,8 +1,8 @@
-﻿/**
+/**
  * circular-pattern-step.test — angleStep 语义回归 + GOTCHA 留档
  *
  * 契约（2026-11-14）：`circularPattern(shape, axis, count, angleStep?, center?)` —
- * `count` 份（含原件）位于 `0, step, …, (count−1)·step`；`angleStep` 单位度，缺省 `360/count`。
+ * `count` 份（含原件）位于 `0, step, …, (count−1)·step`；`angleStep` 单位弧度，缺省 `2π/count`。
  * 断言方式：与「原件 + 手工 rotate k·step」融合结果逐轴比对 bbox（不依赖 box 居中等隐含假设，
  * 也不绑定旋转方向）。
  */
@@ -62,8 +62,10 @@ function boxAtRadius(): BrepHandle {
   return kernel.translate(b, R, 0, 0)
 }
 
-function rotateBy(base: BrepHandle, deg: number): BrepHandle {
-  return kernel.rotate(base, { point: CENTER, direction: AXIS_Z }, (deg * Math.PI) / 180)
+const d2r = (deg: number): number => (deg * Math.PI) / 180
+
+function rotateBy(base: BrepHandle, angleRad: number): BrepHandle {
+  return kernel.rotate(base, { point: CENTER, direction: AXIS_Z }, angleRad)
 }
 
 function toShape(): Shape {
@@ -117,7 +119,7 @@ describe('内核层（occt）：angleStep 就是步距', () => {
     const obb = bboxOf(s)
     const b0 = (Math.atan2((obb.min[1] + obb.max[1]) / 2, (obb.min[0] + obb.max[0]) / 2) * 180) / Math.PI
     void baseDeg
-    const copies = kernel.circularPattern(s, CENTER, AXIS_Z, 30, 4)
+    const copies = kernel.circularPattern(s, CENTER, AXIS_Z, d2r(30), 4)
     expect(copies).toHaveLength(4)
     const angles = stepAnglesAbs(copies, b0)
     ;[0, 30, 60, 90].forEach((want, i) => expect(angles[i]).toBeCloseTo(want, 4))
@@ -129,7 +131,7 @@ describe('内核层（occt）：angleStep 就是步距', () => {
     const s = boxAtRadius()
     const obb = bboxOf(s)
     const b0 = (Math.atan2((obb.min[1] + obb.max[1]) / 2, (obb.min[0] + obb.max[0]) / 2) * 180) / Math.PI
-    const copies = kernel.circularPattern(s, CENTER, AXIS_Z, 22.5, 4)
+    const copies = kernel.circularPattern(s, CENTER, AXIS_Z, d2r(22.5), 4)
     const angles = stepAnglesAbs(copies, b0)
     ;[0, 22.5, 45, 67.5].forEach((want, i) => expect(angles[i]).toBeCloseTo(want, 4))
     expect(angles[1]).not.toBeCloseTo(30, 1)
@@ -140,20 +142,20 @@ describe('脚本面 circularPattern：缺省与弧段', () => {
   it('缺省 angleStep = 360/count：count=4 与手工 0/90/180/270 一致', async () => {
     const shape = toShape()
     const p = await circularPattern(shape, [0, 0, 1], 4)
-    expectMatchesArc(brepOf(p) as unknown as BrepHandle, 90, 4)
+    expectMatchesArc(brepOf(p) as unknown as BrepHandle, d2r(90), 4)
   })
 
   it('弧段 angleStep=30 / count=2 → 覆盖 30° 弧（旧口径 30/count=15° 对不上）', async () => {
     const shape = toShape()
-    const p = await circularPattern(shape, [0, 0, 1], 2, 30)
-    expectMatchesArc(brepOf(p) as unknown as BrepHandle, 30, 2)
+    const p = await circularPattern(shape, [0, 0, 1], 2, d2r(30))
+    expectMatchesArc(brepOf(p) as unknown as BrepHandle, d2r(30), 2)
   })
 
   it('非法步距在 count>1 时抛出（0 / 360 / -400）', async () => {
     const shape = toShape()
     await expect(circularPattern(shape, [0, 0, 1], 4, 0)).rejects.toThrow(/angleStep/)
-    await expect(circularPattern(shape, [0, 0, 1], 4, 360)).rejects.toThrow(/angleStep/)
-    await expect(circularPattern(shape, [0, 0, 1], 4, -400)).rejects.toThrow(/angleStep/)
+    await expect(circularPattern(shape, [0, 0, 1], 4, 2 * Math.PI)).rejects.toThrow(/angleStep/)
+    await expect(circularPattern(shape, [0, 0, 1], 4, -7)).rejects.toThrow(/angleStep/)
   })
 
   it('count=1 时不校验步距，返回与原件相同的几何', async () => {
@@ -166,20 +168,20 @@ describe('脚本面 circularPattern：缺省与弧段', () => {
 describe('兼容面 circularPatternBrep：同一 angleStep 口径', () => {
   it('angleStep=30 / count=2 与手工 30° 弧一致', () => {
     const s = boxAtRadius()
-    const r = circularPatternBrep({ wrapped: s }, [0, 0, 1], 2, 30, [0, 0, 0])
+    const r = circularPatternBrep({ wrapped: s }, [0, 0, 1], 2, d2r(30), [0, 0, 0])
     expect(r.ok).toBe(true)
-    expectMatchesArc((r as { ok: true; value: BrepHandle }).value, 30, 2)
+    expectMatchesArc((r as { ok: true; value: BrepHandle }).value, d2r(30), 2)
   })
 
   it('对象形态 { shape, axis, count, angleStep, center } 与位置形态等价', () => {
     const s1 = boxAtRadius()
     const s2 = boxAtRadius()
-    const positional = circularPatternBrep({ wrapped: s1 }, [0, 0, 1], 4, 45, [0, 0, 0])
+    const positional = circularPatternBrep({ wrapped: s1 }, [0, 0, 1], 4, d2r(45), [0, 0, 0])
     const objectForm = circularPatternBrep({
       shape: { wrapped: s2 },
       axis: [0, 0, 1],
       count: 4,
-      angleStep: 45,
+      angleStep: d2r(45),
       center: [0, 0, 0],
     })
     expect(positional.ok).toBe(true)
@@ -187,12 +189,12 @@ describe('兼容面 circularPatternBrep：同一 angleStep 口径', () => {
     const bbA = bboxOf((positional as { ok: true; value: BrepHandle }).value)
     const bbB = bboxOf((objectForm as { ok: true; value: BrepHandle }).value)
     expect(bbClose(bbA, bbB)).toBe(true)
-    expectMatchesArc((positional as { ok: true; value: BrepHandle }).value, 45, 4)
+    expectMatchesArc((positional as { ok: true; value: BrepHandle }).value, d2r(45), 4)
   })
 
   it('非法步距 → PATTERN_INVALID_STEP', () => {
     const s = boxAtRadius()
-    const r = circularPatternBrep({ wrapped: s }, [0, 0, 1], 4, 360)
+    const r = circularPatternBrep({ wrapped: s }, [0, 0, 1], 4, 2 * Math.PI)
     expect((r as { ok: false; error: { code: string } }).ok).toBe(false)
     expect((r as { ok: false; error: { code: string } }).error.code).toBe('PATTERN_INVALID_STEP')
   })

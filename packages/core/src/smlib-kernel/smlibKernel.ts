@@ -16,6 +16,7 @@
 import { SmwKind, SmwMergeOp, SmlibError } from '@faicad/smlib-wasm'
 import { initSmlibWasm, resetSmlibWasm, type SmlibKernel } from './smlibWasm'
 import type { BrepEngineApi } from '../brep/engine/primitives'
+import { toDegrees } from '../units'
 import { BREP_HASH_BOUND } from '../brep/engine/types'
 import type {
   BrepBoundingBox,
@@ -683,12 +684,13 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       }
       return solid
     },
-    revolveVec(shape: BrepHandle, center: BrepVec3, direction: BrepVec3, angleDeg: number): BrepHandle {
+    revolveVec(shape: BrepHandle, center: BrepVec3, direction: BrepVec3, angleRad: number): BrepHandle {
       const n = shape as unknown as number
       const curves = faceOuterCurves(n)
       if (curves.length === 0) throw new Error('[smlib-kernel] revolveVec: no outer-loop curves')
+      // smlib 原生 rotationalSweep 的 angleDeg 吃**度**，L1 口径为弧度，边界显式转度。
       return track(
-        k.rotationalSweep(curves as never, asArray(center), asArray(direction), angleDeg, true),
+        k.rotationalSweep(curves as never, asArray(center), asArray(direction), toDegrees(angleRad), true),
       ) as unknown as BrepHandle
     },
     sweep(profile: BrepHandle, spine: BrepHandle): BrepHandle {
@@ -908,7 +910,8 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     circularPattern(shape: BrepHandle, center: BrepVec3, axis: BrepVec3, angleStep: number, count: number): BrepHandle[] {
       const out: BrepHandle[] = []
       for (let i = 0; i < count; i++) {
-        out.push(primitives.rotate(shape, { point: center, direction: axis }, (angleStep * i * Math.PI) / 180))
+        // 2026-12-18: angleStep 已是弧度，直接乘 i。
+        out.push(primitives.rotate(shape, { point: center, direction: axis }, angleStep * i))
       }
       return out
     },

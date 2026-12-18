@@ -665,12 +665,12 @@ describe('cad.createSketch({ shapes }) — 入口与产物', () => {
     expect(getBrepApi().getSurfaceArea(brepOf(shape as never) as never)).toBeCloseTo(40 * 60, 1)
   })
 
-  it('斜置 trapezoid 语句面：angle/a1/a2 均以「度」到达，展开成 30° 斜置梯形（回归：SHAPE_ANGLE_KEYS 漏 angle → 30 当 30 弧度折叠成怪角）', async () => {
+  it('斜置 trapezoid 语句面：angle/a1/a2 均以弧度到达，展开成 30° 斜置梯形', async () => {
     // 端侧发射的口径就是度（entityShapes radToDeg）——语句面必须把度转成弧度。
     // 理论 bbox（w10 h5 60°/60° 绕中心旋 30°）：bl(−5,−2.5)→(−3.080,−4.665)，
     // br(5,−2.5)→(5.580,0.335)，tr(2.113,2.5)→(0.580,3.222)，tl(−2.113,2.5)→(−3.080,1.108)。
     const shape = await runSketchOp({
-      shapes: [{ kind: 'trapezoid', tag: 't', w: 10, h: 5, a1: 60, a2: 60, angle: 30 }],
+      shapes: [{ kind: 'trapezoid', tag: 't', w: 10, h: 5, a1: Math.PI / 3, a2: Math.PI / 3, angle: Math.PI / 6 }],
     })
     const bb = getBrepApi().getBoundingBox(brepOf(shape as never) as never)
     expect(bb.xmin).toBeCloseTo(-3.080, 1)
@@ -679,9 +679,9 @@ describe('cad.createSketch({ shapes }) — 入口与产物', () => {
     expect(bb.ymax).toBeCloseTo(3.222, 1)
   })
 
-  it('斜置 slot 语句面：angle 以「度」到达 → 45° 斜槽包络 ±5.536（对照：未转弧度会折叠成别的形状）', async () => {
+  it('斜置 slot 语句面：angle 以弧度到达 → 45° 斜槽包络 ±5.536', async () => {
     const shape = await runSketchOp({
-      shapes: [{ kind: 'slot', tag: 's', w: 10, d: 4, angle: 45 }],
+      shapes: [{ kind: 'slot', tag: 's', w: 10, d: 4, angle: Math.PI / 4 }],
     })
     const bb = getBrepApi().getBoundingBox(brepOf(shape as never) as never)
     expect(bb.xmin).toBeCloseTo(-5.536, 1)

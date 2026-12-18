@@ -37,7 +37,7 @@ export interface SketchFrame {
 /**
  * 终端的注入表：**只做「构面 + 调用同名 op」**，不复制几何逻辑。
  *
- * 单位由终端入口决定而不照搬同名 op：`revolve` 收度（`cad.revolve` 收弧度），
+ * 单位统一：`revolve` 收**弧度**（与 `cad.revolve` 一致，2026-12-18 起），
  * `axis` 缺省是草图局部 X 轴过草图原点（见 sketch-contract §6.2）。
  */
 export interface SketchTerminals {
@@ -46,7 +46,7 @@ export interface SketchTerminals {
   /** `sk.revolve(...)` → `cad.revolve(face, { angle: rad, axis, axisPoint })`。 */
   revolve?: (
     face: Shape,
-    angleDeg: number,
+    angleRad: number,
     frame: SketchFrame,
     axis?: [number, number, number],
     axisPoint?: [number, number, number],
@@ -157,8 +157,8 @@ export type SketchBuilder = {
   /**
    * 终端算子：绕草图局部 X 轴（过草图原点）旋转成形。
    *
-   * 角度收**度**（`sk.revolve(360)`），内部转弧度再调 `cad.revolve`；也可显式给轴：
-   * `sk.revolve(360, [0,0,1])` / `sk.revolve({ angle, axis, axisPoint })`。
+   * 角度收**弧度**（`sk.revolve(2 * Math.PI)` / `sk.revolve(DEGREE(360))`），也可显式给轴：
+   * `sk.revolve(2 * Math.PI, [0,0,1])` / `sk.revolve({ angle: Math.PI, axis, axisPoint })`。
    * `as:'wire'` → `E_SKETCH_BUILDER_WIRE_NO_TERMINAL`。
    */
   revolve?(angleOrOptions?: number | Record<string, unknown>, axis?: unknown): Promise<Shape>
@@ -413,13 +413,11 @@ export function createSketchBuilder(
     const cy = my + side * ux * h
     const a0 = Math.atan2(from[1] - cy, from[0] - cx)
     const a1 = Math.atan2(to[1] - cy, to[0] - cx)
-    // ⚠️ 角度单位：builder 攒的是**脚本面数据**，`arc` 的 `a0`/`a1` 在脚本面是**度**
-    // （`dim-spec.ts` 声明的角度槽，op 入口统一度→弧度）。这里由 `atan2` 得到的弧度
-    // 必须先换成度，否则会被再除一次 180/π——弧长只剩 1/57，轮廓接不上。
-    const toDeg = (rad: number): number => (rad * 180) / Math.PI
+    // 2026-12-18 弧度默认：脚本面 `arc` 的 a0/a1 就是弧度，builder 内部由 atan2
+    // 得到的值直接存储，不再换度（op 入口也不再做度→弧度换算）。
     const tag = allocShapeTag(undefined)
     shapes.push({
-      kind: 'arc', cx, cy, r, a0: toDeg(a0), a1: toDeg(a1), ccw: direction, tag,
+      kind: 'arc', cx, cy, r, a0, a1, ccw: direction, tag,
     } as unknown as SketchShape)
     cursor = to
     return refView(tag)
@@ -503,13 +501,13 @@ export function createSketchBuilder(
     const revolveFace = terminals.revolve
     api.revolve = async (angleOrOptions?: unknown, axis?: unknown): Promise<Shape> => {
       assertFaceTerminal('revolve', 'revolved')
-      // 三种写法：revolve(360) / revolve(360, [0,0,1]) / revolve({ angle, axis, axisPoint })
+      // 三种写法：revolve(2π) / revolve(2π, [0,0,1]) / revolve({ angle, axis, axisPoint })
       const opts = asRecord(angleOrOptions)
       const angle = typeof angleOrOptions === 'number' ? angleOrOptions : opts?.angle
       if (typeof angle !== 'number' || !Number.isFinite(angle)) {
         throw new Error(
-          'E_SKETCH_BUILDER_BAD_ARGS: revolve() takes an angle in degrees (sk.revolve(360)) ' +
-            'or an options object (sk.revolve({ angle: 360, axis: [0,0,1], axisPoint: [0,0,0] })) — ' +
+          'E_SKETCH_BUILDER_BAD_ARGS: revolve() takes an angle in radians (sk.revolve(2 * Math.PI) or sk.revolve(DEGREE(360))) ' +
+            'or an options object (sk.revolve({ angle: Math.PI, axis: [0,0,1], axisPoint: [0,0,0] })) — ' +
             'use one of those two forms',
         )
       }

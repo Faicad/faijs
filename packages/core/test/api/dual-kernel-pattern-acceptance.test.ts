@@ -78,7 +78,7 @@ const LINEAR = [
 
 const CIRCULAR = [
   'let base = cad.box({ width: 4, depth: 4, height: 10, pnt: [0, 0, 0] })',
-  'let arr = cad.circularPattern(base, [0, 0, 1], 3, 120, [20, 0, 0])',
+  'let arr = cad.circularPattern(base, [0, 0, 1], 3, DEGREE(120), [20, 0, 0])',
   'arr.keep()',
 ].join('\n')
 

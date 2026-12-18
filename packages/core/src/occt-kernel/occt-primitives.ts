@@ -27,6 +27,7 @@ import type {
 import { initOcctWasm } from './occtKernel'
 import { hullFromPoints as hullFromPointsCore } from './hullOps'
 import { repairDegenerateRevolve } from './revolve-degenerate'
+import { toDegrees } from '../units'
 import type { AssertSatisfiesBrepEngineApi, OcctBrepEngineApi } from '../brep/engine/primitives'
 import type {
   BrepBoundingBox,
@@ -48,7 +49,7 @@ const asHandle = (h: number | ShapeHandle): BrepHandle => h as BrepHandle
 const asShape = (h: BrepHandle): ShapeHandle => h as unknown as ShapeHandle
 const shapes = (hs: BrepHandle[]): ShapeHandle[] => hs.map(asShape)
 const v3 = (v: Vec3): BrepVec3 => ({ x: v.x, y: v.y, z: v.z })
-const rad = (deg: number): number => (deg * Math.PI) / 180
+
 
 // canonical 椭圆帧用到的向量小工具（BrepVec3 = {x,y,z} 对象，不是元组）。
 const ellSub = (a: BrepVec3, b: BrepVec3): BrepVec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z })
@@ -405,15 +406,15 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
 
     // ── shaping ──
     extrude: (shape, dx, dy, dz) => asHandle(k.extrude(asShape(shape), dx, dy, dz)),
-    revolveVec: (shape, center, direction, angleDeg) => {
+    revolveVec: (shape, center, direction, angleRad) => {
       // Near-degenerate cone preservation: modern OCCT's revolve sweep
       // canonicalizes slant profile lines with tiny slope (e.g. the Fasteners
       // 0.001 sliver) into lossy/inconsistent cylinders; the exact frustum
       // repair keeps corpus-truth-exact cones. Gates inside; non-degenerate
       // profiles take the plain sweep unchanged.
-      const repaired = repairDegenerateRevolve(k, asShape(shape), center, direction, angleDeg)
+      const repaired = repairDegenerateRevolve(k, asShape(shape), center, direction, angleRad)
       if (repaired !== undefined) return asHandle(repaired)
-      return asHandle(k.revolve(asShape(shape), { point: center, direction }, rad(angleDeg)))
+      return asHandle(k.revolve(asShape(shape), { point: center, direction }, angleRad))
     },
     // L1 中立 sweep：occt 侧 native sweepPipeShell 的 (profile, spine) 与 L1 同形，
     // 只补齐两个默认开关（freenet=false / smooth=false，与旧 sweepFns 的默认路径
@@ -518,8 +519,9 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     // ── chamfer & fillet ──
     chamfer: (solid, edgesList, distance) =>
       asHandle(k.chamfer(asShape(solid), shapes(edgesList), distance)),
-    chamferDistAngle: (solid, edgesList, distance, angleDeg) =>
-      asHandle(k.chamferDistAngle(asShape(solid), shapes(edgesList), distance, angleDeg)),
+    chamferDistAngle: (solid, edgesList, distance, angleRad) =>
+      // occt-wasm 原生 chamferDistAngle 的 angleDeg 形参确为度，边界显式转度。
+      asHandle(k.chamferDistAngle(asShape(solid), shapes(edgesList), distance, toDegrees(angleRad))),
     fillet: (solid, edgesList, radius) =>
       asHandle(k.fillet(asShape(solid), shapes(edgesList), radius)),
     filletVariable: (solid, edge, startRadius, endRadius) =>
@@ -575,11 +577,11 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     },
     circularPattern: (shape, center, axis, angleStep, count) => {
       // GOTCHA: occt-wasm 的原语口径是「总角度（弧度）+ 份数」——它内部按
-      // `totalAngle / count` 逐份旋转，**不是**每份步距；faijs 契约是「每份步距（度）」。
+      // `totalAngle / count` 逐份旋转，**不是**每份步距；faijs 契约是「每份步距（弧度）」。
       // 实测 anchor：直接传 (angleStep=30, count=4) 会得到每份 30/4 = 7.5 rad ≈ 429.7°
-      // → 归一 69.7°，四处孔位全错。故此处换算 totalAngleRad = count · angleStep · π/180
+      // → 归一 69.7°，四处孔位全错。故此处换算 totalAngleRad = count · angleStep（已是弧度）
       // （整圆 count 份即 2π，与 occt / smlib 的整圆语义一致）。
-      const totalAngleRad = (count * angleStep * Math.PI) / 180
+      const totalAngleRad = count * angleStep
       const compound = (k as unknown as OcctPatternRaw).circularPattern.call(
         k, asShape(shape), center, axis, totalAngleRad, count,
       )
@@ -757,7 +759,7 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     curveDegreeReduce: (edge, targetDegree, tolerance) => asHandle(k.curveDegreeReduce(asShape(edge), targetDegree, tolerance)),
 
     defeature: (shape, facesList) => asHandle(k.defeature(asShape(shape), shapes(facesList), 0)),
-    draft: (shape, facesList, pull, neutral, angleDeg) => {
+    draft: (shape, facesList, pull, neutral, angleRad) => {
       // Native draft is single-face + radians, and has NO neutral-plane argument
       // (occt-wasm index.d.ts:156 `draft(shape, face, angleRad, direction)`).
       // Silently dropping a caller-supplied neutral plane would draft against the
@@ -772,7 +774,7 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
       // Native draft is single-face; fold N faces sequentially.
       let current = asShape(shape)
       for (const f of facesList) {
-        current = k.draft(current, asShape(f), rad(angleDeg), pull)
+        current = k.draft(current, asShape(f), angleRad, pull)
       }
       return asHandle(current)
     },

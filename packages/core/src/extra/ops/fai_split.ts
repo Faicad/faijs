@@ -149,14 +149,14 @@ function splitBrepPath(input: Shape, params: Record<string, unknown>): { front: 
  * @param params.cutMode - 切割模式。type:'plane' | 'dovetail' | 'dowel' | 'tenon' | 'straight-tenon' | 'straight' 默认 'plane'
  * @param params.normal - 切割面法向。type:[x,y,z] 默认 [0,0,1]
  * @param params.offset - 切割面沿法向偏移（过 bbCenter）。type:number 默认 0
- * @param params.inPlaneAngle - 切割面面内旋转角（度）。type:number 默认 0
+ * @param params.inPlaneAngle - 切割面面内旋转角（弧度，按度写用 DEGREE(...)）。type:number 默认 0
  * @param params.bbCenter - 包围盒中心（缺省自动推导）。type:[x,y,z] 默认 自动
  * @param params.bboxSize - 包围盒尺寸（缺省自动推导）。type:[x,y,z] 默认 自动
  * @param params.grooveDepth - 燕尾槽深（cutMode='dovetail'）。type:number
  * @param params.grooveWidth - 燕尾槽宽（cutMode='dovetail'）。type:number
  * @param params.grooveDepthTolerance - 燕尾槽深公差。type:number
  * @param params.grooveWidthTolerance - 燕尾槽宽公差。type:number
- * @param params.grooveFlapsAngle - 燕尾槽翼角（度）。type:number
+ * @param params.grooveFlapsAngle - 燕尾槽翼角（弧度，按度写用 DEGREE(...)）。type:number
  * @param params.dowelDiameter - 定位销直径（cutMode='dowel'）。type:number
  * @param params.dowelDiameterTolerance - 定位销直径公差。type:number
  * @param params.dowelHeight - 定位销高度。type:number

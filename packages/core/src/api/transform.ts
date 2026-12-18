@@ -116,7 +116,7 @@ export function assertScale3dParams(params: Record<string, unknown>): void {
  *
  * 单轴欧拉角可等价映射到内核单轴 `rotateWithHistory`（绕该轴、以 pivot 为轴上一点），
  * 从而拿到内核权威面演化；多轴欧拉角内核无单次 API 可表达，退回 identity。
- * @param angles - the euler angles in degrees (XYZ order).
+ * @param angles - the euler angles in radians (XYZ order).
  * @returns the single non-zero axis index, or -1.
  */
 function singleNonZeroAxis(angles: Vec3): 0 | 1 | 2 | -1 {
@@ -199,7 +199,7 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
     if (hasRotateHistory && axisIdx !== -1) {
       const axis: Vec3 = axisIdx === 0 ? [1, 0, 0] : axisIdx === 1 ? [0, 1, 0] : [0, 0, 1]
       const pivot = (params.pivot as Vec3 | undefined) ?? [0, 0, 0]
-      const r = rotateWithHashEvolution(kernel, inputSolid, pivot, axis, (angles[axisIdx] * Math.PI) / 180)
+      const r = rotateWithHashEvolution(kernel, inputSolid, pivot, axis, angles[axisIdx])
       resultSolid = r.result
       historyEvolution = r.evolution
     } else {
@@ -279,7 +279,7 @@ export const translate = defineOp({
 })
 
 /**
- * 绕轴旋转几何体。angles 为欧拉角（度，XYZ 顺序）。
+ * 绕轴旋转几何体。angles 为欧拉角（弧度，XYZ 顺序）。
  * @group 变换
  * @inputs 1
  * @async false
@@ -288,11 +288,10 @@ export const translate = defineOp({
  * @deprecated **`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（承载拖拽与时间线语句），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
  * @returns Shape 旋转后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param params.angles - 欧拉角（度，XYZ 顺序）。type:[x,y,z] required:true
+ * @param params.angles - 欧拉角（弧度，XYZ 顺序）。type:[x,y,z] required:true
  * @param params.pivot - 旋转中心。type:[x,y,z] 默认 原点
  * @example
- * const p2 = cad.rotate_euler(part0, { angles: [0, 0, 45] })
- * const p3 = cad.rotate_euler(part0, { angles: [0, 0, 45], pivot: [0,0,0] })
+ * const p2 = cad.rotate_euler(part0, { angles: [0, 0, DEGREE(45)] })
  */
 export const rotate_euler = defineOp({
   name: 'rotate_euler',

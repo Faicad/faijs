@@ -36,6 +36,7 @@ type EngineName = 'occt' | 'smlib'
 
 const ENGINES: EngineName[] = ['occt', 'smlib']
 const DEG = Math.PI / 180
+const D2R = (deg: number): number => deg * DEG
 
 async function activate(engine: EngineName): Promise<void> {
   __resetEngineRegistriesForTests()
@@ -173,12 +174,12 @@ interface ArcCase {
 
 /** 覆盖三个轴向、CCW/CW、跨 180°、以及 a = b（退化到圆）的情形。 */
 const ARC_CASES: ArcCase[] = [
-  { label: 'n=+Z 0..90', center: [0, 0, 0], normal: [0, 0, 1], a: 10, b: 5, a0: 0, a1: 90 },
-  { label: 'n=+Z 180..45（CW −135°）', center: [0, 0, 0], normal: [0, 0, 1], a: 10, b: 5, a0: 180, a1: 45 },
-  { label: 'n=+Y 0..30（倾斜法向、非对称）', center: [0, 0, 10], normal: [0, 1, 0], a: 10, b: 5, a0: 0, a1: 30 },
-  { label: 'n=+X 0..90（退用 +Y 基准）', center: [0, -10, 0], normal: [1, 0, 0], a: 10, b: 5, a0: 0, a1: 90 },
-  { label: 'n=(1,1,1) 20..200（跨 180°）', center: [1, 2, 3], normal: [1, 1, 1], a: 4, b: 2, a0: 20, a1: 200 },
-  { label: 'n=+Z a=b=10 0..90（退化成圆）', center: [3, -4, 5], normal: [0, 0, 1], a: 10, b: 10, a0: 0, a1: 90 },
+  { label: 'n=+Z 0..90', center: [0, 0, 0], normal: [0, 0, 1], a: 10, b: 5, a0: 0, a1: D2R(90) },
+  { label: 'n=+Z 180..45（CW −135°）', center: [0, 0, 0], normal: [0, 0, 1], a: 10, b: 5, a0: D2R(180), a1: D2R(45) },
+  { label: 'n=+Y 0..30（倾斜法向、非对称）', center: [0, 0, 10], normal: [0, 1, 0], a: 10, b: 5, a0: 0, a1: D2R(30) },
+  { label: 'n=+X 0..90（退用 +Y 基准）', center: [0, -10, 0], normal: [1, 0, 0], a: 10, b: 5, a0: 0, a1: D2R(90) },
+  { label: 'n=(1,1,1) 20..200（跨 180°）', center: [1, 2, 3], normal: [1, 1, 1], a: 4, b: 2, a0: D2R(20), a1: D2R(200) },
+  { label: 'n=+Z a=b=10 0..90（退化成圆）', center: [3, -4, 5], normal: [0, 0, 1], a: 10, b: 10, a0: 0, a1: D2R(90) },
 ]
 
 describe('cad.ellipseArc — 两端点落在契约帧的起止角点（含 CW）、采样点在椭圆上', () => {
@@ -202,13 +203,13 @@ describe('cad.ellipseArc — 两端点落在契约帧的起止角点（含 CW）
             params: pr,
           }
         })
-        const p0 = fr.point(c.a0 * DEG)
-        const p1 = fr.point(c.a1 * DEG)
+        const p0 = fr.point(c.a0)
+        const p1 = fr.point(c.a1)
         expect(dist(got.first, p0), `first=${fmt(got.first)} want=${fmt(p0)} params=[${got.params.first},${got.params.last}]`).toBeLessThan(tol)
         expect(dist(got.last, p1), `last=${fmt(got.last)} want=${fmt(p1)}`).toBeLessThan(tol)
         for (const s of got.samples) expect(fr.residual(s), `sample ${fmt(s)} off-ellipse`).toBeLessThan(1e-9)
         // 弧长：occt 的弧长积分是采样式（实测 90° 弧 4.6e-6 相对），smlib 精确。
-        const analytic = arcLen(c.a, c.b, c.a0 * DEG, c.a1 * DEG)
+        const analytic = arcLen(c.a, c.b, c.a0, c.a1)
         expect(Math.abs(got.length - analytic) / analytic, `len=${got.length} analytic=${analytic}`).toBeLessThan(1e-4)
       })
     }
@@ -219,7 +220,7 @@ describe('语义如实：椭圆弧的 curveType 各报内核事实（这条是�
   const CASES: Array<[EngineName, string]> = [['occt', 'ellipse'], ['smlib', 'bspline']]
   for (const [ec, want] of CASES) {
     it(`${ec} · curveType = ${want}`, async () => {
-      const got = await withHandle(ec, () => ellipseArc([0, 0, 0], [0, 0, 1], 10, 5, 0, 90), (h) => getBrepApi().curveType(h))
+      const got = await withHandle(ec, () => ellipseArc([0, 0, 0], [0, 0, 1], 10, 5, 0, D2R(90)), (h) => getBrepApi().curveType(h))
       expect(got).toBe(want)
     })
   }
@@ -227,7 +228,7 @@ describe('语义如实：椭圆弧的 curveType 各报内核事实（这条是�
   it('occt · 倾斜法向的轴基对齐（绕 n̂ 旋转）之后仍然是解析 ellipse，没被降级成 bspline', async () => {
     // n=+Y 时内核的 XDirection 落在 +Z：适配器靠一次刚性旋转把轴基转到契约帧上。
     // 若哪天改成"用 NURBS 重建"来对齐，这条会立刻失败。
-    const got = await withHandle('occt', () => ellipseArc([0, 0, 10], [0, 1, 0], 10, 5, 0, 30), (h) => getBrepApi().curveType(h))
+    const got = await withHandle('occt', () => ellipseArc([0, 0, 10], [0, 1, 0], 10, 5, 0, D2R(30)), (h) => getBrepApi().curveType(h))
     expect(got).toBe('ellipse')
   })
 })
@@ -287,16 +288,16 @@ describe('跨引擎对拍：比采样几何与弧长，不比类型标签', () =
 describe('op 层参数校验：跨度与半径的错误码（两引擎一致，且都在内核之前抛出）', () => {
   for (const ec of ENGINES) {
     it(`${ec} · 跨度 = 0 → E_ELLIPSEARC_ZERO_SPAN`, async () => {
-      expect(await errorOfBinary(ec, () => ellipseArc([0, 0, 0], [0, 0, 1], 10, 5, 30, 30))).toMatch(/E_ELLIPSEARC_ZERO_SPAN/)
+      expect(await errorOfBinary(ec, () => ellipseArc([0, 0, 0], [0, 0, 1], 10, 5, D2R(30), D2R(30)))).toMatch(/E_ELLIPSEARC_ZERO_SPAN/)
     })
     it(`${ec} · 跨度 > 360° → E_ELLIPSEARC_SPAN`, async () => {
-      expect(await errorOfBinary(ec, () => ellipseArc([0, 0, 0], [0, 0, 1], 10, 5, 0, 400))).toMatch(/E_ELLIPSEARC_SPAN/)
+      expect(await errorOfBinary(ec, () => ellipseArc([0, 0, 0], [0, 0, 1], 10, 5, 0, D2R(400)))).toMatch(/E_ELLIPSEARC_SPAN/)
     })
     it(`${ec} · minor > major → E_ELLIPSEEDGE_BAD_RADII`, async () => {
       expect(await errorOfBinary(ec, () => ellipseEdge([0, 0, 0], [0, 0, 1], 5, 10))).toMatch(/E_ELLIPSEEDGE_BAD_RADII/)
     })
     it(`${ec} · 跨度 = −360° 边界（|跨度| 恰为 360 应放行）`, async () => {
-      const len = await withHandle(ec, () => ellipseArc([0, 0, 0], [0, 0, 1], 10, 5, 0, -360), (h) => getBrepApi().curveLength(h))
+      const len = await withHandle(ec, () => ellipseArc([0, 0, 0], [0, 0, 1], 10, 5, 0, -2 * Math.PI), (h) => getBrepApi().curveLength(h))
       const analytic = 4 * arcLen(10, 5, 0, Math.PI / 2)
       const tol = ec === 'occt' ? 5e-3 : 1e-5
       expect(Math.abs(len - analytic) / analytic).toBeLessThan(tol)

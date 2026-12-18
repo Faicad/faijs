@@ -8,8 +8,6 @@
  * imports `node:*`.
  */
 import { defineOp } from '../sdk'
-import { angleSlotToRadians } from '../units'
-import { reportRuntimeNotice } from '../runtime-state'
 import type { Provenance } from '../topology/naming'
 import type { Shape } from '../shape/types'
 import {
@@ -32,103 +30,6 @@ import { setSketchSolverInitFn, initSketchSolver } from './solver-loader.js'
 // chain; re-exported here for the existing importers.
 export { SKETCH_OP_NAME, SKETCH_OP_ALIASES } from './op-names.js'
 import { SKETCH_OP_NAME } from './op-names.js'
-
-// ── degree → radian boundary (unit-system D8) ─────────────────────────────
-// The script face declares every angle field `dim: 'angle'` whose base unit is
-// DEGREE, so the runtime hands numbers here in degrees. The sketch library
-// internals (expandShapes, planegcs, Math.cos/sin) all work in radians. This
-// boundary converts once, at op entry — internals never see degrees.
-//
-// Angle-slot conversion uses `angleSlotToRadians` (units.ts 唯一真源):
-// - Explicit units (`90 * DEGREE` / `1.5708 * RADIAN`) always win.
-// - Bare numbers default to degrees; those matching the `isRadianByValue`
-//   heuristic are guessed as radians and a runtime notice is reported.
-// - `setUnitStrictness('error')` makes bare radian-like numbers throw
-//   `E_DIM_BARE_NUMBER`.
-
-/** Slot-keyed guess reporter factory (dedups per slot+value within one call). */
-function makeGuessReporter(opLabel: string) {
-  const reported = new Set<string>()
-  return (slotKey: string) => (raw: number) => {
-    const key = `${slotKey}:${raw}`
-    if (reported.has(key)) return
-    reported.add(key)
-    reportRuntimeNotice(
-      `[faijs] ${opLabel}: bare number ${raw} in angle slot "${slotKey}" interpreted as RADIANS ` +
-      `by numeric heuristic; write \`${raw} * RADIAN\` to make it explicit, ` +
-      `or \`${raw} * DEGREE\` if you meant degrees`,
-    )
-  }
-}
-
-function degToRad(angle: number, onGuess?: (raw: number) => void): number {
-  return angleSlotToRadians(angle, onGuess)
-}
-
-/** Convert a plain record in place, returning it for chaining. */
-function convertAngles<T extends Record<string, unknown>>(obj: T, keys: readonly string[], onGuess?: (raw: number) => void): T {
-  for (const k of keys) {
-    if (typeof obj[k] === 'number') (obj as Record<string, unknown>)[k] = degToRad(obj[k] as number, onGuess)
-  }
-  return obj
-}
-
-/** Angle-bearing fields per semantic shape kind (see `dim-spec.ts` shapeCases). */
-const SHAPE_ANGLE_KEYS: Record<string, readonly string[]> = {
-  rect: ['angle'], roundedRect: ['angle'], ellipse: ['angle'], polygon: ['angle'],
-  slot: ['angle'], trapezoid: ['angle', 'a1', 'a2'], arc: ['a0', 'a1'],
-}
-
-/** Angle-bearing fields per canonical geom kind (see `dim-spec.ts` geomCases). */
-const GEOM_ANGLE_KEYS: Record<string, readonly string[]> = {
-  arc: ['a0', 'a1'], ellipse: ['angle', 'a0', 'a1'],
-}
-
-/** Constraint kinds whose `value` is an angle (see `dim-spec.ts` constraintCases). */
-const ANGLE_VALUE_CONSTRAINTS: ReadonlySet<string> = new Set(['angle', 'arcAngle'])
-
-/**
- * Convert script-face angle values (degrees) into library-internal radians,
- * mutating the given arrays' entries in place. Unknown kinds pass through
- * untouched (the library validates them downstream).
- */
-function anglesToRadians(
-  shapes: Array<Record<string, unknown>> | undefined,
-  geoms: Array<Record<string, unknown>> | undefined,
-  constraints: Array<Record<string, unknown>> | undefined,
-): void {
-  const report = makeGuessReporter('createSketch')
-  for (const s of shapes ?? []) {
-    const kindKey = s.kind as string
-    convertAngles(s, SHAPE_ANGLE_KEYS[kindKey] ?? [], report(`shapes.${kindKey}.angle`))
-    convertInstanceAngles(s, report(`shapes.${kindKey}.instance`))
-  }
-  for (const g of geoms ?? []) {
-    const kindKey = g.kind as string
-    convertAngles(g, GEOM_ANGLE_KEYS[kindKey] ?? [], report(`geoms.${kindKey}.angle`))
-  }
-  for (const c of constraints ?? []) {
-    const kindKey = c.kind as string
-    if (ANGLE_VALUE_CONSTRAINTS.has(kindKey)) convertAngles(c, ['value'], report(`constraints.${kindKey}.value`))
-  }
-}
-
-/**
- * 阵列/实例例外里的角度槽位：`pattern.step`（环形步距）与 `overrides[].angle`（追加旋转）。
- *
- * 与形状自身的 `angle` 在**同一处**换算（op 入口一次）—— 否则 script 面写 `45 * DEGREE`
- * 的实例转向会被当弧度消费，几何悄悄转错（`dim-spec.ts#instanceFields` 是同一份声明的镜像）。
- */
-function convertInstanceAngles(shape: Record<string, unknown>, onGuess?: (raw: number) => void): void {
-  const pattern = shape.pattern
-  if (pattern && typeof pattern === 'object') convertAngles(pattern as Record<string, unknown>, ['step'], onGuess)
-  const overrides = shape.overrides
-  if (Array.isArray(overrides)) {
-    for (const o of overrides) {
-      if (o && typeof o === 'object') convertAngles(o as Record<string, unknown>, ['angle'], onGuess)
-    }
-  }
-}
 
 let diagnosticSink: ((outcome: SolveOutcome) => void) | undefined
 let warningSink: ((w: SketchWarning) => void) | undefined
@@ -357,17 +258,9 @@ export const createSketch = defineOp({
   async brep(params: Record<string, unknown>): Promise<Shape> {
     assertSketchParams(params)
     const p = params as unknown as SketchParams
-    // 语法糖归一必须在**角度换算之前**：别名 `startAngle` / `endAngle` 只有在
-    // 变成 `a0` / `a1` 之后才会被 `SHAPE_ANGLE_KEYS` 认出来并换算成弧度。
+    // 语法糖归一：别名 `startAngle` / `endAngle` 转成 `a0` / `a1`。
+    // 2026-12-18: 角度基准已是弧度，op 入口不再做度→弧度换算。
     if (p.shapes) p.shapes = p.shapes.map(normalizeShape)
-    // Unit boundary: script-face angles arrive in degrees (angle base unit);
-    // library internals work in radians. Mutates the caller's arrays — safe
-    // because params are per-execution, never retained by the host.
-    anglesToRadians(
-      p.shapes as Array<Record<string, unknown>> | undefined,
-      p.geoms as Array<Record<string, unknown>> | undefined,
-      p.constraints as Array<Record<string, unknown>> | undefined,
-    )
     const expansion = p.shapes ? expandShapes(p.shapes) : undefined
     const geoms = expansion ? expansion.geoms : p.geoms!
     // 约束里的句柄引用（A4）：`of: rect.edge(0)` → `{ tag: 'g0.0' }`。字符串 tag 原样通过；

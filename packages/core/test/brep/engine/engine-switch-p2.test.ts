@@ -98,7 +98,7 @@ function circularPatternVolume(kernel: BrepEngineApi): number {
       box,
       { x: 0, y: 0, z: 0 },
       { x: 0, y: 0, z: 1 },
-      120,
+      (2 * Math.PI) / 3,
       3,
     )
     temps.push(...copies)
@@ -136,10 +136,10 @@ describe('Phase 2 parity：occt 与 brepkit 的 pattern 输出一致', () => {
     const occtBox = occtApi.translate(occtBase, 40, 0, 0)
     const bkBox = brepkitApi.translate(bkBase, 40, 0, 0)
     const occtCopies = occtApi.circularPattern(
-      occtBox, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, 120, 3,
+      occtBox, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, (2 * Math.PI) / 3, 3,
     )
     const bkCopies = brepkitApi.circularPattern(
-      bkBox, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, 120, 3,
+      bkBox, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, (2 * Math.PI) / 3, 3,
     )
     expect(occtCopies.length).toBe(3)
     expect(bkCopies.length).toBe(3)

@@ -30,7 +30,7 @@ import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import { bandProfiles, formatBandProfilesSummary, sliceBandProfiles } from '../../src/api/band-profiles'
 import type { BandArcSegment, BandProfileSet, BandSeg } from '../../src/api/band-profiles'
-import { RADIAN } from '../../src/units'
+import { toRadians } from '../../src/units'
 
 const FIXTURE = resolve(__dirname, '../../../fixtures/data/step-reverse/box_boss.step')
 
@@ -59,8 +59,8 @@ function greenArea(segs: BandSeg[]): number {
     if (seg.kind !== 'arc') {
       s += 0.5 * (seg.x1 * seg.y2 - seg.x2 * seg.y1)
     } else {
-      const a1 = seg.a1 / RADIAN
-      const a2 = seg.a2 / RADIAN
+      const a1 = toRadians(seg.a1)
+      const a2 = toRadians(seg.a2)
       const t1 = a2
       s += 0.5 * (seg.r * seg.r * (t1 - a1) + seg.cx * seg.r * (Math.sin(t1) - Math.sin(a1)) + seg.cy * seg.r * (Math.cos(a1) - Math.cos(t1)))
     }
@@ -69,12 +69,12 @@ function greenArea(segs: BandSeg[]): number {
 }
 
 function segEnd(seg: BandSeg): [number, number] {
-  if (seg.kind === 'arc') return [seg.cx + seg.r * Math.cos(seg.a2 / RADIAN), seg.cy + seg.r * Math.sin(seg.a2 / RADIAN)]
+  if (seg.kind === 'arc') return [seg.cx + seg.r * Math.cos(toRadians(seg.a2)), seg.cy + seg.r * Math.sin(toRadians(seg.a2))]
   return [seg.x2, seg.y2]
 }
 
 function segStart(seg: BandSeg): [number, number] {
-  if (seg.kind === 'arc') return [seg.cx + seg.r * Math.cos(seg.a1 / RADIAN), seg.cy + seg.r * Math.sin(seg.a1 / RADIAN)]
+  if (seg.kind === 'arc') return [seg.cx + seg.r * Math.cos(toRadians(seg.a1)), seg.cy + seg.r * Math.sin(toRadians(seg.a1))]
   return [seg.x1, seg.y1]
 }
 

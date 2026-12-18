@@ -140,22 +140,19 @@ export function translationAffine(offset: V3): PmiAffine {
 }
 
 /**
- * 欧拉旋转矩阵（XYZ 序，度，可选 pivot）。
+ * 欧拉旋转矩阵（XYZ 序，**弧度**，可选 pivot）。
  *
  * 直接复用 `math3d` 的 `Euler` / `Mat4`：`api/transform.ts` 的 mesh 路径
  * （`mesh/transform.ts#rotate_euler`）与 brep 路径（`brep/brep-ops.ts#rotateBrep`）
  * 用的就是这两个类，转序/符号必然一致。
  *
- * @param anglesDeg - euler angles in degrees (X, Y, Z).
+ * @param anglesRad - euler angles in radians (X, Y, Z).
  * @param pivot - optional rotation pivot (mm).
  * @returns the affine matrix.
  */
-export function rotationAffine(anglesDeg: V3, pivot?: V3): PmiAffine {
-  // Internal radians context: PMI affine transforms are already in degrees
-// (not a script-face angle slot; no paramDims declared here).
-// Do not apply angleSlotToRadians.
-const rad = Math.PI / 180
-  const euler = new Euler(anglesDeg[0] * rad, anglesDeg[1] * rad, anglesDeg[2] * rad)
+export function rotationAffine(anglesRad: V3, pivot?: V3): PmiAffine {
+  // 2026-12-18: 角度基准统一为弧度，直接构造 Euler。
+  const euler = new Euler(anglesRad[0], anglesRad[1], anglesRad[2])
   const m = new Mat4().makeRotationFromEuler(euler)
   if (pivot !== undefined) {
     m.premultiply(new Mat4().makeTranslation(pivot[0], pivot[1], pivot[2]))

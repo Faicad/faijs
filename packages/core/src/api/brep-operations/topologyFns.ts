@@ -290,7 +290,7 @@ const ROTATE_PARAMS: ArgSpec = {
  * brepkit 没有 → 退回 Rodrigues 矩阵 + STEP-safe `transform`（**不报错**），
  * 挂恒等序号演化。
  *
- * @param args - Resolved arguments (shape, angle in degrees, axis options).
+ * @param args - Resolved arguments (shape, angle in radians, axis options).
  * @returns The rotated shape plus its face evolution.
  */
 export function rotateBrep(...args: unknown[]): Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]>; planeNormal?: Vec3 }> {
@@ -304,11 +304,11 @@ export function rotateBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
     return err(validationError('INVALID_AXIS', `rotate: axis must be non-zero, got [${ax}, ${ay}, ${az}]`))
   }
   const nx = ax / alen, ny = ay / alen, nz = az / alen
-  const theta = (Number(angle) * Math.PI) / 180
+  const theta = Number(angle)
   // 【缺省方向改造】产出平面法向提示随旋转共变（Rodrigues，与本函数同源公式）；
   // 经 defineOp 的 wrapBrepOne → fromBrep(holder=res) 自动挂到产物 slot。
   const inHint = planeNormalOf(shape as Shape)
-  const hint = inHint ? rotateHintAxis(inHint, [nx, ny, nz], Number(angle)) : undefined
+  const hint = inHint ? rotateHintAxis(inHint, [nx, ny, nz], theta) : undefined
   const hintField = hint ? { planeNormal: hint } : {}
   try {
     if (hasNativeHistory('rotateWithHistory')) {

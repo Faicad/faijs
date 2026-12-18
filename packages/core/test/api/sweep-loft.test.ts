@@ -272,7 +272,7 @@ describe('complexExtrude / twistExtrude — 脚本面可达（平台 op engines:
     await useOcct()
     const code =
       `let part0 = ${closedWire(4)}\n` +
-      'let part1 = cad.twistExtrude(part0, 90, [0,0,0], [0,0,25])\n'
+      'let part1 = cad.twistExtrude(part0, DEGREE(90), [0,0,0], [0,0,25])\n'
     const s = await shapeOf('brep', code, 'part1')
     const bbox = bboxOf(s)
     expect(bbox.zmax).toBeGreaterThanOrEqual(24.9)
@@ -296,7 +296,7 @@ describe('complexExtrude / twistExtrude — 脚本面可达（平台 op engines:
     await useBrepkit()
     const result = await exec(
       'brep',
-      NEUTRAL_INPUTS + 'let part2 = cad.twistExtrude(part0, 90, [0,0,0], [0,0,25])\n',
+      NEUTRAL_INPUTS + 'let part2 = cad.twistExtrude(part0, DEGREE(90), [0,0,0], [0,0,25])\n',
     )
     expect(result.failedAt).toBeDefined()
     expect(result.failedAt!.callee).toBe('twistExtrude')

@@ -56,7 +56,7 @@ export interface PunchHoleParams {
   baseFeature?: Shape
   /** Cut-plane offset along its normal (mm). */
   offset?: number
-  /** Taper on the hole walls (degrees; default 0 = straight wall). Built as a frustum via occt loft. */
+  /** Taper on the hole walls (radians; default 0 = straight wall). Built as a frustum via occt loft. */
   draftAngle?: number
   /** UV mapping mode for contour placement (default `'original'`). */
   scaleMode?: 'original' | 'bounds' | 'native'
@@ -145,7 +145,7 @@ export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: P
   let depth = punchDepth(kernel, solid, params.height ?? null)
 
   const draft = params.draftAngle ?? 0
-  const draftRad = (draft * Math.PI) / 180
+  const draftRad = draft
 
   // Punch inward = opposite the host face outward normal.
   const n0 = kernel.surfaceNormal(host, 0, 0)
@@ -321,7 +321,7 @@ export function buildPunchHole(kernel: BrepEngineApi, params: PunchHoleParams): 
  * @param params.upTo - terminate at a target plane/face/extent instead of a fixed height: FaceTopoRef | 'last' | 'first' | CadQuery selector string | {plane:{point,normal}}. BREP-only.type:any required:false
  * @param params.baseFeature - support body for `upTo` extent/selector; defaults to `on`.type:Shape required:false
  * @param params.offset - cut-plane offset along its normal (mm).type:number required:false
- * @param params.draftAngle - wall taper in degrees (default 0 = straight; built as an occt loft frustum).type:number required:false
+ * @param params.draftAngle - wall taper in radians (default 0 = straight; built as an occt loft frustum).type:number required:false
  * @param params.scaleMode - UV mapping: 'original' | 'bounds' | 'native'.type:string required:false
  * @example
  * // loop = 一个闭合 2D 轮廓：{ segments: [{ kind: 'line', x1, y1, x2, y2 }, ...] }

@@ -134,15 +134,15 @@ function assertCircularArgs(axis: unknown): void {
 
 /**
  * Resolve the per-instance step angle of a circular pattern: the caller's
- * `angleStep` in degrees, or the full-circle share `360 / count` when omitted.
+ * `angleStep` in radians, or the full-circle share `2π / count` when omitted.
  *
  * `count` instances (original included) sit at `0, step, …, (count−1)·step`;
  * a step of 0 or ≥ 360° makes instances coincide or wrap past a full turn, so
  * it is rejected instead of silently producing a degenerate pattern.
  *
  * @param count - number of instances (original included).
- * @param angleStep - caller-supplied step in degrees, or undefined for the default.
- * @returns the step angle in degrees.
+ * @param angleStep - caller-supplied step in radians, or undefined for the default.
+ * @returns the step angle in radians.
  */
 function circularStep(count: number, angleStep: number | undefined): number {
   if (!Number.isInteger(count) || count < 1) {
@@ -157,13 +157,14 @@ function circularStep(count: number, angleStep: number | undefined): number {
       },
     )
   }
-  const step = angleStep === undefined ? 360 / count : angleStep
-  if (count > 1 && (!Number.isFinite(step) || step === 0 || Math.abs(step) >= 360)) {
+  const FULL_TURN = 2 * Math.PI
+  const step = angleStep === undefined ? FULL_TURN / count : angleStep
+  if (count > 1 && (!Number.isFinite(step) || step === 0 || Math.abs(step) >= FULL_TURN - 1e-12)) {
     throw faijsError(
       'E_PATTERN_INVALID_STEP',
-      `[api/circularPattern] angleStep must be a non-zero angle with |angleStep| < 360 when count > 1, got ${String(step)}`,
+      `[api/circularPattern] angleStep must be a non-zero angle with |angleStep| < 2π when count > 1, got ${String(step)}`,
       {
-        hint: '相邻两份的夹角（度）；缺省 = 360/count。整周请把 count 写足或省略 angleStep。',
+        hint: '相邻两份的夹角（弧度）；缺省 = 2π/count。需要按度写可写 DEGREE(30)。整周请把 count 写足或省略 angleStep。',
         docsRef: '#circularpattern',
       },
     )
@@ -183,11 +184,11 @@ function circularStep(count: number, angleStep: number | undefined): number {
  * @param input - 目标几何。type:Shape required:true
  * @param axis - 旋转轴方向。type:[x,y,z] required:true
  * @param count - 副本总数（含原位置）。type:number required:true
- * @param angleStep - 相邻两份夹角（度，缺省 360/count）。type:number required:false
+ * @param angleStep - 相邻两份夹角（弧度，缺省 2π/count）。type:number required:false
  * @param center - 旋转轴上一点（缺省原点）。type:[x,y,z] required:false
  * @example
  * const p = cad.circularPattern(part0, [0, 0, 1], 6)
- * const arc = cad.circularPattern(part0, [0, 0, 1], 4, 30)
+ * const arc = cad.circularPattern(part0, [0, 0, 1], 4, DEGREE(30))
  */
 export const circularPattern = defineOp({
   brep(input: Shape, axis: Vec3, count: number, angleStep?: number, center: Vec3 = [0, 0, 0]) {
@@ -207,7 +208,7 @@ export const circularPattern = defineOp({
 
     const replicas: ReplicaTransform[] = []
     for (let k = 0; k < count; k++) {
-      const theta = (-k * step * Math.PI) / 180
+      const theta = -k * step
       replicas.push({
         label: `replica[${k}]`,
         inverse: (c) => rotateAroundAxis(c, toBrepVec(center), u, theta),

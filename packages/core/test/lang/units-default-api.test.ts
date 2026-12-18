@@ -67,7 +67,7 @@ describe('cad.setUnits and dimension defaults', () => {
     expect(bare.length).toBe(1)
     expect(bare[0]).toContain('6 occurrences')
     expect(bare[0]).toContain('length defaults to mm')
-    expect(bare[0]).toContain('angle defaults to degree')
+    expect(bare[0]).toContain('angle defaults to radian')
     const entries = (r as unknown as { warningEntries?: Array<{ code?: string }> }).warningEntries ?? []
     expect(entries.filter((e) => e.code === 'E_DIM_BARE_NUMBER').length).toBe(1)
   })

@@ -148,7 +148,7 @@ describe('S4 实体偏置族剩余 — sweep 单边脊柱（occt 正例，脚本
     // MakePipe 的壳口径。
     const s = await shapeOf(
       'brep',
-      `let part0 = cad.circleArc([0,0,0],[0,1,0],2,0,360)\n` +
+      `let part0 = cad.circleArc([0,0,0],[0,1,0],2,0,DEGREE(360))\n` +
       `let part1 = cad.wire([[0,0,0],[0,20,0]])\n` +
       `let part2 = cad.sweep(part0, part1)\n`,
       'part2',
@@ -229,7 +229,7 @@ describe('S4 实体偏置族剩余 — TS 级直连（L1 覆盖门禁）', () =>
   it('D. sweep 直连：edge 截面 → 实体（edge 被包成 wire，闭合 ⇒ 实体）', async () => {
     const runtime = new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
     const result = await runtime.execute(
-      `let part0 = cad.circleArc([0,0,0],[0,1,0],2,0,360)\nlet part1 = cad.wire([[0,0,0],[0,20,0]])\n`,
+      `let part0 = cad.circleArc([0,0,0],[0,1,0],2,0,DEGREE(360))\nlet part1 = cad.wire([[0,0,0],[0,20,0]])\n`,
     )
     const profile = result.outputs.get(asPartName('part0')) as Shape
     const spine = result.outputs.get(asPartName('part1')) as Shape

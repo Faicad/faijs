@@ -210,11 +210,12 @@ function buildInstanceHandles(input: Shape, rule: Record<string, unknown>, mode:
     const count = assertCount(rule.count)
     const axis = norm(dirOf(rule.axis, [0, 0, 1], 'axis'))
     const center = dirOf(rule.center, [0, 0, 0], 'center')
-    const stepRaw = rule.step === undefined ? 360 / count : Number(rule.step)
-    if (count > 1 && (!Number.isFinite(stepRaw) || stepRaw === 0 || Math.abs(stepRaw) >= 360)) {
+    const FULL_TURN = 2 * Math.PI
+    const stepRaw = rule.step === undefined ? FULL_TURN / count : Number(rule.step)
+    if (count > 1 && (!Number.isFinite(stepRaw) || stepRaw === 0 || Math.abs(stepRaw) >= FULL_TURN - 1e-12)) {
       throw new FaiProfileError(
         'E_PATTERN_INVALID_STEP',
-        `pattern.step must be a non-zero angle with |step| < 360 when count > 1, got ${String(stepRaw)}`,
+        `pattern.step must be a non-zero angle with |step| < 2π when count > 1, got ${String(stepRaw)}`,
       )
     }
     const step = stepRaw
@@ -224,7 +225,7 @@ function buildInstanceHandles(input: Shape, rule: Record<string, unknown>, mode:
         if (k === 0) {
           handles.push(kernel.copyShape(solid) as BrepHandle)
         } else {
-          const theta = (k * step * Math.PI) / 180
+          const theta = k * step
           handles.push(
             kernel.rotate(solid, {
               point: { x: center[0], y: center[1], z: center[2] },
@@ -356,7 +357,7 @@ async function planSolidPattern(
     return asShape(linearPattern(input, dirOf(obj.dir, [1, 0, 0]), Number(obj.count), Number(obj.spacing)))
   }
   if (mode === 'polar') {
-    // `circularPattern` 的夹角单位是**度**（脚本面惯例），规则里的 `step` 同口径。
+    // `circularPattern` 的夹角单位是**弧度**（2026-12-18 统一），规则里的 `step` 同口径。
     return asShape(
       circularPattern(
         input,
@@ -426,7 +427,7 @@ interface PatternFn {
  *
  * 支持的规则（其余模式显式报错，不猜）：
  * - `{ mode: 'linear', dir?: [x,y,z], count, spacing }`
- * - `{ mode: 'polar', axis?: [x,y,z], count, step?, center? }`（`step` 缺省 360/count，单位度）
+ * - `{ mode: 'polar', axis?: [x,y,z], count, step?, center? }`（`step` 缺省 2π/count，单位弧度）
  * - `{ mode: 'grid', x: { dir?, count, spacing }, y: { dir?, count?, spacing } }`
  * - `{ mode: 'sites', sites: [[x,y,z], …] }`（三维绝对位置表，实例原点平移到各点）
  *

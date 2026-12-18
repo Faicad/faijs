@@ -41,7 +41,7 @@ import type { OcctKernel, ShapeHandle, Vec3 } from 'occt-wasm'
 /** Max |Δr|/|Δt| (rad) treated as degenerate — the sweep keeps exact cones
  *  well above this; everything below MAY be canonicalized. */
 const SLOPE_TOL = 1e-3
-/** |angle| within this of 360° counts as a full revolution. */
+/** |angle| within this of 2π rad counts as a full revolution. */
 const FULL_ANGLE_EPS = 1e-6
 /** Min radius (mm) of a degenerate edge for the repair to apply. */
 const MIN_RADIUS = 1e-3
@@ -95,7 +95,7 @@ const add = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + 
  * @param shape - the profile shape handed to revolveVec.
  * @param center - a point on the revolve axis.
  * @param direction - revolve axis direction (need not be normalized).
- * @param angleDeg - revolve angle in degrees (repair applies at ±360 only).
+ * @param angleRad - revolve angle in radians (repair applies at ±2π only).
  * @returns the repaired solid handle, or `undefined` when no repair applies
  *  (caller takes the plain sweep path — zero behavior change).
  */
@@ -104,10 +104,10 @@ export function repairDegenerateRevolve(
   shape: ShapeHandle,
   center: Vec3,
   direction: Vec3,
-  angleDeg: number,
+  angleRad: number,
 ): ShapeHandle | undefined {
   // Full revolution only — the frustum primitive is a full 2π solid.
-  if (Math.abs(Math.abs(angleDeg) - 360) > FULL_ANGLE_EPS) return undefined
+  if (Math.abs(Math.abs(angleRad) - 2 * Math.PI) > FULL_ANGLE_EPS) return undefined
   // Single planar face only.
   if (k.getShapeType(shape) !== 'face') return undefined
   if (k.surfaceType(shape) !== 'plane') return undefined
@@ -200,8 +200,8 @@ export function repairDegenerateRevolve(
   // ── revolve the modified profile (well-defined solid) ──
   // Snap to the exact full circle — callers may pass 360 ± float noise
   // (e.g. L3 `(angle*180)/π` of 2π) and the sweep must treat it as closed.
-  const angleRad = angleDeg >= 0 ? Math.PI * 2 : -Math.PI * 2
-  const revMod = k.revolve(modFace, { point: center, direction: dir }, angleRad)
+  const fullTurnRad = angleRad >= 0 ? Math.PI * 2 : -Math.PI * 2
+  const revMod = k.revolve(modFace, { point: center, direction: dir }, fullTurnRad)
 
   // ── exact frustums, placed on the axis ──
   const zAxis: Vec3 = { x: 0, y: 0, z: 1 }

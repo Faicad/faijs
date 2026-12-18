@@ -3,7 +3,7 @@
  *
  * 为什么不从 `pts` 拟合：`pts` 是按弦高采样后的折线，圆弧只剩离散点。精确段直接读
  * 内核 L1 可选能力 `curveData(edge)`（圆心/半径/轴向/参数域），角度一律输出为**度**
- * （内核原生弧度经 `× RADIAN` 换算）。引擎无 `curveData` 时不伪造，整层记
+ * （内核原生弧度经 `→ toDegrees` 换算）。引擎无 `curveData` 时不伪造，整层记
  * `'segments-unavailable'`；有曲线但种类非 line/circle 时如实标 `other`（附带 2D
  * 样条数据当内核提供 NURBS）。
  */
@@ -21,7 +21,7 @@ import type {
 } from './contract'
 import type { Point2, Vec3 } from './plane-geometry'
 import { project2D } from './plane-geometry'
-import { RADIAN } from '../../units'
+import { toDegrees } from '../../units'
 
 /** 段构造所需的平面上下文（点 + 2D 基 + 单位法向）。 */
 export interface SegmentPlaneContext {
@@ -154,8 +154,8 @@ export function loopSegments(
       const c2 = project2D([snap.center.x, snap.center.y, snap.center.z], basis, ctx.point)
       const dx = s2[0] - c2[0]
       const dy = s2[1] - c2[1]
-      const startDeg = Math.atan2(dy, dx) * RADIAN
-      const sweepDeg = Math.abs(range.last - range.first) * RADIAN
+      const startDeg = toDegrees(Math.atan2(dy, dx))
+      const sweepDeg = toDegrees(Math.abs(range.last - range.first))
       // In-plane orientation: +axis·normal means increasing curve parameter turns CCW in (u, v).
       const dot = snap.axis.x * ctx.normal[0] + snap.axis.y * ctx.normal[1] + snap.axis.z * ctx.normal[2]
       const ccw = (dot >= 0 ? 1 : -1) * traversalSign > 0

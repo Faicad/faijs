@@ -132,7 +132,7 @@ function describeSlotType(type: SlotType): string {
     case 'number':
       return 'a number'
     case 'angle':
-      return 'a number of degrees'
+      return 'a number of radians'
     case 'vec3':
       return 'an [x, y, z] array of three numbers'
     case 'object':

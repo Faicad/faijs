@@ -67,18 +67,18 @@ export function translationMatrix(v: readonly [number, number, number]): number[
 }
 
 /**
- * 3×4 rotation matrix rotating `angleDeg` degrees around the axis (unit-ized)
+ * 3×4 rotation matrix rotating `angleRad` radians around the axis (unit-ized)
  * passing through `center`. Rodrigues formula, column-vector convention.
  *
  * @param axis - Rotation axis (unit-ized internally).
  * @param center - Point the rotation passes through.
- * @param angleDeg - Rotation angle in degrees.
+ * @param angleRad - Rotation angle in radians.
  * @returns The 3×4 rotation matrix.
  */
 export function rotationMatrix(
   axis: readonly [number, number, number],
   center: readonly [number, number, number],
-  angleDeg: number,
+  angleRad: number,
 ): number[] {
   let [ux, uy, uz] = axis
   const len = Math.hypot(ux, uy, uz)
@@ -86,7 +86,7 @@ export function rotationMatrix(
   ux /= len
   uy /= len
   uz /= len
-  const th = (angleDeg * Math.PI) / 180
+  const th = angleRad
   const c = Math.cos(th)
   const s = Math.sin(th)
   const t = 1 - c

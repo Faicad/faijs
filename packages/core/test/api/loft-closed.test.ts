@@ -39,7 +39,7 @@ describe('cad.loft closed', () => {
   it('lofts four sections into a closed ring', async () => {
     const square = (rx: number, ry: number, x: number, y: number): string =>
       `cad.translate(cad.rotate_euler(cad.wire([[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]], { closed: true }), ` +
-      `{ angles: [${rx},${ry},0] }), [${x},${y},0])`
+      `{ angles: [${rx} * DEGREE,${ry} * DEGREE,0] }), [${x},${y},0])`
 
     const code = [
       `let s0 = ${square(-90, 0, 10, 0)}`,
