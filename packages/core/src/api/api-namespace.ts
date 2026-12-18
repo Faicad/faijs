@@ -45,6 +45,7 @@ import { sections } from './sections/sections'
 import { profileFromRings } from './sections/profile-from-rings'
 import { sectionsToJson } from './sections/sections-to-json'
 import { compareSections } from './sections/compare'
+import { bandProfiles, formatBandProfilesSummary, sliceBandProfiles } from './band-profiles'
 import { faceFromWire } from './face-from-wire'
 import { helix } from './helix'
 import { surface } from './surface'
@@ -198,6 +199,8 @@ export function createApiNamespace(): LibNamespace {
     setUnits,
     // 截面数据契约（2026-12-15）：sections 与 cad_mesh.sections 同名同参同产物。
     sections, profileFromRings, sectionsToJson, compareSections,
+    // P2：band 精确截面轮廓（section_profiles.py 的 web/Node 同源实现）。
+    bandProfiles, sliceBandProfiles, formatBandProfilesSummary,
     // D1 选项 C：四个 transform op 全留核心（translate 小程序端在用，同族不拆散）。
     translate, rotate_euler, scale, scale3d,
     chamfer, fillet,

@@ -168,6 +168,12 @@ export type {
   StepGeomSummary,
 } from './step/step-geom'
 export { analyzeStepGeometry, formatAnalyzeGeometryReport } from './step/analyze-geometry'
+// P2：band 精确截面轮廓（Python section_profiles.py 的 web/Node 同源实现）。
+export { bandProfiles, formatBandProfilesSummary, sliceBandProfiles } from './api/band-profiles'
+export type {
+  BandAxis, BandProfileSet, BandProfilesOptions, BandProfilesSlice,
+  BandProfilesSliceOptions, BandProfilesSummaryOptions, BandSeg,
+} from './api/band-profiles'
 export type {
   AnalyzeStepGeometryOptions,
   StepGeomEdgeCurveReport,

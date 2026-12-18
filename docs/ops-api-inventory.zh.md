@@ -136,7 +136,28 @@ const c = cad.approximatePoints([[0,0,0],[5,3,0],[10,0,0]])
 
 > 平台 op：仅 occt 引擎（原生 approximatePoints，tolerance 缺省 1e-3）。
 
-### 3.2 `beginSketch` ✅
+### 3.2 `bandProfiles` ✅
+
+沿主轴分段提取 band 精确截面轮廓（`section_profiles.py` 的 faijs / web 版本）。 内核在每个 band 中截面直接 `sectionByPlane`，交线经 `curveData` 变成精确 line / arc / other 段（角度为**度**），穿环与分岛复用 `section-face.ts`；面积用 Green 公式解析计算，并对每个 band 在 `checkLevels` 处调用内核 `getSurfaceArea` 做恒定截面自检（`band_checks`）。
+
+```js
+const bp = cad.bandProfiles(part, { axis: 'y', origin: [57.5, 160, 647.5] })
+console.log(bp.bands, bp.islands['0'][0].area, bp.band_checks[0].constantCrossSection)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | 目标实体（必须有 BREP 句柄） |
+| `axis` | `string` | ✅ | — | 棱柱主轴 `'x' | 'y' | 'z'`（必填） |
+| `origin` | `Vec3` |  | — | 局部原点偏移 `[x,y,z]`（local = world + origin）；缺省 [0,0,0] |
+| `areaTol` | `number` |  | — | band 恒定截面相对面积容差；缺省 1e-4 |
+| `checkLevels` | `number[]` |  | — | band 内检查位比例数组；缺省 [0.25, 0.5, 0.75] |
+
+**同步**。BandProfileSet 纯数据（及字段说明）。
+
+> 返回纯数据（非 Shape），所以是普通函数形态。输出与 Python `profiles.json` 字段同构：`{ v, unit, angleUnit, plane, axis, origin, radii, bands, islands, band_checks, warnings }`。`angleUnit` 恒为 `'deg'`：`arc.a1/a2` 是**度**（不再是 弧度，字段名沿用 profiles.json）；`plane.u/v` 显式给出（axis y 的 v=+Z，与 `cad.sections` 的 v=-Z 不同）。引擎无 `curveData` / `surfaceData` 时直接报 `E_BAND_PROFILES_NO_CURVE_DATA` / `E_BAND_PROFILES_NO_SURFACE_DATA`，不退回 折线拟合（无回退原则）。`bands` 由主轴法向平面（端帽/台阶面）的局部高度得出； `radii` 为轴向平行圆柱半径词表；`islands` 按面积降序，环起点归一到 `(u,v)` 字典序最小段起点、外环 CCW / 孔环 CW。`band_checks` 每 band 在 `checkLevels`（缺省 [0.25, 0.5, 0.75]）处用内核面积判断 `constantCrossSection`。
+
+### 3.3 `beginSketch` ✅
 
 开一个链式草图 builder —— 草图链是默认建模惯用法。 整链一条语句即可执行（`cad.beginSketch('XY').rect(60, 40).extrude(10)`）； 语句位链元数据零登记，宿主要逐步特征节点先 `expandChains(code)` 展开 （`check` 对链式语句逐行警告 `metadata invisible`）。位置参数、字段别名、 游标画笔、`hole:true`、句柄引用、终端 `.extrude()` 的完整契约见 sketch-contract §6。
 
@@ -153,7 +174,7 @@ let f = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)
 
 > 草图链入口：返回 builder（非 Shape）；`.build()` 交 `cad.createSketch` 同一条 op 路径，终端 `.extrude()` 走 `cad.extrude` 同一条 op。
 
-### 3.3 `box` ✅
+### 3.4 `box` ✅
 
 创建长方体。
 
@@ -177,7 +198,7 @@ cad.alignTo(cad.box(10 * MM, 20 * MM, 30 * MM), { x: ['center', 0], y: ['center'
 
 **同步**。Shape 长方体几何，可作为后续 op 的输入。
 
-### 3.4 `circleArc` ✅
+### 3.5 `circleArc` ✅
 
 构造圆弧：圆心 + 法向 + 半径 + 起止角（度，绕法向右手逆时针）。
 
@@ -197,7 +218,7 @@ const a = cad.circleArc([0,0,0], [0,0,1], 5, 0, 90)
 
 > 中立 op：角度基准由本 op 定死（世界 +X 在圆面内的投影为 0°，绕法向逆时针为正）， **参数起点恒为 startAngle 对应的点**，两个引擎给出同一条弧、同一方向。闭合边 （跨度 360°）的接缝位置随引擎、几何无差别。跨度超过 360° 报 `E_CIRCLEARC_SPAN`。 角度单位是**度**（内部换算弧度传给引擎）。
 
-### 3.5 `cone` ✅
+### 3.6 `cone` ✅
 
 创建圆锥体。radiusTop 等于 radiusBottom 时即圆柱，0 为尖锥。 落位：`pnt` 是**底面轴心**（FreeCAD `Part.makeCone`），缺省原点 ⇒ 底面在 z=0、沿 +Z 延伸。
 
@@ -218,7 +239,7 @@ const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
 
 **同步**。Shape 圆锥体几何，可作为后续 op 的输入。
 
-### 3.6 `convexHull` ✅
+### 3.7 `convexHull` ✅
 
 点集构造 → Result(Solid)，单产物，brep-op
 
@@ -236,7 +257,7 @@ convexHull(points: Vec3[]): Shape
 >
 > 实现：`brep-operations/hullFns.ts#convexHullBrep`。
 
-### 3.7 `createSketch` ✅
+### 3.8 `createSketch` ✅
 
 Sketch (semantic shapes / geometry + constraints) → solve → face / outer wire. 两条入口（二选一）： - `shapes`：语义图元（矩形/圆/……/画笔图元/close）→ 库面 `expandShapes` 展开成 canonical 几何 + 形状自带约束，再与调用方给的 `constraints` 合并求解； - `geoms`：直接给展开后的 canonical 几何（存量语句形态）。 BREP-only (the `cad` face has only the BREP chain); mesh modelling lives in the separate `cad_mesh` namespace. Sketch APIs are never part of the mesh face — industry precedent (CadQuery, FreeCAD) solves sketches onto exact BREP edges. 推荐写法：草图链整链一条语句——`cad.beginSketch('XY').rect(60, 40) .circle(5, { hole: true }).extrude(10)` 是默认建模惯用法（执行原样放行；语句位链 元数据零登记，宿主要逐步特征节点先 `expandChains` 展开，`check` 逐行警告 `metadata invisible`）。位置参数、字段别名、游标画笔、`hole:true`、句柄引用、 终端 `.extrude()` 都在这条路上。下面的例子先给整链金样例与逐图元种类示例 （模型该照着写的样子），最后是对象式 `cad.createSketch` 的参数参考。
 
@@ -351,7 +372,7 @@ constraints: [{ kind:'horizontal', of: { tag:'bottom' } }, { kind:'length', of: 
 
 **异步**。Shape 平面几何（求解后构面）；`as:'wire'` 时返回外环 1D 曲线。
 
-### 3.8 `cylinder` ✅
+### 3.9 `cylinder` ✅
 
 创建圆柱体。 落位：`pnt` 是**底面轴心**（FreeCAD `Part.makeCylinder`），缺省原点 ⇒ 底面在 z=0、沿 +Z 延伸。
 
@@ -371,7 +392,7 @@ const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
 
 **同步**。Shape 圆柱体几何，可作为后续 op 的输入。
 
-### 3.9 `draftPrism` ✅
+### 3.10 `draftPrism` ✅
 
 拔模棱柱：把平面基底（face 或 wire）沿方向挤出，并施加拔模角（上下截面渐变）。
 
@@ -389,7 +410,7 @@ const s = cad.draftPrism(squareFace, [0, 0, 10], 5)
 
 > 平台 op：仅 occt 引擎（原生 draftPrism，形参即 angleDeg——角度单位是**度**， 原生内部换算）。角度为 0 时等价普通挤出。
 
-### 3.10 `dxfExtrude` ⚠️
+### 3.11 `dxfExtrude` ⚠️
 
 从二维 DXF 轮廓挤出零件（拓扑操作）。
 
@@ -415,7 +436,7 @@ const s = cad.dxfExtrude({ dxf: 'logo.dxf', depth: 5, targetLongSide: 20, faceCe
 >
 > faceCenter 只有 BREP 实现：mesh 几何上传 faceCenter 会显式报错（不静默忽略）。不给 faceCenter 时保持历史行为（XY 居中、Z 底部对齐原点）。
 
-### 3.11 `edge` ✅
+### 3.12 `edge` ✅
 
 两顶点构造边。顶点入参可以是 vertex Shape，也可以是 `[x,y,z]` 点。
 
@@ -432,7 +453,7 @@ const e = cad.edge([0,0,0], [10,0,0])
 
 > 中立 op：L1 `makeLineEdge`（顶点 Shape 经 `vertexPosition` 取值，不物化顶点 —— smlib 没有 `makeVertex`）。occt 上等价于旧的 `makeEdge(v,v)`，几何一致。
 
-### 3.12 `ellipseArc` ✅
+### 3.13 `ellipseArc` ✅
 
 构造椭圆弧：中心 + 法向 + 长短半轴 + 起止角（度）。
 
@@ -453,7 +474,7 @@ const a = cad.ellipseArc([0,0,0], [0,0,1], 10, 5, 0, 90)
 
 > 中立 op（occt + smlib）。角度单位是**度**（L1 契约收弧度，op 边界换算）。语义如实： occt 走原生解析椭圆（`curveType` = `ellipse`，参数域 = [起角, 止角]，经内核轴基旋转对齐后 端点落在契约帧的起止角点）；smlib 走精确有理二次 NURBS（`curveType` = `bspline`、 参数域 = [0, nSeg]、nSeg = ceil(|跨度|/90°)）。负跨度 = 顺时针（CW）—— 走向按 `shapeOrientation` 读：occt 上是 REVERSED 边，smlib 上是真实反向参数化。跨度必须 0 < |end − start| <= 360（度），否则 E_ELLIPSEARC_ZERO_SPAN / E_ELLIPSEARC_SPAN。
 
-### 3.13 `ellipseEdge` ✅
+### 3.14 `ellipseEdge` ✅
 
 构造整椭圆边：中心 + 法向 + 长半轴 + 短半轴。
 
@@ -472,7 +493,7 @@ const e = cad.ellipseEdge([0,0,0], [0,0,1], 10, 5)
 
 > 中立 op（occt + smlib）。语义如实、不抹平：occt 走原生解析椭圆 ⇒ `curveType` 报 `ellipse`（解析面、弧长积分精确）；smlib 走**精确有理二次 NURBS** ⇒ `curveType` 报 `bspline`、侧面是 NURBS 面，点几何与解析椭圆同值（残差 ~1e-16）、长度积分相对 ~1e-6。 跨引擎对拍**比采样几何，不比类型标签**。要求 majorRadius >= minorRadius。
 
-### 3.14 `ellipsoid` ✅
+### 3.15 `ellipsoid` ✅
 
 纯数值整件构造（rx/ry/rz → ValidSolid），brep-op
 
@@ -493,7 +514,7 @@ ellipsoid(rx: number, ry: number, rz: number, options?: EllipsoidOptions): Shape
 >
 > 实现：`brep-operations/primitiveFns.ts#ellipsoidBrep`。
 
-### 3.15 `faceFromWire` ✅
+### 3.16 `faceFromWire` ✅
 
 平面 wire → face：由闭合平面 wire 构造面（可选孔 wire）。
 
@@ -512,7 +533,7 @@ const box = cad.extrude(face, 5)
 
 > 中立 op：L1 makeFace 两引擎 dialect（brepkit 侧 makeFaceFromWire）。 平面限定——非平面 wire 抛 E_FACE_FROM_WIRE_NOT_PLANAR（走 cad.nonPlanarFace）。
 
-### 3.16 `faceOnSurface` ✅
+### 3.17 `faceOnSurface` ✅
 
 在已有曲面上建面：以宿主面（承载曲面）为底，用曲面上的闭合 wire 圈出新面。
 
@@ -529,7 +550,7 @@ const f = cad.faceOnSurface(cylFace, boundaryWire)
 
 > 平台 op：仅 occt 引擎（原生 makeFaceOnSurface，L1 契约无对应成员）。 非 occt 引擎执行前报错；brep_mock 不拦截。
 
-### 3.17 `fromMesh` ✅
+### 3.18 `fromMesh` ✅
 
 网格 → BREP 实体（方案 §6.2 的唯一跨界入口之一）。 有损重建：曲面、面边界、拓扑与公差都会丢，`fromMesh(fromBrep(x))` 不等于 `x`。 失败时抛带诊断的 `E_FROM_MESH_*`（空网格 / 无引擎 / 重建失败 / 非实体），语句边界 自动落成 `ExecutionResult.failedAt`。
 
@@ -545,7 +566,7 @@ const s = cad.fromMesh(m, { tol: 1e-4 })
 
 **异步**。Promise<Shape> 持内核句柄的实体。
 
-### 3.18 `halfSpace` ✅
+### 3.19 `halfSpace` ✅
 
 构造无限半空间实体（无界布尔工具）。
 
@@ -563,7 +584,7 @@ const lower = cad.cut(part0, half)
 
 > 平台 op：仅 occt 引擎（原生 halfSpace，L1 契约无对应成员）。非 occt 引擎 执行前报错；brep_mock 不拦截。产物是**无界实体**：面载荷为空（无有限面可 离散），单独渲染无意义，用法是喂给布尔 op 作工具 （`cad.cut(part0, cad.halfSpace({ origin: [0,0,5], normal: [0,0,1] }))` 切出 z<=5 的一半）。
 
-### 3.19 `helix` ✅
+### 3.20 `helix` ✅
 
 构造螺旋线（1D 曲线）。
 
@@ -585,7 +606,7 @@ const lh = cad.helix({ radius: 5, pitch: 2, turns: 3, handed: 'left' })
 
 > 全平台中立 op：手性是 L1 `makeHelixWire` 的形参（`leftHanded`）——右手两引擎都可建（brepkit 侧为采样拟合近似）；左手仅 occt 原生支持，brepkit 适配器显式失败（不镜像兜底）。
 
-### 3.20 `import_brep` ✅
+### 3.21 `import_brep` ✅
 
 平台 BREP 资产导入：把容器 `assets/` 里的冻结 BREP 载体装成持 OCCT 句柄的 Shape。 `asset` = 资产名（去扩展名，沿用 `FsAssetResolver` 的 `key = basename(file)` 规则）， 由宿主资产解析器按 key 解析（与 `cad.load` 同套解析器）。
 
@@ -605,7 +626,7 @@ const a = cad.import_brep({ asset: 'Array001.Shape' })
 >
 > GOTCHA（2026-09-30）：必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记（shape.ts attachBrep 只落语句键表，因为 fromBrep 时刻 shape 还没被 executor 命名）。裸函数产物没有 part 键表 → 下游 place 的 inputRoleTable（tableOfPart）拿到 undefined → place 产物 roleTable 断流 → edgeRef 报 "input shape has no role table (nameless shape)"（fcstd 语料 43 例，如 ISO4032_Hex_Nut_M10 的 chamfer(Pocket001__place)）。
 
-### 3.21 `import_step` ✅
+### 3.22 `import_step` ✅
 
 api import_step — 任意路径 STEP 文件导入 op 与 `import_brep`（容器资产）和 `cad.load`（编辑器 FileRef）的职责切分： - `cad.import_step` 是 faijs **平台**几何 op：单一本地路径（宿主 `resolveFile`）， OCCT STEPControl_Reader 读入，返回持 OCCT 句柄 + roleTable 的 Shape。 - `import_brep` 读的是容器 `assets/` 里的冻结 BREP 资产（key，去扩展名）； `cad.load` 是 `../3d_editor` 的「文件导入 Feature」（key/path/url 三键分流、 画布语句位置语义），平台侧不要复用它（C7）。 非实体（wire/face/shell）一等公民（C6，对齐 import_brep）：始终 allowNonSolid。 STEP 是 BREP 专属格式：mesh / 无内核模式抛 E_BREP_UNSUPPORTED。
 
@@ -631,7 +652,7 @@ const b = cad.import_step({ path: 'D:/models/clamp.step', normalize: true })
 >
 > GOTCHA（2026-09-30）：与 import_brep 同——必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记；裸 async 函数产物没有 part 键表，下游 place/edgeRef 报 "input shape has no role table (nameless shape)"。
 
-### 3.22 `interpolateWithTangents` ✅
+### 3.23 `interpolateWithTangents` ✅
 
 点集**插值**曲线，带端点切向约束（三次 B 样条，过全部点且端点切向指定）。
 
@@ -649,7 +670,7 @@ const c = cad.interpolateWithTangents([[0,0,0],[5,3,0],[10,0,0]], [1,0,0], [1,0,
 
 > 平台 op：仅 occt 引擎（原生 interpolatePointsWithTangents）。两端切向非零。
 
-### 3.23 `liftCurve2d` ✅
+### 3.24 `liftCurve2d` ✅
 
 把 2D 点集抬升到指定平面上，构造平面 wire。
 
@@ -668,7 +689,7 @@ const w = cad.liftCurve2d([[0,0],[10,0],[10,5]], [0,0,0], [0,0,1], [1,0,0])
 
 > 平台 op：仅 occt 引擎（原生 liftCurve2dToPlane，L1 契约无对应成员）。 非 occt 引擎执行前报错；brep_mock 不拦截。 坐标收 `[x,y]` 数对（脚本面习惯），内部转成上游的 `{x,y}` 对象； planeZ/planeX 须非零且互不平行。
 
-### 3.24 `load` ✅ 🚫
+### 3.25 `load` ✅ 🚫
 
 加载几何资产。`file` 指定资产名（用户上传文件名，不含路径、含后缀），内容经宿主资产解析器按名解析，**引用而非拷贝**。
 
@@ -694,7 +715,7 @@ const p = cad.load({ file: 'model.step' })
 >
 > 本 op 要求导入物含实体（历史契约）。非实体（wire/face/shell）的导入是平台 `cad.import_brep` 的一等能力，不由本 op 承担。
 
-### 3.25 `makeBaseBox` ✅
+### 3.26 `makeBaseBox` ✅
 
 ```js
 (xLength: number, yLength: number, zLength: number) -> Shape3D
@@ -712,7 +733,7 @@ const p = cad.load({ file: 'model.step' })
 >
 > 实现：`brep-operations/primitiveFns.ts#makeBaseBoxBrep`。
 
-### 3.26 `makeSolid` ✅
+### 3.27 `makeSolid` ✅
 
 把已闭合的壳升为实体（输入是壳，不做缝合——缝合链见 `sewAndSolidify`）。
 
@@ -728,7 +749,7 @@ const s = cad.makeSolid(closedShell)
 
 > 平台 op：仅 occt 引擎（原生 makeSolid）。输入须为闭合 shell。
 
-### 3.27 `nonPlanarFace` ✅
+### 3.28 `nonPlanarFace` ✅
 
 由非平面闭合 wire 构造面（L1 `makeFace` 只处理平面 wire；本 op 补非平面缺口）。
 
@@ -744,7 +765,7 @@ const f = cad.nonPlanarFace(curvedBoundaryWire)
 
 > 平台 op：仅 occt 引擎（原生 makeNonPlanarFace）。wire 须闭合。
 
-### 3.28 `profile` ✅
+### 3.29 `profile` ✅
 
 从 2D 轮廓构造平面（creator，无输入）。仅 BREP 可用。 **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`（多链为 `compound`）；两者都是 2D， **永不被消费**（R6）——同一个 `f` 可以喂给多次 `cad.extrude`。喂进体积型语句后按 R7 隐式隐藏（`hiddenSource: 'implicit'`），`--include-2d` 可与实体一并导出。
 
@@ -770,7 +791,7 @@ const f = cad.profile({ contours: [loop] })
 
 **同步**。Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 线框（运行期 kind 为 `wire` / `edge`，多链为 `compound`）。
 
-### 3.29 `profileFromRings` ✅
+### 3.30 `profileFromRings` ✅
 
 把截面的有序环转成可喂 `cad.loft` / `cad.extrude` 的轮廓面。 每层产出一个 `Shape`（带孔时为一张带孔面），返回顺序与 `levels` 一致；空层被跳过 （不产出假轮廓）。
 
@@ -789,7 +810,7 @@ const blade = cad.loft(profs, { ruled: true })
 
 > 逆向建模的主路径：`cad_mesh.sections` → 本 op → `cad.loft`。`resample` / `align` / `ccw` 是**放样契约**而非风格偏好——各层点数不同、起点漂移、顺逆向混杂都会让直纹 面扭成麻花。空层被跳过（不产出假轮廓），返回顺序与所选层一致。`exact: true` 时 直接用环的精确 `segments`（line → line；arc → centerSweepArc，度；带样条的 other → spline），不再采样 `pts`，与 `resample` 互斥；缺段报 `E_PROFILE_FROM_RINGS_EXACT_UNAVAILABLE`。
 
-### 3.30 `punchHole` ✅
+### 3.31 `punchHole` ✅
 
 `cad.punchHole`: cut a face-placed 2D profile out of a solid.
 
@@ -812,7 +833,7 @@ const plate = cad.punchHole({ contours: [loop], on: cad.box(40, 40, 4), face: '>
 
 **同步**。Shape with the profile punched out of `on`.
 
-### 3.31 `screw` ✅
+### 3.32 `screw` ✅
 
 生成螺丝零件（螺纹 + 头型）。
 
@@ -844,7 +865,7 @@ const s = cad.screw({ system: 'metric', specIdx: 6, thread: 'coarse', length: 20
 >
 > pitchCustom 执行层已支持（makeScrew/threadBrep 均读取），codegen 曾不序列化（TODO）；当前已机械输出。
 
-### 3.32 `sketchOnFace` ✅
+### 3.33 `sketchOnFace` ✅
 
 `cad.sketchOnFace`: place 2D contours on a **planar** face of a solid and construct a Shape. Engine-neutral (no `engines` declaration): works on the OCCT BREP engine and the brepkit BREP engine. **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费** （面是 2D 产物，R6）。产物同样永不被消费，喂进体积型语句后按 R7 隐式隐藏 （`hiddenSource: 'implicit'`）。
 
@@ -863,7 +884,7 @@ const face = cad.sketchOnFace({ contours: [loop], on: cad.box(20, 20, 10), face:
 
 **同步**。Shape on the target face (face, or a wire curve when `as:'wire'`).
 
-### 3.33 `sketchOnPlane` ✅
+### 3.34 `sketchOnPlane` ✅
 
 `cad.sketchOnPlane`: place 2D contours on a plane and construct a Shape. **产物与消费**：缺省产物是 `face`（多轮廓为 `compound`），`as:'wire'` 是 `wire`（多链为 `compound`）。产物是 2D，**永不被消费**（R6）——同一个截面可喂给多次 `cad.sweep` / `cad.extrude`；喂进体积型语句后按 R7 隐式隐藏。
 
@@ -892,7 +913,7 @@ plane: { origin: [0, 0, 90], normal: [0, 1, 0], xAxis: [1, 0, 0] },
 
 **同步**。Shape on the target plane (face / face compound, or wire / wire compound when `as:'wire'`).
 
-### 3.34 `sketchOnSurface` ✅
+### 3.35 `sketchOnSurface` ✅
 
 `cad.sketchOnSurface`: place 2D contours on a face of a solid via UV-conform placement and construct a Shape. Curved/UV-conform variant of `cad.sketchOnFace` (which is now planar-only and engine-neutral). This op maps the contour into the face's `(u,v)` domain and snaps it to the surface, a step that needs the OCCT BREP platform, hence `engines: ['occt']`. **产物与消费**：缺省产物是 `face`，`as:'wire'` 是 `wire`；`on` 实体是只读宿主，**不被消费**。 UV 贴合产物是 2D，永不被消费（R6），喂进体积型语句后按 R7 隐式隐藏。
 
@@ -911,7 +932,7 @@ const sk = cad.sketchOnSurface({ contours: [loop], on: cad.cylinder(20, 30), fac
 
 **同步**。Shape on the target face (face, or a wire curve when `as:'wire'`).
 
-### 3.35 `sphere` ✅
+### 3.36 `sphere` ✅
 
 创建球体。
 
@@ -928,7 +949,7 @@ const r1 = cad.sphere(10, { pnt: [0, 0, 10], segments: 64 })
 
 **同步**。Shape 球体几何，可作为后续 op 的输入。
 
-### 3.36 `surface` ✅
+### 3.37 `surface` ✅
 
 由控制点阵构造 B 样条曲面。
 
@@ -946,7 +967,7 @@ const s = cad.surface({ points: [[-5,-5,0],[5,-5,0],[-5,5,0],[5,5,0]], rows: 2, 
 
 > 平台 op：仅 occt 引擎（原生 bsplineSurface）。非 occt 引擎执行前报错；brep_mock 不拦截。
 
-### 3.37 `svgExtrude` ⚠️
+### 3.38 `svgExtrude` ⚠️
 
 从二维 SVG 轮廓挤出零件（拓扑操作）。
 
@@ -972,7 +993,7 @@ const s = cad.svgExtrude({ svg: 'logo.svg', depth: 5, targetLongSide: 20, faceCe
 >
 > faceCenter 只有 BREP 实现：mesh 几何上传 faceCenter 会显式报错（不静默忽略）。不给 faceCenter 时保持历史行为（XY 居中、Y 底部对齐原点）。
 
-### 3.38 `sweep` ✅
+### 3.39 `sweep` ✅
 
 扫掠：把等截面沿任意三维中心线扫成（可空心）的实体，一次调用给出解析体积。 三条策略（`internal/sweep-strategy.ts`，全部实测）： - `single`——单边 / 同类型多边全 G1：内核一次扫，精确； - `miter`——有 G0 折角：一次扫 + `rightCorner` 斜接，0.9936（4 拐角）/ 0.9996（16 拐角）； - `segments`——混合边类型（弧 + 直腿）全 G1：逐段扫 + 共面接缝 fuse，精确； - `closed`——闭合中心线：一次扫掠，环面体积 = 面积 × 周长。 逐段直接 union 在折角上是错的（4×4/90° 实测 304，精确 320 —— 转角重叠被 fuse 吞掉、 外侧没有斜接补料，而且只差 5% 刚好压在 C1 容差界上），所以折角要么由内核给斜接， 要么按「逐段过量延伸 + 角平分面裁剪 + fuse」在策略层造（smlib 走这条）。 **引擎能力**（不支持的组合在扫掠前拒绝，`E_SWEEP_ENGINE_CAP`）： occt 全策略；smlib `single` / `miter`（平面折角内核给、空间折角策略层自补）/ `segments` / `closed`；brepkit 只 `single`（旧引擎，折角被 RMF 光滑掉）。 无解脊柱显式拒绝（带修法）：断裂 `E_SPINE_DISCONTINUOUS`、折返 `E_SPINE_FOLD`、 零长边 `E_SPINE_DEGENERATE`、混合 + 折角 `E_SPINE_MIXED_CORNER`、斜接必自交 `E_SPINE_MITER_SELF_INTERSECT`（含「延伸会越过相邻折点」这种造不出来的折角）。 判据：C1 体积（净面积 × 长度）、C2 端面法向 vs 端点切向（抓「截面没转」的塌陷， 15° 折角体积只偏 1.7% 也逃不掉；occt + smlib 可评，|dot| 判据不依赖 shapeOrientation）、 C3 产物 bbox 必须覆盖脊柱。
 
@@ -991,7 +1012,7 @@ const tube = cad.sweep(annulusFace, path)          // 一次调用，截面自�
 
 > 三引擎 op，能力按引擎分级（见上）。脊柱须为 wire；截面可以是 face（全部环 参与，外环扫实体、孔环 cut 出内腔）或闭合 wire。
 
-### 3.39 `tangentArc` ✅
+### 3.40 `tangentArc` ✅
 
 构造圆弧：过起点、以给定切向出发、终于终点（GC_MakeArcOfCircle 语义）。
 
@@ -1009,7 +1030,7 @@ const a = cad.tangentArc([0,0,0], [1,0,0], [5,5,0])
 
 > 中立 op：圆心由本 op 自己解（切向定方向、等距定位置），再走 L1 `makeArcEdge` （三点弧）⇒ occt / smlib 都能用，几何与 occt 原生 `GC_MakeArcOfCircle` 同解。 切向为零向量非法；切向与弦共线（弧退化成直线）报 `E_TANGENTARC_COLLINEAR`。
 
-### 3.40 `text` ⚠️
+### 3.41 `text` ⚠️
 
 生成文字零件（文字轮廓挤出，X/Z 居中、Y 底部对齐原点）。
 
@@ -1036,7 +1057,7 @@ const t = cad.text({ text: 'Hello', size: 20, depth: 5, faceCenter: [0, 0, 15], 
 >
 > faceCenter 只有 BREP 实现：mesh 几何上传 faceCenter 会显式报错（不静默忽略）。不给 faceCenter 时保持历史行为（X 居中、Y 底部对齐原点）。
 
-### 3.41 `thread` ✅
+### 3.42 `thread` ✅
 
 仅参数构造 → Result(Shape3D)，单产物，brep-op
 
@@ -1056,7 +1077,7 @@ thread(options: ThreadOptions): Shape
 >
 > 实现：`brep-operations/threadFns.ts#threadBrepOp`。
 
-### 3.42 `torus` ✅
+### 3.43 `torus` ✅
 
 ```js
 (majorRadius: number, minorRadius: number, options?: TorusOptions)
@@ -1074,7 +1095,7 @@ thread(options: ThreadOptions): Shape
 >
 > 实现：`brep-operations/primitiveFns.ts#torusBrep`。
 
-### 3.43 `wedge` ✅
+### 3.44 `wedge` ✅
 
 创建楔形体。唯一契约是 width/height/angle/length（width/height/angle 为正数，length 沿切割方向）， 旧文档的 size 形态已废弃，传 { size } 会抛错。
 
@@ -1093,7 +1114,7 @@ const w = cad.wedge({ width: 30, height: 20, angle: 45, length: 10 })
 
 > 曾与 UI 面板的 `size` 形态并存并写入文档，但断言层确认唯一合法契约是 width/height/angle/length；传 `{ size }` 直接抛错。已按真源收敛。
 
-### 3.44 `wire` ✅
+### 3.45 `wire` ✅
 
 从点列构造 1D 曲线（折线 / 闭合轮廓 / 平滑样条）。
 
@@ -1110,7 +1131,7 @@ const w = cad.wire([[0,0,0],[10,0,0],[10,10,0]], { closed: true })
 
 **同步**。Shape 1D 曲线（kind:'curve'，无三角载荷；显示经 wireframe）。
 
-### 3.45 `wireFromEdges` ✅
+### 3.46 `wireFromEdges` ✅
 
 边列表 → wire：把有序边 Shape 组装成一条 wire（1D 曲线）。
 
@@ -3618,7 +3639,20 @@ details.forEach(d => console.log(d.index, d.surfaceType, d.radius, d.normal))
 
 > 中立 op：直连 L1 契约 `getSubShapes('face')` + `surfaceType` + `getSurfaceArea`，并尽力读取可选 `surfaceData` 与 `surfaceNormal` （uvBounds 中心处的朝外单位法向，已含面 orientation）。无 `surfaceData` 的引擎（smlib）只给 index/surfaceType/area/normal。
 
-### 9.3 `shapeInfo` ✅
+### 9.3 `formatBandProfilesSummary` ✅
+
+把 `BandProfileSet` 渲染成简洁摘要文本（适合 AI 工具输出或终端查看）。
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `set` | `BandProfileSet` | ✅ | — | `cad.bandProfiles` 的返回值 |
+| `opts` | `BandProfilesSummaryOptions` |  | — | 摘要选项（maxIslandsPerBand 缺省 10、maxSegments 缺省 0 不展开） |
+
+**同步**。多行纯文本摘要。
+
+> 仅辅助展示，不改变任何几何数据；字段口径与 `cad.bandProfiles` 一致（角度为度）。
+
+### 9.4 `shapeInfo` ✅
 
 形状内省：返回面/边/顶点/实体计数、水密性判定与曲面类型分布。 只读操作：不改形状、不进布尔。所有 BREP 引擎可用（L1 契约 `getSubShapes` + `surfaceType` + `getSurfaceArea`）。
 
@@ -3635,7 +3669,20 @@ console.log(info.faces, info.surfaceTypes.cylinder)
 
 > 中立 op：直连 L1 契约，无引擎绑定。`watertight` 判定基于： solid 存在且面/边计数 > 0。曲面类型经 `surfaceType` 枚举。
 
-### 9.4 `volumeCenterOfMass` ✅
+### 9.5 `sliceBandProfiles` ✅
+
+按 band / island 对 `BandProfileSet` 分页切片（输出与 `BandProfileSet` 同构，附 `page` 元信息）。 缺省对"所选 band 的全部岛按 (band, island 下标) 扁平展开"做 offset/limit 分页； 给 `band` 时只保留该 band 的区间/岛/自检记录；再给 `island` 时只保留该岛。
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `set` | `BandProfileSet` | ✅ | — | 原始 `cad.bandProfiles` 返回 |
+| `opts` | `BandProfilesSliceOptions` |  | — | 分页/筛选选项（offset 缺省 0，limit 缺省 20） |
+
+**同步**。同构子集与分页信息。
+
+> 仅裁剪输出，不重新计算；`page.nextOffset === null` 表示已到末尾。
+
+### 9.6 `volumeCenterOfMass` ✅
 
 体积质心（实体/面集合的体积加权质心）。 与 `linearCenterOfMass`（线框质心，仅 occt）的区别： - 本函数走 L1 契约 `getCenterOfMass`，**所有 BREP 引擎可用**（非平台 op）。 - 实体请用本函数；`linearCenterOfMass` 仅用于 wire/edge，实体上误差巨大。 返回脚本面统一数组惯例 `[x, y, z]`（与 `linearCenterOfMass` / 包围盒一致）； TS/库面如需 `{x, y, z}` 对象形态，用 `measureVolumeProps`（`api/generated/measurement.ts`）。
 
@@ -3902,13 +3949,13 @@ const svg = cad.toSVG(box, 'iso')
 ## 14. 写给 AI 的速查（一句话总结每个可用 op）
 
 ```
-创建: approximatePoints / beginSketch / box / circleArc / cone / convexHull / createSketch / cylinder / draftPrism / dxfExtrude / edge / ellipseArc / ellipseEdge / ellipsoid / faceFromWire / faceOnSurface / fromMesh / halfSpace / helix / import_brep / import_step / interpolateWithTangents / liftCurve2d / makeBaseBox / makeSolid / nonPlanarFace / profile / profileFromRings / punchHole / screw / sketchOnFace / sketchOnPlane / sketchOnSurface / sphere / surface / svgExtrude / sweep / tangentArc / text / thread / torus / wedge / wire / wireFromEdges
+创建: approximatePoints / bandProfiles / beginSketch / box / circleArc / cone / convexHull / createSketch / cylinder / draftPrism / dxfExtrude / edge / ellipseArc / ellipseEdge / ellipsoid / faceFromWire / faceOnSurface / fromMesh / halfSpace / helix / import_brep / import_step / interpolateWithTangents / liftCurve2d / makeBaseBox / makeSolid / nonPlanarFace / profile / profileFromRings / punchHole / screw / sketchOnFace / sketchOnPlane / sketchOnSurface / sphere / surface / svgExtrude / sweep / tangentArc / text / thread / torus / wedge / wire / wireFromEdges
 变换: alignTo / applyMatrix / locate / offset / place / rotate
 特征: boolean / boss / chamfer / circularPattern / clone / complexExtrude / cut / draft / drill / extrude / fillet / filletVariable / fuse / gridPattern / intersect / linearPattern / loft / loftAdvanced / mirror / mirrorJoin / offset2d / pattern / pocket / rectangularPattern / revolve / roof / sectionByPlane / shell / solidFromFaces / split / splitByPlane / subtract / sweepRaw / thicken / twistExtrude / union
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain
 结构: compound
 查询: area / asset / bboxCenter / bboxMax / bboxMin / bounds3D / centerOfMass / classifyPointOnFace / compareSections / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeCount / edgeRef / faceBySelector / faceCount / faceFrame / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / planeFrame / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / sections / sectionsToJson / shapeType / subShapeCount / uvFromPoint / vertexCount / vertexPosition / viewCamera / volume
-测量: edgeDetails / faceDetails / shapeInfo / volumeCenterOfMass
+测量: edgeDetails / faceDetails / formatBandProfilesSummary / shapeInfo / sliceBandProfiles / volumeCenterOfMass
 布尔: commonCells
 导出: export3mf / exportBrep / exportStep / exportStepInfo / exportStl
 视图: toMultiviewPNG / toMultiviewSVG / toPNG / toSVG

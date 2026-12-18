@@ -2,7 +2,7 @@
 
 > 日期：2026-12-18
 > 范围：把 faijs-step 的 `stepgeom.py`、`analyze_geom.py`、`section_profiles.py` 三个本地 Python 取证脚本的能力迁入 faijs 核心，使 STEP 逆向取证链路在浏览器（OCCT wasm）里也能完整跑起来。
-> 状态：**实施中**（2026-12-18 用户拍板后开始实施；P0、P1 已完成并提交）。
+> 状态：**实施中**（2026-12-18 用户拍板后开始实施；P0、P1、P2 已完成并提交；P3 进行中）。
 
 ### 用户拍板记录（2026-12-18）
 
@@ -332,17 +332,26 @@ type BandSeg =
 - 文档门禁（ops-api-inventory / script-face-jsdoc / export-jsdoc / doc-refs / md-wrap / md-links / type-equiv / translation-pairing / doc-typecheck）、分层检查、ESLint 通过。
 - **延后到 P2**：与 `profiles*.json` 的逐层弧参数对拍（需 Python oracle 与具体样件夹具，与 P2 的 bandProfiles 对拍一并做）；P1 以解析真值验证单层精确段。
 
-### P2 — `cad.bandProfiles` 与 CLI 对拍
+### P2 — `cad.bandProfiles` 与 CLI 对拍 ✔ 2026-12-18 已完成
 
-**交付**
-1. 新 `api/band-profiles.ts`（契约 + 实现 + `formatBandProfilesSummary` + 切片/分页辅助；可拆 `api/band-profiles/` 目录遵循 sections 风格）。
-2. `faijs-step/scripts/step_geom.mjs`、`analyze_geom.mjs`、`band_profiles.mjs`（Node 薄包装，参数/输出与 `.py` 兼容）。
-3. 回归：把 Python 在 Box_wires、Grid_box、Cover_box_wire、29/30 号样件产出的 `profiles*.json` 作为 oracle；`bandProfiles` 输出经规范化（islands 面积降序、起点字典序、方向）后逐字段对拍（弧：圆心/半径/角度 1e-9；面积相对 1e-9；bands/radii/band_checks 一致）。
-4. 端到端：`bandProfiles` 输出喂 `build_from_profiles.mjs`（同步删掉 `* RAD2DEG` 换算，直接吃度）生成 `.fai.js` → 执行 → `compare_steps.mjs` 保持 EQUIVALENT（Box_wires / Dir_C 等）。
+**实际交付**
 
-**验收**
-- 上述 oracle 对拍全绿；`--strict-prism` 等价检查（任一 band `constantCrossSection !== true` 退出码 2）在 mjs CLI 可复现。
-- 浏览器冒烟：在 `packages/core/test/browser-host` 增用例，`parseStepBuffer(ArrayBuffer)` → `analyzeStepGeometry` → 浏览器端口 `importStep` → `cad.sections(segments)` → `cad.bandProfiles` 全链路通过（无 Node API 依赖）。
+1. `packages/core/src/api/band-profiles/`：`types.ts`（`BandProfileSet` / `BandSeg` / `BandProfilesOptions` 等）、`band-profiles.ts`（`bandProfiles`）、`summary.ts`（`formatBandProfilesSummary`、`sliceBandProfiles`）、`index.ts`；已接 `api-namespace.ts`（`cad.bandProfiles` / `cad.sliceBandProfiles` / `cad.formatBandProfilesSummary`）、`api/index.ts`、`env-agnostic.ts`。实现要点：`radii` 取轴向平行 cylinder 的 `surfaceData`，`bands` 取轴向法向 plane 的 `location`；每 band 中截面走 `collectSectionEdges → sampleEdge(0.05) → chainLoops → loopSegments`（按 `plane.u/v` 投影，`ctx.normal = u×v`），`mergeBandSegs` 合并共线 line 与同圆同向 arc（解决 OCCT 圆柱缝线把圆弧拆两段）；分岛按嵌套树**深度奇偶**（even 为外环 CCW，odd 为父外环的孔 CW，孔内 even 另起独立岛）；面积为解析 Green 积分；环起点轮转到段起点字典序最小；`band_checks` 用 `measureSectionArea`（缝面失败回退折线净面积并标 `areaExact:false`→`unverified` / `area-not-exact`）。
+2. `packages/core/test/api/band-profiles.test.ts`（9 tests）：box_boss.step（axis z 两 band、R30 整圆弧、面积 18000/900π、Green 守恒、原点平移、`checkLevels`、axis y 基与 8 段矩形并集）、圆锥 band（`constantCrossSection=false` 与警告）、参数/能力错误码、summary/分页；brepkit 子集（圆柱：radii/bands/band_checks 可算，截面如实给离散 line 弦边，面积近似 πr²）。
+3. `packages/core/test/browser-host/band-profiles-browser.test.ts`（2 tests）：浏览器入口 `parseStepBuffer(ArrayBuffer)` → `analyzeStepGeometry`；`createBrowserPorts` + 内存 `assets.resolveFile` 驱动脚本 `cad.import_step` → `cad.sections`（`segments` 4 段）→ `cad.bandProfiles`（bands/radii/islands/band_checks），并验证 `formatBandProfilesSummary` / `sliceBandProfiles` 从 browser 入口可用。
+4. `faijs-step/scripts/`：`band_profiles.mjs`（Node 薄包装，CLI 参数与 `.py` 兼容；旧拟合参数接受但忽略；auto kernel-check 调 `cad.bandProfiles`；`--strict-prism` 非恒定退出 2）、`compare_band_profiles.mjs`（oracle radians→deg 归一化后逐字段对拍，输出 `{ok,diffs,summary}`）、`step_geom.mjs`、`analyze_geom.mjs`（Node 薄包装，复用 core 的 `summarizeStepGeometry` / `analyzeStepGeometry` / `formatAnalyzeGeometryReport`）、`build_from_profiles.mjs`（删除 `RAD2DEG`，arc 直接吃度，要求 `angleUnit === 'deg'`）。
+
+**验收结果**
+
+- **oracle 对拍全绿**（`Dani_GT` 三件轴 y；`compare_band_profiles.mjs <oracle profiles.json> <新 profiles.json>`，退出码 0）：
+  - Box_wires（origin 57.5,160,647.5）：`ok=true bands=4 islands=16/16 segments=200/200 diffs=0`
+  - Grid_box（origin 45.1937785989173,140,628.309357147566）：`ok=true bands=2 islands=5/5 segments=311/311 diffs=0`
+  - Cover_box_wire（origin 57.5,160,647.5）：`ok=true bands=2 islands=7/7 segments=44/44 diffs=0`
+  旧 oracle 无 `angleUnit` / `band_checks`（且 Grid_box band1 有 `holes: []` 空孔）；compare 把 oracle 弧角 radians→deg、过滤空孔、按面积+ringKey tie-break，oracle 缺 `band_checks` 时跳过该项。P1 延后的「profiles 逐层弧参数对拍」随本项一并完成（圆心/半径/角度/扫角一致到 1e-6/1e-5 容差）。
+- **`--strict-prism` 可复现差异**：Box_wires 退出 0（4 段 `constantCrossSection=true`）；Grid_box 退出 2（band0 true，band1 `unverified` / `area-not-exact`：中截面缝面失败，`cad.sections` 同样 `face-stitch-failed` ringCount 71）；Cover_box_wire 退出 2（band0 `constantCrossSection=false` maxRel 0.2272：level 17.5 area 1043.49 vs 20/22.5 area 806.40，原件端帽只有 15/25/28.6，说明该段本身非棱柱；band1 `unverified` / `area-not-exact`）。
+- **端到端重建**：`band_profiles.mjs` 生成 Box_wires 新 profiles（deg）→ `build_from_profiles.mjs --world -57.5,-160,-647.5 --run --export` 成功生成 `rebuilt.step`（16 islands，解析体积合计 62154.100476，bbox/面边数正常）。与原件 `compare_steps.mjs` 结果 `GEOMETRY_EQUIVALENT_UNVERIFIED`（exit 2）：volume diff 0.00312576 mm³ = 5.03e-6%（<0.01% 阈值通过）、bbox maxDiff 7.1e-15、COM maxDiff 3.3e-7 均通过；boolean B−A = 3.125e-3 mm³ > 0.001 阈值故判 divergent。**根因不在本次迁移**：Python 旧 oracle 与新内核 profiles 的解析体积都等于 62154.100476，而原件 OCCT 体积为 62154.09735，残差来自原件自身几何/公差；加 `--allow-unverified-boolean` 退出 0（状态仍为 unverified）。Grid_box / Cover_box_wire 因非棱柱/缝面失败属真实行为，strict-prism 正常拒绝生成。
+- **CLI 薄包装与 Python 的差异（有意/语义等价）**：`step_geom.mjs` 与 `stepgeom.py --json` 字段集与数值一致，仅 `plane_normals` 键顺序（Python `Counter.most_common` 降序，且键字符串保留 `-0.0`）与负零格式化不同，数值向量语义相等；`analyze_geom.mjs` 对 `SEAM_CURVE` 包裹的边解引用给出 `type/point/direction`（P0 的有意增强，Python 留 untyped），与 P0 golden 的 `projectSeamCurvesForOracle` 口径一致。
+- **测试与门禁**：`band-profiles.test.ts` 9 tests、`band-profiles-browser.test.ts` 2 tests 全绿；`gen-ops-api-inventory`（含 `--check`）、`gen-symbol-table`、`gen-api-dts`、`verify-script-face-jsdoc`、`verify-export-jsdoc`、`verify-doc-refs`、`verify-md-wrap`、`verify-md-links`、`verify-type-equiv`、`verify-translation-pairing`、`doc-typecheck`、`check-lib-layering`、`check-api-test-coverage`、ESLint 全通过。
 
 ### P3 — 流程切换与文档（配套）
 

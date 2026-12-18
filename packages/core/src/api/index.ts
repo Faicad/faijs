@@ -155,6 +155,13 @@ export { formatGeneralNote, generalNoteLines } from './pmi/general-note'
 export { normalizePmiKind, migratePmiItem, migratePmiSet } from './pmi/kind-alias'
 export { faceBySelector } from './face-by-selector'
 export { faceFrame, planeFrame } from './plane-frame'
+// P2：band 精确截面轮廓（section_profiles.py 的 faijs 版本）。
+export { bandProfiles, formatBandProfilesSummary, sliceBandProfiles } from './band-profiles'
+export type {
+  BandAxis, BandLineSegment, BandArcSegment, BandOtherSegment, BandSeg,
+  BandProfileIsland, BandCheck, BandProfileSet, BandProfilesOptions,
+  BandProfilesSummaryOptions, BandProfilesSliceOptions, BandProfilesSlice,
+} from './band-profiles'
 // C2 (建模实测问题整改): structured op-level error with code/hint/docsRef.
 export { FaijsError, faijsError } from './faijs-error'
 
