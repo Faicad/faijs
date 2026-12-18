@@ -135,6 +135,55 @@ export type {
 } from './step/parse-step-text'
 export { extractStepGeometry } from './step/extract-step-geometry'
 export type { StepGeometryIndex, StepCurveInfo, StepFaceInfo } from './step/extract-step-geometry'
+export {
+  STEP_AXES,
+  stepModelOf,
+  stepRefsOf,
+  stepNumbersOf,
+  buildStepGeomIndex,
+  stepBasisInPlane,
+  stepFacePlane,
+  stepFaceSign,
+  stepSurfaceInfo,
+  stepEdgePoly,
+  stepChainLoop,
+  stepPolyArea2,
+  stepCapFaces,
+  stepCylinderRadii,
+  summarizeStepGeometry,
+} from './step/step-geom'
+export type {
+  StepVec3,
+  StepVec2,
+  StepGeometryInput,
+  StepAxis,
+  StepAxisPlacementRefs,
+  StepGeomCurveEntry,
+  StepGeomSurfaceEntry,
+  StepGeomFaceEntry,
+  StepGeomIndex,
+  StepFacePlane,
+  StepSurfaceReport,
+  StepCapFace,
+  StepGeomSummary,
+} from './step/step-geom'
+export { analyzeStepGeometry, formatAnalyzeGeometryReport } from './step/analyze-geometry'
+export type {
+  AnalyzeStepGeometryOptions,
+  StepGeomEdgeCurveReport,
+  StepGeomLoopReport,
+  StepGeomFaceReport,
+  StepGeomCylinderReport,
+  StepGeomCircleEntry,
+  StepGeomReport,
+} from './step/analyze-geometry'
+export { extractStepTrimmedCurves } from './step/trimmed-curves'
+export type {
+  TrimmedCurveLine,
+  TrimmedCurveArc,
+  TrimmedCurveEntry,
+  TrimmedCurvesResult,
+} from './step/trimmed-curves'
 export { StepParseError, decodeStepString } from './step/p21-parser'
 export type {
   StepValue, StepEntity, StepDiagnostic, StepHeader, P21ParseOptions, P21ParseResult,

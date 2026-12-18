@@ -1,0 +1,39 @@
+{
+  "file": "D:\\Faicad\\faijs\\packages\\fixtures\\data\\box_boss.step",
+  "entities": 406,
+  "points": 34,
+  "edges": 15,
+  "loops": 9,
+  "faces": 8,
+  "solids": 1,
+  "bbox_textpoints_approx": {
+    "x": [
+      0.0,
+      150.0
+    ],
+    "y": [
+      0.0,
+      120.0
+    ],
+    "z": [
+      0.0,
+      90.0
+    ]
+  },
+  "bbox_note": "approximate: only CARTESIAN_POINT vertices, arc extremes not included; use kernel bbox for exact bounds",
+  "face_surface_types": {
+    "PLANE": 7,
+    "CYL": 1
+  },
+  "plane_normals": {
+    "(0.0, 0.0, 1.0)": 3,
+    "(1.0, 0.0, -0.0)": 2,
+    "(-0.0, 1.0, 0.0)": 2
+  },
+  "cyl_radii": {
+    "30.0": 1
+  },
+  "cyl_axes": {
+    "(0.0, 0.0, 1.0)": 1
+  }
+}

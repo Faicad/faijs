@@ -1,0 +1,47 @@
+{
+  "file": "D:\\Faicad\\faijs-step\\1_87\\Dir_A.step",
+  "entities": 1000,
+  "points": 79,
+  "edges": 36,
+  "loops": 22,
+  "faces": 17,
+  "solids": 1,
+  "bbox_textpoints_approx": {
+    "x": [
+      -1.0,
+      1.611491223956
+    ],
+    "y": [
+      -6.0,
+      1.5
+    ],
+    "z": [
+      -2.6,
+      2.6
+    ]
+  },
+  "bbox_note": "approximate: only CARTESIAN_POINT vertices, arc extremes not included; use kernel bbox for exact bounds",
+  "face_surface_types": {
+    "PLANE": 11,
+    "CYL": 6
+  },
+  "plane_normals": {
+    "(0.0, 0.0, -1.0)": 3,
+    "(0.9439, 0.3303, 0.0)": 2,
+    "(0.0, 0.0, 1.0)": 2,
+    "(-1.0, 0.0, 0.0)": 1,
+    "(0.0, 1.0, 0.0)": 1,
+    "(1.0, 0.0, 0.0)": 1,
+    "(0.0, -1.0, 0.0)": 1
+  },
+  "cyl_radii": {
+    "0.5": 4,
+    "1.25": 1,
+    "0.2": 1
+  },
+  "cyl_axes": {
+    "(-0.0, -0.0, -1.0)": 3,
+    "(-0.0, -0.0, 1.0)": 2,
+    "(-1.0, 0.0, 0.0)": 1
+  }
+}

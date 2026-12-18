@@ -1,0 +1,41 @@
+{
+  "file": "D:\\Faicad\\faijs\\packages\\fixtures\\data\\step-reverse\\Pneu_rebuilt.step",
+  "entities": 626,
+  "points": 51,
+  "edges": 22,
+  "loops": 20,
+  "faces": 14,
+  "solids": 1,
+  "bbox_textpoints_approx": {
+    "x": [
+      -1.65,
+      1.65
+    ],
+    "y": [
+      0.0,
+      0.0
+    ],
+    "z": [
+      0.0,
+      6.0
+    ]
+  },
+  "bbox_note": "approximate: only CARTESIAN_POINT vertices, arc extremes not included; use kernel bbox for exact bounds",
+  "face_surface_types": {
+    "CYL": 6,
+    "PLANE": 6,
+    "TOROIDAL_SURFACE": 2
+  },
+  "plane_normals": {
+    "(1.0, 0.0, 0.0)": 6
+  },
+  "cyl_radii": {
+    "3.7": 3,
+    "3.45": 2,
+    "6.0": 1
+  },
+  "cyl_axes": {
+    "(-1.0, -0.0, -0.0)": 5,
+    "(1.0, 0.0, 0.0)": 1
+  }
+}

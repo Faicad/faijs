@@ -1,0 +1,373 @@
+# STEP 逆向取证 Python 脚本迁移到 faijs 方案（web 可运行）
+
+> 日期：2026-12-18
+> 范围：把 faijs-step 的 `stepgeom.py`、`analyze_geom.py`、`section_profiles.py` 三个本地 Python 取证脚本的能力迁入 faijs 核心，使 STEP 逆向取证链路在浏览器（OCCT wasm）里也能完整跑起来。
+> 状态：**实施中**（2026-12-18 用户拍板后开始实施；P0 已完成并提交）。
+
+### 用户拍板记录（2026-12-18）
+
+- D1：同意——band 截面由内核精确截面取代 shapely 布尔 + 拟合；Python 三脚本冻结为 oracle。
+- D2：同意——`bandProfiles` 输出保持 `profiles.json` 字段同构（drop-in 替换）。
+- D3：**全部角度用度**。任何弧度值必须 `值 * RADIAN`（`RADIAN = 180 / π`）转成度再输出；不存在"弧度口径"的输出字段。`bandProfiles.arc` 的 `a1/a2` 字段名保留但数值为度，`angleUnit: 'deg'`。
+- D4：app_faicad web 工具面（`step_geometry` / `step_bands`）暂不处理。
+
+---
+
+## 1. 变更总览（调用方视角）
+
+一句话结论：**三块能力都能进 faijs，但不逐行翻译。文本解析类整体移植为 P 层纯 TS；band 截面类不移植 shapely 布尔和折线拟合，改由内核「精确截面 + 解析曲线参数」直出；Python 三脚本冻结为独立对照（oracle），不删。**
+
+### 1.1 迁移分类表
+
+| Python 现有能力 | 结论 | faijs 承载位置 | 调用方看到的变化 |
+|---|---|---|---|
+| P21 实体扫描（`parse_entities` 等基础层） | 不移植，已有更强实现 | `core/src/step/p21-parser.ts`（复用） | 无（内部同源，无行为差异） |
+| 拓扑/标架索引：AXIS2_PLACEMENT_3D 基、EDGE_CURVE/ORIENTED_EDGE 方向、FACE_BOUND 环分组、面 orientation、曲面参数 | 扩展 | 扩 `extractStepGeometry`（只增字段，向后兼容） | 结果多出 placements / edges / faces.bounds / faces.orientation / surfaces |
+| stepgeom 面平面、cap_faces、cylinder_radii、summary | 移植（纯 TS，零内核） | 新 `core/src/step/step-geom.ts` | 新函数 `summarizeStepGeometry`、`capFaces`、`cylinderRadii`、`facePlane` |
+| analyze_geom 逐面/环/边精确参数 + 文本报告 | 移植（纯 TS，零内核） | 新 `core/src/step/analyze-geometry.ts` | 新函数 `analyzeStepGeometry`、`formatAnalyzeGeometryReport`；JSON 与 `geom.json` 同构 |
+| stepgeom 的 2D `TRIMMED_CURVE` 解析 | 移植（纯 TS，零内核） | 新 `core/src/step/trimmed-curves.ts` | 新函数 `extractStepTrimmedCurves` |
+| section_profiles：cap/band 识别、bands 列表、`band_checks`、`islands`（外环+孔）、`radii`、`warnings`、profiles.json 契约 | 移植（改内核驱动） | 新 op `cad.bandProfiles(shape, opts)`（K 层） | 浏览器/Node 同一调用拿 band 精确轮廓，输出与 profiles.json 字段同构 |
+| section_profiles：shapely 2D 布尔（cap 多边形 union/difference） | **不移植** | 被内核 band 中截面 `sectionByPlane` 取代 | — |
+| section_profiles：折线→基元拟合（`dp_simplify` / `circle_from_3` / `ring_segments` / `merge_circle_runs` / `snap_ring` / `consolidate_runs`） | **不移植** | 内核 `curveData` 直出精确 line/circle（不采样、不拟合） | — |
+| `cad.sections` 每环只有离散 `pts` | 契约升级（增字段） | `SectionRing.segments` | `cad.sections` 每环多 `segments`（精确基元）；`pts` 原样保留 |
+| 内核 `faceDetails` 解析参数恒 `undefined` | 补既有缺口 | L1 增 `curveData` / `surfaceData` + 引擎适配 | `cad.faceDetails` 补全 radius/axis/location/params；新增 `cad.edgeDetails` |
+| Python 三个 CLI 脚本 | 薄化 / 冻结 | faijs-step 新 `scripts/step_geom.mjs`、`analyze_geom.mjs`、`band_profiles.mjs`（Node 薄包装 core）；三个 `.py` 保留不动作为 golden oracle | 命令行参数与 JSON 字段不变，可直接替换 |
+
+### 1.2 对"为什么还有 Python 脚本"三条原因的逐条回应
+
+1. **"cad.sections 只输出折线，拿不到精确圆弧参数"**
+   - 实测内核（occt-wasm）早已暴露 `curveData(edge)`（line 的 point/direction；circle 的 center/axis/xDirection/radius 及参数域）与 `surfaceData(face)`（plane 的 location/normal；cylinder 的 radius+axis；cone 的 semiAngle；torus 的 major/minor；sphere 的 radius；bspline 等），`core/src/step/section-wireframe-diff.ts` 已在直接调 `kernel.curveData`。
+   - 缺口只有两处：L1 `BrepEngineApi` 没把这两个方法转出来；`cad.sections` 契约的环只按 `pts` 采样输出。补上这两处，`cad.sections` 与 `cad.bandProfiles` 就直接给「圆心/半径/起止角」，不需要任何拟合。
+   - 面法向/平面偏移（`d`）这类参数：内核 `surfaceData(face)` 和文本解析两个来源都能给，正好互验。
+
+2. **"按 band 提取独立轮廓需要 shapely 布尔"**
+   - 2D 布尔的必要性来自"当时只在文本里拿得到端盖多边形、只能自己扫掠叠层"。在 faijs 里不必在 2D 做布尔：把参考 STEP 导入内核（浏览器同样有 OCCT wasm），在每个 band 的中截面直接 `sectionByPlane`，交线天然是侧曲面与平面的精确交边（平面侧壁→直线，轴平行圆柱→圆弧），穿环 + 判外环/孔就是 islands/holes。零拟合、零采样误差、零 shapely，且可在浏览器 worker 中运行。
+   - `section_profiles.py` 中约 500 行的拟合/吸附/合并/去重是「只有折线」时代的补丁，不再需要成为 faijs 的结构。
+
+3. **"黄金参照与重建件要分开测量"**
+   - 迁移后 faijs 仍保有两条互相独立的代码路径：**P 层纯文本解析（完全不碰 OCCT）** 与 **K 层内核（OCCT）测量**。纪律写死：参考件的面/边精确参数与摘要走 P 层（`analyzeStepGeometry` / `summarizeStepGeometry`），重建件走 K 层内核（`cad.sections` / `cad.volume` 等）；`cad.bandProfiles` 虽然由内核给出参考件截面，但验收仍以 P 层面/边参数与 Python 冻结 oracle 双重交叉核对，避免系统性偏差互相抵消。
+   - Python 三脚本冻结为回归 oracle：其既有输出（`geom.json`、`profiles*.json`、stepgeom summary）固化为夹具，TS 实现必须逐字段对拍通过；oracle 不随 faijs 演进。
+
+### 1.3 范围外（本轮不做）
+
+- 渲染/截图类脚本（`render_canvas.py`、`section_raster.py`、`section_wireframe.py`、`render_edges.py` 等）：web 端用视口截图取证，不迁移。
+- 把 STEP 文本分析做成 `.fai.js` 脚本内的 `cad.*` op：文本/summary 是宿主查询（AI 工具/库函数），不是建模算子，不做成 `defineOp`。
+- 若未来出现「无 OCCT 宿主」（如小程序）必须算 band 截面的需求，再单独评估纯 JS 2D 布尔依赖 + 拟合器移植；本轮无依据不做（见 §8 Q3）。
+- app_faicad 的 web AI 工具注册（`step_geometry` / `step_bands`）属另一仓库配套，见 §5 P3，不在本方案代码范围内。
+
+---
+
+## 2. 已完成 / 待完成盘点
+
+### 2.1 已完成（可直接复用的现成基础）
+
+| 现成基础 | 位置 | 说明 |
+|---|---|---|
+| P21 通用解析器 | `packages/core/src/step/p21-parser.ts` | 实体表、复杂实例、转义、诊断；`StepTextModel` 见 `parse-step-text.ts` |
+| P 层几何抽取 | `packages/core/src/step/extract-step-geometry.ts` | `points3D`、`parametricPoints`、`curves`（含 SURFACE_CURVE 解引用、radius）、`faces`（kind + surfaceRef + 扁平 edgeRefs）、`solids`、`radii`、`units`、`diagnostics` |
+| 文本摘要（AI 用） | `parse-step-text.ts` → `describeStepForAi` | 实体计数、单位、近似点包围盒、半径表 |
+| 文本级比较/差异定位 | `step-compare.ts`、`section-wireframe-diff.ts`、`topology-diff.ts` | 已有 `compareStepBuffers`、`diffStepSections`、`locateStepTopologyDiff` |
+| 截面数据契约与切面 | `api/sections/*`（`sections`、`sectionByPlane`、`profileFromRings`、`sectionsToJson`、`compareSections`） | `SectionSet` v1：环、`area`、`parent`、`isHole`、`notes`；`planeBasisOf`/`project2D`/`signedArea2D`/`pointInPolygon2D` |
+| 穿环与内外环装配 | `api/section-face.ts`（`sampleEdge`、`chainLoops`、`collectSectionEdges`、`buildSectionFace`） | 环装配与孔分类的唯一事实源（新功能必须复用，禁止再写一份） |
+| 内核原始解析参数 | `occt-wasm`（`OcctKernel.surfaceData` / `curveData`），faijs 内已在 `section-wireframe-diff.ts` 调用 | 含 `CurveData`（line/circle/ellipse/bspline + first/last）与 `SurfaceData`（plane/cylinder/cone/sphere/torus/bspline + placement 帧）；`sectionElementDistance` 已在用 `sweepDeg`（度）口径 |
+| L1 引擎接口 | `brep/engine/primitives.ts` | 已有 `curveType`、`curveParameters(edge)→{first,last}`、`curvePointAtParam`、`surfaceType`、`surfaceNormal`、`uvBounds`、`getFaceCylinderData`（仅 radius）；**没有** `curveData`/`surfaceData` |
+| 既有 `faceDetails` | `api/measure-query/index.ts` | 字段已留 `surfaceType/radius/axis/location/uvBounds/...`，但解析参数落不出来（`undefined`） |
+| 跨宿主导出面 | `step/index.ts`、`env-agnostic.ts`、`index.ts`、`browser.ts`、`node.ts` | P 层纯文本函数走共享导出（12-13 设计 §6 既定口径） |
+| 回归夹具位置 | `packages/fixtures/data/`（现有 `box_boss.step`、`cube5.step` 等）与 `packages/core/test/step/` | 现有 step 测试同目录组织 |
+
+### 2.2 待完成
+
+- ~~P0~~ ✔ 2026-12-18 完成：新模块 `step/step-geom.ts`、`step/analyze-geometry.ts`、`step/trimmed-curves.ts`（未改 `extractStepGeometry`，旧字段零变化）；夹具与 Python oracle 在 `packages/fixtures/data/step-reverse/`；测试 `packages/core/test/step/step-geom.test.ts`。
+- P1：L1 `curveData`/`surfaceData` 与引擎适配；`faceDetails` 补齐 + 新 `edgeDetails`；`cad.sections` 增 `segments`；`profileFromRings` 精确路径（§5 P1）。
+- P2：`cad.bandProfiles` 及其格式化/摘要；faijs-step 三个 `.mjs` CLI；与 Python oracle 对拍（§5 P2）。
+- P3：SKILL/README 切换、Python 标冻结、浏览器冒烟（§5 P3）；app_faicad web 工具面按 D4 暂不处理。
+
+---
+
+## 3. 对外 API 变更契约
+
+### 3.1 P 层（纯文本解析，零内核；浏览器 / Node / 小程序同一实现）
+
+> 全部返回**纯 JSON 可序列化**数据，可直接跨 worker `postMessage` 或喂 AI 工具；输入统一为 `StepGeometryInput = string | ArrayBuffer | Uint8Array | StepTextModel`。
+> 导出位置：`packages/core/src/step/index.ts` 与 `packages/core/src/env-agnostic.ts`（同 `parseStepText` 路径，浏览器 / Node / 小程序同一实现）。
+
+```ts
+// 3.1.1 原始几何索引与查询（对应 stepgeom.py 的 StepModel 查询层）
+// 现有 extractStepGeometry 保持不动（旧消费方零影响）；新索引走独立模块：
+function buildStepGeomIndex(model: StepTextModel): StepGeomIndex   // points / vertexPoint / dirs / placements / vectors
+//   / curves / edges / orientedEdges / loops / bounds / surfaces / faces（ReadonlyMap 索引，内部用）
+stepModelOf(input)                                  // 接受 text / bytes / StepTextModel
+stepRefsOf(value) / stepNumbersOf(value)
+stepBasisInPlane(normal, ref?) -> { n, u, v }
+stepFacePlane(index, surfaceRef, origin?) -> StepFacePlane | undefined
+stepFaceSign(index, faceId) -> boolean
+stepSurfaceInfo(index, surfaceRef, origin?) -> StepSurfaceReport
+stepEdgePoly(index, edgeId, opts?: { samples?: number; origin?: Vec3 }) -> Vec3[]
+stepChainLoop(index, loopId, opts?: { samples?: number; origin?: Vec3 }) -> Vec3[]
+stepPolyArea2(points: Vec2[]) -> number
+stepCapFaces(index, { axis: 'x'|'y'|'z'; origin?: Vec3; samples?: number }) -> StepCapFace[]
+stepCylinderRadii(index, { axis: 'x'|'y'|'z'; origin?: Vec3 }) -> number[]
+STEP_AXES   // { x: {ai:0,iu:1,iv:2}, y: {ai:1,iu:0,iv:2}, z: {ai:2,iu:0,iv:1} }
+
+// 3.1.2 summarizeStepGeometry（对应 stepgeom.py summary）
+function summarizeStepGeometry(input: StepGeometryInput): StepGeomSummary
+interface StepGeomSummary {
+  entities: number; points: number; edges: number; loops: number; faces: number; solids: number
+  units: StepUnitRef[]
+  bboxTextPoints?: { x: [number, number]; y: [number, number]; z: [number, number] }   // 仅文本点近似
+  bboxNote: string
+  faceTypes: Record<string, number>       // 'PLANE' | 'CYL' | 原始 STEP 类型名 | '?'（同 Python 词表）
+  planeNormals: Array<{ normal: Vec3; count: number }>          // 按出现次数降序，4 位小数分组
+  cylinderRadii: Array<{ radius: number; count: number }>       // 按次数降序，5 位小数分组
+  cylinderAxes: Array<{ axis: number[]; count: number }>        // 按次数降序，4 位小数分组
+  warnings: string[]
+}
+// 与 stepgeom.py summary 的差异：多 units / warnings 两个字段；entities 只计非 COMPLEX 实例（Python 扫描器口径）。
+
+// 3.1.3 analyzeStepGeometry（对应 analyze_geom.py，JSON 与 geom.json 同构）
+function analyzeStepGeometry(input: StepGeometryInput,
+  opts?: { faces?: number[]; origin?: Vec3; file?: string }): StepGeomReport
+interface StepGeomReport {
+  file?: string
+  point_count_3d: number
+  bbox: { x: [number, number]; y: [number, number]; z: [number, number] }
+  faces: Array<{
+    id: number
+    orient: 'T' | 'F'
+    surface: StepSurfaceReport   // { type, surface?, origin?, axis?, radius?, major_radius?, minor_radius?, semi_angle? }；未解析 = { type: '?' }
+    loops: Array<{ id: number; edges: StepGeomEdgeCurveReport[] }>
+  }>
+  cylinders: Array<StepSurfaceReport & { id: number }>
+  circles: Array<{ id: number; radius: number | null; center: Vec3 | null; axis: Vec3 | null; uref: Vec3 | null }>
+  trimmed_curves: TrimmedCurveEntry[]   // 透传 extractStepTrimmedCurves(...).curves
+}
+// 边记录（与 Python JSON 字段逐一同名）：
+//   公共：edge, curve, type('LINE'|'CIRCLE'|null), v1, v2, p1, p2, oriented('T'|'F')
+//   LINE 追加：point, direction（单位向量，9 位小数）
+//   CIRCLE 追加：center, axis, u, v, radius, start_angle_deg, end_angle_deg, ccw_sweep_deg（全为度）
+
+function formatAnalyzeGeometryReport(report: StepGeomReport): string   // 与 analyze_geom.py print_report 逐行同口径
+
+// 3.1.4 extractStepTrimmedCurves（对应 stepgeom.py extract_trimmed_curves）
+function extractStepTrimmedCurves(input: StepGeometryInput,
+  opts?: { origin?: Vec3 }): { curves: TrimmedCurveEntry[]; warnings: string[] }
+type TrimmedCurveEntry =
+  | { kind: 'line'; start: Vec3; end: Vec3 }
+  | { kind: 'arc'; center: Vec3; normal: Vec3; radius: number; start: Vec3; end: Vec3;
+      startAngle: number; endAngle: number; ccw: boolean }   // 角度为度
+```
+
+口径：
+- 字段名与角度单位（度）与 Python `analyze_geom.py --json` 保持一致，保证旧 `geom.json` 消费者（`bench/faijs/29_…/build29.mjs` 等）零改动可读；`--faces` 语义 = `opts.faces`。
+- `summarizeStepGeometry` 与 `describeStepForAi` 不合并：前者是逐项几何摘要（回归 oracle 口径），后者是轻量 AI 摘要（已有字节上限与协议）。
+- 与 Python oracle 的有意差异（均已在测试中显式处理）：
+  1. `SEAM_CURVE` 包装解引用：`analyzeStepGeometry` 与 `extractStepGeometry` 一致，`SEAM_CURVE` 与 `SURFACE_CURVE` 都解到底层 LINE/CIRCLE；Python 只解 `SURFACE_CURVE`（对拍时按 Python 口径投影后再比，另设专项测试证明解引用生效）。
+  2. `CONICAL_SURFACE`：按 STEP 语义同时输出 `radius` 与 `semi_angle`；Python `surface_info` 把 radius 误写进 `semi_angle`。
+  3. 节点数为 null 时文本格式按 Python `_fmt` 规则输出 `-`；未解析曲线类型名按 Python 输出 `None`。
+
+### 3.2 K 层（内核；浏览器与 Node 同源）
+
+#### 3.2.1 L1 引擎接口新增两个可选读取方法
+
+```ts
+// brep/engine/primitives.ts（BrepEngineApi，可选方法：不支持返回 undefined，调用方降级不瞎猜）
+curveData?(edge: BrepHandle): BrepCurveSnapshot | undefined
+surfaceData?(face: BrepHandle): BrepSurfaceSnapshot | undefined
+
+type BrepCurveSnapshot =
+  | { kind: 'line'; point: Vec3; direction: Vec3; first: number; last: number }
+  | { kind: 'circle'; center: Vec3; axis: Vec3; xDirection: Vec3; radius: number; first: number; last: number }
+  | { kind: 'ellipse' | 'hyperbola' | 'parabola' | 'bspline' | 'bezier' | 'offset' | 'other'; first: number; last: number; raw?: unknown }
+
+type BrepSurfaceSnapshot =
+  | { kind: 'plane'; location: Vec3; normal: Vec3; xDirection: Vec3; isDirect: boolean }
+  | { kind: 'cylinder'; location: Vec3; axis: Vec3; xDirection: Vec3; radius: number; isDirect: boolean }
+  | { kind: 'cone'; location: Vec3; axis: Vec3; xDirection: Vec3; refRadius: number; semiAngle: number; isDirect: boolean }
+  | { kind: 'sphere' | 'torus' | 'bspline' | 'bezier' | 'revolution' | 'extrusion' | 'offset' | 'other'; ... }
+```
+
+适配：
+- occt：直转 `OcctKernel.curveData(asShape(edge))` / `OcctKernel.surfaceData(asShape(face))`（`occt-wasm` 已有，含 location 已应用）。
+- brepkit：`getAnalyticSurfaceParams(face)` 能解析的面（plane/cylinder/cone/…）映射成 `surfaceData`；非解析面返回 `undefined`。曲线按 `curveType` 对 line/circle 尽力给 `point/direction` 或 `center/axis/radius`，其余返回 `undefined`（不伪造数值）。
+- mock 引擎：不实现（必要时在测试桩里按需补）。
+
+#### 3.2.2 既有 op 补齐
+
+- `cad.faceDetails(shape, …)`：`radius/axis/location` 等既有字段从 `surfaceData` 填出；新增可选 `params`（原始解析参数对象）与 `normal`（按面 orientation 修正后的外法向）。仅增字段，旧字段与顺序不变。
+- 新 `cad.edgeDetails(shape, opts?)`（名称随 `ops-api-inventory` 登记）：逐边返回 `{ index, curveKind, p1, p2, a?, b?, curve?: BrepCurveSnapshot }`，其中 `curve` 即 `curveData`（line/circle 为精确参数，其余如实标 kind）。
+
+#### 3.2.3 `cad.sections` 契约升级（v1 扩展：增 `segments`）
+
+```ts
+interface SectionRing {
+  pts: Point2[]            // 原样（离散折线，向后兼容）
+  isHole: boolean; parent: number; area: number; centroid: Point2
+  segments?: SectionSegment[]   // 新增：与环同序的精确基元（平面 2D，基 = SectionSet.plane.u/v）
+}
+type SectionSegment =
+  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
+  | { kind: 'arc';  cx: number; cy: number; r: number; startDeg: number; endDeg: number; ccw: boolean }
+  | { kind: 'other'; curve: 'ellipse' | 'bspline' | 'other'; x1: number; y1: number; x2: number; y2: number }
+```
+
+- 角度用**度**（与 faijs 数据契约 `SectionElement.sweepDeg` 及 `cad.profile` 一致）。
+- `segments` 来自交线边句柄的 `curveData`：弧按 `xDirection/first/last` 参数域换算 `startDeg/endDeg/ccw`；`other` 类曲线只给真实端点（不冒充圆弧）。
+- 引擎无 `curveData` 能力时字段**缺省**（不是空数组），`pts` 照旧可用；`notes` 记 `'segments-unavailable'`。
+- `cad.sectionsToJson(sec, { fields })` 增 `'segments'`（`'all'` 含之）。
+- `cad.profileFromRings(set, opts)` 增 `exact?: boolean`（缺省 `false`，行为不变）：`exact:true` 且 `resample` 未设时，用 `ring.segments` 生成精确轮廓段（line / centerSweepArc / bspline），不再走 `pts` 折线；要求 `resample` 与 `exact` 互斥，同传报参数错误。
+
+#### 3.2.4 新 op：`cad.bandProfiles(shape, opts)`（section_profiles.py 的 faijs 版）
+
+```ts
+function bandProfiles(shape: Shape, opts: {
+  axis: 'x' | 'y' | 'z'          // 必填，不设历史默认 'y'（SKILL 已把它列为坑）
+  origin?: Vec3                  // local = world + origin，同 Python --origin；缺省 [0,0,0]
+  areaTol?: number               // band 恒定判定相对容差，缺省 1e-4（同 Python）
+  checkLevels?: number[]         // band 内检查位，缺省 [0.25, 0.5, 0.75]（同 Python）
+}): BandProfileSet
+```
+
+`BandProfileSet`（字段与 `profiles.json` 同构，外加坐标基与版本字段）：
+
+```ts
+interface BandProfileSet {
+  v: 1
+  unit: 'mm'
+  angleUnit: 'deg'               // arc 的 a1/a2 为度（用户拍板 D3：全部角度用度；字段名与 profiles.json 保持一致）
+  plane: { u: Vec3; v: Vec3 }    // 2D 坐标基，显式给出（映射见表，防口径漂移）
+  axis: 'x' | 'y' | 'z'
+  origin: Vec3
+  radii: number[]                // 轴平行圆柱半径词表（去重升序）
+  bands: Array<[number, number]> // local 坐标区间，升序
+  islands: Record<string, Array<{
+    area: number
+    areaExact: true
+    outer: BandSeg[]
+    holes: BandSeg[][]
+  }>>
+  band_checks: Array<{
+    band: number; range: [number, number]; method: 'kernel'
+    levels: number[]; areas: number[]
+    constantCrossSection: boolean
+    maxRel: number; reasons: string[]
+  }>
+  warnings: string[]
+}
+type BandSeg =
+  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
+  | { kind: 'arc'; cx: number; cy: number; r: number; a1: number; a2: number; ccw: boolean }
+  | { kind: 'other'; curve: 'ellipse' | 'bspline' | 'other'; x1: number; y1: number; x2: number; y2: number }
+```
+
+- `segments` 由 band 中截面（`sectionByPlane`）交线的 `curveData` 投影到 `(u, v)` 直接得到；**不经采样、不拟合、不做顶点吸附**。
+- 外环/孔分类复用 `section-face.ts` 的穿环与孔装配（同源，不另写一份）；`area` 用解析 Green 积分（弧段解析式）计算，并与内核截面面积校核。
+- 引擎无 `curveData` 时按「无回退」原则**报错**（`E_BAND_PROFILES_NO_CURVE_DATA`，hint 指向 occt 引擎），绝不悄悄退回折线拟合。
+- 结果规范化（便于对拍）：islands 按面积降序；每个 ring 的 segs 起点归一到 (u,v) 字典序最小顶点（与 `sections` 契约的起手口径一致）；seg 方向沿环一致。
+- 同附 `formatBandProfilesSummary(set, opts?)`（简洁文本/表格）与按 band、按 island 的分页切片函数，供 AI 工具输出受字节上限控制（29 号案例 `py.json` 单份 908 KB，绝不能整份回灌模型）。
+
+### 3.3 faijs-step CLI 切换
+
+- 新增 `scripts/step_geom.mjs`、`scripts/analyze_geom.mjs`、`scripts/band_profiles.mjs`：Node 薄包装（读文件 → `parseStepBuffer` / 内核 `importStep` → core 函数 → 落 JSON/文本），命令行参数与输出字段与现有 `.py` 完全兼容（如 `--axis/--origin/--json/--outdir/--faces/--txt`）。
+- Python 三个 `.py`：**保留、不改、标 `oracle (frozen)`**，只用于（a）回归夹具生成（b）独立复核（c）与 TS 实现的双路径交叉核对。
+
+---
+
+## 4. 关键口径（必须写死，防止实现漂移）
+
+| 项 | 口径 |
+|---|---|
+| 坐标偏移 | `local = world + origin`（同 Python `StepModel.loc`）；`origin` 缺省 `[0,0,0]` |
+| 2D 截面基（bandProfiles） | 沿用 Python `AXES`：`axis x → (u=+Y, v=+Z)`；`axis y → (u=+X, v=+Z)`；`axis z → (u=+X, v=+Y)`。**注意**：`cad.sections` 的 `planeBasisOf` 对 `axis y` 给出 `v = -Z`，与 Python 相反，二者不可混用；`bandProfiles` 结果里显式写 `plane.u/plane.v` |
+| 弧角 | **全部用度**（D3）：`bandProfiles.arc.a1/a2` 与 `cad.sections.segments.arc.startDeg/endDeg` 都是度；任何由 `atan2` 等得到的弧度必须经 `x * RADIAN`（`RADIAN = 180 / π`）换算。字段名 `a1/a2` 与 profiles.json 保持一致，`angleUnit: 'deg'` 显式声明单位；`build_from_profiles.mjs` 消费新输出时删除 `* RAD2DEG` 换算 |
+| `ccw` | 在 `(u, v)` 2D 坐标系内按 a1→a2 增大方向为 true（不依赖 3D 右手性） |
+| band 检查 | `band_checks` 由内核同一实体在 band 内 `checkLevels` 截面面积给出（等价 Python 调 `section_area.mjs`，不再起子进程）|
+| 环/孔分类 | 复用 `api/section-face.ts`（`chainLoops` + `classifyLoops`），与 `cad.sections` 同一份事实 |
+| 大坐标归一化 | 复用 `sections.ts` 的 A1 策略（包围盒中心 >1000 mm 先平移归一化再求交，结果平移回来） |
+| 非 line/circle 交线 | 如实标 `other`（含 kind 名），不强行当圆弧；`exact` 轮廓路径对应输出 bspline 段（`cad.profile` 已支持 bspline，见 15 号案例修正） |
+| 无回退 | 缺引擎能力就报错/缺省字段，不静默降级成拟合或近似（"无回退"只约束内部逻辑，输入容错仍按既有宽容口径） |
+
+---
+
+## 5. 执行计划（P0–P3）
+
+### P0 — P 层文本取证能力补齐（纯 TS，无内核、无新依赖）✔ 2026-12-18 已完成
+
+**实际交付**
+1. `packages/core/src/step/step-geom.ts`：`buildStepGeomIndex` 与查询层（`stepFacePlane` / `stepFaceSign` / `stepSurfaceInfo` / `stepEdgePoly` / `stepChainLoop` / `stepPolyArea2` / `stepCapFaces` / `stepCylinderRadii` / `stepBasisInPlane` / `stepModelOf` / `stepRefsOf` / `stepNumbersOf` / `STEP_AXES`）+ `summarizeStepGeometry`。
+2. `packages/core/src/step/analyze-geometry.ts`：`analyzeStepGeometry`、`formatAnalyzeGeometryReport`（LINE/CIRCLE/其他曲线、曲面参数、cylinders/circles 词表、`faces` 过滤、`origin`、`file`）。
+3. `packages/core/src/step/trimmed-curves.ts`：`extractStepTrimmedCurves`（LINE/CIRCLE、点/参数 `PARAMETER_VALUE` trim、`origin`、warnings）。
+4. 导出：`step/index.ts` 与 `env-agnostic.ts`（`extractStepGeometry` 未改，旧字段零变化，无快照改动）。
+5. 夹具与 oracle：`packages/fixtures/data/step-reverse/`——`box_boss.step`、`cube5.step`、`Dir_A.step`（SURFACE_CURVE + B_SPLINE_CURVE）、`Pneu_rebuilt.step`（TOROIDAL_SURFACE + SEAM_CURVE 包裹的 CIRCLE），各自 `.stepgeom.json` / `.geom.json` 由 Python `stepgeom.py` / `analyze_geom.py` 生成并入库（`box_boss` / `Pneu_rebuilt` 另有 `.geom.txt` 文本报告 oracle）。
+6. 测试：`packages/core/test/step/step-geom.test.ts`（含 `step-oracle-helpers.ts`）——原 Python 回归夹具（2D 参数点、`-1.E-01` 实数、TRIMMED_CURVE、unsupported-basis）、原始索引/端帽/半径查询、4 件 golden 对拍（summary + analyze JSON + 文本报告）、face 过滤、`origin` 偏移、SEAM_CURVE 解引用专项。
+
+**验收结果**
+- 4 个样件 `analyzeStepGeometry` 与 `analyze_geom.py --json` 逐字段一致（数值容差经 JSON 规范化后 1e-5），`summary` 与 `stepgeom.py --json` 逐项一致，文本报告与 `print_report` 逐行一致（SEAM_CURVE 边按 Python 未解引用口径投影后比对，另设专项测试断言解引用生效）。
+- 与 Python oracle 的有意差异见 §3.1 口径（SEAM_CURVE 解引用、CONICAL radius/semi_angle、summary 多 units/warnings、entities 只计非 COMPLEX）。
+- `step` 全量测试、ESLint、`verify-export-jsdoc`、分层检查通过。
+
+### P1 — 内核解析参数读面 + `cad.sections` 精确段 + `faceDetails`/`edgeDetails`
+
+**交付**
+1. L1：`brep/engine/types.ts` 增 `BrepCurveSnapshot` / `BrepSurfaceSnapshot`；`primitives.ts` 增可选 `curveData?` / `surfaceData?`。`occt-kernel/occt-primitives.ts` 直转 `k.curveData` / `k.surfaceData`；`brepkit-kernel/brepkitKernel.ts` 按 `getAnalyticSurfaceParams` / `curveType` 尽力实现（不支持返回 `undefined`）。
+2. `api/measure-query/index.ts`：`faceDetails` 补齐既有字段并加 `params`、`normal`；新增 `edgeDetails`（并在 op inventory/doc block 登记）。
+3. `api/sections/contract.ts` + `sections.ts`：`SectionRing.segments`（逐条交线边的 `curveData` → 投影成 `line/arc/other`；弧按参数域求 `startDeg/endDeg/ccw`）；`sections.ts` 现有穿环/排序/归一化逻辑不改；`notes` 增 `'segments-unavailable'`。
+4. `api/sections/sections-to-json.ts`：`fields` 增 `'segments'`；`api/sections/profile-from-rings.ts`：`exact?: boolean` 精确轮廓路径（line / centerSweepArc / bspline；与 `resample` 互斥）。
+5. `api/sections/compare.ts`（可选）：`compareSections` 支持 segments 差异（圆心/半径/扫角），缺省行为不变。
+6. 测试：`core/test/api/…`（sections segments 对已知解析值逐位）；occt 与 brepkit 引擎行为差异测试；`faceDetails` 回归（旧调用不破）。
+
+**验收**
+- 简单件（box、带圆孔板、圆柱）`sections().segments` 与解析值（圆心/半径/角度）误差 ≤ 1e-9。
+- Box_wires / 1_87 某件逐层 segments 与 Python profiles.json 的弧参数对拍通过。
+- 含曲面/过渡的件如实出 `other`（非 line/circle 不伪装）。
+- `profileFromRings({exact:true})` 生成轮廓后 `cad.volume` 与折线版本在同层误差更小（且 `cad.area(profile)` 与环 `area` 一致到 1e-9）。
+
+### P2 — `cad.bandProfiles` 与 CLI 对拍
+
+**交付**
+1. 新 `api/band-profiles.ts`（契约 + 实现 + `formatBandProfilesSummary` + 切片/分页辅助；可拆 `api/band-profiles/` 目录遵循 sections 风格）。
+2. `faijs-step/scripts/step_geom.mjs`、`analyze_geom.mjs`、`band_profiles.mjs`（Node 薄包装，参数/输出与 `.py` 兼容）。
+3. 回归：把 Python 在 Box_wires、Grid_box、Cover_box_wire、29/30 号样件产出的 `profiles*.json` 作为 oracle；`bandProfiles` 输出经规范化（islands 面积降序、起点字典序、方向）后逐字段对拍（弧：圆心/半径/角度 1e-9；面积相对 1e-9；bands/radii/band_checks 一致）。
+4. 端到端：`bandProfiles` 输出喂 `build_from_profiles.mjs`（同步删掉 `* RAD2DEG` 换算，直接吃度）生成 `.fai.js` → 执行 → `compare_steps.mjs` 保持 EQUIVALENT（Box_wires / Dir_C 等）。
+
+**验收**
+- 上述 oracle 对拍全绿；`--strict-prism` 等价检查（任一 band `constantCrossSection !== true` 退出码 2）在 mjs CLI 可复现。
+- 浏览器冒烟：在 `packages/core/test/browser-host` 增用例，`parseStepBuffer(ArrayBuffer)` → `analyzeStepGeometry` → 浏览器端口 `importStep` → `cad.sections(segments)` → `cad.bandProfiles` 全链路通过（无 Node API 依赖）。
+
+### P3 — 流程切换与文档（配套）
+
+1. `faijs-step/skills/step-reverse-engineering/SKILL.md` 与 `scripts/README.md`：推荐命令切到 `.mjs`；三份 `.py` 标注 `oracle (frozen)` 与用途（独立复核/夹具生成）。
+2. 更新 `faijs/docs/op-index.zh.md` / `ops-api-inventory.zh.md`（新增 `bandProfiles`、`edgeDetails`，`sections` 增 `segments`，`faceDetails` 补全）。
+3. ~~app_faicad web 工具面~~：D4 拍板暂不处理，本方案不排期。
+4. 冻结确认：Python 三脚本仅修致命 bug，不再加功能；其输出冻结为夹具。
+
+---
+
+## 6. 不迁移清单与理由
+
+| 不迁移项 | 理由 | 替代 |
+|---|---|---|
+| `stepgeom.py` 的 `parse_entities`/正则实体扫描 | `p21-parser.ts` 已覆盖且更健壮（复杂实例、转义、诊断） | 复用 |
+| `section_profiles.py` 的 shapely 布尔（`_cap_polys`/`region_at` 的 union/difference） | 2D 布尔只解决「只有端盖多边形」的历史限制；内核 band 中截面直接给真截面 | `sectionByPlane`（K 层） |
+| `dp_simplify` / `circle_from_3` / `_arc_ok` / `_arc_dir` / `ring_segments` / `merge_circle_runs` / `_inter_pa_pb` / `snap_ring` / `consolidate_runs` / `_densify` | 折线→基元拟合引入采样与吸附误差、调参与耗时；内核 `curveData` 直出精确解析边，误差为零 | 内核 `curveData` + 解析 Green 面积 |
+| `render_canvas.py` / `section_raster.py` / `section_wireframe.py` / `render_edges.py` | 渲染类，web 端以视口截图取证 | app_faicad 视口 |
+| `profiles_to_faijs.py` 等旧代码生成器 | `build_from_profiles.mjs`（本就是 JS）可继续消费 `BandProfileSet`；web 场景 AI 直接写 `.fai.js` | 保留 `.mjs` |
+| 其余脚本（`face_overview.py`、`slice_profile.py`、`profile_pappus.py`、`face_axial.py` 等） | 本轮需求外；不成熟的功能可在后续按同一 P/K 分层模式逐个评估 | 视需求排期 |
+
+---
+
+## 7. 风险与待确认
+
+1. **`profiles.json` 同构 vs 新契约**：`bandProfiles` 采用「字段与 profiles.json 同构 + 额外 `v/unit/angleUnit/plane/axis/origin`」；`bands/islands/radii/band_checks/warnings` 语义与排序口径固定为 §4。若希望彻底弃用 profiles.json 旧字段名（如把 `a1/a2` 改度为 `startDeg/endDeg`），请在 P2 前提出——代价是 `build_from_profiles.mjs` 和 bench 产物要改。
+2. ~~**双角度口径**~~（已拍板 D3）：全部输出角度用度——`cad.sections.segments` 与 `bandProfiles.arc` 都是度；弧度一律 `值 * RADIAN` 换算。`build_from_profiles.mjs` 在 P2 同步删除 `* RAD2DEG` 换算（读取 `angleUnit: 'deg'` 的新输出）。
+3. **`bandProfiles` 的引擎依赖**：默认要求 occt 引擎（有 `curveData`）；brepkit 若无解析曲线能力会报 `E_BAND_PROFILES_NO_CURVE_DATA`。若需要 brepkit 也跑通，需要给 brepkit-wasm 补圆/直线解析提取（另立小需求）。
+4. **`profileFromRings({exact:true})` 与 bspline 段**：依赖 `cad.profile` 的 bspline 段在放样中的数值稳定性（15 号案例已修）；实施时需给「带非解析侧面的件」补一条测试。
+5. **数据体量**：单份 `bandProfiles` JSON 可达数百 KB（29 号 `py.json` 908 KB）。P2 的 `formatBandProfilesSummary`/分页切片是 web AI 工具能用的前提，必须与实现一起交付。
+
+---
+
+## 8. 用户拍板结果（2026-12-18，已定，不再待议）
+
+- **D1**：同意「band 截面由内核精确截面取代 shapely 布尔+拟合（不移植拟合器）」，Python 三脚本保留作冻结 oracle。
+- **D2**：`bandProfiles` 输出保持 profiles.json 字段同构（drop-in 替换），`build_from_profiles.mjs` 同步适配。
+- **D3**：全部角度用度；任何弧度必须 `值 * RADIAN` 换算；L1 `curveData`/`surfaceData`（+ `faceDetails` 补齐、新 `edgeDetails`）纳入 P1 一起做。
+- **D4**：app_faicad web 工具面暂不处理（不排 P3）。
