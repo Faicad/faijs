@@ -41,7 +41,7 @@ export { registerSmlibBrepEngine, SMLIB_BREP_ENGINE_ID, ensureSmlibDefaultEngine
 // BREP 引擎注册表（环境无关；ensureBrepChain 见已注册引擎即跳过 OCCT）
 export { registerBrepEngine, getBrepEngine, getActiveBrepEngine, hasBrepEngine, getActiveBrepEngineId, freezeEngineRegistries, registerMeshEngine, getMeshEngine, getActiveMeshEngine, getActiveMeshEngineId, isMeshEngineRegistered } from './brep/engine/registry'
 export type { BrepEngine, BrepEngineProvider, MeshEngine } from './brep/engine/registry'
-export type { BrepEngineApi } from './brep/engine/primitives'
+export type { BrepEngineApi, OcctBrepEngineApi } from './brep/engine/primitives'
 
 // cad-runtime（环境无关执行栈）：createRuntime 为 with-cad 变体（§9.2），与
 // browser/node 入口同口径——自带 cad 命名空间注册，宿主无需手工补注册。

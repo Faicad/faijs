@@ -21,7 +21,7 @@
 
 import { Vec3 as Vec3C, Mat4, Euler, Quat } from '../math3d'
 import type { BrepHandle, BrepMeshResult } from './engine/types'
-import type { BrepEngineApi } from './engine/primitives'
+import type { BrepEngineApi, OcctBrepEngineApi } from './engine/primitives'
 import { BREP_LAZY_TESS } from '../shape/types'
 import type { BrepLazyTessDescriptor } from './deferred-tess'
 // 延迟三角化的物化实现与描述符类型在零依赖叶子模块 `./deferred-tess`（sdk.js 静态
@@ -959,7 +959,7 @@ export function loadBrep(
   const decoder = new TextDecoder('utf-8')
   const head = decoder.decode(buffer.slice(0, 64))
   const top = head.includes('CASCADE Topology')
-    ? kernel.fromBREP(decoder.decode(buffer))
+    ? (kernel as unknown as OcctBrepEngineApi).fromBREP(decoder.decode(buffer))
     : kernel.importStep(buffer)
 
   // 校验：含至少一个 solid 子形即合法（不调用 isValid，见上文设计决策）
@@ -1134,7 +1134,7 @@ export function loadBrepAssemblyNative(
   const decoder = new TextDecoder('utf-8')
   const head = decoder.decode(buffer.slice(0, 64))
   const top = head.includes('CASCADE Topology')
-    ? kernel.fromBREP(decoder.decode(buffer))
+    ? (kernel as unknown as OcctBrepEngineApi).fromBREP(decoder.decode(buffer))
     : kernel.importStep(buffer)
 
   const solids = kernel.getSubShapes(top, 'solid')

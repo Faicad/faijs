@@ -10,7 +10,7 @@
  */
 
 import type { BrepHandle } from '../../brep/engine/types'
-import { getBrepApi } from '../../brep/handle-bridge'
+import { getOcctBrepApi } from '../../brep/handle-bridge'
 import { ok, err, type Result } from '../../result/result'
 import { kernelError, validationError } from '../../result/errors'
 import type { FormClass } from '../internal/dual-form-args'
@@ -27,7 +27,7 @@ const CONVEX_HULL_PARAMS = { name: 'convexHull', params: ['points'], formClass: 
  */
 export function convexHullBrep(...args: unknown[]): Result<BrepHandle> {
   const [pointsRaw] = resolveArgs(args, CONVEX_HULL_PARAMS)
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   const points = (pointsRaw ?? []) as Vec3[]
 
   if (points.length < 4) {

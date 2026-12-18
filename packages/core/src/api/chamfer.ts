@@ -25,13 +25,13 @@
 import type { Shape } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
 import { chamferWithRoleTable, identityEvolution, reconcileRoleTableByGeom } from '../brep/face-evolution'
-import { getBrepApi } from '../brep/handle-bridge'
+import { getOcctBrepApi } from '../brep/handle-bridge'
 import { getActiveBrepEngineId } from '../brep/engine/registry'
 import { getCurrentStmt, nameOf, setName } from '../runtime-state'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import { fromBrep, brepOf, inputRoleTable, resolveCompoundMember, replaceCompoundMember } from '../shape'
 import { defineOp } from '../sdk'
-import type { BrepEngineApi } from '../brep/engine/primitives'
+import type { OcctBrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 import type { EdgeTopoRef, ResolutionContext } from '../topology/naming'
 import { resolveTopoRef, facesForQualifier, TopoRefError } from '../topology/naming'
@@ -113,7 +113,7 @@ export function assertChamferParams(
 // ── §3.5 几何换算 ──
 
 /** 面中心外法向（与 captureFaceHint 同口径）。 */
-function faceMidNormal(kernel: BrepEngineApi, face: BrepHandle): [number, number, number] {
+function faceMidNormal(kernel: OcctBrepEngineApi, face: BrepHandle): [number, number, number] {
   const uv = kernel.uvBounds(face)
   const n = kernel.surfaceNormal(face, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2)
   return [n.x, n.y, n.z]
@@ -129,7 +129,7 @@ function radToDeg(rad: number): number {
 
 /** 复刻 occt-wasm 的双层枚举（config.rs:517-527）：返回内核选用的参考面在
  *  `faceHandles`（getSubShapes(solid,'face')）数组中的下标（0 起）；找不到 → null。 */
-function refFaceIndex(kernel: BrepEngineApi, faceHandles: BrepHandle[], edge: BrepHandle): number | null {
+function refFaceIndex(kernel: OcctBrepEngineApi, faceHandles: BrepHandle[], edge: BrepHandle): number | null {
   for (let fi = 0; fi < faceHandles.length; fi++) {
     for (const fe of kernel.getSubShapes(faceHandles[fi], 'edge')) {
       if (kernel.isSame(fe, edge)) return fi
@@ -139,7 +139,7 @@ function refFaceIndex(kernel: BrepEngineApi, faceHandles: BrepHandle[], edge: Br
 }
 
 /** 两邻面 outer-normal 夹角 → β（材料侧二面角，弧度）。 */
-function materialDihedralRad(kernel: BrepEngineApi, ctx: ResolutionContext, a: number, b: number): number {
+function materialDihedralRad(kernel: OcctBrepEngineApi, ctx: ResolutionContext, a: number, b: number): number {
   const ha = ctx.faces[a - 1]?.handle
   const hb = ctx.faces[b - 1]?.handle
   if (ha === undefined || hb === undefined) {
@@ -163,7 +163,7 @@ function materialDihedralRad(kernel: BrepEngineApi, ctx: ResolutionContext, a: n
  * @returns { dF, angleDeg } for a single `kernel.chamferDistAngle` call.
  */
 export function twoDistParams(
-  kernel: BrepEngineApi,
+  kernel: OcctBrepEngineApi,
   ctx: ResolutionContext,
   refAOrdinal: number,
   refBOrdinal: number,
@@ -214,7 +214,7 @@ function resolveEdge(ctx: ResolutionContext, ref: EdgeTopoRef): { ordinal: numbe
  *   request is not the full edge set.
  */
 function assertPerEdgeChamferSupported(
-  kernel: BrepEngineApi,
+  kernel: OcctBrepEngineApi,
   solid: BrepHandle,
   edgeHandles: readonly BrepHandle[],
 ): void {
@@ -239,7 +239,7 @@ function assertPerEdgeChamferSupported(
 
 /** twoDistances 逐边构建（§3.6 V1）：每条边一次 chamferDistAngle。 */
 function chamferTwoDistances(
-  kernel: BrepEngineApi,
+  kernel: OcctBrepEngineApi,
   edges: EdgeTopoRef[],
   startCtx: ResolutionContext,
   solid: BrepHandle,
@@ -267,7 +267,7 @@ function chamferTwoDistances(
 /** BREP-only 主入口（§3.6 flow）。 */
 function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   // L1 面：chamferDistAngle/枚举/命名（D12）。equal 分支经 face-evolution 走 occt 平台面。
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
   if (solid === undefined) throw new Error('[api/chamfer] E_CHAMFER_NO_BREP: input is not BREP')
 
@@ -432,6 +432,7 @@ function adoptParentPartName(input: Shape, target: Shape): void {
 export const chamfer = defineOp({
   // 错误文案里的 op 名（`needsSolid` 取它，缺省会显示 `<anon>`）。
   name: 'chamfer',
+  partial: true,
   // 中立 op（2026-09-26 B 批）：不再声明 engines——equal 路径按引擎事实静态分派
   // （occt→chamferWithHistory 历史路径；brepkit→裸 kernel.chamfer 无演化降级）。
   brep(input: Shape, params: Record<string, unknown>) {

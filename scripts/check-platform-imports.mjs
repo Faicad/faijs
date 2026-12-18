@@ -28,9 +28,9 @@ import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const PLATFORM_MODULE_RE = /(?:^|\/)occt-kernel\/|(?:^|\/)brepkit-kernel\//
-const PLATFORM_ANNOTATION_RE = /@platform\s+(occt|brepkit)/
-const ENGINES_DECL_RE = /engines\s*:\s*\[[^\]]*['"]%ENGINE%['"]/
+const PLATFORM_MODULE_RE = /(?:^|\/)(?:occt|smlib|brepkit)-kernel\//
+const PLATFORM_ANNOTATION_RE = /@platform\s+(occt|smlib|brepkit)/
+const ENGINES_DECL_RE = /engines\s*:\s*\[[^\]]*['"]%ENGINE%['"]|kernel\s*:\s*['"]%ENGINE%['"]/
 const DEFINE_OP_RE = /\bdefineOp\s*\(/
 
 /** 收集目录下所有 .ts 文件（不含 node_modules/dist） */

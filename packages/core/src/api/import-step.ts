@@ -6,7 +6,7 @@ import { loadBrep } from '../brep/brep-ops'
 import { fromBrep } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
-import type { BrepEngineApi } from '../brep/engine/primitives'
+import type { BrepEngineApi, OcctBrepEngineApi } from '../brep/engine/primitives'
 import { parseStepPartMeta } from '../step/stepMetaParser'
 import type { ShapeMeta } from './meta'
 import { reportRuntimeNotice } from '../runtime-state'
@@ -240,9 +240,10 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
           let faces: ReturnType<BrepEngineApi['getSubShapes']> = []
           try { faces = kernel.getSubShapes(current, 'face') } catch { faces = [] }
           if (faces.length > 0) {
-            let sewn: ReturnType<BrepEngineApi['sewAndSolidify']> | undefined
-            if (typeof kernel.sewAndSolidify === 'function') sewn = kernel.sewAndSolidify(faces, effectiveTol)
-            else if (typeof kernel.sew === 'function') sewn = kernel.sew(faces, effectiveTol)
+            let sewn: ReturnType<OcctBrepEngineApi['sewAndSolidify']> | undefined
+            const ok = kernel as unknown as OcctBrepEngineApi
+            if (typeof ok.sewAndSolidify === 'function') sewn = ok.sewAndSolidify(faces, effectiveTol)
+            else if (typeof ok.sew === 'function') sewn = ok.sew(faces, effectiveTol)
             for (const f of faces) { try { kernel.release(f) } catch { /* ignore */ } }
             if (sewn !== undefined && sewn !== current) {
               adopt(sewn)
@@ -251,8 +252,8 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
           }
         }
         // 4) explicit unifySameDomain
-        if (unifySameDomain && typeof kernel.unifySameDomain === 'function') {
-          const unified = kernel.unifySameDomain(current)
+        if (unifySameDomain && typeof (kernel as unknown as OcctBrepEngineApi).unifySameDomain === 'function') {
+          const unified = (kernel as unknown as OcctBrepEngineApi).unifySameDomain(current)
           adopt(unified)
           operations.push('unifySameDomain')
         }

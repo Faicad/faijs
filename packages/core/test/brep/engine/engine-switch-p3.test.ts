@@ -3,7 +3,7 @@
  *
  * engine-switch-p3 — Phase 3 验收（方案 §Phase 3：能力收口）
  *
- * 1. 编译期守卫：L1 方法清单 ⊆ BrepEngineApi 接口键
+ * 1. 编译期守卫：L1 方法清单 ⊆ OcctBrepEngineApi 接口键
  *    （清单里有 → 接口必须登记；缺失 → tsc 报错列出方法名）；
  * 2. occt 适配器：L1 登记方法实例完整 + 平台方法在原生内核上完整；
  * 3. brepkit 适配器：primitives 覆盖全部 L1 方法（适配器不得漏面）；原生历史面
@@ -19,7 +19,7 @@ import { getActiveBrepEngine,
 } from '../../../src/brep/engine/registry'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
-import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
+import type { OcctBrepEngineApi } from '../../../src/brep/engine/primitives'
 import type { BrepHandle, BrepEvolutionKind } from '../../../src/brep/engine/types'
 import { hasNativeHistory } from '../../../src/brep/engine/native-history'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../../src/runtime-state'
@@ -49,8 +49,8 @@ function backendsFor(mode: 'auto' | 'brep' | 'mesh', engineId: string): Backends
 }
 
 /**
- * 编译期守卫用的 L1 方法全量（== BrepEngineApi 接口键，Phase 4 收窄后 99 个）。
- * 清单里有 → 接口必须登记；与 `keyof BrepEngineApi` 保持同步（缺失 → tsc 报错）。
+ * 编译期守卫用的 L1 方法全量（== OcctBrepEngineApi 接口键，Phase 4 收窄后 99 个）。
+ * 清单里有 → 接口必须登记；与 `keyof OcctBrepEngineApi` 保持同步（缺失 → tsc 报错）。
  */
 const CAPABILITY_METHODS = [
   'release',
@@ -155,14 +155,14 @@ const CAPABILITY_METHODS = [
 ] as const
 
 type CapabilityMethod = (typeof CAPABILITY_METHODS)[number]
-type ApiKeys = keyof BrepEngineApi
+type ApiKeys = keyof OcctBrepEngineApi
 
-/** 编译期守卫：L1 能力方法（在 BrepEngineApi 里的）必须全部覆盖。 */
+/** 编译期守卫：L1 能力方法（在 OcctBrepEngineApi 里的）必须全部覆盖。 */
 type _Assert<T extends never> = T
 type _MissingCapability = Exclude<CapabilityMethod, ApiKeys>
 const _coverageGuard: _Assert<_MissingCapability> = undefined as never
 
-/** L1 方法（在 BrepEngineApi 里）——在 primitives 上检查。 */
+/** L1 方法（在 OcctBrepEngineApi 里）——在 primitives 上检查。 */
 const L1_METHODS = [
   'surfaceCenterOfMass',
   'locate',
@@ -177,7 +177,7 @@ const L1_METHODS = [
   'revolveVec',
   'sew',
   'shell',
-] as const satisfies readonly (keyof BrepEngineApi)[]
+] as const satisfies readonly (keyof OcctBrepEngineApi)[]
 
 /** 平台方法（occt-only 原生内核方法）——在原生内核上检查。 */
 const PLATFORM_METHODS = [
@@ -194,12 +194,12 @@ const PLATFORM_METHODS = [
   'sweepPipeShell',
 ] as const
 
-let occtApi: BrepEngineApi
+let occtApi: OcctBrepEngineApi
 let nativeKernel: Record<string, unknown>
 
 beforeAll(async () => {
   await registerOcctBrepEngine()
-  occtApi = (await getActiveBrepEngine()).primitives
+  occtApi = (await getActiveBrepEngine()).primitives as OcctBrepEngineApi
   const { getOcctKernel } = await import('../../../src/occt-kernel/occtKernel')
   nativeKernel = getOcctKernel() as unknown as Record<string, unknown>
 }, 120000)
@@ -208,7 +208,7 @@ afterAll(() => {
   __resetEngineRegistriesForTests()
 })
 
-describe('Phase 3 接口覆盖：capability-map 45 方法 → BrepEngineApi', () => {
+describe('Phase 3 接口覆盖：capability-map 45 方法 → OcctBrepEngineApi', () => {
   it('capability-map 唯一内核方法数 = 45（底表快照，与静态清单一致）', () => {
     // 45 = 2026-10-10 重跑 gen-capability-map 后的底表实数（生成器幂等已验证）。
     // 相对上一版快照 42 的差异全部来自生成器重跑：+sweepFull（sweepBrep 的 sweepFull
@@ -288,7 +288,7 @@ describe('Phase 3 brepkit 适配器：实例完整 + 原生历史面 = 三员', 
     await registerBrepkitBrepEngine()
     const engine = await getActiveBrepEngine()
     try {
-      const api = engine.primitives
+      const api = engine.primitives as OcctBrepEngineApi
       const box = api.makeBox(10, 10, 10)
       const ell = api.makeEllipsoid(2, 3, 4)
       const v = api.makeVertex(1, 2, 3)
@@ -306,7 +306,7 @@ describe('Phase 3 brepkit 适配器：实例完整 + 原生历史面 = 三员', 
     } finally {
       __resetEngineRegistriesForTests()
       await registerOcctBrepEngine()
-      occtApi = (await getActiveBrepEngine()).primitives
+      occtApi = (await getActiveBrepEngine()).primitives as OcctBrepEngineApi
     }
   })
 
@@ -316,12 +316,12 @@ describe('Phase 3 brepkit 适配器：实例完整 + 原生历史面 = 三员', 
     const engine = await getActiveBrepEngine()
     try {
       for (const m of L1_METHODS) {
-        expect(typeof engine.primitives[m], `brepkit primitives 缺 L1 方法: ${m}`).toBe('function')
+        expect(typeof (engine.primitives as unknown as Record<string, unknown>)[m], `brepkit primitives 缺 L1 方法: ${m}`).toBe('function')
       }
     } finally {
       __resetEngineRegistriesForTests()
       await registerOcctBrepEngine()
-      occtApi = (await getActiveBrepEngine()).primitives
+      occtApi = (await getActiveBrepEngine()).primitives as OcctBrepEngineApi
     }
   })
 

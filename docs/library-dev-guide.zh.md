@@ -89,7 +89,7 @@ export const intersect = defineOp({
 注意这里**缺席**的东西：实现里没有 `keepHidden(...)`。布尔把操作数合并，因此消费它们（§2.5）——在那里声明保留，正是这个例子要防的 bug。
 
 - **`brep`**：唯一的实现槽。`defineOp` 为 BREP 链（`cad`）声明 op；缺 `brep` 函数在构建期就抛错。网格运算不经 `defineOp` 声明——它们在独立的 `cad_mesh` 命名空间（`@faicad/faijs-mesh`）。
-- **`engines`**（上例没有它——`intersect` 是中立 op）：只有**平台 op**才需要，即实现里静态 import 了 `occt-kernel/*` 或 `brepkit-kernel/*` 的 op。它点名这个 op 为哪些引擎而写（`engines: ['occt']`）。其余 op 一律不写它，且只能停留在 L1（`getBrepApi()`）。op 元数据里没有第二条声明轴：内核能做什么从引擎本身读（见下方陷阱 2），绝不写在 op 元数据里。**库级**是另一条轴，记的是定位而非实现（§2.11）。
+- **`kernel`**（上例没有它——`intersect` 属 `'common'`）：每个 op 必填的引擎范围声明。`'common'` 表示实现同时支持 `occt` 与 `smlib`；`'occt'` / `'smlib'` 表示引擎独占（实现使用 `occt.<method>` / `smlib.<method>` 或平台模块）。仅**部分支持**时加 `partial: true`：静态预检报 `partial`，实际执行决定（不报错即算支持）。`engines` 仅作为已废弃的旧别名保留；新 op 写 `kernel`（+ 可选 `partial`）。
 - **`outputs`**：命名多产物字段（唯一被识别的多产物契约名；数组字段逐元素收养）。
 - **`schema` / `slotMap`**：L3 元数据——UI 面板的参数类型，以及 brepjs 风格调用所需的位置 → 对象装箱表。
 
@@ -138,8 +138,8 @@ export function solidOf(part: SheetMetalPart): Result<ValidSolid> {
 1. **`contractVersion`**：与运行时匹配（`assertContractVersion`）；导出 `defineOp` op 的库缺它会被拒绝。
 2. **不碰引擎内部**：不得访问引擎内部可变状态（`currentStmt` / `script` / `outputCache` / `brepChain`），不得查询或修改 DAG，不得原地修改已发布的 `Shape`。
 3. **句柄所有权**：返回的句柄一旦被引擎收养，之后不得再 `delete()`（返回即转移）。句柄是从 `0` 起分配的数字，`0` 是合法句柄——见 `docs/api-contract.md` §8.6 的引擎边界契约。
-4. **不启动内核**：不得调用 `initOcctWasm()` / `setOcctWasmInitFn()` / `initBrepkitWasm()`，不得 `import 'occt-wasm'`——启动内核是 Host 的职责（§3.1.1）。唯一例外是宿主角色包自己的 `test-setup.ts`。
-5. **不读裸槽位**：不得读 `getBackends().kernel.*`；按 §2.11 的三分表取中立法（`getBrepApi()`）或平台法（`getOcctKernel()` / `getBrepKitKernel()`）。
+4. **不启动内核**：不得调用 `initOcctWasm()` / `setOcctWasmInitFn()`，不得 `import 'occt-wasm'`（`initBrepkitWasm()` 为已废弃的旧加载器）——启动内核是 Host 的职责（§3.1.1）。唯一例外是宿主角色包自己的 `test-setup.ts`。
+5. **不读裸槽位**：不得读 `getBackends().kernel.*`；按 §2.11 的三分表取公共面（`getBrepApi()`）或引擎命名空间（`occt.<method>` / `smlib.<method>`）。
 6. **库函数内的 op 组合**：支持嵌套调用 `defineOp`。嵌套产物不单独登记血缘节点，其句柄属于外层语句的函数 BREP 域——库函数返回后不得继续持有。每个几何输入都必须带 PartName（`nameOf(shape) !== undefined`）；lineage N1 会拒绝匿名输入。优先调用 op（`cad.extrude`、`cad.subtract`、`cad.sweep` …），不要用 kernel 重造它的几何；只有 faijs 没有等价 op（`fillet`/`chamfer`/`shell` 的选择器）、任意矩阵变换、或布尔后命名传播时才走 `getBrepApi()`。
 
 ### 2.9 每个导出都是脚本面 API
@@ -152,22 +152,22 @@ export function solidOf(part: SheetMetalPart): Result<ValidSolid> {
 
 ### 2.11 内核取用与两级引擎声明
 
-库代码永远不按 id 去要内核，也永远不读裸内核槽位。出口只有三个，而你的代码用哪一个，**就是**它的引擎声明：
+库代码永远不按 id 去要内核，也永远不读裸内核槽位。有三条访问路径，而你的代码用哪一个，**就是**它的引擎声明：
 
 | 你的代码是 | 取内核 | 必须声明 | 禁止 |
 |---|---|---|---|
-| 中立 op / 中立库 | `getBrepApi()` | 不写引擎约束 | 任何平台符号 |
-| 平台 op / 平台库 | `getBrepApi()`（L1 部分）加 `getOcctKernel()` / `getBrepKitKernel()`（平台部分） | `engines`（op 级）/ 库级平台约束 | 读裸内核槽位 |
+| 公共 op / 公共库 | `getBrepApi()` 或 `cad.*` op | `kernel: 'common'` | 使用 `occt.*` / `smlib.*` 符号 |
+| 引擎独占 op / 库 | `occt.<method>` / `smlib.<method>` 命名空间（不得把通用 cad 能力塞进去） | `kernel: 'occt'` / `'smlib'`（部分支持加 `partial: true`） | 把通用 cad 能力放进引擎命名空间 |
 | 数据 / 声明库 | 什么都不取 | 不写引擎约束 | 出现任何内核符号 |
 
-`getBrepApi()` 是引擎中立的 L1 契约面（`BrepEngineApi`）：同一个调用在 OCCT、brepkit 和网格替身下都成立。`getOcctKernel()` 与 `getBrepKitKernel()` 是平台面——import 其中之一，就等于把这段代码绑到某个平台；这件事既要声明（本节），也要被门禁守（`check-lib-layering.mjs`）。中立法由**库作者入口** `@faicad/faijs/sdk` 导出（§1）；主入口给的是裸槽位 `getBackends()`，没有这个出口——所以从库作者入口导入，才是站在中立法上的写法。
+`getBrepApi()` 是公共 BREP 引擎面（`BrepEngineApi`）。`occt` 与 `smlib` 是静态生成、保留的命名空间，只放引擎独占方法（不得放通用 `cad` 能力）——使用其中之一即视为引擎绑定，必须声明 `kernel: 'occt'` / `'smlib'`。运行时拒绝混用引擎（`E_ENGINE_MISMATCH`）。op 是公共还是引擎独占由 `kernel` 声明；`partial: true` 仅标记部分支持，不写条件 DSL。
 
 #### 两级——定位属性与实现事实
 
 两级回答的是不同的问题，所以它们**不是**同一件事的粗细两层：
 
-- **库级——定位属性。** 写在库自身 `package.json` 的 `faijs.lib` 里，装配期从那里读——无论是 Host 按脚本 `import` 自动装载该库，还是用 `packageName` 显式注册它的命名空间。它回答「这个库能不能在某个内核上成立」，判据是库的语义基准（`conformsTo`），而不是逐个枚举它的函数调了什么：`faijs-freecad` 的几何必须与 FreeCAD 一致，而 FreeCAD 的几何由 OCCT 定义，所以它只能跑在 OCCT 上——这条约束任何 `fn.engines` 都写不出来。
-- **函数级——实现事实**（`fn.engines`）。它回答「**这个函数的实现**碰了哪个内核」。它是挂在函数对象上的标注，形制与 `fn.outputs` 相同（§2.6）。
+- **库级——定位属性。** 写在库自身 `package.json` 的 `faijs.lib` 里，装配期从那里读——无论是 Host 按脚本 `import` 自动装载该库，还是用 `packageName` 显式注册它的命名空间。它回答「这个库能不能在某个内核上成立」，判据是库的语义基准（`conformsTo`），而不是逐个枚举它的函数调了什么：`faijs-freecad` 的几何必须与 FreeCAD 一致，而 FreeCAD 的几何由 OCCT 定义，所以它只能跑在 OCCT 上——这条约束任何函数级 `kernel` 标注都写不出来。
+- **函数级——实现事实**（`kernel` / `partial`）。它回答「**这个函数的实现**碰了哪个内核、是否部分支持」。`defineOp` 接受 `kernel: 'common' | 'occt' | 'smlib'` 与可选 `partial: boolean`。
 
 ```json
 {
@@ -186,14 +186,14 @@ export function solidOf(part: SheetMetalPart): Result<ValidSolid> {
 |---|---|---|
 | `role` | 库在系统中的角色 | `library`（默认）/ `host` / `declaration` / `adapter` |
 | `conformsTo` | **语义基准**：本库的几何语义以谁为准 | `faijs`（原生）/ `cadquery` / `freecad` / `openscad` / … |
-| `platform` | 由基准推导出的引擎约束（显式写出，供门禁静态读） | `['occt']` / `['brepkit']` / `[]`（中立） |
+| `platform` | 保留的库级引擎约束（供定位与门禁读取；`brepkit` 已废弃） | `['occt']` / `['smlib']` / `[]`（公共） |
 
 `platform` 的判定只问一件事：**L1 覆盖不到的能力，落在构建主路径上，还是落在支路上？**
 
 | 库 | L1 之外能力的位置 | `platform` |
 |---|---|---|
 | gears | 封盖、切齿、投影求点——每个齿轮都要走 | `['occt']` |
-| fasteners | 螺纹直纹面、taper 沉孔——只有两条支路 | `[]`（中立），那两条支路的函数单独标 `fn.engines = ['occt']` |
+| fasteners | 螺纹直纹面、taper 沉孔——只有两条支路 | `[]`（公共），那两条支路的 op 单独标 `kernel: 'occt'` |
 | sheetmetal | 没有 | `[]` |
 
 装配期跑两条校验：
@@ -206,17 +206,18 @@ export function solidOf(part: SheetMetalPart): Result<ValidSolid> {
 裸函数声明引擎的方式与声明产物一样：挂在函数对象上的属性。其余什么都不用改——判定链在装配期（`registerLib`）一次解析完，分派侧只读 op 元数据。
 
 ```ts ignore-check
-import type { BrepEngineId } from '@faicad/faijs/sdk'
-
-export function buildThread(params: ThreadParams): Result<Solid> { … }
-;(buildThread as { engines?: readonly BrepEngineId[] }).engines = ['occt']
+export const buildThread = defineOp({
+  name: 'buildThread',
+  kernel: 'occt',
+  brep: async (ctx, params) => { /* ... */ },
+})
 ```
 
-**有效引擎 = `fn.engines ?? lib.platform ?? 中立`。** 库级写 `platform: ['occt']` 时，全部函数自动为 OCCT，**无需**逐个写 `fn.engines`——齿轮库就是这么写的。库级写 `platform: []` 时，只有少数需要平台能力的函数带 `fn.engines`——`faijs-fasteners` 就是这么写的。两级都不写 = **中立**，也就是今日行为，存量库一个都不用改。
+op 在 `defineOp` 中声明内核；裸函数也可在函数对象上携带同一标注。`kernel` 对所有 op 都应显式声明：缺省补 `'common'` 仅为兼容存量，不再代表「中立 = 全引擎」承诺。有效内核为 `kernel: 'common' | 'occt' | 'smlib'`，部分支持加 `partial: true`（执行不报错即算支持）。`engines` / `brepkit` 仅保留为已废弃的兼容面。
 
 声明前有两点要知道：
 
-- 有效引擎是在**接纳**时解析的，而接纳只存在于**提升**通路上，且库级 `platform` 只注入给裸函数。所以无法兑现的声明一律在装配期被拒，绝不静默丢掉：库以 `autoLift: false` 被接纳，而函数带 `engines` 或库级 `platform` 非空；或者库级 `platform` 非空、库里又导出了未带自身 `engines` 的 `defineOp` op。请在库的 `package.json` 里写 `"faijs": { "autoLift": true }`（或以 `autoLift: true` 注册），让声明有落脚处。
+- 有效引擎是在**接纳**时解析的，而接纳只存在于**提升**通路上，且库级 `platform` 只注入给裸函数。所以无法兑现的声明一律在装配期被拒，绝不静默丢掉：库以 `autoLift: false` 被接纳，而声明了旧 `engines` 或库级 `platform` 非空；或者库级 `platform` 非空、库里又导出了未带自身 `kernel` 声明的 `defineOp` op。请在库的 `package.json` 里写 `"faijs": { "autoLift": true }`（或以 `autoLift: true` 注册），让声明有落脚处。
 - 一条声明覆盖整个函数。平台依赖按参数分叉时，要么取保守值（整个函数算平台函数），要么把它拆成两个函数——没有按调用点声明的余地。
 
 #### Host 侧的查询面
@@ -225,15 +226,15 @@ export function buildThread(params: ThreadParams): Result<Solid> { … }
 
 | 查询 | 回答 |
 |---|---|
-| `runtime.describeLib(binding)` | 该库的 `{ role, conformsTo, platform }` 加逐函数的 `{ engines, outputs }`；未写 `fn.engines` 的函数回报继承来的库级平台 |
+| `runtime.describeLib(binding)` | 该库的 `{ role, conformsTo, platform }` 加逐函数的 `{ kernel, partial, outputs }` |
 | `runtime.libsUnder(engineId)` | 给定引擎，哪些函数可调用、哪些被静态拒绝，每条拒绝都带原因 |
 
-内置 `cad` 面也是一个已注册的绑定，因此这两个查询同样覆盖它——`runtime.libsUnder('brepkit')` 回答 brepkit 宿主能调用哪些内置 op（`docs/api-contract.md` §7.12）。
+内置 `cad` 面也是一个已注册的绑定，因此这两个查询同样覆盖它——`runtime.libsUnder('smlib')` 回答 smlib 宿主能调用哪些内置 op；`brepkit` 已废弃但兼容保留（`docs/api-contract.md` §7.12）。
 
 #### 库代码里禁止做的事
 
-1. `import 'occt-wasm'` / `import 'brepkit-wasm'`，以及调用 `initOcctWasm()` / `setOcctWasmInitFn()` / `initBrepkitWasm()`。启动内核是 Host 的职责（§3.1.1）；库自己启动会造出第二个内核实例，与 Host 的实例冲突。唯一例外是宿主角色包自己的 `test-setup.ts`。
-2. 读 `getBackends().kernel.*`。那个槽位是 `@internal`，里面是当前引擎放进去的东西——要取就取中立法（`getBrepApi()`）或平台法（`getOcctKernel()` / `getBrepKitKernel()`）。
+1. `import 'occt-wasm'` / `import 'brepkit-wasm'`，以及调用 `initOcctWasm()` / `setOcctWasmInitFn()`（`initBrepkitWasm()` 为已废弃的旧加载器）。启动内核是 Host 的职责（§3.1.1）；库自己启动会造出第二个内核实例，与 Host 的实例冲突。唯一例外是宿主角色包自己的 `test-setup.ts`。
+2. 读 `getBackends().kernel.*`。那个槽位是 `@internal`，里面是当前引擎放进去的东西——要取就取公共面（`getBrepApi()`）或引擎命名空间（`occt.<method>` / `smlib.<method>`）。
 3. 自己用 `getBrepEngine(id)` / `getActiveBrepEngine()` 解析引擎。那些是装配期与诊断用的 API；库应该用声明说明自己需要哪个引擎，由 Host 去解析。
 
 #### 中立法辅助
@@ -344,7 +345,7 @@ faijs 原生库（消费 core `Shape`、内部调 core op，如 `sheetmetal`）�
 
 脚本调用已接纳的函数时，边界机制由**引擎自己**处理——Host 不写任何这部分：
 
-1. **引擎校验**：执行前按 op 的 `engines` 白名单对当前 BREP 引擎做静态校验，无运行时回退。
+1. **引擎校验**：执行前按 op 的 `kernel`（`'common' | 'occt' | 'smlib'`）对当前 BREP 引擎做静态校验，无运行时回退。
 2. **直传**：faijs `Shape` 实参原样送达库函数（入向不做改写）。
 3. **调用 + unwrap**：函数运行；`Result` 的 `err` 被 unwrap 成语句失败。
 4. **收养**：几何产物跨回成为 faijs `Shape`（三角化 + BREP 槽）；纯数据原样透传（§2.3）。
@@ -406,30 +407,29 @@ let u1 = cad.union(g1, b0)
 | 几何终端 | `unfoldSolid(s1)`——直接消费输入 `Shape`（无视图适配层） |
 
 `solidOf` 作为显式终端保留，供 TS 兼容面与库侧使用；脚本面上它不再是*必需*的——成员访问（`p.solid`）可以直接取到该字段。
-### 4.4 平台 op 与 `engines` 声明
+### 4.4 平台 op 与 `kernel` 声明
 
-库里的 op 只要**静态 import 了平台模块**（`occt-kernel/*` 或 `brepkit-kernel/*`），就是**平台 op**——import 是唯一判据。平台 op 必须在 `defineOp` 里声明平台身份：
+实现中静态 import 平台模块（`occt-kernel/*`）或使用 `occt` / `smlib` 命名空间的 op 是**引擎绑定 op**，必须在 `defineOp` 里声明内核：
 
 ```ts ignore-check
 import { defineOp } from '@faicad/faijs/sdk'
-import { occt } from './my-occt-only-helper' // imports occt-kernel/* → platform op
+import { occt } from './my-occt-only-helper' // engine-bound implementation
 
 export const myOp = defineOp({
   name: 'myOp',
-  engines: ['occt'], // REQUIRED for platform ops
+  kernel: 'occt', // 'common' | 'occt' | 'smlib'
+  // partial: true, // optional: partially supported; execution decides (no error = supported)
   brep: async (ctx, ...args) => { /* ... */ },
 })
 ```
 
-规则（D11，由 `assertLibConforms` + CI 守卫 `check-platform-imports.mjs` 检查）：
+规则（由 `assertLibConforms` + CI 守卫 `check-platform-imports.mjs` 检查）：
 
-1. **`engines` 只写真实引擎 id**——`'occt'` / `'brepkit'` / `'brep_mock'`（禁止裸 `string`）。
-2. **`engines` 就是全部 op 级声明**——在 op 这一级它是唯一的收窄轴，没有别的东西与它并列可声明。op 要么点名自己的引擎，要么是中立 op。库级是**另一条**轴，记的是定位而非实现（§2.11）。
-3. **拦截发生在执行期**——非目标引擎下 op 在触碰内核之前失败（`BrepUnsupportedError` → `ExecutionResult.failedAt`）。静态守卫只强制声明本身，不能替代声明。
-4. **`brep_mock` 豁免拦截**（测试替身，D11-3）——但声明的 `engines` 仍参与 parity / engine-switch 测试。
-5. **库的 `defineOp` op 若 import 了平台模块，同样受此约束**——在 `defineOp` 写 `engines`，拦截发生在执行期、调用实现之前。`package.json` 的库级 `platform` 则在注册期校验；引擎**匹配**依旧不是注册期的事。
-
-中立 op（实现只经 `getBrepApi()` L1 方法）*不得*写 `engines`——L1 契约面天然与引擎无关。
+1. **`kernel` 是引擎范围声明**——`'common'`（occt 与 smlib 均支持）、`'occt'` 或 `'smlib'`。未写时按 cad kernel map 补齐；不再有「未声明 = 中立 = 全引擎」的承诺。
+2. **`partial: true` 标记部分支持**——不写条件 DSL：静态预检报 `partial`，实际执行决定（不报错即支持）。
+3. **引擎命名空间不放通用 cad 能力**——`occt.<method>` / `smlib.<method>` 只放引擎独占 API；通用能力归 `cad`（滥用报 `E_USE_CAD_OP`）。
+4. **引擎不匹配在执行/预检期失败**——同一脚本混用两个命名空间，或在不受支持的引擎下调用 op，会在触碰内核前失败（`E_ENGINE_MISMATCH` / `BrepUnsupportedError`）。`brep_mock` 豁免（测试替身）。
+5. **库的 `defineOp` op 同样受约束**——在 `defineOp` 写 `kernel`；`engines` 仅保留为已废弃的兼容别名。`brepkit` 为兼容保留但已标注 deprecated。
 
 ### 4.5 不在语句位置上的库调用
 

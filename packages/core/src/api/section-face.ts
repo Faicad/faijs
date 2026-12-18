@@ -111,7 +111,7 @@ function distance(a: P3, b: P3): number {
 
 /**
  * 采样一条边的折线与两端点（deflection 只影响折线密度，端点恒为真实端点）。
- * @param kernel - 内核 API（`getBrepApi()`）。
+ * @param kernel - 内核 API（`getOcctBrepApi()`）。
  * @param handle - 交线句柄（edge）。
  * @param deflection - 弦高容差 mm（缺省 0.05，与 `as:'faces'` 的既有口径一致）。
  * @returns 折线 + 两端点 + 原句柄。
@@ -141,7 +141,7 @@ export function sampleEdge(kernel: BrepEngineApi, handle: BrepHandle, deflection
  *
  * 闭合环的折线末尾会带一个与首点重合的点（走回起点后才判闭合），下游要 2D 点列时
  * 自行去重。
- * @param kernel - 内核 API（`getBrepApi()`）。
+ * @param kernel - 内核 API（`getOcctBrepApi()`）。
  * @param edges - `collectSectionEdges` 采出的边（无序）。
  * @returns 闭合环（含边句柄与折线）。
  */
@@ -179,7 +179,7 @@ export function chainLoops(kernel: BrepEngineApi, edges: SectionEdge[]): Loop[] 
       const seg = edges[next]!
       used[next] = true
       const reversed = distance(seg.end, cursor) <= CHAIN_TOL
-      chainEdges.push(reversed ? kernel.reverseShape(seg.handle) : seg.handle)
+      chainEdges.push(reversed ? (kernel as import('../brep/engine/primitives').OcctBrepEngineApi).reverseShape(seg.handle) : seg.handle)
       runs.push({ handle: seg.handle, reversed, start: reversed ? seg.end : seg.start })
       const seq = reversed ? polyOf(seg.points).reverse() : polyOf(seg.points)
       // 跳过与前一段重复的接点

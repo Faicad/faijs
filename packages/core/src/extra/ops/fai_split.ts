@@ -182,6 +182,7 @@ export const fai_split = defineOp({
   },
   outputs: ['front', 'back'],
   naming: { kind: 'subdivide' } as Provenance,
+  deprecated: 'deprecated: editor-only compatibility op (3d_editor); use cad.split instead.',
   // 脚本面参数量纲（单位系统 G3）：offset/木销/榫头/榫槽为 length，inPlaneAngle 为 angle。
   paramDims: {
     offset: 'length',

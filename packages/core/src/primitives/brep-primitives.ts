@@ -324,7 +324,7 @@ export function geometryToBrepSolid(
   shape: Shape,
 ): PrimitiveToBrepResult {
   const { positions, indices } = extractMeshData(shape)
-  const solid = reconstructSolidFromMesh(kernel, positions, indices)
+  const solid = reconstructSolidFromMesh(kernel as unknown as import('../brep/engine/primitives').OcctBrepEngineApi, positions, indices)
   return { solid, path: 'mesh', type: 'screw' }
 }
 

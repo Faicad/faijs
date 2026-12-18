@@ -22,7 +22,7 @@
 import type { Shape } from '../shape/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
-import { getBrepApi } from '../brep/handle-bridge'
+import { getOcctBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'
 import { fromBrep, fromBrepCurve, fromBrepFace, brepOf } from '../shape'
 import { defineOp } from '../sdk'
@@ -130,7 +130,7 @@ export function orientLikeHost(kernel: BrepEngineApi, host: BrepHandle, face: Br
   const a = kernel.surfaceNormal(host, 0, 0)
   const b = kernel.surfaceNormal(face, 0, 0)
   const dot = a.x * b.x + a.y * b.y + a.z * b.z
-  return dot < 0 ? kernel.reverseShape(face) : face
+  return dot < 0 ? (kernel as import('../brep/engine/primitives').OcctBrepEngineApi).reverseShape(face) : face
 }
 
 /**
@@ -253,7 +253,7 @@ export const sketchOnFace = defineOp({
   brep(params: Record<string, unknown>) {
     assertProfileParams(params)
     contourAnglesToRadians(params.contours)
-    return buildSketchOnFaceWith(getBrepApi(), params as unknown as SketchOnFaceParams)
+    return buildSketchOnFaceWith(getOcctBrepApi(), params as unknown as SketchOnFaceParams)
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,
 

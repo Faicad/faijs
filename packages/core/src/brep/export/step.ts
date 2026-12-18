@@ -218,7 +218,7 @@ function writeAssemblyContainer(
   const resolveSolid = (e: StepExportEntry): BrepHandle => {
     if (e.solid !== undefined) return e.solid
     if (!e.mesh) throw new Error('StepExportEntry must provide either solid or mesh')
-    const s = reconstructSolidFromMesh(kernel, e.mesh.positions, e.mesh.indices)
+    const s = reconstructSolidFromMesh(kernel as unknown as import('../engine/primitives').OcctBrepEngineApi, e.mesh.positions, e.mesh.indices)
     ownedHandles.push(s)
     return s
   }
@@ -311,7 +311,7 @@ export function exportStepFromSolids(
         if (!entry.mesh) {
           throw new Error('StepExportEntry must provide either solid or mesh')
         }
-        solid = reconstructSolidFromMesh(kernel, entry.mesh.positions, entry.mesh.indices)
+        solid = reconstructSolidFromMesh(kernel as unknown as import('../engine/primitives').OcctBrepEngineApi, entry.mesh.positions, entry.mesh.indices)
         ownedHandles.push(solid)
       }
 

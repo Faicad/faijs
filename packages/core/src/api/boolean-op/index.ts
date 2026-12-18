@@ -20,13 +20,13 @@
  * （方案 §4.2：词汇未定义就用 unmodeled + reason）。
  *
  * §9.5 降级路径：一旦 L1 契约补上带选项的通用布尔成员且两侧适配器同时落地，删掉
- * `engines` 声明改走 getBrepApi()，`booleanOp` 即从 C2 转入 C1。
+ * `engines` 声明改走 getOcctBrepApi()，`booleanOp` 即从 C2 转入 C1。
  */
 
 import type { Shape } from '../../shape/types'
 import type { BrepHandle } from '../../brep/engine/types'
 import { solidToShape } from '../../brep/brep-ops'
-import { getBrepApi } from '../../brep/handle-bridge'
+import { getOcctBrepApi } from '../../brep/handle-bridge'
 import { brepOf, fromBrep } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
@@ -246,7 +246,7 @@ function booleanBrepCore(
   // 与 `api/boolean` 共用同一判据与开关；`cad.boolean` 的 args/tools 分组不改变
   // OpenSCAD 的丢弃语义（fuse 丢坏操作数、cut 的 base 被丢⇒空、common 任一⇒空）。
   if (getBooleanOperandValidation()) {
-    const kernel = getBrepApi()
+    const kernel = getOcctBrepApi()
     const check = (s: Shape, i: number): boolean => {
       const r = isClosedOperandForBooleanOp(kernel, brepOf(s), s)
       if (process.env.BOOL_DEBUG) debugOperand(kind, i, r)
@@ -294,7 +294,7 @@ function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanO
   let effectiveHandles = handles
   const owned: BrepHandle[] = []
   if (kind === 'cut' && clearance > 0) {
-    const kernel = getBrepApi()
+    const kernel = getOcctBrepApi()
     const base = handles[0]!
     const guarded: BrepHandle[] = [base]
     for (let i = 1; i < handles.length; i++) {
@@ -324,10 +324,10 @@ function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanO
       kernelOptions as never,
     )
     const handle = data.result as unknown as BrepHandle
-    return fromBrep(solidToShape(getBrepApi(), handle), { solid: handle })
+    return fromBrep(solidToShape(getOcctBrepApi(), handle), { solid: handle })
   } finally {
     for (const h of owned) {
-      try { getBrepApi().release(h) } catch { /* 已释放 */ }
+      try { getOcctBrepApi().release(h) } catch { /* 已释放 */ }
     }
   }
 }
@@ -342,7 +342,7 @@ function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanO
  * @returns 合并同域面后的 Shape。
  */
 export function unifyBooleanResult(result: Shape): Shape {
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   const handle = brepOf(result) as BrepHandle | undefined
   if (handle === undefined) return result
   const countFaces = (h: BrepHandle): number | undefined => {

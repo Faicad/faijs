@@ -370,7 +370,7 @@ function planarNormalsNear(
       if (Math.hypot(n.x, n.y, n.z) < 1e-12) continue
       let reversed = false
       try {
-        reversed = String(api.shapeOrientation(face)).toLowerCase() === 'reversed'
+        reversed = String((api as unknown as import('../../brep/engine/primitives').OcctBrepEngineApi).shapeOrientation(face)).toLowerCase() === 'reversed'
       } catch {
         // 引擎未实现朝向查询：保留原法向（C2 用 |dot|，符号无关）。
       }

@@ -298,7 +298,10 @@ describe('step-geom: raw index queries', () => {
       stepNumbersOf({
         kind: 'typed',
         name: 'X',
-        items: [{ kind: 'number', value: 1.5 }, { kind: 'list', items: [{ kind: 'number', value: -2 }] }],
+        items: [
+          { kind: 'number', value: 1.5, raw: '1.5' },
+          { kind: 'list', items: [{ kind: 'number', value: -2, raw: '-2' }] },
+        ],
       }),
     ).toEqual([1.5, -2])
     expect(stepNumbersOf(undefined)).toEqual([])

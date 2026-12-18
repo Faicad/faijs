@@ -2,7 +2,7 @@
  * api fillet-variable — 变半径圆角：单边起止半径（手写中立 op，Phase 5）
  *
  * 中立 op：L1 `filletVariable(solid, edge, startRadius, endRadius)` 在 occt 与
- * brepkit 两侧均有真实现（engine-method-map 实测 `dialect`）⇒ 走 `getBrepApi()`
+ * brepkit 两侧均有真实现（engine-method-map 实测 `dialect`）⇒ 走 `getOcctBrepApi()`
  * （D12），不声明 engines（中立 op：实现只经 L1 契约面）。
  *
  * 这是 faijs 简化形态（单边 + 起止半径）；旧版的 per-edge 回调形态
@@ -13,7 +13,7 @@
 import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
-import { getBrepApi } from '../brep/handle-bridge'
+import { getOcctBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { defineOp } from '../sdk'
 import type { EdgeTopoRef } from '../topology/naming'
@@ -57,7 +57,7 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
       throw new Error('E_FILLETVAR_BAD_RADIUS: startRadius / endRadius must be positive numbers')
     }
   }
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
   if (solid === undefined) throw new Error('E_FILLETVAR_NO_BREP: filletVariable input is not BREP')
 
@@ -97,6 +97,8 @@ export const filletVariable = defineOp({
     return filletVariableBrep(input, edge, r1, r2)
   },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
-
+  kernel: 'occt',
+  deprecated:
+    'filletVariable is OCCT-only (smlib does not support it); use cad.fillet with a uniform radius, or the occt namespace for variable-radius fillets.',
   paramDims: { r1: 'length', r2: 'length' },
 })

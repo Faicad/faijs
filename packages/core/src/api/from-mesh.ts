@@ -111,7 +111,7 @@ async function fromMeshImpl(
     if (options?.heal === false) {
       handle = kernel.fixShape(kernel.importStl(toAsciiStlBinary(kernel, welded)))
     } else {
-      handle = reconstructSolidFromMesh(kernel, welded.positions, welded.indices)
+      handle = reconstructSolidFromMesh(kernel as unknown as import('../brep/engine/primitives').OcctBrepEngineApi, welded.positions, welded.indices)
     }
   } catch (err) {
     throw new OpError(

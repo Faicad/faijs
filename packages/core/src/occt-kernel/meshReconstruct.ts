@@ -18,7 +18,7 @@
  */
 
 import type { BrepHandle } from '../brep/engine/types'
-import type { BrepEngineApi } from '../brep/engine/primitives'
+import type { BrepEngineApi, OcctBrepEngineApi } from '../brep/engine/primitives'
 
 // ─── 验证 ───
 
@@ -175,7 +175,7 @@ function allSolidsValid(kernel: BrepEngineApi, shape: BrepHandle): boolean {
  * @throws if the mesh is open or non-manifold
  */
 export function reconstructSolidFromMesh(
-  kernel: BrepEngineApi,
+  kernel: OcctBrepEngineApi,
   positions: Float32Array,
   indices: Uint32Array,
 ): BrepHandle {
@@ -289,7 +289,7 @@ export function meshToStepBrep(
   positions: Float32Array,
   indices: Uint32Array,
 ): string {
-  const solid = reconstructSolidFromMesh(kernel, positions, indices)
+  const solid = reconstructSolidFromMesh(kernel as unknown as OcctBrepEngineApi, positions, indices)
   try {
     return kernel.exportStep(solid)
   } finally {

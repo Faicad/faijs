@@ -158,7 +158,7 @@ export function sectionNormal(
   const pick = (face: BrepHandle): BrepVec3 | undefined => {
     const uv = api.uvBounds(face)
     const n = api.surfaceNormal(face, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2)
-    const flipped = String(api.shapeOrientation(face)).toLowerCase() === 'reversed'
+    const flipped = String((api as unknown as import('../../brep/engine/primitives').OcctBrepEngineApi).shapeOrientation(face)).toLowerCase() === 'reversed'
     const out = flipped ? { x: -n.x, y: -n.y, z: -n.z } : n
     return Math.hypot(out.x, out.y, out.z) < 1e-12 ? undefined : unit3(out)
   }

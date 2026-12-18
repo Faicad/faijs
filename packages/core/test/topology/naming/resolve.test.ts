@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { asPartName } from '../../../src/identity'
-import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
+import type { OcctBrepEngineApi } from '../../../src/brep/engine/primitives'
 import type { BrepHandle } from '../../../src/brep/engine/types'
 import { resolveFaceTopo, type FaceCandidateEntry, type ResolutionContext } from '../../../src/topology/naming/resolve-face'
 import { resolveTopoRef, buildTopoError } from '../../../src/topology/naming/resolver'
@@ -20,7 +20,7 @@ import type { FaceHint, FaceTopoRef, RoleTable } from '../../../src/topology/nam
 
 // ── fake kernel（平面，可切换法向/中心）──
 
-function planeKernel(normal: [number, number, number], center: [number, number, number]): BrepEngineApi {
+function planeKernel(normal: [number, number, number], center: [number, number, number]): OcctBrepEngineApi {
   return {
     getSubShapes: () => [],
     subShapeHashes: () => [],
@@ -148,7 +148,7 @@ function planeKernel(normal: [number, number, number], center: [number, number, 
     interpolatePointsWithTangents: () => 1 as BrepHandle,
     makeNonPlanarFace: (wire) => 1 as BrepHandle,
     subShapeCount: () => 0,
-  } as BrepEngineApi
+  } as OcctBrepEngineApi
 }
 
 /** box 六面候选（序号 1..6，hash 11..16；+X,-X,+Y,-Y,+Z,-Z 语义序）。 */
@@ -178,7 +178,7 @@ const boxRef = (role: string, hint?: Partial<FaceHint>): FaceTopoRef => ({
   hint: { kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], center: [5, 5, 10], ...hint },
 })
 
-function ctxFor(kernel: BrepEngineApi, faces: FaceCandidateEntry[], roleTable?: RoleTable): ResolutionContext {
+function ctxFor(kernel: OcctBrepEngineApi, faces: FaceCandidateEntry[], roleTable?: RoleTable): ResolutionContext {
   return { kernel, faces, roleTable }
 }
 
@@ -216,7 +216,7 @@ describe('resolveFaceTopo', () => {
       ...planeKernel([0, 0, 1], [5, 5, 10]),
       surfaceCenterOfMass: (h: BrepHandle) =>
         (h as unknown as number) === 3 ? { x: 5, y: 5, z: 10 } : { x: 5, y: 5, z: 20 },
-    } as BrepEngineApi
+    } as OcctBrepEngineApi
     const res = resolveFaceTopo(boxRef('top'), ctxFor(kernelMatch, faces, boxTable))
     expect(res.ok).toBe(true)
     if (res.ok) {
@@ -249,7 +249,7 @@ describe('resolveFaceTopo', () => {
 
   it('reports not-found when nothing clears the minimum score', () => {
     // 候选是 cylinder 面而 hint 是 plane → 类型硬门全拒 → not-found
-    const kernel = { ...planeKernel([0, 0, 1], [5, 5, 10]), surfaceType: () => 'cylinder' } as BrepEngineApi
+    const kernel = { ...planeKernel([0, 0, 1], [5, 5, 10]), surfaceType: () => 'cylinder' } as OcctBrepEngineApi
     const faces: FaceCandidateEntry[] = [{ ordinal: 1, hash: 11, handle: 1 as BrepHandle }]
     const res = resolveFaceTopo(boxRef('top'), ctxFor(kernel, faces))
     expect(res.ok).toBe(false)

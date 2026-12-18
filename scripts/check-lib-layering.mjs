@@ -45,8 +45,15 @@ import { fileURLToPath } from 'node:url'
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const packagesDir = join(repoRoot, 'packages')
 
-/** 与 `packages/core/src/brep/engine/types.ts` 的 `BREP_ENGINE_IDS` 同源。 */
-const BREP_ENGINE_IDS = ['occt', 'brepkit', 'brep_mock']
+/** 与 `packages/core/src/brep/engine/types.ts` 的 `BREP_ENGINE_IDS` 同源（单一来源：直接读该声明）。 */
+function readEngineIds() {
+  const typesPath = join(repoRoot, 'packages/core/src/brep/engine/types.ts')
+  const src = readFileSync(typesPath, 'utf-8')
+  const m = src.match(/BREP_ENGINE_IDS\s*=\s*\[([^\]]+)\]/)
+  if (!m) throw new Error('check-lib-layering: BREP_ENGINE_IDS declaration not found in brep/engine/types.ts')
+  return [...m[1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1])
+}
+const BREP_ENGINE_IDS = readEngineIds()
 const LIB_ROLES = ['library', 'host', 'declaration', 'adapter']
 /** 按库代码规则集检查的角色；其余角色按声明放行。 */
 const LIBRARY_ROLES = new Set(['library', 'declaration'])
@@ -56,12 +63,12 @@ const BOOTSTRAP_EXEMPT = ['src/test-setup.ts']
 const CODE_RULES = [
   {
     id: 'occt-wasm-import',
-    re: /from\s+['"](?:occt|brepkit)-wasm['"]|import\s*\(\s*['"](?:occt|brepkit)-wasm['"]\s*\)/,
-    msg: "不得 import 'occt-wasm' / 'brepkit-wasm'（内核须经宿主注入）",
+    re: /from\s+['"](?:occt|smlib|brepkit)(?:-wasm)?['"]|from\s+['"]@faicad\/smlib-wasm['"]|import\s*\(\s*['"](?:occt|smlib|brepkit)(?:-wasm)?['"]\s*\)|import\s*\(\s*['"]@faicad\/smlib-wasm['"]\s*\)/,
+    msg: "不得 import 'occt-wasm' / '@faicad/smlib-wasm' / 'brepkit-wasm'（内核须经宿主注入）",
   },
   {
     id: 'kernel-bootstrap',
-    re: /\b(?:initOcctWasm|setOcctWasmInitFn|initBrepkitWasm|setBrepkitWasmInitFn)\b/,
+    re: /\b(?:initOcctWasm|setOcctWasmInitFn|initSmlibWasm|setSmlibWasmInitFn|initBrepkitWasm|setBrepkitWasmInitFn)\b/,
     msg: '不得自装配内核（仅 src/test-setup.ts 例外）',
   },
   {

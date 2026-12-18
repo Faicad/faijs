@@ -75,7 +75,7 @@ The package `@faicad/faijs` (= `packages/core`) exposes many subpath exports (th
 | `/sketch` | Sketch subsystem (planegcs solver, shapes, constraints) | Merged from former `@faicad/faijs-sketch` |
 | `/extra` | Editor ops and creators (`fai_drill`, `text`, `svgExtrude`, …) | Merged from former `@faicad/faijs-extra` |
 
-The package also exposes fine-grained subpaths (`@faicad/faijs/runtime-state`, `/shape`, `/identity`, `/lang/*`, `/brep/*`, `/mesh/*`, `/topology/*`, `/dual-engine/*`, `/occt-kernel/*`, `/primitives/*`, `/geometry2d`, `/units`, `/env-agnostic`, `/export`, `/script-globals`, `/weapp`, and so on) for library authors to import on demand.
+The package also exposes fine-grained subpaths (`@faicad/faijs/runtime-state`, `/shape`, `/identity`, `/lang/*`, `/brep/*`, `/mesh/*`, `/topology/*`, `/occt-kernel/*`, `/smlib-kernel/*`, `/primitives/*`, `/geometry2d`, `/units`, `/env-agnostic`, `/export`, `/script-globals`, `/weapp`, and so on) for library authors to import on demand.
 
 **Rule**: a static import of node-host inside a browser build 404s — Node-only code must be imported from `/node`. The runtime export surface of the primary entries is guarded by snapshot comparison between `scripts/api-surface-snapshot.mjs` and `scripts/api-surface-snapshot.json`.
 
@@ -519,13 +519,13 @@ unwrap<T>(r: Result<T>): T   // throws if Err
 
 A library namespace registered with `runtime.registerLib(binding, ns, { compat: true })` is admitted into the statement face: functions already declared via `defineOp` pass through with their spec intact; bare library functions are lifted into faijs ops, with `fn.outputs` as the one recognized multi-output annotation on bare functions (it maps to the op's `outputs` spec). The lifting mechanics are engine-internal (`api/internal/compat-op.ts`); library authors only need the behavior contract in `docs/library-dev-guide.md`.
 
-### 7.9 BREP engine switchability and the `engines` declaration
+### 7.9 BREP engine switchability and the `kernel` tag
 
-The BREP engine is **switchable at assembly time** (not at runtime): the host registers exactly one default engine via `registerBrepEngine` (§8.2), and the registry is read-only afterwards. The `cad` face has only the BREP chain — there is no mesh fallback. Every engine exposes `BrepEngineApi` primitives and nothing else; **static determination, no runtime fallback** — whether an op can run on the current engine is decided before execution from the op's `engines` declaration against the current engine identity, never by try-catch probing.
+The BREP engine is **switchable at assembly time** (not at runtime): the host registers exactly one default engine via `registerBrepEngine` (§8.2), and the registry is read-only afterwards. The `cad` face has only the BREP chain — there is no mesh fallback. **Static determination, no runtime fallback** — whether an op can run on the current engine is decided before execution from the member's `kernel` tag against the current engine identity, never by try-catch probing.
 
-**`engines` is the only narrowing axis.** An op whose implementation statically imports `occt-kernel/*` or `brepkit-kernel/*` is a platform op and must name the engines it was written for; a neutral op (no `engines`) is written against L1 only and is available on every engine. The rules are in §7.11.
+**Every `cad` member carries an explicit `kernel` tag (`'common' | 'occt' | 'smlib'`); there is no "undeclared = neutral = all engines" path.** Members tagged `'occt'` / `'smlib'` run only on that engine; `'common'` members are implemented against the shared L1 surface. Members that smlib only partially supports carry the boolean `partial: true` flag (e.g. `chamfer`, `loft`): preflight reports `partial` without judging concrete arguments; actual execution decides (no error = supported, error = unsupported), and the runtime adds no extra gate. Engine-unique native methods are exposed only through the statically generated `occt` / `smlib` namespaces; common capabilities are deliberately absent there. Rules are in §7.11.
 
-**What a kernel can do is fixed in code, not declared in metadata.** There is no capability table, no op-side capability list, and nothing for the dispatch layer to look up: the engine adapters are the fact of the matter. The one place an op body asks an engine fact is `brep/engine/native-history.ts`, whose `hasNativeHistory(kind)` answers a single question — does the current engine natively implement this `*WithHistory` kernel function? — from the engine identity alone (`occt`: all twelve; `brepkit`: `fuseWithHistory` / `cutWithHistory` / `filletWithHistory`; `brep_mock` and unknown ids: none). Op bodies use it to pick a static route (e.g. `booleanBrep` takes the authoritative face-evolution path where the kernel provides it, and the plain L1 call otherwise). It is deliberately **not** `typeof kernel.X === 'function'`: every adapter exposes stubs across the whole surface, so a present function proves nothing.
+**What a kernel can do is fixed in code, not declared in metadata.** There is no capability table, no op-side capability list, and nothing for the dispatch layer to look up: the engine adapters are the fact of the matter. The one place an op body asks an engine fact is `brep/engine/native-history.ts`, whose `hasNativeHistory(kind)` answers a single question — does the current engine natively implement this `*WithHistory` kernel function? — from the engine identity alone. Op bodies use it to pick a static route (e.g. `booleanBrep` takes the authoritative face-evolution path where the kernel provides it, and the plain L1 call otherwise).
 
 ### 7.10 Compat op kernel acquisition
 
@@ -538,23 +538,21 @@ The three former `wrapBrepEngineApi()` wrapper layers (2026-09-23 convergence, h
 3. **Explicit contract-gap registry** — `UNMAPPED_VENDORED_MEASURE_METHODS = ['area', 'length', 'linearCenterOfMass']`: `BrepEngineApi` has no `getSurfaceArea` / `getLength` / `getLinearCenterOfMass`, so these vendored queries have no source on any non-occt engine. They stay `undefined` on the adapter (never stubbed, never fake-zeroed); `measureSurfaceProps` / `measureLinearProps` remain occt-only until the engine contract is extended (a separate decision). NOTE: brepkit's v1 adapter additionally lacks `shapeType` / `isNull` implementations (they throw by whitelist), so even `measureVolumeProps` via the vendored face is brepkit-blocked — an adapter capability gap, not a wrapping bug.
 
 Injection followed the currently-registered engine (historical): the short-circuit inside `injectCurrentBrepEngineAsKernel()` and `isKernelInjected()` shared the same criterion (`_injected || getActiveKernelId() !== null`), and both the bridge-side injection cache and the vendored kernel registry could be reset via test-only exports (`__resetKernelInjectionForTests()` / `__resetKernelRegistryForTests()`). Never called in prod. The registration id (`VENDORED_OCCT_KERNEL_ID = 'occt-wasm'`) was a registry slot name, not an engine identity. All of this is gone with the vendor tree; engine access today is `getBrepApi()` / `getOcctKernel()` (§7.11).
-### 7.11 Engine layers (L1/L2/L3) and the `engines` declaration
+### 7.11 Engine layers (L1/L2/L3) and the `kernel` tag
 
 The engine surface is split into three layers (narrowing plan §1, D11):
 
-- **L1 — neutral contract face `BrepEngineApi`**: methods both adapters genuinely implement; dialect differences are absorbed inside adapters. Portable code (engine-agnostic ops, the cad script face, third-party libraries) may call only L1, via `getBrepApi()`.
-- **L2 — platform native face**: the `OcctKernel` / `BrepKitKernel` instance itself, verbatim types, zero normalization. Only platform-specific code touches it — adapter files, or op implementation files annotated `@platform occt` / `@platform brepkit`.
-- **L3 — declaration face**: the `engines` platform-identity field on `defineOp`. It is the whole of L3: there is no capability declaration to carry alongside it (§7.9).
+- **L1 — shared contract face `BrepEngineApi`**: methods both adapters genuinely implement; dialect differences are absorbed inside adapters. Portable code (`kernel:'common'` ops, third-party libraries) may call only L1, via `getBrepApi()`.
+- **L2 — platform native face**: the `OcctKernel` / `SmlibKernel` instance itself, verbatim types, zero normalization. Only platform-specific code touches it — adapter files, `@platform`-annotated files, or engine-unique methods exposed through the statically generated `occt` / `smlib` namespaces.
+- **L3 — declaration face**: an explicit `kernel` tag (`'common' | 'occt' | 'smlib'`; `partial: true` means smlib partially supports it) on every `cad` member, plus the engine namespace member tables. There is no "undeclared = all engines" path.
 
-**What is a platform op?** An op whose implementation statically imports `occt-kernel/*` or `brepkit-kernel/*` — the import is the sole judge. Platform ops must declare `engines: ['occt']` (and/or `'brepkit'`) in `defineOp` (D11). Rules:
+Platform ops prove identity through the `kernel` tag (`'occt'` / `'smlib'`); `kernel:'common'` members use L1 only. Rules:
 
-1. **`engines` is checked first** — the engine-identity check runs before the implementation is called (D11-2); an engine the op is not built for is the first fact that matters.
-2. **`engines` is the only narrowing axis** — no second declaration may narrow executability. An op is either a platform op (names its engines) or neutral (no `engines`, L1 only). Whether a kernel can actually perform the work is settled in code (the adapters, and `native-history.ts` for the `*WithHistory` question), never by a declared list the dispatch layer intersects at runtime.
-3. **Interception before execution** — under a non-listed engine the op throws `BrepUnsupportedError` before its implementation runs; there is no mode in which the check is skipped.
-4. **`brep_mock` is exempt** (D11-3): mock is a test stand-in, deliberately allowed through the engine-identity check so the orchestration path (naming, `Result` boundary, multi-output) stays testable; real-engine identity checks are covered by parity / engine-switch tests.
-5. The script face may expose platform ops under the same declaration — unsupported engines fail at the statement boundary (`ExecutionResult.failedAt`, Q11).
-
-**Script-face additions (2026-09-24, `engines` declarations)**: the 1D curve family (`wire`, `helix`, `sketch` `as:'wire'`) and the sweep/loft family (`sweep`, `loft`, `complexExtrude`, `twistExtrude`, `roof`) reached the cad face along these rules — `sweep`/`loft`/`helix`/`thicken`/`roof` declare `engines: ['occt']`; `wire` / `splitByPlane` (named `positive`/`negative` outputs) / `sectionByPlane` (1D section curve) / `shell` / `draft` / `filletVariable` are neutral (no `engines`, L1-only implementations via `getBrepApi()`). 1D products (`wire`, `helix`, section curves) carry `kind:'curve'` and render via `wireframe`. The parameter contract lives in `docs/ops-api-inventory.md`.
+1. **Engine identity is checked first** — an engine mismatch throws `BrepUnsupportedError` before the implementation runs (D11-2); no mode skips this check.
+2. **Blocked before execution** — an unknown or non-target engine fails directly; `partial` is not blocked statically, execution decides.
+3. **`brep_mock` exemption** (D11-3): mock is a test double and deliberately bypasses the engine identity check.
+4. **Script-face engine-unique entry points** — common capabilities stay in `cad`; only engine-unique native methods (including registered exemptions) enter the statically generated `occt` / `smlib` namespaces.
+5. **Static preflight** — `runtime.check(code, { engine })` / CLI `--engine` reports per-statement `ok / partial / unsupported / unknown` from the same source as the runtime gate.
 
 ### 7.12 Querying platform binding
 
@@ -562,10 +560,10 @@ The engine surface is split into three layers (narrowing plan §1, D11):
 
 | Query | Answers |
 |---|---|
-| `runtime.describeLib('cad')` | per-op `engines` as declared in `defineOp` |
+| `runtime.describeLib('cad')` | per-op `kernel` tag (including `partial`, from the authoritative kernel map) |
 | `runtime.libsUnder(engineId)` | callable vs. statically-rejected split over the whole registered surface — built-in `cad` included — each rejection carrying its reason |
 
-Both read the same `engines` declaration the execution-time engine check enforces, so the answer cannot disagree with what execution does. There is deliberately no separate capability matrix to maintain; per-op, the generated manual marks platform-bound ops with a platform-limitation note.
+Both read the same `kernel` map the execution-time engine check enforces, so the answer cannot disagree with what execution does.
 
 
 ---
@@ -576,10 +574,10 @@ The `cad` face has one execution chain — BREP (OCCT / brepkit). Every `cad` op
 
 ### 8.1 Implementation slot and engine check (static determination, no runtime fallback)
 
-Op implementations are declared through `defineOp` (§10.3); the returned op carries the `brep` implementation plus optional `engines`. When an op is invoked:
+Op implementations are declared through `defineOp` (§10.3); the returned op carries the `brep` implementation plus optional `kernel` / `partial` tags (filled from the authoritative kernel map when absent). When an op is invoked:
 
 1. **Input gates** — geometry inputs are collected (`args.filter(isShape)`); `needsSolid` / `paramDims` gates run before anything else (§10.3).
-2. **`engines` identity check (D11-2)** — when the op declares `engines` and the active BREP engine is not `brep_mock` (D11-3 exempt) and not listed in `engines` → **throw `BrepUnsupportedError`** before the implementation is called. Neutral ops (no `engines`) skip this step.
+2. **Engine identity check (D11-2)** — when the op's `kernel` tag (or explicit `engines` whitelist) does not match the active BREP engine and the active engine is not `brep_mock` (D11-3 exempt) → **throw `BrepUnsupportedError`** before the implementation is called. `kernel:'common'` ops without an explicit `engines` list skip this step; `partial` is never blocked at runtime.
 3. **The `brep` implementation runs** on the single BREP chain and returns the geometry product; the `defineOp` boundary unwraps a `Result` and adopts the product (`fromBrep`) into the statement's BREP domain (§7.7).
 
 `BrepUnsupportedError` and `Result` errors are both captured by the engine as `ExecutionResult.failedAt`. There is no path that degrades to mesh: an exception on the BREP path is a bug or a missing capability and surfaces as a failure.

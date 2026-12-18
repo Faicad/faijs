@@ -12,7 +12,7 @@
 import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
-import { getBrepApi } from '../brep/handle-bridge'
+import { getOcctBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
@@ -47,7 +47,7 @@ export const thicken = defineOp({
     if (typeof thickness !== 'number' || !Number.isFinite(thickness) || thickness === 0) {
       throw new Error('E_THICKEN_BAD_THICKNESS: thicken.thickness must be a non-zero number')
     }
-    const kernel = getBrepApi()
+    const kernel = getOcctBrepApi()
     const handle = brepOf(input) as BrepHandle | undefined
     if (handle === undefined) throw new Error('[thicken] input is not BREP')
     // C5 实现面接入：occt 提供 thickenWithHistory ⇒ 用权威面演化，不用无历史 thicken。

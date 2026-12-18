@@ -253,6 +253,10 @@ export interface CliCheckOptions {
    * 传了才与 `run` 看到同一个命名空间。
    */
   ports?: Partial<HostPorts>
+  /** Target BREP engine for static engine compatibility preflight (`--engine`). */
+  engine?: string
+  /** Treat `partial` / `unknown` engine findings as blocking (`--strict`). */
+  strict?: boolean
 }
 
 /** Options accepted by the `run` command. */
@@ -337,6 +341,8 @@ export interface CliCheckResult {
   }>
   /** Non-fatal warnings reported during validation. */
   warnings: string[]
+  /** Static engine compatibility report (per-statement status + verdict). */
+  engine?: import('../cad-runtime/engine-check').EngineCheckReport
   /** Structured entries aligned 1:1 with `warnings` (used by display-only quiet filtering). */
   warningEntries?: Array<{ code?: string; message: string }>
   /**
@@ -458,8 +464,8 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
   // ——那等于「run 能跑、check 说不是合法脚本」。以前这里只把 libs 的键名塞进
   // unknown-op 的 known 集，命名空间本身没注册，症状一样。
   const runtime = createRuntime(ports, _opts?.libs as Record<string, LibNamespace> | undefined)
-  const result = runtime.check(code)
-  const errors = result.errors.map((e) => ({
+  const result = runtime.check(code, _opts?.engine !== undefined ? { engine: _opts.engine } : undefined)
+  const errors: CliCheckResult['errors'] = result.errors.map((e) => ({
     stage: e.stage,
     message: e.message,
     line: e.line,
@@ -504,6 +510,7 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
       result.script.calls ?? result.script.callees.map((callee) => ({ callee }))
     const checked = calls.filter((c) =>
       c.packageName === undefined && c.local !== true
+      && c.namespace !== 'occt' && c.namespace !== 'smlib'
       && (c.receiver === undefined || ARRAY_METHOD_NAMES.has(c.callee)))
     const unknown = [...new Set(checked.map((c) => c.callee))].filter((n) => !known.has(n))
     for (const name of unknown) {
@@ -524,10 +531,32 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
       })
     }
   }
+  const warnings = [...result.warnings]
+  if (result.engine) {
+    for (const st of result.engine.statements) {
+      if (st.status === 'partial' || st.status === 'unknown') {
+        warnings.push(`engine(${result.engine.engine}): ${st.status} ${st.callee}${st.reason ? ` — ${st.reason}` : ''}`)
+      }
+    }
+    const blocking = result.engine.verdict === 'blocked' || (_opts?.strict === true && result.engine.verdict !== 'ok')
+    if (blocking) {
+      const bad = result.engine.statements.filter(
+        (st) => st.status === 'unsupported' || (_opts?.strict === true && st.status !== 'ok'),
+      )
+      for (const st of bad) {
+        errors.push({
+          stage: 'engine',
+          message: `engine preflight (${result.engine.engine}): ${st.status} ${st.callee}${st.reason ? ` — ${st.reason}` : ''}`,
+          ...(st.line !== undefined ? { line: st.line } : {}),
+        })
+      }
+    }
+  }
   return {
     ok: result.ok && errors.length === 0,
     errors,
-    warnings: result.warnings,
+    warnings,
+    ...(result.engine !== undefined ? { engine: result.engine } : {}),
     ...(result.warningEntries !== undefined
       ? { warningEntries: result.warningEntries.map((e) => ({ ...(e.code !== undefined ? { code: e.code } : {}), message: e.message })) }
       : {}),
@@ -1703,6 +1732,10 @@ export function parseArgs(argv: string[]): {
   verboseOcct?: boolean
   /** --expect-solids <n|any>: expected solid count for run export. */
   expectSolids?: number | 'any'
+  /** --engine <id>: target engine for check preflight. */
+  engine?: string
+  /** --strict: treat partial/unknown engine findings as errors. */
+  strict?: boolean
 } {
   const args = argv.slice(2) // skip node + script
   if (args.length === 0) return { command: null }
@@ -1739,6 +1772,8 @@ export function parseArgs(argv: string[]): {
   let quietWarnings: string[] | undefined
   let verboseOcct: boolean | undefined
   let expectSolids: number | 'any' | undefined
+  let engine: string | undefined
+  let strict: boolean | undefined
 
   for (let i = 1; i < args.length; i++) {
     const arg = args[i]
@@ -1771,6 +1806,10 @@ export function parseArgs(argv: string[]): {
         const n = Number(raw)
         if (Number.isInteger(n) && n >= 0) expectSolids = n
       }
+    } else if (arg === '--engine') {
+      engine = args[++i]
+    } else if (arg === '--strict') {
+      strict = true
     } else if (arg === '--assets') {
       assetsDir = args[++i]
     } else if (arg === '--fonts') {
@@ -1819,7 +1858,7 @@ export function parseArgs(argv: string[]): {
     command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
     includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
     strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation,
-    quietWarnings, verboseOcct, expectSolids,
+    quietWarnings, verboseOcct, expectSolids, engine, strict,
   }
 }
 
@@ -1850,7 +1889,7 @@ export async function cliMain(
     command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
     includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
     strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation,
-    quietWarnings, verboseOcct, expectSolids,
+    quietWarnings, verboseOcct, expectSolids, engine, strict,
   } = parseArgs(argv)
 
   if (!command) {
@@ -1861,6 +1900,8 @@ export async function cliMain(
     process.stderr.write('  outline <file> --out <json> Execute and write visible outline polylines (viewPolylines)\n')
     process.stderr.write('  compare <a.step> <b.step> Compare STEP geometry equivalence\n')
     process.stderr.write('  --strict-topology         (compare) require face/edge/vertex/solid counts to match\n')
+    process.stderr.write('  --engine <id>             (check) target engine for static preflight (occt/smlib)\n')
+    process.stderr.write('  --strict                  (check) block on partial/unknown engine findings\n')
     process.stderr.write('  --pose-mode <bitwise|canonical-pose>  (compare) align pose before comparing (default bitwise)\n')
     process.stderr.write('  --free-axis <x,y,z>       (compare, canonical-pose) rotation axis left free\n')
     process.stderr.write('  --pivot <x,y,z>           (compare, canonical-pose) pivot point for the free axis\n')
@@ -1897,7 +1938,24 @@ export async function cliMain(
   const filePath = resolve(file)
 
   if (command === 'check') {
-    const result = cliCheck(filePath, { assetsDir, fontsDir, libs, ...(ports ? { ports } : {}) })
+    const result = cliCheck(filePath, {
+      assetsDir,
+      fontsDir,
+      libs,
+      ...(ports ? { ports } : {}),
+      ...(engine !== undefined ? { engine } : {}),
+      ...(strict === true ? { strict: true } : {}),
+    })
+    if (result.engine) {
+      process.stdout.write(`  engine(${result.engine.engine}): ${result.engine.verdict}\n`)
+      for (const st of result.engine.statements) {
+        if (st.status !== 'ok') {
+          process.stdout.write(
+            `    - ${st.status} ${st.callee}${st.line !== undefined ? ` (line ${st.line})` : ''}${st.reason ? `: ${st.reason}` : ''}\n`,
+          )
+        }
+      }
+    }
     if (result.ok) {
       process.stdout.write(`✓ ${filePath}: OK\n`)
       if (result.script) {

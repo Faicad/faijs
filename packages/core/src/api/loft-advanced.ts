@@ -19,7 +19,7 @@
 import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
-import { getBrepApi } from '../brep/handle-bridge'
+import { getOcctBrepApi } from '../brep/handle-bridge'
 import { fromBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
@@ -56,7 +56,7 @@ function loftAdvancedBrep(sections: Shape[], opts?: LoftAdvancedOptions): Shape 
   // 每截面：wire 直用；面取外环（孔环不参与放样）。
   const wireViews = sections.map((s) => toProfileWireView(s))
   const { ruled = true, startPoint, endPoint } = opts ?? {}
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   const k = getOcctKernel()
   const wireHandles = wireViews.map((w) => w.wrapped as never)
   const analysis = analyzeLoftInput(kernel, wireViews, ruled, opts?.diagnose, 'loftAdvanced')

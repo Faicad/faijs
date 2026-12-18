@@ -18,7 +18,7 @@
  */
 import { describe, it } from 'vitest'
 import { getActiveBrepEngine } from '@faicad/faijs/brep/engine/registry'
-import type { BrepEngineApi } from '@faicad/faijs/brep/engine/primitives'
+import type { OcctBrepEngineApi } from '@faicad/faijs/brep/engine/primitives'
 
 const ANGULAR = (2 * Math.PI) / 32
 
@@ -30,7 +30,7 @@ function time<T>(fn: () => T): { ms: number; r: T } {
 
 describe('椭球 vs scale3d(sphere) 布尔探针（brepkit，perf 专用）', () => {
   it('subtract 三体：NURBS 缩放路径 vs 原生椭球路径', async () => {
-    const api = (await getActiveBrepEngine()).primitives as BrepEngineApi
+    const api = (await getActiveBrepEngine()).primitives as OcctBrepEngineApi
 
     // ── A. 现状路径：sphere → generalTransform（非等比）→ translate → cut ──
     const aHead = api.generalTransform(api.makeSphere(10), [0.9, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1.15, 0])

@@ -71,5 +71,6 @@ export const fai_extrude = defineOp({
     return replaceCompoundMember(input, params.partIndex, result)
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }] } } as Provenance,
+  deprecated: 'deprecated: editor-only compatibility op (3d_editor); use cad.extrude instead.',
   paramDims: { length: 'length', planeDistance: 'length' },
 })

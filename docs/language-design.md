@@ -13,7 +13,7 @@ English | [中文](language-design.zh.md)
 ### 1.1 Requirements (original wording)
 
 > - **R1** Support brep / mesh / sdf (and even point-cloud reverse engineering) modeling at the same time.
-> - **R2** Support multiple backend engines — brep uses OCCT, mesh uses manifold — and keep engine switching possible.
+> - **R2** Support multiple BREP engines — `occt` is the default and `smlib` is an opt-in alternative, with engine-exclusive APIs isolated in engine namespaces — while mesh uses manifold.
 > - **R3** Support UI modeling (a click emits code) and AI modeling (text → source); this is the most important feature. Interactive running must work — UI and AI code alternate and stay compatible.
 > - **R4** The faijs engine parses and validates code, eliminating errors and security risks up front; execution is handed to the JavaScript VM.
 > - **R5** Geometry operations are handled by the geometry kernel; the engine embeds none — the host environment provides them via injection.

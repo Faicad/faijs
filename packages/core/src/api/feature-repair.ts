@@ -1,7 +1,7 @@
 /**
  * api feature-repair — L1 薄包装族（手写 op，Phase 5）
  *
- * 六条 L1 已有动作的手写薄包装，全部走 `getBrepApi()`（D12）：
+ * 六条 L1 已有动作的手写薄包装，全部走 `getOcctBrepApi()`（D12）：
  * - `defeature(shape, faces)` — 移除特征面（孔/凸台等）
  * - `removeHolesFromFace(face)` — 移除面上的孔
  * - `reverseShape(shape)` — 反转壳体朝向 —— **occt-only**（见下）
@@ -28,7 +28,7 @@
 import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
-import { getBrepApi } from '../brep/handle-bridge'
+import { getOcctBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { defineOp } from '../sdk'
 import type { FaceTopoRef } from '../topology/naming'
@@ -47,7 +47,7 @@ function requireBrep(input: Shape, op: string): BrepHandle {
 }
 
 /** 解析面选择器（FaceTopoRef[] | 字符串）→ 句柄数组（shell/draft 同款口径）。 */
-function resolveFaces(kernel: ReturnType<typeof getBrepApi>, input: Shape, refs: FaceTopoRef[] | string, op: string): BrepHandle[] {
+function resolveFaces(kernel: ReturnType<typeof getOcctBrepApi>, input: Shape, refs: FaceTopoRef[] | string, op: string): BrepHandle[] {
   const ctx = buildEdgeResolutionContext(kernel, input as object)
   if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `${op}: input has no BREP naming context`)
   // 展开选择器字符串 → FaceTopoRef[]，再逐 ref 解析句柄
@@ -75,7 +75,7 @@ function borrowHandles(shapes: Shape[], op: string): BrepHandle[] {
   })
 }
 
-function adopt(kernel: ReturnType<typeof getBrepApi>, handle: BrepHandle): Shape {
+function adopt(kernel: ReturnType<typeof getOcctBrepApi>, handle: BrepHandle): Shape {
   return fromBrep(solidToShape(kernel, handle), { solid: handle })
 }
 
@@ -103,7 +103,7 @@ export const defeature = defineOp({
     if (typeof faces !== 'string' && (!Array.isArray(faces) || faces.length === 0)) {
       throw new Error('E_DEFEATURE_NO_FACES: defeature requires at least one FaceTopoRef or a face selector string')
     }
-    const kernel = getBrepApi()
+    const kernel = getOcctBrepApi()
     const solid = requireBrep(input, 'defeature')
     const handles = resolveFaces(kernel, input, faces, 'defeature')
     return adopt(kernel, kernel.defeature(solid, handles))
@@ -133,7 +133,7 @@ export const reverseShape = defineOp({
   // 实证收窄（2026-09-24）：brepkit op 级失败 → 静态门提前拒绝。
   engines: ['occt'],
   brep(input: Shape) {
-    const kernel = getBrepApi()
+    const kernel = getOcctBrepApi()
     const solid = requireBrep(input, 'reverseShape')
     return adopt(kernel, kernel.reverseShape(solid))
   },
@@ -157,7 +157,7 @@ export const reverseShape = defineOp({
  */
 export const unifySameDomain = defineOp({
   brep(input: Shape) {
-    const kernel = getBrepApi()
+    const kernel = getOcctBrepApi()
     const solid = requireBrep(input, 'unifySameDomain')
     return adopt(kernel, kernel.unifySameDomain(solid))
   },
@@ -192,7 +192,7 @@ export interface SewParams {
  */
 export const sew = defineOp({
   brep(shapes: Shape[], params?: SewParams) {
-    const kernel = getBrepApi()
+    const kernel = getOcctBrepApi()
     const handles = borrowHandles(shapes, 'sew')
     return adopt(kernel, kernel.sew(handles, params?.tolerance))
   },
@@ -217,7 +217,7 @@ export const sew = defineOp({
  */
 export const sewAndSolidify = defineOp({
   brep(shapes: Shape[], params?: SewParams) {
-    const kernel = getBrepApi()
+    const kernel = getOcctBrepApi()
     const handles = borrowHandles(shapes, 'sewAndSolidify')
     return adopt(kernel, kernel.sewAndSolidify(handles, params?.tolerance))
   },
@@ -243,7 +243,7 @@ export const sewAndSolidify = defineOp({
 export const removeHolesFromFace = defineOp({
   brep(face: Shape) {
     if (!face) throw new Error('E_REMOVEHOLES_NO_FACE: removeHolesFromFace requires a face shape')
-    const kernel = getBrepApi()
+    const kernel = getOcctBrepApi()
     const handle = brepOf(face) as BrepHandle | undefined
     if (handle === undefined) throw new Error('E_REMOVEHOLES_NO_BREP: removeHolesFromFace input is not BREP')
     return adopt(kernel, kernel.removeHolesFromFace(handle))

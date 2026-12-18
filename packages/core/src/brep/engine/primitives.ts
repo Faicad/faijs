@@ -98,9 +98,7 @@ export interface BrepEngineApi {
   makeSphere(radius: number): BrepHandle
   makeCone(r1: number, r2: number, height: number): BrepHandle
   makeRectangle(width: number, height: number): BrepHandle
-  makeEllipsoid(rx: number, ry: number, rz: number): BrepHandle
   makeTorus(majorRadius: number, minorRadius: number): BrepHandle
-  makeVertex(x: number, y: number, z: number): BrepHandle
 
   // ── 造型运算 ──
   /**
@@ -148,20 +146,15 @@ export interface BrepEngineApi {
    * occt 映射原生 `loft(wires, isSolid=false, ruled)`；brepkit/smlib 没有壳放样，
    * 必须显式失败（closed loft 是 occt-only 能力）。
    */
-  loftShell(sections: BrepHandle[], ruled: boolean): BrepHandle
   /**
    * 点在面上的最近投影点（occt-only）。`snap` 需要真实最近点而不是面中心；
    * brepkit/smlib 显式失败。
    */
-  projectPointOnFace(face: BrepHandle, point: BrepVec3): BrepVec3
   /** 缝合（tolerance 可选）。 */
-  sew(shapes: BrepHandle[], tolerance?: number): BrepHandle
   /** 缝合并固化成实体。 */
-  sewAndSolidify(faces: BrepHandle[], tolerance?: number): BrepHandle
   /** 抽壳（facesToRemove 移除面、thickness 壁厚、tolerance 容差）。 */
   shell(solid: BrepHandle, facesToRemove: BrepHandle[], thickness: number, tolerance: number): BrepHandle
   /** 点集凸包（tolerance 为容差）。 */
-  hullFromPoints(points: BrepVec3[], tolerance: number): BrepHandle
   /**
    * 点阵 (rows×cols) → B 样条曲面 → Face。语义锚 = occt `GeomAPI_PointsToBSplineSurface`
    * （**过点**插值，非逼近）。
@@ -181,7 +174,6 @@ export interface BrepEngineApi {
    * ⚠️ brepkit 原生 `thicken(face, thickness)` **无 tolerance 参数**：适配器对非零
    * tolerance 显式抛错（不静默丢弃，§3.6-1 同纪律）。
    */
-  thicken(shape: BrepHandle, thickness: number, tolerance?: number): BrepHandle
 
   // ── 布尔与分割 ──
   fuse(a: BrepHandle, b: BrepHandle): BrepHandle
@@ -213,13 +205,9 @@ export interface BrepEngineApi {
    * 距角倒角：`AddDA(distance, angleDeg, E, F)`（brepkit 原生 chamferDistanceAngle，方言映射）。
    * ⚠️ F 由内核自选（外层第一个含该边的面），调用方不可指定。
    */
-  chamferDistAngle(
-    solid: BrepHandle, edges: BrepHandle[], distance: number, angleDeg: number,
-  ): BrepHandle
   /** 等半径圆角：`BRepFilletAPI_MakeFillet::Add(radius, E)`。 */
   fillet(solid: BrepHandle, edges: BrepHandle[], radius: number): BrepHandle
   /** 变半径圆角：单边 `Add(startRadius, endRadius, E)`（brepkit 吃 json 描述，适配器消化）。 */
-  filletVariable(solid: BrepHandle, edge: BrepHandle, startRadius: number, endRadius: number): BrepHandle
   /**
    * 等半径圆角（带面演化）：modified/generated/deleted 用面 hash 编码（§7.5）。
    * brepkit 原生 filletWithEvolution，适配器映射。
@@ -453,7 +441,6 @@ export interface BrepEngineApi {
    * The parameter must be STRICTLY inside the edge's domain — splitting at an
    * end is rejected by the kernel rather than returning a degenerate pair.
    */
-  curveSplit(edge: BrepHandle, param: number): [BrepHandle, BrepHandle]
 
   // ── 拓扑构造 ──
   makeWire(edges: BrepHandle[]): BrepHandle
@@ -468,7 +455,6 @@ export interface BrepEngineApi {
    * brepkit 侧走 `makeFaceFromWire`（与 `makeFace` 同一原生，但保留独立中立名：
    * `makeFace` 在 occt 侧是 `BRepBuilderAPI_MakeFace` 的平面路径，语义不同）。
    */
-  makeNonPlanarFace(wire: BrepHandle): BrepHandle
 
   // ── 三角化（BREP→mesh 唯一出口，断链物化依赖，硬必需） ──
   meshShape(shape: BrepHandle, options?: BrepTessellateOptions): BrepMeshResult
@@ -503,7 +489,6 @@ export interface BrepEngineApi {
    */
   shapeType(shape: BrepHandle): ShapeType
   /** 方向标识（与内核 ShapeOrientation 同构：'forward'|'reversed'|'internal'|'external'）。 */
-  shapeOrientation(shape: BrepHandle): string
   /** 边→面关联（brepkit 原生同名）。 */
   edgeToFaceMap(shape: BrepHandle): unknown
   /** 面的相邻面（同一 solid 内与 face 共享边的面；两内核原生都吃 (shape, face)）。 */
@@ -555,7 +540,6 @@ export interface BrepEngineApi {
    *  · it returns the WHOLE basis curve, while `curveParameters` returns the
    *    EDGE's trim range on it; rebuilding without the trim is not faithful.
    */
-  getNurbsCurveData(edge: BrepHandle): BrepNurbsCurveData | null
   interpolatePoints(points: BrepVec3[], degree: number): BrepHandle
 
   /**
@@ -601,13 +585,8 @@ export interface BrepEngineApi {
   curveDegreeReduce?(edge: BrepHandle, targetDegree: number, tolerance: number): BrepHandle
 
   /** 去特征（移除面集合）。 */
-  defeature(shape: BrepHandle, faces: BrepHandle[]): BrepHandle
   /** 拔模。 */
-  draft(shape: BrepHandle, faces: BrepHandle[], pull: BrepVec3, neutral: BrepVec3, angleDeg: number): BrepHandle
-  removeHolesFromFace(face: BrepHandle): BrepHandle
-  reverseShape(shape: BrepHandle): BrepHandle
   /** 边投影（方言参数由适配器消化）。 */
-  projectEdges(shape: BrepHandle, origin: BrepVec3, direction: BrepVec3, xAxis: BrepVec3, hiddenLines: boolean, deflection: number): unknown
 
   // ── 测量（D5/D6：核心面只进双方都有的；linearCenterOfMass/inertia/distance 是 L2 平台面）──
   getBoundingBox(shape: BrepHandle, useTriangulation?: boolean): BrepBoundingBox
@@ -620,17 +599,14 @@ export interface BrepEngineApi {
 
   // ── 校验与修复 ──
   isValid(shape: BrepHandle): boolean
-  unifySameDomain(shape: BrepHandle): BrepHandle
   healSolid(shape: BrepHandle, tolerance?: number): BrepHandle
   fixShape(shape: BrepHandle): BrepHandle
   fixFaceOrientations(shape: BrepHandle): BrepHandle
-  removeDegenerateEdges(shape: BrepHandle, tolerance?: number): BrepHandle
 
   // ── IO ──
   importStep(data: string | ArrayBuffer): BrepHandle
   exportStep(shape: BrepHandle): string
   importStl(data: string | ArrayBuffer): BrepHandle
-  fromBREP(data: string): BrepHandle
 
   // ── 面演化（仅双方都有原生/可对齐实现的三员，D1）──
   cutWithHistory(
@@ -651,6 +627,37 @@ export interface BrepEngineApi {
     inputFaceHashes: number[],
     hashUpperBound: number,
   ): BrepEvolutionData
+}
+
+/**
+ * OcctBrepEngineApi — 仅 OCCT 引擎实现的原生扩展面（从 BrepEngineApi 抽出，去除 smlib 桩）。
+ * smlib 不实现这些方法；调用方必须确保当前 BREP 引擎为 occt（或经 cad op 的 kernel 门禁）。
+ */
+export interface OcctBrepEngineApi extends BrepEngineApi {
+  makeEllipsoid(rx: number, ry: number, rz: number): BrepHandle
+  makeVertex(x: number, y: number, z: number): BrepHandle
+  loftShell(sections: BrepHandle[], ruled: boolean): BrepHandle
+  projectPointOnFace(face: BrepHandle, point: BrepVec3): BrepVec3
+  sew(shapes: BrepHandle[], tolerance?: number): BrepHandle
+  sewAndSolidify(faces: BrepHandle[], tolerance?: number): BrepHandle
+  hullFromPoints(points: BrepVec3[], tolerance: number): BrepHandle
+  thicken(shape: BrepHandle, thickness: number, tolerance?: number): BrepHandle
+  chamferDistAngle(
+    solid: BrepHandle, edges: BrepHandle[], distance: number, angleDeg: number,
+  ): BrepHandle
+  filletVariable(solid: BrepHandle, edge: BrepHandle, startRadius: number, endRadius: number): BrepHandle
+  curveSplit(edge: BrepHandle, param: number): [BrepHandle, BrepHandle]
+  makeNonPlanarFace(wire: BrepHandle): BrepHandle
+  shapeOrientation(shape: BrepHandle): string
+  getNurbsCurveData(edge: BrepHandle): BrepNurbsCurveData | null
+  defeature(shape: BrepHandle, faces: BrepHandle[]): BrepHandle
+  draft(shape: BrepHandle, faces: BrepHandle[], pull: BrepVec3, neutral: BrepVec3, angleDeg: number): BrepHandle
+  removeHolesFromFace(face: BrepHandle): BrepHandle
+  reverseShape(shape: BrepHandle): BrepHandle
+  projectEdges(shape: BrepHandle, origin: BrepVec3, direction: BrepVec3, xAxis: BrepVec3, hiddenLines: boolean, deflection: number): unknown
+  unifySameDomain(shape: BrepHandle): BrepHandle
+  removeDegenerateEdges(shape: BrepHandle, tolerance?: number): BrepHandle
+  fromBREP(data: string): BrepHandle
 }
 
 /**

@@ -1,6 +1,9 @@
 /**
  * brepkit-kernel/brepkitKernel — brepkit 内核 → faijs BrepEngineApi 适配器
  *
+ * @deprecated brepkit is retained only for backward compatibility; new code
+ * should target `occt` or `smlib`.
+ *
  * Phase 4：
  * 本文件是 L1 契约 `BrepEngineApi` 的 **brepkit 显式对象字面量实现**——与 occt 侧
  * `occt-primitives.ts` 同构：逐方法接线、方言在适配器内消化、零 `unsupported()` 桩。
@@ -22,7 +25,7 @@
 import { initBrepkitWasm, resetBrepkitWasm, type BrepKitKernel } from './brepkitWasm'
 import { DEFAULT_LINEAR_DEFLECTION } from '../tolerance'
 import { mm } from '../units'
-import type { BrepEngineApi } from '../brep/engine/primitives'
+import type { OcctBrepEngineApi } from '../brep/engine/primitives'
 import { BREP_HASH_BOUND } from '../brep/engine/types'
 import type {
   BrepBoundingBox,
@@ -267,7 +270,7 @@ function mapEvolution(
 const hashRegistry = new WeakMap<BrepKitKernel, Map<number, number>>()
 
 /** brepkit 适配器返回类型：BrepEngineApi + brepkit 专属诊断。 */
-type BrepkitEngineExtras = BrepEngineApi & {
+type BrepkitEngineExtras = OcctBrepEngineApi & {
   getMeshFallbackCount(): number
   /**
    * 网格导入原语（`importMesh` → `weld` → `unify` 三步规范顺序，不可交换）。

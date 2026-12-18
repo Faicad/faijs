@@ -1,6 +1,9 @@
 /**
  * engine/adapters/brepkit — brepkit BREP 引擎适配器（对照 adapters/occt.ts 形态）
  *
+ * @deprecated brepkit is kept only for backward compatibility; new code should
+ * target `occt` or `smlib`. Existing registrations continue to work unchanged.
+ *
  * 把 createBrepkitPrimitives 包装为 BrepEngine 注册进注册表。业务层只经注册表取
  * 引擎，不直接 import brepkit 初始化函数——引擎本体可整体替换（换适配器即换引擎）。
  *
@@ -15,7 +18,11 @@ import {
 import type { AssertSatisfiesBrepEngineApi } from '../primitives'
 import { createBrepkitPrimitives,  type BrepkitPrimitives } from '../../../brepkit-kernel/brepkitKernel'
 
-/** brepkit 引擎注册 id。 */
+/**
+ * brepkit 引擎注册 id。
+ *
+ * @deprecated 仅兼容保留；新代码请使用 `occt` / `smlib`。
+ */
 export const BREPKIT_BREP_ENGINE_ID = 'brepkit'
 
 /**

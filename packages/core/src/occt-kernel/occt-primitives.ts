@@ -27,7 +27,7 @@ import type {
 import { initOcctWasm } from './occtKernel'
 import { hullFromPoints as hullFromPointsCore } from './hullOps'
 import { repairDegenerateRevolve } from './revolve-degenerate'
-import type { AssertSatisfiesBrepEngineApi, BrepEngineApi } from '../brep/engine/primitives'
+import type { AssertSatisfiesBrepEngineApi, OcctBrepEngineApi } from '../brep/engine/primitives'
 import type {
   BrepBoundingBox,
   BrepCurveParameters,
@@ -258,7 +258,7 @@ function makePlanarFaceTool(k: OcctKernel, point: BrepVec3, normal: BrepVec3): S
  *
  * @returns a BrepEngineApi implementation backed by the occt wasm kernel.
  */
-export async function createOcctPrimitives(): Promise<BrepEngineApi> {
+export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
   const k = await initOcctWasm()
   const raw = k as unknown as OcctPatternRaw
   // Capture native pattern methods BEFORE any wiring so gridPattern composes
@@ -385,7 +385,7 @@ export async function createOcctPrimitives(): Promise<BrepEngineApi> {
     )
   }
 
-  const primitives: BrepEngineApi = {
+  const primitives: OcctBrepEngineApi = {
     // ── lifecycle ──
     release: (shape) => k.release(asShape(shape)),
     dispose: (shape) => {

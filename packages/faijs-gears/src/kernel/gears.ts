@@ -36,7 +36,7 @@
 
 import { getBrepApi, getConfiguredBrepEngineId } from '@faicad/faijs/sdk'
 import { getOcctKernel } from '@faicad/faijs/occt-kernel/occtKernel'
-import type { BrepEngineApi, BrepHandle, BrepVec3 } from '@faicad/faijs'
+import type { OcctBrepEngineApi, BrepHandle, BrepVec3 } from '@faicad/faijs'
 import type { Vec3 } from '../math'
 
 /** Rotation/mirror axis (L1 `rotate` 的轴形态). */
@@ -94,7 +94,7 @@ const GEAR_OCCT_NAMES = [
 /** 齿轮构建用的**双句柄**：中立面 + 平台面。 */
 export interface GearKernel {
   /** L1 中立面（`BrepEngineApi`）。 */
-  l1: BrepEngineApi
+  l1: OcctBrepEngineApi
   /** occt 平台面（{@link GearOcct}）。 */
   occt: GearOcct
 }

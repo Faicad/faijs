@@ -322,7 +322,7 @@ function getSurfaceParams(kernel: BrepEngineApi, face: BrepHandle): Record<strin
       // Compute axis origin using surfaceNormal API (exact, no finite-difference error).
       // surfaceNormal includes face orientation, so correct for reversed faces.
       let sn = kernel.surfaceNormal(face, uMin, vMin)
-      if (kernel.shapeOrientation(face) === 'reversed') {
+      if ((kernel as unknown as import('../brep/engine/primitives').OcctBrepEngineApi).shapeOrientation(face) === 'reversed') {
         sn = { x: -sn.x, y: -sn.y, z: -sn.z }
       }
       // P - R * outward_geometric_normal = point on cylinder axis
@@ -400,7 +400,7 @@ function getCurveParams(kernel: BrepEngineApi, edge: BrepHandle): Record<string,
     params.center = roundPoint(vec3ToArray(kernel.curvePointAtParam(edge, mid)))
   } else if (curveType === 'bezier' || curveType === 'bspline') {
     try {
-      const nc = kernel.getNurbsCurveData(edge)
+      const nc = (kernel as unknown as import('../brep/engine/primitives').OcctBrepEngineApi).getNurbsCurveData(edge)
       if (nc) {
         params.degree = nc.degree
         params.periodic = nc.periodic

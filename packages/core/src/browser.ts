@@ -96,7 +96,7 @@ export {
   registerMeshEngine, getMeshEngine, getActiveMeshEngine, getActiveMeshEngineId, isMeshEngineRegistered,
 } from './brep/engine/registry'
 export type { BrepEngine, BrepEngineProvider, MeshEngine } from './brep/engine/registry'
-export type { BrepEngineApi } from './brep/engine/primitives'
+export type { BrepEngineApi, OcctBrepEngineApi } from './brep/engine/primitives'
 export type {
   BrepHandle, BrepMeshResult, BrepBoundingBox, BrepVec3, BrepEvolutionKind,
   BrepEvolutionData, BrepXcafDocument,

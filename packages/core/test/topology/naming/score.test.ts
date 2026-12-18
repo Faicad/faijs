@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
+import type { OcctBrepEngineApi } from '../../../src/brep/engine/primitives'
 import type { BrepHandle } from '../../../src/brep/engine/types'
 import { scoreCandidate, scoreFaceRow, defaultFaceScorer, MIN_SCORE } from '../../../src/topology/naming/score'
 import type { FaceHint } from '../../../src/topology/naming/types'
@@ -76,7 +76,7 @@ describe('scoreFaceRow', () => {
 
 // ── defaultFaceScorer（BREP 现场路径，fake kernel）──
 
-function planeKernel(): BrepEngineApi {
+function planeKernel(): OcctBrepEngineApi {
   return {
     getSubShapes: () => [],
     subShapeHashes: () => [],
@@ -201,7 +201,7 @@ function planeKernel(): BrepEngineApi {
     interpolatePointsWithTangents: () => 1 as BrepHandle,
     makeNonPlanarFace: (wire) => 1 as BrepHandle,
     subShapeCount: () => 0,
-  } as BrepEngineApi
+  } as OcctBrepEngineApi
 }
 
 describe('defaultFaceScorer (BREP live)', () => {
@@ -217,7 +217,7 @@ describe('defaultFaceScorer (BREP live)', () => {
   })
 
   it('rejects a live handle whose surface type mismatches', () => {
-    const kernel = { ...planeKernel(), surfaceType: () => 'cylinder' } as BrepEngineApi
+    const kernel = { ...planeKernel(), surfaceType: () => 'cylinder' } as OcctBrepEngineApi
     const scorer = defaultFaceScorer(kernel)
     const hint: FaceHint = { kind: 'face', surfaceType: 'plane', normal: [0, 0, 1], center: [5, 5, 10] }
     expect(scorer(hint, { handle: 1 as BrepHandle })).toBe(-Infinity)

@@ -13,7 +13,7 @@
 import { describe, it, expect } from 'vitest'
 import { asPartName } from '../../../src/identity'
 import { buildPartNaming } from '../../../src/topology/naming/build-naming'
-import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
+import type { OcctBrepEngineApi } from '../../../src/brep/engine/primitives'
 import type { BrepHandle } from '../../../src/brep/engine/types'
 import { resolveFaceTopo, type ResolutionContext } from '../../../src/topology/naming/resolve-face'
 import { resolveTopoRef } from '../../../src/topology/naming/resolver'
@@ -33,7 +33,7 @@ const cubeFaceRows = [
 // ── fake kernel（BREP assignRoles 对照用，可枚举面描述）──
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- fixture kernel retained for future BREP 对照测试
-function fakeKernel(faces: Array<{ surfaceType: string; normal: [number, number, number]; center: [number, number, number] }>): BrepEngineApi {
+function fakeKernel(faces: Array<{ surfaceType: string; normal: [number, number, number]; center: [number, number, number] }>): OcctBrepEngineApi {
   const handles = faces.map((_, i) => (i + 1) as BrepHandle)
   const byHandle = new Map<number, (typeof faces)[number]>()
   faces.forEach((f, i) => byHandle.set(i + 1, f))
@@ -129,8 +129,8 @@ function fakeKernel(faces: Array<{ surfaceType: string; normal: [number, number,
     filletVariable: () => 1 as BrepHandle,
     filletWithHistory: () => ({ result: 1 as BrepHandle, modified: [], generated: [], deleted: [] }),
     chamferWithHistory: () => ({ result: 1 as BrepHandle, modified: [], generated: [], deleted: [] }),
-    // Phase 0.1：BrepEngineApi 补了 7 个 *WithHistory。测试 kernel 不提供面演化，
-    // 以抛错桩显式暴露缺失 —— 注意不要改成 `as unknown as BrepEngineApi`：
+    // Phase 0.1：OcctBrepEngineApi 补了 7 个 *WithHistory。测试 kernel 不提供面演化，
+    // 以抛错桩显式暴露缺失 —— 注意不要改成 `as unknown as OcctBrepEngineApi`：
     // 那会切断对象字面量的上下文类型，令上面所有箭头函数参数退化成 implicit any。
     translateWithHistory: (): never => { throw new Error('[test-kernel] translateWithHistory not provided') },
     rotateWithHistory: (): never => { throw new Error('[test-kernel] rotateWithHistory not provided') },
@@ -204,7 +204,7 @@ function fakeKernel(faces: Array<{ surfaceType: string; normal: [number, number,
     interpolatePointsWithTangents: () => 1 as BrepHandle,
     makeNonPlanarFace: (wire) => 1 as BrepHandle,
     subShapeCount: () => 0,
-} as BrepEngineApi
+} as OcctBrepEngineApi
 }
 
 // ── primitive 假拓扑已删（Phase 1.8 / D6）──

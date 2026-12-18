@@ -708,6 +708,7 @@ export const fai_drill = defineOp({
   },
   paramDims: { diameter: 'length', depth: 'length', tolerance: 'length', screwSpecIdx: 'plain', threadDepth: 'length', screwPitchCustom: 'length', offset: 'length' },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
+  deprecated: 'deprecated: editor-only compatibility op (3d_editor); use cad.drill instead.',
   // 建模即标注：`tapped`/`screw` 在同一语句里既钻几何又产 `PmiThreadHole`。
   // 上游标注不需要搬运——它们归上游零件名所有，查询时沿血缘聚合得到。
 })

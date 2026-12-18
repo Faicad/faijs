@@ -16,7 +16,7 @@
 import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
-import { getBrepApi } from '../brep/handle-bridge'
+import { getOcctBrepApi } from '../brep/handle-bridge'
 import { fromBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
 import { toProfileWireView } from './internal/profile-wire'
@@ -58,7 +58,7 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
   if (closed && wireViews.length < 3) {
     throw new Error('E_LOFT_CLOSED_SECTIONS: closed loft needs at least 3 sections')
   }
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   const analysis = analyzeLoftInput(kernel, wireViews, ruled, opts?.diagnose, 'loft')
   try {
     if (closed) {
@@ -121,6 +121,7 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
  */
 export const loft = defineOp({
   name: 'loft',
+  partial: true,
   brep(sections: Shape[], opts?: LoftOptions) {
     return loftBrep(sections, opts)
   },

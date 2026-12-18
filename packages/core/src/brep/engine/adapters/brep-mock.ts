@@ -133,7 +133,7 @@ export function createBrepMockApi(): BrepEngineApi {
     tag: string,
   ): BrepHandle => alloc({ kind, bbox: bboxOf(kind, size), vol: primitiveVolume(kind, size), tag })
 
-  const primitives: BrepEngineApi = {
+  const primitives: import('../primitives').OcctBrepEngineApi = {
     // ── 生命周期 ──
     release: () => undefined,
 

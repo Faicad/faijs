@@ -76,6 +76,7 @@ export const copy = defineOp({
     return copyBrep(input)
   },
   naming: { kind: 'identity' } as Provenance,
+  deprecated: 'deprecated: editor-only compatibility op (3d_editor); use cad.clone instead.',
 
   paramDims: {},
 })

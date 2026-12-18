@@ -121,6 +121,7 @@ export const text = defineOp({
     return textBrep(params)
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,
+  deprecated: 'deprecated: editor-only compatibility creator (3d_editor); prefer cad.profile + cad.extrude.',
 
   paramDims: { size: 'length', depth: 'length', faceCenter: 'length', faceNormal: 'plain' },
 })

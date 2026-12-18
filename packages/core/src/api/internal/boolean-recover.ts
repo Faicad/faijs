@@ -33,7 +33,7 @@ import type { Shape } from '../../shape/types'
 import type { BrepHandle } from '../../brep/engine/types'
 import { brepOf, fromBrep } from '../../shape'
 import { solidToShape } from '../../brep/brep-ops'
-import { getBrepApi } from '../../brep/handle-bridge'
+import { getOcctBrepApi } from '../../brep/handle-bridge'
 import { reportRuntimeNoticeOnce } from '../../runtime-state'
 import { assertBooleanGuard, guardBooleanReport, type BooleanGuardKind, type BooleanGuardReport } from './boolean-guard'
 import { OpError } from './result-unwrap'
@@ -105,7 +105,7 @@ export interface BooleanGuardedOutcome {
  * @returns 替换后的列表，以及是否真的发生了替换（`changed=false` ⇒ 调用方不必重算）。
  */
 export function explodeCompoundSolids(inputs: Shape[]): { shapes: Shape[]; changed: boolean } {
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   const out: Shape[] = []
   let changed = false
   for (const s of inputs) {
@@ -151,7 +151,7 @@ export function isContainerShape(shape: Shape): boolean {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) return false
   try {
-    return CONTAINER_TYPES.has(String(getBrepApi().shapeType(h)).toLowerCase())
+    return CONTAINER_TYPES.has(String(getOcctBrepApi().shapeType(h)).toLowerCase())
   } catch {
     return false
   }
@@ -188,7 +188,7 @@ export function kernelOptionsForRecovery(
 }
 
 /** 输入总面数（无法统计时返回 undefined，按「不超预算」处理）。 */
-function totalInputFaces(kernel: ReturnType<typeof getBrepApi>, shapes: Shape[]): number | undefined {
+function totalInputFaces(kernel: ReturnType<typeof getOcctBrepApi>, shapes: Shape[]): number | undefined {
   let total = 0
   for (const s of shapes) {
     const h = brepOf(s) as BrepHandle | undefined
@@ -228,7 +228,7 @@ function notifyRecovered(op: string, method: BooleanRecoveryMethod): void {
 
 /** 对输入做 unifySameDomain，返回包好的 Shape 与需要释放的临时句柄。 */
 function unifyInputShapes(inputs: Shape[]): { shapes: Shape[]; temps: BrepHandle[] } {
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   const shapes: Shape[] = []
   const temps: BrepHandle[] = []
   try {
@@ -263,7 +263,7 @@ function unifyInputShapes(inputs: Shape[]): { shapes: Shape[]; temps: BrepHandle
  */
 export function runGuardedBoolean(ctx: BooleanRecoveryContext): BooleanGuardedOutcome {
   const attempts: BooleanRecoveryAttempt[] = []
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
 
   const guardOf = (shapes: Shape[], result: Shape): BooleanGuardReport | undefined => {
     const handles: BrepHandle[] = []
@@ -471,7 +471,7 @@ export function recoverWithExplodedSolids(
   }
   const rh = brepOf(recovered) as BrepHandle | undefined
   if (handles.length < 2 || rh === undefined) return undefined
-  const report = guardBooleanReport(getBrepApi(), kind, handles, rh)
+  const report = guardBooleanReport(getOcctBrepApi(), kind, handles, rh)
   if (!report.ok) return undefined
   notifyRecovered(op, 'explode-solids')
   return recovered

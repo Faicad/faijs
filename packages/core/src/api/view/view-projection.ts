@@ -34,7 +34,7 @@
 
 import type { Shape } from '../../shape/types'
 import { brepOf } from '../../shape'
-import { getBrepApi } from '../../brep/handle-bridge'
+import { getOcctBrepApi } from '../../brep/handle-bridge'
 import type { BrepHandle } from '../../brep/engine/types'
 import { getBackends } from '../../runtime-state'
 import { resolveCamera, type ViewSpec } from './view-camera'
@@ -180,7 +180,7 @@ function projectPolylinesRaw(shape: Shape, cam: Camera): { visible: Point2d[][];
         '(mesh-only input cannot be projected)',
     )
   }
-  const api = getBrepApi()
+  const api = getOcctBrepApi()
   const engineId = getBackends().config.brepEngineId
   if (engineId === 'brepkit') return projectPolylinesNative(api, solid, cam)
   return projectPolylinesCompound(api, solid, cam)
@@ -204,7 +204,7 @@ function projectEdgesArgs(cam: Camera) {
  * 缺陷，直接抛错暴露（非"缺特性"，不受无门禁基调豁免）。
  */
 function projectPolylinesNative(
-  api: ReturnType<typeof getBrepApi>,
+  api: ReturnType<typeof getOcctBrepApi>,
   solid: BrepHandle,
   cam: Camera,
 ): { visible: Point2d[][]; hidden: Point2d[][] } {
@@ -266,7 +266,7 @@ function polylinesToPaths(polys: readonly Point2d[][]): string[] {
  * 全部句柄在本函数内释放（compound + 边；输入 shape 不消费）。
  */
 function projectPolylinesCompound(
-  api: ReturnType<typeof getBrepApi>,
+  api: ReturnType<typeof getOcctBrepApi>,
   solid: BrepHandle,
   cam: Camera,
 ): { visible: Point2d[][]; hidden: Point2d[][] } {
@@ -298,7 +298,7 @@ function projectPolylinesCompound(
 }
 
 /** 单条边 → 采样折线（3D 曲线采样投影到相机平面）；退化边返回 null。 */
-function edgeToPolyline(api: ReturnType<typeof getBrepApi>, edge: BrepHandle, cam: Camera): Point2d[] | null {
+function edgeToPolyline(api: ReturnType<typeof getOcctBrepApi>, edge: BrepHandle, cam: Camera): Point2d[] | null {
   let cp
   try {
     cp = api.curveParameters(edge)

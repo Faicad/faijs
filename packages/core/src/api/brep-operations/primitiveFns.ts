@@ -13,7 +13,7 @@
  */
 
 import type { BrepHandle } from '../../brep/engine/types'
-import { getBrepApi } from '../../brep/handle-bridge'
+import { getOcctBrepApi } from '../../brep/handle-bridge'
 import { ok, err, type Result } from '../../result/result'
 import { kernelError } from '../../result/errors'
 import type { FormClass } from '../internal/dual-form-args'
@@ -30,7 +30,7 @@ const MAKE_BASE_BOX_PARAMS = {
 }
 
 /** Translate a handle, releasing the intermediate (kernel returns a fresh one). */
-function translated(kernel: ReturnType<typeof getBrepApi>, h: BrepHandle, v: Vec3): BrepHandle {
+function translated(kernel: ReturnType<typeof getOcctBrepApi>, h: BrepHandle, v: Vec3): BrepHandle {
   const next = kernel.translate(h, v[0], v[1], v[2])
   kernel.release(h)
   return next
@@ -49,7 +49,7 @@ function translated(kernel: ReturnType<typeof getBrepApi>, h: BrepHandle, v: Vec
 export function torusBrep(...args: unknown[]): Result<BrepHandle> {
   const [majorRadius, minorRadius, options] = resolveArgs(args, TORUS_PARAMS)
   const opts = (options ?? {}) as { at?: Vec3; axis?: Vec3 }
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   try {
     let h = kernel.makeTorus(majorRadius as number, minorRadius as number)
     if (opts.axis && !(opts.axis[0] === 0 && opts.axis[1] === 0 && opts.axis[2] === 1)) {
@@ -75,7 +75,7 @@ export function torusBrep(...args: unknown[]): Result<BrepHandle> {
 export function ellipsoidBrep(...args: unknown[]): Result<BrepHandle> {
   const [rx, ry, rz, options] = resolveArgs(args, ELLIPSOID_PARAMS)
   const opts = (options ?? {}) as { at?: Vec3 }
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   try {
     let h = kernel.makeEllipsoid(rx as number, ry as number, rz as number)
     if (opts.at) h = translated(kernel, h, opts.at)
@@ -96,7 +96,7 @@ export function ellipsoidBrep(...args: unknown[]): Result<BrepHandle> {
  */
 export function makeBaseBoxBrep(...args: unknown[]): Result<BrepHandle> {
   const [xLength, yLength, zLength] = resolveArgs(args, MAKE_BASE_BOX_PARAMS)
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   try {
     const rect = kernel.makeRectangle(xLength as number, yLength as number)
     try {

@@ -14,7 +14,6 @@
 import type { Shape } from '../shape/types'
 import { getBackends } from '../runtime-state'
 import { fromBrep } from '../shape'
-import type { BrepEngineApi } from './engine/primitives'
 
 /** 结构化内核接口（不 import occt-wasm，只做结构匹配，避免 heavy 依赖） */
 interface MeshableKernel {
@@ -76,14 +75,28 @@ function requireRawKernel(): unknown {
  * @returns the current engine's L1 contract surface (`BrepEngineApi`) — typed, engine-neutral.
  * @throws when no BREP engine is registered (uninitialized) — never silently returns null.
  */
-export function getBrepApi(): BrepEngineApi {
+export function getBrepApi(): import('./engine/primitives').OcctBrepEngineApi {
   const kernel = rawKernelOrNull()
   if (!kernel) {
     throw new Error(
       '[faijs/bridge] BREP engine API not available: BREP operations require an initialized engine',
     )
   }
-  return kernel as BrepEngineApi
+  return kernel as import('./engine/primitives').OcctBrepEngineApi
+}
+
+/**
+ * OCCT 扩展面入口：返回当前引擎 api 并窄化到 `OcctBrepEngineApi`。
+ * 仅用于已声明 `kernel: 'occt'` 的能力（这些方法 smlib 不实现，已在
+ * `BrepEngineApi` 去桩时移出共同契约）；在 smlib 上调用会因方法缺失暴露错误。
+ */
+/**
+ * OCCT extension exit: the current engine api narrowed to `OcctBrepEngineApi`.
+ *
+ * @returns the current engine api typed as the OCCT extension surface.
+ */
+export function getOcctBrepApi(): import('./engine/primitives').OcctBrepEngineApi {
+  return getBrepApi() as import('./engine/primitives').OcctBrepEngineApi
 }
 
 /**

@@ -189,7 +189,7 @@ describe('cad.pattern — 错误路径', () => {
 })
 
 
-function toolShapes(out: { activeValues?: Map<string, unknown> }): Shape[] {
+function toolShapes(out: { activeValues?: ReadonlyMap<string, unknown> }): Shape[] {
   return out.activeValues?.get('tools') as Shape[]
 }
 function volumeOf(s: Shape): number {

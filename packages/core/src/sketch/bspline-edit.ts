@@ -19,7 +19,7 @@
 
 import type { SketchGeom } from './canonical.js'
 import type { BrepEngineApi, BrepHandle } from '../brep/engine/primitives.js'
-import { getBrepApi } from '../brep/handle-bridge.js'
+import { getOcctBrepApi } from '../brep/handle-bridge.js'
 import { toDistinctKnots, expandKnots, interpolateBSpline, type BSPole } from './bspline.js'
 
 /**
@@ -32,7 +32,7 @@ import { toDistinctKnots, expandKnots, interpolateBSpline, type BSPole } from '.
  */
 function engine(): BrepEngineApi {
   try {
-    return getBrepApi()
+    return getOcctBrepApi()
   } catch {
     throw new Error('E_BSPLINE_EDIT_NO_KERNEL: no BREP engine is initialised')
   }
@@ -90,7 +90,7 @@ function readbackGeom(
   edge: BrepHandle,
   original: Extract<SketchGeom, { kind: 'bspline' }>,
 ): Extract<SketchGeom, { kind: 'bspline' }> {
-  const nurbs = api.getNurbsCurveData(edge) as {
+  const nurbs = (api as unknown as import('../brep/engine/primitives').OcctBrepEngineApi).getNurbsCurveData(edge) as {
     degree: number
     rational: boolean
     periodic: boolean

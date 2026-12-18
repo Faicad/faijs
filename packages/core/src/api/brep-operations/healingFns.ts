@@ -13,7 +13,7 @@
  */
 
 import type { BrepHandle } from '../../brep/engine/types'
-import { getBrepApi } from '../../brep/handle-bridge'
+import { getOcctBrepApi } from '../../brep/handle-bridge'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { ok, err, type Result } from '../../result/result'
 import { kernelError, validationError } from '../../result/errors'
@@ -43,7 +43,7 @@ const SIMPLIFY_PARAMS = { name: 'simplify', params: ['shape'], formClass: 'A' as
  */
 export function healSolidBrep(...args: unknown[]): Result<BrepHandle> {
   const [solid] = resolveArgs(args, HEAL_SOLID_PARAMS)
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   const h = brepHandleOf(solid)
   if (!kernel.isSolid(h)) return err(validationError('NOT_A_SOLID', 'Input shape is not a solid'))
   const alreadyValid = kernel.isValid(h)
@@ -141,7 +141,7 @@ export function healBrep(...args: unknown[]): Result<BrepHandle> {
  */
 export function fixShapeBrep(...args: unknown[]): Result<BrepHandle> {
   const [shape] = resolveArgs(args, FIX_SHAPE_PARAMS)
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   try {
     return ok(kernel.fixShape(brepHandleOf(shape)))
   } catch (e) {
@@ -236,7 +236,7 @@ export function autoHealBrep(...args: unknown[]): Result<{ shape: BrepHandle; re
 
   const steps: string[] = []
   const diagnostics: HealingStepDiagnostic[] = []
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   const input = brepHandleOf(shape)
 
   const valid = kernel.isValid(input)

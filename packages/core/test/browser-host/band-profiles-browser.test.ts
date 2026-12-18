@@ -15,6 +15,7 @@ import * as browserApi from '../../src/browser'
 import { createEditorRuntime } from '../support/editor-ops'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import type { HostPorts } from '../../src/cad-runtime/ports'
+import type { PartName } from '../../src/identity'
 
 const FIXTURE = resolve(__dirname, '../../../fixtures/data/step-reverse/box_boss.step')
 
@@ -42,7 +43,7 @@ describe('browser host: STEP reverse-engineering pipeline', () => {
     expect(parsed.entities.size).toBeGreaterThan(0)
     const report = browserApi.analyzeStepGeometry(buf, { file: 'box_boss.step' })
     expect(report.faces).toHaveLength(8)
-    expect(report.cylinders.some((c) => Math.abs(c.radius - 30) < 1e-9)).toBe(true)
+    expect(report.cylinders.some((c) => Math.abs((c.radius ?? 0) - 30) < 1e-9)).toBe(true)
   })
 
   it('runs import_step → sections(segments) → bandProfiles on browser ports', async () => {
@@ -61,7 +62,7 @@ describe('browser host: STEP reverse-engineering pipeline', () => {
     ].join('\n')
     const res = await runtime.execute(script)
     expect(res.failedAt ?? null).toBeNull()
-    const bp = res.activeValues?.get('bp') as browserApi.BandProfileSet | undefined
+    const bp = res.activeValues?.get('bp' as PartName) as browserApi.BandProfileSet | undefined
     expect(bp).toBeDefined()
     expect(bp!.angleUnit).toBe('deg')
     expect(bp!.bands).toEqual([[0, 40], [40, 90]])
@@ -70,7 +71,7 @@ describe('browser host: STEP reverse-engineering pipeline', () => {
     expect(bp!.islands['1']![0]!.area).toBeCloseTo(Math.PI * 900, 6)
     expect(bp!.band_checks.every((c) => c.constantCrossSection === true)).toBe(true)
 
-    const sec = res.activeValues?.get('sec') as { levels: Array<{ rings: Array<{ segments?: unknown[] }> }> } | undefined
+    const sec = res.activeValues?.get('sec' as PartName) as { levels: Array<{ rings: Array<{ segments?: unknown[] }> }> } | undefined
     expect(sec).toBeDefined()
     expect(sec!.levels[0]!.rings[0]!.segments?.length).toBe(4)
 

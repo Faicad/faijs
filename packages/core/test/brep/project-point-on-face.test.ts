@@ -9,9 +9,9 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { getBrepApi } from '../../src/brep/handle-bridge'
-import type { BrepEngineApi } from '../../src/brep/engine/primitives'
+import type { OcctBrepEngineApi } from '../../src/brep/engine/primitives'
 
-let kernel: BrepEngineApi
+let kernel: OcctBrepEngineApi
 
 beforeAll(async () => {
   await initOcctWasm()

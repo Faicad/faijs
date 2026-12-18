@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
+import type { OcctBrepEngineApi } from '../../../src/brep/engine/primitives'
 import type { BrepHandle, BrepSubShapeType } from '../../../src/brep/engine/types'
 
 import {
@@ -30,7 +30,7 @@ interface FakeFace {
   center: [number, number, number]
 }
 
-function fakeKernel(faces: FakeFace[]): BrepEngineApi {
+function fakeKernel(faces: FakeFace[]): OcctBrepEngineApi {
   const handles = faces.map((_, i) => (i + 1) as BrepHandle)
   const byHandle = new Map<number, FakeFace>()
   faces.forEach((f, i) => byHandle.set(i + 1, f))
@@ -166,7 +166,7 @@ function fakeKernel(faces: FakeFace[]): BrepEngineApi {
     interpolatePointsWithTangents: () => 1 as BrepHandle,
     makeNonPlanarFace: (wire) => 1 as BrepHandle,
     subShapeCount: () => 0,
-  } as BrepEngineApi
+  } as OcctBrepEngineApi
 }
 
 /** 标准 10×10×10 box 的六面（顺序按 TopExp::MapShapes：+X,-X,+Y,-Y,+Z,-Z 枚举）。 */

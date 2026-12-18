@@ -6,7 +6,7 @@
  * 背景：`bsplineSurface` / `approximatePoints` / `interpolatePointsWithTangents` /
  * `makeHelixWire` / `makeSolid` / `thicken` / `makeNonPlanarFace` / `makeCircleArc` /
  * `rotate` / `subShapeCount` 十个名字从「包私有扩展 / occt 平台面」抬进
- * `BrepEngineApi`（方案 2026-10-13-brepkit-l1-spline-primitive-wiring-plan）。
+ * `OcctBrepEngineApi`（方案 2026-10-13-brepkit-l1-spline-primitive-wiring-plan）。
  *
  * 两级断言（与 `faijs-fasteners/test/kernel-conformance.test.ts` 同口径）：
  *   1. 存在性：名字拼错 / 内核改名 / 只在一侧接线 → 立即红；
@@ -29,14 +29,14 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../../src/brep/engine/registry'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
-import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
+import type { OcctBrepEngineApi } from '../../../src/brep/engine/primitives'
 import type { BrepHandle, BrepVec3 } from '../../../src/brep/engine/types'
 
-let occtApi: BrepEngineApi
-let brepkitApi: BrepEngineApi
+let occtApi: OcctBrepEngineApi
+let brepkitApi: OcctBrepEngineApi
 
 /** 本轮进 L1 的十个中立名（三处适配器守卫已保证类型面，这里钉**运行时**面）。 */
-const NEW_L1: readonly (keyof BrepEngineApi)[] = [
+const NEW_L1: readonly (keyof OcctBrepEngineApi)[] = [
   'bsplineSurface',
   'approximatePoints',
   'interpolatePointsWithTangents',
@@ -66,11 +66,11 @@ function assertHandle(h: BrepHandle, where: string): void {
 
 beforeAll(async () => {
   await registerOcctBrepEngine()
-  occtApi = (await getActiveBrepEngine()).primitives
+  occtApi = (await getActiveBrepEngine()).primitives as OcctBrepEngineApi
 
   __resetEngineRegistriesForTests()
   await registerBrepkitBrepEngine()
-  brepkitApi = (await getActiveBrepEngine()).primitives
+  brepkitApi = (await getActiveBrepEngine()).primitives as OcctBrepEngineApi
 
   // 恢复 occt 为默认（其它测试文件不受影响）
   __resetEngineRegistriesForTests()
@@ -84,7 +84,7 @@ afterAll(() => {
 // ── 夹具（两引擎通用，只用 L1 名构造）──
 
 /** XY 平面闭合矩形 wire。 */
-function rectWire(api: BrepEngineApi, w: number, h: number, z = 0): BrepHandle {
+function rectWire(api: OcctBrepEngineApi, w: number, h: number, z = 0): BrepHandle {
   const e1 = api.makeLineEdge(v(0, 0, z), v(w, 0, z))
   const e2 = api.makeLineEdge(v(w, 0, z), v(w, h, z))
   const e3 = api.makeLineEdge(v(w, h, z), v(0, h, z))
@@ -93,7 +93,7 @@ function rectWire(api: BrepEngineApi, w: number, h: number, z = 0): BrepHandle {
 }
 
 /** 闭合盒的 6 张独立面（w×h×d，一角在原点）。 */
-function boxFaces(api: BrepEngineApi, w: number, h: number, d: number): BrepHandle[] {
+function boxFaces(api: OcctBrepEngineApi, w: number, h: number, d: number): BrepHandle[] {
   const quad = (a: BrepVec3, b: BrepVec3, c: BrepVec3, e: BrepVec3): BrepHandle => {
     const wire = api.makeWire([
       api.makeLineEdge(a, b),
@@ -121,7 +121,7 @@ function gridPoints(rows: number, cols: number): BrepVec3[] {
   return pts
 }
 
-const ENGINES: readonly { label: string; api: () => BrepEngineApi }[] = [
+const ENGINES: readonly { label: string; api: () => OcctBrepEngineApi }[] = [
   { label: 'occt', api: () => occtApi },
   { label: 'brepkit', api: () => brepkitApi },
 ]
@@ -173,7 +173,7 @@ describe('L1 loft 的 endPoint 契约守卫（静态可判的坏输入必须在�
 // 因此不必按引擎分叉。
 describe('revolveVec 收 wire + makeSolid 幂等（中立调用方方言归一）', () => {
   /** XZ 平面内 r∈[1,2]、z∈[0,1] 的闭合矩形轮廓。 */
-  function annulusProfile(api: BrepEngineApi): BrepHandle {
+  function annulusProfile(api: OcctBrepEngineApi): BrepHandle {
     return api.makeWire([
       api.makeLineEdge(v(1, 0, 0), v(2, 0, 0)),
       api.makeLineEdge(v(2, 0, 0), v(2, 0, 1)),
@@ -294,7 +294,7 @@ describe('thicken 的 tolerance 方言（brepkit 无此参数）', () => {
 // ── 偏差双钉：brepkit 侧三个近似实现 ──
 
 /** 曲线在参数首/末端的单位切向（用 L1 的 curveTangent）。 */
-function endTangents(api: BrepEngineApi, edge: BrepHandle): { start: BrepVec3; end: BrepVec3 } {
+function endTangents(api: OcctBrepEngineApi, edge: BrepHandle): { start: BrepVec3; end: BrepVec3 } {
   const p = api.curveParameters(edge)
   return {
     start: api.curveTangent(edge, p.first),

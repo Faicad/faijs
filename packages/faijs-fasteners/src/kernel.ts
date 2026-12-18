@@ -15,7 +15,7 @@
 // 中立内核出口住在 SDK 入口（`@faicad/faijs/sdk`）——那是库作者的开发面
 // （`docs/library-dev-guide.md` §1 的分工表）。主入口没有它，只有裸槽位 `getBackends`。
 import { getBrepApi } from '@faicad/faijs/sdk'
-import type { BrepEngineApi, BrepHandle, BrepVec3 } from '@faicad/faijs'
+import type { OcctBrepEngineApi, BrepHandle, BrepVec3 } from '@faicad/faijs'
 
 /**
  * Get the host-injected BREP kernel as the L1 neutral surface.
@@ -28,7 +28,7 @@ import type { BrepEngineApi, BrepHandle, BrepVec3 } from '@faicad/faijs'
  * @throws when no BREP engine is registered — never silently falls back to null or a stub
  *         (aligned with `runtime-state.ts`).
  */
-export function requireKernel(): BrepEngineApi {
+export function requireKernel(): OcctBrepEngineApi {
   return getBrepApi()
 }
 
@@ -61,7 +61,7 @@ export interface WarehouseAxis {
  * （第 ③ 层，两级断言：存在性 + 契约 smoke）兜住；新增成员必须先加进
  * 该测试的清单（§10 内核契约门禁）。
  */
-export type WarehouseKernel = Omit<BrepEngineApi, 'getNurbsCurveData'> & {
+export type WarehouseKernel = Omit<OcctBrepEngineApi, 'getNurbsCurveData'> & {
   /** NURBS 曲线数据（探针取极点对表用，如 PanHead 样条 vs `GeomAPI_Interpolate`）。
    *  ⚠️ 平台契约 `BrepEngineApi.getNurbsCurveData` 只声明了
    *  `{degree, periodic, rational}`（core 的类型欠账，已记 backlog）；

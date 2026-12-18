@@ -75,7 +75,7 @@ faijs 是 **npm workspaces monorepo**。根包 `@faicad/faijs-monorepo` 是私�
 | `/sketch` | 草图子系统（planegcs 求解器、形状、约束） | 由原 `@faicad/faijs-sketch` 合并 |
 | `/extra` | 编辑器 op 与创建器（`fai_drill`、`text`、`svgExtrude`…） | 由原 `@faicad/faijs-extra` 合并 |
 
-包另有细粒度子路径（`@faicad/faijs/runtime-state`、`/shape`、`/identity`、`/lang/*`、`/brep/*`、`/mesh/*`、`/topology/*`、`/dual-engine/*`、`/occt-kernel/*`、`/primitives/*`、`/geometry2d`、`/units`、`/env-agnostic`、`/export`、`/script-globals`、`/weapp` 等），供库作者按需导入。
+包另有细粒度子路径（`@faicad/faijs/runtime-state`、`/shape`、`/identity`、`/lang/*`、`/brep/*`、`/mesh/*`、`/topology/*`、`/occt-kernel/*`、`/smlib-kernel/*`、`/primitives/*`、`/geometry2d`、`/units`、`/env-agnostic`、`/export`、`/script-globals`、`/weapp` 等），供库作者按需导入。
 
 **规则**：浏览器构建里静态 import node-host 会 404——Node 专用代码一律从 `/node` 导入。主入口的运行时导出面由 `scripts/api-surface-snapshot.mjs` 与 `scripts/api-surface-snapshot.json` 快照比对守卫。
 
@@ -520,13 +520,13 @@ unwrap<T>(r: Result<T>): T   // throws if Err
 
 以 `runtime.registerLib(binding, ns, { compat: true })` 注册的库命名空间被接纳进语句面：已经 `defineOp` 声明的函数按其 spec 原样透传；裸库函数被提升为 faijs op，`fn.outputs` 是裸函数上唯一被识别的多产物标注（映射到 op 的 `outputs` spec）。提升机制是引擎内部实现（`api/internal/compat-op.ts`）；库作者只需要 `docs/library-dev-guide.md` 里的行为契约。
 
-### 7.9 BREP 引擎可切换性与 `engines` 声明
+### 7.9 BREP 引擎可切换性与 `kernel` 标记
 
-BREP 引擎在**装配期**切换（非运行时）：宿主经 `registerBrepEngine` 注册唯一默认引擎（§8.2），此后注册表只读。每个引擎只暴露 `BrepEngineApi` 原语，别无他物；**静态判定，禁止运行时回退**——op 在当前引擎上能否执行，由 op 的 `engines` 声明对当前引擎身份在执行前静态决定，绝不 try-catch 探测。
+BREP 引擎在**装配期**切换（非运行时）：宿主经 `registerBrepEngine` 注册唯一默认引擎（§8.2），此后注册表只读。每个引擎暴露 BREP 执行面；**静态判定，禁止运行时回退**——op 在当前引擎上能否执行，由成员的 `kernel` 标记对当前引擎身份在执行前静态决定，绝不 try-catch 探测。
 
-**`engines` 是唯一的收窄轴。** 实现里静态 import `occt-kernel/*` 或 `brepkit-kernel/*` 的 op 是平台 op，必须声明它为哪些引擎而写；中立 op（无 `engines`）只按 L1 写，在所有引擎上都可用。规则见 §7.11。
+**所有 `cad` 成员都有显式 `kernel` 标记（`'common' | 'occt' | 'smlib'`），不存在「未声明 = 中立 = 全引擎」。** `kernel:'occt'` / `'smlib'` 的成员只在其所属引擎上可执行；`kernel:'common'` 成员只按共同 L1 面实现。smlib 仅部分支持的成员带布尔 `partial: true` 标记（如 `chamfer`、`loft`）：预检只报 `partial`，不判定具体参数，实际执行不报错即支持、报错即不支持，运行时不做额外门禁。引擎独占原生方法只经静态生成的 `occt` / `smlib` 命名空间暴露，共同能力不进入这两个命名空间。规则见 §7.11。
 
-**内核能做什么由代码写死，不由元数据声明。** 没有能力表、没有 op 侧能力清单、也没有分派层要查的东西：引擎适配器本身就是事实。op 实现体唯一需要问引擎事实的地方是 `brep/engine/native-history.ts`——它的 `hasNativeHistory(kind)` 只回答一个问题「当前引擎原生实现这个 `*WithHistory` 核函数吗」，且只依据引擎身份回答（`occt`：全部十二个；`brepkit`：`fuseWithHistory` / `cutWithHistory` / `filletWithHistory`；`brep_mock` 与未知 id：一个都没有）。op 实现体据此静态分轨（例如 `booleanBrep` 在内核提供时走权威面演化轨，否则走 L1 裸调用）。它**刻意不**写成 `typeof kernel.X === 'function'`：所有适配器在整个面上都摆了桩，函数存在什么都证明不了。
+**内核能做什么由代码写死，不由元数据声明。** 没有能力表、没有 op 侧能力清单、也没有分派层要查的东西：引擎适配器本身就是事实。op 实现体唯一需要问引擎事实的地方是 `brep/engine/native-history.ts`——它的 `hasNativeHistory(kind)` 只回答一个问题「当前引擎原生实现这个 `*WithHistory` 核函数吗」，且只依据引擎身份回答。op 实现体据此静态分轨（例如 `booleanBrep` 在内核提供时走权威面演化轨，否则走 L1 裸调用）。
 
 ### 7.10 compat op 内核获取
 
@@ -539,23 +539,21 @@ compat op（原 brepjs 投影的第一方 `brep-operations` 重实现）经共�
 3. **显式契约缺口登记**——`UNMAPPED_VENDORED_MEASURE_METHODS = ['area', 'length', 'linearCenterOfMass']`：`BrepEngineApi` 无 `getSurfaceArea` / `getLength` / `getLinearCenterOfMass`，这三个 vendored 查询在任何非 occt 引擎下无源可映射。它们在适配器上保持 `undefined`（绝不补桩、绝不伪造 0）；`measureSurfaceProps` / `measureLinearProps` 在引擎契约扩展前维持 occt-only（独立议题）。注意：brepkit v1 适配器还缺 `shapeType` / `isNull` 实现（白名单抛错），因此经 vendored 面的 `measureVolumeProps` 在 brepkit 上也被阻断——这是适配器能力缺口，不是桥接 bug。
 
 注入跟随当前注册引擎（历史）：`injectCurrentBrepEngineAsKernel()` 的短路判据与 `isKernelInjected()` 一致（`_injected || getActiveKernelId() !== null`），且桥接侧注入缓存与 vendored 内核注册表都有 test-only 重置钩子（`__resetKernelInjectionForTests()` / `__resetKernelRegistryForTests()`）。生产路径永不调用。注册 id（`VENDORED_OCCT_KERNEL_ID = 'occt-wasm'`）是注册表槽位名，非引擎身份标识。以上均已随 vendor 树删除；当今引擎访问出口是 `getBrepApi()` / `getOcctKernel()`（§7.11）。
-### 7.11 引擎分层（L1/L2/L3）与 `engines` 声明
+### 7.11 引擎分层（L1/L2/L3）与 `kernel` 标记
 
 引擎面按三层拆分（narrowing plan §1，D11）：
 
-- **L1——中立契约面 `BrepEngineApi`**：双方适配器都真实现的方法；方言差异由适配器消化。可移植代码（引擎无关 op、cad 脚本面、第三方库）只能经 `getBrepApi()` 调 L1。
-- **L2——平台原生面**：`OcctKernel` / `BrepKitKernel` 实例本身，原样类型、零归一。只有平台特定代码触碰它——适配器文件，或标注 `@platform occt` / `@platform brepkit` 的 op 实现文件。
-- **L3——声明面**：`defineOp` 上的 `engines` 平台身份字段。L3 只有这一件东西：没有能力声明与它并列（§7.9）。
+- **L1——共同契约面 `BrepEngineApi`**：双方适配器都真实现的方法；方言差异由适配器消化。可移植代码（`kernel:'common'` op、第三方库）只能经 `getBrepApi()` 调 L1。
+- **L2——平台原生面**：`OcctKernel` / `SmlibKernel` 实例本身，原样类型、零归一。只有平台特定代码触碰它——适配器文件、标注 `@platform` 的文件，或经静态生成的 `occt` / `smlib` 命名空间暴露的引擎独占方法。
+- **L3——声明面**：`cad` 全成员显式 `kernel` 标记（`'common' | 'occt' | 'smlib'`，`partial: true` 表示 smlib 部分支持）及引擎命名空间成员表。没有「未声明 = 全引擎」路径。
 
-**什么是平台 op？** 实现**静态 import 了** `occt-kernel/*` 或 `brepkit-kernel/*` 的 op——import 是唯一判据。平台 op 必须在 `defineOp` 里声明 `engines: ['occt']`（和/或 `'brepkit'`）（D11）。规则：
+平台 op 通过 `kernel` 标记自证身份（`'occt'` / `'smlib'`），`kernel:'common'` 成员只能走 L1。规则：
 
-1. **`engines` 最先判定**——引擎身份判定在调用实现之前执行（D11-2）；对一个没打算跑的引擎谈其余都是空话。
-2. **`engines` 是唯一收窄轴**——不允许第二条声明再收窄可执行性。op 要么是平台 op（点名自己的引擎），要么是中立 op（无 `engines`，只用 L1）。内核实际能不能做这件事由代码定（适配器，以及 `*WithHistory` 这个问题由 `native-history.ts` 回答），绝不由分派层在运行时求交某张声明表。
-3. **执行前拦截**——非目标引擎下，op 在实现被调用之前抛 `BrepUnsupportedError`，没有任何模式会跳过这项检查。
-4. **`brep_mock` 豁免**（D11-3）：mock 是测试替身，故意放行引擎身份判定，好让编排链路（naming、`Result` 边界、多输出）可测；真实引擎的身份校验由 parity / engine-switch 测试覆盖。
-5. 脚本面可以同样声明地暴露平台 op——不支持的引擎在语句边界失败（`ExecutionResult.failedAt`，Q11）。
-
-**脚本面新增（2026-09-24，`engines` 声明）**：1D 曲线族（`wire`、`helix`、`sketch` 的 `as:'wire'`）与扫掠/放样族（`sweep`、`loft`、`complexExtrude`、`twistExtrude`、`roof`）已按上述规则进入 cad 面——`sweep`/`loft`/`helix`/`thicken`/`roof` 声明 `engines: ['occt']`；`wire` / `splitByPlane`（具名 `positive`/`negative` 产物）/ `sectionByPlane`（1D 截面曲线）/ `shell` / `draft` / `filletVariable` 是中立（无 `engines`，经 `getBrepApi()` 的纯 L1 实现）。1D 产物（`wire`、`helix`、截面曲线）的运行期 `kind` 由内核回答为 `'wire'` / `'edge'`（§6.7 的单一入口），经 `wireframe` 渲染。参数契约见 `docs/ops-api-inventory.md`。
+1. **引擎身份最先判定**——引擎不匹配时在调用实现之前抛 `BrepUnsupportedError`（D11-2），没有任何模式会跳过这项检查。
+2. **执行前拦截**——未知引擎或非目标引擎上直接失败；`partial` 不参与静态拦截，由实际执行决定。
+3. **`brep_mock` 豁免**（D11-3）：mock 是测试替身，故意放行引擎身份判定。
+4. **脚本面引擎独占入口**——共同能力留在 `cad`；只有对应引擎独有的原生方法（含登记豁免项）进入静态生成的 `occt` / `smlib` 命名空间。
+5. **静态预检**——`runtime.check(code, { engine })` / CLI `--engine` 逐语句输出 `ok / partial / unsupported / unknown`，与运行时门禁同源。
 
 ### 7.12 查询平台限定
 
@@ -563,10 +561,10 @@ compat op（原 brepjs 投影的第一方 `brep-operations` 重实现）经共�
 
 | 查询 | 回答 |
 |---|---|
-| `runtime.describeLib('cad')` | 逐 op 的 `engines`（即 `defineOp` 里的声明） |
+| `runtime.describeLib('cad')` | 逐 op 的 `kernel` 标记（含 `partial`，来自统一 kernel 映射表） |
 | `runtime.libsUnder(engineId)` | 整个已注册面（含内置 `cad`）的「可调用 / 静态拒绝」两分，每条拒绝都带原因 |
 
-两者读的都是执行期引擎校验实际强制的那份 `engines` 声明，所以查询结果不可能与实际执行不一致。这里刻意不维护第二张能力矩阵；逐 op 层面，生成的手册会给平台限定 op 打上平台限定标记。
+两者读的都是执行期引擎校验实际强制的那份 `kernel` 标记，所以查询结果不可能与实际执行不一致。
 
 
 ---
@@ -577,10 +575,10 @@ compat op（原 brepjs 投影的第一方 `brep-operations` 重实现）经共�
 
 ### 8.1 实现槽与引擎校验（静态判定，禁止运行时回退）
 
-op 实现经 `defineOp` 声明（§10.3）；返回的 op 带 `brep` 实现与可选的 `engines`。op 被调用时：
+op 实现经 `defineOp` 声明（§10.3）；返回的 op 带 `brep` 实现与可选的 `kernel` / `partial` 标记（缺省由统一 kernel 映射表补齐）。op 被调用时：
 
 1. **输入门禁**——自动收集几何输入（`args.filter(isShape)`）；`needsSolid` / `paramDims` 门禁最先执行（§10.3）。
-2. **`engines` 身份判定（D11-2）**——op 声明了 `engines`，而当前 BREP 引擎不是 `brep_mock`（D11-3 豁免）也不在 `engines` 列表里 → 在调用实现之前**抛 `BrepUnsupportedError`**。中立 op（无 `engines`）跳过此步。
+2. **引擎身份判定（D11-2）**——op 的 `kernel` 标记（或显式 `engines` 白名单）与当前 BREP 引擎不匹配，且当前引擎不是 `brep_mock`（D11-3 豁免）→ 在调用实现之前**抛 `BrepUnsupportedError`**。`kernel:'common'` 且无显式 `engines` 的 op 跳过此步；`partial` 不在运行时额外拦截。
 3. **执行 `brep` 实现**——在唯一的 BREP 链上运行并返回几何产物；`defineOp` 边界解包 `Result`、把产物（`fromBrep`）收进该语句的 BREP 域（§7.7）。
 
 `BrepUnsupportedError` 与 `Result` 错误都被引擎捕获为 `ExecutionResult.failedAt`。不存在降级到 mesh 的路径：BREP 链上抛异常就是缺陷或能力缺口，必须作为失败暴露。

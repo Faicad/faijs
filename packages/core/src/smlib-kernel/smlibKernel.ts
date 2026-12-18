@@ -14,7 +14,7 @@
  *   点包含）保留在本文件；内核调用全部走包壳类型化方法，不再手算内存布局。
  */
 import { SmwKind, SmwMergeOp, SmlibError } from '@faicad/smlib-wasm'
-import { initSmlibWasm, resetSmlibWasm } from './smlibWasm'
+import { initSmlibWasm, resetSmlibWasm, type SmlibKernel } from './smlibWasm'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { BREP_HASH_BOUND } from '../brep/engine/types'
 import type {
@@ -24,7 +24,6 @@ import type {
   BrepEvolutionData,
   BrepHandle,
   BrepMeshResult,
-  BrepNurbsCurveData,
   BrepSubShapeType,
   BrepTessellateOptions,
   BrepUvBounds,
@@ -273,6 +272,23 @@ function mergeStepEntities(parts: string[]): string {
 export type SmlibPrimitives = BrepEngineApi
 
 let primitivesSingleton: SmlibPrimitives | null = null
+let rawKernelSingleton: SmlibKernel | null = null
+
+/**
+ * Return the raw `SmlibKernel` (the wasm binding shell) after initialization.
+ *
+ * Used by the engine-unique `smlib` namespace wrapper; ordinary cad ops go
+ * through the `BrepEngineApi` adapter instead.
+ *
+ * @returns the raw smlib kernel.
+ * @throws when smlib has not been initialized yet.
+ */
+export function getSmlibRawKernel(): SmlibKernel {
+  if (!rawKernelSingleton) {
+    throw new Error('[smlib-kernel] smlib raw kernel not initialized: call createSmlibPrimitives() first')
+  }
+  return rawKernelSingleton
+}
 
 /** 创建（幂等）并返回 smlib 原语集合。
  * @returns the shared smlib primitives singleton.
@@ -280,6 +296,7 @@ let primitivesSingleton: SmlibPrimitives | null = null
 export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
   if (primitivesSingleton) return primitivesSingleton
   const k = await initSmlibWasm()
+  rawKernelSingleton = k
 
   // ── 适配器侧所有权簿记（只负责“何时调用包壳释放”，不持有几何）──
   const tracked = new Set<number>()
@@ -644,14 +661,8 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       // tryRelease 幂等返回 false，无副作用。
       return track(k.planarFaces(curves as never)) as unknown as BrepHandle
     },
-    makeEllipsoid(_rx: number, _ry: number, _rz: number): BrepHandle {
-      return unsupported('makeEllipsoid')
-    },
     makeTorus(majorRadius: number, minorRadius: number): BrepHandle {
       return track(k.makeTorus(0, 0, 0, majorRadius, minorRadius)) as unknown as BrepHandle
-    },
-    makeVertex(_x: number, _y: number, _z: number): BrepHandle {
-      return unsupported('makeVertex')
     },
 
     // ── 造型运算 ──
@@ -710,18 +721,6 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       const degree = ruled ? 1 : Math.min(3, sections.length - 1)
       return track(k.loft(counts, allCurves as never, degree, true)) as unknown as BrepHandle
     },
-    loftShell(_sections: BrepHandle[], _ruled: boolean): BrepHandle {
-      return unsupported('loftShell')
-    },
-    projectPointOnFace(): BrepVec3 {
-      return unsupported('projectPointOnFace')
-    },
-    sew(_shapes: BrepHandle[], _tolerance?: number): BrepHandle {
-      return unsupported('sew')
-    },
-    sewAndSolidify(_faces: BrepHandle[], _tolerance?: number): BrepHandle {
-      return unsupported('sewAndSolidify')
-    },
     shell(solid: BrepHandle, facesToRemove: BrepHandle[], thickness: number, _tolerance: number): BrepHandle {
       const n = solid as unknown as number
       const openings = facesToRemove.map((f) => f as unknown as never)
@@ -734,9 +733,6 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       }
       return result as unknown as BrepHandle
     },
-    hullFromPoints(_points: BrepVec3[], _tolerance: number): BrepHandle {
-      return unsupported('hullFromPoints')
-    },
     bsplineSurface(points: BrepVec3[], rows: number, cols: number): BrepHandle {
       const result = track(k.surfaceFromPoints(points.map(asArray), rows, cols))
       return result as unknown as BrepHandle
@@ -745,9 +741,6 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       // StitchResult 字段忽略；旧语义：返回 shell 原句柄。
       k.stitchSolid(shell as never)
       return shell
-    },
-    thicken(_shape: BrepHandle, _thickness: number, _tolerance?: number): BrepHandle {
-      return unsupported('thicken')
     },
 
     // ── 布尔与分割（包壳 facade 深拷贝；输入句柄保持存活）──
@@ -831,15 +824,9 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     chamfer(solid: BrepHandle, _edges: BrepHandle[], distance: number): BrepHandle {
       return track(k.chamferEdges(solid as never, distance)) as unknown as BrepHandle
     },
-    chamferDistAngle(_solid: BrepHandle, _edges: BrepHandle[], _distance: number, _angleDeg: number): BrepHandle {
-      return unsupported('chamferDistAngle')
-    },
     fillet(solid: BrepHandle, edges: BrepHandle[], radius: number): BrepHandle {
       if (edges.length === 0) return track(k.brepCopy(solid as never)) as unknown as BrepHandle
       return track(k.filletEdges(solid as never, edges as never, radius)) as unknown as BrepHandle
-    },
-    filletVariable(_solid: BrepHandle, _edge: BrepHandle, _startRadius: number, _endRadius: number): BrepHandle {
-      return unsupported('filletVariable')
     },
     filletWithHistory(
       solid: BrepHandle, edges: BrepHandle[], radius: number, inputFaceHashes: number[], hashUpperBound: number,
@@ -1053,9 +1040,6 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     interpolatePointsWithTangents(points: BrepVec3[], _startTangent: BrepVec3, _endTangent: BrepVec3): BrepHandle {
       return primitives.interpolatePoints(points, 3)
     },
-    curveSplit(_edge: BrepHandle, _param: number): [BrepHandle, BrepHandle] {
-      return unsupported('curveSplit')
-    },
 
     // ── 拓扑构造 ──
     makeWire(edges: BrepHandle[]): BrepHandle {
@@ -1102,9 +1086,6 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
         primitives.makeLineEdge(c, a),
       ].map((h) => h as unknown as number)
       return track(k.planarFaces(curves as never)) as unknown as BrepHandle
-    },
-    makeNonPlanarFace(_wire: BrepHandle): BrepHandle {
-      return unsupported('makeNonPlanarFace')
     },
 
     // ── 三角化 ──
@@ -1406,9 +1387,6 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
         default: return unsupported('shapeType(non-solid)')
       }
     },
-    shapeOrientation(_shape: BrepHandle): string {
-      return unsupported('shapeOrientation')
-    },
     edgeToFaceMap(shape: BrepHandle): unknown {
       const faces = primitives.getSubShapes(shape, 'face')
       const map = new Map<number, number[]>()
@@ -1522,32 +1500,11 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     getFaceCylinderData(_face: BrepHandle): { radius: number } | null {
       return null
     },
-    getNurbsCurveData(_edge: BrepHandle): BrepNurbsCurveData | null {
-      return unsupported('getNurbsCurveData')
-    },
     interpolatePoints(points: BrepVec3[], _degree: number): BrepHandle {
       if (points.length < 4) throw new Error('[smlib-kernel] interpolatePoints: need >= 4 points')
       return track(k.curveInterpPoints(points.map(asArray), 1)) as unknown as BrepHandle
     },
 
-    defeature(_shape: BrepHandle, _faces: BrepHandle[]): BrepHandle {
-      return unsupported('defeature')
-    },
-    draft(_shape: BrepHandle, _faces: BrepHandle[], _pull: BrepVec3, _neutral: BrepVec3, _angleDeg: number): BrepHandle {
-      return unsupported('draft')
-    },
-    removeHolesFromFace(_face: BrepHandle): BrepHandle {
-      return unsupported('removeHolesFromFace')
-    },
-    reverseShape(_shape: BrepHandle): BrepHandle {
-      return unsupported('reverseShape')
-    },
-    projectEdges(
-      _shape: BrepHandle, _origin: BrepVec3, _direction: BrepVec3, _xAxis: BrepVec3,
-      _hiddenLines: boolean, _deflection: number,
-    ): unknown {
-      return unsupported('projectEdges')
-    },
 
     // ── 测量 ──
     getBoundingBox(shape: BrepHandle, useTriangulation?: boolean): BrepBoundingBox {
@@ -1626,9 +1583,6 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     isValid(shape: BrepHandle): boolean {
       return primitives.isSolid(shape)
     },
-    unifySameDomain(_shape: BrepHandle): BrepHandle {
-      return unsupported('unifySameDomain')
-    },
     healSolid(shape: BrepHandle, _tolerance?: number): BrepHandle {
       const cKids = compoundKidsOf(shape)
       if (cKids) return newCompound(cKids.map((kid) => primitives.healSolid(kid, _tolerance)))
@@ -1647,9 +1601,6 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       const copy = track(k.brepCopy(shape as never))
       k.unifyNormals(copy as never, 16)
       return copy as unknown as BrepHandle
-    },
-    removeDegenerateEdges(_shape: BrepHandle, _tolerance?: number): BrepHandle {
-      return unsupported('removeDegenerateEdges')
     },
 
     // ── IO ──
@@ -1678,9 +1629,6 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       }
       const id = k.importStl(bytes, STL_WELD_TOL_MM)
       return track(id) as unknown as BrepHandle
-    },
-    fromBREP(_data: string): BrepHandle {
-      return unsupported('fromBREP')
     },
 
     // ── 面演化（集合差实现；modified/generated 空，deleted 为消失面 hash）──
@@ -1720,5 +1668,6 @@ export function disposeSmlib(): void {
     primitivesSingleton.dispose()
   }
   primitivesSingleton = null
+  rawKernelSingleton = null
   resetSmlibWasm()
 }

@@ -15,7 +15,7 @@
 
 import type { Shape } from '../../../shape/types'
 import { brepOf } from '../../../shape'
-import { getBrepApi } from '../../../brep/handle-bridge'
+import { getOcctBrepApi } from '../../../brep/handle-bridge'
 import type { BrepHandle } from '../../../brep/engine/types'
 import type { BrepEngineApi } from '../../../brep/engine/primitives'
 import { getBackends } from '../../../runtime-state'
@@ -100,7 +100,7 @@ export function withSharpOutlineEdges<T>(
   if (!camResult.ok) return err(camResult.error)
   const cam: Camera = unwrap(camResult)
 
-  const api = getBrepApi()
+  const api = getOcctBrepApi()
   const r = api.projectEdges(
     solid,
     { x: cam.position[0], y: cam.position[1], z: cam.position[2] },

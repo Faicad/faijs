@@ -639,7 +639,7 @@ export function svgToSolid(
   //     （探针同口径、均未加 <g transform>：30496.79 → 29102.70）。
   // 只合并同一平面上的相邻 face，不改几何形状，故对产出实体无副作用。
   try {
-    const unified = kernel.unifySameDomain(result)
+    const unified = (kernel as unknown as import('../engine/primitives').OcctBrepEngineApi).unifySameDomain(result)
     kernel.release(result)
     result = unified
   } catch {

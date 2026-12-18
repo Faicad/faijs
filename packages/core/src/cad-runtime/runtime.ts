@@ -24,6 +24,8 @@ import type { BrepChainState } from '../brep/brep-chain'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { getActiveBrepEngine, hasBrepEngine, getActiveBrepEngineId } from '../brep/engine/registry'
+import { createOcctNamespace, createSmlibNamespace } from '../api/engine-namespaces'
+import { analyzeEngineCompatibility, type EngineCheckReport } from './engine-check'
 import { ensureOcctDefaultEngine } from '../brep/engine/adapters/occt'
 import { ParseError } from '../lang/parse-error'
 import type { SecurityPolicy } from '../lang/security-scanner'
@@ -161,6 +163,12 @@ export interface CheckResult {
      */
     calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string }>
   }
+  /**
+   * Static per-statement engine compatibility report (kernel tags from the
+   * cad map + `occt`/`smlib` namespaces). `partial` means smlib may reject the
+   * concrete arguments — actual execution decides.
+   */
+  engine?: EngineCheckReport
 }
 
 /**
@@ -734,7 +742,7 @@ export class CadRuntime {
    * immediately after the internal registration so the guard can distinguish
    * the engine's own first registration from a host's attempt to override.
    */
-  private static readonly RESERVED_BINDINGS = new Set(['cad', 'cad_mesh', 'fai'])
+  private static readonly RESERVED_BINDINGS = new Set(['cad', 'cad_mesh', 'fai', 'occt', 'smlib'])
   /**
    * Reserved marker for the `cad` binding: set right after the engine's own
    * registration so the guard can tell it apart from a host override attempt.
@@ -754,6 +762,16 @@ export class CadRuntime {
    * @internal
    */
   _faiReserved = false
+  /**
+   * Reserved marker for the engine-unique `occt` binding.
+   * @internal
+   */
+  _occtNsReserved = false
+  /**
+   * Reserved marker for the engine-unique `smlib` binding.
+   * @internal
+   */
+  _smlibNsReserved = false
 
   /** 宿主注册库（含 cad：由根门面 createRuntime 包装注入；注入编译产物 fn 的第二参 ns） */
   private readonly libs: Record<string, LibNamespace>
@@ -812,7 +830,12 @@ export class CadRuntime {
     // `cad_mesh`（网格面）都是引擎内置保留名。引擎自身第一次注册时置对应 reserved
     // 标记；此后宿主的任何注册/覆盖尝试一律拒绝。
     const reserved =
-      binding === 'cad' ? this._cadReserved : binding === 'cad_mesh' ? this._meshNsReserved : binding === 'fai' ? this._faiReserved : false
+      binding === 'cad' ? this._cadReserved
+        : binding === 'cad_mesh' ? this._meshNsReserved
+          : binding === 'fai' ? this._faiReserved
+            : binding === 'occt' ? this._occtNsReserved
+              : binding === 'smlib' ? this._smlibNsReserved
+                : false
     if (CadRuntime.RESERVED_BINDINGS.has(binding) && reserved) {
       throw new Error(
         `E_CAD_RESERVED: "${binding}" is an engine-built-in reserved namespace. ` +
@@ -3202,9 +3225,12 @@ export class CadRuntime {
    * 试执行见 execute 的 failedAt。
    *
    * @param code .fai.js 文本
-   * @returns CheckResult
+   * @param options - optional preflight target: `engine` selects the BREP engine
+   *   the engine-compatibility report is computed against (defaults to the
+   *   active engine, falling back to `occt`).
+   * @returns CheckResult（含 `engine` 预检报告）
    */
-  check(code: string): CheckResult {
+  check(code: string, options?: { engine?: string }): CheckResult {
     try {
       const meta = extractMetadata(code, { defaultNs: this.defaultNsName, security: this.securityPolicy, namespaces: Object.keys(this.libs), opDims: this.buildOpDims() })
       // ParseError.message 已带 `[parser] line N: ` 前缀，这里不再重复加行号。
@@ -3239,6 +3265,19 @@ export class CadRuntime {
         ...(issue.line !== undefined ? { line: issue.line } : {}),
         ...(issue.stmtId !== undefined ? { stmtId: issue.stmtId } : {}),
       }))
+      const scriptCalls = meta.lines.map((l) => ({
+        callee: l.callee,
+        ...(l.namespace !== undefined ? { namespace: l.namespace } : {}),
+        ...(l.packageName !== undefined ? { packageName: l.packageName } : {}),
+        ...(l.local !== undefined ? { local: l.local } : {}),
+        ...(l.receiver !== undefined ? { receiver: l.receiver } : {}),
+      }))
+      const engineCalls = meta.lines.map((l, i) => ({
+        ...scriptCalls[i]!,
+        ...(l.line !== undefined ? { line: l.line } : {}),
+      }))
+      const targetEngine = options?.engine ?? getActiveBrepEngineId() ?? 'occt'
+      const engineReport = analyzeEngineCompatibility(engineCalls, targetEngine)
       return {
         ok: sketchErrors.length === 0,
         errors: sketchErrors,
@@ -3246,18 +3285,11 @@ export class CadRuntime {
         ...(warningEntries.length === warnings.length ? { warningEntries } : {}),
         ...(instances.length > 0 ? { instances } : {}),
         ...(sketchCheck.shapes.length > 0 ? { sketch: sketchCheck.shapes } : {}),
+        engine: engineReport,
         script: {
           statements: meta.lines.length,
           callees: meta.lines.map((l) => l.callee),
-          calls: meta.lines.map((l) => ({
-            callee: l.callee,
-            ...(l.namespace !== undefined ? { namespace: l.namespace } : {}),
-            ...(l.packageName !== undefined ? { packageName: l.packageName } : {}),
-            ...(l.local !== undefined ? { local: l.local } : {}),
-            // 成员方法调用的 receiver（part.addGeneralNote → 'part'）。D11 守卫据此
-            // 跳过实例方法：它们挂在 Shape/对象上，不在 cad 静态符号表里。
-            ...(l.receiver !== undefined ? { receiver: l.receiver } : {}),
-          })),
+          calls: scriptCalls,
         },
       }
     } catch (err) {
@@ -3731,6 +3763,13 @@ export function createRuntime(ports: HostPorts, libs?: Record<string, LibNamespa
       'Inject a custom mesh surface through ports.meshNamespace instead.',
     )
   }
+  for (const name of ['occt', 'smlib'] as const) {
+    if (libs && name in libs) {
+      throw new Error(
+        `E_CAD_RESERVED: "${name}" is an engine-built-in reserved namespace and cannot be overridden.`,
+      )
+    }
+  }
   const rt = new CadRuntime(ports, libs, options)
   rt.registerLib('cad', createApiNamespace(), {
     default: true,
@@ -3748,6 +3787,18 @@ export function createRuntime(ports: HostPorts, libs?: Record<string, LibNamespa
     autoLift: false,
   })
   rt._faiReserved = true
+  // 引擎独占命名空间：occt / smlib 只暴露对应引擎独有的原生方法（静态生成），
+  // 共同能力留在 cad。绑定名与 cad 同级保留，宿主不可覆盖。
+  rt.registerLib('occt', createOcctNamespace() as unknown as LibNamespace, {
+    packageName: '@faicad/faijs',
+    autoLift: false,
+  })
+  rt._occtNsReserved = true
+  rt.registerLib('smlib', createSmlibNamespace() as unknown as LibNamespace, {
+    packageName: '@faicad/faijs',
+    autoLift: false,
+  })
+  rt._smlibNsReserved = true
   // 网格面命名空间（方案 2026-12-15-api-split-brep-mesh §6.5）：网格 op 的实现住在
   // `@faicad/faijs-mesh`，core 不 import 它——宿主经 `ports.meshNamespace` 注入才存在
   // 保留绑定 `cad_mesh`；不注入则该绑定不存在（纯 BREP 运行时，方案 §6.1 不变量 1）。

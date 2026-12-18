@@ -44,6 +44,7 @@ import type { DimName, DimDecl, DimSpec } from './units'
 import { type Provenance, runtimeLineage } from './topology/naming/lineage'
 import { flushPendingPmi, registerPmiParents, registerPmiTransform } from './api/pmi/registry'
 import type { PmiAffine } from './api/pmi/affine'
+import { cadKernelOf } from './api/cad-kernel-map'
 
 /** 合法引擎 id 集合（assertLibConforms 的 engines 校验用，D11-1）。 */
 const BREP_ENGINE_ID_SET = new Set<string>(BREP_ENGINE_IDS)
@@ -111,6 +112,15 @@ export interface DualOpOptions {
    * `brep/engine/native-history.ts` 在写代码时刻定死，op 不声明能力、分派时不查能力表。
    */
   engines?: readonly BrepEngineId[]
+  /**
+   * Explicit engine family tag for this op (`'common' | 'occt' | 'smlib'`).
+   * Every cad member carries one — omission is not "neutral on all engines".
+   * When absent, the authoritative cad kernel map supplies the value at
+   * construction time so `meta.kernel` is always populated.
+   */
+  kernel?: 'common' | 'occt' | 'smlib'
+  /** True when smlib only partially supports this op (preflight reports `partial`). */
+  partial?: boolean
   outputs?: string[]
   /** L3 schema per named parameter (G1 codegen + UI panel, plain string form). */
   schema?: Record<string, string>
@@ -192,6 +202,10 @@ export interface DualOpMeta {
   name?: string
   /** 平台身份声明（D11，镜像 DualOpOptions.engines）。 */
   engines?: readonly BrepEngineId[]
+  /** Explicit engine family tag (mirrors DualOpOptions.kernel). */
+  kernel?: 'common' | 'occt' | 'smlib'
+  /** Partially supported on smlib (mirrors DualOpOptions.partial). */
+  partial?: boolean
   outputs?: string[]
   schema?: Record<string, string>
   /** D11 slot-map declaration (positional → object boxing table, §9 naming). */
@@ -499,6 +513,8 @@ export function defineOp<A extends unknown[]>(
     brep: decl.brep,
     name: decl.name,
     engines: decl.engines,
+    kernel: decl.kernel,
+    partial: decl.partial,
     outputs: decl.outputs,
     schema: decl.schema,
     slotMap: decl.slotMap,
@@ -511,6 +527,16 @@ export function defineOp<A extends unknown[]>(
     pmiRemap: decl.pmiRemap,
     deprecated: decl.deprecated,
     needsSolid: decl.needsSolid,
+  }
+
+  // Every cad member carries an explicit kernel tag: explicit declaration wins,
+  // otherwise the generated cad kernel map supplies it.
+  if (meta.kernel === undefined && meta.name !== undefined) {
+    const entry = cadKernelOf(meta.name)
+    if (entry) {
+      meta.kernel = entry.kernel
+      if (meta.partial === undefined && entry.partial !== undefined) meta.partial = entry.partial
+    }
   }
 
   // Async wrapper: implementations may be sync or async (api mesh paths are
@@ -608,11 +634,25 @@ export function defineOp<A extends unknown[]>(
     // 引擎身份校验（原 dispatchPath 的 D11-2/D11-4 责任）：引擎不匹配时没有别的
     // 可谈——在实现调用前静态抛 `BrepUnsupportedError`，而不是跑进实现再炸。
     // D11-3（mock 豁免，**有意为之**）：brep_mock 是测试替身，不代表任何真实平台。
-    if (meta.engines && meta.engines.length > 0) {
+    // kernel 标记与 engines 同口径：kernel='occt' 的 op 只允许在 occt 上执行。
+    const requiredEngines: readonly BrepEngineId[] | undefined =
+      meta.engines && meta.engines.length > 0
+        ? meta.engines
+        : meta.kernel === 'occt'
+          ? ['occt']
+          : meta.kernel === 'smlib'
+            ? ['smlib']
+            : undefined
+    if (requiredEngines) {
       const engineId = getBackends().config.brepEngineId
-      if (engineId !== 'brep_mock' && (engineId === null || engineId === undefined || !meta.engines.some((e) => e === engineId))) {
+      // brepkit is deprecated but retained for backward compatibility: kernel-derived
+      // 'occt' restrictions do not block legacy brepkit execution (explicit `engines`
+      // remains strict).
+      const legacyBrepkit =
+        engineId === 'brepkit' && meta.kernel === 'occt' && !(meta.engines && meta.engines.length > 0)
+      if (engineId !== 'brep_mock' && !legacyBrepkit && (engineId === null || engineId === undefined || !requiredEngines.some((e) => e === engineId))) {
         throw new BrepUnsupportedError(
-          `E_BREP_UNSUPPORTED: op${meta.name ? ` '${meta.name}'` : ''} requires engine ${meta.engines.join('/')} (current=${engineId ?? '<none>'})`,
+          `E_BREP_UNSUPPORTED: op${meta.name ? ` '${meta.name}'` : ''} requires engine ${requiredEngines.join('/')} (current=${engineId ?? '<none>'})`,
           getCurrentStmt(),
         )
       }
@@ -736,6 +776,12 @@ export function assertLibConforms(lib: Record<string, unknown>): void {
     }
     if (meta.name !== undefined && typeof meta.name !== 'string') {
       throw new Error(`[faijs] lib function '${name}' declares invalid name (expected string)`)
+    }
+    if (meta.kernel !== undefined && !['common', 'occt', 'smlib'].includes(meta.kernel)) {
+      throw new Error(`[faijs] lib function '${name}' declares invalid kernel (expected common/occt/smlib)`)
+    }
+    if (meta.partial !== undefined && typeof meta.partial !== 'boolean') {
+      throw new Error(`[faijs] lib function '${name}' declares invalid partial flag (expected boolean)`)
     }
     if (meta.slotMap !== undefined && !isValidSlotMap(meta.slotMap)) {
       throw new Error(

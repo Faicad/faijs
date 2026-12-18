@@ -9,7 +9,7 @@
  * callers pass `getBrepApi()` directly with no casts.
  * @module
  */
-import type { BrepEngineApi } from '../../brep/engine/primitives'
+import type { BrepEngineApi, OcctBrepEngineApi } from '../../brep/engine/primitives'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { Curve2dObj, BSpline2d } from '../curve2d'
 import { evaluateCurve2d } from '../curve2d'
@@ -32,11 +32,10 @@ export type PlaneWireKernel = Pick<
   | 'makeEllipseArc'
   | 'makeHyperbolaArc'
   | 'makeParabolaArc'
-  | 'curveSplit'
   | 'curveParameters'
   | 'makeWire'
   | 'rotate'
->
+> & { curveSplit?: OcctBrepEngineApi['curveSplit'] }
 
 /**
  * Build the 3D edge(s) for a single 2D curve lifted onto a plane. Line, bezier
@@ -207,9 +206,9 @@ function trimEdge(kernel: PlaneWireKernel, edge: BrepHandle, first: number, last
   const b = kernel.curveParameters(edge)
   const eps = 1e-9 * Math.max(1, Math.abs(b.last - b.first))
   let cur = edge
-  if (last < b.last - eps) cur = kernel.curveSplit(cur, last)[0]
+  if (last < b.last - eps) cur = (kernel.curveSplit as NonNullable<typeof kernel.curveSplit>)(cur, last)[0]
   const b2 = kernel.curveParameters(cur)
-  if (first > b2.first + eps) cur = kernel.curveSplit(cur, first)[1]
+  if (first > b2.first + eps) cur = (kernel.curveSplit as NonNullable<typeof kernel.curveSplit>)(cur, first)[1]
   return cur
 }
 

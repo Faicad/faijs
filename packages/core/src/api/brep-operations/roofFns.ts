@@ -14,7 +14,7 @@
  */
 
 import type { BrepHandle } from '../../brep/engine/types'
-import { getBrepApi } from '../../brep/handle-bridge'
+import { getOcctBrepApi } from '../../brep/handle-bridge'
 import { ok, err, type Result } from '../../result/result'
 import { kernelError, BrepErrorCode } from '../../result/errors'
 import type { FormClass } from '../internal/dual-form-args'
@@ -28,7 +28,7 @@ const ROOF_PARAMS = { name: 'roof', params: ['shape', 'options'], formClass: 'A'
 // Helpers（照抄 brepjs roofFns.ts）
 // ---------------------------------------------------------------------------
 
-function extractPolygon(kernel: ReturnType<typeof getBrepApi>, wire: BrepHandle): SkPoint2D[] {
+function extractPolygon(kernel: ReturnType<typeof getOcctBrepApi>, wire: BrepHandle): SkPoint2D[] {
   const edges = kernel.getSubShapes(wire, 'edge')
   const pts = edges.map((e) => {
     const pt = kernel.curvePointAtParam(e, 0)
@@ -141,7 +141,7 @@ function earClipTriangulate(poly: SkPoint2D[]): Array<[number, number, number]> 
 function buildSkeletonTriFaces(
   skeleton: { faces: Array<{ vertices: SkPoint2D[]; heights: number[] }> },
   tanAngle: number,
-  kernel: ReturnType<typeof getBrepApi>,
+  kernel: ReturnType<typeof getOcctBrepApi>,
 ): BrepHandle[] {
   const triFaces: BrepHandle[] = []
   for (const skFace of skeleton.faces) {
@@ -192,7 +192,7 @@ function buildSkeletonTriFaces(
  */
 export function roofBrep(...args: unknown[]): Result<BrepHandle> {
   const [shape, options] = resolveArgs(args, ROOF_PARAMS)
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   const wire = brepHandleOf(shape)
   // Internal radians context: roofFns angle is already in degrees from the
 // internal caller (not a script-face angle slot; no paramDims declared here).

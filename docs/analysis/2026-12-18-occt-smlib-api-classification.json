@@ -1,0 +1,1296 @@
+{
+  "generatedAt": "2026-12-18",
+  "source": {
+    "occtWasm": "occt-wasm 5.24.1 dist/index.d.ts",
+    "smlibWasm": "@faicad/smlib-wasm dist/index.d.ts"
+  },
+  "note": "初判台账（P0 对拍前）；common/exempt 归属需经过双引擎对拍确认",
+  "counts": {
+    "common": 90,
+    "occt-only": 114,
+    "exempt-candidate": 15,
+    "occt-only-opaque": 2,
+    "not-exposed": 8
+  },
+  "occt": [
+    {
+      "name": "makeBox",
+      "category": "common"
+    },
+    {
+      "name": "makeBoxFromCorners",
+      "category": "common"
+    },
+    {
+      "name": "makeCylinder",
+      "category": "common"
+    },
+    {
+      "name": "makeSphere",
+      "category": "common"
+    },
+    {
+      "name": "makeCone",
+      "category": "common"
+    },
+    {
+      "name": "makeTorus",
+      "category": "common"
+    },
+    {
+      "name": "halfSpace",
+      "category": "common"
+    },
+    {
+      "name": "makeEllipsoid",
+      "category": "occt-only"
+    },
+    {
+      "name": "makeRectangle",
+      "category": "common"
+    },
+    {
+      "name": "fuse",
+      "category": "common"
+    },
+    {
+      "name": "cut",
+      "category": "common"
+    },
+    {
+      "name": "common",
+      "category": "common"
+    },
+    {
+      "name": "intersect",
+      "category": "common"
+    },
+    {
+      "name": "section",
+      "category": "occt-only"
+    },
+    {
+      "name": "sectionPlane",
+      "category": "common"
+    },
+    {
+      "name": "fuseAll",
+      "category": "common"
+    },
+    {
+      "name": "cutAll",
+      "category": "common"
+    },
+    {
+      "name": "split",
+      "category": "occt-only"
+    },
+    {
+      "name": "intersectionCells",
+      "category": "occt-only"
+    },
+    {
+      "name": "extrude",
+      "category": "common"
+    },
+    {
+      "name": "revolve",
+      "category": "common"
+    },
+    {
+      "name": "fillet",
+      "category": "exempt-candidate",
+      "cadOp": "cad.fillet",
+      "extra": "FilletRadius 对象形态 / 逐边半径数组（单一半径已在 cad 覆盖）"
+    },
+    {
+      "name": "chamfer",
+      "category": "exempt-candidate",
+      "cadOp": "cad.chamfer",
+      "extra": "ChamferDistance 对象/数组形态（equal 之外的逐边距离类型）"
+    },
+    {
+      "name": "chamferDistAngle",
+      "category": "occt-only"
+    },
+    {
+      "name": "chamferAsymmetric",
+      "category": "occt-only"
+    },
+    {
+      "name": "shell",
+      "category": "exempt-candidate",
+      "cadOp": "cad.shell",
+      "extra": "tolerance 与 joinType (Arc|Intersection)"
+    },
+    {
+      "name": "offset",
+      "category": "occt-only"
+    },
+    {
+      "name": "draft",
+      "category": "occt-only"
+    },
+    {
+      "name": "pipe",
+      "category": "exempt-candidate",
+      "cadOp": "cad.sweep",
+      "extra": "任意 spine 边（非仅平面路径）的扫掠形态"
+    },
+    {
+      "name": "simplePipe",
+      "category": "exempt-candidate",
+      "cadOp": "cad.sweep",
+      "extra": "任意 spine 边扫掠形态"
+    },
+    {
+      "name": "loft",
+      "category": "exempt-candidate",
+      "cadOp": "cad.loft / cad.loftAdvanced",
+      "extra": "ruled / isSolid 组合形态（需对拍确认 cad 是否已覆盖）"
+    },
+    {
+      "name": "loftWithVertices",
+      "category": "occt-only"
+    },
+    {
+      "name": "filletConcave",
+      "category": "occt-only"
+    },
+    {
+      "name": "sweep",
+      "category": "exempt-candidate",
+      "cadOp": "cad.sweep",
+      "extra": "transitionMode 过渡模式"
+    },
+    {
+      "name": "sweepPipeShell",
+      "category": "exempt-candidate",
+      "cadOp": "cad.sweep",
+      "extra": "freenet / smooth 选项"
+    },
+    {
+      "name": "sweepOriented",
+      "category": "exempt-candidate",
+      "cadOp": "cad.sweep",
+      "extra": "mode / up / auxSpine / SweepOrientedOptions"
+    },
+    {
+      "name": "sweepAdvanced",
+      "category": "exempt-candidate",
+      "cadOp": "cad.sweep",
+      "extra": "SweepAdvancedOptions 全量控制面"
+    },
+    {
+      "name": "sweepFull",
+      "category": "exempt-candidate",
+      "cadOp": "cad.sweep",
+      "extra": "SweepFullOptions 全量控制面"
+    },
+    {
+      "name": "draftPrism",
+      "category": "occt-only"
+    },
+    {
+      "name": "makeVertex",
+      "category": "occt-only"
+    },
+    {
+      "name": "makeEdge",
+      "category": "common"
+    },
+    {
+      "name": "makeLineEdge",
+      "category": "common"
+    },
+    {
+      "name": "makeCircleEdge",
+      "category": "common"
+    },
+    {
+      "name": "makeCircleArc",
+      "category": "common"
+    },
+    {
+      "name": "makeArcEdge",
+      "category": "common"
+    },
+    {
+      "name": "makeEllipseEdge",
+      "category": "common"
+    },
+    {
+      "name": "makeEllipseArc",
+      "category": "common"
+    },
+    {
+      "name": "makeBezierEdge",
+      "category": "occt-only"
+    },
+    {
+      "name": "makeBSplineEdge",
+      "category": "occt-only"
+    },
+    {
+      "name": "makeTangentArc",
+      "category": "common"
+    },
+    {
+      "name": "makeHelixWire",
+      "category": "common"
+    },
+    {
+      "name": "makeHelixWireHanded",
+      "category": "exempt-candidate",
+      "cadOp": "cad.helix",
+      "extra": "leftHanded 旋向参数"
+    },
+    {
+      "name": "threadGroove",
+      "category": "occt-only"
+    },
+    {
+      "name": "makeWire",
+      "category": "common"
+    },
+    {
+      "name": "makeFace",
+      "category": "common"
+    },
+    {
+      "name": "makeNonPlanarFace",
+      "category": "occt-only"
+    },
+    {
+      "name": "fillSurface",
+      "category": "occt-only"
+    },
+    {
+      "name": "edgeOnSurface",
+      "category": "occt-only"
+    },
+    {
+      "name": "addHolesInFace",
+      "category": "occt-only"
+    },
+    {
+      "name": "removeHolesFromFace",
+      "category": "occt-only"
+    },
+    {
+      "name": "makeSolid",
+      "category": "common"
+    },
+    {
+      "name": "sew",
+      "category": "occt-only"
+    },
+    {
+      "name": "sewAndSolidify",
+      "category": "occt-only"
+    },
+    {
+      "name": "buildSolidFromFaces",
+      "category": "occt-only"
+    },
+    {
+      "name": "makeCompound",
+      "category": "common"
+    },
+    {
+      "name": "buildTriFace",
+      "category": "occt-only"
+    },
+    {
+      "name": "makeFaceOnSurface",
+      "category": "occt-only"
+    },
+    {
+      "name": "makeNullShape",
+      "category": "occt-only"
+    },
+    {
+      "name": "translate",
+      "category": "common"
+    },
+    {
+      "name": "alignX",
+      "category": "common"
+    },
+    {
+      "name": "alignY",
+      "category": "common"
+    },
+    {
+      "name": "alignZ",
+      "category": "common"
+    },
+    {
+      "name": "rotate",
+      "category": "common"
+    },
+    {
+      "name": "scale",
+      "category": "common"
+    },
+    {
+      "name": "mirror",
+      "category": "common"
+    },
+    {
+      "name": "copy",
+      "category": "common"
+    },
+    {
+      "name": "transform",
+      "category": "common"
+    },
+    {
+      "name": "located",
+      "category": "common"
+    },
+    {
+      "name": "generalTransform",
+      "category": "exempt-candidate",
+      "cadOp": "cad.applyMatrix",
+      "extra": "非均匀缩放/剪切的 GTransform 语义（区别于 TopLoc transform）"
+    },
+    {
+      "name": "linearPattern",
+      "category": "occt-only"
+    },
+    {
+      "name": "circularPattern",
+      "category": "occt-only"
+    },
+    {
+      "name": "composeTransform",
+      "category": "occt-only"
+    },
+    {
+      "name": "translateBatch",
+      "category": "occt-only"
+    },
+    {
+      "name": "booleanOp",
+      "category": "occt-only"
+    },
+    {
+      "name": "booleanPipeline",
+      "category": "occt-only"
+    },
+    {
+      "name": "queryBatch",
+      "category": "occt-only"
+    },
+    {
+      "name": "filletBatch",
+      "category": "occt-only"
+    },
+    {
+      "name": "transformBatch",
+      "category": "occt-only"
+    },
+    {
+      "name": "rotateBatch",
+      "category": "occt-only"
+    },
+    {
+      "name": "scaleBatch",
+      "category": "occt-only"
+    },
+    {
+      "name": "mirrorBatch",
+      "category": "occt-only"
+    },
+    {
+      "name": "getShapeType",
+      "category": "common"
+    },
+    {
+      "name": "isCompound",
+      "category": "common"
+    },
+    {
+      "name": "isCompSolid",
+      "category": "common"
+    },
+    {
+      "name": "isSolid",
+      "category": "common"
+    },
+    {
+      "name": "isShell",
+      "category": "common"
+    },
+    {
+      "name": "isFace",
+      "category": "common"
+    },
+    {
+      "name": "isWire",
+      "category": "common"
+    },
+    {
+      "name": "isEdge",
+      "category": "common"
+    },
+    {
+      "name": "isVertex",
+      "category": "common"
+    },
+    {
+      "name": "getSubShapes",
+      "category": "common"
+    },
+    {
+      "name": "subShapeCount",
+      "category": "common"
+    },
+    {
+      "name": "subShapeHashes",
+      "category": "occt-only"
+    },
+    {
+      "name": "downcast",
+      "category": "occt-only"
+    },
+    {
+      "name": "distanceBetween",
+      "category": "common"
+    },
+    {
+      "name": "isSame",
+      "category": "common"
+    },
+    {
+      "name": "isEqual",
+      "category": "common"
+    },
+    {
+      "name": "isNull",
+      "category": "occt-only"
+    },
+    {
+      "name": "hashCode",
+      "category": "occt-only"
+    },
+    {
+      "name": "shapeOrientation",
+      "category": "occt-only"
+    },
+    {
+      "name": "sharedEdges",
+      "category": "occt-only"
+    },
+    {
+      "name": "adjacentFaces",
+      "category": "occt-only"
+    },
+    {
+      "name": "iterShapes",
+      "category": "common"
+    },
+    {
+      "name": "edgeToFaceMap",
+      "category": "occt-only"
+    },
+    {
+      "name": "subShapesIndexed",
+      "category": "occt-only"
+    },
+    {
+      "name": "ancestorsIndexed",
+      "category": "occt-only"
+    },
+    {
+      "name": "tessellate",
+      "category": "common"
+    },
+    {
+      "name": "wireframe",
+      "category": "common"
+    },
+    {
+      "name": "hasTriangulation",
+      "category": "occt-only"
+    },
+    {
+      "name": "meshShape",
+      "category": "occt-only"
+    },
+    {
+      "name": "meshBatch",
+      "category": "occt-only"
+    },
+    {
+      "name": "importStep",
+      "category": "common"
+    },
+    {
+      "name": "exportStep",
+      "category": "common"
+    },
+    {
+      "name": "importStl",
+      "category": "common"
+    },
+    {
+      "name": "exportStl",
+      "category": "common"
+    },
+    {
+      "name": "toBREP",
+      "category": "occt-only"
+    },
+    {
+      "name": "fromBREP",
+      "category": "occt-only"
+    },
+    {
+      "name": "toBREPBinary",
+      "category": "occt-only"
+    },
+    {
+      "name": "fromBREPBinary",
+      "category": "occt-only"
+    },
+    {
+      "name": "cacheStep",
+      "category": "occt-only"
+    },
+    {
+      "name": "loadCached",
+      "category": "occt-only"
+    },
+    {
+      "name": "getBoundingBox",
+      "category": "exempt-candidate",
+      "cadOp": "cad.bounds3D",
+      "extra": "options（useTriangulation 等精确/三角化模式）"
+    },
+    {
+      "name": "getVolume",
+      "category": "common"
+    },
+    {
+      "name": "getSurfaceArea",
+      "category": "common"
+    },
+    {
+      "name": "getLength",
+      "category": "common"
+    },
+    {
+      "name": "getCenterOfMass",
+      "category": "common"
+    },
+    {
+      "name": "getInertia",
+      "category": "common"
+    },
+    {
+      "name": "containsPoint",
+      "category": "common"
+    },
+    {
+      "name": "getSurfaceCenterOfMass",
+      "category": "common"
+    },
+    {
+      "name": "getLinearCenterOfMass",
+      "category": "common"
+    },
+    {
+      "name": "surfaceCurvature",
+      "category": "occt-only"
+    },
+    {
+      "name": "vertexPosition",
+      "category": "common"
+    },
+    {
+      "name": "surfaceType",
+      "category": "common"
+    },
+    {
+      "name": "surfaceData",
+      "category": "occt-only"
+    },
+    {
+      "name": "surfaceNormal",
+      "category": "common"
+    },
+    {
+      "name": "pointOnSurface",
+      "category": "common"
+    },
+    {
+      "name": "outerWire",
+      "category": "common"
+    },
+    {
+      "name": "reverseSurfaceU",
+      "category": "occt-only"
+    },
+    {
+      "name": "uvBounds",
+      "category": "common"
+    },
+    {
+      "name": "uvFromPoint",
+      "category": "common"
+    },
+    {
+      "name": "getFaceCylinderData",
+      "category": "occt-only"
+    },
+    {
+      "name": "projectPointOnFace",
+      "category": "occt-only"
+    },
+    {
+      "name": "classifyPointOnFace",
+      "category": "common"
+    },
+    {
+      "name": "bsplineSurface",
+      "category": "exempt-candidate",
+      "cadOp": "cad.surface",
+      "extra": "控制点网格输入形态（smlib 为 surfaceFromPoints 同概念）"
+    },
+    {
+      "name": "nurbsSurface",
+      "category": "occt-only"
+    },
+    {
+      "name": "curveType",
+      "category": "common"
+    },
+    {
+      "name": "curvePointAtParam",
+      "category": "common"
+    },
+    {
+      "name": "curveTangent",
+      "category": "common"
+    },
+    {
+      "name": "curveParameters",
+      "category": "common"
+    },
+    {
+      "name": "curveIsClosed",
+      "category": "common"
+    },
+    {
+      "name": "curveIsPeriodic",
+      "category": "common"
+    },
+    {
+      "name": "curveLength",
+      "category": "common"
+    },
+    {
+      "name": "interpolatePoints",
+      "category": "common"
+    },
+    {
+      "name": "interpolatePointsWithTangents",
+      "category": "common"
+    },
+    {
+      "name": "projectPointOnEdge",
+      "category": "common"
+    },
+    {
+      "name": "approximatePoints",
+      "category": "common"
+    },
+    {
+      "name": "getNurbsCurveData",
+      "category": "occt-only"
+    },
+    {
+      "name": "curveData",
+      "category": "occt-only"
+    },
+    {
+      "name": "curveDegreeElevate",
+      "category": "occt-only"
+    },
+    {
+      "name": "curveKnotInsert",
+      "category": "occt-only"
+    },
+    {
+      "name": "curveKnotRemove",
+      "category": "occt-only"
+    },
+    {
+      "name": "curveSplit",
+      "category": "occt-only"
+    },
+    {
+      "name": "liftCurve2dToPlane",
+      "category": "occt-only"
+    },
+    {
+      "name": "projectEdges",
+      "category": "occt-only"
+    },
+    {
+      "name": "toSVG",
+      "category": "occt-only"
+    },
+    {
+      "name": "toMultiviewSVG",
+      "category": "occt-only"
+    },
+    {
+      "name": "toPNG",
+      "category": "occt-only"
+    },
+    {
+      "name": "toMultiviewPNG",
+      "category": "occt-only"
+    },
+    {
+      "name": "thicken",
+      "category": "occt-only"
+    },
+    {
+      "name": "defeature",
+      "category": "occt-only"
+    },
+    {
+      "name": "reverseShape",
+      "category": "occt-only"
+    },
+    {
+      "name": "simplify",
+      "category": "occt-only"
+    },
+    {
+      "name": "filletVariable",
+      "category": "occt-only"
+    },
+    {
+      "name": "offsetWire2D",
+      "category": "occt-only"
+    },
+    {
+      "name": "extrudeWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "revolveWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "pipeWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "sweepWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "loftWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "unifySameDomainWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "transformWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "translateWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "fuseWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "cutWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "filletWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "rotateWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "mirrorWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "scaleWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "intersectWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "chamferWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "chamferDistAngleWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "draftWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "shellWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "offsetWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "thickenWithHistory",
+      "category": "occt-only"
+    },
+    {
+      "name": "buildExtrusionLaw",
+      "category": "occt-only"
+    },
+    {
+      "name": "trimLaw",
+      "category": "occt-only"
+    },
+    {
+      "name": "sweepWithLaw",
+      "category": "occt-only"
+    },
+    {
+      "name": "fixShape",
+      "category": "occt-only"
+    },
+    {
+      "name": "unifySameDomain",
+      "category": "occt-only"
+    },
+    {
+      "name": "unifySameDomainWithin",
+      "category": "occt-only"
+    },
+    {
+      "name": "isValid",
+      "category": "occt-only"
+    },
+    {
+      "name": "healSolid",
+      "category": "common"
+    },
+    {
+      "name": "healFace",
+      "category": "occt-only"
+    },
+    {
+      "name": "healWire",
+      "category": "occt-only"
+    },
+    {
+      "name": "fixFaceOrientations",
+      "category": "common"
+    },
+    {
+      "name": "removeDegenerateEdges",
+      "category": "occt-only"
+    },
+    {
+      "name": "buildCurves3d",
+      "category": "occt-only"
+    },
+    {
+      "name": "fixWireOnFace",
+      "category": "occt-only"
+    },
+    {
+      "name": "createXCAFDocument",
+      "category": "occt-only-opaque",
+      "reason": "非 Shape 返回（XCAF 文档对象），按不透明包装或显式不暴露决策"
+    },
+    {
+      "name": "importXCAFFromSTEP",
+      "category": "occt-only-opaque",
+      "reason": "非 Shape 返回（XCAF 文档对象），按不透明包装或显式不暴露决策"
+    },
+    {
+      "name": "release",
+      "category": "not-exposed",
+      "reason": "生命周期/系统/调试接口，不进入脚本面"
+    },
+    {
+      "name": "releaseAll",
+      "category": "not-exposed",
+      "reason": "生命周期/系统/调试接口，不进入脚本面"
+    },
+    {
+      "name": "checkpoint",
+      "category": "not-exposed",
+      "reason": "生命周期/系统/调试接口，不进入脚本面"
+    },
+    {
+      "name": "releaseSince",
+      "category": "not-exposed",
+      "reason": "生命周期/系统/调试接口，不进入脚本面"
+    },
+    {
+      "name": "describe",
+      "category": "not-exposed",
+      "reason": "生命周期/系统/调试接口，不进入脚本面"
+    },
+    {
+      "name": "[Symbol.dispose]",
+      "category": "not-exposed",
+      "reason": "生命周期/系统/调试接口，不进入脚本面"
+    },
+    {
+      "name": "getRawModule",
+      "category": "not-exposed",
+      "reason": "生命周期/系统/调试接口，不进入脚本面"
+    },
+    {
+      "name": "getRawKernel",
+      "category": "not-exposed",
+      "reason": "生命周期/系统/调试接口，不进入脚本面"
+    }
+  ],
+  "smlib": [
+    {
+      "name": "makeBox",
+      "category": "common"
+    },
+    {
+      "name": "makeSphere",
+      "category": "common"
+    },
+    {
+      "name": "makeCylinder",
+      "category": "common"
+    },
+    {
+      "name": "makeCone",
+      "category": "common"
+    },
+    {
+      "name": "makeTorus",
+      "category": "common"
+    },
+    {
+      "name": "fuse",
+      "category": "common"
+    },
+    {
+      "name": "cut",
+      "category": "common"
+    },
+    {
+      "name": "common",
+      "category": "common"
+    },
+    {
+      "name": "mergeBreps",
+      "category": "common"
+    },
+    {
+      "name": "translate",
+      "category": "common"
+    },
+    {
+      "name": "rotate",
+      "category": "common"
+    },
+    {
+      "name": "scaleByPoint",
+      "category": "common"
+    },
+    {
+      "name": "transformMatrix",
+      "category": "common"
+    },
+    {
+      "name": "makeLineSegment",
+      "category": "common"
+    },
+    {
+      "name": "makeCircle",
+      "category": "common"
+    },
+    {
+      "name": "makeArc",
+      "category": "common"
+    },
+    {
+      "name": "makeHelix",
+      "category": "common"
+    },
+    {
+      "name": "curveInterpPoints",
+      "category": "common"
+    },
+    {
+      "name": "curveApproxPoints",
+      "category": "common"
+    },
+    {
+      "name": "makeCanonicalCurve",
+      "category": "common"
+    },
+    {
+      "name": "surfaceFromPoints",
+      "category": "common"
+    },
+    {
+      "name": "planarFaces",
+      "category": "common"
+    },
+    {
+      "name": "linearSweep",
+      "category": "common"
+    },
+    {
+      "name": "rotationalSweep",
+      "category": "common"
+    },
+    {
+      "name": "loft",
+      "category": "common"
+    },
+    {
+      "name": "sweepAlongPlanarPath",
+      "category": "common"
+    },
+    {
+      "name": "faces",
+      "category": "common"
+    },
+    {
+      "name": "edges",
+      "category": "common"
+    },
+    {
+      "name": "faceLoops",
+      "category": "common"
+    },
+    {
+      "name": "edgeToCurve",
+      "category": "common"
+    },
+    {
+      "name": "filletEdges",
+      "category": "common"
+    },
+    {
+      "name": "chamferEdges",
+      "category": "common"
+    },
+    {
+      "name": "healSolid",
+      "category": "common"
+    },
+    {
+      "name": "cutPlane",
+      "category": "common"
+    },
+    {
+      "name": "sectionPlane",
+      "category": "common"
+    },
+    {
+      "name": "shell",
+      "category": "common"
+    },
+    {
+      "name": "brepCopy",
+      "category": "common"
+    },
+    {
+      "name": "unifyNormals",
+      "category": "common"
+    },
+    {
+      "name": "stitchSolid",
+      "category": "common"
+    },
+    {
+      "name": "volume",
+      "category": "common"
+    },
+    {
+      "name": "area",
+      "category": "common"
+    },
+    {
+      "name": "bbox",
+      "category": "common"
+    },
+    {
+      "name": "faceBBox",
+      "category": "common"
+    },
+    {
+      "name": "edgeVertices",
+      "category": "common"
+    },
+    {
+      "name": "edgeBBox",
+      "category": "common"
+    },
+    {
+      "name": "faceUvBounds",
+      "category": "common"
+    },
+    {
+      "name": "faceCentroid",
+      "category": "common"
+    },
+    {
+      "name": "surfaceType",
+      "category": "common"
+    },
+    {
+      "name": "surfacePoint",
+      "category": "common"
+    },
+    {
+      "name": "surfaceNormal",
+      "category": "common"
+    },
+    {
+      "name": "massProperties",
+      "category": "common"
+    },
+    {
+      "name": "isManifold",
+      "category": "smlib-only"
+    },
+    {
+      "name": "curveType",
+      "category": "common"
+    },
+    {
+      "name": "curveLength",
+      "category": "common"
+    },
+    {
+      "name": "curveIsClosed",
+      "category": "common"
+    },
+    {
+      "name": "curvePointAtParam",
+      "category": "common"
+    },
+    {
+      "name": "curveTangent",
+      "category": "common"
+    },
+    {
+      "name": "curveParameters",
+      "category": "common"
+    },
+    {
+      "name": "tessellate",
+      "category": "common"
+    },
+    {
+      "name": "wireframe",
+      "category": "common"
+    },
+    {
+      "name": "meshCounts",
+      "category": "smlib-only"
+    },
+    {
+      "name": "tessellateData",
+      "category": "common"
+    },
+    {
+      "name": "wireframeData",
+      "category": "common"
+    },
+    {
+      "name": "meshRelease",
+      "category": "not-exposed"
+    },
+    {
+      "name": "importStep",
+      "category": "common"
+    },
+    {
+      "name": "exportStep",
+      "category": "common"
+    },
+    {
+      "name": "importStl",
+      "category": "common"
+    },
+    {
+      "name": "release",
+      "category": "not-exposed"
+    },
+    {
+      "name": "tryRelease",
+      "category": "not-exposed"
+    },
+    {
+      "name": "releaseAll",
+      "category": "not-exposed"
+    },
+    {
+      "name": "scope",
+      "category": "not-exposed"
+    },
+    {
+      "name": "checkpoint",
+      "category": "not-exposed"
+    },
+    {
+      "name": "releaseSince",
+      "category": "not-exposed"
+    },
+    {
+      "name": "releaseExcept",
+      "category": "not-exposed"
+    },
+    {
+      "name": "kindOf",
+      "category": "not-exposed"
+    },
+    {
+      "name": "liveCount",
+      "category": "not-exposed"
+    },
+    {
+      "name": "stats",
+      "category": "not-exposed"
+    },
+    {
+      "name": "dumpLeaks",
+      "category": "not-exposed"
+    },
+    {
+      "name": "probeEh",
+      "category": "not-exposed"
+    }
+  ],
+  "countsSmlib": {
+    "common": 64,
+    "smlib-only": 2,
+    "not-exposed": 13
+  }
+}

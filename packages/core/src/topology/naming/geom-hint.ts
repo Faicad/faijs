@@ -42,7 +42,7 @@ export function captureCylinderFaceAxis(kernel: BrepEngineApi, face: BrepHandle)
     const cyl = kernel.getFaceCylinderData(face)
     if (!direction || !cyl) return undefined
     let sn = kernel.surfaceNormal(face, uv.uMin, uv.vMin)
-    if (kernel.shapeOrientation(face) === 'reversed') {
+    if ((kernel as unknown as import('../../brep/engine/primitives').OcctBrepEngineApi).shapeOrientation(face) === 'reversed') {
       sn = { x: -sn.x, y: -sn.y, z: -sn.z }
     }
     const origin: [number, number, number] = [

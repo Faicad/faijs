@@ -1,7 +1,7 @@
 /**
  * api draft — 拔模：对选定面施加拔模斜度（手写**平台** op，Phase 5）
  *
- * `engines: ['occt']` —— 但**不是平台依赖**（实现只经 L1 契约面 `getBrepApi()`，
+ * `engines: ['occt']` —— 但**不是平台依赖**（实现只经 L1 契约面 `getOcctBrepApi()`，
  * 见下选面口径），而是**实证收窄**：brepkit 的 L1 `draft` 实测产出错误几何，
  * 必须让静态门在执行前拒绝（红线：BREP 链可用性执行前静态判定，不允许
  * 「门说能、内核说不能」；也不允许静默产出错几何）。
@@ -23,7 +23,7 @@
 import type { Shape } from '../shape/types'
 import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
-import { getBrepApi } from '../brep/handle-bridge'
+import { getOcctBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { defineOp } from '../sdk'
 import type { FaceTopoRef } from '../topology/naming'
@@ -59,7 +59,7 @@ function draftBrep(input: Shape, params: DraftParams): Shape {
   if (typeof angleDeg !== 'number' || !Number.isFinite(angleDeg) || angleDeg === 0) {
     throw new Error('E_DRAFT_BAD_ANGLE: draft.angleDeg must be a non-zero number (degrees)')
   }
-  const kernel = getBrepApi()
+  const kernel = getOcctBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
   if (solid === undefined) throw new Error('E_DRAFT_NO_BREP: draft input is not BREP')
 
