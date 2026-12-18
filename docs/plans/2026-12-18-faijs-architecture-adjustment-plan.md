@@ -18,6 +18,12 @@
 - P5（部分）：`README.md` / `README.zh.md` 重写为定位/模型/分层/三命名空间/预检/入口/文档索引；`docs/api-contract(.zh).md` §7.9/§7.11/§7.12/§8.1 改为 `kernel` 口径；`extra/ops` 的 `fai_*`、`text`、`svgExtrude`、`dxfExtrude`、`copy` 标 `deprecated`，`group`/`assembly`/`load` 标 `@deprecated`。
 - P3（已落地）：`check-platform-imports.mjs` 识别 `smlib-kernel/*` 与 `@platform smlib`（规则 2 接受 `kernel` 标记）；`check-lib-layering.mjs` 从 `BREP_ENGINE_IDS` 单一来源读取引擎 id，并补齐 smlib 的 import/bootstrap 识别。brepkit 按裁定**只标 `@deprecated`、不物理删除**（保留兼容）；`dual-engine/` 已撤销；`BrepEngineApi` 已去桩（22 个 OCCT 独占方法拆到 `OcctBrepEngineApi`）。
 - 待办：`packages/tests` 侧 3 组既有失败（fasteners 校准值 / brepkit 布尔回归 / smlib subtract）逐项定性，见 §11。
+- 既有失败定性结果（2026-12-18，逐项判定「测试过时」还是「真 bug」，明细见 `docs/analysis/2026-12-18-occt-smlib-api-classification.md` §7–§8）：
+  - fasteners 6 例 = **测试基准过期**（标定于 occt-wasm 5.24.1；5.28.0 修好螺旋面求积与 STEP 往返后残差降 2~4 个数量级，反向守卫成立地失败）→ 已重标定，3 个 override 删除、1 个收紧，白名单清空，全绿。
+  - `demo-examples-occt-vs-smlib` 的 `box-boolean.fai.js` = **真 bug（我方 smlib 适配器）**：`tight` 与 `useTriangulation` 语义反了 → 已修。
+  - `extrude-backward-boolean-brepkit-regression` 第 4 例 = **真 bug（brepkit 句柄跨类型撞号）**，deprecated 引擎不修 → `it.skip` + 现场注释。
+  - 新增发现：brepkit `kernel.boundingBox` 对 `scale3d` 后的实体报小 → `shell/deferred-tessellation` 5 例 FAIL；未修（同上），fixture 改为对 eye 做 scale。
+- CLI `--json <path>` 已接到 `check`（输出含 `engine` 段的结构化 `CheckResult`）。
 
 ---
 

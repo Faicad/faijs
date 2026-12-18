@@ -143,3 +143,24 @@ P0 对拍后的处置：若 `cad` op 已能表达该形态 → 降为 `common`�
 1. 删除验收标准中的「通过 `occt.<方法名>` 可调用 occt-wasm 全部唯一方法」，改为：**`occt` 命名空间 = `occt-only` 方法 + 已登记的豁免方法（occt-wasm 5.28.0 下为 142 个）；共同能力只在 `cad`；台账外方法不允许存在 —— 生成器遇到未分类方法即报错。**
 2. §4.2 的分类表增加第四类「豁免（common 能力 + OCCT 扩展形态）」，并写明上面第 2、3、4 条准入与反滥用规则。
 3. 基线数字以生成器实测为准（当前 occt-wasm 5.28.0：240 个唯一方法名、`occt` 命名空间 142 个），不手写、不跨版本复用。
+## 7. 已知缺陷（2026-12-18 复算，与本分类表无直接关系，但期间暴露并被同一批测试捕获）
+
+| # | 引擎 | 症状 | 判定 | 处置 |
+|---|---|---|---|---|
+| 1 | smlib | 适配器把 smlib 的 `tight` 当成 faijs 的 `useTriangulation` 直传，语义正好相反（smlib JSDoc：`tight=false` 是"快速容差膨胀盒"，`tight=true` 才是精确盒）。于是「精确包围盒」请求拿到 lax 盒，而 lax 路径对**被裁剪的曲面**返回**未裁剪曲面**的包盒：box⊖sphere 的球面腔内壁报出整球包盒（x=[-8,8]，实体实际在 x≥0） | **真 bug（我方适配器）** | 已修：`tight = useTriangulation ? false : true`；`packages/tests/faijs/engine-compare/demo-examples-occt-vs-smlib.test.ts` 的 `box-boolean.fai.js` 由 FAIL 转 PASS |
+| 2 | brepkit | `kernel.boundingBox` 对**经 `scale3d` 变换过的实体**报小：球 r=10 缩 (0.9,1,1.15) 报 z=±10.6926，实际 ±11.5 → `subtract` 的结果包围盒（±11.5，正确）被后置检查判成"减法越出基体" | **真 bug（上游 wasm，deprecated 引擎）** | 未修（brepkit 只保留兼容）。`packages/tests/faijs/shell/deferred-tessellation.test.ts` 的 fixture 把 `scale3d` 挪到 eye 上（基体保持未变换），保留 5 语句 / 3 终端结构 |
+| 3 | brepkit | 句柄号**跨类型撞号**：`createSketch`+`extrude` 之后，先声明的 box 句柄在 `union` 时被当成 face 解析（结果包围盒落在草图平面上 x=10），把 `box3` 挪到 extrude 之前声明即可通过 | **真 bug（上游 wasm/适配器，deprecated 引擎）** | 未修。`packages/core/test/brep/extrude-backward-boolean-brepkit-regression.test.ts` 第 4 例标 `it.skip` + 现场注释，不伪装成通过 |
+
+## 8. 附带的测试基准失效（occt-wasm 5.24.1 → 5.28.0）
+
+5.28.0 修好了螺旋 B 样条面的**求积**与**STEP 往返**，导致 `packages/faijs-fasteners` 里按 5.24 标定的"反向守卫"（断言旧容差下必须 DIFFERENT）成片失败。逐条判定为**测试基准过期**（非产品 bug），并已按"override 失效即删除"政策重标定：
+
+| 用例 | 旧标定（5.24） | 5.28 复算 | 处置 |
+|---|---|---|---|
+| thread 族 17 例 | 体积相对差最坏 2.289e-5 | 最坏 2.674e-7（pbt-M38SP444-internal），全部在全局 1e-6 下等价 | 删除 `volumeRelativeTolerance 1e-4` override；反向守卫反转为"必须等价" |
+| nut-hex-m6-iso4032-threaded | vol 4.577e-3 / com 5.107e-3 mm | vol 1.513e-7 / com 4.026e-9 mm | 删除 `2e-2 / 2e-2` override；"GProps 差 >1e-3" 改为"GProps 与三角化互相印证" |
+| bearing-taper-m17 | vol 2.086e-4 / com 1.383e-2 mm | vol 6.130e-7 / com 7.551e-8 mm | 删除 `1e-3 / 6e-2` override |
+| screw-shcs-m6-iso4762-threaded | vol 4.149e-4 / com 5.472e-2 mm | vol 1.683e-6 / com 2.440e-5 mm | 保留 override，收紧到 `1e-5 / 1e-4` |
+| bearing-dgb-* / sprocket-* | vol 9.925e-2 / 7.112e-5 | 9.926e-2 / 7.3e-5（A 侧 STEP 文件冻结，升内核不改变） | 保留原值 |
+| kernel-pitfalls 陷阱 3 | GProps vs 三角化差 14.379% | 1.353e-4 | 陷阱消失，改为"两种测量必须一致 <1e-3"的回归锚点 |
+| `iso-m10x1.5-fade-square` 白名单 | A 侧 GProps 质心自相矛盾 | 全局默认容差下直接等价 | 白名单清空（`KNOWN_A_SIDE_COM_ARTIFACTS = {}`） |

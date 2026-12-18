@@ -108,32 +108,22 @@ describe('W3 几何：STEP 等价性（compareAssemblyFiles）', () => {
     },
   )
 
-  it('其余用例不得靠白名单蒙混：白名单必须精确等于当前实际伪差集合', async () => {
-    // 反向守卫（对白名单本身）：每个白名单 id 必须①对应用例存在、②当前确实 DIFFERENT
-    // 且只有质心一项不合格。A 侧测量一旦被修好，此断言会红 → 强制清理白名单，
-    // 避免伪差清单变成永久豁免。
+  it('白名单为空（混叠已由内核修复）：任何 DIFFERENT 都必须直接暴露', async () => {
+    // 反向守卫（对白名单本身）：清单非空时，每个 id 必须①对应用例存在、②当前确实
+    // DIFFERENT。2026-12-18 复算后清单已清空（occt-wasm 5.28.0 修好了螺旋 B 样条面
+    // 求积，raw/raw 的 GProps vs 三角化相对差从 14.379% 降到 1.353e-4），
+    // 因此这里改为断言「无例外」——白名单一旦被重新填入，此断言会逼出证据。
     const ids = Object.keys(KNOWN_A_SIDE_COM_ARTIFACTS)
-    expect(ids.length, '白名单非空应至少对应 manifest 里的用例').toBeGreaterThan(0)
-    for (const id of ids) {
-      const c = cases.find((x) => x.id === id)
-      expect(c, `白名单 ${id} 不在 manifest 中（陈旧条目）`).toBeTruthy()
-      exportOurStep(c!)
-      const r = await compareCase({
-        id,
-        referenceStep: stepPath(id),
-        ourStep: ourStepPath(id),
-        refVolume: c!.volume_mesh ?? c!.volume,
-      })
-      expect(r.equivalent, `${id} 已不再 DIFFERENT —— 请从白名单删除`).toBe(false)
-      expect(classifyKnownArtifact(id, r).artifact).toBe(true)
-    }
+    expect(ids, '白名单必须为空；重新列入需附实测证据').toEqual([])
   })
 })
 
-describe('W3 容差 override 的反向守卫（§7.3.1 第 4 步：用旧容差跑必须 FAIL）', () => {
-  // 线程族的 override 只放宽 volumeRelativeTolerance（1e-6 → 1e-4）。选实测体积差
-  // 最大的一例做守卫：旧容差下必须 DIFFERENT，新容差下必须 EQUIVALENT。
-  const worst = 'iso-m6x1-internal' // 实测体积相对差 2.289e-5（最大）
+describe('W3 容差 override 的反向守卫（§7.3.1 第 4 步：override 失效即删除）', () => {
+  // 线程族的 override（volumeRelativeTolerance 1e-4）已于 2026-12-18 撤销：
+  // occt-wasm 5.28.0 下 17 例全线在**全局默认 1e-6** 下等价（最坏 pbt-M38SP444-internal
+  // 的相对差 2.674e-7，余量 3.7×），此前的 2.289e-5 主要来自我方 STEP 写出/求积。
+  // 守卫随之反转为「默认容差下必须等价」，防止 override 被悄悄加回来。
+  const worst = 'iso-m6x1-internal' // 原标定体积相对差最大的一例（2.289e-5）
 
   /** 保证 B 侧 STEP 存在（`-t` 过滤单跑时首个用例可能没跑过导出）。 */
   function ensureWorstStep(): void {
@@ -142,15 +132,16 @@ describe('W3 容差 override 的反向守卫（§7.3.1 第 4 步：用旧容差�
     exportOurStep(c!)
   }
 
-  it(`${worst}：沿用全局默认 1e-6 时必须 DIFFERENT（证明 override 是承力的）`, async () => {
+  it(`${worst}：全局默认 1e-6 下必须 EQUIVALENT（线程族不需要 override）`, async () => {
     ensureWorstStep()
     const r = await compareCase(
       { id: worst, referenceStep: stepPath(worst), ourStep: ourStepPath(worst), refVolume: 1 },
       { volumeRelativeTolerance: 1e-6 },
     )
-    expect(r.equivalent, `若此处已等价，说明 override 已失效或数据变化：${formatCompareLine(r)}`).toBe(
-      false,
-    )
+    expect(
+      r.equivalent,
+      `若此处 DIFFERENT，说明螺纹族残差回到 1e-6 之上，需要重新标定 override：${formatCompareLine(r)}`,
+    ).toBe(true)
   })
 
   it(`${worst}：标定后的逐类容差下必须 EQUIVALENT`, async () => {

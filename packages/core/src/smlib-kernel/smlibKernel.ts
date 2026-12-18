@@ -1522,7 +1522,14 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       const n = shape as unknown as number
       if (isSynthetic(n)) return unsupported('getBoundingBox')
       const kind = k.kindOf(n)
-      const tight = useTriangulation ? true : false
+      // faijs 契约：`useTriangulation` 缺省/false = **精确**包围盒，true = 走三角化的快速近似。
+      // smlib 的 `tight` 参数语义正好相反（`bbox()/faceBBox()` 的 JSDoc：
+      // "tight=false is the fast tolerance-expanded box; tight=true is exact"），
+      // 故此处必须取反 —— 曾漏取反，导致「精确」请求拿到 smlib 的 lax 盒：该路径对
+      // **被裁剪的曲面**返回**未裁剪曲面**的包盒（实测 box⊖sphere 的球面腔内壁
+      // 报出整球包盒 x=[-8,8]，而实体实际在 x≥0），布尔后置检查因此误判
+      // 「减法结果越出基体」（demo/examples/box-boolean.fai.js，2026-12-18）。
+      const tight = useTriangulation ? false : true
       let bb
       if (kind === SmwKind.Face) bb = k.faceBBox(n as never, tight)
       else if (kind === SmwKind.Edge) bb = k.edgeBBox(n as never, tight)

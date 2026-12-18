@@ -157,8 +157,10 @@ describe('W4 螺母几何：STEP 等价性（compareAssemblyFiles）', () => {
   )
 })
 
-describe('W4 容差 override 的反向守卫（§7.3.1 第 4 步：用旧容差跑必须 FAIL）', () => {
-  // 螺母族目前唯一的 override 是 threaded nut（短内螺纹 GProps 求积混叠）。
+describe('W4 容差 override 的反向守卫（§7.3.1 第 4 步：override 失效即删除）', () => {
+  // 螺母族的 threaded-nut override（vol 2e-2 / linear 2e-2）已于 2026-12-18 撤销：
+  // occt-wasm 5.28.0 下该例在**全局默认**容差下等价（vol 1.513e-7 %、com 4.026e-9 mm、
+  // bbox 1.013e-13），此前的 4.577e-3 是螺旋 B 样条面 GProps 求积混叠造成的我方测量差。
   const worst = 'nut-hex-m6-iso4032-threaded'
 
   function worstCase(): ManifestCase {
@@ -167,7 +169,7 @@ describe('W4 容差 override 的反向守卫（§7.3.1 第 4 步：用旧容差�
     return c!
   }
 
-  it(`${worst}：沿用全局默认 1e-6 时必须 DIFFERENT（证明 override 是承力的）`, async () => {
+  it(`${worst}：全局默认 1e-6 下必须 EQUIVALENT（螺母族不需要 override）`, async () => {
     exportOurStep(worstCase())
     const r = await compareCase(
       { id: worst, referenceStep: stepPath(worst), ourStep: ourStepPath(worst), refVolume: 1 },
@@ -175,8 +177,8 @@ describe('W4 容差 override 的反向守卫（§7.3.1 第 4 步：用旧容差�
     )
     expect(
       r.equivalent,
-      `若此处已等价，说明 override 已失效或数据变化：${formatCompareLine(r)}`,
-    ).toBe(false)
+      `若此处 DIFFERENT，说明短内螺纹残差回到 1e-6 之上，需要重新标定 override：${formatCompareLine(r)}`,
+    ).toBe(true)
   })
 
   it(`${worst}：标定后的逐类容差下必须 EQUIVALENT`, async () => {
@@ -190,9 +192,11 @@ describe('W4 容差 override 的反向守卫（§7.3.1 第 4 步：用旧容差�
     expect(r.equivalent, formatCompareLine(r)).toBe(true)
   })
 
-  it(`${worst}：几何等价由三角化证明（GProps 体积差 4.577e-3 / 质心差 5.107e-3，mesh 差 3.6e-7 / 1.5e-5）`, () => {
-    // 「为什么可以放宽」的证据：两侧 STEP 导入同一内核后，GProps 自偏差
-    // A=6.176e-4 / B=3.978e-3（两侧都不自洽），而三角化体积与质心几乎相同。
+  it(`${worst}：GProps 与三角化现在互相印证（原 4.577e-3 混叠已消失）`, () => {
+    // 2026-09-14 标定时两侧 STEP 导入同一内核后，GProps 自偏差 A=6.176e-4 / B=3.978e-3，
+    // 与三角化差 3.636e-7 → 当时判定「GProps 不可信」。
+    // 2026-12-18 复算（occt-wasm 5.28.0）：两种测量已一致，故改为「互相印证」守卫——
+    // 若哪天内核又把螺旋面求积算歪，这里会红，且不再有 override 兜底。
     exportOurStep(worstCase())
     const a = k.importStep(readStepArrayBuffer(stepPath(worst)))
     const b = k.importStep(readStepArrayBuffer(ourStepPath(worst)))
@@ -207,11 +211,9 @@ describe('W4 容差 override 的反向守卫（§7.3.1 第 4 步：用旧容差�
     const comDiff = Math.max(...ma.c.map((x, i) => Math.abs(x - mb.c[i]!)))
     expect(comDiff, 'mesh 质心最大差 < 1e-4 mm').toBeLessThan(1e-4)
 
-    // 对照：同一对几何的 GProps 差明显更大 → 差异属求积伪差，不是几何差
-    expect(Math.abs(volumeOf(a) - volumeOf(b)) / volumeOf(a), 'GProps 体积差 > 1e-3').toBeGreaterThan(
-      1e-3,
-    )
-    expect(comDiff, '三角化质心差比 GProps 质心差小两个数量级').toBeLessThan(5.107e-3 / 100)
+    // 同一对几何的 GProps 差现在与三角化差同量级（实测 1.513e-7 相对 / 4e-9 mm）
+    const gpropsRel = Math.abs(volumeOf(a) - volumeOf(b)) / volumeOf(a)
+    expect(gpropsRel, 'GProps 体积相对差 < 1e-5（与三角化一致）').toBeLessThan(1e-5)
   })
 })
 

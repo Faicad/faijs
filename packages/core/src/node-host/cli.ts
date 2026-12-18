@@ -1946,6 +1946,12 @@ export async function cliMain(
       ...(engine !== undefined ? { engine } : {}),
       ...(strict === true ? { strict: true } : {}),
     })
+    // `--json <path>`：把 CheckResult（含 `engine` 预检段）整体落盘，供 CI / AI 工具
+    // 直接消费结构化判定（方案 §5.3：`check --engine smlib --json` 与文本输出同结构）。
+    if (jsonOut) {
+      writeFileSync(resolve(jsonOut), JSON.stringify(result, null, 2))
+      process.stdout.write(`✓ wrote ${jsonOut} (check json)\n`)
+    }
     if (result.engine) {
       process.stdout.write(`  engine(${result.engine.engine}): ${result.engine.verdict}\n`)
       for (const st of result.engine.statements) {

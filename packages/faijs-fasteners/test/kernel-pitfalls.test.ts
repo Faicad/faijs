@@ -121,18 +121,21 @@ describe('陷阱 2：sew 出的闭壳 makeSolid 后朝向朝内（vol 为负）'
   })
 })
 
-describe('陷阱 3：getVolume(BRepGProp) 对螺旋 B 样条面求积混叠 —— mesh 才是真值', () => {
-  it('raw/raw 螺纹体：GProps 与三角化体积差 >10%（端部为平面则不混叠）', () => {
+describe('陷阱 3：getVolume(BRepGProp) 对螺旋 B 样条面的求积 —— 5.28 已修复（历史陷阱留作回归锚点）', () => {
+  it('raw/raw 螺纹体：GProps 与三角化体积相对差 <1e-3（2026-09 曾达 14.379%）', () => {
     const h = rawSolid()
     const gprops = k.getVolume(h) // 先量 GProps —— 别被三角化影响（见陷阱 7/8 的 bbox 污染）
     const mesh = meshVolume(h)
     expect(mesh, '三角化体积为正').toBeGreaterThan(0)
-    // 错误认知：以为 getVolume 是可靠真值（W3 最初就拿它当基准）。
-    // 实测：raw/raw GProps=49.961599 vs mesh=43.680666 → 相对差 14.379%
-    //（A 侧 Python/OCCT 同源：49.961532 / 43.680000）。
-    expect(Math.abs(gprops - mesh) / mesh, '螺旋面混叠 >10%').toBeGreaterThan(0.1)
+    // 历史（occt-wasm 5.24.1，W3 最初就把 getVolume 当基准而踩坑）：
+    //   raw/raw GProps=49.961599 vs mesh=43.680666 → 相对差 14.379%
+    //   （A 侧 Python/OCCT 同源：49.961532 / 43.680000）
+    // 2026-12-18 复算（occt-wasm 5.28.0）：GProps=43.686566 vs mesh=43.680657 →
+    //   相对差 1.353e-4，混叠消失，getVolume 现在是可信的精确量。守卫随之反转：
+    //   **两种测量必须一致**，任何一侧再出现 >1e-3 的偏差都说明内核求积退化。
+    expect(Math.abs(gprops - mesh) / mesh, '螺旋面两种测量必须一致 <1e-3').toBeLessThan(1e-3)
 
-    // 对照：端部是**平面**（square/square）时不混叠 —— 证明锅在螺旋 B 样条面，不在内核本身。
+    // 对照：端部是**平面**（square/square）时本来就一致（当年 <0.1%，现在同样 <0.1%）。
     const sq = isoThread({
       major_diameter: 6,
       pitch: 1,
@@ -141,10 +144,10 @@ describe('陷阱 3：getVolume(BRepGProp) 对螺旋 B 样条面求积混叠 —�
     }).handle!
     const g2 = k.getVolume(sq)
     const m2 = meshVolume(sq)
-    expect(Math.abs(g2 - m2) / m2, '平面端不混叠 <0.1%').toBeLessThan(0.001)
+    expect(Math.abs(g2 - m2) / m2, '平面端同样一致 <0.1%').toBeLessThan(0.001)
   })
 
-  it('三角化体积对 deflection 收敛（GProps 不收敛：随长度非单调）', () => {
+  it('三角化体积对 deflection 收敛', () => {
     const h = rawSolid()
     const vols = [0.05, 0.01, 0.002].map((d) => meshVolume(h, { linearDeflection: d }))
     for (const v of vols) expect(Math.abs(v - 43.68) / 43.68, `deflection 扫描值 ${v}`).toBeLessThan(0.005)

@@ -188,7 +188,11 @@ describe('W6 容差 override 的反向守卫（§7.3.1 第 4 步：用旧容差�
     },
   )
 
-  it('bearing-taper-m17-40-13.25：沿用全局默认 1e-6/1e-3 时必须 DIFFERENT（证明 override 是承力的）', async () => {
+  it('bearing-taper-m17-40-13.25：全局默认 1e-6/1e-3 下必须 EQUIVALENT（锥轴承不需要 override）', async () => {
+    // 2026-09-14 标定时该例 vol 相对差 2.086e-4 / com 1.383e-2 mm，需 log 门禁 1e-3/6e-2；
+    // 2026-12-18 复算（occt-wasm 5.28.0）残差降到 vol 6.130e-7 %、com 7.551e-8 mm、
+    // bbox 1e-7 → override 已撤销（同一批的 dgb 深沟球 override 仍承力，因为那是 A 侧
+    // STEP 文件本身损坏，与内核版本无关）。
     const id = 'bearing-taper-m17-40-13.25'
     expect(exportOurStep(caseById(id))).toBe(true)
     const r = await compareCase(
@@ -202,8 +206,8 @@ describe('W6 容差 override 的反向守卫（§7.3.1 第 4 步：用旧容差�
     )
     expect(
       r.equivalent,
-      `若此处已等价，说明 override 已失效（重新标定）：${formatCompareLine(r)}`,
-    ).toBe(false)
+      `若此处 DIFFERENT，说明锥面求积残差回升，需要重新标定 override：${formatCompareLine(r)}`,
+    ).toBe(true)
   })
 })
 

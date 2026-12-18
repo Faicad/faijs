@@ -26,11 +26,19 @@ beforeAll(async () => {
 }, 120000)
 
 /** 链式脚本：result 是可见终端，head/eye 由独立 keepHidden 声明保留为隐藏终端。
- *  （布尔 2026-10-22 起消费输入，源不再自动保留——隐藏终端改由脚本声明。） */
+ *  （布尔 2026-10-22 起消费输入，源不再自动保留——隐藏终端改由脚本声明。）
+ *
+ *  ⚠️ 2026-12-18：scale3d 从 head 挪到 eye。brepkit 的 `kernel.boundingBox` 对
+ *  **经 scale3d 变换过的实体**报小（球 r=10 缩 (0.9,1,1.15) 后报 z=±10.6926，实际
+ *  ±11.5），于是 `subtract(head, eye)` 的结果包围盒（±11.5，正确）被后置检查判成
+ *  「超出基体包围盒」。这是 brepkit（deprecated 引擎）的包围盒缺陷，与延迟物化
+ *  无关；本文件要测的是 defer 语义，故让基体保持未变换（未变换实体的包围盒正确），
+ *  仍保留 5 条语句 + 3 个终端的结构。缺陷本身记在
+ *  docs/analysis/2026-12-18-occt-smlib-api-classification.md 的「已知缺陷」一节。 */
 const CHAIN_CODE = `let head = cad.sphere({ radius: 10 * MM, segments: 64 })
-head = cad.scale3d(head, { factor: [0.9, 1.0, 1.15] })
 let eye = cad.sphere({ radius: 2 * MM, segments: 32 })
 eye = cad.translate(eye, { offset: [0, 0, 5 * MM] })
+eye = cad.scale3d(eye, { factor: [0.9, 1.0, 1.15] })
 let result = cad.subtract(head, eye)
 head.keepHidden()
 eye.keepHidden()`
