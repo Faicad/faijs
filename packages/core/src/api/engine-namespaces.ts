@@ -24,8 +24,11 @@ import { getSmlibRawKernel } from '../smlib-kernel/smlibKernel'
 import {
   OCCT_NAMESPACE_METHODS,
   SMLIB_NAMESPACE_METHODS,
+  ENGINE_SHARED_METHODS,
   type EngineMethodSpec,
 } from './engine-namespaces.generated'
+
+const SHARED_METHODS = new Set(ENGINE_SHARED_METHODS)
 
 function requireEngine(expected: 'occt' | 'smlib', ns: string, method: string): void {
   const active = getActiveBrepEngineId()
@@ -84,7 +87,19 @@ function buildNamespace(
       return wrapProduct(result, spec)
     }
   }
-  return ns
+  // Anti-abuse gate: a portable capability reached through the engine namespace
+  // must say "use cad" instead of failing as an unhelpful "not a function".
+  return new Proxy(ns, {
+    get(target, prop, receiver) {
+      if (typeof prop === 'string' && !Reflect.has(target, prop) && SHARED_METHODS.has(prop)) {
+        throw new Error(
+          `E_USE_CAD_OP: ${engine}.${prop} is a portable capability available on every engine — ` +
+            `call cad.${prop} (or the matching cad op) instead of ${engine}.${prop}.`,
+        )
+      }
+      return Reflect.get(target, prop, receiver)
+    },
+  })
 }
 
 /**

@@ -67,16 +67,18 @@ describe('engine-unique namespaces', () => {
     const occt = createOcctNamespace()
     expect(typeof occt.fillet).toBe('function')
     expect(typeof occt.makeEllipsoid).toBe('function')
-    // common modelling capabilities stay in cad
-    expect(occt.makeBox).toBeUndefined()
-    expect(occt.extrude).toBeUndefined()
-    expect(occt.fuse).toBeUndefined()
+    // common modelling capabilities stay in cad: reaching one through the
+    // engine namespace is refused with a pointer to cad, not a bare undefined
+    expect(() => occt.makeBox).toThrow(/E_USE_CAD_OP/)
+    expect(() => occt.extrude).toThrow(/E_USE_CAD_OP/)
+    expect(() => occt.fuse).toThrow(/E_USE_CAD_OP/)
     // lifecycle / internal methods are never exposed
     expect(occt.release).toBeUndefined()
     expect(occt.releaseAll).toBeUndefined()
     expect(occt.checkpoint).toBeUndefined()
     expect(occt.getRawKernel).toBeUndefined()
-    expect(OCCT_NAMESPACE_METHOD_NAMES.length).toBeGreaterThan(100)
+    // occt-wasm 5.28.0: 125 occt-only + 15 exempt + 2 XCAF
+    expect(OCCT_NAMESPACE_METHOD_NAMES.length).toBe(142)
     expect(OCCT_NAMESPACE_METHOD_NAMES).not.toContain('makeBox')
     expect(OCCT_NAMESPACE_METHOD_NAMES).not.toContain('release')
   })
@@ -85,7 +87,7 @@ describe('engine-unique namespaces', () => {
     const smlib = createSmlibNamespace()
     expect([...SMLIB_NAMESPACE_METHOD_NAMES].sort()).toEqual(['isManifold', 'meshCounts'])
     expect(typeof smlib.isManifold).toBe('function')
-    expect(smlib.makeBox).toBeUndefined()
+    expect(() => smlib.makeBox).toThrow(/E_USE_CAD_OP/)
     expect(smlib.release).toBeUndefined()
     expect(smlib.scope).toBeUndefined()
     expect(SMLIB_NAMESPACE_METHOD_NAMES).not.toContain('release')
@@ -94,6 +96,16 @@ describe('engine-unique namespaces', () => {
   it('reserves occt/smlib bindings against host override', () => {
     expect(() => createRuntime({ events: { emit: () => undefined } } as HostPorts, { occt: {} })).toThrow(/E_CAD_RESERVED/)
     expect(() => createRuntime({ events: { emit: () => undefined } } as HostPorts, { smlib: {} })).toThrow(/E_CAD_RESERVED/)
+  })
+
+  it('exposes OCCT methods added after the previous engine version (no silent drop)', () => {
+    // occt-wasm 5.28.0 added these; a method missing from the classification
+    // ledger must never disappear from the namespace silently (the generator
+    // refuses to run in that case).
+    for (const name of ['makeHyperbolaArc', 'makeParabolaArc', 'offsetFaces', 'stretch', 'castRays']) {
+      expect(OCCT_NAMESPACE_METHOD_NAMES).toContain(name)
+    }
+    expect(OCCT_NAMESPACE_METHOD_NAMES).toContain('fillet')
   })
 
   it('executes an OCCT-unique method through the occt namespace and wraps the result as a Shape', async () => {

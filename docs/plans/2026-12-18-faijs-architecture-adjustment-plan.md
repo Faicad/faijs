@@ -6,15 +6,18 @@
 
 ## 实施记录（2026-12-18）
 
-- `packages/core/src/api/engine-namespaces.generated.ts`：由 `packages/core/scripts/gen-engine-namespaces.ts` 从两份 wasm `.d.ts` + 分类台账静态生成；`occt` 命名空间 131 个独占/豁免方法，`smlib` 命名空间 2 个独占方法（`isManifold`、`meshCounts`）；生命周期方法（`release`/`scope`/`checkpoint`/…）不暴露。
+- `packages/core/src/api/engine-namespaces.generated.ts`：由 `packages/core/scripts/gen-engine-namespaces.ts` 从两份 wasm `.d.ts` + 分类台账静态生成；`occt` 命名空间 142 个独占/豁免方法（occt-wasm 5.28.0 实测），`smlib` 命名空间 2 个独占方法（`isManifold`、`meshCounts`）；生命周期方法（`release`/`scope`/`checkpoint`/…）不暴露。
+- **依赖版本对齐（关键修正）**：仓库声明 `occt-wasm@5.28.0`，但本地 `node_modules` 长期停在 5.24.1，导致上游新增的 `makeHyperbolaArc` / `makeParabolaArc` / `curveKnotSetMultiplicity` / `curveDegreeReduce` 等方法在类型层"不存在"。执行 `npm install` 对齐到 5.28.0 后，方法数由 229 变为 **240**，`occt` 命名空间由 131 变为 **142**。台账已按 5.28.0 补齐 12 个方法（`offsetFaces` / `offsetFacesWithHistory` / `stretch` / `stretchWithHistory` / `stretchFace` / `stretchFaceWithHistory` / `makeHyperbolaArc` / `makeParabolaArc` / `castRays` / `curveKnotSetMultiplicity` / `curveDegreeReduce` 归 `occt-only`，`init` 归 `not-exposed`）。
+- **防静默丢弃**：`gen-engine-namespaces.ts` 增加 `assertClassified` 守卫——`.d.ts` 里任何方法在台账中缺分类即**报错拒绝生成**（旧实现用 `filter` 静默丢弃，正是"131 不随版本变化"的根因）。smlib 侧同守卫顺带补出 `create` / `wrap` / `init` 三个未分类生命周期入口。
+- **反滥用门禁 `E_USE_CAD_OP`**：`occt` / `smlib` 用 `Proxy` 拦截取属性；访问已由 `cad` op 覆盖的共同能力（如 `occt.makeBox`）不再得到含糊的 `undefined`，而是抛 `E_USE_CAD_OP` 并指向 `cad.<op>`。共同方法清单由生成器输出为 `ENGINE_SHARED_METHODS`（129 个）。
 - `packages/core/src/api/cad-kernel-map.ts`：`cad` 命名空间全部成员显式 `kernel: 'common' | 'occt' | 'smlib'`，单引擎 71 个标 `occt`，`chamfer`/`loft` 标 `partial: true`。
 - `packages/core/src/define-op.ts`：`kernel` / `partial` 元数据与引擎门禁；`filletVariable` 等单引擎 op 标 `deprecated`。
 - `packages/core/src/cad-runtime/engine-check.ts`：逐语句引擎预检（状态 `ok / partial / unsupported / unknown`，verdict `blocked / partial / unknown / ok`）；`CadRuntime.check(code, { engine })` 返回 `engine` 段。
 - `packages/core/src/node-host/cli.ts`：`check --engine <id>`、`--strict`；`partial`/`unknown` 默认警告放行，`unsupported` 阻断。
-- 测试：`packages/core/test/api/engine-namespaces.test.ts`（11 项）。
+- 测试：`packages/core/test/api/engine-namespaces.test.ts`（12 项，含 `E_USE_CAD_OP` 门禁与"5.28 新增方法不得静默消失"）。
 - P5（部分）：`README.md` / `README.zh.md` 重写为定位/模型/分层/三命名空间/预检/入口/文档索引；`docs/api-contract(.zh).md` §7.9/§7.11/§7.12/§8.1 改为 `kernel` 口径；`extra/ops` 的 `fai_*`、`text`、`svgExtrude`、`dxfExtrude`、`copy` 标 `deprecated`，`group`/`assembly`/`load` 标 `@deprecated`。
-- P3（部分）：`check-platform-imports.mjs` 识别 `smlib-kernel/*` 与 `@platform smlib`（规则 2 接受 `kernel` 标记）；`check-lib-layering.mjs` 从 `BREP_ENGINE_IDS` 单一来源读取引擎 id，并补齐 smlib 的 import/bootstrap 识别。brepkit 物理删除尚未执行。
-- 待办：方案 P3 brepkit 物理删除与 `dual-engine/` 撤销、`BrepEngineApi` 去桩、`library-dev-guide` / `language-design` 口径同步、CI 全量。
+- P3（已落地）：`check-platform-imports.mjs` 识别 `smlib-kernel/*` 与 `@platform smlib`（规则 2 接受 `kernel` 标记）；`check-lib-layering.mjs` 从 `BREP_ENGINE_IDS` 单一来源读取引擎 id，并补齐 smlib 的 import/bootstrap 识别。brepkit 按裁定**只标 `@deprecated`、不物理删除**（保留兼容）；`dual-engine/` 已撤销；`BrepEngineApi` 已去桩（22 个 OCCT 独占方法拆到 `OcctBrepEngineApi`）。
+- 待办：`packages/tests` 侧 3 组既有失败（fasteners 校准值 / brepkit 布尔回归 / smlib subtract）逐项定性，见 §11。
 
 ---
 
@@ -64,8 +67,8 @@
    - `smlib`：**仅 smlib 支持的 API**，同样静态生成具体成员（如 `smlib.<原生方法名>(...)`）。
    - 基础接口 `BrepEngineApi` 只保留两引擎共同实现的具体方法、无桩；引擎独占 API 不进基础接口，也不设能力组/能力 id。
 3. **occt-wasm 全 API：现在 TS 平台层已可直接调用全部原生方法，脚本层没有入口；调整后进入脚本层的静态 `occt` 命名空间。**
-   - 现状：`getOcctKernel()` 返回原始 `occt-wasm` 的 `OcctKernel` 实例，其全部实例方法在 TS 平台 op 中可直接调用；按当前安装的 `occt-wasm@5.24.1` 实测为 **233 个方法声明 / 229 个唯一方法名**（含 `[Symbol.dispose]`，去掉后 228 个常规方法）；`BrepEngineApi` 只包装 139 个；脚本 `.fai.js` 无法直接访问。
-   - 调整：构建期枚举 `occt-wasm` 全部公开 API 并按分类台账筛选，为 OCCT 专属方法逐个生成 `occt` 命名空间的静态成员（参数/返回值按类型声明生成转换代码，faijs `Shape` ↔ 原生句柄）；smlib 同理枚举 `@faicad/smlib-wasm` 的 `SmlibKernel` 全部公开方法（实测 79 个），排除共同部分后生成 `smlib` 命名空间。共同能力只出现在 `cad`。
+   - 现状：`getOcctKernel()` 返回原始 `occt-wasm` 的 `OcctKernel` 实例，其全部实例方法在 TS 平台 op 中可直接调用；按当前锁定的 `occt-wasm@5.28.0` 实测为 **240 个唯一方法名**（重载折叠，`[Symbol.dispose]` 不计）；`BrepEngineApi` 只包装 139 个；脚本 `.fai.js` 无法直接访问。
+   - 调整：构建期枚举 `occt-wasm` 全部公开 API 并按分类台账筛选，为 OCCT 专属方法逐个生成 `occt` 命名空间的静态成员（参数/返回值按类型声明生成转换代码，faijs `Shape` ↔ 原生句柄）；smlib 同理枚举 `@faicad/smlib-wasm` 的 `SmlibKernel` 全部公开方法（实测 82 个），排除共同部分后生成 `smlib` 命名空间。共同能力只出现在 `cad`。
 4. **执行前判断能否在 smlib 上跑：能力级预检可行（`partial` op 需实际执行确认），不保证几何运算必定成功。** 预检是纯静态的：逐语句按 `cad` 成员的 `kernel` 标记、`partial` 标记与命名空间归属判定；`occt.*` 及 `kernel:'occt'` 的 `cad.*` 在 smlib 目标下必为 `unsupported`；`smlib.*` 静态符号可用（不存在的符号由引用检查直接报错）；`cad` 的 `common` 成员无 `partial` 时 `ok`，带 `partial` 时记 `partial`（需实际执行验证，没报错即可执行，报错即不支持）；动态成员访问与未声明 `kernel` 的第三方库记 `unknown`。逐语句给出 `ok / partial / unsupported / unknown`。
 5. **README 与对外表述修正。** 不把「面向 AI 收口公开面」当成架构目标；关键是**不要在 README 中重点介绍/列举 API**。API 细节归生成式 API 文档与契约文档；3d_editor 遗留的 `extra` op 与历史重复入口按 deprecated 处理：功能保留可用，README 不宣传，只在 API 文档中标注弃用与替代项。`cad.filletVariable` 等已有替代的封装 op 同样标 deprecated；普通单引擎封装 op 不因单引擎而 deprecated，由 `kernel:'occt'` 标记表达依赖。
 
@@ -116,7 +119,7 @@
 ### 2.4 原生 API 全量入口：当前如何实现
 
 - **初始化与持有（OCCT）**：`occt-kernel/occtKernel.ts` 的 `initOcctWasm()` 初始化 `occt-wasm` 的 `OcctKernel` 单例（挂 `globalThis`，跨模块实例共享）；浏览器宿主可用 `setOcctWasmInitFn()` 注入初始化函数。
-- **原生全量入口（OCCT）**：`getOcctKernel()`（同 `getKernel()`）直接返回原始 `OcctKernel` 对象，类型就是 `occt-wasm` 的 `OcctKernel`。按 `occt-wasm@5.24.1` 的 `dist/index.d.ts` 用 TS AST 实测：类上 **233 个实例方法声明**（`exportStl` 3 个重载、`getBoundingBox` 2 个重载，含 `[Symbol.dispose]`），**229 个唯一方法名**（不含 `[Symbol.dispose]` 共 228 个）。全部可直接调用。
+- **原生全量入口（OCCT）**：`getOcctKernel()`（同 `getKernel()`）直接返回原始 `OcctKernel` 对象，类型就是 `occt-wasm` 的 `OcctKernel`。按 `occt-wasm@5.28.0` 的 `dist/index.d.ts` 用 TS AST 实测：**240 个唯一方法名**（重载折叠，`[Symbol.dispose]` 不计）。全部可直接调用。
 - **统一面（L1）入口**：`occt-kernel/occt-primitives.ts` 的 `createOcctPrimitives()` 用显式对象字面量把其中 139 个方法映射为 `BrepEngineApi`（直接透传或适配方言），供「中立」op 经 `getBrepApi()` 调用。
 - **平台 op 的实际用法**：L1 之外的 occt API 由 `@platform occt` 模块直接写 `getOcctKernel().<方法>()`，op 声明 `engines: ['occt']` 或普通函数 `assertEngineFor(name, ['occt'])`。实例：`api/brep-operations/sweepFns.ts`、`healingFns.ts`、`api/curve-sketch/index.ts`、`api/measure-query/index.ts`、`api/shape-type/index.ts`、`api/view-export/index.ts` 等。
 - **smlib**：`@faicad/smlib-wasm` 导出 `SmlibKernel`（`dist/index.d.ts` 中 **79 个公开实例方法**：`makeBox`、`fuse`、`cut`、`common`、`filletEdges`、`chamferEdges`、`shell`、`cutPlane`、`loft`、`linearSweep` 等）及 `smwImports`/`SmlibError` 等；`smlib-kernel/smlibKernel.ts` 把它适配成 `BrepEngineApi` 的 139 个成员（其中 26 个桩）。
@@ -124,7 +127,7 @@
 
 ### 2.5 API 分类初判（详见分类报告与 JSON 台账）
 
-对 `occt-wasm` 229 个唯一方法名初判：`common` 90、`occt-only` 114、`exempt-candidate`（common 能力 + OCCT 扩展形态）15、`occt-only-opaque` 2、`not-exposed` 8。对 `smlib-wasm` 79 个公开方法：`common` 64、`smlib-only` 2、`not-exposed` 13。
+对 `occt-wasm` 240 个唯一方法名初判：`common` 90、`occt-only` 125、`exempt-candidate`（common 能力 + OCCT 扩展形态）15、`occt-only-opaque` 2、`not-exposed` 8。对 `smlib-wasm` 82 个公开方法：`common` 64、`smlib-only` 2、`not-exposed` 16。
 
 `cad` 命名空间中实际只支持 OCCT 一方的封装 op 首批静态确认 71 个（38 个已声明 `engines:['occt']`、25 个普通函数 + occt 断言、8 个未声明但踩 smlib 桩）；部分支持 2 个（`loft`、`chamfer`）。完整清单见分类报告 §5.1。
 
@@ -175,7 +178,7 @@
   ├─ occt 适配器
   └─ smlib 适配器
 引擎原生对象（由生成的静态绑定直接调用）：
-  getOcctKernel(): occt-wasm OcctKernel（229 个唯一方法名）
+  getOcctKernel(): occt-wasm OcctKernel（240 个唯一方法名）
   getSmlibKernel(): @faicad/smlib-wasm SmlibKernel（79 个公开方法）
 ```
 
@@ -225,7 +228,7 @@
 
 **生成方式（构建期，不是运行时）：**
 
-1. 读取 `occt-wasm/dist/index.d.ts`（`OcctKernel` 的 229 个唯一方法名，重载按签名分别展开）与 `@faicad/smlib-wasm/dist/index.d.ts`（`SmlibKernel` 79 个公开方法）的方法清单与类型签名；读取分类台账，剔除归入 `cad` 的共同 API 与不暴露项。
+1. 读取 `occt-wasm/dist/index.d.ts`（`OcctKernel` 的 240 个唯一方法名，重载按签名分别展开）与 `@faicad/smlib-wasm/dist/index.d.ts`（`SmlibKernel` 82 个公开方法）的方法清单与类型签名；读取分类台账，剔除归入 `cad` 的共同 API 与不暴露项。**台账之外的方法一律报错拒绝生成**（禁止静默丢弃）。
 2. 为每个剩余方法生成一个静态绑定（具名 op）：方法名与原生 API 名一致（如 `occt.thickenWithHistory`、`occt.offsetFaces`、`smlib.stitchSolid`），签名与参数顺序同原生定义；由生成代码完成参数转换与内核调用（替换当前手写 `@platform occt` op 里的裸 `getOcctKernel().x(...)` 样板）。
 3. 生成物同时进入：符号表（引用检查）、`.d.ts`、API 文档、预检数据。脚本中 `occt.<name>(...)` 在解析/引用检查阶段就确定到具体成员；不存在的方法名静态报 `E_REFERENCE`，无需运行期查找。
 4. 若某些 API 需要多参数形态、回调或内核对象（如 `XCAFDocument`、`getRawModule`），按其类型单独生成绑定或标注为不透明包装值/不暴露项，并在台账记录原因；不影响其他方法。
@@ -350,7 +353,7 @@ engine smlib: blocked
 
 ### P0 真实依赖审计与 API 分类基线
 
-- 枚举 `occt-wasm` 全部公开 API（当前 5.24.1：229 个唯一方法名，重载按签名展开，另列 XCAF/SVG/PNG helper）与 `@faicad/smlib-wasm` 全部公开方法（79 个）。
+- 枚举 `occt-wasm` 全部公开 API（当前 5.28.0：240 个唯一方法名，重载按签名展开，另列 XCAF/SVG/PNG helper）与 `@faicad/smlib-wasm` 全部公开方法（82 个）。
 - 清点 `cad` 198 个可调用成员：逐个确定 `kernel` 初判（common / occt / smlib）与 `partial` 布尔标记（smlib 部分支持的如 `chamfer`、`loft`）；核对「实际只支持 OCCT 一方」的 71 个首批清单。
 - 对两个 wasm 包的方法做逐项归类：common（映射到哪个 `cad` op，缺失的共性 API 列出需补的 `cad` op）/ occt-only / smlib-only / exempt 候选 / 不暴露（写原因）；确保每个公开方法有且仅有一个归宿。
 - 用真实运行生成 occt↔smlib 共同成员支持矩阵基线，核对归类。
