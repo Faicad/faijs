@@ -13,11 +13,15 @@
  * platform code reaches them through the native face: `getOcctKernel()` (D3).
  */
 import type {
+  CurveData,
   EdgeData,
   EvolutionData,
   Mesh,
+  NurbsCurveData,
+  NurbsSurfaceData,
   OcctKernel,
   ShapeHandle,
+  SurfaceData,
   Vec3,
 } from 'occt-wasm'
 import { initOcctWasm } from './occtKernel'
@@ -27,10 +31,14 @@ import type { AssertSatisfiesBrepEngineApi, BrepEngineApi } from '../brep/engine
 import type {
   BrepBoundingBox,
   BrepCurveParameters,
+  BrepCurveSnapshot,
   BrepEdgeData,
   BrepEvolutionData,
   BrepHandle,
   BrepMeshResult,
+  BrepNurbsCurveData,
+  BrepNurbsSurfaceData,
+  BrepSurfaceSnapshot,
   BrepUvBounds,
   BrepVec3,
   ShapeType,
@@ -55,6 +63,128 @@ const ellUnit = (a: BrepVec3, what: string): BrepVec3 => {
   const len = Math.hypot(a.x, a.y, a.z)
   if (!(len > 1e-12)) throw new Error(`[occt] ${what} must be non-zero`)
   return { x: a.x / len, y: a.y / len, z: a.z / len }
+}
+
+const mapNurbsCurve = (d: NurbsCurveData): BrepNurbsCurveData => ({
+  degree: d.degree,
+  rational: d.rational,
+  periodic: d.periodic,
+  knots: Array.from(d.knots),
+  multiplicities: Array.from(d.multiplicities),
+  poles: Array.from(d.poles),
+  weights: Array.from(d.weights),
+})
+
+const mapNurbsSurface = (d: NurbsSurfaceData): BrepNurbsSurfaceData => ({
+  degreeU: d.degreeU,
+  degreeV: d.degreeV,
+  poles: d.poles.map((row) => row.map((p) => v3(p))),
+  ...(d.weights !== undefined ? { weights: d.weights.map((row) => Array.from(row)) } : {}),
+  knotsU: Array.from(d.knotsU),
+  knotsV: Array.from(d.knotsV),
+  multiplicitiesU: Array.from(d.multiplicitiesU),
+  multiplicitiesV: Array.from(d.multiplicitiesV),
+  periodicU: d.periodicU,
+  periodicV: d.periodicV,
+})
+
+/** occt-wasm CurveData → neutral BrepCurveSnapshot (pure field copy). */
+function mapOcctCurveData(d: CurveData): BrepCurveSnapshot {
+  switch (d.kind) {
+    case 'line':
+      return { kind: 'line', point: v3(d.point), direction: v3(d.direction), first: d.first, last: d.last }
+    case 'circle':
+      return {
+        kind: 'circle',
+        center: v3(d.center),
+        axis: v3(d.axis),
+        xDirection: v3(d.xDirection),
+        radius: d.radius,
+        first: d.first,
+        last: d.last,
+      }
+    case 'ellipse':
+    case 'hyperbola':
+      return {
+        kind: d.kind,
+        center: v3(d.center),
+        axis: v3(d.axis),
+        majorDirection: v3(d.majorDirection),
+        majorRadius: d.majorRadius,
+        minorRadius: d.minorRadius,
+        first: d.first,
+        last: d.last,
+      }
+    case 'parabola':
+      return {
+        kind: 'parabola',
+        vertex: v3(d.vertex),
+        axis: v3(d.axis),
+        xDirection: v3(d.xDirection),
+        focal: d.focal,
+        first: d.first,
+        last: d.last,
+      }
+    case 'bspline':
+      return { kind: 'bspline', bspline: mapNurbsCurve(d.bspline), first: d.first, last: d.last }
+    default:
+      return {
+        kind: d.kind,
+        ...(d.bspline !== undefined ? { bspline: mapNurbsCurve(d.bspline) } : {}),
+        first: d.first,
+        last: d.last,
+      }
+  }
+}
+
+/** occt-wasm SurfaceData → neutral BrepSurfaceSnapshot (pure field copy). */
+function mapOcctSurfaceData(d: SurfaceData): BrepSurfaceSnapshot {
+  switch (d.kind) {
+    case 'plane':
+      return { kind: 'plane', normal: v3(d.normal), location: v3(d.location), xDirection: v3(d.xDirection), isDirect: d.isDirect }
+    case 'cylinder':
+      return {
+        kind: 'cylinder',
+        radius: d.radius,
+        location: v3(d.location),
+        axis: v3(d.axis),
+        xDirection: v3(d.xDirection),
+        isDirect: d.isDirect,
+      }
+    case 'cone':
+      return {
+        kind: 'cone',
+        refRadius: d.refRadius,
+        semiAngle: d.semiAngle,
+        location: v3(d.location),
+        axis: v3(d.axis),
+        xDirection: v3(d.xDirection),
+        isDirect: d.isDirect,
+      }
+    case 'sphere':
+      return {
+        kind: 'sphere',
+        radius: d.radius,
+        location: v3(d.location),
+        axis: v3(d.axis),
+        xDirection: v3(d.xDirection),
+        isDirect: d.isDirect,
+      }
+    case 'torus':
+      return {
+        kind: 'torus',
+        majorRadius: d.majorRadius,
+        minorRadius: d.minorRadius,
+        location: v3(d.location),
+        axis: v3(d.axis),
+        xDirection: v3(d.xDirection),
+        isDirect: d.isDirect,
+      }
+    case 'bspline':
+      return { kind: 'bspline', bspline: mapNurbsSurface(d.bspline) }
+    default:
+      return { kind: d.kind, ...(d.bspline !== undefined ? { bspline: mapNurbsSurface(d.bspline) } : {}) }
+  }
 }
 
 /**
@@ -571,12 +701,14 @@ export async function createOcctPrimitives(): Promise<BrepEngineApi> {
 
     // ── geometry evaluation ──
     curveType: (edge) => String(k.curveType(asShape(edge))),
+    curveData: (edge) => mapOcctCurveData(k.curveData(asShape(edge))),
     curvePointAtParam: (edge, param) => v3(k.curvePointAtParam(asShape(edge), param)),
     curveTangent: (edge, param) => v3(k.curveTangent(asShape(edge), param)),
     curveParameters: (edge): BrepCurveParameters => k.curveParameters(asShape(edge)),
     curveIsClosed: (edge) => k.curveIsClosed(asShape(edge)),
     curveLength: (edge) => k.curveLength(asShape(edge)),
     surfaceType: (face) => String(k.surfaceType(asShape(face))),
+    surfaceData: (face) => mapOcctSurfaceData(k.surfaceData(asShape(face))),
     surfaceNormal: (face, u, vv) => v3(k.surfaceNormal(asShape(face), u, vv)),
     pointOnSurface: (face, u, vv) => v3(k.pointOnSurface(asShape(face), u, vv)),
     uvBounds: (face): BrepUvBounds => k.uvBounds(asShape(face)),

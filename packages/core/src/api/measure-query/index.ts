@@ -35,7 +35,13 @@
  */
 
 import type { Shape, Vec3 } from '../../shape/types'
-import type { BrepHandle } from '../../brep/engine/types'
+import type {
+  BrepCurveSnapshot,
+  BrepHandle,
+  BrepNurbsCurveData,
+  BrepSurfaceSnapshot,
+  BrepVec3,
+} from '../../brep/engine/types'
 import type { PointClassification } from 'occt-wasm'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
@@ -491,14 +497,96 @@ export interface ShapeInfoResult {
   surfaceTypes: SurfaceTypeCounts
 }
 
+/**
+ * Exact analytic surface parameters carried by `FaceDetail.params` (JSON-friendly
+ * mirror of the kernel's `surfaceData` snapshot: vectors are `[x,y,z]` tuples;
+ * `semiAngle` stays in the kernel's native radians — multiply by `RADIAN` for degrees).
+ */
+export interface FaceParams {
+  kind: string
+  location?: Vec3
+  axis?: Vec3
+  xDirection?: Vec3
+  isDirect?: boolean
+  normal?: Vec3
+  radius?: number
+  refRadius?: number
+  semiAngle?: number
+  majorRadius?: number
+  minorRadius?: number
+  bspline?: {
+    degreeU: number
+    degreeV: number
+    poles: Vec3[][]
+    weights?: number[][]
+    knotsU: number[]
+    knotsV: number[]
+    multiplicitiesU: number[]
+    multiplicitiesV: number[]
+    periodicU: boolean
+    periodicV: boolean
+  }
+}
+
 /** Per-face detail returned by `faceDetails`. */
 export interface FaceDetail {
   index: number
   surfaceType: string
+  /** Cylinder/sphere radius when the engine reports exact surface parameters. */
   radius?: number
+  /** Axis of revolution (cylinder/cone/sphere/torus) when reported. */
   axis?: Vec3
+  /** A point on the surface (plane location / cylinder origin / sphere center / cone apex). */
   location?: Vec3
   area: number
+  /** Outward unit normal at the centre of the face's UV bounds (orientation applied). */
+  normal?: Vec3
+  /** Exact analytic surface parameters (absent when the engine has no `surfaceData`). */
+  params?: FaceParams
+}
+
+/** JSON-friendly mirror of `BrepCurveSnapshot` returned by `edgeDetails` (`first`/`last` in kernel radians). */
+export interface EdgeCurveParams {
+  kind: string
+  point?: Vec3
+  direction?: Vec3
+  center?: Vec3
+  axis?: Vec3
+  xDirection?: Vec3
+  majorDirection?: Vec3
+  vertex?: Vec3
+  radius?: number
+  majorRadius?: number
+  minorRadius?: number
+  focal?: number
+  bspline?: {
+    degree: number
+    rational: boolean
+    periodic: boolean
+    knots: number[]
+    multiplicities: number[]
+    poles: number[]
+    weights: number[]
+  }
+  first: number
+  last: number
+}
+
+/** Per-edge detail returned by `edgeDetails`. */
+export interface EdgeDetail {
+  index: number
+  /** Kernel curve-type tag (line / circle / ellipse / hyperbola / parabola / bspline / …). */
+  curveKind: string
+  /** Point at curve parameter `a` (kernel `curvePointAtParam(edge, a)`). */
+  p1: Vec3
+  /** Point at curve parameter `b`. */
+  p2: Vec3
+  /** First parameter of the edge on its basis curve (kernel native units, radians for conics). */
+  a: number
+  /** Last parameter of the edge on its basis curve. */
+  b: number
+  /** Exact analytic curve parameters (absent when the engine has no `curveData`). */
+  curve?: EdgeCurveParams
 }
 
 /**
@@ -561,11 +649,136 @@ export function shapeInfo(shape: Shape): ShapeInfoResult {
   }
 }
 
+/** BrepVec3 → script-face tuple. */
+function bpToVec3(v: BrepVec3): Vec3 {
+  return [v.x, v.y, v.z]
+}
+
+/** BrepCurveSnapshot → JSON-friendly EdgeCurveParams. */
+function curveSnapshotToParams(c: BrepCurveSnapshot): EdgeCurveParams {
+  const bsplineOf = (d: BrepNurbsCurveData): EdgeCurveParams['bspline'] => ({
+    degree: d.degree,
+    rational: d.rational,
+    periodic: d.periodic,
+    knots: Array.from(d.knots),
+    multiplicities: Array.from(d.multiplicities),
+    poles: Array.from(d.poles),
+    weights: Array.from(d.weights),
+  })
+  switch (c.kind) {
+    case 'line':
+      return { kind: 'line', point: bpToVec3(c.point), direction: bpToVec3(c.direction), first: c.first, last: c.last }
+    case 'circle':
+      return {
+        kind: 'circle',
+        center: bpToVec3(c.center),
+        axis: bpToVec3(c.axis),
+        xDirection: bpToVec3(c.xDirection),
+        radius: c.radius,
+        first: c.first,
+        last: c.last,
+      }
+    case 'ellipse':
+    case 'hyperbola':
+      return {
+        kind: c.kind,
+        center: bpToVec3(c.center),
+        axis: bpToVec3(c.axis),
+        majorDirection: bpToVec3(c.majorDirection),
+        majorRadius: c.majorRadius,
+        minorRadius: c.minorRadius,
+        first: c.first,
+        last: c.last,
+      }
+    case 'parabola':
+      return {
+        kind: 'parabola',
+        vertex: bpToVec3(c.vertex),
+        axis: bpToVec3(c.axis),
+        xDirection: bpToVec3(c.xDirection),
+        focal: c.focal,
+        first: c.first,
+        last: c.last,
+      }
+    case 'bspline':
+      return { kind: 'bspline', bspline: bsplineOf(c.bspline), first: c.first, last: c.last }
+    default:
+      return {
+        kind: c.kind,
+        ...(c.bspline !== undefined ? { bspline: bsplineOf(c.bspline) } : {}),
+        first: c.first,
+        last: c.last,
+      }
+  }
+}
+
+/** BrepSurfaceSnapshot → JSON-friendly FaceParams. */
+function surfaceSnapshotToParams(s: BrepSurfaceSnapshot): FaceParams {
+  const out: FaceParams = { kind: s.kind }
+  switch (s.kind) {
+    case 'plane':
+      out.normal = bpToVec3(s.normal)
+      out.location = bpToVec3(s.location)
+      if (s.xDirection !== undefined) out.xDirection = bpToVec3(s.xDirection)
+      if (s.isDirect !== undefined) out.isDirect = s.isDirect
+      return out
+    case 'cylinder':
+      out.radius = s.radius
+      out.location = bpToVec3(s.location)
+      out.axis = bpToVec3(s.axis)
+      if (s.xDirection !== undefined) out.xDirection = bpToVec3(s.xDirection)
+      if (s.isDirect !== undefined) out.isDirect = s.isDirect
+      return out
+    case 'cone':
+      out.refRadius = s.refRadius
+      out.semiAngle = s.semiAngle
+      out.location = bpToVec3(s.location)
+      out.axis = bpToVec3(s.axis)
+      if (s.xDirection !== undefined) out.xDirection = bpToVec3(s.xDirection)
+      if (s.isDirect !== undefined) out.isDirect = s.isDirect
+      return out
+    case 'sphere':
+      out.radius = s.radius
+      out.location = bpToVec3(s.location)
+      if (s.axis !== undefined) out.axis = bpToVec3(s.axis)
+      if (s.xDirection !== undefined) out.xDirection = bpToVec3(s.xDirection)
+      if (s.isDirect !== undefined) out.isDirect = s.isDirect
+      return out
+    case 'torus':
+      out.majorRadius = s.majorRadius
+      out.minorRadius = s.minorRadius
+      out.location = bpToVec3(s.location)
+      if (s.axis !== undefined) out.axis = bpToVec3(s.axis)
+      if (s.xDirection !== undefined) out.xDirection = bpToVec3(s.xDirection)
+      if (s.isDirect !== undefined) out.isDirect = s.isDirect
+      return out
+    default: {
+      if (s.bspline !== undefined) {
+        const b = s.bspline
+        out.bspline = {
+          degreeU: b.degreeU,
+          degreeV: b.degreeV,
+          poles: b.poles.map((row) => row.map(bpToVec3)),
+          ...(b.weights !== undefined ? { weights: b.weights.map((row) => Array.from(row)) } : {}),
+          knotsU: Array.from(b.knotsU),
+          knotsV: Array.from(b.knotsV),
+          multiplicitiesU: Array.from(b.multiplicitiesU),
+          multiplicitiesV: Array.from(b.multiplicitiesV),
+          periodicU: b.periodicU,
+          periodicV: b.periodicV,
+        }
+      }
+      return out
+    }
+  }
+}
+
 /**
- * 逐面内省：返回每个面的曲面类型、面积等明细。
+ * 逐面内省：返回每个面的曲面类型、面积与解析参数等明细。
  *
  * 按需调用（大件全量遍历有开销）。只读操作，不改形状。所有 BREP 引擎可用。
- * radius/axis/location 在引擎不支持时为 undefined（降级而非抛错）。
+ * 引擎不支持精确曲面参数（无 L1 `surfaceData`）时 radius/axis/location/normal/params
+ * 为 undefined（降级而非抛错）。
  *
  * @group 测量
  * @inputs 1
@@ -573,12 +786,14 @@ export function shapeInfo(shape: Shape): ShapeInfoResult {
  * @qual ok
  * @name faceDetails
  * @note 中立 op：直连 L1 契约 `getSubShapes('face')` + `surfaceType` +
- *       `getSurfaceArea`。radius/axis/location 在引擎不支持时为 undefined。
- * @returns object[] 每个面的明细 `Array<{ index, surfaceType, radius?, axis?, location?, area }>`。
+ *       `getSurfaceArea`，并尽力读取可选 `surfaceData` 与 `surfaceNormal`
+ *       （uvBounds 中心处的朝外单位法向，已含面 orientation）。无 `surfaceData`
+ *       的引擎（smlib）只给 index/surfaceType/area/normal。
+ * @returns object[] 每个面的明细 `Array<{ index, surfaceType, radius?, axis?, location?, area, normal?, params? }>`。
  * @param shape - 被内省的形状。type:Shape required:true
  * @example
  * const details = cad.faceDetails(part0)
- * details.forEach(d => console.log(d.index, d.surfaceType, d.radius))
+ * details.forEach(d => console.log(d.index, d.surfaceType, d.radius, d.normal))
  */
 export function faceDetails(shape: Shape): FaceDetail[] {
   const h0 = brepOf(shape) as BrepHandle | undefined
@@ -592,10 +807,91 @@ export function faceDetails(shape: Shape): FaceDetail[] {
     const f = faces[i]!
     const surfaceType = api.surfaceType(f)
     const area = api.getSurfaceArea(f)
-    // radius/axis/location require parametric surface access not in L1 contract;
-    // left as undefined — future enhancement via occt kernel extension.
-    result.push({ index: i, surfaceType, area })
+    const detail: FaceDetail = { index: i, surfaceType, area }
+    if (api.surfaceData !== undefined) {
+      let snap: BrepSurfaceSnapshot | undefined
+      try {
+        snap = api.surfaceData(f)
+      } catch {
+        snap = undefined
+      }
+      if (snap !== undefined) {
+        detail.params = surfaceSnapshotToParams(snap)
+        if (snap.kind === 'cylinder' || snap.kind === 'sphere') detail.radius = snap.radius
+        if (snap.kind === 'cylinder' || snap.kind === 'cone' || snap.kind === 'sphere' || snap.kind === 'torus') {
+          detail.location = bpToVec3(snap.location)
+          if (snap.axis !== undefined) detail.axis = bpToVec3(snap.axis)
+        } else if (snap.kind === 'plane') {
+          detail.location = bpToVec3(snap.location)
+        }
+      }
+    }
+    // Outward unit normal at the centre of the UV bounds (kernel applies face orientation).
+    try {
+      const ub = api.uvBounds(f)
+      const n = api.surfaceNormal(f, (ub.uMin + ub.uMax) / 2, (ub.vMin + ub.vMax) / 2)
+      detail.normal = bpToVec3(n)
+    } catch {
+      /* best-effort */
+    }
+    result.push(detail)
     try { api.release(f) } catch { /* best-effort */ }
+  }
+  return result
+}
+
+/**
+ * 逐边内省：返回每条边的曲线类型、参数域与解析曲线参数等明细。
+ *
+ * 按需调用（大件全量遍历有开销）。只读操作，不改形状。所有 BREP 引擎可用。
+ * 引擎不支持精确曲线参数（无 L1 `curveData`）时 `curve` 为 undefined（降级而非抛错）。
+ * `p1`/`p2` 是曲线参数 `a`/`b` 处的点（与内核 `curvePointAtParam` 一致），`a`/`b`
+ * 及 `curve.first`/`curve.last` 为内核原生参数（圆锥曲线为弧度；乘 `RADIAN` 得度）。
+ *
+ * @group 测量
+ * @inputs 1
+ * @async false
+ * @qual ok
+ * @name edgeDetails
+ * @note 中立 op：直连 L1 契约 `getSubShapes('edge')` + `curveType` +
+ *       `curveParameters` + `curvePointAtParam`，并尽力读取可选 `curveData`。
+ * @returns object[] 每条边的明细 `Array<{ index, curveKind, p1, p2, a, b, curve? }>`。
+ * @param shape - 被内省的形状。type:Shape required:true
+ * @example
+ * const edges = cad.edgeDetails(part0)
+ * edges.filter(e => e.curveKind === 'circle').forEach(e => console.log(e.curve?.radius, e.a, e.b))
+ */
+export function edgeDetails(shape: Shape): EdgeDetail[] {
+  const h0 = brepOf(shape) as BrepHandle | undefined
+  if (h0 === undefined) {
+    throw new Error('E_SHAPE_TYPE_NO_BREP: edgeDetails requires a BREP handle (mesh-only shape has none)')
+  }
+  const api = getBrepApi()
+  const edges = api.getSubShapes(h0, 'edge' as never)
+  const result: EdgeDetail[] = []
+  for (let i = 0; i < edges.length; i++) {
+    const e = edges[i]!
+    const curveKind = api.curveType(e)
+    const { first: a, last: b } = api.curveParameters(e)
+    const detail: EdgeDetail = {
+      index: i,
+      curveKind,
+      p1: bpToVec3(api.curvePointAtParam(e, a)),
+      p2: bpToVec3(api.curvePointAtParam(e, b)),
+      a,
+      b,
+    }
+    if (api.curveData !== undefined) {
+      let snap: BrepCurveSnapshot | undefined
+      try {
+        snap = api.curveData(e)
+      } catch {
+        snap = undefined
+      }
+      if (snap !== undefined) detail.curve = curveSnapshotToParams(snap)
+    }
+    result.push(detail)
+    try { api.release(e) } catch { /* best-effort */ }
   }
   return result
 }

@@ -96,7 +96,7 @@ import { draftPrism } from './solid-offset'
 import {
   containsPoint, distanceBetween, inertia, linearCenterOfMass,
   volumeCenterOfMass,
-  shapeInfo, faceDetails,
+  shapeInfo, faceDetails, edgeDetails,
   projectPointOnEdge, projectPointOnFace, classifyPointOnFace,
   uvFromPoint, vertexPosition, subShapeCount, iterShapes,
   liftCurve2d, commonCells,
@@ -245,7 +245,7 @@ export function createApiNamespace(): LibNamespace {
     // S4（occt-wasm op 接入）：测量与查询族（平台 op engines:['occt']，方案 §3.4.6）。
     containsPoint, distanceBetween, inertia, linearCenterOfMass,
     volumeCenterOfMass,
-    shapeInfo, faceDetails,
+    shapeInfo, faceDetails, edgeDetails,
     projectPointOnEdge, projectPointOnFace, classifyPointOnFace,
     uvFromPoint, vertexPosition, subShapeCount, iterShapes,
     liftCurve2d, commonCells,

@@ -25,6 +25,8 @@ import {
   stepEdgePoly,
   stepFacePlane,
   stepFaceSign,
+  stepModelOf,
+  stepNumbersOf,
   stepPolyArea2,
   stepRefsOf,
   stepSurfaceInfo,
@@ -283,6 +285,38 @@ describe('step-geom: raw index queries', () => {
   it('extracts refs from value trees in source order', () => {
     expect(stepRefsOf({ kind: 'list', items: [{ kind: 'ref', id: 3 }, { kind: 'typed', name: 'X', items: [{ kind: 'ref', id: 7 }] }] })).toEqual([3, 7])
     expect(stepRefsOf({ kind: 'string', value: 'a' })).toEqual([])
+  })
+
+  it('accepts models/bytes via stepModelOf and flattens numbers via stepNumbersOf', () => {
+    const text = readStepFixture('box_boss.step')
+    const parsed = parseStepText(text)
+    const model = stepModelOf(parsed)
+    expect(model).toBe(parsed)
+    expect(stepModelOf(text).entities.size).toBe(parsed.entities.size)
+    expect(stepModelOf(new TextEncoder().encode(text)).entities.size).toBe(parsed.entities.size)
+    expect(
+      stepNumbersOf({
+        kind: 'typed',
+        name: 'X',
+        items: [{ kind: 'number', value: 1.5 }, { kind: 'list', items: [{ kind: 'number', value: -2 }] }],
+      }),
+    ).toEqual([1.5, -2])
+    expect(stepNumbersOf(undefined)).toEqual([])
+  })
+
+  it('honors origin and samples options on cap faces, chains, radii and edge polylines', () => {
+    const index = buildStepGeomIndex(parseStepText(SQUARE_LOOP_FIXTURE))
+    const origin: [number, number, number] = [1, 2, 3]
+    expect(stepEdgePoly(index, 60, { samples: 2, origin })).toEqual([
+      [1, 2, 3],
+      [11, 2, 3],
+    ])
+    expect(stepChainLoop(index, 80, { samples: 2, origin })[0]).toEqual([1, 2, 3])
+    // A plane whose normal is z has no x-axis caps, and its cylinder is z-aligned too.
+    const plane = buildStepGeomIndex(parseStepText(PLANE_FIXTURE))
+    expect(stepCapFaces(plane, { axis: 'x', origin, samples: 8 })).toEqual([])
+    expect(stepCylinderRadii(plane, { axis: 'x', origin })).toEqual([])
+    expect(stepCylinderRadii(plane, { axis: 'z' })).toEqual([4.5])
   })
 })
 

@@ -81,12 +81,24 @@ export interface SectionEdge {
   end: P3
 }
 
+/** 环上一条边的原始走向信息（精确解析段用；`edges` 里的句柄可能已被 `reverseShape` 包装）。 */
+export interface LoopEdgeRun {
+  /** 原始交线边句柄（未经 `reverseShape`）。 */
+  handle: BrepHandle
+  /** 沿环走向是否与 `sampleEdge` 的折线走向（start→end）相反。 */
+  reversed: boolean
+  /** 沿环走向进入该边时的起点（原始坐标）。 */
+  start: P3
+}
+
 /** 一个穿好的环：按连贯顺序的边句柄（已按需反向）+ 折线点。 */
 export interface Loop {
   edges: BrepHandle[]
   points: P3[]
   /** 在平面基底上投影的**有向**面积（外环/内环符号由环走向决定，绝对值用于比较大小）。 */
   signedArea: number
+  /** 与折线同向、同循环序的原始边走向（`chainLoops` 填充；手造 Loop 可省略）。 */
+  edgeRuns?: LoopEdgeRun[]
 }
 
 function xyzAt(points: ArrayLike<number>, i: number): P3 {
@@ -141,6 +153,7 @@ export function chainLoops(kernel: BrepEngineApi, edges: SectionEdge[]): Loop[] 
     used[seed] = true
     const first = edges[seed]!
     const chainEdges: BrepHandle[] = [first.handle]
+    const runs: LoopEdgeRun[] = [{ handle: first.handle, reversed: false, start: first.start }]
     const points: P3[] = polyOf(first.points)
     const loopStart = first.start
     let cursor = first.end
@@ -167,12 +180,13 @@ export function chainLoops(kernel: BrepEngineApi, edges: SectionEdge[]): Loop[] 
       used[next] = true
       const reversed = distance(seg.end, cursor) <= CHAIN_TOL
       chainEdges.push(reversed ? kernel.reverseShape(seg.handle) : seg.handle)
+      runs.push({ handle: seg.handle, reversed, start: reversed ? seg.end : seg.start })
       const seq = reversed ? polyOf(seg.points).reverse() : polyOf(seg.points)
       // 跳过与前一段重复的接点
       points.push(...seq.slice(1))
       cursor = reversed ? seg.start : seg.end
     }
-    loops.push({ edges: chainEdges, points, signedArea: 0 })
+    loops.push({ edges: chainEdges, points, signedArea: 0, edgeRuns: runs })
   }
   return loops
 }

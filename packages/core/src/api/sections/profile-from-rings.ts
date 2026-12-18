@@ -24,8 +24,9 @@ import type { Point2 } from './plane-geometry'
 import { signedArea2D } from './plane-geometry'
 import type { LevelsSpec, SectionRing, SectionSet } from './contract'
 import { expandLevels } from './contract'
-import { buildProfileShape, type ProfileLineSeg, type ProfileLoop } from '../profile'
+import { buildProfileShape, type ProfileLineSeg, type ProfileLoop, type ProfileSeg } from '../profile'
 import { faijsError } from '../faijs-error'
+import { RADIAN } from '../../units'
 
 /** `cad.profileFromRings` 参数。 */
 export interface ProfileFromRingsOptions {
@@ -43,6 +44,12 @@ export interface ProfileFromRingsOptions {
   align?: 'centroid' | 'first' | 'none'
   /** 是否统一为逆时针（外环正面积）；缺省 `true`。 */
   ccw?: boolean
+  /**
+   * 精确轮廓路径（缺省 `false`）：`true` 时用环的 `segments`（解析 line / arc / spline，
+   * 不再走 `pts` 折线、不做重采样）。与 `resample > 0` 互斥；任一环缺 `segments`
+   * 或遇到无 NURBS 数据的非 line/circle 段时抛 `E_PROFILE_FROM_RINGS_EXACT_UNAVAILABLE`。
+   */
+  exact?: boolean
 }
 
 /**
@@ -61,7 +68,10 @@ export interface ProfileFromRingsOptions {
  * @name profileFromRings
  * @note 逆向建模的主路径：`cad_mesh.sections` → 本 op → `cad.loft`。`resample` / `align` /
  *       `ccw` 是**放样契约**而非风格偏好——各层点数不同、起点漂移、顺逆向混杂都会让直纹
- *       面扭成麻花。空层被跳过（不产出假轮廓），返回顺序与所选层一致。
+ *       面扭成麻花。空层被跳过（不产出假轮廓），返回顺序与所选层一致。`exact: true` 时
+ *       直接用环的精确 `segments`（line → line；arc → centerSweepArc，度；带样条的 other
+ *       → spline），不再采样 `pts`，与 `resample` 互斥；缺段报
+ *       `E_PROFILE_FROM_RINGS_EXACT_UNAVAILABLE`。
  * @example
  * const sec = cad_mesh.sections(mesh, { axis: 'z', levels: { from: 3.49, to: 4.0, step: 0.01 } })
  * const profs = cad.profileFromRings(sec, { resample: 20 })
@@ -77,6 +87,12 @@ export function profileFromRings(set: SectionSet, opts?: ProfileFromRingsOptions
   const resample = typeof options.resample === 'number' && options.resample > 0 ? Math.round(options.resample) : 0
   const align = options.align ?? 'centroid'
   const ccw = options.ccw ?? true
+  const exact = options.exact === true
+  if (exact && resample > 0) {
+    throw faijsError('E_SECTIONS_BAD_INPUT', 'profileFromRings: exact:true cannot be combined with resample', {
+      hint: '精确路径直接用解析段构线；需要等弧长重采样请去掉 exact（走 pts 折线路径）。',
+    })
+  }
   const want = options.levels === undefined ? undefined : expandLevels(options.levels)
 
   const planeSpec = { origin: set.plane.point, normal: set.plane.normal, xAxis: set.plane.u }
@@ -88,6 +104,10 @@ export function profileFromRings(set: SectionSet, opts?: ProfileFromRingsOptions
     const contours: ProfileLoop[] = []
     for (let i = 0; i < level.rings.length; i++) {
       const ring = level.rings[i]!
+      if (exact) {
+        contours.push({ segments: exactContourSegments(ring, i, level.at, align, ring.centroid) })
+        continue
+      }
       let pts = orient(ring.pts, ring.isHole, ccw)
       if (resample > 0) pts = resampleLoop(pts, resample)
       if (align === 'centroid') pts = rotateToFarthestFromCentroid(pts, ring.centroid)
@@ -97,6 +117,127 @@ export function profileFromRings(set: SectionSet, opts?: ProfileFromRingsOptions
     out.push(buildProfileShape({ contours, plane: planeSpec }))
   }
   return out
+}
+
+/** 精确路径：SectionRing.segments → ProfileSeg[]（缺段/无样条数据的 other 段显式报错）。 */
+function exactContourSegments(
+  ring: SectionRing,
+  ringIndex: number,
+  at: number,
+  align: 'centroid' | 'first' | 'none',
+  centroid: Point2,
+): ProfileSeg[] {
+  const segs = ring.segments
+  if (!segs || segs.length === 0) {
+    throw faijsError(
+      'E_PROFILE_FROM_RINGS_EXACT_UNAVAILABLE',
+      `profileFromRings: ring ${ringIndex} at level ${at} has no exact segments`,
+      {
+        hint: '去掉 exact 走 pts 折线路径；或确认内核支持 curveData（smlib/网格截面不提供精确段）。',
+      },
+    )
+  }
+  const out: ProfileSeg[] = []
+  for (const seg of segs) {
+    if (seg.kind === 'line') {
+      out.push({ kind: 'line', x1: seg.x1, y1: seg.y1, x2: seg.x2, y2: seg.y2 })
+      continue
+    }
+    if (seg.kind === 'arc') {
+      // buildProfileShape 的几何内部角度是**弧度**（脚本面在 op 入口才由度换算）；
+      // 度 ÷ RADIAN = 弧度（RADIAN = 180/π）。
+      const startRad = seg.startDeg / RADIAN
+      const sweepRad = (seg.endDeg - seg.startDeg) / RADIAN
+      // centerSweepArc 只接受 0 < |sweep| <= 2π；整圆按构边规则拆成两段半圆。
+      if (Math.abs(sweepRad) >= 2 * Math.PI - 1e-9) {
+        const half = sweepRad / 2
+        out.push({
+          kind: 'centerSweepArc',
+          cx: seg.cx,
+          cy: seg.cy,
+          radius: seg.r,
+          startAngle: startRad,
+          sweepAngle: half,
+        })
+        out.push({
+          kind: 'centerSweepArc',
+          cx: seg.cx,
+          cy: seg.cy,
+          radius: seg.r,
+          startAngle: startRad + half,
+          sweepAngle: half,
+        })
+      } else {
+        out.push({
+          kind: 'centerSweepArc',
+          cx: seg.cx,
+          cy: seg.cy,
+          radius: seg.r,
+          startAngle: startRad,
+          sweepAngle: sweepRad,
+        })
+      }
+      continue
+    }
+    const sp = seg.spline
+    if (sp === undefined) {
+      throw faijsError(
+        'E_PROFILE_FROM_RINGS_EXACT_UNAVAILABLE',
+        `profileFromRings: ring ${ringIndex} at level ${at} has an exact 'other' segment (${seg.curve}) without NURBS data`,
+        { hint: '去掉 exact 走 pts 折线路径；或把该段改用其它精确构造。' },
+      )
+    }
+    const poles: number[] = []
+    for (const p of sp.poles) poles.push(p[0], p[1])
+    const spSeg: ProfileSeg = {
+      kind: 'spline',
+      degree: sp.degree,
+      poles,
+      knots: [...sp.knots],
+      multiplicities: [...sp.multiplicities],
+      periodic: sp.periodic,
+      first: sp.first,
+      last: sp.last,
+      ...(sp.weights !== undefined ? { weights: [...sp.weights] } : {}),
+    }
+    out.push(spSeg)
+  }
+  if (align === 'centroid' && out.length > 1) {
+    const rotated = rotateExactToFarthest(out, centroid)
+    if (rotated !== undefined) return rotated
+  }
+  return out
+}
+
+/** 精确段的起点（line 端点 / centerSweepArc 起点，角度已是弧度）；spline 返回 undefined。 */
+function exactSegmentStart(seg: ProfileSeg): Point2 | undefined {
+  if (seg.kind === 'line') return [seg.x1, seg.y1]
+  if (seg.kind === 'centerSweepArc') {
+    return [seg.cx + seg.radius * Math.cos(seg.startAngle), seg.cy + seg.radius * Math.sin(seg.startAngle)]
+  }
+  return undefined
+}
+
+/** 精确段循环序旋转到"距质心最远的段起点"；含 spline 段时返回 undefined（不旋转）。 */
+function rotateExactToFarthest(segs: ProfileSeg[], centroid: Point2): ProfileSeg[] | undefined {
+  const starts: Point2[] = []
+  for (const s of segs) {
+    const p = exactSegmentStart(s)
+    if (p === undefined) return undefined
+    starts.push(p)
+  }
+  let best = 0
+  let bestD = -1
+  for (let i = 0; i < starts.length; i++) {
+    const p = starts[i]!
+    const d = Math.hypot(p[0] - centroid[0], p[1] - centroid[1])
+    if (d > bestD + 1e-12) {
+      bestD = d
+      best = i
+    }
+  }
+  if (best === 0) return [...segs]
+  return [...segs.slice(best), ...segs.slice(0, best)]
 }
 
 /** 外环正向、孔环反向（`ccw: true` 时外环为正面积）。 */

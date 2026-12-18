@@ -2,7 +2,7 @@
 
 > 日期：2026-12-18
 > 范围：把 faijs-step 的 `stepgeom.py`、`analyze_geom.py`、`section_profiles.py` 三个本地 Python 取证脚本的能力迁入 faijs 核心，使 STEP 逆向取证链路在浏览器（OCCT wasm）里也能完整跑起来。
-> 状态：**实施中**（2026-12-18 用户拍板后开始实施；P0 已完成并提交）。
+> 状态：**实施中**（2026-12-18 用户拍板后开始实施；P0、P1 已完成并提交）。
 
 ### 用户拍板记录（2026-12-18）
 
@@ -78,7 +78,7 @@
 ### 2.2 待完成
 
 - ~~P0~~ ✔ 2026-12-18 完成：新模块 `step/step-geom.ts`、`step/analyze-geometry.ts`、`step/trimmed-curves.ts`（未改 `extractStepGeometry`，旧字段零变化）；夹具与 Python oracle 在 `packages/fixtures/data/step-reverse/`；测试 `packages/core/test/step/step-geom.test.ts`。
-- P1：L1 `curveData`/`surfaceData` 与引擎适配；`faceDetails` 补齐 + 新 `edgeDetails`；`cad.sections` 增 `segments`；`profileFromRings` 精确路径（§5 P1）。
+- ~~P1~~ ✔ 2026-12-18 完成：L1 `curveData`/`surfaceData` 与 occt/brepkit 适配；`faceDetails` 补齐 + 新 `edgeDetails`；`cad.sections` 增 `segments`（度）、`sectionsToJson` 段档、`profileFromRings exact`、`compareSections segmentsMatch`（§5 P1）。
 - P2：`cad.bandProfiles` 及其格式化/摘要；faijs-step 三个 `.mjs` CLI；与 Python oracle 对拍（§5 P2）。
 - P3：SKILL/README 切换、Python 标冻结、浏览器冒烟（§5 P3）；app_faicad web 工具面按 D4 暂不处理。
 
@@ -167,54 +167,65 @@ type TrimmedCurveEntry =
 
 ### 3.2 K 层（内核；浏览器与 Node 同源）
 
-#### 3.2.1 L1 引擎接口新增两个可选读取方法
+#### 3.2.1 L1 引擎接口新增两个可选读取方法（P1 已实现）
 
 ```ts
 // brep/engine/primitives.ts（BrepEngineApi，可选方法：不支持返回 undefined，调用方降级不瞎猜）
 curveData?(edge: BrepHandle): BrepCurveSnapshot | undefined
 surfaceData?(face: BrepHandle): BrepSurfaceSnapshot | undefined
 
+// brep/engine/types.ts（角度/参数保持内核原生弧度；BrepVec3 = { x, y, z }）
 type BrepCurveSnapshot =
-  | { kind: 'line'; point: Vec3; direction: Vec3; first: number; last: number }
-  | { kind: 'circle'; center: Vec3; axis: Vec3; xDirection: Vec3; radius: number; first: number; last: number }
-  | { kind: 'ellipse' | 'hyperbola' | 'parabola' | 'bspline' | 'bezier' | 'offset' | 'other'; first: number; last: number; raw?: unknown }
+  | { kind: 'line'; point: BrepVec3; direction: BrepVec3; first: number; last: number }
+  | { kind: 'circle'; center: BrepVec3; axis: BrepVec3; xDirection: BrepVec3; radius: number; first: number; last: number }
+  | { kind: 'ellipse' | 'hyperbola'; center; axis; majorDirection; majorRadius; minorRadius; first; last }
+  | { kind: 'parabola'; vertex; axis; xDirection; focal; first; last }
+  | { kind: 'bspline'; bspline: BrepNurbsCurveData; first; last }
+  | { kind: 'bezier' | 'offset' | 'other'; bspline?: BrepNurbsCurveData; first; last }
 
 type BrepSurfaceSnapshot =
-  | { kind: 'plane'; location: Vec3; normal: Vec3; xDirection: Vec3; isDirect: boolean }
-  | { kind: 'cylinder'; location: Vec3; axis: Vec3; xDirection: Vec3; radius: number; isDirect: boolean }
-  | { kind: 'cone'; location: Vec3; axis: Vec3; xDirection: Vec3; refRadius: number; semiAngle: number; isDirect: boolean }
-  | { kind: 'sphere' | 'torus' | 'bspline' | 'bezier' | 'revolution' | 'extrusion' | 'offset' | 'other'; ... }
+  | { kind: 'plane'; normal: BrepVec3; location: BrepVec3; xDirection?: BrepVec3; isDirect?: boolean }
+  | { kind: 'cylinder'; radius; location; axis; xDirection?: BrepVec3; isDirect?: boolean }
+  | { kind: 'cone'; refRadius; semiAngle; location; axis; xDirection?: BrepVec3; isDirect?: boolean }
+  | { kind: 'sphere'; radius; location; axis?; xDirection?; isDirect? }
+  | { kind: 'torus'; majorRadius; minorRadius; location; axis?; xDirection?; isDirect? }
+  | { kind: 'bspline'; bspline: BrepNurbsSurfaceData }
+  | { kind: 'bezier' | 'revolution' | 'extrusion' | 'offset' | 'other'; bspline?: BrepNurbsSurfaceData }
 ```
 
-适配：
-- occt：直转 `OcctKernel.curveData(asShape(edge))` / `OcctKernel.surfaceData(asShape(face))`（`occt-wasm` 已有，含 location 已应用）。
-- brepkit：`getAnalyticSurfaceParams(face)` 能解析的面（plane/cylinder/cone/…）映射成 `surfaceData`；非解析面返回 `undefined`。曲线按 `curveType` 对 line/circle 尽力给 `point/direction` 或 `center/axis/radius`，其余返回 `undefined`（不伪造数值）。
-- mock 引擎：不实现（必要时在测试桩里按需补）。
+适配（实际实现）：
+- occt：直转 `OcctKernel.curveData(asShape(edge))` / `OcctKernel.surfaceData(asShape(face))`（含 location 已应用；`surfaceData` 的 plane.normal **不带**面 orientation，朝外法向须用 `surfaceNormal(face,u,v)` 或按 `shapeOrientation` 翻）。
+- brepkit：`getAnalyticSurfaceParams(face)` 能解析的面映射成 `surfaceData`（plane 的 `location = normal·d`；cone 的 `halfAngle` 是相对底平面的角，映射 `semiAngle = π/2 − halfAngle`、`location = apex`、`refRadius = 0`；sphere/torus 无 axis/xDirection 则不填）；非解析面返回 `undefined`。曲线无解析参数 getter：line 用两端点重参数化；circle 用三点外接圆 + 起点切向叉积重建轴向，再以端点/中点回代自检（不吻合即返回 `undefined`，不伪造数值）；ellipse/bspline 等返回 `undefined`。smlib 不实现可选方法（缺省字段）。
+- 实测限制：brepkit 的 `sectionByPlane` 对曲面给出的是离散弦边（圆柱截面是 60 余条 line），因此 `cad.sections` 在 brepkit 下如实给出 `line` 段而非伪称圆弧；精确圆弧截面的能力在 occt 引擎。
 
-#### 3.2.2 既有 op 补齐
+#### 3.2.2 既有 op 补齐（P1 已实现）
 
-- `cad.faceDetails(shape, …)`：`radius/axis/location` 等既有字段从 `surfaceData` 填出；新增可选 `params`（原始解析参数对象）与 `normal`（按面 orientation 修正后的外法向）。仅增字段，旧字段与顺序不变。
-- 新 `cad.edgeDetails(shape, opts?)`（名称随 `ops-api-inventory` 登记）：逐边返回 `{ index, curveKind, p1, p2, a?, b?, curve?: BrepCurveSnapshot }`，其中 `curve` 即 `curveData`（line/circle 为精确参数，其余如实标 kind）。
+- `cad.faceDetails(shape)`：既有 `radius`（cylinder/sphere）、`axis`（cylinder/cone/sphere/torus）、`location` 从 `surfaceData` 填出；新增 `normal`（`uvBounds` 中心处 `surfaceNormal`，已含面 orientation 的朝外单位法向，`[x,y,z]`）与 `params`（JSON 友好 `FaceParams`：向量一律 `[x,y,z]`，`semiAngle` 仍为内核原生弧度）。无 `surfaceData` 的引擎（smlib）只给 `index/surfaceType/area/normal`。仅增字段，旧字段与顺序不变。
+- 新 `cad.edgeDetails(shape)`：逐边返回 `{ index, curveKind, p1, p2, a, b, curve? }`；`p1/p2 = curvePointAtParam(edge, a/b)`（与内核参数方向一致，不因面 orientation 翻转），`a/b` 为参数域，`curve` 为 JSON 友好 `EdgeCurveParams`（向量 `[x,y,z]`，`first/last` 弧度）。已登记进符号表、ops-api-inventory、api-namespace（`cad.edgeDetails`）与 `MEASURE_OP_NAMES`。
 
-#### 3.2.3 `cad.sections` 契约升级（v1 扩展：增 `segments`）
+#### 3.2.3 `cad.sections` 契约升级（v1 扩展：增 `segments`，P1 已实现）
 
 ```ts
 interface SectionRing {
   pts: Point2[]            // 原样（离散折线，向后兼容）
   isHole: boolean; parent: number; area: number; centroid: Point2
-  segments?: SectionSegment[]   // 新增：与环同序的精确基元（平面 2D，基 = SectionSet.plane.u/v）
+  segments?: SectionSegment[]   // 新增：与环同向的精确基元（平面 2D，基 = SectionSet.plane.u/v）
 }
 type SectionSegment =
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
   | { kind: 'arc';  cx: number; cy: number; r: number; startDeg: number; endDeg: number; ccw: boolean }
-  | { kind: 'other'; curve: 'ellipse' | 'bspline' | 'other'; x1: number; y1: number; x2: number; y2: number }
+  | { kind: 'other'; curve: SectionOtherCurveKind; x1: number; y1: number; x2: number; y2: number; spline?: SectionSpline2D }
+type SectionOtherCurveKind = 'ellipse' | 'hyperbola' | 'parabola' | 'bspline' | 'bezier' | 'offset' | 'other'
+interface SectionSpline2D { degree; poles: Point2[]; weights?: number[]; knots; multiplicities; periodic; rational; first; last }
 ```
 
-- 角度用**度**（与 faijs 数据契约 `SectionElement.sweepDeg` 及 `cad.profile` 一致）。
-- `segments` 来自交线边句柄的 `curveData`：弧按 `xDirection/first/last` 参数域换算 `startDeg/endDeg/ccw`；`other` 类曲线只给真实端点（不冒充圆弧）。
-- 引擎无 `curveData` 能力时字段**缺省**（不是空数组），`pts` 照旧可用；`notes` 记 `'segments-unavailable'`。
-- `cad.sectionsToJson(sec, { fields })` 增 `'segments'`（`'all'` 含之）。
-- `cad.profileFromRings(set, opts)` 增 `exact?: boolean`（缺省 `false`，行为不变）：`exact:true` 且 `resample` 未设时，用 `ring.segments` 生成精确轮廓段（line / centerSweepArc / bspline），不再走 `pts` 折线；要求 `resample` 与 `exact` 互斥，同传报参数错误。
+- 角度用**度**（`atan2(...) * RADIAN`；`endDeg = startDeg ± sweepDeg` 不归一到 [0,360)，全圆为 ±360）。
+- `segments` 来自交线边句柄的 `curveData`（`chainLoops` 的 `Loop.edgeRuns` 记录每条原始边及环向）；环反转时段循环序与每段方向（含样条控制点/knots 镜像反转）一并翻转，再轮转到"段起点中字典序最小者"开头。**注意**：`pts` 的起点仍按采样点最小，含圆弧时 `pts[0]` 可能是弧中段采样点，两者起点不一定重合（纯折线环完全一致）。
+- `other` 类曲线如实标 kind；内核提供 NURBS 时附 `spline`（3D 控制点投影到 2D，仿射投影与 NURBS 求值可交换，结果精确）。
+- 引擎无 `curveData` 能力时字段**缺省**（不是空数组），`pts` 照旧可用；该层 `notes` 记 `'segments-unavailable'`。
+- `cad.sectionsToJson(sec, { fields })` 增 `'segments'`（只出段与环元数据、不带 `pts`）；`'all'` 两者都带；`'rings'` 不带段。环无段时不输出 `segments` 字段。
+- `cad.profileFromRings(set, opts)` 增 `exact?: boolean`（缺省 `false`，行为不变）：`exact:true` 时用 `ring.segments` 生成精确轮廓段（line → line；arc → `centerSweepArc`，整圆拆成两段半圆；带 `spline` 的 other → `spline`），与 `resample > 0` 互斥（报 `E_SECTIONS_BAD_INPUT`）；环缺段或无 NURBS 数据的 other 段报 `E_PROFILE_FROM_RINGS_EXACT_UNAVAILABLE`。`buildProfileShape` 内部角度是弧度，故此处度 ÷ RADIAN。
+- `cad.compareSections(a, b, opts)`：两侧环都有 `segments` 时给出 `levels[].segmentsMatch`（逐环逐段比 line/arc/other，弧比圆心/半径/起点角（mod 360）/有符号扫角/ccw；容差 `segmentTol` 缺省 1e-6），并计入 `pass`；两侧都无段时字段缺省、行为不变。
 
 #### 3.2.4 新 op：`cad.bandProfiles(shape, opts)`（section_profiles.py 的 faijs 版）
 
@@ -305,21 +316,21 @@ type BandSeg =
 - 与 Python oracle 的有意差异见 §3.1 口径（SEAM_CURVE 解引用、CONICAL radius/semi_angle、summary 多 units/warnings、entities 只计非 COMPLEX）。
 - `step` 全量测试、ESLint、`verify-export-jsdoc`、分层检查通过。
 
-### P1 — 内核解析参数读面 + `cad.sections` 精确段 + `faceDetails`/`edgeDetails`
+### P1 — 内核解析参数读面 + `cad.sections` 精确段 + `faceDetails`/`edgeDetails` ✔ 2026-12-18 已完成
 
-**交付**
-1. L1：`brep/engine/types.ts` 增 `BrepCurveSnapshot` / `BrepSurfaceSnapshot`；`primitives.ts` 增可选 `curveData?` / `surfaceData?`。`occt-kernel/occt-primitives.ts` 直转 `k.curveData` / `k.surfaceData`；`brepkit-kernel/brepkitKernel.ts` 按 `getAnalyticSurfaceParams` / `curveType` 尽力实现（不支持返回 `undefined`）。
-2. `api/measure-query/index.ts`：`faceDetails` 补齐既有字段并加 `params`、`normal`；新增 `edgeDetails`（并在 op inventory/doc block 登记）。
-3. `api/sections/contract.ts` + `sections.ts`：`SectionRing.segments`（逐条交线边的 `curveData` → 投影成 `line/arc/other`；弧按参数域求 `startDeg/endDeg/ccw`）；`sections.ts` 现有穿环/排序/归一化逻辑不改；`notes` 增 `'segments-unavailable'`。
-4. `api/sections/sections-to-json.ts`：`fields` 增 `'segments'`；`api/sections/profile-from-rings.ts`：`exact?: boolean` 精确轮廓路径（line / centerSweepArc / bspline；与 `resample` 互斥）。
-5. `api/sections/compare.ts`（可选）：`compareSections` 支持 segments 差异（圆心/半径/扫角），缺省行为不变。
-6. 测试：`core/test/api/…`（sections segments 对已知解析值逐位）；occt 与 brepkit 引擎行为差异测试；`faceDetails` 回归（旧调用不破）。
+**实际交付**
+1. L1：`brep/engine/types.ts` 增 `BrepCurveSnapshot` / `BrepSurfaceSnapshot` / `BrepNurbsSurfaceData`；`primitives.ts` 增可选 `curveData?` / `surfaceData?`。`occt-kernel/occt-primitives.ts` 直转 `k.curveData` / `k.surfaceData`；`brepkit-kernel/brepkitKernel.ts` 由 `getAnalyticSurfaceParams` 映射 plane/cylinder/cone/sphere/torus，line/circle 由求值精确重建（带自检），其余返回 `undefined`；smlib 不实现。
+2. `api/measure-query/index.ts`：`faceDetails` 补齐 radius/axis/location，新增 `normal` / `params`；新增 `edgeDetails`（连同类型 `FaceParams` / `EdgeDetail` / `EdgeCurveParams` 经 api/index、api-namespace 导出；符号表、ops-api-inventory 中英手册、`MEASURE_OP_NAMES` 已同步）。
+3. `api/sections/contract.ts` + `segments.ts` + `sections.ts` + `section-face.ts`：`SectionRing.segments`（`Loop.edgeRuns` → `curveData` → 2D `line/arc/other`，弧角为度；`normalizeRings` 随环翻转/轮转段；无 `curveData` 的层 `notes: ['segments-unavailable']`；`pts` 与既有穿环/排序逻辑不变）。
+4. `api/sections/sections-to-json.ts` 增 `'segments'` 档；`api/sections/profile-from-rings.ts` 增 `exact?: boolean`（line / centerSweepArc（整圆拆两半）/ spline，与 `resample` 互斥，缺段报 `E_PROFILE_FROM_RINGS_EXACT_UNAVAILABLE`）。
+5. `api/sections/compare.ts`：`segmentTol` 选项 + `levels[].segmentsMatch`（两侧都有段时参与 `pass`）。
+6. 测试：`packages/core/test/api/sections-exact.test.ts`（19 tests）——occt `faceDetails`/`edgeDetails` 解析值、occt `sections` 的 box/cylinder/带孔板 segments（面积/圆心/半径/扫角/ccw）、sectionsToJson 三档、`profileFromRings exact` 成面面积、`compareSections` 段比对、`normalizeRings` 段翻转/轮转/样条反转；brepkit 下 faceDetails/edgeDetails 一致性与截面段如实输出。
 
-**验收**
-- 简单件（box、带圆孔板、圆柱）`sections().segments` 与解析值（圆心/半径/角度）误差 ≤ 1e-9。
-- Box_wires / 1_87 某件逐层 segments 与 Python profiles.json 的弧参数对拍通过。
-- 含曲面/过渡的件如实出 `other`（非 line/circle 不伪装）。
-- `profileFromRings({exact:true})` 生成轮廓后 `cad.volume` 与折线版本在同层误差更小（且 `cad.area(profile)` 与环 `area` 一致到 1e-9）。
+**验收结果**
+- box/带圆孔板/圆柱的 `sections().segments` 解析值误差 ≤ 1e-9（测试断言圆心/半径/扫角/面积）；`profileFromRings({exact:true})` 面积与解析值（πr²、200−4π）一致到 1e-6。
+- `faceDetails` 旧回归（`shape-introspection.test.ts` 15 tests）与 `sections-brep.test.ts`（19 tests）、`entry-boundary.test.ts`（6 tests）全绿。
+- 文档门禁（ops-api-inventory / script-face-jsdoc / export-jsdoc / doc-refs / md-wrap / md-links / type-equiv / translation-pairing / doc-typecheck）、分层检查、ESLint 通过。
+- **延后到 P2**：与 `profiles*.json` 的逐层弧参数对拍（需 Python oracle 与具体样件夹具，与 P2 的 bandProfiles 对拍一并做）；P1 以解析真值验证单层精确段。
 
 ### P2 — `cad.bandProfiles` 与 CLI 对拍
 

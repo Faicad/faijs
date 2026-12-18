@@ -27,12 +27,14 @@ import { BREP_HASH_BOUND } from '../brep/engine/types'
 import type {
   BrepBoundingBox,
   BrepCurveParameters,
+  BrepCurveSnapshot,
   BrepEdgeData,
   BrepEvolutionData,
   BrepHandle,
   BrepMeshResult,
   BrepNurbsCurveData,
   BrepSubShapeType,
+  BrepSurfaceSnapshot,
   BrepTessellateOptions,
   BrepUvBounds,
   ShapeType,
@@ -1562,6 +1564,7 @@ export async function createBrepkitPrimitives(): Promise<BrepkitEngineExtras> {
     // 那一处。2026-10-16 实测：归一后 assembly-pick-refs A3（concentric）
     // 从"解析不了"变为求解收敛。
     curveType(edge: BrepHandle): string { return String(kernel.getEdgeCurveType(asNum(edge))).toLowerCase() },
+    curveData(edge: BrepHandle): BrepCurveSnapshot | undefined { return brepkitCurveData(kernel, asNum(edge)) },
     curvePointAtParam(edge: BrepHandle, param: number): BrepVec3 {
       // evaluateEdgeCurve 返回 Float64Array [x,y,z]（非 JSON 字符串）
       return vec3Of(toNumArray(kernel.evaluateEdgeCurve(asNum(edge), param)))
@@ -1627,6 +1630,7 @@ export async function createBrepkitPrimitives(): Promise<BrepkitEngineExtras> {
     },
     curveLength(edge: BrepHandle): number { return Number(kernel.edgeLength(asNum(edge))) },
     surfaceType(face: BrepHandle): string { return String(kernel.getSurfaceType(asNum(face))) },
+    surfaceData(face: BrepHandle): BrepSurfaceSnapshot | undefined { return brepkitSurfaceData(kernel, asNum(face)) },
     surfaceNormal(face: BrepHandle, u: number, v: number): BrepVec3 {
       // evaluateSurfaceNormal(face,u,v) 返回 Float64Array [nx,ny,nz]；
       // 注意：getFaceNormal(face) 只接受 face 一个参数，不带 u/v，不能用于参数空间法向。
@@ -2048,6 +2052,143 @@ function toKernelMatrix(matrix: number[]): number[] {
     matrix[8], matrix[9], matrix[10], matrix[11],
     0, 0, 0, 1,
   ]
+}
+
+const bpSub = (a: BrepVec3, b: BrepVec3): BrepVec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z })
+const bpAdd = (a: BrepVec3, b: BrepVec3): BrepVec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z })
+const bpScale = (a: BrepVec3, s: number): BrepVec3 => ({ x: a.x * s, y: a.y * s, z: a.z * s })
+const bpDot = (a: BrepVec3, b: BrepVec3): number => a.x * b.x + a.y * b.y + a.z * b.z
+const bpCross = (a: BrepVec3, b: BrepVec3): BrepVec3 => ({
+  x: a.y * b.z - a.z * b.y,
+  y: a.z * b.x - a.x * b.z,
+  z: a.x * b.y - a.y * b.x,
+})
+const bpLen = (a: BrepVec3): number => Math.hypot(a.x, a.y, a.z)
+const bpDist = (a: BrepVec3, b: BrepVec3): number => bpLen(bpSub(a, b))
+const bpUnit = (a: BrepVec3): BrepVec3 | undefined => {
+  const l = bpLen(a)
+  return l > 1e-12 ? bpScale(a, 1 / l) : undefined
+}
+
+/**
+ * brepkit has no analytic curve-parameter getter. For the two analytic kinds
+ * our sections rely on, reconstruct the exact frame from curve evaluation
+ * (exact math on exact samples, not a fit):
+ * - line: point = eval(first), direction = unit(eval(last) - eval(first)), re-parameterised 0..len;
+ * - circle: circumcenter of three equally spaced samples, axis from the radial ×
+ *   tangent cross product, then re-parameterised 0..span with xDirection = radial at first.
+ * The reconstruction is self-checked against the kernel's own endpoint/mid samples;
+ * anything that does not line up returns undefined (never fabricated).
+ */
+function brepkitCurveData(kernel: BrepKitKernel, edge: number): BrepCurveSnapshot | undefined {
+  try {
+    const type = String(kernel.getEdgeCurveType(edge) ?? '').toLowerCase()
+    const range = toNumArray(kernel.getEdgeCurveParameters(edge))
+    const p0 = range[0] ?? 0
+    const p1 = range[1] ?? 0
+    const evalAt = (t: number): BrepVec3 => vec3Of(toNumArray(kernel.evaluateEdgeCurve(edge, t)))
+    if (type === 'line') {
+      const a = evalAt(p0)
+      const b = evalAt(p1)
+      const d = bpSub(b, a)
+      const len = bpLen(d)
+      const direction = bpUnit(d)
+      if (!(len > 1e-12) || direction === undefined) return undefined
+      return { kind: 'line', point: a, direction, first: 0, last: len }
+    }
+    if (type === 'circle') {
+      const span = p1 - p0
+      if (!(span > 1e-9)) return undefined
+      const a = evalAt(p0)
+      const b = evalAt(p0 + span / 3)
+      const c = evalAt(p0 + (2 * span) / 3)
+      const ab = bpSub(b, a)
+      const ac = bpSub(c, a)
+      const n = bpCross(ab, ac)
+      const nn = bpDot(n, n)
+      if (!(nn > 1e-18)) return undefined
+      const offset = bpScale(bpAdd(bpScale(bpCross(ac, n), bpDot(ab, ab)), bpScale(bpCross(n, ab), bpDot(ac, ac))), 1 / (2 * nn))
+      const center = bpAdd(a, offset)
+      const radial = bpSub(a, center)
+      const radius = bpLen(radial)
+      const xDirection = bpUnit(radial)
+      const d1 = toNumArray(kernel.evaluateEdgeCurveD1(edge, p0))
+      const tangent: BrepVec3 = { x: d1[3] ?? 0, y: d1[4] ?? 0, z: d1[5] ?? 0 }
+      const axis = xDirection === undefined ? undefined : bpUnit(bpCross(xDirection, tangent))
+      if (xDirection === undefined || axis === undefined || !(radius > 1e-12)) return undefined
+      const yDirection = bpCross(axis, xDirection)
+      const predict = (t: number): BrepVec3 =>
+        bpAdd(center, bpAdd(bpScale(xDirection, radius * Math.cos(t)), bpScale(yDirection, radius * Math.sin(t))))
+      const tol = 1e-6 * Math.max(1, radius)
+      if (bpDist(predict(span), evalAt(p1)) > tol || bpDist(predict(span / 2), evalAt(p0 + span / 2)) > tol) {
+        return undefined
+      }
+      return { kind: 'circle', center, axis, xDirection, radius, first: 0, last: span }
+    }
+  } catch {
+    return undefined
+  }
+  return undefined
+}
+
+/**
+ * brepkit `getAnalyticSurfaceParams(face)` returns a JSON record per surface
+ * kind ({type:'plane', normal, d} | cylinder {axis, origin, radius} | cone
+ * {apex, axis, halfAngle} | sphere {center, radius} | torus {center,
+ * majorRadius, minorRadius}). Only the fields the kernel actually reports are
+ * mapped; unknown frame slots stay omitted. `cone.halfAngle` is measured from
+ * the base plane (complement of the axis half-angle), hence semiAngle = π/2 − halfAngle.
+ */
+function brepkitSurfaceData(kernel: BrepKitKernel, face: number): BrepSurfaceSnapshot | undefined {
+  let raw: Record<string, unknown>
+  try {
+    raw = JSON.parse(kernel.getAnalyticSurfaceParams(face)) as Record<string, unknown>
+  } catch {
+    return undefined
+  }
+  if (!raw || typeof raw !== 'object') return undefined
+  const vec = (v: unknown): BrepVec3 | undefined => {
+    if (!Array.isArray(v) || v.length < 3) return undefined
+    const [x, y, z] = v.map(Number)
+    return Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) ? { x: x!, y: y!, z: z! } : undefined
+  }
+  switch (String(raw.type ?? '')) {
+    case 'plane': {
+      const normal = vec(raw.normal)
+      const d = Number(raw.d)
+      if (normal === undefined || !Number.isFinite(d)) return undefined
+      return { kind: 'plane', normal, location: bpScale(normal, d) }
+    }
+    case 'cylinder': {
+      const axis = vec(raw.axis)
+      const location = vec(raw.origin)
+      const radius = Number(raw.radius)
+      if (axis === undefined || location === undefined || !(radius >= 0)) return undefined
+      return { kind: 'cylinder', radius, location, axis }
+    }
+    case 'cone': {
+      const location = vec(raw.apex)
+      const axis = vec(raw.axis)
+      const halfAngle = Number(raw.halfAngle)
+      if (location === undefined || axis === undefined || !Number.isFinite(halfAngle)) return undefined
+      return { kind: 'cone', refRadius: 0, semiAngle: Math.PI / 2 - halfAngle, location, axis }
+    }
+    case 'sphere': {
+      const location = vec(raw.center)
+      const radius = Number(raw.radius)
+      if (location === undefined || !(radius >= 0)) return undefined
+      return { kind: 'sphere', radius, location }
+    }
+    case 'torus': {
+      const location = vec(raw.center)
+      const majorRadius = Number(raw.majorRadius)
+      const minorRadius = Number(raw.minorRadius)
+      if (location === undefined || !Number.isFinite(majorRadius) || !Number.isFinite(minorRadius)) return undefined
+      return { kind: 'torus', majorRadius, minorRadius, location }
+    }
+    default:
+      return undefined
+  }
 }
 
 /** wasm 返回的点/向量形态归一（数组 [x,y,z] 或 {x,y,z}）。 */

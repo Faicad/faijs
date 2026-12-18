@@ -98,6 +98,7 @@ export default {
   "volumeCenterOfMass": {},
   "shapeInfo": {},
   "faceDetails": {},
+  "edgeDetails": {},
   "projectPointOnEdge": {},
   "projectPointOnFace": {},
   "classifyPointOnFace": {},

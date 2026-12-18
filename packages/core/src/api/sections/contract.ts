@@ -28,6 +28,7 @@ import {
   signedArea2D,
 } from './plane-geometry'
 import { faijsError } from '../faijs-error'
+import { RADIAN } from '../../units'
 
 /** 契约版本。字段语义变化必须进位。 */
 export type SectionSetVersion = 1
@@ -46,6 +47,67 @@ export interface SectionPlane {
   axis?: 'x' | 'y' | 'z'
 }
 
+/** 精确直线段（`(u, v)` 平面内）。 */
+export interface SectionLineSegment {
+  kind: 'line'
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+/**
+ * 精确圆弧段（`(u, v)` 平面内，**角度一律为度**）。
+ * `startDeg`/`endDeg` 沿段走向：`endDeg = startDeg ± sweepDeg`（不归一到 [0, 360)，全圆为 ±360），
+ * `ccw=true` 表示沿 `(u, v)` 坐标系内角度增大方向走。
+ */
+export interface SectionArcSegment {
+  kind: 'arc'
+  cx: number
+  cy: number
+  r: number
+  startDeg: number
+  endDeg: number
+  ccw: boolean
+}
+
+/** `other` 段携带的 2D 精确样条（由 3D NURBS 控制点投影得到；投影是仿射变换，结果精确）。 */
+export interface SectionSpline2D {
+  degree: number
+  poles: Point2[]
+  weights?: number[]
+  knots: number[]
+  multiplicities: number[]
+  periodic: boolean
+  rational: boolean
+  first: number
+  last: number
+}
+
+/** 非 line/circle 交线段的曲线种类（如实标注，不伪装成圆弧）。 */
+export type SectionOtherCurveKind =
+  | 'ellipse'
+  | 'hyperbola'
+  | 'parabola'
+  | 'bspline'
+  | 'bezier'
+  | 'offset'
+  | 'other'
+
+/** 非 line/circle 段：给出真实端点与曲线种类；有 NURBS 数据时附 `spline`。 */
+export interface SectionOtherSegment {
+  kind: 'other'
+  curve: SectionOtherCurveKind
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  spline?: SectionSpline2D
+}
+
+/** 环的精确基元段（无离散采样，与环同向、同循环序）。 */
+export type SectionSegment = SectionLineSegment | SectionArcSegment | SectionOtherSegment
+
 /** 一个环。外环与孔环同构，靠 `parent` 区分。 */
 export interface SectionRing {
   /** 平面 2D 点，闭合环（首点不重复）。 */
@@ -58,6 +120,13 @@ export interface SectionRing {
   area: number
   /** 平面 2D 质心（面积加权）。 */
   centroid: Point2
+  /**
+   * 精确基元段（可选；引擎有 `curveData` 且该环由解析交线构成时给出）。
+   * 与 `pts` 同向（外环 CCW、孔环 CW），循环序以**段端点中字典序最小者**为起点——
+   * 折线 `pts` 的起点仍按采样点取最小，含圆弧时 `pts[0]` 可能落在弧中段，
+   * 两者起点不一定重合。角度字段单位为度。
+   */
+  segments?: SectionSegment[]
 }
 
 /** 一层截面的观测值。 */
@@ -260,6 +329,69 @@ export interface NormalizeRingsOptions {
   minArea?: number
 }
 
+/** `normalizeRings` 的原始环：纯点列，或带精确段的对象。 */
+export type RawSectionLoop = Point2[] | { pts: Point2[]; segments?: SectionSegment[] }
+
+/** 反转单个段的方向（line 换端；arc 换起止角并翻 ccw；other 换端并反转样条）。 */
+function flipSegment(seg: SectionSegment): SectionSegment {
+  if (seg.kind === 'line') {
+    return { kind: 'line', x1: seg.x2, y1: seg.y2, x2: seg.x1, y2: seg.y1 }
+  }
+  if (seg.kind === 'arc') {
+    return { kind: 'arc', cx: seg.cx, cy: seg.cy, r: seg.r, startDeg: seg.endDeg, endDeg: seg.startDeg, ccw: !seg.ccw }
+  }
+  const out: SectionOtherSegment = { kind: 'other', curve: seg.curve, x1: seg.x2, y1: seg.y2, x2: seg.x1, y2: seg.y1 }
+  if (seg.spline !== undefined) out.spline = reverseSpline2D(seg.spline)
+  return out
+}
+
+/** 反转样条方向：t' = first + last − t（knots 镜像反转、poles/weights 倒序）。 */
+function reverseSpline2D(sp: SectionSpline2D): SectionSpline2D {
+  const sum = sp.first + sp.last
+  const out: SectionSpline2D = {
+    degree: sp.degree,
+    poles: [...sp.poles].reverse(),
+    knots: [...sp.knots].map((k) => sum - k).reverse(),
+    multiplicities: [...sp.multiplicities].reverse(),
+    periodic: sp.periodic,
+    rational: sp.rational,
+    first: sp.first,
+    last: sp.last,
+  }
+  if (sp.weights !== undefined) out.weights = [...sp.weights].reverse()
+  return out
+}
+
+/** 反转段的循环序并翻转每段方向（环反向时用）。 */
+function reverseSegmentCycle(segments: SectionSegment[]): SectionSegment[] {
+  const out: SectionSegment[] = []
+  for (let i = segments.length - 1; i >= 0; i--) out.push(flipSegment(segments[i]!))
+  return out
+}
+
+function segmentStartPoint(seg: SectionSegment): Point2 {
+  if (seg.kind === 'arc') {
+    const a = seg.startDeg / RADIAN
+    return [seg.cx + seg.r * Math.cos(a), seg.cy + seg.r * Math.sin(a)]
+  }
+  return [seg.x1, seg.y1]
+}
+
+/** 把段循环序旋转到"段起点中字典序最小者"开头（与 `rotateToCanonicalStart` 同口径）。 */
+function rotateSegmentsToCanonicalStart(segments: SectionSegment[]): SectionSegment[] {
+  if (segments.length <= 1) return segments
+  let best = 0
+  let bp = segmentStartPoint(segments[0]!)
+  for (let i = 1; i < segments.length; i++) {
+    const p = segmentStartPoint(segments[i]!)
+    if (p[0] < bp[0] || (p[0] === bp[0] && p[1] < bp[1])) {
+      best = i
+      bp = p
+    }
+  }
+  return best === 0 ? segments : [...segments.slice(best), ...segments.slice(0, best)]
+}
+
 /**
  * 原始 2D 环 → 契约化的 `SectionRing[]`。
  *
@@ -273,14 +405,21 @@ export interface NormalizeRingsOptions {
  * 输出顺序：外环、其全部孔环、下一个外环……因此孔环的 `parent` 恒指向**前面**的
  * 某个下标。嵌套只支持一层（孔中岛按独立岛处理），与 `section-face.ts` 的既有边界一致。
  *
- * @param rawLoops - 已投影到 `(u, v)` 的 2D 环（走向任意、首点不重复）。
+ * 输入环可带 `segments`（精确段）：段随环一同做朝向翻转（反向循环序 + 翻每段方向）
+ * 并旋转到"段起点中字典序最小者"开头；`pts` 的起点仍按采样点规则取最小，两者不一定重合。
+ *
+ * @param rawLoops - 已投影到 `(u, v)` 的 2D 环（走向任意、首点不重复），可附带精确段。
  * @param opts - 量化位数与面积下限。
  * @returns 契约化的环数组。
  */
-export function normalizeRings(rawLoops: Point2[][], opts: NormalizeRingsOptions): SectionRing[] {
+export function normalizeRings(rawLoops: RawSectionLoop[], opts: NormalizeRingsOptions): SectionRing[] {
   const minArea = opts.minArea ?? 0
   const items = rawLoops
-    .map((pts) => ({ pts, area: signedArea2D(pts) }))
+    .map((raw) => {
+      const pts = Array.isArray(raw) ? raw : raw.pts
+      const segments = Array.isArray(raw) ? undefined : raw.segments
+      return { pts, segments: segments && segments.length > 0 ? segments : undefined, area: signedArea2D(pts) }
+    })
     .filter((it) => it.pts.length >= 3 && Math.abs(it.area) > 0 && Math.abs(it.area) >= minArea)
   if (items.length === 0) return []
 
@@ -309,21 +448,26 @@ export function normalizeRings(rawLoops: Point2[][], opts: NormalizeRingsOptions
     const isHole = parent >= 0
     let pts = it.pts
     let area = it.area
+    let segments = it.segments
     const wantPositive = !isHole
     if (wantPositive !== area > 0) {
       pts = reverseLoop(pts)
       area = -area
+      if (segments) segments = reverseSegmentCycle(segments)
     }
     pts = rotateToCanonicalStart(pts)
+    if (segments) segments = rotateSegmentsToCanonicalStart(segments)
     const centroid = polygonCentroid2D(pts)
     const d = opts.digits
-    rings.push({
+    const ring: SectionRing = {
       pts: pts.map((p) => [quantize(p[0], d), quantize(p[1], d)] as Point2),
       isHole,
       parent,
       area: quantize(area, Math.max(d, 8)),
       centroid: [quantize(centroid[0], d), quantize(centroid[1], d)],
-    })
+    }
+    if (segments) ring.segments = segments
+    rings.push(ring)
   }
 
   for (const o of outerOf) {

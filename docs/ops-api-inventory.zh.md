@@ -787,7 +787,7 @@ const blade = cad.loft(profs, { ruled: true })
 
 **同步**。每层一个轮廓面（`Shape[]`）。
 
-> 逆向建模的主路径：`cad_mesh.sections` → 本 op → `cad.loft`。`resample` / `align` / `ccw` 是**放样契约**而非风格偏好——各层点数不同、起点漂移、顺逆向混杂都会让直纹 面扭成麻花。空层被跳过（不产出假轮廓），返回顺序与所选层一致。
+> 逆向建模的主路径：`cad_mesh.sections` → 本 op → `cad.loft`。`resample` / `align` / `ccw` 是**放样契约**而非风格偏好——各层点数不同、起点漂移、顺逆向混杂都会让直纹 面扭成麻花。空层被跳过（不产出假轮廓），返回顺序与所选层一致。`exact: true` 时 直接用环的精确 `segments`（line → line；arc → centerSweepArc，度；带样条的 other → spline），不再采样 `pts`，与 `resample` 互斥；缺段报 `E_PROFILE_FROM_RINGS_EXACT_UNAVAILABLE`。
 
 ### 3.30 `punchHole` ✅
 
@@ -3463,7 +3463,7 @@ const full = cad.sectionsToJson(sec)
 
 **同步**。JSON 字符串（宿主的 `--save 名字=路径` 可直接落盘）。
 
-> 这是 `SectionSet` 的**唯一导出通道**：产物是字符串，宿主的运行器直接落盘 （如 faijs-step 的 `fai_run.mjs scan.fai.js --save json=out/sections.json`；本仓 `faijs` CLI 没有 `--save`），不需要新增文件 IO op，也不受 `scriptExportPolicy: 'noop'` 门禁。`fields: 'areas'` 只出 A(z) 表（几十 KB）， 要拿去和 Python 的测量结果比对就用这档。
+> 这是 `SectionSet` 的**唯一导出通道**：产物是字符串，宿主的运行器直接落盘 （如 faijs-step 的 `fai_run.mjs scan.fai.js --save json=out/sections.json`；本仓 `faijs` CLI 没有 `--save`），不需要新增文件 IO op，也不受 `scriptExportPolicy: 'noop'` 门禁。`fields: 'areas'` 只出 A(z) 表（几十 KB）， 要拿去和 Python 的测量结果比对就用这档；`fields: 'segments'` 只出每环精确段 （line/arc/other，不带 `pts`，弧角为度）；`fields: 'all'` 两者都带。环没有精确段时 不输出 `segments` 字段。
 
 ### 8.60 `shapeType` ✅
 
@@ -3584,24 +3584,41 @@ const cam = cad.viewCamera({ dir: [1, -1, 1] })
 
 ## 9. 测量类操作（inputs ≥ 1）
 
-### 9.1 `faceDetails` ✅
+### 9.1 `edgeDetails` ✅
 
-逐面内省：返回每个面的曲面类型、面积等明细。 按需调用（大件全量遍历有开销）。只读操作，不改形状。所有 BREP 引擎可用。 radius/axis/location 在引擎不支持时为 undefined（降级而非抛错）。
+逐边内省：返回每条边的曲线类型、参数域与解析曲线参数等明细。 按需调用（大件全量遍历有开销）。只读操作，不改形状。所有 BREP 引擎可用。 引擎不支持精确曲线参数（无 L1 `curveData`）时 `curve` 为 undefined（降级而非抛错）。 `p1`/`p2` 是曲线参数 `a`/`b` 处的点（与内核 `curvePointAtParam` 一致），`a`/`b` 及 `curve.first`/`curve.last` 为内核原生参数（圆锥曲线为弧度；乘 `RADIAN` 得度）。
 
 ```js
-const details = cad.faceDetails(part0)
-details.forEach(d => console.log(d.index, d.surfaceType, d.radius))
+const edges = cad.edgeDetails(part0)
+edges.filter(e => e.curveKind === 'circle').forEach(e => console.log(e.curve?.radius, e.a, e.b))
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shape` | `Shape` | ✅ | — | 被内省的形状 |
 
-**同步**。object[] 每个面的明细 `Array<{ index, surfaceType, radius?, axis?, location?, area }>`。
+**同步**。object[] 每条边的明细 `Array<{ index, curveKind, p1, p2, a, b, curve? }>`。
 
-> 中立 op：直连 L1 契约 `getSubShapes('face')` + `surfaceType` + `getSurfaceArea`。radius/axis/location 在引擎不支持时为 undefined。
+> 中立 op：直连 L1 契约 `getSubShapes('edge')` + `curveType` + `curveParameters` + `curvePointAtParam`，并尽力读取可选 `curveData`。
 
-### 9.2 `shapeInfo` ✅
+### 9.2 `faceDetails` ✅
+
+逐面内省：返回每个面的曲面类型、面积与解析参数等明细。 按需调用（大件全量遍历有开销）。只读操作，不改形状。所有 BREP 引擎可用。 引擎不支持精确曲面参数（无 L1 `surfaceData`）时 radius/axis/location/normal/params 为 undefined（降级而非抛错）。
+
+```js
+const details = cad.faceDetails(part0)
+details.forEach(d => console.log(d.index, d.surfaceType, d.radius, d.normal))
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | 被内省的形状 |
+
+**同步**。object[] 每个面的明细 `Array<{ index, surfaceType, radius?, axis?, location?, area, normal?, params? }>`。
+
+> 中立 op：直连 L1 契约 `getSubShapes('face')` + `surfaceType` + `getSurfaceArea`，并尽力读取可选 `surfaceData` 与 `surfaceNormal` （uvBounds 中心处的朝外单位法向，已含面 orientation）。无 `surfaceData` 的引擎（smlib）只给 index/surfaceType/area/normal。
+
+### 9.3 `shapeInfo` ✅
 
 形状内省：返回面/边/顶点/实体计数、水密性判定与曲面类型分布。 只读操作：不改形状、不进布尔。所有 BREP 引擎可用（L1 契约 `getSubShapes` + `surfaceType` + `getSurfaceArea`）。
 
@@ -3618,7 +3635,7 @@ console.log(info.faces, info.surfaceTypes.cylinder)
 
 > 中立 op：直连 L1 契约，无引擎绑定。`watertight` 判定基于： solid 存在且面/边计数 > 0。曲面类型经 `surfaceType` 枚举。
 
-### 9.3 `volumeCenterOfMass` ✅
+### 9.4 `volumeCenterOfMass` ✅
 
 体积质心（实体/面集合的体积加权质心）。 与 `linearCenterOfMass`（线框质心，仅 occt）的区别： - 本函数走 L1 契约 `getCenterOfMass`，**所有 BREP 引擎可用**（非平台 op）。 - 实体请用本函数；`linearCenterOfMass` 仅用于 wire/edge，实体上误差巨大。 返回脚本面统一数组惯例 `[x, y, z]`（与 `linearCenterOfMass` / 包围盒一致）； TS/库面如需 `{x, y, z}` 对象形态，用 `measureVolumeProps`（`api/generated/measurement.ts`）。
 
@@ -3891,7 +3908,7 @@ const svg = cad.toSVG(box, 'iso')
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain
 结构: compound
 查询: area / asset / bboxCenter / bboxMax / bboxMin / bounds3D / centerOfMass / classifyPointOnFace / compareSections / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeCount / edgeRef / faceBySelector / faceCount / faceFrame / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / planeFrame / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / sections / sectionsToJson / shapeType / subShapeCount / uvFromPoint / vertexCount / vertexPosition / viewCamera / volume
-测量: faceDetails / shapeInfo / volumeCenterOfMass
+测量: edgeDetails / faceDetails / shapeInfo / volumeCenterOfMass
 布尔: commonCells
 导出: export3mf / exportBrep / exportStep / exportStepInfo / exportStl
 视图: toMultiviewPNG / toMultiviewSVG / toPNG / toSVG

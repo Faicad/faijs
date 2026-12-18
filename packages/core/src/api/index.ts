@@ -76,11 +76,12 @@ export { draftPrism } from './solid-offset'
 export {
   containsPoint, distanceBetween, inertia, linearCenterOfMass,
   volumeCenterOfMass,
-  shapeInfo, faceDetails,
+  shapeInfo, faceDetails, edgeDetails,
   projectPointOnEdge, projectPointOnFace, classifyPointOnFace,
   uvFromPoint, vertexPosition, subShapeCount, iterShapes,
   liftCurve2d, commonCells,
   type SubShapeType, type ShapeInfoResult, type SurfaceTypeCounts, type FaceDetail,
+  type FaceParams, type EdgeDetail, type EdgeCurveParams,
 } from './measure-query'
 // S4（occt-wasm op 接入）：通用布尔族（方案 §3.4.5）。`boolean` 是 cad 面的名字
 // （`api-namespace.ts` 的键）；它此前在库里被整批平铺只是因为「导出面 ⊇ cad 面」

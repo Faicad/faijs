@@ -19,12 +19,14 @@
 import type {
   BrepBoundingBox,
   BrepCurveParameters,
+  BrepCurveSnapshot,
   BrepEdgeData,
   BrepEvolutionData,
   BrepHandle,
   BrepMeshResult,
   BrepNurbsCurveData,
   BrepSubShapeType,
+  BrepSurfaceSnapshot,
   BrepTessellateOptions,
   BrepUvBounds,
   BrepVec3,
@@ -555,6 +557,21 @@ export interface BrepEngineApi {
    */
   getNurbsCurveData(edge: BrepHandle): BrepNurbsCurveData | null
   interpolatePoints(points: BrepVec3[], degree: number): BrepHandle
+
+  /**
+   * Exact analytic parameters of an edge's curve (line point/direction, circle
+   * center/axis/xDirection/radius, parameter domain `first..last`; angles in
+   * radians). Optional capability: callers must treat a missing method or an
+   * `undefined` result as "this engine cannot report exact curve parameters"
+   * and say so instead of fitting a curve from samples.
+   */
+  curveData?(edge: BrepHandle): BrepCurveSnapshot | undefined
+  /**
+   * Exact analytic parameters of a face's surface (plane normal/location,
+   * cylinder radius/axis, cone semiAngle, sphere radius, torus radii; angles
+   * in radians). Same optional rule as `curveData`.
+   */
+  surfaceData?(face: BrepHandle): BrepSurfaceSnapshot | undefined
 
   /**
    * Raise the degree of a B-spline edge's basis curve by `elevateBy` (exact:

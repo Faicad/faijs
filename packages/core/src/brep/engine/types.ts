@@ -183,6 +183,83 @@ export interface BrepNurbsCurveData {
   weights: number[]
 }
 
+/**
+ * Exact analytic parameters of an edge's curve (neutral snapshot of
+ * `OcctKernel.curveData`). `first`/`last` bound the edge on the curve; angles
+ * and parameters stay in the kernel's native radians. `kind` matches
+ * `curveType(edge)`.
+ */
+export type BrepCurveSnapshot =
+  | { kind: 'line'; point: BrepVec3; direction: BrepVec3; first: number; last: number }
+  | { kind: 'circle'; center: BrepVec3; axis: BrepVec3; xDirection: BrepVec3; radius: number; first: number; last: number }
+  | {
+      kind: 'ellipse' | 'hyperbola'
+      center: BrepVec3
+      axis: BrepVec3
+      majorDirection: BrepVec3
+      majorRadius: number
+      minorRadius: number
+      first: number
+      last: number
+    }
+  | { kind: 'parabola'; vertex: BrepVec3; axis: BrepVec3; xDirection: BrepVec3; focal: number; first: number; last: number }
+  | { kind: 'bspline'; bspline: BrepNurbsCurveData; first: number; last: number }
+  | { kind: 'bezier' | 'offset' | 'other'; bspline?: BrepNurbsCurveData; first: number; last: number }
+
+/** NURBS control data of a face's surface (neutral mirror of occt-wasm `NurbsSurfaceData`). */
+export interface BrepNurbsSurfaceData {
+  degreeU: number
+  degreeV: number
+  /** `poles[i][j]` — i-th pole along u, j-th along v. */
+  poles: BrepVec3[][]
+  /** Present only on rational surfaces. */
+  weights?: number[][]
+  knotsU: number[]
+  knotsV: number[]
+  multiplicitiesU: number[]
+  multiplicitiesV: number[]
+  periodicU: boolean
+  periodicV: boolean
+}
+
+/**
+ * Exact analytic parameters of a face's surface (neutral snapshot of
+ * `OcctKernel.surfaceData`). Angles (`semiAngle`) stay in native radians.
+ * Frame fields that a specific engine cannot report are omitted rather than
+ * fabricated.
+ */
+export type BrepSurfaceSnapshot =
+  | { kind: 'plane'; normal: BrepVec3; location: BrepVec3; xDirection?: BrepVec3; isDirect?: boolean }
+  | {
+      kind: 'cylinder'
+      radius: number
+      location: BrepVec3
+      axis: BrepVec3
+      xDirection?: BrepVec3
+      isDirect?: boolean
+    }
+  | {
+      kind: 'cone'
+      refRadius: number
+      semiAngle: number
+      location: BrepVec3
+      axis: BrepVec3
+      xDirection?: BrepVec3
+      isDirect?: boolean
+    }
+  | { kind: 'sphere'; radius: number; location: BrepVec3; axis?: BrepVec3; xDirection?: BrepVec3; isDirect?: boolean }
+  | {
+      kind: 'torus'
+      majorRadius: number
+      minorRadius: number
+      location: BrepVec3
+      axis?: BrepVec3
+      xDirection?: BrepVec3
+      isDirect?: boolean
+    }
+  | { kind: 'bspline'; bspline: BrepNurbsSurfaceData }
+  | { kind: 'bezier' | 'revolution' | 'extrusion' | 'offset' | 'other'; bspline?: BrepNurbsSurfaceData }
+
 /** 曲面 UV 边界。 */
 export interface BrepUvBounds {
   uMin: number

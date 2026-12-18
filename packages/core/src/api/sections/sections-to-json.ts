@@ -31,12 +31,12 @@ import { expandLevels } from './contract'
 import { quantize } from './plane-geometry'
 import { faijsError } from '../faijs-error'
 
-/** 导出档位：只出面积表 / 出完整环。 */
-export type SectionsJsonFields = 'areas' | 'rings' | 'all'
+/** 导出档位：只出面积表 / 出完整环 / 只出精确段 / 环与段全出。 */
+export type SectionsJsonFields = 'areas' | 'rings' | 'segments' | 'all'
 
 /** `cad.sectionsToJson` 参数。 */
 export interface SectionsToJsonOptions {
-  /** 档位；缺省 `'all'`（等价于 `'rings'`，即带完整点列）。 */
+  /** 档位；缺省 `'all'`（环的 `pts` 与精确 `segments` 全带）。 */
   fields?: SectionsJsonFields
   /** 只导部分层（与 `sections` 的 `levels` 同写法）。 */
   levels?: LevelsSpec
@@ -61,7 +61,9 @@ export interface SectionsToJsonOptions {
  *       （如 faijs-step 的 `fai_run.mjs scan.fai.js --save json=out/sections.json`；本仓
  *       `faijs` CLI 没有 `--save`），不需要新增文件 IO op，也不受
  *       `scriptExportPolicy: 'noop'` 门禁。`fields: 'areas'` 只出 A(z) 表（几十 KB），
- *       要拿去和 Python 的测量结果比对就用这档。
+ *       要拿去和 Python 的测量结果比对就用这档；`fields: 'segments'` 只出每环精确段
+ *       （line/arc/other，不带 `pts`，弧角为度）；`fields: 'all'` 两者都带。环没有精确段时
+ *       不输出 `segments` 字段。
  * @example
  * const areas = cad.sectionsToJson(sec, { fields: 'areas' })
  * const full = cad.sectionsToJson(sec)
@@ -72,17 +74,19 @@ export function sectionsToJson(set: SectionSet, opts?: SectionsToJsonOptions): s
   }
   const options = opts ?? {}
   const fields: SectionsJsonFields = options.fields ?? 'all'
-  if (fields !== 'areas' && fields !== 'rings' && fields !== 'all') {
-    throw faijsError('E_SECTIONS_BAD_INPUT', `sectionsToJson: fields must be 'areas' | 'rings' | 'all', got ${JSON.stringify(fields)}`, {
-      hint: "fields:'areas' 只出 A(z) 表（几十 KB）；缺省 'all' 带完整点列。",
-    })
+  if (fields !== 'areas' && fields !== 'rings' && fields !== 'segments' && fields !== 'all') {
+    throw faijsError(
+      'E_SECTIONS_BAD_INPUT',
+      `sectionsToJson: fields must be 'areas' | 'rings' | 'segments' | 'all', got ${JSON.stringify(fields)}`,
+      { hint: "fields:'areas' 只出 A(z) 表（几十 KB）；'rings' 出点列；'segments' 出精确段；缺省 'all' 全带。" },
+    )
   }
   const want = options.levels === undefined ? undefined : expandLevels(options.levels)
   const digits = typeof options.digits === 'number' ? options.digits : undefined
 
   const levels = set.levels
     .filter((l) => want === undefined || want.some((at) => Math.abs(at - l.at) <= 1e-9))
-    .map((l) => projectLevel(l, fields === 'areas' ? 'areas' : 'rings', digits))
+    .map((l) => projectLevel(l, fields, digits))
 
   const payload = {
     v: set.v,
@@ -96,7 +100,11 @@ export function sectionsToJson(set: SectionSet, opts?: SectionsToJsonOptions): s
   return options.pretty ? JSON.stringify(payload, null, 2) : JSON.stringify(payload)
 }
 
-function projectLevel(level: SectionLevel, mode: 'areas' | 'rings', digits?: number): Record<string, unknown> {
+function projectLevel(
+  level: SectionLevel,
+  mode: 'areas' | 'rings' | 'segments' | 'all',
+  digits?: number,
+): Record<string, unknown> {
   const base: Record<string, unknown> = {
     at: level.at,
     area: level.area,
@@ -105,12 +113,19 @@ function projectLevel(level: SectionLevel, mode: 'areas' | 'rings', digits?: num
   }
   if (level.notes && level.notes.length > 0) base.notes = level.notes
   if (mode === 'areas') return base
-  base.rings = level.rings.map((r) => ({
-    pts: digits === undefined ? r.pts : r.pts.map((p) => [quantize(p[0], digits), quantize(p[1], digits)]),
-    isHole: r.isHole,
-    parent: r.parent,
-    area: r.area,
-    centroid: digits === undefined ? r.centroid : [quantize(r.centroid[0], digits), quantize(r.centroid[1], digits)],
-  }))
+  const wantPts = mode === 'rings' || mode === 'all'
+  const wantSegments = mode === 'segments' || mode === 'all'
+  base.rings = level.rings.map((r) => {
+    const out: Record<string, unknown> = {}
+    if (wantPts) {
+      out.pts = digits === undefined ? r.pts : r.pts.map((p) => [quantize(p[0], digits), quantize(p[1], digits)])
+    }
+    out.isHole = r.isHole
+    out.parent = r.parent
+    out.area = r.area
+    out.centroid = digits === undefined ? r.centroid : [quantize(r.centroid[0], digits), quantize(r.centroid[1], digits)]
+    if (wantSegments && r.segments !== undefined && r.segments.length > 0) out.segments = r.segments
+    return out
+  })
   return base
 }

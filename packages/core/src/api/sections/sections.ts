@@ -24,7 +24,7 @@ import { getBrepApi } from '../../brep/handle-bridge'
 import { buildSectionFace, chainLoops, collectSectionEdges, sampleEdge } from '../section-face'
 import type { Point2, Vec3 } from './plane-geometry'
 import { project2D } from './plane-geometry'
-import type { SectionLevel, SectionRing, SectionSet, SectionsOptions } from './contract'
+import type { SectionLevel, SectionRing, SectionSet, SectionsOptions, RawSectionLoop } from './contract'
 import {
   DEFAULT_DIGITS,
   DEFAULT_SECTION_TOL,
@@ -34,6 +34,7 @@ import {
   normalizeRings,
   resolveSectionPlane,
 } from './contract'
+import { loopSegments } from './segments'
 import { faijsError } from '../faijs-error'
 
 /**
@@ -129,16 +130,29 @@ export function sections(shape: Shape, opts: SectionsOptions): SectionSet {
       }
       const curves = normalize ? raw.map((c) => kernel.translate(c, cx, cy, cz)) : raw
 
-      // ── 环：穿环后投影到 (u, v)。串不成环 → 该层降级为空层 + note，不中断。 ──
+      // ── 环：穿环后投影到 (u, v)，同时从 curveData 读精确段（line/arc/other）。 ──
       let rings: SectionRing[] = []
       let notes: string[] | undefined
       try {
         const { edgeHandles } = collectSectionEdges(kernel, curves)
         const edges = edgeHandles.map((e) => sampleEdge(kernel, e, tol))
-        const loops3d = chainLoops(kernel, edges).map((l) => trimClosingDuplicate(l.points))
-        const loops2d: Point2[][] = loops3d.map((pts) => pts.map((p) => project2D(p as Vec3, basis, plane.point)))
-        rings = normalizeRings(loops2d, { digits, minArea })
-        if (rings.length === 0 && loops3d.length > 0) notes = ['tangent']
+        const loops = chainLoops(kernel, edges)
+        const canSegments = typeof kernel.curveData === 'function'
+        const rawLoops: RawSectionLoop[] = loops.map((loop) => {
+          const pts3 = trimClosingDuplicate(loop.points)
+          const pts2: Point2[] = pts3.map((p) => project2D(p as Vec3, basis, plane.point))
+          if (!canSegments) return pts2
+          let segs
+          try {
+            segs = loopSegments(kernel, loop, { point: plane.point, normal: plane.normal, u: plane.u, v: plane.v })
+          } catch {
+            segs = undefined
+          }
+          return segs && segs.length > 0 ? { pts: pts2, segments: segs } : pts2
+        })
+        rings = normalizeRings(rawLoops, { digits, minArea })
+        if (rings.length === 0 && loops.length > 0) notes = ['tangent']
+        else if (!canSegments && rings.length > 0) notes = ['segments-unavailable']
       } catch {
         notes = ['open-chain']
       }

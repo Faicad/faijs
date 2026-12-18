@@ -14,7 +14,7 @@
  */
 
 import type { Point2 } from './plane-geometry'
-import type { SectionRing, SectionSet } from './contract'
+import type { SectionRing, SectionSegment, SectionSet, SectionSpline2D } from './contract'
 import { faijsError } from '../faijs-error'
 
 /** `cad.compareSections` 参数（全部有缺省）。 */
@@ -29,6 +29,8 @@ export interface SectionCompareOptions {
   hausdorff?: number
   /** 层的 `at` 匹配容差（mm）；缺省 `max(1e-6, 1e-6·|at|)`。 */
   levelTol?: number
+  /** 精确段比较容差（mm 与度同数值）；缺省 `1e-6`。 */
+  segmentTol?: number
 }
 
 /** 单层对比结果。 */
@@ -47,6 +49,11 @@ export interface SectionCompareLevel {
   hausdorff: number
   /** 该层是否三项全部在容差内。 */
   pass: boolean
+  /**
+   * 两侧环都有 `segments` 时的精确段一致性（缺省不出现；一侧有一段索引侧缺段时记 `false`）。
+   * 参与 `pass` 判定。
+   */
+  segmentsMatch?: boolean
 }
 
 /** 对比报告。 */
@@ -99,6 +106,7 @@ export function compareSections(a: SectionSet, b: SectionSet, opts?: SectionComp
   const areaRelTol = options.areaRel ?? 1e-3
   const centroidTol = options.centroid ?? 0.05
   const hausTol = options.hausdorff ?? 0.05
+  const segTol = options.segmentTol ?? 1e-6
 
   const missingInA: number[] = []
   const missingInB: number[] = []
@@ -129,9 +137,23 @@ export function compareSections(a: SectionSet, b: SectionSet, opts?: SectionComp
     const rel = Math.abs(areaDiff) / Math.max(Math.abs(la.area), 1e-12)
     const centroidDist = distance2D(netCentroid(la.rings), netCentroid(lb.rings))
     const haus = hausdorffOneWay(lb.rings, la.rings, HAUSDORFF_SAMPLE_CAP)
+    const hasSegsA = la.rings.some((r) => r.segments !== undefined && r.segments.length > 0)
+    const hasSegsB = lb.rings.some((r) => r.segments !== undefined && r.segments.length > 0)
+    const segmentsMatch = hasSegsA || hasSegsB ? compareRingSegments(la.rings, lb.rings, segTol) : undefined
     const pass =
-      Math.abs(areaDiff) <= areaAbs || rel <= areaRelTol ? centroidDist <= centroidTol && haus <= hausTol : false
-    return { at, areaA: la.area, areaB: lb.area, areaDiff, areaRel: rel, centroidDist, hausdorff: haus, pass }
+      (Math.abs(areaDiff) <= areaAbs || rel <= areaRelTol) && centroidDist <= centroidTol && haus <= hausTol &&
+      segmentsMatch !== false
+    return {
+      at,
+      areaA: la.area,
+      areaB: lb.area,
+      areaDiff,
+      areaRel: rel,
+      centroidDist,
+      hausdorff: haus,
+      pass,
+      ...(segmentsMatch !== undefined ? { segmentsMatch } : {}),
+    }
   })
 
   let volumeIntegralDiff = 0
@@ -180,6 +202,78 @@ function netCentroid(rings: SectionRing[]): Point2 {
 
 function distance2D(a: Point2, b: Point2): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1])
+}
+
+/** 逐环逐段比较精确段（line/arc/other；角度按度差与 360 取模比较）。 */
+function compareRingSegments(a: SectionRing[], b: SectionRing[], tol: number): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const sa = a[i]!.segments
+    const sb = b[i]!.segments
+    if (!sa || !sb || sa.length !== sb.length) return false
+    for (let j = 0; j < sa.length; j++) {
+      if (!sameSegment(sa[j]!, sb[j]!, tol)) return false
+    }
+  }
+  return true
+}
+
+function sameNumber(a: number, b: number, tol: number): boolean {
+  return Math.abs(a - b) <= tol
+}
+
+function sameAngle(a: number, b: number, tol: number): boolean {
+  const d = Math.abs(a - b) % 360
+  return Math.min(d, 360 - d) <= tol
+}
+
+function sameSpline(a: SectionSpline2D, b: SectionSpline2D, tol: number): boolean {
+  if (a.degree !== b.degree || a.periodic !== b.periodic || a.rational !== b.rational) return false
+  if (!sameNumber(a.first, b.first, tol) || !sameNumber(a.last, b.last, tol)) return false
+  if (a.knots.length !== b.knots.length || a.multiplicities.length !== b.multiplicities.length) return false
+  for (let i = 0; i < a.knots.length; i++) {
+    if (!sameNumber(a.knots[i]!, b.knots[i]!, tol)) return false
+    if (a.multiplicities[i] !== b.multiplicities[i]) return false
+  }
+  if (a.poles.length !== b.poles.length) return false
+  for (let i = 0; i < a.poles.length; i++) {
+    if (!sameNumber(a.poles[i]![0], b.poles[i]![0], tol) || !sameNumber(a.poles[i]![1], b.poles[i]![1], tol)) return false
+  }
+  if ((a.weights !== undefined) !== (b.weights !== undefined)) return false
+  if (a.weights !== undefined && b.weights !== undefined) {
+    if (a.weights.length !== b.weights.length) return false
+    for (let i = 0; i < a.weights.length; i++) if (!sameNumber(a.weights[i]!, b.weights[i]!, tol)) return false
+  }
+  return true
+}
+
+function sameSegment(a: SectionSegment, b: SectionSegment, tol: number): boolean {
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'line' && b.kind === 'line') {
+    return (
+      sameNumber(a.x1, b.x1, tol) && sameNumber(a.y1, b.y1, tol) &&
+      sameNumber(a.x2, b.x2, tol) && sameNumber(a.y2, b.y2, tol)
+    )
+  }
+  if (a.kind === 'arc' && b.kind === 'arc') {
+    return (
+      sameNumber(a.cx, b.cx, tol) && sameNumber(a.cy, b.cy, tol) && sameNumber(a.r, b.r, tol) &&
+      sameAngle(a.startDeg, b.startDeg, tol) && sameNumber(a.endDeg - a.startDeg, b.endDeg - b.startDeg, tol) &&
+      a.ccw === b.ccw
+    )
+  }
+  if (a.kind === 'other' && b.kind === 'other') {
+    if (a.curve !== b.curve) return false
+    if (
+      !sameNumber(a.x1, b.x1, tol) || !sameNumber(a.y1, b.y1, tol) ||
+      !sameNumber(a.x2, b.x2, tol) || !sameNumber(a.y2, b.y2, tol)
+    ) {
+      return false
+    }
+    if ((a.spline !== undefined) !== (b.spline !== undefined)) return false
+    return a.spline === undefined || b.spline === undefined || sameSpline(a.spline, b.spline, tol)
+  }
+  return false
 }
 
 /** 单向 Hausdorff：`from` 的采样点到 `to` 的所有环边的最短距离的上确界。 */
