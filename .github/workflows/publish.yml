@@ -78,6 +78,19 @@ jobs:
         # output, which breaks the Assert-Tarball whitelist parsing.
         run: npm install -g npm@11
 
+      - name: Verify OIDC environment
+        shell: pwsh
+        run: |
+          Write-Host "npm path: $((Get-Command npm).Source)"
+          Write-Host "npm version: $(npm --version)"
+          Write-Host "node version: $(node --version)"
+          Write-Host "registry: $(npm config get registry)"
+          Write-Host "ACTIONS_ID_TOKEN_REQUEST_URL present: $([bool]$env:ACTIONS_ID_TOKEN_REQUEST_URL)"
+          Write-Host "ACTIONS_ID_TOKEN_REQUEST_TOKEN present: $([bool]$env:ACTIONS_ID_TOKEN_REQUEST_TOKEN)"
+          if (-not $env:ACTIONS_ID_TOKEN_REQUEST_URL) {
+            throw 'OIDC unavailable: id-token: write permission did not mint an OIDC environment'
+          }
+
       - name: Publish all packages (OIDC)
         shell: pwsh
         # Static args only — no ${{ }} interpolation inside the run script.
