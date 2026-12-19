@@ -83,7 +83,9 @@ jobs:
         shell: pwsh
         run: |
           $args = @('-SkipCI', '-Provenance', '-Tag', '${{ inputs.tag }}')
-          if (${{ inputs.skipBuild }}) { $args += '-SkipBuild' }
+          # GOTCHA: `inputs.*` is empty on push events, so the interpolation must
+          # stay inside quotes — a bare `if (${{ ... }})` is a ParserError.
+          if ('${{ inputs.skipBuild }}' -eq 'true') { $args += '-SkipBuild' }
           ./scripts/publish-all.ps1 @args
         env:
           # Ensure the CLI talks to the official registry (default, but pinned).
