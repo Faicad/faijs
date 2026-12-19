@@ -952,3 +952,7 @@ if (hint.surfaceType && hint.surfaceType !== 'plane') {
 - WP-11：`cad.classifyPoint` 四态、`cad.rayCast`/`castRays` P2 桥接与未知键 “是否想用 X” 建议未做；`api.d.ts`/symbol table 生成物未重跑（别名按约定不应泄漏进生成类型，需生成器验证）。
 - WP-10 内核待补项（DPrism/到曲面 upTo 等）保持后续计划，不在本轮暴露。
 - `doc-sync` 基线遗留：`verify-script-face-jsdoc` 8 个旧 op（`fai_drill`/`copy`/`text` 等）无 JSDoc；`op-index` / `sketch-contract` 双语配对在本次前已 stale。
+
+### 兼容写法账本
+
+- 新增 [`2026-12-19-faijs-compatibility-inventory.md`](./2026-12-19-faijs-compatibility-inventory.md)：集中记录当前运行时接受的 API 函数名别名、参数/字段别名、多形态入参、外部数据读取兼容，以及明确未支持/已移除项。
