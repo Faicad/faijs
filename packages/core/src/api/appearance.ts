@@ -20,6 +20,7 @@
  */
 
 import type { Shape } from '../shape/types'
+import { traceMethodEnter, traceMethodSettle } from '../op-trace'
 
 // ── 类型 ──
 
@@ -329,11 +330,28 @@ export function mergeFaceAppearance(shape: Shape, faceIds: number[], spec: PbrAp
 export function attachAppearanceMethods(shape: Shape): Shape & ShapeAppearanceMethods {
   const s = shape as Shape & ShapeAppearanceMethods
   if (typeof s.setAppearance === 'function') return s
-  s.setAppearance = function setAppearance(this: Shape & ShapeAppearanceMethods, spec: PbrAppearance) {
+  // Read-only op trace (D4): every appearance method is visible as a `method`
+  // event (receiver = this Shape, args = evaluated arguments, out = `this`).
+  // traceMethod is a no-op when no session is active.
+  const traced = <F extends (this: Shape & ShapeAppearanceMethods, ...args: never[]) => unknown>(name: string, fn: F): F => {
+    const wrapped = function (this: Shape & ShapeAppearanceMethods, ...args: unknown[]): unknown {
+      const frame = traceMethodEnter(this, name, args)
+      try {
+        const out = (fn as unknown as (this: Shape & ShapeAppearanceMethods, ...a: unknown[]) => unknown).apply(this, args)
+        traceMethodSettle(frame, out)
+        return out
+      } catch (err) {
+        traceMethodSettle(frame, undefined, err)
+        throw err
+      }
+    }
+    return wrapped as unknown as F
+  }
+  s.setAppearance = traced('setAppearance', function setAppearance(this: Shape & ShapeAppearanceMethods, spec: PbrAppearance) {
     this.appearance = mergeAppearance(this.appearance, spec)
     return this
-  }
-  s.setColor = function setColor(this: Shape & ShapeAppearanceMethods, color: PbrColor) {
+  })
+  s.setColor = traced('setColor', function setColor(this: Shape & ShapeAppearanceMethods, color: PbrColor) {
     const { rgb, alpha } = normalizeColor(color)
     const spec: PbrAppearance = { color: rgb }
     // #rrggbbaa / [r,g,b,a] 的 alpha 归一为 opacity（权威字段）。已显式
@@ -342,29 +360,29 @@ export function attachAppearanceMethods(shape: Shape): Shape & ShapeAppearanceMe
     if (alpha !== undefined) spec.opacity = alpha
     this.appearance = mergeAppearance(this.appearance, spec)
     return this
-  }
-  s.setMaterial = function setMaterial(this: Shape & ShapeAppearanceMethods, spec: MaterialSpec) {
+  })
+  s.setMaterial = traced('setMaterial', function setMaterial(this: Shape & ShapeAppearanceMethods, spec: MaterialSpec) {
     this.appearance = mergeAppearance(this.appearance, spec as PbrAppearance)
     return this
-  }
-  s.setOpacity = function setOpacity(this: Shape & ShapeAppearanceMethods, opacity: number) {
+  })
+  s.setOpacity = traced('setOpacity', function setOpacity(this: Shape & ShapeAppearanceMethods, opacity: number) {
     assertComponent01(opacity, 'opacity')
     this.appearance = mergeAppearance(this.appearance, { opacity })
     return this
-  }
-  s.getAppearance = function getAppearance(this: Shape) {
+  })
+  s.getAppearance = traced('getAppearance', function getAppearance(this: Shape) {
     return this.appearance
-  }
-  s.setFaceColor = function setFaceColor(this: Shape & ShapeAppearanceMethods, faces: number[], color: PbrColor) {
+  })
+  s.setFaceColor = traced('setFaceColor', function setFaceColor(this: Shape & ShapeAppearanceMethods, faces: number[], color: PbrColor) {
     const { rgb, alpha } = normalizeColor(color)
     const spec: PbrAppearance = { color: rgb }
     if (alpha !== undefined) spec.opacity = alpha
     mergeFaceAppearance(this, faces, spec)
     return this
-  }
-  s.setFaceMaterial = function setFaceMaterial(this: Shape & ShapeAppearanceMethods, faces: number[], spec: MaterialSpec) {
+  })
+  s.setFaceMaterial = traced('setFaceMaterial', function setFaceMaterial(this: Shape & ShapeAppearanceMethods, faces: number[], spec: MaterialSpec) {
     mergeFaceAppearance(this, faces, spec as PbrAppearance)
     return this
-  }
+  })
   return s
 }

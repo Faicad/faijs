@@ -147,7 +147,7 @@ import { scriptFaceOps } from './generated/script-face'
 import { revolve } from './revolve'
 import { CONTRACT_VERSION } from '../runtime-state'
 import { dualOpMetaOf } from '../define-op'
-import { registerOpPublicName } from '../op-trace'
+import { registerOpPublicName, traceQuery } from '../op-trace'
 import type { LibNamespace } from '../runtime-state'
 // Merged sketch + extra ops (2026-10-13): sketch and faijs-extra were absorbed
 // into core. These ops are now part of the cad namespace directly, not
@@ -364,6 +364,33 @@ export function createApiNamespace(): LibNamespace {
   // canonical names like `subtract`/`union` precede aliases `cut`/`fuse`).
   for (const [name, value] of Object.entries(ns)) {
     if (typeof value === 'function' && dualOpMetaOf(value) !== undefined) registerOpPublicName(value, name)
+  }
+  // D4 read-only trace: plain query functions (not defineOp) emit a `query`
+  // event with their evaluated arguments and return value. Wrapped once at
+  // namespace assembly; return value/identity semantics are preserved.
+  const QUERY_TRACE_NAMES = new Set([
+    'bboxMin', 'bboxMax', 'bboxCenter', 'bounds3D',
+    'volume', 'area', 'length', 'centerOfMass',
+    'volumeCenterOfMass', 'linearCenterOfMass',
+    'faceNormal', 'faceCount', 'edgeCount', 'vertexCount',
+    'isSolid', 'shapeType', 'sections',
+    'faceDetails', 'edgeDetails', 'shapeInfo',
+  ])
+  for (const name of QUERY_TRACE_NAMES) {
+    const fn = (ns as unknown as Record<string, unknown>)[name]
+    if (typeof fn !== 'function' || dualOpMetaOf(fn) !== undefined) continue
+    const original = fn as (...args: unknown[]) => unknown
+    ;(ns as unknown as Record<string, unknown>)[name] = function tracedQuery(this: unknown, ...args: unknown[]): unknown {
+      let result: unknown
+      try {
+        result = original.apply(this, args)
+      } catch (err) {
+        traceQuery(name, args, undefined, err)
+        throw err
+      }
+      traceQuery(name, args, result)
+      return result
+    }
   }
   return ns
 }

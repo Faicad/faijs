@@ -61,10 +61,13 @@ describe('op-trace: ExecuteOptions.trace', () => {
       { trace: (ev) => events.push(ev) },
     )
     expect(r.failedAt).toBeUndefined()
-    // createSketch (from .extrude()'s build) then extrude — both outermost.
-    expect(events.map((e) => e.op)).toEqual(['createSketch', 'extrude'])
-    expect(events.every((e) => e.line === 1 && e.stmtId === 's1')).toBe(true)
-    expect(events[1]!.args[0]).toMatchObject({ $h: events[0]!.out && (events[0]!.out as { $h: string }).$h })
+    // createSketch (from .extrude()'s build) then extrude — both outermost ops.
+    // Builder method events (kind:'method', e.g. rect) are interleaved on the
+    // same line; op-level sequence itself is unchanged.
+    const opEvents = events.filter((e) => (e.kind ?? 'op') === 'op')
+    expect(opEvents.map((e) => e.op)).toEqual(['createSketch', 'extrude'])
+    expect(opEvents.every((e) => e.line === 1 && e.stmtId === 's1')).toBe(true)
+    expect(opEvents[1]!.args[0]).toMatchObject({ $h: opEvents[0]!.out && (opEvents[0]!.out as { $h: string }).$h })
   }, 120000)
 
   it('recorded events are JSON-serializable (no runtime objects leak)', async () => {

@@ -39,6 +39,8 @@ export interface TransformedUnit {
   endLine: number
   /** 顶层语句 AST 引用（InterpBackend 专用；VmBackend 忽略） */
   node?: ASTNode
+  /** keep directive metadata for read-only op trace (`a.keep()` / `a.keepHidden()` / `a.hide()`) */
+  keepDirective?: { verb: 'keep' | 'keepHidden' | 'hide'; target: string }
 }
 
 /** 结构化命名空间视图（DirectExecutor `Namespaces` 的宽松投影，避免模块环）。 */
