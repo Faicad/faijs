@@ -23,6 +23,14 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
+import { traceOpEvent } from '../op-trace'
+
+/** Parameters of {@link compound}. */
+interface CompoundParams {
+  members?: Array<Shape | CompoundShape>
+  name?: string
+  dropSubsumed?: number[]
+}
 
 /** 把任意成员（Shape 或结构 compound）展平为若干子 mesh。 */
 function collectSubMeshes(s: Shape | CompoundShape): Shape[] {
@@ -80,11 +88,18 @@ export function mergeMeshes(members: Array<Shape | CompoundShape>): Shape {
  * // drop members fully subsumed by a later member (FreeCAD truth mirror)
  * const c = cad.compound({ members: [pad, pocket, pad001], dropSubsumed: [0, 1, 2] })
  */
-export function compound(params: {
-  members?: Array<Shape | CompoundShape>;
-  name?: string;
-  dropSubsumed?: number[];
-}): Shape {
+export function compound(params: CompoundParams): Shape {
+  try {
+    const result = compoundCore(params)
+    traceOpEvent('compound', [params], result)
+    return result
+  } catch (err) {
+    traceOpEvent('compound', [params], undefined, err)
+    throw err
+  }
+}
+
+function compoundCore(params: CompoundParams): Shape {
   const members = params.members ?? []
   const dropIdx = params.dropSubsumed ?? []
   // D12 中立取核；引擎未初始化（纯 mesh 场景）→ null 容忍走 mesh 路径。

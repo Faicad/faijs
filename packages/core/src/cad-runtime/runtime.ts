@@ -239,6 +239,13 @@ export interface ExecutionResult {
   assetDigests?: Record<string, string>
   /** Per-output face-evolution snapshots (same as calling cad.evolution(output)); only present when recorded. */
   evolution?: Map<PartName, import('../topology/evolution-query').ShapeEvolution>
+  /**
+   * Trace handle table (`hN` → runtime object), populated only when
+   * `ExecuteOptions.captureTraceObjects` is true alongside `trace`. Lets hosts
+   * resolve selector signals against intermediate shapes that are no longer
+   * reachable from `outputs` (e.g. reassigned variables).
+   */
+  traceObjects?: ReadonlyMap<string, object>
   /** 失败信息（如果执行中途出错）；lineNo 为 DirectExecutor 路径新增（§4.2 E-add，宿主按现状读前三个字段不破裂）；code 为原始错误码（如有，如 E_TOPO_NOT_FOUND / E_ARGS_FORM）；expr/varName 为 C1 新增——出错表达式片段与变量名，使宿主/Agent 无需人工二分定位。 */
   failedAt?: { index: number; callee: string; message: string; lineNo?: number; code?: string; expr?: string; varName?: string; details?: Record<string, unknown>; hint?: string }
   /** 逐终端的 BREP 实体（仅持有 solid 的终端出现在此表）。key 为终端 PartName。 */
@@ -412,6 +419,12 @@ export interface ExecuteOptions {
    * throw propagates as an execution failure — never write to console.
    */
   trace?: (ev: OpTraceEvent) => void
+  /**
+   * Keep the reverse trace-handle table on the result (`traceObjects`). Implies
+   * nothing when `trace` is absent. Retains references to produced objects for
+   * the duration of the execution only.
+   */
+  captureTraceObjects?: boolean
 }
 
 // 执行护栏超时错误（§6.3 / D8）定义在独立叶子文件 execution-limit-error.ts，
@@ -1471,12 +1484,13 @@ export class CadRuntime {
       clearMeasuredNames()
       clearOpEffects()
       clearUnbuiltSketchBuilders()
-      const stopTrace = opts?.trace ? startOpTrace(opts.trace) : undefined
+      const stopTrace = opts?.trace ? startOpTrace(opts.trace, opts.captureTraceObjects === true) : undefined
       try {
         const result = await this.executeDirectText(code, opts)
         this.attachOpEffects(result)
         this.attachSketchBuilderWarnings(result)
         this.sweepGcLessTransients()
+        if (stopTrace?.objects) result.traceObjects = stopTrace.objects
         return result
       } finally {
         stopTrace?.()
@@ -1499,12 +1513,13 @@ export class CadRuntime {
       clearMeasuredNames()
       clearOpEffects()
       clearUnbuiltSketchBuilders()
-      const stopTrace = opts?.trace ? startOpTrace(opts.trace) : undefined
+      const stopTrace = opts?.trace ? startOpTrace(opts.trace, opts.captureTraceObjects === true) : undefined
       try {
         const result = await this.appendDirectText(code, opts)
         this.attachOpEffects(result)
         this.attachSketchBuilderWarnings(result)
         this.sweepGcLessTransients()
+        if (stopTrace?.objects) result.traceObjects = stopTrace.objects
         return result
       } finally {
         stopTrace?.()
@@ -2670,10 +2685,11 @@ export class CadRuntime {
   async update(oldCode: string, newCode: string, opts?: ExecuteOptions): Promise<ExecutionResult> {
     return this.withExecutionLock('update', async () => {
       clearMeasuredNames()
-      const stopTrace = opts?.trace ? startOpTrace(opts.trace) : undefined
+      const stopTrace = opts?.trace ? startOpTrace(opts.trace, opts.captureTraceObjects === true) : undefined
       try {
         const result = await this.updateIncremental(oldCode, newCode, opts)
         this.sweepGcLessTransients()
+        if (stopTrace?.objects) result.traceObjects = stopTrace.objects
         return result
       } finally {
         stopTrace?.()

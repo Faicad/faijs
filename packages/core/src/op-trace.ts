@@ -91,14 +91,33 @@ export function opPublicNameOf(fn: object): string | undefined {
   return OP_PUBLIC_NAMES.get(fn)
 }
 
+/** Context passed to the trace sink while the session is still live. */
+export interface OpTraceContext {
+  /** `handleId → runtime object` table (only when object capture is enabled). */
+  objects?: ReadonlyMap<string, object>
+}
+
 /** Active trace session (one per execution; stored on runtime state). */
 export interface OpTraceSession {
-  sink: (ev: OpTraceEvent) => void
+  sink: (ev: OpTraceEvent, ctx?: OpTraceContext) => void
   seq: number
   depth: number
   handles: WeakMap<object, string>
   kinds: WeakMap<object, string>
   nextHandle: number
+  /**
+   * Optional reverse table `handleId → runtime object`, populated only when the
+   * host asks for trace-object capture (e.g. the faijs-port recorder resolving
+   * selector signatures against intermediate shapes). Absent by default so the
+   * zero-overhead / zero-retention contract is unchanged.
+   */
+  objects?: Map<string, object>
+}
+
+/** Disposer returned by {@link startOpTrace}; exposes captured objects when requested. */
+export type OpTraceDisposer = (() => void) & {
+  /** handleId → runtime object table (present only when capture was requested). */
+  objects?: ReadonlyMap<string, object>
 }
 
 /** Opaque frame returned by {@link traceEnterOp} and consumed by {@link traceSettleOp}. */
@@ -114,9 +133,12 @@ export interface OpTraceFrame {
  * session (undefined when none was active).
  *
  * @param sink - receiver for each recorded op event.
+ * @param captureObjects - when true, keep a `handleId → runtime object` table
+ *   on the returned disposer (`.objects`) for hosts that need the live values
+ *   behind trace handles after execution.
  * @returns a disposer to call in `finally`.
  */
-export function startOpTrace(sink: (ev: OpTraceEvent) => void): () => void {
+export function startOpTrace(sink: (ev: OpTraceEvent, ctx?: OpTraceContext) => void, captureObjects = false): OpTraceDisposer {
   const st = getRuntimeState()
   const prev = st.opTrace
   const session: OpTraceSession = {
@@ -126,11 +148,14 @@ export function startOpTrace(sink: (ev: OpTraceEvent) => void): () => void {
     handles: new WeakMap(),
     kinds: new WeakMap(),
     nextHandle: 1,
+    ...(captureObjects ? { objects: new Map<string, object>() } : {}),
   }
   st.opTrace = session
-  return () => {
+  const stop: OpTraceDisposer = () => {
     if (st.opTrace === session) st.opTrace = prev
   }
+  if (session.objects) stop.objects = session.objects
+  return stop
 }
 
 /** Structural guard for mesh-shaped records (positions + indices). */
@@ -154,6 +179,7 @@ function refOf(session: OpTraceSession, obj: object): OpTraceRef {
     id = `h${session.nextHandle++}`
     session.handles.set(obj, id)
     session.kinds.set(obj, handleKindOf(obj))
+    session.objects?.set(id, obj)
   }
   return { $h: id, kind: session.kinds.get(obj) ?? 'object' }
 }
@@ -282,7 +308,7 @@ export function traceSettleOp(frame: OpTraceFrame | undefined, product?: unknown
     const s = serializeTraceValue(frame.session, product, `${frame.event.op}.out`)
     if (s !== undefined) frame.event.out = s
   }
-  frame.session.sink(frame.event)
+  frame.session.sink(frame.event, frame.session.objects ? { objects: frame.session.objects } : undefined)
 }
 
 /**
@@ -377,7 +403,7 @@ export function traceMethodSettle(frame: OpTraceMethodFrame | undefined, result?
     const out = serializeTraceValue(frame.session, result, `${frame.event.op}.out`)
     if (out !== undefined) frame.event.out = out
   }
-  frame.session.sink(frame.event)
+  frame.session.sink(frame.event, frame.session.objects ? { objects: frame.session.objects } : undefined)
 }
 
 /**
@@ -422,7 +448,7 @@ function emitQueryEvent(
     const v = serializeTraceValue(session, value, `${op}.value`)
     if (v !== undefined) event.value = v
   }
-  session.sink(event)
+  session.sink(event, session.objects ? { objects: session.objects } : undefined)
 }
 
 /**
@@ -482,5 +508,35 @@ export function traceKeep(verb: string, target: string, value?: unknown): void {
     const recv = serializeEventArg(session, value, `${verb}.receiver`)
     if (recv !== null && typeof recv === 'object') event.receiver = recv as OpTraceRef
   }
-  session.sink(event)
+  session.sink(event, session.objects ? { objects: session.objects } : undefined)
+}
+
+/**
+ * Trace a plain-JS platform op that is not wrapped by `defineOp` (e.g.
+ * `cad.compound`): emits a normal `kind: 'op'` event with serialized args /
+ * product (shape args become handle refs). Skipped while another op frame is
+ * active so nested calls never duplicate or reorder events.
+ *
+ * @param op - op name (e.g. `compound`).
+ * @param args - evaluated arguments to serialize.
+ * @param product - returned value on success.
+ * @param error - thrown error, when the call failed.
+ */
+export function traceOpEvent(op: string, args: readonly unknown[], product?: unknown, error?: unknown): void {
+  const session = activeExtraSession()
+  if (!session) return
+  const event: OpTraceEvent = {
+    seq: ++session.seq,
+    kind: 'op',
+    op,
+    ...traceAnchorFields(),
+    args: args.map((a, i) => serializeEventArg(session, a, `${op}.args[${i}]`)),
+  }
+  if (error !== undefined) {
+    event.error = error instanceof Error ? error.message : String(error)
+  } else {
+    const s = serializeTraceValue(session, product, `${op}.out`)
+    if (s !== undefined) event.out = s
+  }
+  session.sink(event, session.objects ? { objects: session.objects } : undefined)
 }

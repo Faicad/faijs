@@ -61,6 +61,12 @@ export interface ExecuteScriptOptions {
    * result handle, output names). Forwarded to `CadRuntime.execute`.
    */
   trace?: (ev: OpTraceEvent) => void
+  /**
+   * Keep a `hN → runtime object` table on the result (`traceObjects`) while
+   * tracing. Used by export/port hosts that need the live shape behind a trace
+   * handle (e.g. selector resolution on reassigned variables).
+   */
+  captureTraceObjects?: boolean
 }
 
 /** executeScript 的产物。 */
@@ -119,6 +125,8 @@ export interface ExecuteScriptResult {
    * 「别名变量」与「已消费的中间件」。
    */
   consumedAt?: ReadonlyMap<string, number>
+  /** Trace handle table (`hN` → runtime object); only when `captureTraceObjects` was requested. */
+  traceObjects?: ReadonlyMap<string, object>
 }
 
 /**
@@ -158,7 +166,9 @@ export async function executeScript(
 
   const execResult: ExecutionResult = await runtime.execute(
     code,
-    opts?.trace ? { trace: opts.trace } : undefined,
+    opts?.trace
+      ? { trace: opts.trace, ...(opts.captureTraceObjects ? { captureTraceObjects: true } : {}) }
+      : undefined,
   )
 
   // Filter measurements by includeConsumed if needed.
@@ -175,6 +185,7 @@ export async function executeScript(
     diagnosticEntries: execResult.infoEntries ?? [],
     failedAt: execResult.failedAt,
     ...(measurements && measurements.length > 0 ? { measurements } : {}),
+    ...(execResult.traceObjects ? { traceObjects: execResult.traceObjects } : {}),
     ...(opts?.includeOutputs ? {
       outputs: execResult.outputs,
       activeValues: mergeActiveValues(execResult.outputs, execResult.activeValues),
