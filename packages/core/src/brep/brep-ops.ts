@@ -948,7 +948,7 @@ function applyFirstStepColor(shape: Shape, buffer: ArrayBuffer): Shape {
 export function loadBrep(
   kernel: BrepEngineApi,
   buffer: ArrayBuffer,
-  opts?: { allowNonSolid?: boolean },
+  opts?: { allowNonSolid?: boolean; multiSolid?: 'first' | 'all' },
 ): { solid: BrepHandle; shape: Shape; multiSolidCount?: number } {
   // BREP 文件（CASCADE Topology 文本格式）必须用 kernel.fromBREP 解析；
   // 误用 STEP 解析器（importStep）读 BREP 会抛 "failed to read STEP data"。
@@ -986,7 +986,15 @@ export function loadBrep(
     return { solid: realSolid, shape: applyFirstStepColor(shape, buffer) }
   }
 
-  // 多 solid（§5.4 单零件收敛）：只支持单零件 —— 降级取**第一个** solid，
+  // multiSolid:'all'（import_brep / import_step）：保留完整多体，返回原始
+  // Compound 句柄（已含全部 solid，不再 makeCompound 复制）。下游 roleTable 按
+  // face 枚举覆盖全部 solid；布尔/变换/测量经 getSubShapes(...,'solid') 求和。
+  if (opts?.multiSolid === 'all') {
+    const shape = solidToShape(kernel, top)
+    return { solid: top, shape: applyFirstStepColor(shape, buffer), multiSolidCount: solids.length }
+  }
+
+  // 多 solid（§5.4 单零件收敛，缺省 'first'）：只支持单零件 —— 降级取**第一个** solid，
   // 返回单一非复合 Shape，并回传 multiSolidCount（≥2 表示本文件被降级取件，
   // 由 `cad.load` op 登记"多零件降级" pending，宿主据零件数弹警告 §5.4:166）。
   // 取件点唯一：多零件拆分只发生在 load op 内部，宿主不再逐 part 拆、不再发

@@ -15,7 +15,7 @@
  */
 
 import type { Shape } from '../shape/types'
-import { getBackends, BrepUnsupportedError, getCurrentStmt } from '../runtime-state'
+import { getBackends, BrepUnsupportedError, getCurrentStmt, reportRuntimeNotice } from '../runtime-state'
 import { OpError } from './internal/result-unwrap'
 import { loadBrep } from '../brep/brep-ops'
 import { fromBrep } from '../shape'
@@ -54,7 +54,13 @@ export async function importBrepImpl(params: Record<string, unknown>): Promise<S
   }
 
   // C6：非实体一等公民——始终允许导入 wire/face/shell（allowNonSolid=true）。
-  const { solid: solidHandle, shape } = loadBrep(kernel, buffer, { allowNonSolid: true })
+  const { solid: solidHandle, shape, multiSolidCount } = loadBrep(kernel, buffer, { allowNonSolid: true, multiSolid: 'all' })
+  if (multiSolidCount !== undefined && multiSolidCount > 1) {
+    reportRuntimeNotice(
+      `[faijs] import_brep: imported ${multiSolidCount} solids as one compound (no longer truncated to the first solid)`,
+      { code: 'W_IMPORT_MULTI_SOLID', severity: 'info', op: 'import_brep', details: { solidCount: multiSolidCount } },
+    )
+  }
   // E3（H12）：链根建 roleTable（与 primitives.ts 同源机制）——冻结资产是
   // 无名形状，没有这张表下游 edgeRef/faceRef 无法解析（nameless-shape 缺陷）。
   // Phase 1.6：origin 用导入语句的 StmtId——同一资产导入两次是两条语句，
