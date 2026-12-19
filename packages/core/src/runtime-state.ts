@@ -18,6 +18,7 @@ import type { NativeLifetimeMode, NativeRef } from './brep/native-lifetime'
 import type { PartName, StmtId } from './identity'
 import type { ImportModel } from './shape/import-model'
 import type { Vec3 } from './shape/types'
+import type { OpTraceSession } from './op-trace'
 
 /**
  * Lightweight execution anchor — carries only the fields consumed by
@@ -236,6 +237,11 @@ export interface FaijsRuntimeState {
    * 测量项规格列表（配合 measureMode）；undefined = 全测（'all' 的默认）。
    */
   measureSpecs?: MeasureSpec[]
+  /**
+   * 活跃的 op 调用录制会话（`op-trace.ts`；仅在宿主传入 `ExecuteOptions.trace`
+   * 的执行期间存在）。可选字段：旧构建没有。
+   */
+  opTrace?: OpTraceSession
 }
 
 // ── 函数 BREP 域（控制流放松方案 §5.6 / D13） ──

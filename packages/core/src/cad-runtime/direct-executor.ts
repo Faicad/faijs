@@ -1103,6 +1103,7 @@ export class DirectExecutor {
     const anchor: ExecutionAnchor = {
       id: `s${unit.lineNo}`,
       outputs: unit.writes.map((w) => w as PartName),
+      ...(unit.callee !== undefined ? { callee: unit.callee } : {}),
       hasAssignment: unit.writes.length > 0,
     }
     setCurrentStmt(anchor)

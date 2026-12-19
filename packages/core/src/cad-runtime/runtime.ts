@@ -80,6 +80,7 @@ import {
   type LibsUnderEngine,
 } from './lib-decl'
 import { hasDualOp, dualOpMetaOf } from '../define-op'
+import { startOpTrace, type OpTraceEvent } from '../op-trace'
 import { hasMeshOp } from './mesh-op-bridge'
 import { computeLibId } from './lib-id'
 import { computeContentKey, stableFingerprint } from './content-key'
@@ -403,6 +404,13 @@ export interface ExecuteOptions {
    * 防 `while(true)` 死循环挂死 worker/UI；不传则无超时（现状行为不变）。
    */
   executionTimeoutMs?: number
+  /**
+   * Read-only op call trace (M1, op-trace.ts): receives one event per
+   * outermost op call executed during this run (evaluated args, result
+   * handle, statement line / outputs). Zero overhead when omitted. A sink
+   * throw propagates as an execution failure — never write to console.
+   */
+  trace?: (ev: OpTraceEvent) => void
 }
 
 // 执行护栏超时错误（§6.3 / D8）定义在独立叶子文件 execution-limit-error.ts，
@@ -1462,6 +1470,7 @@ export class CadRuntime {
       clearMeasuredNames()
       clearOpEffects()
       clearUnbuiltSketchBuilders()
+      const stopTrace = opts?.trace ? startOpTrace(opts.trace) : undefined
       try {
         const result = await this.executeDirectText(code, opts)
         this.attachOpEffects(result)
@@ -1469,6 +1478,7 @@ export class CadRuntime {
         this.sweepGcLessTransients()
         return result
       } finally {
+        stopTrace?.()
         clearMeasuredNames()
       }
     })
@@ -1488,6 +1498,7 @@ export class CadRuntime {
       clearMeasuredNames()
       clearOpEffects()
       clearUnbuiltSketchBuilders()
+      const stopTrace = opts?.trace ? startOpTrace(opts.trace) : undefined
       try {
         const result = await this.appendDirectText(code, opts)
         this.attachOpEffects(result)
@@ -1495,6 +1506,7 @@ export class CadRuntime {
         this.sweepGcLessTransients()
         return result
       } finally {
+        stopTrace?.()
         clearMeasuredNames()
       }
     })
@@ -2657,11 +2669,13 @@ export class CadRuntime {
   async update(oldCode: string, newCode: string, opts?: ExecuteOptions): Promise<ExecutionResult> {
     return this.withExecutionLock('update', async () => {
       clearMeasuredNames()
+      const stopTrace = opts?.trace ? startOpTrace(opts.trace) : undefined
       try {
         const result = await this.updateIncremental(oldCode, newCode, opts)
         this.sweepGcLessTransients()
         return result
       } finally {
+        stopTrace?.()
         clearMeasuredNames()
       }
     })

@@ -146,6 +146,8 @@ import { place } from './place'
 import { scriptFaceOps } from './generated/script-face'
 import { revolve } from './revolve'
 import { CONTRACT_VERSION } from '../runtime-state'
+import { dualOpMetaOf } from '../define-op'
+import { registerOpPublicName } from '../op-trace'
 import type { LibNamespace } from '../runtime-state'
 // Merged sketch + extra ops (2026-10-13): sketch and faijs-extra were absorbed
 // into core. These ops are now part of the cad namespace directly, not
@@ -196,7 +198,7 @@ export function createApiNamespace(): LibNamespace {
   // D-4 strict assembly check: the cad namespace now exports dual-op functions
   // (defineOp), so registerLib requires a matching contractVersion. Cast is
   // needed because LibNamespace is an index-signature type.
-  return {
+  const ns = {
     contractVersion: CONTRACT_VERSION,
     box, sphere, cylinder, cone, wedge,
     screw, profile, sketchOnPlane, sketchOnFace, sketchOnSurface, punchHole, wire, wireFromEdges, faceFromWire, helix,
@@ -344,4 +346,10 @@ export function createApiNamespace(): LibNamespace {
     faceFrame,
     planeFrame,
   } as unknown as LibNamespace
+  // M1 op trace: register each op's public namespace name (first name wins, so
+  // canonical names like `subtract`/`union` precede aliases `cut`/`fuse`).
+  for (const [name, value] of Object.entries(ns)) {
+    if (typeof value === 'function' && dualOpMetaOf(value) !== undefined) registerOpPublicName(value, name)
+  }
+  return ns
 }
