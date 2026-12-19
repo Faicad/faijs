@@ -83,8 +83,9 @@ jobs:
         shell: pwsh
         run: |
           $args = @('-SkipCI', '-Provenance', '-Tag', '${{ inputs.tag }}')
-          # GOTCHA: `inputs.*` is empty on push events, so the interpolation must
-          # stay inside quotes — a bare `if (${{ ... }})` is a ParserError.
+          # GOTCHA: workflow_dispatch inputs are empty on push events, so the
+          # interpolation must stay inside quotes — a bare interpolated
+          # condition is a ParserError.
           if ('${{ inputs.skipBuild }}' -eq 'true') { $args += '-SkipBuild' }
           ./scripts/publish-all.ps1 @args
         env:
