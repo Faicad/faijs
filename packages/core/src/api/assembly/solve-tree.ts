@@ -23,7 +23,7 @@ import { quatFromAxisAngle, quatRotate, quatMultiply } from './solvers/quat'
 
 // Internal radians context: assembly rotate.angle arrives already in radians
 // (no paramDims declared for assembly; the unit-system does not process it).
-// Do not apply angleSlotToRadians here — that would double-convert.
+// Angles are already radians; do not convert here.
 const DEG2RAD = Math.PI / 180
 
 /** 嵌套子装配求解结果：per-leaf 世界变换 + 诊断量。 */

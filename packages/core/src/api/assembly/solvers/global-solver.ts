@@ -48,7 +48,7 @@ import { quatMultiply, quatRotate } from './quat'
 
 // Internal radians context: global-solver angles are already in radians
 // (assembly rotate.angle is not a paramDims-declared script-face angle slot).
-// Do not apply angleSlotToRadians.
+// Angles are already radians; do not convert here.
 const DEG2RAD = Math.PI / 180
 const R_INIT = 1e-2 // B3
 const LM_LAMBDA0 = 1e-3

@@ -132,8 +132,8 @@ export interface KeepDeclaration {
   line: number
 }
 
-/** 弧度实参改写区间（相对 extractMetadata 的入参 code；见 `lang/radian-wrap.ts`）。 */
-export interface RadianWrapRange {
+/** setUnits 显式默认单位换算的源改写区间（相对 extractMetadata 入参 code；见 `lang/unit-wrap.ts`）。 */
+export interface UnitWrapRange {
   start: number
   end: number
   /** 乘的脚本常量名；缺省 'RADIAN'。setUnits 默认单位换算用 'INCH'/'CM' 等。 */
@@ -170,7 +170,7 @@ export interface UiMetadata {
   dimWarnings?: ParseError[]
 
   /** setUnits 默认单位换算的源码改写区间（`* INCH` / `* RADIAN` 等）。 */
-  unitWraps?: RadianWrapRange[]
+  unitWraps?: UnitWrapRange[]
   /** 脚本 cad.setUnits 显式声明的默认单位（未调用时为空对象）。 */
   scriptUnits?: ScriptUnitDecls
 }
@@ -636,7 +636,7 @@ interface ValueParseCtx {
   dimWarnings: ParseError[]
   /** 弧度实参改写区间累积（角度槽里含 `Math.PI` 的实参 → 运行时包 `* RADIAN`） */
   /** setUnits 默认单位换算改写区间（裸数字按非基本默认单位读 → 运行时包 `* INCH` 等） */
-  unitWraps: RadianWrapRange[]
+  unitWraps: UnitWrapRange[]
   /** 脚本级默认单位声明（cad.setUnits）；未声明的维度参与一次性裸数字警告 */
   scriptUnits: ScriptUnitDecls
   /** 未显式声明默认单位的裸数字出现点（汇总成一次 E_DIM_BARE_NUMBER 警告） */
@@ -800,8 +800,8 @@ function inferDim(node: ASTNode, env?: DimEnv): DimName | 'bare' | null {
  * - R2（2026-12-18 默认弧度版）: 任何量纲槽位上的裸数字 → **警告**（解析进
  *   `dimWarnings`，不阻断执行）。按槽位基本单位读：length=mm / angle=radian /
  *   mass=g / time=s / temperature=K
- * - R2b（2026-12-18）: 角度槽基准已是弧度，不再需要 π / 小数位启发式与
- *   `radianWraps`；`DEGREE(x)`、`RADIAN(x)`、`toRadians(x)`、`Math.atan2(...)`
+ * - R2b（2026-12-18）: 角度槽基准已是弧度，不做任何数值启发式猜测；
+ *   `DEGREE(x)`、`RADIAN(x)`、`toRadians(x)`、`Math.atan2(...)`
  *   直接是合法角度表达式；`toDegrees(x)` 产物是度，入角度槽报 E_DIM_MISMATCH
  * - R3: mismatched dimensions → E_DIM_MISMATCH
  * - R5: cannot determine → pass (no error)
@@ -2310,9 +2310,8 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
   const allDimErrors: ParseError[] = []
   // P6/D8+: dimension 校验警告累积（dimCheck='warn' 的 op；不阻断）
   const allDimWarnings: ParseError[] = []
-  // 2026-12-04：角度槽里的弧度实参（含 Math.PI）→ 运行时包 `* RADIAN` 的改写区间
-  // P1-5: setUnits 默认单位换算改写区间 + 裸数字汇总点
-  const allUnitWraps: RadianWrapRange[] = []
+  // setUnits 显式默认单位换算改写区间 + 裸数字汇总点
+  const allUnitWraps: UnitWrapRange[] = []
   const allBareNumberSites: Array<{ line: number; dim: DimName; src: string }> = []
   // 阶段 2：变量量纲环境（跨语句共享，按声明顺序填充）——见 ValueParseCtx.dimEnv
   const dimEnv: DimEnv = new Map()

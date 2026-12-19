@@ -2429,6 +2429,11 @@ export class DirectExecutor {
         }
         const body = node.body as ASTNode
         const bodyText = this.hoistText(code.slice(body.start, body.end), declared, new Set(names))
+        // Block bodies already carry their own braces; wrapping them in `(...)`
+        // would turn `() => { const a = ... }` into `() => ({ const a = ... })`
+        // (SyntaxError "Unexpected identifier"). Only wrap expression bodies so
+        // object-literal bodies (`p => ({ x: p.x })`) stay unambiguous.
+        if (body?.type === 'BlockStatement') return `((${names.join(', ')}) => ${bodyText})`
         // 体包一层括号：对象字面量体（`p => ({ x: p.x })`）不加括号会被解析成语句块
         // （`Unexpected token ':'`）；括号对其它表达式无副作用。
         return `((${names.join(', ')}) => (${bodyText}))`

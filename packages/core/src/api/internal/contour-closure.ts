@@ -33,6 +33,10 @@ function curveStart(c: Blueprint['curves'][number]): [number, number] {
 }
 
 function curveEnd(c: Blueprint['curves'][number]): [number, number] {
+  // A periodic B-spline is a closed curve by definition: its wrap-around end
+  // coincides with its start even though the pole evaluator at the domain end
+  // is not forced to reproduce the start point for legacy periodic arrays.
+  if (c.kind2d === 'bspline' && c.isPeriodic) return curveStart(c)
   const b = curveBounds(c)
   return evaluateCurve2d(c, b.last) as [number, number]
 }

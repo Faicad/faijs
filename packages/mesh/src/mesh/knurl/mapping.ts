@@ -187,7 +187,7 @@ export function computeUV(
   // Internal radians context: knurl mapping angles are already in radians
 // (knurl's paramDims handles script-face angle slots at the op entry point;
 // these are downstream internal computations).
-// Do not apply angleSlotToRadians.
+// Angles are already radians; do not convert here.
 const rotRad = (settings.rotation ?? 0) * Math.PI / 180
   const cosR = Math.cos(rotRad)
   const sinR = Math.sin(rotRad)

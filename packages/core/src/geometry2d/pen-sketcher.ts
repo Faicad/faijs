@@ -31,7 +31,7 @@ import { distance2d, normalize2d, polarAngle2d, polarToCartesian, samePoint } fr
 
 // Internal radians context: pen-sketcher angles are already in radians
 // (not a script-face angle slot; no paramDims declared here).
-// Do not apply angleSlotToRadians.
+// Angles are already radians; do not convert here.
 const DEG2RAD = Math.PI / 180
 const RAD2DEG = 180 / Math.PI
 

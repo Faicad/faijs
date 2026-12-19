@@ -53,8 +53,7 @@ faijs 对外 API 全面采用 `Result` / `BrepError` 体系（`ok` / `err` / `is
 
 | code | severity | 含义 | 处理 |
 |---|---|---|---|
-| `W_ANGLE_GUESS` | warn | 角度槽收到一个既非 π 倍数、又不在 `[0, 2π)` 弧度区间的小数，按度解释 | 写单位：`90 * DEGREE` 或 `Math.PI/2` |
-| `W_RADIAN_INFERRED` / `E_RADIAN_INFERRED` | warn/info | 角度槽把裸小数当成弧度折叠（静态量纲层） | 同上，显式写单位 |
+| `E_DIM_BARE_NUMBER` | warn | 角度槽收到未标单位的裸数字（默认按弧度读，不猜测单位） | 显式写 `DEGREE(x)` 或 `RADIAN(x)` / `Math.PI` 表达式 |
 | `W_BOOLEAN_TOOLS_GROUPED` | warn | `boolean(args, tools, "common")` 收到多个 tools：它们**成组**（并集）参与，不是链式 | 链式相交请写 `cad.intersect(a, b, c)` |
 | `W_BOOLEAN_AUTO_RECOVERED` | warn | 主布尔结果未通过体检/抛错，已用固定恢复阶梯某一级（explode-solids / unify-inputs / grouped-boolean / fuzzy-*）重算成功；丢失面演化/roleTable | 需要命名/面演化时改建模；查看 notice 的 details.method |
 | `W_COINCIDENT_CUT_GUARD` | warn | 刀体与目标贴面（共面），自动外扩一点点以免静默失效 | 检查刀体位置；需要精确贴面切请显式外扩 |

@@ -52,7 +52,7 @@ const SAFETY_CAP =
 const SHARP_ANGLE_DEG = 30
 // Internal radians context: knurl subdivision angles are already in radians
 // (knurl's paramDims handles script-face angle slots at the op entry point).
-// Do not apply angleSlotToRadians.
+// Angles are already radians; do not convert here.
 const SHARP_COS = Math.cos(SHARP_ANGLE_DEG * Math.PI / 180)
 
 // ── 可增长类型化顶点存储 ──

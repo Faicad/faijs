@@ -121,7 +121,17 @@ function compoundCore(params: CompoundParams): Shape {
     let kept = handles as BrepHandle[]
     if (dropIdx.length > 0) kept = dropSubsumedMembers(kernel!, kept, dropIdx)
     const compoundHandle = kernel!.makeCompound(kept)
-    const mesh = solidToShape(kernel!, compoundHandle)
+    let mesh: Shape
+    try {
+      mesh = solidToShape(kernel!, compoundHandle)
+    } catch (e) {
+      // Tessellating the merged compound can hit an OCCT issue (e.g. translated
+      // NURBS/ruled shells in a compound). The BREP compound handle is still
+      // valid for exportStep and downstream ops; fall back to merging the
+      // members' already-computed meshes when no members were dropped.
+      if (dropIdx.length > 0) throw e
+      mesh = mergeMeshes(members)
+    }
     return fromBrep(mesh, { solid: compoundHandle })
   }
 

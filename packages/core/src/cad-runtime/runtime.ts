@@ -54,7 +54,7 @@ import { computeLiveShapes, lineConsumes, blockConsumes, type KeepView } from '.
 import { recordMeasuredLine } from './measure-ops'
 import { describeViolation, type ConsumeRuleMode, type ConsumeRuleOptions } from './consume-rule'
 import { extractMetadata, type UiMetadata, type OpDimMap } from '../lang/metadata-extractor'
-import { applyRadianWraps } from '../lang/radian-wrap'
+import { applyUnitWraps } from '../lang/unit-wrap'
 import type { StatementSummary } from '../lang/statement-summary'
 import {
   configureBackends, CONTRACT_VERSION,
@@ -1684,9 +1684,9 @@ export class CadRuntime {
     const measuredHooks = this.wireMeasuredHook(scopeHooks, meta)
     const measureHooks = this.wireMeasureHook(measuredHooks, meta)
     const consumeRule = this.consumeRuleOpts(meta)
-    // 2026-12-18：角度默认弧度，旧 radianWraps 已删除；仅保留 setUnits 的 unitWraps 改写
+    // 2026-12-18：角度默认弧度；仅保留 setUnits 显式声明的 unitWraps 改写
     // （如 setUnits({angle:"degree"}) 时给裸数字包 `* DEGREE`，行号不变）。
-    const execCode = applyRadianWraps(code, [...(meta.unitWraps ?? [])])
+    const execCode = applyUnitWraps(code, [...(meta.unitWraps ?? [])])
     // 测量模式：执行前清空收集区
     if (getMeasureMode() !== 'off') clearMeasurementBuffer()
     const outcome = await de.execute(execCode, {
@@ -1774,7 +1774,7 @@ export class CadRuntime {
   ): void {
     for (const w of meta.dimWarnings ?? []) {
       result.infos.push(w.message)
-      // 静态量纲警告本身带 ParseError code（E_DIM_BARE_NUMBER / E_RADIAN_INFERRED /
+      // 静态量纲警告本身带 ParseError code（E_DIM_BARE_NUMBER /
       // E_DIM_MISMATCH …）——它一直是"降级但继续执行"，所以在结构化通道里按 E_ 码记，
       // 严重度按 warn（执行没被阻断）。
       ;(result.infoEntries ??= []).push({
@@ -1907,7 +1907,7 @@ export class CadRuntime {
     const appendWraps = allAppendWraps
       .filter((w) => w.start >= prefixLen)
       .map((w) => ({ ...w, start: w.start - prefixLen, end: w.end - prefixLen }))
-    const appendCode = applyRadianWraps(code, appendWraps)
+    const appendCode = applyUnitWraps(code, appendWraps)
     const outcome = await de.append(appendCode, {
       imports: moduleLoad.seed,
       params: opts?.params,

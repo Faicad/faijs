@@ -197,6 +197,22 @@ function fmt(v: number | undefined): string {
 function volumeOf(api: BrepEngineApi, h: BrepHandle): number | undefined {
   try {
     const v = api.getVolume(h)
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v
+    // OCCT's VolumeProperties on a TopoDS_Compound can report 0 for a compound
+    // made only of solids (e.g. the result of fusing disjoint bodies). Sum the
+    // child solids before concluding the result is a hollow shell.
+    try {
+      const solids = api.getSubShapes(h, 'solid')
+      if (solids.length > 0) {
+        let sum = 0
+        let any = false
+        for (const s of solids) {
+          const sv = api.getVolume(s)
+          if (typeof sv === 'number' && Number.isFinite(sv)) { sum += sv; any = true }
+        }
+        if (any) return sum
+      }
+    } catch { /* fall through to original value */ }
     return typeof v === 'number' && Number.isFinite(v) ? v : undefined
   } catch {
     return undefined

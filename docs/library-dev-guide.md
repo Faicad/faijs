@@ -473,24 +473,18 @@ A returned handle keeps borrowed-view semantics (not owned, not disposed) until 
 
 ## 7. Unit and measurement utilities
 
-### 7.1 Angle slot conversion
+### 7.1 Angle parameters
 
-Library authors who expose angle-bearing parameters should convert at the op entry using the shared `angleSlotToRadians` (`packages/core/src/units.ts`, exported from `@faicad/faijs/units`):
+faijs angles are radian-native since 2026-12-18. Library authors exposing an angle-bearing parameter use the value directly; nothing guesses units from numeric patterns and the static layer never rewrites values:
 
 ```ts
-import { angleSlotToRadians } from '@faicad/faijs/units'
-import { reportRuntimeNotice } from '@faicad/faijs/runtime-state'
-
-// inside the op body (params is the op's parameter object):
 function myOp(params: { angle: number }) {
-  const angleRad = angleSlotToRadians(params.angle, (raw) => {
-    reportRuntimeNotice(`[mylib] bare number ${raw} in angle slot "angle" interpreted as RADIANS`)
-  })
-  return angleRad
+  // params.angle is already radians; scripts use DEGREE(x) / x * DEGREE explicitly for degrees
+  return params.angle
 }
 ```
 
-This ensures the library's runtime behavior matches the static heuristic (`isRadianByValue`): a bare radian-like number arriving via a variable or a host direct-call is treated identically to a statically folded literal. See `docs/api-contract.md` §15.3–§15.5 for the full contract.
+Declare the slot as `angle: 'angle'` in `paramDims` (or as appropriate for the op); the static dimension layer warns on bare numbers and reads them as radians by default. `setUnits({ angle: 'degree' })` is only an explicit migration bridge that wraps bare angle arguments in `* DEGREE` for scripts declaring it at top level. See `docs/api-contract.md` §15.3–§15.5 for the full contract.
 
 ### 7.2 Measurement mode
 

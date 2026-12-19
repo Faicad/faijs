@@ -72,11 +72,12 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
       recordConstructRoles(kernel, solid, 'loft')
       return outClosed
     }
-    const h = kernel.loft(
+    let h = kernel.loft(
       wireViews.map((w) => w.wrapped),
       ruled,
       endPoint !== undefined ? toVec3(endPoint) : undefined,
     )
+    try { if (Number(kernel.getVolume(h)) < 0) h = kernel.reverseShape(h) } catch { /* non-solid fallback */ }
     const out = fromBrep(solidToShape(kernel, h), { solid: h })
     recordConstructRoles(kernel, h, 'loft')
     return out

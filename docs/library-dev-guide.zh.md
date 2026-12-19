@@ -473,24 +473,18 @@ export const myOp = defineOp({
 
 ## 7. 单位与测量工具
 
-### 7.1 角度槽位换算
+### 7.1 角度参数
 
-暴露角度参数的库作者应在 op 入口使用共享的 `angleSlotToRadians`（`packages/core/src/units.ts`，从 `@faicad/faijs/units` 导出）进行换算：
+faijs 的角度基准已统一为**弧度**（2026-12-18）。库作者暴露角度参数时按弧度原样使用即可，不依赖任何数值特征猜测，也不会有静态层改写：
 
 ```ts
-import { angleSlotToRadians } from '@faicad/faijs/units'
-import { reportRuntimeNotice } from '@faicad/faijs/runtime-state'
-
-// inside the op body (params is the op's parameter object):
 function myOp(params: { angle: number }) {
-  const angleRad = angleSlotToRadians(params.angle, (raw) => {
-    reportRuntimeNotice(`[mylib] bare number ${raw} in angle slot "angle" interpreted as RADIANS`)
-  })
-  return angleRad
+  // params.angle 已经是弧度；脚本侧按度写由脚本显式使用 DEGREE(x) / x * DEGREE
+  return params.angle
 }
 ```
 
-这保证库的运行时行为与静态启发式（`isRadianByValue`）一致：一个裸弧度数无论从变量还是宿主直调进入，都与静态折叠字面量得到一致对待。完整契约见 `docs/api-contract.md` §15.3–§15.5。
+在 `paramDims` 中把该槽位声明为 `angle: 'angle'`（或按所在 op 的约定声明），静态量纲层会检查裸数字并告警；默认按弧度读。`setUnits({ angle: 'degree' })` 仅作为显式迁移桥，在脚本顶层声明后把该脚本的裸角度实参包成 `* DEGREE`。完整契约见 `docs/api-contract.md` §15.3–§15.5。
 
 ### 7.2 测量模式
 

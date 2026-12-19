@@ -8,7 +8,7 @@ export const HASH_CODE_MAX = 2147483647;
 
 /** Multiply degrees by this constant to convert to radians. */
 // Internal radians context: geom-types constants are internal scale factors
-// (not a script-face angle slot). Do not apply angleSlotToRadians.
+// (not a script-face angle slot). Angles are already radians; do not convert here.
 export const DEG2RAD = Math.PI / 180;
 
 /** Multiply radians by this constant to convert to degrees. */
