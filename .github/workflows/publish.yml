@@ -6,9 +6,20 @@
 #   Environment: (leave empty)
 # OIDC id-token is minted by GitHub Actions and validated by the npm registry,
 # so this workflow must only run in the github.com/Faicad/faijs repository.
+#
+# Auto-publish policy (user decision, 2026-12-19): every push to main that
+# touches a version file publishes immediately with -SkipCI — no CI gate, no
+# manual approval. The version-check job keeps the run a no-op when the family
+# version is already on the registry.
 name: npm publish (trusted publishing)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - 'packages/*/package.json'
+      - '.github/workflows/publish.yml'
   workflow_dispatch:
     inputs:
       tag:
@@ -20,6 +31,11 @@ on:
         default: false
         required: false
         type: boolean
+      force:
+        description: Publish even when the version is already on the registry
+        default: false
+        required: false
+        type: boolean
 
 permissions:
   contents: read
@@ -27,7 +43,30 @@ permissions:
   id-token: write
 
 jobs:
+  version-check:
+    runs-on: ubuntu-latest
+    outputs:
+      shouldPublish: ${{ steps.check.outputs.shouldPublish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - id: check
+        shell: pwsh
+        run: |
+          $declared = (Get-Content package.json -Raw | ConvertFrom-Json).config.faijsVersion
+          $published = npm view @faicad/faijs version --registry https://registry.npmjs.org/ 2>$null
+          $force = '${{ inputs.force }}' -eq 'true'
+          $publish = [bool]$force -or ($declared -ne $published)
+          Write-Host "declared=$declared published=$published force=$force -> shouldPublish=$publish"
+          "shouldPublish=$(if ($publish) { 'true' } else { 'false' })" | Add-Content -Path $env:GITHUB_OUTPUT
+
   publish:
+    needs: version-check
+    if: needs.version-check.outputs.shouldPublish == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
