@@ -26,6 +26,7 @@
 import type { TerminalShape } from '../lang/types'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
+import { solidVolumeOf } from './solid-volume'
 
 /** 名册里的一项（一个可导出/可装配的终端）。 */
 export interface PartMeasurement {
@@ -155,7 +156,7 @@ function measureBrep(
   }
   const solid = probe(() => entry.kernel.isSolid(entry.solid))
   const valid = probe(() => entry.kernel.isValid(entry.solid))
-  const volumeRaw = probe(() => entry.kernel.getVolume(entry.solid))
+  const volumeRaw = probe(() => solidVolumeOf(entry.kernel, entry.solid))
   return {
     name,
     size: [round(box.xmax - box.xmin), round(box.ymax - box.ymin), round(box.zmax - box.zmin)],

@@ -80,6 +80,7 @@ import {
   type LibsUnderEngine,
 } from './lib-decl'
 import { hasDualOp, dualOpMetaOf } from '../define-op'
+import { solidVolumeOf } from '../measurement/solid-volume'
 import { startOpTrace, type OpTraceEvent } from '../op-trace'
 import { hasMeshOp } from './mesh-op-bridge'
 import { computeLibId } from './lib-id'
@@ -1379,7 +1380,7 @@ export class CadRuntime {
       if (solid !== undefined && solid !== null) {
         engine = 'occt'
         const kernel = getBrepApi()
-        if (wants('volume')) try { volume = kernel.getVolume(solid) } catch { /* best-effort */ }
+        if (wants('volume')) try { volume = solidVolumeOf(kernel, solid) } catch { /* best-effort */ }
         if (wants('centerOfMass')) try { const com = kernel.getCenterOfMass(solid); centerOfMass = [com.x, com.y, com.z] } catch { /* best-effort */ }
         if (wants('area')) try { area = kernel.getSurfaceArea(solid) } catch { /* best-effort */ }
         if (wants('counts')) {
