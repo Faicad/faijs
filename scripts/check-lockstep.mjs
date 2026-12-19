@@ -56,8 +56,10 @@ function selfTest() {
       expect: 0,
     },
     {
+      // GOTCHA: the forked member must not be in PUBLISH_FROZEN (frozen members
+      // are exempt from rule 1 by design — see the publish-frozen cases below).
       title: 'forked version line is caught',
-      family: new Map([mk('@faicad/faijs', '0.20.0'), mk('@faicad/faijs-gears', '0.18.3')]),
+      family: new Map([mk('@faicad/faijs', '0.20.0'), mk('@faicad/faijs-all', '0.18.3')]),
       declared: '0.20.0',
       expect: 1,
     },
@@ -101,6 +103,67 @@ function selfTest() {
         mk('@faicad/faijs-fasteners', '0.20.0', { devDependencies: { '@faicad/faijs': '^0.19.0' } }),
       ]),
       declared: '0.20.0',
+      expect: 1,
+    },
+    {
+      // Publish-frozen members keep their last-published version while the
+      // family line moves on — rule 1 must not flag the stale version.
+      title: 'publish-frozen member version is exempt from rule 1',
+      family: new Map([
+        mk('@faicad/faijs', '0.52.0'),
+        mk('@faicad/faijs-all', '0.52.0'),
+        mk('@faicad/faijs-mesh', '0.51.1'),
+      ]),
+      declared: '0.52.0',
+      expect: 0,
+    },
+    {
+      // A range pointing AT a frozen member must match the frozen line, not the
+      // moving family line: `faijs-all` keeps `^0.51.0` for the frozen mesh.
+      title: 'range to a publish-frozen member stays on the frozen line',
+      family: new Map([
+        mk('@faicad/faijs', '0.52.0'),
+        [
+          '@faicad/faijs-all',
+          {
+            name: '@faicad/faijs-all',
+            version: '0.52.0',
+            pj: {
+              name: '@faicad/faijs-all',
+              version: '0.52.0',
+              dependencies: {
+                '@faicad/faijs': '^0.52.0',
+                '@faicad/faijs-mesh': '^0.51.0',
+              },
+            },
+          },
+        ],
+        mk('@faicad/faijs-mesh', '0.51.1'),
+      ]),
+      declared: '0.52.0',
+      expect: 0,
+    },
+    {
+      // The mirror case: a range to a frozen member rewritten to the family
+      // line would promise a registry version that will never exist.
+      title: 'family-line range to a publish-frozen member is caught',
+      family: new Map([
+        mk('@faicad/faijs', '0.52.0'),
+        [
+          '@faicad/faijs-all',
+          {
+            name: '@faicad/faijs-all',
+            version: '0.52.0',
+            pj: {
+              name: '@faicad/faijs-all',
+              version: '0.52.0',
+              dependencies: { '@faicad/faijs-mesh': '^0.52.0' },
+            },
+          },
+        ],
+        mk('@faicad/faijs-mesh', '0.51.1'),
+      ]),
+      declared: '0.52.0',
       expect: 1,
     },
     {

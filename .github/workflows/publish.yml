@@ -1,0 +1,51 @@
+# npm Trusted Publishing (OIDC) — no NPM_TOKEN secret is needed.
+# Prerequisite: each @faicad/* package must register a trusted publisher on
+# npmjs.com (package Settings -> Publishing):
+#   Repository: Faicad/faijs
+#   Workflow:   publish.yml  (this file)
+#   Environment: (leave empty)
+# OIDC id-token is minted by GitHub Actions and validated by the npm registry,
+# so this workflow must only run in the github.com/Faicad/faijs repository.
+name: npm publish (trusted publishing)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: dist-tag (latest or next)
+        default: latest
+        required: false
+      skipBuild:
+        description: Skip per-package build (dist/ already built)
+        default: false
+        required: false
+        type: boolean
+
+permissions:
+  contents: read
+  # Required for npm trusted publishing: mint the OIDC token.
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          # npm >= 11.5.1 is required for trusted publishing; Node 24 ships it.
+          cache: npm
+
+      - name: Publish all packages (OIDC)
+        shell: pwsh
+        run: |
+          $args = @('-SkipCI', '-Provenance', '-Tag', '${{ inputs.tag }}')
+          if (${{ inputs.skipBuild }}) { $args += '-SkipBuild' }
+          ./scripts/publish-all.ps1 @args
+        env:
+          # Ensure the CLI talks to the official registry (default, but pinned).
+          npm_config_registry: https://registry.npmjs.org/

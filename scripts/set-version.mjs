@@ -30,6 +30,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   DEP_SECTIONS,
+  PUBLISH_FROZEN,
   expectedRange,
   familyVersion,
   isLocalRange,
@@ -50,6 +51,15 @@ if (!target || !/^\d+\.\d+\.\d+$/.test(target)) {
 }
 
 const range = expectedRange(target)
+// The frozen range of a publish-frozen dependency: it keeps its own (frozen)
+// version, so ranges pointing at it must NOT move to the family line.
+const frozenRanges = new Map(
+  readFamily({ includePrivate: true })
+    .entries()
+    .filter(([name]) => PUBLISH_FROZEN.has(name))
+    .map(([name, info]) => [name, expectedRange(info.version)])
+    .filter(([, r]) => r !== null),
+)
 const family = readFamily({ includePrivate })
 if (family.size === 0) {
   console.error('[set-version] no @faicad/* packages found under packages/')
@@ -77,7 +87,10 @@ for (const [, info] of family) {
   const pjPath = join(repoRoot, 'packages', info.dir, 'package.json')
   let dirty = false
 
-  if (info.version !== target) {
+  // Publish-frozen members keep their last-published version; only the family
+  // line moves. `@faicad/faijs` and `@faicad/faijs-all` stay on the family line.
+  const frozen = PUBLISH_FROZEN.has(info.name)
+  if (!frozen && info.version !== target) {
     changes.push({ pkg: info.name, field: 'version', from: info.version || '(none)', to: target })
     info.pj.version = target
     dirty = true
@@ -90,9 +103,12 @@ for (const [, info] of family) {
       if (!dep.startsWith('@faicad/')) continue
       if (isLocalRange(deps[dep])) continue
       if (!family.has(dep)) continue // not a family member
-      if (deps[dep] === range) continue
-      changes.push({ pkg: info.name, field: `${section}.${dep}`, from: deps[dep], to: range })
-      deps[dep] = range
+      // A range pointing at a publish-frozen dependency must stay on that
+      // dependency's frozen line, not the moving family line.
+      const wanted = frozenRanges.get(dep) ?? range
+      if (deps[dep] === wanted) continue
+      changes.push({ pkg: info.name, field: `${section}.${dep}`, from: deps[dep], to: wanted })
+      deps[dep] = wanted
       dirty = true
     }
   }

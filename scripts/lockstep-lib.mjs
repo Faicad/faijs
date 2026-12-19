@@ -34,6 +34,31 @@ export const FAMILY_EXCLUDE = new Set([
   '@faicad/faijs-demo',
 ])
 
+/**
+ * Packages frozen on the registry (2026-12-19 publish-scope reduction): they keep
+ * their last published version and are never bumped or re-published. Only
+ * `@faicad/faijs` and `@faicad/faijs-all` move with the family version line.
+ *
+ * Effect on the lockstep rules:
+ *   - rule 1 (version equality) does not apply to them — their `version` stays at
+ *     the frozen line (0.51.1) while `config.faijsVersion` moves on;
+ *   - rule 2 (range coherence) still applies in both directions: a range pointing
+ *     AT a frozen package must match its frozen version (set-version must not
+ *     rewrite it to the family line), which falls out of comparing against the
+ *     target's actual `version`;
+ *   - rule 3 (CDN pins) compares against the package's own version, so frozen
+ *     members stay pinned at their frozen version — no change needed.
+ */
+export const PUBLISH_FROZEN = new Set([
+  '@faicad/faijs-mesh',
+  '@faicad/faijs-viewer',
+  '@faicad/faijs-gears',
+  '@faicad/faijs-fasteners',
+  '@faicad/sheetmetal',
+  '@faicad/cam',
+  '@faicad/faijs-cli',
+])
+
 /** Local path protocols: resolved from disk, never from the registry. */
 export const LOCAL_PROTOCOLS = ['file:', 'workspace:', 'link:']
 
@@ -125,12 +150,15 @@ export function collectViolations(family, declared, cdnVersions = null) {
   const violations = []
 
   // Rule 1: version equality against the single source of truth.
+  // PUBLISH_FROZEN members keep their last-published version and do not move
+  // with the family line, so rule 1 does not apply to them.
   if (!declared) {
     violations.push(
       'root package.json config.faijsVersion is missing or not a valid MAJOR.MINOR.PATCH — declare the family version there',
     )
   } else {
     for (const [name, info] of family) {
+      if (PUBLISH_FROZEN.has(name)) continue
       if (info.version !== declared) {
         violations.push(
           `${name} is ${info.version || '(no version)'} but the family version is ${declared} ` +
