@@ -18,6 +18,7 @@ import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getOcctBrepApi } from '../brep/handle-bridge'
 import { fromBrep } from '../shape'
+import { recordConstructRoles } from './construct-roles'
 import { solidToShape } from '../brep/brep-ops'
 import { toProfileWireView } from './internal/profile-wire'
 import { analyzeLoftInput, formatLoftSectionFailure } from './internal/loft-diagnostics'
@@ -67,14 +68,18 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
       const shell = kernel.loftShell(loop, ruled)
       const sealed = kernel.sew([shell], 1e-6)
       const solid = kernel.makeSolid(sealed)
-      return fromBrep(solidToShape(kernel, solid), { solid })
+      const outClosed = fromBrep(solidToShape(kernel, solid), { solid })
+      recordConstructRoles(kernel, solid, 'loft')
+      return outClosed
     }
     const h = kernel.loft(
       wireViews.map((w) => w.wrapped),
       ruled,
       endPoint !== undefined ? toVec3(endPoint) : undefined,
     )
-    return fromBrep(solidToShape(kernel, h), { solid: h })
+    const out = fromBrep(solidToShape(kernel, h), { solid: h })
+    recordConstructRoles(kernel, h, 'loft')
+    return out
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
     throw new Error(`E_LOFT_FAILED: loft failed${formatLoftSectionFailure(analysis)}: ${raw}`, { cause: e })

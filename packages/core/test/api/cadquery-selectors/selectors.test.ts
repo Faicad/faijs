@@ -23,7 +23,7 @@ import { primitiveToBrepSolid } from '../../../src/primitives/brep-primitives'
 import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
 import { parseSelector } from '../../../src/api/cadquery-selectors/grammar'
 import { faceGeom, edgeGeom, vertexGeom, subShapeHandles } from '../../../src/api/cadquery-selectors/entity'
-import { resolveSelection, resolveStepHandles, EmptyNthError } from '../../../src/api/cadquery-selectors/resolve'
+import { resolveSelection, resolveStepHandles, explainStepSelection, EmptyNthError } from '../../../src/api/cadquery-selectors/resolve'
 import type { EntityGeom } from '../../../src/api/cadquery-selectors/entity'
 import type { SelStep } from '../../../src/api/cadquery-selectors/types'
 
@@ -251,6 +251,45 @@ describe('cadquery-selector parity: unit cube (box(1,1,1))', () => {
     it('empty narrowing: vertices().edges()=0, edges().faces()=0', () => {
       expect(resolveChain(solid, [{ kind: 'vertex', sel: '' }, { kind: 'edge', sel: '' }])).toEqual([])
       expect(resolveChain(solid, [{ kind: 'edge', sel: '' }, { kind: 'face', sel: '' }])).toEqual([])
+    })
+  })
+
+  describe('explainStepSelection diagnostics', () => {
+    it('>Z[k] reports the direction pre-filter and single collapsed cluster', () => {
+      const r = explainStepSelection(solid as never, 'edge', '>Z[0]')
+      expect(r.candidateCount).toBe(12)
+      expect(r.handles.length).toBe(4)
+      const t = r.trace!
+      expect(t.op).toBe('atom')
+      if (t.op !== 'atom') return
+      expect(t.kind).toBe('minmaxNth')
+      expect(t.afterPrefilter).toBe(4)
+      expect(t.detail?.clusters.length).toBe(1)
+      expect(t.detail?.clusters[0].count).toBe(4)
+      expect(t.detail?.clusters[0].key).toBeCloseTo(0.5, 9)
+    })
+
+    it('>>Z[-1] reports all three z clusters with ascending keys and picks the top one', () => {
+      const r = explainStepSelection(solid as never, 'edge', '>>Z[-1]')
+      expect(r.handles.length).toBe(4)
+      const t = r.trace!
+      if (t.op !== 'atom') throw new Error('expected atom trace')
+      expect(t.detail?.afterPrefilter).toBe(12)
+      expect(t.detail?.clusters.map((c) => c.key)).toEqual([0, 0.5, 1])
+      expect(t.detail?.clusters.map((c) => c.count)).toEqual([4, 4, 4])
+      expect(t.detail?.ascendingIndex).toBe(2)
+      expect(t.detail?.outputIndex).toBe(2)
+    })
+
+    it('keeps exact parity with resolveStepHandles through the same expression', () => {
+      const sel = '|Z and %PLANE'
+      const r = explainStepSelection(solid as never, 'face', sel)
+      const direct = resolveStepHandles(solid as never, 'face', sel)
+      expect(r.handles.length).toBe(direct.length)
+      expect(r.trace?.op).toBe('and')
+      if (r.trace?.op !== 'and') return
+      expect(r.trace.terms.length).toBe(2)
+      expect(r.trace.matchedCount).toBe(direct.length)
     })
   })
 })

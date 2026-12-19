@@ -72,6 +72,8 @@ export { faceOnSurface, nonPlanarFace, makeSolid, reverseSurfaceU, outerWire } f
 // S4（occt-wasm op 接入）：实体与偏置族剩余（平台 op engines:['occt']，方案 §3.4.4）。
 // 2026-11-16：`pipe` 删除、`sweepAlong` 并入 `sweep`、`sweepAdvanced` 改名 `sweepRaw`。
 export { draftPrism } from './solid-offset'
+export { checkProfile, type CheckProfileResult, type CheckProfileOptions } from './profile-check'
+export { checkSymmetry, type CheckSymmetryResult, type CheckSymmetryOptions } from './symmetry-check'
 // S4（occt-wasm op 接入）：测量与查询族（平台 op engines:['occt']，方案 §3.4.6）。
 export {
   containsPoint, distanceBetween, inertia, linearCenterOfMass,
@@ -154,6 +156,20 @@ export { formatThreadHole, formatThreadSpec } from './pmi/text'
 export { formatGeneralNote, generalNoteLines } from './pmi/general-note'
 export { normalizePmiKind, migratePmiItem, migratePmiSet } from './pmi/kind-alias'
 export { faceBySelector } from './face-by-selector'
+export { explainSelector, type SelectorExplanation, type SelectedEntitySummary } from './explain-selector'
+export {
+  Selection,
+  SelectorMeshUnsupportedError,
+  SelectionEmptyError,
+  isSelection,
+  selectionHandles,
+  selectionFromOwner,
+  selectFromSelection,
+  explainSelectionObject,
+  explainOwnerSelection,
+  type SelectionStepExplanation,
+} from './selection'
+export { faces, edges, vertices, explainSelection } from './selection-shape'
 export { faceFrame, planeFrame } from './plane-frame'
 // P2：band 精确截面轮廓（section_profiles.py 的 faijs 版本）。
 export { bandProfiles, formatBandProfilesSummary, sliceBandProfiles } from './band-profiles'

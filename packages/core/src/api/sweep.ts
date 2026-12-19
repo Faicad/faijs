@@ -90,6 +90,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { getActiveBrepEngineId } from '../brep/engine/registry'
 import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
 import { brepOf, fromBrep } from '../shape'
+import { recordConstructRoles } from './construct-roles'
 import { solidToShape } from '../brep/brep-ops'
 import { unifyOrientation, weldByPosition } from '../shape/weld'
 import { OpError, unwrapResult } from './internal/result-unwrap'
@@ -815,7 +816,9 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
         spineNote: describeSpine(facts),
         strict: opts?.strict,
       })
-      return withConsistentWinding(fromBrep(solidToShape(api, solid), { solid }))
+      const outSweep = withConsistentWinding(fromBrep(solidToShape(api, solid), { solid }))
+      recordConstructRoles(api, solid, 'sweep')
+      return outSweep
     } catch (e) {
       try { api.release(solid) } catch { /* 已释放 */ }
       throw e

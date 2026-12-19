@@ -37,6 +37,14 @@ export interface CompareOptions {
   /** Absolute tolerance for boolean difference volume (mm³). Default 1e-3. */
   booleanVolumeTolerance?: number
   /**
+   * Multi-solid boolean strategy. Default 'paired': match solids 1:1 by COM and
+   * cut each pair (avoids OCCT compound-cut pathologies on overlapping assemblies).
+   * 'whole' restores the legacy whole-compound cut; 'auto' uses whole-first with fallback.
+   */
+  booleanMode?: 'paired' | 'whole' | 'auto'
+  /** Include per-solid details in the report (default true for multi-solid). */
+  solidDetails?: boolean
+  /**
    * Whether to require topology counts to match exactly. Default false.
    *
    * Default is NON-strict, aligned with `faijs-cli compare` (2026-12-13 review):
@@ -174,6 +182,16 @@ export interface TopologyStats {
   solids: number
 }
 
+/** One solid-to-solid pairing entry for multi-solid comparisons. */
+export interface SolidPairDetail {
+  aIndex: number
+  bIndex: number | null
+  volumeA: number
+  volumeB: number | null
+  centerDistance: number | null
+  matched: boolean
+}
+
 /** Full comparison result. */
 export interface StepCompareResult {
   /**
@@ -230,6 +248,8 @@ export interface StepCompareResult {
    * their own logs — a silent skip reads as "all gates green".
    */
   auditChannels?: string[]
+  /** Per-solid volume / COM pairing detail (present for multi-solid inputs). */
+  solidDetails?: SolidPairDetail[]
   details: string[]
   /**
    * P7/D3 audit fields (present only when poseMode is 'canonical-pose'):
@@ -1004,6 +1024,64 @@ async function runCompare(
       // 全量）。红线：禁止把失败当 0 或当全量上报——两级降级，仍无有效证据
       // 则标 unavailable（调用方跳过 boolean 门），审计字段必带。
       let measured = false
+      const countSolids = (s: ShapeHandle): number => {
+        const list = kernel.getSubShapes(s, 'solid')
+        for (const h of list) { try { kernel.release(h) } catch { /* ignore */ } }
+        return list.length
+      }
+      const nSolidsA = countSolids(shapeA)
+      const nSolidsB = countSolids(shapeB)
+      const bMode = opts.booleanMode ?? 'paired'
+      let pairedDefaultUsed = false
+      if (bMode !== 'whole' && nSolidsA > 1 && nSolidsA === nSolidsB) {
+        const solidsA = scope.trackAll(kernel.getSubShapes(shapeA, 'solid'))
+        const solidsB = scope.trackAll(kernel.getSubShapes(shapeB, 'solid'))
+        const comsA = solidsA.map((s) => kernel.getCenterOfMass(s))
+        const capsA = solidsA.map((s) => kernel.getVolume(s))
+        const capsB = solidsB.map((s) => kernel.getVolume(s))
+        const used = new Set<number>()
+        let pairedOk = true
+        let sab = 0
+        let sba = 0
+        for (let bi = 0; bi < solidsB.length && pairedOk; bi++) {
+          const cb = kernel.getCenterOfMass(solidsB[bi]!)
+          let ai = -1
+          let best = Infinity
+          for (let i = 0; i < solidsA.length; i++) {
+            if (used.has(i)) continue
+            const d = Math.hypot(comsA[i]!.x - cb.x, comsA[i]!.y - cb.y, comsA[i]!.z - cb.z)
+            if (d < best) { best = d; ai = i }
+          }
+          if (ai < 0) { pairedOk = false; break }
+          used.add(ai)
+          try {
+            const cAB = scope.track(kernel.cut(solidsA[ai]!, solidsB[bi]!))
+            const cBA = scope.track(kernel.cut(solidsB[bi]!, solidsA[ai]!))
+            booleanAttempts += 2
+            const vab = kernel.getVolume(cAB)
+            const vba = kernel.getVolume(cBA)
+            const okCAB = kernel.isValid(cAB) && Number.isFinite(vab) && vab >= 0 && vab <= capsA[ai]! + opts.booleanVolumeTolerance
+            const okCBA = kernel.isValid(cBA) && Number.isFinite(vba) && vba >= 0 && vba <= capsB[bi]! + opts.booleanVolumeTolerance
+            scope.release(cAB)
+            scope.release(cBA)
+            if (!okCAB || !okCBA) { pairedOk = false; break }
+            sab += vab
+            sba += vba
+          } catch {
+            pairedOk = false
+          }
+        }
+        for (const s of solidsA) scope.release(s)
+        for (const s of solidsB) scope.release(s)
+        if (pairedOk) {
+          volAB = sab
+          volBA = sba
+          measured = true
+          pairedDefaultUsed = true
+          details.push(`boolean diff (per-member paired default): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
+        }
+      }
+      if (!measured) {
       try {
         // Tracked so a throw from the second cut cannot leak the first one.
         const aMinusB = scope.track(kernel.cut(shapeA, shapeB))
@@ -1111,6 +1189,7 @@ async function runCompare(
       } catch {
         // cut 抛错 → 降级
       }
+      }
       if (!measured && !booleanDegenerateSuspect) {
         // 二级降级：逐 solid COM 最近配对 cut（infinite_face 双球：pair 精确 0）。
         const solidsA = scope.trackAll(kernel.getSubShapes(shapeA, 'solid'))
@@ -1161,7 +1240,7 @@ async function runCompare(
           details.push('boolean diff: UNAVAILABLE (whole-compound cut degenerate, no 1:1 solids for per-member fallback — gate skipped, audit channel: degenerate-tangent)')
         }
         if (booleanStatus === 'unavailable') boolMatch = true // 证据缺失 ≠ 不相等；由 vol/bbox/topo 门定级
-      } else if (measured) {
+      } else if (measured && !pairedDefaultUsed) {
         details.push(`boolean diff: A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
       }
       // FA-1: both direct paths degenerated — retry with axial perturbations.
@@ -1290,6 +1369,43 @@ async function runCompare(
   }
 
   // Cleanup
+  let solidDetails: SolidPairDetail[] | undefined
+  if (opts.solidDetails !== false) {
+    const saAll = kernel.getSubShapes(shapeA, 'solid')
+    const sbAll = kernel.getSubShapes(shapeB, 'solid')
+    if (saAll.length > 1 || sbAll.length > 1) {
+      const va = saAll.map((s) => kernel.getVolume(s))
+      const ca = saAll.map((s) => kernel.getCenterOfMass(s))
+      const vb = sbAll.map((s) => kernel.getVolume(s))
+      const cb = sbAll.map((s) => kernel.getCenterOfMass(s))
+      const used = new Set<number>()
+      solidDetails = saAll.map((_, ai) => {
+        let bj = -1
+        let best = Infinity
+        for (let j = 0; j < sbAll.length; j++) {
+          if (used.has(j)) continue
+          const d = Math.hypot(ca[ai]!.x - cb[j]!.x, ca[ai]!.y - cb[j]!.y, ca[ai]!.z - cb[j]!.z)
+          if (d < best) { best = d; bj = j }
+        }
+        if (bj < 0) {
+          return { aIndex: ai, bIndex: null, volumeA: va[ai]!, volumeB: null, centerDistance: null, matched: false }
+        }
+        used.add(bj)
+        const volRel = Math.abs(va[ai]! - vb[bj]!) / Math.max(va[ai]!, vb[bj]!, 1e-12)
+        const matched = volRel <= opts.volumeRelativeTolerance && best <= Math.max(opts.linearTolerance * 10, 0.05)
+        return { aIndex: ai, bIndex: bj, volumeA: va[ai]!, volumeB: vb[bj]!, centerDistance: best, matched }
+      })
+      // B solids without an A partner (A has fewer solids).
+      if (sbAll.length > saAll.length) {
+        for (let j = 0; j < sbAll.length; j++) {
+          if (used.has(j)) continue
+          solidDetails.push({ aIndex: -1, bIndex: j, volumeA: -1, volumeB: vb[j]!, centerDistance: null, matched: false })
+        }
+      }
+    }
+    for (const s of saAll) { try { kernel.release(s) } catch { /* ignore */ } }
+    for (const s of sbAll) { try { kernel.release(s) } catch { /* ignore */ } }
+  }
   scope.release(shapeA)
   scope.release(shapeB)
 
@@ -1321,6 +1437,7 @@ async function runCompare(
       ...(booleanDiagnostics ? { diagnostics: booleanDiagnostics } : {}),
     },
     details,
+    ...(solidDetails ? { solidDetails } : {}),
     ...(auditChannels.length > 0 ? { auditChannels } : {}),
     ...(canonicalTwistAngle !== undefined
       ? { canonicalPose: { twistAngleDeg: canonicalTwistAngle, alignedBboxDiff: bboxDiff } }

@@ -30,7 +30,8 @@ import type { EdgeTopoRef, ResolutionContext } from '../topology/naming'
 import { resolveTopoRef, TopoRefError } from '../topology/naming'
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
-import { expandEdgeSelectorRefs } from './selectors-to-refs'
+import { resolveEdgeSelection } from './cadquery-selectors/edge'
+import { isSelection, selectionHandles, SelectionEmptyError } from './selection'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
@@ -61,11 +62,17 @@ export function assertFilletParams(
   opts?: EdgeSelectorCheckOptions,
 ): void {
   const edges = params.edges
-  const list = typeof edges === 'string' ? [edges] : (edges as unknown[])
-  if (typeof edges !== 'string' && (!Array.isArray(edges) || list.length === 0)) {
+  const list = typeof edges === 'string' || isSelection(edges) ? [edges] : (edges as unknown[])
+  if (typeof edges !== 'string' && !isSelection(edges) && (!Array.isArray(edges) || list.length === 0)) {
     throw new Error('E_FILLET_NO_EDGES: fillet requires at least one edge')
   }
   for (const e of list) {
+    if (isSelection(e)) {
+      if (e.kind !== 'edge') {
+        throw new Error(`E_FILLET_BAD_EDGE_REF: fillet requires an edge Selection (got ${e.kind})`)
+      }
+      continue
+    }
     if (opts?.allowOrdinals && typeof e === 'number') {
       if (!Number.isInteger(e) || e < 1) {
         throw new Error('E_FILLET_BAD_EDGE_REF: an edge ordinal must be a positive integer (1-based)')
@@ -102,6 +109,50 @@ function resolveEdge(ctx: ResolutionContext, ref: EdgeTopoRef): BrepHandle {
 }
 
 /**
+ * Resolve fillet edge inputs to live handles.
+ *
+ * Selector strings and Selections consume geometry handles directly (no roleTable
+ * needed, so loft/revolve outputs work); explicit EdgeTopoRefs keep the strict
+ * persistent-lineage path. Seam/degenerate edges with <2 adjacent faces are
+ * skipped for selector inputs, matching the legacy selector->TopoRef bridge.
+ */
+function resolveFilletEdges(
+  input: Shape,
+  edges: unknown,
+  ctx: ResolutionContext | undefined,
+  kernel: ReturnType<typeof getBrepApi>,
+): BrepHandle[] {
+  const list = typeof edges === 'string' || isSelection(edges) ? [edges] : (edges as unknown[])
+  const out: BrepHandle[] = []
+  const push = (h: BrepHandle) => {
+    if (!out.some((o) => kernel.isSame(o, h))) out.push(h)
+  }
+  const isSeam = (h: BrepHandle): boolean => {
+    const ord = ctx?.edges?.find((e) => e.handle !== undefined && kernel.isSame(e.handle, h))?.ordinal
+    if (ord === undefined) return false
+    return (ctx?.edgeFaceAdjacency?.[ord - 1]?.length ?? 0) < 2
+  }
+  for (const item of list) {
+    if (typeof item === 'string') {
+      const hs = resolveEdgeSelection(input, item) as BrepHandle[]
+      if (hs.length === 0) throw new SelectionEmptyError(`fillet selector "${item}"`)
+      for (const h of hs) if (!isSeam(h)) push(h)
+    } else if (isSelection(item)) {
+      if (item.kind !== 'edge') {
+        throw new Error(`E_FILLET_BAD_EDGE_REF: fillet requires an edge Selection (got ${item.kind})`)
+      }
+      if (item.count === 0) throw new SelectionEmptyError('fillet')
+      for (const h of selectionHandles(item)) if (!isSeam(h)) push(h)
+    } else {
+      if (!ctx) throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', 'fillet: input has no role table for persistent EdgeTopoRef; use a selector or Selection')
+      push(resolveEdge(ctx, item as EdgeTopoRef))
+    }
+  }
+  if (out.length === 0) throw new SelectionEmptyError('fillet')
+  return out
+}
+
+/**
  * 把内核 OcctError 回译成 E_FILLET_RADIUS_TOO_LARGE。
  *
  * OCCT 在半径超过邻面尺寸、三面交汇处、凹边处都可能失败。
@@ -120,13 +171,12 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
   const solid = brepOf(input) as BrepHandle | undefined
   if (solid === undefined) throw new Error('E_FILLET_NO_BREP: fillet input is not BREP')
 
-  const edges = params.edges as EdgeTopoRef[] | string
+  const edges = params.edges as unknown
   const radius = params.radius as number
   const ctx = buildEdgeResolutionContext(kernel, input as object)
-  if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'fillet: input has no edge naming context')
 
-  // 展开选择器字符串 → EdgeTopoRef[]，再解析所有 EdgeTopoRef → Edge 句柄
-  const edgeHandles = expandEdgeSelectorRefs(input, edges).map((e) => resolveEdge(ctx, e))
+  // 选择器/Selection 直接消费几何句柄；仅显式 EdgeTopoRef 走持久命名解析。
+  const edgeHandles = resolveFilletEdges(input, edges, ctx, kernel)
 
   // 输入 roleTable + outStmt（与 boolean.ts 同构）。Phase 1.6：origin=本次语句 StmtId。
   const inputTable = inputRoleTable(input) as ReadonlyMap<unknown, unknown> | undefined
@@ -149,7 +199,18 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
     faceEvolution = r.faceEvolution
     roleTable = r.roleTable
   } catch (err) {
-    throw translateOcctError(err)
+    const e = translateOcctError(err)
+    let faces = 0
+    try { faces = kernel.getSubShapes(solid, 'face').length } catch { /* ignore */ }
+    ;(e as Error & { details?: unknown }).details = {
+      stage: 'kernel-fillet',
+      selectedEdges: edgeHandles.length,
+      inputFaces: faces,
+      hasRoleTable: (inputTable?.size ?? 0) > 0,
+      radius,
+      hint: '检查轮廓是否闭合（cad.checkProfile）、半径是否过大，或改用具名 TopoRef 选择',
+    }
+    throw e
   }
 
   // 如实报告内核缺陷（2026-10-16 主线 bug「圆角预览模型消失」）：brepkit

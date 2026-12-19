@@ -234,6 +234,9 @@ export type TopoErrorCode =
   | 'E_TOPO_AMBIGUOUS'
   | 'E_TOPO_NOT_FOUND'
   | 'E_TOPO_MESH_UNSUPPORTED'
+  | 'E_TOPO_NO_ROLE_TABLE'
+  | 'E_TOPO_ROLE_MISSING'
+  | 'E_TOPO_LINEAGE_LOST'
   /**
    * 选到了**不可指认的边**：接缝边 / 退化边（邻面不足两面）。
    *

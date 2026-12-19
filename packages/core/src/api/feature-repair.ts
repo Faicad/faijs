@@ -155,11 +155,76 @@ export const reverseShape = defineOp({
  * @example
  * const merged = cad.unifySameDomain(part0)
  */
+export interface UnifySameDomainOptions {
+  /** 允许被合并的面类型（默认 ['plane']，避免圆柱/环面被过度合并成单片）。 */
+  kinds?: Array<'plane' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'bspline'>
+  /** 合并后校验 isValid（默认 true）。 */
+  validate?: boolean
+  /** 无效或越界合并时的策略：throw 报错，fallback 返回原形状。 */
+  onInvalid?: 'throw' | 'fallback'
+}
+
+function faceTypeCounts(kernel: ReturnType<typeof getOcctBrepApi>, solid: BrepHandle): Map<string, number> {
+  const m = new Map<string, number>()
+  for (const f of kernel.getSubShapes(solid, 'face')) {
+    const t = String(kernel.surfaceType(f)).toLowerCase()
+    m.set(t, (m.get(t) ?? 0) + 1)
+  }
+  return m
+}
+
+/**
+ * 合并同域面/边（去除被分割成多片的冗余细分）。
+ * @group 修复
+ * @inputs 2
+ * @async true
+ * @qual ok
+ * @name unifySameDomain
+ * @note 中立 op：仅 BREP 可用。默认只允许合并共面（kinds:['plane']）并校验结果 isValid；
+ *       圆柱/环面等其他面类型默认不动。onInvalid:'fallback' 时返回原形状，否则抛 E_UNIFY_INVALID。
+ * @returns Shape 合并后的几何。
+ * @param input - 目标几何。type:Shape required:true
+ * @param params.kinds - 允许合并的面类型数组，默认 ['plane']。type:string[] required:false
+ * @param params.validate - 是否校验 isValid，默认 true。type:boolean required:false
+ * @param params.onInvalid - 无效时 'throw' | 'fallback'，默认 'throw'。type:string required:false
+ * @example
+ * const merged = cad.unifySameDomain(part0)
+ */
 export const unifySameDomain = defineOp({
-  brep(input: Shape) {
+  brep(input: Shape, params?: UnifySameDomainOptions) {
     const kernel = getOcctBrepApi()
     const solid = requireBrep(input, 'unifySameDomain')
-    return adopt(kernel, kernel.unifySameDomain(solid))
+    const kinds = params?.kinds ?? ['plane']
+    const validate = params?.validate ?? true
+    const onInvalid = params?.onInvalid ?? 'throw'
+    const allowed = new Set(['plane', 'cylinder', 'cone', 'sphere', 'torus', 'bspline'])
+    for (const k of kinds) {
+      if (!allowed.has(k)) throw new Error(`E_UNIFY_BAD_KIND: unsupported surface kind "${k}"`)
+    }
+    if (onInvalid !== 'throw' && onInvalid !== 'fallback') {
+      throw new Error(`E_UNIFY_BAD_OPTION: onInvalid must be 'throw' or 'fallback' (got ${String(onInvalid)})`)
+    }
+    const before = faceTypeCounts(kernel, solid)
+    const unified = kernel.unifySameDomain(solid)
+    const after = faceTypeCounts(kernel, unified)
+    const allowedSet = new Set<string>(kinds)
+    let violation: string | undefined
+    for (const [type, n] of before) {
+      if (allowedSet.has(type)) continue
+      const m = after.get(type) ?? 0
+      if (m !== n) {
+        violation = `surface type "${type}" face count changed ${n} → ${m} although not in kinds`
+        break
+      }
+    }
+    const invalid = validate && !kernel.isValid(unified)
+    if (violation !== undefined || invalid) {
+      try { kernel.release(unified) } catch { /* ignore */ }
+      const why = violation ?? 'unified shape is not valid'
+      if (onInvalid === 'fallback') return input
+      throw new Error(`E_UNIFY_INVALID: ${why}`)
+    }
+    return adopt(kernel, unified)
   },
   naming: kernelNaming,
 

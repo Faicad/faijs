@@ -39,7 +39,15 @@ export {
 export {
   resolveSelection,
   resolveStepHandles,
+  explainStepSelection,
+  gatherSubShapes,
+  evaluateHandlesTrace,
   EmptyNthError,
   type ChainResult,
   type Selection,
+  type StepTrace,
+  type ExprTrace,
+  type AtomTrace,
+  type SetTrace,
+  type NthTrace,
 } from './resolve'
