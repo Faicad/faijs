@@ -82,12 +82,12 @@ jobs:
       - name: Publish all packages (OIDC)
         shell: pwsh
         run: |
-          $args = @('-SkipCI', '-Provenance', '-Tag', '${{ inputs.tag }}')
-          # GOTCHA: workflow_dispatch inputs are empty on push events, so the
-          # interpolation must stay inside quotes — a bare interpolated
-          # condition is a ParserError.
-          if ('${{ inputs.skipBuild }}' -eq 'true') { $args += '-SkipBuild' }
-          ./scripts/publish-all.ps1 @args
+          # GOTCHA: `$args` is a PowerShell automatic variable — splatting it
+          # corrupts positional parameter binding. Use a different name.
+          $pubArgs = @('-SkipCI', '-Provenance')
+          # dist-tag input is empty on push events; omit it to use the default.
+          if ('${{ inputs.tag }}') { $pubArgs += @('-Tag', '${{ inputs.tag }}') }
+          ./scripts/publish-all.ps1 @pubArgs
         env:
           # Ensure the CLI talks to the official registry (default, but pinned).
           npm_config_registry: https://registry.npmjs.org/
