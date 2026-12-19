@@ -66,8 +66,8 @@
     "packages/faijs-fasteners",
     "packages/sheetmetal",
     "packages/cam",
-    "packages/faijs-all",
     "packages/cli",
+    "packages/faijs-all",
     "packages/fixtures",
     "packages/tests",
     "packages/demo"

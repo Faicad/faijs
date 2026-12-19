@@ -1,7 +1,7 @@
 {
   "name": "@faicad/faijs-all",
   "version": "0.51.1",
-  "description": "Umbrella package — install @faicad/faijs, faijs-mesh, faijs-viewer, faijs-gears, faijs-fasteners, sheetmetal, and cam in one dependency",
+  "description": "Umbrella package — install @faicad/faijs, faijs-mesh, faijs-viewer, faijs-gears, faijs-fasteners, sheetmetal, and cam in one dependency, with the `faijs` CLI bundled in",
   "keywords": [
     "cad",
     "faijs",
@@ -24,18 +24,26 @@
       "default": "./index.js"
     }
   },
+  "bin": {
+    "faijs": "./dist-cli/bin.js"
+  },
   "files": [
     "index.js",
     "index.d.ts",
+    "dist-cli",
     "LICENSE"
   ],
   "dependencies": {
+    "@faicad/cam": "^0.51.0",
     "@faicad/faijs": "^0.51.0",
+    "@faicad/faijs-cli": "^0.51.0",
+    "@faicad/faijs-fasteners": "^0.51.0",
+    "@faicad/faijs-gears": "^0.51.0",
     "@faicad/faijs-mesh": "^0.51.0",
     "@faicad/faijs-viewer": "^0.51.0",
-    "@faicad/faijs-gears": "^0.51.0",
-    "@faicad/faijs-fasteners": "^0.51.0",
-    "@faicad/sheetmetal": "^0.51.0",
-    "@faicad/cam": "^0.51.0"
+    "@faicad/sheetmetal": "^0.51.0"
+  },
+  "scripts": {
+    "build": "npm run build -w @faicad/faijs-cli && node -e \"const fs=require('fs'); fs.rmSync('dist-cli',{recursive:true,force:true}); fs.cpSync('../cli/dist','dist-cli',{recursive:true})\""
   }
 }

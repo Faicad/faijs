@@ -80,22 +80,17 @@ function Run-Npm {
 # (and its assembly layer with it, 2026-10-02) and is deliberately withheld.
 # The family publishes under ONE lockstep version (step 1 below): a package
 # that needs a different version line cannot live in this list.
-# @faicad/faijs-all is the umbrella package — published last, no dist/ build.
+#
+# 2026-12-19 publish-scope reduction: only @faicad/faijs and @faicad/faijs-all
+# are published from now on. The other family members (mesh, viewer, gears,
+# fasteners, sheetmetal, cam, cli) are publish-frozen on their 0.51.1 registry
+# versions (scripts/lockstep-lib.mjs PUBLISH_FROZEN) — set-version no longer
+# bumps them, and faijs-all keeps ^0.51.0 ranges pointing at the frozen line.
+# @faicad/faijs-all is the umbrella package — published last; its build copies
+# the frozen cli dist into dist-cli so the `faijs` bin ships with it.
 $Packages = @(
   @{ Name = '@faicad/faijs';           Path = 'packages/core';        IsUmbrella = $false },
-  # @faicad/faijs-mesh must be built+published before the viewer: the viewer has
-  # a peerDependency on it (file:../mesh dev link), so its tsc build resolves
-  # '@faicad/faijs-mesh/browser' from packages/mesh/dist.
-  @{ Name = '@faicad/faijs-mesh';      Path = 'packages/mesh';        IsUmbrella = $false },
-  # @faicad/cq-compat-compare is deliberately NOT published (private, 2026-12-17):
-  # its compare APIs live in core (@faicad/faijs/node compareStepFiles etc.).
-  @{ Name = '@faicad/faijs-viewer';     Path = 'packages/faijs-viewer'; IsUmbrella = $false },
-  @{ Name = '@faicad/faijs-gears';     Path = 'packages/faijs-gears'; IsUmbrella = $false },
-  @{ Name = '@faicad/faijs-fasteners'; Path = 'packages/faijs-fasteners'; IsUmbrella = $false },
-  @{ Name = '@faicad/sheetmetal';       Path = 'packages/sheetmetal';  IsUmbrella = $false },
-  @{ Name = '@faicad/cam';              Path = 'packages/cam';         IsUmbrella = $false },
-  # Umbrella package — no dist/, just index.js + index.d.ts + package.json.
-  @{ Name = '@faicad/faijs-all';        Path = 'packages/faijs-all';   IsUmbrella = $true }
+  @{ Name = '@faicad/faijs-all';       Path = 'packages/faijs-all';   IsUmbrella = $true; ForceBuild = $true }
 )
 
 # Step 1: family lockstep (hard constraint) — one shared version + coherent
@@ -151,8 +146,10 @@ function Assert-Tarball {
   if ($bad.Count -gt 0) { throw "[$PkgName] tarball contains forbidden files (R-N2 leak/volume risk): $($bad -join ', ')" }
   if (-not ($files -contains 'package.json')) { throw "[$PkgName] tarball missing package.json" }
   if ($IsUmbrella) {
-    # Umbrella package has no dist/ — it ships index.js + index.d.ts directly.
+    # Umbrella package ships index.js + index.d.ts directly, plus the bundled
+    # `faijs` CLI (dist-cli/, copied from packages/cli/dist by its build).
     if (-not ($files -contains 'index.js')) { throw "[$PkgName] umbrella tarball missing index.js" }
+    if (-not ($files -contains 'dist-cli/bin.js')) { throw "[$PkgName] umbrella tarball missing dist-cli/bin.js (run its build)" }
   } else {
     if (-not ($files -match '^dist/')) { throw "[$PkgName] tarball has no dist/ content (empty? build first)" }
   }
@@ -176,7 +173,7 @@ foreach ($p in $Packages) {
   $isUmbrella = [bool]$p.IsUmbrella
   Write-Host "-> [3/6] processing $($p.Name) ..." -ForegroundColor Cyan
 
-  if (-not $SkipBuild -and -not $isUmbrella) {
+  if (-not $SkipBuild -and ((-not $isUmbrella) -or $p.ForceBuild)) {
     Write-Host "   -> build ..." -ForegroundColor DarkGray
     Run-Npm $dir run build
   }
