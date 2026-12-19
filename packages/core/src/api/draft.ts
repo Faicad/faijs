@@ -40,8 +40,8 @@ type Vec3 = [number, number, number]
 export interface DraftParams {
   /** 拔模面：面选择器字符串（如 "|Z"，AI 生成）或 FaceTopoRef[]（UI 拾取产物字面量）。 */
   faces: FaceTopoRef[] | string
-  /** 拔模角（弧度，≠0）。 */
-  angleRad: number
+  /** 拔模角（弧度，≠0）；单值或与 faces 等长的数组。 */
+  angleRad: number | number[]
   /** 拔模方向（默认 +Z）。 */
   pull?: Vec3
   /**

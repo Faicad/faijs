@@ -936,19 +936,19 @@ if (hint.surfaceType && hint.surfaceType !== 'plane') {
 | WP-6 | `validateSolid`（别名 `checkShape`）增 `face_count/edge_count/vertex_count/shell_count/open_edges/free_edges/non_manifold_edges/topology`；`import_step({ diagnose:true })` 发 `W_STEP_OPEN_EDGES` / `W_STEP_NONMANIFOLD_EDGES` 并写 `faijs:stepHealth`；`exportStep` / `exportStepInfo` 在 mesh 回退时发 `W_STEP_EXPORT_FROM_MESH` 并回填 `warnings` | `ai-intuition-compat.test.ts` validateSolid 用例；开放壳 / 非流形 / mesh 导出测试待补 |
 | WP-7 | `splitByPlane` 接受 `origin`/`direction` 别名；`split` 接受 `{tools}` 形态，空工具与无新面切分发 `W_SPLIT_NO_EFFECT` | `ai-intuition-compat.test.ts` 两用例 |
 | WP-8 | `cylinder` / `cone` 接受 `dir`（别名 `direction`/`axis`/`direct`），Rodrigues 旋转 +Z → dir 后平移 `pnt`；JSDoc 仅写标准名 `dir` | `ai-intuition-compat.test.ts` 定向 bbox/volume 与别名等价用例 |
-| WP-9 | `sections` 弧段新增 `x1,y1,x2,y2,xm,ym,sweepDeg`；`analyzeStepGeometry` 每个环输出 `orderedEdges/points/closed` 与 `bboxTextApprox`；`faijs-step/scripts/compare_steps.mjs` 报告 `boolean.diagnostics/grade`、`booleanDiag` 行，新增 `--boolean-tol` / `--boolean-surface-factor` / `--topology-diff`，`reasons` 增 `BOOLEAN_SLIVER_SUSPECT` / `BOOLEAN_DEGENERATE_SUSPECT` | `ai-intuition-compat.test.ts` sections 用例；`faijs-step/scripts/test_compare_steps.mjs` 通过 |
+| WP-9 | `sections` 弧段新增 `x1,y1,x2,y2,xm,ym,sweepDeg`；`analyzeStepGeometry` 每个环输出 `orderedEdges/points/closed` 与 `bboxTextApprox`/`bboxExact`；`faijs-step/scripts/analyze_geom.mjs` 默认用内核补精确 `bboxExact`（`--kernel-bbox` / `--no-kernel-bbox`）；`faijs-step/scripts/compare_steps.mjs` 报告 `boolean.diagnostics/grade`、`booleanDiag` 行，新增 `--boolean-tol` / `--boolean-surface-factor` / `--topology-diff`，`reasons` 增 `BOOLEAN_SLIVER_SUSPECT` / `BOOLEAN_DEGENERATE_SUSPECT` | `ai-intuition-compat.test.ts` sections 用例；`faijs-step/scripts/test_compare_steps.mjs` 通过 |
 | WP-11 | 新增 `api/internal/option-normalize.ts`（向量、轴、平面、布尔操作数归一化与 `E_OPTION_CONFLICT`）；布尔接受标量/数组/嵌套/变参/`{base,tools}`/`{shapes}`；`api-namespace` 增别名 `checkShape`/`history`/`lineage`/`isInside`/`importStep`；`cad.import_step`/`exportStep` 参数兼容 | `ai-intuition-compat.test.ts` 布尔多输入与别名冲突用例 |
 
 ### 文档更新
 
 - `docs/design-principles.md` / `.zh.md` / `.i18n.yaml`：AI 直觉兼容设计原则（参考同类软件、默认兼容、多别名多输入形态、异常三档、API 七条检查清单）。
 - `docs/api-contract.md` / `.zh.md`：新增 §20 “AI 直觉兼容层与诊断增强”，并重录 `api-contract.i18n.yaml`。
-- `docs/ops-api-inventory.md` / `.zh.md`：已由 `npm run gen-ops-api-inventory` 重新生成。
+- `docs/ops-api-inventory.md` / `.zh.md`：已由 `npm run gen-ops-api-inventory` 重新生成。\n- **兼容别名不泄漏**：`api-contract` §20 只写正式接口；运行时别名（`history`/`lineage`/`checkShape`/`isInside`/`importStep`）由 `api-namespace` 的 `runtimeAliases()` 注入，`role-vocab` 过滤运行时别名，生成物 `api.d.ts` / symbol table / ops-api-inventory 均不出现兼容别名。
 
 ### 未完成 / 遗留
 
 - WP-5 子形状级 XCAF 标签（`addSubShape` / `getSubShapes`）探针与导出回写未实现；当前仅成员级 compound 元数据 + `ShapeMeta.subshape` 内存模型。
-- WP-9：`faijs-step` 的 `analyze_geom.mjs` `--kernel-bbox`、脚本沉淀（`fsum.mjs`/`outl.mjs`/生成器归类）与 README/SKILL 文字修正未做；SKILL/提示词修改待用户审核，不随本轮代码提交。
+- WP-9：`analyze_geom.mjs` 精确 `bboxExact`、`scripts/README.md` 弧度契约与脚本沉淀说明已完成；`SKILL.md` 文字已按当前弧度/诊断/工具链修正，按提示词审核约定暂不提交，待用户审核。
 - WP-11：`cad.classifyPoint` 四态、`cad.rayCast`/`castRays` P2 桥接与未知键 “是否想用 X” 建议未做；`api.d.ts`/symbol table 生成物未重跑（别名按约定不应泄漏进生成类型，需生成器验证）。
 - WP-10 内核待补项（DPrism/到曲面 upTo 等）保持后续计划，不在本轮暴露。
 - `doc-sync` 基线遗留：`verify-script-face-jsdoc` 8 个旧 op（`fai_drill`/`copy`/`text` 等）无 JSDoc；`op-index` / `sketch-contract` 双语配对在本次前已 stale。

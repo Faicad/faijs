@@ -4025,7 +4025,6 @@ BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**�
 | `helix` | 未建模 | —（不造新面） | construct vocabulary pending Phase 3 |
 | `import_brep` | 构造语义 | `imported:0` |  |
 | `import_step` | 构造语义 | `imported:0` |  |
-| `importStep` | 构造语义 | `imported:0` |  |
 | `interpolateWithTangents` | 未建模 | —（不造新面） | 1D interpolated curve has no face role vocabulary |
 | `intersect` | 内核历史 | `gen:intersect:<i>` |  |
 | `liftCurve2d` | 未建模 | —（不造新面） | 1D wire lifted from 2D points has no face role vocabulary |

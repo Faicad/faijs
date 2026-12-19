@@ -188,19 +188,38 @@ import { faceBySelector } from './face-by-selector'
  *
  * @returns the assembled LibNamespace ready for runtime injection.
  */
+// Runtime-only callable spellings for AI-intuition compatibility. They are
+// spread into the namespace so static generators (symbol table / inventory /
+// api.d.ts) never treat them as documented public API.
+function runtimeAliases(ns: {
+  validateSolid: unknown
+  evolution: unknown
+  containsPoint: unknown
+  import_step: unknown
+}): Record<string, unknown> {
+  return {
+    checkShape: ns.validateSolid,
+    history: ns.evolution,
+    lineage: ns.evolution,
+    isInside: ns.containsPoint,
+    importStep: ns.import_step,
+  }
+}
+/**
+ * Assemble the canonical cad API namespace (generated docs list only the formal API).
+ * @returns The canonical cad API namespace.
+ */
 export function createApiNamespace(): LibNamespace {
   // D-4 strict assembly check: the cad namespace now exports dual-op functions
   // (defineOp), so registerLib requires a matching contractVersion. Cast is
   // needed because LibNamespace is an index-signature type.
   return {
+    ...runtimeAliases({ validateSolid, evolution, containsPoint, import_step }),
     contractVersion: CONTRACT_VERSION,
     box, sphere, cylinder, cone, wedge,
     screw, profile, sketchOnPlane, sketchOnFace, sketchOnSurface, punchHole, wire, wireFromEdges, faceFromWire, helix,
     validateSolid,
-    // Runtime aliases (never in JSDoc / api.d.ts): CadQuery-style names that AI
-    // models reach for naturally. Canonical spelling stays validateSolid / evolution.
-    checkShape: validateSolid,
-    evolution, history: evolution, lineage: evolution,
+    evolution,
     setUnits,
     // 截面数据契约（2026-12-15）：sections 与 cad_mesh.sections 同名同参同产物。
     sections, profileFromRings, sectionsToJson, compareSections,
@@ -251,7 +270,7 @@ export function createApiNamespace(): LibNamespace {
     // S4（occt-wasm op 接入）：实体与偏置族剩余（平台 op engines:['occt']，方案 §3.4.4）。
     draftPrism,
     // S4（occt-wasm op 接入）：测量与查询族（平台 op engines:['occt']，方案 §3.4.6）。
-    containsPoint, isInside: containsPoint, distanceBetween, inertia, linearCenterOfMass,
+    containsPoint, distanceBetween, inertia, linearCenterOfMass,
     volumeCenterOfMass,
     shapeInfo, faceDetails, edgeDetails,
     projectPointOnEdge, projectPointOnFace, classifyPointOnFace,
@@ -269,7 +288,7 @@ export function createApiNamespace(): LibNamespace {
     // 平台几何 op（H11，方案 §4）：FCStd 迁移自此不再借用编辑器 op
     // （group/translate/rotate_euler）；这几个与 ../3d_editor 无关系。
     import_brep,
-    import_step, importStep: import_step,
+    import_step,
     // 网格 → 实体（方案 2026-12-15-api-split-brep-mesh §6.2）：产出 Shape，故住 cad。
     fromMesh,
     compound: geometricCompound,

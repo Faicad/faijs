@@ -1,8 +1,7 @@
 /**
  * api evolution — 面演化公共查询（`cad.evolution(shape)`）
  *
- * 返回生成该形状时的面级演化快照（JSON 安全、无会话 hash）。标准名 `evolution`；
- * 运行时别名 `cad.history`、`cad.lineage`（CadQuery History 直觉），别名不进 JSDoc。
+ * 返回生成该形状时的面级演化快照（JSON 安全、无会话 hash）。
  */
 
 import type { Shape } from '../shape/types'

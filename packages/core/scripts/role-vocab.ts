@@ -75,10 +75,13 @@ function toEntry(op: string, meta: DualOpMeta): RoleVocabEntry {
  *
  * @returns one entry per op carrying `DUAL_OP_META.naming`（查询类 op 无声明 → 不出现）。
  */
+const RUNTIME_ONLY_ALIASES = new Set(['checkShape', 'history', 'lineage', 'isInside', 'importStep'])
+
 export function collectRoleVocab(): RoleVocabEntry[] {
   const ns = createApiNamespace() as Record<string, unknown>
   const entries: RoleVocabEntry[] = []
   for (const [op, fn] of Object.entries(ns)) {
+    if (RUNTIME_ONLY_ALIASES.has(op)) continue
     const meta = (fn as { [DUAL_OP_META]?: DualOpMeta } | null)?.[DUAL_OP_META]
     if (meta?.naming) entries.push(toEntry(op, meta))
   }

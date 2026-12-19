@@ -155,8 +155,10 @@ export interface StepGeomReport {
   file?: string
   point_count_3d: number
   bbox: { x: [number, number]; y: [number, number]; z: [number, number] }
-  /** Alias of box (text/vertex approximate); explicit name for consumers comparing with exact bbox. */
+  /** Text/vertex based bounding box (same values as `bbox`); explicit name when comparing with kernel bbox. */
   bboxTextApprox?: { x: [number, number]; y: [number, number]; z: [number, number] }
+  /** Kernel B-rep exact bounding box, filled by callers with a BREP kernel available. */
+  bboxExact?: { x: [number, number]; y: [number, number]; z: [number, number] }
   faces: StepGeomFaceReport[]
   cylinders: StepGeomCylinderReport[]
   circles: StepGeomCircleEntry[]
@@ -388,7 +390,11 @@ export function formatAnalyzeGeometryReport(report: StepGeomReport): string {
   const bb = report.bbox
   lines.push(`file: ${report.file ?? '-'}`)
   lines.push(`3D points: ${report.point_count_3d}`)
-  lines.push(`bbox: X${pyListRepr(bb.x)} Y${pyListRepr(bb.y)} Z${pyListRepr(bb.z)}`)
+  lines.push(`bbox (text approx): X${pyListRepr(bb.x)} Y${pyListRepr(bb.y)} Z${pyListRepr(bb.z)}`)
+  if (report.bboxExact) {
+    const be = report.bboxExact
+    lines.push(`bboxExact (kernel): X${pyListRepr(be.x)} Y${pyListRepr(be.y)} Z${pyListRepr(be.z)}`)
+  }
   lines.push('')
   lines.push('=== FACES ===')
   for (const face of report.faces) {
