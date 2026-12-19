@@ -45,14 +45,20 @@ export const IDENTITY_3X4: readonly number[] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
  * @returns the composed 12-element matrix.
  */
 export function composeAffine(a: readonly number[], b: readonly number[]): number[] {
+  // GOTCHA (2026-12-19, drill non-+Z regression): this function returns B·A, not
+  // A·B — with column vectors, `a` is applied first and `b` second
+  // (p' = B·(A·p)), matching the JSDoc contract above. The old implementation
+  // computed A·B, which silently swapped rotation/translation order (only the
+  // identity/commuting cases such as `+Z` passed; `drill(..., axis:[1,0,0])`
+  // translated the tool before rotating it, cutting the wrong volume).
   const out = new Array<number>(12)
   for (let r = 0; r < 3; r++) {
-    const a0 = a[r * 4],
-      a1 = a[r * 4 + 1],
-      a2 = a[r * 4 + 2],
-      a3 = a[r * 4 + 3]
-    for (let c = 0; c < 3; c++) out[r * 4 + c] = a0 * b[c] + a1 * b[4 + c] + a2 * b[8 + c]
-    out[r * 4 + 3] = a0 * b[3] + a1 * b[7] + a2 * b[11] + a3
+    const b0 = b[r * 4],
+      b1 = b[r * 4 + 1],
+      b2 = b[r * 4 + 2],
+      b3 = b[r * 4 + 3]
+    for (let c = 0; c < 3; c++) out[r * 4 + c] = b0 * a[c] + b1 * a[4 + c] + b2 * a[8 + c]
+    out[r * 4 + 3] = b0 * a[3] + b1 * a[7] + b2 * a[11] + b3
   }
   return out
 }
@@ -122,6 +128,13 @@ export function rotationZTo(axis: readonly [number, number, number]): number[] {
   const ny = y / len
   const nz = z / len
   if (Math.abs(nz - 1) < 1e-9) return [...IDENTITY_3X4]
+  // GOTCHA (2026-12-19, drill non-+Z regression): the Rodrigues cross product
+  // below degenerates for axis = -Z (crossLen = hypot(-ny, nx, 0) = 0 → NaN
+  // matrix, so drill/downward torus silently became a no-op). Handle the
+  // antiparallel case explicitly with a 180° rotation around X.
+  if (Math.abs(nz + 1) < 1e-9) {
+    return [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0]
+  }
   // Rodrigues rotation from [0,0,1] to [nx,ny,nz].
   const cross = [-ny, nx, 0] // [0,0,1] × axis
   const crossLen = Math.hypot(...cross)
