@@ -74,8 +74,9 @@ jobs:
 
       - name: Upgrade npm for trusted publishing
         # Trusted publishing (OIDC) requires npm >= 11.5.1; Node 24 bundles an
-        # older npm, so pin the latest CLI explicitly.
-        run: npm install -g npm@latest
+        # older npm. Pin the 11 line: npm 12 changed `pack --dry-run --json`
+        # output, which breaks the Assert-Tarball whitelist parsing.
+        run: npm install -g npm@11
 
       - name: Publish all packages (OIDC)
         shell: pwsh
