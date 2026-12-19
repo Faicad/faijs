@@ -214,7 +214,13 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
 
   // C6：非实体一等公民（对齐 import_brep）。loadBrep 自适应：CASCADE Topology
   // 文本走 kernel.fromBREP，其余（STEP/STP）走 kernel.importStep。
-  const { solid: solidHandle, shape } = loadBrep(kernel, buffer, { allowNonSolid: true })
+  const { solid: solidHandle, shape, multiSolidCount } = loadBrep(kernel, buffer, { allowNonSolid: true, multiSolid: 'all' })
+  if (multiSolidCount !== undefined && multiSolidCount > 1) {
+    reportRuntimeNotice(
+      `[faijs] import_step: imported ${multiSolidCount} solids as one compound (no longer truncated to the first solid)`,
+      { code: 'W_IMPORT_MULTI_SOLID', severity: 'info', op: 'import_step', details: { solidCount: multiSolidCount } },
+    )
+  }
   let solid = solidHandle
   const diagnose = params.diagnose === true
   const healReq = parseHealRequest(params.heal)
