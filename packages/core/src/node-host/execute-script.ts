@@ -23,6 +23,7 @@ import type { CompoundShape } from '../shape'
 import type { LibNamespace } from '../runtime-state'
 import type { ShapeMeasurement, MeasureSpec, RuntimeNoticeEntry } from '../runtime-state'
 import { setMeasureMode } from '../runtime-state'
+import type { OpTraceEvent } from '../op-trace'
 import { registerOcctBrepEngine } from '../brep/engine/adapters/occt'
 import { createNodePorts } from './index'
 import { withCliLibLoader } from './cli'
@@ -54,6 +55,12 @@ export interface ExecuteScriptOptions {
    * 失败时（failedAt 非 undefined）仍返回产物——失败前的已执行语句的变量可用。
    */
   includeOutputs?: boolean
+  /**
+   * Read-only op call trace (M1, `op-trace.ts`): one event per outermost op
+   * call (op name, callee, line, evaluated args with geometry handle refs,
+   * result handle, output names). Forwarded to `CadRuntime.execute`.
+   */
+  trace?: (ev: OpTraceEvent) => void
 }
 
 /** executeScript 的产物。 */
@@ -149,7 +156,10 @@ export async function executeScript(
   // (default binding, packageName '@faicad/faijs') and reserves the name, so
   // scripts may `import * as cad from '@faicad/faijs'` out of the box.
 
-  const execResult: ExecutionResult = await runtime.execute(code)
+  const execResult: ExecutionResult = await runtime.execute(
+    code,
+    opts?.trace ? { trace: opts.trace } : undefined,
+  )
 
   // Filter measurements by includeConsumed if needed.
   let measurements = execResult.measurements

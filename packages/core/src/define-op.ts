@@ -45,6 +45,7 @@ import { type Provenance, runtimeLineage } from './topology/naming/lineage'
 import { flushPendingPmi, registerPmiParents, registerPmiTransform } from './api/pmi/registry'
 import type { PmiAffine } from './api/pmi/affine'
 import { cadKernelOf } from './api/cad-kernel-map'
+import { traceEnterOp, traceSettleOp, opPublicNameOf } from './op-trace'
 
 /** 合法引擎 id 集合（assertLibConforms 的 engines 校验用，D11-1）。 */
 const BREP_ENGINE_ID_SET = new Set<string>(BREP_ENGINE_IDS)
@@ -549,6 +550,9 @@ export function defineOp<A extends unknown[]>(
     const callArgs = (
       meta.slotMap ? positionalToObject(args as unknown[], meta.slotMap, opLabel(meta)) : args
     ) as A
+    // Read-only op trace (M1, op-trace.ts): undefined when no trace is active.
+    const traceFrame = traceEnterOp(opPublicNameOf(wrapped) ?? opLabel(meta), callArgs as unknown[])
+    try {
     // Geometry inputs: identity-or-structure auto collection (execution-time
     // read, same nature as hasBrep — decided before the implementation runs).
     // Compat: bare ManifoldMeshData args (host geoToManifoldMesh output) are
@@ -695,10 +699,15 @@ export function defineOp<A extends unknown[]>(
       // 只在 `isOuter` 时做——嵌套调用的标注留着，最终都归最外层产物。
       if (isOuter) finalizePmi(meta, stmtId, anchor.outputs[0] as PartName, callArgs)
     }
+    traceSettleOp(traceFrame, out)
     return out
     } finally {
       // 同语句去重标记不在 op 粒度清理——语句边界由 runtime-state.setCurrentStmt
       // 在锚点变化时重置；TS 库函数体内连续 op 调用共享锚点，嵌套调用正确跳过。
+    }
+    } catch (err) {
+      traceSettleOp(traceFrame, undefined, err)
+      throw err
     }
   }
 

@@ -50,6 +50,7 @@ export { CadRuntime, createRuntime, createBareRuntime, computeContentKey, Append
 export { createPreviewExec } from './cad-runtime/preview-exec'
 export type { PreviewExec } from './cad-runtime/preview-exec'
 export type { ExecutionResult, ExecuteOptions, CheckResult, CheckError, CadRuntimeOptions, PartTopology, TopologySource } from './cad-runtime/runtime'
+export type { OpTraceEvent, OpTraceRef } from './op-trace'
 export type { RetessellateEntry, RetessellatePartResult } from './cad-runtime/runtime'
 export { setMeasureMode, getMeasureMode, type MeasureMode, type MeasureSpec, type ShapeMeasurement } from './runtime-state'
 export { measureTerminals, formatMeasurementRoster } from './measurement/measure-roster'
