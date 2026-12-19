@@ -1,11 +1,11 @@
 {
-  "@faicad/cam": "0.51.0",
-  "@faicad/faijs-cli": "0.51.0",
-  "@faicad/faijs": "0.51.0",
-  "@faicad/faijs-all": "0.51.0",
-  "@faicad/faijs-fasteners": "0.51.0",
-  "@faicad/faijs-gears": "0.51.0",
-  "@faicad/faijs-viewer": "0.51.0",
-  "@faicad/faijs-mesh": "0.51.0",
-  "@faicad/sheetmetal": "0.51.0"
+  "@faicad/cam": "0.51.1",
+  "@faicad/faijs-cli": "0.51.1",
+  "@faicad/faijs": "0.51.1",
+  "@faicad/faijs-all": "0.51.1",
+  "@faicad/faijs-fasteners": "0.51.1",
+  "@faicad/faijs-gears": "0.51.1",
+  "@faicad/faijs-viewer": "0.51.1",
+  "@faicad/faijs-mesh": "0.51.1",
+  "@faicad/sheetmetal": "0.51.1"
 }
