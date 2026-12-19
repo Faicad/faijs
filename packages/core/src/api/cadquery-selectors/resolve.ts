@@ -48,6 +48,55 @@ export interface ChainResult {
   handles: BrepHandle[]
 }
 
+/** Diagnostic trace of one N-th clustering step (same math as CadQuery). */
+export interface NthTrace {
+  axis: Vec3
+  max: boolean
+  requestedIndex: number
+  ordering: 'ascending' | 'descending'
+  tolerance: number
+  /** Candidates left after the selector's pre-filter (parallel for `>A[k]`; none otherwise). */
+  afterPrefilter: number
+  /** Clusters in ascending projected-key order, each key being the cluster's first sorted key. */
+  clusters: Array<{ index: number; key: number; count: number }>
+  /** Index into output-order clusters (after descending reversal for `<`/`<<`). */
+  outputIndex: number
+  /** Index into the ascending cluster list. */
+  ascendingIndex: number
+  selectedCount: number
+}
+
+/** Trace of one atom against the full candidate list. */
+export interface AtomTrace {
+  op: 'atom'
+  atom: string
+  kind: AtomDesc['kind']
+  inputCount: number
+  afterPrefilter: number
+  matchedCount: number
+  detail?: NthTrace
+}
+
+/** Trace of a compound selector expression (each operand applies to the full input list). */
+export interface SetTrace {
+  op: 'and' | 'or' | 'exc' | 'not'
+  inputCount: number
+  matchedCount: number
+  terms: ExprTrace[]
+}
+
+/** Trace union for an atom or compound selector expression. */
+export type ExprTrace = AtomTrace | SetTrace
+
+/** Result of resolve + trace for one narrowing step. */
+export interface StepTrace {
+  kind: EntityKind
+  selector: string
+  candidateCount: number
+  handles: BrepHandle[]
+  trace: ExprTrace | null
+}
+
 /** Project an engine handle of the given kind into its `EntityGeom`. */
 function project(handle: BrepHandle, kind: EntityKind): EntityGeom {
   if (kind === 'face') return faceGeom(handle)
@@ -136,7 +185,13 @@ function projKey(g: EntityGeom, axis: Vec3): number {
  * reversed when `max` is false. An empty input raises (upstream
  * `_NthSelector.filter` ValueError); an out-of-range `n` raises IndexError.
  */
-function nthCluster(items: EntityGeom[], axis: Vec3, max: boolean, n: number): EntityGeom[] {
+function nthCluster(
+  items: EntityGeom[],
+  axis: Vec3,
+  max: boolean,
+  n: number,
+  detailOut?: (d: NthTrace) => void,
+): EntityGeom[] {
   if (items.length === 0) {
     throw new EmptyNthError('Can not return the Nth element of an empty list')
   }
@@ -146,6 +201,7 @@ function nthCluster(items: EntityGeom[], axis: Vec3, max: boolean, n: number): E
     .sort((a, b) => a.key - b.key)
 
   const clusters: EntityGeom[][] = []
+  const clusterKeys: number[] = []
   let cur = [keyed[0].g]
   let start = keyed[0].key
   for (let i = 1; i < keyed.length; i++) {
@@ -154,11 +210,13 @@ function nthCluster(items: EntityGeom[], axis: Vec3, max: boolean, n: number): E
       cur.push(g)
     } else {
       clusters.push(cur)
+      clusterKeys.push(start)
       cur = [g]
       start = key
     }
   }
   clusters.push(cur)
+  clusterKeys.push(start)
 
   // `_NthSelector.filter`: descending requires reversing the cluster list first.
   if (!max) clusters.reverse()
@@ -170,6 +228,24 @@ function nthCluster(items: EntityGeom[], axis: Vec3, max: boolean, n: number): E
     throw new RangeError(
       `Attempted to access index ${n} of a list with length ${clusters.length}`,
     )
+  }
+  if (detailOut) {
+    detailOut({
+      axis,
+      max,
+      requestedIndex: n,
+      ordering: max ? 'ascending' : 'descending',
+      tolerance: NTH_TOLERANCE,
+      afterPrefilter: items.length,
+      clusters: clusterKeys.map((key, i) => ({
+        index: i,
+        key,
+        count: clusters[max ? i : clusters.length - 1 - i].length,
+      })),
+      outputIndex: idx,
+      ascendingIndex: max ? idx : clusters.length - 1 - idx,
+      selectedCount: out.length,
+    })
   }
   return out
 }
@@ -222,71 +298,192 @@ function filterByTest(
   return out
 }
 
+/** Human-readable reconstruction of an atom (diagnostics only, not re-parsed). */
+function describeAtom(desc: AtomDesc): string {
+  const axis = (v: Vec3): string => {
+    if (v.z === 0 && v.x !== 0 && v.y === 0) return v.x > 0 ? 'X' : '-X'
+    if (v.z === 0 && v.y !== 0 && v.x === 0) return v.y > 0 ? 'Y' : '-Y'
+    if (v.x === 0 && v.y === 0 && v.z !== 0) return v.z > 0 ? 'Z' : '-Z'
+    return `(${v.x},${v.y},${v.z})`
+  }
+  const gt = (max: boolean) => (max ? '>' : '<')
+  switch (desc.kind) {
+    case 'dir': return axis(desc.vec)
+    case 'parallel': return `|${axis(desc.vec)}`
+    case 'perpendicular': return `#${axis(desc.vec)}`
+    case 'signed': return `${desc.sign > 0 ? '+' : '-'}${axis(desc.vec)}`
+    case 'minmax': return `${gt(desc.max)}${axis(desc.vec)}`
+    case 'minmaxNth': return `${gt(desc.max)}${axis(desc.vec)}[${desc.n}]`
+    case 'centerNth': return `${gt(desc.max)}${gt(desc.max)}${axis(desc.vec)}${desc.n === null ? '' : `[${desc.n}]`}`
+    case 'type': return `%${desc.name}`
+  }
+}
+
 /** Apply one atom to the full candidate list, mirroring each selector.filter. */
-function applyAtom(items: EntityGeom[], owner: BrepHandle | null, desc: AtomDesc): EntityGeom[] {
+function applyAtom(
+  items: EntityGeom[],
+  owner: BrepHandle | null,
+  desc: AtomDesc,
+  onTrace?: (t: AtomTrace) => void,
+): EntityGeom[] {
+  let result: EntityGeom[]
+  let afterPrefilter = items.length
+  let detail: NthTrace | undefined
   switch (desc.kind) {
     case 'dir':
       // `DirectionSelector` (bare `X` or `(x,y,z)`): angle≈0, signed — same as
       // the `+` operator (upstream `only_dir` maps to DirectionSelector).
-      return filterByTest(items, owner, (d) => isAligned(d, desc.vec, 1))
+      result = filterByTest(items, owner, (d) => isAligned(d, desc.vec, 1))
+      break
     case 'signed':
-      return filterByTest(items, owner, (d) => isAligned(d, desc.vec, desc.sign))
+      result = filterByTest(items, owner, (d) => isAligned(d, desc.vec, desc.sign))
+      break
     case 'parallel':
-      return filterByTest(items, owner, (d) => isParallel(d, desc.vec))
+      result = filterByTest(items, owner, (d) => isParallel(d, desc.vec))
+      break
     case 'perpendicular':
-      return filterByTest(items, owner, (d) => isPerpendicular(d, desc.vec))
+      result = filterByTest(items, owner, (d) => isPerpendicular(d, desc.vec))
+      break
     case 'type':
-      return items.filter((g) => typeMatches(g, desc.name))
+      result = items.filter((g) => typeMatches(g, desc.name))
+      break
     case 'minmax':
       // `DirectionMinMaxSelector` = CenterNthSelector(n=-1, max) — no pre-filter.
-      return nthCluster(items, desc.vec, desc.max, -1)
+      result = nthCluster(items, desc.vec, desc.max, -1, (d) => { detail = d })
+      break
     case 'minmaxNth': {
       // `DirectionNthSelector`: parallel pre-filter, then Nth cluster.
       const parallel = filterByTest(items, owner, (d) => isParallel(d, desc.vec))
-      return nthCluster(parallel, desc.vec, desc.max, desc.n)
+      afterPrefilter = parallel.length
+      result = nthCluster(parallel, desc.vec, desc.max, desc.n, (d) => { detail = d })
+      break
     }
     case 'centerNth': {
       // `CenterNthSelector`: no pre-filter, arbitrary index (n=-1 when absent).
       const n = desc.n ?? -1
-      return nthCluster(items, desc.vec, desc.max, n)
+      result = nthCluster(items, desc.vec, desc.max, n, (d) => { detail = d })
+      break
     }
   }
+  onTrace?.({
+    op: 'atom',
+    atom: describeAtom(desc),
+    kind: desc.kind,
+    inputCount: items.length,
+    afterPrefilter,
+    matchedCount: result.length,
+    ...(detail ? { detail } : {}),
+  })
+  return result
 }
 
 // ── expression evaluation ─────────────────────────────────────────────────
 
-/** Evaluate an expression over the candidate list (upstream `Selector.filter`). */
-function evalExpr(sel: Selection, expr: SelectorExpr): EntityGeom[] {
+/** Evaluate an expression over the candidate list, collecting a trace tree. */
+function evalExprTraced(
+  sel: Selection,
+  expr: SelectorExpr,
+  emit?: (t: ExprTrace) => void,
+): EntityGeom[] {
   const { items, owner } = sel
+  const childTraces: ExprTrace[] = []
+  let result: EntityGeom[]
   switch (expr.op) {
     case 'atom':
-      return applyAtom(items, owner, expr.desc)
+      result = applyAtom(items, owner, expr.desc, emit)
+      return result
     case 'and': {
       let acc: EntityGeom[] | null = null
       for (const t of expr.terms) {
-        const r = evalExpr({ items, owner }, t)
+        const r = evalExprTraced({ items, owner }, t, emit ? (x) => { childTraces.push(x) } : undefined)
         acc = acc === null ? r : intersect(acc, r)
       }
-      return acc ?? []
+      result = acc ?? []
+      break
     }
     case 'or': {
       let acc: EntityGeom[] = []
       for (const t of expr.terms) {
-        acc = union(acc, evalExpr({ items, owner }, t))
+        acc = union(acc, evalExprTraced({ items, owner }, t, emit ? (x) => { childTraces.push(x) } : undefined))
       }
-      return acc
+      result = acc
+      break
     }
     case 'exc': {
-      let acc: EntityGeom[] = evalExpr({ items, owner }, expr.terms[0])
+      let acc = evalExprTraced({ items, owner }, expr.terms[0], emit ? (x) => { childTraces.push(x) } : undefined)
       for (let i = 1; i < expr.terms.length; i++) {
-        acc = subtract(acc, evalExpr({ items, owner }, expr.terms[i]))
+        acc = subtract(acc, evalExprTraced({ items, owner }, expr.terms[i], emit ? (x) => { childTraces.push(x) } : undefined))
       }
-      return acc
+      result = acc
+      break
     }
     case 'not': {
       // `InverseSelector`: complement of the operand within the full list.
-      const r = evalExpr({ items, owner }, expr.term)
-      return subtract(items, r)
+      const r = evalExprTraced({ items, owner }, expr.term, emit ? (x) => { childTraces.push(x) } : undefined)
+      result = subtract(items, r)
+      break
     }
+  }
+  emit?.({ op: expr.op, inputCount: items.length, matchedCount: result.length, terms: childTraces })
+  return result
+}
+
+/** Evaluate an expression over the candidate list (upstream `Selector.filter`). */
+function evalExpr(sel: Selection, expr: SelectorExpr): EntityGeom[] {
+  return evalExprTraced(sel, expr)
+}
+
+/**
+ * Collect sub-entities of `kind` from a handle list and deduplicate by kernel identity.
+ * @param handles - owner or object handles.
+ * @param kind - sub-entity kind to gather.
+ * @returns deduplicated sub-shape handles.
+ */
+export function gatherSubShapes(handles: BrepHandle[], kind: EntityKind): BrepHandle[] {
+  return dedupByIsSame(handles.flatMap((h) => subShapeHandles(h, kind)))
+}
+
+/**
+ * Resolve one narrowing step and return its full diagnostic trace.
+ * @param owner - owner shape handle, or null for unowned inputs.
+ * @param kind - entity kind to narrow to.
+ * @param sel - CadQuery selector expression.
+ * @returns selected handles plus trace.
+ */
+export function explainStepSelection(
+  owner: BrepHandle | null,
+  kind: EntityKind,
+  sel: string,
+): StepTrace {
+  const gathered = gatherSubShapes(owner !== null ? [owner] : [], kind)
+  return evaluateHandlesTrace(owner, kind, gathered, sel)
+}
+
+/**
+ * Apply `sel` to an already-gathered handle set, returning handles + trace.
+ * @param owner - owner shape handle, or null.
+ * @param kind - entity kind.
+ * @param handles - candidate handles.
+ * @param sel - CadQuery selector expression.
+ * @returns selected handles plus trace.
+ */
+export function evaluateHandlesTrace(
+  owner: BrepHandle | null,
+  kind: EntityKind,
+  handles: BrepHandle[],
+  sel: string,
+): StepTrace {
+  if (sel.trim() === '') {
+    return { kind, selector: sel, candidateCount: handles.length, handles, trace: null }
+  }
+  const items = handles.map((h) => project(h, kind))
+  let trace: ExprTrace | null = null
+  const selected = evalExprTraced({ owner, items }, parseSelector(sel), (t) => { trace = t })
+  return {
+    kind,
+    selector: sel,
+    candidateCount: handles.length,
+    handles: selected.map((g) => g._handle),
+    trace,
   }
 }

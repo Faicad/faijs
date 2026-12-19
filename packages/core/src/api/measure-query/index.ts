@@ -45,7 +45,7 @@ import type {
 import type { PointClassification } from 'occt-wasm'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
-import { brepOf, fromBrep, fromBrepCurve } from '../../shape'
+import { brepOf, fromBrep, fromBrepCurve, inputRoleTable } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
@@ -494,6 +494,9 @@ export interface ShapeInfoResult {
   vertices: number
   solids: number
   watertight: boolean
+  valid: boolean
+  roleTableStatus: 'present' | 'empty' | 'absent'
+  lineageStatus: 'present' | 'empty' | 'absent'
   surfaceTypes: SurfaceTypeCounts
 }
 
@@ -639,12 +642,23 @@ export function shapeInfo(shape: Shape): ShapeInfoResult {
     try { api.release(h) } catch { /* best-effort */ }
   }
 
+  const table = inputRoleTable(shape) as ReadonlyMap<unknown, unknown> | undefined
+  let roleTableStatus: 'present' | 'empty' | 'absent'
+  if (!table) roleTableStatus = 'absent'
+  else if ([...table.values()].some((v) => Array.isArray(v) ? v.length > 0 : v instanceof Map ? v.size > 0 : false)) roleTableStatus = 'present'
+  else roleTableStatus = 'empty'
+  const valid = (() => {
+    try { return api.isValid(h0) } catch { return false }
+  })()
   return {
     faces: faceCount,
     edges: edgeCount,
     vertices: vertexCount,
     solids: solidCount,
     watertight,
+    valid,
+    roleTableStatus,
+    lineageStatus: roleTableStatus,
     surfaceTypes,
   }
 }

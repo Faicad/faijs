@@ -1726,6 +1726,7 @@ export function parseArgs(argv: string[]): {
   locateTopology?: boolean
   /** 关闭布尔差退化时的微扰动重算（compare，FA-1）。 */
   booleanPerturbation?: boolean
+  compoundBoolean?: boolean
   /** --quiet-warnings <codes[,codes]|all>: hide warning groups from display only. */
   quietWarnings?: string[]
   /** --verbose-occt / --no-quiet: keep OCCT step export transfer banner. */
@@ -1769,6 +1770,7 @@ export function parseArgs(argv: string[]): {
   let pivotText: string | undefined
   let locateTopology: boolean | undefined
   let booleanPerturbation: boolean | undefined
+  let compoundBoolean: boolean | undefined
   let quietWarnings: string[] | undefined
   let verboseOcct: boolean | undefined
   let expectSolids: number | 'any' | undefined
@@ -1783,6 +1785,8 @@ export function parseArgs(argv: string[]): {
       jsonOut = args[++i]
     } else if (arg === '--strict-topology') {
       strictTopology = true
+    } else if (arg === '--compound-boolean') {
+      compoundBoolean = true
     } else if (arg === '--pose-mode') {
       const m = args[++i]
       if (m === 'bitwise' || m === 'canonical-pose') poseMode = m
@@ -1857,7 +1861,7 @@ export function parseArgs(argv: string[]): {
   return {
     command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
     includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
-    strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation,
+    strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation, compoundBoolean,
     quietWarnings, verboseOcct, expectSolids, engine, strict,
   }
 }
@@ -1888,7 +1892,7 @@ export async function cliMain(
   const {
     command, file, file2, out, assetsDir, fontsDir, projectRoot, view, sheet, part, views, step, system,
     includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
-    strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation,
+    strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation, compoundBoolean,
     quietWarnings, verboseOcct, expectSolids, engine, strict,
   } = parseArgs(argv)
 
@@ -2208,6 +2212,7 @@ export async function cliMain(
         ...(freeAxis ? { canonicalFreeAxis: freeAxis } : {}),
         ...(pivot ? { canonicalPivot: pivot } : {}),
         ...(booleanPerturbation === false ? { booleanPerturbation: false } : {}),
+        ...(compoundBoolean ? { booleanMode: 'whole' as const } : {}),
       })
       printCompareReport(result)
       // L3 差异定位（opt-in）：只解释"多出来的元素在哪"，不改变退出码语义。

@@ -20,12 +20,17 @@ import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
+import { checkProfile } from './profile-check'
 import type { Provenance } from '../topology/naming/lineage'
 
 /** `cad.wireFromEdges` 选项。 */
 export interface WireFromEdgesOptions {
   /** 要求闭合链：组装后校验首尾相连（`curveIsClosed`），不闭合抛错。默认 false（开链合法）。 */
   closed?: boolean
+  /** WP-06 closure policy: 'error' throws E_PROFILE_OPEN; 'snap' closes gaps within tolerance; 'none' keeps legacy behavior. Default 'none'. */
+  closure?: 'error' | 'snap' | 'none'
+  /** Endpoint matching tolerance for closure check/snap (mm). Default 1e-5. */
+  tolerance?: number
 }
 
 /** BREP 路径：借入边句柄 → L1 makeWire（顺序敏感）→ （可选）闭合校验 → fromBrepCurve 收养。 */
@@ -39,8 +44,22 @@ function wireFromEdgesBrep(edges: Shape[], opts?: WireFromEdgesOptions): Shape {
     return h
   })
   const kernel = getBrepApi()
-  const wire = kernel.makeWire(handles)
-  if (opts?.closed === true && !kernel.curveIsClosed(wire)) {
+  let wire = kernel.makeWire(handles)
+  let isClosed = kernel.curveIsClosed(wire)
+  const closure = opts?.closure
+  if (!isClosed && (closure === 'error' || closure === 'snap')) {
+    const prof = checkProfile(fromBrepCurve(solidToShape(kernel, wire), { solid: wire }), { tolerance: opts?.tolerance })
+    if (!prof.closed) {
+      if (closure === 'error') throw new Error(`E_PROFILE_OPEN: wire is not closed (gap=${prof.gap.toExponential(3)} mm, start=${JSON.stringify(prof.gapStart)}, end=${JSON.stringify(prof.gapEnd)})`)
+      if (prof.gap > (opts?.tolerance ?? 1e-5)) throw new Error(`E_PROFILE_OPEN: gap ${prof.gap.toExponential(3)} mm exceeds snap tolerance`)
+      try {
+        const sewn = kernel.sew([wire], opts?.tolerance ?? 1e-5)
+        const wires = kernel.getSubShapes(sewn, 'wire')
+        if (wires[0] && kernel.curveIsClosed(wires[0])) { wire = wires[0]; isClosed = true }
+      } catch { /* leave open */ }
+    }
+  }
+  if (opts?.closed === true && !isClosed) {
     throw new Error('E_WIRE_FROM_EDGES_NOT_CLOSED: assembled wire is not closed (start and end points must coincide)')
   }
   return fromBrepCurve(solidToShape(kernel, wire), { solid: wire })

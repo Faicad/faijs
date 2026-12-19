@@ -14,6 +14,7 @@ import type { Shape, Vec3 } from './shape/types'
 import { attachAppearanceMethods, type ShapeAppearanceMethods } from './api/appearance'
 import { attachMetaMethods, type ShapeMetaMethods, type ShapeMeta } from './api/meta'
 import { attachPmiMethods, type ShapePmiMethods } from './api/pmi/methods'
+import { selectionFromOwner, SelectorMeshUnsupportedError, type Selection } from './api/selection'
 // 几何方法经注册槽间接挂载（shape → ops → define-op → shape 初始化环，
 // 见 api/modeling-attach.ts 文件头）；类型面直接声明。
 import { applyModelingAttach } from './api/modeling-attach'
@@ -43,12 +44,37 @@ export type { ShapeKind }
  * `cad.box(...).fillet({...})` 等 8 个高频建模 verb（async op 委托、返回新
  * Shape）；面 / 1D 产物不带（建模 verb 只属于实体）。
  */
-export interface SolidShape extends Shape, ShapeAppearanceMethods, ShapeMetaMethods, ShapePmiMethods, ShapeModelingMethods {
+/** 运行期挂载的选择器实例方法（CadQuery 风格；mesh 调用主动报 E_SELECTOR_MESH_UNSUPPORTED）。 */
+export interface ShapeSelectorMethods {
+  faces(selector?: string): Selection
+  edges(selector?: string): Selection
+  vertices(selector?: string): Selection
+}
+
+/**
+ * 挂载 `shape.faces/edges/vertices`（运行期实例方法，不序列化）。
+ * 与 attachMetaMethods 同模式；BREP 句柄缺失时调用会主动抛错而不是返回空。
+ */
+function attachSelectorMethods<T extends object>(shape: T): T & ShapeSelectorMethods {
+  const s = shape as T & ShapeSelectorMethods
+  const owner = (what: string) => {
+    const solid = brepOf(shape as unknown as Shape) as unknown
+    if (solid === undefined) throw new SelectorMeshUnsupportedError(what)
+    return solid as Parameters<typeof selectionFromOwner>[0]
+  }
+  s.faces = (selector = '') => selectionFromOwner(owner('faces'), 'face', selector)
+  s.edges = (selector = '') => selectionFromOwner(owner('edges'), 'edge', selector)
+  s.vertices = (selector = '') => selectionFromOwner(owner('vertices'), 'vertex', selector)
+  return s
+}
+
+/** A solid shape with runtime selector methods attached. */
+export interface SolidShape extends Shape, ShapeAppearanceMethods, ShapeMetaMethods, ShapePmiMethods, ShapeModelingMethods, ShapeSelectorMethods {
   kind: 'solid'
 }
 
 /** A structural compound grouping a list of child shapes. */
-export interface CompoundShape {
+export interface CompoundShape extends Partial<ShapeSelectorMethods> {
   kind: 'compound'
   children: Shape[]
   /** 结构壳元数据（setName 等经 attachMetaMethods 挂载；编辑器消费组显示名）。 */
@@ -63,12 +89,12 @@ export interface CompoundShape {
  * （R6），只在被体积型语句读取时隐式隐藏（R7）。
  * 面**不挂**建模 verb：`face.fillet()` 这种无效组合从类型面上消失。
  */
-export interface FaceShape extends Shape, ShapeAppearanceMethods, ShapeMetaMethods, ShapePmiMethods {
+export interface FaceShape extends Shape, ShapeAppearanceMethods, ShapeMetaMethods, ShapePmiMethods, ShapeSelectorMethods {
   kind: 'face'
 }
 
 /** 1D 线框 Shape 的公共形态（wire / edge 共用外观与元数据方法）。 */
-export interface WireLikeShape extends Shape, ShapeAppearanceMethods, ShapeMetaMethods, ShapePmiMethods {
+export interface WireLikeShape extends Shape, ShapeAppearanceMethods, ShapeMetaMethods, ShapePmiMethods, ShapeSelectorMethods {
   kind: 'wire' | 'edge'
 }
 
@@ -103,7 +129,7 @@ export type StdShape = SolidShape | FaceShape | WireShape | EdgeShape | Compound
 export function solid(mesh: Shape): SolidShape {
   const s = { ...mesh, kind: 'solid' } as SolidShape
   getRuntimeState().created.add(s)
-  return attachPmiMethods(attachMetaMethods(attachAppearanceMethods(applyModelingAttach(s)))) as SolidShape
+  return attachSelectorMethods(attachPmiMethods(attachMetaMethods(attachAppearanceMethods(applyModelingAttach(s))))) as SolidShape
 }
 
 /**
@@ -118,10 +144,10 @@ export function solid(mesh: Shape): SolidShape {
  * @param kind - the topological kind snapshot (canonical value comes from `getShapeKind`).
  * @returns the created shape (appearance/meta/PMI methods attached, no modeling verbs).
  */
-function baseShape<K extends ShapeKind>(mesh: Shape, kind: K): Shape & { kind: K } & ShapeAppearanceMethods & ShapeMetaMethods & ShapePmiMethods {
+function baseShape<K extends ShapeKind>(mesh: Shape, kind: K): Shape & { kind: K } & ShapeAppearanceMethods & ShapeMetaMethods & ShapePmiMethods & ShapeSelectorMethods {
   const s = { ...mesh, kind } as unknown as Shape & { kind: K }
   getRuntimeState().created.add(s)
-  return attachPmiMethods(attachMetaMethods(attachAppearanceMethods(s))) as unknown as Shape & { kind: K } & ShapeAppearanceMethods & ShapeMetaMethods & ShapePmiMethods
+  return attachSelectorMethods(attachPmiMethods(attachMetaMethods(attachAppearanceMethods(s)))) as unknown as Shape & { kind: K } & ShapeAppearanceMethods & ShapeMetaMethods & ShapePmiMethods & ShapeSelectorMethods
 }
 
 /**
@@ -283,7 +309,7 @@ export interface BrepHolder {
 export function compound(children: Shape[]): CompoundShape {
   const c: CompoundShape = { kind: 'compound', children }
   getRuntimeState().created.add(c)
-  return attachMetaMethods(c as unknown as Shape) as unknown as CompoundShape
+  return attachSelectorMethods(attachMetaMethods(c as unknown as Shape)) as unknown as CompoundShape
 }
 
 /**

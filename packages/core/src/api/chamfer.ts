@@ -38,6 +38,8 @@ import { resolveTopoRef, facesForQualifier, TopoRefError } from '../topology/nam
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext, buildEdgeContextFromSolid } from './topo-resolve'
 import { expandEdgeSelectorRefs } from './selectors-to-refs'
+import { isSelection, selectionHandles, SelectionEmptyError } from './selection'
+import { resolveEdgeSelection } from './cadquery-selectors/edge'
 import { } from './internal/result-unwrap'
 import { angleBetweenNormals, materialDihedralFromNormalAngle, chamferAngleFromDistances } from './chamfer-math'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
@@ -58,11 +60,16 @@ export function assertChamferParams(
   opts?: { readonly allowOrdinals?: boolean },
 ): void {
   const edges = params.edges
-  const list = typeof edges === 'string' ? [edges] : (edges as unknown[])
-  if (typeof edges !== 'string' && (!Array.isArray(edges) || list.length === 0)) {
+  if (isSelection(edges)) {
+    if (edges.kind !== 'edge') throw new Error(`E_CHAMFER_BAD_EDGE_REF: chamfer requires an edge Selection (got ${edges.kind})`)
+    if (edges.count === 0) throw new SelectionEmptyError('chamfer')
+  }
+  const list = typeof edges === 'string' || isSelection(edges) ? [edges] : (edges as unknown[])
+  if (typeof edges !== 'string' && !isSelection(edges) && (!Array.isArray(edges) || list.length === 0)) {
     throw new Error('E_CHAMFER_NO_EDGES: chamfer requires at least one edge')
   }
   for (const e of list) {
+    if (isSelection(e)) continue
     if (opts?.allowOrdinals && typeof e === 'number') {
       if (!Number.isInteger(e) || e < 1) {
         throw new Error('E_CHAMFER_BAD_EDGE_REF: an edge ordinal must be a positive integer (1-based)')
@@ -268,13 +275,36 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   const solid = brepOf(input) as BrepHandle | undefined
   if (solid === undefined) throw new Error('[api/chamfer] E_CHAMFER_NO_BREP: input is not BREP')
 
-  const edges = (params.edges as unknown as EdgeTopoRef[] | string | undefined) ?? []
+  const edges = (params.edges as unknown) ?? []
   const type = params.type as string
   const ctx = buildEdgeResolutionContext(kernel, input as object)
-  if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'input has no edge naming context')
+  const directMode = typeof edges === 'string' || isSelection(edges)
+  if (directMode) {
+    if (type !== 'equal') {
+      if (!ctx) throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', `chamfer type "${type}" needs a role table; use equal with a selector/Selection`)
+    }
+  } else if (!ctx) {
+    throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', 'chamfer input has no edge naming context')
+  }
 
-  // 展开选择器字符串 → EdgeTopoRef[]（顶层字符串或数组元素字符串）
-  const edgeRefs = expandEdgeSelectorRefs(input, (edges ?? []) as EdgeTopoRef[] | string)
+  // 选择器/Selection 直接消费几何句柄（无需 roleTable）；显式 EdgeTopoRef 走命名解析。
+  let directHandles: BrepHandle[] | undefined
+  if (directMode) {
+    directHandles = []
+    const list = [edges]
+    for (const item of list) {
+      const hs: BrepHandle[] = typeof item === 'string'
+        ? (resolveEdgeSelection(input, item) as BrepHandle[])
+        : (selectionHandles(item) as BrepHandle[])
+      if (!hs || hs.length === 0) throw new SelectionEmptyError('chamfer')
+      for (const h of hs) {
+        if (!directHandles.some((x) => kernel.isSame(x, h))) directHandles!.push(h)
+      }
+    }
+    if (directHandles.length === 0) throw new SelectionEmptyError('chamfer')
+  }
+
+  const edgeRefs = directMode ? [] : expandEdgeSelectorRefs(input, (edges ?? []) as EdgeTopoRef[] | string)
 
   // 输入 roleTable + outStmt（与 boolean.ts / fillet.ts 同构）。Phase 1.6：origin=StmtId。
   const inputTable = inputRoleTable(input) as ReadonlyMap<unknown, unknown> | undefined
@@ -292,7 +322,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
 
   switch (type) {
     case 'equal': {
-      const edgeHandles = edgeRefs.map((e) => resolveEdge(ctx, e).handle)
+      const edgeHandles = directHandles ?? edgeRefs.map((e) => resolveEdge(ctx!, e).handle)
       if (useHistory) {
         // occt 历史路径（P5：chamferWithHistory + roleTable 传播，§3.2 末段）
         const r = chamferWithRoleTable(
@@ -325,7 +355,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       break
     }
     case 'distanceAngle':
-      resultSolid = kernel.chamferDistAngle(solid, edgeRefs.map((e) => resolveEdge(ctx, e).handle), params.width as number, params.angle as number)
+      resultSolid = kernel.chamferDistAngle(solid, edgeRefs.map((e) => resolveEdge(ctx!, e).handle), params.width as number, params.angle as number)
       if (useHistory) {
         // occt：chamferDistAngle 无 WithHistory 版本——用恒等面演化 + 原表（既有行为）。
         faceEvolution = identityEvolution(kernel, resultSolid)
@@ -337,7 +367,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       }
       break
     case 'twoDistances':
-      resultSolid = chamferTwoDistances(kernel, edgeRefs, ctx, solid, params.width1 as number, params.width2 as number)
+      resultSolid = chamferTwoDistances(kernel, edgeRefs, ctx!, solid, params.width1 as number, params.width2 as number)
       if (useHistory) {
         faceEvolution = identityEvolution(kernel, resultSolid)
         roleTable = inputTable
@@ -353,12 +383,13 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   // P4（2026-12-05）：记录「请求了几条边 → 体积/面数实际变了多少」，引擎收尾判零效果。
   // 只在 BREP 路径记：smlib 的非逐边 chamfer 已在 assertPerEdgeChamferSupported 抛错，
   // 走不到这里（不会留下「做了但没变」的假条目）。
+  const requestedEdgeCount = directHandles?.length ?? edgeRefs.length
   const effect = measureOpEffect(kernel, solid, resultSolid)
-  if (effect && edgeRefs.length > 0) {
+  if (effect && requestedEdgeCount > 0) {
     recordOpEffect({
       stmtId: outStmt,
       callee: 'chamfer',
-      requestedEdges: edgeRefs.length,
+      requestedEdges: requestedEdgeCount,
       volumeDelta: effect.volumeDelta,
       faceDelta: effect.faceDelta,
     })

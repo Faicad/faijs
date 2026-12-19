@@ -175,6 +175,10 @@ import { formatThreadHole } from './pmi/text'
 import { formatGeneralNote } from './pmi/general-note'
 // 语义面选择器 → TopoRef（AI 生成脚本的 PMI target 入口，替代按序号的 faceRef）
 import { faceBySelector } from './face-by-selector'
+import { explainSelector } from './explain-selector'
+import { faces, edges, vertices, explainSelection } from './selection-shape'
+import { checkProfile } from './profile-check'
+import { checkSymmetry } from './symmetry-check'
 
 /**
  * Assemble api functions into the cad namespace.
@@ -340,6 +344,16 @@ export function createApiNamespace(): LibNamespace {
     formatGeneralNote,
     // 语义面选择器 → TopoRef（普通查询函数，非 op）。
     faceBySelector,
+    // CadQuery 选择器求值诊断（普通查询函数，非 op）：同源求值并返回过滤/聚类明细。
+    explainSelector,
+    // 通用链式选择（普通查询函数，非 op）：shape.faces(sel).edges(sel) 的函数式等价入口。
+    faces,
+    edges,
+    vertices,
+    explainSelection,
+    // WP-06/08 只读诊断查询。
+    checkProfile,
+    checkSymmetry,
     // 纯数据草图坐标系（普通函数，非 op）。
     faceFrame,
     planeFrame,
