@@ -943,7 +943,7 @@ if (hint.surfaceType && hint.surfaceType !== 'plane') {
 
 - `docs/design-principles.md` / `.zh.md` / `.i18n.yaml`：AI 直觉兼容设计原则（参考同类软件、默认兼容、多别名多输入形态、异常三档、API 七条检查清单）。
 - `docs/api-contract.md` / `.zh.md`：新增 §20 “AI 直觉兼容层与诊断增强”，并重录 `api-contract.i18n.yaml`。
-- `docs/ops-api-inventory.md` / `.zh.md`：已由 `npm run gen-ops-api-inventory` 重新生成。\n- **兼容别名不泄漏**：`api-contract` §20 只写正式接口；运行时别名（`history`/`lineage`/`checkShape`/`isInside`/`importStep`）由 `api-namespace` 的 `runtimeAliases()` 注入，`role-vocab` 过滤运行时别名，生成物 `api.d.ts` / symbol table / ops-api-inventory 均不出现兼容别名。
+- `docs/ops-api-inventory.md` / `.zh.md`：已由 `npm run gen-ops-api-inventory` 重新生成。\n- **兼容别名不泄漏**：`api-contract` §20 只写正式接口；兼容别名（`history`/`lineage`/`checkShape`/`isInside`/`importStep`）静态声明在 `createApiNamespace()` 字面量中（同名冲突编译期报错），并列入生成器的文档隐藏名单；`role-vocab` 仅保留规范名。symbol table 收录别名供脚本静态检查，ops-api-inventory / api-contract / `api.d.ts` 不展开别名。
 
 ### 未完成 / 遗留
 
