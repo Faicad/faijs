@@ -24,6 +24,7 @@ import { getBrepApi } from '../../brep/handle-bridge'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { Shape, Vec3 } from '../../shape/types'
 import type { BrepHandle, BrepVec3 } from '../../brep/engine/types'
+import { solidVolumeOf } from '../../measurement/solid-volume'
 /** 量测目标：句柄 + 读它的 BREP 内核。 */
 interface MeasurementTarget {
   /** 读该句柄的 L1 契约面。 */
@@ -87,7 +88,7 @@ export async function length(shape: Shape): Promise<number> {
  */
 export async function volume(shape: Shape): Promise<number> {
   const t = requireMeasurementTarget(shape, 'volume')
-  return t.kernel.getVolume(t.handle)
+  return solidVolumeOf(t.kernel, t.handle)
 }
 
 /**
