@@ -85,6 +85,8 @@ jobs:
           Write-Host "npm version: $(npm --version)"
           Write-Host "node version: $(node --version)"
           Write-Host "registry: $(npm config get registry)"
+          $tok = npm config get '//registry.npmjs.org/:_authToken'
+          Write-Host "authToken in npm config present: $($null -ne $tok -and $tok -notmatch '^$|^null$|^undefined$')"
           Write-Host "ACTIONS_ID_TOKEN_REQUEST_URL present: $([bool]$env:ACTIONS_ID_TOKEN_REQUEST_URL)"
           Write-Host "ACTIONS_ID_TOKEN_REQUEST_TOKEN present: $([bool]$env:ACTIONS_ID_TOKEN_REQUEST_TOKEN)"
           if (-not $env:ACTIONS_ID_TOKEN_REQUEST_URL) {
@@ -95,3 +97,13 @@ jobs:
         shell: pwsh
         # Static args only — no ${{ }} interpolation inside the run script.
         run: ./scripts/publish-all.ps1 -SkipCI -Provenance
+
+      - name: Dump npm debug log on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          $dir = Join-Path $HOME '.npm' '_logs'
+          if (Test-Path $dir) {
+            $log = Get-ChildItem $dir -Filter '*-debug-0.log' | Sort-Object LastWriteTime | Select-Object -Last 1
+            if ($log) { Get-Content $log.FullName | Select-Object -First 120 }
+          }
