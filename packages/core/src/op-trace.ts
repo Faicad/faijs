@@ -33,12 +33,19 @@ export interface OpTraceRef {
   kind?: string
 }
 
+/** Trace event category. Missing on legacy (M1) op events, read as `'op'`. */
+export type OpTraceKind = 'op' | 'method' | 'query' | 'keep'
+
 /** One traced op call (outermost call of a statement / TS call). */
 export interface OpTraceEvent {
   /** 1-based monotonic sequence within the trace session. */
   seq: number
+  /** Event category: op call / receiver method / query function / keep directive. */
+  kind?: OpTraceKind
   /** Op metadata name (e.g. `box`, `extrude`, `createSketch`). */
   op: string
+  /** Receiver ref for `kind: 'method'` / `kind: 'keep'` events. */
+  receiver?: OpTraceRef
   /** Source callee name as written in the script (`cut` vs `subtract`); when known. */
   callee?: string
   /** 1-based source line of the current statement; when known. */
@@ -51,7 +58,9 @@ export interface OpTraceEvent {
   args: unknown[]
   /** Serialized product: handle refs / plain data. Absent on error. */
   out?: unknown
-  /** Error message when the op threw. */
+  /** Serialized query result for `kind: 'query'` events. */
+  value?: unknown
+  /** Error message when the op/method/query threw. */
   error?: string
 }
 
@@ -286,4 +295,192 @@ export function traceSettleOp(frame: OpTraceFrame | undefined, product?: unknown
  */
 export function handleIdOf(session: OpTraceSession, obj: object): string {
   return refOf(session, obj).$h
+}
+
+function isThenable(v: unknown): v is PromiseLike<unknown> {
+  return (typeof v === 'object' || typeof v === 'function') && v !== null && typeof (v as { then?: unknown }).then === 'function'
+}
+
+function serializeEventArg(session: OpTraceSession, value: unknown, path: string): unknown {
+  const s = serializeTraceValue(session, value, path)
+  return s === undefined ? null : s
+}
+
+function traceAnchorFields(): Pick<OpTraceEvent, 'line' | 'stmtId' | 'outputs'> {
+  const anchor = getCurrentStmt()
+  const fields: Pick<OpTraceEvent, 'line' | 'stmtId' | 'outputs'> = {}
+  const m = anchor ? /^s(\d+)$/.exec(anchor.id) : null
+  if (m) fields.line = Number(m[1])
+  if (anchor) {
+    fields.stmtId = anchor.id
+    if (anchor.outputs.length > 0) fields.outputs = [...anchor.outputs]
+  }
+  return fields
+}
+
+function activeExtraSession(): OpTraceSession | undefined {
+  const session = getRuntimeState().opTrace
+  if (!session || session.depth > 0) return undefined
+  return session
+}
+
+/** Opaque frame for a traced receiver method call. */
+export interface OpTraceMethodFrame {
+  session: OpTraceSession
+  event: OpTraceEvent
+  settled: boolean
+}
+
+/**
+ * Enter a receiver method call for tracing. Returns undefined when no trace is
+ * active or the call happens inside a traced op implementation.
+ *
+ * @param receiver - receiver object (Shape / sketch builder).
+ * @param method - method name.
+ * @param args - evaluated call arguments.
+ * @returns frame to settle with {@link traceMethodSettle}.
+ */
+export function traceMethodEnter(
+  receiver: object,
+  method: string,
+  args: readonly unknown[],
+): OpTraceMethodFrame | undefined {
+  const session = activeExtraSession()
+  if (!session) return undefined
+  const recvRef = serializeEventArg(session, receiver, `${method}.receiver`)
+  const event: OpTraceEvent = {
+    seq: ++session.seq,
+    kind: 'method',
+    op: method,
+    ...(recvRef !== null && typeof recvRef === 'object' ? { receiver: recvRef as OpTraceRef } : {}),
+    ...traceAnchorFields(),
+    args: args.map((a, i) => serializeEventArg(session, a, `${method}.args[${i}]`)),
+  }
+  // Keep method events lean: outputs belongs to the statement, not the method.
+  delete event.outputs
+  return { session, event, settled: false }
+}
+
+/**
+ * Settle a traced method call and emit its event (idempotent).
+ *
+ * @param frame - frame from {@link traceMethodEnter}.
+ * @param result - synchronous return value (ignored when thenable or error given).
+ * @param error - thrown error, when the call failed.
+ */
+export function traceMethodSettle(frame: OpTraceMethodFrame | undefined, result?: unknown, error?: unknown): void {
+  if (!frame || frame.settled) return
+  frame.settled = true
+  if (error !== undefined) {
+    frame.event.error = error instanceof Error ? error.message : String(error)
+  } else if (result !== undefined && !isThenable(result)) {
+    const out = serializeTraceValue(frame.session, result, `${frame.event.op}.out`)
+    if (out !== undefined) frame.event.out = out
+  }
+  frame.session.sink(frame.event)
+}
+
+/**
+ * Trace a receiver method call (`shape.setColor(...)`, `sketch.rect(...)`, …).
+ * No-op when no trace session is active or while inside a traced op call.
+ * Thenable results are recorded without `out` (the call itself is still visible).
+ *
+ * @param receiver - receiver object (Shape / sketch builder).
+ * @param method - method name.
+ * @param args - evaluated call arguments.
+ * @param result - synchronous return value (ignored when thenable or error given).
+ * @param error - thrown error, when the call failed.
+ */
+export function traceMethod(
+  receiver: object,
+  method: string,
+  args: readonly unknown[],
+  result?: unknown,
+  error?: unknown,
+): void {
+  const frame = traceMethodEnter(receiver, method, args)
+  traceMethodSettle(frame, result, error)
+}
+
+function emitQueryEvent(
+  session: OpTraceSession,
+  op: string,
+  args: readonly unknown[],
+  value: unknown,
+  error?: unknown,
+): void {
+  const event: OpTraceEvent = {
+    seq: ++session.seq,
+    kind: 'query',
+    op,
+    ...traceAnchorFields(),
+    args: args.map((a, i) => serializeEventArg(session, a, `${op}.args[${i}]`)),
+  }
+  if (error !== undefined) {
+    event.error = error instanceof Error ? error.message : String(error)
+  } else {
+    const v = serializeTraceValue(session, value, `${op}.value`)
+    if (v !== undefined) event.value = v
+  }
+  session.sink(event)
+}
+
+/**
+ * Trace a query function call (`bboxMax`, `volume`, `shapeInfo`, …).
+ * Async query functions are settled when their promise resolves (recorded only
+ * while the same trace session is still active). Returns nothing; callers keep
+ * the original return value.
+ *
+ * @param op - public query name.
+ * @param args - evaluated call arguments.
+ * @param result - sync result or promise returned by the query.
+ * @param error - thrown error, when the query failed synchronously.
+ */
+export function traceQuery(op: string, args: readonly unknown[], result?: unknown, error?: unknown): void {
+  const session = activeExtraSession()
+  if (!session) return
+  if (error !== undefined) {
+    emitQueryEvent(session, op, args, undefined, error)
+    return
+  }
+  if (isThenable(result)) {
+    Promise.resolve(result).then(
+      (v) => {
+        if (getRuntimeState().opTrace === session) emitQueryEvent(session, op, args, v)
+      },
+      (err) => {
+        if (getRuntimeState().opTrace === session) emitQueryEvent(session, op, args, undefined, err)
+      },
+    )
+    return
+  }
+  emitQueryEvent(session, op, args, result)
+}
+
+/**
+ * Trace a script-level keep directive (`a.keep()` / `a.keepHidden()` / `a.hide()`).
+ *
+ * @param verb - directive name.
+ * @param target - variable name written in the script.
+ * @param value - runtime value of the target variable (shape ref when geometry).
+ */
+export function traceKeep(verb: string, target: string, value?: unknown): void {
+  const session = activeExtraSession()
+  if (!session) return
+  const arg = value !== undefined
+    ? serializeEventArg(session, value, `${verb}.args[0]`)
+    : target
+  const event: OpTraceEvent = {
+    seq: ++session.seq,
+    kind: 'keep',
+    op: verb,
+    ...traceAnchorFields(),
+    args: [arg],
+  }
+  delete event.outputs
+  if (value !== undefined && typeof value === 'object') {
+    const recv = serializeEventArg(session, value, `${verb}.receiver`)
+    if (recv !== null && typeof recv === 'object') event.receiver = recv as OpTraceRef
+  }
+  session.sink(event)
 }

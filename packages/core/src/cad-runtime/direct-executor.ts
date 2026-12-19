@@ -31,6 +31,7 @@ import { asPartName } from '../identity'
 import { ParseError } from '../lang/parse-error'
 import { splitVariableDeclaration } from '../lang/ast-normalize'
 import { matchKeepStatement } from '../lang/keep-statement'
+import { traceKeep } from '../op-trace'
 import { setCurrentStmt, setKeepSink, setName, nameOf, takePendingAssemblyTransforms, takePendingAssemblyKinematics, takePendingDetectedUnits, takePendingMultiPartCounts, takePendingImportModels, reportRuntimeNoticeOnce, getMeasuredNames, type AssemblyKinematicsPose, type ExecutionAnchor } from '../runtime-state'
 import type { ImportModel } from '../shape/import-model'
 import { getBrepApi } from '../brep/handle-bridge'
@@ -1108,6 +1109,10 @@ export class DirectExecutor {
     }
     setCurrentStmt(anchor)
     try {
+      if (unit.keepDirective) {
+        const { verb, target } = unit.keepDirective
+        traceKeep(verb, target, this.ctx[target])
+      }
       await this.execBackend.runUnit(unit, {
         ctx: this.ctx,
         namespaces: this.namespaces,
@@ -2139,8 +2144,17 @@ export class DirectExecutor {
     const expr = node.expression
     // keep 独立声明（`a.keep()` / `a.keepHidden()`）：编译期指令，执行期必须是 no-op。
     // 语言层已登记声明（metadata.keep），这里什么都不做——不发射调用、不登记写回。
-    if (matchKeepStatement(expr)) {
-      return { lineNo, body: '/* keep directive */', writes: [], refs: [], callee: undefined, endLine: 0 }
+    const keepMatched = matchKeepStatement(expr)
+    if (keepMatched) {
+      return {
+        lineNo,
+        body: '/* keep directive */',
+        writes: [],
+        refs: [],
+        callee: undefined,
+        endLine: 0,
+        keepDirective: { verb: keepMatched.verb, target: keepMatched.target },
+      }
     }
     if (expr?.type === 'AssignmentExpression' && expr.operator === '=' && expr.left?.type === 'Identifier') {
       const varName = expr.left.name

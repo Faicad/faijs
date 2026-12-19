@@ -19,6 +19,7 @@
  */
 
 import type { Shape } from '../shape/types'
+import { traceMethodEnter, traceMethodSettle } from '../op-trace'
 import type { SketchConstraint } from './canonical.js'
 import { shapeFromArgs, type ShapeHandleKind, type ShapeHandleRef, type SketchShape } from './shapes.js'
 import { makePlane, namedPlane, type Vec3Input } from '../geometry2d/bridge/plane'
@@ -565,9 +566,27 @@ export function createSketchBuilder(
   const created = builders
 
   /** builder / 引用视图共用的读取规则。 */
+  const canonicalBuilder: { current?: object } = {}
   const getTrap = (target: object, prop: string | symbol, receiver: unknown): unknown => {
     if (typeof prop === 'symbol' || PASSTHROUGH.has(prop)) return Reflect.get(target, prop, receiver as object)
-    if (prop in target) return Reflect.get(target, prop, receiver as object)
+    if (prop in target) {
+      const value = Reflect.get(target, prop, receiver as object)
+      if (typeof value !== 'function') return value
+      // Read-only op trace (D4): every builder method (rect / circle / constraint /
+      // build / terminals) emits a `method` event keyed on the canonical builder.
+      return (...args: unknown[]): unknown => {
+        const recv = canonicalBuilder.current ?? target
+        const frame = traceMethodEnter(recv, prop, args)
+        try {
+          const out = (value as (...a: unknown[]) => unknown).apply(receiver as object, args)
+          traceMethodSettle(frame, out)
+          return out
+        } catch (err) {
+          traceMethodSettle(frame, undefined, err)
+          throw err
+        }
+      }
+    }
     // 未知名字：**返回一个会报错的函数**而不是直接抛。
     // 直接 throw 会误伤结构探测（`isCompoundLike` 读 `.kind`、宿主读 `.meta`）——
     // 那些读取不该被当成「调错方法」。真正的错法 `sk.bogus(...)` 仍是调用，
@@ -584,6 +603,7 @@ export function createSketchBuilder(
   }
 
   const builder = new Proxy(api, { get: getTrap }) as unknown as SketchBuilder
+  canonicalBuilder.current = builder as unknown as object
 
   /**
    * 取（或建）某条图元的引用视图：`of` 与句柄访问器是本图元独有的，其余全部落回
@@ -597,7 +617,13 @@ export function createSketchBuilder(
       get(target, prop, receiver) {
         if (prop === 'of') return Object.freeze({ shape: tag })
         if (typeof prop === 'string' && HANDLE_ACCESSORS.has(prop)) {
-          return (index?: unknown) => makeHandleRef(tag, prop as ShapeHandleKind, index)
+          return (index?: unknown) => {
+            const ref = makeHandleRef(tag, prop as ShapeHandleKind, index)
+            const args = index === undefined ? [] : [index]
+            const frame = traceMethodEnter(canonicalBuilder.current ?? api, prop, args)
+            traceMethodSettle(frame, ref)
+            return ref
+          }
         }
         return getTrap(target, prop, receiver)
       },
