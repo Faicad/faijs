@@ -184,8 +184,12 @@ foreach ($p in $Packages) {
   # triggers GitHub shorthand resolution and a bogus `git ls-remote`).
   Push-Location $dir
   try {
-    # Capture stderr too: on failure npm's message must surface, not be swallowed.
-    $packJson = & $npm pack --dry-run --json . 2>&1 | Out-String
+    # GOTCHA: do NOT merge stderr (2>&1) into $packJson — with
+    # NPM_CONFIG_LOGLEVEL=verbose, npm writes verbose log lines to stderr while
+    # the JSON streams on stdout, and the interleaved lines corrupt the JSON
+    # parse mid-files[]. Capture stdout only; on failure npm's error text still
+    # surfaces on the console and $packExit is non-zero.
+    $packJson = & $npm pack --dry-run --json . | Out-String
     $packExit = $LASTEXITCODE
   } finally {
     Pop-Location
