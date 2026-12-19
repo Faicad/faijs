@@ -70,6 +70,62 @@ export interface StepGeomEdgeCurveReport {
 export interface StepGeomLoopReport {
   id: number
   edges: StepGeomEdgeCurveReport[]
+  /** Edges chained start→end into traversal order (original `edges` array untouched). */
+  orderedEdges?: StepGeomEdgeCurveReport[]
+  /** Ordered vertex chain along the loop. */
+  points?: StepVec3[]
+  /** Whether the ordered chain closes (last endpoint meets first start). */
+  closed?: boolean
+}
+
+/** Chain loop edges by endpoint proximity (orientation-aware) without mutating `edges`. */
+function orderLoopEdges(edges: StepGeomEdgeCurveReport[]): { orderedEdges: StepGeomEdgeCurveReport[]; points: StepVec3[]; closed: boolean } {
+  const tol = 1e-6
+  const same = (a: StepVec3 | null | undefined, b: StepVec3 | null | undefined): boolean =>
+    !!a && !!b && Math.abs(a[0] - b[0]) <= tol && Math.abs(a[1] - b[1]) <= tol && Math.abs(a[2] - b[2]) <= tol
+  const ends = (e: StepGeomEdgeCurveReport): [StepVec3 | null, StepVec3 | null] =>
+    e.oriented === 'F' ? [e.p2, e.p1] : [e.p1, e.p2]
+  if (edges.length === 0) return { orderedEdges: [], points: [], closed: false }
+  const remaining = edges.slice()
+  const ordered: StepGeomEdgeCurveReport[] = []
+  const points: StepVec3[] = []
+  const cur = remaining.shift()!
+  const [s0, e0] = ends(cur)
+  if (s0) points.push(s0)
+  ordered.push(cur)
+  let tail = e0
+  let closed = false
+  while (remaining.length > 0) {
+    if (tail) {
+      const idx = remaining.findIndex((e) => {
+        const [s, en] = ends(e)
+        return same(s, tail) || same(en, tail)
+      })
+      if (idx >= 0) {
+        const next = remaining.splice(idx, 1)[0]!
+        const [s, en] = ends(next)
+        if (same(s, tail)) { ordered.push(next); if (en && !points.some((p) => same(p, en))) points.push(en); tail = en }
+        else {
+          // reversed edge: flip traversal orientation copy
+          const flipped: StepGeomEdgeCurveReport = { ...next, oriented: next.oriented === 'F' ? 'T' : 'F' }
+          const [fs, fe] = ends(flipped)
+          void fs
+          ordered.push(flipped)
+          if (fe && !points.some((p) => same(p, fe))) points.push(fe)
+          tail = fe
+        }
+        continue
+      }
+    }
+    const next = remaining.shift()!
+    ordered.push(next)
+    const [s, en] = ends(next)
+    if (s && !points.some((p) => same(p, s))) points.push(s)
+    if (en && !points.some((p) => same(p, en))) points.push(en)
+    tail = en
+  }
+  if (tail && s0) closed = same(tail, s0)
+  return { orderedEdges: ordered, points, closed }
 }
 
 /** One face with its surface parameters and loops. */
@@ -99,6 +155,8 @@ export interface StepGeomReport {
   file?: string
   point_count_3d: number
   bbox: { x: [number, number]; y: [number, number]; z: [number, number] }
+  /** Alias of box (text/vertex approximate); explicit name for consumers comparing with exact bbox. */
+  bboxTextApprox?: { x: [number, number]; y: [number, number]; z: [number, number] }
   faces: StepGeomFaceReport[]
   cylinders: StepGeomCylinderReport[]
   circles: StepGeomCircleEntry[]
@@ -250,7 +308,8 @@ export function analyzeStepGeometry(
         report.oriented = (oe?.orientation ?? true) ? 'T' : 'F'
         edges.push(report)
       }
-      loops.push({ id: bound.loopRef, edges })
+      const ordered = orderLoopEdges(edges)
+      loops.push({ id: bound.loopRef, edges, ...ordered })
     }
     faces.push({
       id: face.id,
@@ -291,6 +350,7 @@ export function analyzeStepGeometry(
     ...(opts.file === undefined ? {} : { file: opts.file }),
     point_count_3d: index.points.size,
     bbox,
+    bboxTextApprox: bbox,
     faces,
     cylinders,
     circles,

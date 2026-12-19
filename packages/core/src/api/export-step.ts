@@ -36,6 +36,7 @@ import { brepOf } from '../shape'
 import { exportModelSync, type ExportEntry } from '../brep/export/export-model'
 import { exportMembersOf, pmiOfShape, type ExportMember } from './internal/export-members'
 import { hostGate } from './internal/l3-bridge'
+import { reportRuntimeNotice } from '../runtime-state'
 
 /** `cad.exportStep` 选项。 */
 export interface ExportStepOptions {
@@ -59,8 +60,10 @@ export interface ExportStepOptions {
   quiet?: boolean
 }
 
-/** 一个成员 → step 条目：有活句柄给精确 BREP，没有才退回自带三角载荷。 */
-function stepEntryOf(member: ExportMember): ExportEntry | undefined {
+type StepEntrySource = 'solid' | 'mesh'
+
+/** 一个成员 → step 条目 + 载荷来源（solid = 精确 BREP；mesh = 无句柄回退三角重建）。 */
+function stepEntryOf(member: ExportMember): { entry?: ExportEntry; source: StepEntrySource } {
   const handle = brepOf(member.shape) as BrepHandle | undefined
   const positions = member.shape?.positions
   const indices = member.shape?.indices
@@ -72,15 +75,37 @@ function stepEntryOf(member: ExportMember): ExportEntry | undefined {
     : hasMesh
       ? { mesh: { positions, indices } }
       : undefined
-  if (!payload) return undefined
+  if (!payload) return { source: handle !== undefined ? 'solid' : 'mesh' }
   // PMI：随成员带到 ExportEntry（STEP 侧语义实体的写入能力另见 step-pmi.ts 的能力探测）。
   const pmi = pmiOfShape(member.shape)
   return {
-    ...payload,
-    ...(member.name === undefined ? {} : { name: member.name }),
-    ...(member.color === undefined ? {} : { color: member.color }),
-    ...(pmi === undefined ? {} : { pmi }),
+    source: handle !== undefined ? 'solid' : 'mesh',
+    entry: {
+      ...payload,
+      ...(member.name === undefined ? {} : { name: member.name }),
+      ...(member.color === undefined ? {} : { color: member.color }),
+      ...(pmi === undefined ? {} : { pmi }),
+    },
   }
+}
+
+/** 导出 STEP 的告警文本（结构化 warnings 与 runtime notice 共用）。 */
+function meshFallbackWarning(members: string[]): string {
+  return (
+    `W_STEP_EXPORT_FROM_MESH: ${members.length} member(s) exported via mesh reconstruction ` +
+    `(no live BREP handle): ${members.join(', ')} — exact analytic surfaces were lost; keep upstream BREP shapes alive for precise export`
+  )
+}
+
+function emitExportWarnings(warnings: string[], meshMembers: string[]): void {
+  if (meshMembers.length === 0) return
+  reportRuntimeNotice(`[faijs] exportStep: ${meshFallbackWarning(meshMembers)}`, {
+    code: 'W_STEP_EXPORT_FROM_MESH',
+    severity: 'warn',
+    op: 'exportStep',
+    details: { members: meshMembers },
+  })
+  if (warnings.length === 0) warnings.push(meshFallbackWarning(meshMembers))
 }
 
 /** `cad.exportStepInfo` 返回值（与同参数 `exportStep` 文本逐字节一致）。 */
@@ -124,15 +149,19 @@ function detectStepSchema(text: string): 'AP214' | 'AP242' | 'unknown' {
 function exportStepInternal(
   shape: Shape | CompoundShape,
   options: ExportStepOptions | undefined,
-): { text: string; members: string[]; requestedUnit: UnitName; requestedSchema?: 'AP214' | 'AP242' } {
+): { text: string; members: string[]; requestedUnit: UnitName; requestedSchema?: 'AP214' | 'AP242'; warnings: string[]; meshMembers: string[] } {
   const entries: ExportEntry[] = []
   const members: string[] = []
+  const meshMembers: string[] = []
   for (const member of exportMembersOf(shape)) {
-    const entry = stepEntryOf(member)
+    const { entry, source } = stepEntryOf(member)
     if (!entry) continue
     entries.push(entry)
-    members.push(member.name ?? '<unnamed>')
+    const label = member.name ?? '<unnamed>'
+    members.push(label)
+    if (source === 'mesh') meshMembers.push(label)
   }
+  const warnings: string[] = []
   if (entries.length === 0) {
     throw new Error('E_EXPORT_STEP_EMPTY: exportStep input has no exportable member (empty assembly or payload-less members)')
   }
@@ -148,6 +177,8 @@ function exportStepInternal(
   return {
     text,
     members,
+    warnings,
+    meshMembers,
     requestedUnit: options?.unit ?? 'mm',
     ...(options?.schema !== undefined ? { requestedSchema: options.schema } : {}),
   }
@@ -188,7 +219,9 @@ export function exportStep(shape: Shape | CompoundShape, options?: ExportStepOpt
   // (docs/plans/2026-10-11-brepkit-step-io.md): the channel dispatches per engine
   // on the lib face — brepkit -> native kernel channel, occt -> XCAF assembly.
   if (hostGate('exportStep', ['node']) === 'skip') return undefined
-  return exportStepInternal(shape, options).text
+  const r = exportStepInternal(shape, options)
+  emitExportWarnings(r.warnings, r.meshMembers)
+  return r.text
 }
 
 /**
@@ -212,6 +245,7 @@ export function exportStep(shape: Shape | CompoundShape, options?: ExportStepOpt
 export function exportStepInfo(shape: Shape | CompoundShape, options?: ExportStepOptions): ExportStepInfo | undefined {
   if (hostGate('exportStep', ['node']) === 'skip') return undefined
   const r = exportStepInternal(shape, options)
+  emitExportWarnings(r.warnings, r.meshMembers)
   return {
     text: r.text,
     bytes: utf8ByteLength(r.text),
@@ -219,6 +253,6 @@ export function exportStepInfo(shape: Shape | CompoundShape, options?: ExportSte
     ...(r.requestedSchema !== undefined ? { requestedSchema: r.requestedSchema } : {}),
     requestedUnit: r.requestedUnit,
     detectedSchema: detectStepSchema(r.text),
-    warnings: [],
+    warnings: r.warnings,
   }
 }

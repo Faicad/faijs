@@ -309,6 +309,8 @@ export interface AssemblyPartNode {
   prototypeKey: string | null
   /** RGB color [r,g,b] in 0..1 range, or null if no color. */
   color: [number, number, number] | null
+  /** 3x4 row-major local placement matrix (XCAF getLocation), when available. */
+  location?: number[]
   /** Child nodes (recursive). Empty for leaf parts. */
   children: AssemblyPartNode[]
 }
@@ -390,6 +392,15 @@ function walkLabel(
   const info: LabelInfo = doc.getLabelInfo(tag)
   const name = info.name || path
   const color = info.hasColor ? [info.color[0], info.color[1], info.color[2]] as [number, number, number] : null
+  let location: number[] | undefined
+  try {
+    const loc = doc.getLocation(tag) as unknown
+    if (Array.isArray(loc) && loc.length === 12) location = loc.slice() as number[]
+    else if (Array.isArray(loc) && loc.length === 16) {
+      // column-major 4x4 -> row-major 3x4
+      location = [loc[0], loc[4], loc[8], loc[12], loc[1], loc[5], loc[9], loc[13], loc[2], loc[6], loc[10], loc[14]]
+    }
+  } catch { /* location optional */ }
 
   if (info.isAssembly) {
     const childTags = doc.getChildren(tag)
@@ -408,6 +419,7 @@ function walkLabel(
       prototypeKey: null,
       color,
       children,
+      ...(location ? { location } : {}),
     }
   }
 
@@ -458,6 +470,7 @@ function walkLabel(
         prototypeKey: null,
         color,
         children,
+        ...(location ? { location } : {}),
       }
     }
     // Single solid (or non-solid) — release the extra sub-shape handles
@@ -490,6 +503,7 @@ function walkLabel(
     prototypeKey,
     color: finalColor,
     children: [],
+    ...(location ? { location } : {}),
   }
 }
 

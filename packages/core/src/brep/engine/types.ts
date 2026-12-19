@@ -40,6 +40,12 @@ declare const BrepHandleBrand: unique symbol
  */
 export type BrepHandle = number & { readonly [BrepHandleBrand]: never }
 
+/** Neutral plane for a draft: faces keep their section in this plane. */
+export interface BrepNeutralPlane {
+  origin: BrepVec3
+  normal: BrepVec3
+}
+
 /** 三维点/向量（与内核无关的中立形态）。 */
 export interface BrepVec3 {
   x: number

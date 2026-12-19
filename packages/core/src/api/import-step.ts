@@ -2,7 +2,7 @@ import type { Shape } from '../shape/types'
 import { getBackends, BrepUnsupportedError, getCurrentStmt } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { OpError } from './internal/result-unwrap'
-import { loadBrep } from '../brep/brep-ops'
+import { loadBrep, solidToShape } from '../brep/brep-ops'
 import { fromBrep } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
@@ -10,7 +10,8 @@ import type { BrepEngineApi, OcctBrepEngineApi } from '../brep/engine/primitives
 import { parseStepPartMeta } from '../step/stepMetaParser'
 import type { ShapeMeta } from './meta'
 import { reportRuntimeNotice } from '../runtime-state'
-import { inspectShapeHealth, inspectTolerances, type ToleranceReport } from './internal/shape-health'
+import { inspectShapeHealth, inspectTolerances, inspectTopologyCounts, type ToleranceReport } from './internal/shape-health'
+import { pickAliasedOption } from './internal/option-normalize'
 
 /** Self-heal options accepted by `cad.import_step({ heal })`. */
 export interface StepHealOptions {
@@ -103,6 +104,66 @@ function decodeStepText(buffer: ArrayBuffer): string | undefined {
   }
 }
 
+/** XCAF 装配导入（OCCT）：成员名 / 颜色 / 位姿保留在 compound 元数据中。 */
+async function importStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): Promise<Shape> {
+  const { importAssemblyFromStep } = await import('../occt-kernel/occtKernel')
+  if (typeof kernel.makeCompound !== 'function') {
+    throw new BrepUnsupportedError('E_BREP_UNSUPPORTED: import_step assembly requires an OCCT kernel with XCAF')
+  }
+  const nodes = await importAssemblyFromStep(buffer)
+  type Member = { name: string; color: [number, number, number] | null; location?: number[]; path: string; handle: number }
+  const members: Member[] = []
+  const walk = (node: (typeof nodes)[number]): void => {
+    if (node.isAssembly || !node.shapeHandle) {
+      if (node.isAssembly) for (const c of node.children) walk(c)
+      else if (node.shapeHandle) kernel.release(node.shapeHandle as never)
+      return
+    }
+    const solids = kernel.getSubShapes(node.shapeHandle as never, 'solid')
+    for (const s of solids) kernel.release(s)
+    if (solids.length === 0) { kernel.release(node.shapeHandle as never); return }
+    members.push({
+      name: node.name,
+      color: node.color,
+      ...(node.location ? { location: node.location } : {}),
+      path: node.labelPath,
+      handle: node.shapeHandle as unknown as number,
+    })
+  }
+  for (const n of nodes) walk(n)
+  if (members.length === 0) {
+    throw new OpError('import_step', 'E_OP_FAILED', '[api/import_step] STEP assembly contains no solid members')
+  }
+  // 修正成员索引：serialize 在收集前执行会得到错误的 member 序号，单独重建。
+  const rebuild = (node: (typeof nodes)[number]): Record<string, unknown> => {
+    const idx = members.findIndex((m) => m.path === node.labelPath)
+    return {
+      name: node.name,
+      path: node.labelPath,
+      ...(idx >= 0 ? { member: idx } : {}),
+      ...(node.color ? { color: node.color } : {}),
+      ...(node.location ? { location: node.location } : {}),
+      ...(node.children.length > 0 ? { children: node.children.map(rebuild) } : {}),
+    }
+  }
+  const assemblyTree = nodes.map(rebuild)
+  const handles = members.map((m) => m.handle) as never[]
+  const comp = kernel.makeCompound(handles)
+  for (const m of members) {
+    try { kernel.release(m.handle as never) } catch { /* owned by compound now */ }
+  }
+  const mesh = solidToShape(kernel, comp)
+  const shape = fromBrep(mesh, { solid: comp })
+  shape.meta = {
+    ...(nodes.length === 1 && !nodes[0]!.isAssembly ? { name: nodes[0]!.name } : { name: 'imported' }),
+    metadata: {
+      'faijs:assembly': JSON.stringify(assemblyTree),
+      'faijs:assemblyMembers': JSON.stringify(members.map(({ handle: _h, ...rest }) => rest)),
+    },
+  }
+  return shape
+}
+
 /**
  * 裸实现：契约层测试直调（不经 defineOp 的 dispatch 拦截）。
  *
@@ -115,6 +176,18 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
     throw new OpError('import_step', 'E_ARGS', '[api/import_step] path (string) is required')
   }
   const normalize = params.normalize === true
+  // Runtime alias: CadQuery-style `as: 'assembly'` == `assembly: true`.
+  const assemblyRaw = pickAliasedOption(
+    params,
+    'assembly',
+    ['as'],
+    'import_step',
+    'cad.import_step({ path, assembly: true })',
+  )
+  const wantsAssembly = assemblyRaw === true || assemblyRaw === 'assembly'
+  if (assemblyRaw !== undefined && assemblyRaw !== false && assemblyRaw !== true && assemblyRaw !== 'assembly') {
+    throw new OpError('import_step', 'E_ARGS', "[api/import_step] assembly must be boolean (or runtime alias as:'assembly')")
+  }
 
   const assets = getBackends().assets as {
     resolveFile?(path: string): Promise<ArrayBuffer>
@@ -133,6 +206,10 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
   try { kernel = getBrepApi() } catch { throw new BrepUnsupportedError(
       'E_BREP_UNSUPPORTED: import_step requires a BREP engine (STEP has no mesh parser)',
     )
+  }
+
+  if (wantsAssembly) {
+    return importStepAssembly(kernel, buffer)
   }
 
   // C6：非实体一等公民（对齐 import_brep）。loadBrep 自适应：CASCADE Topology
@@ -339,15 +416,47 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
       shape.meta = shapeMeta
     }
   }
+  const topo = inspectTopologyCounts(kernel, solid)
+  if (diagnose) {
+    if (topo.open_edges > 0) {
+      reportRuntimeNotice(
+        `[faijs] import_step: open shell detected — ${topo.open_edges} edge(s) belong to a single face`,
+        {
+          code: 'W_STEP_OPEN_EDGES',
+          severity: 'warn',
+          op: 'import_step',
+          details: { open_edges: topo.open_edges, free_edges: topo.free_edges, face_count: topo.face_count, edge_count: topo.edge_count },
+        },
+      )
+    }
+    if (topo.non_manifold_edges > 0) {
+      reportRuntimeNotice(
+        `[faijs] import_step: non-manifold topology detected — ${topo.non_manifold_edges} edge(s) shared by more than two faces`,
+        {
+          code: 'W_STEP_NONMANIFOLD_EDGES',
+          severity: 'warn',
+          op: 'import_step',
+          details: { non_manifold_edges: topo.non_manifold_edges, face_count: topo.face_count, edge_count: topo.edge_count },
+        },
+      )
+    }
+  }
+  const stepHealth = { ...topo, solid_count: beforeHealth.solid_count, is_valid: beforeHealth.is_valid }
   if (healRecord !== undefined) {
     const shapeMeta: ShapeMeta = {
       ...(shape.meta ?? {}),
       metadata: {
         ...(shape.meta?.metadata ?? {}),
         'faijs:stepHeal': JSON.stringify(healRecord),
+        ...(diagnose ? { 'faijs:stepHealth': JSON.stringify(stepHealth) } : {}),
       },
     }
     shape.meta = shapeMeta
+  } else if (diagnose) {
+    shape.meta = {
+      ...(shape.meta ?? {}),
+      metadata: { ...(shape.meta?.metadata ?? {}), 'faijs:stepHealth': JSON.stringify(stepHealth) },
+    }
   }
   // E3（H12）：链根建 roleTable——导入文件的面没有语义名，按枚举序命名
   // imported:<i>（同一文件重复导入，枚举序稳定，role 名跨次导入保持一致）。
@@ -382,7 +491,8 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
  * @param params.normalize - `true` 时平移几何使包围盒最小角对齐原点（xmin/ymin/zmin → 0），消除大坐标偏移；原始 placement 记录在 `shape.meta.metadata['faijs:originalPlacement']`。type:boolean required:false
  * @param params.heal - 容差自愈：'auto' 检测到异常才修（不改坐标），true/对象强制修复；默认不修。type:'auto'|boolean|{maxTolerance?:number|'auto',sew?:boolean,unifySameDomain?:boolean,fixOrientation?:boolean} required:false
  * @param params.maxTolerance - heal 的最大容差（mm），默认 0.01；可写 'auto'。type:number|'auto' required:false
- * @param params.diagnose - true 时输出 W_STEP_TOLERANCE_OUTLIER（未修时）或 I_STEP_HEAL / W_STEP_HEAL_SKIPPED。type:boolean required:false
+ * @param params.diagnose - true 时输出 W_STEP_TOLERANCE_OUTLIER（未修时）、W_STEP_OPEN_EDGES / W_STEP_NONMANIFOLD_EDGES 与 I_STEP_HEAL / W_STEP_HEAL_SKIPPED；拓扑摘要写入 shape.meta.metadata['faijs:stepHealth']。type:boolean required:false
+ * @param params.assembly - `true` 时走 XCAF 装配读入，保留成员层级、名字、颜色与实例位姿（缺省 false 保持单 Shape 展平）。type:boolean required:false
  * @returns Promise<Shape> 持 OCCT 句柄的几何（非实体亦可）。
  * @example
  * const a = cad.import_step({ path: 'D:/models/box.step' })

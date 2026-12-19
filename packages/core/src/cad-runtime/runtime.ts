@@ -235,6 +235,8 @@ export interface ExecutionResult {
    * 源码，所以资产这一半必须单独带出来。无 `fai.data` 调用时缺省。
    */
   assetDigests?: Record<string, string>
+  /** Per-output face-evolution snapshots (same as calling cad.evolution(output)); only present when recorded. */
+  evolution?: Map<PartName, import('../topology/evolution-query').ShapeEvolution>
   /** 失败信息（如果执行中途出错）；lineNo 为 DirectExecutor 路径新增（§4.2 E-add，宿主按现状读前三个字段不破裂）；code 为原始错误码（如有，如 E_TOPO_NOT_FOUND / E_ARGS_FORM）；expr/varName 为 C1 新增——出错表达式片段与变量名，使宿主/Agent 无需人工二分定位。 */
   failedAt?: { index: number; callee: string; message: string; lineNo?: number; code?: string; expr?: string; varName?: string; details?: Record<string, unknown>; hint?: string }
   /** 逐终端的 BREP 实体（仅持有 solid 的终端出现在此表）。key 为终端 PartName。 */
@@ -1685,6 +1687,7 @@ export class CadRuntime {
       skippedUnits: 0,
     }
     const result = this.collectDirectResult(meta, opts, execution)
+    this.attachEvolutions(result)
     this.pushDimWarnings(result, meta)
     this.pushPlainInfos(result, this.determinismWarnings, 'W_DETERMINISM')
     this.pushPlainInfos(result, this.consumeWarnings, 'W_USE_AFTER_CONSUME')
@@ -1707,6 +1710,14 @@ export class CadRuntime {
     for (const m of messages) {
       result.infos.push(m)
       ;(result.infoEntries ??= []).push({ code, severity: 'warn', message: m })
+    }
+  }
+
+  /** Attach each output's evolution snapshot (only shapes that carry one). */
+  private attachEvolutions(result: ExecutionResult): void {
+    for (const [name, shape] of result.outputs) {
+      const evo = getSlot(shape as object)?.evolution as import('../topology/evolution-query').ShapeEvolution | undefined
+      if (evo) (result.evolution ??= new Map()).set(name, evo)
     }
   }
 
@@ -1892,6 +1903,7 @@ export class CadRuntime {
       replayedUnits: outcome.executedLines.length,
       skippedUnits: 0,
     })
+    this.attachEvolutions(result)
     this.pushDimWarnings(result, meta)
     this.pushPlainInfos(result, this.determinismWarnings, 'W_DETERMINISM')
     this.pushPlainInfos(result, this.consumeWarnings, 'W_USE_AFTER_CONSUME')

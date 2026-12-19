@@ -117,17 +117,71 @@ function sphereToCadSolid(kernel: BrepEngineApi, params: SphereParams): BrepHand
  * 落位（FreeCAD `Part.makeCylinder` 语义）：`pnt` 是**底面圆心**，缺省 `[0,0,0]`，
  * 即裸调包围盒为 `±r, ±r, 0..h`。OCCT makeCylinder 原生就从 z=0 沿 +Z 建高、XY 以原点为轴心。
  */
+/** Row-major 3x4 placement that rotates +Z onto `dir` and translates to `pnt`. */
+function orientedPlacementMatrix(pnt: [number, number, number], dir: [number, number, number]): number[] | undefined {
+  const len = Math.hypot(dir[0], dir[1], dir[2])
+  if (!(len > 0)) throw new Error('E_PRIMITIVE_ZERO_DIR: dir must be a non-zero vector')
+  const d: [number, number, number] = [dir[0] / len, dir[1] / len, dir[2] / len]
+  const isPlusZ = Math.abs(d[0]) < 1e-12 && Math.abs(d[1]) < 1e-12 && d[2] > 0
+  if (isPlusZ && pnt[0] === 0 && pnt[1] === 0 && pnt[2] === 0) return undefined
+  let r00 = 1, r01 = 0, r02 = 0
+  let r10 = 0, r11 = 1, r12 = 0
+  let r20 = 0, r21 = 0, r22 = 1
+  if (!isPlusZ) {
+    // Rodrigues rotation taking +Z to d: v = z × d = (-dy, dx, 0), c = dz, s = |v|.
+    const vx = -d[1], vy = d[0], vz = 0
+    const c = d[2]
+    const s2 = vx * vx + vy * vy
+    if (s2 < 1e-24) {
+      // d = -Z: rotate 180° about +X.
+      r00 = 1; r01 = 0; r02 = 0
+      r10 = 0; r11 = -1; r12 = 0
+      r20 = 0; r21 = 0; r22 = -1
+    } else {
+      const k = (1 - c) / s2
+      // R = I + [v]x + [v]x^2 * k
+      r00 = c + vx * vx * k
+      r01 = -vz + vx * vy * k
+      r02 = vy + vx * vz * k
+      r10 = vz + vx * vy * k
+      r11 = c + vy * vy * k
+      r12 = -vx + vy * vz * k
+      r20 = -vy + vx * vz * k
+      r21 = vx + vy * vz * k
+      r22 = c + vz * vz * k
+    }
+  }
+  return [r00, r01, r02, pnt[0], r10, r11, r12, pnt[1], r20, r21, r22, pnt[2]]
+}
+
+/** Apply orientation + placement to a +Z primitive; returns the same/transformed handle. */
+function placeOriented(
+  kernel: BrepEngineApi,
+  solid: BrepHandle,
+  pnt: [number, number, number],
+  dir: [number, number, number] | undefined,
+): BrepHandle {
+  if (dir === undefined) {
+    const [dx, dy, dz] = pnt
+    if (dx !== 0 || dy !== 0 || dz !== 0) {
+      const translated = kernel.translate(solid, dx, dy, dz)
+      kernel.release(solid)
+      return translated
+    }
+    return solid
+  }
+  const matrix = orientedPlacementMatrix(pnt, dir)
+  if (matrix === undefined) return solid
+  const placed = kernel.transform(solid, matrix)
+  kernel.release(solid)
+  return placed
+}
+
 function cylinderToCadSolid(kernel: BrepEngineApi, params: CylinderParams): BrepHandle {
   const solid = kernel.makeCylinder(params.radius, params.height)
   rejectAlignParams('cylinder', params as unknown as Record<string, unknown>)
   const pnt = resolvePnt({ op: 'cylinder', pnt: params.pnt, legacy: params.at, legacyName: 'at' })
-  const [dx, dy, dz] = pnt
-  if (dx !== 0 || dy !== 0 || dz !== 0) {
-    const translated = kernel.translate(solid, dx, dy, dz)
-    kernel.release(solid)
-    return translated
-  }
-  return solid
+  return placeOriented(kernel, solid, pnt, params.dir)
 }
 
 /**
@@ -140,13 +194,7 @@ function coneToCadSolid(kernel: BrepEngineApi, params: ConeParams): BrepHandle {
   const solid = kernel.makeCone(params.radiusBottom, params.radiusTop, params.height)
   rejectAlignParams('cone', params as unknown as Record<string, unknown>)
   const pnt = resolvePnt({ op: 'cone', pnt: params.pnt, legacy: params.at, legacyName: 'at' })
-  const [dx, dy, dz] = pnt
-  if (dx !== 0 || dy !== 0 || dz !== 0) {
-    const translated = kernel.translate(solid, dx, dy, dz)
-    kernel.release(solid)
-    return translated
-  }
-  return solid
+  return placeOriented(kernel, solid, pnt, params.dir)
 }
 
 /**

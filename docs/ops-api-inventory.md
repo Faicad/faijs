@@ -200,10 +200,10 @@ cad.alignTo(cad.box(10 * MM, 20 * MM, 30 * MM), { x: ['center', 0], y: ['center'
 
 ### 3.5 `circleArc` ✅
 
-构造圆弧：圆心 + 法向 + 半径 + 起止角（度，绕法向右手逆时针）。
+构造圆弧：圆心 + 法向 + 半径 + 起止角（弧度，绕法向右手逆时针）。
 
 ```js
-const a = cad.circleArc([0,0,0], [0,0,1], 5, 0, 90)
+const a = cad.circleArc([0,0,0], [0,0,1], 5, 0, DEGREE(90))
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -211,12 +211,12 @@ const a = cad.circleArc([0,0,0], [0,0,1], 5, 0, 90)
 | `center` | `Vec3` | ✅ | — | 圆心 [x,y,z] |
 | `normal` | `Vec3` | ✅ | — | 圆面法向 [x,y,z]（非零） |
 | `radius` | `number` | ✅ | — | 半径（mm，>0） |
-| `startAngle` | `number` | ✅ | — | 起始角（度，自法向基准 X 方向起量） |
-| `endAngle` | `number` | ✅ | — | 终止角（度） |
+| `startAngle` | `number` | ✅ | — | 起始角（弧度，自法向基准 X 方向起量） |
+| `endAngle` | `number` | ✅ | — | 终止角（弧度） |
 
 **同步**。Shape 1D 圆弧（kind:'curve'）。
 
-> 中立 op：角度基准由本 op 定死（世界 +X 在圆面内的投影为 0°，绕法向逆时针为正）， **参数起点恒为 startAngle 对应的点**，两个引擎给出同一条弧、同一方向。闭合边 （跨度 360°）的接缝位置随引擎、几何无差别。跨度超过 360° 报 `E_CIRCLEARC_SPAN`。 角度单位是**度**（内部换算弧度传给引擎）。
+> 中立 op：角度基准由本 op 定死（世界 +X 在圆面内的投影为 0°，绕法向逆时针为正）， **参数起点恒为 startAngle 对应的点**，两个引擎给出同一条弧、同一方向。闭合边 （跨度 2π）的接缝位置随引擎、几何无差别。跨度超过 2π 报 `E_CIRCLEARC_SPAN`。 角度单位是**弧度**。
 
 ### 3.6 `cone` ✅
 
@@ -225,8 +225,8 @@ const a = cad.circleArc([0,0,0], [0,0,1], 5, 0, 90)
 ```js
 const c0 = cad.cone(10, 4, 30)
 const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
-标准签名：`cone(radiusBottom: number, radiusTop: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape`。
-落位：`pnt` 是底面轴心，缺省原点。
+标准签名：`cone(radiusBottom: number, radiusTop: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape`。
+落位：`pnt` 是底面轴心，`dir` 是轴向（缺省 +Z）。
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -235,6 +235,7 @@ const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
 | `radiusTop` | `number` | ✅ | — | 顶半径（mm），0 为尖锥，非负，等于 radiusBottom 得圆柱 |
 | `height` | `number` | ✅ | — | 高度（mm），沿 +Z 轴 |
 | `pnt` | `[x,y,z] 可选` |  | — | 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height。外层写 `{ pnt: [x, y, z] }` |
+| `dir` | `[x,y,z] 可选` |  | — | 轴向（缺省 [0,0,1]），从底面圆心出发 |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
 
 **同步**。Shape 圆锥体几何，可作为后续 op 的输入。
@@ -379,8 +380,8 @@ constraints: [{ kind:'horizontal', of: { tag:'bottom' } }, { kind:'length', of: 
 ```js
 const c0 = cad.cylinder(5, 40)
 const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
-标准签名：`cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape`。
-落位：`pnt` 是底面轴心，缺省原点。
+标准签名：`cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape`。
+落位：`pnt` 是底面轴心，`dir` 是轴向（缺省 +Z）。
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -388,6 +389,7 @@ const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
 | `radius` | `number` | ✅ | — | 底面半径（mm） |
 | `height` | `number` | ✅ | — | 高度（mm），沿 +Z 轴 |
 | `pnt` | `[x,y,z] 可选` |  | — | 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius, ±radius, 0..height。外层写 `{ pnt: [x, y, z] }` |
+| `dir` | `[x,y,z] 可选` |  | — | 轴向（缺省 [0,0,1]），从底面圆心出发 |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
 
 **同步**。Shape 圆柱体几何，可作为后续 op 的输入。
@@ -397,18 +399,18 @@ const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
 拔模棱柱：把平面基底（face 或 wire）沿方向挤出，并施加拔模角（上下截面渐变）。
 
 ```js
-const s = cad.draftPrism(squareFace, [0, 0, 10], 5)
+const s = cad.draftPrism(squareFace, [0, 0, 10], DEGREE(5))
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `base` | `Shape` | ✅ | — | 平面基底（face 或闭合 wire） |
 | `direction` | `Vec3` | ✅ | — | 挤出方向 [dx,dy,dz]（非零；长度即挤出距离） |
-| `angleDeg` | `number` | ✅ | — | 拔模角（度） |
+| `angleRad` | `number` | ✅ | — | 拔模角（弧度） |
 
 **同步**。Shape 拔模挤出体。
 
-> 平台 op：仅 occt 引擎（原生 draftPrism，形参即 angleDeg——角度单位是**度**， 原生内部换算）。角度为 0 时等价普通挤出。
+> 平台 op：仅 occt 引擎（原生 draftPrism，形参即 angleDeg——原生吃**度**，faijs 收弧度， 原生接口吃度，这里 toDegrees 传入）。角度为 0 时等价普通挤出。
 
 ### 3.11 `dxfExtrude` ⚠️
 
@@ -455,10 +457,10 @@ const e = cad.edge([0,0,0], [10,0,0])
 
 ### 3.13 `ellipseArc` ✅
 
-构造椭圆弧：中心 + 法向 + 长短半轴 + 起止角（度）。
+构造椭圆弧：中心 + 法向 + 长短半轴 + 起止角（弧度）。
 
 ```js
-const a = cad.ellipseArc([0,0,0], [0,0,1], 10, 5, 0, 90)
+const a = cad.ellipseArc([0,0,0], [0,0,1], 10, 5, 0, DEGREE(90))
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -467,12 +469,12 @@ const a = cad.ellipseArc([0,0,0], [0,0,1], 10, 5, 0, 90)
 | `normal` | `Vec3` | ✅ | — | 椭圆面法向 [x,y,z]（非零） |
 | `majorRadius` | `number` | ✅ | — | 长半轴（mm，>0） |
 | `minorRadius` | `number` | ✅ | — | 短半轴（mm，>0 且 <= 长半轴） |
-| `startAngle` | `number` | ✅ | — | 起始角（度） |
-| `endAngle` | `number` | ✅ | — | 终止角（度） |
+| `startAngle` | `number` | ✅ | — | 起始角（弧度） |
+| `endAngle` | `number` | ✅ | — | 终止角（弧度） |
 
 **同步**。Shape 1D 椭圆弧（kind:'curve'）。
 
-> 中立 op（occt + smlib）。角度单位是**度**（L1 契约收弧度，op 边界换算）。语义如实： occt 走原生解析椭圆（`curveType` = `ellipse`，参数域 = [起角, 止角]，经内核轴基旋转对齐后 端点落在契约帧的起止角点）；smlib 走精确有理二次 NURBS（`curveType` = `bspline`、 参数域 = [0, nSeg]、nSeg = ceil(|跨度|/90°)）。负跨度 = 顺时针（CW）—— 走向按 `shapeOrientation` 读：occt 上是 REVERSED 边，smlib 上是真实反向参数化。跨度必须 0 < |end − start| <= 360（度），否则 E_ELLIPSEARC_ZERO_SPAN / E_ELLIPSEARC_SPAN。
+> 中立 op（occt + smlib）。角度单位是**弧度**（L1 契约同口径）。语义如实： occt 走原生解析椭圆（`curveType` = `ellipse`，参数域 = [起角, 止角]，经内核轴基旋转对齐后 端点落在契约帧的起止角点）；smlib 走精确有理二次 NURBS（`curveType` = `bspline`、 参数域 = [0, nSeg]、nSeg = ceil(|跨度|/(π/2))）。负跨度 = 顺时针（CW）—— 走向按 `shapeOrientation` 读：occt 上是 REVERSED 边，smlib 上是真实反向参数化。跨度必须 0 < |end − start| <= 2π（弧度），否则 E_ELLIPSEARC_ZERO_SPAN / E_ELLIPSEARC_SPAN。
 
 ### 3.14 `ellipseEdge` ✅
 
@@ -642,7 +644,8 @@ const b = cad.import_step({ path: 'D:/models/clamp.step', normalize: true })
 | `normalize` | `boolean` |  | — | `true` 时平移几何使包围盒最小角对齐原点（xmin/ymin/zmin → 0），消除大坐标偏移；原始 placement 记录在 `shape.meta.metadata['faijs:originalPlacement']` |
 | `heal` | `'auto'|boolean|{maxTolerance?:number|'auto',sew?:boolean,unifySameDomain?:boolean,fixOrientation?:boolean}` |  | 不修。type:'auto'|boolean|{maxTolerance?:number|'auto',sew?:boolean,unifySameDomain?:boolean,fixOrientation?:boolean} required:false | 容差自愈：'auto' 检测到异常才修（不改坐标），true/对象强制修复 |
 | `maxTolerance` | `number|'auto'` |  | 0.01；可写 'auto'。type:number|'auto' required:false | heal 的最大容差（mm）， |
-| `diagnose` | `boolean` |  | — | true 时输出 W_STEP_TOLERANCE_OUTLIER（未修时）或 I_STEP_HEAL / W_STEP_HEAL_SKIPPED |
+| `diagnose` | `boolean` |  | — | true 时输出 W_STEP_TOLERANCE_OUTLIER（未修时）、W_STEP_OPEN_EDGES / W_STEP_NONMANIFOLD_EDGES 与 I_STEP_HEAL / W_STEP_HEAL_SKIPPED；拓扑摘要写入 shape.meta.metadata['faijs:stepHealth'] |
+| `assembly` | `boolean` |  | — | `true` 时走 XCAF 装配读入，保留成员层级、名字、颜色与实例位姿（缺省 false 保持单 Shape 展平） |
 
 **异步**。Promise<Shape> 持 OCCT 句柄的几何（非实体亦可）。
 
@@ -776,7 +779,7 @@ const w = cad.profile({ contours: [{ segments: [{ kind:'line', x1:0,y1:0,x2:10,y
 const fx = cad.profile({ contours: [loop], plane: 'XZ' })
 // 需要面法向 +Y 时用成对反向平面 ZX（局部 (u,v)->(Z,X)），与 CadQuery Plane.named 一致
 const fz = cad.profile({ contours: [loop], plane: 'ZX' })
-// 角度槽位显式带单位：脚本面角度基准是度（DEGREE），* RADIAN 也可用于显式弧度；裸数字/裸弧度表达式会走角度猜测并可能产生 W_ANGLE_GUESS。
+// 角度槽位显式带单位：脚本面角度基准是弧度；按度写请用 DEGREE(x) 或 x * DEGREE。
 const loop = { segments: [{ kind: 'line', x1: -10, y1: 0, x2: 10, y2: 0 }, { kind: 'centerAngleArc', cx: 0, cy: 0, radius: 10, startAngle: 0 * DEGREE, endAngle: 180 * DEGREE, ccw: true }] }
 const f = cad.profile({ contours: [loop] })
 ```
@@ -828,7 +831,7 @@ const plate = cad.punchHole({ contours: [loop], on: cad.box(40, 40, 4), face: '>
 | `upTo` | `any` |  | — | terminate at a target plane/face/extent instead of a fixed height: FaceTopoRef | 'last' | 'first' | CadQuery selector string | {plane:{point,normal}}. BREP-only. |
 | `baseFeature` | `Shape` |  | — | support body for `upTo` extent/selector; defaults to `on`. |
 | `offset` | `number` |  | — | cut-plane offset along its normal (mm). |
-| `draftAngle` | `number` |  | — | wall taper in degrees (default 0 = straight; built as an occt loft frustum). |
+| `draftAngle` | `number` |  | — | wall taper in radians (default 0 = straight; built as an occt loft frustum). |
 | `scaleMode` | `string` |  | — | UV mapping: 'original' | 'bounds' | 'native'. |
 
 **同步**。Shape with the profile punched out of `on`.
@@ -1100,14 +1103,14 @@ thread(options: ThreadOptions): Shape
 创建楔形体。唯一契约是 width/height/angle/length（width/height/angle 为正数，length 沿切割方向）， 旧文档的 size 形态已废弃，传 { size } 会抛错。
 
 ```js
-const w = cad.wedge({ width: 30, height: 20, angle: 45, length: 10 })
+const w = cad.wedge({ width: 30, height: 20, angle: DEGREE(45), length: 10 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `width` | `number` | ✅ | — | 底面宽度（mm） |
 | `height` | `number` | ✅ | — | 高度（mm） |
-| `angle` | `number` | ✅ | — | 楔形角度（度） |
+| `angle` | `number` | ✅ | — | 楔形角度（弧度） |
 | `length` | `number` | ✅ | — | 沿切割方向的长度（mm） |
 
 **同步**。Shape 楔形体几何，可作为后续 op 的输入。
@@ -1280,18 +1283,17 @@ rotate(shape: Shape, angle: number, options?: { at?, axis? }): Shape
 
 ### 4.7 `rotate_euler` ✅ 🚫
 
-绕轴旋转几何体。angles 为欧拉角（度，XYZ 顺序）。
+绕轴旋转几何体。angles 为欧拉角（弧度，XYZ 顺序）。
 
 > 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（承载拖拽与时间线语句），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
 
 ```js
-const p2 = cad.rotate_euler(part0, { angles: [0, 0, 45] })
-const p3 = cad.rotate_euler(part0, { angles: [0, 0, 45], pivot: [0,0,0] })
+const p2 = cad.rotate_euler(part0, { angles: [0, 0, DEGREE(45)] })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `angles` | `[x,y,z]` | ✅ | — | 欧拉角（度，XYZ 顺序） |
+| `angles` | `[x,y,z]` | ✅ | — | 欧拉角（弧度，XYZ 顺序） |
 | `pivot` | `[x,y,z]` |  | 原点 | 旋转中心 |
 
 **同步**。Shape 旋转后的几何。
@@ -1379,7 +1381,7 @@ const drilled = cad.boolean([plate], holes, 'subtract')
 | `kind` | `string` | ✅ | — | 算子，推荐动词 `'unite'` | `'subtract'` | `'intersect'`（兼容 OCCT 原词 `'fuse'` | `'cut'` | `'common'`，另接受 `'union'`；去空白、忽略大小写） |
 | `glue` | `number` |  | — | 共面粘连模式 0|1|2 |
 | `fuzzyValue` | `number` |  | — | 模糊容差（模型单位） |
-| `simplifyAngularTolerance` | `number` |  | — | 同域合并角阈值（ANGLE 量纲，写 `1 * DEGREE`；内核收弧度） |
+| `simplifyAngularTolerance` | `number` |  | — | 同域合并角阈值（弧度；按度写 `DEGREE(1)`） |
 | `diagnose` | `boolean` |  | — | true 时成功也输出 `I_BOOLEAN_DIAGNOSTICS` 诊断 |
 | `unify` | `boolean` |  | false，会丢失面演化/roleTable）。type:boolean required:false | true 时布尔后追加 `unifySameDomain` 合并共面冗余细分面（ |
 
@@ -1424,7 +1426,7 @@ const q = meshPart.chamfer({ edges: [3], type:'equal', width:1 })
 | `width` | `number` |  | 1 | type=equal: 倒角宽度（mm） |
 | `width1` | `number` |  | — | type=twoDistances: 沿 faces[0] 侧距离（mm） |
 | `width2` | `number` |  | — | type=twoDistances: 沿 faces[1] 侧距离（mm） |
-| `angle` | `number` |  | — | type=distanceAngle: 与参考面夹角（度，(0,90)） |
+| `angle` | `number` |  | — | type=distanceAngle: 与参考面夹角（弧度，(0,π/2)） |
 
 **异步**。Shape 倒角后的几何。
 
@@ -1436,14 +1438,14 @@ const q = meshPart.chamfer({ edges: [3], type:'equal', width:1 })
 
 ```js
 const p = cad.circularPattern(part0, [0, 0, 1], 6)
-const arc = cad.circularPattern(part0, [0, 0, 1], 4, 30)
+const arc = cad.circularPattern(part0, [0, 0, 1], 4, DEGREE(30))
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `axis` | `[x,y,z]` | ✅ | — | 旋转轴方向 |
 | `count` | `number` | ✅ | — | 副本总数（含原位置） |
-| `angleStep` | `number` |  | — | 相邻两份夹角（度，缺省 360/count） |
+| `angleStep` | `number` |  | — | 相邻两份夹角（弧度，缺省 2π/count） |
 | `center` | `[x,y,z]` |  | — | 旋转轴上一点（缺省原点） |
 
 **异步**。Shape 所有副本 fused 后的几何。
@@ -1524,21 +1526,21 @@ const hollow = cad.cut(part0, part1, { unify: true })
 
 ```js
 // faces 取 UI 拾取产物的 FaceTopoRef 字面量；❌ 禁止 cad.faceRef 序号（跨内核不可移植）
-const d = cad.draft(part0, { faces: pickedFaces, angleDeg: 3 })
+const d = cad.draft(part0, { faces: pickedFaces, angleRad: DEGREE(3) })
 // AI 生成可写 CadQuery 面选择器字符串（"|Z" 法向平行 Z 的面）
-const d2 = cad.draft(part0, { faces: "|Z", angleDeg: 3 })
+const d2 = cad.draft(part0, { faces: "|Z", angleRad: DEGREE(3) })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `faces` | `FaceTopoRef[]|string` | ✅ | — | 拔模面：面选择器字符串（如 "|Z"，AI 生成）或 FaceTopoRef[]（UI 拾取产物字面量；禁止 cad.faceRef 序号） |
-| `angleDeg` | `number` | ✅ | — | 拔模角（度，≠0） |
+| `angleRad` | `number` | ✅ | — | 拔模角（弧度，≠0） |
 | `pull` | `Vec3` |  | +Z）。type:Vec3 required:false | 拔模方向（ |
-| `neutral` | `{point:Vec3,normal?:Vec3}` |  | — | 中性面**点**（{point}；normal 无消费者） |
+| `neutral` | `{point:Vec3,normal?:Vec3}` |  | — | 中性平面 `{ point, normal? }`；normal 缺省取归一化后的 pull（省略 neutral 等价于过原点的 XY 平面） |
 
 **异步**。Shape 拔模后的几何。
 
-> **occt-only**（`engines: ['occt']`；实证收窄，非平台依赖——见文件头实证： brepkit 破坏对称性且部分 ordinal 静默无操作）。`neutral`（中性点）**只支持 原点**：occt-wasm 原生 `draft(shape, face, angleRad, direction)` 没有 neutral 形参，传非原点中性点会显式报错（不静默产出错几何）；brepkit 已被静态拒绝， 故非原点 `neutral` 当前**没有任何可用引擎**——需要该语义时请改用 `pull` + 面上一点建模。仅 BREP 可用（mesh 输入执行前报错）。
+> **occt-only**（`engines: ['occt']`；实证收窄，非平台依赖——见文件头实证： brepkit 破坏对称性且部分 ordinal 静默无操作）。`neutral` 是任意位置与法向的中性平面 `{ point, normal? }`：`normal` 缺省取归一化后的 `pull`，省略 `neutral` 等价于过原点的 XY 平面。多面拔模在一次内核调用中完成（早先结果的面会被内核拒绝）。仅 BREP 可用 （mesh 输入执行前报错）。
 
 ### 5.10 `drill` ✅
 
@@ -1708,14 +1710,14 @@ const { front: part1, back: part2 } = cad.fai_split(part0, { normal: [0, 0, 1], 
 | `cutMode` | `'plane' | 'dovetail' | 'dowel' | 'tenon' | 'straight-tenon' | 'straight'` |  | 'plane' | 切割模式 |
 | `normal` | `[x,y,z]` |  | [0,0,1] | 切割面法向 |
 | `offset` | `number` |  | 0 | 切割面沿法向偏移（过 bbCenter） |
-| `inPlaneAngle` | `number` |  | 0 | 切割面面内旋转角（度） |
+| `inPlaneAngle` | `number` |  | 0 | 切割面面内旋转角（弧度，按度写用 DEGREE(...)） |
 | `bbCenter` | `[x,y,z]` |  | 自动 | 包围盒中心（缺省自动推导） |
 | `bboxSize` | `[x,y,z]` |  | 自动 | 包围盒尺寸（缺省自动推导） |
 | `grooveDepth` | `number` |  | — | 燕尾槽深（cutMode='dovetail'） |
 | `grooveWidth` | `number` |  | — | 燕尾槽宽（cutMode='dovetail'） |
 | `grooveDepthTolerance` | `number` |  | — | 燕尾槽深公差 |
 | `grooveWidthTolerance` | `number` |  | — | 燕尾槽宽公差 |
-| `grooveFlapsAngle` | `number` |  | — | 燕尾槽翼角（度） |
+| `grooveFlapsAngle` | `number` |  | — | 燕尾槽翼角（弧度，按度写用 DEGREE(...)） |
 | `dowelDiameter` | `number` |  | — | 定位销直径（cutMode='dowel'） |
 | `dowelDiameterTolerance` | `number` |  | — | 定位销直径公差 |
 | `dowelHeight` | `number` |  | — | 定位销高度 |
@@ -1958,7 +1960,7 @@ const outer = cad.offset2d(c, 2)
 
 ### 5.27 `pattern` ✅
 
-实体级阵列（统一规则入口）。 与草图 `cad.pattern` / `fai.repeated` **同一套规则对象**，向量升到三维。 支持的规则（其余模式显式报错，不猜）： - `{ mode: 'linear', dir?: [x,y,z], count, spacing }` - `{ mode: 'polar', axis?: [x,y,z], count, step?, center? }`（`step` 缺省 360/count，单位度） - `{ mode: 'grid', x: { dir?, count, spacing }, y: { dir?, count?, spacing } }` - `{ mode: 'sites', sites: [[x,y,z], …] }`（三维绝对位置表，实例原点平移到各点） 第三参选项（默认 `{ as: 'fuse' }`，保持原有融合行为与 `replica[k]` 角色表）： - `{ as: 'shapes' }`：返回 `Shape[]`，每份副本独立、不融合、不消费源 `shape`； 常与 `cad.boolean([base], tools, 'subtract')` 组合成一次成组差集。
+实体级阵列（统一规则入口）。 与草图 `cad.pattern` / `fai.repeated` **同一套规则对象**，向量升到三维。 支持的规则（其余模式显式报错，不猜）： - `{ mode: 'linear', dir?: [x,y,z], count, spacing }` - `{ mode: 'polar', axis?: [x,y,z], count, step?, center? }`（`step` 缺省 2π/count，单位弧度） - `{ mode: 'grid', x: { dir?, count, spacing }, y: { dir?, count?, spacing } }` - `{ mode: 'sites', sites: [[x,y,z], …] }`（三维绝对位置表，实例原点平移到各点） 第三参选项（默认 `{ as: 'fuse' }`，保持原有融合行为与 `replica[k]` 角色表）： - `{ as: 'shapes' }`：返回 `Shape[]`，每份副本独立、不融合、不消费源 `shape`； 常与 `cad.boolean([base], tools, 'subtract')` 组合成一次成组差集。
 
 ```js
 const ring = cad.pattern(blade, { mode: 'polar', axis: [0, 0, 1], count: 10 })
@@ -2013,16 +2015,16 @@ const p = cad.rectangularPattern(part0, { xDir: [1,0,0], xCount: 3, xSpacing: 20
 
 ### 5.30 `revolve` ✅
 
-旋转成形：把平面轮廓绕轴旋转（兼容生成投影签名）。 **硬约束（实测，2026-11-14）**：截面平面必须**包含**旋转轴。轴垂直于截面平面时 轮廓只是在自身平面里打转，永远扫不出体积——产物 volume=0、包围盒某向厚度=0， 而 `shapeType` 仍报 `'solid'`（所以类型判断抓不住）。此时抛 `E_REVOLVE_ZERO_THICKNESS`。 对照（同一台机器、同一内核）： - 截面在 **XZ**、绕 **Z** 转 182° → volume 7466.74（Pappus 精确值）； - 截面在 **XZ**、绕 **Z** 转 2π → volume 14769.37； - 截面在 **XY**、绕 **Z** 转任何角度 → volume 0（退化）。 `cad.profile({ contours, plane: 'XZ' })` 可在含轴平面构面（法向 -Y），也可用 `cad.rotate_euler(profile, { angles: [90 * DEGREE, 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。 起始相位：θ 自 +Y 轴向 +Z 量（与 STEP `AXIS2_PLACEMENT_3D` 的 `atan2(z,y)` 同口径）， 起始母线位于 θ=90°。 **角度单位（2026-12-14 裁定）**：`angle` 是**度**，与语言基单位一致；缺省 360。 遗留弧度写法（`2 * Math.PI` / `Math.PI / 2` / 手打 `1.5708`）被启发式识别并上报 notice（`W_ANGLE_GUESS`）；`|angle| > 360` 抛 `E_ANGLE_OUT_OF_RANGE`（多整周对 OCCT 无意义，且此前 14 圈会静默出怪体）。
+旋转成形：把平面轮廓绕轴旋转（兼容生成投影签名）。 **硬约束（实测，2026-11-14）**：截面平面必须**包含**旋转轴。轴垂直于截面平面时 轮廓只是在自身平面里打转，永远扫不出体积——产物 volume=0、包围盒某向厚度=0， 而 `shapeType` 仍报 `'solid'`（所以类型判断抓不住）。此时抛 `E_REVOLVE_ZERO_THICKNESS`。 对照（同一台机器、同一内核）： - 截面在 **XZ**、绕 **Z** 转 182° → volume 7466.74（Pappus 精确值）； - 截面在 **XZ**、绕 **Z** 转 2π → volume 14769.37； - 截面在 **XY**、绕 **Z** 转任何角度 → volume 0（退化）。 `cad.profile({ contours, plane: 'XZ' })` 可在含轴平面构面（法向 -Y），也可用 `cad.rotate_euler(profile, { angles: [90 * DEGREE, 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。 起始相位：θ 自 +Y 轴向 +Z 量（与 STEP `AXIS2_PLACEMENT_3D` 的 `atan2(z,y)` 同口径）， 起始母线位于 θ=90°。 **角度单位（2026-12-18 裁定）**：`angle` 是**弧度**，缺省 `2π`。 `|angle| > 2π` 抛 `E_ANGLE_OUT_OF_RANGE`（多整周对 OCCT 无意义）。
 
 ```js
-const p1 = cad.revolve(part0, { axis: [0, 0, 1], axisPoint: [0, 0, 0], angle: 90 * DEGREE })
+const p1 = cad.revolve(part0, { axis: [0, 0, 1], axisPoint: [0, 0, 0], angle: DEGREE(90) })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `face` | `Shape` | ✅ | — | 平面轮廓（**所在平面必须含旋转轴**） |
-| `options` | `RevolveOptions` |  | — | 旋转轴/点/角度（度） |
+| `options` | `RevolveOptions` |  | — | 旋转轴/点/角度（弧度） |
 
 **异步**。Shape 旋转体（带链根 roleTable：bottom/top/wall:i）。
 
@@ -2203,13 +2205,13 @@ const solid = cad.thicken(face, 2)
 wire → Result(Shape3D)，brep-op
 
 ```js
-twistExtrude(wire: Shape, angleDegrees: number, center: Vec3, normal: Vec3): Shape
+twistExtrude(wire: Shape, angleRad: number, center: Vec3, normal: Vec3): Shape
 ```
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `wire` | `Shape` | ✅ | 几何输入（Shape） |
-| `angleDegrees` | `number` | ✅ | 数值 / 选项参数 |
+| `angleRad` | `number` | ✅ | 数值 / 选项参数 |
 | `center` | `Vec3` | ✅ | 数值 / 选项参数 |
 | `normal` | `Vec3` | ✅ | 数值 / 选项参数 |
 
@@ -2220,6 +2222,8 @@ twistExtrude(wire: Shape, angleDegrees: number, center: Vec3, normal: Vec3): Sha
 > **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
 >
 > 实现：`brep-operations/sweepFns.ts#twistExtrudeBrep`。
+>
+> 参数量纲：`angleRad`→`angle`。
 
 ### 5.41 `union` ✅
 
@@ -4021,6 +4025,7 @@ BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**�
 | `helix` | 未建模 | —（不造新面） | construct vocabulary pending Phase 3 |
 | `import_brep` | 构造语义 | `imported:0` |  |
 | `import_step` | 构造语义 | `imported:0` |  |
+| `importStep` | 构造语义 | `imported:0` |  |
 | `interpolateWithTangents` | 未建模 | —（不造新面） | 1D interpolated curve has no face role vocabulary |
 | `intersect` | 内核历史 | `gen:intersect:<i>` |  |
 | `liftCurve2d` | 未建模 | —（不造新面） | 1D wire lifted from 2D points has no face role vocabulary |

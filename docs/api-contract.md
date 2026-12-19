@@ -1156,3 +1156,29 @@ The `schema` option controls the STEP `FILE_SCHEMA` header. Default `AP214` (OCC
 **`exportStepInfo(shape, options?)` (FA-7)**: shares the single export implementation with `exportStep` and returns `{ text, bytes, members, requestedSchema?, requestedUnit, detectedSchema, warnings }`. Division of labor: `exportStep` returns only STEP text; `exportStepInfo` adds the UTF-8 byte count, assembly member names (`member.name ?? '<unnamed>'`), `detectedSchema` (`AP242`/`AP214`/`unknown`), and requested schema/unit for auditing and pre-write checks. Host gate skip returns `undefined`.
 
 **CLI measurement switches (FA-8)**: `faijs run <file> --measure` / `--measure-all` / `--measure-spec <csv>`. `--measure` and `--measure-all` are mutually exclusive; `--measure-spec` must accompany one of them and accepts `volume,centerOfMass,bbox,area,counts,all` (`all` cannot be combined with other items). The runtime computes and fills only requested measurement fields; `--measure-all` keeps measurements of consumed variables in the snapshot, while default `--measure` omits them.
+
+## 20. AI-intuition compatibility layer and diagnostics
+
+### 20.1 Option normalization and aliases
+
+At runtime, compatibility spellings fold into one canonical form: 3D vectors accept both `[x, y, z]` and `{ x, y, z }`; axis options use `dir` as the canonical key and accept `direction` / `axis` / `direct`; planes use `point` / `normal` and accept `origin` / `direction`; `draft`'s `neutral` canonical form is `{ point, normal }` (normal defaults to the normalized `pull`), accepting `origin` for `point`, `direction` for `normal`, and a top-level `neutralPlane` alias. Supplying conflicting values for the same concept throws `E_OPTION_CONFLICT` with a canonical-form hint. Aliases exist only at runtime and never appear in JSDoc or generated types.
+
+### 20.2 Oriented primitives and multi-input booleans
+
+`cad.cylinder` / `cad.cone` accept `dir?: Vec3` (default `[0, 0, 1]`): the default +Z solid is rotated and placed at `pnt`. `cad.boolean` / `cad.union` / `cad.subtract` / `cad.intersect` accept a single shape, a shape array, variadic shapes, `{ base, tools }`, or `{ shapes }`. `subtract` with only a base returns the base and emits `I_BOOLEAN_EMPTY_TOOLS`.
+
+### 20.3 `draft` neutral plane
+
+`cad.draft(shape, { faces, angleRad, pull, neutral? })` accepts an arbitrary point/normal neutral plane (no longer limited to passing through the origin with normal parallel to `pull`); `angleRad` may be a single value or an array matching `faces`. When `neutral` is omitted, the kernel default neutral plane applies.
+
+### 20.4 `evolution` public API
+
+`cad.evolution(shape)` (aliases `history`, `lineage`) returns the topology evolution snapshot `ShapeEvolution` of the latest feature operation: `op`, `coverage`, `records[]` (`role`, `type`, `fromRoles`, `from`), `generated`, `modified`, `deleted`, `unchanged`, and `unattributed`. `ExecutionResult.evolution` exposes the same snapshot keyed by output name.
+
+### 20.5 Health, import and export diagnostics
+
+`cad.validateSolid(shape)` (alias `checkShape`) adds `face_count`, `edge_count`, `vertex_count`, `shell_count`, `open_edges`, `free_edges`, `non_manifold_edges`, and `topology`. `cad.import_step({ path, diagnose: true })` emits `W_STEP_OPEN_EDGES` when `open_edges > 0`, `W_STEP_NONMANIFOLD_EDGES` when `non_manifold_edges > 0`, and writes the topology summary to `shape.meta.metadata['faijs:stepHealth']`. `cad.import_step({ path, assembly: true })` (alias `as: 'assembly'`) imports via XCAF and preserves member names, colors, placements, and nesting in compound metadata `faijs:assembly` / `faijs:assemblyMembers`. `ShapeMeta.subshape` carries per-subshape name/color, merged key-wise with empty objects clearing keys. `exportStep` / `exportStepInfo` emit `W_STEP_EXPORT_FROM_MESH` when a member falls back to mesh reconstruction, and `exportStepInfo.warnings` returns the warning texts.
+
+### 20.6 Guards, warnings and section derived fields
+
+`cad.extrude({ upTo })` targeting a non-planar face (cylinder/cone/sphere/torus/B-spline, etc.) throws `E_UP_TO_NONPLANAR_TARGET` with rewrite hints toward `length` / `through` / an explicit plane. `cad.split` with empty tools returns the input and emits `W_SPLIT_NO_EFFECT`; when the result has no new faces and matches the input face set exactly it emits the same warning (`reason: 'no-new-faces'`). `cad.sections` arc segments add derived fields `x1, y1, x2, y2, xm, ym, sweepDeg`. `compareStepBuffers`'s `booleanDiff.diagnostics` reports per-direction `status / volume / capRatio / surfaceArea / residualOverArea / solids / isValid / attempts` and a `grade` (`OK | DIVERGENT | SLIVER_SUSPECT | DEGENERATE_SUSPECT | UNAVAILABLE | TIMEOUT`).

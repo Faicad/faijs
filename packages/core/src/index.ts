@@ -96,7 +96,9 @@ export { compareStepBuffers, E_OCCT_NOT_INITIALIZED } from './step/step-compare'
 export { formatCompareReport } from './step/step-compare-report'
 export type {
   CompareOptions, MetricResult, StepCompareResult, StepSource, TopologyStats,
+  BooleanDiffDiagnostics, BooleanDirectionDiagnostics, BooleanDiffGrade,
 } from './step/step-compare'
+export type { ShapeEvolution, EvolutionRecord } from './topology/evolution-query'
 
 // ── L2 截面线框 diff（buffer 级；同样环境无关，浏览器 worker 可用）──
 export { diffStepSections } from './step/section-wireframe-diff'

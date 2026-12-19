@@ -123,6 +123,7 @@ faijs 同时服务两类人，他们看到的是**不同的 API 面**。混为�
 ## 文档地图
 
 - `docs/AGENTS.md`：文档标准，改文档前必读。
+- `docs/design-principles.md`（AI 直觉兼容设计原则：参考同类软件、默认兼容、别名/多输入形态、异常三档、API 检查清单）。
 - `docs/api-contract.md`、`docs/language-design.md`、`docs/ops-api-inventory.md`（写 `.fai.js` 的 API 手册）、`docs/sketch-contract.md`（草图子系统契约：两条脚本面入口、角度单位、canonical 几何、轮廓抽取）、`docs/library-dev-guide.md`（第三方库开发手册）：有效契约，改行为前必读。
 - `docs/plans/YYYY-MM-DD-*.md`：按日期命名的设计/计划文档。每月 1 号归档到 `yyyy-mm/` 文件夹。**严禁修改或引用已归档的 plans 子文件夹里的文件。**
 - `docs/analysis/`：技术分析文档。

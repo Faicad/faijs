@@ -19,6 +19,7 @@ import type {
   SectionSegment,
   SectionSpline2D,
 } from './contract'
+import { makeArcSegment } from './contract'
 import type { Point2, Vec3 } from './plane-geometry'
 import { project2D } from './plane-geometry'
 import { toDegrees } from '../../units'
@@ -159,15 +160,14 @@ export function loopSegments(
       // In-plane orientation: +axis·normal means increasing curve parameter turns CCW in (u, v).
       const dot = snap.axis.x * ctx.normal[0] + snap.axis.y * ctx.normal[1] + snap.axis.z * ctx.normal[2]
       const ccw = (dot >= 0 ? 1 : -1) * traversalSign > 0
-      const seg: SectionArcSegment = {
-        kind: 'arc',
-        cx: c2[0],
-        cy: c2[1],
-        r: snap.radius,
+      const seg: SectionArcSegment = makeArcSegment(
+        c2[0],
+        c2[1],
+        snap.radius,
         startDeg,
-        endDeg: startDeg + (ccw ? sweepDeg : -sweepDeg),
+        startDeg + (ccw ? sweepDeg : -sweepDeg),
         ccw,
-      }
+      )
       segments.push(seg)
       continue
     }

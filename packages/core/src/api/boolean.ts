@@ -51,6 +51,7 @@ import {
 import { coincidentCutProtect, COINCIDENT_EPS } from './internal/coincident-cut'
 import type { BooleanOptions } from './boolean-op'
 import { collectBooleanDetails, emitBooleanDiagnoseNotice } from './internal/boolean-diagnostics'
+import { normalizeBooleanOperands } from './internal/option-normalize'
 // 布尔产物体检（体积/包围盒不变量）与确定性恢复（compound 拆 solid 成员重算）。
 // 背景与判据见这两个模块的头注（真实件实测表）。
 import { finalizeBooleanHealth, measurableSolidHandles } from './internal/boolean-guard'
@@ -76,16 +77,30 @@ export { setBooleanOperandValidation }
  * @param shapes - the raw variadic arguments.
  * @returns the shapes array and optional options.
  */
-function extractOptions(shapes: Shape[]): { shapes: Shape[]; options?: BooleanOptions } {
+function extractOptions<T>(shapes: T[]): { shapes: T[]; options?: BooleanOptions } {
   if (shapes.length === 0) return { shapes }
   const last = shapes[shapes.length - 1]
   // A Shape is identity-registered (`isShape`) or structurally a mesh (`isMeshShape`).
-  // Anything else in the last position is treated as options.
-  if (!isShape(last) && !isMeshShape(last) && typeof last === 'object') {
-    const opts = last as unknown as BooleanOptions
-    shapes = shapes.slice(0, -1)
-    const options = opts
-    return { shapes, options }
+  // Anything else in the last position is treated as options, EXCEPT a `{ base, tools }`
+  // operand bundle (runtime alias for subtract/union/intersect) which is kept as an operand.
+  if (Array.isArray(last)) return { shapes }
+  if (!isShape(last as Shape) && !isMeshShape(last as Shape) && typeof last === 'object' && last !== null) {
+    const o = last as Record<string, unknown>
+    if ('base' in o || ('shapes' in o && Array.isArray(o.shapes))) {
+      const rest: Record<string, unknown> = { ...o }
+      delete rest.base
+      delete rest.tools
+      delete rest.shapes
+      delete rest.kind
+      const hasOpts = Object.keys(rest).length > 0
+      const head = shapes.slice(0, -1)
+      const operands: T[] = []
+      if (o.base !== undefined) operands.push(o.base as T)
+      if (Array.isArray(o.tools)) operands.push(...(o.tools as T[]))
+      if (Array.isArray(o.shapes)) operands.push(...(o.shapes as T[]))
+      return { shapes: head.concat(operands), options: hasOpts ? (rest as unknown as BooleanOptions) : undefined }
+    }
+    return { shapes: shapes.slice(0, -1), options: last as unknown as BooleanOptions }
   }
   return { shapes }
 }
@@ -107,7 +122,22 @@ function extractOptions(shapes: Shape[]): { shapes: Shape[]; options?: BooleanOp
  *
  * 定轨只读引擎事实 `hasNativeHistory`（`brep/engine/native-history.ts`），op 侧不声明能力。
  */
-function booleanBrepPrimary(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
+function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
+  const hint =
+    operation === 'subtract'
+      ? 'cad.subtract(base, tool) 或 cad.subtract(base, [t1, t2])'
+      : operation === 'union'
+        ? 'cad.union(a, b) 或 cad.union([a, b, c])'
+        : 'cad.intersect(a, b) 或 cad.intersect([a, b, c])'
+  const inputs = normalizeBooleanOperands(rawInputs, operation, hint)
+  if (operation === 'subtract' && inputs.length === 1) {
+    // Empty tool set: return the base and announce the no-op (C-tier notice).
+    reportRuntimeNotice(
+      `[faijs] ${operation}: no tool shapes supplied; returning the base shape unchanged`,
+      { code: 'I_BOOLEAN_EMPTY_TOOLS', severity: 'info', op: `boolean/${operation}`, details: { tools: [] } },
+    )
+    return inputs[0]!
+  }
   // A2: When options are provided (glue/fuzzy/simplify), delegate to cad.boolean's
   // booleanOp path which supports these options natively (occt only).
   if (options && (options.glue !== undefined || options.fuzzyValue !== undefined || options.simplifyAngularTolerance !== undefined)) {

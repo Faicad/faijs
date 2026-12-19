@@ -647,7 +647,7 @@ export interface OcctBrepEngineApi extends BrepEngineApi {
   shapeOrientation(shape: BrepHandle): string
   getNurbsCurveData(edge: BrepHandle): BrepNurbsCurveData | null
   defeature(shape: BrepHandle, faces: BrepHandle[]): BrepHandle
-  draft(shape: BrepHandle, faces: BrepHandle[], pull: BrepVec3, neutral: BrepVec3, angleRad: number): BrepHandle
+  draft(shape: BrepHandle, faces: BrepHandle[], pull: BrepVec3, neutralPlane: import('./types').BrepNeutralPlane | null, angleRad: number | number[]): BrepHandle
   removeHolesFromFace(face: BrepHandle): BrepHandle
   reverseShape(shape: BrepHandle): BrepHandle
   projectEdges(shape: BrepHandle, origin: BrepVec3, direction: BrepVec3, xAxis: BrepVec3, hiddenLines: boolean, deflection: number): unknown

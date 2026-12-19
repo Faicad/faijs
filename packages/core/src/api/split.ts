@@ -19,7 +19,7 @@ import type { Shape } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getFaceHashes } from '../brep/face-evolution'
 import { getBrepApi } from '../brep/handle-bridge'
-import { getCurrentStmt } from '../runtime-state'
+import { getCurrentStmt, reportRuntimeNotice } from '../runtime-state'
 import { fromBrep, brepOf, inputRoleTable } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
@@ -39,7 +39,15 @@ function splitBrep(input: Shape, tools: Shape[]): Shape {
   const toolSolids = tools
     .map((t) => brepOf(t) as BrepHandle | undefined)
     .filter((s): s is BrepHandle => !!s)
-  if (toolSolids.length === 0) return input
+  if (toolSolids.length === 0) {
+    reportRuntimeNotice('[faijs] split: no tool shapes supplied; returning the input unchanged', {
+      code: 'W_SPLIT_NO_EFFECT',
+      severity: 'warn',
+      op: 'split',
+      details: { reason: 'empty-tools' },
+    })
+    return input
+  }
 
   // Phase 1.6：origin = 本次语句 StmtId。
   const outStmt = String(getCurrentStmt()?.id ?? '')
@@ -85,6 +93,15 @@ function splitBrep(input: Shape, tools: Shape[]): Shape {
   }
   // 按质心 (x,y,z) 排序保证片序跨重放稳定
   newFaces.sort((a, b) => a.c.x - b.c.x || a.c.y - b.c.y || a.c.z - b.c.z)
+  if (newFaces.length === 0 && resultHashes.every((h) => inputHashSet.has(h)) && resultHashes.length === inputHashes.length) {
+    // No face was split or replaced: tool shapes missed / did not cross the input.
+    reportRuntimeNotice('[faijs] split: tool shapes do not cut the input; result is geometrically unchanged', {
+      code: 'W_SPLIT_NO_EFFECT',
+      severity: 'warn',
+      op: 'split',
+      details: { reason: 'no-new-faces', face_count: resultHashes.length },
+    })
+  }
   for (let j = 0; j < newFaces.length; j++) {
     const role = `splinter(#${j})`
     inner.set(role, [newFaces[j].hash])
@@ -113,8 +130,12 @@ function splitBrep(input: Shape, tools: Shape[]): Shape {
  * const pieces = cad.split(part0, [part1])
  */
 export const split = defineOp({
-  brep(input: Shape, tools: Shape[]) {
-    return splitBrep(input, tools)
+  brep(input: Shape, tools: Shape[] | { tools?: Shape[] }) {
+    const list = Array.isArray(tools) ? tools : (tools && Array.isArray(tools.tools) ? tools.tools : undefined)
+    if (list === undefined) {
+      throw new Error('[faijs/op] split: tools must be a Shape array or { tools: Shape[] }')
+    }
+    return splitBrep(input, list)
   },
   engines: ['occt'],
   naming: { kind: 'subdivide' } as Provenance,

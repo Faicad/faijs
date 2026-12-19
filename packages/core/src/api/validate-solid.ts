@@ -32,7 +32,7 @@ import { brepOf } from '../shape'
 import { getBrepApi } from '../brep/handle-bridge'
 import { materializeTessellation } from '../brep/brep-ops'
 import { meshClosure } from './internal/mesh-closure'
-import { inspectShapeHealth, inspectTolerances, type SolidSummary, type ToleranceReport } from './internal/shape-health'
+import { inspectShapeHealth, inspectTolerances, inspectTopologyCounts, type SolidSummary, type ToleranceReport, type TopologyCounts } from './internal/shape-health'
 
 /** validateSolid 选项。 */
 export interface ValidateSolidOptions {
@@ -72,6 +72,20 @@ export interface SolidReport {
   tolerances: ToleranceReport
   /** 逐 solid 明细（perSolid:true 或 solid_count>1 时提供）。 */
   solids?: SolidSummary[]
+  /** BREP 面数。 */
+  face_count: number
+  /** BREP 顶点数。 */
+  vertex_count: number
+  /** BREP 壳数。 */
+  shell_count: number
+  /** 仅邻 1 个面的 BREP 边数（开放边）。 */
+  open_edges: number
+  /** open_edges 的同义字段（同值）。 */
+  free_edges: number
+  /** 被 >2 个面共用的 BREP 边数（非流形边）。 */
+  non_manifold_edges: number
+  /** BREP 拓扑计数汇总。 */
+  topology: TopologyCounts
 }
 
 /** 退化面判定阈值（mm²）。低于此值视为零面积碎片。 */
@@ -136,6 +150,7 @@ export function validateSolid(shape: Shape, options?: ValidateSolidOptions): Sol
   const edgeCount = kernel.subShapeCount(handle, 'edge')
   const health = inspectShapeHealth(kernel, handle)
   const tolerances = inspectTolerances(kernel, handle)
+  const topology = inspectTopologyCounts(kernel, handle)
   const wantSolids = options?.perSolid === true || health.solid_count > 1
 
   return {
@@ -155,6 +170,13 @@ export function validateSolid(shape: Shape, options?: ValidateSolidOptions): Sol
     solid_count: health.solid_count,
     is_valid: health.is_valid,
     tolerances,
+    face_count: topology.face_count,
+    vertex_count: topology.vertex_count,
+    shell_count: topology.shell_count,
+    open_edges: topology.open_edges,
+    free_edges: topology.free_edges,
+    non_manifold_edges: topology.non_manifold_edges,
+    topology,
     ...(wantSolids ? { solids: health.solids } : {}),
   }
 }

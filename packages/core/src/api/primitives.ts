@@ -23,6 +23,7 @@ import { defineOp } from '../sdk'
 import { assertPositiveNumber, assertNonNegativeNumber } from './assert'
 import { faijsError } from './faijs-error'
 import { rejectAlignParams, resolvePnt } from '../anchor'
+import { normalizeAxisOption } from './internal/option-normalize'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 
@@ -135,8 +136,14 @@ export function assertWedgeParams(params: Record<string, unknown>): void {
 
 /** BREP 路径：OCCT 精确构造 + 三角化 + fromBrep 登记（基本体无面演化；链根建 roleTable）。 */
 function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  const kernel = getBrepApi()
+  let effectiveParams = params
+  if (op === 'cylinder' || op === 'cone') {
+    // Runtime axis aliases: dir (standard), direction, axis, direct.
+    const dir = normalizeAxisOption(params, `cad.${op}(radius, height, { pnt: [0, 0, 0], dir: [0, 0, 1] })`)
+    if (dir !== undefined) effectiveParams = { ...params, dir }
+  }
   const type = op === 'box' ? 'cube' : op
-  const result = primitiveToBrepSolid(kernel, type as 'cube' | 'sphere' | 'cylinder' | 'cone' | 'wedge', params as never)
+  const result = primitiveToBrepSolid(kernel, type as 'cube' | 'sphere' | 'cylinder' | 'cone' | 'wedge', effectiveParams as never)
   // §3.2：链根建表——语义命名器按 op 类型给面命名（semantic 'top'/'lateral' 等，
   // Phase 1.7 已删 'box:' 前缀与位置兜底）。
   // Phase 1.6：origin 用链根语句的 StmtId（当前语句 id，§2.2/§4.1）——变量名会被
@@ -340,13 +347,14 @@ function centerParams(params: Record<string, unknown>): Record<string, unknown> 
  * @param params.radius - 底面半径（mm）。type:number required:true
  * @param params.height - 高度（mm），沿 +Z 轴。type:number required:true
  * @param options.pnt - 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius, ±radius, 0..height。外层写 `{ pnt: [x, y, z] }`。type:[x,y,z] 可选
+ * @param options.dir - 轴向（缺省 [0,0,1]），从底面圆心出发。type:[x,y,z] 可选
  * @param options.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
  * @example
  * const c0 = cad.cylinder(5, 40)
  * const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
  *
- * 标准签名：`cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape`。
- * 落位：`pnt` 是底面轴心，缺省原点。
+ * 标准签名：`cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape`。
+ * 落位：`pnt` 是底面轴心，`dir` 是轴向（缺省 +Z）。
  */
 export const cylinder = defineOp({
   name: 'cylinder',
@@ -354,15 +362,15 @@ export const cylinder = defineOp({
     assertCylinderParams(params)
     return primitiveBrep('cylinder', params)
   },
-  schema: { radius: 'number', height: 'number', pnt: 'vec3?', segments: 'number?' },
+  schema: { radius: 'number', height: 'number', pnt: 'vec3?', dir: 'vec3?', segments: 'number?' },
   // D11（§4.1/§6.2）：`cylinder(5, 40)` 两个标量装箱成 { radius, height }；尾参 options
   // 经 dual-form-args 尾参合并并入。
   slotMap: {
     keys: ['radius', 'height'],
     trailingVec3Key: 'pnt',
-    usage: 'cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape',
+    usage: 'cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape',
   },
-  paramDims: { radius: 'length', height: 'length', pnt: 'length', segments: 'plain' },
+  paramDims: { radius: 'length', height: 'length', pnt: 'length', dir: 'plain', segments: 'plain' },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'lateral' }] } } as Provenance,
 })
 
@@ -379,13 +387,14 @@ export const cylinder = defineOp({
  * @param params.radiusTop - 顶半径（mm），0 为尖锥，非负，等于 radiusBottom 得圆柱。type:number required:true
  * @param params.height - 高度（mm），沿 +Z 轴。type:number required:true
  * @param options.pnt - 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height。外层写 `{ pnt: [x, y, z] }`。type:[x,y,z] 可选
+ * @param options.dir - 轴向（缺省 [0,0,1]），从底面圆心出发。type:[x,y,z] 可选
  * @param options.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
  * @example
  * const c0 = cad.cone(10, 4, 30)
  * const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
  *
- * 标准签名：`cone(radiusBottom: number, radiusTop: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape`。
- * 落位：`pnt` 是底面轴心，缺省原点。
+ * 标准签名：`cone(radiusBottom: number, radiusTop: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape`。
+ * 落位：`pnt` 是底面轴心，`dir` 是轴向（缺省 +Z）。
  */
 export const cone = defineOp({
   name: 'cone',
@@ -398,6 +407,7 @@ export const cone = defineOp({
     radiusTop: 'number',
     height: 'number',
     pnt: 'vec3?',
+    dir: 'vec3?',
     segments: 'number?',
   },
   // D11（§4.1/§6.2）: `cone(10, 4, 30)` 三个标量装箱成 { radiusBottom, radiusTop, height }。
@@ -405,9 +415,9 @@ export const cone = defineOp({
   slotMap: {
     keys: ['radiusBottom', 'radiusTop', 'height'],
     trailingVec3Key: 'pnt',
-    usage: 'cone(radiusBottom: number, radiusTop: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape',
+    usage: 'cone(radiusBottom: number, radiusTop: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape',
   },
-  paramDims: { radiusBottom: 'length', radiusTop: 'length', height: 'length', pnt: 'length', segments: 'plain' },
+  paramDims: { radiusBottom: 'length', radiusTop: 'length', height: 'length', pnt: 'length', dir: 'plain', segments: 'plain' },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'lateral' }] } } as Provenance,
 })
 

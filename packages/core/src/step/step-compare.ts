@@ -104,6 +104,11 @@ export interface CompareOptions {
    * perturbation epsilon (default 1e-2; values below 5e-8 perform no attempt).
    */
   booleanPerturbation?: boolean | { maxEpsilonMm?: number }
+  /**
+   * Sliver factor for boolean residual classification: residual volume ≤ surfaceArea × factor
+   * is reported as SLIVER_SUSPECT (still unverified; never auto-passed). Default 1e-4.
+   */
+  booleanSliverFactor?: number
   /** Optional progress callback fired at the START of each stage (importA/importB/metrics/booleanAB/perturbation). */
   onProgress?: (phase: string) => void
   /**
@@ -115,6 +120,30 @@ export interface CompareOptions {
     StepCompareResult,
     'labelA' | 'labelB' | 'fileA' | 'fileB' | 'equivalent' | 'bbox' | 'volume' | 'centerOfMass' | 'topology' | 'details' | 'canonicalPose'
   >) => void
+}
+
+/** Per-direction boolean-diff evidence (WP-2 trusted diagnostics). */
+export interface BooleanDirectionDiagnostics {
+  status: 'measured' | 'unavailable' | 'suspect'
+  volume: number
+  /** residual volume ÷ the operand's own volume (0 when volume is 0). */
+  capRatio: number
+  surfaceArea: number
+  /** residual volume ÷ surface area (mm). */
+  residualOverArea: number
+  solids: number
+  isValid: boolean | null
+  attempts: number
+}
+
+/** Trust grade for the boolean gate. Never changes the equivalent verdict by itself. */
+export type BooleanDiffGrade = 'OK' | 'DIVERGENT' | 'SLIVER_SUSPECT' | 'DEGENERATE_SUSPECT' | 'UNAVAILABLE' | 'TIMEOUT'
+
+/** Per-direction boolean evidence plus overall trust grade. */
+export interface BooleanDiffDiagnostics {
+  aMinusB: BooleanDirectionDiagnostics
+  bMinusA: BooleanDirectionDiagnostics
+  grade: BooleanDiffGrade
 }
 
 /** One single-axis perturbation attempt of the boolean difference (FA-1). */
@@ -190,6 +219,8 @@ export interface StepCompareResult {
     }
     /** Present only when `status === 'unavailable'`. */
     degenerateReason?: 'degenerate-tangent' | 'epsilon-below-kernel-precision' | 'perturbation-inconsistent'
+    /** Per-direction evidence and trust grade (WP-2). */
+    diagnostics?: BooleanDiffDiagnostics
   }
   /**
    * Audit channels raised during comparison (empty = none). Each entry names a
@@ -222,10 +253,11 @@ export interface StepSource {
   label?: string
 }
 
-const DEFAULT_OPTIONS: Required<Pick<CompareOptions, 'linearTolerance' | 'volumeRelativeTolerance' | 'booleanVolumeTolerance' | 'strictTopology'>> = {
+const DEFAULT_OPTIONS: Required<Pick<CompareOptions, 'linearTolerance' | 'volumeRelativeTolerance' | 'booleanVolumeTolerance' | 'strictTopology' | 'booleanSliverFactor'>> = {
   linearTolerance: 1e-4,
   volumeRelativeTolerance: 1e-4,
   booleanVolumeTolerance: 1e-3,
+  booleanSliverFactor: 1e-4,
   strictTopology: false,
 }
 
@@ -877,6 +909,8 @@ async function runCompare(
   let booleanMethod: 'perturbed' | undefined
   let booleanPerturbation: StepCompareResult['booleanDiff']['perturbation']
   let booleanDegenerateReason: StepCompareResult['booleanDiff']['degenerateReason']
+  let booleanDegenerateSuspect = false
+  let booleanAttempts = 0
 
   const emitMetrics = (): void => {
     opts.onMetrics?.({
@@ -925,22 +959,44 @@ async function runCompare(
       // exact — sum the paired residuals instead of cutting whole compounds.
       const solidsA = scope.trackAll(kernel.getSubShapes(shapeA, 'solid'))
       const solidsB = scope.trackAll(kernel.getSubShapes(shapeB, 'solid'))
-      for (let bi = 0; bi < pairing.length; bi++) {
+      let pairedFailed = false
+      for (let bi = 0; bi < pairing.length && !pairedFailed; bi++) {
         const ai = pairing[bi]
         if (ai === undefined) continue
-        // Tracked so a failing second cut still gets reclaimed by the outer finally.
-        const cAB = scope.track(kernel.cut(solidsA[ai] as never, solidsB[bi] as never))
-        const cBA = scope.track(kernel.cut(solidsB[bi] as never, solidsA[ai] as never))
-        volAB += kernel.getVolume(cAB)
-        volBA += kernel.getVolume(cBA)
-        scope.release(cAB)
-        scope.release(cBA)
+        try {
+          const memberCapA = kernel.getVolume(solidsA[ai] as never)
+          const memberCapB = kernel.getVolume(solidsB[bi] as never)
+          // Tracked so a failing second cut still gets reclaimed by the outer finally.
+          const cAB = scope.track(kernel.cut(solidsA[ai] as never, solidsB[bi] as never))
+          const cBA = scope.track(kernel.cut(solidsB[bi] as never, solidsA[ai] as never))
+          booleanAttempts += 2
+          const vab = kernel.getVolume(cAB)
+          const vba = kernel.getVolume(cBA)
+          const validAB = kernel.isValid(cAB) && Number.isFinite(vab) && vab >= 0 && vab <= memberCapA + opts.booleanVolumeTolerance
+          const validBA = kernel.isValid(cBA) && Number.isFinite(vba) && vba >= 0 && vba <= memberCapB + opts.booleanVolumeTolerance
+          scope.release(cAB)
+          scope.release(cBA)
+          if (!validAB || !validBA) {
+            pairedFailed = true
+            break
+          }
+          volAB += vab
+          volBA += vba
+        } catch {
+          pairedFailed = true
+        }
       }
       for (const s of solidsA) scope.release(s)
       for (const s of solidsB) scope.release(s)
-      // I-6 fix: boolMatch gate must be set from measured volumes, not left at default true.
-      boolMatch = volAB <= opts.booleanVolumeTolerance && volBA <= opts.booleanVolumeTolerance
-      details.push(`boolean diff (per-member paired): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
+      if (pairedFailed) {
+        booleanStatus = 'unavailable'
+        boolMatch = true
+        details.push('boolean diff: UNAVAILABLE (per-member paired cut invalid or exceeded member volume — gate skipped, audit channel: degenerate-tangent)')
+      } else {
+        // I-6 fix: boolMatch gate must be set from measured volumes, not left at default true.
+        boolMatch = volAB <= opts.booleanVolumeTolerance && volBA <= opts.booleanVolumeTolerance
+        details.push(`boolean diff (per-member paired): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
+      }
     } else {
       // B2（2026-10-20）布尔失败降级通道。退化相切几何（双球相切、共面堆叠
       // 盒）上整体 compound cut 会抛错、返回 invalid 残骸（探针
@@ -962,15 +1018,28 @@ async function runCompare(
           Number.isFinite(v) && v <= cap + opts.booleanVolumeTolerance
         const cap = Math.min(volA, volB)
         if (okA && okB && plausible(vA, cap) && plausible(vB, cap)) {
+          booleanAttempts += 2
           // B2 交叉验证（2026-10-21 补强，infinite_face 全量判卷复发实证）：
           // 内核对退化 cut 的失败形态不定——A-B 返回整体 volA（= cap，"相等
           // 放行"洞）时守卫拦不住。凡某方向宣称"整卷不同"（v ≥ cap − tol），
           // 必须用逐成员配对 cut（solid-vs-solid 精确）复核后采纳。
-          if (vA >= cap - opts.booleanVolumeTolerance || vB >= cap - opts.booleanVolumeTolerance) {
+          // WP-2: BOTH directions claiming whole-volume diff (A−B ≥ cap−tol AND
+          // B−A ≥ cap−tol) is logically contradictory (each claims the other is
+          // disjoint) → degenerate suspect; skip the per-member shortcut and let
+          // the perturbation vote decide.
+          const bothWhole = vA >= cap - opts.booleanVolumeTolerance && vB >= cap - opts.booleanVolumeTolerance
+          if (bothWhole) {
+            booleanDegenerateSuspect = true
+            booleanStatus = 'unavailable'
+            boolMatch = true
+            details.push('boolean diff: UNAVAILABLE (both directions claimed whole-volume diff — degenerate suspect, audit channel: degenerate-suspect)')
+          } else if (vA >= cap - opts.booleanVolumeTolerance || vB >= cap - opts.booleanVolumeTolerance) {
             const solidsX = scope.trackAll(kernel.getSubShapes(shapeA, 'solid'))
             const solidsY = scope.trackAll(kernel.getSubShapes(shapeB, 'solid'))
             if (solidsX.length > 0 && solidsX.length === solidsY.length) {
               const comsX = solidsX.map((s) => kernel.getCenterOfMass(s))
+              const capsX = solidsX.map((s) => kernel.getVolume(s))
+              const capsY = solidsY.map((s) => kernel.getVolume(s))
               const used = new Set<number>()
               let xab = 0
               let xba = 0
@@ -988,9 +1057,16 @@ async function runCompare(
                 try {
                   const cAB = scope.track(kernel.cut(solidsX[ai] as never, solidsY[bi] as never))
                   const cBA = scope.track(kernel.cut(solidsY[bi] as never, solidsX[ai] as never))
-                  if (!kernel.isValid(cAB) || !kernel.isValid(cBA)) throw new Error('degenerate cut')
-                  xab += kernel.getVolume(cAB)
-                  xba += kernel.getVolume(cBA)
+                  booleanAttempts += 2
+                  const vab = kernel.getVolume(cAB)
+                  const vba = kernel.getVolume(cBA)
+                  // Per-member impossible-value guard: a member cut may never exceed
+                  // its own member volume (returning the whole member is degenerate).
+                  const okCAB = kernel.isValid(cAB) && Number.isFinite(vab) && vab >= 0 && vab <= capsX[ai]! + opts.booleanVolumeTolerance && vab < capsX[ai]! - opts.booleanVolumeTolerance
+                  const okCBA = kernel.isValid(cBA) && Number.isFinite(vba) && vba >= 0 && vba <= capsY[bi]! + opts.booleanVolumeTolerance && vba < capsY[bi]! - opts.booleanVolumeTolerance
+                  if (!okCAB || !okCBA) throw new Error('degenerate cut')
+                  xab += vab
+                  xba += vba
                   scope.release(cAB)
                   scope.release(cBA)
                 } catch {
@@ -1004,11 +1080,21 @@ async function runCompare(
                 boolMatch = true // 证据缺失 ≠ 不相等；由 vol/bbox/topo 门定级
                 details.push('boolean diff: UNAVAILABLE (whole-cut claimed whole-volume diff and per-member cross-check degenerate — gate skipped, audit channel: degenerate-tangent)')
               } else {
-                volAB = xab
-                volBA = xba
-                details.push(`boolean diff (whole-cut cross-checked per-member): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
+                if (
+                  xab >= Math.min(capsX.reduce((a, b) => a + b, 0), capsY.reduce((a, b) => a + b, 0)) - opts.booleanVolumeTolerance &&
+                  xba >= Math.min(capsX.reduce((a, b) => a + b, 0), capsY.reduce((a, b) => a + b, 0)) - opts.booleanVolumeTolerance
+                ) {
+                  booleanDegenerateSuspect = true
+                  booleanStatus = 'unavailable'
+                  boolMatch = true
+                  details.push('boolean diff: UNAVAILABLE (per-member cuts also claimed whole-volume diff both ways — degenerate suspect, audit channel: degenerate-suspect)')
+                } else {
+                  volAB = xab
+                  volBA = xba
+                  measured = true
+                  details.push(`boolean diff (whole-cut cross-checked per-member): A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
+                }
               }
-              measured = true
             } else {
               volAB = vA
               volBA = vB
@@ -1025,12 +1111,14 @@ async function runCompare(
       } catch {
         // cut 抛错 → 降级
       }
-      if (!measured) {
+      if (!measured && !booleanDegenerateSuspect) {
         // 二级降级：逐 solid COM 最近配对 cut（infinite_face 双球：pair 精确 0）。
         const solidsA = scope.trackAll(kernel.getSubShapes(shapeA, 'solid'))
         const solidsB = scope.trackAll(kernel.getSubShapes(shapeB, 'solid'))
         if (solidsA.length > 0 && solidsA.length === solidsB.length) {
           const comA = solidsA.map((s) => kernel.getCenterOfMass(s))
+          const capsA = solidsA.map((s) => kernel.getVolume(s))
+          const capsB = solidsB.map((s) => kernel.getVolume(s))
           const used = new Set<number>()
           let failed = false
           for (let bi = 0; bi < solidsB.length && !failed; bi++) {
@@ -1046,9 +1134,14 @@ async function runCompare(
             try {
               const cAB = scope.track(kernel.cut(solidsA[ai] as never, solidsB[bi] as never))
               const cBA = scope.track(kernel.cut(solidsB[bi] as never, solidsA[ai] as never))
+              booleanAttempts += 2
+              const vab = kernel.getVolume(cAB)
+              const vba = kernel.getVolume(cBA)
               if (!kernel.isValid(cAB) || !kernel.isValid(cBA)) throw new Error('degenerate cut')
-              volAB += kernel.getVolume(cAB)
-              volBA += kernel.getVolume(cBA)
+              if (!Number.isFinite(vab) || !Number.isFinite(vba) || vab < 0 || vba < 0) throw new Error('degenerate cut')
+              if (vab > capsA[ai]! + opts.booleanVolumeTolerance || vba > capsB[bi]! + opts.booleanVolumeTolerance) throw new Error('degenerate cut')
+              volAB += vab
+              volBA += vba
               scope.release(cAB)
               scope.release(cBA)
             } catch {
@@ -1068,7 +1161,7 @@ async function runCompare(
           details.push('boolean diff: UNAVAILABLE (whole-compound cut degenerate, no 1:1 solids for per-member fallback — gate skipped, audit channel: degenerate-tangent)')
         }
         if (booleanStatus === 'unavailable') boolMatch = true // 证据缺失 ≠ 不相等；由 vol/bbox/topo 门定级
-      } else {
+      } else if (measured) {
         details.push(`boolean diff: A-B=${volAB.toExponential(3)} mm³, B-A=${volBA.toExponential(3)} mm³ (absolute mm³, tol ${opts.booleanVolumeTolerance})`)
       }
       // FA-1: both direct paths degenerated — retry with axial perturbations.
@@ -1137,6 +1230,65 @@ async function runCompare(
     emitMetrics()
   }
 
+  // WP-2: per-direction evidence + trust grade (never changes `equivalent`).
+  let booleanDiagnostics: BooleanDiffDiagnostics | undefined
+  if (hasMass) {
+    const areaA = (() => { try { return Math.max(0, kernel.getSurfaceArea(shapeA)) } catch { return 0 } })()
+    const areaB = (() => { try { return Math.max(0, kernel.getSurfaceArea(shapeB)) } catch { return 0 } })()
+    const residualOverArea = Math.max(areaA > 0 ? volAB / areaA : 0, areaB > 0 ? volBA / areaB : 0)
+    const capA = volA > 0 ? volA : Math.max(volAB, 0)
+    const capB = volB > 0 ? volB : Math.max(volBA, 0)
+    const geometricOk = bboxMatch && volMatch && comMatch && topoMatch
+    let grade: BooleanDiffGrade
+    if (booleanStatus === 'unavailable') {
+      grade = booleanDegenerateSuspect ? 'DEGENERATE_SUSPECT' : 'UNAVAILABLE'
+    } else if (boolMatch) {
+      grade = 'OK'
+    } else if (geometricOk && residualOverArea <= (opts.booleanSliverFactor ?? 1e-4)) {
+      grade = 'SLIVER_SUSPECT'
+    } else {
+      grade = 'DIVERGENT'
+    }
+    const dirStatus: BooleanDirectionDiagnostics['status'] =
+      booleanStatus === 'unavailable' ? 'unavailable' : grade === 'SLIVER_SUSPECT' || grade === 'DEGENERATE_SUSPECT' ? 'suspect' : 'measured'
+    const attempts = Math.max(1, booleanAttempts + (booleanPerturbation?.attempts?.length ?? 0))
+    let solidsA = 0
+    let solidsB = 0
+    try { solidsA = countSubShapes(kernel, shapeA, 'solid') } catch { /* keep 0 */ }
+    try { solidsB = countSubShapes(kernel, shapeB, 'solid') } catch { /* keep 0 */ }
+    const dirValid = dirStatus === 'unavailable' ? null : true
+    booleanDiagnostics = {
+      aMinusB: {
+        status: dirStatus,
+        volume: volAB,
+        capRatio: capA > 0 ? volAB / capA : 0,
+        surfaceArea: areaA,
+        residualOverArea: areaA > 0 ? volAB / areaA : 0,
+        solids: solidsA,
+        isValid: dirValid,
+        attempts,
+      },
+      bMinusA: {
+        status: dirStatus,
+        volume: volBA,
+        capRatio: capB > 0 ? volBA / capB : 0,
+        surfaceArea: areaB,
+        residualOverArea: areaB > 0 ? volBA / areaB : 0,
+        solids: solidsB,
+        isValid: dirValid,
+        attempts,
+      },
+      grade,
+    }
+    if (grade === 'SLIVER_SUSPECT') {
+      details.push(
+        `boolean diff: SLIVER_SUSPECT (max residual/surfaceArea=${residualOverArea.toExponential(3)} mm ≤ sliverFactor=${(opts.booleanSliverFactor ?? 1e-4)}; residual below geometric rounding scale — do not auto-pass, use --allow-unverified-boolean after review)`,
+      )
+    } else if (grade === 'DEGENERATE_SUSPECT') {
+      details.push('boolean diff: DEGENERATE_SUSPECT (contradictory whole-volume cuts and/or inconsistent perturbation — gate unverified, audit channel: degenerate-suspect)')
+    }
+  }
+
   // Cleanup
   scope.release(shapeA)
   scope.release(shapeB)
@@ -1146,6 +1298,7 @@ async function runCompare(
   // 审计通道：布尔门退化时如实登记，供调用方日志/门禁输出透传（不静默）。
   const auditChannels: string[] = []
   if (booleanStatus === 'unavailable') auditChannels.push('degenerate-tangent')
+  if (booleanDegenerateSuspect) auditChannels.push('degenerate-suspect')
 
   return {
     labelA,
@@ -1165,6 +1318,7 @@ async function runCompare(
       ...(booleanMethod ? { method: booleanMethod } : {}),
       ...(booleanPerturbation ? { perturbation: booleanPerturbation } : {}),
       ...(booleanDegenerateReason ? { degenerateReason: booleanDegenerateReason } : {}),
+      ...(booleanDiagnostics ? { diagnostics: booleanDiagnostics } : {}),
     },
     details,
     ...(auditChannels.length > 0 ? { auditChannels } : {}),

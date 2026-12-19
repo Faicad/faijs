@@ -17,6 +17,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
+import { normalizePlaneInput } from './internal/option-normalize'
 
 type Vec3 = [number, number, number]
 
@@ -28,15 +29,17 @@ export interface SplitByPlaneParams {
   normal: Vec3
 }
 
+const SPLIT_BY_PLANE_HINT = 'cad.splitByPlane(part0, { point: [0, 0, 5], normal: [0, 0, 1] })'
+
 /** 元组 → BrepVec3 对象（GOTCHA：L1 向量形参是 {x,y,z} 对象，元组会被读成零向量）。 */
 function toVec3(v: Vec3): BrepVec3 {
+  // 非有限数由 op 入口的 finite 守门先拦（`E_ARGS_NOT_FINITE`，带路径）；这里是
+  // 直接调用实现（绕过 defineOp）时的兜底，语义与守门一致，不另造错误码。
   if (!Array.isArray(v) || v.length !== 3 || v.some((n) => typeof n !== 'number')) {
     throw new Error(
       'E_SPLIT_BY_PLANE_BAD_VEC: point/normal must be [x, y, z] — write { point: [0, 0, 5], normal: [0, 0, 1] }',
     )
   }
-  // 非有限数由 op 入口的 finite 守门先拦（`E_ARGS_NOT_FINITE`，带路径）；这里是
-  // 直接调用实现（绕过 defineOp）时的兜底，语义与守门一致，不另造错误码。
   if (v.some((n) => !Number.isFinite(n))) {
     throw new Error(
       `E_ARGS_NOT_FINITE: point/normal contains a non-finite number (${v.join(', ')}); pass three finite numbers, e.g. { point: [0, 0, 5], normal: [0, 0, 1] }`,
@@ -47,11 +50,12 @@ function toVec3(v: Vec3): BrepVec3 {
 
 /** BREP 路径：L1 splitByPlane → 两半各自收养。 */
 function splitByPlaneBrep(input: Shape, params: SplitByPlaneParams): Record<string, Shape> {
-  const { point, normal } = params ?? ({} as SplitByPlaneParams)
+  // Runtime alias: CadQuery-style `{ origin, normal }` (also `direction` for normal).
+  const plane = normalizePlaneInput(params, 'splitByPlane', SPLIT_BY_PLANE_HINT)
   const kernel = getBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
   if (solid === undefined) throw new Error('E_SPLIT_BY_PLANE_NO_BREP: splitByPlane input is not BREP')
-  const halves = kernel.splitByPlane(solid, toVec3(point), toVec3(normal))
+  const halves = kernel.splitByPlane(solid, toVec3(plane.point), toVec3(plane.normal))
   return {
     positive: fromBrep(solidToShape(kernel, halves.positive), { solid: halves.positive }),
     negative: fromBrep(solidToShape(kernel, halves.negative), { solid: halves.negative }),

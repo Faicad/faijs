@@ -21,7 +21,7 @@
  */
 
 import type { Shape } from '../shape/types'
-import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
+import type { BrepHandle, BrepNeutralPlane, BrepVec3 } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getOcctBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
@@ -31,6 +31,8 @@ import { resolveTopoRef, TopoRefError } from '../topology/naming'
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { expandFaceSelectorRefs } from './selectors-to-refs'
+import { faijsError } from './faijs-error'
+import { normalizeVec3, pickAliasedOption, toBrepVec3 } from './internal/option-normalize'
 
 type Vec3 = [number, number, number]
 
@@ -43,20 +45,25 @@ export interface DraftParams {
   /** 拔模方向（默认 +Z）。 */
   pull?: Vec3
   /**
-   * 中性平面：**只有点的语义**（内核把该点所在高度视为 0° 基准；省略取原点）。
-   * `normal` 无任何内核消费者（occt-wasm 原生 `draft` 无 neutral 形参，brepkit
-   * 只收点），传了会显式报 `E_DRAFT_NEUTRAL_NORMAL_UNUSED`。
+   * 中性平面：过 `point`、法向为 `normal` 的平面（`normal` 缺省取归一化后的 `pull`）。
+   * 省略 `neutral` 等价于过原点的 XY 平面。所有面在一次内核调用中一起拔模。
    */
   neutral?: { point: Vec3; normal?: Vec3 }
 }
 
+const DRAFT_HINT = 'cad.draft(part0, { faces: "|Z", angleRad: DEGREE(3), neutral: { point: [0, 0, 0], normal: [0, 0, 1] } })'
+
 /** BREP 路径：解析面引用 → L1 draft → 收养。 */
 function draftBrep(input: Shape, params: DraftParams): Shape {
+  const rawParams = (params ?? {}) as unknown as Record<string, unknown>
   const { faces, angleRad } = params ?? ({} as DraftParams)
   if ((typeof faces !== 'string' && (!Array.isArray(faces) || faces.length === 0))) {
     throw new Error('E_DRAFT_NO_FACES: draft requires at least one FaceTopoRef or a face selector string in faces')
   }
-  if (typeof angleRad !== 'number' || !Number.isFinite(angleRad) || angleRad === 0) {
+  if (
+    (typeof angleRad !== 'number' || !Number.isFinite(angleRad) || angleRad === 0) &&
+    (!Array.isArray(angleRad) || angleRad.length === 0 || angleRad.some((a) => typeof a !== 'number' || !Number.isFinite(a) || a === 0))
+  ) {
     throw new Error('E_DRAFT_BAD_ANGLE: draft.angleRad must be a non-zero number (radians)')
   }
   const kernel = getOcctBrepApi()
@@ -77,31 +84,52 @@ function draftBrep(input: Shape, params: DraftParams): Shape {
     return r.handle as BrepHandle
   })
 
-  // GOTCHA-1（Phase 5 实测）：L1 的向量形参是 `BrepVec3 = {x,y,z}` **对象**，不是元组。
-  // 传 `[0,0,1]` 会被内核读成零向量 ⇒ occt 抛空文案 KERNEL_ERROR、brepkit 抛
-  // "cannot normalize zero vector"，两边都不可用。必须显式转对象（同 pattern.ts:41）。
-  const [px, py, pz] = params.pull ?? [0, 0, 1]
-  const pullVec: BrepVec3 = { x: px, y: py, z: pz }
-
-  // 中性面缺省：中性点取原点（内核语义为「该点处角度为 0」）。
-  const nPoint = params.neutral?.point
-  const neutralVec: BrepVec3 = nPoint
-    ? { x: nPoint[0], y: nPoint[1], z: nPoint[2] }
-    : { x: 0, y: 0, z: 0 }
-
-  // GOTCHA-2（Phase 5 实测）：L1 draft 的 neutral 只有**点**语义（occt-wasm 原生
-  // `draft(shape, face, angleRad, direction)` 根本没有 neutral 形参，brepkit 也只收
-  // 点：brepkitKernel.ts:669-676）。故 `neutral.normal` 无任何消费者——按项目约定
-  // （occt-primitives.ts interpolatePoints「拒绝而非静默产出错几何」）显式报错，
-  // 不静默丢弃。
-  if (params.neutral?.normal) {
-    throw new Error(
-      'E_DRAFT_NEUTRAL_NORMAL_UNUSED: L1 draft takes a neutral POINT only (no plane normal) — ' +
-        'drop neutral.normal, or model the plane via pull + a point on it',
-    )
+  const pullRaw = rawParams.pull === undefined ? [0, 0, 1] : rawParams.pull
+  const pullTuple = normalizeVec3(pullRaw, 'draft.pull', DRAFT_HINT)
+  const pullVec: BrepVec3 = toBrepVec3(pullTuple)
+  if (Math.hypot(pullTuple[0], pullTuple[1], pullTuple[2]) === 0) {
+    throw faijsError('E_DRAFT_BAD_PULL', 'draft.pull must be a non-zero vector', { hint: `标准写法：${DRAFT_HINT}` })
   }
 
-  const result = kernel.draft(solid, faceHandles, pullVec, neutralVec, angleRad)
+  // Runtime aliases: top-level `neutralPlane` for `neutral`; inside the neutral
+  // object `origin` for `point` and `direction` for `normal`. Standard spelling
+  // stays `neutral: { point, normal }` and aliases never enter JSDoc.
+  const neutralRaw = pickAliasedOption(rawParams, 'neutral', ['neutralPlane'], 'draft.neutral', DRAFT_HINT)
+  let neutralPlane: BrepNeutralPlane | null = null
+  if (neutralRaw !== undefined) {
+    if (!neutralRaw || typeof neutralRaw !== 'object' || Array.isArray(neutralRaw)) {
+      throw faijsError('E_OPTION_BAD_VALUE', 'draft.neutral must be a plane object { point, normal? }', {
+        hint: `标准写法：${DRAFT_HINT}`,
+      })
+    }
+    const n = neutralRaw as Record<string, unknown>
+    const pointRaw = pickAliasedOption(n, 'point', ['origin'], 'draft.neutral.point', DRAFT_HINT)
+    const normalRaw = pickAliasedOption(n, 'normal', ['direction'], 'draft.neutral.normal', DRAFT_HINT)
+    const pointTuple = normalizeVec3(pointRaw, 'draft.neutral.point', DRAFT_HINT)
+    const normalTuple = normalRaw === undefined ? pullTuple : normalizeVec3(normalRaw, 'draft.neutral.normal', DRAFT_HINT)
+    const len = Math.hypot(normalTuple[0], normalTuple[1], normalTuple[2])
+    if (!(len > 0)) {
+      throw faijsError('E_DRAFT_BAD_NEUTRAL', 'draft.neutral.normal must be a non-zero vector', {
+        hint: `标准写法：${DRAFT_HINT}`,
+      })
+    }
+    neutralPlane = {
+      origin: { x: pointTuple[0], y: pointTuple[1], z: pointTuple[2] },
+      normal: { x: normalTuple[0] / len, y: normalTuple[1] / len, z: normalTuple[2] / len },
+    }
+  }
+
+  // Per-face angles (isomorphic runtime form): a single number applies to all
+  // faces; an array must match the resolved face count.
+  let angles: number | number[] = angleRad
+  if (Array.isArray(angleRad)) {
+    if (faceHandles.length === 0 || angleRad.length !== faceHandles.length) {
+      throw new Error(`E_DRAFT_BAD_ANGLE: angleRad array length (${angleRad.length}) must equal faces length (${faceHandles.length})`)
+    }
+    angles = [...angleRad]
+  }
+
+  const result = kernel.draft(solid, faceHandles, pullVec, neutralPlane, angles)
   return fromBrep(solidToShape(kernel, result), { solid: result })
 }
 
@@ -113,17 +141,16 @@ function draftBrep(input: Shape, params: DraftParams): Shape {
  * @qual ok
  * @name draft
  * @note **occt-only**（`engines: ['occt']`；实证收窄，非平台依赖——见文件头实证：
- *       brepkit 破坏对称性且部分 ordinal 静默无操作）。`neutral`（中性点）**只支持
- *       原点**：occt-wasm 原生 `draft(shape, face, angleRad, direction)` 没有 neutral
- *       形参，传非原点中性点会显式报错（不静默产出错几何）；brepkit 已被静态拒绝，
- *       故非原点 `neutral` 当前**没有任何可用引擎**——需要该语义时请改用
- *       `pull` + 面上一点建模。仅 BREP 可用（mesh 输入执行前报错）。
+ *       brepkit 破坏对称性且部分 ordinal 静默无操作）。`neutral` 是任意位置与法向的中性平面
+ *       `{ point, normal? }`：`normal` 缺省取归一化后的 `pull`，省略 `neutral` 等价于过原点的
+ *       XY 平面。多面拔模在一次内核调用中完成（早先结果的面会被内核拒绝）。仅 BREP 可用
+ *       （mesh 输入执行前报错）。
  * @returns Shape 拔模后的几何。
  * @param input - 目标几何。type:Shape required:true
  * @param params.faces - 拔模面：面选择器字符串（如 "|Z"，AI 生成）或 FaceTopoRef[]（UI 拾取产物字面量；禁止 cad.faceRef 序号）。type:FaceTopoRef[]|string required:true
  * @param params.angleRad - 拔模角（弧度，≠0）。type:number required:true
  * @param params.pull - 拔模方向（默认 +Z）。type:Vec3 required:false
- * @param params.neutral - 中性面**点**（{point}；normal 无消费者）。type:{point:Vec3,normal?:Vec3} required:false
+ * @param params.neutral - 中性平面 `{ point, normal? }`；normal 缺省取归一化后的 pull（省略 neutral 等价于过原点的 XY 平面）。type:{point:Vec3,normal?:Vec3} required:false
  * @example
  * // faces 取 UI 拾取产物的 FaceTopoRef 字面量；❌ 禁止 cad.faceRef 序号（跨内核不可移植）
  * const d = cad.draft(part0, { faces: pickedFaces, angleRad: DEGREE(3) })

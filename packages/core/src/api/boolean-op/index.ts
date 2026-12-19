@@ -51,6 +51,7 @@ import {
   type RecoveryBooleanOptions,
 } from '../internal/boolean-recover'
 import { OpError } from '../internal/result-unwrap'
+import { normalizeBooleanOpInputs } from '../internal/option-normalize'
 
 /** 内核口径的布尔算子（内部规范化后只剩这三个；映射到 occt-wasm 的 `BooleanOp` 枚举值）。 */
 export type BooleanKind = 'fuse' | 'cut' | 'common'
@@ -451,11 +452,20 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
  */
 export const boolean = defineOp({
   name: 'boolean',
-  brep(args: Shape[], tools: Shape[], kind: BooleanKindInput, options?: BooleanOptions) {
+  brep(rawArgs: Shape[] | Record<string, unknown>, rawTools: Shape[] | undefined, rawKind: BooleanKindInput | undefined, rawOptions?: BooleanOptions) {
+    const norm = normalizeBooleanOpInputs(
+      rawArgs,
+      rawTools,
+      rawKind,
+      'cad.boolean([base], tools, "subtract") 或 cad.boolean({ base, tools, kind: "subtract" })',
+    )
+    const opts = { ...(norm.bundleOptions ?? {}), ...(rawOptions ?? {}) } as BooleanOptions
     // 2026-12-18: simplifyAngularTolerance 已是弧度，直接透传。
-    const opts = options
+    const args = norm.args
+    const tools = norm.tools
+    const kind = norm.kind as BooleanKindInput
     const result = booleanBrep(args, tools, kind, opts)
-    const out = opts?.unify === true ? unifyBooleanResult(result) : result
+    const out = opts.unify === true ? unifyBooleanResult(result) : result
     emitBooleanDiagnoseNotice('boolean', [...args, ...tools], opts, out)
     return out
   },

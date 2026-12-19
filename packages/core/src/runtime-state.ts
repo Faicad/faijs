@@ -282,6 +282,8 @@ export interface ShapeSlot {
   /** BREP 精度链句柄（cad 面唯一的链身份）。 */
   solid?: unknown
   faceEvolution?: Map<number, number[]>
+  /** Public JSON-safe evolution snapshot (cad.evolution) captured after the producing op. */
+  evolution?: unknown
   /**
    * 【缺省方向改造】平面法向提示（世界坐标单位向量）。由 `fromBrep` 在
    * profile / sketchOnPlane 等「按已知平面构面」的产物上登记；变换 op 共变传播。

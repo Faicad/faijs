@@ -321,26 +321,50 @@ describe('draft — 拔模（中立 op；GOTCHA-1 回归守卫）', () => {
     expect(bad.failedAt!.message).toMatch(/E_DRAFT_BAD_ANGLE/)
   })
 
-  it('neutral.normal 无内核消费者 → 显式报错，不静默丢弃（不静默产出错几何）', async () => {
+  it('neutral 任意平面 + 显式法向 → 接受并产出有效几何（WP-1）', async () => {
     await useOcct()
-    const bad = await exec(
+    const d = await shapeOf(
       'brep',
-      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0,0,0], normal: [0,0,1] } })\n`,
+      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })
+let part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0,0,0], normal: [0,0,1] } })
+`,
+      'part1',
     )
-    expect(bad.failedAt).toBeDefined()
-    expect(bad.failedAt!.message).toMatch(/E_DRAFT_NEUTRAL_NORMAL_UNUSED/)
+    expect(volOf(d)).toBeLessThan(1000)
+    expect(volOf(d)).toBeGreaterThan(900)
   })
 
-  it('occt 侧 neutral 非原点 → 显式报错（occt-wasm 原生无 neutral 形参，见 api/draft.ts @note）', async () => {
+  it('neutral 缺省法向 = 归一化 pull；任意点平面可用（WP-1）', async () => {
     await useOcct()
-    const bad = await exec(
+    const d = await shapeOf(
       'brep',
-      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })\nlet part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0,0,5] } })\n`,
+      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })
+let part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0,0,5] } })
+`,
+      'part1',
     )
-    expect(bad.failedAt).toBeDefined()
-    expect(bad.failedAt!.message).toMatch(/neutral plane is not supported/)
+    expect(volOf(d)).toBeLessThan(1000)
+    expect(volOf(d)).toBeGreaterThan(900)
   })
 
+  it('neutral origin/direction 别名与标准 point/normal 等价（WP-1）', async () => {
+    await useOcct()
+    const a = await shapeOf(
+      'brep',
+      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })
+let part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { point: [0,0,0], normal: [0,0,1] } })
+`,
+      'part1',
+    )
+    const b = await shapeOf(
+      'brep',
+      `const p0 = cad.box(10,10,10, { pnt: [0, 0, 0] })
+let part1 = cad.draft(p0, { faces: [cad.faceRef(p0, 1)], angleRad: 3 * DEGREE, neutral: { origin: [0,0,0], direction: [0,0,1] } })
+`,
+      'part1',
+    )
+    expect(volOf(b)).toBeCloseTo(volOf(a), 6)
+  })
   it('brepkit：draft 被静态门**执行前**拒绝（实证收窄 engines:["occt"]，见 GOTCHA-3）', async () => {
     await useBrepkit()
     const r = await exec(

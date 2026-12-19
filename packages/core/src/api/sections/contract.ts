@@ -69,6 +69,47 @@ export interface SectionArcSegment {
   startDeg: number
   endDeg: number
   ccw: boolean
+  /** Derived read-only convenience fields (2D start point). */
+  x1: number
+  y1: number
+  /** Derived read-only convenience fields (2D end point). */
+  x2: number
+  y2: number
+  /** Derived read-only convenience fields (2D arc midpoint). */
+  xm: number
+  ym: number
+  /** Derived sweep magnitude in degrees (>= 0). */
+  sweepDeg: number
+}
+
+/**
+ * Build an arc segment with derived endpoint / midpoint / sweep fields filled in.
+ * @param cx - circle center x in section coordinates.
+ * @param cy - circle center y in section coordinates.
+ * @param r - radius.
+ * @param startDeg - start angle in degrees.
+ * @param endDeg - end angle in degrees (signed by direction).
+ * @param ccw - true when traversal turns counter-clockwise in (u, v).
+ * @returns complete arc segment.
+ */
+export function makeArcSegment(
+  cx: number,
+  cy: number,
+  r: number,
+  startDeg: number,
+  endDeg: number,
+  ccw: boolean,
+): SectionArcSegment {
+  const sweepDeg = Math.abs(endDeg - startDeg)
+  const midDeg = startDeg + (ccw ? 1 : -1) * sweepDeg / 2
+  const pt = (deg: number): Point2 => {
+    const a = toRadians(deg)
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)]
+  }
+  const [x1, y1] = pt(startDeg)
+  const [x2, y2] = pt(endDeg)
+  const [xm, ym] = pt(midDeg)
+  return { kind: 'arc', cx, cy, r, startDeg, endDeg, ccw, x1, y1, x2, y2, xm, ym, sweepDeg }
 }
 
 /** `other` 段携带的 2D 精确样条（由 3D NURBS 控制点投影得到；投影是仿射变换，结果精确）。 */
@@ -338,7 +379,7 @@ function flipSegment(seg: SectionSegment): SectionSegment {
     return { kind: 'line', x1: seg.x2, y1: seg.y2, x2: seg.x1, y2: seg.y1 }
   }
   if (seg.kind === 'arc') {
-    return { kind: 'arc', cx: seg.cx, cy: seg.cy, r: seg.r, startDeg: seg.endDeg, endDeg: seg.startDeg, ccw: !seg.ccw }
+    return makeArcSegment(seg.cx, seg.cy, seg.r, seg.endDeg, seg.startDeg, !seg.ccw)
   }
   const out: SectionOtherSegment = { kind: 'other', curve: seg.curve, x1: seg.x2, y1: seg.y2, x2: seg.x1, y2: seg.y1 }
   if (seg.spline !== undefined) out.spline = reverseSpline2D(seg.spline)

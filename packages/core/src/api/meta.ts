@@ -36,6 +36,14 @@ export interface ShapeMeta {
    * 读入保留、写出回写。
    */
   metadata?: Record<string, string>
+  /** 子形状级名称/颜色：键为形状自身命名空间内的稳定 role（如 `imported:3`、`top`）。 */
+  subshape?: Record<string, SubshapeMeta>
+}
+
+/** 子形状级附加信息（名称 / sRGB 0..1 颜色）。 */
+export interface SubshapeMeta {
+  name?: string
+  color?: [number, number, number]
 }
 
 /**
@@ -131,6 +139,15 @@ export function mergeMeta(cur: ShapeMeta | undefined, spec: ShapeMeta): ShapeMet
       for (const [kk, vv] of Object.entries(v as Record<string, string>)) {
         if (vv === '') delete base[kk] // 空串清除该键
         else base[kk] = vv
+      }
+      clean[k] = base
+      continue
+    }
+    if (k === 'subshape' && v && typeof v === 'object') {
+      const base: Record<string, SubshapeMeta> = { ...((cur?.subshape as Record<string, SubshapeMeta> | undefined) ?? {}) }
+      for (const [role, sv] of Object.entries(v as Record<string, SubshapeMeta>)) {
+        if (sv == null || (typeof sv === 'object' && Object.keys(sv).length === 0)) { delete base[role]; continue }
+        base[role] = { ...(base[role] ?? {}), ...sv }
       }
       clean[k] = base
       continue

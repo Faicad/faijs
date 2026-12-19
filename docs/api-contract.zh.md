@@ -1157,3 +1157,29 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 **`exportStepInfo(shape, options?)`（FA-7）**：与 `exportStep` 共用一次导出实现，返回 `{ text, bytes, members, requestedSchema?, requestedUnit, detectedSchema, warnings }`。分工：`exportStep` 只要 STEP 文本；`exportStepInfo` 额外给出 UTF-8 字节数、装配成员名列表（`member.name ?? '<unnamed>'`）、`detectedSchema`（`AP242`/`AP214`/`unknown`）与请求的 schema/unit，供审计与落盘前检查。host gate skip 返回 `undefined`。
 
 **CLI 测量开关（FA-8）**：`faijs run <file> --measure` / `--measure-all` / `--measure-spec <csv>`。`--measure` 与 `--measure-all` 互斥；`--measure-spec` 必须与二者之一同用，允许 `volume,centerOfMass,bbox,area,counts,all`（`all` 不能与其它项组合）。运行时只计算并填充请求的测量项；`--measure-all` 保留被消费变量的测量快照，默认 `--measure` 的已消费变量不进快照。
+
+## 20. AI 直觉兼容层与诊断增强
+
+### 20.1 参数归一化与别名
+
+选项归一化在运行时把所有兼容写法折叠到唯一标准形：三维向量同时接受 `[x, y, z]` 与 `{ x, y, z }` 对象；轴向选项标准键为 `dir`，兼容 `direction` / `axis` / `direct`；平面标准键为 `point` / `normal`，兼容 `origin` / `direction`；`draft` 的 `neutral` 标准键为 `{ point, normal }`（法向缺省取归一化 `pull`），兼容 `point` 的别名 `origin`、`normal` 的别名 `direction`，以及顶层 `neutralPlane` 别名。同一概念同时给出两个冲突值抛 `E_OPTION_CONFLICT` 并提示标准写法。别名只存在于运行时，不进入 JSDoc 与生成类型。
+
+### 20.2 基元定向与布尔多输入
+
+`cad.cylinder` / `cad.cone` 支持 `dir?: Vec3`，缺省 `[0, 0, 1]`；把默认 +Z 构造的实体经刚体旋转与 `pnt` 平移落位。`cad.boolean` / `cad.union` / `cad.subtract` / `cad.intersect` 接受单形状、形状数组、变参、`{ base, tools }` 以及 `{ shapes }` 包装形态；`subtract` 仅有 base 时返回 base 并发 `I_BOOLEAN_EMPTY_TOOLS`。
+
+### 20.3 `draft` 中性面
+
+`cad.draft(shape, { faces, angleRad, pull, neutral? })` 的 `neutral` 支持任意点与法向的平面（不再限于过原点且法向同 `pull`）；`angleRad` 可为单值或与 `faces` 等长的数组。`neutral` 缺省时沿用内核默认中性面。
+
+### 20.4 `evolution` 公共 API
+
+`cad.evolution(shape)`（别名 `history`、`lineage`）返回最近一次特征操作的拓扑演化快照 `ShapeEvolution`：`op`、`coverage`、`records[]`（`role`、`type`、`fromRoles`、`from`）、`generated`、`modified`、`deleted`、`unchanged` 与 `unattributed`；运行时 `ExecutionResult.evolution` 按输出名提供同一快照。
+
+### 20.5 体检、导入与导出诊断
+
+`cad.validateSolid(shape)`（别名 `checkShape`）追加 `face_count`、`edge_count`、`vertex_count`、`shell_count`、`open_edges`、`free_edges`、`non_manifold_edges` 与 `topology`。`cad.import_step({ path, diagnose: true })` 在 `open_edges > 0` 时发 `W_STEP_OPEN_EDGES`，`non_manifold_edges > 0` 时发 `W_STEP_NONMANIFOLD_EDGES`，并把拓扑摘要写入 `shape.meta.metadata['faijs:stepHealth']`。`cad.import_step({ path, assembly: true })`（兼容 `as: 'assembly'`）走 XCAF 装配导入，保留成员名、颜色、位姿与嵌套层级到 compound 元数据 `faijs:assembly` / `faijs:assemblyMembers`。`ShapeMeta.subshape` 支持子形状级名称/颜色，合并时键级合并、空对象清除。`exportStep` / `exportStepInfo` 在成员退化为 mesh 重建时发 `W_STEP_EXPORT_FROM_MESH`，`exportStepInfo.warnings` 返回对应告警文本。
+
+### 20.6 护栏、告警与截面派生字段
+
+`cad.extrude({ upTo })` 的目标为曲线面（圆柱/圆锥/球/环面/B 样条等非平面）时抛 `E_UP_TO_NONPLANAR_TARGET` 并给出 `length` / `through` / 显式平面的改写提示。`cad.split` 空工具返回原形状并发 `W_SPLIT_NO_EFFECT`；切分结果无新面且与输入面集合完全一致时同发该告警（`reason: 'no-new-faces'`）。`cad.sections` 的弧段新增派生字段 `x1, y1, x2, y2, xm, ym, sweepDeg`。`compareStepBuffers` 的 `booleanDiff.diagnostics` 给出逐方向 `status / volume / capRatio / surfaceArea / residualOverArea / solids / isValid / attempts` 与分级 `grade`（`OK | DIVERGENT | SLIVER_SUSPECT | DEGENERATE_SUSPECT | UNAVAILABLE | TIMEOUT`）。

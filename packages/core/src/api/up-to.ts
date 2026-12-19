@@ -30,6 +30,29 @@ import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { FaceTopoRef } from '../topology/naming'
 import { TopoRefError } from '../topology/naming'
+import { faijsError } from './faijs-error'
+
+function assertPlanarUpToTarget(hint: { surfaceType?: string; center?: readonly number[]; normal?: readonly number[] }, target: UpToTarget): void {
+  // Non-planar targets need BRepFeat_MakeDPrism (kernel K-01). Trimming against
+  // the tangent plane at the face centre would silently approximate the solid;
+  // design principle A-tier: reject with actionable alternatives instead.
+  if (hint.surfaceType !== 'plane') {
+    const kind = hint.surfaceType ?? 'unknown'
+    const selectorExample = target.kind === 'selector' ? target.selector : '>Z'
+    throw faijsError(
+      'E_UP_TO_NONPLANAR_TARGET',
+      `upTo target face is ${kind}, not planar; upTo currently supports planar targets only (surface-to-face needs kernel DPrism K-01)`,
+      {
+        hint:
+          `改用 length / through / 显式平面：` +
+          `cad.extrude(profile, { length: 10 }) 或 cad.extrude(profile, { through: true }) 或 ` +
+          `cad.extrude(profile, { upTo: { plane: { point: [0, 0, 5], normal: [0, 0, 1] } } })；` +
+          `若目标是平面，可写 faces 选择器（如 "${selectorExample}"）或 cad.faceRef。`,
+        details: { surfaceType: hint.surfaceType ?? null },
+      },
+    )
+  }
+}
 
 /** A resolved infinite cut plane: a point on it plus its (normalized) normal. */
 export interface CutPlane {
@@ -184,6 +207,7 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
   switch (target.kind) {
     case 'face': {
       const hint = target.ref.hint
+      assertPlanarUpToTarget(hint, target)
       if (!hint.center || !hint.normal) {
         throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'upTo: face ref hint has no center/normal snapshot')
       }
@@ -208,6 +232,7 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
         )
       }
       const hint = refs[0]!.hint
+      assertPlanarUpToTarget(hint, target)
       if (!hint.center || !hint.normal) {
         throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'upTo: selector-resolved face ref hint has no center/normal snapshot')
       }

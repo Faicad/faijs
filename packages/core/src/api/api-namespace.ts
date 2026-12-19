@@ -35,6 +35,7 @@ import { wireFromEdges } from './wire-from-edges'
 // 2026-11-14（I1）：产物体检。返回纯数据报告（非 Shape），故是普通函数形态。
 // 判据与布尔操作数校验共用 internal/mesh-closure。
 import { validateSolid } from './validate-solid'
+import { evolution } from './evolution'
 import { setUnits } from './set-units'
 import { faceFrame, planeFrame } from './plane-frame'
 // 2026-12-15：截面数据契约（方案 docs/plans/2026-12-15-section-set-api.md）。
@@ -196,6 +197,10 @@ export function createApiNamespace(): LibNamespace {
     box, sphere, cylinder, cone, wedge,
     screw, profile, sketchOnPlane, sketchOnFace, sketchOnSurface, punchHole, wire, wireFromEdges, faceFromWire, helix,
     validateSolid,
+    // Runtime aliases (never in JSDoc / api.d.ts): CadQuery-style names that AI
+    // models reach for naturally. Canonical spelling stays validateSolid / evolution.
+    checkShape: validateSolid,
+    evolution, history: evolution, lineage: evolution,
     setUnits,
     // 截面数据契约（2026-12-15）：sections 与 cad_mesh.sections 同名同参同产物。
     sections, profileFromRings, sectionsToJson, compareSections,
@@ -246,7 +251,7 @@ export function createApiNamespace(): LibNamespace {
     // S4（occt-wasm op 接入）：实体与偏置族剩余（平台 op engines:['occt']，方案 §3.4.4）。
     draftPrism,
     // S4（occt-wasm op 接入）：测量与查询族（平台 op engines:['occt']，方案 §3.4.6）。
-    containsPoint, distanceBetween, inertia, linearCenterOfMass,
+    containsPoint, isInside: containsPoint, distanceBetween, inertia, linearCenterOfMass,
     volumeCenterOfMass,
     shapeInfo, faceDetails, edgeDetails,
     projectPointOnEdge, projectPointOnFace, classifyPointOnFace,
@@ -264,7 +269,7 @@ export function createApiNamespace(): LibNamespace {
     // 平台几何 op（H11，方案 §4）：FCStd 迁移自此不再借用编辑器 op
     // （group/translate/rotate_euler）；这几个与 ../3d_editor 无关系。
     import_brep,
-    import_step,
+    import_step, importStep: import_step,
     // 网格 → 实体（方案 2026-12-15-api-split-brep-mesh §6.2）：产出 Shape，故住 cad。
     fromMesh,
     compound: geometricCompound,

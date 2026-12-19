@@ -1710,14 +1710,17 @@ export async function createBrepkitPrimitives(): Promise<BrepkitEngineExtras> {
     defeature(shape: BrepHandle, faces: BrepHandle[]): BrepHandle {
       return asHandle(markSolid(kernel.defeature(asNum(shape), Uint32Array.from(faces.map(asNum)))))
     },
-    draft(shape: BrepHandle, faces: BrepHandle[], pull: BrepVec3, neutral: BrepVec3, angleRad: number): BrepHandle {
-      // brepkit 原生 draft 的 angle_degrees 吃**度**，L1 弧度在此显式转换。
+    draft(shape: BrepHandle, faces: BrepHandle[], pull: BrepVec3, neutralPlane: import('../brep/engine/types').BrepNeutralPlane | null, angleRad: number | number[]): BrepHandle {
+      // deprecated engine; draft is statically rejected (engines: ['occt']).
+      // Keep compiling with a minimal point-only adaptation.
+      const neutral = neutralPlane?.origin ?? { x: 0, y: 0, z: 0 }
+      const angle = Array.isArray(angleRad) ? angleRad[0]! : angleRad
       return asHandle(kernel.draft(
         asNum(shape),
         Uint32Array.from(faces.map(asNum)),
         pull.x, pull.y, pull.z,
         neutral.x, neutral.y, neutral.z,
-        toDegrees(angleRad),
+        toDegrees(angle),
       ))
     },
     removeHolesFromFace(face: BrepHandle): BrepHandle {

@@ -251,6 +251,8 @@ export interface CylinderParams {
   height: number
   /** Origin of the cylinder: the **base circle center** (mm). Default `[0,0,0]`, so a bare cylinder spans `±r, ±r, 0..h`. */
   pnt?: Vec3
+  /** Extrusion axis direction from the base circle (default `[0,0,1]`). */
+  dir?: Vec3
   /** @deprecated Use `pnt` — same value, same meaning. */
   at?: Vec3
   /** Tessellation segment count (cylinder: affects only tessellation, not topology). */
@@ -269,6 +271,8 @@ export interface ConeParams {
   height: number
   /** Origin of the cone: the **base circle center** (mm). Default `[0,0,0]`. */
   pnt?: Vec3
+  /** Extrusion axis direction from the base circle (default `[0,0,1]`). */
+  dir?: Vec3
   /** @deprecated Use `pnt` — same value, same meaning. */
   at?: Vec3
   /** Tessellation segment count (cone: affects only tessellation, not topology). */

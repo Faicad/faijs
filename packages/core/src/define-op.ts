@@ -668,6 +668,16 @@ export function defineOp<A extends unknown[]>(
     // 输出）时跳过——identity 类推进不依赖演化，construct 词汇在节点 provenance 里。
     const outShape = (typeof out === 'object' && out !== null ? Object.values(out)[0] : out) as Shape | undefined
     const evolution = outShape ? getSlot(outShape)?.faceEvolution : undefined
+    if (outShape && anchor) {
+      // Public evolution snapshot (cad.evolution): exact from faceEvolution when the
+      // kernel returned history, otherwise role-only coverage. Captured once here so
+      // the query is O(1) and JSON-safe.
+      const { buildEvolutionSnapshot } = await import('./topology/evolution-query')
+      const snapshot = buildEvolutionSnapshot(meta.name ?? null, inputs, outShape, evolution)
+      const oslot = getSlot(outShape) ?? {}
+      oslot.evolution = snapshot
+      getRuntimeState().slots.set(outShape, oslot)
+    }
     if (outShape && evolution) {
       runtimeLineage.attachEvolution(asStmtId(anchor!.id), evolution)
     }

@@ -147,6 +147,70 @@ function validOf(api: BrepEngineApi, h: BrepHandle): boolean | null {
   }
 }
 
+/** 形状级 BREP 拓扑计数（供 validateSolid / import_step 体检）。 */
+export interface TopologyCounts {
+  face_count: number
+  edge_count: number
+  vertex_count: number
+  shell_count: number
+  /** 只与 1 个面相邻的边（开放边）。 */
+  open_edges: number
+  /** 开放边的同义字段（与 open_edges 同值，供不同调用方词汇）。 */
+  free_edges: number
+  /** 被 >2 个面共用的边。 */
+  non_manifold_edges: number
+}
+
+const TOPO_HASH_BOUND = 2147483647
+
+/**
+ * 统计 BREP 拓扑：面/边/顶点/壳数量与边-面邻接异常（开放边、非流形边）。
+ * @param kernel - BREP engine API.
+ * @param handle - shape handle.
+ * @returns topology counts; unavailable counts are 0.
+ */
+export function inspectTopologyCounts(kernel: BrepEngineApi, handle: BrepHandle): TopologyCounts {
+  const out: TopologyCounts = {
+    face_count: 0,
+    edge_count: 0,
+    vertex_count: 0,
+    shell_count: 0,
+    open_edges: 0,
+    free_edges: 0,
+    non_manifold_edges: 0,
+  }
+  try {
+    out.face_count = new Set(Array.from(kernel.subShapeHashes(handle, 'face', TOPO_HASH_BOUND))).size
+    out.edge_count = new Set(Array.from(kernel.subShapeHashes(handle, 'edge', TOPO_HASH_BOUND))).size
+    out.vertex_count = new Set(Array.from(kernel.subShapeHashes(handle, 'vertex', TOPO_HASH_BOUND))).size
+    out.shell_count = new Set(Array.from(kernel.subShapeHashes(handle, 'shell', TOPO_HASH_BOUND))).size
+  } catch {
+    // engine without hash queries: keep zeros
+  }
+  // Edge-face adjacency via sub-shape hashes (no geometric tolerance needed).
+  const incidence = new Map<number, number>()
+  let faces: BrepHandle[] = []
+  try {
+    faces = kernel.getSubShapes(handle, 'face')
+    for (const f of faces) {
+      const eh = new Set(Array.from(kernel.subShapeHashes(f, 'edge', TOPO_HASH_BOUND)))
+      for (const h of eh) incidence.set(h, (incidence.get(h) ?? 0) + 1)
+    }
+    for (const n of incidence.values()) {
+      if (n === 1) out.open_edges++
+      else if (n > 2) out.non_manifold_edges++
+    }
+    out.free_edges = out.open_edges
+  } catch {
+    // adjacency unavailable: leave zero
+  } finally {
+    for (const f of faces) {
+      try { kernel.release(f) } catch { /* already released */ }
+    }
+  }
+  return out
+}
+
 /**
  * 形状级体检：is_valid / shape_type / solid 成员清单（逐成员 volume/box/is_valid）。
  * 注意：成员句柄来自 getSubShapes，必须在 finally 中释放（仅容器成员，自身不释放）。

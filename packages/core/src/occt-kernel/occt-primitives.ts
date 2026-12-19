@@ -759,25 +759,19 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     curveDegreeReduce: (edge, targetDegree, tolerance) => asHandle(k.curveDegreeReduce(asShape(edge), targetDegree, tolerance)),
 
     defeature: (shape, facesList) => asHandle(k.defeature(asShape(shape), shapes(facesList), 0)),
-    draft: (shape, facesList, pull, neutral, angleRad) => {
-      // Native draft is single-face + radians, and has NO neutral-plane argument
-      // (occt-wasm index.d.ts:156 `draft(shape, face, angleRad, direction)`).
-      // Silently dropping a caller-supplied neutral plane would draft against the
-      // wrong plane, so reject loudly (same rule as `interpolatePoints` below).
-      // brepkit's L1 draft does consume the neutral point (brepkitKernel.ts:669).
-      if (neutral && (neutral.x !== 0 || neutral.y !== 0 || neutral.z !== 0)) {
-        throw new Error(
-          'occt draft: neutral plane is not supported by the native kernel ' +
-            `(got neutral=(${neutral.x},${neutral.y},${neutral.z})); only the origin neutral is representable`,
-        )
-      }
-      // Native draft is single-face; fold N faces sequentially.
-      let current = asShape(shape)
-      for (const f of facesList) {
-        current = k.draft(current, asShape(f), angleRad, pull)
-      }
-      return asHandle(current)
-    },
+    draft: (shape, facesList, pull, neutralPlane, angleRad) =>
+      // occt-wasm 5.28 native draft accepts faces[] + angles[] and a neutral plane.
+      // Multiple faces must be drafted in ONE call: faces produced by an earlier
+      // draft call are rejected by the kernel.
+      asHandle(
+        k.draft(
+          asShape(shape),
+          shapes(facesList),
+          angleRad,
+          pull,
+          neutralPlane ? { origin: neutralPlane.origin, normal: neutralPlane.normal } : undefined,
+        ),
+      ),
     removeHolesFromFace: (face) => {
       // Native takes hole indices; removing ALL holes = all wires except outer.
       const wires = k.getSubShapes(asShape(face), 'wire')
