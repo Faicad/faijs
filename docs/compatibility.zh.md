@@ -1,5 +1,7 @@
 # faijs 兼容写法与多形态入参清单
 
+[English](compatibility.md) | 中文
+
 > 核对日期：2026-12-19。本文是**兼容层账本**，记录当前运行时真实接受的所有同义写法、参数别名、多形态入参与历史数据读取兼容；**不是正式接口文档**。正式接口仍以 JSDoc、`docs/api-contract.*.md`、`docs/op-index.*.md` 为准，正式文档不展开兼容名。
 >
 > 核对范围：`packages/core/src/api/`、`packages/core/src/extra/ops/`、`packages/core/src/step/`、`packages/core/src/topology/naming/`、`packages/core/src/sketch/`、`packages/core/src/units.ts`。未在源码找到实现的说法单独列为“未支持/已移除”，不做推断。
@@ -120,7 +122,7 @@
 | 数组与一层嵌套数组 | `cad.union([a, b])`、`cad.union([[a, b], c])`（递归展平） |
 | 变参 / `...spread` | `cad.subtract(base, t1, t2)`、`const ts=[...]; cad.subtract(base, ...ts)`（前端要求可静态求值的数组/参数） |
 | 单元素 `[base]` | 布尔并/交自身会因少于两个操作数报错；差集可接收 |
-| 对象 bundle | `subtract({ base, tools })`、`union({ shapes: [...] })`、`boolean({ base | args, tools, kind, options })` |
+| 对象 bundle | `subtract({ base, tools })`、`union({ shapes: [...] })`、`boolean({ base \| args, tools, kind, options })` |
 | 空工具数组 | `subtract(base, [])` 返回原部件并报告 `I_BOOLEAN_EMPTY_TOOLS`；`union/intersect` 零输入报错 |
 | 操作类型字符串 | `cad.boolean(..., kind)` 大小写不敏感；`subtract` / `cut` → 差集；`unite` / `union` / `fuse` → 并集；`intersect` / `common` → 交集（OCCT 原词 `fuse` / `cut` / `common` 与脚本动词均接受） |
 
@@ -128,8 +130,8 @@
 
 - 位置形态：`cad.extrude(face, 10)`（长度，前向）或 `cad.extrude(face, [x,y,z])`（向量 = 方向 × 长度）。
 - 对象形态：`cad.extrude(face, { length, normal, mode, upTo, backwardLength, backwardUpTo, both, through, combine, baseFeature, ... })`。
-- `upTo` 多形态（`api/up-to.ts`）：面选择器或 `'first'|'last'|'next'` 字符串 / 旧 `{ plane: { point, normal } }` / 带 `hint` 的 `FaceTopoRef` / `{ kind: 'distance'|'face'|'selector'|'extent'|'plane', ... }` 规范形态；`upTo` 目标当前只支持平面，非平面 face/selector 目标报 `E_UP_TO_NONPLANAR_TARGET`（不是数字形态，长度请用 `length`）。
-- `through` 多形态：`true`、`'forward'|'backward'|'both'`、`{ direction?, margin? }`；要求 `combine:'cut'` 且提供 `baseFeature`；`through` 与 `length`/`both`/`upTo` 等互斥，冲突报 `E_EXTRUDE_THROUGH_CONFLICT`。
+- `upTo` 多形态（`api/up-to.ts`）：面选择器或 `'first'\|'last'\|'next'` 字符串 / 旧 `{ plane: { point, normal } }` / 带 `hint` 的 `FaceTopoRef` / `{ kind: 'distance'\|'face'\|'selector'\|'extent'\|'plane', ... }` 规范形态；`upTo` 目标当前只支持平面，非平面 face/selector 目标报 `E_UP_TO_NONPLANAR_TARGET`（不是数字形态，长度请用 `length`）。
+- `through` 多形态：`true`、`'forward'\|'backward'\|'both'`、`{ direction?, margin? }`；要求 `combine:'cut'` 且提供 `baseFeature`；`through` 与 `length`/`both`/`upTo` 等互斥，冲突报 `E_EXTRUDE_THROUGH_CONFLICT`。
 
 ### 4.4 平面 / 命名平面 / 坐标系
 
@@ -153,7 +155,8 @@
 
 `cad.sections` 参数多形态（`api/sections/contract.ts`）：
 
-- `plane`：二选一：`{ axis: 'x'|'y'|'z' }`（offset 由 levels 给）或 `{ point: [x,y,z], normal: [x,y,z] }`；两者同给/都不给报 `E_SECTIONS_BAD_PLANE`。\n- `levels`：单个数值、数值数组、`{ from, to, count }`、`{ from, to, step }`（`expandLevels`）。
+- `plane`：二选一：`{ axis: 'x'|'y'|'z' }`（offset 由 levels 给）或 `{ point: [x,y,z], normal: [x,y,z] }`；两者同给/都不给报 `E_SECTIONS_BAD_PLANE`。
+- `levels`：单个数值、数值数组、`{ from, to, count }`、`{ from, to, step }`（`expandLevels`）。
 - 返回结果中弧段同时带标准字段 `{ cx, cy, r, startDeg, endDeg, ccw }` 与派生只读字段 `{ x1, y1, x2, y2, xm, ym, sweepDeg }`，二者都是弧度输入口径之外的**输出展示字段**（`*Deg`/`sweepDeg` 为度）。
 - `profileFromRings(set, { exact: true })` 可直接把 `sections` 结果转回 profile 轮廓，避免手工转写弧参数。
 
