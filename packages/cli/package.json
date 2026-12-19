@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs-cli",
-  "version": "0.51.0",
+  "version": "0.51.1",
   "faijs": {
     "lib": {
       "role": "host"
