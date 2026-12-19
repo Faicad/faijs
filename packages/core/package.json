@@ -10,7 +10,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://gitcode.com/Faicad/faijs.git"
+    "url": "git+https://github.com/Faicad/faijs.git"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

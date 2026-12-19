@@ -14,7 +14,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://gitcode.com/Faicad/faijs.git"
+    "url": "git+https://github.com/Faicad/faijs.git"
   },
   "type": "module",
   "main": "./index.js",
