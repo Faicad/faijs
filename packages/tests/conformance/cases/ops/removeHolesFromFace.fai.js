@@ -1,0 +1,5 @@
+const outer = cad.wire([[0,0,0],[20,0,0],[20,20,0],[0,20,0]], { closed: true })
+const inner = cad.wire([[8,8,0],[12,8,0],[12,12,0],[8,12,0]], { closed: true })
+const face = cad.faceFromWire(outer, [inner])
+const plain = cad.removeHolesFromFace(face)
+const a = cad.area(plain)

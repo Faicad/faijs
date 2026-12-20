@@ -1,0 +1,12 @@
+{
+  "id": "pos-import-registered-namespace",
+  "feature": "top-level import of a registered namespace",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1",
+  "expect": {
+    "rejected": false
+  },
+  "requires": [
+    "registered-lib"
+  ]
+}

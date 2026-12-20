@@ -1,0 +1,9 @@
+{
+  "id": "pos-const-destructure-op",
+  "feature": "const { k } = cad.op() destructuring",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

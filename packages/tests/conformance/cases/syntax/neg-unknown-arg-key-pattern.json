@@ -1,0 +1,12 @@
+{
+  "id": "neg-unknown-arg-key-pattern",
+  "feature": "undeclared option key on linear pattern rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.5 (E_ARGS_UNKNOWN_KEY)",
+  "expect": {
+    "rejected": true,
+    "codes": [
+      "E_ARGS_UNKNOWN_KEY"
+    ]
+  }
+}

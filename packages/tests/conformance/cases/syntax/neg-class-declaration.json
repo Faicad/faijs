@@ -1,0 +1,9 @@
+{
+  "id": "neg-class-declaration",
+  "feature": "class declaration rejected (security red line)",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.3",
+  "expect": {
+    "rejected": true
+  }
+}

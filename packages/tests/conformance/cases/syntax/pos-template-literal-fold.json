@@ -1,0 +1,9 @@
+{
+  "id": "pos-template-literal-fold",
+  "feature": "template literal folds",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.4",
+  "expect": {
+    "rejected": false
+  }
+}

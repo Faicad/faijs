@@ -1,0 +1,9 @@
+{
+  "id": "pos-if-in-export-default",
+  "feature": "if/else block inside export default container",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1",
+  "expect": {
+    "rejected": false
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "pos-logical-unary-expr",
+  "feature": "logical and unary expressions in if condition / args",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1 / §2.4",
+  "expect": {
+    "rejected": false
+  }
+}

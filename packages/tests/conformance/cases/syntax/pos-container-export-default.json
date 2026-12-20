@@ -1,0 +1,9 @@
+{
+  "id": "pos-container-export-default",
+  "feature": "export default async (cad) => { … } container",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.2",
+  "expect": {
+    "rejected": false
+  }
+}

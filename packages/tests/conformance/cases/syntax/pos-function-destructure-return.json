@@ -1,0 +1,9 @@
+{
+  "id": "pos-function-destructure-return",
+  "feature": "destructuring const from local function return object",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

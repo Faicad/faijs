@@ -1,0 +1,9 @@
+{
+  "id": "pos-await-in-export-default",
+  "feature": "await inside export default async container",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1 / §2.2",
+  "expect": {
+    "rejected": false
+  }
+}

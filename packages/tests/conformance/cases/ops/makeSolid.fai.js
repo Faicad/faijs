@@ -1,0 +1,10 @@
+const f1 = cad.faceFromWire(cad.wire([[0,0,0],[10,0,0],[10,10,0],[0,10,0]], { closed: true }))
+const f2 = cad.faceFromWire(cad.wire([[0,0,10],[0,10,10],[10,10,10],[10,0,10]], { closed: true }))
+const f3 = cad.faceFromWire(cad.wire([[0,0,0],[10,0,0],[10,0,10],[0,0,10]], { closed: true }))
+const f4 = cad.faceFromWire(cad.wire([[0,10,0],[10,10,0],[10,10,10],[0,10,10]], { closed: true }))
+const f5 = cad.faceFromWire(cad.wire([[0,0,0],[0,10,0],[0,10,10],[0,0,10]], { closed: true }))
+const f6 = cad.faceFromWire(cad.wire([[10,0,0],[10,10,0],[10,10,10],[10,0,10]], { closed: true }))
+const faces = [f1, f2, f3, f4, f5, f6]
+const sh = cad.sew(faces)
+const s = cad.makeSolid(sh)
+const v = cad.volume(s)

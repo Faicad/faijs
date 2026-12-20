@@ -1,0 +1,9 @@
+{
+  "id": "pos-function-def-call",
+  "feature": "top-level function definition called from top level",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1 / §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

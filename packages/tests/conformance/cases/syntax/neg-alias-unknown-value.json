@@ -1,0 +1,9 @@
+{
+  "id": "neg-alias-unknown-value",
+  "feature": "unknown pattern mode value rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.5 (unknown value is an error naming the legal set)",
+  "expect": {
+    "rejected": true
+  }
+}

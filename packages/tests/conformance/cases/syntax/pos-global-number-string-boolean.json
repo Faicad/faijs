@@ -1,0 +1,9 @@
+{
+  "id": "pos-global-number-string-boolean",
+  "feature": "JS globals Number / String / Boolean",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.7",
+  "expect": {
+    "rejected": false
+  }
+}

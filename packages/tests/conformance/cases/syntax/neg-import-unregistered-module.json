@@ -1,0 +1,9 @@
+{
+  "id": "neg-import-unregistered-module",
+  "feature": "import of an unregistered namespace rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.1 (namespace must be registered)",
+  "expect": {
+    "rejected": true
+  }
+}

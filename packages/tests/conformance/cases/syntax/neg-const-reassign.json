@@ -1,0 +1,12 @@
+{
+  "id": "neg-const-reassign",
+  "feature": "re-assignment must be a cad.op() call",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.3",
+  "expect": {
+    "rejected": true,
+    "codes": [
+      "E_STATEMENT"
+    ]
+  }
+}

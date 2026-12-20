@@ -1,0 +1,9 @@
+{
+  "id": "pos-spread-array-literal-args",
+  "feature": "spread of array literal in positional args folds",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.4",
+  "expect": {
+    "rejected": false
+  }
+}

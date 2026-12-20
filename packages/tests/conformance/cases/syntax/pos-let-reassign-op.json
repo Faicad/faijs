@@ -1,0 +1,9 @@
+{
+  "id": "pos-let-reassign-op",
+  "feature": "let declaration + reassignment via cad op",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

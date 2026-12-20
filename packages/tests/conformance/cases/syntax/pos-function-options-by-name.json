@@ -1,0 +1,9 @@
+{
+  "id": "pos-function-options-by-name",
+  "feature": "local fn call: trailing object keys bind remaining params by name",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1 / §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

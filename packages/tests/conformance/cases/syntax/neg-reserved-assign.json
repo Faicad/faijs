@@ -1,0 +1,12 @@
+{
+  "id": "neg-reserved-assign",
+  "feature": "assignment to reserved unit name rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.7 (SEC_RESERVED_ASSIGN)",
+  "expect": {
+    "rejected": true,
+    "codes": [
+      "SEC_RESERVED_ASSIGN"
+    ]
+  }
+}

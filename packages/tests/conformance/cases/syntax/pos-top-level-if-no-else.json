@@ -1,0 +1,9 @@
+{
+  "id": "pos-top-level-if-no-else",
+  "feature": "top-level if without else",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1",
+  "expect": {
+    "rejected": false
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "pos-top-level-if-else",
+  "feature": "top-level if/else block (condition node)",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1 / §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

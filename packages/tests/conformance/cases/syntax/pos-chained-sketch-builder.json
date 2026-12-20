@@ -1,0 +1,9 @@
+{
+  "id": "pos-chained-sketch-builder",
+  "feature": "chained sketch builder: beginSketch().rect().extrude()",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

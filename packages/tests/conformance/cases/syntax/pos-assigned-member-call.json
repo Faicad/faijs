@@ -1,0 +1,9 @@
+{
+  "id": "pos-assigned-member-call",
+  "feature": "assigned member method call on shape",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1 / §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

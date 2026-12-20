@@ -1,0 +1,9 @@
+{
+  "id": "pos-function-side-effect-call",
+  "feature": "bare side-effect call to local function",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

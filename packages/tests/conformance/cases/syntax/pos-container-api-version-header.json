@@ -1,0 +1,9 @@
+{
+  "id": "pos-container-api-version-header",
+  "feature": "// apiVersion: 1 header",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.2",
+  "expect": {
+    "rejected": false
+  }
+}

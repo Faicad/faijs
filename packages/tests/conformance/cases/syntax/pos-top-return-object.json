@@ -1,0 +1,9 @@
+{
+  "id": "pos-top-return-object",
+  "feature": "top-level return { shape: … }",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1 / §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

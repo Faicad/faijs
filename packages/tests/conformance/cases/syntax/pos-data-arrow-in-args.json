@@ -1,0 +1,9 @@
+{
+  "id": "pos-data-arrow-in-args",
+  "feature": "pure data arrow inside comprehension expression",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1 (map/filter/flatMap)",
+  "expect": {
+    "rejected": false
+  }
+}

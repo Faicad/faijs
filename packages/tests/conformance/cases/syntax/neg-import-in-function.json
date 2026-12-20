@@ -1,0 +1,12 @@
+{
+  "id": "neg-import-in-function",
+  "feature": "import inside function body rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.1 forbidden (E_IMPORT)",
+  "expect": {
+    "rejected": true,
+    "codes": [
+      "E_IMPORT"
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "pos-array-index-read",
+  "feature": "array literal with index access in args",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.4",
+  "expect": {
+    "rejected": false
+  }
+}

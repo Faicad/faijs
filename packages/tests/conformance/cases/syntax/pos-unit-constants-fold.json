@@ -1,0 +1,9 @@
+{
+  "id": "pos-unit-constants-fold",
+  "feature": "built-in unit constants MM / CM / INCH fold statically",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.7",
+  "expect": {
+    "rejected": false
+  }
+}

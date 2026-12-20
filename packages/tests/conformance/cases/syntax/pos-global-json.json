@@ -1,0 +1,9 @@
+{
+  "id": "pos-global-json",
+  "feature": "JS global JSON",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.7",
+  "expect": {
+    "rejected": false
+  }
+}

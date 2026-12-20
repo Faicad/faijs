@@ -1,0 +1,9 @@
+{
+  "id": "pos-global-math",
+  "feature": "JS global Math usable in args",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.7",
+  "expect": {
+    "rejected": false
+  }
+}

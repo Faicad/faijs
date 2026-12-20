@@ -1,0 +1,9 @@
+{
+  "id": "pos-function-if-else-body",
+  "feature": "if/else inside function body",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1 / §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

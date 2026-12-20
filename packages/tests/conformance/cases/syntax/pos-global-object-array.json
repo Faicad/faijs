@@ -1,0 +1,9 @@
+{
+  "id": "pos-global-object-array",
+  "feature": "JS globals Object / Array",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.7",
+  "expect": {
+    "rejected": false
+  }
+}

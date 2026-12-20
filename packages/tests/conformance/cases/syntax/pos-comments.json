@@ -1,0 +1,9 @@
+{
+  "id": "pos-comments",
+  "feature": "line and block comments",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.2 / §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

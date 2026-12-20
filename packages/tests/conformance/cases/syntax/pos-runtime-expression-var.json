@@ -1,0 +1,9 @@
+{
+  "id": "pos-runtime-expression-var",
+  "feature": "statement-variable expression kept as ExprIR (ternary)",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.4",
+  "expect": {
+    "rejected": false
+  }
+}

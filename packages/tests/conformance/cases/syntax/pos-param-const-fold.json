@@ -1,0 +1,9 @@
+{
+  "id": "pos-param-const-fold",
+  "feature": "const parameter folded from literal expression",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.3 / §2.4",
+  "expect": {
+    "rejected": false
+  }
+}

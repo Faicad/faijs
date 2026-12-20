@@ -1,0 +1,9 @@
+{
+  "id": "pos-runtime-expression-member",
+  "feature": "member-access chain on statement variable at runtime",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.4",
+  "expect": {
+    "rejected": false
+  }
+}

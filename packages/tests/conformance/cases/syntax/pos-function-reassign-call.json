@@ -1,0 +1,9 @@
+{
+  "id": "pos-function-reassign-call",
+  "feature": "re-assignment with local function call",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

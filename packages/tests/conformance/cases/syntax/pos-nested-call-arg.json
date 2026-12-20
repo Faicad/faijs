@@ -1,0 +1,9 @@
+{
+  "id": "pos-nested-call-arg",
+  "feature": "nested namespace call as argument (query ref)",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.4 / §2.5",
+  "expect": {
+    "rejected": false
+  }
+}

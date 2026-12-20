@@ -1,0 +1,9 @@
+{
+  "id": "neg-with-statement",
+  "feature": "with statement rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.3",
+  "expect": {
+    "rejected": true
+  }
+}

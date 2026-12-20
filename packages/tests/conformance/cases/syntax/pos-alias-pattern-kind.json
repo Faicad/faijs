@@ -1,0 +1,9 @@
+{
+  "id": "pos-alias-pattern-kind",
+  "feature": "pattern alias kind accepted",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.5",
+  "expect": {
+    "rejected": false
+  }
+}

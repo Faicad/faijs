@@ -1,0 +1,9 @@
+{
+  "id": "pos-builtin-degree-converter",
+  "feature": "DEGREE built-in converts degrees to radians",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.7",
+  "expect": {
+    "rejected": false
+  }
+}

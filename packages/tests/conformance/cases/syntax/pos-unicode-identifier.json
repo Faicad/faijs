@@ -1,0 +1,9 @@
+{
+  "id": "pos-unicode-identifier",
+  "feature": "hand-written code may use any legal JS identifier",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.6",
+  "expect": {
+    "rejected": false
+  }
+}

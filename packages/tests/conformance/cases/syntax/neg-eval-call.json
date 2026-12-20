@@ -1,0 +1,12 @@
+{
+  "id": "neg-eval-call",
+  "feature": "eval rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.1 forbidden (E_SYNTAX)",
+  "expect": {
+    "rejected": true,
+    "codes": [
+      "E_SYNTAX"
+    ]
+  }
+}

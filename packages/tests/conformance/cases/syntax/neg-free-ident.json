@@ -1,0 +1,12 @@
+{
+  "id": "neg-free-ident",
+  "feature": "undeclared identifier outside safe globals rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.7 (SEC_FREE_IDENT)",
+  "expect": {
+    "rejected": true,
+    "codes": [
+      "SEC_FREE_IDENT"
+    ]
+  }
+}

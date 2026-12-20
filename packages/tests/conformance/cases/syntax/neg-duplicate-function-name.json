@@ -1,0 +1,12 @@
+{
+  "id": "neg-duplicate-function-name",
+  "feature": "duplicate function names rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.1 forbidden (E_STATEMENT)",
+  "expect": {
+    "rejected": true,
+    "codes": [
+      "E_STATEMENT"
+    ]
+  }
+}

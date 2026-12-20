@@ -1,0 +1,12 @@
+{
+  "id": "neg-unknown-local-fn",
+  "feature": "unknown local function name rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.1 forbidden (E_REFERENCE)",
+  "expect": {
+    "rejected": true,
+    "codes": [
+      "E_REFERENCE"
+    ]
+  }
+}

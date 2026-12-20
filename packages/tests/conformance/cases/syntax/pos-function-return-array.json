@@ -1,0 +1,9 @@
+{
+  "id": "pos-function-return-array",
+  "feature": "local function returning an array",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

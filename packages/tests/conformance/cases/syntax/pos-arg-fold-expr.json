@@ -1,0 +1,9 @@
+{
+  "id": "pos-arg-fold-expr",
+  "feature": "foldable binary expressions in positional args",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1 / §2.5",
+  "expect": {
+    "rejected": false
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "neg-alias-conflict",
+  "feature": "conflicting pattern mode aliases rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.5 (E_ARGS_CONFLICT)",
+  "expect": {
+    "rejected": true,
+    "codes": [
+      "E_ARGS_CONFLICT"
+    ]
+  }
+}

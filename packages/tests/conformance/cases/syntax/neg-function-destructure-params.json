@@ -1,0 +1,9 @@
+{
+  "id": "neg-function-destructure-params",
+  "feature": "destructured function params rejected (plain identifiers only)",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.3",
+  "expect": {
+    "rejected": true
+  }
+}

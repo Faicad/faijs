@@ -1,0 +1,9 @@
+{
+  "id": "pos-await-stripped",
+  "feature": "optional await on statement call is stripped",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1",
+  "expect": {
+    "rejected": false
+  }
+}

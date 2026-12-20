@@ -1,0 +1,12 @@
+{
+  "id": "neg-call-local-fn-in-body",
+  "feature": "calling a local function inside a function body rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.1 forbidden (E_STATEMENT)",
+  "expect": {
+    "rejected": true,
+    "codes": [
+      "E_STATEMENT"
+    ]
+  }
+}

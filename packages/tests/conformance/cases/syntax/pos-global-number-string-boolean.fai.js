@@ -1,0 +1,5 @@
+const n = Number('12')
+const s = String(n)
+const f = Boolean(1)
+const b = cad.box(n, f ? 10 : 5, 10)
+const v = cad.volume(b)

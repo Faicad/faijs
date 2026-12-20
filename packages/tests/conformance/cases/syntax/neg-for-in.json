@@ -1,0 +1,12 @@
+{
+  "id": "neg-for-in",
+  "feature": "for-in loop rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.1 forbidden (E_CONTROL_FLOW)",
+  "expect": {
+    "rejected": true,
+    "codes": [
+      "E_CONTROL_FLOW"
+    ]
+  }
+}

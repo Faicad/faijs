@@ -1,0 +1,12 @@
+{
+  "id": "neg-dynamic-import",
+  "feature": "dynamic import() rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.1 forbidden (E_IMPORT)",
+  "expect": {
+    "rejected": true,
+    "codes": [
+      "E_IMPORT"
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "pos-chained-shape-method",
+  "feature": "chained shape method: cad.box().fillet()",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.3",
+  "expect": {
+    "rejected": false
+  }
+}

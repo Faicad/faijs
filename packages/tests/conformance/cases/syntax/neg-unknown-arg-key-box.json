@@ -1,0 +1,12 @@
+{
+  "id": "neg-unknown-arg-key-box",
+  "feature": "undeclared option key on cad.box rejected",
+  "kind": "negative",
+  "doc": "docs/language-design.md §2.5 (E_ARGS_UNKNOWN_KEY)",
+  "expect": {
+    "rejected": true,
+    "codes": [
+      "E_ARGS_UNKNOWN_KEY"
+    ]
+  }
+}
