@@ -12,9 +12,9 @@
  *    本文件**故意分别断言这两个值**：一旦有人为了"统一标签"让 occt 降级到 NURBS，
  *    这条断言会立刻失败 —— 这是本方案的护栏，不是待办。
  * 3. **实测出来的引擎差异**（写进断言而不是掩盖）：
- *    - occt 的**闭合椭圆** `curveLength` 偏粗（48.505863 vs 解析 48.442241，1.3e-3），
- *      而 4 段 90° 弧各自精确 —— 长跨度弧长积分是采样式的，误差随跨度增长；
- *      smlib 的闭合椭圆周长直接给到 48.442242（1e-8 级）。
+ *    - 闭合椭圆弧长：occt 适配层对解析椭圆按 π/2 分段做 32 点 Gauss 求积（避开
+ *      OCCT `BRepGProp_Cinert` / `CPnts_AbscissaPoint` 整圈 10 点积分偏大 0.13% 的问题），
+ *      与解析周长 48.44224110360625 对齐到 1e-9 相对误差；smlib 的精确有理 NURBS 周长在 1e-5 内。
  *    - smlib 的参数域是 `[0, nSeg]`（`nSeg = ceil(|跨度|/90°)`），occt 是 `[起角, 止角]`。
  *      **参数值不能当角度用**，本文件的取样一律按契约帧反算角度，不假定参数语义。
  *
@@ -29,6 +29,7 @@ import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
 import type { BrepHandle, BrepVec3 } from '../../src/brep/engine/types'
 import { ellipseEdge, ellipseArc } from '../../src/api/curve-sketch'
+import { length as measureLength } from '../../src/api/measurement'
 import { dualOpMetaOf } from '../../src/define-op'
 
 type Vec3 = [number, number, number]
@@ -245,18 +246,34 @@ describe('cad.ellipseEdge — 闭合椭圆：采样点在椭圆上、周长与�
         const samples = Array.from({ length: 16 }, (_, i) =>
           toVec(api.curvePointAtParam(h, pr.first + ((pr.last - pr.first) * i) / 16)),
         )
-        return { closed, samples, length: api.curveLength(h), type: api.curveType(h) }
+        return {
+          closed,
+          samples,
+          length: api.curveLength(h),
+          shapeLength: ec === 'occt' ? api.getLength(h) : undefined,
+          type: api.curveType(h),
+        }
       })
       expect(got.closed).toBe(true)
       for (const s of got.samples) expect(fr.residual(s), `sample ${fmt(s)} off-ellipse`).toBeLessThan(1e-9)
       const analytic = 4 * arcLen(10, 5, 0, Math.PI / 2)
-      // 实测：smlib 48.442242（≈解析值）；occt 48.505863（1.3e-3 偏高，闭合曲线长跨度长度
-      // 积分是采样式的）。这条容差**照实记录**引擎差异，不是放过 bug：几何本身 1e-9 级。
-      const tol = ec === 'occt' ? 5e-3 : 1e-5
-      expect(Math.abs(got.length - analytic) / analytic, `len=${got.length} analytic=${analytic}`).toBeLessThan(tol)
+      // occt 适配层对解析椭圆按 π/2 分段做 32 点 Gauss 求积；smlib 是有理 NURBS 精确弧长。
+      const tol = ec === 'occt' ? 1e-9 : 1e-5
+      expect(Math.abs(got.length - analytic) / analytic, `curveLength=${got.length} analytic=${analytic}`).toBeLessThan(tol)
+      if (got.shapeLength !== undefined) {
+        expect(Math.abs(got.shapeLength - analytic) / analytic, `getLength=${got.shapeLength} analytic=${analytic}`).toBeLessThan(tol)
+      }
       expect(got.type).toBe(ec === 'occt' ? 'ellipse' : 'bspline')
     })
   }
+
+  it('occt · measurement.length 对闭合椭圆返回解析周长', async () => {
+    await activate('occt')
+    const shape = await ellipseEdge([0, 0, 0], [0, 0, 1], 10, 5)
+    const got = await measureLength(shape as never)
+    const analytic = 4 * arcLen(10, 5, 0, Math.PI / 2)
+    expect(Math.abs(got - analytic) / analytic, `measurement.length=${got} analytic=${analytic}`).toBeLessThan(1e-9)
+  })
 })
 
 describe('跨引擎对拍：比采样几何与弧长，不比类型标签', () => {
@@ -299,7 +316,7 @@ describe('op 层参数校验：跨度与半径的错误码（两引擎一致，�
     it(`${ec} · 跨度 = −360° 边界（|跨度| 恰为 360 应放行）`, async () => {
       const len = await withHandle(ec, () => ellipseArc([0, 0, 0], [0, 0, 1], 10, 5, 0, -2 * Math.PI), (h) => getBrepApi().curveLength(h))
       const analytic = 4 * arcLen(10, 5, 0, Math.PI / 2)
-      const tol = ec === 'occt' ? 5e-3 : 1e-5
+      const tol = ec === 'occt' ? 1e-9 : 1e-5
       expect(Math.abs(len - analytic) / analytic).toBeLessThan(tol)
     })
   }

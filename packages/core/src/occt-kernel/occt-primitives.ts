@@ -25,6 +25,7 @@ import type {
   Vec3,
 } from 'occt-wasm'
 import { initOcctWasm } from './occtKernel'
+import { occtEdgeLength } from './curve-length'
 import { hullFromPoints as hullFromPointsCore } from './hullOps'
 import { repairDegenerateRevolve } from './revolve-degenerate'
 import { toDegrees } from '../units'
@@ -708,7 +709,7 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     curveTangent: (edge, param) => v3(k.curveTangent(asShape(edge), param)),
     curveParameters: (edge): BrepCurveParameters => k.curveParameters(asShape(edge)),
     curveIsClosed: (edge) => k.curveIsClosed(asShape(edge)),
-    curveLength: (edge) => k.curveLength(asShape(edge)),
+    curveLength: (edge) => occtEdgeLength(k, asShape(edge)),
     surfaceType: (face) => String(k.surfaceType(asShape(face))),
     surfaceData: (face) => mapOcctSurfaceData(k.surfaceData(asShape(face))),
     surfaceNormal: (face, u, vv) => v3(k.surfaceNormal(asShape(face), u, vv)),
@@ -801,7 +802,7 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
       const mark = k.checkpoint()
       try {
         let total = 0
-        for (const e of k.getSubShapes(h, 'edge')) total += k.getLength(e)
+        for (const e of k.getSubShapes(h, 'edge')) total += occtEdgeLength(k, e)
         return total
       } finally {
         k.releaseSince(mark)
