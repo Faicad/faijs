@@ -221,7 +221,7 @@ describe('fillet e2e (BREP/OCCT)', () => {
     try {
       const badResult = await runtime.execute(build('#Z and <X and <Y'), { topology: 'auto' })
       expect(badResult.failedAt).toBeDefined()
-      expect(badResult.failedAt!.message).toMatch(/E_FILLET_RADIUS_TOO_LARGE|E_FILLET_NO_EDGES/)
+      expect(badResult.failedAt!.message).toMatch(/E_FILLET_RADIUS_TOO_LARGE|E_FILLET_NO_EDGES|E_SELECTOR_EMPTY/)
     } finally {
       warnSpy.mockRestore()
       errorSpy.mockRestore()

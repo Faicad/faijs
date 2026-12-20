@@ -30,9 +30,9 @@ let asm1 = cad.assembly({
   joints: [
     { type: 'revolute', parent: 'part0', child: 'part1',
       axis: { origin: [0, 0, 0], direction: [0, 0, 1] },
-      min: -180, max: 180, value: 90 },
+      minDeg: -180, maxDeg: 180, valueDeg: 90 },
   ],
-  drive: { part1: 90 },
+  drive: { part1: DEGREE(90) },
 })
 asm1.solve()
 `
@@ -65,11 +65,11 @@ function expectedKinematics(): Record<string, KinematicsPose> {
     parent: 'part0',
     child: 'part1',
     axis: { origin: [0, 0, 0], direction: [0, 0, 1] },
-    min: -180,
-    max: 180,
-    value: 90,
+    minDeg: -180,
+    maxDeg: 180,
+    valueDeg: 90,
   }]
-  return solveKinematics(['part0', 'part1'], joints, { part1: 90 }).kinematics
+  return solveKinematics(['part0', 'part1'], joints, { part1: Math.PI / 2 }).kinematics
 }
 
 function expectPoseClose(actual: KinematicsPose, expected: KinematicsPose, label: string): void {

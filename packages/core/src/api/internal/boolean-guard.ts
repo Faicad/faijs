@@ -46,6 +46,8 @@
  *
  * 实测分离度（同一逆向件）：正确融合 `fuse(base, blade6)` 的 blade6 顶点 **98%**
  * 在结果内；被吞的 blade7 只有 **23%**。阈值取 0.5，两侧余量都大。
+ * 顶点数多时按等距抽样最多 32 个顶点（逐个 containsPoint 在 300 面 NURBS 上约
+ * 秒级一次），分离度不变。
  *
  * 触发条件（性能闸门）：仅当「有质量没交代」且**缺失量级可疑**时才付 cut/顶点分类
  * 的代价——普通部分重叠融合（结果明显大于最大输入、缺失只是真实重叠）直接跳过。
@@ -184,6 +186,14 @@ const CONTAINED_VERTEX_FRAC_MIN = 0.5
  * 195.2 = 0.027%（跳过，避免给每次普通重叠融合都付 cut + 顶点分类的代价）。
  */
 const MISSING_REL_TRIGGER = 1e-3
+
+/**
+ * 面数预算：超过后跳过 cut 残量前置检查、直接走顶点见证。
+ *
+ * 实测 296 面 blade6 对包含它的融合体做 `cut(输入, 结果)` 可卡 >4min（近切触
+ * OCCT 退化），而 32 个顶点的 containsPoint 见证只需秒级且本身就是独立裁决路径。
+ */
+const RESIDUAL_CUT_FACE_BUDGET = 64
 
 function tolOf(scale: number): number {
   return Math.max(ABS_TOL, Math.abs(scale) * REL_TOL)
@@ -360,10 +370,18 @@ function vertexContainmentFrac(api: BrepEngineApi, inputH: BrepHandle, resultH: 
   const rb = bboxOf(api, resultH)
   const tol = rb === undefined ? ABS_TOL : Math.max(ABS_TOL, boxDiag(rb) * 1e-7)
 
+  // 高面数 NURBS 上单个 containsPoint 可到百毫秒级，逐顶点分类数百点会把一次体检
+  // 拖到数分钟。98% / 23% 的分离度下阈值 0.5 只需等距抽样即可稳定裁决；≤32 个
+  // 顶点时仍是全量。
+  const cap = 32
+  const stride = verts.length > cap ? verts.length / cap : 1
+  const take = Math.min(verts.length, cap)
+
   let inside = 0
   let seen = 0
   try {
-    for (const v of verts) {
+    for (let k = 0; k < take; k++) {
+      const v = verts[Math.floor(k * stride)]!
       let p: { x: number; y: number; z: number }
       try {
         p = api.vertexPosition(v) as unknown as { x: number; y: number; z: number }
@@ -438,7 +456,9 @@ export function guardFuseReport(
   // 残量找疑点，再用顶点见证裁决（近切触上 cut 会静默空转，残量会误报）。
   // 仅在「有质量没交代」（结果 < 总和 - 容差）时触发；不相交融合
   // 结果 = 总和，不可能缺输入，跳过。
-  if (resV !== undefined && Number.isFinite(sumIn)) {
+  // 已有廉价判据命中时不再付容纳性复核代价（cut + 顶点分类在高面数 NURBS 上很贵，
+  // 且不会改变 ok=false 的结论）。
+  if (reasons.length === 0 && resV !== undefined && Number.isFinite(sumIn)) {
     const tSum = tolOf(Math.max(sumIn, Math.abs(resV), 1))
     const missing = sumIn - resV
     const suspect = resV <= maxIn + tSum || missing > sumIn * MISSING_REL_TRIGGER
@@ -446,16 +466,40 @@ export function guardFuseReport(
       for (let i = 0; i < inputs.length; i++) {
         const vi = vols[i]
         if (vi === undefined || vi <= tolOf(vi)) continue
+        // 结果体积本身已与某输入等量（该输入单独解释全部结果质量）时，不必再为它做昂贵的
+        // 容纳性复核；吞并诊断由其它更小输入承担（g2_b 中 g2_a 即属此类）。
+        if (Math.abs((resV ?? 0) - vi) <= tolOf(Math.max(vi, Math.abs(resV ?? 0), 1))) continue
         const residualTol = Math.max(ABS_TOL, Math.abs(vi) * SWALLOW_RESIDUAL_REL)
-        const residual = residualOutside(api, inputs[i]!, result)
-        if (residual === undefined || residual <= residualTol) continue
-        const frac = vertexContainmentFrac(api, inputs[i]!, result)
-        if (frac !== undefined && frac >= CONTAINED_VERTEX_FRAC_MIN) {
-          // 顶点几乎全在结果内 ⇒ 输入确被包含，cut 残量是内核假象，不判。
-          continue
+        let faceCount: number
+        try { faceCount = api.subShapeCount(inputs[i]!, 'face') } catch { faceCount = 0 }
+        const heavy = faceCount > RESIDUAL_CUT_FACE_BUDGET
+        let residual: number | undefined
+        let frac: number | undefined
+        if (heavy) {
+          // 高面数输入上 cut(输入, 结果) 在近切触/包含关系下可卡数分钟（实测 296 面
+          // blade6 cut 已包含它的融合体 >4min）。顶点见证本身就是独立裁决路径，直接
+          // 先跑；只有见证取不到时才退回残量。
+          frac = vertexContainmentFrac(api, inputs[i]!, result)
+          if (frac !== undefined) {
+            if (frac >= CONTAINED_VERTEX_FRAC_MIN) continue
+          } else {
+            residual = residualOutside(api, inputs[i]!, result)
+            if (residual === undefined || residual <= residualTol) continue
+          }
+        } else {
+          residual = residualOutside(api, inputs[i]!, result)
+          if (residual === undefined || residual <= residualTol) continue
+          frac = vertexContainmentFrac(api, inputs[i]!, result)
+          if (frac !== undefined && frac >= CONTAINED_VERTEX_FRAC_MIN) {
+            // 顶点几乎全在结果内 ⇒ 输入确被包含，cut 残量是内核假象，不判。
+            continue
+          }
         }
         reasons.push(
-          `输入[${i}]未被结果包含：cut(输入, 结果) 残量 ${fmt(residual)} ` +
+          `输入[${i}]未被结果包含：` +
+          (residual === undefined
+            ? `高面数输入（${faceCount} 面）跳过 cut 残量复核`
+            : `cut(输入, 结果) 残量 ${fmt(residual)}`) +
           `（输入体积 ${fmt(vi)}，阈值 ${residualTol.toExponential(1)}` +
           `${frac === undefined ? '' : `；顶点见证 ${(frac * 100).toFixed(1)}% 在结果内`}）`,
         )

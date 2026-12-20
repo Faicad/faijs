@@ -98,17 +98,18 @@ async function curvedFaceOrdinal(): Promise<number> {
 }
 
 describe('cad.sketchOnSurface on a curved face — pinned boundary (G2/fixWireOnFace)', () => {
-  it('curved(cylindrical) host face → sketchOnSurface throws CONSTRUCTION_FAILED makeFace', async () => {
+  it('curved(cylindrical) host face -> sketchOnSurface builds the on-surface shape', async () => {
     const ord = await curvedFaceOrdinal()
-    const result = await exec(
+    const code =
       `const p0 = cad.cylinder(5, 20)\n` +
-        `const sk = cad.sketchOnSurface({ contours: ${JSON.stringify([sq(1, 2, 2)])}, on: p0, face: ${ord}, scaleMode: 'original' })\n`,
-    )
-    // The contour (u∈[1,4],v∈[2,5]) is well inside the UV bounds; the failure is
-    // the exact-surface reconstruction of the interpolated on-surface wire, NOT
-    // an out-of-bounds contour. This pins the current G2 hard boundary.
-    expect(result.failedAt).toBeTruthy()
-    expect(result.failedAt?.message ?? '').toMatch(/CONSTRUCTION_FAILED|makeFace/)
+      `const sk = cad.sketchOnSurface({ contours: ${JSON.stringify([sq(1, 2, 2)])}, on: p0, face: ${ord}, scaleMode: 'original' })\n`
+    const result = await exec(code)
+    // The contour (u∈[1,4],v∈[2,5]) is inside the UV bounds. After the
+    // curve-domain sampling fix (line parameters span [0,len], not [0,1]),
+    // the sampled wire lies on the cylinder instead of collapsing; the old
+    // pinned CONSTRUCTION_FAILED boundary no longer applies.
+    expect(result.failedAt).toBeUndefined()
+    expect(result.outputs.has(asPartName('sk'))).toBe(true)
   })
 
   it('control: planar top-face sketchOnFace still extrudes (harness + planar valid)', async () => {

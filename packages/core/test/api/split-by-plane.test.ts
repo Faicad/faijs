@@ -88,9 +88,9 @@ describe('cad.splitByPlane (Phase 6.1)', () => {
     await expect(
       splitByPlane(box, { point: [0, 0, Number.NaN], normal: [0, 0, 1] }),
     ).rejects.toThrow(/E_ARGS_NOT_FINITE/)
-    // 形状本身不对（不是三元数组）仍报 op 自己的码，两条错误条件不相交。
+    // 形状本身不对（不是三元数组）由 op 的参数校验统一报 E_OPTION_BAD_VALUE。
     await expect(
       splitByPlane(box, { point: [0, 0] as unknown as [number, number, number], normal: [0, 0, 1] }),
-    ).rejects.toThrow(/E_SPLIT_BY_PLANE_BAD_VEC/)
+    ).rejects.toThrow(/E_OPTION_BAD_VALUE/)
   })
 })

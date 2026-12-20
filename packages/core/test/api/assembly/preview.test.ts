@@ -68,7 +68,8 @@ describe('PV1: mate 预览 ≡ golden 基准（G1–G4 逐分量 1e-9）', () =>
 })
 
 describe('PV2: concentric/distance/angle 预览 ≡ solveAssembly 单约束（同源）', () => {
-  /** 用同一输入跑 preview（SolverEntity）与 solveAssembly（EntityRef 快照）各一次。 */
+  /** 用同一输入跑 preview（SolverEntity）与 solveAssembly（EntityRef 快照）各一次。
+   * distance 的 value 为 mm；angle 的 value 为弧度（与求解器内部口径一致）。 */
   function compareWithAssembly(
     type: 'concentric' | 'distance' | 'angle',
     ref: SolverEntity,
@@ -83,7 +84,8 @@ describe('PV2: concentric/distance/angle 预览 ≡ solveAssembly 单约束（�
     }
     const result = solveAssembly([dummy(), dummy()], ['p0', 'p1'], [{
       type,
-      ...(value !== undefined ? { value } : {}),
+      // angle 约束公开双字段 valueDeg/valueRad 互斥；此处 value 以弧度传入，与 preview 同口径。
+      ...(value !== undefined ? (type === 'angle' ? { valueRad: value } : { value }) : {}),
       a: entityRef('p0', ref),
       b: entityRef('p1', dep),
     }] as never)
@@ -105,8 +107,8 @@ describe('PV2: concentric/distance/angle 预览 ≡ solveAssembly 单约束（�
     compareWithAssembly('distance', plane([0, 0, 0], [0, 0, 1]), plane([0, 0, 3], [0, 0, 1]), 2)
   })
 
-  it('angle：平行法向 90° 夹角（非恒等旋转）', () => {
-    compareWithAssembly('angle', plane([0, 0, 0], [0, 0, 1]), plane([0, 0, 5], [0, 0, 1]), 90)
+  it('angle：平行法向 π/2 夹角（非恒等旋转）', () => {
+    compareWithAssembly('angle', plane([0, 0, 0], [0, 0, 1]), plane([0, 0, 5], [0, 0, 1]), Math.PI / 2)
   })
 })
 

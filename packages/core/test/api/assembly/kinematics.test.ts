@@ -45,9 +45,9 @@ describe('J5: 单 revolute FK（手算逐分量）', () => {
       parent: 'base',
       child: 'arm',
       axis: { origin: [10, 0, 0] as AssemblyVec3, direction: [0, 0, 1] as AssemblyVec3 },
-      min: -180,
-      max: 180,
-      value: 0,
+      minDeg: -180,
+      maxDeg: 180,
+      valueDeg: 0,
     },
   ]
   const memberNames = ['base', 'arm']
@@ -59,8 +59,8 @@ describe('J5: 单 revolute FK（手算逐分量）', () => {
     expect(r.transforms.length).toBe(0)
   })
 
-  it('drive=90 → 绕 z 轴经 origin [10,0,0] 转 90°：position=[10,-10,0]、rotation 手算', () => {
-    const r = solveKinematics(memberNames, joints, { arm: 90 })
+  it('drive=π/2 → 绕 z 轴经 origin [10,0,0] 转 90°：position=[10,-10,0]、rotation 手算', () => {
+    const r = solveKinematics(memberNames, joints, { arm: Math.PI / 2 })
     // R(z,90°)·[10,0,0] = [0,10,0] → position = origin − R·origin = [10,−10,0]
     expectPose(r.kinematics['arm']!, [10, -10, 0], [0, 0, SQRT1_2, SQRT1_2])
     // transforms 含 arm 一条（index=1）
@@ -79,18 +79,18 @@ describe('J6: 两级链 FP（base→arm→gripper），gripper = 两次 compose 
       parent: 'base',
       child: 'arm',
       axis: { origin: [0, 0, 0] as AssemblyVec3, direction: [0, 0, 1] as AssemblyVec3 },
-      min: -180,
-      max: 180,
-      value: 90,
+      minDeg: -180,
+      maxDeg: 180,
+      valueDeg: 90,
     },
     {
       type: 'revolute' as const,
       parent: 'arm',
       child: 'gripper',
       axis: { origin: [20, 0, 0] as AssemblyVec3, direction: [0, 0, 1] as AssemblyVec3 },
-      min: -180,
-      max: 180,
-      value: 90,
+      minDeg: -180,
+      maxDeg: 180,
+      valueDeg: 90,
     },
   ]
   const memberNames = ['base', 'arm', 'gripper']
@@ -114,16 +114,16 @@ describe('J7: drive 越界 clamp 到 [min,max]（brepjs 透传）', () => {
       parent: 'base',
       child: 'arm',
       axis: { origin: [0, 0, 0] as AssemblyVec3, direction: [0, 0, 1] as AssemblyVec3 },
-      min: 0,
-      max: 120,
-      value: 0,
+      minDeg: 0,
+      maxDeg: 120,
+      valueDeg: 0,
     },
   ]
   const memberNames = ['base', 'arm']
 
-  it('drive=500 与 drive=120 同解（clamp 到 max）', () => {
+  it('drive=500 rad 与 drive=2π/3 同解（clamp 到 max=120°）', () => {
     const clamped = solveKinematics(memberNames, joints, { arm: 500 })
-    const maxed = solveKinematics(memberNames, joints, { arm: 120 })
+    const maxed = solveKinematics(memberNames, joints, { arm: (2 * Math.PI) / 3 })
     // 绕 z 转 120°：faijs [0,0,sin60,cos60]
     expectPose(clamped.kinematics['arm']!, [0, 0, 0], [0, 0, SQRT3_2, 0.5])
     expectVecClose(clamped.kinematics['arm']!.rotation, maxed.kinematics['arm']!.rotation)
@@ -132,7 +132,7 @@ describe('J7: drive 越界 clamp 到 [min,max]（brepjs 透传）', () => {
   it('drive=0 与原位一致；drive 键不在 joint child 集 → 抛错', () => {
     const r = solveKinematics(memberNames, joints, { arm: 0 })
     expectPose(r.kinematics['arm']!, [0, 0, 0], [0, 0, 0, 1])
-    expect(() => solveKinematics(memberNames, joints, { ghost: 30 })).toThrow(
+    expect(() => solveKinematics(memberNames, joints, { ghost: Math.PI / 6 })).toThrow(
       /drive key 'ghost' does not name a joint child/,
     )
   })
@@ -153,9 +153,9 @@ describe('J8: joints 与 constraints 并存——同名成员 joints 优先（�
       parent: 'base',
       child: 'arm',
       axis: { origin: [0, 0, 5] as AssemblyVec3, direction: [0, 0, 1] as AssemblyVec3 },
-      min: -180,
-      max: 180,
-      value: 90,
+      minDeg: -180,
+      maxDeg: 180,
+      valueDeg: 90,
     },
   ]
   const memberNames = ['base', 'arm']

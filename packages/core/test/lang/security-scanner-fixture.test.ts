@@ -46,6 +46,9 @@ describe('SecurityScanner: fixture regression (no false positives)', () => {
   // P3：全量 fixture 无误杀——每个 .fai.js 文件都必须通过 strict 扫描。
   // 如果有文件被拒，说明扫描器规则太严（误杀）或 fixture 有安全问题（需修）。
   for (const fixture of allFixtures) {
+    // Conformance cases include intentional negative/security fixtures; they
+    // are validated by the conformance suite, not this no-false-positive guard.
+    if (fixture.replace(/\\/g, '/').startsWith('tests/conformance/cases/')) continue
     const fullPath = join(packagesDir, fixture)
     let code: string
     try {

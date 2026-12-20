@@ -2142,6 +2142,7 @@ export class CadRuntime {
       this.topologyCache.delete(name)
       this.namingCache.delete(name)
     }
+    let topologyBuildError: unknown
     if (topoMode !== 'off') {
       // 2026-10-23 拓扑构建总预算（手办类模型超时整体放弃；见 ExecuteOptions.topologyTimeoutMs）
       const topoT0 = Date.now()
@@ -2239,15 +2240,22 @@ export class CadRuntime {
           }
         }
       }
+      const buildSafely = (partName: PartName): void => {
+        try {
+          buildFor(partName)
+        } catch (err) {
+          if (!topologyBuildError) topologyBuildError = err
+        }
+      }
       if (topoMode === 'brep') {
         for (const name of shapeVarNames) {
           const v = de.getCtxVar(String(name))
-          if (isShapeLike(v) || isCompoundLike(v)) buildFor(name)
+          if (isShapeLike(v) || isCompoundLike(v)) buildSafely(name)
           if (topoBudgetExceeded()) { dropped = true; break }
         }
       } else {
         for (const t of terminals) {
-          buildFor(t.id)
+          buildSafely(t.id)
           if (topoBudgetExceeded()) { dropped = true; break }
         }
       }
@@ -2348,6 +2356,18 @@ export class CadRuntime {
       activeValues: activeValues.size > 0 ? activeValues : undefined,
       measurements,
       ...(consumedAt.size > 0 ? { consumedAt } : {}),
+      ...(topologyBuildError !== undefined
+        ? {
+            failedAt: {
+              index: 0,
+              callee: 'topology',
+              message: topologyBuildError instanceof Error ? topologyBuildError.message : String(topologyBuildError),
+              code: topologyBuildError && typeof topologyBuildError === 'object' && 'code' in topologyBuildError
+                ? String((topologyBuildError as { code?: unknown }).code)
+                : undefined,
+            },
+          }
+        : {}),
       execution,
     }
   }

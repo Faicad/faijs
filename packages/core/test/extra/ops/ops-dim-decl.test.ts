@@ -62,15 +62,15 @@ describe('op paramDims declarations (unit-system G3)', () => {
   })
 
   it('cylinder', () => {
-    expect(dualOpMetaOf(cylinder)?.paramDims).toEqual({ radius: 'length', height: 'length', pnt: 'length', segments: 'plain' })
+    expect(dualOpMetaOf(cylinder)?.paramDims).toEqual({ radius: 'length', height: 'length', pnt: 'length', dir: 'plain', segments: 'plain' })
   })
 
   it('cone', () => {
-    expect(dualOpMetaOf(cone)?.paramDims).toEqual({ radiusBottom: 'length', radiusTop: 'length', height: 'length', pnt: 'length', segments: 'plain' })
+    expect(dualOpMetaOf(cone)?.paramDims).toEqual({ radiusBottom: 'length', radiusTop: 'length', height: 'length', pnt: 'length', dir: 'plain', segments: 'plain' })
   })
 
   it('wedge', () => {
-    expect(dualOpMetaOf(wedge)?.paramDims).toEqual({ width: 'length', height: 'length', angle: 'angle', length: 'length' })
+    expect(dualOpMetaOf(wedge)?.paramDims).toEqual({ width: 'length', height: 'length', angleRad: 'angle', length: 'length' })
   })
 
   it('translate', () => {

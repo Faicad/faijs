@@ -122,8 +122,8 @@ export function buildSmlibKernel(instance: WebAssembly.Instance): SmlibKernel {
 // ── Node 默认装载 ──
 
 async function loadNodeDefault(): Promise<SmlibKernel> {
-  const { createRequire } = await import('node:module')
-  const require = createRequire(import.meta.url)
-  const wasmPath = require.resolve('@faicad/smlib-wasm/wasm')
-  return await SmlibKernel.create({ kind: 'nodePath', path: wasmPath })
+  // Node-only loader lives in a `*-node` module so browser bundlers never
+  // statically reach `node:module`.
+  const { loadNodeSmlibDefault } = await import('./smlibWasm-node')
+  return await loadNodeSmlibDefault()
 }

@@ -1441,6 +1441,22 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       return { first, last }
     },
     curveIsClosed(edge: BrepHandle): boolean {
+      const n = edge as unknown as number
+      if (isSynthetic(n)) {
+        const curves = wireHandles.get(n)
+        if (curves && curves.length > 0) {
+          if (curves.length === 1) return k.curveIsClosed(curves[0] as never)
+          const first = curves[0]!
+          const last = curves[curves.length - 1]!
+          const fp = k.curveParameters(first as never)
+          const lp = k.curveParameters(last as never)
+          const a = k.curvePointAtParam(first as never, fp[0])
+          const b = k.curvePointAtParam(last as never, lp[1])
+          const tol = 1e-5
+          return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) <= tol
+        }
+        return false
+      }
       return k.curveIsClosed(edge as never)
     },
     curveLength(edge: BrepHandle): number {

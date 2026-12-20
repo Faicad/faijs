@@ -21,7 +21,7 @@ import { computeLiveShapes, keepViewFromMetadata } from '@faicad/faijs/cad-runti
 import { createApiNamespaceWithEditorOps } from '../../_support/editor-runtime'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
-const fixturesRoot = join(here, '..', '..', '..')
+const fixturesRoot = join(here, '..', '..')
 
 function collectFiles(dir: string, out: string[]): void {
   for (const ent of readdirSync(dir)) {

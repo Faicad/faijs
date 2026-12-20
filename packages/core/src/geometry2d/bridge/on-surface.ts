@@ -126,8 +126,10 @@ export function buildEdgeOnSurface(
   samples = 12,
 ): BrepHandle {
   const raw: SurfacePoint[] = []
+  const { first, last } = curveBounds(c)
   for (let k = 0; k <= samples; k++) {
-    const [x, y] = evaluateCurve2d(c, k / samples)
+    const t = first + ((last - first) * k) / samples
+    const [x, y] = evaluateCurve2d(c, t)
     const [u, v] = uv(x, y)
     raw.push(kernel.pointOnSurface(face, u, v))
   }

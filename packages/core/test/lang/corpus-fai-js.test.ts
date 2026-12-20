@@ -83,6 +83,9 @@ describe('.fai.js 语料 — 量纲判据基线', () => {
     for (const file of files) {
       const rel = relative(repoRoot, file).split(sep).join('/')
       if (SYNTAX_FIXTURES.has(rel)) continue
+      // Conformance cases include intentional negative fixtures (invalid syntax,
+      // unsupported ops, etc.); they are validated by the conformance suite.
+      if (rel.startsWith('packages/tests/conformance/cases/')) continue
       const result = runtime.check(readFileSync(file, 'utf8'))
       if (result.ok) continue
       const err = result.errors[0]

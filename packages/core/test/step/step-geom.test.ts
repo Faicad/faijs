@@ -334,27 +334,41 @@ const FIXTURE_NAMES = ['box_boss', 'cube5', 'Dir_A', 'Pneu_rebuilt'] as const
  */
 function projectSeamCurvesForOracle(report: StepGeomReport, text: string): StepGeomReport {
   const entities = parseStepText(text).entities
+  const { bboxTextApprox: _bboxTextApprox, ...reportBase } = report
   return {
-    ...report,
+    ...reportBase,
     faces: report.faces.map((face) => ({
       ...face,
-      loops: face.loops.map((loop) => ({
-        ...loop,
-        edges: loop.edges.map((edge) => {
-          if (edge.curve === null) return edge
-          if (entities.get(edge.curve)?.type !== 'SEAM_CURVE') return edge
-          return {
-            edge: edge.edge,
-            curve: edge.curve,
-            type: null,
-            v1: edge.v1,
-            v2: edge.v2,
-            p1: edge.p1,
-            p2: edge.p2,
-            ...(edge.oriented === undefined ? {} : { oriented: edge.oriented }),
-          }
-        }),
-      })),
+      loops: face.loops.map((loop) => {
+        // `orderedEdges` / `points` / `closed` are additive faijs fields; the
+        // frozen Python oracle only carries the original loop shape.
+        const { orderedEdges: _orderedEdges, points: _points, closed: _closed, ...loopBase } = loop
+        return {
+          ...loopBase,
+          edges: loop.edges.map((edge) => {
+            // Angle radian mirrors are additive faijs fields; the frozen Python
+            // oracle only carries the original degree fields.
+            const {
+              start_angle_rad: _startAngleRad,
+              end_angle_rad: _endAngleRad,
+              ccw_sweep_rad: _ccwSweepRad,
+              ...edgeBase
+            } = edge
+            if (edge.curve === null) return edgeBase
+            if (entities.get(edge.curve)?.type !== 'SEAM_CURVE') return edgeBase
+            return {
+              edge: edge.edge,
+              curve: edge.curve,
+              type: null,
+              v1: edge.v1,
+              v2: edge.v2,
+              p1: edge.p1,
+              p2: edge.p2,
+              ...(edge.oriented === undefined ? {} : { oriented: edge.oriented }),
+            }
+          }),
+        }
+      }),
     })),
   }
 }
@@ -436,8 +450,9 @@ describe('step-geom golden report text', () => {
     const oracleText = readFileSync(`${STEP_REVERSE_FIXTURES}box_boss.geom.txt`, 'utf8').replace(/\r\n/g, '\n')
     const actualLines = formatAnalyzeGeometryReport(report).split('\n')
     const oracleLines = oracleText.split('\n')
+    const normalizeBboxLabel = (line: string) => line.replace(/^bbox \(text approx\):/, 'bbox:')
     expect(actualLines[0]).toBe(`file: ${textFile}`)
-    expect(actualLines.slice(1)).toEqual(oracleLines.slice(1))
+    expect(actualLines.slice(1).map(normalizeBboxLabel)).toEqual(oracleLines.slice(1))
   })
 
   it('formatAnalyzeGeometryReport matches analyze_geom.py output (Pneu_rebuilt)', () => {
@@ -447,8 +462,9 @@ describe('step-geom golden report text', () => {
     const oracleText = readFileSync(`${STEP_REVERSE_FIXTURES}Pneu_rebuilt.geom.txt`, 'utf8').replace(/\r\n/g, '\n')
     const actualLines = formatAnalyzeGeometryReport(report).split('\n')
     const oracleLines = oracleText.split('\n')
+    const normalizeBboxLabel = (line: string) => line.replace(/^bbox \(text approx\):/, 'bbox:')
     expect(actualLines[0]).toBe(`file: ${textFile}`)
-    expect(actualLines.slice(1)).toEqual(oracleLines.slice(1))
+    expect(actualLines.slice(1).map(normalizeBboxLabel)).toEqual(oracleLines.slice(1))
   })
 
   it('resolves SEAM_CURVE edges that the Python oracle leaves untyped', () => {

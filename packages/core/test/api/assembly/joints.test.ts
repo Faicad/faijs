@@ -23,9 +23,9 @@ function revolute(
     parent: 'base',
     child: 'arm',
     axis: { origin: [0, 0, 10], direction: [0, 0, 1] },
-    min: 0,
-    max: 120,
-    value: 30,
+    minDeg: 0,
+    maxDeg: 120,
+    valueDeg: 30,
     ...overrides,
   }
 }
@@ -41,13 +41,16 @@ describe('J1: buildJoint — revolute/prismatic 单 DOF 映射', () => {
     expect(j.dofs[0]!.axis).toEqual([0, 0, 1])
     expect(j.axis.origin).toEqual([0, 0, 10])
     expect(j.axis.direction).toEqual([0, 0, 1])
+    expect(j.minDeg).toBe(0)
+    expect(j.maxDeg).toBe(120)
+    expect(j.valueDeg).toBe(30)
     expect(j.min).toBe(0)
-    expect(j.max).toBe(120)
-    expect(j.value).toBe(30)
+    expect(j.max).toBeCloseTo(Math.PI * 120 / 180, 12)
+    expect(j.value).toBeCloseTo(Math.PI * 30 / 180, 12)
     // clamp 上界
-    expect(buildJoint(revolute({ value: 200 })).value).toBe(120)
+    expect(buildJoint(revolute({ valueDeg: 200 })).valueDeg).toBe(120)
     // clamp 下界
-    expect(buildJoint(revolute({ value: -5 })).value).toBe(0)
+    expect(buildJoint(revolute({ valueDeg: -5 })).valueDeg).toBe(0)
   })
 
   it('prismatic: single translation DOF, axis direction passthrough, value clamped', () => {

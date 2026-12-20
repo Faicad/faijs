@@ -121,15 +121,16 @@ describe('buildEdgeOnSurface (E3 sample→surface→interpolate)', () => {
     ])
   })
 
-  it('a curve with many sampled points yields an interpolated spline of mapped surface points', () => {
+  it('a closed circle sampled over its full [0,2π] domain yields an interpolated spline of mapped points', () => {
     const r = recordingKernel(7)
     const face = { kind: 'face' } as unknown as never
-    // u = 2x keeps the full circle distinct; every point lies on z=7.
-    const uv = (x: number, _y: number) => [x * 2, 0] as [number, number]
+    // Map both x and y so every sample around the circle stays distinct; every
+    // point lies on z=7.
+    const uv = (x: number, y: number) => [x * 2, y] as [number, number]
     const edge = buildEdgeOnSurface(r.k, face, uv, makeCircle2d(2, 1, 1, true), 6)
     expect(edge).toEqual({ kind: 'spline' })
     expect(r.splines).toHaveLength(1)
-    expect(r.splines[0]).toHaveLength(7) // samples+1
+    expect(r.splines[0]).toHaveLength(7) // samples+1 over [0,2π]
     for (const p of r.splines[0]!) {
       expect(p.z).toBe(7) // every mapped point lies on the surface plane z=7
     }

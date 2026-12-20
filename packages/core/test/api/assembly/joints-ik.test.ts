@@ -27,18 +27,18 @@ function planar2Link() {
         parent: P('base'),
         child: P('link1'),
         axis: { origin: [0, 0, 0] as AssemblyVec3, direction: [0, 0, 1] as AssemblyVec3 },
-        min: -180,
-        max: 180,
-        value: 0,
+        minDeg: -180,
+        maxDeg: 180,
+        valueDeg: 0,
       },
       {
         type: 'revolute' as const,
         parent: P('link1'),
         child: P('link2'),
         axis: { origin: [10, 0, 0] as AssemblyVec3, direction: [0, 0, 1] as AssemblyVec3 },
-        min: -180,
-        max: 180,
-        value: 0,
+        minDeg: -180,
+        maxDeg: 180,
+        valueDeg: 0,
       },
     ],
   }
@@ -80,18 +80,21 @@ describe('J10: cad.jointTrajectory — 步数 / t∈[0,1] / 端点值', () => {
           parent: P('base'),
           child: P('arm'),
           axis: { origin: [0, 0, 0] as AssemblyVec3, direction: [0, 0, 1] as AssemblyVec3 },
-          min: -180,
-          max: 180,
-          value: 0,
+          minDeg: -180,
+          maxDeg: 180,
+          valueDeg: 0,
         },
       ],
       from: { arm: 0 },
-      to: { arm: 120 },
+      to: { arm: (2 * Math.PI) / 3 },
       steps: 2,
     })
     expect(samples.length).toBe(3)
     expect(samples.map((s) => s.t)).toEqual([0, 0.5, 1])
-    expect(samples.map((s) => s.values['arm']![0])).toEqual([0, 60, 120])
+    const values = samples.map((s) => s.values['arm']![0]!)
+    expect(values[0]).toBeCloseTo(0, 12)
+    expect(values[1]).toBeCloseTo(Math.PI / 3, 12)
+    expect(values[2]).toBeCloseTo((2 * Math.PI) / 3, 12)
     // 端点 t=1：arm 绕 z 转 120° → faijs 序 [0,0,sin60,cos60]
     const end = samples[2]!.poses.get('arm')!
     expect(end.position).toEqual([0, 0, 0])

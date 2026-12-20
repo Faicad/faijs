@@ -15,8 +15,13 @@ describe('normalizeEllipseRadii', () => {
   it('keeps major axis horizontal when h >= v', () => {
     expect(normalizeEllipseRadii(5, 3, 0)).toEqual({ majorRadius: 5, minorRadius: 3, rotationAngle: 0 })
   })
-  it('swaps radii and adds 90 when h < v', () => {
-    expect(normalizeEllipseRadii(3, 5, 10)).toEqual({ majorRadius: 5, minorRadius: 3, rotationAngle: 100 })
+  it('swaps radii and adds π/2 (90°) when h < v', () => {
+    const rotationAngle = 0.3
+    expect(normalizeEllipseRadii(3, 5, rotationAngle)).toEqual({
+      majorRadius: 5,
+      minorRadius: 3,
+      rotationAngle: rotationAngle + Math.PI / 2,
+    })
   })
 })
 

@@ -45,8 +45,10 @@ export const BOOLEAN_AUTO_FUZZY = 1e-6
  * 自动恢复的几何复杂度预算（输入面数总和）。
  *
  * 实测：高面数 NURBS 装配（如 296 面叶片 + 33 面盘体）上 `unifySameDomain` / fuzzy
- * 成组布尔可能卡住数分钟；而恢复阶梯针对的共面/微小重叠 band、孔阵列都是低面数
- * 几何。超过预算的输入只跑廉价的 R1（拆容器），跳过 R2–R4 并在 attempts 记 skipped。
+ * 成组布尔可能卡住数分钟；恢复阶梯针对的共面/微小重叠 band、孔阵列都是低面数
+ * 几何。超过预算的输入跳过 R2–R4 并在 attempts 记 skipped；R1 仅在单 solid 容器
+ * 拆成等量输入时保留（如 nb→solid 的体检恢复），多 solid 容器拆分导致操作数增多、
+ * 高面数重算会被放大，超过预算时同样记 skipped。
  */
 const MAX_AUTO_RECOVERY_FACES = 128
 
@@ -337,19 +339,30 @@ export function runGuardedBoolean(ctx: BooleanRecoveryContext): BooleanGuardedOu
     return { result: candidate, report, recovered: true, method, attempts }
   }
 
+  // 输入复杂度预算：高面数输入上重算本身很贵，用于限制后续各级及多 solid 拆分的重算。
+  const inputFaces = totalInputFaces(kernel, ctx.inputs)
+  const overBudget = inputFaces !== undefined && inputFaces > MAX_AUTO_RECOVERY_FACES
+  const budgetSkip = `input faces ${inputFaces} exceed auto-recovery budget ${MAX_AUTO_RECOVERY_FACES}`
+
   // ── R1：compound 拆 solid 成员重算 ───────────────────────────────────────
   const exploded = explodeCompoundSolids(ctx.inputs)
   if (!exploded.changed) {
     attempts.push({ method: 'explode-solids', outcome: 'skipped', message: 'no compound/compsolid input' })
+  } else if (overBudget && exploded.shapes.length > ctx.inputs.length) {
+    // 单 solid 容器拆成 1 份输入（如 nb→solid）仍走 R1；多 solid 容器会扩出更多
+    // 操作数、把高面数重算放大成多次 NURBS 布尔（叶片回归案例 C 实测 >50min），
+    // 超过预算时跳过（与 R2–R4 同一预算口径）。
+    attempts.push({
+      method: 'explode-solids',
+      outcome: 'skipped',
+      message: `${budgetSkip}; exploded inputs ${exploded.shapes.length} > ${ctx.inputs.length}`,
+    })
   } else {
     const hit = tryRung('explode-solids', exploded.shapes, () => ctx.rerun(exploded.shapes))
     if (hit !== undefined) return hit
   }
 
   // ── R2：输入 unifySameDomain 后重算（临时句柄用后释放） ─────────────────
-  const inputFaces = totalInputFaces(kernel, ctx.inputs)
-  const overBudget = inputFaces !== undefined && inputFaces > MAX_AUTO_RECOVERY_FACES
-  const budgetSkip = `input faces ${inputFaces} exceed auto-recovery budget ${MAX_AUTO_RECOVERY_FACES}`
   let unifyTemps: BrepHandle[] = []
   let rerunResult: Shape | undefined
   let unified: { shapes: Shape[]; temps: BrepHandle[] } | undefined

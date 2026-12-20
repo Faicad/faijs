@@ -73,9 +73,9 @@ export function revolveProfile(
   angleRad: number,
 ): BrepHandle {
   const kern = k()
-  // L1 中立名是 `revolveVec`（角度**度**），本包内部口径是弧度 → 显式换算。
+  // L1 中立名是 `revolveVec`，角度口径与内核一致均为弧度（不再做度换算）。
   return orientOutward(
-    kern.makeSolid(kern.revolveVec(profile, axis.point, axis.direction, (angleRad * 180) / Math.PI)),
+    kern.makeSolid(kern.revolveVec(profile, axis.point, axis.direction, angleRad)),
   )
 }
 

@@ -36,7 +36,7 @@ export type PreviewConstraintType =
  * @param type - the constraint type.
  * @param refEntity - the reference-side solver entity.
  * @param depEntity - the dependent-side solver entity.
- * @param value - distance/angle 用（定距 mm / 夹角 deg）。
+ * @param value - distance/angle 用（定距 mm / 夹角 rad）。
  * @returns the dependent-side AssemblyTransform (index = -1).
  * @throws Error on entity type mismatch / non-convergence / dep not positioned.
  */

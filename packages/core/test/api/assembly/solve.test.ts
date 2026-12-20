@@ -228,7 +228,7 @@ describe('T6: 直译约束对照 brepjs solveConstraints 直算', () => {
     }]
     const out = solveOne(constraints)
     const direct = solveConstraints(['p0', 'p1'], [{
-      type: 'angle', valueDeg: 90,
+      type: 'angle', value: Math.PI / 2,
       entityA: { node: 'p0', entity: { type: 'plane', origin: [0, 0, 0], normal: [0, 0, 1] } },
       entityB: { node: 'p1', entity: { type: 'plane', origin: [0, 0, 5], normal: [0, 0, 1] } },
     }])

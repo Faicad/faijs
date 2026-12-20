@@ -168,6 +168,11 @@ export interface SphericalOptions {
 // by resolveAnglePair; rotation DOFs accept only *Deg/*Rad dual fields.
 import { resolveAnglePair, RAD_TO_DEG } from '../../../units';
 
+/** Keep degree mirrors numerically clean after rad → deg round trips. */
+function cleanDeg(rad: number): number {
+  return Math.round(rad * RAD_TO_DEG * 1e9) / 1e9
+}
+
 // ---------------------------------------------------------------------------
 // Construction
 // ---------------------------------------------------------------------------
@@ -210,7 +215,7 @@ function makeDof(
     const value = clamp(resolveAnglePair(opts, 'value', { defaultRad: 0, label: 'joint.value' })!, min, max);
     return {
       kind, axis: unit(axis), min, max, value,
-      minDeg: min * RAD_TO_DEG, maxDeg: max * RAD_TO_DEG, valueDeg: value * RAD_TO_DEG,
+      minDeg: cleanDeg(min), maxDeg: cleanDeg(max), valueDeg: cleanDeg(value),
     };
   }
   const a = opts.min ?? defMin;
@@ -385,7 +390,7 @@ export function setJointValues(joint: Joint, values: readonly number[]): Joint {
     if (v === undefined) return d;
     const value = clamp(v, d.min, d.max);
     return d.kind === 'rotation'
-      ? { ...d, value, valueDeg: value * RAD_TO_DEG }
+      ? { ...d, value, valueDeg: cleanDeg(value) }
       : { ...d, value };
   });
   const primary = dofs[0];
