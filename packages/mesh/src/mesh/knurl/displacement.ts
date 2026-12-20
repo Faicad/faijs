@@ -14,6 +14,7 @@ import { Vec3 as Vec3C } from '@faicad/faijs/math3d'
 import type { Shape } from '@faicad/faijs/shape/types'
 import { QuantizedPointMap } from './meshIndex'
 import { computeUV, getCubicBlendWeights, type MappingSettings } from './mapping'
+import { resolveAnglePair } from '@faicad/faijs/units'
 
 /**
  * Displacement settings: the mapping settings plus the amplitude, optional
@@ -23,8 +24,12 @@ export interface DisplacementSettings extends MappingSettings {
   mappingMode: number
   amplitude: number
   symmetricDisplacement?: boolean
-  bottomAngleLimit?: number
-  topAngleLimit?: number
+  /** 底面角度遮罩双输入（`bottomAngleLimitDeg`/`bottomAngleLimitRad`，互斥；默认 0）。 */
+  bottomAngleLimitDeg?: number
+  bottomAngleLimitRad?: number
+  /** 顶面角度遮罩双输入（`topAngleLimitDeg`/`topAngleLimitRad`，互斥；默认 0）。 */
+  topAngleLimitDeg?: number
+  topAngleLimitRad?: number
 }
 
 interface Bounds {
@@ -67,6 +72,9 @@ export function applyDisplacement(
   const posAttr = geometry.positions
   const nrmAttr = geometry.normals || new Float32Array(posAttr.length)
   const count = posAttr.length / 3
+  const bottomAngleLimitRad = resolveAnglePair(settings, 'bottomAngleLimit', { defaultRad: 0, label: 'displacement' })!
+  const topAngleLimitRad = resolveAnglePair(settings, 'topAngleLimit', { defaultRad: 0, label: 'displacement' })!
+  const rotationRad = resolveAnglePair(settings, 'rotation', { defaultRad: 0, label: 'displacement' })!
 
   const newPos = new Float32Array(count * 3)
   const newNrm = new Float32Array(count * 3)
@@ -127,13 +135,11 @@ export function applyDisplacement(
 
     const faceArea = faceNrm.length()
     const faceNzNorm = faceArea > 1e-12 ? faceNrm.z / faceArea : 0
-    const faceAngle = Math.acos(Math.abs(faceNzNorm)) * (180 / Math.PI)
+    const faceAngle = Math.acos(Math.abs(faceNzNorm))
     const angleMasked =
       faceNzNorm < 0
-        ? (settings.bottomAngleLimit ?? 0) > 0 &&
-          faceAngle <= (settings.bottomAngleLimit ?? 0)
-        : (settings.topAngleLimit ?? 0) > 0 &&
-          faceAngle <= (settings.topAngleLimit ?? 0)
+        ? bottomAngleLimitRad > 0 && faceAngle <= bottomAngleLimitRad
+        : topAngleLimitRad > 0 && faceAngle <= topAngleLimitRad
 
     const userExcluded = ewAttr
       ? (ewAttr[t] + ewAttr[t + 1] + ewAttr[t + 2]) / 3 > 0.99
@@ -180,11 +186,8 @@ export function applyDisplacement(
     // Cubic 模式特殊处理
     if (settings.mappingMode === 6) {
       const md = Math.max(bounds.size.x, bounds.size.y, bounds.size.z, 1e-6)
-      // Internal radians context: knurl displacement angles are already in radians
-// (knurl's paramDims handles script-face angle slots at the op entry point;
-// this is a downstream internal computation).
-// Angles are already radians; do not convert here.
-const rotRad = (settings.rotation ?? 0) * Math.PI / 180
+      // Internal radians context: rotationRad 已在解析阶段归一为弧度。
+      const rotRad = rotationRad
       const cubicBlend = settings.mappingBlend ?? 0
       const cubicBandWidth = settings.seamBandWidth ?? 0.35
 
@@ -262,8 +265,8 @@ const rotRad = (settings.rotation ?? 0) * Math.PI / 180
 
     // 防止边界顶点穿过遮罩表面
     if (maskedFrac > 0) {
-      if ((settings.bottomAngleLimit ?? 0) > 0 && newZ < tmpPos.z) newZ = tmpPos.z
-      if ((settings.topAngleLimit ?? 0) > 0 && newZ > tmpPos.z) newZ = tmpPos.z
+      if (bottomAngleLimitRad > 0 && newZ < tmpPos.z) newZ = tmpPos.z
+      if (topAngleLimitRad > 0 && newZ > tmpPos.z) newZ = tmpPos.z
     }
 
     newPos[i * 3] = newX

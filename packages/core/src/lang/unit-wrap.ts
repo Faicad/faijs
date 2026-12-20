@@ -3,7 +3,7 @@
  *
  * 仅用于脚本显式 `cad.setUnits(...)` 声明了非基本默认单位的维度：例如
  * `cad.setUnits({ angle: 'degree' })` 时把裸数字参数包成
- * `(<源>) * DEGREE`，`cad.setUnits({ length: 'inch' })` 时包成 `* INCH`。
+ * `DEGREE(<源>)`，`cad.setUnits({ length: 'inch' })` 时包成 `* INCH`。
  * 默认角度单位是弧度，不做任何数值猜测，也不改写 `Math.PI` 等表达式。
  *
  * 在文本层改写而不改 AST：
@@ -37,7 +37,10 @@ export function applyUnitWraps(code: string, wraps?: readonly UnitWrapRange[]): 
   for (const w of uniq) {
     const src = out.slice(w.start, w.end)
     const unit = w.unit ?? 'RADIAN'
-    out = `${out.slice(0, w.start)}(${src}) * ${unit}${out.slice(w.end)}`
+    const wrapped = unit === 'DEGREE' || unit === 'RADIAN'
+      ? `${unit}(${src})`
+      : `(${src}) * ${unit}`
+    out = `${out.slice(0, w.start)}${wrapped}${out.slice(w.end)}`
   }
   return out
 }

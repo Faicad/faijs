@@ -13,8 +13,8 @@ async function main(): Promise<void> {
   await initOCCT()
   const kernel = gearKernel()
   const cases = [
-    { id: 'worm-basic', params: { module: 1.0, lead_angle: 20.0, n_threads: 1, length: 10.0 } },
-    { id: 'worm-2threads', params: { module: 1.0, lead_angle: 15.0, n_threads: 2, length: 10.0 } },
+    { id: 'worm-basic', params: { module: 1.0, lead_angle_deg: 20.0, n_threads: 1, length: 10.0 } },
+    { id: 'worm-2threads', params: { module: 1.0, lead_angle_deg: 15.0, n_threads: 2, length: 10.0 } },
   ]
   for (const strategy of SPLINE_FACE_STRATEGIES) {
     for (const c of cases) {

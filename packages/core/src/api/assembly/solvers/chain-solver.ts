@@ -255,7 +255,7 @@ function solveMate(c: SolverConstraint, ref: SolverEntity, dep: SolverEntity): P
     case 'concentric':
       return solveConcentric(ref, dep);
     case 'angle':
-      return solveAngle(ref, dep, ((c.value ?? 0) * Math.PI) / 180);
+      return solveAngle(ref, dep, c.value ?? 0);
     default: {
       // coincident (extra = 0) / distance (extra = value). isSupportedPair has
       // already filtered out unsupported pairs upstream, so a null here means

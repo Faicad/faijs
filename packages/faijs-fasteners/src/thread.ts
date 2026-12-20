@@ -401,6 +401,8 @@ export function isoThreadDimensions(
   p: Pick<IsoThreadParams, 'major_diameter' | 'pitch' | 'external'>,
 ): {
   threadAngle: number
+  /** 牙型角弧度等价字段（`threadAngle` 为度，60°）。 */
+  threadAngleRad: number
   hParameter: number
   minRadius: number
   apexRadius: number
@@ -414,6 +416,7 @@ export function isoThreadDimensions(
   const minRadius = (p.major_diameter - 2 * (5 / 8) * hParameter) / 2
   return {
     threadAngle,
+    threadAngleRad: threadAngle * DEG,
     hParameter,
     minRadius,
     apexRadius: external ? p.major_diameter / 2 : minRadius,

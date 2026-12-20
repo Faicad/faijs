@@ -1,10 +1,11 @@
+import { resolveAnglePair } from '@faicad/faijs/units'
 /**
  * profile — SpurGear 齿廓与齿面点阵（cq_gears `spur_gear.py` 的数学部分）
  *
  * 只做**纯数学**，不碰内核：输出的是点集，可直接与 Python 侧
  * `SpurGear.t_lflank_pts` 等内部数组逐点比对（见 `profile.test.ts`）。
  *
- * 参数名**逐字沿用 Python**（`module` / `teeth_number` / `pressure_angle` …），
+ * 参数名**逐字沿用 Python**（`module` / `teeth_number` / `pressure_angle_deg` …），
  * 这样 `regression_test_cases.json` 可以零转换直接喂进来。
  */
 
@@ -32,8 +33,10 @@ export interface SpurGearParams {
   module: number
   teeth_number: number
   width: number
-  pressure_angle?: number
-  helix_angle?: number
+  pressure_angle_deg?: number
+  pressure_angle_rad?: number
+  helix_angle_deg?: number
+  helix_angle_rad?: number
   clearance?: number
   backlash?: number
   addendum_coeff?: number | null
@@ -42,15 +45,17 @@ export interface SpurGearParams {
 
 /** HyperbolicGear 构造参数（参数名逐字沿用 `crossed_helical_gear.py::HyperbolicGear.__init__`）。
  *
- * 与 `SpurGear` 不同：把 `helix_angle` 换成**显式** `twist_angle`（度），其余齿轮几何
- * 仍是标准渐开线（它继承 `SpurGear`，`__init__` 内部以 `helix_angle=0.0` 调用父类）。 */
+ * 与 `SpurGear` 不同：把 `helix_angle_deg` 换成**显式** `twist_angle_deg`（度），其余齿轮几何
+ * 仍是标准渐开线（它继承 `SpurGear`，`__init__` 内部以 `helix_angle_deg=0.0` 调用父类）。 */
 export interface HyperbolicGearParams {
   module: number
   teeth_number: number
   width: number
-  /** 喉部扭转角（度，cq `twist_angle`）。 */
-  twist_angle: number
-  pressure_angle?: number
+  /** 喉部扭转角（度，cq `twist_angle_deg`）。 */
+  twist_angle_deg?: number
+  twist_angle_rad?: number
+  pressure_angle_deg?: number
+  pressure_angle_rad?: number
   clearance?: number
   backlash?: number
 }
@@ -68,8 +73,10 @@ export interface RingGearParams {
   teeth_number: number
   width: number
   rim_width: number
-  pressure_angle?: number
-  helix_angle?: number
+  pressure_angle_deg?: number
+  pressure_angle_rad?: number
+  helix_angle_deg?: number
+  helix_angle_rad?: number
   clearance?: number
   backlash?: number
 }
@@ -114,9 +121,9 @@ export interface SpurGearGeometry {
   rr: number
   /** 齿距角 2π/z */
   tau: number
-  /** 扭转角（弧度，= 0 当 helix_angle = 0） */
+  /** 扭转角（弧度，= 0 当 helix_angle_deg = 0） */
   twistAngle: number
-  /** 齿面点阵行数（helix_angle = 0 时为 2，否则 5） */
+  /** 齿面点阵行数（helix_angle_deg = 0 时为 2，否则 5） */
   surfaceSplines: number
   curvePoints: number
   /** 左齿廓渐开线点集 */
@@ -150,10 +157,10 @@ export function spurGearGeometry(params: SpurGearParams): SpurGearGeometry {
 
   const m = params.module
   const z = params.teeth_number
-  const a0 = (params.pressure_angle ?? 20.0) * Math.PI / 180
+  const a0 = resolveAnglePair(params, 'pressure_angle', { style: 'snake', defaultDeg: 20 })!
   const clearance = params.clearance ?? 0.0
   const backlash = params.backlash ?? 0.0
-  const helixAngle = (params.helix_angle ?? 0.0) * Math.PI / 180
+  const helixAngle = resolveAnglePair(params, 'helix_angle', { style: 'snake', defaultRad: 0 })!
   const width = params.width
 
   const d0 = m * z
@@ -232,16 +239,16 @@ export function spurGearGeometry(params: SpurGearParams): SpurGearGeometry {
  * 计算 HyperbolicGear（双曲面齿轮）的全部几何量
  * （`crossed_helical_gear.py::HyperbolicGear.__init__` 的移植）。
  *
- * 它继承 `SpurGear`，**齿廓数学与 SpurGear 同构**——父类以 `helix_angle=0.0` 构造
+ * 它继承 `SpurGear`，**齿廓数学与 SpurGear 同构**——父类以 `helix_angle_deg=0.0` 构造
  * （故 `twistAngle=0` / `surfaceSplines=2`），然后本函数**覆盖**两处：
- * - `self.twist_angle = radians(twist_angle)`：扭转角来自显式构造参数，而非 helix 推导；
+ * - `self.twist_angle_deg = radians(twist_angle_deg)`：扭转角来自显式构造参数，而非 helix 推导；
  * - `throat_r`（`throat_r = sqrt(rpx² + rpy²)`，`rpx=(r0+ln)/2`、`rpy=ht/2`、
  *   `ln=cos(twist)·r0`、`ht=sin(twist)·r0`）：喉部半径，用于齿轮对装配的 X 向偏移。
  *
  * 返回的仍是 `SpurGearGeometry`（点集布局一致），可直接喂给 `buildGearSolid` /
  * `toothFaceGrids`；`throatR` 作为扩展字段附带。
  *
- * @throws `twist_angle` 缺失（无默认值，与 Python 同款签名）由调用方负责。
+ * @throws `twist_angle_deg` 缺失（无默认值，与 Python 同款签名）由调用方负责。
  *
  * @param params 双曲面齿轮参数（模数/齿数/宽度/扭转角等）
  * @returns `SpurGearGeometry` + `throatR`
@@ -251,12 +258,13 @@ export function hyperbolicGearGeometry(params: HyperbolicGearParams): Hyperbolic
     module: params.module,
     teeth_number: params.teeth_number,
     width: params.width,
-    pressure_angle: params.pressure_angle,
+    pressure_angle_deg: params.pressure_angle_deg,
+    pressure_angle_rad: params.pressure_angle_rad,
     clearance: params.clearance,
     backlash: params.backlash,
-    helix_angle: 0.0,
+    helix_angle_deg: 0.0,
   })
-  const twistAngle = (params.twist_angle * Math.PI) / 180.0
+  const twistAngle = resolveAnglePair(params, 'twist_angle', { style: 'snake', required: true })!
   base.twistAngle = twistAngle
   base.surfaceSplines = 2
 
@@ -297,10 +305,10 @@ export function ringGearGeometry(params: RingGearParams): SpurGearGeometry {
 
   const m = params.module
   const z = params.teeth_number
-  const a0 = (params.pressure_angle ?? 20.0) * Math.PI / 180
+  const a0 = resolveAnglePair(params, 'pressure_angle', { style: 'snake', defaultDeg: 20 })!
   const clearance = params.clearance ?? 0.0
   const backlash = params.backlash ?? 0.0
-  const helixAngle = (params.helix_angle ?? 0.0) * Math.PI / 180
+  const helixAngle = resolveAnglePair(params, 'helix_angle', { style: 'snake', defaultRad: 0 })!
   const width = params.width
   // 注意：`rim_width` 只用于实体构造阶段的 rim 半径（`ring_gear.ts`），
   // 齿廓几何量本身与它无关，故此函数不读该字段。
@@ -386,8 +394,10 @@ export interface CrossedHelicalGearParams {
   module: number
   teeth_number: number
   width: number
-  pressure_angle?: number
-  helix_angle?: number
+  pressure_angle_deg?: number
+  pressure_angle_rad?: number
+  helix_angle_deg?: number
+  helix_angle_rad?: number
   clearance?: number
   backlash?: number
 }
@@ -418,10 +428,10 @@ export function crossedHelicalGearGeometry(params: CrossedHelicalGearParams): Sp
 
   const m = params.module
   const z = params.teeth_number
-  const a0 = (params.pressure_angle ?? 20.0) * Math.PI / 180
+  const a0 = resolveAnglePair(params, 'pressure_angle', { style: 'snake', defaultDeg: 20 })!
   const clearance = params.clearance ?? 0.0
   const backlash = params.backlash ?? 0.0
-  const helixAngle = (params.helix_angle ?? 0.0) * Math.PI / 180
+  const helixAngle = resolveAnglePair(params, 'helix_angle', { style: 'snake', defaultRad: 0 })!
   const width = params.width
 
   // ⚠️ 源码写法：a0（弧度）直接除以 cos(helix)，不是 tan(a0)。
@@ -498,22 +508,25 @@ export function crossedHelicalGearGeometry(params: CrossedHelicalGearParams): Sp
 
 /** BevelGear 构造参数（逐字沿用 `bevel_gear.py::BevelGear.__init__`）。
  *
- * ⚠️ 与 SpurGear 不同：用 `cone_angle`（分度锥角，度）而不是 `width`；
- * 且 `cone_angle` / `face_width` 是**位置参数**（Python 签名里排在压力角之前）。 */
+ * ⚠️ 与 SpurGear 不同：用 `cone_angle_deg`（分度锥角，度）而不是 `width`；
+ * 且 `cone_angle_deg` / `face_width` 是**位置参数**（Python 签名里排在压力角之前）。 */
 export interface BevelGearParams {
   module: number
   teeth_number: number
   /** 分度锥角（度） */
-  cone_angle: number
+  cone_angle_deg?: number
+  cone_angle_rad?: number
   /** 齿宽（沿分度锥母线的长度） */
   face_width: number
-  pressure_angle?: number
-  helix_angle?: number
+  pressure_angle_deg?: number
+  pressure_angle_rad?: number
+  helix_angle_deg?: number
+  helix_angle_rad?: number
   clearance?: number
   backlash?: number
 }
 
-/** `BevelGear` 覆写 `GearBase` 的类常量（`bevel_gear.py:32`；`helix_angle = 0` 时被改成 2）。 */
+/** `BevelGear` 覆写 `GearBase` 的类常量（`bevel_gear.py:32`；`helix_angle_deg = 0` 时被改成 2）。 */
 export const BEVEL_SURFACE_SPLINES = 12
 
 /** BevelGear 的全部派生几何量与四段齿廓点集（`BevelGear.__init__` 的产物）。
@@ -553,9 +566,9 @@ export interface BevelGearGeometry {
   coneH: number
   /** 齿镜像点方位角 mp_theta = π/z + 2·s_inv(gamma_b, gamma_p) */
   mpTheta: number
-  /** 扭转角（弧度；helix_angle = 0 时为 0） */
+  /** 扭转角（弧度；helix_angle_deg = 0 时为 0） */
   twistAngle: number
-  /** 齿面点阵行数（helix_angle = 0 时为 2，否则 12） */
+  /** 齿面点阵行数（helix_angle_deg = 0 时为 2，否则 12） */
   surfaceSplines: number
   curvePoints: number
   /** 左齿廓渐开线点集（**单位球面**） */
@@ -576,7 +589,7 @@ export interface BevelGearGeometry {
  * 高度一律用 `r·cos(gamma)` 折算到齿轮轴（+Z）上。
  *
  * @throws `gs_r <= face_width` 时抛 RangeError（Python 同款 assert）；
- *   `twist_angle` 为 NaN 时抛 Error（Python 同款 assert）。
+ *   `twist_angle_deg` 为 NaN 时抛 Error（Python 同款 assert）。
  *
  * @param params 锥齿轮参数（模数/齿数/锥角/齿宽等）
  * @returns 全部派生几何量
@@ -587,13 +600,13 @@ export function bevelGearGeometry(params: BevelGearParams): BevelGearGeometry {
 
   const m = params.module
   const z = params.teeth_number
-  const a0 = ((params.pressure_angle ?? 20.0) * Math.PI) / 180.0
+  const a0 = resolveAnglePair(params, 'pressure_angle', { style: 'snake', defaultDeg: 20 })!
   const clearance = params.clearance ?? 0.0
   const backlash = params.backlash ?? 0.0
-  const helixAngle = ((params.helix_angle ?? 0.0) * Math.PI) / 180.0
+  const helixAngle = resolveAnglePair(params, 'helix_angle', { style: 'snake', defaultRad: 0 })!
   const faceWidth = params.face_width
 
-  const gammaP = (params.cone_angle * Math.PI) / 180.0
+  const gammaP = resolveAnglePair(params, 'cone_angle', { style: 'snake', required: true })!
 
   const rp = (m * z) / 2.0
   const gsR = rp / Math.sin(gammaP)
@@ -795,8 +808,10 @@ export interface RackGearParams {
   length: number
   width: number
   height: number
-  pressure_angle?: number
-  helix_angle?: number
+  pressure_angle_deg?: number
+  pressure_angle_rad?: number
+  helix_angle_deg?: number
+  helix_angle_rad?: number
   clearance?: number
   backlash?: number
 }
@@ -843,10 +858,10 @@ export function rackGearGeometry(params: RackGearParams): RackGearGeometry {
   const ka = GEAR_BASE_CONSTANTS.ka
   const kd = GEAR_BASE_CONSTANTS.kd
   const m = params.module
-  const a0 = ((params.pressure_angle ?? 20.0) * Math.PI) / 180.0
+  const a0 = resolveAnglePair(params, 'pressure_angle', { style: 'snake', defaultDeg: 20 })!
   const clearance = params.clearance ?? 0.0
   const backlash = params.backlash ?? 0.0
-  const helixAngle = ((params.helix_angle ?? 0.0) * Math.PI) / 180.0
+  const helixAngle = resolveAnglePair(params, 'helix_angle', { style: 'snake', defaultRad: 0 })!
   const width = params.width
   const length = params.length
   const height = params.height
@@ -882,12 +897,14 @@ export function rackGearGeometry(params: RackGearParams): RackGearGeometry {
 export interface WormParams {
   module: number
   /** 导程角（度） */
-  lead_angle: number
+  lead_angle_deg?: number
+  lead_angle_rad?: number
   /** 蜗杆头数 */
   n_threads: number
   /** 蜗杆长度（轴向，沿 X） */
   length: number
-  pressure_angle?: number
+  pressure_angle_deg?: number
+  pressure_angle_rad?: number
   clearance?: number
   backlash?: number
 }
@@ -929,7 +946,7 @@ export interface WormGeometry {
  *
  * 齿廓公式与 `RackGear.__init__` **逐字同构**（梯形直线段 p1–p5）——cq 里 Worm
  * 的齿廓本来就是「展开到分度圆柱切平面上的齿条」。差异只在分度半径：
- * `d0 = n_threads·m / |tan(lead_angle)|`，以及半径向的 ra/rd。
+ * `d0 = n_threads·m / |tan(lead_angle_deg)|`，以及半径向的 ra/rd。
  *
  * @param params 蜗杆参数（模数/导程角/头数/长度等）
  * @returns 全部派生几何量
@@ -938,10 +955,10 @@ export function wormGeometry(params: WormParams): WormGeometry {
   const ka = GEAR_BASE_CONSTANTS.ka
   const kd = GEAR_BASE_CONSTANTS.kd
   const m = params.module
-  const a0 = ((params.pressure_angle ?? 20.0) * Math.PI) / 180.0
+  const a0 = resolveAnglePair(params, 'pressure_angle', { style: 'snake', defaultDeg: 20 })!
   const clearance = params.clearance ?? 0.0
   const backlash = params.backlash ?? 0.0
-  const leadAngle = (params.lead_angle * Math.PI) / 180.0
+  const leadAngle = resolveAnglePair(params, 'lead_angle', { style: 'snake', required: true })!
   const length = params.length
   const nThreads = params.n_threads
 

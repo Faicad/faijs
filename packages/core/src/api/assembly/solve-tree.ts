@@ -13,6 +13,7 @@
  */
 
 import type { Shape } from '../../shape/types'
+import { resolveRotateRadians } from '../../shape/types'
 import type { AssemblyTransform } from '../../runtime-state'
 import type { AssemblyConstraint } from './types'
 import type { SolveOptions } from './solvers/types'
@@ -21,10 +22,9 @@ import { solveGlobal } from './solvers/global-solver'
 import { poseToAssemblyTransform, isIdentityPose, type SolverPose } from './pose'
 import { quatFromAxisAngle, quatRotate, quatMultiply } from './solvers/quat'
 
-// Internal radians context: assembly rotate.angle arrives already in radians
-// (no paramDims declared for assembly; the unit-system does not process it).
+// Internal radians context: assembly rotate is normalized by resolveRotateRadians
+// (`angleDeg` / `angleRad` 互斥，旧裸名 `angle` 显式失败).
 // Angles are already radians; do not convert here.
-const DEG2RAD = Math.PI / 180
 
 /** 嵌套子装配求解结果：per-leaf 世界变换 + 诊断量。 */
 export interface AssemblyTreeSolveResult {
@@ -56,7 +56,7 @@ function nodeToPose(node: AssemblyNode): SolverPose {
     const axis: readonly [number, number, number] = node.rotate.axis
       ? [node.rotate.axis[0], node.rotate.axis[1], node.rotate.axis[2]]
       : [0, 0, 1]
-    rotation = quatFromAxisAngle(axis, node.rotate.angle * DEG2RAD)
+    rotation = quatFromAxisAngle(axis, resolveRotateRadians(node.rotate, 'AssemblyNode.rotate'))
   }
   return { position, rotation }
 }

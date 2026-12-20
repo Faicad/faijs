@@ -18,6 +18,7 @@ import {
 } from '../../boolean/csg-backend'
 import { Euler, Quat, Vec3 as Vec3C } from '@faicad/faijs/math3d'
 import { bboxDiagonal, computeBasisFromNormal, separationOffset } from '@faicad/faijs/extra/split-math'
+import { resolveAnglePair } from '@faicad/faijs/units'
 
 export { bboxDiagonal, computeBasisFromNormal, separationOffset }
 import type { Shape, SplitResult, SplitPlane, DovetailSplitParams, DowelSplitParams, TenonSplitParams, Vec3 } from '@faicad/faijs/shape/types'
@@ -111,8 +112,9 @@ export interface SplitWithParamsInput {
   normal: Vec3
   /** 切割面沿法线方向相对 bbCenter 的偏移（标量） */
   offset: number
-  /** 切割面绕法线的面内旋转（角度制，承载原 planeRotation 的 rz 分量） */
-  inPlaneAngle: number
+  /** 切割面绕法线的面内旋转：`inPlaneAngleDeg`（度）/ `inPlaneAngleRad`（弧度）双输入互斥，默认 0 弧度。 */
+  inPlaneAngleDeg?: number
+  inPlaneAngleRad?: number
   /** 源 mesh 的世界空间包围盒中心 */
   bbCenter: Vec3
   /** 源 mesh 的世界空间包围盒尺寸（用于计算 bboxWidthOnWidthDir 和爆炸位移） */
@@ -123,7 +125,9 @@ export interface SplitWithParamsInput {
     depthTolerance: number
     width: number
     widthTolerance: number
-    flapsAngle: number
+    /** 燕尾槽翼角：`flapsAngleDeg`（度）/ `flapsAngleRad`（弧度）双输入互斥。 */
+    flapsAngleDeg?: number
+    flapsAngleRad?: number
   }
   /** 定位销参数（cutMode='dowel' 时需要） */
   dowel?: {
@@ -182,7 +186,8 @@ export interface SplitWithParamsResult {
  * @returns the split result with front/back halves and derived plane data.
  */
 export async function splitWithParams(input: SplitWithParamsInput): Promise<SplitWithParamsResult> {
-  const { shape, cutMode, normal, offset, inPlaneAngle, bbCenter, bboxSize } = input
+  const { shape, cutMode, normal, offset, bbCenter, bboxSize } = input
+  const inPlaneAngle = resolveAnglePair(input, 'inPlaneAngle', { defaultRad: 0, label: 'splitWithParams' })!
 
   // 1. 从 normal + offset + bbCenter 派生切割平面参数
   const planeCenter: Vec3 = [
@@ -205,7 +210,7 @@ export async function splitWithParams(input: SplitWithParamsInput): Promise<Spli
       Math.abs(bboxSize[1] * widthDir[1]) +
       Math.abs(bboxSize[2] * widthDir[2])
     const groove = input.groove ?? {
-      depth: 0, depthTolerance: 0, width: 0, widthTolerance: 0, flapsAngle: 0,
+      depth: 0, depthTolerance: 0, width: 0, widthTolerance: 0, flapsAngleRad: 0,
     }
     const result = await computeDovetailSplit(shape, normal, planeDistance, planeCenter, widthDir, bboxWidthOnWidthDir, groove)
     front = result.front; back = result.back

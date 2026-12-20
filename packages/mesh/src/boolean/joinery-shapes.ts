@@ -43,7 +43,7 @@ export interface JoineryMeshData {
  * @param widthDir      Extrusion direction (unit vector)
  * @param depth         Trapezoid height (mm), bottom edge is this far below the cutting plane
  * @param width         Bottom edge length (mm)
- * @param angleDeg      Angle between bottom edge and slanted side (degrees)
+ * @param angleRad      Angle between bottom edge and slanted side (radians)
  * @param extrudeLength Total extrusion length along widthDir (mm)
  * @returns the wedge mesh data (positions and triangle indices).
  */
@@ -53,11 +53,10 @@ export function buildWedgeGeometry(
   widthDir: Vec3,
   depth: number,
   width: number,
-  angleDeg: number,
+  angleRad: number,
   extrudeLength: number,
 ): JoineryMeshData {
   const depthDir = vec3Normalize(vec3Cross(normal, widthDir))
-  const angleRad = (angleDeg * Math.PI) / 180
 
   const halfWidth = width / 2
   const halfTopWidth = Math.max(0, halfWidth - depth / Math.tan(angleRad))

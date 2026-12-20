@@ -6,8 +6,8 @@
  * 改参考值凑绿」的假通过，参考值必须与用例同源。
  *
  * 覆盖两条代码路径：
- * - `case08-BevelGear`：helix_angle = 0 ⇒ `surface_splines = 2`（直纹齿面）
- * - `case11-BevelGear`：helix_angle = 30 ⇒ `surface_splines = 12` + 扭转（螺旋齿面）
+ * - `case08-BevelGear`：helix_angle_deg = 0 ⇒ `surface_splines = 2`（直纹齿面）
+ * - `case11-BevelGear`：helix_angle_deg = 30 ⇒ `surface_splines = 12` + 扭转（螺旋齿面）
  *
  * ⚠️ 用例**只放这两个小件**（16 / 19 齿，各 ~25 s）。case09/10/12/13（54–138 齿，单件
  * 40 s–2.5 min）由 T2 链路 `scripts/export-ours.ts` + `scripts/compare-all.ts` 覆盖
@@ -69,9 +69,9 @@ describe('BevelGear 实体构造 vs cq_gears（体积 + bbox）', () => {
 
 describe('BevelGear 构造前置校验', () => {
   it('face_width ≥ gs_r 时显式抛错（cq assert）', () => {
-    // gs_r = (m·z/2)/sin(cone_angle)；这里取一个必然超过 gs_r 的 face_width
+    // gs_r = (m·z/2)/sin(cone_angle_deg)；这里取一个必然超过 gs_r 的 face_width
     expect(() => bevelGearGeometry({
-      module: 1, teeth_number: 16, cone_angle: 45, face_width: 12,
+      module: 1, teeth_number: 16, cone_angle_deg: 45, face_width: 12,
     })).toThrow(/face_width/)
   })
 })

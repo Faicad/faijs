@@ -67,7 +67,7 @@ function splitBrepPath(input: Shape, params: Record<string, unknown>): { front: 
       depthTolerance: (params.grooveDepthTolerance as number) ?? 0,
       width: (params.grooveWidth as number) ?? 0,
       widthTolerance: (params.grooveWidthTolerance as number) ?? 0,
-      flapsAngle: (params.grooveFlapsAngle as number) ?? 0,
+      flapsAngleRad: (params.grooveFlapsAngle as number) ?? 0,
     }
     const result = dovetailBooleanSplitBrep(kernel, inputSolid, basis, groove)
     frontSolid = result.front

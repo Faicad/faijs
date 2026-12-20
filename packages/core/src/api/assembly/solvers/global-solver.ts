@@ -23,6 +23,7 @@ import type { BrepEngineApi } from '../../../brep/engine/primitives'
 import { getBrepApi } from '../../../brep/handle-bridge'
 import type { AssemblyTransform } from '../../../runtime-state'
 import type { AssemblyConstraint, EntityRef } from '../types'
+import { resolveAngleConstraintRad } from '../types'
 import { normalizeConstraint } from '../normalize'
 import { poseToAssemblyTransform, type SolverPose } from '../pose'
 import {
@@ -49,7 +50,6 @@ import { quatMultiply, quatRotate } from './quat'
 // Internal radians context: global-solver angles are already in radians
 // (assembly rotate.angle is not a paramDims-declared script-face angle slot).
 // Angles are already radians; do not convert here.
-const DEG2RAD = Math.PI / 180
 const R_INIT = 1e-2 // B3
 const LM_LAMBDA0 = 1e-3
 const LM_MAXITER = 2000
@@ -490,7 +490,7 @@ export function solveGlobal(
         break
       }
       case 'angle': {
-        terms.push({ cid, fn: 'axis', ia, ma: mA, ib, mb: mB, val: c.value * DEG2RAD, scaleFlag: false })
+        terms.push({ cid, fn: 'axis', ia, ma: mA, ib, mb: mB, val: resolveAngleConstraintRad(c), scaleFlag: false })
         break
       }
       case 'parallel': {

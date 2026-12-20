@@ -7,7 +7,7 @@ import { GEAR_SPLINE_FACE_STRATEGIES } from '../../src/kernel'
 
 const params = {
   module: 2.536741155560594, teeth_number: 177, width: 745.762991226348,
-  pressure_angle: 9.55654464615509, helix_angle: -42.3844626871869,
+  pressure_angle_deg: 9.55654464615509, helix_angle_deg: -42.3844626871869,
 }
 const g = spurGearGeometry(params)
 console.log(`ra*2=${g.ra * 2}`)

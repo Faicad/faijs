@@ -29,6 +29,7 @@
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { PrimitiveType } from './types'
+import { resolveAnglePair } from '../units'
 import { reconstructSolidFromMesh } from '../occt-kernel/meshReconstruct'
 import { rejectAlignParams, resolvePnt } from '../anchor'
 import type {
@@ -217,7 +218,7 @@ function coneToCadSolid(kernel: BrepEngineApi, params: ConeParams): BrepHandle {
 function wedgeToCadSolid(kernel: BrepEngineApi, params: WedgeParams): BrepHandle {
   const width = params.width                    // 底边长度（沿 Y）
   const height = params.height                  // 梯形高（沿 Z）
-  const angleRad = params.angle               // 底边与斜边的夹角（弧度）
+  const angleRad = resolveAnglePair(params, 'angle', { required: true, label: 'wedge' })! // 底边与斜边的夹角（弧度）
   const length = params.length                  // 拉伸总长（沿 X）
   const halfExtrude = length / 2
   const hw = width / 2
@@ -282,7 +283,7 @@ export type PrimitiveParams = BoxParams | SphereParams | CylinderParams | ConePa
  * 将旧的 size 数字转换为对应类型的完整 params（向后兼容）。
  *
  * - cube: { size: size }
- * - wedge:   { width: size, height: size/2, angle: Math.PI / 3, length: 50 }
+ * - wedge:   { width: size, height: size/2, angleRad: Math.PI / 3, length: 50 }
  * - sphere:     { radius: size / 2 }
  * - cylinder:   { radius: size / 2, height: size }
  * - cone:       { radiusBottom: size / 2, radiusTop: 0, height: size }
@@ -299,7 +300,7 @@ function sizeToParams(type: PrimitiveType | 'screw' | 'text', size: number): Pri
     case 'cone':
       return { radiusBottom: size / 2, radiusTop: 0, height: size }
     case 'wedge':
-      return { width: size, height: size / 2, angle: Math.PI / 3, length: 50 }
+      return { width: size, height: size / 2, angleRad: Math.PI / 3, length: 50 }
     default:
       throw new Error(`sizeToParams does not support primitive type "${type}" (use geometry data)`)
   }

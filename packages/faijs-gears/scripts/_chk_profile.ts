@@ -53,7 +53,7 @@ for (const [name, ours] of segs) {
 }
 
 console.log('derived:')
-console.log('  twistAngle ours=' + g.twistAngle + ' ref=' + derived.twist_angle)
+console.log('  twistAngle ours=' + g.twistAngle + ' ref=' + derived.twist_angle_deg)
 console.log('  r0 ours=' + g.r0 + ' ref=' + derived.r0)
 console.log('  rb ours=' + g.rb + ' ref=' + derived.rb)
 console.log('  rr ours=' + g.rr + ' ref=' + derived.rr)

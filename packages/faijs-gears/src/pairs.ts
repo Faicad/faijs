@@ -11,7 +11,7 @@
  *
  * ```python
  * loc = cq.Location()
- * loc *= cq.Location(cq.Vector(0, 0, gear.cone_h), cq.Vector(0, 1, 0), degrees(axis_angle))
+ * loc *= cq.Location(cq.Vector(0, 0, gear.cone_h), cq.Vector(0, 1, 0), degrees(axis_angle_deg))
  * loc *= cq.Location(cq.Vector(0, 0, -pinion.cone_h))
  * if pinion.z % 2 == 0:
  *     loc *= cq.Location(cq.Vector(0, 0, 0), cq.Vector(0, 0, 1), degrees(pi / pinion.z))
@@ -33,7 +33,7 @@
  * |---|---|---|
  * | C | `Location((0,0,0), Z, degrees(pi/z))`，**仅 pinion 齿数为偶** | 绕 Z 转过原点转 `π/z` |
  * | B | `Location((0,0,-pinion.cone_h))` | 沿 Z 平移 `-pinionConeH` |
- * | A | `Location((0,0,gear.cone_h), Y, degrees(axis_angle))` | 绕 Y 转过原点转 `axisAngle`，再沿 Z 平移 `+gearConeH` |
+ * | A | `Location((0,0,gear.cone_h), Y, degrees(axis_angle_deg))` | 绕 Y 转过原点转 `axisAngle`，再沿 Z 平移 `+gearConeH` |
  *
  * gear 不加任何定位（Python 用 `cq.Location()` 恒等）。
  *
@@ -42,10 +42,11 @@
  * - **pinion 不传 `clearance`**：Python 侧 `BevelGearPair.__init__` 给 gear 传了
  *   `clearance`、给 pinion 只传了 `backlash`（`clearance` 落回默认 0.0）。
  *   本实现逐字保持这个不对称。
- * - **pinion 的螺旋角取负**：`-helix_angle`（一对锥齿轮的旋向相反）。
+ * - **pinion 的螺旋角取负**：`-helix_angle_deg`（一对锥齿轮的旋向相反）。
  */
 
 import type { BrepHandle } from '@faicad/faijs'
+import { resolveAnglePair } from '@faicad/faijs/units'
 import type { GearKernel, GearAxis } from './kernel'
 import { bevelGearGeometry, type BevelGearGeometry, type BevelGearParams } from './profile'
 import { buildBevelGearSolid, type BuildBevelGearOptions } from './bevel_gear'
@@ -59,10 +60,13 @@ export interface BevelGearPairParams {
   /** 小轮齿数（cq `pinion_teeth`）。 */
   pinion_teeth: number
   face_width: number
-  /** 轴交角（度，cq `axis_angle`，默认 90）。 */
-  axis_angle?: number
-  pressure_angle?: number
-  helix_angle?: number
+  /** 轴交角（度，cq `axis_angle_deg`，默认 90）。 */
+  axis_angle_deg?: number
+  axis_angle_rad?: number
+  pressure_angle_deg?: number
+  pressure_angle_rad?: number
+  helix_angle_deg?: number
+  helix_angle_rad?: number
   clearance?: number
   backlash?: number
 }
@@ -146,7 +150,7 @@ export function bevelPairExportParts(
  * @returns 大轮 / 小轮的分度锥角（度）
  */
 export function bevelPairConeAngles(params: BevelGearPairParams): { gearDeg: number; pinionDeg: number } {
-  const axis = ((params.axis_angle ?? 90.0) * Math.PI) / 180.0
+  const axis = resolveAnglePair(params, 'axis_angle', { style: 'snake', defaultDeg: 90 })!
   const sinA = Math.sin(axis)
   const cosA = Math.cos(axis)
   const ratio = params.pinion_teeth / params.gear_teeth
@@ -186,7 +190,7 @@ export function placePinion(
 /**
  * 构建一对锥齿轮（`BevelGearPair`）。
  *
- * 两件都走 `buildBevelGearSolid`；差异只在参数：pinion 拿 `-helix_angle`，
+ * 两件都走 `buildBevelGearSolid`；差异只在参数：pinion 拿 `-helix_angle_deg`，
  * 且**不传** `clearance`（逐字复刻 Python 的不对称传参）。
  *
  * @param kernel 双句柄（`GearKernel`：L1 面 + occt 平台面，见 `kernel/gears.ts`）
@@ -199,7 +203,8 @@ export function buildBevelGearPair(
   params: BevelGearPairParams,
   options: BuildBevelGearPairOptions = {},
 ): BevelGearPairBuild {
-  const axisAngleDeg = params.axis_angle ?? 90.0
+  const axisAngleRad = resolveAnglePair(params, 'axis_angle', { style: 'snake', defaultDeg: 90 })!
+  const axisAngleDeg = (axisAngleRad * 180) / Math.PI
   const { gearDeg, pinionDeg } = bevelPairConeAngles(params)
 
   const common: BuildBevelGearOptions = {}
@@ -211,23 +216,26 @@ export function buildBevelGearPair(
   const gearParams: BevelGearParams = {
     module: params.module,
     teeth_number: params.gear_teeth,
-    cone_angle: gearDeg,
+    cone_angle_deg: gearDeg,
     face_width: params.face_width,
   }
-  if (params.pressure_angle !== undefined) gearParams.pressure_angle = params.pressure_angle
-  if (params.helix_angle !== undefined) gearParams.helix_angle = params.helix_angle
+  if (params.pressure_angle_deg !== undefined) gearParams.pressure_angle_deg = params.pressure_angle_deg
+  if (params.pressure_angle_rad !== undefined) gearParams.pressure_angle_rad = params.pressure_angle_rad
+  if (params.helix_angle_deg !== undefined) gearParams.helix_angle_deg = params.helix_angle_deg
+  if (params.helix_angle_rad !== undefined) gearParams.helix_angle_rad = params.helix_angle_rad
   if (params.clearance !== undefined) gearParams.clearance = params.clearance
   if (params.backlash !== undefined) gearParams.backlash = params.backlash
 
   const pinionParams: BevelGearParams = {
     module: params.module,
     teeth_number: params.pinion_teeth,
-    cone_angle: pinionDeg,
+    cone_angle_deg: pinionDeg,
     face_width: params.face_width,
   }
-  if (params.pressure_angle !== undefined) pinionParams.pressure_angle = params.pressure_angle
+  if (params.pressure_angle_deg !== undefined) pinionParams.pressure_angle_deg = params.pressure_angle_deg
+  if (params.pressure_angle_rad !== undefined) pinionParams.pressure_angle_rad = params.pressure_angle_rad
   // 旋向相反；`clearance` 故意不传（Python 同样没传）。
-  pinionParams.helix_angle = -(params.helix_angle ?? 0.0)
+  pinionParams.helix_angle_rad = -resolveAnglePair(params, 'helix_angle', { style: 'snake', defaultRad: 0 })!
   if (params.backlash !== undefined) pinionParams.backlash = params.backlash
 
   const gearGeometry = bevelGearGeometry(gearParams)

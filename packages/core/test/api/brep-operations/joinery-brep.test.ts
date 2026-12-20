@@ -166,7 +166,7 @@ describe('dovetailBooleanSplitBrep', () => {
       depthTolerance: 0.2,
       width: 8,
       widthTolerance: 0.2,
-      flapsAngle: Math.PI / 3,
+      flapsAngleRad: Math.PI / 3,
     })
 
     expect(result.front).toBeDefined()

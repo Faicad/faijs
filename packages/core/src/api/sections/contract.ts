@@ -80,6 +80,12 @@ export interface SectionArcSegment {
   ym: number
   /** Derived sweep magnitude in degrees (>= 0). */
   sweepDeg: number
+  /** Start angle in radians (equivalent to `startDeg`). */
+  startRad: number
+  /** End angle in radians (equivalent to `endDeg`). */
+  endRad: number
+  /** Sweep magnitude in radians (equivalent to `sweepDeg`). */
+  sweepRad: number
 }
 
 /**
@@ -109,7 +115,7 @@ export function makeArcSegment(
   const [x1, y1] = pt(startDeg)
   const [x2, y2] = pt(endDeg)
   const [xm, ym] = pt(midDeg)
-  return { kind: 'arc', cx, cy, r, startDeg, endDeg, ccw, x1, y1, x2, y2, xm, ym, sweepDeg }
+  return { kind: 'arc', cx, cy, r, startDeg, endDeg, ccw, x1, y1, x2, y2, xm, ym, sweepDeg, startRad: toRadians(startDeg), endRad: toRadians(endDeg), sweepRad: toRadians(sweepDeg) }
 }
 
 /** `other` 段携带的 2D 精确样条（由 3D NURBS 控制点投影得到；投影是仿射变换，结果精确）。 */

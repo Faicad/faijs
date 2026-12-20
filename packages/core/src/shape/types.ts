@@ -4,7 +4,7 @@
  * 设计原则（§5.1）：
  * - 全部纯数据：输入输出是 ManifoldMeshData 或 JSON 值，不碰 THREE 场景、不读 store
  * - 不可变：每个 API 返回新几何，不修改输入
- * - 坐标系：右手系 +Z 向上、毫米、角度用度
+ * - 坐标系：右手系 +Z 向上、毫米、角度默认弧度（脚本显式 `DEGREE(...)` 或 `*Deg` 字段表示度）
  * - 坐标空间：所有 API 输入/输出均为**世界空间** ManifoldMeshData
  *   （局部↔世界变换由执行器负责，mesh 不感知 mesh.matrixWorld）
  *
@@ -15,10 +15,43 @@
 import type { PbrAppearance } from '../api/appearance'
 import type { ShapeMeta } from '../api/meta'
 import type { PmiSet } from '../api/pmi/types'
+import { resolveAnglePair as resolveAnglePairImpl } from '../units'
 
 // ── 基础类型 ──
 
 /** 三维坐标 / RGB 颜色元组（分量 sRGB 0–1）。 */
+/**
+ * 装配节点单轴旋转：`angleDeg`（度）与 `angleRad`（弧度）双输入互斥，旧裸名 `angle` 已删除。
+ * 由 `resolveAnglePair(rotate, 'angle')` 统一归一为弧度。
+ */
+export interface RotateTransform {
+  angleDeg?: number
+  angleRad?: number
+  axis?: Vec3
+}
+
+/** 装配节点位姿（平移 + 单轴旋转 + 可选 3×4 矩阵）。 */
+export interface ShapeTransform {
+  translate?: Vec3
+  rotate?: RotateTransform
+  matrix?: number[]
+}
+
+/** MeshShape 的位姿字段形态，与 {@link ShapeTransform} 等价。 */
+export type MeshTransform = ShapeTransform
+
+/**
+ * 解析旋转字段为弧度；`angleDeg` / `angleRad` 互斥，旧裸名 `angle` 显式失败。
+ *
+ * @param rotate - 旋转字段对象。
+ * @param label - 错误消息中的字段标签。
+ * @returns 归一后的旋转角（弧度）。
+ */
+export function resolveRotateRadians(rotate: RotateTransform, label = 'rotate'): number {
+  return resolveAnglePairImpl(rotate, 'angle', { required: true, label })!
+}
+
+/** 三维向量 `[x, y, z]`。 */
 export type Vec3 = [number, number, number]
 
 /**
@@ -130,7 +163,7 @@ export interface Shape {
    * 自身的 `children` + 本字段，**没有**平行的装配树。
    *
    * 取值形态（三种等价书写，均为可序列化纯数据）：`translate` 平移；`rotate`
-   * 单一轴角（`angle` 按本文件约定用**度**，`axis` 为轴向量）；`matrix` 3×4
+   * 单一轴角（角度双输入 `angleDeg` / `angleRad` 互斥，旧裸名 `angle` 已删除；`axis` 为轴向量）；`matrix` 3×4
    * 行主序 12 元组——即 3MF `<component transform>` 与 XCAF location 的直接形态。
    * 三者的复合顺序与形态间优先级由读侧实现固定（§5 第 4、5 步），本字段只定
    * 义取值形态。
@@ -144,7 +177,7 @@ export interface Shape {
    * （导入归一 / STL 烘焙）步之前不消费它（`export-model.test.ts` 用「带与不带
    * `transform` 的导出字节相等」钉住这一当前事实，届时翻转）。
    */
-  transform?: { translate?: Vec3; rotate?: { angle: number; axis?: Vec3 }; matrix?: number[] }
+  transform?: ShapeTransform
   /**
    * 面结构元数据：面序号 → 三角形区间 [start, count)（start/count 为三角形索引，
    * 对应 positions/indices 焊接后的三角形序列）。仅参数化 primitives 构造时记录
@@ -289,8 +322,10 @@ export interface WedgeParams {
   width: number
   /** Height of the trapezoid (mm), along the Z axis. */
   height: number
-  /** Angle between the base edge and the slope (degrees). */
-  angle: number
+  /** Angle between the base edge and the slope: `angleDeg` (degrees) / `angleRad` (radians), mutually exclusive. */
+  angleDeg?: number
+  /** Angle between the base edge and the slope in radians (mutually exclusive with `angleDeg`). */
+  angleRad?: number
   /** Total extrusion length (mm), along the X axis. */
   length: number
   center?: Vec3
@@ -363,7 +398,10 @@ export interface DovetailSplitParams {
     depthTolerance: number
     width: number
     widthTolerance: number
-    flapsAngle: number
+    /** Flap angle in degrees (mutually exclusive with `flapsAngleRad`). */
+    flapsAngleDeg?: number
+    /** Flap angle in radians (mutually exclusive with `flapsAngleDeg`). */
+    flapsAngleRad?: number
   }
 }
 

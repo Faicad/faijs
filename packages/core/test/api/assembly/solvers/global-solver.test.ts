@@ -154,7 +154,7 @@ describe('global-solver: distance / angle / fixed', () => {
   it('angle plane-plane：法向夹角 90°', () => {
     // A 法向 +Z，B 法向 +X → align 使夹角 90°：B 绕 Y 转 +90°（或等价），法向→ +Z? 需 dot=cos90=0
     const c: AssemblyConstraint[] = [
-      { type: 'angle', value: 90, a: faceRef('A', [0, 0, 0], [0, 0, 1]), b: faceRef('B', [0, 0, 0], [1, 0, 0]) },
+      { type: 'angle', valueDeg: 90, a: faceRef('A', [0, 0, 0], [0, 0, 1]), b: faceRef('B', [0, 0, 0], [1, 0, 0]) },
     ]
     const ts = solveOne(c)
     const t = ts[0]

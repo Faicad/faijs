@@ -135,10 +135,15 @@ export class BaseSketcher2d {
 
   /** The current pen angle in degrees (direction of the last segment's end tangent). */
   get penAngle(): number {
+    return this.penAngleRad * RAD2DEG
+  }
+
+  /** The current pen angle in radians (direction of the last segment's end tangent). */
+  get penAngleRad(): number {
     const last = this._lastCurve()
     if (!last) return 0
     const [dx, dy] = endTangent(last)
-    return Math.atan2(dy, dx) * RAD2DEG
+    return Math.atan2(dy, dx)
   }
 
   /**
@@ -281,11 +286,11 @@ export class BaseSketcher2d {
   /**
    * Draw a line in polar relative form.
    * @param distance - radial distance.
-   * @param angle - angle in degrees.
+   * @param angle - angle in radians.
    * @returns this pen, for chaining.
    */
   polarLine(distance: number, angle: number): this {
-    const [x, y] = polarToCartesian(distance, angle * DEG2RAD)
+    const [x, y] = polarToCartesian(distance, angle)
     return this.line(x, y)
   }
 
@@ -443,7 +448,7 @@ export class BaseSketcher2d {
    * @param end - the absolute end point.
    * @param horizontalRadius - the horizontal radius.
    * @param verticalRadius - the vertical radius.
-   * @param rotation - rotation in degrees.
+   * @param rotation - rotation in radians.
    * @param longAxis - SVG large-arc flag.
    * @param sweep - SVG sweep flag.
    * @returns this pen, for chaining.
@@ -460,7 +465,7 @@ export class BaseSketcher2d {
    * @param y - relative y end distance.
    * @param horizontalRadius - the horizontal radius.
    * @param verticalRadius - the vertical radius.
-   * @param rotation - rotation in degrees.
+   * @param rotation - rotation in radians.
    * @param longAxis - SVG large-arc flag.
    * @param sweep - SVG sweep flag.
    * @returns this pen, for chaining.
@@ -479,7 +484,7 @@ export class BaseSketcher2d {
   halfEllipseTo(end: Point2, minorRadius: number, sweep = false): this {
     const angle = polarAngle2d(end, this.pointer)
     const dist = distance2d(end, this.pointer)
-    return this.ellipseTo(end, dist / 2, minorRadius, angle * RAD2DEG, true, sweep)
+    return this.ellipseTo(end, dist / 2, minorRadius, angle, true, sweep)
   }
 
   /**

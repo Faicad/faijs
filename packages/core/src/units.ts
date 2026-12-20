@@ -525,15 +525,21 @@ export function isAngle(v: ValueWithUnits): boolean {
 // - `DEGREE(x)` 返回 x * π/180 的弧度数值；
 // - `RADIAN(x)` 返回 x 的弧度数值；
 // - 二者同时是可强制转换为旧数值常量的函数对象（valueOf → π/180 / 1），
-//   保证旧写法 `59 * DEGREE`、`x * RADIAN` 的物理角度不变。
+//   保证兼容写法 `59 * DEGREE`、`x * RADIAN` 的物理角度不变（@deprecated，推荐 `DEGREE(x)` / `RADIAN(x)`）。
 // - `toDegrees(rad)` / `toRadians(deg)` 是纯数值换算函数：
 //   `toRadians` 的产物是弧度，可直接进角度槽；`toDegrees` 的产物是度，仅用于显示/输出。
 
-/** 可在表达式中当旧数值常量使用的脚本角度构造器。 */
+/**
+ * 可在表达式中当旧数值常量使用的脚本角度构造器。
+ * @deprecated `x * DEGREE` / `x * RADIAN` 仅为兼容保留，请改写成 `DEGREE(x)` / `RADIAN(x)`。
+ */
 export interface ScriptAngleUnit {
   /** 按指定单位构造弧度值。 */
   (value: number): number
-  /** 兼容旧写法 `x * DEGREE` / `x * RADIAN` 的数值因子（弧度/单位）。 */
+  /**
+   * 兼容旧写法 `x * DEGREE` / `x * RADIAN` 的数值因子（弧度/单位）。
+   * @deprecated 请改用 `DEGREE(x)` / `RADIAN(x)` 调用形式。
+   */
   valueOf(): number
 }
 
@@ -606,3 +612,115 @@ export const SCRIPT_ANGLE_CONVERSIONS: Readonly<Record<string, (n: number) => nu
   toDegrees,
   toRadians,
 })
+
+// ── 对象字段角度双输入 resolver（2026-12-20）────────────────────────────────
+//
+// 公开对象角度字段规则：
+// - 度输入字段 `<base>Deg`（snake_case：`<base>_deg`），值为度；
+// - 弧度输入字段 `<base>Rad`（snake_case：`<base>_rad`），值为弧度；
+// - 二者互斥：同时填写报 `E_ANGLE_UNIT_CONFLICT`，必填项都未填报 `E_ANGLE_MISSING`；
+// - 旧裸名 `<base>` 已删除，传入时报 `E_ANGLE_LEGACY_FIELD`（显式失败，不做默认度兜底）；
+// - 返回值统一为弧度。
+
+/** 角度字段命名风格：camelCase（angleDeg/angleRad）或 snake_case（pressure_angle_deg/_rad）。 */
+export type AnglePairStyle = 'camel' | 'snake'
+
+/** {@link resolveAnglePair} 选项。 */
+export interface ResolveAnglePairOptions {
+  /** 是否必填（deg/rad 都缺时报错）。默认 false。 */
+  required?: boolean
+  /** 缺省度值（内部按度乘 π/180 转弧度）。 */
+  defaultDeg?: number
+  /** 缺省弧度值。 */
+  defaultRad?: number
+  /** 字段命名风格，默认 camel。 */
+  style?: AnglePairStyle
+  /** 用于错误消息的上下文标签（默认 base）。 */
+  label?: string
+}
+
+/** 抛出带 code 的角度字段错误（供所有 API 共用）。 */
+function angleFieldError(code: string, message: string): never {
+  const err = new Error(`[faijs] ${message}`) as Error & { code?: string }
+  err.code = code
+  throw err
+}
+
+/** 读取对象上的自有字段（不取原型链）。 */
+function ownValue(source: object, key: string): unknown {
+  return Object.prototype.hasOwnProperty.call(source, key)
+    ? (source as Record<string, unknown>)[key]
+    : undefined
+}
+
+/**
+ * 解析对象字段角度双输入（`<base>Deg` / `<base>Rad` 互斥），返回弧度值。
+ *
+ * 旧裸名 `<base>` 一律不再接受，传入即报 `E_ANGLE_LEGACY_FIELD`。
+ *
+ * @param source - 承载角度字段的对象（undefined/null 视为空对象）。
+ * @param base - 基础字段名（camel：`angle` → `angleDeg`/`angleRad`；snake：`pressure_angle` → `pressure_angle_deg`/`pressure_angle_rad`）。
+ * @param options - 必填/默认值/命名风格/错误标签。
+ * @returns 弧度值；非必填且未给值、无默认时返回 undefined。
+ */
+export function resolveAnglePair(
+  source: object | null | undefined,
+  base: string,
+  options: ResolveAnglePairOptions = {},
+): number | undefined {
+  const style = options.style ?? 'camel'
+  const label = options.label ?? base
+  const degKey = style === 'snake' ? `${base}_deg` : `${base}Deg`
+  const radKey = style === 'snake' ? `${base}_rad` : `${base}Rad`
+  const obj = source ?? {}
+  const legacy = ownValue(obj, base)
+  if (legacy !== undefined) {
+    angleFieldError(
+      'E_ANGLE_LEGACY_FIELD',
+      `${label}: field "${base}" was removed; use "${degKey}" (degrees) or "${radKey}" (radians)`,
+    )
+  }
+  const deg = ownValue(obj, degKey)
+  const rad = ownValue(obj, radKey)
+  if (deg !== undefined && rad !== undefined) {
+    angleFieldError(
+      'E_ANGLE_UNIT_CONFLICT',
+      `${label}: "${degKey}" and "${radKey}" are mutually exclusive; provide only one`,
+    )
+  }
+  const check = (value: unknown, key: string): number => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      angleFieldError('E_ANGLE_ARG', `${label}.${key} must be a finite number, got ${String(value)}`)
+    }
+    return value
+  }
+  if (deg !== undefined) return check(deg, degKey) * DEG_TO_RAD
+  if (rad !== undefined) return check(rad, radKey)
+  if (options.defaultDeg !== undefined) return options.defaultDeg * DEG_TO_RAD
+  if (options.defaultRad !== undefined) return options.defaultRad
+  if (options.required) {
+    angleFieldError(
+      'E_ANGLE_MISSING',
+      `${label}: one of "${degKey}" or "${radKey}" is required`,
+    )
+  }
+  return undefined
+}
+
+/**
+ * 生成对象字段角度双输出（`{ `<base>Deg`, `<base>Rad` }`），供输出对象同时给两个等价字段。
+ *
+ * @param base - 基础字段名。
+ * @param radians - 弧度值。
+ * @param style - 命名风格，默认 camel。
+ * @returns 含度、弧度两个键的对象。
+ */
+export function anglePairOutput(
+  base: string,
+  radians: number,
+  style: AnglePairStyle = 'camel',
+): Record<string, number> {
+  const degKey = style === 'snake' ? `${base}_deg` : `${base}Deg`
+  const radKey = style === 'snake' ? `${base}_rad` : `${base}Rad`
+  return { [degKey]: radians * RAD_TO_DEG, [radKey]: radians }
+}

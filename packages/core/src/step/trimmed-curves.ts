@@ -36,6 +36,9 @@ export interface TrimmedCurveArc {
   end: StepVec3
   startAngle: number
   endAngle: number
+  /** Radian equivalents alongside the degree output fields. */
+  startAngleRad: number
+  endAngleRad: number
   ccw: boolean
 }
 
@@ -193,6 +196,8 @@ function curveFromTrimmed(
       end: p,
       startAngle: 0,
       endAngle: 360,
+      startAngleRad: 0,
+      endAngleRad: Math.PI * 2,
       ccw: true,
     }
   }
@@ -281,6 +286,8 @@ function curveFromTrimmedCurve(
       end: p2,
       startAngle: angleDeg(p1, c, frame.u, frame.v),
       endAngle: angleDeg(p2, c, frame.u, frame.v),
+      startAngleRad: angleDeg(p1, c, frame.u, frame.v) * (Math.PI / 180),
+      endAngleRad: angleDeg(p2, c, frame.u, frame.v) * (Math.PI / 180),
       ccw: sameSense,
     }
   }

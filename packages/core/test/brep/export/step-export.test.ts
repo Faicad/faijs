@@ -477,7 +477,7 @@ describe('exportStepFromSolids — 装配层级（步骤 7 / P3）', () => {
             // 绕 X 转 90°（度）再平移 (10, 0, 0)：(y,z)→(-z,y) → y∈[-10,0]。
             // 期望世界包围盒 x∈[10,20], y∈[-10,0], z∈[0,10]——纯平移（y∈[0,10]）
             // 与无旋转（同纯平移）落不出这个足迹，判别力唯一。
-            { solid: b, transform: { translate: [10, 0, 0], rotate: { angle: 90, axis: [1, 0, 0] } } },
+            { solid: b, transform: { translate: [10, 0, 0], rotate: { angleDeg: 90, axis: [1, 0, 0] } } },
           ],
         },
       ])

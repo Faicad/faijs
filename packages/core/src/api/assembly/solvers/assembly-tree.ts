@@ -11,7 +11,7 @@
  *     |> addChild(_, createAssemblyNode('part-b', { shape: cylShape }));
  */
 
-import type { Shape } from '../../../shape/types'
+import type { RotateTransform, Shape } from '../../../shape/types'
 import type { AssemblyConstraint } from '../types'
 
 /** 3D vector（core 本地别名，§5.6 移植）。 */
@@ -28,7 +28,7 @@ export interface AssemblyNode {
   readonly name: string;
   readonly shape?: Shape;
   readonly translate?: Vec3;
-  readonly rotate?: { angle: number; axis?: Vec3 };
+  readonly rotate?: RotateTransform;
   readonly metadata?: Readonly<Record<string, unknown>>;
   readonly children: ReadonlyArray<AssemblyNode>;
   readonly mates?: readonly unknown[];
@@ -42,7 +42,7 @@ export interface AssemblyNode {
 export interface AssemblyNodeOptions {
   shape?: Shape;
   translate?: Vec3;
-  rotate?: { angle: number; axis?: Vec3 };
+  rotate?: RotateTransform;
   metadata?: Record<string, unknown>;
   constraints?: AssemblyConstraint[];
 }

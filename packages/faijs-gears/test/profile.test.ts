@@ -41,7 +41,7 @@ describe('齿轮齿廓数学 vs cq_gears', () => {
       // CrossedHelical→crossed、Worm→worm。三者的齿廓公式不同（内/外齿、端面模数），不可混用。
       const geom = gearGeometryForClass(c.class, c.args)
 
-      // manifest `derived_missing` 非空的类（如 Worm 无 twist_angle/rb/rr/tau）
+      // manifest `derived_missing` 非空的类（如 Worm 无 twist_angle_deg/rb/rr/tau）
       // 缺少完整派生量，通用断言不适用（worm-basic/2threads 由 worm_gear.test.ts 锁定）
       if (c.derived_missing && c.derived_missing.length > 0) {
         it.skip('派生几何量与 Python 一致（部分派生量缺失，见 derived_missing）', () => {})
@@ -50,7 +50,7 @@ describe('齿轮齿廓数学 vs cq_gears', () => {
           // Worm 已被上面的 derived_missing 分支排除，此处必为 Spur 族几何
           const g = geom as SpurGearGeometry
           const d = c.derived!
-          expect(g.twistAngle).toBeCloseTo(d.twist_angle, 12)
+          expect(g.twistAngle).toBeCloseTo(d.twist_angle_deg, 12)
           expect(g.r0).toBeCloseTo(d.r0, 12)
           expect(g.ra).toBeCloseTo(d.ra, 12)
           expect(g.rd).toBeCloseTo(d.rd, 12)

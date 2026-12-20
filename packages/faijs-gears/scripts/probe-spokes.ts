@@ -34,7 +34,7 @@ async function main(): Promise<void> {
     const ref = c.volume ?? 0
     const params = {
       module: a.module, teeth_number: a.teeth_number, width: a.width,
-      pressure_angle: a.pressure_angle ?? 20, helix_angle: a.helix_angle ?? 0,
+      pressure_angle_deg: a.pressure_angle_deg ?? 20, helix_angle_deg: a.helix_angle_deg ?? 0,
     }
     const geom = spurGearGeometry(params as never)
     const opts: GearFeatureOptions = {

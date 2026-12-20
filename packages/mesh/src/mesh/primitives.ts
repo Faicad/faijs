@@ -20,6 +20,7 @@ import { geoToManifoldMesh } from '../boolean/csg-backend'
 import type { Shape, BoxParams, SphereParams, CylinderParams, ConeParams, WedgeParams, SdfParams } from '@faicad/faijs/shape/types'
 import { clampNRad } from '@faicad/faijs/shape/types'
 import { rejectAlignParams, resolvePnt } from '@faicad/faijs/anchor'
+import { resolveAnglePair } from '@faicad/faijs/units'
 
 // ── 内部工具 ──
 
@@ -181,16 +182,15 @@ export function cone(params: ConeParams): Shape {
 /**
  * Create a wedge (ramp) solid, fully parameterized and Z-up.
  *
- * @param params - wedge parameters (width, height, angle, length, optional center).
+ * @param params - wedge parameters (width, height, angleDeg/angleRad mutually exclusive, length, optional center).
  * @returns the wedge shape.
  */
 export function wedge(params: WedgeParams): Shape {
   const width = params.width
   const height = params.height
-  const angle = params.angle
   const length = params.length
 
-  const angleRad = (angle * Math.PI) / 180
+  const angleRad = resolveAnglePair(params, 'angle', { required: true, label: 'wedge' })!
   const halfExtrude = length / 2
   const hw = width / 2
   const halfTopWidth = Math.max(0, hw - height / Math.tan(angleRad))

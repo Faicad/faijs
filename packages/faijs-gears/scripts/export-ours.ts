@@ -143,7 +143,7 @@ export function buildOurShape(
     case 'CrossedHelicalGear':
       return buildCrossedHelicalSolid(kernel, c.args as unknown as CrossedHelicalGearParams, build)
     case 'HyperbolicGear':
-      // 双曲面齿轮（单体）：twist_angle 直接给定，throat_r 由几何反算（见 profile.ts）。
+      // 双曲面齿轮（单体）：twist_angle_deg 直接给定，throat_r 由几何反算（见 profile.ts）。
       return buildHyperbolicGearSolid(kernel, c.args as unknown as HyperbolicGearParams, build)
     case 'RackGear':
       // 齿条无倒角 / 轴孔（cq_gears `RackGear` 不建模这些特征），用独立 options。
@@ -159,7 +159,7 @@ export function buildOurShape(
     }
     case 'Worm':
       // Worm 的 options 全有类内默认（grid-approx 策略 / wire_comb_tol 0.1），
-      // 参考用例参数（module/lead_angle/n_threads/length）不含特征字段，直接透传。
+      // 参考用例参数（module/lead_angle_deg/n_threads/length）不含特征字段，直接透传。
       return buildWormSolid(kernel, c.args as unknown as WormParams)
     case 'BevelGearPair':
       // 装配体是多件，单实体路径表达不了——见 buildOurParts。

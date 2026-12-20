@@ -25,7 +25,7 @@
  * 同款注释）。
  */
 
-import type { Shape, Vec3 } from '../../shape/types'
+import type { Shape, ShapeTransform } from '../../shape/types'
 import type { CompoundShape } from '../../shape'
 import { getSlot, isCompoundLike } from '../../shape'
 import { nameOf } from '../../runtime-state'
@@ -91,11 +91,7 @@ export function exportMembersOf(input: Shape | CompoundShape): ExportMember[] {
 }
 
 /** 装配节点位姿（与 `Shape.transform` 同形态，见 mesh/types.ts）。 */
-export interface ExportTransform {
-  translate?: Vec3
-  rotate?: { angle: number; axis?: Vec3 }
-  matrix?: number[]
-}
+export type ExportTransform = ShapeTransform
 
 /** 导出成员树节点：结构（名 / 色 / 位姿 / 子节点）与几何（shape）分离。 */
 export interface ExportMemberNode {

@@ -46,8 +46,8 @@ describe('api per-op assert: 创建类', () => {
   })
 
   it('wedge: width/height/angle/length 必填 > 0', () => {
-    expect(() => assertWedgeParams({ width: 10, height: 10, angle: 45 })).toThrow(/wedge\.length/)
-    expect(() => assertWedgeParams({ width: 10, height: 10, angle: 45, length: 20 })).not.toThrow()
+    expect(() => assertWedgeParams({ width: 10, height: 10, angleDeg: 45 })).toThrow(/wedge\.length/)
+    expect(() => assertWedgeParams({ width: 10, height: 10, angleDeg: 45, length: 20 })).not.toThrow()
   })
 })
 

@@ -154,7 +154,7 @@ describe('solve-tree: flatten + solve + recompose', () => {
     const partA = createAssemblyNode('partA', { shape: dummy })
     const partB = createAssemblyNode('partB', { shape: dummy })
     const subassy = addChild(
-      createAssemblyNode('subassy', { rotate: { angle: 90, axis: [0, 0, 1] } }),
+      createAssemblyNode('subassy', { rotate: { angleDeg: 90, axis: [0, 0, 1] } }),
       partB,
     )
     const constraints: AssemblyConstraint[] = [

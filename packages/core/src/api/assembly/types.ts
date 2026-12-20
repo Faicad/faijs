@@ -55,6 +55,8 @@ export interface MateConstraint {
   b: EntityRef
 }
 
+import { resolveAnglePair } from '../../units'
+
 /** 同向对齐：法向同向 + 面中心重合（mate 的不翻转变体）。 */
 export interface AlignConstraint {
   type: 'align'
@@ -84,12 +86,23 @@ export interface DistanceConstraint {
   b: EntityRef
 }
 
-/** 夹角（deg，plane-plane）。 */
+/** 夹角（plane-plane）：角度双输入 `valueDeg`（度）/ `valueRad`（弧度）互斥，旧裸名 `value` 已删除。 */
 export interface AngleConstraint {
   type: 'angle'
-  value: number
+  valueDeg?: number
+  valueRad?: number
   a: EntityRef
   b: EntityRef
+}
+
+/**
+ * 把 `AngleConstraint` 的双输入字段归一为弧度；互斥/缺参/旧裸名由 resolveAnglePair 显式报错。
+ *
+ * @param c - 角度约束对象。
+ * @returns 归一后的夹角（弧度）。
+ */
+export function resolveAngleConstraintRad(c: AngleConstraint): number {
+  return resolveAnglePair(c, 'value', { required: true, label: 'angle constraint' })!
 }
 
 /** 平行（angle 0° 的语法糖）。 */

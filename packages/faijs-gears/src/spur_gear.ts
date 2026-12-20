@@ -256,7 +256,7 @@ export function buildHerringboneGearSolid(
 /**
  * ①–④：完整 HyperbolicGear 实体（双曲面齿轮，裸齿轮）。
  *
- * 齿廓数学与 SpurGear 同构，差异只在 `twist_angle` 来自显式构造参数（见
+ * 齿廓数学与 SpurGear 同构，差异只在 `twist_angle_deg` 来自显式构造参数（见
  * `hyperbolicGearGeometry`）、`surfaceSplines=2`；实体构造完全复用通用的
  * `buildGearSolid`。
  *

@@ -20,6 +20,7 @@ import type { BrepLazyTessDescriptor } from '../brep/deferred-tess'
 import type { Provenance } from '../topology/naming/lineage'
 import { asPartName } from '../identity'
 import { defineOp } from '../sdk'
+import { resolveAnglePair } from '../units'
 import { assertPositiveNumber, assertNonNegativeNumber } from './assert'
 import { faijsError } from './faijs-error'
 import { rejectAlignParams, resolvePnt } from '../anchor'
@@ -130,7 +131,7 @@ export function assertConeParams(params: Record<string, unknown>): void {
 export function assertWedgeParams(params: Record<string, unknown>): void {
   assertPositiveNumber(params.width, 'wedge.width')
   assertPositiveNumber(params.height, 'wedge.height')
-  assertPositiveNumber(params.angle, 'wedge.angle')
+  assertPositiveNumber(resolveAnglePair(params, 'angle', { required: true, label: 'wedge' }), 'wedge.angleRad')
   assertPositiveNumber(params.length, 'wedge.length')
 }
 
@@ -433,10 +434,11 @@ export const cone = defineOp({
  * @returns Shape 楔形体几何，可作为后续 op 的输入。
  * @param params.width - 底面宽度（mm）。type:number required:true
  * @param params.height - 高度（mm）。type:number required:true
- * @param params.angle - 楔形角度（弧度）。type:number required:true
+ * @param params.angleDeg - 楔形角度（度，与 `angleRad` 互斥）。type:number required:true
+ * @param params.angleRad - 楔形角度（弧度，与 `angleDeg` 互斥；默认弧度单位，推荐位置参数直接传弧度）。type:number required:true
  * @param params.length - 沿切割方向的长度（mm）。type:number required:true
  * @example
- * const w = cad.wedge({ width: 30, height: 20, angle: DEGREE(45), length: 10 })
+ * const w = cad.wedge({ width: 30, height: 20, angleDeg: 45, length: 10 })
   */
 export const wedge = defineOp({
   name: 'wedge',
@@ -444,8 +446,9 @@ export const wedge = defineOp({
     assertWedgeParams(params)
     return primitiveBrep('wedge', params)
   },
-  // D11: `wedge(30, 20, DEGREE(45), 10)` == `wedge({ width: 30, height: 20, angle: DEGREE(45), length: 10 })`.
-  slotMap: { keys: ['width', 'height', 'angle', 'length'] },
-  paramDims: { width: 'length', height: 'length', angle: 'angle', length: 'length' },
+  // D11: `wedge(30, 20, DEGREE(45), 10)` == `wedge({ width: 30, height: 20, angleDeg: 45, length: 10 })`.
+  // 位置参数第 3 位是默认弧度口径的角度槽（op 内键名 `angleRad`，显式失败于旧对象字段 `angle`）。
+  slotMap: { keys: ['width', 'height', 'angleRad', 'length'] },
+  paramDims: { width: 'length', height: 'length', angleRad: 'angle', length: 'length' },
   naming: { kind: 'unmodeled', reason: 'wedge face vocabulary pending Phase 3' } as Provenance,
 })

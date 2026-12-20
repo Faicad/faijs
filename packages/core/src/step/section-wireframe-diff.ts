@@ -73,6 +73,8 @@ export interface SectionElement {
   mid?: Vec3
   /** kind==='circle'：扫角（度）。 */
   sweepDeg?: number
+  /** kind==='circle'：扫角（弧度，与 `sweepDeg` 等价）。 */
+  sweepRad?: number
 }
 
 /** 一对配上的元素及其偏差。 */
@@ -316,6 +318,7 @@ function buildElement(kernel: OcctKernel, edge: ShapeHandle): SectionElement {
       radius: data.radius,
       mid,
       sweepDeg: Math.abs(data.last - data.first) * (180 / Math.PI),
+      sweepRad: Math.abs(data.last - data.first),
     }
   }
   return { ...base, kind: 'other', a: rawA, b: rawB }

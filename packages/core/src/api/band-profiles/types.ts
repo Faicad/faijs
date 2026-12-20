@@ -38,6 +38,10 @@ export interface BandArcSegment {
   a1: number
   a2: number
   ccw: boolean
+  /** `a1` 的弧度等价字段。 */
+  a1Rad: number
+  /** `a2` 的弧度等价字段。 */
+  a2Rad: number
 }
 
 /** 非 line/circle 段：如实标曲线种类，只给真实端点（不伪装成圆弧）。 */

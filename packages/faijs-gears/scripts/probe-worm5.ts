@@ -21,7 +21,7 @@ function collectEdges(kernel: ReturnType<typeof gearKernel>, s: BrepHandle, out:
 async function main(): Promise<void> {
   await initOCCT()
   const kernel = gearKernel()
-  const geom = wormGeometry({ module: 1.0, lead_angle: 20.0, n_threads: 1, length: 10.0 })
+  const geom = wormGeometry({ module: 1.0, lead_angle_deg: 20.0, n_threads: 1, length: 10.0 })
 
   const step = Math.PI * geom.m * geom.nThreads
   const turns = Math.ceil(geom.length / step) + 2

@@ -80,7 +80,7 @@ describe('dovetailBooleanSplit', () => {
       [0, 0, 0],
       [1, 0, 0],
       10,
-      { depth: 2, depthTolerance: 0.1, width: 4, widthTolerance: 0.2, flapsAngle: 30 },
+      { depth: 2, depthTolerance: 0.1, width: 4, widthTolerance: 0.2, flapsAngleDeg: 30 },
     )
     expect(upper).toBeInstanceOf(FakeManifold)
     expect(lower).toBeInstanceOf(FakeManifold)

@@ -7,9 +7,9 @@
  *
  * ## 参数分配（PlanetaryGearset）
  * - `ring_z = sun_z + planet_z·2`（内齿圈齿数由太阳/行星决定）
- * - 太阳：`helix_angle`（给定）
- * - 行星：`helix_angle = -helix_angle`（旋向相反）
- * - 内齿圈：`helix_angle = -helix_angle`
+ * - 太阳：`helix_angle_deg`（给定）
+ * - 行星：`helix_angle_deg = -helix_angle_deg`（旋向相反）
+ * - 内齿圈：`helix_angle_deg = -helix_angle_deg`
  * - `orbit_r = sun.r0 + planet.r0`（行星公转半径）
  *
  * ## 装配定位（逐件，复刻 Python `assemble`）
@@ -26,6 +26,7 @@
  */
 
 import type { BrepHandle } from '@faicad/faijs'
+import { resolveAnglePair } from '@faicad/faijs/units'
 import type { GearKernel, GearAxis } from './kernel'
 import {
   spurGearGeometry, ringGearGeometry, type SpurGearGeometry, type RingGearParams,
@@ -45,8 +46,10 @@ export interface PlanetaryGearsetParams {
   width: number
   rim_width: number
   n_planets: number
-  pressure_angle?: number
-  helix_angle?: number
+  pressure_angle_deg?: number
+  pressure_angle_rad?: number
+  helix_angle_deg?: number
+  helix_angle_rad?: number
   clearance?: number
   backlash?: number
 }
@@ -93,12 +96,18 @@ export function buildPlanetaryGearset(
   const herringbone = options.herringbone ?? false
   const ringZ = params.sun_teeth_number + params.planet_teeth_number * 2
 
+  const helixRad = resolveAnglePair(params, 'helix_angle', { style: 'snake', defaultRad: 0 })!
+  const pressurePair = params.pressure_angle_deg !== undefined
+    ? { pressure_angle_deg: params.pressure_angle_deg }
+    : params.pressure_angle_rad !== undefined
+      ? { pressure_angle_rad: params.pressure_angle_rad }
+      : {}
   const sunParams = {
     module: params.module,
     teeth_number: params.sun_teeth_number,
     width: params.width,
-    pressure_angle: params.pressure_angle,
-    helix_angle: params.helix_angle,
+    ...pressurePair,
+    helix_angle_rad: helixRad,
     clearance: params.clearance,
     backlash: params.backlash,
   }
@@ -106,8 +115,8 @@ export function buildPlanetaryGearset(
     module: params.module,
     teeth_number: params.planet_teeth_number,
     width: params.width,
-    pressure_angle: params.pressure_angle,
-    helix_angle: -(params.helix_angle ?? 0.0),
+    ...pressurePair,
+    helix_angle_rad: -helixRad,
     clearance: params.clearance,
     backlash: params.backlash,
   }
@@ -116,8 +125,8 @@ export function buildPlanetaryGearset(
     teeth_number: ringZ,
     width: params.width,
     rim_width: params.rim_width,
-    pressure_angle: params.pressure_angle,
-    helix_angle: -(params.helix_angle ?? 0.0),
+    ...pressurePair,
+    helix_angle_rad: -helixRad,
     clearance: params.clearance,
     backlash: params.backlash,
   }

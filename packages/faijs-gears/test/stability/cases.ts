@@ -175,8 +175,8 @@ export const STABILITY_SUITES: StabilitySuite[] = [
         gear: 'spur',
         params: {
           module: f(r, 0.05, 10), teeth_number: r.intInclusive(3, 200),
-          width: f(r, 0.1, 1000), pressure_angle: f(r, 0.5, 30),
-          helix_angle: f(r, -70, 70),
+          width: f(r, 0.1, 1000), pressure_angle_deg: f(r, 0.5, 30),
+          helix_angle_deg: f(r, -70, 70),
         },
       }))
     },
@@ -190,8 +190,8 @@ export const STABILITY_SUITES: StabilitySuite[] = [
         gear: 'herringbone',
         params: {
           module: f(r, 0.05, 10), teeth_number: r.intInclusive(3, 200),
-          width: f(r, 0.1, 1000), pressure_angle: f(r, 0.5, 30),
-          helix_angle: f(r, -70, 70),
+          width: f(r, 0.1, 1000), pressure_angle_deg: f(r, 0.5, 30),
+          helix_angle_deg: f(r, -70, 70),
         },
       }))
     },
@@ -206,7 +206,7 @@ export const STABILITY_SUITES: StabilitySuite[] = [
         params: {
           module: f(r, 0.05, 10), teeth_number: r.intInclusive(3, 200),
           width: f(r, 0.1, 1000), rim_width: f(r, 0.1, 100),
-          pressure_angle: f(r, 0.5, 30), helix_angle: f(r, -70, 70),
+          pressure_angle_deg: f(r, 0.5, 30), helix_angle_deg: f(r, -70, 70),
         },
       }))
     },
@@ -225,7 +225,7 @@ export const STABILITY_SUITES: StabilitySuite[] = [
         params: {
           module: f(r, 0.05, 10), teeth_number: r.intInclusive(3, 200),
           width: f(r, 0.1, 1000), rim_width: f(r, 0.1, 100),
-          pressure_angle: f(r, 0.5, 30), helix_angle: f(r, -70, 70),
+          pressure_angle_deg: f(r, 0.5, 30), helix_angle_deg: f(r, -70, 70),
         },
       }))
     },
@@ -243,8 +243,8 @@ export const STABILITY_SUITES: StabilitySuite[] = [
         gear: 'rack',
         params: {
           module: f(r, 0.05, 10), length: f(r, 0.1, 1000), width: f(r, 0.1, 1000),
-          height: f(r, 0.1, 100), pressure_angle: f(r, 0.5, 30),
-          helix_angle: f(r, -70, 70),
+          height: f(r, 0.1, 100), pressure_angle_deg: f(r, 0.5, 30),
+          helix_angle_deg: f(r, -70, 70),
         },
       }))
     },
@@ -262,8 +262,8 @@ export const STABILITY_SUITES: StabilitySuite[] = [
         gear: 'herringbone-rack',
         params: {
           module: f(r, 0.05, 10), length: f(r, 0.1, 1000), width: f(r, 0.1, 1000),
-          height: f(r, 0.1, 100), pressure_angle: f(r, 0.5, 30),
-          helix_angle: f(r, -70, 70),
+          height: f(r, 0.1, 100), pressure_angle_deg: f(r, 0.5, 30),
+          helix_angle_deg: f(r, -70, 70),
         },
       }))
     },
@@ -287,10 +287,10 @@ export const STABILITY_SUITES: StabilitySuite[] = [
           gear: 'worm',
           params: {
             module: m,
-            lead_angle: f(r, 0.5, leadMax),
+            lead_angle_deg: f(r, 0.5, leadMax),
             n_threads: nThreads,
             length: f(r, 10, 2000),
-            pressure_angle: f(r, 0.5, 30),
+            pressure_angle_deg: f(r, 0.5, 30),
           },
         }
       })
@@ -303,14 +303,14 @@ export const STABILITY_SUITES: StabilitySuite[] = [
   {
     id: 'bevel',
     genParams(seed, n) {
-      // cq test_bevel_gear.py: cone_angle 1..80, face_width = gs_r * random(),
+      // cq test_bevel_gear.py: cone_angle_deg 1..80, face_width = gs_r * random(),
       // helix -70..70. gs_r comes from bevelGearGeometry (back-cone distance).
       const r = new Rng(seed + 7)
       return Array.from({ length: n }, () => {
         const p = {
           module: f(r, 0.05, 10), teeth_number: r.intInclusive(3, 200),
-          cone_angle: f(r, 1, 80), face_width: 0, pressure_angle: f(r, 0.5, 30),
-          helix_angle: f(r, -70, 70),
+          cone_angle_deg: f(r, 1, 80), face_width: 0, pressure_angle_deg: f(r, 0.5, 30),
+          helix_angle_deg: f(r, -70, 70),
         }
         p.face_width = bevelGearGeometry(p).gsR * r.next()
         return { gear: 'bevel', params: p }

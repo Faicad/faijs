@@ -25,6 +25,7 @@
  */
 
 import type { AssemblyConstraint } from './types'
+import { resolveAngleConstraintRad } from './types'
 
 /** 合法约束类型全集（V1；与 types.ts 的 AssemblyConstraint 并集约等）。 */
 export const ASSEMBLY_CONSTRAINT_TYPES = [
@@ -155,11 +156,23 @@ function checkOne(raw: unknown, i: number, memberNames: string[]): void {
     checkEntityRef(c.b, `${path}.b`, memberNames)
   }
 
-  // V3：distance/angle 必须有有限数 value（不设区间，与 brepjs solveAngle 对齐）
-  if (type === 'distance' || type === 'angle') {
+  // V3：distance 必须有有限数 value；angle 由 resolver 校验 valueDeg/valueRad 互斥且必填。
+  if (type === 'distance') {
     const v = c.value
     if (typeof v !== 'number' || !Number.isFinite(v)) {
       fail(`${path}.value`, 'a finite number', v)
+    }
+  }
+  if (type === 'angle') {
+    try {
+      resolveAngleConstraintRad(c as never)
+    } catch (err) {
+      const msg = (err as Error).message
+      if (msg.includes('finite number')) {
+        const badKey = msg.includes('valueDeg') ? 'valueDeg' : 'valueRad'
+        fail(`${path}.${badKey}`, 'a finite number', (c as Record<string, unknown>)[badKey])
+      }
+      throw err
     }
   }
 }

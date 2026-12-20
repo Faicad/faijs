@@ -64,6 +64,10 @@ export interface StepGeomEdgeCurveReport {
   start_angle_deg?: number | null
   end_angle_deg?: number | null
   ccw_sweep_deg?: number | null
+  /** Radians equivalents alongside the *_deg output fields. */
+  start_angle_rad?: number | null
+  end_angle_rad?: number | null
+  ccw_sweep_rad?: number | null
 }
 
 /** One bound loop of a face. */
@@ -263,7 +267,11 @@ function edgeCurveReport(
     out.radius = curve.radius ?? null
     out.start_angle_deg = a1
     out.end_angle_deg = a2
-    out.ccw_sweep_deg = a1 !== null && a2 !== null ? (((a2 - a1) % 360) + 360) % 360 : null
+    const sweep = a1 !== null && a2 !== null ? (((a2 - a1) % 360) + 360) % 360 : null
+    out.ccw_sweep_deg = sweep
+    out.start_angle_rad = a1 !== null ? (a1 * Math.PI) / 180 : null
+    out.end_angle_rad = a2 !== null ? (a2 * Math.PI) / 180 : null
+    out.ccw_sweep_rad = sweep !== null ? (sweep * Math.PI) / 180 : null
   }
   return out
 }

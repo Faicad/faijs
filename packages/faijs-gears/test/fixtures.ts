@@ -72,13 +72,13 @@ export interface ReferenceCase {
   bbox?: number[]
   constants?: Record<string, number>
   derived?: Record<string, number>
-  /** Python 侧取不到的派生量名（如 Worm 无 twist_angle/rb/rr/tau）。 */
+  /** Python 侧取不到的派生量名（如 Worm 无 twist_angle_deg/rb/rr/tau）。 */
   derived_missing?: string[]
   /** 多件类（`*Pair`）的逐件实测几何。 */
   parts?: ReferencePart[]
   /** 多件类（`*Pair`）的装配参数。 */
   assembly?: ReferenceAssembly
-  /** 多件类为何没有齿面点阵（当前恒为「对类无单 twist_angle」）。 */
+  /** 多件类为何没有齿面点阵（当前恒为「对类无单 twist_angle_deg」）。 */
   tooth_face_grids_skipped?: string
   profile?: {
     t_lflank_pts: number[][]

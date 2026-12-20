@@ -257,7 +257,7 @@ export interface StepCompareResult {
    * bbox diff. Makes every canonical-channel relaxation visible in reports —
    * no silent loosening.
    */
-  canonicalPose?: { twistAngleDeg: number; alignedBboxDiff: number }
+  canonicalPose?: { twistAngleDeg: number; twistAngleRad: number; alignedBboxDiff: number }
 }
 
 /**
@@ -945,7 +945,7 @@ async function runCompare(
       topology: { a: topoA, b: topoB, match: topoMatch },
       details: [...details],
       ...(canonicalTwistAngle !== undefined
-        ? { canonicalPose: { twistAngleDeg: canonicalTwistAngle, alignedBboxDiff: bboxDiff } }
+        ? { canonicalPose: { twistAngleDeg: canonicalTwistAngle, twistAngleRad: canonicalTwistAngle * Math.PI / 180, alignedBboxDiff: bboxDiff } }
         : {}),
     })
   }
@@ -1440,7 +1440,7 @@ async function runCompare(
     ...(solidDetails ? { solidDetails } : {}),
     ...(auditChannels.length > 0 ? { auditChannels } : {}),
     ...(canonicalTwistAngle !== undefined
-      ? { canonicalPose: { twistAngleDeg: canonicalTwistAngle, alignedBboxDiff: bboxDiff } }
+      ? { canonicalPose: { twistAngleDeg: canonicalTwistAngle, twistAngleRad: canonicalTwistAngle * Math.PI / 180, alignedBboxDiff: bboxDiff } }
       : {}),
   }
 }

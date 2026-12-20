@@ -290,7 +290,7 @@ describe('D3: curved branch dovetail split — cone → valid result', () => {
       depthTolerance: 0.2,
       width: 4,
       widthTolerance: 0.4,
-      flapsAngle: 60,
+      flapsAngleDeg: 60,
     }
 
     // Step 1: Split
@@ -398,7 +398,7 @@ describe('D4: unconditional dovetail split — box → valid result', () => {
       depthTolerance: 0.2,
       width: 4,
       widthTolerance: 0.4,
-      flapsAngle: 60,
+      flapsAngleDeg: 60,
     }
 
     // Step 1: Split
@@ -508,7 +508,7 @@ describe('D5: unconditional dovetail split — cylinder → wedge is trimmed to 
       depthTolerance: 0.2,
       width: 4,
       widthTolerance: 0.4,
-      flapsAngle: 60,
+      flapsAngleDeg: 60,
     }
 
     // Create untrimmed wedge (with overhang)
@@ -696,7 +696,7 @@ describe('D7: groove width tolerance → 槽两侧各加 tolerance/2', () => {
         depthTolerance: 0.2,
         width: grooveWidth,
         widthTolerance,
-        flapsAngle: 60,
+        flapsAngleDeg: 60,
       }
 
       const [upper, lower] = m.splitByPlane(normal, planeDistance)

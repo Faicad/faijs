@@ -7,8 +7,8 @@
  *
  * ## 螺旋角分配（CrossedGearPair）
  *
- * `gear1_helix_angle is None` 时两齿轮各取 `shaft_angle/2`；否则
- * `g1 = gear1_helix_angle`、`g2 = shaft_angle − gear1_helix_angle`。
+ * `gear1_helix_angle_deg is None` 时两齿轮各取 `shaft_angle_deg/2`；否则
+ * `g1 = gear1_helix_angle_deg`、`g2 = shaft_angle_deg − gear1_helix_angle_deg`。
  *
  * ## gear2 定位链（两种对类完全一致，仅 X 向偏移不同）
  *
@@ -16,7 +16,7 @@
  *
  * ```python
  * loc = cq.Location(Vector(r0_1 + r0_2, 0, w1/2))          # A 平移
- * loc *= cq.Location(Vector(0,0,0), X, shaft_angle)        # B 绕原点 X 转
+ * loc *= cq.Location(Vector(0,0,0), X, shaft_angle_deg)        # B 绕原点 X 转
  * loc *= cq.Location(Vector(0,0,-w2/2))                     # C 平移
  * loc *= cq.Location(Vector(0,0,0), Z, align_angle)        # D 绕原点 Z 转
  * ```
@@ -30,6 +30,7 @@
  */
 
 import type { BrepHandle } from '@faicad/faijs'
+import { resolveAnglePair } from '@faicad/faijs/units'
 import type { GearKernel, GearAxis } from './kernel'
 import {
   crossedHelicalGearGeometry, hyperbolicGearGeometry,
@@ -111,10 +112,13 @@ export interface CrossedGearPairParams {
   gear2_teeth_number: number
   gear1_width: number
   gear2_width: number
-  pressure_angle?: number
-  shaft_angle?: number
-  /** 第一齿轮螺旋角（度）；`null`/缺省 = 两齿轮各取 `shaft_angle/2`。 */
-  gear1_helix_angle?: number | null
+  pressure_angle_deg?: number
+  pressure_angle_rad?: number
+  shaft_angle_deg?: number
+  shaft_angle_rad?: number
+  /** 第一齿轮螺旋角（度）；`null`/缺省 = 两齿轮各取 `shaft_angle_deg/2`。 */
+  gear1_helix_angle_deg?: number | null
+  gear1_helix_angle_rad?: number | null
   clearance?: number
   backlash?: number
 }
@@ -145,7 +149,7 @@ export interface CrossedGearPairBuild {
  * 构建一对交错轴斜齿轮（`CrossedGearPair`）。
  *
  * 两件都走 `buildCrossedHelicalSolid`（用各自的 helix 角），差异只在参数：gear2 的
- * helix 由 `shaft_angle − gear1_helix` 决定；gear2 默认按轴交角定位到与第一齿轮啮合。
+ * helix 由 `shaft_angle_deg − gear1_helix` 决定；gear2 默认按轴交角定位到与第一齿轮啮合。
  *
  * @param kernel 双句柄（`GearKernel`：L1 面 + occt 平台面，见 `kernel/gears.ts`）
  * @param params 齿轮对参数
@@ -157,24 +161,26 @@ export function buildCrossedGearPair(
   params: CrossedGearPairParams,
   options: BuildCrossedGearPairOptions = {},
 ): CrossedGearPairBuild {
-  const shaftAngleDeg = params.shaft_angle ?? 90.0
+  const shaftAngleRad = resolveAnglePair(params, 'shaft_angle', { style: 'snake', defaultDeg: 90 })!
+  const shaftAngleDeg = (shaftAngleRad * 180) / Math.PI
 
   let g1Helix: number
   let g2Helix: number
-  if (params.gear1_helix_angle == null) {
+  if (params.gear1_helix_angle_deg == null && params.gear1_helix_angle_rad == null) {
     g1Helix = shaftAngleDeg / 2.0
     g2Helix = shaftAngleDeg / 2.0
   } else {
-    g1Helix = params.gear1_helix_angle
-    g2Helix = shaftAngleDeg - params.gear1_helix_angle
+    g1Helix = resolveAnglePair(params, 'gear1_helix_angle', { style: 'snake', required: true })! * 180 / Math.PI
+    g2Helix = shaftAngleDeg - g1Helix
   }
 
   const gear1Params: CrossedHelicalGearParams = {
     module: params.module,
     teeth_number: params.gear1_teeth_number,
     width: params.gear1_width,
-    pressure_angle: params.pressure_angle,
-    helix_angle: g1Helix,
+    pressure_angle_deg: params.pressure_angle_deg,
+    pressure_angle_rad: params.pressure_angle_rad,
+    helix_angle_deg: g1Helix,
     clearance: params.clearance,
     backlash: params.backlash,
   }
@@ -182,15 +188,15 @@ export function buildCrossedGearPair(
     module: params.module,
     teeth_number: params.gear2_teeth_number,
     width: params.gear2_width,
-    pressure_angle: params.pressure_angle,
-    helix_angle: g2Helix,
+    pressure_angle_deg: params.pressure_angle_deg,
+    pressure_angle_rad: params.pressure_angle_rad,
+    helix_angle_deg: g2Helix,
     clearance: params.clearance,
     backlash: params.backlash,
   }
 
   const geom1 = crossedHelicalGearGeometry(gear1Params)
   const geom2 = crossedHelicalGearGeometry(gear2Params)
-  const shaftAngleRad = (shaftAngleDeg * Math.PI) / 180.0
   const alignAngleRad = crossedPairAlignAngle(geom1.z, geom1.twistAngle, geom2.z, geom2.twistAngle)
 
   const out: CrossedGearPairBuild = { gear1Geometry: geom1, gear2Geometry: geom2, shaftAngleRad }
@@ -237,10 +243,12 @@ export interface HyperbolicGearPairParams {
   /** 齿宽（两齿轮共用，沿 X）。 */
   width: number
   /** 轴交角（度）。 */
-  shaft_angle: number
+  shaft_angle_deg?: number
+  shaft_angle_rad?: number
   /** 第二齿轮齿数（缺省 = 第一齿轮齿数）。 */
   gear2_teeth_number?: number
-  pressure_angle?: number
+  pressure_angle_deg?: number
+  pressure_angle_rad?: number
   clearance?: number
   backlash?: number
 }
@@ -274,12 +282,13 @@ export function buildHyperbolicGearPair(
   params: HyperbolicGearPairParams,
   options: BuildCrossedGearPairOptions = {},
 ): HyperbolicGearPairBuild {
-  const shaftAngleDeg = params.shaft_angle
+  const shaftAngleRadIn = resolveAnglePair(params, 'shaft_angle', { style: 'snake', required: true })!
+  const shaftAngleDeg = (shaftAngleRadIn * 180) / Math.PI
   const g2Teeth = params.gear2_teeth_number ?? params.gear1_teeth_number
 
   const g1R0 = (params.module * params.gear1_teeth_number) / 2.0
   const g2R0 = (params.module * g2Teeth) / 2.0
-  const alpha = (shaftAngleDeg / 2.0) * (Math.PI / 180.0)
+  const alpha = shaftAngleRadIn / 2.0
   const hh = (params.width / 2.0) * Math.tan(alpha)
 
   const g1Twist = 2.0 * Math.asin(hh / g1R0)
@@ -295,8 +304,9 @@ export function buildHyperbolicGearPair(
     module: params.module,
     teeth_number: params.gear1_teeth_number,
     width: params.width,
-    twist_angle: (g1Twist * 180.0) / Math.PI,
-    pressure_angle: params.pressure_angle,
+    twist_angle_rad: g1Twist,
+    pressure_angle_deg: params.pressure_angle_deg,
+    pressure_angle_rad: params.pressure_angle_rad,
     clearance: params.clearance,
     backlash: params.backlash,
   }
@@ -304,15 +314,16 @@ export function buildHyperbolicGearPair(
     module: params.module,
     teeth_number: g2Teeth,
     width: params.width,
-    twist_angle: (g2Twist * 180.0) / Math.PI,
-    pressure_angle: params.pressure_angle,
+    twist_angle_rad: g2Twist,
+    pressure_angle_deg: params.pressure_angle_deg,
+    pressure_angle_rad: params.pressure_angle_rad,
     clearance: params.clearance,
     backlash: params.backlash,
   }
 
   const geom1 = hyperbolicGearGeometry(gear1Params)
   const geom2 = hyperbolicGearGeometry(gear2Params)
-  const shaftAngleRad = (shaftAngleDeg * Math.PI) / 180.0
+  const shaftAngleRad = shaftAngleRadIn
   const alignAngleRad = crossedPairAlignAngle(geom1.z, geom1.twistAngle, geom2.z, geom2.twistAngle)
 
   const out: HyperbolicGearPairBuild = { gear1Geometry: geom1, gear2Geometry: geom2, shaftAngleRad }

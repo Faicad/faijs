@@ -10,7 +10,8 @@
  * 与加载器 `parseTransformAttr` / wasm `getLocation` 同约定。
  */
 
-import type { Vec3 } from '../../shape/types'
+import type { Vec3, ShapeTransform } from '../../shape/types'
+import { resolveRotateRadians } from '../../shape/types'
 
 /** 归一化向量（零向量回退 z 轴）。 */
 function normalize3(v: Vec3): Vec3 {
@@ -19,15 +20,15 @@ function normalize3(v: Vec3): Vec3 {
 }
 
 /**
- * 轴角（度）→ 3×3 行主序旋转矩阵（Rodrigues）。
+ * 轴角（弧度）→ 3×3 行主序旋转矩阵（Rodrigues）。
  *
  * @param axis - 旋转轴（零向量回退 z 轴）。
- * @param angleDeg - 旋转角（度）。
+ * @param angleRad - 旋转角（弧度）。
  * @returns 行主序 3×3 旋转矩阵（9 元素）。
  */
-export function rotationMatrix3x3(axis: Vec3, angleDeg: number): number[] {
+export function rotationMatrix3x3(axis: Vec3, angleRad: number): number[] {
   const [x, y, z] = normalize3(axis)
-  const a = (angleDeg * Math.PI) / 180
+  const a = angleRad
   const c = Math.cos(a)
   const s = Math.sin(a)
   const t = 1 - c
@@ -39,11 +40,7 @@ export function rotationMatrix3x3(axis: Vec3, angleDeg: number): number[] {
 }
 
 /** 装配节点位姿（与 `Shape.transform` 同形态）。 */
-export interface NodeTransform {
-  translate?: Vec3
-  rotate?: { angle: number; axis?: Vec3 }
-  matrix?: number[]
-}
+export type NodeTransform = ShapeTransform
 
 /**
  * 3MF `<component transform>` 的 12 元组（行主序 3×4，平移在末列），与加载器 `parseTransformAttr` 同约定。
@@ -55,7 +52,7 @@ export function transformToMatrix12(t: NodeTransform): number[] {
   if (t.matrix && t.matrix.length === 12) return t.matrix.slice()
   const m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
   if (t.rotate) {
-    const R = rotationMatrix3x3(t.rotate.axis ?? [0, 0, 1], t.rotate.angle)
+    const R = rotationMatrix3x3(t.rotate.axis ?? [0, 0, 1], resolveRotateRadians(t.rotate))
     m[0] = R[0]; m[1] = R[1]; m[2] = R[2]
     m[4] = R[3]; m[5] = R[4]; m[6] = R[5]
     m[8] = R[6]; m[9] = R[7]; m[10] = R[8]

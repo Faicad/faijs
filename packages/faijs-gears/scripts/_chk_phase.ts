@@ -13,13 +13,13 @@ async function main() {
   const kernel = gearKernel()
   const c = loadManifest().cases.find((x) => x.id === 'cgp-basic')!
   const p: any = c.args
-  const shaftAngleDeg: number = p.shaft_angle ?? 90
+  const shaftAngleDeg: number = p.shaft_angle_deg ?? 90
   const g1Helix = shaftAngleDeg / 2.0
   const g2Helix = shaftAngleDeg / 2.0
-  const geom1 = crossedHelicalGearGeometry({ module: p.module, teeth_number: p.gear1_teeth_number, width: p.gear1_width, helix_angle: g1Helix })
-  const geom2 = crossedHelicalGearGeometry({ module: p.module, teeth_number: p.gear2_teeth_number, width: p.gear2_width, helix_angle: g2Helix })
-  const gear1 = buildCrossedHelicalSolid(kernel, { module: p.module, teeth_number: p.gear1_teeth_number, width: p.gear1_width, helix_angle: g1Helix })
-  const gear2 = buildCrossedHelicalSolid(kernel, { module: p.module, teeth_number: p.gear2_teeth_number, width: p.gear2_width, helix_angle: g2Helix })
+  const geom1 = crossedHelicalGearGeometry({ module: p.module, teeth_number: p.gear1_teeth_number, width: p.gear1_width, helix_angle_deg: g1Helix })
+  const geom2 = crossedHelicalGearGeometry({ module: p.module, teeth_number: p.gear2_teeth_number, width: p.gear2_width, helix_angle_deg: g2Helix })
+  const gear1 = buildCrossedHelicalSolid(kernel, { module: p.module, teeth_number: p.gear1_teeth_number, width: p.gear1_width, helix_angle_deg: g1Helix })
+  const gear2 = buildCrossedHelicalSolid(kernel, { module: p.module, teeth_number: p.gear2_teeth_number, width: p.gear2_width, helix_angle_deg: g2Helix })
   const ratio = geom1.z / geom2.z
   const alignDeg = (geom2.z % 2 === 0 ? 180 / geom2.z : 0)
     + ((geom2.twistAngle * 180 / Math.PI) + (geom1.twistAngle * 180 / Math.PI) * ratio) / 2.0

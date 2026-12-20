@@ -2,7 +2,7 @@
  * new-gear-math — 新增 5 类的**纯数学**装配量快检（不建体、不初始化 wasm）
  *
  * 锁死 1:1 翻译里最容易抄错的两处：
- * - `hyperbolicGearGeometry` 的 `twist_angle` 覆盖 + `throat_r` 公式；
+ * - `hyperbolicGearGeometry` 的 `twist_angle_deg` 覆盖 + `throat_r` 公式；
  * - `crossedPairAlignAngle` 的对齿/对齐角公式（含齿轮数为偶时 base=0 的分支）。
  *
  * 实体构造（sew/makeSolid）由 T2 的 export-ours + compare-all 覆盖，这里只验数学，
@@ -21,9 +21,9 @@ import {
 } from '../src/profile'
 
 describe('HyperbolicGear 几何（twist 覆盖 + throat_r）', () => {
-  it('helix=0 基底 + 显式 twist_angle 覆盖 + throat_r 公式', () => {
+  it('helix=0 基底 + 显式 twist_angle_deg 覆盖 + throat_r 公式', () => {
     const g = hyperbolicGearGeometry({
-      module: 1.0, teeth_number: 20, width: 5.0, twist_angle: 30.0,
+      module: 1.0, teeth_number: 20, width: 5.0, twist_angle_deg: 30.0,
     })
     // 基类以 helix=0 构造 ⇒ twistAngle 初值 0、surfaceSplines=2
     expect(g.surfaceSplines).toBe(2)
@@ -45,7 +45,7 @@ describe('HyperbolicGear 几何（twist 覆盖 + throat_r）', () => {
 
   it('gearGeometryForClass 分派到 HyperbolicGear', () => {
     const g = gearGeometryForClass('HyperbolicGear', {
-      module: 1.0, teeth_number: 12, width: 4.0, twist_angle: 15.0,
+      module: 1.0, teeth_number: 12, width: 4.0, twist_angle_deg: 15.0,
     })
     expect('z' in g && g.z).toBe(12)
     expect('throatR' in g).toBe(true)
@@ -81,8 +81,8 @@ describe('导出条目函数（名字 + 缺件跳过）', () => {
 
   it('hyperbolicPairExportParts：两件齐全', () => {
     const parts = hyperbolicPairExportParts({
-      gear1Geometry: hyperbolicGearGeometry({ module: 1, teeth_number: 10, width: 2, twist_angle: 10 }),
-      gear2Geometry: hyperbolicGearGeometry({ module: 1, teeth_number: 10, width: 2, twist_angle: 10 }),
+      gear1Geometry: hyperbolicGearGeometry({ module: 1, teeth_number: 10, width: 2, twist_angle_deg: 10 }),
+      gear2Geometry: hyperbolicGearGeometry({ module: 1, teeth_number: 10, width: 2, twist_angle_deg: 10 }),
       shaftAngleRad: 1, gear1: { __occtWasm: true } as never, gear2: { __occtWasm: true } as never,
     })
     expect(parts.map((p) => p.name)).toEqual(['gear1', 'gear2'])

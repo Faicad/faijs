@@ -132,7 +132,7 @@ describe('splitWithParams — real box split through the manifold backend', () =
       cutMode: 'plane',
       normal: [0, 0, 1],
       offset: 0,
-      inPlaneAngle: 0,
+      inPlaneAngleRad: 0,
       bbCenter: [0, 0, 0],
       bboxSize: [2, 2, 2],
     })
@@ -167,7 +167,7 @@ describe('splitWithParams — real box split through the manifold backend', () =
       cutMode: 'plane',
       normal: [0, 0, 1],
       offset: 0,
-      inPlaneAngle: 0,
+      inPlaneAngleRad: 0,
       bbCenter: [0, 0, 0],
       bboxSize: [2, 2, 2],
     })
@@ -190,7 +190,7 @@ describe('splitWithParams — real box split through the manifold backend', () =
       cutMode: 'plane',
       normal: [0, 0, 1],
       offset: 0,
-      inPlaneAngle: 0,
+      inPlaneAngleRad: 0,
       bbCenter: [0, 0, 0],
       bboxSize: [2, 2, 2],
       separationRatio: 0.02,
@@ -217,10 +217,10 @@ describe('splitWithParams — real box split through the manifold backend', () =
       cutMode: 'dovetail',
       normal: [0, 0, 1],
       offset: 0,
-      inPlaneAngle: 0,
+      inPlaneAngleRad: 0,
       bbCenter: [0, 0, 0],
       bboxSize: [2, 2, 2],
-      groove: { depth: 1, depthTolerance: 0.1, width: 2, widthTolerance: 0.1, flapsAngle: 10 },
+      groove: { depth: 1, depthTolerance: 0.1, width: 2, widthTolerance: 0.1, flapsAngleDeg: 10 },
       separationRatio: 0.02,
       separation: 0.5, // groove.depth / 2
     })
@@ -239,10 +239,10 @@ describe('splitWithParams — real box split through the manifold backend', () =
       cutMode: 'dovetail',
       normal: [0, 0, 1],
       offset: 0,
-      inPlaneAngle: 0,
+      inPlaneAngleRad: 0,
       bbCenter: [0, 0, 0],
       bboxSize: [2, 2, 2],
-      groove: { depth: 1, depthTolerance: 0.1, width: 2, widthTolerance: 0.1, flapsAngle: 10 },
+      groove: { depth: 1, depthTolerance: 0.1, width: 2, widthTolerance: 0.1, flapsAngleDeg: 10 },
     })
     expect(res.front.indices.length).toBeGreaterThan(0)
     expect(res.back.indices.length).toBeGreaterThan(0)
@@ -257,7 +257,7 @@ describe('splitWithParams — real box split through the manifold backend', () =
       cutMode: 'dowel',
       normal: [0, 0, 1],
       offset: 0,
-      inPlaneAngle: 0,
+      inPlaneAngleRad: 0,
       bbCenter: [0, 0, 0],
       bboxSize: [2, 2, 2],
       dowel: { diameter: 1, diameterTolerance: 0.1, height: 0.6, heightTolerance: 0.1 },

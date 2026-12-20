@@ -14,6 +14,7 @@
 import type { SolverConstraint, SolverEntity } from './solvers/types'
 import type { ResolvedFaceGeometry } from '../topo-resolve'
 import type { AssemblyVec3, EntityRef, StructuralConstraint } from './types'
+import { resolveAngleConstraintRad } from './types'
 import { resolveFaceGeometryOfRef, resolveSolverEntity, type EntityResolutionEnv } from './entities'
 
 /**
@@ -156,7 +157,7 @@ export function lowerStructuralConstraint(c: StructuralConstraint, env: EntityRe
     case 'parallel':
       return lowerPair({ type: 'angle', value: 0, a: c.a, b: c.b }, env)
     case 'perpendicular':
-      return lowerPair({ type: 'angle', value: 90, a: c.a, b: c.b }, env)
+      return lowerPair({ type: 'angle', value: Math.PI / 2, a: c.a, b: c.b }, env)
     case 'fixed':
       // solver 对 fixed 只读 entityA.node；entity 占位满足 SolverConstraint 形状
       return {
@@ -168,8 +169,10 @@ export function lowerStructuralConstraint(c: StructuralConstraint, env: EntityRe
     case 'coincident':
     case 'concentric':
     case 'distance':
-    case 'angle':
       return lowerPair(c, env)
+    case 'angle':
+      // SolverConstraint.value 对 angle 始终为弧度（链式/全局求解器共用）。
+      return lowerPair({ type: 'angle', value: resolveAngleConstraintRad(c), a: c.a, b: c.b }, env)
     case 'fixedPoint':
     case 'fixedAxis':
     case 'fixedRotation':

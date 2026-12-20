@@ -14,8 +14,6 @@ import { normalize2d } from './point'
 
 // Internal radians context: svg-ellipse angles are already in radians
 // (not a script-face angle slot; no paramDims declared here).
-// Angles are already radians; do not convert here.
-const DEG2RAD = Math.PI / 180
 const TWO_PI = Math.PI * 2
 
 /** A `[x, y]` 2D point. */
@@ -65,8 +63,8 @@ function computeArcAngles(xcr1: number, ycr1: number, xcr2: number, ycr2: number
  * Normalize ellipse radii so the major axis is horizontal, adjusting rotation.
  * @param horizontalRadius - the radius along the SVG x-axis.
  * @param verticalRadius - the radius along the SVG y-axis.
- * @param rotation - rotation in degrees.
- * @returns the normalized radius set.
+ * @param rotation - rotation in radians.
+ * @returns the normalized radius set (rotationAngle in radians).
  */
 export function normalizeEllipseRadii(
   horizontalRadius: number,
@@ -74,7 +72,7 @@ export function normalizeEllipseRadii(
   rotation: number,
 ): { majorRadius: number; minorRadius: number; rotationAngle: number } {
   if (horizontalRadius < verticalRadius) {
-    return { majorRadius: verticalRadius, minorRadius: horizontalRadius, rotationAngle: rotation + 90 }
+    return { majorRadius: verticalRadius, minorRadius: horizontalRadius, rotationAngle: rotation + Math.PI / 2 }
   }
   return { majorRadius: horizontalRadius, minorRadius: verticalRadius, rotationAngle: rotation }
 }
@@ -144,7 +142,7 @@ export function convertSvgEllipseParams(
  * @param endUV - the end point.
  * @param majorRadius - the major radius.
  * @param minorRadius - the minor radius.
- * @param rotationAngleDeg - rotation in degrees.
+ * @param rotationAngleRad - rotation in radians.
  * @param longAxis - SVG large-arc flag.
  * @param sweep - SVG sweep flag.
  * @returns a trimmed elliptical arc.
@@ -154,14 +152,14 @@ export function makeEllipseArcFromSvgParams(
   endUV: Pt,
   majorRadius: number,
   minorRadius: number,
-  rotationAngleDeg: number,
+  rotationAngleRad: number,
   longAxis: boolean,
   sweep: boolean,
 ): Curve2dObj {
-  const radRotation = rotationAngleDeg * DEG2RAD
+  const radRotation = rotationAngleRad
   const xDir = normalize2d(rotate2d([1, 0], radRotation))
   const phi = Math.atan2(xDir[1], xDir[0])
-  const { majorRadius: maAxis, minorRadius: miAxis } = normalizeEllipseRadii(majorRadius, minorRadius, rotationAngleDeg)
+  const { majorRadius: maAxis, minorRadius: miAxis } = normalizeEllipseRadii(majorRadius, minorRadius, rotationAngleRad)
   const { cx, cy, startAngle, endAngle, clockwise, rx, ry } = convertSvgEllipseParams(
     startUV[0], startUV[1], endUV[0], endUV[1], maAxis, miAxis, phi, longAxis, sweep,
   )

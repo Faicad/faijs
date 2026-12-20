@@ -42,7 +42,7 @@ describe('RingGear 齿廓数学 vs cq_gears', () => {
 
       it('派生几何量（内部齿）与 Python 一致', () => {
         const d = c.derived!
-        expect(geom.twistAngle).toBeCloseTo(d.twist_angle, 12)
+        expect(geom.twistAngle).toBeCloseTo(d.twist_angle_deg, 12)
         expect(geom.r0).toBeCloseTo(d.r0, 12)
         expect(geom.ra).toBeCloseTo(d.ra, 12) // 内部齿：ra < r0
         expect(geom.rd).toBeCloseTo(d.rd, 12) // 内部齿：rd > r0

@@ -3,8 +3,8 @@
  *
  * 用 manifest Worm 参考用例（cadquery 2.8.0 + cq_gears 源码 e73874c 生成）
  * 的体积锁定正确性：
- * - worm-basic   ：单头、lead_angle=20°（正导程角）
- * - worm-2threads：双头、lead_angle=15°（多头 tau 分度 + 圈间平移）
+ * - worm-basic   ：单头、lead_angle_deg=20°（正导程角）
+ * - worm-2threads：双头、lead_angle_deg=15°（多头 tau 分度 + 圈间平移）
  */
 import { describe, it, expect, beforeAll } from 'vitest'
 import { gearKernel, type GearKernel } from '../src/kernel'

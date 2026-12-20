@@ -42,8 +42,9 @@ export type JointType = 'revolute' | 'prismatic' | 'cylindrical' | 'planar' | 's
 
 /**
  * A single drivable degree of freedom. A `rotation` DOF turns about the joint's
- * anchor point along `axis` (degrees); a `translation` DOF slides along `axis`
- * (length units). `value` is always clamped to `[min, max]`.
+ * anchor point along `axis` (radians); a `translation` DOF slides along `axis`
+ * (length units). `value` is always clamped to `[min, max]` (radians for rotation).
+ * Rotation DOFs additionally expose `minDeg` / `maxDeg` / `valueDeg` equivalents.
  */
 export interface JointDOF {
   readonly kind: 'rotation' | 'translation';
@@ -51,6 +52,12 @@ export interface JointDOF {
   readonly min: number;
   readonly max: number;
   readonly value: number;
+  /** Rotation DOF range lower bound in degrees (rotation only). */
+  readonly minDeg?: number;
+  /** Rotation DOF range upper bound in degrees (rotation only). */
+  readonly maxDeg?: number;
+  /** Rotation DOF initial/current value in degrees (rotation only). */
+  readonly valueDeg?: number;
 }
 
 /**
@@ -63,11 +70,17 @@ export interface Joint {
   readonly child: string;
   /** Primary axis; `origin` is the anchor every rotation DOF pivots about. */
   readonly axis: JointAxis;
-  /** Primary-DOF range bounds (mirror of `dofs[0]`). */
+  /** Primary-DOF range bounds in radians (mirror of `dofs[0]`; rotation DOFs also mirror `minDeg`/`maxDeg`). */
   readonly min: number;
   readonly max: number;
-  /** Primary-DOF value (mirror of `dofs[0]`), always clamped to `[min, max]`. */
+  /** Primary-DOF value in radians for rotation (mirror of `dofs[0]`), always clamped to `[min, max]`. */
   readonly value: number;
+  /** Primary-DOF range lower bound in degrees (rotation joints only). */
+  readonly minDeg?: number;
+  /** Primary-DOF range upper bound in degrees (rotation joints only). */
+  readonly maxDeg?: number;
+  /** Primary-DOF value in degrees (rotation joints only). */
+  readonly valueDeg?: number;
   /** All drivable degrees of freedom, in composition order. */
   readonly dofs: readonly JointDOF[];
   /**
@@ -85,14 +98,32 @@ export interface JointPose {
   readonly rotation: [number, number, number, number];
 }
 
-/** Options for single-DOF joints: range bounds and initial value. */
+/**
+ * Options for single-DOF joints: range bounds and initial value.
+ * - Translation DOFs use `min` / `max` / `value` (length units).
+ * - Rotation DOFs use dual angle inputs `minDeg`/`minRad`, `maxDeg`/`maxRad`,
+ *   `valueDeg`/`valueRad` (mutually exclusive per pair); old bare `min`/`max`/`value`
+ *   on rotation DOFs are rejected explicitly.
+ */
 export interface JointOptions {
-  /** Range lower bound. Default: -180 (revolute) / 0 (prismatic). */
+  /** Translation DOF range lower bound (translation only). Default: 0 (prismatic). */
   min?: number;
-  /** Range upper bound. Default: 180 (revolute) / 100 (prismatic). */
+  /** Translation DOF range upper bound (translation only). Default: 100 (prismatic). */
   max?: number;
-  /** Initial value, clamped to the range. Default: 0. */
+  /** Translation DOF initial value (translation only), clamped to the range. */
   value?: number;
+  /** Rotation range lower bound in degrees. Default: -180 (revolute) / for cylindrical, planar, spherical. */
+  minDeg?: number;
+  /** Rotation range lower bound in radians. */
+  minRad?: number;
+  /** Rotation range upper bound in degrees. Default: 180 degrees. */
+  maxDeg?: number;
+  /** Rotation range upper bound in radians. */
+  maxRad?: number;
+  /** Rotation initial value in degrees, clamped to the range. Default: 0. */
+  valueDeg?: number;
+  /** Rotation initial value in radians, clamped to the range. Default: 0. */
+  valueRad?: number;
 }
 
 /** Per-DOF ranges for a cylindrical joint (rotation about + slide along one axis). */
@@ -133,10 +164,9 @@ export interface SphericalOptions {
   z?: JointOptions;
 }
 
-// Internal radians context: joints-kinematics angles are already in radians
-// (assembly joint angles are not paramDims-declared script-face angle slots).
-// Angles are already radians; do not convert here.
-const DEG2RAD = Math.PI / 180;
+// Internal radians context: joints-kinematics angles are normalized to radians
+// by resolveAnglePair; rotation DOFs accept only *Deg/*Rad dual fields.
+import { resolveAnglePair, RAD_TO_DEG } from '../../../units';
 
 // ---------------------------------------------------------------------------
 // Construction
@@ -171,6 +201,18 @@ function makeDof(
 ): JointDOF {
   // Normalize the range so an inverted (min > max) input can't break the
   // "value is always within [min, max]" invariant.
+  if (kind === 'rotation') {
+    // defMin/defMax 按度传入（内部默认 ±180°），双输入解析结果为弧度。
+    const a = resolveAnglePair(opts, 'min', { defaultDeg: defMin, label: 'joint.min' })!;
+    const b = resolveAnglePair(opts, 'max', { defaultDeg: defMax, label: 'joint.max' })!;
+    const min = Math.min(a, b);
+    const max = Math.max(a, b);
+    const value = clamp(resolveAnglePair(opts, 'value', { defaultRad: 0, label: 'joint.value' })!, min, max);
+    return {
+      kind, axis: unit(axis), min, max, value,
+      minDeg: min * RAD_TO_DEG, maxDeg: max * RAD_TO_DEG, valueDeg: value * RAD_TO_DEG,
+    };
+  }
   const a = opts.min ?? defMin;
   const b = opts.max ?? defMax;
   const min = Math.min(a, b);
@@ -195,6 +237,7 @@ function buildJoint(
     min: primary.min,
     max: primary.max,
     value: primary.value,
+    ...(primary.minDeg !== undefined ? { minDeg: primary.minDeg, maxDeg: primary.maxDeg, valueDeg: primary.valueDeg } : {}),
     dofs,
   };
 }
@@ -339,10 +382,14 @@ export function sphericalJoint(
 export function setJointValues(joint: Joint, values: readonly number[]): Joint {
   const dofs = joint.dofs.map((d, i) => {
     const v = values[i];
-    return v === undefined ? d : { ...d, value: clamp(v, d.min, d.max) };
+    if (v === undefined) return d;
+    const value = clamp(v, d.min, d.max);
+    return d.kind === 'rotation'
+      ? { ...d, value, valueDeg: value * RAD_TO_DEG }
+      : { ...d, value };
   });
   const primary = dofs[0];
-  return primary ? { ...joint, dofs, value: primary.value } : { ...joint, dofs };
+  return primary ? { ...joint, dofs, value: primary.value, ...(primary.minDeg !== undefined ? { minDeg: primary.minDeg, maxDeg: primary.maxDeg, valueDeg: primary.valueDeg } : {}) } : { ...joint, dofs };
 }
 
 /** Return a copy of `joint` with its primary DOF set (clamped to range).
@@ -368,7 +415,7 @@ function dofPose(origin: Vec3, dof: JointDOF, value: number): JointPose {
     };
   }
   // Rotation about the axis line through `origin`: p ↦ R·p + (origin − R·origin).
-  const rotation = quatFromAxisAngle(dof.axis, value * DEG2RAD);
+  const rotation = quatFromAxisAngle(dof.axis, value);
   const ro = quatRotate(rotation, origin);
   return { position: [origin[0] - ro[0], origin[1] - ro[1], origin[2] - ro[2]], rotation };
 }

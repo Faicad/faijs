@@ -303,7 +303,7 @@ describe('Shape.transform — 节点位姿字段（§2.1 / §5 第 3 步）', ()
   /** 三种取值形态齐给（形态与 §2.1 的类型逐字一致）。 */
   const TRANSFORM: NonNullable<Shape['transform']> = {
     translate: [1, 2, 3],
-    rotate: { angle: 90, axis: [0, 0, 1] },
+    rotate: { angleDeg: 90, axis: [0, 0, 1] },
     matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 5],
   }
 

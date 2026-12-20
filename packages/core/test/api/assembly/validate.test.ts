@@ -85,7 +85,7 @@ describe('VT1: 违规输入 → 抛错且文案含字段路径', () => {
   })
 
   it('angle value=NaN → constraints[0].value（有限数校验）', () => {
-    const c = { type: 'angle', value: Number.NaN, a: faceRef('p0', 0), b: faceRef('p1', 5) } as unknown
+    const c = { type: 'angle', valueDeg: Number.NaN, a: faceRef('p0', 0), b: faceRef('p1', 5) } as unknown
     try {
       validateConstraints([c], MEMBERS)
       expect.unreachable('should have thrown')
@@ -95,7 +95,7 @@ describe('VT1: 违规输入 → 抛错且文案含字段路径', () => {
   })
 
   it('angle value=Infinity → 抛错（有限数）', () => {
-    const c = { type: 'angle', value: Infinity, a: faceRef('p0', 0), b: faceRef('p1', 5) } as unknown
+    const c = { type: 'angle', valueDeg: Infinity, a: faceRef('p0', 0), b: faceRef('p1', 5) } as unknown
     expect(() => validateConstraints([c], MEMBERS)).toThrow(/constraints\[0\]\.value/)
   })
 
@@ -147,7 +147,7 @@ describe('VT2: 10 种类型各 1 条合法样例通过', () => {
     ).not.toThrow()
     // 不设区间：±360 以外合法（与 brepjs solveAngle 对齐）
     expect(() =>
-      validateConstraints([{ type: 'angle', value: 720, a: faceRef('p0', 0), b: faceRef('p1', 5) }], MEMBERS),
+      validateConstraints([{ type: 'angle', valueDeg: 720, a: faceRef('p0', 0), b: faceRef('p1', 5) }], MEMBERS),
     ).not.toThrow()
   })
 

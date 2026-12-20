@@ -294,7 +294,7 @@ function mergeBandSegs(segs: BandSeg[]): BandSeg[] {
       const total = bandArcSweepDeg(a) + bandArcSweepDeg(b)
       if (Math.abs(total) > 360 + 1e-4) return null
       const a2 = Math.abs(total) > 360 - MERGE_TOL ? a.a1 + Math.sign(total) * 360 : b.a2 + 360 * n
-      return { kind: 'arc', cx: a.cx, cy: a.cy, r: a.r, a1: a.a1, a2, ccw: a.ccw }
+      return { kind: 'arc', cx: a.cx, cy: a.cy, r: a.r, a1: a.a1, a2, ccw: a.ccw, a1Rad: toRadians(a.a1), a2Rad: toRadians(a2) }
     }
     return null
   }
@@ -327,7 +327,7 @@ function toBandSeg(seg: SectionSegment): BandSeg {
     return { kind: 'line', x1: seg.x1, y1: seg.y1, x2: seg.x2, y2: seg.y2 }
   }
   if (seg.kind === 'arc') {
-    return { kind: 'arc', cx: seg.cx, cy: seg.cy, r: seg.r, a1: seg.startDeg, a2: seg.endDeg, ccw: seg.ccw }
+    return { kind: 'arc', cx: seg.cx, cy: seg.cy, r: seg.r, a1: seg.startDeg, a2: seg.endDeg, ccw: seg.ccw, a1Rad: seg.startRad, a2Rad: seg.endRad }
   }
   return { kind: 'other', curve: seg.curve, x1: seg.x1, y1: seg.y1, x2: seg.x2, y2: seg.y2 }
 }
@@ -366,7 +366,7 @@ function flipBandSeg(seg: BandSeg): BandSeg {
     return out
   }
   if (seg.kind === 'arc') {
-    const out: BandArcSegment = { kind: 'arc', cx: seg.cx, cy: seg.cy, r: seg.r, a1: seg.a2, a2: seg.a1, ccw: !seg.ccw }
+    const out: BandArcSegment = { kind: 'arc', cx: seg.cx, cy: seg.cy, r: seg.r, a1: seg.a2, a2: seg.a1, ccw: !seg.ccw, a1Rad: seg.a2Rad, a2Rad: seg.a1Rad }
     return out
   }
   const out: BandOtherSegment = { kind: 'other', curve: seg.curve, x1: seg.x2, y1: seg.y2, x2: seg.x1, y2: seg.y1 }

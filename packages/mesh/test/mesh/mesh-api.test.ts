@@ -1,4 +1,4 @@
-﻿﻿/**
+﻿/**
  * mesh API 单元测试
  *
  * 验证 mesh 的每个 API 正确包装了底层纯函数。
@@ -98,7 +98,7 @@ describe('mesh-api: primitives', () => {
   })
 
   it('wedge: 创建楔形体', () => {
-    const s = meshPrimitives.wedge({ width: 20, height: 10, angle: 60, length: 50 })
+    const s = meshPrimitives.wedge({ width: 20, height: 10, angleDeg: 60, length: 50 })
     expect(shapeVertexCount(s)).toBeGreaterThan(0)
     expect(shapeTriangleCount(s)).toBeGreaterThan(0)
   })

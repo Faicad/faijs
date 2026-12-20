@@ -17,7 +17,7 @@
 import { buildStlBufferFromMesh, composeMatrix12, bakeMatrix12ToPositions } from './stl'
 import { writeZipEntries } from '../../io/zip'
 import { UNIT_SCALE, type UnitName } from '../../units'
-import type { Vec3 } from '../../shape/types'
+import type { ShapeTransform } from '../../shape/types'
 import type { BrepHandle } from '../engine/types'
 import type { BrepEngineApi } from '../engine/primitives'
 import { getBrepApi } from '../handle-bridge'
@@ -67,7 +67,7 @@ export interface ExportEntry {
    * 本节点相对父的位姿（与 `Shape.transform` 同形态，方案 §2.1）。写出器消费：3MF 写
    * `<component transform>`、STEP 写 XCAF location（第 7 步）、STL 顶点烘焙（第 5 步）。
    */
-  transform?: { translate?: Vec3; rotate?: { angle: number; axis?: Vec3 }; matrix?: number[] }
+  transform?: ShapeTransform
   /**
    * PMI 标注集合（方案 2026-10-31-faijs-pmi-design.md §5）：传递给 StepExportEntry，
    * 有 PMI 时 STEP 导出自动升级为 AP242（semantic PMI）。3MF 元数据通过 `<metadatagroup>` 传递。

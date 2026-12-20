@@ -425,7 +425,7 @@ export interface MissingTeethGeom {
   tau: number
   /** 齿宽 */
   width: number
-  /** 扭转角（弧度，helix_angle=0 时为 0） */
+  /** 扭转角（弧度，helix_angle_deg=0 时为 0） */
   twistAngle: number
 }
 
@@ -490,8 +490,8 @@ function twistCutoutSolid(
  *
  * cq 语义（`spur_gear.py`，逐字一致）：
  * - 每个区间 (t1, t2) 生成窗口 cutter（z=-0.1 起、高 width+0.2 完全穿透），逐个 cut；
- * - twist_angle = 0（直齿）：截面 `extrude` 直棱柱；
- * - twist_angle ≠ 0（斜齿/人字齿）：截面 `twistExtrude(width+0.2, degrees(-twist))`，
+ * - twist_angle_deg = 0（直齿）：截面 `extrude` 直棱柱；
+ * - twist_angle_deg ≠ 0（斜齿/人字齿）：截面 `twistExtrude(width+0.2, degrees(-twist))`，
  *   本实现用多站旋转截面 loft 逼近（见 `twistCutoutSolid`）。
  *
  * @param kernel 双句柄（`GearKernel`：L1 面 + occt 平台面，见 `kernel/gears.ts`）
@@ -517,7 +517,7 @@ export function applyMissingTeeth(
       cutter = kernel.l1.extrude(face, 0, 0, height)
       cutter = kernel.l1.translate(cutter, 0, 0, z0)
     } else {
-      // cq `degrees(-self.twist_angle)`：负号 = 沿齿的螺旋方向扭转
+      // cq `degrees(-self.twist_angle_deg)`：负号 = 沿齿的螺旋方向扭转
       cutter = twistCutoutSolid(kernel, wire, z0, height, -geom.twistAngle)
     }
     if (!kernel.l1.isValid(cutter)) {

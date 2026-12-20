@@ -11,12 +11,12 @@
 
 import type { PbrAppearance } from '../api/appearance'
 import type { UnitName } from '../units'
-import type { Shape } from './types'
+import type { RotateTransform, Shape } from './types'
 
 /** 网格面的变换声明（仅 3MF 组件导入写入；导出时透传）。 */
 export interface MeshTransform {
   translate?: [number, number, number]
-  rotate?: { angle: number; axis?: [number, number, number] }
+  rotate?: RotateTransform
   matrix?: number[]
 }
 

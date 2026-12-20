@@ -14,6 +14,7 @@ import { loadKnurlingTexture, type TextureData } from './textureLoader'
 import { MODE_TRIPLANAR } from './mapping'
 import { boundingBox } from '../query'
 import type { Shape } from '@faicad/faijs/shape/types'
+import { resolveAnglePair } from '@faicad/faijs/units'
 
 // ── Types ──
 
@@ -22,7 +23,29 @@ import type { Shape } from '@faicad/faijs/shape/types'
  * subdivision resolution, UV scale/offset/rotation, mapping mode, seam
  * blending, and angle-based face masking limits.
  */
-export interface KnurlParams {
+/**
+ * Knurl angle parameters shared by KnurlParams / MappingSettings / DisplacementSettings.
+ * 每个角度均为双输入互斥（`*Deg` 度 / `*Rad` 弧度），旧裸名已删除。
+ */
+export interface KnurlAngleParams {
+  /** UV 旋转（度），与 `rotationRad` 互斥；默认 0。 */
+  rotationDeg?: number
+  /** UV 旋转（弧度），与 `rotationDeg` 互斥；默认 0。 */
+  rotationRad?: number
+  /** 底面角度遮罩（度），与 `bottomAngleLimitRad` 互斥；默认 5°。 */
+  bottomAngleLimitDeg?: number
+  /** 底面角度遮罩（弧度），与 `bottomAngleLimitDeg` 互斥；默认 5°。 */
+  bottomAngleLimitRad?: number
+  /** 顶面角度遮罩（度），与 `topAngleLimitRad` 互斥；默认 0（不遮罩）。 */
+  topAngleLimitDeg?: number
+  /** 顶面角度遮罩（弧度），与 `topAngleLimitDeg` 互斥；默认 0（不遮罩）。 */
+  topAngleLimitRad?: number
+}
+
+/**
+ * 纹理参数：每个角度均为 `*Deg`/`*Rad` 双输入互斥，旧裸名已删除。
+ */
+export interface KnurlParams extends KnurlAngleParams {
   /** 纹理高度 (mm)，默认 0.5 */
   textureHeight: number
   /** 反向（内推而非外推），默认 false */
@@ -39,12 +62,6 @@ export interface KnurlParams {
   offsetU?: number
   /** UV 偏移 V，默认 0 */
   offsetV?: number
-  /** UV 旋转（度），默认 0 */
-  rotation?: number
-  /** 底面角度遮罩（度），默认 5 */
-  bottomAngleLimit?: number
-  /** 顶面角度遮罩（度），默认 0（不遮罩） */
-  topAngleLimit?: number
   /** 接缝混合，默认 1 */
   mappingBlend?: number
   /** 接缝带宽，默认 0.5 */
@@ -71,9 +88,9 @@ export const KNURL_DEFAULTS: KnurlParams = {
   mappingMode: MODE_TRIPLANAR,
   offsetU: 0,
   offsetV: 0,
-  rotation: 0,
-  bottomAngleLimit: 5,
-  topAngleLimit: 0,
+  rotationRad: 0,
+  bottomAngleLimitRad: (5 * Math.PI) / 180,
+  topAngleLimitRad: 0,
   mappingBlend: 1,
   seamBandWidth: 0.5,
   faceWeights: null,
@@ -115,13 +132,13 @@ export async function applyKnurlDisplacement(
     mappingMode,
     offsetU = 0,
     offsetV = 0,
-    rotation = 0,
-    bottomAngleLimit = 5,
-    topAngleLimit = 0,
     mappingBlend = 1,
     seamBandWidth = 0.5,
     faceWeights = null,
   } = params
+  const rotationRad = resolveAnglePair(params, 'rotation', { defaultRad: 0, label: 'knurl' })!
+  const bottomAngleLimitRad = resolveAnglePair(params, 'bottomAngleLimit', { defaultDeg: 5, label: 'knurl' })!
+  const topAngleLimitRad = resolveAnglePair(params, 'topAngleLimit', { defaultRad: 0, label: 'knurl' })!
 
   // 1. 加载纹理
   onProgress?.('texture', 0)
@@ -179,13 +196,13 @@ export async function applyKnurlDisplacement(
     scaleV,
     offsetU,
     offsetV,
-    rotation,
+    rotationRad,
     // 与预览着色器 (knurlPreviewMaterial: h = h - 0.5) 保持一致：
     // 纹理以中灰为 0 的对称高度图，位移范围 [-amplitude/2, +amplitude/2]。
     amplitude: (invertDisplacement ? -1 : 1) * textureHeight,
     symmetricDisplacement: true,
-    bottomAngleLimit,
-    topAngleLimit,
+    bottomAngleLimitRad,
+    topAngleLimitRad,
     mappingBlend,
     seamBandWidth,
   }

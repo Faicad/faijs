@@ -14,7 +14,7 @@
  * 中立能力走 L1 面，平台能力走 occt 面，用错面是编译期错误。
  *
  * 每个导出函数：
- * - 参数名**逐字沿用 Python**（module / teeth_number / width / helix_angle …），见 `profile.ts`；
+ * - 参数名**逐字沿用 Python**（module / teeth_number / width / helix_angle_deg …），见 `profile.ts`；
  * - 返回 `Promise<Result<…>>`：单体齿轮返回 `BrepHandle`；齿轮对/轮系返回具名记录
  *   （`{gear, pinion}` / `{gear1, gear2}` / `{sun, planets, ring}`）并挂 `fn.outputs`
  *   （`library-dev-guide.md` §2.6 / 方案 §6.4），宿主据此逐件收编、导出 STEP。

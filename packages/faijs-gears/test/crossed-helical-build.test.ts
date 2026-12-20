@@ -18,8 +18,8 @@ const BARE_VOLUME: Record<string, number> = {
 }
 
 const CASE_ARGS: Record<string, CrossedHelicalGearParams> = {
-  'case29-CrossedHelicalGear': { module: 1.0, teeth_number: 23, width: 12.0, helix_angle: 31.0 },
-  'case30-CrossedHelicalGear': { module: 1.0, teeth_number: 32, width: 40.0, helix_angle: 45.0 },
+  'case29-CrossedHelicalGear': { module: 1.0, teeth_number: 23, width: 12.0, helix_angle_deg: 31.0 },
+  'case30-CrossedHelicalGear': { module: 1.0, teeth_number: 32, width: 40.0, helix_angle_deg: 45.0 },
 }
 
 describe('CrossedHelicalGear 实体构造 vs cq_gears（裸齿轮体积）', () => {

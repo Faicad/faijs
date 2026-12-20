@@ -27,9 +27,9 @@ const NON_CHAMFERED_VOLUME: Record<string, number> = {
 /** 与 manifest 同名 case 的 `args` 逐字一致（case16 的齿数/螺旋角/轮缘宽尤其易错）。 */
 const CASE_ARGS: Record<string, RingGearParams> = {
   'case14-RingGear': { module: 1.0, teeth_number: 19, width: 6.0, rim_width: 3.0 },
-  'case15-RingGear': { module: 2.5, teeth_number: 44, width: 16.0, helix_angle: 30.0, rim_width: 12.0 },
-  'case16-RingGear': { module: 3.0, teeth_number: 154, width: 30.0, helix_angle: -55.0, rim_width: 40.0 },
-  'case19-RingGear': { module: 2.0, teeth_number: 48, width: 200.0, helix_angle: 45.0, rim_width: 12.0 },
+  'case15-RingGear': { module: 2.5, teeth_number: 44, width: 16.0, helix_angle_deg: 30.0, rim_width: 12.0 },
+  'case16-RingGear': { module: 3.0, teeth_number: 154, width: 30.0, helix_angle_deg: -55.0, rim_width: 40.0 },
+  'case19-RingGear': { module: 2.0, teeth_number: 48, width: 200.0, helix_angle_deg: 45.0, rim_width: 12.0 },
 }
 
 describe('RingGear 实体构造 vs cq_gears（非倒角体积）', () => {

@@ -34,6 +34,7 @@ interface Bounds {
   center: Vec3
   size: Vec3
 }
+import { resolveAnglePair } from '@faicad/faijs/units'
 
 /**
  * UV mapping settings: per-axis scale and offset, rotation, the optional
@@ -45,12 +46,16 @@ export interface MappingSettings {
   scaleV: number
   offsetU: number
   offsetV: number
-  rotation?: number
+  /** UV 旋转双输入（`rotationDeg` 度 / `rotationRad` 弧度，互斥）。 */
+  rotationDeg?: number
+  rotationRad?: number
   textureAspectU?: number
   textureAspectV?: number
   mappingBlend?: number
   seamBandWidth?: number
-  capAngle?: number
+  /** 端面遮罩阈值角双输入（`capAngleDeg` 度 / `capAngleRad` 弧度，互斥；默认 20°）。 */
+  capAngleDeg?: number
+  capAngleRad?: number
   cylinderCenterX?: number
   cylinderCenterY?: number
   cylinderRadius?: number
@@ -188,7 +193,7 @@ export function computeUV(
 // (knurl's paramDims handles script-face angle slots at the op entry point;
 // these are downstream internal computations).
 // Angles are already radians; do not convert here.
-const rotRad = (settings.rotation ?? 0) * Math.PI / 180
+const rotRad = resolveAnglePair(settings, 'rotation', { defaultRad: 0, label: 'mapping' })!
   const cosR = Math.cos(rotRad)
   const sinR = Math.sin(rotRad)
   const maxDim = Math.max(size.x, size.y, size.z)
@@ -255,7 +260,7 @@ const rotRad = (settings.rotation ?? 0) * Math.PI / 180
         return { triplanar: true, samples: sideSamples, u: 0, v: 0 }
       }
 
-      const capThreshold = Math.cos((settings.capAngle ?? 20) * Math.PI / 180)
+      const capThreshold = Math.cos(resolveAnglePair(settings, 'capAngle', { defaultDeg: 20, label: 'mapping' })!)
       const blendHalf = (settings.seamBandWidth ?? 0.5) * 0.5
       const absnz = Math.abs(normal.z)
       const capW = Math.max(0, Math.min(1, (absnz - (capThreshold - blendHalf)) / (2 * blendHalf + 1e-6)))

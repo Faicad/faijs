@@ -121,7 +121,7 @@ describe('② D11 双形态：位置形态与对象形态归一到同一实现',
       bbox(await cadFn('cone')({ radiusBottom: 10, radiusTop: 4, height: 30 })),
     )
     expect(bbox(await cadFn('wedge')(30, 20, 45, 10))).toEqual(
-      bbox(await cadFn('wedge')({ width: 30, height: 20, angle: 45, length: 10 })),
+      bbox(await cadFn('wedge')({ width: 30, height: 20, angleDeg: 45, length: 10 })),
     )
   })
 

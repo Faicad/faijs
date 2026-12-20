@@ -23,7 +23,7 @@ import type { Vec3 } from '../../shape/types'
 import { getSolidBoundingBox } from '../../brep/brep-utils'
 import { splitBrep, matrixToArray } from '../../brep/brep-ops'
 import { DEFAULT_LINEAR_DEFLECTION } from '../../tolerance'
-import { mm } from '../../units'
+import { mm, resolveAnglePair } from '../../units'
 
 // ─── 坐标框架 ───
 
@@ -471,7 +471,9 @@ export interface GrooveParams {
   depthTolerance: number
   width: number
   widthTolerance: number
-  flapsAngle: number
+  /** 槽壁张角：`flapsAngleDeg`（度）/ `flapsAngleRad`（弧度）双输入互斥，旧裸名已删除。 */
+  flapsAngleDeg?: number
+  flapsAngleRad?: number
 }
 
 /**
@@ -496,6 +498,7 @@ export function dovetailBooleanSplitBrep(
   groove: GrooveParams,
 ): DovetailSplitBrepResult {
   const { normal, widthDir, planeCenter, planeDistance } = basis
+  const flapsAngleRad = resolveAnglePair(groove, 'flapsAngle', { required: true, label: 'groove' })!
 
   // Step 1: 平面分割 → upper + lower
   const splitResult = splitBrep(kernel, original, { normal, planeDistance, planeCenter })
@@ -518,7 +521,7 @@ export function dovetailBooleanSplitBrep(
   const overhang = 20
 
   // Step 3: 构造楔（带 overhang）
-  const wedgeW = buildWedgeSolid(kernel, basis, groove.depth, groove.width, groove.flapsAngle, extrudeLength + overhang)
+  const wedgeW = buildWedgeSolid(kernel, basis, groove.depth, groove.width, flapsAngleRad, extrudeLength + overhang)
 
   // Step 4: common(wedge, lower) → 裁剪楔贴合模型边界
   const wedgeTrimmed = kernel.common(wedgeW, lower)
@@ -535,7 +538,7 @@ export function dovetailBooleanSplitBrep(
     kernel, basis,
     groove.depth + groove.depthTolerance,
     groove.width + groove.widthTolerance,
-    groove.flapsAngle,
+    flapsAngleRad,
     extrudeLength + overhang,
   )
 

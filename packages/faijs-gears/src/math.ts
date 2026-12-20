@@ -6,7 +6,7 @@
  * - `rotationMatrix(axis, alpha)` 返回 cq 的同款 Rodrigues 矩阵 R（列向量约定 `p' = R·p`）。
  * - cq 里齿轮点集用的是 `pts @ r_mat`（**行向量**左乘），等价于 `Rᵀ·p`，即**绕轴转 −alpha**。
  *   这不是笔误——`spur_gear.py::_build_tooth_faces` 就是这么写的，实测
- *   （`spur-helix15` 参考数据）确认齿面扭转方向与 `−twist_angle` 一致。
+ *   （`spur-helix15` 参考数据）确认齿面扭转方向与 `−twist_angle_deg` 一致。
  *   所以本模块同时提供 `applyRowMatrix()`（忠实复刻）与 `rotateRows()`（语义命名）。
  */
 

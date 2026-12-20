@@ -20,8 +20,8 @@ const BARE_VOLUME: Record<string, number> = {
 }
 
 const CASE_ARGS: Record<string, SpurGearParams | RingGearParams> = {
-  'hb-basic': { module: 2.0, teeth_number: 20, width: 16.0, helix_angle: 30.0 },
-  'hbring-basic': { module: 2.0, teeth_number: 40, width: 16.0, helix_angle: 28.0, rim_width: 12.0 },
+  'hb-basic': { module: 2.0, teeth_number: 20, width: 16.0, helix_angle_deg: 30.0 },
+  'hbring-basic': { module: 2.0, teeth_number: 40, width: 16.0, helix_angle_deg: 28.0, rim_width: 12.0 },
 }
 
 describe('HerringboneGear 实体构造 vs cq_gears（裸齿轮体积）', () => {

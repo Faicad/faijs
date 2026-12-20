@@ -9,6 +9,7 @@
  */
 
 import type { Manifold as ManifoldInstance } from 'manifold-3d/manifold'
+import { resolveAnglePair } from '@faicad/faijs/units'
 import {
   vec3Cross, vec3Normalize,
   type Vec3,
@@ -182,7 +183,7 @@ export class SimpleUnionFind {
  * @param widthDir       Extrusion direction (unit vector).
  * @param depth          Wedge depth (mm).
  * @param width          Wedge width (mm).
- * @param angleDeg       Slant angle of the wedge sides (degrees).
+ * @param angleRad       Slant angle of the wedge sides (radians).
  * @param extrudeLength  Total extrusion length along widthDir (mm).
  * @returns The constructed wedge Manifold.
  */
@@ -194,11 +195,11 @@ export function createWedge(
   widthDir: Vec3,
   depth: number,
   width: number,
-  angleDeg: number,
+  angleRad: number,
   extrudeLength: number,
 ): ManifoldInstance {
   const { positions, indices } = buildWedgeGeometry(
-    planeCenter, normal, widthDir, depth, width, angleDeg, extrudeLength,
+    planeCenter, normal, widthDir, depth, width, angleRad, extrudeLength,
   )
   const mesh = new Mesh({
     numProp: 3,
@@ -398,12 +399,14 @@ export function dovetailBooleanSplit(
     depthTolerance: number
     width: number
     widthTolerance: number
-    flapsAngle: number
+    flapsAngleDeg?: number
+    flapsAngleRad?: number
   },
   keepOriginal: boolean = false,
 ): [ManifoldInstance, ManifoldInstance,
   { positions: Float32Array; indices: Uint32Array } | null] {
   const widthDir = vec3Normalize(widthDirInput)
+  const flapsAngleRad = resolveAnglePair(groove, 'flapsAngle', { required: true, label: 'groove' })!
 
   // Step 1: Split by plane → upper + lower
   const [upper, lower] = original.splitByPlane(normal, planeDistance)
@@ -422,7 +425,7 @@ export function dovetailBooleanSplit(
   const wedgeW = createWedge(
     Manifold, Mesh,
     planeCenter, normal, widthDir,
-    groove.depth, groove.width, groove.flapsAngle,
+    groove.depth, groove.width, flapsAngleRad,
     extrudeLength + overhang,
   )
 
@@ -472,7 +475,7 @@ export function dovetailBooleanSplit(
     planeCenter, normal, widthDir,
     groove.depth + groove.depthTolerance,
     groove.width + groove.widthTolerance,
-    groove.flapsAngle,
+    flapsAngleRad,
     extrudeLength + overhang,
   )
 

@@ -343,7 +343,7 @@ describe('用户缺陷 1 复现：燕尾榫卯分割（groove 1/4/60°，公差 
       depthTolerance: 0.3,
       width: 4,
       widthTolerance: 0.3,
-      flapsAngle: Math.PI / 3,
+      flapsAngleRad: Math.PI / 3,
     }
     const { front, back } = dovetailBooleanSplitBrep(p, box, basis, groove)
     const diagF = analyzeMesh(front)

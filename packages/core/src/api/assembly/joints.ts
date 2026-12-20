@@ -49,11 +49,17 @@ import type { AssemblyVec3 } from './types'
 /** 运动副类型：P3 首期只实现 revolute / prismatic。 */
 export type JointType = 'revolute' | 'prismatic' | 'cylindrical' | 'planar' | 'spherical'
 
-/** 单 DOF 范围（主 DOF 镜像字段 min/max/value）。 */
+/** 单 DOF 范围（旋转 DOF 用角度双输入 `minDeg`/`minRad` 等，互斥；平移 DOF 用 `min`/`max`/`value` 长度）。 */
 export interface JointDofSpec {
-  min: number
-  max: number
-  value: number
+  min?: number
+  max?: number
+  value?: number
+  minDeg?: number
+  minRad?: number
+  maxDeg?: number
+  maxRad?: number
+  valueDeg?: number
+  valueRad?: number
 }
 
 /**
@@ -72,10 +78,20 @@ export interface JointSpec {
   child: string
   /** 主轴：origin 是所有旋转 DOF 的枢轴锚点。 */
   axis: { origin: AssemblyVec3; direction: AssemblyVec3 }
-  /** 主 DOF 范围与当前值（revolute 单位 deg / prismatic 单位 mm；由 type 决定）。 */
-  min: number
-  max: number
-  value: number
+  /**
+   * 主 DOF 范围与当前值：
+   * - revolute（角度）用 `minDeg`/`minRad`、`maxDeg`/`maxRad`、`valueDeg`/`valueRad` 双输入互斥；
+   * - prismatic（长度，mm）用 `min`/`max`/`value`。
+   */
+  min?: number
+  max?: number
+  value?: number
+  minDeg?: number
+  minRad?: number
+  maxDeg?: number
+  maxRad?: number
+  valueDeg?: number
+  valueRad?: number
   /**
    * 多 DOF 运动副（cylindrical 2 / planar 3 / spherical 3）的逐 DOF 范围，
    * **长度必须与 type 的 DOF 数一致，顺序 = brepjs `Joint.dofs` 的组合顺序**：
@@ -107,15 +123,27 @@ export interface JointSpec {
  */
 export function buildJoint(spec: JointSpec): Joint {
   const axis = { origin: spec.axis.origin, direction: spec.axis.direction }
-  const options = { min: spec.min, max: spec.max, value: spec.value }
   let joint: Joint
   switch (spec.type) {
-    case 'revolute':
+    case 'revolute': {
+      // 旋转 DOF 只接受显式 *Deg/*Rad；旧裸名 min/max/value 由 resolver 显式报错。
+      const options = {
+        minDeg: spec.minDeg, minRad: spec.minRad,
+        maxDeg: spec.maxDeg, maxRad: spec.maxRad,
+        valueDeg: spec.valueDeg, valueRad: spec.valueRad,
+        // 透传旧裸名以便显式失败（绝不静默按度/弧度兜底）
+        ...(spec.min !== undefined ? { min: spec.min } : {}),
+        ...(spec.max !== undefined ? { max: spec.max } : {}),
+        ...(spec.value !== undefined ? { value: spec.value } : {}),
+      }
       joint = revoluteJoint(String(spec.parent), String(spec.child), axis, options)
       break
-    case 'prismatic':
+    }
+    case 'prismatic': {
+      const options = { min: spec.min, max: spec.max, value: spec.value }
       joint = prismaticJoint(String(spec.parent), String(spec.child), axis, options)
       break
+    }
     case 'cylindrical':
     case 'planar':
     case 'spherical':
