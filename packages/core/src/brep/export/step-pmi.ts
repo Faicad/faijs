@@ -21,6 +21,7 @@
 import type { BrepEngineApi } from '../engine/primitives'
 import type { BrepHandle } from '../engine/types'
 import type { PmiSet, PmiItem, PmiDimension, PmiGdt, PmiDatum } from '../../api/pmi/types'
+import { pmiDimensionScalarDeg } from '../../api/pmi/types'
 import type { FaceTopoRef } from '../../topology/naming/types'
 
 /**
@@ -173,9 +174,9 @@ function writeDimension(
   if (typeof doc.setDimension === 'function') {
     doc.setDimension(label, {
       type: dim.dimType,
-      nominal: dim.nominal,
-      upperTolerance: dim.upperTolerance,
-      lowerTolerance: dim.lowerTolerance,
+      nominal: pmiDimensionScalarDeg(dim, 'nominal'),
+      upperTolerance: pmiDimensionScalarDeg(dim, 'upperTolerance'),
+      lowerTolerance: pmiDimensionScalarDeg(dim, 'lowerTolerance'),
       theoreticalExact: dim.theoreticalExact,
       formatSpec: dim.formatSpec,
     })

@@ -12,6 +12,7 @@
 
 import type { TopoRef, FaceTopoRef } from '../../topology/naming/types'
 import type { Vec3 } from '../../shape/types'
+import { resolveAnglePair } from '../../units'
 
 // ── 尺寸公差 ──
 
@@ -44,6 +45,56 @@ export type PmiDimensionType =
   | 'angle3pt'                    // angle defined by three points (implementation)
 
 /**
+ * 角度类 PMI 尺寸类型（输入/输出采用 `*Deg`/`*Rad` 双字段）。
+ *
+ * @param dimType - PMI 尺寸类型。
+ * @returns 是否为角度类尺寸。
+ */
+export function isAngularPmiDimension(dimType: PmiDimensionType): boolean {
+  return dimType === 'angle' || dimType === 'angle3pt'
+}
+
+/**
+ * 读取角度数字段的弧度值（`*Deg`/`*Rad` 互斥）。
+ *
+ * @param dim - PMI 尺寸对象。
+ * @param base - 字段基础名（如 `nominal`）。
+ * @param required - 是否必填。
+ * @returns 弧度值或 undefined。
+ */
+export function resolvePmiAngleField(dim: PmiDimension, base: string, required = false): number | undefined {
+  return resolveAnglePair(dim, base, { required, label: `pmi.${base}` })
+}
+
+/**
+ * 把 PMI 尺寸对象中的角度公差/名义值按目标键映射为 XCAF 使用的度数。
+ *
+ * @param dim - PMI 尺寸对象。
+ * @param base - 目标基础键名。
+ * @returns 线性值（mm）或角度值（度）。
+ */
+export function pmiDimensionScalarDeg(
+  dim: PmiDimension,
+  base: 'nominal' | 'upperTolerance' | 'lowerTolerance',
+): number | undefined {
+  if (isAngularPmiDimension(dim.dimType)) {
+    const rad = resolvePmiAngleField(dim, base)
+    return rad === undefined ? undefined : (rad * 180) / Math.PI
+  }
+  return dim[base]
+}
+
+/**
+ * 钻尖角双输入解析为弧度；旧裸名 `drillPointAngle` 显式失败。
+ *
+ * @param hole - 导向孔标注对象。
+ * @returns 弧度值或 undefined。
+ */
+export function resolvePmiPilotHoleDrillAngle(hole: PmiPilotHole): number | undefined {
+  return resolveAnglePair(hole, 'drillPointAngle', { label: 'pmiPilotHole.drillPointAngle' })
+}
+
+/**
  * Dimensional tolerance annotation.
  *
  * The nominal value is **not stored** — it is dynamically recomputed from the
@@ -57,15 +108,24 @@ export interface PmiDimension {
   readonly dimType: PmiDimensionType
   /** TopoRef targets (1-3 depending on dimType: diameter=1, linear=2, angle3pt=3). */
   readonly targets: readonly TopoRef[]
-  /**
-   * Nominal value (mm or degrees). When omitted, the runtime recomputes from
-   * geometry. When present (e.g. imported from STEP), it is a cached snapshot.
-   */
+  /** 线性尺寸名义值（mm）；角度尺寸请使用 `nominalDeg` / `nominalRad` 互斥双输入。 */
   readonly nominal?: number
-  /** Upper tolerance (mm or degrees). */
+  /** 角度尺寸名义值（度），与 `nominalRad` 互斥；旧裸名 `nominal` 用于角度类型会显式失败。 */
+  readonly nominalDeg?: number
+  /** 角度尺寸名义值（弧度），与 `nominalDeg` 互斥。 */
+  readonly nominalRad?: number
+  /** 线性尺寸上公差（mm）；角度尺寸使用 `upperToleranceDeg` / `upperToleranceRad`。 */
   readonly upperTolerance?: number
-  /** Lower tolerance (mm or degrees). */
+  /** 角度尺寸上公差（度），与 `upperToleranceRad` 互斥。 */
+  readonly upperToleranceDeg?: number
+  /** 角度尺寸上公差（弧度），与 `upperToleranceDeg` 互斥。 */
+  readonly upperToleranceRad?: number
+  /** 线性尺寸下公差（mm）；角度尺寸使用 `lowerToleranceDeg` / `lowerToleranceRad`。 */
   readonly lowerTolerance?: number
+  /** 角度尺寸下公差（度），与 `lowerToleranceRad` 互斥。 */
+  readonly lowerToleranceDeg?: number
+  /** 角度尺寸下公差（弧度），与 `lowerToleranceDeg` 互斥。 */
+  readonly lowerToleranceRad?: number
   /** Symmetric tolerance (upper = -lower; displayed as +/-T). */
   readonly symmetric?: boolean
   /**
@@ -388,8 +448,10 @@ export interface PmiPilotHole {
   readonly diameter: number
   /** 底孔总深度（mm），≥ `thread.depth`；差值即孔底光底。 */
   readonly depth: number
-  /** 钻尖锥角（度，标准麻花钻 118°）。**标注用**——当前几何为平底，不做锥尖。 */
-  readonly drillPointAngle?: number
+  /** 钻尖锥角（度，标准麻花钻 118°），与 `drillPointAngleRad` 互斥；旧裸名 `drillPointAngle` 已删除。 */
+  readonly drillPointAngleDeg?: number
+  /** 钻尖锥角（弧度，与 `drillPointAngleDeg` 互斥）。 */
+  readonly drillPointAngleRad?: number
 }
 
 /**

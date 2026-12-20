@@ -83,6 +83,7 @@ import type {
   PmiLocalSurfaceTexture,
   PmiThreadHole,
 } from '../pmi/types'
+import { isAngularPmiDimension, pmiDimensionScalarDeg, resolvePmiAngleField } from '../pmi/types'
 import { formatThreadHole } from '../pmi/text'
 import { generalNoteLines } from '../pmi/general-note'
 import { pmiOf } from '../pmi/registry'
@@ -648,8 +649,8 @@ function placeBoxOutside(
 
 /** 公差后缀：对称 `±0.05`；双向 `+0.021/0`；无公差为空串。 */
 function toleranceText(dim: PmiDimension): string {
-  const upper = dim.upperTolerance
-  const lower = dim.lowerTolerance
+  const upper = pmiDimensionScalarDeg(dim, 'upperTolerance')
+  const lower = pmiDimensionScalarDeg(dim, 'lowerTolerance')
   if (upper === undefined && lower === undefined) return ''
   if (dim.symmetric === true && upper !== undefined) return ` ±${fmtNum(upper)}`
   if (upper !== undefined && lower !== undefined) return ` +${fmtNum(upper)}/${fmtNum(lower)}`
@@ -684,7 +685,12 @@ function angleValue(anchors: readonly Anchor[], kind: 'angle' | 'angle3pt'): num
  * 否则按 `dimType` 从锚点几何量出来（`types.ts` 声明的「运行时重算」口径）。
  */
 function dimensionValue(dim: PmiDimension, anchors: readonly Anchor[]): number | undefined {
-  if (dim.nominal !== undefined) return dim.nominal
+  if (isAngularPmiDimension(dim.dimType)) {
+    const rad = resolvePmiAngleField(dim, 'nominal')
+    if (rad !== undefined) return (rad * 180) / Math.PI
+  } else if (dim.nominal !== undefined) {
+    return dim.nominal
+  }
   const p = anchors.map((a) => a.p3)
   switch (dim.dimType) {
     case 'linear':

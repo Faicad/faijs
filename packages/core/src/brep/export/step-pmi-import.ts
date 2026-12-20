@@ -70,13 +70,15 @@ function readDimensions(
     const target = labelToTopoRef.get(dim.label)
     if (!target) continue // Target face not found in mapping — skip
 
+    const dimType = mapStepDimensionType(dim.type)
+    const angular = dimType === 'angle' || dimType === 'angle3pt'
     items.push({
       kind: 'dimension',
-      dimType: mapStepDimensionType(dim.type),
+      dimType,
       targets: [target],
-      nominal: dim.nominal,
-      upperTolerance: dim.upperTolerance,
-      lowerTolerance: dim.lowerTolerance,
+      ...(angular
+        ? { nominalDeg: dim.nominal, upperToleranceDeg: dim.upperTolerance, lowerToleranceDeg: dim.lowerTolerance }
+        : { nominal: dim.nominal, upperTolerance: dim.upperTolerance, lowerTolerance: dim.lowerTolerance }),
       theoreticalExact: dim.theoreticalExact,
       formatSpec: dim.formatSpec,
     })
