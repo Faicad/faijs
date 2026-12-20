@@ -35,15 +35,52 @@ export const FAMILY_EXCLUDE = new Set([
 ])
 
 /**
- * Packages frozen on the registry (2026-12-19 publish-scope reduction): they are
- * never re-published. Only `@faicad/faijs` and `@faicad/faijs-all` move with the
- * family version line through npm.
+ * Packages that are part of the local workspace but are NOT published to the
+ * npm registry (or are frozen and no longer re-published). They are excluded
+ * from:
+ *   - rule 2 (range coherence): no current registry version exists to check
+ *     against, so a registry range pointing at them would always be a broken
+ *     promise. No family member should declare a registry range to a
+ *     never-published package; if a build needs its dist, the dist must be
+ *     copied into the consumer's tarball (as `faijs-all` does with
+ *     `dist-bundled/` and `dist-cli/`).
+ *   - rule 3 (CDN pin): the CDN pin table must not contain a URL that does not
+ *     exist on the registry.
+ *   - gen-importmap.mjs: the CDN pin/importmap must skip them.
+ *
+ * 2026-12-20 publish-scope reduction: only `@faicad/faijs` and
+ * `@faicad/faijs-all` are published from now on. The other family members
+ * (mesh, viewer, gears, fasteners, sheetmetal, cam, cli) are no longer
+ * re-published — their dist is bundled into `faijs-all`'s `dist-bundled/`
+ * directory by the umbrella build, so external consumers get the full family
+ * API from a single `@faicad/faijs-all` install without needing the individual
+ * sub-packages on the registry.
+ */
+export const NEVER_PUBLISHED = new Set([
+  '@faicad/faijs-cli',
+  '@faicad/faijs-mesh',
+  '@faicad/faijs-viewer',
+  '@faicad/faijs-gears',
+  '@faicad/faijs-fasteners',
+  '@faicad/sheetmetal',
+  '@faicad/cam',
+])
+
+/**
+ * Packages frozen on the registry (2026-12-20 publish-scope reduction): they
+ * are never re-published. Only `@faicad/faijs` and `@faicad/faijs-all` move
+ * with the family version line through npm.
  *
  * What is frozen is the VERSION ON NPM, not the local `version` field: every
  * family member's local `version` follows `config.faijsVersion` (rule 1 applies
  * to all). The map below records, per frozen package, the last version actually
- * published to the registry — the only version a registry range or a CDN pin may
- * point at, because nothing newer will ever exist there.
+ * published to the registry — the only version a registry range or a CDN pin
+ * may point at, because nothing newer will ever exist there.
+ *
+ * Since 2026-12-20 all six family members have been moved to `NEVER_PUBLISHED`
+ * and their dist is bundled into `faijs-all`. This map is now empty; it is kept
+ * as a structural anchor in case a package is ever re-published and needs a
+ * frozen-version pin again.
  *
  * Effect on the lockstep rules:
  *   - rule 1 (version equality) applies to every family member, frozen or not;
@@ -56,15 +93,7 @@ export const FAMILY_EXCLUDE = new Set([
  * When a frozen package is ever published again, move it out of this map and
  * back onto the family line in the same PR.
  */
-export const PUBLISH_FROZEN_NPM_VERSION = new Map([
-  ['@faicad/faijs-mesh', '0.51.1'],
-  ['@faicad/faijs-viewer', '0.51.1'],
-  ['@faicad/faijs-gears', '0.51.1'],
-  ['@faicad/faijs-fasteners', '0.51.1'],
-  ['@faicad/sheetmetal', '0.51.1'],
-  ['@faicad/cam', '0.51.1'],
-  ['@faicad/faijs-cli', '0.51.1'],
-])
+export const PUBLISH_FROZEN_NPM_VERSION = new Map()
 
 /** Names of the publish-frozen packages (derived from `PUBLISH_FROZEN_NPM_VERSION`). */
 export const PUBLISH_FROZEN = new Set(PUBLISH_FROZEN_NPM_VERSION.keys())
@@ -179,14 +208,31 @@ export function collectViolations(family, declared, cdnVersions = null) {
 
   // Rule 2: every registry-range @faicad/* entry points at the version line that
   // actually exists for the target on the registry — the frozen npm line for a
-  // publish-frozen target, the family line for everything else.
+  // publish-frozen target, the family line for everything else. Never-published
+  // targets are skipped: no registry version exists, so a range is always wrong;
+  // a family member that needs their dist must copy it (as faijs-all does with
+  // dist-bundled/ and dist-cli/), not declare a registry range.
+  //
+  // Never-published packages are also skipped as *declarers*: their
+  // dependencies are resolved via the local workspace, not the registry, so
+  // a registry range in their package.json is inert. Only published packages
+  // (those NOT in NEVER_PUBLISHED) are checked as declarers — their
+  // dependencies end up in the npm tarball and must resolve on the registry.
   for (const [name, info] of family) {
+    if (NEVER_PUBLISHED.has(name)) continue // not published — its deps are workspace-internal
     for (const section of DEP_SECTIONS) {
       for (const [dep, range] of Object.entries(info.pj[section] ?? {})) {
         if (!dep.startsWith('@faicad/')) continue
         if (isLocalRange(range)) continue
         const target = family.get(dep)
         if (!target) continue // not a family member (external package)
+        if (NEVER_PUBLISHED.has(dep)) {
+          violations.push(
+            `${name} -> ${dep} (${section}): "${range}" but ${dep} is never published to npm — ` +
+              `copy its dist into the consumer tarball instead of declaring a registry range`,
+          )
+          continue
+        }
         const registryVersion = PUBLISH_FROZEN_NPM_VERSION.get(dep) ?? target.version
         const expected = expectedRange(registryVersion)
         if (!expected) {
@@ -207,6 +253,8 @@ export function collectViolations(family, declared, cdnVersions = null) {
 
   // Rule 3: the CDN release pin mirror tracks the registry version — the frozen
   // npm line for a publish-frozen member, the family (= local) line otherwise.
+  // Never-published members are exempt: they have no registry version, so the
+  // mirror must not contain a pin for them.
   if (cdnVersions) {
     for (const [name, info] of family) {
       // Private packages are never published, so `gen-importmap.mjs` emits no pin
@@ -214,6 +262,7 @@ export function collectViolations(family, declared, cdnVersions = null) {
       // not exist on the CDN. `--include-private` widens rules 1 and 2 (keep the
       // whole workspace on one version line) but must not widen rule 3.
       if (info.private) continue
+      if (NEVER_PUBLISHED.has(name)) continue
       const expectedPin = PUBLISH_FROZEN_NPM_VERSION.get(name) ?? info.version
       const pinned = cdnVersions[name]
       if (pinned === undefined) {

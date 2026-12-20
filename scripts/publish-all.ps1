@@ -81,13 +81,15 @@ function Run-Npm {
 # The family publishes under ONE lockstep version (step 1 below): a package
 # that needs a different version line cannot live in this list.
 #
-# 2026-12-19 publish-scope reduction: only @faicad/faijs and @faicad/faijs-all
+# 2026-12-20 publish-scope reduction: only @faicad/faijs and @faicad/faijs-all
 # are published from now on. The other family members (mesh, viewer, gears,
-# fasteners, sheetmetal, cam, cli) are publish-frozen on their 0.51.1 registry
-# versions (scripts/lockstep-lib.mjs PUBLISH_FROZEN) — set-version no longer
-# bumps them, and faijs-all keeps ^0.51.0 ranges pointing at the frozen line.
+# fasteners, sheetmetal, cam, cli) are no longer re-published (moved to
+# NEVER_PUBLISHED in scripts/lockstep-lib.mjs) — their dist is bundled into
+# faijs-all's dist-bundled/ directory by the umbrella build (build.mjs), so
+# external consumers get the full family API from a single @faicad/faijs-all
+# install without needing the individual sub-packages on the registry.
 # @faicad/faijs-all is the umbrella package — published last; its build copies
-# the frozen cli dist into dist-cli so the `faijs` bin ships with it.
+# all sub-package dists into dist-bundled/ and the CLI dist into dist-cli/.
 $Packages = @(
   @{ Name = '@faicad/faijs';           Path = 'packages/core';        IsUmbrella = $false },
   @{ Name = '@faicad/faijs-all';       Path = 'packages/faijs-all';   IsUmbrella = $true; ForceBuild = $true }

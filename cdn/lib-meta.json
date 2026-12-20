@@ -1,21 +1,4 @@
 {
-  "@faicad/cam": {
-    "autoLift": false,
-    "lib": {
-      "role": "library",
-      "conformsTo": "faijs",
-      "platform": []
-    },
-    "peers": {
-      "@faicad/faijs": "^0.51.0"
-    }
-  },
-  "@faicad/faijs-cli": {
-    "lib": {
-      "role": "host"
-    },
-    "peers": {}
-  },
   "@faicad/faijs": {
     "lib": {
       "role": "host"
@@ -26,58 +9,5 @@
   },
   "@faicad/faijs-all": {
     "peers": {}
-  },
-  "@faicad/faijs-fasteners": {
-    "autoLift": true,
-    "lib": {
-      "role": "library",
-      "conformsTo": "faijs",
-      "platform": []
-    },
-    "peers": {
-      "@faicad/faijs": "^0.51.0",
-      "occt-wasm": "^5.24.1"
-    }
-  },
-  "@faicad/faijs-gears": {
-    "autoLift": true,
-    "lib": {
-      "role": "library",
-      "conformsTo": "cadquery",
-      "platform": [
-        "occt"
-      ]
-    },
-    "peers": {
-      "@faicad/faijs": "^0.51.0",
-      "occt-wasm": "^5.24.1"
-    }
-  },
-  "@faicad/faijs-viewer": {
-    "lib": {
-      "role": "host"
-    },
-    "peers": {
-      "@faicad/faijs": "^0.51.0",
-      "@faicad/faijs-mesh": "^0.51.0",
-      "occt-wasm": "5.24.1"
-    }
-  },
-  "@faicad/faijs-mesh": {
-    "lib": {
-      "role": "host"
-    },
-    "peers": {}
-  },
-  "@faicad/sheetmetal": {
-    "autoLift": true,
-    "lib": {
-      "role": "library",
-      "conformsTo": "faijs",
-      "platform": []
-    },
-    "peers": {
-      "@faicad/faijs": "^0.51.0"
-    }
   }
 }

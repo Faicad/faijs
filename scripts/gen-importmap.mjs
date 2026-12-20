@@ -23,7 +23,7 @@
 import { readdirSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PUBLISH_FROZEN_NPM_VERSION } from './lockstep-lib.mjs'
+import { PUBLISH_FROZEN_NPM_VERSION, NEVER_PUBLISHED } from './lockstep-lib.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const repoRoot = join(__dirname, '..')
@@ -39,10 +39,14 @@ for (let i = 0; i < args.length; i++) {
 if (!cdnBase.endsWith('/')) cdnBase += '/'
 
 // 不发布 / 非引擎包（见 plans/2026-09-19-npm-publish-plan.md §2 C1/Q2/Q3）。
+// 2026-12-20: all family members except @faicad/faijs and @faicad/faijs-all
+// are no longer published (NEVER_PUBLISHED in lockstep-lib.mjs). Their dist
+// is bundled into faijs-all's dist-bundled/ directory by the umbrella build.
 const EXCLUDE = new Set([
   '@faicad/faijs-fixtures', // private：测试数据
   '@faicad/faijs-tests', // private：集成测试
   '@faicad/faijs-demo', // private：demo
+  ...NEVER_PUBLISHED, // never published: dist bundled into faijs-all
 ])
 
 const packagesDir = join(repoRoot, 'packages')
