@@ -264,3 +264,33 @@
 6. **验证与提交**
    - 未运行全量测试；已知 `packages/sheetmetal/test/hemjog.test.ts` 3 个 `singleSolid` 失败未清零。
    - 在全量测试、typecheck、doc-sync 全部通过前不得 push；当前 4 个提交仅本地。
+
+## 9. 父目录 D:\Faicad 下其他 faijs* 项目兼容性核对（2026-12-20）
+
+检查范围：`faijs_server`、`faijs-cadquery`、`faijs-freecad`、`faijs-head-check`、`faijs-openscad`、`faijs-step`（排除 `node_modules` / `dist` / `out` / 锁文件）。
+
+### 未发现旧角度写法（暂无需修改）
+- `faijs_server`：顶层扫描未命中旧角度模式。
+- `faijs-head-check`：仅含 `node_modules`，无项目源码/文档可检查。
+
+### 需要更新或复核的过时/不兼容点
+1. **faijs-cadquery**
+   - `src/sketch.ts:195-197` `rotateFace(..., angleDeg)` 仍以度参数并在内部 `* Math.PI/180`；需确认是否公开输入，按显式 Deg 例外保留或增加 Rad 双输入。
+   - `src/workplane.ts:405/3395-3400/3638/3685`：注释仍写「angle-domain primitives take degrees」；`wire.angle`/`draftPrism(..., angleDeg)` 仍按度转弧度，需与新默认弧度口径核对并迁移。
+   - `docs/cq-api-reference.md:185` 与 `docs/faijs-cadquery-architecture.md:282`：仍描述 `revolve(angleDegrees=360)`、gears `pressure_angle`/`helix_angle` 旧参数名，需更新为双输入/resolver 口径。
+2. **faijs-freecad**
+   - `src/to-fcstd/plan.ts:1678-1685/1852-1853/2419-2421`：`angleDeg` 为 FreeCAD `App::PropertyAngle` 输出转换中间量，需确认仅内部可保留，但若作为公开契约需改双输出。
+   - `src/to-fcstd/to-fcstd.test.ts:243/249/409/496/551/697` 仍使用旧 `90 * DEGREE` / `cad.wedge({ angle: ... })` / `rotate_euler` 度数写法；`wedge.angle` 已删除，必须改 `angleDeg` 或 `angleRad`，并补双输入测试。
+   - `docs/plans/2026-12-18-full-fcstd-conversion-plan.md:117`、`docs/plans/2026-12-19-faijs-to-fcstd-plan.md:656` 仍描述旧「脚本面角度基单位是度」与 `angleSlotToRadians` 数值启发式；需标注为历史方案或更新口径。
+   - `scripts/p2r3-generate-fixtures.ts:90-119` 内部 `angleDeg` 转弧度可保留为显式命名例外，但需确认不依赖默认度 API。
+3. **faijs-openscad**
+   - `packages/ext/src/ops/revolve.ts:107-188/319-323/380`：内部 `angleDeg`/`options.angle ?? 360` 仍按度处理；须核对对外 `revolve` API 与 `cad.revolve` 弧度语义是否错位，若 options.angle 为公开对象字段应改 `angleDeg`/`angleRad` 互斥并修正默认 2π。
+   - `docs/plans/2026-10-05-faijs-openscad-development-plan.md:128/188/790`：仍写「大部分其他 faijs 角度槽是度」「常规角度输出 `* DEGREE`」等过时说明，需更新。
+4. **faijs-step**
+   - `scripts/build_from_profiles.mjs:46/102`：生成脚本仍输出 `* DEGREE` 写法；虽兼容保留但应按 deprecated 口径尽量改 `DEGREE(x)`。
+   - `scripts/README.md:116/192/214`：角度说明已部分更新，但 canonicalPose 字段只列 `twistAngleDeg`，需补 `twistAngleRad` 说明。
+   - `scripts/test_fai_run_check.mjs:15` 含量纲不匹配测试字符串，复核是否仍符合新错误码/提示。
+   - `docs/2026-12-18-STEP逆向31-35总结与faijs改进建议.md:52/57/60/113` 与 `docs/2026-12-20-library-022-028逆向阶段总结与faijs改进方案.md:450`：仍描述旧 `* DEGREE` 数值陷阱/「一并退役」旧口径；需标注历史或更新为兼容 `@deprecated` 口径。
+5. **跨项目统一后续**
+   - 上述项目还需在各自仓库中复扫 `*.test.ts` / `tests/` / `examples/` / `docs/` 的 `angleDeg`、`pressure_angle`、`helix_angle`、`setUnits`、`* DEGREE` 旧字段，并按各自可独立发布节奏修正调用方。
+   - 其他 faijs* 目录后续若有新增，应纳入同一检查清单。
