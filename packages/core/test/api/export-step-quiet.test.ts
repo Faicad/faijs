@@ -63,7 +63,14 @@ describe('exportStep quiet', () => {
     expect(r.failedAt).toBeUndefined()
     const a = r.activeValues?.get(asPartName('a')) as string
     const b = r.activeValues?.get(asPartName('b')) as string
-    expect(a).toBe(b)
+    // OCCT stamps FILE_NAME with the wall-clock second; two consecutive
+    // exports may cross a second boundary, so normalize only the timestamp
+    // and compare everything else byte-for-byte.
+    const withoutTimestamp = (text: string) =>
+      text.replace(/(FILE_NAME\('[^']*',')\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(')/, '$1<timestamp>$2')
+    expect(a).toContain('ISO-10303-21')
+    expect(b).toContain('ISO-10303-21')
+    expect(withoutTimestamp(a)).toBe(withoutTimestamp(b))
     const s = r.outputs.get(asPartName('p')) as Shape
     expect(s).toBeDefined()
   }, 20000)
