@@ -51,10 +51,6 @@
 
 `cad.revolve` / `sk.revolve` / `cad.rotate` / `cad.rotate_euler` / `cad.wedge` / `createSketch` 的角度字段全部直接收弧度；`setUnits({ angle: 'degree' })` 仍会把脚本面的裸数字角度包装成 `* DEGREE`，作为旧脚本迁移兼容。
 
-弧度有三条入口，**优先级不可颠倒**：
-
-| 顺序 | 判据 | 处理 | 警告 |
-|---|---|---|---|
 | 写法 | 解释 | 警告 |
 |---|---|---|
 | `DEGREE(x)` / `x * DEGREE` | 显式按度声明，换算为弧度 | 无 |
@@ -62,10 +58,6 @@
 | 裸数字（`1.5708`、`90`、变量、函数返回值） | **按弧度读**，不做小数位猜测 | `E_DIM_BARE_NUMBER`（提示改用 `DEGREE(x)`） |
 
 单位常量的数值：`DEGREE = π/180`、`RADIAN = 1`。`toDegrees(x)` 返回度数值（进角度槽报 `E_DIM_MISMATCH`），`toRadians(x)` 返回弧度数值（可进角度槽）。
-
-**静态可达边界**：裸数字无论是否为字面量都按弧度处理；来源为 `Math.PI` 的表达式无需换算也无需包装。
-
-**内部用什么单位不属于契约。** sketch 库、`geometry2d/` 与各内核一律用弧度；每个 op 在自己的入口换算一次，下游见不到度。调用方只写"量"，所以将来改内部单位对调用方是不可见的。
 
 ### 2.2 全部角度槽位
 
@@ -84,9 +76,7 @@
 
 ### 2.3 换算发生在哪里
 
-没有“入口统一换算”了：脚本面角度、op 参数与内部 几何层/Blueprint/kernel 全部弧度，入口直接透传。需要按度书写的脚本用 `DEGREE(x)` 在脚本运行期完成一次乘法换算。
-
-因此 `profileSegToCurve`（`packages/core/src/geometry2d/adapt.ts`）、`sketch/op.ts` 及其下游见到的都是弧度。
+没有“入口统一换算”了：脚本面角度、op 参数、`geometry2d/`、`sketch/op.ts`、Blueprint 与各 kernel 全部使用弧度。需要按度书写的脚本在运行期由 `DEGREE(x)` 内部完成一次乘法换算。
 
 ### 2.4 检查在哪一步跑
 
@@ -96,9 +86,7 @@
 
 ## 3. 角度字段
 
-原先的 `SHAPE_ANGLE_KEYS` / `GEOM_ANGLE_KEYS` / `ANGLE_VALUE_CONSTRAINTS` 登记表与 `anglesToRadians` 已删除；所有角度字段直接按弧度消费，不再有“未登记就被当弧度”的隐患。
-
-`shapes[]` 的实例字段（`pattern.step`、`overrides[].angle`）同样是弧度。
+原先的 `SHAPE_ANGLE_KEYS` / `GEOM_ANGLE_KEYS` / `ANGLE_VALUE_CONSTRAINTS` 登记表与 `anglesToRadians` 已删除；所有角度字段直接按弧度消费。`shapes[]` 的实例字段（`pattern.step`、`overrides[].angle`）同样是弧度。
 
 ---
 

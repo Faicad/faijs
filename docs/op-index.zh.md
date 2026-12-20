@@ -50,14 +50,14 @@ let part = cad.union(flange, boss)
 | `ellipse(rx, ry)` | 两半轴 | |
 | `polygon(n, r)` | 边数、外接圆半径 | n = 6 时一个顶点朝 +u |
 | `slot(w, d)` | 直边、槽宽 | 两端半圆的长圆槽 |
-| `trapezoid(w, h, a1)` | 下底、高、左下底角（度） | |
+| `trapezoid(w, h, a1)` | 下底、高、左下底角（弧度） | |
 | `line(from, to)` · `polyline(pts)` · `arc(cx, cy, r, a0, a1)` · `bspline(pts)` | | 画笔图元，自定义轮廓 |
 | `moveTo` · `lineTo` · `arcTo(r, x, y)` · `close()` | | 游标画笔 |
 | `point(x, y)` | | 只参与约束，不进轮廓 |
 
 - 每个图元都可带 `{ at: [u, v], hole: true }`；`hole: true` 即 `mode: 's'`（孔）。**孔靠包含关系判定**：环落在另一个环里面就是孔，不用额外声明。
 - 同一图元要放多份：`{ pattern: { mode: 'linear' | 'grid' | 'polar', ... } }`（polar 缺省整圈均布）或 `{ sites: [[u, v], ...] }`（绝对坐标表），两者互斥。模式标签写成 `mode` / `kind` / `type` 都行，三者是同一个槽。
-- 终端（直接出实体）：`.extrude(高度)` 沿面法向；`.revolve(角度)` 绕草图局部 X 轴；`.sweep(脊柱)`；`.loft(另一个截面)`。`.build()` 只给平面，之后交给 `cad.extrude` / `cad.revolve` / `cad.sweep`。
+- 终端（直接出实体）：`.extrude(高度)` 沿面法向；`.revolve(角度弧度)` 绕草图局部 X 轴；`.sweep(脊柱)`；`.loft(另一个截面)`。`.build()` 只给平面，之后交给 `cad.extrude` / `cad.revolve` / `cad.sweep`。
 - **草图是 2D，永远不被消费**：同一张草图可以拉伸两次（`cad.extrude(f, 10)` 后再 `cad.extrude(f, 6)`）。但喂进实体之后它会自动隐藏（`hiddenSource: 'implicit'`），画布上不叠画源轮廓；想让它重新可见就写一行 `f.keep()`。
 - 需要一条**开放**线（扫掠脊柱、路径）时写 `cad.wire([[x, y, z], ...])` 或 `cad.wireFromEdges([...])`。
 

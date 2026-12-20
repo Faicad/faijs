@@ -479,7 +479,7 @@ faijs 的角度基准已统一为**弧度**（2026-12-18）。库作者暴露角
 
 ```ts
 function myOp(params: { angle: number }) {
-  // params.angle 已经是弧度；脚本侧按度写由脚本显式使用 DEGREE(x) / x * DEGREE
+  // params.angle is already radians; scripts use DEGREE(x) / x * DEGREE explicitly for degrees
   return params.angle
 }
 ```

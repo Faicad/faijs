@@ -1,6 +1,7 @@
 /**
  * op-trace — read-only op-level call trace (M1 of the faijs → third-party CAD
- * macro export plan, `faijs-fusion/docs/2026-12-19-faijs-to-cad-python-macro-export-plan.md`).
+ * macro export plan in the `faijs-fusion` repo,
+ * `2026-12-19-faijs-to-cad-python-macro-export-plan.md`).
  *
  * Why: target macros (Fusion Python, SolidWorks COM, …) are linear call
  * sequences. That sequence already exists at runtime — op boundaries receive
