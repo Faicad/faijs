@@ -22,7 +22,7 @@ export interface CadAPI {
   sphere(radius: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape
   cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape
   cone(radiusBottom: number, radiusTop: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape
-  wedge(params: { width: number; height: number; angle: number; length: number; center?: [number, number, number] }): Shape
+  wedge(params: { width: number; height: number; angleDeg?: number; angleRad?: number; length: number }): Shape
   screw(params: { system: string; specIdx: number; thread: string; pitchCustom?: number; length: number; head: string; nRad?: number }): Promise<Shape>
   sdf(params: { code: string; box?: any; resolution?: number; params?: any }): Promise<Shape>
   import_brep(params: { asset: string }): Promise<Shape>  // usage: cad.import_brep({asset}) — platform BREP asset import (non-solid wire/face/shell allowed, C6)
@@ -118,6 +118,7 @@ export interface CadRoleVocab {
 export const CAD_ROLE_VOCAB: readonly CadRoleVocab[] = [
   { op: 'alignTo', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:alignTo:<i>'] },
   { op: 'applyMatrix', kind: 'identity' as CadRoleVocab['kind'], vocab: [], note: "1:1，第 i 面 → 第 i 面（零声明）" },
+  { op: 'approximateCurve', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D approximated curve has no face role vocabulary", vocab: [] },
   { op: 'approximatePoints', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D approximated curve has no face role vocabulary", vocab: [] },
   { op: 'autoHeal', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:autoHeal:<i>'] },
   { op: 'boolean', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "booleanOp returns flat face-hash lists, not an input-face to result-face map", vocab: [] },
@@ -167,6 +168,8 @@ export const CAD_ROLE_VOCAB: readonly CadRoleVocab[] = [
   { op: 'helix', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "construct vocabulary pending Phase 3", vocab: [] },
   { op: 'import_brep', kind: 'construct' as CadRoleVocab['kind'], vocab: ['imported:0'] },
   { op: 'import_step', kind: 'construct' as CadRoleVocab['kind'], vocab: ['imported:0'] },
+  { op: 'interpolateCurve', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D interpolated curve has no face role vocabulary", vocab: [] },
+  { op: 'interpolateSurface', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "bspline-surface face vocabulary not defined", vocab: [] },
   { op: 'interpolateWithTangents', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D interpolated curve has no face role vocabulary", vocab: [] },
   { op: 'intersect', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:intersect:<i>'] },
   { op: 'liftCurve2d', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D wire lifted from 2D points has no face role vocabulary", vocab: [] },
@@ -179,6 +182,8 @@ export const CAD_ROLE_VOCAB: readonly CadRoleVocab[] = [
   { op: 'mirror', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:mirror:<i>'] },
   { op: 'mirrorJoin', kind: 'replicate' as CadRoleVocab['kind'], vocab: [], note: "replica[k]/<原 role> 由框架生成（k=0..1）" },
   { op: 'nonPlanarFace', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "face from arbitrary non-planar wire has no face role vocabulary", vocab: [] },
+  { op: 'nurbsCurve', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D nurbs curve has no face role vocabulary", vocab: [] },
+  { op: 'nurbsSurface', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "nurbs-surface face vocabulary not defined", vocab: [] },
   { op: 'offset', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:offset:<i>'] },
   { op: 'offset2d', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D offset contour has no face role vocabulary", vocab: [] },
   { op: 'outerWire', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "extracted sub-wire has no face role vocabulary", vocab: [] },

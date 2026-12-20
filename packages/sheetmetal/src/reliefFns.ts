@@ -12,6 +12,7 @@ import type {
 import { normalizeSolid } from './internal.js';
 import { unfold } from './unfoldFns.js';
 import { developedLength } from './allowanceFns.js';
+import { angleRadOf, radToDeg } from './angles.js';
 
 const EPS = 1e-6;
 const Z_AXIS: Vec3 = [0, 0, 1];
@@ -216,7 +217,7 @@ export async function cornerRelief(
  * heuristic clearance, so a positive fallback keeps a valid default tool).
  */
 function devOf(bend: BendFeature, thickness: number): number {
-  const dev = developedLength(bend.angleDeg, thickness, bend.rule);
+  const dev = developedLength(radToDeg(angleRadOf(bend) ?? 0), thickness, bend.rule);
   return dev.ok ? dev.value : bend.rule.innerRadius;
 }
 
@@ -473,9 +474,9 @@ async function squareTool(solid: Solid, cornerXY: Pt2, side: number): Promise<So
 
 /** Rotate a shape about +Z so its local +X axis points along `xT` (in the XY plane). */
 async function orientXY(shape: Solid, xT: Vec3): Promise<Solid> {
-  const deg = (Math.atan2(xT[1], xT[0]) * 180) / Math.PI;
-  if (Math.abs(deg) < 1e-9) return shape;
-  return (await rotate(shape, deg, { at: [0, 0, 0], axis: Z_AXIS })) as Solid;
+  const rad = Math.atan2(xT[1], xT[0]);
+  if (Math.abs(rad) < 1e-9) return shape;
+  return (await rotate(shape, rad, { at: [0, 0, 0], axis: Z_AXIS })) as Solid;
 }
 
 function toPt2(v: Vec3): Pt2 {

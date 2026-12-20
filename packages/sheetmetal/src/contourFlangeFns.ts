@@ -12,6 +12,7 @@ import type {
 } from './types.js';
 import { normalizeSolid } from './internal.js';
 import { developedLength } from './allowanceFns.js';
+import { tryResolveAnglePair, anglePair, radToDeg } from './angles.js';
 
 /**
  * The local frame of one contour-flange segment: the contact origin plus the
@@ -43,6 +44,7 @@ export interface SegmentFrame {
  * {@link ContourFlangeFeature}, or `err` with a `validationError` on invalid input
  * @example
  * const cf = await authorContourFlange(part, { id: 'cf1', side: 'xmax', profile: [{ kind: 'arc', radius: 2, angleDeg: 90, direction: 'up' }] })
+ * // or in radians: { kind: 'arc', radius: 2, angleRad: Math.PI / 2, direction: 'up' }
  */
 export async function authorContourFlange(
   part: SheetMetalPart,
@@ -110,13 +112,19 @@ export async function authorContourFlange(
       segments.push({ kind: 'line', dev: seg.length });
       devTotal += seg.length;
     } else {
+      const arcAngle = tryResolveAnglePair(seg, 'angle', {
+        required: true,
+        label: `contour flange '${spec.id}' arc segment ${i}`,
+      });
+      if (!arcAngle.ok) return arcAngle;
+      const arcAngleRad = arcAngle.value!;
       const rule: BendRule = spec.rule ?? { innerRadius: seg.radius, kFactor: 0.44 };
       const built = await buildArcBend(solid, frame, span, thickness, seg);
       if (!built.ok) return built;
       solid = built.value.solid;
       frame = built.value.frame;
 
-      const devResult = developedLength(seg.angleDeg, thickness, { ...rule, innerRadius: seg.radius });
+      const devResult = developedLength(radToDeg(arcAngleRad), thickness, { ...rule, innerRadius: seg.radius });
       if (!devResult.ok) return devResult;
       const dev = devResult.value;
 
@@ -126,11 +134,11 @@ export async function authorContourFlange(
         id: bendId,
         axisOrigin: [built.value.axisOrigin[0], built.value.axisOrigin[1], built.value.axisOrigin[2]],
         axisDir: [edge.dir[0], edge.dir[1], edge.dir[2]],
-        angleDeg: seg.angleDeg,
+        ...anglePair(arcAngleRad),
         direction: seg.direction,
         rule: { ...rule, innerRadius: seg.radius },
       });
-      segments.push({ kind: 'arc', dev, angleDeg: seg.angleDeg, direction: seg.direction, bendId });
+      segments.push({ kind: 'arc', dev, ...anglePair(arcAngleRad), direction: seg.direction, bendId });
       devTotal += dev;
     }
   }
@@ -228,8 +236,16 @@ export async function buildArcBend(
   if (!Number.isFinite(r) || r < 0) {
     return err(validationError('INVALID_RADIUS', `contour arc radius must be non-negative, got ${r}`));
   }
-  if (!Number.isFinite(seg.angleDeg) || seg.angleDeg <= 0 || seg.angleDeg > 180) {
-    return err(validationError('INVALID_ARC_ANGLE', `contour arc angleDeg must be in (0, 180], got ${seg.angleDeg}`));
+  const angleResult = tryResolveAnglePair(seg, 'angle', { required: true, label: 'contour arc' });
+  if (!angleResult.ok) return angleResult;
+  const angleRad = angleResult.value!;
+  if (!Number.isFinite(angleRad) || angleRad <= 0 || angleRad > Math.PI + 1e-12) {
+    return err(
+      validationError(
+        'INVALID_ARC_ANGLE',
+        `contour arc angle must be in (0, 180°] / (0, π] rad, got ${angleRad} rad`
+      )
+    );
   }
 
   const sign = seg.direction === 'up' ? 1 : -1;
@@ -242,7 +258,7 @@ export async function buildArcBend(
 
   let fused: Solid;
   try {
-    const patch = await buildBendPatch(canonOrigin, seg.angleDeg, r, span, thickness, seg.direction);
+    const patch = await buildBendPatch(canonOrigin, angleRad, r, span, thickness, seg.direction);
     if (!patch.ok) return patch;
     const placed = await place.solid(patch.value);
     fused = (await fuse(base, placed)) as Solid;
@@ -251,7 +267,7 @@ export async function buildArcBend(
   }
 
   // Fold run/normal by ∓θ about the axis (authorPart: rotate −sign·θ about +Y).
-  const theta = (seg.angleDeg * Math.PI) / 180;
+  const theta = angleRad;
   const a = -sign * theta;
   const ca = Math.cos(a);
   const sa = Math.sin(a);
@@ -297,7 +313,7 @@ function frameTransform(runT: Vec3, axisT: Vec3, nT: Vec3, origin: Vec3): Placed
     vecAdd(vecAdd(vecScale(runT, v[0]), vecScale(axisT, v[1])), vecScale(nT, v[2]));
   return {
     solid: async (s: Solid): Promise<Solid> => {
-      const rotated = aa.angleDeg === 0 ? s : await rotate(s, aa.angleDeg, { at: [0, 0, 0], axis: aa.axis });
+      const rotated = aa.angleRad === 0 ? s : await rotate(s, aa.angleRad, { at: [0, 0, 0], axis: aa.axis });
       return (await translate(rotated, origin)) as Solid;
     },
     point: (p: Vec3) => vecAdd(applyR(p), origin),
@@ -446,7 +462,7 @@ export function initialSegmentFrame(edge: BaseEdge, n: Vec3, offset: number): Se
 /** Cylindrical bend patch (hollow tube ∩ fold wedge), mirroring authorFns. */
 async function buildBendPatch(
   axisOrigin: Vec3,
-  thetaDeg: number,
+  thetaRad: number,
   r: number,
   width: number,
   thickness: number,
@@ -460,7 +476,7 @@ async function buildBendPatch(
       const inner = await cylinder(r, width, { at: axisOrigin, axis: [0, 1, 0] });
       tube = (await cut(outer, inner)) as Solid;
     }
-    const wedge = await buildWedge(axisOrigin, thetaDeg, outerR, width, direction);
+    const wedge = await buildWedge(axisOrigin, thetaRad, outerR, width, direction);
     if (!wedge.ok) return wedge;
     return ok((await intersect(tube, wedge.value)) as ValidSolid);
   } catch (e) {
@@ -470,7 +486,7 @@ async function buildBendPatch(
 
 async function buildWedge(
   axisOrigin: Vec3,
-  thetaDeg: number,
+  thetaRad: number,
   outerR: number,
   width: number,
   direction: 'up' | 'down'
@@ -481,15 +497,15 @@ async function buildWedge(
     const blockA = (await box({ width: span, depth: width + 2 * margin, height: 2 * span })) as Solid;
     const halfA: Solid = (await translate(blockA, [axisOrigin[0], axisOrigin[1] - margin, axisOrigin[2] - span])) as Solid;
     const sign = direction === 'up' ? 1 : -1;
-    const halfB = await rotate(halfA, sign * (180 - thetaDeg), { at: axisOrigin, axis: [0, 1, 0] });
+    const halfB = await rotate(halfA, sign * (Math.PI - thetaRad), { at: axisOrigin, axis: [0, 1, 0] });
     return ok((await intersect(halfA, halfB)) as Solid);
   } catch (e) {
     return err(kernelError('WEDGE_FAILED', `contour wedge: ${e instanceof Error ? e.message : String(e)}`));
   }
 }
 
-/** Axis-angle of a 3×3 rotation matrix (row-major). */
-function matrixToAxisAngle(m: number[]): { axis: Vec3; angleDeg: number } {
+/** Axis-angle of a 3×3 rotation matrix (row-major); angle in radians. */
+function matrixToAxisAngle(m: number[]): { axis: Vec3; angleRad: number } {
   const m00 = m[0] ?? 0;
   const m01 = m[1] ?? 0;
   const m02 = m[2] ?? 0;
@@ -503,8 +519,7 @@ function matrixToAxisAngle(m: number[]): { axis: Vec3; angleDeg: number } {
   const trace = m00 + m11 + m22;
   const cos = Math.max(-1, Math.min(1, (trace - 1) / 2));
   const angle = Math.acos(cos);
-  const angleDeg = (angle * 180) / Math.PI;
-  if (angle < 1e-9) return { axis: [0, 0, 1], angleDeg: 0 };
+  if (angle < 1e-9) return { axis: [0, 0, 1], angleRad: 0 };
 
   if (Math.PI - angle < 1e-6) {
     const xx = (m00 + 1) / 2;
@@ -521,10 +536,10 @@ function matrixToAxisAngle(m: number[]): { axis: Vec3; angleDeg: number } {
       const z = Math.sqrt(Math.max(zz, 0));
       axis = [(m02 + m20) / (4 * z), (m12 + m21) / (4 * z), z];
     }
-    return { axis: vecNormalize(axis), angleDeg: 180 };
+    return { axis: vecNormalize(axis), angleRad: Math.PI };
   }
 
   const denom = 2 * Math.sin(angle);
   const axis: Vec3 = [(m21 - m12) / denom, (m02 - m20) / denom, (m10 - m01) / denom];
-  return { axis: vecNormalize(axis), angleDeg };
+  return { axis: vecNormalize(axis), angleRad: angle };
 }

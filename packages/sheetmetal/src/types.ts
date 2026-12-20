@@ -77,7 +77,10 @@ export interface BendFeature {
   id: string;
   axisOrigin: [number, number, number];
   axisDir: [number, number, number];
+  /** Bend angle in degrees (equivalent to `angleRad`; recorded outputs carry both). */
   angleDeg: number;
+  /** Bend angle in radians (equivalent to `angleDeg`; recorded outputs carry both). */
+  angleRad: number;
   direction: 'up' | 'down';
   rule: BendRule;
 }
@@ -92,7 +95,10 @@ export interface FlangeFeature {
   span: number;
   /** Start position of the flange measured along the parent edge (0 = edge start). */
   offset?: number | undefined;
+  /** Fold angle in degrees (equivalent to `angleRad`; recorded outputs carry both). */
   angleDeg: number;
+  /** Fold angle in radians (equivalent to `angleDeg`; recorded outputs carry both). */
+  angleRad: number;
   direction?: 'up' | 'down' | undefined;
   rule: BendRule;
   /** World-space AABB of the folded flange, recorded by {@link authorPart} from the
@@ -156,7 +162,8 @@ export interface ReliefFeature {
  *
  * - `hole`   — a circular hole centred at `(x, y)`.
  * - `slot`   — a slot centred at `(x, y)`, `length` along the slot axis by `width`
- *              across; `angleDeg` rotates the slot in-plane (CCW about its centre);
+ *              across; `angleDeg` (degrees) or `angleRad` (radians), mutually
+ *              exclusive, rotate the slot in-plane (CCW about its centre);
  *              `round` makes the ends semicircular (obround) rather than square.
  * - `polygon`— an arbitrary closed polygon given by its local `points` (≥ 3).
  *
@@ -174,7 +181,10 @@ export type CutoutSpec =
       y: number;
       length: number;
       width: number;
+      /** In-plane rotation in degrees, mutually exclusive with `angleRad`. */
       angleDeg?: number | undefined;
+      /** In-plane rotation in radians, mutually exclusive with `angleDeg`. */
+      angleRad?: number | undefined;
       round?: boolean | undefined;
     }
   | { kind: 'polygon'; region: string; points: [number, number][] };
@@ -290,13 +300,22 @@ export interface FormFeature {
 /**
  * One segment of a contour-flange profile: an open 2D polyline of straight `line`
  * runs joined by circular-`arc` bends, swept along a straight base edge. A `line`
- * is a flat leg of `length`; an `arc` is a bend of `radius` turning `angleDeg`
+ * is a flat leg of `length`; an `arc` is a bend of `radius` turning by the arc
+ * angle (`angleDeg` in degrees or `angleRad` in radians, mutually exclusive)
  * either `up` (toward the parent normal) or `down`. Each arc becomes a recorded
  * {@link BendFeature}; each line a flat leg of the developed strip.
  */
 export type ProfileSegment =
   | { kind: 'line'; length: number }
-  | { kind: 'arc'; radius: number; angleDeg: number; direction: 'up' | 'down' };
+  | {
+      kind: 'arc';
+      radius: number;
+      /** Arc sweep angle in degrees, mutually exclusive with `angleRad`. */
+      angleDeg?: number | undefined;
+      /** Arc sweep angle in radians, mutually exclusive with `angleDeg`. */
+      angleRad?: number | undefined;
+      direction: 'up' | 'down';
+    };
 
 /**
  * A contour flange: an OPEN 2D profile (alternating line/arc {@link ProfileSegment}s)
@@ -337,7 +356,10 @@ export interface ContourFlangeFeature {
     kind: 'line' | 'arc';
     /** Developed length of this segment along the strip. */
     dev: number;
+    /** Sweep angle in degrees (equivalent to `angleRad`). */
     angleDeg?: number | undefined;
+    /** Sweep angle in radians (equivalent to `angleDeg`). */
+    angleRad?: number | undefined;
     direction?: 'up' | 'down' | undefined;
     /** Id of the recorded {@link BendFeature} for an arc segment. */
     bendId?: string | undefined;
@@ -448,7 +470,10 @@ export interface HemFeature {
     kind: 'line' | 'arc';
     /** Developed length of this segment along the strip. */
     dev: number;
+    /** Sweep angle in degrees (equivalent to `angleRad`). */
     angleDeg?: number | undefined;
+    /** Sweep angle in radians (equivalent to `angleDeg`). */
+    angleRad?: number | undefined;
     direction?: 'up' | 'down' | undefined;
     /** Id of the recorded {@link BendFeature} for an arc segment. */
     bendId?: string | undefined;
@@ -507,13 +532,19 @@ export interface JogFeature {
   offset: number;
   span: number;
   offsetHeight: number;
+  /** Bend magnitude in degrees (equivalent to `angleRad`). */
   angleDeg: number;
+  /** Bend magnitude in radians (equivalent to `angleDeg`). */
+  angleRad: number;
   developedLength: number;
   bends: string[];
   segments: {
     kind: 'line' | 'arc';
     dev: number;
+    /** Sweep angle in degrees (equivalent to `angleRad`). */
     angleDeg?: number | undefined;
+    /** Sweep angle in radians (equivalent to `angleDeg`). */
+    angleRad?: number | undefined;
     direction?: 'up' | 'down' | undefined;
     bendId?: string | undefined;
   }[];
@@ -549,7 +580,10 @@ export interface FlatPattern {
   bendLines: {
     id: string;
     line: Edge;
+    /** Bend angle in degrees (equivalent to `angleRad`). */
     angleDeg: number;
+    /** Bend angle in radians (equivalent to `angleDeg`). */
+    angleRad: number;
     direction: 'up' | 'down';
     /** Unit direction in the developed plane pointing into the parent flat (the
      * side a bend relief notches), opposite the develop-out direction. */
@@ -579,7 +613,10 @@ export interface FlatPattern {
 export interface BendReport {
   bends: {
     id: string;
+    /** Bend angle in degrees (equivalent to `angleRad`). */
     angleDeg: number;
+    /** Bend angle in radians (equivalent to `angleDeg`). */
+    angleRad: number;
     radius: number;
     allowance: number;
     flatLength: number;
@@ -637,7 +674,10 @@ export interface FoldRegion {
   id: string;
   /** Flat extent of the region away from the fold line (becomes the flange length). */
   length: number;
-  angleDeg: number;
+  /** Fold angle in degrees, mutually exclusive with `angleRad` (one is required). */
+  angleDeg?: number | undefined;
+  /** Fold angle in radians, mutually exclusive with `angleDeg` (one is required). */
+  angleRad?: number | undefined;
   direction: 'up' | 'down';
   rule: BendRule;
   /** Which edge of the parent region this region folds off. Default `'xmax'`. */

@@ -158,9 +158,9 @@ async function alignZTo(shape: Solid, target: Vec3): Promise<Solid> {
   const dot = vecDot(Z_AXIS, target);
   if (dot > 1 - 1e-9) return shape;
   if (dot < -1 + 1e-9) {
-    return (await rotate(shape, 180, { at: [0, 0, 0], axis: [1, 0, 0] })) as Solid;
+    return (await rotate(shape, Math.PI, { at: [0, 0, 0], axis: [1, 0, 0] })) as Solid;
   }
   const axis = vecNormalize(vecCross(Z_AXIS, target));
-  const angleDeg = (Math.acos(Math.max(-1, Math.min(1, dot))) * 180) / Math.PI;
-  return (await rotate(shape, angleDeg, { at: [0, 0, 0], axis })) as Solid;
+  const angleRad = Math.acos(Math.max(-1, Math.min(1, dot)));
+  return (await rotate(shape, angleRad, { at: [0, 0, 0], axis })) as Solid;
 }

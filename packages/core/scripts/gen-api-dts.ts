@@ -95,7 +95,7 @@ const API_ENTRIES: Record<string, ApiEntry> = {
   },
   wedge: {
     inputs: 0,
-    params: '{ width: number; height: number; angle: number; length: number; center?: [number, number, number] }',
+    params: '{ width: number; height: number; angleDeg?: number; angleRad?: number; length: number }',
     returns: 'Shape',
   },
   screw: {

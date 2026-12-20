@@ -461,14 +461,14 @@ export interface TrapezoidalParams {
 function buildTrapezoidal(
   where: string,
   p: TrapezoidalParams,
-  threadAngle: number,
+  threadAngleDeg: number,
   diameter: number,
   pitch: number,
 ): ThreadResult {
   const external = p.external ?? true
   const hand: Hand = p.hand ?? 'right'
   assertHand(hand, where)
-  const shoulderWidth = (pitch / 2) * Math.tan((threadAngle / 2) * DEG)
+  const shoulderWidth = (pitch / 2) * Math.tan((threadAngleDeg / 2) * DEG)
   const apexWidth = pitch / 2 - shoulderWidth
   const rootWidth = pitch / 2 + shoulderWidth
   return buildThread({
@@ -668,7 +668,10 @@ export function plasticBottleThreadDimensions(p: PlasticBottleThreadParams): {
   apexOffset: number
   pitch: number
   length: number
+  /** 两段牙侧角（度，等价于 `threadAnglesRad`）。 */
   threadAngles: [number, number]
+  /** 两段牙侧角（弧度，等价于 `threadAngles`）。 */
+  threadAnglesRad: [number, number]
   rootWidth: number
 } {
   const external = p.external ?? true
@@ -698,6 +701,7 @@ export function plasticBottleThreadDimensions(p: PlasticBottleThreadParams): {
   const apexRadius = external ? diameterMin / 2 - comp : diameterMax / 2 - threadHeight + comp
   const rootRadius = external ? diameterMin / 2 - threadHeight - comp : diameterMax / 2 + comp
   const threadAngles = PBT_THREAD_ANGLES[style + String(finish)]!
+  const threadAnglesRad: [number, number] = [threadAngles[0]! * DEG, threadAngles[1]! * DEG]
   const shoulders = threadAngles.map((a) => threadHeight * Math.tan(a * DEG))
   const apexWidth = rootWidth - (shoulders[0]! + shoulders[1]!)
   let apexOffset = shoulders[0]! + apexWidth / 2 - rootWidth / 2
@@ -706,7 +710,7 @@ export function plasticBottleThreadDimensions(p: PlasticBottleThreadParams): {
   const length = (finishData[0] + 0.75) * pitch
   return {
     style, diameter, finish, tpi, apexRadius, rootRadius, apexWidth,
-    apexOffset, pitch, length, threadAngles, rootWidth,
+    apexOffset, pitch, length, threadAngles, threadAnglesRad, rootWidth,
   }
 }
 

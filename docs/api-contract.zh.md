@@ -968,7 +968,7 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 | `KILOGRAM` | 1000 | 质量 |
 | `SECOND` | 1 | 时间 |
 
-基本单位是长度的 **mm** 与角度的 **弧度（rad）**。常量名全大写，因此不会与用户变量名冲突。`DEGREE`、`RADIAN` 在脚本运行时同时是函数对象：推荐用 `DEGREE(59)`、`RADIAN(1.5)` 显式声明角度，嵌套运算（如 `DEGREE(30) + DEGREE(15)`、`cad.rotate(shape, DEGREE(59))`）不会出错；`59 * DEGREE`、`1.5 * RADIAN` 保留为兼容写法，数值上等价。
+基本单位是长度的 **mm** 与角度的 **弧度（rad）**。常量名全大写，因此不会与用户变量名冲突。`DEGREE`、`RADIAN` 在脚本运行时同时是函数对象：请用 `DEGREE(59)`、`RADIAN(1.5)` 显式声明角度，嵌套运算（如 `DEGREE(30) + DEGREE(15)`、`cad.rotate(shape, DEGREE(59))`）不会出错；旧的乘法写法 `59 * DEGREE`、`1.5 * RADIAN` 仅作为 `@deprecated` 兼容写法保留，新代码不得使用。
 
 ### 15.2 字面量带单位
 
@@ -976,21 +976,21 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 推断会跟着已声明的变量走：`const a = 10 * MM` 之后，`a` 在余下脚本里都是 `length`，把它传给角度槽位即 `E_DIM_MISMATCH`；`const tilt = 30` 之后再写 `angles: [tilt, 0, 0]` 就是裸数字（`E_DIM_BARE_NUMBER`）。仍然不检查的是本来就没有静态量纲的东西：函数调用的返回值、本机函数的形参、以及 `MM * MM` 这类复合乘积。
 
-发射 `.fai.js` 文本的宿主可以依赖"裸数字 = 基本单位"，但一旦要表达非基本单位的量（`1 * INCH`、`90 * DEGREE`）就必须写出单位。常量只在运行期是普通数字——量纲校验通道、以及每一个期待脚本自己写明量纲的读取方，只在单位被写出来时才看得见它。
+发射 `.fai.js` 文本的宿主可以依赖"裸数字 = 基本单位"，但一旦要表达非基本单位的量（`1 * INCH`、`DEGREE(90)`）就必须写出单位。常量只在运行期是普通数字——量纲校验通道、以及每一个期待脚本自己写明量纲的读取方，只在单位被写出来时才看得见它。
 
 ### 15.3 角度
 
-脚本面、op 角度槽与内核边界统一用**弧度**（R-5）。每个角度槽位声明 `dim: 'angle'`；按度写请用 `DEGREE(x)`（或兼容写法 `x * DEGREE`），弧度可直接写 `x * RADIAN` 或 `RADIAN(x)`，也可直接用 `Math.PI` 家族表达式。裸数字**不阻断执行**：按弧度读并报 `E_DIM_BARE_NUMBER` 警告 —— 折叠后是 `0` 的值除外（`0` 在度与弧度下是同一个数，不存在歧义）。旧的裸数字数值启发式（`isRadianByValue` / `E_RADIAN_INFERRED` / `radianWraps`）已删除。
+脚本面、op 角度槽与内核边界统一用**弧度**（R-5）。每个角度槽位声明 `dim: 'angle'`；按度写请用 `DEGREE(x)`，弧度可直接写 `RADIAN(x)` 或 `Math.PI` 家族表达式。旧乘法写法 `x * DEGREE` / `x * RADIAN` 仅作为 `@deprecated` 兼容写法保留。裸数字**不阻断执行**：按弧度读并报 `E_DIM_BARE_NUMBER` 警告 —— 折叠后是 `0` 的值除外（`0` 在度与弧度下是同一个数，不存在歧义）。旧的裸数字数值启发式（`isRadianByValue` / `E_RADIAN_INFERRED` / `radianWraps`）已删除。
 
-以 profile 弧角为例，推荐写成 `startAngle: DEGREE(0)`、`endAngle: DEGREE(180)`，或弧度 `startAngle: 0`、`endAngle: Math.PI`；旧写法 `180 * DEGREE` 继续有效。静态层对裸数字仍会报样式警告（文案说明 angle defaults to radian）。
+以 profile 弧角为例，推荐写成 `startAngle: DEGREE(0)`、`endAngle: DEGREE(180)`，或弧度 `startAngle: 0`、`endAngle: Math.PI`。静态层对裸数字仍会报样式警告（文案说明 angle defaults to radian）。
 
-弧度与度的换算用两个函数，方向写死在签名里，不做任何猜测：`toDegrees(x)` 把弧度换成度（返回**度数值**，不是角度槽可用的 angle；直接塞进角度槽报 `E_DIM_MISMATCH`，请删掉它或改用 `x * DEGREE`），`toRadians(x)` 把度换成弧度（返回弧度数值，可直接落角度槽）。`Math.atan2` / `Math.asin` / `Math.acos` / `Math.atan` 的结果与 `DEGREE(x)` / `RADIAN(x)` / `toRadians(x)` 一样视为 angle。`Math.sin` / `Math.cos` / `Math.tan` 是原生弧度 API，直接传弧度即可；传 `DEGREE(59)` 自然得到 sin(59°)。
+弧度与度的换算用两个函数，方向写死在签名里，不做任何猜测：`toDegrees(x)` 把弧度换成度（返回**度数值**，不是角度槽可用的 angle；直接塞进角度槽报 `E_DIM_MISMATCH`，请删掉它或改用 `DEGREE(<度数>)`），`toRadians(x)` 把度换成弧度（返回弧度数值，可直接落角度槽）。`Math.atan2` / `Math.asin` / `Math.acos` / `Math.atan` 的结果与 `DEGREE(x)` / `RADIAN(x)` / `toRadians(x)` 一样视为 angle。`Math.sin` / `Math.cos` / `Math.tan` 是原生弧度 API，直接传弧度即可；传 `DEGREE(59)` 自然得到 sin(59°)。
 
 `cad.revolve(face, { angle })` 的 `angle` 也是弧度、缺省 `2π`，范围 `|angle| <= 2π`。`revolve` 起始相位约定见 `docs/op-index.zh.md` §1：θ 自 +Y 轴向 +Z 量（与 STEP `AXIS2_PLACEMENT_3D` 的 `atan2(z,y)` 同口径），起始母线位于 θ=90°，带扇区缺口/辐板对齐时的角度补偿为 `-90°`（即 `-Math.PI / 2`）。
 
 对象角度字段使用显式互斥双输入：`angleDeg`（度）与 `angleRad`（弧度）；同时填写报 `E_ANGLE_UNIT_CONFLICT`，必填项都未填报 `E_ANGLE_MISSING`，旧裸名字段（如 `angle`）报 `E_ANGLE_LEGACY_FIELD`。明确以 `*Deg` 命名的输入字段保持度（唯一命名例外）。输出对象可同时给出度字段与等价 `*Rad` 字段。脚本面、API 与内核 L1 边界统一用弧度。各 API 细节见 `docs/sketch-contract.zh.md` §2。
 
-内部单位与脚本、API、内核 L1 边界一致：一律弧度。返回对象里历史遗留的 `*Deg` 字段仍按度输出（只影响回读展示，不改变输入口径）。逐 API 的细节见 `docs/sketch-contract.md` §2。
+内部单位与脚本、API、内核 L1 边界一致：一律弧度。记录型输出对象可同时给出度字段与等价 `*Rad` 字段（如 `sections` 弧段的 `startDeg/startRad`、`bandProfiles` 的 `a1/a1Rad`），不改变输入口径。逐 API 的细节见 `docs/sketch-contract.md` §2。
 
 ### 15.4 两条判据，以及各自在哪一步跑
 

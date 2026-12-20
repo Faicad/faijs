@@ -13,6 +13,7 @@ import type {
   TabSpec,
 } from './types.js';
 import { authorPart, type AuthorSpec, type FlangeSpec } from './authorFns.js';
+import { tryResolveAnglePair, angleRadOf, radToDeg } from './angles.js';
 import { addBendRelief } from './reliefFns.js';
 import { addCutout } from './cutoutFns.js';
 import { addTab } from './tabFns.js';
@@ -58,10 +59,16 @@ export async function fold(input: FlatInput): Promise<Result<SheetMetalPart>> {
  * const result = await foldWithWarnings(input)
  */
 export async function foldWithWarnings(input: FlatInput): Promise<Result<FoldResult>> {
+  const flanges: FlangeSpec[] = [];
+  for (const region of input.regions) {
+    const flange = regionToFlange(region);
+    if (!flange.ok) return flange;
+    flanges.push(flange.value);
+  }
   const spec: AuthorSpec = {
     thickness: input.thickness,
     base: { length: input.baseLength, width: input.width },
-    flanges: input.regions.map(regionToFlange),
+    flanges,
     ...(input.material !== undefined ? { material: input.material } : {}),
   };
 
@@ -132,11 +139,13 @@ export async function foldWithWarnings(input: FlatInput): Promise<Result<FoldRes
   return ok({ part, warnings });
 }
 
-function regionToFlange(region: FoldRegion): FlangeSpec {
-  return {
+function regionToFlange(region: FoldRegion): Result<FlangeSpec> {
+  const angleResult = tryResolveAnglePair(region, 'angle', { required: true, label: `fold region '${region.id}'` });
+  if (!angleResult.ok) return angleResult;
+  return ok({
     id: region.id,
     length: region.length,
-    angleDeg: region.angleDeg,
+    angleRad: angleResult.value!,
     rule: region.rule,
     direction: region.direction,
     ...(region.side !== undefined ? { side: region.side } : {}),
@@ -144,7 +153,7 @@ function regionToFlange(region: FoldRegion): FlangeSpec {
     ...(region.offset !== undefined ? { offset: region.offset } : {}),
     ...(region.width !== undefined ? { width: region.width } : {}),
     ...(region.miter !== undefined ? { miter: region.miter } : {}),
-  };
+  });
 }
 
 /** How to resolve the bend rule for a bend line read out of a 2D flat pattern. */
@@ -449,7 +458,8 @@ interface BendSeg {
   lo: number;
   hi: number;
   span: number;
-  angleDeg: number;
+  /** Fold angle in radians (parsed from either `angleRad` or `angleDeg`). */
+  angleRad: number;
   direction: 'up' | 'down';
   /** The supplied rule (a flat pattern cannot encode K-factor, so it's an input). */
   rule: BendRule;
@@ -475,7 +485,11 @@ function parseBendLines(
       );
     }
     const rule = ruleFor(i);
-    const devResult = developedLength(bl.angleDeg, thickness, rule);
+    const angleRad = angleRadOf(bl);
+    if (angleRad === undefined) {
+      return err(validationError('INVALID_BEND_LINE', `bend line ${i} carries neither angleRad nor angleDeg`));
+    }
+    const devResult = developedLength(radToDeg(angleRad), thickness, rule);
     if (!devResult.ok) return devResult;
     out.push({
       index: i,
@@ -484,7 +498,7 @@ function parseBendLines(
       lo: seg.lo,
       hi: seg.hi,
       span: seg.hi - seg.lo,
-      angleDeg: bl.angleDeg,
+      angleRad,
       direction: bl.direction,
       rule,
       dev: devResult.value,
@@ -744,7 +758,7 @@ function buildRegions(
       const region: FoldRegion = {
         id,
         length,
-        angleDeg: b.angleDeg,
+        angleRad: b.angleRad,
         direction: b.direction,
         rule: b.rule,
         side: attached.side,

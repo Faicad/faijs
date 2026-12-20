@@ -7,7 +7,7 @@
  * 1. 全部纯数据：输入输出是 Shape (ManifoldMeshData)，不碰 THREE 场景、不读 store
  * 2. 不可变：每个 API 返回新几何，不修改输入
  * 3. 同步签名、异步执行：API 签名同步（或 async）；worker 边界由 ScriptEngine 处理
- * 4. 坐标系：右手系 +Z 向上、毫米、角度用度
+ * 4. 坐标系：右手系 +Z 向上、毫米、角度弧度（按度写用 DEGREE(x)）
  *
  * ⚠️ B3 补正（2026-10-06）：本文件不导出任何聚合对象（`cad` / `meshCad` 已删除）。
  * 要内核实现就从对应模块具名导入。门面层经 `export * from './mesh'` 消费。

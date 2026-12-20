@@ -3,6 +3,7 @@ import type { Bounds3D } from './types.js';
 import {type Vec3, isValid, measureVolume, vecNormalize, vecAdd, vecScale, vecCross} from '@faicad/faijs/api';
 import type { BendFeature, SheetMetalPart, SheetMetalWarning } from './types.js';
 import { ROOT_FLAT_ID } from './featureTreeFns.js';
+import { angleRadOf } from './angles.js';
 
 const OVERLAP_TOL = 1e-6;
 
@@ -138,7 +139,7 @@ function flangeBounds(
   // A down-bend folds the run toward −Z instead of +Z.
   const up: Vec3 = bend.direction === 'down' ? [0, 0, -1] : [0, 0, 1];
 
-  const theta = (bend.angleDeg * Math.PI) / 180;
+  const theta = angleRadOf(bend) ?? 0;
   const cos = Math.cos(theta);
   const sin = Math.sin(theta);
 

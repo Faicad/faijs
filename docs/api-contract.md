@@ -967,7 +967,7 @@ The `CadRuntime` constructor registers `SCRIPT_UNIT_CONSTANTS` (`packages/core/s
 | `KILOGRAM` | 1000 | mass |
 | `SECOND` | 1 | time |
 
-Base units are **mm** for length and **radians** for angle. The names are uppercase so they cannot collide with user variable names. At script runtime `DEGREE` and `RADIAN` are callable function objects: prefer `DEGREE(59)` / `RADIAN(1.5)` for explicit angles (safe under nesting, e.g. `DEGREE(30) + DEGREE(15)` or `cad.rotate(shape, DEGREE(59))`); `59 * DEGREE` and `1.5 * RADIAN` remain compatible and numerically identical.
+Base units are **mm** for length and **radians** for angle. The names are uppercase so they cannot collide with user variable names. At script runtime `DEGREE` and `RADIAN` are callable function objects: use `DEGREE(59)` / `RADIAN(1.5)` for explicit angles (safe under nesting, e.g. `DEGREE(30) + DEGREE(15)` or `cad.rotate(shape, DEGREE(59))`); the legacy multiplication forms `59 * DEGREE` / `1.5 * RADIAN` remain runnable only as `@deprecated` compatibility syntax and must not be used in new code.
 
 ### 15.2 Literals carry their unit
 
@@ -975,15 +975,15 @@ A dimensioned parameter may be written with its unit literal — `{ size: 20 * M
 
 Inference follows declared variables: `const a = 10 * MM` gives `a` the `length` dimension for the rest of the script, so passing `a` to an `angle` slot is `E_DIM_MISMATCH`, and `const tilt = 30` makes `angles: [tilt, 0, 0]` a bare number (`E_DIM_BARE_NUMBER`). What stays unchecked is what has no static dimension at all: the result of a function call, a local function parameter, or a compound product such as `MM * MM`.
 
-A host that emits `.fai.js` text may rely on "bare number = base unit", but must write the unit whenever the quantity is not in the base unit (`1 * INCH`, `90 * DEGREE`). The constants are plain numbers only at runtime — the dimension pass, and every reader that expects the script to name its own dimensions, sees the unit only where it is written.
+A host that emits `.fai.js` text may rely on "bare number = base unit", but must write the unit whenever the quantity is not in the base unit (`1 * INCH`, `DEGREE(90)`). The constants are plain numbers only at runtime — the dimension pass, and every reader that expects the script to name its own dimensions, sees the unit only where it is written.
 
 ### 15.3 Angles
 
-Script-face, op angle slots and kernel boundaries all use **radians** (R-5). Every angle-bearing slot declares `dim: 'angle'`; write degrees as `DEGREE(x)` (or the compatible `x * DEGREE`), radians as `RADIAN(x)` / `x * RADIAN` or directly with `Math.PI` expressions. A bare number does **not** block execution: it is read as **radians** and reported as an `E_DIM_BARE_NUMBER` warning — except a value that folds to `0` (`0` is the same number in degrees and radians). The old numeric heuristic (`isRadianByValue` / `E_RADIAN_INFERRED` / `radianWraps`) is removed.
+Script-face, op angle slots and kernel boundaries all use **radians** (R-5). Every angle-bearing slot declares `dim: 'angle'`; write degrees as `DEGREE(x)`, radians as `RADIAN(x)` or directly with `Math.PI` expressions. The legacy forms `x * DEGREE` / `x * RADIAN` stay runnable as `@deprecated` compatibility syntax only. A bare number does **not** block execution: it is read as **radians** and reported as an `E_DIM_BARE_NUMBER` warning — except a value that folds to `0` (`0` is the same number in degrees and radians). The old numeric heuristic (`isRadianByValue` / `E_RADIAN_INFERRED` / `radianWraps`) is removed.
 
-For a profile arc angle write `startAngle: DEGREE(0)` and `endAngle: DEGREE(180)`, or radians `startAngle: 0`, `endAngle: Math.PI`; the legacy `180 * DEGREE` form keeps working. Bare numbers still get the style warning (its message says angle defaults to radian).
+For a profile arc angle write `startAngle: DEGREE(0)` and `endAngle: DEGREE(180)`, or radians `startAngle: 0`, `endAngle: Math.PI`. Bare numbers still get the style warning (its message says angle defaults to radian).
 
-`toDegrees(x)` converts radians to degrees (returns a **degree number**, not an angle-slot value; passing it to an angle slot is `E_DIM_MISMATCH` — drop it or write `x * DEGREE`). `toRadians(x)` converts degrees to radians and is accepted in angle slots. `Math.atan2` / `Math.asin` / `Math.acos` / `Math.atan` results, together with `DEGREE(x)` / `RADIAN(x)` / `toRadians(x)`, are typed as `angle`. `Math.sin` / `Math.cos` / `Math.tan` are native radian APIs and take radians directly (`Math.tan(DEGREE(59))` is tan 59°).
+`toDegrees(x)` converts radians to degrees (returns a **degree number**, not an angle-slot value; passing it to an angle slot is `E_DIM_MISMATCH` — drop it or write `DEGREE(<degrees>)`). `toRadians(x)` converts degrees to radians and is accepted in angle slots. `Math.atan2` / `Math.asin` / `Math.acos` / `Math.atan` results, together with `DEGREE(x)` / `RADIAN(x)` / `toRadians(x)`, are typed as `angle`. `Math.sin` / `Math.cos` / `Math.tan` are native radian APIs and take radians directly (`Math.tan(DEGREE(59))` is tan 59°).
 
 `cad.revolve(face, { angle })` takes radians with default `2π` and range `|angle| <= 2π`. `revolve` start-phase convention (see `docs/op-index.md` §1): θ is measured from +Y toward +Z (same convention as STEP `AXIS2_PLACEMENT_3D`'s `atan2(z,y)`), the start generatrix sits at θ=90°, and aligning a sector-gap/spoke model to that reference uses `-90°` (`-Math.PI / 2`).
 

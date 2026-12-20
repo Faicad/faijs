@@ -253,13 +253,23 @@ export async function addHole(
  * Punch a slot (rectangular or obround) centred at region-local `(x, y)`.
  * @param part - the sheet-metal part to modify.
  * @param region - name of the flat region the slot is punched through.
- * @param opts - slot geometry: centre `(x, y)`, `length`, `width`, optional `angleDeg` rotation, and `round` ends flag.
+ * @param opts - slot geometry: centre `(x, y)`, `length`, `width`, optional `angleDeg` / `angleRad` rotation (mutually exclusive), and `round` ends flag.
  * @returns a `Result<SheetMetalPart>` carrying the part with the slot punched, or the first error.
  */
 export async function addSlot(
   part: SheetMetalPart,
   region: string,
-  opts: { x: number; y: number; length: number; width: number; angleDeg?: number; round?: boolean }
+  opts: {
+    x: number;
+    y: number;
+    length: number;
+    width: number;
+    /** In-plane rotation in degrees, mutually exclusive with `angleRad`. */
+    angleDeg?: number;
+    /** In-plane rotation in radians, mutually exclusive with `angleDeg`. */
+    angleRad?: number;
+    round?: boolean;
+  }
 ): Promise<Result<SheetMetalPart>> {
   return addSlotFn(part, region, opts);
 }
@@ -346,6 +356,7 @@ export async function emboss(
  * @returns a `Result<SheetMetalPart>` carrying the part with the contour flange added, or the first error.
  * @example
  * const cf = await contourFlange(part, { id: 'cf1', side: 'xmax', profile: [{ kind: 'arc', radius: 2, angleDeg: 90, direction: 'up' }] })
+ * // or radians: profile: [{ kind: 'arc', radius: 2, angleRad: Math.PI / 2, direction: 'up' }]
  */
 export async function contourFlange(part: SheetMetalPart, spec: ContourFlangeSpec): Promise<Result<SheetMetalPart>> {
   return authorContourFlangeFn(part, spec);

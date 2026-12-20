@@ -55,18 +55,18 @@ function rotationZTo(axis: readonly [number, number, number]): { linear: number[
 }
 
 /**
- * faijs 风格 rotate：绕过 `at` 的 `axis` 旋转 `angleDeg`°（faijs rotate op 原生签名，直透）。
+ * faijs 风格 rotate：绕过 `at` 的 `axis` 旋转 `angleRad` 弧度（faijs rotate op 原生弧度签名，直透）。
  * @param shape 输入实体
- * @param angleDeg 旋转角度（度）
+ * @param angleRad 旋转角度（弧度）
  * @param opts 旋转中心 `at` 与旋转轴 `axis`
  * @returns 旋转后的实体
  */
 export function rotate(
   shape: Shape,
-  angleDeg: number,
+  angleRad: number,
   opts: { at: Vec3; axis: Vec3 },
 ): Promise<Shape> {
-  return rotateOp(shape as never, angleDeg, opts as never);
+  return rotateOp(shape as never, angleRad, opts as never);
 }
 
 /**

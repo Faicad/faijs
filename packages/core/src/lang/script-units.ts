@@ -31,7 +31,7 @@ export const UNIT_SCRIPT_CONSTANT: Readonly<Partial<Record<UnitName, string>>> =
   foot: 'FOOT',
   yard: 'YARD',
   radian: null as unknown as string, // base unit — no wrap needed
-  degree: 'DEGREE', // scale π/180 — wrap bare numbers as `(x) * DEGREE`
+  degree: 'DEGREE', // scale π/180 — wrap bare numbers as `DEGREE(<source>)`
   gram: null as unknown as string,
   kilogram: 'KILOGRAM',
   second: null as unknown as string,

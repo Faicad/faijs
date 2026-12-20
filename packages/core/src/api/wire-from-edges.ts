@@ -88,7 +88,7 @@ function wireFromEdgesBrep(edges: Shape[], opts?: WireFromEdgesOptions): Shape {
  * const e2 = cad.edge([10,0,0],[10,10,0])
  * const w = cad.wireFromEdges([e1, e2])
  * // 单条真弧 → wire，可直接当扫掠脊柱（扫掠体积须等于 面积 × 弧长）
- * const spine = cad.wireFromEdges([cad.circleArc([0,-10,0],[1,0,0],10,0*DEGREE,90*DEGREE)])
+ * const spine = cad.wireFromEdges([cad.circleArc([0,-10,0],[1,0,0],10,DEGREE(0),DEGREE(90))])
  */
 export const wireFromEdges = defineOp({
   brep(edges: Shape[], opts?: WireFromEdgesOptions) {

@@ -204,6 +204,8 @@ describe('W3 参数派生（纯算术，不建几何）', () => {
     // 外螺纹：apexRadius = diameterMin/2，rootRadius 更小
     expect(d.apexRadius).toBeCloseTo(36.88 / 2, 12)
     expect(d.rootRadius).toBeLessThan(d.apexRadius)
+    expect(d.threadAnglesRad[0]).toBeCloseTo(d.threadAngles[0] * Math.PI / 180, 12)
+    expect(d.threadAnglesRad[1]).toBeCloseTo(d.threadAngles[1] * Math.PI / 180, 12)
     expect(() => plasticBottleThreadDimensions({ size: 'X38SP444' })).toThrow()
     expect(() => plasticBottleThreadDimensions({ size: 'M38SP999' })).toThrow()
     // 上游 PBT_FINISH_DATA 的 `200: [1.5, [24.28]]` 是已知上游笔误（直径列写坏），

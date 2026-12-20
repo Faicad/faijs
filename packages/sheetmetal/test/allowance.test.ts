@@ -84,13 +84,14 @@ describe('unfold — flat lengths across K', async () => {
       thickness,
       baseLength: baseLen,
       width: flangeLen,
-      flanges: [{ id: 'flange-1', baseEdge: { kind: 'index', faceIndex: 0, edgeIndex: 0 }, length: flangeLen, span: flangeLen, angleDeg: 90, rule: rule(k, radius) }],
+      flanges: [{ id: 'flange-1', baseEdge: { kind: 'index', faceIndex: 0, edgeIndex: 0 }, length: flangeLen, span: flangeLen, angleDeg: 90, angleRad: Math.PI / 2, rule: rule(k, radius) }],
       bends: [
         {
           id: 'flange-1',
           axisOrigin: [0, 0, 0],
           axisDir: [0, 1, 0],
           angleDeg: 90,
+          angleRad: Math.PI / 2,
           direction: 'up',
           rule: rule(k, radius),
         },

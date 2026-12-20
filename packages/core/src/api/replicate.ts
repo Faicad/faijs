@@ -124,7 +124,7 @@ function reflectAcrossPlane(p: BrepVec3, o: BrepVec3, n: Vec3): BrepVec3 {
 
 /** `circularPattern` 的位置参数契约（错误提示与 F4 守卫共用一份，防两处漂移）。 */
 const CIRCULAR_SIGNATURE = 'circularPattern(shape, axis, count, angleStep?, center?)'
-const CIRCULAR_EXAMPLE = 'cad.circularPattern(pin, [0, 0, 1], 10, 36 * DEGREE)'
+const CIRCULAR_EXAMPLE = 'cad.circularPattern(pin, [0, 0, 1], 10, DEGREE(36))'
 const CIRCULAR_KEYS = ['shape', 'input', 'axis', 'count', 'angleStep', 'center'] as const
 
 /** 第 2 槽（axis）收到选项对象 ⇒ 位置参数错形态（方案 2026-12-14 F4）。 */

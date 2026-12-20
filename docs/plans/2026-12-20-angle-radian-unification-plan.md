@@ -1,6 +1,6 @@
 # faijs 全 API 弧度统一与 DEGREE(x) 唯一按度写法开发计划
 
-> 2026-12-20｜状态：方案（未实施）
+> 2026-12-20｜状态：已实施（2026-12-20 收口，见 §8 完成记录）
 >
 > 用户原话：我已经明确了，faijs默认是弧度，之前默认度的代码和文档需要修正。度数要写DEGREE(x)。之前的x * DEGREE写法也要退役。
 
@@ -264,6 +264,14 @@
 6. **验证与提交**
    - 未运行全量测试；已知 `packages/sheetmetal/test/hemjog.test.ts` 3 个 `singleSolid` 失败未清零。
    - 在全量测试、typecheck、doc-sync 全部通过前不得 push；当前 4 个提交仅本地。
+
+### 2026-12-20 收口记录（上述 1–6 项已完成）
+- **sheetmetal**：新增 `src/angles.ts`（`tryResolveAnglePair`/`angleRadOf`/`anglePair`）；`authorFns`、`contourFlangeFns`、`cutoutFns`、`jogFns`、`foldFns`、`unfoldFns`、`foreignUnfoldFns`、`hemFns`、`validateFns`、`dxfFns`、`miterFns`、`formFns`、`reliefFns`、`geometryOps` 等统一内部弧度；输入对象字段 `angleDeg`/`angleRad` 互斥，特征与输出（`BendFeature`/`FlangeFeature`/`JogFeature`/`FlatPattern.bendLines`/`BendReport.bends`）同时输出 `angleDeg` 与 `angleRad`；`hemjog` 等既有测试通过。
+- **fasteners/cam**：`thread.ts` 内部 `threadAngle` 改名 `threadAngleDeg`，`plasticBottleThreadDimensions` 增补 `threadAnglesRad` 双输出；`cam/src/types.ts` 的 `CamCutterDefinition` 增补与 `includedAngleDeg` 互斥的 `includedAngleRad`。显式 `Deg` 位置参数按例外保留度语义。
+- **core**：`fai_split` 的 `inPlaneAngle`/`grooveFlapsAngle` 保持 op 名与弧度消费（文档已注明按度写用 `DEGREE(...)`）；修复 `define-op.ts` 对普通对象数据产物取首字段作为 `outShape` 时把原始值当 WeakMap key 的问题（compat-e2e 暴露）。
+- **文档与生成物**：`AGENTS.md`、`docs/{api-contract,compatibility,faq,library-dev-guide,op-index,sketch-contract}.md/.zh.md` 及 `.i18n.yaml`、`docs/ops-api-inventory.md/.zh.md`、`packages/core/src/api/api.d.ts`、`packages/core/src/api/generated/**` 已同步；`gen-ops-api-inventory`、`gen:surface`、`gen-api-dts`、双语配对记录已重跑。
+- **验证**：根 `npm run typecheck` 通过；`@faicad/sheetmetal` 23 文件/236 测试通过（含 `test/angleDual.test.ts`）；`@faicad/cam` 10 文件/82 测试通过；fasteners `test/thread.test.ts` 36 测试通过；`packages/tests` 的 compat-e2e 12 文件/38 测试、`engine-compat/gears.test.ts` 与 `chamfer.test.ts` 通过。
+- **已知未纳入本次改动**：`packages/tests/conformance/README.md` 预存在的 `verify-md-wrap`/双语配对失败；§9 父目录其他项目尚未改动；`packages/core/test` 内旧的 `x * DEGREE` 兼容测试保留。
 
 ## 9. 父目录 D:\Faicad 下其他 faijs* 项目兼容性核对（2026-12-20）
 

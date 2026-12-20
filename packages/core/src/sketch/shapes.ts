@@ -90,7 +90,7 @@ export interface SketchSiteOverride {
   index: number
   /** 跳过该实例（不产出几何）。跳过的实例序号**不回收**，后续实例 tag 不变。 */
   skip?: boolean
-  /** 追加旋转（弧度，脚本面写 `45 * DEGREE`）：与 polar 的旋转叠加，不是绝对值。 */
+  /** 追加旋转（弧度，脚本面写 `DEGREE(45)`）：与 polar 的旋转叠加，不是绝对值。 */
   angle?: number
 }
 

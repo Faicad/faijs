@@ -8,6 +8,7 @@ import type {
   SheetMetalPart,
 } from './types.js';
 import { normalizeSolid } from './internal.js';
+import { anglePair, degToRad } from './angles.js';
 import { developedLength } from './allowanceFns.js';
 import { worldFrames } from './authorFns.js';
 import { ROOT_FLAT_ID } from './featureTreeFns.js';
@@ -138,11 +139,11 @@ export async function hem(part: SheetMetalPart, spec: HemSpec): Promise<Result<S
       id: bendId,
       axisOrigin: [built.value.axisOrigin[0], built.value.axisOrigin[1], built.value.axisOrigin[2]],
       axisDir: [edge.dir[0], edge.dir[1], edge.dir[2]],
-      angleDeg: subDeg,
+      ...anglePair(degToRad(subDeg)),
       direction: 'up',
       rule: { ...rule, innerRadius: plan.radius },
     });
-    segments.push({ kind: 'arc', dev, angleDeg: subDeg, direction: 'up', bendId });
+    segments.push({ kind: 'arc', dev, ...anglePair(degToRad(subDeg)), direction: 'up', bendId });
     devTotal += dev;
   }
 

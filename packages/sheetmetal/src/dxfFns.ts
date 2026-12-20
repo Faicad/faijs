@@ -1,6 +1,7 @@
 import type { Wire } from './types.js';
 import {type Result, type Vec3, ok, err, validationError, getEdges, curveStartPoint, curveEndPoint} from '@faicad/faijs/api';
 import type { FlatPattern } from './types.js';
+import { angleRadOf, radToDeg } from './angles.js';
 
 /** Options for the flat-pattern DXF writers. */
 export interface DxfOptions {
@@ -175,7 +176,7 @@ function writePatternEntities(w: DxfWriter, outline: Pt2[], pattern: FlatPattern
     const end = tf(toPt2(curveEndPoint(bend.line)));
     writeLine(w, start, end, layer);
     const mid: Pt2 = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2];
-    const label = annotation(bend.angleDeg, bend.direction);
+    const label = annotation(radToDeg(angleRadOf(bend) ?? 0), bend.direction);
     writeMText(w, mid, label, layer, textHeight);
   }
 

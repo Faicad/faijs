@@ -2,8 +2,9 @@
  * band-profiles/types — `cad.bandProfiles` 数据契约（与 Python `profiles.json` 同构）
  *
  * 字段口径：
- * - 角度**全部为度**（用户拍板 D3；`angleUnit: 'deg'` 显式声明）。弧字段名沿用
- *   `profiles.json` 的 `a1` / `a2`，但值已是度（不再有弧度）。
+ * - 弧字段 `a1` / `a2` 保持同构的显式度值，同时附带弧度等价字段 `a1Rad` / `a2Rad`
+ *   （记录型输出可同时给出度与弧度等价字段）。`angleUnit: 'deg'` 声明 `a1/a2` 的度口径。
+ *   `a1Rad` / `a2Rad` 为弧度口径，供直接消费。
  * - 2D 坐标基 `plane.u` / `plane.v` 显式给出（axis x → (+Y, +Z)；y → (+X, +Z)；
  *   z → (+X, +Y)），与 Python `stepgeom.AXES` 一致；注意与 `cad.sections` 的
  *   `planeBasisOf` 对 axis y 给出的 `v = -Z` **不同**，二者不可混用。

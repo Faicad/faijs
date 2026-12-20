@@ -8,7 +8,7 @@ import type {
   SheetMetalPart,
 } from './types.js';
 import { normalizeSolid } from './internal.js';
-import { resolveAnglePair } from '@faicad/faijs/units';
+import { tryResolveAnglePair, anglePair, radToDeg } from './angles.js';
 import { developedLength } from './allowanceFns.js';
 import { worldFrames } from './authorFns.js';
 import { ROOT_FLAT_ID } from './featureTreeFns.js';
@@ -57,9 +57,12 @@ export async function jog(part: SheetMetalPart, spec: JogSpec): Promise<Result<S
   if (!Number.isFinite(spec.position) || spec.position <= 0) {
     return err(validationError('INVALID_JOG_POSITION', `jog position must be positive, got ${spec.position}`));
   }
-  const angleDeg = (resolveAnglePair(spec, 'angle', { defaultDeg: 45, label: 'jog' })! * 180) / Math.PI;
-  if (!Number.isFinite(angleDeg) || angleDeg <= 0 || angleDeg >= 90) {
-    return err(validationError('INVALID_JOG_ANGLE', `jog angle must be in (0, 90), got ${angleDeg}`));
+  const angleResult = tryResolveAnglePair(spec, 'angle', { defaultDeg: 45, label: 'jog' });
+  if (!angleResult.ok) return angleResult;
+  const angleRad = angleResult.value!;
+  const angleDeg = radToDeg(angleRad);
+  if (!Number.isFinite(angleRad) || angleRad <= 0 || angleRad >= Math.PI / 2) {
+    return err(validationError('INVALID_JOG_ANGLE', `jog angle must be in (0, 90°] / (0, π/2) rad, got ${angleRad} rad`));
   }
   const radius = spec.radius ?? thickness;
   if (!Number.isFinite(radius) || radius <= 0) {
@@ -99,7 +102,7 @@ export async function jog(part: SheetMetalPart, spec: JogSpec): Promise<Result<S
   // up-bend rises (T+r)(1−cosθ), the down-bend r(1−cosθ)); the step run adds
   // L·sinθ. Solving for the total perpendicular rise = offsetHeight gives this L, so
   // the run-out bottom face sits exactly offsetHeight above the base bottom face.
-  const theta = (angleDeg * Math.PI) / 180;
+  const theta = angleRad;
   const arcRise = (thickness + 2 * radius) * (1 - Math.cos(theta));
   const stepRun = (spec.offsetHeight - arcRise) / Math.sin(theta);
   if (!(stepRun > 0)) {
@@ -139,7 +142,7 @@ export async function jog(part: SheetMetalPart, spec: JogSpec): Promise<Result<S
     const built = await buildArcBend(solid, frame, span, thickness, {
       kind: 'arc',
       radius,
-      angleDeg,
+      angleRad,
       direction: o.dir,
     });
     if (!built.ok) return built;
@@ -156,11 +159,11 @@ export async function jog(part: SheetMetalPart, spec: JogSpec): Promise<Result<S
       id: bendId,
       axisOrigin: [built.value.axisOrigin[0], built.value.axisOrigin[1], built.value.axisOrigin[2]],
       axisDir: [edge.dir[0], edge.dir[1], edge.dir[2]],
-      angleDeg,
+      ...anglePair(angleRad),
       direction: o.dir,
       rule: { ...rule, innerRadius: radius },
     });
-    segments.push({ kind: 'arc', dev, angleDeg, direction: o.dir, bendId });
+    segments.push({ kind: 'arc', dev, ...anglePair(angleRad), direction: o.dir, bendId });
     devTotal += dev;
 
     if (o.step !== undefined) {
@@ -189,7 +192,7 @@ export async function jog(part: SheetMetalPart, spec: JogSpec): Promise<Result<S
     offset,
     span,
     offsetHeight: spec.offsetHeight,
-    angleDeg,
+    ...anglePair(angleRad),
     developedLength: devTotal,
     bends: bendIds,
     segments,

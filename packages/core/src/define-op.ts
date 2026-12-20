@@ -670,7 +670,8 @@ export function defineOp<A extends unknown[]>(
     // 演化在几何算完那一刻可得（fromBrep → slot.faceEvolution），事后补挂不参与
     // N3 的内容比较（lineage.ts 设计如此）。无演化（identity/construct 等无历史
     // 输出）时跳过——identity 类推进不依赖演化，construct 词汇在节点 provenance 里。
-    const outShape = (typeof out === 'object' && out !== null ? Object.values(out)[0] : out) as Shape | undefined
+    const firstOut = typeof out === 'object' && out !== null ? Object.values(out)[0] : out
+    const outShape = (typeof firstOut === 'object' && firstOut !== null ? firstOut : undefined) as Shape | undefined
     const evolution = outShape ? getSlot(outShape)?.faceEvolution : undefined
     if (outShape && anchor) {
       // Public evolution snapshot (cad.evolution): exact from faceEvolution when the

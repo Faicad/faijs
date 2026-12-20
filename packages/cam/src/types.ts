@@ -31,7 +31,10 @@ export type CamCutterDefinition = {
   cuttingLength?: number
   overallLength?: number
   cornerRadius?: number
+  /** Included cutter angle in degrees, mutually exclusive with `includedAngleRad`. */
   includedAngleDeg?: number
+  /** Included cutter angle in radians, mutually exclusive with `includedAngleDeg`. */
+  includedAngleRad?: number
   metadata?: Record<string, any>
 }
 

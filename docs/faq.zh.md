@@ -59,7 +59,7 @@
 - 可用形态：**单段直线**，或**单段真弧**；
 - 真弧写法：`cad.circleArc` 产出**一条 edge**，用 `cad.wireFromEdges([arc])` 组装成 wire 再当脊柱：
   ```js
-  let spine = cad.wireFromEdges([cad.circleArc([0,-10,0], [1,0,0], 10, 0*DEGREE, 90*DEGREE)])
+  let spine = cad.wireFromEdges([cad.circleArc([0,-10,0], [1,0,0], 10, DEGREE(0), DEGREE(90))])
   let part  = cad.sweep(cad.box(4,4,0.1), spine)
   ```
 - 现在这个错误**会被挡下**：`sweep` / `sweepRaw` / `pipe` 在出结果前用 `面积 × 脊柱长度` 对账体积，偏差 >5% 抛 `E_SWEEP_VOLUME_MISMATCH`（阈值可用 `setSweepVolumeTolerance` 调，默认 5%）。
@@ -68,7 +68,7 @@
 
 截面平面**不含旋转轴**。轮廓落在与轴垂直的平面上时，绕轴一圈扫出的是零厚度平面环——体积恒为 0，但拓扑上它仍是"闭合的面片"，所以类型查询会答 `solid`，别拿它当判据。
 
-- 修：把轮廓搬到**含轴平面**（如 XZ 绕 Z 轴）。注意 `cad.profile` **只吃 `contours`、没有 `plane` 参数**（轮廓永远在 XY），要用 `cad.rotate_euler(pr, { angles: [90*DEGREE, 0*DEGREE, 0*DEGREE] })` 搬过去；
+- 修：把轮廓搬到**含轴平面**（如 XZ 绕 Z 轴）。注意 `cad.profile` **只吃 `contours`、没有 `plane` 参数**（轮廓永远在 XY），要用 `cad.rotate_euler(pr, { angles: [DEGREE(90), DEGREE(0), DEGREE(0)] })` 搬过去；
 - 判据：`cad.revolve` 已内置零厚度守卫，直接抛 `E_REVOLVE_ZERO_THICKNESS`，不会再交出"体积 0 的实心件"。
 
 ## Q5: 多输入 `cad.union` 之后面命名（`faceRef`）为什么拿不到了？

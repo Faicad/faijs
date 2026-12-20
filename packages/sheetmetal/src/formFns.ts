@@ -310,14 +310,14 @@ async function buildLouverFlap(
   const plateThk = Math.max(thickness, EPS);
   const len = x1 - x0;
   // Tilt angle so the far edge (depth `width`) rises by `height`.
-  const tiltDeg = (Math.atan2(height, width) * 180) / Math.PI;
+  const tiltRad = Math.atan2(height, width);
 
   // Canonical flap: hinge along +X over [0,len], depth +Y over [0,width], thickness
   // sunk a hair below 0 so it overlaps the sheet at the hinge for a robust fuse.
   try {
     let flap: Solid = (await box({ width: len, depth: width, height: plateThk })) as Solid;
     flap = (await translate(flap, [0, 0, -plateThk + HAIR])) as Solid;
-    flap = (await rotate(flap, -sign * tiltDeg, { at: [0, 0, 0], axis: [1, 0, 0] })) as Solid;
+    flap = (await rotate(flap, -sign * tiltRad, { at: [0, 0, 0], axis: [1, 0, 0] })) as Solid;
 
   // Place: canonical +X→world u, +Y→world v, +Z→world n, origin at the hinge corner
   // on the formed face.
@@ -339,12 +339,12 @@ async function buildLouverFlap(
 async function mapLocalToWorld(s: Solid, uT: Vec3, vT: Vec3, nT: Vec3, origin: Vec3): Promise<Solid> {
   const m: number[] = [uT[0], vT[0], nT[0], uT[1], vT[1], nT[1], uT[2], vT[2], nT[2]];
   const aa = matrixToAxisAngle(m);
-  const rotated = aa.angleDeg === 0 ? s : await rotate(s, aa.angleDeg, { at: [0, 0, 0], axis: aa.axis });
+  const rotated = aa.angleRad === 0 ? s : await rotate(s, aa.angleRad, { at: [0, 0, 0], axis: aa.axis });
   return (await translate(rotated, origin)) as Solid;
 }
 
-/** Axis-angle of a 3×3 row-major rotation matrix (columns = target basis). */
-function matrixToAxisAngle(m: number[]): { axis: Vec3; angleDeg: number } {
+/** Axis-angle of a 3×3 row-major rotation matrix (columns = target basis); angle in radians. */
+function matrixToAxisAngle(m: number[]): { axis: Vec3; angleRad: number } {
   const m00 = m[0] ?? 0;
   const m01 = m[1] ?? 0;
   const m02 = m[2] ?? 0;
@@ -357,8 +357,7 @@ function matrixToAxisAngle(m: number[]): { axis: Vec3; angleDeg: number } {
   const trace = m00 + m11 + m22;
   const cos = Math.max(-1, Math.min(1, (trace - 1) / 2));
   const angle = Math.acos(cos);
-  const angleDeg = (angle * 180) / Math.PI;
-  if (angle < 1e-9) return { axis: [0, 0, 1], angleDeg: 0 };
+  if (angle < 1e-9) return { axis: [0, 0, 1], angleRad: 0 };
   if (Math.PI - angle < 1e-6) {
     const xx = (m00 + 1) / 2;
     const yy = (m11 + 1) / 2;
@@ -374,11 +373,11 @@ function matrixToAxisAngle(m: number[]): { axis: Vec3; angleDeg: number } {
       const z = Math.sqrt(Math.max(zz, 0));
       axis = [(m02 + m20) / (4 * z), (m12 + m21) / (4 * z), z];
     }
-    return { axis: vecNormalize(axis), angleDeg: 180 };
+    return { axis: vecNormalize(axis), angleRad: Math.PI };
   }
   const denom = 2 * Math.sin(angle);
   const axis: Vec3 = [(m21 - m12) / denom, (m02 - m20) / denom, (m10 - m01) / denom];
-  return { axis: vecNormalize(axis), angleDeg };
+  return { axis: vecNormalize(axis), angleRad: angle };
 }
 
 /** Region-local circle loop (CCW) centred at `c` of radius `r`. */

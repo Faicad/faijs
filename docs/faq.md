@@ -59,7 +59,7 @@ Rule of thumb: something the engine must compute at statement-execution time on 
 - Supported shapes: **a single straight segment**, or **a single true arc**;
 - A true arc is written with `cad.wireFromEdges([arc])` — `cad.circleArc` yields **one edge**, and `wireFromEdges` accepts a single edge:
   ```js
-  let spine = cad.wireFromEdges([cad.circleArc([0,-10,0], [1,0,0], 10, 0*DEGREE, 90*DEGREE)])
+  let spine = cad.wireFromEdges([cad.circleArc([0,-10,0], [1,0,0], 10, DEGREE(0), DEGREE(90))])
   let part  = cad.sweep(cad.box(4,4,0.1), spine)
   ```
 - This mistake is now **caught**: `sweep` / `sweepRaw` / `pipe` reconcile `area × spine length` before returning and throw `E_SWEEP_VOLUME_MISMATCH` above 5% deviation (tunable via `setSweepVolumeTolerance`).
@@ -68,7 +68,7 @@ Rule of thumb: something the engine must compute at statement-execution time on 
 
 The section plane **does not contain the revolve axis**. A contour lying in a plane perpendicular to the axis sweeps out a zero-thickness planar ring — volume is always 0, while topologically it is still a closed sheet, so the type query answers `solid`; do not use it as a criterion.
 
-- Fix: move the contour into a **plane containing the axis** (XZ around Z). Note `cad.profile` **only takes `contours` and has no `plane` parameter** (contours always live in XY), so use `cad.rotate_euler(pr, { angles: [90*DEGREE, 0*DEGREE, 0*DEGREE] })`;
+- Fix: move the contour into a **plane containing the axis** (XZ around Z). Note `cad.profile` **only takes `contours` and has no `plane` parameter** (contours always live in XY), so use `cad.rotate_euler(pr, { angles: [DEGREE(90), DEGREE(0), DEGREE(0)] })`;
 - `cad.revolve` now has a built-in zero-thickness guard and throws `E_REVOLVE_ZERO_THICKNESS` instead of returning a "solid" with volume 0.
 
 ## Q5: Why is `faceRef` unavailable after a multi-input `cad.union`?

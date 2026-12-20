@@ -13,6 +13,7 @@ import type {
 } from './types.js';
 import { normalizeSolid } from './internal.js';
 import { ROOT_FLAT_ID, featureTree, type FeatureTree } from './featureTreeFns.js';
+import { tryResolveAnglePair, angleRadOf, anglePair } from './angles.js';
 
 /** Authoring options for the base flat the flanges attach to. */
 export interface BaseFlatSpec {
@@ -30,8 +31,10 @@ export interface FlangeSpec {
   id: string;
   /** Flat length measured from the end of the bend along the flange plane. */
   length: number;
-  /** Fold angle in degrees — required, no default, must be in (0, 180]. */
-  angleDeg: number;
+  /** Fold angle in degrees, mutually exclusive with `angleRad`. Must be in (0, 180°]. */
+  angleDeg?: number | undefined;
+  /** Fold angle in radians, mutually exclusive with `angleDeg`. Must be in (0, π]. */
+  angleRad?: number | undefined;
   rule: BendRule;
   /** Parent edge to attach to. Default `'xmax'` (the leading +X edge). */
   side?: FlangeSide | undefined;
@@ -57,7 +60,10 @@ export interface SeamSpec {
   parent: string;
   /** Flat id the seam meets (must already be authored; `'root'`/`'face-0'` = base). */
   child: string;
-  angleDeg: number;
+  /** Seam bend angle in degrees, mutually exclusive with `angleRad`. */
+  angleDeg?: number | undefined;
+  /** Seam bend angle in radians, mutually exclusive with `angleDeg`. */
+  angleRad?: number | undefined;
   rule: BendRule;
 }
 
@@ -116,16 +122,18 @@ export interface FlatFrame {
  * carrying the folded 3D solid and the recorded bend feature tree the unfold
  * consumes. All construction stays on the public, OCCT-WASM-safe API.
  *
- * Every flange **requires** `angleDeg` — the fold angle in degrees, with **no
- * default**, must be in **(0, 180]**. `side` is one of `xmin` | `xmax` | `ymin` |
- * `ymax` (the parent edge to fold off; default `'xmax'`). `direction` is `'up'` |
- * `'down'` (fold direction relative to the parent face normal; default `'up'`).
- * Omitting `angleDeg` fails validation with `INVALID_FLANGE_ANGLE`.
+ * Every flange **requires** an angle: `angleDeg` (the fold angle in degrees) or
+ * `angleRad` (the fold angle in radians), mutually exclusive, with **no default**,
+ * and must be in **(0, 180°] / (0, π] rad**. `side` is one of `xmin` | `xmax` |
+ * `ymin` | `ymax` (the parent edge to fold off; default `'xmax'`). `direction` is
+ * `'up'` | `'down'` (fold direction relative to the parent face normal; default
+ * `'up'`). Omitting both angle fields fails validation with
+ * `E_ANGLE_MISSING` / `INVALID_FLANGE_ANGLE`.
  *
  * @param spec - the authoring spec: sheet thickness, base flat dimensions, the
  *   flange list, optional material, and optional closing seams. Every flange must
- *   carry `angleDeg` (required, in (0, 180]), a `side` of `xmin` | `xmax` |
- *   `ymin` | `ymax`, and `direction` `'up'` | `'down'`.
+ *   carry `angleDeg` or `angleRad` (exactly one, in (0, 180°] / (0, π] rad), a `side`
+ *   of `xmin` | `xmax` | `ymin` | `ymax`, and `direction` `'up'` | `'down'`.
  * @returns a `Result<SheetMetalPart>` — `ok` with the folded part on success, or
  *   `err` with a `validationError` for an invalid thickness / base / flange /
  *   seam specification.
@@ -220,9 +228,15 @@ export async function authorPart(spec: AuthorSpec): Promise<Result<SheetMetalPar
         validationError('UNKNOWN_SEAM_FLAT', `seam ${seam.parent}↔${seam.child} references an unauthored flat`)
       );
     }
-    if (!Number.isFinite(seam.angleDeg) || seam.angleDeg <= 0 || seam.angleDeg > 180) {
+    const seamAngle = tryResolveAnglePair(seam, 'angle', { required: true, label: `seam ${seam.parent}↔${seam.child}` });
+    if (!seamAngle.ok) return seamAngle;
+    const seamAngleRad = seamAngle.value!;
+    if (!Number.isFinite(seamAngleRad) || seamAngleRad <= 0 || seamAngleRad > Math.PI + 1e-12) {
       return err(
-        validationError('INVALID_SEAM_ANGLE', `seam ${seam.parent}↔${seam.child} angleDeg must be in (0, 180], got ${seam.angleDeg}`)
+        validationError(
+          'INVALID_SEAM_ANGLE',
+          `seam ${seam.parent}↔${seam.child} angle must be in (0, 180°] / (0, π] rad, got ${seamAngleRad} rad`
+        )
       );
     }
     if (!Number.isFinite(seam.rule.innerRadius) || seam.rule.innerRadius < 0) {
@@ -235,7 +249,7 @@ export async function authorPart(spec: AuthorSpec): Promise<Result<SheetMetalPar
       id: `seam::${seamParent}::${seamChild}`,
       axisOrigin: [parentFrame.origin[0], parentFrame.origin[1], parentFrame.origin[2]],
       axisDir: [parentFrame.u[0], parentFrame.u[1], parentFrame.u[2]],
-      angleDeg: seam.angleDeg,
+      ...anglePair(seamAngleRad),
       direction: 'up',
       rule: seam.rule,
     });
@@ -304,7 +318,16 @@ export function worldFrames(
     const place = frameTransform(edge.dir, edge.out, parent.n, edge.start, offset);
     frames.set(
       flange.id,
-      computeChildFrame(flange.id, place, flange.span, flange.angleDeg, part.thickness, r, sign, flange.length)
+      computeChildFrame(
+        flange.id,
+        place,
+        flange.span,
+        angleRadOf(flange) ?? 0,
+        part.thickness,
+        r,
+        sign,
+        flange.length
+      )
     );
   }
 
@@ -386,9 +409,15 @@ async function buildFlange(
   if (!Number.isFinite(flange.length) || flange.length <= 0) {
     return err(validationError('INVALID_FLANGE_LENGTH', `flange '${flange.id}' length must be positive`));
   }
-  if (!Number.isFinite(flange.angleDeg) || flange.angleDeg <= 0 || flange.angleDeg > 180) {
+  const angleResult = tryResolveAnglePair(flange, 'angle', { required: true, label: `flange '${flange.id}'` });
+  if (!angleResult.ok) return angleResult;
+  const angleRad = angleResult.value!;
+  if (!Number.isFinite(angleRad) || angleRad <= 0 || angleRad > Math.PI + 1e-12) {
     return err(
-      validationError('INVALID_FLANGE_ANGLE', `flange '${flange.id}' angleDeg must be in (0, 180], got ${flange.angleDeg}`)
+      validationError(
+        'INVALID_FLANGE_ANGLE',
+        `flange '${flange.id}' angle must be in (0, 180°] / (0, π] rad, got ${angleRad} rad`
+      )
     );
   }
   const r = flange.rule.innerRadius;
@@ -417,9 +446,9 @@ async function buildFlange(
   // +Y over [0, span]. Up folds toward +Z, down folds below the base plane.
   const canonAxisZ = direction === 'up' ? thickness + r : -r;
   const canonOrigin: Vec3 = [0, 0, canonAxisZ];
-  const patch = await buildBendPatch(canonOrigin, flange.angleDeg, r, span, thickness, direction);
+  const patch = await buildBendPatch(canonOrigin, angleRad, r, span, thickness, direction);
   if (!patch.ok) return patch;
-  const flat = await buildFlangeFlat(canonOrigin, flange.angleDeg, span, thickness, flange.length, direction);
+  const flat = await buildFlangeFlat(canonOrigin, angleRad, span, thickness, flange.length, direction);
 
   // World frame the canonical assembly maps onto: bend axis = edge.dir, outward
   // run = edge.out, top normal = parent.n. The bend axis sits at offset along the
@@ -447,12 +476,12 @@ async function buildFlange(
     id: flange.id,
     axisOrigin: [axisOrigin[0], axisOrigin[1], axisOrigin[2]],
     axisDir: [edge.dir[0], edge.dir[1], edge.dir[2]],
-    angleDeg: flange.angleDeg,
+    ...anglePair(angleRad),
     direction,
     rule: flange.rule,
   };
 
-  const childFrame = computeChildFrame(flange.id, place, span, flange.angleDeg, thickness, r, sign, flange.length);
+  const childFrame = computeChildFrame(flange.id, place, span, angleRad, thickness, r, sign, flange.length);
 
   // True folded AABB of the whole flange (bend patch + flat) in world space.
   // Computed from the real placed geometry so chained flanges — whose bend axis
@@ -474,7 +503,7 @@ async function buildFlange(
     length: flange.length,
     span,
     offset,
-    angleDeg: flange.angleDeg,
+    ...anglePair(angleRad),
     direction,
     rule: flange.rule,
     foldedBounds,
@@ -553,13 +582,13 @@ function computeChildFrame(
   id: string,
   place: PlacedTransform,
   span: number,
-  angleDeg: number,
+  angleRad: number,
   thickness: number,
   r: number,
   sign: number,
   length: number
 ): FlatFrame {
-  const theta = (angleDeg * Math.PI) / 180;
+  const theta = angleRad;
   const axisZ = sign > 0 ? thickness + r : -r;
 
   // Canonical fold = rotate by −sign·θ about +Y at pivot [0,0,axisZ]. Run +X and
@@ -675,7 +704,7 @@ function frameTransform(
     vecAdd(vecAdd(vecScale(runT, v[0]), vecScale(axisT, v[1])), vecScale(nT, v[2]));
   return {
     solid: async (s: Solid): Promise<Solid> => {
-      const rotated = aa.angleDeg === 0 ? s : await rotate(s, aa.angleDeg, { at: [0, 0, 0], axis: aa.axis });
+      const rotated = aa.angleRad === 0 ? s : await rotate(s, aa.angleRad, { at: [0, 0, 0], axis: aa.axis });
       return (await translate(rotated, target)) as Solid;
     },
     point: (p: Vec3) => vecAdd(applyR(p), target),
@@ -683,8 +712,8 @@ function frameTransform(
   };
 }
 
-/** Axis-angle of a 3×3 rotation matrix (row-major). */
-function matrixToAxisAngle(m: number[]): { axis: Vec3; angleDeg: number } {
+/** Axis-angle of a 3×3 rotation matrix (row-major); angle returned in radians. */
+function matrixToAxisAngle(m: number[]): { axis: Vec3; angleRad: number } {
   const m00 = m[0] ?? 0;
   const m01 = m[1] ?? 0;
   const m02 = m[2] ?? 0;
@@ -698,8 +727,7 @@ function matrixToAxisAngle(m: number[]): { axis: Vec3; angleDeg: number } {
   const trace = m00 + m11 + m22;
   const cos = Math.max(-1, Math.min(1, (trace - 1) / 2));
   const angle = Math.acos(cos);
-  const angleDeg = (angle * 180) / Math.PI;
-  if (angle < 1e-9) return { axis: [0, 0, 1], angleDeg: 0 };
+  if (angle < 1e-9) return { axis: [0, 0, 1], angleRad: 0 };
 
   if (Math.PI - angle < 1e-6) {
     // 180°: axis is the column of (R + I) with the largest diagonal.
@@ -717,12 +745,12 @@ function matrixToAxisAngle(m: number[]): { axis: Vec3; angleDeg: number } {
       const z = Math.sqrt(Math.max(zz, 0));
       axis = [(m02 + m20) / (4 * z), (m12 + m21) / (4 * z), z];
     }
-    return { axis: vecNormalize(axis), angleDeg: 180 };
+    return { axis: vecNormalize(axis), angleRad: Math.PI };
   }
 
   const denom = 2 * Math.sin(angle);
   const axis: Vec3 = [(m21 - m12) / denom, (m02 - m20) / denom, (m10 - m01) / denom];
-  return { axis: vecNormalize(axis), angleDeg };
+  return { axis: vecNormalize(axis), angleRad: angle };
 }
 
 /**
@@ -733,7 +761,7 @@ function matrixToAxisAngle(m: number[]): { axis: Vec3; angleDeg: number } {
  */
 async function buildBendPatch(
   axisOrigin: Vec3,
-  thetaDeg: number,
+  thetaRad: number,
   r: number,
   width: number,
   thickness: number,
@@ -748,7 +776,7 @@ async function buildBendPatch(
       tube = (await cut(outer, inner)) as Solid;
     }
 
-    const wedge = await buildWedge(axisOrigin, thetaDeg, outerR, width, direction);
+    const wedge = await buildWedge(axisOrigin, thetaRad, outerR, width, direction);
     if (!wedge.ok) return wedge;
     return ok((await intersect(tube, wedge.value)) as ValidSolid);
   } catch (e) {
@@ -765,7 +793,7 @@ async function buildBendPatch(
  */
 async function buildWedge(
   axisOrigin: Vec3,
-  thetaDeg: number,
+  thetaRad: number,
   outerR: number,
   width: number,
   direction: 'up' | 'down'
@@ -783,7 +811,7 @@ async function buildWedge(
     // Up bends sweep from −Z (rotate +X start plane by +(180−θ)); down bends mirror
     // about the axis, sweeping from +Z (rotate by −(180−θ)).
     const sign = direction === 'up' ? 1 : -1;
-    const halfB = await rotate(halfA, sign * (180 - thetaDeg), { at: axisOrigin, axis: [0, 1, 0] });
+    const halfB = await rotate(halfA, sign * (Math.PI - thetaRad), { at: axisOrigin, axis: [0, 1, 0] });
 
     return ok((await intersect(halfA, halfB)) as Solid);
   } catch (e) {
@@ -794,7 +822,7 @@ async function buildWedge(
 /** The flange flat, built lying along +X past the bend, then folded to angle θ. */
 async function buildFlangeFlat(
   axisOrigin: Vec3,
-  thetaDeg: number,
+  thetaRad: number,
   width: number,
   thickness: number,
   length: number,
@@ -806,9 +834,9 @@ async function buildFlangeFlat(
   if (direction === 'up') {
     const flat = (await box({ width: length, depth: width, height: thickness })) as Solid;
     const positioned: Solid = (await translate(flat, [axisOrigin[0], axisOrigin[1], 0])) as Solid;
-    return (await rotate(positioned, -thetaDeg, { at: axisOrigin, axis: [0, 1, 0] })) as Solid;
+    return (await rotate(positioned, -thetaRad, { at: axisOrigin, axis: [0, 1, 0] })) as Solid;
   }
   const flat = (await box({ width: length, depth: width, height: thickness })) as Solid;
   const positioned: Solid = (await translate(flat, [axisOrigin[0], axisOrigin[1], -thickness])) as Solid;
-  return (await rotate(positioned, thetaDeg, { at: axisOrigin, axis: [0, 1, 0] })) as Solid;
+  return (await rotate(positioned, thetaRad, { at: axisOrigin, axis: [0, 1, 0] })) as Solid;
 }

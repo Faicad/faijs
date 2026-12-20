@@ -11,6 +11,7 @@ import type {
 } from './types.js';
 import { featureTree, type FeatureTree, ROOT_FLAT_ID } from './featureTreeFns.js';
 import { developedLength } from './allowanceFns.js';
+import { angleRadOf, anglePair, radToDeg } from './angles.js';
 import { sideFromAxisDir } from './internal.js';
 
 type Pt2 = [number, number];
@@ -141,7 +142,7 @@ export function unfold(part: SheetMetalPart): Result<UnfoldResult> {
     .map((p) => ({
       id: p.id,
       line: bendLineEdge(p),
-      angleDeg: p.angleDeg,
+      ...anglePair(p.angleRad),
       direction: p.direction,
       // The child frame's v axis is the develop-out direction; into-parent is its
       // negation. Correct for chained flanges too (it is local to the placement).
@@ -205,7 +206,8 @@ export interface PlacedFlange {
   dev: number;
   length: number;
   span: number;
-  angleDeg: number;
+  /** Bend angle in radians (internal canonical value). */
+  angleRad: number;
   direction: 'up' | 'down';
   rule: { innerRadius: number; kFactor: number; allowance?: number | undefined };
   /** True when this flange folds directly off the base and spans its full edge. */
@@ -281,7 +283,8 @@ export function layoutTree(
       );
     }
 
-    const devResult = developedLength(treeBend.bend.angleDeg, part.thickness, treeBend.bend.rule, onWarning);
+    const bendAngleRad = angleRadOf(treeBend.bend) ?? 0;
+    const devResult = developedLength(radToDeg(bendAngleRad), part.thickness, treeBend.bend.rule, onWarning);
     if (!devResult.ok) return devResult;
     const dev = devResult.value;
 
@@ -293,7 +296,7 @@ export function layoutTree(
     const length = flange.length;
 
     const placed = placeChild(flange.id, parentFrame, side, offset, span, dev, length, {
-      angleDeg: treeBend.bend.angleDeg,
+      angleRad: bendAngleRad,
       direction: treeBend.bend.direction,
       rule: treeBend.bend.rule,
       baseFull: treeBend.parent === ROOT_FLAT_ID && offset <= 1e-6 && span >= edgeLength(parentFrame, side) - 1e-6,
@@ -326,7 +329,7 @@ function placeChild(
   dev: number,
   length: number,
   meta: {
-    angleDeg: number;
+    angleRad: number;
     direction: 'up' | 'down';
     rule: { innerRadius: number; kFactor: number; allowance?: number | undefined };
     baseFull: boolean;
@@ -364,7 +367,7 @@ function placeChild(
     dev,
     length,
     span,
-    angleDeg: meta.angleDeg,
+    angleRad: meta.angleRad,
     direction: meta.direction,
     rule: meta.rule,
     baseFull: meta.baseFull,
@@ -524,7 +527,7 @@ function buildContourDevelopments(part: SheetMetalPart): Result<ContourDevelopme
         bendLines.push({
           id: seg.bendId ?? cf.id,
           line: line([a[0], a[1], 0], [b[0], b[1], 0]),
-          angleDeg: seg.angleDeg ?? 0,
+          ...anglePair(angleRadOf(seg) ?? 0),
           direction: seg.direction ?? 'up',
           inward: [-out[0], -out[1]] as [number, number],
         });
@@ -572,6 +575,7 @@ function buildHemJogDevelopments(part: SheetMetalPart, layout: TreeLayout): Resu
       kind: 'line' | 'arc';
       dev: number;
       angleDeg?: number | undefined;
+      angleRad?: number | undefined;
       direction?: 'up' | 'down' | undefined;
       bendId?: string | undefined;
     }[];
@@ -612,7 +616,7 @@ function buildHemJogDevelopments(part: SheetMetalPart, layout: TreeLayout): Resu
         bendLines.push({
           id: seg.bendId ?? s.region,
           line: line([a[0], a[1], 0], [b[0], b[1], 0]),
-          angleDeg: seg.angleDeg ?? 0,
+          ...anglePair(angleRadOf(seg) ?? 0),
           direction: seg.direction ?? 'up',
           inward: [-out[0], -out[1]] as [number, number],
         });
@@ -909,7 +913,7 @@ export function reportFromLayout(layout: TreeLayout): BendReport {
   const flanges = layout.flats.filter((p): p is PlacedFlange => p.kind === 'flange');
   const bends = flanges.map((f) => ({
     id: f.id,
-    angleDeg: f.angleDeg,
+    ...anglePair(f.angleRad),
     radius: f.rule.innerRadius,
     allowance: f.dev,
     flatLength: f.length,

@@ -43,18 +43,19 @@ The two entries meet at one place: a solved `cad.createSketch` hands its contour
 
 ### 2.1 The rule
 
-**The angle base unit is the radian.** Every angle-bearing parameter is declared `dim: 'angle'`; write radians directly, and write degrees as `DEGREE(x)` (recommended, nesting-safe) or the compatible `x * DEGREE`. `RADIAN(x)` / `x * RADIAN` also work (`RADIAN = 1`). A bare number **does not block execution**: it is read as **radians** and reported as an `E_DIM_BARE_NUMBER` warning; a value that folds to `0` is the exception.
+**The angle base unit is the radian.** Every angle-bearing parameter is declared `dim: 'angle'`; write radians directly, and write degrees as `DEGREE(x)` (recommended, nesting-safe). The legacy multiplication forms `x * DEGREE` / `x * RADIAN` keep working as `@deprecated` compatibility syntax only — do not use them in new code. `RADIAN(x)` returns x unchanged. A bare number **does not block execution**: it is read as **radians** and reported as an `E_DIM_BARE_NUMBER` warning; a value that folds to `0` is the exception.
 
-`DEGREE` and `RADIAN` are **callable function objects** at script runtime: `DEGREE(59)` is 59° in radians and `DEGREE(x).valueOf()` equals `x * π/180` for the legacy multiplication form; `RADIAN(x)` returns x unchanged. Nesting (`DEGREE(30) + DEGREE(15)`, `Math.tan(DEGREE(59))`) never breaks.
+`DEGREE` and `RADIAN` are **callable function objects** at script runtime: `DEGREE(59)` is 59° in radians; `DEGREE(x).valueOf()` remains only for the deprecated multiplication form. Nesting (`DEGREE(30) + DEGREE(15)`, `Math.tan(DEGREE(59))`) never breaks.
 
 **The old guessing machinery is removed**: `isRadianByValue` / `looksLikePiMultiple` / `E_RADIAN_INFERRED` / `E_RADIAN_WRAP` / `angleSlotToRadians` / `radianWraps` / `setUnitStrictness` are gone. Nothing inspects decimal digits: `1.5708` is 1.5708 radians and `90` is 90 radians (`revolve` rejects it with `E_ANGLE_OUT_OF_RANGE` instead of silently treating it as 90°).
 
-`cad.revolve` / `sk.revolve` / `cad.rotate` / `cad.rotate_euler` / `cad.wedge` / `createSketch` angle fields all take radians directly. `setUnits({ angle: 'degree' })` remains as a migration bridge that wraps bare script-side angle arguments with `* DEGREE`.
+`cad.revolve` / `sk.revolve` / `cad.rotate` / `cad.rotate_euler` / `cad.wedge` / `createSketch` angle fields all take radians directly. `setUnits({ angle: 'degree' })` remains a legal opt-in bridge that wraps bare script-side angle arguments in the call form `DEGREE(<source>)`.
 
 | Form | Meaning | Warning |
 |---|---|---|
-| `DEGREE(x)` / `x * DEGREE` | explicit degrees, converted to radians | none |
-| `RADIAN(x)` / `x * RADIAN` / expressions with `Math.PI` | explicit radians (`RADIAN = 1`) | none |
+| `DEGREE(x)` | explicit degrees, converted to radians (recommended) | none |
+| `x * DEGREE` / `x * RADIAN` | legacy multiplication form (`@deprecated`, still runnable) | none |
+| `RADIAN(x)` / expressions with `Math.PI` | explicit radians (`RADIAN(x)` returns x) | none |
 | bare number (`1.5708`, `90`, variables, call results) | **read as radians**, no decimal heuristic | `E_DIM_BARE_NUMBER` (suggests `DEGREE(x)`) |
 
 Constant values: `DEGREE = π/180`, `RADIAN = 1`. `toDegrees(x)` returns a degree number (an angle slot rejects it with `E_DIM_MISMATCH`); `toRadians(x)` returns a radian number accepted by angle slots.
@@ -68,11 +69,11 @@ Constant values: `DEGREE = π/180`, `RADIAN = 1`. `toDegrees(x)` returns a degre
 | `cad.createSketch` `constraints[]` | `value` of kind `angle` / `arcAngle` | `angle` | direct radians |
 | `cad.circleArc` / `cad.ellipseArc` | `startAngle`, `endAngle` | `angle` | direct radians |
 | `cad.rotate_euler` | `angles` | `angle` | direct radians |
-| `cad.wedge` | `angle` | `angle` | direct radians |
+| `cad.wedge` | `angleDeg` / `angleRad` (mutually exclusive object fields) | `angle` | direct radians |
 | `cad.profile` / `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` / `cad.punchHole` | `contours[].segments[]` → `startAngle`, `endAngle` | `angle` | direct radians |
 | `cad.boolean` | `options.simplifyAngularTolerance` | `angle` | direct radians (kernel takes radians) |
 
-No entry-level degree→radian conversion layer remains: all script angle slots are radian-native, and degrees are written as `DEGREE(x)` in the script. Legacy `*Deg` output fields stay in degrees for read-back compatibility.
+No entry-level degree→radian conversion layer remains: all script angle slots are radian-native, and degrees are written as `DEGREE(x)` in the script. Explicitly `Deg`-named object inputs keep degree semantics and accept a mutually-exclusive `*Rad` sibling; recorded outputs may carry both degree and radian equivalent fields.
 
 ### 2.3 Where the conversion happens
 

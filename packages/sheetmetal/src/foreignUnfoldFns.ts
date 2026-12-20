@@ -8,6 +8,7 @@ import type {
   SheetMetalWarning,
 } from './types.js';
 import { developedLength } from './allowanceFns.js';
+import { anglePair, radToDeg } from './angles.js';
 
 /** Default neutral-axis K-factor for a purely geometric unfold (mid-surface). */
 const DEFAULT_FOREIGN_K = 0.5;
@@ -275,8 +276,8 @@ interface DetectedBend {
   fit: FittedCylinder;
   /** Inner radius (smaller of the fitted pair). */
   innerRadius: number;
-  /** Swept angle in degrees. */
-  angleDeg: number;
+  /** Swept angle in radians. */
+  angleRad: number;
 }
 
 /**
@@ -536,7 +537,7 @@ function pairBends(cyl: Face[], warnings: SheetMetalWarning[]): DetectedBend[] {
       faces,
       fit,
       innerRadius,
-      angleDeg: (fit.angleSpan * 180) / Math.PI,
+      angleRad: fit.angleSpan,
     });
   }
   return bends;
@@ -691,7 +692,7 @@ function layoutForeign(
 
   for (const tb of treeBends) {
     const bend = tb.edge.bend;
-    const dev = developedLength(bend.angleDeg, thickness, { innerRadius: bend.innerRadius, kFactor }, (w) => warnings.push(w));
+    const dev = developedLength(radToDeg(bend.angleRad), thickness, { innerRadius: bend.innerRadius, kFactor }, (w) => warnings.push(w));
     if (!dev.ok) return dev;
     const parentPlace = placed.get(tb.parent);
     const parent = flats[tb.parent] as DetectedFlat;
@@ -709,7 +710,7 @@ function layoutForeign(
     bendLines.push({
       id: bend.id,
       line: line([placement.bendA[0], placement.bendA[1], 0], [placement.bendB[0], placement.bendB[1], 0]),
-      angleDeg: bend.angleDeg,
+      ...anglePair(bend.angleRad),
       direction,
       inward: [-placement.outDir2[0], -placement.outDir2[1]],
     });
@@ -717,7 +718,7 @@ function layoutForeign(
 
     bendReportRows.push({
       id: bend.id,
-      angleDeg: bend.angleDeg,
+      ...anglePair(bend.angleRad),
       radius: bend.innerRadius,
       allowance: dev.value,
       flatLength: placement.runLen,

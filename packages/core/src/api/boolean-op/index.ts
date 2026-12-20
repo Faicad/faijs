@@ -122,7 +122,7 @@ export interface BooleanOptions {
   glue?: 0 | 1 | 2
   /** 模糊容差（模型单位）：在此范围内的近乎重合几何会被合并。 */
   fuzzyValue?: number
-  /** 结果内同域面/边的合并角阈值（弧度）。脚本面按度写用 `DEGREE(1)` / `1 * DEGREE`。 */
+  /** 结果内同域面/边的合并角阈值（弧度）。脚本面按度写用 `DEGREE(1)`（`1 * DEGREE` 为已废弃兼容写法）。 */
   simplifyAngularTolerance?: number
   /** 贴面减除防护（2026-11-03 L3）：`cut` 时 tool 与 base 共面（零体积相交）
    * 自动外扩余量（mm）。默认 `COINCIDENT_EPS`（0.01，自动规避，无需配置）；

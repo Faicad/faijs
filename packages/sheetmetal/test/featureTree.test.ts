@@ -8,6 +8,7 @@ function bend(id: string): BendFeature {
     axisOrigin: [0, 0, 0],
     axisDir: [0, 1, 0],
     angleDeg: 90,
+    angleRad: Math.PI / 2,
     direction: 'up',
     rule: { innerRadius: 1, kFactor: 0.44 },
   };

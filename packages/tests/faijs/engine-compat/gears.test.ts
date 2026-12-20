@@ -43,8 +43,8 @@ describe('gears: occt builds valid geometry (regression)', () => {
   const fixtures: Array<[string, () => Promise<GearResult>]> = [
     ['spurGear', () => spurGear({ module: 2, teeth_number: 24, width: 8 }) as Promise<GearResult>],
     ['ringGear', () => ringGear({ module: 2, teeth_number: 30, width: 8, rim_width: 6 }) as Promise<GearResult>],
-    ['crossedHelicalGear', () => crossedHelicalGear({ module: 2, teeth_number: 20, width: 12, helix_angle: 30 }) as Promise<GearResult>],
-    ['bevelGear', () => bevelGear({ module: 2, teeth_number: 20, cone_angle: 45, face_width: 10 }) as Promise<GearResult>],
+    ['crossedHelicalGear', () => crossedHelicalGear({ module: 2, teeth_number: 20, width: 12, helix_angle_deg: 30 }) as Promise<GearResult>],
+    ['bevelGear', () => bevelGear({ module: 2, teeth_number: 20, cone_angle_deg: 45, face_width: 10 }) as Promise<GearResult>],
     ['rackGear', () => rackGear({ module: 2, length: 60, width: 20, height: 15 }) as Promise<GearResult>],
     ['worm', () => worm({ module: 2, lead_angle_deg: 15, n_threads: 1, length: 40 }) as Promise<GearResult>],
   ]

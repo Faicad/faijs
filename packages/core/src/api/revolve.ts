@@ -125,7 +125,7 @@ export interface RevolveOptions {
   axisPoint?: [number, number, number] | { x: number; y: number; z: number }
   /** @deprecated Use `axisPoint`. */
   at?: [number, number, number] | { x: number; y: number; z: number }
-  /** 旋转角，**弧度**（缺省 `2π` = 整周；可用 `DEGREE(90)` 或 `90 * DEGREE`）。 */
+  /** 旋转角，**弧度**（缺省 `2π` = 整周；按度写用 `DEGREE(90)`）。 */
   angle?: number
 }
 
@@ -143,7 +143,7 @@ export interface RevolveOptions {
  * - 截面在 **XY**、绕 **Z** 转任何角度 → volume 0（退化）。
  *
  * `cad.profile({ contours, plane: 'XZ' })` 可在含轴平面构面（法向 -Y），也可用
- * `cad.rotate_euler(profile, { angles: [90 * DEGREE, 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。
+ * `cad.rotate_euler(profile, { angles: [DEGREE(90), 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。
  * 起始相位：θ 自 +Y 轴向 +Z 量（与 STEP `AXIS2_PLACEMENT_3D` 的 `atan2(z,y)` 同口径），
  * 起始母线位于 θ=90°。
  *
@@ -194,7 +194,7 @@ export const revolve = defineOp({
         `(raw ${String(angle)})`,
         {
           hint: 'One revolution is the maximum for a single revolve call. ' +
-            'Angles are radians by default; use `angle: DEGREE(90)` (or `90 * DEGREE`) ' +
+            'Angles are radians by default; use `angle: DEGREE(90)` ' +
             'for degrees, or `angle: Math.PI / 2`.',
           docsRef: '#revolve',
         },

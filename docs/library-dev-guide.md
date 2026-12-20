@@ -479,12 +479,12 @@ faijs angles are radian-native since 2026-12-18. Library authors exposing an ang
 
 ```ts
 function myOp(params: { angle: number }) {
-  // params.angle is already radians; scripts use DEGREE(x) / x * DEGREE explicitly for degrees
+  // params.angle is already radians; scripts write degrees explicitly as DEGREE(x)
   return params.angle
 }
 ```
 
-Declare the slot as `angle: 'angle'` in `paramDims` (or as appropriate for the op); the static dimension layer warns on bare numbers and reads them as radians by default. `setUnits({ angle: 'degree' })` is only an explicit migration bridge that wraps bare angle arguments in `* DEGREE` for scripts declaring it at top level. See `docs/api-contract.md` §15.3–§15.5 for the full contract.
+Declare the slot as `angle: 'angle'` in `paramDims` (or as appropriate for the op); the static dimension layer warns on bare numbers and reads them as radians by default. `setUnits({ angle: 'degree' })` is an explicit opt-in bridge that wraps bare angle arguments as `DEGREE(<source>)` for scripts declaring it at top level. See `docs/api-contract.md` §15.3–§15.5 for the full contract.
 
 ### 7.2 Measurement mode
 

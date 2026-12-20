@@ -754,8 +754,8 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): Re
  * const fx = cad.profile({ contours: [loop], plane: 'XZ' })
  * // 需要面法向 +Y 时用成对反向平面 ZX（局部 (u,v)->(Z,X)），与 CadQuery Plane.named 一致
  * const fz = cad.profile({ contours: [loop], plane: 'ZX' })
- * // 角度槽位显式带单位：脚本面角度基准是弧度；按度写请用 DEGREE(x) 或 x * DEGREE。
- * const loop = { segments: [{ kind: 'line', x1: -10, y1: 0, x2: 10, y2: 0 }, { kind: 'centerAngleArc', cx: 0, cy: 0, radius: 10, startAngle: 0 * DEGREE, endAngle: 180 * DEGREE, ccw: true }] }
+ * // 角度槽位显式带单位：脚本面角度基准是弧度；按度写请用 DEGREE(x)。
+ * const loop = { segments: [{ kind: 'line', x1: -10, y1: 0, x2: 10, y2: 0 }, { kind: 'centerAngleArc', cx: 0, cy: 0, radius: 10, startAngle: DEGREE(0), endAngle: DEGREE(180), ccw: true }] }
  * const f = cad.profile({ contours: [loop] })
  */
 export const profile = defineOp({

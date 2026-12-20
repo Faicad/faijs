@@ -162,12 +162,22 @@ class SheetMetalPartHandle {
   /**
    * Punch a slot (rectangular or obround) centred at region-local `(x, y)`.
    * @param region - name of the flat region the slot is punched through.
-   * @param opts - slot geometry: centre `(x, y)`, `length`, `width`, optional `angleDeg` rotation, and `round` ends flag.
+   * @param opts - slot geometry: centre `(x, y)`, `length`, `width`, optional `angleDeg` / `angleRad` rotation (mutually exclusive), and `round` ends flag.
    * @returns a new `SheetMetalPartHandle` carrying the part with the slot punched.
    */
   async slot(
     region: string,
-    opts: { x: number; y: number; length: number; width: number; angleDeg?: number; round?: boolean }
+    opts: {
+      x: number;
+      y: number;
+      length: number;
+      width: number;
+      /** In-plane rotation in degrees, mutually exclusive with `angleRad`. */
+      angleDeg?: number;
+      /** In-plane rotation in radians, mutually exclusive with `angleDeg`. */
+      angleRad?: number;
+      round?: boolean;
+    }
   ): Promise<SheetMetalPartHandle> {
     return new SheetMetalPartHandle(unwrapOrThrow(await addSlot(this.part, region, opts)));
   }
@@ -485,12 +495,22 @@ class SheetMetalBuilder {
   /**
    * Build the part and punch a slot (rectangular or obround) centred at region-local `(x, y)`.
    * @param region - name of the flat region the slot is punched through.
-   * @param opts - slot geometry: centre `(x, y)`, `length`, `width`, optional `angleDeg` rotation, and `round` ends flag.
+   * @param opts - slot geometry: centre `(x, y)`, `length`, `width`, optional `angleDeg` / `angleRad` rotation (mutually exclusive), and `round` ends flag.
    * @returns a `SheetMetalPartHandle` carrying the part with the slot punched.
    */
   async slot(
     region: string,
-    opts: { x: number; y: number; length: number; width: number; angleDeg?: number; round?: boolean }
+    opts: {
+      x: number;
+      y: number;
+      length: number;
+      width: number;
+      /** In-plane rotation in degrees, mutually exclusive with `angleRad`. */
+      angleDeg?: number;
+      /** In-plane rotation in radians, mutually exclusive with `angleDeg`. */
+      angleRad?: number;
+      round?: boolean;
+    }
   ): Promise<SheetMetalPartHandle> {
     return (await this.build()).slot(region, opts);
   }

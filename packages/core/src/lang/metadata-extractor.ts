@@ -931,13 +931,13 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
   }
 
   // `toDegrees(...)`：产物是**度数值**，而角度槽基准是弧度。
-  // 直接拒绝，提示回到原始弧度值或显式用 `DEGREE(...)` / `* DEGREE`。
+  // 直接拒绝，提示回到原始弧度值或显式用 `DEGREE(...)`。
   if ((actualDim as string) === DEGREE_VALUE) {
     const src = sliceSource(node, ctx)
     const message = expectedDim === 'angle'
       ? `${src} is a DEGREE number, but angle slots take RADIANS: ` +
         `use the original radian value directly (drop \`toDegrees(...)\`), ` +
-        `or pass \`${src} * DEGREE\` if you really mean that many degrees`
+        `or pass \`DEGREE(${src})\` if you really mean that many degrees`
       : `${src} is a DEGREE number and cannot fill a ${expectedDim} slot`
     ctx.dimErrors.push(new ParseError(message, userLineOf(node, ctx.lineOffset), 'E_DIM_MISMATCH'))
     return
@@ -1137,8 +1137,7 @@ function checkOperatorDimSemantics(
       return report(
         `${action} a value carrying ${rightDim} is not a unit conversion: "${src}". ` +
         `Script-face values are already in the base unit (mm / radian), so this yields ` +
-        `1/${rightDim}, not a scale factor. To express degrees as radians use \`DEGREE(x)\` ` +
-        `or \`x * DEGREE\`; for a dimensionless ratio give the dividend the ` +
+        `1/${rightDim}, not a scale factor. To express degrees as radians use \`DEGREE(x)\`; for a dimensionless ratio give the dividend the ` +
         `same dimension (\`a / (2 * MM)\`); a unit ratio divides two dimensioned values ` +
         `(\`INCH / MM\`)`,
         'E_DIM_DIVIDE_BY_UNIT',
@@ -2533,11 +2532,11 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
       return `(${d} slot) is read in ${unit} by default: ${shown}`
     }).join('; ')
     const radianHint = dims.includes('angle')
-      ? `; for angles you can also write \`value * RADIAN\` if you meant radians`
+      ? `; for angles you can also write \`RADIAN(value)\` if you meant radians`
       : ''
     allDimWarnings.push(new ParseError(
       `bare number without a unit: ${count} occurrence${count === 1 ? '' : 's'} (first at line ${firstLine}); ` +
-        `default units: ${dimDesc}; ${siteSummary}. Write units explicitly (e.g. \`20 * MM\`, \`45 * DEGREE\`${radianHint}) ` +
+        `default units: ${dimDesc}; ${siteSummary}. Write units explicitly (e.g. \`20 * MM\`, \`DEGREE(45)\`${radianHint}) ` +
         `or declare script defaults with cad.setUnits({ length: '...', angle: '...' })`,
       firstLine,
       'E_DIM_BARE_NUMBER',
@@ -2550,7 +2549,7 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
         sites: allBareNumberSites.slice(0, 20),
       },
       `在脚本顶部写 cad.setUnits({ length: 'mm', angle: 'degree' }) 可声明默认单位，` +
-        `或给裸数字补显式单位（20 * MM / 45 * DEGREE）。`,
+        `或给裸数字补显式单位（20 * MM / DEGREE(45)）。`,
     ))
   }
 

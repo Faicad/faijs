@@ -5,6 +5,7 @@ import { normalizeSolid } from './internal.js';
 import { worldFrames, type FlatFrame } from './authorFns.js';
 import { layoutTree, type Frame2 } from './unfoldFns.js';
 import { featureTree, ROOT_FLAT_ID, type FeatureTree } from './featureTreeFns.js';
+import { tryResolveAnglePair } from './angles.js';
 
 const EPS = 1e-6;
 /** A hair of over-cut so the tool pokes through both faces cleanly. */
@@ -114,7 +115,7 @@ export async function addHole(
  * Punch a slot centred at `(x, y)`: `length` along the slot axis by `width` across.
  * @param part - the sheet metal part to cut.
  * @param region - the region name to cut into.
- * @param opts - slot geometry (x, y, length, width, angleDeg?, round?).
+ * @param opts - slot geometry (x, y, length, width, angleDeg?/angleRad?, round?).
  * @returns the updated part with the slot feature recorded, or an error.
  * @example
  * const slotted = await addSlot(part, 'base', { x: 20, y: 20, length: 10, width: 4 })
@@ -122,7 +123,17 @@ export async function addHole(
 export async function addSlot(
   part: SheetMetalPart,
   region: string,
-  opts: { x: number; y: number; length: number; width: number; angleDeg?: number; round?: boolean }
+  opts: {
+    x: number;
+    y: number;
+    length: number;
+    width: number;
+    /** In-plane rotation in degrees, mutually exclusive with `angleRad`. */
+    angleDeg?: number;
+    /** In-plane rotation in radians, mutually exclusive with `angleDeg`. */
+    angleRad?: number;
+    round?: boolean;
+  }
 ): Promise<Result<SheetMetalPart>> {
   return addCutout(part, { kind: 'slot', region, ...opts });
 }
@@ -208,7 +219,9 @@ function localLoop(spec: CutoutSpec): Result<Pt2[]> {
       if (spec.round && spec.width > spec.length + EPS) {
         return err(validationError('INVALID_CUTOUT', `obround slot width must not exceed its length`));
       }
-      return ok(slotPts(spec.x, spec.y, spec.length, spec.width, spec.angleDeg ?? 0, spec.round ?? false));
+      const slotAngle = tryResolveAnglePair(spec, 'angle', { defaultDeg: 0, label: 'slot' });
+      if (!slotAngle.ok) return slotAngle;
+      return ok(slotPts(spec.x, spec.y, spec.length, spec.width, slotAngle.value!, spec.round ?? false));
     }
     case 'polygon': {
       if (spec.points.length < 3) {
@@ -233,9 +246,9 @@ function circlePts(center: Pt2, r: number): Pt2[] {
 /**
  * Slot loop centred at `(cx, cy)`: a `length × width` rectangle (square ends), or an
  * obround (semicircular ends, radius `width/2`) when `round`. Built axis-aligned
- * (length along local +x) then rotated by `angleDeg` about the centre.
+ * (length along local +x) then rotated by `angleRad` about the centre.
  */
-function slotPts(cx: number, cy: number, length: number, width: number, angleDeg: number, round: boolean): Pt2[] {
+function slotPts(cx: number, cy: number, length: number, width: number, angleRad: number, round: boolean): Pt2[] {
   const hw = width / 2;
   const pts: Pt2[] = [];
   if (!round) {
@@ -254,7 +267,7 @@ function slotPts(cx: number, cy: number, length: number, width: number, angleDeg
       pts.push([-straight + hw * Math.cos(a), hw * Math.sin(a)]);
     }
   }
-  const rad = (angleDeg * Math.PI) / 180;
+  const rad = angleRad;
   const c = Math.cos(rad);
   const s = Math.sin(rad);
   return pts.map(([x, y]) => [cx + x * c - y * s, cy + x * s + y * c]);

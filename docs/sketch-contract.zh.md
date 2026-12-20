@@ -43,18 +43,19 @@
 
 ### 2.1 规则
 
-**角度基准是弧度（rad）。** 每个角度参数都声明为 `dim: 'angle'`，脚本直接写弧度，按度写请用 `DEGREE(x)`（推荐，嵌套安全）或兼容写法 `x * DEGREE`；旧写法 `x * RADIAN` / `RADIAN(x)` 也有效（`RADIAN = 1`）。裸数字**不阻断执行**，按弧度读，并出一条 `E_DIM_BARE_NUMBER` 警告；折叠后为 `0` 的值是例外（`0` 在度与弧度下是同一个数，不必带单位）。
+**角度基准是弧度（rad）。** 每个角度参数都声明为 `dim: 'angle'`，脚本直接写弧度，按度写请用 `DEGREE(x)`（推荐，嵌套安全）。旧的乘法写法 `x * DEGREE` / `x * RADIAN` 仅作为 `@deprecated` 兼容写法保留，新代码不得使用；`RADIAN(x)` 原样返回 x。裸数字**不阻断执行**，按弧度读，并出一条 `E_DIM_BARE_NUMBER` 警告；折叠后为 `0` 的值是例外（`0` 在度与弧度下是同一个数，不必带单位）。
 
-`DEGREE` 和 `RADIAN` 在运行时是**可调用函数对象**：`DEGREE(59)` 得到 59° 的弧度值，`DEGREE(x).valueOf()` 等于 `x * π/180` 以兼容旧乘法；`RADIAN(x)` 原样返回 x。嵌套运算（如 `DEGREE(30) + DEGREE(15)`、`Math.tan(DEGREE(59))`）不会出错。
+`DEGREE` 和 `RADIAN` 在运行时是**可调用函数对象**：`DEGREE(59)` 得到 59° 的弧度值；`DEGREE(x).valueOf()` 仅服务于已废弃的乘法兼容写法。嵌套运算（如 `DEGREE(30) + DEGREE(15)`、`Math.tan(DEGREE(59))`）不会出错。
 
 **旧的角度猜测机制已删除**：`isRadianByValue` / `looksLikePiMultiple` / `E_RADIAN_INFERRED` / `E_RADIAN_WRAP` / `angleSlotToRadians` / `radianWraps` / `setUnitStrictness` 均已移除。不再按小数位判断“像不像弧度”——`1.5708` 就是 1.5708 弧度，`90` 就是 90 弧度（`revolve` 会因超过 2π 报 `E_ANGLE_OUT_OF_RANGE`，而不是静默当成 90°）。
 
-`cad.revolve` / `sk.revolve` / `cad.rotate` / `cad.rotate_euler` / `cad.wedge` / `createSketch` 的角度字段全部直接收弧度；`setUnits({ angle: 'degree' })` 仍会把脚本面的裸数字角度包装成 `* DEGREE`，作为旧脚本迁移兼容。
+`cad.revolve` / `sk.revolve` / `cad.rotate` / `cad.rotate_euler` / `cad.wedge` / `createSketch` 的角度字段全部直接收弧度；`setUnits({ angle: 'degree' })` 合法保留为显式迁移桥，会把脚本面的裸数字角度包装为调用形式 `DEGREE(<源>)`。
 
 | 写法 | 解释 | 警告 |
 |---|---|---|
-| `DEGREE(x)` / `x * DEGREE` | 显式按度声明，换算为弧度 | 无 |
-| `RADIAN(x)` / `x * RADIAN` / 含 `Math.PI` 的算式 | 显式按弧度（`RADIAN = 1`） | 无 |
+| `DEGREE(x)` | 显式按度声明，换算为弧度（推荐） | 无 |
+| `x * DEGREE` / `x * RADIAN` | 旧乘法写法（`@deprecated`，仍可运行） | 无 |
+| `RADIAN(x)` / 含 `Math.PI` 的算式 | 显式按弧度（`RADIAN(x)` 原样返回 x） | 无 |
 | 裸数字（`1.5708`、`90`、变量、函数返回值） | **按弧度读**，不做小数位猜测 | `E_DIM_BARE_NUMBER`（提示改用 `DEGREE(x)`） |
 
 单位常量的数值：`DEGREE = π/180`、`RADIAN = 1`。`toDegrees(x)` 返回度数值（进角度槽报 `E_DIM_MISMATCH`），`toRadians(x)` 返回弧度数值（可进角度槽）。
@@ -68,11 +69,11 @@
 | `cad.createSketch` `constraints[]` | kind 为 `angle` / `arcAngle` 的 `value` | `angle` | 直接按弧度 |
 | `cad.circleArc` / `cad.ellipseArc` | `startAngle`、`endAngle` | `angle` | 直接按弧度 |
 | `cad.rotate_euler` | `angles` | `angle` | 直接按弧度 |
-| `cad.wedge` | `angle` | `angle` | 直接按弧度 |
+| `cad.wedge` | `angleDeg` / `angleRad`（对象字段互斥双输入） | `angle` | 直接按弧度 |
 | `cad.profile` / `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` / `cad.punchHole` | `contours[].segments[]` → `startAngle`、`endAngle` | `angle` | 直接按弧度 |
 | `cad.boolean` | `options.simplifyAngularTolerance` | `angle` | 直接按弧度（内核吃弧度） |
 
-不再有“入参按度、内部转弧度/去度”的换算层：所有脚本角度槽都是弧度原生；需要按度书写时在脚本里用 `DEGREE(x)`。返回对象的 `*Deg` 字段仍按度输出（兼容回读）。
+不再有“入参按度、内部转弧度/去度”的换算层：所有脚本角度槽都是弧度原生；需要按度书写时在脚本里用 `DEGREE(x)`。显式带 `Deg` 命名的对象输入保持度语义并可提供互斥的 `*Rad` 字段；记录型输出对象可同时携带度与弧度等价字段。
 
 ### 2.3 换算发生在哪里
 

@@ -1685,7 +1685,7 @@ export class CadRuntime {
     const measureHooks = this.wireMeasureHook(measuredHooks, meta)
     const consumeRule = this.consumeRuleOpts(meta)
     // 2026-12-18：角度默认弧度；仅保留 setUnits 显式声明的 unitWraps 改写
-    // （如 setUnits({angle:"degree"}) 时给裸数字包 `* DEGREE`，行号不变）。
+    // （如 setUnits({angle:"degree"}) 时给裸数字包 `DEGREE(...)`，行号不变）。
     const execCode = applyUnitWraps(code, [...(meta.unitWraps ?? [])])
     // 测量模式：执行前清空收集区
     if (getMeasureMode() !== 'off') clearMeasurementBuffer()

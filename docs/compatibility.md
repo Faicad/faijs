@@ -101,7 +101,7 @@ The shared plane-normalization helper is `api/internal/option-normalize.ts`; `dr
 | Member names / member list | `members: Shape[]` or positional arguments | Historical IR may pass a string member-name array (resolved via `keep()`) |
 | Solve method | `solve()` | `do_assemble()` |
 
-Note: the historical unit for assembly constraint `angle` is **degrees** (the `@note` in `compound.ts` explicitly says "angle 夹角（deg，带 value）"), different from the default radian angle slots in faijs scripts; this is the assembly solver's historical convention, not an alias conversion.
+Assembly angle constraints use the mutually-exclusive `valueDeg` / `valueRad` fields (the old bare `value` field is removed; both filled reports `E_ANGLE_UNIT_CONFLICT`, neither reports `E_ANGLE_MISSING`). The solver runs in radians internally; `parallel`/`perpendicular` use 0 / π.
 
 ---
 
@@ -157,7 +157,7 @@ Covers `cad.union` / `cad.subtract` / `cad.intersect` / `cad.cut` / `cad.fuse` /
 
 - `plane`: choose one of `{ axis: 'x'|'y'|'z' }` (offset comes from levels) or `{ point: [x,y,z], normal: [x,y,z] }`; giving both or neither throws `E_SECTIONS_BAD_PLANE`.
 - `levels`: single number, number array, `{ from, to, count }`, `{ from, to, step }` (`expandLevels`).
-- Arc segments in the result carry both standard fields `{ cx, cy, r, startDeg, endDeg, ccw }` and derived read-only fields `{ x1, y1, x2, y2, xm, ym, sweepDeg }`; both are **output display fields** outside the radian input convention (`*Deg`/`sweepDeg` are degrees).
+- Arc segments in the result carry both standard fields `{ cx, cy, r, startDeg, endDeg, ccw }` and derived read-only fields `{ x1, y1, x2, y2, xm, ym, sweepDeg }`, plus the radian equivalent fields `startRad`, `endRad`, `sweepRad` (recorded outputs carry both degree and radian forms; inputs elsewhere stay in radians).
 - `profileFromRings(set, { exact: true })` converts `sections` output directly back into profile contours, avoiding manual arc-parameter transcription.
 
 ### 4.7 Selectors and topology references
@@ -185,7 +185,7 @@ Covers `cad.union` / `cad.subtract` / `cad.intersect` / `cad.cut` / `cad.fuse` /
 | `cad.load` | Only the single `load` function; `loadFile`/`loadUrl`/`loadByKey` have been removed and are no longer accepted | `extra/ops/load.ts` comment |
 | `fai_drill` thread | New descriptive string `thread: 'M16-6H↧18'`; legacy three keys `screwSystem` + `screwSpecIdx` + `screwThread` (still work when used alone; combining with `thread` throws `E_ARG`) | `extra/ops/fai_drill.ts` |
 | PMI external read-in | Legacy `kind` values `note`/`techNote`/`surfaceFinish`; `textureDirection`→`lay`, `method`→`productionMethod`; ASME GD&T `circularity`→`roundness`, `concentricity`→`coaxiality`, `profileLine`→`lineProfile`, `profileSurface`→`surfaceProfile`; `theoreticalExact:true`→`dimType:'theoreticallyExactDimension'` | `api/pmi/kind-alias.ts` read-only migration; no legacy write-back |
-| Unit/angle syntax | `DEGREE(x)` and `x * DEGREE` (legacy multiplier form); `RADIAN(x)` and `x * RADIAN` | Current default angle unit is radians; both `DEGREE`/`RADIAN` are callable; `x / RADIAN` statically reports `E_DIM_DIVIDE_BY_UNIT` |
+| Unit/angle syntax | `DEGREE(x)` (recommended); deprecated legacy multiplier forms `x * DEGREE` / `x * RADIAN` still run; `RADIAN(x)` returns x | Current default angle unit is radians; both `DEGREE`/`RADIAN` are callable; `x / RADIAN` statically reports `E_DIM_DIVIDE_BY_UNIT`; `setUnits({ angle: 'degree' })` wraps bare angle arguments as `DEGREE(<source>)` |
 
 ---
 

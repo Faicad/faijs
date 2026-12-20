@@ -101,7 +101,7 @@
 | 成员名/成员表 | `members: Shape[]` 或位置参数 | 历史 IR 可传字符串成员名数组（经 `keep()` 反查） |
 | 求解方法 | `solve()` | `do_assemble()` |
 
-注意：装配约束 `angle` 的历史单位是**度**（`compound.ts` 的 `@note` 明确写 `angle 夹角（deg，带 value）`），与 faijs 脚本角度槽默认弧度不同；这是装配求解器的历史口径，不是别名换算。
+装配约束角度字段采用显式互斥双输入 `valueDeg` / `valueRad`（旧裸名 `value` 已删除；同给报 `E_ANGLE_UNIT_CONFLICT`，都未给报 `E_ANGLE_MISSING`）；求解器内部统一弧度，`parallel` / `perpendicular` 使用 0 / π。
 
 ---
 
@@ -157,7 +157,7 @@
 
 - `plane`：二选一：`{ axis: 'x'|'y'|'z' }`（offset 由 levels 给）或 `{ point: [x,y,z], normal: [x,y,z] }`；两者同给/都不给报 `E_SECTIONS_BAD_PLANE`。
 - `levels`：单个数值、数值数组、`{ from, to, count }`、`{ from, to, step }`（`expandLevels`）。
-- 返回结果中弧段同时带标准字段 `{ cx, cy, r, startDeg, endDeg, ccw }` 与派生只读字段 `{ x1, y1, x2, y2, xm, ym, sweepDeg }`，二者都是弧度输入口径之外的**输出展示字段**（`*Deg`/`sweepDeg` 为度）。
+- 返回结果中弧段同时带标准字段 `{ cx, cy, r, startDeg, endDeg, ccw }` 与派生只读字段 `{ x1, y1, x2, y2, xm, ym, sweepDeg }`，以及弧度等价字段 `startRad`、`endRad`、`sweepRad`（记录型输出可同时给出度与弧度等价字段；其余输入仍统一弧度）。
 - `profileFromRings(set, { exact: true })` 可直接把 `sections` 结果转回 profile 轮廓，避免手工转写弧参数。
 
 ### 4.7 选择器与拓扑引用
@@ -185,7 +185,7 @@
 | `cad.load` | 仅 `load` 一个函数；`loadFile`/`loadUrl`/`loadByKey` 已删除，不再接受 | `extra/ops/load.ts` 注释 |
 | `fai_drill` 螺纹 | 新描述串 `thread: 'M16-6H↧18'`；旧三键 `screwSystem` + `screwSpecIdx` + `screwThread`（三键单独使用仍可用；与 `thread` 同给报 `E_ARG`） | `extra/ops/fai_drill.ts` |
 | PMI 外部读入 | `note`/`techNote`/`surfaceFinish` 旧 `kind`；`textureDirection`→`lay`、`method`→`productionMethod`；ASME GD&T `circularity`→`roundness`、`concentricity`→`coaxiality`、`profileLine`→`lineProfile`、`profileSurface`→`surfaceProfile`；`theoreticalExact:true`→`dimType:'theoreticallyExactDimension'` | `api/pmi/kind-alias.ts` 只读迁移，不提供旧名写回 |
-| 单位/角度语法 | `DEGREE(x)` 与 `x * DEGREE`（旧乘数形态）；`RADIAN(x)` 与 `x * RADIAN` | 当前默认角度单位为弧度；`DEGREE`/`RADIAN` 均可调用；`x / RADIAN` 静态报 `E_DIM_DIVIDE_BY_UNIT` |
+| 单位/角度语法 | `DEGREE(x)`（推荐）；旧乘法写法 `x * DEGREE` / `x * RADIAN` 仍可运行但已 `@deprecated`；`RADIAN(x)` 原样返回 x | 当前默认角度单位为弧度；`DEGREE`/`RADIAN` 均可调用；`x / RADIAN` 静态报 `E_DIM_DIVIDE_BY_UNIT`；`setUnits({ angle: 'degree' })` 把裸角度实参包装为 `DEGREE(<源>)` |
 
 ---
 
