@@ -236,3 +236,31 @@
 **位置参数另计（8 个接口）**：`BaseSketcher2d.polarLine(angle)`、`ellipseTo(rotation)`、`ellipse(rotation)`、`normalizeEllipseRadii(rotation)`、`computePlaneParams` 3 角、`computePlaneBasis` 3 角、`cad_mesh.rotate([rx,ry,rz])`、`rotate_euler(angles)`。这些没有对象字段可改名，后续按“对象重载/具名入口或现地改弧度”单独定案，不计入上面的 21。
 
 **输出字段（不互斥，保留度并补弧度等价）**：`bandProfiles` `a1/a2`（当前 `angleUnit:'deg'`）、`trimmed-curves` `startAngle/endAngle`、`penAngle` getter，以及显式 `*Deg` 输出 `sections.startDeg/endDeg/sweepDeg`、`analyzeGeometry.*_deg`、`sweepDeg`、`twistAngleDeg`、`isoThreadDimensions().threadAngle` 等，均按“同时给两个”补 `*Rad`。
+## 8. 2026-12-20 实施状态与未完成替换清单（严格核对）
+
+### 已完成并已提交（未 push）
+- `adafa72a`：core/mesh 主要字段、`faijs-gears` 8 组字段、fasteners `threadAngleRad`、相关测试调用点；`unit-wrap` 改 `DEGREE(...)`/`RADIAN(...)`；`resolveAnglePair`/`anglePairOutput` 落地。
+- `5fee7eec`：PMI 角度尺寸 `nominalDeg/Rad`、公差双输入、`drillPointAngleDeg/Rad`、STEP 导入导出与 pmi-layer。
+- `c2174d3d`：sheetmetal `JogSpec.angle` 删除，改 `angleDeg`/`angleRad` 互斥，`jogFns` 用 resolver，测试调用点迁移。
+- `5e09b215`：`docs/api-contract.md` / `.zh.md` 对象双输入与兼容写法说明。
+
+### 仍未完成的替换（继续开发必须逐项清零）
+1. **sheetmetal 剩余公开角度字段未配 `angleRad` / 未统一 resolver**
+   - `packages/sheetmetal/src/types.ts`：`BendFeature.angleDeg`(80)、`FlangeFeature.angleDeg`(95)、`CutoutSpec.angleDeg`(177)、`ProfileSegment` arc `angleDeg`(299)、`ContourFlangeFeature.angleDeg`(340)、`HemFeature.angleDeg`(451)、`JogFeature.angleDeg`(510/516)、`FlatPattern`/`BendReport`/`FoldRegion` 的 `angleDeg`(552/582/640) 等仍需逐个判定输入/输出；输入应改 `angleDeg`+`angleRad` 互斥并走 resolver，输出应补 `angleRad` 等价字段。
+   - `authorFns.ts`、`contourFlangeFns.ts`、`cutoutFns.ts`、`allowanceFns.ts`、`api.ts`、`bendTableFns.ts`、`geometryOps.ts`、`foldFns.ts`、`tabFns.ts`、`unfoldFns.ts`、`foreignUnfoldFns.ts` 等内部调用方仍大量假定 `angleDeg` 为度，需要随字段改造逐一迁移并保证不重复 *π/180。
+   - sheetmetal 测试（含 `hemjog.test.ts` 和其他 sheetmetal test）需补充 `angleRad` 用例与错误码断言；`hemjog.test.ts` 当前仍有 3 个 `singleSolid` 几何断言失败，需先复现基线/修复后再算通过。
+2. **fasteners 剩余对象字段**
+   - `JogSpec` 等无 `Deg` 后缀的对象字段按同一规则改名并配 `*Rad`（本次扫描 `src` 未发现 `JogSpec` 定义，但需继续核对 `packages/faijs-fasteners` 与测试/文档的 DTO）。
+   - `thread.ts:464 threadAngle` 等非公开内部签名需判定；`isoThreadDimensions().threadAngle` 已补 `threadAngleRad`，其余显式 `*Deg` 位置参数（`placeSprocket(rotationDeg)`、`polarArrayLocations(startAngleDeg,endAngleDeg)`、`bendAllowance(angleDeg,...)`、`draftPrismFace(...,angleDeg)`、`toothArcsForProbe(thetaDeg)` 等）按“显式 Deg 例外”保留度，不再做双参。
+3. **cam**
+   - `packages/cam/src/types.ts` `includedAngleDeg?: number` 为显式 Deg 字段，按例外保留度输入；若纳入对象字段统一规则，需补互斥 `includedAngleRad` 并更新调用方/测试/文档（当前未做）。
+4. **core 遗留检查项**
+   - `packages/core/src/extra/ops/fai_split.ts` 的 op 参数名仍为 `grooveFlapsAngle`/`inPlaneAngle`（内部已按弧度消费），是否改名 `*Rad` 需与脚本 API/文档/生成清单一致后统一处理。
+   - `fasteners` / `core` 中非公开 `rotationMatrix3x3` 已改为弧度；需核对所有测试/外部 import 无旧度语义调用。
+   - 需复扫所有 `*.test.ts`、`examples/`、`packages/tests/` 中残留的旧字段名与显式 `* DEGREE`/度数对象字段用法。
+5. **文档与生成物**
+   - `docs/op-index*.md`、`docs/ops-api-inventory*.md`、`docs/sketch-contract*.md`、`docs/compatibility*.md`、`AGENTS.md` 等旧角度说明与生成清单仍待同步。
+   - 需运行 `npm run doc-sync`、`npm run gen:ops-api-inventory`、`npm run gen:surface`（按仓库脚本）并确认生成物差异提交。
+6. **验证与提交**
+   - 未运行全量测试；已知 `packages/sheetmetal/test/hemjog.test.ts` 3 个 `singleSolid` 失败未清零。
+   - 在全量测试、typecheck、doc-sync 全部通过前不得 push；当前 4 个提交仅本地。
