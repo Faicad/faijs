@@ -988,6 +988,8 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 `cad.revolve(face, { angle })` 的 `angle` 也是弧度、缺省 `2π`，范围 `|angle| <= 2π`。`revolve` 起始相位约定见 `docs/op-index.zh.md` §1：θ 自 +Y 轴向 +Z 量（与 STEP `AXIS2_PLACEMENT_3D` 的 `atan2(z,y)` 同口径），起始母线位于 θ=90°，带扇区缺口/辐板对齐时的角度补偿为 `-90°`（即 `-Math.PI / 2`）。
 
+对象角度字段使用显式互斥双输入：`angleDeg`（度）与 `angleRad`（弧度）；同时填写报 `E_ANGLE_UNIT_CONFLICT`，必填项都未填报 `E_ANGLE_MISSING`，旧裸名字段（如 `angle`）报 `E_ANGLE_LEGACY_FIELD`。明确以 `*Deg` 命名的输入字段保持度（唯一命名例外）。输出对象可同时给出度字段与等价 `*Rad` 字段。脚本面、API 与内核 L1 边界统一用弧度。各 API 细节见 `docs/sketch-contract.zh.md` §2。
+
 内部单位与脚本、API、内核 L1 边界一致：一律弧度。返回对象里历史遗留的 `*Deg` 字段仍按度输出（只影响回读展示，不改变输入口径）。逐 API 的细节见 `docs/sketch-contract.md` §2。
 
 ### 15.4 两条判据，以及各自在哪一步跑
@@ -1000,7 +1002,7 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 ### 15.5 旧角度严格模式已删除
 
-`setUnitStrictness` / `getUnitStrictness` / `UnitStrictness` 与旧的数值启发式（`isRadianByValue`、`looksLikePiMultiple`、`angleSlotToDegrees/ToRadians`、`radianWraps`）一并删除。角度输入不再猜测：默认弧度，按度写用 `DEGREE(x)`；`setUnits({ angle: 'degree' })` 仍会把脚本面的裸数字参数按 `* DEGREE` 包装以兼容旧脚本。
+`setUnitStrictness` / `getUnitStrictness` / `UnitStrictness` 与旧的数值启发式（`isRadianByValue`、`looksLikePiMultiple`、`angleSlotToDegrees/ToRadians`、`radianWraps`）一并删除。角度输入不再猜测：默认弧度，按度写用 `DEGREE(x)`；`setUnits({ angle: 'degree' })` 仍保留为迁移桥：脚本面的裸数字角度参数会包装为 `DEGREE(...)`。`x * DEGREE` / `x * RADIAN` 继续可运行，但仅为 `@deprecated` 兼容写法（推荐 `DEGREE(x)` / `RADIAN(x)`），不阻断执行。
 
 ## 16. `@faicad/cam` — CAM 声明库契约（2026-11-02）
 

@@ -987,7 +987,7 @@ For a profile arc angle write `startAngle: DEGREE(0)` and `endAngle: DEGREE(180)
 
 `cad.revolve(face, { angle })` takes radians with default `2π` and range `|angle| <= 2π`. `revolve` start-phase convention (see `docs/op-index.md` §1): θ is measured from +Y toward +Z (same convention as STEP `AXIS2_PLACEMENT_3D`'s `atan2(z,y)`), the start generatrix sits at θ=90°, and aligning a sector-gap/spoke model to that reference uses `-90°` (`-Math.PI / 2`).
 
-The script, API and kernel L1 boundary units are all radians. Legacy `*Deg` fields in returned objects remain in degrees for read-back compatibility (output only). Per-API detail: `docs/sketch-contract.md` §2.
+Object angle fields use explicit mutually exclusive dual inputs: `angleDeg` (degrees) and `angleRad` (radians); providing both raises `E_ANGLE_UNIT_CONFLICT`, providing neither on a required field raises `E_ANGLE_MISSING`, and the old bare field name (e.g. `angle`) raises `E_ANGLE_LEGACY_FIELD`. Fields explicitly named `*Deg` remain degree inputs (the sole naming exception). Output objects may expose both the degree field and its equivalent `*Rad` field. The script, API and kernel L1 boundary units are all radians. Per-API detail: `docs/sketch-contract.md` §2.
 
 ### 15.4 Two judgments, and where they run
 
@@ -999,7 +999,7 @@ The division rule (updated 2026-12-18) targets a reversed conversion: script-fac
 
 ### 15.5 Old angle strictness mode removed
 
-`setUnitStrictness` / `getUnitStrictness` / `UnitStrictness` and the old numeric heuristic (`isRadianByValue`, `looksLikePiMultiple`, `angleSlotToDegrees/ToRadians`, `radianWraps`) are deleted. Angle input is never guessed: the default is radians, and degrees are written as `DEGREE(x)`. `setUnits({ angle: 'degree' })` remains as a migration bridge and wraps bare script-side angle arguments with `* DEGREE`.
+`setUnitStrictness` / `getUnitStrictness` / `UnitStrictness` and the old numeric heuristic (`isRadianByValue`, `looksLikePiMultiple`, `angleSlotToDegrees/ToRadians`, `radianWraps`) are deleted. Angle input is never guessed: the default is radians, and degrees are written as `DEGREE(x)`. `setUnits({ angle: 'degree' })` remains as a migration bridge: script-side bare angle arguments are wrapped with `DEGREE(...)`. `x * DEGREE` / `x * RADIAN` stay runnable as `@deprecated` compatibility forms (`DEGREE(x)` / `RADIAN(x)` are preferred); they never block execution.
 
 ## 16. `@faicad/cam` — CAM declarative-library contract (2026-11-02)
 
