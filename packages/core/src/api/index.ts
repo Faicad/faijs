@@ -44,8 +44,10 @@ export { sweep, type SweepOptions } from './sweep'
 export { sweepRaw, type SweepRawOptions, type SweepOrientation, type SweepGuideContact, type SweepLawKind } from './sweep-advanced'
 export { loft, type LoftOptions } from './loft'
 export { loftAdvanced, type LoftAdvancedOptions } from './loft-advanced'
-// S3（occt-wasm op 接入）：控制点阵 → B 样条面（平台 op engines:['occt']）。
-export { surface, type SurfaceOptions } from './surface'
+// S3（occt-wasm op 接入）：点阵插值曲面 + 极点/节点精确 NURBS 曲面（平台 op kernel:'occt'）；
+// surface 为旧名兼容壳（deprecated）。
+export { surface, interpolateSurface, type SurfaceOptions, type InterpolateSurfaceOptions } from './surface'
+export { nurbsSurface, type NurbsSurfaceOptions } from './nurbs-surface'
 // S3（occt-wasm op 接入）：2D 轮廓偏置 → 1D 轮廓（平台 op engines:['occt']）。
 export { offset2d, type Offset2DOptions, type Offset2DJoinType } from './offset2d'
 // S3（occt-wasm op 接入）：面集一次成型为实体（平台 op engines:['occt']）。
@@ -61,11 +63,13 @@ export { exportBrep } from './export-brep'
 export { isEdge, isFace, isShell, isVertex, isWire, isCompSolid, isEqual } from './shape-type'
 // S4 视图与导出族（平台 op engines:['occt']，字符串/Uint8Array 返回）：平铺到 TS 桶。
 export { toSVG, toMultiviewSVG, toPNG, toMultiviewPNG } from './view-export'
-// S4（occt-wasm op 接入）：曲线与草图构造族（平台 op engines:['occt']，方案 §3.4.1）。
+// S4（occt-wasm op 接入）：曲线与草图构造族（平台 op kernel:'occt'，方案 §3.4.1）。
 export {
   edge, circleArc, ellipseEdge, ellipseArc, tangentArc,
-  approximatePoints, interpolateWithTangents,
+  approximateCurve, approximatePoints, interpolateCurve, interpolateWithTangents,
+  nurbsCurve,
   curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic,
+  type InterpolateCurveOptions, type NurbsCurveOptions,
 } from './curve-sketch'
 // S4（occt-wasm op 接入）：曲面与面构造族（平台 op engines:['occt']，方案 §3.4.2）。
 export { faceOnSurface, nonPlanarFace, makeSolid, reverseSurfaceU, outerWire } from './surface-face'

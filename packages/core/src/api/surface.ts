@@ -1,17 +1,13 @@
 /**
- * api surface — B 样条曲面（控制点阵 → 面），平台 op engines:['occt']
+ * api surface — 点阵插值 B 样条曲面 + 极点/节点精确 NURBS 曲面，
+ * 平台 op：`kernel: 'occt'`（L1 无对应曲面构造成员）。
  *
- * @platform occt — 实现走 occt-wasm 原生 `bsplineSurface`（BRepBuilderAPI 网格
- * 控制点建面；L1 契约无对应成员）⇒ 平台 op：defineOp 声明 `engines: ['occt']`（D11）。
- * 非 occt 引擎（brepkit）执行前报 BrepUnsupportedError（D11-4）；brep_mock 受 D11-3
- * 豁免不拦截。
+ * 两类语义严格分开：
+ * - `interpolateSurface`：行优先点阵 → B 样条面（走 occt-wasm `bsplineSurface`）；
+ * - `surface`：旧名兼容壳，行为与 `interpolateSurface` 相同，已 deprecated。
  *
- * 用途：点阵（高度采样网格）→ 精确 B 样条面，是 heightmap 链路的落点。产物是
- * **面**（非实体），沿用 api/profile.ts 的 `fromBrep(solidToShape(...), { solid })`
- * 形态。
- *
- * 与既有 op 的边界：与 `cad.sweep` 的 `surface` 支撑面选项不同——那是扫掠的一个
- * 选项，本 op 是独立的曲面构造能力。
+ * 极点+节点精确构造在 `./nurbs-surface.ts`（`cad.nurbsSurface`），不要与本文件的
+ * 点阵入口混用。
  */
 
 import type { Shape } from '../shape/types'
@@ -23,33 +19,36 @@ import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
 
-/** `cad.surface` 参数。 */
+/** `cad.interpolateSurface` / `cad.surface` 参数（行优先点阵）。 */
 export interface SurfaceOptions {
-  /** 控制点阵（`rows * cols` 个 `[x, y, z]`，按行优先展开）。 */
+  /** 行优先点阵（`rows * cols` 个 `[x, y, z]`，按行展开；不是控制极点）。 */
   points: readonly (readonly [number, number, number])[]
-  /** 控制点行数（整数 >= 2）。 */
+  /** 点阵行数（整数 >= 2）。 */
   rows: number
-  /** 控制点列数（整数 >= 2）。 */
+  /** 点阵列数（整数 >= 2）。 */
   cols: number
 }
 
-/** BREP 路径：用 occt 原生 bsplineSurface 建面，收养句柄。 */
-function surfaceBrep(opts: SurfaceOptions): Shape {
+/** `cad.interpolateSurface` 参数别名。 */
+export type InterpolateSurfaceOptions = SurfaceOptions
+
+/** 共享 BREP 实现：点阵校验 + occt `bsplineSurface` + 面产物收养。 */
+function interpolateSurfaceBrep(opts: SurfaceOptions, op: string, code: string): Shape {
   const { points, rows, cols } = opts ?? ({} as SurfaceOptions)
   if (!Array.isArray(points) || points.length === 0) {
-    throw new Error('E_SURFACE_NO_POINTS: surface requires a non-empty control-point grid')
+    throw new Error(`E_${code}_NO_POINTS: ${op} requires a non-empty point grid`)
   }
   if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 2 || cols < 2) {
-    throw new Error('E_SURFACE_BAD_SHAPE: surface.rows / surface.cols must be integers >= 2')
+    throw new Error(`E_${code}_BAD_SHAPE: ${op}.rows / ${op}.cols must be integers >= 2`)
   }
   if (points.length !== rows * cols) {
     throw new Error(
-      `E_SURFACE_POINT_COUNT: expected rows*cols = ${rows * cols} control points, got ${points.length}`,
+      `E_${code}_POINT_COUNT: expected rows*cols = ${rows * cols} points, got ${points.length}`,
     )
   }
   for (const p of points) {
     if (!Array.isArray(p) || p.length !== 3 || !p.every((v) => typeof v === 'number' && Number.isFinite(v))) {
-      throw new Error('E_SURFACE_BAD_POINT: each control point must be a finite [x, y, z] triple')
+      throw new Error(`E_${code}_BAD_POINT: each point must be a finite [x, y, z] triple`)
     }
   }
   const kernel = getBrepApi()
@@ -63,26 +62,51 @@ function surfaceBrep(opts: SurfaceOptions): Shape {
 }
 
 /**
- * 由控制点阵构造 B 样条曲面。
+ * 由行优先点阵生成 B 样条曲面（插值/经过点阵路线，不是极点+节点精确构造）。
+ * @group 创建
+ * @inputs 0
+ * @async false
+ * @qual ok
+ * @name interpolateSurface
+ * @note 平台 op：`kernel: 'occt'`（原生 bsplineSurface）；非 occt 引擎执行前报 E_BREP_UNSUPPORTED。
+ *       需要极点、权重、节点、重数精确构造曲面时使用 `cad.nurbsSurface`。
+ * @returns Shape 曲面（面产物，可作 thicken/sweep 的输入）。
+ * @param options - 点阵参数 `{ points, rows, cols }`。type:InterpolateSurfaceOptions required:true
+ * @example
+ * const s = cad.interpolateSurface({ points: [[-5,-5,0],[5,-5,0],[-5,5,0],[5,5,0]], rows: 2, cols: 2 })
+ */
+export const interpolateSurface = defineOp({
+  name: 'interpolateSurface',
+  brep(opts: SurfaceOptions) {
+    return interpolateSurfaceBrep(opts, 'interpolateSurface', 'INTERPOLATE_SURFACE')
+  },
+  kernel: 'occt',
+  naming: { kind: 'unmodeled', reason: 'bspline-surface face vocabulary not defined' } as Provenance,
+  paramDims: { points: 'length', rows: 'plain', cols: 'plain' },
+})
+
+/**
+ * 由行优先点阵构造 B 样条曲面（旧入口，兼容壳）。
  * @group 创建
  * @inputs 0
  * @async false
  * @qual ok
  * @name surface
- * @note 平台 op：仅 occt 引擎（原生 bsplineSurface）。非 occt 引擎执行前报错；brep_mock 不拦截。
- * @returns Shape 曲面（面产物，可作 thicken/sweep 的输入）。
- * @param points - 控制点阵（`rows * cols` 个 `[x, y, z]`，按行优先展开）。type:Vec3[] required:true
- * @param rows - 控制点行数（整数 >= 2）。type:number required:true
- * @param cols - 控制点列数（整数 >= 2）。type:number required:true
+ * @deprecated Use `cad.interpolateSurface({ points, rows, cols })` instead.
+ * @note 平台 op：`kernel: 'occt'`；保留旧签名与 `E_SURFACE_*` 错误码，内部转调
+ *       `interpolateSurface` 的共享实现。
+ * @returns Shape 曲面（面产物）。
+ * @param options - 点阵参数 `{ points, rows, cols }`。type:SurfaceOptions required:true
  * @example
  * const s = cad.surface({ points: [[-5,-5,0],[5,-5,0],[-5,5,0],[5,5,0]], rows: 2, cols: 2 })
  */
 export const surface = defineOp({
   name: 'surface',
   brep(opts: SurfaceOptions) {
-    return surfaceBrep(opts)
+    return interpolateSurfaceBrep(opts, 'surface', 'SURFACE')
   },
   engines: ['occt'],
+  deprecated: 'cad.surface is deprecated; use cad.interpolateSurface({ points, rows, cols })',
   naming: { kind: 'unmodeled', reason: 'bspline-surface face vocabulary not defined' } as Provenance,
 
   paramDims: { rows: 'plain', cols: 'plain' },

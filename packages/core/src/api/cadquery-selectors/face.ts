@@ -11,16 +11,13 @@
  * 钉住）。此前直连 occt-wasm `getKernel()` 的 occt 耦合已移除。
  */
 
-import { createApiNamespace } from '../api-namespace'
+import { bboxMax as geomBboxMax, bboxMin as geomBboxMin } from '../geom'
 import { getBrepApi } from '../../brep/handle-bridge'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { BrepHandle } from '../../brep/engine/types'
 import { brepOf } from '../../shape'
 import type { Shape } from '../../shape/types'
 import { asBrepShape } from './borrow-bridge'
-
-// ── cad namespace singleton (created once at module load) ──────────────────
-const cad = createApiNamespace() as Record<string, (...args: unknown[]) => Promise<Shape>>
 
 /** core 直连 helpers（原 cq-compat 私有 helper，等价搬运）。 */
 function kern(): BrepEngineApi {
@@ -30,14 +27,14 @@ function ownHandle(shape: Shape): BrepHandle {
   return brepOf(shape) as BrepHandle
 }
 
-/** Get bbox max of a shape (via cad.bboxMax — synchronous). */
+/** Get bbox max of a shape (直接走 geom 查询，避免 selectors → api-namespace 环)。 */
 function bboxMax(shape: Shape): [number, number, number] {
-  return cad.bboxMax(shape) as unknown as [number, number, number]
+  return geomBboxMax(shape)
 }
 
 /** Get bbox min of a shape. */
 function bboxMin(shape: Shape): [number, number, number] {
-  return cad.bboxMin(shape) as unknown as [number, number, number]
+  return geomBboxMin(shape)
 }
 
 /**

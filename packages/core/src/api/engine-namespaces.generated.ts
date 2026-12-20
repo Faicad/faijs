@@ -172,6 +172,7 @@ export interface CadKernelEntry {
 
 /** Explicit kernel tags overriding the generated default for a `cad` member. */
 export const CAD_KERNEL_OVERRIDES: Readonly<Record<string, CadKernelEntry>> = {
+  "approximateCurve": { kernel: 'occt' },
   "approximatePoints": { kernel: 'occt' },
   "autoHeal": { kernel: 'occt' },
   "boolean": { kernel: 'occt' },
@@ -197,6 +198,8 @@ export const CAD_KERNEL_OVERRIDES: Readonly<Record<string, CadKernelEntry>> = {
   "heal": { kernel: 'occt' },
   "import_brep": { kernel: 'occt' },
   "inertia": { kernel: 'occt' },
+  "interpolateCurve": { kernel: 'occt' },
+  "interpolateSurface": { kernel: 'occt' },
   "interpolateWithTangents": { kernel: 'occt' },
   "isCompSolid": { kernel: 'occt' },
   "isCompound": { kernel: 'occt' },
@@ -213,6 +216,8 @@ export const CAD_KERNEL_OVERRIDES: Readonly<Record<string, CadKernelEntry>> = {
   "loftAdvanced": { kernel: 'occt' },
   "makeSolid": { kernel: 'occt' },
   "nonPlanarFace": { kernel: 'occt' },
+  "nurbsCurve": { kernel: 'occt' },
+  "nurbsSurface": { kernel: 'occt' },
   "offset": { kernel: 'occt' },
   "offset2d": { kernel: 'occt' },
   "outerWire": { kernel: 'occt' },

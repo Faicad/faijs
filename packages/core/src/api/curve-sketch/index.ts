@@ -572,6 +572,46 @@ function toVec3Array(op: string, points: Vec3[]): { x: number; y: number; z: num
   return points.map((p) => toVec3(p, op, 'point'))
 }
 
+/** BREP 路径：点集逼近曲线（新入口名 approximateCurve）。 */
+function approximateCurveBrep(points: Vec3[], tolerance?: number): Shape {
+  checkPoints('APPROXIMATECURVE', points)
+  if (tolerance !== undefined && (typeof tolerance !== 'number' || !(tolerance > 0))) {
+    throw new Error('E_APPROXIMATECURVE_BAD_TOLERANCE: tolerance must be a positive number')
+  }
+  const pts = toVec3Array('approximateCurve', points)
+  const handle = (
+    tolerance === undefined
+      ? getOcctKernel().approximatePoints(pts as never)
+      : getOcctKernel().approximatePoints(pts as never, tolerance)
+  ) as unknown as BrepHandle
+  return adoptCurve(handle)
+}
+
+/**
+ * 点集**逼近**曲线：容差内贴合点集生成平滑 B 样条（不保证逐点通过）。
+ * @group 创建
+ * @inputs 0
+ * @async false
+ * @qual ok
+ * @name approximateCurve
+ * @note 平台 op：`kernel: 'occt'`（原生 approximatePoints）；需要严格过全部点时用
+ *       `cad.interpolateCurve`；需要极点+节点精确构造时用 `cad.nurbsCurve`。
+ * @returns Shape 1D 逼近曲线（kind:'curve'）。
+ * @param points - 点集 [x,y,z][]（≥2 点）。type:Vec3[] required:true
+ * @param tolerance - 逼近容差（mm，默认 1e-3）。type:number required:false
+ * @example
+ * const c = cad.approximateCurve([[0,0,0],[5,3,0],[10,0,0]], 1e-3)
+ */
+export const approximateCurve = defineOp({
+  name: 'approximateCurve',
+  paramDims: { points: 'length', tolerance: 'length' },
+  brep(points: Vec3[], tolerance?: number) {
+    return approximateCurveBrep(points, tolerance)
+  },
+  kernel: 'occt',
+  naming: { kind: 'unmodeled', reason: '1D approximated curve has no face role vocabulary' } as Provenance,
+})
+
 /** BREP 路径：occt 原生 approximatePoints（逼近曲线；tolerance 缺省 = 原生 1e-3）。 */
 function approximatePointsBrep(points: Vec3[], tolerance?: number): Shape {
   checkPoints('APPROXIMATEPOINTS', points)
@@ -595,6 +635,7 @@ function approximatePointsBrep(points: Vec3[], tolerance?: number): Shape {
  * @async false
  * @qual ok
  * @name approximatePoints
+ * @deprecated Use `cad.approximateCurve(points, tolerance)` instead.
  * @note 平台 op：仅 occt 引擎（原生 approximatePoints，tolerance 缺省 1e-3）。
  * @returns Shape 1D 逼近曲线（kind:'curve'）。
  * @param points - 点集 [x,y,z][]（≥2 点）。type:Vec3[] required:true
@@ -609,7 +650,84 @@ export const approximatePoints = defineOp({
     return approximatePointsBrep(points, tolerance)
   },
   engines: ['occt'],
+  deprecated: 'cad.approximatePoints is deprecated; use cad.approximateCurve(points, tolerance)',
   naming: { kind: 'unmodeled', reason: '1D approximated curve has no face role vocabulary' } as Provenance,
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// interpolateCurve — 过点插值（可周期、可两端切向）
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** `cad.interpolateCurve` 参数。 */
+export interface InterpolateCurveOptions {
+  /** 是否周期闭合，默认 false。 */
+  periodic?: boolean
+  /** 起点切向（非零），必须与 endTangent 同时提供。 */
+  startTangent?: readonly [number, number, number]
+  /** 终点切向（非零），必须与 startTangent 同时提供。 */
+  endTangent?: readonly [number, number, number]
+}
+
+/** BREP 路径：过全部点做 B 样条插值（点数足够时三次，3 点退化为二次）；有切向时走 clamped 两端切向版本。 */
+function interpolateCurveBrep(points: Vec3[], options?: InterpolateCurveOptions): Shape {
+  checkPoints('INTERPOLATECURVE', points)
+  if (options !== undefined && (typeof options !== 'object' || options === null || Array.isArray(options))) {
+    throw new Error('E_INTERPOLATECURVE_BAD_OPTIONS: options must be an object')
+  }
+  const o = options ?? {}
+  if (o.periodic !== undefined && typeof o.periodic !== 'boolean') {
+    throw new Error('E_INTERPOLATECURVE_BAD_PERIODIC: periodic must be a boolean')
+  }
+  const periodic = o.periodic ?? false
+  const hasStart = o.startTangent !== undefined
+  const hasEnd = o.endTangent !== undefined
+  if (hasStart !== hasEnd) {
+    throw new Error('E_INTERPOLATECURVE_BAD_TANGENTS: startTangent and endTangent must be provided together')
+  }
+  if (hasStart && periodic) {
+    throw new Error(
+      'E_INTERPOLATECURVE_UNSUPPORTED_COMBO: periodic interpolation with tangents is not supported by occt-wasm',
+    )
+  }
+  const pts = toVec3Array('interpolateCurve', points)
+  let handle: BrepHandle
+  if (hasStart) {
+    const st = toNonZeroVec3(o.startTangent as Vec3, 'interpolateCurve', 'startTangent')
+    const et = toNonZeroVec3(o.endTangent as Vec3, 'interpolateCurve', 'endTangent')
+    handle = getOcctKernel().interpolatePointsWithTangents(
+      pts as never, st as never, et as never,
+    ) as unknown as BrepHandle
+  } else {
+    handle = getOcctKernel().interpolatePoints(pts as never, periodic) as unknown as BrepHandle
+  }
+  return adoptCurve(handle)
+}
+
+/**
+ * 过全部输入点的 B 样条插值曲线；可选周期闭合与两端切向约束。
+ * @group 创建
+ * @inputs 0
+ * @async false
+ * @qual ok
+ * @name interpolateCurve
+ * @note 平台 op：`kernel: 'occt'`；无切向走原生 `interpolatePoints(points, periodic)`，
+ *       两端切向都给出时走 `interpolatePointsWithTangents`（不支持与 periodic 同用）。
+ *       容差内逼近用 `cad.approximateCurve`，极点+节点精确构造用 `cad.nurbsCurve`。
+ * @returns Shape 1D 插值曲线（kind:'curve'）。
+ * @param points - 点集 [x,y,z][]（≥2 点，曲线经过全部点）。type:Vec3[] required:true
+ * @param options - 可选项 `{ periodic?, startTangent?, endTangent? }`。type:InterpolateCurveOptions required:false
+ * @example
+ * const c = cad.interpolateCurve([[0,0,0],[5,3,0],[10,0,0]])
+ * const t = cad.interpolateCurve([[0,0,0],[5,3,0],[10,0,0]], { startTangent: [1,0,0], endTangent: [1,0,0] })
+ */
+export const interpolateCurve = defineOp({
+  name: 'interpolateCurve',
+  paramDims: { points: 'length', startTangent: 'length', endTangent: 'length' },
+  brep(points: Vec3[], options?: InterpolateCurveOptions) {
+    return interpolateCurveBrep(points, options)
+  },
+  kernel: 'occt',
+  naming: { kind: 'unmodeled', reason: '1D interpolated curve has no face role vocabulary' } as Provenance,
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -635,6 +753,7 @@ function interpolateWithTangentsBrep(points: Vec3[], startTangent: Vec3, endTang
  * @async false
  * @qual ok
  * @name interpolateWithTangents
+ * @deprecated Use `cad.interpolateCurve(points, { startTangent, endTangent })` instead.
  * @note 平台 op：仅 occt 引擎（原生 interpolatePointsWithTangents）。两端切向非零。
  * @returns Shape 1D 插值曲线（kind:'curve'）。
  * @param points - 点集 [x,y,z][]（≥2 点）。type:Vec3[] required:true
@@ -650,7 +769,146 @@ export const interpolateWithTangents = defineOp({
     return interpolateWithTangentsBrep(points, startTangent, endTangent)
   },
   engines: ['occt'],
+  deprecated: 'cad.interpolateWithTangents is deprecated; use cad.interpolateCurve(points, { startTangent, endTangent })',
   naming: { kind: 'unmodeled', reason: '1D interpolated curve has no face role vocabulary' } as Provenance,
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// nurbsCurve — 极点 / 权重 / 节点 / 重数 / 次数精确构造曲线
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** `cad.nurbsCurve` 参数（与 `cad.edgeDetails().curve.bspline` 对齐）。 */
+export interface NurbsCurveOptions {
+  /** 次数（整数 >= 1）。 */
+  degree: number
+  /**
+   * 极点：推荐 `[x,y,z]` 三元组数组；也接受与 `edgeDetails().curve.bspline.poles`
+   * 一致的扁平 `[x,y,z,...]` 数组；两种形态不得混用。
+   */
+  poles: readonly (readonly [number, number, number])[] | readonly number[]
+  /** 节点值（严格递增）。 */
+  knots: readonly number[]
+  /** 与 knots 一一对应的节点重数（正整数）。 */
+  multiplicities: readonly number[]
+  /** 有理权重（与极点数一致且均为正）；省略或 [] 表示非有理。 */
+  weights?: readonly number[]
+  /** 是否周期，默认 false。 */
+  periodic?: boolean
+}
+
+/** BREP 路径：校验 → 归一化扁平极点 → L1 makeBSplineEdge（OCCT 完整保留 periodic/rational）。 */
+function nurbsCurveBrep(opts: NurbsCurveOptions): Shape {
+  const op = 'nurbsCurve'
+  const o = opts ?? ({} as NurbsCurveOptions)
+  if (!Number.isInteger(o.degree) || o.degree < 1) {
+    throw new Error(`E_NURBS_CURVE_BAD_DEGREE: ${op}.degree must be an integer >= 1`)
+  }
+  if (!Array.isArray(o.poles) || o.poles.length === 0) {
+    throw new Error(`E_NURBS_CURVE_BAD_POLES: ${op}.poles must be a non-empty array`)
+  }
+  const first = o.poles[0]
+  let flatPoles: number[]
+  if (Array.isArray(first)) {
+    const flat: number[] = []
+    for (const p of o.poles as readonly (readonly [number, number, number])[]) {
+      if (!Array.isArray(p) || p.length !== 3 || !p.every((v) => typeof v === 'number' && Number.isFinite(v))) {
+        throw new Error(`E_NURBS_CURVE_BAD_POLES: each pole must be a finite [x, y, z] triple`)
+      }
+      flat.push(p[0], p[1], p[2])
+    }
+    flatPoles = flat
+  } else {
+    flatPoles = []
+    for (const v of o.poles as readonly number[]) {
+      if (typeof v !== 'number' || !Number.isFinite(v)) {
+        throw new Error(`E_NURBS_CURVE_BAD_POLES: flat poles must be finite numbers [x,y,z,...]`)
+      }
+      flatPoles.push(v)
+    }
+    if (flatPoles.length % 3 !== 0) {
+      throw new Error(`E_NURBS_CURVE_BAD_POLES: flat poles length must be a multiple of 3`)
+    }
+  }
+  const poleCount = flatPoles.length / 3
+  if (poleCount === 0) {
+    throw new Error(`E_NURBS_CURVE_BAD_POLES: ${op}.poles must contain at least one pole`)
+  }
+  if (!Array.isArray(o.knots) || !Array.isArray(o.multiplicities)) {
+    throw new Error(`E_NURBS_CURVE_BAD_KNOTS: ${op}.knots / ${op}.multiplicities must be arrays`)
+  }
+  if (o.knots.length !== o.multiplicities.length || o.knots.length === 0) {
+    throw new Error(`E_NURBS_CURVE_BAD_KNOTS: knots and multiplicities must have equal non-zero length`)
+  }
+  for (let i = 0; i < o.knots.length; i++) {
+    if (typeof o.knots[i] !== 'number' || !Number.isFinite(o.knots[i])) {
+      throw new Error(`E_NURBS_CURVE_BAD_KNOTS: knots must be finite numbers`)
+    }
+    if (i > 0 && !(o.knots[i] > o.knots[i - 1])) {
+      throw new Error(`E_NURBS_CURVE_BAD_KNOTS: knots must be strictly increasing`)
+    }
+    if (!Number.isInteger(o.multiplicities[i]) || o.multiplicities[i] <= 0) {
+      throw new Error(`E_NURBS_CURVE_BAD_KNOTS: multiplicities must be positive integers`)
+    }
+  }
+  const weights: number[] = []
+  if (o.weights !== undefined) {
+    if (!Array.isArray(o.weights)) {
+      throw new Error(`E_NURBS_CURVE_BAD_WEIGHTS: weights must be an array`)
+    }
+    // 读侧 edgeDetails().curve.bspline 对非有理曲线返回 weights: []；空数组按非有理。
+    if (o.weights.length !== 0 && o.weights.length !== poleCount) {
+      throw new Error(`E_NURBS_CURVE_BAD_WEIGHTS: weights must match pole count`)
+    }
+    for (const w of o.weights) {
+      if (typeof w !== 'number' || !Number.isFinite(w) || !(w > 0)) {
+        throw new Error(`E_NURBS_CURVE_BAD_WEIGHTS: weights must be finite positive numbers`)
+      }
+      weights.push(w)
+    }
+  }
+  if (o.periodic !== undefined && typeof o.periodic !== 'boolean') {
+    throw new Error(`E_NURBS_CURVE_BAD_PERIODIC: periodic must be a boolean`)
+  }
+  let handle: BrepHandle
+  try {
+    handle = getBrepApi().makeBSplineEdge(
+      flatPoles,
+      weights,
+      [...o.knots],
+      [...o.multiplicities],
+      o.degree,
+      o.periodic ?? false,
+    )
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    throw new Error(`E_NURBS_CURVE_CREATE: ${op} failed: ${message}`, { cause: err })
+  }
+  return adoptCurve(handle)
+}
+
+/**
+ * 由极点、权重、节点、重数、次数精确构造 NURBS/BSpline 曲线（整条 basis curve）。
+ * @group 创建
+ * @inputs 0
+ * @async false
+ * @qual ok
+ * @name nurbsCurve
+ * @note 平台 op：`kernel: 'occt'`（L1 makeBSplineEdge → occt 原生，完整保留 periodic/rational）。
+ *       输入与 `cad.edgeDetails().curve.bspline` 对齐，可直接读取参考边数据后重建。
+ *       产物只覆盖整条 basis curve；参考边为子区间时用 `cad.curveSplit` 裁剪。
+ * @returns Shape 1D 曲线（kind:'curve'）。
+ * @param options - NURBS 曲线定义数据。type:NurbsCurveOptions required:true
+ * @example
+ * const c = cad.nurbsCurve({ degree: 1, poles: [[0,0,0],[10,0,0]], knots: [0,1], multiplicities: [2,2] })
+ */
+export const nurbsCurve = defineOp({
+  name: 'nurbsCurve',
+  paramDims: { poles: 'length', weights: 'plain', knots: 'plain', multiplicities: 'plain', degree: 'plain', periodic: 'plain' },
+  brep(opts: NurbsCurveOptions) {
+    return nurbsCurveBrep(opts)
+  },
+  kernel: 'occt',
+  naming: { kind: 'unmodeled', reason: '1D nurbs curve has no face role vocabulary' } as Provenance,
 })
 
 // ─────────────────────────────────────────────────────────────────────────────

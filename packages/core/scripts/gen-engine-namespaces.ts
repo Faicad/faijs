@@ -93,8 +93,10 @@ function emitNamespace(engine: 'occt' | 'smlib', methods: MethodInfo[], cats: Ca
 // docs/analysis/2026-12-18-occt-smlib-api-classification.md §5.1).
 const CAD_OCCT_ONLY = [
   'screw', 'sketchOnSurface', 'punchHole', 'draft', 'thicken', 'reverseShape',
-  'sweepRaw', 'loftAdvanced', 'surface', 'offset2d', 'solidFromFaces', 'halfSpace',
-  'approximatePoints', 'interpolateWithTangents', 'curveDegreeElevate',
+  'sweepRaw', 'loftAdvanced', 'surface', 'interpolateSurface', 'nurbsSurface',
+  'offset2d', 'solidFromFaces', 'halfSpace',
+  'approximatePoints', 'approximateCurve', 'interpolateWithTangents', 'interpolateCurve',
+  'nurbsCurve', 'curveDegreeElevate',
   'curveKnotInsert', 'curveKnotRemove', 'faceOnSurface', 'nonPlanarFace', 'makeSolid',
   'reverseSurfaceU', 'outerWire', 'draftPrism', 'liftCurve2d', 'commonCells',
   'boolean', 'import_brep', 'complexExtrude', 'twistExtrude', 'roof', 'thread',

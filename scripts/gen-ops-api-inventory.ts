@@ -491,7 +491,13 @@ function walkApiSources(dir: string, files: string[]): void {
  * **新增同类库函数时必须在这里登记一行**（不能靠"章节少几个就放过"——那会把真缺章一起吞掉；
  * 判据 ② 会校验这里每个名字确实在符号表里）。
  */
-const NON_OP_SYMBOLS = new Set(['setBooleanOperandValidation', 'validateSolid', 'evolution', 'checkShape', 'history', 'lineage', 'isInside', 'importStep', 'setUnits', ...DEPRECATED_OP_ALIASES])
+const NON_OP_SYMBOLS = new Set([
+  'setBooleanOperandValidation', 'validateSolid', 'evolution', 'checkShape', 'history', 'lineage',
+  'isInside', 'importStep', 'setUnits',
+  // 只读查询/诊断函数（api-namespace 明确注释为非 op、不产几何）
+  'faces', 'edges', 'vertices', 'explainSelection', 'checkProfile', 'checkSymmetry',
+  ...DEPRECATED_OP_ALIASES,
+])
 
 /**
  * 全部逐 op 章节 = 手写 JSDoc 契约 ∪ arg-spec 派生，去重后按 `GROUP_ORDER` 分节。

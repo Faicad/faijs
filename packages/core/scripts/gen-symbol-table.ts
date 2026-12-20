@@ -44,7 +44,8 @@ export function discoverCadNamespaceFunctions(): string[] {
   const names: string[] = []
   for (const stmt of sf.statements) {
     if (!ts.isFunctionDeclaration(stmt) || stmt.name?.text !== 'createApiNamespace') continue
-    // 找 return { ... } 对象字面量（可能带 `as unknown as LibNamespace` 断言）
+    // 找 createApiNamespace 里的对象字面量：既支持直接 `return { ... }`，
+    // 也支持先 `const ns = { ... }; return ns`（M1 wrap 后的现行形态）。
     const unwrapObject = (expr: ts.Expression): ts.ObjectLiteralExpression | undefined => {
       let cur: ts.Expression | undefined = expr
       while (cur) {
@@ -57,20 +58,29 @@ export function discoverCadNamespaceFunctions(): string[] {
       }
       return undefined
     }
+    const collectProps = (obj: ts.ObjectLiteralExpression): void => {
+      for (const prop of obj.properties) {
+        // 简写属性（{ box, sphere }）与完整属性（{ key: value }）都要收
+        const key = ts.isShorthandPropertyAssignment(prop)
+          ? prop.name.text
+          : ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)
+            ? prop.name.text
+            : undefined
+        // contractVersion 是命名空间元数据键，不是可调用 callee——符号表不收
+        if (key !== undefined && key !== 'contractVersion') names.push(key)
+      }
+    }
+    const vars = new Map<string, ts.ObjectLiteralExpression>()
     const visit = (node: ts.Node): void => {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+        const obj = unwrapObject(node.initializer)
+        if (obj) vars.set(node.name.text, obj)
+      }
       if (ts.isReturnStatement(node) && node.expression) {
-        const obj = unwrapObject(node.expression)
+        let obj = unwrapObject(node.expression)
+        if (!obj && ts.isIdentifier(node.expression)) obj = vars.get(node.expression.text)
         if (obj) {
-          for (const prop of obj.properties) {
-            // 简写属性（{ box, sphere }）与完整属性（{ key: value }）都要收
-            const key = ts.isShorthandPropertyAssignment(prop)
-              ? prop.name.text
-              : ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)
-                ? prop.name.text
-                : undefined
-            // contractVersion 是命名空间元数据键，不是可调用 callee——符号表不收
-            if (key !== undefined && key !== 'contractVersion') names.push(key)
-          }
+          collectProps(obj)
           return
         }
       }
