@@ -8,7 +8,7 @@
 
 Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**`cad` 面只有 BREP 一条执行链（无执行模式、无 mesh 实现槽）；网格建模是独立的 `cad_mesh` 命名空间（`@faicad/faijs-mesh`）。**
 
-**monorepo（npm workspaces，2026-08-30 P1–P6.6）**：根 `package.json` 为 `@faicad/faijs-monorepo`（private 聚合器，原根门面已废弃、见下）、`packages/core`（`@faicad/faijs` 引擎，2026-09-19 D2-A 升格为公开包名；L3 API 面在 `core/src/api/`，P6 起并入 core）、`packages/mesh`（`@faicad/faijs-mesh`，网格面实现 + `cad_mesh` 命名空间，2026-12-15 分面）、`packages/cli`（`@faicad/faijs-cli`，装配型 CLI：`faijs` 命令看见 cad + cad_mesh + gears + sheetmetal + fasteners，**不含 cam**——cam 仍在测试阶段）、`packages/fixtures`（数据包）、`packages/tests`（集成测试）、`packages/demo`（private）。构建产物各包 `dist/`；**测试/CLI 直接消费 `src/`**（vitest alias + tsconfig paths，M7 免打包；`packages/demo` 例外——独立化后经 workspace 依赖消费各包 `dist/`，见下）。
+**monorepo（npm workspaces，2026-08-30 P1–P6.6）**：根 `package.json` 为 `@faicad/faijs-monorepo`（private 聚合器，原根门面已废弃、见下）、`packages/core`（`@faicad/faijs` 引擎，2026-09-19 D2-A 升格为公开包名；L3 API 面在 `core/src/api/`，P6 起并入 core）、`packages/mesh`（`@faicad/faijs-mesh`，网格面实现 + `cad_mesh` 命名空间，2026-12-15 分面）、`packages/cli`（`@faicad/faijs-cli`，装配型 CLI：`faijs` 命令看见 cad + cad_mesh + gears + sheetmetal + fasteners，**不含 cam**——cam 仍在测试阶段）、`packages/fixtures`（数据包）、`packages/tests`（集成测试）、`packages/demo`（private）。构建产物各包 `dist/`；**测试/CLI 直接消费 `src/`**（vitest alias + tsconfig paths，M7 免打包；`packages/demo` 例外——独立化后经 workspace 依赖消费各包 `dist/`，见下）。**发布口径：随家族版本线发布到 npm 的只有 `@faicad/faijs` 与 `@faicad/faijs-all` 两个包**，其余 `@faicad/*` 包 publish-frozen（冻结的是 npm 上已发布的版本，本地 version 照常随线走，见下面「版本号升级流程」）。
 
 > 2026-10-13 合并：原 `packages/sketch`（`@faicad/faijs-sketch`）、`packages/faijs-extra`（`@faicad/faijs-extra`）、`packages/draw`（`@faicad/faijs-draw`，private）已整体并入 `packages/core`。sketch 源码落 `core/src/sketch/`，extra 源码落 `core/src/extra/`，draw 已删除（能力由 `cad.sketchOnPlane` / `cad.profile` 取代）。cad 命名空间现在由 `createRuntime` 内置且不可被宿主修改（`cad` 是唯一保留绑定名）。子路径：`@faicad/faijs/sketch`、`@faicad/faijs/sketch/node`、`@faicad/faijs/extra`、`@faicad/faijs/extra/browser`、`@faicad/faijs/extra/editor-ops`（全部公开发布）。
 
@@ -39,7 +39,9 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 | 1 | `npm run set-version -- <MAJOR.MINOR.PATCH>` | **唯一**的版本写入端 |
 | 2 | `node scripts/check-lockstep.mjs` | 改完必须跑（CI 的一部分） |
 
-`set-version.mjs <ver>` 一次改到位：root `config.faijsVersion` + 每个家族包 `version` + 每个 `@faicad/*` registry range（一律规范成 `^<major>.<minor>.0`）+ `cdn/versions.json` + `package-lock.json`。同版本重跑是幂等的修复入口——**修红就走这条路**。
+`set-version.mjs <ver>` 一次改到位：root `config.faijsVersion` + 家族版本线上各包 `version` + 每个 `@faicad/*` registry range（一律规范成 `^<major>.<minor>.0`）+ `cdn/versions.json` + `package-lock.json`。同版本重跑是幂等的修复入口——**修红就走这条路**。
+
+**家族版本线：全部家族包的本地 `version` 都随线移动，但随线发布到 npm 的只有 `@faicad/faijs`（core）与 `@faicad/faijs-all` 两个包**。其余 `@faicad/*` 包（mesh / viewer / gears / fasteners / sheetmetal / cam / cli）不再重发——**冻结的是它们 npm 上已发布的版本**（记录在 `scripts/lockstep-lib.mjs` 的 `PUBLISH_FROZEN_NPM_VERSION`）：指向它们的 registry range 与 CDN pin（`cdn/versions.json`）必须停在该冻结版本上（npm 上不会有更新的版本可解析）。
 
 ## ⚠️ 验证与踩坑留档铁律
 
@@ -61,8 +63,8 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 | `npm run lint` | `eslint packages/core/src`（`scripts/`、`docs/`、`demo/`、`packages/demo/` 被 ignore） |
 | `node scripts/check-ghost-deps.mjs` | 幽灵依赖守卫（每包 import 必须声明在自身 package.json） |
 | `node scripts/check-workspaces-order.mjs` | workspaces 数组顺序 == 依赖拓扑断言 |
-| `node scripts/set-version.mjs <ver>` | 包族版本对齐**写入端**（升级版本号就走它，见上面「版本号升级流程」）：把 root `config.faijsVersion` + 全部可发布包 `version` + 全部 @faicad/* registry range 一次改成同一版本线（`--dry-run` 只打印、`--no-lock` 跳过 lock 刷新、`--include-private` 把 fixtures/tests/demo 一起对齐） |
-| `node scripts/check-lockstep.mjs` | 包族 lockstep 守卫：① 各可发布包 `version` == root `config.faijsVersion`；② @faicad/* registry 依赖 range 指向该版本线（防 CDN 解析旧版断图）。`--self-test` 用合成包集自测规则引擎，`--include-private` 让 private 包也纳入检查 |
+| `node scripts/set-version.mjs <ver>` | 包族版本对齐**写入端**（升级版本号就走它，见上面「版本号升级流程」）：把 root `config.faijsVersion` + 全部家族包 `version`（含 publish-frozen 包——冻结的是 npm 上的已发布版本，不是本地 version）+ 全部 @faicad/* registry range 一次改成同一版本线（`--dry-run` 只打印、`--no-lock` 跳过 lock 刷新、`--include-private` 把 fixtures/tests/demo 一起对齐；指向 publish-frozen 包的 range 停在其 npm 冻结线上） |
+| `node scripts/check-lockstep.mjs` | 包族 lockstep 守卫：① 全部家族包 `version` == root `config.faijsVersion`；② @faicad/* registry 依赖 range 指向目标包在 registry 上真实存在的版本线（frozen 包用 npm 冻结线，其余用家族线；防 CDN 解析旧版断图）；③ CDN pin 与 registry 版本一致。`--self-test` 用合成包集自测规则引擎，`--include-private` 让 private 包也纳入检查 |
 | `npx madge --circular packages/*/src` | 包图无环守卫 |
 | `pwsh -NoProfile scripts/ci.ps1` | Windows 全量 CI：lint → typecheck → build → workspace 测试 + stderr 检查 → 守卫 → demo e2e ×2 → pack |
 | `scripts/ci.sh` | Linux/macOS 版；Windows 下会报错提示改用 ps1 |

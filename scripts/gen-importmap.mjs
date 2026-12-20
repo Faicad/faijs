@@ -23,6 +23,7 @@
 import { readdirSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { PUBLISH_FROZEN_NPM_VERSION } from './lockstep-lib.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const repoRoot = join(__dirname, '..')
@@ -82,10 +83,13 @@ for (const lib of libs) {
 const importmap = { imports }
 
 // --- plan b: versions.json（精确 pin） ---
+// Publish-frozen 包 pin 在 npm 上已发布的冻结版本（本地 version 已随家族线前移，
+// 但 registry 上永远不会有更新版本）；其余包 pin 在本地（= 家族）版本。
 const versions = {}
 for (const lib of libs) {
-  if (!lib.version) throw new Error(`gen-importmap: ${lib.name} missing version`)
-  versions[lib.name] = lib.version
+  const pinned = PUBLISH_FROZEN_NPM_VERSION.get(lib.name) ?? lib.version
+  if (!pinned) throw new Error(`gen-importmap: ${lib.name} missing version`)
+  versions[lib.name] = pinned
 }
 
 // --- lib-meta.json（autoLift / naming / faijs.lib 外置） ---

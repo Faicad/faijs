@@ -24,7 +24,7 @@
 | 1 | `npm run set-version -- <MAJOR.MINOR.PATCH>` | **唯一**的版本写入端 |
 | 2 | `node scripts/check-lockstep.mjs` | 改完必须跑 |
 
-`set-version.mjs <ver>` 一次改到位：root `config.faijsVersion` + 每个家族包 `version` + 每个 `@faicad/*` registry range（一律规范成 `^<major>.<minor>.0`）+ `cdn/versions.json` + `package-lock.json`。同版本重跑是幂等的修复入口。
+`set-version.mjs <ver>` 一次改到位：root `config.faijsVersion` + 全部家族包 `version` + 每个 `@faicad/*` registry range（一律规范成 `^<major>.<minor>.0`）+ `cdn/versions.json` + `package-lock.json`。同版本重跑是幂等的修复入口。**随版本线发布到 npm 的只有 `@faicad/faijs` 与 `@faicad/faijs-all` 两个包**；其余 `@faicad/*` 包 publish-frozen——**冻结的是 npm 上已发布的版本**（`scripts/lockstep-lib.mjs` 的 `PUBLISH_FROZEN_NPM_VERSION`），其本地 `version` 照常随家族线前移，但指向它们的 range 与 CDN pin 停在该冻结版本上（registry 上不会有更新版本）。
 
 ## publish-all.ps1 调用方式
 

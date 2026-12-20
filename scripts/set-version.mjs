@@ -30,7 +30,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   DEP_SECTIONS,
-  PUBLISH_FROZEN,
+  PUBLISH_FROZEN_NPM_VERSION,
   expectedRange,
   familyVersion,
   isLocalRange,
@@ -51,13 +51,12 @@ if (!target || !/^\d+\.\d+\.\d+$/.test(target)) {
 }
 
 const range = expectedRange(target)
-// The frozen range of a publish-frozen dependency: it keeps its own (frozen)
-// version, so ranges pointing at it must NOT move to the family line.
+// The frozen range of a publish-frozen dependency: what exists for it on the
+// registry is its frozen npm version, so ranges pointing at it must NOT move
+// to the family line.
 const frozenRanges = new Map(
-  readFamily({ includePrivate: true })
-    .entries()
-    .filter(([name]) => PUBLISH_FROZEN.has(name))
-    .map(([name, info]) => [name, expectedRange(info.version)])
+  [...PUBLISH_FROZEN_NPM_VERSION]
+    .map(([name, v]) => [name, expectedRange(v)])
     .filter(([, r]) => r !== null),
 )
 const family = readFamily({ includePrivate })
@@ -87,10 +86,10 @@ for (const [, info] of family) {
   const pjPath = join(repoRoot, 'packages', info.dir, 'package.json')
   let dirty = false
 
-  // Publish-frozen members keep their last-published version; only the family
-  // line moves. `@faicad/faijs` and `@faicad/faijs-all` stay on the family line.
-  const frozen = PUBLISH_FROZEN.has(info.name)
-  if (!frozen && info.version !== target) {
+  // Every family member's local `version` follows the family line — including
+  // publish-frozen packages: what is frozen for them is the version ON npm
+  // (PUBLISH_FROZEN_NPM_VERSION), not the local field.
+  if (info.version !== target) {
     changes.push({ pkg: info.name, field: 'version', from: info.version || '(none)', to: target })
     info.pj.version = target
     dirty = true
