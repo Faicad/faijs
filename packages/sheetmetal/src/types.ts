@@ -477,8 +477,10 @@ export interface JogSpec {
   position: number;
   /** The perpendicular step the two opposite bends produce. Must be > 0. */
   offsetHeight: number;
-  /** Magnitude of each opposite bend, in degrees (0, 90). Default `45`. */
-  angle?: number | undefined;
+  /** Magnitude of each opposite bend in degrees (0, 90), mutually exclusive with `angleRad`. Default `45`. */
+  angleDeg?: number | undefined;
+  /** Magnitude of each opposite bend in radians (0, π/2), mutually exclusive with `angleDeg`. */
+  angleRad?: number | undefined;
   /** Flat leg continuing past the second bend. Default = `position`. */
   runOut?: number | undefined;
   /** Inner bend radius. Default = one material thickness. */

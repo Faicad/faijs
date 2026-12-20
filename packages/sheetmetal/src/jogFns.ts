@@ -8,6 +8,7 @@ import type {
   SheetMetalPart,
 } from './types.js';
 import { normalizeSolid } from './internal.js';
+import { resolveAnglePair } from '@faicad/faijs/units';
 import { developedLength } from './allowanceFns.js';
 import { worldFrames } from './authorFns.js';
 import { ROOT_FLAT_ID } from './featureTreeFns.js';
@@ -56,7 +57,7 @@ export async function jog(part: SheetMetalPart, spec: JogSpec): Promise<Result<S
   if (!Number.isFinite(spec.position) || spec.position <= 0) {
     return err(validationError('INVALID_JOG_POSITION', `jog position must be positive, got ${spec.position}`));
   }
-  const angleDeg = spec.angle ?? 45;
+  const angleDeg = (resolveAnglePair(spec, 'angle', { defaultDeg: 45, label: 'jog' })! * 180) / Math.PI;
   if (!Number.isFinite(angleDeg) || angleDeg <= 0 || angleDeg >= 90) {
     return err(validationError('INVALID_JOG_ANGLE', `jog angle must be in (0, 90), got ${angleDeg}`));
   }

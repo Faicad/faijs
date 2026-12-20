@@ -203,7 +203,7 @@ describe('jog — two-bend step', async () => {
       side: 'xmax',
       position: 8,
       offsetHeight,
-      angle: 45,
+      angleDeg: 45,
       runOut: 8,
       radius: 2,
       rule,
@@ -222,7 +222,7 @@ describe('jog — two-bend step', async () => {
   });
 
   it('emits two opposite bend lines (one up, one down) in the flat', async () => {
-    const j = await jog(await basePart(), { region: 'base', side: 'xmax', position: 8, offsetHeight: 5, angle: 45, rule });
+    const j = await jog(await basePart(), { region: 'base', side: 'xmax', position: 8, offsetHeight: 5, angleDeg: 45, rule });
     expect(j.ok).toBe(true);
     if (!j.ok) return;
     const unfolded = unfold(j.value);
@@ -244,7 +244,7 @@ describe('jog — two-bend step', async () => {
       side: 'xmax',
       position,
       offsetHeight,
-      angle,
+      angleDeg: angle,
       runOut,
       radius: 2,
       rule,
@@ -273,7 +273,7 @@ describe('jog — two-bend step', async () => {
   });
 
   it('rejects an out-of-range angle', async () => {
-    const j = await jog(await basePart(), { region: 'base', side: 'xmax', position: 8, offsetHeight: 5, angle: 90, rule });
+    const j = await jog(await basePart(), { region: 'base', side: 'xmax', position: 8, offsetHeight: 5, angleDeg: 90, rule });
     expect(j.ok).toBe(false);
   });
 });
