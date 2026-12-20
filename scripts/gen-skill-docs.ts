@@ -744,6 +744,7 @@ function extractEditorOpDocs(): Map<string, OpDocEntry> {
   const docs = new Map<string, OpDocEntry>()
   const opFiles = [
     join(extraSrcDir, 'ops/fai_drill.ts'),
+    join(extraSrcDir, 'ops/fai_drill_tapper.ts'),
     join(extraSrcDir, 'ops/fai_extrude.ts'),
     join(extraSrcDir, 'ops/fai_split.ts'),
     join(extraSrcDir, 'ops/compound.ts'),
@@ -1177,7 +1178,7 @@ function renderApiReference(
     lines.push('These ops are built into core (`@faicad/faijs`) and available in the `cad` namespace.')
     lines.push('')
     // Group: A group (editor ops) and B group (creators)
-    const groupA = ['fai_drill', 'fai_extrude', 'fai_split', 'group', 'assembly', 'copy', 'load']
+    const groupA = ['fai_drill', 'fai_drill_tapper', 'fai_extrude', 'fai_split', 'group', 'assembly', 'copy', 'load']
     const groupB = ['text', 'svgExtrude']
 
     lines.push('### Editor Ops')

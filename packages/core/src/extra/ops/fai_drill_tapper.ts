@@ -195,7 +195,6 @@ export const fai_drill_tapper = defineOp({
   // 单位系统（check-op-dims 门禁，docs/plans/2026-10-10-op-dims-declaration-guard.md）。
   paramDims: { partIndex: 'plain' },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
-  deprecated: 'deprecated: editor-only compatibility op (3d_editor); use cad.drill instead.',
   // 建模即标注：同一语句既钻底孔又产 PmiThreadHole（底孔 + 螺纹一体）。
   // 上游标注归上游零件名所有，不搬运（查询时沿血缘聚合）。
 })

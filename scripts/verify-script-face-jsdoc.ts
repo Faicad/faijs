@@ -34,6 +34,7 @@ import {
   parseOpJSDoc,
   SKETCH_OP_ALIASES,
 } from './gen-skill-docs.ts'
+import { dualOpMetaOf } from '../packages/core/src/define-op.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const coreSrcDir = join(root, 'packages/core/src')
@@ -143,6 +144,15 @@ function checkEntry(entry: {
 const data = collectSkillDocData()
 const violations: Violation[] = []
 
+// 运行时 cad 命名空间与 deprecated 判据：与 gen-skill-docs 的文档过滤口径一致
+// （元数据 deprecated 的 op 不进生成文档，也不该被 JSDoc 完整性门禁要求）。
+const { createApiNamespace } = await import('../packages/core/src/api/api-namespace.ts')
+const runtimeNs = createApiNamespace() as Record<string, unknown>
+const isDeprecatedRuntimeOp = (name: string): boolean => {
+  const value = runtimeNs[name]
+  return typeof value === 'function' && dualOpMetaOf(value)?.deprecated !== undefined
+}
+
 // 1. core cad.* ops — locate defineOp sites for precise file:line.
 {
   // 2026-10-13 merge: the editor ops moved from `packages/faijs-extra/src/ops`
@@ -217,14 +227,14 @@ const violations: Violation[] = []
     visit(sf)
   }
 
-  // Ops in the runtime namespace but absent from opDocs entirely.
-  const { createApiNamespace } = await import('../packages/core/src/api/api-namespace.ts')
-  const ns = createApiNamespace() as Record<string, unknown>
-  for (const k of Object.keys(ns)) {
-    if (k === 'contractVersion' || typeof ns[k] !== 'function') continue
+  // Ops in the runtime namespace but absent from opDocs/editorDocs entirely.
+  for (const k of Object.keys(runtimeNs)) {
+    const value = runtimeNs[k]
+    if (k === 'contractVersion' || typeof value !== 'function') continue
     // 弃用别名（与本体同一个函数对象、同一段 JSDoc）没有独立文档，也不该有。
     if (SKETCH_OP_ALIASES.includes(k as (typeof SKETCH_OP_ALIASES)[number])) continue
-    if (!docs.has(k) && !data.buckets.has(k)) {
+    if (dualOpMetaOf(value)?.deprecated) continue
+    if (!docs.has(k) && !data.editorDocs.has(k) && !data.buckets.has(k) && k !== data.sketchDoc?.name) {
       violations.push({ api: `cad.${k}`, file: '(runtime namespace)', line: 0, problems: ['no JSDoc entry found by generator'] })
     }
   }
@@ -273,6 +283,7 @@ for (const [label, doc, file] of [
   }
 }
 for (const [name, doc] of data.editorDocs) {
+  if (isDeprecatedRuntimeOp(name)) continue
   const v = checkEntry(
     {
       name, description: doc.description, params: doc.params, returns: doc.returns,
