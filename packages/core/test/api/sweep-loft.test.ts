@@ -55,6 +55,7 @@ import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
 import { registerBrepMockEngine } from '../../src/brep/engine/adapters/brep-mock'
+import { faceDetails } from '../../src/api/measure-query'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
@@ -105,7 +106,7 @@ async function useBrepMock(): Promise<void> {
   await registerBrepMockEngine()
 }
 
-function makeRuntime(mode: ExecutionMode): CadRuntime {
+function makeRuntime(_mode: ExecutionMode): CadRuntime {
   return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
 }
 
@@ -221,6 +222,61 @@ describe('loft — 多截面蒙皮（基础 op：两内核都支持）', () => {
     expect(bbox.xmax).toBeLessThanOrEqual(5.1)
     expect(bbox.zmax).toBeGreaterThanOrEqual(19.9)
     expect(bbox.zmax).toBeLessThanOrEqual(20.1)
+  })
+
+  it('两平行平面多边形截面：侧面全为 plane（无 bspline），面型统计写入 meta', async () => {
+    await useOcct()
+    const code =
+      `let part0 = ${squareSketch(5)}\n` +
+      `let part1 = cad.translate(${squareSketch(3)}, [0,0,20])\n` +
+      'let part2 = cad.loft([part0, part1])\n'
+    const s = await shapeOf('brep', code, 'part2')
+    const k = getBrepApi()
+    const fd = faceDetails(s)
+    expect(fd.every((f) => f.surfaceType === 'plane')).toBe(true)
+    expect(fd).toHaveLength(6)
+    expect(fd.filter((f) => Math.abs(f.area - 160.79800993793424) < 1e-6)).toHaveLength(4)
+    expect(k.getVolume(brepOf(s) as never)).toBeCloseTo((20 / 3) * (100 + 36 + 60), 6)
+    expect(s.meta?.metadata?.['faijs:loftSurfaceTypes']).toBe('{"plane":6}')
+  })
+
+  it('带孔多边形平行截面：纯平面直纹体（10 面，含 4 个孔壁）', async () => {
+    await useOcct()
+    const holed = (half: number, holeHalf: number): string =>
+      'cad.profile({ contours: [ { segments: [ ' +
+      `{ kind: "line", x1: ${-half}, y1: ${-half}, x2: ${half}, y2: ${-half} }, ` +
+      `{ kind: "line", x1: ${half}, y1: ${-half}, x2: ${half}, y2: ${half} }, ` +
+      `{ kind: "line", x1: ${half}, y1: ${half}, x2: ${-half}, y2: ${half} }, ` +
+      `{ kind: "line", x1: ${-half}, y1: ${half}, x2: ${-half}, y2: ${-half} } ] }, { segments: [ ` +
+      `{ kind: "line", x1: ${-holeHalf}, y1: ${-holeHalf}, x2: ${holeHalf}, y2: ${-holeHalf} }, ` +
+      `{ kind: "line", x1: ${holeHalf}, y1: ${-holeHalf}, x2: ${holeHalf}, y2: ${holeHalf} }, ` +
+      `{ kind: "line", x1: ${holeHalf}, y1: ${holeHalf}, x2: ${-holeHalf}, y2: ${holeHalf} }, ` +
+      `{ kind: "line", x1: ${-holeHalf}, y1: ${holeHalf}, x2: ${-holeHalf}, y2: ${-holeHalf} } ] } ] })`
+    const code =
+      `let part0 = ${holed(5, 2)}\n` +
+      `let part1 = cad.translate(${holed(5, 2)}, [0,0,20])\n` +
+      'let part2 = cad.loft([part0, part1])\n'
+    const s = await shapeOf('brep', code, 'part2')
+    const fd = faceDetails(s)
+    expect(fd).toHaveLength(10)
+    expect(fd.every((f) => f.surfaceType === 'plane')).toBe(true)
+    expect(getBrepApi().isValid(brepOf(s) as never)).toBe(true)
+    expect(getBrepApi().getVolume(brepOf(s) as never)).toBeCloseTo((100 - 16) * 20, 4)
+  })
+
+  it('两多边形对应边不共面 → 显式报不支持纯平面直纹，不静默退回 B 样条', async () => {
+    await useOcct()
+    const diamond =
+      'cad.profile({ contours: [{ segments: [ ' +
+      '{ kind: "line", x1: 5, y1: 0, x2: 0, y2: 5 }, ' +
+      '{ kind: "line", x1: 0, y1: 5, x2: -5, y2: 0 }, ' +
+      '{ kind: "line", x1: -5, y1: 0, x2: 0, y2: -5 }, ' +
+      '{ kind: "line", x1: 0, y1: -5, x2: 5, y2: 0 } ] }] })'
+    const code =
+      `let part0 = ${squareSketch(5)}\n` +
+      `let part1 = cad.translate(${diamond}, [0,0,20])\n` +
+      'let part2 = cad.loft([part0, part1])\n'
+    await expect(shapeOf('brep', code, 'part2')).rejects.toThrow(/E_LOFT_PLANAR_RULED_UNSUPPORTED/)
   })
 
   it('两个 1D wire 截面 → 可达（数组入参 + 1D 直通）', async () => {
@@ -471,14 +527,11 @@ describe('sweep/loft 双引擎化 GOTCHA（方案 §7.7）', () => {
     `let s0 = ${closedWire(4)}\n` +
     'let s1 = cad.wire([[0,0,10],[5,0,10],[2.5,5,10]], { closed: true })\n'
 
-  it('brepkit loft：截面顶点数不一致（方 → 三角）→ 内核重采样兜底，真出实体（2026-10-14 门禁移除）', async () => {
+  it('brepkit loft：截面顶点数不一致（方 → 三角）→ 不支持纯平面直纹，显式拒绝', async () => {
     await useBrepkit()
-    const s = await shapeOf('brep', MISMATCHED + 'let part2 = cad.loft([s0, s1])\n', 'part2')
-    const b = bboxOf(s)
-    // 4×4 方（z=0）→ 三角（z=10）：z 跨度 10，xy 由宽的一侧决定（±4）。
-    expect(b.zmax).toBeGreaterThanOrEqual(9.9)
-    expect(b.zmax).toBeLessThanOrEqual(10.1)
-    expect(b.xmax).toBeGreaterThanOrEqual(3.9)
+    await expect(shapeOf('brep', MISMATCHED + 'let part2 = cad.loft([s0, s1])\n', 'part2')).rejects.toThrow(
+      /E_LOFT_PLANAR_RULED_UNSUPPORTED/,
+    )
   })
 
   it('brepkit loft：圆 → 方（1 顶点闭环 vs 4 顶点方框）→ 重采样兜底可达', async () => {
@@ -504,14 +557,11 @@ describe('sweep/loft 双引擎化 GOTCHA（方案 §7.7）', () => {
     expect(b.xmax).toBeLessThanOrEqual(4.1)
   })
 
-  it('occt loft：同一组不等顶点数截面 → **可达**（约束属 brepkit 内核，不是 op 层）', async () => {
+  it('occt loft：同一组不等顶点数截面 → 不支持纯平面直纹，显式拒绝（不静默 B 样条）', async () => {
     await useOcct()
-    const s = await shapeOf('brep', MISMATCHED + 'let part2 = cad.loft([s0, s1])\n', 'part2')
-    const b = bboxOf(s)
-    // 4×4 方（z=0）→ 三角（z=10）：z 跨度 10，xy 由宽的一侧决定（±4）。
-    expect(b.zmax).toBeGreaterThanOrEqual(9.9)
-    expect(b.zmax).toBeLessThanOrEqual(10.1)
-    expect(b.xmax).toBeGreaterThanOrEqual(3.9)
+    await expect(shapeOf('brep', MISMATCHED + 'let part2 = cad.loft([s0, s1])\n', 'part2')).rejects.toThrow(
+      /E_LOFT_PLANAR_RULED_UNSUPPORTED/,
+    )
   })
 
   // dca1013（smlib 第三引擎接入）把基础 sweep 收窄为 occt-only（D11：扫掠无

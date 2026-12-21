@@ -22,6 +22,7 @@ import { recordConstructRoles } from './construct-roles'
 import { solidToShape } from '../brep/brep-ops'
 import { toProfileWireView } from './internal/profile-wire'
 import { analyzeLoftInput, formatLoftSectionFailure } from './internal/loft-diagnostics'
+import { tryPlanarRuledLoft } from './internal/planar-ruled-loft'
 
 /** 放样配置（基础 = 两内核交集）。 */
 export interface LoftOptions {
@@ -50,16 +51,22 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
   if (!Array.isArray(sections) || sections.length === 0) {
     throw new Error('E_LOFT_NO_SECTIONS: loft requires a non-empty array of section shapes')
   }
-  // 每截面：wire 直用；面取外环（孔环不参与放样）。
-  const wireViews = sections.map((s) => toProfileWireView(s))
   const { ruled = true, endPoint, closed = false } = opts ?? {}
   if (closed && endPoint !== undefined) {
     throw new Error('E_LOFT_CLOSED_ENDPOINT: closed loft cannot take endPoint')
   }
-  if (closed && wireViews.length < 3) {
+  if (closed && sections.length < 3) {
     throw new Error('E_LOFT_CLOSED_SECTIONS: closed loft needs at least 3 sections')
   }
   const kernel = getOcctBrepApi()
+  // 两平行平面多边形截面 + ruled：直接构造纯平面侧片（避免 OCCT ruled loft 产出 B 样条面）。
+  // 不适用时返回 applied:false 交回既有内核路径；拓扑不匹配/四边形不共面会显式报错。
+  if (ruled && !closed && endPoint === undefined && sections.length === 2) {
+    const planar = tryPlanarRuledLoft(kernel, sections, { diagnose: opts?.diagnose })
+    if (planar.applied) return planar.shape
+  }
+  // 每截面：wire 直用；面取外环（孔环不参与放样）。
+  const wireViews = sections.map((s) => toProfileWireView(s))
   const analysis = analyzeLoftInput(kernel, wireViews, ruled, opts?.diagnose, 'loft')
   try {
     if (closed) {
@@ -105,7 +112,11 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
  *       brepkit `loft` / `loftSmooth` / `loftWithOptions`）。截面可为 wire 或面
  *       （面取其外环），至少 2 个；`endPoint` 可做终点退化到点的蒙皮。选项集 =
  *       两内核交集 = `{ ruled, endPoint }` —— `startPoint` 与 `tolerance` 只有 occt
- *       有，用 `cad.loftAdvanced`。brepkit 链对顶点数不一致的截面（如圆 → 方）
+ *       有，用 `cad.loftAdvanced`。默认 `ruled: true` 下，两个平行平面多边形截面走
+ *       纯平面直纹构造（侧面全为 `plane`，结果 `meta.metadata['faijs:loftSurfaceTypes']`
+ *       记录面型统计），拓扑不匹配/对应边不共面会报
+ *       `E_LOFT_PLANAR_RULED_UNSUPPORTED`（不支持纯平面直纹），不静默产出 B 样条面；
+ *       含曲线/样条或非平行截面仍走既有内核路径。brepkit 链对顶点数不一致的截面（如圆 → 方）
  *       由内核重采样兜底，直接可达。
  * @returns Shape 放样体。
  * @param sections - 有序截面集合（wire 或面；面取其外环）。type:Shape[] required:true
