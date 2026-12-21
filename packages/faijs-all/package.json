@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs-all",
-  "version": "0.51.3",
+  "version": "0.51.4",
   "description": "Umbrella package — bundles @faicad/faijs plus all publish-frozen family members (mesh, viewer, gears, fasteners, sheetmetal, cam) and the `faijs` CLI into one installable dependency",
   "keywords": [
     "cad",

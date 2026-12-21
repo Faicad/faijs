@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs-viewer",
-  "version": "0.51.3",
+  "version": "0.51.4",
   "faijs": {
     "lib": {
       "role": "host"
