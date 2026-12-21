@@ -88,7 +88,12 @@ export {
   liftCurve2d, commonCells,
   type SubShapeType, type ShapeInfoResult, type SurfaceTypeCounts, type FaceDetail,
   type FaceParams, type EdgeDetail, type EdgeCurveParams,
+  type FaceDetailOptions, type EdgeDetailOptions, type SurfaceSamples, type EdgeSamples,
 } from './measure-query'
+export {
+  approximateEdge, approximateFace,
+  type AnalyticFitOptions, type EdgeAnalyticFit, type FaceAnalyticFit,
+} from './analytic-fit'
 // S4（occt-wasm op 接入）：通用布尔族（方案 §3.4.5）。`boolean` 是 cad 面的名字
 // （`api-namespace.ts` 的键）；它此前在库里被整批平铺只是因为「导出面 ⊇ cad 面」
 // 门禁——该门禁已删（§2.7 / DEC-7），且库作者侧全仓无人 `import { boolean }`

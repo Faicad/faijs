@@ -1968,7 +1968,7 @@ const body = cad.loft([bottom, top])
 
 **异步**。Shape 放样体。
 
-> 基础 op：**occt 与 brepkit 两内核都支持**（occt `BRepOffsetAPI_ThruSections`； brepkit `loft` / `loftSmooth` / `loftWithOptions`）。截面可为 wire 或面 （面取其外环），至少 2 个；`endPoint` 可做终点退化到点的蒙皮。选项集 = 两内核交集 = `{ ruled, endPoint }` —— `startPoint` 与 `tolerance` 只有 occt 有，用 `cad.loftAdvanced`。brepkit 链对顶点数不一致的截面（如圆 → 方） 由内核重采样兜底，直接可达。
+> 基础 op：**occt 与 brepkit 两内核都支持**（occt `BRepOffsetAPI_ThruSections`； brepkit `loft` / `loftSmooth` / `loftWithOptions`）。截面可为 wire 或面 （面取其外环），至少 2 个；`endPoint` 可做终点退化到点的蒙皮。选项集 = 两内核交集 = `{ ruled, endPoint }` —— `startPoint` 与 `tolerance` 只有 occt 有，用 `cad.loftAdvanced`。默认 `ruled: true` 下，两个平行平面多边形截面走 纯平面直纹构造（侧面全为 `plane`，结果 `meta.metadata['faijs:loftSurfaceTypes']` 记录面型统计），拓扑不匹配/对应边不共面会报 `E_LOFT_PLANAR_RULED_UNSUPPORTED`（不支持纯平面直纹），不静默产出 B 样条面； 含曲线/样条或非平行截面仍走既有内核路径。brepkit 链对顶点数不一致的截面（如圆 → 方） 由内核重采样兜底，直接可达。
 
 ### 5.23 `loftAdvanced` ✅
 
@@ -3596,10 +3596,11 @@ const json = cad.sectionsToJson(sec, { fields: 'areas' })
 | `digits` | `number` |  | — | `pts` 的小数位（缺省 4）；`area` 不受影响 |
 | `minArea` | `number` |  | — | 丢弃面积绝对值小于该值的碎屑环（缺省 0） |
 | `tol` | `number` |  | — | 交线离散弦高容差 mm（缺省 1e-3） |
+| `autoOffset` | `number` |  | — | 退化层自动沿法向 ±ε 微偏移重试：`true` 用缺省 1e-3 mm，或给正数 ε |
 
 **同步**。SectionSet 纯数据：`{ v, unit, plane, tol, levels[] }`。
 
-> 与 `cad_mesh.sections` 同名、同参、同产物：BREP 源走本 op，STL/3MF 网格源走 `cad_mesh.sections`。`levels` 超出包围盒不报错，给空层（`area: 0, rings: []`）—— "扫一片过去"里没有交点本身就是观测值。`pts` 是 `(u, v)` 平面坐标（`u × v = n`）， 量长度请用平面内两点距离，不是 3D 距离；`area` 优先取内核精确值，缝面失败才退回 折线面积并标 `areaExact: false`。孔环 `parent` 指向前面的外环下标。
+> 与 `cad_mesh.sections` 同名、同参、同产物：BREP 源走本 op，STL/3MF 网格源走 `cad_mesh.sections`。`levels` 超出包围盒不报错，给空层（`area: 0, rings: []`，`status: 'empty'`）—— "扫一片过去"里没有交点本身就是观测值。每层新增 `status`: `compared`（正常）/ `empty`（平面与包围盒不相交）/ `degenerate`（平面在包围盒内但交线退化：空交线/相切/开链/零面积，带 `diagnostics` 端点与候选偏移）/ `error`（单层异常不中断扫描）。`autoOffset: true | ε` 时退化层沿法向 ±ε 重试，命中后 `at` 保留请求层位、 `sampledOffset` 写回实际偏移。`pts` 是 `(u, v)` 平面坐标（`u × v = n`）， 量长度请用平面内两点距离，不是 3D 距离；`area` 优先取内核精确值，缝面失败才退回 折线面积并标 `areaExact: false`。孔环 `parent` 指向前面的外环下标。
 
 ### 8.60 `sectionsToJson` ✅
 
@@ -3738,41 +3739,81 @@ const cam = cad.viewCamera({ dir: [1, -1, 1] })
 
 ## 9. 测量类操作（inputs ≥ 1）
 
-### 9.1 `edgeDetails` ✅
+### 9.1 `approximateEdge` ✅
+
+按容差把选定边近似为解析直线/圆弧；超差返回 `fitted:'none'` 并提示保留 B 样条。 只读、纯数据返回。采样沿曲线参数域 [a, b] 均匀取点（`sampleCount` 缺省 65）， 先试直线再试圆（Kåsa 代数圆拟合 + 最小二乘平面）。结果恒带 `approximate: true` 与实测偏差，不冒充精确原件。角度字段为弧度。
+
+```js
+const fit = cad.approximateEdge(part0, 3, { maxDeviation: 0.01 })
+if (fit.fitted === 'circle' && fit.withinTolerance) console.log(fit.circle?.radius)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | 含目标边的形状 |
+| `index` | `number` | ✅ | — | 目标边下标（`cad.edgeDetails` 的 index） |
+| `options` | `object` |  | — | `{ maxDeviation?: number; sampleCount?: number }` |
+
+**同步**。object `{ approximate: true, target: 'edge', index, curveKind, fitted, line?, circle?, maxDeviation, tolerance, sampleCount, withinTolerance, keepBspline, attempts? }`。
+
+> 命名避开已废弃的 `cad.approximateCurve`（点列拟合 B 样条）；本函数方向相反。
+
+### 9.2 `approximateFace` ✅
+
+按容差把选定面近似为解析平面/圆柱；超差返回 `fitted:'none'` 并提示保留 B 样条。 只读、纯数据返回。在面 UV 参数域均匀采样 `sampleCount × sampleCount` 个点并取 表面法向（`sampleCount` 缺省 17）：先拟合平面（点云 PCA），超差再拟合圆柱（法向 PCA 定轴 + 轴向投影 Kåsa 圆拟合）。结果恒带 `approximate: true` 与实测偏差，不冒充 精确原件。
+
+```js
+const fit = cad.approximateFace(part0, 2, { maxDeviation: 0.01 })
+if (fit.fitted === 'cylinder' && fit.withinTolerance) console.log(fit.cylinder?.radius)
+```
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `shape` | `Shape` | ✅ | — | 含目标面的形状 |
+| `index` | `number` | ✅ | — | 目标面下标（`cad.faceDetails` 的 index） |
+| `options` | `object` |  | — | `{ maxDeviation?: number; sampleCount?: number }` |
+
+**同步**。object `{ approximate: true, target: 'face', index, surfaceType, fitted, plane?, cylinder?, maxDeviation, tolerance, sampleCount, withinTolerance, keepBspline, attempts? }`。
+
+### 9.3 `edgeDetails` ✅
 
 逐边内省：返回每条边的曲线类型、参数域与解析曲线参数等明细。 按需调用（大件全量遍历有开销）。只读操作，不改形状。所有 BREP 引擎可用。 引擎不支持精确曲线参数（无 L1 `curveData`）时 `curve` 为 undefined（降级而非抛错）。 `p1`/`p2` 是曲线参数 `a`/`b` 处的点（与内核 `curvePointAtParam` 一致），`a`/`b` 及 `curve.first`/`curve.last` 为内核原生参数（圆锥曲线为弧度；乘 `RADIAN` 得度）。
 
 ```js
 const edges = cad.edgeDetails(part0)
 edges.filter(e => e.curveKind === 'circle').forEach(e => console.log(e.curve?.radius, e.a, e.b))
+const sampled = cad.edgeDetails(part0, { sample: { count: 33 } })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shape` | `Shape` | ✅ | — | 被内省的形状 |
+| `opts` | `object` |  | — | 可选 `{ sample: { count?, params? } }`：启用后每条边附 `samples`（沿 [a,b] 均匀采样或缺省 17 点；`params` 显式给参数序列），用于 B 样条按参数采样 |
 
-**同步**。object[] 每条边的明细 `Array<{ index, curveKind, p1, p2, a, b, curve? }>`。
+**同步**。object[] 每条边的明细 `Array<{ index, curveKind, p1, p2, a, b, curve?, samples? }>`。
 
 > 中立 op：直连 L1 契约 `getSubShapes('edge')` + `curveType` + `curveParameters` + `curvePointAtParam`，并尽力读取可选 `curveData`。
 
-### 9.2 `faceDetails` ✅
+### 9.4 `faceDetails` ✅
 
 逐面内省：返回每个面的曲面类型、面积与解析参数等明细。 按需调用（大件全量遍历有开销）。只读操作，不改形状。所有 BREP 引擎可用。 引擎不支持精确曲面参数（无 L1 `surfaceData`）时 radius/axis/location/normal/params 为 undefined（降级而非抛错）。
 
 ```js
 const details = cad.faceDetails(part0)
 details.forEach(d => console.log(d.index, d.surfaceType, d.radius, d.normal))
+const sampled = cad.faceDetails(part0, { sample: { countU: 9, countV: 9 } })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `shape` | `Shape` | ✅ | — | 被内省的形状 |
+| `opts` | `object` |  | — | 可选 `{ sample: { countU?, countV? } }`：启用后每面附 `samples` 参数点阵（点阵 `points[i][j]` 对应 `(paramsU[i], paramsV[j])`），用于 B 样条按参数采样 |
 
-**同步**。object[] 每个面的明细 `Array<{ index, surfaceType, radius?, axis?, location?, area, normal?, params? }>`。
+**同步**。object[] 每个面的明细 `Array<{ index, surfaceType, radius?, axis?, location?, area, normal?, params?, samples? }>`。
 
 > 中立 op：直连 L1 契约 `getSubShapes('face')` + `surfaceType` + `getSurfaceArea`，并尽力读取可选 `surfaceData` 与 `surfaceNormal` （uvBounds 中心处的朝外单位法向，已含面 orientation）。无 `surfaceData` 的引擎（smlib）只给 index/surfaceType/area/normal。
 
-### 9.3 `formatBandProfilesSummary` ✅
+### 9.5 `formatBandProfilesSummary` ✅
 
 把 `BandProfileSet` 渲染成简洁摘要文本（适合 AI 工具输出或终端查看）。
 
@@ -3785,7 +3826,7 @@ details.forEach(d => console.log(d.index, d.surfaceType, d.radius, d.normal))
 
 > 仅辅助展示，不改变任何几何数据；字段口径与 `cad.bandProfiles` 一致（角度为度）。
 
-### 9.4 `shapeInfo` ✅
+### 9.6 `shapeInfo` ✅
 
 形状内省：返回面/边/顶点/实体计数、水密性判定与曲面类型分布。 只读操作：不改形状、不进布尔。所有 BREP 引擎可用（L1 契约 `getSubShapes` + `surfaceType` + `getSurfaceArea`）。
 
@@ -3802,7 +3843,7 @@ console.log(info.faces, info.surfaceTypes.cylinder)
 
 > 中立 op：直连 L1 契约，无引擎绑定。`watertight` 判定基于： solid 存在且面/边计数 > 0。曲面类型经 `surfaceType` 枚举。
 
-### 9.5 `sliceBandProfiles` ✅
+### 9.7 `sliceBandProfiles` ✅
 
 按 band / island 对 `BandProfileSet` 分页切片（输出与 `BandProfileSet` 同构，附 `page` 元信息）。 缺省对"所选 band 的全部岛按 (band, island 下标) 扁平展开"做 offset/limit 分页； 给 `band` 时只保留该 band 的区间/岛/自检记录；再给 `island` 时只保留该岛。
 
@@ -3815,7 +3856,7 @@ console.log(info.faces, info.surfaceTypes.cylinder)
 
 > 仅裁剪输出，不重新计算；`page.nextOffset === null` 表示已到末尾。
 
-### 9.6 `volumeCenterOfMass` ✅
+### 9.8 `volumeCenterOfMass` ✅
 
 体积质心（实体/面集合的体积加权质心）。 与 `linearCenterOfMass`（线框质心，仅 occt）的区别： - 本函数走 L1 契约 `getCenterOfMass`，**所有 BREP 引擎可用**（非平台 op）。 - 实体请用本函数；`linearCenterOfMass` 仅用于 wire/edge，实体上误差巨大。 返回脚本面统一数组惯例 `[x, y, z]`（与 `linearCenterOfMass` / 包围盒一致）； TS/库面如需 `{x, y, z}` 对象形态，用 `measureVolumeProps`（`api/generated/measurement.ts`）。
 
@@ -4088,7 +4129,7 @@ const svg = cad.toSVG(box, 'iso')
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain / unifySameDomain
 结构: compound
 查询: area / asset / bboxCenter / bboxMax / bboxMin / bounds3D / centerOfMass / classifyPointOnFace / compareSections / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeCount / edgeRef / explainSelector / faceBySelector / faceCount / faceFrame / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / planeFrame / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / sections / sectionsToJson / shapeType / subShapeCount / uvFromPoint / vertexCount / vertexPosition / viewCamera / volume
-测量: edgeDetails / faceDetails / formatBandProfilesSummary / shapeInfo / sliceBandProfiles / volumeCenterOfMass
+测量: approximateEdge / approximateFace / edgeDetails / faceDetails / formatBandProfilesSummary / shapeInfo / sliceBandProfiles / volumeCenterOfMass
 布尔: commonCells
 导出: export3mf / exportBrep / exportStep / exportStepInfo / exportStl
 视图: toMultiviewPNG / toMultiviewSVG / toPNG / toSVG

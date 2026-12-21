@@ -112,6 +112,8 @@ export default {
   "shapeInfo": {},
   "faceDetails": {},
   "edgeDetails": {},
+  "approximateEdge": {},
+  "approximateFace": {},
   "projectPointOnEdge": {},
   "projectPointOnFace": {},
   "classifyPointOnFace": {},

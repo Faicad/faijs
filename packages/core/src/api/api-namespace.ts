@@ -105,6 +105,7 @@ import {
   uvFromPoint, vertexPosition, subShapeCount, iterShapes,
   liftCurve2d, commonCells,
 } from './measure-query'
+import { approximateEdge, approximateFace } from './analytic-fit'
 // S4（occt-wasm op 接入）：通用布尔族（平台 op engines:['occt']，方案 §3.4.5）——
 // 原生 booleanOp：带 glue/fuzzy/simplify 选项的通用形态，不在 L1 契约。
 import { boolean as booleanWithOptions } from './boolean-op'
@@ -270,6 +271,7 @@ export function createApiNamespace(): LibNamespace {
     containsPoint, isInside: containsPoint, distanceBetween, inertia, linearCenterOfMass,
     volumeCenterOfMass,
     shapeInfo, faceDetails, edgeDetails,
+    approximateEdge, approximateFace,
     projectPointOnEdge, projectPointOnFace, classifyPointOnFace,
     uvFromPoint, vertexPosition, subShapeCount, iterShapes,
     liftCurve2d, commonCells,
@@ -381,6 +383,7 @@ export function createApiNamespace(): LibNamespace {
     'faceNormal', 'faceCount', 'edgeCount', 'vertexCount',
     'isSolid', 'shapeType', 'sections',
     'faceDetails', 'edgeDetails', 'shapeInfo',
+    'approximateEdge', 'approximateFace',
   ])
   for (const name of QUERY_TRACE_NAMES) {
     const fn = (ns as unknown as Record<string, unknown>)[name]

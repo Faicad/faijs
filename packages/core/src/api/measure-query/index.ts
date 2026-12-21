@@ -531,6 +531,21 @@ export interface FaceParams {
   }
 }
 
+/** `faceDetails` 可选采样参数：UV 参数域每方向均匀取 countU/countV 个点（缺省 5，≥2）。 */
+export interface FaceDetailOptions {
+  sample?: { countU?: number; countV?: number }
+}
+
+/** `faceDetails` 返回的按参数采样点（角度/参数均为内核原生单位）。 */
+export interface SurfaceSamples {
+  /** U 参数序列。 */
+  paramsU: number[]
+  /** V 参数序列。 */
+  paramsV: number[]
+  /** 点阵：`points[i][j]` 对应 `(paramsU[i], paramsV[j])` 的 3D 点。 */
+  points: Vec3[][]
+}
+
 /** Per-face detail returned by `faceDetails`. */
 export interface FaceDetail {
   index: number
@@ -546,6 +561,8 @@ export interface FaceDetail {
   normal?: Vec3
   /** Exact analytic surface parameters (absent when the engine has no `surfaceData`). */
   params?: FaceParams
+  /** 按参数采样点（仅在调用 `faceDetails(shape, { sample })` 时给出）。 */
+  samples?: SurfaceSamples
 }
 
 /** JSON-friendly mirror of `BrepCurveSnapshot` returned by `edgeDetails` (`first`/`last` in kernel radians). */
@@ -575,6 +592,19 @@ export interface EdgeCurveParams {
   last: number
 }
 
+/** `edgeDetails` 可选采样参数：均匀取 `count` 个参数点（缺省 17，≥2）或显式 `params` 数组。 */
+export interface EdgeDetailOptions {
+  sample?: { count?: number; params?: number[] }
+}
+
+/** `edgeDetails` 返回的按参数采样点。 */
+export interface EdgeSamples {
+  /** 采样参数（内核原生参数单位，与 `a`/`b` 同）。 */
+  params: number[]
+  /** 与 `params` 一一对应的 3D 点。 */
+  points: Vec3[]
+}
+
 /** Per-edge detail returned by `edgeDetails`. */
 export interface EdgeDetail {
   index: number
@@ -590,6 +620,8 @@ export interface EdgeDetail {
   b: number
   /** Exact analytic curve parameters (absent when the engine has no `curveData`). */
   curve?: EdgeCurveParams
+  /** 按参数采样点（仅在调用 `edgeDetails(shape, { sample })` 时给出）。 */
+  samples?: EdgeSamples
 }
 
 /**
@@ -803,16 +835,28 @@ function surfaceSnapshotToParams(s: BrepSurfaceSnapshot): FaceParams {
  *       `getSurfaceArea`，并尽力读取可选 `surfaceData` 与 `surfaceNormal`
  *       （uvBounds 中心处的朝外单位法向，已含面 orientation）。无 `surfaceData`
  *       的引擎（smlib）只给 index/surfaceType/area/normal。
- * @returns object[] 每个面的明细 `Array<{ index, surfaceType, radius?, axis?, location?, area, normal?, params? }>`。
+ * @returns object[] 每个面的明细 `Array<{ index, surfaceType, radius?, axis?, location?, area, normal?, params?, samples? }>`。
  * @param shape - 被内省的形状。type:Shape required:true
+ * @param opts - 可选 `{ sample: { countU?, countV? } }`：启用后每面附 `samples` 参数点阵（点阵 `points[i][j]` 对应 `(paramsU[i], paramsV[j])`），用于 B 样条按参数采样。type:object required:false
  * @example
  * const details = cad.faceDetails(part0)
  * details.forEach(d => console.log(d.index, d.surfaceType, d.radius, d.normal))
+ * const sampled = cad.faceDetails(part0, { sample: { countU: 9, countV: 9 } })
  */
-export function faceDetails(shape: Shape): FaceDetail[] {
+export function faceDetails(shape: Shape, opts?: FaceDetailOptions): FaceDetail[] {
   const h0 = brepOf(shape) as BrepHandle | undefined
   if (h0 === undefined) {
     throw new Error('E_SHAPE_TYPE_NO_BREP: faceDetails requires a BREP handle (mesh-only shape has none)')
+  }
+  const sampleCfg = opts?.sample
+  if (sampleCfg !== undefined) {
+    const cu = sampleCfg.countU ?? 5
+    const cv = sampleCfg.countV ?? 5
+    if (!Number.isInteger(cu) || cu < 2 || !Number.isInteger(cv) || cv < 2) {
+      throw new Error(
+        `E_FACE_DETAILS_BAD_INPUT: faceDetails sample countU/countV must be integers >= 2, got ${JSON.stringify({ countU: cu, countV: cv })}`,
+      )
+    }
   }
   const api = getBrepApi()
   const faces = api.getSubShapes(h0, 'face' as never)
@@ -848,6 +892,19 @@ export function faceDetails(shape: Shape): FaceDetail[] {
     } catch {
       /* best-effort */
     }
+    if (sampleCfg !== undefined) {
+      const cu = sampleCfg.countU ?? 5
+      const cv = sampleCfg.countV ?? 5
+      const ub = api.uvBounds(f)
+      const paramsU: number[] = []
+      const paramsV: number[] = []
+      for (let iu = 0; iu < cu; iu++) paramsU.push(ub.uMin + ((ub.uMax - ub.uMin) * iu) / (cu - 1))
+      for (let iv = 0; iv < cv; iv++) paramsV.push(ub.vMin + ((ub.vMax - ub.vMin) * iv) / (cv - 1))
+      const points: Vec3[][] = paramsU.map((u) =>
+        paramsV.map((v) => bpToVec3(api.pointOnSurface(f, u, v))),
+      )
+      detail.samples = { paramsU, paramsV, points }
+    }
     result.push(detail)
     try { api.release(f) } catch { /* best-effort */ }
   }
@@ -869,16 +926,32 @@ export function faceDetails(shape: Shape): FaceDetail[] {
  * @name edgeDetails
  * @note 中立 op：直连 L1 契约 `getSubShapes('edge')` + `curveType` +
  *       `curveParameters` + `curvePointAtParam`，并尽力读取可选 `curveData`。
- * @returns object[] 每条边的明细 `Array<{ index, curveKind, p1, p2, a, b, curve? }>`。
+ * @returns object[] 每条边的明细 `Array<{ index, curveKind, p1, p2, a, b, curve?, samples? }>`。
  * @param shape - 被内省的形状。type:Shape required:true
+ * @param opts - 可选 `{ sample: { count?, params? } }`：启用后每条边附 `samples`（沿 [a,b] 均匀采样或缺省 17 点；`params` 显式给参数序列），用于 B 样条按参数采样。type:object required:false
  * @example
  * const edges = cad.edgeDetails(part0)
  * edges.filter(e => e.curveKind === 'circle').forEach(e => console.log(e.curve?.radius, e.a, e.b))
+ * const sampled = cad.edgeDetails(part0, { sample: { count: 33 } })
  */
-export function edgeDetails(shape: Shape): EdgeDetail[] {
+export function edgeDetails(shape: Shape, opts?: EdgeDetailOptions): EdgeDetail[] {
   const h0 = brepOf(shape) as BrepHandle | undefined
   if (h0 === undefined) {
     throw new Error('E_SHAPE_TYPE_NO_BREP: edgeDetails requires a BREP handle (mesh-only shape has none)')
+  }
+  const sampleCfg = opts?.sample
+  if (sampleCfg !== undefined) {
+    if (sampleCfg.params !== undefined) {
+      if (!Array.isArray(sampleCfg.params) || sampleCfg.params.length === 0 ||
+        sampleCfg.params.some((p) => !Number.isFinite(p))) {
+        throw new Error('E_EDGE_DETAILS_BAD_INPUT: edgeDetails sample.params must be a non-empty array of finite numbers')
+      }
+    } else {
+      const count = sampleCfg.count ?? 17
+      if (!Number.isInteger(count) || count < 2) {
+        throw new Error(`E_EDGE_DETAILS_BAD_INPUT: edgeDetails sample.count must be an integer >= 2, got ${JSON.stringify(count)}`)
+      }
+    }
   }
   const api = getBrepApi()
   const edges = api.getSubShapes(h0, 'edge' as never)
@@ -903,6 +976,18 @@ export function edgeDetails(shape: Shape): EdgeDetail[] {
         snap = undefined
       }
       if (snap !== undefined) detail.curve = curveSnapshotToParams(snap)
+    }
+    if (sampleCfg !== undefined) {
+      let params: number[]
+      if (sampleCfg.params !== undefined) {
+        params = sampleCfg.params.slice()
+      } else {
+        const count = sampleCfg.count ?? 17
+        params = []
+        for (let k = 0; k < count; k++) params.push(a + ((b - a) * k) / (count - 1))
+      }
+      const points = params.map((t) => bpToVec3(api.curvePointAtParam(e, t)))
+      detail.samples = { params, points }
     }
     result.push(detail)
     try { api.release(e) } catch { /* best-effort */ }
