@@ -29,6 +29,7 @@ import {
 } from './reliefFns.js';
 import {
   addCutout as addCutoutFn,
+  addCutouts as addCutoutsFn,
   addHole as addHoleFn,
   addSlot as addSlotFn,
   addPolygonCutout as addPolygonCutoutFn,
@@ -228,6 +229,20 @@ export async function relieveCorner(
  */
 export async function addCutout(part: SheetMetalPart, spec: CutoutSpec): Promise<Result<SheetMetalPart>> {
   return addCutoutFn(part, spec);
+}
+
+/**
+ * Punch many cutouts (hole / slot / polygon) through their named flat regions in
+ * one boolean cut.
+ * @param part - the sheet-metal part to modify.
+ * @param specs - the cutout definitions.
+ * @returns a `Result<SheetMetalPart>` carrying the part with all cutouts punched, or the first error.
+ */
+export async function addCutouts(
+  part: SheetMetalPart,
+  specs: readonly CutoutSpec[]
+): Promise<Result<SheetMetalPart>> {
+  return addCutoutsFn(part, specs);
 }
 
 /**

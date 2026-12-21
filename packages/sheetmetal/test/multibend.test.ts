@@ -1,7 +1,7 @@
 import { getBounds } from '../src/geometryOps.js';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initOCCT } from './setup.js';
-import {isValid, measureVolume, getEdges, isErr} from '@faicad/faijs/api';
+import {isValid, measureVolume, getEdges, getSolids, isErr} from '@faicad/faijs/api';
 import { author, unfold, report } from '../src/api.js';
 import type { BendRule } from '../src/types.js';
 
@@ -301,4 +301,28 @@ describe('input validation', async () => {
     if (!isErr(bad)) return;
     expect(bad.error.code).toBe('INVALID_SEAM_RADIUS');
   });
+});
+
+describe('down flange joins the base as one body', () => {
+  it.each(['xmin', 'xmax', 'ymin', 'ymax'] as const)(
+    'joins a down flange on %s at every angle',
+    async (side) => {
+      for (const angleDeg of [30, 90, 135, 180]) {
+        const part = await author({
+          thickness: T,
+          base: { length: 40, width: 20 },
+          flanges: [
+            { id: 'd', length: 15, angleDeg, rule, side, direction: 'down' },
+            { id: 'e', length: 6, angleDeg: 90, rule, side: 'ymax', parent: 'd', direction: 'down' },
+          ],
+        });
+        expect(part.ok).toBe(true);
+        if (!part.ok) return;
+        expect(part.value.solid).toBeDefined();
+        if (part.value.solid === undefined) return;
+        expect(getSolids(part.value.solid)).toHaveLength(1);
+        expect(isValid(part.value.solid)).toBe(true);
+      }
+    }
+  );
 });

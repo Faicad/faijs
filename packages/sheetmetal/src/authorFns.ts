@@ -828,15 +828,11 @@ async function buildFlangeFlat(
   length: number,
   direction: 'up' | 'down'
 ): Promise<Solid> {
-  // Unfolded the flat is coplanar with the base sheet; for an up bend it lies in
-  // Z∈[0,T] folding up (rotate −θ about +Y sends +X toward +Z); for a down bend it
-  // lies in Z∈[−T,0] folding down (rotate +θ sends +X toward −Z).
-  if (direction === 'up') {
-    const flat = (await box({ width: length, depth: width, height: thickness })) as Solid;
-    const positioned: Solid = (await translate(flat, [axisOrigin[0], axisOrigin[1], 0])) as Solid;
-    return (await rotate(positioned, -thetaRad, { at: axisOrigin, axis: [0, 1, 0] })) as Solid;
-  }
+  // Unfolded the flat is coplanar with the base sheet (Z∈[0,T]) for both directions:
+  // the bend axis sits at T+r (up) or −r (down), so the sheet is the radial band
+  // [r, r+T] of either axis. Rotate −θ about +Y sends +X toward +Z (up), +θ toward −Z.
   const flat = (await box({ width: length, depth: width, height: thickness })) as Solid;
-  const positioned: Solid = (await translate(flat, [axisOrigin[0], axisOrigin[1], -thickness])) as Solid;
-  return (await rotate(positioned, thetaRad, { at: axisOrigin, axis: [0, 1, 0] })) as Solid;
+  const positioned: Solid = (await translate(flat, [axisOrigin[0], axisOrigin[1], 0])) as Solid;
+  const sign = direction === 'up' ? -1 : 1;
+  return (await rotate(positioned, sign * thetaRad, { at: axisOrigin, axis: [0, 1, 0] })) as Solid;
 }

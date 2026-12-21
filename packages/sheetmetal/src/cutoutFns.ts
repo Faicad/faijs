@@ -1,11 +1,12 @@
-import type { Solid } from './types.js';
-import {type Result, type Vec3, ok, err, kernelError, validationError, line, wireLoop, face, extrude, cut, getSolids, isValid, isPlanarWire, vecAdd, vecScale} from '@faicad/faijs/api';
+import type { Solid, Edge } from './types.js';
+import {type Result, type Vec3, ok, err, kernelError, validationError, line, tangentArc, wireLoop, face, extrude, cut, getSolids, isValid, isPlanarWire, vecAdd, vecSub, vecScale} from '@faicad/faijs/api';
 import type { CutoutSpec, CutoutFeature, SheetMetalPart } from './types.js';
 import { normalizeSolid } from './internal.js';
 import { worldFrames, type FlatFrame } from './authorFns.js';
-import { layoutTree, type Frame2 } from './unfoldFns.js';
+import { layoutTree, type Frame2, type TreeLayout } from './unfoldFns.js';
 import { featureTree, ROOT_FLAT_ID, type FeatureTree } from './featureTreeFns.js';
 import { tryResolveAnglePair } from './angles.js';
+import { cylinder } from './geometryOps.js';
 
 const EPS = 1e-6;
 /** A hair of over-cut so the tool pokes through both faces cleanly. */
@@ -32,62 +33,105 @@ type Pt2 = [number, number];
  * const cut = await addCutout(part, { kind: 'hole', region: 'base', x: 20, y: 20, diameter: 6 })
  */
 export async function addCutout(part: SheetMetalPart, spec: CutoutSpec): Promise<Result<SheetMetalPart>> {
-  if (part.solid === undefined) {
-    return err(validationError('NO_SOLID', 'addCutout: part has no folded solid to cut'));
-  }
+  return punch(part, [spec], 'addCutout');
+}
 
-  const regionId = resolveRegionId(spec.region);
-  // Walk the feature tree once and thread it into both the world-frame and
-  // developed-frame lookups (each would otherwise re-walk it independently).
+/**
+ * Punch many cutouts in one boolean cut. The result matches a chain of
+ * {@link addCutout} calls, with the features recorded in `specs` order, but the
+ * boolean cost does not grow with the square of the count. A spec that fails
+ * validation fails the whole call, and no cutout is made.
+ *
+ * @param part - the sheet metal part to cut.
+ * @param specs - the cutout specifications.
+ * @returns the updated part with all cutout features recorded, or an error.
+ * @example
+ * const cut = await addCutouts(part, [
+ *   { kind: 'hole', region: 'base', x: 20, y: 20, diameter: 6 },
+ *   { kind: 'hole', region: 'base', x: 40, y: 20, diameter: 6 },
+ * ])
+ */
+export async function addCutouts(
+  part: SheetMetalPart,
+  specs: readonly CutoutSpec[]
+): Promise<Result<SheetMetalPart>> {
+  return punch(part, specs, 'addCutouts');
+}
+
+async function punch(
+  part: SheetMetalPart,
+  specs: readonly CutoutSpec[],
+  label: string
+): Promise<Result<SheetMetalPart>> {
+  if (part.solid === undefined) {
+    return err(validationError('NO_SOLID', `${label}: part has no folded solid to cut`));
+  }
+  if (specs.length === 0) return ok(part);
+
+  // Walk the feature tree once and thread it into the world-frame and
+  // developed-frame lookups of every cutout.
   const treeResult = featureTree(part);
   if (!treeResult.ok) return treeResult;
   const tree = treeResult.value;
   const framesResult = worldFrames(part, tree);
   if (!framesResult.ok) return framesResult;
-  const worldFrame = framesResult.value.get(regionId);
-  if (worldFrame === undefined) {
-    return err(validationError('UNKNOWN_REGION', `addCutout: region '${spec.region}' not found`));
+  const layout = layoutTree(part, tree, part.baseLength, part.width);
+  if (!layout.ok) return layout;
+
+  const tools: Solid[] = [];
+  const features: CutoutFeature[] = [];
+  for (const spec of specs) {
+    const regionId = resolveRegionId(spec.region);
+    const worldFrame = framesResult.value.get(regionId);
+    if (worldFrame === undefined) {
+      return err(validationError('UNKNOWN_REGION', `${label}: region '${spec.region}' not found`));
+    }
+
+    const localResult = localLoop(spec);
+    if (!localResult.ok) return localResult;
+    const local = localResult.value;
+
+    const boundsResult = outlineBounds(spec, local);
+    if (!boundsResult.ok) return boundsResult;
+    const oob = checkInBounds(boundsResult.value, regionExtent(part, regionId, worldFrame));
+    if (oob !== undefined) {
+      return err(validationError('CUTOUT_OUT_OF_BOUNDS', oob));
+    }
+
+    const dev = developedFrame(layout.value, regionId);
+    if (!dev.ok) return dev;
+
+    const toolResult = await buildTool(spec, local, worldFrame, part.thickness);
+    if (!toolResult.ok) return toolResult;
+    tools.push(toolResult.value);
+
+    const loop = local.map((p) => mapToFrame2(p, dev.value));
+    features.push({ spec, region: regionId, loop, area: polygonArea(loop) });
   }
-
-  const localResult = localLoop(spec);
-  if (!localResult.ok) return localResult;
-  const local = localResult.value;
-
-  const bounds = regionExtent(part, regionId, worldFrame);
-  const oob = checkInBounds(local, bounds);
-  if (oob !== undefined) {
-    return err(validationError('CUTOUT_OUT_OF_BOUNDS', oob));
-  }
-
-  const dev = developedFrame(part, regionId, tree);
-  if (!dev.ok) return dev;
 
   let solid: Solid;
   try {
-    const toolResult = await buildTool(local, worldFrame, part.thickness);
-    if (!toolResult.ok) return toolResult;
-    solid = normalizeSolid((await cut(part.solid, toolResult.value)) as Solid);
+    const [only] = tools;
+    const cutResult =
+      tools.length === 1 && only !== undefined
+        ? await cut(part.solid, only)
+        : await cut(part.solid, ...tools);
+    solid = normalizeSolid(cutResult as Solid);
   } catch (e) {
-    return err(kernelError('CUT_FAILED', `cutout: ${e instanceof Error ? e.message : String(e)}`));
+    return err(kernelError('CUT_FAILED', `${label}: ${e instanceof Error ? e.message : String(e)}`));
   }
   if (!isValid(solid) || getSolids(solid).length > 1) {
+    const [first] = specs;
+    const what =
+      specs.length === 1 && first !== undefined
+        ? `${first.kind} on region '${first.region}' severs`
+        : `the ${specs.length} cutouts sever`;
     return err(
-      validationError(
-        'CUTOUT_SEVERED_SOLID',
-        `addCutout: ${spec.kind} on region '${spec.region}' severs the part into multiple bodies`
-      )
+      validationError('CUTOUT_SEVERED_SOLID', `${label}: ${what} the part into multiple bodies`)
     );
   }
 
-  const loop = local.map((p) => mapToFrame2(p, dev.value));
-  const feature: CutoutFeature = {
-    spec,
-    region: regionId,
-    loop,
-    area: polygonArea(loop),
-  };
-
-  return ok({ ...part, solid, cutouts: [...(part.cutouts ?? []), feature] });
+  return ok({ ...part, solid, cutouts: [...(part.cutouts ?? []), ...features] });
 }
 
 /**
@@ -187,7 +231,9 @@ export function regionFrames(
   if (world === undefined) {
     return err(validationError('UNKNOWN_REGION', `region '${region}' not found`));
   }
-  const dev = developedFrame(part, regionId, tree);
+  const layout = layoutTree(part, tree, part.baseLength, part.width);
+  if (!layout.ok) return layout;
+  const dev = developedFrame(layout.value, regionId);
   if (!dev.ok) return dev;
   return ok({ regionId, world, dev: dev.value });
 }
@@ -285,58 +331,134 @@ function regionExtent(part: SheetMetalPart, regionId: string, worldFrame: FlatFr
   return { uMax: worldFrame.uLen, vMax: worldFrame.vLen };
 }
 
-/** First out-of-bounds message, or undefined if the whole loop lies inside the region. */
-function checkInBounds(local: Pt2[], ext: Extent): string | undefined {
-  for (const [x, y] of local) {
-    if (x < -EPS || x > ext.uMax + EPS || y < -EPS || y > ext.vMax + EPS) {
-      return `cutout point (${x.toFixed(3)}, ${y.toFixed(3)}) lies outside region extent [0,${ext.uMax}]×[0,${ext.vMax}]`;
-    }
+interface Bounds2 {
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+}
+
+/**
+ * Local-frame bounding box of the outline that the 3D tool cuts. A hole and the
+ * ends of an obround slot are true circles, which reach past the vertices of
+ * their developed polyline, so their boxes come from the circle centres.
+ */
+function outlineBounds(spec: CutoutSpec, local: Pt2[]): Result<Bounds2> {
+  if (spec.kind === 'hole') {
+    const r = spec.diameter / 2;
+    return ok({ xMin: spec.x - r, xMax: spec.x + r, yMin: spec.y - r, yMax: spec.y + r });
+  }
+  if (spec.kind === 'slot' && spec.round === true) {
+    const hw = spec.width / 2;
+    const straight = Math.max(spec.length / 2 - hw, 0);
+    const slotAngle = tryResolveAnglePair(spec, 'angle', { defaultDeg: 0, label: 'slot' });
+    if (!slotAngle.ok) return slotAngle;
+    const rad = slotAngle.value ?? 0;
+    const dx = Math.abs(straight * Math.cos(rad)) + hw;
+    const dy = Math.abs(straight * Math.sin(rad)) + hw;
+    return ok({ xMin: spec.x - dx, xMax: spec.x + dx, yMin: spec.y - dy, yMax: spec.y + dy });
+  }
+  const xs = local.map((p) => p[0]);
+  const ys = local.map((p) => p[1]);
+  return ok({ xMin: Math.min(...xs), xMax: Math.max(...xs), yMin: Math.min(...ys), yMax: Math.max(...ys) });
+}
+
+/** Out-of-bounds message, or undefined if the whole outline lies inside the region. */
+function checkInBounds(b: Bounds2, ext: Extent): string | undefined {
+  if (b.xMin < -EPS || b.xMax > ext.uMax + EPS || b.yMin < -EPS || b.yMax > ext.vMax + EPS) {
+    return `cutout extent [${b.xMin.toFixed(3)}, ${b.xMax.toFixed(3)}]×[${b.yMin.toFixed(3)}, ${b.yMax.toFixed(3)}] lies outside region extent [0,${ext.uMax}]×[0,${ext.vMax}]`;
   }
   return undefined;
 }
 
 /**
- * Build the 3D cut tool: the local loop placed onto the region's bottom surface
- * (`origin + x·u + y·v − HAIR·n`), turned into a face, and extruded through the
- * sheet by `thickness + 2·HAIR` along +n. Using the world frame's `u`/`v`/`n` is
- * what lands the cut on the correct folded face.
+ * Build the 3D cut tool on the region's bottom surface, a hair below it
+ * (`origin + x·u + y·v − HAIR·n`), through the sheet by `thickness + 2·HAIR` along
+ * +n. Using the world frame's `u`/`v`/`n` is what lands the cut on the correct
+ * folded face. A hole is a true cylinder and an obround slot has true arcs, so a
+ * round cutout adds one or two curved faces to the solid, not one planar face for
+ * each segment of its developed loop.
  */
-async function buildTool(local: Pt2[], f: FlatFrame, thickness: number): Promise<Result<Solid>> {
+async function buildTool(
+  spec: CutoutSpec,
+  local: Pt2[],
+  f: FlatFrame,
+  thickness: number
+): Promise<Result<Solid>> {
   const base = vecAdd(f.origin, vecScale(f.n, -HAIR));
-  const worldPts: Vec3[] = local.map(([x, y]) =>
-    vecAdd(vecAdd(base, vecScale(f.u, x)), vecScale(f.v, y))
-  );
-  const edges = [];
-  for (let i = 0; i < worldPts.length; i += 1) {
-    const a = worldPts[i];
-    const b = worldPts[(i + 1) % worldPts.length];
-    if (a === undefined || b === undefined) {
-      return err(validationError('CUTOUT_TOOL_FAILED', 'failed to index cutout loop points'));
-    }
-    edges.push(line(a, b));
-  }
-  const wire = wireLoop(edges);
-  if (!wire.ok) return wire;
-  if (!isPlanarWire(wire.value)) {
-    return err(validationError('CUTOUT_TOOL_FAILED', 'cutout profile wire is not planar'));
-  }
-  const profile = face(wire.value);
-  if (!profile.ok) return profile;
+  const toWorld = ([x, y]: Pt2): Vec3 => vecAdd(vecAdd(base, vecScale(f.u, x)), vecScale(f.v, y));
   const depth = thickness + 2 * HAIR;
+
+  if (spec.kind === 'hole') {
+    try {
+      const cyl = await cylinder(spec.diameter / 2, depth, { at: toWorld([spec.x, spec.y]), axis: f.n });
+      return ok(cyl as Solid);
+    } catch (e) {
+      return err(kernelError('CUTOUT_TOOL_FAILED', `cylinder tool: ${e instanceof Error ? e.message : String(e)}`));
+    }
+  }
+
   try {
+    const edges: Edge[] =
+      spec.kind === 'slot' && spec.round === true
+        ? await obroundEdges(spec, toWorld)
+        : polylineEdges(local, toWorld);
+    const wire = wireLoop(edges);
+    if (!wire.ok) return wire;
+    if (!isPlanarWire(wire.value)) {
+      return err(validationError('CUTOUT_TOOL_FAILED', 'cutout profile wire is not planar'));
+    }
+    const profile = face(wire.value);
+    if (!profile.ok) return profile;
     return ok((await extrude(profile.value, [f.n[0] * depth, f.n[1] * depth, f.n[2] * depth])) as Solid);
   } catch (e) {
     return err(kernelError('CUTOUT_TOOL_FAILED', `extrude tool: ${e instanceof Error ? e.message : String(e)}`));
   }
 }
 
-/** Developed-plane {@link Frame2} of a region (base or flange) via the unfold layout. */
-function developedFrame(part: SheetMetalPart, regionId: string, tree?: FeatureTree): Result<Frame2> {
-  const treeResult = tree !== undefined ? ok(tree) : featureTree(part);
-  if (!treeResult.ok) return treeResult;
-  const layout = layoutTree(part, treeResult.value, part.baseLength, part.width);
-  if (!layout.ok) return layout;
-  const placed = layout.value.flats.find((p) => p.id === regionId);
+function polylineEdges(local: Pt2[], toWorld: (p: Pt2) => Vec3): Edge[] {
+  const pts = local.map(toWorld);
+  return pts.map((a, i) => line(a, pts[(i + 1) % pts.length] ?? a));
+}
+
+/**
+ * Edges of an obround slot: two straight sides joined by two semicircles of radius
+ * `width/2`. A slot as wide as it is long has no straight side, so it is two
+ * semicircles (a circle).
+ */
+async function obroundEdges(
+  spec: Extract<CutoutSpec, { kind: 'slot' }>,
+  toWorld: (p: Pt2) => Vec3
+): Promise<Edge[]> {
+  const hw = spec.width / 2;
+  const straight = Math.max(spec.length / 2 - hw, 0);
+  const slotAngle = tryResolveAnglePair(spec, 'angle', { defaultDeg: 0, label: 'slot' });
+  const rad = slotAngle.ok ? (slotAngle.value ?? 0) : 0;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  const at = (x: number, y: number): Vec3 => toWorld([spec.x + x * c - y * s, spec.y + x * s + y * c]);
+
+  const rightBottom = at(straight, -hw);
+  const rightTop = at(straight, hw);
+  const leftTop = at(-straight, hw);
+  const leftBottom = at(-straight, -hw);
+  // Tangent at the bottom-right start of each arc points along the slot's rotated +x.
+  const worldX = vecSub(toWorld([c, s]), toWorld([0, 0]));
+  const tang = (sign: number): [number, number, number] => {
+    const t = vecScale(worldX, sign);
+    return [t[0], t[1], t[2]];
+  };
+  const vec = (p: Vec3): [number, number, number] => [p[0], p[1], p[2]];
+  const edges: Edge[] = [(await tangentArc(vec(rightBottom), tang(1), vec(rightTop))) as Edge];
+  if (straight > EPS) edges.push(line(rightTop, leftTop));
+  edges.push((await tangentArc(vec(leftTop), tang(-1), vec(leftBottom))) as Edge);
+  if (straight > EPS) edges.push(line(leftBottom, rightBottom));
+  return edges;
+}
+
+/** Developed-plane {@link Frame2} of a region (base or flange) in the unfold layout. */
+function developedFrame(layout: TreeLayout, regionId: string): Result<Frame2> {
+  const placed = layout.flats.find((p) => p.id === regionId);
   if (placed === undefined) {
     return err(validationError('UNKNOWN_REGION', `developedFrame: region '${regionId}' missing from layout`));
   }

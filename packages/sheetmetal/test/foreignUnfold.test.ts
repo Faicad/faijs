@@ -8,6 +8,7 @@ import {box, fuse} from '@faicad/faijs/api';
 import { authorPart } from '../src/authorFns.js';
 import { unfold } from '../src/unfoldFns.js';
 import { fitCylinder, unfoldForeignSolid } from '../src/foreignUnfoldFns.js';
+import { addCutouts } from '../src/cutoutFns.js';
 import { fromSolid } from '../src/facade.js';
 import type { AuthorSpec } from '../src/authorFns.js';
 
@@ -61,6 +62,23 @@ describe('fitCylinder — accuracy vs a known primitive', () => {
     // Axis direction up to sign.
     const aligned = Math.abs(fit.axisDir[0] * inv + fit.axisDir[1] * inv + fit.axisDir[2] * inv);
     expect(aligned).toBeCloseTo(1, 5);
+  });
+
+  it.each([1.5, 4])('recovers a radius-%s cylinder placed far from the origin', async (radius) => {
+    const cyl = await cylinder(radius, 6, { at: [620, 637, 1022], axis: [0, 1, 0] });
+    const face = cylindricalFace(cyl as Solid);
+    expect(face).toBeDefined();
+    if (face === undefined) return;
+
+    const fit = fitCylinder(face);
+    expect(fit).not.toBeNull();
+    if (fit === null) return;
+
+    expect(fit.radius).toBeCloseTo(radius, 6);
+    expect(Math.abs(fit.axisDir[1])).toBeCloseTo(1, 6);
+    expect(fit.residual).toBeLessThan(1e-6);
+    expect(fit.axisOrigin[0]).toBeCloseTo(620, 6);
+    expect(fit.axisOrigin[2]).toBeCloseTo(1022, 6);
   });
 
   it('returns null for a non-cylindrical (spherical) face', async () => {
@@ -241,6 +259,73 @@ describe('unfoldForeignSolid — honest scope (no silently-wrong answer)', async
     expect(result.value.warnings.some((w) => w.code === 'UNSUPPORTED_FACE')).toBe(true);
     // It's a supported-class limit, not a corrupt B-rep.
     expect(result.value.warnings.some((w) => w.code === 'INVALID_SOLID')).toBe(false);
+  });
+});
+
+describe('unfoldForeignSolid — assembly placement and through-sheet cylinders', async () => {
+  it('detects and unfolds a part moved far from the origin', async () => {
+    const spec: AuthorSpec = {
+      thickness: 1.5,
+      base: { length: 60, width: 30 },
+      flanges: [
+        { id: 'left', length: 18, angleDeg: 90, rule, side: 'xmin' },
+        { id: 'right', length: 18, angleDeg: 90, rule, side: 'xmax' },
+      ],
+    };
+    const part = await authorPart(spec);
+    expect(part.ok).toBe(true);
+    if (!part.ok) return;
+    const authored = unfold(part.value);
+    const moved = await translate(part.value.solid as Solid, [600, 600, 1000]);
+    const foreign = await unfoldForeignSolid(moved as Solid, { kFactor: 0.5 });
+    expect(foreign.ok).toBe(true);
+    if (!foreign.ok || !authored.ok) return;
+    expect(foreign.value.report.bends).toHaveLength(2);
+    expect(foreign.value.warnings).toEqual([]);
+    expect(foreign.value.pattern.developedArea).toBeCloseTo(authored.value.pattern.developedArea, 2);
+  });
+
+  it('reads a part with a round hole and an obround slot without a warning', async () => {
+    const plain = await authorPart({
+      thickness: 1,
+      base: { length: 80, width: 50 },
+      flanges: [
+        { id: 'a', length: 20, angleDeg: 90, rule, side: 'xmax' },
+        { id: 'b', length: 20, angleDeg: 90, rule, side: 'ymax' },
+      ],
+    });
+    expect(plain.ok).toBe(true);
+    if (!plain.ok) return;
+    const cut = await addCutouts(plain.value, [
+      { kind: 'hole', region: 'base', x: 20, y: 20, diameter: 6 },
+      { kind: 'hole', region: 'a', x: 25, y: 10, diameter: 5 },
+      { kind: 'slot', region: 'b', x: 40, y: 10, length: 12, width: 4, round: true },
+    ]);
+    expect(cut.ok).toBe(true);
+    if (!cut.ok) return;
+
+    const foreign = await unfoldForeignSolid(cut.value.solid as Solid, { kFactor: rule.kFactor });
+    expect(foreign.ok).toBe(true);
+    if (!foreign.ok) return;
+    expect(foreign.value.warnings).toEqual([]);
+    expect(foreign.value.pattern.bendLines).toHaveLength(2);
+    // The foreign reader takes the area from the faces, which now carry true circles.
+    const removed = Math.PI * 9 + Math.PI * 6.25 + (8 * 4 + Math.PI * 4);
+    const whole = await unfoldForeignSolid(plain.value.solid as Solid, { kFactor: rule.kFactor });
+    expect(whole.ok).toBe(true);
+    if (!whole.ok) return;
+    expect(whole.value.pattern.developedArea - foreign.value.pattern.developedArea).toBeCloseTo(removed, 2);
+  });
+
+  it('keeps the warning for a boss on one face of a plate', async () => {
+    const plate = await box({ width: 40, depth: 30, height: 1 });
+    const boss = await cylinder(1, 1, { at: [20, 15, 1], axis: [0, 0, 1] });
+    const solid = await fuse(plate, boss);
+    const foreign = await unfoldForeignSolid(solid as Solid, { kFactor: 0.5 });
+    expect(foreign.ok).toBe(true);
+    if (!foreign.ok) return;
+    const codes = foreign.value.warnings.map((w) => w.code);
+    expect(codes).toContain('DETECTION_INCOMPLETE');
   });
 });
 

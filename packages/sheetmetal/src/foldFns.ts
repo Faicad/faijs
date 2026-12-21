@@ -15,7 +15,7 @@ import type {
 import { authorPart, type AuthorSpec, type FlangeSpec } from './authorFns.js';
 import { tryResolveAnglePair, angleRadOf, radToDeg } from './angles.js';
 import { addBendRelief } from './reliefFns.js';
-import { addCutout } from './cutoutFns.js';
+import { addCutouts } from './cutoutFns.js';
 import { addTab } from './tabFns.js';
 import { addForm } from './formFns.js';
 import { featureTree, ROOT_FLAT_ID } from './featureTreeFns.js';
@@ -87,18 +87,19 @@ export async function foldWithWarnings(input: FlatInput): Promise<Result<FoldRes
   }
 
   // Re-apply recorded cutouts (in region-local coords) so a cutout'd part folds
-  // back into the same solid + recorded feature, exactly as `addCutout` produces.
-  for (const spec of input.baseCutouts ?? []) {
-    const cutResult = await addCutout(part, { ...spec, region: ROOT_FLAT_ID });
+  // back into the same solid + recorded feature, exactly as `addCutouts` produces.
+  if ((input.baseCutouts ?? []).length > 0) {
+    const baseSpecs = (input.baseCutouts ?? []).map((spec) => ({ ...spec, region: ROOT_FLAT_ID }));
+    const cutResult = await addCutouts(part, baseSpecs);
     if (!cutResult.ok) return cutResult;
     part = cutResult.value;
   }
   for (const region of input.regions) {
-    for (const spec of region.cutouts ?? []) {
-      const cutResult = await addCutout(part, { ...spec, region: region.id });
-      if (!cutResult.ok) return cutResult;
-      part = cutResult.value;
-    }
+    if ((region.cutouts ?? []).length === 0) continue;
+    const specs = (region.cutouts ?? []).map((spec) => ({ ...spec, region: region.id }));
+    const cutResult = await addCutouts(part, specs);
+    if (!cutResult.ok) return cutResult;
+    part = cutResult.value;
   }
 
   // Re-apply recorded tabs (additive protrusions) and form features so a tab'd /

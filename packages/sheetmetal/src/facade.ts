@@ -26,6 +26,7 @@ import {
   autoReliefs,
   relieveCorner,
   addCutout,
+  addCutouts,
   addHole,
   addSlot,
   addPolygonCutout,
@@ -145,6 +146,15 @@ class SheetMetalPartHandle {
    */
   async cutout(spec: CutoutSpec): Promise<SheetMetalPartHandle> {
     return new SheetMetalPartHandle(unwrapOrThrow(await addCutout(this.part, spec)));
+  }
+
+  /**
+   * Punch many cutouts through their regions in one boolean cut.
+   * @param specs - the cutout definitions.
+   * @returns a new `SheetMetalPartHandle` carrying the part with the cutouts punched.
+   */
+  async cutouts(specs: readonly CutoutSpec[]): Promise<SheetMetalPartHandle> {
+    return new SheetMetalPartHandle(unwrapOrThrow(await addCutouts(this.part, specs)));
   }
 
   /**
@@ -478,6 +488,15 @@ class SheetMetalBuilder {
    */
   async cutout(spec: CutoutSpec): Promise<SheetMetalPartHandle> {
     return (await this.build()).cutout(spec);
+  }
+
+  /**
+   * Build the part and punch many cutouts through their regions in one boolean cut.
+   * @param specs - the cutout definitions.
+   * @returns a `SheetMetalPartHandle` carrying the part with the cutouts punched.
+   */
+  async cutouts(specs: readonly CutoutSpec[]): Promise<SheetMetalPartHandle> {
+    return (await this.build()).cutouts(specs);
   }
 
   /**
