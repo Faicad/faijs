@@ -49,6 +49,46 @@ describe('computeStraightSkeleton', () => {
     expect(skeleton.nodes.length).toBeGreaterThanOrEqual(1)
   })
 
+  it('square collapses all four corners at one event into a single apex', () => {
+    const skeleton = unwrap(
+      computeStraightSkeleton([
+        { x: 0, y: 0 },
+        { x: 20, y: 0 },
+        { x: 20, y: 20 },
+        { x: 0, y: 20 },
+      ])
+    )
+    // 四边同时收拢：只能有一个中心节点 (10,10,h=10)，不能出现旧实现的伪节点 (10,16.67,h=0)。
+    expect(skeleton.nodes.length).toBe(1)
+    expect(skeleton.nodes[0]!.x).toBeCloseTo(10, 6)
+    expect(skeleton.nodes[0]!.y).toBeCloseTo(10, 6)
+    expect(skeleton.nodes[0]!.height).toBeCloseTo(10, 6)
+    expect(skeleton.faces.length).toBe(4)
+    for (const f of skeleton.faces) {
+      expect(f.vertices.length).toBe(3)
+      expect(f.heights[0]).toBe(0)
+      expect(f.heights[1]).toBe(0)
+      expect(f.heights[2]).toBeCloseTo(10, 6)
+    }
+  })
+
+  it('rectangle produces two ridge nodes at the short-edge collapse time (height 5)', () => {
+    const skeleton = unwrap(
+      computeStraightSkeleton([
+        { x: 0, y: 0 },
+        { x: 20, y: 0 },
+        { x: 20, y: 10 },
+        { x: 0, y: 10 },
+      ])
+    )
+    expect(skeleton.nodes.length).toBe(2)
+    const ridge = skeleton.nodes.map((n) => [n.x, n.y, n.height].map((v) => Math.round(v * 1e6) / 1e6))
+    expect(ridge).toContainEqual([5, 5, 5])
+    expect(ridge).toContainEqual([15, 5, 5])
+    expect(skeleton.faces.length).toBe(4)
+    for (const f of skeleton.faces) expect(Math.max(...f.heights)).toBeCloseTo(5, 6)
+  })
+
   it('handles degenerate input (fewer than 3 vertices)', () => {
     expect(unwrap(computeStraightSkeleton([])).faces.length).toBe(0)
     expect(unwrap(computeStraightSkeleton([{ x: 0, y: 0 }])).faces.length).toBe(0)

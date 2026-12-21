@@ -369,8 +369,10 @@ export function twistExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
   }
   const extrusionLength = vecLength(n)
   const pitch = ((2 * Math.PI) / Math.abs(angle)) * extrusionLength
-  // brepjs 语义：主 spine=直线、auxiliary=helix，sweepPipeShell 传对象参数
-  // （occt-wasm 运行时接受 auxiliary 键；d.ts 窄签名用 as never 绕过）
+  // brepjs 语义：主 spine=直线、auxiliary=helix 导向线 → 截面按引导线扭转。
+  // 旧实现调 sweepPipeShell(w, spine, { auxiliary: helix })：第三参是 boolean
+  // `freenet`，对象被当真值、auxiliary 被完全忽略 → 退化成直柱（扭转未施加）。
+  // 改用 occt-wasm sweepOriented(Auxiliary, auxSpine=helix)。
   const endPointTwist: Vec3 = [c[0] + n[0], c[1] + n[1], c[2] + n[2]]
   const spine = makeSpineWire(kernel, c, endPointTwist)
   const axisDir = vecLength(n) > 1e-12 ? [n[0] / vecLength(n), n[1] / vecLength(n), n[2] / vecLength(n)] : [0, 0, 1]
@@ -382,7 +384,15 @@ export function twistExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
       extrusionLength,
       1,
     )
-    const h = getOcctKernel().sweepPipeShell(w as never, spine as never, { auxiliary: helix } as never) as unknown as BrepHandle
+    // 用辅助导向线决定截面朝向：Auxiliary(3)，接触关系 None。
+    const h = getOcctKernel().sweepOriented(
+      w as never,
+      spine as never,
+      SWEEP_MODE_CODE.auxiliary as never,
+      undefined as never,
+      helix as never,
+      { curvilinearEquivalence: false, guideContact: SWEEP_CONTACT_CODE.none } as never,
+    ) as unknown as BrepHandle
     getOcctKernel().release(helix as never)
     kernel.release(spine)
     return ok(h)

@@ -257,6 +257,36 @@ describe('G3 单元层（brep-operations 自有实现）', () => {
     kernel.release(wire.wrapped)
   })
 
+  it('twistExtrudeBrep：conformance 用例（10×10 方框 + 30° / z10）→ 真实扭转（area 604.5234、bbox ±1.8301）', () => {
+    const pts: [number, number, number][] = [
+      [0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0],
+    ]
+    const edges = pts.map((p, i) =>
+      kernel.makeLineEdge(
+        { x: p[0], y: p[1], z: p[2] },
+        { x: pts[(i + 1) % 4]![0], y: pts[(i + 1) % 4]![1], z: pts[(i + 1) % 4]![2] },
+      ),
+    )
+    const wire = kernel.makeWire(edges)
+    for (const e of edges) kernel.release(e)
+    const r = twistExtrudeBrep({ wrapped: wire }, Math.PI / 6, [5, 5, 0], [0, 0, 10])
+    expect(r.ok).toBe(true)
+    const h = (r as { ok: true; value: BrepHandle }).value
+    expect(kernel.isValid(h)).toBe(true)
+    expect(kernel.getVolume(h)).toBeCloseTo(1000, 1)
+    // 扭转后侧面积 > 直柱 600，与 Fusion 原生 604.5234 对齐
+    expect(kernel.getSurfaceArea(h)).toBeCloseTo(604.5234, 2)
+    const bb = getSolidBoundingBox(kernel, h)
+    expect(bb.min[0]).toBeCloseTo(-1.8301272, 4)
+    expect(bb.max[0]).toBeCloseTo(11.8301272, 4)
+    expect(bb.min[1]).toBeCloseTo(-1.8301272, 4)
+    expect(bb.max[1]).toBeCloseTo(11.8301272, 4)
+    expect(bb.min[2]).toBeCloseTo(0, 4)
+    expect(bb.max[2]).toBeCloseTo(10, 4)
+    kernel.release(h)
+    kernel.release(wire)
+  })
+
   it('twistExtrudeBrep：负角度 → TWIST_NEGATIVE_ANGLE_UNSUPPORTED', () => {
     const wire = boxWire()
     const r = twistExtrudeBrep(wire, -Math.PI / 2, [0, 0, 0], [0, 0, 25])

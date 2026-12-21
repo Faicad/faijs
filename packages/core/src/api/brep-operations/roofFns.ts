@@ -240,7 +240,10 @@ const angle = (options as { angle?: number } | undefined)?.angle ?? Math.PI / 4
       const solid = kernel.sewAndSolidify(triFaces, 1e-6)
       const fixed = kernel.fixShape(solid)
       if (fixed !== solid) kernel.release(solid)
-      return ok(fixed)
+      // 三角化产生的共面碎片（底面/四边形侧面）合并回单一面，得到 4 侧面 + 1 底面。
+      const unified = kernel.unifySameDomain(fixed)
+      if (unified !== fixed) kernel.release(fixed)
+      return ok(unified)
     } catch (solidifyErr) {
       try {
         const sewn = kernel.sew(triFaces, 1e-6)

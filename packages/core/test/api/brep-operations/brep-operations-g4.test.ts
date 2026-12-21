@@ -138,6 +138,64 @@ describe('G4 单元层（brep-operations 自有实现）', () => {
     kernel.release(wire.wrapped)
   })
 
+  it('roofBrep：20×20 方框 + 45° → 正四棱锥（volume 1333.3333 / area 965.6854 / 5 面）', () => {
+    const pts: [number, number, number][] = [
+      [0, 0, 0], [20, 0, 0], [20, 20, 0], [0, 20, 0],
+    ]
+    const edges = pts.map((p, i) =>
+      kernel.makeLineEdge(
+        { x: p[0], y: p[1], z: p[2] },
+        { x: pts[(i + 1) % 4]![0], y: pts[(i + 1) % 4]![1], z: pts[(i + 1) % 4]![2] },
+      ),
+    )
+    const wire = kernel.makeWire(edges)
+    for (const e of edges) kernel.release(e)
+    const r = roofBrep({ wrapped: wire }, { angle: Math.PI / 4 })
+    expect(r.ok).toBe(true)
+    const h = (r as { ok: true; value: BrepHandle }).value
+    expect(kernel.isValid(h)).toBe(true)
+    expect(kernel.getVolume(h)).toBeCloseTo(1333.3333, 3)
+    expect(kernel.getSurfaceArea(h)).toBeCloseTo(965.6854, 3)
+    expect(kernel.getSubShapes(h, 'face').length).toBe(5)
+    const bb = getSolidBoundingBox(kernel, h)
+    expect(bb.max[2]).toBeCloseTo(10, 6)
+    kernel.release(h)
+    kernel.release(wire)
+  })
+
+  it('removeHolesFromFace：20×20 面含 4×4 方孔 → 去孔后 area 400、4 edges、1 wire', () => {
+    const rectWire = (x0: number, y0: number, x1: number, y1: number): BrepHandle => {
+      const pts: [number, number, number][] = [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]]
+      const edges = pts.map((p, i) =>
+        kernel.makeLineEdge(
+          { x: p[0], y: p[1], z: p[2] },
+          { x: pts[(i + 1) % 4]![0], y: pts[(i + 1) % 4]![1], z: pts[(i + 1) % 4]![2] },
+        ),
+      )
+      const w = kernel.makeWire(edges)
+      for (const e of edges) kernel.release(e)
+      return w
+    }
+    const outer = rectWire(0, 0, 20, 20)
+    const inner = rectWire(8, 8, 12, 12)
+    const base = kernel.makeFace(outer)
+    const face = kernel.addHolesInFace(base, [inner])
+    expect(kernel.getSurfaceArea(face)).toBeCloseTo(384, 6)
+    expect(kernel.getSubShapes(face, 'wire').length).toBe(2)
+    const plain = kernel.removeHolesFromFace(face)
+    expect(kernel.isValid(plain)).toBe(true)
+    expect(kernel.getSurfaceArea(plain)).toBeCloseTo(400, 6)
+    expect(kernel.getSubShapes(plain, 'wire').length).toBe(1)
+    expect(kernel.getSubShapes(plain, 'edge').length).toBe(4)
+    expect(kernel.getSubShapes(plain, 'vertex').length).toBe(4)
+    expect(kernel.getSubShapes(plain, 'face').length).toBe(1)
+    kernel.release(plain)
+    kernel.release(face)
+    kernel.release(base)
+    kernel.release(outer)
+    kernel.release(inner)
+  })
+
   it('threadBrepOp：外螺纹 ridge fuse 螺杆 → 体积增大', () => {
     const r = threadBrepOp({ radius: 6, pitch: 2.5, height: 7.5 })
     expect(r.ok).toBe(true)

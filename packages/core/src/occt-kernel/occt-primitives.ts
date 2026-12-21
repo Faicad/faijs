@@ -774,9 +774,12 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
         ),
       ),
     removeHolesFromFace: (face) => {
-      // Native takes hole indices; removing ALL holes = all wires except outer.
+      // Native takes 0-based indices into the face's **hole wires** list (outer wire
+      // excluded). 旧实现把全 wire 下标 `1..n-1` 传进去 → 越界，native 原样返回带孔面
+      //（area 384、8 edges 不变）。孔数 = wires - 1（一个外环），索引 0..holeCount-1。
       const wires = k.getSubShapes(asShape(face), 'wire')
-      const indices = wires.map((_, i) => i).filter((i) => i > 0)
+      const holeCount = Math.max(0, wires.length - 1)
+      const indices = Array.from({ length: holeCount }, (_, i) => i)
       return asHandle(k.removeHolesFromFace(asShape(face), indices))
     },
     reverseShape: (shape) => asHandle(k.reverseShape(asShape(shape))),

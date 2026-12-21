@@ -115,6 +115,14 @@ function bisector(poly: SkPoint2D[], i: number): { dx: number; dy: number } {
 // LAV (List of Active Vertices)
 // ---------------------------------------------------------------------------
 
+/** A point moving at constant velocity bx/by (wavefront vertex). */
+interface MovingPoint {
+  x: number;
+  y: number;
+  bx: number;
+  by: number;
+}
+
 interface LavNode {
   x: number;
   y: number;
@@ -201,7 +209,7 @@ interface SkEvent {
 }
 
 /** Time at which two moving bisectors from nodeA and nodeB intersect. */
-function bisectorIntersectTime(a: LavNode, b: LavNode): number | null {
+function bisectorIntersectTime(a: MovingPoint, b: MovingPoint): number | null {
   const ddx = a.bx - b.bx;
   const ddy = a.by - b.by;
   const dxp = b.x - a.x;
@@ -312,6 +320,9 @@ function computeEvents(lavNodes: LavNode[]): SkEvent[] {
  * The polygon vertices must define a simple (non-self-intersecting) polygon.
  * They will be reordered to CCW if necessary.
  *
+ * 凸多边形走 `computeConvexSkeleton`（波前事件推进 + 同时收拢合并）；
+ * 凹多边形保留原 LAV 事件算法。
+ *
  * @param polygon - The input polygon vertices.
  * @returns The computed straight skeleton.
  */
@@ -333,10 +344,178 @@ export function computeStraightSkeleton(polygon: SkPoint2D[]): Result<StraightSk
   }
 }
 
+/** True when every turn of the CCW polygon is left or straight (no reflex vertex). */
+function isConvexPolygon(poly: SkPoint2D[]): boolean {
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const a = polyAt(poly, i);
+    const b = polyAt(poly, i + 1);
+    const c = polyAt(poly, i + 2);
+    if (cross2(b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y) < -EPS) return false;
+  }
+  return true;
+}
+
+interface ConvexWaveNode {
+  x: number;
+  y: number;
+  bx: number;
+  by: number;
+  members: number[];
+}
+
+/**
+ * Convex polygon straight skeleton via wavefront events.
+ *
+ * 关键点：事件时间相对当前波前位置，处理事件时必须先沿角平分线推进**所有**
+ * 活动顶点，再合并重合顶点（正方形四边同时收拢、矩形短边两端同时塌陷等退化情形），
+ * 新节点高度使用累计时间。旧实现只移动事件涉及的两个顶点、高度直接用相对时间，
+ * 导致 20×20 正方形 45° 屋顶生成伪节点 (10,16.67,h0) 与重叠面。
+ */
+function computeConvexSkeleton(poly: SkPoint2D[]): StraightSkeleton {
+  const n = poly.length;
+  const skeletonNodes: SkeletonNode[] = [];
+  const vertexToSkelNodes: number[][] = Array.from({ length: n }, () => []);
+
+  let extent = 0;
+  for (const p of poly) extent = Math.max(extent, Math.abs(p.x), Math.abs(p.y));
+  const mergeTol = 1e-7 * Math.max(1, extent);
+
+  const wave: ConvexWaveNode[] = poly.map((p, i) => {
+    const b = bisector(poly, i);
+    return { x: p.x, y: p.y, bx: b.dx, by: b.dy, members: [i] };
+  });
+  let elapsed = 0;
+
+  while (wave.length >= 3) {
+    let tMin = Infinity;
+    for (let i = 0; i < wave.length; i++) {
+      const a = wave[i];
+      const b = wave[(i + 1) % wave.length];
+      if (!a || !b) continue;
+      const t = bisectorIntersectTime(a, b);
+      if (t !== null && t > EPS && t < tMin) tMin = t;
+    }
+    if (!Number.isFinite(tMin)) break;
+
+    for (const nd of wave) {
+      nd.x += tMin * nd.bx;
+      nd.y += tMin * nd.by;
+    }
+    elapsed += tMin;
+
+    // 合并本事件中所有重合的相邻顶点（可能出现整圈同时收拢）。
+    const touched = new Set<ConvexWaveNode>();
+    let merged = true;
+    while (merged && wave.length > 1) {
+      merged = false;
+      for (let i = 0; i < wave.length; i++) {
+        const a = wave[i];
+        const b = wave[(i + 1) % wave.length];
+        if (!a || !b || a === b) continue;
+        if (Math.hypot(b.x - a.x, b.y - a.y) <= mergeTol) {
+          a.members.push(...b.members);
+          wave.splice((i + 1) % wave.length, 1);
+          touched.add(a);
+          merged = true;
+          break;
+        }
+      }
+    }
+
+    for (const nd of touched) {
+      const idx = skeletonNodes.length;
+      skeletonNodes.push({ x: nd.x, y: nd.y, height: elapsed });
+      for (const m of nd.members) vertexToSkelNodes[m]?.push(idx);
+    }
+
+    if (wave.length < 3) break;
+
+    // 波前拓扑变化后按新多边形重算各顶点角平分线速度。
+    const wavePoly = wave.map((p) => ({ x: p.x, y: p.y }));
+    for (let i = 0; i < wave.length; i++) {
+      const b = bisector(wavePoly, i);
+      const nd = wave[i];
+      if (nd) {
+        nd.bx = b.dx;
+        nd.by = b.dy;
+      }
+    }
+  }
+
+  return assembleSkeleton(poly, skeletonNodes, vertexToSkelNodes);
+}
+
+/** 由每个原始顶点的骨架节点链组装面（每边一个面）并去重骨架节点。 */
+function assembleSkeleton(
+  poly: SkPoint2D[],
+  skeletonNodes: SkeletonNode[],
+  vertexToSkelNodes: number[][]
+): StraightSkeleton {
+  const n = poly.length;
+  const faces: SkeletonFace[] = [];
+
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const pi = polyAt(poly, i);
+    const pj = polyAt(poly, j);
+    const faceVerts: SkPoint2D[] = [pi, pj];
+    const faceHeights: number[] = [0, 0];
+
+    const jNodes = vertexToSkelNodes[j];
+    const iNodes = vertexToSkelNodes[i];
+
+    if (jNodes) {
+      for (const ni of jNodes) {
+        const sn = skeletonNodes[ni];
+        if (!sn) continue;
+        const lastVert = faceVerts[faceVerts.length - 1];
+        if (lastVert && len2(sn.x - lastVert.x, sn.y - lastVert.y) <= EPS) continue;
+        faceVerts.push({ x: sn.x, y: sn.y });
+        faceHeights.push(sn.height);
+      }
+    }
+
+    if (iNodes) {
+      for (let k = iNodes.length - 1; k >= 0; k--) {
+        const idx = iNodes[k];
+        if (idx === undefined) continue;
+        const sn = skeletonNodes[idx];
+        if (!sn) continue;
+        const lastVert = faceVerts[faceVerts.length - 1];
+        if (!lastVert) continue;
+        const dist = len2(sn.x - lastVert.x, sn.y - lastVert.y);
+        if (dist > EPS) {
+          faceVerts.push({ x: sn.x, y: sn.y });
+          faceHeights.push(sn.height);
+        }
+      }
+    }
+
+    if (faceVerts.length >= 3) {
+      faces.push({ vertices: faceVerts, heights: faceHeights });
+    }
+  }
+
+  // Deduplicate skeleton nodes
+  const uniqueNodes: SkeletonNode[] = [];
+  for (const sn of skeletonNodes) {
+    const exists = uniqueNodes.some(
+      (un) => Math.abs(un.x - sn.x) < 0.01 && Math.abs(un.y - sn.y) < 0.01
+    );
+    if (!exists) {
+      uniqueNodes.push(sn);
+    }
+  }
+
+  return { nodes: uniqueNodes, faces };
+}
+
 /** Internal implementation — may throw on degenerate polygon indices. */
 function computeStraightSkeletonImpl(polygon: SkPoint2D[]): StraightSkeleton {
   const poly = ensureCCW(polygon);
   const n = poly.length;
+  if (isConvexPolygon(poly)) return computeConvexSkeleton(poly);
 
   const skeletonNodes: SkeletonNode[] = [];
   const vertexToSkelNodes: number[][] = Array.from({ length: n }, () => []);
@@ -502,60 +681,5 @@ function computeStraightSkeletonImpl(polygon: SkPoint2D[]): StraightSkeleton {
     }
   }
 
-  // Build faces: one face per original edge
-  const faces: SkeletonFace[] = [];
-
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const pi = polyAt(poly, i);
-    const pj = polyAt(poly, j);
-    const faceVerts: SkPoint2D[] = [pi, pj];
-    const faceHeights: number[] = [0, 0];
-
-    const jNodes = vertexToSkelNodes[j];
-    const iNodes = vertexToSkelNodes[i];
-
-    if (jNodes) {
-      for (const ni of jNodes) {
-        const sn = skeletonNodes[ni];
-        if (sn) {
-          faceVerts.push({ x: sn.x, y: sn.y });
-          faceHeights.push(sn.height);
-        }
-      }
-    }
-
-    if (iNodes) {
-      for (let k = iNodes.length - 1; k >= 0; k--) {
-        const idx = iNodes[k];
-        if (idx === undefined) continue;
-        const sn = skeletonNodes[idx];
-        if (!sn) continue;
-        const lastVert = faceVerts[faceVerts.length - 1];
-        if (!lastVert) continue;
-        const dist = len2(sn.x - lastVert.x, sn.y - lastVert.y);
-        if (dist > EPS) {
-          faceVerts.push({ x: sn.x, y: sn.y });
-          faceHeights.push(sn.height);
-        }
-      }
-    }
-
-    if (faceVerts.length >= 3) {
-      faces.push({ vertices: faceVerts, heights: faceHeights });
-    }
-  }
-
-  // Deduplicate skeleton nodes
-  const uniqueNodes: SkeletonNode[] = [];
-  for (const sn of skeletonNodes) {
-    const exists = uniqueNodes.some(
-      (un) => Math.abs(un.x - sn.x) < 0.01 && Math.abs(un.y - sn.y) < 0.01
-    );
-    if (!exists) {
-      uniqueNodes.push(sn);
-    }
-  }
-
-  return { nodes: uniqueNodes, faces };
+  return assembleSkeleton(poly, skeletonNodes, vertexToSkelNodes);
 }
