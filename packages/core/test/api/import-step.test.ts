@@ -75,6 +75,14 @@ describe('import_step: contract errors', () => {
     configureBackends(makeBackends('auto', undefined, fakeAssets))
     await expect(importStepImpl({ path: '' })).rejects.toThrow(/path \(string\) is required/)
   })
+
+  it('path-string form → OpError E_ARGS with object-form hint', async () => {
+    configureBackends(makeBackends('auto', undefined, fakeAssets))
+    await expect(importStepImpl('x.step' as unknown as Record<string, unknown>)).rejects.toThrow(OpError)
+    await expect(importStepImpl('x.step' as unknown as Record<string, unknown>)).rejects.toThrow(/cad\.import_step\(\{ path: "x\.step" \}\)/)
+    await expect(importStepImpl('x.step' as unknown as Record<string, unknown>)).rejects.toThrow(/string form is incompatible/)
+    await expect(importStepImpl(null as unknown as Record<string, unknown>)).rejects.toThrow(/expects an options object/)
+  })
 })
 
 // ── L2：导出 op（defineOp 包装层）的参数覆盖 ──

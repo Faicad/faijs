@@ -10,6 +10,13 @@ export { runStepTool, runStepToolsBatch } from './tools'
 export type { StepToolCall, StepToolContext } from './tools'
 export { verifyCandidate, checkStaticGate, stripCommentsAndStrings } from './verify'
 export type { StepVerifyContext, StepVerifyOutput, StepVerifyRuntimeResult, StaticGateResult } from './verify'
+export { generateFaijsSkeleton } from './skeleton'
+export type {
+  SkeletonSolidSpec,
+  FaijsSkeletonInput,
+  FaijsSkeletonOptions,
+  FaijsSkeletonInputLike,
+} from './skeleton'
 export type {
   Vec3,
   BBox6,

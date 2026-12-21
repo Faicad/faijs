@@ -171,6 +171,25 @@ async function importStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): P
  * @returns 持 OCCT 句柄的几何（非实体亦可）。
  */
 export async function importStepImpl(params: Record<string, unknown>): Promise<Shape> {
+  if (params === null || typeof params !== 'object' || Array.isArray(params)) {
+    if (typeof params === 'string') {
+      throw new OpError(
+        'import_step',
+        'E_ARGS',
+        `[api/import_step] expects a single options object, not a path string. ` +
+          `Use cad.import_step({ path: ${JSON.stringify(params)} }) instead — the string form is ` +
+          'incompatible because options (assembly / normalize / heal / diagnose) must travel with the path. ' +
+          `Example: cad.import_step({ path: ${JSON.stringify(params)}, normalize: true })`,
+      )
+    }
+    const got = params === null ? 'null' : Array.isArray(params) ? 'array' : typeof params
+    throw new OpError(
+      'import_step',
+      'E_ARGS',
+      `[api/import_step] expects an options object like { path: 'model.step' }, got ${got}. ` +
+        `Use cad.import_step({ path: 'model.step' })`,
+    )
+  }
   const path = params.path
   if (typeof path !== 'string' || path.length === 0) {
     throw new OpError('import_step', 'E_ARGS', '[api/import_step] path (string) is required')
