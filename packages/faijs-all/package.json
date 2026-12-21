@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs-all",
-  "version": "0.51.5",
+  "version": "0.52.0",
   "description": "Umbrella package — bundles @faicad/faijs plus all publish-frozen family members (mesh, viewer, gears, fasteners, sheetmetal, cam) and the `faijs` CLI into one installable dependency",
   "keywords": [
     "cad",
@@ -37,7 +37,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@faicad/faijs": "^0.51.0",
+    "@faicad/faijs": "^0.52.0",
     "clipper-lib": "6.4.2"
   },
   "scripts": {
