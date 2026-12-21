@@ -1050,7 +1050,7 @@ export class CadRuntime {
       for (const [name, value] of Object.entries(ns)) {
         if (typeof value !== 'function') continue
         const meta = dualOpMetaOf(value)
-        if (!meta || (!meta.paramDims && !meta.retDim && !meta.spec)) continue
+        if (!meta || (!meta.paramDims && !meta.retDim && !meta.spec && !meta.argKeys && !meta.argKeySpec)) continue
         out[`${binding}.${name}`] = {
           paramDims: meta.paramDims,
           retDim: meta.retDim,
@@ -1058,6 +1058,8 @@ export class CadRuntime {
           ...(meta.argNames ? { argNames: meta.argNames } : {}),
           ...(meta.spec ? { spec: meta.spec } : {}),
           ...(meta.dimCheck ? { dimCheck: meta.dimCheck } : {}),
+          ...(meta.argKeys ? { argKeys: meta.argKeys } : {}),
+          ...(meta.argKeySpec ? { argKeySpec: meta.argKeySpec } : {}),
         }
       }
     }
@@ -2556,7 +2558,6 @@ export class CadRuntime {
     imports: ReadonlyArray<{ kind?: string; localName?: string; packageName?: string; specifier?: string }>,
   ): Promise<ExecutionResult | undefined> {
     const loader = this.ports.libLoader
-    if (!loader) return undefined
     for (const imp of imports) {
       if (imp.kind !== 'namespace') continue // named/default import 不作语句级绑定，不在此装载
       // 相对 specifier 属多文件通道（§4.5），不是库——留给 ModuleRegistry 处理，
@@ -2564,6 +2565,23 @@ export class CadRuntime {
       if (isRelativeSpecifier(imp.specifier ?? '')) continue
       if (!imp.localName) continue
       if (this.libs[imp.localName]) continue  // 已注册（宿主注入或此前自动装载）→ 不覆盖
+      if (!loader) {
+        return {
+          outputs: new Map(),
+          brepChain: this.brepChain!,
+          terminals: [],
+          infos: [],
+          failedAt: {
+            index: -1,
+            callee: imp.localName,
+            message:
+              `E_IMPORT: import specifier "${imp.specifier}" is not registered — ` +
+              `use a registered namespace (e.g. one of: ${Object.keys(this.libs).join(', ')}) ` +
+              'or registerLib() / libLoader before execute',
+          },
+          execution: { path: 'full', replayedUnits: 0, skippedUnits: 0 },
+        }
+      }
       let ns: LibNamespace
       try {
         ns = await loader.loadLib(imp.packageName ?? imp.specifier ?? '')

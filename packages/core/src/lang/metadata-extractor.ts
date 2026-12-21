@@ -23,7 +23,8 @@ import { matchKeepCall, matchMisplacedKeepCall } from './keep-statement'
 import { isHostVarRef, isHostParamRef, isHostCallRef, isHostExprRef } from './host-arg'
 import { ParseError } from './parse-error'
 import { fnv1a32 } from './fnv-hash'
-import { assertSecure, isSafeGlobalIdent, type SecurityPolicy } from './security-scanner'
+import { scanSource, isSafeGlobalIdent, type SecurityPolicy, type SecurityViolation } from './security-scanner'
+import type { OpArgKeySpec, OpTaggedArgKeySpec } from './arg-key-spec'
 import type { DimName, DimDecl, DimSpec } from '../units'
 import { SCRIPT_UNIT_NAMES, UNIT_DIM, UNIT_SCALE, SCRIPT_UNIT_TO_NAME } from '../units'
 import { PATTERN_MODE_KEYS, PATTERN_MODES, PATTERN_TAG_KEYS } from '../sketch/pattern-spec'
@@ -369,6 +370,29 @@ function tryFoldConstExpr(node: ASTNode, symbols: SymbolTable): FoldResult {
         case '??': return { ok: true, value: a === null ? right.value : left.value, usedParam, usedUnit }
         default: return { ok: false }
       }
+    }
+
+    case 'ArrayExpression': {
+      const out: unknown[] = []
+      let usedParam = false
+      let usedUnit = false
+      for (const el of (node.elements ?? []) as ASTNode[]) {
+        if (!el) return { ok: false } // holes are not statically foldable
+        if (el.type === 'SpreadElement') {
+          const inner = tryFoldConstExpr(el.argument, symbols)
+          if (!inner.ok || !Array.isArray(inner.value)) return { ok: false }
+          out.push(...inner.value)
+          usedParam = usedParam || inner.usedParam
+          usedUnit = usedUnit || inner.usedUnit
+          continue
+        }
+        const r = tryFoldConstExpr(el, symbols)
+        if (!r.ok) return { ok: false }
+        out.push(r.value)
+        usedParam = usedParam || r.usedParam
+        usedUnit = usedUnit || r.usedUnit
+      }
+      return { ok: true, value: out, usedParam, usedUnit }
     }
 
     case 'TemplateLiteral': {
@@ -1931,6 +1955,10 @@ export interface OpDimDecl {
   spec?: DimSpec
   /** D8+: 量纲校验模式：'error'（缺省，阻断）或 'warn'（警告不阻断）。 */
   dimCheck?: 'error' | 'warn'
+  /** 声明参数键闭集（对象形态/尾随选项对象；未声明的键 → E_ARGS_UNKNOWN_KEY）。 */
+  argKeys?: readonly string[]
+  /** 结构化键契约（按位置校验嵌套对象，如 cad.pattern 的规则对象）。 */
+  argKeySpec?: OpArgKeySpec
 }
 
 /** P4/P6: callee 名 → 量纲声明（供 extractMetadata 的 dimension pass 消费）。 */
@@ -2105,6 +2133,55 @@ function extractSetUnitsDeclaration(
   return { stmt, decls }
 }
 
+/** True when `name` appears as a bare call callee (`name(...)`, not `obj.name(...)`). */
+function isBareCallIdentifier(code: string, name: string): boolean {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = new RegExp(`\\b${escaped}\\s*\\(`, 'g')
+  let m: RegExpExecArray | null
+  while ((m = re.exec(code)) !== null) {
+    const before = code.slice(0, m.index).trimEnd()
+    if (!before.endsWith('.')) return true
+  }
+  return false
+}
+
+/**
+ * Security gate with language-contract precedence.
+ *
+ * The scanner answers the security question; `docs/language-design.md` §2.1 assigns
+ * specific language codes to a few of the same constructs. In the extraction pipeline
+ * those language diagnostics must win so authors/hosts branch on the contract code,
+ * while the scanner's own SEC_* contract (direct scanSource/assertSecure callers) is
+ * unchanged:
+ *   - dynamic import() → E_IMPORT
+ *   - eval / new Function → E_SYNTAX
+ *   - undeclared bare function call → E_REFERENCE (other free identifiers stay SEC_FREE_IDENT)
+ */
+function throwLanguageAwareSecurity(v: SecurityViolation, code: string): never {
+  if (v.ruleId === 'SEC_SYNTAX' && v.name === 'ImportExpression') {
+    throw new ParseError(
+      'dynamic import() is not allowed in faijs — use a static top-level import instead',
+      v.lineNo,
+      'E_IMPORT',
+    )
+  }
+  if (v.ruleId === 'SEC_IDENT' && v.name && ['eval', 'Function', 'AsyncFunction', 'GeneratorFunction'].includes(v.name)) {
+    throw new ParseError(
+      `"${v.name}" is not allowed in faijs (eval / new Function / new are a safety red line) — remove it and compute the value directly`,
+      v.lineNo,
+      'E_SYNTAX',
+    )
+  }
+  if (v.ruleId === 'SEC_FREE_IDENT' && v.name && isBareCallIdentifier(code, v.name)) {
+    throw new ParseError(
+      `function "${v.name}" does not exist in this script — define it at top level or call a registered namespace function`,
+      v.lineNo,
+      'E_REFERENCE',
+    )
+  }
+  throw new ParseError(v.message, v.lineNo, 'E_SECURITY', undefined, v.ruleId)
+}
+
 /**
  * Extract script UI metadata (symbols, graph, units, diagnostics).
  * @param code - faijs source text.
@@ -2114,12 +2191,16 @@ function extractSetUnitsDeclaration(
 export function extractMetadata(code: string, options?: ExtractMetadataOptions): UiMetadata {
   // A1：安全门禁前置——在 acornParse 之前对原始 code 扫描，行号与用户编辑器一致。
   // security 与 looseVars 正交：安全规则不受 looseVars 影响。
-  assertSecure(code, {
+  const securityOpts = {
     policy: options?.security ?? 'strict',
     knownNames: [options?.defaultNs ?? 'cad', ...(options?.namespaces ?? [])],
     ...(options?.nsNames ? { nsNames: options.nsNames } : {}),
     defaultNs: options?.defaultNs,
-  })
+  }
+  const securityResult = scanSource(code, securityOpts)
+  if (securityResult.violations.length > 0) {
+    throwLanguageAwareSecurity(securityResult.violations[0], code)
+  }
 
   const defaultNsName = options?.defaultNs ?? 'cad'
 
@@ -2221,9 +2302,18 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
       String(syntaxErr.message),
     )
     if (prescanError && misleadingImportExport) {
+      const errLine = prescanError.loc?.line ?? 1
+      const sourceLine = code.split(/\r?\n/)[errLine - 1] ?? ''
+      if (/^\s*import\b/.test(sourceLine)) {
+        throw new ParseError(
+          `import declarations are only allowed at the top level — move the import to the top of the file (E_IMPORT line ${errLine})`,
+          errLine,
+          'E_IMPORT',
+        )
+      }
       throw new ParseError(
         `SyntaxError: ${prescanError.message ?? String(prescanError)}`,
-        prescanError.loc?.line ?? 1,
+        errLine,
         'E_SYNTAX',
       )
     }
@@ -2233,6 +2323,17 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
     const rawMessage = String(syntaxErr.message ?? err)
     const loc = Math.max(1, (syntaxErr.loc?.line ?? 1) - lineOffset)
     const message = lineOffset > 0 ? rawMessage.replace(/\s*\(\d+:\d+\)$/, '') : rawMessage
+    // Top-level break/continue is an early SyntaxError in JS; the language contract
+    // classifies it as forbidden control flow (E_CONTROL_FLOW), not generic syntax.
+    const jumpMatch = /\bUnsyntactic (break|continue)\b/i.exec(rawMessage)
+    if (jumpMatch) {
+      const kw = jumpMatch[1].toLowerCase()
+      throw new ParseError(
+        `${kw} is not allowed in faijs (no control flow) — use array methods or if/else instead`,
+        loc,
+        'E_CONTROL_FLOW',
+      )
+    }
     throw new ParseError(`SyntaxError: ${message}`, loc, 'E_SYNTAX')
   }
 
@@ -2285,15 +2386,61 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
   const scriptUnits: ScriptUnitDecls = setUnitsDecl.decls
 
   // 顶层函数预扫描（本机函数集）
+  const topFunctions: ASTNode[] = []
   for (const n of bodyNodes) {
     if (n.type === 'FunctionDeclaration' && n.id?.type === 'Identifier') {
+      const fnLine = userLineOf(n, lineOffset)
+      const fnName = n.id.name
+      if (symbols.localFnParams.has(fnName)) {
+        throw new ParseError(
+          `duplicate function name "${fnName}" — each top-level function must have a unique name (rename one of them)`,
+          fnLine,
+          'E_STATEMENT',
+        )
+      }
       const fparams: string[] = []
       for (const p of n.params ?? []) {
         if (p?.type === 'Identifier') fparams.push(p.name)
-        else throw new ParseError('function params must be plain identifiers', lineOf(n), 'E_STATEMENT')
+        else throw new ParseError('function params must be plain identifiers', fnLine, 'E_STATEMENT')
       }
-      symbols.localFnParams.set(n.id.name, fparams)
-      symbols.declared.add(n.id.name)
+      symbols.localFnParams.set(fnName, fparams)
+      symbols.declared.add(fnName)
+      topFunctions.push(n)
+    }
+  }
+  // 函数体不得调用本地函数（v1：函数是纯表达式变换，不能再入脚本函数调用图）。
+  if (topFunctions.length > 0) {
+    const localNames = symbols.localFnParams
+    const visitBody = (node: ASTNode): void => {
+      if (!node || typeof node !== 'object') return
+      if (Array.isArray(node)) {
+        for (const child of node) visitBody(child as ASTNode)
+        return
+      }
+      if (
+        node.type === 'CallExpression' &&
+        node.callee?.type === 'Identifier' &&
+        localNames.has(node.callee.name)
+      ) {
+        throw new ParseError(
+          `calling local function "${node.callee.name}" inside a function body is not allowed — ` +
+            'keep functions as pure value transforms, or move the call to a top-level statement',
+          userLineOf(node, lineOffset),
+          'E_STATEMENT',
+        )
+      }
+      if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') {
+        // 只有嵌套函数体时也继续下探（仍属于该顶层函数体）
+      }
+      for (const key of Object.keys(node)) {
+        if (key === 'loc' || key === 'range') continue
+        const child = node[key]
+        if (child && typeof child === 'object') visitBody(child as ASTNode)
+      }
+    }
+    for (const fn of topFunctions) {
+      const fnBody = fn.body
+      if (fnBody) visitBody(fnBody)
     }
   }
 
@@ -2383,7 +2530,31 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
           let init = decl.init
           if (init?.type === 'AwaitExpression') init = init.argument
           if (init?.type === 'ImportExpression') {
-            throw new ParseError('dynamic import() is not allowed in faijs (no control flow)', dlineSrc, 'E_CONTROL_FLOW')
+            throw new ParseError(
+              'dynamic import() is not allowed in faijs — use a static top-level import instead',
+              dlineSrc,
+              'E_IMPORT',
+            )
+          }
+          if (init?.type === 'NewExpression') {
+            throw new ParseError(
+              '"new" expressions are not allowed in faijs — remove `new` and use declared constructors / cad ops instead',
+              dlineSrc,
+              'E_SYNTAX',
+            )
+          }
+          if (
+            init?.type === 'CallExpression' &&
+            init.callee?.type === 'Identifier' &&
+            !symbols.declared.has(init.callee.name) &&
+            !isOpCallCallee(init, vctx) &&
+            !isSafeGlobalIdent(init.callee.name)
+          ) {
+            throw new ParseError(
+              `function "${init.callee.name}" does not exist in this script — define it at top level or call a registered namespace function`,
+              dlineSrc,
+              'E_REFERENCE',
+            )
           }
 
           // 阶段 2：变量量纲环境——按声明顺序记录 rhs 的量纲，供后续引用判定
@@ -2483,7 +2654,11 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
           throw new ParseError('class declarations are not allowed in faijs', line, 'E_STATEMENT')
         }
         if (stmtNode.type === 'NewExpression') {
-          throw new ParseError('"new" expressions are not allowed in faijs (new Function is a safety red line)', line, 'E_STATEMENT')
+          throw new ParseError(
+            '"new" expressions are not allowed in faijs — remove `new` and use declared constructors / cad ops instead',
+            line,
+            'E_SYNTAX',
+          )
         }
         if (stmtNode.type === 'WithStatement') {
           throw new ParseError('"with" statements are not allowed in faijs (strict mode)', line, 'E_CONTROL_FLOW')
@@ -2789,12 +2964,131 @@ function containsLegacyArcKind(node: ASTNode | undefined): boolean {
   return false
 }
 
+/** Object-literal property key name (Identifier or string Literal), else undefined. */
+function staticPropKey(prop: ASTNode): string | undefined {
+  if (!prop || prop.type !== 'Property') return undefined
+  if (prop.key?.type === 'Identifier') return prop.key.name
+  if (prop.key?.type === 'Literal' && typeof prop.key.value === 'string') return prop.key.value
+  return undefined
+}
+
+function checkClosedObjectKeys(
+  objNode: ASTNode,
+  allowed: readonly string[],
+  label: string,
+  ctx: ValueParseCtx,
+): void {
+  const allowedSet = new Set(allowed)
+  const props = (objNode.properties ?? []).filter((p: ASTNode) => p?.type === 'Property')
+  const unknown = props
+    .map((p: ASTNode) => staticPropKey(p))
+    .filter((k: string | undefined): k is string => k !== undefined && !allowedSet.has(k))
+  if (unknown.length === 0) return
+  ctx.dimErrors.push(new ParseError(
+    `${label}.${unknown.join(`, ${label}.`)} is not a declared key — allowed keys: ${allowed.join(', ')}. Fix the spelling, or drop the key.`,
+    userLineOf(objNode, ctx.lineOffset),
+    'E_ARGS_UNKNOWN_KEY',
+  ))
+}
+
+function checkTaggedArgKeys(
+  objNode: ASTNode,
+  spec: OpTaggedArgKeySpec,
+  label: string,
+  ctx: ValueParseCtx,
+): void {
+  const line = userLineOf(objNode, ctx.lineOffset)
+  const props = (objNode.properties ?? []).filter((p: ASTNode) => p?.type === 'Property')
+  const tagSet = new Set(spec.tagKeys)
+  const tagProps = props.filter((p: ASTNode) => {
+    const k = staticPropKey(p)
+    return k !== undefined && tagSet.has(k)
+  })
+  const literalTags: Array<{ key: string; value: string; raw: string }> = tagProps
+    .filter((p: ASTNode) => p.value?.type === 'Literal' && typeof p.value.value === 'string')
+    .map((p: ASTNode) => ({ key: staticPropKey(p) ?? '', value: String(p.value.value).toLowerCase(), raw: String(p.value.value) }))
+  if (new Set(literalTags.map((t) => t.value)).size > 1) {
+    ctx.dimErrors.push(new ParseError(
+      `${label} mode alias conflict: ${literalTags.map((t) => `${t.key}=${JSON.stringify(t.raw)}`).join(' / ')} disagree — ` +
+        `${spec.tagKeys.join(' / ')} are the same slot; use one of them (or the same value twice)`,
+      line,
+      'E_ARGS_CONFLICT',
+    ))
+    return
+  }
+  let mode = literalTags[0]?.value
+  if (mode === undefined) {
+    for (const [taglessMode, rule] of Object.entries(spec.taglessModes ?? {})) {
+      if (props.some((p: ASTNode) => staticPropKey(p) === rule.whenKey)) {
+        mode = taglessMode
+        break
+      }
+    }
+    if (mode === undefined) return // dynamic mode → runtime decides
+  }
+  const modeKeys = spec.modes[mode]
+  if (!modeKeys) {
+    ctx.dimErrors.push(new ParseError(
+      `unsupported pattern mode ${JSON.stringify(mode)} — use one of: ${Object.keys(spec.modes).join(' | ')} ` +
+        `(e.g. ${label}: { mode: "linear", count: 2, spacing: 10 }); ${spec.tagKeys.join(' / ')} are the same slot`,
+      line,
+      'E_PATTERN_MODE',
+    ))
+    return
+  }
+  const allowed = [...new Set<string>([
+    ...spec.tagKeys,
+    ...modeKeys,
+    // `sites` is a recognized rule field; pairing it with a non-sites mode is a
+    // dedicated conflict (E_PATTERN_CONFLICT at runtime), not an unknown key.
+    ...(mode !== 'sites' && spec.modes.sites ? ['sites'] : []),
+  ])]
+  checkClosedObjectKeys(objNode, allowed, label, ctx)
+}
+
+function checkOpArgKeyContracts(
+  call: ASTNode,
+  decl: OpDimDecl,
+  ctx: ValueParseCtx,
+): void {
+  const args = call.arguments ?? []
+  if (decl.argKeys) {
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i]
+      if (arg?.type !== 'ObjectExpression') continue
+      // Legacy object-form `box({ size, pnt })` is tolerated by check() and
+      // rejected by the runtime with E_ARGS_FORM; do not steal that diagnostic.
+      if (
+        i === 0 &&
+        args.length === 1 &&
+        (arg.properties ?? []).some((p: ASTNode) => staticPropKey(p) === 'size')
+      ) continue
+      checkClosedObjectKeys(arg, decl.argKeys, 'argument', ctx)
+    }
+  }
+  const spec: OpArgKeySpec | undefined = decl.argKeySpec
+  if (!spec) return
+  if (spec.objectKeys) {
+    for (const arg of args) {
+      if (arg?.type === 'ObjectExpression') checkClosedObjectKeys(arg, spec.objectKeys, 'argument', ctx)
+    }
+  }
+  for (const [idxStr, rule] of Object.entries(spec.positional ?? {})) {
+    const arg = args[Number(idxStr)]
+    if (arg?.type !== 'ObjectExpression') continue
+    if (rule.tagged) checkTaggedArgKeys(arg, rule.tagged, 'pattern', ctx)
+    if (rule.keys) checkClosedObjectKeys(arg, rule.keys, 'options', ctx)
+  }
+}
+
 function checkOpCallDims(call: ASTNode, calleeKey: string, ctx: ValueParseCtx): void {
   const decl = ctx.opDims?.[calleeKey]
   if (!decl) return
 
   const args = call.arguments ?? []
   if (args.length === 0) return
+
+  checkOpArgKeyContracts(call, decl, ctx)
 
   // 2.3: legacy `kind:'arc'` is compatibility-only; warn once per file.
   const opShortName = calleeKey.includes('.') ? calleeKey.slice(calleeKey.lastIndexOf('.') + 1) : calleeKey
@@ -3044,13 +3338,25 @@ function classifyExpression(
   lines: StatementSummary[],
 ): void {
   if (expr?.type === 'ImportExpression') {
-    throw new ParseError('dynamic import() is not allowed in faijs (no control flow)', line, 'E_CONTROL_FLOW')
+    throw new ParseError(
+      'dynamic import() is not allowed in faijs — use a static top-level import instead',
+      line,
+      'E_IMPORT',
+    )
   }
   if (expr?.type === 'CallExpression' && expr.callee?.type === 'Identifier' && expr.callee.name === 'eval') {
-    throw new ParseError('eval is not allowed in faijs', line, 'E_STATEMENT')
+    throw new ParseError(
+      'eval is not allowed in faijs — remove eval and compute the value directly',
+      line,
+      'E_SYNTAX',
+    )
   }
   if (expr?.type === 'NewExpression') {
-    throw new ParseError('"new" expressions are not allowed in faijs (new Function is a safety red line)', line, 'E_STATEMENT')
+    throw new ParseError(
+      '"new" expressions are not allowed in faijs — remove `new` and use declared constructors / cad ops instead',
+      line,
+      'E_SYNTAX',
+    )
   }
 
   // 裸重赋值 part0 = [await] cad.op(...)

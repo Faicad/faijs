@@ -282,6 +282,8 @@ export const box = defineOp({
     pnt: 'vec3?',
     segments: 'number?',
   },
+  // Closed option set for static E_ARGS_UNKNOWN_KEY (schema is the declared API).
+  argKeys: ['width', 'depth', 'height', 'pnt', 'segments'],
   // D11 位置→对象（§4.1/§6.2）：三个标量装箱成 { width, depth, height }，尾参
   // options 经 dual-form-args 的尾参合并（§6.2）并入。
   slotMap: {

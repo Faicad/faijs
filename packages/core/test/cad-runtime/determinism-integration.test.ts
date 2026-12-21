@@ -97,14 +97,13 @@ describe('determinism gate integration', () => {
     expect(result.failedAt).toBeUndefined()
   })
 
-  it('error: new Date() member access → geometry → failedAt', async () => {
+  it('error: new Date() is rejected by the syntax gate (new is forbidden)', async () => {
     const rt = makeRuntime('error')
-    const result = await rt.execute([
+    await expect(rt.execute([
       'const d = new Date()',
       'const r = d.getSeconds()',
       'const s1 = cad.box(r, 10, 10, { pnt: [0, 0, 0] })',
-    ].join('\n'))
-    expect(result.failedAt?.code).toBe('E_DETERMINISM')
+    ].join('\n'))).rejects.toMatchObject({ code: 'E_SYNTAX' })
   })
 
   it('error: TS-syntax library source → explicit SyntaxError (no stripping, no silent skip)', async () => {

@@ -1,1 +1,1 @@
-const b = unknownName(1)
+const b = unknownName

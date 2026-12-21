@@ -38,6 +38,10 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, fromBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
 import { keepHidden } from '../runtime-state'
+import {
+  SOLID_PATTERN_MODE_KEYS,
+  SOLID_PATTERN_TAG_KEYS,
+} from './pattern-spec'
 
 /** `cad.pattern` 第三参选项对象。 */
 export interface PatternOptions {
@@ -81,11 +85,24 @@ function ruleMode(obj: Record<string, unknown>): string {
   }
   if (new Set(seen).size > 1) {
     throw new FaiProfileError(
-      'E_PATTERN_MODE',
-      `pattern mode alias conflict: ${seen.join(' vs ')} — use one of mode/kind/type only`,
+      'E_ARGS_CONFLICT',
+      `pattern mode alias conflict: ${seen.join(' vs ')} — use one of mode/kind/type only (give one alias, or the same value twice)`,
     )
   }
   return seen[0] as string
+}
+
+/** 拒绝实体阵列规则中的未知键（与草图侧同一口径，文案列出合法集合）。 */
+function assertSolidRuleKeys(obj: Record<string, unknown>, mode: string): void {
+  const modeKeys = SOLID_PATTERN_MODE_KEYS[mode]
+  if (!modeKeys) return // 未知模式交给模式分派报 E_PATTERN_MODE
+  const allowed = new Set<string>([...SOLID_PATTERN_TAG_KEYS, ...modeKeys])
+  const unknown = Object.keys(obj).filter((k) => !allowed.has(k))
+  if (unknown.length === 0) return
+  throw new FaiProfileError(
+    'E_ARGS_UNKNOWN_KEY',
+    `pattern.${unknown.join(', pattern.')} is not a key of a ${mode} pattern — allowed keys: ${[...allowed].join(', ')}. Fix the spelling, or drop the key.`,
+  )
 }
 
 /** 取三维方向向量（缺省给主轴），长度归一由使用方负责。 */
@@ -131,6 +148,13 @@ function optionsAs(options: unknown): 'fuse' | 'shapes' {
   if (options === undefined) return 'fuse'
   if (options === null || typeof options !== 'object' || Array.isArray(options)) {
     throw new FaiProfileError('E_PATTERN_INVALID_AS', 'pattern options must be an object, e.g. { as: "shapes" }')
+  }
+  const unknown = Object.keys(options as Record<string, unknown>).filter((k) => k !== 'as')
+  if (unknown.length > 0) {
+    throw new FaiProfileError(
+      'E_ARGS_UNKNOWN_KEY',
+      `pattern option${unknown.length === 1 ? '' : 's'} ${unknown.join(', ')} is not supported — allowed keys: as. Fix the spelling, or drop the key.`,
+    )
   }
   const as = (options as { as?: unknown }).as
   if (as === undefined || as === 'fuse') return 'fuse'
@@ -347,6 +371,8 @@ async function planSolidPattern(
     mode = hasSites ? 'sites' : declared
   }
 
+  assertSolidRuleKeys(obj, mode)
+
   if (as === 'shapes') {
     if (mode === 'sites') parseSites(obj.sites)
     return buildInstanceShapes(input, obj, mode)
@@ -456,6 +482,18 @@ export const pattern = defineOp({
   name: 'pattern',
   paramDims: { input: 'plain', rule: 'plain' },
   brep: (input: Shape, rule: unknown, options?: PatternOptions) => planSolidPattern(input, rule, options),
+  argKeySpec: {
+    positional: {
+      1: {
+        tagged: {
+          tagKeys: SOLID_PATTERN_TAG_KEYS,
+          modes: SOLID_PATTERN_MODE_KEYS,
+          taglessModes: { sites: { whenKey: 'sites' } },
+        },
+      },
+      2: { keys: ['as'] },
+    },
+  },
   // 与被委托的 pattern op 同一来源类型：副本语义、命名族都归 replicate。
   naming: { kind: 'replicate', k: 0 } as Parameters<typeof defineOp>[0]['naming'],
 }) as unknown as PatternFn

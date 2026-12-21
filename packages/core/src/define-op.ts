@@ -41,6 +41,7 @@ import { getShapeKind, isVolumetric } from './shape-kind'
 import type { Shape } from './shape/types'
 import { BREP_ENGINE_IDS, type BrepEngineId, type BrepHandle } from './brep/engine/types'
 import type { DimName, DimDecl, DimSpec } from './units'
+import type { OpArgKeySpec } from './lang/arg-key-spec'
 import { type Provenance, runtimeLineage } from './topology/naming/lineage'
 import { flushPendingPmi, registerPmiParents, registerPmiTransform } from './api/pmi/registry'
 import type { PmiAffine } from './api/pmi/affine'
@@ -125,6 +126,10 @@ export interface DualOpOptions {
   outputs?: string[]
   /** L3 schema per named parameter (G1 codegen + UI panel, plain string form). */
   schema?: Record<string, string>
+  /** Closed set of option keys accepted by this op (static E_ARGS_UNKNOWN_KEY). */
+  argKeys?: readonly string[]
+  /** Structured closed-set contract for object arguments (e.g. pattern rules). */
+  argKeySpec?: OpArgKeySpec
   /**
    * D11 slot-map declaration (§4.2): the positional→object boxing table
    * (SlotMap) mapping a positional call onto this op's native
@@ -209,6 +214,10 @@ export interface DualOpMeta {
   partial?: boolean
   outputs?: string[]
   schema?: Record<string, string>
+  /** Closed set of option keys accepted by this op (static E_ARGS_UNKNOWN_KEY). */
+  argKeys?: readonly string[]
+  /** Structured closed-set contract for object arguments (e.g. pattern rules). */
+  argKeySpec?: OpArgKeySpec
   /** D11 slot-map declaration (positional → object boxing table, §9 naming). */
   slotMap?: SlotMap
   /** Static positional parameter-name order for the AST dimension checker. */
@@ -518,6 +527,8 @@ export function defineOp<A extends unknown[]>(
     partial: decl.partial,
     outputs: decl.outputs,
     schema: decl.schema,
+    argKeys: decl.argKeys,
+    argKeySpec: decl.argKeySpec,
     slotMap: decl.slotMap,
     argNames: decl.argNames,
     naming: decl.naming,

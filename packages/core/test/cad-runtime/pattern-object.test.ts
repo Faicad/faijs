@@ -114,23 +114,24 @@ describe('cad.pattern — 三种模式复用既有 op', () => {
 })
 
 describe('cad.pattern — 错误路径', () => {
-  it('别名冲突（mode 与 kind 不一致）→ E_PATTERN_MODE', async () => {
-    const out = await runtime.execute([
+  it('别名冲突（mode 与 kind 不一致）→ E_ARGS_CONFLICT', async () => {
+    await expect(runtime.execute([
       'const c = cad.box(1 * MM, 1 * MM, 1 * MM)',
       'const p = cad.pattern(c, { mode: "linear", kind: "polar", count: 2, spacing: 1 * MM })',
-    ].join('\n'))
-    expect(out.failedAt).toBeDefined()
-    expect(out.failedAt?.message ?? '').toMatch(/E_PATTERN_MODE/)
-    expect(out.failedAt?.message ?? '').toMatch(/alias conflict/)
+    ].join('\n'))).rejects.toMatchObject({
+      code: 'E_ARGS_CONFLICT',
+      message: expect.stringMatching(/alias conflict/),
+    })
   }, 120_000)
 
   it('未知模式 → E_PATTERN_MODE，且不静默当 linear', async () => {
-    const out = await runtime.execute([
+    await expect(runtime.execute([
       'const c = cad.box(1 * MM, 1 * MM, 1 * MM)',
       'const p = cad.pattern(c, { mode: "spiral", count: 2 })',
-    ].join('\n'))
-    expect(out.failedAt).toBeDefined()
-    expect(out.failedAt?.message ?? '').toMatch(/unsupported pattern mode/)
+    ].join('\n'))).rejects.toMatchObject({
+      code: 'E_PATTERN_MODE',
+      message: expect.stringMatching(/unsupported pattern mode/),
+    })
   }, 120_000)
 
   it('sites 是三维点表，2D 点按非法点报 E_PATTERN_INVALID_COUNT（不静默降级）', async () => {
