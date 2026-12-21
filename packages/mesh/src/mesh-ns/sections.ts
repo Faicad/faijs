@@ -94,7 +94,10 @@ export const sections = meshOp('sections', (mesh: MeshShape, options?: SectionsO
     const rings = normalizeRings(loops2d, { digits, minArea })
     const level = makeLevel(at, rings)
     // 有交线但一个环都没立住 = 相切/退化，显式记一笔（仍是空层，不报错）
-    if (rings.length === 0) level.notes = ['tangent']
+    if (rings.length === 0) {
+      level.notes = ['tangent']
+      level.status = 'degenerate'
+    }
     levels.push(level)
   }
 

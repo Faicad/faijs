@@ -21,11 +21,19 @@ import type { Shape } from '../../shape/types'
 import type { BrepHandle, BrepVec3 } from '../../brep/engine/types'
 import { brepOf } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
-import { buildSectionFace, chainLoops, collectSectionEdges, sampleEdge } from '../section-face'
+import { buildSectionFace, chainLoopsDetailed, collectSectionEdges, sampleEdge } from '../section-face'
 import type { Point2, Vec3 } from './plane-geometry'
 import { project2D } from './plane-geometry'
-import type { SectionLevel, SectionRing, SectionSet, SectionsOptions, RawSectionLoop } from './contract'
+import type {
+  SectionDegenerateDiagnostics,
+  SectionLevel,
+  SectionRing,
+  SectionSet,
+  SectionsOptions,
+  RawSectionLoop,
+} from './contract'
 import {
+  DEFAULT_AUTO_OFFSET_EPSILON,
   DEFAULT_DIGITS,
   DEFAULT_SECTION_TOL,
   emptyLevel,
@@ -58,8 +66,11 @@ const COORD_NORMALIZATION_THRESHOLD = 1000
  * @qual ok
  * @name sections
  * @note 与 `cad_mesh.sections` 同名、同参、同产物：BREP 源走本 op，STL/3MF 网格源走
- *       `cad_mesh.sections`。`levels` 超出包围盒不报错，给空层（`area: 0, rings: []`）——
- *       "扫一片过去"里没有交点本身就是观测值。`pts` 是 `(u, v)` 平面坐标（`u × v = n`），
+ *       `cad_mesh.sections`。`levels` 超出包围盒不报错，给空层（`area: 0, rings: []`，`status: 'empty'`）——
+ *       "扫一片过去"里没有交点本身就是观测值。每层新增 `status`: `compared`（正常）/ `empty`（平面与包围盒不相交）/
+ *       `degenerate`（平面在包围盒内但交线退化：空交线/相切/开链/零面积，带 `diagnostics` 端点与候选偏移）/
+ *       `error`（单层异常不中断扫描）。`autoOffset: true | ε` 时退化层沿法向 ±ε 重试，命中后 `at` 保留请求层位、
+ *       `sampledOffset` 写回实际偏移。`pts` 是 `(u, v)` 平面坐标（`u × v = n`），
  *       量长度请用平面内两点距离，不是 3D 距离；`area` 优先取内核精确值，缝面失败才退回
  *       折线面积并标 `areaExact: false`。孔环 `parent` 指向前面的外环下标。
  * @param shape - 目标实体（必须有 BREP 句柄；mesh-only 形状报 `E_SECTIONS_BAD_INPUT`）。type:Shape required:true
@@ -68,6 +79,7 @@ const COORD_NORMALIZATION_THRESHOLD = 1000
  * @param opts.digits - `pts` 的小数位（缺省 4）；`area` 不受影响。type:number required:false
  * @param opts.minArea - 丢弃面积绝对值小于该值的碎屑环（缺省 0）。type:number required:false
  * @param opts.tol - 交线离散弦高容差 mm（缺省 1e-3）。type:number required:false
+ * @param opts.autoOffset - 退化层自动沿法向 ±ε 微偏移重试：`true` 用缺省 1e-3 mm，或给正数 ε。type:number required:false
  * @returns SectionSet 纯数据：`{ v, unit, plane, tol, levels[] }`。
  * @example
  * const sec = cad.sections(part, { plane: { axis: 'z' }, levels: { from: 0, to: 4, step: 0.05 } })
@@ -94,6 +106,26 @@ export function sections(shape: Shape, opts: SectionsOptions): SectionSet {
   const basis = { u: plane.u, v: plane.v }
   const kernel = getBrepApi()
 
+  // autoOffset：退化层沿法向做一次 ±ε 微偏移重试（true 用缺省 ε；正数自定义）。
+  let offsetEpsilon: number | null = null
+  if (opts.autoOffset === true) {
+    offsetEpsilon = DEFAULT_AUTO_OFFSET_EPSILON
+  } else if (typeof opts.autoOffset === 'number') {
+    if (!Number.isFinite(opts.autoOffset) || opts.autoOffset <= 0) {
+      throw faijsError(
+        'E_SECTIONS_BAD_INPUT',
+        `sections: autoOffset must be true or a positive finite number (mm), got ${JSON.stringify(opts.autoOffset)}`,
+      )
+    }
+    offsetEpsilon = opts.autoOffset
+  } else if (opts.autoOffset !== undefined && opts.autoOffset !== false) {
+    throw faijsError(
+      'E_SECTIONS_BAD_INPUT',
+      `sections: autoOffset must be boolean or a positive number (mm), got ${JSON.stringify(opts.autoOffset)}`,
+    )
+  }
+  const diagEpsilon = offsetEpsilon ?? DEFAULT_AUTO_OFFSET_EPSILON
+
   // A1：只在需要时才取包围盒，避免每层重复求（同一实体在批内包围盒不变）。
   const bb = kernel.getBoundingBox(solid)
   const cx = (bb.xmin + bb.xmax) / 2
@@ -101,16 +133,30 @@ export function sections(shape: Shape, opts: SectionsOptions): SectionSet {
   const cz = (bb.zmin + bb.zmax) / 2
   const normalize = Math.hypot(cx, cy, cz) > COORD_NORMALIZATION_THRESHOLD
 
-  const levels: SectionLevel[] = []
-  for (const at of ats) {
+  const sample = (at: number, sampleAt: number): SectionLevel => {
     const nrm: BrepVec3 = { x: plane.normal[0], y: plane.normal[1], z: plane.normal[2] }
+    const candidateOffsetPlanes = [
+      { at: at - diagEpsilon, offset: -diagEpsilon },
+      { at: at + diagEpsilon, offset: diagEpsilon },
+    ]
+    const diag = (
+      reason: SectionDegenerateDiagnostics['reason'],
+      openChains: SectionDegenerateDiagnostics['openChains'] = [],
+      error?: string,
+    ): SectionDegenerateDiagnostics => ({
+      openChainCount: openChains.length,
+      openChains,
+      candidateOffsetPlanes,
+      reason,
+      ...(error !== undefined ? { error } : {}),
+    })
 
     // 平面代表点取「包围盒中心在该层平面上的投影」，而不是 `plane.point + at·n`。
     // 实测（OCCT）：平面点远离几何时 `sectionByPlane` 会**静默返回空集**——10 mm 盒子
     // 放在 5000 mm 处、平面点距几何 5005 mm 就是 0 条交线，而同一平面改用贴着几何的点
     // 立刻给出 4 条边。投影点永远贴着当前的几何，是该缺陷的对症取法。
     const k = (cx - plane.point[0]) * plane.normal[0] + (cy - plane.point[1]) * plane.normal[1] + (cz - plane.point[2]) * plane.normal[2]
-    const shift = k - at
+    const shift = k - sampleAt
     const worldPt: BrepVec3 = { x: cx - shift * plane.normal[0], y: cy - shift * plane.normal[1], z: cz - shift * plane.normal[2] }
     let pt: BrepVec3 = worldPt
     let target = solid
@@ -122,39 +168,66 @@ export function sections(shape: Shape, opts: SectionsOptions): SectionSet {
     // 注意：`target` 必须在整层算完（含穿环/缝面）之后才能 release —— 归一化副本
     // 派生的交线句柄归属它，提前释放会让后续 `shapeType`/`getSubShapes` 拿到失效句柄。
     try {
-      const raw = kernel.sectionByPlane(target, pt, nrm)
+      let raw: BrepHandle[]
+      try {
+        raw = kernel.sectionByPlane(target, pt, nrm)
+      } catch (e) {
+        const level = emptyLevel(at, ['section-error'])
+        level.areaExact = false
+        level.status = 'error'
+        level.diagnostics = diag('error', [], e instanceof Error ? e.message : String(e))
+        return level
+      }
       if (!raw || raw.length === 0) {
-        // 需求原话：「levels 超出包围盒不应该报错啊，应该是空数据层」。
-        levels.push(emptyLevel(at))
-        continue
+        // empty 只在“内核无交线且平面与包围盒不相交”时成立；平面在包围盒内却没交线是退化。
+        if (!planeIntersectsBbox(bb, plane, sampleAt)) return emptyLevel(at)
+        const level = emptyLevel(at, ['empty-section'])
+        level.status = 'degenerate'
+        level.diagnostics = diag('kernel-empty')
+        return level
       }
       const curves = normalize ? raw.map((c) => kernel.translate(c, cx, cy, cz)) : raw
 
       // ── 环：穿环后投影到 (u, v)，同时从 curveData 读精确段（line/arc/other）。 ──
       let rings: SectionRing[] = []
       let notes: string[] | undefined
+      let degenerateDiag: SectionDegenerateDiagnostics | undefined
       try {
         const { edgeHandles } = collectSectionEdges(kernel, curves)
         const edges = edgeHandles.map((e) => sampleEdge(kernel, e, tol))
-        const loops = chainLoops(kernel, edges)
-        const canSegments = typeof kernel.curveData === 'function'
-        const rawLoops: RawSectionLoop[] = loops.map((loop) => {
-          const pts3 = trimClosingDuplicate(loop.points)
-          const pts2: Point2[] = pts3.map((p) => project2D(p as Vec3, basis, plane.point))
-          if (!canSegments) return pts2
-          let segs
-          try {
-            segs = loopSegments(kernel, loop, { point: plane.point, normal: plane.normal, u: plane.u, v: plane.v })
-          } catch {
-            segs = undefined
+        const chained = chainLoopsDetailed(kernel, edges)
+        if (chained.openChains.length > 0) {
+          notes = ['open-chain']
+          degenerateDiag = diag('open-chain', chained.openChains.map((c) => ({ start: c.start, end: c.end })))
+        } else {
+          const loops = chained.loops
+          const canSegments = typeof kernel.curveData === 'function'
+          const rawLoops: RawSectionLoop[] = loops.map((loop) => {
+            const pts3 = trimClosingDuplicate(loop.points)
+            const pts2: Point2[] = pts3.map((p) => project2D(p as Vec3, basis, plane.point))
+            if (!canSegments) return pts2
+            let segs
+            try {
+              segs = loopSegments(kernel, loop, { point: plane.point, normal: plane.normal, u: plane.u, v: plane.v })
+            } catch {
+              segs = undefined
+            }
+            return segs && segs.length > 0 ? { pts: pts2, segments: segs } : pts2
+          })
+          rings = normalizeRings(rawLoops, { digits, minArea })
+          if (rings.length === 0 && loops.length > 0) {
+            notes = ['tangent']
+            degenerateDiag = diag('tangent')
+          } else if (Math.abs(netAreaOf(rings)) <= 1e-12 && rings.length > 0) {
+            notes = ['zero-area']
+            degenerateDiag = diag('zero-area')
+          } else if (!canSegments && rings.length > 0) {
+            notes = ['segments-unavailable']
           }
-          return segs && segs.length > 0 ? { pts: pts2, segments: segs } : pts2
-        })
-        rings = normalizeRings(rawLoops, { digits, minArea })
-        if (rings.length === 0 && loops.length > 0) notes = ['tangent']
-        else if (!canSegments && rings.length > 0) notes = ['segments-unavailable']
-      } catch {
-        notes = ['open-chain']
+        }
+      } catch (e) {
+        notes = ['section-error']
+        degenerateDiag = diag('error', [], e instanceof Error ? e.message : String(e))
       }
 
       // ── 面积：优先内核精确值（缝面 → getSurfaceArea）。 ──
@@ -170,13 +243,70 @@ export function sections(shape: Shape, opts: SectionsOptions): SectionSet {
 
       const level: SectionLevel = { at, area, areaExact, ringCount: rings.length, rings }
       if (notes && notes.length > 0) level.notes = notes
-      levels.push(level)
+      if (degenerateDiag !== undefined || notes?.includes('section-error')) {
+        level.status = notes?.includes('section-error') ? 'error' : 'degenerate'
+        level.diagnostics = degenerateDiag ?? diag('error')
+      } else if (Math.abs(area) <= 1e-12 && rings.length === 0) {
+        level.status = 'degenerate'
+        level.diagnostics = diag('zero-area')
+      } else {
+        level.status = 'compared'
+      }
+      return level
     } finally {
       if (normalize) kernel.release(target)
     }
   }
 
+  const levels: SectionLevel[] = []
+  for (const at of ats) {
+    let level = sample(at, at)
+    if (offsetEpsilon !== null) {
+      level.sampledOffset = 0
+      if (level.status === 'degenerate') {
+        for (const offset of [offsetEpsilon, -offsetEpsilon]) {
+          const retried = sample(at, at + offset)
+          if (retried.status === 'compared') {
+            retried.sampledOffset = offset
+            level = retried
+            break
+          }
+        }
+      }
+    }
+    levels.push(level)
+  }
+
   return { v: 1, unit: 'mm', plane, tol, levels }
+}
+
+/**
+ * 平面是否与包围盒相交（沿法向投影区间判定，含 1e-9 容差）。
+ * @param bb - 世界坐标系包围盒。
+ * @param plane - 已解析平面。
+ * @param at - 层位（沿 normal 自 plane.point）。
+ * @returns true 表示平面穿过或贴着包围盒。
+ */
+function planeIntersectsBbox(
+  bb: { xmin: number; xmax: number; ymin: number; ymax: number; zmin: number; zmax: number },
+  plane: { point: [number, number, number]; normal: [number, number, number] },
+  at: number,
+): boolean {
+  let min = Infinity
+  let max = -Infinity
+  for (const x of [bb.xmin, bb.xmax]) {
+    for (const y of [bb.ymin, bb.ymax]) {
+      for (const z of [bb.zmin, bb.zmax]) {
+        const d =
+          (x - plane.point[0]) * plane.normal[0] +
+          (y - plane.point[1]) * plane.normal[1] +
+          (z - plane.point[2]) * plane.normal[2]
+        if (d < min) min = d
+        if (d > max) max = d
+      }
+    }
+  }
+  return at >= min - 1e-9 && at <= max + 1e-9
 }
 
 /**

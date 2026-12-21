@@ -146,8 +146,49 @@ export function sampleEdge(kernel: BrepEngineApi, handle: BrepHandle, deflection
  * @returns 闭合环（含边句柄与折线）。
  */
 export function chainLoops(kernel: BrepEngineApi, edges: SectionEdge[]): Loop[] {
+  const { loops, openChains } = chainLoopsDetailed(kernel, edges)
+  if (openChains.length > 0) {
+    const firstOpen = openChains[0]!
+    throw faijsError(
+      'E_SECTION_FACE_FAILED',
+      `section edge chain is open: ${edges.length} edge(s) could not be closed into a loop ` +
+        `(stuck at [${firstOpen.end.map((v) => v.toFixed(3)).join(', ')}])`,
+      {
+        hint: "交线不闭合（平面与体相切或半开截面）缝不成面。先用 as:'curves' 看交线，" +
+          '或改用薄板布尔 cad.cut(solid, slab) 求面积。',
+        docsRef: '#sectionbyplane',
+      },
+    )
+  }
+  return loops
+}
+
+/** 一条未闭合链的端点（世界坐标）。 */
+export interface OpenChainInfo {
+  /** 链起点 [x, y, z]。 */
+  start: [number, number, number]
+  /** 走到尽头时的终点 [x, y, z]。 */
+  end: [number, number, number]
+}
+
+/** `chainLoopsDetailed` 的结果：闭合环 + 未闭合链诊断。 */
+export interface ChainLoopsResult {
+  loops: Loop[]
+  openChains: OpenChainInfo[]
+}
+
+/**
+ * 与 {@link chainLoops} 同一套穿环贪心算法，但不因开链抛错，而是把所有闭合环和
+ * 未闭合链端点一并返回（`cad.sections` 退化诊断用）。
+ *
+ * @param kernel - 引擎 API。
+ * @param edges - `sampleEdge` 后的交线边。
+ * @returns 闭合环数组与未闭合链条目。
+ */
+export function chainLoopsDetailed(kernel: BrepEngineApi, edges: SectionEdge[]): ChainLoopsResult {
   const used = edges.map(() => false)
   const loops: Loop[] = []
+  const openChains: OpenChainInfo[] = []
   for (let seed = 0; seed < edges.length; seed++) {
     if (used[seed]) continue
     used[seed] = true
@@ -164,18 +205,7 @@ export function chainLoops(kernel: BrepEngineApi, edges: SectionEdge[]): Loop[] 
       const next = edges.findIndex(
         (e, i) => !used[i] && (distance(e.start, cursor) <= CHAIN_TOL || distance(e.end, cursor) <= CHAIN_TOL),
       )
-      if (next < 0) {
-        throw faijsError(
-          'E_SECTION_FACE_FAILED',
-          `section edge chain is open: ${edges.length} edge(s) could not be closed into a loop ` +
-            `(stuck at [${cursor.map((v) => v.toFixed(3)).join(', ')}])`,
-          {
-            hint: "交线不闭合（平面与体相切或半开截面）缝不成面。先用 as:'curves' 看交线，" +
-              '或改用薄板布尔 cad.cut(solid, slab) 求面积。',
-            docsRef: '#sectionbyplane',
-          },
-        )
-      }
+      if (next < 0) break
       const seg = edges[next]!
       used[next] = true
       const reversed = distance(seg.end, cursor) <= CHAIN_TOL
@@ -186,9 +216,15 @@ export function chainLoops(kernel: BrepEngineApi, edges: SectionEdge[]): Loop[] 
       points.push(...seq.slice(1))
       cursor = reversed ? seg.start : seg.end
     }
+    // 回到起点（或贪心走到 guard 上限但 cursor 已贴回起点）才算闭合。
+    const closed = distance(cursor, loopStart) <= CHAIN_TOL
+    if (!closed) {
+      openChains.push({ start: first.start, end: cursor })
+      continue
+    }
     loops.push({ edges: chainEdges, points, signedArea: 0, edgeRuns: runs })
   }
-  return loops
+  return { loops, openChains }
 }
 
 function polyOf(points: number[]): P3[] {

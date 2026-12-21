@@ -176,6 +176,40 @@ export interface SectionRing {
   segments?: SectionSegment[]
 }
 
+/** 未闭合链的端点（世界坐标 mm）。 */
+export interface SectionOpenChainEndpoint {
+  /** 链起点 [x, y, z]。 */
+  start: Vec3
+  /** 链终点 [x, y, z]（最后一笔走到的位置）。 */
+  end: Vec3
+}
+
+/** 退化层的诊断证据（只在 `status === 'degenerate' | 'error'` 时给出）。 */
+export interface SectionDegenerateDiagnostics {
+  /** 未闭合链数量。 */
+  openChainCount: number
+  /** 各未闭合链的端点（世界坐标 mm）。 */
+  openChains: SectionOpenChainEndpoint[]
+  /** 候选偏移平面：at 为绝对层位，offset 为相对请求层位的法向偏移量（mm）。 */
+  candidateOffsetPlanes: Array<{ at: number; offset: number }>
+  /** 退化归类。 */
+  reason: 'kernel-empty' | 'open-chain' | 'tangent' | 'zero-area' | 'error'
+  /** 仅 reason === 'error' 时给出内核/处理异常文本。 */
+  error?: string
+}
+
+/**
+ * 层状态。
+ * - `compared`：正常产出环/面积；
+ * - `empty`：平面与几何包围盒不相交（真无材料）；
+ * - `degenerate`：平面落在包围盒内但交线退化（空交线/相切/开链/零面积），附 `diagnostics`；
+ * - `error`：该层求交/处理抛错，附 `diagnostics.error`，不中断整批扫描。
+ */
+export type SectionLevelStatus = 'compared' | 'empty' | 'degenerate' | 'error'
+
+/** 退化重试的缺省法向微偏移（mm）：`autoOffset: true` 时使用。 */
+export const DEFAULT_AUTO_OFFSET_EPSILON = 1e-3
+
 /** 一层截面的观测值。 */
 export interface SectionLevel {
   /** 沿 `plane.normal` 自 `plane.point` 的有符号距离（mm）。 */
@@ -193,6 +227,19 @@ export interface SectionLevel {
   rings: SectionRing[]
   /** 降级/退化说明，例如 `'tangent'` / `'face-stitch-failed'` / `'open-chain'`。 */
   notes?: string[]
+  /**
+   * 层状态：区分真无材料（`empty`）与交线退化（`degenerate`）；`error` 表示单层异常。
+   * `empty` 仅在“内核无交线且平面与包围盒不相交”时成立——包围盒内无交线/相切记
+   * `degenerate`，不冒充空层。
+   */
+  status?: SectionLevelStatus
+  /** 退化诊断（仅 `degenerate` / `error` 时给出）。 */
+  diagnostics?: SectionDegenerateDiagnostics
+  /**
+   * 实际采样层位相对 `at` 的法向偏移（mm）。仅在 `autoOffset` 开启时写回：0 = 未偏移，
+   * ±ε = 自动微偏移重试命中；`at` 仍保留请求层位。
+   */
+  sampledOffset?: number
 }
 
 /** 一次扫描的完整结果。 */
@@ -238,6 +285,12 @@ export interface SectionsOptions {
   minArea?: number
   /** `pts` 弦高（mm）。仅 `cad.sections` 有效；`cad_mesh.sections` 忽略并记 `tol: 0`。 */
   tol?: number
+  /**
+   * 退化层自动沿法向做一次 epsilon 微偏移重试（仅 `cad.sections` 有效；`cad_mesh.sections` 忽略）。
+   * `true` 用缺省 {@link DEFAULT_AUTO_OFFSET_EPSILON} mm；也可给正数自定义 epsilon。
+   * 命中时 `at` 保留请求层位，`sampledOffset` 写回实际偏移 ±ε。
+   */
+  autoOffset?: boolean | number
 }
 
 /** 缺省坐标位数。4 位（0.1 µm）远高于三角化/测量精度，同时让 JSON 保持可读。 */
@@ -547,7 +600,7 @@ export function netAreaOf(rings: SectionRing[]): number {
  * @returns 空层记录。
  */
 export function emptyLevel(at: number, notes?: string[]): SectionLevel {
-  const level: SectionLevel = { at, area: 0, areaExact: true, ringCount: 0, rings: [] }
+  const level: SectionLevel = { at, area: 0, areaExact: true, ringCount: 0, rings: [], status: 'empty' }
   if (notes && notes.length > 0) level.notes = notes
   return level
 }
@@ -561,5 +614,5 @@ export function emptyLevel(at: number, notes?: string[]): SectionLevel {
  */
 export function makeLevel(at: number, rings: SectionRing[], areaOverride?: number): SectionLevel {
   const area = areaOverride ?? netAreaOf(rings)
-  return { at, area, areaExact: true, ringCount: rings.length, rings }
+  return { at, area, areaExact: true, ringCount: rings.length, rings, status: 'compared' }
 }

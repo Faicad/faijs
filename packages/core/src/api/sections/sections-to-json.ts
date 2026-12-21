@@ -111,6 +111,9 @@ function projectLevel(
     areaExact: level.areaExact ?? true,
     ringCount: level.ringCount,
   }
+  if (level.status !== undefined) base.status = level.status
+  if (level.sampledOffset !== undefined) base.sampledOffset = level.sampledOffset
+  if (level.diagnostics !== undefined) base.diagnostics = level.diagnostics
   if (level.notes && level.notes.length > 0) base.notes = level.notes
   if (mode === 'areas') return base
   const wantPts = mode === 'rings' || mode === 'all'

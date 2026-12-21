@@ -117,6 +117,66 @@ describe('cad.sections（BREP 源）', () => {
     const box = boxShape()
     expect(() => sections(box, { plane: { axis: 'z', normal: [0, 0, 1] } as never, levels: [5] })).toThrow(/E_SECTIONS_BAD_PLANE/)
     expect(() => sections(box, { levels: [] })).toThrow(/E_SECTIONS_BAD_LEVELS/)
+    expect(() => sections(box, { levels: [5], autoOffset: 0 })).toThrow(/E_SECTIONS_BAD_INPUT/)
+    expect(() => sections(box, { levels: [5], autoOffset: -1 })).toThrow(/E_SECTIONS_BAD_INPUT/)
+  })
+
+  it('层状态区分 empty / compared：包围盒外空层不算退化', () => {
+    const sec = sections(boxShape(), { plane: { axis: 'z' }, levels: [-5, 5] })
+    expect(sec.levels[0]!.status).toBe('empty')
+    expect(sec.levels[0]!.diagnostics).toBeUndefined()
+    expect(sec.levels[1]!.status).toBe('compared')
+  })
+
+  it('切平面退化：open-chain 附未闭合链端点与候选偏移，不冒充空层', () => {
+    const kernel = getBrepApi()
+    const h = kernel.makeCylinder(5, 10)
+    const cyl = fromBrep(solidToShape(kernel, h), { solid: h })
+    const sec = sections(cyl, { plane: { point: [5, 0, 0], normal: [1, 0, 0] }, levels: [0] })
+    const l = sec.levels[0]!
+    expect(l.status).toBe('degenerate')
+    expect(l.area).toBe(0)
+    expect(l.ringCount).toBe(0)
+    expect(l.notes).toContain('open-chain')
+    expect(l.diagnostics?.reason).toBe('open-chain')
+    expect(l.diagnostics?.openChainCount).toBe(1)
+    const chain = l.diagnostics!.openChains[0]!
+    expect(chain.start[0]).toBeCloseTo(5, 6)
+    expect(chain.end[0]).toBeCloseTo(5, 6)
+    expect(l.diagnostics!.candidateOffsetPlanes).toEqual([
+      { at: -0.001, offset: -0.001 },
+      { at: 0.001, offset: 0.001 },
+    ])
+  })
+
+  it('autoOffset 对退化层做 ±ε 重试，at 不变、sampledOffset 写回实际偏移', () => {
+    const kernel = getBrepApi()
+    const h = kernel.makeCylinder(5, 10)
+    const cyl = fromBrep(solidToShape(kernel, h), { solid: h })
+    const sec = sections(cyl, { plane: { point: [5, 0, 0], normal: [1, 0, 0] }, levels: [0], autoOffset: true })
+    const l = sec.levels[0]!
+    expect(l.at).toBe(0)
+    expect(l.status).toBe('compared')
+    expect(l.sampledOffset).toBe(-0.001)
+    expect(l.area).toBeGreaterThan(0)
+    expect(l.ringCount).toBe(1)
+  })
+
+  it('相切层（内核空交线但在包围盒内）归 degenerate；autoOffset 自定义 ε 重试成功', () => {
+    const kernel = getBrepApi()
+    const h = kernel.makeSphere(5)
+    const sph = fromBrep(solidToShape(kernel, h), { solid: h })
+    const bb = kernel.getBoundingBox(h)
+    const dry = sections(sph, { plane: { axis: 'z' }, levels: [bb.zmax] })
+    const dryLevel = dry.levels[0]!
+    expect(dryLevel.status).toBe('degenerate')
+    expect(dryLevel.diagnostics?.reason).toBe('kernel-empty')
+    expect(dryLevel.area).toBe(0)
+    const retried = sections(sph, { plane: { axis: 'z' }, levels: [bb.zmax], autoOffset: 0.002 })
+    const rl = retried.levels[0]!
+    expect(rl.status).toBe('compared')
+    expect(rl.sampledOffset).toBe(-0.002)
+    expect(rl.area).toBeGreaterThan(0)
   })
 })
 
@@ -189,6 +249,24 @@ describe('cad.sectionsToJson', () => {
     expect(json.levels).toHaveLength(1)
     const pts = json.levels[0]!.rings[0]!.pts
     expect(pts.every((p) => Number.isInteger(p[0]) && Number.isInteger(p[1]))).toBe(true)
+  })
+
+  it('JSON 透传层 status / sampledOffset / diagnostics', () => {
+    const kernel = getBrepApi()
+    const h = kernel.makeCylinder(5, 10)
+    const cyl = fromBrep(solidToShape(kernel, h), { solid: h })
+    const json = JSON.parse(sectionsToJson(
+      sections(cyl, { plane: { point: [5, 0, 0], normal: [1, 0, 0] }, levels: [0] }),
+      { fields: 'areas' },
+    )) as { levels: Array<Record<string, unknown>> }
+    expect(json.levels[0]!.status).toBe('degenerate')
+    expect(json.levels[0]!.diagnostics).toBeDefined()
+    const autoJson = JSON.parse(sectionsToJson(
+      sections(cyl, { plane: { point: [5, 0, 0], normal: [1, 0, 0] }, levels: [0], autoOffset: true }),
+      { fields: 'areas' },
+    )) as { levels: Array<Record<string, unknown>> }
+    expect(autoJson.levels[0]!.status).toBe('compared')
+    expect(autoJson.levels[0]!.sampledOffset).toBe(-0.001)
   })
 
   it('非法 fields 报 E_SECTIONS_BAD_INPUT', () => {
