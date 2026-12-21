@@ -165,6 +165,39 @@ describe('resolveUpToPlane', () => {
     expect(last.point[2]).toBeCloseTo(100, 3)
   })
 
+  it('next follows the profile COG line and ignores a nearer cap face it never crosses', async () => {
+    // Two-lobe profile symmetric about x=0, sitting on the top face of a tall
+    // body. A side step hangs below the top face at x∈[-20,-10]; its downward
+    // face (z=190) is cap-like and much nearer than the body's far end (z=0),
+    // but the COG line (x=0) never meets it — FreeCAD/CadQuery judge only faces
+    // the COG line actually cuts.
+    const RECT = (x0: number, y0: number, x1: number, y1: number): string =>
+      `{"segments":[` +
+      `{"kind":"line","x1":${x0},"y1":${y0},"x2":${x1},"y2":${y0}},` +
+      `{"kind":"line","x1":${x1},"y1":${y0},"x2":${x1},"y2":${y1}},` +
+      `{"kind":"line","x1":${x1},"y1":${y1},"x2":${x0},"y2":${y1}},` +
+      `{"kind":"line","x1":${x0},"y1":${y1},"x2":${x0},"y2":${y0}}],"closed":true}`
+    const outputs = await runCode(`
+      let body = cad.box(20, 20, 200, { pnt: [-10, -10, 0] })
+      let step = cad.box(10, 20, 10, { pnt: [-20, -10, 190] })
+      let base = cad.compound({ members: [body, step] })
+      let prof = cad.translate(cad.profile({ contours: [${RECT(-8, -8, -4, 8)}, ${RECT(4, -8, 8, 8)}] }), [0, 0, 200])
+    `)
+    const base = outputs.get(asPartName('base'))!
+    const profile = brepOf(outputs.get(asPartName('prof'))!) as BrepHandle
+    const ctx = {
+      kernel: kernel(), base, profile,
+      origin: [0, 0, 200] as [number, number, number],
+      direction: [0, 0, -1] as [number, number, number],
+    }
+    const next = resolveUpToPlane({ kind: 'extent', which: 'next' }, ctx)
+    expect(next.point[2]).toBeCloseTo(0, 3) // far end of the main body
+    // Control: without a profile the plain centre-projection rule picks the
+    // nearer step face — exactly the failure mode this guards against.
+    const fallback = resolveUpToPlane({ kind: 'extent', which: 'next' }, { ...ctx, profile: undefined })
+    expect(fallback.point[2]).toBeCloseTo(190, 3)
+  })
+
   it('next with no face ahead throws E_UP_TO_NEXT_NOT_FOUND', async () => {
     const outputs = await runCode(`let base = cad.box(10, 10, 50, { pnt: [-5, -5, 0] })`)
     const base = outputs.get(asPartName('base'))!

@@ -71,6 +71,15 @@ export interface UpToContext {
   direction: Vec3
   /** Cut plane shift along its own normal, mm. */
   offset?: number
+  /**
+   * Travelling profile shape (the face/compound being extruded or the drill /
+   * pocket tool section). `extent:'next'` casts ONE ray along `direction`
+   * from the profile's surface centre of mass (CadQuery `facesIntersectedByLine`
+   * / FreeCAD `Part::findAllFacesCutBy` 口径), so only faces that line actually
+   * crosses can terminate the feature. Optional — without it the seed falls
+   * back to `origin` and the resolution is the plain centre-projection rule.
+   */
+  profile?: BrepHandle
 }
 
 /**
@@ -153,25 +162,139 @@ function farSideBox(kernel: BrepEngineApi, faceCenter: Vec3, faceNormal: Vec3, r
 }
 
 /**
+ * Seed for the `extent:'next'` ray: the profile's **surface centre of mass**,
+ * i.e. the area-weighted centroid of its faces.
+ *
+ * This is the rule shared by the two reference implementations:
+ * - CadQuery `facesIntersectedByLine`: `gce_MakeLin(face.Center(), dir)` +
+ *   `BRepIntCurveSurface_Inter`;
+ * - FreeCAD `Part::findAllFacesCutBy`: the sketch's COG via
+ *   `BRepGProp::SurfaceProperties`, then the same intersector.
+ *
+ * A single line through that point is the whole judge — not a per-face fan.
+ * That is exactly what makes a multi-contour profile work: a two-jaw profile
+ * whose jaws have comparable area has its COG in the void between them, so the
+ * COG line sails past both jaws' local entry features and reaches the real
+ * termination face. Measured case `freecad-ba7b2958b8`: per-face / contour
+ * seeds hit the near jaw's entry chamfer (t≈3.6) first and trimmed the tool
+ * ~119 mm short; the COG line goes through to the far cap (t=248), matching
+ * the FreeCAD truth.
+ *
+ * Returns `undefined` when the profile exposes no faces; the caller then
+ * falls back to `ctx.origin`.
+ */
+function profileSeed(kernel: BrepEngineApi, profile: BrepHandle): Vec3 | undefined {
+  const faces = kernel.getSubShapes(profile, 'face')
+  if (faces.length === 0) return undefined
+  let sumW = 0
+  let ax = 0
+  let ay = 0
+  let az = 0
+  for (const face of faces) {
+    const c = kernel.surfaceCenterOfMass(face)
+    // Area weight = surface COG (FreeCAD computes it on the sketch shape as a
+    // whole). Fall back to an unweighted mean if a face area is unavailable.
+    let w = 1
+    try {
+      const a = kernel.getSurfaceArea(face)
+      if (Number.isFinite(a) && a > 0) w = a
+    } catch {
+      w = 1
+    }
+    ax += c.x * w
+    ay += c.y * w
+    az += c.z * w
+    sumW += w
+  }
+  if (!(sumW > 0)) return undefined
+  return [ax / sumW, ay / sumW, az / sumW]
+}
+
+/**
+ * Walk one ray through the base and enumerate the faces it crosses, in order
+ * of increasing distance.
+ *
+ * `castRays` reports only the **first** hit per ray, so the walk restarts a
+ * hair beyond each crossing — the bounded stand-in for FreeCAD's
+ * `BRepIntCurveSurface_Inter`, which enumerates every face an infinite line
+ * meets in a single pass. Crossings closer than `advanceEps` (a grazing hit,
+ * or the face the seed itself lies on) are stepped over without being
+ * recorded.
+ */
+function walkRayCrossings(
+  cast: NonNullable<BrepEngineApi['castRays']>,
+  baseSolid: BrepHandle,
+  seed: Vec3,
+  dir: Vec3C,
+  length: number,
+  tol: number,
+): { distance: number; face: number }[] {
+  const out: { distance: number; face: number }[] = []
+  const advanceEps = Math.max(tol * 4, length * 1e-9, 1e-9)
+  let ox = seed[0]
+  let oy = seed[1]
+  let oz = seed[2]
+  let travelled = 0
+  const MAX_CROSSINGS = 256
+  while (out.length < MAX_CROSSINGS && travelled < length) {
+    const remaining = length - travelled
+    const hit = cast(
+      baseSolid,
+      [{
+        origin: { x: ox, y: oy, z: oz },
+        direction: { x: dir.x * remaining, y: dir.y * remaining, z: dir.z * remaining },
+      }],
+      tol,
+    )[0]
+    if (hit === null) break
+    if (hit.distance > advanceEps) out.push({ distance: travelled + hit.distance, face: hit.face })
+    const step = hit.distance + advanceEps
+    ox += dir.x * step
+    oy += dir.y * step
+    oz += dir.z * step
+    travelled += step
+  }
+  return out
+}
+
+/**
  * `extent:'next'`: pick the first face the travel direction meets on the base
- * body, by face-center projection onto the direction. Approximation (documented
- * boundary): face centers, not exact curve/surface intersection; a face whose
- * normal is near-parallel to the travel direction is treated as a cap and its
- * center is used. Faces behind the origin and sideways faces are excluded.
+ * body, judged the way CadQuery / FreeCAD judge it — a curve-surface
+ * intersection (`BRepIntCurveSurface_Inter`), not a volume sample or a bare
+ * projection.
+ *
+ * Candidates are the base's cap-like faces (|normal·dir| ≥ 0.5) ahead of the
+ * origin along `direction`. When the kernel can cast rays (`castRays`, occt
+ * only), ONE ray is fired along `direction` from the profile's surface centre
+ * of mass and walked through the base (`walkRayCrossings`), enumerating every
+ * face it crosses in distance order; the first crossing that is a candidate
+ * cap wins. That is the CadQuery/FreeCAD judgement (`BRepIntCurveSurface_Inter`
+ * on the COG line), and it is what makes multi-contour profiles work — the COG
+ * of a two-jaw profile sits in the void between the jaws, so the COG line
+ * passes both jaws' local entry features and lands on the real termination
+ * face. Measured case `freecad-ba7b2958b8`: per-face / contour seeds stopped on
+ * the near jaw's entry chamfer (t≈3.6) and trimmed the tool ~119 mm short;
+ * the COG line goes through to the far cap (t=248), matching the truth.
+ *
+ * Crossings within a hair of the start are skipped — the profile may lie on
+ * the base surface, making the first "hit" the face it starts on. If casting is
+ * unavailable, or no crossing matches a candidate, the plain nearest-candidate
+ * rule below is kept as a graceful fallback.
  *
  * @throws Error E_UP_TO_NEXT_NOT_FOUND when no qualifying face is found.
  */
 function resolveNextFacePlane(
   kernel: BrepEngineApi,
   baseSolid: BrepHandle,
-  origin: Vec3,
-  direction: Vec3,
+  ctx: UpToContext,
 ): { center: Vec3; normal: Vec3 } {
-  const dir = new Vec3C(...direction).normalize()
+  const dir = new Vec3C(...ctx.direction).normalize()
+  const origin = ctx.origin
   const oProj = new Vec3C(...origin).dot(dir)
   const faces = kernel.getSubShapes(baseSolid, 'face')
-  let best: { center: Vec3; normal: Vec3; t: number } | undefined
-  for (const face of faces) {
+  const candidates: { face: BrepHandle; center: Vec3; normal: Vec3; t: number; index: number }[] = []
+  for (let i = 0; i < faces.length; i++) {
+    const face = faces[i]!
     const c = kernel.surfaceCenterOfMass(face)
     const center: Vec3 = [c.x, c.y, c.z]
     const t = new Vec3C(...center).dot(dir) - oProj
@@ -181,7 +304,42 @@ function resolveNextFacePlane(
     const nn = new Vec3C(nv.x, nv.y, nv.z).normalize()
     const cos = Math.abs(nn.dot(dir))
     if (cos < 0.5) continue // sideways face, not a termination cap
-    if (best === undefined || t < best.t) best = { center, normal: [nn.x, nn.y, nn.z], t }
+    candidates.push({ face, center, normal: [nn.x, nn.y, nn.z], t, index: i })
+  }
+  const cast = kernel.castRays
+  if (cast !== undefined && candidates.length > 0) {
+    const bb = getSolidBoundingBox(kernel, baseSolid)
+    const diag = bboxDiag(bb)
+    // One line through the profile's surface COG (the industry rule). Fall back
+    // to the travel origin when no profile is supplied.
+    const seed = ctx.profile !== undefined ? profileSeed(kernel, ctx.profile) : undefined
+    if (seed !== undefined) {
+      // Cover every base corner from the seed, plus the diagonal as margin.
+      let tFar = 0
+      for (const cx of [bb.min[0], bb.max[0]]) {
+        for (const cy of [bb.min[1], bb.max[1]]) {
+          for (const cz of [bb.min[2], bb.max[2]]) {
+            const t = (cx - seed[0]) * dir.x + (cy - seed[1]) * dir.y + (cz - seed[2]) * dir.z
+            if (t > tFar) tFar = t
+          }
+        }
+      }
+      const L = tFar + diag + 1
+      const crossings = walkRayCrossings(cast, baseSolid, seed, dir, L, 1e-7)
+      // Skip the crossing at distance≈0 (the face the profile lies on); the
+      // first surviving crossing that is a candidate cap wins, in distance
+      // order. No match → fall through to the nearest-candidate rule below.
+      const entryEps = Math.max(1e-7 * 4, diag * 1e-7, 1e-9)
+      for (const cross of crossings) {
+        if (cross.distance <= entryEps) continue
+        const cand = candidates.find((c) => c.index === cross.face)
+        if (cand !== undefined) return { center: cand.center, normal: cand.normal }
+      }
+    }
+  }
+  let best: { center: Vec3; normal: Vec3; t: number } | undefined
+  for (const cand of candidates) {
+    if (best === undefined || cand.t < best.t) best = cand
   }
   if (best === undefined) {
     throw new Error('E_UP_TO_NEXT_NOT_FOUND: no qualifying next face on baseFeature along the travel direction')
@@ -254,7 +412,7 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
         throw new Error('E_UP_TO_NO_BASE: upTo extent requires a baseFeature with a BREP solid')
       }
       if (target.which === 'next') {
-        const next = resolveNextFacePlane(ctx.kernel, baseSolid, ctx.origin, ctx.direction)
+        const next = resolveNextFacePlane(ctx.kernel, baseSolid, ctx)
         center = next.center
         normal = next.normal
         break
@@ -308,10 +466,12 @@ export function clipByUpToPlane(
   target: UpToTarget,
   ctx: UpToContext,
 ): BrepHandle {
-  const plane = resolveUpToPlane(target, ctx)
   const bbox = getSolidBoundingBox(kernel, source)
   const dir = new Vec3C(...ctx.direction).normalize()
   const origin = ctx.origin
+  // The profile itself is handed to the resolver: `extent:'next'` seeds its
+  // ray cast on the profile's face centres (see resolveNextFacePlane).
+  const plane = resolveUpToPlane(target, { ...ctx, profile: source })
 
   // Explicit plane targets auto-orient toward the plane: a plane behind the
   // profile in local coordinates must reverse the travel direction.

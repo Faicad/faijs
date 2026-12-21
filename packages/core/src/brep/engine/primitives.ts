@@ -25,6 +25,8 @@ import type {
   BrepHandle,
   BrepMeshResult,
   BrepNurbsCurveData,
+  BrepRay,
+  BrepRayHit,
   BrepSubShapeType,
   BrepSurfaceSnapshot,
   BrepTessellateOptions,
@@ -524,6 +526,20 @@ export interface BrepEngineApi {
    * brepkit 原生 `classifyPoint`（"inside"/"outside"/"boundary"）均可映射。
    */
   containsPoint(shape: BrepHandle, point: BrepVec3, tolerance: number): boolean
+  /**
+   * 每条射线与形状各面的**首个**交点（原生 `castRays`，曲线-曲面求交）。
+   *
+   * 可选能力：目前只有 occt 引擎实现（`BRepIntCurveSurface_Inter` 族），
+   * brepkit/smlib 不实现 → 调用方必须 feature-detect 并准备回退路径。
+   * 语义与 CadQuery `facesIntersectedByLine` 的「沿方向首穿」一致，用于
+   * `upTo:"next"` 判定travel方向上真实可达的终止面（避免把扫掠体中心投影
+   * 落在空腔里的面误选为下一面）。
+   *
+   * @param rays - 射线集；`direction` 长度即射线长度（有界线段求交）。
+   * @param tolerance - 交点容差；起点恰在面上时命中距离可能为 ~0。
+   * @returns 与 `rays` 一一对应；未命中为 `null`。
+   */
+  castRays?(shape: BrepHandle, rays: readonly BrepRay[], tolerance?: number): (BrepRayHit | null)[]
   /** Phase 1 钉死返回形态（topologyExt 仅读 radius）。 */
   getFaceCylinderData(face: BrepHandle): { radius: number } | null
   /**

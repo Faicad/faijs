@@ -20,6 +20,8 @@ import type {
   NurbsCurveData,
   NurbsSurfaceData,
   OcctKernel,
+  Ray,
+  RayHit,
   ShapeHandle,
   SurfaceData,
   Vec3,
@@ -719,6 +721,17 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     vertexPosition: (vertex) => v3(k.vertexPosition(asShape(vertex))),
     containsPoint: (shape, point, tolerance) =>
       k.containsPoint(asShape(shape), { x: point.x, y: point.y, z: point.z }, tolerance),
+    // 射线首穿（BRepIntCurveSurface_Inter 族）：upTo:"next" 的可达性判据。
+    // 原生 Ray.direction 的长度即射线长度，这里原样透传（调用方负责给足长度）。
+    castRays: (shape, rays, tolerance) => {
+      const nativeRays: Ray[] = rays.map((r) => ({
+        origin: { x: r.origin.x, y: r.origin.y, z: r.origin.z },
+        direction: { x: r.direction.x, y: r.direction.y, z: r.direction.z },
+      }))
+      return k.castRays(asShape(shape), nativeRays, tolerance).map((h: RayHit | null) =>
+        h ? { distance: h.distance, point: v3(h.point), face: h.face } : null,
+      )
+    },
     getFaceCylinderData: (face) => {
       const d = k.getFaceCylinderData(asShape(face))
       return d ? { radius: d.radius } : null

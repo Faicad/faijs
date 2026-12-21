@@ -53,6 +53,30 @@ export interface BrepVec3 {
   z: number
 }
 
+/**
+ * 射线（`castRays` 的输入）。`direction` 的长度即射线长度——原生层按有界
+ * 线段求交，调用方必须给足覆盖整个支撑体的长度。
+ */
+export interface BrepRay {
+  origin: BrepVec3
+  direction: BrepVec3
+}
+
+/**
+ * 射线与形状各面的首个交点（`castRays` 的输出）。
+ *
+ * `face` 是命中面在 `getSubShapes(shape, 'face')` 中的下标（与原生
+ * `subShapesIndexed(shape, shape, 'face')` 同一口径）；未命中为 `null`。
+ */
+export interface BrepRayHit {
+  /** 距射线起点的距离。 */
+  distance: number
+  /** 交点坐标。 */
+  point: BrepVec3
+  /** 命中面下标（`getSubShapes(shape,'face')` 顺序）。 */
+  face: number
+}
+
 /** 轴对齐包围盒。 */
 export interface BrepBoundingBox {
   xmin: number
