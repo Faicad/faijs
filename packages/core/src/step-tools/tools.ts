@@ -125,14 +125,56 @@ const FAIJS_LOOKUP: Record<string, { signature: string; example: string; note?: 
   cylinder: { signature: 'cad.cylinder(radius, height, opts?)', example: 'const c = cad.cylinder(20, 50)' },
   cone: { signature: 'cad.cone(radiusBottom, radiusTop, height, opts?)', example: 'const c = cad.cone(20, 0, 30)', note: 'radiusTop 必须不等于 radiusBottom（0 表示尖锥）' },
   sphere: { signature: 'cad.sphere(radius, opts?)', example: 'const s = cad.sphere(10)' },
-  extrude: { signature: 'cad.extrude(profile, height, opts?)', example: 'const p = cad.extrude(cad.circle(10), 20)' },
-  revolve: { signature: 'cad.revolve(profile, angle, opts?)', example: 'const p = cad.revolve(profile, Math.PI * 2)' },
-  fillet: { signature: 'cad.fillet(shape, radius, edges?)', example: 'const f = cad.fillet(part, 2)' },
-  shell: { signature: 'cad.shell(shape, thickness, faces?)', example: 'const s = cad.shell(part, 2)' },
+  beginSketch: {
+    signature: "cad.beginSketch('XY' | 'XZ' | 'YZ' | { origin, normal }) → sketch builder",
+    example: "const face = cad.beginSketch('XY').rect(40, 20).build()",
+    note: '草图链入口：XY(u=X,v=Y,法向+Z)、XZ(u=X,v=Z,法向-Y)、YZ(u=Y,v=Z,法向+X)；链末 .extrude/.revolve 直接成体，.build() 只得到轮廓面',
+  },
+  rect: {
+    signature: 'cad.beginSketch(plane).rect(width, depth, opts?)',
+    example: "const part = cad.beginSketch('XY').rect(40, 20).extrude(10)",
+    note: 'rect 以草图原点为中心（spans u∈[-w/2,w/2], v∈[-d/2,d/2]）；opts.at=[u,v] 平移，opts.hole=true 表示孔',
+  },
+  circle: {
+    signature: 'cad.beginSketch(plane).circle(radius, opts?)',
+    example: "const face = cad.beginSketch('XY').circle(10).build()",
+    note: 'opts.at=[u,v]、opts.hole=true、opts.pattern 可建阵列',
+  },
+  polyline: {
+    signature: 'cad.beginSketch(plane).polyline([[u, v], ...]).close()',
+    example: "const face = cad.beginSketch('XZ').polyline([[0, 0], [20, 0], [20, 50], [0, 50]]).close().build()",
+    note: '按点顺序连接；折线默认开放，必须 .close() 闭合后再 .build() 得到轮廓面，.extrude()/.revolve() 直接成体',
+  },
+  line: {
+    signature: 'cad.beginSketch(plane).line(from, to)',
+    example: "const face = cad.beginSketch('XY').polyline([[0, 0], [10, 0], [10, 10], [0, 10]]).close().build()",
+    note: '自定义轮廓首选 polyline(pts).close()；逐段笔可用 .moveTo/.lineTo/.arcTo 后 .close().build()',
+  },
+  build: {
+    signature: '<sketchBuilder>.build() → face',
+    example: "const face = cad.beginSketch('XZ').rect(20, 50).build()",
+    note: '返回 2D 轮廓面，供 cad.extrude / cad.revolve / cad.sweep 使用；polyline 等开放链需先 .close()',
+  },
+  close: {
+    signature: '<sketchBuilder>.close() → sketchBuilder',
+    example: "const face = cad.beginSketch('XY').polyline([[0, 0], [10, 0], [10, 10], [0, 10]]).close().build()",
+  },
+  extrude: {
+    signature: 'cad.extrude(face, { length } | [dx, dy, dz])',
+    example: "const part = cad.extrude(cad.beginSketch('XY').rect(40, 20).build(), { length: 10 })",
+    note: '也有草图终端写法 cad.beginSketch(...).rect(...).extrude(height)；默认沿草图面法向拉伸',
+  },
+  revolve: {
+    signature: 'cad.revolve(face, { axis?, angle? })',
+    example: "const profile = cad.beginSketch('XZ').polyline([[0, 0], [20, 0], [20, 50], [0, 50]]).close().build()\nconst part = cad.revolve(profile, { axis: [0, 0, 1], angle: Math.PI * 2 })",
+    note: 'face 必须是 2D 轮廓面（不是点数组）；角度为弧度，默认整圈 2π；轮廓所在草图平面必须包含旋转轴（绕 Z 轴回转用 XZ 或 YZ 草图）',
+  },
+  fillet: { signature: 'cad.fillet(shape, { edges?, radius })', example: "const f = part.fillet({ edges: '|Z', radius: 2 })" },
+  shell: { signature: 'cad.shell(shape, { openFaces?, thickness })', example: "const s = part.shell({ openFaces: '>Z', thickness: 2 })" },
   union: { signature: 'cad.union(a, b)', example: 'const u = cad.union(body, boss)' },
   cut: { signature: 'cad.cut(a, b)', example: 'const c = cad.cut(body, hole)' },
   translate: { signature: 'cad.translate(shape, [dx, dy, dz] | { x, y, z } | opts)', example: 'const t = cad.translate(part, [0, 0, 10])' },
-  rotate: { signature: 'cad.rotate(shape, axis, angleRad)', example: 'const r = cad.rotate(part, [0, 0, 1], Math.PI / 2)' },
+  rotate: { signature: 'cad.rotate(shape, angleRad, { axis?, at? })', example: "const r = cad.rotate(part, DEGREE(90), { axis: [0, 0, 1], at: [0, 0, 0] })" },
   exportStep: { signature: 'cad.exportStep(shape)', example: 'const s = cad.exportStep(part)', note: '仅测试/导出使用；模型脚本内禁止调用' },
 }
 
@@ -292,11 +334,15 @@ export function runStepTool(name: string, rawArgs: unknown, ctx: StepToolContext
         throw new StepToolsError('step_tool_invalid', 'ops must be 1..4 strings')
       }
       const found: Record<string, unknown> = {}
+      const missing: string[] = []
       for (const op of ops) {
         const key = String(op)
         if (FAIJS_LOOKUP[key]) found[key] = FAIJS_LOOKUP[key]
+        else missing.push(key)
       }
-      result = { ops: found }
+      result = missing.length > 0
+        ? { ops: found, missing, available: Object.keys(FAIJS_LOOKUP) }
+        : { ops: found }
       break
     }
     default:

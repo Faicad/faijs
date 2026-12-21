@@ -131,6 +131,52 @@ describe('step-tools limits / catalog / hash', () => {
   })
 })
 
+describe('faijs_lookup 回归（step-model 真实失败回放）', () => {
+  it('草图/回转 op 可查到，签名正确且 revolve 示例能重建目标圆柱', async () => {
+    const lookup = runStepTool(
+      'faijs_lookup',
+      { ops: ['beginSketch', 'polyline', 'revolve', 'extrude'] },
+      { pack: {} as never },
+    ) as { ops: Record<string, { signature: string; example: string }> }
+    const lookup2 = runStepTool(
+      'faijs_lookup',
+      { ops: ['rect', 'cylinder'] },
+      { pack: {} as never },
+    ) as { ops: Record<string, { signature: string; example: string }> }
+    for (const op of ['beginSketch', 'polyline', 'revolve', 'extrude']) {
+      expect(lookup.ops[op], `faijs_lookup 缺少 ${op}`).toBeTruthy()
+    }
+    for (const op of ['rect', 'cylinder']) {
+      expect(lookup2.ops[op], `faijs_lookup 缺少 ${op}`).toBeTruthy()
+    }
+    expect(lookup.ops.revolve!.signature).toContain('cad.revolve(face, {')
+    expect(lookup.ops.extrude!.signature).toContain('cad.extrude(face,')
+    expect(lookup.ops.revolve!.example).toContain('const part =')
+
+    const bytes = await exportBasicStep('const part = cad.cylinder(20, 50)')
+    const session = createStepSession({ bytes, filename: 'cylinder.step' })
+    try {
+      const ctx = { pack: session.pack, referenceBytes: bytes, runCode: runPartCode }
+      const verified = await verifyCandidate({ code: lookup.ops.revolve!.example }, ctx)
+      expect(verified.verification.runOk, JSON.stringify(verified.feedback ?? verified.verification)).toBe(true)
+      expect(verified.status).toBe('EQUIVALENT')
+    } finally {
+      session.dispose()
+    }
+  })
+
+  it('查询未命中的 op 时返回可用 op 清单而不是空结果', () => {
+    const lookup = runStepTool(
+      'faijs_lookup',
+      { ops: ['sketch', 'no_such_op'] },
+      { pack: {} as never },
+    ) as { ops: Record<string, unknown>; available?: string[]; missing?: string[] }
+    expect(lookup.ops).toEqual({})
+    expect(lookup.available).toEqual(expect.arrayContaining(['beginSketch', 'rect', 'polyline', 'revolve', 'extrude']))
+    expect(lookup.missing).toEqual(['sketch', 'no_such_op'])
+  })
+})
+
 describe('validateStepStructure', () => {
   it('合法结构通过并按 index 排序归一化', () => {
     const r = validateStepStructure(validStructure(), SAMPLE_OVERVIEW)

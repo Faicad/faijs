@@ -128,7 +128,7 @@ export function readRootPackage() {
  */
 export function familyVersion(rootPkg = readRootPackage()) {
   const v = rootPkg?.config?.faijsVersion
-  return typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v) ? v : null
+  return typeof v === 'string' && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$/.test(v) ? v : null
 }
 
 /**

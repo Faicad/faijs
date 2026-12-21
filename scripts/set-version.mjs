@@ -45,8 +45,8 @@ const dryRun = argv.includes('--dry-run')
 const withLock = !argv.includes('--no-lock')
 const includePrivate = argv.includes('--include-private')
 
-if (!target || !/^\d+\.\d+\.\d+$/.test(target)) {
-  console.error('[set-version] usage: node scripts/set-version.mjs <MAJOR.MINOR.PATCH> [--dry-run] [--no-lock] [--include-private]')
+if (!target || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$/.test(target)) {
+  console.error('[set-version] usage: node scripts/set-version.mjs <MAJOR.MINOR.PATCH[-PRERELEASE]> [--dry-run] [--no-lock] [--include-private]')
   process.exit(1)
 }
 
