@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs",
-  "version": "0.51.4",
+  "version": "0.51.5",
   "faijs": {
     "lib": {
       "role": "host"
