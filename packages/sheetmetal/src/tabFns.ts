@@ -45,6 +45,14 @@ export async function addTab(part: SheetMetalPart, spec: TabSpec): Promise<Resul
   const { regionId, world, dev } = framesResult.value;
 
   const ext = regionDevExtent(part, regionId, world);
+  if (ext.shape !== undefined && ext.shape.sides[spec.side] === undefined) {
+    return err(
+      validationError(
+        'INVALID_REGION_EDGE',
+        `tab: side '${spec.side}' was cut away or split into multiple segments on region '${spec.region}'`
+      )
+    );
+  }
   // The tab attaches to a region edge and runs `width` ALONG it; that span must lie
   // within the edge's length, or the protrusion overhangs the region.
   const edgeLen = ext.shape?.sides[spec.side]?.length ?? (spec.side === 'xmax' || spec.side === 'xmin' ? ext.vMax : ext.uMax);

@@ -60,11 +60,12 @@ export function unfold(part: SheetMetalPart): Result<UnfoldResult> {
   const layout = layoutResult.value;
 
   for (const placed of layout.flats) {
-    if (placed.kind !== 'flange') continue;
-    if (part.thickness > 0 && placed.rule.innerRadius < part.thickness) {
+    if (placed.kind === 'base') continue;
+    const rule = placed.kind === 'flange' ? placed.rule : placed.rule;
+    if (part.thickness > 0 && rule.innerRadius < part.thickness) {
       warnings.push({
         code: 'MIN_RADIUS',
-        message: `bend '${placed.id}' inner radius ${placed.rule.innerRadius} < thickness ${part.thickness}`,
+        message: `bend '${placed.id}' inner radius ${rule.innerRadius} < thickness ${part.thickness}`,
         featureId: placed.id,
       });
     }
@@ -81,7 +82,9 @@ export function unfold(part: SheetMetalPart): Result<UnfoldResult> {
   if (!hemJogResult.ok) return hemJogResult;
 
   const rects: Rect[] = [];
-  for (const placed of layout.flats) rects.push(placed.rect);
+  for (const placed of layout.flats) {
+    if (flatOutline(placed) === undefined) rects.push(placed.rect);
+  }
   for (const strip of layout.strips) rects.push(strip);
   for (const strip of contourResult.value.strips) rects.push(strip);
   for (const strip of hemJogResult.value.strips) rects.push(strip);
@@ -104,9 +107,10 @@ export function unfold(part: SheetMetalPart): Result<UnfoldResult> {
       message: 'developed outline omits the corner-miter chamfer because a tab is present; the 3D miter cut is unaffected',
     });
   }
-  const hasTaperedFlange = layout.flats.some((p) => p.kind === 'flange' && p.outline !== undefined);
+  const hasNonRect =
+    layout.flats.some((p) => flatOutline(p) !== undefined) || layout.localStrips.length > 0;
   let outlineResult: Result<Wire>;
-  if (hasTaperedFlange) {
+  if (hasNonRect) {
     const extraRects = rects.filter((r) => !layout.flats.some((p) => p.rect === r));
     outlineResult = buildPolygonOutline(layout, extraRects, notches);
   } else {
@@ -150,7 +154,7 @@ export function unfold(part: SheetMetalPart): Result<UnfoldResult> {
   const bendLines = layout.flats
     .filter((p): p is PlacedFlange => p.kind === 'flange')
     .map((p) => ({
-      id: p.id,
+      id: p.bendId ?? p.id,
       line: bendLineEdge(p),
       ...anglePair(p.angleRad),
       direction: p.direction,
@@ -158,6 +162,17 @@ export function unfold(part: SheetMetalPart): Result<UnfoldResult> {
       // negation. Correct for chained flanges too (it is local to the placement).
       inward: [-p.frame.v[0], -p.frame.v[1]] as [number, number],
     }))
+    .concat(
+      layout.flats
+        .filter((p): p is PlacedLocal => p.kind === 'local')
+        .map((p) => ({
+          id: p.bendId,
+          line: line([p.bendA[0], p.bendA[1], 0], [p.bendB[0], p.bendB[1], 0]),
+          ...anglePair(p.angleRad),
+          direction: p.direction,
+          inward: p.inward,
+        }))
+    )
     .concat(contourResult.value.bendLines)
     .concat(hemJogResult.value.bendLines);
 
@@ -202,12 +217,16 @@ export interface PlacedBase {
   id: string;
   rect: Rect;
   frame: Frame2;
+  /** Actual developed-plane polygon for a non-rectangular root region. */
+  outline?: Pt2[] | undefined;
 }
 
 /** A placed flange flat: a developed strip laid along a parent edge plus its own flat. */
 export interface PlacedFlange {
   kind: 'flange';
   id: string;
+  /** Original bend feature id (differs from `id` when the flange's parent region was split by a local bend). */
+  bendId?: string | undefined;
   rect: Rect;
   frame: Frame2;
   /** Strip rectangle laid along the parent edge (developed bend). */
@@ -230,8 +249,27 @@ export interface PlacedFlange {
   side: FlatSide;
 }
 
-/** A placed flat in the developed plane: either the base or a flange. */
-export type Placed = PlacedBase | PlacedFlange;
+/** A placed local-bend (moving-side) flat region with its true developed polygon. */
+export interface PlacedLocal {
+  kind: 'local';
+  id: string;
+  rect: Rect;
+  frame: Frame2;
+  /** Developed-plane outline of this region's cropped polygon. */
+  outline: Pt2[];
+  /** Id of the bend edge that placed this region (`localBend::<id>`). */
+  bendId: string;
+  bendA: Pt2;
+  bendB: Pt2;
+  inward: [number, number];
+  angleRad: number;
+  direction: 'up' | 'down';
+  rule: { innerRadius: number; kFactor: number; allowance?: number | undefined };
+  dev: number;
+}
+
+/** A placed flat in the developed plane: the base, a flange, or a local-bend region. */
+export type Placed = PlacedBase | PlacedFlange | PlacedLocal;
 
 /** The result of {@link layoutTree}: developed dimensions, placed flats, and strips. */
 export interface TreeLayout {
@@ -240,6 +278,42 @@ export interface TreeLayout {
   developedArea: number;
   flats: Placed[];
   strips: Rect[];
+  /** Arbitrary-orientation developed bend strips from local bends (fixed edge → BA-shifted moving edge). */
+  localStrips: Pt2[][];
+}
+
+function flatOutline(p: Placed): Pt2[] | undefined {
+  if (p.kind === 'flange') return p.outline;
+  if (p.kind === 'base') return p.outline;
+  return p.outline;
+}
+
+function polyAreaAbs(poly: Pt2[]): number {
+  let sum = 0;
+  for (let i = 0; i < poly.length; i += 1) {
+    const a = poly[i] as Pt2;
+    const b = poly[(i + 1) % poly.length] as Pt2;
+    sum += a[0] * b[1] - b[0] * a[1];
+  }
+  return Math.abs(sum) / 2;
+}
+
+function boundsOfPoly(poly: Pt2[]): Rect {
+  let xMin = Infinity;
+  let yMin = Infinity;
+  let xMax = -Infinity;
+  let yMax = -Infinity;
+  for (const p of poly) {
+    if (p[0] < xMin) xMin = p[0];
+    if (p[0] > xMax) xMax = p[0];
+    if (p[1] < yMin) yMin = p[1];
+    if (p[1] > yMax) yMax = p[1];
+  }
+  return { x0: xMin, y0: yMin, x1: xMax, y1: yMax };
+}
+
+function mapLocalFrame2(frame: Frame2, p: Pt2): Pt2 {
+  return add2(frame.origin, add2(scale2(frame.u, p[0]), scale2(frame.v, p[1])));
 }
 
 /**
@@ -264,37 +338,106 @@ export function layoutTree(
   onWarning?: (warning: SheetMetalWarning) => void
 ): Result<TreeLayout> {
   const frames = new Map<string, Frame2>();
-  frames.set(ROOT_FLAT_ID, {
+  const rootNode = tree.nodes.get(tree.rootId);
+  const rootFrame: Frame2 = {
     origin: [0, 0],
     u: [1, 0],
     v: [0, 1],
     uLen: baseLength,
     vLen: width,
-  });
+    ...(rootNode?.shape !== undefined ? { shape: rootNode.shape } : {}),
+  };
+  frames.set(tree.rootId, rootFrame);
+  const rootOutline =
+    rootFrame.shape !== undefined
+      ? rootFrame.shape.outline.map((p) => mapLocalFrame2(rootFrame, [p[0], p[1]]))
+      : undefined;
+  const rootRect = rootOutline !== undefined ? boundsOfPoly(rootOutline) : rectOf(rootFrame);
 
   const flats: Placed[] = [
     {
       kind: 'base',
-      id: ROOT_FLAT_ID,
-      frame: frames.get(ROOT_FLAT_ID) as Frame2,
-      rect: rectOf(frames.get(ROOT_FLAT_ID) as Frame2),
+      id: tree.rootId,
+      frame: rootFrame,
+      rect: rootRect,
+      ...(rootOutline !== undefined ? { outline: rootOutline } : {}),
     },
   ];
   const strips: Rect[] = [];
-  let developedArea = baseLength * width;
+  const localStrips: Pt2[][] = [];
+  let developedArea = rootOutline !== undefined ? polyAreaAbs(rootOutline) : baseLength * width;
 
   for (const treeBend of tree.bends) {
     const childNode = tree.nodes.get(treeBend.child);
-    if (childNode === undefined || childNode.flange === undefined) {
+    if (childNode === undefined) {
       return err(
-        validationError('UNKNOWN_FLAT', `child flat '${treeBend.child}' has no flange feature`)
+        validationError('UNKNOWN_FLAT', `child flat '${treeBend.child}' missing from feature tree`)
       );
     }
-    const flange = childNode.flange;
     const parentFrame = frames.get(treeBend.parent);
     if (parentFrame === undefined) {
       return err(
         validationError('UNKNOWN_FLAT', `parent flat '${treeBend.parent}' missing from layout`)
+      );
+    }
+
+    const localFeature =
+      childNode.localBend?.feature ?? part.localBends?.find((lb) => lb.bendId === treeBend.bend.id);
+    if (treeBend.bend.id.startsWith('localBend::') || localFeature !== undefined) {
+      if (localFeature === undefined) {
+        return err(
+          validationError('UNKNOWN_FLAT', `local bend '${treeBend.bend.id}' missing from part record`)
+        );
+      }
+      const shape = childNode.shape ?? localFeature.movingShape;
+      const move2d = add2(
+        scale2(parentFrame.u, localFeature.moveDir[0]),
+        scale2(parentFrame.v, localFeature.moveDir[1])
+      );
+      const shift = scale2(move2d, localFeature.ba);
+      const childFrame: Frame2 = {
+        origin: add2(parentFrame.origin, shift),
+        u: parentFrame.u,
+        v: parentFrame.v,
+        uLen: parentFrame.uLen,
+        vLen: parentFrame.vLen,
+        shape,
+      };
+      const outline = shape.outline.map((p) => mapLocalFrame2(childFrame, [p[0], p[1]]));
+      const bendA = mapLocalFrame2(parentFrame, localFeature.intersection.start);
+      const bendB = mapLocalFrame2(parentFrame, localFeature.intersection.end);
+      const stripPoly: Pt2[] = [
+        bendA,
+        bendB,
+        add2(bendB, shift),
+        add2(bendA, shift),
+      ];
+      localStrips.push(stripPoly);
+      frames.set(treeBend.child, childFrame);
+      const inLen = Math.hypot(move2d[0], move2d[1]) || 1;
+      flats.push({
+        kind: 'local',
+        id: treeBend.child,
+        frame: childFrame,
+        rect: boundsOfPoly(outline),
+        outline,
+        bendId: localFeature.bendId,
+        bendA,
+        bendB,
+        inward: [-move2d[0] / inLen, -move2d[1] / inLen],
+        angleRad: angleRadOf(treeBend.bend) ?? 0,
+        direction: treeBend.bend.direction,
+        rule: treeBend.bend.rule,
+        dev: localFeature.ba,
+      });
+      developedArea += polyAreaAbs(outline) + localFeature.ba * localFeature.lineLength;
+      continue;
+    }
+
+    const flange = childNode.flange;
+    if (flange === undefined) {
+      return err(
+        validationError('UNKNOWN_FLAT', `child flat '${treeBend.child}' has no flange feature`)
       );
     }
 
@@ -311,20 +454,25 @@ export function layoutTree(
     const length = flange.length;
     const lengthEnd = flange.lengthEnd ?? length;
 
-    const placed = placeChild(flange.id, parentFrame, side, offset, span, dev, length, lengthEnd, {
+    const placed = placeChild(treeBend.child, parentFrame, side, offset, span, dev, length, lengthEnd, {
       angleRad: bendAngleRad,
       direction: treeBend.bend.direction,
       rule: treeBend.bend.rule,
-      baseFull: treeBend.parent === ROOT_FLAT_ID && offset <= 1e-6 && span >= frameEdgeLength(parentFrame, side) - 1e-6,
+      baseFull: treeBend.parent === tree.rootId && offset <= 1e-6 && span >= frameEdgeLength(parentFrame, side) - 1e-6,
       side,
-    });
-    frames.set(flange.id, placed.frame);
+      bendId: treeBend.bend.id,
+    }, childNode.shape);
+    frames.set(treeBend.child, placed.frame);
     flats.push(placed);
     strips.push(placed.strip);
-    developedArea += (dev + (length + lengthEnd) / 2) * span;
+    const flatArea =
+      childNode.shape !== undefined && placed.outline !== undefined
+        ? polyAreaAbs(placed.outline)
+        : ((length + lengthEnd) / 2) * span;
+    developedArea += dev * span + flatArea;
   }
 
-  return ok({ baseLength, width, developedArea, flats, strips });
+  return ok({ baseLength, width, developedArea, flats, strips, localStrips });
 }
 
 function edgeLength(f: Frame2, side: FlatSide): number {
@@ -356,7 +504,9 @@ function placeChild(
     rule: { innerRadius: number; kFactor: number; allowance?: number | undefined };
     baseFull: boolean;
     side: FlatSide;
-  }
+    bendId?: string | undefined;
+  },
+  shapeOverride?: RegionShape | undefined
 ): PlacedFlange {
   // Edge basis in 2D: `along` runs the edge (bend axis), `out` points outward.
   const { along, out, edgeOrigin } = edgeBasis2(parent, side);
@@ -370,24 +520,31 @@ function placeChild(
   const strip = rectFromCorners(base, add2(bendB, scale2(out, dev)));
   const tapered = Math.abs(lengthEnd - length) > 1e-12;
   const maxLen = tapered ? Math.max(length, lengthEnd) : length;
-  const flatRect = rectFromCorners(stripFar, add2(add2(stripFar, scale2(along, span)), scale2(out, maxLen)));
-
-  const shape = tapered ? trapezoidRegionShape(span, length, lengthEnd) : undefined;
-  const outline = shape?.outline.map(
-    ([u, v]) => add2(stripFar, add2(scale2(along, u), scale2(out, v))) as Pt2
-  );
+  const shape =
+    shapeOverride !== undefined
+      ? shapeOverride
+      : tapered
+        ? trapezoidRegionShape(span, length, lengthEnd)
+        : undefined;
+  const childOrigin = stripFar;
   const childFrame: Frame2 = {
-    origin: stripFar,
+    origin: childOrigin,
     u: along,
     v: out,
     uLen: span,
     vLen: maxLen,
     ...(shape !== undefined ? { shape } : {}),
   };
+  const outline = shape?.outline.map((p) => mapLocalFrame2(childFrame, [p[0], p[1]]));
+  const flatRect =
+    outline !== undefined
+      ? boundsOfPoly(outline)
+      : rectFromCorners(stripFar, add2(add2(stripFar, scale2(along, span)), scale2(out, maxLen)));
 
   return {
     kind: 'flange',
     id,
+    ...(meta.bendId !== undefined ? { bendId: meta.bendId } : {}),
     frame: childFrame,
     rect: flatRect,
     strip,
@@ -763,12 +920,14 @@ function buildOutline(
 
 /** General polygon-union outline for layouts containing tapered/non-rectangular flats. */
 function buildPolygonOutline(layout: TreeLayout, extraRects: Rect[], notches: Rect[]): Result<Wire> {
-  const positives: Pt2[][] = layout.flats.map((p) =>
-    p.kind === 'flange' && p.outline !== undefined
-      ? p.outline
-      : rectPolygon(p.rect.x0, p.rect.y0, p.rect.x1, p.rect.y1)
-  );
+  const positives: Pt2[][] = layout.flats.map((p) => {
+    const outline = flatOutline(p);
+    return outline !== undefined
+      ? outline
+      : rectPolygon(p.rect.x0, p.rect.y0, p.rect.x1, p.rect.y1);
+  });
   for (const strip of layout.strips) positives.push(rectPolygon(strip.x0, strip.y0, strip.x1, strip.y1));
+  for (const poly of layout.localStrips) positives.push(poly);
   for (const r of extraRects) positives.push(rectPolygon(r.x0, r.y0, r.x1, r.y1));
   const notchPolys = notches.map((r) => rectPolygon(r.x0, r.y0, r.x1, r.y1));
   const corners = polygonUnionOutline(positives, notchPolys);
@@ -980,27 +1139,60 @@ function uniqueSorted(values: number[]): number[] {
  */
 export function reportFromLayout(layout: TreeLayout): BendReport {
   const flanges = layout.flats.filter((p): p is PlacedFlange => p.kind === 'flange');
-  const bends = flanges.map((f) => ({
-    id: f.id,
-    ...anglePair(f.angleRad),
-    radius: f.rule.innerRadius,
-    allowance: f.dev,
-    flatLength: f.length,
-    direction: f.direction,
-  }));
+  const locals = layout.flats.filter((p): p is PlacedLocal => p.kind === 'local');
+  const bends = [
+    ...flanges.map((f) => ({
+      id: f.id,
+      ...anglePair(f.angleRad),
+      radius: f.rule.innerRadius,
+      allowance: f.dev,
+      flatLength: f.length,
+      direction: f.direction,
+    })),
+    ...locals.map((l) => ({
+      id: l.bendId,
+      ...anglePair(l.angleRad),
+      radius: l.rule.innerRadius,
+      allowance: l.dev,
+      flatLength: 0,
+      direction: l.direction,
+    })),
+  ];
 
   // totalFlatSize is the overall bounding-box span of the developed pattern, which
   // for parts whose flanges extend into negative coordinates (xmin/ymin sides) is
   // the max−min extent, not just the max.
-  let minX = 0;
-  let minY = 0;
-  let maxX = layout.baseLength;
-  let maxY = layout.width;
-  for (const r of layout.flats.map((p) => p.rect).concat(layout.strips)) {
-    if (r.x0 < minX) minX = r.x0;
-    if (r.y0 < minY) minY = r.y0;
-    if (r.x1 > maxX) maxX = r.x1;
-    if (r.y1 > maxY) maxY = r.y1;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const extend = (x: number, y: number): void => {
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  };
+  for (const p of layout.flats) {
+    const outline = flatOutline(p);
+    if (outline !== undefined) {
+      for (const point of outline) extend(point[0], point[1]);
+    } else {
+      extend(p.rect.x0, p.rect.y0);
+      extend(p.rect.x1, p.rect.y1);
+    }
+  }
+  for (const r of layout.strips) {
+    extend(r.x0, r.y0);
+    extend(r.x1, r.y1);
+  }
+  for (const poly of layout.localStrips) {
+    for (const point of poly) extend(point[0], point[1]);
+  }
+  if (!Number.isFinite(minX)) {
+    minX = 0;
+    minY = 0;
+    maxX = layout.baseLength;
+    maxY = layout.width;
   }
   return { bends, totalFlatSize: [maxX - minX, maxY - minY] };
 }

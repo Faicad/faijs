@@ -1,5 +1,5 @@
 import {type Result, ok, err, validationError} from '@faicad/faijs/api';
-import type { BendFeature, FlangeFeature, SheetMetalPart, SheetMetalWarning } from './types.js';
+import type { BendFeature, FlangeFeature, LocalBendFeature, RegionShape, SheetMetalPart, SheetMetalWarning } from './types.js';
 
 /** Id of the root flat — the part's base flat, present as the root of every graph. */
 export const ROOT_FLAT_ID = 'root';
@@ -9,6 +9,10 @@ export interface FlatNode {
   id: string;
   isRoot: boolean;
   flange?: FlangeFeature | undefined;
+  /** Placement descriptor for a region on the moving side of an in-plane bend. */
+  localBend?: { feature: LocalBendFeature; role: 'moving' } | undefined;
+  /** Explicit local polygon boundary when the region is not a plain rectangle. */
+  shape?: RegionShape | undefined;
 }
 
 /** A bend connecting two flats. `parent`/`child` are flat ids; `bend` is the recorded feature. */
@@ -22,6 +26,8 @@ export interface BendEdge {
 export interface FeatureGraph {
   nodes: Map<string, FlatNode>;
   edges: BendEdge[];
+  /** Root node id after applying in-plane splits (defaults to {@link ROOT_FLAT_ID}). */
+  rootId?: string | undefined;
 }
 
 /** A bend that survives in the spanning tree, paired with its source/target flat. */
@@ -78,6 +84,44 @@ export function buildFeatureGraph(part: SheetMetalPart): Result<FeatureGraph> {
     flangeById.set(flange.id, flange);
   }
 
+  // Apply in-plane bends in authoring order: each replaces its target region with
+  // a fixed node (inheriting the target's placement) and a moving node whose
+  // placement is the local bend edge. A fixed node keeps the target's flange /
+  // earlier-local-bend descriptor so the spanning tree still places it correctly.
+  let rootId = ROOT_FLAT_ID;
+  const localBends = part.localBends ?? [];
+  const seenLocalIds = new Set<string>();
+  for (const lb of localBends) {
+    if (lb.id === '' || lb.id.includes('::') || seenLocalIds.has(lb.id)) {
+      return err(validationError('DUPLICATE_BEND', `invalid or duplicate local bend id '${lb.id}'`));
+    }
+    seenLocalIds.add(lb.id);
+    const target = nodes.get(lb.region);
+    if (target === undefined) {
+      return err(
+        validationError('UNRESOLVED_LOCAL_BEND', `local bend '${lb.id}' targets unknown region '${lb.region}'`)
+      );
+    }
+    if (nodes.has(lb.fixedId) || nodes.has(lb.movingId)) {
+      return err(validationError('DUPLICATE_FLAT', `local bend '${lb.id}' produces duplicate region ids`));
+    }
+    nodes.delete(lb.region);
+    nodes.set(lb.fixedId, {
+      id: lb.fixedId,
+      isRoot: target.isRoot,
+      ...(target.flange !== undefined ? { flange: target.flange } : {}),
+      ...(target.localBend !== undefined ? { localBend: target.localBend } : {}),
+      shape: lb.fixedShape,
+    });
+    nodes.set(lb.movingId, {
+      id: lb.movingId,
+      isRoot: false,
+      localBend: { feature: lb, role: 'moving' },
+      shape: lb.movingShape,
+    });
+    if (target.isRoot) rootId = lb.fixedId;
+  }
+
   const edges: BendEdge[] = [];
   const seenBendIds = new Set<string>();
   for (const bend of part.bends) {
@@ -99,16 +143,20 @@ export function buildFeatureGraph(part: SheetMetalPart): Result<FeatureGraph> {
     // so they never enter the spanning tree.
     if (bend.id.startsWith('hem::') || bend.id.startsWith('jog::')) continue;
 
+    // Local bend edges are emitted below from the surviving moving nodes, so a
+    // bend that replaced a region still points at that region's fixed descendant.
+    if (bend.id.startsWith('localBend::')) continue;
+
     // A seam bend (`seam::<parent>::<child>`) is an explicit edge between two
     // already-authored flats — the cycle-closing edge of a tube/box profile.
     if (bend.id.startsWith('seam::')) {
-      // Format is `seam::<parent>::<child>`; flange ids are validated to exclude
-      // `::`, so the last delimiter splits parent from child unambiguously.
       const withoutPrefix = bend.id.slice('seam::'.length);
       const sep = withoutPrefix.lastIndexOf('::');
-      const parent = sep >= 0 ? withoutPrefix.slice(0, sep) : undefined;
-      const child = sep >= 0 ? withoutPrefix.slice(sep + 2) : undefined;
-      if (parent === undefined || child === undefined || !nodes.has(parent) || !nodes.has(child)) {
+      const rawParent = sep >= 0 ? withoutPrefix.slice(0, sep) : undefined;
+      const rawChild = sep >= 0 ? withoutPrefix.slice(sep + 2) : undefined;
+      const parent = rawParent === undefined ? undefined : resolveFlatAlias(rawParent, nodes, rootId);
+      const child = rawChild === undefined ? undefined : resolveFlatAlias(rawChild, nodes, rootId);
+      if (parent === undefined || child === undefined) {
         return err(
           validationError('UNRESOLVED_SEAM', `seam bend '${bend.id}' references an unknown flat`)
         );
@@ -117,38 +165,79 @@ export function buildFeatureGraph(part: SheetMetalPart): Result<FeatureGraph> {
       continue;
     }
 
-    const child = resolveChildFlat(bend.id, nodes);
+    let child = nodes.has(bend.id) ? bend.id : undefined;
+    if (child === undefined) {
+      for (const node of nodes.values()) {
+        if (node.flange !== undefined && node.flange.id === bend.id) {
+          child = node.id;
+          break;
+        }
+      }
+    }
+    if (child === undefined) {
+      const base = bend.id.split('::')[0];
+      if (base !== undefined) {
+        for (const node of nodes.values()) {
+          if (node.flange !== undefined && node.flange.id === base) {
+            child = node.id;
+            break;
+          }
+        }
+      }
+    }
     if (child === undefined) {
       return err(
         validationError('UNRESOLVED_BEND', `bend '${bend.id}' does not correspond to any flange flat`)
       );
     }
-    const flange = flangeById.get(child);
-    const parent = resolveParentFlat(flange, nodes);
+    const childNode = nodes.get(child);
+    const flange = childNode?.flange ?? flangeById.get(bend.id);
+    const parent = resolveParentFlat(flange, nodes, rootId);
+    if (parent === undefined) {
+      return err(validationError('UNRESOLVED_BEND', `bend '${bend.id}' has no parent flat`));
+    }
     edges.push({ bend, parent, child });
   }
 
-  return ok({ nodes, edges });
+  for (const node of nodes.values()) {
+    if (node.localBend === undefined) continue;
+    const feature = node.localBend.feature;
+    if (!nodes.has(feature.fixedId)) {
+      return err(
+        validationError('UNRESOLVED_LOCAL_BEND', `local bend '${feature.id}' has no fixed parent flat`)
+      );
+    }
+    edges.push({ bend: feature.bend, parent: feature.fixedId, child: node.id });
+  }
+
+  return ok({ nodes, edges, rootId });
 }
 
-function resolveChildFlat(bendId: string, nodes: Map<string, FlatNode>): string | undefined {
-  if (nodes.has(bendId)) return bendId;
-  const sep = bendId.indexOf('::');
-  if (sep > 0) {
-    const base = bendId.slice(0, sep);
-    if (nodes.has(base)) return base;
+function resolveFlatAlias(raw: string, nodes: Map<string, FlatNode>, rootId: string): string | undefined {
+  if (nodes.has(raw)) return raw;
+  if (raw === 'base' || raw === 'face-0') return nodes.has(rootId) ? rootId : ROOT_FLAT_ID;
+  for (const node of nodes.values()) {
+    if (node.flange !== undefined && node.flange.id === raw) return node.id;
   }
   return undefined;
 }
 
-function resolveParentFlat(flange: FlangeFeature | undefined, nodes: Map<string, FlatNode>): string {
-  if (flange === undefined) return ROOT_FLAT_ID;
+function resolveParentFlat(
+  flange: FlangeFeature | undefined,
+  nodes: Map<string, FlatNode>,
+  rootId: string = ROOT_FLAT_ID
+): string | undefined {
+  if (flange === undefined) return nodes.has(rootId) ? rootId : ROOT_FLAT_ID;
   const ref = flange.baseEdge;
   // Chained flanges name their parent flat directly; `face-0` is the base flat.
   if (ref.parentId !== undefined && ref.parentId !== 'face-0' && nodes.has(ref.parentId)) {
     return ref.parentId;
   }
-  return nodes.has(`face-${ref.faceIndex}`) ? `face-${ref.faceIndex}` : ROOT_FLAT_ID;
+  if ((ref.parentId === undefined || ref.parentId === ROOT_FLAT_ID || ref.parentId === 'face-0') && nodes.has(rootId)) {
+    return rootId;
+  }
+  if (nodes.has(`face-${ref.faceIndex}`)) return `face-${ref.faceIndex}`;
+  return nodes.has(ROOT_FLAT_ID) ? ROOT_FLAT_ID : undefined;
 }
 
 /**
@@ -165,6 +254,10 @@ function resolveParentFlat(flange: FlangeFeature | undefined, nodes: Map<string,
  * const tree = buildFeatureTree(graph)
  */
 export function buildFeatureTree(graph: FeatureGraph, rootId: string = ROOT_FLAT_ID): Result<FeatureTree> {
+  const requestedRoot = rootId;
+  if (!graph.nodes.has(requestedRoot) && graph.rootId !== undefined && graph.nodes.has(graph.rootId)) {
+    rootId = graph.rootId;
+  }
   if (!graph.nodes.has(rootId)) {
     return err(validationError('UNKNOWN_ROOT', `root flat '${rootId}' not present in graph`));
   }

@@ -38,6 +38,7 @@ import {
   loftedFlange,
   hem,
   jog,
+  addInPlaneBend,
   toDXF,
   report,
   validate,
@@ -55,6 +56,7 @@ import type {
   LoftedFlangeSpec,
   HemSpec,
   JogSpec,
+  InPlaneBendSpec,
   SheetMetalWarning,
   UnfoldResult,
 } from './types.js';
@@ -270,6 +272,15 @@ class SheetMetalPartHandle {
    */
   async loftedFlange(spec: LoftedFlangeSpec): Promise<SheetMetalPartHandle> {
     return new SheetMetalPartHandle(unwrapOrThrow(await loftedFlange(this.part, spec)));
+  }
+
+  /**
+   * Add an in-plane bend along a line inside an existing flat region.
+   * @param spec - the in-plane bend specification.
+   * @returns a new `SheetMetalPartHandle` carrying the part with the local bend added.
+   */
+  async inPlaneBend(spec: InPlaneBendSpec): Promise<SheetMetalPartHandle> {
+    return new SheetMetalPartHandle(unwrapOrThrow(await addInPlaneBend(this.part, spec)));
   }
 
   /**

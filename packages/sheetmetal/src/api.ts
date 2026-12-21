@@ -44,6 +44,7 @@ import { authorContourFlange as authorContourFlangeFn } from './contourFlangeFns
 import { authorLoftedFlange as authorLoftedFlangeFn } from './loftedFlangeFns.js';
 import { hem as hemFn } from './hemFns.js';
 import { jog as jogFn } from './jogFns.js';
+import { addInPlaneBend as addInPlaneBendFn } from './localBendFns.js';
 import { flatPatternToDXF as flatPatternToDXFFn, type DxfOptions } from './dxfFns.js';
 import {
   nest as nestFn,
@@ -77,6 +78,7 @@ import type {
   LoftedFlangeSpec,
   HemSpec,
   JogSpec,
+  InPlaneBendSpec,
   UnfoldResult,
   SheetMetalWarning,
 } from './types.js';
@@ -414,6 +416,21 @@ export async function jog(part: SheetMetalPart, spec: JogSpec): Promise<Result<S
 }
 
 /**
+ * Add an in-plane bend along a line inside an existing flat region. Splits the
+ * target region into `localBend::<id>::fixed` and `localBend::<id>::moving`
+ * regions and folds the moving side by the given angle and rule.
+ * @param part - the sheet-metal part to modify.
+ * @param spec - the in-plane bend specification.
+ * @returns a `Result<SheetMetalPart>` carrying the part with the bend added, or the first error.
+ */
+export async function addInPlaneBend(
+  part: SheetMetalPart,
+  spec: InPlaneBendSpec
+): Promise<Result<SheetMetalPart>> {
+  return addInPlaneBendFn(part, spec);
+}
+
+/**
  * Emit an annotated multi-layer DXF string for a flat pattern.
  * @param pattern - the flat pattern to serialize.
  * @param options - optional DXF output options (layers, precision, units).
@@ -587,7 +604,7 @@ export function resolveAllowance(
   return resolveBendAllowanceFn(rule, angleDeg, thickness, onWarning);
 }
 
-export type { AuthorSpec, FlangeSpec, MiterPlane, DxfOptions, SlotPlacement, NestOptions, NestResult };
+export type { AuthorSpec, FlangeSpec, MiterPlane, DxfOptions, SlotPlacement, NestOptions, NestResult, InPlaneBendSpec };
 
 /** The live bend-table registry (shared resource, §7.3). */
 export { bendTables } from './bendTableFns.js';

@@ -5,6 +5,8 @@ import type {
   BendFeature,
   BendRule,
   FlangeFeature,
+  LocalBendFeature,
+  InPlaneBendSpec,
   EdgeRef,
   FlatSide,
   MaterialSpec,
@@ -17,6 +19,7 @@ import type {
 import { normalizeSolid } from './internal.js';
 import { ROOT_FLAT_ID, featureTree, type FeatureTree } from './featureTreeFns.js';
 import { tryResolveAnglePair, angleRadOf, anglePair } from './angles.js';
+import { applyInPlaneBend } from './localBendFns.js';
 
 /** Authoring options for the base flat the flanges attach to. */
 export interface BaseFlatSpec {
@@ -80,6 +83,8 @@ export interface AuthorSpec {
   material?: MaterialSpec | undefined;
   /** Optional seams that close a profile into a tube/box (left unfolded). */
   seams?: SeamSpec[] | undefined;
+  /** In-plane bends applied to the base (and earlier local-bend regions) before flanges. */
+  localBends?: InPlaneBendSpec[] | undefined;
 }
 
 /**
@@ -271,7 +276,7 @@ export async function authorPart(spec: AuthorSpec): Promise<Result<SheetMetalPar
   if (!overlap.ok) return overlap;
 
   const ROOT = ROOT_FLAT_ID;
-  const frames = new Map<string, FlatFrame>();
+  let frames = new Map<string, FlatFrame>();
   // Frame origin sits on the sheet's −normal (bottom) surface; the flat spans
   // `thickness` along +n. This matches the canonical assembly, whose z=0 plane is
   // the sheet bottom and whose bend cylinder sits at z = T+r (up) / −r (down).
@@ -287,7 +292,43 @@ export async function authorPart(spec: AuthorSpec): Promise<Result<SheetMetalPar
 
   let solid: Solid = (await box({ width: baseLen, depth: width, height: thickness })) as Solid;
   const flanges: FlangeFeature[] = [];
-  const bends: BendFeature[] = [];
+  let bends: BendFeature[] = [];
+  let localBends: LocalBendFeature[] = [];
+
+  // Apply in-plane bends to the base (and to earlier local-bend child regions)
+  // before authoring flanges, so a flange may name a newly created region as parent.
+  for (const lbSpec of spec.localBends ?? []) {
+    const tempPart: SheetMetalPart = {
+      thickness,
+      baseLength: baseLen,
+      width,
+      ...(spec.material !== undefined ? { material: spec.material } : {}),
+      flanges: [],
+      bends,
+      localBends,
+      solid,
+    };
+    const applied = await applyInPlaneBend(tempPart, lbSpec);
+    if (!applied.ok) return applied;
+    solid = applied.value.solid as Solid;
+    bends = applied.value.bends;
+    localBends = applied.value.localBends ?? [];
+  }
+  if (localBends.length > 0) {
+    const tempPart: SheetMetalPart = {
+      thickness,
+      baseLength: baseLen,
+      width,
+      ...(spec.material !== undefined ? { material: spec.material } : {}),
+      flanges: [],
+      bends,
+      localBends,
+      solid,
+    };
+    const framesResult = worldFrames(tempPart);
+    if (!framesResult.ok) return framesResult;
+    frames = new Map(framesResult.value);
+  }
 
   // Author in spec order; a chained flange must follow its parent. Resolve the
   // parent frame by flange id (or the base for a root flange).
@@ -348,7 +389,8 @@ export async function authorPart(spec: AuthorSpec): Promise<Result<SheetMetalPar
     width,
     ...(spec.material !== undefined ? { material: spec.material } : {}),
     flanges,
-    bends,
+    bends: [...bends],
+    ...(localBends.length > 0 ? { localBends: [...localBends] } : {}),
     solid: normalizeSolid(solid),
   });
 }
@@ -372,30 +414,46 @@ export function worldFrames(
   part: SheetMetalPart,
   tree?: FeatureTree
 ): Result<Map<string, FlatFrame>> {
+  const treeResult = tree !== undefined ? ok(tree) : featureTree(part);
+  if (!treeResult.ok) return treeResult;
+  const resolvedTree = treeResult.value;
   const frames = new Map<string, FlatFrame>();
-  frames.set(ROOT_FLAT_ID, {
-    id: ROOT_FLAT_ID,
+  const rootNode = resolvedTree.nodes.get(resolvedTree.rootId);
+  frames.set(resolvedTree.rootId, {
+    id: resolvedTree.rootId,
     origin: [0, 0, 0],
     u: [1, 0, 0],
     v: [0, 1, 0],
     n: [0, 0, 1],
     uLen: part.baseLength,
     vLen: part.width,
+    ...(rootNode?.shape !== undefined ? { shape: rootNode.shape } : {}),
   });
-
-  const treeResult = tree !== undefined ? ok(tree) : featureTree(part);
-  if (!treeResult.ok) return treeResult;
 
   const flangeById = new Map<string, FlangeFeature>();
   for (const f of part.flanges) flangeById.set(f.id, f);
 
-  for (const tb of treeResult.value.bends) {
-    const flange = flangeById.get(tb.child);
-    if (flange === undefined) continue;
+  for (const tb of resolvedTree.bends) {
+    const childNode = resolvedTree.nodes.get(tb.child);
     const parent = frames.get(tb.parent);
     if (parent === undefined) {
       return err(validationError('UNKNOWN_PARENT', `worldFrames: parent '${tb.parent}' missing for '${tb.child}'`));
     }
+
+    const localFeature =
+      childNode?.localBend?.feature ?? part.localBends?.find((lb) => lb.bendId === tb.bend.id);
+    if (tb.bend.id.startsWith('localBend::') || localFeature !== undefined) {
+      if (localFeature === undefined) {
+        return err(validationError('UNKNOWN_PARENT', `worldFrames: local bend '${tb.bend.id}' has no feature record`));
+      }
+      const moved = applyLocalBendFrame(parent, localFeature, part.thickness, childNode?.shape);
+      moved.id = tb.child;
+      frames.set(tb.child, moved);
+      continue;
+    }
+
+    const flange = childNode?.flange ?? flangeById.get(tb.child) ?? flangeById.get(tb.bend.id);
+    if (flange === undefined) continue;
     const side: FlatSide = flange.baseEdge.side ?? 'xmax';
     const direction: 'up' | 'down' = flange.direction ?? 'up';
     const offset = flange.offset ?? flange.baseEdge.offset ?? 0;
@@ -403,27 +461,103 @@ export function worldFrames(
     const edge = parentEdge(parent, side);
     const sign = direction === 'up' ? 1 : -1;
     const place = frameTransform(edge.dir, edge.out, parent.n, edge.start, offset);
-    frames.set(
-      flange.id,
-      attachFlangeShape(
-        computeChildFrame(
-          flange.id,
-          place,
-          flange.span,
-          angleRadOf(flange) ?? 0,
-          part.thickness,
-          r,
-          sign,
-          flange.length
-        ),
+    const baseFrame = computeChildFrame(
+      tb.child,
+      place,
+      flange.span,
+      angleRadOf(flange) ?? 0,
+      part.thickness,
+      r,
+      sign,
+      flange.length
+    );
+    let childFrame: FlatFrame;
+    if (childNode?.shape !== undefined) {
+      const maxLen = Math.max(flange.length, flange.lengthEnd ?? flange.length);
+      childFrame = { ...baseFrame, uLen: flange.span, vLen: maxLen, shape: childNode.shape };
+    } else {
+      childFrame = attachFlangeShape(
+        baseFrame,
         flange.span,
         flange.length,
         flange.lengthEnd ?? flange.length
-      )
-    );
+      );
+    }
+    frames.set(tb.child, childFrame);
   }
 
   return ok(frames);
+}
+
+/**
+ * World {@link FlatFrame} of the moving side of an in-plane bend, derived by
+ * translating the parent local frame along the bend line normal by the bend
+ * allowance and rotating it about the canonical bend axis with the same up/down
+ * convention as {@link authorPart}. The result's local axes and local `(u, v)`
+ * coordinates stay aligned with the target region's local coordinate system; only
+ * the origin and axes move.
+ *
+ * @param parent - world frame of the fixed parent region.
+ * @param feature - the recorded local bend feature.
+ * @param thickness - sheet thickness.
+ * @param shapeOverride - optional cropped boundary shape for this moving node.
+ * @returns the moving region's world frame.
+ */
+export function applyLocalBendFrame(
+  parent: FlatFrame,
+  feature: LocalBendFeature,
+  thickness: number,
+  shapeOverride?: RegionShape | undefined
+): FlatFrame {
+  const dx = feature.intersection.end[0] - feature.intersection.start[0];
+  const dy = feature.intersection.end[1] - feature.intersection.start[1];
+  const axisLocal: RegionPt2 = [dx / feature.lineLength, dy / feature.lineLength];
+  const moveLocal = feature.moveDir;
+  const vecToWorld = (local: RegionPt2): Vec3 =>
+    vecAdd(vecScale(parent.u, local[0]), vecScale(parent.v, local[1]));
+  const moveWorld = vecNormalize(vecToWorld(moveLocal));
+  const axisWorld = vecNormalize(vecToWorld(axisLocal));
+  const p0 = feature.intersection.start;
+  const p0Base = vecAdd(
+    vecAdd(parent.origin, vecScale(parent.u, p0[0])),
+    vecScale(parent.v, p0[1])
+  );
+  const placePoint = (q: Vec3): Vec3 =>
+    vecAdd(vecAdd(vecAdd(p0Base, vecScale(moveWorld, q[0])), vecScale(axisWorld, q[1])), vecScale(parent.n, q[2]));
+  const placeVector = (q: Vec3): Vec3 =>
+    vecAdd(vecAdd(vecScale(moveWorld, q[0]), vecScale(axisWorld, q[1])), vecScale(parent.n, q[2]));
+
+  const angleRad = angleRadOf(feature.bend) ?? 0;
+  const direction = feature.bend.direction;
+  const axisZ = direction === 'up' ? thickness + feature.bend.rule.innerRadius : -feature.bend.rule.innerRadius;
+  const a = direction === 'up' ? -angleRad : angleRad;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+
+  const qx = -vecDot([p0[0], p0[1], 0], [moveLocal[0], moveLocal[1], 0]);
+  const qy = -vecDot([p0[0], p0[1], 0], [axisLocal[0], axisLocal[1], 0]);
+  const rx = qx * ca - axisZ * sa;
+  const rz = -qx * sa - axisZ * ca + axisZ;
+  const origin = placePoint([rx, qy, rz]);
+
+  const rotateLocalVector = (du: number, dv: number): Vec3 => {
+    const cdx = moveLocal[0] * du + moveLocal[1] * dv;
+    const cdy = axisLocal[0] * du + axisLocal[1] * dv;
+    return placeVector([cdx * ca, cdy, -cdx * sa]);
+  };
+  const u = vecNormalize(rotateLocalVector(1, 0));
+  const v = vecNormalize(rotateLocalVector(0, 1));
+  const n = vecNormalize(placeVector([sa, 0, ca]));
+  return {
+    id: parent.id,
+    origin,
+    u,
+    v,
+    n,
+    uLen: parent.uLen,
+    vLen: parent.vLen,
+    shape: shapeOverride ?? feature.movingShape,
+  };
 }
 
 /**
@@ -549,6 +683,14 @@ async function buildFlange(
   }
 
   const side: FlatSide = flange.side ?? 'xmax';
+  if (parent.shape !== undefined && parent.shape.sides[side] === undefined) {
+    return err(
+      validationError(
+        'INVALID_REGION_EDGE',
+        `flange '${flange.id}': side '${side}' was cut away or split into multiple segments on region '${parent.id}'`
+      )
+    );
+  }
   const direction: 'up' | 'down' = flange.direction ?? 'up';
   const edge = parentEdge(parent, side);
   const offset = flange.offset ?? 0;
@@ -821,7 +963,12 @@ function aabbOf(corners: Vec3[]): Bounds3D {
   return { xMin, xMax, yMin, yMax, zMin, zMax };
 }
 
-interface PlacedTransform {
+/**
+ * Rigid transform mapping canonical coordinates onto a frame:
+ * canonical X → `runT`, canonical Y → `axisT`, canonical Z → `nT`, with origin at
+ * `edgeStart + offset·axisT`. Used for both flange placement and local bends.
+ */
+export interface PlacedTransform {
   solid: (s: Solid) => Promise<Solid>;
   point: (p: Vec3) => Vec3;
   vector: (v: Vec3) => Vec3;
@@ -831,8 +978,15 @@ interface PlacedTransform {
  * Rigid transform mapping the canonical flange assembly (bend axis +Y, run +X,
  * normal +Z, contact at the origin) onto a world edge frame: align +X→`runT`,
  * +Y→`axisT`, +Z→`nT`, then slide the axis to `edgeStart + offset·axisT`.
+ *
+ * @param axisT - world direction mapped from canonical +Y (the bend axis).
+ * @param runT - world direction mapped from canonical +X (the run direction).
+ * @param nT - world direction mapped from canonical +Z (the plane normal).
+ * @param edgeStart - world point mapped from canonical origin.
+ * @param offset - additional translation along `axisT`.
+ * @returns a transform exposing solid/point/vector mapping helpers.
  */
-function frameTransform(
+export function frameTransform(
   axisT: Vec3,
   runT: Vec3,
   nT: Vec3,
@@ -906,8 +1060,16 @@ function matrixToAxisAngle(m: number[]): { axis: Vec3; angleRad: number } {
  * inner R) along +Y, intersected with the angular wedge for the fold. For an up
  * bend the axis sits above the base (sweep from −Z toward the flange); for a down
  * bend it sits below (sweep from +Z toward the flange).
+ *
+ * @param axisOrigin - canonical bend axis point (at canonical [0,0,axisZ]).
+ * @param thetaRad - fold angle in radians.
+ * @param r - inner bend radius.
+ * @param width - axial patch width along canonical +Y.
+ * @param thickness - sheet thickness.
+ * @param direction - fold direction ('up' or 'down').
+ * @returns the bend patch solid, or an error.
  */
-async function buildBendPatch(
+export async function buildBendPatch(
   axisOrigin: Vec3,
   thetaRad: number,
   r: number,

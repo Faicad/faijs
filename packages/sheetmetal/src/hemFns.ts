@@ -83,6 +83,14 @@ export async function hem(part: SheetMetalPart, spec: HemSpec): Promise<Result<S
   if (regionFrame === undefined) {
     return err(validationError('UNKNOWN_REGION', `hem '${id}' references unknown region '${spec.region}'`));
   }
+  if (regionFrame.shape !== undefined && regionFrame.shape.sides[spec.side] === undefined) {
+    return err(
+      validationError(
+        'INVALID_REGION_EDGE',
+        `hem '${id}': side '${spec.side}' was cut away or split into multiple segments on region '${spec.region}'`
+      )
+    );
+  }
 
   const edge = regionEdge(regionFrame, spec.side);
   const offset = spec.offset ?? 0;
@@ -178,7 +186,9 @@ export async function hem(part: SheetMetalPart, spec: HemSpec): Promise<Result<S
 
 /** The hem's id: an explicit `spec.id`, else a deterministic region/side/type key. */
 function hemId(spec: HemSpec): string {
-  return spec.id ?? `hem-${spec.region}-${spec.side}-${spec.type}`;
+  if (spec.id !== undefined) return spec.id;
+  const region = spec.region.replace(/::/g, '-');
+  return `hem-${region}-${spec.side}-${spec.type}`;
 }
 
 function resolveRegion(region: string): string {

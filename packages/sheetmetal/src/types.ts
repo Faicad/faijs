@@ -108,6 +108,65 @@ export interface RegionShape {
 }
 
 /**
+ * Specification for an in-plane bend: a straight fold line drawn inside an
+ * existing flat region splits it into a fixed polygon and a moving polygon, the
+ * moving one is translated by its bend allowance and rotated about the bend axis.
+ */
+export interface InPlaneBendSpec {
+  /** Unique bend id (must not contain `::`). */
+  id: string;
+  /** Target flat region id (`base`/`face-0` resolve to the root flat). */
+  region: string;
+  /** Two distinct points in target-region local coordinates defining the support line. */
+  line: { start: RegionPt2; end: RegionPt2 };
+  /** Fold angle in degrees, mutually exclusive with `angleRad`. */
+  angleDeg?: number | undefined;
+  /** Fold angle in radians, mutually exclusive with `angleDeg`. */
+  angleRad?: number | undefined;
+  /** Fold direction relative to the target region normal. Default `'up'`. */
+  direction?: 'up' | 'down' | undefined;
+  /** Side kept fixed when looking from `line.start` toward `line.end`. Default `'left'`. */
+  fixedSide?: 'left' | 'right' | undefined;
+  /** Bend allowance rule applied to this fold. */
+  rule: BendRule;
+}
+
+/**
+ * A recorded in-plane bend: the split polygons and side mappings of its two child
+ * regions, plus the world-space bend axis and allowance used for folding/unfolding.
+ */
+export interface LocalBendFeature {
+  /** User-specified id suffix (without `localBend::`). */
+  id: string;
+  /** Recorded bend id: `localBend::<id>`. */
+  bendId: string;
+  /** Target region id (the region removed by this split). */
+  region: string;
+  /** Fixed child region id: `localBend::<id>::fixed`. */
+  fixedId: string;
+  /** Moving child region id: `localBend::<id>::moving`. */
+  movingId: string;
+  /** Boundary intersection endpoints in target-region local coordinates, sorted along `axisDirLocal`. */
+  intersection: { start: RegionPt2; end: RegionPt2 };
+  /** Unit in-plane direction from the bend line toward the moving side. */
+  moveDir: RegionPt2;
+  /** Fixed polygon outline in target-region local coordinates (CCW). */
+  fixedPolygon: RegionPt2[];
+  /** Moving polygon outline in target-region local coordinates (CCW). */
+  movingPolygon: RegionPt2[];
+  /** Boundary shape / FlatSide mapping of the fixed region. */
+  fixedShape: RegionShape;
+  /** Boundary shape / FlatSide mapping of the moving region. */
+  movingShape: RegionShape;
+  /** World-space bend feature recorded for this fold. */
+  bend: BendFeature;
+  /** Developed bend allowance used to separate the moving polygon from the fixed one. */
+  ba: number;
+  /** Length of the actual bend line between the two boundary intersections. */
+  lineLength: number;
+}
+
+/**
  * A flange folded up from an edge of a parent flat (the base or another flange):
  * length, span, angle, optional miter, and the {@link BendRule} it folds with.
  */
@@ -597,6 +656,7 @@ export interface SheetMetalPart {
   loftedFlanges?: LoftedFlangeFeature[] | undefined;
   hems?: HemFeature[] | undefined;
   jogs?: JogFeature[] | undefined;
+  localBends?: LocalBendFeature[] | undefined;
 }
 
 /** The developed 2D flat of a part: the outer outline, fold bend-lines, interior
@@ -748,4 +808,12 @@ export interface FlatInput {
   baseTabs?: TabSpec[] | undefined;
   /** Form features on the base region (base-local coords) after folding. */
   baseForms?: FormSpec[] | undefined;
+  /** In-plane bends replayed after the base (and before child regions/fold features). */
+  localBends?: InPlaneBendSpec[] | undefined;
+  /** Cutout groups attached to local-bend child regions (region-local specs). */
+  localCutouts?: { region: string; specs: CutoutSpec[] }[] | undefined;
+  /** Tab groups attached to local-bend child regions. */
+  localTabs?: { region: string; specs: TabSpec[] }[] | undefined;
+  /** Form groups attached to local-bend child regions. */
+  localForms?: { region: string; specs: FormSpec[] }[] | undefined;
 }

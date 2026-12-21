@@ -18,6 +18,7 @@ import { addBendRelief } from './reliefFns.js';
 import { addCutouts } from './cutoutFns.js';
 import { addTab } from './tabFns.js';
 import { addForm } from './formFns.js';
+import { addInPlaneBend } from './localBendFns.js';
 import { featureTree, ROOT_FLAT_ID } from './featureTreeFns.js';
 import { developedLength } from './allowanceFns.js';
 import { unfold, edgeBasis2, type Frame2 } from './unfoldFns.js';
@@ -65,16 +66,39 @@ export async function foldWithWarnings(input: FlatInput): Promise<Result<FoldRes
     if (!flange.ok) return flange;
     flanges.push(flange.value);
   }
+  // Local bends that target the base (or a prior local-bend region) are applied
+  // before flanges so a flange can name the new localBend::<id>::* region as its
+  // parent; local bends targeting authored flanges are replayed after the flanges.
+  const baseEligible = new Set<string>([ROOT_FLAT_ID]);
+  const baseLocalBends = [];
+  const laterLocalBends = [];
+  for (const lb of input.localBends ?? []) {
+    const target = lb.region === 'base' || lb.region === 'face-0' ? ROOT_FLAT_ID : lb.region;
+    if (baseEligible.has(target)) {
+      baseLocalBends.push(lb);
+      baseEligible.add(`localBend::${lb.id}::fixed`);
+      baseEligible.add(`localBend::${lb.id}::moving`);
+    } else {
+      laterLocalBends.push(lb);
+    }
+  }
   const spec: AuthorSpec = {
     thickness: input.thickness,
     base: { length: input.baseLength, width: input.width },
     flanges,
+    ...(baseLocalBends.length > 0 ? { localBends: baseLocalBends } : {}),
     ...(input.material !== undefined ? { material: input.material } : {}),
   };
 
   const authored = await authorPart(spec);
   if (!authored.ok) return authored;
   let part = authored.value;
+
+  for (const lb of laterLocalBends) {
+    const bent = await addInPlaneBend(part, lb);
+    if (!bent.ok) return bent;
+    part = bent.value;
+  }
 
   // Re-apply any bend reliefs recorded on the regions, so fold reproduces a
   // relief'd part's solid + recorded feature (reliefs are cut after the solid is
@@ -124,6 +148,29 @@ export async function foldWithWarnings(input: FlatInput): Promise<Result<FoldRes
   for (const region of input.regions) {
     for (const spec of region.forms ?? []) {
       const formed = await addForm(part, { ...spec, region: region.id });
+      if (!formed.ok) return formed;
+      part = formed.value;
+    }
+  }
+  for (const group of input.localCutouts ?? []) {
+    if (group.specs.length === 0) continue;
+    const cutResult = await addCutouts(
+      part,
+      group.specs.map((spec) => ({ ...spec, region: group.region }))
+    );
+    if (!cutResult.ok) return cutResult;
+    part = cutResult.value;
+  }
+  for (const group of input.localTabs ?? []) {
+    for (const spec of group.specs) {
+      const tabbed = await addTab(part, { ...spec, region: group.region });
+      if (!tabbed.ok) return tabbed;
+      part = tabbed.value;
+    }
+  }
+  for (const group of input.localForms ?? []) {
+    for (const spec of group.specs) {
+      const formed = await addForm(part, { ...spec, region: group.region });
       if (!formed.ok) return formed;
       part = formed.value;
     }
@@ -252,6 +299,9 @@ export function partToFlatInput(part: SheetMetalPart): Result<FlatInput> {
   const unfolded = unfold(part);
   if (!unfolded.ok) return unfolded;
   const pattern = unfolded.value.pattern;
+  if ((part.localBends ?? []).length > 0) {
+    return ok(flatInputFromLocalBendPart(part));
+  }
 
   // The rule is allowed as an input (a flat pattern cannot encode K-factor). Match
   // each bend line back to its authored bend by id, in unfold's bend-line order
@@ -272,6 +322,124 @@ export function partToFlatInput(part: SheetMetalPart): Result<FlatInput> {
   const withTabs = attachTabs(part, withCutouts.value);
   if (!withTabs.ok) return withTabs;
   return attachForms(part, withTabs.value);
+}
+
+function flatInputFromLocalBendPart(part: SheetMetalPart): FlatInput {
+  const localBends = (part.localBends ?? []).map((lb) => ({
+    id: lb.id,
+    region: lb.region,
+    line: {
+      start: [lb.intersection.start[0], lb.intersection.start[1]] as [number, number],
+      end: [lb.intersection.end[0], lb.intersection.end[1]] as [number, number],
+    },
+    angleRad: angleRadOf(lb.bend) ?? 0,
+    direction: lb.bend.direction,
+    fixedSide: 'left' as const,
+    rule: lb.bend.rule,
+  }));
+  const flangeIds = new Set(part.flanges.map((f) => f.id));
+  const regions: FoldRegion[] = part.flanges.map((f) => ({
+    id: f.id,
+    length: f.length,
+    ...(f.lengthEnd !== f.length ? { lengthEnd: f.lengthEnd } : {}),
+    angleRad: angleRadOf(f) ?? 0,
+    direction: f.direction ?? 'up',
+    rule: f.rule,
+    ...(f.baseEdge.side !== undefined ? { side: f.baseEdge.side } : {}),
+    ...(f.baseEdge.parentId !== undefined && f.baseEdge.parentId !== ROOT_FLAT_ID
+      ? { parent: f.baseEdge.parentId }
+      : {}),
+    ...(f.offset !== undefined ? { offset: f.offset } : {}),
+    width: f.span,
+    ...(f.miter !== undefined ? { miter: f.miter } : {}),
+  }));
+
+  const baseCutouts: CutoutSpec[] = [];
+  const baseTabs: TabSpec[] = [];
+  const baseForms: FormSpec[] = [];
+  const cutoutByRegion = new Map<string, CutoutSpec[]>();
+  const tabByRegion = new Map<string, TabSpec[]>();
+  const formByRegion = new Map<string, FormSpec[]>();
+  const localCutouts: { region: string; specs: CutoutSpec[] }[] = [];
+  const localTabs: { region: string; specs: TabSpec[] }[] = [];
+  const localForms: { region: string; specs: FormSpec[] }[] = [];
+
+  const pushLocalCutout = (region: string, spec: CutoutSpec): void => {
+    const existing = localCutouts.find((g) => g.region === region);
+    if (existing !== undefined) existing.specs.push(spec);
+    else localCutouts.push({ region, specs: [spec] });
+  };
+  const pushLocalTab = (region: string, spec: TabSpec): void => {
+    const existing = localTabs.find((g) => g.region === region);
+    if (existing !== undefined) existing.specs.push(spec);
+    else localTabs.push({ region, specs: [spec] });
+  };
+  const pushLocalForm = (region: string, spec: FormSpec): void => {
+    const existing = localForms.find((g) => g.region === region);
+    if (existing !== undefined) existing.specs.push(spec);
+    else localForms.push({ region, specs: [spec] });
+  };
+
+  for (const c of part.cutouts ?? []) {
+    if (c.region === ROOT_FLAT_ID) {
+      baseCutouts.push(c.spec);
+    } else if (flangeIds.has(c.region)) {
+      const list = cutoutByRegion.get(c.region) ?? [];
+      list.push(c.spec);
+      cutoutByRegion.set(c.region, list);
+    } else {
+      pushLocalCutout(c.region, c.spec);
+    }
+  }
+  for (const t of part.tabs ?? []) {
+    if (t.region === ROOT_FLAT_ID) {
+      baseTabs.push(t.spec);
+    } else if (flangeIds.has(t.region)) {
+      const list = tabByRegion.get(t.region) ?? [];
+      list.push(t.spec);
+      tabByRegion.set(t.region, list);
+    } else {
+      pushLocalTab(t.region, t.spec);
+    }
+  }
+  for (const f of part.forms ?? []) {
+    if (f.region === ROOT_FLAT_ID) {
+      baseForms.push(f.spec);
+    } else if (flangeIds.has(f.region)) {
+      const list = formByRegion.get(f.region) ?? [];
+      list.push(f.spec);
+      formByRegion.set(f.region, list);
+    } else {
+      pushLocalForm(f.region, f.spec);
+    }
+  }
+
+  const mappedRegions = regions.map((r) => {
+    const cutouts = cutoutByRegion.get(r.id);
+    const tabs = tabByRegion.get(r.id);
+    const forms = formByRegion.get(r.id);
+    return {
+      ...r,
+      ...(cutouts !== undefined ? { cutouts } : {}),
+      ...(tabs !== undefined ? { tabs } : {}),
+      ...(forms !== undefined ? { forms } : {}),
+    };
+  });
+
+  return {
+    thickness: part.thickness,
+    baseLength: part.baseLength,
+    width: part.width,
+    ...(part.material !== undefined ? { material: part.material } : {}),
+    regions: mappedRegions,
+    localBends,
+    ...(baseCutouts.length > 0 ? { baseCutouts } : {}),
+    ...(baseTabs.length > 0 ? { baseTabs } : {}),
+    ...(baseForms.length > 0 ? { baseForms } : {}),
+    ...(localCutouts.length > 0 ? { localCutouts } : {}),
+    ...(localTabs.length > 0 ? { localTabs } : {}),
+    ...(localForms.length > 0 ? { localForms } : {}),
+  };
 }
 
 /**

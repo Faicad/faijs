@@ -80,6 +80,14 @@ export async function jog(part: SheetMetalPart, spec: JogSpec): Promise<Result<S
   if (regionFrame === undefined) {
     return err(validationError('UNKNOWN_REGION', `jog '${id}' references unknown region '${spec.region}'`));
   }
+  if (regionFrame.shape !== undefined && regionFrame.shape.sides[spec.side] === undefined) {
+    return err(
+      validationError(
+        'INVALID_REGION_EDGE',
+        `jog '${id}': side '${spec.side}' was cut away or split into multiple segments on region '${spec.region}'`
+      )
+    );
+  }
 
   const edge = regionEdge(regionFrame, spec.side);
   const offset = spec.offset ?? 0;
@@ -207,7 +215,9 @@ export async function jog(part: SheetMetalPart, spec: JogSpec): Promise<Result<S
 }
 
 function jogId(spec: JogSpec): string {
-  return spec.id ?? `jog-${spec.region}-${spec.side}`;
+  if (spec.id !== undefined) return spec.id;
+  const region = spec.region.replace(/::/g, '-');
+  return `jog-${region}-${spec.side}`;
 }
 
 function resolveRegion(region: string): string {
