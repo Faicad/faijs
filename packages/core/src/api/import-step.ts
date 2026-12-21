@@ -3,7 +3,7 @@ import { getBackends, BrepUnsupportedError, getCurrentStmt } from '../runtime-st
 import { getBrepApi } from '../brep/handle-bridge'
 import { OpError } from './internal/result-unwrap'
 import { loadBrep, solidToShape } from '../brep/brep-ops'
-import { fromBrep } from '../shape'
+import { fromBrep, compound, ensureSlot, type CompoundShape } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import type { BrepEngineApi, OcctBrepEngineApi } from '../brep/engine/primitives'
@@ -104,30 +104,61 @@ function decodeStepText(buffer: ArrayBuffer): string | undefined {
   }
 }
 
-/** XCAF 装配导入（OCCT）：成员名 / 颜色 / 位姿保留在 compound 元数据中。 */
-async function importStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): Promise<Shape> {
+/** XCAF 装配导入（OCCT）：成员名 / 颜色 / 位姿保留在 compound 元数据与成员子形状中。 */
+async function importStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): Promise<Shape | CompoundShape> {
   const { importAssemblyFromStep } = await import('../occt-kernel/occtKernel')
   if (typeof kernel.makeCompound !== 'function') {
     throw new BrepUnsupportedError('E_BREP_UNSUPPORTED: import_step assembly requires an OCCT kernel with XCAF')
   }
   const nodes = await importAssemblyFromStep(buffer)
-  type Member = { name: string; color: [number, number, number] | null; location?: number[]; path: string; handle: number }
+  type Member = {
+    name: string
+    color: [number, number, number] | null
+    location?: number[]
+    path: string
+    handle: number
+    bbox: { xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number } | null
+    volume: number | null
+    centerOfMass: { x: number; y: number; z: number } | null
+    faceCount: number | null
+  }
+  const measureMember = (handle: number): Pick<Member, 'bbox' | 'volume' | 'centerOfMass' | 'faceCount'> => {
+    const h = handle as never
+    let bbox: Member['bbox'] = null
+    let volume: number | null = null
+    let centerOfMass: Member['centerOfMass'] = null
+    let faceCount: number | null = null
+    try { bbox = kernel.getBoundingBox(h) } catch { /* optional */ }
+    try { const v = kernel.getVolume(h); if (Number.isFinite(v)) volume = v } catch { /* optional */ }
+    try { centerOfMass = kernel.getCenterOfMass(h) } catch { /* optional */ }
+    try {
+      const faces = kernel.getSubShapes(h, 'face')
+      faceCount = faces.length
+      for (const f of faces) kernel.release(f)
+    } catch { /* optional */ }
+    return { bbox, volume, centerOfMass, faceCount }
+  }
   const members: Member[] = []
   const walk = (node: (typeof nodes)[number]): void => {
     if (node.isAssembly || !node.shapeHandle) {
-      if (node.isAssembly) for (const c of node.children) walk(c)
-      else if (node.shapeHandle) kernel.release(node.shapeHandle as never)
+      if (node.isAssembly) {
+        for (const c of node.children) walk(c)
+      } else if (node.shapeHandle) {
+        kernel.release(node.shapeHandle as never)
+      }
       return
     }
     const solids = kernel.getSubShapes(node.shapeHandle as never, 'solid')
     for (const s of solids) kernel.release(s)
     if (solids.length === 0) { kernel.release(node.shapeHandle as never); return }
+    const handle = node.shapeHandle as unknown as number
     members.push({
       name: node.name,
       color: node.color,
       ...(node.location ? { location: node.location } : {}),
       path: node.labelPath,
-      handle: node.shapeHandle as unknown as number,
+      handle,
+      ...measureMember(handle),
     })
   }
   for (const n of nodes) walk(n)
@@ -147,21 +178,46 @@ async function importStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): P
     }
   }
   const assemblyTree = nodes.map(rebuild)
-  const handles = members.map((m) => m.handle) as never[]
-  const comp = kernel.makeCompound(handles)
-  for (const m of members) {
-    try { kernel.release(m.handle as never) } catch { /* owned by compound now */ }
+
+  // 逐成员建子形状（保留名 / 色 / 已烘焙位姿）；exportMembersOf 直接按 children +
+  // behavior 导出，成员数、名称、颜色与几何位置因此可在 exportStep 往返中保留。
+  const children: Shape[] = []
+  for (let i = 0; i < members.length; i++) {
+    const m = members[i]!
+    const handle = m.handle as never
+    const mesh = solidToShape(kernel, handle)
+    const child = fromBrep(mesh, { solid: handle })
+    child.meta = {
+      name: m.name,
+      metadata: {
+        'faijs:assemblyMember': JSON.stringify({
+          index: i,
+          path: m.path,
+          ...(m.color ? { color: m.color } : {}),
+          ...(m.location ? { location: m.location } : {}),
+        }),
+      },
+    }
+    children.push(child)
   }
-  const mesh = solidToShape(kernel, comp)
-  const shape = fromBrep(mesh, { solid: comp })
-  shape.meta = {
+  const comp = compound(children)
+  const memberNames = members.map((m) => m.name)
+  const memberColors: Record<string, [number, number, number]> = {}
+  for (const m of members) {
+    if (m.color) memberColors[m.name] = m.color
+  }
+  ensureSlot(comp).behavior = {
+    memberNames,
+    ...(Object.keys(memberColors).length > 0 ? { memberColors } : {}),
+  }
+  comp.meta = {
     ...(nodes.length === 1 && !nodes[0]!.isAssembly ? { name: nodes[0]!.name } : { name: 'imported' }),
     metadata: {
       'faijs:assembly': JSON.stringify(assemblyTree),
       'faijs:assemblyMembers': JSON.stringify(members.map(({ handle: _h, ...rest }) => rest)),
     },
   }
-  return shape
+  return comp
 }
 
 /**
@@ -170,7 +226,7 @@ async function importStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): P
  * @param params - op 参数对象；`path` 为 STEP 文件路径，`normalize` 可选。
  * @returns 持 OCCT 句柄的几何（非实体亦可）。
  */
-export async function importStepImpl(params: Record<string, unknown>): Promise<Shape> {
+export async function importStepImpl(params: Record<string, unknown>): Promise<Shape | CompoundShape> {
   if (params === null || typeof params !== 'object' || Array.isArray(params)) {
     if (typeof params === 'string') {
       throw new OpError(

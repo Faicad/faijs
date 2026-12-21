@@ -6,7 +6,8 @@
  * report. Nothing else may re-implement the algorithm.
  */
 
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { compareStepBuffers } from '../step/step-compare'
 import type { CompareOptions, StepCompareResult } from '../step/step-compare'
 import { formatCompareReport } from '../step/step-compare-report'
@@ -39,11 +40,28 @@ export async function compareStepFiles(
   fileB: string,
   options: CompareOptions = {},
 ): Promise<StepCompareResult> {
-  return compareStepBuffers(
+  const result = await compareStepBuffers(
     { data: readExact(fileA), label: fileA },
     { data: readExact(fileB), label: fileB },
     options,
   )
+  const residualDir = options.residualStepDir
+  if (residualDir && result.residualSteps) {
+    mkdirSync(residualDir, { recursive: true })
+    const sides: Array<['aMinusB' | 'bMinusA', string]> = [
+      ['aMinusB', 'A-minus-B.step'],
+      ['bMinusA', 'B-minus-A.step'],
+    ]
+    for (const [key, filename] of sides) {
+      const side = result.residualSteps[key]
+      if (side.status === 'measured' && side.step !== undefined && side.step.length > 0) {
+        const outPath = join(residualDir, filename)
+        writeFileSync(outPath, side.step, 'utf8')
+        side.file = outPath
+      }
+    }
+  }
+  return result
 }
 
 /**

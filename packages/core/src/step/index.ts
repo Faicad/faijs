@@ -15,6 +15,10 @@ export type {
   StepCompareResult,
   StepSource,
   TopologyStats,
+  SolidPairDetail,
+  FirstSolidDifference,
+  ResidualStepSide,
+  ResidualStepsReport,
 } from './step-compare'
 export { compareStepBuffers, E_OCCT_NOT_INITIALIZED } from './step-compare'
 export { formatCompareReport } from './step-compare-report'

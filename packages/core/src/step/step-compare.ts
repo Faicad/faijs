@@ -45,6 +45,19 @@ export interface CompareOptions {
   /** Include per-solid details in the report (default true for multi-solid). */
   solidDetails?: boolean
   /**
+   * Capture residual boolean solids as STEP text in `residualSteps`
+   * (`A-minus-B.step` / `B-minus-A.step` payloads). Default false. The buffer
+   * layer never writes files; the Node adapter (`compareStepFiles`) writes the
+   * text to `residualStepDir` when both options are supplied.
+   */
+  residualStep?: boolean
+  /**
+   * Node adapter only: directory where `A-minus-B.step` / `B-minus-A.step`
+   * residual STEP files are written when the corresponding residual is
+   * non-empty. Implies `residualStep: true` in `compareStepFiles`.
+   */
+  residualStepDir?: string
+  /**
    * Whether to require topology counts to match exactly. Default false.
    *
    * Default is NON-strict, aligned with `faijs-cli compare` (2026-12-13 review):
@@ -184,12 +197,76 @@ export interface TopologyStats {
 
 /** One solid-to-solid pairing entry for multi-solid comparisons. */
 export interface SolidPairDetail {
+  /** 0-based solid index on side A (`-1` for a B-only member). */
   aIndex: number
+  /** 0-based solid index on side B (`null` for an A-only member). */
   bIndex: number | null
+  /** Solid volume on side A (`-1` for a B-only member, legacy convention). */
   volumeA: number
+  /** Solid volume on side B (`null` for an A-only member). */
   volumeB: number | null
+  /** Distance between paired centers of mass (mm), `null` when unpaired. */
   centerDistance: number | null
+  /** True when the member has no recorded difference (geometry + face count + residual). */
   matched: boolean
+  /** Primary member status: `'matched'`, `'missing-in-b'`, `'missing-in-a'`, or the first difference kind. */
+  status: 'matched' | 'missing-in-b' | 'missing-in-a' | 'volume' | 'center-of-mass' | 'bbox' | 'face-count' | 'residual-a' | 'residual-b'
+  /** Centers of mass per side (mm); `null` when that side has no member / reading failed. */
+  centerOfMass: { a: BrepVec3 | null; b: BrepVec3 | null }
+  /** Bounding boxes per side (mm); `null` when that side has no member / reading failed. */
+  bbox: { a: BrepBoundingBox | null; b: BrepBoundingBox | null }
+  /** Face counts per side; `null` when that side has no member / reading failed. */
+  faceCount: { a: number | null; b: number | null }
+  /** Paired boolean residual volume A−B (mm³), `null` when unpaired or cut unavailable. */
+  residualA: number | null
+  /** Paired boolean residual volume B−A (mm³), `null` when unpaired or cut unavailable. */
+  residualB: number | null
+  /** Whether the paired residual cut produced trustworthy evidence. */
+  residualStatus: 'measured' | 'unavailable' | 'not-applicable'
+  /** All observed member-level difference kinds, in priority order (empty = matched). */
+  differences: string[]
+}
+
+/** First differing solid member located by the per-member report. */
+export interface FirstSolidDifference {
+  /** 0-based solid index on side A (`-1` when the member exists only on B). */
+  aIndex: number
+  /** 0-based solid index on side B (`null` when the member exists only on A). */
+  bIndex: number | null
+  /** Difference kind. */
+  kind: SolidPairDetail['status']
+  /** Human-readable location/values for the first difference. */
+  message: string
+}
+
+/** One direction of the optional residual STEP export (`A-minus-B` or `B-minus-A`). */
+export interface ResidualStepSide {
+  /** `'measured'` when residual cuts were valid; `'unavailable'` when kernel cuts failed. */
+  status: 'measured' | 'unavailable'
+  /** Total residual volume in mm³ (sum of valid residual solids). */
+  volume: number
+  /** Residual bounding box (mm), `null` when the residual is empty/unavailable. */
+  bbox: BrepBoundingBox | null
+  /** Residual center of mass (mm), `null` when the residual is empty/unavailable. */
+  centerOfMass: BrepVec3 | null
+  /** Number of residual solids contributing to this direction. */
+  solids: number
+  /** True when residual volume exceeds `booleanVolumeTolerance`. */
+  nonEmpty: boolean
+  /** STEP text of the residual solid/compound (present when `residualStep` was requested). */
+  step?: string
+  /** File path written by the Node adapter (`compareStepFiles` with `residualStepDir`). */
+  file?: string
+  /** Reason the residual evidence is unavailable. */
+  reason?: string
+}
+
+/** Optional residual STEP evidence (present when residual export was requested). */
+export interface ResidualStepsReport {
+  /** Residual of side A minus side B. */
+  aMinusB: ResidualStepSide
+  /** Residual of side B minus side A. */
+  bMinusA: ResidualStepSide
 }
 
 /** Full comparison result. */
@@ -250,6 +327,10 @@ export interface StepCompareResult {
   auditChannels?: string[]
   /** Per-solid volume / COM pairing detail (present for multi-solid inputs). */
   solidDetails?: SolidPairDetail[]
+  /** First member-level difference (present when `solidDetails` is present and any member differs). */
+  firstDifference?: FirstSolidDifference
+  /** Optional residual STEP evidence (present when `residualStep`/`residualStepDir` was requested). */
+  residualSteps?: ResidualStepsReport
   details: string[]
   /**
    * P7/D3 audit fields (present only when poseMode is 'canonical-pose'):
@@ -517,6 +598,257 @@ function topologyMatch(a: TopologyStats, b: TopologyStats, strict: boolean): boo
     return a.faces === b.faces && a.edges === b.edges && a.vertices === b.vertices && a.solids === b.solids
   }
   return a.solids === b.solids
+}
+
+interface SolidPairing {
+  pairs: Array<[number, number]>
+  onlyA: number[]
+  onlyB: number[]
+}
+
+/**
+ * Pair solids across two sides by nearest center of mass (global greedy over
+ * all candidate distances, deterministic tie-break by indices). Unpaired
+ * solids on either side are returned separately so callers can report them as
+ * `missing-in-b` / `missing-in-a`.
+ */
+function pairSolidsByNearestCom(
+  kernel: OcctKernel,
+  solidsA: ShapeHandle[],
+  solidsB: ShapeHandle[],
+  precomputedA?: BrepVec3[],
+  precomputedB?: BrepVec3[],
+): SolidPairing {
+  const comA = precomputedA ?? solidsA.map((s) => kernel.getCenterOfMass(s))
+  const comB = precomputedB ?? solidsB.map((s) => kernel.getCenterOfMass(s))
+  const candidates: Array<{ ai: number; bi: number; d: number }> = []
+  for (let ai = 0; ai < solidsA.length; ai++) {
+    for (let bi = 0; bi < solidsB.length; bi++) {
+      const a = comA[ai]!
+      const b = comB[bi]!
+      candidates.push({ ai, bi, d: Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) })
+    }
+  }
+  candidates.sort((x, y) => x.d - y.d || x.ai - y.ai || x.bi - y.bi)
+  const usedA = new Set<number>()
+  const usedB = new Set<number>()
+  const pairs: Array<[number, number]> = []
+  for (const c of candidates) {
+    if (usedA.has(c.ai) || usedB.has(c.bi)) continue
+    usedA.add(c.ai)
+    usedB.add(c.bi)
+    pairs.push([c.ai, c.bi])
+  }
+  pairs.sort((x, y) => x[0] - y[0])
+  const onlyA: number[] = []
+  const onlyB: number[] = []
+  for (let i = 0; i < solidsA.length; i++) if (!usedA.has(i)) onlyA.push(i)
+  for (let j = 0; j < solidsB.length; j++) if (!usedB.has(j)) onlyB.push(j)
+  return { pairs, onlyA, onlyB }
+}
+
+/** Per-solid metrics used by solidDetails and residual export. */
+interface SolidMetrics {
+  volume: number
+  com: BrepVec3 | null
+  bbox: BrepBoundingBox | null
+  faces: number | null
+}
+
+function solidMetricsOf(kernel: OcctKernel, solid: ShapeHandle): SolidMetrics {
+  let volume = 0
+  let com: BrepVec3 | null = null
+  let bbox: BrepBoundingBox | null = null
+  let faces: number | null = null
+  try { const v = kernel.getVolume(solid); if (Number.isFinite(v)) volume = v } catch { /* keep 0 */ }
+  try { com = kernel.getCenterOfMass(solid) } catch { /* keep null */ }
+  try { bbox = kernel.getBoundingBox(solid) } catch { /* keep null */ }
+  try { faces = countSubShapes(kernel, solid, 'face') } catch { /* keep null */ }
+  return { volume, com, bbox, faces }
+}
+
+/**
+ * Cut one paired solid pair both ways. Returns null when either cut is invalid
+ * or implausible (volume negative / non-finite / exceeds the operand cap).
+ * Handles created here are released before returning.
+ */
+function pairedResidualVolumes(
+  kernel: OcctKernel,
+  a: ShapeHandle,
+  b: ShapeHandle,
+  capA: number,
+  capB: number,
+  tolerance: number,
+): { ab: number; ba: number } | null {
+  let cab: ShapeHandle | undefined
+  let cba: ShapeHandle | undefined
+  try {
+    cab = kernel.cut(a, b)
+    cba = kernel.cut(b, a)
+    const vab = kernel.getVolume(cab)
+    const vba = kernel.getVolume(cba)
+    const okAB = kernel.isValid(cab) && Number.isFinite(vab) && vab >= 0 && vab <= capA + tolerance
+    const okBA = kernel.isValid(cba) && Number.isFinite(vba) && vba >= 0 && vba <= capB + tolerance
+    if (!okAB || !okBA) return null
+    return { ab: vab, ba: vba }
+  } catch {
+    return null
+  } finally {
+    if (cab !== undefined) { try { kernel.release(cab) } catch { /* ignore */ } }
+    if (cba !== undefined) { try { kernel.release(cba) } catch { /* ignore */ } }
+  }
+}
+
+function residualSideFromHandles(
+  kernel: OcctKernel,
+  handles: ShapeHandle[],
+  tolerance: number,
+  captureStep: boolean,
+  reason?: string,
+): ResidualStepSide {
+  if (reason !== undefined) {
+    for (const h of handles) { try { kernel.release(h) } catch { /* ignore */ } }
+    return { status: 'unavailable', volume: 0, bbox: null, centerOfMass: null, solids: 0, nonEmpty: false, reason }
+  }
+  if (handles.length === 0) {
+    return { status: 'measured', volume: 0, bbox: null, centerOfMass: null, solids: 0, nonEmpty: false }
+  }
+  let compound: ShapeHandle | undefined
+  try {
+    const shape = handles.length === 1 ? handles[0]! : (compound = kernel.makeCompound(handles))
+    let volume = 0
+    try { volume = kernel.getVolume(shape) } catch { /* keep 0 */ }
+    let bbox: BrepBoundingBox | null = null
+    let com: BrepVec3 | null = null
+    let solids = 0
+    try { bbox = kernel.getBoundingBox(shape) } catch { /* optional */ }
+    try { com = kernel.getCenterOfMass(shape) } catch { /* optional */ }
+    try { solids = countSubShapes(kernel, shape, 'solid') } catch { /* optional */ }
+    let step: string | undefined
+    if (captureStep) {
+      try { step = kernel.exportStep(shape) } catch { step = undefined }
+    }
+    return {
+      status: 'measured',
+      volume,
+      bbox,
+      centerOfMass: com,
+      solids,
+      nonEmpty: volume > tolerance,
+      ...(step !== undefined ? { step } : {}),
+    }
+  } finally {
+    if (compound !== undefined) { try { kernel.release(compound) } catch { /* ignore */ } }
+    for (const h of handles) { try { kernel.release(h) } catch { /* ignore */ } }
+  }
+}
+
+/**
+ * Compute per-direction residual solids for `A-minus-B` / `B-minus-A`.
+ * Multi-solid inputs are paired by nearest COM and cut per member (solid-vs-solid
+ * cuts stay exact where whole-compound cuts degenerate); unmatched solids go to
+ * their side's residual whole. Returns residual STEP text when `captureStep`.
+ */
+function computeResidualSteps(
+  kernel: OcctKernel,
+  shapeA: ShapeHandle,
+  shapeB: ShapeHandle,
+  tolerance: number,
+  captureStep: boolean,
+): ResidualStepsReport {
+  const solidsA = kernel.getSubShapes(shapeA, 'solid')
+  const solidsB = kernel.getSubShapes(shapeB, 'solid')
+  const handlesAB: ShapeHandle[] = []
+  const handlesBA: ShapeHandle[] = []
+  let failedAB = false
+  let failedBA = false
+  try {
+    if (solidsA.length === 0 || solidsB.length === 0) {
+      // Face-only shapes: fall back to whole-shape cuts.
+      try {
+        const cab = kernel.cut(shapeA, shapeB)
+        const cba = kernel.cut(shapeB, shapeA)
+        const vab = kernel.getVolume(cab)
+        const vba = kernel.getVolume(cba)
+        if (kernel.isValid(cab) && Number.isFinite(vab) && vab >= 0) handlesAB.push(cab)
+        else { failedAB = true; kernel.release(cab) }
+        if (kernel.isValid(cba) && Number.isFinite(vba) && vba >= 0) handlesBA.push(cba)
+        else { failedBA = true; kernel.release(cba) }
+      } catch {
+        failedAB = true
+        failedBA = true
+      }
+    } else {
+      const metricsA = solidsA.map((s) => solidMetricsOf(kernel, s))
+      const metricsB = solidsB.map((s) => solidMetricsOf(kernel, s))
+      const pairing = pairSolidsByNearestCom(
+        kernel,
+        solidsA,
+        solidsB,
+        metricsA.map((m) => m.com ?? { x: 0, y: 0, z: 0 }),
+        metricsB.map((m) => m.com ?? { x: 0, y: 0, z: 0 }),
+      )
+      for (const [ai, bi] of pairing.pairs) {
+        const a = solidsA[ai]!
+        const b = solidsB[bi]!
+        const capA = Math.max(metricsA[ai]!.volume, 0)
+        const capB = Math.max(metricsB[bi]!.volume, 0)
+        let cab: ShapeHandle | undefined
+        let cba: ShapeHandle | undefined
+        try {
+          cab = kernel.cut(a, b)
+          cba = kernel.cut(b, a)
+          const vab = kernel.getVolume(cab)
+          const vba = kernel.getVolume(cba)
+          const okAB = kernel.isValid(cab) && Number.isFinite(vab) && vab >= 0 && vab <= capA + tolerance
+          const okBA = kernel.isValid(cba) && Number.isFinite(vba) && vba >= 0 && vba <= capB + tolerance
+          if (okAB) {
+            if (vab > tolerance) { handlesAB.push(cab); cab = undefined }
+            else { kernel.release(cab); cab = undefined }
+          } else {
+            failedAB = true
+            kernel.release(cab); cab = undefined
+          }
+          if (okBA) {
+            if (vba > tolerance) { handlesBA.push(cba); cba = undefined }
+            else { kernel.release(cba); cba = undefined }
+          } else {
+            failedBA = true
+            kernel.release(cba); cba = undefined
+          }
+        } catch {
+          failedAB = true
+          failedBA = true
+          if (cab !== undefined) { try { kernel.release(cab) } catch { /* ignore */ } }
+          if (cba !== undefined) { try { kernel.release(cba) } catch { /* ignore */ } }
+        }
+      }
+      for (const ai of pairing.onlyA) handlesAB.push(solidsA[ai]!)
+      for (const bi of pairing.onlyB) handlesBA.push(solidsB[bi]!)
+      // Only the leftover whole solids moved into residual lists are owned there;
+      // paired originals are still released by the finally block below.
+      for (const ai of pairing.onlyA) solidsA[ai] = undefined as never
+      for (const bi of pairing.onlyB) solidsB[bi] = undefined as never
+    }
+    const aMinusB = residualSideFromHandles(
+      kernel,
+      handlesAB,
+      tolerance,
+      captureStep,
+      failedAB ? 'paired residual cut unavailable (invalid or implausible A-minus-B result)' : undefined,
+    )
+    const bMinusA = residualSideFromHandles(
+      kernel,
+      handlesBA,
+      tolerance,
+      captureStep,
+      failedBA ? 'paired residual cut unavailable (invalid or implausible B-minus-A result)' : undefined,
+    )
+    return { aMinusB, bMinusA }
+  } finally {
+    for (const s of solidsA) if (s !== undefined) { try { kernel.release(s) } catch { /* ignore */ } }
+    for (const s of solidsB) if (s !== undefined) { try { kernel.release(s) } catch { /* ignore */ } }
+  }
 }
 
 /**
@@ -1368,39 +1700,129 @@ async function runCompare(
     }
   }
 
-  // Cleanup
+  // Optional residual STEP evidence (buffer layer captures STEP text; Node adapter writes files).
+  let residualSteps: ResidualStepsReport | undefined
+  if (opts.residualStep === true || typeof opts.residualStepDir === 'string') {
+    residualSteps = computeResidualSteps(kernel, shapeA, shapeB, opts.booleanVolumeTolerance, true)
+  }
+
+  // Per-member paired report + residual volumes.
   let solidDetails: SolidPairDetail[] | undefined
+  let firstDifference: FirstSolidDifference | undefined
   if (opts.solidDetails !== false) {
     const saAll = kernel.getSubShapes(shapeA, 'solid')
     const sbAll = kernel.getSubShapes(shapeB, 'solid')
     if (saAll.length > 1 || sbAll.length > 1) {
-      const va = saAll.map((s) => kernel.getVolume(s))
-      const ca = saAll.map((s) => kernel.getCenterOfMass(s))
-      const vb = sbAll.map((s) => kernel.getVolume(s))
-      const cb = sbAll.map((s) => kernel.getCenterOfMass(s))
-      const used = new Set<number>()
-      solidDetails = saAll.map((_, ai) => {
-        let bj = -1
-        let best = Infinity
-        for (let j = 0; j < sbAll.length; j++) {
-          if (used.has(j)) continue
-          const d = Math.hypot(ca[ai]!.x - cb[j]!.x, ca[ai]!.y - cb[j]!.y, ca[ai]!.z - cb[j]!.z)
-          if (d < best) { best = d; bj = j }
+      const ma = saAll.map((s) => solidMetricsOf(kernel, s))
+      const mb = sbAll.map((s) => solidMetricsOf(kernel, s))
+      const pairing = pairSolidsByNearestCom(
+        kernel,
+        saAll,
+        sbAll,
+        ma.map((m) => m.com ?? { x: 0, y: 0, z: 0 }),
+        mb.map((m) => m.com ?? { x: 0, y: 0, z: 0 }),
+      )
+      const entriesByA = new Map<number, SolidPairDetail>()
+      for (const [ai, bj] of pairing.pairs) {
+        const a = ma[ai]!
+        const b = mb[bj]!
+        const volRel = Math.abs(a.volume - b.volume) / Math.max(a.volume, b.volume, 1e-12)
+        const centerDistance = a.com && b.com
+          ? Math.hypot(a.com.x - b.com.x, a.com.y - b.com.y, a.com.z - b.com.z)
+          : null
+        const volTol = opts.volumeRelativeTolerance
+        const centerTol = Math.max(opts.linearTolerance * 10, 0.05)
+        const residual = pairedResidualVolumes(kernel, saAll[ai]!, sbAll[bj]!, Math.max(a.volume, 0), Math.max(b.volume, 0), opts.booleanVolumeTolerance)
+        const differences: string[] = []
+        if (volRel > volTol) differences.push('volume')
+        if (centerDistance === null || centerDistance > centerTol) differences.push('center-of-mass')
+        if (a.bbox && b.bbox && bboxMaxDiff(a.bbox, b.bbox) > opts.linearTolerance) differences.push('bbox')
+        if (a.faces !== null && b.faces !== null && a.faces !== b.faces) differences.push('face-count')
+        if (residual !== null) {
+          if (residual.ab > opts.booleanVolumeTolerance) differences.push('residual-a')
+          if (residual.ba > opts.booleanVolumeTolerance) differences.push('residual-b')
         }
-        if (bj < 0) {
-          return { aIndex: ai, bIndex: null, volumeA: va[ai]!, volumeB: null, centerDistance: null, matched: false }
+        const status = (differences.length === 0 ? 'matched' : differences[0]) as SolidPairDetail['status']
+        entriesByA.set(ai, {
+          aIndex: ai,
+          bIndex: bj,
+          volumeA: a.volume,
+          volumeB: b.volume,
+          centerDistance,
+          matched: differences.length === 0,
+          status,
+          centerOfMass: { a: a.com, b: b.com },
+          bbox: { a: a.bbox, b: b.bbox },
+          faceCount: { a: a.faces, b: b.faces },
+          residualA: residual ? residual.ab : null,
+          residualB: residual ? residual.ba : null,
+          residualStatus: residual ? 'measured' : 'unavailable',
+          differences,
+        })
+      }
+      solidDetails = []
+      for (let ai = 0; ai < saAll.length; ai++) {
+        const paired = entriesByA.get(ai)
+        if (paired) {
+          solidDetails.push(paired)
+        } else {
+          const a = ma[ai]!
+          solidDetails.push({
+            aIndex: ai,
+            bIndex: null,
+            volumeA: a.volume,
+            volumeB: null,
+            centerDistance: null,
+            matched: false,
+            status: 'missing-in-b',
+            centerOfMass: { a: a.com, b: null },
+            bbox: { a: a.bbox, b: null },
+            faceCount: { a: a.faces, b: null },
+            residualA: a.volume,
+            residualB: null,
+            residualStatus: 'not-applicable',
+            differences: ['missing-in-b'],
+          })
         }
-        used.add(bj)
-        const volRel = Math.abs(va[ai]! - vb[bj]!) / Math.max(va[ai]!, vb[bj]!, 1e-12)
-        const matched = volRel <= opts.volumeRelativeTolerance && best <= Math.max(opts.linearTolerance * 10, 0.05)
-        return { aIndex: ai, bIndex: bj, volumeA: va[ai]!, volumeB: vb[bj]!, centerDistance: best, matched }
-      })
-      // B solids without an A partner (A has fewer solids).
-      if (sbAll.length > saAll.length) {
-        for (let j = 0; j < sbAll.length; j++) {
-          if (used.has(j)) continue
-          solidDetails.push({ aIndex: -1, bIndex: j, volumeA: -1, volumeB: vb[j]!, centerDistance: null, matched: false })
+      }
+      for (const bj of pairing.onlyB) {
+        const b = mb[bj]!
+        solidDetails.push({
+          aIndex: -1,
+          bIndex: bj,
+          volumeA: -1,
+          volumeB: b.volume,
+          centerDistance: null,
+          matched: false,
+          status: 'missing-in-a',
+          centerOfMass: { a: null, b: b.com },
+          bbox: { a: null, b: b.bbox },
+          faceCount: { a: null, b: b.faces },
+          residualA: null,
+          residualB: b.volume,
+          residualStatus: 'not-applicable',
+          differences: ['missing-in-a'],
+        })
+      }
+      const firstBad = solidDetails.find((d) => !d.matched)
+      if (firstBad) {
+        const parts: string[] = []
+        if (firstBad.bIndex === null) parts.push('member present only in A')
+        else if (firstBad.aIndex < 0) parts.push('member present only in B')
+        else {
+          parts.push(`volumeA=${firstBad.volumeA} volumeB=${firstBad.volumeB}`)
+          if (firstBad.centerDistance !== null) parts.push(`centerDistance=${firstBad.centerDistance.toExponential(3)}`)
+          if (firstBad.bbox.a && firstBad.bbox.b) parts.push(`bboxMaxDiff=${bboxMaxDiff(firstBad.bbox.a, firstBad.bbox.b).toExponential(3)}`)
+          if (firstBad.faceCount.a !== null || firstBad.faceCount.b !== null) parts.push(`faces=${firstBad.faceCount.a}/${firstBad.faceCount.b}`)
+          if (firstBad.residualA !== null || firstBad.residualB !== null) parts.push(`residualA=${firstBad.residualA} residualB=${firstBad.residualB}`)
         }
+        firstDifference = {
+          aIndex: firstBad.aIndex,
+          bIndex: firstBad.bIndex,
+          kind: firstBad.status,
+          message: `solid A[${firstBad.aIndex}]/B[${firstBad.bIndex ?? '-'}] ${firstBad.status}: ${parts.join(', ')}`,
+        }
+        details.push(`first member difference: ${firstDifference.message}`)
       }
     }
     for (const s of saAll) { try { kernel.release(s) } catch { /* ignore */ } }
@@ -1438,6 +1860,8 @@ async function runCompare(
     },
     details,
     ...(solidDetails ? { solidDetails } : {}),
+    ...(firstDifference ? { firstDifference } : {}),
+    ...(residualSteps ? { residualSteps } : {}),
     ...(auditChannels.length > 0 ? { auditChannels } : {}),
     ...(canonicalTwistAngle !== undefined
       ? { canonicalPose: { twistAngleDeg: canonicalTwistAngle, twistAngleRad: canonicalTwistAngle * Math.PI / 180, alignedBboxDiff: bboxDiff } }

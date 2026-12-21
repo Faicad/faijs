@@ -39,6 +39,7 @@ export { compareStepBuffers, formatCompareReport, E_OCCT_NOT_INITIALIZED } from 
 export { compareStepFiles, printCompareReport } from './node-host/step-compare'
 export type {
   CompareOptions, MetricResult, TopologyStats, StepCompareResult, StepSource,
+  SolidPairDetail, FirstSolidDifference, ResidualStepSide, ResidualStepsReport,
 } from './node-host/step-compare'
 
 // 门禁薄封装（E1）：比较两个 STEP 并映射到退出码 0=MATCH / 1=DIFFERENT / 2=UNDETERMINED。

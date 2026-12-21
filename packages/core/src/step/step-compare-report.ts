@@ -24,6 +24,44 @@ export function formatCompareReport(result: StepCompareResult): string {
   lines.push(`Overall: ${result.equivalent ? '✓ EQUIVALENT' : '✗ DIFFERENT'}\n`)
   for (const detail of result.details) lines.push(`  ${detail}`)
   lines.push('')
+  if (result.solidDetails && result.solidDetails.length > 0) {
+    lines.push('  Solid members:')
+    for (const d of result.solidDetails) {
+      const bboxText = d.bbox.a && d.bbox.b
+        ? `bboxMaxDiff=${Math.max(
+            Math.abs(d.bbox.a.xmin - d.bbox.b.xmin), Math.abs(d.bbox.a.xmax - d.bbox.b.xmax),
+            Math.abs(d.bbox.a.ymin - d.bbox.b.ymin), Math.abs(d.bbox.a.ymax - d.bbox.b.ymax),
+            Math.abs(d.bbox.a.zmin - d.bbox.b.zmin), Math.abs(d.bbox.a.zmax - d.bbox.b.zmax),
+          ).toExponential(3)}`
+        : ''
+      lines.push(
+        `    A[${d.aIndex}]/B[${d.bIndex ?? '-'}] status=${d.status} matched=${d.matched} ` +
+        `volume=${d.volumeA}/${d.volumeB ?? '-'} centerDistance=${d.centerDistance === null ? '-' : d.centerDistance.toExponential(3)} ` +
+        `faces=${d.faceCount.a ?? '-'}/${d.faceCount.b ?? '-'} residualA=${d.residualA ?? '-'} residualB=${d.residualB ?? '-'}` +
+        `${bboxText ? ` ${bboxText}` : ''}` +
+        `${d.differences.length > 0 ? ` differences=${d.differences.join(',')}` : ''}`,
+      )
+    }
+    lines.push('')
+  }
+  if (result.firstDifference) {
+    lines.push(`  First difference: ${result.firstDifference.message}`)
+    lines.push('')
+  }
+  if (result.residualSteps) {
+    const fmtBox = (b: { xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number } | null): string =>
+      b ? `[${b.xmin.toFixed(3)}, ${b.ymin.toFixed(3)}, ${b.zmin.toFixed(3)}, ${b.xmax.toFixed(3)}, ${b.ymax.toFixed(3)}, ${b.zmax.toFixed(3)}]` : '-'
+    const fmtCenter = (c: { x: number; y: number; z: number } | null): string =>
+      c ? `(${c.x.toFixed(3)}, ${c.y.toFixed(3)}, ${c.z.toFixed(3)})` : '-'
+    for (const [label, side] of [['A-minus-B', result.residualSteps.aMinusB], ['B-minus-A', result.residualSteps.bMinusA]] as const) {
+      lines.push(
+        `  Residual ${label}: status=${side.status} volume=${side.volume.toExponential(3)} solids=${side.solids} ` +
+        `nonEmpty=${side.nonEmpty} bbox=${fmtBox(side.bbox)} firstCenter=${fmtCenter(side.centerOfMass)}` +
+        `${side.file ? ` file=${side.file}` : ''}${side.reason ? ` reason=${side.reason}` : ''}`,
+      )
+    }
+    lines.push('')
+  }
   if (!result.equivalent) {
     if (!result.bbox.match) lines.push('  ✗ Bounding box mismatch')
     if (!result.volume.match) lines.push('  ✗ Volume mismatch')
