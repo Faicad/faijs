@@ -33,6 +33,9 @@ export * from './env-agnostic'
 // WXWebAssembly 无 Module 句柄可枚举 imports（构建期烘焙清单），且需把 instance
 // 构造成与 node 端同构的内核句柄——算法在 faijs，3d_editor 只做装配。
 export { setSmlibWasmInitFn, initSmlibWasm, isSmlibInitialized, createSmlibImportsByName, buildSmlibKernel } from './smlib-kernel/smlibWasm'
+// 宿主自带 @faicad/smlib-wasm bundle（weapp WXWebAssembly 装载路径）时，装配期
+// 调用 setSmlibWasmModule 注入门面命名空间，faijs 侧即可零静态依赖使用同步构件。
+export { setSmlibWasmModule } from './smlib-kernel/smlibModule'
 export type { SmlibKernel } from './smlib-kernel/smlibWasm'
 
 // smlib BREP 引擎注册（weapp 只注册 smlib，不注册 occt）

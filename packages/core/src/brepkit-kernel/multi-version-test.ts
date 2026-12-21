@@ -50,7 +50,10 @@ type BrepKernelCtor = new () => BrepKitKernel
 async function loadBrepKernelClass(version: BrepkitTestVersion): Promise<BrepKernelCtor> {
   if (version === '4.1.49') {
     // node_modules 默认路径（与 brepkitWasm.ts 生产装载同 specifier）。
-    const mod = (await import(/* @vite-ignore */ 'brepkit-wasm')) as {
+    // Non-literal specifier (same reason as brepkitWasm.ts): keeps bundlers from
+    // statically resolving the optional runtime-injected kernel package.
+    const specifier = 'brepkit-wasm'
+    const mod = (await import(/* @vite-ignore */ specifier)) as {
       BrepKernel?: BrepKernelCtor
     }
     if (!mod?.BrepKernel) {

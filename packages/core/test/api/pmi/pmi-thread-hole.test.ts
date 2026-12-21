@@ -80,7 +80,7 @@ describe('PmiThreadHole — 一条标注两类信息', () => {
     // 直写字面量（不走 fixture 覆盖）——也是 API 覆盖门禁的 L2 调用点。
     const item = threadHole({
       thread: { standard: 'metric', nominalDiameter: 6, pitch: 1, toleranceClass: '6H', depth: 14, specLabel: 'M6' },
-      pilot: { diameter: 5, depth: 16, drillPointAngle: 118 },
+      pilot: { diameter: 5, depth: 16, drillPointAngleDeg: 118 },
       axis: { origin: [0, 0, 10], direction: [0, 0, -1] },
       process: 'tapped',
       count: 4,
@@ -91,7 +91,7 @@ describe('PmiThreadHole — 一条标注两类信息', () => {
     expect(item.target).toBe(holeWall)
     expect(item.label).toBe('4×M6-6H ↓14（底孔 Φ5 ↓16，攻丝）')
     expect(formatThreadHole(item)).toBe('4×M6-6H ↓14（底孔 Φ5 ↓16，攻丝）')
-    expect(item.pilot.drillPointAngle).toBe(118)
+    expect(item.pilot.drillPointAngleDeg).toBe(118)
   })
 
   it('JSON 往返不丢任何一组', () => {

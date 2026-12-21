@@ -13,7 +13,7 @@
  * - 纯 JS 几何 helper（向量、三点弧、放置矩阵、矩阵复合、反射、STEP 拼接、射线奇偶
  *   点包含）保留在本文件；内核调用全部走包壳类型化方法，不再手算内存布局。
  */
-import { SmwKind, SmwMergeOp, SmlibError } from '@faicad/smlib-wasm'
+import { smlibRuntime } from './smlibModule'
 import { initSmlibWasm, resetSmlibWasm, type SmlibKernel } from './smlibWasm'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { toDegrees } from '../units'
@@ -298,6 +298,9 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
   if (primitivesSingleton) return primitivesSingleton
   const k = await initSmlibWasm()
   rawKernelSingleton = k
+  // Runtime enum/error values from the (runtime-injected) @faicad/smlib-wasm
+  // facade — resolved during initSmlibWasm(), never statically imported.
+  const { SmwKind, SmwMergeOp, SmlibError } = smlibRuntime()
 
   // ── 适配器侧所有权簿记（只负责“何时调用包壳释放”，不持有几何）──
   const tracked = new Set<number>()

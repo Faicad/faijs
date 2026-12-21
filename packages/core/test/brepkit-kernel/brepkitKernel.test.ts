@@ -788,7 +788,7 @@ suite('brepkit 适配器覆盖：面特征与投影', () => {
   it.skip('draft / defeature 返回可用实体且体积不超过原体', () => {
     const box = api.makeBox(BOX, BOX, BOX)
     const faces = api.getSubShapes(box, 'face')
-    const drafted = api.getVolume(api.draft(box, [faces[0]], { x: 0, y: 0, z: 1 }, { x: 0, y: 0, z: 1 }, 10))
+    const drafted = api.getVolume(api.draft(box, [faces[0]], { x: 0, y: 0, z: 1 }, { origin: { x: 0, y: 0, z: 0 }, normal: { x: 0, y: 0, z: 1 } }, 10))
     expect(drafted).toBeGreaterThan(0)
     expect(drafted).toBeLessThanOrEqual(BOX_VOL + 0.5)
     const defeatured = api.getVolume(api.defeature(box, [faces[1]]))

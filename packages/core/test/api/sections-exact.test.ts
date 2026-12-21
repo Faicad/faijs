@@ -308,7 +308,11 @@ describe('normalizeRings: segments 随环翻转/轮转', () => {
 
   it('CW 圆弧环 → 翻转 ccw 与扫角方向；单段起点为角度换算后的起点', () => {
     const cwPts: Array<[number, number]> = [[5, 0], [0, -5], [-5, 0], [0, 5]]
-    const arc: SectionArcSegment = { kind: 'arc', cx: 0, cy: 0, r: 5, startDeg: 0, endDeg: -360, ccw: false }
+    const arc: SectionArcSegment = {
+      kind: 'arc', cx: 0, cy: 0, r: 5, startDeg: 0, endDeg: -360, ccw: false,
+      x1: 5, y1: 0, x2: 5, y2: 0,
+      xm: -5, ym: 0, sweepDeg: 360, startRad: 0, endRad: -Math.PI * 2, sweepRad: Math.PI * 2,
+    }
     const rings = normalizeRings([{ pts: cwPts, segments: [arc] }], { digits: 4 })
     const out = rings[0]!.segments![0]! as SectionArcSegment
     expect(out.ccw).toBe(true)

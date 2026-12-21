@@ -14,8 +14,8 @@
  * JS EH 微信/iOS 模块按实际 import 消费 invoke/cxa 转发。
  */
 
-import { SmlibKernel, smwImports } from '@faicad/smlib-wasm'
-import type { SmwRawExports } from '@faicad/smlib-wasm'
+import type { SmlibKernel, SmwRawExports } from '@faicad/smlib-wasm'
+import { ensureSmlibWasmModule, smlibRuntime } from './smlibModule'
 
 export type { SmlibKernel } from '@faicad/smlib-wasm'
 
@@ -75,10 +75,22 @@ export function initSmlibWasm(): Promise<SmlibKernel> {
   const s = getSmlibKernelSharedState()
   if (s.initPromise) return s.initPromise
   s.initPromise = (async (): Promise<SmlibKernel> => {
+    // Load the @faicad/smlib-wasm facade (non-literal dynamic import; hosts may
+    // have injected it via setSmlibWasmModule instead). Tolerate a missing
+    // package when the host injects its own kernel (weapp): the custom init fn
+    // must rely on setSmlibWasmModule having been called at assembly time.
+    try {
+      await ensureSmlibWasmModule()
+    } catch {
+      if (!s.customInitFn) throw new Error('initSmlibWasm: @faicad/smlib-wasm is not installed; install it or call setSmlibWasmInitFn() first.')
+    }
     if (s.customInitFn) return await s.customInitFn()
     // node 环境（单测 / CLI）：包内 wasm 默认装载路径
     if (typeof process !== 'undefined' && process.versions?.node) {
-      return await loadNodeDefault()
+      // Node-only loader lives in a `*-node` module so browser bundlers never
+      // statically reach `node:module`.
+      const { loadNodeSmlibDefault } = await import('./smlibWasm-node')
+      return await loadNodeSmlibDefault(smlibRuntime())
     }
     throw new Error('initSmlibWasm: no init function set and not in Node environment. Call setSmlibWasmInitFn() first.')
   })()
@@ -105,7 +117,7 @@ export function resetSmlibWasm(): void {
  * @returns the complete WebAssembly imports object for the smlib module.
  */
 export function createSmlibImportsByName(): WebAssembly.Imports {
-  return smwImports()
+  return smlibRuntime().smwImports()
 }
 
 /**
@@ -116,14 +128,5 @@ export function createSmlibImportsByName(): WebAssembly.Imports {
  * @returns 与 node 端同构的 SmlibKernel 内核句柄
  */
 export function buildSmlibKernel(instance: WebAssembly.Instance): SmlibKernel {
-  return SmlibKernel.init(instance.exports as SmwRawExports)
-}
-
-// ── Node 默认装载 ──
-
-async function loadNodeDefault(): Promise<SmlibKernel> {
-  // Node-only loader lives in a `*-node` module so browser bundlers never
-  // statically reach `node:module`.
-  const { loadNodeSmlibDefault } = await import('./smlibWasm-node')
-  return await loadNodeSmlibDefault()
+  return smlibRuntime().SmlibKernel.init(instance.exports as SmwRawExports)
 }

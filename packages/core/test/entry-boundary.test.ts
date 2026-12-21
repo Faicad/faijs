@@ -28,6 +28,7 @@ describe('weapp entry export surface (shared face computed + weapp-specific lite
   // now the with-cad variant, hosts no longer need to hand-register cad.)
   const WEAPP_SPECIFIC = [
     'setSmlibWasmInitFn',
+    'setSmlibWasmModule',
     'initSmlibWasm',
     'isSmlibInitialized',
     'createSmlibImportsByName',
