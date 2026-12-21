@@ -71,6 +71,10 @@
       "types": "./dist/step/index.d.ts",
       "default": "./dist/step/index.js"
     },
+    "./step-tools": {
+      "types": "./dist/step-tools/index.d.ts",
+      "default": "./dist/step-tools/index.js"
+    },
     "./script-globals": {
       "types": "./dist/script-globals.d.ts",
       "default": "./dist/script-globals.js"

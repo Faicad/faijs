@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://faicad.dev/schemas/step-structure@1.json",
+  "title": "step-structure@1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "units", "deliveryMode", "solids"],
+  "properties": {
+    "schemaVersion": { "const": "step-structure@1" },
+    "units": { "const": "mm" },
+    "deliveryMode": { "enum": ["single", "compound"] },
+    "solids": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/solid" }
+    },
+    "notModeledSolids": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/notModeledSolid" }
+    },
+    "notes": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "type": "string", "maxLength": 200 }
+    }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "number" }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "faceIds": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "integer", "minimum": 0 }
+        },
+        "edgeIds": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "integer", "minimum": 0 }
+        },
+        "note": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "param": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "value", "unit", "source"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "value": { "type": "number" },
+        "unit": { "enum": ["mm", "deg", "rad", "count"] },
+        "source": { "enum": ["measured", "design", "derived"] },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "op", "type", "params", "dependsOn"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$" },
+        "op": { "enum": ["base", "add", "subtract", "pattern", "transition"] },
+        "type": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "params": { "type": "array", "items": { "$ref": "#/$defs/param" } },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "dependsOn": { "type": "array", "items": { "type": "string" } },
+        "note": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "forming": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "summary", "params"],
+      "properties": {
+        "kind": { "enum": ["extrude", "revolve", "sweep", "loft", "shell", "sheetmetal", "compound"] },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "params": { "type": "array", "items": { "$ref": "#/$defs/param" } }
+      }
+    },
+    "symmetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["none", "mirror", "circular", "linear"] },
+        "planePoint": { "$ref": "#/$defs/vec3" },
+        "planeNormal": { "$ref": "#/$defs/vec3" },
+        "center": { "$ref": "#/$defs/vec3" },
+        "axis": { "$ref": "#/$defs/vec3" },
+        "direction": { "$ref": "#/$defs/vec3" },
+        "count": { "type": "integer", "minimum": 2 },
+        "stepAngleDeg": { "type": "number" },
+        "pitch": { "type": "number", "minimum": 0 }
+      }
+    },
+    "solid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "structure", "route", "forming", "features", "symmetry", "uncertainties"],
+      "properties": {
+        "index": { "type": "integer", "minimum": 0 },
+        "structure": { "enum": ["prismatic", "revolved", "sheet", "swept", "ring", "shell", "hybrid", "freeform"] },
+        "route": {
+          "enum": [
+            "prism-bands",
+            "revolve-profile",
+            "sheetmetal-authorPart",
+            "sweep-profile",
+            "ring-pattern",
+            "shell-bodies",
+            "hybrid-features",
+            "compound-solids"
+          ]
+        },
+        "forming": { "$ref": "#/$defs/forming" },
+        "features": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/feature" }
+        },
+        "symmetry": { "$ref": "#/$defs/symmetry" },
+        "uncertainties": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string", "maxLength": 120 }
+        }
+      }
+    },
+    "notModeledSolid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "reason"],
+      "properties": {
+        "index": { "type": "integer", "minimum": 0 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    }
+  }
+}
