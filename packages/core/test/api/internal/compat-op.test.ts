@@ -237,6 +237,29 @@ describe('§3 admitCompatLib — bare fn 只认 fn.outputs（多产物契约名�
     }
   })
 })
+
+describe('§ plain-data return — 裸库返回记录的首字段不是 Shape 时不崩溃', () => {
+  it('数值首字段的纯数据记录原样保留，不被当作 Shape 挂槽位', async () => {
+    const makeSheet = async (spec: { thickness: number; label: string }) => ({
+      ok: true,
+      value: { thickness: spec.thickness, label: spec.label },
+    })
+    const ns = { contractVersion: CONTRACT_VERSION, makeSheet } as unknown as LibNamespace
+    const r = createEditorRuntime(ports(), 'auto')
+    try {
+      r.registerLib('plain', ns, { autoLift: true, packageName: 'plain-lib' })
+      const res = await r.execute(
+        "import * as plain from 'plain-lib'\nconst p = plain.makeSheet({ thickness: 1.5, label: 'cover' })",
+      )
+      expect(res.failedAt).toBeUndefined()
+      const p = res.activeValues?.get(asPartName('p'))
+      expect(p).toEqual({ thickness: 1.5, label: 'cover' })
+    } finally {
+      r.dispose()
+    }
+  })
+})
+
 describe('§7 async library fn — Promise<Result<…>> is awaited before unwrap', () => {
   // GOTCHA: every kernel-awaiting library (all `@faicad/faijs-gears` factories
   // do `await getGearKernel()`) returns `Promise<Result<…>>`. `unwrapResult` is a
