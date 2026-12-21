@@ -6,6 +6,7 @@ import { normalizeSolid } from './internal.js';
 import type { FlatFrame } from './authorFns.js';
 import type { Frame2 } from './unfoldFns.js';
 import { regionFrames, regionDevExtent, mapToFrame2 } from './cutoutFns.js';
+import { pointInPolygonInclusive } from './regionPolygonFns.js';
 
 const EPS = 1e-6;
 const HAIR = 0.05;
@@ -63,7 +64,7 @@ async function louverForm(
   regionId: string,
   world: FlatFrame,
   dev: Frame2,
-  ext: { uMax: number; vMax: number }
+  ext: { uMax: number; vMax: number; outline?: Pt2[] | undefined }
 ): Promise<Result<SheetMetalPart>> {
   if (!Number.isFinite(spec.length) || spec.length <= 0 || !Number.isFinite(spec.width) || spec.width <= 0) {
     return err(validationError('INVALID_FORM', 'louver length/width must be positive'));
@@ -79,9 +80,14 @@ async function louverForm(
   const x1 = spec.x + hl;
   const y0 = spec.y - hw;
   const y1 = spec.y + hw;
-  if (x0 < -EPS || x1 > ext.uMax + EPS || y0 < -EPS || y1 > ext.vMax + EPS) {
+  const corners: Pt2[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const outside =
+    ext.outline !== undefined
+      ? corners.some((p) => !pointInPolygonInclusive(ext.outline as Pt2[], p))
+      : x0 < -EPS || x1 > ext.uMax + EPS || y0 < -EPS || y1 > ext.vMax + EPS;
+  if (outside) {
     return err(
-      validationError('FORM_OUT_OF_BOUNDS', `louver at (${spec.x}, ${spec.y}) lies outside region [0,${ext.uMax}]×[0,${ext.vMax}]`)
+      validationError('FORM_OUT_OF_BOUNDS', `louver at (${spec.x}, ${spec.y}) lies outside region ${ext.outline !== undefined ? 'boundary' : `[0,${ext.uMax}]×[0,${ext.vMax}]`}`)
     );
   }
 
@@ -149,7 +155,7 @@ async function embossForm(
   regionId: string,
   world: FlatFrame,
   dev: Frame2,
-  ext: { uMax: number; vMax: number }
+  ext: { uMax: number; vMax: number; outline?: Pt2[] | undefined }
 ): Promise<Result<SheetMetalPart>> {
   if (!Number.isFinite(spec.diameter) || spec.diameter <= 0) {
     return err(validationError('INVALID_FORM', `emboss diameter must be positive, got ${spec.diameter}`));
@@ -158,9 +164,20 @@ async function embossForm(
     return err(validationError('INVALID_FORM', `emboss height must be positive, got ${spec.height}`));
   }
   const r = spec.diameter / 2;
-  if (spec.x - r < -EPS || spec.x + r > ext.uMax + EPS || spec.y - r < -EPS || spec.y + r > ext.vMax + EPS) {
+  let embossOutside: boolean;
+  if (ext.outline !== undefined) {
+    const ring: Pt2[] = [];
+    for (let i = 0; i < 16; i += 1) {
+      const a = (2 * Math.PI * i) / 16;
+      ring.push([spec.x + r * Math.cos(a), spec.y + r * Math.sin(a)]);
+    }
+    embossOutside = ring.some((p) => !pointInPolygonInclusive(ext.outline as Pt2[], p));
+  } else {
+    embossOutside = spec.x - r < -EPS || spec.x + r > ext.uMax + EPS || spec.y - r < -EPS || spec.y + r > ext.vMax + EPS;
+  }
+  if (embossOutside) {
     return err(
-      validationError('FORM_OUT_OF_BOUNDS', `emboss at (${spec.x}, ${spec.y}) lies outside region [0,${ext.uMax}]×[0,${ext.vMax}]`)
+      validationError('FORM_OUT_OF_BOUNDS', `emboss at (${spec.x}, ${spec.y}) lies outside region ${ext.outline !== undefined ? 'boundary' : `[0,${ext.uMax}]×[0,${ext.vMax}]`}`)
     );
   }
   if (spec.form === 'dimple' && spec.height >= part.thickness - EPS) {

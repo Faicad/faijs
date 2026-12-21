@@ -85,12 +85,38 @@ export interface BendFeature {
   rule: BendRule;
 }
 
-/** A flange folded up from an edge of a parent flat (the base or another flange):
- * length, span, angle, optional miter, and the {@link BendRule} it folds with. */
+/** A 2D point in a flat region's local/developed `(u, v)` plane. */
+export type RegionPt2 = [number, number];
+
+/** One boundary edge of a flat region in its local `(u, v)` plane. */
+export interface RegionSide {
+  start: RegionPt2;
+  end: RegionPt2;
+  dir: RegionPt2;
+  out: RegionPt2;
+  length: number;
+}
+
+/**
+ * Local polygon boundary and `FlatSide -> edge` mapping of a flat region. The
+ * outline is CCW and excludes a repeated closing point. Regions authored as plain
+ * rectangles may omit it (their boundary is the `uLen × vLen` rectangle).
+ */
+export interface RegionShape {
+  outline: RegionPt2[];
+  sides: Partial<Record<FlatSide, RegionSide>>;
+}
+
+/**
+ * A flange folded up from an edge of a parent flat (the base or another flange):
+ * length, span, angle, optional miter, and the {@link BendRule} it folds with.
+ */
 export interface FlangeFeature {
   id: string;
   baseEdge: EdgeRef;
   length: number;
+  /** Depth at the far end (`offset + span`) of a tapered flange; equals `length` for a rectangle. */
+  lengthEnd: number;
   /** Extent along the bend axis — the flange's cross-width in the developed strip. */
   span: number;
   /** Start position of the flange measured along the parent edge (0 = edge start). */
@@ -674,6 +700,8 @@ export interface FoldRegion {
   id: string;
   /** Flat extent of the region away from the fold line (becomes the flange length). */
   length: number;
+  /** Far-end flat extent for a tapered region; defaults to `length`. */
+  lengthEnd?: number | undefined;
   /** Fold angle in degrees, mutually exclusive with `angleRad` (one is required). */
   angleDeg?: number | undefined;
   /** Fold angle in radians, mutually exclusive with `angleDeg` (one is required). */

@@ -22,6 +22,7 @@ function makePart(direction: 'up' | 'down'): SheetMetalPart {
         id: 'flange-1',
         baseEdge: { kind: 'index', faceIndex: 0, edgeIndex: 0 },
         length: 20,
+        lengthEnd: 20,
         span: 20,
         angleDeg: 90,
         angleRad: Math.PI / 2,

@@ -396,10 +396,31 @@ export function baseEdge(part: SheetMetalPart, side: FlatSide): BaseEdge {
  * @returns the resolved {@link BaseEdge} — edge direction, outward normal, start point and length
  */
 export function regionEdge(
-  frame: { origin: Vec3; u: Vec3; v: Vec3; n: Vec3; uLen: number; vLen: number },
+  frame: {
+    origin: Vec3;
+    u: Vec3;
+    v: Vec3;
+    n: Vec3;
+    uLen: number;
+    vLen: number;
+    shape?: { outline: [number, number][]; sides: Partial<Record<FlatSide, { start: [number, number]; end: [number, number]; dir: [number, number]; out: [number, number]; length: number }>> } | undefined;
+  },
   side: FlatSide
 ): BaseEdge {
   const o = frame.origin;
+  const info = frame.shape?.sides[side];
+  if (info !== undefined) {
+    const toWorld = (p: [number, number]): Vec3 =>
+      vecAdd(vecAdd(o, vecScale(frame.u, p[0])), vecScale(frame.v, p[1]));
+    const dirWorld = (p: [number, number]): Vec3 =>
+      vecNormalize(vecAdd(vecScale(frame.u, p[0]), vecScale(frame.v, p[1])));
+    return {
+      dir: dirWorld(info.dir),
+      out: dirWorld(info.out),
+      start: toWorld(info.start),
+      length: info.length,
+    };
+  }
   const uTop = vecAdd(o, vecScale(frame.u, frame.uLen));
   const vTop = vecAdd(o, vecScale(frame.v, frame.vLen));
   const uvTop = vecAdd(uTop, vecScale(frame.v, frame.vLen));

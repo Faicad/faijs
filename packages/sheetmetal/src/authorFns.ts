@@ -1,6 +1,6 @@
 import type { Bounds3D, Solid, ValidSolid } from './types.js';
 import { cylinder, translate } from './geometryOps.js';
-import {type Result, type Vec3, ok, err, kernelError, validationError, box, fuse, cut, intersect, rotate, vecAdd, vecSub, vecScale, vecDot, vecCross, vecNormalize} from '@faicad/faijs/api';
+import {type Result, type Vec3, ok, err, kernelError, validationError, box, fuse, cut, intersect, rotate, vecAdd, vecSub, vecScale, vecDot, vecCross, vecNormalize, polygon, extrude} from '@faicad/faijs/api';
 import type {
   BendFeature,
   BendRule,
@@ -9,6 +9,9 @@ import type {
   FlatSide,
   MaterialSpec,
   MiterSpec,
+  RegionPt2,
+  RegionShape,
+  RegionSide,
   SheetMetalPart,
 } from './types.js';
 import { normalizeSolid } from './internal.js';
@@ -29,8 +32,10 @@ export type FlangeSide = FlatSide;
 /** A single flange to author off an edge of its parent flat. */
 export interface FlangeSpec {
   id: string;
-  /** Flat length measured from the end of the bend along the flange plane. */
+  /** Flat length measured from the end of the bend along the flange plane (at the `offset` end). */
   length: number;
+  /** Flat length at the `offset + width` end for a tapered flange. Defaults to `length`. */
+  lengthEnd?: number | undefined;
   /** Fold angle in degrees, mutually exclusive with `angleRad`. Must be in (0, 180°]. */
   angleDeg?: number | undefined;
   /** Fold angle in radians, mutually exclusive with `angleDeg`. Must be in (0, π]. */
@@ -112,6 +117,88 @@ export interface FlatFrame {
   n: Vec3;
   uLen: number;
   vLen: number;
+  /** Local `(u, v)` polygon boundary when the region is not a plain rectangle. */
+  shape?: RegionShape | undefined;
+}
+
+/**
+ * Local polygon and side mapping of a plain `uLen × vLen` rectangular region.
+ *
+ * @param uLen - extent along the local u axis.
+ * @param vLen - extent along the local v axis.
+ * @returns the CCW rectangle outline and four side records.
+ */
+export function rectRegionShape(uLen: number, vLen: number): RegionShape {
+  return {
+    outline: [[0, 0], [uLen, 0], [uLen, vLen], [0, vLen]],
+    sides: {
+      xmax: { start: [uLen, 0], end: [uLen, vLen], dir: [0, 1], out: [1, 0], length: vLen },
+      xmin: { start: [0, vLen], end: [0, 0], dir: [0, -1], out: [-1, 0], length: vLen },
+      ymin: { start: [0, 0], end: [uLen, 0], dir: [1, 0], out: [0, -1], length: uLen },
+      ymax: { start: [uLen, vLen], end: [0, vLen], dir: [-1, 0], out: [0, 1], length: uLen },
+    },
+  };
+}
+
+/**
+ * Local trapezoid polygon and side mapping of a flange with depths `length` / `lengthEnd`.
+ *
+ * @param span - extent along the parent bend edge (local u).
+ * @param length - flange depth at the offset end (local v at u=0).
+ * @param lengthEnd - flange depth at the offset+span end (local v at u=span).
+ * @returns the CCW trapezoid outline and its four side records.
+ */
+export function trapezoidRegionShape(span: number, length: number, lengthEnd: number): RegionShape {
+  const dx = -span;
+  const dy = length - lengthEnd;
+  const farLen = Math.hypot(dx, dy);
+  const farDir: RegionPt2 = farLen > 0 ? [dx / farLen, dy / farLen] : [-1, 0];
+  // Outward normal of the far edge: rotate the CCW edge direction clockwise.
+  const farOut: RegionPt2 = [farDir[1], -farDir[0]];
+  return {
+    outline: [[0, 0], [span, 0], [span, lengthEnd], [0, length]],
+    sides: {
+      xmax: { start: [span, 0], end: [span, lengthEnd], dir: [0, 1], out: [1, 0], length: lengthEnd },
+      xmin: { start: [0, length], end: [0, 0], dir: [0, -1], out: [-1, 0], length },
+      ymin: { start: [0, 0], end: [span, 0], dir: [1, 0], out: [0, -1], length: span },
+      ymax: { start: [span, lengthEnd], end: [0, length], dir: farDir, out: farOut, length: farLen },
+    },
+  };
+}
+
+/**
+ * Polygon boundary of a frame: its explicit shape or the plain rectangle.
+ *
+ * @param f - flat frame whose boundary is requested.
+ * @returns the frame's local outline and side mapping.
+ */
+export function frameRegionShape(f: FlatFrame): RegionShape {
+  return f.shape ?? rectRegionShape(f.uLen, f.vLen);
+}
+
+/**
+ * Attach the true trapezoid boundary to a flange frame when `lengthEnd` differs
+ * from `length`. Rectangular frames keep the legacy omitted-shape path so every
+ * existing rectangular result is bit-for-bit unchanged.
+ *
+ * @param frame - base flange frame positioned in world space.
+ * @param span - flange extent along the parent edge.
+ * @param length - flange depth at the offset end.
+ * @param lengthEnd - flange depth at the far end of the span.
+ * @returns the frame with `vLen` set to the maximum depth and a trapezoid shape when tapered.
+ */
+export function attachFlangeShape(
+  frame: FlatFrame,
+  span: number,
+  length: number,
+  lengthEnd: number
+): FlatFrame {
+  if (Math.abs(lengthEnd - length) <= 1e-12) return frame;
+  return {
+    ...frame,
+    vLen: Math.max(length, lengthEnd),
+    shape: trapezoidRegionShape(span, length, lengthEnd),
+  };
 }
 
 /**
@@ -318,15 +405,20 @@ export function worldFrames(
     const place = frameTransform(edge.dir, edge.out, parent.n, edge.start, offset);
     frames.set(
       flange.id,
-      computeChildFrame(
-        flange.id,
-        place,
+      attachFlangeShape(
+        computeChildFrame(
+          flange.id,
+          place,
+          flange.span,
+          angleRadOf(flange) ?? 0,
+          part.thickness,
+          r,
+          sign,
+          flange.length
+        ),
         flange.span,
-        angleRadOf(flange) ?? 0,
-        part.thickness,
-        r,
-        sign,
-        flange.length
+        flange.length,
+        flange.lengthEnd ?? flange.length
       )
     );
   }
@@ -350,14 +442,26 @@ function checkEdgeOverlaps(specs: FlangeSpec[], baseLen: number, width: number):
   // Resolved child-frame dims per flange: spanLen along the bend axis, flatLen out.
   // Walked in spec order (a chained flange always follows its parent), mirroring
   // the authoring loop so parent frames are known before their children.
-  const dims = new Map<string, { spanLen: number; flatLen: number }>();
+  const dims = new Map<string, { spanLen: number; flatLen: number; flatLenEnd: number }>();
   const edgeLenFor = (parentId: string, side: FlatSide): number => {
-    const onWidthEdge = side === 'xmax' || side === 'xmin';
-    if (parentId === ROOT_FLAT_ID) return onWidthEdge ? width : baseLen;
+    if (parentId === ROOT_FLAT_ID) {
+      return side === 'xmax' || side === 'xmin' ? width : baseLen;
+    }
     const p = dims.get(parentId);
-    if (p === undefined) return onWidthEdge ? width : baseLen;
-    // Parent flange frame: uLen = its span (xmax/xmin edges), vLen = its length.
-    return onWidthEdge ? p.flatLen : p.spanLen;
+    if (p === undefined) return side === 'xmax' || side === 'xmin' ? width : baseLen;
+    // Parent flange local frame: uLen = span (along the original edge), vLen = depth.
+    // xmin side runs along `length`, xmax along `lengthEnd`, ymin is the near edge,
+    // ymax the far edge (slanted when tapered).
+    switch (side) {
+      case 'xmin':
+        return p.flatLen;
+      case 'xmax':
+        return p.flatLenEnd;
+      case 'ymin':
+        return p.spanLen;
+      case 'ymax':
+        return Math.hypot(p.spanLen, p.flatLen - p.flatLenEnd);
+    }
   };
 
   const byEdge = new Map<string, Range[]>();
@@ -367,7 +471,7 @@ function checkEdgeOverlaps(specs: FlangeSpec[], baseLen: number, width: number):
     const key = `${parentId}::${side}`;
     const edgeLen = edgeLenFor(parentId, side);
     const lo = f.offset ?? 0;
-    const span = f.width ?? edgeLen;
+    const span = f.width ?? edgeLen - lo;
     const hi = lo + span;
     const list = byEdge.get(key) ?? [];
     for (const r of list) {
@@ -382,7 +486,11 @@ function checkEdgeOverlaps(specs: FlangeSpec[], baseLen: number, width: number):
     }
     list.push({ id: f.id, lo, hi });
     byEdge.set(key, list);
-    dims.set(f.id, { spanLen: span, flatLen: f.length });
+    dims.set(f.id, {
+      spanLen: span,
+      flatLen: f.length,
+      flatLenEnd: f.lengthEnd ?? f.length,
+    });
   }
   return ok(undefined);
 }
@@ -409,6 +517,21 @@ async function buildFlange(
   if (!Number.isFinite(flange.length) || flange.length <= 0) {
     return err(validationError('INVALID_FLANGE_LENGTH', `flange '${flange.id}' length must be positive`));
   }
+  const lengthEnd = flange.lengthEnd ?? flange.length;
+  if (!Number.isFinite(lengthEnd) || lengthEnd <= 0) {
+    return err(
+      validationError('INVALID_LENGTH_END', `flange '${flange.id}' lengthEnd must be positive and finite, got ${flange.lengthEnd}`)
+    );
+  }
+  const tapered = Math.abs(lengthEnd - flange.length) > 1e-12;
+  if (tapered && flange.miter !== undefined) {
+    return err(
+      validationError(
+        'FLANGE_TAPER_MITER_CONFLICT',
+        `flange '${flange.id}' cannot combine a tapered lengthEnd (${lengthEnd} ≠ ${flange.length}) with a miter`
+      )
+    );
+  }
   const angleResult = tryResolveAnglePair(flange, 'angle', { required: true, label: `flange '${flange.id}'` });
   if (!angleResult.ok) return angleResult;
   const angleRad = angleResult.value!;
@@ -429,7 +552,7 @@ async function buildFlange(
   const direction: 'up' | 'down' = flange.direction ?? 'up';
   const edge = parentEdge(parent, side);
   const offset = flange.offset ?? 0;
-  const span = flange.width ?? edge.length;
+  const span = flange.width ?? edge.length - offset;
   if (!Number.isFinite(offset) || offset < -1e-9) {
     return err(validationError('INVALID_OFFSET', `flange '${flange.id}' offset must be non-negative`));
   }
@@ -448,7 +571,9 @@ async function buildFlange(
   const canonOrigin: Vec3 = [0, 0, canonAxisZ];
   const patch = await buildBendPatch(canonOrigin, angleRad, r, span, thickness, direction);
   if (!patch.ok) return patch;
-  const flat = await buildFlangeFlat(canonOrigin, angleRad, span, thickness, flange.length, direction);
+  const flatResult = await buildFlangeFlat(canonOrigin, angleRad, span, thickness, flange.length, lengthEnd, direction);
+  if (!flatResult.ok) return flatResult;
+  const flat = flatResult.value;
 
   // World frame the canonical assembly maps onto: bend axis = edge.dir, outward
   // run = edge.out, top normal = parent.n. The bend axis sits at offset along the
@@ -481,7 +606,12 @@ async function buildFlange(
     rule: flange.rule,
   };
 
-  const childFrame = computeChildFrame(flange.id, place, span, angleRad, thickness, r, sign, flange.length);
+  const childFrame = attachFlangeShape(
+    computeChildFrame(flange.id, place, span, angleRad, thickness, r, sign, flange.length),
+    span,
+    flange.length,
+    lengthEnd
+  );
 
   // True folded AABB of the whole flange (bend patch + flat) in world space.
   // Computed from the real placed geometry so chained flanges — whose bend axis
@@ -501,6 +631,7 @@ async function buildFlange(
       extent: span,
     },
     length: flange.length,
+    lengthEnd,
     span,
     offset,
     ...anglePair(angleRad),
@@ -532,6 +663,19 @@ interface ParentEdge {
  */
 function parentEdge(f: FlatFrame, side: FlatSide): ParentEdge {
   const o = f.origin;
+  const sideInfo = f.shape?.sides[side];
+  if (sideInfo !== undefined) {
+    const localToWorld = (p: RegionPt2): Vec3 =>
+      vecAdd(vecAdd(o, vecScale(f.u, p[0])), vecScale(f.v, p[1]));
+    const localDirToWorld = (p: RegionPt2): Vec3 =>
+      vecNormalize(vecAdd(vecScale(f.u, p[0]), vecScale(f.v, p[1])));
+    return {
+      dir: localDirToWorld(sideInfo.dir),
+      out: localDirToWorld(sideInfo.out),
+      start: localToWorld(sideInfo.start),
+      length: sideInfo.length,
+    };
+  }
   const uTop = vecAdd(o, vecScale(f.u, f.uLen));
   const vTop = vecAdd(o, vecScale(f.v, f.vLen));
   const uvTop = vecAdd(uTop, vecScale(f.v, f.vLen));
@@ -629,17 +773,21 @@ function flangeFoldedBounds(
   thickness: number
 ): Bounds3D {
   const corners: Vec3[] = [];
-  // Flat box: child.origin + [0,uLen]·u + [0,vLen]·v + [0,thickness]·n.
-  for (const s of [0, child.uLen]) {
-    for (const l of [0, child.vLen]) {
-      for (const t of [0, thickness]) {
-        corners.push(
-          vecAdd(
-            vecAdd(vecAdd(child.origin, vecScale(child.u, s)), vecScale(child.v, l)),
-            vecScale(child.n, t)
-          )
-        );
-      }
+  // Flat box: child polygon corners extruded [0, thickness] along +n.
+  const localOutline: RegionPt2[] = child.shape?.outline ?? [
+    [0, 0],
+    [child.uLen, 0],
+    [child.uLen, child.vLen],
+    [0, child.vLen],
+  ];
+  for (const [u, v] of localOutline) {
+    for (const t of [0, thickness]) {
+      corners.push(
+        vecAdd(
+          vecAdd(vecAdd(child.origin, vecScale(child.u, u)), vecScale(child.v, v)),
+          vecScale(child.n, t)
+        )
+      );
     }
   }
   // Bend region: from the parent edge contact (sheet at the seam) out to the bend
@@ -819,20 +967,42 @@ async function buildWedge(
   }
 }
 
-/** The flange flat, built lying along +X past the bend, then folded to angle θ. */
+/**
+ * The flange flat, built lying along +X past the bend, then folded to angle θ.
+ * A rectangular flange is a box `length × span × thickness`; a tapered flange is
+ * the planar trapezoid `(0,0)→(length,0)→(lengthEnd,span)→(0,span)` extruded
+ * through the thickness. Both start in the unfolded sheet band `Z∈[0,T]`, then
+ * rotate about the bend axis by ∓θ.
+ */
 async function buildFlangeFlat(
   axisOrigin: Vec3,
   thetaRad: number,
   width: number,
   thickness: number,
   length: number,
+  lengthEnd: number,
   direction: 'up' | 'down'
-): Promise<Solid> {
-  // Unfolded the flat is coplanar with the base sheet (Z∈[0,T]) for both directions:
-  // the bend axis sits at T+r (up) or −r (down), so the sheet is the radial band
-  // [r, r+T] of either axis. Rotate −θ about +Y sends +X toward +Z (up), +θ toward −Z.
-  const flat = (await box({ width: length, depth: width, height: thickness })) as Solid;
+): Promise<Result<Solid>> {
+  let flat: Solid;
+  if (Math.abs(lengthEnd - length) <= 1e-12) {
+    flat = (await box({ width: length, depth: width, height: thickness })) as Solid;
+  } else {
+    // Canonical X = outward run, Y = along the bend axis. Reverse the rectangle
+    // order (x,y): near edge (0,0)-(0,span), far edge (length,0)-(lengthEnd,span).
+    const profile = polygon([
+      [0, 0, 0],
+      [length, 0, 0],
+      [lengthEnd, width, 0],
+      [0, width, 0],
+    ]);
+    if (!profile.ok) return profile;
+    try {
+      flat = (await extrude(profile.value as never, [0, 0, thickness])) as Solid;
+    } catch (e) {
+      return err(kernelError('FLANGE_FLAT_FAILED', `extrude tapered flange: ${e instanceof Error ? e.message : String(e)}`));
+    }
+  }
   const positioned: Solid = (await translate(flat, [axisOrigin[0], axisOrigin[1], 0])) as Solid;
   const sign = direction === 'up' ? -1 : 1;
-  return (await rotate(positioned, sign * thetaRad, { at: axisOrigin, axis: [0, 1, 0] })) as Solid;
+  return ok((await rotate(positioned, sign * thetaRad, { at: axisOrigin, axis: [0, 1, 0] })) as Solid);
 }

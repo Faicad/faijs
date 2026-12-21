@@ -146,6 +146,7 @@ function regionToFlange(region: FoldRegion): Result<FlangeSpec> {
   return ok({
     id: region.id,
     length: region.length,
+    ...(region.lengthEnd !== undefined ? { lengthEnd: region.lengthEnd } : {}),
     angleRad: angleResult.value!,
     rule: region.rule,
     direction: region.direction,
@@ -747,11 +748,15 @@ function buildRegions(
       if (attached === undefined) continue;
       used.add(b.index);
 
-      const far = farExtent(b, attached.outSign, bends, contains);
-      const length = far - b.dev;
-      if (length <= EPS) {
+      const far = farExtents(b, attached.outSign, bends, contains);
+      const length = far.start - b.dev;
+      const lengthEnd = far.end - b.dev;
+      if (length <= EPS || lengthEnd <= EPS) {
         return err(
-          validationError('BAD_FLANGE_LENGTH', `recovered flange length for bend ${b.index} is non-positive (${length})`)
+          validationError(
+            'BAD_FLANGE_LENGTH',
+            `recovered flange length for bend ${b.index} is non-positive (${length}, ${lengthEnd})`
+          )
         );
       }
 
@@ -759,6 +764,7 @@ function buildRegions(
       const region: FoldRegion = {
         id,
         length,
+        ...(Math.abs(lengthEnd - length) > EPS ? { lengthEnd } : {}),
         angleRad: b.angleRad,
         direction: b.direction,
         rule: b.rule,
@@ -768,7 +774,10 @@ function buildRegions(
         ...(node.id !== undefined ? { parent: node.id } : {}),
       };
       regions.push(region);
-      queue.push({ frame: childFrame(attached, b, length), id });
+      // For a tapered flange use the average depth as the frame's vLen so a child
+      // attach check on the near side still works; the true outline is re-read
+      // from the flat input's lengthEnd on fold.
+      queue.push({ frame: childFrame(attached, b, Math.max(length, lengthEnd)), id });
     }
   }
 
@@ -853,18 +862,18 @@ function dot2(a: Pt2, b: Pt2): number {
 }
 
 /**
- * Far perpendicular extent (strip + flat) of a child region from its bend line: the
- * nearest grandchild bend line beyond `b` (parallel, overlapping the span, same
- * outward side) or, failing that, the outline boundary, measured as a distance from
- * the bend line outward. Because bend lines are axis-aligned, the outward direction
- * is along the bend's perpendicular axis with `outSign` (from the edge basis).
+ * Far perpendicular extent (strip + flat) of a child region from its bend line at
+ * both ends of the span: the nearest grandchild bend line beyond `b` (constant
+ * across the span), or the outline boundary. A straight far edge gives equal
+ * start/end depths (a rectangle); a tapered far edge is linear along the span, so
+ * sampling at 1/4, 1/2, 3/4 and extrapolating recovers both end depths exactly.
  */
-function farExtent(
+function farExtents(
   b: BendSeg,
   outSign: 1 | -1,
   bends: BendSeg[],
   contains: (x: number, y: number) => boolean
-): number {
+): { start: number; end: number } {
   let nearest: number | undefined;
   for (const g of bends) {
     if (g.index === b.index) continue;
@@ -877,22 +886,32 @@ function farExtent(
       nearest = g.fixed;
     }
   }
-  const boundary = nearest ?? outlineFar(b, outSign, contains);
-  return Math.abs(boundary - b.fixed);
+  if (nearest !== undefined) {
+    const d = Math.abs(nearest - b.fixed);
+    return { start: d, end: d };
+  }
+  const f25 = Math.abs(outlineFarAt(b, outSign, 0.25, contains) - b.fixed);
+  const f50 = Math.abs(outlineFarAt(b, outSign, 0.5, contains) - b.fixed);
+  const f75 = Math.abs(outlineFarAt(b, outSign, 0.75, contains) - b.fixed);
+  if (Math.abs(f25 - f75) <= EPS) return { start: f50, end: f50 };
+  const start = 1.5 * f25 - 0.5 * f75;
+  const end = -0.5 * f25 + 1.5 * f75;
+  return { start, end };
 }
 
 /**
- * March perpendicular outward from the bend line until the region stops being filled
- * (the outline boundary), probing at the span midpoint, then bisect to the boundary.
+ * March perpendicular outward from a point at fractional position `frac` along
+ * the bend line until the region stops being filled, then bisect to the boundary.
  */
-function outlineFar(
+function outlineFarAt(
   b: BendSeg,
   outSign: 1 | -1,
+  frac: number,
   contains: (x: number, y: number) => boolean
 ): number {
-  const mid = (b.lo + b.hi) / 2;
+  const along = b.lo + (b.hi - b.lo) * frac;
   const probe = (perp: number): boolean =>
-    b.axis === 'v' ? contains(perp, mid) : contains(mid, perp);
+    b.axis === 'v' ? contains(perp, along) : contains(along, perp);
   return marchOutline(b.fixed, outSign, probe);
 }
 

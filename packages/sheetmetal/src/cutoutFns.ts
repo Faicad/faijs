@@ -7,6 +7,8 @@ import { layoutTree, type Frame2, type TreeLayout } from './unfoldFns.js';
 import { featureTree, ROOT_FLAT_ID, type FeatureTree } from './featureTreeFns.js';
 import { tryResolveAnglePair } from './angles.js';
 import { cylinder } from './geometryOps.js';
+import type { RegionShape } from './types.js';
+import { pointInPolygonInclusive } from './regionPolygonFns.js';
 
 const EPS = 1e-6;
 /** A hair of over-cut so the tool pokes through both faces cleanly. */
@@ -93,7 +95,8 @@ async function punch(
 
     const boundsResult = outlineBounds(spec, local);
     if (!boundsResult.ok) return boundsResult;
-    const oob = checkInBounds(boundsResult.value, regionExtent(part, regionId, worldFrame));
+    const boundaryPts = containmentPoints(spec, local);
+    const oob = checkInRegion(boundaryPts, boundsResult.value, regionExtent(part, regionId, worldFrame));
     if (oob !== undefined) {
       return err(validationError('CUTOUT_OUT_OF_BOUNDS', oob));
     }
@@ -323,12 +326,19 @@ function slotPts(cx: number, cy: number, length: number, width: number, angleRad
 export interface Extent {
   uMax: number;
   vMax: number;
+  /** Local polygon boundary when the region is not a plain rectangle. */
+  outline?: Pt2[] | undefined;
+  shape?: RegionShape | undefined;
 }
 
 function regionExtent(part: SheetMetalPart, regionId: string, worldFrame: FlatFrame): Extent {
   if (regionId === ROOT_FLAT_ID) return { uMax: part.baseLength, vMax: part.width };
-  // A flange frame's uLen = span (along the bend axis), vLen = flat length.
-  return { uMax: worldFrame.uLen, vMax: worldFrame.vLen };
+  // A flange frame's uLen = span (along the bend axis), vLen = maximum flat depth.
+  return {
+    uMax: worldFrame.uLen,
+    vMax: worldFrame.vLen,
+    ...(worldFrame.shape !== undefined ? { outline: worldFrame.shape.outline, shape: worldFrame.shape } : {}),
+  };
 }
 
 interface Bounds2 {
@@ -363,10 +373,60 @@ function outlineBounds(spec: CutoutSpec, local: Pt2[]): Result<Bounds2> {
   return ok({ xMin: Math.min(...xs), xMax: Math.max(...xs), yMin: Math.min(...ys), yMax: Math.max(...ys) });
 }
 
-/** Out-of-bounds message, or undefined if the whole outline lies inside the region. */
-function checkInBounds(b: Bounds2, ext: Extent): string | undefined {
-  if (b.xMin < -EPS || b.xMax > ext.uMax + EPS || b.yMin < -EPS || b.yMax > ext.vMax + EPS) {
-    return `cutout extent [${b.xMin.toFixed(3)}, ${b.xMax.toFixed(3)}]×[${b.yMin.toFixed(3)}, ${b.yMax.toFixed(3)}] lies outside region extent [0,${ext.uMax}]×[0,${ext.vMax}]`;
+/** Boundary points of the cutout's true profile, for region containment. */
+function containmentPoints(spec: CutoutSpec, local: Pt2[]): Pt2[] {
+  if (spec.kind === 'hole') return circlePts([spec.x, spec.y], spec.diameter / 2);
+  if (spec.kind === 'slot' && spec.round === true) {
+    const hw = spec.width / 2;
+    const straight = Math.max(spec.length / 2 - hw, 0);
+    const slotAngle = tryResolveAnglePair(spec, 'angle', { defaultDeg: 0, label: 'slot' });
+    const rad = slotAngle.ok ? (slotAngle.value ?? 0) : 0;
+    const c = Math.cos(rad);
+    const s = Math.sin(rad);
+    const pts: Pt2[] = [];
+    const samples = CIRCLE_SEGMENTS * 2;
+    for (let i = 0; i <= samples; i += 1) {
+      const ang = -Math.PI / 2 + (Math.PI * i) / samples;
+      const cx = straight + hw * Math.cos(ang);
+      const cy = hw * Math.sin(ang);
+      pts.push([spec.x + cx * c - cy * s, spec.y + cx * s + cy * c]);
+    }
+    for (let i = 0; i <= samples; i += 1) {
+      const ang = Math.PI / 2 + (Math.PI * i) / samples;
+      const cx = -straight + hw * Math.cos(ang);
+      const cy = hw * Math.sin(ang);
+      pts.push([spec.x + cx * c - cy * s, spec.y + cx * s + cy * c]);
+    }
+    return pts;
+  }
+  return local;
+}
+
+function pointInRectBounds(p: Pt2, ext: Extent): boolean {
+  return p[0] >= -EPS && p[0] <= ext.uMax + EPS && p[1] >= -EPS && p[1] <= ext.vMax + EPS;
+}
+
+/**
+ * Out-of-bounds message, or undefined if every point of the cutout profile lies
+ * inside the region polygon (boundary included). Rectangular regions fast-path the
+ * bounding test; tapered/general regions use the local polygon.
+ */
+function checkInRegion(points: Pt2[], b: Bounds2, ext: Extent): string | undefined {
+  if (ext.outline === undefined) {
+    if (
+      b.xMin < -EPS ||
+      b.xMax > ext.uMax + EPS ||
+      b.yMin < -EPS ||
+      b.yMax > ext.vMax + EPS
+    ) {
+      return `cutout extent [${b.xMin.toFixed(3)}, ${b.xMax.toFixed(3)}]×[${b.yMin.toFixed(3)}, ${b.yMax.toFixed(3)}] lies outside region extent [0,${ext.uMax}]×[0,${ext.vMax}]`;
+    }
+    return undefined;
+  }
+  for (const p of points) {
+    if (!pointInRectBounds(p, ext) || !pointInPolygonInclusive(ext.outline, p)) {
+      return `cutout point (${p[0].toFixed(3)}, ${p[1].toFixed(3)}) lies outside region boundary`;
+    }
   }
   return undefined;
 }

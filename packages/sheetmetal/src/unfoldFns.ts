@@ -8,11 +8,14 @@ import type {
   SheetMetalWarning,
   CornerMiter,
   FlatSide,
+  RegionShape,
 } from './types.js';
 import { featureTree, type FeatureTree, ROOT_FLAT_ID } from './featureTreeFns.js';
 import { developedLength } from './allowanceFns.js';
 import { angleRadOf, anglePair, radToDeg } from './angles.js';
 import { sideFromAxisDir } from './internal.js';
+import { trapezoidRegionShape } from './authorFns.js';
+import { polygonUnionOutline, rectPolygon } from './regionPolygonFns.js';
 
 type Pt2 = [number, number];
 
@@ -101,7 +104,14 @@ export function unfold(part: SheetMetalPart): Result<UnfoldResult> {
       message: 'developed outline omits the corner-miter chamfer because a tab is present; the 3D miter cut is unaffected',
     });
   }
-  const outlineResult = buildOutline(rects, layout, miters, notches);
+  const hasTaperedFlange = layout.flats.some((p) => p.kind === 'flange' && p.outline !== undefined);
+  let outlineResult: Result<Wire>;
+  if (hasTaperedFlange) {
+    const extraRects = rects.filter((r) => !layout.flats.some((p) => p.rect === r));
+    outlineResult = buildPolygonOutline(layout, extraRects, notches);
+  } else {
+    outlineResult = buildOutline(rects, layout, miters, notches);
+  }
   if (!outlineResult.ok) return outlineResult;
   layout.developedArea -= removedNotchArea(rects, notches);
   for (const t of part.tabs ?? []) layout.developedArea += t.area;
@@ -182,6 +192,8 @@ export interface Frame2 {
   v: Pt2;
   uLen: number;
   vLen: number;
+  /** Local polygon boundary when the region is not a plain rectangle. */
+  shape?: RegionShape | undefined;
 }
 
 /** A placed base flat: the root rectangle `[0,baseLength]×[0,width]`. */
@@ -205,7 +217,10 @@ export interface PlacedFlange {
   bendB: Pt2;
   dev: number;
   length: number;
+  lengthEnd: number;
   span: number;
+  /** Actual developed-plane polygon of the flange flat (set for a tapered flange). */
+  outline?: Pt2[] | undefined;
   /** Bend angle in radians (internal canonical value). */
   angleRad: number;
   direction: 'up' | 'down';
@@ -294,18 +309,19 @@ export function layoutTree(
     const offset = flange.offset ?? flange.baseEdge.offset ?? 0;
     const span = flange.span;
     const length = flange.length;
+    const lengthEnd = flange.lengthEnd ?? length;
 
-    const placed = placeChild(flange.id, parentFrame, side, offset, span, dev, length, {
+    const placed = placeChild(flange.id, parentFrame, side, offset, span, dev, length, lengthEnd, {
       angleRad: bendAngleRad,
       direction: treeBend.bend.direction,
       rule: treeBend.bend.rule,
-      baseFull: treeBend.parent === ROOT_FLAT_ID && offset <= 1e-6 && span >= edgeLength(parentFrame, side) - 1e-6,
+      baseFull: treeBend.parent === ROOT_FLAT_ID && offset <= 1e-6 && span >= frameEdgeLength(parentFrame, side) - 1e-6,
       side,
     });
     frames.set(flange.id, placed.frame);
     flats.push(placed);
     strips.push(placed.strip);
-    developedArea += (dev + length) * span;
+    developedArea += (dev + (length + lengthEnd) / 2) * span;
   }
 
   return ok({ baseLength, width, developedArea, flats, strips });
@@ -315,10 +331,15 @@ function edgeLength(f: Frame2, side: FlatSide): number {
   return side === 'xmax' || side === 'xmin' ? f.vLen : f.uLen;
 }
 
+function frameEdgeLength(f: Frame2, side: FlatSide): number {
+  return f.shape?.sides[side]?.length ?? edgeLength(f, side);
+}
+
 /**
  * Place a child flange off `parent`'s edge `side`. The strip (developed bend) is
- * laid from the edge outward by `dev`; the child flat follows for `length`. The
- * child's own 2D frame starts past the strip so grandchildren chain correctly.
+ * laid from the edge outward by `dev`; the child flat follows for `length` at the
+ * start of the span and `lengthEnd` at its end. A tapered child carries its true
+ * trapezoid polygon and side mapping; a rectangle keeps the legacy path.
  */
 function placeChild(
   id: string,
@@ -328,6 +349,7 @@ function placeChild(
   span: number,
   dev: number,
   length: number,
+  lengthEnd: number,
   meta: {
     angleRad: number;
     direction: 'up' | 'down';
@@ -346,14 +368,21 @@ function placeChild(
   const stripFar = add2(base, scale2(out, dev));
 
   const strip = rectFromCorners(base, add2(bendB, scale2(out, dev)));
-  const flatRect = rectFromCorners(stripFar, add2(add2(stripFar, scale2(along, span)), scale2(out, length)));
+  const tapered = Math.abs(lengthEnd - length) > 1e-12;
+  const maxLen = tapered ? Math.max(length, lengthEnd) : length;
+  const flatRect = rectFromCorners(stripFar, add2(add2(stripFar, scale2(along, span)), scale2(out, maxLen)));
 
+  const shape = tapered ? trapezoidRegionShape(span, length, lengthEnd) : undefined;
+  const outline = shape?.outline.map(
+    ([u, v]) => add2(stripFar, add2(scale2(along, u), scale2(out, v))) as Pt2
+  );
   const childFrame: Frame2 = {
     origin: stripFar,
     u: along,
     v: out,
     uLen: span,
-    vLen: length,
+    vLen: maxLen,
+    ...(shape !== undefined ? { shape } : {}),
   };
 
   return {
@@ -366,7 +395,9 @@ function placeChild(
     bendB,
     dev,
     length,
+    lengthEnd,
     span,
+    ...(outline !== undefined ? { outline } : {}),
     angleRad: meta.angleRad,
     direction: meta.direction,
     rule: meta.rule,
@@ -385,6 +416,18 @@ function placeChild(
  * @returns the along/out unit directions and the edge's origin corner
  */
 export function edgeBasis2(f: Frame2, side: FlatSide): { along: Pt2; out: Pt2; edgeOrigin: Pt2 } {
+  const sideInfo = f.shape?.sides[side];
+  if (sideInfo !== undefined) {
+    const localTo2d = (p: [number, number]): Pt2 =>
+      add2(f.origin, add2(scale2(f.u, p[0]), scale2(f.v, p[1])));
+    const vecTo2d = (p: [number, number]): Pt2 =>
+      add2(scale2(f.u, p[0]), scale2(f.v, p[1]));
+    return {
+      along: vecTo2d(sideInfo.dir),
+      out: vecTo2d(sideInfo.out),
+      edgeOrigin: localTo2d(sideInfo.start),
+    };
+  }
   const uTop = add2(f.origin, scale2(f.u, f.uLen));
   const vTop = add2(f.origin, scale2(f.v, f.vLen));
   switch (side) {
@@ -703,6 +746,32 @@ function buildOutline(
   // is recorded fall through to the rectilinear-union path (which subtracts notches).
   const miterCorners = notches.length > 0 ? undefined : lShapedMiter(layout, miters);
   const corners = miterCorners ?? rectilinearUnion(rects, notches);
+  if (corners.length < 3) {
+    return err(validationError('OUTLINE_BUILD_FAILED', 'developed outline has fewer than 3 vertices'));
+  }
+  const edges: Edge[] = [];
+  for (let i = 0; i < corners.length; i += 1) {
+    const from = corners[i];
+    const to = corners[(i + 1) % corners.length];
+    if (from === undefined || to === undefined) {
+      return err(validationError('OUTLINE_BUILD_FAILED', 'failed to index outline corners'));
+    }
+    edges.push(line([from[0], from[1], 0], [to[0], to[1], 0]));
+  }
+  return wireLoop(edges);
+}
+
+/** General polygon-union outline for layouts containing tapered/non-rectangular flats. */
+function buildPolygonOutline(layout: TreeLayout, extraRects: Rect[], notches: Rect[]): Result<Wire> {
+  const positives: Pt2[][] = layout.flats.map((p) =>
+    p.kind === 'flange' && p.outline !== undefined
+      ? p.outline
+      : rectPolygon(p.rect.x0, p.rect.y0, p.rect.x1, p.rect.y1)
+  );
+  for (const strip of layout.strips) positives.push(rectPolygon(strip.x0, strip.y0, strip.x1, strip.y1));
+  for (const r of extraRects) positives.push(rectPolygon(r.x0, r.y0, r.x1, r.y1));
+  const notchPolys = notches.map((r) => rectPolygon(r.x0, r.y0, r.x1, r.y1));
+  const corners = polygonUnionOutline(positives, notchPolys);
   if (corners.length < 3) {
     return err(validationError('OUTLINE_BUILD_FAILED', 'developed outline has fewer than 3 vertices'));
   }

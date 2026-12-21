@@ -47,7 +47,7 @@ export async function addTab(part: SheetMetalPart, spec: TabSpec): Promise<Resul
   const ext = regionDevExtent(part, regionId, world);
   // The tab attaches to a region edge and runs `width` ALONG it; that span must lie
   // within the edge's length, or the protrusion overhangs the region.
-  const edgeLen = spec.side === 'xmax' || spec.side === 'xmin' ? ext.vMax : ext.uMax;
+  const edgeLen = ext.shape?.sides[spec.side]?.length ?? (spec.side === 'xmax' || spec.side === 'xmin' ? ext.vMax : ext.uMax);
   if (spec.offset + spec.width > edgeLen + EPS) {
     return err(
       validationError(
