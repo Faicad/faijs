@@ -159,3 +159,36 @@ describe('assembleWireOnFace (E3 contour→wire)', () => {
     }
   })
 })
+describe('P1-1 回归：line 边按弧长参数域采样（t 不是 k/samples）', () => {
+  it('20×10 矩形四条 line 边在 original 模式跨越完整 [0,20]×[0,10]', () => {
+    const r = recordingKernel(0)
+    const face = { kind: 'face' as const } as unknown as never
+    const bp = new Blueprint([
+      makeLine2d(0, 0, 20, 0),
+      makeLine2d(20, 0, 20, 10),
+      makeLine2d(20, 10, 0, 10),
+      makeLine2d(0, 10, 0, 0),
+    ])
+    assembleWireOnFace(r.k, face, 'original', bp, 12)
+    const xs = r.points.map((p) => p.x)
+    const ys = r.points.map((p) => p.y)
+    expect(Math.min(...xs)).toBeCloseTo(0, 9)
+    expect(Math.max(...xs)).toBeCloseTo(20, 9)
+    expect(Math.min(...ys)).toBeCloseTo(0, 9)
+    expect(Math.max(...ys)).toBeCloseTo(10, 9)
+    // 第一条边 13 个采样点均匀覆盖整段弧长 [0,20]（旧实现只采 [0,1]，max x ≈ 1）
+    const firstEdge = r.points.slice(0, 13)
+    expect(firstEdge[0]!.x).toBeCloseTo(0, 9)
+    expect(firstEdge[6]!.x).toBeCloseTo(10, 9)
+    expect(firstEdge[12]!.x).toBeCloseTo(20, 9)
+  })
+
+  it('反向 line（弧长域为负方向）同样覆盖两端点', () => {
+    const r = recordingKernel(3)
+    const face = { kind: 'face' as const } as unknown as never
+    const edge = buildEdgeOnSurface(r.k, face, (x, y) => [x, y], makeLine2d(20, 0, 0, 0), 4)
+    expect(edge).toEqual({ kind: 'spline' })
+    expect(r.splines[0]![0]!.x).toBeCloseTo(20, 9)
+    expect(r.splines[0]![r.splines[0]!.length - 1]!.x).toBeCloseTo(0, 9)
+  })
+})

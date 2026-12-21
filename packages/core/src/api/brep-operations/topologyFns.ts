@@ -372,6 +372,60 @@ export function shellBrep(...args: unknown[]): Result<BrepHandle> {
 
 const OFFSET_PARAMS = { name: 'offset', params: ['shape', 'distance', 'options'], formClass: 'A' as FormClass }
 
+/** offset 缺省容差（与旧实现一致）。 */
+const OFFSET_DEFAULT_TOLERANCE = 1e-6
+
+/** 只接受普通对象（排除数组 / null / Shape 等实例）。 */
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype
+}
+
+/**
+ * 归一化 `cad.offset` 的 distance / options 入参（P1-2）：
+ *   - `offset(shape, distance)`                   数值形态
+ *   - `offset(shape, { distance, tolerance? })`   对象形态（conformance：`cad.offset(f, { distance: 1 })`）
+ *   - `offset(shape, distance, { tolerance? })`   位置形态 + options
+ *
+ * 旧实现直接 `Number(distance)`：对象形态得到 NaN 并被当作正常距离送进内核，
+ * 产出 invalid 壳且面积不变。现在显式解析并校验：distance 必须是有限数值，
+ * tolerance 必须是正有限数值，未知键直接拒绝（不静默忽略）。
+ */
+function parseOffsetParams(distance: unknown, options: unknown): Result<{ distance: number; tolerance: number }> {
+  let rawDistance: unknown = distance
+  let rawTolerance: unknown
+  if (isPlainRecord(distance)) {
+    for (const k of Object.keys(distance)) {
+      if (k !== 'distance' && k !== 'tolerance') {
+        return err(validationError('INVALID_OFFSET_OPTION', `offset: unknown option "${k}" (allowed: distance, tolerance)`))
+      }
+    }
+    rawDistance = distance.distance
+    rawTolerance = distance.tolerance
+  }
+  if (options !== undefined && options !== null) {
+    if (!isPlainRecord(options)) {
+      return err(validationError('INVALID_OFFSET_OPTION', 'offset: options must be an object like { tolerance }'))
+    }
+    for (const k of Object.keys(options)) {
+      if (k !== 'tolerance') {
+        return err(validationError('INVALID_OFFSET_OPTION', `offset: unknown option "${k}" (allowed: tolerance)`))
+      }
+    }
+    if (options.tolerance !== undefined) rawTolerance = options.tolerance
+  }
+  if (typeof rawDistance !== 'number' || !Number.isFinite(rawDistance)) {
+    return err(validationError('INVALID_DISTANCE', `offset: distance must be a finite number (got ${rawDistance === undefined ? 'undefined' : String(rawDistance)})`))
+  }
+  let tolerance = OFFSET_DEFAULT_TOLERANCE
+  if (rawTolerance !== undefined) {
+    if (typeof rawTolerance !== 'number' || !Number.isFinite(rawTolerance) || rawTolerance <= 0) {
+      return err(validationError('INVALID_TOLERANCE', `offset: tolerance must be a positive finite number (got ${String(rawTolerance)})`))
+    }
+    tolerance = rawTolerance
+  }
+  return ok({ distance: rawDistance, tolerance })
+}
+
 /**
  * Offset all faces of the shape (brepjs topology/api.js#offset + modifierFns.ts#offset).
  *
@@ -379,17 +433,18 @@ const OFFSET_PARAMS = { name: 'offset', params: ['shape', 'distance', 'options']
  * `offset` 是 occt-only 平台 op（arg-spec `engines:['occt']`），brepkit 侧本就不支持，
  * 不存在「有裸方法却因无 history 而报错」的回退分支。
  *
- * @param args - Resolved arguments (shape, distance, options).
+ * @param args - Resolved arguments (shape, distance, options); distance 可以是数值或 `{ distance, tolerance? }`。
  * @returns The offset shape plus its face evolution.
  */
 export function offsetBrep(...args: unknown[]): Result<{ solid: BrepHandle; faceEvolution: Map<number, number[]> }> {
-  const [shape, distance, options] = resolveArgs(args, OFFSET_PARAMS)
+  const [shape, distanceArg, options] = resolveArgs(args, OFFSET_PARAMS)
   const s = brepHandleOf(shape)
-  const d = Number(distance)
+  const parsed = parseOffsetParams(distanceArg, options)
+  if (!parsed.ok) return parsed
+  const { distance: d, tolerance } = parsed.value
   if (Math.abs(d) < 1e-10) {
     return err(validationError('ZERO_OFFSET', 'Offset distance cannot be zero'))
   }
-  const tolerance = ((options ?? {}) as { tolerance?: number }).tolerance ?? 1e-6
   try {
     const kernel = getBrepApi()
     const inputHashes = getFaceHashes(kernel, s)

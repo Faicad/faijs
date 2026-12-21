@@ -161,6 +161,45 @@ describe('G3 单元层（brep-operations 自有实现）', () => {
     kernel.release(h)
   })
 
+  // P1-2 回归：脚本面 `cad.offset(f, { distance: 1 })` 对象形态曾被 Number({})→NaN 吞掉，
+  // 内核照样返回一个 invalid 结果且体积不变。这里锁死对象形态与数值形态几何等价。
+  it('offsetBrep：对象形态 { distance } 与数值形态几何等价（P1-2）', () => {
+    const src = boxShape()
+    const v0 = kernel.getVolume(hOf(src))
+    const num = offsetBrep(src, 1)
+    const obj = offsetBrep(src, { distance: 1 })
+    const opt = offsetBrep(src, 1, { tolerance: 1e-6 })
+    expect(num.ok, 'numeric').toBe(true)
+    expect(obj.ok, 'object form').toBe(true)
+    expect(opt.ok, 'positional + options').toBe(true)
+    const volNum = kernel.getVolume((num as { ok: true; value: { solid: BrepHandle } }).value.solid)
+    const volObj = kernel.getVolume((obj as { ok: true; value: { solid: BrepHandle } }).value.solid)
+    const volOpt = kernel.getVolume((opt as { ok: true; value: { solid: BrepHandle } }).value.solid)
+    expect(volObj).toBeCloseTo(volNum, 6)
+    expect(volOpt).toBeCloseTo(volNum, 6)
+    expect(volObj).toBeGreaterThan(v0 + 100)
+  })
+
+  it('offsetBrep：非法 distance / tolerance / 未知选项返回明确错误码（P1-2）', () => {
+    const src = boxShape()
+    const codeOf = (r: unknown) => (r as { ok: false; error: { code: string } }).error.code
+    const missing = offsetBrep(src, {})
+    const nan = offsetBrep(src, { distance: Number.NaN })
+    const str = offsetBrep(src, { distance: '1' })
+    const unknownKey = offsetBrep(src, { dist: 1 })
+    const badTol = offsetBrep(src, { distance: 1, tolerance: -1 })
+    const badOpts = offsetBrep(src, 1, { frobnicate: true })
+    for (const r of [missing, nan, str, unknownKey, badTol, badOpts]) {
+      expect((r as { ok: boolean }).ok).toBe(false)
+    }
+    expect(codeOf(missing)).toBe('INVALID_DISTANCE')
+    expect(codeOf(nan)).toBe('INVALID_DISTANCE')
+    expect(codeOf(str)).toBe('INVALID_DISTANCE')
+    expect(codeOf(unknownKey)).toBe('INVALID_OFFSET_OPTION')
+    expect(codeOf(badTol)).toBe('INVALID_TOLERANCE')
+    expect(codeOf(badOpts)).toBe('INVALID_OFFSET_OPTION')
+  })
+
   it('shellBrep：box 去顶面掏空 → 体积减小', () => {
     const src = boxShape()
     const faces = kernel.getSubShapes(hOf(src), 'face')
