@@ -40,13 +40,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0,
         "r0": 8.5,
         "ra": 9.5,
         "rd": 7.25,
         "rb": 7.987387276680222,
         "rr": 7.987387276680222,
-        "tau": 0.36959913571644626
+        "tau": 0.36959913571644626,
+        "twist_angle_deg": 0
       },
       "profile": {
         "t_lflank_pts": [
@@ -2288,7 +2288,7 @@
         "module": 1,
         "teeth_number": 17,
         "width": 5,
-        "helix_angle": 15
+        "helix_angle_deg": 15
       },
       "volume": 1111.7108839660514,
       "bbox": [
@@ -2308,13 +2308,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0.15761717201830747,
         "r0": 8.5,
         "ra": 9.5,
         "rd": 7.25,
         "rb": 7.987387276680222,
         "rr": 7.987387276680222,
-        "tau": 0.36959913571644626
+        "tau": 0.36959913571644626,
+        "twist_angle_deg": 0.15761717201830747
       },
       "profile": {
         "t_lflank_pts": [
@@ -5792,13 +5792,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0,
         "r0": 2.5,
         "ra": 3.5,
         "rd": 1.25,
         "rb": 2.3492315519647713,
         "rr": 2.3492315519647713,
-        "tau": 1.2566370614359172
+        "tau": 1.2566370614359172,
+        "twist_angle_deg": 0
       },
       "profile": {
         "t_lflank_pts": [
@@ -8040,13 +8040,13 @@
         "module": 1,
         "teeth_number": 17,
         "width": 5,
-        "helix_angle": 15,
         "bore_d": 3,
         "chamfer": 0.5,
         "hub_d": 6,
         "hub_length": 2,
         "recess_d": 13,
-        "recess": 1
+        "recess": 1,
+        "helix_angle_deg": 15
       },
       "volume": 1010.8197198384312,
       "bbox": [
@@ -8066,13 +8066,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0.15761717201830747,
         "r0": 8.5,
         "ra": 9.5,
         "rd": 7.25,
         "rb": 7.987387276680222,
         "rr": 7.987387276680222,
-        "tau": 0.36959913571644626
+        "tau": 0.36959913571644626,
+        "twist_angle_deg": 0.15761717201830747
       },
       "profile": {
         "t_lflank_pts": [
@@ -11514,7 +11514,6 @@
         "module": 1,
         "teeth_number": 42,
         "width": 8,
-        "helix_angle": 35,
         "bore_d": 5,
         "chamfer": 0.5,
         "hub_d": 12,
@@ -11525,7 +11524,8 @@
         "spoke_width": 3,
         "spokes_od": 32,
         "spokes_id": 16,
-        "spoke_fillet": 1
+        "spoke_fillet": 1,
+        "helix_angle_deg": 35
       },
       "volume": 6185.997703818781,
       "bbox": [
@@ -11545,13 +11545,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0.2667457288417942,
         "r0": 21,
         "ra": 22,
         "rd": 19.75,
         "rb": 19.733545036504076,
         "rr": 19.75,
-        "tau": 0.14959965017094254
+        "tau": 0.14959965017094254,
+        "twist_angle_deg": 0.2667457288417942
       },
       "profile": {
         "t_lflank_pts": [
@@ -14993,7 +14993,6 @@
         "module": 1,
         "teeth_number": 192,
         "width": 20,
-        "helix_angle": -40,
         "bore_d": 18,
         "chamfer": 2,
         "hub_d": 46,
@@ -15004,7 +15003,8 @@
         "spoke_width": 12,
         "spokes_od": 170,
         "spokes_id": 60,
-        "spoke_fillet": 4
+        "spoke_fillet": 4,
+        "helix_angle_deg": -40
       },
       "volume": 217690.2702455052,
       "bbox": [
@@ -15024,13 +15024,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": -0.17481242316193332,
         "r0": 96,
         "ra": 97,
         "rd": 94.75,
         "rb": 90.21049159544721,
         "rr": 94.75,
-        "tau": 0.032724923474893676
+        "tau": 0.032724923474893676,
+        "twist_angle_deg": -0.17481242316193332
       },
       "profile": {
         "t_lflank_pts": [
@@ -18472,7 +18472,6 @@
         "module": 1,
         "teeth_number": 40,
         "width": 8,
-        "helix_angle": 35,
         "bore_d": 5,
         "chamfer": 0.5,
         "hub_d": 12,
@@ -18493,7 +18492,8 @@
             20,
             30
           ]
-        ]
+        ],
+        "helix_angle_deg": 35
       },
       "volume": 5453.72596168926,
       "bbox": [
@@ -18513,13 +18513,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0.2800830152838839,
         "r0": 20,
         "ra": 21,
         "rd": 18.75,
         "rb": 18.79385241571817,
         "rr": 18.79385241571817,
-        "tau": 0.15707963267948966
+        "tau": 0.15707963267948966,
+        "twist_angle_deg": 0.2800830152838839
       },
       "profile": {
         "t_lflank_pts": [
@@ -21961,7 +21961,6 @@
         "module": 2,
         "teeth_number": 60,
         "width": 16,
-        "helix_angle": -30,
         "bore_d": 14,
         "chamfer": 1.5,
         "hub_d": 34,
@@ -21972,7 +21971,8 @@
         "spoke_width": 10,
         "spokes_od": 100,
         "spokes_id": 40,
-        "spoke_fillet": 5
+        "spoke_fillet": 5,
+        "helix_angle_deg": -30
       },
       "volume": 90468.84221440152,
       "bbox": [
@@ -21992,13 +21992,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": -0.15396007178390012,
         "r0": 60,
         "ra": 62,
         "rd": 57.5,
         "rb": 56.381557247154504,
         "rr": 57.5,
-        "tau": 0.10471975511965977
+        "tau": 0.10471975511965977,
+        "twist_angle_deg": -0.15396007178390012
       },
       "profile": {
         "t_lflank_pts": [
@@ -25440,7 +25440,6 @@
         "module": 2,
         "teeth_number": 63,
         "width": 16,
-        "helix_angle": -30,
         "bore_d": 14,
         "chamfer": 1.5,
         "hub_d": 34,
@@ -25461,7 +25460,8 @@
             20,
             50
           ]
-        ]
+        ],
+        "helix_angle_deg": -30
       },
       "volume": 94113.16979395333,
       "bbox": [
@@ -25481,13 +25481,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": -0.14662863979419058,
         "r0": 63,
         "ra": 65,
         "rd": 60.5,
         "rb": 59.200635109512234,
         "rr": 60.5,
-        "tau": 0.09973310011396169
+        "tau": 0.09973310011396169,
+        "twist_angle_deg": -0.14662863979419058
       },
       "profile": {
         "t_lflank_pts": [
@@ -28929,12 +28929,12 @@
         "module": 1,
         "teeth_number": 29,
         "width": 100,
-        "helix_angle": 45,
         "bore_d": 5,
         "chamfer": 0.5,
         "hub_d": 10,
         "recess_d": 25,
-        "recess": 1
+        "recess": 1,
+        "helix_angle_deg": 45
       },
       "volume": 63026.50016819928,
       "bbox": [
@@ -28954,13 +28954,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 6.8965517241379315,
         "r0": 14.5,
         "ra": 15.5,
         "rd": 13.25,
         "rb": 13.625543001395672,
         "rr": 13.625543001395672,
-        "tau": 0.21666156231653746
+        "tau": 0.21666156231653746,
+        "twist_angle_deg": 6.8965517241379315
       },
       "profile": {
         "t_lflank_pts": [
@@ -36401,9 +36401,9 @@
       "args": {
         "module": 1,
         "teeth_number": 16,
-        "cone_angle": 45,
         "face_width": 5,
-        "bore_d": 3
+        "bore_d": 3,
+        "cone_angle_deg": 45
       },
       "volume": 526.9517069021302,
       "bbox": [
@@ -36423,8 +36423,8 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0,
-        "tau": 0.39269908169872414
+        "tau": 0.39269908169872414,
+        "twist_angle_deg": 0
       },
       "derived_missing": [
         "r0",
@@ -36851,9 +36851,9 @@
       "args": {
         "module": 1,
         "teeth_number": 54,
-        "cone_angle": 65,
         "face_width": 15,
-        "bore_d": 8
+        "bore_d": 8,
+        "cone_angle_deg": 65
       },
       "volume": 10196.746785374522,
       "bbox": [
@@ -36873,8 +36873,8 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0,
-        "tau": 0.11635528346628864
+        "tau": 0.11635528346628864,
+        "twist_angle_deg": 0
       },
       "derived_missing": [
         "r0",
@@ -37301,9 +37301,9 @@
       "args": {
         "module": 1,
         "teeth_number": 120,
-        "cone_angle": 67,
         "face_width": 15,
-        "bore_d": 80
+        "bore_d": 80,
+        "cone_angle_deg": 67
       },
       "volume": 28123.743472280057,
       "bbox": [
@@ -37323,8 +37323,8 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0,
-        "tau": 0.05235987755982988
+        "tau": 0.05235987755982988,
+        "twist_angle_deg": 0
       },
       "derived_missing": [
         "r0",
@@ -37751,10 +37751,10 @@
       "args": {
         "module": 1,
         "teeth_number": 19,
-        "cone_angle": 45,
-        "helix_angle": 30,
         "face_width": 5,
-        "bore_d": 3
+        "bore_d": 3,
+        "cone_angle_deg": 45,
+        "helix_angle_deg": 30
       },
       "volume": 796.9504908930394,
       "bbox": [
@@ -37774,8 +37774,8 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0.3722755004606574,
-        "tau": 0.3306939635357677
+        "tau": 0.3306939635357677,
+        "twist_angle_deg": 0.3722755004606574
       },
       "derived_missing": [
         "r0",
@@ -38202,10 +38202,10 @@
       "args": {
         "module": 1,
         "teeth_number": 58,
-        "cone_angle": 65,
-        "helix_angle": -35,
         "face_width": 15,
-        "bore_d": 8
+        "bore_d": 8,
+        "cone_angle_deg": 65,
+        "helix_angle_deg": -35
       },
       "volume": 12139.857674187977,
       "bbox": [
@@ -38225,8 +38225,8 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": -0.46677338300937365,
-        "tau": 0.10833078115826873
+        "tau": 0.10833078115826873,
+        "twist_angle_deg": -0.46677338300937365
       },
       "derived_missing": [
         "r0",
@@ -38653,10 +38653,10 @@
       "args": {
         "module": 1,
         "teeth_number": 138,
-        "cone_angle": 67,
-        "helix_angle": 42,
         "face_width": 15,
-        "bore_d": 88
+        "bore_d": 88,
+        "cone_angle_deg": 67,
+        "helix_angle_deg": 42
       },
       "volume": 42228.18118614085,
       "bbox": [
@@ -38676,8 +38676,8 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0.21684507119271876,
-        "tau": 0.04553032831289555
+        "tau": 0.04553032831289555,
+        "twist_angle_deg": 0.21684507119271876
       },
       "derived_missing": [
         "r0",
@@ -39126,13 +39126,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0,
         "r0": 9.5,
         "ra": 8.5,
         "rd": 10.75,
         "rb": 8.92707989746613,
         "rr": 10.75,
-        "tau": 0.3306939635357677
+        "tau": 0.3306939635357677,
+        "twist_angle_deg": 0
       },
       "profile": {
         "t_lflank_pts": [
@@ -41374,9 +41374,9 @@
         "module": 2.5,
         "teeth_number": 44,
         "width": 16,
-        "helix_angle": 30,
         "rim_width": 12,
-        "chamfer": 0.8
+        "chamfer": 0.8,
+        "helix_angle_deg": 30
       },
       "volume": 94510.33007844773,
       "bbox": [
@@ -41396,13 +41396,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0.1679564419460729,
         "r0": 55,
         "ra": 52.5,
         "rd": 58.125,
         "rb": 51.68309414322496,
         "rr": 58.125,
-        "tau": 0.14279966607226333
+        "tau": 0.14279966607226333,
+        "twist_angle_deg": 0.1679564419460729
       },
       "profile": {
         "t_lflank_pts": [
@@ -44844,9 +44844,9 @@
         "module": 3,
         "teeth_number": 154,
         "width": 30,
-        "helix_angle": -55,
         "rim_width": 40,
-        "chamfer": 1.5
+        "chamfer": 1.5,
+        "helix_angle_deg": -55
       },
       "volume": 2077305.3116439865,
       "bbox": [
@@ -44866,13 +44866,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": -0.18547376710936542,
         "r0": 231,
         "ra": 228,
         "rd": 234.75,
         "rb": 217.06899540154484,
         "rr": 234.75,
-        "tau": 0.040799904592075234
+        "tau": 0.040799904592075234,
+        "twist_angle_deg": -0.18547376710936542
       },
       "profile": {
         "t_lflank_pts": [
@@ -48314,9 +48314,9 @@
         "module": 2,
         "teeth_number": 42,
         "width": 16,
-        "helix_angle": 28,
         "rim_width": 12,
-        "chamfer": 1
+        "chamfer": 1,
+        "helix_angle_deg": 28
       },
       "volume": 71379.67242535611,
       "bbox": [
@@ -48336,13 +48336,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0.20255597396627764,
         "r0": 42,
         "ra": 40,
         "rd": 44.5,
         "rb": 39.46709007300815,
         "rr": 44.5,
-        "tau": 0.14959965017094254
+        "tau": 0.14959965017094254,
+        "twist_angle_deg": 0.20255597396627764
       },
       "profile": {
         "t_lflank_pts": [
@@ -51784,9 +51784,9 @@
         "module": 3,
         "teeth_number": 220,
         "width": 30,
-        "helix_angle": -32,
         "rim_width": 20,
-        "chamfer": 2
+        "chamfer": 2,
+        "helix_angle_deg": -32
       },
       "volume": 1517433.264465803,
       "bbox": [
@@ -51806,13 +51806,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": -0.05680630471902975,
         "r0": 330,
         "ra": 327,
         "rd": 333.75,
         "rb": 310.0985648593498,
         "rr": 333.75,
-        "tau": 0.028559933214452663
+        "tau": 0.028559933214452663,
+        "twist_angle_deg": -0.05680630471902975
       },
       "profile": {
         "t_lflank_pts": [
@@ -55254,9 +55254,9 @@
         "module": 2,
         "teeth_number": 48,
         "width": 200,
-        "helix_angle": 45,
         "rim_width": 12,
-        "chamfer": 1
+        "chamfer": 1,
+        "helix_angle_deg": 45
       },
       "volume": 1001635.9347754014,
       "bbox": [
@@ -55276,13 +55276,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 4.166666666666667,
         "r0": 48,
         "ra": 46,
         "rd": 50.5,
         "rb": 45.105245797723605,
         "rr": 50.5,
-        "tau": 0.1308996938995747
+        "tau": 0.1308996938995747,
+        "twist_angle_deg": 4.166666666666667
       },
       "profile": {
         "t_lflank_pts": [
@@ -60724,13 +60724,13 @@
         "module": 1,
         "teeth_number": 23,
         "width": 12,
-        "helix_angle": 31,
         "bore_d": 3,
         "chamfer": 0.5,
         "hub_d": 8,
         "hub_length": 2,
         "recess_d": 17,
-        "recess": 2
+        "recess": 2,
+        "helix_angle_deg": 31
       },
       "volume": 6347.250651396868,
       "bbox": [
@@ -60750,13 +60750,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0.5374310346887524,
         "r0": 13.4162840679763,
         "ra": 14.58291746519163,
         "rd": 11.957992321457137,
         "rb": 12.425480107168216,
         "rr": 12.425480107168216,
-        "tau": 0.2731819698773733
+        "tau": 0.2731819698773733,
+        "twist_angle_deg": 0.5374310346887524
       },
       "profile": {
         "t_lflank_pts": [
@@ -64198,13 +64198,13 @@
         "module": 1,
         "teeth_number": 32,
         "width": 40,
-        "helix_angle": 45,
         "bore_d": 5,
         "chamfer": 1.5,
         "hub_d": 16,
         "hub_length": 2,
         "recess_d": 38,
-        "recess": 2
+        "recess": 2,
+        "helix_angle_deg": 45
       },
       "volume": 61482.716784633594,
       "bbox": [
@@ -64224,13 +64224,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 1.7677669529663693,
         "r0": 22.62741699796952,
         "ra": 24.041630560342615,
         "rd": 20.85965004500315,
         "rb": 20.289821302795172,
         "rr": 20.85965004500315,
-        "tau": 0.19634954084936207
+        "tau": 0.19634954084936207,
+        "twist_angle_deg": 1.7677669529663693
       },
       "profile": {
         "t_lflank_pts": [
@@ -67689,7 +67689,7 @@
         "length": 180,
         "width": 20,
         "height": 6,
-        "helix_angle": 15
+        "helix_angle_deg": 15
       },
       "volume": 30181.14919116319,
       "bbox": [
@@ -67706,7 +67706,7 @@
         "length": 300,
         "width": 20,
         "height": 6,
-        "helix_angle": 45
+        "helix_angle_deg": 45
       },
       "volume": 50281.0674656987,
       "bbox": [
@@ -67723,7 +67723,7 @@
         "length": 300,
         "width": 20,
         "height": 18,
-        "helix_angle": -60
+        "helix_angle_deg": -60
       },
       "volume": 118350.71183222547,
       "bbox": [
@@ -67740,7 +67740,7 @@
         "length": 100,
         "width": 12,
         "height": 6,
-        "helix_angle": 29
+        "helix_angle_deg": 29
       },
       "volume": 8627.867947793651,
       "bbox": [
@@ -67757,7 +67757,7 @@
         "length": 400,
         "width": 30,
         "height": 20,
-        "helix_angle": -50
+        "helix_angle_deg": -50
       },
       "volume": 268564.3937728842,
       "bbox": [
@@ -67773,7 +67773,7 @@
         "module": 2,
         "teeth_number": 20,
         "width": 16,
-        "helix_angle": 30
+        "helix_angle_deg": 30
       },
       "volume": 19787.75112994664,
       "bbox": [
@@ -67789,8 +67789,8 @@
         "module": 2,
         "teeth_number": 40,
         "width": 16,
-        "helix_angle": 28,
-        "rim_width": 12
+        "rim_width": 12,
+        "helix_angle_deg": 28
       },
       "volume": 68574.31567225157,
       "bbox": [
@@ -67804,9 +67804,9 @@
       "class": "Worm",
       "args": {
         "module": 1,
-        "lead_angle": 20,
         "n_threads": 1,
-        "length": 10
+        "length": 10,
+        "lead_angle_deg": 20
       },
       "volume": 79.92859128513547,
       "bbox": [
@@ -67893,9 +67893,9 @@
       "class": "Worm",
       "args": {
         "module": 1,
-        "lead_angle": 15,
         "n_threads": 2,
-        "length": 10
+        "length": 10,
+        "lead_angle_deg": 15
       },
       "volume": 449.6362755819415,
       "bbox": [
@@ -68181,9 +68181,9 @@
         "gear_teeth": 24,
         "pinion_teeth": 12,
         "face_width": 5,
-        "axis_angle": 60,
-        "helix_angle": 20,
-        "bore_d": 3
+        "bore_d": 3,
+        "axis_angle_deg": 60,
+        "helix_angle_deg": 20
       },
       "volume": 1813.6606114243225,
       "bbox": [
@@ -68280,7 +68280,7 @@
         "module": 1,
         "teeth_number": 20,
         "width": 5,
-        "twist_angle": 30
+        "twist_angle_deg": 30
       },
       "volume": 1476.8647370221283,
       "bbox": [
@@ -68300,13 +68300,13 @@
         "kd": 1.25
       },
       "derived": {
-        "twist_angle": 0.5235987755982988,
         "r0": 10,
         "ra": 11,
         "rd": 8.75,
         "rb": 9.396926207859085,
         "rr": 9.396926207859085,
-        "tau": 0.3141592653589793
+        "tau": 0.3141592653589793,
+        "twist_angle_deg": 0.5235987755982988
       },
       "profile": {
         "t_lflank_pts": [
@@ -70550,7 +70550,7 @@
         "gear2_teeth_number": 20,
         "gear1_width": 5,
         "gear2_width": 5,
-        "shaft_angle": 90
+        "shaft_angle_deg": 90
       },
       "volume": 6203.802862737503,
       "bbox": [
@@ -70641,7 +70641,7 @@
         "module": 1,
         "gear1_teeth_number": 20,
         "width": 5,
-        "shaft_angle": 90
+        "shaft_angle_deg": 90
       },
       "volume": 2962.9787044678783,
       "bbox": [
