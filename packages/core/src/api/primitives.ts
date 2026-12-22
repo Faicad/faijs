@@ -451,6 +451,6 @@ export const wedge = defineOp({
   // D11: `wedge(30, 20, DEGREE(45), 10)` == `wedge({ width: 30, height: 20, angleDeg: 45, length: 10 })`.
   // 位置参数第 3 位是默认弧度口径的角度槽（op 内键名 `angleRad`，显式失败于旧对象字段 `angle`）。
   slotMap: { keys: ['width', 'height', 'angleRad', 'length'] },
-  paramDims: { width: 'length', height: 'length', angleRad: 'angle', length: 'length' },
+  paramDims: { width: 'length', height: 'length', angleRad: 'angle', angleDeg: 'angle', length: 'length' },
   naming: { kind: 'unmodeled', reason: 'wedge face vocabulary pending Phase 3' } as Provenance,
 })

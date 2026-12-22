@@ -70,7 +70,7 @@ describe('op paramDims declarations (unit-system G3)', () => {
   })
 
   it('wedge', () => {
-    expect(dualOpMetaOf(wedge)?.paramDims).toEqual({ width: 'length', height: 'length', angleRad: 'angle', length: 'length' })
+    expect(dualOpMetaOf(wedge)?.paramDims).toEqual({ width: 'length', height: 'length', angleRad: 'angle', angleDeg: 'angle', length: 'length' })
   })
 
   it('translate', () => {
