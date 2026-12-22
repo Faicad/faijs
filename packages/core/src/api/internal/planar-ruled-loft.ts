@@ -247,6 +247,11 @@ export function tryPlanarRuledLoft(
   options?: PlanarRuledLoftOptions,
 ): PlanarRuledLoftResult {
   if (sections.length !== 2) return { applied: false }
+  // 能力守卫：快路径依赖 sew/sewAndSolidify（occt 专属）。其余内核（smlib/brepkit）
+  // 交回既有 loft 路径，不得在此抛 E_LOFT_PLANAR_RULED_UNSUPPORTED。
+  if (typeof kernel.sewAndSolidify !== 'function' || typeof kernel.sew !== 'function') {
+    return { applied: false }
+  }
   const ea = extractPolygon(kernel, sections[0]!)
   const eb = extractPolygon(kernel, sections[1]!)
   if (ea.kind !== 'polygon' || eb.kind !== 'polygon') return { applied: false }

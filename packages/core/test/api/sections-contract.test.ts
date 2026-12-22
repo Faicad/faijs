@@ -204,7 +204,7 @@ describe('contract: 环归一（朝向 / 起点 / 量化 / 归属）', () => {
 describe('contract: 层记录与空层', () => {
   it('空层是数据不是错误：area 0 / rings [] / ringCount 0', () => {
     const l = emptyLevel(12.5)
-    expect(l).toEqual({ at: 12.5, area: 0, areaExact: true, ringCount: 0, rings: [] })
+    expect(l).toEqual({ at: 12.5, area: 0, areaExact: true, ringCount: 0, rings: [], status: 'empty' })
   })
 
   it('makeLevel 用环面积求和，可用 override 覆盖为精确值', () => {
