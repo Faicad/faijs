@@ -11,6 +11,7 @@
     "CliEventSink",
     "DEFAULT_ZIP_LEVEL",
     "DEG2RAD",
+    "DEG_TO_RAD",
     "FsAssetResolver",
     "GeoId",
     "ImportVersionError",
@@ -20,22 +21,26 @@
     "PlanegcsSolver",
     "PointPos",
     "RAD2DEG",
+    "RAD_TO_DEG",
     "RESERVED_UNIT_NAMES",
     "SCRIPT_UNIT_CONSTANTS",
+    "SCRIPT_UNIT_GLOBALS",
     "SCRIPT_UNIT_TO_NAME",
     "SI_PREFIX_TO_UNIT",
     "STEP_UNIT_SCAN_PREFIX",
     "SUPPORTED_CONSTRAINT_TYPES",
+    "SelectionEmptyError",
+    "StepToolsError",
     "TEMPERATURE",
     "UnresolvedImportError",
     "ValueWithUnits",
     "XCAFDocument",
     "YARD",
     "addPoints",
-    "alignOffset",
     "allConstraintsSupported",
     "anchorPoints",
     "andThen",
+    "anglePairOutput",
     "applyTransformBrep",
     "assertMeshShape",
     "assertSatisfies",
@@ -52,6 +57,7 @@
     "buildDrillToolSolid",
     "buildSelectorManifest",
     "buildSketchOnSurfaceWith",
+    "buildStepAnalysisPack",
     "buildStlBufferFromMesh",
     "buildTagIndex",
     "centerOf",
@@ -80,7 +86,11 @@
     "ensureOcctKernel",
     "ensureSmlibDefaultEngine",
     "enterFunctionBrep",
+    "evaluateHandlesTrace",
     "exitFunctionBrep",
+    "explainOwnerSelection",
+    "explainSelectionObject",
+    "explainSelector",
     "exportModel",
     "exportStepFromSolid",
     "extractVerticesFromEdges",
@@ -89,7 +99,10 @@
     "filletWithRoleTable",
     "foot",
     "fromBrepCurve",
+    "gatherSubShapes",
     "getConfiguredBrepEngineId",
+    "getOcctBrepApi",
+    "getStepToolCatalogEntry",
     "hasDualOp",
     "heightOf",
     "helix",
@@ -99,7 +112,6 @@
     "importStepMultiPart",
     "inputRoleTable",
     "intersectWithHistoryBrep",
-    "isAlignMode",
     "isBBoxOut",
     "isBrepEngineRegistered",
     "isCjkChar",
@@ -109,6 +121,7 @@
     "isHostExprRef",
     "isMeshEngineRegistered",
     "isOnCurve",
+    "isSelection",
     "isSmlibInitialized",
     "kernelError",
     "loadBrepAssemblyNative",
@@ -134,19 +147,27 @@
     "registerFunctionBrep",
     "releaseShape",
     "replaceCompoundMember",
+    "resolveAngleConstraintRad",
+    "resolveAnglePair",
     "resolveCamera",
     "resolveCompoundMember",
+    "resolveRotateRadians",
     "rotateWithHashEvolution",
     "samePoint",
     "sampleBSpline",
     "satisfies",
     "scaleWithHashEvolution",
+    "selectFromSelection",
+    "selectionFromOwner",
+    "selectionHandles",
     "serializePmiFor3mf",
+    "setSmlibWasmModule",
     "shapeFromSolved",
     "shellWithHashEvolution",
     "sketchOnPlane",
     "sketchOnSurface",
     "splitVersionRange",
+    "stripCommentsAndStrings",
     "sweepRaw",
     "takeFunctionBrepDomain",
     "toMeshShape",
@@ -169,25 +190,16 @@
   ],
   "l2Missing": [
     {
-      "name": "CadRuntime",
-      "missing": [
-        "security",
-        "tessellation"
-      ]
-    },
-    {
-      "name": "DirectExecutor",
-      "missing": [
-        "security",
-        "setFaceEvolution",
-        "setRoleTable",
-        "setSolid"
-      ]
-    },
-    {
       "name": "alignTo",
       "missing": [
         "plan"
+      ]
+    },
+    {
+      "name": "approximateCurve",
+      "missing": [
+        "points",
+        "tolerance"
       ]
     },
     {
@@ -261,6 +273,13 @@
       ]
     },
     {
+      "name": "CadRuntime",
+      "missing": [
+        "security",
+        "tessellation"
+      ]
+    },
+    {
       "name": "chamfer",
       "missing": [
         "angle",
@@ -272,6 +291,12 @@
       ]
     },
     {
+      "name": "checkSymmetry",
+      "missing": [
+        "tolerance"
+      ]
+    },
+    {
       "name": "circleArc",
       "missing": [
         "center",
@@ -279,6 +304,33 @@
         "normal",
         "radius",
         "startAngle"
+      ]
+    },
+    {
+      "name": "compareStepBuffers",
+      "missing": [
+        "booleanSliverFactor",
+        "residualStepDir",
+        "solidDetails"
+      ]
+    },
+    {
+      "name": "compareStepFiles",
+      "missing": [
+        "booleanMode",
+        "booleanSliverFactor",
+        "residualStep",
+        "solidDetails"
+      ]
+    },
+    {
+      "name": "compareStepPair",
+      "missing": [
+        "booleanMode",
+        "booleanSliverFactor",
+        "residualStep",
+        "residualStepDir",
+        "solidDetails"
       ]
     },
     {
@@ -296,12 +348,14 @@
     {
       "name": "cone",
       "missing": [
+        "dir",
         "segments"
       ]
     },
     {
       "name": "coneBrep",
       "missing": [
+        "dir",
         "nRad"
       ]
     },
@@ -331,12 +385,14 @@
     {
       "name": "cylinder",
       "missing": [
+        "dir",
         "segments"
       ]
     },
     {
       "name": "cylinderBrep",
       "missing": [
+        "dir",
         "nRad"
       ]
     },
@@ -347,9 +403,29 @@
       ]
     },
     {
+      "name": "dimension",
+      "missing": [
+        "lowerToleranceDeg",
+        "lowerToleranceRad",
+        "nominalDeg",
+        "nominalRad",
+        "upperToleranceDeg",
+        "upperToleranceRad"
+      ]
+    },
+    {
+      "name": "DirectExecutor",
+      "missing": [
+        "security",
+        "setFaceEvolution",
+        "setRoleTable",
+        "setSolid"
+      ]
+    },
+    {
       "name": "draft",
       "missing": [
-        "angleDeg",
+        "angleRad",
         "faces",
         "neutral",
         "pull"
@@ -358,7 +434,7 @@
     {
       "name": "draftPrism",
       "missing": [
-        "angleDeg",
+        "angleRad",
         "base",
         "direction"
       ]
@@ -394,12 +470,6 @@
         "majorRadius",
         "minorRadius",
         "normal"
-      ]
-    },
-    {
-      "name": "extrude",
-      "missing": [
-        "mode"
       ]
     },
     {
@@ -475,6 +545,18 @@
       ]
     },
     {
+      "name": "import_step",
+      "missing": [
+        "assembly"
+      ]
+    },
+    {
+      "name": "interpolateCurve",
+      "missing": [
+        "points"
+      ]
+    },
+    {
       "name": "interpolateWithTangents",
       "missing": [
         "endTangent",
@@ -528,12 +610,6 @@
       "name": "outerWire",
       "missing": [
         "face"
-      ]
-    },
-    {
-      "name": "profile",
-      "missing": [
-        "as"
       ]
     },
     {
@@ -675,7 +751,6 @@
     {
       "name": "sphere",
       "missing": [
-        "at",
         "segments"
       ]
     },
@@ -742,6 +817,14 @@
       ]
     },
     {
+      "name": "unifySameDomain",
+      "missing": [
+        "kinds",
+        "onInvalid",
+        "validate"
+      ]
+    },
+    {
       "name": "union",
       "missing": [
         "shapes"
@@ -757,8 +840,21 @@
       ]
     },
     {
+      "name": "verifyCandidate",
+      "missing": [
+        "attempt"
+      ]
+    },
+    {
+      "name": "wedge",
+      "missing": [
+        "angleDeg"
+      ]
+    },
+    {
       "name": "wedgeBrep",
       "missing": [
+        "angleDeg",
         "center",
         "nRad"
       ]
