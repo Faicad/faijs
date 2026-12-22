@@ -1,7 +1,6 @@
 # faijs conformance 测试用例集
 
-以「每个语法特性 + 每个脚本面 `cad.*` API 至少一个小案例」为口径的**完整性与一致性（conformance）**用例集。
-它位于 faijs 仓内，是唯一事实源；`faijs-fusion` 与 `faijs-freecad` 只放薄 runner，读取本目录的用例并各自产出进度表。
+以「每个语法特性 + 每个脚本面 `cad.*` API 至少一个小案例」为口径的**完整性与一致性（conformance）**用例集。它位于 faijs 仓内，是唯一事实源；`faijs-fusion` 与 `faijs-freecad` 只放薄 runner，读取本目录的用例并各自产出进度表。
 
 ## 目录结构
 
@@ -45,24 +44,13 @@ npx tsx tools/conformance/run.ts [--filter <substr>] [--conformance <dir>]
 
 - **通过**：用例按契约执行成功（正的被接受且跑通；负的被拒绝且诊断码符合 `docs/language-design.md` §2 的契约）。
 - **失败**：实现与用例契约不符（抛错、被误接受、诊断码不符、转换崩溃）。
-- **暂时 gap**：转换项目前显式做不到的能力（`FcGapError` 未登记 callee、generation issues 等）。
-  **gap 只是暂时的待办，必须解决，不是合法终态。**
-- **降级（frozen / computed）**：已通过但依赖 STEP 冻结或 Shape 缓存兜底（fusion 的 `frozen`、freecad 的 `computed`）。
-  在进度表里单列，待逐步升级为原生/重建/组合对象。
+- **暂时 gap**：转换项目前显式做不到的能力（`FcGapError` 未登记 callee、generation issues 等）。**gap 只是暂时的待办，必须解决，不是合法终态。**
+- **降级（frozen / computed）**：已通过但依赖 STEP 冻结或 Shape 缓存兜底（fusion 的 `frozen`、freecad 的 `computed`）。在进度表里单列，待逐步升级为原生/重建/组合对象。
 
 ## 语法特性清单（`cases/syntax/`）
 
-- 正向（`pos-*`）：容器形态（`export default async (cad) => {}`、`// apiVersion: 1`）、注释、`let` 重赋值（cad op）、解构、
-  参数折叠与单位常量（MM/CM/INCH、DEGREE）、二元/三元/模板/逻辑/一元表达式、嵌套调用、语句变量表达式、
-  顶层 `if/else`、顶层函数定义（if/else 体、局部 let/const/var、嵌套定义、命名选项绑定、解构返回、多位置参数、数组返回、重赋值/副作用调用）、
-  链式 shape 方法与 sketch builder、成员方法调用、顶层 `return { shape }` / `return [ { shape } ]`、`await` 剥离、
-  JS 安全全局（Math/Number/String/Boolean/JSON/Date/Object/Array/parseInt）、Unicode 标识符、遮蔽全局、
-  纯数据箭头（map 推导）、数组索引、已注册命名空间 `import`、pattern 别名 `kind`/`type`、spread 折叠。
-- 负向（`neg-*`）：`for / for-in / for-of / while / do-while / switch / try-catch / try-finally / throw / label / break / continue`
-  （契约 `E_CONTROL_FLOW`）、动态 `import()`（`E_IMPORT`）、`eval` / `new Function` / `new` / 非法 `export`（`E_SYNTAX`）、
-  函数体内 import、非连续 import、未注册命名空间 import（`E_IMPORT`）、函数体内调用本地函数、重复函数名（`E_STATEMENT`）、
-  顶层调用未定义函数（`E_REFERENCE`）、未声明选项键（`E_ARGS_UNKNOWN_KEY`）、别名冲突（`E_ARGS_CONFLICT`）、
-  未知别名取值、自由标识符（`SEC_FREE_IDENT`）、保留单位名赋值/声明（`SEC_RESERVED_ASSIGN`）、const 重赋值、class、with、解构形参。
+- 正向（`pos-*`）：容器形态（`export default async (cad) => {}`、`// apiVersion: 1`）、注释、`let` 重赋值（cad op）、解构、参数折叠与单位常量（MM/CM/INCH、DEGREE）、二元/三元/模板/逻辑/一元表达式、嵌套调用、语句变量表达式、顶层 `if/else`、顶层函数定义（if/else 体、局部 let/const/var、嵌套定义、命名选项绑定、解构返回、多位置参数、数组返回、重赋值/副作用调用）、链式 shape 方法与 sketch builder、成员方法调用、顶层 `return { shape }` / `return [ { shape } ]`、`await` 剥离、JS 安全全局（Math/Number/String/Boolean/JSON/Date/Object/Array/parseInt）、Unicode 标识符、遮蔽全局、纯数据箭头（map 推导）、数组索引、已注册命名空间 `import`、pattern 别名 `kind`/`type`、spread 折叠。
+- 负向（`neg-*`）：`for / for-in / for-of / while / do-while / switch / try-catch / try-finally / throw / label / break / continue`（契约 `E_CONTROL_FLOW`）、动态 `import()`（`E_IMPORT`）、`eval` / `new Function` / `new` / 非法 `export`（`E_SYNTAX`）、函数体内 import、非连续 import、未注册命名空间 import（`E_IMPORT`）、函数体内调用本地函数、重复函数名（`E_STATEMENT`）、顶层调用未定义函数（`E_REFERENCE`）、未声明选项键（`E_ARGS_UNKNOWN_KEY`）、别名冲突（`E_ARGS_CONFLICT`）、未知别名取值、自由标识符（`SEC_FREE_IDENT`）、保留单位名赋值/声明（`SEC_RESERVED_ASSIGN`）、const 重赋值、class、with、解构形参。
 
 元数据 `<id>.json` 字段：
 

@@ -10,6 +10,9 @@
     "packages/core/src/vendored/",
     "packages/core/src/brepkit-kernel/_test-kernels/",
     "packages/core/test/boolean/fixtures/README.md",
+    "packages/sheetmetal/test/fixtures/README.md",
+    "packages/tests/conformance/README.md",
+    "projects/fusion360-bridge/README.md",
     "packages/brepjs/src/"
   ]
 }

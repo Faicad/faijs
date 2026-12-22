@@ -422,6 +422,13 @@ export async function jog(part: SheetMetalPart, spec: JogSpec): Promise<Result<S
  * @param part - the sheet-metal part to modify.
  * @param spec - the in-plane bend specification.
  * @returns a `Result<SheetMetalPart>` carrying the part with the bend added, or the first error.
+ * @example
+ * const result = await addInPlaneBend(part, {
+ *   id: 'bend-1',
+ *   region: 'base',
+ *   line: { start: [10, 0], end: [10, 20] },
+ *   angleDeg: 90,
+ * })
  */
 export async function addInPlaneBend(
   part: SheetMetalPart,
