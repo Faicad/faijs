@@ -32,26 +32,30 @@ const RECT_B = '[[0,0,10],[10,0,10],[10,5,10],[0,5,10]]'
 const RECT_B_REVERSED = '[[0,5,10],[10,5,10],[10,0,10],[0,0,10]]'
 
 describe('loft rules and diagnostics', () => {
-  it('default ruled === {ruled:true} geometry; {ruled:false} differs on twisted sections', async () => {
-    // Rotate the second section 45° about Z so straight vs smooth differ.
-    const base = (opts: string) => {
+  it('planar-ruled fast path: aligned rects succeed; twisted sections hard-error (GOTCHA: no silent B-spline fallback)', async () => {
+    // GOTCHA（6d042b3c 契约）：ruled:true 下两平行平面多边形截面走纯平面直纹构造；
+    // 对应边连线不共面（如 45° 扭转截面）会显式报 E_LOFT_PLANAR_RULED_UNSUPPORTED，
+    // 不再静默回退内核产出 B 样条面。平滑放样仍走 { ruled: false } 内核路径。
+    const rAligned = await run(`
+      let s0 = cad.wire(${RECT_A}, { closed: true })
+      let s1 = cad.wire(${RECT_B}, { closed: true })
+      let p = cad.loft([s0, s1])
+    `)
+    expect(rAligned.failedAt).toBeUndefined()
+    const twisted = (opts: string) => {
       const a = `cad.wire(${RECT_A}, { closed: true })`
       const b = `cad.translate(cad.rotate_euler(cad.wire(${RECT_A}, { closed: true }), { angles: [0, 0, DEGREE(45)] }), [0, 0, 10])`
       return `let s0 = ${a}\nlet s1 = ${b}\nlet p = cad.loft([s0, s1]${opts})`
     }
-    const rDefault = await run(base(''))
-    const rRuled = await run(base(', { ruled: true }'))
-    const rSmooth = await run(base(', { ruled: false }'))
-    expect(rDefault.failedAt).toBeUndefined()
-    expect(rRuled.failedAt).toBeUndefined()
+    const rDefault = await run(twisted(''))
+    const rRuled = await run(twisted(', { ruled: true }'))
+    expect(rDefault.failedAt?.message).toMatch(/E_LOFT_PLANAR_RULED_UNSUPPORTED/)
+    expect(rRuled.failedAt?.message).toMatch(/E_LOFT_PLANAR_RULED_UNSUPPORTED/)
+    // 平滑路径（内核）不受纯平面直纹前置检查影响，仍可放样扭转截面。
+    const rSmooth = await run(twisted(', { ruled: false }'))
     expect(rSmooth.failedAt).toBeUndefined()
-    const vd = volumeOf(rDefault.outputs.get(asPartName('p')) as Shape)
-    const vr = volumeOf(rRuled.outputs.get(asPartName('p')) as Shape)
     const vs = volumeOf(rSmooth.outputs.get(asPartName('p')) as Shape)
-    expect(vd).toBeCloseTo(vr, 4)
     expect(vs).toBeGreaterThan(0)
-    // OCCT ruled=false may refine surface without changing exact volume for 2-section twist;
-    // at minimum it must not throw or collapse.
     expect(Number.isFinite(vs)).toBe(true)
   })
 
@@ -88,14 +92,16 @@ describe('loft rules and diagnostics', () => {
     expect(Array.isArray(details.sections)).toBe(true)
   })
 
-  it('circle→square vertex-count divergence warns and does not reject by default', async () => {
+  it('circle→square vertex-count divergence hard-errors on occt planar-ruled (GOTCHA: brepkit resamples, occt rejects)', async () => {
+    // GOTCHA（6d042b3c 契约）：occt 链 ruled:true 下对应轮廓顶点数不一致 →
+    // E_LOFT_PLANAR_RULED_UNSUPPORTED 硬报错（不静默 B 样条）；brepkit 链由内核
+    // 重采样兜底。旧契约（W_LOFT_SECTION_VERTEX_DIVERGENCE 警告后放行）已废弃。
     const r = await run(`
       let s0 = cad.wire([[5,0,0],[0,5,0],[-5,0,0],[0,-5,0],[3,-3,0]], { closed: true })
       let s1 = cad.wire(${RECT_B}, { closed: true })
       let p = cad.loft([s0, s1], { ruled: true })
     `)
-    expect(r.failedAt).toBeUndefined()
-    expect((r.infoEntries ?? []).some((e) => e.code === 'W_LOFT_SECTION_VERTEX_DIVERGENCE')).toBe(true)
+    expect(r.failedAt?.message).toMatch(/E_LOFT_PLANAR_RULED_UNSUPPORTED/)
   })
 
   it('loft failure message includes failing section stats', async () => {

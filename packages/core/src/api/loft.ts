@@ -59,15 +59,17 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
     throw new Error('E_LOFT_CLOSED_SECTIONS: closed loft needs at least 3 sections')
   }
   const kernel = getOcctBrepApi()
+  // 每截面：wire 直用；面取外环（孔环不参与放样）。
+  const wireViews = sections.map((s) => toProfileWireView(s))
+  // 输入诊断（I_LOFT_INPUT / winding mismatch / linear stack 警告）在快路径之前统一发射，
+  // 纯平面直纹路径同样可见（P0-1 契约：diagnose:true 必发 I_LOFT_INPUT）。
+  const analysis = analyzeLoftInput(kernel, wireViews, ruled, opts?.diagnose, 'loft')
   // 两平行平面多边形截面 + ruled：直接构造纯平面侧片（避免 OCCT ruled loft 产出 B 样条面）。
   // 不适用时返回 applied:false 交回既有内核路径；拓扑不匹配/四边形不共面会显式报错。
   if (ruled && !closed && endPoint === undefined && sections.length === 2) {
     const planar = tryPlanarRuledLoft(kernel, sections, { diagnose: opts?.diagnose })
     if (planar.applied) return planar.shape
   }
-  // 每截面：wire 直用；面取外环（孔环不参与放样）。
-  const wireViews = sections.map((s) => toProfileWireView(s))
-  const analysis = analyzeLoftInput(kernel, wireViews, ruled, opts?.diagnose, 'loft')
   try {
     if (closed) {
       // Repeat the first section, loft as an open shell, sew the seam, then solidify.
