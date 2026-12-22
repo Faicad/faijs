@@ -12,6 +12,7 @@
 
 import type { BrepHandle } from '../../brep/engine/types'
 import { getBrepApi } from '../../brep/handle-bridge'
+import { fuseAllInGroups } from '../../brep/fuse-groups'
 import { ok, err, type Result } from '../../result/result'
 import { validationError } from '../../result/errors'
 import type { FormClass } from '../internal/dual-form-args'
@@ -33,9 +34,15 @@ function vecNormalize(v: readonly [number, number, number]): [number, number, nu
   return [v[0] / len, v[1] / len, v[2] / len]
 }
 
-/** fuse 全部 replicas 并释放中间句柄（brepjs fuseAll sameFace 等价）。 */
+/**
+ * fuse 全部 replicas 并释放副本句柄（brepjs fuseAll sameFace 等价）。
+ *
+ * 走分组分层归并（`fuseAllInGroups`）：一次 `fuseAll(N)` 在 N 较大时会耗尽 wasm
+ * 内存（见 docs/bugs/2026-12-22-circular-pattern-fuseall-oom.md），小份数时该helper
+ * 退化为原单次调用，行为不变。
+ */
 function fuseReplicas(kernel: ReturnType<typeof getBrepApi>, copies: BrepHandle[]): BrepHandle {
-  const fused = kernel.fuseAll(copies)
+  const fused = fuseAllInGroups(kernel, copies)
   for (const c of copies) kernel.release(c)
   return fused
 }
@@ -217,7 +224,7 @@ export function rectangularPatternBrep(...args: unknown[]): Result<BrepHandle> {
       owned.push(c)
     }
   }
-  const fused = kernel.fuseAll(copies)
+  const fused = fuseAllInGroups(kernel, copies)
   for (const c of owned) kernel.release(c)
   return ok(fused)
 }

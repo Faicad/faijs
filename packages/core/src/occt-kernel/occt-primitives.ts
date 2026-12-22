@@ -27,6 +27,7 @@ import type {
   Vec3,
 } from 'occt-wasm'
 import { initOcctWasm } from './occtKernel'
+import { fuseAllInGroups } from '../brep/fuse-groups'
 import { occtEdgeLength } from './curve-length'
 import { hullFromPoints as hullFromPointsCore } from './hullOps'
 import { repairDegenerateRevolve } from './revolve-degenerate'
@@ -610,7 +611,10 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
       } finally {
         for (const c of cols) k.release(c)
       }
-      return asHandle(k.fuseAll(all))
+      // 分组分层归并：一次 `fuseAll(all)` 在份数 × 复杂度大时会耗尽 wasm 内存
+      // （docs/bugs/2026-12-22-circular-pattern-fuseall-oom.md）。`all` 成员来自
+      // getSubShapes，所有权保持原样（此处不释放）。
+      return asHandle(fuseAllInGroups(k, all))
     },
 
     // ── curve construction ──

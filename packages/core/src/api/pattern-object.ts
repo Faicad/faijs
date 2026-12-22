@@ -35,6 +35,7 @@ import type { BrepHandle } from '../brep/engine/types'
 import { FaiProfileError } from '../geometry2d/profile-construct'
 import { defineOp } from '../sdk'
 import { getBrepApi } from '../brep/handle-bridge'
+import { fuseAllInGroups } from '../brep/fuse-groups'
 import { brepOf, fromBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
 import { keepHidden } from '../runtime-state'
@@ -430,7 +431,8 @@ async function planSolidPattern(
     const kernel = getBrepApi()
     let merged: BrepHandle
     try {
-      merged = kernel.fuseAll(handles) as BrepHandle
+      // 分组分层归并（大 sites 阵列一次 fuseAll 的内存风险同 pattern 家族）。
+      merged = fuseAllInGroups(kernel, handles) as BrepHandle
     } finally {
       for (const h of handles) {
         try { kernel.release(h) } catch { /* 已释放 */ }

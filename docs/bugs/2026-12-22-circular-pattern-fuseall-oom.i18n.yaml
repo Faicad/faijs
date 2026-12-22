@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/bugs/2026-12-22-circular-pattern-fuseall-oom.md
-2026-12-22-circular-pattern-fuseall-oom.md: e1aa62015f0c0e9cc19e1096167f806ec4f039ad
-2026-12-22-circular-pattern-fuseall-oom.zh.md: cf0a78520eb81dfadb0a22fa0735037071909865
+2026-12-22-circular-pattern-fuseall-oom.md: a502c5fbff2df805ad3299c3af6566d983507fe1
+2026-12-22-circular-pattern-fuseall-oom.zh.md: b2a88762424306a111430cd0bac48bb6f332d90b

@@ -31,6 +31,7 @@
 
 import type { Shape, Vec3 } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
+import { fuseAllInGroups } from '../brep/fuse-groups'
 import { getBrepApi } from '../brep/handle-bridge'
 import { getCurrentStmt, keep, keepHidden } from '../runtime-state'
 import { fromBrep, brepOf } from '../shape'
@@ -199,9 +200,13 @@ export const circularPattern = defineOp({
     const u = norm(axis)
     const raw = kernel.circularPattern(solid, toBrepVec(center), toBrepVec(u), step, count)
 
+    // 分组分层归并：一次 `fuseAll(count)` 在 count × 单件复杂度大时耗尽 wasm 内存
+    // （76 齿齿轮实测 OOM，见 docs/bugs/2026-12-22-circular-pattern-fuseall-oom.md）。
+    // 小份数（≤ FUSE_GROUP_SIZE）退化为原单次调用。`raw` 是本次调用自己生成的副本，
+    // 融合后在此统一释放。
     let resultSolid: BrepHandle
     try {
-      resultSolid = kernel.fuseAll(raw)
+      resultSolid = fuseAllInGroups(kernel, raw)
     } finally {
       for (const c of raw) kernel.release(c)
     }
@@ -334,7 +339,8 @@ export const rectangularPattern = defineOp({
           copies.push(kernel.translate(solid, ox * dx[0] + oy * dy[0], ox * dx[1] + oy * dy[1], ox * dx[2] + oy * dy[2]))
         }
       }
-      const resultSolid = kernel.fuseAll(copies)
+      // 同 circularPattern：分组分层归并，避免大阵列一次 fuseAll 耗尽 wasm 内存。
+      const resultSolid = fuseAllInGroups(kernel, copies)
 
       const replicas: ReplicaTransform[] = []
       for (let ix = 0; ix < xCount; ix++) {

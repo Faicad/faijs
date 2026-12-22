@@ -13,6 +13,7 @@ import type { Shape, Vec3 } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getCurrentStmt, keepHidden } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
+import { fuseAllInGroups } from '../brep/fuse-groups'
 import { fromBrep, brepOf } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
@@ -66,9 +67,11 @@ function linearPatternBrep(input: Shape, direction: Vec3, count: number, spacing
   const dir = norm(direction)
   const raw = kernel.linearPattern(inputSolid, { x: dir[0], y: dir[1], z: dir[2] }, spacing, count)
 
+  // 分组分层归并（与 circularPattern 同因同源：大 count 一次 fuseAll 会耗尽 wasm
+  // 内存，见 docs/bugs/2026-12-22-circular-pattern-fuseall-oom.md）。
   let resultSolid: BrepHandle
   try {
-    resultSolid = kernel.fuseAll(raw)
+    resultSolid = fuseAllInGroups(kernel, raw)
   } finally {
     for (const c of raw) kernel.release(c)
   }

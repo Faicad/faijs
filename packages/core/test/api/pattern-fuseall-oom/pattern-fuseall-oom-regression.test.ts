@@ -17,8 +17,9 @@
  *
  * 本文件两段：
  *  - 常驻段（便宜，~2.5s）：count=8/16 的 solid 数与体积基线。防「修 OOM 顺手修坏几何」。
- *  - 复现段（重，需环境变量 FAIJS_RUN_PATTERN_OOM_REPRO=1，单次 ~200s）：count=76 全量复现。
- *    修复前该例失败（失败信息即缺陷原文），修复后应转绿——这就是落地复现用例。
+ *  - 复现段（需环境变量 FAIJS_RUN_PATTERN_OOM_REPRO=1）：count=76 全量复现。
+ *    修复前该例失败（~203s 后 OOM，失败信息即缺陷原文）；分组分层归并落地后
+ *    2026-12-23 实测转绿：4 passed / 0 failed，count=76 用时约 13s。
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { readFileSync } from 'node:fs'
