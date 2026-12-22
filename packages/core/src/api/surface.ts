@@ -2,6 +2,9 @@
  * api surface — 点阵插值 B 样条曲面 + 极点/节点精确 NURBS 曲面，
  * 平台 op：`kernel: 'occt'`（L1 无对应曲面构造成员）。
  *
+ * @platform occt — 本文件 import occt-kernel（getOcctKernel 直调原生 bsplineSurface），
+ * 守卫①要求平台 import 自证身份。
+ *
  * 两类语义严格分开：
  * - `interpolateSurface`：行优先点阵 → B 样条面（走 occt-wasm `bsplineSurface`）；
  * - `surface`：旧名兼容壳，行为与 `interpolateSurface` 相同，已 deprecated。

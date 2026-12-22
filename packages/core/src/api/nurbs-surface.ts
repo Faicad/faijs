@@ -4,6 +4,9 @@
  * 平台 op：`kernel: 'occt'`（直接走 occt-wasm 原生 `nurbsSurface`，L1 无对应
  * 曲面构造成员；smlib 无等价能力）。
  *
+ * @platform occt — 本文件 import occt-kernel（getOcctKernel 直调原生 nurbsSurface），
+ * 守卫①要求平台 import 自证身份。
+ *
  * 与 `cad.interpolateSurface` 的边界：本 op 是精确数学定义数据 → 面，不拟合、
  * 不重采样、不改 degree/knots；点阵生成曲面请用 `cad.interpolateSurface`。
  */

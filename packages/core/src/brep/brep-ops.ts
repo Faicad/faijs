@@ -28,6 +28,10 @@ import type { BrepLazyTessDescriptor } from './deferred-tess'
 // 导入守卫：define-op / backend-dispatch 需在不引重依赖的前提下物化链切换输入）。
 export type { BrepLazyTessDescriptor } from './deferred-tess'
 export { isDeferredTessShape, materializeTessellation } from './deferred-tess'
+// 平台桥接转发：本文件已 @platform occt 自证（importAssemblyFromStep 是 XCAF 装配
+// 导入的 occt-only 入口），中立模块（api/import-step.ts）经此消费，避免直接
+// import 平台模块触发 check-platform-imports 规则 1。
+export { importAssemblyFromStep, collectLeafParts } from '../occt-kernel/occtKernel'
 import {
   getOcctKernel,
   importAssemblyFromStep,

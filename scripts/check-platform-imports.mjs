@@ -127,7 +127,7 @@ for (const root of roots) {
     const ann = code.match(PLATFORM_ANNOTATION_RE)
     if (ann && DEFINE_OP_RE.test(code)) {
       const engine = ann[1]
-      const expected = new RegExp(ENGINES_DECL_RE.source.replace('%ENGINE%', engine))
+      const expected = new RegExp(ENGINES_DECL_RE.source.replaceAll('%ENGINE%', engine))
       if (!expected.test(code)) {
         violations.push(
           `[R2] ${rel}: @platform ${engine} file with defineOp must declare engines: ['${engine}']`

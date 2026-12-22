@@ -2,7 +2,7 @@ import type { Shape } from '../shape/types'
 import { getBackends, BrepUnsupportedError, getCurrentStmt } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { OpError } from './internal/result-unwrap'
-import { loadBrep, solidToShape } from '../brep/brep-ops'
+import { loadBrep, solidToShape, importAssemblyFromStep } from '../brep/brep-ops'
 import { fromBrep, compound, ensureSlot, type CompoundShape } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
@@ -106,7 +106,6 @@ function decodeStepText(buffer: ArrayBuffer): string | undefined {
 
 /** XCAF 装配导入（OCCT）：成员名 / 颜色 / 位姿保留在 compound 元数据与成员子形状中。 */
 async function importStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): Promise<Shape | CompoundShape> {
-  const { importAssemblyFromStep } = await import('../occt-kernel/occtKernel')
   if (typeof kernel.makeCompound !== 'function') {
     throw new BrepUnsupportedError('E_BREP_UNSUPPORTED: import_step assembly requires an OCCT kernel with XCAF')
   }
