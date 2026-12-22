@@ -175,13 +175,13 @@ describe('第 2 级：契约 smoke（每个方法真调一次，验返回形态�
 
   it('revolveVec（L1 名，角度**度**）：wire 绕 Z 轴 360° → 环体', () => {
     // 轮廓必须在含轴平面（XZ）：XY 圆盘绕过其圆心的 Z 轴旋转是退化输入。
-    // L1 中立名是 revolveVec，角度单位是**度**（raw occt 的 revolve 用弧度）——
-    // primitives.revolveProfile 内部换算。
+    // L1 中立名是 revolveVec；弧度统一契约（560f744f）后角度单位是**弧度**——
+    // 全周角写 Math.PI * 2（不再接受度数 360）。
     const axis = { point: { x: 0, y: 0, z: 0 }, direction: { x: 0, y: 0, z: 1 } }
     // ⚠️ 实测行为（probe 发现）：本内核对 wire 旋转直接闭合成实体，
     // 体积 = 2π²·R·r²（R=10, r=1）——与 cq 的「wire 旋转得旋转面」语义不同。
     const solid = assertHandle(
-      k.revolveVec(circleWire(1, 'xz', 10), axis.point, axis.direction, 360),
+      k.revolveVec(circleWire(1, 'xz', 10), axis.point, axis.direction, Math.PI * 2),
       'revolveVec wire',
     )
     expect(k.getVolume(solid)).toBeCloseTo(2 * Math.PI * Math.PI * 10 * 1, 3)
