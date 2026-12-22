@@ -62,7 +62,7 @@ describe('occt high-level step/brep bridging', () => {
       assets: { resolveFile: async () => STEP_BUFFER },
       events: { emit: () => undefined },
     } as never)
-    const shape = await importStepImpl({ path: 'box_boss.step' })
+    const shape = (await importStepImpl({ path: 'box_boss.step' })) as Shape
     expect(shape.positions.length).toBeGreaterThan(0)
   })
 

@@ -43,9 +43,9 @@ beforeAll(async () => {
     } as unknown as Backends)
   }
   configure()
-  const b0 = await box(10, 10, 10, { pnt: [0, 0, 0] })
-  const b1 = await box(10, 10, 10, { pnt: [20, 0, 0] })
-  const b2 = await box(5, 10, 10, { pnt: [20, 0, 0] })
+  const b0 = await box({ width: 10, depth: 10, height: 10, pnt: [0, 0, 0] })
+  const b1 = await box({ width: 10, depth: 10, height: 10, pnt: [20, 0, 0] })
+  const b2 = await box({ width: 5, depth: 10, height: 10, pnt: [20, 0, 0] })
   const cA = compound([b0, b1])
   ensureSlot(cA).behavior = {
     memberNames: ['left', 'right'],

@@ -28,7 +28,7 @@ import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine } from '../../../src/brep/engine/registry'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../../src/runtime-state'
 import { getBrepApi } from '../../../src/brep/handle-bridge'
-import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
+import type { BrepEngineApi, OcctBrepEngineApi } from '../../../src/brep/engine/primitives'
 import type { BrepHandle } from '../../../src/brep/engine/types'
 import { getSolidBoundingBox } from '../../../src/brep/brep-utils'
 
@@ -182,7 +182,7 @@ describe('G4 单元层（brep-operations 自有实现）', () => {
     const face = kernel.addHolesInFace(base, [inner])
     expect(kernel.getSurfaceArea(face)).toBeCloseTo(384, 6)
     expect(kernel.getSubShapes(face, 'wire').length).toBe(2)
-    const plain = kernel.removeHolesFromFace(face)
+    const plain = (kernel as OcctBrepEngineApi).removeHolesFromFace(face)
     expect(kernel.isValid(plain)).toBe(true)
     expect(kernel.getSurfaceArea(plain)).toBeCloseTo(400, 6)
     expect(kernel.getSubShapes(plain, 'wire').length).toBe(1)

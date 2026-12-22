@@ -309,7 +309,7 @@ describe('D3: curved branch dovetail split — cone → valid result', () => {
     // Step 4: Create wedge W with +20mm overhang (curved branch)
     const wedgeW = createWedge(
       Manifold, Mesh, planeCenter, normal, widthDir,
-      groove.depth, groove.width, groove.flapsAngle,
+      groove.depth, groove.width, groove.flapsAngleDeg,
       extrudeLength + 20,
     )
     expect(wedgeW.isEmpty()).toBe(false)
@@ -349,7 +349,7 @@ describe('D3: curved branch dovetail split — cone → valid result', () => {
       Manifold, Mesh, planeCenter, normal, widthDir,
       groove.depth + groove.depthTolerance,
       groove.width + groove.widthTolerance,
-      groove.flapsAngle,
+      groove.flapsAngleDeg,
       extrudeLength + 20,
     )
     expect(wedgeTol.isEmpty()).toBe(false)
@@ -413,7 +413,7 @@ describe('D4: unconditional dovetail split — box → valid result', () => {
     // Step 3 & 4: Create wedge with overhang and intersect with lower
     const wedgeW = createWedge(
       Manifold, Mesh, planeCenter, normal, widthDir,
-      groove.depth, groove.width, groove.flapsAngle,
+      groove.depth, groove.width, groove.flapsAngleDeg,
       extrudeLength + overhang,
     )
     expect(wedgeW.isEmpty()).toBe(false)
@@ -446,7 +446,7 @@ describe('D4: unconditional dovetail split — box → valid result', () => {
       Manifold, Mesh, planeCenter, normal, widthDir,
       groove.depth + groove.depthTolerance,
       groove.width + groove.widthTolerance,
-      groove.flapsAngle,
+      groove.flapsAngleDeg,
       extrudeLength + overhang,
     )
     expect(wedgeTol.isEmpty()).toBe(false)
@@ -514,7 +514,7 @@ describe('D5: unconditional dovetail split — cylinder → wedge is trimmed to 
     // Create untrimmed wedge (with overhang)
     const wedgeW = createWedge(
       Manifold, Mesh, planeCenter, normal, widthDir,
-      groove.depth, groove.width, groove.flapsAngle,
+      groove.depth, groove.width, groove.flapsAngleDeg,
       extrudeLength + overhang,
     )
 
@@ -708,7 +708,7 @@ describe('D7: groove width tolerance → 槽两侧各加 tolerance/2', () => {
       // 舌榫实体（wedgeW）：槽宽方向用 groove.width
       const wedgeW = createWedge(
         Manifold, Mesh, planeCenter, normal, widthDir,
-        groove.depth, groove.width, groove.flapsAngle,
+        groove.depth, groove.width, groove.flapsAngleDeg,
         extrudeLength + overhang,
       )
       // 公差楔（wedgeTol）：仅比 wedgeW 宽 widthTolerance，且中心相同
@@ -716,7 +716,7 @@ describe('D7: groove width tolerance → 槽两侧各加 tolerance/2', () => {
         Manifold, Mesh, planeCenter, normal, widthDir,
         groove.depth + groove.depthTolerance,
         groove.width + groove.widthTolerance,
-        groove.flapsAngle,
+        groove.flapsAngleDeg,
         extrudeLength + overhang,
       )
 
