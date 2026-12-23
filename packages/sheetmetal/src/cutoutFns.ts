@@ -9,6 +9,7 @@ import { tryResolveAnglePair } from './angles.js';
 import { cylinder } from './geometryOps.js';
 import type { RegionShape } from './types.js';
 import { pointInPolygonInclusive } from './regionPolygonFns.js';
+import { healShape } from './kernel/build.js';
 
 const EPS = 1e-6;
 /** A hair of over-cut so the tool pokes through both faces cleanly. */
@@ -119,7 +120,8 @@ async function punch(
       tools.length === 1 && only !== undefined
         ? await cut(part.solid, only)
         : await cut(part.solid, ...tools);
-    solid = normalizeSolid(cutResult as Solid);
+    // Heal the boolean result: fixShape → unifySameDomain → removeDegenerateEdges.
+    solid = normalizeSolid(healShape(normalizeSolid(cutResult as Solid)));
   } catch (e) {
     return err(kernelError('CUT_FAILED', `${label}: ${e instanceof Error ? e.message : String(e)}`));
   }

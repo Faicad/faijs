@@ -1106,7 +1106,9 @@ export function hasLegacyOnlyFeatures(part: SheetMetalPart): boolean {
     (part.forms?.length ?? 0) > 0 ||
     (part.tabs?.length ?? 0) > 0 ||
     (part.miters?.length ?? 0) > 0 ||
-    (part.reliefs?.length ?? 0) > 0
+    (part.reliefs?.length ?? 0) > 0 ||
+    (part.bendCuts?.length ?? 0) > 0 ||
+    (part.junctions?.length ?? 0) > 0
   );
 }
 
@@ -1130,15 +1132,26 @@ export function unfoldAuthorPart(part: SheetMetalPart): Result<UnfoldResultV2> {
     axisDir: [b.axisDir[0], b.axisDir[1], b.axisDir[2]],
     seam: b.id.startsWith('seam::'),
   }));
-  return unfoldSolidInternal(
-    part.solid,
-    {},
-    {
-      rootFrame: { xDir: [1, 0, 0], normal: [0, 0, 1] },
-      thickness: part.thickness,
-      bendHints: hints,
+  const res = unfoldSolidInternal(part.solid, {}, {
+    rootFrame: { xDir: [1, 0, 0], normal: [0, 0, 1] },
+    thickness: part.thickness,
+    bendHints: hints,
+  });
+  if (res.ok) {
+    // An authored seam bend that has no geometric bend band in the solid (a butt
+    // contact) is still a closed-loop seam: report it as cut open under its own id.
+    const foldedIds = new Set(res.value.pattern.bendLines.map((b) => b.id));
+    for (const h of hints) {
+      if (h.seam !== true || foldedIds.has(h.id)) continue;
+      if (res.value.warnings.some((w) => w.code === 'SEAM_CUT' && w.featureId === h.id)) continue;
+      res.value.warnings.push({
+        code: 'SEAM_CUT',
+        message: `closed bend loop: authored seam bend '${h.id}' is left unfolded (cut open)`,
+        featureId: h.id,
+      });
     }
-  );
+  }
+  return res;
 }
 
 /** Convert a V2 result to the legacy result shape (same object).

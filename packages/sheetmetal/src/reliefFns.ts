@@ -13,6 +13,7 @@ import { normalizeSolid } from './internal.js';
 import { unfold } from './unfoldFns.js';
 import { developedLength } from './allowanceFns.js';
 import { angleRadOf, radToDeg } from './angles.js';
+import { healShape } from './kernel/build.js';
 
 const EPS = 1e-6;
 const Z_AXIS: Vec3 = [0, 0, 1];
@@ -69,7 +70,7 @@ export async function addBendRelief(
       );
     }
     for (const tool of geo.tools3d) {
-      solid = normalizeSolid((await cut(solid, tool)) as Solid);
+      solid = normalizeSolid(healShape(normalizeSolid((await cut(solid, tool)) as Solid)));
     }
   } catch (e) {
     return err(kernelError('CUT_FAILED', `bend relief: ${e instanceof Error ? e.message : String(e)}`));
@@ -179,7 +180,7 @@ export async function cornerRelief(
   let solid: Solid;
   try {
     const tool = await squareTool(part.solid, geo.cornerXY, side);
-    solid = normalizeSolid((await cut(part.solid, tool)) as Solid);
+    solid = normalizeSolid(healShape(normalizeSolid((await cut(part.solid, tool)) as Solid)));
   } catch (e) {
     return err(kernelError('CUT_FAILED', `corner relief: ${e instanceof Error ? e.message : String(e)}`));
   }

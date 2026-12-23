@@ -531,7 +531,7 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 - 测试：`test/baseProfile.test.ts`、`test/cylindricalBase.test.ts`、`test/curvedFlange.test.ts`、`test/developCone.test.ts`；断言：圆柱基板展开 `R·θ == 展开宽`（误差 `≤1e-6`）、变宽法兰上下底 == 实际边长、圆台展开扇形角 == `2π·sin α`、STEP 导出→导入→展开一致、体积/面积对照解析解。
 - **退出门槛**：新测试全绿 + 既有 `test/flangeTaper.test.ts`、`test/contourloft.test.ts` 全绿。
 
-### P3 Hem/Jog/Relief/BendCuts/Form 几何升级（约 2–3 天）【状态：未开始】
+### P3 Hem/Jog/Relief/BendCuts/Form 几何升级（约 2–3 天）【状态：已完成】
 
 - 交付：`src/author/hem.ts`（四型真实截面，删 `CLOSED_HEM_HAIR` 与拆弧）；`jog`/`relief`/`form` 迁移；新增 `addJunction`、`addBendCuts`。
 - 测试：`test/hemReal.test.ts`（四型截面面积/展开长解析对照、`isValid`、无自交）、`test/junction.test.ts`、`test/bendCuts.test.ts`；既有 `hemjog.test.ts`、`relief.test.ts` 通过（允许只收紧断言）。
@@ -693,13 +693,17 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 3. 删除临时文件 `test/scratch-p2.test.ts`、`test/tmp-probe-p2.test.ts`、`packages/sheetmetal/.tmp-test-out.txt`。
 4. 全量回归：`tsc --noEmit` 通过；`npm test -w @faicad/sheetmetal` 37 文件 382 用例全绿（含 `flangeTaper`/`contourloft`）。
 
-### 13.4 P3 剩余工作（未开始）
+### 13.4 P3 完成明细（已完成）
 
-- `src/author/hem.ts`：四型真实截面（`closed` β=180° 缺省 r=t/2、`length>0 → INVALID_HEM_LENGTH`；`open` β=180°、gap 缺省 t、r=gap/2、`gap<=0 → INVALID_HEM_GAP`；`teardrop` β=180°+γ 缺省 γ=30°；`rolled` β=270°；`radius<=0 → INVALID_BEND_RADIUS`）；`subBends` 长度 1（`hem::<id>::0`）；删除 `CLOSED_HEM_HAIR` 常量与 ≤120° 拆弧（`grep` 零命中）。
-- `jog`/`relief`/`form` 迁移到新层；`form` 需显式 `DEVELOPMENT_APPROXIMATE`，不得静默近似；`cutout`/`relief` 切后 `healShape`。
-- 新增 `addBendCuts`、`addJunction`（`src/author/` + `api.ts`/`facade.ts`/`index.ts` 导出）。
-- 展开分流迁移：把 `cutouts` 与 `seam::` 闭环从 `authorV2Eligible` 回退中移出（迁 V2），并逐步移除 hem/jog/relief/form/contour/lofted/tab/miter/localBend 的 legacy-only 回退（每移一类以既有测试核对）。
-- 测试：`test/hemReal.test.ts`（四型截面面积/展开长解析对照、`isValid`、无自交）、`test/junction.test.ts`、`test/bendCuts.test.ts`；既有 `hemjog`/`relief`/`formfeatures`/`cutout` 全部通过。
+1. `src/author/hem.ts`：四型真实截面（`closed` β=180° 缺省 r=t/2、`length>0 → INVALID_HEM_LENGTH`；`open` β=180°、gap 缺省 t、r=gap/2、`gap<=0 → INVALID_HEM_GAP`；`teardrop` β=180°+γ 缺省 γ=30°（给 gap 时 cosγ = gap/r − 1）；`rolled` β=270°；`radius<=0 → INVALID_BEND_RADIUS`）；截面由 OCCT 解析圆弧/直线边构造面再拉伸，`fuse` + `healShape`；`subBends` 长度 1（`hem::<id>::0`）；已删除 `CLOSED_HEM_HAIR` 常量与 ≤120° 拆弧（`grep -n "CLOSED_HEM_HAIR" packages/sheetmetal/src` 零命中）。`src/hemFns.ts` 改为 re-export。
+2. `test/hemReal.test.ts`（四型截面面积/展开长解析对照、`isValid`、单实体、错误码）；`test/hemjog.test.ts` 按新 closed 契约更新（15 用例全过）。
+3. `cutout`/`relief` 切后 `healShape`（`cutoutFns.ts`、`reliefFns.ts`）；`form` 在 legacy 展开路径对每个 form 显式发 `DEVELOPMENT_APPROXIMATE` 警告（不静默近似）。
+4. 新增 `addBendCuts`（`src/author/bendCuts.ts`）：直折弯带端部避让切口，解析弯轴框架 + box 刀具切割 + `healShape`；记录 `ranges/removedArea`，展开在弯带端部扣减对应矩形与面积；错误码 `NO_SOLID/UNKNOWN_FLANGE/INVALID_BENDCUTS_WIDTH/INVALID_BENDCUTS_ID/DUPLICATE_BENDCUTS/BENDCUTS_SEVERED_SOLID`；曲边折弯明确返回 `CURVED_BEND_UNSUPPORTED`（16 段离散留待后续）。
+5. 新增 `addJunction`（`src/author/junction.ts`）：两相邻垂直 base 法兰 90° 同向时的闭合角方块（与 base 角/两法兰端搭接并 `fuse` + `healShape`），记录 `post/flatRect/flatArea`，展开加入开发图矩形与面积；错误码 `NO_SOLID/UNKNOWN_FLANGE/PARALLEL_FLANGES/INVALID_JUNCTION/INVALID_JUNCTION_ID/DUPLICATE_JUNCTION/JUNCTION_UNSUPPORTED/JUNCTION_INVALID_SOLID`。
+6. 导出：`api.ts`、`index.ts`、`facade.ts`（builder/handle 的 `bendCuts()`/`junction()`）及 `types.ts` 新类型；测试 `test/bendCuts.test.ts`（5）、`test/junction.test.ts`（4）。
+7. 展开分流：`authorV2Eligible` 中移出 `cutouts` 与 `seam::` 闭环（二者现走 V2 面图展开）；`unfoldAuthorPart` 对实体中无几何弯带（对接 seam）的 seam hint 补发 `SEAM_CUT`（`featureId = seam::…`）；`cutout.test.ts`/`unfoldV2.test.ts`/`multibend.test.ts` 断言按更精确的 V2 输出收紧（精确圆孔面积 πr²、解析圆弧环、重叠切口合并为一个孔环、authored 盒体不再走 `LEGACY_FEATURE_TREE`）。
+8. 仍未迁出 legacy-only 的类别（如实记录）：`hem`（V2 对 180° 回卷直线段检测会漏弯带，试迁后闭合 hem 展开只剩 base）、`jog`/`relief`/`form`/`contour`/`lofted`/`tab`/`miter`/`localBend`，以及本阶段新增的 `bendCuts`/`junctions`（当前由 legacy 特征树计入展开）。`jog` 现有 `buildArcBend` 已经是 OCCT 圆柱面 ∩ 楔形体的精确解析圆柱面，不再使用 box 拼装弯带，保守保留。
+9. 回归：`tsc --noEmit` 通过；`npm test -w @faicad/sheetmetal` 40 文件 399 用例全绿。
 
 ### 13.5 P4 剩余工作（未开始）
 
@@ -729,5 +733,5 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 
 1. ~~写 P2 四个正式测试文件并删除 `scratch-p2.test.ts`~~（已完成）
 2. ~~跑 P2 退出门槛~~（已完成：37 文件 382 用例全绿，`tsc --noEmit` 通过）
-3. 进入 P3（hem 四型真实截面 → jog/relief/form/contour/lofted/tab/miter/localBend → `addBendCuts`/`addJunction` → cutouts/seam 迁 V2）。
+3. ~~进入 P3（hem 四型真实截面 → jog/relief/form/contour/lofted/tab/miter/localBend → `addBendCuts`/`addJunction` → cutouts/seam 迁 V2）~~（已完成：40 文件 399 用例全绿；`CLOSED_HEM_HAIR` 零命中）
 4. P4 `reconstructPart` → P5 制造输出/文档/升版与全量验收。

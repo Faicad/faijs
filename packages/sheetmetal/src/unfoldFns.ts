@@ -90,6 +90,14 @@ function unfoldLegacy(part: SheetMetalPart): Result<UnfoldResult> {
   for (const strip of layout.strips) rects.push(strip);
   for (const strip of contourResult.value.strips) rects.push(strip);
   for (const strip of hemJogResult.value.strips) rects.push(strip);
+  // Closed-corner junction posts add a corner rectangle to the developed flat.
+  const junctionRects: Rect[] = (part.junctions ?? []).map((j) => ({
+    x0: j.flatRect[0],
+    y0: j.flatRect[1],
+    x1: j.flatRect[2],
+    y1: j.flatRect[3],
+  }));
+  for (const r of junctionRects) rects.push(r);
 
   // Tabs are additive protrusions: their developed rectangles join the outer-outline
   // union and add to the developed area.
@@ -99,6 +107,10 @@ function unfoldLegacy(part: SheetMetalPart): Result<UnfoldResult> {
   const notches: Rect[] = (part.reliefs ?? []).flatMap((relief) =>
     relief.notches.map(([x0, y0, x1, y1]) => ({ x0, y0, x1, y1 }))
   );
+  // Bend cuts remove a slice of the bend band at the bend-line ends: subtract the
+  // same rectangle from the developed outline and area.
+  const bendCutNotches = bendCutNotchRects(part, layout);
+  for (const n of bendCutNotches) notches.push(n);
   // The L-miter chamfer special-case can't express tabs either; once any tab is
   // recorded, fall through to the rectilinear-union path (which absorbs tab rects).
   // The 3D corner-miter cut still stands; only the developed chamfer is omitted.
@@ -128,6 +140,18 @@ function unfoldLegacy(part: SheetMetalPart): Result<UnfoldResult> {
 
   const formsResult = buildForms(part);
   if (!formsResult.ok) return formsResult;
+  // Form features (louver flap cut + tilted flap, emboss/dimple cylinder stand-in)
+  // are a simplified forming representation: their 2D footprint is exact but the
+  // 3D forming surface is not a true developable blend, so the flat development is
+  // explicitly flagged approximate — never silently treated as exact.
+  for (let i = 0; i < (part.forms ?? []).length; i += 1) {
+    const form = part.forms![i]!;
+    warnings.push({
+      code: 'DEVELOPMENT_APPROXIMATE',
+      message: `form '${form.spec.kind}' on region '${form.region}' uses a simplified forming representation; its flat footprint is approximate`,
+      featureId: `form-${i}`,
+    });
+  }
 
   const loftedResult = buildLoftedDevelopments(part);
   if (!loftedResult.ok) return loftedResult;
@@ -151,6 +175,12 @@ function unfoldLegacy(part: SheetMetalPart): Result<UnfoldResult> {
   }
   for (const j of part.jogs ?? []) {
     layout.developedArea += j.developedLength * j.span;
+  }
+  for (const j of part.junctions ?? []) {
+    layout.developedArea += j.flatArea;
+  }
+  for (const bc of part.bendCuts ?? []) {
+    layout.developedArea -= bc.removedArea;
   }
 
   const bendLines = layout.flats
@@ -195,16 +225,13 @@ function unfoldLegacy(part: SheetMetalPart): Result<UnfoldResult> {
 }
 
 // True when the solid-backed V2 engine can unfold this part directly: it must
-// carry a folded solid, no legacy-only features, no curved flanges, no cutouts,
-// and no seam bends (those still route to the feature-tree layout).
+// carry a folded solid, no legacy-only features, and no curved flanges (curved
+// flanges unfold from their profile-base sketch via `unfoldCurvedPart`). Cutouts
+// and closed seam bend loops are handled by the solid face-graph V2 engine.
 function authorV2Eligible(part: SheetMetalPart): boolean {
   if (part.solid === undefined) return false;
   if (hasLegacyOnlyFeatures(part)) return false;
   if ((part.curvedFlanges?.length ?? 0) > 0) return false;
-  // Cutout/overlap metadata and closed seam loops are still defined by the
-  // feature tree until their author geometry is rebuilt on OCCT (P2/P3).
-  if ((part.cutouts?.length ?? 0) > 0) return false;
-  if (part.bends.some((b) => b.id.startsWith('seam::'))) return false;
   return true;
 }
 
@@ -247,6 +274,31 @@ export function unfold(part: SheetMetalPart): Result<UnfoldResult> {
     };
   }
   return legacy;
+}
+
+/** Developed-plane notch rectangles of every recorded bend cut. */
+function bendCutNotchRects(part: SheetMetalPart, layout: TreeLayout): Rect[] {
+  const rects: Rect[] = [];
+  for (const bc of part.bendCuts ?? []) {
+    const placed = layout.flats.find(
+      (p): p is PlacedFlange => p.kind === 'flange' && (p.bendId === bc.flangeId || p.id === bc.flangeId)
+    );
+    if (placed === undefined) continue;
+    const len = Math.hypot(placed.bendB[0] - placed.bendA[0], placed.bendB[1] - placed.bendA[1]) || 1;
+    const along: Pt2 = [(placed.bendB[0] - placed.bendA[0]) / len, (placed.bendB[1] - placed.bendA[1]) / len];
+    // `frame.v` points develop-out from the bend line.
+    const out: Pt2 = [placed.frame.v[0], placed.frame.v[1]];
+    for (const [s0, s1] of bc.ranges) {
+      const corners: Pt2[] = [
+        [placed.bendA[0] + along[0] * s0, placed.bendA[1] + along[1] * s0],
+        [placed.bendA[0] + along[0] * s1, placed.bendA[1] + along[1] * s1],
+        [placed.bendA[0] + along[0] * s1 + out[0] * placed.dev, placed.bendA[1] + along[1] * s1 + out[1] * placed.dev],
+        [placed.bendA[0] + along[0] * s0 + out[0] * placed.dev, placed.bendA[1] + along[1] * s0 + out[1] * placed.dev],
+      ];
+      rects.push(boundsOfPoly(corners));
+    }
+  }
+  return rects;
 }
 
 /** A placed flat rectangle in the developed (flat-pattern) plane. */

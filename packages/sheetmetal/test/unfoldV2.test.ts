@@ -734,7 +734,7 @@ describe('unfoldSolidV2 — root face selection and failures', () => {
 });
 
 describe('unfoldSolidV2 — closed bend loop (seam is cut open)', () => {
-  it('authored closed box falls back to the legacy tree with SEAM_CUT; the solid honours the same area', async () => {
+  it('authored closed box unfolds on V2 with SEAM_CUT and the same area as the solid', async () => {
     const part = await authorOrThrow({
       thickness: T,
       base: { length: 40, width: 30 },
@@ -751,7 +751,7 @@ describe('unfoldSolidV2 — closed bend loop (seam is cut open)', () => {
     const authored = unfold(part);
     expect(authored.ok).toBe(true);
     if (!authored.ok) return;
-    expect(authored.value.diagnostics?.notes).toContain('LEGACY_FEATURE_TREE');
+    expect(authored.value.diagnostics?.notes ?? []).not.toContain('LEGACY_FEATURE_TREE');
     const seam = authored.value.warnings.find((w) => w.code === 'SEAM_CUT');
     expect(seam?.featureId).toMatch(/^seam::/);
     expect(authored.value.pattern.bendLines).toHaveLength(3);

@@ -1,7 +1,7 @@
 import type { Wire } from '../src/types.js';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initOCCT } from './setup.js';
-import {isOk, isErr, unwrap, measureVolume, getEdges, getFaces, getSurfaceType, curveStartPoint} from '@faicad/faijs/api';
+import {isOk, isErr, unwrap, measureVolume, getEdges, getFaces, getSurfaceType, curveStartPoint, curveEndPoint} from '@faicad/faijs/api';
 
 import { author } from '../src/api.js';
 import { addCutout, addCutouts, addHole, addSlot, addPolygonCutout } from '../src/cutoutFns.js';
@@ -66,12 +66,19 @@ describe('addHole — circular hole on the base', () => {
     const holed = unwrap(await addHole(base, 'base', 12, 28, 6));
 
     const pattern = unwrap(unfold(holed)).pattern;
-    expect(area0 - pattern.developedArea).toBeCloseTo(holed.cutouts?.[0]?.area ?? 0, 6);
+    // V2 develops the hole from the solid's exact circular face (π·r²), tighter
+    // than the 48-gon polyline recorded on the cutout feature.
+    expect(area0 - pattern.developedArea).toBeCloseTo(Math.PI * 9, 6);
 
-    const [cx, cy] = centroid(pattern.holes[0] as Wire);
-    // Base region developed frame is identity (origin 0, u=+X, v=+Y).
-    expect(cx).toBeCloseTo(12, 3);
-    expect(cy).toBeCloseTo(28, 3);
+    // Base region developed frame is identity (origin 0, u=+X, v=+Y). V2 carries the
+    // analytic circle on the hole loop: verify its centre and radius directly.
+    const seg = pattern.holeLoops?.[0]?.[0];
+    expect(seg?.kind).toBe('arc');
+    if (seg?.kind === 'arc') {
+      expect(seg.center[0]).toBeCloseTo(12, 6);
+      expect(seg.center[1]).toBeCloseTo(28, 6);
+      expect(seg.radius).toBeCloseTo(3, 6);
+    }
   });
 });
 
@@ -275,7 +282,9 @@ describe('addCutouts — many cutouts in one cut', () => {
     // for one n-way cut and for a chain of cuts.
     expect(vol(batched)).toBeCloseTo(vol(chained), 5);
     expect(batched.cutouts).toEqual(chained.cutouts);
-    expect(unwrap(unfold(batched)).pattern.holes).toHaveLength(specs.length);
+    // The Ø4 hole straddles the polygon cutout's edge, so the two cuts merge into
+    // one interior loop: 5 cut features produce 4 hole loops.
+    expect(unwrap(unfold(batched)).pattern.holes).toHaveLength(specs.length - 1);
   });
 
   it('returns the part for an empty list', async () => {

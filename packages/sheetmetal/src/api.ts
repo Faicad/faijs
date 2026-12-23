@@ -17,7 +17,7 @@ import {
 import { unfold as unfoldFn } from './unfoldFns.js';
 import { unfoldForeignSolid as unfoldForeignSolidFn } from './foreignUnfoldFns.js';
 import { unfoldSolidV2 as unfoldSolidV2Fn } from './unfold/unfoldSolid.js';
-import type { UnfoldOptions, UnfoldResultV2 } from './types.js';
+import type { UnfoldOptions, UnfoldResultV2, BendCutsSpec, JunctionSpec } from './types.js';
 import { fold as foldFn } from './foldFns.js';
 import {
   miterCut as miterCutFn,
@@ -48,6 +48,8 @@ import { hem as hemFn } from './hemFns.js';
 import { jog as jogFn } from './jogFns.js';
 import { addInPlaneBend as addInPlaneBendFn } from './localBendFns.js';
 import { addCurvedFlange as addCurvedFlangeFn } from './author/flange.js';
+import { addBendCuts as addBendCutsFn } from './author/bendCuts.js';
+import { addJunction as addJunctionFn } from './author/junction.js';
 import { flatPatternToDXF as flatPatternToDXFFn, type DxfOptions } from './dxfFns.js';
 import {
   nest as nestFn,
@@ -469,6 +471,38 @@ export async function addCurvedFlange(
 }
 
 /**
+ * Add bend-zone end clearance cuts (bend cuts) to a straight bend band: removes a
+ * `width`-wide slice of the bend zone at the selected end(s).
+ * @param part - the sheet-metal part to cut.
+ * @param spec - bend cut specification (flange id, width, ends).
+ * @returns a `Result<SheetMetalPart>` carrying the part with the bend cut recorded, or the first error.
+ * @example
+ * const cut = await addBendCuts(part, { flangeId: 'f1', width: 1 })
+ */
+export async function addBendCuts(
+  part: SheetMetalPart,
+  spec: BendCutsSpec
+): Promise<Result<SheetMetalPart>> {
+  return addBendCutsFn(part, spec);
+}
+
+/**
+ * Close the corner between two adjacent perpendicular base flanges with a square
+ * corner post fused to the part.
+ * @param part - the sheet-metal part whose corner is closed.
+ * @param spec - junction specification (two flange ids).
+ * @returns a `Result<SheetMetalPart>` carrying the part with the junction recorded, or the first error.
+ * @example
+ * const closed = await addJunction(part, { flangeA: 'f1', flangeB: 'f2' })
+ */
+export async function addJunction(
+  part: SheetMetalPart,
+  spec: JunctionSpec
+): Promise<Result<SheetMetalPart>> {
+  return addJunctionFn(part, spec);
+}
+
+/**
  * Emit an annotated multi-layer DXF string for a flat pattern.
  * @param pattern - the flat pattern to serialize.
  * @param options - optional DXF output options (layers, precision, units).
@@ -642,7 +676,7 @@ export function resolveAllowance(
   return resolveBendAllowanceFn(rule, angleDeg, thickness, onWarning);
 }
 
-export type { AuthorSpec, FlangeSpec, MiterPlane, DxfOptions, SlotPlacement, NestOptions, NestResult, InPlaneBendSpec, CurvedFlangeSpec };
+export type { AuthorSpec, FlangeSpec, MiterPlane, DxfOptions, SlotPlacement, NestOptions, NestResult, InPlaneBendSpec, CurvedFlangeSpec, BendCutsSpec, JunctionSpec };
 
 /** The live bend-table registry (shared resource, §7.3). */
 export { bendTables } from './bendTableFns.js';

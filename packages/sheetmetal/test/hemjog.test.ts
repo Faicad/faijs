@@ -31,15 +31,11 @@ async function basePart(): Promise<SheetMetalPart> {
 }
 
 describe('hem — fold-back development', () => {
-  it('develops a closed hem as Σ curl allowances + return length', async () => {
-    const radius = 2;
-    const returnLength = 6;
+  it('develops a closed hem as the single 180° allowance at r = t/2', async () => {
     const h = await hem(await basePart(), {
       region: 'base',
       side: 'xmax',
       type: 'closed',
-      length: returnLength,
-      radius,
       rule,
     });
     expect(h.ok).toBe(true);
@@ -53,14 +49,19 @@ describe('hem — fold-back development', () => {
     expect(feature).toBeDefined();
     if (feature === undefined) return;
 
-    // The developed length is exactly the sum of the recorded curl bend allowances
-    // (the closed hem hair-inflates the radius internally, so this self-consistent
-    // check ties the strip length to the actual recorded sub-bend developments)
-    // plus the flat return leg.
-    const arcDev = feature.segments
-      .filter((s) => s.kind === 'arc')
-      .reduce((acc, s) => acc + s.dev, 0);
-    expect(feature.developedLength).toBeCloseTo(arcDev + returnLength, 9);
+    // A closed hem folds flat with no return leg: one 180° curl at the default
+    // inner radius t/2, recorded as the single sub-bend hem::<id>::0.
+    const fullCurl = developedLength(180, T, { ...rule, innerRadius: T / 2 });
+    expect(fullCurl.ok).toBe(true);
+    if (!fullCurl.ok) return;
+    expect(feature.returnLength).toBe(0);
+    expect(feature.subBends).toHaveLength(1);
+    expect(feature.subBends[0]).toBe(`hem::${feature.id}::0`);
+    expect(feature.segments).toHaveLength(1);
+    expect(feature.segments[0]?.kind).toBe('arc');
+    expect(feature.segments[0]?.angleDeg).toBeCloseTo(180, 9);
+    expect(feature.developedLength).toBeCloseTo(fullCurl.value, 6);
+    expect(part.bends.filter((b) => b.id === feature.subBends[0])[0]?.rule.innerRadius).toBeCloseTo(T / 2, 9);
   });
 
   it('develops an open hem as the exact 180° allowance at the gap radius + return', async () => {
@@ -92,8 +93,8 @@ describe('hem — fold-back development', () => {
     expect(feature.developedLength).toBeCloseTo(fullCurl.value + returnLength, 6);
   });
 
-  it('lays the curl bend lines in the flat pattern', async () => {
-    const h = await hem(await basePart(), { region: 'base', side: 'xmax', type: 'closed', length: 6, radius: 2, rule });
+  it('lays the curl bend line in the flat pattern', async () => {
+    const h = await hem(await basePart(), { region: 'base', side: 'xmax', type: 'closed', radius: 2, rule });
     expect(h.ok).toBe(true);
     if (!h.ok) return;
     const unfolded = unfold(h.value);
@@ -114,7 +115,7 @@ describe('hem — fold-back development', () => {
         region: 'base',
         side: 'xmax',
         type,
-        length: type === 'rolled' ? undefined : 6,
+        length: type === 'open' || type === 'teardrop' ? 6 : undefined,
         radius: 2,
         rule,
       });
@@ -138,18 +139,16 @@ describe('hem — fold-back development', () => {
     expect(reg.ok).toBe(true);
 
     const tableRule: BendRule = { innerRadius: 2, kFactor: 0.44, bendTableRef: 'hem-test-table' };
-    const h = await hem(await basePart(), { region: 'base', side: 'xmax', type: 'closed', length: 6, radius: 2, rule: tableRule });
+    const h = await hem(await basePart(), { region: 'base', side: 'xmax', type: 'closed', radius: 2, rule: tableRule });
     expect(h.ok).toBe(true);
     if (!h.ok) return;
     const feature = h.value.hems?.[0];
     expect(feature).toBeDefined();
     if (feature === undefined) return;
 
-    // The full 180° curl resolves to the single tabulated value (9.5), distinct
-    // from the K-factor formula. The curl is split into sub-arcs only for geometry;
-    // the development apportions the FULL-curl allowance across them by angle, so the
-    // recorded Σ sub-arc devs equals the table's 180° value — NOT N× a per-sub-angle
-    // clamp (a table sparse in angle would otherwise over-count by the split factor).
+    // The 180° curl resolves to the single tabulated value (9.5), distinct from
+    // the K-factor formula; the curl is one exact arc, so its recorded dev is
+    // exactly the table's 180° value.
     const tableDev = developedLength(180, T, tableRule);
     const kDev = developedLength(180, T, { innerRadius: 2, kFactor: 0.44 });
     expect(tableDev.ok && kDev.ok).toBe(true);
@@ -160,12 +159,9 @@ describe('hem — fold-back development', () => {
     expect(arcDev).not.toBeCloseTo(kDev.value, 2);
   });
 
-  it('apportions a sparse table across split sub-arcs without over-counting (270° rolled)', async () => {
-    // A rolled hem curls 270°, split into 3×90° sub-arcs for geometry. A table with
-    // only a 270° row would clamp each 90° sub-query up to the 270° value, recording
-    // 3× the physical allowance if queried per sub-arc. The development must instead
-    // resolve the full 270° curl once and apportion it, so Σ sub-arc devs == the table
-    // 270° value, regardless of how many sub-arcs the geometry split needs.
+  it('resolves a sparse table entry for a 270° rolled hem as one curl (no sub-arc splitting)', async () => {
+    // A rolled hem curls 270° as ONE exact arc. A table with only a 270° row
+    // resolves directly (no per-sub-arc clamping, no 3× over-count).
     const reg = registerBendTable({
       id: 'rolled-test-table',
       kind: 'allowance',
@@ -179,19 +175,33 @@ describe('hem — fold-back development', () => {
     const feature = h.value.hems?.[0];
     expect(feature).toBeDefined();
     if (feature === undefined) return;
-    expect(feature.subBends.length).toBeGreaterThan(1);
+    expect(feature.subBends).toHaveLength(1);
+    expect(feature.segments).toHaveLength(1);
+    expect(feature.segments[0]?.angleDeg).toBeCloseTo(270, 9);
     const arcDev = feature.segments.filter((s) => s.kind === 'arc').reduce((acc, s) => acc + s.dev, 0);
     expect(arcDev).toBeCloseTo(14.2, 6);
+    expect(feature.developedLength).toBeCloseTo(14.2, 6);
   });
 
-  it('rejects a closed hem with a return length shorter than thickness', async () => {
+  it('rejects a closed hem given a positive return length (INVALID_HEM_LENGTH)', async () => {
     const h = await hem(await basePart(), { region: 'base', side: 'xmax', type: 'closed', length: 0.5, radius: 2, rule });
     expect(h.ok).toBe(false);
+    if (h.ok) return;
+    expect(h.error.code).toBe('INVALID_HEM_LENGTH');
+    const h6 = await hem(await basePart(), { region: 'base', side: 'xmax', type: 'closed', length: 6, radius: 2, rule });
+    expect(h6.ok).toBe(false);
+    if (h6.ok) return;
+    expect(h6.error.code).toBe('INVALID_HEM_LENGTH');
   });
 
-  it('rejects a closed hem with no return length', async () => {
-    const h = await hem(await basePart(), { region: 'base', side: 'xmax', type: 'closed', radius: 2, rule });
-    expect(h.ok).toBe(false);
+  it('accepts a closed hem with no return length and defaults to r = t/2', async () => {
+    const h = await hem(await basePart(), { region: 'base', side: 'xmax', type: 'closed', rule });
+    expect(h.ok).toBe(true);
+    if (!h.ok) return;
+    const feature = h.value.hems?.[0];
+    expect(feature?.returnLength).toBe(0);
+    expect(feature?.developedLength).toBeCloseTo(Math.PI * (T / 2 + 0.44 * T), 6);
+    expect(h.value.solid !== undefined && isValid(h.value.solid)).toBe(true);
   });
 });
 
@@ -280,10 +290,10 @@ describe('jog — two-bend step', async () => {
 
 describe('hem/jog — review-fix behaviors', async () => {
   it('a closed hem with no radius folds tighter than one defaulting to a thickness', async () => {
-    // The closed default is now ≈0 (HAIR), not one thickness — so its curl
-    // allowance is smaller than an explicit radius=thickness closed hem.
-    const tight = await hem(await basePart(), { region: 'base', side: 'xmax', type: 'closed', length: 6, rule });
-    const wide = await hem(await basePart(), { region: 'base', side: 'xmax', type: 'closed', length: 6, radius: T, rule });
+    // The closed default is now t/2, so its curl allowance is smaller than an
+    // explicit radius = thickness closed hem.
+    const tight = await hem(await basePart(), { region: 'base', side: 'xmax', type: 'closed', rule });
+    const wide = await hem(await basePart(), { region: 'base', side: 'xmax', type: 'closed', radius: T, rule });
     expect(tight.ok && wide.ok).toBe(true);
     if (!tight.ok || !wide.ok) return;
     const dTight = tight.value.hems?.[0]?.developedLength ?? 0;

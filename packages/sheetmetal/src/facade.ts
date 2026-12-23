@@ -40,6 +40,8 @@ import {
   jog,
   addInPlaneBend,
   addCurvedFlange,
+  addBendCuts,
+  addJunction,
   toDXF,
   report,
   validate,
@@ -47,6 +49,8 @@ import {
 import type {
   BaseSpec,
   CurvedFlangeSpec,
+  BendCutsSpec,
+  JunctionSpec,
   Loop2D,
   SheetMetalPart,
   FlatPattern,
@@ -312,6 +316,24 @@ class SheetMetalPartHandle {
    */
   async curvedFlange(spec: CurvedFlangeSpec): Promise<SheetMetalPartHandle> {
     return new SheetMetalPartHandle(unwrapOrThrow(await addCurvedFlange(this.part, spec)));
+  }
+
+  /**
+   * Cut end clearance notches into a straight bend band.
+   * @param spec - bend cut specification (flange id, width, ends).
+   * @returns a new `SheetMetalPartHandle` carrying the part with the bend cut recorded.
+   */
+  async bendCuts(spec: BendCutsSpec): Promise<SheetMetalPartHandle> {
+    return new SheetMetalPartHandle(unwrapOrThrow(await addBendCuts(this.part, spec)));
+  }
+
+  /**
+   * Close the corner between two adjacent perpendicular base flanges.
+   * @param spec - junction specification (two flange ids).
+   * @returns a new `SheetMetalPartHandle` carrying the part with the junction recorded.
+   */
+  async junction(spec: JunctionSpec): Promise<SheetMetalPartHandle> {
+    return new SheetMetalPartHandle(unwrapOrThrow(await addJunction(this.part, spec)));
   }
 
   /**
@@ -684,6 +706,24 @@ class SheetMetalBuilder {
    */
   async curvedFlange(spec: CurvedFlangeSpec): Promise<SheetMetalPartHandle> {
     return (await this.build()).curvedFlange(spec);
+  }
+
+  /**
+   * Build the part and cut end clearance notches into a straight bend band.
+   * @param spec - bend cut specification (flange id, width, ends).
+   * @returns a `SheetMetalPartHandle` carrying the part with the bend cut recorded.
+   */
+  async bendCuts(spec: BendCutsSpec): Promise<SheetMetalPartHandle> {
+    return (await this.build()).bendCuts(spec);
+  }
+
+  /**
+   * Build the part and close the corner between two adjacent perpendicular base flanges.
+   * @param spec - junction specification (two flange ids).
+   * @returns a `SheetMetalPartHandle` carrying the part with the junction recorded.
+   */
+  async junction(spec: JunctionSpec): Promise<SheetMetalPartHandle> {
+    return (await this.build()).junction(spec);
   }
 
   /**

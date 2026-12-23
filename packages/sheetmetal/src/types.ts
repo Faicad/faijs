@@ -725,6 +725,53 @@ export interface JogFeature {
   }[];
 }
 
+/** Specification for a bend-zone end clearance cut (bend cut). */
+export interface BendCutsSpec {
+  /** The flange (bend) whose bend band gets end clearance cuts. */
+  flangeId: string;
+  /** Optional unique id; defaults to `bendCuts-<flangeId>`. Must not contain `::`. */
+  id?: string | undefined;
+  /** Clearance width along the bend axis at each cut end (mm). Default = thickness. */
+  width?: number | undefined;
+  /** Which end(s) of the bend band to cut. Default `'both'`. */
+  ends?: 'start' | 'end' | 'both' | undefined;
+}
+
+/** A recorded bend cut: the axial clearance ranges removed from the bend band. */
+export interface BendCutsFeature {
+  id: string;
+  flangeId: string;
+  /** Clearance width along the bend axis at each cut end. */
+  width: number;
+  /** Axial range `[s0, s1]` (mm from the bend start) removed at each cut end. */
+  ranges: [number, number][];
+  /** Developed area removed from the flat pattern (Σ width × bend allowance). */
+  removedArea: number;
+}
+
+/** Specification for closing the corner between two adjacent perpendicular flanges. */
+export interface JunctionSpec {
+  /** First flange of the corner pair. */
+  flangeA: string;
+  /** Second flange of the corner pair. */
+  flangeB: string;
+  /** Optional unique id; defaults to `junction-<flangeA>-<flangeB>`. Must not contain `::`. */
+  id?: string | undefined;
+}
+
+/** A recorded closed-corner junction between two adjacent flanges. */
+export interface JunctionFeature {
+  id: string;
+  flangeA: string;
+  flangeB: string;
+  /** Square corner post footprint `[x0, y0, x1, y1]` in world XY. */
+  post: [number, number, number, number];
+  /** Developed-plane rectangle `[x0, y0, x1, y1]` added to the flat pattern. */
+  flatRect: [number, number, number, number];
+  /** Developed area added by the corner post (outside the base rectangle). */
+  flatArea: number;
+}
+
 /** A fully-defined sheet-metal part: thickness, base-flat extents, material, and the
  * feature lists (flanges, bends, reliefs, cutouts, tabs, forms, …) that build it. */
 export interface SheetMetalPart {
@@ -751,6 +798,10 @@ export interface SheetMetalPart {
   localBends?: LocalBendFeature[] | undefined;
   /** Flanges folded off curved parent edges (arc / spline boundaries). */
   curvedFlanges?: CurvedFlangeFeature[] | undefined;
+  /** Bend-zone end clearance cuts. */
+  bendCuts?: BendCutsFeature[] | undefined;
+  /** Closed-corner junctions between adjacent flanges. */
+  junctions?: JunctionFeature[] | undefined;
 }
 
 /** The developed 2D flat of a part: the outer outline, fold bend-lines, interior
