@@ -8,15 +8,13 @@
 
 Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**`cad` 面只有 BREP 一条执行链（无执行模式、无 mesh 实现槽）；网格建模是独立的 `cad_mesh` 命名空间（`@faicad/faijs-mesh`）。**
 
-**monorepo（npm workspaces，2026-08-30 P1–P6.6）**：根 `package.json` 为 `@faicad/faijs-monorepo`（private 聚合器，原根门面已废弃、见下）、`packages/core`（`@faicad/faijs` 引擎，2026-09-19 D2-A 升格为公开包名；L3 API 面在 `core/src/api/`，P6 起并入 core）、`packages/mesh`（`@faicad/faijs-mesh`，网格面实现 + `cad_mesh` 命名空间，2026-12-15 分面）、`packages/cli`（`@faicad/faijs-cli`，装配型 CLI：`faijs` 命令看见 cad + cad_mesh + gears + sheetmetal + fasteners，**不含 cam**——cam 仍在测试阶段）、`packages/fixtures`（数据包）、`packages/tests`（集成测试）、`packages/demo`（private）。构建产物各包 `dist/`；**测试/CLI 直接消费 `src/`**（vitest alias + tsconfig paths，M7 免打包；`packages/demo` 例外——独立化后经 workspace 依赖消费各包 `dist/`，见下）。**发布口径：随家族版本线发布到 npm 的只有 `@faicad/faijs` 与 `@faicad/faijs-all` 两个包**，其余 `@faicad/*` 包 publish-frozen（冻结的是 npm 上已发布的版本，本地 version 照常随线走，见下面「版本号升级流程」）。
+**monorepo（npm workspaces）**：根 `package.json` 为 `@faicad/faijs-monorepo`（private 聚合器）、`packages/core`（`@faicad/faijs` 引擎；L3 API 面在 `core/src/api/`）、`packages/mesh`（`@faicad/faijs-mesh`，网格面实现 + `cad_mesh` 命名空间）、`packages/cli`（`@faicad/faijs-cli`，装配型 CLI：`faijs` 命令看见 cad + cad_mesh + gears + sheetmetal + fasteners，**不含 cam**——cam 仍在测试阶段）、`packages/fixtures`（数据包）、`packages/tests`（集成测试）、`packages/demo`（private）。构建产物各包 `dist/`；**测试/CLI 直接消费 `src/`**（vitest alias + tsconfig paths 免打包；`packages/demo` 例外——经 workspace 依赖消费各包 `dist/`）。**发布口径：随家族版本线发布到 npm 的只有 `@faicad/faijs` 与 `@faicad/faijs-all` 两个包**，其余 `@faicad/*` 包 publish-frozen（冻结的是 npm 上已发布的版本，本地 version 照常随线走，见下面「版本号升级流程」）。
 
-> 2026-10-13 合并：原 `packages/sketch`（`@faicad/faijs-sketch`）、`packages/faijs-extra`（`@faicad/faijs-extra`）、`packages/draw`（`@faicad/faijs-draw`，private）已整体并入 `packages/core`。sketch 源码落 `core/src/sketch/`，extra 源码落 `core/src/extra/`，draw 已删除（能力由 `cad.sketchOnPlane` / `cad.profile` 取代）。cad 命名空间现在由 `createRuntime` 内置且不可被宿主修改（`cad` 是唯一保留绑定名）。子路径：`@faicad/faijs/sketch`、`@faicad/faijs/sketch/node`、`@faicad/faijs/extra`、`@faicad/faijs/extra/browser`、`@faicad/faijs/extra/editor-ops`（全部公开发布）。
+**子路径**：`@faicad/faijs/sketch`、`@faicad/faijs/sketch/node`、`@faicad/faijs/extra`、`@faicad/faijs/extra/browser`、`@faicad/faijs/extra/editor-ops`（全部公开发布）。
 
-> 包架构再设计（2026-09-19）：原根门面 `@faicad/faijs`（仅注入 cad + `export *`）已删除，其公开名 `@faicad/faijs` 由 core 升格继承（D2-A）；`cad` 默认命名空间内置引擎（D1，`createRuntime` 自带注册，不违反 K5）。
->
-> 2026-12-15 分面（方案 `docs/plans/2026-12-15-api-split-brep-mesh.md`）：**`cad` = 只做 BREP 的面，`cad_mesh` = 只做网格的面**，两者互不认识。网格实现（原 `core/src/{mesh,sdf,boolean,mesh-ns,extra/mesh,extra/extras}`）物理迁到 `packages/mesh`（`@faicad/faijs-mesh`），该包**单向依赖** `@faicad/faijs`，core **零**网格依赖。`cad_mesh` 不是内置绑定：宿主必须把 `createMeshNamespace()` 塞进 `HostPorts.meshNamespace`（`@faicad/faijs-mesh/node` 的 `createNodeMeshPorts()`、`/browser` 的 `createBrowserMeshPorts()` 直接给），否则脚本里 `cad_mesh` 是未知标识符。两面之间只有两条跨界 op：`cad.fromMesh`（网格 → BREP，有损）与 `cad_mesh.fromBrep`（BREP → 网格）。`defineOp` 只收 `brep` 实现槽，`defineOp({ mesh, brep })` 已不合法。
+**分面**：`cad` = 只做 BREP 的面，`cad_mesh` = 只做网格的面，两者互不认识。网格实现在 `packages/mesh`（`@faicad/faijs-mesh`），该包**单向依赖** `@faicad/faijs`，core 零网格依赖。`cad_mesh` 不是内置绑定：宿主必须把 `createMeshNamespace()` 塞进 `HostPorts.meshNamespace`（`@faicad/faijs-mesh/node` 的 `createNodeMeshPorts()`、`/browser` 的 `createBrowserMeshPorts()` 直接给），否则脚本里 `cad_mesh` 是未知标识符。两面之间只有两条跨界 op：`cad.fromMesh`（网格 → BREP，有损）与 `cad_mesh.fromBrep`（BREP → 网格）。`defineOp` 只收 `brep` 实现槽，`defineOp({ mesh, brep })` 不合法。
 
-> 2026-10-13 装配单点化：`createRuntime(ports)` 是**唯一 cad 装配点**——内置完整 cad 面（平台 + sketch + extra），`cad` 是**唯一保留绑定名**，宿主不得注册或覆盖。宿主仍可注册第三方库（`registerLib('<other>', ns)` 或 `createRuntime(ports, { myLib: ns })`）。旧装配入口（`createSketchCadNamespace`/`mergeSketchNamespace`/`createEditorCadNamespace`/`registerSketchSymbols`/`registerEditorSymbols`/`installEditorMeshProviders`）已删除。planegcs 求解器经 `setSketchSolverInitFn` 注入（对齐 occt/brepkit 的 `setXxxWasmInitFn` 模式）。
+**装配单点化**：`createRuntime(ports)` 是**唯一 cad 装配点**——内置完整 cad 面（平台 + sketch + extra），`cad` 是**唯一保留绑定名**，宿主不得注册或覆盖。宿主仍可注册第三方库（`registerLib('<other>', ns)` 或 `createRuntime(ports, { myLib: ns })`）。planegcs 求解器经 `setSketchSolverInitFn` 注入（对齐 occt/brepkit 的 `setXxxWasmInitFn` 模式）。
 
 ## 开发完成后的测试步骤
 
@@ -32,7 +30,7 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 
 **禁止手工编辑任何版本号**：`config.faijsVersion`、任何包的 `version`、任何 `@faicad/*` 依赖/peer range。全部由脚本改写。
 
-**这不是洁癖——手改已经造成过实际故障。** 2026-09-30 的 `7355c4a` 手改 `config.faijsVersion` 到 0.22.4（跳过 `set-version.mjs`），同一批改动里 `@faicad/faijs-cadquery` 的 `@faicad/faijs-sketch` peer 写成 `"*"` 而没有被规范化，`check-lockstep.mjs` 随即变红。**判据是脚本的出口，不是人的自觉**——所以 `check-lockstep` 是硬门禁，不是警告。
+**这不是洁癖——手改已经造成过实际故障。** 判据是脚本的出口，不是人的自觉——所以 `check-lockstep` 是硬门禁，不是警告。
 
 | 顺序 | 命令 | 作用 |
 |---|---|---|
@@ -81,14 +79,14 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 - **L2 编排** `cad-runtime/`：`CadRuntime` + `HostPorts`（csg/sdf/fonts/assets/events 注入接口）。
 - **L3 Host**：`node-host/`（fs）+ `browser-host/`（worker）。
 - **单链 BREP 执行**：库函数经 `defineOp({ brep })` 声明实现（`@faicad/faijs/sdk`，`brep` 是唯一实现槽）；op 调用时先过输入门禁（`needsSolid` / `paramDims`），再按 op 的 `engines` 白名单对当前 BREP 引擎做静态校验（不匹配抛 `BrepUnsupportedError`，`brep_mock` 豁免），然后执行 `brep` 实现——无运行时回退、无执行模式。BREP 链状态在 `brep/brep-chain.ts`。`cad_mesh`（`@faicad/faijs-mesh`）是独立维护的网格面，可以自由新增网格能力（如 `cad_mesh.sections`）。单位 mm、+Z 向上、角度弧度（按度写用 `DEGREE(x)`；契约见 `docs/api-contract.md`）。
-- **op 三分类**：① `defineOp({ brep })` op（cad 面主体，如 `box`/`union`/`fillet`——唯一实现槽 `brep`，`defineOp({ mesh, brep })` / `defineOp({ mesh })` 在构建期即抛错）；② compat op（`compatOp(fn, spec)`，如 `fuse`/`cut`/`extrude`——从早期 brepjs 投影（已内化为第一方代码），内核句柄 + Result 边界）；③ TS 兼容面纯投影（re-export，非 op——`Sketcher`/`Blueprint`/`draw` DSL、`ok`/`err`/`isErr` 组合子、子形状查询 `getFaces`/`getEdges`）。`compatOp` 和 `admitCompatLib` 的底层封装见 `docs/api-contract.md` § 7.7–7.8。
+- **op 三分类**：① `defineOp({ brep })` op（cad 面主体，如 `box`/`union`/`fillet`——唯一实现槽 `brep`，`defineOp({ mesh, brep })` / `defineOp({ mesh })` 在构建期即抛错）；② compat op（`compatOp(fn, spec)`，如 `fuse`/`cut`/`extrude`——内核句柄 + Result 边界）；③ TS 兼容面纯投影（re-export，非 op——`Sketcher`/`Blueprint`/`draw` DSL、`ok`/`err`/`isErr` 组合子、子形状查询 `getFaces`/`getEdges`）。`compatOp` 和 `admitCompatLib` 的底层封装见 `docs/api-contract.md` § 7.7–7.8。
 - **错误体系 = Result 原生**：对外 API 全面采用 `Result`/`BrepError` 体系（`ok`/`err`/`isOk`/`isErr`/`map`/`andThen`/`unwrap`）。TS 兼容面 Result 原样返回；cad 脚本面语句边界自动 unwrap（err → `ExecutionResult.failedAt`，存量 `.fai.js` 零修改）；库边界面经 `compatOp` 边界 unwrap。
 - **引擎定位**：faijs 区分 BREP 面（`cad`，精确几何）与网格面（`cad_mesh`，三角网格是正式数据而非预览）——两个独立命名空间，只在 `cad.fromMesh` / `cad_mesh.fromBrep` 处交汇。`cad` 只有 BREP 链。UI 层预览应采用更轻量级的方式实现（如幽灵渲染/叠加层），不应依赖"先用 mesh 拆解重建几何来充当预览"。
-- 入口：`@faicad/faijs` = `packages/core`（原根门面已删除，公开名由 core 升格继承，D2-A）。`packages/core/src/index.ts` 是引擎主入口，`createRuntime` 内置注入 `cad` 命名空间（不需要外部包装）。子路径包括 `/browser`（不含 node-host）/ `/node` / `/sdk` / `/api` / `/sketch` / `/extra` / `/brep/*` / `/topology/*` / `/occt-kernel/*` / `/primitives/*` 等（网格子路径在 `@faicad/faijs-mesh`）。浏览器构建里静态 import node-host 会 404——Node 专用代码一律从 `@faicad/faijs/node` 导入。
+- 入口：`@faicad/faijs` = `packages/core`。`packages/core/src/index.ts` 是引擎主入口，`createRuntime` 内置注入 `cad` 命名空间（不需要外部包装）。子路径包括 `/browser`（不含 node-host）/ `/node` / `/sdk` / `/api` / `/sketch` / `/extra` / `/brep/*` / `/topology/*` / `/occt-kernel/*` / `/primitives/*` 等（网格子路径在 `@faicad/faijs-mesh`）。浏览器构建里静态 import node-host 会 404——Node 专用代码一律从 `@faicad/faijs/node` 导入。
 
 ## 库开发者 vs 脚本开发者：两套 API 面，禁止混用
 
-faijs 同时服务两类人，他们看到的是**不同的 API 面**。混为一谈在本仓已经造成过一次真实事故（B3）：把内核实现的聚合对象当成 faijs 的公开 API 去 `import`。先确认自己在哪一侧，再决定能 import 什么。
+faijs 同时服务两类人，他们看到的是**不同的 API 面**。把内核实现的聚合对象当成 faijs 的公开 API 去 `import`是错误的。先确认自己在哪一侧，再决定能 import 什么。
 
 ### 一、脚本开发者（写 `.fai.js` 模型的人）
 
@@ -142,6 +140,7 @@ faijs 同时服务两类人，他们看到的是**不同的 API 面**。混为�
 
 ** git的提交信息必须用英文写，不准用中文。
 
+每次推送代码时，同时推送gitcode和github。并且本项目在github上配置了ci，要查看ci状态并修复可能的错误。
 
 ## BREP 术语约定
 
@@ -162,7 +161,7 @@ faijs 同时服务两类人，他们看到的是**不同的 API 面**。混为�
 
 如果用户说写方案，那么整个会话过程中都只写方案。用户让你改的任何东西，意思都是在方案中修改。除非用户明确说开始实施、开始写代码。
 
-**JSDoc 只写唯一的标准写法。** 兼容写法、语法糖、历史别名和 `@deprecated` 写法不得出现在 JSDoc 的说明、`@param` 描述或示例中；它们只是运行时兜底，用于防止调用方（尤其是 AI）未细读文档、按自己的理解写错时仍能执行，并通过错误提示引导回标准写法。
+**JSDoc 只写唯一的标准写法。** 兼容写法、语法糖、历史别名和 `@deprecated` 写法不得出现在 JSDoc 的说明、`@param` 描述或示例中；它们只是运行时兜底，用于防止调用方（尤其是 AI）未细读文档、按自己的理解写错时仍能执行。
 
 ## 文档管理
 

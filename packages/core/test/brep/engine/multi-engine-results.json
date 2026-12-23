@@ -250,9 +250,9 @@
       "op": "loft",
       "engine": "occt",
       "bbox": [
-        10.0000002,
-        10.0000002,
-        10.000000199999999
+        10,
+        10,
+        10
       ],
       "status": "pass"
     },
@@ -610,8 +610,8 @@
       "op": "gridPattern",
       "engine": "brepkit-2.129.15",
       "bbox": [
-        10,
-        10,
+        20,
+        20,
         30
       ],
       "status": "pass"
@@ -1076,8 +1076,8 @@
       "op": "gridPattern",
       "engine": "brepkit-4.1.49",
       "bbox": [
-        10,
-        10,
+        20,
+        20,
         30
       ],
       "status": "pass"
@@ -1542,8 +1542,8 @@
       "op": "gridPattern",
       "engine": "brepkit-4.0.32",
       "bbox": [
-        10,
-        10,
+        20,
+        20,
         30
       ],
       "status": "pass"

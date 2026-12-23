@@ -1,3 +1,7 @@
+# DISABLED (2026-12-22): trusted publishing not yet configured on npmjs.com (@faicad/faijs ->
+# Settings -> Publishing), so this workflow failed on every push.
+# To re-enable: configure the trusted publisher, rename this file back to publish.yml.
+
 # npm Trusted Publishing (OIDC) — no NPM_TOKEN secret is needed.
 # Prerequisite: each @faicad/* package must register a trusted publisher on
 # npmjs.com (package Settings -> Publishing):
