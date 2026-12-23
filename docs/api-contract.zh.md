@@ -1171,7 +1171,11 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 
 ### 20.3 `cad.evolution(shape)`
 
-返回最近一次特征操作的面级演化快照 `ShapeEvolution`：`op`、`coverage`、`records[]`（`role`、`type`、`fromRoles`、`from`）、`generated`、`modified`、`deleted`、`unchanged` 与 `unattributed`。快照为纯 JSON 数据，不含会话 hash；`ExecutionResult.evolution` 按输出名提供同一快照。
+返回最近一次特征操作的演化快照 `ShapeEvolution`：`op`、`coverage`（`'none' | 'roles' | 'exact'`）、`records[]`，以及分组视图 `generated`、`modified`、`deleted`、`unchanged` 与 `unattributed`。记录遵循 hash 键四关系契约：每条记录携带 `relation`（`'generated' | 'modified' | 'deleted' | 'unchanged'`）、`from` / `to` 面引用与 `inputIndex` / `inputOrdinal` 归属，使 `subtract`、`union` 等多输入操作能区分记录来自哪个输入。快照为纯 JSON 数据，不含会话 hash；`ExecutionResult.evolution` 按输出名提供同一快照。`coverage` 仅在 op 附带经核验的面映射时为 `'exact'`，仅有角色表时为 `'roles'`，基本体或缺少映射的路径为 `'none'`。
+
+存在原生子形状历史时附带可选边级数据：`edges` 分组给出 `modified`、`generated`、`deleted`、`unchanged` 边条目，含 `inputIndex`、`inputOrdinal` 与 `targets[]`（`kind: 'face' | 'edge' | 'vertex'`、`hash`、`outputOrdinal` 与 `ref`）；`caps` 给出 `first` / `last` 端盖面引用；`spineFaces` 列出由 `(spineEdgePos, profileEdgePos)` 联合生成的扫掠面。空的边组与端盖组直接省略，不输出空数组。
+
+`cad.evolutionImages(snapshot, { inputIndex?, kind, ordinals })` 把输入面/边序号映射到结果拓扑引用：面查询只返回 `modified` 与 `unchanged` 记录的 `to` 面引用；边查询只返回 `edges.modified` 与 `edges.unchanged` 的目标引用。`generated` 与 `deleted` 被排除，`inputIndex` 缺省为 `0`。
 
 ### 20.4 体检与导入导出诊断
 
@@ -1190,3 +1194,7 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 - `compareStepBuffers` 默认 `pairingStrategy: 'fingerprint'`（可选 `'com' | 'index'`），报告含 `engineVersion` 与 `compareOptions`，`booleanDiff.diagnostics` 增加 `residualBbox` / `suspectCause` 与源容差摘要；`suspectCause` 仅为诊断解释，不改 `equivalent` 判定。
 - `cad.compound({ members, dedupe? })` 默认按逐成员出现次数统计；`dedupe: false` 时同一顶层句柄字面重复会 materialize 独立 TShape（`faceDetails` 随之看到重复面），`dedupe: true` 按 `kernel.isSame` 去重并保持唯一 TShape 口径。`cad.fillet` 支持 `edges: 'all'`。
 - 纯文本几何提取 `analyzeStepGeometry(input, { world: true })` 与 `applyStepWorldTransforms(input, report)` 按 STEP `ITEM_DEFINED_TRANSFORMATION` / 装配关系把逐面报告变换到世界坐标；`faijs-step/scripts/analyze_geom.mjs --world` 复用该核心实现。
+
+### 20.7 曲面 UV 映射 op（`edgeOn`、`wireOn`、`faceOn`）
+
+`cad.edgeOn(hostFace, edges, opts?)`、`cad.wireOn(hostFace, wires, opts?)` 与 `cad.faceOn(host, faces, opts?)` 把输入曲线/线框/面映射到宿主曲面：直接读取输入曲线点的 `(x, y)` 作为曲面 `(u, v)`（不做空间投影，忽略 `z`）。宿主必须解析为唯一面；未指定单面的多面实体报宿主面数量错误，不静默取第一面。`opts` 支持 `{ tol?: number, samples?: number }`（默认 `1e-6` 与 `20`）。这些 op 仅支持 OCCT（`engines: ['occt']`），保留闭合/周期曲线（含跨 seam 的周期 U unwrap），折叠边抛 `E_EDGE_ON_DEGENERATE`，单输入返回单个 Face/Edge/Wire Shape，多输入返回 Compound。`wireOn` 将 wire 固定到宿主面，`faceOn` 把内环作为孔加入并按面 UV 中点处的宿主法向定向。
