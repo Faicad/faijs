@@ -43,6 +43,7 @@ import { BREP_ENGINE_IDS, type BrepEngineId, type BrepHandle } from './brep/engi
 import type { DimName, DimDecl, DimSpec } from './units'
 import type { OpArgKeySpec } from './lang/arg-key-spec'
 import { type Provenance, runtimeLineage } from './topology/naming/lineage'
+import type { EvolutionSource } from './topology/evolution-types'
 import { flushPendingPmi, registerPmiParents, registerPmiTransform } from './api/pmi/registry'
 import type { PmiAffine } from './api/pmi/affine'
 import { cadKernelOf } from './api/cad-kernel-map'
@@ -80,10 +81,11 @@ export function isGeometryInput(v: unknown): v is Shape {
  * several defineOps within one statement, and only the first one must register.
  */
 
-/** BREP implementation result: a raw handle, or a handle plus face evolution. */
+/** BREP implementation result: a raw handle, or a handle plus face/edge evolution. */
 export interface BrepResult {
   solid: BrepHandle
   faceEvolution?: Map<number, number[]>
+  evolutionSource?: EvolutionSource
 }
 
 /** Product of a BREP implementation: a raw handle, { solid, faceEvolution }, a wrapped Shape, or (with `outputs`) a record of named products. */
@@ -244,6 +246,16 @@ paramDims?: Record<string, DimDecl>
 export const DUAL_OP_META = '__faijs__dualOp'
 
 type MetaCarrier = { [DUAL_OP_META]?: DualOpMeta }
+
+/** Collect the geometry shapes produced by an op product (single shape or shape array). */
+function outputShapesOf(out: unknown): Shape[] {
+  if (isShape(out)) return [out]
+  if (Array.isArray(out)) return out.filter((v): v is Shape => isShape(v))
+  return []
+}
+
+/** Nesting depth of active wrapped op calls (outermost call builds snapshots). */
+let activeOpDepth = 0
 
 function wrapBrepOne(v: unknown): Shape {
   if (isShape(v)) return v
@@ -563,6 +575,9 @@ export function defineOp<A extends unknown[]>(
     ) as A
     // Read-only op trace (M1, op-trace.ts): undefined when no trace is active.
     const traceFrame = traceEnterOp(opPublicNameOf(wrapped) ?? opLabel(meta), callArgs as unknown[])
+    const opDepth = activeOpDepth
+    activeOpDepth += 1
+    try {
     try {
     // Geometry inputs: identity-or-structure auto collection (execution-time
     // read, same nature as hasBrep — decided before the implementation runs).
@@ -681,21 +696,34 @@ export function defineOp<A extends unknown[]>(
     // 演化在几何算完那一刻可得（fromBrep → slot.faceEvolution），事后补挂不参与
     // N3 的内容比较（lineage.ts 设计如此）。无演化（identity/construct 等无历史
     // 输出）时跳过——identity 类推进不依赖演化，construct 词汇在节点 provenance 里。
-    const firstOut = typeof out === 'object' && out !== null ? Object.values(out)[0] : out
-    const outShape = (typeof firstOut === 'object' && firstOut !== null ? firstOut : undefined) as Shape | undefined
-    const evolution = outShape ? getSlot(outShape)?.faceEvolution : undefined
-    if (outShape && anchor) {
-      // Public evolution snapshot (cad.evolution): exact from faceEvolution when the
-      // kernel returned history, otherwise role-only coverage. Captured once here so
-      // the query is O(1) and JSON-safe.
+    const outShapes = outputShapesOf(out)
+    const outShape = outShapes[0]
+    // Public evolution snapshots (cad.evolution): captured once here so the query
+    // is O(1) and JSON-safe. Only the outermost op call builds snapshots (nested op
+    // calls inside an implementation are intermediate products). Works for direct
+    // API calls without a runtime statement anchor as well as script execution.
+    if (opDepth === 0 && outShapes.length > 0) {
       const { buildEvolutionSnapshot } = await import('./topology/evolution-query')
-      const snapshot = buildEvolutionSnapshot(meta.name ?? null, inputs, outShape, evolution)
-      const oslot = getSlot(outShape) ?? {}
-      oslot.evolution = snapshot
-      getRuntimeState().slots.set(outShape, oslot)
+      for (const shape of outShapes) {
+        const oslot = getSlot(shape) ?? {}
+        const evolution = oslot.faceEvolution
+        const source = oslot.evolutionSource as EvolutionSource | undefined
+        oslot.evolution = buildEvolutionSnapshot(
+          opPublicNameOf(wrapped) ?? meta.name ?? null,
+          inputs,
+          shape,
+          evolution,
+          source,
+        )
+        getRuntimeState().slots.set(shape, oslot)
+      }
     }
-    if (outShape && evolution) {
-      runtimeLineage.attachEvolution(asStmtId(anchor!.id), evolution)
+    if (anchor) {
+      for (const shape of outShapes) {
+        const oslot = getSlot(shape)
+        const lineageEvo = oslot?.faceEvolution ?? (oslot?.evolutionSource as EvolutionSource | undefined)?.hash
+        if (lineageEvo) runtimeLineage.attachEvolution(asStmtId(anchor.id), lineageEvo)
+      }
     }
     // 1.10 前置③：part 键的 roleTable 旁挂在这里记录（不是 fromBrep）——
     // impl 返回后 anchor.outputs 名字已定，而 fromBrep 时刻 shape 还未被
@@ -720,6 +748,9 @@ export function defineOp<A extends unknown[]>(
     } catch (err) {
       traceSettleOp(traceFrame, undefined, err)
       throw err
+    }
+    } finally {
+      activeOpDepth -= 1
     }
   }
 

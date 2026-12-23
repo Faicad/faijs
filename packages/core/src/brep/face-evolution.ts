@@ -22,6 +22,8 @@
 
 import type { BrepHandle, BrepEvolutionData } from './engine/types'
 import type { BrepEngineApi } from './engine/primitives'
+import type { HashEvolution } from '../topology/evolution-types'
+export type { HashEvolution } from '../topology/evolution-types'
 import { getOcctKernel, type ShapeHandle } from '../occt-kernel/occtKernel'
 // D3：cut/intersect 的新面判定分叉——occt/brepkit 的演化是权威 BOP 历史（hash 差集），
 // smlib 是集合差（必须几何对账）。引擎事实读 native-history，不探测实现面。
@@ -140,19 +142,6 @@ export function decodeEvolution(
   return evolution
 }
 
-
-/**
- * Hash 键面演化：输入面 hash → 输出面 hash 列表（1→多分裂时多个）。
- *
- * 与序号键 FaceEvolution 并列、同源（同一次 *WithHistory 打包结果解出），
- * 一个供 role 传播（hash 键）、一个供选择器/文本（序号键），零额外 wasm 调用。
- */
-export interface HashEvolution {
-  /** 输入面 hash → 输出面 hash 列表（1→多分裂时多个）。 */
-  readonly modified: ReadonlyMap<number, readonly number[]>
-  /** 输入面中已不存在的面 hash。 */
-  readonly deleted: ReadonlySet<number>
-}
 
 /**
  * 把 BrepEvolutionData 解码为 hash 键演化（§2.4）。
@@ -456,7 +445,7 @@ export function booleanWithRoleTable(
   tableA: ReadonlyMap<unknown, unknown>,
   tableB: ReadonlyMap<unknown, unknown>,
   outStmt: string,
-): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
+): { result: BrepHandle; faceEvolution: FaceEvolution; hashEvolution: HashEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
   // D3 hash 透传：并集喂内核，A/B 两侧列表留给拆流（不再重复 subShapeHashes）。
   const { union: inputHashes, hashesA, hashesB } = getUnionFaceHashes(kernel, a, b)
   let evo: BrepEvolutionData
@@ -465,6 +454,7 @@ export function booleanWithRoleTable(
   else evo = kernel.intersectWithHistory(a, b, inputHashes, HASH_UPPER_BOUND)
 
   const faceEvolution = decodeEvolution(kernel, evo, a, evo.result)
+  const hashEvolution = decodeHashEvolution(evo)
 
   // A/B 拆流 → 各自传播 → 合表（§3.4）
   const { a: evoA, b: evoB } = splitHashEvolutionByOrigin(evo, hashesA, hashesB)
@@ -543,7 +533,7 @@ export function booleanWithRoleTable(
     registerCutNewFacesByGeom(kernel, op, a, b, evo.result, merged, outStmt)
   }
 
-  return { result: evo.result, faceEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, merged, touched) }
+  return { result: evo.result, faceEvolution, hashEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, merged, touched) }
 }
 
 /** 收集若干演化的「触及集」：全部 modified 输出面 hash（结果侧）并集，D3 hash 定向刷新用。 */
@@ -856,11 +846,11 @@ export function cutWithHistoryBrep(
   kernel: BrepEngineApi,
   a: BrepHandle,
   b: BrepHandle,
-): { result: BrepHandle; faceEvolution: FaceEvolution } {
+): { result: BrepHandle; faceEvolution: FaceEvolution; hashEvolution: HashEvolution } {
   const inputHashes = getUnionFaceHashes(kernel, a, b).union
   const evo = kernel.cutWithHistory(a, b, inputHashes, HASH_UPPER_BOUND)
   const faceEvolution = decodeEvolution(kernel, evo, a, evo.result)
-  return { result: evo.result, faceEvolution }
+  return { result: evo.result, faceEvolution, hashEvolution: decodeHashEvolution(evo) }
 }
 
 /**
@@ -874,11 +864,11 @@ export function fuseWithHistoryBrep(
   kernel: BrepEngineApi,
   a: BrepHandle,
   b: BrepHandle,
-): { result: BrepHandle; faceEvolution: FaceEvolution } {
+): { result: BrepHandle; faceEvolution: FaceEvolution; hashEvolution: HashEvolution } {
   const inputHashes = getUnionFaceHashes(kernel, a, b).union
   const evo = kernel.fuseWithHistory(a, b, inputHashes, HASH_UPPER_BOUND)
   const faceEvolution = decodeEvolution(kernel, evo, a, evo.result)
-  return { result: evo.result, faceEvolution }
+  return { result: evo.result, faceEvolution, hashEvolution: decodeHashEvolution(evo) }
 }
 
 /**
@@ -892,11 +882,11 @@ export function intersectWithHistoryBrep(
   kernel: BrepEngineApi,
   a: BrepHandle,
   b: BrepHandle,
-): { result: BrepHandle; faceEvolution: FaceEvolution } {
+): { result: BrepHandle; faceEvolution: FaceEvolution; hashEvolution: HashEvolution } {
   const inputHashes = getUnionFaceHashes(kernel, a, b).union
   const evo = kernel.intersectWithHistory(a, b, inputHashes, HASH_UPPER_BOUND)
   const faceEvolution = decodeEvolution(kernel, evo, a, evo.result)
-  return { result: evo.result, faceEvolution }
+  return { result: evo.result, faceEvolution, hashEvolution: decodeHashEvolution(evo) }
 }
 
 // ─── 变换操作面演化 ───

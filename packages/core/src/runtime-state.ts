@@ -288,6 +288,8 @@ export interface ShapeSlot {
   /** BREP 精度链句柄（cad 面唯一的链身份）。 */
   solid?: unknown
   faceEvolution?: Map<number, number[]>
+  /** Structured evolution source attached by the producing op (hash/edge/caps). */
+  evolutionSource?: unknown
   /** Public JSON-safe evolution snapshot (cad.evolution) captured after the producing op. */
   evolution?: unknown
   /**

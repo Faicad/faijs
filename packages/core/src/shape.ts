@@ -251,6 +251,7 @@ function attachBrep(s: Shape, holder: BrepHolder): void {
   const nativeRef = adoptNativeHandle(holder.solid)
   if (nativeRef) slot.nativeRef = nativeRef
   if (holder.faceEvolution) slot.faceEvolution = holder.faceEvolution
+  if (holder.evolutionSource) slot.evolutionSource = holder.evolutionSource
   // 【缺省方向改造】平面法向提示（extrude 缺省方向的来源）：随 BREP 产物登记，
   // 变换链（translate/rotate/scale/mirror）负责共变传播。仅在存在时写入。
   if (holder.planeNormal) slot.planeNormal = holder.planeNormal
@@ -282,6 +283,8 @@ function attachBrep(s: Shape, holder: BrepHolder): void {
 export interface BrepHolder {
   solid: unknown
   faceEvolution?: Map<number, number[]>
+  /** Structured evolution source (hash-keyed face map, edge items, caps). */
+  evolutionSource?: unknown
   /**
    * 1.10 前置③：产形 op 交付 role 表的唯一入口。fromBrep 把它**旁挂到血缘图**
    * （语句键 + part 键）；slot 侧的缓存存储已删（ShapeSlot 不再有该字段）。

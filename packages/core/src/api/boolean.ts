@@ -14,6 +14,7 @@ import { isMeshShape } from '../shape/types'
 import { solidToShape } from '../brep/brep-ops'
 import {
   booleanWithRoleTable,
+  type HashEvolution,
 } from '../brep/face-evolution'
 import { getCurrentStmt, getConfiguredBrepEngineId, nameOf, reportRuntimeNotice } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
@@ -176,6 +177,7 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
 
   let resultSolid: BrepHandle
   let lastEvolution: Map<number, number[]> | undefined
+  let lastHashEvolution: HashEvolution | undefined
   let roleTable: ReadonlyMap<unknown, unknown> | undefined
 
   // 链式布尔：每步 target（累积结果）与下一个 tool 合流
@@ -339,6 +341,7 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
       }
       resultSolid = r.result
       lastEvolution = r.faceEvolution
+      lastHashEvolution = boolIdx.length === 2 ? r.hashEvolution : undefined
       roleTable = r.roleTable
     } else {
       // 裸布尔降级路径：几何正确，但无面演化、无 roleTable 传播（如实降级，不伪造映射）。
@@ -409,7 +412,11 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
   )
   return fromBrep(
     solidToShape(kernel, resultSolid),
-    lastEvolution ? { solid: resultSolid, faceEvolution: lastEvolution, roleTable } : { solid: resultSolid, roleTable },
+    lastHashEvolution
+      ? { solid: resultSolid, faceEvolution: lastEvolution, evolutionSource: { hash: lastHashEvolution }, roleTable }
+      : lastEvolution
+        ? { solid: resultSolid, faceEvolution: lastEvolution, roleTable }
+        : { solid: resultSolid, roleTable },
   )
 }
 

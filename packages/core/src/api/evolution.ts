@@ -7,7 +7,17 @@
 import type { Shape } from '../shape/types'
 import { evolutionOf, type ShapeEvolution } from '../topology/evolution-query'
 
-export type { ShapeEvolution, EvolutionRecord } from '../topology/evolution-query'
+export type {
+  CapsEvolution,
+  EdgeSubShapeEvolution,
+  EvolutionRecord,
+  EvolutionRef,
+  ShapeEvolution,
+  SubShapeEvolutionItem,
+  SubShapeKind,
+  SubShapeSource,
+  SubShapeTarget,
+} from '../topology/evolution-query'
 
 /**
  * 查询形状的面演化记录（纯数据，可 JSON 序列化）。
