@@ -58,7 +58,7 @@ async function run(code: string) {
     includeConsumed: true,
   })
   const byName = new Map(roster.map((m) => [m.name, m]))
-  const shapeOf = (n: string) => r.outputs.get(asPartName(n)) as Shape
+  const shapeOf = (n: string) => r.outputs!.get(asPartName(n)) as Shape
   return { r, byName, shapeOf }
 }
 
