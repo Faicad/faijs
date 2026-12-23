@@ -115,9 +115,10 @@ test.describe('faijs demo', () => {
     await expect(page).toHaveTitle('faijs — CAD Scripting Demo')
     await expect(page.locator(SELECTOR.editor)).toHaveValue(/cad\.box\(20 \* MM, 20 \* MM, 20 \* MM, \{ pnt: \[-10 \* MM, -10 \* MM, -10 \* MM\] \}\)/)
     await expect(page.locator(SELECTOR.exampleSelect)).toHaveValue('box-boolean')
-    // 下载按钮初始为 disabled（尚无成功运行结果）
-    await expect(page.locator(SELECTOR.btnStep)).toBeDisabled()
-    await expect(page.locator(SELECTOR.btnStl)).toBeDisabled()
+    // 页面加载后 demo 会自动运行默认示例，成功产出几何即启用导出按钮。
+    // 「运行前 disabled」只是自动运行开始前的一瞬间，无法确定性断言（赛跑必flaky）；
+    // brep-only 示例下 mesh 链路无产出 → STL 保持 disabled（见 gears/sheetmetal 用例）。
+    await expect(page.locator(SELECTOR.btnStep)).toBeEnabled({ timeout: 60_000 })
   })
 
   test('加载后自动运行默认示例，状态栏显示 OK 与形状统计', async ({ page }) => {
