@@ -28,6 +28,8 @@ import { tryPlanarRuledLoft } from './internal/planar-ruled-loft'
 export interface LoftOptions {
   /** 直线插值（ruled）。默认 true。 */
   ruled?: boolean
+  /** 输出形态：'solid'（默认，闭合成实体）或 'surface'（仅蒙皮壳体，走 kernel.loftShell）。 */
+  as?: 'solid' | 'surface'
   /** 终点（退化到点的蒙皮）。 */
   endPoint?: readonly [number, number, number] | { x: number; y: number; z: number }
   /**
@@ -51,12 +53,18 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
   if (!Array.isArray(sections) || sections.length === 0) {
     throw new Error('E_LOFT_NO_SECTIONS: loft requires a non-empty array of section shapes')
   }
-  const { ruled = true, endPoint, closed = false } = opts ?? {}
+  const { ruled = true, endPoint, closed = false, as = 'solid' } = opts ?? {}
+  if (as !== 'solid' && as !== 'surface') {
+    throw new Error(`E_LOFT_BAD_AS: loft opts.as must be 'solid' or 'surface', got ${JSON.stringify(as)}`)
+  }
   if (closed && endPoint !== undefined) {
     throw new Error('E_LOFT_CLOSED_ENDPOINT: closed loft cannot take endPoint')
   }
   if (closed && sections.length < 3) {
     throw new Error('E_LOFT_CLOSED_SECTIONS: closed loft needs at least 3 sections')
+  }
+  if (as === 'surface' && endPoint !== undefined) {
+    throw new Error('E_LOFT_SURFACE_ENDPOINT: loft with as:"surface" cannot take endPoint')
   }
   const kernel = getOcctBrepApi()
   // 每截面：wire 直用；面取外环（孔环不参与放样）。
@@ -66,11 +74,20 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
   const analysis = analyzeLoftInput(kernel, wireViews, ruled, opts?.diagnose, 'loft')
   // 两平行平面多边形截面 + ruled：直接构造纯平面侧片（避免 OCCT ruled loft 产出 B 样条面）。
   // 不适用时返回 applied:false 交回既有内核路径；拓扑不匹配/四边形不共面会显式报错。
-  if (ruled && !closed && endPoint === undefined && sections.length === 2) {
+  if (as === 'solid' && ruled && !closed && endPoint === undefined && sections.length === 2) {
     const planar = tryPlanarRuledLoft(kernel, sections, { diagnose: opts?.diagnose })
     if (planar.applied) return planar.shape
   }
   try {
+    if (as === 'surface') {
+      // Shell-only output: reuse the same loftShell primitive that closed loft
+      // already relies on; never call makeSolid/sew.
+      const loop = closed
+        ? [...wireViews.map((w) => w.wrapped), wireViews[0]!.wrapped]
+        : wireViews.map((w) => w.wrapped)
+      const shell = kernel.loftShell(loop, ruled)
+      return fromBrep(solidToShape(kernel, shell), { solid: shell })
+    }
     if (closed) {
       // Repeat the first section, loft as an open shell, sew the seam, then solidify.
       const loop = [...wireViews.map((w) => w.wrapped), wireViews[0]!.wrapped]
@@ -120,9 +137,9 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
  *       `E_LOFT_PLANAR_RULED_UNSUPPORTED`（不支持纯平面直纹），不静默产出 B 样条面；
  *       含曲线/样条或非平行截面仍走既有内核路径。brepkit 链对顶点数不一致的截面（如圆 → 方）
  *       由内核重采样兜底，直接可达。
- * @returns Shape 放样体。
+ * @returns Shape 放样体；`as: 'surface'` 时为只含蒙皮壳的 surface/shell（非实体）。
  * @param sections - 有序截面集合（wire 或面；面取其外环）。type:Shape[] required:true
- * @param opts - 放样配置（ruled / endPoint）。type:LoftOptions required:false
+ * @param opts - 放样配置（ruled / endPoint / as，`as:'surface'` 复用 `loftShell`，`closed:true` 输出闭合壳体）。type:LoftOptions required:false
  * @example
  * const bottom = cad.profile({ contours: [{ segments: [
  *   { kind: 'line', x1: -5, y1: -5, x2: 5, y2: -5 },

@@ -34,7 +34,7 @@ import { reportRuntimeNotice } from '../runtime-state'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { resolvePlane, reportSketchFrame, planeSpecName, type PlaneSpec } from './sketch-on-plane'
 import { OpError } from './internal/result-unwrap'
-import { ensureClosedBlueprints } from './internal/contour-closure'
+import { ensureClosedBlueprints, assertWireNotTruncated } from './internal/contour-closure'
 import { FaijsError } from './faijs-error'
 
 // ── 参数形状（与 fcstd Contour 结构相同，避免引擎依赖端口层）──
@@ -97,6 +97,8 @@ export interface ProfileCenterStartEndArcSeg {
   x2: number
   y2: number
   direction: 'short' | 'long' | 'ccw' | 'cw'
+  /** `'strict'` (default) validates equidistance; `'endpoints'` projects the center onto the endpoints' perpendicular bisector. */
+  fit?: 'strict' | 'endpoints'
 }
 
 /** 起点 + 弧上一点 + 终点的三点圆弧段。 */
@@ -300,6 +302,13 @@ export interface ProfileParams {
    * 默认 false，不进入普通错误输出。
    */
   diagnose?: boolean
+  /**
+   * 显式端点吸附位移预算（mm，默认 0，上限 1e-6）。仅作为允许移动 line 端点的位移上限，
+   * 不是残余闭合判据：吸附后实际残余间隙必须 <= 1e-7 mm (WIRE_JOIN_TOL) 才放行；
+   * 两侧都是参数弧时不能靠调角度消除径向差，报 `E_PROFILE_OPEN` 并提示 `threePointArc` /
+   * `centerStartEndArc({ fit: 'endpoints' })`。
+   */
+  snapTolerance?: number
 }
 
 // ── 参数自校验 ──
@@ -464,7 +473,8 @@ const ARC_FIELD_RULES: Record<string, ArcFieldRule> = {
   centerSweepArc: { required: ['cx', 'cy', 'radius', 'startAngle', 'sweepAngle'] },
   centerStartEndArc: {
     required: ['cx', 'cy', 'x1', 'y1', 'x2', 'y2', 'direction'],
-    enums: { direction: ['short', 'long', 'ccw', 'cw'] },
+    optional: ['fit'],
+    enums: { direction: ['short', 'long', 'ccw', 'cw'], fit: ['strict', 'endpoints'] },
   },
   threePointArc: { required: ['x1', 'y1', 'xm', 'ym', 'x2', 'y2'] },
   radiusArc: {
@@ -645,6 +655,7 @@ export function buildProfileShape(params: ProfileParams): Shape {
   const closedBlueprints = ensureClosedBlueprints(rawBlueprints, {
     op: 'profile',
     close: params.close === true,
+    snapTolerance: params.snapTolerance,
   })
   const organised = organiseBlueprints(closedBlueprints)
 
@@ -727,7 +738,9 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): Re
       }
     }
   }
-  return kernel.makeWire(edges)
+  const wire = kernel.makeWire(edges)
+  assertWireNotTruncated(kernel, wire, 'profile', 'profile contour', edges.length, bp.curves.length)
+  return wire
 }
 
 /**
@@ -742,9 +755,10 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): Re
  * @qual ok
  * @name profile
  * @returns Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 线框（运行期 kind 为 `wire` / `edge`，多链为 `compound`）。
- * @param params.contours - 有序 2D 轮廓（线段/圆弧；外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。type:ProfileLoop[]|Blueprint|Blueprint[] required:true
+ * @param params.contours - 有序 2D 轮廓环（外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。每段 kind 可为：line；centerAngleArc / centerSweepArc / centerStartEndArc / threePointArc / radiusArc / sagittaArc / tangentArc / tangentRadiusArc / arc（兼容别名）；spline（NURBS 控制数据，first/last 为基曲线参数轴裁剪，省略即全曲线）；ellipse / hyperbola / parabola。STEP 端点/中段取证重建优先 threePointArc 或 centerStartEndArc({ fit: 'endpoints' })；纯参数化设计（已知圆心半径角度）用 centerAngleArc；centerStartEndArc 的 fit 默认 'strict' 保持等距校验。type:ProfileLoop[]|Blueprint|Blueprint[] required:true
  * @param params.as - 产物形态：'face'（默认）构面；'wire' 逐链交 wire（单链 1D 线框，多链 compound）。type:'face'|'wire' required:false
  * @param params.close - 构面时自动闭合轮廓：默认 false，首尾不重合抛 E_PROFILE_OPEN；true 时补一条首尾直线边并报 I_PROFILE_AUTO_CLOSED。type:boolean required:false
+ * @param params.snapTolerance - 显式端点吸附位移预算（mm，默认 0，上限 1e-6）。只移动相邻 line 端点，不改参数弧圆心/半径；吸附后残余间隙必须 <= 1e-7 mm；两侧均为参数弧时失败并提示 threePointArc / centerStartEndArc({ fit: 'endpoints' })。type:number required:false
  * @param params.plane - 目标平面：平面名字符串（'XY'（缺省）/ 'YZ' / 'ZX' / 'XZ' / 'YX' / 'ZY' / 'front' / …，命名与方向表与 CadQuery Plane.named 一致）或 `{ origin, normal, xAxis }` 坐标系（与 `cad.sketchOnPlane` 同口径）。XZ 法向 -Y，ZX 法向 +Y。type:string|object required:false
  * @param params.diagnose - true 时输出 I_PROFILE_PLANE_NORMAL 信息提示面法向与 extrude 缺省方向（默认 false）。type:boolean required:false
  * @example

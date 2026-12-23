@@ -62,11 +62,14 @@ export function assertFilletParams(
   opts?: EdgeSelectorCheckOptions,
 ): void {
   const edges = params.edges
-  const list = typeof edges === 'string' || isSelection(edges) ? [edges] : (edges as unknown[])
-  if (typeof edges !== 'string' && !isSelection(edges) && (!Array.isArray(edges) || list.length === 0)) {
-    throw new Error('E_FILLET_NO_EDGES: fillet requires at least one edge')
-  }
-  for (const e of list) {
+  if (edges === 'all') {
+    // explicit sentinel: fillet every non-seam edge
+  } else {
+    const list = typeof edges === 'string' || isSelection(edges) ? [edges] : (edges as unknown[])
+    if (typeof edges !== 'string' && !isSelection(edges) && (!Array.isArray(edges) || list.length === 0)) {
+      throw new Error('E_FILLET_NO_EDGES: fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / ">Z or <Z" combination')
+    }
+    for (const e of list) {
     if (isSelection(e)) {
       if (e.kind !== 'edge') {
         throw new Error(`E_FILLET_BAD_EDGE_REF: fillet requires an edge Selection (got ${e.kind})`)
@@ -92,6 +95,7 @@ export function assertFilletParams(
     if (!Array.isArray(faces) || faces.length !== 2) {
       throw new Error('E_FILLET_BAD_EDGE_REF: EdgeTopoRef.faces must be a two-entry RoleQualifier pair')
     }
+  }
   }
   const radius = params.radius
   if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0) {
@@ -122,20 +126,39 @@ function resolveFilletEdges(
   ctx: ResolutionContext | undefined,
   kernel: ReturnType<typeof getBrepApi>,
 ): BrepHandle[] {
+  if (edges === undefined) {
+    throw new Error('E_FILLET_NO_EDGES: fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / ">Z or <Z" combination')
+  }
+  if (edges === 'all') {
+    const hs = resolveEdgeSelection(input, undefined) as BrepHandle[]
+    const ctxInfo = edgeSelectionContext(input, kernel, ctx)
+    const kept = hs.filter((h) => !isSeamEdge(h, ctx, kernel))
+    if (kept.length === 0) {
+      throw new SelectionEmptyError(`fillet edges:'all' matched 0 of ${ctxInfo.edgeCount} edges (${ctxInfo.skippedSeams} seam/degenerate edge(s) skipped; examples: >Z, <Z, |Z)`)
+    }
+    return dedupeHandles(kept, kernel)
+  }
   const list = typeof edges === 'string' || isSelection(edges) ? [edges] : (edges as unknown[])
-  const out: BrepHandle[] = []
+  let skippedSeams = 0
+  const isSeam = (h: BrepHandle): boolean => {
+    const seam = isSeamEdge(h, ctx, kernel)
+    if (seam) skippedSeams++
+    return seam
+  }
   const push = (h: BrepHandle) => {
     if (!out.some((o) => kernel.isSame(o, h))) out.push(h)
   }
-  const isSeam = (h: BrepHandle): boolean => {
-    const ord = ctx?.edges?.find((e) => e.handle !== undefined && kernel.isSame(e.handle, h))?.ordinal
-    if (ord === undefined) return false
-    return (ctx?.edgeFaceAdjacency?.[ord - 1]?.length ?? 0) < 2
-  }
+  const out: BrepHandle[] = []
   for (const item of list) {
     if (typeof item === 'string') {
       const hs = resolveEdgeSelection(input, item) as BrepHandle[]
-      if (hs.length === 0) throw new SelectionEmptyError(`fillet selector "${item}"`)
+      if (hs.length === 0) {
+        const ctxInfo = edgeSelectionContext(input, kernel, ctx)
+        throw new SelectionEmptyError(
+          `fillet selector "${item}" matched 0 of ${ctxInfo.edgeCount} edges; ` +
+          `available selector examples: >Z, <Z, |Z; ${skippedSeams + ctxInfo.skippedSeams} seam/degenerate edge(s) filtered`,
+        )
+      }
       for (const h of hs) if (!isSeam(h)) push(h)
     } else if (isSelection(item)) {
       if (item.kind !== 'edge') {
@@ -148,8 +171,52 @@ function resolveFilletEdges(
       push(resolveEdge(ctx, item as EdgeTopoRef))
     }
   }
-  if (out.length === 0) throw new SelectionEmptyError('fillet')
+  if (out.length === 0) {
+    const ctxInfo = edgeSelectionContext(input, kernel, ctx)
+    throw new SelectionEmptyError(
+      `fillet matched 0 of ${ctxInfo.edgeCount} edges (${skippedSeams + ctxInfo.skippedSeams} seam/degenerate edge(s) filtered; examples: >Z, <Z, |Z)`,
+    )
+  }
   return out
+}
+
+function dedupeHandles(handles: BrepHandle[], kernel: ReturnType<typeof getBrepApi>): BrepHandle[] {
+  const out: BrepHandle[] = []
+  for (const h of handles) if (!out.some((o) => kernel.isSame(o, h))) out.push(h)
+  return out
+}
+
+function edgeSelectionContext(
+  input: Shape,
+  kernel: ReturnType<typeof getBrepApi>,
+  ctx: ResolutionContext | undefined,
+): { edgeCount: number; skippedSeams: number } {
+  let edgeCount = 0
+  try {
+    const h = brepOf(input) as BrepHandle | undefined
+    if (h !== undefined) {
+      const es = kernel.getSubShapes(h, 'edge') as BrepHandle[]
+      edgeCount = es.length
+      for (const e of es) { try { kernel.release(e) } catch { /* ignore */ } }
+    }
+  } catch { /* ignore */ }
+  let skippedSeams = 0
+  if (ctx?.edges) {
+    for (const e of ctx.edges) {
+      if ((ctx.edgeFaceAdjacency?.[e.ordinal - 1]?.length ?? 0) < 2) skippedSeams++
+    }
+  }
+  return { edgeCount, skippedSeams }
+}
+
+function isSeamEdge(
+  h: BrepHandle,
+  ctx: ResolutionContext | undefined,
+  kernel: ReturnType<typeof getBrepApi>,
+): boolean {
+  const ord = ctx?.edges?.find((e) => e.handle !== undefined && kernel.isSame(e.handle, h))?.ordinal
+  if (ord === undefined) return false
+  return (ctx?.edgeFaceAdjacency?.[ord - 1]?.length ?? 0) < 2
 }
 
 /**
@@ -332,12 +399,15 @@ function adoptParentPartName(input: Shape, target: Shape): void {
  *       序号（近似拓扑 `edges` 数组下标 + 1）指认。
  * @returns Shape 圆角后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param params.edges - 参与圆角的边：CadQuery 边选择器字符串（如 "|Z"，AI 生成）或相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物）；网格链上也可用 1 起序号。type:EdgeTopoRef[]|string required:true
+ * @param params.edges - 参与圆角的边：显式哨兵 `'all'`（全部非 seam 边）；或 CadQuery 边选择器字符串（如 `"|Z"`、`">Z or <Z"`）及其字符串数组（如 `['>Z', '<Z']`，按 kernel.isSame 去重）；或相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物）；网格链上也可用 1 起序号。省略 `edges` 与空数组均报 `E_FILLET_NO_EDGES`（不默认全边）；零命中报 `E_SELECTOR_EMPTY` 并附边数与可用示例。type:EdgeTopoRef[]|string|string[] required:true
  * @param params.radius - 圆角半径（mm，>0）。type:number required:true
  * @example
  * const p = part0.fillet({ edges: [{ kind:'edge', faces:[{ origin:'box', role:'box:top' }, { origin:'box', role:'box:front' }], hint:{ kind:'edge' } }], radius:2 })
- * // AI 生成可写 CadQuery 边选择器字符串（"|Z" 切线平行 Z 的边）
+ * // AI 生成可写 CadQuery 边选择器字符串（"|Z" 切线平行 Z 的边），或用数组 / or 组合
  * const p2 = part0.fillet({ edges: "|Z", radius: 2 })
+ * const p3 = part0.fillet({ edges: ['>Z', '<Z'], radius: 2 })
+ * const p4 = part0.fillet({ edges: '>Z or <Z', radius: 2 })
+ * const p5 = part0.fillet({ edges: 'all', radius: 2 })
  * const q = meshPart.fillet({ edges: [3], radius: 1 })
  */
 export const fillet = defineOp({

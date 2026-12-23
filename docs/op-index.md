@@ -146,7 +146,8 @@ Measuring a shape into a variable does not create a part, and measuring does not
 
 - Scripts **do not write files**: the host / CLI exports terminals (`faijs run x.fai.js --out y.step`, also `stl` / `3mf`).
 - When you need text or bytes: `cad.exportStep(p)` · `cad.exportStl(p, { ascii: true })` · `cad.export3mf(p)` · `cad.exportBrep(p)`.
-- Reading geometry: `cad.import_step(text)` · `cad.import_brep(text)`; profiles from files `cad.svgExtrude(...)` · `cad.dxfExtrude(...)`.
+- Reading geometry: `cad.import_step({ path })` · `cad.import_brep(text)`; profiles from files `cad.svgExtrude(...)` · `cad.dxfExtrude(...)`; read-only assembly placement metadata `cad.stepPlacements(shape)` (kernel/`faceDetails` are already world coordinates — never multiply `location` again); the canonical export name is `cad.exportStep(shape, { path })`.
+- Boolean-diff diagnosis: `cad.booleanDiagnose(a, b)` (bidirectional cut, sliver/tolerance attribution, inputs not consumed).
 - Raster / drawing: `cad.toPNG(...)` · `cad.toSVG(...)` · `cad.projectView(...)` · `cad.projectSheet(...)`.
 
 ## 8 Assembly, topology, repair

@@ -27,6 +27,7 @@ import type { TerminalShape } from '../lang/types'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { solidVolumeOf } from './solid-volume'
+import { occurrenceMetricsOf } from './occurrence-metrics'
 
 /** 名册里的一项（一个可导出/可装配的终端）。 */
 export interface PartMeasurement {
@@ -127,7 +128,8 @@ export function measureTerminals(source: MeasurementSource): PartMeasurement[] {
     const consumedAt = source.consumedAt?.get(name)
     if (consumedAt !== undefined && source.includeConsumed !== true) continue
     const brep = source.brepSolids?.get(name)
-    const entry = (brep ? measureBrep(name, brep) : null) ?? measureMesh(name, source.outputs.get(name))
+    const shape = source.outputs.get(name) as object | undefined
+    const entry = (brep ? measureBrep(name, brep, shape) : null) ?? measureMesh(name, source.outputs.get(name))
     if (!entry) continue
     roster.push(consumedAt === undefined ? entry : { ...entry, consumedAt })
   }
@@ -147,6 +149,7 @@ function probe<T>(read: () => T): T | undefined {
 function measureBrep(
   name: string,
   entry: { solid: BrepHandle; kernel: BrepEngineApi },
+  shape?: object,
 ): PartMeasurement | null {
   let box: { xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number }
   try {
@@ -154,15 +157,16 @@ function measureBrep(
   } catch {
     return null
   }
+  const occ = occurrenceMetricsOf(shape, entry.kernel, entry.solid)
   const solid = probe(() => entry.kernel.isSolid(entry.solid))
   const valid = probe(() => entry.kernel.isValid(entry.solid))
-  const volumeRaw = probe(() => solidVolumeOf(entry.kernel, entry.solid))
+  const volumeRaw = occ ? occ.volume : probe(() => solidVolumeOf(entry.kernel, entry.solid))
   return {
     name,
     size: [round(box.xmax - box.xmin), round(box.ymax - box.ymin), round(box.zmax - box.zmin)],
-    vertexCount: entry.kernel.subShapeCount(entry.solid, 'vertex'),
-    faceCount: entry.kernel.subShapeCount(entry.solid, 'face'),
-    edgeCount: entry.kernel.subShapeCount(entry.solid, 'edge'),
+    vertexCount: occ ? occ.vertexCount : entry.kernel.subShapeCount(entry.solid, 'vertex'),
+    faceCount: occ ? occ.faceCount : entry.kernel.subShapeCount(entry.solid, 'face'),
+    edgeCount: occ ? occ.edgeCount : entry.kernel.subShapeCount(entry.solid, 'edge'),
     solid,
     shapeType: String(entry.kernel.shapeType(entry.solid)).toLowerCase(),
     ...(volumeRaw !== undefined && Number.isFinite(volumeRaw) ? { volume: round(volumeRaw) } : {}),

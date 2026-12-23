@@ -77,3 +77,18 @@
 
 - 几何正确优先：这是既定取舍，不是缺陷；
 - 需要面命名时：改写成两两 `cad.union(a, b)` 链式（每步都有 `*WithHistory`），或先在链式路径上 `unifySameDomain` 再取面。
+
+## Q6: 几何验收报告该怎么判读？
+
+| 情形 | 报告状态 | 是否可标 EQUIVALENT | 处理要求 |
+| --- | --- | --- | --- |
+| 包围盒/体积/质心/拓扑达标，布尔 `OK` | `EQUIVALENT` | 是 | 正常入库 |
+| 几何指标达标，布尔 `SLIVER_SUSPECT` | `GEOMETRY_EQUIVALENT_UNVERIFIED` | 否 | 检查 `residualOverArea`、`suspectCause` 与源 STEP 容差，人工复核后仍不得自动改判 |
+| 几何指标达标，布尔 `DEGENERATE_SUSPECT` / `UNAVAILABLE` / `TIMEOUT` | `GEOMETRY_EQUIVALENT_UNVERIFIED` | 否 | 检查 `booleanPerturbation` 与 `suspectCause`，必要时拆分实体逐件比较 |
+| 体积/质心/包围盒/拓扑任一不达标 | `DIFFERENT` | 否 | 定位首个差异面/成员再修，不接受用布尔扰动掩盖 |
+
+报告首部记录 `engineVersion` 与生效的 `compareOptions`（`linearTolerance`、`volumeRelativeTolerance`、`booleanVolumeTolerance`、`booleanSliverFactor`、`booleanMode`、`pairingStrategy`、`poseMode`），避免旧报告与当前内核结果混淆。
+
+## Q7: 内核坐标是局部坐标还是世界坐标？
+
+`import_step` 产出的形状句柄已烘焙 XCAF 放置变换：`faceDetails` / `edgeDetails` 的坐标（`location`、`normal`、`axis`、`p1`/`p2`）以及所有内核测量均为**世界坐标**。**不要**再把 `faijs:assemblyMembers`（或 `cad.stepPlacements`）的 `location` 乘到内核查询结果上，否则会双重变换。`cad.stepPlacements(shape)` 只读元数据，`location` 为 3×4 行主序 `[r00,r01,r02,tx,r10,r11,r12,ty,r20,r21,r22,tz]`，缺失时返回空数组。直接读 STEP 文本局部坐标的解析器必须先自行映射放置（faijs-step `analyze_geom.mjs --world`）再与内核查询对拍。

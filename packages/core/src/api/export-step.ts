@@ -8,6 +8,12 @@
  * （矩阵 B12），单位声明与坐标刻度的成对不变式（§10.3 规则 3：OCCT 恒写
  * SI_UNIT(.MILLI.,.METRE.)，坐标预缩放后声明必须跟上）由库面统一保证，op 里不复刻。
  *
+ * ## 规范名（历史不对称，不新增别名）
+ * STEP 导入导出只有两个规范入口：`cad.import_step({ path, ... })`（snake_case）与
+ * `cad.exportStep(shape, { path, ... })`（camelCase）。二者命名不对称是历史事实，
+ * 保持兼容 101 件既有语料；不要尝试互改：导入用 `cad.import_step({ path })`，
+ * 导出用 `cad.exportStep(shape, { path })`。
+ *
  * **引擎通道（无门禁）**：引擎分派在库面（`export-model.ts` step 分支）按当前引擎
  * 静态选择——brepkit → 内核原生通道（`step-flat.ts`，平铺多实体，unit/fileMeta 不
  * 生效），其余（含 occt）→ XCAF 装配通道。不因 brepkit 缺特性报错

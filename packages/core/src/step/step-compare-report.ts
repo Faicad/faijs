@@ -21,6 +21,15 @@ import type { StepCompareResult } from './step-compare'
 export function formatCompareReport(result: StepCompareResult): string {
   const lines: string[] = []
   lines.push(`\n=== STEP Comparison: ${result.labelA} vs ${result.labelB} ===`)
+  if (result.engineVersion) lines.push(`Engine: @faicad/faijs ${result.engineVersion}`)
+  if (result.compareOptions) {
+    const o = result.compareOptions
+    lines.push(
+      `Options: linearTolerance=${o.linearTolerance} volumeRelativeTolerance=${o.volumeRelativeTolerance} ` +
+      `booleanVolumeTolerance=${o.booleanVolumeTolerance} booleanSliverFactor=${o.booleanSliverFactor} ` +
+      `strictTopology=${o.strictTopology} booleanMode=${o.booleanMode} pairingStrategy=${o.pairingStrategy} poseMode=${o.poseMode}`,
+    )
+  }
   lines.push(`Overall: ${result.equivalent ? '✓ EQUIVALENT' : '✗ DIFFERENT'}\n`)
   for (const detail of result.details) lines.push(`  ${detail}`)
   lines.push('')
@@ -39,6 +48,8 @@ export function formatCompareReport(result: StepCompareResult): string {
         `volume=${d.volumeA}/${d.volumeB ?? '-'} centerDistance=${d.centerDistance === null ? '-' : d.centerDistance.toExponential(3)} ` +
         `faces=${d.faceCount.a ?? '-'}/${d.faceCount.b ?? '-'} residualA=${d.residualA ?? '-'} residualB=${d.residualB ?? '-'}` +
         `${bboxText ? ` ${bboxText}` : ''}` +
+        `${d.pairingStrategy ? ` pairing=${d.pairingStrategy}` : ''}` +
+        `${d.pairingCost !== undefined ? ` cost=${d.pairingCost.toExponential(3)}` : ''}` +
         `${d.differences.length > 0 ? ` differences=${d.differences.join(',')}` : ''}`,
       )
     }

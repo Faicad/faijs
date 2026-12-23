@@ -184,6 +184,8 @@ export default {
   "explainSelection": {},
   "checkProfile": {},
   "checkSymmetry": {},
+  "booleanDiagnose": {},
+  "stepPlacements": {},
   "faceFrame": {},
   "planeFrame": {},
   "torus": {},

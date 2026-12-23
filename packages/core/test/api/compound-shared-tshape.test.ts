@@ -26,8 +26,13 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { executeScript } from '../../src/node-host/execute-script'
 import { measureTerminals } from '../../src/measurement/measure-roster'
 import { validateSolid } from '../../src/api/validate-solid'
+import { shapeInfo, faceDetails } from '../../src/api/measure-query/index'
 import { asPartName } from '../../src/identity'
 import type { Shape } from '../../src/shape/types'
+import { getBrepApi } from '../../src/brep/handle-bridge'
+import { brepOf } from '../../src/shape'
+import { getRuntimeState } from '../../src/runtime-state'
+import type { BrepHandle } from '../../src/brep/engine/types'
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -62,11 +67,9 @@ async function run(code: string) {
   return { r, byName, shapeOf }
 }
 
-// 下面两条是**已知缺陷**的自洽性不变量：当前按设计失败，故用 `it.fails` 挂住，
-// 保持全仓 CI 绿。修复（无论选「出现次数」还是「唯一」口径）后它们会转为失败 ——
-// 那是提醒：口径已统一，请把 `.fails` 去掉并把断言改成新口径的期望值。
+// 口径已统一为「逐成员出现次数」：两条自洽性不变量现在正式通过。
 describe('compound：共享 TShape 的口径自洽性', () => {
-  it.fails('同一 compound 的体积：validateSolid 与测量名册必须一致', async () => {
+  it('同一 compound 的体积：validateSolid 与测量名册必须一致', async () => {
     const { byName, shapeOf } = await run(CODE)
     for (const name of ['dup', 'withU']) {
       const viaValidate = validateSolid(shapeOf(name)).volume_mm3
@@ -76,7 +79,7 @@ describe('compound：共享 TShape 的口径自洽性', () => {
     }
   }, 120_000)
 
-  it.fails('拓扑计数与体积同口径（出现次数 or 唯一，二者必须同侧）', async () => {
+  it('拓扑计数与体积同口径（出现次数 or 唯一，二者必须同侧）', async () => {
     const { byName, shapeOf } = await run(CODE)
     // dup 的成员是同一个 box 两份：若按出现次数，face_count=12 且 volume=2000；
     // 若按唯一 TShape，face_count=6 且 volume=1000。现状是 face=6 / volume=2000 的混搭。
@@ -89,29 +92,53 @@ describe('compound：共享 TShape 的口径自洽性', () => {
   }, 120_000)
 })
 
-describe('compound：共享 TShape 去重的当前行为（tripwire，修复后更新）', () => {
-  it('cad.compound({members:[a,a]}) —— 记痕：当前 face_count=6 / solid_count=1 / validateSolid 体积=2000', async () => {
+describe('compound：逐成员出现次数口径（修复后的正式断言）', () => {
+  it('cad.compound({members:[a,a]}) —— face_count=12 / solid_count=2 / 体积=2000，名册与 shapeInfo 一致', async () => {
     const { byName, shapeOf } = await run(CODE)
-    const rep = validateSolid(shapeOf('dup'))
+    const shape = shapeOf('dup')
+    const rep = validateSolid(shape)
     const roster = byName.get('dup')
-    // ── 当前（缺陷）值 ───────────────────────────────────────────────
-    expect(rep.face_count).toBe(6)          // 期望（按出现次数）：12
-    expect(rep.solid_count).toBe(1)         // 期望（按出现次数）：2
-    expect(rep.volume_mm3).toBeCloseTo(2000, 6)   // 出现次数口径
-    expect(roster?.volume).toBeCloseTo(1000, 6)   // 唯一 solid 口径（名册）
-    expect(roster?.faceCount).toBe(6)             // 期望（按出现次数）：12
+    expect(rep.face_count).toBe(12)
+    expect(rep.solid_count).toBe(2)
+    expect(rep.volume_mm3).toBeCloseTo(2000, 6)
+    expect(roster?.volume).toBeCloseTo(2000, 6)
+    expect(roster?.faceCount).toBe(12)
+    const info = shapeInfo(shape)
+    expect(info.faces).toBe(12)
+    expect(info.solids).toBe(2)
+    // Default dedupe:false materializes literal repeated handles into independent TShapes,
+    // so even the OCCT unique-TShape view sees 12 faces; dedupe:true restores 6.
+    expect(faceDetails(shape)).toHaveLength(12)
   }, 120_000)
 
-  it('cad.compound({members:[a,b,union(a,b)]}) —— 记痕：真实场景（029 同源）', async () => {
+  it('cad.compound({members:[a,b,union(a,b)]}) —— 2250 / 24 / 3，名册与 shapeInfo 一致', async () => {
     const { byName, shapeOf } = await run(CODE)
-    const rep = validateSolid(shapeOf('withU'))
+    const shape = shapeOf('withU')
+    const rep = validateSolid(shape)
     const roster = byName.get('withU')
-    // a=1000 / b=125 / u=1125；u 是不相交融合，其 solid 就是 a、b 本身（TShape 共享）
-    expect(rep.volume_mm3).toBeCloseTo(2250, 6)   // 出现次数：a+b+u
-    expect(rep.face_count).toBe(12)               // 去重后仅 a、b 的面；期望（成员和）24
-    expect(rep.solid_count).toBe(2)               // 去重后仅 a、b；期望（成员和）3
-    expect(roster?.volume).toBeCloseTo(1125, 6)   // 名册：唯一 solid 求和
-    expect(roster?.faceCount).toBe(12)            // 名册同为去重口径
+    expect(rep.volume_mm3).toBeCloseTo(2250, 6)
+    expect(rep.face_count).toBe(24)
+    expect(rep.solid_count).toBe(3)
+    expect(roster?.volume).toBeCloseTo(2250, 6)
+    expect(roster?.faceCount).toBe(24)
+    const info = shapeInfo(shape)
+    expect(info.faces).toBe(24)
+    expect(info.solids).toBe(3)
+  }, 120_000)
+
+  it('dedupe:true keeps unique-TShape semantics across all outputs', async () => {
+    const { byName, shapeOf } = await run(`
+      let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
+      let dup = cad.compound({ members: [a, a], dedupe: true })
+    `)
+    const shape = shapeOf('dup')
+    const rep = validateSolid(shape)
+    expect(rep.volume_mm3).toBeCloseTo(1000, 6)
+    expect(rep.face_count).toBe(6)
+    expect(rep.solid_count).toBe(1)
+    expect(byName.get('dup')?.volume).toBeCloseTo(1000, 6)
+    expect(byName.get('dup')?.faceCount).toBe(6)
+    expect(shapeInfo(shape).faces).toBe(6)
   }, 120_000)
 
   it('对照：成员互不共享 TShape 时两套口径一致（不受影响）', async () => {
@@ -125,5 +152,46 @@ describe('compound：共享 TShape 去重的当前行为（tripwire，修复后�
     expect(byName.get('c')?.volume).toBeCloseTo(1125, 6)
     expect(rep.face_count).toBe(12)
     expect(rep.solid_count).toBe(2)
+  }, 120_000)
+
+  it('materialize trigger: only literal repeated top-level handles copy; shared sub-shape [a,b,union] does not', async () => {
+    const { shapeOf } = await run(`
+      let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
+      let b = cad.box(5, 5, 5, { pnt: [20, 0, 0] })
+      let u = cad.union(a, b)
+      let dup = cad.compound({ members: [a, a] })
+      let withU = cad.compound({ members: [a, b, u] })
+    `)
+    // Materialized duplicate keeps occurrence lineage back to source member.
+    const dupSlot = getRuntimeState().slots.get(shapeOf('dup') as object)?.compoundMetrics
+    expect(dupSlot?.materialized).toBe(true)
+    expect(dupSlot?.occurrenceSource).toEqual([{ memberIndex: 1, sourceMemberIndex: 0, sourceName: 'a' }])
+    // Shared underlying sub-shapes are not reproduced: no copy overhead for 029-style assemblies.
+    const withUSlot = getRuntimeState().slots.get(shapeOf('withU') as object)?.compoundMetrics
+    expect(withUSlot?.materialized).toBeUndefined()
+    expect(withUSlot?.occurrenceSource).toBeUndefined()
+  }, 120_000)
+
+  it('export STEP then re-import preserves occurrence statistics for [a,a]', async () => {
+    const { shapeOf } = await run(`
+      let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
+      let dup = cad.compound({ members: [a, a] })
+    `)
+    const kernel = getBrepApi()
+    const handle = brepOf(shapeOf('dup')) as BrepHandle
+    const raw = kernel.exportStep(handle)
+    const text = typeof raw === 'string' ? raw : new TextDecoder().decode(new Uint8Array(raw as ArrayBuffer))
+    const reimported = kernel.importStep(text) as BrepHandle
+    try {
+      expect(kernel.getVolume(reimported)).toBeCloseTo(2000, 4)
+      const faces = kernel.getSubShapes(reimported, 'face')
+      expect(faces.length).toBe(12)
+      for (const f of faces) { try { kernel.release(f) } catch { /* ignore */ } }
+      const solids = kernel.getSubShapes(reimported, 'solid')
+      expect(solids.length).toBe(2)
+      for (const s of solids) { try { kernel.release(s) } catch { /* ignore */ } }
+    } finally {
+      try { kernel.release(reimported) } catch { /* ignore */ }
+    }
   }, 120_000)
 })

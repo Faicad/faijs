@@ -11,6 +11,7 @@
  */
 import type { Curve2dObj } from './curve2d'
 import { makeLine2d, makeArc2dThreePoints, makeCircle2d, makeBSpline2d, makeBezier2d, trimCurve, makeEllipse2d, makeHyperbola2d, makeParabola2d } from './curve2d'
+import { reportRuntimeNotice } from '../runtime-state'
 
 /** Line segment in profile form (2D, z=0). */
 export interface ProfileLineSegLike {
@@ -42,7 +43,7 @@ export interface ProfileCenterSweepArcSegLike {
   sweepAngle: number
 }
 
-/** 圆心 + 起点 + 终点 + 短/长/逆/顺方向的圆弧。 */
+/** 圆心 + 起点 + 终点 + 短/长/逆/顺方向的圆弧。`fit:'endpoints'` 为端点优先拟合。 */
 export interface ProfileCenterStartEndArcSegLike {
   kind: 'centerStartEndArc'
   cx: number
@@ -52,6 +53,7 @@ export interface ProfileCenterStartEndArcSegLike {
   x2: number
   y2: number
   direction: 'short' | 'long' | 'ccw' | 'cw'
+  fit?: 'strict' | 'endpoints'
 }
 
 /** 起点 + 弧上点 + 终点的圆弧。 */
@@ -288,14 +290,56 @@ function centerStartEndArcCurve(seg: ProfileCenterStartEndArcSegLike): Curve2dOb
   finiteArcNumber(seg.y1, 'y1')
   finiteArcNumber(seg.x2, 'x2')
   finiteArcNumber(seg.y2, 'y2')
+  const fit = seg.fit ?? 'strict'
+  if (fit !== 'strict' && fit !== 'endpoints') {
+    throw codedProfileError('E_PROFILE_ARC_INCONSISTENT', `centerStartEndArc fit must be 'strict' or 'endpoints', got ${JSON.stringify(fit)}`)
+  }
   const r1 = Math.hypot(seg.x1 - seg.cx, seg.y1 - seg.cy)
   const r2 = Math.hypot(seg.x2 - seg.cx, seg.y2 - seg.cy)
   if (!(r1 > ARC_EPS) || !(r2 > ARC_EPS)) arcDegenerate('start/end point coincides with the center')
+  const dx = seg.x2 - seg.x1
+  const dy = seg.y2 - seg.y1
+  const chord = Math.hypot(dx, dy)
   const tol = 1e-7 * Math.max(1, r1, r2)
-  if (Math.abs(r1 - r2) > tol) arcDegenerate(`start and end are not equidistant from the center (${r1} vs ${r2})`)
-  if (Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1) <= tol) arcDegenerate('start point equals end point')
-  const start = Math.atan2(seg.y1 - seg.cy, seg.x1 - seg.cx)
-  const end = Math.atan2(seg.y2 - seg.cy, seg.x2 - seg.cx)
+  if (chord <= tol) arcDegenerate('start point equals end point')
+  let cx = seg.cx
+  let cy = seg.cy
+  let radius = r1
+  if (fit === 'endpoints') {
+    // Endpoints are the truth: project the given center onto the perpendicular
+    // bisector of p1/p2 so both endpoints lie exactly on one circle.
+    const mx = (seg.x1 + seg.x2) / 2
+    const my = (seg.y1 + seg.y2) / 2
+    const ux = dx / chord
+    const uy = dy / chord
+    const along = (seg.cx - mx) * ux + (seg.cy - my) * uy
+    cx = seg.cx - along * ux
+    cy = seg.cy - along * uy
+    radius = Math.hypot(seg.x1 - cx, seg.y1 - cy)
+    const centerShift = Math.hypot(cx - seg.cx, cy - seg.cy)
+    const radiusChange = Math.max(Math.abs(radius - r1), Math.abs(radius - r2))
+    if (centerShift > 1e-4 || radiusChange > 1e-4) {
+      throw codedProfileError(
+        'E_PROFILE_ARC_INCONSISTENT',
+        `centerStartEndArc fit:'endpoints' moved center by ${centerShift} and radius by ${radiusChange} mm, beyond 1e-4 mm; use threePointArc instead`,
+      )
+    }
+    reportRuntimeNotice(
+      `[faijs] centerStartEndArc fit:'endpoints': center moved ${centerShift.toExponential(3)} mm, radius changed ${radiusChange.toExponential(3)} mm`,
+      {
+        code: 'I_PROFILE_ARC_ENDPOINT_ADJUSTED',
+        severity: 'info',
+        details: { centerShift, radiusChange, cx, cy, radius },
+      },
+    )
+  } else if (Math.abs(r1 - r2) > tol) {
+    throw codedProfileError(
+      'E_PROFILE_ARC_INCONSISTENT',
+      `start and end are not equidistant from the center (${r1} vs ${r2}); use fit:'endpoints' or threePointArc`,
+    )
+  }
+  const start = Math.atan2(seg.y1 - cy, seg.x1 - cx)
+  const end = Math.atan2(seg.y2 - cy, seg.x2 - cx)
   let ccwDelta = end - start
   while (ccwDelta <= 0) ccwDelta += 2 * Math.PI
   while (ccwDelta > 2 * Math.PI) ccwDelta -= 2 * Math.PI
@@ -306,7 +350,7 @@ function centerStartEndArcCurve(seg: ProfileCenterStartEndArcSegLike): Curve2dOb
     }
   }
   const ccw = dir === 'ccw' || (dir === 'short' ? ccwDelta < Math.PI : dir === 'long' ? ccwDelta > Math.PI : false)
-  return centerArcCurve(seg.cx, seg.cy, r1, start, end, ccw)
+  return centerArcCurve(cx, cy, radius, start, end, ccw)
 }
 
 function threePointArcCurve(seg: ProfileThreePointArcSegLike): Curve2dObj {

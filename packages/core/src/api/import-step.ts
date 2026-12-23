@@ -234,7 +234,8 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
         `[api/import_step] expects a single options object, not a path string. ` +
           `Use cad.import_step({ path: ${JSON.stringify(params)} }) instead — the string form is ` +
           'incompatible because options (assembly / normalize / heal / diagnose) must travel with the path. ' +
-          `Example: cad.import_step({ path: ${JSON.stringify(params)}, normalize: true })`,
+          `Example: cad.import_step({ path: ${JSON.stringify(params)}, normalize: true }); ` +
+          `the export counterpart keeps its historical camelCase name: cad.exportStep(shape, { path: 'out.step' })`,
       )
     }
     const got = params === null ? 'null' : Array.isArray(params) ? 'array' : typeof params

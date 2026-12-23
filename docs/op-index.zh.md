@@ -146,7 +146,8 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 
 - 脚本里**不写文件**：终端件由宿主 / CLI 导出（`faijs run x.fai.js --out y.step`，也支持 `stl` / `3mf`）。
 - 要文本或字节：`cad.exportStep(p)` · `cad.exportStl(p, { ascii: true })` · `cad.export3mf(p)` · `cad.exportBrep(p)`。
-- 读几何：`cad.import_step(text)` · `cad.import_brep(text)`；轮廓导入 `cad.svgExtrude(...)` · `cad.dxfExtrude(...)`。
+- 读几何：`cad.import_step({ path })` · `cad.import_brep(text)`；轮廓导入 `cad.svgExtrude(...)` · `cad.dxfExtrude(...)`；装配位姿只读元数据 `cad.stepPlacements(shape)`（内核/`faceDetails` 已是世界坐标，不要再乘 `location`）；STEP 规范导出名是 `cad.exportStep(shape, { path })`。
+- 布尔差异诊断：`cad.booleanDiagnose(a, b)`（双向 cut、薄片/容差归因，不消费输入）。
 - 出图：`cad.toPNG(...)` · `cad.toSVG(...)` · `cad.projectView(...)` · `cad.projectSheet(...)`。
 
 ## 8 装配、拓扑、修复

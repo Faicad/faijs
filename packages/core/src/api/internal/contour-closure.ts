@@ -2,20 +2,25 @@
  * Contour closure gate for 2D profile / sketch / punch entry points and BREP wires.
  *
  * A profile that does not meet its start point must be rejected at the door:
- * OCCT `makeFace` accepts an open wire and produces an invalid face that later
- * yields wrong volumes without any error. The only intentional open-chain form
- * is `cad.profile(..., { as: 'wire' })` / `cad.sketchOnPlane(..., { as: 'wire' })`
+ * OCCT `makeWire` silently truncates a chain whose join gap exceeds
+ * `Precision::Confusion` (1e-7 mm), which used to surface much later as a
+ * zero-volume solid. The only intentional open-chain form is
+ * `cad.profile(..., { as: 'wire' })` / `cad.sketchOnSketch(..., { as: 'wire' })`
  * for sweep spines; face-building paths always call this guard first.
  */
 import { Blueprint } from '../../geometry2d/blueprint'
+import type { Curve2dObj, Line2d } from '../../geometry2d/curve2d'
 import { curveBounds, evaluateCurve2d, makeLine2d } from '../../geometry2d/curve2d'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { BrepHandle } from '../../brep/engine/types'
 import { FaijsError } from '../faijs-error'
 import { reportRuntimeNotice } from '../../runtime-state'
 
-/** Endpoint coincidence tolerance in 2D model units (mm). */
-const CLOSURE_TOL = 1e-6
+/** Endpoint coincidence tolerance in 2D model units (mm), aligned with OCCT Precision::Confusion. */
+export const WIRE_JOIN_TOL = 1e-7
+
+/** Maximum accepted displacement budget for `snapTolerance` (mm). */
+export const MAX_SNAP_TOLERANCE = 1e-6
 
 /** Options for the 2D contour closure guard. */
 export interface ClosedBlueprintOptions {
@@ -25,63 +30,272 @@ export interface ClosedBlueprintOptions {
   contourIndex?: number
   /** Add a straight closing segment from last end to first start when needed. */
   close?: boolean
+  /** Explicit opt-in endpoint displacement budget (mm), capped at 1e-6. */
+  snapTolerance?: number
 }
 
-function curveStart(c: Blueprint['curves'][number]): [number, number] {
+function curveStart(c: Curve2dObj): [number, number] {
   const b = curveBounds(c)
-  return evaluateCurve2d(c, b.first) as [number, number]
+  return evaluateCurve2d(c, b.first)
 }
 
-function curveEnd(c: Blueprint['curves'][number]): [number, number] {
+function curveEnd(c: Curve2dObj): [number, number] {
   // A periodic B-spline is a closed curve by definition: its wrap-around end
   // coincides with its start even though the pole evaluator at the domain end
   // is not forced to reproduce the start point for legacy periodic arrays.
   if (c.kind2d === 'bspline' && c.isPeriodic) return curveStart(c)
   const b = curveBounds(c)
-  return evaluateCurve2d(c, b.last) as [number, number]
+  return evaluateCurve2d(c, b.last)
 }
 
-function near(a: readonly number[], b: readonly number[]): boolean {
-  return Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!) <= CLOSURE_TOL
+function curveMid(c: Curve2dObj): [number, number] {
+  const b = curveBounds(c)
+  return evaluateCurve2d(c, (b.first + b.last) / 2)
 }
 
-function openError(op: string, contourIndex: number, end: [number, number], start: [number, number], segmentIndex: number): Error {
-  const fmt = (p: [number, number]) => `[${p[0]}, ${p[1]}]`
-  return new FaijsError(
-    'E_PROFILE_OPEN',
-    `${op}: contour ${contourIndex + 1} is open: segment ${segmentIndex + 1} ends at ${fmt(end)} but next point is ${fmt(start)} — close the contour (or pass { close: true } to cad.profile; keep open chains only with as:"wire")`,
-    {
-      hint: 'close the contour so its end point meets its start point, or pass { close: true } to cad.profile; keep open chains only with as:"wire"',
+function dist(a: readonly number[], b: readonly number[]): number {
+  return Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!)
+}
+
+function isLine(c: Curve2dObj): c is Line2d {
+  return c.kind2d === 'line'
+}
+
+function lineEnd(c: Line2d): [number, number] {
+  return [c.ox + c.dx * c.len, c.oy + c.dy * c.len]
+}
+
+function moveLineEnd(c: Line2d, target: readonly number[]): Curve2dObj {
+  return makeLine2d(c.ox, c.oy, target[0]!, target[1]!)
+}
+
+function moveLineStart(c: Line2d, target: readonly number[]): Curve2dObj {
+  const end = lineEnd(c)
+  return makeLine2d(target[0]!, target[1]!, end[0], end[1])
+}
+
+function arcRepairTemplate(
+  prev: Curve2dObj,
+  next: Curve2dObj,
+  prevEnd: readonly number[],
+  nextStart: readonly number[],
+): Record<string, unknown> | undefined {
+  // If the next segment is a parametric curve, rebuild it from the previous
+  // line endpoint so the arc itself starts at the join. If the previous segment
+  // is the curve, rebuild it to end at the next line's start.
+  if (!isLine(next)) {
+    const end = curveEnd(next)
+    const mid = curveMid(next)
+    return {
+      kind: 'threePointArc',
+      x1: prevEnd[0],
+      y1: prevEnd[1],
+      xm: mid[0],
+      ym: mid[1],
+      x2: end[0],
+      y2: end[1],
+    }
+  }
+  if (!isLine(prev)) {
+    const start = curveStart(prev)
+    const mid = curveMid(prev)
+    return {
+      kind: 'threePointArc',
+      x1: start[0],
+      y1: start[1],
+      xm: mid[0],
+      ym: mid[1],
+      x2: nextStart[0],
+      y2: nextStart[1],
+    }
+  }
+  return undefined
+}
+
+function openError(
+  op: string,
+  contourIndex: number,
+  end: [number, number],
+  start: [number, number],
+  segmentIndex: number,
+  extra?: { prev?: Curve2dObj; next?: Curve2dObj },
+): FaijsError {
+  const fmt = (p: readonly number[]) => `[${p[0]}, ${p[1]}]`
+  const gap = dist(end, start)
+  const repair = extra?.prev !== undefined && extra.next !== undefined
+    ? arcRepairTemplate(extra.prev, extra.next, end, start)
+    : undefined
+  const repairText = repair !== undefined
+    ? `; repair template: ${JSON.stringify(repair)} (or use centerStartEndArc({ fit: 'endpoints' }) to snap the arc endpoints)`
+    : (extra?.prev !== undefined && extra.next !== undefined
+      && (!isLine(extra.prev) || !isLine(extra.next))
+      ? `; replace the arc with threePointArc or centerStartEndArc({ fit: 'endpoints' })`
+      : '')
+  const message =
+    `${op}: contour ${contourIndex + 1} is open: segment ${segmentIndex + 1} ends at ${fmt(end)} but next point is ${fmt(start)} ` +
+    `(gap=${gap.toExponential(3)} mm${repairText}) — close the contour (or pass { close: true } to cad.profile; keep open chains only with as:"wire")`
+  const hint =
+    `close the contour so its end point meets its start point; if the gap came from an arc endpoint, use ` +
+    `threePointArc or centerStartEndArc({ fit: 'endpoints' })` +
+    (repair !== undefined ? `, or pass { snapTolerance: ${MAX_SNAP_TOLERANCE} } to cad.profile` : '') +
+    `; keep open chains only with as:"wire"`
+  return new FaijsError('E_PROFILE_OPEN', message, {
+    hint,
+    details: {
+      contourIndex,
+      segmentIndex,
+      end,
+      start,
+      gap,
+      tolerance: WIRE_JOIN_TOL,
+      ...(repair !== undefined ? { repair } : {}),
     },
-  )
+  })
+}
+
+function snapNotice(
+  op: string,
+  contourIndex: number,
+  joinIndex: number,
+  movedSegmentIndex: number,
+  movedEnd: 'start' | 'end',
+  displacement: number,
+  residualGap: number,
+): void {
+  const message =
+    `[faijs] ${op}: contour ${contourIndex + 1} join ${joinIndex + 1} snapped ` +
+    `(segment ${movedSegmentIndex + 1} ${movedEnd} moved by ${displacement.toExponential(3)} mm, residual gap ${residualGap.toExponential(3)} mm)`
+  reportRuntimeNotice(message, {
+    code: 'I_PROFILE_JOIN_SNAPPED',
+    severity: 'info',
+    op,
+    details: {
+      contourIndex,
+      joinIndex,
+      movedSegmentIndex,
+      movedEnd,
+      displacement,
+      residualGap,
+    },
+  })
 }
 
 /**
- * Ensure one 2D contour is a closed chain. When `close` is true and every
- * internal join is continuous but the last end misses the first start, append
- * a straight closing segment and emit `I_PROFILE_AUTO_CLOSED`.
+ * Try to close one join by moving a line endpoint while keeping any
+ * parameter-arc center/radius untouched.
+ * @returns the moved segment index/end and updated curve, or undefined when no
+ *   legal line endpoint can absorb the gap.
+ */
+function snapJoin(
+  prev: Curve2dObj,
+  next: Curve2dObj,
+  prevEnd: [number, number],
+  nextStart: [number, number],
+): { target: 'prev' | 'next'; curve: Curve2dObj; movedEnd: 'start' | 'end' } | undefined {
+  // Parameter-arc endpoints are the exact truth: move the adjacent line.
+  if (isLine(prev) && !isLine(next)) {
+    return { target: 'prev', curve: moveLineEnd(prev, nextStart), movedEnd: 'end' }
+  }
+  if (!isLine(prev) && isLine(next)) {
+    return { target: 'next', curve: moveLineStart(next, prevEnd), movedEnd: 'start' }
+  }
+  if (isLine(prev) && isLine(next)) {
+    return { target: 'next', curve: moveLineStart(next, prevEnd), movedEnd: 'start' }
+  }
+  // Two parameter arcs: adjusting only startAngle leaves the radial gap; this
+  // requires fit:'endpoints' / threePointArc instead of silent snapping.
+  return undefined
+}
+
+/**
+ * Ensure one 2D contour is a closed chain. When `snapTolerance` is given, line
+ * endpoints may move up to that budget toward the exact endpoint of an adjacent
+ * parameter arc (or toward the previous line endpoint). After any snap the
+ * actual residual gap must still be `<= WIRE_JOIN_TOL`. When `close` is true
+ * and every internal join is continuous but the last end misses the first
+ * start, append a straight closing segment and emit `I_PROFILE_AUTO_CLOSED`.
  * @param bp - 2D contour to check.
- * @param opts - op name, contour index, and auto-close flag.
- * @returns the original blueprint or a closed copy with one appended line.
+ * @param opts - op name, contour index, auto-close flag, and snap budget.
+ * @returns the original blueprint or a closed/snapped copy.
  */
 export function ensureClosedBlueprint(bp: Blueprint, opts: ClosedBlueprintOptions): Blueprint {
-  const curves = bp.curves
+  let curves = [...bp.curves]
   const contourIndex = opts.contourIndex ?? 0
   if (curves.length === 0) {
     throw new FaijsError('E_PROFILE_OPEN', `${opts.op}: contour ${contourIndex + 1} has no segments`, {
       hint: 'provide at least one closed curve or a closed line loop',
     })
   }
-  const firstStart = curveStart(curves[0]!)
-  let prevEnd = curveEnd(curves[0]!)
-  for (let i = 1; i < curves.length; i++) {
-    const start = curveStart(curves[i]!)
-    if (!near(prevEnd, start)) throw openError(opts.op, contourIndex, prevEnd, start, i - 1)
-    prevEnd = curveEnd(curves[i]!)
+  const snapTolerance = opts.snapTolerance ?? 0
+  if (!Number.isFinite(snapTolerance) || snapTolerance < 0 || snapTolerance > MAX_SNAP_TOLERANCE) {
+    throw new FaijsError(
+      'E_VALUE',
+      `${opts.op}: snapTolerance must be a finite number in [0, ${MAX_SNAP_TOLERANCE}], got ${String(opts.snapTolerance)}`,
+      { hint: `omit snapTolerance or pass a value up to ${MAX_SNAP_TOLERANCE} mm (for example { snapTolerance: ${MAX_SNAP_TOLERANCE} })` },
+    )
   }
-  if (near(prevEnd, firstStart)) return bp
 
-  if (opts.close !== true) throw openError(opts.op, contourIndex, prevEnd, firstStart, curves.length - 1)
+  let changed = false
+  for (let i = 1; i < curves.length; i++) {
+    const prev = curves[i - 1]!
+    const next = curves[i]!
+    const prevEnd = curveEnd(prev)
+    const nextStart = curveStart(next)
+    const gap = dist(prevEnd, nextStart)
+    if (gap <= WIRE_JOIN_TOL) continue
+
+    if (snapTolerance > 0 && gap <= snapTolerance + 1e-12) {
+      const snapped = snapJoin(prev, next, prevEnd, nextStart)
+      if (snapped !== undefined) {
+        curves = curves.map((c, idx) => {
+          if (snapped.target === 'prev') return idx === i - 1 ? snapped.curve : c
+          return idx === i ? snapped.curve : c
+        })
+        changed = true
+        const afterPrevEnd = curveEnd(curves[i - 1]!)
+        const afterNextStart = curveStart(curves[i]!)
+        const residual = dist(afterPrevEnd, afterNextStart)
+        const movedSegmentIndex = snapped.target === 'prev' ? i - 1 : i
+        if (residual <= WIRE_JOIN_TOL) {
+          snapNotice(opts.op, contourIndex, i - 1, movedSegmentIndex, snapped.movedEnd, gap, residual)
+          continue
+        }
+        throw openError(opts.op, contourIndex, afterPrevEnd, afterNextStart, i - 1, { prev: curves[i - 1]!, next: curves[i]! })
+      }
+    }
+    throw openError(opts.op, contourIndex, prevEnd, nextStart, i - 1, { prev, next })
+  }
+
+  const lastIdx = curves.length - 1
+  let prevEnd = curveEnd(curves[lastIdx]!)
+  let firstStart = curveStart(curves[0]!)
+  let closingGap = dist(prevEnd, firstStart)
+  if (closingGap > WIRE_JOIN_TOL && snapTolerance > 0 && closingGap <= snapTolerance + 1e-12) {
+    const originalGap = closingGap
+    const snapped = snapJoin(curves[lastIdx]!, curves[0]!, prevEnd, firstStart)
+    if (snapped !== undefined) {
+      const updated = snapped.curve
+      if (snapped.target === 'prev') curves[lastIdx] = updated
+      else curves[0] = updated
+      changed = true
+      prevEnd = curveEnd(curves[lastIdx]!)
+      firstStart = curveStart(curves[0]!)
+      closingGap = dist(prevEnd, firstStart)
+      const movedSegmentIndex = snapped.target === 'prev' ? lastIdx : 0
+      if (closingGap <= WIRE_JOIN_TOL) {
+        snapNotice(opts.op, contourIndex, lastIdx, movedSegmentIndex, snapped.movedEnd, originalGap, closingGap)
+        return changed ? new Blueprint(curves) : bp
+      }
+    }
+  }
+  if (closingGap <= WIRE_JOIN_TOL) return changed ? new Blueprint(curves) : bp
+
+  if (opts.close !== true) {
+    throw openError(opts.op, contourIndex, prevEnd, firstStart, curves.length - 1, {
+      prev: curves[lastIdx]!,
+      next: curves[0]!,
+    })
+  }
 
   reportRuntimeNotice(
     `[faijs] ${opts.op}: contour ${contourIndex + 1} auto-closed from [${prevEnd[0]}, ${prevEnd[1]}] to [${firstStart[0]}, ${firstStart[1]}]`,
@@ -98,11 +312,87 @@ export function ensureClosedBlueprint(bp: Blueprint, opts: ClosedBlueprintOption
 /**
  * Ensure every contour in a face-building call is closed.
  * @param blueprints - contours to check.
- * @param opts - op name and auto-close flag.
- * @returns the (possibly auto-closed) contours.
+ * @param opts - op name, auto-close flag, and snap budget.
+ * @returns the (possibly auto-closed/snapped) contours.
  */
 export function ensureClosedBlueprints(blueprints: Blueprint[], opts: ClosedBlueprintOptions): Blueprint[] {
   return blueprints.map((bp, i) => ensureClosedBlueprint(bp, { ...opts, contourIndex: opts.contourIndex ?? i }))
+}
+
+/**
+ * Guard against a silently truncated wire: `makeWire` drops edges after the
+ * first join beyond Precision::Confusion instead of throwing.
+ * @param kernel - active BREP engine API.
+ * @param wire - wire handle returned by makeWire.
+ * @param op - op label for the diagnostic message.
+ * @param input - human-readable input/expected edge description.
+ * @param expectedEdges - number of edges handed to makeWire.
+ * @param segmentCount - number of input 2D segments.
+ */
+export function assertWireNotTruncated(
+  kernel: BrepEngineApi,
+  wire: BrepHandle,
+  op: string,
+  input: string,
+  expectedEdges: number,
+  segmentCount: number,
+): void {
+  let actual: number
+  try {
+    const edges = kernel.getSubShapes(wire, 'edge')
+    actual = edges.length
+    for (const e of edges) {
+      try { kernel.release(e) } catch { /* ignore */ }
+    }
+  } catch {
+    return
+  }
+  if (actual < expectedEdges) {
+    throw new FaijsError(
+      'E_PROFILE_WIRE_TRUNCATED',
+      `${op}: wire construction truncated (${input}: ${segmentCount} segment(s), expected ${expectedEdges} edge(s), got ${actual} edge(s)); ` +
+      `the contour has a join gap beyond ${WIRE_JOIN_TOL} mm`,
+      {
+        hint: 'run cad.checkProfile(profile) to locate the gap, or rebuild arc endpoints with threePointArc / centerStartEndArc({ fit: \'endpoints\' })',
+        details: { segmentCount, expectedEdges, actualEdges: actual, tolerance: WIRE_JOIN_TOL },
+      },
+    )
+  }
+}
+
+/**
+ * Guard against zero-volume results after extrude/revolve consumed a truncated
+ * profile wire.
+ * @param kernel - active BREP engine API.
+ * @param op - op label for the diagnostic message.
+ * @param result - result handle to inspect.
+ * @param context - additional context for the message/details.
+ */
+export function assertNonZeroSolidCount(
+  kernel: BrepEngineApi,
+  op: string,
+  result: BrepHandle,
+  context: Record<string, unknown> = {},
+): void {
+  try {
+    const solids = kernel.getSubShapes(result, 'solid')
+    const count = solids.length
+    for (const s of solids) {
+      try { kernel.release(s) } catch { /* ignore */ }
+    }
+    if (count === 0) {
+      throw new FaijsError(
+        'E_PROFILE_WIRE_TRUNCATED',
+        `${op}: result has 0 solids — the input profile wire may have been truncated at a join gap beyond ${WIRE_JOIN_TOL} mm`,
+        {
+          hint: 'run cad.checkProfile on the input profile and close the contour before extruding/revolving',
+          details: { ...context, solidCount: count, tolerance: WIRE_JOIN_TOL },
+        },
+      )
+    }
+  } catch (err) {
+    if (err instanceof FaijsError) throw err
+  }
 }
 
 /**

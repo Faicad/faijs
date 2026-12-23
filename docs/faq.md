@@ -77,3 +77,18 @@ With **3 or more inputs**, `union` switches to a single kernel merge (`fuseAll`)
 
 - Geometry correctness comes first: this is a deliberate trade-off, not a defect;
 - Need face names? Chain pairwise `cad.union(a, b)` instead (each step runs `*WithHistory`), or `unifySameDomain` on the chained path before querying faces.
+
+## Q6: How should a geometry acceptance report be read?
+
+| Case | Report status | Can mark EQUIVALENT | Required action |
+| --- | --- | --- | --- |
+| bbox / volume / COM / topology pass and boolean `OK` | `EQUIVALENT` | yes | Store normally |
+| geometric metrics pass, boolean `SLIVER_SUSPECT` | `GEOMETRY_EQUIVALENT_UNVERIFIED` | no | Inspect `residualOverArea`, `suspectCause`, and source STEP tolerances; after manual review still do not auto-upgrade |
+| geometric metrics pass, boolean `DEGENERATE_SUSPECT` / `UNAVAILABLE` / `TIMEOUT` | `GEOMETRY_EQUIVALENT_UNVERIFIED` | no | Inspect `booleanPerturbation` and `suspectCause`; split solids member-by-member if needed |
+| any bbox / volume / COM / topology mismatch | `DIFFERENT` | no | Fix the first differing face/member; never hide it with perturbed booleans |
+
+Reports record `engineVersion` and effective `compareOptions` (`linearTolerance`, `volumeRelativeTolerance`, `booleanVolumeTolerance`, `booleanSliverFactor`, `booleanMode`, `pairingStrategy`, `poseMode`) in the header, so a stale report is distinguishable from a fresh run.
+
+## Q7: Are kernel coordinates local or world coordinates?
+
+`import_step` produces shapes whose kernel handles already bake the XCAF placement transform: `faceDetails` / `edgeDetails` coordinates (`location`, `normal`, `axis`, `p1`/`p2`) and all kernel measurements are in **world coordinates**. Do **not** multiply `location` from `faijs:assemblyMembers` (or `cad.stepPlacements`) onto kernel query output — that would double-transform. `cad.stepPlacements(shape)` only reads metadata, returning `location` as a 3×4 row-major array `[r00,r01,r02,tx,r10,r11,r12,ty,r20,r21,r22,tz]` (or an empty array when no assembly metadata exists). Text parsers that read local coordinates from STEP text must map placements themselves (faijs-step `analyze_geom.mjs --world`) before comparing with kernel queries.

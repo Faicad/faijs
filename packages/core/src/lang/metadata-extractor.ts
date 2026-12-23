@@ -220,6 +220,8 @@ export interface SymbolTable {
   paramNames: Set<string>
   /** 参数名 → 字面量值（折叠依据） */
   paramValues: Map<string, unknown>
+  /** 同文件局部 const 数组（元素可为已声明的 Shape 变量引用）→ 编译期展开依据 */
+  constArrayValues: Map<string, unknown[]>
   /** 已声明变量名（参数 + op outputs + 函数名；含宽松透传名） */
   declared: Set<string>
   /** 命名空间绑定名 → packageName（import * as ns） */
@@ -240,6 +242,20 @@ type FoldResult =
 
 function numFold(v: number, usedParam = false, usedUnit = false): FoldResult {
 return Number.isFinite(v) ? { ok: true, value: v, usedParam, usedUnit } : { ok: false }
+}
+
+/** Local const array spread is static only when every element is a declared reference or literal data (no runtime calls/expr). */
+function isStaticConstArrayElement(v: unknown): boolean {
+  if (v === null || typeof v !== 'object') return true
+  const kind = (v as { kind?: unknown }).kind
+  if (kind === 'var-ref' || kind === 'param-ref') return true
+  if (Array.isArray(v)) return v.every(isStaticConstArrayElement)
+  if (kind !== undefined) return false
+  return Object.values(v as Record<string, unknown>).every(isStaticConstArrayElement)
+}
+
+function isStaticConstArray(v: readonly unknown[]): boolean {
+  return v.every(isStaticConstArrayElement)
 }
 
 function looseEq(a: unknown, b: unknown): boolean {
@@ -297,6 +313,10 @@ function tryFoldConstExpr(node: ASTNode, symbols: SymbolTable): FoldResult {
         if (unitName) {
           return { ok: true, value: UNIT_SCALE[unitName], usedParam: false, usedUnit: true }
         }
+      }
+      const localArray = symbols.constArrayValues.get(node.name)
+      if (localArray !== undefined) {
+        return { ok: true, value: localArray, usedParam: true, usedUnit: false }
       }
       if (!symbols.paramNames.has(node.name)) return { ok: false }
       const v = symbols.paramValues.get(node.name)
@@ -1500,7 +1520,7 @@ function parseValueExpr(node: ASTNode, ctx: ValueParseCtx, path: string | null):
           const r = tryFoldConstExpr(el.argument, ctx.symbols)
           if (!r.ok || !Array.isArray(r.value)) {
             throw new ParseError(
-              'cannot statically evaluate spread in args (expected an array param or literal)',
+              'cannot statically evaluate spread in args (expected an array param or a local const array declared earlier on its own line, e.g. `const legs = [leg0, leg1]` then `cad.union(...legs)`; for...of loops are not expanded — write the elements explicitly or use cad.pattern)',
               line,
               'E_VALUE',
             )
@@ -1704,7 +1724,7 @@ function parsePositionalArgs(
       const r = tryFoldConstExpr(argNode.argument, ctx.symbols)
       if (!r.ok || !Array.isArray(r.value)) {
         throw new ParseError(
-          'cannot statically evaluate spread in arguments (must reference an array param or literal)',
+          'cannot statically evaluate spread in arguments (must reference an array param or a local const array declared earlier on its own line, e.g. `const legs = [leg0, leg1]`; for...of loops are not expanded — write the elements explicitly or use cad.pattern)',
           line,
           'E_VALUE',
         )
@@ -2208,6 +2228,7 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
   const symbols: SymbolTable = {
     paramNames: new Set<string>(),
     paramValues: new Map<string, unknown>(),
+    constArrayValues: new Map<string, unknown[]>(),
     declared: new Set<string>(),
     nsBindings: new Map<string, string>(),
     localFnParams: new Map<string, string[]>(),
@@ -2611,6 +2632,9 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
             symbols.paramNames.add(name)
             symbols.declared.add(name)
             if (literalLike) symbols.paramValues.set(name, value)
+            else if (init.type === 'ArrayExpression' && Array.isArray(value) && isStaticConstArray(value)) {
+              symbols.constArrayValues.set(name, value as unknown[])
+            }
             continue
           }
 

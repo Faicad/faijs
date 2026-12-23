@@ -33,6 +33,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { materializeTessellation } from '../brep/brep-ops'
 import { meshClosure } from './internal/mesh-closure'
 import { inspectShapeHealth, inspectTolerances, inspectTopologyCounts, type SolidSummary, type ToleranceReport, type TopologyCounts } from './internal/shape-health'
+import { occurrenceMetricsOf } from '../measurement/occurrence-metrics'
 
 /** validateSolid 选项。 */
 export interface ValidateSolidOptions {
@@ -129,7 +130,8 @@ export function validateSolid(shape: Shape, options?: ValidateSolidOptions): Sol
     bb.ymax - bb.ymin,
     bb.zmax - bb.zmin,
   ]
-  const volume = kernel.getVolume(handle)
+  const occ = occurrenceMetricsOf(shape, kernel, handle)
+  const volume = occ ? occ.volume : kernel.getVolume(handle)
 
   const subFaces = kernel.getSubShapes(handle, 'face')
   let degenerateFaces = 0
@@ -147,11 +149,12 @@ export function validateSolid(shape: Shape, options?: ValidateSolidOptions): Sol
       try { kernel.release(f) } catch { /* 已释放 */ }
     }
   }
-  const edgeCount = kernel.subShapeCount(handle, 'edge')
+  const edgeCount = occ ? occ.edgeCount : kernel.subShapeCount(handle, 'edge')
   const health = inspectShapeHealth(kernel, handle)
   const tolerances = inspectTolerances(kernel, handle)
   const topology = inspectTopologyCounts(kernel, handle)
-  const wantSolids = options?.perSolid === true || health.solid_count > 1
+  const solidCount = occ ? occ.solidCount : health.solid_count
+  const wantSolids = options?.perSolid === true || solidCount > 1
 
   return {
     triangles: closure.tris,
@@ -167,16 +170,23 @@ export function validateSolid(shape: Shape, options?: ValidateSolidOptions): Sol
     watertight: closure.closed,
     degenerate_faces: degenerateFaces,
     shape_type: health.shape_type,
-    solid_count: health.solid_count,
+    solid_count: solidCount,
     is_valid: health.is_valid,
     tolerances,
-    face_count: topology.face_count,
-    vertex_count: topology.vertex_count,
+    face_count: occ ? occ.faceCount : topology.face_count,
+    vertex_count: occ ? occ.vertexCount : topology.vertex_count,
     shell_count: topology.shell_count,
     open_edges: topology.open_edges,
     free_edges: topology.free_edges,
     non_manifold_edges: topology.non_manifold_edges,
-    topology,
+    topology: occ
+      ? {
+          ...topology,
+          face_count: occ.faceCount,
+          edge_count: occ.edgeCount,
+          vertex_count: occ.vertexCount,
+        }
+      : topology,
     ...(wantSolids ? { solids: health.solids } : {}),
   }
 }

@@ -26,6 +26,7 @@ import { formatRoleName, semantic, wall } from '../topology/naming/role-name'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 import { assertNotZeroThickness } from './internal/sweep-guard'
+import { assertNonZeroSolidCount } from './internal/contour-closure'
 import { faijsError } from './faijs-error'
 
 /**
@@ -201,6 +202,7 @@ export const revolve = defineOp({
       )
     }
     const revolved = kernel.revolveVec(handle, { x: at[0], y: at[1], z: at[2] }, { x: axis[0], y: axis[1], z: axis[2] }, angleRad)
+    assertNonZeroSolidCount(kernel, 'revolve', revolved, { stage: 'revolve-result' })
     // 零厚度守卫：截面平面**不含**旋转轴时扫出的是二维区域（volume=0），而
     // shapeType 仍报 'solid'（实测见 test/probe-case8-pipe-gap.ts §P3），
     // 所以只能按体积/厚度判。实测哪条对：截面在 XZ、绕 Z 转 182° → 7466.74。

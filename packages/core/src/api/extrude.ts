@@ -39,6 +39,7 @@ import type { Shape, Vec3 } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { FaceTopoRef } from '../topology/naming'
+import { assertNonZeroSolidCount } from './internal/contour-closure'
 
 /**
 
@@ -587,6 +588,7 @@ function extrudeRangeKernel(
 
 /** Wrap a BREP solid handle with the construct role table for downstream naming. */
 function wrapExtrudedSolid(kernel: BrepEngineApi, solid: BrepHandle, normal: Vec3C): Shape {
+  assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
   const origin = String(getCurrentStmt()?.id ?? '')
   return fromBrep(solidToShape(kernel, solid), {
     solid,
@@ -772,6 +774,11 @@ export const extrude = defineOp({
           const cutter = brepOf(result) as BrepHandle | undefined
           if (cutter === undefined) throw new Error('E_EXTRUDE_CUT_NO_BASE: extruded cutter has no BREP handle')
           return cutFromBase(k, cutter, o.baseFeature!)
+        }
+        {
+          const k = getBrepApi()
+          const outHandle = brepOf(result) as BrepHandle | undefined
+          if (outHandle !== undefined) assertNonZeroSolidCount(k, 'extrude', outHandle, { stage: 'extrude-result' })
         }
       }
     }

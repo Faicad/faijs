@@ -184,6 +184,8 @@ import { explainSelector } from './explain-selector'
 import { faces, edges, vertices, explainSelection } from './selection-shape'
 import { checkProfile } from './profile-check'
 import { checkSymmetry } from './symmetry-check'
+import { booleanDiagnose } from './boolean-diagnose'
+import { stepPlacements } from './step-placements'
 
 /**
  * Assemble api functions into the cad namespace.
@@ -364,6 +366,8 @@ export function createApiNamespace(): LibNamespace {
     // WP-06/08 只读诊断查询。
     checkProfile,
     checkSymmetry,
+    booleanDiagnose,
+    stepPlacements,
     // 纯数据草图坐标系（普通函数，非 op）。
     faceFrame,
     planeFrame,
@@ -383,6 +387,7 @@ export function createApiNamespace(): LibNamespace {
     'faceNormal', 'faceCount', 'edgeCount', 'vertexCount',
     'isSolid', 'shapeType', 'sections',
     'faceDetails', 'edgeDetails', 'shapeInfo',
+    'booleanDiagnose', 'stepPlacements',
     'approximateEdge', 'approximateFace',
   ])
   for (const name of QUERY_TRACE_NAMES) {

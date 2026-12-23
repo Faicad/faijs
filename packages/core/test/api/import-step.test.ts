@@ -80,6 +80,7 @@ describe('import_step: contract errors', () => {
     configureBackends(makeBackends('auto', undefined, fakeAssets))
     await expect(importStepImpl('x.step' as unknown as Record<string, unknown>)).rejects.toThrow(OpError)
     await expect(importStepImpl('x.step' as unknown as Record<string, unknown>)).rejects.toThrow(/cad\.import_step\(\{ path: "x\.step" \}\)/)
+    await expect(importStepImpl('x.step' as unknown as Record<string, unknown>)).rejects.toThrow(/cad\.exportStep\(shape, \{ path: 'out\.step' \}\)/)
     await expect(importStepImpl('x.step' as unknown as Record<string, unknown>)).rejects.toThrow(/string form is incompatible/)
     await expect(importStepImpl(null as unknown as Record<string, unknown>)).rejects.toThrow(/expects an options object/)
   })

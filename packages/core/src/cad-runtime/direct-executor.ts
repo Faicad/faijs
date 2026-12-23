@@ -1496,7 +1496,7 @@ export class DirectExecutor {
       const rawLine = (node?.loc?.start?.line ?? 1) - lineOffset
       if (seenLines.has(rawLine)) {
         throw new ParseError(
-          `multiple statements on line ${rawLine}: faijs requires one statement per line (use newline instead of ';')`,
+          `multiple statements on line ${rawLine}: faijs requires one statement per line (use newline instead of ';'; hoist repeated members into a local const array and expand with ...spread, or use cad.pattern)`,
           rawLine,
           'E_SYNTAX',
         )
@@ -2191,6 +2191,28 @@ export class DirectExecutor {
     throw new ParseError('bare expression statements not allowed', lineNo, 'E_STATEMENT')
   }
 
+  /** 判断 AST 子树里是否出现对已装配命名空间（cad/注册库）的调用。 */
+  private containsNamespaceCall(node: ASTNode | null | undefined): boolean {
+    if (!node || typeof node !== 'object') return false
+    if (node.type === 'CallExpression') {
+      const callee = (node as { callee?: ASTNode }).callee
+      if (callee?.type === 'MemberExpression') {
+        const obj = (callee as { object?: ASTNode }).object
+        if (obj?.type === 'Identifier' && Object.hasOwn(this.namespaces, obj.name)) return true
+      }
+    }
+    for (const key of Object.keys(node)) {
+      if (key === 'loc' || key === 'start' || key === 'end') continue
+      const value = (node as Record<string, unknown>)[key]
+      if (Array.isArray(value)) {
+        for (const v of value) if (v && typeof v === 'object' && this.containsNamespaceCall(v as ASTNode)) return true
+      } else if (value && typeof value === 'object' && this.containsNamespaceCall(value as ASTNode)) {
+        return true
+      }
+    }
+    return false
+  }
+
   /** 调用发射：<ns>.<fn>(args) / <receiver>.<method>(args) / <localFn>(args) → await 形态。 */
   private emitCall(callNode: ASTNode, code: string, declared: Set<string>, lineNo: number): string {    if (callNode?.type !== 'CallExpression') {
       throw new ParseError('expected call expression', lineNo, 'E_STATEMENT')
@@ -2223,6 +2245,20 @@ export class DirectExecutor {
         head = `await __ctx.${callee.name}`
       }
     } else if (callee?.type === 'MemberExpression' && !callee.computed && callee.property?.type === 'Identifier') {
+      const methodName = callee.property.name
+      const hasCallback = (callNode.arguments ?? []).some((a: ASTNode) =>
+        a?.type === 'ArrowFunctionExpression' || a?.type === 'FunctionExpression')
+      if (hasCallback && ['forEach', 'map', 'filter', 'reduce', 'flatMap', 'some', 'every', 'find', 'findIndex'].includes(methodName)) {
+        const callsNs = (callNode.arguments ?? []).some((a: ASTNode) => this.containsNamespaceCall(a))
+        if (callsNs) {
+          throw new ParseError(
+            `.${methodName}(...) callback cannot call cad.* (implicit control flow is not supported): ` +
+            `expand the repeated members explicitly on separate lines, hoist them into a local const array and use ...spread, or use cad.pattern`,
+            lineNo,
+            'E_CONTROL_FLOW',
+          )
+        }
+      }
       // 2026-11-30：非裸名 receiver 的成员调用（`Array.from(x).concat(y)`、
       // `[a, b].map(f)`、`cad.box(x).faces()`）此前在此被拒（E_STATEMENT），
       // 而 InterpBackend 的 evalCall 本就按任意 receiver 递归求值（eval-expr.ts），

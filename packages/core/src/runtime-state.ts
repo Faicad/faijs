@@ -303,6 +303,24 @@ export interface ShapeSlot {
   faceHints?: unknown
   behavior?: unknown
   /**
+   * cad.compound 构造时缓存的逐成员出现次数统计（volume / face/edge/vertex/solid
+   * 计数与曲面类型分布）。只存内部槽，不写入用户可改且会随 3MF/STEP 序列化的
+   * `meta.metadata`；读取时校验 handle 与当前 brepOf(shape) 一致。
+   */
+  compoundMetrics?: {
+    handle: unknown
+    memberCount: number
+    volume: number
+    faceCount: number
+    edgeCount: number
+    vertexCount: number
+    solidCount: number
+    surfaceTypes: Record<string, number>
+    deduped?: boolean
+    materialized?: boolean
+    occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string }>
+  }
+  /**
    * Liveness token of the BREP handle (GC-driven handle lifetime, `nativeLifetime: 'gc'`).
    * Not written in the `'eager'` mode. Written by `attachBrep` via {@link adoptNativeHandle}:
    * the slot is held by a Shape, so a reachable wrapper keeps the RefBox reachable and the

@@ -26,7 +26,12 @@
 import { initOcctWasm } from '../occt-kernel/occtKernel'
 import type { OcctKernel, ShapeHandle } from '../occt-kernel/occtKernel'
 import type { BrepBoundingBox, BrepVec3 } from '../brep/engine/types'
+import { inspectTolerances, type ToleranceReport } from '../measurement/tolerance-report'
+import pkg from '../../package.json'
 
+
+/** Solid pairing strategy (I-06). */
+export type PairingStrategy = 'fingerprint' | 'com' | 'index'
 
 /** Tolerance options for comparison. */
 export interface CompareOptions {
@@ -42,6 +47,14 @@ export interface CompareOptions {
    * 'whole' restores the legacy whole-compound cut; 'auto' uses whole-first with fallback.
    */
   booleanMode?: 'paired' | 'whole' | 'auto'
+  /**
+   * Multi-solid pairing strategy. Default 'fingerprint': global minimum-cost
+   * matching over normalized geometry fingerprints (COM distance, volume,
+   * surface area, sorted bbox dims, face-type histogram, face count).
+   * 'com' preserves the legacy nearest-COM greedy pairing; 'index' pairs by
+   * array position.
+   */
+  pairingStrategy?: PairingStrategy
   /** Include per-solid details in the report (default true for multi-solid). */
   solidDetails?: boolean
   /**
@@ -143,6 +156,9 @@ export interface CompareOptions {
   >) => void
 }
 
+/** Heuristic cause tag for a boolean residual (diagnostic only, never a pass). */
+export type BooleanSuspectCause = 'source-tolerance' | 'coincident-tangent' | 'kernel-degenerated' | 'timeout'
+
 /** Per-direction boolean-diff evidence (WP-2 trusted diagnostics). */
 export interface BooleanDirectionDiagnostics {
   status: 'measured' | 'unavailable' | 'suspect'
@@ -155,6 +171,10 @@ export interface BooleanDirectionDiagnostics {
   solids: number
   isValid: boolean | null
   attempts: number
+  /** Bounding box of the measured residual solid (null when unavailable/empty). */
+  residualBbox?: BrepBoundingBox | null
+  /** Heuristic attribution only — never changes the equivalent verdict. */
+  suspectCause?: BooleanSuspectCause
 }
 
 /** Trust grade for the boolean gate. Never changes the equivalent verdict by itself. */
@@ -165,6 +185,8 @@ export interface BooleanDiffDiagnostics {
   aMinusB: BooleanDirectionDiagnostics
   bMinusA: BooleanDirectionDiagnostics
   grade: BooleanDiffGrade
+  /** Source-shape tolerance summaries (from OCCT text BREP; null fields when unavailable). */
+  sourceTolerance?: { a: ToleranceReport; b: ToleranceReport }
 }
 
 /** One single-axis perturbation attempt of the boolean difference (FA-1). */
@@ -225,6 +247,10 @@ export interface SolidPairDetail {
   residualStatus: 'measured' | 'unavailable' | 'not-applicable'
   /** All observed member-level difference kinds, in priority order (empty = matched). */
   differences: string[]
+  /** Normalized fingerprint matching cost (when the member is paired by fingerprint). */
+  pairingCost?: number
+  /** Strategy used to pair this member (`fingerprint` / `com` / `index`). */
+  pairingStrategy?: PairingStrategy
 }
 
 /** First differing solid member located by the per-member report. */
@@ -287,6 +313,19 @@ export interface StepCompareResult {
   /** @deprecated Path-shaped legacy alias of `labelB` (see `fileA`). */
   fileB: string
   equivalent: boolean
+  /** Package version of @faicad/faijs that produced this report (I-11). */
+  engineVersion?: string
+  /** Normalized effective comparison options (I-11). */
+  compareOptions?: {
+    linearTolerance: number
+    volumeRelativeTolerance: number
+    booleanVolumeTolerance: number
+    booleanSliverFactor: number
+    strictTopology: boolean
+    booleanMode: 'paired' | 'whole' | 'auto'
+    pairingStrategy: PairingStrategy
+    poseMode: 'bitwise' | 'canonical-pose'
+  }
   bbox: MetricResult<BrepBoundingBox> & { maxDiff: number }
   volume: MetricResult<number> & { diff: number; diffPct: number }
   centerOfMass: MetricResult<BrepVec3> & { maxDiff: number }
@@ -327,6 +366,8 @@ export interface StepCompareResult {
   auditChannels?: string[]
   /** Per-solid volume / COM pairing detail (present for multi-solid inputs). */
   solidDetails?: SolidPairDetail[]
+  /** Effective solid pairing strategy used for this comparison. */
+  pairingStrategy?: PairingStrategy
   /** First member-level difference (present when `solidDetails` is present and any member differs). */
   firstDifference?: FirstSolidDifference
   /** Optional residual STEP evidence (present when `residualStep`/`residualStepDir` was requested). */
@@ -536,6 +577,194 @@ function shiftVector(axis: 'x' | 'y' | 'z', sign: 1 | -1, epsilonMm: number): [n
   return v
 }
 
+/** Options for the in-memory boolean diagnosis helper. */
+export interface BooleanDiagnoseOptions {
+  booleanVolumeTolerance?: number
+  booleanSliverFactor?: number
+  booleanPerturbation?: boolean | { maxEpsilonMm?: number }
+}
+
+/** Result of `diagnoseBooleanDirections` (pure in-memory, inputs not consumed). */
+export interface BooleanDiagnoseResult {
+  volumeA: number
+  volumeB: number
+  aMinusB: BooleanDirectionDiagnostics
+  bMinusA: BooleanDirectionDiagnostics
+  grade: BooleanDiffGrade
+  sourceTolerance: { a: ToleranceReport; b: ToleranceReport }
+  withinTolerance: boolean
+  perturbation?: BooleanPerturbationResult
+}
+
+function toleranceScale(t: ToleranceReport): number {
+  return 10 * Math.max(1e-7, t.max_vertex ?? 0, t.max_edge ?? 0)
+}
+
+function classifySuspectCause(args: {
+  status: BooleanDirectionDiagnostics['status']
+  volume: number
+  capRatio: number
+  residualOverArea: number
+  tolerance: number
+  grade: BooleanDiffGrade
+  perturbation?: { attempts: BooleanPerturbationAttempt[] }
+  sourceTol: ToleranceReport
+  timeout?: boolean
+}): BooleanSuspectCause | undefined {
+  if (args.timeout || args.grade === 'TIMEOUT') return 'timeout'
+  if (args.perturbation?.attempts.some((a) => a.error && /timeout|timed out/i.test(a.error))) return 'timeout'
+  if (args.status === 'unavailable') {
+    const attempts = args.perturbation?.attempts ?? []
+    if (attempts.length >= 2 && attempts.some((a) => a.outcome === 'error')) return 'coincident-tangent'
+    return 'kernel-degenerated'
+  }
+  if (args.volume > args.tolerance) {
+    if (args.grade === 'DEGENERATE_SUSPECT') return 'kernel-degenerated'
+    if (args.residualOverArea <= toleranceScale(args.sourceTol) && args.capRatio <= 0.05) return 'source-tolerance'
+  }
+  return undefined
+}
+
+function residualBboxOf(kernel: OcctKernel, shapeA: ShapeHandle, shapeB: ShapeHandle, tolerance: number): BrepBoundingBox | null {
+  let residual: ShapeHandle | undefined
+  try {
+    residual = kernel.cut(shapeA, shapeB)
+    const v = kernel.getVolume(residual)
+    if (!Number.isFinite(v) || v <= tolerance) return null
+    return kernel.getBoundingBox(residual)
+  } catch {
+    return null
+  } finally {
+    if (residual !== undefined) { try { kernel.release(residual) } catch { /* ignore */ } }
+  }
+}
+
+/**
+ * Shared in-memory boolean diagnosis (I-07): cuts both directions, computes
+ * volume/area/sliver ratio, source tolerances and heuristic suspectCause.
+ * Never consumes inputs; caller owns both handles. Diagnostic only — it does
+ * not alter any comparison verdict.
+ * @param kernel - OCCT kernel used for cuts, volumes and tolerance inspection.
+ * @param shapeA - first input shape handle (not consumed).
+ * @param shapeB - second input shape handle (not consumed).
+ * @param options - optional volume tolerance, sliver factor and perturbation toggle.
+ * @returns bidirectional cut volumes, sliver diagnostics, source tolerances and withinTolerance.
+ */
+export function diagnoseBooleanDirections(
+  kernel: OcctKernel,
+  shapeA: ShapeHandle,
+  shapeB: ShapeHandle,
+  options: BooleanDiagnoseOptions = {},
+): BooleanDiagnoseResult {
+  const tolerance = options.booleanVolumeTolerance ?? 1e-3
+  const sliverFactor = options.booleanSliverFactor ?? 1e-4
+  const sourceTolerance = {
+    a: inspectTolerances(kernel, shapeA),
+    b: inspectTolerances(kernel, shapeB),
+  }
+  let volumeA = 0
+  let volumeB = 0
+  try { volumeA = Math.max(0, kernel.getVolume(shapeA)) } catch { /* keep 0 */ }
+  try { volumeB = Math.max(0, kernel.getVolume(shapeB)) } catch { /* keep 0 */ }
+  let areaA = 0
+  let areaB = 0
+  try { areaA = Math.max(0, kernel.getSurfaceArea(shapeA)) } catch { /* keep 0 */ }
+  try { areaB = Math.max(0, kernel.getSurfaceArea(shapeB)) } catch { /* keep 0 */ }
+
+  let volAB = 0
+  let volBA = 0
+  let measured = false
+  let timeout = false
+  let cab: ShapeHandle | undefined
+  let cba: ShapeHandle | undefined
+  try {
+    cab = kernel.cut(shapeA, shapeB)
+    cba = kernel.cut(shapeB, shapeA)
+    const vab = kernel.getVolume(cab)
+    const vba = kernel.getVolume(cba)
+    const okAB = kernel.isValid(cab) && Number.isFinite(vab) && vab >= 0 && vab <= volumeA + tolerance
+    const okBA = kernel.isValid(cba) && Number.isFinite(vba) && vba >= 0 && vba <= volumeB + tolerance
+    if (okAB && okBA) {
+      volAB = vab
+      volBA = vba
+      measured = true
+    }
+  } catch (err) {
+    timeout = /timeout|timed out/i.test(err instanceof Error ? err.message : String(err))
+  } finally {
+    if (cab !== undefined) { try { kernel.release(cab) } catch { /* ignore */ } }
+    if (cba !== undefined) { try { kernel.release(cba) } catch { /* ignore */ } }
+  }
+
+  let perturbation: BooleanPerturbationResult | undefined
+  if (!measured && !timeout) {
+    const perturbOpt = options.booleanPerturbation ?? true
+    if (perturbOpt !== false) {
+      const maxEpsilonMm = typeof perturbOpt === 'object' && perturbOpt.maxEpsilonMm !== undefined
+        ? perturbOpt.maxEpsilonMm
+        : 1e-2
+      if (maxEpsilonMm >= 5e-8) {
+        perturbation = runBooleanPerturbation(kernel, shapeA, shapeB, Math.max(areaA, areaB), volumeA === volumeB, tolerance, maxEpsilonMm)
+        if (perturbation.accepted) {
+          volAB = perturbation.volAB
+          volBA = perturbation.volBA
+          measured = true
+        }
+      }
+    }
+  }
+
+  const residualOverArea = Math.max(areaA > 0 ? volAB / areaA : 0, areaB > 0 ? volBA / areaB : 0)
+  const withinTolerance = measured && volAB <= tolerance && volBA <= tolerance
+  let grade: BooleanDiffGrade
+  if (timeout) grade = 'TIMEOUT'
+  else if (!measured) grade = perturbation?.reason === 'perturbation-inconsistent' ? 'DEGENERATE_SUSPECT' : 'UNAVAILABLE'
+  else if (withinTolerance) grade = 'OK'
+  else if (residualOverArea <= sliverFactor) grade = 'SLIVER_SUSPECT'
+  else if (perturbation?.accepted && perturbation.match === false) grade = 'DIVERGENT'
+  else grade = 'DIVERGENT'
+
+  const status: BooleanDirectionDiagnostics['status'] =
+    grade === 'TIMEOUT' || grade === 'UNAVAILABLE' || grade === 'DEGENERATE_SUSPECT'
+      ? 'unavailable'
+      : grade === 'SLIVER_SUSPECT' ? 'suspect' : 'measured'
+  let solidsA = 0
+  let solidsB = 0
+  try { solidsA = countSubShapes(kernel, shapeA, 'solid') } catch { /* keep 0 */ }
+  try { solidsB = countSubShapes(kernel, shapeB, 'solid') } catch { /* keep 0 */ }
+  const capA = volumeA > 0 ? volumeA : Math.max(volAB, 0)
+  const capB = volumeB > 0 ? volumeB : Math.max(volBA, 0)
+  const dirBase = (volume: number, area: number, cap: number, solids: number, side: 'A' | 'B'): BooleanDirectionDiagnostics => {
+    const capRatio = cap > 0 ? volume / cap : 0
+    const roa = area > 0 ? volume / area : 0
+    const sourceTol = side === 'A' ? sourceTolerance.a : sourceTolerance.b
+    return {
+      status,
+      volume,
+      capRatio,
+      surfaceArea: area,
+      residualOverArea: roa,
+      solids,
+      isValid: status === 'unavailable' ? null : true,
+      attempts: Math.max(1, 2 + (perturbation?.attempts.length ?? 0)),
+      residualBbox: measured && volume > tolerance ? residualBboxOf(kernel, side === 'A' ? shapeA : shapeB, side === 'A' ? shapeB : shapeA, tolerance) : null,
+      suspectCause: classifySuspectCause({
+        status, volume, capRatio, residualOverArea: roa, tolerance, grade, perturbation, sourceTol, timeout,
+      }),
+    }
+  }
+  return {
+    volumeA,
+    volumeB,
+    aMinusB: dirBase(volAB, areaA, capA, solidsA, 'A'),
+    bMinusA: dirBase(volBA, areaB, capB, solidsB, 'B'),
+    grade,
+    sourceTolerance,
+    withinTolerance,
+    ...(perturbation ? { perturbation } : {}),
+  }
+}
+
 /**
  * `Uint8Array` may be a view on a larger (pooled) buffer: only the exact byte
  * range may reach `kernel.importStep`, otherwise small STEP files fail on the
@@ -604,6 +833,8 @@ interface SolidPairing {
   pairs: Array<[number, number]>
   onlyA: number[]
   onlyB: number[]
+  strategy?: PairingStrategy
+  costs?: Map<string, number>
 }
 
 /**
@@ -647,12 +878,38 @@ function pairSolidsByNearestCom(
   return { pairs, onlyA, onlyB }
 }
 
-/** Per-solid metrics used by solidDetails and residual export. */
+/** Per-solid metrics used by solidDetails, residual export and fingerprint pairing. */
 interface SolidMetrics {
   volume: number
   com: BrepVec3 | null
   bbox: BrepBoundingBox | null
   faces: number | null
+  edges: number | null
+  area: number | null
+  faceHistogram: Record<string, number>
+  diagonal: number
+  sortedDims: [number, number, number] | null
+}
+
+const SURFACE_HIST_KEYS = new Set(['plane', 'cylinder', 'cone', 'sphere', 'torus', 'bspline'])
+
+function bboxDiagonal(bbox: BrepBoundingBox | null): number {
+  if (!bbox) return 0
+  return Math.hypot(bbox.xmax - bbox.xmin, bbox.ymax - bbox.ymin, bbox.zmax - bbox.zmin)
+}
+
+function bboxSortedDims(bbox: BrepBoundingBox | null): [number, number, number] | null {
+  if (!bbox) return null
+  return [bbox.xmax - bbox.xmin, bbox.ymax - bbox.ymin, bbox.zmax - bbox.zmin].sort((a, b) => a - b) as [number, number, number]
+}
+
+function bboxUnion(a: BrepBoundingBox | null, b: BrepBoundingBox | null): BrepBoundingBox | null {
+  if (!a) return b
+  if (!b) return a
+  return {
+    xmin: Math.min(a.xmin, b.xmin), ymin: Math.min(a.ymin, b.ymin), zmin: Math.min(a.zmin, b.zmin),
+    xmax: Math.max(a.xmax, b.xmax), ymax: Math.max(a.ymax, b.ymax), zmax: Math.max(a.zmax, b.zmax),
+  }
 }
 
 function solidMetricsOf(kernel: OcctKernel, solid: ShapeHandle): SolidMetrics {
@@ -660,11 +917,381 @@ function solidMetricsOf(kernel: OcctKernel, solid: ShapeHandle): SolidMetrics {
   let com: BrepVec3 | null = null
   let bbox: BrepBoundingBox | null = null
   let faces: number | null = null
+  let edges: number | null = null
+  let area: number | null = null
+  const faceHistogram: Record<string, number> = {}
   try { const v = kernel.getVolume(solid); if (Number.isFinite(v)) volume = v } catch { /* keep 0 */ }
   try { com = kernel.getCenterOfMass(solid) } catch { /* keep null */ }
   try { bbox = kernel.getBoundingBox(solid) } catch { /* keep null */ }
-  try { faces = countSubShapes(kernel, solid, 'face') } catch { /* keep null */ }
-  return { volume, com, bbox, faces }
+  try {
+    const sub = kernel.getSubShapes(solid, 'face')
+    faces = sub.length
+    for (const f of sub) {
+      try {
+        const raw = String(kernel.surfaceType(f) ?? '').toLowerCase()
+        const key = SURFACE_HIST_KEYS.has(raw) ? raw : 'other'
+        faceHistogram[key] = (faceHistogram[key] ?? 0) + 1
+      } catch { /* keep */ }
+    }
+    for (const f of sub) { try { kernel.release(f) } catch { /* ignore */ } }
+  } catch { /* keep null */ }
+  try { edges = countSubShapes(kernel, solid, 'edge') } catch { /* keep null */ }
+  try { const a = kernel.getSurfaceArea(solid); if (Number.isFinite(a)) area = a } catch { /* keep null */ }
+  return {
+    volume, com, bbox, faces, edges, area, faceHistogram,
+    diagonal: bboxDiagonal(bbox),
+    sortedDims: bboxSortedDims(bbox),
+  }
+}
+
+function combineMetrics(list: SolidMetrics[]): SolidMetrics {
+  let volume = 0
+  let faces = 0
+  let edges = 0
+  let area = 0
+  let hasFaces = true
+  let hasEdges = true
+  let hasArea = true
+  let weightedX = 0
+  let weightedY = 0
+  let weightedZ = 0
+  let comWeight = 0
+  let bbox: BrepBoundingBox | null = null
+  const faceHistogram: Record<string, number> = {}
+  for (const m of list) {
+    volume += m.volume
+    if (m.faces === null) hasFaces = false
+    else faces += m.faces
+    if (m.edges === null) hasEdges = false
+    else edges += m.edges
+    if (m.area === null) hasArea = false
+    else area += m.area
+    if (m.com) {
+      const w = Math.max(m.volume, 1e-12)
+      weightedX += m.com.x * w
+      weightedY += m.com.y * w
+      weightedZ += m.com.z * w
+      comWeight += w
+    }
+    bbox = bboxUnion(bbox, m.bbox)
+    for (const [k, v] of Object.entries(m.faceHistogram)) faceHistogram[k] = (faceHistogram[k] ?? 0) + v
+  }
+  return {
+    volume,
+    com: comWeight > 0 ? { x: weightedX / comWeight, y: weightedY / comWeight, z: weightedZ / comWeight } : null,
+    bbox,
+    faces: hasFaces ? faces : null,
+    edges: hasEdges ? edges : null,
+    area: hasArea ? area : null,
+    faceHistogram,
+    diagonal: bboxDiagonal(bbox),
+    sortedDims: bboxSortedDims(bbox),
+  }
+}
+
+function comDistance(a: BrepVec3 | null, b: BrepVec3 | null): number | null {
+  if (!a || !b) return null
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+}
+
+/**
+ * Normalized fingerprint matching cost (I-06, fixed weights):
+ * cost = c_com + 2*c_vol + 1*c_area + 1*c_bbox + 2*c_hist + 1*c_face.
+ */
+function costFingerprint(a: SolidMetrics, b: SolidMetrics): number {
+  const diag = Math.max(a.diagonal, b.diagonal, 1e-9)
+  const dCom = comDistance(a.com, b.com)
+  const cCom = dCom === null ? (a.com === b.com ? 0 : 1) : dCom / diag
+  const cVol = Math.abs(a.volume - b.volume) / Math.max(a.volume, b.volume, 1e-12)
+  const cArea = Math.abs((a.area ?? 0) - (b.area ?? 0)) / Math.max(a.area ?? 0, b.area ?? 0, 1e-12)
+  let cBbox = 0
+  if (a.sortedDims && b.sortedDims) {
+    for (let i = 0; i < 3; i++) {
+      cBbox = Math.max(cBbox, Math.abs(a.sortedDims[i]! - b.sortedDims[i]!) / diag)
+    }
+  } else if (a.sortedDims !== b.sortedDims) {
+    cBbox = 1
+  }
+  const totalA = Object.values(a.faceHistogram).reduce((x, y) => x + y, 0)
+  const totalB = Object.values(b.faceHistogram).reduce((x, y) => x + y, 0)
+  let cHist = 0
+  if (totalA > 0 || totalB > 0) {
+    const keys = new Set([...Object.keys(a.faceHistogram), ...Object.keys(b.faceHistogram)])
+    let l1 = 0
+    for (const k of keys) {
+      const pa = totalA > 0 ? (a.faceHistogram[k] ?? 0) / totalA : 0
+      const pb = totalB > 0 ? (b.faceHistogram[k] ?? 0) / totalB : 0
+      l1 += Math.abs(pa - pb)
+    }
+    cHist = l1 / 2
+  }
+  let cFace = 0
+  if (a.faces !== null || b.faces !== null) {
+    cFace = Math.abs((a.faces ?? 0) - (b.faces ?? 0)) / Math.max(a.faces ?? 0, b.faces ?? 0, 1)
+  }
+  return cCom + 2 * cVol + cArea + cBbox + 2 * cHist + cFace
+}
+
+function pairKey(ai: number, bi: number): string {
+  return `${ai}:${bi}`
+}
+
+/**
+ * Rectangular Hungarian algorithm (O(n^2 m), no dependencies). Rows are
+ * assigned to distinct columns; requires rows <= cols. Returns row -> col.
+ */
+function hungarianAssign(cost: number[][]): number[] {
+  const n = cost.length
+  if (n === 0) return []
+  const m = cost[0]!.length
+  const u = new Float64Array(n + 1)
+  const v = new Float64Array(m + 1)
+  const p = new Int32Array(m + 1)
+  const way = new Int32Array(m + 1)
+  for (let i = 1; i <= n; i++) {
+    p[0] = i
+    let j0 = 0
+    const minv = new Float64Array(m + 1).fill(Infinity)
+    const used = new Uint8Array(m + 1)
+    do {
+      used[j0] = 1
+      const i0 = p[j0]!
+      let delta = Infinity
+      let j1 = 0
+      for (let j = 1; j <= m; j++) {
+        if (used[j]) continue
+        const cur = cost[i0 - 1]![j - 1]! - u[i0]! - v[j]!
+        if (cur < minv[j]! - 1e-15) {
+          minv[j] = cur
+          way[j] = j0
+        }
+        if (minv[j]! < delta - 1e-15) {
+          delta = minv[j]!
+          j1 = j
+        }
+      }
+      for (let j = 0; j <= m; j++) {
+        if (used[j]) {
+          u[p[j]!] = u[p[j]!]! + delta
+          v[j] = v[j]! - delta
+        } else {
+          minv[j] = minv[j]! - delta
+        }
+      }
+      j0 = j1
+    } while (p[j0] !== 0)
+    do {
+      const j1 = way[j0]!
+      p[j0] = p[j1]!
+      j0 = j1
+    } while (j0 !== 0)
+  }
+  const assignment = new Array(n).fill(-1)
+  for (let j = 1; j <= m; j++) {
+    if (p[j]! > 0) assignment[p[j]! - 1] = j - 1
+  }
+  return assignment
+}
+
+/**
+ * Global minimum-cost 1:1 pairing over rectangular matrices (virtual
+ * unmatched rows/cols). Hungarian natively leaves excess rows/columns
+ * unmatched when rows <= cols; for rows > cols it is transposed.
+ */
+function hungarianPairing(cost: number[][]): Array<[number, number]> {
+  const n = cost.length
+  const m = n > 0 ? cost[0]!.length : 0
+  if (n === 0 || m === 0) return []
+  if (n <= m) {
+    const assign = hungarianAssign(cost)
+    const pairs: Array<[number, number]> = []
+    for (let i = 0; i < n; i++) if (assign[i]! >= 0) pairs.push([i, assign[i]!])
+    return pairs
+  }
+  const transposed: number[][] = []
+  for (let j = 0; j < m; j++) {
+    const row: number[] = []
+    for (let i = 0; i < n; i++) row.push(cost[i]![j]!)
+    transposed.push(row)
+  }
+  const assign = hungarianAssign(transposed)
+  const pairs: Array<[number, number]> = []
+  for (let j = 0; j < m; j++) if (assign[j]! >= 0) pairs.push([assign[j]!, j])
+  pairs.sort((x, y) => x[0] - y[0])
+  return pairs
+}
+
+function buildPairingFromPairs(
+  nA: number,
+  nB: number,
+  pairs: Array<[number, number]>,
+  strategy: PairingStrategy,
+  costs?: Map<string, number>,
+): SolidPairing {
+  const usedA = new Set<number>()
+  const usedB = new Set<number>()
+  const sorted = [...pairs].sort((x, y) => x[0] - y[0] || x[1] - y[1])
+  for (const [ai, bi] of sorted) {
+    usedA.add(ai)
+    usedB.add(bi)
+  }
+  const onlyA: number[] = []
+  const onlyB: number[] = []
+  for (let i = 0; i < nA; i++) if (!usedA.has(i)) onlyA.push(i)
+  for (let j = 0; j < nB; j++) if (!usedB.has(j)) onlyB.push(j)
+  return { pairs: sorted, onlyA, onlyB, strategy, ...(costs ? { costs } : {}) }
+}
+
+/**
+ * Pair solids across two sides. `fingerprint` solves a global minimum-cost
+ * assignment over normalized geometry fingerprints; `com` preserves the legacy
+ * nearest-COM greedy order; `index` pairs by array position.
+ */
+function pairSolidHandlesByFingerprint(
+  kernel: OcctKernel,
+  solidsA: ShapeHandle[],
+  solidsB: ShapeHandle[],
+  metricsA?: SolidMetrics[],
+  metricsB?: SolidMetrics[],
+  strategy: PairingStrategy = 'fingerprint',
+): SolidPairing {
+  const ma = metricsA ?? solidsA.map((s) => solidMetricsOf(kernel, s))
+  const mb = metricsB ?? solidsB.map((s) => solidMetricsOf(kernel, s))
+  const costs = new Map<string, number>()
+  if (strategy === 'index') {
+    const pairs: Array<[number, number]> = []
+    const k = Math.min(solidsA.length, solidsB.length)
+    for (let i = 0; i < k; i++) {
+      pairs.push([i, i])
+      costs.set(pairKey(i, i), costFingerprint(ma[i]!, mb[i]!))
+    }
+    return buildPairingFromPairs(solidsA.length, solidsB.length, pairs, strategy, costs)
+  }
+  if (strategy === 'com') {
+    const comA = ma.map((m) => m.com ?? { x: 0, y: 0, z: 0 })
+    const comB = mb.map((m) => m.com ?? { x: 0, y: 0, z: 0 })
+    const legacy = pairSolidsByNearestCom(kernel, solidsA, solidsB, comA, comB)
+    for (const [ai, bi] of legacy.pairs) costs.set(pairKey(ai, bi), costFingerprint(ma[ai]!, mb[bi]!))
+    return { ...legacy, strategy, costs }
+  }
+  const matrix: number[][] = []
+  for (let ai = 0; ai < solidsA.length; ai++) {
+    const row: number[] = []
+    for (let bi = 0; bi < solidsB.length; bi++) {
+      const c = Math.round(costFingerprint(ma[ai]!, mb[bi]!) * 1e12) / 1e12
+      row.push(c)
+      costs.set(pairKey(ai, bi), c)
+    }
+    matrix.push(row)
+  }
+  const pairs = hungarianPairing(matrix)
+  return buildPairingFromPairs(solidsA.length, solidsB.length, pairs, strategy, costs)
+}
+
+interface RigidGroupPairing {
+  anchors: number[]
+  strategy: PairingStrategy
+  fallbackReason?: string
+}
+
+/**
+ * Pair B-side rigid groups with A-side group anchors. A group is one rigid
+ * assembly member (indices into the solids arrays). The returned anchor is the
+ * A-side FIRST index of the corresponding group; callers write each member at
+ * `anchor + (gi - group[0])`, preserving the group-order invariant.
+ */
+function matchRigidGroups(
+  kernel: OcctKernel,
+  solidsA: ShapeHandle[],
+  solidsB: ShapeHandle[],
+  metricsA: SolidMetrics[],
+  metricsB: SolidMetrics[],
+  groups: number[][],
+  strategy: PairingStrategy,
+): RigidGroupPairing {
+  const pickByCom = (fallbackReason?: string): RigidGroupPairing => {
+    const usedA = new Set<number>()
+    const anchors: number[] = []
+    for (const group of groups) {
+      const anchorOffset = group[0]!
+      const offsets = group.map((gi) => gi - anchorOffset)
+      const bCom = combineMetrics(group.map((gi) => metricsB[gi]!)).com
+      let bestAi = -1
+      let bestD = Infinity
+      for (let cand = 0; cand < solidsA.length; cand++) {
+        const aIdxs = offsets.map((o) => cand + o)
+        if (aIdxs.some((i) => i < 0 || i >= solidsA.length || usedA.has(i))) continue
+        const aCom = combineMetrics(aIdxs.map((i) => metricsA[i]!)).com
+        const d = (aCom && bCom)
+          ? Math.hypot(aCom.x - bCom.x, aCom.y - bCom.y, aCom.z - bCom.z)
+          : Infinity
+        if (d < bestD - 1e-12) { bestD = d; bestAi = cand }
+      }
+      if (bestAi < 0) {
+        // Legacy behaviour: nearest unused A index even if group members overlap.
+        for (let cand = 0; cand < solidsA.length && bestAi < 0; cand++) {
+          if (!usedA.has(cand)) bestAi = cand
+        }
+      }
+      anchors.push(bestAi)
+      for (const o of offsets) usedA.add(bestAi + o)
+    }
+    return { anchors, strategy: 'com', ...(fallbackReason ? { fallbackReason } : {}) }
+  }
+
+  if (strategy === 'com') return pickByCom()
+  if (strategy === 'index') {
+    const anchors = groups.map((g) => g[0]!)
+    const seen = new Set<number>()
+    for (const g of groups) {
+      for (const gi of g) {
+        const idx = g[0]! + (gi - g[0]!)
+        if (idx < 0 || idx >= solidsA.length || seen.has(idx)) return pickByCom('index-invalid')
+        seen.add(idx)
+      }
+    }
+    return { anchors, strategy: 'index' }
+  }
+
+  // Candidate anchors: every A index where the group's relative offsets fit.
+  const candidates: number[] = []
+  for (let cand = 0; cand < solidsA.length; cand++) {
+    let ok = true
+    for (const group of groups) {
+      const offs = group.map((gi) => gi - group[0]!)
+      if (offs.some((o) => cand + o < 0 || cand + o >= solidsA.length)) { ok = false; break }
+    }
+    if (ok) candidates.push(cand)
+  }
+  if (candidates.length === 0) return pickByCom('no-valid-candidate')
+
+  const matrix: number[][] = []
+  for (const group of groups) {
+    const bSig = combineMetrics(group.map((gi) => metricsB[gi]!))
+    const row: number[] = []
+    for (const cand of candidates) {
+      const offs = group.map((gi) => gi - group[0]!)
+      const aSig = combineMetrics(offs.map((o) => metricsA[cand + o]!))
+      row.push(Math.round(costFingerprint(aSig, bSig) * 1e12) / 1e12)
+    }
+    matrix.push(row)
+  }
+  const assign = hungarianPairing(matrix)
+  const anchors: number[] = new Array(groups.length).fill(-1)
+  for (const [gi, ci] of assign) anchors[gi] = candidates[ci]!
+  // Validate anchor range, uniqueness and target occupancy before committing.
+  const occupied = new Set<number>()
+  for (let gi = 0; gi < groups.length; gi++) {
+    const ai = anchors[gi]!
+    if (ai < 0) return pickByCom('unmatched-group')
+    const offs = groups[gi]!.map((b) => b - groups[gi]![0]!)
+    const aIdxs = offs.map((o) => ai + o)
+    if (aIdxs.some((i) => i < 0 || i >= solidsA.length || occupied.has(i))) {
+      return pickByCom('anchor-occupancy-conflict')
+    }
+    for (const i of aIdxs) occupied.add(i)
+  }
+  return { anchors, strategy: 'fingerprint' }
 }
 
 /**
@@ -755,6 +1382,7 @@ function computeResidualSteps(
   shapeB: ShapeHandle,
   tolerance: number,
   captureStep: boolean,
+  pairingStrategy: PairingStrategy = 'fingerprint',
 ): ResidualStepsReport {
   const solidsA = kernel.getSubShapes(shapeA, 'solid')
   const solidsB = kernel.getSubShapes(shapeB, 'solid')
@@ -781,12 +1409,13 @@ function computeResidualSteps(
     } else {
       const metricsA = solidsA.map((s) => solidMetricsOf(kernel, s))
       const metricsB = solidsB.map((s) => solidMetricsOf(kernel, s))
-      const pairing = pairSolidsByNearestCom(
+      const pairing = pairSolidHandlesByFingerprint(
         kernel,
         solidsA,
         solidsB,
-        metricsA.map((m) => m.com ?? { x: 0, y: 0, z: 0 }),
-        metricsB.map((m) => m.com ?? { x: 0, y: 0, z: 0 }),
+        metricsA,
+        metricsB,
+        pairingStrategy,
       )
       for (const [ai, bi] of pairing.pairs) {
         const a = solidsA[ai]!
@@ -902,6 +1531,8 @@ async function runCompare(
   const labelA = a.label ?? '<bufferA>'
   const labelB = b.label ?? '<bufferB>'
   const details: string[] = []
+  const pairingStrategy: PairingStrategy = opts.pairingStrategy ?? 'fingerprint'
+  let effectivePairingStrategy: PairingStrategy = pairingStrategy
 
   opts.onProgress?.('importA')
   const shapeA = scope.track(kernel.importStep(toExactArrayBuffer(a.data)))
@@ -1079,30 +1710,33 @@ async function runCompare(
     // paired and rotated AS A UNIT: one angle about one pivot for all group
     // members, preserving each member's internal rigid relations.
     const groups = opts.canonicalRigidGroups ?? solidsB.map((_, i) => [i])
-    const comA = solidsA.map((s) => kernel.getCenterOfMass(s))
+    const metricsA = solidsA.map((s) => solidMetricsOf(kernel, s))
+    const metricsB = solidsB.map((s) => solidMetricsOf(kernel, s))
+    const groupMatch = matchRigidGroups(kernel, solidsA, solidsB, metricsA, metricsB, groups, pairingStrategy)
+    if (groupMatch.fallbackReason) {
+      details.push(`canonical-pose: rigid-group pairing fell back to 'com' (${groupMatch.fallbackReason})`)
+      effectivePairingStrategy = 'com'
+    } else {
+      details.push(`canonical-pose: rigid-group pairing strategy=${groupMatch.strategy}`)
+    }
     const aligned: ShapeHandle[] = new Array(solidsB.length)
     const usedA = new Set<number>()
     let maxAbsTwist = 0
-    for (const group of groups) {
+    for (let groupIdx = 0; groupIdx < groups.length; groupIdx++) {
+      const group = groups[groupIdx]!
+      const ai = groupMatch.anchors[groupIdx]!
+      if (ai < 0) {
+        throw new Error(`canonical-pose: no A-side anchor for rigid group B${JSON.stringify(group)}`)
+      }
       const sbFirst = solidsB[group[0]]
       const com = kernel.getCenterOfMass(sbFirst)
-      let ai = -1
-      let best = Infinity
-      for (let i = 0; i < comA.length; i++) {
-        if (usedA.has(i)) continue
-        const d = Math.hypot(comA[i].x - com.x, comA[i].y - com.y, comA[i].z - com.z)
-        if (d < best) { best = d; ai = i }
-      }
-      // Mark the A-side solids this group consumes (ai + the group's relative
-      // offsets). GOTCHA (0.33.6 regression): marking the B-side indices (gi)
-      // corrupted the pairing — usedA was checked against A-side indices but
-      // filled with B-side ones, so later groups matched already-consumed A
-      // members (simple_assy: b1's group paired to b3b's A solid and got
-      // twisted to chase its bbox → boolean diff = whole-member volume).
-      for (let gi = 0; gi < group.length; gi++) {
-        usedA.add(ai + gi)
+      // Group-order invariant: `ai` is the A-side group's FIRST index; each
+      // B member maps to `ai + (gi - group[0])` (same relative layout).
+      for (const gi of group) {
+        const aIdx = ai + (gi - group[0])
+        usedA.add(aIdx)
         if (!pairing) pairing = new Array(solidsB.length)
-        pairing[group[gi]] = ai + gi
+        pairing[group[gi]!] = aIdx
       }
       // Scan the twist about the member's own COM (pivot override applies when
       // the anchor is off-COM); MEMBER-vs-MEMBER bbox — aligning one member
@@ -1368,24 +2002,21 @@ async function runCompare(
       if (bMode !== 'whole' && nSolidsA > 1 && nSolidsA === nSolidsB) {
         const solidsA = scope.trackAll(kernel.getSubShapes(shapeA, 'solid'))
         const solidsB = scope.trackAll(kernel.getSubShapes(shapeB, 'solid'))
-        const comsA = solidsA.map((s) => kernel.getCenterOfMass(s))
-        const capsA = solidsA.map((s) => kernel.getVolume(s))
-        const capsB = solidsB.map((s) => kernel.getVolume(s))
-        const used = new Set<number>()
-        let pairedOk = true
+        const metricsA = solidsA.map((s) => solidMetricsOf(kernel, s))
+        const metricsB = solidsB.map((s) => solidMetricsOf(kernel, s))
+        const capsA = metricsA.map((m) => m.volume)
+        const capsB = metricsB.map((m) => m.volume)
+        const pairingRes = pairSolidHandlesByFingerprint(
+          kernel, solidsA, solidsB, metricsA, metricsB, effectivePairingStrategy,
+        )
+        const pairedMap = new Map<number, number>()
+        for (const [ai, bi] of pairingRes.pairs) pairedMap.set(bi, ai)
+        let pairedOk = pairingRes.onlyA.length === 0 && pairingRes.onlyB.length === 0
         let sab = 0
         let sba = 0
         for (let bi = 0; bi < solidsB.length && pairedOk; bi++) {
-          const cb = kernel.getCenterOfMass(solidsB[bi]!)
-          let ai = -1
-          let best = Infinity
-          for (let i = 0; i < solidsA.length; i++) {
-            if (used.has(i)) continue
-            const d = Math.hypot(comsA[i]!.x - cb.x, comsA[i]!.y - cb.y, comsA[i]!.z - cb.z)
-            if (d < best) { best = d; ai = i }
-          }
+          const ai = pairedMap.get(bi) ?? -1
           if (ai < 0) { pairedOk = false; break }
-          used.add(ai)
           try {
             const cAB = scope.track(kernel.cut(solidsA[ai]!, solidsB[bi]!))
             const cBA = scope.track(kernel.cut(solidsB[bi]!, solidsA[ai]!))
@@ -1668,32 +2299,59 @@ async function runCompare(
     try { solidsA = countSubShapes(kernel, shapeA, 'solid') } catch { /* keep 0 */ }
     try { solidsB = countSubShapes(kernel, shapeB, 'solid') } catch { /* keep 0 */ }
     const dirValid = dirStatus === 'unavailable' ? null : true
+    const sourceTolerance = {
+      a: inspectTolerances(kernel, shapeA),
+      b: inspectTolerances(kernel, shapeB),
+    }
+    const capRatioA = capA > 0 ? volAB / capA : 0
+    const capRatioB = capB > 0 ? volBA / capB : 0
+    const roaA = areaA > 0 ? volAB / areaA : 0
+    const roaB = areaB > 0 ? volBA / areaB : 0
+    const residualBboxA = booleanStatus !== 'unavailable' && volAB > opts.booleanVolumeTolerance
+      ? residualBboxOf(kernel, shapeA, shapeB, opts.booleanVolumeTolerance)
+      : null
+    const residualBboxB = booleanStatus !== 'unavailable' && volBA > opts.booleanVolumeTolerance
+      ? residualBboxOf(kernel, shapeB, shapeA, opts.booleanVolumeTolerance)
+      : null
+    const causeA = classifySuspectCause({
+      status: dirStatus, volume: volAB, capRatio: capRatioA, residualOverArea: roaA,
+      tolerance: opts.booleanVolumeTolerance, grade, perturbation: booleanPerturbation, sourceTol: sourceTolerance.a,
+    })
+    const causeB = classifySuspectCause({
+      status: dirStatus, volume: volBA, capRatio: capRatioB, residualOverArea: roaB,
+      tolerance: opts.booleanVolumeTolerance, grade, perturbation: booleanPerturbation, sourceTol: sourceTolerance.b,
+    })
     booleanDiagnostics = {
       aMinusB: {
         status: dirStatus,
         volume: volAB,
-        capRatio: capA > 0 ? volAB / capA : 0,
+        capRatio: capRatioA,
         surfaceArea: areaA,
-        residualOverArea: areaA > 0 ? volAB / areaA : 0,
+        residualOverArea: roaA,
         solids: solidsA,
         isValid: dirValid,
         attempts,
+        residualBbox: residualBboxA,
+        ...(causeA ? { suspectCause: causeA } : {}),
       },
       bMinusA: {
         status: dirStatus,
         volume: volBA,
-        capRatio: capB > 0 ? volBA / capB : 0,
+        capRatio: capRatioB,
         surfaceArea: areaB,
-        residualOverArea: areaB > 0 ? volBA / areaB : 0,
+        residualOverArea: roaB,
         solids: solidsB,
         isValid: dirValid,
         attempts,
+        residualBbox: residualBboxB,
+        ...(causeB ? { suspectCause: causeB } : {}),
       },
       grade,
+      sourceTolerance,
     }
     if (grade === 'SLIVER_SUSPECT') {
       details.push(
-        `boolean diff: SLIVER_SUSPECT (max residual/surfaceArea=${residualOverArea.toExponential(3)} mm ≤ sliverFactor=${(opts.booleanSliverFactor ?? 1e-4)}; residual below geometric rounding scale — do not auto-pass, use --allow-unverified-boolean after review)`,
+        `boolean diff: SLIVER_SUSPECT (max residual/surfaceArea=${residualOverArea.toExponential(3)} mm ≤ sliverFactor=${(opts.booleanSliverFactor ?? 1e-4)}; sourceTolerance maxVertex=${sourceTolerance.a.max_vertex ?? 'n/a'} maxEdge=${sourceTolerance.a.max_edge ?? 'n/a'} outlierV/E=${sourceTolerance.a.outlier_vertices}/${sourceTolerance.a.outlier_edges}; suspectCause=${causeA ?? causeB ?? 'undetermined'}; residual below geometric rounding scale — do not auto-pass, use --allow-unverified-boolean after review)`,
       )
     } else if (grade === 'DEGENERATE_SUSPECT') {
       details.push('boolean diff: DEGENERATE_SUSPECT (contradictory whole-volume cuts and/or inconsistent perturbation — gate unverified, audit channel: degenerate-suspect)')
@@ -1703,7 +2361,7 @@ async function runCompare(
   // Optional residual STEP evidence (buffer layer captures STEP text; Node adapter writes files).
   let residualSteps: ResidualStepsReport | undefined
   if (opts.residualStep === true || typeof opts.residualStepDir === 'string') {
-    residualSteps = computeResidualSteps(kernel, shapeA, shapeB, opts.booleanVolumeTolerance, true)
+    residualSteps = computeResidualSteps(kernel, shapeA, shapeB, opts.booleanVolumeTolerance, true, effectivePairingStrategy)
   }
 
   // Per-member paired report + residual volumes.
@@ -1715,12 +2373,13 @@ async function runCompare(
     if (saAll.length > 1 || sbAll.length > 1) {
       const ma = saAll.map((s) => solidMetricsOf(kernel, s))
       const mb = sbAll.map((s) => solidMetricsOf(kernel, s))
-      const pairing = pairSolidsByNearestCom(
+      const pairing = pairSolidHandlesByFingerprint(
         kernel,
         saAll,
         sbAll,
-        ma.map((m) => m.com ?? { x: 0, y: 0, z: 0 }),
-        mb.map((m) => m.com ?? { x: 0, y: 0, z: 0 }),
+        ma,
+        mb,
+        effectivePairingStrategy,
       )
       const entriesByA = new Map<number, SolidPairDetail>()
       for (const [ai, bj] of pairing.pairs) {
@@ -1758,6 +2417,8 @@ async function runCompare(
           residualB: residual ? residual.ba : null,
           residualStatus: residual ? 'measured' : 'unavailable',
           differences,
+          pairingCost: pairing.costs?.get(pairKey(ai, bj)),
+          pairingStrategy: pairing.strategy,
         })
       }
       solidDetails = []
@@ -1782,6 +2443,7 @@ async function runCompare(
             residualB: null,
             residualStatus: 'not-applicable',
             differences: ['missing-in-b'],
+            pairingStrategy: pairing.strategy,
           })
         }
       }
@@ -1802,6 +2464,7 @@ async function runCompare(
           residualB: b.volume,
           residualStatus: 'not-applicable',
           differences: ['missing-in-a'],
+          pairingStrategy: pairing.strategy,
         })
       }
       const firstBad = solidDetails.find((d) => !d.matched)
@@ -1844,6 +2507,17 @@ async function runCompare(
     fileA: labelA,
     fileB: labelB,
     equivalent,
+    engineVersion: pkg.version,
+    compareOptions: {
+      linearTolerance: opts.linearTolerance,
+      volumeRelativeTolerance: opts.volumeRelativeTolerance,
+      booleanVolumeTolerance: opts.booleanVolumeTolerance,
+      booleanSliverFactor: opts.booleanSliverFactor ?? 1e-4,
+      strictTopology: opts.strictTopology ?? false,
+      booleanMode: opts.booleanMode ?? 'paired',
+      pairingStrategy: effectivePairingStrategy,
+      poseMode: opts.poseMode ?? 'bitwise',
+    },
     bbox: { a: bboxA, b: bboxB, match: bboxMatch, maxDiff: bboxDiff },
     volume: { a: volA, b: volB, match: volMatch, diff: volDiff, diffPct: volPct },
     centerOfMass: { a: comA, b: comB, match: comMatch, maxDiff: comDiff },
@@ -1859,6 +2533,7 @@ async function runCompare(
       ...(booleanDiagnostics ? { diagnostics: booleanDiagnostics } : {}),
     },
     details,
+    pairingStrategy: effectivePairingStrategy,
     ...(solidDetails ? { solidDetails } : {}),
     ...(firstDifference ? { firstDifference } : {}),
     ...(residualSteps ? { residualSteps } : {}),

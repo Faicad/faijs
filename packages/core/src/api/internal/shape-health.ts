@@ -9,17 +9,12 @@
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { ShapeType } from '../../brep/engine/types'
+import { inspectTolerances as inspectTolerancesShared, parseBrepTolerances as parseBrepTolerancesShared, type ToleranceReport } from '../../measurement/tolerance-report'
 
-/** 容差巡检摘要（mm）。 */
-export interface ToleranceReport {
-  /** 顶点容差最大值；量不到为 null。 */
-  max_vertex: number | null
-  /** 边容差最大值；量不到为 null。 */
-  max_edge: number | null
-  /** 离群顶点数（tol > max(1e-6, 10 * median)）。 */
-  outlier_vertices: number
-  /** 离群边数（tol > max(1e-6, 10 * median)）。 */
-  outlier_edges: number
+export type { ToleranceReport }
+export {
+  inspectTolerancesShared as inspectTolerances,
+  parseBrepTolerancesShared as parseBrepTolerances,
 }
 
 /** 单个 solid 的几何摘要。 */
@@ -43,75 +38,6 @@ export interface ShapeHealth {
 
 function finiteOrNull(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null
-}
-
-function median(values: number[]): number {
-  if (values.length === 0) return 0
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 0 ? (sorted[mid - 1]! + sorted[mid]!) / 2 : sorted[mid]!
-}
-
-function countOutliers(values: number[]): number {
-  if (values.length === 0) return 0
-  const med = median(values)
-  const threshold = Math.max(1e-6, 10 * med)
-  let n = 0
-  for (const v of values) if (v > threshold) n++
-  return n
-}
-
-/**
- * 从 OCCT 文本 BREP 提取顶点/边容差。
- * @param brepText - OCCT BREP text.
- * @returns vertex and edge tolerance arrays.
- */
-export function parseBrepTolerances(brepText: string): { vertex: number[]; edge: number[] } {
-  const vertex: number[] = []
-  const edge: number[] = []
-  const lines = brepText.split(/\r?\n/)
-  for (let i = 0; i < lines.length; i++) {
-    const kind = lines[i]!.trim()
-    if (kind !== 'Ve' && kind !== 'Ed') continue
-    // 找下一非空行
-    let j = i + 1
-    while (j < lines.length && lines[j]!.trim() === '') j++
-    if (j >= lines.length) break
-    const tokens = lines[j]!.trim().split(/\s+/)
-    const first = parseFloat(tokens[0] ?? '')
-    if (!Number.isFinite(first)) continue
-    if (kind === 'Ve') vertex.push(first)
-    else edge.push(first)
-    i = j
-  }
-  return { vertex, edge }
-}
-
-/**
- * 容差巡检（通过 kernel.toBREP 解析；引擎无该能力时返回空报告）。
- * @param kernel - BREP engine API.
- * @param handle - shape handle.
- * @returns tolerance report.
- */
-export function inspectTolerances(kernel: BrepEngineApi, handle: BrepHandle): ToleranceReport {
-  try {
-    if (typeof kernel.toBREP !== 'function') {
-      return { max_vertex: null, max_edge: null, outlier_vertices: 0, outlier_edges: 0 }
-    }
-    const text = kernel.toBREP(handle)
-    if (typeof text !== 'string' || text.length === 0) {
-      return { max_vertex: null, max_edge: null, outlier_vertices: 0, outlier_edges: 0 }
-    }
-    const { vertex, edge } = parseBrepTolerances(text)
-    return {
-      max_vertex: vertex.length > 0 ? Math.max(...vertex) : null,
-      max_edge: edge.length > 0 ? Math.max(...edge) : null,
-      outlier_vertices: countOutliers(vertex),
-      outlier_edges: countOutliers(edge),
-    }
-  } catch {
-    return { max_vertex: null, max_edge: null, outlier_vertices: 0, outlier_edges: 0 }
-  }
 }
 
 function boxOf(api: BrepEngineApi, h: BrepHandle): SolidSummary['box'] {

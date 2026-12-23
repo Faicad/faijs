@@ -45,6 +45,7 @@ import type {
 import type { PointClassification } from 'occt-wasm'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
+import { occurrenceMetricsOf } from '../../measurement/occurrence-metrics'
 import { brepOf, fromBrep, fromBrepCurve, inputRoleTable } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
@@ -649,17 +650,18 @@ export function shapeInfo(shape: Shape): ShapeInfoResult {
     throw new Error('E_SHAPE_TYPE_NO_BREP: shapeInfo requires a BREP handle (mesh-only shape has none)')
   }
   const api = getBrepApi()
-  const faces = api.getSubShapes(h0, 'face' as never)
-  const edges = api.getSubShapes(h0, 'edge' as never)
-  const vertices = api.getSubShapes(h0, 'vertex' as never)
-  const solids = api.getSubShapes(h0, 'solid' as never)
-  const faceCount = faces.length
-  const edgeCount = edges.length
-  const vertexCount = vertices.length
-  const solidCount = solids.length
+  const occ = occurrenceMetricsOf(shape, api, h0)
+  const faces = occ ? [] : api.getSubShapes(h0, 'face' as never)
+  const edges = occ ? [] : api.getSubShapes(h0, 'edge' as never)
+  const vertices = occ ? [] : api.getSubShapes(h0, 'vertex' as never)
+  const solids = occ ? [] : api.getSubShapes(h0, 'solid' as never)
+  const faceCount = occ ? occ.faceCount : faces.length
+  const edgeCount = occ ? occ.edgeCount : edges.length
+  const vertexCount = occ ? occ.vertexCount : vertices.length
+  const solidCount = occ ? occ.solidCount : solids.length
 
   // Surface type distribution
-  const surfaceTypes: SurfaceTypeCounts = {}
+  const surfaceTypes: SurfaceTypeCounts = occ ? { ...occ.surfaceTypes } : {}
   for (const f of faces) {
     const st = api.surfaceType(f)
     const key = st === 'plane' || st === 'cylinder' || st === 'cone' ||
@@ -835,6 +837,7 @@ function surfaceSnapshotToParams(s: BrepSurfaceSnapshot): FaceParams {
  *       `getSurfaceArea`，并尽力读取可选 `surfaceData` 与 `surfaceNormal`
  *       （uvBounds 中心处的朝外单位法向，已含面 orientation）。无 `surfaceData`
  *       的引擎（smlib）只给 index/surfaceType/area/normal。
+ * @note GOTCHA: compound 输入按 OCCT `getSubShapes('face')` 枚举——共享 TShape 的重复成员只出现一次（唯一 TShape 视图），与 `validateSolid` / 测量名册 / `shapeInfo` 的逐成员出现次数口径不同；重复成员请用 `cad.compound({ members, dedupe: true })` 或看高层统计。
  * @returns object[] 每个面的明细 `Array<{ index, surfaceType, radius?, axis?, location?, area, normal?, params?, samples? }>`。
  * @param shape - 被内省的形状。type:Shape required:true
  * @param opts - 可选 `{ sample: { countU?, countV? } }`：启用后每面附 `samples` 参数点阵（点阵 `points[i][j]` 对应 `(paramsU[i], paramsV[j])`），用于 B 样条按参数采样。type:object required:false
@@ -926,6 +929,7 @@ export function faceDetails(shape: Shape, opts?: FaceDetailOptions): FaceDetail[
  * @name edgeDetails
  * @note 中立 op：直连 L1 契约 `getSubShapes('edge')` + `curveType` +
  *       `curveParameters` + `curvePointAtParam`，并尽力读取可选 `curveData`。
+ * @note GOTCHA: 与 `faceDetails` 相同，compound 输入按 OCCT `getSubShapes('edge')` 枚举——共享 TShape 的重复成员只出现一次（唯一 TShape 视图），与高层出现次数口径不同。
  * @returns object[] 每条边的明细 `Array<{ index, curveKind, p1, p2, a, b, curve?, samples? }>`。
  * @param shape - 被内省的形状。type:Shape required:true
  * @param opts - 可选 `{ sample: { count?, params? } }`：启用后每条边附 `samples`（沿 [a,b] 均匀采样或缺省 17 点；`params` 显式给参数序列），用于 B 样条按参数采样。type:object required:false

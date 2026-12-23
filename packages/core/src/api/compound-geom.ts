@@ -17,19 +17,22 @@
  */
 
 import type { Shape } from '../shape/types'
-import { isCompoundLike, brepOf, fromBrep, type CompoundShape } from '../shape'
+import { isCompoundLike, brepOf, fromBrep, ensureSlot, type CompoundShape } from '../shape'
 import { BrepUnsupportedError } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { solidToShape } from '../brep/brep-ops'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 import { traceOpEvent } from '../op-trace'
+import { computeCompoundMetrics, memberNameOf } from '../measurement/occurrence-metrics'
 
 /** Parameters of {@link compound}. */
 interface CompoundParams {
   members?: Array<Shape | CompoundShape>
   name?: string
   dropSubsumed?: number[]
+  /** true 时按 kernel.isSame 去重成员（唯一 TShape 口径）；默认 false 逐成员出现次数（重复成员会 materialize 独立 TShape）。 */
+  dedupe?: boolean
 }
 
 /** 把任意成员（Shape 或结构 compound）展平为若干子 mesh。 */
@@ -72,6 +75,7 @@ export function mergeMeshes(members: Array<Shape | CompoundShape>): Shape {
  * @param params.members - 成员数组（Shape 或结构 compound；编译产物 ctx.<var> 引用）。type:Shape[]
  * @param params.name - 可选名称。type:string
  * @param params.dropSubsumed - 可选「吞并删除」参与成员的下标列表（BREP-only）。type:number[]
+ * @param params.dedupe - 可选（默认 false）：false 保持逐成员出现次数口径（同一顶层句柄在 members 字面重复时，仅为多出的重复成员 materialize 独立 TShape）；true 在构造时按 kernel.isSame 去重成员，所有读出口按唯一 TShape 统计。type:boolean
  * @note 成员经 `params.members` 传入，不是位置参数。与编辑器 `cad.group` 的区别：本 op 产出**几何**复合体（持 OCCT 句柄，可放置/导出），`group` 是结构壳（无句柄）。平台侧不要用 `group`。
  * @note `dropSubsumed` 是 FreeCAD truth（`export-fcstd-truth.py` 的
  *       `drop_cumulative_part_design`，经 fcstd-port `freecad-parity.py` 逐条移植）的
@@ -119,7 +123,69 @@ function compoundCore(params: CompoundParams): Shape {
   // brep 路径：合并为 TopoDS_Compound 并登记句柄
   {
     let kept = handles as BrepHandle[]
-    if (dropIdx.length > 0) kept = dropSubsumedMembers(kernel!, kept, dropIdx)
+    let keptOrigIdx = members.map((_, i) => i)
+    if (dropIdx.length > 0) {
+      const dropped = dropSubsumedMembers(kernel!, kept, dropIdx)
+      kept = dropped.kept
+      keptOrigIdx = dropped.keptIdx.map((i) => keptOrigIdx[i]!)
+    }
+    const dedupe = params.dedupe === true
+    if (dedupe) {
+      const uniqueHandles: BrepHandle[] = []
+      const uniqueIdx: number[] = []
+      for (let i = 0; i < kept.length; i++) {
+        if (!uniqueHandles.some((h) => kernel!.isSame(h, kept[i]!))) {
+          uniqueHandles.push(kept[i]!)
+          uniqueIdx.push(keptOrigIdx[i]!)
+        }
+      }
+      kept = uniqueHandles
+      keptOrigIdx = uniqueIdx
+    }
+    // Fixed trigger (not export-probed): only literal repeated top-level handles
+    // are materialized into independent TShapes. Different top-level solids that
+    // merely share sub-shapes (a, b, union(a,b)) are left untouched, so 029/559
+    // member assemblies pay zero copy cost.
+    let materialized = false
+    let occurrenceSource: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string }> | undefined
+    if (!dedupe) {
+      const copiedHandles: BrepHandle[] = []
+      const copiedIdx: number[] = []
+      const newlyCreated: BrepHandle[] = []
+      let firstDupAt = -1
+      try {
+        for (let i = 0; i < kept.length; i++) {
+          const srcAt = kept.findIndex((candidate, j) => j < i && kernel!.isSame(kept[i]!, candidate))
+          if (srcAt >= 0) {
+            const copy = kernel!.transform(kept[i]!, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
+            newlyCreated.push(copy)
+            if (firstDupAt < 0) firstDupAt = i
+            if (!occurrenceSource) occurrenceSource = []
+            occurrenceSource.push({
+              memberIndex: i,
+              sourceMemberIndex: srcAt,
+              ...(memberNameOf(members[keptOrigIdx[srcAt]!] as object) ? { sourceName: memberNameOf(members[keptOrigIdx[srcAt]!] as object)! } : {}),
+            })
+            copiedHandles.push(copy)
+            copiedIdx.push(keptOrigIdx[i]!)
+          } else {
+            copiedHandles.push(kept[i]!)
+            copiedIdx.push(keptOrigIdx[i]!)
+          }
+        }
+        if (newlyCreated.length > 0) {
+          kept = copiedHandles
+          keptOrigIdx = copiedIdx
+          materialized = true
+        }
+      } catch {
+        // Materialization failed: cancel atomically, keep shared handles, and
+        // rely on dedupe:true as the strict unique-TShape export path.
+        for (const c of newlyCreated) { try { kernel!.release(c) } catch { /* ignore */ } }
+        occurrenceSource = undefined
+        materialized = false
+      }
+    }
     const compoundHandle = kernel!.makeCompound(kept)
     let mesh: Shape
     try {
@@ -132,7 +198,17 @@ function compoundCore(params: CompoundParams): Shape {
       if (dropIdx.length > 0) throw e
       mesh = mergeMeshes(members)
     }
-    return fromBrep(mesh, { solid: compoundHandle })
+    const result = fromBrep(mesh, { solid: compoundHandle })
+    if (kernel) {
+      const memberShapes = keptOrigIdx.map((i) => members[i] as object | undefined)
+      const metrics = computeCompoundMetrics(kernel, compoundHandle, kept, memberShapes, {
+        ...(dedupe ? { deduped: true } : {}),
+        ...(materialized ? { materialized: true } : {}),
+        ...(occurrenceSource ? { occurrenceSource } : {}),
+      })
+      ensureSlot(result).compoundMetrics = metrics
+    }
+    return result
   }
 
   // dropSubsumed 是 BREP-only 能力：mesh 路径不得静默忽略（静默 = 几何错）。
@@ -155,9 +231,9 @@ function dropSubsumedMembers(
   kernel: BrepEngineApi,
   handles: BrepHandle[],
   eligibleIdx: readonly number[],
-): BrepHandle[] {
+): { kept: BrepHandle[]; keptIdx: number[] } {
   const eligible = new Set(eligibleIdx.filter((i) => Number.isInteger(i) && i >= 0 && i < handles.length))
-  if (eligible.size < 2) return handles
+  if (eligible.size < 2) return { kept: handles, keptIdx: handles.map((_, i) => i) }
   const vol: number[] = []
   const bb: Array<[number, number, number, number, number, number]> = []
   for (let i = 0; i < handles.length; i++) {
@@ -170,6 +246,7 @@ function dropSubsumedMembers(
     bb[i] = [b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax]
   }
   const kept: BrepHandle[] = []
+  const keptIdx: number[] = []
   for (let i = 0; i < handles.length; i++) {
     if (eligible.has(i) && vol[i]! > 0) {
       let superseded = false
@@ -189,6 +266,7 @@ function dropSubsumedMembers(
       if (superseded) continue
     }
     kept.push(handles[i]!)
+    keptIdx.push(i)
   }
-  return kept
+  return { kept, keptIdx }
 }
