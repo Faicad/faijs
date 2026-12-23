@@ -5,6 +5,8 @@
  * 源容差摘要与启发式 suspectCause；输入形状不消费、不导出 STEP、不改判定。
  * 与 step-compare 共享 diagnoseBooleanDirections，不复制判定逻辑。
  *
+ * @platform occt — imports OcctKernel typing and casts getBrepApi() to it.
+ *
  * @group 查询
  * @inputs 3
  * @async false
