@@ -1,9 +1,11 @@
 import type { Bounds3D, Solid, ValidSolid } from './types.js';
-import { cylinder, translate } from './geometryOps.js';
-import {type Result, type Vec3, ok, err, kernelError, validationError, box, fuse, cut, intersect, rotate, vecAdd, vecSub, vecScale, vecDot, vecCross, vecNormalize, polygon, extrude} from '@faicad/faijs/api';
+import { translate } from './geometryOps.js';
+import {type Result, type Vec3, ok, err, kernelError, validationError, fuse, rotate, vecAdd, vecSub, vecScale, vecDot, vecCross, vecNormalize} from '@faicad/faijs/api';
 import type {
+  BaseSpec,
   BendFeature,
   BendRule,
+  Edge,
   FlangeFeature,
   LocalBendFeature,
   InPlaneBendSpec,
@@ -13,21 +15,19 @@ import type {
   MiterSpec,
   RegionPt2,
   RegionShape,
-  RegionSide,
   SheetMetalPart,
 } from './types.js';
 import { normalizeSolid } from './internal.js';
 import { ROOT_FLAT_ID, featureTree, type FeatureTree } from './featureTreeFns.js';
 import { tryResolveAnglePair, angleRadOf, anglePair } from './angles.js';
 import { applyInPlaneBend } from './localBendFns.js';
+import { buildBase } from './author/base.js';
+import { makeWireFromEdges, makeFaceFromWire, extrudeFace, healShape } from './kernel/build.js';
+import { getSheetMetalKernel } from './kernel/occt.js';
+import { wrapEdge } from './kernel/topology.js';
+import { loopToWire } from './unfold/sketch.js';
 
-/** Authoring options for the base flat the flanges attach to. */
-export interface BaseFlatSpec {
-  /** Extent along the run (+X) axis. */
-  length: number;
-  /** Extent along the width (+Y) axis. */
-  width: number;
-}
+export type { BaseSpec, BaseFlatSpec, ProfileBaseSpec, CylindricalBaseSpec } from './types.js';
 
 /** Which edge a flange folds off (of the base, or of its parent flange). */
 export type FlangeSide = FlatSide;
@@ -78,7 +78,8 @@ export interface SeamSpec {
 /** Inputs for {@link authorPart}. */
 export interface AuthorSpec {
   thickness: number;
-  base: BaseFlatSpec;
+  /** Base plate: a flat rectangle (`{length,width}`), a planar profile (`kind:'profile'`), or a cylindrical arc sheet (`kind:'cylindrical'`). */
+  base: BaseSpec;
   flanges: FlangeSpec[];
   material?: MaterialSpec | undefined;
   /** Optional seams that close a profile into a tube/box (left unfolded). */
@@ -246,13 +247,16 @@ export async function authorPart(spec: AuthorSpec): Promise<Result<SheetMetalPar
   if (!Number.isFinite(thickness) || thickness <= 0) {
     return err(validationError('INVALID_THICKNESS', `thickness must be positive, got ${thickness}`));
   }
-  const { length: baseLen, width } = spec.base;
-  if (!Number.isFinite(baseLen) || baseLen <= 0) {
-    return err(validationError('INVALID_BASE_LENGTH', `base.length must be positive, got ${baseLen}`));
+  const baseKind = (spec.base as { kind?: string }).kind ?? 'flat';
+  if (baseKind === 'cylindrical' && (spec.flanges.length > 0 || (spec.seams?.length ?? 0) > 0 || (spec.localBends?.length ?? 0) > 0)) {
+    return err(
+      validationError('INVALID_BASE', 'flanges/seams/local bends are not supported on a cylindrical base yet')
+    );
   }
-  if (!Number.isFinite(width) || width <= 0) {
-    return err(validationError('INVALID_BASE_WIDTH', `base.width must be positive, got ${width}`));
-  }
+  const builtBase = await buildBase(spec.base, thickness);
+  if (!builtBase.ok) return builtBase;
+  const baseLen = builtBase.value.baseLength;
+  const width = builtBase.value.width;
 
   const seen = new Set<string>();
   for (const flange of spec.flanges) {
@@ -290,7 +294,7 @@ export async function authorPart(spec: AuthorSpec): Promise<Result<SheetMetalPar
     vLen: width,
   });
 
-  let solid: Solid = (await box({ width: baseLen, depth: width, height: thickness })) as Solid;
+  let solid: Solid = builtBase.value.solid;
   const flanges: FlangeFeature[] = [];
   let bends: BendFeature[] = [];
   let localBends: LocalBendFeature[] = [];
@@ -387,6 +391,7 @@ export async function authorPart(spec: AuthorSpec): Promise<Result<SheetMetalPar
     thickness,
     baseLength: baseLen,
     width,
+    baseSpec: builtBase.value.baseSpec,
     ...(spec.material !== undefined ? { material: spec.material } : {}),
     flanges,
     bends: [...bends],
@@ -459,29 +464,29 @@ export function worldFrames(
     const offset = flange.offset ?? flange.baseEdge.offset ?? 0;
     const r = flange.rule.innerRadius;
     const edge = parentEdge(parent, side);
+    const span = flange.span;
+    const edgeOffset = edge.reversed ? edge.length - offset - span : offset;
+    const rawLengthEnd = flange.lengthEnd ?? flange.length;
+    const canonLength = edge.reversed ? rawLengthEnd : flange.length;
     const sign = direction === 'up' ? 1 : -1;
-    const place = frameTransform(edge.dir, edge.out, parent.n, edge.start, offset);
-    const baseFrame = computeChildFrame(
+    const place = frameTransform(edge.dir, edge.out, parent.n, edge.start, edgeOffset);
+    const baseFrame0 = computeChildFrame(
       tb.child,
       place,
-      flange.span,
+      span,
       angleRadOf(flange) ?? 0,
       part.thickness,
       r,
       sign,
-      flange.length
+      canonLength
     );
+    const baseFrame = edge.reversed ? mirrorFrameU(baseFrame0, span) : baseFrame0;
     let childFrame: FlatFrame;
     if (childNode?.shape !== undefined) {
-      const maxLen = Math.max(flange.length, flange.lengthEnd ?? flange.length);
-      childFrame = { ...baseFrame, uLen: flange.span, vLen: maxLen, shape: childNode.shape };
+      const maxLen = Math.max(flange.length, rawLengthEnd);
+      childFrame = { ...baseFrame, uLen: span, vLen: maxLen, shape: childNode.shape };
     } else {
-      childFrame = attachFlangeShape(
-        baseFrame,
-        flange.span,
-        flange.length,
-        flange.lengthEnd ?? flange.length
-      );
+      childFrame = attachFlangeShape(baseFrame, span, flange.length, rawLengthEnd);
     }
     frames.set(tb.child, childFrame);
   }
@@ -708,12 +713,19 @@ async function buildFlange(
   }
 
   // Canonical assembly: bend axis +Y, outward run +X, top surface +Z, spanning
-  // +Y over [0, span]. Up folds toward +Z, down folds below the base plane.
+  // +Y over [0, span]. The canonical +Y axis maps to the right-handed `edge.dir`;
+  // on `ymax`/`xmin` edges that is the negated legacy `along`, so the axis slides
+  // from the opposite end (`edge.length - offset - span`) and the canonical span
+  // is reversed: canonical Y=0 sits at the feature tree's offset+span end, hence
+  // the swapped depths.
+  const edgeOffset = edge.reversed ? edge.length - offset - span : offset;
+  const canonLength = edge.reversed ? lengthEnd : flange.length;
+  const canonLengthEnd = edge.reversed ? flange.length : lengthEnd;
   const canonAxisZ = direction === 'up' ? thickness + r : -r;
   const canonOrigin: Vec3 = [0, 0, canonAxisZ];
   const patch = await buildBendPatch(canonOrigin, angleRad, r, span, thickness, direction);
   if (!patch.ok) return patch;
-  const flatResult = await buildFlangeFlat(canonOrigin, angleRad, span, thickness, flange.length, lengthEnd, direction);
+  const flatResult = await buildFlangeFlat(canonOrigin, angleRad, span, thickness, canonLength, canonLengthEnd, direction);
   if (!flatResult.ok) return flatResult;
   const flat = flatResult.value;
 
@@ -721,14 +733,15 @@ async function buildFlange(
   // run = edge.out, top normal = parent.n. The bend axis sits at offset along the
   // edge; the canonical contact (axis straight above the base seam) maps onto the
   // parent edge line.
-  const place = frameTransform(edge.dir, edge.out, parent.n, edge.start, offset);
+  const place = frameTransform(edge.dir, edge.out, parent.n, edge.start, edgeOffset);
   const patchPlaced = await place.solid(patch.value);
   const flatPlaced = await place.solid(flat);
 
   let fused: Solid;
   try {
     const fusedPatch = await fuse(base, patchPlaced);
-    fused = (await fuse(fusedPatch, flatPlaced)) as Solid;
+    const fusedAll = (await fuse(fusedPatch, flatPlaced)) as Solid;
+    fused = normalizeSolid(healShape(fusedAll));
   } catch (e) {
     return err(kernelError('FUSE_FAILED', `fuse flange: ${e instanceof Error ? e.message : String(e)}`));
   }
@@ -736,7 +749,7 @@ async function buildFlange(
   const sign = direction === 'up' ? 1 : -1;
   // Recorded bend axis = the cylinder centre line: parent edge + n·(T+r up | r down).
   const axisOrigin = vecAdd(
-    vecAdd(edge.start, vecScale(edge.dir, offset)),
+    vecAdd(edge.start, vecScale(edge.dir, edgeOffset)),
     vecScale(parent.n, canonAxisZ)
   );
   const bend: BendFeature = {
@@ -748,18 +761,24 @@ async function buildFlange(
     rule: flange.rule,
   };
 
-  const childFrame = attachFlangeShape(
-    computeChildFrame(flange.id, place, span, angleRad, thickness, r, sign, flange.length),
+  let baseFrame = computeChildFrame(
+    flange.id,
+    place,
     span,
-    flange.length,
-    lengthEnd
+    angleRad,
+    thickness,
+    r,
+    sign,
+    canonLength
   );
+  if (edge.reversed) baseFrame = mirrorFrameU(baseFrame, span);
+  const childFrame = attachFlangeShape(baseFrame, span, flange.length, lengthEnd);
 
   // True folded AABB of the whole flange (bend patch + flat) in world space.
   // Computed from the real placed geometry so chained flanges — whose bend axis
   // sits off the z=0 base plane — get a correct box, not the z=0-flattened one a
   // purely analytic re-fold would produce. The collision check reuses this.
-  const foldedBounds = flangeFoldedBounds(childFrame, edge, offset, span, parent.n, canonAxisZ, thickness);
+  const foldedBounds = flangeFoldedBounds(childFrame, edge, edgeOffset, span, parent.n, canonAxisZ, thickness);
 
   const flangeFeature: FlangeFeature = {
     id: flange.id,
@@ -795,6 +814,13 @@ interface ParentEdge {
   start: Vec3;
   /** Edge length. */
   length: number;
+  /**
+   * True when `dir` opposes the legacy layout's `along` direction (`ymax`/`xmin`
+   * on a rectangular frame). The bend axis must stay right-handed (`n × out`), so
+   * on these sides `offset` runs from the high-coordinate edge end and the
+   * canonical span is reversed relative to the feature tree's `(offset, span)`.
+   */
+  reversed: boolean;
 }
 
 /**
@@ -811,12 +837,16 @@ function parentEdge(f: FlatFrame, side: FlatSide): ParentEdge {
       vecAdd(vecAdd(o, vecScale(f.u, p[0])), vecScale(f.v, p[1]));
     const localDirToWorld = (p: RegionPt2): Vec3 =>
       vecNormalize(vecAdd(vecScale(f.u, p[0]), vecScale(f.v, p[1])));
-    return {
-      dir: localDirToWorld(sideInfo.dir),
-      out: localDirToWorld(sideInfo.out),
-      start: localToWorld(sideInfo.start),
-      length: sideInfo.length,
-    };
+    const out = localDirToWorld(sideInfo.out);
+    // Derive the bend axis from the frame normal (n × out) so the canonical
+    // placement always maps by a proper rotation, even on frames whose
+    // (u, v, n) triple is left-handed (chained / folded frames).
+    const dir = vecNormalize(vecCross(f.n, out));
+    const startPt = localToWorld(sideInfo.start);
+    const endPt = localToWorld(sideInfo.end);
+    const toEnd = vecSub(endPt, startPt);
+    const start = vecDot(toEnd, dir) >= 0 ? startPt : endPt;
+    return { dir, out, start, length: sideInfo.length, reversed: false };
   }
   const uTop = vecAdd(o, vecScale(f.u, f.uLen));
   const vTop = vecAdd(o, vecScale(f.v, f.vLen));
@@ -856,7 +886,18 @@ function parentEdge(f: FlatFrame, side: FlatSide): ParentEdge {
   // Pick the endpoint from which `dir` points toward the other endpoint.
   const toB = vecSub(b, a);
   const start = vecDot(toB, dir) >= 0 ? a : b;
-  return { dir, out, start, length };
+  // The legacy layout's `along` is +u for `ymax`/`ymin` and +v for `xmax`/`xmin`
+  // (in the region's local frame). Whether the right-handed bend axis `dir =
+  // n × out` runs with or against it depends on the frame's handedness.
+  const leftHanded = vecDot(vecCross(f.u, f.v), f.n) < 0;
+  const reversed = side === 'ymax' || side === 'xmin' ? !leftHanded : leftHanded;
+  return { dir, out, start, length, reversed };
+}
+
+/** Mirror a child frame's local u axis so it runs along the legacy layout's `along`. */
+function mirrorFrameU(f: FlatFrame, span: number): FlatFrame {
+  const origin = vecAdd(f.origin, vecScale(f.u, span));
+  return { ...f, origin, u: vecScale(f.u, -1) };
 }
 
 /**
@@ -1077,64 +1118,68 @@ export async function buildBendPatch(
   thickness: number,
   direction: 'up' | 'down'
 ): Promise<Result<ValidSolid>> {
-  const outerR = r + thickness;
+  const R = Math.max(r, 0);
+  const Ro = R + thickness;
+  const theta = Math.min(Math.max(thetaRad, 1e-9), Math.PI);
+  const az = axisOrigin[2];
+  const ox = axisOrigin[0];
+  const oy = axisOrigin[1];
+  if (!(width > 0) || !(Ro > R)) {
+    return err(validationError('BEND_PATCH_FAILED', `invalid bend patch parameters (width=${width}, r=${r}, t=${thickness})`));
+  }
+  // Bend cross-section in the canonical XZ plane (axis along +Y): angle beta runs
+  // from the parent sheet plane (beta = 0) toward the flange (+X run).
+  const isUp = direction === 'up';
+  const pt = (rho: number, beta: number): Vec3 => {
+    const z = isUp ? az - rho * Math.cos(beta) : az + rho * Math.cos(beta);
+    return [ox + rho * Math.sin(beta), oy, z];
+  };
   try {
-    const outer = await cylinder(outerR, width, { at: axisOrigin, axis: [0, 1, 0] });
-    let tube: Solid = outer as Solid;
-    if (r > 1e-9) {
-      const inner = await cylinder(r, width, { at: axisOrigin, axis: [0, 1, 0] });
-      tube = (await cut(outer, inner)) as Solid;
+    const pOutStart = pt(Ro, 0);
+    const pOutMid = pt(Ro, theta / 2);
+    const pOutEnd = pt(Ro, theta);
+    const edges: Edge[] = [arcEdge3(pOutStart, pOutMid, pOutEnd)];
+    if (R > 1e-9) {
+      const pInEnd = pt(R, theta);
+      const pInMid = pt(R, theta / 2);
+      const pInStart = pt(R, 0);
+      edges.push(lineEdge3(pOutEnd, pInEnd));
+      edges.push(arcEdge3(pInEnd, pInMid, pInStart));
+      edges.push(lineEdge3(pInStart, pOutStart));
+    } else {
+      const apex: Vec3 = [ox, oy, az];
+      edges.push(lineEdge3(pOutEnd, apex));
+      edges.push(lineEdge3(apex, pOutStart));
     }
-
-    const wedge = await buildWedge(axisOrigin, thetaRad, outerR, width, direction);
-    if (!wedge.ok) return wedge;
-    return ok((await intersect(tube, wedge.value)) as ValidSolid);
+    const profileFace = makeFaceFromWire(makeWireFromEdges(edges));
+    const patch = extrudeFace(profileFace, 0, width, 0);
+    return ok(patch as ValidSolid);
   } catch (e) {
     return err(kernelError('BEND_PATCH_FAILED', `build bend patch: ${e instanceof Error ? e.message : String(e)}`));
   }
 }
 
-/**
- * Convex angular wedge (≤180°) isolating the fold sweep. The inner arc starts at
- * the base contact (straight down −Z for an up bend, straight up +Z for a down
- * bend) and sweeps to the flange. Built as the intersection of the +X half-space
- * through the bend axis with that half-space rotated by the fold; the tube
- * intersection trims it to the true annular sector.
- */
-async function buildWedge(
-  axisOrigin: Vec3,
-  thetaRad: number,
-  outerR: number,
-  width: number,
-  direction: 'up' | 'down'
-): Promise<Result<Solid>> {
-  const span = outerR * 2 + 2;
-  const margin = 1;
-  try {
-    const blockA = (await box({ width: span, depth: width + 2 * margin, height: 2 * span })) as Solid;
-    const halfA: Solid = (await translate(blockA, [
-      axisOrigin[0],
-      axisOrigin[1] - margin,
-      axisOrigin[2] - span,
-    ])) as Solid;
+/** Arc edge through three 3D points (start, interior, end). */
+function arcEdge3(a: Vec3, mid: Vec3, b: Vec3): Edge {
+  const { occt } = getSheetMetalKernel();
+  return wrapEdge(
+    occt.makeArcEdge({ x: a[0], y: a[1], z: a[2] }, { x: mid[0], y: mid[1], z: mid[2] }, { x: b[0], y: b[1], z: b[2] })
+  );
+}
 
-    // Up bends sweep from −Z (rotate +X start plane by +(180−θ)); down bends mirror
-    // about the axis, sweeping from +Z (rotate by −(180−θ)).
-    const sign = direction === 'up' ? 1 : -1;
-    const halfB = await rotate(halfA, sign * (Math.PI - thetaRad), { at: axisOrigin, axis: [0, 1, 0] });
-
-    return ok((await intersect(halfA, halfB)) as Solid);
-  } catch (e) {
-    return err(kernelError('WEDGE_FAILED', `build wedge: ${e instanceof Error ? e.message : String(e)}`));
-  }
+/** Straight edge between two 3D points. */
+function lineEdge3(a: Vec3, b: Vec3): Edge {
+  const { occt } = getSheetMetalKernel();
+  return wrapEdge(occt.makeLineEdge({ x: a[0], y: a[1], z: a[2] }, { x: b[0], y: b[1], z: b[2] }));
 }
 
 /**
  * The flange flat, built lying along +X past the bend, then folded to angle θ.
- * A rectangular flange is a box `length × span × thickness`; a tapered flange is
- * the planar trapezoid `(0,0)→(length,0)→(lengthEnd,span)→(0,span)` extruded
- * through the thickness. Both start in the unfolded sheet band `Z∈[0,T]`, then
- * rotate about the bend axis by ∓θ.
+ * A rectangular flange is a planar rectangle extruded through the thickness; a
+ * tapered flange is the planar trapezoid `(0,0)→(length,0)→(lengthEnd,span)→(0,span)`
+ * extruded through the thickness (analytic planar faces, no boolean assembly).
+ * Both start in the unfolded sheet band `Z∈[0,T]`, then rotate about the bend
+ * axis by ∓θ.
  */
 async function buildFlangeFlat(
   axisOrigin: Vec3,
@@ -1145,24 +1190,18 @@ async function buildFlangeFlat(
   lengthEnd: number,
   direction: 'up' | 'down'
 ): Promise<Result<Solid>> {
+  const loop = [
+    { kind: 'line' as const, start: [0, 0] as [number, number], end: [length, 0] as [number, number] },
+    { kind: 'line' as const, start: [length, 0] as [number, number], end: [lengthEnd, width] as [number, number] },
+    { kind: 'line' as const, start: [lengthEnd, width] as [number, number], end: [0, width] as [number, number] },
+    { kind: 'line' as const, start: [0, width] as [number, number], end: [0, 0] as [number, number] },
+  ];
   let flat: Solid;
-  if (Math.abs(lengthEnd - length) <= 1e-12) {
-    flat = (await box({ width: length, depth: width, height: thickness })) as Solid;
-  } else {
-    // Canonical X = outward run, Y = along the bend axis. Reverse the rectangle
-    // order (x,y): near edge (0,0)-(0,span), far edge (length,0)-(lengthEnd,span).
-    const profile = polygon([
-      [0, 0, 0],
-      [length, 0, 0],
-      [lengthEnd, width, 0],
-      [0, width, 0],
-    ]);
-    if (!profile.ok) return profile;
-    try {
-      flat = (await extrude(profile.value as never, [0, 0, thickness])) as Solid;
-    } catch (e) {
-      return err(kernelError('FLANGE_FLAT_FAILED', `extrude tapered flange: ${e instanceof Error ? e.message : String(e)}`));
-    }
+  try {
+    const face = makeFaceFromWire(loopToWire(loop));
+    flat = extrudeFace(face, 0, 0, thickness);
+  } catch (e) {
+    return err(kernelError('FLANGE_FLAT_FAILED', `extrude flange flat: ${e instanceof Error ? e.message : String(e)}`));
   }
   const positioned: Solid = (await translate(flat, [axisOrigin[0], axisOrigin[1], 0])) as Solid;
   const sign = direction === 'up' ? -1 : 1;

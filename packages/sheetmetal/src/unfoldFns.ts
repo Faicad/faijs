@@ -16,6 +16,8 @@ import { angleRadOf, anglePair, radToDeg } from './angles.js';
 import { sideFromAxisDir } from './internal.js';
 import { trapezoidRegionShape } from './authorFns.js';
 import { polygonUnionOutline, rectPolygon } from './regionPolygonFns.js';
+import { hasLegacyOnlyFeatures, unfoldAuthorPart } from './unfold/unfoldSolid.js';
+import { unfoldCurvedPart } from './unfold/curvedUnfold.js';
 
 type Pt2 = [number, number];
 
@@ -39,7 +41,7 @@ type Pt2 = [number, number];
  * @example
  * const flat = unfold(part)
  */
-export function unfold(part: SheetMetalPart): Result<UnfoldResult> {
+function unfoldLegacy(part: SheetMetalPart): Result<UnfoldResult> {
   const treeResult = featureTree(part);
   if (!treeResult.ok) return treeResult;
   const tree = treeResult.value;
@@ -190,6 +192,61 @@ export function unfold(part: SheetMetalPart): Result<UnfoldResult> {
   const report = reportFromLayout(layout);
 
   return ok({ pattern, report, warnings });
+}
+
+// True when the solid-backed V2 engine can unfold this part directly: it must
+// carry a folded solid, no legacy-only features, no curved flanges, no cutouts,
+// and no seam bends (those still route to the feature-tree layout).
+function authorV2Eligible(part: SheetMetalPart): boolean {
+  if (part.solid === undefined) return false;
+  if (hasLegacyOnlyFeatures(part)) return false;
+  if ((part.curvedFlanges?.length ?? 0) > 0) return false;
+  // Cutout/overlap metadata and closed seam loops are still defined by the
+  // feature tree until their author geometry is rebuilt on OCCT (P2/P3).
+  if ((part.cutouts?.length ?? 0) > 0) return false;
+  if (part.bends.some((b) => b.id.startsWith('seam::'))) return false;
+  return true;
+}
+
+/**
+ * Unfold a sheet-metal part into its flat pattern.
+ *
+ * When the part carries a folded solid and uses only straight/tapered flanges
+ * (no cutouts or seam bends yet), the V2 analytic face-graph engine
+ * (`unfoldAuthorPart`) produces the flat pattern from the solid's own geometry.
+ * Parts with legacy-only features (hems, jogs, local bends, contour/lofted
+ * flanges, forms, tabs, miters, reliefs), seam bends, cutouts, or without a
+ * solid use the feature-tree layout (`unfoldLegacy`) and are tagged
+ * `LEGACY_FEATURE_TREE` in diagnostics.
+ *
+ * @param part - the sheet-metal part to develop into its flat pattern
+ * @returns the flat pattern, bend report, warnings and diagnostics, or an error
+ * @example
+ * const flat = unfold(part)
+ */
+export function unfold(part: SheetMetalPart): Result<UnfoldResult> {
+  if ((part.curvedFlanges?.length ?? 0) > 0) {
+    return unfoldCurvedPart(part);
+  }
+  if (authorV2Eligible(part)) {
+    const v2 = unfoldAuthorPart(part);
+    if (v2.ok) return v2;
+    if (v2.error.code === 'NO_SOLID' || v2.error.code === 'INVALID_SOLID') {
+      // fall through to the feature-tree layout
+    } else {
+      return v2;
+    }
+  }
+  const legacy = unfoldLegacy(part);
+  if (legacy.ok) {
+    legacy.value.diagnostics = {
+      faceCount: 0,
+      bendCount: legacy.value.report.bends.length,
+      timings: {},
+      notes: ['LEGACY_FEATURE_TREE'],
+    };
+  }
+  return legacy;
 }
 
 /** A placed flat rectangle in the developed (flat-pattern) plane. */

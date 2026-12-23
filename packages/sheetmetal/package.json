@@ -22,7 +22,7 @@
     "lib": {
       "role": "library",
       "conformsTo": "faijs",
-      "platform": []
+      "platform": ["occt"]
     }
   },
   "main": "./dist/index.js",
@@ -38,7 +38,8 @@
   ],
   "dependencies": {},
   "peerDependencies": {
-    "@faicad/faijs": "^0.52.0"
+    "@faicad/faijs": "^0.52.0",
+    "occt-wasm": "^5.24.1"
   },
   "devDependencies": {
     "typescript": "*",

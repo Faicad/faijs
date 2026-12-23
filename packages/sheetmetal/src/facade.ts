@@ -13,7 +13,7 @@
 import type { Solid } from './types.js';
 import type {BrepError, Result} from '@faicad/faijs/api';
 import {isErr} from '@faicad/faijs/api';
-import type { AuthorSpec, BaseFlatSpec, FlangeSpec, SeamSpec } from './authorFns.js';
+import type { AuthorSpec, FlangeSpec, SeamSpec } from './authorFns.js';
 import type { MiterPlane, DxfOptions, SlotPlacement } from './api.js';
 import {
   author,
@@ -39,11 +39,15 @@ import {
   hem,
   jog,
   addInPlaneBend,
+  addCurvedFlange,
   toDXF,
   report,
   validate,
 } from './api.js';
 import type {
+  BaseSpec,
+  CurvedFlangeSpec,
+  Loop2D,
   SheetMetalPart,
   FlatPattern,
   FlatInput,
@@ -302,6 +306,15 @@ class SheetMetalPartHandle {
   }
 
   /**
+   * Fold a flange off a curved (arc / spline) edge of a profile base.
+   * @param spec - curved flange definition: parent region, curve type, angle, rule, length.
+   * @returns a new `SheetMetalPartHandle` carrying the part with the curved flange added.
+   */
+  async curvedFlange(spec: CurvedFlangeSpec): Promise<SheetMetalPartHandle> {
+    return new SheetMetalPartHandle(unwrapOrThrow(await addCurvedFlange(this.part, spec)));
+  }
+
+  /**
    * Flatten into a developed flat pattern + bend report + warnings.
    * @returns the `UnfoldResult` with the flat pattern, bend report, and any warnings.
    */
@@ -409,6 +422,27 @@ class SheetMetalBuilder {
    */
   flange(flange: FlangeSpec): SheetMetalBuilder {
     return new SheetMetalBuilder({ ...this.spec, flanges: [...this.spec.flanges, flange] });
+  }
+
+  /**
+   * Replace the base with a planar profile base (outer loop + optional holes).
+   * @param loops - closed 2D sketch loops; `loops[0]` is the outer boundary, the rest are holes.
+   * @returns a new `SheetMetalBuilder` with the profile base set.
+   */
+  profileBase(loops: Loop2D[]): SheetMetalBuilder {
+    return new SheetMetalBuilder({ ...this.spec, base: { kind: 'profile', loops } });
+  }
+
+  /**
+   * Replace the base with a cylindrical arc sheet (mid radius, angular span, axial width).
+   * @param spec - cylindrical base parameters (`radius`, `angleDeg`, `width`).
+   * @returns a new `SheetMetalBuilder` with the cylindrical base set.
+   */
+  cylindricalBase(spec: { radius: number; angleDeg: number; width: number }): SheetMetalBuilder {
+    return new SheetMetalBuilder({
+      ...this.spec,
+      base: { kind: 'cylindrical', radius: spec.radius, angleDeg: spec.angleDeg, width: spec.width },
+    });
   }
 
   /**
@@ -644,6 +678,15 @@ class SheetMetalBuilder {
   }
 
   /**
+   * Build the part and fold a flange off a curved (arc / spline) edge of a profile base.
+   * @param spec - curved flange definition: parent region, curve type, angle, rule, length.
+   * @returns a `SheetMetalPartHandle` carrying the part with the curved flange added.
+   */
+  async curvedFlange(spec: CurvedFlangeSpec): Promise<SheetMetalPartHandle> {
+    return (await this.build()).curvedFlange(spec);
+  }
+
+  /**
    * Build the part and flatten it into a developed flat pattern + bend report + warnings.
    * @returns the `UnfoldResult` with the flat pattern, bend report, and any warnings.
    */
@@ -687,20 +730,20 @@ class SheetMetalBuilder {
 
 /**
  * Start a fluent sheet-metal chain from a base flat (`length × width`).
- * @param base - the base flat definition (length × width).
- * @param thickness - the sheet material thickness in millimetres.
- * @returns a `SheetMetalBuilder` ready for authoring steps like `flange`/`seam`/`material`.
+   * @param base - the base flat definition (length × width).
+   * @param thickness - the sheet material thickness in millimetres.
+   * @returns a `SheetMetalBuilder` ready for authoring steps like `flange`/`seam`/`material`.
  * @example
  * const sm = sheetMetal({ length: 100, width: 50 }, 1.2)
  */
-export function sheetMetal(base: BaseFlatSpec, thickness: number): SheetMetalBuilder {
+export function sheetMetal(base: BaseSpec, thickness: number): SheetMetalBuilder {
   return new SheetMetalBuilder({ thickness, base, flanges: [] });
 }
 
 /**
  * Re-enter the fluent chain from an already-authored part.
- * @param part - an authored sheet-metal part to operate on.
- * @returns a `SheetMetalPartHandle` wrapping the part.
+   * @param part - an authored sheet-metal part to operate on.
+   * @returns a `SheetMetalPartHandle` wrapping the part.
  * @example
  * const handle = fromPart(part)
  */
@@ -710,8 +753,8 @@ export function fromPart(part: SheetMetalPart): SheetMetalPartHandle {
 
 /**
  * Fold a flat pattern up into a part and re-enter the fluent chain.
- * @param input - the flat pattern (region tree) to fold up.
- * @returns a `SheetMetalPartHandle` carrying the folded part.
+   * @param input - the flat pattern (region tree) to fold up.
+   * @returns a `SheetMetalPartHandle` carrying the folded part.
  * @example
  * const handle = await foldFlat(input)
  */
@@ -721,9 +764,9 @@ export async function foldFlat(input: FlatInput): Promise<SheetMetalPartHandle> 
 
 /**
  * Detect and unfold an imported foreign sheet-metal solid (no feature tree).
- * @param solid - the imported solid (B-rep) to unfold.
- * @param opts - optional overrides; `opts.kFactor` sets the K-factor used for the bend allowance.
- * @returns a `ForeignSolidHandle` for detecting and unfolding the solid.
+   * @param solid - the imported solid (B-rep) to unfold.
+   * @param opts - optional overrides; `opts.kFactor` sets the K-factor used for the bend allowance.
+   * @returns a `ForeignSolidHandle` for detecting and unfolding the solid.
  * @example
  * const handle = fromSolid(solid, { kFactor: 0.44 })
  */

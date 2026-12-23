@@ -335,7 +335,7 @@ interface DevelopedBendLine {
  * span/angle/direction, as in {@link autoBendReliefs}.
  */
 function developedBendLine(part: SheetMetalPart, flange: FlangeFeature): DevelopedBendLine | undefined {
-  const unfolded = unfold({ ...part, reliefs: undefined });
+  const unfolded = unfold(part);
   if (!unfolded.ok) return undefined;
   const bl = unfolded.value.pattern.bendLines.find((b) => b.id === flange.id);
   if (bl === undefined) return undefined;

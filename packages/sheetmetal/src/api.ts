@@ -16,6 +16,8 @@ import {
 } from './authorFns.js';
 import { unfold as unfoldFn } from './unfoldFns.js';
 import { unfoldForeignSolid as unfoldForeignSolidFn } from './foreignUnfoldFns.js';
+import { unfoldSolidV2 as unfoldSolidV2Fn } from './unfold/unfoldSolid.js';
+import type { UnfoldOptions, UnfoldResultV2 } from './types.js';
 import { fold as foldFn } from './foldFns.js';
 import {
   miterCut as miterCutFn,
@@ -45,6 +47,7 @@ import { authorLoftedFlange as authorLoftedFlangeFn } from './loftedFlangeFns.js
 import { hem as hemFn } from './hemFns.js';
 import { jog as jogFn } from './jogFns.js';
 import { addInPlaneBend as addInPlaneBendFn } from './localBendFns.js';
+import { addCurvedFlange as addCurvedFlangeFn } from './author/flange.js';
 import { flatPatternToDXF as flatPatternToDXFFn, type DxfOptions } from './dxfFns.js';
 import {
   nest as nestFn,
@@ -66,6 +69,7 @@ import {
   type BendTable,
 } from './bendTableFns.js';
 import type {
+  CurvedFlangeSpec,
   SheetMetalPart,
   FlatPattern,
   FlatInput,
@@ -131,8 +135,22 @@ export function unfold(part: SheetMetalPart): Result<UnfoldResult> {
  * @example
  * const flat = unfoldSolid(solid, { kFactor: 0.44 })
  */
-export function unfoldSolid(solid: Solid, opts?: { kFactor?: number }): Result<UnfoldResult> {
+export function unfoldSolid(solid: Solid, opts?: UnfoldOptions): Result<UnfoldResult> {
   return unfoldForeignSolidFn(solid, opts);
+}
+
+/**
+ * Unfold a solid with the V2 analytic face-graph engine, returning the richer
+ * {@link UnfoldResultV2} (explicit 2D loops, bend line segments, diagnostics).
+ *
+ * @param solid - the solid (B-rep) to unfold.
+ * @param opts - optional root face, k-factor, approximation and tolerance.
+ * @returns `ok` with the V2 unfold result, or `err`.
+ * @example
+ * const flat = unfoldSolidV2(solid, { kFactor: 0.44 })
+ */
+export function unfoldSolidV2(solid: Solid, opts?: UnfoldOptions): Result<UnfoldResultV2> {
+  return unfoldSolidV2Fn(solid, opts);
 }
 
 /**
@@ -438,6 +456,19 @@ export async function addInPlaneBend(
 }
 
 /**
+ * Author a flange folded off a curved (arc / spline) edge of a profile base.
+ * @param part - the authored part carrying a profile base and solid.
+ * @param spec - the curved flange definition (parent region, curve type, angle, rule, length).
+ * @returns a `Result<SheetMetalPart>` carrying the part with the curved flange added, or the first error.
+ */
+export async function addCurvedFlange(
+  part: SheetMetalPart,
+  spec: CurvedFlangeSpec
+): Promise<Result<SheetMetalPart>> {
+  return addCurvedFlangeFn(part, spec);
+}
+
+/**
  * Emit an annotated multi-layer DXF string for a flat pattern.
  * @param pattern - the flat pattern to serialize.
  * @param options - optional DXF output options (layers, precision, units).
@@ -611,7 +642,7 @@ export function resolveAllowance(
   return resolveBendAllowanceFn(rule, angleDeg, thickness, onWarning);
 }
 
-export type { AuthorSpec, FlangeSpec, MiterPlane, DxfOptions, SlotPlacement, NestOptions, NestResult, InPlaneBendSpec };
+export type { AuthorSpec, FlangeSpec, MiterPlane, DxfOptions, SlotPlacement, NestOptions, NestResult, InPlaneBendSpec, CurvedFlangeSpec };
 
 /** The live bend-table registry (shared resource, §7.3). */
 export { bendTables } from './bendTableFns.js';

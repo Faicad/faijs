@@ -528,6 +528,96 @@ export interface HemSpec {
 }
 
 /**
+ * A flat rectangular base plate: the original (and default) base type.
+ */
+export interface BaseFlatSpec {
+  /** Extent along the run (+X) axis. */
+  length: number;
+  /** Extent along the width (+Y) axis. */
+  width: number;
+}
+
+/**
+ * A planar base whose outer boundary is an arbitrary 2D sketch loop. `loops[0]`
+ * is the outer loop; the remaining loops are holes. All loops must be closed and
+ * live in the base local plane (x right, y up); arcs and polyline splines are
+ * preserved in the developed pattern.
+ */
+export interface ProfileBaseSpec {
+  kind: 'profile';
+  loops: Loop2D[];
+}
+
+/**
+ * A single-curvature (cylindrical) base plate: an arc sheet of mid-surface radius
+ * `radius`, angular span `angleDeg` degrees and axial `width`. It develops to a
+ * plain rectangle `radius * angleRad` wide by `width` tall.
+ */
+export interface CylindricalBaseSpec {
+  kind: 'cylindrical';
+  /** Mid-surface radius of the arc sheet (mm), > 0 and > thickness / 2. */
+  radius: number;
+  /** Angular span in degrees, in (0, 360]. */
+  angleDeg: number;
+  /** Axial width (mm), > 0. */
+  width: number;
+}
+
+/** The base plate specification: flat rectangle, planar profile, or cylindrical arc sheet. */
+export type BaseSpec = BaseFlatSpec | ProfileBaseSpec | CylindricalBaseSpec;
+
+/**
+ * A flange folded off a CURVED edge of its parent region (an arc or spline edge
+ * of a profile base). The cross-section (bend arc of radius `rule.innerRadius`
+ * plus a straight leg of `length`) is swept along the parent curve.
+ */
+export interface CurvedFlangeSpec {
+  id: string;
+  /** Parent region id: `'root'`/`'face-0'`/`'base'` resolve to the base plate. */
+  parent: string;
+  /** Curve type of the parent boundary edge; a mismatch is `INVALID_CURVED_EDGE`. */
+  curve: 'arc' | 'bspline';
+  /** Fold angle in degrees, mutually exclusive with `angleRad`; (0, 180°]. */
+  angleDeg?: number | undefined;
+  /** Fold angle in radians, mutually exclusive with `angleDeg`; (0, π]. */
+  angleRad?: number | undefined;
+  rule: BendRule;
+  /** Fold direction relative to the parent face normal. Default `'up'`. */
+  direction?: 'up' | 'down' | undefined;
+  /** Flange flat length measured from the end of the bend. */
+  length: number;
+}
+
+/**
+ * A recorded curved-cell flange: the parent boundary segment in base-local 2D
+ * coordinates plus the developed length (bend allowance + flat length). The
+ * unfold maps the flange as an equidistant curve (arc-length preserving): an
+ * arc stays exact, a polyline spline is discretized into 16 segments.
+ */
+export interface CurvedFlangeFeature {
+  id: string;
+  /** Parent region id (`'root'` for the base plate). */
+  parent: string;
+  /** Index of the parent boundary segment in the base outer loop. */
+  segmentIndex: number;
+  curve: 'arc' | 'bspline';
+  /** Bend angle in degrees (equivalent to `angleRad`). */
+  angleDeg: number;
+  /** Bend angle in radians (equivalent to `angleDeg`). */
+  angleRad: number;
+  direction: 'up' | 'down';
+  rule: BendRule;
+  /** Flange flat length (mm). */
+  length: number;
+  /** Resolved bend allowance (developed width of the bend zone). */
+  bendAllowance: number;
+  /** Total developed width of the flange strip (bend allowance + length). */
+  developedLength: number;
+  /** Parent boundary segment in base-local 2D coordinates. */
+  segment: Segment2D;
+}
+
+/**
  * A recorded hem, mirroring {@link ContourFlangeFeature}: enough for the unfold to
  * lay its developed strip out straight along the parent edge. `subBends` are the
  * `hem::<id>::<n>` curl bends (one per ≤180° sub-arc); `returnLength` is the flat
@@ -643,6 +733,8 @@ export interface SheetMetalPart {
   baseLength: number;
   /** Base flat cross-width (extent perpendicular to the run); the developed-strip width. */
   width: number;
+  /** Base plate specification (flat rectangle, profile, or cylindrical arc sheet). */
+  baseSpec?: BaseSpec | undefined;
   material?: MaterialSpec | undefined;
   flanges: FlangeFeature[];
   bends: BendFeature[];
@@ -657,6 +749,8 @@ export interface SheetMetalPart {
   hems?: HemFeature[] | undefined;
   jogs?: JogFeature[] | undefined;
   localBends?: LocalBendFeature[] | undefined;
+  /** Flanges folded off curved parent edges (arc / spline boundaries). */
+  curvedFlanges?: CurvedFlangeFeature[] | undefined;
 }
 
 /** The developed 2D flat of a part: the outer outline, fold bend-lines, interior
@@ -692,6 +786,13 @@ export interface FlatPattern {
    */
   loftedDevelopments: Wire[];
   developedArea: number;
+  /** V2 engine: closed loops of the developed flat (outer outline + holes), with
+   * analytic arcs preserved. Optional so legacy patterns stay valid. */
+  loops?: Loop2D[] | undefined;
+  /** V2 engine: interior hole loops of the developed flat. */
+  holeLoops?: Loop2D[] | undefined;
+  /** V2 engine: bend lines as 2D segments (same geometry as {@link bendLines}). */
+  bendLineSegs?: BendLine2D[] | undefined;
 }
 
 /** Per-bend summary of a development: each bend's radius, allowance and flat length,
@@ -734,10 +835,64 @@ export type SheetMetalWarning = {
     | 'TABLE_CLAMP'
     /** Nesting: a flat pattern's outline bounding box does not fit the usable stock
      * sheet (sheet minus margin) even rotated 90°, so it was left unplaced. */
-    | 'PART_TOO_LARGE';
+    | 'PART_TOO_LARGE'
+    /** V2 unfold: a bend band's axial edge is not straight (curved bend edge). */
+    | 'NON_STRAIGHT_BEND';
   message: string;
   featureId?: string | undefined;
 };
+
+/** A 2D point `[x, y]` in the developed (flat-pattern) plane. */
+export type Point2D = [number, number];
+
+/** One analytic 2D sketch segment of a developed loop. Lines and circular arcs
+ * are exact; `bspline` carries a polyline approximation of a free-form edge. */
+export type Segment2D =
+  | { kind: 'line'; start: Point2D; end: Point2D }
+  | {
+      kind: 'arc';
+      center: Point2D;
+      radius: number;
+      start: Point2D;
+      end: Point2D;
+      /** A point on the arc between start and end (defines the sweep). */
+      mid: Point2D;
+      /** True when the arc runs counter-clockwise from start to end. */
+      ccw: boolean;
+    }
+  | { kind: 'bspline'; points: Point2D[]; start: Point2D; end: Point2D };
+
+/** A closed loop of 2D sketch segments (first/last connect end-to-start). */
+export type Loop2D = Segment2D[];
+
+/** A bend line in the developed plane as a 2D segment. */
+export interface BendLine2D {
+  id: string;
+  segment: Segment2D;
+}
+
+/** Options for the V2 solid unfold engine. */
+export interface UnfoldOptions {
+  /** Root face: a face index in the solid's face order, or a point (+ optional
+   * normal) lying on the root face. Default: largest planar panel. */
+  rootFace?: number | { at: [number, number, number]; normal?: [number, number, number] } | undefined;
+  /** Neutral-axis K-factor for foreign solids without bend metadata (default 0.5). */
+  kFactor?: number | undefined;
+  /** Approximate non-developable faces (triangulated / ignored) instead of failing. */
+  allowApproximate?: boolean | undefined;
+  /** Geometric merge tolerance in mm (default 1e-6, minimum 1e-8). */
+  tolerance?: number | undefined;
+}
+
+/** Diagnostics attached to a V2 unfold result. */
+export interface UnfoldDiagnostics {
+  rootFace?: number | undefined;
+  faceCount: number;
+  thickness?: { value: number; method: 'cylinders' | 'planes' } | undefined;
+  bendCount: number;
+  timings: { totalMs?: number | undefined; [phase: string]: number | undefined };
+  notes: string[];
+}
 
 /** The outcome of unfolding a part: the {@link FlatPattern}, its {@link BendReport},
  * and any {@link SheetMetalWarning}s raised along the way. */
@@ -745,6 +900,17 @@ export interface UnfoldResult {
   pattern: FlatPattern;
   report: BendReport;
   warnings: SheetMetalWarning[];
+  /** Diagnostics from the V2 engine (timings, notes, detected thickness). */
+  diagnostics?: UnfoldDiagnostics | undefined;
+}
+
+/** V2 unfold result: the legacy {@link UnfoldResult} plus explicit 2D loops. */
+export interface UnfoldResultV2 extends UnfoldResult {
+  loops: Loop2D[];
+  outlineLoop: Loop2D;
+  holeLoops: Loop2D[];
+  bendLineSegs: BendLine2D[];
+  diagnostics: UnfoldDiagnostics;
 }
 
 /**
