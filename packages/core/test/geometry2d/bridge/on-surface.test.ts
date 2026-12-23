@@ -20,6 +20,8 @@ import {
   assembleWireOnFace,
   type SurfaceEdgesKernel,
   type FaceScaleMode,
+  unwrapPeriodicU,
+  sampleEdgeAsHostUV,
 } from '../../../src/geometry2d/bridge/on-surface'
 
 type SurfacePoint = { x: number; y: number; z: number }
@@ -190,5 +192,63 @@ describe('P1-1 回归：line 边按弧长参数域采样（t 不是 k/samples）
     expect(edge).toEqual({ kind: 'spline' })
     expect(r.splines[0]![0]!.x).toBeCloseTo(20, 9)
     expect(r.splines[0]![r.splines[0]!.length - 1]!.x).toBeCloseTo(0, 9)
+  })
+})
+
+describe('sampleEdgeAsHostUV (edgeOn P1 sampler)', () => {
+  function curveKernel(pts: SurfacePoint[]) {
+    const evaluated: SurfacePoint[] = []
+    const kernel = {
+      curveParameters: () => ({ first: 0, last: 1 }),
+      curvePointAtParam: (_edge: unknown, t: number) => {
+        const p = pts[Math.round(t * (pts.length - 1))]!
+        return p
+      },
+      pointOnSurface: (_face: unknown, u: number, v: number) => {
+        // surface plane z=7: only XY (ignored input z) maps through
+        const out = { x: u, y: v, z: 7 }
+        evaluated.push(out)
+        return out
+      },
+    }
+    return { k: kernel, evaluated }
+  }
+
+  it('samples endpoints + intervals and ignores input z (XY read as UV)', () => {
+    const { k } = curveKernel([
+      { x: 0, y: 0, z: 99 },
+      { x: 1, y: 2, z: 99 },
+      { x: 2, y: 3, z: 99 },
+    ])
+    const r = sampleEdgeAsHostUV(k, {} as never, {} as never, 2)
+    expect(r.uvs.length).toBe(3)
+    expect(r.uvs[0]).toEqual([0, 0])
+    expect(r.uvs[1]).toEqual([1, 2])
+    expect(r.uvs[2]).toEqual([2, 3])
+    expect(r.points3d[2]).toEqual({ x: 2, y: 3, z: 7 })
+    expect(r.closedGeom).toBe(false)
+  })
+
+  it('reports closedGeom when first and last surface points coincide', () => {
+    const { k } = curveKernel([
+      { x: 0, y: 0, z: 0 },
+      { x: 2, y: 1, z: 0 },
+      { x: 0, y: 0, z: 0 },
+    ])
+    const r = sampleEdgeAsHostUV(k, {} as never, {} as never, 2)
+    expect(r.closedGeom).toBe(true)
+  })
+
+  it('unwrapPeriodicU removes ±2π seam jumps while keeping adjacent |du| < P/2', () => {
+    const P = 2 * Math.PI
+    const seq: [number, number][] = [[6.0, 0], [0.2, 1], [0.3, 2], [6.1, 3], [0.1, 4]]
+    const out = unwrapPeriodicU(seq, P)
+    for (let i = 1; i < out.length; i++) {
+      expect(Math.abs(out[i]![0] - out[i - 1]![0])).toBeLessThan(P / 2)
+    }
+    expect(out[0]![0]).toBeCloseTo(6.0, 9)
+    expect(out[1]![0]).toBeCloseTo(0.2 + P, 9)
+    expect(out[3]![0]).toBeCloseTo(6.1, 9)
+    expect(out[4]![0]).toBeCloseTo(0.1 + P, 9)
   })
 })

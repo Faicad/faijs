@@ -73,6 +73,8 @@ export {
 } from './curve-sketch'
 // S4（occt-wasm op 接入）：曲面与面构造族（平台 op engines:['occt']，方案 §3.4.2）。
 export { faceOnSurface, nonPlanarFace, makeSolid, reverseSurfaceU, outerWire } from './surface-face'
+export { edgeOn, wireOn, faceOn } from './wire-on'
+export type { EdgeOnOptions } from './wire-on'
 // S4（occt-wasm op 接入）：实体与偏置族剩余（平台 op engines:['occt']，方案 §3.4.4）。
 // 2026-11-16：`pipe` 删除、`sweepAlong` 并入 `sweep`、`sweepAdvanced` 改名 `sweepRaw`。
 export { draftPrism } from './solid-offset'

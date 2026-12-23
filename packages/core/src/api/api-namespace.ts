@@ -86,6 +86,7 @@ import {
 // 直调 occt 原生 makeFaceOnSurface/makeNonPlanarFace/makeSolid/reverseSurfaceU/outerWire
 // （不在 L1 契约；bsplineSurface 已由 S3 的 surface op 覆盖）。
 import { faceOnSurface, nonPlanarFace, makeSolid, reverseSurfaceU, outerWire } from './surface-face'
+import { edgeOn, wireOn, faceOn } from './wire-on'
 // S4（occt-wasm op 接入）：实体与偏置族剩余（平台 op engines:['occt']，方案 §3.4.4）。
 // 直调 occt 原生 draftPrism（不在 L1 契约；offsetWire2D/buildSolidFromFaces/
 // halfSpace 已由 S3 落地）。2026-11-16：`pipe` 已删除（其定义域是 sweep 的 single
@@ -267,6 +268,7 @@ export function createApiNamespace(): LibNamespace {
     curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic,
     // S4（occt-wasm op 接入）：曲面与面构造族（平台 op engines:['occt']，方案 §3.4.2）。
     faceOnSurface, nonPlanarFace, makeSolid, reverseSurfaceU, outerWire,
+    edgeOn, wireOn, faceOn,
     // S4（occt-wasm op 接入）：实体与偏置族剩余（平台 op engines:['occt']，方案 §3.4.4）。
     draftPrism,
     // S4（occt-wasm op 接入）：测量与查询族（平台 op engines:['occt']，方案 §3.4.6）。

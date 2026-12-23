@@ -25,7 +25,7 @@
  * @module
  */
 import type { BrepEngineApi } from '../../brep/engine/primitives'
-import type { BrepUvBounds, BrepHandle } from '../../brep/engine/types'
+import type { BrepUvBounds, BrepHandle, BrepVec3 } from '../../brep/engine/types'
 import type { Curve2dObj } from '../curve2d'
 import { evaluateCurve2d, curveBounds } from '../curve2d'
 import type { Blueprint } from '../blueprint'
@@ -162,4 +162,89 @@ export function assembleWireOnFace(
   const uv = makeUvMap(mode, curves2dBounds(bp.curves), bounds)
   const edges = bp.curves.map((c) => buildEdgeOnSurface(kernel, face, uv, c, samples) as never)
   return { wire: kernel.makeWire(edges), uv }
+}
+
+/** Kernel subset needed to map an edge's XY coordinates into host-surface UV points. */
+export type EdgeOnSurfaceKernel = Pick<
+  BrepEngineApi,
+  'curveParameters' | 'curvePointAtParam' | 'pointOnSurface'
+>
+
+/** Result of sampling one input edge as host-surface UV points and 3D points. */
+export interface EdgeAsHostUV {
+  uvs: [number, number][]
+  points3d: BrepVec3[]
+  closedGeom: boolean
+}
+
+/**
+ * Unwrap a periodic U coordinate sequence so adjacent samples never jump by
+ * more than half a period (`|du| > P/2` is corrected by ±P).
+ *
+ * @param uvs - sampled (u, v) pairs in curve order.
+ * @param period - positive U period of the host surface (e.g. 2π for a cylinder).
+ * @returns a copy with continuous u values (v unchanged).
+ */
+export function unwrapPeriodicU(
+  uvs: readonly (readonly [number, number])[],
+  period: number,
+): [number, number][] {
+  if (!(period > 0) || uvs.length === 0) return uvs.map(([u, v]) => [u, v])
+  const out: [number, number][] = []
+  let prevU = uvs[0]![0]
+  out.push([prevU, uvs[0]![1]])
+  for (let i = 1; i < uvs.length; i++) {
+    let u = uvs[i]![0]
+    const v = uvs[i]![1]
+    let du = u - prevU
+    while (du > period / 2) {
+      u -= period
+      du = u - prevU
+    }
+    while (du < -period / 2) {
+      u += period
+      du = u - prevU
+    }
+    out.push([u, v])
+    prevU = u
+  }
+  return out
+}
+
+/**
+ * Sample one input edge as host-surface UV points: curve points' (x, y) are
+ * read directly as (u, v) (z is ignored, no projection), then evaluated on the
+ * host surface with `pointOnSurface`.
+ *
+ * @param kernel - kernel subset for curve sampling and surface evaluation.
+ * @param hostFace - host face handle carrying the target surface.
+ * @param edge - input edge handle (its XY coordinates are UV coordinates).
+ * @param samples - number of parameter intervals (default 20 → samples+1 points).
+ * @param periodU - optional positive U period used to unwrap seam jumps.
+ * @returns sampled UVs, surface 3D points, and whether the 3D curve closes.
+ */
+export function sampleEdgeAsHostUV(
+  kernel: EdgeOnSurfaceKernel,
+  hostFace: BrepHandle,
+  edge: BrepHandle,
+  samples = 20,
+  periodU?: number,
+): EdgeAsHostUV {
+  const pr = kernel.curveParameters(edge)
+  const n = Math.max(1, Math.floor(samples))
+  const rawUvs: [number, number][] = []
+  for (let i = 0; i <= n; i++) {
+    const t = pr.first + ((pr.last - pr.first) * i) / n
+    const p = kernel.curvePointAtParam(edge, t)
+    rawUvs.push([p.x, p.y])
+  }
+  const uvs = periodU !== undefined ? unwrapPeriodicU(rawUvs, periodU) : rawUvs
+  const points3d = uvs.map(([u, v]) => kernel.pointOnSurface(hostFace, u, v))
+  let closedGeom = false
+  if (points3d.length >= 2) {
+    const a = points3d[0]!
+    const b = points3d[points3d.length - 1]!
+    closedGeom = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-9
+  }
+  return { uvs, points3d, closedGeom }
 }
