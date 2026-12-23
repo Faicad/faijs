@@ -35,6 +35,13 @@ import type { BrepEngineApi } from '../../brep/engine/primitives'
 /** 共面自动外扩余量（mm）。与 `SEWING_TOLERANCE` / `DrillHoleCore` epsilon 同量级。 */
 export const COINCIDENT_EPS = 0.01
 
+/**
+ * 「tool 位于 base 外」判定容差（mm）：面距 < clearance 只是必要条件，还要求 tool 的
+ * 该轴极面不越过 base 面。否则浅侵入（交叠深度 < clearance，如 0.005mm）会被误判成
+ * 零体积贴面，外扩薄壳按 tool 包围盒放大刀具体积。
+ */
+const OUTSIDE_EPS = 1e-9
+
 /** 贴面减除防护选项（`cad.boolean('cut', …)` 支持；`cad.subtract` 纯默认）。 */
 export interface CoincidentCutOptions {
   /**
@@ -62,8 +69,10 @@ export interface CoincidentShell {
  * 检测 `(baseBox, toolBox)` 的零体积贴面轴，返回需要在 tool 哪些 bbox 面外侧补薄壳。
  *
  * 判定范围（2026-11-03 实测定论）：只修正**零体积相交**——
- * - tool 底面贴 base 顶面（tool 完全在 base 外 / 该轴无交叠）：`|tMin - bMax| < ε`
- * - tool 顶面贴 base 底面（同上，另一侧）：`|tMax - bMin| < ε`
+ * - tool 底面贴 base 顶面（tool 完全在 base 外 / 该轴无交叠）：
+ *   `|tMin - bMax| < ε && tMin >= bMax - OUTSIDE_EPS`
+ * - tool 顶面贴 base 底面（同上，另一侧）：
+ *   `|tMax - bMin| < ε && tMax <= bMin + OUTSIDE_EPS`
  * 这两种情形布尔减交叠体积为零（或近乎为零），内核无体积可减 ⇒ 残留/静默失败。
  *
  * **不**修正「tool 已侵入 base、某面恰好贴 base 表面」（`|tMax - bMax| < ε` /
@@ -91,7 +100,11 @@ export function detectCoincidentShells(
     const oA1 = others[1]!
 
     // tool 底面（-axis 面）贴 base 顶面（+axis 面）⇒ tool 在该轴位于 base 外，零体积。
-    if (Math.abs(tMin - bMax) < clearance) {
+    // 「位于 base 外」必须显式校验：只按面距判定会把**浅侵入**（tool 越过该面、
+    // 交叠深度 < clearance，如 0.005mm）误判成零体积贴面，外扩薄壳按 tool 包围盒
+    // 放大刀具体积（055 Body003.Pocket016：多切 0.60762mm³，实测回归
+    // test/boolean/coincident-cut-shallow-penetration.test.ts）。
+    if (Math.abs(tMin - bMax) < clearance && tMin >= bMax - OUTSIDE_EPS) {
       const corner1: BrepVec3 = { x: 0, y: 0, z: 0 }
       const corner2: BrepVec3 = { x: 0, y: 0, z: 0 }
       corner1[axis] = tMin - clearance
@@ -102,8 +115,9 @@ export function detectCoincidentShells(
       corner2[oA1] = toolBox[MAX_KEY[oA1]]
       shells.push({ axis, side: 'min', corner1, corner2 })
     }
-    // tool 顶面（+axis 面）贴 base 底面（-axis 面）⇒ 同上，另一侧。
-    if (Math.abs(tMax - bMin) < clearance) {
+    // tool 顶面（+axis 面）贴 base 底面（-axis 面）⇒ 同上，另一侧；同样要求 tool
+    // 极面不越过 base 面（tMax <= bMin + OUTSIDE_EPS），浅侵入不得触发。
+    if (Math.abs(tMax - bMin) < clearance && tMax <= bMin + OUTSIDE_EPS) {
       const corner1: BrepVec3 = { x: 0, y: 0, z: 0 }
       const corner2: BrepVec3 = { x: 0, y: 0, z: 0 }
       corner1[axis] = tMax
