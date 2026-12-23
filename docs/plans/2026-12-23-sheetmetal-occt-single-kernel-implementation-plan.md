@@ -725,6 +725,7 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 - 测试：新增 `test/manufacturing.test.ts` 6 用例（report 新字段、CUTOUT_SPACING、HOLE_TO_BEND、nest Loop2D + nestToDXF、合成 pattern 的 ARC/SPLINE/CIRCLE 五层、圆孔展开 DXF 的 HOLES + CIRCLE）。
 - 版本：`npm run set-version -- 0.53.0`；`check-lockstep` / `check-ghost-deps` / `doc-sync` / `build` / `typecheck` / 全量测试（42 文件 414 用例）全绿。
 - 备注：`addCurvedFlange` JSDoc 补 `@example`，`nest` 的 `@param` 名与新签名对齐（doc-sync 门禁项）。
+- 测试补充（FreeCAD_SheetMetal `SMTests/` 语义移植）：`src/author/waveCuts.ts` 落地 `BendCutsSpec.mode: 'wave'`（参数默认 `maxCut=6T, bridge=T, edgeOffset=T, gap=0.6T, depth=T`；`planWaveCuts` 校验与布槽、`waveSlotBoundary`/`waveSlotWire` 生成圆角槽轮廓，展开时作为 `FlatPattern.holes` 落在弯线上并扣面积、DXF 输出到 `HOLES`；短弯不切且不导出整条弯线）；新增 `test/bendCutsWave.test.ts`（10 例：波浪轮廓/间距/刚体放置/默认值/短弯/非法参数/展开 DXF 回归 + 直切边界回归）与 `test/freecadReference.test.ts`（3 例：K-factor 查表对照、圆柱面点映射解析与不变量）；全包 44 文件 427 用例全绿。
 
 ### 13.7 已知问题 / 技术债（待后续阶段处理）
 

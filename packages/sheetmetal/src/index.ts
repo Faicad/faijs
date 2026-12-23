@@ -183,6 +183,8 @@ export type {
   CurvedFlangeFeature,
   BendCutsSpec,
   BendCutsFeature,
+  BendWaveSlot,
+  BendWaveCuts,
   JunctionSpec,
   JunctionFeature,
   SheetMetalPart,

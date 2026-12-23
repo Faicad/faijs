@@ -10,7 +10,8 @@
  * Independent implementation for faijs.
  */
 
-import type { BendCutsFeature, BendCutsSpec, SheetMetalPart, Solid } from '../types.js';
+import type { BendCutsFeature, BendCutsSpec, BendWaveCuts, SheetMetalPart, Solid } from '../types.js';
+import { planWaveCuts } from './waveCuts.js';
 import {
   type Result,
   type Vec3,
@@ -39,9 +40,15 @@ import { healShape } from '../kernel/build.js';
 const MARGIN = 1;
 
 /**
- * Add end clearance cuts to a bend (flange): removes a `width`-wide axial slice of
- * the bend band at the selected end(s). The cut is exact (analytic cylinder axis +
- * box tool) for straight bends; curved-flange ids are rejected with
+ * Add end clearance cuts to a bend (flange).
+ *
+ * `mode: 'straight'` (default) removes a `width`-wide axial slice of the bend
+ * band at the selected end(s) from the 3D solid; the cut is exact (analytic
+ * cylinder axis + box tool) for straight bends. `mode: 'wave'` leaves the solid
+ * untouched and lays out rounded laser relief slots alternating across the
+ * bend line in the flat pattern (parameters default to thickness multiples:
+ * `maxCut=6T, bridge=T, edgeOffset=T, gap=0.6T, depth=T`; a bend too short for
+ * one slot is left uncut). Curved-flange ids are rejected with
  * `CURVED_BEND_UNSUPPORTED`.
  *
  * @param part - the sheet-metal part to cut.
@@ -49,14 +56,13 @@ const MARGIN = 1;
  * @returns the updated part with the bend cut recorded, or an error.
  * @example
  * const cutPart = await addBendCuts(part, { flangeId: 'f1', width: 1 })
+ * const wavePart = await addBendCuts(part, { flangeId: 'f1', mode: 'wave' })
  */
 export async function addBendCuts(
   part: SheetMetalPart,
   spec: BendCutsSpec
 ): Promise<Result<SheetMetalPart>> {
-  if (part.solid === undefined) {
-    return err(validationError('NO_SOLID', 'addBendCuts: part has no folded solid to cut'));
-  }
+  const mode = spec.mode ?? 'straight';
   const id = spec.id ?? `bendCuts-${spec.flangeId}`;
   if (id.includes('::')) {
     return err(validationError('INVALID_BENDCUTS_ID', `bendCuts id must not contain '::', got '${id}'`));
@@ -79,12 +85,43 @@ export async function addBendCuts(
   if (flange === undefined || bend === undefined) {
     return err(validationError('UNKNOWN_FLANGE', `addBendCuts: flange '${spec.flangeId}' not found`));
   }
+  const span = flange.span;
 
+  if (mode === 'wave') {
+    const t = part.thickness;
+    const resolved = {
+      maxCut: spec.maxCut ?? 6 * t,
+      bridge: spec.bridge ?? t,
+      edgeOffset: spec.edgeOffset ?? t,
+      gap: spec.gap ?? 0.6 * t,
+      depth: spec.depth ?? t,
+    };
+    const planned = planWaveCuts(span, resolved);
+    if (!planned.ok) return planned;
+    const wave: BendWaveCuts = {
+      ...planned.value.params,
+      span: planned.value.span,
+      slots: planned.value.slots,
+    };
+    const feature: BendCutsFeature = {
+      id,
+      flangeId: spec.flangeId,
+      width: resolved.gap,
+      ranges: [],
+      removedArea: planned.value.removedArea,
+      mode: 'wave',
+      wave,
+    };
+    return ok({ ...part, bendCuts: [...(part.bendCuts ?? []), feature] });
+  }
+
+  if (part.solid === undefined) {
+    return err(validationError('NO_SOLID', 'addBendCuts: part has no folded solid to cut'));
+  }
   const width = spec.width ?? part.thickness;
   if (!Number.isFinite(width) || width <= 0) {
     return err(validationError('INVALID_BENDCUTS_WIDTH', `bendCuts width must be positive, got ${width}`));
   }
-  const span = flange.span;
   if (width >= span - 1e-9) {
     return err(
       validationError('INVALID_BENDCUTS_WIDTH', `bendCuts width ${width} must be less than bend span ${span}`)

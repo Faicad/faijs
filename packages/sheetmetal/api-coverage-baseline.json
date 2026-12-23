@@ -24,7 +24,6 @@
     "polygonBounds",
     "relieveCorner",
     "resolveAllowance",
-    "signedArea",
     "unfoldPart",
     "unfoldSolid"
   ],

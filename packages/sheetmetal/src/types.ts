@@ -741,28 +741,76 @@ export interface JogFeature {
   }[];
 }
 
+/** One rounded relief slot of a wave bend cut, in bend-line coordinates. */
+export interface BendWaveSlot {
+  /** Centerline start along the bend line (mm from the bend start, including the end cap radius). */
+  a: number;
+  /** Centerline end along the bend line (mm). */
+  b: number;
+  /** Which side of the bend line the slot pocket opens to (`+1` / `-1`). */
+  side: 1 | -1;
+}
+
+/** Resolved wave-cut parameters and laid-out slots for a wave {@link BendCutsFeature}. */
+export interface BendWaveCuts {
+  /** Maximum slot length along the bend line (mm). */
+  maxCut: number;
+  /** Material bridge between adjacent slots (mm). */
+  bridge: number;
+  /** Uncut margin at both bend-line ends (mm). */
+  edgeOffset: number;
+  /** Slot width (mm). */
+  gap: number;
+  /** Slot pocket depth on its side of the bend line (mm). */
+  depth: number;
+  /** Bend line length the slots were laid out on (mm). */
+  span: number;
+  /** Laid-out slots; empty when the bend is too short for even one slot. */
+  slots: BendWaveSlot[];
+}
+
 /** Specification for a bend-zone end clearance cut (bend cut). */
 export interface BendCutsSpec {
   /** The flange (bend) whose bend band gets end clearance cuts. */
   flangeId: string;
   /** Optional unique id; defaults to `bendCuts-<flangeId>`. Must not contain `::`. */
   id?: string | undefined;
-  /** Clearance width along the bend axis at each cut end (mm). Default = thickness. */
+  /**
+   * Cut pattern. `'straight'` (default) removes axial slices of the bend band
+   * from the 3D solid. `'wave'` leaves the solid untouched and lays out rounded
+   * laser relief slots alternating across the bend line in the flat pattern.
+   */
+  mode?: 'straight' | 'wave' | undefined;
+  /** Straight mode: clearance width along the bend axis at each cut end (mm). Default = thickness. */
   width?: number | undefined;
-  /** Which end(s) of the bend band to cut. Default `'both'`. */
+  /** Straight mode: which end(s) of the bend band to cut. Default `'both'`. */
   ends?: 'start' | 'end' | 'both' | undefined;
+  /** Wave mode: maximum slot length along the bend line (mm). Default = 6 × thickness. */
+  maxCut?: number | undefined;
+  /** Wave mode: material bridge between adjacent slots (mm). Default = thickness. */
+  bridge?: number | undefined;
+  /** Wave mode: uncut margin at both bend-line ends (mm). Default = thickness. */
+  edgeOffset?: number | undefined;
+  /** Wave mode: slot width (mm). Default = 0.6 × thickness. */
+  gap?: number | undefined;
+  /** Wave mode: slot pocket depth on each side of the bend line (mm). Default = thickness. */
+  depth?: number | undefined;
 }
 
-/** A recorded bend cut: the axial clearance ranges removed from the bend band. */
+/** A recorded bend cut: axial clearance ranges (straight) or wave slots (wave). */
 export interface BendCutsFeature {
   id: string;
   flangeId: string;
-  /** Clearance width along the bend axis at each cut end. */
+  /** Clearance width (straight mode) or slot width (wave mode), mm. */
   width: number;
-  /** Axial range `[s0, s1]` (mm from the bend start) removed at each cut end. */
+  /** Axial range `[s0, s1]` (mm from the bend start) removed at each cut end; empty in wave mode. */
   ranges: [number, number][];
-  /** Developed area removed from the flat pattern (Σ width × bend allowance). */
+  /** Developed area removed from the flat pattern (straight: Σ width × BA; wave: Σ slot stroke area). */
   removedArea: number;
+  /** Cut pattern; omitted on legacy records means `'straight'`. */
+  mode?: 'straight' | 'wave' | undefined;
+  /** Resolved wave-cut parameters and laid-out slots (wave mode only). */
+  wave?: BendWaveCuts | undefined;
 }
 
 /** Specification for closing the corner between two adjacent perpendicular flanges. */

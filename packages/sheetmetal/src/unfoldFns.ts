@@ -18,6 +18,7 @@ import { trapezoidRegionShape } from './authorFns.js';
 import { polygonUnionOutline, rectPolygon } from './regionPolygonFns.js';
 import { hasLegacyOnlyFeatures, unfoldAuthorPart } from './unfold/unfoldSolid.js';
 import { unfoldCurvedPart } from './unfold/curvedUnfold.js';
+import { waveSlotWire } from './author/waveCuts.js';
 
 type Pt2 = [number, number];
 
@@ -134,7 +135,7 @@ function unfoldLegacy(part: SheetMetalPart): Result<UnfoldResult> {
   layout.developedArea -= removedNotchArea(rects, notches);
   for (const t of part.tabs ?? []) layout.developedArea += t.area;
 
-  const holesResult = buildHoles(part);
+  const holesResult = buildHoles(part, layout);
   if (!holesResult.ok) return holesResult;
   for (const c of part.cutouts ?? []) layout.developedArea -= c.area;
 
@@ -720,7 +721,7 @@ function bendLineEdge(p: PlacedFlange): Edge {
  * region's developed frame, so the loop sits at the cutout's matching flat-pattern
  * spot). Emitted as interior holes of the pattern; the outer outline is unchanged.
  */
-function buildHoles(part: SheetMetalPart): Result<Wire[]> {
+function buildHoles(part: SheetMetalPart, layout: TreeLayout): Result<Wire[]> {
   const wires: Wire[] = [];
   for (const c of part.cutouts ?? []) {
     const loop = c.loop;
@@ -739,6 +740,38 @@ function buildHoles(part: SheetMetalPart): Result<Wire[]> {
     const wire = wireLoop(edges);
     if (!wire.ok) return wire;
     wires.push(wire.value);
+  }
+  const waveWires = bendCutWaveWires(part, layout);
+  if (!waveWires.ok) return waveWires;
+  wires.push(...waveWires.value);
+  return ok(wires);
+}
+
+/**
+ * Closed developed-plane wires for every wave-mode bend cut slot, placed around
+ * each bend's flat bend line (local `x` along the bend line, `y` develop-out).
+ */
+function bendCutWaveWires(part: SheetMetalPart, layout: TreeLayout): Result<Wire[]> {
+  const wires: Wire[] = [];
+  for (const bc of part.bendCuts ?? []) {
+    if (bc.mode !== 'wave' || bc.wave === undefined) continue;
+    const placed = layout.flats.find(
+      (p): p is PlacedFlange => p.kind === 'flange' && (p.bendId === bc.flangeId || p.id === bc.flangeId)
+    );
+    if (placed === undefined) continue;
+    const dx = placed.bendB[0] - placed.bendA[0];
+    const dy = placed.bendB[1] - placed.bendA[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const frame = {
+      origin: [placed.bendA[0], placed.bendA[1]] as Pt2,
+      along: [dx / len, dy / len] as Pt2,
+      out: [placed.frame.v[0], placed.frame.v[1]] as Pt2,
+    };
+    for (const slot of bc.wave.slots) {
+      const w = waveSlotWire(slot, bc.wave.gap, bc.wave.depth, frame);
+      if (!w.ok) return w;
+      wires.push(w.value);
+    }
   }
   return ok(wires);
 }

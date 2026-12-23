@@ -17,7 +17,7 @@ import {
 import { unfold as unfoldFn } from './unfoldFns.js';
 import { unfoldForeignSolid as unfoldForeignSolidFn } from './foreignUnfoldFns.js';
 import { unfoldSolidV2 as unfoldSolidV2Fn } from './unfold/unfoldSolid.js';
-import type { UnfoldOptions, UnfoldResultV2, BendCutsSpec, JunctionSpec, ReconstructOptions, ReconstructResult } from './types.js';
+import type { UnfoldOptions, UnfoldResultV2, BendCutsSpec, BendWaveSlot, BendWaveCuts, JunctionSpec, ReconstructOptions, ReconstructResult } from './types.js';
 import { fold as foldFn } from './foldFns.js';
 import {
   miterCut as miterCutFn,
@@ -702,7 +702,7 @@ export function resolveAllowance(
   return resolveBendAllowanceFn(rule, angleDeg, thickness, onWarning);
 }
 
-export type { AuthorSpec, FlangeSpec, MiterPlane, DxfOptions, SlotPlacement, NestOptions, NestResult, InPlaneBendSpec, CurvedFlangeSpec, BendCutsSpec, JunctionSpec };
+export type { AuthorSpec, FlangeSpec, MiterPlane, DxfOptions, SlotPlacement, NestOptions, NestResult, InPlaneBendSpec, CurvedFlangeSpec, BendCutsSpec, BendWaveSlot, BendWaveCuts, JunctionSpec };
 
 /** The live bend-table registry (shared resource, §7.3). */
 export { bendTables } from './bendTableFns.js';
