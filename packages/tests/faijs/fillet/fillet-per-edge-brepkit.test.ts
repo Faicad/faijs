@@ -17,7 +17,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest'
 import { createNodePorts } from '@faicad/faijs/node'
 import { registerBrepkitBrepEngine } from '@faicad/faijs'
-import { asPartName, type PartName } from '@faicad/faijs/identity'
+import { asPartName } from '@faicad/faijs/identity'
 import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import { createEditorRuntime } from '../_support/editor-runtime'
 

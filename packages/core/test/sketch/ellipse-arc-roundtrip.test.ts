@@ -9,7 +9,7 @@
  *
  * Run: npx vitest run test/sketch/ellipse-arc-roundtrip.test.ts
  */
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { toFreeCadGeoms, fromFreeCadGeoms } from '../../src/sketch/project.js'
 import { extractContours } from '../../src/sketch/contour.js'
 import type { SketchGeom } from '../../src/sketch/canonical.js'

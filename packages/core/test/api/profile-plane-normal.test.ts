@@ -28,7 +28,7 @@ import type { ProfileLoop } from '../../src/api/profile'
 import type { Shape } from '../../src/shape/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { asPartName } from '../../src/identity'
-import type { ExecutionMode } from '../support/modes'
+import type {} from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()

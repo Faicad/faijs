@@ -22,7 +22,6 @@
     "PointPos",
     "RAD2DEG",
     "RAD_TO_DEG",
-    "RESERVED_UNIT_NAMES",
     "SCRIPT_UNIT_CONSTANTS",
     "SCRIPT_UNIT_GLOBALS",
     "SCRIPT_UNIT_TO_NAME",
@@ -34,7 +33,6 @@
     "TEMPERATURE",
     "UnresolvedImportError",
     "ValueWithUnits",
-    "XCAFDocument",
     "YARD",
     "addPoints",
     "allConstraintsSupported",
@@ -104,7 +102,6 @@
     "getStepToolCatalogEntry",
     "hasDualOp",
     "heightOf",
-    "helix",
     "identityEvolution",
     "identityHashEvolution",
     "importBrepToMesh",
@@ -139,7 +136,6 @@
     "polarToCartesian",
     "polygonCentroid",
     "propagateAllOrigins",
-    "punchHole",
     "refToFreeCad",
     "refsOfConstraint",
     "registerFunctionBrep",
@@ -162,11 +158,8 @@
     "setSmlibWasmModule",
     "shapeFromSolved",
     "shellWithHashEvolution",
-    "sketchOnPlane",
-    "sketchOnSurface",
     "splitVersionRange",
     "stripCommentsAndStrings",
-    "sweepRaw",
     "takeFunctionBrepDomain",
     "toMeshShape",
     "toVec3",
@@ -201,6 +194,12 @@
       ]
     },
     {
+      "name": "approximateEdge",
+      "missing": [
+        "sampleCount"
+      ]
+    },
+    {
       "name": "approximatePoints",
       "missing": [
         "points",
@@ -221,12 +220,6 @@
         "kind",
         "simplifyAngularTolerance",
         "tools"
-      ]
-    },
-    {
-      "name": "box",
-      "missing": [
-        "segments"
       ]
     },
     {
@@ -272,7 +265,6 @@
     {
       "name": "buildSketchOnFaceWith",
       "missing": [
-        "as",
         "scaleMode"
       ]
     },
@@ -287,11 +279,14 @@
       "name": "chamfer",
       "missing": [
         "angle",
-        "edges",
-        "type",
-        "width",
         "width1",
         "width2"
+      ]
+    },
+    {
+      "name": "checkProfile",
+      "missing": [
+        "tolerance"
       ]
     },
     {
@@ -308,6 +303,26 @@
         "normal",
         "radius",
         "startAngle"
+      ]
+    },
+    {
+      "name": "cliRun",
+      "missing": [
+        "assetsDir",
+        "defaultFontPath",
+        "expectSolids",
+        "fontsDir",
+        "ports",
+        "projectRoot",
+        "quietWarnings",
+        "verboseOcct"
+      ]
+    },
+    {
+      "name": "collectExprIdentifiers",
+      "missing": [
+        "bound",
+        "defaultNs"
       ]
     },
     {
@@ -342,14 +357,7 @@
     {
       "name": "compound",
       "missing": [
-        "dedupe",
         "name"
-      ]
-    },
-    {
-      "name": "computeEffectiveDeflection",
-      "missing": [
-        "getBoundingBox"
       ]
     },
     {
@@ -364,6 +372,46 @@
       "missing": [
         "dir",
         "nRad"
+      ]
+    },
+    {
+      "name": "createBareRuntime",
+      "missing": [
+        "consumeRule",
+        "determinism",
+        "execBackend",
+        "nativeLifetime",
+        "security",
+        "tessellation",
+        "tessellationTiming"
+      ]
+    },
+    {
+      "name": "createBrowserPorts",
+      "missing": [
+        "csg",
+        "fontUrls",
+        "libLoader",
+        "meshNamespace",
+        "sdf"
+      ]
+    },
+    {
+      "name": "createNodePorts",
+      "missing": [
+        "assetsDir",
+        "defaultFontPath",
+        "fontsDir",
+        "manifestPath",
+        "systemFonts"
+      ]
+    },
+    {
+      "name": "createRuntime",
+      "missing": [
+        "consumeRule",
+        "determinism",
+        "security"
       ]
     },
     {
@@ -390,13 +438,6 @@
       ]
     },
     {
-      "name": "cylinder",
-      "missing": [
-        "dir",
-        "segments"
-      ]
-    },
-    {
       "name": "cylinderBrep",
       "missing": [
         "dir",
@@ -407,17 +448,6 @@
       "name": "defeature",
       "missing": [
         "faces"
-      ]
-    },
-    {
-      "name": "dimension",
-      "missing": [
-        "lowerToleranceDeg",
-        "lowerToleranceRad",
-        "nominalDeg",
-        "nominalRad",
-        "upperToleranceDeg",
-        "upperToleranceRad"
       ]
     },
     {
@@ -432,9 +462,6 @@
     {
       "name": "draft",
       "missing": [
-        "angleRad",
-        "faces",
-        "neutral",
         "pull"
       ]
     },
@@ -451,12 +478,6 @@
       "missing": [
         "v1",
         "v2"
-      ]
-    },
-    {
-      "name": "edgeRowToHint",
-      "missing": [
-        "axis"
       ]
     },
     {
@@ -480,6 +501,37 @@
       ]
     },
     {
+      "name": "executeScript",
+      "missing": [
+        "captureTraceObjects",
+        "libLoader",
+        "libs"
+      ]
+    },
+    {
+      "name": "exportModelSync",
+      "missing": [
+        "printConfig",
+        "quiet",
+        "schema"
+      ]
+    },
+    {
+      "name": "exportStep",
+      "missing": [
+        "tolerance"
+      ]
+    },
+    {
+      "name": "extractMetadata",
+      "missing": [
+        "looseLocalCalls",
+        "looseVars",
+        "namespaces",
+        "nsNames"
+      ]
+    },
+    {
       "name": "faceOnSurface",
       "missing": [
         "hostFace",
@@ -487,18 +539,11 @@
       ]
     },
     {
-      "name": "faceRowToHint",
-      "missing": [
-        "axis"
-      ]
-    },
-    {
       "name": "fai_drill",
       "missing": [
         "face",
         "screwHead",
-        "screwSystem",
-        "tolerance"
+        "screwSystem"
       ]
     },
     {
@@ -526,15 +571,23 @@
         "grooveWidth",
         "grooveWidthTolerance",
         "inPlaneAngle",
-        "normal",
-        "offset",
         "selectedSections",
-        "separation",
-        "separationRatio",
         "tenonHeight",
         "tenonHeightTolerance",
         "tenonSideLength",
         "tenonSideLengthTolerance"
+      ]
+    },
+    {
+      "name": "faijsError",
+      "missing": [
+        "details"
+      ]
+    },
+    {
+      "name": "FaijsError",
+      "missing": [
+        "cause"
       ]
     },
     {
@@ -546,9 +599,30 @@
       ]
     },
     {
+      "name": "formatDiagnosticEntries",
+      "missing": [
+        "maxExamples",
+        "quietWarnings"
+      ]
+    },
+    {
+      "name": "fromHandle",
+      "missing": [
+        "linearDeflection",
+        "segments"
+      ]
+    },
+    {
       "name": "fromMesh",
       "missing": [
         "mesh"
+      ]
+    },
+    {
+      "name": "generateFaijsSkeleton",
+      "missing": [
+        "annotate",
+        "title"
       ]
     },
     {
@@ -558,9 +632,11 @@
       ]
     },
     {
-      "name": "interpolateCurve",
+      "name": "importStep",
       "missing": [
-        "points"
+        "angularDeflection",
+        "linearDeflection",
+        "relative"
       ]
     },
     {
@@ -583,15 +659,17 @@
     {
       "name": "loft",
       "missing": [
-        "opts",
-        "sections"
+        "endPoint"
       ]
     },
     {
       "name": "loftAdvanced",
       "missing": [
-        "opts",
-        "sections"
+        "diagnose",
+        "endPoint",
+        "ruled",
+        "startPoint",
+        "tolerance"
       ]
     },
     {
@@ -601,28 +679,27 @@
       ]
     },
     {
+      "name": "meshHandle",
+      "missing": [
+        "linearDeflection"
+      ]
+    },
+    {
+      "name": "NodeFontProvider",
+      "missing": [
+        "fontsDir"
+      ]
+    },
+    {
       "name": "nonPlanarFace",
       "missing": [
         "wire"
       ]
     },
     {
-      "name": "offset2d",
-      "missing": [
-        "delta",
-        "profile"
-      ]
-    },
-    {
       "name": "outerWire",
       "missing": [
         "face"
-      ]
-    },
-    {
-      "name": "profile",
-      "missing": [
-        "snapTolerance"
       ]
     },
     {
@@ -635,6 +712,15 @@
         "margin",
         "padding",
         "strokeWidth",
+        "width"
+      ]
+    },
+    {
+      "name": "projectView",
+      "missing": [
+        "height",
+        "margin",
+        "pmi",
         "width"
       ]
     },
@@ -694,13 +780,6 @@
       ]
     },
     {
-      "name": "scale",
-      "missing": [
-        "center",
-        "factor"
-      ]
-    },
-    {
       "name": "scale3d",
       "missing": [
         "center"
@@ -742,29 +821,56 @@
     {
       "name": "shell",
       "missing": [
-        "openFaces",
-        "thickness",
         "tolerance"
       ]
     },
     {
-      "name": "sketchOnFace",
+      "name": "sketchFaces",
       "missing": [
-        "as",
-        "scaleMode"
+        "diagnose",
+        "expectHoles",
+        "external",
+        "mode",
+        "onDiagnostic",
+        "onWarning",
+        "solverFactory",
+        "wasmBytes",
+        "wasmLoaderPath",
+        "wasmPath"
       ]
     },
     {
-      "name": "solidFromFaces",
+      "name": "solveAssembly",
       "missing": [
-        "faces",
-        "tolerance"
+        "initialPoses",
+        "name",
+        "rigidGroups"
       ]
     },
     {
-      "name": "sphere",
+      "name": "solveAssemblyAndKinematics",
       "missing": [
-        "segments"
+        "initialPoses",
+        "name",
+        "rigidGroups",
+        "solver"
+      ]
+    },
+    {
+      "name": "solveAssemblyTree",
+      "missing": [
+        "initialPoses",
+        "rigidGroups",
+        "solver"
+      ]
+    },
+    {
+      "name": "solveSketch",
+      "missing": [
+        "external",
+        "wasmBytes",
+        "wasmLoaderPath",
+        "wasmPath"
       ]
     },
     {
@@ -774,17 +880,18 @@
       ]
     },
     {
-      "name": "split",
+      "name": "sweepRaw",
       "missing": [
-        "tools"
-      ]
-    },
-    {
-      "name": "sweep",
-      "missing": [
-        "opts",
-        "section",
-        "spine"
+        "autoPlace",
+        "auxSpine",
+        "curvilinearEquivalence",
+        "frenet",
+        "guideContact",
+        "maxDegree",
+        "maxSegments",
+        "support",
+        "tolerance",
+        "up"
       ]
     },
     {
@@ -830,6 +937,76 @@
       ]
     },
     {
+      "name": "toMultiviewPNG",
+      "missing": [
+        "background",
+        "columns",
+        "deflection",
+        "height",
+        "hiddenColor",
+        "padding",
+        "showDimensions",
+        "showGnomon",
+        "showHidden",
+        "showLabels",
+        "strokeWidth",
+        "supersample",
+        "views",
+        "visibleColor",
+        "width"
+      ]
+    },
+    {
+      "name": "toMultiviewSVG",
+      "missing": [
+        "background",
+        "columns",
+        "deflection",
+        "height",
+        "hiddenColor",
+        "padding",
+        "showDimensions",
+        "showGnomon",
+        "showHidden",
+        "showLabels",
+        "strokeWidth",
+        "views",
+        "visibleColor",
+        "width"
+      ]
+    },
+    {
+      "name": "toPNG",
+      "missing": [
+        "background",
+        "deflection",
+        "height",
+        "hiddenColor",
+        "padding",
+        "showGnomon",
+        "showHidden",
+        "strokeWidth",
+        "supersample",
+        "visibleColor",
+        "width"
+      ]
+    },
+    {
+      "name": "toSVG",
+      "missing": [
+        "background",
+        "deflection",
+        "height",
+        "hiddenColor",
+        "padding",
+        "showGnomon",
+        "showHidden",
+        "strokeWidth",
+        "visibleColor",
+        "width"
+      ]
+    },
+    {
       "name": "unifySameDomain",
       "missing": [
         "kinds",
@@ -844,30 +1021,8 @@
       ]
     },
     {
-      "name": "unitEquals",
-      "missing": [
-        "current",
-        "current",
-        "temperature",
-        "temperature"
-      ]
-    },
-    {
-      "name": "verifyCandidate",
-      "missing": [
-        "attempt"
-      ]
-    },
-    {
-      "name": "wedge",
-      "missing": [
-        "angleDeg"
-      ]
-    },
-    {
       "name": "wedgeBrep",
       "missing": [
-        "angleDeg",
         "center",
         "nRad"
       ]
@@ -875,9 +1030,21 @@
     {
       "name": "wire",
       "missing": [
-        "degree",
-        "points",
-        "smooth"
+        "degree"
+      ]
+    },
+    {
+      "name": "writeZipEntries",
+      "missing": [
+        "comment",
+        "level"
+      ]
+    },
+    {
+      "name": "writeZipEntriesAsync",
+      "missing": [
+        "comment",
+        "level"
       ]
     }
   ]

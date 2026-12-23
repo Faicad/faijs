@@ -9,7 +9,7 @@
  */
 import { initOcctWasm } from '../src/occt-kernel/occtKernel'
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+
 type H = any
 
 const PI = Math.PI
@@ -51,7 +51,7 @@ async function main(): Promise<void> {
     const edges = verts.map((v: H, i: number) => k.makeEdge(v, verts[(i + 1) % 4]))
     return k.makeWire(edges)
   }
-  const squareFace = (a: number): H => {
+  const _squareFace = (a: number): H => {
     const h = a / 2
     const pts = [
       [-h, -h, 0], [h, -h, 0], [h, h, 0], [-h, h, 0],

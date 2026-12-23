@@ -29,9 +29,47 @@
   ],
   "l2Missing": [
     {
+      "name": "fromSolid",
+      "missing": [
+        "kFactor"
+      ]
+    },
+    {
+      "name": "nestToDXF",
+      "missing": [
+        "textHeight"
+      ]
+    },
+    {
       "name": "patternToFlatInput",
       "missing": [
         "material"
+      ]
+    },
+    {
+      "name": "reconstructPart",
+      "missing": [
+        "rootFace"
+      ]
+    },
+    {
+      "name": "toDXF",
+      "missing": [
+        "textHeight"
+      ]
+    },
+    {
+      "name": "unfoldForeignSolid",
+      "missing": [
+        "allowApproximate",
+        "rootFace",
+        "tolerance"
+      ]
+    },
+    {
+      "name": "unfoldSolidV2",
+      "missing": [
+        "tolerance"
       ]
     }
   ]

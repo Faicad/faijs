@@ -14,12 +14,13 @@ import { resolve } from 'node:path'
  */
 export default defineConfig({
   resolve: {
-    alias: [{ find: '@faicad/faijs', replacement: resolve(__dirname, 'src') }],
+    alias: [{ find: '@faicad/faijs', replacement: resolve(import.meta.dirname, 'src') }],
   },
   test: {
+    allowOnly: false,
     environment: 'node',
-    include: ['test/perf/**/*.test.ts'],
-    setupFiles: ['test/perf/setup-perf.ts'],
+    include: ['bench/**/*.bench.ts'],
+    setupFiles: ['bench/setup-perf.ts'],
     testTimeout: 600000,
     hookTimeout: 600000,
   },

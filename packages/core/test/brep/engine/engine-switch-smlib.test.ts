@@ -205,7 +205,7 @@ w0.keep()
     for (let i = 0; i < alternating.length; i++) {
       const c = alternating[i]
       const pr = prim.curveParameters(c)
-      const s0 = prim.curvePointAtParam(c, pr.first)
+      const _s0 = prim.curvePointAtParam(c, pr.first)
       const s1 = prim.curvePointAtParam(c, pr.last)
       const next = alternating[(i + 1) % alternating.length]
       const npr = prim.curveParameters(next)

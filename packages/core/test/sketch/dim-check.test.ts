@@ -8,7 +8,7 @@
  * 4. 计数/布尔/方向字段 → 无警告（本来就无量纲）
  */
 import { describe, it, expect } from 'vitest'
-import { extractMetadata, type OpDimMap } from '@faicad/faijs/lang/metadata-extractor'
+import { extractMetadata, type OpDimMap } from '../../src/lang/metadata-extractor'
 import { sketchDimSpec } from '../../src/sketch/dim-spec.js'
 
 /** opDims：sketch（error 模式 + spec）+ box（error 模式 + paramDims）。 */

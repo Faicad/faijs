@@ -39,6 +39,13 @@ import {
 
 const includePrivate = process.argv.includes('--include-private')
 
+// Synthetic policy for frozen-member self-test cases: exercises frozen rule branches even when
+// the repo's real PUBLISH_FROZEN_NPM_VERSION is empty and mesh is in NEVER_PUBLISHED.
+const FROZEN_TEST_POLICY = {
+  neverPublished: new Set(),
+  frozenNpmVersions: new Map([['@faicad/faijs-mesh', '0.51.1']]),
+}
+
 /**
  * Rule-engine self-test. The guard runs on every commit and every CI build, so a
  * silently broken rule engine would let drift through unnoticed; these cases pin
@@ -69,7 +76,7 @@ function selfTest() {
       title: 'stale dependency range is caught',
       family: new Map([
         mk('@faicad/faijs', '0.20.0'),
-        mk('@faicad/faijs-gears', '0.20.0', { dependencies: { '@faicad/faijs': '^0.14.0' } }),
+        mk('@faicad/faijs-all', '0.20.0', { dependencies: { '@faicad/faijs': '^0.14.0' } }),
       ]),
       declared: '0.20.0',
       expect: 1,
@@ -102,7 +109,7 @@ function selfTest() {
       title: 'devDependencies ranges are covered too',
       family: new Map([
         mk('@faicad/faijs', '0.20.0'),
-        mk('@faicad/faijs-fasteners', '0.20.0', { devDependencies: { '@faicad/faijs': '^0.19.0' } }),
+        mk('@faicad/faijs-all', '0.20.0', { devDependencies: { '@faicad/faijs': '^0.19.0' } }),
       ]),
       declared: '0.20.0',
       expect: 1,
@@ -118,6 +125,7 @@ function selfTest() {
       ]),
       declared: '0.52.0',
       expect: 0,
+      policy: FROZEN_TEST_POLICY,
     },
     {
       // GOTCHA: a publish-frozen member that stays behind locally is still a
@@ -130,6 +138,7 @@ function selfTest() {
       ]),
       declared: '0.52.0',
       expect: 1,
+      policy: FROZEN_TEST_POLICY,
     },
     {
       // A range pointing AT a frozen member must match its frozen npm line, not
@@ -157,6 +166,7 @@ function selfTest() {
       ]),
       declared: '0.52.0',
       expect: 0,
+      policy: FROZEN_TEST_POLICY,
     },
     {
       // The mirror case: a range to a frozen member rewritten to the family
@@ -180,6 +190,7 @@ function selfTest() {
       ]),
       declared: '0.52.0',
       expect: 1,
+      policy: FROZEN_TEST_POLICY,
     },
     {
       // Rule 3 pins a frozen member at its frozen npm version (0.51.1), not at
@@ -189,6 +200,7 @@ function selfTest() {
       declared: '0.52.0',
       cdn: { '@faicad/faijs-mesh': '0.51.1' },
       expect: 0,
+      policy: FROZEN_TEST_POLICY,
     },
     {
       title: 'cdn pin of a publish-frozen member on the local line is caught',
@@ -196,6 +208,7 @@ function selfTest() {
       declared: '0.52.0',
       cdn: { '@faicad/faijs-mesh': '0.52.0' },
       expect: 1,
+      policy: FROZEN_TEST_POLICY,
     },
     {
       title: 'stale cdn/versions.json pin is caught',
@@ -206,7 +219,7 @@ function selfTest() {
     },
     {
       title: 'family member missing from cdn/versions.json is caught',
-      family: new Map([mk('@faicad/faijs', '0.20.0'), mk('@faicad/faijs-gears', '0.20.0')]),
+      family: new Map([mk('@faicad/faijs', '0.20.0'), mk('@faicad/faijs-all', '0.20.0')]),
       declared: '0.20.0',
       cdn: { '@faicad/faijs': '0.20.0' },
       expect: 1,
@@ -263,7 +276,7 @@ function selfTest() {
 
   const failed = []
   for (const c of cases) {
-    const got = collectViolations(c.family, c.declared, c.cdn ?? null).length
+    const got = collectViolations(c.family, c.declared, c.cdn ?? null, c.policy).length
     if (got !== c.expect) {
       failed.push(`${c.title}: expected ${c.expect} violation(s), got ${got}`)
     }
@@ -279,6 +292,7 @@ if (process.argv.includes('--self-test')) {
     process.exit(1)
   }
   console.log('[check-lockstep] self-test OK')
+  process.exit(0)
 }
 
 const family = readFamily({ includePrivate })

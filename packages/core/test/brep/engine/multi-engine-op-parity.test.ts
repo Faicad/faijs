@@ -44,7 +44,7 @@ import {
   resetToDefaultBrepkit,
   type BrepkitTestVersion,
 } from '../../../src/brepkit-kernel/multi-version-test'
-import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
+import { ensureTestFontLoader } from '../../../src/brep/text/fontTestHelper'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const RESULTS_PATH = join(HERE, 'multi-engine-results.json')

@@ -27,7 +27,7 @@ import {
   type FlatFrame,
 } from './authorFns.js';
 import { featureTree, ROOT_FLAT_ID } from './featureTreeFns.js';
-import { tryResolveAnglePair, angleRadOf, anglePair } from './angles.js';
+import { tryResolveAnglePair, anglePair } from './angles.js';
 import { developedLength } from './allowanceFns.js';
 import { radToDeg } from './angles.js';
 import { normalizeSolid } from './internal.js';

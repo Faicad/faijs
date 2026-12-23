@@ -17,10 +17,10 @@
  */
 
 import { beforeAll, describe, expect, it } from 'vitest'
-import { createRuntime, registerOcctBrepEngine } from '@faicad/faijs'
+import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { asPartName } from '@faicad/faijs/identity'
-import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
+import type {} from '@faicad/faijs/cad-runtime/runtime'
 import type { LibNamespace } from '@faicad/faijs/runtime-state'
 import * as sheetPkg from '@faicad/sheetmetal'
 import { createEditorRuntime } from '../_support/editor-runtime'

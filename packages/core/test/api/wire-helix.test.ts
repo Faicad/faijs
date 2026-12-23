@@ -51,7 +51,7 @@ async function useOcct(): Promise<void> {
   await registerOcctBrepEngine()
 }
 
-function makeRuntime(mode: ExecutionMode): CadRuntime {
+function makeRuntime(_mode: ExecutionMode): CadRuntime {
   return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
 }
 

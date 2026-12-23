@@ -17,9 +17,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import {
-  initOcctWasm, getOcctKernel,
-} from '../../src/occt-kernel/occtKernel'
+import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getBrepApi } from '../../src/brep/handle-bridge'

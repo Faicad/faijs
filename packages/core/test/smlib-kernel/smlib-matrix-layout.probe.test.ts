@@ -40,7 +40,7 @@ describe('smlib transform 矩阵布局', () => {
     const len = Math.hypot(n.x, n.y, n.z)
     const nx = n.x / len, ny = n.y / len, nz = 0
     // axis = zAxis × n
-    let ax = -ny, ay = nx, az = 0
+    const ax = -ny, ay = nx, az = 0
     const sinA = Math.hypot(ax, ay, az)
     const cosA = nz // dot(zAxis,n) = n.z = 0
     const kx = ax / sinA, ky = ay / sinA, kz = az / sinA

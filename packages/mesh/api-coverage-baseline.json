@@ -20,28 +20,20 @@
     {
       "name": "applyDisplacement",
       "missing": [
-        "bottomAngleLimit",
-        "capAngle",
         "cylinderCenterX",
         "cylinderCenterY",
         "cylinderRadius",
         "mappingBlend",
-        "mappingMode",
-        "offsetU",
-        "offsetV",
-        "rotation",
-        "scaleU",
-        "scaleV",
         "seamBandWidth",
         "textureAspectU",
-        "textureAspectV",
-        "topAngleLimit"
+        "textureAspectV"
       ]
     },
     {
       "name": "applyKnurlDisplacement",
       "missing": [
-        "bottomAngleLimit",
+        "bottomAngleLimitDeg",
+        "bottomAngleLimitRad",
         "faceWeights",
         "invertDisplacement",
         "mappingBlend",
@@ -49,26 +41,22 @@
         "offsetU",
         "offsetV",
         "refineLength",
-        "rotation",
+        "rotationDeg",
+        "rotationRad",
         "scaleU",
         "scaleV",
         "seamBandWidth",
         "textureHeight",
-        "topAngleLimit"
+        "topAngleLimitDeg",
+        "topAngleLimitRad"
       ]
     },
     {
       "name": "computeUV",
       "missing": [
-        "capAngle",
         "cylinderCenterX",
         "cylinderCenterY",
         "cylinderRadius",
-        "offsetU",
-        "offsetV",
-        "rotation",
-        "scaleU",
-        "scaleV",
         "seamBandWidth",
         "textureAspectU",
         "textureAspectV"
@@ -112,13 +100,6 @@
       "name": "extrudeShapes",
       "missing": [
         "targetLongSide"
-      ]
-    },
-    {
-      "name": "geoToManifoldMesh",
-      "missing": [
-        "indices",
-        "positions"
       ]
     },
     {

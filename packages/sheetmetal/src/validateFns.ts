@@ -5,7 +5,7 @@ import type { BendFeature, SheetMetalPart, SheetMetalWarning } from './types.js'
 import { ROOT_FLAT_ID } from './featureTreeFns.js';
 import { angleRadOf } from './angles.js';
 import { unfold } from './unfoldFns.js';
-import { getEdges, curveStartPoint, curveEndPoint } from '@faicad/faijs/api';
+import { curveStartPoint, curveEndPoint } from '@faicad/faijs/api';
 import type { CutoutFeature } from './types.js';
 
 /** Minimum material web between two cutouts, in sheet thicknesses. */

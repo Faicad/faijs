@@ -1,35 +1,29 @@
 {
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "strict": true,
-    "noUnusedLocals": false,
-    "noUnusedParameters": false,
-    "noFallthroughCasesInSwitch": true,
-    "types": [
-      "node"
-    ],
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
-    "lib": [
-      "ES2022",
-      "DOM",
-      "DOM.Iterable"
-    ],
-    "noEmit": true,
     "baseUrl": ".",
     "paths": {
-      "@faicad/faijs": ["../core/src/index.ts"],
-      "@faicad/faijs/browser": ["../core/src/browser.ts"],
-      "@faicad/faijs/*": ["../core/src/*"],
-      "@faicad/faijs-gears": ["../faijs-gears/src/index.ts"],
-      "@faicad/faijs-mesh": ["../mesh/src/index.ts"],
-      "@faicad/faijs-mesh/browser": ["../mesh/src/browser.ts"],
-      "@faicad/faijs-mesh/*": ["../mesh/src/*"]
+      "@faicad/faijs": [
+        "../core/src/index.ts"
+      ],
+      "@faicad/faijs/browser": [
+        "../core/src/browser.ts"
+      ],
+      "@faicad/faijs/*": [
+        "../core/src/*"
+      ],
+      "@faicad/faijs-gears": [
+        "../faijs-gears/src/index.ts"
+      ],
+      "@faicad/faijs-mesh": [
+        "../mesh/src/index.ts"
+      ],
+      "@faicad/faijs-mesh/browser": [
+        "../mesh/src/browser.ts"
+      ],
+      "@faicad/faijs-mesh/*": [
+        "../mesh/src/*"
+      ]
     }
   },
   "include": [

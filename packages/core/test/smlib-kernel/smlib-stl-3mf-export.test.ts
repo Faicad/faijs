@@ -25,7 +25,7 @@ import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import { __resetEngineRegistriesForTests, getActiveBrepEngineId } from '../../src/brep/engine/registry'
 import { registerSmlibBrepEngine, SMLIB_BREP_ENGINE_ID } from '../../src/brep/engine/adapters/smlib'
-import { registerBrepkitBrepEngine, BREPKIT_BREP_ENGINE_ID } from '../../src/brep/engine/adapters/brepkit'
+import {} from '../../src/brep/engine/adapters/brepkit'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
 import { exportStl } from '../../src/api/export-stl'
@@ -42,7 +42,7 @@ function hostPorts(): HostPorts {
 async function runtimeWith(
   register: () => Promise<unknown>,
   engineId: string,
-  mode: ExecutionMode = 'brep',
+  _mode: ExecutionMode = 'brep',
 ): Promise<CadRuntime> {
   __resetEngineRegistriesForTests()
   await register()

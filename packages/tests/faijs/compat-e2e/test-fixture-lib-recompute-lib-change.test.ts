@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import { asPartName } from '@faicad/faijs/identity'
 import type { Shape } from '@faicad/faijs/shape/types'
-import { LIB_OPTIONS, SCRIPT, bootGearRuntime, gearNs, gearV2 } from './gear-flow-fixture.js'
+import { LIB_OPTIONS, SCRIPT, bootGearRuntime, gearV2 } from './gear-flow-fixture.js'
 import { yieldWorkerRpc } from '../_support/worker-yield.js'
 
 describe('P26 test-fixture-lib §8.4 ⑤c — same binding, changed library version recomputes in full (B2)', () => {

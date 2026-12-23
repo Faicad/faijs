@@ -17,7 +17,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { asPartName } from '@faicad/faijs/identity'
 import { hasBrep, isShape } from '@faicad/faijs/shape'
-import { createRuntime, registerOcctBrepEngine } from '@faicad/faijs'
+import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import type { Shape } from '@faicad/faijs/shape/types'

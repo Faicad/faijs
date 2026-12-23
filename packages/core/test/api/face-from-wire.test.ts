@@ -31,7 +31,7 @@ import { asPartName } from '../../src/identity'
 import { isFace, isWire } from '../../src/api/shape-type'
 import { faceFromWire } from '../../src/api/face-from-wire'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
-import type { ExecutionMode } from '../support/modes'
+import type {} from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()

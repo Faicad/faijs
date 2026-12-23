@@ -115,7 +115,11 @@ export function toOpError(name: string, err: unknown): Error {
 export function toOpFailure(name: string, err: unknown): OpError {
   if (err instanceof Error) {
     const code = (err as { code?: unknown }).code
-    const codeStr = typeof code === 'string' ? code : 'E_OP_FAILED'
+    // Error codes embedded in a bare Error message (`E_CODE: detail` from kernel / L1 adapters
+    // that threw before FaijsError wrapping) carry real contract information — preserve them
+    // in `failedAt.code` instead of flattening everything to E_OP_FAILED.
+    const codeFromMessage = err.message.match(/\b(E_[A-Z0-9_]{2,})\b/)?.[1]
+    const codeStr = typeof code === 'string' && code.length > 0 ? code : (codeFromMessage ?? 'E_OP_FAILED')
     // C2: propagate hint and docsRef from FaijsError-like source errors.
     const src = err as { hint?: unknown; docsRef?: unknown; cause?: unknown; details?: unknown }
     const opts: { cause?: unknown; hint?: string; docsRef?: string; details?: Record<string, unknown> } = {}
@@ -125,7 +129,10 @@ export function toOpFailure(name: string, err: unknown): OpError {
     if (src.details !== undefined && typeof src.details === 'object' && src.details !== null) {
       opts.details = src.details as Record<string, unknown>
     }
-    return new OpError(name, codeStr, `[faijs/op] ${name}: ${codeStr}: ${err.message}`, opts)
+    const detail = err.message.startsWith(`${codeStr}: `)
+      ? err.message.slice(codeStr.length + 2)
+      : err.message
+    return new OpError(name, codeStr, `[faijs/op] ${name}: ${codeStr}: ${detail}`, opts)
   }
   return new OpError(name, 'E_OP_FAILED', `[faijs/op] ${name}: E_OP_FAILED: ${String(err)}`)
 }

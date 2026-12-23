@@ -43,7 +43,7 @@ describe('brepkit: 球面两张面行各自独立', () => {
 
     // 三角形区间必须两两不重叠（撞指纹时两者指向同一段）。
     const runs = faces.map((f) => [f.triangleStart, f.triangleCount] as const)
-    for (const [start, count] of runs) expect(count).toBeGreaterThan(0)
+    for (const [_start, count] of runs) expect(count).toBeGreaterThan(0)
     const [a, b] = runs
     expect(a, 'face[0] missing').toBeDefined()
     expect(b, 'face[1] missing').toBeDefined()

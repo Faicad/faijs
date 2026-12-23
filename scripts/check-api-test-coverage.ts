@@ -37,7 +37,7 @@ if (!pkgDir) {
   process.exit(1)
 }
 
-const pkgRoot = resolve(ROOT, 'packages', pkgDir)
+const pkgRoot = args['package-dir'] ? resolve(args['package-dir']) : resolve(ROOT, 'packages', pkgDir)
 const pkgJsonPath = join(pkgRoot, 'package.json')
 if (!existsSync(pkgJsonPath)) {
   console.error(`package.json not found: ${pkgJsonPath}`)
@@ -167,6 +167,8 @@ interface ApiEntry {
   isOp?: boolean
   /** If isOp, the schema-declared parameter names (from DualOpMeta.schema). */
   schemaParams?: string[]
+  /** Refined L2 option keys when JSDoc fell back to positional signature params. */
+  opL2Params?: string[]
 }
 
 /** Known option-container parameter names whose properties are testable parameters. */
@@ -202,8 +204,14 @@ function extractParams(sig: ts.Signature): ApiParam[] {
     const paramDecl = decls[0] as ts.ParameterDeclaration
     const optional = !!paramDecl.questionToken || !!paramDecl.initializer
 
-    // Check if the type is an object type
-    const type = checker.getTypeOfSymbolAtLocation(sym, paramDecl)
+    // Check if the type is an object type。可选参数 `opts?: Foo` 在 strictNullChecks
+    // 下的类型是 `Foo | undefined`（TypeFlags.Union），必须剥掉 null/undefined 成员
+    // 再取 Object 属性——否则全部可选 options 参数都会被漏判成非对象参数。
+    const rawType = checker.getTypeOfSymbolAtLocation(sym, paramDecl)
+    const nonNullTypes = rawType.isUnion()
+      ? rawType.types.filter((t) => (t.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) === 0)
+      : [rawType]
+    const type = nonNullTypes.length === 1 ? nonNullTypes[0] : rawType
     const isObjectType = type && (type.flags & ts.TypeFlags.Object)
 
     // Only extract properties for option-container params or anonymous object
@@ -471,6 +479,23 @@ for (const entry of exportEntries) {
     if (seenSymbols.has(name)) continue
     seenSymbols.add(name)
 
+    // `export type { X }`（或 `export { type X }`）只是类型再导出，即使底层符号恰好是
+    // class/interface 也不能按值 API 计入 L1/L2。
+    const decls0 = exp.declarations ?? []
+    const explicitTypeReExport = decls0.some((d) => {
+      if (ts.isExportSpecifier(d)) {
+        if (d.isTypeOnly) return true
+        const named = d.parent
+        if (ts.isNamedExports(named) && ts.isExportDeclaration(named.parent) && named.parent.isTypeOnly) return true
+      }
+      if (ts.isExportDeclaration(d) && d.isTypeOnly) return true
+      return false
+    })
+    if (explicitTypeReExport) {
+      apiEntries.push({ name, exportKey: entry.key, params: [], kind: 'type' })
+      continue
+    }
+
     // Follow re-export chains to find the ultimate definition
     const resolved = resolveSymbol(exp)
     const symValueDecl = resolved.valueDeclaration ?? exp.valueDeclaration
@@ -552,6 +577,35 @@ for (const entry of exportEntries) {
       schemaParams = opParamDimsMap.get(name)
     }
 
+    // 非 schema 型 defineOp（`brep(profile, spine, opts)` 位置参数签名）若用 JSDoc
+    // `@param` 兜底，会把位置参数名（profile/spine）误当成对象键要求 L2。
+    // 这里从内层 brep 实现函数签名的对象参数提取真正的 options 键集作为 opL2Params。
+    let opL2Params: string[] | undefined
+    if (isOp && !opSchemaMap.has(name)) {
+      const allDecls = resolved.declarations ?? exp.declarations ?? []
+      for (const d of allDecls) {
+        if (!ts.isVariableDeclaration(d) || !d.initializer || !ts.isCallExpression(d.initializer)) continue
+        const cfgArg = d.initializer.arguments[0]
+        if (!cfgArg || !ts.isObjectLiteralExpression(cfgArg)) continue
+        for (const prop of cfgArg.properties) {
+          const keyName = ts.isPropertyAssignment(prop) || ts.isMethodDeclaration(prop)
+            ? (ts.isIdentifier(prop.name) ? prop.name.text : undefined)
+            : undefined
+          if (!keyName || (keyName !== 'brep' && keyName !== 'occt' && keyName !== 'execute')) continue
+          const fnExpr = ts.isMethodDeclaration(prop) ? prop : (ts.isPropertyAssignment(prop) ? prop.initializer : undefined)
+          if (!fnExpr || (!ts.isFunctionExpression(fnExpr) && !ts.isArrowFunction(fnExpr) && !ts.isMethodDeclaration(fnExpr))) continue
+          const sig = checker.getSignatureFromDeclaration(fnExpr)
+          if (!sig) continue
+          const innerParams = extractParams(sig)
+          const keys: string[] = []
+          for (const p of innerParams) {
+            if (p.isObject && p.properties && OPTION_PARAM_NAMES.has(p.name)) keys.push(...p.properties)
+          }
+          if (keys.length > 0) opL2Params = [...new Set(keys)]
+        }
+      }
+    }
+
     // Skip type-only exports (interfaces, type aliases) with no value declaration
     if (!symValueDecl && !resolved.declarations?.length && !exp.declarations?.length) continue
     if (!symValueDecl && (exp.flags & ts.SymbolFlags.Type || resolved.flags & ts.SymbolFlags.Type)) {
@@ -571,6 +625,7 @@ for (const entry of exportEntries) {
       kind,
       isOp,
       schemaParams,
+      opL2Params,
     })
   }
 }
@@ -621,8 +676,10 @@ const manifest: ManifestEntry[] = apiEntries.map((e) => {
     if (e.schemaParams) {
       entry.schemaParams = e.schemaParams
       entry.unifiedParams = e.schemaParams
-      // L2: all schema params are testable (passed as object literal at call site)
-      entry.l2Params = e.schemaParams
+      // L2: schema params (or inner brep implementation options keys) are testable
+      entry.l2Params = e.opL2Params ?? e.schemaParams
+    } else if (e.opL2Params) {
+      entry.l2Params = e.opL2Params
     } else {
       // Op with no extractable params (e.g. copy only takes a Shape input)
       entry.schemaParams = []
@@ -636,8 +693,10 @@ const manifest: ManifestEntry[] = apiEntries.map((e) => {
     for (const p of e.params) {
       if (p.isObject && p.properties) {
         unified.push(...p.properties)
-        // L2: only option-container properties are testable at call sites
-        l2.push(...p.properties)
+        // L2: only option-container params (options/opts/config/params/...) properties
+        // are testable at call sites — positional record params like `program` are
+        // passed as whole values, not decomposed option bags.
+        if (OPTION_PARAM_NAMES.has(p.name)) l2.push(...p.properties)
       } else {
         unified.push(p.name)
         // L2: positional params (shape, part, etc.) are not checked as
@@ -754,29 +813,41 @@ console.log(`\nTest files: ${testFiles.length} (.test.ts/.tsx) + ${faiJsFiles.le
 // ── Parse test files to AST and collect references ──
 
 /**
- * Build a set of all identifiers referenced in test source code (excluding
- * comments and string literals). Used for L1 function-name coverage.
+ * Build test coverage signals for L1/L2.
  *
- * Also collects property names in object literals within CallExpressions
- * for L2 parameter coverage.
+ * L1 只认「值引用」与真实调用，不再把纯 import 声明或未使用的类型引用算作覆盖：
+ *   - 排除 ImportClause / ImportSpecifier / NamespaceImport 内的标识符；
+ *   - 排除类型位置（TypeReferenceNode 等）与对象字面量纯 key；
+ *   - 计入 PropertyAccessExpression 的属性名（`cad.box(...)`）与值位置标识符；
+ *   - 计入测试代码字符串模板里的 `cad.<api>(...)` / `<ns>.<api>(...)`（本仓大量
+ *     BREP 测试通过 `.faijs` 脚本字符串执行 op，这是真实调用而非注释假绿）。
+ *
+ * L2 把调用点实参解析到本文件 const 变量初始化器 / 本地工厂函数返回的对象字面量，
+ * 穿透 SpreadAssignment 与 as/satisfies，并按导入绑定把 `b(...)` 映射回导出名 `box`，
+ * 避免跨类同名方法裸名聚合污染。
  */
 interface TestCoverage {
-  /** All identifiers found in test code (L1: function name presence). */
+  /** Value-level identifiers referenced in tests (L1). */
   identifiers: Set<string>
-  /**
-   * Map from function name → set of property names used at its call sites.
-   * E.g. `box(10, 20, 30, { at: [0,0,0], centered: true })` contributes
-   * box → { at, centered }.
-   */
+  /** Map from exported function name to call-site object property names (L2). */
   callProps: Map<string, Set<string>>
 }
 
-function parseTestCoverage(filePath: string): TestCoverage {
+function isInsideTypeNode(node: ts.Node): boolean {
+  let cur: ts.Node | undefined = node.parent
+  while (cur) {
+    if (ts.isTypeNode(cur)) return true
+    if (ts.isStatement(cur) || ts.isCallExpression(cur) || ts.isObjectLiteralExpression(cur)) return false
+    cur = cur.parent
+  }
+  return false
+}
+
+function parseTestCoverage(filePath: string, apiNames: Set<string>, pkgName: string): TestCoverage {
   const content = readFileSync(filePath, 'utf-8')
   const identifiers = new Set<string>()
   const callProps = new Map<string, Set<string>>()
 
-  // .faijs files are plain JS — parse as JS
   const isJs = filePath.endsWith('.faijs') || filePath.endsWith('.js')
   const sf = ts.createSourceFile(
     filePath,
@@ -786,66 +857,189 @@ function parseTestCoverage(filePath: string): TestCoverage {
     isJs ? ts.ScriptKind.JS : ts.ScriptKind.TS,
   )
 
+  // 本文件顶层/块级 const 变量与本地函数（用于追踪 options 变量与 settings() 工厂）
+  const localInits = new Map<string, ts.Expression>()
+  const localFnReturns = new Map<string, ts.Expression[]>()
+  const localDecls = new Set<string>()
+  const importMap = new Map<string, string>() // local -> exported name
+  const nsImports = new Set<string>() // namespace local names from this package
+
+  function unwrapExpr(e: ts.Expression): ts.Expression {
+    let cur = e
+    while (ts.isAsExpression(cur) || ts.isSatisfiesExpression(cur) || ts.isParenthesizedExpression(cur)) {
+      cur = cur.expression
+    }
+    return cur
+  }
+
+  function preScan(node: ts.Node) {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const mod = node.moduleSpecifier.text
+      const clause = node.importClause
+      if (clause && (mod === pkgName || mod.startsWith(pkgName + '/'))) {
+        if (clause.name) importMap.set(clause.name.text, 'default')
+        if (clause.namedBindings) {
+          if (ts.isNamespaceImport(clause.namedBindings)) {
+            nsImports.add(clause.namedBindings.name.text)
+          } else {
+            for (const el of clause.namedBindings.elements) {
+              importMap.set(el.name.text, el.propertyName ? el.propertyName.text : el.name.text)
+            }
+          }
+        }
+      }
+      return
+    }
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      localDecls.add(node.name.text)
+      if (ts.isVariableDeclarationList(node.parent) && (node.parent.flags & ts.NodeFlags.Const) !== 0) {
+        localInits.set(node.name.text, unwrapExpr(node.initializer))
+      }
+    } else if (ts.isParameter(node) && ts.isIdentifier(node.name)) {
+      localDecls.add(node.name.text)
+    } else if (ts.isFunctionDeclaration(node) && node.name) {
+      localDecls.add(node.name.text)
+      const rets: ts.Expression[] = []
+      function collectRets(n: ts.Node) {
+        if (ts.isFunctionLike(n) && n !== node) return
+        if (ts.isReturnStatement(n) && n.expression) rets.push(unwrapExpr(n.expression))
+        ts.forEachChild(n, collectRets)
+      }
+      if (node.body) collectRets(node.body)
+      localFnReturns.set(node.name.text, rets)
+    }
+    ts.forEachChild(node, preScan)
+  }
+  preScan(sf)
+
+  // 收集字符串字面量里的脚本调用 `cad.foo(` / `ns.foo(`（.faijs 内联测试脚本）
+  function scanScriptStrings(text: string) {
+    const re = /\b(?:cad|mesh|api|[a-zA-Z_$][\w$]*)\.([a-zA-Z_$][\w$]*)\s*\(/g
+    let m: RegExpExecArray | null
+    while ((m = re.exec(text)) !== null) {
+      if (apiNames.has(m[1])) identifiers.add(m[1])
+    }
+  }
+
+  const resolvedCallCache = new Set<ts.Node>()
+  function collectResolvedProps(expr: ts.Expression, into: Set<string>, depth: number, resolveOuter = true) {
+    if (depth > 4) return
+    const e = unwrapExpr(expr)
+    if (ts.isObjectLiteralExpression(e)) {
+      collectObjectProps(e, into, depth, resolveOuter)
+      return
+    }
+    if (!resolveOuter) return
+    if (ts.isIdentifier(e)) {
+      const init = localInits.get(e.text)
+      if (init && init !== e) collectResolvedProps(init, into, depth + 1, resolveOuter)
+      return
+    }
+    if (ts.isCallExpression(e) && ts.isIdentifier(e.expression)) {
+      // 工厂函数模式：`settings({ rotationDeg: 5 })` 把入参 spread 进返回对象——
+      // 调用实参里的对象属性同样流入最终 options，必须一并计入 L2。
+      for (const a of e.arguments ?? []) collectResolvedProps(a, into, depth + 1, resolveOuter)
+      const rets = localFnReturns.get(e.expression.text)
+      if (rets) {
+        for (const r of rets) collectResolvedProps(r, into, depth + 1, resolveOuter)
+      }
+    }
+  }
+
+  function collectScriptSnippetProps(text: string) {
+    if (!/\w+\s*\(/.test(text)) return
+    const scriptSf = ts.createSourceFile('inline-script.js', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
+    function walkScript(n: ts.Node) {
+      if (ts.isCallExpression(n)) {
+        const ex = n.expression
+        let fnName: string | undefined
+        if (ts.isPropertyAccessExpression(ex)) fnName = ex.name.text
+        else if (ts.isIdentifier(ex)) fnName = ex.text
+        if (fnName && apiNames.has(fnName)) {
+          const propNames = callProps.get(fnName) ?? new Set<string>()
+          for (const a of n.arguments) collectResolvedProps(a, propNames, 0, false)
+          callProps.set(fnName, propNames)
+        }
+      }
+      ts.forEachChild(n, walkScript)
+    }
+    walkScript(scriptSf)
+  }
+
+  function collectObjectProps(obj: ts.ObjectLiteralExpression, into: Set<string>, depth: number, resolveOuter: boolean) {
+    for (const prop of obj.properties) {
+      if (ts.isSpreadAssignment(prop)) {
+        collectResolvedProps(prop.expression, into, depth + 1, resolveOuter)
+        continue
+      }
+      if (ts.isPropertyAssignment(prop) && (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name))) {
+        into.add(prop.name.text)
+        collectResolvedProps(prop.initializer, into, depth + 1, resolveOuter)
+      } else if (ts.isShorthandPropertyAssignment(prop)) {
+        into.add(prop.name.text)
+      }
+    }
+  }
+
   function visit(node: ts.Node) {
-    // Collect identifiers (L1)
-    if (ts.isIdentifier(node)) {
-      identifiers.add(node.text)
+    if (ts.isImportDeclaration(node)) return // 纯 import 声明不算 L1 值引用
+
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      scanScriptStrings(node.text)
+      collectScriptSnippetProps(node.text)
+    } else if (ts.isTemplateExpression(node)) {
+      for (const span of node.templateSpans) scanScriptStrings(span.literal.text)
+      scanScriptStrings(node.head.text)
+      // 模板插值用占位表达式 `0` 拼回合法脚本源码，再解析对象实参 L2
+      let reconstructed = node.head.text
+      for (const span of node.templateSpans) reconstructed += '0' + span.literal.text
+      collectScriptSnippetProps(reconstructed)
     }
 
-    // Collect call-site property names (L2)
-    // NewExpression 与 CallExpression 同等对待：class 构造（`new CadRuntime(...)`)
-    // 的 options 容器参数只能以 NewExpression 形式出现在调用点——只认 CallExpression
-    // 会让 class 构造参数成为结构性死角（class 无法无 new 调用）。
+    if (ts.isPropertyAccessExpression(node)) {
+      if (!isInsideTypeNode(node)) identifiers.add(node.name.text)
+    } else if (ts.isIdentifier(node)) {
+      // 排除对象属性 key、类型引用、import specifier 绑定名
+      const p = node.parent
+      const isPropKey = ts.isPropertyAssignment(p) && p.name === node
+      const isBindingProp = ts.isBindingElement(p) && p.propertyName === node
+      if (!isPropKey && !isBindingProp && !isInsideTypeNode(node)) {
+        identifiers.add(node.text)
+      }
+    }
+
     if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-      // Get the function name being called
-      let fnName: string | undefined
       const expr = node.expression
+      let fnName: string | undefined
       if (ts.isIdentifier(expr)) {
-        fnName = expr.text
+        if (importMap.has(expr.text)) {
+          fnName = importMap.get(expr.text)
+        } else if (apiNames.has(expr.text) && !localDecls.has(expr.text)) {
+          fnName = expr.text
+        }
       } else if (ts.isPropertyAccessExpression(expr)) {
-        // e.g. cad.box(...) — use the property name
-        fnName = expr.name.text
+        // `ns.foo(...)`（命名空间导入）或 `cad.foo(...)` 计入目标 API；其它任意对象
+        // 的同名方法只有在其名称确为本包导出 API 时才计入，避免 helper.foo 假覆盖。
+        if (ts.isIdentifier(expr.expression) && nsImports.has(expr.expression.text)) {
+          fnName = expr.name.text
+        } else if (ts.isIdentifier(expr.expression) && (expr.expression.text === 'cad' || expr.expression.text === 'mesh')) {
+          fnName = expr.name.text
+        } else if (apiNames.has(expr.name.text)) {
+          fnName = expr.name.text
+        }
       }
 
-      if (fnName) {
-        // Collect property names from all object literal arguments
+      if (fnName && apiNames.has(fnName)) {
         const propNames = callProps.get(fnName) ?? new Set<string>()
-        for (const arg of node.arguments) {
-          collectPropertyNames(arg, propNames)
+        for (const arg of node.arguments ?? []) {
+          collectResolvedProps(arg, propNames, 0)
         }
         callProps.set(fnName, propNames)
+        if (ts.isCallExpression(node)) resolvedCallCache.add(node)
       }
     }
 
     ts.forEachChild(node, visit)
-  }
-
-  function collectPropertyNames(node: ts.Node, into: Set<string>) {
-    // 类型断言（`{...} as Foo` / `{...} satisfies Foo`）在测试里无处不在——
-    // 实参里的对象字面量常被断言包住，不穿透会让这些调用点被误判"未覆盖"。
-    if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
-      collectPropertyNames(node.expression, into)
-      return
-    }
-    if (ts.isObjectLiteralExpression(node)) {
-      for (const prop of node.properties) {
-        if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
-          into.add(prop.name.text)
-        } else if (ts.isShorthandPropertyAssignment(prop)) {
-          into.add(prop.name.text)
-        }
-        // Recurse into nested object literals (e.g. { at: { x: 0 } })
-        if (ts.isPropertyAssignment(prop)) {
-          collectPropertyNames(prop.initializer, into)
-        }
-      }
-    }
-    // Also recurse into array elements that may contain object literals
-    if (ts.isArrayLiteralExpression(node)) {
-      for (const elem of node.elements) {
-        collectPropertyNames(elem, into)
-      }
-    }
   }
 
   visit(sf)
@@ -853,11 +1047,12 @@ function parseTestCoverage(filePath: string): TestCoverage {
 }
 
 // Aggregate coverage from all test files
+const apiNames = new Set(manifest.filter((e) => e.kind !== 'type').map((e) => e.name))
 const allIdentifiers = new Set<string>()
 const allCallProps = new Map<string, Set<string>>()
 
 for (const tf of [...testFiles, ...faiJsFiles]) {
-  const cov = parseTestCoverage(tf)
+  const cov = parseTestCoverage(tf, apiNames, pkgJson.name)
   for (const id of cov.identifiers) allIdentifiers.add(id)
   for (const [fn, props] of cov.callProps) {
     const existing = allCallProps.get(fn) ?? new Set<string>()
@@ -871,38 +1066,33 @@ for (const tf of [...testFiles, ...faiJsFiles]) {
 const l1Missing: string[] = []
 for (const entry of manifest) {
   if (entry.kind === 'type') continue
-  // Skip consts that are simple values (no params, not ops) — they're
-  // constants like LENGTH = 'length', not testable API functions.
-  if (entry.kind === 'const' && !entry.isOp && (!entry.unifiedParams || entry.unifiedParams.length === 0)) {
-    // Still check L1: the name should appear somewhere in tests
-  }
   if (!allIdentifiers.has(entry.name)) {
     l1Missing.push(entry.name)
   }
 }
 
 // ── L2: Parameter coverage (hard gate) ──
-// Only check l2Params (option-container properties for functions, schema
-// params for ops). Positional params (shape, part, etc.) are not checked
-// at L2 — they're verified by L1 (function is referenced).
+// Dual-unit alias pairs (`fooDeg`/`fooRad`, sharing a stem in l2Params) are satisfied
+// when either member is exercised: the API's resolveAnglePair reads either alias.
+function isParamCovered(param: string, l2Params: string[], props: Set<string>): boolean {
+  if (props.has(param)) return true
+  const m = /^(.*)(Deg|Rad)$/.exec(param)
+  if (m) {
+    const other = m[1] + (m[2] === 'Deg' ? 'Rad' : 'Deg')
+    if (l2Params.includes(other) && props.has(other)) return true
+  }
+  return false
+}
+
 const l2Missing: Array<{ name: string; missing: string[] }> = []
 for (const entry of manifest) {
   if (entry.kind === 'type') continue
   if (!entry.l2Params || entry.l2Params.length === 0) continue
 
-  // L1 must pass first — if the function name isn't even referenced, skip
-  // (it's already reported in L1)
   if (!allIdentifiers.has(entry.name)) continue
 
-  const props = allCallProps.get(entry.name)
-  if (!props) {
-    // The function is referenced but never called with an object literal
-    // — all l2Params are missing
-    l2Missing.push({ name: entry.name, missing: [...entry.l2Params] })
-    continue
-  }
-
-  const missing = entry.l2Params.filter((p) => !props.has(p))
+  const props = allCallProps.get(entry.name) ?? new Set<string>()
+  const missing = entry.l2Params.filter((p) => !isParamCovered(p, entry.l2Params!, props))
   if (missing.length > 0) {
     l2Missing.push({ name: entry.name, missing })
   }
@@ -955,8 +1145,9 @@ if (l1New.length === 0 && l2New.length === 0) {
   console.log('\n✅ API coverage gate passed')
   console.log(`   L1: ${totalL1} exports checked, ${l1Missing.length} known gaps (baseline)`)
   console.log(`   L2: ${totalL2} APIs with params checked, ${l2Missing.length} known gaps (baseline)`)
+  reportStaleBaseline()
   if (baseline && l1Missing.length === 0 && l2Missing.length === 0) {
-    console.log('   🎉 All baseline gaps closed — consider deleting the baseline file!')
+    console.log('   All baseline gaps closed — consider deleting the baseline file!')
   }
   process.exit(0)
 }
@@ -982,5 +1173,27 @@ if (baseline && (l1Missing.length > l1New.length || l2Missing.length > l2New.len
   const suppressedL2 = l2Missing.length - l2New.length
   console.error(`\n  (${suppressedL1} L1 + ${suppressedL2} L2 gaps suppressed by baseline — close them in P4)`)
 }
+reportStaleBaseline()
 
 process.exit(1)
+
+/** 基线里已闭合的条目打印警告（提示收紧基线，不静默掩盖，也不阻断正确改进）。 */
+function reportStaleBaseline(): void {
+  if (!baseline) return
+  const curL1 = new Set(l1Missing)
+  const staleL1 = baseline.l1Missing.filter((n) => !curL1.has(n))
+  const curL2 = new Map(l2Missing.map((e) => [e.name, new Set(e.missing)]))
+  const staleL2: string[] = []
+  for (const b of baseline.l2Missing) {
+    const cur = curL2.get(b.name)
+    for (const p of b.missing) {
+      if (!cur || !cur.has(p)) staleL2.push(`${b.name}:${p}`)
+    }
+  }
+  if (staleL1.length || staleL2.length) {
+    console.log(
+      `   [baseline-tighten] ${staleL1.length} L1 + ${staleL2.length} L2 baseline entries are now closed and can be removed ` +
+        `(run with --generate-baseline to tighten, review diff before committing)`,
+    )
+  }
+}

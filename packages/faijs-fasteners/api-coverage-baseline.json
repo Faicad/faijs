@@ -24,15 +24,5 @@
     "washerSizes",
     "washerTypes"
   ],
-  "l2Missing": [
-    {
-      "name": "makeLink",
-      "missing": [
-        "chainPitch",
-        "linkPlateThickness",
-        "rollerDiameter",
-        "rollerLength"
-      ]
-    }
-  ]
+  "l2Missing": []
 }

@@ -154,7 +154,7 @@ function directedEnds(h: BrepHandle): [Vec3, Vec3] {
   const pLast = toVec(api.curvePointAtParam(h, pr.last))
   // smlib 的 `shapeOrientation` 仍是 P1 未实现：它的 CW 弧是**真实的反向参数化**（参数 first
   // 侧就是起点），所以拿不到朝向时按参数顺序解，正是对的。
-  let reversed = false
+  let reversed: boolean
   try {
     reversed = api.shapeOrientation(h) === 'reversed'
   } catch {

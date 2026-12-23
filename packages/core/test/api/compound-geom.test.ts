@@ -9,10 +9,10 @@
  * - 非实体放行（C6）：brep 路径收任意 BrepHandle（含非实体）不报错
  */
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { configureBackends, CONTRACT_VERSION, BrepUnsupportedError, type Backends } from '../../src/runtime-state'
 import { compound } from '../../src/api/compound-geom'
-import { compound as structCompound, fromBrep, solid, hasBrep, brepOf } from '../../src/shape'
+import { fromBrep, solid, hasBrep, brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 
@@ -43,8 +43,8 @@ function makeBackends(mode: 'auto' | 'brep' | 'mesh', kernelBrep?: unknown): Bac
   } as unknown as Backends
 }
 
-const VERTS = 8
-const TRIS = 12
+const _VERTS = 8
+const _TRIS = 12
 
 // ── mesh 路径：合并 ──
 

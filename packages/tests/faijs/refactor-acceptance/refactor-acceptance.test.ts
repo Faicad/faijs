@@ -20,7 +20,7 @@
  */
 
 import { describe, it, expect, beforeAll } from 'vitest'
-import { createRuntime, registerOcctBrepEngine } from '@faicad/faijs'
+import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import type { ExecutionResult } from '@faicad/faijs/cad-runtime/runtime'
 import type { PartNaming } from '@faicad/faijs/topology/naming/types'

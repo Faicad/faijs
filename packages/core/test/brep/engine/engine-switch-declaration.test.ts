@@ -81,7 +81,7 @@ function ports(): HostPorts {
 }
 
 /** 把探针挂进 cad 命名空间（宿主装配面的等价做法：命名空间即普通对象）。 */
-function makeRuntime(mode: ExecutionMode): CadRuntime {
+function makeRuntime(_mode: ExecutionMode): CadRuntime {
   const cad = createApiNamespaceWithEditorOps()
   const withProbe = { ...cad, probeEngineGated: PROBE_ENGINE_GATED } as typeof cad
   return new CadRuntime(ports(), { cad: withProbe })

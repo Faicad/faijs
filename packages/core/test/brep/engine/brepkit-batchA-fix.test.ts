@@ -47,7 +47,7 @@ import {
   loadBrepkitVersion,
   resetToDefaultBrepkit,
 } from '../../../src/brepkit-kernel/multi-version-test'
-import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
+import { ensureTestFontLoader } from '../../../src/brep/text/fontTestHelper'
 
 function makeRuntime(): CadRuntime {
   return new CadRuntime({ events: { emit() {} } }, {

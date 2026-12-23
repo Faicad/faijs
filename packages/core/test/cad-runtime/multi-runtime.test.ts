@@ -33,7 +33,7 @@ import type { EventSink, HostPorts } from '../../src/cad-runtime/ports'
 import { createEditorRuntime } from '../support/editor-ops'
 
 const BOX = 'const p0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })'
-const TORUS = 'const t0 = cad.torus({ majorRadius: 8, minorRadius: 2 })'
+const _TORUS = 'const t0 = cad.torus({ majorRadius: 8, minorRadius: 2 })'
 
 class TestEventSink implements EventSink {
   readonly events: Array<{ event: string; detail: Record<string, unknown> }> = []

@@ -108,7 +108,7 @@ function containerAssetResolver(assets: Record<string, Uint8Array>): AssetResolv
         if (!res.ok) throw new Error(`[faijs-viewer] resolveUrl fetch failed: ${url} (${res.status})`)
         return await res.arrayBuffer()
       } catch (e) {
-        throw new Error(`[faijs-viewer] resolveUrl failed for ${url}: ${String(e)}`)
+        throw new Error(`[faijs-viewer] resolveUrl failed for ${url}: ${String(e)}`, { cause: e })
       }
     },
   }

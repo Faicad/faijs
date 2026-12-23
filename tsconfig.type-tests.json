@@ -1,0 +1,1013 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@faicad/faijs": [
+        "./packages/core/src/index.ts"
+      ],
+      "@faicad/faijs/api": [
+        "./packages/core/src/api/index.ts"
+      ],
+      "@faicad/faijs/api/cadquery-selectors": [
+        "./packages/core/src/api/cadquery-selectors/index.ts"
+      ],
+      "@faicad/faijs/api/align": [
+        "./packages/core/src/api/align/index.ts"
+      ],
+      "@faicad/faijs/api/view": [
+        "./packages/core/src/api/view/index.ts"
+      ],
+      "@faicad/faijs/api/align/index": [
+        "./packages/core/src/api/align/index.ts"
+      ],
+      "@faicad/faijs/api/analytic-fit": [
+        "./packages/core/src/api/analytic-fit.ts"
+      ],
+      "@faicad/faijs/api/api-namespace": [
+        "./packages/core/src/api/api-namespace.ts"
+      ],
+      "@faicad/faijs/api/appearance": [
+        "./packages/core/src/api/appearance.ts"
+      ],
+      "@faicad/faijs/api/assembly/entities": [
+        "./packages/core/src/api/assembly/entities.ts"
+      ],
+      "@faicad/faijs/api/assembly/golden-mate": [
+        "./packages/core/src/api/assembly/golden-mate.ts"
+      ],
+      "@faicad/faijs/api/assembly/index": [
+        "./packages/core/src/api/assembly/index.ts"
+      ],
+      "@faicad/faijs/api/assembly/joints": [
+        "./packages/core/src/api/assembly/joints.ts"
+      ],
+      "@faicad/faijs/api/assembly/lower": [
+        "./packages/core/src/api/assembly/lower.ts"
+      ],
+      "@faicad/faijs/api/assembly/normalize": [
+        "./packages/core/src/api/assembly/normalize.ts"
+      ],
+      "@faicad/faijs/api/assembly/pose": [
+        "./packages/core/src/api/assembly/pose.ts"
+      ],
+      "@faicad/faijs/api/assembly/preview": [
+        "./packages/core/src/api/assembly/preview.ts"
+      ],
+      "@faicad/faijs/api/assembly/solve-tree": [
+        "./packages/core/src/api/assembly/solve-tree.ts"
+      ],
+      "@faicad/faijs/api/assembly/solve": [
+        "./packages/core/src/api/assembly/solve.ts"
+      ],
+      "@faicad/faijs/api/assembly/solvers/assembly-tree": [
+        "./packages/core/src/api/assembly/solvers/assembly-tree.ts"
+      ],
+      "@faicad/faijs/api/assembly/solvers/chain-solver": [
+        "./packages/core/src/api/assembly/solvers/chain-solver.ts"
+      ],
+      "@faicad/faijs/api/assembly/solvers/global-solver": [
+        "./packages/core/src/api/assembly/solvers/global-solver.ts"
+      ],
+      "@faicad/faijs/api/assembly/solvers/joints-kinematics": [
+        "./packages/core/src/api/assembly/solvers/joints-kinematics.ts"
+      ],
+      "@faicad/faijs/api/assembly/solvers/linalg": [
+        "./packages/core/src/api/assembly/solvers/linalg.ts"
+      ],
+      "@faicad/faijs/api/assembly/solvers/pose-from-delta": [
+        "./packages/core/src/api/assembly/solvers/pose-from-delta.ts"
+      ],
+      "@faicad/faijs/api/assembly/solvers/quat": [
+        "./packages/core/src/api/assembly/solvers/quat.ts"
+      ],
+      "@faicad/faijs/api/assembly/solvers/types": [
+        "./packages/core/src/api/assembly/solvers/types.ts"
+      ],
+      "@faicad/faijs/api/assembly/types": [
+        "./packages/core/src/api/assembly/types.ts"
+      ],
+      "@faicad/faijs/api/assembly/validate": [
+        "./packages/core/src/api/assembly/validate.ts"
+      ],
+      "@faicad/faijs/api/assert": [
+        "./packages/core/src/api/assert.ts"
+      ],
+      "@faicad/faijs/api/asset": [
+        "./packages/core/src/api/asset.ts"
+      ],
+      "@faicad/faijs/api/band-profiles/band-profiles": [
+        "./packages/core/src/api/band-profiles/band-profiles.ts"
+      ],
+      "@faicad/faijs/api/band-profiles/index": [
+        "./packages/core/src/api/band-profiles/index.ts"
+      ],
+      "@faicad/faijs/api/band-profiles/summary": [
+        "./packages/core/src/api/band-profiles/summary.ts"
+      ],
+      "@faicad/faijs/api/band-profiles/types": [
+        "./packages/core/src/api/band-profiles/types.ts"
+      ],
+      "@faicad/faijs/api/boolean-diagnose": [
+        "./packages/core/src/api/boolean-diagnose.ts"
+      ],
+      "@faicad/faijs/api/boolean-op/index": [
+        "./packages/core/src/api/boolean-op/index.ts"
+      ],
+      "@faicad/faijs/api/boolean": [
+        "./packages/core/src/api/boolean.ts"
+      ],
+      "@faicad/faijs/api/brep-operations/booleanFns": [
+        "./packages/core/src/api/brep-operations/booleanFns.ts"
+      ],
+      "@faicad/faijs/api/brep-operations/brepHelpers": [
+        "./packages/core/src/api/brep-operations/brepHelpers.ts"
+      ],
+      "@faicad/faijs/api/brep-operations/compoundFns": [
+        "./packages/core/src/api/brep-operations/compoundFns.ts"
+      ],
+      "@faicad/faijs/api/brep-operations/healingFns": [
+        "./packages/core/src/api/brep-operations/healingFns.ts"
+      ],
+      "@faicad/faijs/api/brep-operations/hullFns": [
+        "./packages/core/src/api/brep-operations/hullFns.ts"
+      ],
+      "@faicad/faijs/api/brep-operations/joinery-brep": [
+        "./packages/core/src/api/brep-operations/joinery-brep.ts"
+      ],
+      "@faicad/faijs/api/brep-operations/patternFns": [
+        "./packages/core/src/api/brep-operations/patternFns.ts"
+      ],
+      "@faicad/faijs/api/brep-operations/primitiveFns": [
+        "./packages/core/src/api/brep-operations/primitiveFns.ts"
+      ],
+      "@faicad/faijs/api/brep-operations/roofFns": [
+        "./packages/core/src/api/brep-operations/roofFns.ts"
+      ],
+      "@faicad/faijs/api/brep-operations/straightSkeleton": [
+        "./packages/core/src/api/brep-operations/straightSkeleton.ts"
+      ],
+      "@faicad/faijs/api/brep-operations/sweepFns": [
+        "./packages/core/src/api/brep-operations/sweepFns.ts"
+      ],
+      "@faicad/faijs/api/brep-operations/threadFns": [
+        "./packages/core/src/api/brep-operations/threadFns.ts"
+      ],
+      "@faicad/faijs/api/brep-operations/topologyFns": [
+        "./packages/core/src/api/brep-operations/topologyFns.ts"
+      ],
+      "@faicad/faijs/api/brep-topology": [
+        "./packages/core/src/api/brep-topology.ts"
+      ],
+      "@faicad/faijs/api/cad-kernel-map": [
+        "./packages/core/src/api/cad-kernel-map.ts"
+      ],
+      "@faicad/faijs/api/cadquery-selectors/borrow-bridge": [
+        "./packages/core/src/api/cadquery-selectors/borrow-bridge.ts"
+      ],
+      "@faicad/faijs/api/cadquery-selectors/edge": [
+        "./packages/core/src/api/cadquery-selectors/edge.ts"
+      ],
+      "@faicad/faijs/api/cadquery-selectors/entity": [
+        "./packages/core/src/api/cadquery-selectors/entity.ts"
+      ],
+      "@faicad/faijs/api/cadquery-selectors/face": [
+        "./packages/core/src/api/cadquery-selectors/face.ts"
+      ],
+      "@faicad/faijs/api/cadquery-selectors/grammar": [
+        "./packages/core/src/api/cadquery-selectors/grammar.ts"
+      ],
+      "@faicad/faijs/api/cadquery-selectors/index": [
+        "./packages/core/src/api/cadquery-selectors/index.ts"
+      ],
+      "@faicad/faijs/api/cadquery-selectors/predicates": [
+        "./packages/core/src/api/cadquery-selectors/predicates.ts"
+      ],
+      "@faicad/faijs/api/cadquery-selectors/resolve": [
+        "./packages/core/src/api/cadquery-selectors/resolve.ts"
+      ],
+      "@faicad/faijs/api/cadquery-selectors/types": [
+        "./packages/core/src/api/cadquery-selectors/types.ts"
+      ],
+      "@faicad/faijs/api/chamfer-math": [
+        "./packages/core/src/api/chamfer-math.ts"
+      ],
+      "@faicad/faijs/api/chamfer": [
+        "./packages/core/src/api/chamfer.ts"
+      ],
+      "@faicad/faijs/api/compound-geom": [
+        "./packages/core/src/api/compound-geom.ts"
+      ],
+      "@faicad/faijs/api/construct-roles": [
+        "./packages/core/src/api/construct-roles.ts"
+      ],
+      "@faicad/faijs/api/curve-sketch/index": [
+        "./packages/core/src/api/curve-sketch/index.ts"
+      ],
+      "@faicad/faijs/api/draft": [
+        "./packages/core/src/api/draft.ts"
+      ],
+      "@faicad/faijs/api/edge-ref": [
+        "./packages/core/src/api/edge-ref.ts"
+      ],
+      "@faicad/faijs/api/engine-namespaces.generated": [
+        "./packages/core/src/api/engine-namespaces.generated.ts"
+      ],
+      "@faicad/faijs/api/engine-namespaces": [
+        "./packages/core/src/api/engine-namespaces.ts"
+      ],
+      "@faicad/faijs/api/evolution": [
+        "./packages/core/src/api/evolution.ts"
+      ],
+      "@faicad/faijs/api/explain-selector": [
+        "./packages/core/src/api/explain-selector.ts"
+      ],
+      "@faicad/faijs/api/export-3mf": [
+        "./packages/core/src/api/export-3mf.ts"
+      ],
+      "@faicad/faijs/api/export-brep": [
+        "./packages/core/src/api/export-brep.ts"
+      ],
+      "@faicad/faijs/api/export-step": [
+        "./packages/core/src/api/export-step.ts"
+      ],
+      "@faicad/faijs/api/export-stl": [
+        "./packages/core/src/api/export-stl.ts"
+      ],
+      "@faicad/faijs/api/extrude": [
+        "./packages/core/src/api/extrude.ts"
+      ],
+      "@faicad/faijs/api/face-by-selector": [
+        "./packages/core/src/api/face-by-selector.ts"
+      ],
+      "@faicad/faijs/api/face-from-wire": [
+        "./packages/core/src/api/face-from-wire.ts"
+      ],
+      "@faicad/faijs/api/face-ref": [
+        "./packages/core/src/api/face-ref.ts"
+      ],
+      "@faicad/faijs/api/fai": [
+        "./packages/core/src/api/fai.ts"
+      ],
+      "@faicad/faijs/api/faijs-error": [
+        "./packages/core/src/api/faijs-error.ts"
+      ],
+      "@faicad/faijs/api/feature-repair": [
+        "./packages/core/src/api/feature-repair.ts"
+      ],
+      "@faicad/faijs/api/fillet-variable": [
+        "./packages/core/src/api/fillet-variable.ts"
+      ],
+      "@faicad/faijs/api/fillet": [
+        "./packages/core/src/api/fillet.ts"
+      ],
+      "@faicad/faijs/api/from-mesh": [
+        "./packages/core/src/api/from-mesh.ts"
+      ],
+      "@faicad/faijs/api/generated/2d": [
+        "./packages/core/src/api/generated/2d.ts"
+      ],
+      "@faicad/faijs/api/generated/core": [
+        "./packages/core/src/api/generated/core.ts"
+      ],
+      "@faicad/faijs/api/generated/gear": [
+        "./packages/core/src/api/generated/gear.ts"
+      ],
+      "@faicad/faijs/api/generated/io": [
+        "./packages/core/src/api/generated/io.ts"
+      ],
+      "@faicad/faijs/api/generated/kernel": [
+        "./packages/core/src/api/generated/kernel.ts"
+      ],
+      "@faicad/faijs/api/generated/measurement": [
+        "./packages/core/src/api/generated/measurement.ts"
+      ],
+      "@faicad/faijs/api/generated/ns": [
+        "./packages/core/src/api/generated/ns.ts"
+      ],
+      "@faicad/faijs/api/generated/operations": [
+        "./packages/core/src/api/generated/operations.ts"
+      ],
+      "@faicad/faijs/api/generated/projection": [
+        "./packages/core/src/api/generated/projection.ts"
+      ],
+      "@faicad/faijs/api/generated/query": [
+        "./packages/core/src/api/generated/query.ts"
+      ],
+      "@faicad/faijs/api/generated/script-face-manifest": [
+        "./packages/core/src/api/generated/script-face-manifest.ts"
+      ],
+      "@faicad/faijs/api/generated/script-face": [
+        "./packages/core/src/api/generated/script-face.ts"
+      ],
+      "@faicad/faijs/api/generated/sketching": [
+        "./packages/core/src/api/generated/sketching.ts"
+      ],
+      "@faicad/faijs/api/generated/text": [
+        "./packages/core/src/api/generated/text.ts"
+      ],
+      "@faicad/faijs/api/generated/topology": [
+        "./packages/core/src/api/generated/topology.ts"
+      ],
+      "@faicad/faijs/api/generated/view": [
+        "./packages/core/src/api/generated/view.ts"
+      ],
+      "@faicad/faijs/api/geom-types/constants": [
+        "./packages/core/src/api/geom-types/constants.ts"
+      ],
+      "@faicad/faijs/api/geom-types/index": [
+        "./packages/core/src/api/geom-types/index.ts"
+      ],
+      "@faicad/faijs/api/geom-types/planeOps": [
+        "./packages/core/src/api/geom-types/planeOps.ts"
+      ],
+      "@faicad/faijs/api/geom-types/planeTypes": [
+        "./packages/core/src/api/geom-types/planeTypes.ts"
+      ],
+      "@faicad/faijs/api/geom-types/types": [
+        "./packages/core/src/api/geom-types/types.ts"
+      ],
+      "@faicad/faijs/api/geom-types/vecOps": [
+        "./packages/core/src/api/geom-types/vecOps.ts"
+      ],
+      "@faicad/faijs/api/geom": [
+        "./packages/core/src/api/geom.ts"
+      ],
+      "@faicad/faijs/api/half-space": [
+        "./packages/core/src/api/half-space.ts"
+      ],
+      "@faicad/faijs/api/helix": [
+        "./packages/core/src/api/helix.ts"
+      ],
+      "@faicad/faijs/api/import-brep": [
+        "./packages/core/src/api/import-brep.ts"
+      ],
+      "@faicad/faijs/api/import-step": [
+        "./packages/core/src/api/import-step.ts"
+      ],
+      "@faicad/faijs/api/index": [
+        "./packages/core/src/api/index.ts"
+      ],
+      "@faicad/faijs/api/internal/authored-closure": [
+        "./packages/core/src/api/internal/authored-closure.ts"
+      ],
+      "@faicad/faijs/api/internal/authored-leaf": [
+        "./packages/core/src/api/internal/authored-leaf.ts"
+      ],
+      "@faicad/faijs/api/internal/boolean-closure": [
+        "./packages/core/src/api/internal/boolean-closure.ts"
+      ],
+      "@faicad/faijs/api/internal/boolean-diagnostics": [
+        "./packages/core/src/api/internal/boolean-diagnostics.ts"
+      ],
+      "@faicad/faijs/api/internal/boolean-guard": [
+        "./packages/core/src/api/internal/boolean-guard.ts"
+      ],
+      "@faicad/faijs/api/internal/boolean-recover": [
+        "./packages/core/src/api/internal/boolean-recover.ts"
+      ],
+      "@faicad/faijs/api/internal/coincident-cut": [
+        "./packages/core/src/api/internal/coincident-cut.ts"
+      ],
+      "@faicad/faijs/api/internal/compat-op": [
+        "./packages/core/src/api/internal/compat-op.ts"
+      ],
+      "@faicad/faijs/api/internal/contour-closure": [
+        "./packages/core/src/api/internal/contour-closure.ts"
+      ],
+      "@faicad/faijs/api/internal/dual-form-args": [
+        "./packages/core/src/api/internal/dual-form-args.ts"
+      ],
+      "@faicad/faijs/api/internal/export-members": [
+        "./packages/core/src/api/internal/export-members.ts"
+      ],
+      "@faicad/faijs/api/internal/finite-guard": [
+        "./packages/core/src/api/internal/finite-guard.ts"
+      ],
+      "@faicad/faijs/api/internal/l3-bridge": [
+        "./packages/core/src/api/internal/l3-bridge.ts"
+      ],
+      "@faicad/faijs/api/internal/loft-diagnostics": [
+        "./packages/core/src/api/internal/loft-diagnostics.ts"
+      ],
+      "@faicad/faijs/api/internal/mesh-closure": [
+        "./packages/core/src/api/internal/mesh-closure.ts"
+      ],
+      "@faicad/faijs/api/internal/op-effect": [
+        "./packages/core/src/api/internal/op-effect.ts"
+      ],
+      "@faicad/faijs/api/internal/option-normalize": [
+        "./packages/core/src/api/internal/option-normalize.ts"
+      ],
+      "@faicad/faijs/api/internal/planar-ruled-loft": [
+        "./packages/core/src/api/internal/planar-ruled-loft.ts"
+      ],
+      "@faicad/faijs/api/internal/plane-normal-hint": [
+        "./packages/core/src/api/internal/plane-normal-hint.ts"
+      ],
+      "@faicad/faijs/api/internal/profile-wire": [
+        "./packages/core/src/api/internal/profile-wire.ts"
+      ],
+      "@faicad/faijs/api/internal/replica-role-table": [
+        "./packages/core/src/api/internal/replica-role-table.ts"
+      ],
+      "@faicad/faijs/api/internal/result-unwrap": [
+        "./packages/core/src/api/internal/result-unwrap.ts"
+      ],
+      "@faicad/faijs/api/internal/section-placement": [
+        "./packages/core/src/api/internal/section-placement.ts"
+      ],
+      "@faicad/faijs/api/internal/shape-health": [
+        "./packages/core/src/api/internal/shape-health.ts"
+      ],
+      "@faicad/faijs/api/internal/spine-analysis": [
+        "./packages/core/src/api/internal/spine-analysis.ts"
+      ],
+      "@faicad/faijs/api/internal/svg-asset-resolver": [
+        "./packages/core/src/api/internal/svg-asset-resolver.ts"
+      ],
+      "@faicad/faijs/api/internal/sweep-guard": [
+        "./packages/core/src/api/internal/sweep-guard.ts"
+      ],
+      "@faicad/faijs/api/internal/sweep-strategy": [
+        "./packages/core/src/api/internal/sweep-strategy.ts"
+      ],
+      "@faicad/faijs/api/loft-advanced": [
+        "./packages/core/src/api/loft-advanced.ts"
+      ],
+      "@faicad/faijs/api/loft": [
+        "./packages/core/src/api/loft.ts"
+      ],
+      "@faicad/faijs/api/measure-query/index": [
+        "./packages/core/src/api/measure-query/index.ts"
+      ],
+      "@faicad/faijs/api/measurement/index": [
+        "./packages/core/src/api/measurement/index.ts"
+      ],
+      "@faicad/faijs/api/meta": [
+        "./packages/core/src/api/meta.ts"
+      ],
+      "@faicad/faijs/api/modeling-attach": [
+        "./packages/core/src/api/modeling-attach.ts"
+      ],
+      "@faicad/faijs/api/modeling-methods": [
+        "./packages/core/src/api/modeling-methods.ts"
+      ],
+      "@faicad/faijs/api/nurbs-surface": [
+        "./packages/core/src/api/nurbs-surface.ts"
+      ],
+      "@faicad/faijs/api/offset2d": [
+        "./packages/core/src/api/offset2d.ts"
+      ],
+      "@faicad/faijs/api/pattern-object": [
+        "./packages/core/src/api/pattern-object.ts"
+      ],
+      "@faicad/faijs/api/pattern-spec": [
+        "./packages/core/src/api/pattern-spec.ts"
+      ],
+      "@faicad/faijs/api/pattern": [
+        "./packages/core/src/api/pattern.ts"
+      ],
+      "@faicad/faijs/api/place": [
+        "./packages/core/src/api/place.ts"
+      ],
+      "@faicad/faijs/api/plane-frame": [
+        "./packages/core/src/api/plane-frame.ts"
+      ],
+      "@faicad/faijs/api/pmi/affine": [
+        "./packages/core/src/api/pmi/affine.ts"
+      ],
+      "@faicad/faijs/api/pmi/general-note": [
+        "./packages/core/src/api/pmi/general-note.ts"
+      ],
+      "@faicad/faijs/api/pmi/index": [
+        "./packages/core/src/api/pmi/index.ts"
+      ],
+      "@faicad/faijs/api/pmi/kind-alias": [
+        "./packages/core/src/api/pmi/kind-alias.ts"
+      ],
+      "@faicad/faijs/api/pmi/methods": [
+        "./packages/core/src/api/pmi/methods.ts"
+      ],
+      "@faicad/faijs/api/pmi/query": [
+        "./packages/core/src/api/pmi/query.ts"
+      ],
+      "@faicad/faijs/api/pmi/registry": [
+        "./packages/core/src/api/pmi/registry.ts"
+      ],
+      "@faicad/faijs/api/pmi/text": [
+        "./packages/core/src/api/pmi/text.ts"
+      ],
+      "@faicad/faijs/api/pmi/types": [
+        "./packages/core/src/api/pmi/types.ts"
+      ],
+      "@faicad/faijs/api/primitives": [
+        "./packages/core/src/api/primitives.ts"
+      ],
+      "@faicad/faijs/api/profile-check": [
+        "./packages/core/src/api/profile-check.ts"
+      ],
+      "@faicad/faijs/api/profile": [
+        "./packages/core/src/api/profile.ts"
+      ],
+      "@faicad/faijs/api/punch-hole": [
+        "./packages/core/src/api/punch-hole.ts"
+      ],
+      "@faicad/faijs/api/replicate": [
+        "./packages/core/src/api/replicate.ts"
+      ],
+      "@faicad/faijs/api/result": [
+        "./packages/core/src/api/result.ts"
+      ],
+      "@faicad/faijs/api/revolve": [
+        "./packages/core/src/api/revolve.ts"
+      ],
+      "@faicad/faijs/api/screw": [
+        "./packages/core/src/api/screw.ts"
+      ],
+      "@faicad/faijs/api/section-by-plane": [
+        "./packages/core/src/api/section-by-plane.ts"
+      ],
+      "@faicad/faijs/api/section-face": [
+        "./packages/core/src/api/section-face.ts"
+      ],
+      "@faicad/faijs/api/sections/compare": [
+        "./packages/core/src/api/sections/compare.ts"
+      ],
+      "@faicad/faijs/api/sections/contract": [
+        "./packages/core/src/api/sections/contract.ts"
+      ],
+      "@faicad/faijs/api/sections/plane-geometry": [
+        "./packages/core/src/api/sections/plane-geometry.ts"
+      ],
+      "@faicad/faijs/api/sections/profile-from-rings": [
+        "./packages/core/src/api/sections/profile-from-rings.ts"
+      ],
+      "@faicad/faijs/api/sections/sections-to-json": [
+        "./packages/core/src/api/sections/sections-to-json.ts"
+      ],
+      "@faicad/faijs/api/sections/sections": [
+        "./packages/core/src/api/sections/sections.ts"
+      ],
+      "@faicad/faijs/api/sections/segments": [
+        "./packages/core/src/api/sections/segments.ts"
+      ],
+      "@faicad/faijs/api/selection-shape": [
+        "./packages/core/src/api/selection-shape.ts"
+      ],
+      "@faicad/faijs/api/selection": [
+        "./packages/core/src/api/selection.ts"
+      ],
+      "@faicad/faijs/api/selectors-to-refs": [
+        "./packages/core/src/api/selectors-to-refs.ts"
+      ],
+      "@faicad/faijs/api/set-units": [
+        "./packages/core/src/api/set-units.ts"
+      ],
+      "@faicad/faijs/api/shape-type/index": [
+        "./packages/core/src/api/shape-type/index.ts"
+      ],
+      "@faicad/faijs/api/shell": [
+        "./packages/core/src/api/shell.ts"
+      ],
+      "@faicad/faijs/api/sketch-builder": [
+        "./packages/core/src/api/sketch-builder.ts"
+      ],
+      "@faicad/faijs/api/sketch-on-face": [
+        "./packages/core/src/api/sketch-on-face.ts"
+      ],
+      "@faicad/faijs/api/sketch-on-plane": [
+        "./packages/core/src/api/sketch-on-plane.ts"
+      ],
+      "@faicad/faijs/api/sketch-on-surface": [
+        "./packages/core/src/api/sketch-on-surface.ts"
+      ],
+      "@faicad/faijs/api/solid-from-faces": [
+        "./packages/core/src/api/solid-from-faces.ts"
+      ],
+      "@faicad/faijs/api/solid-offset/index": [
+        "./packages/core/src/api/solid-offset/index.ts"
+      ],
+      "@faicad/faijs/api/split-by-plane": [
+        "./packages/core/src/api/split-by-plane.ts"
+      ],
+      "@faicad/faijs/api/split": [
+        "./packages/core/src/api/split.ts"
+      ],
+      "@faicad/faijs/api/step-placements": [
+        "./packages/core/src/api/step-placements.ts"
+      ],
+      "@faicad/faijs/api/surface/arg-spec": [
+        "./packages/core/src/api/surface/arg-spec.ts"
+      ],
+      "@faicad/faijs/api/surface-face/index": [
+        "./packages/core/src/api/surface-face/index.ts"
+      ],
+      "@faicad/faijs/api/surface": [
+        "./packages/core/src/api/surface.ts"
+      ],
+      "@faicad/faijs/api/sweep-advanced": [
+        "./packages/core/src/api/sweep-advanced.ts"
+      ],
+      "@faicad/faijs/api/sweep": [
+        "./packages/core/src/api/sweep.ts"
+      ],
+      "@faicad/faijs/api/symmetry-check": [
+        "./packages/core/src/api/symmetry-check.ts"
+      ],
+      "@faicad/faijs/api/thicken": [
+        "./packages/core/src/api/thicken.ts"
+      ],
+      "@faicad/faijs/api/topo-resolve": [
+        "./packages/core/src/api/topo-resolve.ts"
+      ],
+      "@faicad/faijs/api/transform": [
+        "./packages/core/src/api/transform.ts"
+      ],
+      "@faicad/faijs/api/up-to": [
+        "./packages/core/src/api/up-to.ts"
+      ],
+      "@faicad/faijs/api/validate-solid": [
+        "./packages/core/src/api/validate-solid.ts"
+      ],
+      "@faicad/faijs/api/view/cameraFns": [
+        "./packages/core/src/api/view/cameraFns.ts"
+      ],
+      "@faicad/faijs/api/view/index": [
+        "./packages/core/src/api/view/index.ts"
+      ],
+      "@faicad/faijs/api/view/outline/hlr": [
+        "./packages/core/src/api/view/outline/hlr.ts"
+      ],
+      "@faicad/faijs/api/view/outline/index": [
+        "./packages/core/src/api/view/outline/index.ts"
+      ],
+      "@faicad/faijs/api/view/outline/sample": [
+        "./packages/core/src/api/view/outline/sample.ts"
+      ],
+      "@faicad/faijs/api/view/outline/types": [
+        "./packages/core/src/api/view/outline/types.ts"
+      ],
+      "@faicad/faijs/api/view/outline/views": [
+        "./packages/core/src/api/view/outline/views.ts"
+      ],
+      "@faicad/faijs/api/view/pmi-layer": [
+        "./packages/core/src/api/view/pmi-layer.ts"
+      ],
+      "@faicad/faijs/api/view/projectionPlanes": [
+        "./packages/core/src/api/view/projectionPlanes.ts"
+      ],
+      "@faicad/faijs/api/view/view-camera": [
+        "./packages/core/src/api/view/view-camera.ts"
+      ],
+      "@faicad/faijs/api/view/view-parts": [
+        "./packages/core/src/api/view/view-parts.ts"
+      ],
+      "@faicad/faijs/api/view/view-projection": [
+        "./packages/core/src/api/view/view-projection.ts"
+      ],
+      "@faicad/faijs/api/view/view-sheet": [
+        "./packages/core/src/api/view/view-sheet.ts"
+      ],
+      "@faicad/faijs/api/view-export/index": [
+        "./packages/core/src/api/view-export/index.ts"
+      ],
+      "@faicad/faijs/api/wire-from-edges": [
+        "./packages/core/src/api/wire-from-edges.ts"
+      ],
+      "@faicad/faijs/api/wire-on": [
+        "./packages/core/src/api/wire-on.ts"
+      ],
+      "@faicad/faijs/api/wire": [
+        "./packages/core/src/api/wire.ts"
+      ],
+      "@faicad/faijs/api/xml-dom": [
+        "./packages/core/src/api/xml-dom.ts"
+      ],
+      "@faicad/faijs/sdk": [
+        "./packages/core/src/sdk.ts"
+      ],
+      "@faicad/faijs/export": [
+        "./packages/core/src/brep/export/export-model.ts"
+      ],
+      "@faicad/faijs/symbol-table": [
+        "./packages/core/src/symbol-table.ts"
+      ],
+      "@faicad/faijs/node": [
+        "./packages/core/src/node.ts"
+      ],
+      "@faicad/faijs/browser": [
+        "./packages/core/src/browser.ts"
+      ],
+      "@faicad/faijs/weapp": [
+        "./packages/core/src/weapp.ts"
+      ],
+      "@faicad/faijs/runtime-state": [
+        "./packages/core/src/runtime-state.ts"
+      ],
+      "@faicad/faijs/step": [
+        "./packages/core/src/step/index.ts"
+      ],
+      "@faicad/faijs/step-tools": [
+        "./packages/core/src/step-tools/index.ts"
+      ],
+      "@faicad/faijs/script-globals": [
+        "./packages/core/src/script-globals.ts"
+      ],
+      "@faicad/faijs/identity": [
+        "./packages/core/src/identity.ts"
+      ],
+      "@faicad/faijs/shape": [
+        "./packages/core/src/shape.ts"
+      ],
+      "@faicad/faijs/shape-kind": [
+        "./packages/core/src/shape-kind.ts"
+      ],
+      "@faicad/faijs/module-resolver": [
+        "./packages/core/src/module-resolver/index.ts"
+      ],
+      "@faicad/faijs/shape/types": [
+        "./packages/core/src/shape/types.ts"
+      ],
+      "@faicad/faijs/math3d": [
+        "./packages/core/src/math3d/index.ts"
+      ],
+      "@faicad/faijs/io": [
+        "./packages/core/src/io/index.ts"
+      ],
+      "@faicad/faijs/io/fai-zip": [
+        "./packages/core/src/io/fai-zip/index.ts"
+      ],
+      "@faicad/faijs/io/bytes-node": [
+        "./packages/core/src/io/bytes-node.ts"
+      ],
+      "@faicad/faijs/io/zip": [
+        "./packages/core/src/io/zip.ts"
+      ],
+      "@faicad/faijs/brep/brep-chain": [
+        "./packages/core/src/brep/brep-chain.ts"
+      ],
+      "@faicad/faijs/brep/brep-ops": [
+        "./packages/core/src/brep/brep-ops.ts"
+      ],
+      "@faicad/faijs/brep/brep-utils": [
+        "./packages/core/src/brep/brep-utils.ts"
+      ],
+      "@faicad/faijs/brep/engine/adapters/brepkit": [
+        "./packages/core/src/brep/engine/adapters/brepkit.ts"
+      ],
+      "@faicad/faijs/brep/engine/adapters/occt": [
+        "./packages/core/src/brep/engine/adapters/occt.ts"
+      ],
+      "@faicad/faijs/brep/engine/primitives": [
+        "./packages/core/src/brep/engine/primitives.ts"
+      ],
+      "@faicad/faijs/brep/engine/registry": [
+        "./packages/core/src/brep/engine/registry.ts"
+      ],
+      "@faicad/faijs/brep/engine/types": [
+        "./packages/core/src/brep/engine/types.ts"
+      ],
+      "@faicad/faijs/brep/export/export-model": [
+        "./packages/core/src/brep/export/export-model.ts"
+      ],
+      "@faicad/faijs/brep/export/step": [
+        "./packages/core/src/brep/export/step.ts"
+      ],
+      "@faicad/faijs/brep/export/stl": [
+        "./packages/core/src/brep/export/stl.ts"
+      ],
+      "@faicad/faijs/brep/face-evolution": [
+        "./packages/core/src/brep/face-evolution.ts"
+      ],
+      "@faicad/faijs/brep/handle-bridge": [
+        "./packages/core/src/brep/handle-bridge.ts"
+      ],
+      "@faicad/faijs/brep/primitives-brep": [
+        "./packages/core/src/brep/primitives-brep.ts"
+      ],
+      "@faicad/faijs/brep/svg/svg-to-solid": [
+        "./packages/core/src/brep/svg/svg-to-solid.ts"
+      ],
+      "@faicad/faijs/brep/dxf/dxf-import": [
+        "./packages/core/src/brep/dxf/dxf-import.ts"
+      ],
+      "@faicad/faijs/brep/text/fontRegistry": [
+        "./packages/core/src/brep/text/fontRegistry.ts"
+      ],
+      "@faicad/faijs/brep/text/text-to-solid": [
+        "./packages/core/src/brep/text/text-to-solid.ts"
+      ],
+      "@faicad/faijs/brepkit-kernel/brepkitWasm": [
+        "./packages/core/src/brepkit-kernel/brepkitWasm.ts"
+      ],
+      "@faicad/faijs/brepkit-kernel/brepkitKernel": [
+        "./packages/core/src/brepkit-kernel/brepkitKernel.ts"
+      ],
+      "@faicad/faijs/primitives/brep-primitives": [
+        "./packages/core/src/primitives/brep-primitives.ts"
+      ],
+      "@faicad/faijs/primitives/parse-svg-size": [
+        "./packages/core/src/primitives/parse-svg-size.ts"
+      ],
+      "@faicad/faijs/primitives/svg/svg-path": [
+        "./packages/core/src/primitives/svg/svg-path.ts"
+      ],
+      "@faicad/faijs/primitives/screw/screw-db": [
+        "./packages/core/src/primitives/screw/screw-db.ts"
+      ],
+      "@faicad/faijs/primitives/text/cjk-font": [
+        "./packages/core/src/primitives/text/cjk-font.ts"
+      ],
+      "@faicad/faijs/primitives/types": [
+        "./packages/core/src/primitives/types.ts"
+      ],
+      "@faicad/faijs/cad-runtime/browser-lib-loader": [
+        "./packages/core/src/cad-runtime/browser-lib-loader.ts"
+      ],
+      "@faicad/faijs/cad-runtime/content-key": [
+        "./packages/core/src/cad-runtime/content-key.ts"
+      ],
+      "@faicad/faijs/cad-runtime/direct-executor": [
+        "./packages/core/src/cad-runtime/direct-executor.ts"
+      ],
+      "@faicad/faijs/cad-runtime/live-shapes": [
+        "./packages/core/src/cad-runtime/live-shapes.ts"
+      ],
+      "@faicad/faijs/cad-runtime/ports": [
+        "./packages/core/src/cad-runtime/ports.ts"
+      ],
+      "@faicad/faijs/cad-runtime/preview-exec": [
+        "./packages/core/src/cad-runtime/preview-exec.ts"
+      ],
+      "@faicad/faijs/cad-runtime/runtime": [
+        "./packages/core/src/cad-runtime/runtime.ts"
+      ],
+      "@faicad/faijs/occt-kernel/highLevelApi": [
+        "./packages/core/src/occt-kernel/highLevelApi.ts"
+      ],
+      "@faicad/faijs/occt-kernel/meshReconstruct": [
+        "./packages/core/src/occt-kernel/meshReconstruct.ts"
+      ],
+      "@faicad/faijs/occt-kernel/occtKernel": [
+        "./packages/core/src/occt-kernel/occtKernel.ts"
+      ],
+      "@faicad/faijs/occt-kernel/occt-primitives": [
+        "./packages/core/src/occt-kernel/occt-primitives.ts"
+      ],
+      "@faicad/faijs/occt-kernel/topologyExt": [
+        "./packages/core/src/occt-kernel/topologyExt.ts"
+      ],
+      "@faicad/faijs/topology/naming": [
+        "./packages/core/src/topology/naming/index.ts"
+      ],
+      "@faicad/faijs/topology/naming/lineage": [
+        "./packages/core/src/topology/naming/lineage.ts"
+      ],
+      "@faicad/faijs/topology/naming/resolve-face": [
+        "./packages/core/src/topology/naming/resolve-face.ts"
+      ],
+      "@faicad/faijs/topology/naming/roles": [
+        "./packages/core/src/topology/naming/roles.ts"
+      ],
+      "@faicad/faijs/topology/naming/types": [
+        "./packages/core/src/topology/naming/types.ts"
+      ],
+      "@faicad/faijs/topology/build-face-ids": [
+        "./packages/core/src/topology/build-face-ids.ts"
+      ],
+      "@faicad/faijs/topology/build-selector-runtime": [
+        "./packages/core/src/topology/build-selector-runtime.ts"
+      ],
+      "@faicad/faijs/topology/build-vertex-adjacency": [
+        "./packages/core/src/topology/build-vertex-adjacency.ts"
+      ],
+      "@faicad/faijs/topology/types": [
+        "./packages/core/src/topology/types.ts"
+      ],
+      "@faicad/faijs/display/deriveNormals": [
+        "./packages/core/src/display/deriveNormals.ts"
+      ],
+      "@faicad/faijs/geometry2d": [
+        "./packages/core/src/geometry2d/index.ts"
+      ],
+      "@faicad/faijs/geometry2d/bridge/plane": [
+        "./packages/core/src/geometry2d/bridge/plane.ts"
+      ],
+      "@faicad/faijs/geometry2d/bridge/lift-on-plane": [
+        "./packages/core/src/geometry2d/bridge/lift-on-plane.ts"
+      ],
+      "@faicad/faijs/env-agnostic": [
+        "./packages/core/src/env-agnostic.ts"
+      ],
+      "@faicad/faijs/units": [
+        "./packages/core/src/units.ts"
+      ],
+      "@faicad/faijs/sketch": [
+        "./packages/core/src/sketch/index.ts"
+      ],
+      "@faicad/faijs/sketch/shapes": [
+        "./packages/core/src/sketch/shapes-entry.ts"
+      ],
+      "@faicad/faijs/sketch/node": [
+        "./packages/core/src/sketch/node.ts"
+      ],
+      "@faicad/faijs/extra": [
+        "./packages/core/src/extra/index.ts"
+      ],
+      "@faicad/faijs/extra/browser": [
+        "./packages/core/src/extra/browser.ts"
+      ],
+      "@faicad/faijs/extra/editor-ops": [
+        "./packages/core/src/extra/editor-ops.ts"
+      ],
+      "@faicad/faijs/shape/weld": [
+        "./packages/core/src/shape/weld.ts"
+      ],
+      "@faicad/faijs/shape/weld-indexed": [
+        "./packages/core/src/shape/weld-indexed.ts"
+      ],
+      "@faicad/faijs/shape/rigid-transform": [
+        "./packages/core/src/shape/rigid-transform.ts"
+      ],
+      "@faicad/faijs/shape/tri-query": [
+        "./packages/core/src/shape/tri-query.ts"
+      ],
+      "@faicad/faijs/shape/contour": [
+        "./packages/core/src/shape/contour.ts"
+      ],
+      "@faicad/faijs/shape/import-model": [
+        "./packages/core/src/shape/import-model.ts"
+      ],
+      "@faicad/faijs/shape/mesh-shape": [
+        "./packages/core/src/shape/mesh-shape.ts"
+      ],
+      "@faicad/faijs/cad-runtime/mesh-op-bridge": [
+        "./packages/core/src/cad-runtime/mesh-op-bridge.ts"
+      ],
+      "@faicad/faijs/cad-runtime/csg-port-types": [
+        "./packages/core/src/cad-runtime/csg-port-types.ts"
+      ],
+      "@faicad/faijs/brep/step/step-unit": [
+        "./packages/core/src/brep/step/step-unit.ts"
+      ],
+      "@faicad/faijs/brep/export/threemf-pmi": [
+        "./packages/core/src/brep/export/threemf-pmi.ts"
+      ],
+      "@faicad/faijs/display/creased-normals": [
+        "./packages/core/src/display/creased-normals.ts"
+      ],
+      "@faicad/faijs/extra/split-math": [
+        "./packages/core/src/extra/split-math.ts"
+      ],
+      "@faicad/faijs/third-party/earcut": [
+        "./packages/core/src/third-party/earcut.ts"
+      ],
+      "@faicad/faijs/anchor": [
+        "./packages/core/src/anchor.ts"
+      ],
+      "@faicad/faijs/api/*": [
+        "./packages/core/src/api/*.ts"
+      ],
+      "@faicad/faijs/*": [
+        "./packages/core/src/*"
+      ],
+      "@faicad/faijs-viewer": [
+        "./packages/faijs-viewer/src/index.ts"
+      ],
+      "@faicad/cq-compat-compare": [
+        "./packages/cq-compat-compare/src/index.ts"
+      ],
+      "@faicad/faijs-mesh": [
+        "./packages/mesh/src/index.ts"
+      ],
+      "@faicad/faijs-mesh/*": [
+        "./packages/mesh/src/*"
+      ],
+      "@faicad/faijs-gears": [
+        "./packages/faijs-gears/src/index.ts"
+      ],
+      "@faicad/sheetmetal": [
+        "./packages/sheetmetal/src/index.ts"
+      ],
+      "@faicad/faijs-fasteners": [
+        "./packages/faijs-fasteners/src/index.ts"
+      ],
+      "@faicad/faijs-cli": [
+        "./packages/cli/src/index.ts"
+      ],
+      "@faicad/faijs-cli/*": [
+        "./packages/cli/src/*"
+      ]
+    }
+  },
+  "include": [
+    "packages/core/test-d/**/*.ts",
+    "packages/core/src/**/*.test-d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/dist"
+  ]
+}

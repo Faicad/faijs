@@ -5,12 +5,12 @@ export default defineConfig({
   resolve: {
     alias: [
       // 与 packages/sheetmetal 同款：包名解析到活源码，不经 dist
-      { find: '@faicad/faijs', replacement: resolve(__dirname, '../core/src') },
-      { find: '@faicad/cq-compat-compare', replacement: resolve(__dirname, '../cq-compat-compare/src') },
-      { find: '@faicad/faijs', replacement: resolve(__dirname, '../../src') },
+      { find: '@faicad/faijs', replacement: resolve(import.meta.dirname, '../core/src') },
+      { find: '@faicad/cq-compat-compare', replacement: resolve(import.meta.dirname, '../cq-compat-compare/src') },
     ],
   },
   test: {
+    allowOnly: false,
     environment: 'node',
     include: ['test/**/*.test.ts'],
     // 宿主装配（initOcctWasm + 注册 occt 引擎 + 注入 Backends）：库代码不装配内核，

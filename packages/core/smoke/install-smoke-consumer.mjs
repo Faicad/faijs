@@ -15,8 +15,15 @@
  * tarball (`files: ["dist","NOTICE","LICENSE"]`) — it is copied into the temp
  * install dir by `test/install-smoke.test.ts`.
  */
+import * as rootMod from '@faicad/faijs'
+import { executeScript } from '@faicad/faijs/node'
 import { solveSketch } from '@faicad/faijs/sketch'
 import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node'
+
+if (typeof rootMod.createRuntime !== 'function') {
+  console.error('ROOT EXPORT MISSING: createRuntime is not a function on @faicad/faijs root entry')
+  process.exit(1)
+}
 
 const solver = await createNodePlanegcsSolver()
 
@@ -60,9 +67,39 @@ const summary = {
   leftLenOk: Math.abs(leftLen - 40) < 1e-4,
 }
 
+// BREP publish-state checks (Phase 0E): BREP box + STEP export/re-import roundtrip + default-font text
+// (omitting `font` forces NodeFontProvider to locate OpenSans-Regular.ttf inside the installed package's
+// dist/assets — catches core packaging missing src/assets/fonts copy or tsc-only build).
+const brep = await executeScript([
+  "import * as cad from '@faicad/faijs'",
+  'let part0 = cad.box(10, 20, 30)',
+  'let stepText = cad.exportStep(part0)',
+  "let label = cad.text({ text: 'Hi', size: 10, depth: 2 })",
+  'let labelStep = cad.exportStep(label)',
+].join('\n'), { includeOutputs: true })
+
+if (brep.failedAt) {
+  console.error('BREP SCRIPT FAILED:', JSON.stringify(brep.failedAt))
+  process.exit(1)
+}
+const boxEntry = brep.brepSolids.get('part0')
+const boxVol = boxEntry.kernel.getVolume(boxEntry.solid)
+const stepText = brep.activeValues.get('stepText')
+const reimported = boxEntry.kernel.importStep(stepText)
+const roundtripVol = boxEntry.kernel.getVolume(reimported)
+const labelStepText = brep.activeValues.get('labelStep')
+
+Object.assign(summary, {
+  boxVol,
+  roundtripVol,
+  boxOk: Math.abs(boxVol - 6000) < 1e-3,
+  roundtripOk: Math.abs(roundtripVol - 6000) < 1e-2,
+  defaultFontTextOk: typeof labelStepText === 'string' && labelStepText.includes('ISO-10303-21') && labelStepText.length > 5000,
+})
+
 console.log(JSON.stringify(summary))
 
-if (!summary.bottomLenOk || !summary.leftLenOk) {
+if (!summary.bottomLenOk || !summary.leftLenOk || !summary.boxOk || !summary.roundtripOk || !summary.defaultFontTextOk) {
   console.error('GEOMETRY MISMATCH:', JSON.stringify(summary))
   process.exit(1)
 }

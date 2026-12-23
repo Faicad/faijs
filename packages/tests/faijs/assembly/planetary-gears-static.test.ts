@@ -28,7 +28,7 @@
 
 import { describe, it, expect, beforeAll } from 'vitest'
 import { asPartName } from '@faicad/faijs/identity'
-import { createRuntime, registerOcctBrepEngine } from '@faicad/faijs'
+import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import type { CadRuntime, ExecutionResult } from '@faicad/faijs/cad-runtime/runtime'
 import * as gears from '@faicad/faijs-gears'

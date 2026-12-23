@@ -38,10 +38,10 @@ function valueOf(v: unknown): string {
   try {
     // `JSON.stringify` returns undefined for non-serialisable values: fall back
     // to `String(v)` so every value still collapses to one comparable token.
-    // eslint-disable-next-line @typescript-eslint/no-base-to-string
+
     return JSON.stringify(v) ?? String(v)
   } catch {
-    // eslint-disable-next-line @typescript-eslint/no-base-to-string
+
     return String(v)
   }
 }

@@ -1,0 +1,144 @@
+/**
+ * public-contracts.test-d.ts — 公开 TS 类型契约测试（方案 §4.7.1，独立 tsc 编译不经 vitest 运行时）。
+ *
+ * 负向断言用 `@ts-expect-error`：一旦目标行不再报错，tsc 会判「Unused '@ts-expect-error' directive」失败，
+ * 因此既能锁死「应当报错」的非法调用，也能在类型意外放宽时立刻变红。
+ */
+
+import { expectTypeOf } from 'vitest'
+import {
+  createRuntime,
+  type CadRuntime,
+  type HostPorts,
+  type HostEnv,
+  type LibNamespace,
+  DEGREE,
+  RADIAN,
+  SCRIPT_ANGLE_UNITS,
+  toDegrees,
+  toRadians,
+  FaijsError,
+  faijsError,
+} from '@faicad/faijs'
+import { defineOp } from '@faicad/faijs/sdk'
+import { box } from '@faicad/faijs/api'
+import type { Shape } from '@faicad/faijs/shape/types'
+import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
+import { ok, err, isOk, isErr, unwrap, type Result, type Ok, type Err } from '@faicad/faijs/result/result'
+import type { BrepError, BrepErrorKind } from '@faicad/faijs/result/errors'
+
+// ── 1. createRuntime 与 HostPorts 端口契约 ───────────────────────────────────
+
+expectTypeOf(createRuntime).toBeFunction()
+expectTypeOf<Parameters<typeof createRuntime>[0]>().toEqualTypeOf<HostPorts>()
+expectTypeOf<ReturnType<typeof createRuntime>>().toEqualTypeOf<CadRuntime>()
+expectTypeOf<HostPorts['meshNamespace']>().toEqualTypeOf<LibNamespace | undefined>()
+expectTypeOf<HostPorts['scriptExportPolicy']>().toEqualTypeOf<'deny' | 'noop' | undefined>()
+expectTypeOf<HostPorts['hostEnv']>().toEqualTypeOf<HostEnv | undefined>()
+
+const validPorts: HostPorts = { events: { emit: () => undefined } as unknown as HostPorts['events'] }
+const validRuntime: CadRuntime = createRuntime(validPorts)
+expectTypeOf(validRuntime).toEqualTypeOf<CadRuntime>()
+
+// @ts-expect-error HostPorts.events is required — 宿主必须提供 EventSink 事件端口
+const missingEventsPorts: HostPorts = {}
+// @ts-expect-error hostEnv 只允许 'node' | 'browser' | 'weapp'，禁止未知宿主标签
+const badHostEnv: HostEnv = 'cloud-worker'
+// @ts-expect-error createRuntime 首参必须是 HostPorts，不能省略
+createRuntime()
+void [missingEventsPorts, badHostEnv]
+
+// ── 2. DEGREE / RADIAN 与角度换算类型契约 ────────────────────────────────────
+
+// GOTCHA: 模块命名导出 `DEGREE`/`RADIAN` 是纯数值常量（π/180 与 1）；
+// 脚本运行时全局 `DEGREE`/`RADIAN` 是 `SCRIPT_ANGLE_UNITS` 中的可调用函数对象（ScriptAngleUnit）。
+expectTypeOf(DEGREE).toBeNumber()
+expectTypeOf(RADIAN).toBeNumber()
+expectTypeOf(SCRIPT_ANGLE_UNITS.DEGREE).toBeFunction()
+expectTypeOf(SCRIPT_ANGLE_UNITS.DEGREE(90)).toBeNumber()
+expectTypeOf(SCRIPT_ANGLE_UNITS.RADIAN(1)).toBeNumber()
+expectTypeOf(toRadians(90)).toBeNumber()
+expectTypeOf(toDegrees(Math.PI)).toBeNumber()
+
+// @ts-expect-error DEGREE(x) 入参必须是 number，不接受字符串
+SCRIPT_ANGLE_UNITS.DEGREE('90')
+// @ts-expect-error toRadians 入参必须是 number，不接受字符串
+toRadians('90deg')
+
+// ── 3. Result<T, E> 判别联合与 BrepError 类型契约 ─────────────────────────────
+
+// 注意：不写 `const rNum: Result<number> = ok(42)` —— TS 对 const 变量会按初始化式做窄化（永远只剩 Ok 分支），
+// 掩盖联合判别字段收窄的验证意义；从返回 Result 联合类型的函数取值才保持完整判别联合。
+function makeNumResult(): Result<number> {
+  return ok(42)
+}
+function makeStrResult(): Result<number, string> {
+  return err('boom')
+}
+const rNum = makeNumResult()
+const rStr = makeStrResult()
+expectTypeOf(ok(1)).toEqualTypeOf<Ok<number>>()
+expectTypeOf(err('e')).toEqualTypeOf<Err<string>>()
+
+expectTypeOf(isOk(rNum)).toBeBoolean()
+expectTypeOf(isErr(rStr)).toBeBoolean()
+
+if (rNum.ok) {
+  expectTypeOf(rNum.value).toBeNumber()
+} else {
+  expectTypeOf(rNum.error.kind).toEqualTypeOf<BrepError['kind']>()
+}
+
+if (rStr.ok) {
+  expectTypeOf(rStr.value).toBeNumber()
+} else {
+  expectTypeOf(rStr.error).toBeString()
+}
+
+expectTypeOf(unwrap(rNum)).toBeNumber()
+expectTypeOf<Result<number>['ok']>().toEqualTypeOf<boolean>()
+
+const brepErr: BrepError = { kind: 'IO', code: 'E_IO', message: 'read failed' }
+expectTypeOf(brepErr.code).toBeString()
+expectTypeOf<BrepErrorKind>().not.toBeNever()
+const okKind: BrepErrorKind = 'KERNEL_OPERATION'
+expectTypeOf(okKind).toExtend<BrepErrorKind>()
+
+// @ts-expect-error 未收窄的 Result 联合不能直接取 .value（Err 分支没有 value）
+const badAccess: number = rNum.value
+// @ts-expect-error BrepError.kind 必须是 9 种合法 kind 之一
+const badKind: BrepErrorKind = 'BOGUS_KIND'
+// @ts-expect-error BrepError.kind 必填，不能省略
+const missingKindErr: BrepError = { code: 'E_X', message: 'x' }
+void [badAccess, badKind, missingKindErr, brepErr]
+
+// ── 4. FaijsError 结构化错误契约 ─────────────────────────────────────────────
+
+const fe = faijsError('E_SECTION_TEST', 'no intersection', { hint: 'translate solid', docsRef: '#section' })
+expectTypeOf(fe).toEqualTypeOf<FaijsError>()
+expectTypeOf(fe).toMatchTypeOf<Error>()
+expectTypeOf(fe.code).toBeString()
+expectTypeOf(fe.hint).toEqualTypeOf<string | undefined>()
+expectTypeOf(fe.toJSON().code).toBeString()
+
+// @ts-expect-error FaijsError 构造器必须同时给 code 和 message
+new FaijsError('E_ONLY_CODE')
+// @ts-expect-error code 为 readonly，运行期不可改写错误码
+fe.code = 'E_REWRITE'
+
+// ── 5. 公开 op 函数签名与 defineOp 声明类型契约 ───────────────────────────────
+
+expectTypeOf(box({ width: 10, depth: 20, height: 30 })).toEqualTypeOf<Promise<Shape>>()
+// @ts-expect-error box 首参必须是 params 对象，不能传裸字符串
+box('10')
+
+// defineOp 只收 brep 实现槽：内联字面量声明 mesh 槽在类型层即被拒绝（2026-12-15 分面契约）。
+// GOTCHA: TS 超额属性检查只对直接传入的「新鲜对象字面量」生效，先把带 mesh 的对象存成变量再传参会被结构类型放过（运行期 defineOp 仍会拒绝非 brep 槽）。
+defineOp({
+  name: 'testMeshSlotForbidden',
+  // @ts-expect-error defineOp 只接受 brep 实现槽，mesh 字段不合法
+  mesh: () => ({ ok: true }),
+  brep: () => ({ solid: 1 as unknown as BrepHandle }),
+})
+// @ts-expect-error defineOp 缺少必填的 brep 实现槽
+defineOp({ name: 'missingBrepSlot' })

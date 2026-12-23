@@ -105,7 +105,7 @@ function ports(): HostPorts {
   return { events: { emit: () => {} } } as HostPorts
 }
 
-function exec(mode: ExecutionMode, code: string) {
+function _exec(mode: ExecutionMode, code: string) {
   return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 

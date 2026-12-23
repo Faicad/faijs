@@ -36,7 +36,7 @@ import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/ru
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import type { BrepHandle } from '../../src/brep/engine/types'
-import { fromBrep, brepOf } from '../../src/shape'
+import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import { screw, assertScrewParams } from '../../src/api/screw'
 

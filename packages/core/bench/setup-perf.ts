@@ -6,6 +6,6 @@
  * weapp（brepkit）不一致（探针实测 head 1999 vs bundle 7908，探针数据作废一次）。
  * perf 场景要与端侧同一引擎，故本 setup 独立装配 brepkit。
  */
-import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
+import { registerBrepkitBrepEngine } from '../src/brep/engine/adapters/brepkit'
 
 await registerBrepkitBrepEngine()

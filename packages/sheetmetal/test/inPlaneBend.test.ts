@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initOCCT } from './setup.js';
-import { isOk, isErr, unwrap, measureVolume, getEdges, curveStartPoint, curveEndPoint } from '@faicad/faijs/api';
+import { isOk, isErr, unwrap, measureVolume } from '@faicad/faijs/api';
 import { author, unfold, fold, toDXF, addInPlaneBend, addCutout, hem, jog, addTab } from '../src/api.js';
-import { authorPart } from '../src/authorFns.js';
+import {} from '../src/authorFns.js';
 import { developedLength } from '../src/allowanceFns.js';
 import { partToFlatInput } from '../src/foldFns.js';
 import { getBounds } from '../src/geometryOps.js';

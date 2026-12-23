@@ -18,15 +18,8 @@ import { zipSync, strToU8 } from 'fflate'
 import { asPartName } from '@faicad/faijs/identity'
 import { __resetEngineRegistriesForTests } from '@faicad/faijs/brep/engine/registry'
 import { registerOcctBrepEngine } from '@faicad/faijs/brep/engine/adapters/occt'
-import {
-  registerSmlibBrepEngine,
-  SMLIB_BREP_ENGINE_ID,
-} from '@faicad/faijs/brep/engine/adapters/smlib'
-import {
-  createSmlibPrimitives,
-  disposeSmlib,
-  type SmlibPrimitives,
-} from '@faicad/faijs/smlib-kernel/smlibKernel'
+import { registerSmlibBrepEngine } from '../../../core/src/brep/engine/adapters/smlib'
+import { createSmlibPrimitives, disposeSmlib } from '../../../core/src/smlib-kernel/smlibKernel'
 import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
 
 /** Multi-object 3MF: `n` boxes in `<build>` declaration order, each sized `size`. */

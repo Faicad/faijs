@@ -119,31 +119,31 @@ interface AcornLiteral {
   end: number
 }
 
-function isIdentifier(node: AcornNode): node is AcornIdentifier {
+function isIdentifier(node: { type?: string }): node is AcornIdentifier {
   return node.type === 'Identifier'
 }
 
-function isMemberExpression(node: AcornNode): node is AcornMemberExpression {
+function isMemberExpression(node: { type?: string }): node is AcornMemberExpression {
   return node.type === 'MemberExpression'
 }
 
-function isCallExpression(node: AcornNode): node is AcornCallExpression {
+function isCallExpression(node: { type?: string }): node is AcornCallExpression {
   return node.type === 'CallExpression'
 }
 
-function isObjectExpression(node: AcornNode): node is AcornObjectExpression {
+function isObjectExpression(node: { type?: string }): node is AcornObjectExpression {
   return node.type === 'ObjectExpression'
 }
 
-function isArrayExpression(node: AcornNode): node is AcornArrayExpression {
+function isArrayExpression(node: { type?: string }): node is AcornArrayExpression {
   return node.type === 'ArrayExpression'
 }
 
-function isBinaryExpression(node: AcornNode): node is AcornBinaryExpression {
+function isBinaryExpression(node: { type?: string }): node is AcornBinaryExpression {
   return node.type === 'BinaryExpression'
 }
 
-function isLiteral(node: AcornNode): node is AcornLiteral {
+function isLiteral(node: { type?: string }): node is AcornLiteral {
   return node.type === 'Literal'
 }
 
@@ -205,13 +205,13 @@ function makeUnitEdit(exprNode: AcornNode, source: string): TextEdit | null {
   if (isAlreadyUnitLiteral(exprNode)) {
     // The right side is a unit constant. Check if left is a simple expr
     // but the source text has parentheses around it — if so, normalize.
-    const leftNode = (exprNode as AcornBinaryExpression).left
+    const leftNode = (exprNode as unknown as AcornBinaryExpression).left
     if (isSimpleExpr(leftNode)) {
       const leftText = source.slice(leftNode.start, leftNode.end)
       const fullText = source.slice(exprNode.start, exprNode.end)
       const canonical = `${leftText} * MM`
       // Check if the source uses a different unit or has parens
-      const rightName = (exprNode as AcornBinaryExpression).right as AcornIdentifier
+      const rightName = (exprNode as unknown as AcornBinaryExpression).right as unknown as AcornIdentifier
       const unitName = rightName.name
       const canonicalWithUnit = `${leftText} * ${unitName}`
       if (fullText !== canonicalWithUnit) {

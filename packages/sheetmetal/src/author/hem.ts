@@ -56,7 +56,7 @@ import { worldFrames } from '../authorFns.js';
 import { ROOT_FLAT_ID } from '../featureTreeFns.js';
 import { regionEdge, initialSegmentFrame } from '../contourFlangeFns.js';
 import { getSheetMetalKernel } from '../kernel/occt.js';
-import { wrapEdge, wrapSolid } from '../kernel/topology.js';
+import { wrapEdge } from '../kernel/topology.js';
 import { extrudeFace, healShape, makeFaceFromWire, makeWireFromEdges } from '../kernel/build.js';
 
 /** Resolved hem cross-section: curl angle β (deg), inner radius r, return leg L. */

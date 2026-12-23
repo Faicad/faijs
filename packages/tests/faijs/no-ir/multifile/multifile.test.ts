@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import type { ProjectLoader } from '@faicad/faijs/cad-runtime/ports'
-import { createApiNamespace } from '@faicad/faijs/api/api-namespace'
+import {} from '@faicad/faijs/api/api-namespace'
 import { isMeshShape } from '@faicad/faijs/shape/types'
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports'
 import type { ExecutionResult } from '@faicad/faijs/cad-runtime/runtime'

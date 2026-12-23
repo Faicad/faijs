@@ -49,7 +49,7 @@ async function useBrepMock(): Promise<void> {
   await registerBrepMockEngine()
 }
 
-function makeRuntime(mode: ExecutionMode): CadRuntime {
+function makeRuntime(_mode: ExecutionMode): CadRuntime {
   return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
 }
 
@@ -95,7 +95,7 @@ describe('inspectMassProps（§5.5 第 2 条自有化：core 直连，中立 L1 
  *  以泛型显式标注返回值类型。 */
 async function execViaNs<T>(fn: (cad: Record<string, (...a: unknown[]) => unknown>) => T | Promise<T>): Promise<T> {
   await useOcct()
-  const { getBrepEngine } = await import('../../src/brep/engine/registry')
+  const { getBrepEngine: _getBrepEngine } = await import('../../src/brep/engine/registry')
   const { configureBackends } = await import('../../src/runtime-state')
   const prim = (await getActiveBrepEngine()).primitives
   configureBackends({

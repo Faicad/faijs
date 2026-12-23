@@ -146,7 +146,7 @@ function planeKernel(normal: [number, number, number], center: [number, number, 
     makeHelixWire: () => 1 as BrepHandle,
     approximatePoints: (_points, _tolerance) => 1 as BrepHandle,
     interpolatePointsWithTangents: () => 1 as BrepHandle,
-    makeNonPlanarFace: (wire) => 1 as BrepHandle,
+    makeNonPlanarFace: (_wire) => 1 as BrepHandle,
     subShapeCount: () => 0,
   } as OcctBrepEngineApi
 }

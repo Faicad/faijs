@@ -18,7 +18,7 @@ import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { box } from '../../src/api/primitives'
 import { exportStep, exportStepInfo } from '../../src/api/export-step'
-import { assertHostFor } from '../../src/api/internal/l3-bridge'
+import {} from '../../src/api/internal/l3-bridge'
 
 beforeAll(async () => {
   await registerOcctBrepEngine()

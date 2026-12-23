@@ -16,7 +16,7 @@ import { hasBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/e
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
 
 const require = createRequire(import.meta.url)
-let brepkitAvailable = false
+let brepkitAvailable: boolean
 try {
   require.resolve('brepkit-wasm')
   brepkitAvailable = true

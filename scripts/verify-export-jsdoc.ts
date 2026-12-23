@@ -43,7 +43,7 @@ function isExported(stmt: ts.Statement): boolean {
 function isNonPublic(member: ts.ClassElement): boolean {
   const mods = ts.canHaveModifiers(member) ? ts.getModifiers(member) : undefined
   return (mods?.some(m => m.kind === ts.SyntaxKind.PrivateKeyword || m.kind === ts.SyntaxKind.ProtectedKeyword) ?? false)
-    || ('name' in member && ts.isPrivateIdentifier(member.name))
+    || ('name' in member && member.name !== undefined && ts.isPrivateIdentifier(member.name))
 }
 
 /** True when a class member carries the `static` modifier. */
@@ -213,13 +213,14 @@ function checkClass(cls: ts.ClassDeclaration, name: string, w: Walk): void {
   const overloadSigs = new Set<string>()
   const documentedGetters = new Set<string>()
   for (const m of cls.members) {
-    if ('name' in m && ts.isComputedPropertyName(m.name)) continue
-    if (ts.isMethodDeclaration(m) && !m.body) overloadSigs.add(m.name.getText(w.sf))
-    if (ts.isGetAccessorDeclaration(m)) documentedGetters.add(m.name.getText(w.sf))
+    if (!('name' in m) || !m.name || ts.isComputedPropertyName(m.name)) continue
+    const nameNode = m.name
+    if (ts.isMethodDeclaration(m) && !m.body) overloadSigs.add(nameNode.getText(w.sf))
+    if (ts.isGetAccessorDeclaration(m)) documentedGetters.add(nameNode.getText(w.sf))
   }
   for (const m of cls.members) {
     if (isNonPublic(m) || ts.isConstructorDeclaration(m)) continue
-    if (!('name' in m) || ts.isComputedPropertyName(m.name)) continue // computed/symbol members
+    if (!('name' in m) || !m.name || ts.isComputedPropertyName(m.name)) continue // computed/symbol members
     const mname = m.name.getText(w.sf)
     if (isStatic(m) && PROTOCOL_STATICS.has(mname)) continue // cordis plugin-protocol slot
     const exemption = heritageExemption(cls, mname, isStatic(m), w.checker)

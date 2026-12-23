@@ -13,6 +13,7 @@ export default defineConfig({
     ],
   },
   test: {
+    allowOnly: false,
     environment: 'node',
     include: ['test/**/*.test.ts'],
     // parsing + occt/manifold wasm init on first execution is slow.

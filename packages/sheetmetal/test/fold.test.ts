@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initOCCT } from './setup.js';
-import {isValid, measureVolume, isErr, unwrap} from '@faicad/faijs/api';
+import { isValid, measureVolume, isErr } from '@faicad/faijs/api';
 import { author, unfold } from '../src/api.js';
 import { fold, foldWithWarnings, partToFlatInput, patternToFlatInput } from '../src/foldFns.js';
 import type { AuthorSpec } from '../src/authorFns.js';

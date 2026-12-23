@@ -42,7 +42,7 @@ export async function executeScript(
   code: string,
   params?: Record<string, unknown>,
   ports?: HostPorts,
-  mode?: ExecutionMode,
+  _mode?: ExecutionMode,
   _brepChain?: BrepChainState,
 ): Promise<ExecuteOutput> {
   // cad 命名空间已内置 createRuntime（平台 + sketch + extra 全量），无需手动注入

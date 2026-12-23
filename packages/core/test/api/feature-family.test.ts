@@ -102,7 +102,7 @@ async function useBrepMock(): Promise<void> {
   await registerBrepMockEngine()
 }
 
-function makeRuntime(mode: ExecutionMode): CadRuntime {
+function makeRuntime(_mode: ExecutionMode): CadRuntime {
   return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
 }
 

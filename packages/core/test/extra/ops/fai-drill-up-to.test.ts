@@ -37,9 +37,9 @@ import { faceRef } from '../../../src/api/face-ref'
 import type { FaceTopoRef } from '../../../src/topology/naming/types'
 import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../../src/cad-runtime/ports'
-import { solid } from '../../../src/shape'
+import {} from '../../../src/shape'
 import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
-import { dualOpMetaOf } from '../../../src/define-op'
+import {} from '../../../src/define-op'
 
 let kernel: BrepEngineApi
 

@@ -17,7 +17,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { resolveFaceTopo, type ResolutionContext } from '@faicad/faijs/topology/naming/resolve-face'
-import { buildTopoError } from '@faicad/faijs/topology/naming/resolver'
+import { buildTopoError } from '../../../core/src/topology/naming/resolver'
 import type { FaceTopoRef } from '@faicad/faijs/topology/naming'
 
 /** 无 roleTable 的上下文（= mesh/近似拓扑链：只有面行快照，没有命名层）。 */

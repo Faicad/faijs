@@ -9,13 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import {
-  dimension, gdt, datum,
-  generalSurfaceTexture, localSurfaceTexture, featureDesignation,
-  localNote, generalNote,
-  type PmiItem, type PmiDimension, type PmiGdt, type PmiDatum,
-  type PmiSet, type PmiDimensionType, type PmiGdtType,
-} from '../../../src/api/pmi/types'
+import { dimension, gdt, datum, generalSurfaceTexture, localSurfaceTexture, featureDesignation, localNote, generalNote, type PmiItem, type PmiSet, type PmiDimensionType, type PmiGdtType } from '../../../src/api/pmi/types'
 import type { FaceTopoRef } from '../../../src/topology/naming/types'
 
 // ── Test fixtures ──

@@ -9,8 +9,8 @@
  */
 import { describe, it, expect, beforeAll } from 'vitest'
 import { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
-import { createApiNamespace } from '@faicad/faijs/api/api-namespace'
-import { asPartName, type PartName } from '@faicad/faijs/identity'
+import {} from '@faicad/faijs/api/api-namespace'
+import { asPartName } from '@faicad/faijs/identity'
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports'
 import { createApiNamespaceWithEditorOps } from '../../_support/editor-runtime'
 

@@ -17,12 +17,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { box } from '../../../src/api/primitives'
-import {
-  configureBackends,
-  CONTRACT_VERSION,
-  BrepUnsupportedError,
-  type Backends,
-} from '../../../src/runtime-state'
+import { CONTRACT_VERSION, type Backends } from '../../../src/runtime-state'
 import { compatOp } from '../../../src/api/internal/compat-op'
 import { defineOp, DUAL_OP_META, type DualOpMeta } from '../../../src/define-op'
 import { solid, fromBrep, isShape, hasBrep } from '../../../src/shape'
@@ -61,7 +56,7 @@ function cubeMesh(size: number): Shape {
   return { positions, indices }
 }
 
-function makeBackends(mode: 'auto' | 'brep' | 'mesh'): Backends {
+function _makeBackends(mode: 'auto' | 'brep' | 'mesh'): Backends {
   return {
     contractVersion: CONTRACT_VERSION,
     config: { mode },
@@ -76,8 +71,8 @@ function makeBackends(mode: 'auto' | 'brep' | 'mesh'): Backends {
 function brepOfChain(shape: Shape): Shape {
   return fromBrep(shape, { solid: 1 as unknown as BrepHandle })
 }
-const onChain = brepOfChain(cubeMesh(5))
-const offChain = solid(cubeMesh(5))
+const _onChain = brepOfChain(cubeMesh(5))
+const _offChain = solid(cubeMesh(5))
 
 /** Core dual-op box returns a faijs Shape (2026-09-25 core-decouple: old handle gone). */
 const vendorBox = box as unknown as (a: number, b: number, c: number) => unknown

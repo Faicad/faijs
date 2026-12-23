@@ -38,9 +38,11 @@
   ],
   "dependencies": {
     "@faicad/faijs": "^0.53.0",
-    "clipper-lib": "6.4.2"
+    "clipper-lib": "6.4.2",
+    "manifold-3d": "^3.5.1",
+    "opentype.js": "^1.3.4"
   },
   "scripts": {
-    "build": "npm run build -w @faicad/faijs-cli && node build.mjs"
+    "build": "node build.mjs"
   }
 }

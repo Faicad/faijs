@@ -36,11 +36,7 @@ import { brepOf, fromBrep } from '../../src/shape'
 import { solidToShape } from '../../src/brep/brep-ops'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
-import {
-  edge, circleArc, ellipseEdge, ellipseArc, tangentArc,
-  approximatePoints, interpolateWithTangents,
-  curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic,
-} from '../../src/api/curve-sketch'
+import { edge, circleArc, interpolateWithTangents, curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic } from '../../src/api/curve-sketch'
 import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {

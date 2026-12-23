@@ -7,11 +7,11 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { extractMetadata } from '@faicad/faijs/lang/metadata-extractor'
+import { extractMetadata } from '../../core/src/lang/metadata-extractor'
 
 /** `analyzeCode` 已迁至宿主层（A4）；旧实现即 extractMetadata(code).lines。 */
 const analyzeCode = (code: string) => extractMetadata(code).lines
-import { ParseError } from '@faicad/faijs/lang/parse-error'
+import { ParseError } from '../../core/src/lang/parse-error'
 
 describe('faijs source code: parse error handling', () => {
   it('rejects JavaScript syntax errors', () => {

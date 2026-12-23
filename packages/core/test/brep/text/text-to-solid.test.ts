@@ -31,7 +31,7 @@ console.log = (...args: unknown[]) => {
 import { describe, it, expect, beforeAll } from 'vitest'
 import { initOcctWasm, getKernel } from '../../../src/occt-kernel/occtKernel'
 import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
-import { setupTestFont } from '@faicad/faijs/brep/text/fontTestHelper'
+import { setupTestFont } from '../../../src/brep/text/fontTestHelper'
 import { textBlueprints, textBlueprintsDetailed, textToSolid } from '../../../src/brep/text/text-to-solid'
 import {
   classifyNested,

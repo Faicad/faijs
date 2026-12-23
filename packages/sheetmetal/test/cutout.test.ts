@@ -1,7 +1,7 @@
 import type { Wire } from '../src/types.js';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initOCCT } from './setup.js';
-import {isOk, isErr, unwrap, measureVolume, getEdges, getFaces, getSurfaceType, curveStartPoint, curveEndPoint} from '@faicad/faijs/api';
+import { isOk, isErr, unwrap, measureVolume, getEdges, getFaces, getSurfaceType, curveStartPoint } from '@faicad/faijs/api';
 
 import { author } from '../src/api.js';
 import { addCutout, addCutouts, addHole, addSlot, addPolygonCutout } from '../src/cutoutFns.js';

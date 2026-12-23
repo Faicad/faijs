@@ -34,7 +34,7 @@ import { createRuntime, registerOcctBrepEngine, createApiNamespace } from '@faic
 import { createNodePorts } from '@faicad/faijs/node'
 import { asPartName } from '@faicad/faijs/identity'
 import { isShape, hasBrep } from '@faicad/faijs/shape'
-import { SYMBOL_TABLE } from '@faicad/faijs/lang/symbol-table'
+import { SYMBOL_TABLE } from '../../../core/src/lang/symbol-table'
 import { CONTRACT_VERSION } from '@faicad/faijs/runtime-state'
 import { SCRIPT_FACE_OPS } from '@faicad/faijs/api/generated/script-face-manifest'
 import { scriptFaceOps } from '@faicad/faijs/api/generated/script-face'

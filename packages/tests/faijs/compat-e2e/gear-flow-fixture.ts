@@ -19,7 +19,7 @@
  * single atomic screw execute past the budget.
  */
 
-import { createRuntime, registerOcctBrepEngine } from '@faicad/faijs'
+import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import type { LibNamespace } from '@faicad/faijs/runtime-state'

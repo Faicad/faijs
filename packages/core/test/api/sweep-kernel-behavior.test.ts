@@ -558,7 +558,7 @@ describe('K8 闭合脊柱（探针）：内核能否一次扫出环面', () => {
     const code = `let sec = ${SEC_AT_START}\nlet sp = ${SPINE}\nlet part2 = cad.sweepRaw(sec, sp, { orientation: 'frenet' })\n`
     const r = await exec('brep', code)
     if (r.failedAt) {
-      // eslint-disable-next-line no-console
+
       console.log(`K8a closed spine failed: ${String(r.failedAt.message).slice(0, 160)}`)
       expect(r.failedAt).toBeTruthy()
       return
@@ -566,7 +566,7 @@ describe('K8 闭合脊柱（探针）：内核能否一次扫出环面', () => {
     const api = getBrepApi()
     const h = brepOf(r.outputs.get(asPartName('part2')) as Shape) as never
     const b = api.getBoundingBox(h)
-    // eslint-disable-next-line no-console
+
     console.log(
       `K8a closed sweep: vol=${api.getVolume(h).toFixed(2)} (analytic ${(36 * 2 * Math.PI * 10).toFixed(2)}) ` +
         `bbox=${(b.xmax - b.xmin).toFixed(2)}x${(b.ymax - b.ymin).toFixed(2)}x${(b.zmax - b.zmin).toFixed(2)}`,

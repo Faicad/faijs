@@ -112,7 +112,7 @@ function squareContour(): string {
 }
 
 /** Load the box on a brepkit mesh runtime and return the +Z face ref literal. */
-async function topFaceRefOf(runtime: ReturnType<typeof createEditorRuntime>): Promise<string> {
+async function _topFaceRefOf(runtime: ReturnType<typeof createEditorRuntime>): Promise<string> {
   const loaded = await runtime.execute("let a = cad.load({ file: 'cube10.stl' })")
   expect(loaded.failedAt?.message ?? 'no failure').toBe('no failure')
   const topo = loaded.topology?.get(asPartName('a'))

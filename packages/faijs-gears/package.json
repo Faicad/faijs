@@ -51,12 +51,12 @@
     "vitest": "*"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node ../../scripts/fix-import-extensions.mjs dist",
+    "build": "node ../../scripts/build-clean.mjs . && tsc -p tsconfig.build.json && node ../../scripts/fix-import-extensions.mjs dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:spike": "vitest run src/profile.test.ts",
     "lint": "eslint src",
     "gen-reference": "pwsh -NoProfile scripts/gen-reference.ps1",
-    "check:api-coverage": "npx tsx ../../scripts/check-api-test-coverage.ts --package=."
+    "check:api-coverage": "tsx ../../scripts/check-api-test-coverage.ts --package=faijs-gears"
   }
 }

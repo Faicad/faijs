@@ -183,9 +183,15 @@ export function readFamily({ includePrivate = false } = {}) {
  * @param {Record<string, string>|null} [cdnVersions] - parsed `cdn/versions.json`
  *   (the release-path version mirror); rule 3 is skipped when null/undefined and
  *   never applies to `private` members (they are not published, so they have no pin).
+ * @param {{ frozenNpmVersions?: Map<string, string>, neverPublished?: Set<string> }} [policy] -
+ *   optional policy override used ONLY by `--self-test` to exercise frozen-member rules
+ *   even when the real release policy currently has an empty `PUBLISH_FROZEN_NPM_VERSION`.
+ *   Real callers pass 3 args and always use the real policy constants.
  * @returns {string[]} human-readable violations, empty when the family is aligned
  */
-export function collectViolations(family, declared, cdnVersions = null) {
+export function collectViolations(family, declared, cdnVersions = null, policy = {}) {
+  const frozenMap = policy.frozenNpmVersions ?? PUBLISH_FROZEN_NPM_VERSION
+  const neverPublished = policy.neverPublished ?? NEVER_PUBLISHED
   const violations = []
 
   // Rule 1: version equality against the single source of truth — for every
@@ -219,21 +225,21 @@ export function collectViolations(family, declared, cdnVersions = null) {
   // (those NOT in NEVER_PUBLISHED) are checked as declarers — their
   // dependencies end up in the npm tarball and must resolve on the registry.
   for (const [name, info] of family) {
-    if (NEVER_PUBLISHED.has(name)) continue // not published — its deps are workspace-internal
+    if (neverPublished.has(name)) continue // not published — its deps are workspace-internal
     for (const section of DEP_SECTIONS) {
       for (const [dep, range] of Object.entries(info.pj[section] ?? {})) {
         if (!dep.startsWith('@faicad/')) continue
         if (isLocalRange(range)) continue
         const target = family.get(dep)
         if (!target) continue // not a family member (external package)
-        if (NEVER_PUBLISHED.has(dep)) {
+        if (neverPublished.has(dep)) {
           violations.push(
             `${name} -> ${dep} (${section}): "${range}" but ${dep} is never published to npm — ` +
               `copy its dist into the consumer tarball instead of declaring a registry range`,
           )
           continue
         }
-        const registryVersion = PUBLISH_FROZEN_NPM_VERSION.get(dep) ?? target.version
+        const registryVersion = frozenMap.get(dep) ?? target.version
         const expected = expectedRange(registryVersion)
         if (!expected) {
           violations.push(
@@ -262,8 +268,8 @@ export function collectViolations(family, declared, cdnVersions = null) {
       // not exist on the CDN. `--include-private` widens rules 1 and 2 (keep the
       // whole workspace on one version line) but must not widen rule 3.
       if (info.private) continue
-      if (NEVER_PUBLISHED.has(name)) continue
-      const expectedPin = PUBLISH_FROZEN_NPM_VERSION.get(name) ?? info.version
+      if (neverPublished.has(name)) continue
+      const expectedPin = frozenMap.get(name) ?? info.version
       const pinned = cdnVersions[name]
       if (pinned === undefined) {
         violations.push(

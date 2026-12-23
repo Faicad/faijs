@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest'
-import { createRuntime, registerOcctBrepEngine } from '@faicad/faijs'
+import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { asPartName, asStmtId, type PartName } from '@faicad/faijs/identity'
 import { HASH_UPPER_BOUND } from '@faicad/faijs/brep/face-evolution'

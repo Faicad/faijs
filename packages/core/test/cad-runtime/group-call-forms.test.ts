@@ -30,7 +30,7 @@ class TestEventSink implements EventSink {
   }
 }
 
-function makeRuntime(mode: ExecutionMode): CadRuntime {
+function makeRuntime(_mode: ExecutionMode): CadRuntime {
   return new CadRuntime({ events: new TestEventSink() } as HostPorts, {
     cad: createApiNamespaceWithEditorOps(),
   })

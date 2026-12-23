@@ -10,7 +10,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { supportsXcafPmiRead, readPmiFromXCAF } from '../../src/brep/export/step-pmi-import'
-import type { PmiSet } from '../../src/api/pmi/types'
+import type {} from '../../src/api/pmi/types'
 
 describe('supportsXcafPmiRead', () => {
   it('returns false for plain object', () => {

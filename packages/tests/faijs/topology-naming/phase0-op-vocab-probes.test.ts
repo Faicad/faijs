@@ -44,9 +44,9 @@
  * 本文件合计约 70–90s。同一脚本的重复执行已按脚本文本缓存（见 `typeCache`）。
  */
 import { describe, it, expect, beforeAll } from 'vitest'
-import { createRuntime, registerOcctBrepEngine } from '@faicad/faijs'
+import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
-import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
+import { ensureTestFontLoader } from '../../../core/src/brep/text/fontTestHelper'
 import { brepOf } from '@faicad/faijs/shape'
 import { asPartName, type PartName } from '@faicad/faijs/identity'
 import type { Shape } from '@faicad/faijs/shape/types'

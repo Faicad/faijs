@@ -48,11 +48,11 @@ function portsWithAssets(): HostPorts {
   } as unknown as HostPorts
 }
 
-let bytes: ArrayBuffer
+let _bytes: ArrayBuffer
 
 beforeAll(async () => {
   await registerOcctBrepEngine()
-  bytes = stlBytes()
+  _bytes = stlBytes()
 }, 120000)
 
 describe('cad_mesh: 命名空间形态', () => {

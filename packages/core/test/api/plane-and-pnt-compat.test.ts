@@ -96,7 +96,7 @@ describe('2.6 primitive trailing [x,y,z] runtime fallback', () => {
       )
     } catch (e) {
       const err = e as ParseError
-      throw new Error(`unexpected parse error: ${err.code} ${err.message}`)
+      throw new Error(`unexpected parse error: ${err.code} ${err.message}`, { cause: e })
     }
     expect(withUnits.failedAt).toBeUndefined()
     expect((withUnits.diagnosticEntries ?? []).some((e) => e.code === 'E_DIM_BARE_NUMBER')).toBe(false)

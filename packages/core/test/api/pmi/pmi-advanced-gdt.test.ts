@@ -15,7 +15,7 @@ import {
   dimension, gdt, datum,
   type PmiSet, type PmiGdt, type PmiDatum,
 } from '../../../src/api/pmi/types'
-import { pmiItems, pmiOn, pmiDatums } from '../../../src/api/pmi/query'
+import { pmiItems, pmiDatums } from '../../../src/api/pmi/query'
 import { solid } from '../../../src/shape'
 import type { FaceTopoRef } from '../../../src/topology/naming/types'
 

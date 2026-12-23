@@ -27,7 +27,7 @@ import { dxfExtrude } from '../../src/extra/ops/dxf-extrude'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import { configureTessellationTiming, getTessellationTiming } from '../../src/runtime-state'
 import { createRuntime } from '../../src/cad-runtime/runtime'
-import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
+import { ensureTestFontLoader } from '../../src/brep/text/fontTestHelper'
 import type { FaceTopoRef } from '../../src/topology/naming/types'
 
 beforeAll(async () => {
@@ -145,7 +145,7 @@ describe('text / svgExtrude 贴面参数（faceCenter + faceNormal，brep 路径
     await setBackend('brep')
     const t = (await text({ text: 'Hi', size: 10, depth: 2, faceCenter: [0, 0, 10], faceNormal: [0, 0, 1] })) as Shape
     expect(t.positions.length).toBeGreaterThan(0)
-    const [lo, hi] = zSpan(t)
+    const [_lo, hi] = zSpan(t)
     // placeOnFace 沿法向把厚度推到面外：z 全部在 faceCenter.z 一侧
     expect(hi).toBeGreaterThanOrEqual(10)
   })

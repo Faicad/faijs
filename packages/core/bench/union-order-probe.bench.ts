@@ -16,7 +16,7 @@
 import { describe, it } from 'vitest'
 import { getActiveBrepEngine } from '@faicad/faijs/brep/engine/registry'
 import type { BrepEngineApi } from '@faicad/faijs/brep/engine/primitives'
-import type { BrepHandle } from '../../src/brep/engine/types'
+import type { BrepHandle } from '../src/brep/engine/types'
 
 const ANGULAR = (2 * Math.PI) / 32
 

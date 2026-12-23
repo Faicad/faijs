@@ -63,3 +63,4 @@ packages/core/src/brep/engine/multi-engine-results.json
 projects/
 packages/faijs-all/dist-cli/
 packages/faijs-all/dist-bundled/
+packages/faijs-all/LICENSE

@@ -56,7 +56,7 @@ describe('smlib 内存泄漏考古复现（repro）', () => {
 
   it('重循环：N 轮 pikachu execute 的堆增长曲线', { timeout: BIG_TIMEOUT_MS }, async () => {
     if (!RUN_BIG) {
-      // eslint-disable-next-line no-console
+
       console.log('[repro] REPRO_LEAK!=1，跳过重循环。设置 REPRO_LEAK=1 跑数。')
       return
     }
@@ -83,11 +83,11 @@ describe('smlib 内存泄漏考古复现（repro）', () => {
     })
     const liveBaseline = countsOf()
     const persistentBaseline = runtime.persistentHandleCounts()
-    // eslint-disable-next-line no-console
+
     console.log(
       `\n[repro] 预热完成。wasmBase=${mb(wasmBase)}  v8HeapBase=${mb(v8Base)}  rounds=${ROUNDS}  live=${JSON.stringify(liveBaseline)}  persistent=${JSON.stringify(persistentBaseline)}`,
     )
-    // eslint-disable-next-line no-console
+
     console.log('[repro] round | wasmHeap(after) | wasmΔ/round | v8Heap(after) | v8Δ/round | live(Solid/Face/Edge/Mesh/Curve/Surface)')
 
     let prevWasm = wasmBase
@@ -100,12 +100,12 @@ describe('smlib 内存泄漏考古复现（repro）', () => {
       try {
         r = await runtime.execute(PIKACHU_CODE)
       } catch (e) {
-        // eslint-disable-next-line no-console
+
         console.log(`[repro] round ${i} execute THREW (wasm heap now=${mb(beforeWasm)}): ${(e as Error).message}`)
         throw e
       }
       if (r.failedAt) {
-        // eslint-disable-next-line no-console
+
         console.log(`[repro] round ${i} FAILED at statement (wasm heap before=${mb(beforeWasm)} now=${mb(wasmMb())}): ${JSON.stringify(r.failedAt)}`)
         // 不抛：继续看后续轮次堆趋势
         break
@@ -118,7 +118,7 @@ describe('smlib 内存泄漏考古复现（repro）', () => {
       const live = countsOf()
       liveSeries.push(live)
       if (i <= 10 || i % 10 === 0 || i === ROUNDS) {
-        // eslint-disable-next-line no-console
+
         console.log(
           `[repro] ${String(i).padStart(5)} | ${mb(w).padStart(11)} | ${mb(dw).padStart(11)} | ${mb(v).padStart(11)} | ${mb(dv).padStart(11)} | ${live.Solid}/${live.Face}/${live.Edge}/${live.Mesh}/${live.Curve}/${live.Surface}`,
         )
@@ -131,13 +131,13 @@ describe('smlib 内存泄漏考古复现（repro）', () => {
     const v8Total = v8Heap() - v8Base
     const last = deltas.slice(-10)
     const avgLast = last.reduce((a, b) => a + b, 0) / last.length
-    // eslint-disable-next-line no-console
+
     console.log(`\n[repro] === 汇总 ===`)
-    // eslint-disable-next-line no-console
+
     console.log(`[repro] wasm 堆总增长 (${ROUNDS} 轮): ${mb(wasmTotal)}   [base ${mb(wasmBase)} → ${mb(wasmMb())}]`)
-    // eslint-disable-next-line no-console
+
     console.log(`[repro] v8 heapUsed 总增长      : ${mb(v8Total)}   [base ${mb(v8Base)} → ${mb(v8Heap())}]`)
-    // eslint-disable-next-line no-console
+
     console.log(`[repro] 末 10 轮单轮 wasm 增量均值: ${mb(avgLast)}  (若不趋近 0 ⇒ 跨轮泄漏未根治)`)
     const liveLast = liveSeries.at(-1)
     if (!liveLast) throw new Error('[repro] 没有成功执行轮次，无法做 liveCount 收敛判决')

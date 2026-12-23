@@ -22,9 +22,21 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 
 2. 单独跑其它可能有被影响到的测试
 
-3. 全部通过后才准跑ci， `scripts/ci.ps1`。**严禁通过跑 CI 找 bug**。跑完一次 CI 后记住哪些测试失败了，之后只跑失败的测试，不要重复跑 CI。
+3. 全部通过后才准跑 CI。**严禁通过跑 CI 找 bug**。跑完一次 CI 后记住哪些测试失败了，之后只跑失败的测试，不要重复跑 CI。
+
+   CI 的唯一入口是 `scripts/ci.mjs`（任务清单单一事实源 `scripts/quality-manifest.mjs`），`scripts/ci.ps1` / `scripts/ci.sh` 只是薄壳转发。常用 profile：
+   - `node scripts/ci.mjs --profile=static`（lint、13 组 typecheck、API 覆盖、静态守卫与 `--self-test`、doc-sync，收集全部失败不首错即停）
+   - `node scripts/ci.mjs --profile=pr-fast`（PR 快环：static + clean build + 测试子集 + `pack-smoke`）
+   - `npm run ci`（默认 `merge-queue` profile）/ `node scripts/ci.mjs --profile=pack-smoke`（仅 clean build + 双包 tgz 隔离安装 L4 冒烟 + `test:install`）
+   - 测试经外部进程看门狗 `run-tests-with-watchdog.mjs` 执行（超时杀进程树，杜绝 wasm 挂死拖死 CI），并做 ANSI 剥离后的 `stderr |` 零容忍检查；指标落 `out/quality-metrics.json`（gitignored）。
 
 4. 要改版本号时，必须走下面的「版本号升级流程」——版本号一律由脚本改写，禁止手改（手改的 package `version` 或 @faicad/* range 会被 `check-lockstep.mjs` 判失败：pre-commit、ci.ps1、ci.sh、publish-all 四处都跑）。
+
+5. **测试卫生与发布纪律（硬门禁，2026-12-23 起）**：
+   - 全部 vitest 配置 `allowOnly: false`；新增 `.skip` 必须命中 `scripts/skipped-tests-baseline.json` 台账（按 `(file, callee, argText)` 计数，`maxSkipCount` 只减不增），未登记 `.skip` 让 CI 红。
+   - 公开 TS 类型签名改动必须同步更新 `packages/core/test-d/*.test-d.ts`（`expectTypeOf` 正向 + `@ts-expect-error` 负向；负向指令若不再报错会被 tsc 判未使用而失败）或 `packages/core/src/**/*.test-d.ts`。`tsconfig.type-tests.json` 与 `packages/core/test-d/exports-subpaths.test-d.ts` 由 `node scripts/gen-type-tests.mjs --write` 生成，改 `package.json` `exports` 后必须重跑并保证 `--check` 通过；独立 `type-tests` tsc job 由 `typecheck-all.mjs` 自动纳入。
+   - 性能探针/基准放 `packages/core/bench/*.bench.ts`（`npm run bench -w @faicad/faijs` 显式运行），不塞进默认测试集；`_test-kernels` brepkit 对拍归 nightly（`test:engine-compat`），不占 PR 快环。
+   - **发布安全（D8）**：真实发布**严禁 `-SkipCI`**（`publish-all.ps1` 非 `-DryRun` 传 `-SkipCI` 直接抛 `E_PUBLISH_SKIP_CI_FORBIDDEN`；本地快速验证用 `-DryRun -SkipCI -SkipBuild`）。真实发布只先上 `--tag next`（已存在不可变版本按幂等续跑处理），经 `scripts/publish-registry-verify.mjs` 从 registry 隔离安装并跑与 L4 相同的消费冒烟（BREP box/STEP/默认字体 text/伞包导出/CLI）后才把两包一起晋级 `latest`；晋级失败非零退出绝不 warn-only。发布用的 `scripts/publish-registry-verify.mjs` **不带 `--self-test` 禁止进 CI 守卫**（防误触真实发布）。
 
 ## ⚠️ 版本号升级流程（唯一写入口，禁止手改）
 
@@ -51,21 +63,25 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 
 | 命令 | 说明 |
 |---|---|
-| `npm run build` | 按序构建：`core` → `mesh` → `faijs-viewer` → `sheetmetal` → `cam` → `gears` → `cli`（`tsc` 编译各包 src → dist；demo e2e 与 cq-compat-compare 的 pretest 构建消费这些包的 dist） |
-| `npm run build -w <pkg>` | 单包构建，如 `npm run build -w @faicad/faijs` |
+| `npm run build` | 按拓扑序构建 10 个包（core → mesh → cq-compat-compare → gears → viewer → fasteners → sheetmetal → cam → cli → faijs-all）：各 tsc 包先跑 `build-clean.mjs` 清 `dist` 再编译，core 额外复制并校验字体资产（`copy-package-assets.mjs core`） |
+| `npm run build -w <pkg>` | 单包构建，如 `npm run build -w @faicad/faijs`（faijs-all 单建需 `-- --no-build-deps`，前提子包 dist 已存在） |
 | `node packages/cli/dist/bin.js <check\|run\|view\|outline\|compare> …` | 装配型 CLI（`faijs` 命令）：脚本里 `cad` / `cad_mesh` / `gears` / `sheetmetal` / `fasteners` 都在，cam 故意不在。core 侧入口仍是 `scripts/faijs-cli.ts`，两者共用 `cliMain` |
 | `npm run pack` | 构建（workspaces 顺序即依赖拓扑）+ 逐包 `npm pack`，tgz 落在各包目录。开关：`--only <pkg>`、`--no-build`、`--dry-run`、`--strict-lockstep` |
 | `npm run test -w <pkg>` | 单包测试（`-w @faicad/faijs` / `-w @faicad/faijs-tests`；cwd=包目录，fixture 路径已 import.meta.url 化） |
-| `npm run test --workspaces` | 全量测试（stderr 零容忍由 CI 检查） |
-| `npm run typecheck` | 根 `tsc --noEmit`（tsconfig paths 跟随检查 core 源码）+ `--workspaces` 逐包 |
-| `npm run lint` | `eslint packages/core/src`（`scripts/`、`docs/`、`demo/`、`packages/demo/` 被 ignore） |
+| `npm run test --workspaces` | 全量 workspace 测试（本地推荐 `npm run test:workspaces:watchdog` 带外部看门狗跑；CI 由 `ci.mjs` 按 manifest 计划逐包执行并查 stderr 零容忍） |
+| `npm run test:install -w @faicad/faijs` | L4 安装冒烟（打 core tgz → 临时目录 npm install → BREP/STEP/默认字体 text/导入冒烟），已并入 `ci.mjs` 的 `pack-smoke` profile |
+| `node scripts/pack-smoke.mjs [--structure-only]` | 双发布包（`@faicad/faijs` 与 `@faicad/faijs-all`）tgz 结构与隔离消费契约校验（默认跑完整隔离安装冒烟；`--self-test` 跑负向变异） |
+| `npm run typecheck` | 统一跑 `scripts/typecheck-all.mjs`：src+test、scripts、`tsconfig.type-tests.json` 共 13 个 tsc job（重内存机上 `--concurrency=2`） |
+| `npm run lint` | `check-lib-layering.mjs` + `lint-all.mjs`（按 `LINT_TARGETS` 扫全部包 src/test 与集成测试目录） |
 | `node scripts/check-ghost-deps.mjs` | 幽灵依赖守卫（每包 import 必须声明在自身 package.json） |
 | `node scripts/check-workspaces-order.mjs` | workspaces 数组顺序 == 依赖拓扑断言 |
 | `node scripts/set-version.mjs <ver>` | 包族版本对齐**写入端**（升级版本号就走它，见上面「版本号升级流程」）：把 root `config.faijsVersion` + 全部家族包 `version`（含 publish-frozen 包——冻结的是 npm 上的已发布版本，不是本地 version）+ 全部 @faicad/* registry range 一次改成同一版本线（`--dry-run` 只打印、`--no-lock` 跳过 lock 刷新、`--include-private` 把 fixtures/tests/demo 一起对齐；指向 publish-frozen 包的 range 停在其 npm 冻结线上） |
 | `node scripts/check-lockstep.mjs` | 包族 lockstep 守卫：① 全部家族包 `version` == root `config.faijsVersion`；② @faicad/* registry 依赖 range 指向目标包在 registry 上真实存在的版本线（frozen 包用 npm 冻结线，其余用家族线；防 CDN 解析旧版断图）；③ CDN pin 与 registry 版本一致。`--self-test` 用合成包集自测规则引擎，`--include-private` 让 private 包也纳入检查 |
 | `npx madge --circular packages/*/src` | 包图无环守卫 |
-| `pwsh -NoProfile scripts/ci.ps1` | Windows 全量 CI：lint → typecheck → build → workspace 测试 + stderr 检查 → 守卫 → demo e2e ×2 → pack |
-| `scripts/ci.sh` | Linux/macOS 版；Windows 下会报错提示改用 ps1 |
+| `node scripts/ci.mjs --profile=<profile>` | 统一 CI runner（profile：`static` / `tests` / `pack-smoke` / `pr-fast` / `merge-queue` / `nightly` / `publish`）；根 `npm run ci` = merge-queue、`ci:fast` = pr-fast、`ci:static` = static |
+| `scripts/ci.ps1` / `scripts/ci.sh` | `ci.mjs` 的薄壳转发（如 `scripts/ci.ps1 --profile=static` 或 `scripts/ci.ps1 pr-fast`），不再自带测试/守卫清单 |
+| `node scripts/gen-type-tests.mjs [--write]` | 按 `package.json` `exports` 生成/校验 `tsconfig.type-tests.json` 与全量子路径类型导入冒烟（默认 `--check` 只读比对，已入 `STATIC_GUARDS`） |
+| `./scripts/publish-all.ps1 -DryRun -SkipCI -SkipBuild` | 发布脚本本地 dry-run（跳过 CI 仅限 DryRun；真实发布一律 `next` → registry 冒烟 → `latest`，禁止非 DryRun 传 `-SkipCI`） |
 | `npx tsx packages/core/scripts/faijs-cli.ts check <f.faijs>` | 干跑校验（parse + schema + 引用预检） |
 | `npx tsx packages/core/scripts/faijs-cli.ts run <f.faijs> --out x.stl\|step` | 执行并导出（单链 BREP）；STEP 需要 BREP 链存活 |
 | `npm run doc-sync` | 文档规范全量检查（10 项门禁：inventory、脚本面 JSDoc、链接、换行、双语、类型等价、Mermaid、导出 JSDoc、ts 编译、引用） |

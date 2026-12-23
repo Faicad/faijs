@@ -72,15 +72,13 @@ function lineOf(sf: ts.SourceFile, node: ts.Node): number {
 
 /** Declaration parameter names, as written in source. */
 function declaredParamNames(node: ts.Node): string[] {
-  let body: ts.Node | undefined
-  if (ts.isFunctionDeclaration(node) || ts.isMethodSignature(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node)) {
-    body = node
-  } else if (ts.isVariableDeclaration(node) && node.initializer) {
-    const init = node.initializer
-    if (ts.isFunctionExpression(init) || ts.isArrowFunction(init)) body = init
+  let fn: { parameters: readonly ts.ParameterDeclaration[] } | undefined
+  if (ts.isFunctionLike(node)) fn = node
+  else if (ts.isVariableDeclaration(node) && node.initializer && ts.isFunctionLike(node.initializer)) {
+    fn = node.initializer
   }
-  if (!body) return []
-  return body.parameters
+  if (!fn) return []
+  return fn.parameters
     .map(p => (ts.isIdentifier(p.name) ? p.name.text : null))
     .filter((n): n is string => n !== null && n !== 'params')
 }

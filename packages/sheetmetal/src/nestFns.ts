@@ -98,12 +98,11 @@ function flattenSegment(seg: Segment2D, out: [number, number][]): void {
     const a1 = Math.atan2(seg.end[1] - cy, seg.end[0] - cx);
     const mid = [seg.mid[0] - cx, seg.mid[1] - cy];
     const aMid = Math.atan2(mid[1], mid[0]);
-    let sweep = a1 - a0;
     // Choose the sweep direction that passes through the arc midpoint.
     const norm = (a: number): number => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
     const ccwMid = norm(aMid - a0);
     const ccwEnd = norm(a1 - a0);
-    sweep = ccwMid <= ccwEnd + 1e-9 ? ccwEnd : ccwEnd - 2 * Math.PI;
+    const sweep = ccwMid <= ccwEnd + 1e-9 ? ccwEnd : ccwEnd - 2 * Math.PI;
     const n = 16;
     for (let i = 0; i <= n; i += 1) {
       const a = a0 + (sweep * i) / n;

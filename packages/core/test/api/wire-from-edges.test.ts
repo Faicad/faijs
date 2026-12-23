@@ -32,7 +32,7 @@ import { asPartName } from '../../src/identity'
 import { isWire } from '../../src/api/shape-type'
 import { wireFromEdges } from '../../src/api/wire-from-edges'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
-import type { ExecutionMode } from '../support/modes'
+import type {} from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()

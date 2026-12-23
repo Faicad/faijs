@@ -23,7 +23,7 @@ import {
 } from '@faicad/faijs/sketch'
 import type { SolveOutcome } from '@faicad/faijs/sketch'
 import { createNodePlanegcsSolver } from '@faicad/faijs/sketch/node'
-import { asPartName, type PartName } from '@faicad/faijs/identity'
+import {} from '@faicad/faijs/identity'
 import type { Shape } from '@faicad/faijs/shape/types'
 
 beforeAll(async () => {

@@ -50,7 +50,7 @@
     "yaml": "^2.4.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node ../../scripts/fix-import-extensions.mjs dist",
+    "build": "node ../../scripts/build-clean.mjs . && tsc -p tsconfig.build.json && node ../../scripts/fix-import-extensions.mjs dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint src",
@@ -62,6 +62,6 @@
     "probe:pitfalls": "tsx scripts/kernel-pitfalls-probe.ts",
     "probe:nut": "tsx scripts/kernel-nut-probe.ts",
     "probe:screw": "tsx scripts/kernel-screw-probe.ts",
-    "check:api-coverage": "npx tsx ../../scripts/check-api-test-coverage.ts --package=."
+    "check:api-coverage": "tsx ../../scripts/check-api-test-coverage.ts --package=faijs-fasteners"
   }
 }

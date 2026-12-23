@@ -13,10 +13,7 @@ import { readFileSync } from 'node:fs'
 import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
-import {
-  importAssemblyFromStep, collectLeafParts, releaseAssemblyTree,
-  type ShapeHandle,
-} from '../../src/occt-kernel/occtKernel'
+import { importAssemblyFromStep, collectLeafParts, releaseAssemblyTree } from '../../src/occt-kernel/occtKernel'
 import { loadBrepAssembly } from '../../src/brep/brep-ops'
 
 /** Node Buffer → 正确切片的 ArrayBuffer（小文件 <8KB 时 .buffer 含整池偏移）。 */

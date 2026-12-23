@@ -54,8 +54,8 @@ async function part0Bbox(runtime: ReturnType<typeof createRuntime>, code: string
   expect(geo).toBeTruthy()
   if (!('positions' in geo!)) throw new Error('part0 should carry a mesh payload')
   const pos = geo.positions as Float32Array
-  let min = [Infinity, Infinity, Infinity]
-  let max = [-Infinity, -Infinity, -Infinity]
+  const min = [Infinity, Infinity, Infinity]
+  const max = [-Infinity, -Infinity, -Infinity]
   for (let i = 0; i < pos.length; i += 3) {
     for (let k = 0; k < 3; k++) {
       if (pos[i + k] < min[k]) min[k] = pos[i + k]

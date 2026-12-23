@@ -34,7 +34,7 @@ import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/ru
 import { brepOf, fromBrep } from '../../src/shape'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
-import { faceOnSurface, nonPlanarFace, makeSolid, reverseSurfaceU, outerWire } from '../../src/api/surface-face'
+import { nonPlanarFace, makeSolid, outerWire } from '../../src/api/surface-face'
 import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {

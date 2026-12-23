@@ -1,4 +1,4 @@
-﻿﻿﻿﻿import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ManifoldMeshData } from '@faicad/faijs-mesh/boolean/csg-backend'
 
 // computeSplit 走 Worker + Manifold wasm，单测里替换成可断言的桩

@@ -16,7 +16,7 @@
  */
 import { describe, it, expect, beforeAll } from 'vitest'
 import { text } from '@faicad/faijs-mesh/extra/mesh/primitives'
-import { setupTestFont } from '@faicad/faijs/brep/text/fontTestHelper'
+import { setupTestFont } from '../../../../core/src/brep/text/fontTestHelper'
 
 beforeAll(async () => {
   await setupTestFont()

@@ -12,7 +12,7 @@
  * must not throw on the already-present stmt.
  */
 import { describe, it, expect, beforeAll } from 'vitest'
-import { createRuntime, registerOcctBrepEngine } from '@faicad/faijs'
+import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { asStmtId } from '@faicad/faijs/identity'
 import { runtimeLineage } from '@faicad/faijs/topology/naming/lineage'

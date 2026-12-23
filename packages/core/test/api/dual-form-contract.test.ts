@@ -29,7 +29,7 @@ function defaultPorts(): HostPorts {
 }
 
 /** 以指定后端模式执行源码，取 part0 的 mesh Shape（执行失败直接抛）。 */
-async function runShape(code: string, mode: 'mesh' | 'brep'): Promise<Shape> {
+async function runShape(code: string, _mode: 'mesh' | 'brep'): Promise<Shape> {
   const rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
   const result = await rt.execute(code)
   if (result.failedAt) {

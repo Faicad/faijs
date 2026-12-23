@@ -14,7 +14,7 @@
 
 import { describe, it, expect, beforeAll } from 'vitest'
 import { registerOcctBrepEngine } from '@faicad/faijs/brep/engine/adapters/occt'
-import { createNodePorts } from '@faicad/faijs/node-host'
+import { createNodePorts } from '../../src/node-host/index'
 import { createEditorRuntime } from '../support/editor-ops'
 import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
 

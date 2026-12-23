@@ -26,7 +26,7 @@ import type { Shape } from '../../src/shape/types'
 import { asPartName } from '../../src/identity'
 import { isShell, isFace } from '../../src/api/shape-type'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
-import type { ExecutionMode } from '../support/modes'
+import type {} from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()

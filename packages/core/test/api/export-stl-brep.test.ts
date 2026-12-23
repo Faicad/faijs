@@ -35,7 +35,7 @@ import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
 import { getBrepApi } from '../../src/brep/handle-bridge'
-import { getBrepEngine } from '../../src/brep/engine/registry'
+import {} from '../../src/brep/engine/registry'
 import {
   configureBackends, CONTRACT_VERSION, HostUnsupportedError, type Backends,
 } from '../../src/runtime-state'
@@ -69,7 +69,7 @@ async function useOcct(): Promise<void> {
   await registerOcctBrepEngine()
 }
 
-function makeRuntime(mode: ExecutionMode): CadRuntime {
+function makeRuntime(_mode: ExecutionMode): CadRuntime {
   return new CadRuntime(hostPorts('node'), { cad: createApiNamespaceWithEditorOps() })
 }
 

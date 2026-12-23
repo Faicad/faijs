@@ -37,7 +37,7 @@ function defaultPorts(): HostPorts {
 type Backend = 'vm' | 'interpreter'
 const BACKENDS: readonly Backend[] = ['vm', 'interpreter']
 
-function makeRuntime(mode: 'mesh' | 'auto' = 'mesh', execBackend: Backend = 'vm'): CadRuntime {
+function makeRuntime(_mode: 'mesh' | 'auto' = 'mesh', execBackend: Backend = 'vm'): CadRuntime {
   return new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() }, { execBackend })
 }
 

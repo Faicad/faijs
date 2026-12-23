@@ -46,9 +46,10 @@
     "vitest": "*"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node ../../scripts/fix-import-extensions.mjs dist",
+    "build": "node ../../scripts/build-clean.mjs . && tsc -p tsconfig.build.json && node ../../scripts/fix-import-extensions.mjs dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "check:api-coverage": "tsx ../../scripts/check-api-test-coverage.ts --package=cli"
   }
 }

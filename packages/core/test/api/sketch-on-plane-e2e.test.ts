@@ -34,7 +34,7 @@ import { roundedRectangleBlueprint } from '../../src/geometry2d/canned-blueprint
 import { Blueprint } from '../../src/geometry2d/blueprint'
 import { BaseSketcher2d } from '../../src/geometry2d/pen-sketcher'
 import { buildShapeFromBlueprints, buildSketchOnPlaneWith, resolvePlane } from '../../src/api/sketch-on-plane'
-import type { ExecutionMode } from '../support/modes'
+import type {} from '../support/modes'
 
 beforeAll(async () => {
   await initOcctWasm()

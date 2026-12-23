@@ -22,7 +22,7 @@ import { configureBackends, CONTRACT_VERSION, type Backends } from '../../../src
 import { box, sphere, cylinder, cone } from '../../../src/api/primitives'
 import { shapeInfo, faceDetails } from '../../../src/api/measure-query'
 import { measureVolume } from '../../../src/api/generated/measurement'
-import { brepOf } from '../../../src/shape'
+import {} from '../../../src/shape'
 
 beforeAll(async () => {
   await registerOcctBrepEngine()

@@ -15,7 +15,7 @@
  *    `customInitFn` takes precedence, so the branch is never reached).
  */
 import { describe, it, expect } from 'vitest'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
 
@@ -29,7 +29,7 @@ function stripComments(text: string): string {
 }
 
 /** All import/export specifiers (static + dynamic) found in a file. */
-function specifiersOf(text: string): string[] {
+function _specifiersOf(text: string): string[] {
   const code = stripComments(text)
   const specifiers: string[] = []
   const patterns = [

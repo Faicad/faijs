@@ -2,13 +2,13 @@
  * P1-9 exportStep quiet default / quiet:false compatibility.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
-import { CadRuntime } from '../../src/cad-runtime/runtime'
+import {} from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import { createEditorRuntime } from '../support/editor-ops'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
+import {} from '../support/editor-ops'
 import { asPartName } from '../../src/identity'
 import type { Shape } from '../../src/shape/types'
 

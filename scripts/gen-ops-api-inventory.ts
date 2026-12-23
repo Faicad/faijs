@@ -434,7 +434,8 @@ function chapterFromArgSpec(entry: ArgSpecEntry): Chapter | null {
     `自动派生自 \`api/surface/arg-spec.ts\`（module \`${entry.module ?? 'topology'}\`）——生成 op 无手写 JSDoc 契约。`,
   )
   if (manifest?.engines?.length) notes.push(`**平台限定**：仅 \`${manifest.engines.join('` / `')}\` 引擎（缺能力时执行前静态报错，不回退）。`)
-  if (entry.capabilities?.length) notes.push(`内核能力依赖：${entry.capabilities.map((c) => `\`${c}\``).join('、')}。`)
+  const entryCapabilities = (entry as unknown as { capabilities?: string[] }).capabilities
+  if (entryCapabilities?.length) notes.push(`内核能力依赖：${entryCapabilities.map((c: string) => `\`${c}\``).join('、')}。`)
   if (entry.source) notes.push(`实现：\`${entry.source}\`。`)
   if (manifest?.paramDims && Object.keys(manifest.paramDims).length > 0) {
     notes.push(`参数量纲：${Object.entries(manifest.paramDims).map(([k, v]) => `\`${k}\`→\`${v}\``).join('、')}。`)

@@ -36,7 +36,7 @@ const NAMING = { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } a
 export const contractVersion = CONTRACT_VERSION
 
 /** 12-vertex cube mesh (raw MeshData; the wrapper calls solid() on it). */
-function cubeMesh(size: number): { positions: Float32Array; indices: Uint32Array } {
+function _cubeMesh(size: number): { positions: Float32Array; indices: Uint32Array } {
   const s = size / 2
   const positions = new Float32Array([
     -s, -s, -s, s, -s, -s, s, s, -s, -s, s, -s,

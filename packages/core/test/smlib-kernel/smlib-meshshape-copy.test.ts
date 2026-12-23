@@ -59,7 +59,7 @@ function analyzeMesh(solid: BrepHandle): MeshDiag {
   const q = (v: number) => Math.round(v * 1000)
   let meshArea = 0
   let signedVolume = 0
-  let windingViolations = 0
+  const windingViolations = 0
   let degenerateTris = 0
   let zeroVerts = 0
   for (let i = 0; i < positions.length; i += 3) {

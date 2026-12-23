@@ -311,10 +311,12 @@ export function languageSwitcherTargets(counterpart: string): string[] {
 }
 
 /** Generated English sources cannot carry a switcher without making their generator stale. */
+const GENERATED_SOURCE_PATHS: string[] = [
+  // Add generated document paths here when faijs has script-generated docs.
+]
+
 export function requiresSourceLanguageSwitcher(source: string): boolean {
-  return ![
-    // Add generated document paths here when faijs has script-generated docs.
-  ].includes(source)
+  return !GENERATED_SOURCE_PATHS.includes(source)
 }
 
 /** Collect the ordered structural signature, skipping accepted switcher targets. */

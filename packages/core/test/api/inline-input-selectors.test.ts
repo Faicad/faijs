@@ -24,7 +24,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { cliRun } from '../../src/node-host/cli'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
+import { ensureTestFontLoader } from '../../src/brep/text/fontTestHelper'
 
 /** CLI 测试：cad 命名空间已内置 createRuntime，无需额外注入。 */
 const CAD_LIBS = undefined

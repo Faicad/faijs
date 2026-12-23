@@ -1,33 +1,18 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
+  merge_group:
 
-# Keep this workflow STEP-ALIGNED with scripts/ci.ps1 (local Windows CI).
-# Both pipelines must run the same logical stages in the same order:
-#   lint -> typecheck(root+workspaces) -> build -> per-package tests
-#   (+stderr zero tolerance + gears subset + test:install) -> guards ->
-#   demo e2e x2 -> doc-sync -> pack.
-# If you add/remove/reorder a step here, mirror it in ci.ps1 (and vice versa).
-# History:
-#   - demo tests repeatedly failed on CI because this file lacked the build step
-#     while ci.ps1 had it — demo consumes @faicad/* via workspace dist.
-#   - 2026-10-14: this file still listed the packages deleted by the 2026-10-13
-#     merge (faijs-sketch / faijs-extra / faijs-draw are now part of core), and
-#     its guard list / per-package budgets / stderr scan had drifted from ci.ps1.
-#     Rewritten to mirror ci.ps1 1/9..9/9 exactly.
+# All logical stages, package lists, guard lists and budgets live in ONE place:
+# scripts/quality-manifest.mjs executed by scripts/ci.mjs (same entry as local
+# ci.ps1 / ci.sh). This workflow must NOT duplicate package or guard lists here.
 jobs:
-  build-and-test:
-    strategy:
-      matrix:
-        os: [ubuntu-latest]
-        node-version: [24]
-
-    runs-on: ${{ matrix.os }}
-
+  ci:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,155 +20,20 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: 24
           cache: npm
 
       - run: npm ci
 
-      # npm has a bug where `npm ci` skips platform-specific optional deps
-      # (npm/cli#4828) when the lockfile was generated on another OS — the demo
-      # e2e dev server (rollup/vite) then fails with "Cannot find module
-      # @rollup/rollup-linux-x64-gnu". Install it explicitly, version-matched to
-      # the lockfile's rollup.
+      # npm optional-deps platform bug (npm/cli#4828): ensure Linux rollup native
+      # binary is present for the demo build/preview steps.
       - name: Install Linux rollup native dep (npm optional-deps bug)
-        if: runner.os == 'Linux'
         run: npm i --no-save "@rollup/rollup-linux-x64-gnu@$(node -p "require('./package-lock.json').packages['node_modules/rollup'].optionalDependencies['@rollup/rollup-linux-x64-gnu']" 2>/dev/null || echo 4.63.1)"
 
-      # multi-version brepkit tests load unpacked wasm kernels from
-      # _test-kernels/ (gitignored); fetch them after a clean checkout.
-      - name: Fetch test brepkit-wasm kernels
-        run: node scripts/fetch-test-kernels.mjs
-
-      # 1/9
-      - name: Lint
-        run: npm run lint
-
-      # 2/9
-      - name: Typecheck (root + workspaces)
+      - name: Run CI (pr-fast on PR, merge-queue on main/merge_group)
         run: |
-          npm run typecheck
-          npm run typecheck --workspaces --if-present
-
-      # 3/9 — build every dist needed before tests: demo consumes @faicad/*
-      # through each package's dist/ (no src aliases), and per-package pretest
-      # builds (cq-compat-compare) resolve @faicad/* via node_modules -> dist.
-      # A fresh checkout has nothing until this runs.
-      # `npm run build` = core -> viewer -> sheetmetal -> gears (see root package.json).
-      - name: Build (core → viewer → sheetmetal → gears)
-        run: npm run build
-
-      # 4/9 — per-package tests, each under its own hard process watchdog budget
-      # (a synchronously deadlocked native test freezes vitest's own timers, so
-      # the budget is enforced by scripts/run-tests-with-watchdog.mjs). faijs-gears
-      # only runs its lightweight core subset (full BREP parity suite >900s, never
-      # fit for CI). Any `stderr |` line in test output fails the job (zero
-      # tolerance, same rule as ci.ps1 — ANSI stripped first: vitest colourises the
-      # reporter header, so the raw line is "\e[90mstderr\e[2m | <file> > <test>").
-      - name: Test workspaces (per package, stderr zero tolerance)
-        run: |
-          set -o pipefail
-          packages=(
-            "@faicad/faijs"
-            "@faicad/sheetmetal"
-            "@faicad/faijs-gears"
-            "@faicad/faijs-fasteners"
-            "@faicad/faijs-tests"
-            "@faicad/faijs-demo"
-          )
-          gears_subset="test/index.test.ts test/profile.test.ts test/new-gear-math.test.ts test/spur-gear-build.test.ts"
-          # Budgets mirror `$testBudgetOverrides` in scripts/ci.ps1 — ONE table, two
-          # pipelines. 2026-11-11 calibration (4-core box, 454 core test files):
-          # @faicad/faijs needs ~910s, so the old shared 300s budget always killed it;
-          # @faicad/faijs-tests finishes 84/86 files in 300s and needs ~350s.
-          # 1500s for core is 实测 × ~1.6 — a deadlock still trips it (that is a
-          # zero-progress state, not a slow one).
-          default_budget=300000
-          core_budget=1500000
-          fasteners_budget=600000
-          tests_budget=600000
-          failed=0
-          : > vitest-ci.log
-          for pkg in "${packages[@]}"; do
-            budget=$default_budget
-            if [ "$pkg" = "@faicad/faijs" ]; then budget=$core_budget; fi
-            if [ "$pkg" = "@faicad/faijs-fasteners" ]; then budget=$fasteners_budget; fi
-            if [ "$pkg" = "@faicad/faijs-tests" ]; then budget=$tests_budget; fi
-            echo "::group::tests $pkg (budget=${budget}ms)"
-            if [ "$pkg" = "@faicad/faijs-gears" ]; then
-              (cd packages/faijs-gears && node ../../scripts/run-tests-with-watchdog.mjs --budget-ms "$budget" --cwd packages/faijs-gears -- npx vitest run $gears_subset) | tee -a vitest-ci.log
-            else
-              node scripts/run-tests-with-watchdog.mjs --budget-ms "$budget" -- npm run test -w "$pkg" | tee -a vitest-ci.log
-            fi
-            rc=$?
-            echo "::endgroup::"
-            if [ $rc -ne 0 ]; then
-              echo "::error::tests failed in $pkg"
-              failed=1
-            fi
-          done
-          # Zero stderr tolerance: any test writing "stderr |" lines fails CI.
-          # Strip ANSI SGR sequences before matching (see step comment above).
-          if sed -E 's/\x1b\[[0-9;]*m//g' vitest-ci.log | grep -E '^stderr \|'; then
-            echo "::error::Tests produced stderr output — all test stderr must be resolved."
-            failed=1
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node scripts/ci.mjs --profile=pr-fast
+          else
+            node scripts/ci.mjs --profile=merge-queue
           fi
-          rm -f vitest-ci.log
-          exit $failed
-
-      # 4/9 (publish-state smoke) — core owns the published face after the
-      # 2026-10-13 merge (sketch/extra/draw are no longer separate packages).
-      - name: faijs test:install (publish-state smoke)
-        run: node scripts/run-tests-with-watchdog.mjs --budget-ms 600000 -- npm run test:install -w @faicad/faijs
-
-      # 5/9 — mirrors ci.ps1 `5/9` in order and coverage.
-      - name: Guards (ghost deps / workspace order / lockstep / facade / cycles / platform imports / lib layering / api surface / dist sync / no-brepjs / lib language / test fs scope / tsconfig paths / op dims / api test coverage)
-        run: |
-          node scripts/check-ghost-deps.mjs
-          node scripts/check-workspaces-order.mjs
-          node scripts/check-lockstep.mjs
-          node scripts/check-facade.mjs
-          npx madge --circular packages/core/src
-          node scripts/check-platform-imports.mjs
-          node scripts/check-lib-layering.mjs
-          node scripts/api-surface-snapshot.mjs
-          node scripts/check-dist-sync.mjs
-          node scripts/check-core-no-brepjs.mjs
-          node scripts/check-lib-src-language.mjs
-          node scripts/check-test-fs-scope.mjs
-          node scripts/check-tsconfig-paths.mjs
-          node scripts/check-op-dims.mjs
-          for pkg in core sheetmetal faijs-gears faijs-fasteners faijs-viewer; do
-            npx tsx scripts/check-api-test-coverage.ts --package=$pkg
-          done
-
-      # 6/9
-      - name: Demo e2e (dev server, workspace dist)
-        working-directory: packages/demo
-        run: |
-          npm ci
-          # demo's npm ci re-resolves the shared root node_modules and again
-          # drops the platform-specific rollup native dep (npm/cli#4828) —
-          # reinstall it after, version-matched to the lockfile.
-          npm i --no-save "@rollup/rollup-linux-x64-gnu@$(node -p "require('../../package-lock.json').packages['node_modules/rollup'].optionalDependencies['@rollup/rollup-linux-x64-gnu']" 2>/dev/null || echo 4.63.1)"
-          npx playwright install --with-deps chromium
-          npm run test:e2e
-
-      # 7/9
-      - name: Demo e2e preview (CDN importmap)
-        working-directory: packages/demo
-        run: npm run test:e2e:preview
-
-      # The demo e2e steps run npm inside packages/demo, which re-resolves the
-      # shared root node_modules down to the demo subtree (npm/cli#4828 family)
-      # and drops root devDependencies (e.g. mdast-util-from-markdown for
-      # doc-sync). Restore the full workspace install before the doc steps.
-      - name: Restore root node_modules after demo e2e
-        run: npm ci
-
-      # 8/9
-      - name: Doc sync
-        run: npm run doc-sync
-
-      # 9/9
-      - name: npm pack (root packability)
-        run: npm pack

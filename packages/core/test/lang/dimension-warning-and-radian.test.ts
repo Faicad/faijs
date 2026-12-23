@@ -54,7 +54,7 @@ describe('PI 常量：按弧度解释（默认基准即弧度）', () => {
     const r = runtime.check(CODE)
     expect(r.errors).toEqual([])
     expect(r.warnings).toEqual([])
-    const meta = extractMetadata(CODE, {
+    const _meta = extractMetadata(CODE, {
       defaultNs: 'cad',
       security: 'strict',
       opDims: runtime.getOpDims(),

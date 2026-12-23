@@ -24,7 +24,7 @@
  * would otherwise allow everything) with the same check.
  *
  * The Node branches touch `node:` builtins, so they are reached only through
- * dynamic `import(/* @vite-ignore *​/)` calls behind an `inNodeEnv()` guard —
+ * dynamic import calls annotated with `@vite-ignore` behind an `inNodeEnv()` guard —
  * the same pattern `ensureSketchSolver` uses in `open-fai-zip.ts`. A browser
  * bundler never bundles the `node:` branch into a shipped chunk.
  */

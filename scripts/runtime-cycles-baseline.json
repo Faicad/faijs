@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "description": "Known runtime value-import SCCs in packages/core/src (monotonically non-increasing; SCC member sets may only shrink).",
+  "sourceModuleCount": 529,
+  "sccs": [
+    [
+      "packages/core/src/api/appearance.ts",
+      "packages/core/src/api/cadquery-selectors/borrow-bridge.ts",
+      "packages/core/src/api/cadquery-selectors/edge.ts",
+      "packages/core/src/api/cadquery-selectors/entity.ts",
+      "packages/core/src/api/cadquery-selectors/face.ts",
+      "packages/core/src/api/cadquery-selectors/index.ts",
+      "packages/core/src/api/cadquery-selectors/resolve.ts",
+      "packages/core/src/api/geom.ts",
+      "packages/core/src/api/internal/dual-form-args.ts",
+      "packages/core/src/api/selection.ts",
+      "packages/core/src/brep/handle-bridge.ts",
+      "packages/core/src/brep/shape-bbox.ts",
+      "packages/core/src/define-op.ts",
+      "packages/core/src/op-trace.ts",
+      "packages/core/src/sdk.ts",
+      "packages/core/src/shape.ts",
+      "packages/core/src/sketch/builder.ts",
+      "packages/core/src/topology/evolution-query.ts"
+    ],
+    [
+      "packages/core/src/api/profile.ts",
+      "packages/core/src/api/sketch-on-plane.ts"
+    ]
+  ]
+}

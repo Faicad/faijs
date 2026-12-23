@@ -8,7 +8,7 @@
  * 3. `count` / `index` / `dir` 是纯数/方向 → 不因裸数字告警。
  */
 import { describe, it, expect } from 'vitest'
-import { extractMetadata, type OpDimMap } from '@faicad/faijs/lang/metadata-extractor'
+import { extractMetadata, type OpDimMap } from '../../src/lang/metadata-extractor'
 import { sketchDimSpec } from '../../src/sketch/dim-spec.js'
 
 const opDims: OpDimMap = { 'cad.createSketch': { spec: sketchDimSpec() } }

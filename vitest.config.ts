@@ -1,34 +1,31 @@
 import { defineConfig } from 'vitest/config'
-import { resolve } from 'node:path'
 
 export default defineConfig({
-  resolve: {
-    alias: [
-      // M7：包名解析到活源码（不经 dist）。前缀匹配：'@faicad/faijs/sdk' → src/sdk.ts。
-      { find: '@faicad/faijs', replacement: resolve(__dirname, 'packages/core/src') },
-      { find: '@faicad/faijs', replacement: resolve(__dirname, 'src') },
-      { find: '@', replacement: resolve(__dirname, 'src') },
-    ],
-  },
+  // 根配置只做 projects 分发，让每个包按自己的 vitest.config.ts（含 alias）跑；
+  // projects 列表与 scripts/quality-manifest.mjs 的 TEST_PACKAGES (vitestProject) 对齐，
+  // 由 check-ci-test-coverage.mjs 守卫。CI 逐包隔离执行走 `node scripts/ci.mjs`（带外部
+  // 进程级看门狗与 stderr 零容忍）；直接 `npx vitest run` 会跨项目并发跑全部 projects。
   test: {
-    // Monorepo：测试分布在各 workspace 包内（根 src/ 无测试），各包 alias 不同
-    // （sheetmetal/cq-compat/faijs-gears/tests 均有自定义解析），根配置只做
-    // projects 分发，让每个包按自己的配置（含 alias）跑。
+    allowOnly: false,
     projects: [
       'packages/core',
+      'packages/mesh',
       'packages/sheetmetal',
-      'packages/demo',
+      'packages/faijs-gears',
+      'packages/faijs-viewer',
+      'packages/faijs-fasteners',
+      'packages/cam',
+      'packages/cli',
+      'packages/cq-compat-compare',
       'packages/tests',
-      // 注意：不包含 packages/faijs-gears —— 较重，
-      // 用户明确要求根目录测试忽略它（各包仍可单独 `npm test -w <pkg>` 运行）。
-      // faijs-cadquery 与 faijs-freecad 已拆分为独立仓库（2026-10-05），不再在此列。
+      'packages/demo',
     ],
     testTimeout: 300000,
     hookTimeout: 300000,
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.ts', 'packages/*/src/**/*.ts'],
-      exclude: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'src/index.ts', 'src/browser.ts', 'src/node.ts', 'src/csg.ts', 'src/sdf.ts'],
+      include: ['packages/*/src/**/*.ts'],
+      exclude: ['packages/*/src/**/*.test.ts'],
       reporter: ['text', 'html'],
     },
   },

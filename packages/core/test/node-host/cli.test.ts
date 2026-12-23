@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { cliCheck, cliRun, cliView, cliMain, parseArgs, selectExportableTerminals, isExportableSolid } from '../../src/node-host/cli'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
+import { ensureTestFontLoader } from '../../src/brep/text/fontTestHelper'
 
 // CLI 测试：cad 命名空间已内置 createRuntime，无需额外注入
 const CAD_LIBS = undefined

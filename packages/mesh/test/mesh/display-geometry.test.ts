@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { displayGeometryOf } from '@faicad/faijs/display/display-geometry'
+import { displayGeometryOf } from '../../../core/src/display/display-geometry'
 import { BREP_TESS } from '@faicad/faijs/shape/types'
 
 const boxPositions = new Float32Array([

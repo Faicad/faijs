@@ -62,11 +62,11 @@ const CAP_PAGES = 2048
 /** L1 精化目标（= weapp 现状档）：2π/32 + 0.1mm。 */
 const L1: TessellationDensity = { angularDeflection: (2 * Math.PI) / 32, linearDeflection: 0.1 }
 
-/* eslint-disable no-console */
+
 const log = (msg: string): void => {
   console.log(msg)
 }
-/* eslint-enable no-console */
+
 
 function readScript(path: string): string {
   return readFileSync(path, 'utf8')

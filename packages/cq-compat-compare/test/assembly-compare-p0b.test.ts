@@ -43,7 +43,7 @@ beforeAll(async () => {
   }
   const s = brepOf(small)
   const b = brepOf(big)
-  const sMoved = kernel.translate(s, 100, 0, 0)
+  const _sMoved = kernel.translate(s, 100, 0, 0)
   const bMoved = kernel.translate(b, 100, 0, 0)
 
   // fileA: 小盒@原点, 大盒@100

@@ -4,6 +4,7 @@ import { initOCCT } from './setup.js';
 import {measureVolume, isValid} from '@faicad/faijs/api';
 import { authorPart } from '../src/authorFns.js';
 import { autoMiterCorner, miterCut } from '../src/miterFns.js';
+import { miter } from '../src/api.js';
 
 beforeAll(async () => {
   await initOCCT();
@@ -153,6 +154,10 @@ describe('miter — two-flange corner', async () => {
 
     const cut = await miterCut(result.value, { origin: [20, 20, 0], normal: [1, 1, 0] });
     expect(cut.ok).toBe(true);
+
+    // Public api.ts wrapper `miter` (previously only miterCutFn was called directly).
+    const viaApi = await miter(result.value, { origin: [20, 20, 0], normal: [1, 1, 0] });
+    expect(viaApi.ok).toBe(true);
     if (!cut.ok) return;
     expect(cut.value.solid).toBeDefined();
     if (cut.value.solid === undefined) return;

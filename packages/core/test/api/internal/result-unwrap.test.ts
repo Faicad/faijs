@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { isResultLike, OpError, toOpError, unwrapResult } from '../../../src/api/internal/result-unwrap'
+import { isResultLike, OpError, toOpError, toOpFailure, unwrapResult } from '../../../src/api/internal/result-unwrap'
 
 describe('isResultLike', () => {
   it('recognizes Ok/Err records structurally, nothing else', () => {
@@ -76,5 +76,35 @@ describe('toOpError (impl exceptions stay plain Errors — bugs propagate)', () 
     const out = toOpError('myOp', 'boom')
     expect(out).not.toBeInstanceOf(OpError)
     expect(out.message).toBe('[faijs/op] myOp: E_OP_FAILED: boom')
+  })
+})
+
+describe('toOpFailure — statement-boundary OpError carrier', () => {
+  it('keeps explicit .code and propagates cause / hint / docsRef', () => {
+    const src = Object.assign(new Error('radius too large'), {
+      code: 'E_FILLET_RADIUS_TOO_LARGE',
+      hint: 'reduce radius',
+      docsRef: '#fillet',
+    })
+    const out = toOpFailure('fillet', src)
+    expect(out).toBeInstanceOf(OpError)
+    expect(out.code).toBe('E_FILLET_RADIUS_TOO_LARGE')
+    expect(out.op).toBe('fillet')
+    expect(out.message).toBe('[faijs/op] fillet: E_FILLET_RADIUS_TOO_LARGE: radius too large')
+    expect(out.hint).toBe('reduce radius')
+    expect(out.docsRef).toBe('#fillet')
+  })
+
+  it('extracts E_CODE embedded in a bare Error message without double-prefixing', () => {
+    const out = toOpFailure('chamfer', new Error('E_CHAMFER_NO_EDGES: no edges matched the selector'))
+    expect(out).toBeInstanceOf(OpError)
+    expect(out.code).toBe('E_CHAMFER_NO_EDGES')
+    expect(out.message).toBe('[faijs/op] chamfer: E_CHAMFER_NO_EDGES: no edges matched the selector')
+  })
+
+  it('falls back to E_OP_FAILED when neither code nor message carries an E_ code', () => {
+    expect(toOpFailure('myOp', new Error('plain failure')).code).toBe('E_OP_FAILED')
+    expect(toOpFailure('myOp', new Error('plain failure')).message).toBe('[faijs/op] myOp: E_OP_FAILED: plain failure')
+    expect(toOpFailure('myOp', 'boom').code).toBe('E_OP_FAILED')
   })
 })

@@ -26,7 +26,7 @@ import type { Shape } from '../../src/shape/types'
 import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getBrepApi } from '../../src/brep/handle-bridge'
-import { brepOf } from '../../src/shape'
+import {} from '../../src/shape'
 import { createApiNamespace } from '../../src/api/api-namespace'
 import { TopoRefError } from '../../src/topology/naming'
 import {
@@ -35,7 +35,7 @@ import {
   resolveSelectorToVertexPts,
 } from '../../src/api/selectors-to-refs'
 import { faceRef } from '../../src/api/face-ref'
-import type { ExecutionMode } from '../support/modes'
+import type {} from '../support/modes'
 
 let kernel: ReturnType<typeof getBrepApi>
 

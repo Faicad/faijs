@@ -9,13 +9,13 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import * as entry from './script-globals'
+import * as entry from '../src/script-globals'
 import {
   S4_SAFE_GLOBALS,
   RESERVED_UNIT_NAMES,
   isSafeGlobalIdent,
-} from './lang/security-scanner'
-import { SCRIPT_UNIT_NAMES } from './units'
+} from '../src/lang/security-scanner'
+import { SCRIPT_UNIT_NAMES } from '../src/units'
 
 describe('script-globals entry（A2）：对外查询入口与唯一判定入口同源', () => {
   it('转发同一份名单对象（防复制/漂移）', () => {

@@ -743,8 +743,16 @@ export class CadRuntime {
   /** 无 IR 执行器（DirectExecutor，T5 后唯一执行路径） */
   private readonly directExecutor: DirectExecutor
 
-  /** 实例 id（仅用于 C1 并发错误信息里的定位，不参与任何语义判定）。 */
+  /** 实例 id（用于 C1 全局执行态锁归属判定与错误定位）。 */
   private readonly runtimeId = nextRuntimeId++
+
+  /**
+   * 同实例外部并发调用的 FIFO 串行队列尾指针与在队深度。
+   * 同一实例的 execute/append/update/retessellate 共用持久 ctx / statementCache /
+   * solidCache，绝不能让两个外部调用交错执行；排队串行化避免同实例并发串扰与竞态。
+   */
+  private execQueueTail: Promise<unknown> = Promise.resolve()
+  private execQueueDepth = 0
 
   /** 安全策略档位（透传给 extractMetadata 与 DirectExecutor；缺省 'strict'） */
   private readonly securityPolicy: SecurityPolicy
@@ -1202,32 +1210,58 @@ export class CadRuntime {
   // ── 公开入口：execute / append / update（输入一律是代码文本，IR 在引擎内部） ──
 
   /**
-   * 取全局执行态锁并运行 `fn`（C1）。跨实例并发 → 抛 {@link RuntimeConcurrentError}；
-   * 本实例重入（update 内部落到 executeDirectText/appendDirectText）放行。
+   * 取全局执行态锁并运行 `fn`（C1 + 同实例外部并发 FIFO 串行化）。
+   * - 跨实例并发 → 抛 {@link RuntimeConcurrentError}（`E_RUNTIME_CONCURRENT`）。
+   * - 同实例外部并发调用 → 进入本实例 FIFO 队列依次执行，不交错（共享持久 ctx /
+   *   currentStmt / pending* 队列不再互相串扰）。排队期间锁由本实例连续持有，避免
+   *   队首释放锁与下一任务取锁之间的微任务窗口被其它 runtime 插入。
+   * - 内部增量路径（updateIncremental 等）走 executeDirectText/appendDirectText 直接调用，
+   *   不重复进入本方法，故同实例 FIFO 不会与内部调用死锁。
    *
-   * 刻意**同步**取锁（不在取锁前 await）：这样 `runtimeA.execute(...)` 尚未 await 时
-   * 紧接着调 `runtimeB.execute(...)` 必然被拒绝，行为可确定、可测试。
-   * @param entry - 入口名（execute / append / update），仅用于错误信息。
+   * 空闲实例刻意**同步**取锁（在第一个 await 前设置 executingRuntimeId）：这样
+   * `runtimeA.execute(...)` 尚未 await 时紧接着调 `runtimeB.execute(...)` 必然被拒绝，
+   * 行为可确定、可测试。
+   * @param entry - 入口名（execute / append / update / retessellate），仅用于错误信息。
    * @param fn - 实际执行体。
-   * @returns fn 的结果；无论成功失败都释放锁（finally）。
+   * @returns fn 的结果；队列排空后释放全局锁。
    */
-  private async withExecutionLock<T>(entry: string, fn: () => Promise<T>): Promise<T> {
+  private withExecutionLock<T>(entry: string, fn: () => Promise<T>): Promise<T> {
     if (executingRuntimeId !== null && executingRuntimeId !== this.runtimeId) {
       throw new RuntimeConcurrentError(executingRuntimeId, this.runtimeId, entry)
     }
-    const reentrant = executingRuntimeId === this.runtimeId
-    if (!reentrant) {
+
+    const schedule = (startBody: () => Promise<T>): Promise<T> => {
+      this.execQueueDepth++
+      const releaseIfDrained = () => {
+        this.execQueueDepth--
+        if (this.execQueueDepth === 0 && executingRuntimeId === this.runtimeId) {
+          executingRuntimeId = null
+          executingEntry = null
+        }
+      }
+      const p = startBody().then(
+        (v) => { releaseIfDrained(); return v },
+        (e) => { releaseIfDrained(); throw e },
+      )
+      this.execQueueTail = p.then(() => undefined, () => undefined)
+      return p
+    }
+
+    if (this.execQueueDepth === 0) {
+      // 空闲实例：同步持锁并立即启动 fn（与旧行为一致，C1 同步拒绝跨实例并发）。
       executingRuntimeId = this.runtimeId
       executingEntry = entry
+      return schedule(() => {
+        try { return fn() } catch (e) { return Promise.reject(e) }
+      })
     }
-    try {
-      return await fn()
-    } finally {
-      if (!reentrant) {
-        executingRuntimeId = null
-        executingEntry = null
-      }
-    }
+
+    // 同实例已有在队/在跑任务：排到队尾 FIFO 执行，锁在连续执行段内不释放。
+    const prevTail = this.execQueueTail
+    return schedule(() => prevTail.then(() => {
+      executingEntry = entry
+      return fn()
+    }))
   }
 
   /** 当前执行态持有者的入口名（诊断；无持有者时 null）。 */

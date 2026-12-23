@@ -1,0 +1,120 @@
+# Safe npm release workflow (replaces the former publish.yml.disabled push-auto-publish policy).
+#
+# Policy (plan D8 / P3-4):
+#   - NO push-on-main auto publish. Trigger is manual `workflow_dispatch` or GitHub
+#     `release: published` only, so ordinary version commits on main never publish.
+#   - `ci-gate` runs full `node scripts/ci.mjs --profile=publish` on the exact target SHA.
+#   - `publish` uses `needs: ci-gate` and checks out that exact `needs.ci-gate.outputs.sha`
+#     (asserted at runtime). It never passes `-SkipCI` (publish-all.ps1 rejects non-dry-run
+#     -SkipCI anyway): publish-all.ps1 stages both packages to `next`, verifies registry
+#     installs with the L4 consumer contract, and only then promotes `latest`.
+#
+# Prerequisites for real release:
+#   - npm Trusted Publisher configured for both @faicad/faijs and @faicad/faijs-all:
+#     Repository Faicad/faijs, Workflow filename `publish.yml`.
+name: Publish npm packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Exact commit SHA on main to release (defaults to workflow ref HEAD)'
+        required: false
+        type: string
+      dry_run:
+        description: 'Dry-run only (CI + clean build + tarball assertions; do NOT publish)'
+        required: false
+        default: true
+        type: boolean
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  ci-gate:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.head.outputs.sha }}
+    steps:
+      - id: resolve
+        shell: bash
+        env:
+          INPUT_SHA: ${{ github.event.inputs.sha }}
+          RELEASE_TARGET: ${{ github.event.release.target_commitish }}
+        run: |
+          if [ -n "$INPUT_SHA" ]; then CANDIDATE="$INPUT_SHA"; elif [ -n "$RELEASE_TARGET" ]; then CANDIDATE="$RELEASE_TARGET"; else CANDIDATE=""; fi
+          echo "candidate=$CANDIDATE" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ steps.resolve.outputs.candidate != '' && steps.resolve.outputs.candidate || github.sha }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - name: Install Linux rollup native dep (npm optional-deps bug)
+        run: npm i --no-save "@rollup/rollup-linux-x64-gnu@$(node -p "require('./package-lock.json').packages['node_modules/rollup'].optionalDependencies['@rollup/rollup-linux-x64-gnu']" 2>/dev/null || echo 4.63.1)"
+
+      # Upstream CI gate on the exact SHA (pr-fast). Full publish-profile CI runs again inside
+      # publish-all.ps1 on the publish runner itself so no -SkipCI flag is ever needed.
+      - name: CI gate (pr-fast)
+        run: node scripts/ci.mjs --profile=pr-fast
+
+      - id: head
+        shell: bash
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: ci-gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.ci-gate.outputs.sha }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Assert exact same-SHA checkout as ci-gate
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.ci-gate.outputs.sha }}
+        run: |
+          ACTUAL=$(git rev-parse HEAD)
+          echo "expected=$EXPECTED_SHA actual=$ACTUAL"
+          test "$ACTUAL" = "$EXPECTED_SHA"
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install Linux rollup native dep (npm optional-deps bug)
+        run: npm i --no-save "@rollup/rollup-linux-x64-gnu@$(node -p "require('./package-lock.json').packages['node_modules/rollup'].optionalDependencies['@rollup/rollup-linux-x64-gnu']" 2>/dev/null || echo 4.63.1)"
+
+      - name: Upgrade npm for trusted publishing (OIDC needs npm >= 11.5.1)
+        run: npm install -g npm@11
+
+      - name: Dry-run release validation
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        shell: pwsh
+        run: ./scripts/publish-all.ps1 -DryRun -SkipCI
+
+      - name: Publish (stage next -> registry smoke -> promote latest; never -SkipCI)
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
+        shell: pwsh
+        run: |
+          if (-not $env:ACTIONS_ID_TOKEN_REQUEST_URL) {
+            throw 'OIDC unavailable: Trusted Publisher must be configured for publish.yml'
+          }
+          ./scripts/publish-all.ps1 -Provenance

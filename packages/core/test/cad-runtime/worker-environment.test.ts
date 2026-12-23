@@ -26,7 +26,7 @@ import type { ExecutionResult } from '../../src/cad-runtime/runtime'
 
 import type { Shape } from '../../src/shape/types'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
+import { ensureTestFontLoader } from '../../src/brep/text/fontTestHelper'
 import { computeContentKey } from '../../src/cad-runtime/content-key'
 import { asPartName } from '../../src/identity'
 import { createEditorRuntime } from '../support/editor-ops'

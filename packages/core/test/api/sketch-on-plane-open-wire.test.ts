@@ -27,7 +27,7 @@ import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepki
 import { configureBackends, CONTRACT_VERSION } from '../../src/runtime-state'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
-import type { BrepEngineApi } from '../../src/brep/engine/primitives'
+import type {} from '../../src/brep/engine/primitives'
 import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import type { ProfileSeg } from '../../src/api/profile'

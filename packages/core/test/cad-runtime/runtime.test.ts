@@ -23,10 +23,10 @@ import type { BrepHandle } from '../../src/brep/engine/types'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import { CadRuntime, computeContentKey } from '../../src/cad-runtime/runtime'
 import type { HostPorts, EventSink, LibLoader } from '../../src/cad-runtime/ports'
-import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
+import { ensureTestFontLoader } from '../../src/brep/text/fontTestHelper'
 import { getSolidBoundingBox } from '../../src/brep/brep-utils'
-import { setKnurlTextureLoader } from '@faicad/faijs-mesh/mesh/knurl/textureLoader'
-import { union } from '../../src/api'
+import {} from '@faicad/faijs-mesh/mesh/knurl/textureLoader'
+import {} from '../../src/api'
 import { solid } from '../../src/shape'
 import type { LibNamespace } from '../../src/runtime-state'
 import type { Provenance } from '../../src/topology/naming/lineage'
@@ -56,7 +56,7 @@ function createNodePorts(): HostPorts {
   return { events: new TestEventSink() }
 }
 
-function makeRuntime(mode?: ExecutionMode): CadRuntime {
+function makeRuntime(_mode?: ExecutionMode): CadRuntime {
   return new CadRuntime(createNodePorts(), { cad: createApiNamespaceWithEditorOps() })
 }
 

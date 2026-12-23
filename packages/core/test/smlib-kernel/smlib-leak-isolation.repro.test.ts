@@ -30,7 +30,7 @@ describe('smlib 轮末清扫后内核损坏隔离探针', () => {
 
     // 基线：清扫前先裸建一个 box
     const box0 = prim.makeBox(10, 10, 10)
-    // eslint-disable-next-line no-console
+
     console.log('[probe] baseline makeBox handle =', box0)
 
     const runtime = createEditorRuntime(ports(), 'brep')
@@ -41,10 +41,10 @@ describe('smlib 轮末清扫后内核损坏隔离探针', () => {
     // 探针 1：清扫后立刻裸建 box
     try {
       const box1 = prim.makeBox(10, 10, 10)
-      // eslint-disable-next-line no-console
+
       console.log('[probe] after warmup+sweep, makeBox handle =', box1, 'OK')
     } catch (e) {
-      // eslint-disable-next-line no-console
+
       console.log('[probe] after warmup+sweep, makeBox THREW:', (e as Error).message)
       throw e
     }
@@ -52,7 +52,7 @@ describe('smlib 轮末清扫后内核损坏隔离探针', () => {
     // 探针 2：在全新 runtime（同一 wasm 单例）上再跑一次 pikachu
     const runtime2 = createEditorRuntime(ports(), 'brep')
     const second = await runtime2.execute(readFileSync(PIKACHU_PATH, 'utf8'))
-    // eslint-disable-next-line no-console
+
     console.log('[probe] second fresh runtime execute failedAt =', JSON.stringify(second.failedAt))
     expect(second.failedAt).toBeUndefined()
   })

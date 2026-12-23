@@ -137,7 +137,7 @@ describe('edgeOn / wireOn / faceOn (M4)', () => {
     const cyl = cylinderFace(5, 10)
     const raw = getOcctKernel()
     const p0 = raw.pointOnSurface(cyl as never, 0.5, 2)
-    let extended: BrepVec3 | null = null
+    let extended: BrepVec3 | null
     try {
       const p1 = raw.pointOnSurface(cyl as never, 0.5 + 2 * Math.PI, 2)
       extended = { x: p1.x, y: p1.y, z: p1.z }

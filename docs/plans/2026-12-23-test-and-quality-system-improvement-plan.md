@@ -1,6 +1,7 @@
 # faijs 测试与工程质量改进方案（面向 3D 建模基础语言的高可信门禁体系）
 
-- **状态**：方案待批（本文只写方案，不含代码改动）
+- **状态**：部分实施完成（Phase 0 全部终态、P3-4 终态；Phase 1–3 其余项按 §6「状态」列如实标注部分完成或未实施，未达标项不记为终态）
+- **实施记录**：[`2026-12-23-test-and-quality-system-improvement-implementation.md`](./2026-12-23-test-and-quality-system-improvement-implementation.md)
 - **日期**：2026-12-23
 - **路径基准**：文内 `./` 或 `packages/...`、`docs/...`、`scripts/...` 均相对本仓根目录；跨仓引用以 `../<repo>` 表示同级兄弟仓（如 `../faijs-cadquery`、`../faijs-freecad`）。
 - **审计基线与口径声明**：静态核查起点为 `main` HEAD `ac6a910a`。审计期间工作区存在并行进行中的未提交业务改动（涉及 `packages/core/src/api/*`、`measurement/*`、`metadata-extractor.ts` 及若干未跟踪新文件），且工作区在审计过程中持续变化。因此本文严格区分两类证据：
@@ -426,52 +427,52 @@ faijs 面向 AI 生成代码与上游应用输入，必须具备「任意脚本�
 
 ### Phase 0：止血与「门禁说真话」（目标第 1 周）—— 不改几何/语言语义
 
-| 编号 | 任务（规模） | 具体文件落点 | 可机器验证的验收标准 |
-|---|---|---|---|
-| P0-1 | 建 `quality-manifest.mjs` 与 `ci.mjs` 单源 runner（L） | 新增 `scripts/quality-manifest.mjs`、`scripts/ci.mjs`；`scripts/ci.ps1`/`ci.sh` 改为薄壳；`.github/workflows/ci.yml` 改为按 manifest profile 调用 | 在干净临时 checkout 里分别执行本地 runner 与 GitHub 步骤，执行的命令与包集合 diff 为空；静态守卫失败收集全部项输出且不执行后续贵测试 |
-| P0-2 | 全部测试纳入 CI 与根 `npm test`（M） | 修 `vitest.config.ts`（清死 alias，`projects` 覆盖 manifest 全部带测试包）；修根 `package.json` build 数组补 `faijs-all` | mesh/cam/cli/viewer/cq-compat 单测在 CI 出现；gears 15 个文件全部在 CI（PR smoke 子集 + merge queue/nightly 全量，清单 diff 为全集）；`src/script-globals-entry.test.ts` 迁入 `test/` 且真跑过 |
-| P0-3 | 修复/收紧假绿守卫（M） | `api-surface-snapshot.mjs` 改默认 `--check` 并覆盖全部 100 个 `exports` 键；修 madge 调用为全模块入口并断言扫描模块数；重写 `api-coverage` L1（解析 import 绑定）与 L2（按源符号+调用解析）并扩到全部包，清理僵尸基线条目；补 `--self-test` 入 CI | 4 个注入变异自测全红：删一个子路径导出→红；改一个公开类型签名→红；减少 madge 输入到 <95% 模块→红；未引用新导出 API→红；`core` 运行时环先建「只减不增」基线（当前 2 个 SCC，Phase 1 清零） |
-| P0-4 | `typecheck` / lint / pre-push 堵漏（M） | 建根 `tsconfig.base.json` 与各包扩展；统一 `typecheck` 命令覆盖 src+test+scripts；修 `check-tsconfig-paths` 同时查 `test/`；lefthook eslint glob 扩全包、pre-push 用统一 typecheck；清 27 个非 core 存量 error | 故意在任一包的 `test/*.test.ts` 写类型错，pre-push 必红；`npm run lint` 覆盖全包 src，非 core 干净源码 lint 0 error |
-| P0-5 | 洁净 `dist` + 资产拷贝 + 伞包止血 + 双包 tgz smoke（L） | 新增 `scripts/build-clean.mjs`、`scripts/copy-package-assets.mjs`；改各包 build 前清 dist；改 `packages/faijs-all/build.mjs`（先建全部子包、缺 dist 报错）与显式导出消解 10 个冲突；补 `packages/faijs-all/LICENSE`；重写 `test/pack-smoke/**`；CI 末尾 `npm pack` 换成双包 `pack-smoke` | 从干净环境构建后 `core` 孤儿 `.js` = 0；`dist/assets/fonts/OpenSans-Regular.ttf` 由构建新产出且 SHA-256 与源一致；两个 tgz 在临时目录 `npm install` 后全 exports 导入 + 根入口 BREP/STEP/默认字体 text + 伞包 10 冲突名与 CLI 测试 100% 绿 |
-| P0-6 | 测试基础卫生与内核 preflight（S–M） | 全部 vitest 配置设 `allowOnly:false`；`skipped-tests-baseline.json` 登记 72 处 skip；CI 开跑前 `check-kernel-version.mjs`（实装版本 == lockfile == 满足 peer）；brepkit `_test-kernels` 从 PR 必过链移出；孤儿 `vitest.engine-compat.config.ts` 与 `test/perf` 无断言状态处理（`test/perf` 移到 `bench/` 并补 `bench` script） | 未登记的新 `.skip` 让 CI 红；装错 `occt-wasm` 版本时 preflight 10 秒内非零退出并提示 `npm ci`；`.test-d.ts` 接入独立 tsc typecheck |
+| 编号 | 任务（规模） | 具体文件落点 | 可机器验证的验收标准 | 状态 |
+|---|---|---|---|---|
+| P0-1 | 建 `quality-manifest.mjs` 与 `ci.mjs` 单源 runner（L） | 新增 `scripts/quality-manifest.mjs`、`scripts/ci.mjs`；`scripts/ci.ps1`/`ci.sh` 改为薄壳；`.github/workflows/ci.yml` 改为按 manifest profile 调用 | 在干净临时 checkout 里分别执行本地 runner 与 GitHub 步骤，执行的命令与包集合 diff 为空；静态守卫失败收集全部项输出且不执行后续贵测试 | 终态（已实施；薄壳/workflow/lefthook 由 `check-quality-manifest-sync.mjs` 锁定） |
+| P0-2 | 全部测试纳入 CI 与根 `npm test`（M） | 修 `vitest.config.ts`（清死 alias，`projects` 覆盖 manifest 全部带测试包）；修根 `package.json` build 数组补 `faijs-all` | mesh/cam/cli/viewer/cq-compat 单测在 CI 出现；gears 15 个文件全部在 CI（PR smoke 子集 + merge queue/nightly 全量，清单 diff 为全集）；`src/script-globals-entry.test.ts` 迁入 `test/` 且真跑过 | 终态（已实施；`check-ci-test-coverage.mjs` 核对测试归属，`script-globals-entry.test.ts` 已迁入 `test/`） |
+| P0-3 | 修复/收紧假绿守卫（M） | `api-surface-snapshot.mjs` 改默认 `--check` 并覆盖全部 100 个 `exports` 键；修 madge 调用为全模块入口并断言扫描模块数；重写 `api-coverage` L1（解析 import 绑定）与 L2（按源符号+调用解析）并扩到全部包，清理僵尸基线条目；补 `--self-test` 入 CI | 4 个注入变异自测全红：删一个子路径导出→红；改一个公开类型签名→红；减少 madge 输入到 <95% 模块→红；未引用新导出 API→红；`core` 运行时环先建「只减不增」基线（当前 2 个 SCC，Phase 1 清零） | 终态（已实施；快照 100 键只读 diff、自研全图环守卫、API L1/L2 强化覆盖全部 `apiCoverage:true` 包，守卫带 `--self-test`） |
+| P0-4 | `typecheck` / lint / pre-push 堵漏（M） | 建根 `tsconfig.base.json` 与各包扩展；统一 `typecheck` 命令覆盖 src+test+scripts；修 `check-tsconfig-paths` 同时查 `test/`；lefthook eslint glob 扩全包、pre-push 用统一 typecheck；清 27 个非 core 存量 error | 故意在任一包的 `test/*.test.ts` 写类型错，pre-push 必红；`npm run lint` 覆盖全包 src，非 core 干净源码 lint 0 error | 终态（已实施；`typecheck-all.mjs` 13 任务含 test/scripts/type-tests，`LINT_TARGETS` 覆盖全包 src+test） |
+| P0-5 | 洁净 `dist` + 资产拷贝 + 伞包止血 + 双包 tgz smoke（L） | 新增 `scripts/build-clean.mjs`、`scripts/copy-package-assets.mjs`；改各包 build 前清 dist；改 `packages/faijs-all/build.mjs`（先建全部子包、缺 dist 报错）与显式导出消解 10 个冲突；补 `packages/faijs-all/LICENSE`；重写 `test/pack-smoke/**`；CI 末尾 `npm pack` 换成双包 `pack-smoke` | 从干净环境构建后 `core` 孤儿 `.js` = 0；`dist/assets/fonts/OpenSans-Regular.ttf` 由构建新产出且 SHA-256 与源一致；两个 tgz 在临时目录 `npm install` 后全 exports 导入 + 根入口 BREP/STEP/默认字体 text + 伞包 10 冲突名与 CLI 测试 100% 绿 | 终态（已实施；字体 SHA-256 校验、伞包 934 具名导出显式消解、`pack-smoke` profile 7/7 绿） |
+| P0-6 | 测试基础卫生与内核 preflight（S–M） | 全部 vitest 配置设 `allowOnly:false`；`skipped-tests-baseline.json` 登记 72 处 skip；CI 开跑前 `check-kernel-version.mjs`（实装版本 == lockfile == 满足 peer）；brepkit `_test-kernels` 从 PR 必过链移出；孤儿 `vitest.engine-compat.config.ts` 与 `test/perf` 无断言状态处理（`test/perf` 移到 `bench/` 并补 `bench` script） | 未登记的新 `.skip` 让 CI 红；装错 `occt-wasm` 版本时 preflight 10 秒内非零退出并提示 `npm ci`；`.test-d.ts` 接入独立 tsc typecheck | 终态（已实施；skip 台账锁定 72、kernel preflight 入 CI、`bench/` 迁移、`type-tests` 独立 tsc 覆盖 `.test-d.ts`；`_test-kernels` 保留给仍引用 brepkit 的测试做幂等预取） |
 
 **Phase 0 退出准则**：新 PR 静态门禁与 L4 产物 smoke 接入 required checks；故意删一个公开导出、故意漏拷字体、故意加一条包外循环引用、故意在测试文件加类型错，四种变异在 PR 上**全部必红**（留变异截图/日志归档）。本地跑一遍全量静态 + L4 耗时 < 10 分钟。
 
 ### Phase 1：错误/语言契约、全类型绿与运行时去全局化（第 2–4 周）
 
-| 编号 | 任务（规模） | 交付物与落点 | 验收标准 |
-|---|---|---|---|
-| P1-1 | 全量 typecheck/lint 0 error 固化（M） | 修完全部测试与 scripts 的 tsc/eslint 存量（含 161 个测试未用变量）；`noUnusedLocals/Parameters` 对 `src` 开启 | CI 全 workspace `typecheck` 与全包 eslint 0 error；`as unknown as` 与裸 `any` 基线只减不增 |
-| P1-2 | 错误码契约与 460 裸 Error 收敛（M–L） | `defineOp` 边界错误归一 + `OpError`/`BrepError` 构造工具；`src/api/**` 加 `no-bare-error-in-public-op` lint 递减规则；全 op 参数故障注入矩阵测试 | 公开几何 op 预期业务失败 100% 带稳定 `E_` code、`op`、`hint`；测试 0 处断言整句错误文案；裸 `throw new Error` 计数基线锁死且持续下降 |
-| P1-3 | 语言 `check`/`run` 一致性 + 类型测试体系（L） | 建立 `syntax-capabilities.ts` 与矩阵测试、`check-run-differential.test.ts`、补齐 `map`/`filter`/`flatMap` 安全子集执行（或明确矩阵拒绝口径并同步契约文档）；`test-d/` 类型测试覆盖全部 100 个 exports 子路径 | `check` 与 `run` 对语法/元数据/量纲错误的误拒与漏拒为 0；数组高阶函数正例按契约执行成功；`type-tests` tsc 0 错且负向 `@ts-expect-error` 全部生效 |
-| P1-4 | 执行上下文去全局化（L） | 引入显式 `ExecutionContext` 贯穿 `direct-executor.ts` 与 op 上下文；`currentStmt` 与 `pending*` 队列改为按 runtime 执行实例持有；单位常量改从执行上下文读取；`__resetEngineRegistriesForTests` 移出生产代码 | `concurrency-isolation.test.ts`（8 路并发混合单位/延迟注入）先红后绿，连跑 50 轮零串扰；多 runtime 不同引擎并发测试绿 |
-| P1-5 | 运行时循环依赖清零（M） | 拆公共类型/底层函数切断 18 模块 SCC 与 `sketch-on-plane`↔`profile` 环 | 全图运行时 value-import SCC = **0**，madge/自研图守卫锁定 0 环；type-only SCC 基线减半 |
-| P1-6 | 确定性资源测试与 GC flaky 治理（M） | 句柄计数注入端口 + 确定性 `liveHandles` 断言改造现有 GC 测试；GC 压力测试独立单线程 project | core GC/句柄测试连续 10 轮全套并行（含 CPU 压力干扰）零 flaky；异常中断 op 临时句柄零泄漏 |
+| 编号 | 任务（规模） | 交付物与落点 | 验收标准 | 状态 |
+|---|---|---|---|---|
+| P1-1 | 全量 typecheck/lint 0 error 固化（M） | 修完全部测试与 scripts 的 tsc/eslint 存量（含 161 个测试未用变量）；`noUnusedLocals/Parameters` 对 `src` 开启 | CI 全 workspace `typecheck` 与全包 eslint 0 error；`as unknown as` 与裸 `any` 基线只减不增 | 部分完成（typecheck 13 任务与全 `LINT_TARGETS` eslint 0 error、预算 `asUnknownAsInSrc=445` 只减不增已锁定；`noUnusedLocals/Parameters` 对 `src` 尚未开启） |
+| P1-2 | 错误码契约与 460 裸 Error 收敛（M–L） | `defineOp` 边界错误归一 + `OpError`/`BrepError` 构造工具；`src/api/**` 加 `no-bare-error-in-public-op` lint 递减规则；全 op 参数故障注入矩阵测试 | 公开几何 op 预期业务失败 100% 带稳定 `E_` code、`op`、`hint`；测试 0 处断言整句错误文案；裸 `throw new Error` 计数基线锁死且持续下降 | 部分完成（`result-unwrap` 提取并去重 `E_` code、`FaijsError` 契约测试、裸 `throw new Error=471` 预算锁定已落地；存量收敛、`no-bare-error-in-public-op` lint 规则与全 op 故障注入矩阵未实施） |
+| P1-3 | 语言 `check`/`run` 一致性 + 类型测试体系（L） | 建立 `syntax-capabilities.ts` 与矩阵测试、`check-run-differential.test.ts`、补齐 `map`/`filter`/`flatMap` 安全子集执行（或明确矩阵拒绝口径并同步契约文档）；`test-d/` 类型测试覆盖全部 100 个 exports 子路径 | `check` 与 `run` 对语法/元数据/量纲错误的误拒与漏拒为 0；数组高阶函数正例按契约执行成功；`type-tests` tsc 0 错且负向 `@ts-expect-error` 全部生效 | 部分完成（类型测试体系完成：100 个 exports 键 / 321 具体子路径 import 冒烟 + 公开契约正反 `@ts-expect-error` 测试，`type-tests` 进 CI；`*Deg`/`*Rad` 的 TS XOR 联合类型、`syntax-capabilities.ts`、`check`/`run` 差分矩阵与高阶数组函数未实施） |
+| P1-4 | 执行上下文去全局化（L） | 引入显式 `ExecutionContext` 贯穿 `direct-executor.ts` 与 op 上下文；`currentStmt` 与 `pending*` 队列改为按 runtime 执行实例持有；单位常量改从执行上下文读取；`__resetEngineRegistriesForTests` 移出生产代码 | `concurrency-isolation.test.ts`（8 路并发混合单位/延迟注入）先红后绿，连跑 50 轮零串扰；多 runtime 不同引擎并发测试绿 | 部分完成（同实例 FIFO 串行锁 + 跨实例 `RuntimeConcurrentError` 语义保留已实施并有回归测试；显式 `ExecutionContext` 去全局化与 8 路混合单位 50 轮测试未实施） |
+| P1-5 | 运行时循环依赖清零（M） | 拆公共类型/底层函数切断 18 模块 SCC 与 `sketch-on-plane`↔`profile` 环 | 全图运行时 value-import SCC = **0**，madge/自研图守卫锁定 0 环；type-only SCC 基线减半 | 部分完成（自研 `check-runtime-cycles.mjs` 锁定 529 模块图 2 个基线 SCC 只减不增；2 个存量 SCC 尚未拆解清零） |
+| P1-6 | 确定性资源测试与 GC flaky 治理（M） | 句柄计数注入端口 + 确定性 `liveHandles` 断言改造现有 GC 测试；GC 压力测试独立单线程 project | core GC/句柄测试连续 10 轮全套并行（含 CPU 压力干扰）零 flaky；异常中断 op 临时句柄零泄漏 | 未实施 |
 
 **Phase 1 退出准则**：PR 快环（`static-gates` + `unit-and-contract` + `pack-smoke` + 首片集成测试）墙钟 ≤ 15 分钟；skip 台账数量从 72 降到 ≤ 36；测试与源码共享同一 CI 基线且 main 分支保护开启（托管平台操作完成后由维护者确认勾选）。
 
 ### Phase 2：几何 oracle / MR、双引擎对拍与拓扑/草图能力补齐（第 2 个月）
 
-| 编号 | 任务（规模） | 交付物与落点 | 验收标准 |
-|---|---|---|---|
-| P2-1 | `geometry-oracle.ts` + `metamorphic.ts` 工具箱并接入 50 个主力 op（L） | 解析真值公式、独立散度定理体积（开壳拒绝输出伪值）、尺度感知容差、非原点双坐标基准、7 组 MR | 50 个主力 op 全部至少有 1 项解析 oracle + ≥ 3 项适用 MR；向测试注入的 12 种几何定向变异（交换轴、丢第 2 刀、忽略 at 等）检出率 100% |
-| P2-2 | OCCT↔smlib `common` 全量对拍与 `partial` 收敛（L） | `test/parity-engines/**` 全参数矩阵；`partial` 分类器测试；按 FreeCAD/OCCT 语义修适配器差异 | `common` 几何 op 100% 有对拍且默认口径无未解释红项；预检 `partial` 在覆盖语料上的判定准确率 ≥ 95%，其余收敛为明确 `ok/unsupported` 或补实现 |
-| P2-3 | 拓扑命名与装配身份扰动矩阵（M–L） | fillet/chamfer/boolean/shell/pattern 等角色词汇矩阵；分岔点「不错绑」测试；装配 occurrence/别名/隐藏下 `EntityRef` 解析测试 | 角色面解析 100% 通过质心/法向/面积几何核验；跨拓扑分岔时零静默错绑（要么对、要么抛带码错误） |
-| P2-4 | 草图 skip 能力与曲线精度契约（L） | G1-7 嵌套成孔与交叠切分能力补齐；`solver-port` 缺口按台账逐项关闭；椭圆/B 样条构面精度契约测试与文档对齐 | 总 skip ≤ 10 且全部在有效复审期内（目标终态 0）；G1-7 的 28 个 `it.skip` 转为带精确面积/内孔数断言的通过用例；文档与构面精度一致 |
-| P2-5 | STEP/BREP/3MF/STL 与 `cad`↔`cad_mesh` roundtrip 黄金语料库（L） | 多体（1–100）、颜色双编码、装配 placement、单位、PMI/隐藏/游离 profile 过滤 roundtrip 测试集 | 多体往返 solid 数与逐体体积 100% 不丢；无厚度平面体测量不再输出伪体积（D3 契约扩展全测量入口）；placement 双重施放回归测试绿 |
-| P2-6 | AST 模糊测试与防挂死保护（L） | `fast-check` AST/参数生成器 + 子进程 wasm trap 金丝雀；万级面缝合前置保护码与缝合性能修复立项 | 解析 fuzz 连续 50,000 例无未捕获内部异常/死循环；几何 fuzz PR 500 例、nightly 5,000 例无未解释 wasm 进程崩溃与 NaN 几何；触发病态规模输入在预算内返回明确错误码而非挂死宿主 |
+| 编号 | 任务（规模） | 交付物与落点 | 验收标准 | 状态 |
+|---|---|---|---|---|
+| P2-1 | `geometry-oracle.ts` + `metamorphic.ts` 工具箱并接入 50 个主力 op（L） | 解析真值公式、独立散度定理体积（开壳拒绝输出伪值）、尺度感知容差、非原点双坐标基准、7 组 MR | 50 个主力 op 全部至少有 1 项解析 oracle + ≥ 3 项适用 MR；向测试注入的 12 种几何定向变异（交换轴、丢第 2 刀、忽略 at 等）检出率 100% | 部分完成（工具箱 `geometry-oracle.ts`/`metamorphic.ts` 与契约测试已落地，覆盖 box/cylinder/cone/sphere/torus/revolve/boolean/fillet/chamfer/mirror/rotate/scale 等代表 op，12 项数值变异 + 4 项内核破坏变异全检出；50 主力 op 全量接入未实施） |
+| P2-2 | OCCT↔smlib `common` 全量对拍与 `partial` 收敛（L） | `test/parity-engines/**` 全参数矩阵；`partial` 分类器测试；按 FreeCAD/OCCT 语义修适配器差异 | `common` 几何 op 100% 有对拍且默认口径无未解释红项；预检 `partial` 在覆盖语料上的判定准确率 ≥ 95%，其余收敛为明确 `ok/unsupported` 或补实现 | 未实施 |
+| P2-3 | 拓扑命名与装配身份扰动矩阵（M–L） | fillet/chamfer/boolean/shell/pattern 等角色词汇矩阵；分岔点「不错绑」测试；装配 occurrence/别名/隐藏下 `EntityRef` 解析测试 | 角色面解析 100% 通过质心/法向/面积几何核验；跨拓扑分岔时零静默错绑（要么对、要么抛带码错误） | 未实施 |
+| P2-4 | 草图 skip 能力与曲线精度契约（L） | G1-7 嵌套成孔与交叠切分能力补齐；`solver-port` 缺口按台账逐项关闭；椭圆/B 样条构面精度契约测试与文档对齐 | 总 skip ≤ 10 且全部在有效复审期内（目标终态 0）；G1-7 的 28 个 `it.skip` 转为带精确面积/内孔数断言的通过用例；文档与构面精度一致 | 未实施（skip 台账维持 72 处只减不增，G1-7 28 处 skip 未消） |
+| P2-5 | STEP/BREP/3MF/STL 与 `cad`↔`cad_mesh` roundtrip 黄金语料库（L） | 多体（1–100）、颜色双编码、装配 placement、单位、PMI/隐藏/游离 profile 过滤 roundtrip 测试集 | 多体往返 solid 数与逐体体积 100% 不丢；无厚度平面体测量不再输出伪体积（D3 契约扩展全测量入口）；placement 双重施放回归测试绿 | 未实施 |
+| P2-6 | AST 模糊测试与防挂死保护（L） | `fast-check` AST/参数生成器 + 子进程 wasm trap 金丝雀；万级面缝合前置保护码与缝合性能修复立项 | 解析 fuzz 连续 50,000 例无未捕获内部异常/死循环；几何 fuzz PR 500 例、nightly 5,000 例无未解释 wasm 进程崩溃与 NaN 几何；触发病态规模输入在预算内返回明确错误码而非挂死宿主 | 未实施 |
 
 **Phase 2 退出准则**：所有核心几何 op 的测试 oracle 不再依赖「能跑/体积非零」；OCCT/smlib 的 `common` 能力契约可用机器对拍背书；上层 FreeCAD/CadQuery 转换链最常见失真类型（多体丢失、placement 错位、单位翻转、非 +Z 轴、伪体积）均有直接防回归测试。
 
 ### Phase 3：覆盖率/变异/性能预算固化与发布收口（第 3 个月）
 
-| 编号 | 任务（规模） | 交付物与落点 | 验收标准 |
-|---|---|---|---|
-| P3-1 | 分层覆盖率与 diff coverage 门禁（M） | CI 跑 v8 coverage；纯逻辑目录分支 ≥85%/行 ≥90%；自研 diff-cover 脚本查 PR 变更行分支 ≥85%；API 覆盖 L1 清掉或合理分类全部 275 个基线项并删基线 | 覆盖率只升不降；API 覆盖门禁不再含僵尸基线（目标无基线文件或仅 0 项）；`expectTypeOf`/类型测试与运行时覆盖共同计入门禁 |
-| P3-2 | 定向变异测试常态化（M） | L0 核心纯模块接 Stryker；几何 op 12 种定向变异脚本在 merge queue 抽样跑；所有守卫进 `--self-test` 矩阵 | 抽样的 L0 核心模块 mutation score ≥ 70% 并单调递增；任何 P0/P1 bug 修复 PR 无变异证明不得合并（脚本检查模板字段） |
-| P3-3 | 性能基准产品化（M） | `bench/` 替代 `console.log` 探针：正确性断言 + 基准预算 JSON；显式 OCCT/smlib 引擎；把 `scale3d(sphere)`→椭球解析路径等已验证收益转为产品默认实现 | 关键场景（布尔链、拉伸、STEP 往返）有入库基线与固定基准机 nightly 回归门禁（退化 >20% 且绝对增量超阈值报警/阻断，共享 runner 只做宽松哨兵防极端退化） |
-| P3-4 | 发布通道安全收口（M） | `publish-all.ps1` 删除非 dry-run `-SkipCI`；发布后 registry 安装消费契约（复用 L4 测试）作为晋级 `latest` 前置条件；`next` → registry 验证 → `latest`；重写 `publish.yml`（替换 `.disabled` 策略）接 `needs` 同 SHA CI | dry-run 验证缺 `-SkipCI` 参数报错；模拟 registry 安装验证失败时脚本非零退出且不执行 `latest` 晋级；两个包要么同版本全上 `latest`，要么 umbrella 不晋级的安全状态与恢复 runbook 明确 |
-| P3-5 | 文档、治理与终态收尾（S–M） | 更新 `AGENTS.md` 命令表与测试规范、测试层级说明、`library-dev-guide`/`language-design` 同步；核对中英 `.i18n.yaml` 配对；清理 `packages/.trash-tmp-probes` 等残留空目录（确认无未追踪内容后由维护者清理） | `npm run doc-sync` 与 `npm run lint`、全量 typecheck、全包测试在干净环境全绿；本文「状态」更新为终态，另附实施记录链接，本方案不与逐日执行流水混排 |
+| 编号 | 任务（规模） | 交付物与落点 | 验收标准 | 状态 |
+|---|---|---|---|---|
+| P3-1 | 分层覆盖率与 diff coverage 门禁（M） | CI 跑 v8 coverage；纯逻辑目录分支 ≥85%/行 ≥90%；自研 diff-cover 脚本查 PR 变更行分支 ≥85%；API 覆盖 L1 清掉或合理分类全部 275 个基线项并删基线 | 覆盖率只升不降；API 覆盖门禁不再含僵尸基线（目标无基线文件或仅 0 项）；`expectTypeOf`/类型测试与运行时覆盖共同计入门禁 | 部分完成（类型测试已入门禁，API L1/L2 检查扩至 8 包；v8 分支/行覆盖率基线、diff-cover 硬门禁与存量 API 基线清零未实施） |
+| P3-2 | 定向变异测试常态化（M） | L0 核心纯模块接 Stryker；几何 op 12 种定向变异脚本在 merge queue 抽样跑；所有守卫进 `--self-test` 矩阵 | 抽样的 L0 核心模块 mutation score ≥ 70% 并单调递增；任何 P0/P1 bug 修复 PR 无变异证明不得合并（脚本检查模板字段） | 部分完成（核心守卫 `--self-test` 入 `STATIC_GUARDS`、几何工具箱 16 项定向变异作为常驻测试运行；Stryker 接入与 PR 变异证明模板机器检查未实施） |
+| P3-3 | 性能基准产品化（M） | `bench/` 替代 `console.log` 探针：正确性断言 + 基准预算 JSON；显式 OCCT/smlib 引擎；把 `scale3d(sphere)`→椭球解析路径等已验证收益转为产品默认实现 | 关键场景（布尔链、拉伸、STEP 往返）有入库基线与固定基准机 nightly 回归门禁（退化 >20% 且绝对增量超阈值报警/阻断，共享 runner 只做宽松哨兵防极端退化） | 部分完成（`test/perf` 探针已迁至 `packages/core/bench/*.bench.ts` 并配 `bench` script；基准预算 JSON 与 nightly 性能回归门禁未实施） |
+| P3-4 | 发布通道安全收口（M） | `publish-all.ps1` 删除非 dry-run `-SkipCI`；发布后 registry 安装消费契约（复用 L4 测试）作为晋级 `latest` 前置条件；`next` → registry 验证 → `latest`；重写 `publish.yml`（替换 `.disabled` 策略）接 `needs` 同 SHA CI | dry-run 验证缺 `-SkipCI` 参数报错；模拟 registry 安装验证失败时脚本非零退出且不执行 `latest` 晋级；两个包要么同版本全上 `latest`，要么 umbrella 不晋级的安全状态与恢复 runbook 明确 | 终态（已实施；`-SkipCI` 非 dry-run 拒绝、`next` → registry 隔离安装 smoke → `latest`、断点幂等恢复 runbook 与离线 mock 测试、npm 12 `pack --json` 双格式兼容、`publish.yml` 已替换 `.disabled`；未执行真实 npm 发布） |
+| P3-5 | 文档、治理与终态收尾（S–M） | 更新 `AGENTS.md` 命令表与测试规范、测试层级说明、`library-dev-guide`/`language-design` 同步；核对中英 `.i18n.yaml` 配对；清理 `packages/.trash-tmp-probes` 等残留空目录（确认无未追踪内容后由维护者清理） | `npm run doc-sync` 与 `npm run lint`、全量 typecheck、全包测试在干净环境全绿；本文「状态」更新为终态，另附实施记录链接，本方案不与逐日执行流水混排 | 部分完成（`AGENTS.md` 命令表/测试规范已更新，`doc-sync` 10 门禁全过，`packages/.trash-tmp-probes` 不存在；`library-dev-guide`/`language-design` 未专项同步，全包完整测试套件未在本机全量重跑，方案整体状态如实保留「部分实施完成」） |
 
 ### 跨仓协同纪律（下游消费 `../faijs-cadquery`、`../faijs-freecad` 等）
 

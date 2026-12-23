@@ -27,11 +27,11 @@ import { exportStl } from '../../src/api/export-stl'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 
 /** 10×20×30 box，原点在 (0,0,0)；12 个三角，8 个唯一顶点。 */
-const CUBE_POS: number[] = [
+const _CUBE_POS: number[] = [
   0, 0, 0, 10, 0, 0, 10, 20, 0, 0, 20, 0,
   0, 0, 30, 10, 0, 30, 10, 20, 30, 0, 20, 30,
 ]
-const CUBE_IDX: number[] = [
+const _CUBE_IDX: number[] = [
   0, 2, 1, 0, 3, 2,
   4, 5, 6, 4, 6, 7,
   0, 1, 5, 0, 5, 4,

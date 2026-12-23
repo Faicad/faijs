@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "bareThrowNewError": 471,
+  "asUnknownAsInSrc": 445,
+  "apiCoverageBaselineMax": {
+    "core": {
+      "l1": 178,
+      "l2Params": 337
+    },
+    "mesh": {
+      "l1": 15,
+      "l2Params": 58
+    },
+    "sheetmetal": {
+      "l1": 26,
+      "l2Params": 9
+    },
+    "faijs-gears": {
+      "l1": 17,
+      "l2Params": 0
+    },
+    "faijs-viewer": {
+      "l1": 1,
+      "l2Params": 4
+    },
+    "faijs-fasteners": {
+      "l1": 23,
+      "l2Params": 0
+    },
+    "cam": {
+      "l1": 0,
+      "l2Params": 0
+    },
+    "cli": {
+      "l1": 0,
+      "l2Params": 0
+    }
+  }
+}

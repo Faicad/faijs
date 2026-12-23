@@ -1,16 +1,16 @@
-﻿/**
-﻿ * InlineCsgBackend — 主线程直跑 CSG 后端（manifold-3d）
-﻿ *
-﻿ * 浏览器和 Node 环境均可使用（manifold-3d 在两个环境都可用）。
-﻿ *
-﻿ * 与 browser 端 WorkerCsgBackend 的区别：
-﻿ * - 不使用 Web Worker（Node 环境没有浏览器 Worker API）
-﻿ * - 直接在主线程调用 manifold-3d 核心模块（经 manifold-loader）
-﻿ * - 性能权衡：阻塞主线程——CLI/CI 场景无 UI，可接受
-﻿ *
-﻿ * 正确性由"双后端一致性"保证：Inline 与 Worker 后端共用 csg-core 的
-﻿ * 同一套纯函数（构造器注入），两边调用路径一致。
-﻿ */
+/**
+ * InlineCsgBackend — 主线程直跑 CSG 后端（manifold-3d）
+ *
+ * 浏览器和 Node 环境均可使用（manifold-3d 在两个环境都可用）。
+ *
+ * 与 browser 端 WorkerCsgBackend 的区别：
+ * - 不使用 Web Worker（Node 环境没有浏览器 Worker API）
+ * - 直接在主线程调用 manifold-3d 核心模块（经 manifold-loader）
+ * - 性能权衡：阻塞主线程——CLI/CI 场景无 UI，可接受
+ *
+ * 正确性由"双后端一致性"保证：Inline 与 Worker 后端共用 csg-core 的
+ * 同一套纯函数（构造器注入），两边调用路径一致。
+ */
 
 import type { CsgBackend, MeshData, PlaneParams, SplitResult } from '@faicad/faijs/cad-runtime/ports'
 import {

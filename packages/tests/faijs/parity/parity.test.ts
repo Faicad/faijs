@@ -17,15 +17,15 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { extractMetadata } from '@faicad/faijs/lang/metadata-extractor'
+import { extractMetadata } from '../../../core/src/lang/metadata-extractor'
 
 /** `analyzeCode` 已迁至宿主层（A4）；旧实现即 extractMetadata(code).lines。 */
 const analyzeCode = (code: string) => extractMetadata(code).lines
-import { createRuntime } from '@faicad/faijs'
+import {} from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { registerOcctBrepEngine } from '@faicad/faijs'
 import type { Shape } from '@faicad/faijs/shape/types'
-import { ensureTestFontLoader } from '@faicad/faijs/brep/text/fontTestHelper'
+import { ensureTestFontLoader } from '../../../core/src/brep/text/fontTestHelper'
 import { yieldWorkerRpc } from '../_support/worker-yield.js'
 import { createEditorRuntime } from '../_support/editor-runtime'
 

@@ -18,7 +18,7 @@ import {
   ALL_EDITOR_OPS, CREATOR_OPS, EDITOR_OPS,
 } from '../../src/extra/op-names'
 
-const keysOf = (ns: Record<string, unknown>): string[] =>
+const _keysOf = (ns: Record<string, unknown>): string[] =>
   Object.keys(ns).filter((k) => k !== 'contractVersion')
 
 describe('cad namespace membership (post-merge)', () => {

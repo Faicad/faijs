@@ -36,7 +36,7 @@ import { computeBasisFromNormal, separationOffset } from '@faicad/faijs-mesh/ext
 import { DEFAULT_LINEAR_DEFLECTION } from '../../src/tolerance'
 import { mm } from '../../src/units'
 import type { BrepHandle } from '../../src/brep/engine/types'
-import type { Vec3 } from '../../src/shape/types'
+import type {} from '../../src/shape/types'
 
 let p: SmlibPrimitives
 

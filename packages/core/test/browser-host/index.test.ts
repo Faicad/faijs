@@ -15,10 +15,10 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { createBrowserPorts } from '@faicad/faijs/browser-host/index'
-import { BrowserEventSink } from '@faicad/faijs/browser-host/browser-event-sink'
-import { BrowserFontProvider } from '@faicad/faijs/browser-host/browser-font-provider'
-import { FetchAssetResolver } from '@faicad/faijs/browser-host/fetch-asset-resolver'
+import { createBrowserPorts } from '../../src/browser-host/index'
+import { BrowserEventSink } from '../../src/browser-host/browser-event-sink'
+import { BrowserFontProvider } from '../../src/browser-host/browser-font-provider'
+import { FetchAssetResolver } from '../../src/browser-host/fetch-asset-resolver'
 import { getFontLoader, clearFonts } from '@faicad/faijs/brep/text/fontRegistry'
 import type { AssetResolver, EventSink, ProjectLoader } from '@faicad/faijs/cad-runtime/ports'
 

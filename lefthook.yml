@@ -20,7 +20,7 @@ pre-commit:
       run: node_modules/.bin/tsx scripts/verify-export-jsdoc.ts
 
     - name: eslint (staged)
-      glob: '{src,packages/core/src}/**/*.{ts,tsx}'
+      glob: '{packages/*/src,packages/*/test,packages/tests/faijs}/**/*.{ts,tsx}'
       run: node_modules/.bin/eslint --fix {staged_files}
       stage_fixed: true
 

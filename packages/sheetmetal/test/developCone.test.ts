@@ -15,7 +15,7 @@ import { unfoldSolidV2 } from '../src/unfold/unfoldSolid.js';
 import { getSheetMetalKernel, rawHandle } from '../src/kernel/occt.js';
 import { wrapEdge, wrapSolid } from '../src/kernel/topology.js';
 import { makeWireFromEdges, makeFaceFromWire, revolveFace } from '../src/kernel/build.js';
-import type { Point2D, Segment2D, Solid } from '../src/types.js';
+import type { Segment2D, Solid } from '../src/types.js';
 
 beforeAll(async () => {
   await initOCCT();
@@ -67,7 +67,7 @@ describe('P2 develop cone / cylinder shells', () => {
   const h = 30;
   const tanA = 0.25;
   const sinA = tanA / Math.sqrt(1 + tanA * tanA);
-  const alpha = Math.atan(tanA);
+  const _alpha = Math.atan(tanA);
   const rhoMin = (ri0 + ro0) / 2;
   const rhoMax = rhoMin + h * tanA;
   const slantMin = rhoMin / sinA;

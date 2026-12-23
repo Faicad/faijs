@@ -5,11 +5,11 @@ export default defineConfig({
   resolve: {
     alias: [
       // M7：包名解析到活源码（不经 dist）。
-      { find: '@faicad/faijs', replacement: resolve(__dirname, '../core/src') },
-      { find: '@faicad/faijs', replacement: resolve(__dirname, '../../src') },
+      { find: '@faicad/faijs', replacement: resolve(import.meta.dirname, '../core/src') },
     ],
   },
   test: {
+    allowOnly: false,
     environment: 'node',
     include: ['test/**/*.test.ts'],
     testTimeout: 300000,

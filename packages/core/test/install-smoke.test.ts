@@ -32,12 +32,18 @@ const here = dirname(fileURLToPath(import.meta.url))
 const pkgDir = join(here, '..')
 const consumerScript = join(pkgDir, 'smoke', 'install-smoke-consumer.mjs')
 
-/** Windows: execFile can't resolve bare `npm` — route through the shell. */
-const SHELL: { shell?: boolean } = process.platform === 'win32' ? { shell: true } : {}
+/** Route npm via npm-cli.js + process.execPath with shell:false (no DEP0190, no Program Files space split). */
+const NPM_CLI_CANDIDATES = [
+  process.env.npm_execpath,
+  join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+].filter((p): p is string => Boolean(p))
+const NPM_CLI = NPM_CLI_CANDIDATES.find((p) => existsSync(p))!
+const NPM_CMD = process.execPath
 
 const KEEP = process.env.FAIJS_SMOKE_KEEP === '1'
 let tmpDir: string
 
+describe('npm install smoke — @faicad/faijs publish state', () => {
 beforeAll(async () => {
   // 1. pre-assert: dist/ must exist (CI runs build before tests)
   if (!existsSync(join(pkgDir, 'dist', 'index.js'))) {
@@ -47,10 +53,9 @@ beforeAll(async () => {
   tmpDir = mkdtempSync(join(tmpdir(), 'faijs-install-smoke-'))
 
   // 2. pack the published tarball into the temp dir
-  const pack = await execFileAsync('npm', ['pack', '--pack-destination', tmpDir], {
+  const pack = await execFileAsync(NPM_CMD, [NPM_CLI, 'pack', '--pack-destination', tmpDir], {
     cwd: pkgDir,
     encoding: 'utf8',
-    ...SHELL,
   })
   const tgz = join(tmpDir, pack.stdout.trim().split('\n').pop()!)
 
@@ -73,11 +78,10 @@ beforeAll(async () => {
 
   // 4. npm install (real registry fetch for the tarball's dependencies —
   //    that is the point: ghost deps and unresolvable wasm paths die here)
-  await execFileAsync('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error'], {
+  await execFileAsync(NPM_CMD, [NPM_CLI, 'install', '--no-audit', '--no-fund', '--loglevel=error'], {
     cwd: consumerDir,
     timeout: 300000,
     encoding: 'utf8',
-    ...SHELL,
   })
 
   // 5. copy consumer script into the install dir (so node resolves node_modules
@@ -94,11 +98,9 @@ afterAll(() => {
     }
   }
 })
-
-describe('npm install smoke — @faicad/faijs publish state', () => {
   it('installed package solves a rectangle sketch correctly', async () => {
     const consumerDir = join(tmpDir, 'consumer')
-    const { stdout, stderr } = await execFileAsync('node', ['install-smoke-consumer.mjs'], {
+    const { stdout, stderr } = await execFileAsync(process.execPath, ['install-smoke-consumer.mjs'], {
       cwd: consumerDir,
       timeout: 120000,
       encoding: 'utf8',
@@ -111,4 +113,19 @@ describe('npm install smoke — @faicad/faijs publish state', () => {
     expect(summary.bottomLen).toBeCloseTo(50, 4)
     expect(summary.leftLen).toBeCloseTo(40, 4)
   }, 180000)
+
+  it('installed package builds BREP box, roundtrips STEP, and renders default-font text from packed assets', async () => {
+    const consumerDir = join(tmpDir, 'consumer')
+    const { stdout, stderr } = await execFileAsync(process.execPath, ['install-smoke-consumer.mjs'], {
+      cwd: consumerDir,
+      timeout: 180000,
+      encoding: 'utf8',
+    })
+    expect(stderr).toBe('')
+    const summary = JSON.parse(stdout.trim().split(/\r?\n/).pop()!)
+    expect(summary.boxOk).toBe(true)
+    expect(summary.roundtripOk).toBe(true)
+    expect(summary.boxVol).toBeCloseTo(6000, 3)
+    expect(summary.defaultFontTextOk).toBe(true)
+  }, 240000)
 })

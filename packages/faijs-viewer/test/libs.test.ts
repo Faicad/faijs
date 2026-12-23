@@ -52,7 +52,7 @@ describe('createViewerLibLoader — browser branch', () => {
 
   it('builds a CDN loader that injects importModule with a pinned +esm url', async () => {
     stubBrowser()
-    const importModule = vi.fn(async (url: string) => ({ contractVersion: 0, spurGear: () => {} }))
+    const importModule = vi.fn(async (_url: string) => ({ contractVersion: 0, spurGear: () => {} }))
     const loader = (await createViewerLibLoader({
       versions: { '@faicad/faijs-gears': '0.29.2' },
       aliases: { gears: '@faicad/faijs-gears' },

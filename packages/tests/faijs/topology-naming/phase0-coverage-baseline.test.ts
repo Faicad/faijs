@@ -79,7 +79,7 @@
  * 后续阶段若出现行数 < 面数，就是**新引入的**漏表缺陷，而不是历史包袱。
  */
 import { describe, it, expect, beforeAll } from 'vitest'
-import { createRuntime, registerOcctBrepEngine } from '@faicad/faijs'
+import { registerOcctBrepEngine } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { asPartName, type PartName } from '@faicad/faijs/identity'
 import type { CadRuntime, ExecutionResult } from '@faicad/faijs/cad-runtime/runtime'

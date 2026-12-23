@@ -11,10 +11,10 @@
  * 四元数→矩阵的 brep/mesh 一致性标定（R-CK）见 place-calibration.test.ts（需 WASM）。
  */
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { place } from '../../src/api/place'
-import { fromBrep, solid, hasBrep, brepOf } from '../../src/shape'
+import { fromBrep, hasBrep, brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
 
@@ -45,7 +45,7 @@ function makeBackends(mode: 'auto' | 'brep' | 'mesh', kernelBrep?: unknown): Bac
   } as unknown as Backends
 }
 
-const Q_Z90: [number, number, number, number] = [0, 0, Math.SQRT1_2, Math.SQRT1_2]
+const _Q_Z90: [number, number, number, number] = [0, 0, Math.SQRT1_2, Math.SQRT1_2]
 
 // ── mesh 路径：旋转 + 平移 ──
 

@@ -422,7 +422,7 @@ describe('形状自带约束真的生效（扰动初值 → 求解拉回形状�
     const e = expandShapes([{ kind: 'trapezoid', tag: 't', w: 10, h: 5, a1, a2, angle: ang }])
     const out = await solveSketch(e.geoms, e.constraints, { solver })
     expect(out.converged, out.status).toBe(true)
-    const [g0, g1, g2, g3] = out.geoms
+    const [g0, g1, g2, _g3] = out.geoms
     const bl = lineEnds(g0!).a
     const br = lineEnds(g0!).b
     const tr = lineEnds(g1!).b

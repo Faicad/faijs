@@ -440,7 +440,7 @@
     "vitest": "*"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node ../../scripts/fix-import-extensions.mjs dist",
+    "build": "node ../../scripts/build-clean.mjs . && tsc -p tsconfig.build.json && node ../../scripts/fix-import-extensions.mjs dist && node ../../scripts/copy-package-assets.mjs core",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:install": "vitest run -c vitest.install.config.ts",
@@ -448,6 +448,7 @@
     "gen:capability-map": "tsx scripts/gen-capability-map.ts",
     "gen:brepkit-surface": "tsx scripts/gen-brepkit-surface.ts",
     "scan:occt-ops": "tsx scripts/scan-occt-op-coverage.ts",
-    "check:api-coverage": "npx tsx ../../scripts/check-api-test-coverage.ts --package=."
+    "check:api-coverage": "tsx ../../scripts/check-api-test-coverage.ts --package=core",
+    "bench": "vitest run --config vitest.perf.config.ts"
   }
 }

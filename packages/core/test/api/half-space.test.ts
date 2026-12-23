@@ -30,7 +30,7 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
 import { registerBrepMockEngine } from '../../src/brep/engine/adapters/brep-mock'
 import { getBrepApi } from '../../src/brep/handle-bridge'
-import { getBrepEngine } from '../../src/brep/engine/registry'
+import {} from '../../src/brep/engine/registry'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { brepOf } from '../../src/shape'
 import { halfSpace } from '../../src/api/half-space'
@@ -54,7 +54,7 @@ async function useOcct(): Promise<void> {
   await registerOcctBrepEngine()
 }
 
-function makeRuntime(mode: ExecutionMode): CadRuntime {
+function makeRuntime(_mode: ExecutionMode): CadRuntime {
   return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() })
 }
 

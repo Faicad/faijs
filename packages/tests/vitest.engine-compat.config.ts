@@ -28,6 +28,7 @@ export default defineConfig({
     ],
   },
   test: {
+    allowOnly: false,
     environment: 'node',
     include: ['faijs/engine-compat/**/*.test.ts'],
     pool: 'forks',

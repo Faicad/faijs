@@ -4,7 +4,7 @@ import type { CutoutSpec, CutoutFeature, SheetMetalPart } from './types.js';
 import { normalizeSolid } from './internal.js';
 import { worldFrames, type FlatFrame } from './authorFns.js';
 import { layoutTree, type Frame2, type TreeLayout } from './unfoldFns.js';
-import { featureTree, ROOT_FLAT_ID, type FeatureTree } from './featureTreeFns.js';
+import { featureTree, ROOT_FLAT_ID } from './featureTreeFns.js';
 import { tryResolveAnglePair } from './angles.js';
 import { cylinder } from './geometryOps.js';
 import type { RegionShape } from './types.js';

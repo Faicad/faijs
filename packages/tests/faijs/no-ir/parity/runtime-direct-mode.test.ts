@@ -14,12 +14,12 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CadRuntime, AppendPrefixError, ExecutionLimitError } from '@faicad/faijs/cad-runtime/runtime'
-import { createApiNamespace } from '@faicad/faijs/api/api-namespace'
+import {} from '@faicad/faijs/api/api-namespace'
 import { computeContentKey } from '@faicad/faijs/cad-runtime/content-key'
 import { isMeshShape } from '@faicad/faijs/shape/types'
 import { asPartName, type PartName } from '@faicad/faijs/identity'
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports'
-import type { TerminalShape } from '@faicad/faijs/lang/types'
+import type { TerminalShape } from '../../../../core/src/lang/types'
 import { createApiNamespaceWithEditorOps } from '../../_support/editor-runtime'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -51,7 +51,7 @@ function terminalKeys(terminals: TerminalShape[]): string[] {
   return terminals.map((t) => (t.hidden ? `${String(t.id)}:hidden` : String(t.id))).sort()
 }
 
-function compoundKeys(compounds: Map<PartName, PartName[]> | undefined): string[] {
+function _compoundKeys(compounds: Map<PartName, PartName[]> | undefined): string[] {
   if (!compounds || compounds.size === 0) return []
   return [...compounds.entries()]
     .map(([name, members]) => `${String(name)}:[${[...members].sort().join(',')}]`)

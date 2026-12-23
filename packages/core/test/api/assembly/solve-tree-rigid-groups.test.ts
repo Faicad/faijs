@@ -53,7 +53,7 @@ describe('solve-tree: rigid groups (P8)', () => {
     // to move either side and may satisfy the mate by moving TOP instead.
     const res = solveAssemblyTree(rootWith, { name: 'TOP' })
     expect(res.converged).toBe(true)
-    // eslint-disable-next-line no-console
+
     console.log('keys:', Object.keys(res.transforms).join(' | '), 'unsupported:', JSON.stringify(res.unsupported), 'residuals:', JSON.stringify(res.residuals))
     const tRoot = res.transforms['SECONDWrap.SECONDRoot']
     const tMember = res.transforms['SECONDWrap.SECONDRoot.BOTTOM']

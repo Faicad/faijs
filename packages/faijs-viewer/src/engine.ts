@@ -73,7 +73,6 @@ function hasBrowserWindow(): boolean {
  */
 async function bindBrowserWasm(wasm: Readonly<ViewerWasmUrls>): Promise<void> {
   const { OcctKernel } = await import('occt-wasm')
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   setOcctWasmInitFn((() => OcctKernel.init({ wasm: wasm.occtUrl })) as any)
   setManifoldWasmUrl(wasm.manifoldUrl)
 }

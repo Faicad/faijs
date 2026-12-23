@@ -9,6 +9,7 @@ import { resolve } from 'node:path'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
+// @ts-expect-error jsdom 无内置类型且本仓未声明 @types/jsdom 依赖
 import { JSDOM } from 'jsdom'
 import type { Nodes } from 'mdast'
 

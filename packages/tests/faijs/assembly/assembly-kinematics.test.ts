@@ -14,9 +14,9 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { createNodePorts } from '@faicad/faijs/node'
 import { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
-import { createApiNamespace } from '@faicad/faijs/api/api-namespace'
+import {} from '@faicad/faijs/api/api-namespace'
 import { solveKinematics, type JointSpec, type KinematicsPose } from '@faicad/faijs/api/assembly/joints'
-import { asPartName, type PartName } from '@faicad/faijs/identity'
+import { asPartName } from '@faicad/faijs/identity'
 import type { ExecutionResult } from '@faicad/faijs/cad-runtime/runtime'
 import { createApiNamespaceWithEditorOps } from '../_support/editor-runtime'
 

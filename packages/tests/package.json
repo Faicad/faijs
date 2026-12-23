@@ -14,6 +14,7 @@
   },
   "scripts": {
     "test": "vitest run --exclude \"faijs/parity/**\" && vitest run faijs/parity",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:engine-compat": "vitest run --config vitest.engine-compat.config.ts"
   }
 }

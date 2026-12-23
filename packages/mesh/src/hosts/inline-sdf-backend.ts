@@ -1,13 +1,13 @@
-﻿/**
-﻿ * InlineSdfBackend — 主线程直跑 SDF 后端（manifold-3d）
-﻿ *
-﻿ * 浏览器和 Node 环境均可使用（manifold-3d 在两个环境都可用）。
-﻿ *
-﻿ * 与 browser 端 WorkerSdfBackend 的区别：
-﻿ * - 不使用 Web Worker（Node 环境没有浏览器 Worker API）
-﻿ * - 直接在主线程调用 manifold-3d 的 levelSet（经 manifold-loader）
-﻿ * - 不支持 progress 回调（CLI 场景不需要）
-﻿ */
+/**
+ * InlineSdfBackend — 主线程直跑 SDF 后端（manifold-3d）
+ *
+ * 浏览器和 Node 环境均可使用（manifold-3d 在两个环境都可用）。
+ *
+ * 与 browser 端 WorkerSdfBackend 的区别：
+ * - 不使用 Web Worker（Node 环境没有浏览器 Worker API）
+ * - 直接在主线程调用 manifold-3d 的 levelSet（经 manifold-loader）
+ * - 不支持 progress 回调（CLI 场景不需要）
+ */
 
 import type { SdfBackend, MeshData } from '@faicad/faijs/cad-runtime/ports'
 import { runSdfInline } from '../sdf/sdf-core'

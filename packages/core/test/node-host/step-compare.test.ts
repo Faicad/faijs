@@ -12,7 +12,7 @@
  * 其自身 canonical-pose 测试仍绿（另包测试，不在此重复）。
  */
 
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { compareStepFiles, printCompareReport } from '../../src/node-host/step-compare'

@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest'
-import { createRuntime } from '@faicad/faijs'
+import {} from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { registerOcctBrepEngine } from '@faicad/faijs'
 import { asPartName, asStmtId, type PartName } from '@faicad/faijs/identity'
