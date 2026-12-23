@@ -71,6 +71,17 @@ export interface CapsEvolution {
 }
 
 /**
+ * Faces swept jointly from a spine edge and a profile edge (`spineGenerated`).
+ * Positions are local 0-based ordinals: `spineEdgePos` in the spine shape,
+ * `profileEdgePos` in the profile shape, `facePositions` in the result.
+ */
+export interface SpineGeneratedFaces {
+  spineEdgePos: number
+  profileEdgePos: number
+  facePositions: number[]
+}
+
+/**
  * Structured evolution source attached by an op implementation via fromBrep
  * (`holder.evolutionSource`). The snapshot builder prefers it over the legacy
  * ordinal `faceEvolution` map.
@@ -82,6 +93,8 @@ export interface EvolutionSource {
   edges?: EdgeSubShapeEvolution
   /** Sweep cap face positions. */
   caps?: CapsEvolution
+  /** Faces generated jointly by a spine edge and a profile edge. */
+  spineFaces?: SpineGeneratedFaces[]
 }
 
 /** One face-level evolution relation record. */
@@ -120,4 +133,6 @@ export interface ShapeEvolution {
   edges?: EdgeSubShapeEvolution
   /** Sweep start/end cap face positions; omitted when absent. */
   caps?: CapsEvolution
+  /** Faces generated jointly by a spine edge and a profile edge; omitted when absent. */
+  spineFaces?: SpineGeneratedFaces[]
 }

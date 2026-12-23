@@ -88,9 +88,15 @@ import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getBrepApi } from '../brep/handle-bridge'
 import { getActiveBrepEngineId } from '../brep/engine/registry'
-import type { BrepHandle, BrepVec3 } from '../brep/engine/types'
+import { BREP_HASH_BOUND, type BrepHandle, type BrepVec3 } from '../brep/engine/types'
+import { hasNativeHistory } from '../brep/engine/native-history'
+import { decodeSubShapeEvolution } from '../brep/subshape-evolution'
+import type { EvolutionSource } from '../topology/evolution-types'
+import { formatRoleName, generated } from '../topology/naming/role-name'
+import { getCurrentStmt } from '../runtime-state'
 import { brepOf, fromBrep } from '../shape'
 import { recordConstructRoles } from './construct-roles'
+import { occtSweepWithHistory } from './brep-operations/sweepFns'
 import { solidToShape } from '../brep/brep-ops'
 import { unifyOrientation, weldByPosition } from '../shape/weld'
 import { OpError, unwrapResult } from './internal/result-unwrap'
@@ -774,6 +780,7 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
     const center = place ? bboxCenter(api, sectionHandle) : undefined
 
     let solid: BrepHandle
+    let historySource: EvolutionSource | undefined
     if (strategy === 'segments' || (strategy === 'miter' && engineId !== 'occt')) {
       // **唯一的「逐段」执行器**（2026-11-16 合并）：脊柱拆段 → 每段单扫 → 按折角计划
       // 裁接缝（计划可能为空）→ 依次 fuse。
@@ -798,11 +805,43 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
           : isPlaced(normal, center, first.start, first.tStart, radius * 2)
             ? undefined
             : sectionPlacementMatrix(normal, center, first.start, first.tStart)
-      solid = sweepRingsOnce(api, engineId, rings, spineHandle, matrix, {
-        strategy,
-        transitionMode: strategy === 'miter' ? 'rightCorner' : undefined,
-        volumeTolerance: opts?.volumeTolerance,
-      })
+      // 原生历史接线子集：occt + 单环不落位截面 + single 策略（单边/同类型 G1 路径，
+      // 无转角过渡差异；实测与 kernel.sweep 几何一致，见 sweep-history.test.ts）。
+      // 其余组合（多环逐环 cut、autoPlace 变换后的截面、miter/closed/segments）保留原路径。
+      if (
+        strategy === 'single' &&
+        engineId === 'occt' &&
+        rings.length === 1 &&
+        matrix === undefined &&
+        hasNativeHistory('sweepWithHistory')
+      ) {
+        let profile = rings[0]!.wrapped
+        let tempWire: BrepHandle | undefined
+        try {
+          if (String(api.shapeType(profile)).toLowerCase() === 'edge') {
+            tempWire = api.makeWire([profile])
+            profile = tempWire
+          }
+          const evo = occtSweepWithHistory(profile, spineHandle, [])
+          const decoded = decodeSubShapeEvolution(api, evo, [{ shape: profile, inputIndex: 0 }])
+          solid = evo.result
+          historySource = {
+            edges: decoded.edges,
+            caps: decoded.caps,
+            spineFaces: decoded.spineFaces,
+          }
+        } finally {
+          if (tempWire !== undefined) {
+            try { api.release(tempWire) } catch { /* already released */ }
+          }
+        }
+      } else {
+        solid = sweepRingsOnce(api, engineId, rings, spineHandle, matrix, {
+          strategy,
+          transitionMode: strategy === 'miter' ? 'rightCorner' : undefined,
+          volumeTolerance: opts?.volumeTolerance,
+        })
+      }
     }
 
     try {
@@ -816,7 +855,20 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
         spineNote: describeSpine(facts),
         strict: opts?.strict,
       })
-      const outSweep = withConsistentWinding(fromBrep(solidToShape(api, solid), { solid }))
+      let roleTable: Map<unknown, Map<string, number[]>> | undefined
+      if (historySource !== undefined) {
+        const roles = new Map<string, number[]>()
+        const faceHashes = api.subShapeHashes(solid, 'face', BREP_HASH_BOUND)
+        for (let i = 0; i < faceHashes.length; i++) {
+          roles.set(formatRoleName(generated('sweep', i)), [faceHashes[i]!])
+        }
+        roleTable = new Map([[String(getCurrentStmt()?.id ?? ''), roles]])
+      }
+      const outSweep = withConsistentWinding(fromBrep(solidToShape(api, solid), {
+        solid,
+        ...(roleTable !== undefined ? { roleTable } : {}),
+        ...(historySource !== undefined ? { evolutionSource: historySource } : {}),
+      }))
       recordConstructRoles(api, solid, 'sweep')
       return outSweep
     } catch (e) {

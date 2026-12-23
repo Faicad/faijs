@@ -27,6 +27,10 @@ import { getSolidBoundingBox } from '../brep/brep-utils'
 import { getCurrentStmt, getBackends } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, isWireLike, planeNormalOf } from '../shape'
+import { getFaceHashes } from '../brep/face-evolution'
+import { hasNativeHistory } from '../brep/engine/native-history'
+import { decodeSubShapeEvolution } from '../brep/subshape-evolution'
+import { occtExtrudeWithHistory } from './brep-operations/sweepFns'
 import { getShapeKind } from '../shape-kind'
 import { runtimeLineage } from '../topology/naming/lineage'
 import { formatRoleName, semantic, wall } from '../topology/naming/role-name'
@@ -756,15 +760,39 @@ export const extrude = defineOp({
       result = wrapExtrudedSolid(kernel, solid, normal)
     } else {
       const v: Vec3 = [normal.x * forwardLen, normal.y * forwardLen, normal.z * forwardLen]
+      const kernel = getBrepApi()
+      const profileHandle = brepOf(input) as BrepHandle | undefined
+      const engineId = getBackends().config.brepEngineId
       // GOTCHA：projectedExtrude 是 occt-gated 的生成投影 op，
       // 在 brepkit 引擎下执行前即抛 E_BREP_UNSUPPORTED。brepkit 有原生 L1 extrude
       // （face→solid），直接走 kernel.extrude——与 revolve.ts 同路径（不经生成投影）。
-      // occt 路径保持 projectedExtrude 不变，不回退既有几何/命名行为。
-      if (getBackends().config.brepEngineId === 'brepkit') {
-        const kernel = getBrepApi()
-        const faceHandle = brepOf(input) as BrepHandle | undefined
-        if (faceHandle === undefined) throw new Error('[api/extrude] brepkit path: input is not BREP')
-        const solid = kernel.extrude(faceHandle, v[0]!, v[1]!, v[2]!)
+      // occt 纯单向定长路径改走原生 extrudeWithHistory 以保留面/边演化；
+      // 未接线分支（upTo/both/through/backward/combine:'cut'）保持原路径与几何不变。
+      if (
+        engineId === 'occt' &&
+        hasNativeHistory('extrudeWithHistory') &&
+        profileHandle !== undefined &&
+        (o.combine === undefined || o.combine === 'union')
+      ) {
+        const evo = occtExtrudeWithHistory(
+          profileHandle,
+          v[0]!,
+          v[1]!,
+          v[2]!,
+          getFaceHashes(kernel, profileHandle),
+        )
+        const decoded = decodeSubShapeEvolution(kernel, evo, [{ shape: profileHandle, inputIndex: 0 }])
+        const solid = evo.result
+        assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
+        const origin = String(getCurrentStmt()?.id ?? '')
+        result = fromBrep(solidToShape(kernel, solid), {
+          solid,
+          roleTable: new Map([[origin, extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]]),
+          evolutionSource: { hash: decoded.hash, edges: decoded.edges, caps: decoded.caps },
+        })
+      } else if (engineId === 'brepkit') {
+        if (profileHandle === undefined) throw new Error('[api/extrude] brepkit path: input is not BREP')
+        const solid = kernel.extrude(profileHandle, v[0]!, v[1]!, v[2]!)
         if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
         result = fromBrep(solidToShape(kernel, solid), { solid })
       } else {

@@ -16,6 +16,7 @@ export type {
   EvolutionRecord,
   EvolutionRef,
   ShapeEvolution,
+  SpineGeneratedFaces,
   SubShapeEvolutionItem,
   SubShapeKind,
   SubShapeSource,

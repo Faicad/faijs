@@ -16,9 +16,15 @@
 import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
+import { getBackends, getCurrentStmt } from '../runtime-state'
 import { getOcctBrepApi } from '../brep/handle-bridge'
+import { BREP_HASH_BOUND, type BrepEvolutionData, type BrepHandle } from '../brep/engine/types'
+import { hasNativeHistory } from '../brep/engine/native-history'
+import { decodeSubShapeEvolution, type TrackedSubShapeInput } from '../brep/subshape-evolution'
+import { formatRoleName, generated } from '../topology/naming/role-name'
 import { fromBrep } from '../shape'
 import { recordConstructRoles } from './construct-roles'
+import { occtLoftWithHistory, occtMakeVertex } from './brep-operations/sweepFns'
 import { solidToShape } from '../brep/brep-ops'
 import { toProfileWireView } from './internal/profile-wire'
 import { analyzeLoftInput, formatLoftSectionFailure } from './internal/loft-diagnostics'
@@ -98,8 +104,62 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
       recordConstructRoles(kernel, solid, 'loft')
       return outClosed
     }
+    const wireHandles = wireViews.map((w) => w.wrapped)
+    // Pure solid open loft: native history tracks section edges → side faces
+    // and first/last caps. Face-level coverage stays 'roles' (loft tracks wires,
+    // not faces); edge-level data directly supports sides-generated queries.
+    const useNativeHistory =
+      as === 'solid' &&
+      !closed &&
+      getBackends().config.brepEngineId === 'occt' &&
+      hasNativeHistory('loftWithHistory')
+    if (useNativeHistory) {
+      let endVertex: BrepHandle | undefined
+      let evo: BrepEvolutionData
+      try {
+        if (endPoint !== undefined) {
+          const p = toVec3(endPoint)
+          endVertex = occtMakeVertex(p.x, p.y, p.z)
+        }
+        evo = occtLoftWithHistory(
+          wireHandles,
+          ruled,
+          [],
+          endVertex !== undefined ? { end: endVertex } : undefined,
+        )
+      } finally {
+        if (endVertex !== undefined) {
+          try { kernel.release(endVertex) } catch { /* already released */ }
+        }
+      }
+      let h = evo.result
+      try { if (Number(kernel.getVolume(h)) < 0) h = kernel.reverseShape(h) } catch { /* non-solid fallback */ }
+      const tracked: TrackedSubShapeInput[] = []
+      const seen = new Set<number>()
+      for (const w of wireHandles) {
+        let key: number
+        try { key = kernel.hashCode(w, BREP_HASH_BOUND) } catch { key = w }
+        if (seen.has(key)) continue
+        seen.add(key)
+        tracked.push({ shape: w, inputIndex: tracked.length })
+      }
+      const decoded = decodeSubShapeEvolution(kernel, { ...evo, result: h }, tracked)
+      const roles = new Map<string, number[]>()
+      const faceHashes = kernel.subShapeHashes(h, 'face', BREP_HASH_BOUND)
+      for (let i = 0; i < faceHashes.length; i++) {
+        roles.set(formatRoleName(generated('loft', i)), [faceHashes[i]!])
+      }
+      const origin = String(getCurrentStmt()?.id ?? '')
+      const out = fromBrep(solidToShape(kernel, h), {
+        solid: h,
+        roleTable: new Map([[origin, roles]]),
+        evolutionSource: { edges: decoded.edges, caps: decoded.caps },
+      })
+      recordConstructRoles(kernel, h, 'loft')
+      return out
+    }
     let h = kernel.loft(
-      wireViews.map((w) => w.wrapped),
+      wireHandles,
       ruled,
       endPoint !== undefined ? toVec3(endPoint) : undefined,
     )

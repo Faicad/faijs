@@ -25,6 +25,7 @@ import type {
   EvolutionSource,
   HashEvolution,
   ShapeEvolution,
+  SpineGeneratedFaces,
   SubShapeEvolutionItem,
   SubShapeKind,
   SubShapeSource,
@@ -39,6 +40,7 @@ export type {
   EvolutionSource,
   HashEvolution,
   ShapeEvolution,
+  SpineGeneratedFaces,
   SubShapeEvolutionItem,
   SubShapeKind,
   SubShapeSource,
@@ -158,6 +160,7 @@ function withGroups(
   unattributed: FaceTopoRef[],
   edges?: EdgeSubShapeEvolution,
   caps?: CapsEvolution,
+  spineFaces?: SpineGeneratedFaces[],
 ): ShapeEvolution {
   return {
     op,
@@ -170,6 +173,7 @@ function withGroups(
     unchanged: records.filter((r) => r.relation === 'unchanged'),
     ...(edges !== undefined ? { edges } : {}),
     ...(caps !== undefined ? { caps } : {}),
+    ...(spineFaces !== undefined ? { spineFaces } : {}),
   }
 }
 
@@ -187,6 +191,7 @@ function hasEvolutionSource(source: EvolutionSource | undefined): boolean {
   if (source.hash !== undefined) return true
   if (source.caps !== undefined && (source.caps.first.length > 0 || source.caps.last.length > 0)) return true
   if (source.edges !== undefined) return hasAnyEdgeItems(source.edges)
+  if (source.spineFaces !== undefined && source.spineFaces.length > 0) return true
   return false
 }
 
@@ -259,7 +264,7 @@ export function buildEvolutionSnapshot(
   const roleTable = inputRoleTable(out) as RoleTable | undefined
   const hasLegacy = faceEvolution !== undefined && faceEvolution.size > 0
   const hasSource = hasEvolutionSource(source)
-  const roleOnlyEligible = inputs.length > 0 && roleTable !== undefined
+  const roleOnlyEligible = roleTable !== undefined && (inputs.length > 0 || hasSource)
   if (!hasLegacy && !hasSource && !roleOnlyEligible) return emptyEvolution(op)
 
   let kernel: BrepEngineApi
@@ -267,6 +272,7 @@ export function buildEvolutionSnapshot(
 
   const rawEdges = normalizeEdges(source?.edges)
   const caps = normalizeCaps(source?.caps)
+  const spineFaces = source?.spineFaces && source.spineFaces.length > 0 ? source.spineFaces : undefined
   let outIndexCache: FaceIndex | undefined
   const getOutIndex = (): FaceIndex => {
     if (!outIndexCache) outIndexCache = faceIndex(kernel, out, asStmtId('output'))
@@ -290,7 +296,7 @@ export function buildEvolutionSnapshot(
     }
     const outIndex = rawEdges ? getOutIndex() : undefined
     const enrichedEdges = enrichEdges(rawEdges, outIndex)
-    return withGroups(op, records.length > 0 ? 'roles' : 'none', records, [], enrichedEdges, caps)
+    return withGroups(op, records.length > 0 ? 'roles' : 'none', records, [], enrichedEdges, caps, spineFaces)
   }
 
   const outIndex = getOutIndex()
@@ -383,7 +389,7 @@ export function buildEvolutionSnapshot(
   const unattributed = records
     .filter((r) => r.relation === 'generated' && r.from.length === 0)
     .flatMap((r) => r.to)
-  return withGroups(op, 'exact', records, unattributed, enrichEdges(rawEdges, outIndex), caps)
+  return withGroups(op, 'exact', records, unattributed, enrichEdges(rawEdges, outIndex), caps, spineFaces)
 }
 
 /** Query accepted by {@link evolutionImages}. */

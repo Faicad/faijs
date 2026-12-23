@@ -16,7 +16,8 @@
  *    has no L1 equivalent); non-undefined profile → LAW_UNSUPPORTED error.
  */
 
-import type { BrepHandle } from '../../brep/engine/types'
+import type { BrepEvolutionData, BrepHandle } from '../../brep/engine/types'
+import { BREP_HASH_BOUND } from '../../brep/engine/types'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { ok, err, type Result } from '../../result/result'
 import { kernelError, validationError } from '../../result/errors'
@@ -25,6 +26,162 @@ import { resolveArgs } from '../internal/dual-form-args'
 import type { Vec3 } from '../geom-types/types'
 import { brepHandleOf } from './brepHelpers'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
+
+function toBrepEvolution(e: {
+  result: number
+  modified: number[]
+  generated: number[]
+  deleted: number[]
+  edgeModified?: number[]
+  edgeGenerated?: number[]
+  edgeDeleted?: number[]
+  firstShape?: number[]
+  lastShape?: number[]
+  spineGenerated?: number[]
+  inputShapes?: number[]
+  resultCounts?: number[]
+  modifiedIndexed?: number[]
+  generatedIndexed?: number[]
+  deletedIndexed?: number[]
+  edgeModifiedIndexed?: number[]
+  edgeGeneratedIndexed?: number[]
+  edgeDeletedIndexed?: number[]
+  firstShapeIndexed?: number[]
+  lastShapeIndexed?: number[]
+  spineGeneratedIndexed?: number[]
+}): BrepEvolutionData {
+  return {
+    result: e.result as BrepHandle,
+    modified: e.modified ?? [],
+    generated: e.generated ?? [],
+    deleted: e.deleted ?? [],
+    ...(e.edgeModified !== undefined ? { edgeModified: e.edgeModified } : {}),
+    ...(e.edgeGenerated !== undefined ? { edgeGenerated: e.edgeGenerated } : {}),
+    ...(e.edgeDeleted !== undefined ? { edgeDeleted: e.edgeDeleted } : {}),
+    ...(e.firstShape !== undefined ? { firstShape: e.firstShape } : {}),
+    ...(e.lastShape !== undefined ? { lastShape: e.lastShape } : {}),
+    ...(e.spineGenerated !== undefined ? { spineGenerated: e.spineGenerated } : {}),
+    ...(e.inputShapes !== undefined ? { inputShapes: e.inputShapes } : {}),
+    ...(e.resultCounts !== undefined ? { resultCounts: e.resultCounts } : {}),
+    ...(e.modifiedIndexed !== undefined ? { modifiedIndexed: e.modifiedIndexed } : {}),
+    ...(e.generatedIndexed !== undefined ? { generatedIndexed: e.generatedIndexed } : {}),
+    ...(e.deletedIndexed !== undefined ? { deletedIndexed: e.deletedIndexed } : {}),
+    ...(e.edgeModifiedIndexed !== undefined ? { edgeModifiedIndexed: e.edgeModifiedIndexed } : {}),
+    ...(e.edgeGeneratedIndexed !== undefined ? { edgeGeneratedIndexed: e.edgeGeneratedIndexed } : {}),
+    ...(e.edgeDeletedIndexed !== undefined ? { edgeDeletedIndexed: e.edgeDeletedIndexed } : {}),
+    ...(e.firstShapeIndexed !== undefined ? { firstShapeIndexed: e.firstShapeIndexed } : {}),
+    ...(e.lastShapeIndexed !== undefined ? { lastShapeIndexed: e.lastShapeIndexed } : {}),
+    ...(e.spineGeneratedIndexed !== undefined ? { spineGeneratedIndexed: e.spineGeneratedIndexed } : {}),
+  }
+}
+
+/**
+ * Native OCCT extrude with face/edge evolution data (platform occt helper).
+ * @param profile - profile face or wire handle.
+ * @param dx - X extrusion vector component.
+ * @param dy - Y extrusion vector component.
+ * @param dz - Z extrusion vector component.
+ * @param inputFaceHashes - face hashes of the profile.
+ * @returns neutral evolution data including indexed fields.
+ */
+export function occtExtrudeWithHistory(
+  profile: BrepHandle,
+  dx: number,
+  dy: number,
+  dz: number,
+  inputFaceHashes: number[],
+): BrepEvolutionData {
+  const raw = getOcctKernel().extrudeWithHistory(
+    profile as never,
+    dx,
+    dy,
+    dz,
+    inputFaceHashes,
+    BREP_HASH_BOUND,
+  ) as unknown as Parameters<typeof toBrepEvolution>[0]
+  return toBrepEvolution(raw)
+}
+
+/**
+ * Native OCCT loft with face/edge evolution data (platform occt helper).
+ * @param wires - wire handles in section order.
+ * @param ruled - ruled interpolation flag.
+ * @param inputFaceHashes - input face hashes.
+ * @param vertices - optional end/start vertex handles.
+ * @returns neutral evolution data including indexed fields.
+ */
+export function occtLoftWithHistory(
+  wires: BrepHandle[],
+  ruled: boolean,
+  inputFaceHashes: number[],
+  vertices?: { start?: BrepHandle; end?: BrepHandle },
+): BrepEvolutionData {
+  const raw = getOcctKernel().loftWithHistory(
+    wires as never[],
+    true,
+    ruled,
+    inputFaceHashes,
+    BREP_HASH_BOUND,
+    vertices ? { start: vertices.start as never, end: vertices.end as never } : undefined,
+  ) as unknown as Parameters<typeof toBrepEvolution>[0]
+  return toBrepEvolution(raw)
+}
+
+/**
+ * Native OCCT vertex construction helper for loft end points.
+ * @param x - X coordinate.
+ * @param y - Y coordinate.
+ * @param z - Z coordinate.
+ * @returns vertex handle (caller releases it).
+ */
+export function occtMakeVertex(x: number, y: number, z: number): BrepHandle {
+  return getOcctKernel().makeVertex(x, y, z) as unknown as BrepHandle
+}
+
+/**
+ * Native OCCT sweep with face/edge evolution data (platform occt helper).
+ * @param profile - profile shape handle.
+ * @param spine - spine wire handle.
+ * @param inputFaceHashes - input profile face hashes.
+ * @param options - optional native sweep options.
+ * @returns neutral evolution data including indexed fields.
+ */
+export function occtSweepWithHistory(
+  profile: BrepHandle,
+  spine: BrepHandle,
+  inputFaceHashes: number[],
+  options?: Record<string, unknown>,
+): BrepEvolutionData {
+  const raw = getOcctKernel().sweepWithHistory(
+    profile as never,
+    spine as never,
+    inputFaceHashes,
+    BREP_HASH_BOUND,
+    options as never,
+  ) as unknown as Parameters<typeof toBrepEvolution>[0]
+  return toBrepEvolution(raw)
+}
+
+/**
+ * Native OCCT pipe with face/edge evolution data (platform occt helper).
+ * @param profile - profile shape handle.
+ * @param spine - spine wire handle.
+ * @param inputFaceHashes - input profile face hashes.
+ * @returns neutral evolution data including indexed fields.
+ */
+export function occtPipeWithHistory(
+  profile: BrepHandle,
+  spine: BrepHandle,
+  inputFaceHashes: number[],
+): BrepEvolutionData {
+  const raw = getOcctKernel().pipeWithHistory(
+    profile as never,
+    spine as never,
+    inputFaceHashes,
+    BREP_HASH_BOUND,
+  ) as unknown as Parameters<typeof toBrepEvolution>[0]
+  return toBrepEvolution(raw)
+}
 
 const EXTRUDE_PARAMS = { name: 'extrude', params: ['face', 'height'], formClass: 'A' as FormClass }
 const REVOLVE_PARAMS = { name: 'revolve', params: ['face', 'options'], formClass: 'A' as FormClass }

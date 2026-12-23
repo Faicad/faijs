@@ -18,6 +18,7 @@ import type {
   CapsEvolution,
   EdgeSubShapeEvolution,
   HashEvolution,
+  SpineGeneratedFaces,
   SubShapeEvolutionItem,
   SubShapeKind,
   SubShapeSource,
@@ -36,6 +37,7 @@ export interface DecodedSubShapeEvolution {
   hash: HashEvolution
   edges: EdgeSubShapeEvolution
   caps: CapsEvolution
+  spineFaces: SpineGeneratedFaces[]
 }
 
 interface IndexedTarget {
@@ -302,7 +304,26 @@ export function decodeSubShapeEvolution(
   }
   const caps: CapsEvolution = { first, last }
 
-  return { hash, edges, caps }
+  // ── Spine-generated faces ──
+  // Encoding: [spineEdgePos, profileEdgePos, count, facePos, ...].
+  const spineFaces: SpineGeneratedFaces[] = []
+  const spineIdx = evo.spineGeneratedIndexed ?? []
+  let si = 0
+  while (si + 3 <= spineIdx.length) {
+    const spineEdgePos = spineIdx[si]!
+    const profileEdgePos = spineIdx[si + 1]!
+    const count = Math.max(0, spineIdx[si + 2]!)
+    let sj = si + 3
+    const facePositions: number[] = []
+    for (let k = 0; k < count && sj < spineIdx.length; k++) {
+      facePositions.push(spineIdx[sj]!)
+      sj++
+    }
+    spineFaces.push({ spineEdgePos, profileEdgePos, facePositions })
+    si = sj
+  }
+
+  return { hash, edges, caps, spineFaces }
 }
 
 /**
