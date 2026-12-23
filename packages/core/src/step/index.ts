@@ -89,6 +89,8 @@ export type {
   StepGeomSummary,
 } from './step-geom'
 export { analyzeStepGeometry, formatAnalyzeGeometryReport } from './analyze-geometry'
+export { applyStepWorldTransforms, computeStepWorldTransforms } from './step-world-transform'
+export type { StepWorldMatrix, StepWorldTransformSet } from './step-world-transform'
 export type {
   AnalyzeStepGeometryOptions,
   StepGeomEdgeCurveReport,

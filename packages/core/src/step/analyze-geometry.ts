@@ -28,6 +28,7 @@ import {
 import type { StepGeometryInput, StepGeomIndex, StepSurfaceReport } from './step-geom'
 import { extractStepTrimmedCurves } from './trimmed-curves'
 import type { TrimmedCurveEntry } from './trimmed-curves'
+import { applyStepWorldTransforms } from './step-world-transform'
 
 /** Options for `analyzeStepGeometry`. */
 export interface AnalyzeStepGeometryOptions {
@@ -37,6 +38,8 @@ export interface AnalyzeStepGeometryOptions {
   origin?: StepVec3
   /** Source file label echoed in the report (and its text form). */
   file?: string
+  /** Apply STEP `ITEM_DEFINED_TRANSFORMATION` placements so `faces` (and their loops/edges) are in world coordinates. */
+  world?: boolean
 }
 
 /** One edge curve inside a loop (`edge_curve`). */
@@ -279,7 +282,7 @@ function edgeCurveReport(
 /**
  * Extract the per-face geometry report (`analyze_geom.extract`).
  * @param input - STEP text, bytes or a parsed model.
- * @param opts - Face filter, explicit local origin and file label.
+ * @param opts - Face filter, explicit local origin, file label, and `world` placement transform.
  * @returns Faces with surface parameters, loops, edges, cylinders, circles and 2D curves.
  */
 export function analyzeStepGeometry(
@@ -356,7 +359,7 @@ export function analyzeStepGeometry(
     })
   }
 
-  return {
+  const report: StepGeomReport = {
     ...(opts.file === undefined ? {} : { file: opts.file }),
     point_count_3d: index.points.size,
     bbox,
@@ -366,6 +369,8 @@ export function analyzeStepGeometry(
     circles,
     trimmed_curves: extractStepTrimmedCurves(model, { origin }).curves,
   }
+  if (opts.world) applyStepWorldTransforms(model, report)
+  return report
 }
 
 function fmtNumber(v: number | null | undefined): string {

@@ -1189,3 +1189,4 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 - `cad.profile` 的 `contours` 段型支持 `line / arc / circle / ellipse / hyperbola / parabola / spline`，可用 `threePointArc`、`centerAngleArc`、`centerStartEndArc({ fit: 'endpoints' })` 指定圆弧；`spline` 的 `first` / `last` 表示裁剪参数。`cad.loft` 支持 `as: 'solid' | 'surface'`。
 - `compareStepBuffers` 默认 `pairingStrategy: 'fingerprint'`（可选 `'com' | 'index'`），报告含 `engineVersion` 与 `compareOptions`，`booleanDiff.diagnostics` 增加 `residualBbox` / `suspectCause` 与源容差摘要；`suspectCause` 仅为诊断解释，不改 `equivalent` 判定。
 - `cad.compound({ members, dedupe? })` 默认按逐成员出现次数统计；`dedupe: false` 时同一顶层句柄字面重复会 materialize 独立 TShape（`faceDetails` 随之看到重复面），`dedupe: true` 按 `kernel.isSame` 去重并保持唯一 TShape 口径。`cad.fillet` 支持 `edges: 'all'`。
+- 纯文本几何提取 `analyzeStepGeometry(input, { world: true })` 与 `applyStepWorldTransforms(input, report)` 按 STEP `ITEM_DEFINED_TRANSFORMATION` / 装配关系把逐面报告变换到世界坐标；`faijs-step/scripts/analyze_geom.mjs --world` 复用该核心实现。

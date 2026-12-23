@@ -27,7 +27,7 @@ import { initOcctWasm } from '../occt-kernel/occtKernel'
 import type { OcctKernel, ShapeHandle } from '../occt-kernel/occtKernel'
 import type { BrepBoundingBox, BrepVec3 } from '../brep/engine/types'
 import { inspectTolerances, type ToleranceReport } from '../measurement/tolerance-report'
-import pkg from '../../package.json'
+import pkg from '../../package.json' with { type: 'json' }
 
 
 /** Solid pairing strategy (I-06). */

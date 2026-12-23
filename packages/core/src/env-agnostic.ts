@@ -167,6 +167,8 @@ export type {
   StepGeomSummary,
 } from './step/step-geom'
 export { analyzeStepGeometry, formatAnalyzeGeometryReport } from './step/analyze-geometry'
+export { applyStepWorldTransforms, computeStepWorldTransforms } from './step/step-world-transform'
+export type { StepWorldMatrix, StepWorldTransformSet } from './step/step-world-transform'
 // P2：band 精确截面轮廓（Python section_profiles.py 的 web/Node 同源实现）。
 export { bandProfiles, formatBandProfilesSummary, sliceBandProfiles } from './api/band-profiles'
 export type {
