@@ -9,7 +9,7 @@ import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/ru
 import { initOcctWasm, getOcctKernel } from '../../src/occt-kernel/occtKernel'
 import { createOcctPrimitives } from '../../src/occt-kernel/occt-primitives'
 import { getBrepApi } from '../../src/brep/handle-bridge'
-import { brepOf, fromBrepFace } from '../../src/shape'
+import { brepOf, fromBrepCurve, fromBrepFace } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import type { BrepHandle, BrepVec3 } from '../../src/brep/engine/types'
 import { solidToShape } from '../../src/brep/brep-ops'
@@ -44,6 +44,10 @@ function squareContour(half: number, cx = 0, cy = 0) {
 
 function wrapFace(h: BrepHandle): Shape {
   return fromBrepFace(solidToShape(getBrepApi(), h), { solid: h }) as Shape
+}
+
+function wrapCurve(h: BrepHandle): Shape {
+  return fromBrepCurve(solidToShape(getBrepApi(), h), { solid: h }) as Shape
 }
 
 function cylinderFace(radius: number, height: number): BrepHandle {
@@ -81,6 +85,10 @@ function sampleEdge(edge: BrepHandle, n: number): BrepVec3[] {
 function distToFace(face: BrepHandle, p: BrepVec3): number {
   const q = getBrepApi().projectPointOnFace(face, p)
   return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)
+}
+
+function dist3(a: BrepVec3, b: BrepVec3): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 }
 
 describe('edgeOn / wireOn / faceOn (M4)', () => {
@@ -197,11 +205,12 @@ describe('edgeOn / wireOn / faceOn (M4)', () => {
     const area = kernel.getSurfaceArea(outHandle)
     expect(area).toBeGreaterThan(0)
     expect(area).toBeLessThan(20)
-    // Normal at UV midpoint aligns with host normal at host UV midpoint.
-    const hb = kernel.uvBounds(hostFace)
+    // Normal at the face UV centre aligns with host normal at the same UV point.
     const fb = kernel.uvBounds(outHandle)
-    const hn = kernel.surfaceNormal(hostFace, (hb.uMin + hb.uMax) / 2, (hb.vMin + hb.vMax) / 2)
-    const fn = kernel.surfaceNormal(outHandle, (fb.uMin + fb.uMax) / 2, (fb.vMin + fb.vMax) / 2)
+    const uc = (fb.uMin + fb.uMax) / 2
+    const vc = (fb.vMin + fb.vMax) / 2
+    const hn = kernel.surfaceNormal(hostFace, uc, vc)
+    const fn = kernel.surfaceNormal(outHandle, uc, vc)
     expect(hn.x * fn.x + hn.y * fn.y + hn.z * fn.z).toBeGreaterThan(0)
     // Boundary edges lie on the sphere host within spike tolerance.
     for (const e of kernel.getSubShapes(outHandle, 'edge')) {
@@ -252,5 +261,182 @@ describe('edgeOn / wireOn / faceOn (M4)', () => {
     expect(String(getBrepApi().shapeType(brepOf(e) as BrepHandle)).toLowerCase()).toBe('edge')
     expect(String(getBrepApi().shapeType(brepOf(w) as BrepHandle)).toLowerCase()).toBe('wire')
     expect(String(getBrepApi().shapeType(brepOf(f) as BrepHandle)).toLowerCase()).toBe('face')
+  })
+})
+
+describe('edgeOn closed branches + M5 precision acceptance', () => {
+  it('edgeOn handles periodic closed circles, closed non-periodic splines, degenerate edges, and 2-point lines', async () => {
+    const api = cad()
+    const host = (await api.profile({ contours: [squareContour(10)] })) as Shape
+    const kernel = getBrepApi()
+    const raw = getOcctKernel()
+
+    // Periodic closed circle in UV space.
+    const circleH = raw.makeCircleEdge({ x: 0.5, y: 0.8, z: 0 }, { x: 0, y: 0, z: 1 }, 0.2) as unknown as BrepHandle
+    const circleShape = wrapCurve(circleH)
+    const circleOut = (await api.edgeOn(host, circleShape, { samples: 12, tol: 1e-5 })) as Shape
+    const circlePts = sampleEdge(brepOf(circleOut) as BrepHandle, 24)
+    expect(dist3(circlePts[0]!, circlePts[circlePts.length - 1]!)).toBeLessThan(1e-6)
+    expect(Math.max(...circlePts.map((p) => Math.abs(p.x - 0.5)))).toBeLessThan(0.31)
+
+    // Closed non-periodic interpolated spline (last point repeats the first).
+    let nonPeriodicH: BrepHandle
+    try {
+      nonPeriodicH = raw.interpolatePoints([
+        { x: 1, y: 1, z: 0 }, { x: 2, y: 1, z: 0 }, { x: 2, y: 2, z: 0 },
+        { x: 1, y: 2, z: 0 }, { x: 1, y: 1, z: 0 },
+      ] as never, false) as unknown as BrepHandle
+    } catch {
+      nonPeriodicH = raw.interpolatePoints([
+        { x: 1, y: 1, z: 0 }, { x: 2, y: 1, z: 0 }, { x: 2, y: 2, z: 0 },
+        { x: 1, y: 2, z: 0 },
+      ] as never, true) as unknown as BrepHandle
+    }
+    const npOut = (await api.edgeOn(host, wrapCurve(nonPeriodicH), { samples: 12, tol: 1e-5 })) as Shape
+    const npPts = sampleEdge(brepOf(npOut) as BrepHandle, 24)
+    expect(dist3(npPts[0]!, npPts[npPts.length - 1]!)).toBeLessThan(1e-6)
+
+    // Exactly 2 unique sampled points -> straight line branch.
+    const lineEdge = (await api.edge([0, 0, 0], [3, 0, 0])) as Shape
+    const lineOut = (await api.edgeOn(host, lineEdge, { samples: 1, tol: 1e-4 })) as Shape
+    const linePts = sampleEdge(brepOf(lineOut) as BrepHandle, 4)
+    expect(String(kernel.shapeType(brepOf(lineOut) as BrepHandle)).toLowerCase()).toBe('edge')
+    expect(linePts[0]!.x).toBeCloseTo(0, 5)
+    expect(linePts[linePts.length - 1]!.x).toBeCloseTo(3, 5)
+
+    // Collapsed mapped edge (sphere north pole v=π/2 collapses u) -> E_EDGE_ON_DEGENERATE.
+    const sphereHost = wrapFace(sphereFace(10))
+    await expect(async () => {
+      const poleEdge = (await api.edge([0, Math.PI / 2, 0], [1, Math.PI / 2, 0])) as Shape
+      await api.edgeOn(sphereHost, poleEdge, { samples: 4, tol: 1e-4 })
+    }).rejects.toThrow(/E_EDGE_ON_DEGENERATE/)
+  })
+
+  it('cylinder seam-crossing wireOn stays on the near side of the seam (no surface-crossing shortcut)', async () => {
+    const api = cad()
+    const R = 5
+    const cyl = cylinderFace(R, 10)
+    const host = wrapFace(cyl)
+    const wire = (await api.wire([
+      [-0.25, 1, 0], [0.25, 1, 0], [0.25, 3, 0], [-0.25, 3, 0],
+    ], { closed: true })) as Shape
+    const out = (await api.wireOn(host, wire, { samples: 10, tol: 1e-5 })) as Shape
+    const kernel = getBrepApi()
+    const outHandle = brepOf(out) as BrepHandle
+    expect(String(kernel.shapeType(outHandle)).toLowerCase()).toBe('wire')
+    expect(kernel.isValid(outHandle)).toBe(true)
+    const edges = kernel.getSubShapes(outHandle, 'edge')
+    expect(edges.length).toBe(4)
+    for (const e of edges) {
+      for (const p of sampleEdge(e, 8)) {
+        expect(distToFace(cyl, p)).toBeLessThan(1e-5)
+        // Near u≈0 positive-X side; a seam shortcut would cross to negative X.
+        expect(p.x).toBeGreaterThan(R * 0.9)
+        expect(Math.abs(p.y)).toBeLessThan(R * 0.4)
+      }
+    }
+  })
+
+  it('wireOn maps a closed wire onto a sphere with valid geometry and endpoint gaps < 1e-6', async () => {
+    const api = cad()
+    const sphere = sphereFace(10)
+    const host = wrapFace(sphere)
+    const wire = (await api.wire([
+      [0.5, 0.6, 0], [0.8, 0.6, 0], [0.8, 0.9, 0], [0.5, 0.9, 0],
+    ], { closed: true })) as Shape
+    const out = (await api.wireOn(host, wire, { samples: 10, tol: 1e-5 })) as Shape
+    const kernel = getBrepApi()
+    const outHandle = brepOf(out) as BrepHandle
+    expect(String(kernel.shapeType(outHandle)).toLowerCase()).toBe('wire')
+    expect(kernel.isValid(outHandle)).toBe(true)
+    const edges = kernel.getSubShapes(outHandle, 'edge')
+    expect(edges.length).toBe(4)
+    for (const e of edges) {
+      const pts = sampleEdge(e, 8)
+      for (const p of pts) expect(distToFace(sphere, p)).toBeLessThan(1e-5)
+    }
+    for (let i = 0; i < edges.length; i++) {
+      const a = kernel.curveParameters(edges[i]!)
+      const b = kernel.curveParameters(edges[(i + 1) % edges.length]!)
+      const ea = kernel.curvePointAtParam(edges[i]!, a.last)
+      const sb = kernel.curvePointAtParam(edges[(i + 1) % edges.length]!, b.first)
+      const eb = kernel.curvePointAtParam(edges[(i + 1) % edges.length]!, b.last)
+      const gap = Math.min(
+        Math.hypot(ea.x - sb.x, ea.y - sb.y, ea.z - sb.z),
+        Math.hypot(ea.x - eb.x, ea.y - eb.y, ea.z - eb.z),
+      )
+      expect(gap).toBeLessThan(1e-6)
+    }
+  })
+
+  it('faceOn maps a holed face onto a cylinder: valid, 2 wires, on-surface boundary, local normal aligned', async () => {
+    const api = cad()
+    const R = 5
+    const cyl = cylinderFace(R, 10)
+    const host = wrapFace(cyl)
+    const planar = (await api.profile({
+      contours: [squareContour(0.35, 1.5, 2.5), squareContour(0.12, 1.5, 2.5)],
+    })) as Shape
+    const out = (await api.faceOn(host, planar, { samples: 12, tol: 1e-5 })) as Shape
+    const kernel = getBrepApi()
+    const outHandle = brepOf(out) as BrepHandle
+    expect(String(kernel.shapeType(outHandle)).toLowerCase()).toBe('face')
+    expect(kernel.isValid(outHandle)).toBe(true)
+    expect(kernel.getSubShapes(outHandle, 'wire').length).toBe(2)
+    expect(kernel.getSurfaceArea(outHandle)).toBeGreaterThan(0)
+    for (const e of kernel.getSubShapes(outHandle, 'edge')) {
+      for (const p of sampleEdge(e, 8)) expect(distToFace(cyl, p)).toBeLessThan(1e-5)
+    }
+    const fb = kernel.uvBounds(outHandle)
+    const uc = (fb.uMin + fb.uMax) / 2
+    const vc = (fb.vMin + fb.vMax) / 2
+    const hn = kernel.surfaceNormal(cyl, uc, vc)
+    const fn = kernel.surfaceNormal(outHandle, uc, vc)
+    expect(hn.x * fn.x + hn.y * fn.y + hn.z * fn.z).toBeGreaterThan(0)
+  })
+
+  it('faceOn maps a multi-short-edge glyph contour onto a sphere within 1e-5 residual', async () => {
+    const api = cad()
+    const sphere = sphereFace(10)
+    const host = wrapFace(sphere)
+    // 12-segment blocky glyph contour around (u=0.55, v=0.75), short edges.
+    const pts: [number, number][] = []
+    const cx = 0.55, cy = 0.75, r = 0.12
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2
+      pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)])
+    }
+    const segments = pts.map(([x, y], i) => {
+      const [nx, ny] = pts[(i + 1) % pts.length]!
+      return { kind: 'line', x1: x, y1: y, x2: nx, y2: ny }
+    })
+    const planar = (await api.profile({ contours: [{ segments }] })) as Shape
+    const out = (await api.faceOn(host, planar, { samples: 12, tol: 1e-5 })) as Shape
+    const kernel = getBrepApi()
+    const outHandle = brepOf(out) as BrepHandle
+    expect(String(kernel.shapeType(outHandle)).toLowerCase()).toBe('face')
+    expect(kernel.isValid(outHandle)).toBe(true)
+    expect(kernel.getSurfaceArea(outHandle)).toBeGreaterThan(0)
+    let maxResidual = 0
+    for (const e of kernel.getSubShapes(outHandle, 'edge')) {
+      for (const p of sampleEdge(e, 8)) {
+        maxResidual = Math.max(maxResidual, distToFace(sphere, p))
+      }
+    }
+    expect(maxResidual).toBeLessThan(1e-5)
+  })
+
+  it('samples=20 single-edge timing baseline stays well under one second', async () => {
+    const api = cad()
+    const host = wrapFace(cylinderFace(5, 10))
+    const edge = (await api.edge([0.3, 1, 0], [1.2, 4, 0])) as Shape
+    const times: number[] = []
+    for (let i = 0; i < 5; i++) {
+      const t0 = performance.now()
+      await api.edgeOn(host, edge, { samples: 20, tol: 1e-6 })
+      times.push(performance.now() - t0)
+    }
+    times.sort((a, b) => a - b)
+    expect(times[2]!).toBeLessThan(1000)
   })
 })

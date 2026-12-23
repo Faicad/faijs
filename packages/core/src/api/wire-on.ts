@@ -151,10 +151,14 @@ function buildWireOnFace(
 
 function orientOnHostCenter(api: ReturnType<typeof getBrepApi>, host: BrepHandle, face: BrepHandle): BrepHandle {
   try {
-    const hb = api.uvBounds(host)
     const fb = api.uvBounds(face)
-    const hn = api.surfaceNormal(host, (hb.uMin + hb.uMax) / 2, (hb.vMin + hb.vMax) / 2)
-    const fn = api.surfaceNormal(face, (fb.uMin + fb.uMax) / 2, (fb.vMin + fb.vMax) / 2)
+    const uc = (fb.uMin + fb.uMax) / 2
+    const vc = (fb.vMin + fb.vMax) / 2
+    // Compare normals at the same UV centre on the host and the new face.
+    // Evaluating the host at its own bounds midpoint fails away from that point
+    // on curved periodic surfaces (e.g. a patch on a cylinder's far side).
+    const hn = api.surfaceNormal(host, uc, vc)
+    const fn = api.surfaceNormal(face, uc, vc)
     const dot = hn.x * fn.x + hn.y * fn.y + hn.z * fn.z
     if (dot < 0) return api.reverseShape(face)
   } catch {
