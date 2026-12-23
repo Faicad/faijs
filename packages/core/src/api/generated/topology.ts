@@ -1,7 +1,7 @@
 /**
  * generated/topology.ts — 生成文件，勿手改。
  * 由 packages/core/scripts/gen-l3-surface.ts 依据 api/surface/arg-spec.ts 生成（E5/P14 分片）。
- * topology 模块：20 个投影符号；另有 282 个 skip 登记。
+ * topology 模块：21 个投影符号；另有 282 个 skip 登记。
  * A6（2026-10-06）口径指认：本文件是 brepjs 投影面的**增量**清单；脚本面全集的
  * 权威来源是 generated/script-face.ts + gen-symbol-table 产物
  * lang/symbol-table.generated.ts（cad 脚本面 95 op）。两个清单回答不同问题，
@@ -20,6 +20,7 @@ import { cloneBrep as __own_cloneBrep } from '../brep-operations/topologyFns'
 import { applyMatrixBrep as __own_applyMatrixBrep } from '../brep-operations/topologyFns'
 import { locateBrep as __own_locateBrep } from '../brep-operations/topologyFns'
 import { sectionBrep as __own_sectionBrep } from '../brep-operations/booleanFns'
+import { childBrep as __own_childBrep } from '../brep-operations/childFns'
 import { splitBrep as __own_splitBrep } from '../brep-operations/booleanFns'
 import { shellBrep as __own_shellBrep } from '../brep-operations/topologyFns'
 import { offsetBrep as __own_offsetBrep } from '../brep-operations/topologyFns'
@@ -129,6 +130,17 @@ export const locate = defineOp({
 export const section = defineOp({
   brep: __own_sectionBrep,
   name: 'section', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, argNames: ["shape","plane"], paramDims: {},
+})
+
+/**
+ * child — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
+ * child(shape: Shape, index: number): Shape
+ * 桥接：defineOp({ brep: __own_childBrep })——core 直连 occt 引擎，
+ * 参数归一在自有实现内部完成（api/brep-operations/）。
+ */
+export const child = defineOp({
+  brep: __own_childBrep,
+  name: 'child', naming: {"kind":"identity"}, engines: ["occt"], argNames: ["shape","index"], paramDims: {},
 })
 
 /**

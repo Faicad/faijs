@@ -1,4 +1,4 @@
-/**
+﻿/**
  * arg-spec — L3 投影签名适配表（E5 唯一人工维护点）
  *
  * 作用：为每个保留符号声明「faijs 面投影方式」。生成器
@@ -3238,6 +3238,17 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: '返回 Face 子形状产物，faijs 整件面不承载，skip',
   },
   {
+    // 2026-12-23（fixtures/qq CompoundFilter）：按序号取 compound 顶层子件。
+    // FreeCAD Shape.childShapes() 顺序、0 起；同质复合体（Split/Fragments 产物）
+    // 按类型优先级枚举。occt-wasm 无顶层 children 迭代，故 core 自有实现。
+    name: 'child', source: 'brep-operations/childFns.ts#childBrep', kind: 'brep-op', engines: ['occt'],
+    geometryArgs: [0], returnsResult: true,
+    args: 'child(shape: Shape, index: number): Shape',
+    reason: 'faijs 无顶层 compound 子件选取；FCStd CompoundFilter.items 需要按序号取件',
+    params: ['shape', 'index'], formClass: 'A',
+    scriptFace: true,
+    naming: { kind: 'identity' },
+  },  {
     name: 'split', source: 'brep-operations/booleanFns.ts#splitBrep', kind: 'brep-op', engines: ['occt'],
     geometryArgs: [0], returnsResult: true,
     args: 'split(shape: Shape, tools: Shape[]): Shape',

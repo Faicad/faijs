@@ -6,8 +6,8 @@
  * 不允许手写第二份清单。
  */
 
-import { torus, ellipsoid, rotate, mirror, clone, applyMatrix, locate, split, offset, heal, simplify, isValid, isSameShape, autoHeal, fixShape, healSolid, fixSelfIntersection } from './topology'
-export { torus, ellipsoid, rotate, mirror, clone, applyMatrix, locate, split, offset, heal, simplify, isValid, isSameShape, autoHeal, fixShape, healSolid, fixSelfIntersection } from './topology'
+import { torus, ellipsoid, rotate, mirror, clone, applyMatrix, locate, child, split, offset, heal, simplify, isValid, isSameShape, autoHeal, fixShape, healSolid, fixSelfIntersection } from './topology'
+export { torus, ellipsoid, rotate, mirror, clone, applyMatrix, locate, child, split, offset, heal, simplify, isValid, isSameShape, autoHeal, fixShape, healSolid, fixSelfIntersection } from './topology'
 import { inspectMassProps, area, length, volume, centerOfMass, bounds3D, faceCount, edgeCount, vertexCount, isSolid, shapeType } from './measurement'
 export { inspectMassProps, area, length, volume, centerOfMass, bounds3D, faceCount, edgeCount, vertexCount, isSolid, shapeType } from './measurement'
 import { viewCamera, projectView, projectSheet } from './view'
@@ -54,6 +54,7 @@ export const scriptFaceOps = {
   clone,
   applyMatrix,
   locate,
+  child,
   split,
   offset,
   heal,

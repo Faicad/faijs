@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Status (2026-12-06): REWIRED into the gate chain — the 2026-10-08 deprecation
  * (DEC-8) is superseded by the same-day user ruling "文档+门禁，接入 CI".
  *
@@ -281,6 +281,8 @@ const DERIVED_GROUP: Record<string, string> = {
   locate: '变换',
   offset: '变换',
   // 特征类：输入几何 → 新几何
+  // 结构类：复合体/容器的子件选取（2026-12-23：FCStd CompoundFilter.items）
+  child: '结构',
   fuse: '特征',
   complexExtrude: '特征',
   twistExtrude: '特征',

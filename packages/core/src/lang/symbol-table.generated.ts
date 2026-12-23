@@ -219,6 +219,7 @@ export default {
   "rotate": {},
   "applyMatrix": {},
   "locate": {},
+  "child": {},
   "offset": {},
   "heal": {},
   "simplify": {},

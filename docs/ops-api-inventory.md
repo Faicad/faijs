@@ -2664,7 +2664,28 @@ asm1.solve()
 >
 > 早期文档/示例曾用 `fixedPartId`/`movingPartId`/`faceRowIndex`/`faceId`/`invalid`——这些键在代码中不存在。真实契约是 `fixedPartName`/`movingPartName` + `fixedFace`/`movingFace`（遗留 face_mate）。`faceId` 字段随 §6.2 移除，不再写入。
 
-### 7.2 `compound` ✅
+### 7.2 `child` ✅
+
+faijs 无顶层 compound 子件选取；FCStd CompoundFilter.items 需要按序号取件
+
+```js
+child(shape: Shape, index: number): Shape
+```
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `shape` | `Shape` | ✅ | 几何输入（Shape） |
+| `index` | `number` | ✅ | 数值 / 选项参数 |
+
+**异步**。Shape 几何产物（脚本面语句边界 unwrap `Result`，err → 语句失败）。
+
+> 自动派生自 `api/surface/arg-spec.ts`（module `topology`）——生成 op 无手写 JSDoc 契约。
+>
+> **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
+>
+> 实现：`brep-operations/childFns.ts#childBrep`。
+
+### 7.3 `compound` ✅
 
 `cad.compound({ members, name?, dropSubsumed? })` → 几何复合体 Shape（持 OCCT 句柄）。
 
@@ -2690,7 +2711,7 @@ const c = cad.compound({ members: [pad, pocket, pad001], dropSubsumed: [0, 1, 2]
 >
 > `dropSubsumed` 是 FreeCAD truth（`export-fcstd-truth.py` 的 `drop_cumulative_part_design`，经 fcstd-port `freecad-parity.py` 逐条移植）的 内核侧镜像：成员 i（在列表内）被更晚的列表内成员 j 以「逐 solid 体积和 ≥ i 的 ×(1−1e−6) 且 i 的包围盒落在 j 的包围盒内（容差 1e−6·max(1,|b|))」 吞并时，i 从复合体中删除。不在列表内的成员既不被删也不参与吞并（对应 truth 的 `is_pd` 门槛）。典型用途：Body-less PartDesign 链的中间特征 结果是 truth root（减材料步骤永不吞并前一特征），需要按同规则裁剪后 才能与 FreeCAD 场景对齐。
 
-### 7.3 `group` ✅ 🚫
+### 7.4 `group` ✅ 🚫
 
 分组：零约束，保持当前布局。结构语句，无几何输出，成员用变量名引用。
 
@@ -4232,7 +4253,7 @@ const svg = cad.toSVG(box, 'iso')
 变换: alignTo / applyMatrix / locate / offset / place / rotate
 特征: boolean / boss / chamfer / circularPattern / clone / complexExtrude / cut / draft / drill / extrude / fillet / filletVariable / fuse / gridPattern / intersect / linearPattern / loft / loftAdvanced / mirror / mirrorJoin / offset2d / pattern / pocket / rectangularPattern / revolve / roof / sectionByPlane / shell / solidFromFaces / split / splitByPlane / subtract / sweepRaw / thicken / twistExtrude / union
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain / unifySameDomain
-结构: compound
+结构: child / compound
 查询: area / asset / bboxCenter / bboxMax / bboxMin / booleanDiagnose / bounds3D / centerOfMass / classifyPointOnFace / compareSections / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeCount / edgeRef / explainSelector / faceBySelector / faceCount / faceFrame / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / planeFrame / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / sections / sectionsToJson / shapeType / stepPlacements / subShapeCount / uvFromPoint / vertexCount / vertexPosition / viewCamera / volume
 测量: approximateEdge / approximateFace / edgeDetails / faceDetails / formatBandProfilesSummary / shapeInfo / sliceBandProfiles / volumeCenterOfMass
 布尔: commonCells
@@ -4258,6 +4279,7 @@ BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**�
 | `boss` | 内核历史 | `gen:boss:<i>` |  |
 | `box` | 构造语义 | `top`、`bottom`、`front`、`back`、`left`、`right` |  |
 | `chamfer` | 内核历史 | `gen:chamfer:<i>` |  |
+| `child` | 1:1 恒等 | —（不造新面） | 1:1，第 i 面 → 第 i 面（零声明） |
 | `circleArc` | 未建模 | —（不造新面） | 1D arc has no face role vocabulary |
 | `circularPattern` | 复制 k 份 | —（不造新面） | replica[k]/<原 role> 由框架生成（k=0..-1） |
 | `clone` | 1:1 恒等 | —（不造新面） | 1:1，第 i 面 → 第 i 面（零声明） |
