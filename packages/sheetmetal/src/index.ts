@@ -134,6 +134,7 @@ export {
   addCurvedFlange,
   addBendCuts,
   addJunction,
+  reconstructPart,
   nest,
   nestToDXF,
   solidOf,
@@ -198,4 +199,6 @@ export type {
   UnfoldOptions,
   UnfoldDiagnostics,
   UnfoldResultV2,
+  ReconstructOptions,
+  ReconstructResult,
 } from './types.js';

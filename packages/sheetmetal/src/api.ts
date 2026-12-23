@@ -17,7 +17,7 @@ import {
 import { unfold as unfoldFn } from './unfoldFns.js';
 import { unfoldForeignSolid as unfoldForeignSolidFn } from './foreignUnfoldFns.js';
 import { unfoldSolidV2 as unfoldSolidV2Fn } from './unfold/unfoldSolid.js';
-import type { UnfoldOptions, UnfoldResultV2, BendCutsSpec, JunctionSpec } from './types.js';
+import type { UnfoldOptions, UnfoldResultV2, BendCutsSpec, JunctionSpec, ReconstructOptions, ReconstructResult } from './types.js';
 import { fold as foldFn } from './foldFns.js';
 import {
   miterCut as miterCutFn,
@@ -50,6 +50,7 @@ import { addInPlaneBend as addInPlaneBendFn } from './localBendFns.js';
 import { addCurvedFlange as addCurvedFlangeFn } from './author/flange.js';
 import { addBendCuts as addBendCutsFn } from './author/bendCuts.js';
 import { addJunction as addJunctionFn } from './author/junction.js';
+import { reconstructPart as reconstructPartFn } from './analyze/featureTree.js';
 import { flatPatternToDXF as flatPatternToDXFFn, type DxfOptions } from './dxfFns.js';
 import {
   nest as nestFn,
@@ -500,6 +501,22 @@ export async function addJunction(
   spec: JunctionSpec
 ): Promise<Result<SheetMetalPart>> {
   return addJunctionFn(part, spec);
+}
+
+/**
+ * Reconstruct a parametric sheet-metal part and its feature tree from a folded
+ * solid (flat panels + bend bands + thickness), so it can be unfolded again.
+ * @param solid - the folded sheet-metal solid.
+ * @param opts - optional root face index and K-factor for reconstructed bend rules.
+ * @returns a `Result<ReconstructResult>` with the rebuilt part, feature tree and diagnostics, or `RECONSTRUCT_FAILED`.
+ * @example
+ * const res = await reconstructPart(solid, { kFactor: 0.44 })
+ */
+export async function reconstructPart(
+  solid: Solid,
+  opts?: ReconstructOptions
+): Promise<Result<ReconstructResult>> {
+  return reconstructPartFn(solid, opts);
 }
 
 /**

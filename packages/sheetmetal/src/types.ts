@@ -1,4 +1,5 @@
 import type {SolidShape, CurveShape} from '@faicad/faijs/api';
+import type { FeatureTree } from './featureTreeFns.js';
 
 /** faijs 建模链产物（core-decouple wrapup §2.2）：原 brepjs `Solid` 的 faijs 等价。
  * 建模 op 均为 faijs 异步 op，产物统一为 `SolidShape`。 */
@@ -525,6 +526,21 @@ export interface HemSpec {
   /** Extent along the region edge. Default = full edge length. */
   width?: number | undefined;
   rule?: BendRule | undefined;
+}
+
+/** Options for {@link reconstructPart}: root face index and default K-factor. */
+export interface ReconstructOptions {
+  /** Representative face index of the root flat panel (defaults to the largest flat panel). */
+  rootFace?: number | undefined;
+  /** K-factor recorded on reconstructed bend rules. Default 0.44. */
+  kFactor?: number | undefined;
+}
+
+/** Result of {@link reconstructPart}: the rebuilt part, its feature tree, and analysis diagnostics. */
+export interface ReconstructResult {
+  part: SheetMetalPart;
+  featureTree: FeatureTree;
+  diagnostics: SheetMetalWarning[];
 }
 
 /**

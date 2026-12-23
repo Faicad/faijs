@@ -537,7 +537,7 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 - 测试：`test/hemReal.test.ts`（四型截面面积/展开长解析对照、`isValid`、无自交）、`test/junction.test.ts`、`test/bendCuts.test.ts`；既有 `hemjog.test.ts`、`relief.test.ts` 通过（允许只收紧断言）。
 - **退出门槛**：新测试全绿；`grep -n "CLOSED_HEM_HAIR" packages/sheetmetal/src` 零命中。
 
-### P4 `reconstructPart` 实体→特征树（约 2–3 天）【状态：未开始】
+### P4 `reconstructPart` 实体→特征树（约 2–3 天）【状态：已完成】
 
 - 交付：`src/analyze/featureTree.ts`；`reconstructPart` 导出。
 - 测试：`test/reconstruct.test.ts`：对 author 生成的 L/U/盒/带 hem/带变宽法兰五类零件识别重建后再次展开，与直接展开误差 `≤1e-5`；非钣金实体（球、普通拉伸块）给出 `RECONSTRUCT_FAILED` 与诊断。
@@ -607,8 +607,8 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 | P0 平台声明与能力探针 | 已完成 | `platform: ["occt"]` + `occt-wasm` peer 已设；`src/kernel/*` 六文件落地；探针 4 用例 + 切向 14 用例全绿 |
 | P1 面图分析与 V2 引擎 | 已完成 | `src/analyze/*`、`src/unfold/*` 落地；`unfold`/`unfoldForeignSolid` 切 V2；4 个新测试文件 44 用例全绿；受影响既有 7 文件 79 用例全绿 |
 | P2 曲面基板 + 曲边法兰 + 圆锥展开 | 已完成 | 4 个正式测试文件 31 用例全绿（baseProfile/cylindricalBase/curvedFlange/developCone）；全包 37 文件 382 用例全绿；`tsc --noEmit` 通过 |
-| P3 Hem/Jog/Relief/BendCuts/Form | 未开始 | — |
-| P4 `reconstructPart` | 未开始 | — |
+| P3 Hem/Jog/Relief/BendCuts/Form | 已完成 | hem 四型真实截面 + `addBendCuts`/`addJunction` + cutout/relief heal + form 近似警告 + cutouts/seam 迁 V2；全包 40 文件 399 用例全绿；`CLOSED_HEM_HAIR` 零命中 |
+| P4 `reconstructPart` | 已完成 | `src/analyze/featureTree.ts` + 导出；`test/reconstruct.test.ts` 9 用例全绿（五类件重建展开 vs 直接展开 ≤1e-5；球/块/厚板报 `RECONSTRUCT_FAILED`） |
 | P5 制造输出 / 性能 / 文档 / 升版 | 未开始 | — |
 
 ### 13.2 已完成明细
@@ -705,10 +705,14 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 8. 仍未迁出 legacy-only 的类别（如实记录）：`hem`（V2 对 180° 回卷直线段检测会漏弯带，试迁后闭合 hem 展开只剩 base）、`jog`/`relief`/`form`/`contour`/`lofted`/`tab`/`miter`/`localBend`，以及本阶段新增的 `bendCuts`/`junctions`（当前由 legacy 特征树计入展开）。`jog` 现有 `buildArcBend` 已经是 OCCT 圆柱面 ∩ 楔形体的精确解析圆柱面，不再使用 box 拼装弯带，保守保留。
 9. 回归：`tsc --noEmit` 通过；`npm test -w @faicad/sheetmetal` 40 文件 399 用例全绿。
 
-### 13.5 P4 剩余工作（未开始）
+### 13.5 P4 完成明细（已完成）
 
-- `src/analyze/featureTree.ts`、`reconstructPart(solid, opts?)`（`ReconstructOptions{rootFace?,kFactor?}` → `Result<{part, featureTree, diagnostics}>`；失败 `RECONSTRUCT_FAILED`；非钣金/厚板比 > 1/50 失败）。
-- 测试 `test/reconstruct.test.ts`：L/U/盒/带 hem/带变宽法兰五类，重建后展开 vs 直接展开误差 `≤1e-5`；球/普通块给 `RECONSTRUCT_FAILED`。
+- `src/analyze/featureTree.ts`：`reconstructPart(solid, opts?)` → `Result<{ part, featureTree, diagnostics }>`。
+  - 流程：`buildFaceGraph` → `estimateThickness` → `detectFlatPanels`（无面板失败）→ 厚板比检查（thickness / 最大 bbox 边长 > 1/50 失败）→ `detectBends`（弯带 → `BendFeature` + 重建 `FlangeFeature` 规则 `innerRadius=band.radius, kFactor=opts.kFactor ?? 0.44`）→ 组装 `SheetMetalPart`（保留原实体 + bend hints）→ `featureTree(part)`。
+  - 诊断：`detectBends` 的 diagnostics 透传；无弯带时追加 `DETECTION_INCOMPLETE`；失败统一 `RECONSTRUCT_FAILED` 并在 message 说明原因（面类型 / 厚板比）。
+- 导出：`types.ts`（`ReconstructOptions`/`ReconstructResult`）、`api.ts`、`index.ts`（JSDoc 齐全）。
+- 测试 `test/reconstruct.test.ts`（9）：L/U/盒/带 open hem/变宽法兰五类件重建 → `thickness`/`bends`/`featureTree` 校验，重建后展开面积与直接展开相对误差 ≤1e-5 且折弯线数量一致；`kFactor` 选项生效；球、普通拉伸块（100×60×10）、厚板（100×60×3，比 0.03 > 1/50）均报 `RECONSTRUCT_FAILED`。
+- 备注：重建件展开走 V2 面图引擎（弯带 hints 来自实体检测），因此对 hem 等原有 legacy-only 特征件的实体同样成立。
 
 ### 13.6 P5 剩余工作（未开始）
 
@@ -734,4 +738,4 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 1. ~~写 P2 四个正式测试文件并删除 `scratch-p2.test.ts`~~（已完成）
 2. ~~跑 P2 退出门槛~~（已完成：37 文件 382 用例全绿，`tsc --noEmit` 通过）
 3. ~~进入 P3（hem 四型真实截面 → jog/relief/form/contour/lofted/tab/miter/localBend → `addBendCuts`/`addJunction` → cutouts/seam 迁 V2）~~（已完成：40 文件 399 用例全绿；`CLOSED_HEM_HAIR` 零命中）
-4. P4 `reconstructPart` → P5 制造输出/文档/升版与全量验收。
+4. ~~P4 `reconstructPart`~~（已完成：9 用例全绿）→ P5 制造输出/文档/升版与全量验收。
