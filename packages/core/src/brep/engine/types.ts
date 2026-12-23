@@ -180,6 +180,40 @@ export interface BrepEvolutionData {
   generated: number[]
   /** 扁平：输入面中已不存在的面 hash */
   deleted: number[]
+  /** 边级演化（原生 `edgeModified` 分段编码）。 */
+  edgeModified?: number[]
+  /** 由输入边生成的结果形状（fillet/chamfer 面、sweep 面等），分段编码。 */
+  edgeGenerated?: number[]
+  /** 已不存在的输入边 hash（扁平）。 */
+  edgeDeleted?: number[]
+  /** 扫掠起始封盖结果面 hash。 */
+  firstShape?: number[]
+  /** 扫掠结束封盖结果面 hash。 */
+  lastShape?: number[]
+  /** pipe/sweep 脊线边扫出的面：`[spineEdgeHash, profileEdgeHash, count, faceHash…]`。 */
+  spineGenerated?: number[]
+  /** `[hash, faceCount, edgeCount]` 每个输入一项（原生原样）。 */
+  inputShapes?: number[]
+  /** `[faceCount, edgeCount]` 结果计数（原生原样）。 */
+  resultCounts?: number[]
+  /** `modified` 位置键：`[input, face, count, kind, position, …]`（0 起位置）。 */
+  modifiedIndexed?: number[]
+  /** `generated` 位置键：`[input, face, count, kind, position, …]`。 */
+  generatedIndexed?: number[]
+  /** `deleted` 位置键：`[input, face]` 对。 */
+  deletedIndexed?: number[]
+  /** `edgeModified` 位置键：`[input, edge, count, kind, position, …]`。 */
+  edgeModifiedIndexed?: number[]
+  /** `edgeGenerated` 位置键：`[input, edge, count, kind, position, …]`。 */
+  edgeGeneratedIndexed?: number[]
+  /** `edgeDeleted` 位置键：`[input, edge]` 对。 */
+  edgeDeletedIndexed?: number[]
+  /** `firstShape` 位置键：结果面位置列表。 */
+  firstShapeIndexed?: number[]
+  /** `lastShape` 位置键：结果面位置列表。 */
+  lastShapeIndexed?: number[]
+  /** `spineGenerated` 位置键：`[spineEdge, profileEdge, count, face, …]`。 */
+  spineGeneratedIndexed?: number[]
 }
 
 /** 曲线参数区间（与内核 curveParameters 返回同构：first/last）。 */
@@ -395,3 +429,14 @@ export type BrepEvolutionKind =
   | 'shellWithHistory'
   | 'offsetWithHistory'
   | 'thickenWithHistory'
+  // 扫掠/拉伸/旋转/放样族
+  | 'extrudeWithHistory'
+  | 'revolveWithHistory'
+  | 'loftWithHistory'
+  | 'pipeWithHistory'
+  | 'sweepWithHistory'
+  // 拔模/倒角/同域合并/面偏置族
+  | 'draftWithHistory'
+  | 'chamferDistAngleWithHistory'
+  | 'unifySameDomainWithHistory'
+  | 'offsetFacesWithHistory'

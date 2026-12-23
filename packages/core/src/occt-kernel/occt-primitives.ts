@@ -288,6 +288,23 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     modified: e.modified,
     generated: e.generated,
     deleted: e.deleted,
+    edgeModified: e.edgeModified,
+    edgeGenerated: e.edgeGenerated,
+    edgeDeleted: e.edgeDeleted,
+    firstShape: e.firstShape,
+    lastShape: e.lastShape,
+    spineGenerated: e.spineGenerated,
+    inputShapes: e.inputShapes,
+    resultCounts: e.resultCounts,
+    modifiedIndexed: e.modifiedIndexed,
+    generatedIndexed: e.generatedIndexed,
+    deletedIndexed: e.deletedIndexed,
+    edgeModifiedIndexed: e.edgeModifiedIndexed,
+    edgeGeneratedIndexed: e.edgeGeneratedIndexed,
+    edgeDeletedIndexed: e.edgeDeletedIndexed,
+    firstShapeIndexed: e.firstShapeIndexed,
+    lastShapeIndexed: e.lastShapeIndexed,
+    spineGeneratedIndexed: e.spineGeneratedIndexed,
   })
 
   /**
