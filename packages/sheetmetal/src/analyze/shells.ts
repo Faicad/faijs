@@ -30,7 +30,7 @@ export interface CylindricalShell {
   radiusInner: number;
   radiusOuter: number;
   radiusMid: number;
-  /** Angular span around the axis (radians), strictly less than 2π. */
+  /** Angular span around the axis (radians), in `(0, 2π]`; `2π` = closed cylinder. */
   angleSpan: number;
   axialMin: number;
   axialMax: number;
@@ -156,8 +156,17 @@ export function detectCylindricalShell(faces: Face[]): CylindricalShell | null {
     for (const q of boundaryPoints(f)) allPts.push(q);
   }
   if (allPts.length < 4) return null;
-  const angleSpan = angularSpan(allPts, ref.axisPoint, d);
-  if (!(angleSpan > 1e-6) || angleSpan >= 2 * Math.PI - 1e-4) return null;
+  // A closed (full-turn) cylinder has no open angular gap: its boundary points
+  // wrap all the way round, so the sampled gap method would underestimate the
+  // span. Detect it from the exact UV domain instead (u ∈ [0, 2π]).
+  const uSpan = Math.min(...cyls.map((c) => c.uMax - c.uMin));
+  let angleSpan: number;
+  if (Number.isFinite(uSpan) && uSpan >= 2 * Math.PI - 1e-4) {
+    angleSpan = 2 * Math.PI;
+  } else {
+    angleSpan = angularSpan(allPts, ref.axisPoint, d);
+    if (!(angleSpan > 1e-6) || angleSpan >= 2 * Math.PI - 1e-4) return null;
+  }
   let axialMin = Infinity;
   let axialMax = -Infinity;
   for (const q of allPts) {

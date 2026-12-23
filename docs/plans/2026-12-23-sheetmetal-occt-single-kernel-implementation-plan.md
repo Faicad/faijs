@@ -1,7 +1,7 @@
 # 钣金库 OCCT 单内核重构实施计划
 
-> 状态：实施中（P0、P1 已完成；P2 代码已落地、正式测试待写；P3–P5 未开始）——进度明细与剩余工作见 §13
-> 日期：2026-12-23（§13 进度更新于 2026-12-23 19:05，工作区未提交）
+> 状态：实施中（P0、P1、P2 已完成；P3–P5 未开始）——进度明细与剩余工作见 §13
+> 日期：2026-12-23（§13 进度更新于 2026-12-23，P2 完成）
 > 基线：`@faicad/sheetmetal 0.52.1`（root `config.faijsVersion = 0.52.1`），`src/` 31 个源文件、`test/` 27 个测试文件；S-01～S-09 已落地（`2026-12-21-sheetmetal-library-development-plan.md`）
 > 决策依据：`2026-12-21-sheetmetal-occt-unfold-rebuild-plan.md`（本项目钣金库与 FreeCAD_SheetMetal 的对比与重构建议）
 > 配套规范：`docs/library-dev-guide.zh.md`（§2.11 平台声明）、`AGENTS.md`（版本流程、测试步骤）
@@ -525,7 +525,7 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
   - 现有 `test/foreignUnfold.test.ts`、`test/unfold2d.test.ts`、`test/fold.test.ts`、`test/invariants.test.ts` 全部通过。
 - **退出门槛**：上述全绿 + `npm test -w @faicad/sheetmetal` 全绿；`test/foreignUnfold.test.ts` 中旧的矩形轮廓断言若因新引擎保留曲线边而更精确，允许只收紧断言（不得删除用例）。
 
-### P2 曲面基板 + 曲边法兰 + 变宽法兰 OCCT 构造 + 圆锥/直纹展开（约 3–4 天）【状态：进行中——代码已落地并通过探针，4 个正式测试文件待写】
+### P2 曲面基板 + 曲边法兰 + 变宽法兰 OCCT 构造 + 圆锥/直纹展开（约 3–4 天）【状态：已完成】
 
 - 交付：`src/author/{base,flange}.ts`；`BaseSpec` 三型；`addCurvedFlange`；圆锥/可展直纹面展开（`develop.ts`）；`SheetMetalBuilder` 新方法；`SheetMetalPart.baseSpec`。
 - 测试：`test/baseProfile.test.ts`、`test/cylindricalBase.test.ts`、`test/curvedFlange.test.ts`、`test/developCone.test.ts`；断言：圆柱基板展开 `R·θ == 展开宽`（误差 `≤1e-6`）、变宽法兰上下底 == 实际边长、圆台展开扇形角 == `2π·sin α`、STEP 导出→导入→展开一致、体积/面积对照解析解。
@@ -606,7 +606,7 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 |---|---|---|
 | P0 平台声明与能力探针 | 已完成 | `platform: ["occt"]` + `occt-wasm` peer 已设；`src/kernel/*` 六文件落地；探针 4 用例 + 切向 14 用例全绿 |
 | P1 面图分析与 V2 引擎 | 已完成 | `src/analyze/*`、`src/unfold/*` 落地；`unfold`/`unfoldForeignSolid` 切 V2；4 个新测试文件 44 用例全绿；受影响既有 7 文件 79 用例全绿 |
-| P2 曲面基板 + 曲边法兰 + 圆锥展开 | 进行中 | 代码全部落地且探针实测通过（剖面基板/圆柱基板/圆台壳/曲边法兰，面积与解析解一致）；**4 个正式测试文件与 STEP 往返用例未写** |
+| P2 曲面基板 + 曲边法兰 + 圆锥展开 | 已完成 | 4 个正式测试文件 31 用例全绿（baseProfile/cylindricalBase/curvedFlange/developCone）；全包 37 文件 382 用例全绿；`tsc --noEmit` 通过 |
 | P3 Hem/Jog/Relief/BendCuts/Form | 未开始 | — |
 | P4 `reconstructPart` | 未开始 | — |
 | P5 制造输出 / 性能 / 文档 / 升版 | 未开始 | — |
@@ -652,7 +652,7 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
   - 非可展面默认 `NON_DEVELOPABLE`；`allowApproximate: true` 才近似并带 `DEVELOPMENT_APPROXIMATE`。
   - `diagnostics.thickness` 方法为 `cylinders` 或 `planes`；`timings` 含 `totalMs/analyzeMs/outlineMs`。
 
-### 13.3 P2 当前状态（代码已落地，正式测试待写）
+### 13.3 P2 当前状态（已完成）
 
 #### 已落地
 
@@ -680,15 +680,18 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
   - 剖面基板+曲边法兰的展开走 `unfoldCurvedPart`（基于 `baseSpec` 草图的解析展开），不走 `unfoldSolidV2` 面图（基板无曲边法兰时仍走 V2，见探针结果）。
   - 变宽法兰未另做 `makeCylinder` 截取，保持 `polygon`+`extrude` 解析面（等价解析构造、布尔更稳），`flangeTaper` 断言不变。
 
-#### P2 剩余工作（按顺序）
+#### P2 收尾（已完成）
 
-1. 将探针落成 4 个正式测试文件（§9 验收矩阵命令）：
-   - `test/baseProfile.test.ts`：剖面基板（矩形/圆角矩形/带孔）author→unfold 面积与解析解一致、轮廓段数、孔环；错误路径 `INVALID_BASE`（空环、不闭合、退化、孔面积≥外环）；`sheetMetal().profileBase()` 入口等价。
-   - `test/cylindricalBase.test.ts`：`R·θ == 展开宽` 误差 `≤1e-6`、展开高 == width、面积 `= R·θ·width`；`angleDeg = 360` 全圆；错误路径 `INVALID_BASE`（radius≤0、angle 越界、width≤0、radius≤T/2）；`cylindricalBase()` 入口；圆柱基板带法兰返回 `INVALID_BASE`。
-   - `test/curvedFlange.test.ts`：圆弧父边（凸弧/凹弧、up/down、不同角度/半径/K）展开面积解析对照、折弯线 = 父边原曲线、`developedLength = BA + length`、轮廓闭合；样条父边 16 段 + `DEVELOPMENT_APPROXIMATE` 警告；错误路径 `UNKNOWN_REGION`、`INVALID_CURVED_EDGE`（父边为直线/父边越界）、`INVALID_BEND_ANGLE`、`DUPLICATE_FLANGE`；`facade` 的 `curvedFlange()`/`SheetMetalPartHandle` 入口；round-trip（如适用，若 `fold` 不支持曲边法兰则跳过并登记）。
-   - `test/developCone.test.ts`：圆台壳扇形环展开——扇形角 `== 2π·sinα`（`≤1e-6`）、内外弧半径 == 母线长、面积解析对照、`CONICAL_SHELL` note；圆柱壳 `CYLINDRICAL_SHELL` 展开对照；**STEP 导出→导入→展开一致**（用 `@faicad/faijs/api/export-step` 的 `exportStep` 与 `@faicad/faijs/api` 的 `import_step`；需先确认主桶是否导出 `exportStep`，不可达则测试走子路径并登记）。
-2. 删除临时文件 `test/scratch-p2.test.ts`（及工作区遗留 `packages/sheetmetal/.tmp-test-out.txt` 若不需要）。
-3. 全量回归：`tsc --noEmit`、`npm test -w @faicad/sheetmetal`（全部既有 27 文件 + 新增 8 文件）、`npm run build -w @faicad/sheetmetal`；确认 `flangeTaper`/`contourloft` 全绿（P2 退出门槛）。
+1. 正式测试 4 个文件（共 31 用例，全部通过）：
+   - `test/baseProfile.test.ts`（7）：圆角矩形+圆孔展开面积解析对照（相对误差 ≤1e-6）、4 段/8 段轮廓、孔环、原点归一化与多孔、`sheetMetal().profileBase()` 入口、6 条 `INVALID_BASE` 错误路径、旧平基兼容。
+   - `test/cylindricalBase.test.ts`（5）：`R·θ == 展开宽`（≤1e-9）、展开高 == width、面积 `R·θ·width`、`CYLINDRICAL_SHELL` note、厚度方法 `cylinders`、体积对照；360° 全圆柱展开为 `2πR × width` 并带 `SEAM_CUT` 警告；`cylindricalBase()` 入口；10 条 `INVALID_BASE` 参数；圆柱基板带法兰 `INVALID_BASE`。
+   - `test/curvedFlange.test.ts`（14）：凸弧 90°（up/down、面积解析对照、折弯线==父弧段、BA/dev、轮廓闭合、偏移弧半径 `r+dev`、向内方向）；3 组角度/半径/K 变体；`angleRad` 输入；凹弧（内偏移 `r−dev`、`inward` 反向）；`dev ≥ r` 报 `DEGENERATE_LAYOUT`；样条父边 16 段 + `DEVELOPMENT_APPROXIMATE` + `UV_POLYLINS`；facade `curvedFlange()`/`fromPart()` 与 `SheetMetalError.code`；`UNKNOWN_REGION`/`INVALID_CURVED_EDGE`/`INVALID_BEND_ANGLE`/`INVALID_FLANGE_LENGTH`/`INVALID_RADIUS`/`INVALID_FLANGE_ID`/`DUPLICATE_FLANGE`/`NO_SOLID`。
+   - `test/developCone.test.ts`（5）：圆台壳扇形环（扇形角 == `2π·sinα`、内外弧半径 == 母线长、面积解析对照、`CONICAL_SHELL`、bbox 公式）；3 组半顶角；圆柱壳 `CYLINDRICAL_SHELL`；圆台与圆柱壳 **STEP 导出→导入→展开**（经 `kernel.l1.exportStep/importStep`）面积相对误差 ≤1e-6。
+2. 测试暴露并修复的两个实现缺口（已含在本次提交）：
+   - `author/base.ts` 圆柱基板 `angleDeg = 360`：原扇环轮廓两条径向边重合产生退化线框（`isValid` false）；改为直接构造圆环截面（外圆面 + 圆孔）再拉伸，实体有效。
+   - `analyze/shells.ts` + `unfold/unfoldSolid.ts` 闭合圆柱壳：原按边界采样空隙算角度跨度会把 2π 低估为 5.498（展开错宽）；改为按圆柱面精确 UV 域（`uMax − uMin ≥ 2π`）识别整圈，`angleSpan = 2π`，展开矩形并记 `SEAM_CUT` 警告（沿一条母线切开）。
+3. 删除临时文件 `test/scratch-p2.test.ts`、`test/tmp-probe-p2.test.ts`、`packages/sheetmetal/.tmp-test-out.txt`。
+4. 全量回归：`tsc --noEmit` 通过；`npm test -w @faicad/sheetmetal` 37 文件 382 用例全绿（含 `flangeTaper`/`contourloft`）。
 
 ### 13.4 P3 剩余工作（未开始）
 
@@ -724,7 +727,7 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 
 ### 13.8 下一步执行顺序
 
-1. 写 P2 四个正式测试文件（先 baseProfile、cylindricalBase、curvedFlange，再 developCone 含 STEP 往返），删除 `scratch-p2.test.ts`。
-2. 跑 P2 退出门槛（新测试 + `flangeTaper` + `contourloft` + `tsc` + 全量测试）。
+1. ~~写 P2 四个正式测试文件并删除 `scratch-p2.test.ts`~~（已完成）
+2. ~~跑 P2 退出门槛~~（已完成：37 文件 382 用例全绿，`tsc --noEmit` 通过）
 3. 进入 P3（hem 四型真实截面 → jog/relief/form/contour/lofted/tab/miter/localBend → `addBendCuts`/`addJunction` → cutouts/seam 迁 V2）。
 4. P4 `reconstructPart` → P5 制造输出/文档/升版与全量验收。

@@ -245,10 +245,29 @@ export async function buildBase(base: BaseSpec, thickness: number): Promise<Resu
       );
     }
     const angleRad = (angleDeg * Math.PI) / 180;
-    const loop = cylindricalLoop(innerR, outerR, angleRad);
     try {
-      const wire = makeWireFromEdges(edgesOfLoop(loop));
-      const face = makeFaceFromWire(wire);
+      let face;
+      if (angleRad >= 2 * Math.PI - 1e-12) {
+        // Full cylinder: a closed annulus profile (outer circle face + circular
+        // hole). The radial side lines of the sector coincide at 2π and would
+        // make a degenerate wire, so build the annular face explicitly.
+        const at = (r: number, a: number): Point2D => [r * Math.cos(a), r * Math.sin(a)];
+        const outerLoop: Loop2D = [
+          { kind: 'arc', center: [0, 0], radius: outerR, start: at(outerR, 0), end: at(outerR, 0), mid: at(outerR, Math.PI), ccw: true },
+        ];
+        const innerLoop: Loop2D = [
+          { kind: 'arc', center: [0, 0], radius: innerR, start: at(innerR, 0), end: at(innerR, 0), mid: at(innerR, Math.PI), ccw: false },
+        ];
+        const outerWire = makeWireFromEdges(edgesOfLoop(outerLoop));
+        face = makeFaceFromWire(outerWire);
+        const { occt } = getSheetMetalKernel();
+        const holeWires = [rawHandle(makeWireFromEdges(edgesOfLoop(innerLoop))) as never];
+        face = wrapFace(occt.addHolesInFace(rawHandle(face) as never, holeWires));
+      } else {
+        const loop = cylindricalLoop(innerR, outerR, angleRad);
+        const wire = makeWireFromEdges(edgesOfLoop(loop));
+        face = makeFaceFromWire(wire);
+      }
       const solid = extrudeFace(face, 0, 0, width);
       const baseLen = radius * angleRad;
       return ok({

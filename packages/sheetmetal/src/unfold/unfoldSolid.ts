@@ -486,6 +486,14 @@ export function unfoldSolidInternal(
         message: `caller thickness ${internal.thickness} differs from measured cylindrical-sheet thickness ${cylShell.thickness}; using the measured value`,
       });
     }
+    if (cylShell.angleSpan >= 2 * Math.PI - 1e-4) {
+      // A closed cylinder has no natural free edge: cut along one generatrix
+      // (seam) to develop it into a flat rectangle.
+      warnings.push({
+        code: 'SEAM_CUT',
+        message: 'closed cylindrical shell: cut along one generatrix to develop the flat pattern',
+      });
+    }
     return finishShellUnfold(
       tStart,
       faces.length,
