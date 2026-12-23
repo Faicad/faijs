@@ -304,3 +304,61 @@ export function decodeSubShapeEvolution(
 
   return { hash, edges, caps }
 }
+
+/**
+ * Compose two sequential hash evolutions: e1 (input → mid) followed by
+ * e2 (mid → out). `midHashes` is the intermediate result's face hash set and
+ * `outHashes` the final result's face hash set.
+ *
+ * - For each `in → midList` in e1.modified: each `m` either follows e2.modified
+ *   (filtered to outHashes), survives as `m` when m ∈ outHashes, or produces no
+ *   successor (deleted downstream; the original input then lands in `deleted`).
+ * - `deleted` = e1.deleted ∪ original-input hashes deleted by e2.
+ *
+ * @param e1 - first stage evolution.
+ * @param e2 - second stage evolution.
+ * @param midHashes - intermediate shape face hashes (between e1 and e2).
+ * @param outHashes - final shape face hashes.
+ * @returns composed HashEvolution.
+ */
+export function composeHashEvolution(
+  e1: HashEvolution,
+  e2: HashEvolution,
+  midHashes: readonly number[],
+  outHashes: readonly number[],
+): HashEvolution {
+  const outSet = new Set(outHashes)
+  const modified = new Map<number, number[]>()
+  const deleted = new Set<number>()
+
+  for (const h of e1.deleted) deleted.add(h)
+
+  for (const [inHash, midList] of e1.modified) {
+    const outs: number[] = []
+    for (const m of midList) {
+      if (e2.modified.has(m)) {
+        for (const o of e2.modified.get(m) ?? []) {
+          if (outSet.has(o) && !outs.includes(o)) outs.push(o)
+        }
+      } else if (outSet.has(m) && !outs.includes(m)) {
+        outs.push(m)
+      }
+    }
+    if (outs.length > 0) modified.set(inHash, outs)
+    else deleted.add(inHash)
+  }
+
+  // e2 deletions of original inputs (hashes that entered e1 directly).
+  for (const h of e2.deleted) {
+    if (e1.modified.has(h) || e1.deleted.has(h)) {
+      if (!modified.has(h)) deleted.add(h)
+    } else if (midHashes.includes(h)) {
+      // A mid hash that did not come from an e1 modified mapping may still be
+      // an unchanged original input; it cannot be attributed without e1 keys,
+      // so keep only explicit e1 keys/deleted above.
+      continue
+    }
+  }
+
+  return { modified, deleted }
+}

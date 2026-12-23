@@ -173,20 +173,69 @@ function withGroups(
   }
 }
 
+function hasAnyEdgeItems(edges: EdgeSubShapeEvolution): boolean {
+  return (
+    edges.generated.length > 0 ||
+    edges.modified.length > 0 ||
+    edges.deleted.length > 0 ||
+    edges.unchanged.length > 0
+  )
+}
+
 function hasEvolutionSource(source: EvolutionSource | undefined): boolean {
   if (!source) return false
   if (source.hash !== undefined) return true
-  if (source.caps !== undefined) return true
-  if (source.edges !== undefined) {
-    const e = source.edges
-    return (
-      e.generated.length > 0 ||
-      e.modified.length > 0 ||
-      e.deleted.length > 0 ||
-      e.unchanged.length > 0
-    )
-  }
+  if (source.caps !== undefined && (source.caps.first.length > 0 || source.caps.last.length > 0)) return true
+  if (source.edges !== undefined) return hasAnyEdgeItems(source.edges)
   return false
+}
+
+function normalizeCaps(caps: CapsEvolution | undefined): CapsEvolution | undefined {
+  if (!caps) return undefined
+  return caps.first.length > 0 || caps.last.length > 0 ? caps : undefined
+}
+
+function normalizeEdges(edges: EdgeSubShapeEvolution | undefined): EdgeSubShapeEvolution | undefined {
+  if (!edges || !hasAnyEdgeItems(edges)) return undefined
+  return edges
+}
+
+/** Fill face-target refs/hashes/positions from the result face index. */
+function enrichEdgeTargets(
+  items: SubShapeEvolutionItem[],
+  outIndex: FaceIndex | undefined,
+): SubShapeEvolutionItem[] {
+  if (!outIndex) return items
+  return items.map((item) => ({
+    ...item,
+    targets: item.targets.map((target) => {
+      if (target.kind !== 'face') return target
+      const hash =
+        target.hash ?? (target.outputOrdinal >= 0 ? outIndex.hashes[target.outputOrdinal] : undefined)
+      if (hash === undefined) return target
+      const ref = outIndex.byHash.get(hash) ?? target.ref
+      const pos = outIndex.hashes.indexOf(hash)
+      return {
+        ...target,
+        hash,
+        outputOrdinal: pos >= 0 ? pos : target.outputOrdinal,
+        ...(ref ? { ref } : {}),
+      }
+    }),
+  }))
+}
+
+function enrichEdges(
+  edges: EdgeSubShapeEvolution | undefined,
+  outIndex: FaceIndex | undefined,
+): EdgeSubShapeEvolution | undefined {
+  if (!edges) return undefined
+  return {
+    generated: enrichEdgeTargets(edges.generated, outIndex),
+    modified: enrichEdgeTargets(edges.modified, outIndex),
+    deleted: enrichEdgeTargets(edges.deleted, outIndex),
+    unchanged: enrichEdgeTargets(edges.unchanged, outIndex),
+  }
 }
 
 /**
@@ -216,8 +265,13 @@ export function buildEvolutionSnapshot(
   let kernel: BrepEngineApi
   try { kernel = getBrepApi() } catch { return emptyEvolution(op) }
 
-  const edges = source?.edges
-  const caps = source?.caps
+  const rawEdges = normalizeEdges(source?.edges)
+  const caps = normalizeCaps(source?.caps)
+  let outIndexCache: FaceIndex | undefined
+  const getOutIndex = (): FaceIndex => {
+    if (!outIndexCache) outIndexCache = faceIndex(kernel, out, asStmtId('output'))
+    return outIndexCache
+  }
 
   // Role-only coverage: output faces with a role-table name (no parent hashes).
   if (!hasLegacy && source?.hash === undefined) {
@@ -234,11 +288,12 @@ export function buildEvolutionSnapshot(
         }
       }
     }
-    return withGroups(op, records.length > 0 ? 'roles' : 'none', records, [], edges, caps)
+    const outIndex = rawEdges ? getOutIndex() : undefined
+    const enrichedEdges = enrichEdges(rawEdges, outIndex)
+    return withGroups(op, records.length > 0 ? 'roles' : 'none', records, [], enrichedEdges, caps)
   }
 
-  const outFallback = asStmtId('output')
-  const outIndex = faceIndex(kernel, out, outFallback)
+  const outIndex = getOutIndex()
   const outHashes = outIndex.hashes
   const outSet = new Set(outHashes)
 
@@ -328,7 +383,68 @@ export function buildEvolutionSnapshot(
   const unattributed = records
     .filter((r) => r.relation === 'generated' && r.from.length === 0)
     .flatMap((r) => r.to)
-  return withGroups(op, 'exact', records, unattributed, edges, caps)
+  return withGroups(op, 'exact', records, unattributed, enrichEdges(rawEdges, outIndex), caps)
+}
+
+/** Query accepted by {@link evolutionImages}. */
+export interface EvolutionImagesQuery {
+  /** Input shape index (defaults to 0). */
+  inputIndex?: number
+  /** Sub-shape kind to query. */
+  kind: 'face' | 'edge'
+  /** 0-based ordinals of the queried input sub-shapes of that kind. */
+  ordinals: readonly number[]
+}
+
+/**
+ * Images of input faces/edges in the result: modified successors plus verbatim
+ * unchanged survivors. Generated side shapes and deleted inputs are excluded.
+ *
+ * @param snapshot - shape evolution snapshot.
+ * @param query - input index, sub-shape kind, and 0-based ordinals.
+ * @returns FaceTopoRefs for face queries, SubShapeTargets for edge queries.
+ */
+export function evolutionImages(
+  snapshot: ShapeEvolution,
+  query: EvolutionImagesQuery,
+): FaceTopoRef[] | SubShapeTarget[] {
+  const inputIndex = query.inputIndex ?? 0
+  const wanted = new Set(query.ordinals)
+  if (query.kind === 'face') {
+    const out: FaceTopoRef[] = []
+    const seen = new Set<string>()
+    for (const record of snapshot.records) {
+      if (record.relation !== 'modified' && record.relation !== 'unchanged') continue
+      if (record.inputIndex !== inputIndex || record.inputOrdinal === undefined) continue
+      if (!wanted.has(record.inputOrdinal)) continue
+      for (const ref of record.to) {
+        if (ref.kind !== 'face') continue
+        const key = `${String(ref.origin)}\u0000${ref.role}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        out.push(ref)
+      }
+    }
+    return out
+  }
+  const out: SubShapeTarget[] = []
+  const seen = new Set<string>()
+  const groups = snapshot.edges
+    ? [snapshot.edges.modified, snapshot.edges.unchanged]
+    : []
+  for (const group of groups) {
+    for (const item of group) {
+      if (item.input.inputIndex !== inputIndex || item.input.kind !== 'edge') continue
+      if (!wanted.has(item.input.inputOrdinal)) continue
+      for (const target of item.targets) {
+        const key = `${target.kind}:${target.outputOrdinal}:${target.hash ?? ''}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        out.push(target)
+      }
+    }
+  }
+  return out
 }
 
 /**

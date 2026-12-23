@@ -5,7 +5,10 @@
  */
 
 import type { Shape } from '../shape/types'
-import { evolutionOf, type ShapeEvolution } from '../topology/evolution-query'
+import { evolutionOf, evolutionImages, type ShapeEvolution } from '../topology/evolution-query'
+
+export { evolutionImages }
+export type { EvolutionImagesQuery } from '../topology/evolution-query'
 
 export type {
   CapsEvolution,
