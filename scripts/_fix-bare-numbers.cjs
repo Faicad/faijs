@@ -1,7 +1,7 @@
 /**
- * Fix bare numbers in .fai.js fixtures by wrapping dimensioned params with * MM.
+ * Fix bare numbers in .faijs fixtures by wrapping dimensioned params with * MM.
  *
- * This is a one-time migration script. It reads .fai.js files, finds bare numbers
+ * This is a one-time migration script. It reads .faijs files, finds bare numbers
  * in object-form op calls for known dimensioned params, and wraps them as `n * MM`.
  */
 const fs = require('fs')
@@ -55,14 +55,14 @@ function fixFile(filePath) {
   return changed
 }
 
-// Walk .fai.js files
+// Walk .faijs files
 function walk(dir) {
   const results = []
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       results.push(...walk(full))
-    } else if (entry.name.endsWith('.fai.js')) {
+    } else if (entry.name.endsWith('.faijs')) {
       results.push(full)
     }
   }

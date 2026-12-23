@@ -1,5 +1,5 @@
 /**
- * direct-executor — 无 IR 执行器（.fai.js 源码直通 JS VM）
+ * direct-executor — 无 IR 执行器（.faijs 源码直通 JS VM）
  *
  * 核心语义：源码文本按**执行单元**（顶层语句，行号即语句边界）直接交给 JS VM
  * 执行——没有语句模型、没有 deps、没有表达式折叠、没有 outputs 投影、没有 IR
@@ -502,7 +502,7 @@ export interface DirectExecutorOptions {
 }
 
 /**
- * DirectExecutor executes `.fai.js` source text directly in the JS VM. Each
+ * DirectExecutor executes `.faijs` source text directly in the JS VM. Each
  * top-level statement is transformed mechanically (ctx hoisting + await
  * insertion + keep stripping) and run in an async wrapper against a shared
  * persistent `ctx`. No statement model, no deps, no folding, no IR.
@@ -640,7 +640,7 @@ export class DirectExecutor {
    * 解析 code 的单元行区间与行偏移（P0 增量用：公共前缀扫描 → 单元行映射）。
    * 复用 `parseAndTransform` 的解析路径（含 `assertSecure`）。调用方据此
    * 将物理行号映射到单元起始行，再交给 `replayFrom`。
-   * @param code - .fai.js 源码文本。
+   * @param code - .faijs 源码文本。
    * @returns `{ ranges, lineOffset }`：ranges = 每个单元的闭区间 `[lineNo, endLine]`；
    *   lineOffset = parseBody 得到的行偏移（非标准解析基线时 ≠ 0）。
    */
@@ -661,7 +661,7 @@ export class DirectExecutor {
   /**
    * 解析 code 的全部单元（含 writes），供增量 replayKeys 计算（P0-5）。
    * 复用 `parseAndTransform` 的解析路径（含 `assertSecure`）。
-   * @param code - .fai.js 源码文本。
+   * @param code - .faijs 源码文本。
    * @returns 每个单元的 `{ lineNo, endLine, writes }`。
    */
   unitRangesWithWrites(code: string): Array<{ lineNo: number; endLine: number; writes: string[] }> {
@@ -756,7 +756,7 @@ export class DirectExecutor {
 
   /**
    * 全量执行（R3 update 语义同：清 ctx 重跑）。
-   * @param code - .fai.js 源码文本（扁平 op 行 / 容器体）。
+   * @param code - .faijs 源码文本（扁平 op 行 / 容器体）。
    * @param opts - 参数与起始行。
    * @returns 执行产出（ctx 键快照 / failedAt / 已执行行号）。
    */
@@ -806,7 +806,7 @@ export class DirectExecutor {
    *
    * `ExecutionLimitError` / `ParseError` / 安全扫描异常一律原样上抛，
    * 不触发失败降级；只有 `outcome.failedAt` 才由调用方降级（§4.7）。
-   * @param code - 变更后的完整 .fai.js 源码文本。
+   * @param code - 变更后的完整 .faijs 源码文本。
    * @param startLine - 重放起始单元行号（含）。
    * @param opts - 执行参数。
    * @returns 执行产出。
@@ -1585,7 +1585,7 @@ export class DirectExecutor {
         unit = this.transformExpressionStatement(node, code, declared, lineNo)
         break
       case 'ReturnStatement':
-        // 容器/自由 JS 的顶层 return（AI 手写 .fai.js）：return 只表达 UI meta /
+        // 容器/自由 JS 的顶层 return（AI 手写 .faijs）：return 只表达 UI meta /
         // 显式终端，不构成执行单元（几何产物都写在 ctx）。忽略执行。
         return null
       case 'IfStatement':

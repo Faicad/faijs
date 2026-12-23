@@ -82,7 +82,7 @@ async function seedOpfsProject(page: Page, files: Record<string, string>) {
   }, files)
 }
 
-/** 读取某个 .fai.js 项目目录树：相对项目根 POSIX key → 源码文本（供 OPFS 种子）。 */
+/** 读取某个 .faijs 项目目录树：相对项目根 POSIX key → 源码文本（供 OPFS 种子）。 */
 async function readFaiProjectTree(dirUrl: URL): Promise<Record<string, string>> {
   const files: Record<string, string> = {}
   const walk = async (dir: URL, base: string) => {
@@ -90,7 +90,7 @@ async function readFaiProjectTree(dirUrl: URL): Promise<Record<string, string>> 
       if (ent.isDirectory()) {
         const sub = new URL(`${ent.name}/`, dir)
         await walk(sub, base ? `${base}/${ent.name}` : ent.name)
-      } else if (ent.name.endsWith('.fai.js')) {
+      } else if (ent.name.endsWith('.faijs')) {
         files[base ? `${base}/${ent.name}` : ent.name] = await readFile(new URL(ent.name, dir), 'utf-8')
       }
     }
@@ -102,7 +102,7 @@ async function readFaiProjectTree(dirUrl: URL): Promise<Record<string, string>> 
   return out
 }
 
-/** 把 .fai.js 项目树打成 zip buffer（不落盘）。files: 相对根 POSIX key → 源码文本。 */
+/** 把 .faijs 项目树打成 zip buffer（不落盘）。files: 相对根 POSIX key → 源码文本。 */
 async function zipFaiProject(files: Record<string, string>): Promise<Buffer> {
   const entries: Record<string, Uint8Array> = {}
   for (const [key, text] of Object.entries(files)) entries[key] = new TextEncoder().encode(text)
@@ -230,13 +230,13 @@ test.describe('faijs demo', () => {
     expect(stepText).toContain('ADVANCED_FACE')
   })
 
-  test('打开本地 .fai.js 文件：编辑器载入文件内容并立即执行', async ({ page }) => {
+  test('打开本地 .faijs 文件：编辑器载入文件内容并立即执行', async ({ page }) => {
     await page.goto('/')
     await waitForStatusOk(page)
 
     const snippet = `let part0 = cad.box(7 * MM, 7 * MM, 7 * MM, { pnt: [-3.5 * MM, -3.5 * MM, -3.5 * MM] })\nlet part1 = cad.cylinder(2 * MM, 12 * MM, { pnt: [0, 0, -6 * MM] })\nlet part2 = cad.subtract(part0, part1)`
     await page.locator(SELECTOR.fileInput).setInputFiles({
-      name: 'custom-part.fai.js',
+      name: 'custom-part.faijs',
       mimeType: 'text/plain',
       buffer: Buffer.from(snippet),
     })
@@ -245,18 +245,18 @@ test.describe('faijs demo', () => {
     // 文件内容已载入编辑器，且示例下拉切到文件名
     await expect(page.locator(SELECTOR.editor)).toHaveValue(/cad\.cylinder\(/)
     await expect(page.locator(SELECTOR.exampleSelect)).toHaveValue('__file__')
-    await expect(page.locator(`${SELECTOR.exampleSelect} option[value="__file__"]`)).toHaveText('custom-part.fai.js')
+    await expect(page.locator(`${SELECTOR.exampleSelect} option[value="__file__"]`)).toHaveText('custom-part.faijs')
     const status = await page.locator(SELECTOR.statusBar).textContent()
     // box + cylinder + subtract → 仅 subtract 终端 (DAG leaf)
     expect(status).toMatch(/OK — brep: 1 shape\(s\)/)
   })
 
-  test('打开单文件 axk.fai.js：faijs-cadquery 自动装载，brep 成功、mesh 显式不可用', async ({ page }) => {
+  test('打开单文件 axk.faijs：faijs-cadquery 自动装载，brep 成功、mesh 显式不可用', async ({ page }) => {
     await page.goto('/')
     await waitForStatusOk(page)
 
-    // axk.fai.js 现为多文件项目的一部分（第 2 行 `import * as config from
-    // '../config.fai.js'`），单文件打开没有目录上下文无法解析兄弟模块；多文件
+    // axk.faijs 现为多文件项目的一部分（第 2 行 `import * as config from
+    // '../config.faijs'`），单文件打开没有目录上下文无法解析兄弟模块；多文件
     // 装配已在下方「Open Folder 装配」用例覆盖。这里保留该用例的原初意图——faijs-cadquery
     // 自动装载 + brep 产出几何、mesh 显式不可用——用与 axk 等价的自包含段验证：
     // 同一组 cq-compat 原语（extrude / rect / fillet / val；fillet 为 brep-only，
@@ -268,7 +268,7 @@ test.describe('faijs demo', () => {
       `let axk = cq.val(axk_wp)`,
     ].join('\n')
     await page.locator(SELECTOR.fileInput).setInputFiles({
-      name: 'axk.fai.js',
+      name: 'axk.faijs',
       mimeType: 'text/plain',
       buffer: Buffer.from(snippet),
     })
@@ -290,7 +290,7 @@ test.describe('faijs demo', () => {
 
     const snippet = `let part0 = cad.box(7 * MM, 7 * MM, 7 * MM, { pnt: [-3.5 * MM, -3.5 * MM, -3.5 * MM] })\nlet part1 = cad.cylinder(2 * MM, 12 * MM, { pnt: [0, 0, -6 * MM] })\nlet part2 = cad.subtract(part0, part1)`
     await page.locator(SELECTOR.fileInput).setInputFiles({
-      name: 'custom-part.fai.js',
+      name: 'custom-part.faijs',
       mimeType: 'text/plain',
       buffer: Buffer.from(snippet),
     })
@@ -306,10 +306,10 @@ test.describe('faijs demo', () => {
     await waitForStatusOk(page)
     await expect(page.locator(SELECTOR.editor)).toHaveValue(/cad\.cylinder\(2 \* MM, 12 \* MM, \{ pnt: \[0, 0, -6 \* MM\] \}\)/)
     await expect(page.locator(SELECTOR.exampleSelect)).toHaveValue('__file__')
-    await expect(page.locator(`${SELECTOR.exampleSelect} option[value="__file__"]`)).toHaveText('custom-part.fai.js')
+    await expect(page.locator(`${SELECTOR.exampleSelect} option[value="__file__"]`)).toHaveText('custom-part.faijs')
   })
 
-  test('打开非 .fai.js 文件：状态栏显示错误', async ({ page }) => {
+  test('打开非 .faijs 文件：状态栏显示错误', async ({ page }) => {
     await page.goto('/')
     await waitForStatusOk(page)
 
@@ -318,7 +318,7 @@ test.describe('faijs demo', () => {
       mimeType: 'text/plain',
       buffer: Buffer.from('hello'),
     })
-    await expect(page.locator(SELECTOR.statusBar)).toContainText('is not a .fai.js file', { timeout: 30_000 })
+    await expect(page.locator(SELECTOR.statusBar)).toContainText('is not a .faijs file', { timeout: 30_000 })
     await expect(page.locator(SELECTOR.statusBar)).toHaveClass(/error/)
   })
 
@@ -451,19 +451,19 @@ let part2 = cad.subtract(part0, part1)`)
     await waitForStatusOk(page, 240_000)
 
     const meshProj = await readFaiProjectTree(new URL('fixtures/mesh-project/', import.meta.url))
-    expect(Object.keys(meshProj)).toEqual(['src/assembly.fai.js', 'src/parts/part_a.fai.js', 'src/parts/part_b.fai.js'])
+    expect(Object.keys(meshProj)).toEqual(['src/assembly.faijs', 'src/parts/part_a.faijs', 'src/parts/part_b.faijs'])
     await seedOpfsProject(page, meshProj)
 
     // viewer-panel 的 canvas 在部分视口下会 intercept open-dir-btn 的命中测试
     // （playwright 报 “intercepts pointer events”）；用 DOM click 直接触发绑定 handler，
     // 绕过坐标命中测试（按钮自身功能正常）。
     await page.evaluate(() => (document.querySelector('#open-dir-btn') as HTMLButtonElement | null)?.click())
-    await expect(page.locator(SELECTOR.exampleSelect)).toHaveValue('__proj:src/assembly.fai.js', { timeout: 30_000 })
+    await expect(page.locator(SELECTOR.exampleSelect)).toHaveValue('__proj:src/assembly.faijs', { timeout: 30_000 })
     await expect(page.locator(SELECTOR.statusBar)).toContainText('Project:', { timeout: 240_000 })
     await expect(page.locator(SELECTOR.statusBar)).toContainText('OK — brep:', { timeout: 240_000 })
     const status = await page.locator(SELECTOR.statusBar).textContent()
     // box + box（dual-op）→ 双链都产出几何；mesh 不回退（不再 E_MESH_UNSUPPORTED）
-    expect(status).toMatch(/Project: \S+ \(src\/assembly\.fai\.js\) — OK — brep: \d+ shape\(s\)/)
+    expect(status).toMatch(/Project: \S+ \(src\/assembly\.faijs\) — OK — brep: \d+ shape\(s\)/)
     expect(status).not.toMatch(/mesh: (fail|Mesh unavailable)/i)
     expect(status).toMatch(/mesh: \d+ shape\(s\)/)
 
@@ -473,7 +473,7 @@ let part2 = cad.subtract(part0, part1)`)
     expect(await shot(SELECTOR.canvasMesh)).toBeGreaterThan(1_000)
   })
 
-  test('Open Folder 空目录：提示“没有 .fai.js”，不进入项目模式', async ({ page }) => {
+  test('Open Folder 空目录：提示“没有 .faijs”，不进入项目模式', async ({ page }) => {
     await stubShowDirectoryPickerAsOpfs(page)
     await page.goto('/')
     await waitForStatusOk(page)
@@ -483,7 +483,7 @@ let part2 = cad.subtract(part0, part1)`)
     // （playwright 报 “intercepts pointer events”）；用 DOM click 直接触发绑定 handler，
     // 绕过坐标命中测试（按钮自身功能正常）。
     await page.evaluate(() => (document.querySelector('#open-dir-btn') as HTMLButtonElement | null)?.click())
-    await expect(page.locator(SELECTOR.statusBar)).toContainText('没有 .fai.js 文件', { timeout: 30_000 })
+    await expect(page.locator(SELECTOR.statusBar)).toContainText('没有 .faijs 文件', { timeout: 30_000 })
     await expect(page.locator(SELECTOR.statusBar)).toHaveClass(/error/)
   })
 
@@ -508,7 +508,7 @@ let part2 = cad.subtract(part0, part1)`)
     expect(single).toMatch(/OK — brep: 1 shape\(s\)/)
 
     // 再切回项目入口 → 恢复项目模式
-    await page.locator(SELECTOR.exampleSelect).selectOption('__proj:src/assembly.fai.js')
+    await page.locator(SELECTOR.exampleSelect).selectOption('__proj:src/assembly.faijs')
     await expect(page.locator(SELECTOR.editor)).toHaveValue(/cad\.union/, { timeout: 30_000 })
     await expect(page.locator(SELECTOR.statusBar)).toContainText('Project:', { timeout: 180_000 })
   })
@@ -530,11 +530,11 @@ let part2 = cad.subtract(part0, part1)`)
       buffer: zip,
     })
 
-    // 后缀启发式命中 wrapped/src/assembly.fai.js
-    await expect(page.locator(SELECTOR.exampleSelect)).toHaveValue('__proj:wrapped/src/assembly.fai.js', { timeout: 30_000 })
+    // 后缀启发式命中 wrapped/src/assembly.faijs
+    await expect(page.locator(SELECTOR.exampleSelect)).toHaveValue('__proj:wrapped/src/assembly.faijs', { timeout: 30_000 })
     await expect(page.locator(SELECTOR.statusBar)).toContainText('Project:', { timeout: 180_000 })
     const status = await page.locator(SELECTOR.statusBar).textContent()
-    expect(status).toMatch(/Project: \S+ \(wrapped\/src\/assembly\.fai\.js\) — OK — brep: \d+ shape\(s\)/)
+    expect(status).toMatch(/Project: \S+ \(wrapped\/src\/assembly\.faijs\) — OK — brep: \d+ shape\(s\)/)
     // 纯 cad dual-op fixture → brep+mesh 双链都 OK（mesh 不回退）
     expect(status).not.toMatch(/mesh: (fail|Mesh unavailable)/i)
     expect(status).toMatch(/mesh: \d+ shape\(s\)/)
@@ -545,7 +545,7 @@ let part2 = cad.subtract(part0, part1)`)
     expect(await shot(SELECTOR.canvasMesh)).toBeGreaterThan(1_000)
   })
 
-  test('Z3：zip 内无 .fai.js（只放 README.md）→ 状态栏错误，不进入项目模式', async ({ page }) => {
+  test('Z3：zip 内无 .faijs（只放 README.md）→ 状态栏错误，不进入项目模式', async ({ page }) => {
     await page.goto('/')
     await waitForStatusOk(page)
 
@@ -556,7 +556,7 @@ let part2 = cad.subtract(part0, part1)`)
       buffer: zip,
     })
 
-    await expect(page.locator(SELECTOR.statusBar)).toContainText('没有 .fai.js 文件', { timeout: 30_000 })
+    await expect(page.locator(SELECTOR.statusBar)).toContainText('没有 .faijs 文件', { timeout: 30_000 })
     await expect(page.locator(SELECTOR.statusBar)).toHaveClass(/error/)
     // 不进入项目模式:下拉框无 __proj: 条目
     await expect(page.locator(`${SELECTOR.exampleSelect} option[value^="__proj:"]`)).toHaveCount(0)

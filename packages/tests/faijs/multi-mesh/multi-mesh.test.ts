@@ -1,7 +1,7 @@
 /**
- * Multi-mesh .fai.js tests — test multi-mesh DAG and multiple returns
+ * Multi-mesh .faijs tests — test multi-mesh DAG and multiple returns
  *
- * For each .fai.js file in test/faijs/multi-mesh/:
+ * For each .faijs file in test/faijs/multi-mesh/:
  * 1. Analyze with analyzeCode (syntax check + statement summary)
  * 2. Execute with createRuntime (cad is BREP-only since the 2026-12-15 split)
  * 3. Verify multiple terminal shapes
@@ -31,7 +31,7 @@ const MULTI_MESH_DIR = fileURLToPath(new URL('.', import.meta.url))
 
 function listFaijsFiles(): string[] {
   return readdirSync(MULTI_MESH_DIR)
-    .filter(f => f.endsWith('.fai.js'))
+    .filter(f => f.endsWith('.faijs'))
     .sort()
 }
 
@@ -49,7 +49,7 @@ function computeBBox(positions: Float32Array): { min: [number, number, number]; 
   return { min, max }
 }
 
-describe('multi-mesh .fai.js tests', () => {
+describe('multi-mesh .faijs tests', () => {
   const files = listFaijsFiles()
 
   for (const file of files) {

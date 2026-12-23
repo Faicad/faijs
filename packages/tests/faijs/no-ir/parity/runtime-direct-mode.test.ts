@@ -5,7 +5,7 @@
  * 改为 direct-only 行为验证：outputs/terminals/failedAt/append/update
  * 等 runtime 面语义在 mesh 模式下正确。
  *
- * 语料：packages/tests/faijs/ 全部 .fai.js（mesh 模式可跑部分）。
+ * 语料：packages/tests/faijs/ 全部 .faijs（mesh 模式可跑部分）。
  * 需要字体/资产/注册库的 fixture 在裸环境失败 → 跳过（宿主注入后
  * 集成测试覆盖）。
  */
@@ -29,7 +29,7 @@ function collectFiles(dir: string, out: string[]): void {
   for (const ent of readdirSync(dir)) {
     const p = join(dir, ent)
     if (statSync(p).isDirectory()) collectFiles(p, out)
-    else if (ent.endsWith('.fai.js')) out.push(p)
+    else if (ent.endsWith('.faijs')) out.push(p)
   }
 }
 const fixtureFiles: string[] = []

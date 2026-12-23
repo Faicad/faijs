@@ -1,7 +1,7 @@
 /**
- * Transforms .fai.js tests — test transform ops (translate, rotate_euler, scale3d)
+ * Transforms .faijs tests — test transform ops (translate, rotate_euler, scale3d)
  *
- * For each .fai.js file in test/faijs/transforms/:
+ * For each .faijs file in test/faijs/transforms/:
  * 1. Analyze with analyzeCode (syntax check + statement summary)
  * 2. Execute with createRuntime (cad is BREP-only since the 2026-12-15 split)
  * 3. Verify non-empty mesh, valid bbox
@@ -31,7 +31,7 @@ const TRANSFORMS_DIR = fileURLToPath(new URL('.', import.meta.url))
 
 function listFaijsFiles(): string[] {
   return readdirSync(TRANSFORMS_DIR)
-    .filter(f => f.endsWith('.fai.js'))
+    .filter(f => f.endsWith('.faijs'))
     .sort()
 }
 
@@ -49,7 +49,7 @@ function computeBBox(positions: Float32Array): { min: [number, number, number]; 
   return { min, max }
 }
 
-describe('transforms .fai.js tests', () => {
+describe('transforms .faijs tests', () => {
   const files = listFaijsFiles()
 
   for (const file of files) {

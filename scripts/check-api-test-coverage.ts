@@ -715,8 +715,8 @@ function collectTestFiles(testDir: string): string[] {
 }
 
 /**
- * Collect .fai.js fixture files used by tests.
- * Scans packages/tests/faijs/ for .fai.js files that exercise this package's ops.
+ * Collect .faijs fixture files used by tests.
+ * Scans packages/tests/faijs/ for .faijs files that exercise this package's ops.
  */
 function collectFaiJsFixtures(pkgName: string): string[] {
   const fixturesDir = join(ROOT, 'packages', 'tests', 'faijs')
@@ -728,7 +728,7 @@ function collectFaiJsFixtures(pkgName: string): string[] {
       const st = statSync(full)
       if (st.isDirectory()) {
         scan(full)
-      } else if (st.isFile() && full.endsWith('.fai.js')) {
+      } else if (st.isFile() && full.endsWith('.faijs')) {
         results.push(full)
       }
     }
@@ -740,7 +740,7 @@ function collectFaiJsFixtures(pkgName: string): string[] {
 const testDir = join(pkgRoot, 'test')
 const testFiles = collectTestFiles(testDir)
 
-// Also collect .fai.js fixtures (they exercise ops via cad.* calls)
+// Also collect .faijs fixtures (they exercise ops via cad.* calls)
 const faiJsFiles = collectFaiJsFixtures(pkgDir)
 
 if (testFiles.length === 0 && faiJsFiles.length === 0) {
@@ -749,7 +749,7 @@ if (testFiles.length === 0 && faiJsFiles.length === 0) {
   process.exit(1)
 }
 
-console.log(`\nTest files: ${testFiles.length} (.test.ts/.tsx) + ${faiJsFiles.length} (.fai.js fixtures)`)
+console.log(`\nTest files: ${testFiles.length} (.test.ts/.tsx) + ${faiJsFiles.length} (.faijs fixtures)`)
 
 // ── Parse test files to AST and collect references ──
 
@@ -776,8 +776,8 @@ function parseTestCoverage(filePath: string): TestCoverage {
   const identifiers = new Set<string>()
   const callProps = new Map<string, Set<string>>()
 
-  // .fai.js files are plain JS — parse as JS
-  const isJs = filePath.endsWith('.fai.js') || filePath.endsWith('.js')
+  // .faijs files are plain JS — parse as JS
+  const isJs = filePath.endsWith('.faijs') || filePath.endsWith('.js')
   const sf = ts.createSourceFile(
     filePath,
     content,

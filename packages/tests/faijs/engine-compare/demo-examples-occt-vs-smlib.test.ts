@@ -1,7 +1,7 @@
 /**
  * demo/examples 双引擎比对（用户：3d_editor 的 Examples 里的 faijs 脚本，occt/smlib 各跑一遍验证相等）
  *
- * 语料 = packages/demo/examples/*.fai.js（6 个）。gear-demo/sheetmetal-demo 依赖第三方库
+ * 语料 = packages/demo/examples/*.faijs（6 个）。gear-demo/sheetmetal-demo 依赖第三方库
  * （@faicad/faijs-gears / @faicad/sheetmetal），需要 registerLib 装配；此处先做无依赖 4 个，
  * 库依赖 2 个尝试装配（gears/sheetmetal 的 dist 需已构建）。
  *
@@ -23,8 +23,8 @@ import * as sheetNs from '@faicad/sheetmetal'
 const EXAMPLES_DIR = resolve(import.meta.dirname, '../../../../packages/demo/examples')
 /** fixtures/data：STL 等资产目录（demo 脚本 cad.load({file}) 寻址）。 */
 const FIXTURES_DIR = resolve(import.meta.dirname, '../../../fixtures/data')
-const FILES = ['box-boolean.fai.js', 'drill-test.fai.js', 'text-engrave.fai.js', 'transform-chain.fai.js']
-const LIB_FILES = ['gear-demo.fai.js', 'sheetmetal-demo.fai.js']
+const FILES = ['box-boolean.faijs', 'drill-test.faijs', 'text-engrave.faijs', 'transform-chain.faijs']
+const LIB_FILES = ['gear-demo.faijs', 'sheetmetal-demo.faijs']
 const LIBS: Record<string, { ns: unknown; autoLift?: boolean }> = {
   gears: { ns: gearsNs, autoLift: true },
   sm: { ns: sheetNs, autoLift: true },
@@ -116,7 +116,7 @@ describe('demo/examples 双引擎比对（验收）', () => {
   for (const f of LIB_FILES) {
     it(f, async () => {
       const code = readFileSync(resolve(EXAMPLES_DIR, f), 'utf-8')
-      const libNames = f === 'gear-demo.fai.js' ? ['gears'] : ['sm']
+      const libNames = f === 'gear-demo.faijs' ? ['gears'] : ['sm']
       __resetEngineRegistriesForTests()
       await registerOcctBrepEngine()
       const a = await execute(code, libNames)

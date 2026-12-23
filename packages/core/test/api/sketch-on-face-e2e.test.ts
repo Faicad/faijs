@@ -11,7 +11,7 @@
  *
  * GOTCHA (occt face enumeration): the ordered face ordinal is engine-specific
  * and NOT guaranteed normal-facing, so the test probes the box's faces for the
- * +Z outward-normal one and feeds its ordinal into the `.fai.js` literal.
+ * +Z outward-normal one and feeds its ordinal into the `.faijs` literal.
  *
  * Run: npx vitest run src/api/sketch-on-face-e2e.test.ts
  */

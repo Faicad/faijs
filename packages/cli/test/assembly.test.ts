@@ -66,7 +66,7 @@ describe('createAssembledPorts()', () => {
 
 describe('check sees the assembled namespace', () => {
   it('accepts a script that calls cad_mesh ops (guard knows the mesh namespace)', () => {
-    const file = writeScript('mesh-script.fai.js', [
+    const file = writeScript('mesh-script.faijs', [
       'let b = cad.box(20, 20, 5, { align: "min" })',
       'let m = cad_mesh.fromBrep(b)',
     ])
@@ -79,7 +79,7 @@ describe('check sees the assembled namespace', () => {
     // 回归：`cliCheck` 曾经只把 libs 的键名塞进 unknown-op 的 known 集，却没用 libs
     // 装配 check 期的运行时，于是 `gears.spurGear(...)` 被判 SEC_FREE_IDENT ——
     // 「run 能跑、check 说不是合法脚本」。
-    const file = writeScript('gears-script.fai.js', [
+    const file = writeScript('gears-script.faijs', [
       'let wheel = gears.spurGear({ module: 2, teeth_number: 12, width: 6 })',
     ])
     const result = cliCheck(file, { libs: createAssembledLibs(), ports: createAssembledPorts() })
@@ -88,7 +88,7 @@ describe('check sees the assembled namespace', () => {
   })
 
   it('without the mesh ports a mesh script is rejected as an unknown namespace (SEC_FREE_IDENT)', () => {
-    const file = writeScript('mesh-no-ports.fai.js', [
+    const file = writeScript('mesh-no-ports.faijs', [
       'let b = cad.box(20, 20, 5, { align: "min" })',
       'let m = cad_mesh.fromBrep(b)',
     ])
@@ -102,7 +102,7 @@ describe('check sees the assembled namespace', () => {
     // unknown-op 守卫的过滤条件（packageName === undefined）把它排除在外——库侧的
     // 成员调用存在性由真跑兜底。这里把真实行为钉成测试，避免后人把它当 bug 改坏，
     // 也避免有人误以为 check 能拦住拼错的网格 op。
-    const file = writeScript('mesh-typo.fai.js', [
+    const file = writeScript('mesh-typo.faijs', [
       'let b = cad.box(20, 20, 5, { align: "min" })',
       'let m = cad_mesh.fromBrepX(b)',
     ])
@@ -113,7 +113,7 @@ describe('check sees the assembled namespace', () => {
 
 describe('run through the assembled CLI', () => {
   it('names the missing mesh member and suggests the real one', async () => {
-    const file = writeScript('mesh-typo-run.fai.js', [
+    const file = writeScript('mesh-typo-run.faijs', [
       'let b = cad.box(20, 20, 5, { align: "min" })',
       'let m = cad_mesh.fromBrepX(b)',
     ])
@@ -137,7 +137,7 @@ describe('run through the assembled CLI', () => {
   })
 
   it('builds a gear, unions it with a box and converts to a mesh in one script', async () => {
-    const file = writeScript('gear-part.fai.js', [
+    const file = writeScript('gear-part.faijs', [
       'let base = cad.box(40, 20, 4, { align: "min" })',
       'let wheel = gears.spurGear({ module: 2, teeth_number: 16, width: 6 })',
       'let part = cad.union(base, wheel)',

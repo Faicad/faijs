@@ -1,11 +1,11 @@
 /**
- * Beds per-part solid probe: open a converted .fai.zip through the unified
+ * Beds per-part solid probe: open a converted .fai through the unified
  * container reader (openContainer), materialize the module graph + assets from
  * the returned loader, run the active model entry, and introspect every
  * statement output (shapeType / solids / volume) to locate the solids(10vs6)
  * parity gap.
  *
- * usage: tsx probe-beds-parts.ts <product.fai.zip>
+ * usage: tsx probe-beds-parts.ts <product.fai>
  */
 import { mkdtempSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -19,7 +19,7 @@ import { getBrepApi } from '../src/brep/handle-bridge.js'
 import { brepOf } from '../src/shape.js'
 import type { Shape } from '../src/mesh/types.js'
 
-const zipPath = process.argv[2] ?? 'D:/Faicad/fcstd-port/out/per-file/b2eaf2953852-Beds/product.fai.zip'
+const zipPath = process.argv[2] ?? 'D:/Faicad/fcstd-port/out/per-file/b2eaf2953852-Beds/product.fai'
 const zipBytes = new Uint8Array(readFileSync(zipPath))
 const { manifest, activeModel, loader, assets } = openContainer(zipBytes)
 if (!activeModel) {

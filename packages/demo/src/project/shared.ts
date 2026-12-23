@@ -4,8 +4,8 @@
  * 无 DOM、无包依赖，Node 单测可直接使用。
  */
 
-/** 项目模块扩展名（`.fai.js` 结尾即命中）。 */
-export const FAI_SUFFIX = '.fai.js'
+/** 项目模块扩展名（`.faijs` 结尾即命中）。 */
+export const FAI_SUFFIX = '.faijs'
 
 /** 枚举时跳过的目录（依赖 / 产物 / 版本控制，与 node fs 版一致）。 */
 export const DEFAULT_SKIP_DIRS = ['node_modules', 'dist', 'out', '.git', '.workbuddy']
@@ -29,24 +29,24 @@ export function isSkippedDir(name: string, skipDirs: Set<string>): boolean {
 /**
  * 入口启发式（§5.5-C）。keys 必须已排序；返回 null 表示清单为空。
  *
- * 1) 精确 === 'src/assembly.fai.js'
- * 2) 后缀 '/src/assembly.fai.js'（zip 带顶层包裹目录时命中）
- * 3) 精确或后缀 'assembly.fai.js'
+ * 1) 精确 === 'src/assembly.faijs'
+ * 2) 后缀 '/src/assembly.faijs'（zip 带顶层包裹目录时命中）
+ * 3) 精确或后缀 'assembly.faijs'
  * 4) keys[0]
  * 5) keys 为空 → null
  *
  * keys 已排序，`find` 返回字典序第一个 → 结果确定。
- * folder 通道现有行为不变：OPFS 根 = 项目根时 key 恰为 `src/assembly.fai.js`，命中第 1 条。
+ * folder 通道现有行为不变：OPFS 根 = 项目根时 key 恰为 `src/assembly.faijs`，命中第 1 条。
  * @param keys - the sorted module keys (may be empty).
  * @returns the chosen entry key, or null when keys is empty.
  */
 export function pickEntryKey(keys: string[]): string | null {
   if (keys.length === 0) return null
   return (
-    keys.find((k) => k === 'src/assembly.fai.js') ??
-    keys.find((k) => k.endsWith('/src/assembly.fai.js')) ??
-    keys.find((k) => k === 'assembly.fai.js') ??
-    keys.find((k) => k.endsWith('/assembly.fai.js')) ??
+    keys.find((k) => k === 'src/assembly.faijs') ??
+    keys.find((k) => k.endsWith('/src/assembly.faijs')) ??
+    keys.find((k) => k === 'assembly.faijs') ??
+    keys.find((k) => k.endsWith('/assembly.faijs')) ??
     keys[0]
   )
 }

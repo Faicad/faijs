@@ -12,7 +12,7 @@
  *   import 同一函数）与无 runtime 的用例用，验证「门在函数体内、无旁路」。
  *
  * `runtimeOn` 的命名空间带编辑器 op（`createApiNamespaceWithEditorOps`），与
- * `.fai.js` 真实可用面一致。
+ * `.faijs` 真实可用面一致。
  */
 
 import { CadRuntime } from '../../src/cad-runtime/runtime'

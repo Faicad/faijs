@@ -2,10 +2,10 @@
  * fs-project-loader — 本地文件系统版 ProjectLoader（node-host）
  *
  * 多文件（§4.5）的宿主实现：把**一个目录**当作 faijs 项目，递归枚举其中的
- * `.fai.js` 作为可装载模块。
+ * `.faijs` 作为可装载模块。
  *
  * moduleKey 约定（与 `cad-runtime/ports.ts` 的 ProjectLoader 契约一致）：
- * - key = 相对项目根的 POSIX 路径，如 `src/parts/bottom_plate.fai.js`；
+ * - key = 相对项目根的 POSIX 路径，如 `src/parts/bottom_plate.faijs`；
  * - `ModuleRegistry.normalizeModuleKey` 只做最小归一后按 `listModules()` **精确匹配**，
  *   所以这里产出的 key 必须是最终形态（反斜杠一律转 `/`，无 `./` 前缀）。
  *
@@ -17,14 +17,14 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { ProjectLoader } from '../cad-runtime/ports'
 
-/** 项目模块扩展名（`.fai.js`；`.fai.js` 结尾即命中，不额外匹配 `.js`）。 */
-const FAI_SUFFIX = '.fai.js'
+/** 项目模块扩展名（`.faijs`；`.faijs` 结尾即命中，不额外匹配 `.js`）。 */
+const FAI_SUFFIX = '.faijs'
 
 /** 枚举时跳过的目录（依赖 / 产物 / 版本控制）。 */
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'out', '.git', '.workbuddy'])
 
 /**
- * 递归收集项目根下的全部 `.fai.js`，产出 POSIX 相对路径 key。
+ * 递归收集项目根下的全部 `.faijs`，产出 POSIX 相对路径 key。
  * @param rootDir - 项目根（绝对路径）。
  * @param dir - 当前递归目录（绝对路径）；外部调用省略。
  * @returns moduleKey 数组（相对 rootDir，POSIX 斜杠）。
@@ -83,7 +83,7 @@ export function createFsProjectLoader(rootDir: string): ProjectLoader {
 /**
  * 从入口文件向上找项目根：最近的含 `package.json` 的祖先目录。
  * 找不到（如临时目录里的裸脚本）时回退到入口文件所在目录。
- * @param entryFile - 入口 `.fai.js` 路径。
+ * @param entryFile - 入口 `.faijs` 路径。
  * @returns 项目根绝对路径。
  */
 export function findProjectRoot(entryFile: string): string {
@@ -103,10 +103,10 @@ export function findProjectRoot(entryFile: string): string {
 
 /**
  * 入口文件的 moduleKey：相对项目根的 POSIX 路径。
- * 主模块也需要 key——否则它的 `./parts/x.fai.js` 会以项目根而非自身目录为基准解析。
+ * 主模块也需要 key——否则它的 `./parts/x.faijs` 会以项目根而非自身目录为基准解析。
  * @param rootDir - 项目根。
- * @param entryFile - 入口 `.fai.js` 路径。
- * @returns moduleKey（如 `src/assembly.fai.js`）。
+ * @param entryFile - 入口 `.faijs` 路径。
+ * @returns moduleKey（如 `src/assembly.faijs`）。
  */
 export function projectKeyOf(rootDir: string, entryFile: string): string {
   return toPosix(relative(resolve(rootDir), resolve(entryFile)))

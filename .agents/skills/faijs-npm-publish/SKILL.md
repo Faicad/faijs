@@ -46,7 +46,7 @@
 2. **[2/6] 全量 CI（可选）**：`-SkipCI` 跳过；否则直接调 `scripts/ci.ps1` / `ci.sh`。
 3. **[3/6] 逐包（拓扑序，见脚本 `$Packages`）**：
    - 每包 `npm run build` → **必须在包目录内**执行 `npm pack --dry-run --json .`（路径必须是 `.`，从仓库根传路径会被当 package spec 触发 GitHub shorthand 解析）→ `Assert-Tarball` 白名单断言；
-   - **Tarball 白名单**：禁止 `(^|/)src/`、`tests?/`、`__tests__/`、`out/`、`fixtures/`、`scripts/`、`out-`、`probe-`、`node_modules/`、`*.test.*`、`*.spec.*`、`*.fai.js`、`*.brp`、`*.step`、`*.log`；必须含 `package.json`；必须含 `dist/` 内容（缺则视为空构建）；
+   - **Tarball 白名单**：禁止 `(^|/)src/`、`tests?/`、`__tests__/`、`out/`、`fixtures/`、`scripts/`、`out-`、`probe-`、`node_modules/`、`*.test.*`、`*.spec.*`、`*.faijs`、`*.brp`、`*.step`、`*.log`；必须含 `package.json`；必须含 `dist/` 内容（缺则视为空构建）；
    - 非 DryRun 时：`npm publish --access public [--tag] [--otp] --registry https://registry.npmjs.org/`（**固定官方 registry**）；失败即 `throw`；
    - **验证延迟到 Step 4**（不在循环内卡等 CDN 传播）。
 4. **[4/6] 发布后验证（warn-only，绝不 abort）**：对每个已发包 `curl.exe -s https://registry.npmjs.org/<urlencoded-name>/<version>` 最多 5 次重试，响应 `name`+`version` 匹配即通过；CDN 传播延迟未命中只 warn，不视为失败。

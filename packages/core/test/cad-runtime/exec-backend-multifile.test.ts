@@ -70,11 +70,11 @@ beforeAll(async () => {
 
 describe('多模块 × interpreter 后端：装载 / 绑定 / 失败', () => {
   it('named import：依赖模块的存活 shape 在 interpreter 下可用（union 结果正确）', async () => {
-    const loader = memLoader({ 'bp.fai.js': SHAPE('bp') })
+    const loader = memLoader({ 'bp.faijs': SHAPE('bp') })
     const rt = mkRuntime('interpreter', loader)
     const r = await rt.execute(
       [
-        "import { bp } from './bp.fai.js'",
+        "import { bp } from './bp.faijs'",
         'let extra = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
         'let part = cad.union(bp, extra)',
       ].join('\n'),
@@ -90,35 +90,35 @@ describe('多模块 × interpreter 后端：装载 / 绑定 / 失败', () => {
       'let base = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let moved = cad.translate(base, [0, 0, 10])',
     ].join('\n')
-    const rt = mkRuntime('interpreter', memLoader({ 'a.fai.js': shifted }))
+    const rt = mkRuntime('interpreter', memLoader({ 'a.faijs': shifted }))
 
     // 存活终端可引用
-    const ok = await rt.execute("import { moved } from './a.fai.js'\nlet t = moved")
+    const ok = await rt.execute("import { moved } from './a.faijs'\nlet t = moved")
     expect(ok.failedAt).toBeUndefined()
 
     // base 已被 translate 消费 → 不在 a 的 exports → 引用即失败（不静默给空）
-    const bad = await rt.execute("import { base } from './a.fai.js'\nlet t = base")
+    const bad = await rt.execute("import { base } from './a.faijs'\nlet t = base")
     expect(bad.failedAt).toBeDefined()
     expect(bad.failedAt?.message).toContain('base')
     expect(bad.failedAt?.message).toContain('not exported')
   })
 
   it('缺失模块：interpreter 下同样报 not found（不静默降级）', async () => {
-    const rt = mkRuntime('interpreter', memLoader({ 'bp.fai.js': SHAPE('bp') }))
-    const r = await rt.execute("import { bp } from './missing.fai.js'\nlet t = bp")
+    const rt = mkRuntime('interpreter', memLoader({ 'bp.faijs': SHAPE('bp') }))
+    const r = await rt.execute("import { bp } from './missing.faijs'\nlet t = bp")
     expect(r.failedAt).toBeDefined()
-    expect(r.failedAt?.message).toContain('missing.fai.js')
+    expect(r.failedAt?.message).toContain('missing.faijs')
     expect(r.failedAt?.message).toContain('not found')
   })
 
   it('命名空间 import：模块常量经 cfg.OUTX 引用在 interpreter 下可用', async () => {
     const loader = memLoader({
-      'cfg.fai.js': 'const OUTX = 24\n' + SHAPE('base'),
+      'cfg.faijs': 'const OUTX = 24\n' + SHAPE('base'),
     })
     const rt = mkRuntime('interpreter', loader)
     const r = await rt.execute(
       [
-        "import * as cfg from './cfg.fai.js'",
+        "import * as cfg from './cfg.faijs'",
         'let part = cad.box(cfg.OUTX, 1, 1, { pnt: [-cfg.OUTX / 2, -0.5, -0.5] })',
       ].join('\n'),
     )
@@ -133,12 +133,12 @@ describe('多模块 × interpreter 后端：装载 / 绑定 / 失败', () => {
 
 describe('多模块 × 后端差异：vm 与 interpreter 结果一致', () => {
   const MODULES: Record<string, string> = {
-    'bp.fai.js': SHAPE('bp'),
-    'cfg.fai.js': 'const OUTX = 24\n' + SHAPE('base'),
+    'bp.faijs': SHAPE('bp'),
+    'cfg.faijs': 'const OUTX = 24\n' + SHAPE('base'),
   }
   const SCRIPT = [
-    "import { bp } from './bp.fai.js'",
-    "import * as cfg from './cfg.fai.js'",
+    "import { bp } from './bp.faijs'",
+    "import * as cfg from './cfg.faijs'",
     'let extra = cad.box(cfg.OUTX, 10, 10, { pnt: [-cfg.OUTX / 2, -5, -5] })',
     'let part = cad.union(bp, extra)',
   ].join('\n')
@@ -154,7 +154,7 @@ describe('多模块 × 后端差异：vm 与 interpreter 结果一致', () => {
 
   it('同一失败脚本：两边在同一行失败、同一条消息', async () => {
     const bad = [
-      "import { doesNotExist } from './bp.fai.js'",
+      "import { doesNotExist } from './bp.faijs'",
       'let part = cad.union(doesNotExist, doesNotExist)',
     ].join('\n')
     const rv = await mkRuntime('vm', memLoader(MODULES)).execute(bad)
@@ -171,20 +171,20 @@ describe('多模块 × 后端差异：vm 与 interpreter 结果一致', () => {
 // ─────────────────────────────────────────────────────────────
 
 describe('entryKey 决定相对 import 的解析基准', () => {
-  /** 相对 `./parts/a.fai.js` —— 只有 entry 在 `src/` 下时才解析得到。 */
+  /** 相对 `./parts/a.faijs` —— 只有 entry 在 `src/` 下时才解析得到。 */
   const ENTRY_SRC = [
-    "import { pa } from './parts/a.fai.js'",
+    "import { pa } from './parts/a.faijs'",
     'let extra = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })',
     'let part = cad.union(pa, extra)',
   ].join('\n')
   const MODULES: Record<string, string> = {
-    'src/main.fai.js': ENTRY_SRC,
-    'src/parts/a.fai.js': SHAPE('pa'),
+    'src/main.faijs': ENTRY_SRC,
+    'src/parts/a.faijs': SHAPE('pa'),
   }
 
-  it("entryKey='src/main.fai.js'：'./parts/a.fai.js' 相对 entry 目录解析 → 装载成功", async () => {
+  it("entryKey='src/main.faijs'：'./parts/a.faijs' 相对 entry 目录解析 → 装载成功", async () => {
     const rt = mkRuntime('interpreter', memLoader(MODULES))
-    const r = await rt.execute(ENTRY_SRC, { entryKey: 'src/main.fai.js' })
+    const r = await rt.execute(ENTRY_SRC, { entryKey: 'src/main.faijs' })
     expect(r.failedAt).toBeUndefined()
     expect(shapeKeys(r)).toContain('part')
   })

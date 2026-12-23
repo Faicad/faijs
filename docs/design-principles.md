@@ -10,7 +10,7 @@ English | [中文](design-principles.zh.md)
 
 ## 1. Scope and authority
 
-These principles apply whenever an API is added, renamed, extended, or when a default or failure behavior is chosen. They apply to the `.fai.js` script surface (`cad.*`) and to faijs library exports that hosts consume. When a concrete contract (`api-contract`, `language-design`, `sketch-contract`, JSDoc) conflicts with this document, the concrete contract wins for that API and should be changed deliberately, not silently.
+These principles apply whenever an API is added, renamed, extended, or when a default or failure behavior is chosen. They apply to the `.faijs` script surface (`cad.*`) and to faijs library exports that hosts consume. When a concrete contract (`api-contract`, `language-design`, `sketch-contract`, JSDoc) conflicts with this document, the concrete contract wins for that API and should be changed deliberately, not silently.
 
 The goal is not to accept arbitrary input. The goal is that a semantically correct program written from the natural meaning of the API, especially by an AI that knows mainstream CAD APIs, runs without ceremony, while genuinely ambiguous or unsupported semantics fail with a clear, actionable message.
 

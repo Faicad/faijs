@@ -1,9 +1,9 @@
 /**
- * Syntax .fai.js tests — test specific syntax features
+ * Syntax .faijs tests — test specific syntax features
  *
  * 用 analyzeCode 验证语句摘要的正确性。
  *
- * For each .fai.js file in test/faijs/syntax/:
+ * For each .faijs file in test/faijs/syntax/:
  * 1. Analyze with analyzeCode
  * 2. Verify statements are correctly parsed
  *
@@ -23,11 +23,11 @@ const SYNTAX_DIR = fileURLToPath(new URL('.', import.meta.url))
 
 function listFaijsFiles(): string[] {
   return readdirSync(SYNTAX_DIR)
-    .filter(f => f.endsWith('.fai.js'))
+    .filter(f => f.endsWith('.faijs'))
     .sort()
 }
 
-describe('syntax .fai.js tests', () => {
+describe('syntax .faijs tests', () => {
   const files = listFaijsFiles()
 
   for (const file of files) {
@@ -42,7 +42,7 @@ describe('syntax .fai.js tests', () => {
     it(`${file}: contains cad.* calls`, () => {
       const summaries = analyzeCode(code)
       expect(summaries.length).toBeGreaterThan(0)
-      // All .fai.js files should have at least one cad.* call
+      // All .faijs files should have at least one cad.* call
       expect(summaries.some(s => s.callee !== undefined)).toBe(true)
     })
   }

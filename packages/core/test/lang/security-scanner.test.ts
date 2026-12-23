@@ -179,11 +179,11 @@ describe('SecurityScanner: must pass (S-18 ~ S-24, no false positives)', () => {
 
   it('S-23: import binding auto-collected; $param; cfg.OUTX', () => {
     // import * as cfg → 'cfg' auto-collected into knownNames
-    expectPassed("import * as cfg from '../../src/lang/x.fai.js'\nconst w = cfg.OUTX")
+    expectPassed("import * as cfg from '../../src/lang/x.faijs'\nconst w = cfg.OUTX")
     // $param is a declared variable (const)
     expectPassed('const $param = 10')
-    // import { bp } from '../../src/lang/x.fai.js' → 'bp' auto-collected
-    expectPassed("import { bp } from '../../src/lang/x.fai.js'\nconst s = bp.solid")
+    // import { bp } from '../../src/lang/x.faijs' → 'bp' auto-collected
+    expectPassed("import { bp } from '../../src/lang/x.faijs'\nconst s = bp.solid")
   })
 
   it('S-24: top-level await and console.log', () => {
@@ -242,7 +242,7 @@ describe('SecurityScanner: balanced policy', () => {
 // ── fixture regression ──
 
 describe('SecurityScanner: existing fixture code passes', () => {
-  it('box.fai.js', () => {
+  it('box.faijs', () => {
     expectPassed([
       'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.box(10, 20, 30, { pnt: [-5, -10, -15] })',
@@ -250,7 +250,7 @@ describe('SecurityScanner: existing fixture code passes', () => {
     ].join('\n'))
   })
 
-  it('union.fai.js', () => {
+  it('union.faijs', () => {
     expectPassed([
       'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.box(20, 20, 20, { pnt: [0, -10, -10] })',
@@ -258,7 +258,7 @@ describe('SecurityScanner: existing fixture code passes', () => {
     ].join('\n'))
   })
 
-  it('params.fai.js', () => {
+  it('params.faijs', () => {
     expectPassed([
       'const size = 20',
       'const radius = 10',
@@ -268,14 +268,14 @@ describe('SecurityScanner: existing fixture code passes', () => {
     ].join('\n'))
   })
 
-  it('split.fai.js (destructuring)', () => {
+  it('split.faijs (destructuring)', () => {
     expectPassed([
       'let part0 = cad.box(30, 30, 30, { pnt: [-15, -15, -15] })',
       'const { front: part1, back: part2 } = cad.fai_split(part0)',
     ].join('\n'))
   })
 
-  it('geom-ref.fai.js (re-assignment)', () => {
+  it('geom-ref.faijs (re-assignment)', () => {
     expectPassed([
       'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'part0 = cad.translate(part0, { offset:[10,0,0] })',

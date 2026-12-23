@@ -1,7 +1,7 @@
 /**
  * security-scanner-fixture — 全量 fixture 无误杀回归测试
  *
- * 扫描仓库中所有 .fai.js 文件，确保安全门禁不产生误杀。
+ * 扫描仓库中所有 .faijs 文件，确保安全门禁不产生误杀。
  * 安全门禁 P3 验收断言。
  */
 
@@ -17,7 +17,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(here, '..', '..', '..', '..')
 const packagesDir = join(repoRoot, 'packages')
 
-// ── 收集全部 .fai.js 文件 ──
+// ── 收集全部 .faijs 文件 ──
 
 function collectFaiJsFiles(dir: string, base: string, results: string[]): void {
   let entries: string[]
@@ -33,7 +33,7 @@ function collectFaiJsFiles(dir: string, base: string, results: string[]): void {
     const rel = relative(base, full)
     if (statSync(full).isDirectory()) {
       collectFaiJsFiles(full, base, results)
-    } else if (extname(entry) === '.js' && entry.endsWith('.fai.js')) {
+    } else if (extname(entry) === '.faijs') {
       results.push(rel)
     }
   }
@@ -43,7 +43,7 @@ const allFixtures: string[] = []
 collectFaiJsFiles(packagesDir, packagesDir, allFixtures)
 
 describe('SecurityScanner: fixture regression (no false positives)', () => {
-  // P3：全量 fixture 无误杀——每个 .fai.js 文件都必须通过 strict 扫描。
+  // P3：全量 fixture 无误杀——每个 .faijs 文件都必须通过 strict 扫描。
   // 如果有文件被拒，说明扫描器规则太严（误杀）或 fixture 有安全问题（需修）。
   for (const fixture of allFixtures) {
     // Conformance cases include intentional negative/security fixtures; they

@@ -6,7 +6,7 @@
 >
 > 相关文档：
 > - `docs/api-contract.md` —— 引擎与运行时契约、脚本面单位常量、量纲校验通道、`paramDims` 声明纪律
-> - `docs/ops-api-inventory.md` —— 写 `.fai.js` 用的 API 手册（逐 op 参数，生成文件）
+> - `docs/ops-api-inventory.md` —— 写 `.faijs` 用的 API 手册（逐 op 参数，生成文件）
 
 ---
 

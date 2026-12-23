@@ -12,7 +12,7 @@ import { initSmlibWasm } from '../../src/smlib-kernel/smlibWasm'
 import { createSmlibPrimitives } from '../../src/smlib-kernel/smlibKernel'
 import { createEditorRuntime } from '../support/editor-ops'
 
-const PIKACHU_PATH = fileURLToPath(new URL('../../../fixtures/data/pikachu-1.fai.js', import.meta.url))
+const PIKACHU_PATH = fileURLToPath(new URL('../../../fixtures/data/pikachu-1.faijs', import.meta.url))
 const run = process.env.REPRO_PROBE === '1'
 
 function ports(): HostPorts {

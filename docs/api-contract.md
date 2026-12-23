@@ -7,8 +7,8 @@ English | [中文](api-contract.zh.md)
 > **This document covers the standing interface contract only: it does not track development plans or defects, and it does not reference `docs/plans/` documents.**
 >
 > Related documents:
-> - `docs/language-design.md` — `.fai.js` language and incremental execution contract
-> - `docs/ops-api-inventory.md` — API manual for writing `.fai.js` code (AI/user side, generated file)
+> - `docs/language-design.md` — `.faijs` language and incremental execution contract
+> - `docs/ops-api-inventory.md` — API manual for writing `.faijs` code (AI/user side, generated file)
 
 ---
 
@@ -142,7 +142,7 @@ The model number N is the maximum `partN` found by a lexical scan of the code te
 
 ## 4. Statement and Script Model
 
-A `.fai.js` script is a sequence of statements, one operation per line (the flat format, §5). The engine parses the text into an internal representation; **that representation is an implementation detail — it is not part of this interface contract and may change at any time**. The contract-facing statement model is the code itself: variable names (`PartName`), the called function, the positional argument list (every argument position accepts the full expression forms — literals, variable references, member access, nested queries, runtime expressions), the trailing options object, and the declared outputs (§3, §5).
+A `.faijs` script is a sequence of statements, one operation per line (the flat format, §5). The engine parses the text into an internal representation; **that representation is an implementation detail — it is not part of this interface contract and may change at any time**. The contract-facing statement model is the code itself: variable names (`PartName`), the called function, the positional argument list (every argument position accepts the full expression forms — literals, variable references, member access, nested queries, runtime expressions), the trailing options object, and the declared outputs (§3, §5).
 
 `Shape` (`packages/core/src/mesh/types.ts`) is the core geometry type: `{ positions: Float32Array; indices: Uint32Array }` (triangle mesh, world space). `CompoundShape` is `{ kind: 'compound', children: Shape[] }`.
 
@@ -162,9 +162,9 @@ export interface TerminalShape {
 
 ---
 
-## 5. Syntax Contract (`.fai.js` legal JS subset)
+## 5. Syntax Contract (`.faijs` legal JS subset)
 
-`.fai.js` must be a **legal subset of JavaScript** — any JS parser (acorn) parses it without error. Load flow: acorn parse (syntax gate) → the engine compiles the parsed script into a module → JS VM dynamic import for execution; **user text is never eval'd** (R-3).
+`.faijs` must be a **legal subset of JavaScript** — any JS parser (acorn) parses it without error. Load flow: acorn parse (syntax gate) → the engine compiles the parsed script into a module → JS VM dynamic import for execution; **user text is never eval'd** (R-3).
 
 **Forbidden everywhere (2026-12-11 control-flow narrowing)**: all control flow except `if`/`else` — `for`/`for-in`/`for-of`/`while`/`do-while`/`switch`/`try`/`catch`/`finally`/`throw`/`labeled`/`break`/`continue` — rejected at **every AST position** (top level, function bodies, comprehension/arrow bodies), regardless of security policy; plus dynamic `import()`, `eval`/`new Function`/`new`, `export` — reported as `E_CONTROL_FLOW` / `E_SYNTAX` / `E_VALUE` / `E_REFERENCE` / `E_IMPORT` / `E_ARG`, surfaced through `check()`.
 
@@ -252,7 +252,7 @@ R3 is an objective default that requires **zero signature knowledge**: a functio
 
 `hidden` also has **two sources**, reported as `hiddenSource` on the terminal:
 
-| `hiddenSource` | Produced by | Written back to `.fai.js`? |
+| `hiddenSource` | Produced by | Written back to `.faijs`? |
 |---|---|---|
 | `'declared'` | `a.keepHidden()` / `a.hide()` | n/a — the statement is already in the text |
 | `'implicit'` | **R7** (see §6.7) — a non-volumetric intermediate absorbed by a volumetric statement | **Never** — it exists only in this run's output; the script text is not rewritten |
@@ -418,7 +418,7 @@ export interface ExecutionResult {
 The CLI prints a three-line source context under the failure: the failing line centred, its neighbours above and below, each prefixed with its line number and the failing line marked `>`. A member typo therefore reads:
 
 ```text
-✗ part.fai.js: line 2 (statement 2, callee: fromBrepX): E_UNKNOWN_MEMBER: cad_mesh has no "fromBrepX" (at line 2) — did you mean "fromBrep"?
+✗ part.faijs: line 2 (statement 2, callee: fromBrepX): E_UNKNOWN_MEMBER: cad_mesh has no "fromBrepX" (at line 2) — did you mean "fromBrep"?
     1 | let b = cad.box(20, 20, 5, { align: 'min' })
   > 2 | let m = cad_mesh.fromBrepX(b)
     3 | let g = cad.gears…
@@ -513,7 +513,7 @@ unwrap<T>(r: Result<T>): T   // throws if Err
 
 **`BrepError`** carries `kind` / `code` / `message` / `suggestion` / `metadata`; `BrepErrorCode` constants enumerate all error categories. See `packages/core/src/result/errors.ts` for the full table.
 
-**Statement-boundary unwrap**: the library-edge wrapper (and `defineOp`'s Result-aware boundary) call a shared `unwrapResult(r, opName)` leaf. When the result is `err`, the unwrap throws an execution error carrying the op name and the `BrepError` code — the engine's existing statement-level catch converts it to `ExecutionResult.failedAt`. This means **existing `.fai.js` scripts need zero modification**: the error surface is identical to the previous throw-based behavior.
+**Statement-boundary unwrap**: the library-edge wrapper (and `defineOp`'s Result-aware boundary) call a shared `unwrapResult(r, opName)` leaf. When the result is `err`, the unwrap throws an execution error carrying the op name and the `BrepError` code — the engine's existing statement-level catch converts it to `ExecutionResult.failedAt`. This means **existing `.faijs` scripts need zero modification**: the error surface is identical to the previous throw-based behavior.
 
 ### 7.8 Library admission (`compat: true`)
 
@@ -780,7 +780,7 @@ Shape-parameter objects (e.g. `pattern`) have two more: `mode` / `kind` / `type`
 
 #### Error messages aimed at the author are three-part
 
-Every error a `.fai.js` author can see carries the `E_*` code, what happened, and how to fix it (a copy-pasteable call or the legal value set). Restating an internal quantity (`"undefined"`, `"edge has 1 adjacent face(s)"`) is not an explanation. The gate is `packages/core/test/lang/error-message-shape.test.ts`: it scans `packages/core/src` with the TypeScript AST and fails whenever a code from an author-actionable family (`E_ARGS_*`, `E_SELECTOR_*`, `E_SKETCH_PATTERN_*`, `E_POCKET_*`, `E_BOSS_*`, `E_OP_NEEDS_SOLID`, …) is raised without a fix hint — no whitelist.
+Every error a `.faijs` author can see carries the `E_*` code, what happened, and how to fix it (a copy-pasteable call or the legal value set). Restating an internal quantity (`"undefined"`, `"edge has 1 adjacent face(s)"`) is not an explanation. The gate is `packages/core/test/lang/error-message-shape.test.ts`: it scans `packages/core/src` with the TypeScript AST and fails whenever a code from an author-actionable family (`E_ARGS_*`, `E_SELECTOR_*`, `E_SKETCH_PATTERN_*`, `E_POCKET_*`, `E_BOSS_*`, `E_OP_NEEDS_SOLID`, …) is raised without a fix hint — no whitelist.
 
 ### 10.4 Third-party library channel
 
@@ -790,7 +790,7 @@ Every error a `.fai.js` author can see carries the `E_*` code, what happened, an
 
 ### 10.5 Whole-module `.ts` execution channel (faqts) — **removed**
 
-> ⚠️ **Removed (2026-09-23)**: the faqts/faits whole-module `.ts` execution path has been deleted under the iron rule "scripts must be plain JS, libraries must be TS". Scripts are `.fai.js` only (executed by faijs); library code is TS source compiled to JS by `tsc` at build time — the runtime performs no type stripping. This section is kept only as a historical record.
+> ⚠️ **Removed (2026-09-23)**: the faqts/faits whole-module `.ts` execution path has been deleted under the iron rule "scripts must be plain JS, libraries must be TS". Scripts are `.faijs` only (executed by faijs); library code is TS source compiled to JS by `tsc` at build time — the runtime performs no type stripping. This section is kept only as a historical record.
 
 ### 10.6 The editor ops domain (`@faicad/faijs/extra`)
 
@@ -825,20 +825,20 @@ Contour winding does **not** steer the cut: measured 2026-12-14, a `pocket` driv
 ### 11.1 TopoRef naming layer (cross-history identity)
 
 - **Two layers**: the snapshot address layer (`FaceId`/`EdgeId` ordinals, `SelectorManifest`/`SelectorRuntime`) serves picking/rendering, unchanged; the cross-history layer (`TopoRef` + `RoleTable`) names the same face/edge/point across replay.
-- **`TopoRef` is pure JSON-safe data** written into `.fai.js` op params (face / edge / vertex / derived-face). Resolution: `TopoRef` → resolver → current ordinal or live BREP handle; ordinals are never stored back as identity.
+- **`TopoRef` is pure JSON-safe data** written into `.faijs` op params (face / edge / vertex / derived-face). Resolution: `TopoRef` → resolver → current ordinal or live BREP handle; ordinals are never stored back as identity.
 - **`ExecutionResult.naming: Map<PartName, {source, faceNaming, edgeNaming}>`** carries naming rows (ordinal 1-based ↔ index); hosts build `TopoRef` from a picked Reference via `captureTopoRef(row)`.
 - **`RoleTable` is execution-time state only** (Shape identity slot + runtime `roleTableCache`, same lifecycle as `faceEvolutionCache`), never serialized; hashes are session-live handles, the table rebuilds across sessions.
 - **Three-state resolution**: `exact` / `geometric-fallback`; failures throw `TopoRefError` (`E_TOPO_DELETED` / `E_TOPO_AMBIGUOUS` / `E_TOPO_NOT_FOUND`).
 - **Seam edges are never candidates** (`api/selectors-to-refs.ts`): an edge with fewer than two adjacent faces is a parameter-space seam of a single face, not a real edge between two faces. It is skipped while a selector expands, and if a selector matched nothing but such edges, the call fails with `E_SELECTOR_EMPTY` — the message says so (`seam`), explains that one adjacent face means a seam, and gives the next step (narrow the selector, or address the edge by `edgeRef(ordinal)`). `E_TOPO_NOT_FOUND` now means "no such topology row at all", which keeps the two failures distinguishable: a wrong ordinal is not the same mistake as asking for a seam.
 - **Source tiers**: BREP carries semantic+positional roles propagated through evolution; primitive fake topology gets the same semantic namer over its fixed face order.
 - **Mesh does not participate in topology identity** (D6): a mesh-chain Shape (3MF) is a data payload only; referencing a face/edge of a mesh Shape throws `E_TOPO_MESH_UNSUPPORTED`. No `role`/`origin` is ever produced for mesh-chain geometry. **STL is not on the mesh path**: since v0.35.6 `load` dispatches STL to the BREP path on both engines (brepkit `importStl` / occt `reconstructSolidFromMesh`) so editor features (fillet/chamfer/drill) work on imported STL; an STL-imported Shape therefore carries BREP identity and participates in topology naming like any BREP part.
-- **Identity coordinate is `(StmtId, RoleName)`** (Phase 1.6/1.7): `origin` is the producing statement's `StmtId` (not a `PartName`), `role` is a structured `RoleName` serialized to a canonical string (`top` / `wall:3` / `replica[2]/wall:3` / `splinter(top)#1` / `gen:fillet:0` / `imported:5`). The wire form in `.fai.js` is the string pair `{origin, role}`; `display` (a `PartName`) is UI-only and never participates in identity or resolution.
+- **Identity coordinate is `(StmtId, RoleName)`** (Phase 1.6/1.7): `origin` is the producing statement's `StmtId` (not a `PartName`), `role` is a structured `RoleName` serialized to a canonical string (`top` / `wall:3` / `replica[2]/wall:3` / `splinter(top)#1` / `gen:fillet:0` / `imported:5`). The wire form in `.faijs` is the string pair `{origin, role}`; `display` (a `PartName`) is UI-only and never participates in identity or resolution.
 
 ### 11.2 Face identity and face numbering (single source)
 
 Cross-kernel / cross-execution identity of a face is **only** `FaceTopoRef{origin, role}`; `hint` is a **scoring-only fallback**, never identity. A **face number** is not an identity.
 
-- **I0 — one identity.** The only portable face unit is `FaceTopoRef{origin, role}`. A face number is valid **only** within the current execution on the current kernel: it must never be written into `.fai.js` / sceneCode, never persisted, never made part of a cross-kernel API contract.
+- **I0 — one identity.** The only portable face unit is `FaceTopoRef{origin, role}`. A face number is valid **only** within the current execution on the current kernel: it must never be written into `.faijs` / sceneCode, never persisted, never made part of a cross-kernel API contract.
 - **I1 — one mesh.** A BREP part is tessellated **once** per execution. The topology is built from **that very** tessellation (the display mesh carries it in an internal symbol slot, `BREP_TESS`), not from a second `meshShape` call — an equivalence argument over "same parameters" is not accepted (deflection derived from explicit `segments` differs per call).
 - **I2 — one number.** `faceIds` index / `faceRanges` index / `faceRuns.faceRow` / topology face-table row / naming array index are **the same number**; no second numbering system may exist.
 - **I3 — self-consistency.** For every face row `r`, the triangles covered by its `(triangleStart, triangleCount)` have area / centroid / normal equal to that row's own recorded `area` / `center` / `normal` (within tolerance).
@@ -892,7 +892,7 @@ Implementation status: P0–P5 implemented (faijs 0.30.5).
 
 ### 13.3 The boundary of "consistent results" (anti-regression)
 
-The contract guarantees only: **code → model is a function**, and the save/load round trip: code exported from 3d_editor, saved as a `.fai.js` file, re-imported, yields an identical model — a text-level round trip (text is the source). It does **not** guarantee or require: identical internal implementations or attribute-assignment algorithms between the code path and the mouse path, identical instance id values, or identical undo stack structure.
+The contract guarantees only: **code → model is a function**, and the save/load round trip: code exported from 3d_editor, saved as a `.faijs` file, re-imported, yields an identical model — a text-level round trip (text is the source). It does **not** guarantee or require: identical internal implementations or attribute-assignment algorithms between the code path and the mouse path, identical instance id values, or identical undo stack structure.
 
 PS: Re-printing text from the IR is debug-only, never part of a contract.
 
@@ -934,7 +934,7 @@ type HostArg = JsonValue | HostRef
 
 Literal parameter objects must not use `kind` values from `HOST_REF_KINDS` (`'var-ref'`, `'param-ref'`, `'call-ref'`, `'expr-ref'`). A plain object whose `kind` field matches one of these values and whose shape matches the corresponding variant is deterministically treated as a reference shape in the Host→IR direction.
 
-The IR→Host direction only recognizes `$`-prefixed marker keys (`$ref`, `$param`, `$call`, `$expr`), not `kind` — so literal objects produced by the parser from `.fai.js` source are never misclassified.
+The IR→Host direction only recognizes `$`-prefixed marker keys (`$ref`, `$param`, `$call`, `$expr`), not `kind` — so literal objects produced by the parser from `.faijs` source are never misclassified.
 
 ### 14.3 API changes (0.9.0, breaking)
 
@@ -975,7 +975,7 @@ A dimensioned parameter may be written with its unit literal — `{ size: 20 * M
 
 Inference follows declared variables: `const a = 10 * MM` gives `a` the `length` dimension for the rest of the script, so passing `a` to an `angle` slot is `E_DIM_MISMATCH`, and `const tilt = 30` makes `angles: [tilt, 0, 0]` a bare number (`E_DIM_BARE_NUMBER`). What stays unchecked is what has no static dimension at all: the result of a function call, a local function parameter, or a compound product such as `MM * MM`.
 
-A host that emits `.fai.js` text may rely on "bare number = base unit", but must write the unit whenever the quantity is not in the base unit (`1 * INCH`, `DEGREE(90)`). The constants are plain numbers only at runtime — the dimension pass, and every reader that expects the script to name its own dimensions, sees the unit only where it is written.
+A host that emits `.faijs` text may rely on "bare number = base unit", but must write the unit whenever the quantity is not in the base unit (`1 * INCH`, `DEGREE(90)`). The constants are plain numbers only at runtime — the dimension pass, and every reader that expects the script to name its own dimensions, sees the unit only where it is written.
 
 ### 15.3 Angles
 

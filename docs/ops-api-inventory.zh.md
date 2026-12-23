@@ -26,7 +26,7 @@ faijs 的 API 分三个面，消费者和形态各不同：
 | 面 | 消费者 | 形态 | 位置 |
 |---|---|---|---|
 | ① TS 兼容面 | 第三方库（TS 代码，如 faijs-gears / sheetmetal） | brepjs 原样：位置参数 + `Result` 原生；同名同签名；`Sketcher` / `Blueprint` / `draw` DSL；`ok` / `err` / `isErr` / `pipe` 组合子 | `@faicad/faijs` 主导出（`packages/core/src/api/brepjs-compat/`） |
-| ② cad 脚本面 | `.fai.js`（UI / AI 生成代码） | `cad.*` 对象参数；语句边界 `Result` unwrap（err → 语句失败）；产物 = faijs `Shape`（mesh 载荷 + BREP 槽） | `cad` 命名空间（经门面 `createRuntime` 注入） |
+| ② cad 脚本面 | `.faijs`（UI / AI 生成代码） | `cad.*` 对象参数；语句边界 `Result` unwrap（err → 语句失败）；产物 = faijs `Shape`（mesh 载荷 + BREP 槽） | `cad` 命名空间（经门面 `createRuntime` 注入） |
 | ③ 库边界面 | `registerLib` 注册的第三方库导出函数 | 库作者写纯 brepjs 代码；入口 `Shape` 原样直传，出口 `Solid` → 收养，`Result` 原样传递 | `runtime.registerLib(binding, ns, { autoLift: true })` |
 
 **参数双形态（D11）**：① TS 面与 ② 脚本面是同一批函数，位置 / 对象两种形态都可用。明显可区分的参数用单名（如 `box`），人类看来不明显的用两个名字（如 `rotate_euler`）。
@@ -37,7 +37,7 @@ faijs 的 API 分三个面，消费者和形态各不同：
 
 ## 2. 错误体系
 
-faijs 对外 API 全面采用 `Result` / `BrepError` 体系（`ok` / `err` / `isOk` / `isErr` / `map` / `andThen` / `unwrap`）。在 ② 脚本面，语句边界自动 unwrap：`err` 转为带语句上下文的执行失败（`ExecutionResult.failedAt`），存量 `.fai.js` 脚本零修改。在 ① TS 兼容面，`Result` 原生传递，库作者用 `isErr` / `map` / `andThen` 组合。
+faijs 对外 API 全面采用 `Result` / `BrepError` 体系（`ok` / `err` / `isOk` / `isErr` / `map` / `andThen` / `unwrap`）。在 ② 脚本面，语句边界自动 unwrap：`err` 转为带语句上下文的执行失败（`ExecutionResult.failedAt`），存量 `.faijs` 脚本零修改。在 ① TS 兼容面，`Result` 原生传递，库作者用 `isErr` / `map` / `andThen` 组合。
 
 | 面 | Result 处置 | 消费者写法 |
 |---|---|---|
@@ -996,7 +996,7 @@ const s = cad.screw({ system: 'metric', specIdx: 6, thread: 'coarse', length: 20
 
 **异步**。Shape 螺丝几何，生成独立零件。
 
-> nRad 是拓扑参数不是渲染参数：mesh 路径直接决定分段数；BREP 路径用精确曲面，nRad 仅作 BREP→mesh 三角化角度提示（angular deflection ≈ 2π/nRad）。.fai.js 默认 32 不输出，非默认才输出以保证可复现。
+> nRad 是拓扑参数不是渲染参数：mesh 路径直接决定分段数；BREP 路径用精确曲面，nRad 仅作 BREP→mesh 三角化角度提示（angular deflection ≈ 2π/nRad）。.faijs 默认 32 不输出，非默认才输出以保证可复现。
 >
 > pitchCustom 执行层已支持（makeScrew/threadBrep 均读取），codegen 曾不序列化（TODO）；当前已机械输出。
 
@@ -2709,7 +2709,7 @@ cad.group({ name: '底板组', members: [part0] })
 
 **同步**。CompoundShape 复合几何（kind='compound'，children 为成员 Shape 引用）。
 
-> members 在 .fai.js 里是裸变量引用（编译为 ctx.<var>），字符串数组形态的成员名经 keep() 反查兼容历史 IR。
+> members 在 .faijs 里是裸变量引用（编译为 ctx.<var>），字符串数组形态的成员名经 keep() 反查兼容历史 IR。
 
 ---
 
@@ -2727,7 +2727,7 @@ cad.group({ name: '底板组', members: [part0] })
 
 **同步**。number(面积 mm²) —— 纯数据结果（非 Shape）。
 
-> **中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.fai.js` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。
+> **中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。
 >
 > 自动派生自 `api/surface/arg-spec.ts`（module `measurement`）——生成 op 无手写 JSDoc 契约。
 >
@@ -3400,7 +3400,7 @@ const subs = cad.iterShapes(box)
 
 **同步**。number(长度 mm) —— 纯数据结果（非 Shape）。
 
-> **中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.fai.js` 都跑（线/边长度）。返回纯数字，不产 Shape。
+> **中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑（线/边长度）。返回纯数字，不产 Shape。
 >
 > 自动派生自 `api/surface/arg-spec.ts`（module `measurement`）——生成 op 无手写 JSDoc 契约。
 >
@@ -3702,7 +3702,7 @@ const full = cad.sectionsToJson(sec)
 
 **同步**。JSON 字符串（宿主的 `--save 名字=路径` 可直接落盘）。
 
-> 这是 `SectionSet` 的**唯一导出通道**：产物是字符串，宿主的运行器直接落盘 （如 faijs-step 的 `fai_run.mjs scan.fai.js --save json=out/sections.json`；本仓 `faijs` CLI 没有 `--save`），不需要新增文件 IO op，也不受 `scriptExportPolicy: 'noop'` 门禁。`fields: 'areas'` 只出 A(z) 表（几十 KB）， 要拿去和 Python 的测量结果比对就用这档；`fields: 'segments'` 只出每环精确段 （line/arc/other，不带 `pts`，弧角为度）；`fields: 'all'` 两者都带。环没有精确段时 不输出 `segments` 字段。
+> 这是 `SectionSet` 的**唯一导出通道**：产物是字符串，宿主的运行器直接落盘 （如 faijs-step 的 `fai_run.mjs scan.faijs --save json=out/sections.json`；本仓 `faijs` CLI 没有 `--save`），不需要新增文件 IO op，也不受 `scriptExportPolicy: 'noop'` 门禁。`fields: 'areas'` 只出 A(z) 表（几十 KB）， 要拿去和 Python 的测量结果比对就用这档；`fields: 'segments'` 只出每环精确段 （line/arc/other，不带 `pts`，弧角为度）；`fields: 'all'` 两者都带。环没有精确段时 不输出 `segments` 字段。
 
 ### 8.62 `shapeType` ✅
 
@@ -3830,7 +3830,7 @@ const cam = cad.viewCamera({ dir: [1, -1, 1] })
 
 **同步**。number(体积 mm³) —— 纯数据结果（非 Shape）。
 
-> **中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.fai.js` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。
+> **中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。
 >
 > 自动派生自 `api/surface/arg-spec.ts`（module `measurement`）——生成 op 无手写 JSDoc 契约。
 >
@@ -3975,7 +3975,7 @@ const c = cad.volumeCenterOfMass(part0)
 
 **同步**。Vec3 体积质心坐标 [x,y,z]。
 
-> 中立 op：直连 L1 测量面 `getCenterOfMass`，无引擎绑定，occt / brepkit 上同一份 `.fai.js` 都跑。返回纯数据 `[x,y,z]`，不产 Shape。 **请勿与 `linearCenterOfMass` 混淆**：后者是线框（wire/edge）质心， 仅 occt 引擎可用，实体上结果不正确。
+> 中立 op：直连 L1 测量面 `getCenterOfMass`，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑。返回纯数据 `[x,y,z]`，不产 Shape。 **请勿与 `linearCenterOfMass` 混淆**：后者是线框（wire/edge）质心， 仅 occt 引擎可用，实体上结果不正确。
 
 ---
 
@@ -4245,7 +4245,7 @@ const svg = cad.toSVG(box, 'iso')
 
 ## 15. 面 role 词汇表（拓扑身份，自动派生自 op 的 naming 声明）
 
-BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**自己新造的面**声明的 role 词汇（`RoleName` 线格式）；继承来的面沿用其产生 op 的 role。`vocab` 中的 `<i>` / `<j>` / `[k]` 为序号占位。**改一个 op 的词汇 = breaking change**（会破坏存量 `.fai.js` 引用），需版本化。
+BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**自己新造的面**声明的 role 词汇（`RoleName` 线格式）；继承来的面沿用其产生 op 的 role。`vocab` 中的 `<i>` / `<j>` / `[k]` 为序号占位。**改一个 op 的词汇 = breaking change**（会破坏存量 `.faijs` 引用），需版本化。
 
 | op | 类别 | 新造面词汇 | 说明 |
 |---|---|---|---|

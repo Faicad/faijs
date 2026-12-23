@@ -10,7 +10,7 @@
  * - params/imports 正确性
  *
  * 语料：
- * 1. packages/tests/faijs/ 全部 .fai.js fixture；
+ * 1. packages/tests/faijs/ 全部 .faijs fixture；
  * 2. 代表性合成行（computed/param-ref/call-ref/expr-ref/keep/解构/成员调用）。
  */
 import { describe, it, expect } from 'vitest'
@@ -27,7 +27,7 @@ function collectFiles(dir: string, out: string[]): void {
   for (const ent of readdirSync(dir)) {
     const p = join(dir, ent)
     if (statSync(p).isDirectory()) collectFiles(p, out)
-    else if (ent.endsWith('.fai.js')) out.push(p)
+    else if (ent.endsWith('.faijs')) out.push(p)
   }
 }
 

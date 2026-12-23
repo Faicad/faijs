@@ -1,7 +1,7 @@
 /**
  * script-globals — 脚本内置全局（免 import 安全全局）的对外查询入口。
  *
- * `.fai.js` 有一组**不需要任何 import** 的裸标识符：JS 语言内置（`Math` / `JSON` /
+ * `.faijs` 有一组**不需要任何 import** 的裸标识符：JS 语言内置（`Math` / `JSON` /
  * `Number` / `console` / `Infinity` / `NaN` / `undefined` / `parseInt` / …）与单位常量
  * （`MM` / `INCH` / `DEGREE` / …）。脚本作者直接书写即为预期用法。
  *

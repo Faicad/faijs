@@ -1,5 +1,5 @@
 /**
- * face.fai.js 三角化探针（性能实验，非 CI 常驻断言）。
+ * face.faijs 三角化探针（性能实验，非 CI 常驻断言）。
  *
  * 用法（packages/core 目录）：
  *   FACE_DEFLECTION=0.1 FACE_ANGULAR=0.196 FACE_RUNS=1 npx vitest run --config vitest.perf.config.ts
@@ -105,7 +105,7 @@ function topoFromEnv(): 'auto' | 'off' | 'brep' {
 }
 
 describe('face tessellation deflection probe', () => {
-  it('runs face.fai.js and reports timing + per-part geometry', async () => {
+  it('runs face.faijs and reports timing + per-part geometry', async () => {
     const linearDeflection = deflectionFromEnv()
     const angularDeflection = angularFromEnv()
     const timing = timingFromEnv()

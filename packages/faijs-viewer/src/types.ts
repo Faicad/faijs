@@ -1,7 +1,7 @@
 /**
  * Public types for `@faicad/faijs-viewer`.
  *
- * The viewer is the reference consumer of a project `.fai.zip` document. Its
+ * The viewer is the reference consumer of a project `.fai` document. Its
  * v1 surface is deliberately narrow: read the container, execute the active
  * (or requested) model, and hand back tessellated mesh data plus the result's
  * failure information when execution does not complete. Structuring the meshes
@@ -21,7 +21,7 @@ export interface FaiZipViewerWasmOptions {
 
 /**
  * Options for the `cad.createSketch` constraint solver that real FreeCAD-converted
- * `.fai.zip` models require.
+ * `.fai` models require.
  *
  * The sketch op is built into core (`cad.createSketch`, folded in by the 2026-10-13
  * merge) and needs the planegcs constraint solver. In a Node runner the solver auto-loads its
@@ -103,7 +103,7 @@ export interface OpenFaiZipOptions {
 }
 
 /**
- * Options for `openFaiSource` — execute a single `.fai.js` script without a
+ * Options for `openFaiSource` — execute a single `.faijs` script without a
  * project container. Only `wasm` is required.
  */
 export interface OpenFaiSourceOptions {
@@ -111,12 +111,12 @@ export interface OpenFaiSourceOptions {
   wasm: FaiZipViewerWasmOptions
   /**
    * Module key for the script. Used as the relative-import base and as the
-   * result's `sourceFile`. Defaults to `'model.fai.js'`.
+   * result's `sourceFile`. Defaults to `'model.faijs'`.
    */
   entryKey?: string
   /**
    * Host-provided module loader for relative specifiers such as
-   * `import './other.fai.js'`. Omit when the script is self-contained.
+   * `import './other.faijs'`. Omit when the script is self-contained.
    */
   projectLoader?: ProjectLoader
   /**
@@ -158,7 +158,7 @@ export interface FaiViewerError {
 export type FaiZipViewerErrorCode =
   /** The wasm options were missing or one of the two urls was empty. */
   | 'E_WASM_URL'
-  /** The `.fai.zip` bytes failed container validation / read caps. */
+  /** The `.fai` bytes failed container validation / read caps. */
   | 'E_CONTAINER'
   /** `openFaiSource` received a non-string or empty script. */
   | 'E_SOURCE'

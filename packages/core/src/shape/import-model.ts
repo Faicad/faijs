@@ -3,7 +3,7 @@
  *
  * 方案 2026-10-06-step-3mf-multipart-import-plan.md §5.1：
  * - `ImportModel` 描述「一次导入」的零件身份表 + 装配层级 + 文件元数据；
- * - 与 `compounds` / `detectedUnits` 同层，不进 `.fai.js`、不参与几何运算、
+ * - 与 `compounds` / `detectedUnits` 同层，不进 `.faijs`、不参与几何运算、
  *   不影响确定性（内容由文件决定）；
  * - 几何由 `cad.load` 返回的 Shape（单零件）或 CompoundShape.children
  *   （多零件，children 序 = `parts.index` 一一对应）承载。

@@ -1,5 +1,5 @@
 /**
- * Unified `.fai.zip` read API (docs/fai-zip-format.md §4–§9).
+ * Unified `.fai` read API (docs/fai-zip-format.md §4–§9).
  *
  * Environment-independent by constraint: reading goes through `io/zip.ts`
  * (`readZipEntries`) plus JSON parsing — no `node:*`, no DOM, no fs, and no
@@ -82,7 +82,7 @@ function manifestError(reason: string, value?: unknown): Error {
  */
 function readManifestFrom(members: MemberMap): ContainerManifest {
   const raw = members.get('manifest.json')
-  if (raw === undefined) throw new Error('[fai-zip] invalid manifest: missing manifest.json — not a .fai.zip container')
+  if (raw === undefined) throw new Error('[fai-zip] invalid manifest: missing manifest.json — not a .fai container')
   let parsed: unknown
   try {
     parsed = JSON.parse(decodeMemberText(raw))
@@ -194,7 +194,7 @@ function readAssetEntriesFrom(members: MemberMap): ContainerAssetEntries {
 
 /**
  * Read and validate the container manifest (spec §4).
- * @param bytes the .fai.zip archive bytes
+ * @param bytes the .fai archive bytes
  * @returns the validated manifest
  * @throws when the archive is not a ZIP, the manifest is missing/malformed,
  *   `format !== 3`, `units !== "mm"`, `models` is empty/malformed, ids/entries
@@ -207,7 +207,7 @@ export function readManifest(bytes: Uint8Array): ContainerManifest {
 
 /**
  * List the container models (validated). Same validation as readManifest.
- * @param bytes the .fai.zip archive bytes
+ * @param bytes the .fai archive bytes
  * @returns the validated model list
  */
 export function listModels(bytes: Uint8Array): ContainerModel[] {
@@ -217,7 +217,7 @@ export function listModels(bytes: Uint8Array): ContainerModel[] {
 /**
  * List every module under `model/` (keys relative to `model/`, sorted).
  * Members outside the table are ignored (§3), never an error.
- * @param bytes the .fai.zip archive bytes
+ * @param bytes the .fai archive bytes
  * @returns module keys relative to `model/`, sorted
  */
 export function listModules(bytes: Uint8Array): string[] {
@@ -228,7 +228,7 @@ export function listModules(bytes: Uint8Array): string[] {
 function listModulesFrom(members: MemberMap): string[] {
   const keys: string[] = []
   for (const path of members.keys()) {
-    if (path.startsWith(MODEL_PREFIX) && path.endsWith('.fai.js') && path.length > MODEL_PREFIX.length) {
+    if (path.startsWith(MODEL_PREFIX) && path.endsWith('.faijs') && path.length > MODEL_PREFIX.length) {
       keys.push(path.slice(MODEL_PREFIX.length))
     }
   }
@@ -237,8 +237,8 @@ function listModulesFrom(members: MemberMap): string[] {
 
 /**
  * Read one module's source text by module key (relative to `model/`).
- * @param bytes the .fai.zip archive bytes
- * @param key the module key relative to `model/` (e.g. `main.fai.js`)
+ * @param bytes the .fai archive bytes
+ * @param key the module key relative to `model/` (e.g. `main.faijs`)
  * @returns the module source text
  * @throws for a key outside `model/` or that does not exist
  */
@@ -247,8 +247,8 @@ export function readModule(bytes: Uint8Array, key: string): string {
     throw new Error('[fai-zip] readModule: key must be a non-empty string')
   }
   assertSafeMemberPath(key, 'readModule key')
-  if (!key.endsWith('.fai.js')) {
-    throw new Error(`[fai-zip] readModule: key must name a module under model/ (ends with .fai.js): "${key}"`)
+  if (!key.endsWith('.faijs')) {
+    throw new Error(`[fai-zip] readModule: key must name a module under model/ (ends with .faijs): "${key}"`)
   }
   const member = unzipMembers(bytes).get(MODEL_PREFIX + key)
   if (member === undefined) {
@@ -265,7 +265,7 @@ export function readModule(bytes: Uint8Array, key: string): string {
  * parse as JSON — the editor keeps data members pure JSON (§6.1), so a
  * non-JSON member is a format violation and an error, never a silent skip.
  *
- * @param bytes the .fai.zip archive bytes
+ * @param bytes the .fai archive bytes
  * @param memberPath the member path named by `models[].data`
  * @returns the raw JSON text
  * @throws for a non-string/unsafe path, a path outside `data/`, a missing
@@ -299,7 +299,7 @@ export function readDataMember(bytes: Uint8Array, memberPath: string): string {
  * reports absence with `undefined` rather than an error: a missing optional
  * member is the normal shape of a conforming container (§8), never a defect.
  *
- * @param bytes the .fai.zip archive bytes
+ * @param bytes the .fai archive bytes
  * @param memberPath the safe relative member path to read (e.g. `ui/state.json`)
  * @returns the member bytes, or `undefined` when the member does not exist
  * @throws for an empty/unsafe path (assertSafeMemberPath)
@@ -316,7 +316,7 @@ export function readContainerMember(bytes: Uint8Array, memberPath: string): Uint
  * Collect the payload bytes of a container.
  * Keys are unique across `files/**` and `assets/**` together (spec §7.1);
  * a duplicate key is an error rather than a pick.
- * @param bytes the .fai.zip archive bytes
+ * @param bytes the .fai archive bytes
  * @returns the payload entries keyed by asset key
  */
 export function readAssetEntries(bytes: Uint8Array): ContainerAssetEntries {
@@ -329,7 +329,7 @@ export function readAssetEntries(bytes: Uint8Array): ContainerAssetEntries {
  *
  * The archive is unpacked exactly once for the whole call.
  *
- * @param bytes the .fai.zip archive bytes
+ * @param bytes the .fai archive bytes
  * @param opts optional active-model override and `io/zip.ts` read caps
  * @returns manifest, active model, project loader and payload entries
  * @throws when the container is invalid, the requested model id is unknown, or

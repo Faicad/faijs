@@ -111,35 +111,35 @@ function createFakeFs(files: Record<string, string>): FakeFs {
 // ── 用例（§6.1 五组） ──
 
 describe('createFolderProjectLoader: 枚举', () => {
-  it('listModules 同步递归枚举全部 .fai.js（POSIX key，排序稳定，不返回 Promise）', async () => {
+  it('listModules 同步递归枚举全部 .faijs（POSIX key，排序稳定，不返回 Promise）', async () => {
     const loader = await createFolderProjectLoader(
       createFakeRoot({
-        'b.fai.js': '',
-        'sub/a.fai.js': '',
-        'sub/deep/c.fai.js': '',
-        'src/z.fai.js': '',
+        'b.faijs': '',
+        'sub/a.faijs': '',
+        'sub/deep/c.faijs': '',
+        'src/z.faijs': '',
       }),
     )
     // listModules() 是同步调用（引擎同步调用它）：返回值不是 Promise
     const modules = loader.listModules()
     expect(modules).not.toBeInstanceOf(Promise)
-    expect(modules).toEqual(['b.fai.js', 'src/z.fai.js', 'sub/a.fai.js', 'sub/deep/c.fai.js'])
+    expect(modules).toEqual(['b.faijs', 'src/z.faijs', 'sub/a.faijs', 'sub/deep/c.faijs'])
   })
 
-  it('跳过 node_modules/dist/.git/点目录 与非 .fai.js 文件', async () => {
+  it('跳过 node_modules/dist/.git/点目录 与非 .faijs 文件', async () => {
     const root = createFakeRoot({
-      'keep.fai.js': '',
-      'node_modules/dep/x.fai.js': '',
-      'dist/y.fai.js': '',
-      'out/z.fai.js': '',
-      '.git/config.fai.js': '',
-      '.workbuddy/w.fai.js': '',
-      '.hidden/h.fai.js': '',
+      'keep.faijs': '',
+      'node_modules/dep/x.faijs': '',
+      'dist/y.faijs': '',
+      'out/z.faijs': '',
+      '.git/config.faijs': '',
+      '.workbuddy/w.faijs': '',
+      '.hidden/h.faijs': '',
       'notes.txt': '',
       'plain.js': '',
     })
     const loader = await createFolderProjectLoader(root)
-    expect(loader.listModules()).toEqual(['keep.fai.js'])
+    expect(loader.listModules()).toEqual(['keep.faijs'])
   })
 
   it('空目录 → 空清单', async () => {
@@ -150,47 +150,47 @@ describe('createFolderProjectLoader: 枚举', () => {
 
 describe('createFolderProjectLoader: readSource', () => {
   const FILES = {
-    'config.fai.js': 'const OUTX = 100',
-    'parts/a.fai.js': 'let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })',
+    'config.faijs': 'const OUTX = 100',
+    'parts/a.faijs': 'let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })',
   }
 
   it('命中 key 返回文本', async () => {
     const loader = await createFolderProjectLoader(createFakeRoot(FILES))
-    expect(await loader.readSource('parts/a.fai.js')).toBe('let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })')
-    expect(await loader.readSource('config.fai.js')).toBe('const OUTX = 100')
+    expect(await loader.readSource('parts/a.faijs')).toBe('let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })')
+    expect(await loader.readSource('config.faijs')).toBe('const OUTX = 100')
   })
 
   it('不存在的 key（含目录 key）→ 抛错且信息带 key（越界防御，不触底读取）', async () => {
     const loader = await createFolderProjectLoader(createFakeRoot(FILES))
-    await expect(loader.readSource('nope.fai.js')).rejects.toThrow('escapes the project')
-    await expect(loader.readSource('nope.fai.js')).rejects.toThrow(/nope\.fai\.js/)
+    await expect(loader.readSource('nope.faijs')).rejects.toThrow('escapes the project')
+    await expect(loader.readSource('nope.faijs')).rejects.toThrow(/nope\.faijs/)
     // 目录 key 不在清单中 → 同样拒绝
     await expect(loader.readSource('parts')).rejects.toThrow(/escapes the project/)
   })
 
   it('越界防御：../ 与深逃逸归一产物不在清单 → 拒绝读取', async () => {
     const loader = await createFolderProjectLoader(createFakeRoot(FILES))
-    await expect(loader.readSource('../x.fai.js')).rejects.toThrow(/escapes the project/)
-    await expect(loader.readSource('a/../../x.fai.js')).rejects.toThrow(/escapes the project/)
+    await expect(loader.readSource('../x.faijs')).rejects.toThrow(/escapes the project/)
+    await expect(loader.readSource('a/../../x.faijs')).rejects.toThrow(/escapes the project/)
   })
 })
 
 describe('createFolderProjectLoader: refresh', () => {
   it('refresh 后新增文件出现、删除文件消失', async () => {
-    const fs = createFakeFs({ 'a.fai.js': 'let t = 1' })
+    const fs = createFakeFs({ 'a.faijs': 'let t = 1' })
     const loader = await createFolderProjectLoader(fs.root)
-    expect(loader.listModules()).toEqual(['a.fai.js'])
+    expect(loader.listModules()).toEqual(['a.faijs'])
 
     // 外部写入新模块（模拟外部编辑器新增文件）→ 待 refresh 后方见
-    fs.write('b/part.fai.js', 'let b = 2')
-    expect(loader.listModules()).toEqual(['a.fai.js'])
+    fs.write('b/part.faijs', 'let b = 2')
+    expect(loader.listModules()).toEqual(['a.faijs'])
     await loader.refresh()
-    expect(loader.listModules()).toEqual(['a.fai.js', 'b/part.fai.js'])
-    expect(await loader.readSource('b/part.fai.js')).toBe('let b = 2')
+    expect(loader.listModules()).toEqual(['a.faijs', 'b/part.faijs'])
+    expect(await loader.readSource('b/part.faijs')).toBe('let b = 2')
 
     // 删除模块（模拟外部删除文件）→ refresh 后消失
-    fs.delete('a.fai.js')
+    fs.delete('a.faijs')
     await loader.refresh()
-    expect(loader.listModules()).toEqual(['b/part.fai.js'])
+    expect(loader.listModules()).toEqual(['b/part.faijs'])
   })
 })

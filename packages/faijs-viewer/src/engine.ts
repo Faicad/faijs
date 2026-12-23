@@ -1,7 +1,7 @@
 /**
  * Engine (kernel) wiring for the viewer.
  *
- * `@faicad/faijs` executes a `.fai.zip` model through environment-level kernel
+ * `@faicad/faijs` executes a `.fai` model through environment-level kernel
  * singletons: the OCCT kernel (BREP chain) and the manifold mesh engine. Those
  * singletons are configured through the `setOcctWasmInitFn` /
  * `setManifoldWasmUrl` hook exported by `@faicad/faijs-mesh`. This module maps the two wasm

@@ -136,7 +136,7 @@ describe('faijs contract regressions — unregistered import & kinematics radian
   it.each(['jointTrajectory', 'inverseKinematics', 'mechanismDOF'])(
     'kinematics conformance fixture %s uses *Rad fields and executes',
     async (name) => {
-      const code = readFileSync(fixturePath(`ops/${name}.fai.js`), 'utf8')
+      const code = readFileSync(fixturePath(`ops/${name}.faijs`), 'utf8')
       expect(code).not.toMatch(/\b(min|max|value)\s*:/)
       expect(code).toMatch(/Rad\s*:/)
       const out = await runtime().execute(code)

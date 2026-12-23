@@ -131,7 +131,7 @@ if (-not $SkipCI) {
 $DenyPatterns = @(
   '(^|/)src/', '(^|/)tests?/', '(^|/)__tests__/', '(^|/)out/',
   '(^|/)fixtures/', '(^|/)scripts/', 'out-', 'probe-', 'node_modules/',
-  '\.test\.', '\.spec\.', '\.fai\.js$', '\.brp$', '\.step$', '\.log$'
+  '\.test\.', '\.spec\.', '\.faijs$', '\.brp$', '\.step$', '\.log$'
 )
 function Assert-Tarball {
   param([string]$JsonText, [string]$PkgName, [switch]$IsUmbrella)

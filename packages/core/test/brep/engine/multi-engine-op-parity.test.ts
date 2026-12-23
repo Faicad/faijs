@@ -4,7 +4,7 @@
  * multi-engine-op-parity — 全上层 op 跨引擎（occt / brepkit 2.129.15 / 2.130.0 / 4.0.32）兼容性测试
  *
  * 三类用例：
- *   A. parity：中立 op（无 engines 声明、有 brep 实现）在四引擎上跑同一条自包含 .fai.js
+ *   A. parity：中立 op（无 engines 声明、有 brep 实现）在四引擎上跑同一条自包含 .faijs
  *      脚本，取最终 Shape 的精确 AABB 尺寸（getBoundingBox，不依赖三角化），两两 1% 容差对拍。
  *      intersect 现属此类：occt 走 intersectWithHistory（历史路径），brepkit 走裸 kernel.intersect
  *      （无面演化降级）——几何 bbox 对拍。
@@ -81,7 +81,7 @@ type Category = 'parity' | 'expect-error'
 
 interface Case {
   name: string
-  /** 自包含 .fai.js 脚本，最终产出一个（或解构出一个）可测量 Shape。 */
+  /** 自包含 .faijs 脚本，最终产出一个（或解构出一个）可测量 Shape。 */
   code: string
   /** 测量哪个 output 变量；缺省自动取最后一条 hasAssignment 语句的 outputs[0]。 */
   outputVar?: string

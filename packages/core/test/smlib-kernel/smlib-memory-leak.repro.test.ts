@@ -2,7 +2,7 @@
  * smlib-memory-leak.repro — 「考古 + 复现」探针（非 CI 用例）。
  *
  * 目的：在 node 端装载 `@faicad/smlib-wasm` 包内 wasm，执行真实的
- * `3d_editor/docs/examples/pikachu-1.fai.js`，量化回答：
+ * `3d_editor/docs/examples/pikachu-1.faijs`，量化回答：
  *   1. 单轮 execute 是否在执行期间就让 wasm 堆单调上涨（单轮加载 OOM 的嫌疑）？
  *   2. 重复 execute（模拟 worker 常驻、AI 迭代 / 重放）后，堆是否跨轮不归零？
  *   3. 进程堆（V8 heapUsed）是否随轮次单调增长（TS 侧对象泄漏）？
@@ -25,7 +25,7 @@ import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { initSmlibWasm, type SmlibKernel } from '../../src/smlib-kernel/smlibWasm'
 import { createEditorRuntime } from '../support/editor-ops'
 
-const PIKACHU_PATH = fileURLToPath(new URL('../../../fixtures/data/pikachu-1.fai.js', import.meta.url))
+const PIKACHU_PATH = fileURLToPath(new URL('../../../fixtures/data/pikachu-1.faijs', import.meta.url))
 const PIKACHU_CODE = readFileSync(PIKACHU_PATH, 'utf8')
 
 /** REPRO_LEAK=1 才跑重循环；否则 skip。单轮冒烟始终跑（验证脚本能执行）。 */

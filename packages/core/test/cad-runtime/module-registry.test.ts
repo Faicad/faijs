@@ -32,11 +32,11 @@ const FAKE_SHAPE = { positions: [0, 0, 0], indices: [0] }
 
 describe('normalizeModuleKey / isRelativeSpecifier', () => {
   it('相对 specifier 归一（去 ./ ../ 前缀；按 baseKey 目录拼接）', () => {
-    expect(normalizeModuleKey('./bp.fai.js')).toBe('bp.fai.js')
-    expect(normalizeModuleKey('../x/a.fai.js', 'sub/b.fai.js')).toBe('x/a.fai.js')
-    expect(normalizeModuleKey('/abs.fai.js')).toBe('abs.fai.js')
-    expect(normalizeModuleKey('a/./b.fai.js')).toBe('a/b.fai.js')
-    expect(normalizeModuleKey('./lib/bp.fai.js', 'main.fai.js')).toBe('lib/bp.fai.js')
+    expect(normalizeModuleKey('./bp.faijs')).toBe('bp.faijs')
+    expect(normalizeModuleKey('../x/a.faijs', 'sub/b.faijs')).toBe('x/a.faijs')
+    expect(normalizeModuleKey('/abs.faijs')).toBe('abs.faijs')
+    expect(normalizeModuleKey('a/./b.faijs')).toBe('a/b.faijs')
+    expect(normalizeModuleKey('./lib/bp.faijs', 'main.faijs')).toBe('lib/bp.faijs')
   })
   it('裸 specifier 不算相对（libLoader 通道）', () => {
     expect(isRelativeSpecifier('./x')).toBe(true)
@@ -48,7 +48,7 @@ describe('normalizeModuleKey / isRelativeSpecifier', () => {
 
 describe('ModuleRegistry: named 绑定 gate + seed', () => {
   const loader = memLoader({
-    'bp.fai.js': 'let bp = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
+    'bp.faijs': 'let bp = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
   })
 
   it('live shape 绑定 → seed 含值', async () => {
@@ -62,7 +62,7 @@ describe('ModuleRegistry: named 绑定 gate + seed', () => {
       }
     }
     const reg = new ModuleRegistry(loader, run)
-    const seed = await reg.resolveImports([{ kind: 'named', bindings: ['bp'], localName: 'bp', specifier: './bp.fai.js', lineNo: 1 }])
+    const seed = await reg.resolveImports([{ kind: 'named', bindings: ['bp'], localName: 'bp', specifier: './bp.faijs', lineNo: 1 }])
     expect(Object.keys(seed)).toEqual(['bp'])
     expect(seed.bp).toBe(FAKE_SHAPE)
   })
@@ -74,7 +74,7 @@ describe('ModuleRegistry: named 绑定 gate + seed', () => {
     }
     const reg = new ModuleRegistry(loader, run)
     await expect(
-      reg.resolveImports([{ kind: 'named', bindings: ['nope'], localName: 'nope', specifier: './bp.fai.js', lineNo: 3 }]),
+      reg.resolveImports([{ kind: 'named', bindings: ['nope'], localName: 'nope', specifier: './bp.faijs', lineNo: 3 }]),
     ).rejects.toMatchObject({ code: 'BINDING_NOT_EXPORTED', lineNo: 3, callee: 'nope' })
   })
 
@@ -84,9 +84,9 @@ describe('ModuleRegistry: named 绑定 gate + seed', () => {
       void code
       return { listCtxKeys: () => ['lift'], getCtxVar: () => fn, listKeepLines: () => [], getKeepByLine: () => undefined }
     }
-    const loaderFn = memLoader({ 'fn.fai.js': 'function lift(s) { return s }' })
+    const loaderFn = memLoader({ 'fn.faijs': 'function lift(s) { return s }' })
     const reg = new ModuleRegistry(loaderFn, run)
-    const seed = await reg.resolveImports([{ kind: 'named', bindings: ['lift'], localName: 'lift', specifier: './fn.fai.js', lineNo: 1 }])
+    const seed = await reg.resolveImports([{ kind: 'named', bindings: ['lift'], localName: 'lift', specifier: './fn.faijs', lineNo: 1 }])
     expect(seed.lift).toBe(fn)
   })
 
@@ -101,8 +101,8 @@ describe('ModuleRegistry: named 绑定 gate + seed', () => {
         getKeepByLine: () => undefined,
       }
     }
-    const reg = new ModuleRegistry(memLoader({ 'm.fai.js': 'let bp = 0\nfunction lift(){}' }), run)
-    const seed = await reg.resolveImports([{ kind: 'namespace', bindings: ['m'], localName: 'm', specifier: './m.fai.js', lineNo: 1 }])
+    const reg = new ModuleRegistry(memLoader({ 'm.faijs': 'let bp = 0\nfunction lift(){}' }), run)
+    const seed = await reg.resolveImports([{ kind: 'namespace', bindings: ['m'], localName: 'm', specifier: './m.faijs', lineNo: 1 }])
     expect((seed.m as Record<string, unknown>).bp).toBe(FAKE_SHAPE)
     expect((seed.m as Record<string, unknown>).lift).toBe(fn)
   })
@@ -114,9 +114,9 @@ describe('ModuleRegistry: named 绑定 gate + seed', () => {
       seen.push(code)
       return { listCtxKeys: () => ['f'], getCtxVar: () => fn, listKeepLines: () => [], getKeepByLine: () => undefined }
     }
-    const loaderM = memLoader({ 'm.fai.js': 'function f() {}\nlet a = 1' })
+    const loaderM = memLoader({ 'm.faijs': 'function f() {}\nlet a = 1' })
     const reg = new ModuleRegistry(loaderM, run)
-    const imports = [{ kind: 'named' as const, bindings: ['f'], localName: 'f', specifier: './m.fai.js', lineNo: 1 }]
+    const imports = [{ kind: 'named' as const, bindings: ['f'], localName: 'f', specifier: './m.faijs', lineNo: 1 }]
     await reg.resolveImports(imports)
     await reg.resolveImports(imports)
     expect(seen.length).toBe(1) // 第二次 resolveImports 命中缓存，模块不重跑
@@ -126,29 +126,29 @@ describe('ModuleRegistry: named 绑定 gate + seed', () => {
 describe('ModuleRegistry: 循环 / 缺失模块 / 依赖执行失败', () => {
   it('循环依赖 → MODULE_CYCLE（消息带路径）', async () => {
     const loader = memLoader({
-      'a.fai.js': "import { b } from './b.fai.js'\nlet a = 1",
-      'b.fai.js': "import { a } from './a.fai.js'\nlet b = 2",
+      'a.faijs': "import { b } from './b.faijs'\nlet a = 1",
+      'b.faijs': "import { a } from './a.faijs'\nlet b = 2",
     })
     const reg = new ModuleRegistry(loader, emptyRunner())
     await expect(
-      reg.resolveImports([{ kind: 'named', bindings: ['a'], localName: 'a', specifier: './a.fai.js', lineNo: 1 }]),
+      reg.resolveImports([{ kind: 'named', bindings: ['a'], localName: 'a', specifier: './a.faijs', lineNo: 1 }]),
     ).rejects.toMatchObject({ code: 'MODULE_CYCLE' })
   })
 
   it('模块缺失 → MODULE_NOT_FOUND', async () => {
-    const reg = new ModuleRegistry(memLoader({ 'a.fai.js': 'let a = 1' }), emptyRunner())
+    const reg = new ModuleRegistry(memLoader({ 'a.faijs': 'let a = 1' }), emptyRunner())
     await expect(
-      reg.resolveImports([{ kind: 'named', bindings: ['x'], localName: 'x', specifier: './nope.fai.js', lineNo: 2 }]),
+      reg.resolveImports([{ kind: 'named', bindings: ['x'], localName: 'x', specifier: './nope.faijs', lineNo: 2 }]),
     ).rejects.toMatchObject({ code: 'MODULE_NOT_FOUND' })
   })
 
   it('依赖执行失败 → runner 的 ModuleRegistryError 上抛（MODULE_EXEC_FAILED）', async () => {
-    const loader = memLoader({ 'bad.fai.js': 'let b = cad.no_such()' })
+    const loader = memLoader({ 'bad.faijs': 'let b = cad.no_such()' })
     const reg = new ModuleRegistry(loader, async () => {
       throw new ModuleRegistryError('MODULE_EXEC_FAILED', 'dependency module failed at line 1: boom', { lineNo: 1, callee: 'no_such' })
     })
     await expect(
-      reg.resolveImports([{ kind: 'named', bindings: ['b'], localName: 'b', specifier: './bad.fai.js', lineNo: 1 }]),
+      reg.resolveImports([{ kind: 'named', bindings: ['b'], localName: 'b', specifier: './bad.faijs', lineNo: 1 }]),
     ).rejects.toMatchObject({ code: 'MODULE_EXEC_FAILED', lineNo: 1 })
   })
 })

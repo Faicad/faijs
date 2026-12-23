@@ -39,7 +39,7 @@ interface Candidate {
   note?: string
 }
 
-/** 递归收集 .fai.js（也接受显式文件路径）。 */
+/** 递归收集 .faijs（也接受显式文件路径）。 */
 function collectFiles(target: string): string[] {
   const out: string[] = []
   const abs = resolve(target)
@@ -52,7 +52,7 @@ function collectFiles(target: string): string[] {
     if (entry.name.startsWith('.')) continue
     const child = join(abs, entry.name)
     if (entry.isDirectory()) out.push(...collectFiles(child))
-    else if (entry.name.endsWith('.fai.js')) out.push(child)
+    else if (entry.name.endsWith('.faijs')) out.push(child)
   }
   return out
 }

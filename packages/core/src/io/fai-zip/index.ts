@@ -1,7 +1,7 @@
 /**
- * `@faicad/faijs/io/fai-zip` — the `.fai.zip` container layer.
+ * `@faicad/faijs/io/fai-zip` — the `.fai` container layer.
  *
- * `.fai.zip` is faijs' own container format (docs/fai-zip-format.md). Reading,
+ * `.fai` is faijs' own container format (docs/fai-zip-format.md). Reading,
  * writing and the manifest schema live here, in core, because every host that
  * loads or saves a faijs project needs them and none of them needs a
  * producer-specific converter to get at them.

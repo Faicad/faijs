@@ -66,21 +66,21 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 | `npx madge --circular packages/*/src` | 包图无环守卫 |
 | `pwsh -NoProfile scripts/ci.ps1` | Windows 全量 CI：lint → typecheck → build → workspace 测试 + stderr 检查 → 守卫 → demo e2e ×2 → pack |
 | `scripts/ci.sh` | Linux/macOS 版；Windows 下会报错提示改用 ps1 |
-| `npx tsx packages/core/scripts/faijs-cli.ts check <f.fai.js>` | 干跑校验（parse + schema + 引用预检） |
-| `npx tsx packages/core/scripts/faijs-cli.ts run <f.fai.js> --out x.stl\|step` | 执行并导出（单链 BREP）；STEP 需要 BREP 链存活 |
+| `npx tsx packages/core/scripts/faijs-cli.ts check <f.faijs>` | 干跑校验（parse + schema + 引用预检） |
+| `npx tsx packages/core/scripts/faijs-cli.ts run <f.faijs> --out x.stl\|step` | 执行并导出（单链 BREP）；STEP 需要 BREP 链存活 |
 | `npm run doc-sync` | 文档规范全量检查（10 项门禁：inventory、脚本面 JSDoc、链接、换行、双语、类型等价、Mermaid、导出 JSDoc、ts 编译、引用） |
 | `npm run archive-plans` | 归档上月 docs/plans/ 文档到 yyyy-mm/ 文件夹（每月 1 号运行） |
 | `npx tsx scripts/check-api-test-coverage.ts --package=<dir>` | API 测试覆盖门禁：基于源码 AST，检查每包导出 API 是否被本包 `test/` 引用（L1），且每个参数是否在调用点被覆盖（L2）。不依赖 build。各包可经 `npm run check:api-coverage -w <pkg>` 单独运行。已知缺口由各包 `api-coverage-baseline.json` 暂放过（防退化），`--generate-baseline` 刷新 baseline |
 
 ## 架构（L0–L3 分层，全部位于 `packages/core/src/`）
 
-- **L0 文本层** `lang/`：parser（acorn，**先解析后编译，执行交给 JS 虚拟机**）、codegen、args-schema。`.fai.js` 是合法 JS 子集，语句 id 用 `sN`（StmtId），产出变量名用词法名（UI 自动生成代码采用 `partN` 形式，见 `lang/allocate-id.ts`）。
+- **L0 文本层** `lang/`：parser（acorn，**先解析后编译，执行交给 JS 虚拟机**）、codegen、args-schema。`.faijs` 是合法 JS 子集，语句 id 用 `sN`（StmtId），产出变量名用词法名（UI 自动生成代码采用 `partN` 形式，见 `lang/allocate-id.ts`）。
 - **L1 几何层**：`brep/`（OCCT / brepkit BREP 引擎链与注册表）、`primitives/`、`topology/`、`geometry2d/`、`sketch/`（planegcs 草图求解）、`extra/`（编辑器 op：`fai_drill`/`fai_extrude`/`fai_split`/`group`/`assembly`/`copy`/`load`/`text`/`svgExtrude`）；**L3 API 库面在 `api/`（core 内）——库函数经 `@faicad/faijs/api` 导入，`cad` 命名空间经 `createRuntime` 内置注入（保留绑定，不可被宿主修改）**。网格实现（manifold-3d 等）在 `packages/mesh`（`@faicad/faijs-mesh`），core 零网格依赖。
 - **L2 编排** `cad-runtime/`：`CadRuntime` + `HostPorts`（csg/sdf/fonts/assets/events 注入接口）。
 - **L3 Host**：`node-host/`（fs）+ `browser-host/`（worker）。
 - **单链 BREP 执行**：库函数经 `defineOp({ brep })` 声明实现（`@faicad/faijs/sdk`，`brep` 是唯一实现槽）；op 调用时先过输入门禁（`needsSolid` / `paramDims`），再按 op 的 `engines` 白名单对当前 BREP 引擎做静态校验（不匹配抛 `BrepUnsupportedError`，`brep_mock` 豁免），然后执行 `brep` 实现——无运行时回退、无执行模式。BREP 链状态在 `brep/brep-chain.ts`。`cad_mesh`（`@faicad/faijs-mesh`）是独立维护的网格面，可以自由新增网格能力（如 `cad_mesh.sections`）。单位 mm、+Z 向上、角度弧度（按度写用 `DEGREE(x)`；契约见 `docs/api-contract.md`）。
 - **op 三分类**：① `defineOp({ brep })` op（cad 面主体，如 `box`/`union`/`fillet`——唯一实现槽 `brep`，`defineOp({ mesh, brep })` / `defineOp({ mesh })` 在构建期即抛错）；② compat op（`compatOp(fn, spec)`，如 `fuse`/`cut`/`extrude`——内核句柄 + Result 边界）；③ TS 兼容面纯投影（re-export，非 op——`Sketcher`/`Blueprint`/`draw` DSL、`ok`/`err`/`isErr` 组合子、子形状查询 `getFaces`/`getEdges`）。`compatOp` 和 `admitCompatLib` 的底层封装见 `docs/api-contract.md` § 7.7–7.8。
-- **错误体系 = Result 原生**：对外 API 全面采用 `Result`/`BrepError` 体系（`ok`/`err`/`isOk`/`isErr`/`map`/`andThen`/`unwrap`）。TS 兼容面 Result 原样返回；cad 脚本面语句边界自动 unwrap（err → `ExecutionResult.failedAt`，存量 `.fai.js` 零修改）；库边界面经 `compatOp` 边界 unwrap。
+- **错误体系 = Result 原生**：对外 API 全面采用 `Result`/`BrepError` 体系（`ok`/`err`/`isOk`/`isErr`/`map`/`andThen`/`unwrap`）。TS 兼容面 Result 原样返回；cad 脚本面语句边界自动 unwrap（err → `ExecutionResult.failedAt`，存量 `.faijs` 零修改）；库边界面经 `compatOp` 边界 unwrap。
 - **引擎定位**：faijs 区分 BREP 面（`cad`，精确几何）与网格面（`cad_mesh`，三角网格是正式数据而非预览）——两个独立命名空间，只在 `cad.fromMesh` / `cad_mesh.fromBrep` 处交汇。`cad` 只有 BREP 链。UI 层预览应采用更轻量级的方式实现（如幽灵渲染/叠加层），不应依赖"先用 mesh 拆解重建几何来充当预览"。
 - 入口：`@faicad/faijs` = `packages/core`。`packages/core/src/index.ts` 是引擎主入口，`createRuntime` 内置注入 `cad` 命名空间（不需要外部包装）。子路径包括 `/browser`（不含 node-host）/ `/node` / `/sdk` / `/api` / `/sketch` / `/extra` / `/brep/*` / `/topology/*` / `/occt-kernel/*` / `/primitives/*` 等（网格子路径在 `@faicad/faijs-mesh`）。浏览器构建里静态 import node-host 会 404——Node 专用代码一律从 `@faicad/faijs/node` 导入。
 
@@ -88,11 +88,11 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 
 faijs 同时服务两类人，他们看到的是**不同的 API 面**。把内核实现的聚合对象当成 faijs 的公开 API 去 `import`是错误的。先确认自己在哪一侧，再决定能 import 什么。
 
-### 一、脚本开发者（写 `.fai.js` 模型的人）
+### 一、脚本开发者（写 `.faijs` 模型的人）
 
 - **主要面对 `cad` 命名空间**（`cad.box(...)`、`cad.union(a, b)`、`cad.fillet(...)`），网格面则用独立的 `cad_mesh` 命名空间（由 HostPorts 注入）。`cad` 由 `createRuntime` 内置注入（`cad` 与 `cad_mesh` 是保留绑定名，宿主不得注册或覆盖）；脚本面可见的 op 名以 `lang/symbol-table.generated.ts` 为权威清单。
 - **`cad.<op>` 是语言/运行时契约，不是模块路径**：它解析到 `api/` 里的 op 定义对象（`defineOp({ brep })`），由 `defineOp` 边界在唯一 BREP 链上执行并做引擎校验。
-- **不受本仓文件组织变化影响**：op 名、签名、语义不变，存量 `.fai.js` 一律无需改写。
+- **不受本仓文件组织变化影响**：op 名、签名、语义不变，存量 `.faijs` 一律无需改写。
 - 编辑器专用 op（`fai_drill` / `fai_extrude` / `fai_split` / `group` / `assembly` / `copy` / `load` / `text` / `svgExtrude`）以及 `sketch` 由 `createRuntime` 内置进 `cad` 命名空间——脚本开发者只需知道它们可用，不需要知道包结构。
 
 ### 二、库开发者（写 TS：核心、扩展库、宿主、下游工具的人）
@@ -108,7 +108,7 @@ faijs 同时服务两类人，他们看到的是**不同的 API 面**。把内�
 
 ### 三、一句话判据
 
-- 你的代码**被 `.fai.js` 调用** → 你写 op（`defineOp`），归脚本面。
+- 你的代码**被 `.faijs` 调用** → 你写 op（`defineOp`），归脚本面。
 - 你的代码**由 TS 直接 import** → 你只能用具体模块，永远不要把内核门面当 API。
 
 ## 必须知道的约定
@@ -116,7 +116,7 @@ faijs 同时服务两类人，他们看到的是**不同的 API 面**。把内�
 - **`packages/core/src/api/api.d.ts` 是生成文件**：由 `packages/core/scripts/gen-api-dts.ts` 生成（内嵌函数目录），禁止手改；改 schema 后必须重跑 `npx tsx packages/core/scripts/gen-api-dts.ts`。
 - **测试 stderr 零容忍**（CI 强制）：任何测试输出 `stderr |` 行即判失败。测试若故意触发错误，必须在测试内 spy `console.warn/error` 并断言；禁止全局静默 stderr。
 - **typecheck/lint 覆盖测试**：各包 `tsc --noEmit` 的 include 含 `src/**/*.ts` + `test/**/*.ts`；`packages/tests` 的集成测试由 `npm run typecheck -w @faicad/faijs-tests` 单独覆盖——改动后手动跑 vitest 验证。
-- 测试分布：各包 `test/**/*.test.ts(x)`（与 `src/` 平级、独立目录，不再与源码同目录）、`packages/tests/faijs/`（按功能分目录，含 `.fai.js` fixture）、`packages/fixtures/data/`（step/stl/3mf/svg 数据）。第三方库通道测试 fixture 在 `packages/tests/faijs/compat-e2e/_support/`。BREP 确定性测试（两次独立运行结果一致）与 parity 夹具在 `beforeAll` 里 `initOcctWasm()`。fixture 路径已 `import.meta.url` 化（与 cwd 无关）。
+- 测试分布：各包 `test/**/*.test.ts(x)`（与 `src/` 平级、独立目录，不再与源码同目录）、`packages/tests/faijs/`（按功能分目录，含 `.faijs` fixture）、`packages/fixtures/data/`（step/stl/3mf/svg 数据）。第三方库通道测试 fixture 在 `packages/tests/faijs/compat-e2e/_support/`。BREP 确定性测试（两次独立运行结果一致）与 parity 夹具在 `beforeAll` 里 `initOcctWasm()`。fixture 路径已 `import.meta.url` 化（与 cwd 无关）。
 - **API 测试覆盖门禁**（CI 强制）：每个可发布包的导出 API 必须被本包 `test/` 引用（L1），且每个参数必须在调用点被覆盖（L2）。由 `scripts/check-api-test-coverage.ts` 基于源码 AST 判定，不依赖 build。新增导出 API 或新参数未测试 → CI 失败。
 - 仓库文档双语配对（英文 `foo.md` + 中文 `foo.zh.md` + `foo.i18n.yaml`），见 [docs/i18n/README.md](docs/i18n/README.md)。例外：`docs/plans/`、`docs/analysis/`、`AGENTS.md` 不配对。commit message 用 conventional commits（英文）；代码注释用英文。
 
@@ -124,7 +124,7 @@ faijs 同时服务两类人，他们看到的是**不同的 API 面**。把内�
 
 - `docs/AGENTS.md`：文档标准，改文档前必读。
 - `docs/design-principles.md`（AI 直觉兼容设计原则：参考同类软件、默认兼容、别名/多输入形态、异常三档、API 检查清单）。
-- `docs/api-contract.md`、`docs/language-design.md`、`docs/ops-api-inventory.md`（写 `.fai.js` 的 API 手册）、`docs/sketch-contract.md`（草图子系统契约：两条脚本面入口、角度单位、canonical 几何、轮廓抽取）、`docs/library-dev-guide.md`（第三方库开发手册）：有效契约，改行为前必读。
+- `docs/api-contract.md`、`docs/language-design.md`、`docs/ops-api-inventory.md`（写 `.faijs` 的 API 手册）、`docs/sketch-contract.md`（草图子系统契约：两条脚本面入口、角度单位、canonical 几何、轮廓抽取）、`docs/library-dev-guide.md`（第三方库开发手册）：有效契约，改行为前必读。
 - `docs/plans/YYYY-MM-DD-*.md`：按日期命名的设计/计划文档。每月 1 号归档到 `yyyy-mm/` 文件夹。**严禁修改或引用已归档的 plans 子文件夹里的文件。**
 - `docs/analysis/`：技术分析文档。
 - `.agents/skills/faijs-npm-publish/SKILL.md`：npm 发布说明，**发布 npm 时必读**（含 `publish-all.ps1` 流程、环境识别戒律、版本号升级流程）。

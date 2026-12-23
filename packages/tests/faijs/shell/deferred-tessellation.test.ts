@@ -2,7 +2,7 @@
  * deferred-tessellation.test — 'defer' 模式延迟三角化（方案 2026-10-21-weapp-tessellation-defer-plan §2）
  *
  * 核心收益：BREP op 产出**不**急切三角化；结果收尾只对**终端**物化，中间产物永不
- * 物化（face.fai.js 全量执行 meshShape 次数 ~30 → 13）。
+ * 物化（face.faijs 全量执行 meshShape 次数 ~30 → 13）。
  *
  * 断言矩阵：
  * 1. defer 模式下 `kernel.meshShape` 次数 == 终端数（中间链产物 0 次）——同时验证

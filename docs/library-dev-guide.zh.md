@@ -2,7 +2,7 @@
 
 [English](library-dev-guide.md) | 中文
 
-> 本手册按 faijs 生态的三层分工组织——**库作者**写什么、**Host**（引擎装配方）处理什么、**`.fai.js` 脚本**调用什么。每层一节：职责、接口与边界。
+> 本手册按 faijs 生态的三层分工组织——**库作者**写什么、**Host**（引擎装配方）处理什么、**`.faijs` 脚本**调用什么。每层一节：职责、接口与边界。
 
 > 相关文档：`docs/api-contract.md`（引擎契约——§7 三个 API 面与 Result 错误体系）、`docs/ops-api-inventory.md`（脚本面 `cad.*` API 手册）。
 
@@ -13,7 +13,7 @@
 ```mermaid
 flowchart LR
   A[Library author writes] -->|exported functions + annotations + contractVersion| B[Host assembles & admits]
-  B -->|registerLib: defineOp ops pass through, bare fns lifted| C[.fai.js calls]
+  B -->|registerLib: defineOp ops pass through, bare fns lifted| C[.faijs calls]
   C -->|ns.fn / cad.* + Result unwrap at statement boundary| D[Engine dispatches & bridges]
   D -->|Shape / handle / data record| C
 ```
@@ -22,7 +22,7 @@ flowchart LR
 |---|---|---|---|---|
 | ① 库作者 | TS/JS 库开发者 | 导出函数、`Result` 返回、`defineOp` / `fn.outputs` / `solidOf` 标注、`contractVersion` | 一个普通模块命名空间 | `@faicad/faijs/sdk` |
 | ② Host | 引擎装配方（应用 / worker） | 创建运行时、注册库、提供内核与 backends | 可调用命名空间（`ns.*`、`cad.*`） | `runtime.registerLib(binding, ns, { autoLift: true })` |
-| ③ `.fai.js` 脚本 | 用户 / UI / AI 生成代码 | 导入库并调用其函数 | 几何产物与值存储中的数据 | `ns.fn(...)` / `cad.*` |
+| ③ `.faijs` 脚本 | 用户 / UI / AI 生成代码 | 导入库并调用其函数 | 几何产物与值存储中的数据 | `ns.fn(...)` / `cad.*` |
 
 数据流在编写期与运行期方向不同：库作者写命名空间，Host 注册并接纳，脚本调用已接纳的函数——引擎在两者之间处理分派、桥接与语句边界 Result。
 
@@ -144,7 +144,7 @@ export function solidOf(part: SheetMetalPart): Result<ValidSolid> {
 
 ### 2.9 每个导出都是脚本面 API
 
-接纳步骤遍历 `Object.entries(ns)`——不存在"内部导出"或"仅宿主可用导出"的概念（§3.3）。常量、`contractVersion`、从别处 re-export 的辅助函数、宿主侧的生命周期函数，全部都能从 `.fai.js` 触达；凡是函数的导出都要走提升，并承担 §2.3 的返回值契约。把宿主专用辅助（reset / flush / collect 回调、缓存）放在库**另外 import 的**模块里，库本身只导出脚本应该调用的东西。
+接纳步骤遍历 `Object.entries(ns)`——不存在"内部导出"或"仅宿主可用导出"的概念（§3.3）。常量、`contractVersion`、从别处 re-export 的辅助函数、宿主侧的生命周期函数，全部都能从 `.faijs` 触达；凡是函数的导出都要走提升，并承担 §2.3 的返回值契约。把宿主专用辅助（reset / flush / collect 回调、缓存）放在库**另外 import 的**模块里，库本身只导出脚本应该调用的东西。
 
 ### 2.10 库作者产出什么
 
@@ -298,7 +298,7 @@ import * as F from '@faicad/faijs'
 import { createRuntime, createNodePorts } from '@faicad/faijs/node'
 import * as gear from 'my-gear-lib'
 
-// ② script face: run .fai.js
+// ② script face: run .faijs
 const runtime = createRuntime(createNodePorts(), 'auto')
 runtime.registerLib('gear', gear, { autoLift: true })
 await runtime.execute('let g = gear.external({ teeth: 20, moduleSize: 2, thickness: 10 })')
@@ -324,7 +324,7 @@ const runtime = createRuntime(createNodePorts(), 'auto')
 runtime.registerLib('gear', gear, { autoLift: true })
 ```
 
-`binding`（`'gear'`）是脚本导入并调用的名字：`.fai.js` 里的 `gear.external({ ... })`。
+`binding`（`'gear'`）是脚本导入并调用的名字：`.faijs` 里的 `gear.external({ ... })`。
 
 faijs 原生库（消费 core `Shape`、内部调 core op，如 `sheetmetal`）与 brepjs 形态库（消费 brepjs 形态的 `Shape`）注册方式完全相同：`registerLib(binding, ns, { autoLift: true })`，无需任何额外标记。所有 Shape 实参都原样送达库函数——引擎在入向不做任何改写——需要内核句柄的库自行经 `brepOf`（`@faicad/faijs/sdk`）从 Shape 上取。
 
@@ -352,7 +352,7 @@ faijs 原生库（消费 core `Shape`、内部调 core op，如 `sheetmetal`）�
 
 ### 3.5 Host 产出什么
 
-可调用的命名空间：`gear.*`（第三方）与 `cad.*`（内置），都能从 `.fai.js` 以同样的语句级语义调用。
+可调用的命名空间：`gear.*`（第三方）与 `cad.*`（内置），都能从 `.faijs` 以同样的语句级语义调用。
 
 ### 3.6 关掉提升——数据型与声明型库
 
@@ -370,11 +370,11 @@ faijs 原生库（消费 core `Shape`、内部调 core op，如 `sheetmetal`）�
 
 ---
 
-## 4. 第三层——`.fai.js` 调用什么
+## 4. 第三层——`.faijs` 调用什么
 
 ### 4.1 调用形态
 
-parser 顶层调用实参是完整表达式（`lang/parser.ts`）——**`.fai.js` 在调用点上是真正的 JS 子集**：
+parser 顶层调用实参是完整表达式（`lang/parser.ts`）——**`.faijs` 在调用点上是真正的 JS 子集**：
 
 - **位置实参任意形态、任意混排**：字面量（`addHole(p, 'root', 15, 15, 4)`）、数组、已声明变量、成员访问（`hem(p0.solid, spec)`）、嵌套命名空间查询、运行时表达式。
 - **多个对象实参原样保留**：`tabAndSlot(p, tabSpec, slotSpec)` 可用——不覆盖、不合并。*末位*纯对象是选项槽（只承载 op 选项，保留声明永不在其中，§2.5），更早的对象是位置数据。

@@ -45,7 +45,7 @@ interface RunResult {
 
 /**
  * 用真实 DirectExecutor 跑一遍脚本（vm 后端 + 假 cad 命名空间）。
- * @param code - .fai.js 源码
+ * @param code - .faijs 源码
  * @param mode - 规则档位；'off' 表示完全不传 consumeRule
  * @returns 违规列表 / 释放回调 / 抛出的 ParseError / 结束时 ctx 键
  */

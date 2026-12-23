@@ -2,10 +2,10 @@
  * gen-faijs-skeleton — CLI wrapper around `generateFaijsSkeleton`.
  *
  * Usage:
- *   npx tsx scripts/gen-faijs-skeleton.ts <overview.json | -> [out.fai.js]
+ *   npx tsx scripts/gen-faijs-skeleton.ts <overview.json | -> [out.faijs]
  *
  * Reads STEP overview / pack / `{ solids: [...] }` JSON (or stdin with `-`) and writes
- * a runnable faijs script skeleton to `out.fai.js` (or stdout when omitted).
+ * a runnable faijs script skeleton to `out.faijs` (or stdout when omitted).
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -15,7 +15,7 @@ function main(): void {
   const args = process.argv.slice(2)
   const inputPath = args[0]
   if (!inputPath) {
-    console.error('usage: npx tsx scripts/gen-faijs-skeleton.ts <input.json | -> [out.fai.js]')
+    console.error('usage: npx tsx scripts/gen-faijs-skeleton.ts <input.json | -> [out.faijs]')
     process.exit(2)
   }
   const raw = inputPath === '-' ? readFileSync(0, 'utf8') : readFileSync(inputPath, 'utf8')

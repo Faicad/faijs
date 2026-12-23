@@ -1,5 +1,5 @@
 /**
- * `openFaiZip` e2e test — builds a minimal in-memory `.fai.zip` via
+ * `openFaiZip` e2e test — builds a minimal in-memory `.fai` via
  * `@faicad/faijs/io/fai-zip` (`writeContainer`), then opens it through the
  * viewer's public API and asserts structured meshes come back non-empty.
  *
@@ -22,7 +22,7 @@ const WASM = {
 
 /** A single-model container whose active script is `cad.box(10, 20, 30)`. */
 function makeBoxContainer(): Uint8Array {
-  const entryPath = 'model/box.fai.js'
+  const entryPath = 'model/box.faijs'
   const manifest = createManifest({
     models: [{ id: 'box', entry: entryPath }],
     active: 'box',
@@ -75,13 +75,13 @@ describe('openFaiZip (e2e, node + local engines)', () => {
     expect(result.meshes.length).toBeGreaterThan(0)
   })
 
-  it('surfaces E_CONTAINER when the bytes are not a valid .fai.zip', async () => {
+  it('surfaces E_CONTAINER when the bytes are not a valid .fai', async () => {
     const result = await openFaiZip(new Uint8Array([1, 2, 3]), { wasm: WASM })
     expect(result.error?.code).toBe('E_CONTAINER')
   })
 
   it('surfaces E_EXECUTION when the active model fails at runtime', async () => {
-    const entryPath = 'model/broken.fai.js'
+    const entryPath = 'model/broken.faijs'
     const manifest = createManifest({ models: [{ id: 'broken', entry: entryPath }], active: 'broken' })
     // GOTCHA: an entry that `import`s an absent module does NOT fail—the runtime
     // tolerates it (resolves to an empty import) and still runs to a mesh, and a
@@ -108,7 +108,7 @@ describe('openFaiZip (e2e, node + local engines)', () => {
     // fails with `cad.createSketch is not a function`. This regression pins that
     // wiring. `cad.createSketch` is brep-only, so the executed face is tessellated
     // through the local occt chain in this Node runner.
-    const entryPath = 'model/plate.fai.js'
+    const entryPath = 'model/plate.faijs'
     const moduleSource = [
       'let plate = cad.createSketch({',
       "  plane: 'XY',",
@@ -140,7 +140,7 @@ describe('openFaiZip (e2e, node + local engines)', () => {
 
 /** A single-model container whose active script imports `@faicad/faijs-gears`. */
 function makeGearsContainer(): Uint8Array {
-  const entryPath = 'model/gear.fai.js'
+  const entryPath = 'model/gear.faijs'
   const { bytes } = writeContainer({
     models: [{ id: 'gear', entry: entryPath }],
     active: 'gear',
@@ -159,7 +159,7 @@ function makeGearsContainer(): Uint8Array {
 
 describe('openFaiZip — preset faijs-extra surface (draw removed)', () => {
   it('executes an editor-op model (cad.copy) without any import statement', async () => {
-    const entryPath = 'model/copy.fai.js'
+    const entryPath = 'model/copy.faijs'
     const { bytes } = writeContainer({
       models: [{ id: 'copy', entry: entryPath }],
       active: 'copy',
@@ -175,7 +175,7 @@ describe('openFaiZip — preset faijs-extra surface (draw removed)', () => {
   })
 
   it('recognises the B-group creator cad.text (its param validation runs)', async () => {
-    const entryPath = 'model/text-ref.fai.js'
+    const entryPath = 'model/text-ref.faijs'
     const { bytes } = writeContainer({
       models: [{ id: 'text', entry: entryPath }],
       active: 'text',
@@ -193,7 +193,7 @@ describe('openFaiZip — preset faijs-extra surface (draw removed)', () => {
   })
 
   it('fails a cad.draw call as an unknown callee (draw no longer preset)', async () => {
-    const entryPath = 'model/draw.fai.js'
+    const entryPath = 'model/draw.faijs'
     const { bytes } = writeContainer({
       models: [{ id: 'draw', entry: entryPath }],
       active: 'draw',
@@ -214,7 +214,7 @@ describe('openFaiZip — preset faijs-extra surface (draw removed)', () => {
 
 describe('openFaiZip — dynamic third-party libraries (libs)', () => {
   it('rejects a non-@faicad library as a structured E_EXECUTION', async () => {
-    const entryPath = 'model/stranger.fai.js'
+    const entryPath = 'model/stranger.faijs'
     const { bytes } = writeContainer({
       models: [{ id: 'stranger', entry: entryPath }],
       active: 'stranger',

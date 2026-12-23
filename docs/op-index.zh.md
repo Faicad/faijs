@@ -2,7 +2,7 @@
 
 [English](op-index.md) | 中文
 
-> 这一页的目标：**读完就能写出跑得通的 `.fai.js`**。前半是写脚本的常识约定，后半按「我要做什么」查 op。某个 op 的完整签名、参数与错误码在 `ops-api-inventory.zh.md`（按 op 名排序，190 KB，只在需要冷门参数时翻）。
+> 这一页的目标：**读完就能写出跑得通的 `.faijs`**。前半是写脚本的常识约定，后半按「我要做什么」查 op。某个 op 的完整签名、参数与错误码在 `ops-api-inventory.zh.md`（按 op 名排序，190 KB，只在需要冷门参数时翻）。
 >
 > 默认值、显而易见的用法不写在这里；写出来的都是「照常识写就该这样」的形态。这些形态应当原样跑通 —— 跑不通按 §10 处理，不要先在脚本里绕。
 
@@ -144,7 +144,7 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 
 ## 7 导入导出、出图
 
-- 脚本里**不写文件**：终端件由宿主 / CLI 导出（`faijs run x.fai.js --out y.step`，也支持 `stl` / `3mf`）。
+- 脚本里**不写文件**：终端件由宿主 / CLI 导出（`faijs run x.faijs --out y.step`，也支持 `stl` / `3mf`）。
 - 要文本或字节：`cad.exportStep(p)` · `cad.exportStl(p, { ascii: true })` · `cad.export3mf(p)` · `cad.exportBrep(p)`。
 - 读几何：`cad.import_step({ path })` · `cad.import_brep(text)`；轮廓导入 `cad.svgExtrude(...)` · `cad.dxfExtrude(...)`；装配位姿只读元数据 `cad.stepPlacements(shape)`（内核/`faceDetails` 已是世界坐标，不要再乘 `location`）；STEP 规范导出名是 `cad.exportStep(shape, { path })`。
 - 布尔差异诊断：`cad.booleanDiagnose(a, b)`（双向 cut、薄片/容差归因，不消费输入）。
@@ -185,7 +185,7 @@ let c = cad.cylinder(5, 20)                     // base centre at the origin: x/
 
 ## 10 跑不通、查不到时
 
-1. `faijs check x.fai.js` 干跑：不执行、不加载内核，直接报字段与参数错误。
+1. `faijs check x.faijs` 干跑：不执行、不加载内核，直接报字段与参数错误。
 2. 报错自带 `hint` 与 `docsRef`（「报错即文档」）—— 先读它给的修法。
 3. 关键词搜手册：`rg "截面" docs/ops-api-inventory.zh.md`。
 4. 都没有 → 是**能力缺口或 bug**，值得提 issue：「按常识写却跑不通」的形态是引擎要修的对象，不该由脚本作者绕。

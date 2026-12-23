@@ -9,7 +9,7 @@
  *   依赖；调用方负责 `await file.arrayBuffer()`。
  * - **不做顶层目录剥离**：moduleKey 与脚本里的相对 import 都以同一个根为基准，
  *   剥不剥离都不影响解析正确性；但「全部文件都在 `src/` 下」的 zip 在「公共首段」
- *   规则下会被误剥成 `assembly.fai.js`，反而让 `src/` 这一层语义丢失。保持
+ *   规则下会被误剥成 `assembly.faijs`，反而让 `src/` 这一层语义丢失。保持
  *   「zip 内路径 = moduleKey」这一条无例外的规则，正确性由入口启发式兜住。
  * - key 要最终形态：无反斜杠、无 `./` 前缀（ModuleRegistry.normalizeModuleKey
  *   只做最小归一半按 listModules() 精确匹配）。

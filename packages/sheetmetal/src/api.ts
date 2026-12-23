@@ -105,7 +105,7 @@ export async function author(spec: AuthorSpec): Promise<Result<SheetMetalPart>> 
  * Extract the lone 3D solid of an authored part as its own `Result` terminal.
  *
  * `author`/`fold`/`hem` return the data model `SheetMetalPart`; its `.solid`
- * field is the authored BREP solid. `.fai.js` statements cannot read nested
+ * field is the authored BREP solid. `.faijs` statements cannot read nested
  * member expressions (`p1.solid`), so this explicit terminal is the sanctioned
  * way to pull the geometry out of a part.
  * @param part - the sheet-metal part carrying the authored solid.

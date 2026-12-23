@@ -325,7 +325,7 @@ export const UNIT_DIMS: Readonly<Record<UnitName, UnitSpec>> = Object.freeze(
 )
 
 // ── Script-side unit constants (D7) ──────────────────────────────────────────
-// These are the bare-number constants available in .fai.js scripts.
+// These are the bare-number constants available in .faijs scripts.
 // `cm` and `meter` are script-friendly aliases for UNIT_SCALE keys `cm` and `m`.
 // The value is the base-unit scale factor (= UNIT_SCALE[name] for most, except
 // `meter` which maps to `m`).

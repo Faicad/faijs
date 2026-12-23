@@ -99,7 +99,7 @@ export interface SketchSiteOverride {
  *
  * 运行时由 `resolvePatternMode` 归一（大小写不敏感、互相矛盾报 `E_ARGS_CONFLICT`）；
  * 类型层也照做，否则 TS 用户写 `{ kind: 'polar', … }` 会先被类型检查挡住，
- * 而脚本面（`.fai.js`）是能跑的——同一个字段两套规矩没有道理。
+ * 而脚本面（`.faijs`）是能跑的——同一个字段两套规矩没有道理。
  */
 type PatternTag<K extends string> =
   | { mode: K; kind?: K; type?: K }

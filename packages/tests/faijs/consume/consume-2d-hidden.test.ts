@@ -1,14 +1,14 @@
 /**
  * R6 / R7 端到端回归（真实 OCCT，方案 2026-12-14 §8）
  *
- * 五个 `.fai.js` 夹具（A / A2 / B / C / D）直接跑真 BREP 链，断言**终端集合的拓扑形态
+ * 五个 `.faijs` 夹具（A / A2 / B / C / D）直接跑真 BREP 链，断言**终端集合的拓扑形态
  * 与 hidden 标记**——不锁变量名清单，所以改脚本里的名字不会让用例假红，但
  * "草图被吞掉 / 实体被截面吞掉 / 隐式隐藏丢了 source"任何一条都会红。
  *
  * 另含四件事：
  * - 双链对拍：同一脚本以 brep / mesh 各跑一次，每个终端的 `getShapeKind` 必须一致
  *   （这是"槽推断"与"内核回答"之间唯一的自动校验）；
- * - `.fai.js` 文本不被改写（隐式 hidden 只活在本次运行的输出里）；
+ * - `.faijs` 文本不被改写（隐式 hidden 只活在本次运行的输出里）；
  * - `error` 档：实体链仍抛 `E_USE_AFTER_CONSUME`，2D 链不抛；
  * - `cad.fillet(face)` → `E_OP_NEEDS_SOLID`，文案给出修法。
  *
@@ -79,7 +79,7 @@ function visible(views: TerminalView[]): TerminalView[] {
 describe('R6/R7 行为回归（真实 BREP）', () => {
   it('A：一草图两拉伸 → 两张板可见，草图隐式隐藏且不报消费', async () => {
     const rt = createEditorRuntime(createNodePorts())
-    const res = await rt.execute(fixture('a-reuse-sketch.fai.js'))
+    const res = await rt.execute(fixture('a-reuse-sketch.faijs'))
     expect(res.failedAt).toBeUndefined()
     expect(res.infos.join('\n')).not.toContain('already consumed')
 
@@ -95,7 +95,7 @@ describe('R6/R7 行为回归（真实 BREP）', () => {
 
   it('A2：草图 → 外环线 → 板 → 整条非体积祖先链都隐式隐藏', async () => {
     const rt = createEditorRuntime(createNodePorts())
-    const res = await rt.execute(fixture('a2-ancestor-chain.fai.js'))
+    const res = await rt.execute(fixture('a2-ancestor-chain.faijs'))
     expect(res.failedAt).toBeUndefined()
 
     const views = terminalViews(res)
@@ -112,7 +112,7 @@ describe('R6/R7 行为回归（真实 BREP）', () => {
 
   it('B：求截面不吞实体 → 实体与截面都还在终端里，且都没被隐藏', async () => {
     const rt = createEditorRuntime(createNodePorts())
-    const res = await rt.execute(fixture('b-section-keeps-body.fai.js'))
+    const res = await rt.execute(fixture('b-section-keeps-body.faijs'))
     expect(res.failedAt).toBeUndefined()
 
     const views = terminalViews(res)
@@ -128,7 +128,7 @@ describe('R6/R7 行为回归（真实 BREP）', () => {
 
   it('C：面上长凸台 → base 不被 sketchOnFace 消费，union 才消费它', async () => {
     const rt = createEditorRuntime(createNodePorts())
-    const res = await rt.execute(fixture('c-sketch-on-face.fai.js'))
+    const res = await rt.execute(fixture('c-sketch-on-face.faijs'))
     expect(res.failedAt).toBeUndefined()
     // base 在 sketchOnFace 那一步不该被判消费；这里只允许 union 那一次实体语义的消费
     expect(res.infos.join('\n')).not.toMatch(/base.*already consumed/)
@@ -146,7 +146,7 @@ describe('R6/R7 行为回归（真实 BREP）', () => {
 
   it('D：hide() 只改可见性，不豁免消费 → jig 被 union 吃掉，终端只剩一个实体', async () => {
     const rt = createEditorRuntime(createNodePorts())
-    const res = await rt.execute(fixture('d-hide-does-not-exempt.fai.js'))
+    const res = await rt.execute(fixture('d-hide-does-not-exempt.faijs'))
     expect(res.failedAt).toBeUndefined()
 
     const views = terminalViews(res)
@@ -172,8 +172,8 @@ describe('R6/R7 行为回归（真实 BREP）', () => {
 })
 
 describe('metadata：隐式 hidden 只活在本次运行里', () => {
-  it('夹具源码在运行前后逐字节一致（不写回 .fai.js）', async () => {
-    const file = resolve(HERE, 'a-reuse-sketch.fai.js')
+  it('夹具源码在运行前后逐字节一致（不写回 .faijs）', async () => {
+    const file = resolve(HERE, 'a-reuse-sketch.faijs')
     const before = readFileSync(file, 'utf-8')
     const rt = createEditorRuntime(createNodePorts())
     await rt.execute(before)
@@ -219,7 +219,7 @@ describe('consumeRule 档位：只影响体积链', () => {
 
   it('error 档：同一草图两次拉伸（2D 链）不抛——R6 之后它压根不算消费', async () => {
     const rt: CadRuntime = createRuntime(createNodePorts(), undefined, { consumeRule: 'error' })
-    const res = await rt.execute(fixture('a-reuse-sketch.fai.js'))
+    const res = await rt.execute(fixture('a-reuse-sketch.faijs'))
     expect(res.failedAt).toBeUndefined()
     expect(res.terminals.filter((t) => !t.hidden)).toHaveLength(2)
   }, 300000)
@@ -250,7 +250,7 @@ describe('错误码：实体 op 拿到非实体', () => {
 describe('单一入口：getShapeKind 与内核回答一致', () => {
   it('BREP：每个终端的 getShapeKind == kernel.shapeType(handle) 的映射', async () => {
     const rt = createEditorRuntime(createNodePorts())
-    const res = await rt.execute(fixture('a2-ancestor-chain.fai.js'))
+    const res = await rt.execute(fixture('a2-ancestor-chain.faijs'))
     expect(res.failedAt).toBeUndefined()
     const kernel = getRuntimeState().backends?.kernel.brep as { shapeType: (h: BrepHandle) => string } | null | undefined
     expect(kernel).toBeDefined()

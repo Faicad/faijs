@@ -11,7 +11,7 @@
  * unsatisfiable for every such library.
  *
  * Observed 2026-10-15 in the standalone `faijs-cadquery` repo: every
- * `cliRun` of a `.fai.js` mirror died with
+ * `cliRun` of a `.faijs` mirror died with
  * `[determinism] library source is not valid plain JavaScript at line 160:7`,
  * because the repo's documented dev self-link (`"@faicad/faijs-cadquery":
  * "file:."`) points `pkgDir` at the repo root.

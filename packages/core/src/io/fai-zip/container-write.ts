@@ -1,5 +1,5 @@
 /**
- * Unified `.fai.zip` write API (docs/fai-zip-format.md §10, Writer obligations).
+ * Unified `.fai` write API (docs/fai-zip-format.md §10, Writer obligations).
  *
  * The input is an *assembly* — pure format concepts plus opaque
  * producer-defined members (§3). Nothing here knows about FCStd, editors or
@@ -72,7 +72,7 @@ const ASSETS_PREFIX = 'assets/'
  * @param input the model list, the optional active id and display metadata
  * @returns the manifest, with `format: 3` and `units: "mm"` fixed
  * @throws when `models` is empty, an id/entry is empty, unsafe or duplicated,
- *   an `entry` is not a module path under `model/` ending with `.fai.js`, a
+ *   an `entry` is not a module path under `model/` ending with `.faijs`, a
  *   `data` is not a JSON path under `data/`, or `active` names no model
  */
 export function createManifest(input: Pick<ContainerAssembly, 'models' | 'active' | 'meta'>): ContainerManifest {

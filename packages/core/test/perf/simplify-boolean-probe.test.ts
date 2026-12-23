@@ -26,7 +26,7 @@ function time<T>(fn: () => T): { ms: number; r: T } {
 type Mode = 'plain' | 'simplify-true' | 'simplify-false'
 const MODES: Mode[] = ['simplify-false', 'simplify-true', 'plain'] // 轮换：false 先跑
 
-/** 与 face.fai.js 相同的 subtract 输入（head × eye_left × eye_right × mouth）。 */
+/** 与 face.faijs 相同的 subtract 输入（head × eye_left × eye_right × mouth）。 */
 function buildCutBodies(k: ReturnType<typeof raw>) {
   // getBrepKitKernel 返回裸 wasm BrepKernel：makeSphere(radius, segments) 两参必填
   // （与引擎适配层 makeSphere(radius)→makeSphere(radius, 32) 等价）。
@@ -44,7 +44,7 @@ function buildCutBodies(k: ReturnType<typeof raw>) {
   return { head, eL, eR, mouth }
 }
 
-/** 与 face.fai.js 相同的 union 输入（head_carved + 7 小体）。 */
+/** 与 face.faijs 相同的 union 输入（head_carved + 7 小体）。 */
 function buildUnionBodies(k: ReturnType<typeof raw>) {
   const mkCarved = () => {
     const head = k.makeSphere(10, 32)

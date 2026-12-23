@@ -91,7 +91,7 @@ describe('上层契约：宿主可读代码文本 API', () => {
     const browser = await import('@faicad/faijs/browser')
     const extra = await import('@faicad/faijs/extra')
     const extraBrowser = await import('@faicad/faijs/extra/browser')
-    // 编辑器专属 op 迁出 core（键名不变，宿主合并后 `.fai.js` 零改动）。
+    // 编辑器专属 op 迁出 core（键名不变，宿主合并后 `.faijs` 零改动）。
     expect('fai_drill' in root).toBe(false)
     expect('fai_drill' in browser).toBe(false)
     expect(typeof extra.fai_drill).toBe('function')

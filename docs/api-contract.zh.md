@@ -7,8 +7,8 @@
 > **本文档是长期有效的接口契约：不写开发计划、不记录缺陷，也不引用 `docs/plans/` 下的任何文档。**
 >
 > 关联文档：
-> - `docs/language-design.md` —— `.fai.js` 语言与增量执行契约
-> - `docs/ops-api-inventory.md` —— 写 `.fai.js` 代码的 API 手册（AI／用户侧，生成文件）
+> - `docs/language-design.md` —— `.faijs` 语言与增量执行契约
+> - `docs/ops-api-inventory.md` —— 写 `.faijs` 代码的 API 手册（AI／用户侧，生成文件）
 
 ---
 
@@ -142,7 +142,7 @@ faijs 是 **npm workspaces monorepo**。根包 `@faicad/faijs-monorepo` 是私�
 
 ## 4. 语句与脚本模型
 
-一个 `.fai.js` 脚本是一串语句，一行一个操作（扁平格式，§5）。引擎把文本解析为内部表示；**该表示是实现细节——不属于本接口契约，可随时变更**。契约面对的语句模型就是代码本身：变量名（`PartName`）、被调函数、位置实参列表（每个实参位都接受全部表达式形态——字面量、变量引用、成员访问、嵌套查询、运行时表达式）、末尾选项对象、声明的输出（§3、§5）。
+一个 `.faijs` 脚本是一串语句，一行一个操作（扁平格式，§5）。引擎把文本解析为内部表示；**该表示是实现细节——不属于本接口契约，可随时变更**。契约面对的语句模型就是代码本身：变量名（`PartName`）、被调函数、位置实参列表（每个实参位都接受全部表达式形态——字面量、变量引用、成员访问、嵌套查询、运行时表达式）、末尾选项对象、声明的输出（§3、§5）。
 
 `Shape`（`packages/core/src/mesh/types.ts`）是核心几何类型：`{ positions: Float32Array; indices: Uint32Array }`（三角网格，世界空间）。`CompoundShape` 是 `{ kind: 'compound', children: Shape[] }`。
 
@@ -162,9 +162,9 @@ export interface TerminalShape {
 
 ---
 
-## 5. 语法契约（`.fai.js` 合法 JS 子集）
+## 5. 语法契约（`.faijs` 合法 JS 子集）
 
-`.fai.js` 必须是 **JavaScript 的合法子集**——任意 JS 解析器（acorn）都能无错解析。加载流程：acorn 解析（语法闸门）→ 引擎把解析结果编译为模块 → JS VM 动态 import 执行；**不 eval 用户文本**（R-3）。
+`.faijs` 必须是 **JavaScript 的合法子集**——任意 JS 解析器（acorn）都能无错解析。加载流程：acorn 解析（语法闸门）→ 引擎把解析结果编译为模块 → JS VM 动态 import 执行；**不 eval 用户文本**（R-3）。
 
 **全位置禁止（2026-12-11 控制流收窄）**：`if`／`else` 之外的全部控制流——`for`／`for-in`／`for-of`／`while`／`do-while`／`switch`／`try`／`catch`／`finally`／`throw`／`labeled`／`break`／`continue`——在**每个 AST 位置**（顶层、函数体、comprehension/箭头体）一律拒绝，与 security policy 档位无关；另有动态 `import()`、`eval`／`new Function`／`new`、`export`。越界一律报诊断码 `E_CONTROL_FLOW` / `E_SYNTAX` / `E_VALUE` / `E_REFERENCE` / `E_IMPORT` / `E_ARG`，由 `check()` 透传。
 
@@ -252,7 +252,7 @@ R3 是**零签名知识**的客观默认：返回非几何的函数不可能把�
 
 `hidden` 还有**两个来源**，在终端上由 `hiddenSource` 区分：
 
-| `hiddenSource` | 由谁产生 | 是否写回 `.fai.js` |
+| `hiddenSource` | 由谁产生 | 是否写回 `.faijs` |
 |---|---|---|
 | `'declared'` | `a.keepHidden()` / `a.hide()` | 不适用——语句本来就在文本里 |
 | `'implicit'` | **R7**（见 §6.7）：被体积型语句吸收的非体积中间几何 | **永不**——只存在于本次运行的输出里，不改写脚本文本 |
@@ -418,7 +418,7 @@ export interface ExecutionResult {
 CLI 在失败信息下方打印三行源码上下文：出错行居中，上下各一行邻行，每行前置行号，出错行以 `>` 标记。成员拼错因此长这样：
 
 ```text
-✗ part.fai.js: line 2 (statement 2, callee: fromBrepX): E_UNKNOWN_MEMBER: cad_mesh has no "fromBrepX" (at line 2) — did you mean "fromBrep"?
+✗ part.faijs: line 2 (statement 2, callee: fromBrepX): E_UNKNOWN_MEMBER: cad_mesh has no "fromBrepX" (at line 2) — did you mean "fromBrep"?
     1 | let b = cad.box(20, 20, 5, { align: 'min' })
   > 2 | let m = cad_mesh.fromBrepX(b)
     3 | let g = cad.gears…
@@ -514,7 +514,7 @@ unwrap<T>(r: Result<T>): T   // throws if Err
 
 **`BrepError`** 携带 `kind`／`code`／`message`／`suggestion`／`metadata`；`BrepErrorCode` 常量表枚举全部错误类别。完整表见 `packages/core/src/result/errors.ts`。
 
-**语句边界 unwrap**：库边界包装器（和 `defineOp` 的 Result 感知边界）调用共享的 `unwrapResult(r, opName)` 叶子。当结果为 `err` 时，unwrap 抛出携带 op 名和 `BrepError` code 的执行错误——引擎已有的语句级 catch 将其转为 `ExecutionResult.failedAt`。这意味着**存量 `.fai.js` 脚本零修改**：错误面与之前的 throw 行为完全一致。
+**语句边界 unwrap**：库边界包装器（和 `defineOp` 的 Result 感知边界）调用共享的 `unwrapResult(r, opName)` 叶子。当结果为 `err` 时，unwrap 抛出携带 op 名和 `BrepError` code 的执行错误——引擎已有的语句级 catch 将其转为 `ExecutionResult.failedAt`。这意味着**存量 `.faijs` 脚本零修改**：错误面与之前的 throw 行为完全一致。
 
 ### 7.8 库接纳（`compat: true`）
 
@@ -781,7 +781,7 @@ export const myOp = defineOp({
 
 #### 面向作者的错误文案是三段式
 
-每条发给 `.fai.js` 作者的错误都包含：`E_*` 码、发生了什么、怎么改（可直接抄的调用写法或合法取值集合）。把内部量当解释（`"undefined"`、`"edge has 1 adjacent face(s)"`）不算解释。门禁是 `packages/core/test/lang/error-message-shape.test.ts`：用 TypeScript AST 扫 `packages/core/src`，凡是「作者可行动」码族（`E_ARGS_*`、`E_SELECTOR_*`、`E_SKETCH_PATTERN_*`、`E_POCKET_*`、`E_BOSS_*`、`E_OP_NEEDS_SOLID` 等）抛错时不带修法关键词就判红，无白名单。
+每条发给 `.faijs` 作者的错误都包含：`E_*` 码、发生了什么、怎么改（可直接抄的调用写法或合法取值集合）。把内部量当解释（`"undefined"`、`"edge has 1 adjacent face(s)"`）不算解释。门禁是 `packages/core/test/lang/error-message-shape.test.ts`：用 TypeScript AST 扫 `packages/core/src`，凡是「作者可行动」码族（`E_ARGS_*`、`E_SELECTOR_*`、`E_SKETCH_PATTERN_*`、`E_POCKET_*`、`E_BOSS_*`、`E_OP_NEEDS_SOLID` 等）抛错时不带修法关键词就判红，无白名单。
 
 ### 10.4 第三方库通道
 
@@ -791,7 +791,7 @@ export const myOp = defineOp({
 
 ### 10.5 `.ts` 整段执行通道（faqts）——**已删除**
 
-> ⚠️ **已删除（2026-09-23）**：faqts/faits 的 `.ts` 整段执行路径已随「脚本必须纯 JS、库必须 TS」红线移除。脚本只允许 `.fai.js`（经 faijs 执行）；库代码为 TS 源、构建期由 tsc 编译为 JS——运行时不做任何类型剥离。本节仅作为历史记录保留。
+> ⚠️ **已删除（2026-09-23）**：faqts/faits 的 `.ts` 整段执行路径已随「脚本必须纯 JS、库必须 TS」红线移除。脚本只允许 `.faijs`（经 faijs 执行）；库代码为 TS 源、构建期由 tsc 编译为 JS——运行时不做任何类型剥离。本节仅作为历史记录保留。
 
 ### 10.6 编辑器 op 域（`@faicad/faijs/extra`）
 
@@ -826,20 +826,20 @@ planegcs 草图求解器经 `setSketchSolverInitFn(fn)` 注入（对齐 `setOcct
 ### 11.1 TopoRef 命名层（跨历史身份）
 
 - **两层职责**：快照内地址层（`FaceId`/`EdgeId` 序号、`SelectorManifest`/`SelectorRuntime`）服务拾取/渲染，保持不变；跨历史层（`TopoRef` + `RoleTable`）在重放后命名「同一个面/边/点」。
-- **`TopoRef` 是纯数据、JSON 安全**：写进 `.fai.js` op 参数（face / edge / vertex / derived-face 四类）。解析方向单向——`TopoRef` → 解析器 → 当前序号或活 BREP 句柄；绝不反向把序号当稳定身份存进脚本。
+- **`TopoRef` 是纯数据、JSON 安全**：写进 `.faijs` op 参数（face / edge / vertex / derived-face 四类）。解析方向单向——`TopoRef` → 解析器 → 当前序号或活 BREP 句柄；绝不反向把序号当稳定身份存进脚本。
 - **`ExecutionResult.naming: Map<PartName, {source, faceNaming, edgeNaming}>`** 与 `topology` 并列携带命名行（序号 1 起 ↔ 下标）；宿主把拾取到的 Reference 序号反查到命名行，经 `captureTopoRef(row)` 造 `TopoRef`。
 - **`RoleTable` 只是执行内状态**（Shape 身份槽 + runtime 持久 `roleTableCache`，与 `faceEvolutionCache` 同生命周期）；绝不序列化。hash 是会话内活句柄；跨会话整体重建，`TopoRef` 的稳定性来自 role/hint 数据。
 - **解析显式三态**：成功 `exact` / `geometric-fallback`；失败抛 `TopoRefError`（`E_TOPO_DELETED` / `E_TOPO_AMBIGUOUS` / `E_TOPO_NOT_FOUND`）——绝不静默拿序号硬取。
 - **接缝边永不是候选**（`api/selectors-to-refs.ts`）：邻面不足两张的边是单张面的参数空间接缝，不是两张面之间的真边。选择器展开时跳过它；若某个选择器只匹配到这类边，报 `E_SELECTOR_EMPTY`，文案点明 `seam`、解释"只有一张邻面 → 曲面接缝边"，并给下一步（收窄选择器，或用 `edgeRef(序号)` 直接点名）。`E_TOPO_NOT_FOUND` 从此只表示"根本没有这一行拓扑"，两种错误不再混在一起。
 - **来源能力分级**：BREP part 带沿演化传播的语义+位置 role；primitive 假拓扑用与 BREP 同一套命名器按固定面序给语义 role；mesh 链（3MF）part 只给 hint（`role=''`），恒走几何解析。**STL 不在 mesh 链上**：自 v0.35.6 起 `load` 把 STL 分派到 BREP 路径（brepkit `importStl` / occt `reconstructSolidFromMesh`，双引擎一致），使编辑器特征（圆角/倒角/钻孔）对导入 STL 可用——STL 导入的 Shape 因此带 BREP 身份，与其它 BREP part 一样参与拓扑命名。
 - **链切换降级**：part 在链中途从 BREP 降级 mesh 时，已累积的 `{origin, role}` 与 hint 作为纯数据保留，解析回落到面 hint 快照（几何兜底）——引用层面的降级，不是引擎路径运行时回退。
-- **身份坐标 = `(StmtId, RoleName)`**（Phase 1.6/1.7）：`origin` 是产出语句的 StmtId（不是 PartName）；`role` 是结构化 RoleName，序列化为规范串（`top` / `wall:3` / `replica[2]/wall:3` / `splinter(top)#1` / `gen:fillet:0` / `imported:5`）。`.fai.js` 里的线形态是字符串对 `{origin, role}`；display（PartName）仅用于 UI，不参与身份、不参与解析。
+- **身份坐标 = `(StmtId, RoleName)`**（Phase 1.6/1.7）：`origin` 是产出语句的 StmtId（不是 PartName）；`role` 是结构化 RoleName，序列化为规范串（`top` / `wall:3` / `replica[2]/wall:3` / `splinter(top)#1` / `gen:fillet:0` / `imported:5`）。`.faijs` 里的线形态是字符串对 `{origin, role}`；display（PartName）仅用于 UI，不参与身份、不参与解析。
 
 ### 11.2 面身份与面编号（单一真源）
 
 一个面在跨内核 / 跨执行之间的身份**有且仅有** `FaceTopoRef{origin, role}`；`hint` 只是**仅用于打分的兜底**，绝不作身份。一个**面编号**不是身份。
 
-- **I0 — 唯一身份。** 唯一可移植的面单元是 `FaceTopoRef{origin, role}`。面编号**仅**在当前内核的当前执行内有效：它绝不准写进 `.fai.js` / sceneCode、绝不持久化、绝不构成跨内核 API 契约的一部分。
+- **I0 — 唯一身份。** 唯一可移植的面单元是 `FaceTopoRef{origin, role}`。面编号**仅**在当前内核的当前执行内有效：它绝不准写进 `.faijs` / sceneCode、绝不持久化、绝不构成跨内核 API 契约的一部分。
 - **I1 — 唯一网格。** 一个 BREP part 在每次执行中**只**三角化一次。拓扑由**那一次**三角化构建（显示网格在一个内部符号槽 `BREP_TESS` 中承载它），而不是来自第二次 `meshShape` 调用——不接受「参数相同」之类的等价论证（显式 `segments` 推得的 deflection 每次调用都不同）。
 - **I2 — 唯一编号。** `faceIds` 下标 / `faceRanges` 下标 / `faceRuns.faceRow` / 拓扑面表行 / naming 数组下标是**同一个数字**；不得存在第二套编号系统。
 - **I3 — 自洽。** 对每一面行 `r`，其 `(triangleStart, triangleCount)` 覆盖的三角形，面积 / 质心 / 法向等于该行自身记录的 `area` / `center` / `normal`（在容差内）。
@@ -893,7 +893,7 @@ planegcs 草图求解器经 `setSketchSolverInitFn(fn)` 注入（对齐 `setOcct
 
 ### 13.3 「结果一致」的边界（防回潮）
 
-契约只保证：**代码 → 模型是一个函数**，且保存/加载往返稳定：3d_editor 导出代码保存为 `.fai.js` 文件、再导入该文件，得到的模型必须一致——这是文本级往返（文本是唯一事实源）。**不保证也不要求**：代码路径与鼠标路径的内部实现／属性分配算法一致、实例 id 值相同、undo 栈结构相同。
+契约只保证：**代码 → 模型是一个函数**，且保存/加载往返稳定：3d_editor 导出代码保存为 `.faijs` 文件、再导入该文件，得到的模型必须一致——这是文本级往返（文本是唯一事实源）。**不保证也不要求**：代码路径与鼠标路径的内部实现／属性分配算法一致、实例 id 值相同、undo 栈结构相同。
 
 PS：从 IR 重打文本只用于调试，不属于任何契约。
 
@@ -935,7 +935,7 @@ type HostArg = JsonValue | HostRef
 
 字面量参数对象不得使用 `HOST_REF_KINDS` 中的 `kind` 值（`'var-ref'`、`'param-ref'`、`'call-ref'`、`'expr-ref'`）。一个普通对象的 `kind` 字段若匹配这些值之一且结构匹配对应变体，则在 Host→IR 方向上被确定性地判定为引用形态。
 
-IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`、`$expr`），不识别 `kind`——因此从 `.fai.js` 源码解析产出的字面量对象不会被误分类。
+IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`、`$expr`），不识别 `kind`——因此从 `.faijs` 源码解析产出的字面量对象不会被误分类。
 
 ### 14.3 API 变更（0.9.0，破坏性）
 
@@ -976,7 +976,7 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 推断会跟着已声明的变量走：`const a = 10 * MM` 之后，`a` 在余下脚本里都是 `length`，把它传给角度槽位即 `E_DIM_MISMATCH`；`const tilt = 30` 之后再写 `angles: [tilt, 0, 0]` 就是裸数字（`E_DIM_BARE_NUMBER`）。仍然不检查的是本来就没有静态量纲的东西：函数调用的返回值、本机函数的形参、以及 `MM * MM` 这类复合乘积。
 
-发射 `.fai.js` 文本的宿主可以依赖"裸数字 = 基本单位"，但一旦要表达非基本单位的量（`1 * INCH`、`DEGREE(90)`）就必须写出单位。常量只在运行期是普通数字——量纲校验通道、以及每一个期待脚本自己写明量纲的读取方，只在单位被写出来时才看得见它。
+发射 `.faijs` 文本的宿主可以依赖"裸数字 = 基本单位"，但一旦要表达非基本单位的量（`1 * INCH`、`DEGREE(90)`）就必须写出单位。常量只在运行期是普通数字——量纲校验通道、以及每一个期待脚本自己写明量纲的读取方，只在单位被写出来时才看得见它。
 
 ### 15.3 角度
 

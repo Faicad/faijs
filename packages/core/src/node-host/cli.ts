@@ -4,10 +4,10 @@
  *
  *
  * 命令：
- *   check <file.fai.js>                 — dryRun：parse + schema + 引用预检
- *   run <file.fai.js> --out <file>      — 执行并导出 STL/STEP
- *   view <file.fai.js> --out <x.svg>    — 执行并投影输出视图 SVG（三视图/等轴测）
- *   outline <file.fai.js> --out <x.json> — 执行并输出可见轮廓折线 JSON（viewPolylines）
+ *   check <file.faijs>                 — dryRun：parse + schema + 引用预检
+ *   run <file.faijs> --out <file>      — 执行并导出 STL/STEP
+ *   view <file.faijs> --out <x.svg>    — 执行并投影输出视图 SVG（三视图/等轴测）
+ *   outline <file.faijs> --out <x.json> — 执行并输出可见轮廓折线 JSON（viewPolylines）
  *
  * 选项：
  *   --assets <dir>                      — 资产目录
@@ -408,7 +408,7 @@ export interface CliViewOptions {
   libs?: Record<string, LibNamespace>
   /** 宿主额外端口（网格包的 `csg` / `sdf` / `meshNamespace` 从这里进来）。 */
   ports?: Partial<HostPorts>
-  /** Project root for relative .fai.js imports. */
+  /** Project root for relative .faijs imports. */
   projectRoot?: string
   /** Shape variable name to project; default resolves terminals like `run`. */
   part?: string
@@ -431,9 +431,9 @@ export interface CliViewResult {
 }
 
 /**
- * Execute the `check` command: dry-run validate a .fai.js file.
+ * Execute the `check` command: dry-run validate a .faijs file.
  *
- * @param filePath - path to the .fai.js file to validate
+ * @param filePath - path to the .faijs file to validate
  * @param _opts - optional CLI check options (assets and fonts directories)
  * @returns the check result with any validation errors
  */
@@ -447,9 +447,9 @@ const ARRAY_METHOD_NAMES: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Run parse + schema + reference preflight (`runtime.check`) on a `.fai.js`
+ * Run parse + schema + reference preflight (`runtime.check`) on a `.faijs`
  * file and map the result into a CLI-check record.
- * @param filePath - Path to the `.fai.js` script to validate.
+ * @param filePath - Path to the `.faijs` script to validate.
  * @param _opts - Optional CLI options (assets/fonts directories, injected libs, extra ports).
  * @returns Check result with mapped errors and unknown-op guard info.
  */
@@ -694,9 +694,9 @@ function formatMeasurementSnapshotLine(m: ShapeMeasurement): string {
 }
 
 /**
- * Execute the `run` command: execute a .fai.js file and export STL/STEP.
+ * Execute the `run` command: execute a .faijs file and export STL/STEP.
  *
- * @param filePath - path to the .fai.js file to execute
+ * @param filePath - path to the .faijs file to execute
  * @param outPath - output file path for the exported result (extension determines format)
  * @param opts - optional run options (assets/fonts directories, injected libs)
  * @returns the run result describing success or failure
@@ -708,7 +708,7 @@ export async function cliRun(
 ): Promise<CliRunResult> {
   const code = readFileSync(filePath, 'utf-8')
   // 多文件（§4.5）：项目根缺省向上找 package.json；入口自身也有 key（相对根的路径），
-  // 否则入口在子目录时它的 `./parts/x.fai.js` 会以根为基准解析而错位。
+  // 否则入口在子目录时它的 `./parts/x.faijs` 会以根为基准解析而错位。
   const projectRoot = opts?.projectRoot ? resolve(opts.projectRoot) : findProjectRoot(filePath)
   const entryKey = projectKeyOf(projectRoot, filePath)
 
@@ -1302,13 +1302,13 @@ function selectViewShapes(
 }
 
 /**
- * Execute the `view` command: execute a .fai.js file and write view SVG(s).
+ * Execute the `view` command: execute a .faijs file and write view SVG(s).
  *
  * 投影在宿主侧进行：脚本只需建模（shape 变量或终端），CLI 调 projectView（--view，
  * 缺省 front）或 projectSheet（--sheet）把 SVG 字符串写盘。view 需要 BREP 路径——
  * 无 brep 槽的 shape，projectView 抛 E_BREP_ONLY_INPUT。
  *
- * @param filePath - path to the .fai.js file to execute
+ * @param filePath - path to the .faijs file to execute
  * @param outPath - output SVG path (multiple shapes get `<out>_<i>_<name>.svg` suffixes)
  * @param opts - optional view options (part, view/sheet, assets/fonts dirs, libs)
  * @returns the view result describing success or failure
@@ -1399,7 +1399,7 @@ interface CliOutlineOptions {
   libs?: Record<string, LibNamespace>
   /** 宿主额外端口（网格包的 `csg` / `sdf` / `meshNamespace` 从这里进来）。 */
   ports?: Partial<HostPorts>
-  /** Project root for relative .fai.js imports. */
+  /** Project root for relative .faijs imports. */
   projectRoot?: string
   /** Shape variable name to project; default resolves terminals like `run`. */
   part?: string
@@ -1468,9 +1468,9 @@ function outlinePayload(
 }
 
 /**
- * Execute the `outline` command: execute a .fai.js file and write outline JSON(s).
+ * Execute the `outline` command: execute a .faijs file and write outline JSON(s).
  *
- * @param filePath - path to the .fai.js file to execute
+ * @param filePath - path to the .faijs file to execute
  * @param outPath - output JSON path (multiple shapes get `<out>_<i>_<name>.json` suffixes)
  * @param opts - optional outline options (part, views, step, system, asset dirs)
  * @returns the outline result describing success or failure
@@ -1617,7 +1617,7 @@ function writeAssemblyStep(
   // Member name lookup tries (1) the explicit member name, then (2) the kept
   // script-variable name of the compound's i-th child — cq-compat's
   // buildAssembly passes CadQuery-style part names ("axk") while the shapes
-  // are registered under their .fai.js variable names ("shape_axk").
+  // are registered under their .faijs variable names ("shape_axk").
   if (behavior?.memberNames && behavior.memberNames.length > 0) {
     // Member Shape list (same order as memberNames) — when a member name
     // misses in brepSolids (e.g. cq libs register short names like 'axk' while
@@ -1914,7 +1914,7 @@ export async function cliMain(
     process.stderr.write('  --json <path>             (compare) write full comparison result as JSON\n')
     process.stderr.write('  --assets <dir>            Asset directory\n')
     process.stderr.write('  --fonts <dir>             Extra fonts directory\n')
-    process.stderr.write('  --project-root <dir>      Project root for relative .fai.js imports\n')
+    process.stderr.write('  --project-root <dir>      Project root for relative .faijs imports\n')
     process.stderr.write('  --include-hidden          (run) also export hidden terminals (keep/keepHidden sources; default off)\n')
     process.stderr.write('  --include-2d              (run) also export 2D-only terminals as STEP (edge/face sets; default off)\n')
     process.stderr.write('  --part <name>             (run/view/outline) export/project this terminal only (default: run writes last solid)\n')

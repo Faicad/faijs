@@ -1,10 +1,10 @@
 /**
- * determinism-cli — standalone determinism scanner for .fai.js sources and the
+ * determinism-cli — standalone determinism scanner for .faijs sources and the
  * libraries they import.
  *
- *   npx tsx packages/core/scripts/determinism-cli.ts <file.fai.js | dir> [--json]
+ *   npx tsx packages/core/scripts/determinism-cli.ts <file.faijs | dir> [--json]
  *
- * Scans each `.fai.js` (and `.fai.js` modules reachable via relative import),
+ * Scans each `.faijs` (and `.faijs` modules reachable via relative import),
  * plus the source of every `@faicad/*` library it imports, and reports any
  * non-deterministic value flowing into geometry (B-tier conservative taint).
  * The engine package `@faicad/faijs` itself is excluded — its internal
@@ -131,7 +131,7 @@ function walkDirectory(dir: string, out: string[]): void {
     if (st.isDirectory()) {
       if (entry === 'node_modules' || entry === 'dist' || entry === '.git') continue
       walkDirectory(p, out)
-    } else if (entry.endsWith('.fai.js')) {
+    } else if (entry.endsWith('.faijs')) {
       out.push(p)
     }
   }
@@ -156,14 +156,14 @@ function scanSource(code: string, file: string, ctx: ScanContext): void {
     ctx.findings.push({ file, violations: result.violations })
   }
 
-  // Recurse into imports (relative .fai.js modules and @faicad/* libraries).
+  // Recurse into imports (relative .faijs modules and @faicad/* libraries).
   for (const imp of imports) {
     const spec = imp.specifier
     const normalized = normalizeSpecifier(spec)
 
     if (isRelativeSpecifier(spec)) {
       const abs = resolve(dirname(file), spec)
-      const target = existsSync(abs) && extname(abs) === '.fai.js' ? abs : null
+      const target = existsSync(abs) && extname(abs) === '.faijs' ? abs : null
       if (target && !ctx.visited.has(target)) {
         ctx.visited.add(target)
         ctx.depth++
@@ -227,13 +227,13 @@ function main(argv: string[]): number {
   const args = argv.filter((a) => a !== '--json')
   const asJson = argv.includes('--json')
   if (args.length !== 1) {
-    console.error('usage: determinism-cli <file.fai.js | directory> [--json]')
+    console.error('usage: determinism-cli <file.faijs | directory> [--json]')
     return 2
   }
 
   const inputs = collectInputs(args[0])
   if (inputs.length === 0) {
-    console.error('determinism-cli: no .fai.js files found')
+    console.error('determinism-cli: no .faijs files found')
     return 0
   }
 

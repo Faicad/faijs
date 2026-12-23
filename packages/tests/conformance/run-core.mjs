@@ -97,7 +97,7 @@ const DEFAULT_LIBS = new Set(['registered-lib'])
 
 // ── ops ──────────────────────────────────────────────────────────────────────
 const opsDir = join(HERE, 'cases', 'ops')
-const caseFiles = new Set(existsSync(opsDir) ? readdirSync(opsDir).filter((f) => f.endsWith('.fai.js')).map((f) => f.replace(/\.fai\.js$/, '')) : [])
+const caseFiles = new Set(existsSync(opsDir) ? readdirSync(opsDir).filter((f) => f.endsWith('.faijs')).map((f) => f.replace(/\.faijs$/, '')) : [])
 const manifestOps = new Set(manifest.ops)
 const missingCases = manifest.ops.filter((n) => !caseFiles.has(n))
 const extraCases = [...caseFiles].filter((n) => !manifestOps.has(n))
@@ -105,7 +105,7 @@ const extraCases = [...caseFiles].filter((n) => !manifestOps.has(n))
 const opsItems = []
 for (const name of manifest.ops) {
   if (filter && !name.includes(filter) && !`ops/${name}`.includes(filter)) continue
-  const file = join(opsDir, `${name}.fai.js`)
+  const file = join(opsDir, `${name}.faijs`)
   if (!existsSync(file)) {
     opsItems.push({ id: `ops/${name}`, name, status: 'failed', detail: 'missing case file' })
     continue
@@ -124,12 +124,12 @@ for (const name of manifest.ops) {
 
 // ── syntax ───────────────────────────────────────────────────────────────────
 const synDir = join(HERE, 'cases', 'syntax')
-const synIds = existsSync(synDir) ? readdirSync(synDir).filter((f) => f.endsWith('.fai.js')).map((f) => f.replace(/\.fai\.js$/, '')).sort() : []
+const synIds = existsSync(synDir) ? readdirSync(synDir).filter((f) => f.endsWith('.faijs')).map((f) => f.replace(/\.faijs$/, '')).sort() : []
 const syntaxItems = []
 for (const id of synIds) {
   if (filter && !id.includes(filter)) continue
   const meta = JSON.parse(readFileSync(join(synDir, `${id}.json`), 'utf8'))
-  const code = readFileSync(join(synDir, `${id}.fai.js`), 'utf8')
+  const code = readFileSync(join(synDir, `${id}.faijs`), 'utf8')
   const unsupportedReq = (meta.requires ?? []).find((r) => !DEFAULT_LIBS.has(r))
   if (unsupportedReq) {
     syntaxItems.push({ id: `syntax/${id}`, id0: id, feature: meta.feature, kind: meta.kind, doc: meta.doc, status: 'gap', detail: `requires ${unsupportedReq}`, expect: meta.expect })

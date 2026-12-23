@@ -29,7 +29,7 @@ describe('segments 与布尔成本扫描探针（brepkit，perf 专用）', () =
     const k = raw()
 
     // head: sphere r=10 → 非等比 [0.9,1,1.15]；eye: sphere r=2.4 → [1,0.7,1] → 平移
-    // （与 face.fai.js 前两个 subtract 输入一致）。raw 内核 transformSolid 是原地
+    // （与 face.faijs 前两个 subtract 输入一致）。raw 内核 transformSolid 是原地
     // 修改，需先 copySolid 再变换（与引擎适配层同构）。
     const headWithSeg = (seg: number) => {
       const h = k.makeSphere(10, seg)

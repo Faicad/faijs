@@ -1,5 +1,5 @@
 /**
- * fai_drill_tapper e2e (.fai.js, BREP/OCCT) — 两串攻丝孔端到端 round-trip
+ * fai_drill_tapper e2e (.faijs, BREP/OCCT) — 两串攻丝孔端到端 round-trip
  *
  * 覆盖（真实 OCCT，beforeAll registerOcctBrepEngine，editor runtime brep 模式）：
  * - fixture 脚本（box + fai_drill 参照 + fai_drill_tapper）经完整 cad-runtime 执行：
@@ -37,7 +37,7 @@ beforeAll(async () => {
   await registerOcctBrepEngine()
 }, 120000)
 
-const FIXTURE = join(fileURLToPath(new URL('.', import.meta.url)), 'tapper-tapped-hole.fai.js')
+const FIXTURE = join(fileURLToPath(new URL('.', import.meta.url)), 'tapper-tapped-hole.faijs')
 
 function volumeOf(result: ExecutionResult, part: 'ref' | 'tapped'): number {
   const kernel = result.brepChain.kernel as BrepEngineApi

@@ -9,7 +9,7 @@
  * 落在 z = 2h，于是 STL 对比的 bbox/IoU 崩掉。修复见 `src/brep/brep-ops.ts` 的
  * `isSimilarityAffine` / `applyAffineBrep`。
  *
- * 用例代码内联而非放 `.fai.js` 文件：`transforms/` 目录被 `transforms.test.ts`
+ * 用例代码内联而非放 `.faijs` 文件：`transforms/` 目录被 `transforms.test.ts`
  * 以 **旧 mesh 模式**全量遍历（该模式已随 2026-12-15 分面废除），而这里的用例依赖 brep-only 的 `profile`/`extrude`，
  * 放成 fixture 会让那个遍历报 `E_MESH_UNSUPPORTED`。
  *
@@ -43,7 +43,7 @@ const PROFILE = `cad.profile({ contours: [
 ] })`
 
 /**
- * 执行一段 .fai.js 并返回最后一个产物的网格 Z 范围。
+ * 执行一段 .faijs 并返回最后一个产物的网格 Z 范围。
  * @param tail - 接在 `profile` + `extrude` 之后的语句序列。
  * @param outName - 要取回的产物变量名。
  * @returns 网格顶点（按索引实际引用）的 Z 范围。

@@ -1,14 +1,14 @@
-# faijs `.fai.zip` 容器格式规范
+# faijs `.fai` 容器格式规范
 
 [English](fai-zip-format.md) | 中文
 
-> 定位：本文档是 `.fai.zip` 容器格式的**规范** —— faijs 模型图的打包格式。它定义归档规则、成员模型（必填、条件必填、可选）、`manifest.json` schema、入口与模块解析、数据成员与资产成员、合格读取方与写入方的义务，以及版本策略。格式与实现无关：任何第三方可以只依据本文档实现自己的读取方或写入方。
+> 定位：本文档是 `.fai` 容器格式的**规范** —— faijs 模型图的打包格式。它定义归档规则、成员模型（必填、条件必填、可选）、`manifest.json` schema、入口与模块解析、数据成员与资产成员、合格读取方与写入方的义务，以及版本策略。格式与实现无关：任何第三方可以只依据本文档实现自己的读取方或写入方。
 >
-> 相邻：[`docs/api-contract.zh.md`](api-contract.zh.md) 是接口契约（脚本 API、宿主注入、执行）；[`docs/language-design.zh.md`](language-design.zh.md) 是 `.fai.js` 语言与增量执行契约；[`docs/reproducibility-contract.zh.md`](reproducibility-contract.zh.md) 是几何确定性契约；[`docs/ops-api-inventory.zh.md`](ops-api-inventory.zh.md) 是 op 手册。本文档不追踪开发计划与缺陷，也不引用 `docs/plans/` 文档。
+> 相邻：[`docs/api-contract.zh.md`](api-contract.zh.md) 是接口契约（脚本 API、宿主注入、执行）；[`docs/language-design.zh.md`](language-design.zh.md) 是 `.faijs` 语言与增量执行契约；[`docs/reproducibility-contract.zh.md`](reproducibility-contract.zh.md) 是几何确定性契约；[`docs/ops-api-inventory.zh.md`](ops-api-inventory.zh.md) 是 op 手册。本文档不追踪开发计划与缺陷，也不引用 `docs/plans/` 文档。
 
 ## 1. 范围与合格性
 
-`.fai.zip` 容器打包一个或多个**模型**：每个模型是一份 faijs 入口脚本，外加记录"脚本推不出来那部分内容"的数据成员（可选）。容器同时携带这些脚本引用到的文件字节与资产字节。它是多文件 faijs 工程的打包格式，也是 faijs 唯一定义的容器格式。
+`.fai` 容器打包一个或多个**模型**：每个模型是一份 faijs 入口脚本，外加记录"脚本推不出来那部分内容"的数据成员（可选）。容器同时携带这些脚本引用到的文件字节与资产字节。它是多文件 faijs 工程的打包格式，也是 faijs 唯一定义的容器格式。
 
 **必须**（MUST）、**不得**（MUST NOT）、**应当**（SHOULD）、**可以**（MAY）为规范用语。合格性按角色定义，不按具体实现定义：
 
@@ -21,9 +21,9 @@
 
 ## 2. 容器与成员命名
 
-容器是一个文件名以 `.fai.zip` 结尾的 ZIP 归档。除此之外没有任何东西标识它：后缀是命名约定，真正的标识是 `manifest.json`（§4）。
+容器是一个文件名以 `.fai` 结尾的 ZIP 归档。除此之外没有任何东西标识它：后缀是命名约定，真正的标识是 `manifest.json`（§4）。
 
-成员路径**必须**用 `/` 作分隔符，**必须**是相对路径，且**不得**含前导 `/`、盘符、`..` 段或反斜杠。成员路径是 UTF-8 且区分大小写：`model/Plate.fai.js` 与 `model/plate.fai.js` 是两个不同的成员。
+成员路径**必须**用 `/` 作分隔符，**必须**是相对路径，且**不得**含前导 `/`、盘符、`..` 段或反斜杠。成员路径是 UTF-8 且区分大小写：`model/Plate.faijs` 与 `model/plate.faijs` 是两个不同的成员。
 
 成员**可以**使用格式允许的任意 ZIP 压缩方式（store、deflate）；读取方**必须**两者都接受。不支持加密成员：写入方**不得**写出加密成员，读取方遇到加密成员**必须**报错，而不是索要口令。资源上限（归档大小、成员数量、解压后大小）由实现自定；强制上限的读取方**必须**报错并指明该上限，而不是部分加载一个容器。
 
@@ -34,7 +34,7 @@
 | 成员 | 类别 | 缺失时的读取方义务 |
 |---|---|---|
 | `manifest.json` | 必填 | 报错。没有可读 manifest 的容器不是容器 |
-| `model/**/*.fai.js` | 必填 | `models[].entry` 指名的成员缺失报错；其余 `.fai.js` 成员构成模块图（§5） |
+| `model/**/*.faijs` | 必填 | `models[].entry` 指名的成员缺失报错；其余 `.faijs` 成员构成模块图（§5） |
 | `data/**` | 条件必填 | `models[].data` 指名的成员缺失报错；该命名空间下的其它成员不要求存在 |
 | `files/**` | 条件必填 | 模型脚本引用了该成员的 key 时缺失报错（§7）；否则不要求存在 |
 | `assets/**` | 条件必填 | 模型脚本引用了该成员的 key 时缺失报错（§7）；否则不要求存在 |
@@ -56,8 +56,8 @@ manifest 是一个 UTF-8 JSON 对象：
   "format": 3,
   "units": "mm",
   "models": [
-    { "id": "plate", "entry": "model/plate.fai.js", "label": "Plate", "data": "data/plate.json" },
-    { "id": "bracket", "entry": "model/bracket.fai.js" }
+    { "id": "plate", "entry": "model/plate.faijs", "label": "Plate", "data": "data/plate.json" },
+    { "id": "bracket", "entry": "model/bracket.faijs" }
   ],
   "active": "plate",
 
@@ -98,13 +98,13 @@ manifest 是一个 UTF-8 JSON 对象：
 
 **模型**是一份入口脚本，外加一份数据成员（若已声明）。模型是宿主列出、执行、切换的单位；`models` 是完整清单，`model/` 下未被 `models[]` 指名的成员不是模型。
 
-**模块**是 `model/` 下任何 `.fai.js` 成员。成员的**模块 key** 是它在容器内相对 `model/` 的路径：`model/plate.fai.js` 的 key 是 `plate.fai.js`，`model/parts/a.fai.js` 的 key 是 `parts/a.fai.js`。
+**模块**是 `model/` 下任何 `.faijs` 成员。成员的**模块 key** 是它在容器内相对 `model/` 的路径：`model/plate.faijs` 的 key 是 `plate.faijs`，`model/parts/a.faijs` 的 key 是 `parts/a.faijs`。
 
 规则：
 
-1. 每个 `models[].entry` **必须**是 `model/` 下以 `.fai.js` 结尾的成员。
-2. 模块内的相对 import 说明符以引入方的 key 为基准解析：`./x.fai.js` 与 `../x.fai.js` 相对引入方所在目录，前导 `/` 表示从 `model/` 根开始的 key。解析会消解 `.` 与 `..` 段，得到一个模块 key。脚本文本与 import 语法由 [`docs/language-design.zh.md`](language-design.zh.md) 负责。
-3. 解析结果不是 `model/` 下真实存在的 `.fai.js` 成员时，**必须**报错。裸说明符（不以 `.`、`..` 或 `/` 开头）根本不指向容器成员：它是库引用，而库不属于本规范。
+1. 每个 `models[].entry` **必须**是 `model/` 下以 `.faijs` 结尾的成员。
+2. 模块内的相对 import 说明符以引入方的 key 为基准解析：`./x.faijs` 与 `../x.faijs` 相对引入方所在目录，前导 `/` 表示从 `model/` 根开始的 key。解析会消解 `.` 与 `..` 段，得到一个模块 key。脚本文本与 import 语法由 [`docs/language-design.zh.md`](language-design.zh.md) 负责。
+3. 解析结果不是 `model/` 下真实存在的 `.faijs` 成员时，**必须**报错。裸说明符（不以 `.`、`..` 或 `/` 开头）根本不指向容器成员：它是库引用，而库不属于本规范。
 4. 入口选择是静态的：激活模型是 `models[].id === active`，`active` 缺省时为 `models[0]`。读取方**不得**按文件名模式、成员顺序或时间戳选择入口。
 5. 执行一个模型**不得**需要 `model/**`、`files/**`、`assets/**` 与该模型自己的数据成员之外的东西。多个模型**可以**共用模块与资产，**不得**共用一个数据成员。
 
@@ -155,7 +155,7 @@ manifest 是一个 UTF-8 JSON 对象：
 
 ### 8.2 FCStd 转换约定
 
-FCStd → `.fai.zip` 转换器会写出额外的成员，用于记录一次转换的保真情况。它们是该转换器的约定，不是对任何其它写入方的要求；没有它们的容器同样是合格的。
+FCStd → `.fai` 转换器会写出额外的成员，用于记录一次转换的保真情况。它们是该转换器的约定，不是对任何其它写入方的要求；没有它们的容器同样是合格的。
 
 烘焙载体没有 mesh 解析器，因此查看方必须运行 BREP 执行链；这是执行 SDK 的**默认必需链**，不由容器逐个声明（无 `manifest.requiresBrep` 字段）。
 
@@ -198,18 +198,18 @@ FCStd → `.fai.zip` 转换器会写出额外的成员，用于记录一次转�
 ## 12. 最小合格容器
 
 ```
-example.fai.zip
+example.fai
 ├── manifest.json
 └── model/
-    └── plate.fai.js
+    └── plate.faijs
 ```
 
 ```json
 {
   "format": 3,
   "units": "mm",
-  "models": [{ "id": "plate", "entry": "model/plate.fai.js" }]
+  "models": [{ "id": "plate", "entry": "model/plate.faijs" }]
 }
 ```
 
-这个容器只有一个模型、没有数据成员、没有资产。合格的读取方以它为激活模型执行 `model/plate.fai.js` 并重建其几何；合格的读取方同样能加载在此基础上加了任意可选成员的同一容器，并保持没有它们时的模型、几何与身份不变。
+这个容器只有一个模型、没有数据成员、没有资产。合格的读取方以它为激活模型执行 `model/plate.faijs` 并重建其几何；合格的读取方同样能加载在此基础上加了任意可选成员的同一容器，并保持没有它们时的模型、几何与身份不变。

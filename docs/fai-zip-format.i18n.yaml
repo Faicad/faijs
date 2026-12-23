@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/fai-zip-format.md
-fai-zip-format.md: d5fd37e916ba0b38e1d26cfe57225deb3eea247f
-fai-zip-format.zh.md: f03669a85cdadb46e4b0a24ea9b1de4ec3ffae7e
+fai-zip-format.md: 8084cbd30421c7fa7f95debd03f9968e0a3e9b66
+fai-zip-format.zh.md: 460d8b4971b9fef4d9c63a03dc3e749eab956b83

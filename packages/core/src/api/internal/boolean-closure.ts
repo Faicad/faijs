@@ -31,7 +31,7 @@ import { meshClosure } from './mesh-closure'
 
 // ── 开关 ────────────────────────────────────────────────────────────────────
 // 默认关闭：避免影响非 OpenSCAD 调用方（尤其是 101 个 `import()` 用例里的合法开放
-// 网格）。仅由 OpenSCAD 翻译的 `.fai.js` 在文件头 `cad.setBooleanOperandValidation(true)`
+// 网格）。仅由 OpenSCAD 翻译的 `.faijs` 在文件头 `cad.setBooleanOperandValidation(true)`
 // 打开。
 
 let booleanOperandValidation = false

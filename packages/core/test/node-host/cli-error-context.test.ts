@@ -26,7 +26,7 @@ afterAll(() => {
 
 /** 写出脚本并跑失败路径，返回 CLI 的错误文案。 */
 async function failureText(lines: string[]): Promise<string> {
-  const file = join(workDir, `case-${Math.random().toString(36).slice(2)}.fai.js`)
+  const file = join(workDir, `case-${Math.random().toString(36).slice(2)}.faijs`)
   writeFileSync(file, lines.join('\n'), 'utf-8')
   const result = await cliRun(file, join(workDir, 'out.step'))
   expect(result.ok, `script should fail: ${lines.join(' | ')}`).toBe(false)

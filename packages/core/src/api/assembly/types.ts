@@ -2,7 +2,7 @@
  * api/assembly/types — 装配约束的 faijs 侧类型（P1，方案 §5.2/§5.3）
  *
  * 设计约束（方案 §5.1）：
- * - C1 可序列化：约束参数全部 JSON 安全，写进 .fai.js 文本、跨重放指认同一实体。
+ * - C1 可序列化：约束参数全部 JSON 安全，写进 .faijs 文本、跨重放指认同一实体。
  * - C4 a 是参考（reference）、b 是从动（dependent）：移动 b 去贴合 a。
  * - C6 派生值不入库：约束对象不存 transform。
  *

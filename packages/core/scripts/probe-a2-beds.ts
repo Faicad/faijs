@@ -20,7 +20,7 @@ import { getBrepApi } from '../src/brep/handle-bridge.js'
 import { brepOf } from '../src/shape.js'
 import { HASH_UPPER_BOUND } from '../src/brep/face-evolution.js'
 
-const ZIP = 'D:/Faicad/fcstd-port/out/per-file/Beds/product.fai.zip'
+const ZIP = 'D:/Faicad/fcstd-port/out/per-file/Beds/product.fai'
 const BASE_VAR = process.argv[2] ?? 'part28'
 
 const { manifest, activeModel, loader, assets } = openContainer(new Uint8Array(readFileSync(ZIP)))

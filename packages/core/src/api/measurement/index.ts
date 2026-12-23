@@ -3,7 +3,7 @@
  *
  * 补齐 §1.5 的反向缺口：BrepEngineApi 的 L1 测量面（getSurfaceArea / getLength）
  * 在脚本面此前没有任何入口——脚本里量不出面积、长度。本模块提供两个**中立**测量
- * op（走 getBrepApi() 的 L1 契约面，occt / brepkit / 小程序端同一份 .fai.js 都可跑）：
+ * op（走 getBrepApi() 的 L1 契约面，occt / brepkit / 小程序端同一份 .faijs 都可跑）：
  *   - area(shape)         → 表面积（getSurfaceArea）；
  *   - length(shape)       → 边长/线长（getLength）；
  *   - volume(shape)       → 体积（getVolume）；
@@ -104,7 +104,7 @@ export async function centerOfMass(shape: Shape): Promise<BrepVec3> {
 
 // ── 几何查询（2026-12-04，F4）──
 //
-// 为什么要这五条：执行完一段 .fai.js，形状的「多大、长什么样、是不是实体」是程序
+// 为什么要这五条：执行完一段 .faijs，形状的「多大、长什么样、是不是实体」是程序
 // **自己能算出来**的事实（链上就有内核）。没有这五个出口时，这套事实只能由上层把
 // 整段代码丢给 AI 去猜，或让脚本作者手写 `cad.volume(...)` 再打印——前者白烧 token，
 // 后者把测量写进模型本身。它们是中立的 L1 直读，occt / brepkit 同口径。

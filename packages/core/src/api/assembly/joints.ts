@@ -1,7 +1,7 @@
 /**
  * api/assembly/joints — 运动副声明与运动学解算（P3）
  *
- * JointSpec 是 .fai.js 可序列化子集（派生字段 dofs 由 brepjs 工厂构造，
+ * JointSpec 是 .faijs 可序列化子集（派生字段 dofs 由 brepjs 工厂构造，
  * 与 brepjs Joint.dofs 的组合顺序对齐：cylindrical → [rotation, translation]、
  * planar → [u, v, rotation]、spherical → [x, y, z]）。
  *
@@ -44,7 +44,7 @@ import {
 import type { AssemblyTransform } from '../../runtime-state'
 import type { AssemblyVec3 } from './types'
 
-// ── JointSpec（.fai.js 可序列化子集）──
+// ── JointSpec（.faijs 可序列化子集）──
 
 /** 运动副类型：P3 首期只实现 revolute / prismatic。 */
 export type JointType = 'revolute' | 'prismatic' | 'cylindrical' | 'planar' | 'spherical'
@@ -63,14 +63,14 @@ export interface JointDofSpec {
 }
 
 /**
- * 可序列化运动副声明（.fai.js 对象字面量）。派生字段（dofs）由 buildJoint 内
+ * 可序列化运动副声明（.faijs 对象字面量）。派生字段（dofs）由 buildJoint 内
  * brepjs 工厂构造——脚本里只写纯数据。
  */
 export interface JointSpec {
   type: JointType
   /**
    * 参考体（不动）；child 相对它运动。必须是 members 里的**变量名**（字符串——
-   * `.fai.js` 可序列化子集；members 也是字符串名数组）。buildKinematicTree
+   * `.faijs` 可序列化子集；members 也是字符串名数组）。buildKinematicTree
    * 校验二者 ∈ members。
    */
   parent: string

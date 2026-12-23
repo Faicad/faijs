@@ -136,7 +136,7 @@ describe('P0-1: unitRanges + endLine', () => {
 // ── M6: 语句分隔契约（钉住「; 与换行等价」的实测结论） ──
 //
 // GOTCHA: 曾有下游把「一行里用 `;` 分隔多条语句」误判成「首条之后被静默截断」，
-// 进而推断 `.fai.js` 是「换行分隔」语言。实测（0.29.5 / 0.29.6 一致）不成立：
+// 进而推断 `.faijs` 是「换行分隔」语言。实测（0.29.5 / 0.29.6 一致）不成立：
 // 语句切分由 acorn 完成，`;` 与换行在语法层等价。真正会抛错的是「单行无分隔符」，
 // 那是正确的 JS 行为，不是静默截断。本组钉住该契约，防止误判卷土重来。
 
@@ -546,7 +546,7 @@ for (const backend of BACKENDS) {
     it('含相对 import → full + relative-imports（G4）', async () => {
       const rt = makeRuntime('mesh', backend)
       await rt.execute(code)
-      const newCode = `import helper from './helper.fai.js'\n${code}`
+      const newCode = `import helper from './helper.faijs'\n${code}`
       const r = await rt.update(code, newCode)
       expect(r.execution.path).toBe('full')
       expect(r.execution.reason).toBe('relative-imports')

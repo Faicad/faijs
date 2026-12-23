@@ -1,7 +1,7 @@
 /**
  * case09 circular fan mounting plate：occt vs smlib 双引擎执行对账
  *
- * 语料来自 drawing/.tmp-case09-deep/part.fai.js（用户提供的真实失败案例）。
+ * 语料来自 drawing/.tmp-case09-deep/part.faijs（用户提供的真实失败案例）。
  * 内联为长期测试：复合体 + 字符串选择器 fillet 在两引擎下的行为必须被钉住。
  *
  * 实测结论（2026-11-21）：

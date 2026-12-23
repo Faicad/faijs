@@ -27,7 +27,7 @@
  * 第三、四条正是本文件的序列化设计目标：`wall:3` 在 profile 边数变化后**仍然是第 3 条边**
  * （不是"第 3 张面"这种随面序漂移的地址），且 `replica[2]/hole:1/wall:3` 可逐层分解回结构。
  *
- * ## 序列化（进 `.fai.js` 的参数）
+ * ## 序列化（进 `.faijs` 的参数）
  *
  * ```
  * semantic   top                        （裸名）
@@ -41,7 +41,7 @@
  *
  * `parseRoleName` 与 `formatRoleName` **互为逆**（值级 round-trip），
  * 且 `parseRoleName` 是**单射**的（不接受前导零、不接受保留字作 semantic）——
- * 否则两个不同的 RoleName 会序列化成同一个串，`.fai.js` 里的引用会静默指向错的面。
+ * 否则两个不同的 RoleName 会序列化成同一个串，`.faijs` 里的引用会静默指向错的面。
  */
 
 /** 结构关键字：出现在串首即被解释成结构 kind，故不得作为 semantic 名。 */
@@ -148,7 +148,7 @@ function assertOpName(op: string): void {
 }
 
 /**
- * 把一个 `RoleName` 序列化成进 `.fai.js` 的串。
+ * 把一个 `RoleName` 序列化成进 `.faijs` 的串。
  *
  * 结果**不含 origin**：身份是 `(StmtId, RoleName)` 两元组，串只承载后半。
  *
@@ -221,7 +221,7 @@ function readBalancedParen(text: string): { inner: string; rest: string } | null
 /**
  * 把串解析回 `RoleName`（`formatRoleName` 的逆）。非法输入返回 `null`，不抛错。
  *
- * 只返回 `null` 而不抛错，是因为解析发生在读 `.fai.js` 参数时：
+ * 只返回 `null` 而不抛错，是因为解析发生在读 `.faijs` 参数时：
  * 调用方需要区分「这不是一个 role 串」（→ 走迁移器/报缺失）与「这是坏的 role 串」。
  *
  * @param text - the wire form.

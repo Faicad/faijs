@@ -35,24 +35,24 @@ describe('@faicad/faijs/node export surface', () => {
 })
 
 describe('createFsProjectLoader', () => {
-  it('lists .fai.js modules as sorted POSIX relative keys and reads source verbatim', async () => {
+  it('lists .faijs modules as sorted POSIX relative keys and reads source verbatim', async () => {
     const root = makeTempDir()
     mkdirSync(join(root, 'parts', 'sub'), { recursive: true })
-    writeFileSync(join(root, 'main.fai.js'), 'export const a = 1')
-    writeFileSync(join(root, 'parts', 'sub', 'gear.fai.js'), 'export const b = 2')
+    writeFileSync(join(root, 'main.faijs'), 'export const a = 1')
+    writeFileSync(join(root, 'parts', 'sub', 'gear.faijs'), 'export const b = 2')
     writeFileSync(join(root, 'readme.md'), 'not a module')
     writeFileSync(join(root, 'parts', 'helper.js'), 'wrong extension')
 
     const loader = createFsProjectLoader(root)
-    expect(loader.listModules()).toEqual(['main.fai.js', 'parts/sub/gear.fai.js'])
-    await expect(loader.readSource('main.fai.js')).resolves.toBe('export const a = 1')
-    await expect(loader.readSource('parts/sub/gear.fai.js')).resolves.toBe('export const b = 2')
+    expect(loader.listModules()).toEqual(['main.faijs', 'parts/sub/gear.faijs'])
+    await expect(loader.readSource('main.faijs')).resolves.toBe('export const a = 1')
+    await expect(loader.readSource('parts/sub/gear.faijs')).resolves.toBe('export const b = 2')
   })
 
   it('rejects keys escaping the project root', async () => {
     const root = makeTempDir()
     const loader = createFsProjectLoader(root)
-    await expect(loader.readSource('../outside.fai.js')).rejects.toThrow(/escapes the project root/)
+    await expect(loader.readSource('../outside.faijs')).rejects.toThrow(/escapes the project root/)
   })
 })
 
@@ -62,10 +62,10 @@ describe('findProjectRoot / projectKeyOf', () => {
     writeFileSync(join(root, 'package.json'), '{}')
     const nested = join(root, 'src', 'deep')
     mkdirSync(nested, { recursive: true })
-    const entry = join(nested, 'assembly.fai.js')
+    const entry = join(nested, 'assembly.faijs')
     writeFileSync(entry, 'export const part = 1')
 
     expect(findProjectRoot(entry)).toBe(root)
-    expect(projectKeyOf(root, entry)).toBe('src/deep/assembly.fai.js')
+    expect(projectKeyOf(root, entry)).toBe('src/deep/assembly.faijs')
   })
 })

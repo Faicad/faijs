@@ -1,7 +1,7 @@
 /**
  * 椭球 vs scale3d(sphere) 布尔探针（性能实验，非 CI 常驻断言）。
  *
- * 背景：face.fai.js 里 head/eye/mouth/ear 都是 `scale3d(sphere)` 产物。scale3d
+ * 背景：face.faijs 里 head/eye/mouth/ear 都是 `scale3d(sphere)` 产物。scale3d
  * 非等比走 generalTransform（brepkit = copySolid + transformSolid），把解析球面
  * 变成 NURBS，布尔求交走数值路径 → subtract 一次 ~14s、union 一次 ~14s（占端侧
  * execute 31.9s 的 ~88%）。brepkit 4.1.49 有原生 `makeEllipsoid(rx,ry,rz)` ——

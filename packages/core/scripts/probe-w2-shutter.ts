@@ -13,11 +13,11 @@ import { getBrepApi } from '../src/brep/handle-bridge.js'
 import { brepOf } from '../src/shape.js'
 import { HASH_UPPER_BOUND } from '../src/brep/face-evolution.js'
 
-const ZIP = process.argv[2] ?? 'D:/Faicad/fcstd-port/out/per-file/1611e46855ab-Double doors with shutters_ transom and/product.fai.zip'
+const ZIP = process.argv[2] ?? 'D:/Faicad/fcstd-port/out/per-file/1611e46855ab-Double doors with shutters_ transom and/product.fai'
 const BASE_VAR = 'part21'
 
 const members = unzipSync(new Uint8Array(readFileSync(ZIP)))
-const full = strFromU8(members['model/main.fai.js']!)
+const full = strFromU8(members['model/main.faijs']!)
 const cut = full.split('\n').findIndex((l) => l.includes('cad.fillet('))
 if (cut < 0) throw new Error('no cad.fillet statement found')
 const code = full.split('\n').slice(0, cut).join('\n')

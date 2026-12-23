@@ -2,7 +2,7 @@
  * 装配运动副 e2e（J12，方案 §3.4 / §3.3 宿主消费）
  *
  * 锁定：
- * - J12a：含 joints+drive 的 `.fai.js` 重放 → `ExecutionResult.kinematics` 与库面直调
+ * - J12a：含 joints+drive 的 `.faijs` 重放 → `ExecutionResult.kinematics` 与库面直调
  *   `solveKinematics` 逐成员一致（position / rotation，rotation 为 faijs [x,y,z,w]）。
  * - J12b：module 与 direct 双执行器（R11② 同源纪律）产出同一 kinematics。
  * - J12c：仅 constraints（无 joints）→ `ExecutionResult.kinematics` 留空（undefined），
@@ -106,7 +106,7 @@ afterEach(() => {
   for (const rt of runtimes.splice(0)) rt.dispose()
 })
 
-describe('J12: ExecutionResult.kinematics（.fai.js 重放）', () => {
+describe('J12: ExecutionResult.kinematics（.faijs 重放）', () => {
   it('J12a：e2e 重放的 kinematics 与库面直调 solveKinematics 逐成员一致', async () => {
     const rt = track(moduleRuntime())
     const result = await rt.execute(FIXTURE)

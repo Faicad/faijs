@@ -53,7 +53,7 @@ function scriptFile(name: string, lines: string[]): string {
 
 describe('S6 check 期草图校验', () => {
   it('S6-1 字段名写错 → 退出码非 0，消息点出未知字段并给修法', async () => {
-    const file = scriptFile('bad-field.fai.js', [
+    const file = scriptFile('bad-field.faijs', [
       'let sk = cad.beginSketch("XY")',
       'sk.rect({ w: 60, hegith: 40 })',
       'let f = sk.build()',
@@ -66,7 +66,7 @@ describe('S6 check 期草图校验', () => {
   })
 
   it('S6-1b 位置参数缺位 / 未知方法名同样在 check 期红', async () => {
-    const missing = scriptFile('missing-arg.fai.js', [
+    const missing = scriptFile('missing-arg.faijs', [
       'let sk = cad.beginSketch("XY")',
       'sk.rect(60)',
     ])
@@ -74,7 +74,7 @@ describe('S6 check 期草图校验', () => {
     expect(missingResult.code).not.toBe(0)
     expect(missingResult.stderr).toContain('E_SKETCHC_SHAPE_BAD_PARAM')
 
-    const unknown = scriptFile('unknown-method.fai.js', [
+    const unknown = scriptFile('unknown-method.faijs', [
       'let sk = cad.beginSketch("XY")',
       'sk.rectt(60, 40)',
     ])
@@ -84,7 +84,7 @@ describe('S6 check 期草图校验', () => {
   })
 
   it('S6-2 正确脚本 → 退出码 0，输出含 sketch: 与 plan: 两行', async () => {
-    const file = scriptFile('ok.fai.js', [
+    const file = scriptFile('ok.faijs', [
       'let sk = cad.beginSketch("XY")',
       'sk.rect(60, 40)',
       'sk.circle(5, { hole: true })',
@@ -99,7 +99,7 @@ describe('S6 check 期草图校验', () => {
   })
 
   it('动态参数（变量）不猜数字：摘要打 `?`，且不误报错', async () => {
-    const file = scriptFile('dynamic.fai.js', [
+    const file = scriptFile('dynamic.faijs', [
       'let w = 60',
       'let sk = cad.beginSketch("XY")',
       'sk.rect(w, 40)',
@@ -112,7 +112,7 @@ describe('S6 check 期草图校验', () => {
   })
 
   it('只有定位是引用时不丢已知尺寸：句柄引用写成 at，摘要仍报 r5，plan 数 1', async () => {
-    const file = scriptFile('handle-ref.fai.js', [
+    const file = scriptFile('handle-ref.faijs', [
       'let sk = cad.beginSketch("XY")',
       'let r = sk.rect(60, 40)',
       'sk.circle(5, { at: r.corner(2), hole: true })',
@@ -126,7 +126,7 @@ describe('S6 check 期草图校验', () => {
   })
 
   it('缺的那个字段恰好是变量时不算错，摘要只把那一位降级成 `?`', async () => {
-    const file = scriptFile('dynamic-field.fai.js', [
+    const file = scriptFile('dynamic-field.faijs', [
       'let depth = 40',
       'let sk = cad.beginSketch("XY")',
       'sk.rect({ w: 60, d: depth })',

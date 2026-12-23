@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "faijsVersion": "0.51.2",
-  "description": "faijs conformance surface snapshot: every script-face cad.* symbol has exactly one minimal case under cases/ops/<name>.fai.js; syntax cases live under cases/syntax/<id>.fai.js with <id>.json metadata.",
+  "description": "faijs conformance surface snapshot: every script-face cad.* symbol has exactly one minimal case under cases/ops/<name>.faijs; syntax cases live under cases/syntax/<id>.faijs with <id>.json metadata.",
   "ops": [
     "box",
     "sphere",

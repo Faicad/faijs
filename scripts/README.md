@@ -6,7 +6,7 @@ This repository keeps two kinds of scripts in separate homes:
 
 | Kind | Location | Purpose |
 |---|---|---|
-| Third-party entry | `packages/core/scripts/faijs-cli.ts` | The only script meant for external callers (bin-like entry). Thin shell over `cliMain` from `packages/core/src/node-host/cli.ts`; run with `npx tsx packages/core/scripts/faijs-cli.ts <check\|run\|view> <file.fai.js> [options]`. |
+| Third-party entry | `packages/core/scripts/faijs-cli.ts` | The only script meant for external callers (bin-like entry). Thin shell over `cliMain` from `packages/core/src/node-host/cli.ts`; run with `npx tsx packages/core/scripts/faijs-cli.ts <check\|run\|view> <file.faijs> [options]`. |
 | Repo-internal | `scripts/` and `packages/core/scripts/gen-*` | CI, doc gates, translation tooling, generators, and dev utilities. Never referenced by external callers. |
 
 ## Third-party entry

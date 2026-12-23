@@ -1,4 +1,4 @@
-// W2 type-2 runtime probe: run the FULL reconverted Body.fai.js (with the new
+// W2 type-2 runtime probe: run the FULL reconverted Body.faijs (with the new
 // Profile-link + face-attachment placements) and verify the fillet's Edge32
 // reference resolves and the body builds. Usage:
 //   npx tsx packages/core/scripts/probe-w2-run.ts [zip]
@@ -11,10 +11,10 @@ import { initOcctWasm } from '../src/occt-kernel/occtKernel.js';
 import { getBrepApi } from '../src/brep/handle-bridge.js';
 import { brepOf } from '../src/shape.js';
 
-const ZIP = process.argv[2] ?? 'D:/Faicad/fcstd-port/.tmp-wallhung-reconv.fai.zip';
+const ZIP = process.argv[2] ?? 'D:/Faicad/fcstd-port/.tmp-wallhung-reconv.fai';
 
 const members = unzipSync(new Uint8Array(readFileSync(ZIP)));
-const full = strFromU8(members['model/Body.fai.js']!);
+const full = strFromU8(members['model/Body.faijs']!);
 
 await initOcctWasm();
 const scratch = join('D:/Faicad/faijs/.tmp-w2-run');

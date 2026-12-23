@@ -6,7 +6,7 @@
  * openFaiZip(bytes, { wasm: { occtUrl, manifoldUrl } })
  * ```
  *
- * Given a project `.fai.zip` byte buffer and the two engine wasm URLs, this
+ * Given a project `.fai` byte buffer and the two engine wasm URLs, this
  * reads the container, resolves the active (or requested) model, executes it
  * through `@faicad/faijs` (`createRuntime` over the container's own module
  * graph), and returns structured, tessellated mesh data plus provenance.
@@ -92,14 +92,14 @@ function containerAssetResolver(assets: Record<string, Uint8Array>): AssetResolv
     async resolveByKey(key: string) {
       const bytes = assets[key]
       if (bytes === undefined) {
-        throw new Error(`[faijs-viewer] asset key "${key}" is not present in this .fai.zip`)
+        throw new Error(`[faijs-viewer] asset key "${key}" is not present in this .fai`)
       }
       const copy = new Uint8Array(bytes)
       return { bytes: copy.buffer as ArrayBuffer, format: 'brp' }
     },
     async resolveFile(_path: string) {
       throw new Error(
-        '[faijs-viewer] resolveFile is unavailable — a .fai.zip is self-contained; load assets by key (`cad.load`) instead.',
+        '[faijs-viewer] resolveFile is unavailable — a .fai is self-contained; load assets by key (`cad.load`) instead.',
       )
     },
     async resolveUrl(url: string) {
@@ -171,7 +171,7 @@ export async function ensureSketchSolver(opts: { sketch?: SketchSolverOptions })
     setSketchSolverInitFn(async () => createPlanegcsSolver({ wasmBytes }))
   } catch (e) {
     // Degrade, mirroring the Node branch: an unreachable solver (offline CDN,
-    // network policy, …) must not sink every `.fai.zip` open — models that
+    // network policy, …) must not sink every `.fai` open — models that
     // never call `cad.createSketch` load fine, and models that do surface a
     // structured `E_SKETCHC_NO_SOLVER` at execution. Previously this threw
     // `[faijs-viewer] planegcs solver init failed: …`, failing even pure
@@ -181,7 +181,7 @@ export async function ensureSketchSolver(opts: { sketch?: SketchSolverOptions })
 }
 
 /**
- * Open, execute, and tessellate a project `.fai.zip`.
+ * Open, execute, and tessellate a project `.fai`.
  *
  * @param bytes the container byte array.
  * @param opts the viewer options; `opts.wasm` (two URLs) is required.

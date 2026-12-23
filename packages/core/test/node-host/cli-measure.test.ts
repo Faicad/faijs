@@ -17,13 +17,13 @@ let badScript: string
 beforeAll(async () => {
   await registerOcctBrepEngine()
   dir = mkdtempSync(join(tmpdir(), 'faijs-cli-measure-'))
-  script = join(dir, 'consume.fai.js')
+  script = join(dir, 'consume.faijs')
   writeFileSync(script, [
     'let a = cad.box(10, 10, 10)',
     'let b = cad.box(20, 20, 20)',
     'let c = cad.union(a, b)',
   ].join('\n') + '\n')
-  badScript = join(dir, 'bad.fai.js')
+  badScript = join(dir, 'bad.faijs')
   writeFileSync(badScript, 'let a = cad.box(10, 10, 10)\nlet b = cad.noSuchOp(a)\n')
 }, 120000)
 

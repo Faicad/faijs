@@ -1,7 +1,7 @@
 /**
  * gen-skill-docs.ts
  *
- * faijs 基础提示词生成 API —— 生成 .fai.js 脚本 API 手册（提示词原始材料）。
+ * faijs 基础提示词生成 API —— 生成 .faijs 脚本 API 手册（提示词原始材料）。
  * 本文件只提供「生成能力」，不落任何提示词成品文件（保密要求：提示词的
  * 组装与存放由 ai-gateway 项目掌控；faijs 仓库不提交 skills/*.md）。
  *
@@ -935,7 +935,7 @@ function renderDomainLib(exports: DomainLibExport[], packageName: string, import
   const lines: string[] = []
   lines.push(`## ${title}`)
   lines.push('')
-  lines.push(`Import in \`.fai.js\`:`)
+  lines.push(`Import in \`.faijs\`:`)
   lines.push('```js')
   lines.push(`import * as lib from '${importSpecifier}'`)
   lines.push('```')
@@ -983,7 +983,7 @@ function renderDomainLib(exports: DomainLibExport[], packageName: string, import
   }
 
   lines.push('**Notes**:')
-  lines.push(`- Functions from ${packageName} return \`Promise<Result<T>>\`. In \`.fai.js\` scripts, \`err\` is unwrapped at the statement boundary.`)
+  lines.push(`- Functions from ${packageName} return \`Promise<Result<T>>\`. In \`.faijs\` scripts, \`err\` is unwrapped at the statement boundary.`)
   lines.push('- `BrepHandle` results are automatically adopted into faijs `Shape` at the library boundary.')
   lines.push('')
 

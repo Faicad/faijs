@@ -3,7 +3,7 @@
  *
  * ## 现象（真实件，非合成）
  *
- * 夹具 `fixtures/discs_union_order_blade.fai.js` 取自 model3/discs.stl 的参数化重建
+ * 夹具 `fixtures/discs_union_order_blade.faijs` 取自 model3/discs.stl 的参数化重建
  * （10 叶盘：plate/rim/hub + 10 片真曲线 NURBS 截面叶片）。把盘体三段先融成基座
  * `nb = union(union(plate,rim),hubSolid)`（体积 194.7097），再**逐叶裸 fuse**：
  *
@@ -35,7 +35,7 @@ import { fileURLToPath } from 'node:url'
 import { executeScript } from '../../src/node-host/execute-script'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const FIXTURE = readFileSync(join(here, 'fixtures/discs_union_order_blade.fai.js'), 'utf8')
+const FIXTURE = readFileSync(join(here, 'fixtures/discs_union_order_blade.faijs'), 'utf8')
 /** 夹具前段：三段基座 + 三片叶片的构建（不含「回归场景」段的案例代码）。 */
 const PREAMBLE = FIXTURE.slice(0, FIXTURE.indexOf('// ---------------- 回归场景'))
 

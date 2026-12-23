@@ -4,7 +4,7 @@
  * 宿主（3d_editor 等）只接触 `HostArg`，不 import 任何 IR 类型。
  *
  * IR→Host 方向（`argIRToHost`）：只认 `$` 前缀标记键（`$ref`/`$param`/`$call`/`$expr`），
- * 不认 `kind`，因此 parser 从 `.fai.js` 源码产生的字面量对象不会被误判。
+ * 不认 `kind`，因此 parser 从 `.faijs` 源码产生的字面量对象不会被误判。
  *
  * Host→IR 方向（`hostArgToIR`）：按 `kind` 字段 + 形状守卫判定。
  *

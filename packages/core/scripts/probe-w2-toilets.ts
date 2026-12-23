@@ -11,10 +11,10 @@ import { initOcctWasm } from '../src/occt-kernel/occtKernel.js'
 import { getBrepApi } from '../src/brep/handle-bridge.js'
 import { brepOf } from '../src/shape.js'
 
-const ZIP = process.argv[2] ?? 'D:/Faicad/fcstd-port/.tmp-wallhung-reconv.fai.zip'
+const ZIP = process.argv[2] ?? 'D:/Faicad/fcstd-port/.tmp-wallhung-reconv.fai'
 
 const members = unzipSync(new Uint8Array(readFileSync(ZIP)))
-const full = strFromU8(members['model/Body.fai.js']!)
+const full = strFromU8(members['model/Body.faijs']!)
 // Truncate to s7 (part7) so we can inspect the fillet base without the fillet
 // itself failing. part7 = subtract(part3, part6).
 const lines = full.split('\n')

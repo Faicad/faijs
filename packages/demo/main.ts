@@ -30,7 +30,7 @@ import { OcctKernel as OcctKernelValue } from 'occt-wasm'
 import fontUrl from './assets/fonts/OpenSans-Regular.ttf?url'
 // ── 浏览器 libLoader（D3-Browser 方案 B：CDN 动态装载） ──
 // 库包不经 host 静态打包，运行时从 jsDelivr CDN 拉 +esm ESM 构建（CDN_BASE 已在
-// 发布计划 §9.4/Q8 拍板）。`.fai.js` 可 import 任何 `@faicad/*` 包名——包括 host
+// 发布计划 §9.4/Q8 拍板）。`.faijs` 可 import 任何 `@faicad/*` 包名——包括 host
 // 从未见过的未知新包；CDN 上不存在的包在装载阶段显式报错（不静默、不回退）。
 const CDN_BASE = 'https://cdn.jsdelivr.net/npm/'
 /** 允许 CDN 装载的 scope：非 `@faicad/*` 的 specifier 一律拒绝（防任意包加载）。 */
@@ -194,7 +194,7 @@ const demoLibLoader: LibLoader = {
   },
 }
 
-// ── Example .fai.js files ──
+// ── Example .faijs files ──
 
 const EXAMPLES: Record<string, string> = {
   'box-boolean': `let part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })
@@ -792,10 +792,10 @@ async function openProjectFolder() {
     const keys = loader.listModules()
     if (keys.length === 0) {
       project = null
-      setStatus(`目录 "${rootName}" 下没有 .fai.js 文件`, 'error')
+      setStatus(`目录 "${rootName}" 下没有 .faijs 文件`, 'error')
       return
     }
-    // 默认入口：pickEntryKey 优先 src/assembly.fai.js（装配项目约定），否则路径兜底
+    // 默认入口：pickEntryKey 优先 src/assembly.faijs（装配项目约定），否则路径兜底
     const entryKey = pickEntryKey(keys) ?? ''
     project = { rootName, loader, keys, entryKey }
     populateProjectOptions(keys, entryKey)
@@ -821,7 +821,7 @@ async function openProjectZip(file: File) {
     const keys = loader.listModules()
     if (keys.length === 0) {
       project = null
-      setStatus(`压缩包 "${zipName}" 内没有 .fai.js 文件`, 'error')
+      setStatus(`压缩包 "${zipName}" 内没有 .faijs 文件`, 'error')
       return
     }
     // 入口启发式与 folder 通道共用（pickEntryKey）
@@ -889,7 +889,7 @@ exampleSelect.addEventListener('change', () => {
   }
 })
 
-// Open a local .fai.js file → load its source and run immediately
+// Open a local .faijs file → load its source and run immediately
 openBtn.addEventListener('click', () => fileInput.click())
 
 fileInput.addEventListener('change', async () => {
@@ -897,8 +897,8 @@ fileInput.addEventListener('change', async () => {
   fileInput.value = '' // allow re-selecting the same file later
   if (!file) return
 
-  if (!file.name.toLowerCase().endsWith('.fai.js')) {
-    setStatus(`Error: "${file.name}" is not a .fai.js file`, 'error')
+  if (!file.name.toLowerCase().endsWith('.faijs')) {
+    setStatus(`Error: "${file.name}" is not a .faijs file`, 'error')
     return
   }
 

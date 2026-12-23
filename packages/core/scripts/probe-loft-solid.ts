@@ -1,7 +1,7 @@
 /**
  * Loft solid probe (Beds s13/s25 loft statements).
  * Question: does `cad.loft` over cad.profile faces produce a SOLID or a SHELL?
- * Sections taken verbatim from Beds out/per-file product main.fai.js.
+ * Sections taken verbatim from Beds out/per-file product main.faijs.
  */
 import { CadRuntime } from '../src/cad-runtime/runtime.js'
 import { initOcctWasm } from '../src/occt-kernel/occtKernel.js'

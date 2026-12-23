@@ -5,7 +5,7 @@
  * - P0①：cad.cylinder 侧壁面 resolveFaceGeometry 含 axis（origin 轴点 / direction 轴向）；
  * - P0②：顶面圆边 captureEdgeHint 含 axis（origin 圆心 / direction 平面法向 ±Z）；
  * - P1：concentric（圆柱侧壁对侧壁，轴约束新能力）与 mate（topoRef 新类型名）
- *   在 .fai.js 全链路（求解 → 引擎应用 → mesh 烘焙）正确。
+ *   在 .faijs 全链路（求解 → 引擎应用 → mesh 烘焙）正确。
  */
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest'

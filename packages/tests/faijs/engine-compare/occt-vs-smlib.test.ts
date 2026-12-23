@@ -1,7 +1,7 @@
 /**
  * occt-vs-smlib — 全 faijs 脚本语料双引擎比对（用户验收判据）
  *
- * 对 packages/tests/faijs/ 下全部已知现有 .fai.js（剔除 compat-e2e 第三方库通道）：
+ * 对 packages/tests/faijs/ 下全部已知现有 .faijs（剔除 compat-e2e 第三方库通道）：
  *   1. 用 occt（brepkit wasm）执行 → 度量（体积/面积/包围盒/面组数/三角数/执行状态）
  *   2. 重置注册表 → 用 smlib 执行 → 同度量
  *   3. 逐脚本比对：执行状态一致 + 度量 1% 相对容差
@@ -34,41 +34,41 @@ const FAIJS_DIR = resolve(HERE, '..')
 /** fixtures/data：STL 等资产目录（cad.load({file}) 的 key 即完整文件名，见 FsAssetResolver.scanDirectory）。 */
 const FIXTURES_DIR = resolve(HERE, '../../../fixtures/data')
 
-/** 语料：cad 面可执行的全部 .fai.js（剔除 compat-e2e 第三方库通道与只含 consume/tapper 的用例脚本）。 */
+/** 语料：cad 面可执行的全部 .faijs（剔除 compat-e2e 第三方库通道与只含 consume/tapper 的用例脚本）。 */
 const CORPUS: string[] = [
-  'boolean/boolean-ops.fai.js',
-  'boolean/box-boolean.fai.js',
-  'boolean/intersect.fai.js',
-  'boolean/subtract.fai.js',
-  'boolean/union.fai.js',
-  'features/drill-test.fai.js',
-  'features/extrude.fai.js',
-  'features/screw.fai.js',
-  'features/split.fai.js',
-  'features/text-engrave.fai.js',
-  'multi-mesh/multi-return.fai.js',
-  'multi-mesh/split-dag.fai.js',
-  'parity/parity-boolean.fai.js',
-  'parity/parity-drill.fai.js',
-  'parity/parity-primitives.fai.js',
-  'parity/parity-screw.fai.js',
-  'parity/parity-text.fai.js',
-  'parity/parity-transforms.fai.js',
-  'primitives/box.fai.js',
-  'primitives/cone.fai.js',
-  'primitives/cylinder.fai.js',
-  'primitives/primitives.fai.js',
-  'primitives/sphere.fai.js',
-  'primitives/wedge.fai.js',
-  'syntax/geom-ref.fai.js',
-  'syntax/multi-mesh.fai.js',
-  'syntax/params.fai.js',
-  'syntax/return-meta.fai.js',
-  'syntax/single-mesh.fai.js',
-  'transforms/rotate.fai.js',
-  'transforms/scale3d.fai.js',
-  'transforms/transform-chain.fai.js',
-  'transforms/translate.fai.js',
+  'boolean/boolean-ops.faijs',
+  'boolean/box-boolean.faijs',
+  'boolean/intersect.faijs',
+  'boolean/subtract.faijs',
+  'boolean/union.faijs',
+  'features/drill-test.faijs',
+  'features/extrude.faijs',
+  'features/screw.faijs',
+  'features/split.faijs',
+  'features/text-engrave.faijs',
+  'multi-mesh/multi-return.faijs',
+  'multi-mesh/split-dag.faijs',
+  'parity/parity-boolean.faijs',
+  'parity/parity-drill.faijs',
+  'parity/parity-primitives.faijs',
+  'parity/parity-screw.faijs',
+  'parity/parity-text.faijs',
+  'parity/parity-transforms.faijs',
+  'primitives/box.faijs',
+  'primitives/cone.faijs',
+  'primitives/cylinder.faijs',
+  'primitives/primitives.faijs',
+  'primitives/sphere.faijs',
+  'primitives/wedge.faijs',
+  'syntax/geom-ref.faijs',
+  'syntax/multi-mesh.faijs',
+  'syntax/params.faijs',
+  'syntax/return-meta.faijs',
+  'syntax/single-mesh.faijs',
+  'transforms/rotate.faijs',
+  'transforms/scale3d.faijs',
+  'transforms/transform-chain.faijs',
+  'transforms/translate.faijs',
 ]
 
 interface Metrics {
@@ -100,8 +100,8 @@ const records = new Map<string, ScriptRecord>()
  * 桥，见方案 §6 缺口清单）。未来若补齐 smlib 桥，从本表删除对应条目即可暴露回归。
  */
 const KNOWN_SMLIB_ONLY_FAILURES: Record<string, string> = {
-  'features/screw.fai.js': 'screw 为 occt-only（engines:["occt"]），smlib 无桥（D11，方案 §6 缺口）',
-  'parity/parity-screw.fai.js': '同上：parity-screw 依赖 screw，smlib 无桥',
+  'features/screw.faijs': 'screw 为 occt-only（engines:["occt"]），smlib 无桥（D11，方案 §6 缺口）',
+  'parity/parity-screw.faijs': '同上：parity-screw 依赖 screw，smlib 无桥',
 }
 
 function computeMetrics(shape: Shape): Metrics {

@@ -1,0 +1,4 @@
+import { partA } from './parts/part_a.faijs'
+import { partB } from './parts/part_b.faijs'
+
+let result = cad.union(partA, partB)

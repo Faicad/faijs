@@ -2,7 +2,7 @@
  * execute-script — 一等「代码字符串 → 产物」执行 API（计划 B6，2026-10-06）。
  *
  * 动机：
- * 发布 tarball 不含 `scripts/`，此前没有「给 `.fai.js` 源码字符串 → 直接拿到产物」的
+ * 发布 tarball 不含 `scripts/`，此前没有「给 `.faijs` 源码字符串 → 直接拿到产物」的
  * 公开函数，每个下游各自内联 CLI 包装器，并各自重复踩 Host 装配的三个坑
  * （不 registerOcctBrepEngine → BREP engine API not available；configureBackends 漏
  * `config.brepEngineId` → 平台 op 静态被拒 `E_BREP_UNSUPPORTED`；把 defineOp 返回的
@@ -130,12 +130,12 @@ export interface ExecuteScriptResult {
 }
 
 /**
- * 执行一段 `.fai.js` 源码字符串并返回产物。
+ * 执行一段 `.faijs` 源码字符串并返回产物。
  *
  * 内部完成完整 Host 装配（node ports + libLoader + OCCT BREP 引擎注册），
  * 调用方无需再自行装配——这正是 B4 三个装配坑的固化出口。
  *
- * @param code `.fai.js` 源码字符串
+ * @param code `.faijs` 源码字符串
  * @param opts 可选：执行模式、库装载器、额外库命名空间
  * @returns 终端形状、诊断信息与失败定位（`Promise<ExecuteScriptResult>`）；
  *          执行失败以 `failedAt` 结构化返回，不抛异常。

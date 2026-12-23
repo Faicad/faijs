@@ -140,7 +140,7 @@ function walk(dir, results = []) {
     if (entry.isDirectory()) {
       if (entry.name === 'node_modules' || entry.name === 'dist') continue
       walk(full, results)
-    } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.fai.js')) {
+    } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.faijs')) {
       results.push(full)
     }
   }

@@ -14,7 +14,7 @@
  *
  * ```
  * const json = cad.sectionsToJson(sec, { fields: 'areas' })
- * // node fai_run.mjs scan.fai.js --save json=out/sections.json
+ * // node fai_run.mjs scan.faijs --save json=out/sections.json
  * ```
  *
  * 宿主、CLI、`executeScript` 零改动。也**不受** `scriptExportPolicy: 'noop'` 门禁约束：
@@ -58,7 +58,7 @@ export interface SectionsToJsonOptions {
  * @qual ok
  * @name sectionsToJson
  * @note 这是 `SectionSet` 的**唯一导出通道**：产物是字符串，宿主的运行器直接落盘
- *       （如 faijs-step 的 `fai_run.mjs scan.fai.js --save json=out/sections.json`；本仓
+ *       （如 faijs-step 的 `fai_run.mjs scan.faijs --save json=out/sections.json`；本仓
  *       `faijs` CLI 没有 `--save`），不需要新增文件 IO op，也不受
  *       `scriptExportPolicy: 'noop'` 门禁。`fields: 'areas'` 只出 A(z) 表（几十 KB），
  *       要拿去和 Python 的测量结果比对就用这档；`fields: 'segments'` 只出每环精确段

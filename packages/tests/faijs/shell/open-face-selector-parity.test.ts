@@ -202,7 +202,7 @@ let s = await cad.shell(r, { openFaces: '>Z', thickness: 3*MM })`
   const cases: [string, string, boolean, number][] = [
     ['开口 >Z（20³，厚2）', shellCode('>Z'), true, 0],
     ['全封闭（20³，厚2）：内腔壳朝向为已知限制', `${BOX}let s = cad.shell(p, { openFaces: [], thickness: 2 })`, false, 6],
-    ['圆角后抽壳（用户实机 box.fai.js 前两段）', ROUNDED, true, 0],
+    ['圆角后抽壳（用户实机 box.faijs 前两段）', ROUNDED, true, 0],
   ]
 
   for (const [label, code, sameFaceCount, wantInverted] of cases) {

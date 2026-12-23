@@ -29,7 +29,7 @@
 
 之后 defineOp 负责其余一切：按 `engines` 对当前 BREP 引擎做静态校验、`DUAL_OP_META` 挂载、`assertLibConforms` 校验。所以 compatOp 产物与 defineOp 产物完全同构。
 
-对脚本开发者的实际意义：`.fai.js` 里调 `cad.fuse(...)` / `cad.cut(...)` / `cad.extrude(...)`，背后就是 compatOp 包装的 op，跑在 BREP 链上（`cad` 唯一一条链）；当前引擎不在其 `engines` 列表时执行前静态报 `E_BREP_UNSUPPORTED`，没有运行时回退。库开发者写第三方 op 时：自己对着 BREP 链实现就用 `defineOp`；包装"内核句柄 / 返回 `Result`"的函数就用 `compatOp`，边界上的 Result 自动 unwrap；网格运算在独立的 `cad_mesh` 命名空间声明，不经 `defineOp`。经 `registerLib` 注册的库函数会被 `admitCompatLib` 自动经 compatOp 提升，裸函数无法绕过语句级边界契约。
+对脚本开发者的实际意义：`.faijs` 里调 `cad.fuse(...)` / `cad.cut(...)` / `cad.extrude(...)`，背后就是 compatOp 包装的 op，跑在 BREP 链上（`cad` 唯一一条链）；当前引擎不在其 `engines` 列表时执行前静态报 `E_BREP_UNSUPPORTED`，没有运行时回退。库开发者写第三方 op 时：自己对着 BREP 链实现就用 `defineOp`；包装"内核句柄 / 返回 `Result`"的函数就用 `compatOp`，边界上的 Result 自动 unwrap；网格运算在独立的 `cad_mesh` 命名空间声明，不经 `defineOp`。经 `registerLib` 注册的库函数会被 `admitCompatLib` 自动经 compatOp 提升，裸函数无法绕过语句级边界契约。
 
 ## Q2: 纯投影和 op 的区别是什么？
 
@@ -41,14 +41,14 @@
 | 执行方式 | 进 faijs 虚拟机执行，语句级调度 | 被调用代码同步直接调用，就是一次普通函数调用 |
 | 引擎校验 | 执行前按 `engines` 白名单对当前 BREP 引擎做静态校验，无运行时回退 | 无引擎校验 |
 | Result 边界 | 语句边界自动 unwrap（err → `failedAt`） | 无语句边界；是 TS 兼容面，Result 原样返回给调用者 |
-| 符号表 | 进 `symbol-table.generated.ts`，是脚本面 `cad.<name>` 的合法 op | 不进 op 符号表，脚本面（`.fai.js`）一般看不到它 |
+| 符号表 | 进 `symbol-table.generated.ts`，是脚本面 `cad.<name>` 的合法 op | 不进 op 符号表，脚本面（`.faijs`）一般看不到它 |
 | 典型例子 | `box`、`union`、`fuse`、`extrude`、`fillet` | `Sketcher`/`Blueprint`/`draw` DSL、`ok`/`err`/`isErr` 组合子、`getFaces`/`getEdges` 子形状查询 |
 
 为什么要区分：`cad` 命名空间里除了"几何运算"还有一类东西——查询、组合子、DSL 构造器。它们的共同特征是：
 
 1. **不产生新的几何产物需要引擎计算**——比如 `getFaces(shape)` 只是把已有形状的子形状列出来；`ok`/`err` 是 Result 工具函数，跟几何无关。
 2. **不是 op 包装**——没有 `defineOp`/`compatOp` 元数据、没有语句级 Result 边界、没有引擎校验，自然不适用 op 机制。
-3. **面向 TS 库开发者，不面向 `.fai.js` 脚本**——纯投影属于"TS 兼容面"：库开发者从 `@faicad/faijs/*` 子路径 import 直接用，调用即执行，返回值不经语句级 unwrap。
+3. **面向 TS 库开发者，不面向 `.faijs` 脚本**——纯投影属于"TS 兼容面"：库开发者从 `@faicad/faijs/*` 子路径 import 直接用，调用即执行，返回值不经语句级 unwrap。
 
 判据：这个东西需要引擎在语句执行时沿着 BREP 链算出几何 → 是 op（用 `defineOp` 或 `compatOp`）；这个东西只是把已有能力换个名字暴露出去（re-export、查询、工具函数、DSL）→ 是纯投影，直接 re-export，别包成 op。
 

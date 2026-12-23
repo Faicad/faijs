@@ -6,7 +6,7 @@
 
 | 类别 | 位置 | 用途 |
 |---|---|---|
-| 第三方入口 | `packages/core/scripts/faijs-cli.ts` | 唯一面向外部调用者的脚本（类 bin 入口）。`packages/core/src/node-host/cli.ts` 的 `cliMain` 薄外壳；运行方式 `npx tsx packages/core/scripts/faijs-cli.ts <check\|run\|view> <file.fai.js> [options]`。 |
+| 第三方入口 | `packages/core/scripts/faijs-cli.ts` | 唯一面向外部调用者的脚本（类 bin 入口）。`packages/core/src/node-host/cli.ts` 的 `cliMain` 薄外壳；运行方式 `npx tsx packages/core/scripts/faijs-cli.ts <check\|run\|view> <file.faijs> [options]`。 |
 | 仓库自用 | `scripts/` 与 `packages/core/scripts/gen-*` | CI、doc 门禁、翻译工具、生成器与开发工具。外部调用者不引用。 |
 
 ## 第三方入口

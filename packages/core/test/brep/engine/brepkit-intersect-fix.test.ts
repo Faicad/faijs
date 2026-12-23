@@ -62,7 +62,7 @@ interface Measured {
   hasFaceEvolution: boolean
 }
 
-/** 跑一条 .fai.js 脚本，返回最终实体的 volume / bbox 尺寸 / 是否带面演化。 */
+/** 跑一条 .faijs 脚本，返回最终实体的 volume / bbox 尺寸 / 是否带面演化。 */
 async function runMeasure(): Promise<Measured> {
   const rt = new CadRuntime({ events: { emit() {} } }, { cad: createApiNamespaceWithEditorOps() })
   const result = await rt.execute(INTERSECT_CODE)

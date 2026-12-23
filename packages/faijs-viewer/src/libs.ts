@@ -19,7 +19,7 @@
  * **Access policy (user-decided, 2026-10-04):** every `@faicad/*` package is
  * allowed by default — no whitelist is required. Non-`@faicad/*` packages are
  * rejected (defence against look-alike stranger packages from an untrusted
- * `.fai.zip`). The Node branch enforces the scoped prefix directly; the
+ * `.fai`). The Node branch enforces the scoped prefix directly; the
  * browser branch wraps core's loader (whose `libs` option, when omitted,
  * would otherwise allow everything) with the same check.
  *
@@ -186,7 +186,7 @@ export async function createViewerLibLoader(opts: FaiViewerLibsOptions | undefin
     importModule: opts?.importModule,
   })
   // Wrap core's loader with the shared access policy: core's `libs` option,
-  // when omitted, allows ANY package — an untrusted `.fai.zip` must not reach
+  // when omitted, allows ANY package — an untrusted `.fai` must not reach
   // that. Every `@faicad/*` package loads by default; anything else is
   // rejected before any CDN import.
   const { loadLib, ...rest } = inner

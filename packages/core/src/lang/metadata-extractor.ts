@@ -1,7 +1,7 @@
 /**
  * metadata-extractor — 无 IR 元数据提取器（UI 通道语义源）
  *
- * 定位：从 .fai.js 源码（任意合法 JS）提取 **UI 通道需要的全部元数据**。
+ * 定位：从 .faijs 源码（任意合法 JS）提取 **UI 通道需要的全部元数据**。
  * 输入 = 源码文本；输出 = UiMetadata。不生成可执行代码、不求值、不参与执行、
  * 不建执行中介 IR（已删除，只产宿主面类型）。
  *
@@ -1997,7 +1997,7 @@ export type OpDimMap = Record<string, OpDimDecl>
  *   `export default async (ns) => {\n...` 包裹），行号扣封装偏移后 = analyzeCode
  *   报告的 line。
  *
- * @param code - the .fai.js source text.
+ * @param code - the .faijs source text.
  * @param options - optional extraction options.
  * @returns the full UI metadata surface.
  * @throws ParseError — 含行号（analyzeCode 抛错契约不变）。

@@ -3,7 +3,7 @@
  *
  * 确定性扫描集成测试：execute 前自动扫描，违规按 determinismPolicy 处理。
  *
- * .fai.js parser 对声明语句 RHS 用 lenient 模式（Math/Date 跳过），对 op 参数用
+ * .faijs parser 对声明语句 RHS 用 lenient 模式（Math/Date 跳过），对 op 参数用
  * strict 模式。因此非确定源必须先存入变量再传入几何 op（正是 taint 传播场景）。
  *
  * Run: npx vitest run src/cad-runtime/determinism-integration.test.ts

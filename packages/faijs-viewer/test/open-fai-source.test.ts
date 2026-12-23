@@ -1,6 +1,6 @@
 /**
- * `openFaiSource` e2e tests — execute a single `.fai.js` script through the
- * viewer's public API without wrapping it in a `.fai.zip` container.
+ * `openFaiSource` e2e tests — execute a single `.faijs` script through the
+ * viewer's public API without wrapping it in a `.fai` container.
  *
  * Runs in Node (vitest): the two wasm urls are validated by the v1 contract
  * but not fetched; core auto-loads its local occt/manifold wasm, so these are
@@ -29,21 +29,21 @@ function expectTriangleSoup(meshes: Array<{ positions: Float32Array; indices: Ui
 }
 
 describe('openFaiSource (e2e, node + local engines)', () => {
-  it('executes a bare .fai.js source into tessellated meshes', async () => {
+  it('executes a bare .faijs source into tessellated meshes', async () => {
     const result = await openFaiSource(BOX, { wasm: WASM })
 
     expect(result.error).toBeUndefined()
     // A single script has no container model id; the default module key is
     // exposed as provenance instead.
     expect(result.modelId).toBe('')
-    expect(result.sourceFile).toBe('model.fai.js')
+    expect(result.sourceFile).toBe('model.faijs')
     expectTriangleSoup(result.meshes)
   })
 
   it('accepts the full option surface and host file-resolution capabilities', async () => {
     const projectLoader: ProjectLoader = {
-      listModules: () => ['Box.fai.js'],
-      readSource: async (key) => (key === 'Box.fai.js' ? BOX : ''),
+      listModules: () => ['Box.faijs'],
+      readSource: async (key) => (key === 'Box.faijs' ? BOX : ''),
     }
     const assets: AssetResolver = {
       resolveByKey: async () => ({ bytes: new ArrayBuffer(0), format: 'stl' }),
@@ -53,7 +53,7 @@ describe('openFaiSource (e2e, node + local engines)', () => {
 
     const result = await openFaiSource(BOX, {
       wasm: WASM,
-      entryKey: 'Box.fai.js',
+      entryKey: 'Box.faijs',
       projectLoader,
       assets,
       mode: 'auto',
@@ -62,7 +62,7 @@ describe('openFaiSource (e2e, node + local engines)', () => {
     })
 
     expect(result.error).toBeUndefined()
-    expect(result.sourceFile).toBe('Box.fai.js')
+    expect(result.sourceFile).toBe('Box.faijs')
     expectTriangleSoup(result.meshes)
   })
 

@@ -45,7 +45,7 @@ import { faijsError } from './faijs-error'
 import { mirrorAffine } from './pmi/affine'
 // Generated compatOps (delegation targets for the thin single-copy overrides).
 // NOTE: transformCopy is NOT a script-face op (arg-spec skip: ComposedTransform
-// is not constructible in .fai.js); it stays a TS-library-only re-export.
+// is not constructible in .faijs); it stays a TS-library-only re-export.
 import {
   mirror as generatedMirror,
   clone as generatedClone,

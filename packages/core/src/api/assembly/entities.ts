@@ -2,7 +2,7 @@
  * api/assembly/entities — EntityRef → SolverEntity 实体抽取（P1，方案 §3.6 / §5.2）
  *
  * 三要素范式（与 chamfer 同构，方案 §3.5）：
- * 1. 引用可序列化：EntityRef 进 .fai.js；
+ * 1. 引用可序列化：EntityRef 进 .faijs；
  * 2. 解析在执行期：TopoRef 复用 topo-resolve 的解析通道（BREP 现场 / mesh 行快照）；
  * 3. 句柄是瞬态：解析出的几何立即转成纯数据 SolverEntity，句柄不跨语句。
  *

@@ -226,7 +226,7 @@ export interface LibLoader {
 // ── ProjectLoader ──
 
 /**
- * 项目文件加载器（多文件，§4.5）——按 moduleKey 读取/枚举项目内 .fai.js 模块源码。
+ * 项目文件加载器（多文件，§4.5）——按 moduleKey 读取/枚举项目内 .faijs 模块源码。
  *
  * moduleKey 约定：host 决定字符串形态（项目根相对路径等）；引擎只做最小归一
  * （POSIX 斜杠、去掉 `./`/`../`/前导 `/` 前缀），随后按 `listModules()` 精确匹配。
@@ -238,7 +238,7 @@ export interface LibLoader {
 export interface ProjectLoader {
   /** 列出当前可加载的 moduleKey（装载前预检 / 错误提示用）。 */
   listModules(): string[]
-  /** 按 moduleKey 读取模块源码（.fai.js 文本）。 */
+  /** 按 moduleKey 读取模块源码（.faijs 文本）。 */
   readSource(moduleKey: string): Promise<string>
   /** 模块内容指纹（增量缓存用；不提供则每次全量重读重执行）。 */
   fingerprint?(moduleKey: string): Promise<string>
@@ -256,7 +256,7 @@ export interface ProjectLoader {
  * - `'weapp'`：小程序 worker。落盘同样属于宿主能力的范畴。
  *
  * 只有 `'node'` 宿主开放脚本面导出命令（`cad.exportStl` / `cad.exportBrep`），
- * 其余值（含未声明）执行即报 `E_HOST_UNSUPPORTED`。理由：`.fai.js` 是可由 AI
+ * 其余值（含未声明）执行即报 `E_HOST_UNSUPPORTED`。理由：`.faijs` 是可由 AI
  * 生成任意代码的文本、属不受信输入（`lang/security-scanner.ts` 的静态门禁自认
  * 不是沙箱），而导出把「往哪写、写几份、写什么」的决定权交给脚本文本。浏览器 /
  * 小程序里要导出模型，必须由宿主提供的入口触发——用户点的按钮，或宿主自己调用的

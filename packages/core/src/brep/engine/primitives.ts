@@ -66,7 +66,7 @@ export interface BrepEngineApi {
   dispose(shape?: BrepHandle): void
 
   // ── per-statement 作用域（仅 GC-less 引擎 smlib 实现；GC 型不实现 → runtime 跳过）──
-  /** 进入一条 fai.js 语句：压一个空作用帧。op 内 owned 句柄自动 track 进本帧。 */
+  /** 进入一条 faijs 语句：压一个空作用帧。op 内 owned 句柄自动 track 进本帧。 */
   __pushStatementScope?(statementId: string): void
   /** 结束一条语句：释放本帧内未逃逸的 owned 句柄。escapePtrs = 产物句柄集（solidCache + meshRegistry）。 */
   __popStatementScope?(escapePtrs: ReadonlySet<number>): void

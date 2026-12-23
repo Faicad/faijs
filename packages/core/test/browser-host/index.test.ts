@@ -83,7 +83,7 @@ describe('createBrowserPorts', () => {
 
   it('allows injecting a projectLoader (multi-file §4.5)', async () => {
     const fakeLoader: ProjectLoader = {
-      listModules: () => ['a.fai.js'],
+      listModules: () => ['a.faijs'],
       readSource: async () => 'let a = 1',
     }
     const ports = await createBrowserPorts({ projectLoader: fakeLoader })

@@ -1,7 +1,7 @@
 /**
- * `.fai.zip` container schemas (docs/fai-zip-format.md §4, §7).
+ * `.fai` container schemas (docs/fai-zip-format.md §4, §7).
  *
- * `.fai.zip` is faijs' own container format, so this module carries the format
+ * `.fai` is faijs' own container format, so this module carries the format
  * itself and nothing producer-specific: `source` is a §4 manifest field
  * (described in §8.2 as conversion provenance), not an FCStd leak. Producer
  * members such as `mapping.json` and `freecad/**` are passed through opaquely
@@ -18,7 +18,7 @@
 export interface ContainerModel {
   /** model identifier: unique in the container, stable (switch/data key), no `/` or `\` */
   id: string
-  /** container path of the model's entry script, inside `model/`, ends with `.fai.js` */
+  /** container path of the model's entry script, inside `model/`, ends with `.faijs` */
   entry: string
   /** display name; a reader MUST NOT use it as an identifier (spec §4) */
   label?: string
@@ -26,7 +26,7 @@ export interface ContainerModel {
   data?: string
 }
 
-/** `manifest.json` schema (unified `.fai.zip` format v3, spec §4). */
+/** `manifest.json` schema (unified `.fai` format v3, spec §4). */
 export interface ContainerManifest {
   /** container format identifier — MUST be 3 in this revision (spec §11) */
   format: 3
@@ -117,15 +117,15 @@ export function assertSafeMemberPath(path: string, what: string): void {
 
 /**
  * Validate that a path is a model entry/script member: under `model/` and
- * ending with `.fai.js` (spec §5.1).
+ * ending with `.faijs` (spec §5.1).
  * @param path the member path to check
  * @param what description of the field being checked, used in the error
  * @throws when the path is not a model member path
  */
 export function assertModelMemberPath(path: string, what: string): void {
   assertSafeMemberPath(path, what)
-  if (!path.startsWith(MODEL_PREFIX) || !path.endsWith('.fai.js')) {
-    throw new Error(`[fai-zip] ${what} must be under model/ and end with .fai.js: "${path}"`)
+  if (!path.startsWith(MODEL_PREFIX) || !path.endsWith('.faijs')) {
+    throw new Error(`[fai-zip] ${what} must be under model/ and end with .faijs: "${path}"`)
   }
 }
 

@@ -2,7 +2,7 @@
  * planetary-gears-static — 行星齿轮组静态装配的 BREP e2e（真实齿轮 + 真内核 + 脚本全链路）
  *
  * 回答同一个问题在**真实几何**层的答案：行星齿轮组（太阳轮 + 内齿圈 + n 个均布行星轮）
- * 的静态装配，`cad.assembly` 约束词汇 + global solver 在 .fai.js 全链路
+ * 的静态装配，`cad.assembly` 约束词汇 + global solver 在 .faijs 全链路
  * （求解 → 引擎应用 → mesh 烘焙）上成立吗？
  *
  * 结论（本文件钉住）：**成立**。零件均以自身原点建模（与 animation 三节脚本形态一致），

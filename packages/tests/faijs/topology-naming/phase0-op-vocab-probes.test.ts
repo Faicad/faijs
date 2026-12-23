@@ -4,7 +4,7 @@
  * 每项分支已预置，
  * 本文件只负责**测出事实、选分支**。探针落成 `.test.ts`（AGENTS.md 铁律）。
  *
- * 这三项的共同判据：**该 op 有没有"能写进 `.fai.js`、且抗参数变化"的面词汇来源**。
+ * 这三项的共同判据：**该 op 有没有"能写进 `.faijs`、且抗参数变化"的面词汇来源**。
  * 三个可能来源，优先级即此顺序（与设计 §4.4 一致）：
  *
  * 1. **内核权威**（`*WithHistory`）——最硬；
@@ -65,7 +65,7 @@ beforeAll(async () => {
  * ⚠️ 必须这样：`runtime.dispose()` 会释放该 runtime 拥有的全部 BREP 句柄，
  * 之后再用句柄调内核 = `OcctError: getSubShapes: Invalid shape ID`（实测踩过）。
  * 句柄不是能带出 runtime 的普通值。
- * @param code - the .fai.js source.
+ * @param code - the .faijs source.
  * @param read - callback reading the result while the runtime is alive.
  * @returns the callback's return value.
  */

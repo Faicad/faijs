@@ -1,4 +1,4 @@
-// Temporary manual validation: open a real fcstd-port `out/batch/*.fai.zip`
+// Temporary manual validation: open a real fcstd-port `out/batch/*.fai`
 // through the built @faicad/faijs-viewer and confirm meshes come out.
 // Run: node scripts/verify-viewer-on-sample.mjs
 // (kept as a repeatable verification probe, per repo AGENTS.md retention rule)
@@ -6,7 +6,7 @@
 import { readFile } from 'node:fs/promises'
 import { openFaiZip } from '../packages/faijs-viewer/dist/index.js'
 
-const SAMPLE = process.argv[2] ?? 'C:/my/Faicad/fcstd-port/out/batch/f9c75ac9d9ab-DO-214AC.fai.zip'
+const SAMPLE = process.argv[2] ?? 'C:/my/Faicad/fcstd-port/out/batch/f9c75ac9d9ab-DO-214AC.fai'
 
 const bytes = new Uint8Array(await readFile(SAMPLE))
 console.error(`[verify] sample bytes: ${bytes.length}`)

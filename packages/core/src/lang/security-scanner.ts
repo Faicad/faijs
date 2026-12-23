@@ -1,5 +1,5 @@
 /**
- * security-scanner — .fai.js 静态安全门禁（纵深防御第一层）
+ * security-scanner — .faijs 静态安全门禁（纵深防御第一层）
  *
  * 定位：在 MetadataExtractor（UI 通道）与 DirectExecutor（执行通道）之前
  * 对源码做 **AST 全量递归遍历**，覆盖函数体、控制流块、嵌套函数——消除
@@ -262,7 +262,7 @@ function collectImportBindings(ast: Program): string[] {
  * 解析失败时（acorn SyntaxError）不包装不抛——交给调用方的主 acornParse 路径
  * 包装为 E_SYNTAX（Scanner 不重复定义语法错误）。
  *
- * @param code - the .fai.js source text (raw, un-wrapped).
+ * @param code - the .faijs source text (raw, un-wrapped).
  * @param opts - scan options (policy is required).
  * @returns the full scan result (violations + warnings).
  */
@@ -904,7 +904,7 @@ type ASTNode = any
  * 门禁断言：violations 非空则抛 ParseError（code='E_SECURITY'，ruleId 挂 ParseError.ruleId）。
  * 三处接入点（A1/A2/A3）统一用它。
  *
- * @param code - the .fai.js source text (raw, un-wrapped).
+ * @param code - the .faijs source text (raw, un-wrapped).
  * @param opts - scan options (policy is required).
  * @throws ParseError — when violations are non-empty (code='E_SECURITY').
  */

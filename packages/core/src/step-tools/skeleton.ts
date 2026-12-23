@@ -2,7 +2,7 @@
  * step-tools/skeleton — 受约束的批量 faijs 脚本骨架生成器。
  *
  * 输入 STEP 取证数据（`StepOverview`、`{ solids: [...] }` 或 solid 数组），输出一份
- * 可直接运行的 `.fai.js` 脚本骨架：
+ * 可直接运行的 `.faijs` 脚本骨架：
  * - `PARAMS` 参数常量（测量体积/包围盒/质心/面数，供建模后核对）；
  * - `solidIndex` 成员索引表；
  * - 每个 solid 一个独立成员函数占位；重复构件自动归并成唯一原型函数 + 实例调用
@@ -420,7 +420,7 @@ function buildSkeleton(input: FaijsSkeletonInputLike, options?: FaijsSkeletonOpt
  *
  * @param input - `StepOverview`、`{ solids: [...] }` 或 solid 数组。
  * @param options - `{ title?, annotate? }`。
- * @returns 可直接运行的 `.fai.js` 脚本文本（顶层定义 `const part`）。
+ * @returns 可直接运行的 `.faijs` 脚本文本（顶层定义 `const part`）。
  */
 export function generateFaijsSkeleton(
   input: FaijsSkeletonInputLike,

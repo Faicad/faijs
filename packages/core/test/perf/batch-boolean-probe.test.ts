@@ -32,7 +32,7 @@ function meshOf(api: BrepEngineApi, solid: BrepHandle) {
   return api.meshShape(solid, { linearDeflection: 0.1, angularDeflection: ANGULAR })
 }
 
-/** 与 face.fai.js 相同的 8 个 body 构造（返回句柄数组）。 */
+/** 与 face.faijs 相同的 8 个 body 构造（返回句柄数组）。 */
 function buildBodies(api: BrepEngineApi): BrepHandle[] {
   const head = api.generalTransform(api.makeSphere(10), [0.9, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1.15, 0])
   const eL = api.translate(api.generalTransform(api.makeSphere(2.4), [1, 0, 0, 0, 0, 0.7, 0, 0, 0, 0, 1, 0]), -3.6, 8.0, 3.2)

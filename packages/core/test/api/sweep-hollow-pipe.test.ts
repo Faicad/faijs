@@ -230,7 +230,7 @@ describe('sweepAlong · 一次调用出多段（空心）管', () => {
     await useOcct()
     const rOut = 8.65
     const rIn = 6.65
-    // 与 case8/run/part-along.fai.js 同一中心线：短腿 → 180° 弯 → 长腿 → 转出弧 → 横管
+    // 与 case8/run/part-along.faijs 同一中心线：短腿 → 180° 弯 → 长腿 → 转出弧 → 横管
     const spine3d =
       `let c1 = cad.edge([${R},0,51.35],[${R},0,0])\n` +
       `let c2 = cad.tangentArc([${R},0,0],[0,0,-1],[${-R},0,0])\n` +

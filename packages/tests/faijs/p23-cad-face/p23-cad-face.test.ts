@@ -12,20 +12,20 @@
  *  ② D11 双形态（§6.3 box 样本）：`cad.box(10, 20, 30)`（位置形态）与
  *     `cad.box({ width: 10, depth: 20, height: 30 })`（对象形态）归一到同一实现，产物几何一致；
  *     primitives / transforms 抽样同规则。
- *  ③ 生成脚本面 op 在 `.fai.js` 中可执行：compatOp 包装的 brep-only op
+ *  ③ 生成脚本面 op 在 `.faijs` 中可执行：compatOp 包装的 brep-only op
  *     （`cad.torus` / `cad.fuse` / `cad.cut` / `cad.offset` / `cad.clone`）端到端
  *     跑通（2026-12-15 分面后 cad 只有 BREP 一条链，无 mesh 模式可切）。
  *
  *  ⚠️ 语言边界历史记录（true-JS-subset 方案 2026-09-04 已放开）：P23 当时
- *  `.fai.js` 解析器的调用实参白名单只有 Identifier（变量引用 → inputs）与
+ *  `.faijs` 解析器的调用实参白名单只有 Identifier（变量引用 → inputs）与
  *  ObjectExpression（args 对象），`const p1 = cad.torus(8, 2)` 曾报
  *  ParseError: unexpected argument type: Literal。true-JS-subset 方案落地后
  *  位置实参槽（StatementSummary.positional）接受任意合法 JS 表达式，该限制已取消。
  *  D11 的落点是 **cad 面函数本身**（§4.2「归一化位置：TS 面导出函数内部」）。
  *  所以本套件按两层验证：
  *    a) cad 面函数直接调两种形态 → 几何一致（②）；
- *    b) `.fai.js` 对象形态执行结果 == 位置形态直调结果（② 的跨层等价）。
- *  位置形态已进 `.fai.js`（positional 槽 + 增量 key 覆盖）；宿主编辑面板适配
+ *    b) `.faijs` 对象形态执行结果 == 位置形态直调结果（② 的跨层等价）。
+ *  位置形态已进 `.faijs`（positional 槽 + 增量 key 覆盖）；宿主编辑面板适配
  *  在 3d_editor 侧跟进。
  */
 
@@ -47,7 +47,7 @@ let rt: CadRuntime
 beforeAll(async () => {
   await registerOcctBrepEngine()
   // 一个活着的 brep 模式 runtime：既给直调的 cad 面函数提供内核上下文，
-  // 又充当 `.fai.js` 执行环境（内核绑定是进程级单例，runtime 只注入库面）。
+  // 又充当 `.faijs` 执行环境（内核绑定是进程级单例，runtime 只注入库面）。
   rt = createRuntime(createNodePorts())
   const warm = await rt.execute('const g = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })')
   expect(warm.failedAt).toBeUndefined()
@@ -125,7 +125,7 @@ describe('② D11 双形态：位置形态与对象形态归一到同一实现',
     )
   })
 
-  it('跨层等价：.fai.js 位置形态产物 == 对象形态直调产物', async () => {
+  it('跨层等价：.faijs 位置形态产物 == 对象形态直调产物', async () => {
     const res = await rt.execute('const g = cad.box(10, 20, 30, { pnt: [0, 0, 0] })')
     expect(res.failedAt).toBeUndefined()
     const scripted = res.outputs.get(asPartName('g')) as Shape
@@ -149,7 +149,7 @@ describe('② D11 双形态：位置形态与对象形态归一到同一实现',
   })
 })
 
-describe('③ 生成脚本面 op 在 .fai.js 中执行', () => {
+describe('③ 生成脚本面 op 在 .faijs 中执行', () => {
   // TODO(cad.offset-vitest-hang): `cad.offset` 在 vitest 环境下同步阻塞、无限挂起（纯 Node 56ms 正常；
   // fuse/cut/torus/compat 均正常）。环境特有，非脚本/内核/适配层 bug。等 vitest 下调通后移除 skip 并双池复跑。
   // 分析：docs/analysis/2026-09-04-p23-cad-face-offset-vitest-hang.md
@@ -191,7 +191,7 @@ describe('③ 生成脚本面 op 在 .fai.js 中执行', () => {
     expect(res.outputs.get(asPartName('p1'))).toBeDefined()
   })
 
-  it('Phase 1 提拔：cad.thread 在 .fai.js 中执行（仅参数构造，occt 平台 op）', async () => {
+  it('Phase 1 提拔：cad.thread 在 .faijs 中执行（仅参数构造，occt 平台 op）', async () => {
     const res = await rt.execute('const t = cad.thread({ radius: 6, pitch: 2.5, height: 7.5 })')
     expect(res.failedAt).toBeUndefined()
     const s = res.outputs.get(asPartName('t')) as Shape | undefined
@@ -201,10 +201,10 @@ describe('③ 生成脚本面 op 在 .fai.js 中执行', () => {
   })
 
   // GOTCHA: fixSelfIntersection 是 wire-only op（底层 repairOps.healWire），入参必须是 wire。
-  // 当前脚本面（Phase 1）尚无 wire 构造入口（Phase 3 才补），故无法在 .fai.js 内造出合法 wire。
+  // 当前脚本面（Phase 1）尚无 wire 构造入口（Phase 3 才补），故无法在 .faijs 内造出合法 wire。
   // 此测试钉住「compat 边界 + 错误传播」：op 已从脚本面可达、经 compatOp 封装、底层 Result err
   // 被正确收敛为 failedAt（callee/code 准确），而非崩溃或未定义行为。
-  it('Phase 1 提拔：cad.fixSelfIntersection 在 .fai.js 中可达且错误被 compat 边界正确收敛', async () => {
+  it('Phase 1 提拔：cad.fixSelfIntersection 在 .faijs 中可达且错误被 compat 边界正确收敛', async () => {
     const res = await rt.execute(
       'const p0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\nconst p1 = cad.fixSelfIntersection(p0)',
     )

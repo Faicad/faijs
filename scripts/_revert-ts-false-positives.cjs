@@ -3,7 +3,7 @@
  * TypeScript code (outside of template literals / string literals).
  *
  * The migration scripts couldn't distinguish between:
- * 1. .fai.js code inside template literals (should have * MM)
+ * 1. .faijs code inside template literals (should have * MM)
  * 2. TypeScript object literals (should NOT have * MM)
  *
  * This script scans .ts files and reverts * MM / * DEGREE that appear

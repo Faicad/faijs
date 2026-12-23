@@ -1,6 +1,6 @@
-// discs_union_order_blade.fai.js —— 「多叶片盘逐叶融合顺序」最小回归夹具
+// discs_union_order_blade.faijs —— 「多叶片盘逐叶融合顺序」最小回归夹具
 //
-// 来源：faijs-step/model3/discs_recon/out/discs_nurbs.fai.js（STL model3/discs.stl 的
+// 来源：faijs-step/model3/discs_recon/out/discs_nurbs.faijs（STL model3/discs.stl 的
 // 参数化重建 C 版，叶片为真曲线 NURBS 截面）。本文件只保留与缺陷直接相关的几何：
 //   plate / rim / hubSolid   —— 盘体三段（原文件 13-15 行）
 //   blade6 / blade7 / blade9 —— 10 号叶中的三叶（原文件 329-379 / 381-431 / 485-535 行）

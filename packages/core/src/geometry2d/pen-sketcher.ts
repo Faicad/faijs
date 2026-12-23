@@ -233,7 +233,7 @@ export class BaseSketcher2d {
    * Draw a whole contour from an explicit point list, in one call.
    *
    * The batched counterpart of a chained `lineTo` run, and the only form that
-   * survives the `.fai.js` dialect: the parser caps AST nesting at 100
+   * survives the `.faijs` dialect: the parser caps AST nesting at 100
    * (`SEC_LIMIT`), and a chained call builds a nested
    * `MemberExpression`/`CallExpression` tree whose depth equals the segment count
    * — a contour of a few hundred tessellated points cannot be emitted as

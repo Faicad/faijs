@@ -1,6 +1,6 @@
 /**
  * cad.createSketch script-face e2e — the sketch constraint op exercised through the
- * full script pipeline (.fai.js source → VM → solve → contour → profile face),
+ * full script pipeline (.faijs source → VM → solve → contour → profile face),
  * NOT the library-level `solveSketch` (covered in packages/sketch).
  *
  * Five scenarios per the plan (§9 step 8):

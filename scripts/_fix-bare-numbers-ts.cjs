@@ -1,5 +1,5 @@
 /**
- * Fix bare numbers in .ts test files that contain inline .fai.js code strings.
+ * Fix bare numbers in .ts test files that contain inline .faijs code strings.
  * Simplified version: only fixes object-form bare numbers.
  * Positional form is handled separately.
  *

@@ -1,5 +1,5 @@
 /**
- * M6.1 edge-anchor e2e (.fai.js, BREP-only) — `cad.edgeRef(shape, N)` → EdgeTopoRef
+ * M6.1 edge-anchor e2e (.faijs, BREP-only) — `cad.edgeRef(shape, N)` → EdgeTopoRef
  *
  * 验证「序号选边」端到端可用：`cad.edgeRef` 在内核现场把第 N 条边解析成
  * 相邻两面的 role 对（EdgeTopoRef），直接喂给 `cad.chamfer` / `cad.fillet`。

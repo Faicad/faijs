@@ -104,7 +104,7 @@ function expectMeta(s: Shape): ShapeMeta {
   return s.meta!
 }
 
-describe('M: 零件级元数据（.fai.js 端到端，mesh 链）', () => {
+describe('M: 零件级元数据（.faijs 端到端，mesh 链）', () => {
   it('M1：setName + setDescription 成员调用语句形态', async () => {
     const m = track(moduleRuntime())
     const r = await m.execute(SET_META)

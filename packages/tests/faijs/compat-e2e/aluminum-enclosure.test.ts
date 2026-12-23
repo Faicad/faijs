@@ -9,7 +9,7 @@
  * bend lines and 2 holes (base 120×80 + 4×40 walls, 1.5 mm aluminum,
  * kFactor 0.44); `solidOf` yields a brep-backed faijs Shape.
  *
- * Fixture: `aluminum-enclosure.fai.js` (lib binding 'sheet' ← import
+ * Fixture: `aluminum-enclosure.faijs` (lib binding 'sheet' ← import
  * 'sheet-lib'; the namespace key is the import binding name, parser F2).
  */
 
@@ -35,7 +35,7 @@ const sheetNs: LibNamespace = {
   report: sheetPkg.report,
 }
 
-const SCRIPT = readFileSync(fileURLToPath(new URL('./aluminum-enclosure.fai.js', import.meta.url)), 'utf-8')
+const SCRIPT = readFileSync(fileURLToPath(new URL('./aluminum-enclosure.faijs', import.meta.url)), 'utf-8')
 
 beforeAll(async () => {
   await registerOcctBrepEngine()

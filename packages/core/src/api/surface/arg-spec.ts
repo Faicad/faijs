@@ -537,7 +537,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   // Phase 7（narrowing plan §Phase 7 / Q4）：cad 脚本面测量 op（手写实现，
   // kind 'faijs'——api/measurement/index.ts）。直接调 getBrepApi() 的 L1 测量面
   // （getSurfaceArea / getLength），无来源实现中转、无引擎绑定 → **中立 op**
-  // （occt / brepkit 同一份 .fai.js 可跑）。返回纯数字，不产出 Shape。
+  // （occt / brepkit 同一份 .faijs 可跑）。返回纯数字，不产出 Shape。
   // 三源一致（B1）：scriptFace: true → gen-l3-surface 进 script-face.ts /
   // script-face-manifest.ts，gen-symbol-table 同步 check() 符号表。
   {
@@ -546,7 +546,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     kind: 'faijs',
     module: 'measurement',
     args: '(shape: Shape) -> number(面积 mm²)',
-    manualNote: '**中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.fai.js` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。',
+    manualNote: '**中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。',
     scriptFace: true,
   },
   {
@@ -555,7 +555,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     kind: 'faijs',
     module: 'measurement',
     args: '(shape: Shape) -> number(长度 mm)',
-    manualNote: '**中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.fai.js` 都跑（线/边长度）。返回纯数字，不产 Shape。',
+    manualNote: '**中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑（线/边长度）。返回纯数字，不产 Shape。',
     scriptFace: true,
   },
   {
@@ -564,7 +564,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     kind: 'faijs',
     module: 'measurement',
     args: '(shape: Shape) -> number(体积 mm³)',
-    manualNote: '**中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.fai.js` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。',
+    manualNote: '**中立 op**：直连 L1 测量面，无引擎绑定，occt / brepkit 上同一份 `.faijs` 都跑。返回纯数字，不产 Shape；需要体积+面积+质心一次取回且接受 occt 独占时用 `cad.inspectMassProps`。',
     scriptFace: true,
   },
   {
@@ -3181,7 +3181,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     name: 'transformCopy', source: 'topology/api.js#transformCopy', kind: 'skip',
     geometryArgs: [0], returnsResult: false,
     args: 'transformCopy(shape: Shape, composed: ComposedTransform): Shape',
-    reason: 'scriptFace: ComposedTransform holds a kernel WASM handle — not constructible in .fai.js (no literal/params path), so the script-face op is dead. Covered by clone+translate/rotate chains and locate. TS library surface keeps the plain re-export (non-op).',
+    reason: 'scriptFace: ComposedTransform holds a kernel WASM handle — not constructible in .faijs (no literal/params path), so the script-face op is dead. Covered by clone+translate/rotate chains and locate. TS library surface keeps the plain re-export (non-op).',
     params: ['shape', 'composed'], formClass: 'A',
     naming: { kind: 'identity' },
   },

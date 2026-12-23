@@ -124,7 +124,7 @@ export interface StepVerifyRuntimeResult {
 export interface StepVerifyContext {
   pack: StepAnalysisPack
   referenceBytes: Uint8Array | ArrayBuffer
-  /** 由宿主 faijs runtime 提供：执行 .fai.js 并返回顶层 part / compound 形状。 */
+  /** 由宿主 faijs runtime 提供：执行 .faijs 并返回顶层 part / compound 形状。 */
   runCode: (code: string) => StepVerifyRuntimeResult | Promise<StepVerifyRuntimeResult>
 }
 

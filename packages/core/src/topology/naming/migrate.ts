@@ -1,7 +1,7 @@
 /**
  * migrate.ts — TopoRef V1→V2 迁移器（计划 §2.3，Phase 1.11）
  *
- * Phase 1.6/1.7 换型后，存量 `.fai.js` / 3d_editor 场景里的 TopoRef 字面量仍是旧形态：
+ * Phase 1.6/1.7 换型后，存量 `.faijs` / 3d_editor 场景里的 TopoRef 字面量仍是旧形态：
  * - `role` 带 op 前缀（`'box:top'` / `'cylinder:lateral'` / `'extrude:face_3'`）
  * - `origin` 是 PartName / 资产名（`'part0'` / `'MyAsset.step'`），非 StmtId
  *

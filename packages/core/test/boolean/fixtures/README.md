@@ -1,8 +1,8 @@
 # discs_union_order_blade —— 逐叶融合静默出错回归夹具
 
-`discs_union_order_blade.fai.js` 是 `union-order-blade-regression.test.ts` 的输入，
+`discs_union_order_blade.faijs` 是 `union-order-blade-regression.test.ts` 的输入，
 来自 **真实零件**：`model3/discs.stl`（4 盘 2×2 阵列）的单盘参数化重建
-`faijs-step/model3/discs_recon/out/discs_nurbs.fai.js`（10 叶盘，叶片为真曲线 NURBS
+`faijs-step/model3/discs_recon/out/discs_nurbs.faijs`（10 叶盘，叶片为真曲线 NURBS
 截面）。夹具只保留与缺陷直接相关的几何，自包含、无外部依赖。
 
 ## 夹具内容

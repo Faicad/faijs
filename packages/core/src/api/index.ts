@@ -2,7 +2,7 @@
  * L3 API 面（api/）— faijs 库函数命名空间
  *
  * 导出全部官方库函数、Shape 构造器与 schema 表。
- * 库函数签名 = .fai.js 源码里的调用形态（无隐式参数）；
+ * 库函数签名 = .faijs 源码里的调用形态（无隐式参数）；
  * 后端资源经 getBackends() 获取，保留声明经 keep() 表达。
  * 实现来源按 D11：mesh 侧复用 mesh/ 层，brep 侧复用既有 brep/ 层；
  * 缺失 brep 能力时经 D10 桥接调移植树 L2（见各 op 实现）。
@@ -196,7 +196,7 @@ export { FaijsError, faijsError } from './faijs-error'
 //
 // ① 生成脚本面 op（与 api-namespace 的 cad 面同源：api/generated/script-face.ts）。
 //    这批 op **不再**整批平铺进本桶：库面公开什么只看库的作者是否需要（DEC-6），
-//    脚本 op 是 `.fai.js` 的能力，库作者要的图形 / IO 函数走细粒度子路径
+//    脚本 op 是 `.faijs` 的能力，库作者要的图形 / IO 函数走细粒度子路径
 //    （docs/api-contract.zh.md:63、:70），「脚本面有」不构成「库面必须有」的理由。
 //    因此这里只按名保留**有库作者消费者**的脚本面 op（经 @faicad/faijs/api 被
 //    sheetmetal 等导入者）；其余留在 `cad.*` 脚本面与子路径，不经本聚合面。

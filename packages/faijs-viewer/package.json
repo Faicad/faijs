@@ -6,7 +6,7 @@
       "role": "host"
     }
   },
-  "description": "Read + execute + tessellate a project .fai.zip or a single .fai.js source for any third-party host. Public API: openFaiZip(bytes, opts) / openFaiSource(source, opts)",
+  "description": "Read + execute + tessellate a project .fai or a single .faijs source for any third-party host. Public API: openFaiZip(bytes, opts) / openFaiSource(source, opts)",
   "keywords": [
     "faijs",
     "fai",

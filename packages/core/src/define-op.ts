@@ -564,7 +564,7 @@ export function defineOp<A extends unknown[]>(
   }
 
   // Async wrapper: implementations may be sync or async (api mesh paths are
-  // often async, e.g. drill/engrave/boolean). The compiled .fai.js product always
+  // often async, e.g. drill/engrave/boolean). The compiled .faijs product always
   // awaits the call, so returning a Promise is transparent.
   const wrapped = async (...args: A): Promise<Shape | Record<string, Shape>> => {
     // D11 (§4.2): faijs-native ops declare an object-form implementation, so a

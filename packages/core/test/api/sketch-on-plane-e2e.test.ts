@@ -8,7 +8,7 @@
  * arbitrary plane (named or explicit frame). Extruding the placed face along the
  * plane normal must give a positive volume. `as:'wire'` returns a 1D curve.
  *
- * GOTCHA: the plane frame coords come from `.fai.js` literals as **arrays**
+ * GOTCHA: the plane frame coords come from `.faijs` literals as **arrays**
  * (`{ origin: [10,0,0], normal: [0,0,1] }`), and `makePlane`/`namedPlane` must
  * normalize the array form — passing `{x,y,z}` only previously produced
  * `undefined` coords → NaN wire → `makeFace` CONSTRUCTION_FAILED.

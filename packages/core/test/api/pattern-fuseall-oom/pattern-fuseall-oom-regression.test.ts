@@ -47,7 +47,7 @@ function run(code: string): Promise<ExecutionResult> {
 
 /** 063/Body 的真实 Pad（转换产物头部，含参数表 + Sketch + extrude），自包含可直接执行。 */
 const PAD_HEAD = readFileSync(
-  fileURLToPath(new URL('./fixtures/063-pad-head.fai.js', import.meta.url)),
+  fileURLToPath(new URL('./fixtures/063-pad-head.faijs', import.meta.url)),
   'utf8',
 )
 

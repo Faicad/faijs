@@ -12,7 +12,7 @@ describe('cliCheck structured diagnostic details', () => {
   it('passes code and details through and keeps them JSON-serializable', () => {
     const dir = mkdtempSync(join(tmpdir(), 'faijs-cli-check-'))
     try {
-      const file = join(dir, 'bad.fai.js')
+      const file = join(dir, 'bad.faijs')
       writeFileSync(file, 'let s = cad.box(10 * MM + 5 * DEGREE, 10 * MM, 10 * MM)\n')
       const r = cliCheck(file)
       expect(r.ok).toBe(false)

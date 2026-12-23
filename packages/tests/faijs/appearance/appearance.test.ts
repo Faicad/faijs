@@ -33,7 +33,7 @@ return { shape: box1 }
 `
 
 /** 链式：数组颜色（带 alpha）+ setMaterial。
- * 注：脚本面（.fai.js）一次一条 setX 语句（解析器只识别单层 receiver 调用，
+ * 注：脚本面（.faijs）一次一条 setX 语句（解析器只识别单层 receiver 调用，
  * 链式 `a.setX(...).setY(...)` 是 CallExpression receiver，见 v2 §3.3.1 注记）；
  * TS 库面方法返回 this 仍可链式（core 单测 appearance.test.ts 覆盖）。 */
 const CHAINED = `let box1 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
@@ -138,7 +138,7 @@ function expectAppearance(s: Shape): PbrAppearance {
   return s.appearance!
 }
 
-describe('A: PBR 外观（.fai.js 端到端）', () => {
+describe('A: PBR 外观（.faijs 端到端）', () => {
   it('A1：box1.setColor(...) 成员调用语句形态（module 与 direct 一致）', async () => {
     const m = track(moduleRuntime())
     const d = track(directRuntime())

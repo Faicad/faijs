@@ -2,7 +2,7 @@
  * P4 · L3 端到端
  *
  * 首个端到端验证点：「defineOp 扩展 schema 字段（D2）」+「只接 3 个 op
- * （box/cylinder/union）打通 `.fai.js` → 执行 → terminals → 宿主」。
+ * （box/cylinder/union）打通 `.faijs` → 执行 → terminals → 宿主」。
  *
  * 三层验证：
  * 1) 宿主链路（宿主同款消费路径）：CadRuntime.execute(code) 文本执行 3 个 op，
@@ -54,7 +54,7 @@ beforeAll(async () => {
 const P0 = asPartName('part0')
 const P1 = asPartName('part1')
 
-describe('P4· 宿主链路 end-to-end（.fai.js → execute → terminals → ExecutionResult）', () => {
+describe('P4· 宿主链路 end-to-end（.faijs → execute → terminals → ExecutionResult）', () => {
   it('box + cylinder + union 执行成功：terminals/naming/brepSolids/topology 齐全', async () => {
     const rt = createEditorRuntime(createNodePorts())
     const code = [

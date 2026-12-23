@@ -193,7 +193,7 @@ export function linearCenterOfMass(shape: Shape): Vec3 {
  * @qual ok
  * @name volumeCenterOfMass
  * @note 中立 op：直连 L1 测量面 `getCenterOfMass`，无引擎绑定，occt / brepkit 上同一份
- *       `.fai.js` 都跑。返回纯数据 `[x,y,z]`，不产 Shape。
+ *       `.faijs` 都跑。返回纯数据 `[x,y,z]`，不产 Shape。
  *       **请勿与 `linearCenterOfMass` 混淆**：后者是线框（wire/edge）质心，
  *       仅 occt 引擎可用，实体上结果不正确。
  * @returns Vec3 体积质心坐标 [x,y,z]。

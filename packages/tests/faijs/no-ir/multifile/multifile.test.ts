@@ -1,7 +1,7 @@
 /**
  * 多文件模块（§4.5 / A-8 / A-9 / A-10）——CadRuntime direct 模式 + HostPorts.projectLoader
  *
- * - A-8：`import { bp } from './x.fai.js'` + 后续 op 引用通过；缺失导出名 / 缺失模块 /
+ * - A-8：`import { bp } from './x.faijs'` + 后续 op 引用通过；缺失导出名 / 缺失模块 /
  *   循环依赖 → failedAt（带环路径 / import 行）。
  * - A-9：引用判定与显示判定一致——A 内被消费的 shape 不在 A.liveShapes → B 引用报错；
  *   A 的存活 shape 全部可被 B 引用。
@@ -52,11 +52,11 @@ describe('A-8：多文件 import + 引用通过 / 缺失导出 / 缺失模块 / 
 
   it('named import：依赖 shape 直接可用，union 结果正确（无 failedAt）', async () => {
     const loader = memLoader({
-      'bp.fai.js': SHAPE('bp'),
+      'bp.faijs': SHAPE('bp'),
     })
     const rt = mkRuntime(loader)
     const r = await rt.execute([
-      "import { bp } from './bp.fai.js'",
+      "import { bp } from './bp.faijs'",
       'let extra = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let part = cad.union(bp, extra)',
     ].join('\n'))
@@ -69,11 +69,11 @@ describe('A-8：多文件 import + 引用通过 / 缺失导出 / 缺失模块 / 
 
   it('缺失导出名 → failedAt（lineNo 指向 import 行，callee = 绑定名）', async () => {
     const loader = memLoader({
-      'bp.fai.js': SHAPE('bp'),
+      'bp.faijs': SHAPE('bp'),
     })
     const rt = mkRuntime(loader)
     const code = [
-      "import { doesNotExist } from './bp.fai.js'",
+      "import { doesNotExist } from './bp.faijs'",
       'let part = cad.union(doesNotExist, doesNotExist)',
     ].join('\n')
     const r = await rt.execute(code)
@@ -85,32 +85,32 @@ describe('A-8：多文件 import + 引用通过 / 缺失导出 / 缺失模块 / 
   })
 
   it('缺失模块 → failedAt（NOT_FOUND 提示可用模块）', async () => {
-    const loader = memLoader({ 'bp.fai.js': SHAPE('bp') })
+    const loader = memLoader({ 'bp.faijs': SHAPE('bp') })
     const rt = mkRuntime(loader)
-    const r = await rt.execute("import { bp } from './missing.fai.js'\nlet t = bp")
+    const r = await rt.execute("import { bp } from './missing.faijs'\nlet t = bp")
     expect(r.failedAt).toBeDefined()
-    expect(r.failedAt?.message).toContain('missing.fai.js')
+    expect(r.failedAt?.message).toContain('missing.faijs')
     expect(r.failedAt?.message).toContain('not found')
   })
 
   it('循环依赖 → failedAt（message 带环路径）', async () => {
     const loader = memLoader({
-      'a.fai.js': "import { b } from './b.fai.js'\n" + SHAPE('a'),
-      'b.fai.js': "import { a } from './a.fai.js'\n" + SHAPE('b'),
+      'a.faijs': "import { b } from './b.faijs'\n" + SHAPE('a'),
+      'b.faijs': "import { a } from './a.faijs'\n" + SHAPE('b'),
     })
     const rt = mkRuntime(loader)
-    const r = await rt.execute("import { a } from './a.fai.js'\nlet t = a")
+    const r = await rt.execute("import { a } from './a.faijs'\nlet t = a")
     expect(r.failedAt).toBeDefined()
     expect(r.failedAt?.message).toContain('cycle')
   })
 
   it('命名空间 import：模块常量经 cfg.OUTX 引用可用', async () => {
     const loader = memLoader({
-      'cfg.fai.js': 'const OUTX = 24\n' + 'let base = cad.box(OUTX, OUTX, OUTX, { pnt: [-OUTX / 2, -OUTX / 2, -OUTX / 2] })',
+      'cfg.faijs': 'const OUTX = 24\n' + 'let base = cad.box(OUTX, OUTX, OUTX, { pnt: [-OUTX / 2, -OUTX / 2, -OUTX / 2] })',
     })
     const rt = mkRuntime(loader)
     const r = await rt.execute([
-      "import * as cfg from './cfg.fai.js'",
+      "import * as cfg from './cfg.faijs'",
       'let part = cad.box(cfg.OUTX, 1, 1, { pnt: [-cfg.OUTX / 2, -0.5, -0.5] })',
     ].join('\n'))
     expect(r.failedAt).toBeUndefined()
@@ -119,7 +119,7 @@ describe('A-8：多文件 import + 引用通过 / 缺失导出 / 缺失模块 / 
 
   it('函数导出：import 的函数可被主模块调用', async () => {
     const loader = memLoader({
-      'fn.fai.js': [
+      'fn.faijs': [
         'function lift(shape) {',
         '  return cad.translate(shape, [0, 0, 5])',
         '}',
@@ -127,7 +127,7 @@ describe('A-8：多文件 import + 引用通过 / 缺失导出 / 缺失模块 / 
     })
     const rt = mkRuntime(loader)
     const r = await rt.execute([
-      "import { lift } from './fn.fai.js'",
+      "import { lift } from './fn.faijs'",
       'let base = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let p = lift(base)',
     ].join('\n'))
@@ -152,23 +152,23 @@ describe('A-9/A-10：引用判定与显示判定一致；跨文件引用不取�
   ].join('\n')
 
   it('A-9：A 的存活 shape 可被 B 引用；A 内被消费的 base 不可引用（failedAt）', async () => {
-    const loader = memLoader({ 'a.fai.js': A })
+    const loader = memLoader({ 'a.faijs': A })
     const rt = mkRuntime(loader)
     // moved ∈ A.liveShapes → 通过
-    const ok = await rt.execute("import { moved } from './a.fai.js'\nlet t = moved")
+    const ok = await rt.execute("import { moved } from './a.faijs'\nlet t = moved")
     expect(ok.failedAt).toBeUndefined()
     // base 在 A 内被 translate 消费 → 不在 A.liveShapes → failedAt
-    const bad = await rt.execute("import { base } from './a.fai.js'\nlet t = base")
+    const bad = await rt.execute("import { base } from './a.faijs'\nlet t = base")
     expect(bad.failedAt).toBeDefined()
     expect(bad.failedAt?.message).toContain('base')
     expect(bad.failedAt?.message).toContain('not exported')
   })
 
   it('A-10：B 引用 A 的 moved 后，moved 仍是 B 的显示候选（直接终端）', async () => {
-    const loader = memLoader({ 'a.fai.js': A })
+    const loader = memLoader({ 'a.faijs': A })
     const rt = mkRuntime(loader)
     const r = await rt.execute([
-      "import { moved } from './a.fai.js'",
+      "import { moved } from './a.faijs'",
       'let extra = cad.box(5, 5, 20, { pnt: [-2.5, -2.5, -10] })',
       'let part = cad.union(moved, extra)',
     ].join('\n'))
@@ -201,13 +201,13 @@ describe('A-11：cad.assembly 不消费成员导出面（与修饰型 op 的消�
     'let partB = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
   ].join('\n')
   const ASSEMBLY = [
-    "import { partA, partB } from './main.fai.js'",
+    "import { partA, partB } from './main.faijs'",
     "let asm = cad.assembly({ name: 'A', members: [partA, partB], memberNames: ['partA', 'partB'] })",
   ].join('\n')
 
   it('装配模块执行正常并产出装配声明', async () => {
-    const rt = mkRuntime(memLoader({ 'main.fai.js': MAIN, 'assembly.fai.js': ASSEMBLY }))
-    const r = await rt.execute(ASSEMBLY, { entryKey: 'assembly.fai.js' })
+    const rt = mkRuntime(memLoader({ 'main.faijs': MAIN, 'assembly.faijs': ASSEMBLY }))
+    const r = await rt.execute(ASSEMBLY, { entryKey: 'assembly.faijs' })
     expect(r.failedAt).toBeUndefined()
     expect(r.assemblies).toHaveLength(1)
     expect(r.assemblies?.[0]?.memberNames).toEqual(['partA', 'partB'])
@@ -219,14 +219,14 @@ describe('A-11：cad.assembly 不消费成员导出面（与修饰型 op 的消�
       'let b = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       "let asm = cad.assembly({ name: 'S', members: [a, b], memberNames: ['a', 'b'] })",
     ].join('\n')
-    const rt = mkRuntime(memLoader({ 'self.fai.js': SELF }))
-    const r = await rt.execute("import { a } from './self.fai.js'\nlet t = a")
+    const rt = mkRuntime(memLoader({ 'self.faijs': SELF }))
+    const r = await rt.execute("import { a } from './self.faijs'\nlet t = a")
     expect(r.failedAt).toBeUndefined()
   })
 
   it('import 绑定被 cad.assembly 引用后同样仍可被下游 import', async () => {
-    const rt = mkRuntime(memLoader({ 'main.fai.js': MAIN, 'assembly.fai.js': ASSEMBLY }))
-    const r = await rt.execute("import { partA } from './assembly.fai.js'\nlet t = partA")
+    const rt = mkRuntime(memLoader({ 'main.faijs': MAIN, 'assembly.faijs': ASSEMBLY }))
+    const r = await rt.execute("import { partA } from './assembly.faijs'\nlet t = partA")
     expect(r.failedAt).toBeUndefined()
   })
 
@@ -235,8 +235,8 @@ describe('A-11：cad.assembly 不消费成员导出面（与修饰型 op 的消�
       'let a = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
       'let moved = cad.translate(a, [0, 0, 5])',
     ].join('\n')
-    const rt = mkRuntime(memLoader({ 'mod.fai.js': MODIFIED }))
-    const bad = await rt.execute("import { a } from './mod.fai.js'\nlet t = a")
+    const rt = mkRuntime(memLoader({ 'mod.faijs': MODIFIED }))
+    const bad = await rt.execute("import { a } from './mod.faijs'\nlet t = a")
     expect(bad.failedAt).toBeDefined()
     expect(bad.failedAt?.message).toContain('a')
     expect(bad.failedAt?.message).toContain('not exported')

@@ -48,8 +48,8 @@ import { createEditorRuntime } from '../support/editor-ops'
 const require = createRequire(import.meta.url)
 
 // fixture 已入仓（packages/fixtures/data/，guard 要求测试不得读仓库外路径）
-const PIKACHU1_PATH = fileURLToPath(new URL('../../../fixtures/data/pikachu-1.fai.js', import.meta.url))
-const PIKACHU2_PATH = fileURLToPath(new URL('../../../fixtures/data/pikachu-2.fai.js', import.meta.url))
+const PIKACHU1_PATH = fileURLToPath(new URL('../../../fixtures/data/pikachu-1.faijs', import.meta.url))
+const PIKACHU2_PATH = fileURLToPath(new URL('../../../fixtures/data/pikachu-2.faijs', import.meta.url))
 
 /** REPRO_CAP=1 才跑重循环；否则 skip。封顶内核冒烟始终跑。 */
 const RUN_BIG = process.env.REPRO_CAP === '1'

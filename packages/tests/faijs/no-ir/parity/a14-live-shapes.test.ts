@@ -6,7 +6,7 @@
  * direct-only 终端行为基线：CadRuntime.execute(code) 产出的
  * terminals 与预期一致（最后写者 + 下游无独占消费）。
  *
- * 语料：packages/tests/faijs/ 全部 .fai.js fixture（mesh 模式可跑的部分）。
+ * 语料：packages/tests/faijs/ 全部 .faijs fixture（mesh 模式可跑的部分）。
  */
 import { describe, it, expect, beforeAll } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -27,7 +27,7 @@ function collectFiles(dir: string, out: string[]): void {
   for (const ent of readdirSync(dir)) {
     const p = join(dir, ent)
     if (statSync(p).isDirectory()) collectFiles(p, out)
-    else if (ent.endsWith('.fai.js')) out.push(p)
+    else if (ent.endsWith('.faijs')) out.push(p)
   }
 }
 const fixtureFiles: string[] = []

@@ -1,6 +1,6 @@
 /**
  * `@faicad/faijs-viewer` — the reference way for any third-party host to
- * open and tessellate a project `.fai.zip` document.
+ * open and tessellate a project `.fai` document.
  *
  * v1 API:
  * ```

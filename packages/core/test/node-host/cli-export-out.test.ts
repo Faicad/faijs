@@ -4,7 +4,7 @@
  * P6：`--out` 单件语义 / `--part` / `--all-parts`（消除静默改名）。
  *
  * 旧行为：多终端时把每件写成 `<out>_<i>_<name>.<ext>`，屏幕上**一句话不说**，
- * 于是 `faijs run p.fai.js --out p.stl` 之后去读 `p.stl` 的人拿到「文件不存在」。
+ * 于是 `faijs run p.faijs --out p.stl` 之后去读 `p.stl` 的人拿到「文件不存在」。
  * 本文件钉住行为矩阵（docs/plans/2026-12-05-remaining-improvements-design.md §P6.2）：
  *
  * | 条件 | 写到哪 | 必须打印 |
@@ -70,7 +70,7 @@ afterAll(() => {
 
 describe('cliRun 多终端导出（P6）', () => {
   it('P6-1 默认只写最后一个终端，并打印写了谁/忽略了谁', async () => {
-    const file = join(TMP_DIR, 'p6-1.fai.js')
+    const file = join(TMP_DIR, 'p6-1.faijs')
     writeFileSync(file, THREE_TERMINALS)
     const out = join(TMP_DIR, 'p6-1.stl')
 
@@ -89,7 +89,7 @@ describe('cliRun 多终端导出（P6）', () => {
   }, 60000)
 
   it('P6-2 --part 指定件：写它，不打印忽略项', async () => {
-    const file = join(TMP_DIR, 'p6-2.fai.js')
+    const file = join(TMP_DIR, 'p6-2.faijs')
     writeFileSync(file, THREE_TERMINALS)
     const out = join(TMP_DIR, 'p6-2.stl')
 
@@ -104,7 +104,7 @@ describe('cliRun 多终端导出（P6）', () => {
   }, 60000)
 
   it('P6-3 --all-parts：旧命名逐件写，逐条打印', async () => {
-    const file = join(TMP_DIR, 'p6-3.fai.js')
+    const file = join(TMP_DIR, 'p6-3.faijs')
     writeFileSync(file, THREE_TERMINALS)
     const out = join(TMP_DIR, 'p6-3.stl')
 
@@ -120,7 +120,7 @@ describe('cliRun 多终端导出（P6）', () => {
   }, 60000)
 
   it('P6-4 目录形式（out/）：每个终端一个文件，重名加 -2', async () => {
-    const file = join(TMP_DIR, 'p6-4.fai.js')
+    const file = join(TMP_DIR, 'p6-4.faijs')
     writeFileSync(file, THREE_TERMINALS)
     const dir = join(TMP_DIR, 'p6-4-out') + '/'
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
@@ -137,7 +137,7 @@ describe('cliRun 多终端导出（P6）', () => {
   }, 60000)
 
   it('P6-5 单终端 + --out a.stl：路径不变（回归）', async () => {
-    const file = join(TMP_DIR, 'p6-5.fai.js')
+    const file = join(TMP_DIR, 'p6-5.faijs')
     writeFileSync(file, 'let only = cad.box({ width: 10, depth: 10, height: 10, pnt: [0, 0, 0] })')
     const out = join(TMP_DIR, 'p6-5.stl')
 
@@ -149,7 +149,7 @@ describe('cliRun 多终端导出（P6）', () => {
   }, 60000)
 
   it('P6-6 --part 不存在：E_PART_NOT_FOUND + 可用清单，不落盘', async () => {
-    const file = join(TMP_DIR, 'p6-6.fai.js')
+    const file = join(TMP_DIR, 'p6-6.faijs')
     writeFileSync(file, THREE_TERMINALS)
     const out = join(TMP_DIR, 'p6-6.stl')
 

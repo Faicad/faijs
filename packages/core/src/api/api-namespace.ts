@@ -328,7 +328,7 @@ export function createApiNamespace(): LibNamespace {
     linearPattern,
     // 覆盖生成版：4 个多副本 pattern 提拔手写（keep + replica[*] 角色表）；
     // 2 个单副本（mirror/clone）加 keep 薄 override。transformCopy 不再是脚本面
-    // op（arg-spec skip：ComposedTransform 在 .fai.js 不可构造），仅保留 TS 库导出。
+    // op（arg-spec skip：ComposedTransform 在 .faijs 不可构造），仅保留 TS 库导出。
     // Spread after scriptFaceOps so they win.
     circularPattern,
     gridPattern,

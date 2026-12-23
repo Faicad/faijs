@@ -1,10 +1,10 @@
-# .fai.js Language Design
+# .faijs Language Design
 
 English | [中文](language-design.zh.md)
 
-> Position: this document is the **language contract** and **incremental execution contract** of `.fai.js` — what may be written, how the text is executed, how generated code is named, how terminals are derived, and how the engine replays only what changed.
+> Position: this document is the **language contract** and **incremental execution contract** of `.faijs` — what may be written, how the text is executed, how generated code is named, how terminals are derived, and how the engine replays only what changed.
 >
-> Related: [`docs/api-contract.md`](api-contract.md) owns the interface contract (identity, statement model, terminal detection, execution, geometry dispatch); [`docs/ops-api-inventory.md`](ops-api-inventory.md) is the generated API manual for writing `.fai.js` code.
+> Related: [`docs/api-contract.md`](api-contract.md) owns the interface contract (identity, statement model, terminal detection, execution, geometry dispatch); [`docs/ops-api-inventory.md`](ops-api-inventory.md) is the generated API manual for writing `.faijs` code.
 
 ---
 
@@ -31,7 +31,7 @@ English | [中文](language-design.zh.md)
 
 ### 1.2 Hard constraints derived from them
 
-1. **Legal JS subset** — acorn parses any `.fai.js` file without error.
+1. **Legal JS subset** — acorn parses any `.faijs` file without error.
 2. **parse-then-compile** — the parser performs syntax analysis and validation on the text and never executes it; `eval` / `new Function` / dynamic `import()` are rejected at the parser. Execution is environment-specific: on the web the text is hoisted first and then handed to the JavaScript VM; on the mini-program side faijs is interpreted. The faijs engine itself has no `ScriptIR`.
 3. **Only `if`/`else` survives** — the single language-level syntax prohibition (§2.1): every other control-flow construct is rejected at every AST position; it keeps the canvas set and one-timeline-node-per-line derivable.
 4. **Zero function knowledge** — no parser / compile / codegen / runtime branch depends on a function name; the machine-generated symbol table carries key existence only.
@@ -244,7 +244,7 @@ The decision chain behind this table — retention first, "no-assignment bare ca
 
 Non-volumetric geometry is never consumed (R6), so a sketch or a wire that feeds an extrude stays alive — but nobody wants the source wire drawn on top of the solid. R7 therefore marks it **implicitly hidden**: when a volumetric statement reads a non-volumetric variable, that variable and its whole non-volumetric derivation chain — **both directions**, ancestors and descendants — are flagged `hidden`, and the flag stops at any variable carrying an explicit declaration (`keep()` / `keepHidden()` / `hide()`). An explicit declaration always wins; implicit hiding never overrides it.
 
-Implicit hiding exists only in the run's output metadata (`hiddenSource: 'implicit'`), never in the `.fai.js` source: the script is not rewritten.
+Implicit hiding exists only in the run's output metadata (`hiddenSource: 'implicit'`), never in the `.faijs` source: the script is not rewritten.
 
 ---
 
@@ -253,7 +253,7 @@ Implicit hiding exists only in the run's output metadata (`hiddenSource: 'implic
 ### 6.1 Pipeline
 
 ```
-.fai.js text
+.faijs text
   → acorn parse (security gate, zero function knowledge) → execution units
     (per top-level statement: mechanical text transform — ctx hoisting + await)
   → backend dispatch: vm backend (new Function; web / Node)
@@ -315,7 +315,7 @@ All three take code text. `plan()` is content-addressed, not an id diff. `statem
 2. Incremental recognition belongs to the engine — a deterministic algorithm — not the model.
 3. "Double the size" is, in a full-text view, "keep the line, change the value of `size`".
 
-The AI contract: read the whole current `.fai.js` text, return the whole new text — keep every existing statement unless deletion was requested, change only values or the callee on existing lines, append new statements at the end; never reorder or rename existing variables, never write `export default` or `return`. `if`/`else` may appear at the top level or **inside a function body**, and a top-level statement may call a function containing `if`; loop-driven work uses comprehensions (`map` / `filter` / `flatMap`) or flat statements, and all other control-flow constructs are unavailable. Conditional expressions may appear in any argument value.
+The AI contract: read the whole current `.faijs` text, return the whole new text — keep every existing statement unless deletion was requested, change only values or the callee on existing lines, append new statements at the end; never reorder or rename existing variables, never write `export default` or `return`. `if`/`else` may appear at the top level or **inside a function body**, and a top-level statement may call a function containing `if`; loop-driven work uses comprehensions (`map` / `filter` / `flatMap`) or flat statements, and all other control-flow constructs are unavailable. Conditional expressions may appear in any argument value.
 
 ### 7.2 Host-side identity alignment
 
@@ -369,5 +369,5 @@ Terminals after step 6: `part4` (retained by the assembly), `part6`, `asm1`; the
 
 ## 9. Adjacent channels and non-goals
 
-- **Whole-module TypeScript** (removed 2026-09-23): the faqts/faits whole-module `.ts` execution channel has been deleted. Scripts are `.fai.js` only; library code is TS compiled to JS by `tsc` at build time — the runtime performs no type stripping. See `docs/api-contract.md` §10.5 for the historical record.
+- **Whole-module TypeScript** (removed 2026-09-23): the faqts/faits whole-module `.ts` execution channel has been deleted. Scripts are `.faijs` only; library code is TS compiled to JS by `tsc` at build time — the runtime performs no type stripping. See `docs/api-contract.md` §10.5 for the historical record.
 - **Non-goals**: control flow other than `if`/`else`, `Shape[]` batch operations, in-place mutation of a published Shape.

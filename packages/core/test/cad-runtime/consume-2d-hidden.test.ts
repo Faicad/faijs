@@ -28,7 +28,7 @@ type VolMap = Record<string, boolean>
 /**
  * 跑一遍存活判定。
  *
- * @param code - .fai.js 源码
+ * @param code - .faijs 源码
  * @param vol - 体积事实表（缺省视为不可判定，按体积型保守处理）
  * @returns 终端集合
  */

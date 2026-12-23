@@ -11,7 +11,7 @@ import type { SectionCompareReport } from './sections/compare'
 
 /**
  * The `cad` object's runtime API surface: every callable available to a
- * `.fai.js` model on the faijs platform surface, grouped by category (creation,
+ * `.faijs` model on the faijs platform surface, grouped by category (creation,
  * transform, boolean, extrude, chamfer, structure, geometry queries,
  * assets). Editor ops (fai_* / group / assembly / copy / load / text / svgExtrude)
  * ship inside core as well but are not listed in this generated platform-api view.
@@ -99,7 +99,7 @@ export interface CadAPI {
  * Generated from each op's `naming` provenance declaration (`DUAL_OP_META`).
  * `vocab` lists the serialized `RoleName` forms the op assigns to faces it
  * **creates**; inherited faces keep their originating op's role. Changing a
- * vocabulary is a breaking change to `.fai.js` scripts (versioned contract).
+ * vocabulary is a breaking change to `.faijs` scripts (versioned contract).
  */
 export interface CadRoleVocab {
   op: string

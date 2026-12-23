@@ -1,9 +1,9 @@
 /**
- * codemod-unit-literals.ts — P5: wrap dimensioned args in existing .fai.js files
+ * codemod-unit-literals.ts — P5: wrap dimensioned args in existing .faijs files
  * with unit literals `expr * MM`.
  *
  * Design:
- * - Parse each .fai.js with acorn (same parser as metadata-extractor).
+ * - Parse each .faijs with acorn (same parser as metadata-extractor).
  * - Find `cad.<opName>(...)` CallExpressions.
  * - For each argument that maps to a parameter with a declared `paramDims` entry,
  *   wrap the expression text as `expr * MM` via AST start/end offsets.
@@ -13,7 +13,7 @@
  * - Semantic safety: `x ≡ x * MM` (MM = 1), so wrapping changes no geometry.
  *
  * Usage:
- *   npx tsx scripts/codemod-unit-literals.ts           # apply to all .fai.js
+ *   npx tsx scripts/codemod-unit-literals.ts           # apply to all .faijs
  *   npx tsx scripts/codemod-unit-literals.ts --check    # dry-run, exit 1 if changes needed
  */
 import { parse as acornParse } from 'acorn'
@@ -473,7 +473,7 @@ function findFaiJsFiles(dir: string): string[] {
       // Skip node_modules and dist
       if (entry === 'node_modules' || entry === 'dist' || entry === '.git') continue
       results.push(...findFaiJsFiles(fullPath))
-    } else if (entry.endsWith('.fai.js')) {
+    } else if (entry.endsWith('.faijs')) {
       results.push(fullPath)
     }
   }
@@ -495,7 +495,7 @@ function main(): void {
     files.push(...findFaiJsFiles(dir))
   }
 
-  console.log(`Found ${files.length} .fai.js files`)
+  console.log(`Found ${files.length} .faijs files`)
 
   let totalChanged = 0
   let totalEdits = 0

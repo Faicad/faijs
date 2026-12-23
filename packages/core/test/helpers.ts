@@ -31,7 +31,7 @@ function defaultPorts(): HostPorts {
  * Execute a script through the CadRuntime (direct path) and return the final
  * shape, its content key, and the resulting BREP chain state.
  *
- * @param code - the .fai.js source text to execute.
+ * @param code - the .faijs source text to execute.
  * @param params - optional execution parameters.
  * @param ports - optional host ports (defaults to a no-op events sink).
  * @param mode - optional execution mode.

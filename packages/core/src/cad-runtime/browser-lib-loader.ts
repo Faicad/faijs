@@ -13,7 +13,7 @@
  *   `` `${cdnBase}${pkg}@${version}/+esm` `` 直链，版本精确 pin 到已发布版本，保证
  *   可复现与缓存命中；release 产物用。
  *
- * 别名归一：脚本 specifier 常是短名（demo 的 `.fai.js` 写 `sheetmetal`），而 CDN 上
+ * 别名归一：脚本 specifier 常是短名（demo 的 `.faijs` 写 `sheetmetal`），而 CDN 上
  * 是 npm 全名（`@faicad/sheetmetal`）。`aliases` 把 specifier 映到包名后再装载，
  * 与 node 侧 `CLI_SHORT_NAMES` 归一同一职责。
  *

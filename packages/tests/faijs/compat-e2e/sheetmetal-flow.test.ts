@@ -38,7 +38,7 @@ import { createEditorRuntime } from '../_support/editor-runtime'
 
 /**
  * The registered library projection: the real @faicad/sheetmetal entry
- * functions consumable from a `.fai.js` script through `{ autoLift: true }`.
+ * functions consumable from a `.faijs` script through `{ autoLift: true }`.
  */
 const sheetNs: LibNamespace = {
   author: sheetPkg.author,

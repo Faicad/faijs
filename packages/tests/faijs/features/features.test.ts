@@ -1,7 +1,7 @@
 /**
- * Features .fai.js tests — test feature ops (drill, split, extrude, engrave, screw, knurl, sdf)
+ * Features .faijs tests — test feature ops (drill, split, extrude, engrave, screw, knurl, sdf)
  *
- * For each .fai.js file in test/faijs/features/:
+ * For each .faijs file in test/faijs/features/:
  * 1. Analyze with analyzeCode (syntax check + statement summary)
  * 2. Execute with createRuntime (cad is BREP-only since the 2026-12-15 split)
  * 3. Verify non-empty mesh, valid bbox
@@ -33,7 +33,7 @@ const FEATURES_DIR = fileURLToPath(new URL('.', import.meta.url))
 
 function listFaijsFiles(): string[] {
   return readdirSync(FEATURES_DIR)
-    .filter(f => f.endsWith('.fai.js'))
+    .filter(f => f.endsWith('.faijs'))
     .sort()
 }
 
@@ -51,7 +51,7 @@ function computeBBox(positions: Float32Array): { min: [number, number, number]; 
   return { min, max }
 }
 
-describe('features .fai.js tests', () => {
+describe('features .faijs tests', () => {
   const files = listFaijsFiles()
 
   for (const file of files) {

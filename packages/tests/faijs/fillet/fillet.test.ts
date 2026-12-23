@@ -1,5 +1,5 @@
 /**
- * fillet e2e (.fai.js) — M1 等半径圆角
+ * fillet e2e (.faijs) — M1 等半径圆角
  *
  * 覆盖（真实 OCCT，beforeAll registerOcctBrepEngine）：
  * - T-F1 等半径 radius=2：box 20³ → fillet(edges, radius:2) → BREP 未断链、

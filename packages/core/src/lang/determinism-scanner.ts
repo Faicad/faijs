@@ -1,5 +1,5 @@
 /**
- * determinism-scanner — .fai.js determinism gate (B-tier, conservative taint)
+ * determinism-scanner — .faijs determinism gate (B-tier, conservative taint)
  *
  * Decides statically whether any non-deterministic value (`Math.random`,
  * `Date.now` / `new Date`, `crypto.*`, `performance.now`) flows into geometry
@@ -67,7 +67,7 @@ export interface DeterminismScanOptions {
    * returning ok. Used for library-source scanning where the input is
    * contractually compiled JS — type stripping is not supported and a
    * parse failure must surface loudly (never fall back, never stay silent).
-   * Default false: the main .fai.js parse path owns syntax diagnostics.
+   * Default false: the main .faijs parse path owns syntax diagnostics.
    */
   strict?: boolean
 }
@@ -167,7 +167,7 @@ type Node = any
 
 /**
  * Static non-determinism scanner (B-tier, conservative).
- * @param code - the `.fai.js` / library source text.
+ * @param code - the `.faijs` / library source text.
  * @param opts - scan options (geometry namespace/callee hints).
  * @returns scan result with all violations.
  */

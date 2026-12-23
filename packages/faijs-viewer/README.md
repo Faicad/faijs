@@ -2,9 +2,9 @@
 
 English | [中文](README.zh.md)
 
-The reference way for **any third-party host** to open and render a project `.fai.zip` 3D document. The viewer reads the container, executes the active (or requested) model through `@faicad/faijs`, and returns host-agnostic tessellated mesh data — no THREE, no DOM, and no GL library required on the return value.
+The reference way for **any third-party host** to open and render a project `.fai` 3D document. The viewer reads the container, executes the active (or requested) model through `@faicad/faijs`, and returns host-agnostic tessellated mesh data — no THREE, no DOM, and no GL library required on the return value.
 
-This package does **not** depend on `sheetmetal` or `cq-compat`. Its preset libraries — `@faicad/faijs`, `@faicad/faijs-sketch` and `@faicad/faijs-extra` — are family peers the host provides, and third-party faijs libraries (e.g. `@faicad/faijs-gears`) are loaded on demand at execution time (see [Dynamic library loading](#dynamic-library-loading)). It is the reference SDK for "a third party needs only one **viewer** package to view a `.fai.zip`".
+This package does **not** depend on `sheetmetal` or `cq-compat`. Its preset libraries — `@faicad/faijs`, `@faicad/faijs-sketch` and `@faicad/faijs-extra` — are family peers the host provides, and third-party faijs libraries (e.g. `@faicad/faijs-gears`) are loaded on demand at execution time (see [Dynamic library loading](#dynamic-library-loading)). It is the reference SDK for "a third party needs only one **viewer** package to view a `.fai`".
 
 ## v1 API
 
@@ -41,9 +41,9 @@ Three outcomes:
 
 Real FreeCAD-converted containers call `cad.createSketch` and the editor-extension ops (`cad.fai_*`, `cad.group`, `cad.text`, …); the viewer merges the sketch + faijs-extra namespaces into the default `cad` binding and backs sketch with a constraint solver (see below). `@faicad/faijs-draw` is deprecated and deliberately not merged — a `cad.draw` call fails as an unknown callee.
 
-## Single `.fai.js` scripts
+## Single `.faijs` scripts
 
-A `.fai.js` file on disk has no container manifest. `openFaiSource` executes the source text directly and shares the same engine wiring, options and `OpenFaiResult` as `openFaiZip`:
+A `.faijs` file on disk has no container manifest. `openFaiSource` executes the source text directly and shares the same engine wiring, options and `OpenFaiResult` as `openFaiZip`:
 
 ```ts ignore-check
 import { openFaiSource } from '@faicad/faijs-viewer'
@@ -51,8 +51,8 @@ import { openFaiSource } from '@faicad/faijs-viewer'
 const source = await file.text() // or any host-side read
 const result = await openFaiSource(source, {
   wasm,
-  entryKey: 'Box.fai.js',        // relative-import base + result.sourceFile
-  // projectLoader: hostModules, // optional: resolves `import './other.fai.js'`
+  entryKey: 'Box.faijs',        // relative-import base + result.sourceFile
+  // projectLoader: hostModules, // optional: resolves `import './other.faijs'`
   // assets: hostAssets,         // optional: backs `cad.load` / `cad.loadByKey`
 })
 ```
@@ -70,7 +70,7 @@ Note: the converted sketch input must follow the sketch op's contract (`shapes` 
 
 ## Dynamic library loading
 
-A `.fai.zip` model may `import` any third-party faijs library — the set cannot be known in advance. The engine already loads namespace imports lazily at execute time (`autoLoadLibsFromImports` → `HostPorts.libLoader`), and this viewer builds that loader for you:
+A `.fai` model may `import` any third-party faijs library — the set cannot be known in advance. The engine already loads namespace imports lazily at execute time (`autoLoadLibsFromImports` → `HostPorts.libLoader`), and this viewer builds that loader for you:
 
 - **browser host** — dynamic `import()` from the jsDelivr CDN (version-pinned `+esm` direct links when `libs.versions` is provided);
 - **Node host** — `import(pkg)` from installed packages, defaulting to `@faicad/`-scoped libraries unless `libs.allow` is given.
@@ -81,7 +81,7 @@ Configure it through `OpenFaiZipOptions.libs`:
 const result = await openFaiZip(bytes, {
   wasm,
   libs: {
-    allow: ['@faicad/faijs-gears'],                        // whitelist (a .fai.zip is untrusted input — production hosts should set this)
+    allow: ['@faicad/faijs-gears'],                        // whitelist (a .fai is untrusted input — production hosts should set this)
     versions: { '@faicad/faijs-gears': '0.29.2' },          // pin to the host engine's version line
     // aliases?: { gears: '@faicad/faijs-gears' },          // script specifier → npm package name
     // cdnBase?: 'https://cdn.jsdelivr.net/npm/',            // browser CDN base
@@ -94,7 +94,7 @@ Preset libraries (core, sketch, faijs-extra — merged into `cad`) never pass th
 
 ## Both wasm urls are required, and they must be self-hosted
 
-A `.fai.zip` has **no baked mesh** — models execute at runtime, which requires the engine wasm. v1 does not bundle them; the host provides and self-hosts:
+A `.fai` has **no baked mesh** — models execute at runtime, which requires the engine wasm. v1 does not bundle them; the host provides and self-hosts:
 
 - **occt-wasm** — BREP-chain engine (default-required).
 - **manifold** — mesh/CSG engine (also used for the tessellation of BREP output).

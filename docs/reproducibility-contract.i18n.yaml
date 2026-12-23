@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/reproducibility-contract.md
-reproducibility-contract.md: a00f53bc47ada7be3dd360642b5f5fcb422588da
-reproducibility-contract.zh.md: 3963f3ae6738a2f27c0a6de9e7ffb293fee50271
+reproducibility-contract.md: f2692f8adfdca1988480aa1edb99bcb850a59dc4
+reproducibility-contract.zh.md: 74ba43c1516a7f878c2f9ce17b1c25c610706050

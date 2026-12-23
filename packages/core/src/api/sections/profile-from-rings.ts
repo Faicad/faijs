@@ -4,7 +4,7 @@
  * ## 为什么需要这个 op
  *
  * 逆向建模的真正断点在"测量"与"建模"之间：`model3/discs_recon` 用 49 层截面做叶片
- * loft，为此生成了一个 954 KB 的 `.fai.js`（`_tmp_gen_discs2.py` 把每层 20 个点字面
+ * loft，为此生成了一个 954 KB 的 `.faijs`（`_tmp_gen_discs2.py` 把每层 20 个点字面
  * 展开成 `cad.profile({...})` 调用序列）。本 op 把这一段压成一到三行。
  *
  * ## 为什么 `resample` / `align` 是内建参数而不是用户偏好

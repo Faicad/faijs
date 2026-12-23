@@ -2,7 +2,7 @@
  * module-registry — 多文件模块注册表（§4.5 / A-8/A-9/A-10）
  *
  * 无 IR 通道的多文件装载：主模块（runtime 直接执行）的顶层相对 import
- * （`import { bp } from './x.fai.js'`）指向项目内其它 `.fai.js` 模块。
+ * （`import { bp } from './x.faijs'`）指向项目内其它 `.faijs` 模块。
  * 每个依赖模块用**独立 ctx** 执行（经注入的 ModuleRunner），产出导出面：
  * - values：模块存活 ctx 键中的 shape/常量（非函数）；
  * - fns：模块内顶层函数；
@@ -102,7 +102,7 @@ export function isRelativeSpecifier(specifier: string): boolean {
 
 /**
  * 相对 specifier → moduleKey（POSIX 斜杠归一 + ./.. 段消解；相对 baseKey 目录）。
- * @param specifier - import 说明符（如 './bp.fai.js'）。
+ * @param specifier - import 说明符（如 './bp.faijs'）。
  * @param baseKey - 所在模块的 moduleKey（取其目录为解析基准）；主模块可省。
  * @returns 归一后的 moduleKey（与 loader.listModules() 精确匹配）。
  */

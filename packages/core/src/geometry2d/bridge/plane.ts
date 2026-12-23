@@ -22,7 +22,7 @@ export type Vec3Input = Vec3 | readonly [number, number, number]
 
 /**
  * Normalize a raw script- or API-facing 3D input to the canonical `{x,y,z}`.
- * Accepts both the array form (`[1,0,0]`, as produced by `.fai.js` literals)
+ * Accepts both the array form (`[1,0,0]`, as produced by `.faijs` literals)
  * and the object form (`{x,y,z}`, used by the bridge internals).
  * @param v - the input 3D value.
  * @returns the canonical vector.

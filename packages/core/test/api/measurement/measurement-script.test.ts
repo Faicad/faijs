@@ -2,7 +2,7 @@
  * measurement-script — Phase 7 验收（narrowing plan §Phase 7 / Q4）
  *
  * cad 脚本面测量 op（cad.area / cad.length）的三项验收：
- * 1. **脚本面可调用**：`.fai.js` 里 `cad.area(b)` / `cad.length(b)` 执行无 failedAt，
+ * 1. **脚本面可调用**：`.faijs` 里 `cad.area(b)` / `cad.length(b)` 执行无 failedAt，
  *    数字可被后续语句消费（translate 用长度做位移）——证明 op 已注册进 cad 命名空间
  *    且返回值是可用数字（非 Shape）；
  * 2. **值与引擎一致**：脚本产出的 Shape 经手写 area/length 函数测得的数值与引擎
@@ -139,7 +139,7 @@ describe('Phase 2: 中立 query op（脚本面可调用 + 语义正确）', () =
     expect(isSameShape(b, b2)).toBe(false)
   })
 
-  it('occt：query op 在 .fai.js 内可消费（返回值可参与后续语句，无 failedAt）', async () => {
+  it('occt：query op 在 .faijs 内可消费（返回值可参与后续语句，无 failedAt）', async () => {
     __resetEngineRegistriesForTests()
     await registerOcctBrepEngine()
     // 把 query 结果喂给一个依赖布尔值的后续动作，证明它们是可用纯数据。
@@ -163,7 +163,7 @@ describe('F4 (2026-12-04): 几何查询面（bounds3D / faceCount / edgeCount / 
     'const s = cad.isSolid(b)\n' +
     'const t = cad.shapeType(b)'
 
-  it('occt：六个查询 op 都能在 .fai.js 里调用（无 failedAt）', async () => {
+  it('occt：六个查询 op 都能在 .faijs 里调用（无 failedAt）', async () => {
     __resetEngineRegistriesForTests()
     await registerOcctBrepEngine()
     const r = await runBreps(QUERY_SCRIPT)

@@ -65,7 +65,7 @@
  * ⇒ 这直接给 Phase 2/3 增加一项**必须做的事**：D11 的强制判据是
  * `kind === 'brep-op' && scriptFace === true`，而 `cut` 正是这样的条目（`scriptFace: true`）
  * ⇒ **它必须声明 `naming`**，那么它的实现也必须接上 role 表通路。
- * 否则任何用 brepjs 兼容名（`cut`/`fuse`/`intersect`）写的 `.fai.js` 永远全部无名，
+ * 否则任何用 brepjs 兼容名（`cut`/`fuse`/`intersect`）写的 `.faijs` 永远全部无名，
  * 而用 faijs 名（`subtract`…）写的却有名字——**同几何、两套命名能力**，是必须收敛的分叉。
  *
  * 顺带确认（对第 7 项的独立佐证）：**现有实现早就是对的**——孔壁挂工具件的

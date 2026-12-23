@@ -2,7 +2,7 @@
  * folder-loader — 目录句柄 → DemoProjectLoader（自 core 迁入，行为逐字不变）。
  *
  * 与 `node-host/fs-project-loader.ts` 对称的多文件（§4.5）宿主实现：把**一个目录
- * 句柄**当作 faijs 项目，递归枚举其中的 `.fai.js` 作为可装载模块。差异只在
+ * 句柄**当作 faijs 项目，递归枚举其中的 `.faijs` 作为可装载模块。差异只在
  * 「文件系统」：
  * - node fs 版：同步 `readdirSync`，创建时枚举一次；
  * - 本实现：File System Access API 的目录句柄（`showDirectoryPicker`）或 OPFS
@@ -12,11 +12,11 @@
  *   一次」行为一致），`refresh()` 供 UI 在 Run 前重新枚举。
  *
  * moduleKey 约定（与 `cad-runtime/ports.ts` 的 ProjectLoader 契约一致）：
- * - key = 相对项目根的 POSIX 路径，如 `src/parts/bottom_plate.fai.js`；
+ * - key = 相对项目根的 POSIX 路径，如 `src/parts/bottom_plate.faijs`；
  * - 无反斜杠、无 `./` 前缀——`ModuleRegistry.normalizeModuleKey` 只做最小归一后
  *   按 `listModules()` **精确匹配**，所以这里产出的 key 必须是最终形态。
  *
- * 递归枚举目录下全部 `.fai.js`；跳过 `node_modules` / `dist` / `out` / `.git` /
+ * 递归枚举目录下全部 `.faijs`；跳过 `node_modules` / `dist` / `out` / `.git` /
  * `.workbuddy` 及 `.` 开头的目录（与 fs 版一致）。
  */
 import type { DemoProjectLoader, FsDirectoryHandleLike, FsFileHandleLike } from './types'
@@ -47,7 +47,7 @@ export async function createFolderProjectLoader(
 ): Promise<DemoProjectLoader> {
   const skipDirs = new Set(opts?.skipDirs ?? DEFAULT_SKIP_DIRS)
 
-  /** 递归枚举：收集目录下全部 `.fai.js`（POSIX 相对根 key）。 */
+  /** 递归枚举：收集目录下全部 `.faijs`（POSIX 相对根 key）。 */
   async function walk(dir: FsDirectoryHandleLike, basePath: string, out: string[]): Promise<void> {
     if (!dir.entries) return
     for await (const [name, entry] of dir.entries()) {
@@ -56,7 +56,7 @@ export async function createFolderProjectLoader(
         await walk(entry as FsDirectoryHandleLike, basePath ? `${basePath}/${name}` : name, out)
         continue
       }
-      // 文件（或 kind 缺省的宽松钩子，如测试桩）：仅收集 `.fai.js`
+      // 文件（或 kind 缺省的宽松钩子，如测试桩）：仅收集 `.faijs`
       if (!name.endsWith(FAI_SUFFIX)) continue
       out.push(basePath ? `${basePath}/${name}` : name)
     }

@@ -1,11 +1,11 @@
 /**
- * Determinism .fai.js tests — two independent runs agree on bbox
+ * Determinism .faijs tests — two independent runs agree on bbox
  *
  * 2026-12-15 分面后 cad 只有 BREP 一条链（原「BREP vs mesh」双链对拍已废除：没有 mesh 模式）。
  * 这个文件保留原有夹具（boolean / drill / primitives / screw / text / transforms）作为
  * BREP 链的冒烟覆盖，断言改为「两个独立 runtime 执行同一脚本，包围盒一致」。
  *
- * For each .fai.js file in test/faijs/parity/:
+ * For each .faijs file in test/faijs/parity/:
  * 1. Analyze with analyzeCode (syntax check + statement summary)
  * 2. Execute the script in two fresh runtimes (both BREP-only)
  * 3. Verify bbox/size are equivalent (within tolerance)
@@ -38,7 +38,7 @@ const PARITY_DIR = fileURLToPath(new URL('.', import.meta.url))
 
 function listFaijsFiles(): string[] {
   return readdirSync(PARITY_DIR)
-    .filter(f => f.endsWith('.fai.js'))
+    .filter(f => f.endsWith('.faijs'))
     .sort()
 }
 
@@ -71,7 +71,7 @@ function closeTo(a: number, b: number, relTol: number = 0.01): boolean {
   return diff <= relTol * mag || diff < 1e-6
 }
 
-describe('determinism .fai.js tests (two fresh runtimes, BREP-only)', () => {
+describe('determinism .faijs tests (two fresh runtimes, BREP-only)', () => {
   const files = listFaijsFiles()
 
   for (const file of files) {

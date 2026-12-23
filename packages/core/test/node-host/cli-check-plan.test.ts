@@ -42,7 +42,7 @@ async function runCheck(file: string): Promise<{ code: number; stdout: string; s
 
 describe('P3-5 cli check 的 plan 行', () => {
   it('对象式 sketch：输出 `plan: rect×1, circle×4`，既有行不变', async () => {
-    const file = join(TMP_DIR, 'plan-ok.fai.js')
+    const file = join(TMP_DIR, 'plan-ok.faijs')
     writeFileSync(
       file,
       [
@@ -62,7 +62,7 @@ describe('P3-5 cli check 的 plan 行', () => {
   })
 
   it('动态数量：`plan: circle×?`', async () => {
-    const file = join(TMP_DIR, 'plan-dynamic.fai.js')
+    const file = join(TMP_DIR, 'plan-dynamic.faijs')
     writeFileSync(
       file,
       [

@@ -1,5 +1,5 @@
 /**
- * 攻丝孔 PMI —— 脚本面端到端（`.fai.js` → 执行 → `ExecutionResult.pmi`）。
+ * 攻丝孔 PMI —— 脚本面端到端（`.faijs` → 执行 → `ExecutionResult.pmi`）。
  *
  * 这一层验证的是**接线**，不是几何：`cad` 命名空间里有 `fai_drill` / `pmiThreads` /
  * `formatThreadHole`，执行结果里能读到螺纹孔标注，且一条标注同时带底孔与螺纹。

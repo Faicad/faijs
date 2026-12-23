@@ -13,7 +13,7 @@ import { cliCheck } from '../../src/node-host/cli'
 describe('cliCheck quietWarnings display-only contract', () => {
   it('keeps warnings and warningEntries intact when quietWarnings is passed', () => {
     const dir = mkdtempSync(join(tmpdir(), 'faijs-cli-quiet-'))
-    const file = join(dir, 'bare.fai.js')
+    const file = join(dir, 'bare.faijs')
     try {
       writeFileSync(file, 'let b = cad.box(20, 30, 40)\n')
       const full = cliCheck(file)

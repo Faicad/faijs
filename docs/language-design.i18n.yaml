@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/language-design.md
-language-design.md: be657adbf4541d3c0dca16e5f31a828dd0a6a975
-language-design.zh.md: d422ed85e235a614bed269e8132310d448ce9b80
+language-design.md: 0cb27f772aefd992d71731557ad2a708199b5b13
+language-design.zh.md: 2cb17b20bff7969d2da79118d9bf64a431d09732

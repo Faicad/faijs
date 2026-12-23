@@ -179,7 +179,7 @@ function normalizeGroupCall(
   more: Shape[],
 ): { params: GroupParams; members: Shape[] } {
   if (more.length === 0 && first === undefined) return { params: {}, members: [] }
-  // 数组形态：`cad.group([a, b])` —— 手写 .fai.js 的直觉写法（与 `{ members }`
+  // 数组形态：`cad.group([a, b])` —— 手写 .faijs 的直觉写法（与 `{ members }`
   // 形态同义）。没有这条，数组会被当成 options 对象，members 取成 undefined →
   // 产出空组（组节点无成员名，宿主按"真组"判据会把它滤掉，场景树里直接消失）。
   if (more.length === 0 && Array.isArray(first)) {
@@ -234,7 +234,7 @@ function memberNamesOf(params: { memberNames?: unknown }, members: Shape[]): str
  * @param params.name - 组名。type:string
  * @param params.members - 成员（编译产物 ctx.<var> 引用；结构语句里是裸变量引用，非字符串数组）。type:Shape[]
  * @param more - 位置参数形态的成员（cad.group(a, b, ...)），经 normalizeGroupCall 归入 members。type:Shape[]
- * @note members 在 .fai.js 里是裸变量引用（编译为 ctx.<var>），字符串数组形态的成员名经 keep() 反查兼容历史 IR。
+ * @note members 在 .faijs 里是裸变量引用（编译为 ctx.<var>），字符串数组形态的成员名经 keep() 反查兼容历史 IR。
  * @example
  * const part0 = cad.box(30 * MM, 20 * MM, 10 * MM, { pnt: [-15 * MM, -10 * MM, -5 * MM] })
  * cad.group({ name: '底板组', members: [part0] })

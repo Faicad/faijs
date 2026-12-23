@@ -3,7 +3,7 @@
  *
  * 见 docs/plans/2026-10-21-weapp-tessellation-defer-plan.md §2。
  *
- * 背景：小程序端运行 faijs 的首要性能开销是 BREP 显示三角化（face.fai.js 全量
+ * 背景：小程序端运行 faijs 的首要性能开销是 BREP 显示三角化（face.faijs 全量
  * 执行约 30 次 `meshShape`，只有 13 次对应最终终端）。'defer' 模式让每个 BREP op
  * 产出时**不**三角化，挂一个待物化描述符（solid + 创建时记录的参数），由 runtime
  * 在结果收尾时只对**终端**物化——中间产物永不物化。

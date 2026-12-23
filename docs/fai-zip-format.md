@@ -1,14 +1,14 @@
-# faijs `.fai.zip` Container Format Specification
+# faijs `.fai` Container Format Specification
 
 English | [中文](fai-zip-format.zh.md)
 
-> Position: This document is the **normative specification** of the `.fai.zip` container format — the packaging format for a faijs model graph. It defines the archive rules, the member model (required, conditionally required, optional), the `manifest.json` schema, entry and module resolution, the data and asset members, the obligations of a conforming reader and writer, and the versioning policy. The format is implementation-independent: any third party may implement a reader or a writer against this document alone.
+> Position: This document is the **normative specification** of the `.fai` container format — the packaging format for a faijs model graph. It defines the archive rules, the member model (required, conditionally required, optional), the `manifest.json` schema, entry and module resolution, the data and asset members, the obligations of a conforming reader and writer, and the versioning policy. The format is implementation-independent: any third party may implement a reader or a writer against this document alone.
 >
-> Related: [`docs/api-contract.md`](api-contract.md) owns the interface contract (script API, host injection, execution); [`docs/language-design.md`](language-design.md) owns `.fai.js` language and the incremental execution contract; [`docs/reproducibility-contract.md`](reproducibility-contract.md) owns geometry determinism; [`docs/ops-api-inventory.md`](ops-api-inventory.md) is the op manual. This document does not track development plans or defects, and it does not reference `docs/plans/` documents.
+> Related: [`docs/api-contract.md`](api-contract.md) owns the interface contract (script API, host injection, execution); [`docs/language-design.md`](language-design.md) owns `.faijs` language and the incremental execution contract; [`docs/reproducibility-contract.md`](reproducibility-contract.md) owns geometry determinism; [`docs/ops-api-inventory.md`](ops-api-inventory.md) is the op manual. This document does not track development plans or defects, and it does not reference `docs/plans/` documents.
 
 ## 1. Scope and conformance
 
-A `.fai.zip` container packages one or more **models**: each model is a faijs entry script plus, optionally, the data member that records what cannot be derived from the scripts. The container also carries the file and asset payloads those scripts reference. It is the packaging format for a multi-file faijs project, and it is the only container format faijs defines.
+A `.fai` container packages one or more **models**: each model is a faijs entry script plus, optionally, the data member that records what cannot be derived from the scripts. The container also carries the file and asset payloads those scripts reference. It is the packaging format for a multi-file faijs project, and it is the only container format faijs defines.
 
 The keywords **MUST**, **MUST NOT**, **SHOULD**, and **MAY** are normative. Conformance is defined per role, not per implementation:
 
@@ -21,9 +21,9 @@ A reader MUST NOT assume any specific producer: the containers it loads may come
 
 ## 2. Container and member naming
 
-A container is a ZIP archive whose file name ends with `.fai.zip`. Nothing else identifies it: the suffix is a naming convention, and `manifest.json` (§4) is the authoritative marker.
+A container is a ZIP archive whose file name ends with `.fai`. Nothing else identifies it: the suffix is a naming convention, and `manifest.json` (§4) is the authoritative marker.
 
-Member paths MUST use `/` as the separator, MUST be relative, and MUST NOT contain a leading `/`, a drive letter, a `..` segment, or a backslash. Member paths are UTF-8 and case-sensitive: `model/Plate.fai.js` and `model/plate.fai.js` are two different members.
+Member paths MUST use `/` as the separator, MUST be relative, and MUST NOT contain a leading `/`, a drive letter, a `..` segment, or a backslash. Member paths are UTF-8 and case-sensitive: `model/Plate.faijs` and `model/plate.faijs` are two different members.
 
 Entries MAY use any ZIP compression method the format allows (store, deflate); a reader MUST accept both. Encrypted members are not supported: a writer MUST NOT emit them, and a reader MUST report an error rather than prompt for a password. Resource limits (archive size, member count, uncompressed size) are implementation-defined; a reader that enforces a limit MUST fail with an error naming the limit rather than partially load a container.
 
@@ -34,7 +34,7 @@ Members fall into classes by what a reader must do when the member is absent, an
 | Member | Class | Reader obligation when absent |
 |---|---|---|
 | `manifest.json` | Required | Error. A container without a readable manifest is not a container |
-| `model/**/*.fai.js` | Required | Error for the members named by `models[].entry`; the remaining `.fai.js` members are the module graph (§5) |
+| `model/**/*.faijs` | Required | Error for the members named by `models[].entry`; the remaining `.faijs` members are the module graph (§5) |
 | `data/**` | Conditionally required | Error for the members named by `models[].data`; no other member of this namespace is required |
 | `files/**` | Conditionally required | Error when a model script references the member's key (§7); otherwise not required |
 | `assets/**` | Conditionally required | Error when a model script references the member's key (§7); otherwise not required |
@@ -56,8 +56,8 @@ The manifest is a UTF-8 JSON object:
   "format": 3,
   "units": "mm",
   "models": [
-    { "id": "plate", "entry": "model/plate.fai.js", "label": "Plate", "data": "data/plate.json" },
-    { "id": "bracket", "entry": "model/bracket.fai.js" }
+    { "id": "plate", "entry": "model/plate.faijs", "label": "Plate", "data": "data/plate.json" },
+    { "id": "bracket", "entry": "model/bracket.faijs" }
   ],
   "active": "plate",
 
@@ -98,13 +98,13 @@ Rules:
 
 A **model** is one entry script plus, when declared, one data member. Models are the units a host lists, executes, and switches between; `models` is the complete list, and a member under `model/` that `models[]` does not name is not a model.
 
-A **module** is any `.fai.js` member under `model/`. The **module key** of a member is its container path relative to `model/`: `model/plate.fai.js` has key `plate.fai.js`, and `model/parts/a.fai.js` has key `parts/a.fai.js`.
+A **module** is any `.faijs` member under `model/`. The **module key** of a member is its container path relative to `model/`: `model/plate.faijs` has key `plate.faijs`, and `model/parts/a.faijs` has key `parts/a.faijs`.
 
 Rules:
 
-1. Every `models[].entry` MUST be a member under `model/` whose name ends with `.fai.js`.
-2. A relative import specifier inside a module resolves against the importing module's key: `./x.fai.js` and `../x.fai.js` are relative to the importer's directory, and a leading `/` names a key from the root of `model/`. Resolution normalizes `.` and `..` segments and yields a module key. Script text and import syntax are owned by [`docs/language-design.md`](language-design.md).
-3. A specifier that yields no existing `.fai.js` member under `model/` MUST be reported as an error. A bare specifier — one not starting with `.`, `..`, or `/` — does not name a container member at all: it is a library reference, and libraries are outside this specification.
+1. Every `models[].entry` MUST be a member under `model/` whose name ends with `.faijs`.
+2. A relative import specifier inside a module resolves against the importing module's key: `./x.faijs` and `../x.faijs` are relative to the importer's directory, and a leading `/` names a key from the root of `model/`. Resolution normalizes `.` and `..` segments and yields a module key. Script text and import syntax are owned by [`docs/language-design.md`](language-design.md).
+3. A specifier that yields no existing `.faijs` member under `model/` MUST be reported as an error. A bare specifier — one not starting with `.`, `..`, or `/` — does not name a container member at all: it is a library reference, and libraries are outside this specification.
 4. Entry selection is static: the active model is `models[].id === active`, or `models[0]` when `active` is absent. A reader MUST NOT select an entry by file name pattern, member order, or timestamps.
 5. Executing a model MUST NOT require a member outside `model/**`, `files/**`, `assets/**`, and that model's own data member. Two models may share modules and assets; they MUST NOT share data members.
 
@@ -157,7 +157,7 @@ Obligations:
 
 ### 8.2 FCStd conversion conventions
 
-The FCStd → `.fai.zip` converter writes additional members that record the fidelity of a conversion. They are conventions of that producer, not requirements on any other; a container without them is conforming.
+The FCStd → `.fai` converter writes additional members that record the fidelity of a conversion. They are conventions of that producer, not requirements on any other; a container without them is conforming.
 
 The baked carriers have no mesh parser, so a viewer must run the BREP execution chain; this is the default-required chain of the execution SDK and is not declared per-container (no `manifest.requiresBrep` field).
 
@@ -200,18 +200,18 @@ The baked carriers have no mesh parser, so a viewer must run the BREP execution 
 ## 12. Minimal conforming container
 
 ```
-example.fai.zip
+example.fai
 ├── manifest.json
 └── model/
-    └── plate.fai.js
+    └── plate.faijs
 ```
 
 ```json
 {
   "format": 3,
   "units": "mm",
-  "models": [{ "id": "plate", "entry": "model/plate.fai.js" }]
+  "models": [{ "id": "plate", "entry": "model/plate.faijs" }]
 }
 ```
 
-This container holds one model, no data member, and no assets. A conforming reader executes `model/plate.fai.js` as the active model and reconstructs its geometry; a conforming reader also loads the same container with any optional member added, and keeps the models, geometry, and identity it had without them.
+This container holds one model, no data member, and no assets. A conforming reader executes `model/plate.faijs` as the active model and reconstructs its geometry; a conforming reader also loads the same container with any optional member added, and keeps the models, geometry, and identity it had without them.

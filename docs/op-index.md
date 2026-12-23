@@ -2,7 +2,7 @@
 
 English | [中文](op-index.zh.md)
 
-> The goal of this page: **read it and you can write a `.fai.js` that runs**. The first half is the common-sense conventions for authoring scripts, the second half maps intents to ops. Full signatures, parameters and error codes for a single op live in `ops-api-inventory.md` (sorted by op name, 190 KB — open it only when you need an obscure parameter).
+> The goal of this page: **read it and you can write a `.faijs` that runs**. The first half is the common-sense conventions for authoring scripts, the second half maps intents to ops. Full signatures, parameters and error codes for a single op live in `ops-api-inventory.md` (sorted by op name, 190 KB — open it only when you need an obscure parameter).
 >
 > Defaults and obvious usage are not repeated here; everything written here is the shape you get by writing it the obvious way. Those shapes are expected to run as written — when one does not, follow §10 instead of working around it in the script.
 
@@ -144,7 +144,7 @@ Measuring a shape into a variable does not create a part, and measuring does not
 
 ## 7 Import, export, drawings
 
-- Scripts **do not write files**: the host / CLI exports terminals (`faijs run x.fai.js --out y.step`, also `stl` / `3mf`).
+- Scripts **do not write files**: the host / CLI exports terminals (`faijs run x.faijs --out y.step`, also `stl` / `3mf`).
 - When you need text or bytes: `cad.exportStep(p)` · `cad.exportStl(p, { ascii: true })` · `cad.export3mf(p)` · `cad.exportBrep(p)`.
 - Reading geometry: `cad.import_step({ path })` · `cad.import_brep(text)`; profiles from files `cad.svgExtrude(...)` · `cad.dxfExtrude(...)`; read-only assembly placement metadata `cad.stepPlacements(shape)` (kernel/`faceDetails` are already world coordinates — never multiply `location` again); the canonical export name is `cad.exportStep(shape, { path })`.
 - Boolean-diff diagnosis: `cad.booleanDiagnose(a, b)` (bidirectional cut, sliver/tolerance attribution, inputs not consumed).
@@ -185,7 +185,7 @@ When a primitive really is what you want:
 
 ## 10 When it does not run, or you cannot find it
 
-1. `faijs check x.fai.js` dry-runs the script: no execution, no kernel, but field and argument errors are reported up front.
+1. `faijs check x.faijs` dry-runs the script: no execution, no kernel, but field and argument errors are reported up front.
 2. Errors carry a `hint` and a `docsRef` (the error is the documentation) — read the fix it hands you.
 3. Search the manual by keyword: `rg "section" docs/ops-api-inventory.md`.
 4. Nothing there → it is a **capability gap or a bug**, worth an issue: "obvious code that does not run" is what the engine has to fix, not something the script author should work around.

@@ -1,11 +1,11 @@
 /**
- * `openFaiSource` — execute a single `.fai.js` script for a third-party host.
+ * `openFaiSource` — execute a single `.faijs` script for a third-party host.
  *
- * A `.fai.js` file on disk is not a project container: it has no manifest, no
+ * A `.faijs` file on disk is not a project container: it has no manifest, no
  * active model id, and its sibling modules / assets live in the host's
  * filesystem. This entry point accepts the source text directly and lets the
  * host supply the file-resolution capabilities that a self-contained
- * `.fai.zip` would otherwise provide through its archive payload.
+ * `.fai` would otherwise provide through its archive payload.
  *
  * The engine wiring, terminal filtering and mesh structuring are shared with
  * `openFaiZip` (`installEngine`, `createViewerLibLoader`, `ensureSketchSolver`,
@@ -26,7 +26,7 @@ import type {
 } from './types'
 
 /** Module key used when the host does not name the script. */
-const DEFAULT_ENTRY_KEY = 'model.fai.js'
+const DEFAULT_ENTRY_KEY = 'model.faijs'
 
 function failure(
   code: Exclude<FaiZipViewerErrorCode, 'E_WASM_URL'>,
@@ -37,13 +37,13 @@ function failure(
 }
 
 /**
- * Execute and tessellate one `.fai.js` script.
+ * Execute and tessellate one `.faijs` script.
  *
  * A missing or empty `wasm` url throws `E_WASM_URL` (a caller contract
  * violation). Render-relevant failures are returned on `result.error`.
  * `result.modelId` is empty: a single script has no container model id.
  *
- * @param source - The `.fai.js` source text to execute. type:string required:true
+ * @param source - The `.faijs` source text to execute. type:string required:true
  * @param opts - Engine urls and optional host file-resolution capabilities. type:OpenFaiSourceOptions required:true
  * @returns The structured meshes, or a structured `error` describing the failure. type:Promise<OpenFaiResult> required:true
  */
@@ -62,7 +62,7 @@ export async function openFaiSource(
       sourceFile: entryKey,
       modelId: '',
       meshes: [],
-      error: failure('E_SOURCE', 'openFaiSource requires a non-empty .fai.js source string.'),
+      error: failure('E_SOURCE', 'openFaiSource requires a non-empty .faijs source string.'),
     }
   }
 

@@ -6,7 +6,7 @@ English | [中文](sketch-contract.zh.md)
 >
 > Related documents:
 > - `docs/api-contract.md` — engine and runtime contract, script-face unit constants, the dimension pass, and the `paramDims` declaration discipline
-> - `docs/ops-api-inventory.md` — API manual for writing `.fai.js` code (per-op parameters, generated)
+> - `docs/ops-api-inventory.md` — API manual for writing `.faijs` code (per-op parameters, generated)
 
 ---
 

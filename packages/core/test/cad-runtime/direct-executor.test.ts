@@ -227,7 +227,7 @@ describe('DirectExecutor A-17: fixture 对拍（扁平行式 op 行）', () => {
     for (const ent of readdirSync(dir)) {
       const p = join(dir, ent)
       if (statSync(p).isDirectory()) collect(p)
-      else if (ent.endsWith('.fai.js')) files.push(p)
+      else if (ent.endsWith('.faijs')) files.push(p)
     }
   }
   collect(fixturesRoot)

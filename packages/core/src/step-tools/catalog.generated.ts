@@ -330,7 +330,7 @@ export const STEP_TOOL_CATALOG_RAW = {
     {
       "name": "commit",
       "tier": "P0",
-      "description": "提交一版完整 .fai.js（model 节点唯一写工具，可反复调用；须为 assistant 消息里唯一 tool call，仅 {code}）。",
+      "description": "提交一版完整 .faijs（model 节点唯一写工具，可反复调用；须为 assistant 消息里唯一 tool call，仅 {code}）。",
       "parameters": {
         "type": "object",
         "additionalProperties": false,

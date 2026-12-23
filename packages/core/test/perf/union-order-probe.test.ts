@@ -6,7 +6,7 @@
  * 先累积、每步都重交）。union 结合律保证几何结果相同；face 序可能不同（拓扑
  * 红线只要求同一 solid 内显示 mesh == 拓扑 mesh，不跨构造路径）。
  *
- * 对比（同一内核 brepkit、与 face.fai.js 相同 8 体）：
+ * 对比（同一内核 brepkit、与 face.faijs 相同 8 体）：
  *   A. 原序：head_carved 打头（复杂度累积快）
  *   B. 小体先并：eyeballs/pupils/nose/ears 先 cluster，head_carved 最后
  *
@@ -26,7 +26,7 @@ function time<T>(fn: () => T): { ms: number; r: T } {
   return { ms: performance.now() - t0, r }
 }
 
-/** 与 face.fai.js 相同的 union 输入构造（head_carved 近似 = scale3d(sphere)）。 */
+/** 与 face.faijs 相同的 union 输入构造（head_carved 近似 = scale3d(sphere)）。 */
 function buildUnionInputs(api: BrepEngineApi): BrepHandle[] {
   const head = api.generalTransform(api.makeSphere(10), [0.9, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1.15, 0])
   const eL = api.translate(api.generalTransform(api.makeSphere(2.4), [1, 0, 0, 0, 0, 0.7, 0, 0, 0, 0, 1, 0]), -3.6, 8.0, 3.2)
@@ -40,7 +40,7 @@ function buildUnionInputs(api: BrepEngineApi): BrepHandle[] {
   const nose = api.translate(api.makeCylinder(0.5, 3.2), 0, 9.0, 0.5)
   const earL = api.translate(api.generalTransform(api.makeSphere(2), [0.35, 0, 0, 0, 0, 0.9, 0, 0, 0, 0, 1.3, 0]), -8.8, 0, 1.0)
   const earR = api.translate(api.generalTransform(api.makeSphere(2), [0.35, 0, 0, 0, 0, 0.9, 0, 0, 0, 0, 1.3, 0]), 8.8, 0, 1.0)
-  // 原序：carved 打头，与 face.fai.js 的 cad.union(carved, ebL, ebR, pL, pR, nose, earL, earR) 一致
+  // 原序：carved 打头，与 face.faijs 的 cad.union(carved, ebL, ebR, pL, pR, nose, earL, earR) 一致
   return [carved, ebL, ebR, pL, pR, nose, earL, earR]
 }
 

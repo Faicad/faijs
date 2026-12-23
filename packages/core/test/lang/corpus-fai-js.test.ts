@@ -1,23 +1,23 @@
 /**
- * corpus-fai-js — `.fai.js` 语料 × 量纲判据的契约守卫（2026-10-25）
+ * corpus-fai-js — `.faijs` 语料 × 量纲判据的契约守卫（2026-10-25）
  *
  * 为什么要有这条测试：2026-10-25 把「裸数字」判据收窄为"只有角度槽位必须带单位、
  * 裸数字在 length/mass/time 槽位按基本单位读"，并同批收紧算子语义（`**` 指数无量纲、
  * `+`/`-` 不得裸数字混量纲）。这两个动作的真实影响面**只能用仓内语料锁住**：
  * 本次改造前实测有 7 条 length 裸数字诊断（今天全部消失），角度侧唯一一处是
- * `phone_stand.fai.js` 里的 `angles: [-tilt, 0, 0]`（走 0 例外也消失）。
+ * `phone_stand.faijs` 里的 `angles: [-tilt, 0, 0]`（走 0 例外也消失）。
  *
  * 这条测试就是那句契约的守门人：
- * - 仓内每一个 `.fai.js` 都必须过 `check()`（含 opDims 的完整量纲判据）。
+ * - 仓内每一个 `.faijs` 都必须过 `check()`（含 opDims 的完整量纲判据）。
  * - 例外只有 `E_SYNTAX`：工程模式多文件 fixture 是**片段**，单独喂给 extractMetadata
  *   必然语法错误，与量纲无关。
  *
  * **"仓内语料"取 git 跟踪集合，不裸 walk 仓根**（2026-11-04）：`out/` 这类目录在
- * `.gitignore` 里，是调试/审查跑出来的 scratch，里面的 `main.fai.js` 是模型产物、
+ * `.gitignore` 里，是调试/审查跑出来的 scratch，里面的 `main.faijs` 是模型产物、
  * 不是语料。裸 walk 会让一份旧 scratch 把门禁染红——实测 `out/insp2/**` 等 16 个文件
  * 报 `AST nesting depth exceeds 100`，它们既不该被断言、也不受本契约约束。
  *
- * 新增 `.fai.js` 时若确实需要违规写法（例如故意演示报错），把它加进 SYNTAX_FIXTURES
+ * 新增 `.faijs` 时若确实需要违规写法（例如故意演示报错），把它加进 SYNTAX_FIXTURES
  * 或在文件头注明；**不要**为了让测试变绿而放宽判据。
  */
 import { describe, it, expect } from 'vitest'
@@ -43,14 +43,14 @@ const SYNTAX_FIXTURES = new Set<string>([])
  */
 function collectFaiJs(repoRoot: string): string[] {
   try {
-    const listed = execFileSync('git', ['ls-files', '-z', '--', '*.fai.js'], {
+    const listed = execFileSync('git', ['ls-files', '-z', '--', '*.faijs'], {
       cwd: repoRoot,
       encoding: 'utf8',
       maxBuffer: 32 * 1024 * 1024,
     })
     return listed
       .split('\0')
-      .filter((p) => p.endsWith('.fai.js'))
+      .filter((p) => p.endsWith('.faijs'))
       .map((p) => join(repoRoot, p))
   } catch {
     return walkFaiJs(repoRoot)
@@ -64,13 +64,13 @@ function walkFaiJs(dir: string, out: string[] = []): string[] {
     if (WALK_SKIP.has(ent.name)) continue
     const p = join(dir, ent.name)
     if (ent.isDirectory()) walkFaiJs(p, out)
-    else if (ent.name.endsWith('.fai.js')) out.push(p)
+    else if (ent.name.endsWith('.faijs')) out.push(p)
   }
   return out
 }
 
-describe('.fai.js 语料 — 量纲判据基线', () => {
-  it('faijs 仓内每个 .fai.js 都通过 check()', () => {
+describe('.faijs 语料 — 量纲判据基线', () => {
+  it('faijs 仓内每个 .faijs 都通过 check()', () => {
     // test/lang/ → ../../../../ = 仓根
     const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url))
     const files = collectFaiJs(repoRoot).sort()

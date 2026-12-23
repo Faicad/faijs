@@ -10,8 +10,8 @@ packages/tests/conformance/
 ├── manifest.json             API 面快照：204 个脚本面 cad.* 符号（符号表生成）+ 用例目录约定 + faijsVersion
 ├── assets/                   conformance 资产（box_boss.step / cube-10x5x5.stl / boss-solid.brp / logo.svg / logo.dxf）
 ├── cases/
-│   ├── ops/<name>.fai.js     204 个 API 各自的最小案例（文件名 = 符号名，manifest.ops 一一对应）
-│   └── syntax/<id>.fai.js    语法特性正/负向案例 + <id>.json 元数据（kind/feature/doc/expect/requires）
+│   ├── ops/<name>.faijs     204 个 API 各自的最小案例（文件名 = 符号名，manifest.ops 一一对应）
+│   └── syntax/<id>.faijs    语法特性正/负向案例 + <id>.json 元数据（kind/feature/doc/expect/requires）
 ├── run-core.mjs              faijs core 运行时 runner（occt-wasm BREP + manifold mesh ports + assetsDir + 默认字体）
 ├── reports/core.json         最近一次 core 运行报告（机器可读）
 └── PROGRESS.md               faijs core 进度表（生成物）
@@ -71,6 +71,6 @@ npx tsx tools/conformance/run.ts [--filter <substr>] [--conformance <dir>]
 
 ## 新增/维护用例
 
-- 新增/改名 API：更新符号表后重生成 `manifest.json`（`ops` 必须是符号表的全量有序列表），并为每个新符号补 `cases/ops/<name>.fai.js`。
-- 新增语法特性：在 `cases/syntax/` 加 `<id>.fai.js` + `<id>.json`，在 `feature`/`doc` 里写明契约出处与期望码。
-- runner 会用 `manifest.ops` 与 `cases/ops/*.fai.js` 做双向比对，缺失/多余都会在报告中列出。
+- 新增/改名 API：更新符号表后重生成 `manifest.json`（`ops` 必须是符号表的全量有序列表），并为每个新符号补 `cases/ops/<name>.faijs`。
+- 新增语法特性：在 `cases/syntax/` 加 `<id>.faijs` + `<id>.json`，在 `feature`/`doc` 里写明契约出处与期望码。
+- runner 会用 `manifest.ops` 与 `cases/ops/*.faijs` 做双向比对，缺失/多余都会在报告中列出。

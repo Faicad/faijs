@@ -125,7 +125,7 @@ function decomposeChain(head: SrcNode): SrcNode[] | undefined {
  *    保留；
  * 5. 表达式位（实参内嵌链）、函数体内链、computed member 首版不展开。
  *
- * @param code .fai.js 文本
+ * @param code .faijs 文本
  * @param _opts 保留位（首版忽略）
  * @returns 展开结果；语法错误时原样透传（`expanded: false`）
  */
@@ -259,7 +259,7 @@ export function expandChains(code: string, _opts?: ExpandChainsOptions): ExpandC
  * 检测顶层语句位链的行号列表（供 check 期链式 warning；与
  * {@link expandChains} 同一检测口径：computed member 不计）。
  *
- * @param code .fai.js 文本
+ * @param code .faijs 文本
  * @returns 链语句的 1 基行号升序列表；语法错误返回空列表（由 check 期报告）
  */
 export function findStatementChains(code: string): number[] {

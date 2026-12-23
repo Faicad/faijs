@@ -26,7 +26,7 @@
  *
  * Generate docs/ops-api-inventory.md (+ .zh.md + .i18n.yaml) from the L3
  * API-surface exported-op JSDoc. The api layer (core/src/api) is the
- * single source of truth for the faijs `.fai.js` coding API; this generator
+ * single source of truth for the faijs `.faijs` coding API; this generator
  * projects each op's JSDoc (params, types, required/default, quality, group,
  * async, examples, notes) into the standing bilingual doc so it never silently
  * drifts from the implementation.
@@ -618,7 +618,7 @@ function renderDoc(locale: 'en' | 'zh'): string {
   lines.push('| 面 | 消费者 | 形态 | 位置 |')
   lines.push('|---|---|---|---|')
   lines.push('| ① TS 兼容面 | 第三方库（TS 代码，如 faijs-gears / sheetmetal） | brepjs 原样：位置参数 + `Result` 原生；同名同签名；`Sketcher` / `Blueprint` / `draw` DSL；`ok` / `err` / `isErr` / `pipe` 组合子 | `@faicad/faijs` 主导出（`packages/core/src/api/brepjs-compat/`） |')
-  lines.push('| ② cad 脚本面 | `.fai.js`（UI / AI 生成代码） | `cad.*` 对象参数；语句边界 `Result` unwrap（err → 语句失败）；产物 = faijs `Shape`（mesh 载荷 + BREP 槽） | `cad` 命名空间（经门面 `createRuntime` 注入） |')
+  lines.push('| ② cad 脚本面 | `.faijs`（UI / AI 生成代码） | `cad.*` 对象参数；语句边界 `Result` unwrap（err → 语句失败）；产物 = faijs `Shape`（mesh 载荷 + BREP 槽） | `cad` 命名空间（经门面 `createRuntime` 注入） |')
   lines.push('| ③ 库边界面 | `registerLib` 注册的第三方库导出函数 | 库作者写纯 brepjs 代码；入口 `Shape` 原样直传，出口 `Solid` → 收养，`Result` 原样传递 | `runtime.registerLib(binding, ns, { autoLift: true })` |')
   lines.push('')
   lines.push('**参数双形态（D11）**：① TS 面与 ② 脚本面是同一批函数，位置 / 对象两种形态都可用。明显可区分的参数用单名（如 `box`），人类看来不明显的用两个名字（如 `rotate_euler`）。')
@@ -630,7 +630,7 @@ function renderDoc(locale: 'en' | 'zh'): string {
   // ── op error system overview (P27: Result-ization) ──
   lines.push('## 2. 错误体系')
   lines.push('')
-  lines.push('faijs 对外 API 全面采用 `Result` / `BrepError` 体系（`ok` / `err` / `isOk` / `isErr` / `map` / `andThen` / `unwrap`）。在 ② 脚本面，语句边界自动 unwrap：`err` 转为带语句上下文的执行失败（`ExecutionResult.failedAt`），存量 `.fai.js` 脚本零修改。在 ① TS 兼容面，`Result` 原生传递，库作者用 `isErr` / `map` / `andThen` 组合。')
+  lines.push('faijs 对外 API 全面采用 `Result` / `BrepError` 体系（`ok` / `err` / `isOk` / `isErr` / `map` / `andThen` / `unwrap`）。在 ② 脚本面，语句边界自动 unwrap：`err` 转为带语句上下文的执行失败（`ExecutionResult.failedAt`），存量 `.faijs` 脚本零修改。在 ① TS 兼容面，`Result` 原生传递，库作者用 `isErr` / `map` / `andThen` 组合。')
   lines.push('')
   lines.push('| 面 | Result 处置 | 消费者写法 |')
   lines.push('|---|---|---|')
@@ -792,7 +792,7 @@ function renderDoc(locale: 'en' | 'zh'): string {
   lines.push('')
   lines.push('## 15. 面 role 词汇表（拓扑身份，自动派生自 op 的 naming 声明）')
   lines.push('')
-  lines.push('BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**自己新造的面**声明的 role 词汇（`RoleName` 线格式）；继承来的面沿用其产生 op 的 role。`vocab` 中的 `<i>` / `<j>` / `[k]` 为序号占位。**改一个 op 的词汇 = breaking change**（会破坏存量 `.fai.js` 引用），需版本化。')
+  lines.push('BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**自己新造的面**声明的 role 词汇（`RoleName` 线格式）；继承来的面沿用其产生 op 的 role。`vocab` 中的 `<i>` / `<j>` / `[k]` 为序号占位。**改一个 op 的词汇 = breaking change**（会破坏存量 `.faijs` 引用），需版本化。')
   lines.push('')
   lines.push('| op | 类别 | 新造面词汇 | 说明 |')
   lines.push('|---|---|---|---|')

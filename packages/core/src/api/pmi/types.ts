@@ -535,7 +535,7 @@ export interface PmiSetMeta {
 /**
  * A complete set of PMI annotations on a part.
  *
- * JSON-serializable; can be written into `.fai.js` scripts, 3MF metadata,
+ * JSON-serializable; can be written into `.faijs` scripts, 3MF metadata,
  * or STEP AP242 PMI entities.
  */
 export interface PmiSet {

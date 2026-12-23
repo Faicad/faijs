@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
  * 性能探针专用配置（不进入默认套件，CI 不跑）：
  *   npx vitest run --config vitest.perf.config.ts
  * 与 vitest.config.ts 同款别名（@faicad/faijs → 活源码），
- * 只 include test/perf/**；testTimeout 放宽到 10 分钟（face.fai.js 全量
+ * 只 include test/perf/**；testTimeout 放宽到 10 分钟（face.faijs 全量
  * 执行单次 30-70s，多档位/多轮次循环需要长超时）。
  *
  * setup 用 test/perf/setup-perf.ts（只注册 brepkit → 默认引擎 = 端侧引擎）；

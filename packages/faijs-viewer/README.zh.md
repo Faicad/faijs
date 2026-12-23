@@ -2,9 +2,9 @@
 
 [English](README.md) | 中文
 
-任何第三方宿主打开并渲染 `.fai.zip` 三维文档的参考方式。viewer 读取容器，通过 `@faicad/faijs` 执行 active（或指定的）model，返回与宿主无关的三角化 mesh 数据——返回值不依赖 THREE、DOM 或任何 GL 库。
+任何第三方宿主打开并渲染 `.fai` 三维文档的参考方式。viewer 读取容器，通过 `@faicad/faijs` 执行 active（或指定的）model，返回与宿主无关的三角化 mesh 数据——返回值不依赖 THREE、DOM 或任何 GL 库。
 
-本包**不**依赖 `sheetmetal` 或 `cq-compat`。预置库——`@faicad/faijs`、`@faicad/faijs-sketch` 和 `@faicad/faijs-extra`——是家族 peer 包，由宿主提供；第三方 faijs 库（如 `@faicad/faijs-gears`）在执行期按需装载（见 [动态库加载](#dynamic-library-loading)）。它就是"第三方只需要一个 **viewer** 包就能查看 `.fai.zip`"的参考 SDK。
+本包**不**依赖 `sheetmetal` 或 `cq-compat`。预置库——`@faicad/faijs`、`@faicad/faijs-sketch` 和 `@faicad/faijs-extra`——是家族 peer 包，由宿主提供；第三方 faijs 库（如 `@faicad/faijs-gears`）在执行期按需装载（见 [动态库加载](#dynamic-library-loading)）。它就是"第三方只需要一个 **viewer** 包就能查看 `.fai`"的参考 SDK。
 
 ## v1 API
 
@@ -41,9 +41,9 @@ for (const mesh of result.meshes) {
 
 真实 FreeCAD 转换产物会调用 `cad.createSketch` 和编辑器扩展 op（`cad.fai_*`、`cad.group`、`cad.text`、…）；viewer 把 sketch + faijs-extra 命名空间合入默认 `cad` binding，并由约束求解器支撑 sketch（见下）。`@faicad/faijs-draw` 已弃用且刻意不合并——`cad.draw` 调用按未知 callee 失败。
 
-## 单个 `.fai.js` 脚本
+## 单个 `.faijs` 脚本
 
-磁盘上的 `.fai.js` 文件没有容器 manifest。`openFaiSource` 直接执行源码文本，与 `openFaiZip` 共用同一套引擎装配、options 和 `OpenFaiResult`：
+磁盘上的 `.faijs` 文件没有容器 manifest。`openFaiSource` 直接执行源码文本，与 `openFaiZip` 共用同一套引擎装配、options 和 `OpenFaiResult`：
 
 ```ts ignore-check
 import { openFaiSource } from '@faicad/faijs-viewer'
@@ -51,8 +51,8 @@ import { openFaiSource } from '@faicad/faijs-viewer'
 const source = await file.text() // or any host-side read
 const result = await openFaiSource(source, {
   wasm,
-  entryKey: 'Box.fai.js',        // relative-import base + result.sourceFile
-  // projectLoader: hostModules, // optional: resolves `import './other.fai.js'`
+  entryKey: 'Box.faijs',        // relative-import base + result.sourceFile
+  // projectLoader: hostModules, // optional: resolves `import './other.faijs'`
   // assets: hostAssets,         // optional: backs `cad.load` / `cad.loadByKey`
 })
 ```
@@ -70,7 +70,7 @@ const result = await openFaiSource(source, {
 
 ## <a id="dynamic-library-loading"></a>动态库加载
 
-`.fai.zip` 的 model 可能 `import` 任意第三方 faijs 库——这个集合无法预先知道。引擎本来就在执行期按需装载命名空间 import（`autoLoadLibsFromImports` → `HostPorts.libLoader`），本 viewer 替你构建这个 loader：
+`.fai` 的 model 可能 `import` 任意第三方 faijs 库——这个集合无法预先知道。引擎本来就在执行期按需装载命名空间 import（`autoLoadLibsFromImports` → `HostPorts.libLoader`），本 viewer 替你构建这个 loader：
 
 - **浏览器宿主** — 从 jsDelivr CDN 动态 `import()`（给了 `libs.versions` 则走版本 pin 的 `+esm` 直链）；
 - **Node 宿主** — 从已安装包 `import(pkg)`，默认限 `@faicad/` scoped 库，除非给了 `libs.allow`。
@@ -81,7 +81,7 @@ const result = await openFaiSource(source, {
 const result = await openFaiZip(bytes, {
   wasm,
   libs: {
-    allow: ['@faicad/faijs-gears'],                        // whitelist (a .fai.zip is untrusted input — production hosts should set this)
+    allow: ['@faicad/faijs-gears'],                        // whitelist (a .fai is untrusted input — production hosts should set this)
     versions: { '@faicad/faijs-gears': '0.29.2' },          // pin to the host engine's version line
     // aliases?: { gears: '@faicad/faijs-gears' },          // script specifier → npm package name
     // cdnBase?: 'https://cdn.jsdelivr.net/npm/',            // browser CDN base
@@ -94,7 +94,7 @@ const result = await openFaiZip(bytes, {
 
 ## 两个 wasm url 全部必填，且必须自托管
 
-`.fai.zip` **不内嵌 mesh** —— model 在运行时执行，这需要引擎 wasm。v1 不打包它们；由宿主提供并自托管：
+`.fai` **不内嵌 mesh** —— model 在运行时执行，这需要引擎 wasm。v1 不打包它们；由宿主提供并自托管：
 
 - **occt-wasm** — BREP 链引擎（默认必选）。
 - **manifold** — mesh/CSG 引擎（也用于 BREP 输出的三角化）。

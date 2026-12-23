@@ -1,5 +1,5 @@
 /**
- * error-message-scan — 面向 `.fai.js` 作者的错误文案扫描器（方案 2026-12-14-common-sense-gaps §5.6）。
+ * error-message-scan — 面向 `.faijs` 作者的错误文案扫描器（方案 2026-12-14-common-sense-gaps §5.6）。
  *
  * 规则（三段式）：一条错误文案必须包含
  *   ① `E_*` 码  ② 一句"发生了什么"  ③ 一句"怎么改"（含可直接抄的写法或合法取值集合）

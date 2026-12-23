@@ -48,11 +48,11 @@ interface Topo {
  * 跑一段脚本，取唯一终端的拓扑计数。
  *
  * @param name - 草稿文件名（不含扩展名，仅用于区分临时文件）。
- * @param source - 脚本源码（`.fai.js` 正文）。
+ * @param source - 脚本源码（`.faijs` 正文）。
  * @returns the terminal's vertex / face / edge counts.
  */
 async function runTopo(name: string, source: string): Promise<Topo> {
-  const file = join(TMP_DIR, `${name}.fai.js`)
+  const file = join(TMP_DIR, `${name}.faijs`)
   writeFileSync(file, source, 'utf8')
   const result = await cliRun(file, join(TMP_DIR, `${name}.stl`), { libs: CAD_LIBS })
   if (!result.ok) throw new Error(`run failed: ${result.error}`)

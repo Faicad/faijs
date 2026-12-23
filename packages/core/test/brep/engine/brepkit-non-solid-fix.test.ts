@@ -64,7 +64,7 @@ const SQUARE_WITH_HOLE = `{ contours: [
   ]}
 ] }`
 
-/** 跑一条 .fai.js 脚本，返回指定变量的 Shape。 */
+/** 跑一条 .faijs 脚本，返回指定变量的 Shape。 */
 async function runShape(code: string, varName?: string): Promise<Shape> {
   const rt = new CadRuntime({ events: { emit() {} } }, { cad: createApiNamespaceWithEditorOps() })
   const result = await rt.execute(code)

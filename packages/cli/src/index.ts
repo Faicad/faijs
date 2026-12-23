@@ -15,14 +15,14 @@
  * 它还在测试阶段，未达到随 CLI 发布的成熟度。
  *
  * @example
- * // part.fai.js
+ * // part.faijs
  * let b = cad.box(40, 20, 4, { align: 'min' })
  * let g = gears.spurGear({ module: 2, teeth_number: 24, width: 8 })
  * let u = cad.union(b, g)
  * let m = cad_mesh.fromBrep(u)
  *
  * @example
- * // shell：faijs run part.fai.js --out part.step
+ * // shell：faijs run part.faijs --out part.step
  */
 
 import type { HostPorts } from '@faicad/faijs/cad-runtime/ports'

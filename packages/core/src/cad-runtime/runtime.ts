@@ -5,7 +5,7 @@
  * (extractMetadata → DirectExecutor → computeLiveShapes).
  *
  * 职责：
- * - 执行 .fai.js 源码文本，产出 ExecutionResult（纯计算，不碰 store/DOM）
+ * - 执行 .faijs 源码文本，产出 ExecutionResult（纯计算，不碰 store/DOM）
  * - 管理 statementCache 作为实例成员
  * - 执行模式感知（auto / brep / mesh）
  *
@@ -401,9 +401,9 @@ export interface ExecuteOptions {
    */
   topologyTimeoutMs?: number
   /**
-   * 主模块 key（相对项目根的路径，如 `src/assembly.fai.js`；多文件 §4.5）。
+   * 主模块 key（相对项目根的路径，如 `src/assembly.faijs`；多文件 §4.5）。
    * 宿主执行某个文件时传入——主模块的相对 import 以此为解析基准；不传则视为
-   * 位于项目根（存量单文件行为不变：无 key 时 `./x.fai.js` 相对根解析）。
+   * 位于项目根（存量单文件行为不变：无 key 时 `./x.faijs` 相对根解析）。
    */
   entryKey?: string
   /**
@@ -515,7 +515,7 @@ export interface CadRuntimeOptions {
    */
   execBackend?: ExecBackendChoice
   /**
-   * 确定性扫描档位（缺省 'error'）。执行前对 .fai.js 源码及其 import 的项目模块
+   * 确定性扫描档位（缺省 'error'）。执行前对 .faijs 源码及其 import 的项目模块
    * / @faicad/* 库源码做 B 档 taint 扫描，违规按档位处理。库源码经
    * `ports.libLoader.loadSource` 获取（宿主未提供则跳过库扫描）。
    */
@@ -624,7 +624,7 @@ export interface RefinedDensityRecord {
 /**
  * CadRuntime is the execution core of the L2 orchestration layer.
  *
- * It executes a .fai.js source text and produces an ExecutionResult
+ * It executes a .faijs source text and produces an ExecutionResult
  * (pure computation that touches neither the scene store nor the DOM), manages
  * the statementCache as an instance member, resolves shape references
  * internally, and is execution-mode aware (auto/brep/mesh). Hosts own undoing,
@@ -1476,7 +1476,7 @@ export class CadRuntime {
 
   /**
    * Full execution from code text: parse → execute every statement.
-   * @param code - the .fai.js source text.
+   * @param code - the .faijs source text.
    * @param opts - optional execution options.
    * @returns promise resolving to the ExecutionResult.
    * @throws {RuntimeConcurrentError} when another CadRuntime is already executing (C1).
@@ -1505,7 +1505,7 @@ export class CadRuntime {
    * Append new statements (incremental execution): only execute the new code
    * text on the persistent ctx; prefix validation enforces that references
    * must already exist (AppendPrefixError otherwise).
-   * @param code - the new .fai.js source text to append.
+   * @param code - the new .faijs source text to append.
    * @param opts - optional execution options.
    * @returns promise resolving to the ExecutionResult.
    * @throws {RuntimeConcurrentError} when another CadRuntime is already executing (C1).
@@ -2714,8 +2714,8 @@ export class CadRuntime {
    * positional id, S-2) plus their downstream closure are recomputed in
    * topological order; when nothing changed, the result is assembled from the
    * persistent ctx with zero execution.
-   * @param oldCode - the .fai.js source text before the edit.
-   * @param newCode - the .fai.js source text after the edit.
+   * @param oldCode - the .faijs source text before the edit.
+   * @param newCode - the .faijs source text after the edit.
    * @param opts - optional execution options.
    * @returns promise resolving to the ExecutionResult.
    * @throws {RuntimeConcurrentError} when another CadRuntime is already executing (C1).
@@ -3208,7 +3208,7 @@ export class CadRuntime {
    * - `topoMode:'auto'/'off'` → 只物化**终端**：可见终端必物化（显示 + 拓扑）；
    *   隐藏终端在 'auto' 下物化（拓扑为全部终端构建），在 'off' 下跳过（不显示不建
    *   拓扑，mesh 留空，宿主按需经 getCachedOutput 物化）。
-   * - 中间产物（非终端）永不物化——这是 'defer' 的主要收益（face.fai.js 全量执行
+   * - 中间产物（非终端）永不物化——这是 'defer' 的主要收益（face.faijs 全量执行
    *   三角化次数 ~30 → 13）。
    *
    * 幂等：已物化 shape 的 BREP_LAZY_TESS 已删除，materializeTessellation 直接 no-op；
@@ -3307,7 +3307,7 @@ export class CadRuntime {
    * extractMetadata 全量解析（语法 + 引用），不查符号表。未知 callee 放行，
    * 试执行见 execute 的 failedAt。
    *
-   * @param code .fai.js 文本
+   * @param code .faijs 文本
    * @param options - optional preflight target: `engine` selects the BREP engine
    *   the engine-compatibility report is computed against (defaults to the
    *   active engine, falling back to `occt`).

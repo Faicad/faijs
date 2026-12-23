@@ -2,7 +2,7 @@
 
 English | [中文](library-dev-guide.zh.md)
 
-> This guide is organized by the three layers of the faijs ecosystem — what the **library author** writes, what the **Host** (engine assembly) handles, and what **`.fai.js` scripts** call. Each layer has its own section: responsibilities, interfaces, and boundaries.
+> This guide is organized by the three layers of the faijs ecosystem — what the **library author** writes, what the **Host** (engine assembly) handles, and what **`.faijs` scripts** call. Each layer has its own section: responsibilities, interfaces, and boundaries.
 
 > Related documents: `docs/api-contract.md` (engine contract — §7 for the three API surfaces and the Result error system), `docs/ops-api-inventory.md` (the `cad.*` script-face API manual).
 
@@ -13,7 +13,7 @@ English | [中文](library-dev-guide.zh.md)
 ```mermaid
 flowchart LR
   A[Library author writes] -->|exported functions + annotations + contractVersion| B[Host assembles & admits]
-  B -->|registerLib: defineOp ops pass through, bare fns lifted| C[.fai.js calls]
+  B -->|registerLib: defineOp ops pass through, bare fns lifted| C[.faijs calls]
   C -->|ns.fn / cad.* + Result unwrap at statement boundary| D[Engine dispatches & bridges]
   D -->|Shape / handle / data record| C
 ```
@@ -22,7 +22,7 @@ flowchart LR
 |---|---|---|---|---|
 | ① Library author | TS/JS library developer | Exported functions, `Result` returns, `defineOp` / `fn.outputs` / `solidOf` annotations, `contractVersion` | A plain module namespace | `@faicad/faijs/sdk` |
 | ② Host | Engine assembly (app / worker) | Creates the runtime, registers libraries, provides kernel & backends | Callable namespaces (`ns.*`, `cad.*`) | `runtime.registerLib(binding, ns, { autoLift: true })` |
-| ③ `.fai.js` script | User / UI / AI generated code | Imports libraries and calls their functions | Geometry products & data in the value store | `ns.fn(...)` / `cad.*` |
+| ③ `.faijs` script | User / UI / AI generated code | Imports libraries and calls their functions | Geometry products & data in the value store | `ns.fn(...)` / `cad.*` |
 
 The data flow is one direction at authoring time and another at run time: the author writes a namespace, the Host registers and admits it, and scripts call the admitted functions — the engine handles dispatch, bridging, and the statement Result boundary between them.
 
@@ -144,7 +144,7 @@ export function solidOf(part: SheetMetalPart): Result<ValidSolid> {
 
 ### 2.9 Every export is script-face API
 
-Admission walks `Object.entries(ns)` — there is no notion of an internal or host-only export (§3.3). Constants, `contractVersion`, re-exported helpers and host-side lifecycle functions are all reachable from `.fai.js`, and every export that is a function is subject to lifting, with the return-value contract of §2.3. Keep host-only helpers (reset / flush / collect callbacks, caches) in a separate module that the library imports, and export from the library only what a script is meant to call.
+Admission walks `Object.entries(ns)` — there is no notion of an internal or host-only export (§3.3). Constants, `contractVersion`, re-exported helpers and host-side lifecycle functions are all reachable from `.faijs`, and every export that is a function is subject to lifting, with the return-value contract of §2.3. Keep host-only helpers (reset / flush / collect callbacks, caches) in a separate module that the library imports, and export from the library only what a script is meant to call.
 
 ### 2.10 What the author produces
 
@@ -298,7 +298,7 @@ import * as F from '@faicad/faijs'
 import { createRuntime, createNodePorts } from '@faicad/faijs/node'
 import * as gear from 'my-gear-lib'
 
-// ② script face: run .fai.js
+// ② script face: run .faijs
 const runtime = createRuntime(createNodePorts(), 'auto')
 runtime.registerLib('gear', gear, { autoLift: true })
 await runtime.execute('let g = gear.external({ teeth: 20, moduleSize: 2, thickness: 10 })')
@@ -324,7 +324,7 @@ const runtime = createRuntime(createNodePorts(), 'auto')
 runtime.registerLib('gear', gear, { autoLift: true })
 ```
 
-The `binding` (`'gear'`) is the name scripts import and call: `gear.external({ ... })` in `.fai.js`.
+The `binding` (`'gear'`) is the name scripts import and call: `gear.external({ ... })` in `.faijs`.
 
 Registration is identical for a faijs-native library (consumes core `Shape`s, calls core ops internally, like `sheetmetal`) and a brepjs-shaped library (consumes brepjs-shaped `Shape`s): `registerLib(binding, ns, { autoLift: true })`, with no extra flag. Every shape argument reaches the library unchanged — the engine rewrites nothing on the way in — so a library that needs a kernel handle reads it off the shape itself via `brepOf` (`@faicad/faijs/sdk`).
 
@@ -352,7 +352,7 @@ When a script calls an admitted function, the engine itself handles the boundary
 
 ### 3.5 What the Host produces
 
-Callable namespaces: `gear.*` (third-party) and `cad.*` (built-in), both usable from `.fai.js` with the same statement-level semantics.
+Callable namespaces: `gear.*` (third-party) and `cad.*` (built-in), both usable from `.faijs` with the same statement-level semantics.
 
 ### 3.6 Opting out of lifting — data and declaration libraries
 
@@ -370,11 +370,11 @@ With lifting off, the namespace is injected as-is. Functions stay synchronous, m
 
 ---
 
-## 4. Layer 3 — what `.fai.js` calls
+## 4. Layer 3 — what `.faijs` calls
 
 ### 4.1 Call forms
 
-Top-level call arguments are full expressions (`lang/parser.ts`) — **`.fai.js` is a true JS subset at the call site**:
+Top-level call arguments are full expressions (`lang/parser.ts`) — **`.faijs` is a true JS subset at the call site**:
 
 - **Positional arguments of any form, in any mix**: literals (`addHole(p, 'root', 15, 15, 4)`), arrays, declared variables, member access (`hem(p0.solid, spec)`), nested namespace queries, runtime expressions.
 - **Multiple object arguments are kept as-is**: `tabAndSlot(p, tabSpec, slotSpec)` works — no overwrite, no merge. The *last* plain object is the options slot (op options only — retention is never one of them, §2.5); earlier objects are positional data.

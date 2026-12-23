@@ -2,7 +2,7 @@
 
 English | [中文](reproducibility-contract.zh.md)
 
-> Position: This document is the **determinism contract** of the `.fai.js` exchange format — what guarantees the same source produces the same geometry across time, geometry kernels, and JavaScript engines. It defines the precision bound for "same geometry", the boundary between geometry and non-geometry data, the set of non-deterministic sources, the static analysis that decides whether a non-deterministic value reaches geometry, and the responsibilities of the engine and host.
+> Position: This document is the **determinism contract** of the `.faijs` exchange format — what guarantees the same source produces the same geometry across time, geometry kernels, and JavaScript engines. It defines the precision bound for "same geometry", the boundary between geometry and non-geometry data, the set of non-deterministic sources, the static analysis that decides whether a non-deterministic value reaches geometry, and the responsibilities of the engine and host.
 >
 > Related: [`docs/api-contract.md`](api-contract.md) owns the interface contract (identity, statement model, execution, geometry dispatch); [`docs/language-design.md`](language-design.md) owns the language and incremental-execution contract. This document does not track development plans or defects and does not reference `docs/plans/` documents.
 
@@ -12,7 +12,7 @@ English | [中文](reproducibility-contract.zh.md)
 
 ### 1.1 Reproducibility
 
-`.fai.js` is an executable exchange format that preserves the author's modeling intent and parametrization. Its reproducibility guarantee applies to **geometry data only**:
+`.faijs` is an executable exchange format that preserves the author's modeling intent and parametrization. Its reproducibility guarantee applies to **geometry data only**:
 
 > Re-executing the same source in any conforming environment — any geometry kernel, any ECMAScript implementation — yields geometry equal within the precision bound of §1.3.
 
@@ -126,6 +126,6 @@ Beyond the user-code gate, the following non-determinism lives inside the engine
 ## 5. Exit verification (cross-kernel parity)
 
 1. Each op keeps reference geometry in both BREP and mesh variants.
-2. Execute the same `.fai.js` across kernels / engines and compare geometry properties (vertices, normals, volume, area, centroid, bbox) within §1.3.
+2. Execute the same `.faijs` across kernels / engines and compare geometry properties (vertices, normals, volume, area, centroid, bbox) within §1.3.
 3. Parity tests (with `initOcctWasm()` in `beforeAll`) follow this role; the comparison threshold aligns to §1.3.
 4. Any randomness source must take an explicitly fixed seed; the deterministic PRNG is the reference pattern.

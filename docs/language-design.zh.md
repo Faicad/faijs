@@ -1,10 +1,10 @@
-# .fai.js 语言设计
+# .faijs 语言设计
 
 [English](language-design.md) | 中文
 
-> 定位：本文档是 `.fai.js` 的**语言契约**与**增量执行契约** —— 可以写什么、文本如何被执行、生成侧如何命名、终端如何推导、引擎如何只重算变化的部分。
+> 定位：本文档是 `.faijs` 的**语言契约**与**增量执行契约** —— 可以写什么、文本如何被执行、生成侧如何命名、终端如何推导、引擎如何只重算变化的部分。
 >
-> 相邻：[`docs/api-contract.zh.md`](api-contract.zh.md) 是接口契约（身份、语句模型、终端判定、执行、几何分派）；[`docs/ops-api-inventory.zh.md`](ops-api-inventory.zh.md) 是写 `.fai.js` 代码用的生成式 API 手册。
+> 相邻：[`docs/api-contract.zh.md`](api-contract.zh.md) 是接口契约（身份、语句模型、终端判定、执行、几何分派）；[`docs/ops-api-inventory.zh.md`](ops-api-inventory.zh.md) 是写 `.faijs` 代码用的生成式 API 手册。
 
 ---
 
@@ -31,7 +31,7 @@
 
 ### 1.2 由原话推出的硬约束
 
-1. **合法 JS 子集** —— acorn 解析任意 `.fai.js` 文件均无错。
+1. **合法 JS 子集** —— acorn 解析任意 `.faijs` 文件均无错。
 2. **先解析后编译** —— parser 对文本做语法分析与校验，绝不执行用户原文；`eval` / `new Function` / 动态 `import()` 在 parser 层即被拒绝。执行路径分环境：web 端先对文本做提升，然后交给 JS VM 执行；小程序端解释执行。faijs 引擎自身没有 `ScriptIR`。
 3. **只保留 `if`／`else`** —— 唯一的语言级语法禁令（§2.1）：其余控制流构造在任意 AST 位置一律拒绝；它保证 canvas 显示集合与"timeline 一行一节点"可推导。
 4. **引擎零函数知识** —— parser / compile / codegen / runtime 中没有任何按函数名分支的代码；函数信息只有机器生成的符号表，且只承载"键是否存在"。
@@ -247,7 +247,7 @@ keep 语句**不接受任何实参**，且 receiver 必须是已声明变量：`
 
 非体积几何永不被消费（R6），所以喂进拉伸的草图或线框会一直活着 —— 但没人愿意在实体上叠画那根源线。R7 因此把它标记为**隐式隐藏**：体积型语句读取某个非体积变量时，该变量连同它整条非体积派生链（**双向**，祖先与后代）都被打上 `hidden`，并且一旦遇到带显式声明的变量（`keep()` / `keepHidden()` / `hide()`）就停下。显式声明永远优先，隐式隐藏绝不会覆盖它。
 
-隐式隐藏只存在于本次运行的输出元数据里（`hiddenSource: 'implicit'`），**永不**写进 `.fai.js` 源码：脚本不会被改写。
+隐式隐藏只存在于本次运行的输出元数据里（`hiddenSource: 'implicit'`），**永不**写进 `.faijs` 源码：脚本不会被改写。
 
 ---
 
@@ -256,7 +256,7 @@ keep 语句**不接受任何实参**，且 receiver 必须是已声明变量：`
 ### 6.1 流水线
 
 ```
-.fai.js text
+.faijs text
   → acorn parse (security gate, zero function knowledge) → execution units
     (per top-level statement: mechanical text transform — ctx hoisting + await)
   → backend dispatch: vm backend (new Function; web / Node)
@@ -319,7 +319,7 @@ emission:  await localFns.<name>(ctx, ns, <p1>, …, <pM>, <v_{M+1}>, …, <vk>)
 2. 增量识别属于引擎 —— 一个确定性算法 —— 而不是模型。
 3. "把尺寸翻倍"在全文视角下就是"保留那一行，把 `size` 的值改掉"。
 
-AI 契约：读当前完整的 `.fai.js` 文本，返回完整的新文本 —— 除非要求删除，否则保留每一条已有语句；已有行只改值或被调函数名；新语句追加在末尾；绝不重排或重命名已有变量，绝不写 `export default` 或 `return`。`if`／`else` 可以写在顶层或**函数体内**，顶层语句可以调用含 `if` 的本机函数；循环类需求用 comprehension（`map` / `filter` / `flatMap`）或平铺语句表达（齿轮、阵列等），其余控制流构造一律不可用。条件表达式可以出现在任何参数值里。
+AI 契约：读当前完整的 `.faijs` 文本，返回完整的新文本 —— 除非要求删除，否则保留每一条已有语句；已有行只改值或被调函数名；新语句追加在末尾；绝不重排或重命名已有变量，绝不写 `export default` 或 `return`。`if`／`else` 可以写在顶层或**函数体内**，顶层语句可以调用含 `if` 的本机函数；循环类需求用 comprehension（`map` / `filter` / `flatMap`）或平铺语句表达（齿轮、阵列等），其余控制流构造一律不可用。条件表达式可以出现在任何参数值里。
 
 ### 7.2 宿主侧的对齐
 
@@ -373,5 +373,5 @@ asm1.do_assemble()
 
 ## 9. 相邻通道与非目标
 
-- **整模块 TypeScript**（2026-09-23 删除）：faqts/faits 整模块 `.ts` 执行通道已删除。脚本只能是 `.fai.js`；库代码是 TS，由 `tsc` 在构建时编译为 JS——运行时不做类型剥离。历史记录见 `docs/api-contract.md` §10.5。
+- **整模块 TypeScript**（2026-09-23 删除）：faqts/faits 整模块 `.ts` 执行通道已删除。脚本只能是 `.faijs`；库代码是 TS，由 `tsc` 在构建时编译为 JS——运行时不做类型剥离。历史记录见 `docs/api-contract.md` §10.5。
 - **非目标**：`if`／`else` 之外的控制流、`Shape[]` 批量操作、以及对已发布 Shape 的原地修改。

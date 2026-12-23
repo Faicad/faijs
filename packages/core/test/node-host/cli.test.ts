@@ -4,10 +4,10 @@
  * faijs-cli 测试 (P3-7)
  *
  * 测试内容：
- * 1. cliCheck: 合法 .fai.js → ok=true
- * 2. cliCheck: 非法 .fai.js → ok=false
- * 3. cliRun: 执行 .fai.js → 产出 STL
- * 4. cliRun: 执行 .fai.js → 产出 STEP (BREP mode)
+ * 1. cliCheck: 合法 .faijs → ok=true
+ * 2. cliCheck: 非法 .faijs → ok=false
+ * 3. cliRun: 执行 .faijs → 产出 STL
+ * 4. cliRun: 执行 .faijs → 产出 STEP (BREP mode)
  * 5. parseArgs: 命令行参数解析
  *
  * Run: npx vitest run src/node-host/cli.test.ts
@@ -55,8 +55,8 @@ afterAll(() => {
 import { afterAll } from 'vitest'
 
 describe('cliCheck: dryRun validation', () => {
-  it('valid .fai.js file → ok=true', () => {
-    const filePath = resolve(FIXTURES_DIR, 'boolean/box-boolean.fai.js')
+  it('valid .faijs file → ok=true', () => {
+    const filePath = resolve(FIXTURES_DIR, 'boolean/box-boolean.faijs')
     const result = cliCheck(filePath)
     expect(result.ok).toBe(true)
     expect(result.errors).toHaveLength(0)
@@ -66,24 +66,24 @@ describe('cliCheck: dryRun validation', () => {
     expect(result.script!.callees).toContain('subtract')
   })
 
-  it('invalid .fai.js (parse error) → ok=false', () => {
+  it('invalid .faijs (parse error) → ok=false', () => {
     const badCode = `export default async (cad) => {
   const part0 = cad.box({ size: 20
 }`
     // Write temp file
-    const tmpFile = resolve(TMP_DIR, 'bad-parse.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'bad-parse.faijs')
     writeFileSync(tmpFile, badCode)
     const result = cliCheck(tmpFile)
     expect(result.ok).toBe(false)
     expect(result.errors[0].stage).toBe('parse')
   })
 
-  it('invalid .fai.js (unknown callee) → check ok=true (syntax gate only, runtime exposes)', async () => {
+  it('invalid .faijs (unknown callee) → check ok=true (syntax gate only, runtime exposes)', async () => {
     const badCode = `export default async (cad) => {
   const part0 = cad.bogusFn({ size: 20 })
   return { shape: part0 }
 }`
-    const tmpFile = resolve(TMP_DIR, 'bad-symbol.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'bad-symbol.faijs')
     writeFileSync(tmpFile, badCode)
     // T5: check() only does syntax gating (acorn parse + statement summary).
     // Unknown callees pass check and surface at runtime.
@@ -105,7 +105,7 @@ describe('cliCheck: dryRun validation', () => {
   const part0 = cad.bogusFn({ size: 20 })
   return { shape: part0 }
 }`
-    const tmpFile = resolve(TMP_DIR, 'cli-unknown-op.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'cli-unknown-op.faijs')
     writeFileSync(tmpFile, badCode)
     const result = cliCheck(tmpFile)
     expect(result.ok).toBe(false)
@@ -121,7 +121,7 @@ describe('cliCheck: dryRun validation', () => {
   const s0 = cad.bogusFn({ size: 20 })
   return { shape: s0 }
 }`
-    const tmpFile = resolve(TMP_DIR, 'cli-unknown-op.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'cli-unknown-op.faijs')
     writeFileSync(tmpFile, code)
     const result = cliCheck(tmpFile)
     expect(result.ok).toBe(false)
@@ -135,7 +135,7 @@ describe('cliCheck: dryRun validation', () => {
   const s0 = cad.createSketch({ geoms: [] })
   return { shape: s0 }
 }`
-    const tmpFile = resolve(TMP_DIR, 'cli-builtin-sketch.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'cli-builtin-sketch.faijs')
     writeFileSync(tmpFile, code)
     const result = cliCheck(tmpFile)
     expect(result.errors.filter((e) => e.stage === 'symbol')).toEqual([])
@@ -151,7 +151,7 @@ describe('cliCheck: dryRun validation', () => {
   part0.addGeneralNote({ items: [{ text: 'x' }] })
   return { shape: part0 }
 }`
-    const tmpFile = resolve(TMP_DIR, 'cli-shape-pmi-method.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'cli-shape-pmi-method.faijs')
     writeFileSync(tmpFile, code)
     const result = cliCheck(tmpFile)
     expect(result.errors.filter((e) => e.stage === 'symbol')).toEqual([])
@@ -166,7 +166,7 @@ describe('cliCheck: dryRun validation', () => {
   pts.push([10, 0, 0])
   return { shape: cad.box({ size: 20, pnt: [0, 0, 0] }) }
 }`
-    const tmpFile = resolve(TMP_DIR, 'cli-receiver-array-method.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'cli-receiver-array-method.faijs')
     writeFileSync(tmpFile, code)
     const result = cliCheck(tmpFile)
     expect(result.ok).toBe(false)
@@ -181,7 +181,7 @@ describe('cliCheck: dryRun validation', () => {
   const p0 = cad.bogusFn({ size: 20 })
   return { shape: p0 }
 }`
-    const tmpFile = resolve(TMP_DIR, 'cli-partial-unknown.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'cli-partial-unknown.faijs')
     writeFileSync(tmpFile, code)
     const result = cliCheck(tmpFile)
     expect(result.ok).toBe(false)
@@ -201,7 +201,7 @@ export default async (cad) => {
   let warn = sm.validate(part)
   return { shape: sm.solidOf(part) }
 }`
-    const tmpFile = resolve(TMP_DIR, 'cli-lib-namespace.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'cli-lib-namespace.faijs')
     writeFileSync(tmpFile, code)
     const result = cliCheck(tmpFile)
     expect(result.errors.filter((e) => e.stage === 'symbol')).toEqual([])
@@ -215,7 +215,7 @@ export default async (cad) => {
   let bad = cad.bogusFn({ size: 20 })
   return { shape: bad }
 }`
-    const tmpFile = resolve(TMP_DIR, 'cli-lib-plus-bogus.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'cli-lib-plus-bogus.faijs')
     writeFileSync(tmpFile, code)
     const result = cliCheck(tmpFile)
     expect(result.ok).toBe(false)
@@ -230,7 +230,7 @@ export default async (cad) => {
   foo.bar(p)
   return { shape: p }
 }`
-    const tmpFile = resolve(TMP_DIR, 'cli-wild-ns.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'cli-wild-ns.faijs')
     writeFileSync(tmpFile, code)
     const result = cliCheck(tmpFile)
     expect(result.ok).toBe(false)
@@ -240,7 +240,7 @@ export default async (cad) => {
 
 describe('cliRun: execute and export', () => {
   it('执行期失败的文案带行号与源码行（不是 statement 序号）', async () => {
-    const tmpFile = resolve(TMP_DIR, 'fail-line-no.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'fail-line-no.faijs')
     writeFileSync(
       tmpFile,
       'let a = cad.box(10, 10, 10, { pnt: [-5, -5, 0] })\n' +
@@ -254,8 +254,8 @@ describe('cliRun: execute and export', () => {
     expect(result.error).toContain('cad.chamfer(a, { edges: "|Z", distance: 1 })')
   }, 60000)
 
-  it('box-boolean.fai.js → STL 单文件输出（隐藏源默认不导出）', async () => {
-    const filePath = resolve(FIXTURES_DIR, 'boolean/box-boolean.fai.js')
+  it('box-boolean.faijs → STL 单文件输出（隐藏源默认不导出）', async () => {
+    const filePath = resolve(FIXTURES_DIR, 'boolean/box-boolean.faijs')
     const outPath = resolve(TMP_DIR, 'box-boolean.stl')
 
     const result = await cliRun(filePath, outPath, { libs: CAD_LIBS })
@@ -278,8 +278,8 @@ describe('cliRun: execute and export', () => {
     expect(header).toContain('Faicad')
   }, 60000)
 
-  it('box-boolean.fai.js → STEP 单文件输出（brep mode，隐藏源不落盘）', async () => {
-    const filePath = resolve(FIXTURES_DIR, 'boolean/box-boolean.fai.js')
+  it('box-boolean.faijs → STEP 单文件输出（brep mode，隐藏源不落盘）', async () => {
+    const filePath = resolve(FIXTURES_DIR, 'boolean/box-boolean.faijs')
     const outPath = resolve(TMP_DIR, 'box-boolean.step')
 
     const result = await cliRun(filePath, outPath, { libs: CAD_LIBS })
@@ -308,7 +308,7 @@ describe('cliRun: execute and export', () => {
       `part0.keepHidden()`,
       `let g = cad.group({ name: 'g', members: [] })`,
     ].join('\n')
-    const tmpFile = resolve(TMP_DIR, 'asm-fallback.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'asm-fallback.faijs')
     const visiblePath = resolve(TMP_DIR, 'asm-fallback.step')
     const allPath = resolve(TMP_DIR, 'asm-fallback-hidden.step')
     writeFileSync(tmpFile, code)
@@ -328,7 +328,7 @@ describe('cliRun: execute and export', () => {
   it('includeHidden:true → 显式取回隐藏终端（独立 keepHidden 声明，多终端）', async () => {
     // 2026-10-22 起布尔消费输入（不再自动产生 hidden 源），隐藏终端改由脚本级
     // `part0.keepHidden()` 声明——本用例锁的是 CLI 的 --include-hidden 机制。
-    const tmpFile = resolve(TMP_DIR, 'keep-hidden.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'keep-hidden.faijs')
     writeFileSync(tmpFile, [
       'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
       'let part1 = cad.sphere({ radius: 8, pnt: [0, 0, 0] })',
@@ -348,7 +348,7 @@ describe('cliRun: execute and export', () => {
 
   it('include2D 默认关：2D-only 终端（cad.edge）被拦，报错文案提示 --include-2d', async () => {
     // G0-D 契约（902699e）+ 2026-10-12 edge-2d 方案：默认策略不变，仅报错文案追加提示。
-    const tmpFile = resolve(TMP_DIR, 'edge-2d-default.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'edge-2d-default.faijs')
     writeFileSync(tmpFile, `let e = cad.edge([0,0,0], [10,0,0])`)
     const outPath = resolve(TMP_DIR, 'edge-2d-default.step')
 
@@ -361,7 +361,7 @@ describe('cliRun: execute and export', () => {
   }, 60000)
 
   it('include2D:true → 2D-only 终端按 STEP 规范写出（GEOMETRIC_CURVE_SET）', async () => {
-    const tmpFile = resolve(TMP_DIR, 'edge-2d-on.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'edge-2d-on.faijs')
     writeFileSync(tmpFile, `let e = cad.edge([0,0,0], [10,0,0])`)
     const outPath = resolve(TMP_DIR, 'edge-2d-on.step')
 
@@ -378,7 +378,7 @@ describe('cliRun: execute and export', () => {
   }, 60000)
 
   it('include2D:true + STL 输出 → 明确报错（STL 无法表达 2D 几何）', async () => {
-    const tmpFile = resolve(TMP_DIR, 'edge-2d-stl.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'edge-2d-stl.faijs')
     writeFileSync(tmpFile, `let e = cad.edge([0,0,0], [10,0,0])`)
     const outPath = resolve(TMP_DIR, 'edge-2d.stl')
 
@@ -391,7 +391,7 @@ describe('cliRun: execute and export', () => {
   it('--include-2d 单独出现：取回被实体吸收的隐式隐藏草图（§6 决策 1）', async () => {
     // R7 之后未消费的草图是 **hidden** 的：不加开关时它连"2D 终端"都算不上，
     // 所以 `--include-2d` 必须自己顺手放行 hidden，否则这个开关什么也拿不到。
-    const tmpFile = resolve(TMP_DIR, 'consume-r7.sketch.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'consume-r7.sketch.faijs')
     writeFileSync(
       tmpFile,
       [
@@ -421,7 +421,7 @@ describe('cliRun: execute and export', () => {
   it('--include-hidden 单独出现：只放行隐藏，不额外带出 2D 终端', async () => {
     // 两个开关语义**不对称**（2026-12-14 裁决）：--include-hidden 是诊断用，
     // 它不改变"2D 落不进零件"这条判据。
-    const tmpFile = resolve(TMP_DIR, 'consume-2d-hidden.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'consume-2d-hidden.faijs')
     writeFileSync(
       tmpFile,
       [
@@ -440,11 +440,11 @@ describe('cliRun: execute and export', () => {
     expect((result.infos ?? []).join('\n')).toContain('Skipped 2 2D terminal(s)')
   }, 120000)
 
-  it('text-engrave.fai.js → single terminal STL output', async () => {
+  it('text-engrave.faijs → single terminal STL output', async () => {
     // box → part0；translate 保名复用 part0；text(part0) 是 creator → 新名 part1
     // DAG leaf: part0 被 text 消耗 → 非终端；part1 是唯一终端
     // 单终端 → 直接写到 outPath
-    const filePath = resolve(FIXTURES_DIR, 'features/text-engrave.fai.js')
+    const filePath = resolve(FIXTURES_DIR, 'features/text-engrave.faijs')
     const outPath = resolve(TMP_DIR, 'text-engrave.stl')
 
     const result = await cliRun(filePath, outPath, { libs: CAD_LIBS })
@@ -459,52 +459,52 @@ describe('cliRun: execute and export', () => {
 
 describe('parseArgs', () => {
   it('parses check command', () => {
-    const result = parseArgs(['node', 'cli.ts', 'check', 'model.fai.js'])
+    const result = parseArgs(['node', 'cli.ts', 'check', 'model.faijs'])
     expect(result.command).toBe('check')
-    expect(result.file).toBe('model.fai.js')
+    expect(result.file).toBe('model.faijs')
   })
 
   it('parses run command with --out', () => {
-    const result = parseArgs(['node', 'cli.ts', 'run', 'model.fai.js', '--out', 'output.stl'])
+    const result = parseArgs(['node', 'cli.ts', 'run', 'model.faijs', '--out', 'output.stl'])
     expect(result.command).toBe('run')
-    expect(result.file).toBe('model.fai.js')
+    expect(result.file).toBe('model.faijs')
     expect(result.out).toBe('output.stl')
   })
 
   it('parses --include-2d flag (run)', () => {
-    const off = parseArgs(['node', 'cli.ts', 'run', 'model.fai.js', '--out', 'o.step'])
+    const off = parseArgs(['node', 'cli.ts', 'run', 'model.faijs', '--out', 'o.step'])
     expect(off.include2D).toBeUndefined()
-    const on = parseArgs(['node', 'cli.ts', 'run', 'model.fai.js', '--out', 'o.step', '--include-2d'])
+    const on = parseArgs(['node', 'cli.ts', 'run', 'model.faijs', '--out', 'o.step', '--include-2d'])
     expect(on.include2D).toBe(true)
   })
 
   it('parses --assets option', () => {
-    const result = parseArgs(['node', 'cli.ts', 'run', 'model.fai.js', '--out', 'out.stl', '--assets', './assets/'])
+    const result = parseArgs(['node', 'cli.ts', 'run', 'model.faijs', '--out', 'out.stl', '--assets', './assets/'])
     expect(result.assetsDir).toBe('./assets/')
   })
 
   it('returns null for unknown command', () => {
-    const result = parseArgs(['node', 'cli.ts', 'unknown', 'model.fai.js'])
+    const result = parseArgs(['node', 'cli.ts', 'unknown', 'model.faijs'])
     expect(result.command).toBe(null)
   })
 
   it('parses view command with --view', () => {
-    const result = parseArgs(['node', 'cli.ts', 'view', 'model.fai.js', '--out', 'out.svg', '--view', 'iso'])
+    const result = parseArgs(['node', 'cli.ts', 'view', 'model.faijs', '--out', 'out.svg', '--view', 'iso'])
     expect(result.command).toBe('view')
-    expect(result.file).toBe('model.fai.js')
+    expect(result.file).toBe('model.faijs')
     expect(result.out).toBe('out.svg')
     expect(result.view).toBe('iso')
   })
 
   it('parses view command with --sheet and --part', () => {
-    const result = parseArgs(['node', 'cli.ts', 'view', 'model.fai.js', '--out', 'out.svg', '--sheet', 'front,top,right,iso', '--part', 'part0'])
+    const result = parseArgs(['node', 'cli.ts', 'view', 'model.faijs', '--out', 'out.svg', '--sheet', 'front,top,right,iso', '--part', 'part0'])
     expect(result.command).toBe('view')
     expect(result.sheet).toBe('front,top,right,iso')
     expect(result.part).toBe('part0')
   })
 
   it('parses --include-hidden flag', () => {
-    const result = parseArgs(['node', 'cli.ts', 'run', 'model.fai.js', '--out', 'out.stl', '--include-hidden'])
+    const result = parseArgs(['node', 'cli.ts', 'run', 'model.faijs', '--out', 'out.stl', '--include-hidden'])
     expect(result.includeHidden).toBe(true)
   })
 
@@ -710,7 +710,7 @@ describe('cliRun: 2D 终端（游离草图）不落盘 —— G0-D', () => {
   ] }] }`
 
   it('§5-4 混合脚本（1 个 2D + 1 个实体）→ 只落实体那份，文件名不含 2D 名', async () => {
-    const tmpFile = resolve(TMP_DIR, 'g0d-mixed.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'g0d-mixed.faijs')
     writeFileSync(
       tmpFile,
       `let Section = cad.profile(${TRI})\nlet Body = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`,
@@ -731,7 +731,7 @@ describe('cliRun: 2D 终端（游离草图）不落盘 —— G0-D', () => {
   }, 60000)
 
   it('§5-5 全 2D 脚本 → 明确报错，且不回退到 last output', async () => {
-    const tmpFile = resolve(TMP_DIR, 'g0d-all2d.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'g0d-all2d.faijs')
     // 两个游离 2D —— 顶层未消费变量都是终端，但都不含实体。
     writeFileSync(
       tmpFile,
@@ -751,7 +751,7 @@ describe('cliRun: 2D 终端（游离草图）不落盘 —— G0-D', () => {
 
   it('§5-6 hidden 语义不受干扰（2D 过滤不改变 hidden 行为）', async () => {
     // box-boolean 的 hidden 源（part0/part1）在 2D 过滤前后都应被同一套 hidden 判据剔除。
-    const filePath = resolve(FIXTURES_DIR, 'boolean/box-boolean.fai.js')
+    const filePath = resolve(FIXTURES_DIR, 'boolean/box-boolean.faijs')
     const outPath = resolve(TMP_DIR, 'g0d-hidden.step')
     const result = await cliRun(filePath, outPath, { libs: CAD_LIBS })
     expect(result.ok).toBe(true)
@@ -767,7 +767,7 @@ describe('cliView: execute and project view SVG', () => {
   const BOX_CODE = `let part0 = cad.box(20, 30, 40, { pnt: [-10, -15, -20] })`
 
   it('writes single-view SVG (default front) with correct viewBox', async () => {
-    const tmpFile = resolve(TMP_DIR, 'view-box.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'view-box.faijs')
     writeFileSync(tmpFile, BOX_CODE)
     const outPath = resolve(TMP_DIR, 'view-box.svg')
 
@@ -783,7 +783,7 @@ describe('cliView: execute and project view SVG', () => {
   }, 60000)
 
   it('writes iso view with hidden dashed lines', async () => {
-    const tmpFile = resolve(TMP_DIR, 'view-iso.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'view-iso.faijs')
     writeFileSync(tmpFile, BOX_CODE)
     const outPath = resolve(TMP_DIR, 'view-iso.svg')
 
@@ -796,7 +796,7 @@ describe('cliView: execute and project view SVG', () => {
   }, 60000)
 
   it('writes a multi-view sheet (front,top,right,iso) with nested svg cells and labels', async () => {
-    const tmpFile = resolve(TMP_DIR, 'view-sheet.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'view-sheet.faijs')
     writeFileSync(tmpFile, BOX_CODE)
     const outPath = resolve(TMP_DIR, 'view-sheet.svg')
 
@@ -811,7 +811,7 @@ describe('cliView: execute and project view SVG', () => {
   }, 60000)
 
   it('supports --part to project a specific shape variable', async () => {
-    const tmpFile = resolve(TMP_DIR, 'view-part.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'view-part.faijs')
     writeFileSync(tmpFile, BOX_CODE)
     const outPath = resolve(TMP_DIR, 'view-part.svg')
 
@@ -827,7 +827,7 @@ describe('cliView: execute and project view SVG', () => {
       `let part1 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`,
       `let result = part1`,
     ].join('\n')
-    const tmpFile = resolve(TMP_DIR, 'view-multi.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'view-multi.faijs')
     writeFileSync(tmpFile, code)
     const outPath = resolve(TMP_DIR, 'view-multi.svg')
 
@@ -850,7 +850,7 @@ describe('cliView: execute and project view SVG', () => {
       `let part1 = cad.sphere({ radius: 8, pnt: [5, 0, 0] })`,
       `let part2 = cad.subtract(part0, part1)`,
     ].join('\n')
-    const tmpFile = resolve(TMP_DIR, 'view-hidden.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'view-hidden.faijs')
     writeFileSync(tmpFile, code)
     const outPath = resolve(TMP_DIR, 'view-hidden.svg')
 
@@ -863,7 +863,7 @@ describe('cliView: execute and project view SVG', () => {
   }, 60000)
 
   it('reports unknown view direction as an error', async () => {
-    const tmpFile = resolve(TMP_DIR, 'view-bogus.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'view-bogus.faijs')
     writeFileSync(tmpFile, BOX_CODE)
     const outPath = resolve(TMP_DIR, 'view-bogus.svg')
 
@@ -875,7 +875,7 @@ describe('cliView: execute and project view SVG', () => {
   }, 60000)
 
   it('reports missing --part target as an error', async () => {
-    const tmpFile = resolve(TMP_DIR, 'view-nopart.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'view-nopart.faijs')
     writeFileSync(tmpFile, BOX_CODE)
     const outPath = resolve(TMP_DIR, 'view-nopart.svg')
 
@@ -897,7 +897,7 @@ describe.skip('cliRun: assembly STEP export preserves member names', () => {
       `let asm = cad.assembly({ name: 'A', members: [part0, part1], memberNames: ['left', 'right'] })`,
       `let result = asm`,
     ].join('\n')
-    const tmpFile = resolve(TMP_DIR, 'asm-export.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'asm-export.faijs')
     writeFileSync(tmpFile, code)
     const outPath = resolve(TMP_DIR, 'asm-export.step')
 
@@ -933,7 +933,7 @@ describe.skip('cliRun: assembly do_assemble with explicit short memberNames', ()
       `asm.do_assemble()`,
       `let result = asm`,
     ].join('\n')
-    const tmpFile = resolve(TMP_DIR, 'asm-solve-short-names.fai.js')
+    const tmpFile = resolve(TMP_DIR, 'asm-solve-short-names.faijs')
     writeFileSync(tmpFile, code)
     const outPath = resolve(TMP_DIR, 'asm-solve-short-names.step')
 

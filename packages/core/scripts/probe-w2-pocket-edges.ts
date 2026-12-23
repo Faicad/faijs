@@ -6,9 +6,9 @@ import { initOcctWasm } from '../src/occt-kernel/occtKernel.ts'
 import { getBrepApi } from '../src/brep/handle-bridge.ts'
 import { brepOf } from '../src/shape.ts'
 
-const ZIP = 'D:/Faicad/fcstd-port/out/per-file/5014c64785f6-Wall-Hung-Toilets/product.fai.zip'
+const ZIP = 'D:/Faicad/fcstd-port/out/per-file/5014c64785f6-Wall-Hung-Toilets/product.fai'
 const members = unzipSync(new Uint8Array(readFileSync(ZIP)))
-const code = strFromU8(members['model/Body.fai.js'])
+const code = strFromU8(members['model/Body.faijs'])
 // cut at the fillet statement
 const cut = code.split('\n').findIndex((l) => l.includes('cad.fillet('))
 const pre = code.split('\n').slice(0, cut).join('\n')

@@ -73,7 +73,7 @@ export type JsonValue =
  * 用 **Symbol** 作键，因此：
  * - 对象展开 `{...shape}` 随行（own enumerable symbol 被 CopyDataProperties 复制），
  *   所以 `solid(mesh)` 的 `{...mesh, kind}` 天然带上本槽；
- * - `JSON.stringify` 忽略 symbol 键 → 不进 `.fai.js`、不进任何 JSON；
+ * - `JSON.stringify` 忽略 symbol 键 → 不进 `.faijs`、不进任何 JSON；
  * - `structuredClone` / worker `postMessage` 不传输 symbol 键 → 不跨宿主；
  * - `Object.keys` / `for...in` 看不到它。
  *

@@ -10,7 +10,7 @@
  *
  * ⚠️ 原「第三源」——「导出面（api/index.ts）必须覆盖 cad 面每个键」——已**删除**
  * （§2.7 / DEC-6、DEC-7）。判据：库面公开什么只看库的作者是否需要；脚本 op 是
- * `.fai.js` 的能力，不构成库面必须导出的理由。库面被删的名字改由**反向守卫**
+ * `.faijs` 的能力，不构成库面必须导出的理由。库面被删的名字改由**反向守卫**
  * 钉住（`packages/faijs-extra/test/core-surface.test.ts`：脚本面专属名字不得残留
  * 在 `@faicad/faijs` / `@faicad/faijs/browser` 入口面）。
  *

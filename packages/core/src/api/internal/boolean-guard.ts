@@ -5,7 +5,7 @@
  *
  * OCCT BOP 在退化接触（共面、近切触、微重叠）上**不报错、只给坏几何**。真实件
  * （`model3/discs.stl` 逆向的 10 叶盘，夹具
- * `test/boolean/fixtures/discs_union_order_blade.fai.js`）实测：
+ * `test/boolean/fixtures/discs_union_order_blade.faijs`）实测：
  *
  * | 表达式 | 期望 | 实测 |
  * |---|---|---|

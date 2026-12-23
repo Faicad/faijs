@@ -41,14 +41,14 @@ In one sentence: **an op is an operation the execution engine dispatches and exe
 | Execution | executed by the faijs VM, statement-level dispatch | a plain synchronous function call |
 | Engine check | the `engines` whitelist is checked statically against the current BREP engine before execution; no runtime fallback | no engine check |
 | Result boundary | auto-unwrapped at statement boundary (`err` → `failedAt`) | no statement boundary; Result returned as-is to the caller |
-| Symbol table | listed in `symbol-table.generated.ts` as a legal `cad.<name>` op | not in the op symbol table; scripts (`.fai.js`) generally cannot see it |
+| Symbol table | listed in `symbol-table.generated.ts` as a legal `cad.<name>` op | not in the op symbol table; scripts (`.faijs`) generally cannot see it |
 | Examples | `box`, `union`, `fuse`, `extrude`, `fillet` | `Sketcher`/`Blueprint`/`draw` DSL, `ok`/`err`/`isErr`, `getFaces`/`getEdges` |
 
 Why the distinction matters: the `cad` namespace contains things that are not geometric operations — queries, combinators, DSL constructors. Their common traits:
 
 1. **No engine-computed geometric product** — e.g. `getFaces(shape)` only lists sub-shapes of an existing shape; `ok`/`err` are Result utilities unrelated to geometry.
 2. **Not an operation wrapper** — no `defineOp`/`compatOp` metadata, no statement-level Result boundary and no engine check, so the op machinery does not apply.
-3. **Aimed at TS library developers, not `.fai.js` scripts** — pure projections belong to the TS compatibility surface: imported directly from `@faicad/faijs/*` subpaths, executed on call, without statement-level unwrap.
+3. **Aimed at TS library developers, not `.faijs` scripts** — pure projections belong to the TS compatibility surface: imported directly from `@faicad/faijs/*` subpaths, executed on call, without statement-level unwrap.
 
 Rule of thumb: something the engine must compute at statement-execution time on the BREP chain is an op (`defineOp` or `compatOp`); something that merely exposes existing capability under another name (re-export, query, utility, DSL) is a pure projection — just re-export it, never wrap it in an op.
 

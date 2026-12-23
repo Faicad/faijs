@@ -1,5 +1,5 @@
 /**
- * `.fai.zip` read API tests (docs/fai-zip-format.md §4–§9).
+ * `.fai` read API tests (docs/fai-zip-format.md §4–§9).
  *
  * Coverage:
  * - manifest validation, one error per defect (format/models/id/entry/active);
@@ -34,18 +34,18 @@ function buildContainer(overrides?: {
   manifest?: Record<string, unknown>
   models?: unknown[]
   extraMembers?: Record<string, string>
-  /** false = do not emit the default model/plate.fai.js member */
+  /** false = do not emit the default model/plate.faijs member */
   baseModule?: boolean
 }): Uint8Array {
   const manifest = {
     format: 3,
     units: 'mm',
-    models: overrides?.models ?? [{ id: 'plate', entry: 'model/plate.fai.js' }],
+    models: overrides?.models ?? [{ id: 'plate', entry: 'model/plate.faijs' }],
     ...(overrides?.manifest ?? {}),
   }
   const members: Record<string, string> = {
     'manifest.json': JSON.stringify(manifest),
-    ...(overrides?.baseModule === false ? {} : { 'model/plate.fai.js': 'const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })' }),
+    ...(overrides?.baseModule === false ? {} : { 'model/plate.faijs': 'const part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })' }),
     ...(overrides?.extraMembers ?? {}),
   }
   return zipSync(Object.fromEntries(Object.entries(members).map(([k, v]) => [k, strToU8(v)])))
@@ -58,7 +58,7 @@ describe('readManifest / listModels — validation', () => {
     const m = readManifest(CONFORMING)
     expect(m.format).toBe(3)
     expect(m.units).toBe('mm')
-    expect(m.models).toEqual([{ id: 'plate', entry: 'model/plate.fai.js' }])
+    expect(m.models).toEqual([{ id: 'plate', entry: 'model/plate.faijs' }])
     expect(m.active).toBeUndefined()
     expect(listModels(CONFORMING)).toEqual(m.models)
   })
@@ -68,7 +68,7 @@ describe('readManifest / listModels — validation', () => {
   })
 
   it('rejects a missing manifest', () => {
-    const zip = zipSync({ 'model/plate.fai.js': strToU8('x') })
+    const zip = zipSync({ 'model/plate.faijs': strToU8('x') })
     expect(() => readManifest(zip)).toThrow(/missing manifest\.json/)
   })
 
@@ -95,52 +95,52 @@ describe('readManifest / listModels — validation', () => {
   })
 
   it('rejects a model with an empty or missing id', () => {
-    expect(() => readManifest(buildContainer({ models: [{ entry: 'model/a.fai.js' }] }))).toThrow(/\.id must be a non-empty string/)
+    expect(() => readManifest(buildContainer({ models: [{ entry: 'model/a.faijs' }] }))).toThrow(/\.id must be a non-empty string/)
   })
 
   it('rejects duplicate model ids', () => {
     expect(() => readManifest(buildContainer({
       models: [
-        { id: 'a', entry: 'model/a.fai.js' },
-        { id: 'a', entry: 'model/b.fai.js' },
+        { id: 'a', entry: 'model/a.faijs' },
+        { id: 'a', entry: 'model/b.faijs' },
       ],
-      extraMembers: { 'model/a.fai.js': 'x', 'model/b.fai.js': 'y' },
+      extraMembers: { 'model/a.faijs': 'x', 'model/b.faijs': 'y' },
     }))).toThrow(/models\[\]\.id must be unique/)
   })
 
   it('rejects an entry outside model/', () => {
-    expect(() => readManifest(buildContainer({ models: [{ id: 'a', entry: 'scripts/a.fai.js' }] }))).toThrow(/entry must be under model\/ and end with \.fai\.js/)
+    expect(() => readManifest(buildContainer({ models: [{ id: 'a', entry: 'scripts/a.faijs' }] }))).toThrow(/entry must be under model\/ and end with \.faijs/)
   })
 
-  it('rejects an entry that does not end with .fai.js', () => {
-    expect(() => readManifest(buildContainer({ models: [{ id: 'a', entry: 'model/a.js' }] }))).toThrow(/entry must be under model\/ and end with \.fai\.js/)
+  it('rejects an entry that does not end with .faijs', () => {
+    expect(() => readManifest(buildContainer({ models: [{ id: 'a', entry: 'model/a.js' }] }))).toThrow(/entry must be under model\/ and end with \.faijs/)
   })
 
   it('rejects a duplicate entry', () => {
     expect(() => readManifest(buildContainer({
       models: [
-        { id: 'a', entry: 'model/a.fai.js' },
-        { id: 'b', entry: 'model/a.fai.js' },
+        { id: 'a', entry: 'model/a.faijs' },
+        { id: 'b', entry: 'model/a.faijs' },
       ],
-      extraMembers: { 'model/a.fai.js': 'x' },
+      extraMembers: { 'model/a.faijs': 'x' },
     }))).toThrow(/models\[\]\.entry must be unique/)
   })
 
   it('rejects an entry that does not exist in the container', () => {
-    expect(() => readManifest(buildContainer({ models: [{ id: 'a', entry: 'model/missing.fai.js' }] }))).toThrow(/entry does not exist in the container/)
+    expect(() => readManifest(buildContainer({ models: [{ id: 'a', entry: 'model/missing.faijs' }] }))).toThrow(/entry does not exist in the container/)
   })
 
   it('rejects a named data member that does not exist', () => {
     expect(() => readManifest(buildContainer({
-      models: [{ id: 'a', entry: 'model/a.fai.js', data: 'data/a.json' }],
-      extraMembers: { 'model/a.fai.js': 'x' },
+      models: [{ id: 'a', entry: 'model/a.faijs', data: 'data/a.json' }],
+      extraMembers: { 'model/a.faijs': 'x' },
     }))).toThrow(/data names a member that does not exist/)
   })
 
   it('accepts a named data member that exists', () => {
     const zip = buildContainer({
-      models: [{ id: 'a', entry: 'model/a.fai.js', data: 'data/a.json' }],
-      extraMembers: { 'model/a.fai.js': 'x', 'data/a.json': '{"loadedFiles":[]}' },
+      models: [{ id: 'a', entry: 'model/a.faijs', data: 'data/a.json' }],
+      extraMembers: { 'model/a.faijs': 'x', 'data/a.json': '{"loadedFiles":[]}' },
     })
     const m = readManifest(zip)
     expect(m.models[0].data).toBe('data/a.json')
@@ -150,12 +150,12 @@ describe('readManifest / listModels — validation', () => {
     expect(() => readManifest(buildContainer({ manifest: { active: 'nope' } }))).toThrow(/active must equal some models\[\]\.id/)
   })
 
-  it('strips nested subdirectories safely: model/parts/a.fai.js is a valid entry', () => {
+  it('strips nested subdirectories safely: model/parts/a.faijs is a valid entry', () => {
     const zip = buildContainer({
-      models: [{ id: 'a', entry: 'model/parts/a.fai.js' }],
-      extraMembers: { 'model/parts/a.fai.js': 'const x = cad.box(1, 1, 1)' },
+      models: [{ id: 'a', entry: 'model/parts/a.faijs' }],
+      extraMembers: { 'model/parts/a.faijs': 'const x = cad.box(1, 1, 1)' },
     })
-    expect(readManifest(zip).models[0].entry).toBe('model/parts/a.fai.js')
+    expect(readManifest(zip).models[0].entry).toBe('model/parts/a.faijs')
   })
 })
 
@@ -163,25 +163,25 @@ describe('listModules / readModule — module keys', () => {
   it('lists module keys with model/ prefix stripped, sorted', () => {
     const zip = buildContainer({
       extraMembers: {
-        'model/b.fai.js': 'const b = cad.sphere(1)',
-        'model/parts/c.fai.js': 'const c = cad.box(1, 1, 1)',
+        'model/b.faijs': 'const b = cad.sphere(1)',
+        'model/parts/c.faijs': 'const c = cad.box(1, 1, 1)',
         'not-a-module/x.txt': 'ignored',
         'assets/logo.svg': '<svg/>',
       },
     })
-    expect(listModules(zip)).toEqual(['b.fai.js', 'parts/c.fai.js', 'plate.fai.js'])
+    expect(listModules(zip)).toEqual(['b.faijs', 'parts/c.faijs', 'plate.faijs'])
   })
 
   it('readModule returns text for an existing key', () => {
-    expect(readModule(CONFORMING, 'plate.fai.js')).toContain('cad.box(20, 20, 20')
+    expect(readModule(CONFORMING, 'plate.faijs')).toContain('cad.box(20, 20, 20')
   })
 
   it('readModule throws for a missing key', () => {
-    expect(() => readModule(CONFORMING, 'missing.fai.js')).toThrow(/does not exist under model\//)
+    expect(() => readModule(CONFORMING, 'missing.faijs')).toThrow(/does not exist under model\//)
   })
 
   it('readModule throws for a non-module key', () => {
-    expect(() => readModule(CONFORMING, 'parts/')).toThrow(/key must name a module under model\/ \(ends with \.fai\.js\)/)
+    expect(() => readModule(CONFORMING, 'parts/')).toThrow(/key must name a module under model\/ \(ends with \.faijs\)/)
   })
 
   it('readModule throws for an empty key', () => {
@@ -192,8 +192,8 @@ describe('listModules / readModule — module keys', () => {
 describe('readDataMember — model data JSON', () => {
   const WITH_DATA = buildContainer({
     models: [
-      { id: 'plate', entry: 'model/plate.fai.js', data: 'data/plate.json' },
-      { id: 'pure', entry: 'model/plate.fai.js' },
+      { id: 'plate', entry: 'model/plate.faijs', data: 'data/plate.json' },
+      { id: 'pure', entry: 'model/plate.faijs' },
     ],
     extraMembers: { 'data/plate.json': '{"format": 3, "stores": {"model": {}}}' },
   })
@@ -208,14 +208,14 @@ describe('readDataMember — model data JSON', () => {
   })
 
   it('throws for a path outside data/ (unsafe or wrong prefix)', () => {
-    expect(() => readDataMember(WITH_DATA, 'model/plate.fai.js')).toThrow(/must be under data\/ and end with \.json/)
+    expect(() => readDataMember(WITH_DATA, 'model/plate.faijs')).toThrow(/must be under data\/ and end with \.json/)
     expect(() => readDataMember(WITH_DATA, '../data/x.json')).toThrow(/unsafe member path/)
     expect(() => readDataMember(WITH_DATA, 'data/x.txt')).toThrow(/must be under data\/ and end with \.json/)
   })
 
   it('throws for non-JSON content — data members are pure JSON by spec', () => {
     const bad = buildContainer({
-      models: [{ id: 'plate', entry: 'model/plate.fai.js', data: 'data/plate.json' }],
+      models: [{ id: 'plate', entry: 'model/plate.faijs', data: 'data/plate.json' }],
       extraMembers: { 'data/plate.json': 'not json {' },
     })
     expect(() => readDataMember(bad, 'data/plate.json')).toThrow(/not valid JSON/)
@@ -256,7 +256,7 @@ describe('readContainerMember — producer-defined optional members (§3)', () =
 
   it('does not disturb data/ members or asset keys', () => {
     const zip = buildContainer({
-      models: [{ id: 'plate', entry: 'model/plate.fai.js', data: 'data/plate.json' }],
+      models: [{ id: 'plate', entry: 'model/plate.faijs', data: 'data/plate.json' }],
       extraMembers: {
         'data/plate.json': '{"loadedFiles":[]}',
         'ui/state.json': '{"version":1}',
@@ -271,7 +271,7 @@ describe('readContainerMember — producer-defined optional members (§3)', () =
 
   it('openContainer ignores ui/ members — they are not decision inputs', () => {
     const { loader, files, assets } = openContainer(WITH_UI)
-    expect(loader.listModules()).toEqual(['plate.fai.js'])
+    expect(loader.listModules()).toEqual(['plate.faijs'])
     expect(files).toEqual({})
     expect(assets).toEqual({})
   })
@@ -284,7 +284,7 @@ describe('readAssetEntries — payload keys', () => {
         'files/9f1c2a.bin': 'stl-bytes',
         'assets/bracket.brp': 'brep-bytes',
         'assets/logo.svg': '<svg/>',
-        'model/deep/other.fai.js': 'module',
+        'model/deep/other.faijs': 'module',
       },
     })
     const { files, assets } = readAssetEntries(zip)
@@ -315,7 +315,7 @@ describe('readAssetEntries — payload keys', () => {
       },
     })
     expect(readManifest(zip).models).toHaveLength(1)
-    expect(listModules(zip)).toEqual(['plate.fai.js'])
+    expect(listModules(zip)).toEqual(['plate.faijs'])
     expect(readAssetEntries(zip)).toEqual({ files: {}, assets: {} })
   })
 })
@@ -324,20 +324,20 @@ describe('openContainer — active model & loader', () => {
   const multi = buildContainer({
     baseModule: false,
     models: [
-      { id: 'main', entry: 'model/main.fai.js' },
-      { id: 'Body', entry: 'model/Body.fai.js', label: 'Body' },
-      { id: 'Body001', entry: 'model/Body001.fai.js' },
+      { id: 'main', entry: 'model/main.faijs' },
+      { id: 'Body', entry: 'model/Body.faijs', label: 'Body' },
+      { id: 'Body001', entry: 'model/Body001.faijs' },
     ],
     extraMembers: {
-      'model/main.fai.js': 'import { Body_out } from "./Body.fai.js"',
-      'model/Body.fai.js': 'const Body_out = cad.box(1, 1, 1)',
-      'model/Body001.fai.js': 'const Body001_out = cad.cylinder(1, 2)',
+      'model/main.faijs': 'import { Body_out } from "./Body.faijs"',
+      'model/Body.faijs': 'const Body_out = cad.box(1, 1, 1)',
+      'model/Body001.faijs': 'const Body001_out = cad.cylinder(1, 2)',
     },
   })
 
   it('defaults activeModel to models[0] when active is absent', () => {
     const { activeModel, manifest } = openContainer(multi)
-    expect(activeModel).toEqual({ id: 'main', entry: 'model/main.fai.js' })
+    expect(activeModel).toEqual({ id: 'main', entry: 'model/main.faijs' })
     expect(manifest.active).toBeUndefined()
   })
 
@@ -345,13 +345,13 @@ describe('openContainer — active model & loader', () => {
     const zip = buildContainer({
       baseModule: false,
       models: [
-        { id: 'a', entry: 'model/a.fai.js' },
-        { id: 'b', entry: 'model/b.fai.js' },
+        { id: 'a', entry: 'model/a.faijs' },
+        { id: 'b', entry: 'model/b.faijs' },
       ],
       manifest: { active: 'b' },
       extraMembers: {
-        'model/a.fai.js': 'const a = cad.box(1, 1, 1)',
-        'model/b.fai.js': 'const b = cad.box(1, 1, 1)',
+        'model/a.faijs': 'const a = cad.box(1, 1, 1)',
+        'model/b.faijs': 'const b = cad.box(1, 1, 1)',
       },
     })
     expect(openContainer(zip).activeModel.id).toBe('b')
@@ -368,10 +368,10 @@ describe('openContainer — active model & loader', () => {
 
   it('loader lists all modules and reads any of them', async () => {
     const { loader } = openContainer(multi)
-    expect(loader.listModules()).toEqual(['Body.fai.js', 'Body001.fai.js', 'main.fai.js'])
-    const src = await loader.readSource('Body001.fai.js')
+    expect(loader.listModules()).toEqual(['Body.faijs', 'Body001.faijs', 'main.faijs'])
+    const src = await loader.readSource('Body001.faijs')
     expect(src).toContain('cad.cylinder(1, 2)')
-    await expect(loader.readSource('missing.fai.js')).rejects.toThrow(/does not exist under model/)
+    await expect(loader.readSource('missing.faijs')).rejects.toThrow(/does not exist under model/)
   })
 
   it('containers with and without optional namespaces behave identically outside payloads', () => {
@@ -399,12 +399,12 @@ describe('openContainer — active model & loader', () => {
 
   it('unknown data-member keys are ignored (reader does not interpret data)', () => {
     const zip = buildContainer({
-      models: [{ id: 'plate', entry: 'model/plate.fai.js', data: 'data/plate.json' }],
+      models: [{ id: 'plate', entry: 'model/plate.faijs', data: 'data/plate.json' }],
       extraMembers: { 'data/plate.json': '{"sceneTree":[],"customUserKey":42}' },
     })
     const { loader } = openContainer(zip)
     // data members are payloads to the reader: keys are owned by the writer
-    expect(loader.listModules()).toEqual(['plate.fai.js'])
+    expect(loader.listModules()).toEqual(['plate.faijs'])
   })
 
   it('duplicate model list shape is preserved (main + Bodies)', () => {

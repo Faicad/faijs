@@ -8,7 +8,7 @@
  * - outputs 几何指纹非空
  * - terminals（含 hidden）一致且每个 terminal 有对应 output
  *
- * 语料：packages/tests/faijs/ 全部 .fai.js（mesh 模式可跑部分）。
+ * 语料：packages/tests/faijs/ 全部 .faijs（mesh 模式可跑部分）。
  */
 import { describe, it, expect, beforeAll } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -29,7 +29,7 @@ function collectFiles(dir: string, out: string[]): void {
   for (const ent of readdirSync(dir)) {
     const p = join(dir, ent)
     if (statSync(p).isDirectory()) collectFiles(p, out)
-    else if (ent.endsWith('.fai.js')) out.push(p)
+    else if (ent.endsWith('.faijs')) out.push(p)
   }
 }
 const fixtureFiles: string[] = []

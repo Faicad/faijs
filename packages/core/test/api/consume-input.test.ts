@@ -89,7 +89,7 @@ const PROGRAMS: Array<{ op: string; code: string; imports?: () => Record<string,
     op: 'clone',
     code: ['const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', 'const s1 = cad.clone(s0)'].join('\n'),
   },
-  // transformCopy 不再是脚本面 op（arg-spec skip：ComposedTransform 在 .fai.js
+  // transformCopy 不再是脚本面 op（arg-spec skip：ComposedTransform 在 .faijs
   // 不可构造，仅保留 TS 库导出）——keep 覆盖为 8 个脚本面复制 op。
 ]
 

@@ -8,7 +8,7 @@
  * `SmBrep::Transform(const double[4][4], bScaleTol)`（SVD 分解 + 非均匀缩放 TurnToNURBS
  * + 反射走 SmApiMirror）。
  *
- * 来源：`docs/examples/pikachu-1.fai.js` 第 20 行 —— 小程序端（smlib 引擎）执行
+ * 来源：`docs/examples/pikachu-1.faijs` 第 20 行 —— 小程序端（smlib 引擎）执行
  * `cad.sphere → cad.scale3d([7,6,20]) → cad.splitByPlane` 时报
  *   `[faijs/op] <anon>: E_OP_FAILED: [smlib-kernel] meshShape failed: SM status 1001`
  *
