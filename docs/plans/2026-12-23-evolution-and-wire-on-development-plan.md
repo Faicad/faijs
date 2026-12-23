@@ -1,6 +1,6 @@
 # faijs evolution 记录与 edgeOn / wireOn / faceOn 开发计划
 
-> 日期：2026-12-23 ｜ 状态：**方案（未实施）**
+> 日期：2026-12-23 ｜ 状态：**已落地（M0–M5、M7；P1 精度 spike 达标，M6 未触发）**
 > 方案出处：Kimi-K3.2-Flash + WorkBuddy
 > 目标：让 faijs 的 `cad.evolution` 在真实建模 op 上产出可信的面级与边级演化数据，并提供曲面 UV 贴线/贴面原语
 > `edgeOn` / `wireOn` / `faceOn`，为下游 `@faicad/faijs-cadquery` 的 `History` 与 `faceOn` 提供通用数据面与原语。
