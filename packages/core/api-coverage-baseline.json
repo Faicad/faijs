@@ -98,7 +98,6 @@
     "faceRunColumnIndexes",
     "filletWithRoleTable",
     "foot",
-    "fromBrepCurve",
     "gatherSubShapes",
     "getConfiguredBrepEngineId",
     "getOcctBrepApi",
@@ -110,7 +109,6 @@
     "identityHashEvolution",
     "importBrepToMesh",
     "importStepMultiPart",
-    "inputRoleTable",
     "intersectWithHistoryBrep",
     "isBBoxOut",
     "isBrepEngineRegistered",
@@ -246,6 +244,12 @@
       ]
     },
     {
+      "name": "buildProfileShape",
+      "missing": [
+        "snapTolerance"
+      ]
+    },
+    {
       "name": "buildPunchHole",
       "missing": [
         "draftAngle",
@@ -319,6 +323,7 @@
       "missing": [
         "booleanMode",
         "booleanSliverFactor",
+        "pairingStrategy",
         "residualStep",
         "solidDetails"
       ]
@@ -328,6 +333,7 @@
       "missing": [
         "booleanMode",
         "booleanSliverFactor",
+        "pairingStrategy",
         "residualStep",
         "residualStepDir",
         "solidDetails"
@@ -336,6 +342,7 @@
     {
       "name": "compound",
       "missing": [
+        "dedupe",
         "name"
       ]
     },
@@ -610,6 +617,12 @@
       "name": "outerWire",
       "missing": [
         "face"
+      ]
+    },
+    {
+      "name": "profile",
+      "missing": [
+        "snapTolerance"
       ]
     },
     {

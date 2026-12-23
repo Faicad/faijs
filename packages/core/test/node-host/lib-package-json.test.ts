@@ -65,10 +65,10 @@ describe('readLibPackageJson — 三个库的声明读出来就是盘上那份',
     expect(pj.peerDependencies?.['occt-wasm']).toBeDefined()
   })
 
-  it('sheetmetal：库级中立 + 无 occt-wasm peer（中立库不需要它）', () => {
+  it('sheetmetal：库级 occt + 有 occt-wasm peer（unfold 已迁单内核 V2）', () => {
     const pj = readLibPackageJson<LibPj>('@faicad/sheetmetal')!
     expect(pj.faijs?.autoLift).toBe(true)
-    expect(pj.faijs?.lib).toEqual({ role: 'library', conformsTo: 'faijs', platform: [] })
-    expect(pj.peerDependencies?.['occt-wasm']).toBeUndefined()
+    expect(pj.faijs?.lib).toEqual({ role: 'library', conformsTo: 'faijs', platform: ['occt'] })
+    expect(pj.peerDependencies?.['occt-wasm']).toBeDefined()
   })
 })
