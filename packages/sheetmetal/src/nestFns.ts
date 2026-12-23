@@ -1,5 +1,6 @@
 import {type Result, ok, err, validationError, getEdges, curveStartPoint} from '@faicad/faijs/api';
-import type { FlatPattern, SheetMetalWarning } from './types.js';
+import type { FlatPattern, Loop2D, Segment2D, SheetMetalWarning, Wire } from './types.js';
+import { loopToWire } from './unfold/sketch.js';
 import { multiPatternToDXF, type DxfOptions, type Transform2, type PlacedPattern } from './dxfFns.js';
 import {
   wireToPolygon,
@@ -84,6 +85,62 @@ export interface Bbox {
 
 const EPS = 1e-9;
 
+/** Sample a 2D segment as a polyline (arcs 16 segments, bspline keeps its points). */
+function flattenSegment(seg: Segment2D, out: [number, number][]): void {
+  if (seg.kind === 'line') {
+    out.push([seg.start[0], seg.start[1]], [seg.end[0], seg.end[1]]);
+    return;
+  }
+  if (seg.kind === 'arc') {
+    const cx = seg.center[0];
+    const cy = seg.center[1];
+    const a0 = Math.atan2(seg.start[1] - cy, seg.start[0] - cx);
+    const a1 = Math.atan2(seg.end[1] - cy, seg.end[0] - cx);
+    const mid = [seg.mid[0] - cx, seg.mid[1] - cy];
+    const aMid = Math.atan2(mid[1], mid[0]);
+    let sweep = a1 - a0;
+    // Choose the sweep direction that passes through the arc midpoint.
+    const norm = (a: number): number => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    const ccwMid = norm(aMid - a0);
+    const ccwEnd = norm(a1 - a0);
+    sweep = ccwMid <= ccwEnd + 1e-9 ? ccwEnd : ccwEnd - 2 * Math.PI;
+    const n = 16;
+    for (let i = 0; i <= n; i += 1) {
+      const a = a0 + (sweep * i) / n;
+      out.push([cx + seg.radius * Math.cos(a), cy + seg.radius * Math.sin(a)]);
+    }
+    return;
+  }
+  for (const p of seg.points) out.push([p[0], p[1]]);
+}
+
+function loopPolygon(loop: Loop2D): [number, number][] {
+  const pts: [number, number][] = [];
+  for (const seg of loop) flattenSegment(seg, pts);
+  return pts;
+}
+
+/** Convert a bare closed {@link Loop2D} into a minimal FlatPattern for nesting/DXF. */
+function loopToPattern(loop: Loop2D): FlatPattern {
+  const poly = loopPolygon(loop);
+  return {
+    outline: loopToWire(loop) as Wire,
+    bendLines: [],
+    holes: [],
+    formCuts: [],
+    formMarkers: [],
+    formHinges: [],
+    loftedDevelopments: [],
+    developedArea: Math.abs(signedArea(poly)),
+    loops: [loop],
+    holeLoops: [],
+  };
+}
+
+function normalizePatterns(patterns: (FlatPattern | Loop2D)[]): FlatPattern[] {
+  return patterns.map((p) => (Array.isArray(p) ? loopToPattern(p) : p));
+}
+
 /**
  * Bounding-box nest: arrange developed flat patterns onto stock sheets to reduce
  * waste. This is BOUNDING-BOX nesting — each part is packed as its axis-aligned
@@ -99,12 +156,13 @@ const EPS = 1e-9;
  * rotated is reported in `unplaced` with a warning — never dropped silently, never
  * retried in an infinite loop.
  *
- * @param patterns - developed flat patterns to place onto the sheets.
+ * @param inputPatterns - developed flat patterns (or bare `Loop2D` outlines) to place onto the sheets.
  * @param options - sheet dimensions plus margin, spacing, rotation and strategy.
  * @returns `Result<NestResult>` - the populated sheets plus any unplaced patterns and
  *   warnings, or an error for invalid sheet/options or an unmeasurable outline.
  */
-export function nest(patterns: FlatPattern[], options: NestOptions): Result<NestResult> {
+export function nest(inputPatterns: (FlatPattern | Loop2D)[], options: NestOptions): Result<NestResult> {
+  const patterns: FlatPattern[] = normalizePatterns(inputPatterns);
   const { sheet } = options;
   const margin = options.margin ?? 0;
   const spacing = options.spacing ?? 0;
@@ -671,7 +729,7 @@ function placementTransform(box: Bbox, x: number, y: number, rotationDeg: number
  */
 export function nestToDXF(
   result: NestResult,
-  patterns: FlatPattern[],
+  patterns: (FlatPattern | Loop2D)[],
   sheetIndex: number,
   options?: DxfOptions
 ): Result<string> {
@@ -679,9 +737,10 @@ export function nestToDXF(
   if (sheet === undefined) {
     return err(validationError('INVALID_SHEET_INDEX', `no nested sheet at index ${sheetIndex} (have ${result.sheets.length})`));
   }
+  const pats = normalizePatterns(patterns);
   const placed: PlacedPattern[] = [];
   for (const p of sheet.placements) {
-    const pattern = patterns[p.patternIndex];
+    const pattern = pats[p.patternIndex];
     if (pattern === undefined) {
       return err(validationError('INVALID_PATTERN_INDEX', `placement references missing pattern ${p.patternIndex}`));
     }

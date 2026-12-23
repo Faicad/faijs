@@ -74,13 +74,13 @@ describe('flatPatternToDXF — structure', () => {
     expect(lines[idx + 2]).toBe('4');
   });
 
-  it('declares the three layers OUTLINE / BEND_UP / BEND_DOWN', async () => {
+  it('declares the fabrication layers OUTLINE / HOLES / BEND_LINES / FORM_CUTS / TEXT', async () => {
     const r = flatPatternToDXF(unfoldPattern('up'));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.value).toContain('OUTLINE');
-    expect(r.value).toContain('BEND_UP');
-    expect(r.value).toContain('BEND_DOWN');
+    for (const layer of ['OUTLINE', 'HOLES', 'BEND_LINES', 'FORM_CUTS', 'TEXT']) {
+      expect(r.value).toContain(layer);
+    }
   });
 
   it('LAYER table entry count matches the 5 layers written', async () => {
@@ -132,24 +132,28 @@ describe('flatPatternToDXF — entities', async () => {
     expect(r.value).toContain('∠90° U');
   });
 
-  it('routes up bends to BEND_UP and annotates with U', async () => {
+  it('routes up bends to BEND_LINES, annotates on TEXT with U', async () => {
     const r = flatPatternToDXF(unfoldPattern('up'));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const lines = r.value.split('\n');
     const subIdx = lines.indexOf('AcDbLine');
-    expect(lines[subIdx - 2]).toBe('BEND_UP');
+    expect(lines[subIdx - 2]).toBe('BEND_LINES');
+    const mtextIdx = lines.indexOf('MTEXT');
+    expect(lines[lines.indexOf('8', mtextIdx) + 1]).toBe('TEXT');
     expect(r.value).toContain('∠90° U');
     expect(r.value).not.toContain('∠90° D');
   });
 
-  it('routes down bends to BEND_DOWN and annotates with D', async () => {
+  it('routes down bends to BEND_LINES, annotates on TEXT with D', async () => {
     const r = flatPatternToDXF(unfoldPattern('down'));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const lines = r.value.split('\n');
     const subIdx = lines.indexOf('AcDbLine');
-    expect(lines[subIdx - 2]).toBe('BEND_DOWN');
+    expect(lines[subIdx - 2]).toBe('BEND_LINES');
+    const mtextIdx = lines.indexOf('MTEXT');
+    expect(lines[lines.indexOf('8', mtextIdx) + 1]).toBe('TEXT');
     expect(r.value).toContain('∠90° D');
   });
 });

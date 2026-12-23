@@ -358,13 +358,15 @@ describe('cutout round-trip', async () => {
 });
 
 describe('cutouts in DXF', async () => {
-  it('writes each cutout loop on the CUTOUT layer', async () => {
+  it('writes each cutout loop on the HOLES layer', async () => {
     const holed = unwrap(await addHole(await basePart(), 'base', 20, 20, 6));
     const pattern = unwrap(unfold(holed)).pattern;
     const dxf = unwrap(flatPatternToDXF(pattern));
-    expect(dxf).toContain('CUTOUT');
-    // The hole loop is an LWPOLYLINE; the outline is one too, so expect ≥ 2.
+    expect(dxf).toContain('HOLES');
+    // The analytic V2 hole loop is a full circle → DXF CIRCLE on HOLES; the outer
+    // outline stays a closed LWPOLYLINE on OUTLINE.
+    expect(dxf).toContain('CIRCLE');
     const polylineCount = dxf.split('LWPOLYLINE').length - 1;
-    expect(polylineCount).toBeGreaterThanOrEqual(2);
+    expect(polylineCount).toBeGreaterThanOrEqual(1);
   });
 });

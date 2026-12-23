@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/library-dev-guide.md
-library-dev-guide.md: 03a797b73a4bc127d30866d4a70fedc59c75e828
-library-dev-guide.zh.md: 798ab402d7bad522457a06cf33f590d10afdc9ea
+library-dev-guide.md: 251689365ee7d386688bef981e5ef1f60cfdfcc7
+library-dev-guide.zh.md: f9525288a5f1f45f5e5e1a9f20f7794205248a9c

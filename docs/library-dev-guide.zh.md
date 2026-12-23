@@ -194,7 +194,7 @@ export function solidOf(part: SheetMetalPart): Result<ValidSolid> {
 |---|---|---|
 | gears | 封盖、切齿、投影求点——每个齿轮都要走 | `['occt']` |
 | fasteners | 螺纹直纹面、taper 沉孔——只有两条支路 | `[]`（公共），那两条支路的 op 单独标 `kernel: 'occt'` |
-| sheetmetal | 没有 | `[]` |
+| sheetmetal | 全部建模与展开都直接走 OCCT 内核（`src/kernel/*`、精确 BREP 构造/分析/展开） | `['occt']` |
 
 装配期跑两条校验：
 

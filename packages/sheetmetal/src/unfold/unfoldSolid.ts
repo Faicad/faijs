@@ -1022,8 +1022,11 @@ export function unfoldSolidInternal(
       angleDeg: tb.angleDeg,
       angleRad: tb.angleRad,
       radius: tb.radius,
+      innerRadius: tb.radius,
       allowance: tb.allowance,
+      BA: tb.allowance,
       flatLength: tb.flatLength,
+      developedLength: tb.allowance + tb.flatLength,
       direction: tb.direction,
     });
   }

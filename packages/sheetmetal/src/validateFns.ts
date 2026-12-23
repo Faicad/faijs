@@ -4,6 +4,14 @@ import {type Vec3, isValid, measureVolume, vecNormalize, vecAdd, vecScale, vecCr
 import type { BendFeature, SheetMetalPart, SheetMetalWarning } from './types.js';
 import { ROOT_FLAT_ID } from './featureTreeFns.js';
 import { angleRadOf } from './angles.js';
+import { unfold } from './unfoldFns.js';
+import { getEdges, curveStartPoint, curveEndPoint } from '@faicad/faijs/api';
+import type { CutoutFeature } from './types.js';
+
+/** Minimum material web between two cutouts, in sheet thicknesses. */
+const MIN_CUTOUT_SPACING_T = 1;
+/** Minimum distance from a cutout to a bend line, in sheet thicknesses. */
+const MIN_HOLE_TO_BEND_T = 2;
 
 const OVERLAP_TOL = 1e-6;
 
@@ -29,6 +37,93 @@ export function validatePart(part: SheetMetalPart): SheetMetalWarning[] {
   warnings.push(...checkSolid(part));
   warnings.push(...checkCollisions(part));
   warnings.push(...checkMinRadius(part));
+  warnings.push(...checkCutoutSpacing(part));
+  warnings.push(...checkHoleToBend(part));
+  return warnings;
+}
+
+/** Minimum distance between two 2D point sets (vertex to segment, both ways). */
+function loopDistance(a: [number, number][], b: [number, number][]): number {
+  let best = Infinity;
+  const segDist = (p: [number, number], q: [number, number], r: [number, number]): number => {
+    const dx = r[0] - q[0];
+    const dy = r[1] - q[1];
+    const len2 = dx * dx + dy * dy;
+    let t = len2 < 1e-18 ? 0 : ((p[0] - q[0]) * dx + (p[1] - q[1]) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(p[0] - (q[0] + t * dx), p[1] - (q[1] + t * dy));
+  };
+  for (let i = 0; i < a.length; i += 1) {
+    const p = a[i]!;
+    for (let j = 0; j < b.length; j += 1) {
+      const q = b[j]!;
+      const r = b[(j + 1) % b.length]!;
+      const d = segDist(p, q, r);
+      if (d < best) best = d;
+    }
+  }
+  for (let i = 0; i < b.length; i += 1) {
+    const p = b[i]!;
+    for (let j = 0; j < a.length; j += 1) {
+      const q = a[j]!;
+      const r = a[(j + 1) % a.length]!;
+      const d = segDist(p, q, r);
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+
+function checkCutoutSpacing(part: SheetMetalPart): SheetMetalWarning[] {
+  const warnings: SheetMetalWarning[] = [];
+  const cutouts = part.cutouts ?? [];
+  if (cutouts.length < 2 || !(part.thickness > 0)) return warnings;
+  const minGap = MIN_CUTOUT_SPACING_T * part.thickness;
+  for (let i = 0; i < cutouts.length; i += 1) {
+    for (let j = i + 1; j < cutouts.length; j += 1) {
+      const a = cutouts[i]!;
+      const b = cutouts[j]!;
+      if (a.loop.length < 3 || b.loop.length < 3) continue;
+      const d = loopDistance(a.loop, b.loop);
+      if (d < minGap - 1e-9) {
+        warnings.push({
+          code: 'CUTOUT_SPACING',
+          message: `cutouts on '${a.region}' and '${b.region}' are ${d.toFixed(3)} mm apart (< ${minGap} mm = ${MIN_CUTOUT_SPACING_T}×T)`,
+          featureId: a.region,
+        });
+      }
+    }
+  }
+  return warnings;
+}
+
+function checkHoleToBend(part: SheetMetalPart): SheetMetalWarning[] {
+  const warnings: SheetMetalWarning[] = [];
+  const cutouts: CutoutFeature[] = part.cutouts ?? [];
+  if (cutouts.length === 0 || !(part.thickness > 0)) return warnings;
+  const minDist = MIN_HOLE_TO_BEND_T * part.thickness;
+  const flat = unfold(part);
+  if (!flat.ok) return warnings;
+  const bendSegs = flat.value.pattern.bendLines.map((bl) => {
+    const s = curveStartPoint(bl.line);
+    const e = curveEndPoint(bl.line);
+    return { id: bl.id, s: [s[0], s[1]] as [number, number], e: [e[0], e[1]] as [number, number] };
+  });
+  if (bendSegs.length === 0) return warnings;
+  for (const c of cutouts) {
+    if (c.loop.length < 3) continue;
+    for (const b of bendSegs) {
+      const d = loopDistance(c.loop, [b.s, b.e]);
+      if (d < minDist - 1e-9) {
+        warnings.push({
+          code: 'HOLE_TO_BEND',
+          message: `cutout on '${c.region}' is ${d.toFixed(3)} mm from bend '${b.id}' (< ${minDist} mm = ${MIN_HOLE_TO_BEND_T}×T)`,
+          featureId: b.id,
+        });
+        break;
+      }
+    }
+  }
   return warnings;
 }
 

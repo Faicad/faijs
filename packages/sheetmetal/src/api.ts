@@ -463,6 +463,15 @@ export async function addInPlaneBend(
  * @param part - the authored part carrying a profile base and solid.
  * @param spec - the curved flange definition (parent region, curve type, angle, rule, length).
  * @returns a `Result<SheetMetalPart>` carrying the part with the curved flange added, or the first error.
+ * @example
+ * const out = await addCurvedFlange(part, {
+ *   id: 'cf1',
+ *   parent: 'root',
+ *   curve: 'arc',
+ *   angleDeg: 90,
+ *   rule: { innerRadius: 2, kFactor: 0.5 },
+ *   length: 10,
+ * })
  */
 export async function addCurvedFlange(
   part: SheetMetalPart,

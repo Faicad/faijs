@@ -194,7 +194,7 @@ Judge `platform` with one question: **does the capability L1 does not cover sit 
 |---|---|---|
 | gears | capping, tooth cutting, point projection — every gear goes through them | `['occt']` |
 | fasteners | ruled thread surfaces, taper counterbores — two branches only | `[]` (common), with `kernel: 'occt'` on those two branches' ops |
-| sheetmetal | nowhere | `[]` |
+| sheetmetal | all modeling and unfolding run directly on the OCCT kernel (`src/kernel/*`, exact BREP build/analysis/unfold) | `['occt']` |
 
 Two checks run at assembly time:
 

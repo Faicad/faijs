@@ -1,4 +1,4 @@
-import type { Wire } from './types.js';
+import type { Loop2D, Segment2D, Wire } from './types.js';
 import {type Result, type Vec3, ok, err, validationError, getEdges, curveStartPoint, curveEndPoint} from '@faicad/faijs/api';
 import type { FlatPattern } from './types.js';
 import { angleRadOf, radToDeg } from './angles.js';
@@ -9,17 +9,18 @@ export interface DxfOptions {
 }
 
 const DEFAULT_TEXT_HEIGHT = 2.5;
+/** Fabrication layer names (plan §8 P5): outer boundary, holes, bend lines, form cuts, text. */
 const LAYER_OUTLINE = 'OUTLINE';
-const LAYER_BEND_UP = 'BEND_UP';
-const LAYER_BEND_DOWN = 'BEND_DOWN';
-const LAYER_CUTOUT = 'CUTOUT';
-const LAYER_FORM = 'FORM';
+const LAYER_HOLES = 'HOLES';
+const LAYER_BEND_LINES = 'BEND_LINES';
+const LAYER_FORM_CUTS = 'FORM_CUTS';
+const LAYER_TEXT = 'TEXT';
 
 const COLOR_OUTLINE = 7;
-const COLOR_BEND_UP = 1;
-const COLOR_BEND_DOWN = 5;
-const COLOR_CUTOUT = 3;
-const COLOR_FORM = 4;
+const COLOR_HOLES = 3;
+const COLOR_BEND_LINES = 1;
+const COLOR_FORM_CUTS = 4;
+const COLOR_TEXT = 2;
 
 type Pt2 = [number, number];
 
@@ -37,9 +38,11 @@ const IDENTITY: Transform2 = (p) => p;
  * (`blueprintToDXF`) is R12 LINE/POLYLINE-only with no MTEXT, layer color, or
  * INSUNITS, so it cannot carry the annotated multi-layer output required here.
  *
- * Emits a strict AC1015 (R2000) DXF: `INSUNITS=4` (mm), the outline polyline on
- * layer OUTLINE, each bend line on BEND_UP / BEND_DOWN, and an MTEXT
- * angle/direction annotation (e.g. "∠90° U") at each bend-line midpoint. Every
+ * Emits a strict AC1015 (R2000) DXF: `INSUNITS=4` (mm), five fabrication layers
+ * (`OUTLINE` outer boundary, `HOLES` cutouts, `BEND_LINES` bend lines with an
+ * MTEXT angle/direction annotation on `TEXT`, `FORM_CUTS` form cuts, `TEXT`
+ * annotations), analytic `LINE`/`ARC`/`CIRCLE`/`SPLINE` entities when the loop
+ * carries curve segments and closed `LWPOLYLINE` for pure-line loops. Every
  * table record and entity carries a unique handle and the AcDb subclass markers
  * R13+ readers (AutoCAD AUDIT, ODA/Teigha) require to parse the file cleanly.
  *
@@ -80,6 +83,10 @@ export function multiPatternToDXF(placed: PlacedPattern[], options: DxfOptions =
 
   const prepared: { pattern: FlatPattern; transform: Transform2; outline: Pt2[] }[] = [];
   for (const p of placed) {
+    if (p.pattern.loops !== undefined && p.pattern.loops.length > 0) {
+      prepared.push({ pattern: p.pattern, transform: p.transform, outline: [] });
+      continue;
+    }
     const outlineResult = outlinePoints(p.pattern);
     if (!outlineResult.ok) return outlineResult;
     prepared.push({ pattern: p.pattern, transform: p.transform, outline: outlineResult.value });
@@ -148,10 +155,10 @@ function writeTables(w: DxfWriter): void {
   w.pair(100, 'AcDbSymbolTable');
   w.pair(70, 5);
   writeLayer(w, LAYER_OUTLINE, COLOR_OUTLINE);
-  writeLayer(w, LAYER_BEND_UP, COLOR_BEND_UP);
-  writeLayer(w, LAYER_BEND_DOWN, COLOR_BEND_DOWN);
-  writeLayer(w, LAYER_CUTOUT, COLOR_CUTOUT);
-  writeLayer(w, LAYER_FORM, COLOR_FORM);
+  writeLayer(w, LAYER_HOLES, COLOR_HOLES);
+  writeLayer(w, LAYER_BEND_LINES, COLOR_BEND_LINES);
+  writeLayer(w, LAYER_FORM_CUTS, COLOR_FORM_CUTS);
+  writeLayer(w, LAYER_TEXT, COLOR_TEXT);
   w.pair(0, 'ENDTAB');
   w.pair(0, 'ENDSEC');
 }
@@ -168,20 +175,29 @@ function writeLayer(w: DxfWriter, name: string, color: number): void {
 }
 
 function writePatternEntities(w: DxfWriter, outline: Pt2[], pattern: FlatPattern, textHeight: number, tf: Transform2): void {
-  writePolyline(w, outline.map(tf), LAYER_OUTLINE);
-
-  for (const bend of pattern.bendLines) {
-    const layer = bend.direction === 'down' ? LAYER_BEND_DOWN : LAYER_BEND_UP;
-    const start = tf(toPt2(curveStartPoint(bend.line)));
-    const end = tf(toPt2(curveEndPoint(bend.line)));
-    writeLine(w, start, end, layer);
-    const mid: Pt2 = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2];
-    const label = annotation(radToDeg(angleRadOf(bend) ?? 0), bend.direction);
-    writeMText(w, mid, label, layer, textHeight);
+  // Prefer the analytic V2 loops (lines + exact arcs/splines); fall back to the
+  // legacy wire-based polyline when a pattern carries no analytic loops.
+  if (pattern.loops !== undefined && pattern.loops.length > 0) {
+    writeLoop(w, pattern.loops[0]!, LAYER_OUTLINE, tf);
+  } else {
+    writePolyline(w, outline.map(tf), LAYER_OUTLINE);
   }
 
-  for (const hole of pattern.holes) {
-    writePolyline(w, loopPoints(hole).map(tf), LAYER_CUTOUT);
+  for (const bend of pattern.bendLines) {
+    const start = tf(toPt2(curveStartPoint(bend.line)));
+    const end = tf(toPt2(curveEndPoint(bend.line)));
+    writeLine(w, start, end, LAYER_BEND_LINES);
+    const mid: Pt2 = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2];
+    const label = annotation(radToDeg(angleRadOf(bend) ?? 0), bend.direction);
+    writeMText(w, mid, label, LAYER_TEXT, textHeight);
+  }
+
+  if (pattern.holeLoops !== undefined && pattern.holeLoops.length > 0) {
+    for (const hole of pattern.holeLoops) writeLoop(w, hole, LAYER_HOLES, tf);
+  } else {
+    for (const hole of pattern.holes) {
+      writePolyline(w, loopPoints(hole).map(tf), LAYER_HOLES);
+    }
   }
 
   // Lofted/ruled transition developed boundaries: closed triangulated outlines on
@@ -192,15 +208,101 @@ function writePatternEntities(w: DxfWriter, outline: Pt2[], pattern: FlatPattern
 
   // Form features: louver U-cuts are OPEN three-side cut paths (the hinge side is
   // left uncut and drawn separately below), emboss footprints are closed marker
-  // polylines, louver hinge lines are LINEs — all on the FORM layer.
+  // polylines, louver hinge lines are LINEs — all on the FORM_CUTS layer.
   for (const cut of pattern.formCuts) {
-    writeOpenPolyline(w, pathPoints(cut).map(tf), LAYER_FORM);
+    writeOpenPolyline(w, pathPoints(cut).map(tf), LAYER_FORM_CUTS);
   }
   for (const marker of pattern.formMarkers) {
-    writePolyline(w, loopPoints(marker).map(tf), LAYER_FORM);
+    writePolyline(w, loopPoints(marker).map(tf), LAYER_FORM_CUTS);
   }
   for (const hinge of pattern.formHinges) {
-    writeLine(w, tf(toPt2(curveStartPoint(hinge))), tf(toPt2(curveEndPoint(hinge))), LAYER_FORM);
+    writeLine(w, tf(toPt2(curveStartPoint(hinge))), tf(toPt2(curveEndPoint(hinge))), LAYER_FORM_CUTS);
+  }
+}
+
+/** Emit a developed loop: pure-line loops become one LWPOLYLINE (legacy shape);
+ * loops with arcs/bsplines emit per-segment LINE / ARC / SPLINE entities. */
+function writeLoop(w: DxfWriter, loop: Loop2D, layer: string, tf: Transform2): void {
+  if (loop.every((s) => s.kind === 'line')) {
+    const pts = loop.map((s) => tf([(s as Extract<Segment2D, { kind: 'line' }>).start[0], (s as Extract<Segment2D, { kind: 'line' }>).start[1]] as Pt2));
+    writePolyline(w, pts, layer);
+    return;
+  }
+  for (const seg of loop) {
+    if (seg.kind === 'line') {
+      writeLine(w, tf(seg.start), tf(seg.end), layer);
+    } else if (seg.kind === 'arc') {
+      writeArc(w, seg, layer, tf);
+    } else {
+      writeSpline(w, seg, layer, tf);
+    }
+  }
+}
+
+/** DXF ARC (CCW from start angle to end angle, degrees) for a 2D arc segment. */
+function writeArc(w: DxfWriter, seg: Extract<Segment2D, { kind: 'arc' }>, layer: string, tf: Transform2): void {
+  const c = tf(seg.center);
+  const s = tf(seg.start);
+  const e = tf(seg.end);
+  const m = tf(seg.mid);
+  // A full circle (start == end, midpoint opposite) has no DXF ARC equivalent:
+  // emit a CIRCLE entity instead.
+  if (Math.hypot(seg.start[0] - seg.end[0], seg.start[1] - seg.end[1]) < 1e-9) {
+    w.pair(0, 'CIRCLE');
+    w.handle();
+    w.pair(100, 'AcDbEntity');
+    w.pair(8, layer);
+    w.pair(100, 'AcDbCircle');
+    w.pair(10, c[0]);
+    w.pair(20, c[1]);
+    w.pair(30, 0);
+    w.pair(40, seg.radius);
+    return;
+  }
+  const deg = (p: Pt2): number => {
+    const a = (Math.atan2(p[1] - c[1], p[0] - c[0]) * 180) / Math.PI;
+    return a < 0 ? a + 360 : a;
+  };
+  const aS = deg(s);
+  const aE = deg(e);
+  const aM = deg(m);
+  // DXF arcs always run counter-clockwise from start angle to end angle: pick the
+  // pair whose CCW sweep contains the transformed midpoint angle.
+  const ccwSweep = (from: number, to: number): number => ((to - from) % 360 + 360) % 360;
+  const ccwFromS = ccwSweep(aS, aE);
+  const midFromS = ccwSweep(aS, aM);
+  const startDeg = midFromS <= ccwFromS + 1e-9 ? aS : aE;
+  const endDeg = midFromS <= ccwFromS + 1e-9 ? aE : aS;
+  w.pair(0, 'ARC');
+  w.handle();
+  w.pair(100, 'AcDbEntity');
+  w.pair(8, layer);
+  w.pair(100, 'AcDbCircle');
+  w.pair(10, c[0]);
+  w.pair(20, c[1]);
+  w.pair(30, 0);
+  w.pair(40, seg.radius);
+  w.pair(100, 'AcDbArc');
+  w.pair(50, startDeg);
+  w.pair(51, endDeg);
+}
+
+/** DXF SPLINE (degree-3 fit-point spline) for a polyline-approximated free-form edge. */
+function writeSpline(w: DxfWriter, seg: Extract<Segment2D, { kind: 'bspline' }>, layer: string, tf: Transform2): void {
+  const pts = seg.points.map(tf);
+  w.pair(0, 'SPLINE');
+  w.handle();
+  w.pair(100, 'AcDbEntity');
+  w.pair(8, layer);
+  w.pair(100, 'AcDbSpline');
+  w.pair(70, 8);
+  w.pair(71, 3);
+  w.pair(74, pts.length);
+  w.pair(75, 1);
+  for (const p of pts) {
+    w.pair(11, p[0]);
+    w.pair(21, p[1]);
+    w.pair(31, 0);
   }
 }
 

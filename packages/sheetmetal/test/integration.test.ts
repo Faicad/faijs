@@ -1,4 +1,4 @@
-﻿﻿import { describe, it, expect, beforeAll } from 'vitest';
+﻿import { describe, it, expect, beforeAll } from 'vitest';
 import { initOCCT } from './setup.js';
 import {isValid, measureVolume, isErr} from '@faicad/faijs/api';
 import { author, miterCorner, unfold, toDXF, report, reportFrom, reportJSON } from '../src/api.js';
@@ -70,7 +70,7 @@ describe('full pipeline \u2014 author \u2192 miter \u2192 unfold \u2192 DXF \u21
     const text = dxf.value;
     expect(text).toContain('SECTION');
     expect(text).toContain('LWPOLYLINE');
-    expect(text).toContain('BEND_UP');
+    expect(text).toContain('BEND_LINES');
     expect(text.trimEnd().endsWith('EOF')).toBe(true);
     // One annotation per bend line.
     const annotations = text.split('\n').filter((l) => l.startsWith('\u2220'));

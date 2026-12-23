@@ -159,7 +159,7 @@ describe('S-07 in-plane bend', () => {
     let entityType = '';
     for (let i = 0; i + 1 < dxfLines.length; i += 1) {
       if (dxfLines[i] === '0') entityType = dxfLines[i + 1] ?? '';
-      if (dxfLines[i] === '8' && dxfLines[i + 1] === 'BEND_UP' && entityType === 'LINE') bendLayerEntities += 1;
+      if (dxfLines[i] === '8' && dxfLines[i + 1] === 'BEND_LINES' && entityType === 'LINE') bendLayerEntities += 1;
     }
     expect(bendLayerEntities).toBe(1);
     expect(movingArea).toBeGreaterThan(0);

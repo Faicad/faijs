@@ -872,8 +872,14 @@ export interface BendReport {
     /** Bend angle in radians (equivalent to `angleDeg`). */
     angleRad: number;
     radius: number;
+    /** Alias of {@link radius}: the bend's inner radius (mm). */
+    innerRadius: number;
     allowance: number;
+    /** Alias of {@link allowance}: the bend allowance BA (mm). */
+    BA: number;
     flatLength: number;
+    /** Developed length of the bend's flange: BA + flatLength (mm). */
+    developedLength: number;
     direction: 'up' | 'down';
   }[];
   totalFlatSize: [number, number];
@@ -904,7 +910,11 @@ export type SheetMetalWarning = {
      * sheet (sheet minus margin) even rotated 90°, so it was left unplaced. */
     | 'PART_TOO_LARGE'
     /** V2 unfold: a bend band's axial edge is not straight (curved bend edge). */
-    | 'NON_STRAIGHT_BEND';
+    | 'NON_STRAIGHT_BEND'
+    /** Validate: two cutouts (holes/slots/polygons) are closer than the minimum web. */
+    | 'CUTOUT_SPACING'
+    /** Validate: a hole/cutout is closer to a bend line than the minimum hole-to-bend distance. */
+    | 'HOLE_TO_BEND';
   message: string;
   featureId?: string | undefined;
 };

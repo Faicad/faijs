@@ -69,7 +69,7 @@ function formCutPolylineClosedFlag(dxf: string): string | undefined {
       inFormPolyline = value === 'LWPOLYLINE';
       onFormLayer = false;
     } else if (inFormPolyline && code === '8') {
-      onFormLayer = value === 'FORM';
+      onFormLayer = value === 'FORM_CUTS';
     } else if (inFormPolyline && onFormLayer && code === '70') {
       return value;
     }

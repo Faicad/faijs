@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs-mesh",
-  "version": "0.52.1",
+  "version": "0.53.0",
   "faijs": {
     "lib": {
       "role": "host"
@@ -79,7 +79,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@faicad/faijs": "^0.52.0",
+    "@faicad/faijs": "^0.53.0",
     "manifold-3d": "^3.5.1",
     "opentype.js": "^1.3.4"
   },

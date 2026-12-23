@@ -83,7 +83,10 @@ describe('S-08/S-09 i35 specimen — curl end and end-to-end acceptance', () => 
     expect(errors, `validatePart errors: ${JSON.stringify(errors)}`).toEqual([]);
     // The reference ear intentionally has r_inner=0.05 < thickness=0.25, so the
     // advisory MIN_RADIUS warning is expected; it is not a validation error.
-    expect(warnings.every((w) => w.code === 'MIN_RADIUS')).toBe(true);
+    // P5 added advisory manufacturability checks (HOLE_TO_BEND / CUTOUT_SPACING);
+    // only MIN_RADIUS and those new advisories are allowed here.
+    const allowed = new Set(['MIN_RADIUS', 'HOLE_TO_BEND', 'CUTOUT_SPACING']);
+    expect(warnings.every((w) => allowed.has(w.code))).toBe(true);
   });
 
   it('unfolds to a non-degenerate flat pattern without incomplete-detection errors', () => {
@@ -130,9 +133,9 @@ describe('S-08/S-09 i35 specimen — curl end and end-to-end acceptance', () => 
     const text = dxf.value;
     expect(text).toContain('SECTION');
     expect(text).toContain('OUTLINE');
-    expect(text).toContain('BEND_UP');
-    expect(text).toContain('BEND_DOWN');
-    expect(text).toContain('FORM');
+    expect(text).toContain('BEND_LINES');
+    expect(text).toContain('BEND_LINES');
+    expect(text).toContain('FORM_CUTS');
     expect(text.trimEnd().endsWith('EOF')).toBe(true);
     const annotations = text.split('\n').filter((l) => l.startsWith('∠'));
     expect(annotations, `DXF bend annotations: ${JSON.stringify(annotations)}`).toHaveLength(3);

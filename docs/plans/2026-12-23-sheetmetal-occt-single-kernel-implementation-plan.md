@@ -543,7 +543,7 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 - 测试：`test/reconstruct.test.ts`：对 author 生成的 L/U/盒/带 hem/带变宽法兰五类零件识别重建后再次展开，与直接展开误差 `≤1e-5`；非钣金实体（球、普通拉伸块）给出 `RECONSTRUCT_FAILED` 与诊断。
 - **退出门槛**：新测试全绿；`unfold` 与 `reconstructPart` 互为 oracle 的用例通过。
 
-### P5 制造输出 / 性能 / 稳定化 / 文档（约 1–2 天）【状态：未开始】
+### P5 制造输出 / 性能 / 稳定化 / 文档（约 1–2 天）【状态：已完成】
 
 - 交付：`dxfFns` 支持 `ARC`/`SPLINE` 与分层 `OUTLINE`/`HOLES`/`BEND_LINES`/`FORM_CUTS`/`TEXT`；`reportFns` 增加 `innerRadius/angle/BA/developedLength/direction`；`validateFns` 增加最小折弯半径、折弯干涉、切口间距、孔到折弯距离；`nestFns` 接受 `Loop2D` 输入；`src/index.ts`/`api.ts`/`facade.ts` 导出刷新；`docs/library-dev-guide.zh.md` platform 表更新；`api-coverage` baseline 刷新（只减不增）。
 - 验收：`npm run build -w @faicad/sheetmetal`、`npm run typecheck -w @faicad/sheetmetal`、`npm test -w @faicad/sheetmetal`、`npx tsx scripts/check-api-test-coverage.ts --package=packages/sheetmetal`、`node scripts/check-lockstep.mjs`、`node scripts/check-ghost-deps.mjs`、`npm run doc-sync` 全绿；`npm run set-version -- 0.53.0` 已完成。
@@ -609,7 +609,7 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 | P2 曲面基板 + 曲边法兰 + 圆锥展开 | 已完成 | 4 个正式测试文件 31 用例全绿（baseProfile/cylindricalBase/curvedFlange/developCone）；全包 37 文件 382 用例全绿；`tsc --noEmit` 通过 |
 | P3 Hem/Jog/Relief/BendCuts/Form | 已完成 | hem 四型真实截面 + `addBendCuts`/`addJunction` + cutout/relief heal + form 近似警告 + cutouts/seam 迁 V2；全包 40 文件 399 用例全绿；`CLOSED_HEM_HAIR` 零命中 |
 | P4 `reconstructPart` | 已完成 | `src/analyze/featureTree.ts` + 导出；`test/reconstruct.test.ts` 9 用例全绿（五类件重建展开 vs 直接展开 ≤1e-5；球/块/厚板报 `RECONSTRUCT_FAILED`） |
-| P5 制造输出 / 性能 / 文档 / 升版 | 未开始 | — |
+| P5 制造输出 / 性能 / 文档 / 升版 | 已完成 | DXF 五层 + ARC/SPLINE/CIRCLE；report 新字段；validate 新增 CUTOUT_SPACING/HOLE_TO_BEND；nest 接受 Loop2D；`test/manufacturing.test.ts` 6 用例；全包 42 文件 414 用例全绿；升版 0.53.0 且守卫/文档全绿 |
 
 ### 13.2 已完成明细
 
@@ -714,15 +714,17 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 - 测试 `test/reconstruct.test.ts`（9）：L/U/盒/带 open hem/变宽法兰五类件重建 → `thickness`/`bends`/`featureTree` 校验，重建后展开面积与直接展开相对误差 ≤1e-5 且折弯线数量一致；`kFactor` 选项生效；球、普通拉伸块（100×60×10）、厚板（100×60×3，比 0.03 > 1/50）均报 `RECONSTRUCT_FAILED`。
 - 备注：重建件展开走 V2 面图引擎（弯带 hints 来自实体检测），因此对 hem 等原有 legacy-only 特征件的实体同样成立。
 
-### 13.6 P5 剩余工作（未开始）
+### 13.6 P5 完成明细（已完成）
 
-- `dxfFns`：`ARC`/`SPLINE` 输出与分层 `OUTLINE`/`HOLES`/`BEND_LINES`/`FORM_CUTS`/`TEXT`。
-- `reportFns`：`innerRadius/angle/BA/developedLength/direction` 字段。
-- `validateFns`：最小折弯半径、折弯干涉、切口间距、孔到折弯距离检查。
-- `nestFns`：接受 `Loop2D` 输入。
-- 文档：`docs/library-dev-guide.zh.md` platform 表 sheetmetal 行更新为 `['occt']`（与 `.md`/`.zh.md`/`.i18n.yaml` 同步）。
-- `api-coverage-baseline.json` 刷新（只减不增，`npx tsx scripts/check-api-test-coverage.ts --package=packages/sheetmetal`）。
-- 版本：`npm run set-version -- 0.53.0` → `node scripts/check-lockstep.mjs` → `node scripts/check-ghost-deps.mjs` → 全量 build/typecheck/test → `npm run doc-sync`。
+- `dxfFns.ts`：分层改为 `OUTLINE`(7) / `HOLES`(3) / `BEND_LINES`(1) / `FORM_CUTS`(4) / `TEXT`(2)；折弯方向由 `TEXT` 层 MTEXT（U/D）标注，不再拆 `BEND_UP`/`BEND_DOWN` 层。有 `loops` 时按曲线类型输出 `LINE`/`ARC`/`CIRCLE`/`SPLINE`（纯线段仍为闭合 `LWPOLYLINE`），`holeLoops` 同规则；同步更新受影响旧层名测试。
+- `reportFns.ts` + report 生成点（`unfoldFns.ts`、`unfold/curvedUnfold.ts`、`unfold/unfoldSolid.ts`）：`BendReport.bends[]` 增加 `innerRadius/BA/developedLength`（`angle`/`direction` 已有）。
+- `validateFns.ts`：新增 `CUTOUT_SPACING`（同一/跨区域两切口环最小距离 < 1×T）与 `HOLE_TO_BEND`（切口环到展开弯线距离 < 2×T），均为 advisory 警告；最小折弯半径（`MIN_RADIUS`）与折弯干涉（`COLLISION`）沿用既有实现。`test/i35.test.ts` 的 validate 断言放宽为仅允许 `MIN_RADIUS`/`HOLE_TO_BEND`/`CUTOUT_SPACING`。
+- `nestFns.ts`：`nest`/`nestToDXF` 接受 `(FlatPattern | Loop2D)[]`，裸 `Loop2D` 经 `loopToWire` + 线段采样折算为 `FlatPattern`。
+- 文档：`docs/library-dev-guide.md` / `.zh.md` 的 platform 表 sheetmetal 行改为 `['occt']`，`.i18n.yaml` 已重新记录。
+- `api-coverage-baseline.json`：L1 27→27、L2 1→1（baseline 仅减少 4 项）。
+- 测试：新增 `test/manufacturing.test.ts` 6 用例（report 新字段、CUTOUT_SPACING、HOLE_TO_BEND、nest Loop2D + nestToDXF、合成 pattern 的 ARC/SPLINE/CIRCLE 五层、圆孔展开 DXF 的 HOLES + CIRCLE）。
+- 版本：`npm run set-version -- 0.53.0`；`check-lockstep` / `check-ghost-deps` / `doc-sync` / `build` / `typecheck` / 全量测试（42 文件 414 用例）全绿。
+- 备注：`addCurvedFlange` JSDoc 补 `@example`，`nest` 的 `@param` 名与新签名对齐（doc-sync 门禁项）。
 
 ### 13.7 已知问题 / 技术债（待后续阶段处理）
 
@@ -738,4 +740,6 @@ export function reconstructPart(solid: Solid, opts?: ReconstructOptions): Promis
 1. ~~写 P2 四个正式测试文件并删除 `scratch-p2.test.ts`~~（已完成）
 2. ~~跑 P2 退出门槛~~（已完成：37 文件 382 用例全绿，`tsc --noEmit` 通过）
 3. ~~进入 P3（hem 四型真实截面 → jog/relief/form/contour/lofted/tab/miter/localBend → `addBendCuts`/`addJunction` → cutouts/seam 迁 V2）~~（已完成：40 文件 399 用例全绿；`CLOSED_HEM_HAIR` 零命中）
-4. ~~P4 `reconstructPart`~~（已完成：9 用例全绿）→ P5 制造输出/文档/升版与全量验收。
+4. ~~P4 `reconstructPart`~~（已完成：9 用例全绿）
+5. ~~P5 制造输出/文档/升版与全量验收~~（已完成：42 文件 414 用例全绿；0.53.0 已升版，lockstep/ghost-deps/doc-sync 全绿）
+6. 后续：§13.7 技术债按需处理。

@@ -208,8 +208,11 @@ export function unfoldCurvedPart(part: SheetMetalPart): Result<UnfoldResultV2> {
       angleDeg: cf.angleDeg,
       angleRad: cf.angleRad,
       radius: cf.rule.innerRadius,
+      innerRadius: cf.rule.innerRadius,
       allowance: cf.bendAllowance,
+      BA: cf.bendAllowance,
       flatLength: cf.length,
+      developedLength: cf.bendAllowance + cf.length,
       direction: cf.direction,
     });
   }
