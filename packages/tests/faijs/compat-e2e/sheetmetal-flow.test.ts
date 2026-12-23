@@ -4,7 +4,7 @@
  * Script (data-middle flow, §8.4's DSL rendered on the real library API):
  *   import * as sheet from '<sheetlib>'
  *   let p0 = sheet.author({ thickness: 2, base: { length: 100, width: 60 }, flanges: [] })
- *   let p1 = sheet.hem(p0, { region: 'base', side: 'xmax', type: 'closed', length: 10, radius: 2, rule: { ... } })
+ *   let p1 = sheet.hem(p0, { region: 'base', side: 'xmax', type: 'closed', radius: 2, rule: { ... } })
  *   let s1 = sheet.solidOf(p1)                 // explicit geometry terminal ⑦
  *   let b0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })
  *   let b1 = cad.union(s1, b0)                 // §8.4's cad.union(s1, cad.box(...))
@@ -63,7 +63,7 @@ const sheetV2: LibNamespace = {
 const SCRIPT = [
   "import * as sheet from 'sheet-lib'",
   'let p0 = sheet.author({ thickness: 2, base: { length: 100, width: 60 }, flanges: [] })',
-  "let p1 = sheet.hem(p0, { region: 'base', side: 'xmax', type: 'closed', length: 10, radius: 2, rule: { innerRadius: 2, kFactor: 0.44 } })",
+  "let p1 = sheet.hem(p0, { region: 'base', side: 'xmax', type: 'closed', radius: 2, rule: { innerRadius: 2, kFactor: 0.44 } })",
   'let s1 = sheet.solidOf(p1)',
   'let b0 = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })',
   'let b1 = cad.union(s1, b0)',
