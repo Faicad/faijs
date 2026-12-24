@@ -134,8 +134,9 @@ describe('S4 曲线草图族 — TS 级直连（L1 覆盖门禁 + vertex 入参�
   it('D. mesh-only 输入（无 BREP 柄）报 NO_BREP，而非穿透到 occt', async () => {
     const { solid } = await import('../../src/shape')
     const meshOnly = solid({ positions: new Float32Array([]), indices: new Uint32Array([]) })
-    // defineOp 形态（curveDegreeElevate）：mesh-only 输入走 dispatch 无 mesh 实现 → E_MESH_UNSUPPORTED。
-    await expect(curveDegreeElevate(meshOnly as Shape, 1)).rejects.toThrow(/E_OP_FAILED|E_BREP_UNSUPPORTED|E_EXPORT_BREP_NO_BREP/)
+    // defineOp 形态（curveDegreeElevate）：mesh-only 输入在 brep 实现入口 curveHandleOf 取柄失败 →
+    // E_CURVEDEGREEELEVATE_NO_BREP（dispatch 不拦，无 mesh 实现槽也不报 E_MESH_UNSUPPORTED）。
+    await expect(curveDegreeElevate(meshOnly as Shape, 1)).rejects.toThrow(/E_CURVEDEGREEELEVATE_NO_BREP/)
     // 普通函数形态（curveIsPeriodic）：直连 brep 路径 → NO_BREP。
     expect(() => curveIsPeriodic(meshOnly as Shape)).toThrow(/E_CURVEISPERIODIC_NO_BREP/)
   })

@@ -3876,7 +3876,15 @@ export function createRuntime(ports: HostPorts, libs?: Record<string, LibNamespa
       )
     }
   }
-  const rt = new CadRuntime(ports, libs, options)
+  // Host libs MUST go through registerLib (not the constructor's direct assignment) so
+  // admitCompatLib lifts bare functions — otherwise a library like @faicad/faijs-gears
+  // whose factories return Promise<Result<BrepHandle>> flows the raw Result to the script
+  // face: `let wheel = gears.spurGear(...)` stores a Result object (not a Shape), and the
+  // next `cad.union(base, wheel)` strips it as a plain options object → E_BOOLEAN_NO_ARGS.
+  // The constructor stores whatever it is given verbatim into this.libs/this.namespaces
+  // (legacy from the monorepo refactor); only registerLib runs the compatOp admission.
+  // Pass an empty libs bag to the constructor and register host libs after the built-ins.
+  const rt = new CadRuntime(ports, undefined, options)
   rt.registerLib('cad', createApiNamespace(), {
     default: true,
     packageName: '@faicad/faijs',
@@ -3912,6 +3920,15 @@ export function createRuntime(ports: HostPorts, libs?: Record<string, LibNamespa
   if (meshNs) {
     rt.registerLib('cad_mesh', meshNs, { packageName: '@faicad/faijs-mesh', autoLift: false })
     rt._meshNsReserved = true
+  }
+  // Register host-injected libraries through registerLib so admitCompatLib lifts bare
+  // functions (autoLift inferred = !hasDualOp && !hasMeshOp). packageName is not known
+  // here (hosts hand over already-loaded namespaces); assertLibDecl(undefined) → neutral,
+  // and library kernels (e.g. gears' gearKernel) still gate the active engine at runtime.
+  if (libs) {
+    for (const [binding, ns] of Object.entries(libs)) {
+      rt.registerLib(binding, ns)
+    }
   }
   return rt
 }

@@ -67,7 +67,7 @@ describe('createAssembledPorts()', () => {
 describe('check sees the assembled namespace', () => {
   it('accepts a script that calls cad_mesh ops (guard knows the mesh namespace)', () => {
     const file = writeScript('mesh-script.faijs', [
-      'let b = cad.box(20, 20, 5, { align: "min" })',
+      'let b = cad.box(20, 20, 5)',
       'let m = cad_mesh.fromBrep(b)',
     ])
     const result = cliCheck(file, { libs: createAssembledLibs(), ports: createAssembledPorts() })
@@ -89,7 +89,7 @@ describe('check sees the assembled namespace', () => {
 
   it('without the mesh ports a mesh script is rejected as an unknown namespace (SEC_FREE_IDENT)', () => {
     const file = writeScript('mesh-no-ports.faijs', [
-      'let b = cad.box(20, 20, 5, { align: "min" })',
+      'let b = cad.box(20, 20, 5)',
       'let m = cad_mesh.fromBrep(b)',
     ])
     const result = cliCheck(file, { libs: createAssembledLibs() })
@@ -103,7 +103,7 @@ describe('check sees the assembled namespace', () => {
     // 成员调用存在性由真跑兜底。这里把真实行为钉成测试，避免后人把它当 bug 改坏，
     // 也避免有人误以为 check 能拦住拼错的网格 op。
     const file = writeScript('mesh-typo.faijs', [
-      'let b = cad.box(20, 20, 5, { align: "min" })',
+      'let b = cad.box(20, 20, 5)',
       'let m = cad_mesh.fromBrepX(b)',
     ])
     const result = cliCheck(file, { libs: createAssembledLibs(), ports: createAssembledPorts() })
@@ -114,7 +114,7 @@ describe('check sees the assembled namespace', () => {
 describe('run through the assembled CLI', () => {
   it('names the missing mesh member and suggests the real one', async () => {
     const file = writeScript('mesh-typo-run.faijs', [
-      'let b = cad.box(20, 20, 5, { align: "min" })',
+      'let b = cad.box(20, 20, 5)',
       'let m = cad_mesh.fromBrepX(b)',
     ])
     const out = join(workDir, 'mesh-typo.step')
@@ -138,7 +138,7 @@ describe('run through the assembled CLI', () => {
 
   it('builds a gear, unions it with a box and converts to a mesh in one script', async () => {
     const file = writeScript('gear-part.faijs', [
-      'let base = cad.box(40, 20, 4, { align: "min" })',
+      'let base = cad.box(40, 20, 4)',
       'let wheel = gears.spurGear({ module: 2, teeth_number: 16, width: 6 })',
       'let part = cad.union(base, wheel)',
       'let mesh = cad_mesh.fromBrep(part)',

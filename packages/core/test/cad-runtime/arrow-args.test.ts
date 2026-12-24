@@ -11,8 +11,14 @@
  * - 拒：block body、解构/默认值形参、async、体内出现调用（vm 会把命名空间调用发射成
  *   `await`，非 async 箭头里就是语法错）。
  *
- * 三个后端面都要一致：静态提取（E_VALUE）、vm 发射（形参不许被提升成 `__ctx.p`）、
- * interp（自然求值）。
+ * 拒的两类错误码不同，各有权威归属（docs/language-design.md §2.1 / §5）：
+ * - 纯数据箭头自身违约（block body / 解构 / async / 可选链 / 展开 / 默认·剩余形参 /
+ *   方法调用 / Math 等安全全局）→ `E_VALUE`（metadata-extractor 的 pure data arrow 门禁）；
+ * - 回调体内调用已注册命名空间（cad.* / 第三方库）→ `E_CONTROL_FLOW`
+ *   （extractMetadata 主解析后的全 AST 无门禁 assertNoBannedControlFlow，先于 E_VALUE 门禁触发）。
+ *
+ * 三个后端面都要一致：静态提取（E_VALUE / E_CONTROL_FLOW）、vm 发射（形参不许被提升成
+ * `__ctx.p`）、interp（自然求值）。
  *
  * Run: npx vitest run test/cad-runtime/arrow-args.test.ts
  */
@@ -69,20 +75,18 @@ describe('箭头作值 — 静态面', () => {
     }
   }, 120_000)
 
-  it('block body / 解构形参 / 体内调用 / async → E_VALUE（文案指路）', async () => {
+  it('block body / 解构形参 / async 等纯数据违约 → E_VALUE（文案指路）', async () => {
     const cases = [
       'const f = rows.map(p => { return p.x })',
       'const f = rows.map(({ x }) => x)',
-      'const f = rows.map(p => fai.circle(p.x))',
       'const f = rows.map(async p => p.x)',
-      // 白名单的其余边界：可选链、展开、默认值形参、剩余形参、方法调用、嵌套箭头里的调用
+      // 白名单的其余边界：可选链、展开、默认值形参、剩余形参、方法调用、安全全局调用
       'const f = rows.map(p => p?.x)',
       'const f = rows.map(p => ({ ...p }))',
       'const f = rows.map((p = 1) => p.x)',
       'const f = rows.map((...p) => p.length)',
       'const f = rows.map(p => p.x.toFixed(1))',
       'const f = rows.map(p => Math.abs(p.x))',
-      'const f = rows.map(p => q => fai.circle(q))',
     ]
     for (const stmt of cases) {
       for (const backend of ['vm', 'interpreter'] as const) {
@@ -96,6 +100,27 @@ describe('箭头作值 — 静态面', () => {
         }
         expect(err?.code).toBe('E_VALUE')
         expect(err?.message ?? '').toMatch(/pure data arrow/)
+      }
+    }
+  }, 120_000)
+
+  it('回调体内调用已注册命名空间（含嵌套箭头）→ E_CONTROL_FLOW', async () => {
+    const cases = [
+      'const f = rows.map(p => fai.circle(p.x))',
+      'const f = rows.map(p => q => fai.circle(q))',
+    ]
+    for (const stmt of cases) {
+      for (const backend of ['vm', 'interpreter'] as const) {
+        const rt = createRuntime(ports(), undefined, { execBackend: backend })
+        // 语言门禁先于 E_VALUE 提取触发：命名空间调用在回调里属禁用隐式控制流。
+        let err: (Error & { code?: string }) | undefined
+        try {
+          await rt.execute(['const rows = [{ x: 1 }]', stmt].join('\n'))
+        } catch (e) {
+          err = e as Error & { code?: string }
+        }
+        expect(err?.code).toBe('E_CONTROL_FLOW')
+        expect(err?.message ?? '').toMatch(/callback cannot call a registered namespace/)
       }
     }
   }, 120_000)

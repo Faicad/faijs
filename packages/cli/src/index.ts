@@ -16,7 +16,7 @@
  *
  * @example
  * // part.faijs
- * let b = cad.box(40, 20, 4, { align: 'min' })
+ * let b = cad.box(40, 20, 4)
  * let g = gears.spurGear({ module: 2, teeth_number: 24, width: 8 })
  * let u = cad.union(b, g)
  * let m = cad_mesh.fromBrep(u)

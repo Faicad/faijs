@@ -42,6 +42,29 @@ function runCommand(label, command, args, cwd = ROOT) {
   })
 }
 
+/**
+ * 解析 `npm-cli.js` 的入口路径。
+ *
+ * 为什么按平台找：CI 的 `node` 来自 actions/setup-node 的 hostedtoolcache
+ * （`<prefix>/bin/node`），Bundled npm 在 `<prefix>/lib/node_modules/npm/bin/npm-cli.js`，
+ * 而 Windows 的 node 安装把 npm 放在 `<node 目录>/node_modules/npm/bin/npm-cli.js`。
+ * 早先只在 `dirname(process.execPath)` 下拼 `node_modules/...`，在 Linux 上必然
+ * MODULE_NOT_FOUND（CI 实测 10/13 个 workspace typecheck job 直接挂在这一行）。
+ *
+ * 优先级：`npm_execpath`（npm 生命周期脚本注入，最权威）→ 平台标准布局 → 退出码可诊断的占位。
+ */
+function resolveNpmCli() {
+  if (process.env.npm_execpath) return process.env.npm_execpath
+  const binDir = path.dirname(process.execPath)
+  const candidates = process.platform === 'win32'
+    ? [path.join(binDir, 'node_modules', 'npm', 'bin', 'npm-cli.js')]
+    : [
+        path.join(binDir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+        path.join(binDir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+      ]
+  return candidates.find((p) => fs.existsSync(p)) ?? candidates[0]
+}
+
 /** 解析 args（供自测纯逻辑校验使用）。 */
 export function parseConcurrency(argv, fallback = 4) {
   for (const a of argv) {
@@ -83,12 +106,12 @@ async function main() {
     jobs.push(['scripts tsconfig.scripts.json', process.execPath, [TSC_BIN, '--noEmit', '-p', 'tsconfig.scripts.json']])
   }
   const rootPj = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+  const npmCli = resolveNpmCli()
   for (const ws of rootPj.workspaces || []) {
     const pjPath = path.join(ROOT, ws, 'package.json')
     if (!fs.existsSync(pjPath)) continue
     const pj = JSON.parse(fs.readFileSync(pjPath, 'utf8'))
     if (pj.scripts?.typecheck) {
-      const npmCli = process.env.npm_execpath || path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
       jobs.push([`workspace ${pj.name}`, process.execPath, [npmCli, 'run', 'typecheck', '-w', pj.name]])
     }
   }
