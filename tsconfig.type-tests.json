@@ -418,8 +418,14 @@
       "@faicad/faijs/api/internal/section-placement": [
         "./packages/core/src/api/internal/section-placement.ts"
       ],
+      "@faicad/faijs/api/internal/selector-attach": [
+        "./packages/core/src/api/internal/selector-attach.ts"
+      ],
       "@faicad/faijs/api/internal/shape-health": [
         "./packages/core/src/api/internal/shape-health.ts"
+      ],
+      "@faicad/faijs/api/internal/sketch-plane-spec": [
+        "./packages/core/src/api/internal/sketch-plane-spec.ts"
       ],
       "@faicad/faijs/api/internal/spine-analysis": [
         "./packages/core/src/api/internal/spine-analysis.ts"

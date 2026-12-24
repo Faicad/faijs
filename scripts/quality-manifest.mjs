@@ -198,6 +198,8 @@ export const QUALITY_BUDGETS_FILE = 'scripts/quality-budgets.json'
 export const SKIPPED_TESTS_BASELINE_FILE = 'scripts/skipped-tests-baseline.json'
 export const RUNTIME_CYCLES_BASELINE_FILE = 'scripts/runtime-cycles-baseline.json'
 export const API_SURFACE_SNAPSHOT_FILE = 'scripts/api-surface-snapshot.json'
+/** P3-3 产品性能预算基线（nightly 门禁，含引擎能力缺口声明）。 */
+export const PERF_BUDGET_FILE = 'scripts/perf-budget.json'
 
 export function buildNpmScript(order = BUILD_ORDER) {
   return order

@@ -13,7 +13,7 @@ import type { Shape } from '../shape/types'
 import type { FaceTopoRef } from '../topology/naming'
 import { getBrepApi } from '../brep/handle-bridge'
 import { resolveFaceHandle, type FaceSelector } from './sketch-on-face'
-import { resolvePlane, type PlaneSpec } from './sketch-on-plane'
+import { resolvePlane, type PlaneSpec } from './internal/sketch-plane-spec'
 import { toVec3, type Vec3Input } from '../geometry2d/bridge/plane'
 
 /** Plain-data sketch frame returned by planeFrame / faceFrame (all vectors are [x,y,z]). */

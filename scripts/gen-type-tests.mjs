@@ -4,7 +4,7 @@
  *
  * 真源：
  * - `packages/core/package.json` `exports`（经 `api-surface-snapshot.mjs` 的 `enumerateSubpaths`
- *   展开为 321 个具体子路径：99 个精确子路径 + `./api/*` 222 个具体模块）；
+ *   展开为全部具体子路径，随新增公开/通配模块自动增长）；
  * - 根 `tsconfig.json` 的其它 `paths`。
  *
  * 产出（均入库）：
@@ -110,8 +110,13 @@ export function checkFiles(files, root = ROOT) {
 
 function selfTest() {
   const r = renderTypeTestFiles(ROOT)
-  if (r.expectedCount !== 99 || r.concreteCount !== 321) {
-    throw new Error(`self-test unexpected subpath counts: exact=${r.expectedCount}, concrete=${r.concreteCount}`)
+  const { concrete, exportsObj } = enumerateSubpaths(path.join(ROOT, 'packages/core'))
+  const exact = Object.keys(exportsObj).filter((k) => !k.includes('*')).length
+  if (r.expectedCount !== exact || r.concreteCount !== concrete.size || exact === 0 || concrete.size === 0) {
+    throw new Error(`self-test counts drifted from exports: exact=${r.expectedCount}/${exact}, concrete=${r.concreteCount}/${concrete.size}`)
+  }
+  if (!r.files['packages/core/test-d/exports-subpaths.test-d.ts'].includes(`合计 ${r.concreteCount} 个具体子路径`)) {
+    throw new Error('generated type-test header count does not match concrete subpath count')
   }
   // 内存变异检测（不落盘）：若某 exports 键丢失则 concreteCount 改变，checkFiles 能识别篡改文本
   const mutated = { ...r.files, 'tsconfig.type-tests.json': r.files['tsconfig.type-tests.json'].replace('src/index.ts', 'src/missing.ts') }

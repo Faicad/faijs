@@ -32,7 +32,7 @@ import { liftPointToPlane, liftCurve2dToPlane } from '../geometry2d/bridge/lift-
 import type { Plane } from '../geometry2d/bridge/plane'
 import { reportRuntimeNotice } from '../runtime-state'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
-import { resolvePlane, reportSketchFrame, planeSpecName, type PlaneSpec } from './sketch-on-plane'
+import { resolvePlane, reportSketchFrame, planeSpecName, type PlaneSpec } from './internal/sketch-plane-spec'
 import { OpError } from './internal/result-unwrap'
 import { ensureClosedBlueprints, assertWireNotTruncated } from './internal/contour-closure'
 import { FaijsError } from './faijs-error'

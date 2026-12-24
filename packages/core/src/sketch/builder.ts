@@ -209,21 +209,11 @@ export type SketchBuilder = {
 /** 未 build 的 builder 计数（模块级；引擎在每次执行起点清空、收尾取走）。 */
 let unbuilt = 0
 
-/** 已创建的 builder 身份表（WeakSet：不持有引用，不干扰 GC）。 */
-const builders = new WeakSet<object>()
+import { sketchBuilders as builders, isSketchBuilder } from './builder-registry'
 
-/**
- * 是否为「草图 builder」（而不是几何）。
- *
- * 用于几何入参的统一入口：`cad.extrude(sk, …)` 这类误用在**第一个**接触点就报
- * `E_SKETCH_BUILDER_UNBUILT`，而不是让下游报「不是 Shape」或静默产出空几何。
- *
- * @param v - the candidate value.
- * @returns true when `v` was produced by {@link createSketchBuilder}.
- */
-export function isSketchBuilder(v: unknown): boolean {
-  return typeof v === 'object' && v !== null && builders.has(v as object)
-}
+// Re-export the predicate for existing consumers (P1-5: the identity WeakSet lives in
+// the leaf module sketch/builder-registry.ts so op-trace.ts can classify builders without a cycle).
+export { isSketchBuilder }
 
 /** 清空未 build 计数（引擎执行起点调用）。 */
 export function clearUnbuiltSketchBuilders(): void {

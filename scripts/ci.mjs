@@ -30,7 +30,7 @@ export const PROFILES = {
   'pack-smoke': { build: true, packSmoke: true },
   'pr-fast': { static: true, build: true, tests: true, prSubset: true, packSmoke: true },
   'merge-queue': { static: true, build: true, tests: true, prSubset: false, packSmoke: true, e2e: true },
-  nightly: { static: true, build: true, tests: true, prSubset: false, packSmoke: true, e2e: true, nightlySuites: true },
+  nightly: { static: true, build: true, tests: true, prSubset: false, packSmoke: true, e2e: true, nightlySuites: true, perfBudget: true },
   publish: { static: true, build: true, tests: true, prSubset: false, packSmoke: true, e2e: true, publishChecks: true },
 }
 
@@ -347,6 +347,18 @@ async function main() {
     const { specialSuites } = buildTestPlan(profileName, profileCfg)
     for (const s of specialSuites.filter((s) => SPECIAL_TEST_SUITES.find((m) => `special:${m.id}` === s.id)?.profile === 'nightly')) {
       record(s.id, await runProcess({ cmd: 'npm', args: ['run', s.script.replace(/^npm run /, '')], cwd: s.cwd, timeoutMs: s.budgetMs, logStream }))
+    }
+  }
+
+  if (profileCfg.perfBudget) {
+    process.stdout.write('\n==> [nightly] product performance budget (OCCT + smlib)\n')
+    for (const engine of ['occt', 'smlib']) {
+      record(`perf-budget:${engine}`, await runProcess({
+        cmd: 'node',
+        args: ['scripts/run-perf-budget.mjs', `--engine=${engine}`],
+        timeoutMs: 15 * 60_000,
+        logStream,
+      }))
     }
   }
 

@@ -1,5 +1,11 @@
 # faijs 测试与工程质量改进方案（面向 3D 建模基础语言的高可信门禁体系）
 
+## 0. 用户原话（逐字，最重要，方案以此为纲）
+
+> 查看最后一次提交，然后继续Remaining P1/P2/P3 items的任务
+
+后文所有任务推进、状态变更与验收均从上述原话推导；历史审计结论与分阶段路线图保持原样，状态列按实际实施结果逐项如实更新。
+
 - **状态**：部分实施完成（Phase 0 全部终态、P3-4 终态；Phase 1–3 其余项按 §6「状态」列如实标注部分完成或未实施，未达标项不记为终态）
 - **实施记录**：[`2026-12-23-test-and-quality-system-improvement-implementation.md`](./2026-12-23-test-and-quality-system-improvement-implementation.md)
 - **日期**：2026-12-23
@@ -446,7 +452,7 @@ faijs 面向 AI 生成代码与上游应用输入，必须具备「任意脚本�
 | P1-2 | 错误码契约与 460 裸 Error 收敛（M–L） | `defineOp` 边界错误归一 + `OpError`/`BrepError` 构造工具；`src/api/**` 加 `no-bare-error-in-public-op` lint 递减规则；全 op 参数故障注入矩阵测试 | 公开几何 op 预期业务失败 100% 带稳定 `E_` code、`op`、`hint`；测试 0 处断言整句错误文案；裸 `throw new Error` 计数基线锁死且持续下降 | 部分完成（`result-unwrap` 提取并去重 `E_` code、`FaijsError` 契约测试、裸 `throw new Error=471` 预算锁定已落地；存量收敛、`no-bare-error-in-public-op` lint 规则与全 op 故障注入矩阵未实施） |
 | P1-3 | 语言 `check`/`run` 一致性 + 类型测试体系（L） | 建立 `syntax-capabilities.ts` 与矩阵测试、`check-run-differential.test.ts`、补齐 `map`/`filter`/`flatMap` 安全子集执行（或明确矩阵拒绝口径并同步契约文档）；`test-d/` 类型测试覆盖全部 100 个 exports 子路径 | `check` 与 `run` 对语法/元数据/量纲错误的误拒与漏拒为 0；数组高阶函数正例按契约执行成功；`type-tests` tsc 0 错且负向 `@ts-expect-error` 全部生效 | 部分完成（类型测试体系完成：100 个 exports 键 / 321 具体子路径 import 冒烟 + 公开契约正反 `@ts-expect-error` 测试，`type-tests` 进 CI；`*Deg`/`*Rad` 的 TS XOR 联合类型、`syntax-capabilities.ts`、`check`/`run` 差分矩阵与高阶数组函数未实施） |
 | P1-4 | 执行上下文去全局化（L） | 引入显式 `ExecutionContext` 贯穿 `direct-executor.ts` 与 op 上下文；`currentStmt` 与 `pending*` 队列改为按 runtime 执行实例持有；单位常量改从执行上下文读取；`__resetEngineRegistriesForTests` 移出生产代码 | `concurrency-isolation.test.ts`（8 路并发混合单位/延迟注入）先红后绿，连跑 50 轮零串扰；多 runtime 不同引擎并发测试绿 | 部分完成（同实例 FIFO 串行锁 + 跨实例 `RuntimeConcurrentError` 语义保留已实施并有回归测试；显式 `ExecutionContext` 去全局化与 8 路混合单位 50 轮测试未实施） |
-| P1-5 | 运行时循环依赖清零（M） | 拆公共类型/底层函数切断 18 模块 SCC 与 `sketch-on-plane`↔`profile` 环 | 全图运行时 value-import SCC = **0**，madge/自研图守卫锁定 0 环；type-only SCC 基线减半 | 部分完成（自研 `check-runtime-cycles.mjs` 锁定 529 模块图 2 个基线 SCC 只减不增；2 个存量 SCC 尚未拆解清零） |
+| P1-5 | 运行时循环依赖清零（M） | 拆公共类型/底层函数切断 18 模块 SCC 与 `sketch-on-plane`↔`profile` 环 | 全图运行时 value-import SCC = **0**，madge/自研图守卫锁定 0 环；type-only SCC 基线减半 | 终态（已实施；2 个运行时 SCC 均拆解为 0，532 模块图 SCC=0，`runtime-cycles-baseline.json` 收紧为 0；叶模块 `sketch/builder-registry.ts`、`api/internal/sketch-plane-spec.ts`、`api/internal/selector-attach.ts` 与 `op-trace.ts` 叶化，附 `runtime-cycle-break.test.ts` 契约防回归） |
 | P1-6 | 确定性资源测试与 GC flaky 治理（M） | 句柄计数注入端口 + 确定性 `liveHandles` 断言改造现有 GC 测试；GC 压力测试独立单线程 project | core GC/句柄测试连续 10 轮全套并行（含 CPU 压力干扰）零 flaky；异常中断 op 临时句柄零泄漏 | 未实施 |
 
 **Phase 1 退出准则**：PR 快环（`static-gates` + `unit-and-contract` + `pack-smoke` + 首片集成测试）墙钟 ≤ 15 分钟；skip 台账数量从 72 降到 ≤ 36；测试与源码共享同一 CI 基线且 main 分支保护开启（托管平台操作完成后由维护者确认勾选）。
@@ -470,7 +476,7 @@ faijs 面向 AI 生成代码与上游应用输入，必须具备「任意脚本�
 |---|---|---|---|---|
 | P3-1 | 分层覆盖率与 diff coverage 门禁（M） | CI 跑 v8 coverage；纯逻辑目录分支 ≥85%/行 ≥90%；自研 diff-cover 脚本查 PR 变更行分支 ≥85%；API 覆盖 L1 清掉或合理分类全部 275 个基线项并删基线 | 覆盖率只升不降；API 覆盖门禁不再含僵尸基线（目标无基线文件或仅 0 项）；`expectTypeOf`/类型测试与运行时覆盖共同计入门禁 | 部分完成（类型测试已入门禁，API L1/L2 检查扩至 8 包；v8 分支/行覆盖率基线、diff-cover 硬门禁与存量 API 基线清零未实施） |
 | P3-2 | 定向变异测试常态化（M） | L0 核心纯模块接 Stryker；几何 op 12 种定向变异脚本在 merge queue 抽样跑；所有守卫进 `--self-test` 矩阵 | 抽样的 L0 核心模块 mutation score ≥ 70% 并单调递增；任何 P0/P1 bug 修复 PR 无变异证明不得合并（脚本检查模板字段） | 部分完成（核心守卫 `--self-test` 入 `STATIC_GUARDS`、几何工具箱 16 项定向变异作为常驻测试运行；Stryker 接入与 PR 变异证明模板机器检查未实施） |
-| P3-3 | 性能基准产品化（M） | `bench/` 替代 `console.log` 探针：正确性断言 + 基准预算 JSON；显式 OCCT/smlib 引擎；把 `scale3d(sphere)`→椭球解析路径等已验证收益转为产品默认实现 | 关键场景（布尔链、拉伸、STEP 往返）有入库基线与固定基准机 nightly 回归门禁（退化 >20% 且绝对增量超阈值报警/阻断，共享 runner 只做宽松哨兵防极端退化） | 部分完成（`test/perf` 探针已迁至 `packages/core/bench/*.bench.ts` 并配 `bench` script；基准预算 JSON 与 nightly 性能回归门禁未实施） |
+| P3-3 | 性能基准产品化（M） | `bench/` 替代 `console.log` 探针：正确性断言 + 基准预算 JSON；显式 OCCT/smlib 引擎；把 `scale3d(sphere)`→椭球解析路径等已验证收益转为产品默认实现 | 关键场景（布尔链、拉伸、STEP 往返）有入库基线与固定基准机 nightly 回归门禁（退化 >20% 且绝对增量超阈值报警/阻断，共享 runner 只做宽松哨兵防极端退化） | 部分完成（`test/perf` 探针已迁至 `packages/core/bench/*.bench.ts`；本轮新增 `bench/product-budget.ts` 解析真值断言 + 显式 OCCT/smlib 双引擎、`scripts/perf-budget.json` 入库基线、`check-perf-budget.mjs` 双条件退化门禁与 `--self-test` + 负向变异验证、`run-perf-budget.mjs` 接入 `ci.mjs` nightly profile；固定基准机标定与 `scale3d(sphere)` 产品化仍未实施） |
 | P3-4 | 发布通道安全收口（M） | `publish-all.ps1` 删除非 dry-run `-SkipCI`；发布后 registry 安装消费契约（复用 L4 测试）作为晋级 `latest` 前置条件；`next` → registry 验证 → `latest`；重写 `publish.yml`（替换 `.disabled` 策略）接 `needs` 同 SHA CI | dry-run 验证缺 `-SkipCI` 参数报错；模拟 registry 安装验证失败时脚本非零退出且不执行 `latest` 晋级；两个包要么同版本全上 `latest`，要么 umbrella 不晋级的安全状态与恢复 runbook 明确 | 终态（已实施；`-SkipCI` 非 dry-run 拒绝、`next` → registry 隔离安装 smoke → `latest`、断点幂等恢复 runbook 与离线 mock 测试、npm 12 `pack --json` 双格式兼容、`publish.yml` 已替换 `.disabled`；未执行真实 npm 发布） |
 | P3-5 | 文档、治理与终态收尾（S–M） | 更新 `AGENTS.md` 命令表与测试规范、测试层级说明、`library-dev-guide`/`language-design` 同步；核对中英 `.i18n.yaml` 配对；清理 `packages/.trash-tmp-probes` 等残留空目录（确认无未追踪内容后由维护者清理） | `npm run doc-sync` 与 `npm run lint`、全量 typecheck、全包测试在干净环境全绿；本文「状态」更新为终态，另附实施记录链接，本方案不与逐日执行流水混排 | 部分完成（`AGENTS.md` 命令表/测试规范已更新，`doc-sync` 10 门禁全过，`packages/.trash-tmp-probes` 不存在；`library-dev-guide`/`language-design` 未专项同步，全包完整测试套件未在本机全量重跑，方案整体状态如实保留「部分实施完成」） |
 
@@ -491,7 +497,7 @@ faijs 面向 AI 生成代码与上游应用输入，必须具备「任意脚本�
 | PR 快环墙钟 | GitHub Actions job `startedAt` 到全 required 完成 | 全量一轮历史 89 min（短路） | ≤ 15 min | ≤ 15 min | ≤ 12 min |
 | 进入 CI 的测试文件比例 | CI 实际执行测试文件集合 / 全仓 `.test.ts` 集合 | GitHub CI 远低于 100%（缺 5 包 + gears 11 文件 + 孤儿文件） | **100%**（PR+merge queue 并集） | 100% | 100% |
 | typecheck / lint 错误数 | 全 `src`+`test`+`scripts` tsc 与全包 eslint error | typecheck 在并行工作树跨包红；非 core 干净 src eslint 27 个、test 约 172 个 | **0 / 0** | 0 / 0 | 0 / 0 |
-| 运行时循环 SCC | TS 解析运行时 value import 图 SCC 数 | 2 个（18 模块 + 2 模块） | **0** | 0 | 0 |
+| 运行时循环 SCC | TS 解析运行时 value import 图 SCC 数 | 2 个（18 模块 + 2 模块） | **0（已达标，P1-5 终态）** | 0 | 0 |
 | API 表面守卫覆盖 | 被 `--check` diff 覆盖的 `exports` 键 / 总键数 | 14 / 100（且只写不比对） | **100 / 100（含签名指纹）** | 100 / 100 | 100 / 100 |
 | tarball 洁净度 | 无对应源/资产的 `dist` 文件数；未覆盖 `exports` 目标数 | 本机 core `dist` 孤儿 133 个；`exports` 未查；`.ttf` 无拷贝 | **0 / 0**（双包全查） | 0 / 0 | 0 / 0 |
 | 跳过用例数 | 登记台账 + 实际运行 skip 数双核对 | 静态 `.skip` 72 行（运行含动态条件跳过更高） | ≤ 36 | ≤ 10 | **0**（或仅剩带外部阻塞单号且季度复审的极个别项，须用户显式批准） |

@@ -1,7 +1,13 @@
 # faijs 测试与质量体系改进方案 — 实施记录
 
+## 0. 用户原话（逐字，最重要，方案以此为纲）
+
+> 查看最后一次提交，然后继续Remaining P1/P2/P3 items的任务
+
+本轮以此原话为纲核查最后一次提交（`0c797ba5`）并推进 §4 剩余项；已终态项记入 §6，未达标项继续如实保留在 §4。
+
 - **对应方案**：[`2026-12-23-test-and-quality-system-improvement-plan.md`](./2026-12-23-test-and-quality-system-improvement-plan.md)
-- **总体结论**：**部分实施完成**。Phase 0（P0-1～P0-6）与 P3-4（发布安全收口）已全部落地并验证；Phase 1–3 的其余任务完成了基础护栏、类型测试体系、几何 oracle / 变形测试工具箱与运行时同实例串行化，其余深层语义、内核、覆盖率/变异/性能预算项尚未实施，详见 §4。方案总状态因此如实保留为「部分实施完成」，不虚标终态。
+- **总体结论**：**部分实施完成**。Phase 0（P0-1～P0-6）、P1-5（运行时循环依赖清零）与 P3-4（发布安全收口）已全部落地并验证；Phase 1–3 的其余任务完成了基础护栏、类型测试体系、几何 oracle / 变形测试工具箱、运行时同实例串行化与性能基准预算/nightly 门禁，其余深层语义、内核、覆盖率/变异与固定基准机标定项尚未实施，详见 §4。方案总状态因此如实保留为「部分实施完成」，不虚标终态。
 - **路径基准**：文内 `./` 或 `packages/...`、`scripts/...`、`docs/...` 均相对本仓根目录；不含本机绝对路径。
 
 ## 1. 已终态交付（Phase 0 与 P3-4）
@@ -56,12 +62,11 @@
 2. **P1-2**：471 处裸 `throw new Error` 未收敛；`src/api/**` 的 `no-bare-error-in-public-op` eslint 规则与全 op 参数故障注入矩阵未实施；公开业务失败带齐 `code/op/hint` 与「0 处断言整句错误文案」未达成。
 3. **P1-3**：`*Deg`/`*Rad` 的 TS 层 XOR 联合类型未改（当前 TS 签名两者仍皆可选，运行期 `resolveAnglePair` 抛 `E_ANGLE_UNIT_CONFLICT`）；`syntax-capabilities.ts` 语法能力矩阵、`check`/`run` 差分测试矩阵与 `map`/`filter`/`flatMap` 高阶函数契约未实施。
 4. **P1-4**：`ExecutionContext` 显式贯穿、`currentStmt`/`pending*` 从 `globalThis` 迁出、单位常量改从执行上下文读取、`__resetEngineRegistriesForTests` 移出生产代码均未实施；8 路混合单位并发 50 轮测试未做（当前多实例并发仍受全局锁拒绝而非真并行隔离）。
-5. **P1-5**：2 个运行时 SCC（18 模块环 + `sketch-on-plane`↔`profile` 双模块环）未拆解，SCC 数仍 = 2（只锁不增）；type-only SCC 未治理。
-6. **P1-6**：句柄计数注入端口、GC 测试确定性 `liveHandles` 改造与 CPU 压力 10 轮零 flaky 验证未实施。
-7. **P2-1 剩余范围**：几何 oracle + MR 目前接入的是代表性主力 op（box/cylinder/cone/sphere/torus/revolve/boolean/fillet/chamfer/mirror/rotate/scale 等），尚未达到「50 个主力 op 全部 ≥1 解析 oracle + ≥3 MR」。
-8. **P2-2～P2-6**：OCCT↔smlib `common` 全量对拍与 `partial` ≥95% 收敛、拓扑命名与装配身份扰动矩阵、草图 G1-7 28 个 skip 清零（总 skip 仍为 72）与椭圆/B 样条构面精度契约、多格式 roundtrip 黄金语料库、`fast-check` AST/几何 fuzz 与万级面缝合防挂死前置保护均未实施。
-9. **P3-1 / P3-2 / P3-3**：v8 分支/行覆盖率基线与 diff-cover ≥85% 硬门禁未实施（API 覆盖存量基线未清零）；Stryker 未接入（几何变异仅以常驻测试形式固化，未做 PR 变异证明模板机器检查）；`bench/` 尚无基准预算 JSON 与 nightly 性能退化 >20% 门禁。
-10. **P3-5 与全量验证边界**：`AGENTS.md` 已同步命令表与测试/发布规范，但 `library-dev-guide`/`language-design` 未专项同步；本机 4 核 8.5GB 环境下未全量重跑所有包的完整测试套件（`packages/tests` 完整 `npm run test` 已实测通过：非 parity 688 通过 / 5 skip，parity 12 通过；其余已验证项见 §5 表注）。`ci.mjs --profile=pack-smoke` 7/7、`doc-sync` 10 门禁，以及本次新增/修改的定向测试与 `test/cad-runtime/` 全目录）。GitHub Actions 远端真实 runner 与分支保护 required checks 配置需推仓后由维护者在托管平台确认。
+5. **P1-6**：句柄计数注入端口、GC 测试确定性 `liveHandles` 改造与 CPU 压力 10 轮零 flaky 验证未实施。
+6. **P2-1 剩余范围**：几何 oracle + MR 目前接入的是代表性主力 op（box/cylinder/cone/sphere/torus/revolve/boolean/fillet/chamfer/mirror/rotate/scale 等），尚未达到「50 个主力 op 全部 ≥1 解析 oracle + ≥3 MR」。
+7. **P2-2～P2-6**：OCCT↔smlib `common` 全量对拍与 `partial` ≥95% 收敛、拓扑命名与装配身份扰动矩阵、草图 G1-7 28 个 skip 清零（总 skip 仍为 72）与椭圆/B 样条构面精度契约、多格式 roundtrip 黄金语料库、`fast-check` AST/几何 fuzz 与万级面缝合防挂死前置保护均未实施。
+8. **P3-1 / P3-2 / P3-3 剩余范围**：v8 分支/行覆盖率基线与 diff-cover ≥85% 硬门禁未实施（API 覆盖存量基线未清零）；Stryker 未接入（几何变异仅以常驻测试形式固化，未做 PR 变异证明模板机器检查）；本轮已落地基准预算 JSON 与 nightly >20% 退化门禁（见 §6.4），但固定基准机标定与 `scale3d(sphere)` 产品化仍未实施。
+9. **P3-5 与全量验证边界**：`AGENTS.md` 已同步命令表与测试/发布规范，但 `library-dev-guide`/`language-design` 未专项同步；本机 4 核 8.5GB 环境下未全量重跑所有包的完整测试套件（`packages/tests` 完整 `npm run test` 已实测通过：非 parity 688 通过 / 5 skip，parity 12 通过；其余已验证项见 §5 表注）。`ci.mjs --profile=pack-smoke` 7/7、`doc-sync` 10 门禁，以及本次新增/修改的定向测试与 `test/cad-runtime/` 全目录）。GitHub Actions 远端真实 runner 与分支保护 required checks 配置需推仓后由维护者在托管平台确认。
 
 ## 5. 复现验证命令（只读或写临时/gitignore 目录）
 
@@ -76,3 +81,31 @@
 | 运行时串行与并发契约 | `test/cad-runtime/` 目录 vitest | 644 通过 / 1 存量 skip |
 | 发布安全离线 mock 与质量守卫测试 | `packages/tests` 下 `vitest run faijs/quality-guards` | 2 文件 30 项全通过 |
 | `packages/tests` 集成测试全量 | 在 `packages/tests` 下经 `npm-cli.js run test` | 非 parity 78 文件 76 通过 / 2 skip、688 用例通过 / 5 skip；parity 12/12 通过（合计 6m35s） |
+
+## 6. 本轮续作（P1-5 终态与守卫路径无关化）
+
+### 6.1 P1-5：运行时循环依赖清零（终态）
+
+- **拆解策略**：用图论模拟找出最小反馈边集，沿用 `api/modeling-attach.ts` 已验证的「叶模块 + 注册槽」模式，不改变任何公开导出或运行时语义（API surface `--check` 100/100 绿）：
+  - `api/sketch-on-plane.ts` 的 `PlaneSpec`/`planeSpecName`/`resolvePlane`/`reportSketchFrame` 下沉到叶模块 `api/internal/sketch-plane-spec.ts`，`sketch-on-plane.ts` 原样重导出；`api/profile.ts`、`api/plane-frame.ts` 改从叶模块导入，切断 `profile ↔ sketch-on-plane` 双模块环。
+  - `sketch/builder.ts` 的 `builders` WeakSet 与 `isSketchBuilder` 下沉到零依赖叶模块 `sketch/builder-registry.ts`，`op-trace.ts` 改从该叶模块导入，并以 `getRuntimeState().created.has(v)` 内联 `isShape` 判定，使 `op-trace.ts` 成为叶子（不再回链 `shape.ts` 与 `sketch/builder.ts`）。
+  - `shape.ts` 对 `api/selection.ts` 的运行时导入改为叶模块 `api/internal/selector-attach.ts`：承载 `SelectorMeshUnsupportedError`（`api/selection.ts` 重导出，保持 `instanceof` 同一类）与 `selectionFromOwner` 注册槽（`api/selection.ts` 模块求值时自注册，异常用 `FaijsError` 携带 `E_SELECTOR_NOT_INITIALIZED`），切断 18 模块大环的 `shape → selection` 反馈边。
+- **结果**：`scripts/check-runtime-cycles.mjs` 扫描 532 模块，运行时 value-import SCC = **0**；`scripts/runtime-cycles-baseline.json` 收紧为 `sccs: []`（只减不增门禁现已强制 0 环）。新增 `packages/core/test/contract/runtime-cycle-break.test.ts` 钉死三处叶模块/重导出身份等价性。
+
+### 6.2 守卫自身缺陷修复（保证跨机器可复现）
+
+- `scripts/check-runtime-cycles.mjs`：`compareSccsToBaseline` 过去对入库相对路径再次 `path.relative`，从非仓库根 cwd 调用时全部 SCC 假红；改为以 `rootDir` 为锚统一归一，并补 `--self-test` 覆盖「绝对 current + 相对 baseline」。
+- `scripts/api-surface-snapshot.mjs`：`checker.typeToString` 输出含 `import("C:/.../packages/...")` 与 `node_modules` 绝对路径，入库快照在 `d:/Faicad/faijs` 生成，换 checkout 根目录产生 712 项假 `E_API_SIGNATURE_CHANGED`；在 `describeSymbol` 出口统一走 `normalizeSignaturePaths` 归一为 `import("<ROOT>/packages|node_modules/...")`，刷新快照（0 处绝对路径残留）并通过 `--self-test` 路径不变性变异。
+- `scripts/gen-type-tests.mjs`：`--self-test` 硬编码 `exact=99, concrete=321`，新增通配模块后误红；改为与 `enumerateSubpaths` 实时计数及生成头注释计数交叉校验，并 `--write` 刷新生成文件（323 具体子路径）。
+
+### 6.3 本轮验证结果（本机定向，未跑 CI 与全量回归）
+
+- 守卫：`STATIC_GUARDS` 全部 30 项（含全部 `--self-test`）0 失败；`npm run lint` 0 error；`npm run doc-sync` 10 门禁全过。
+- 类型：`node scripts/typecheck-all.mjs --concurrency=2` 13/13 tsc 任务 0 error（含 `type-tests`）。
+- 定向测试：与拆环相关的 12 个文件 134 用例全通过（shape / op-trace / define-op / sketch-builder / selectors / dual-kernel-selector-acceptance / profile-plane-frame / sketch-on-plane-e2e / selectors-to-refs / inline-input-selectors / compat-op），新增 `runtime-cycle-break.test.ts` 3/3 通过。
+
+### 6.4 P3-3 产品性能基准与 nightly 退化门禁（部分完成）
+
+- 新增 `packages/core/bench/product-budget.ts`：显式 `--engine=occt|smlib`，5 轮取中位数，覆盖布尔链、网格离散、STEP 往返三个关键场景；每个场景先做解析真值断言（`E_PERF_BUDGET_CORRECTNESS`），避免几何错误的「加速」被当收益。smlib 的 `importStep` 已知无法重建 OCCT 导出的 STEP 实体，结果中显式记录 `skipped.stepRoundtrip = E_SMLIB_STEP_IMPORT_UNSUPPORTED`，并由预算的 `expectedSkipped` 锁定，杜绝静默跳过。
+- 新增 `scripts/perf-budget.json`（本机标定基线，`calibrationNote` 声明固定基准机启用前需重标定）、`scripts/check-perf-budget.mjs`（`ms > baselineMs * 1.2` **且** 绝对增量 > 10ms 才判退化，缺场景/多场景/跳过集合漂移一律判红，附 `--self-test`）、`scripts/run-perf-budget.mjs`；`quality-manifest.mjs` 新增 `PERF_BUDGET_FILE`，`ci.mjs` `nightly` profile 接入 `perf-budget:occt` 与 `perf-budget:smlib` 两步。
+- 验证：`check-perf-budget --self-test` OK；`run-perf-budget --engine=occt` 与 `--engine=smlib` 均 OK；负向变异（把 `stepRoundtrip.baselineMs` 临时改为 10）检出 `E_PERF_REGRESSION` 并非零退出；`check-quality-manifest-sync` OK。

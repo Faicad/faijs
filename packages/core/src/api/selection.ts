@@ -8,6 +8,7 @@
  * 仅支持 BREP 精度链；mesh 产物在入口主动抛 E_SELECTOR_MESH_UNSUPPORTED。
  */
 import type { BrepHandle } from '../brep/engine/types'
+import { setSelectionFromOwner } from './internal/selector-attach'
 import {
   edgeGeom,
   faceGeom,
@@ -48,15 +49,8 @@ export interface SelectorExplanation extends SelectionStepExplanation {
   selected: SelectedEntitySummary[]
 }
 
-/** mesh / 无 BREP 句柄调用选择器的统一错误。 */
-export class SelectorMeshUnsupportedError extends Error {
-  /** Error code. */
-  readonly code = 'E_SELECTOR_MESH_UNSUPPORTED'
-  constructor(what = 'selector') {
-    super(`${what}: selector queries are BREP-only; mesh shapes do not carry selector topology`)
-    this.name = 'SelectorMeshUnsupportedError'
-  }
-}
+/** Re-export the mesh-unsupported error from the leaf slot (P1-5 cycle break). */
+export { SelectorMeshUnsupportedError } from './internal/selector-attach'
 
 /** 空选择被几何 op 消费时的错误。 */
 export class SelectionEmptyError extends Error {
@@ -179,6 +173,10 @@ export function selectionFromOwner(
   const step = evaluateHandlesTrace(owner, kind, gathered, selector)
   return new Selection(owner, kind, step.handles, [toStep(step)])
 }
+
+// Register the Shape-level selector implementation at module evaluation (same timing
+// guarantee as api/modeling-attach.ts: the cad namespace loads before any op executes).
+setSelectionFromOwner(selectionFromOwner)
 
 /**
  * Continue a chain from an existing Selection.

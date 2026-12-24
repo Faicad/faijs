@@ -23,9 +23,8 @@
  */
 
 import { getCurrentStmt, getRuntimeState } from './runtime-state'
-import { isShape } from './shape'
 import { getShapeKind } from './shape-kind'
-import { isSketchBuilder } from './sketch/builder'
+import { isSketchBuilder } from './sketch/builder-registry'
 import { isMeshShape } from './shape/types'
 
 /** Handle reference inside a trace event / PortIR (`{ "$h": "h1", "kind": "solid" }`). */
@@ -159,9 +158,9 @@ export function startOpTrace(sink: (ev: OpTraceEvent, ctx?: OpTraceContext) => v
   return stop
 }
 
-/** Structural guard for mesh-shaped records (positions + indices). */
+/** Shape identity guard (same `created` WeakSet as `shape.ts#isShape`, inlined to keep op-trace a leaf). */
 function isShapeLike(v: object): boolean {
-  return isShape(v) || isMeshShape(v)
+  return getRuntimeState().created.has(v) || isMeshShape(v)
 }
 
 function handleKindOf(obj: object): string {

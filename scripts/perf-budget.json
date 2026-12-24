@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "calibratedOn": "2026-12-24",
+  "calibrationNote": "本机标定值；固定基准机启用 nightly 门禁前应重新标定 baselineMs 并归档机器规格。",
+  "maxRegressionRatio": 1.2,
+  "minAbsoluteRegressionMs": 10,
+  "engines": {
+    "occt": {
+      "scenarios": {
+        "booleanChain": { "baselineMs": 65 },
+        "meshTessellation": { "baselineMs": 55 },
+        "stepRoundtrip": { "baselineMs": 150 }
+      },
+      "expectedSkipped": []
+    },
+    "smlib": {
+      "scenarios": {
+        "booleanChain": { "baselineMs": 30 },
+        "meshTessellation": { "baselineMs": 85 }
+      },
+      "expectedSkipped": ["stepRoundtrip"]
+    }
+  }
+}

@@ -33,8 +33,27 @@ function sha256Short(s) {
   return crypto.createHash('sha256').update(s).digest('hex').slice(0, 16)
 }
 
+/**
+ * Normalize a serialized type signature so the committed snapshot is machine-independent.
+ * TS `checker.typeToString` emits `import("C:/checkout/packages/core/src/index").Foo` with an
+ * absolute path; without this normalization every clone at a different drive/root produces
+ * hundreds of fake E_API_SIGNATURE_CHANGED diffs (GOTCHA: snapshot must be path-invariant).
+ */
+export function normalizeSignaturePaths(s) {
+  return s.replace(/import\("([^"]+)"\)/g, (match, p) => {
+    const posix = p.replace(/\\/g, '/')
+    const m = posix.match(/^(?:[A-Za-z]:\/|\/)[^"]*?\/((?:packages|node_modules)\/[^"]+)$/)
+    return m ? `import("<ROOT>/${m[1]}")` : match
+  })
+}
+
 function normText(s) {
-  return s.replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim()
+  return normalizeSignaturePaths(s)
+    .replace(/\s+/g, ' ')
+    .replace(/\s*,\s*/g, ', ')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
+    .trim()
 }
 
 /** 将 package.json exports 的 dist 目标映射回 src 源文件（.d.ts → .ts，dist/ → src/）。 */
@@ -173,7 +192,7 @@ function describeSymbol(sym, checker, sf) {
       parts.push('decl: ' + checker.typeToString(t, d0, ts.TypeFormatFlags.NoTruncation))
     }
   }
-  return { isValue, isType, signature: parts.join(' ; ') || '(unclassified)' }
+  return { isValue, isType, signature: normalizeSignaturePaths(parts.join(' ; ') || '(unclassified)') }
 }
 
 /** 对单个源文件模块提取全部导出（区分值与类型）与签名。 */
@@ -291,6 +310,13 @@ export function diffSnapshots(expected, actual) {
 }
 
 function selfTest() {
+  // Path-invariance: snapshots committed on one machine must not drift on another checkout root.
+  const a = normalizeSignaturePaths('import("d:/Faicad/faijs/packages/core/src/index").Foo')
+  const b = normalizeSignaturePaths('import("C:/my/faijs/packages/core/src/index").Foo')
+  if (a !== b || !a.includes('import("<ROOT>/packages/core/src/index").Foo')) {
+    throw new Error('absolute checkout path leaked into signature snapshot')
+  }
+
   const tmp = fs.mkdtempSync(path.join(process.env.TEMP || '/tmp', 'faijs-api-snap-selftest-'))
   try {
     const pkgDir = path.join(tmp, 'packages/core')
@@ -313,6 +339,13 @@ function selfTest() {
     fs.writeFileSync(snapPath, JSON.stringify(snap1, null, 2) + '\n')
     if (snap1.subpaths['./api/box'] === undefined) throw new Error('wildcard ./api/* was not expanded')
     if (Object.keys(snap1.subpaths).length !== 2) throw new Error('expected 2 expanded subpaths')
+    for (const [sub, info] of Object.entries(snap1.subpaths)) {
+      for (const [name, s] of Object.entries(info.signatures || {})) {
+        if (/import\("[A-Za-z]:\//.test(s.sig)) {
+          throw new Error(`absolute checkout path leaked into ${sub}#${name}: ${s.sig.slice(0, 120)}`)
+        }
+      }
+    }
 
     const writeOut = process.argv.filter((a) => a !== '--self-test')
     const beforeContent = fs.readFileSync(snapPath, 'utf8')

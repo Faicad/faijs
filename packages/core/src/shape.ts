@@ -14,7 +14,8 @@ import type { Shape, Vec3 } from './shape/types'
 import { attachAppearanceMethods, type ShapeAppearanceMethods } from './api/appearance'
 import { attachMetaMethods, type ShapeMetaMethods, type ShapeMeta } from './api/meta'
 import { attachPmiMethods, type ShapePmiMethods } from './api/pmi/methods'
-import { selectionFromOwner, SelectorMeshUnsupportedError, type Selection } from './api/selection'
+import type { Selection } from './api/selection'
+import { applySelectionFromOwner, SelectorMeshUnsupportedError } from './api/internal/selector-attach'
 // 几何方法经注册槽间接挂载（shape → ops → define-op → shape 初始化环，
 // 见 api/modeling-attach.ts 文件头）；类型面直接声明。
 import { applyModelingAttach } from './api/modeling-attach'
@@ -60,11 +61,11 @@ function attachSelectorMethods<T extends object>(shape: T): T & ShapeSelectorMet
   const owner = (what: string) => {
     const solid = brepOf(shape as unknown as Shape) as unknown
     if (solid === undefined) throw new SelectorMeshUnsupportedError(what)
-    return solid as Parameters<typeof selectionFromOwner>[0]
+    return solid as Parameters<typeof applySelectionFromOwner>[0]
   }
-  s.faces = (selector = '') => selectionFromOwner(owner('faces'), 'face', selector)
-  s.edges = (selector = '') => selectionFromOwner(owner('edges'), 'edge', selector)
-  s.vertices = (selector = '') => selectionFromOwner(owner('vertices'), 'vertex', selector)
+  s.faces = (selector = '') => applySelectionFromOwner(owner('faces'), 'face', selector)
+  s.edges = (selector = '') => applySelectionFromOwner(owner('edges'), 'edge', selector)
+  s.vertices = (selector = '') => applySelectionFromOwner(owner('vertices'), 'vertex', selector)
   return s
 }
 

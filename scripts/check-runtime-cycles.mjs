@@ -149,7 +149,14 @@ export function computeSccs(nodes, adjacency) {
 }
 
 export function compareSccsToBaseline(currentSccs, baselineSccs, srcDir, rootDir = ROOT) {
-  const rel = (list) => list.map((f) => norm(path.relative(rootDir, f)))
+  // currentSccs 来自文件系统遍历（绝对路径）；baselineSccs 来自入库 JSON（相对 rootDir 的路径）。
+  // 二者都先以 rootDir 为锚归一，否则从非仓库根 cwd 调用时 relative() 会把相对基线路径按 cwd 解析，
+  // 造成基线完全不匹配的所有 SCC 假红（GOTCHA: 守卫自身必须不依赖调用者 cwd）。
+  const rel = (list) =>
+    list.map((f) => {
+      const abs = path.isAbsolute(f) ? f : path.resolve(rootDir, f)
+      return norm(path.relative(rootDir, abs))
+    })
   const cur = currentSccs.map(rel)
   const base = (baselineSccs || []).map(rel)
   const problems = []
@@ -183,6 +190,13 @@ function isSubsetCycleFree() {
   if (compareSccsToBaseline([], b).problems.length !== 0) return 'removed SCC should pass'
   if (compareSccsToBaseline([['a', 'b', 'x']], b).problems.length === 0) return 'grown SCC must fail'
   if (compareSccsToBaseline([['a', 'b'], ['c', 'd'], ['x', 'y']], b).problems.length === 0) return 'brand new SCC must fail'
+  // 真实调用形态：current 为绝对路径、baseline 为相对 rootDir 的路径；不得依赖调用者 cwd。
+  const fakeRoot = path.join(ROOT, 'cycle-selftest-root')
+  const relBase = [['packages/core/src/a.ts', 'packages/core/src/b.ts']]
+  const absCur = [[path.join(fakeRoot, 'packages/core/src/a.ts'), path.join(fakeRoot, 'packages/core/src/b.ts')]]
+  if (compareSccsToBaseline(absCur, relBase, path.join(fakeRoot, 'packages/core/src'), fakeRoot).problems.length !== 0) {
+    return 'absolute current + relative baseline must match regardless of cwd'
+  }
   return null
 }
 
