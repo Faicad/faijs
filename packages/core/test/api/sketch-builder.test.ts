@@ -51,7 +51,7 @@ describe('P2 草图链式 builder', () => {
       [
         'let sk = cad.beginSketch({ plane: "XY" })',
         'sk.rect({ w: 60, d: 40 })',
-        'sk.circle({ r: 5, cx: 30, cy: 20 })',
+        'sk.circle({ r: 5, cx: 0, cy: 0, hole: true })',
         'let f = sk.build()',
         'f.keep()',
       ].join('\n'),
