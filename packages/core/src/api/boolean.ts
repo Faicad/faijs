@@ -50,6 +50,7 @@ import {
 // 贴面减除兼容分支（已废弃）：仅当显式传 `clearance > 0` 时按旧 bbox 外扩实现
 // 在 tool 上补薄壳；默认 `clearance = 0`，零体积相交由正则化布尔（内核 no-op）处理。
 import { coincidentCutProtect } from './internal/coincident-cut'
+import { isZeroVolumeCut, isZeroVolumeCutTool } from './internal/zero-volume-cut'
 import type { BooleanOptions } from './boolean-op'
 import { collectBooleanDetails, emitBooleanDiagnoseNotice } from './internal/boolean-diagnostics'
 import { normalizeBooleanOperands } from './internal/option-normalize'
@@ -301,6 +302,17 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
           { code: 'W_COINCIDENT_CUT_GUARD', op: operation },
         )
       }
+    }
+
+    if (
+      op === 'cut' &&
+      guardedTool === undefined &&
+      isZeroVolumeCutTool(kernel, tool) &&
+      isZeroVolumeCut(kernel, prev, tool)
+    ) {
+      // 正则化布尔 cut：tool 实体内点集与 base 无交集 ⇒ base 原样（保留 prev 与
+      // roleTable，不调内核 cut，不产生新句柄/新命名）。
+      continue
     }
 
     if (useHistory) {

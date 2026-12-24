@@ -192,8 +192,8 @@
 
 ## §6 建议提交拆分
 
-1. `feat(occt-wasm): regularize zero-volume boolean cuts` — `config.rs` + 生成产物 + 最小复现与回归测试 + `CHANGELOG.md`。
-2. `feat(occt-wasm): add fuzzy and keepDegenerate options to split` — `config.rs` + 生成产物 + split 完整性测试（含 `fragments` 若需新增）。
+1. `feat(booleans): add splitWithFuzzy forwarding SetFuzzyValue`（occt-wasm）——见 §8 边界修正：occt-wasm 只补纯 OCCT 原语，业务判定/组合归 faijs。
+2. `feat(query): add classifyPoint wrapping BRepClass3d_SolidClassifier`（occt-wasm）——零体积 cut 的判定由 faijs 组合原语实现。
 3. `feat(faijs): make zero-volume boolean cut a no-op by default` — 移除默认 guard、`clearance` 默认/文档/诊断、core+mesh 测试、API 契约文档与方案状态更新。
 4. `feat(faijs): expose split fuzzy/keepDegenerate and fragments mapping` — `split` 透传、`childShapes` 配套文档、生成文件与 inventory。
 5. `fix(faijs-fusion): remove coincident-cut shell emulation and refresh MATCH regression` — Fusion prelude 清理、单案 record/live、台账与状态文档。
@@ -206,11 +206,14 @@
 
 | 项 | 位置 | 状态 |
 |---|---|---|
-| Phase 1A 零体积 cut 正则化 | `occt-wasm` PR #1（分支 `feat/regularize-zero-volume-cut`，基于 `477ebfe`） | CI 全绿（Lint/Typecheck、WASM Build & Test 含 benchmark 门禁、Browser Smoke）；`build-wasi` 通过前已提交刷新后的 `crate/src/occt-wasm.wasm.br`，待该 job 复跑确认 |
-| Phase 1B split 扩展 | `occt-wasm` PR #2（分支 `feat/split-fuzzy-keep-degenerate`，基于 `25e6d44`） | 新增 `splitWithOptions(shapeId, toolIds, fuzzy, keepDegenerate)`：`fuzzy` 透传 `SetFuzzyValue`；`keepDegenerate=true` 走 FreeCAD 同口径 `BRepAlgoAPI_BuilderAlgo` general fuse（tool 包 compound，取 `Modified(base)` 历史序，含退化/低维片）。CI WASM 测试通过，已提交刷新后的 wasm.br，待复跑确认 |
-| Phase 2A 移除默认 guard | `faijs` `api/boolean.ts`、`api/boolean-op/index.ts`、`api/internal/coincident-cut.ts`、诊断/测试/文档 | `clearance` 默认 0；显式 `>0` 保留旧 bbox 实现并标 deprecated；新测试 `zero-volume-cut-regularization.test.ts` + 重写 guard e2e/浅侵入/诊断码测试，使用 occt-wasm PR #1 构建的 wasm 本地验证 10 个布尔相关测试文件 48 用例全绿；core tsc、eslint、API 覆盖门禁通过 |
+| Phase 1A 零体积 cut 判定 | `faijs` `api/internal/zero-volume-cut.ts`（2026-12-25 重写） | 由 faijs 组合现有 OCCT 原语：bbox 轴分离（`1e-7`）快筛 → `intersect` + `getVolume` 公共体积 ≤ `1e-12*max(1,\|baseVol\|)` 判零；不依赖新版 wasm，npm `occt-wasm@5.28.0` 下本地 9 个测试文件 42 用例通过 |
+| Phase 1A' 零体积 cut（旧实现） | `occt-wasm` PR #1（**已关闭**） | 越界（在封装层写 bbox/顶点采样策略），由 faijs 重写取代 |
+| Phase 1B split 原语 | `occt-wasm` PR #4（`feat/split-fuzzy`，取代已关闭的 PR #2）与 PR #3（`feat/classify-point`，`classifyPoint` 纯封装） | 只加 OCCT 原语封装：`splitWithFuzzy(shapeId, toolIds, fuzzy)` 透传 `SetFuzzyValue`、`classifyPoint(id,x,y,z,tol)` 返回 `in/on/out`；`keepDegenerate`/`generalFuse` 组合不在本 PR |
+| Phase 2A 移除默认 guard | `faijs` `api/boolean.ts`、`api/boolean-op/index.ts`、`api/internal/zero-volume-cut.ts` | `clearance` 默认 0；显式 `>0` 保留旧 bbox 实现并标 deprecated；cut 循环与 `runBooleanOpOnce` 过滤零体积 tool（全部零体积返回 base 原拓扑），带历史的两条路径同样接入 |
 
-**关键实现细节（PR #1）**：`cutToolIsEmpty` 的判定路径为：bbox 轴分离（≤ `Precision::Confusion()`）直接判 no-op → 工具顶点/边中点严格落在 base 实体内即判有正体积交（`CutBaseProbe` 每次布尔调用复用 base 的 bbox 与 `BRepClass3d_SolidClassifier`）→ 仍有歧义才做 `BRepAlgoAPI_Common` 体积判定。首版无条件 Common 令 `gridfinity plate cutAll 3×3` benchmark +120% 失败；上述快路径+缓存后通过门禁。no-op 返回 base 原拓扑（非 compound 包一层 compound，不重排 faces），`cutWithHistory`/`booleanOp(cut)` 带恒等演化（tool 记为 absent），`cutAll`/`booleanPipeline` 过滤零体积 tool。
+### 2026-12-25 边界修正
+
+用户指出 `occt-wasm` 只应封装 OCCT 已有功能，不应在封装层写 bbox 快筛、顶点/边中点采样等策略。已按此原则重写：`occt-wasm` 关闭 PR #1/#2，改为两个纯原语 PR——PR #3 `classifyPoint`（`BRepClass3d_SolidClassifier`）与 PR #4 `splitWithFuzzy`（`BRepAlgoAPI_Splitter::SetFuzzyValue`）；后续所需的 `generalFuse`（包 `BRepAlgoAPI_BuilderAlgo` + `Modified`）单独立项单独提交。零体积 cut 的判定与 no-op 决策全部在 `faijs` 侧组合原语实现，当前用 npm `occt-wasm@5.28.0` 即可运行，无需 faijs 测试 xfail/skip。
 
 ### Phase 0 结论（FreeCAD 源码核对）
 
