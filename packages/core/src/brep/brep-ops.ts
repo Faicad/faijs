@@ -47,6 +47,7 @@ import type { ImportAssemblyNode } from '../shape/import-model'
 import { getSolidBoundingBox } from './brep-utils'
 import { resolveTessellationFor } from './effective-deflection'
 import { getTessellation, getTessellationTiming, type TessellationDensity } from '../runtime-state'
+import { FaijsError } from '../api/faijs-error'
 
 // ─── 通用工具 ───
 
@@ -535,7 +536,7 @@ export function drillBrep(
     return result
   } catch (err) {
     kernel.release(toolSolid)
-    throw new Error(`[drillBrep] OCCT cut failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+    throw new FaijsError('E_DRILL_BREP_FAILED', `[drillBrep] OCCT cut failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
   }
 }
 
@@ -645,7 +646,7 @@ export function splitBrep(
     return { front, back }
   } catch (err) {
     kernel.release(halfSpaceBox)
-    throw new Error(`[splitBrep] OCCT split failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+    throw new FaijsError('E_SPLIT_BREP_FAILED', `[splitBrep] OCCT split failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
   }
 }
 
@@ -684,7 +685,7 @@ function resolvePlaneOrigin(
     // 平面方程 n·x = d 上的点：取法线上距原点 d 处（n 为单位向量）
     return normal.clone().multiplyScalar(planeDistance)
   }
-  throw new Error(
+  throw new FaijsError('E_EXTRUDE_BREP_MISSING_PLANE',
     '[extrudeBrep] plane location missing: provide planeCenter or planeDistance (implicit bbox-center fallback is forbidden)',
   )
 }
@@ -770,7 +771,7 @@ export function extrudeBrep(
       kernel.release(sectionEdges)
       kernel.release(splitResult.front)
       kernel.release(splitResult.back)
-      throw new Error('no section edges from plane intersection')
+      throw new FaijsError('E_EXTRUDE_BREP_NO_SECTION', 'no section edges from plane intersection')
     }
     sectionWireSource.push(...subShapes)
   } else {
@@ -784,7 +785,7 @@ export function extrudeBrep(
     if (!curves || curves.length === 0) {
       kernel.release(splitResult.front)
       kernel.release(splitResult.back)
-      throw new Error('no section edges from plane intersection')
+      throw new FaijsError('E_EXTRUDE_BREP_NO_SECTION', 'no section edges from plane intersection')
     }
     sectionWireSource.push(...(curves as unknown as BrepHandle[]))
   }
@@ -815,7 +816,7 @@ export function extrudeBrep(
     if (sectionEdges) kernel.release(sectionEdges)
     kernel.release(splitResult.front)
     kernel.release(splitResult.back)
-    throw new Error('[extrudeBrep] failed to build extrusion from section')
+    throw new FaijsError('E_EXTRUDE_BREP_FAILED', '[extrudeBrep] failed to build extrusion from section')
   }
 
   // 5. 中段落位补偿（修复 centered 模式中空 / 开壳）
@@ -886,7 +887,7 @@ export function extrudeBrep(
     kernel.release(frontTranslated)
     kernel.release(extrudedSolid)
     kernel.release(backTranslated)
-    throw new Error(`[extrudeBrep] fuse failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+    throw new FaijsError('E_EXTRUDE_BREP_FUSE_FAILED', `[extrudeBrep] fuse failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
   }
 
   return result
@@ -975,7 +976,7 @@ export function loadBrep(
       return { solid: top, shape: applyFirstStepColor(shape, buffer) }
     }
     kernel.release(top)
-    throw new Error(
+    throw new FaijsError('E_LOAD_BREP_NO_SOLID',
       `[loadBrep] imported shape contains no solid sub-shapes ` +
       `(solidCount=0) — wireframe/surface/invalid shapes are not supported ` +
       `unless allowNonSolid is set`
@@ -1007,7 +1008,7 @@ export function loadBrep(
   const first = solids[0]
   if (!first) {
     kernel.release(top)
-    throw new Error(`[loadBrep] imported shape has 0 solid sub-shapes`)
+    throw new FaijsError('E_LOAD_BREP_NO_SOLID', `[loadBrep] imported shape has 0 solid sub-shapes`)
   }
   // 释放其余多余子形句柄（first 独立持有几何，剩下的子是 top 的子引用）
   for (const s of solids.slice(1)) {
@@ -1101,7 +1102,7 @@ export async function loadBrepAssembly(
 
   // 无叶零件（空/异常/纯 wireframe 文件）→ 报错暴露（不静默回退）。
   if (parts.length === 0) {
-    throw new Error('[loadBrepAssembly] imported STEP contains no solid leaf parts')
+    throw new FaijsError('E_LOAD_BREP_ASSEMBLY_NO_SOLID', '[loadBrepAssembly] imported STEP contains no solid leaf parts')
   }
 
   const assembly = toImportAssemblyNode(nodes, leafIndex)
@@ -1148,7 +1149,7 @@ export function loadBrepAssemblyNative(
   const solids = kernel.getSubShapes(top, 'solid')
   if (solids.length === 0) {
     kernel.release(top)
-    throw new Error('[loadBrepAssemblyNative] imported file contains no solid sub-shapes')
+    throw new FaijsError('E_LOAD_BREP_ASSEMBLY_NO_SOLID', '[loadBrepAssemblyNative] imported file contains no solid sub-shapes')
   }
   if (!solids.some((s) => s === top)) kernel.release(top)
 

@@ -11,6 +11,7 @@
 
 import * as opentypeModule from 'opentype.js'
 import type { Font } from 'opentype.js'
+import { FaijsError } from '../../api/faijs-error'
 
 /**
  * `opentype.js` publishes no `exports` map: it ships a UMD bundle (`main`) plus
@@ -102,7 +103,7 @@ export async function loadFont(
   try {
     font = opentype.parse(fontData)
   } catch (e) {
-    throw new Error(`Failed to parse font data: ${e instanceof Error ? e.message : String(e)}`, { cause: e })
+    throw new FaijsError('E_FONT_PARSE_FAILED', `Failed to parse font data: ${e instanceof Error ? e.message : String(e)}`, { cause: e })
   }
 
   FONT_REGISTER[fontFamily] = font
@@ -125,7 +126,7 @@ export async function ensureDefaultFont(): Promise<void> {
   if (getFont('default')) return
 
   if (!activeFontLoader) {
-    throw new Error(
+    throw new FaijsError('E_FONT_LOADER_NOT_SET',
       '[fontRegistry] No font loader set. ' +
       'Call setFontLoader() before using text functions. ' +
       'Browser: import browserFontLoader.ts; Node tests: use fontTestHelper.ts.',

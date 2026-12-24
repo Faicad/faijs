@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "bareThrowNewError": 208,
+  "bareThrowNewError": 70,
   "asUnknownAsInSrc": 445,
   "apiCoverageBaselineMax": {
     "core": {

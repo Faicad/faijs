@@ -22,6 +22,7 @@ import { solveConstraints } from './solvers/chain-solver'
 import { lowerEntities } from './lower'
 import { poseToAssemblyTransform } from './pose'
 import type { AssemblyVec3 } from './types'
+import { FaijsError } from '../faijs-error'
 
 /** 预览支持的约束类型（fixed 无位移语义 → 抛错；parallel/perpendicular → angle 糖）。 */
 export type PreviewConstraintType =
@@ -54,12 +55,12 @@ export function solvePreview(
   )
   const r = solveConstraints(['__ref', '__dep'], [constraint as SolverConstraint])
   if (!r.converged) {
-    throw new Error(
+    throw new FaijsError('E_ASSEMBLY_SOLVE_NOT_CONVERGED',
       `[assembly:preview] constraint did not converge; unsupported: ${r.unsupported.join(', ') || '(no detail)'}`,
     )
   }
   const pose = r.transforms.get('__dep')
-  if (!pose) throw new Error('[assembly:preview] dependent was not positioned')
+  if (!pose) throw new FaijsError('E_ASSEMBLY_PREVIEW_MISSING_POSE', '[assembly:preview] dependent was not positioned')
   return poseToAssemblyTransform(pose, depOrigin ?? [0, 0, 0], -1)
 }
 

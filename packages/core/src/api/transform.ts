@@ -41,6 +41,7 @@ import { rotationAffine, scalingAffine, translationAffine } from './pmi/affine'
 // 【缺省方向改造】平面法向提示随变换传播（translate/rotate_euler/scale/scale3d 同一漏斗）。
 import { rotateHintEuler, scaleHint } from './internal/plane-normal-hint'
 import type { BrepHandle } from '../brep/engine/types'
+import { FaijsError } from './faijs-error'
 
 /**
  * Validate translate parameters: `offset` must be a vec3.
@@ -71,7 +72,7 @@ export function assertRotateParams(params: Record<string, unknown>): void {
  */
 export function assertScaleParams(params: Record<string, unknown>): void {
   if (Array.isArray(params.factor)) {
-    throw new Error(
+    throw new FaijsError('E_SCALE_ARGS_FORM',
       '[faijs/args] scale: E_ARGS_FORM: uniform scaling takes a single number ' +
       '(scale(p, s, { center? })). Non-uniform scaling uses scale3d(p, [x,y,z]).',
     )
@@ -87,7 +88,7 @@ export function assertScaleParams(params: Record<string, unknown>): void {
  */
 export function assertScale3dParams(params: Record<string, unknown>): void {
   if (typeof params.factor === 'number') {
-    throw new Error(
+    throw new FaijsError('E_SCALE3D_ARGS_FORM',
       '[faijs/args] scale3d: E_ARGS_FORM: factor must be a vec3 [x, y, z]. ' +
       'Uniform scaling now uses scale(p, 2) (§4.6 裁决 2).',
     )
@@ -149,7 +150,7 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
   // L1 面：translateBrep/rotateBrep/scaleBrep/identityHashEvolution 只用 L1（D12）。
   const kernel = getBrepApi()
   const inputSolid = brepOf(input) as BrepHandle | undefined
-  if (inputSolid === undefined) throw new Error('[api/transform] input is not BREP')
+  if (inputSolid === undefined) throw new FaijsError('E_TRANSFORM_NO_BREP', '[api/transform] input is not BREP')
 
   // 静态双轨（无运行时 try-catch 回退——按引擎事实在执行前定轨）：
   // - occt（原生有 *WithHistory）→ 权威历史路径（产内核面映射 + roleTable）。
@@ -261,7 +262,7 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
 export const translate = defineOp({
   name: 'translate',
   brep: (input: Shape, params: Record<string, unknown>) => {
-    if (!input) throw new Error('[api/translate] no input geometry')
+    if (!input) throw new FaijsError('E_TRANSLATE_NO_INPUT', '[api/translate] no input geometry')
     assertTranslateParams(params)
     return transformBrep('translate', input, params)
   },
@@ -296,7 +297,7 @@ export const translate = defineOp({
 export const rotate_euler = defineOp({
   name: 'rotate_euler',
   brep: (input: Shape, params: Record<string, unknown>) => {
-    if (!input) throw new Error('[api/rotate_euler] no input geometry')
+    if (!input) throw new FaijsError('E_ROTATE_EULER_NO_INPUT', '[api/rotate_euler] no input geometry')
     assertRotateParams(params)
     return transformBrep('rotate_euler', input, params)
   },
@@ -331,7 +332,7 @@ export const rotate_euler = defineOp({
 export const scale = defineOp({
   name: 'scale',
   brep: (input: Shape, params: Record<string, unknown>) => {
-    if (!input) throw new Error('[api/scale] no input geometry')
+    if (!input) throw new FaijsError('E_SCALE_NO_INPUT', '[api/scale] no input geometry')
     assertScaleParams(params)
     return transformBrep('scale', input, params)
   },
@@ -370,7 +371,7 @@ export const scale = defineOp({
 export const scale3d = defineOp({
   name: 'scale3d',
   brep: (input: Shape, params: Record<string, unknown>) => {
-    if (!input) throw new Error('[api/scale3d] no input geometry')
+    if (!input) throw new FaijsError('E_SCALE3D_NO_INPUT', '[api/scale3d] no input geometry')
     assertScale3dParams(params)
     return transformBrep('scale3d', input, params)
   },

@@ -27,13 +27,13 @@ import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { assertClosedBrepWire } from '../internal/contour-closure'
-import { faijsError } from '../faijs-error'
+import { FaijsError, faijsError } from '../faijs-error'
 
 /** 输入 Shape → 内核句柄（无 BREP 槽报错）。判空用 undefined 比较：句柄可为 0。 */
 function handleOf(shape: Shape, op: string, which: string): BrepHandle {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) {
-    throw new Error(`E_${op.toUpperCase()}_NO_BREP: ${op} requires a BREP handle for ${which} (mesh-only shape has none)`)
+    throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} requires a BREP handle for ${which} (mesh-only shape has none)`)
   }
   return h
 }

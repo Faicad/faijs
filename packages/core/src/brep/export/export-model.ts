@@ -236,7 +236,7 @@ function rewriteStepUnitEntities(stepText: string, unit: UnitName): string {
   //    `LENGTH_UNIT()` 与 `NAMED_UNIT(*)` 自带的括号，整段永远匹配不上。
   const siDecl = out.match(/#(\d+)\s*=\s*\([^;]*?SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)[^;]*?\)\s*;/)
   if (!siDecl) {
-    throw new Error(`[export/step] no SI_UNIT(.MILLI.,.METRE.) entity found; cannot rewrite declaration to ${name}`)
+    throw new FaijsError('E_EXPORT_STEP_MISSING_UNIT', `[export/step] no SI_UNIT(.MILLI.,.METRE.) entity found; cannot rewrite declaration to ${name}`)
   }
 
   // 3) 把**全部** SI_UNIT(.MILLI.,.METRE.) 换成 CONVERSION_BASED_UNIT（各 context
@@ -292,7 +292,7 @@ function build3mfModelXml(entries: ExportEntry[], unit: UnitName, scale: number,
   const unitAttr = UNIT_NAME_TO_3MF[unit]
   if (!unitAttr) {
     // 调用方（exportModel）保证 unit 已成对回落；直接到这里 = 内部错误。
-    throw new Error(`[export/3mf] unit ${unit} has no 3MF enum value`)
+    throw new FaijsError('E_EXPORT_3MF_BAD_UNIT', `[export/3mf] unit ${unit} has no 3MF enum value`)
   }
   const objs: string[] = []
   const mats: string[] = []
@@ -439,6 +439,7 @@ function hexColor(c: readonly [number, number, number]): string {
 
 export { transformToMatrix12 } from './transform12'
 import { scaleTransform, transformToMatrix12 } from './transform12'
+import { FaijsError } from '../../api/faijs-error'
 
 /**
  * ExportEntry → StepExportEntry 的递归映射器（step 分支同步/异步共用，单一真源）。
@@ -526,7 +527,7 @@ export function exportModelSync(
   format: ExportFormat,
   opts?: ExportOptions,
 ): ArrayBuffer {
-  if (entries.length === 0) throw new Error('[export] no exportable entries')
+  if (entries.length === 0) throw new FaijsError('E_EXPORT_NO_ENTRIES', '[export] no exportable entries')
 
   let unit = opts?.unit ?? 'mm'
   if (format === '3mf' && !UNIT_NAME_TO_3MF[unit]) unit = 'mm'
@@ -557,7 +558,7 @@ export function exportModelSync(
       return out
     }
     const bufs = flatten(entries, null)
-    if (bufs.length === 0) throw new Error('[export/stl] no mesh entries')
+    if (bufs.length === 0) throw new FaijsError('E_EXPORT_STL_NO_MESH', '[export/stl] no mesh entries')
     if (bufs.length === 1) return buildStlBufferFromMesh(bufs[0]!.pos, bufs[0]!.idx)
     const totalTris = bufs.reduce((n, b) => n + b.idx.length / 3, 0)
     const mergedPos = new Float32Array(bufs.reduce((n, b) => n + b.pos.length, 0))
@@ -617,7 +618,7 @@ export function exportModelSync(
     return build3mfBuffer(build3mfModelXml(entries, unit, scale, opts?.printConfig, opts?.fileMeta))
   }
 
-  throw new Error(`[export] unsupported format: ${format}`)
+  throw new FaijsError('E_EXPORT_UNSUPPORTED_FORMAT', `[export] unsupported format: ${format}`)
 }
 
 /**
@@ -634,7 +635,7 @@ export async function exportModel(
   format: ExportFormat,
   opts?: ExportOptions,
 ): Promise<ArrayBuffer> {
-  if (entries.length === 0) throw new Error('[export] no exportable entries')
+  if (entries.length === 0) throw new FaijsError('E_EXPORT_NO_ENTRIES', '[export] no exportable entries')
 
   let unit = opts?.unit ?? 'mm'
 
@@ -653,7 +654,7 @@ export async function exportModel(
       if (!e.mesh) continue // STL 只吃 mesh；solid 条目由宿主先三角化
       parts.push(buildStlBufferFromMesh(scalePositions(e.mesh.positions, scale), e.mesh.indices))
     }
-    if (parts.length === 0) throw new Error('[export/stl] no mesh entries')
+    if (parts.length === 0) throw new FaijsError('E_EXPORT_STL_NO_MESH', '[export/stl] no mesh entries')
     if (parts.length === 1) return parts[0]!
     // 多 mesh：合并顶点后再写（binary STL 无对象概念，多实体合一个 soup）。
     const bufs = entries.filter((e) => e.mesh).map((e) => {
@@ -705,7 +706,7 @@ export async function exportModel(
     return build3mfBuffer(build3mfModelXml(entries, unit, scale, opts?.printConfig, opts?.fileMeta))
   }
 
-  throw new Error(`[export] unsupported format: ${format}`)
+  throw new FaijsError('E_EXPORT_UNSUPPORTED_FORMAT', `[export] unsupported format: ${format}`)
 }
 
 /**

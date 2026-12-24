@@ -36,6 +36,7 @@ import type { SvgTransform } from '../../primitives/svg/svg-path'
 import { makeLine2d, makeBezier2d, makeArc2dThreePoints, type Curve2dObj } from '../../geometry2d/curve2d'
 import { Blueprint } from '../../geometry2d/blueprint'
 import { assembleWire } from '../../geometry2d/bridge/lift-on-plane'
+import { FaijsError } from '../../api/faijs-error'
 
 export { parseSvgNaturalSize }
 
@@ -526,7 +527,7 @@ export function svgToSolid(
   // 1. 提取所有 path d
   const pathDs = extractSvgPaths(svgString)
   if (pathDs.length === 0) {
-    throw new Error('[svgToSolid] No path elements found in SVG')
+    throw new FaijsError('E_SVG_TO_SOLID_NO_PATHS', '[svgToSolid] No path elements found in SVG')
   }
 
   // 2. 解析每条 path → wires
@@ -537,7 +538,7 @@ export function svgToSolid(
   }
 
   if (allSubpaths.length === 0) {
-    throw new Error('[svgToSolid] No closed subpaths generated from SVG paths')
+    throw new FaijsError('E_SVG_TO_SOLID_NO_CLOSED_SUBPATHS', '[svgToSolid] No closed subpaths generated from SVG paths')
   }
 
   // 2.5. 应用 <g transform> 变换（如果有）
@@ -600,7 +601,7 @@ export function svgToSolid(
   }
 
   if (solids.length === 0) {
-    throw new Error('[svgToSolid] No solids generated from SVG')
+    throw new FaijsError('E_SVG_TO_SOLID_NO_SOLIDS', '[svgToSolid] No solids generated from SVG')
   }
 
   // 6. Fuse 所有 solid —— 一次 `fuseAll`，不再链式逐对

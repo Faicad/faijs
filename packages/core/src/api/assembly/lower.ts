@@ -16,6 +16,7 @@ import type { ResolvedFaceGeometry } from '../topo-resolve'
 import type { AssemblyVec3, EntityRef, StructuralConstraint } from './types'
 import { resolveAngleConstraintRad } from './types'
 import { resolveFaceGeometryOfRef, resolveSolverEntity, type EntityResolutionEnv } from './entities'
+import { FaijsError } from '../faijs-error'
 
 /**
  * 面 → 有向轴实体（§3.7.2 轴编码）。flip=true 取内法向（贴合语义）。
@@ -75,7 +76,7 @@ export function lowerEntities(
       const kindA = a.entity.type
       const kindB = b.entity.type
       if (kindA !== 'plane' || kindB !== 'plane') {
-        throw new Error(
+        throw new FaijsError('E_ASSEMBLY_LOWER_REQUIRES_PLANES',
           `[assembly:lower] ${type} requires plane entities on both sides, got ${kindA}/${kindB}`,
         )
       }
@@ -110,7 +111,7 @@ export function lowerEntities(
     }
     default:
       // TS 穷尽分支防御：JS 调用方可能传越界字符串（fixed/parallel/perpendicular/其他）
-      throw new Error(
+      throw new FaijsError('E_ASSEMBLY_LOWER_UNSUPPORTED_CONSTRAINT',
         `[assembly:lower] unsupported constraint type for lowerEntities: ${String(type)} ` +
           `(fixed has no displacement semantics; parallel/perpendicular use 'angle' 0/90)`,
       )
@@ -179,7 +180,7 @@ export function lowerStructuralConstraint(c: StructuralConstraint, env: EntityRe
       // 世界锚定 unary 无 brepjs chain 等效（chain 无「子实体 ↔ 世界字面系」概念）。
       // 主路径是 solver:'global'（global-solver 原生处理这三类）；chain 上明确报错，
       // 绝不静默降级为错误的定位语义。
-      throw new Error(
+      throw new FaijsError('E_ASSEMBLY_LOWER_REQUIRES_GLOBAL_SOLVER',
         `[assembly:lower] ${c.type} is only supported by the 'global' solver; set { solver: 'global' }`,
       )
   }

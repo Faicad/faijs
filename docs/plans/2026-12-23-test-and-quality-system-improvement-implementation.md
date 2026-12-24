@@ -210,3 +210,11 @@
 - **矩阵暴露并修复的真缺陷**：`torus(-1, -999, 0)` 曾因 `primitiveFns.ts` 缺参数守卫直接进 OCCT 病态几何挂死，已补 `torusBrep`/`ellipsoidBrep`/`makeBaseBoxBrep` 正值守卫；同时补 `helix`/`loft`/`shell`/`sweepRaw`/`convexHull`/`thread`/`locate`/`generalNoteLines`/`viewCamera`/`joints` 三函数/`explainSelector`/`explainSelection`/`faceNormal`/`asset` 的参数守卫与带码拒绝。
 - `scripts/api-surface-snapshot.json` 刷新：`FaijsError`/`faijsError` 的 `options` 新增可选 `op?: string`（向后兼容扩展），并补入远端新增的 `./op-alias`、`./deprecated-op-names` 两个子路径。
 - **未解决（如实保留）**：裸 `throw new Error` 仍余 208 处（后续按 ≤80 → 0 收敛）；部分业务失败返回内核原生码（如 `INVALID_SHAPE_ID`）而非 `E_` 前缀，且 `hint` 未对全部存量逐条补齐；「测试 0 处断言整句错误文案」未全量审计。
+
+### 16.1 批次 A 续作：裸 Error 第二阶段收敛（208 → 70，达成 ≤80）
+
+- 将 `packages/core/src/brep/**`（11 文件 51 处）与 `api/assembly/**`（11 文件 28 处）整目录收敛，另收敛 `align` / `appearance` / `curve-sketch` / `extrude` / `screw` / `transform` / `boolean-op` / `feature-repair` / `solid-offset` / `surface-face` / `surface` / `wire-on` / `measure-query` / `half-space` 共 14 文件 59 处，合计 **36 文件 138 处** 改为 `new FaijsError(code, ...)`；**message 逐字保留**（不改变既有文案断言），结构化 `.code` 补齐（含动态码如 `` `E_${op.toUpperCase()}_NO_BREP` ``）。
+- 新增稳定错误码覆盖 BREP 内核/导出/文本/SVG/DXF/引擎注册、装配约束与求解、对齐/外观/曲线草图/挤出/螺钉/变换/曲面/线面构造等各族。
+- 白名单 74 文件 208 处 → **38 文件 70 处**；`scripts/quality-budgets.json` 的 `bareThrowNewError` 收紧为 **70**。
+- 验证：`gen-bare-error-allowlist` 与 `check-quality-budgets` 绿；`typecheck-all` 13/13；改动文件 eslint 0 error；受影响定向回归 35 文件共 485 通过 / 2 skip（含全 op 故障注入矩阵 224 op × 3 类、curve-sketch 契约、screw、extrude、assembly/joints、brep-ops、export/step、svg/text、dxf、place/mirror/measure 等）。
+- **未解决（如实保留）**：裸 `throw new Error` 仍余 70 处（目标 0，集中在 `appearance`/`cadquery-selectors`/`extrude` 余项/`pattern`/`fai`/`view`/`internal` 等）；`hint` 尚未逐条补齐；内核原生码统一 `E_` 前缀与整句文案断言审计仍待后续。

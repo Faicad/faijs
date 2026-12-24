@@ -19,6 +19,7 @@ import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
+import { FaijsError } from './faijs-error'
 
 /** BREP 路径：threadBrep + fuse 构造精确螺纹螺钉 + 三角化 + fromBrep 登记。 */
 async function screwBrep(params: Record<string, unknown>): Promise<Shape> {
@@ -149,33 +150,33 @@ export function assertScrewParams(params: Record<string, unknown>): void {
     // thread series — legacy spec selectors and pitch overrides are mutexed.
     const resolved = parseThreadSpec(params.spec)
     if (resolved.system === 'pipe') {
-      throw new Error(
+      throw new FaijsError('E_SCREW_UNSUPPORTED_THREAD_SPEC',
         "[api/screw] E_ARG: pipe thread specs ('PT…'/'R…'/'Rc…') are not supported by screw — metric/imperial only.",
       )
     }
     if (params.system !== undefined || params.specIdx !== undefined) {
-      throw new Error(
+      throw new FaijsError('E_SCREW_CONFLICTING_SPEC',
         '[api/screw] E_ARG: `spec` cannot be combined with `system`/`specIdx` — use either the descriptive spec string or the legacy pair, not both.',
       )
     }
     if (params.pitchCustom !== undefined) {
-      throw new Error(
+      throw new FaijsError('E_SCREW_CONFLICTING_PITCH',
         "[api/screw] E_ARG: `spec` cannot be combined with `pitchCustom` — put the pitch in the spec string ('M16×1.5') instead.",
       )
     }
     const thread = params.thread
     if (thread !== undefined && thread !== 'none') {
-      throw new Error(
+      throw new FaijsError('E_SCREW_CONFLICTING_THREAD',
         `[api/screw] E_ARG: \`spec\` cannot be combined with thread:'${String(thread)}' — the spec string is the single source of the thread series; only thread:'none' (unthreaded shank) may accompany it.`,
       )
     }
   } else if (typeof params.system !== 'string' || typeof params.specIdx !== 'number') {
-    throw new Error(
+    throw new FaijsError('E_SCREW_BAD_SYSTEM_SPECIDX',
       `[api/screw] system (string) and specIdx (number) are required, got system=${JSON.stringify(params.system)}, specIdx=${JSON.stringify(params.specIdx)}`,
     )
   }
   if (typeof params.length !== 'number' || !Number.isFinite(params.length)) {
-    throw new Error(`[api/screw] length must be a finite number, got ${JSON.stringify(params.length)}`)
+    throw new FaijsError('E_SCREW_BAD_LENGTH', `[api/screw] length must be a finite number, got ${JSON.stringify(params.length)}`)
   }
 }
 

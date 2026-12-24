@@ -44,7 +44,7 @@ import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { FaceTopoRef } from '../topology/naming'
 import { assertNonZeroSolidCount } from './internal/contour-closure'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 /**
 
@@ -652,11 +652,11 @@ function projectedRange(min: readonly number[], max: readonly number[], dir: Vec
 export const extrude = defineOp({
   name: 'extrude',
   brep: async (input: Shape, params: unknown): Promise<Shape> => {
-    if (!input) throw new Error('[api/extrude] no input geometry')
+    if (!input) throw new FaijsError('E_EXTRUDE_NO_INPUT', '[api/extrude] no input geometry')
     // Phase 3 执行前预检：1D 曲线（wire / helix / sketch as:'wire'）不是面，不得落进
     // 内核深层才报「操作失败」——维度不符在调用内核前明确拒绝（1D 判别位 kind='curve'）。
     if (isWireLike(input)) {
-      throw new Error(extrudeNeedsFaceMessage(input))
+      throw new FaijsError('E_EXTRUDE_INPUT_NOT_FACE', extrudeNeedsFaceMessage(input))
     }
     const o = normalizeExtrudeOptions(params)
     assertExtrudeOptions(o)
@@ -670,7 +670,7 @@ export const extrude = defineOp({
       const kernel = getBrepApi()
       const inputSolid = brepOf(input) as BrepHandle | undefined
       const baseSolid = brepOf(o.baseFeature!) as BrepHandle | undefined
-      if (inputSolid === undefined) throw new Error('[api/extrude] through path: input is not BREP')
+      if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] through path: input is not BREP')
       if (baseSolid === undefined) throw faijsError('E_EXTRUDE_CUT_NO_BASE', 'combine:"cut" baseFeature is not BREP')
       const t = normalizeThroughOption(o.through)
       const inBb = getSolidBoundingBox(kernel, inputSolid)
@@ -695,7 +695,7 @@ export const extrude = defineOp({
     if (o.upTo !== undefined) {
       const kernel = getBrepApi()
       const inputSolid = brepOf(input) as BrepHandle | undefined
-      if (inputSolid === undefined) throw new Error('[api/extrude] input is not BREP')
+      if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] input is not BREP')
       const solid = o.backwardUpTo !== undefined
         ? extrudeBidirectionalUpTo(kernel, inputSolid, o, normal)
         : extrudeUpToSolid(kernel, inputSolid, o)
@@ -715,7 +715,7 @@ export const extrude = defineOp({
     if (o.backwardUpTo !== undefined) {
       const kernel = getBrepApi()
       const inputSolid = brepOf(input) as BrepHandle | undefined
-      if (inputSolid === undefined) throw new Error('[api/extrude] input is not BREP')
+      if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] input is not BREP')
       const solid = extrudeBidirectionalUpTo(kernel, inputSolid, o, normal)
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
       return fromBrep(solidToShape(kernel, solid), {
@@ -728,7 +728,7 @@ export const extrude = defineOp({
     if (o.both === true) {
       const kernel = getBrepApi()
       const inputSolid = brepOf(input) as BrepHandle | undefined
-      if (inputSolid === undefined) throw new Error('[api/extrude] both path: input is not BREP')
+      if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] both path: input is not BREP')
       const half = Math.abs(o.length!) / 2
       const solid = extrudeRangeKernel(kernel, inputSolid, normal, half, half)
       const inBb = getSolidBoundingBox(kernel, inputSolid)
@@ -755,7 +755,7 @@ export const extrude = defineOp({
     if (backwardLen > 0) {
       const kernel = getBrepApi()
       const faceHandle = brepOf(input) as BrepHandle | undefined
-      if (faceHandle === undefined) throw new Error('[api/extrude] bidirectional path: input is not BREP')
+      if (faceHandle === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] bidirectional path: input is not BREP')
       const solid = extrudeRangeKernel(kernel, faceHandle, normal, forwardLen, backwardLen)
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
       result = wrapExtrudedSolid(kernel, solid, normal)
@@ -792,7 +792,7 @@ export const extrude = defineOp({
           evolutionSource: { hash: decoded.hash, edges: decoded.edges, caps: decoded.caps },
         })
       } else if (engineId === 'brepkit') {
-        if (profileHandle === undefined) throw new Error('[api/extrude] brepkit path: input is not BREP')
+        if (profileHandle === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] brepkit path: input is not BREP')
         const solid = kernel.extrude(profileHandle, v[0]!, v[1]!, v[2]!)
         if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
         result = fromBrep(solidToShape(kernel, solid), { solid })

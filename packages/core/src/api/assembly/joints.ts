@@ -46,6 +46,7 @@ import type { AssemblyTransform } from '../../runtime-state'
 import type { AssemblyVec3 } from './types'
 import type { AnglePairs } from '../../units'
 import { assertArray } from '../assert'
+import { FaijsError } from '../faijs-error'
 
 // ── JointSpec（.faijs 可序列化子集）──
 
@@ -132,10 +133,10 @@ export function buildJoint(spec: JointSpec): Joint {
     case 'cylindrical':
     case 'planar':
     case 'spherical':
-      throw new Error(`[assembly] joint type '${spec.type}' is not supported yet; per-DOF ranges pending`)
+      throw new FaijsError('E_JOINT_TYPE_UNSUPPORTED', `[assembly] joint type '${spec.type}' is not supported yet; per-DOF ranges pending`)
     default: {
       const exhaustive: never = spec.type
-      throw new Error(`[assembly] unknown joint type '${String(exhaustive)}'`)
+      throw new FaijsError('E_JOINT_TYPE_UNKNOWN', `[assembly] unknown joint type '${String(exhaustive)}'`)
     }
   }
   if (spec.offset) {
@@ -179,7 +180,7 @@ export function buildJoint(spec: JointSpec): Joint {
 export function buildKinematicTree(memberNames: string[], joints: JointSpec[]): AssemblyNode {
   memberNames.forEach((name, i) => {
     if (!name) {
-      throw new Error(
+      throw new FaijsError('E_ASSEMBLY_MEMBER_EMPTY_NAME',
         `[assembly] member at index ${i} has an empty name — members are referenced by name in joints`,
       )
     }
@@ -188,17 +189,17 @@ export function buildKinematicTree(memberNames: string[], joints: JointSpec[]): 
   const driven = new Set<string>()
   for (const j of joints) {
     if (!memberSet.has(String(j.parent))) {
-      throw new Error(
+      throw new FaijsError('E_JOINT_PARENT_NOT_MEMBER',
         `[assembly] joint parent '${String(j.parent)}' is not a member — members: ${memberNames.join(', ')}`,
       )
     }
     if (!memberSet.has(String(j.child))) {
-      throw new Error(
+      throw new FaijsError('E_JOINT_CHILD_NOT_MEMBER',
         `[assembly] joint child '${String(j.child)}' is not a member — members: ${memberNames.join(', ')}`,
       )
     }
     if (driven.has(String(j.child))) {
-      throw new Error(
+      throw new FaijsError('E_JOINT_CHILD_DUPLICATE',
         `[assembly] joint child '${String(j.child)}' is driven by more than one joint — each child must be driven by exactly one joint`,
       )
     }
@@ -271,7 +272,7 @@ export function solveKinematics(
     const jointChildren = new Set(joints.map((j) => String(j.child)))
     for (const key of Object.keys(drive)) {
       if (!jointChildren.has(key)) {
-        throw new Error(
+        throw new FaijsError('E_JOINT_UNKNOWN_DRIVE_KEY',
           `[assembly] drive key '${key}' does not name a joint child — joint children: ${[...jointChildren].join(', ')}`,
         )
       }

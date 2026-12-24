@@ -21,6 +21,7 @@ import { fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
+import { FaijsError } from './faijs-error'
 
 /** `cad.interpolateSurface` / `cad.surface` 参数（行优先点阵）。 */
 export interface SurfaceOptions {
@@ -39,19 +40,19 @@ export type InterpolateSurfaceOptions = SurfaceOptions
 function interpolateSurfaceBrep(opts: SurfaceOptions, op: string, code: string): Shape {
   const { points, rows, cols } = opts ?? ({} as SurfaceOptions)
   if (!Array.isArray(points) || points.length === 0) {
-    throw new Error(`E_${code}_NO_POINTS: ${op} requires a non-empty point grid`)
+    throw new FaijsError(`E_${code}_NO_POINTS`, `E_${code}_NO_POINTS: ${op} requires a non-empty point grid`)
   }
   if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 2 || cols < 2) {
-    throw new Error(`E_${code}_BAD_SHAPE: ${op}.rows / ${op}.cols must be integers >= 2`)
+    throw new FaijsError(`E_${code}_BAD_SHAPE`, `E_${code}_BAD_SHAPE: ${op}.rows / ${op}.cols must be integers >= 2`)
   }
   if (points.length !== rows * cols) {
-    throw new Error(
+    throw new FaijsError(`E_${code}_POINT_COUNT`,
       `E_${code}_POINT_COUNT: expected rows*cols = ${rows * cols} points, got ${points.length}`,
     )
   }
   for (const p of points) {
     if (!Array.isArray(p) || p.length !== 3 || !p.every((v) => typeof v === 'number' && Number.isFinite(v))) {
-      throw new Error(`E_${code}_BAD_POINT: each point must be a finite [x, y, z] triple`)
+      throw new FaijsError(`E_${code}_BAD_POINT`, `E_${code}_BAD_POINT: each point must be a finite [x, y, z] triple`)
     }
   }
   const kernel = getBrepApi()

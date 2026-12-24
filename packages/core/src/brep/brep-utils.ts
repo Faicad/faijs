@@ -5,6 +5,7 @@
 import type { BrepHandle } from './engine/types'
 import type { BrepEngineApi } from './engine/primitives'
 import type { Vec3 } from '../shape/types'
+import { FaijsError } from '../api/faijs-error'
 
 /**
  * Whether a BREP handle is a compound (a boolean may legally return one).
@@ -75,6 +76,6 @@ export function getSolidBoundingBox(kernel: BrepEngineApi, solid: BrepHandle): {
   } catch (err) {
     // 两种方式都失败 → 上报并抛错（不再静默返回默认 bbox）
     console.error('[getSolidBoundingBox] both getBoundingBox attempts failed for solid:', err)
-    throw new Error(`[getSolidBoundingBox] failed to compute bounding box for solid`, { cause: err })
+    throw new FaijsError('E_BOUNDING_BOX_FAILED', `[getSolidBoundingBox] failed to compute bounding box for solid`, { cause: err })
   }
 }

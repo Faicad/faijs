@@ -14,6 +14,7 @@
 import type { Shape } from '../shape/types'
 import { getBackends } from '../runtime-state'
 import { fromBrep } from '../shape'
+import { FaijsError } from '../api/faijs-error'
 
 /** 结构化内核接口（不 import occt-wasm，只做结构匹配，避免 heavy 依赖） */
 interface MeshableKernel {
@@ -47,7 +48,7 @@ function rawKernelOrNull(): unknown {
 function requireRawKernel(): unknown {
   const kernel = rawKernelOrNull()
   if (!kernel) {
-    throw new Error(
+    throw new FaijsError('E_BREP_KERNEL_NOT_AVAILABLE',
       '[faijs/bridge] BREP kernel not available: tessellating a handle requires an initialized kernel',
     )
   }
@@ -78,7 +79,7 @@ function requireRawKernel(): unknown {
 export function getBrepApi(): import('./engine/primitives').OcctBrepEngineApi {
   const kernel = rawKernelOrNull()
   if (!kernel) {
-    throw new Error(
+    throw new FaijsError('E_BREP_ENGINE_NOT_AVAILABLE',
       '[faijs/bridge] BREP engine API not available: BREP operations require an initialized engine',
     )
   }
@@ -139,7 +140,7 @@ function isHandleLike(v: unknown): boolean {
  */
 function requireHandle(handle: unknown, caller: string): void {
   if (!isHandleLike(handle)) {
-    throw new Error(
+    throw new FaijsError('E_BAD_HANDLE',
       `[faijs/bridge] ${caller}: E_BAD_HANDLE: expected an OCCT handle (numeric id or ` +
         `__occtWasm-tagged object); got ${handle === null ? 'null' : typeof handle}. ` +
         `Plain data records must not be tessellated as handles.`,
