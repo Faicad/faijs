@@ -168,7 +168,7 @@ export interface TerminalShape {
 
 **全位置禁止（2026-12-11 控制流收窄）**：`if`／`else` 之外的全部控制流——`for`／`for-in`／`for-of`／`while`／`do-while`／`switch`／`try`／`catch`／`finally`／`throw`／`labeled`／`break`／`continue`——在**每个 AST 位置**（顶层、函数体、comprehension/箭头体）一律拒绝，与 security policy 档位无关；另有动态 `import()`、`eval`／`new Function`／`new`、`export`。越界一律报诊断码 `E_CONTROL_FLOW` / `E_SYNTAX` / `E_VALUE` / `E_REFERENCE` / `E_IMPORT` / `E_ARG`，由 `check()` 透传。
 
-**允许**：顶层 `import`（第三方库，非控制流）、顶层函数定义、`if`／`else` 块（顶层与函数体均可）、数组生成走 comprehension（`map`／`filter`／`flatMap` 箭头）、**本机函数调用**（callee 是脚本自身函数集的裸标识符，四种形式：赋值／重赋值／解构／副作用）、**位置实参为完整表达式**（字面量 `cad.box(10, 20, 30)`、成员访问 `cad.hem(p0.solid, …)`、多个对象实参原样保留——不覆盖不合并）、**运行时表达式**（参数值里的 `ExprIR`，由 JS 引擎求值而非折叠）、可静态折叠的表达式（二元／模板字符串／三元）、任意 callee 解构、成员方法链（`asm1.add_constraint({ … })`）。
+**允许**：顶层 `import`（第三方库，非控制流）、顶层函数定义、`if`／`else` 块（顶层与函数体均可）、数组生成走 comprehension（`map`／`filter`／`flatMap` 箭头；回调限表达式体纯数据或同步纯函数，回调内调用 `cad.*` 等已注册命名空间 op 属隐式控制流，`check()` 与执行期统一报 `E_CONTROL_FLOW`，几何数组须平铺语句后收进数组字面量；机器可读能力矩阵见 `packages/core/src/lang/syntax-capabilities.ts`）、**本机函数调用**（callee 是脚本自身函数集的裸标识符，四种形式：赋值／重赋值／解构／副作用）、**位置实参为完整表达式**（字面量 `cad.box(10, 20, 30)`、成员访问 `cad.hem(p0.solid, …)`、多个对象实参原样保留——不覆盖不合并）、**运行时表达式**（参数值里的 `ExprIR`，由 JS 引擎求值而非折叠）、可静态折叠的表达式（二元／模板字符串／三元）、任意 callee 解构、成员方法链（`asm1.add_constraint({ … })`）。
 
 **函数体不透明**：体内仅允许 `if`／`else`（2026-12-11 收窄——循环／switch／try／跳转语句全位置拒绝，函数体不可能死循环）；`eval`／`new`／动态 `import()`／`import`／`export`／`class`／`with` 依旧禁止，且体内不得调用另一个本机函数（v1）。本机调用按「位置 + 按名」ABI 绑定：位置实参映射前 `M` 个形参，末尾对象的键按名映射剩余形参（未知键或占用冲突 → `E_ARG`），未绑定形参为 `undefined`。编辑函数体经 `bodyHash` 内容键使所有调用者失效（§7.5）。
 

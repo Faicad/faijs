@@ -38,13 +38,17 @@ function sha256Short(s) {
  * TS `checker.typeToString` emits `import("C:/checkout/packages/core/src/index").Foo` with an
  * absolute path; without this normalization every clone at a different drive/root produces
  * hundreds of fake E_API_SIGNATURE_CHANGED diffs (GOTCHA: snapshot must be path-invariant).
+ * TS also assigns process-local numeric IDs to unique-symbol private names (`__@dispose@4758`);
+ * normalize those to `__@dispose@<ID>` so snapshots are deterministic across processes.
  */
 export function normalizeSignaturePaths(s) {
-  return s.replace(/import\("([^"]+)"\)/g, (match, p) => {
-    const posix = p.replace(/\\/g, '/')
-    const m = posix.match(/^(?:[A-Za-z]:\/|\/)[^"]*?\/((?:packages|node_modules)\/[^"]+)$/)
-    return m ? `import("<ROOT>/${m[1]}")` : match
-  })
+  return s
+    .replace(/import\("([^"]+)"\)/g, (match, p) => {
+      const posix = p.replace(/\\/g, '/')
+      const m = posix.match(/^(?:[A-Za-z]:\/|\/)[^"]*?\/((?:packages|node_modules)\/[^"]+)$/)
+      return m ? `import("<ROOT>/${m[1]}")` : match
+    })
+    .replace(/__@dispose@\d+/g, '__@dispose@<ID>')
 }
 
 function normText(s) {
@@ -315,6 +319,11 @@ function selfTest() {
   const b = normalizeSignaturePaths('import("C:/my/faijs/packages/core/src/index").Foo')
   if (a !== b || !a.includes('import("<ROOT>/packages/core/src/index").Foo')) {
     throw new Error('absolute checkout path leaked into signature snapshot')
+  }
+  const d1 = normalizeSignaturePaths('__@dispose@4758() => void')
+  const d2 = normalizeSignaturePaths('__@dispose@4759() => void')
+  if (d1 !== d2 || !d1.includes('__@dispose@<ID>')) {
+    throw new Error('TS process-local private symbol id leaked into signature snapshot')
   }
 
   const tmp = fs.mkdtempSync(path.join(process.env.TEMP || '/tmp', 'faijs-api-snap-selftest-'))

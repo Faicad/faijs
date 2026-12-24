@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/api-contract.md
 api-contract.md: aef9294b0f2d769703b8305f6bd1885eaeeba47b
-api-contract.zh.md: cac4ffb3f394ea70a1341ce2e2733530ee2477fa
+api-contract.zh.md: d3aa4873166f1a91f17d69ef4e8caedf9b1989a9

@@ -61,7 +61,7 @@
 
 | 禁止 | 诊断 |
 |---|---|
-| **`if`／`else` 之外的全部控制流** | `for` / `for-in` / `for-of` / `while` / `do-while` / `switch` / `try` / `catch` / `finally` / `throw` / `labeled` / `break` / `continue` —— 顶层、函数体、箭头块体一律 `E_CONTROL_FLOW`，与 security policy 档位无关；数组生成走 comprehension（`map` / `filter` / `flatMap`） |
+| **`if`／`else` 之外的全部控制流** | `for` / `for-in` / `for-of` / `while` / `do-while` / `switch` / `try` / `catch` / `finally` / `throw` / `labeled` / `break` / `continue` —— 顶层、函数体、箭头块体一律 `E_CONTROL_FLOW`，与 security policy 档位无关；数组生成走 comprehension（`map` / `filter` / `flatMap`，回调限表达式体纯数据或同步纯函数；回调内调用 `cad.*` 等命名空间 op 一律 `E_CONTROL_FLOW`，静态与执行同码；能力矩阵见 `packages/core/src/lang/syntax-capabilities.ts`） |
 | 动态 `import()` | `E_IMPORT` —— 控制流构造 |
 | `eval` / `new Function` / `new` | `E_SYNTAX` —— 安全红线（函数体内同样拒绝） |
 | `export` | `E_SYNTAX` —— 声明输出是引擎的事 |

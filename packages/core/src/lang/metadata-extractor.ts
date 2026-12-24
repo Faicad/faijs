@@ -22,6 +22,7 @@ import type { HostArg, HostCallRef, HostRef } from './host-arg'
 import { matchKeepCall, matchMisplacedKeepCall } from './keep-statement'
 import { isHostVarRef, isHostParamRef, isHostCallRef, isHostExprRef } from './host-arg'
 import { ParseError } from './parse-error'
+import { HOF_WITH_CALLBACK } from './syntax-capabilities'
 import { fnv1a32 } from './fnv-hash'
 import { scanSource, isSafeGlobalIdent, type SecurityPolicy, type SecurityViolation } from './security-scanner'
 import type { OpArgKeySpec, OpTaggedArgKeySpec } from './arg-key-spec'
@@ -1630,7 +1631,7 @@ function parseObjectValue(node: ASTNode, ctx: ValueParseCtx, path: string | null
     if (prop.type === 'SpreadElement') {
       const r = tryFoldConstExpr(prop.argument, ctx.symbols)
       if (!r.ok || typeof r.value !== 'object' || r.value === null || Array.isArray(r.value)) {
-        throw new ParseError('cannot statically evaluate object spread in args', line, 'E_VALUE')
+        throw new ParseError('cannot statically evaluate object spread in args', userLineOf(node, ctx.lineOffset ?? 0), 'E_VALUE')
       }
       ctx.computed.value = true
       Object.assign(obj, r.value as Record<string, unknown>)
@@ -2361,7 +2362,11 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
   // 控制流收窄（2026-12-11）：主解析成功后、一切分类之前，全 AST 无条件扫描禁用构造。
   // 这是语言面门禁（与 security policy 无关）：check / execute / append / 模块 import
   // 四入口都经 extractMetadata，此处是唯一咽喉点。
-  assertNoBannedControlFlow(ast, lineOffset)
+  assertNoBannedControlFlow(
+    ast,
+    lineOffset,
+    new Set([...securityOpts.knownNames, ...(options?.nsNames ?? [])]),
+  )
 
   // 顶层 import（模块级，封装外）→ ImportEntry 表
   const imports: ImportEntry[] = []
@@ -2789,12 +2794,14 @@ function onlyWhitespaceAndComments(text: string): boolean {
  * （顶层、函数体、箭头块体）拒绝。动机：循环语法无法被安全执行——静态只
  * 告警不拒绝、运行期无迭代上限、deadline 管不到块内原生死循环（R-7）。
  */
-/** 禁用循环的统一改写示例（2026-12-16 P1-6）。 */
+/** 禁用循环的统一改写示例（2026-12-16 P1-6；2026-12-24 修正为可执行写法）。 */
 export const LOOP_REWRITE_HINT =
-  'Use array methods instead:\n' +
-  '  const parts = [0, 1, 2].map((i) => cad.box(10, 10, 10, { pnt: [i * 12, 0, 0] }));\n' +
-  '  const holes = specs.flatMap((s) => [cad.cylinder(s.r, s.h, { pnt: s.p })]);\n' +
-  '  const body = specs.reduce((acc, s) => cad.cut(acc, makeCut(s)), base);'
+  'Use flat statements for geometry arrays (array callbacks cannot call cad.*):\n' +
+  '  const b0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] });\n' +
+  '  const b1 = cad.box(10, 10, 10, { pnt: [12, 0, 0] });\n' +
+  '  const parts = [b0, b1];\n' +
+  'Alternatively hoist a const array of geometry results, use ...spread, or use cad.pattern.\n' +
+  'For pure data arrays use map/filter/flatMap with expression-body arrows.'
 
 const LOOP_NODE_TYPES = new Set([
   'ForStatement',
@@ -2819,12 +2826,44 @@ export const BANNED_CONTROL_FLOW: Record<string, [string, string]> = {
   ContinueStatement: ['continue statements', 'loops and switch are not part of the faijs model language'],
 }
 
+/** AST 子树内是否出现对已装配命名空间（cad / 第三方库）的调用。 */
+function callsRegisteredNamespace(node: ASTNode, namespaces: ReadonlySet<string>): boolean {
+  if (!node || typeof node !== 'object') return false
+  if (node.type === 'CallExpression') {
+    const callee = node.callee
+    if (callee?.type === 'MemberExpression') {
+      const obj = callee.object
+      if (obj?.type === 'Identifier' && namespaces.has(String(obj.name))) return true
+    }
+  }
+  for (const key of Object.keys(node)) {
+    if (key === 'loc' || key === 'range' || key === 'start' || key === 'end') continue
+    const value = node[key]
+    if (Array.isArray(value)) {
+      for (const v of value) {
+        if (v && typeof v === 'object' && callsRegisteredNamespace(v as ASTNode, namespaces)) return true
+      }
+    } else if (value && typeof value === 'object' && callsRegisteredNamespace(value as ASTNode, namespaces)) {
+      return true
+    }
+  }
+  return false
+}
+
 /**
  * 主解析成功后的全 AST 无条件扫描（extractMetadata 内调用，四入口唯一咽喉点）。
  * 命中禁用构造即抛 `E_CONTROL_FLOW`；与 security policy 无关（'off' 档同样拒绝）
  * ——这是语言面变更，不是安全策略。行号经 userLineOf 归一到用户编辑器行号。
+ *
+ * 同时静态拒绝数组高阶方法回调内调用已装配命名空间（`cad.*` 等）：该构造在
+ * `direct-executor` 的 vm 变换中因 `await __ns.*` 无法进入非 async 原生回调而报
+ * `E_CONTROL_FLOW`，因此在 `check` 期提前以同码同位置拒绝，保证「静态承诺 = 执行事实」。
  */
-function assertNoBannedControlFlow(root: ASTNode, lineOffset: number): void {
+function assertNoBannedControlFlow(
+  root: ASTNode,
+  lineOffset: number,
+  namespaces: ReadonlySet<string>,
+): void {
   const visit = (n: ASTNode): void => {
     if (!n || typeof n !== 'object') return
     if (Array.isArray(n)) {
@@ -2847,6 +2886,29 @@ function assertNoBannedControlFlow(root: ASTNode, lineOffset: number): void {
         undefined,
         banned[1],
       )
+    }
+    if (n.type === 'CallExpression') {
+      const callee = n.callee
+      if (callee?.type === 'MemberExpression' && !callee.computed && callee.property?.type === 'Identifier') {
+        const methodName = String(callee.property.name)
+        const args = (n.arguments ?? []) as ASTNode[]
+        if (
+          HOF_WITH_CALLBACK.includes(methodName) &&
+          args.some((a) => a?.type === 'ArrowFunctionExpression' || a?.type === 'FunctionExpression') &&
+          args.some((a) => callsRegisteredNamespace(a, namespaces))
+        ) {
+          throw new ParseError(
+            `.${methodName}(...) callback cannot call a registered namespace (implicit control flow is not supported): ` +
+            LOOP_REWRITE_HINT,
+            userLineOf(n, lineOffset),
+            'E_CONTROL_FLOW',
+            undefined,
+            undefined,
+            undefined,
+            LOOP_REWRITE_HINT,
+          )
+        }
+      }
     }
     for (const key of Object.keys(n)) {
       if (key === 'loc' || key === 'range') continue

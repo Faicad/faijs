@@ -40,6 +40,7 @@ import { resetPmiRegistry } from '../api/pmi/registry'
 import { ExecutionLimitError } from './execution-limit-error'
 import { assertSecure, isSafeGlobalIdent, type SecurityPolicy } from '../lang/security-scanner'
 import { BANNED_CONTROL_FLOW } from '../lang/metadata-extractor'
+import { HOF_WITH_CALLBACK } from '../lang/syntax-capabilities'
 import { getSlot, ensureSlot, brepOf, isShape, isCompoundLike } from '../shape'
 import { volumetricOfValue } from '../shape-kind'
 import { isMeshShape, type Shape } from '../shape/types'
@@ -2248,7 +2249,7 @@ export class DirectExecutor {
       const methodName = callee.property.name
       const hasCallback = (callNode.arguments ?? []).some((a: ASTNode) =>
         a?.type === 'ArrowFunctionExpression' || a?.type === 'FunctionExpression')
-      if (hasCallback && ['forEach', 'map', 'filter', 'reduce', 'flatMap', 'some', 'every', 'find', 'findIndex'].includes(methodName)) {
+      if (hasCallback && HOF_WITH_CALLBACK.includes(methodName)) {
         const callsNs = (callNode.arguments ?? []).some((a: ASTNode) => this.containsNamespaceCall(a))
         if (callsNs) {
           throw new ParseError(

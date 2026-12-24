@@ -60,7 +60,7 @@
 
 1. **P1-1**：`noUnusedLocals` / `noUnusedParameters` 对 `src` 仍未开启（保持 `false`）；`as unknown as`（445）与 `@ts-expect-error` 存量未清零，仅锁预算防增长。
 2. **P1-2**：471 处裸 `throw new Error` 未收敛；`src/api/**` 的 `no-bare-error-in-public-op` eslint 规则与全 op 参数故障注入矩阵未实施；公开业务失败带齐 `code/op/hint` 与「0 处断言整句错误文案」未达成。
-3. **P1-3**：`*Deg`/`*Rad` 的 TS 层 XOR 联合类型未改（当前 TS 签名两者仍皆可选，运行期 `resolveAnglePair` 抛 `E_ANGLE_UNIT_CONFLICT`）；`syntax-capabilities.ts` 语法能力矩阵、`check`/`run` 差分测试矩阵与 `map`/`filter`/`flatMap` 高阶函数契约未实施。
+3. **P1-3**：`*Deg`/`*Rad` 的 TS 层 XOR 联合类型未改（当前 TS 签名两者仍皆可选，运行期 `resolveAnglePair` 抛 `E_ANGLE_UNIT_CONFLICT`）；表达式层裸量纲混算（如 `10 * MM + 5 * DEGREE`）在 `check` 与 `execute` 双端均放行，差分测试已如实记为已知覆盖缺口。`syntax-capabilities.ts` 矩阵、`check-run-differential.test.ts` 与高阶数组函数契约已落地，见 §7。
 4. **P1-4**：`ExecutionContext` 显式贯穿、`currentStmt`/`pending*` 从 `globalThis` 迁出、单位常量改从执行上下文读取、`__resetEngineRegistriesForTests` 移出生产代码均未实施；8 路混合单位并发 50 轮测试未做（当前多实例并发仍受全局锁拒绝而非真并行隔离）。
 5. **P1-6**：句柄计数注入端口、GC 测试确定性 `liveHandles` 改造与 CPU 压力 10 轮零 flaky 验证未实施。
 6. **P2-1 剩余范围**：几何 oracle + MR 目前接入的是代表性主力 op（box/cylinder/cone/sphere/torus/revolve/boolean/fillet/chamfer/mirror/rotate/scale 等），尚未达到「50 个主力 op 全部 ≥1 解析 oracle + ≥3 MR」。
@@ -109,3 +109,14 @@
 - 新增 `packages/core/bench/product-budget.ts`：显式 `--engine=occt|smlib`，5 轮取中位数，覆盖布尔链、网格离散、STEP 往返三个关键场景；每个场景先做解析真值断言（`E_PERF_BUDGET_CORRECTNESS`），避免几何错误的「加速」被当收益。smlib 的 `importStep` 已知无法重建 OCCT 导出的 STEP 实体，结果中显式记录 `skipped.stepRoundtrip = E_SMLIB_STEP_IMPORT_UNSUPPORTED`，并由预算的 `expectedSkipped` 锁定，杜绝静默跳过。
 - 新增 `scripts/perf-budget.json`（本机标定基线，`calibrationNote` 声明固定基准机启用前需重标定）、`scripts/check-perf-budget.mjs`（`ms > baselineMs * 1.2` **且** 绝对增量 > 10ms 才判退化，缺场景/多场景/跳过集合漂移一律判红，附 `--self-test`）、`scripts/run-perf-budget.mjs`；`quality-manifest.mjs` 新增 `PERF_BUDGET_FILE`，`ci.mjs` `nightly` profile 接入 `perf-budget:occt` 与 `perf-budget:smlib` 两步。
 - 验证：`check-perf-budget --self-test` OK；`run-perf-budget --engine=occt` 与 `--engine=smlib` 均 OK；负向变异（把 `stepRoundtrip.baselineMs` 临时改为 10）检出 `E_PERF_REGRESSION` 并非零退出；`check-quality-manifest-sync` OK。
+
+## 7. P1-3 语法能力矩阵与 check/run 差分门禁（部分完成）
+
+- 新增 `packages/core/src/lang/syntax-capabilities.ts` 零依赖叶模块：单一事实源声明 19 类 JS 子集构造的 `{ staticCheck, exec, errorCode, cases }`，覆盖 `const`/`let` 重赋值、别名赋值、解构、对象/数组展开、三元、`if/else`、函数声明、箭头回调、数组字面量、`map`/`filter`/`flatMap`、可选链、模板字符串、模块 import、循环族与三类用例（正例 16 / 负例 8 / 边界 4，共 28 条），附 `assertSyntaxCapabilityMatrix()` 自检。
+- 消除真实「静态承诺 ≠ 执行事实」不一致：
+  - `map`/`filter`/`flatMap` 等 9 个数组高阶方法的回调内调用已装配命名空间（`cad.*`）过去 `check` 放行、执行期报 `E_CONTROL_FLOW`；现由 `metadata-extractor.ts` 全 AST 咽喉点 `assertNoBannedControlFlow` 静态同码拒绝，`direct-executor.ts` 与预扫描器共用 `HOF_WITH_CALLBACK` 常量（单一事实源）。
+  - `LOOP_REWRITE_HINT` 过去示例 `specs.map((s) => [cad.cylinder(...)])` 本身会被执行拒绝，现改为可执行平铺写法，并由差分测试解析断言 hint 片段可 check + execute。
+  - `parseObjectValue` 的对象展开 `E_VALUE` 过去用 `lineOf` 未扣封装头偏移，报出不存在的第 3 行；现 `ValueParseCtx` 携带 `lineOffset`，改用 `userLineOf` 归一到用户行号。
+- 同步契约文档：`docs/api-contract.zh.md`、`docs/language-design.zh.md`、`docs/language-design.md` 明确 comprehension 回调的安全子集与 `E_CONTROL_FLOW` 拒绝口径。
+- 新增 `packages/core/test/lang/check-run-differential.test.ts`（37/37 通过）：矩阵自动生成正/负/边界用例，逐条断言 `check` 首错码与精确行号、执行期同码失败；另含变异语料与两处如实记录的静态放行边界（未知 op 由执行报 `E_UNKNOWN_MEMBER`；表达式裸量纲混算双端放行属已知覆盖缺口）。
+- 仍未实施：`*Deg`/`*Rad` TS XOR 联合类型、表达式裸量纲混算拦截。

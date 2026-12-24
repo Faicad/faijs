@@ -61,7 +61,7 @@ English | [中文](language-design.zh.md)
 
 | Forbidden | Diagnostic |
 |---|---|
-| **All control flow except `if`/`else`** | `for` / `for-in` / `for-of` / `while` / `do-while` / `switch` / `try` / `catch` / `finally` / `throw` / `labeled` / `break` / `continue` — `E_CONTROL_FLOW` at top level, in function bodies and in arrow block bodies alike, independent of the security policy tier; array generation uses comprehensions (`map` / `filter` / `flatMap`) |
+| **All control flow except `if`/`else`** | `for` / `for-in` / `for-of` / `while` / `do-while` / `switch` / `try` / `catch` / `finally` / `throw` / `labeled` / `break` / `continue` — `E_CONTROL_FLOW` at top level, in function bodies and in arrow block bodies alike, independent of the security policy tier; array generation uses comprehensions (`map` / `filter` / `flatMap`, whose callbacks are limited to expression-bodied pure data or synchronous pure functions; calling `cad.*` or any registered namespace op inside a callback is `E_CONTROL_FLOW` in both `check()` and execution; see `packages/core/src/lang/syntax-capabilities.ts`) |
 | Dynamic `import()` | `E_IMPORT` — a control-flow construct |
 | `eval` / `new Function` / `new` | `E_SYNTAX` — security red line (also inside function bodies) |
 | `export` | `E_SYNTAX` — declaring outputs is the engine's job |
