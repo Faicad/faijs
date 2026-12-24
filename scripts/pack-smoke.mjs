@@ -33,14 +33,31 @@ const ALL_PKG_DIR = path.join(ROOT, 'packages/faijs-all')
 const FONT_TARBALL_REL = 'package/dist/assets/fonts/OpenSans-Regular.ttf'
 const BUNDLED_SHORTS = ['faijs-mesh', 'faijs-viewer', 'faijs-gears', 'faijs-fasteners', 'sheetmetal', 'cam']
 
+/**
+* Resolve the npm-cli.js entry path.
+*
+* Why platform-aware: CI's `node` comes from actions/setup-node's hostedtoolcache
+* (`<prefix>/bin/node`), bundled npm at `<prefix>/lib/node_modules/npm/bin/npm-cli.js`,
+* while Windows puts npm at `<node dir>/node_modules/npm/bin/npm-cli.js`.
+*
+* Priority: `npm_execpath` (injected by npm lifecycle scripts, most authoritative)
+* → platform-standard layout → root fallback → throw with diagnostics.
+*/
 export function resolveNpmCli() {
-  const candidates = [
-    process.env.npm_execpath,
-    path.resolve(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js'),
-    path.join(ROOT, 'node_modules/npm/bin/npm-cli.js'),
-  ]
-  for (const c of candidates) if (c && c.endsWith('npm-cli.js') && fs.existsSync(c)) return c
-  throw new Error('E_PACK_SMOKE_NO_NPM: cannot locate npm-cli.js')
+if (process.env.npm_execpath && fs.existsSync(process.env.npm_execpath)) return process.env.npm_execpath
+const binDir = path.dirname(process.execPath)
+const candidates = process.platform === 'win32'
+? [
+path.join(binDir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+path.join(ROOT, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+]
+: [
+path.join(binDir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+path.join(binDir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+path.join(ROOT, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+]
+for (const c of candidates) if (fs.existsSync(c)) return c
+throw new Error('E_PACK_SMOKE_NO_NPM: cannot locate npm-cli.js (tried: ' + candidates.join(', ') + ')')
 }
 
 function run(cmd, args, opts = {}) {
