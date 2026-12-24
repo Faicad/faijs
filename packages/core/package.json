@@ -51,6 +51,14 @@
       "types": "./dist/symbol-table.d.ts",
       "default": "./dist/symbol-table.js"
     },
+    "./op-alias": {
+      "types": "./dist/op-alias.d.ts",
+      "default": "./dist/op-alias.js"
+    },
+    "./deprecated-op-names": {
+      "types": "./dist/deprecated-op-names.d.ts",
+      "default": "./dist/deprecated-op-names.js"
+    },
     "./node": {
       "types": "./dist/node.d.ts",
       "default": "./dist/node.js"
