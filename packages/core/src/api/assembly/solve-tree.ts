@@ -21,6 +21,7 @@ import type { AssemblyNode } from './solvers/assembly-tree'
 import { solveGlobal } from './solvers/global-solver'
 import { poseToAssemblyTransform, isIdentityPose, type SolverPose } from './pose'
 import { quatFromAxisAngle, quatRotate, quatMultiply } from './solvers/quat'
+import { FaijsError } from '../faijs-error'
 
 // Internal radians context: assembly rotate is normalized by resolveRotateRadians
 // (`angleDeg` / `angleRad` 互斥，旧裸名 `angle` 显式失败).
@@ -177,7 +178,7 @@ export function solveAssemblyTree(
   if (hasInit) solveOpts.initialPoses = initPoses
   const result = solveGlobal(flat.members, flat.memberNames, flat.constraints, solveOpts)
   if (!result.converged) {
-    throw new Error(
+    throw new FaijsError('E_ASSEMBLY_SOLVE_NOT_CONVERGED',
       '[assembly:tree] constraint solve did not converge; unsupported: ' +
         (result.unsupported.length > 0 ? result.unsupported.join(', ') : '(no detail)'),
     )

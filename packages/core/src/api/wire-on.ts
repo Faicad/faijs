@@ -20,7 +20,7 @@ import type { Provenance } from '../topology/naming/lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { sampleEdgeAsHostUV } from '../geometry2d/bridge/on-surface'
 import { fixWireOnFaceBrep } from './brep-operations/healingFns'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 /** Options for edgeOn / wireOn / faceOn UV sampling. */
 export interface EdgeOnOptions {
@@ -36,7 +36,7 @@ export interface EdgeOnOptions {
 function handleOf(shape: Shape, op: string, which: string): BrepHandle {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) {
-    throw new Error(`E_${op.toUpperCase()}_NO_BREP: ${op} requires a BREP handle for ${which} (mesh-only shape has none)`)
+    throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} requires a BREP handle for ${which} (mesh-only shape has none)`)
   }
   return h
 }
@@ -47,7 +47,7 @@ function requireSingleHostFace(host: Shape, op: string): BrepHandle {
   if (String(api.shapeType(h)).toLowerCase() === 'face') return h
   const faces = api.getSubShapes(h, 'face')
   if (faces.length !== 1) {
-    throw new Error(
+    throw new FaijsError(`E_${op.toUpperCase()}_HOST_NOT_SINGLE_FACE`,
       `E_${op.toUpperCase()}_HOST_NOT_SINGLE_FACE: ${op} requires exactly one host face, got ${faces.length}`,
     )
   }
@@ -56,7 +56,7 @@ function requireSingleHostFace(host: Shape, op: string): BrepHandle {
 
 function asList(input: Shape | Shape[], op: string, which: string): Shape[] {
   if (input === undefined || input === null) {
-    throw new Error(`E_${op.toUpperCase()}_MISSING_${which.toUpperCase()}: ${op} requires ${which}`)
+    throw new FaijsError(`E_${op.toUpperCase()}_MISSING_${which.toUpperCase()}`, `E_${op.toUpperCase()}_MISSING_${which.toUpperCase()}: ${op} requires ${which}`)
   }
   return Array.isArray(input) ? input : [input]
 }

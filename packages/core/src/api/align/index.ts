@@ -34,7 +34,7 @@ import { asStmtId } from '../../identity'
 import { getCurrentStmt } from '../../runtime-state'
 import { translationAffine } from '../pmi/affine'
 import { registerPmiTransform } from '../pmi/registry'
-import { faijsError } from '../faijs-error'
+import { FaijsError, faijsError } from '../faijs-error'
 
 /** 对齐的目标轴。 */
 export type AlignAxis = 'x' | 'y' | 'z'
@@ -73,7 +73,7 @@ function anchorValue(
 /** 校验并展开计划，返回逐轴位移量（未给的轴为 0）。 */
 function planDelta(shape: Shape, plan: AlignPlan): [number, number, number] {
   if (plan === null || typeof plan !== 'object' || Array.isArray(plan)) {
-    throw new Error(
+    throw new FaijsError('E_ALIGNTO_BAD_SPEC',
       'E_ALIGNTO_BAD_SPEC: alignTo(shape, plan) — plan must be an object like ' +
         `{ z: ['min', 0] }. Got ${JSON.stringify(plan)}.`,
     )
@@ -81,7 +81,7 @@ function planDelta(shape: Shape, plan: AlignPlan): [number, number, number] {
   const keys = Object.keys(plan)
   const unknown = keys.filter((k) => !(AXES as readonly string[]).includes(k))
   if (unknown.length > 0) {
-    throw new Error(
+    throw new FaijsError('E_ALIGNTO_BAD_AXIS',
       `E_ALIGNTO_BAD_AXIS: unknown axis ${unknown.map((k) => `\`${k}\``).join(', ')} — ` +
         'alignTo accepts only x / y / z.',
     )
@@ -95,20 +95,20 @@ function planDelta(shape: Shape, plan: AlignPlan): [number, number, number] {
     const spec = plan[axis]
     if (spec === undefined) continue
     if (!Array.isArray(spec) || spec.length !== 2) {
-      throw new Error(
+      throw new FaijsError('E_ALIGNTO_BAD_SPEC',
         `E_ALIGNTO_BAD_SPEC: \`${axis}\` must be [anchor, target] — e.g. ['min', 0]. ` +
           `Got ${JSON.stringify(spec)}.`,
       )
     }
     const [anchor, target] = spec as readonly [unknown, unknown]
     if (typeof anchor !== 'string' || !(ANCHORS as readonly string[]).includes(anchor)) {
-      throw new Error(
+      throw new FaijsError('E_ALIGNTO_BAD_ANCHOR',
         `E_ALIGNTO_BAD_ANCHOR: \`${axis}\` anchor must be 'min' | 'center' | 'max'. ` +
           `Got ${JSON.stringify(anchor)}.`,
       )
     }
     if (typeof target !== 'number' || !Number.isFinite(target)) {
-      throw new Error(
+      throw new FaijsError('E_ALIGNTO_BAD_TARGET',
         `E_ALIGNTO_BAD_TARGET: \`${axis}\` target must be a finite number (mm). ` +
           `Got ${JSON.stringify(target)}.`,
       )

@@ -10,6 +10,7 @@
  */
 
 import type { AssemblyConstraint, StructuralConstraint } from './types'
+import { FaijsError } from '../faijs-error'
 
 /**
  * Normalize one assembly constraint to the structural form.
@@ -33,5 +34,5 @@ export function normalizeConstraint(c: AssemblyConstraint): StructuralConstraint
   ) {
     return c
   }
-  throw new Error(`[assembly] unknown constraint type: ${(c as { type?: unknown }).type}`)
+  throw new FaijsError('E_ASSEMBLY_UNKNOWN_CONSTRAINT_TYPE', `[assembly] unknown constraint type: ${(c as { type?: unknown }).type}`)
 }

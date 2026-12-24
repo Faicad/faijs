@@ -22,6 +22,7 @@ import { solveKinematics, type JointSpec, type KinematicsPose } from './joints'
 import type { AssemblyConstraint, AssemblyVec3 } from './types'
 import type { SolveOptions } from './solvers/types'
 import { solveGlobal } from './solvers/global-solver'
+import { FaijsError } from '../faijs-error'
 
 /** 求解完整结果：per-member 终态变换 + 诊断量。 */
 export interface AssemblySolveResult {
@@ -77,7 +78,7 @@ export function solveAssembly(
   // R7：成员名是 solver 的节点键，空串会让多成员互相覆盖——求解前断言
   memberNames.forEach((name, i) => {
     if (!name) {
-      throw new Error(
+      throw new FaijsError('E_ASSEMBLY_MEMBER_EMPTY_NAME',
         `[assembly] member at index ${i} has an empty name — members are referenced by variable name in constraints`,
       )
     }
@@ -109,7 +110,7 @@ export function solveAssembly(
 
   const result = solveConstraints([...memberNames], lowered)
   if (!result.converged) {
-    throw new Error(
+    throw new FaijsError('E_ASSEMBLY_SOLVE_NOT_CONVERGED',
       `[assembly] constraint solve did not converge (dof=${result.dof}); unsupported: ` +
         (result.unsupported.length > 0 ? result.unsupported.join(', ') : '(no detail)'),
     )

@@ -51,7 +51,7 @@ import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { assertEngineFor } from '../internal/l3-bridge'
-import { faijsError } from '../faijs-error'
+import { FaijsError, faijsError } from '../faijs-error'
 
 /** 子形状类型（与 occt 原生同名形参的字面量联合一致）。 */
 export type SubShapeType = 'vertex' | 'edge' | 'wire' | 'face' | 'shell' | 'solid'
@@ -70,7 +70,7 @@ function occtHandleOf(shape: Shape, op: string): BrepHandle {
 /** 脚本面 `[x,y,z]` → 原生 `{x,y,z}`（见头注 GOTCHA）。 */
 function toNativeVec3(v: Vec3, op: string, which: string): { x: number; y: number; z: number } {
   if (!Array.isArray(v) || v.length !== 3 || v.some((n) => typeof n !== 'number' || !Number.isFinite(n))) {
-    throw new Error(`E_${op.toUpperCase()}_BAD_${which.toUpperCase()}: ${which} must be a finite [x,y,z]`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_${which.toUpperCase()}`, `E_${op.toUpperCase()}_BAD_${which.toUpperCase()}: ${which} must be a finite [x,y,z]`)
   }
   return { x: v[0], y: v[1], z: v[2] }
 }

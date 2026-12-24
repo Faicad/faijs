@@ -13,6 +13,9 @@
  *   （G3/E1 的 dot=−1 分支有符号双解，逐分量比会随机红）。
  */
 
+import { FaijsError } from '../faijs-error'
+
+/** 单条 golden mate 基准用例的输入与冻结期望值。 */
 export interface GoldenMateCase {
   /** 用例标签（G1–G4 是 09-06 方案 §4.3 验收数据；E1/E2 是 T4 退化分支补充）。 */
   label: string
@@ -117,6 +120,6 @@ export const GOLDEN_MATE_CASES: GoldenMateCase[] = [
  */
 export function goldenMateCase(label: string): GoldenMateCase {
   const found = GOLDEN_MATE_CASES.find((c) => c.label === label)
-  if (!found) throw new Error(`golden-mate: unknown case "${label}"`)
+  if (!found) throw new FaijsError('E_GOLDEN_MATE_UNKNOWN_CASE', `golden-mate: unknown case "${label}"`)
   return found
 }

@@ -27,6 +27,7 @@ import {
   type ResolvedFaceGeometry,
 } from '../topo-resolve'
 import type { EntityRef, AssemblyVec3 } from './types'
+import { FaijsError } from '../faijs-error'
 
 /** 实体抽取环境：内核（null = mesh/primitive 行快照路径）+ 成员查找。 */
 export interface EntityResolutionEnv {
@@ -84,16 +85,16 @@ function snapshotFaceGeometry(face: { surfaceType?: string; center: AssemblyVec3
  */
 export function resolveFaceGeometryOfRef(ref: EntityRef, env: EntityResolutionEnv): ResolvedFaceGeometry {
   if (!('face' in ref)) {
-    throw new Error('[assembly] mate/align constraints require face references on both sides')
+    throw new FaijsError('E_ASSEMBLY_FACE_REFS_REQUIRED', '[assembly] mate/align constraints require face references on both sides')
   }
   const shape = env.memberOf(ref.part)
-  if (!shape) throw new Error(`[assembly] constraint references unknown part: ${ref.part}`)
+  if (!shape) throw new FaijsError('E_ASSEMBLY_UNKNOWN_PART', `[assembly] constraint references unknown part: ${ref.part}`)
   const face = ref.face as { topoRef?: unknown; center?: AssemblyVec3; normal?: AssemblyVec3; surfaceType?: string }
   if (face.topoRef) {
     return resolveFaceGeometry(env.kernel, shape, face.topoRef as Parameters<typeof resolveFaceGeometry>[2])
   }
   if (!face.center || !face.normal) {
-    throw new Error('[assembly] face snapshot requires center and normal')
+    throw new FaijsError('E_ASSEMBLY_FACE_SNAPSHOT_INVALID', '[assembly] face snapshot requires center and normal')
   }
   return snapshotFaceGeometry(face as { surfaceType?: string; center: AssemblyVec3; normal: AssemblyVec3 })
 }
@@ -143,7 +144,7 @@ function resolveEdgeAxisFromTopoRef(
  */
 export function resolveSolverEntity(ref: EntityRef, env: EntityResolutionEnv): SolverEntity {
   const shape = env.memberOf(ref.part)
-  if (!shape) throw new Error(`[assembly] constraint references unknown part: ${ref.part}`)
+  if (!shape) throw new FaijsError('E_ASSEMBLY_UNKNOWN_PART', `[assembly] constraint references unknown part: ${ref.part}`)
 
   if ('point' in ref) {
     return { type: 'point', origin: ref.point }

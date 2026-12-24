@@ -24,6 +24,7 @@ import type {
 
 } from '../types'
 import type { BrepEngineApi, AssertSatisfiesBrepEngineApi } from '../primitives'
+import { FaijsError } from '../../../api/faijs-error'
 
 /** brep-mock engine registration id. */
 export const BREP_MOCK_ENGINE_ID = 'brep_mock'
@@ -105,12 +106,12 @@ export function createBrepMockApi(): BrepEngineApi {
 
   const need = (h: BrepHandle, method: string): MemShape => {
     const s = shapes.get(h)
-    if (!s) throw new Error(`[brep-mock-engine] ${method}: unknown handle ${h}`)
+    if (!s) throw new FaijsError('E_BREP_MOCK_UNKNOWN_HANDLE', `[brep-mock-engine] ${method}: unknown handle ${h}`)
     return s
   }
 
   const unsupported = (method: string): never => {
-    throw new Error(`[brep-mock-engine] ${method}() not implemented — engine-switch test only`)
+    throw new FaijsError('E_BREP_MOCK_UNIMPLEMENTED', `[brep-mock-engine] ${method}() not implemented — engine-switch test only`)
   }
 
   /** 布尔合并 bbox（fuse/cut/common 的近似包围盒）。 */

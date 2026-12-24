@@ -21,6 +21,7 @@
 
 import type { Shape } from '../shape/types'
 import { traceMethodEnter, traceMethodSettle } from '../op-trace'
+import { FaijsError } from './faijs-error'
 
 // ── 类型 ──
 
@@ -161,10 +162,10 @@ function parseHexColor(hex: string): { rgb: [number, number, number]; alpha?: nu
     h = h.split('').map((c) => c + c).join('')
   }
   if (h.length !== 6 && h.length !== 8) {
-    throw new Error(`[faijs/appearance] invalid hex color "${hex}" (expected #rgb/#rrggbb/#rrggbbaa)`)
+    throw new FaijsError('E_APPEARANCE_BAD_HEX_COLOR', `[faijs/appearance] invalid hex color "${hex}" (expected #rgb/#rrggbb/#rrggbbaa)`)
   }
   if (!/^[0-9a-fA-F]+$/.test(h)) {
-    throw new Error(`[faijs/appearance] invalid hex color "${hex}" (non-hex digit)`)
+    throw new FaijsError('E_APPEARANCE_BAD_HEX_COLOR', `[faijs/appearance] invalid hex color "${hex}" (non-hex digit)`)
   }
   const r = parseInt(h.slice(0, 2), 16) / 255
   const g = parseInt(h.slice(2, 4), 16) / 255
@@ -176,7 +177,7 @@ function parseHexColor(hex: string): { rgb: [number, number, number]; alpha?: nu
 
 function assertComponent01(v: number, label: string): void {
   if (v < 0 || v > 1 || !Number.isFinite(v)) {
-    throw new Error(`[faijs/appearance] ${label} must be in 0..1, got ${v}`)
+    throw new FaijsError('E_APPEARANCE_CHANNEL_RANGE', `[faijs/appearance] ${label} must be in 0..1, got ${v}`)
   }
 }
 
@@ -189,7 +190,7 @@ function assertComponent01(v: number, label: string): void {
 export function normalizeColor(color: PbrColor): { rgb: [number, number, number]; alpha?: number } {
   if (typeof color === 'string') {
     if (color.startsWith('#')) return parseHexColor(color)
-    throw new Error(
+    throw new FaijsError('E_APPEARANCE_UNSUPPORTED_COLOR',
       `[faijs/appearance] unsupported color "${color}" (P1: hex #rgb/#rrggbb/#rrggbbaa or [r,g,b] expected; CSS names not supported)`,
     )
   }
@@ -259,7 +260,7 @@ interface FaceSpan {
 export function mergeFaceAppearance(shape: Shape, faceIds: number[], spec: PbrAppearance): void {
   const ranges = shape.faceRanges
   if (!ranges || ranges.length === 0) {
-    throw new Error(
+    throw new FaijsError('E_FACE_UNAVAILABLE',
       '[faijs/appearance] E_FACE_UNAVAILABLE: shape has no face structure — ' +
       'face-level methods only apply to parameterized primitives (box/cylinder/cone); ' +
       'boolean/combined/imported shapes have no CAD faces',
@@ -268,7 +269,7 @@ export function mergeFaceAppearance(shape: Shape, faceIds: number[], spec: PbrAp
   const targets: Array<{ start: number; count: number }> = []
   for (const id of faceIds) {
     if (!Number.isInteger(id) || id < 0 || id >= ranges.length) {
-      throw new Error(
+      throw new FaijsError('E_FACE_INDEX',
         `[faijs/appearance] E_FACE_INDEX: face index ${id} out of range 0..${ranges.length - 1}`,
       )
     }

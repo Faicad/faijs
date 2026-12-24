@@ -36,7 +36,7 @@ import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { assertEngineFor } from '../internal/l3-bridge'
-import { faijsError } from '../faijs-error'
+import { FaijsError, faijsError } from '../faijs-error'
 
 type Vec3 = [number, number, number]
 
@@ -57,7 +57,7 @@ function toVec3(v: Vec3, op: string, which: string): { x: number; y: number; z: 
     v.length !== 3 ||
     v.some((n) => typeof n !== 'number' || !Number.isFinite(n))
   ) {
-    throw new Error(`E_${op.toUpperCase()}_BAD_${which.toUpperCase()}: ${which} must be [x,y,z] finite numbers`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_${which.toUpperCase()}`, `E_${op.toUpperCase()}_BAD_${which.toUpperCase()}: ${which} must be [x,y,z] finite numbers`)
   }
   return { x: v[0], y: v[1], z: v[2] }
 }
@@ -66,7 +66,7 @@ function toVec3(v: Vec3, op: string, which: string): { x: number; y: number; z: 
 function toNonZeroVec3(v: Vec3, op: string, which: string): { x: number; y: number; z: number } {
   const out = toVec3(v, op, which)
   if (out.x === 0 && out.y === 0 && out.z === 0) {
-    throw new Error(`E_${op.toUpperCase()}_BAD_${which.toUpperCase()}: ${which} must be a non-zero vector`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_${which.toUpperCase()}`, `E_${op.toUpperCase()}_BAD_${which.toUpperCase()}: ${which} must be a non-zero vector`)
   }
   return out
 }
@@ -75,7 +75,7 @@ function toNonZeroVec3(v: Vec3, op: string, which: string): { x: number; y: numb
 function curveHandleOf(shape: Shape, op: string): BrepHandle {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) {
-    throw new Error(`E_${op.toUpperCase()}_NO_BREP: ${op} requires a BREP handle (mesh-only shape has none)`)
+    throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} requires a BREP handle (mesh-only shape has none)`)
   }
   return h
 }
@@ -194,7 +194,7 @@ function neutralCircleArc(
   const frame = circleFrame(n)
   const span = a1 - a0
   if (Math.abs(span) > 2 * Math.PI + 1e-9) {
-    throw new Error(
+    throw new FaijsError('E_CIRCLEARC_SPAN',
       'E_CIRCLEARC_SPAN: circleArc span must stay within 2π rad — a trimmed circle edge cannot ' +
       'represent more than one turn (use cad.helix for a coil, or concatenate arcs)',
     )
@@ -230,7 +230,7 @@ function neutralCircleArc(
   }
 
   api.release(rebuilt)
-  throw new Error(
+  throw new FaijsError('E_CIRCLEARC_DATUM',
     'E_CIRCLEARC_DATUM: this engine\'s circle-angle datum could not be normalised ' +
     `(requested ${a0}..${a1} rad; measured offset δ=${delta} sign σ=${sigma} after one correction)`,
   )
@@ -349,13 +349,13 @@ export const circleArc = defineOp({
 /** 椭圆公共参数校验：两半径均正，且 major > minor（gp_Elips 约束）。 */
 function checkEllipseRadii(op: string, majorRadius: number, minorRadius: number): void {
   if (typeof majorRadius !== 'number' || !(majorRadius > 0)) {
-    throw new Error(`E_${op.toUpperCase()}_BAD_MAJOR: majorRadius must be a positive number`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_MAJOR`, `E_${op.toUpperCase()}_BAD_MAJOR: majorRadius must be a positive number`)
   }
   if (typeof minorRadius !== 'number' || !(minorRadius > 0)) {
-    throw new Error(`E_${op.toUpperCase()}_BAD_MINOR: minorRadius must be a positive number`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_MINOR`, `E_${op.toUpperCase()}_BAD_MINOR: minorRadius must be a positive number`)
   }
   if (minorRadius > majorRadius) {
-    throw new Error(`E_${op.toUpperCase()}_BAD_RADII: minorRadius must be <= majorRadius (gp_Elips constraint)`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_RADII`, `E_${op.toUpperCase()}_BAD_RADII: minorRadius must be <= majorRadius (gp_Elips constraint)`)
   }
 }
 
@@ -486,7 +486,7 @@ function tangentArcMidPoint(start: Vec3, tangent: Vec3, end: Vec3): Vec3 {
   const perp: Vec3 = [d[0] - along * t[0], d[1] - along * t[1], d[2] - along * t[2]]
   const perpLen = Math.hypot(perp[0], perp[1], perp[2])
   if (!(perpLen > 1e-9 * chord)) {
-    throw new Error(
+    throw new FaijsError('E_TANGENTARC_COLLINEAR',
       'E_TANGENTARC_COLLINEAR: tangent is parallel to the chord ⇒ the arc degenerates to a straight ' +
       'line (infinite radius); use cad.edge(start, end) instead',
     )
@@ -561,7 +561,7 @@ export const tangentArc = defineOp({
 /** 点集校验（≥2 点）。 */
 function checkPoints(op: string, points: Vec3[]): void {
   if (!Array.isArray(points) || points.length < 2) {
-    throw new Error(`E_${op.toUpperCase()}_BAD_POINTS: ${op} requires at least 2 points`)
+    throw new FaijsError(`E_${op.toUpperCase()}_BAD_POINTS`, `E_${op.toUpperCase()}_BAD_POINTS: ${op} requires at least 2 points`)
   }
   for (const p of points) toVec3(p, op, 'point')
 }
@@ -878,7 +878,7 @@ function nurbsCurveBrep(opts: NurbsCurveOptions): Shape {
     )
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    throw new Error(`E_NURBS_CURVE_CREATE: ${op} failed: ${message}`, { cause: err })
+    throw new FaijsError('E_NURBS_CURVE_CREATE', `E_NURBS_CURVE_CREATE: ${op} failed: ${message}`, { cause: err })
   }
   return adoptCurve(handle)
 }

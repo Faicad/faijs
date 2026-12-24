@@ -146,7 +146,7 @@ const KIND_CODE: Record<BooleanKind, number> = { fuse: 0, cut: 1, common: 2 }
 function handleOf(shape: Shape, op: string, which: string): BrepHandle {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) {
-    throw new Error(`E_${op}_NO_BREP: ${which} requires a BREP handle (mesh-only shape has none)`)
+    throw new FaijsError(`E_${op}_NO_BREP`, `E_${op}_NO_BREP: ${which} requires a BREP handle (mesh-only shape has none)`)
   }
   return h
 }

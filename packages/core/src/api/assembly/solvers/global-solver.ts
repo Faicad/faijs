@@ -46,6 +46,7 @@ import {
 } from './linalg'
 import { rotateByR, quatFromR, quatToRvec } from './pose-from-delta'
 import { quatMultiply, quatRotate } from './quat'
+import { FaijsError } from '../../faijs-error'
 
 // Internal radians context: global-solver angles are already in radians
 // (assembly rotate.angle is not a paramDims-declared script-face angle slot).
@@ -344,7 +345,7 @@ export function solveGlobal(
 ): GlobalSolveResult {
   memberNames.forEach((name, i) => {
     if (!name) {
-      throw new Error(`[assembly:global] member at index ${i} has an empty name`)
+      throw new FaijsError('E_ASSEMBLY_MEMBER_EMPTY_NAME', `[assembly:global] member at index ${i} has an empty name`)
     }
   })
 

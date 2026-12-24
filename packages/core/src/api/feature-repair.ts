@@ -37,13 +37,14 @@ import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { expandFaceSelectorRefs } from './selectors-to-refs'
 import { faijsError } from './faijs-error'
+import { FaijsError } from './faijs-error'
 
 type ProvenanceLike = Provenance
 
 /** BREP 输入守卫：取 BREP 句柄，无则报错。 */
 function requireBrep(input: Shape, op: string): BrepHandle {
   const handle = brepOf(input) as BrepHandle | undefined
-  if (handle === undefined) throw new Error(`E_${op.toUpperCase()}_NO_BREP: ${op} input is not BREP`)
+  if (handle === undefined) throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} input is not BREP`)
   return handle
 }
 
@@ -54,7 +55,7 @@ function resolveFaces(kernel: ReturnType<typeof getOcctBrepApi>, input: Shape, r
   // 展开选择器字符串 → FaceTopoRef[]，再逐 ref 解析句柄
   return expandFaceSelectorRefs(input, refs).map((ref) => {
     if (!ref || (ref as { kind?: unknown }).kind !== 'face') {
-      throw new Error(`E_${op.toUpperCase()}_BAD_FACE_REF: every faces entry must be a FaceTopoRef (cad.faceRef) or a selector string`)
+      throw new FaijsError(`E_${op.toUpperCase()}_BAD_FACE_REF`, `E_${op.toUpperCase()}_BAD_FACE_REF: every faces entry must be a FaceTopoRef (cad.faceRef) or a selector string`)
     }
     const r = resolveTopoRef(ref, ctx)
     if (r.handle === undefined) {
@@ -67,11 +68,11 @@ function resolveFaces(kernel: ReturnType<typeof getOcctBrepApi>, input: Shape, r
 /** 借入一组输入 Shape → 句柄数组（sew 族）。 */
 function borrowHandles(shapes: Shape[], op: string): BrepHandle[] {
   if (!Array.isArray(shapes) || shapes.length === 0) {
-    throw new Error(`E_${op.toUpperCase()}_NO_SHAPES: ${op} requires a non-empty array of shapes`)
+    throw new FaijsError(`E_${op.toUpperCase()}_NO_SHAPES`, `E_${op.toUpperCase()}_NO_SHAPES: ${op} requires a non-empty array of shapes`)
   }
   return shapes.map((s) => {
     const h = brepOf(s) as BrepHandle | undefined
-    if (h === undefined) throw new Error(`E_${op.toUpperCase()}_NO_BREP: ${op} input shape is not BREP`)
+    if (h === undefined) throw new FaijsError(`E_${op.toUpperCase()}_NO_BREP`, `E_${op.toUpperCase()}_NO_BREP: ${op} input shape is not BREP`)
     return h
   })
 }

@@ -39,6 +39,7 @@ import {
   type ClassifiableSubpath,
   type SvgPoint2,
 } from '../../primitives/svg/svg-path'
+import { FaijsError } from '../../api/faijs-error'
 
 /** 点坐标（OCCT 格式） */
 interface Pt { x: number; y: number; z: number }
@@ -136,7 +137,7 @@ export function textBlueprintsDetailed(
   let font: Font | undefined = getFont(fontFamily)
   if (!font) font = getFont()
   if (!font) {
-    throw new Error('[textBlueprints] No fonts loaded. Call loadFont() before using text functions.')
+    throw new FaijsError('E_TEXT_NO_FONTS_LOADED', '[textBlueprints] No fonts loaded. Call loadFont() before using text functions.')
   }
 
   // 检查缺字形（CJK 字符在 OpenSans Regular 中没有对应字形）
@@ -144,7 +145,7 @@ export function textBlueprintsDetailed(
     if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') continue
     const glyph = font.charToGlyph(ch)
     if (glyph.index === 0) {
-      throw new Error(
+      throw new FaijsError('E_TEXT_GLYPH_NOT_FOUND',
         `[textBlueprints] Character "${ch}" (U+${ch.codePointAt(0)!.toString(16).toUpperCase()}) ` +
         `not found in font. If it is a CJK character, a CJK font must be loaded.`,
       )
@@ -321,7 +322,7 @@ export function textToSolid(
   const detailed = textBlueprintsDetailed(kernel, text, { fontSize, fontFamily })
 
   if (detailed.length === 0) {
-    throw new Error('[textToSolid] no wires generated from text')
+    throw new FaijsError('E_TEXT_TO_SOLID_NO_WIRES', '[textToSolid] no wires generated from text')
   }
 
   // 轮廓分类：外轮廓 + 孔（复用 svg 共享 classifyNested；text 字符水平排布、字形
@@ -357,7 +358,7 @@ export function textToSolid(
   }
 
   if (solids.length === 0) {
-    throw new Error('[textToSolid] no solids generated from wires')
+    throw new FaijsError('E_TEXT_TO_SOLID_NO_SOLIDS', '[textToSolid] no solids generated from wires')
   }
 
   if (solids.length === 1) return solids[0]

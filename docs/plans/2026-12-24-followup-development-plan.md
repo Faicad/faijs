@@ -54,7 +54,7 @@
 - A2：新增 `faijs/no-bare-error-in-public-op` eslint 规则，白名单文件计数只减不增；按 `471 → ≤250 → ≤80 → 0` 三级收敛。
 - A3：导出 op 清单驱动的全 op 参数故障注入矩阵（每 op 至少 null / 错类型 / 越界 / 无 BREP 柄 4 类）。
 - **验收**：`scripts/quality-budgets.json` 的 `bareThrowNewError` 逐级下调；`static` 46/46 绿；故障注入矩阵全绿。
-- **状态（2026-12-24）**：A1/A2/A3 已实施并交付（详见 `./docs/plans/2026-12-23-test-and-quality-system-improvement-implementation.md` §16）——`bareThrowNewError` 471→**208**、自定义 lint 规则与白名单经负向变异证明、224 op × 3 类 + 18 例 L1 无 BREP 柄矩阵全绿并修复 torus 挂死。剩余 208 处存量收敛至 ≤80→0、内核原生码统一 `E_` 前缀与 hint 全覆盖、测试整句文案断言审计归入后续 P1-2 收尾。
+- **状态（2026-12-24）**：A1/A2/A3 已实施并交付（详见 `./docs/plans/2026-12-23-test-and-quality-system-improvement-implementation.md` §16）——`bareThrowNewError` 471→**208→70**（第二阶段 ≤80 达成；追加 36 文件 138 处改为 `FaijsError`，message 逐字保留），自定义 lint 规则与白名单经负向变异证明、224 op × 3 类 + 18 例 L1 无 BREP 柄矩阵全绿并修复 torus 挂死。剩余 70 处存量收敛至 0、内核原生码统一 `E_` 前缀与 hint 全覆盖、测试整句文案断言审计归入后续 P1-2 收尾。
 
 ### 批次 B — 运行时确定性与资源治理（P1-4 + P1-6，M–L）
 - B1：先写 `concurrency-isolation.test.ts`（8 路混合单位/延迟注入，连跑 50 轮）作为红灯基准。

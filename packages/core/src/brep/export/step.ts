@@ -24,6 +24,7 @@ import { writePmiToXCAF, upgradeStepSchemaForPmi, supportsXcafPmi } from './step
 import { rewriteStepHeader, fileMetaHasHeaderFields } from './step-meta-header'
 import { transformToMatrix12, type NodeTransform } from './transform12'
 import { composeMatrix12 } from './stl'
+import { FaijsError } from '../../api/faijs-error'
 
 /** STEP 导出条目：一个 part（精确 BREP 形状或三角网格，二选一）或一个装配容器。 */
 export interface StepExportEntry {
@@ -217,7 +218,7 @@ function writeAssemblyContainer(
 ): void {
   const resolveSolid = (e: StepExportEntry): BrepHandle => {
     if (e.solid !== undefined) return e.solid
-    if (!e.mesh) throw new Error('StepExportEntry must provide either solid or mesh')
+    if (!e.mesh) throw new FaijsError('E_STEP_EXPORT_ENTRY_EMPTY', 'StepExportEntry must provide either solid or mesh')
     const s = reconstructSolidFromMesh(kernel as unknown as import('../engine/primitives').OcctBrepEngineApi, e.mesh.positions, e.mesh.indices)
     ownedHandles.push(s)
     return s
@@ -235,7 +236,7 @@ function writeAssemblyContainer(
 
   const leaves: Array<{ entry: StepExportEntry; world: number[] | null; nested: boolean }> = []
   collectAssemblyLeaves(entry.children ?? [], null, leaves)
-  if (leaves.length === 0) throw new Error('Assembly container has no leaf geometry')
+  if (leaves.length === 0) throw new FaijsError('E_STEP_EXPORT_EMPTY_ASSEMBLY', 'Assembly container has no leaf geometry')
 
   const [first, ...rest] = leaves
   const label = doc.addShape(bake(first!.entry, first!.world) as unknown as ShapeHandle, {
@@ -290,7 +291,7 @@ export function exportStepFromSolids(
   fileMeta?: FileMeta,
 ): ArrayBuffer {
   if (entries.length === 0) {
-    throw new Error('No exportable geometry')
+    throw new FaijsError('E_STEP_EXPORT_NO_GEOMETRY', 'No exportable geometry')
   }
 
   const doc = getOcctKernel().createXCAFDocument()
@@ -309,7 +310,7 @@ export function exportStepFromSolids(
       let solid = entry.solid
       if (solid === undefined) {
         if (!entry.mesh) {
-          throw new Error('StepExportEntry must provide either solid or mesh')
+          throw new FaijsError('E_STEP_EXPORT_ENTRY_EMPTY', 'StepExportEntry must provide either solid or mesh')
         }
         solid = reconstructSolidFromMesh(kernel as unknown as import('../engine/primitives').OcctBrepEngineApi, entry.mesh.positions, entry.mesh.indices)
         ownedHandles.push(solid)

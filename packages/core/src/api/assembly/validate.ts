@@ -26,6 +26,7 @@
 
 import type { AssemblyConstraint } from './types'
 import { resolveAngleConstraintRad } from './types'
+import { FaijsError } from '../faijs-error'
 
 /** 合法约束类型全集（V1；与 types.ts 的 AssemblyConstraint 并集约等）。 */
 export const ASSEMBLY_CONSTRAINT_TYPES = [
@@ -40,7 +41,7 @@ const PAIRED_TYPES = new Set([
 ])
 
 function fail(path: string, expected: string, got: unknown): never {
-  throw new Error(`[assembly] ${path}: expected ${expected}, got ${JSON.stringify(got)}`)
+  throw new FaijsError('E_ASSEMBLY_VALIDATE_TYPE', `[assembly] ${path}: expected ${expected}, got ${JSON.stringify(got)}`)
 }
 
 /** V3 类比：有限数 vec3（world/worldDir 用）。 */
@@ -63,7 +64,7 @@ function checkEntityRef(ref: unknown, path: string, memberNames: string[]): void
     fail(`${path}.part`, 'a non-empty member name string', r.part)
   }
   if (!memberNames.includes(r.part)) {
-    throw new Error(
+    throw new FaijsError('E_ASSEMBLY_UNKNOWN_PART',
       `[assembly] ${path}.part: "${r.part}" is not a member; members: [${memberNames.join(', ')}]`,
     )
   }
@@ -108,7 +109,7 @@ function checkOne(raw: unknown, i: number, memberNames: string[]): void {
   // V1
   const type = c.type
   if (typeof type !== 'string' || !(ASSEMBLY_CONSTRAINT_TYPES as readonly string[]).includes(type)) {
-    throw new Error(
+    throw new FaijsError('E_ASSEMBLY_UNKNOWN_CONSTRAINT_TYPE',
       `[assembly] ${path}.type: unknown constraint type ${JSON.stringify(type)}, expected one of ${ASSEMBLY_CONSTRAINT_TYPES.join(' | ')}`,
     )
   }
@@ -125,7 +126,7 @@ function checkOne(raw: unknown, i: number, memberNames: string[]): void {
       fail(`${path}.part`, 'a non-empty member name string', c.part)
     }
     if (!memberNames.includes(c.part)) {
-      throw new Error(
+      throw new FaijsError('E_ASSEMBLY_UNKNOWN_PART',
         `[assembly] ${path}.part: "${c.part}" is not a member; members: [${memberNames.join(', ')}]`,
       )
     }
@@ -143,7 +144,7 @@ function checkOne(raw: unknown, i: number, memberNames: string[]): void {
       fail(`${path}.part`, 'a non-empty member name string', c.part)
     }
     if (!memberNames.includes(c.part)) {
-      throw new Error(
+      throw new FaijsError('E_ASSEMBLY_UNKNOWN_PART',
         `[assembly] ${path}.part: "${c.part}" is not a member; members: [${memberNames.join(', ')}]`,
       )
     }

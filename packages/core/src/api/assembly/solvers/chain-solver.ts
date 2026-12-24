@@ -8,6 +8,7 @@
 import type { SolverEntity, SolverConstraint, SolverResult } from './types'
 
 import { quatRotate, quatFromAxisAngle, quatFromTo } from './quat'
+import { FaijsError } from '../../faijs-error'
 
 /** 3D vector (local alias to avoid cross-layer import). */
 type Vec3 = readonly [number, number, number];
@@ -264,7 +265,7 @@ function solveMate(c: SolverConstraint, ref: SolverEntity, dep: SolverEntity): P
       const extra = c.type === 'distance' ? (c.value ?? 0) : 0;
       const pose = solveTranslational(ref, dep, extra);
       if (!pose) {
-        throw new Error(
+        throw new FaijsError('E_ASSEMBLY_UNSUPPORTED_ENTITY_PAIR',
           `solveMate: unsupported entity pair escaped filter: ${ref.type}-${dep.type}`
         );
       }
