@@ -28,6 +28,7 @@ import { resolveTopoRef, TopoRefError } from '../topology/naming'
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { resolveSelectorToFaceRefs } from './selectors-to-refs'
+import { faijsError } from './faijs-error'
 
 /**
  * 抽壳时移除的面选择器：精度链用 `FaceTopoRef`（UI 拾取产物）或 CadQuery 面选择器
@@ -58,12 +59,10 @@ function assertShellParams(params: ShellParams): void {
           (!!s && typeof s === 'object' && (s as { kind?: unknown }).kind === 'face'),
       ))
   if (!openFacesOk) {
-    throw new Error(
-      'E_SHELL_BAD_OPEN_FACES: shell.openFaces must be a face selector string, or an array of FaceTopoRef / ordinal / selector string',
-    )
+    throw faijsError('E_SHELL_BAD_OPEN_FACES', 'shell.openFaces must be a face selector string, or an array of FaceTopoRef / ordinal / selector string')
   }
   if (typeof thickness !== 'number' || !Number.isFinite(thickness) || thickness <= 0) {
-    throw new Error('E_SHELL_BAD_THICKNESS: shell.thickness must be a positive number')
+    throw faijsError('E_SHELL_BAD_THICKNESS', 'shell.thickness must be a positive number')
   }
 }
 
@@ -83,7 +82,7 @@ function expandShellFaceRefs(input: Shape, openFaces: ShellFaceSelector[] | stri
       )
     }
     if (!sel || (sel as { kind?: unknown }).kind !== 'face') {
-      throw new Error('E_SHELL_BAD_OPEN_FACES: every openFaces entry must be a FaceTopoRef (cad.faceRef) or a selector string')
+      throw faijsError('E_SHELL_BAD_OPEN_FACES', 'every openFaces entry must be a FaceTopoRef (cad.faceRef) or a selector string')
     }
     return [sel]
   })
@@ -91,11 +90,11 @@ function expandShellFaceRefs(input: Shape, openFaces: ShellFaceSelector[] | stri
 
 /** BREP 路径：解析面引用 → L1 shell → 收养。 */
 function shellBrep(input: Shape, params: ShellParams): Shape {
-  const { openFaces, thickness, tolerance } = params
   assertShellParams(params)
+  const { openFaces, thickness, tolerance } = params ?? ({} as ShellParams)
   const kernel = getBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
-  if (solid === undefined) throw new Error('E_SHELL_NO_BREP: shell input is not BREP')
+  if (solid === undefined) throw faijsError('E_SHELL_NO_BREP', 'shell input is not BREP')
 
   const ctx = buildEdgeResolutionContext(kernel, input as object)
   if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'shell: input has no BREP naming context')

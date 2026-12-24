@@ -27,6 +27,7 @@ import { assembleWire } from '../geometry2d/bridge/lift-on-plane'
 import { assertProfileParams, contourAnglesToRadians, toContourBlueprints, type DrawnContours, type ProfileLoop } from './profile'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { resolvePlane, reportSketchFrame, planeSpecName, type PlaneSpec } from './internal/sketch-plane-spec'
+import { faijsError } from './faijs-error'
 
 // Re-export the shared plane-spec API for existing consumers (P1-5: implementation now lives in
 // the leaf module api/internal/sketch-plane-spec.ts so profile.ts can use it without a cycle).
@@ -78,7 +79,7 @@ export function buildShapeFromBlueprints(
   as: 'face' | 'wire' = 'face',
 ): Shape {
   if (blueprints.length === 0) {
-    throw new Error('E_PROFILE_NO_CONTOURS: at least one contour is required')
+    throw faijsError('E_PROFILE_NO_CONTOURS', 'at least one contour is required')
   }
 
   // wire 模式：孔/岛分类只对成面有意义，wire 不成面——逐条输入链按序组装。

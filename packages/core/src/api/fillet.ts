@@ -33,6 +33,7 @@ import { buildEdgeResolutionContext } from './topo-resolve'
 import { resolveEdgeSelection } from './cadquery-selectors/edge'
 import { isSelection, selectionHandles, SelectionEmptyError } from './selection'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
+import { faijsError } from './faijs-error'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
 
@@ -67,39 +68,39 @@ export function assertFilletParams(
   } else {
     const list = typeof edges === 'string' || isSelection(edges) ? [edges] : (edges as unknown[])
     if (typeof edges !== 'string' && !isSelection(edges) && (!Array.isArray(edges) || list.length === 0)) {
-      throw new Error('E_FILLET_NO_EDGES: fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / ">Z or <Z" combination')
+      throw faijsError('E_FILLET_NO_EDGES', 'fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / ">Z or <Z" combination')
     }
     for (const e of list) {
     if (isSelection(e)) {
       if (e.kind !== 'edge') {
-        throw new Error(`E_FILLET_BAD_EDGE_REF: fillet requires an edge Selection (got ${e.kind})`)
+        throw faijsError('E_FILLET_BAD_EDGE_REF', `fillet requires an edge Selection (got ${e.kind})`)
       }
       continue
     }
     if (opts?.allowOrdinals && typeof e === 'number') {
       if (!Number.isInteger(e) || e < 1) {
-        throw new Error('E_FILLET_BAD_EDGE_REF: an edge ordinal must be a positive integer (1-based)')
+        throw faijsError('E_FILLET_BAD_EDGE_REF', 'an edge ordinal must be a positive integer (1-based)')
       }
       continue
     }
     if (typeof e === 'string') {
       if (e.trim() === '') {
-        throw new Error('E_FILLET_BAD_EDGE_REF: an edge selector string must not be empty')
+        throw faijsError('E_FILLET_BAD_EDGE_REF', 'an edge selector string must not be empty')
       }
       continue
     }
     if (!e || typeof e !== 'object' || (e as { kind?: unknown }).kind !== 'edge') {
-      throw new Error('E_FILLET_BAD_EDGE_REF: every edge entry must be an EdgeTopoRef with kind:"edge"')
+      throw faijsError('E_FILLET_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge"')
     }
     const faces = (e as { faces?: unknown }).faces
     if (!Array.isArray(faces) || faces.length !== 2) {
-      throw new Error('E_FILLET_BAD_EDGE_REF: EdgeTopoRef.faces must be a two-entry RoleQualifier pair')
+      throw faijsError('E_FILLET_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair')
     }
   }
   }
   const radius = params.radius
   if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0) {
-    throw new Error('E_FILLET_BAD_RADIUS: fillet.radius must be a positive number')
+    throw faijsError('E_FILLET_BAD_RADIUS', 'fillet.radius must be a positive number')
   }
 }
 
@@ -127,7 +128,7 @@ function resolveFilletEdges(
   kernel: ReturnType<typeof getBrepApi>,
 ): BrepHandle[] {
   if (edges === undefined) {
-    throw new Error('E_FILLET_NO_EDGES: fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / ">Z or <Z" combination')
+    throw faijsError('E_FILLET_NO_EDGES', 'fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / ">Z or <Z" combination')
   }
   if (edges === 'all') {
     const hs = resolveEdgeSelection(input, undefined) as BrepHandle[]
@@ -162,7 +163,7 @@ function resolveFilletEdges(
       for (const h of hs) if (!isSeam(h)) push(h)
     } else if (isSelection(item)) {
       if (item.kind !== 'edge') {
-        throw new Error(`E_FILLET_BAD_EDGE_REF: fillet requires an edge Selection (got ${item.kind})`)
+        throw faijsError('E_FILLET_BAD_EDGE_REF', `fillet requires an edge Selection (got ${item.kind})`)
       }
       if (item.count === 0) throw new SelectionEmptyError('fillet')
       for (const h of selectionHandles(item)) if (!isSeam(h)) push(h)
@@ -236,7 +237,7 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
   // L1 面（D12）：filletWithHistory 是 L1，全链路中立。
   const kernel = getBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
-  if (solid === undefined) throw new Error('E_FILLET_NO_BREP: fillet input is not BREP')
+  if (solid === undefined) throw faijsError('E_FILLET_NO_BREP', 'fillet input is not BREP')
 
   const edges = params.edges as unknown
   const radius = params.radius as number
@@ -325,9 +326,7 @@ function assertNonDegenerateFilletMesh(
   const mesh = kernel.meshShape(solid)
   const pos = mesh.positions
   if (pos.length < 12) {
-    throw new Error(
-      `E_FILLET_DEGENERATE_MESH: brepkit FilletBuilder produced degenerate geometry for fillet(r=${radius}, edges=${edgeCount}): vertices=${pos.length / 3} (< 4). Refusing to render a vanished solid.`,
-    )
+    throw faijsError('E_FILLET_DEGENERATE_MESH', `brepkit FilletBuilder produced degenerate geometry for fillet(r=${radius}, edges=${edgeCount}): vertices=${pos.length / 3} (< 4). Refusing to render a vanished solid.`)
   }
   let minX = Infinity, minY = Infinity, minZ = Infinity
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
@@ -344,9 +343,7 @@ function assertNonDegenerateFilletMesh(
   const sy = maxY - minY
   const sz = maxZ - minZ
   if (!(sx > 1e-6 && sy > 1e-6 && sz > 1e-6)) {
-    throw new Error(
-      `E_FILLET_DEGENERATE_MESH: brepkit FilletBuilder produced degenerate geometry for fillet(r=${radius}, edges=${edgeCount}): bbox=${sx.toFixed(4)}×${sy.toFixed(4)}×${sz.toFixed(4)} (flattened). Refusing to render a vanished solid.`,
-    )
+    throw faijsError('E_FILLET_DEGENERATE_MESH', `brepkit FilletBuilder produced degenerate geometry for fillet(r=${radius}, edges=${edgeCount}): bbox=${sx.toFixed(4)}×${sy.toFixed(4)}×${sz.toFixed(4)} (flattened). Refusing to render a vanished solid.`)
   }
 }
 

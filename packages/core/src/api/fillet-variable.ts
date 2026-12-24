@@ -21,6 +21,7 @@ import { resolveTopoRef, TopoRefError } from '../topology/naming'
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { resolveSelectorToEdgeRefs } from './selectors-to-refs'
+import { faijsError } from './faijs-error'
 
 /** 单边选择：EdgeTopoRef（UI 拾取产物）或 CadQuery 边选择器字符串（AI 生成）。 */
 export type FilletVariableEdge = EdgeTopoRef | string
@@ -46,20 +47,20 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
     edgeRef = edge
   }
   if (!edgeRef || (edgeRef as { kind?: unknown }).kind !== 'edge') {
-    throw new Error('E_FILLETVAR_BAD_EDGE_REF: edge must be an EdgeTopoRef (as consumed by cad.fillet) or a selector string')
+    throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'edge must be an EdgeTopoRef (as consumed by cad.fillet) or a selector string')
   }
   const faces = (edgeRef as { faces?: unknown }).faces
   if (!Array.isArray(faces) || faces.length !== 2) {
-    throw new Error('E_FILLETVAR_BAD_EDGE_REF: EdgeTopoRef.faces must be a two-entry RoleQualifier pair')
+    throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair')
   }
   for (const r of [startRadius, endRadius]) {
     if (typeof r !== 'number' || !Number.isFinite(r) || r <= 0) {
-      throw new Error('E_FILLETVAR_BAD_RADIUS: startRadius / endRadius must be positive numbers')
+      throw faijsError('E_FILLETVAR_BAD_RADIUS', 'startRadius / endRadius must be positive numbers')
     }
   }
   const kernel = getOcctBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
-  if (solid === undefined) throw new Error('E_FILLETVAR_NO_BREP: filletVariable input is not BREP')
+  if (solid === undefined) throw faijsError('E_FILLETVAR_NO_BREP', 'filletVariable input is not BREP')
 
   const ctx = buildEdgeResolutionContext(kernel, input as object)
   if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'filletVariable: input has no BREP naming context')

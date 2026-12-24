@@ -1,0 +1,109 @@
+# faijs 后续开发计划（2026-12-24）
+
+> **路径基准**：本文所有路径均为相对路径。`./` 指本仓 `faijs` 根目录；`../faijs-freecad`、`../faijs-cadquery`、`../FreeCAD` 指同级兄弟仓。本文只写计划态，实施完成后另写实施记录，不与执行流水混排。
+
+## 1. 进度回顾（截至 `272b442e`）
+
+### 1.1 已终态
+| 项 | 结论 |
+|---|---|
+| P0-1～P0-6 | 门禁说真话、测试全量纳入、假绿守卫修复、typecheck/lint 堵漏、洁净 dist 与双包 L4 smoke、测试卫生与内核 preflight 全终态 |
+| P1-1 | `tsconfig.base.json` 开启 `noUnusedLocals/Parameters`，93 处存量清零，`check-tsconfig-paths.mjs` 防回退，13/13 typecheck + 全包 lint 0 error |
+| P1-3 | `syntax-capabilities.ts` 与 `check-run-differential.test.ts`、100 个 `exports` 键类型测试、`AnglePair`/`AnglePairs` XOR 联合类型全终态 |
+| P1-5 | 运行时 value-import SCC = 0（532 模块图），`runtime-cycles-baseline.json` 收紧为 0 |
+| P3-4 | 发布通道 `-SkipCI` 非 dry-run 拒绝、`next` → registry 隔离安装 smoke → `latest` 晋级与断点幂等恢复 |
+
+### 1.2 远端最近 4 个提交（`048dc4a9`..`272b442e`）补齐项
+- `048dc4a9`：`createRuntime` 经 `registerLib` 提升宿主库，修复 `compatOp` 未解包 `Result` 句柄；修跨平台 `npm-cli.js` 解析；同步 CLI 与契约断言。
+- `239b67e4`：修正 `../faijs-gears` 的 `revolveVec` 角度单位（弧度 `2π` 而非 `360`），18 个 bevel/bevel-pair/features 用例转绿。
+- `50643806`：修正 `sketch-builder.test.ts` 的 `hole:true` 与圆心坐标。
+- `272b442e`：新增 `./packages/core/src/op-alias.ts` 与 `./packages/core/src/deprecated-op-names.ts` 两个公开注册表。
+- 上一轮遗留的 `./packages/core/test/api/occt-s4-curve-sketch-contract.test.ts:138` 基线红正则已由 `048dc4a9` 修正为 `E_CURVEDEGREEELEVATE_NO_BREP`。
+
+### 1.3 剩余任务与实测缺口
+| 编号 | 状态 | 关键缺口（定量） |
+|---|---|---|
+| P1-2 | 部分完成 | 裸 `throw new Error` = **471**（`packages/core/src/api` 420、`packages/core/src/brep` 51）；无 `faijs/no-bare-error-in-public-op` lint；无全 op 故障注入矩阵 |
+| P1-4 | 部分完成 | 同实例 FIFO 串行锁已落地；显式 `ExecutionContext` 未贯穿、`currentStmt`/`pending*` 未去全局化、`__resetEngineRegistriesForTests` 仍在生产代码；无 8 路 50 轮并发隔离测试 |
+| P1-6 | 未实施 | 无句柄计数注入端口、无确定性 `liveHandles` 断言、GC 压力测试未独立单线程 project |
+| P2-1 | 部分完成 | `geometry-oracle.ts`/`metamorphic.ts` 已覆盖代表 op；**50 主力 op 清单尚未固化**，未达每 op ≥1 解析 oracle + ≥3 MR |
+| P2-2 | 未实施 | OCCT↔smlib `common` 全参数矩阵与 `partial` 分类器（≥95% 准确率） |
+| P2-3 | 未实施 | 拓扑命名角色词汇矩阵与装配 `EntityRef` 扰动矩阵；G3-5 的 11 处命名 skip 同根因 |
+| P2-4 | 部分完成 | G1-7 的 17 处已全转绿（新增 `sketch/arrangement.ts`），skip 台账 **72 → 55**；剩 11 处 G3-5 命名、8 处约束求解能力缺口、9 处 FreeCAD 宿主契约；曲线精度契约与 `solver-port` 未专项推进 |
+| P2-5 / P2-6 | 未实施 | 多格式 roundtrip 黄金语料；`fast-check` AST/几何 fuzz 与万级面缝合防挂死（`fast-check` 未装） |
+| P3-1 | 部分完成 | v8 覆盖率与 diff-cover ≥85% 硬门禁已落地；覆盖率全量「只升不降」基线与 API 覆盖 **275 项**存量未清零 |
+| P3-2 | 部分完成 | P0/P1 修复变异证明模板机器检查已落地；Stryker 未装，L0 mutation ≥70% 未达标 |
+| P3-3 | 部分完成 | `bench/` 与 `check-perf-budget.mjs` nightly >20% 退化门禁已落地；固定基准机标定未做 |
+| P3-5 | 部分完成 | `AGENTS.md` 已同步；`library-dev-guide`/`language-design` 未专项同步；干净环境全包完整测试未全量重跑 |
+
+**skip 台账 55 处构成**：`solver-port.test.ts` 17、`internal-faces-port.test.ts` 11（G3-5）、`remaining-app-port.test.ts` 6、`mesh-api.test.ts` 5、`fillet-contract.test.ts` 3，其余 13 分散于 brep/runtime/cli/gears/demo/e2e。其中 9 处依赖 FreeCAD FCStd/GUI/表达式引擎，属 `../faijs-freecad` 宿主契约，不为凑 0 改写为假绿。
+
+## 2. 排序裁决
+
+1. **先错误契约，后并发与能力扩张**：471 处裸 Error 直接阻碍后续所有测试以稳定 `E_` 码断言，且改动机械、可逐批提交，风险最低。
+2. **先固化 50 主力 op 清单，再谈几何对拍**：清单是 P2-1/P2-2/P2-3/P2-5 的公共真值底座，复用已落地的 `geometry-oracle.ts` 与 `metamorphic.ts`。
+3. **G3-5 命名能力并入 P2-3**：11 处命名 skip 与拓扑身份扰动同根因，不单开批次。
+4. **solver-port 17 处按归属拆开**：8 处 G2-7/G2-3/auto-constrain 属本仓求解能力缺口，纳入批次 D；9 处 FCStd/GUI/表达式引擎属 `../faijs-freecad` 契约，保留登记并由下游仓验收。
+5. **已否决项不复活**：`scale3d(sphere)` → 椭球解析路径在 `./docs/plans/2026-10-22-face-bool-deepdive.md:43` 已实测否决（B/A=0.961），P3-3 只做固定基准机标定。
+6. **能力缺口正解是补能力或报错**，不设旁路开关、不登记「不支持」；faijs 与 FreeCAD 不一致优先对齐 FreeCAD 语义。
+
+## 3. 分批路线（每批独立可验收、可提交）
+
+### 批次 A — 错误契约与故障注入（P1-2，S–M）
+- A1：`defineOp` 边界错误归一 + `OpError`/`BrepError` 构造工具，公开几何 op 预期业务失败 100% 带 `E_` code、`op`、`hint`；测试 0 处断言整句错误文案。
+- A2：新增 `faijs/no-bare-error-in-public-op` eslint 规则，白名单文件计数只减不增；按 `471 → ≤250 → ≤80 → 0` 三级收敛。
+- A3：导出 op 清单驱动的全 op 参数故障注入矩阵（每 op 至少 null / 错类型 / 越界 / 无 BREP 柄 4 类）。
+- **验收**：`scripts/quality-budgets.json` 的 `bareThrowNewError` 逐级下调；`static` 46/46 绿；故障注入矩阵全绿。
+- **状态（2026-12-24）**：A1/A2/A3 已实施并交付（详见 `./docs/plans/2026-12-23-test-and-quality-system-improvement-implementation.md` §16）——`bareThrowNewError` 471→**208**、自定义 lint 规则与白名单经负向变异证明、224 op × 3 类 + 18 例 L1 无 BREP 柄矩阵全绿并修复 torus 挂死。剩余 208 处存量收敛至 ≤80→0、内核原生码统一 `E_` 前缀与 hint 全覆盖、测试整句文案断言审计归入后续 P1-2 收尾。
+
+### 批次 B — 运行时确定性与资源治理（P1-4 + P1-6，M–L）
+- B1：先写 `concurrency-isolation.test.ts`（8 路混合单位/延迟注入，连跑 50 轮）作为红灯基准。
+- B2：显式 `ExecutionContext` 贯穿 `direct-executor.ts` 与 op 上下文；`currentStmt`/`pending*` 从 `globalThis` 迁到执行实例；单位常量改从执行上下文读取；`__resetEngineRegistriesForTests` 移出生产代码。不引入 Node-only ALS，保持浏览器/小程序同构。
+- B3：句柄计数注入端口 + 确定性 `liveHandles` 断言改造现有 GC 测试；GC 压力测试独立单线程 vitest project。
+- **验收**：50 轮零串扰、多 runtime 不同引擎并发真并行；GC/句柄测试 10 轮并行（含 CPU 压力）零 flaky；异常中断 op 临时句柄零泄漏。
+
+### 批次 C — 几何 oracle、双引擎对拍与拓扑身份（P2-1 + P2-2 + P2-3，L）
+- C1：固化机器可读的「50 主力 op」清单；逐 op 挂 ≥1 解析 oracle + ≥3 适用 MR；12 种定向变异检出率 100%。
+- C2：OCCT↔smlib `common` 全参数矩阵对拍；按根因聚类修适配器差异，`partial` 分类器在覆盖语料上准确率 ≥95%，其余收敛为明确 `ok`/`unsupported`（补实现或修 `kernel` 元数据，不静默）。
+- C3：fillet/chamfer/boolean/shell/pattern 角色词汇矩阵（质心/法向/面积几何核验）+ 装配 occurrence/别名/隐藏下 `EntityRef` 扰动矩阵；同步清掉 G3-5 的 11 处命名 skip。
+- **验收**：主力 op oracle 覆盖 50/50；`common` 默认口径无未解释红项；拓扑分岔零静默错绑；skip 台账降至 ≤ 44。
+
+### 批次 D — 草图、跨格式与抗挂死能力（P2-4 剩余 + P2-5 + P2-6，L）
+- D1：补 `solver-port` 中 8 处 G2-7/G2-3/auto-constrain 能力；椭圆/B 样条构面精度契约测试与 `./docs/` 文档对齐。
+- D2：STEP/BREP/3MF/STL 与 `cad`↔`cad_mesh` roundtrip 黄金语料（1–100 多体、颜色双编码、placement 不双重施放、无厚度面不输出伪体积）。
+- D3：引入 `fast-check` 做 AST/参数 fuzz（解析 50,000 例、几何 PR 500 / nightly 5,000 例）+ 子进程 wasm trap 金丝雀；万级面缝合前置保护码返回带码错误。
+- **验收**：skip 台账 ≤ 36（仅余跨仓宿主契约项，季度复审）；fuzz 无未解释崩溃与 NaN 几何；黄金语料体积/solid 数 100% 保持。
+
+### 批次 E — 度量基线与治理收尾（P3-1/2/3/5，M）
+- E1：覆盖率全量「只升不降」基线；API 覆盖 275 项存量逐项清零或合理分类并删基线。
+- E2：Stryker 接 L0 核心纯模块，mutation score ≥70% 并单调递增。
+- E3：固定基准机标定与入库性能基线，nightly 退化 >20% 且绝对增量超阈值阻断。
+- E4：`library-dev-guide`/`language-design` 同步；落地 `scripts/test-downstream-smoke.mjs` 并在发布前强制执行；干净环境全包完整测试套件全量重跑；本方案与质量改进方案状态改终态。
+- **验收**：`doc-sync` + lint + typecheck + 全包测试全绿；API 覆盖无僵尸基线；下游契约 smoke 发布前必跑。
+
+## 4. 依赖与执行纪律
+
+```
+A（错误契约） ──→ B（并发/句柄）──┐
+     │                            ├──→ E（覆盖率/变异/收尾）
+     └──→ C（oracle/对拍/身份）──→ D（草图/格式/fuzz）──┘
+```
+- 本机后台任务只准串行；每批提交前必跑受影响测试 + `typecheck-all.mjs` + `npm run lint`，再跑 `node scripts/ci.mjs --profile=static`；严禁靠跑 CI 找 bug。
+- 凡改公开契约或默认行为（错误码、单位、精度、测量名册、导出终端筛选），PR 必须标注下游影响并对 `../faijs-freecad`、`../faijs-cadquery` 做多仓原子变更；下游 tgz 升级遵守「先 build 再 pack → 验 tgz 新符号 → 移走旧 `node_modules/<pkg>` + 清 lock 重装」。
+- 文档交付物一律相对路径，不写本机绝对路径。
+
+## 5. 风险与退出准则
+
+| 风险 | 对策 |
+|---|---|
+| 471 处裸 Error 收敛触面广、易误伤错误码语义 | 以 `result-unwrap.ts` 已提取的稳定 `E_` code 为准，逐目录提交；每目录跑相邻契约测试 |
+| `ExecutionContext` 下传改动跨 op 深链 helper | 分两步：先执行上下文栈顶显式句柄消除跨脚本交错，再删全局兜底读口；8 路 50 轮测试先行门禁 |
+| 双引擎对拍暴露 smlib 大量差异 | 按根因聚类批量修；真内核能力差异补适配器或修正 `kernel` 元数据，不隐藏 |
+| NURBS/STEP 近似误差触发 oracle 误报 | 用 `tolFor` 分级物理容差；超差做独立数值积分/加密采样仲裁，禁止无根因放宽容差 |
+| 覆盖率/变异阈值诱发凑数断言 | 零断言 AST lint + 变更行分支覆盖 + 定向变异，主力指标仍是解析/MR oracle 与变异检出率 |
+
+**总退出准则**：P0/P1/P2/P3 全终态；skip 台账仅余跨仓宿主契约项且全部在有效复审期内；50/50 主力 op 有解析 oracle 与 MR；公开业务失败 100% 带码；PR 快环 ≤ 15 min；`static` 全绿、干净环境全包测试全绿。
+
+## 6. 立即执行建议
+
+从 **批次 A（P1-2）** 起步：先落地 `OpError`/`BrepError` 构造工具与 `faijs/no-bare-error-in-public-op` lint 规则，锁定 471 白名单后按目录递减；随后做全 op 故障注入矩阵。A 完成后再进批次 B，B/C 完成后锁 E 的覆盖率与变异基线。

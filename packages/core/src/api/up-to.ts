@@ -115,7 +115,7 @@ export function normalizeUpToTarget(input: unknown): UpToTarget {
     return { kind: 'selector', selector: input }
   }
   if (!input || typeof input !== 'object') {
-    throw new Error('E_UP_TO_BAD_TARGET: upTo expects a number-like extent, face ref, plane, or selector string')
+    throw faijsError('E_UP_TO_BAD_TARGET', 'upTo expects a number-like extent, face ref, plane, or selector string')
   }
   const o = input as Record<string, unknown>
   if ('plane' in o && o.plane && typeof o.plane === 'object') {
@@ -135,7 +135,7 @@ export function normalizeUpToTarget(input: unknown): UpToTarget {
   }
   // Legacy FaceTopoRef literal produced by faceRef / UI picking.
   if ('hint' in o) return { kind: 'face', ref: input as FaceTopoRef }
-  throw new Error('E_UP_TO_BAD_TARGET: unrecognized upTo target object')
+  throw faijsError('E_UP_TO_BAD_TARGET', 'unrecognized upTo target object')
 }
 
 /** bbox diagonal length — the safety margin base for long tools. */
@@ -342,7 +342,7 @@ function resolveNextFacePlane(
     if (best === undefined || cand.t < best.t) best = cand
   }
   if (best === undefined) {
-    throw new Error('E_UP_TO_NEXT_NOT_FOUND: no qualifying next face on baseFeature along the travel direction')
+    throw faijsError('E_UP_TO_NEXT_NOT_FOUND', 'no qualifying next face on baseFeature along the travel direction')
   }
   return { center: best.center, normal: best.normal }
 }
@@ -376,7 +376,7 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
     case 'selector': {
       const base = ctx.base
       if (base === undefined) {
-        throw new Error('E_UP_TO_NO_BASE: upTo selector requires a baseFeature shape')
+        throw faijsError('E_UP_TO_NO_BASE', 'upTo selector requires a baseFeature shape')
       }
       const refs = resolveSelectorToFaceRefs(base, target.selector)
       if (refs.length === 0) {
@@ -405,11 +405,11 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
     case 'extent': {
       const base = ctx.base
       if (base === undefined) {
-        throw new Error('E_UP_TO_NO_BASE: upTo "last"/"first" requires a baseFeature shape')
+        throw faijsError('E_UP_TO_NO_BASE', 'upTo "last"/"first" requires a baseFeature shape')
       }
       const baseSolid = brepOf(base) as BrepHandle | undefined
       if (baseSolid === undefined) {
-        throw new Error('E_UP_TO_NO_BASE: upTo extent requires a baseFeature with a BREP solid')
+        throw faijsError('E_UP_TO_NO_BASE', 'upTo extent requires a baseFeature with a BREP solid')
       }
       if (target.which === 'next') {
         const next = resolveNextFacePlane(ctx.kernel, baseSolid, ctx)
@@ -438,7 +438,7 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
       break
     }
     case 'distance':
-      throw new Error('E_UP_TO_BAD_TARGET: resolveUpToPlane cannot resolve a distance target; callers handle it as a plain length')
+      throw faijsError('E_UP_TO_BAD_TARGET', 'resolveUpToPlane cannot resolve a distance target; callers handle it as a plain length')
   }
   const tn = new Vec3C(...normal).normalize()
   return {
@@ -492,7 +492,7 @@ export function clipByUpToPlane(
   const planeD = new Vec3C(...plane.point).dot(tn)
   const dirD = dir.dot(tn)
   if (Math.abs(dirD) < 1e-9) {
-    throw new Error('E_UP_TO_PARALLEL: extrusion direction is parallel to the target face plane')
+    throw faijsError('E_UP_TO_PARALLEL', 'extrusion direction is parallel to the target face plane')
   }
   const corners: Vec3[] = [
     [bbox.min[0], bbox.min[1], bbox.min[2]],
@@ -561,12 +561,12 @@ export function trimToPlane(
   }
   if (!(volume > 1e-9)) {
     if (clipped) kernel.release(clipped)
-    throw new Error('E_UP_TO_NO_INTERSECTION: tool does not reach the target face')
+    throw faijsError('E_UP_TO_NO_INTERSECTION', 'tool does not reach the target face')
   }
   const clippedBBox = getSolidBoundingBox(kernel, clipped)
   if (!Number.isFinite(bboxDiag(clippedBBox)) || bboxDiag(clippedBBox) < 1e-9) {
     kernel.release(clipped)
-    throw new Error('E_UP_TO_NO_INTERSECTION: tool does not reach the target face')
+    throw faijsError('E_UP_TO_NO_INTERSECTION', 'tool does not reach the target face')
   }
   return clipped
 }

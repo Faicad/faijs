@@ -41,6 +41,7 @@
     "./cad-runtime/ports",
     "./cad-runtime/preview-exec",
     "./cad-runtime/runtime",
+    "./deprecated-op-names",
     "./display/creased-normals",
     "./display/deriveNormals",
     "./env-agnostic",
@@ -65,6 +66,7 @@
     "./occt-kernel/occt-primitives",
     "./occt-kernel/occtKernel",
     "./occt-kernel/topologyExt",
+    "./op-alias",
     "./primitives/brep-primitives",
     "./primitives/parse-svg-size",
     "./primitives/screw/screw-db",
@@ -333,7 +335,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 324,
+  "subpathCount": 326,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -2089,7 +2091,7 @@
         },
         "FaijsError": {
           "kind": "value+type",
-          "sig": "class ctor((code: string, message: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: string, message: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: string; details?: Record<string, unknown> | undefined; docsRef?: string | undefined; hint?: string | undefined; message: string; name: string; stack?: string | undefined; toJSON() => { name: string; code: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>; }} ; decl: FaijsError"
+          "sig": "class ctor((code: string, message: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: string, message: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: string; details?: Record<string, unknown> | undefined; docsRef?: string | undefined; hint?: string | undefined; message: string; name: string; op?: string | undefined; stack?: string | undefined; toJSON() => { name: string; code: string; op?: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>; }} ; decl: FaijsError"
         },
         "FaijsQuat": {
           "kind": "type",
@@ -4197,7 +4199,7 @@
         },
         "faijsError": {
           "kind": "value",
-          "sig": "fn: (code: string, detail: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError"
+          "sig": "fn: (code: string, detail: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError"
         },
         "featureDesignation": {
           "kind": "value",
@@ -6392,7 +6394,7 @@
         },
         "FaijsError": {
           "kind": "value+type",
-          "sig": "class ctor((code: string, message: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: string, message: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: string; details?: Record<string, unknown> | undefined; docsRef?: string | undefined; hint?: string | undefined; message: string; name: string; stack?: string | undefined; toJSON() => { name: string; code: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>; }} ; decl: FaijsError"
+          "sig": "class ctor((code: string, message: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: string, message: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: string; details?: Record<string, unknown> | undefined; docsRef?: string | undefined; hint?: string | undefined; message: string; name: string; op?: string | undefined; stack?: string | undefined; toJSON() => { name: string; code: string; op?: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>; }} ; decl: FaijsError"
         },
         "FaijsQuat": {
           "kind": "type",
@@ -7260,7 +7262,7 @@
         },
         "faijsError": {
           "kind": "value",
-          "sig": "fn: (code: string, detail: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError"
+          "sig": "fn: (code: string, detail: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError"
         },
         "featureDesignation": {
           "kind": "value",
@@ -9384,18 +9386,25 @@
     },
     "./api/assert": {
       "valueExports": [
+        "assertArray",
         "assertNonNegativeNumber",
         "assertNonZeroNumber",
         "assertNonZeroVec3",
         "assertNumber",
         "assertNumberOrVec3",
+        "assertObject",
         "assertOneOf",
         "assertPositiveNumber",
         "assertSlotIsNotOptionsObject",
+        "assertString",
         "assertVec3"
       ],
       "typeExports": [],
       "signatures": {
+        "assertArray": {
+          "kind": "value",
+          "sig": "fn: (value: unknown, name: string) => void"
+        },
         "assertNonNegativeNumber": {
           "kind": "value",
           "sig": "fn: (value: unknown, name: string) => void"
@@ -9416,6 +9425,10 @@
           "kind": "value",
           "sig": "fn: (value: unknown, name: string) => void"
         },
+        "assertObject": {
+          "kind": "value",
+          "sig": "fn: (value: unknown, name: string) => void"
+        },
         "assertOneOf": {
           "kind": "value",
           "sig": "fn: (value: unknown, name: string, allowed: readonly string[]) => void"
@@ -9427,6 +9440,10 @@
         "assertSlotIsNotOptionsObject": {
           "kind": "value",
           "sig": "fn: (op: string, slotName: string, slotIndex: number, value: unknown, optionKeys: readonly string[], signature: string, example: string) => void"
+        },
+        "assertString": {
+          "kind": "value",
+          "sig": "fn: (value: unknown, name: string) => void"
         },
         "assertVec3": {
           "kind": "value",
@@ -11617,11 +11634,11 @@
       "signatures": {
         "FaijsError": {
           "kind": "value+type",
-          "sig": "class ctor((code: string, message: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: string, message: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: string; details?: Record<string, unknown> | undefined; docsRef?: string | undefined; hint?: string | undefined; message: string; name: string; stack?: string | undefined; toJSON() => { name: string; code: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>; }} ; decl: FaijsError"
+          "sig": "class ctor((code: string, message: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: string, message: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: string; details?: Record<string, unknown> | undefined; docsRef?: string | undefined; hint?: string | undefined; message: string; name: string; op?: string | undefined; stack?: string | undefined; toJSON() => { name: string; code: string; op?: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>; }} ; decl: FaijsError"
         },
         "faijsError": {
           "kind": "value",
-          "sig": "fn: (code: string, detail: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError"
+          "sig": "fn: (code: string, detail: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError"
         }
       }
     },
@@ -13624,7 +13641,7 @@
         },
         "FaijsError": {
           "kind": "value+type",
-          "sig": "class ctor((code: string, message: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: string, message: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: string; details?: Record<string, unknown> | undefined; docsRef?: string | undefined; hint?: string | undefined; message: string; name: string; stack?: string | undefined; toJSON() => { name: string; code: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>; }} ; decl: FaijsError"
+          "sig": "class ctor((code: string, message: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: string, message: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: string; details?: Record<string, unknown> | undefined; docsRef?: string | undefined; hint?: string | undefined; message: string; name: string; op?: string | undefined; stack?: string | undefined; toJSON() => { name: string; code: string; op?: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>; }} ; decl: FaijsError"
         },
         "FaijsQuat": {
           "kind": "type",
@@ -14492,7 +14509,7 @@
         },
         "faijsError": {
           "kind": "value",
-          "sig": "fn: (code: string, detail: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError"
+          "sig": "fn: (code: string, detail: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError"
         },
         "featureDesignation": {
           "kind": "value",
@@ -23085,7 +23102,7 @@
         },
         "FaijsError": {
           "kind": "value+type",
-          "sig": "class ctor((code: string, message: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: string, message: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: string; details?: Record<string, unknown> | undefined; docsRef?: string | undefined; hint?: string | undefined; message: string; name: string; stack?: string | undefined; toJSON() => { name: string; code: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>; }} ; decl: FaijsError"
+          "sig": "class ctor((code: string, message: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: string, message: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: string; details?: Record<string, unknown> | undefined; docsRef?: string | undefined; hint?: string | undefined; message: string; name: string; op?: string | undefined; stack?: string | undefined; toJSON() => { name: string; code: string; op?: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>; }} ; decl: FaijsError"
         },
         "FaijsQuat": {
           "kind": "type",
@@ -25141,7 +25158,7 @@
         },
         "faijsError": {
           "kind": "value",
-          "sig": "fn: (code: string, detail: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError"
+          "sig": "fn: (code: string, detail: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError"
         },
         "featureDesignation": {
           "kind": "value",
@@ -26907,6 +26924,39 @@
         "stableFingerprint": {
           "kind": "value",
           "sig": "fn: (value: unknown) => string"
+        }
+      }
+    },
+    "./deprecated-op-names": {
+      "valueExports": [
+        "DEPRECATED_OP_NAMES",
+        "deprecatedOpInfo",
+        "isDeprecatedOpName"
+      ],
+      "typeExports": [
+        "DeprecatedOpInfo",
+        "DeprecatedOpName"
+      ],
+      "signatures": {
+        "DEPRECATED_OP_NAMES": {
+          "kind": "value",
+          "sig": "val: { readonly surface: { readonly replacement: \"interpolateSurface\"; readonly guidance: \"use cad.interpolateSurface({ points, rows, cols })\"; }; readonly approximatePoints: { readonly replacement: \"approximateCurve\"; readonly guidance: \"use cad.approximateCurve(points, tolerance)\"; }; readonly interpolateWithTangents: { readonly replacement: \"interpolateCurve\"; readonly guidance: \"use cad.interpolateCurve(points, { startTangent, endTangent })\"; }; }"
+        },
+        "DeprecatedOpInfo": {
+          "kind": "type",
+          "sig": "interface {guidance: string; replacement: string}"
+        },
+        "DeprecatedOpName": {
+          "kind": "type",
+          "sig": "type = \"approximatePoints\" | \"interpolateWithTangents\" | \"surface\""
+        },
+        "deprecatedOpInfo": {
+          "kind": "value",
+          "sig": "fn: (name: string) => DeprecatedOpInfo | undefined"
+        },
+        "isDeprecatedOpName": {
+          "kind": "value",
+          "sig": "fn: (name: string) => boolean"
         }
       }
     },
@@ -31618,7 +31668,7 @@
         },
         "FaijsError": {
           "kind": "value+type",
-          "sig": "class ctor((code: string, message: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: string, message: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: string; details?: Record<string, unknown> | undefined; docsRef?: string | undefined; hint?: string | undefined; message: string; name: string; stack?: string | undefined; toJSON() => { name: string; code: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>; }} ; decl: FaijsError"
+          "sig": "class ctor((code: string, message: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: string, message: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: string; details?: Record<string, unknown> | undefined; docsRef?: string | undefined; hint?: string | undefined; message: string; name: string; op?: string | undefined; stack?: string | undefined; toJSON() => { name: string; code: string; op?: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>; }} ; decl: FaijsError"
         },
         "FaijsQuat": {
           "kind": "type",
@@ -33798,7 +33848,7 @@
         },
         "faijsError": {
           "kind": "value",
-          "sig": "fn: (code: string, detail: string, options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError"
+          "sig": "fn: (code: string, detail: string, options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown>; } | undefined) => FaijsError"
         },
         "featureDesignation": {
           "kind": "value",
@@ -35581,6 +35631,39 @@
         "buildTopologyAdjacency": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, shape: BrepHandle) => TopologyAdjacency"
+        }
+      }
+    },
+    "./op-alias": {
+      "valueExports": [
+        "OP_ALIAS",
+        "aliasesOf",
+        "canonicalOp",
+        "isOpAlias"
+      ],
+      "typeExports": [
+        "OpAlias"
+      ],
+      "signatures": {
+        "OP_ALIAS": {
+          "kind": "value",
+          "sig": "val: { readonly cut: \"subtract\"; readonly fuse: \"union\"; readonly sketch: \"createSketch\"; }"
+        },
+        "OpAlias": {
+          "kind": "type",
+          "sig": "type = \"cut\" | \"fuse\" | \"sketch\""
+        },
+        "aliasesOf": {
+          "kind": "value",
+          "sig": "fn: (canonical: string) => string[]"
+        },
+        "canonicalOp": {
+          "kind": "value",
+          "sig": "fn: (name: string) => string"
+        },
+        "isOpAlias": {
+          "kind": "value",
+          "sig": "fn: (name: string) => boolean"
         }
       }
     },

@@ -10,6 +10,7 @@ import type { Shape, Vec3 } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf } from '../shape'
+import { faijsError } from './faijs-error'
 
 /** Options for checkProfile. */
 export interface CheckProfileOptions {
@@ -41,7 +42,7 @@ export interface CheckProfileResult {
  */
 export function checkProfile(shape: Shape, opts?: CheckProfileOptions): CheckProfileResult {
   const h = brepOf(shape) as BrepHandle | undefined
-  if (h === undefined) throw new Error('E_SHAPE_TYPE_NO_BREP: checkProfile requires a BREP shape')
+  if (h === undefined) throw faijsError('E_SHAPE_TYPE_NO_BREP', 'checkProfile requires a BREP shape')
   const tol = opts?.tolerance ?? 1e-5
   const kernel = getBrepApi()
   let edges = kernel.getSubShapes(h, 'edge')

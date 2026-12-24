@@ -31,6 +31,7 @@ import type { BrepHandle } from '../../brep/engine/types'
 import { brepOf } from '../../shape'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { assertEngineFor } from '../internal/l3-bridge'
+import { faijsError } from '../faijs-error'
 
 /** occt 原生类型判定方法名（与 OcctKernel 导出一一对应）。 */
 type OcctTypePredicate =
@@ -40,7 +41,7 @@ type OcctTypePredicate =
 function occtHandleOf(shape: Shape, op: string): BrepHandle {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) {
-    throw new Error(`E_SHAPE_TYPE_NO_BREP: ${op} requires a BREP handle (mesh-only shape has none)`)
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', `${op} requires a BREP handle (mesh-only shape has none)`)
   }
   return h
 }

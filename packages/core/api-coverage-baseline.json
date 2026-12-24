@@ -152,7 +152,6 @@
     "satisfies",
     "scaleWithHashEvolution",
     "selectFromSelection",
-    "selectionFromOwner",
     "selectionHandles",
     "serializePmiFor3mf",
     "setSmlibWasmModule",
@@ -1018,13 +1017,6 @@
       "name": "union",
       "missing": [
         "shapes"
-      ]
-    },
-    {
-      "name": "wedgeBrep",
-      "missing": [
-        "center",
-        "nRad"
       ]
     },
     {

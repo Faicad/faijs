@@ -108,7 +108,7 @@ export class FsAssetResolver implements AssetResolver {
   async resolveByKey(key: string): Promise<{ bytes: ArrayBuffer; format?: string }> {
     const entry = this.manifest[key]
     if (!entry) {
-      throw new Error(`[FsAssetResolver] asset key "${key}" not found in manifest or directory`)
+      throw new Error(`E_ASSET_NOT_FOUND: [FsAssetResolver] asset key "${key}" not found in manifest or directory`)
     }
 
     const fullPath = this.assetsDir

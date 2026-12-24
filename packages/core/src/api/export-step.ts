@@ -43,6 +43,7 @@ import { exportModelSync, type ExportEntry } from '../brep/export/export-model'
 import { exportMembersOf, pmiOfShape, type ExportMember } from './internal/export-members'
 import { hostGate } from './internal/l3-bridge'
 import { reportRuntimeNotice } from '../runtime-state'
+import { faijsError } from './faijs-error'
 
 /** `cad.exportStep` 选项。 */
 export interface ExportStepOptions {
@@ -169,7 +170,7 @@ function exportStepInternal(
   }
   const warnings: string[] = []
   if (entries.length === 0) {
-    throw new Error('E_EXPORT_STEP_EMPTY: exportStep input has no exportable member (empty assembly or payload-less members)')
+    throw faijsError('E_EXPORT_STEP_EMPTY', 'exportStep input has no exportable member (empty assembly or payload-less members)')
   }
   const buffer = exportModelSync(entries, 'step', options === undefined ? undefined : {
     unit: options.unit,
@@ -178,7 +179,7 @@ function exportStepInternal(
   })
   const text = new TextDecoder().decode(new Uint8Array(buffer))
   if (text.length === 0) {
-    throw new Error('E_EXPORT_STEP_EMPTY: occt produced no STEP text')
+    throw faijsError('E_EXPORT_STEP_EMPTY', 'occt produced no STEP text')
   }
   return {
     text,

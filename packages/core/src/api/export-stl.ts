@@ -27,6 +27,7 @@ import type { Shape } from '../shape/types'
 import { buildStlBufferFromMesh, bakeMatrix12ToPositions } from '../brep/export/stl'
 import { transformToMatrix12 } from '../brep/export/export-model'
 import { hostGate } from './internal/l3-bridge'
+import { faijsError } from './faijs-error'
 
 /** `cad.exportStl` 选项。 */
 export interface ExportStlOptions {
@@ -44,10 +45,10 @@ function meshOf(shape: Shape): { positions: Float32Array; indices: Uint32Array }
   const positions = shape?.positions
   const indices = shape?.indices
   if (!positions || !indices) {
-    throw new Error('E_EXPORT_STL_NO_MESH: exportStl requires a shape carrying mesh payload')
+    throw faijsError('E_EXPORT_STL_NO_MESH', 'exportStl requires a shape carrying mesh payload')
   }
   if (indices.length === 0) {
-    throw new Error('E_EXPORT_STL_EMPTY: shape has no triangles to export')
+    throw faijsError('E_EXPORT_STL_EMPTY', 'shape has no triangles to export')
   }
   return { positions, indices }
 }

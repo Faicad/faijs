@@ -35,7 +35,7 @@ import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { resolvePlane, reportSketchFrame, planeSpecName, type PlaneSpec } from './internal/sketch-plane-spec'
 import { OpError } from './internal/result-unwrap'
 import { ensureClosedBlueprints, assertWireNotTruncated } from './internal/contour-closure'
-import { FaijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 // ── 参数形状（与 fcstd Contour 结构相同，避免引擎依赖端口层）──
 
@@ -366,15 +366,15 @@ export function toContourBlueprints(rawContours: unknown): Blueprint[] {
   const contours = flattenContours(rawContours)
   if (isDrawnContour(contours)) return [contours]
   if (!Array.isArray(contours)) {
-    throw new Error('E_PROFILE_NO_CONTOURS: profile requires at least one contour')
+    throw faijsError('E_PROFILE_NO_CONTOURS', 'profile requires at least one contour')
   }
   if (contours.length === 0) {
-    throw new Error('E_PROFILE_NO_CONTOURS: profile requires at least one contour')
+    throw faijsError('E_PROFILE_NO_CONTOURS', 'profile requires at least one contour')
   }
   if (isDrawnContour(contours[0])) {
     for (const [i, c] of contours.entries()) {
       if (!isDrawnContour(c)) {
-        throw new Error(`E_PROFILE_MIXED_CONTOURS: contour ${i} is a segment loop, not a drawn contour`)
+        throw faijsError('E_PROFILE_MIXED_CONTOURS', `contour ${i} is a segment loop, not a drawn contour`)
       }
     }
     return contours as Blueprint[]
@@ -553,7 +553,7 @@ export function assertProfileParams(params: Record<string, unknown>): void {
   const contours = flattenContours(params.contours)
   if (isDrawnContour(contours)) return
   if (!Array.isArray(contours) || contours.length === 0) {
-    throw new Error('E_PROFILE_NO_CONTOURS: profile requires at least one contour')
+    throw faijsError('E_PROFILE_NO_CONTOURS', 'profile requires at least one contour')
   }
   // Discriminate the whole array at once so a mixed set names the real defect
   // (E_PROFILE_MIXED_CONTOURS) instead of falling into the loop-shape branch and
@@ -562,18 +562,16 @@ export function assertProfileParams(params: Record<string, unknown>): void {
   if (drawn.some(Boolean)) {
     if (!drawn.every(Boolean)) {
       const bad = drawn.indexOf(false)
-      throw new Error(
-        `E_PROFILE_MIXED_CONTOURS: contour ${bad} is a segment loop while contour ${drawn.indexOf(true)} is a drawn contour — the two forms cannot be mixed`,
-      )
+      throw faijsError('E_PROFILE_MIXED_CONTOURS', `contour ${bad} is a segment loop while contour ${drawn.indexOf(true)} is a drawn contour — the two forms cannot be mixed`)
     }
     return
   }
   for (const [loopIndex, loop] of contours.entries()) {
     if (!loop || typeof loop !== 'object' || !Array.isArray((loop as ProfileLoop).segments)) {
-      throw new Error('E_PROFILE_BAD_LOOP: each contour must have a segments array')
+      throw faijsError('E_PROFILE_BAD_LOOP', 'each contour must have a segments array')
     }
     if ((loop as ProfileLoop).segments.length === 0) {
-      throw new Error('E_PROFILE_EMPTY_LOOP: a contour must have at least one segment')
+      throw faijsError('E_PROFILE_EMPTY_LOOP', 'a contour must have at least one segment')
     }
     for (const [segIndex, seg] of (loop as ProfileLoop).segments.entries()) {
       validateProfileSegmentShape(seg, loopIndex, segIndex)

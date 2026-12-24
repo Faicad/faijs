@@ -31,6 +31,7 @@ import {
   type BooleanDiagnoseOptions,
   type BooleanDiagnoseResult,
 } from '../step/step-compare'
+import { faijsError } from './faijs-error'
 
 export type { BooleanDiagnoseOptions, BooleanDiagnoseResult }
 
@@ -49,7 +50,7 @@ export function booleanDiagnose(
   const ha = brepOf(shapeA) as BrepHandle | undefined
   const hb = brepOf(shapeB) as BrepHandle | undefined
   if (ha === undefined || hb === undefined) {
-    throw new Error('E_SHAPE_TYPE_NO_BREP: booleanDiagnose requires BREP handles on both shapes')
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'booleanDiagnose requires BREP handles on both shapes')
   }
   const kernel = getBrepApi() as unknown as OcctKernel
   return diagnoseBooleanDirections(

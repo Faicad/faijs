@@ -8,6 +8,7 @@
 import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { brepOf, hasBrep } from '../shape'
+import { faijsError } from './faijs-error'
 import {
   Selection,
   SelectorMeshUnsupportedError,
@@ -28,7 +29,11 @@ function ownerOf(shape: Shape, what: string): BrepHandle {
 
 function select(target: Shape | Selection, kind: EntityKind, selector: string | undefined, what: string): Selection {
   const sel = selector ?? ''
-  if (typeof sel !== 'string') throw new TypeError(`${what}: selector must be a string`)
+  if (typeof sel !== 'string') {
+    throw faijsError('E_SELECTOR_BAD_INPUT', `${what}: selector must be a string`, {
+      hint: 'pass a selector string such as ">X", "face(0)", or an empty string for all',
+    })
+  }
   if (isSelection(target)) return selectFromSelection(target, kind, sel)
   return selectionFromOwner(ownerOf(target as Shape, what), kind, sel)
 }
@@ -70,7 +75,9 @@ export function vertices(target: Shape | Selection, selector?: string): Selectio
  */
 export function explainSelection(selection: Selection): SelectorExplanation {
   if (!isSelection(selection)) {
-    throw new TypeError('explainSelection: input must be a Selection (use shape.faces(...).edges(...) or cad.edges(...))')
+    throw faijsError('E_SELECTION_BAD_INPUT', 'input must be a Selection (use shape.faces(...).edges(...) or cad.edges(...))', {
+      hint: 'pass a Selection produced by shape.faces(...), shape.edges(...), or cad.edges(...)',
+    })
   }
   return explainSelectionObject(selection)
 }

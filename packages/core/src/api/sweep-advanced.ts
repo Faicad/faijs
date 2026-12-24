@@ -29,7 +29,7 @@ import type { Shape } from '../shape/types'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getBrepApi } from '../brep/handle-bridge'
-import { brepOf, fromBrep } from '../shape'
+import { brepOf, fromBrep, hasBrep } from '../shape'
 import { solidToShape } from '../brep/brep-ops'
 import { sweepBrep as coreSweep } from './brep-operations/sweepFns'
 import {
@@ -50,6 +50,7 @@ import {
 import { toProfileRingsView, toProfileWireView } from './internal/profile-wire'
 import { unwrapResult } from './internal/result-unwrap'
 import type { BrepHandle } from '../brep/engine/types'
+import { faijsError } from './faijs-error'
 
 /** sweep 的截面朝向模式（映射 occt `SweepMode`）。 */
 export type SweepOrientation = 'fixed' | 'frenet' | 'fixedUp' | 'auxiliary'
@@ -147,8 +148,10 @@ export interface SweepRawOptions {
  * 显式 `transitionMode: 'transformed'` 复现（折线上会塌陷成平移体）。
  */
 function sweepRawBrep(profile: Shape, spine: Shape, opts?: SweepRawOptions): Shape {
-  if (!profile) throw new Error('E_SWEEP_NO_PROFILE: sweep requires a profile (section) shape')
-  if (!spine) throw new Error('E_SWEEP_NO_SPINE: sweep requires a spine (path) shape')
+  if (!profile) throw faijsError('E_SWEEP_NO_PROFILE', 'sweep requires a profile (section) shape')
+  if (!spine) throw faijsError('E_SWEEP_NO_SPINE', 'sweep requires a spine (path) shape')
+  if (!hasBrep(profile)) throw faijsError('E_SWEEP_NO_BREP', 'sweep profile has no BREP handle', { hint: 'pass a wire or face section built by cad.profile / cad.circleArc' })
+  if (!hasBrep(spine)) throw faijsError('E_SWEEP_NO_BREP', 'sweep spine has no BREP handle', { hint: 'pass a wire built by cad.wire / cad.line / cad.circleArc' })
   // 截面：wire 直用；面取全部环（外环 + 孔环）。脊柱只取单环 wire。
   const rings = toProfileRingsView(profile)
   const spineWire = toProfileWireView(spine)

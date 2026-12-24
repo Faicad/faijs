@@ -43,6 +43,7 @@ import { solidToShape } from '../brep/brep-ops'
 import { exportModelSync, type ExportEntry } from '../brep/export/export-model'
 import { exportTreeOf, pmiOfShape, type ExportMemberNode } from './internal/export-members'
 import { hostGate } from './internal/l3-bridge'
+import { faijsError } from './faijs-error'
 
 /** `cad.export3mf` 选项。 */
 export interface Export3mfOptions {
@@ -124,12 +125,12 @@ export function export3mf(shape: Shape | CompoundShape, options?: Export3mfOptio
     .map(entryOfNode)
     .filter((e) => e.mesh !== undefined || (e.children?.length ?? 0) > 0)
   if (entries.length === 0) {
-    throw new Error('E_EXPORT_3MF_EMPTY: export3mf input has no exportable member (empty assembly or members without triangles)')
+    throw faijsError('E_EXPORT_3MF_EMPTY', 'export3mf input has no exportable member (empty assembly or members without triangles)')
   }
   const buffer = exportModelSync(entries, '3mf', options?.unit === undefined ? undefined : { unit: options.unit })
   const bytes = new Uint8Array(buffer)
   if (bytes.length === 0) {
-    throw new Error('E_EXPORT_3MF_EMPTY: 3MF writer produced no bytes')
+    throw faijsError('E_EXPORT_3MF_EMPTY', '3MF writer produced no bytes')
   }
   return bytes
 }

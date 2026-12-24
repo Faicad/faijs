@@ -36,6 +36,7 @@ import { resolveTopoRef, TopoRefError } from '../topology/naming'
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { expandFaceSelectorRefs } from './selectors-to-refs'
+import { faijsError } from './faijs-error'
 
 type ProvenanceLike = Provenance
 
@@ -101,7 +102,7 @@ const kernelNaming = { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Pro
 export const defeature = defineOp({
   brep(input: Shape, faces: FaceTopoRef[] | string) {
     if (typeof faces !== 'string' && (!Array.isArray(faces) || faces.length === 0)) {
-      throw new Error('E_DEFEATURE_NO_FACES: defeature requires at least one FaceTopoRef or a face selector string')
+      throw faijsError('E_DEFEATURE_NO_FACES', 'defeature requires at least one FaceTopoRef or a face selector string')
     }
     const kernel = getOcctBrepApi()
     const solid = requireBrep(input, 'defeature')
@@ -199,10 +200,10 @@ export const unifySameDomain = defineOp({
     const onInvalid = params?.onInvalid ?? 'throw'
     const allowed = new Set(['plane', 'cylinder', 'cone', 'sphere', 'torus', 'bspline'])
     for (const k of kinds) {
-      if (!allowed.has(k)) throw new Error(`E_UNIFY_BAD_KIND: unsupported surface kind "${k}"`)
+      if (!allowed.has(k)) throw faijsError('E_UNIFY_BAD_KIND', `unsupported surface kind "${k}"`)
     }
     if (onInvalid !== 'throw' && onInvalid !== 'fallback') {
-      throw new Error(`E_UNIFY_BAD_OPTION: onInvalid must be 'throw' or 'fallback' (got ${String(onInvalid)})`)
+      throw faijsError('E_UNIFY_BAD_OPTION', `onInvalid must be 'throw' or 'fallback' (got ${String(onInvalid)})`)
     }
     const before = faceTypeCounts(kernel, solid)
     const unified = kernel.unifySameDomain(solid)
@@ -222,7 +223,7 @@ export const unifySameDomain = defineOp({
       try { kernel.release(unified) } catch { /* ignore */ }
       const why = violation ?? 'unified shape is not valid'
       if (onInvalid === 'fallback') return input
-      throw new Error(`E_UNIFY_INVALID: ${why}`)
+      throw faijsError('E_UNIFY_INVALID', `${why}`)
     }
     return adopt(kernel, unified)
   },
@@ -307,10 +308,10 @@ export const sewAndSolidify = defineOp({
  */
 export const removeHolesFromFace = defineOp({
   brep(face: Shape) {
-    if (!face) throw new Error('E_REMOVEHOLES_NO_FACE: removeHolesFromFace requires a face shape')
+    if (!face) throw faijsError('E_REMOVEHOLES_NO_FACE', 'removeHolesFromFace requires a face shape')
     const kernel = getOcctBrepApi()
     const handle = brepOf(face) as BrepHandle | undefined
-    if (handle === undefined) throw new Error('E_REMOVEHOLES_NO_BREP: removeHolesFromFace input is not BREP')
+    if (handle === undefined) throw faijsError('E_REMOVEHOLES_NO_BREP', 'removeHolesFromFace input is not BREP')
     return adopt(kernel, kernel.removeHolesFromFace(handle))
   },
   naming: kernelNaming,

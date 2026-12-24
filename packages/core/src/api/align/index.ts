@@ -34,6 +34,7 @@ import { asStmtId } from '../../identity'
 import { getCurrentStmt } from '../../runtime-state'
 import { translationAffine } from '../pmi/affine'
 import { registerPmiTransform } from '../pmi/registry'
+import { faijsError } from '../faijs-error'
 
 /** 对齐的目标轴。 */
 export type AlignAxis = 'x' | 'y' | 'z'
@@ -86,7 +87,7 @@ function planDelta(shape: Shape, plan: AlignPlan): [number, number, number] {
     )
   }
   if (keys.length === 0) {
-    throw new Error('E_ALIGNTO_EMPTY: alignTo got an empty plan — give at least one axis ({ z: [\'min\', 0] }).')
+    throw faijsError('E_ALIGNTO_EMPTY', 'alignTo got an empty plan — give at least one axis ({ z: [\'min\', 0] }).')
   }
   const bbox = shapeBoundingBox(shape)
   const delta: [number, number, number] = [0, 0, 0]
@@ -121,7 +122,7 @@ function planDelta(shape: Shape, plan: AlignPlan): [number, number, number] {
 /** BREP 路径：内核 L1 平移（`brep/engine/primitives.ts` 的 `translate`）。 */
 function translateBrep(shape: Shape, delta: [number, number, number]): Shape {
   const h = brepOf(shape) as BrepHandle | undefined
-  if (h === undefined) throw new Error('E_ALIGNTO_NO_INPUT: alignTo requires a shape')
+  if (h === undefined) throw faijsError('E_ALIGNTO_NO_INPUT', 'alignTo requires a shape')
   const handle = getBrepApi().translate(h, delta[0], delta[1], delta[2]) as unknown as BrepHandle
   return fromBrep(solidToShape(getBrepApi(), handle), { solid: handle })
 }
@@ -155,7 +156,7 @@ function translateMesh(shape: Shape, delta: [number, number, number]): Shape {
 export const alignTo = defineOp({
   name: 'alignTo',
   brep(input: Shape, plan: AlignPlan) {
-    if (!input) throw new Error('E_ALIGNTO_NO_INPUT: alignTo requires an input shape')
+    if (!input) throw faijsError('E_ALIGNTO_NO_INPUT', 'alignTo requires an input shape')
     const delta = planDelta(input, plan)
     const out = hasBrep(input)
       ? translateBrep(input, delta)

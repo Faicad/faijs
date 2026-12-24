@@ -27,6 +27,7 @@ import {
   ENGINE_SHARED_METHODS,
   type EngineMethodSpec,
 } from './engine-namespaces.generated'
+import { faijsError } from './faijs-error'
 
 const SHARED_METHODS = new Set(ENGINE_SHARED_METHODS)
 
@@ -44,9 +45,7 @@ function toNative(v: unknown, ns: string, method: string): unknown {
   if (isShape(v)) {
     const handle = brepOf(v)
     if (handle === undefined) {
-      throw new Error(
-        `E_ENGINE_NO_HANDLE: ${ns}.${method} received a Shape without a BREP handle (mesh-only shape)`,
-      )
+      throw faijsError('E_ENGINE_NO_HANDLE', `${ns}.${method} received a Shape without a BREP handle (mesh-only shape)`)
     }
     return handle
   }
@@ -80,7 +79,7 @@ function buildNamespace(
       const kernel = getKernelImpl() as Record<string, (...a: unknown[]) => unknown>
       const fn = kernel[spec.name]
       if (typeof fn !== 'function') {
-        throw new Error(`E_ENGINE_NO_METHOD: ${engine}.${spec.name} is not available on the active kernel`)
+        throw faijsError('E_ENGINE_NO_METHOD', `${engine}.${spec.name} is not available on the active kernel`)
       }
       const args = rawArgs.map((a) => toNative(a, engine, spec.name))
       const result = fn.apply(kernel, args)

@@ -15,6 +15,7 @@ import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 import { brepOf } from '../shape'
 import { getBrepApi } from '../brep/handle-bridge'
+import { faijsError } from './faijs-error'
 
 /** 解析近似选项。 */
 export interface AnalyticFitOptions {
@@ -307,12 +308,12 @@ function fitCircle3D(points: Vec3[]): CircleFit3D | null {
 function readEdgeByIndex(api: BrepEngineApi, shape: Shape, index: number): { edge: BrepHandle; curveKind: string } {
   const h0 = brepOf(shape) as BrepHandle | undefined
   if (h0 === undefined) {
-    throw new Error('E_SHAPE_TYPE_NO_BREP: approximateEdge requires a BREP handle (mesh-only shape has none)')
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'approximateEdge requires a BREP handle (mesh-only shape has none)')
   }
   const edges = api.getSubShapes(h0, 'edge' as never)
   try {
     if (!Number.isInteger(index) || index < 0 || index >= edges.length) {
-      throw new Error(`E_APPROXIMATE_EDGE_INDEX: edge index ${index} out of range [0, ${edges.length - 1}]`)
+      throw faijsError('E_APPROXIMATE_EDGE_INDEX', `edge index ${index} out of range [0, ${edges.length - 1}]`)
     }
     const edge = edges[index]!
     // 把目标边以外的句柄都还掉；目标边由调用方在 finally 里释放。
@@ -329,12 +330,12 @@ function readEdgeByIndex(api: BrepEngineApi, shape: Shape, index: number): { edg
 function readFaceByIndex(api: BrepEngineApi, shape: Shape, index: number): { face: BrepHandle; surfaceType: string } {
   const h0 = brepOf(shape) as BrepHandle | undefined
   if (h0 === undefined) {
-    throw new Error('E_SHAPE_TYPE_NO_BREP: approximateFace requires a BREP handle (mesh-only shape has none)')
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'approximateFace requires a BREP handle (mesh-only shape has none)')
   }
   const faces = api.getSubShapes(h0, 'face' as never)
   try {
     if (!Number.isInteger(index) || index < 0 || index >= faces.length) {
-      throw new Error(`E_APPROXIMATE_FACE_INDEX: face index ${index} out of range [0, ${faces.length - 1}]`)
+      throw faijsError('E_APPROXIMATE_FACE_INDEX', `face index ${index} out of range [0, ${faces.length - 1}]`)
     }
     const face = faces[index]!
     for (let i = 0; i < faces.length; i++) {
@@ -350,7 +351,7 @@ function readFaceByIndex(api: BrepEngineApi, shape: Shape, index: number): { fac
 function resolveTolerance(options?: AnalyticFitOptions): number {
   const tol = options?.maxDeviation ?? DEFAULT_TOL
   if (!Number.isFinite(tol) || tol <= 0) {
-    throw new Error(`E_ANALYTIC_FIT_BAD_INPUT: maxDeviation must be a positive finite number (mm), got ${JSON.stringify(tol)}`)
+    throw faijsError('E_ANALYTIC_FIT_BAD_INPUT', `maxDeviation must be a positive finite number (mm), got ${JSON.stringify(tol)}`)
   }
   return tol
 }
@@ -380,7 +381,7 @@ export function approximateEdge(shape: Shape, index: number, options?: AnalyticF
   const tol = resolveTolerance(options)
   const n = options?.sampleCount ?? 65
   if (!Number.isInteger(n) || n < 5) {
-    throw new Error(`E_ANALYTIC_FIT_BAD_INPUT: sampleCount must be an integer >= 5, got ${JSON.stringify(n)}`)
+    throw faijsError('E_ANALYTIC_FIT_BAD_INPUT', `sampleCount must be an integer >= 5, got ${JSON.stringify(n)}`)
   }
   const api = getBrepApi()
   const { edge, curveKind } = readEdgeByIndex(api, shape, index)
@@ -519,7 +520,7 @@ export function approximateFace(shape: Shape, index: number, options?: AnalyticF
   const tol = resolveTolerance(options)
   const n = options?.sampleCount ?? 17
   if (!Number.isInteger(n) || n < 3) {
-    throw new Error(`E_ANALYTIC_FIT_BAD_INPUT: sampleCount must be an integer >= 3, got ${JSON.stringify(n)}`)
+    throw faijsError('E_ANALYTIC_FIT_BAD_INPUT', `sampleCount must be an integer >= 3, got ${JSON.stringify(n)}`)
   }
   const api = getBrepApi()
   const { face, surfaceType } = readFaceByIndex(api, shape, index)

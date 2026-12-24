@@ -20,6 +20,7 @@ import { solidToShape } from '../../brep/brep-ops'
 import { reportRuntimeNoticeOnce } from '../../runtime-state'
 import { recordConstructRoles } from '../construct-roles'
 import { toProfileRingsView } from './profile-wire'
+import { faijsError } from '../faijs-error'
 
 interface P3 { x: number; y: number; z: number }
 interface Ring { points: P3[]; normal: P3; centroid: P3 }
@@ -114,12 +115,12 @@ function extractPolygon(kernel: OcctBrepEngineApi, shape: Shape): ExtractResult 
       const loop = wireToPolygonLoop(kernel, view.wrapped)
       if (loop === 'not-applicable') return { kind: 'not-applicable' }
       if (loop === null) {
-        throw new Error('E_LOFT_PLANAR_RULED_UNSUPPORTED: 不支持纯平面直纹：截面轮廓线无法闭合')
+        throw faijsError('E_LOFT_PLANAR_RULED_UNSUPPORTED', '不支持纯平面直纹：截面轮廓线无法闭合')
       }
       const nRaw = newellNormal(loop)
       const nLen = len(nRaw)
       if (!(nLen > 1e-12)) {
-        throw new Error('E_LOFT_PLANAR_RULED_UNSUPPORTED: 不支持纯平面直纹：截面多边形退化（面积为零）')
+        throw faijsError('E_LOFT_PLANAR_RULED_UNSUPPORTED', '不支持纯平面直纹：截面多边形退化（面积为零）')
       }
       const normal = scale(nRaw, 1 / nLen)
       // 共面性：所有点到首点所在平面的距离不超过容差
@@ -127,7 +128,7 @@ function extractPolygon(kernel: OcctBrepEngineApi, shape: Shape): ExtractResult 
       const extent = Math.max(...loop.map((p) => dist(p, p0)))
       const planeTol = Math.max(PLANE_TOL, 1e-7 * extent)
       if (loop.some((p) => Math.abs(dot(normal, sub(p, p0))) > planeTol)) {
-        throw new Error('E_LOFT_PLANAR_RULED_UNSUPPORTED: 不支持纯平面直纹：截面多边形不共面')
+        throw faijsError('E_LOFT_PLANAR_RULED_UNSUPPORTED', '不支持纯平面直纹：截面多边形不共面')
       }
       rings.push({ points: loop.map((p) => ({ x: p.x, y: p.y, z: p.z })), normal, centroid: centroidOf(loop) })
     }
@@ -274,12 +275,10 @@ export function tryPlanarRuledLoft(
   const extent = Math.max(...sa.outer.points.map((p) => dist(p, pA)), ...sb.outer.points.map((p) => dist(p, pA)), 1)
   const quadTol = Math.max(PLANE_TOL, 1e-7 * extent)
   if (planeDistance <= quadTol) {
-    throw new Error('E_LOFT_PLANAR_RULED_UNSUPPORTED: 不支持纯平面直纹：两截面共面（不是两平行平面）')
+    throw faijsError('E_LOFT_PLANAR_RULED_UNSUPPORTED', '不支持纯平面直纹：两截面共面（不是两平行平面）')
   }
   if (sa.rings.length !== sectionB.rings.length) {
-    throw new Error(
-      `E_LOFT_PLANAR_RULED_UNSUPPORTED: 不支持纯平面直纹：两截面轮廓数不一致（${sa.rings.length} vs ${sectionB.rings.length}）`,
-    )
+    throw faijsError('E_LOFT_PLANAR_RULED_UNSUPPORTED', `不支持纯平面直纹：两截面轮廓数不一致（${sa.rings.length} vs ${sectionB.rings.length}）`)
   }
 
   // 外环直接配对；孔环按质心最近配对（必须一一对应）。
@@ -288,9 +287,7 @@ export function tryPlanarRuledLoft(
   const holesB = sectionB.rings.slice(1)
   if (holesA.length > 0) {
     if (holesA.length !== holesB.length) {
-      throw new Error(
-        `E_LOFT_PLANAR_RULED_UNSUPPORTED: 不支持纯平面直纹：两截面孔环数不一致（${holesA.length} vs ${holesB.length}）`,
-      )
+      throw faijsError('E_LOFT_PLANAR_RULED_UNSUPPORTED', `不支持纯平面直纹：两截面孔环数不一致（${holesA.length} vs ${holesB.length}）`)
     }
     const used = new Set<number>()
     for (const ra of holesA) {
@@ -301,7 +298,7 @@ export function tryPlanarRuledLoft(
         const d = dist(ra.centroid, holesB[j]!.centroid)
         if (d < bestD) { bestD = d; best = j }
       }
-      if (best < 0) throw new Error('E_LOFT_PLANAR_RULED_UNSUPPORTED: 不支持纯平面直纹：孔环无法配对')
+      if (best < 0) throw faijsError('E_LOFT_PLANAR_RULED_UNSUPPORTED', '不支持纯平面直纹：孔环无法配对')
       used.add(best)
       pairs.push({ ra, rb: holesB[best]! })
     }
@@ -310,13 +307,11 @@ export function tryPlanarRuledLoft(
   const plans: PairPlan[] = []
   for (const { ra, rb } of pairs) {
     if (ra.points.length !== rb.points.length) {
-      throw new Error(
-        `E_LOFT_PLANAR_RULED_UNSUPPORTED: 不支持纯平面直纹：对应轮廓顶点数不一致（${ra.points.length} vs ${rb.points.length}）`,
-      )
+      throw faijsError('E_LOFT_PLANAR_RULED_UNSUPPORTED', `不支持纯平面直纹：对应轮廓顶点数不一致（${ra.points.length} vs ${rb.points.length}）`)
     }
     const aligned = alignRingPair(ra.points, rb.points, rb.normal, planeNormal)
     if (!aligned) {
-      throw new Error('E_LOFT_PLANAR_RULED_UNSUPPORTED: 不支持纯平面直纹：轮廓顶点数不一致')
+      throw faijsError('E_LOFT_PLANAR_RULED_UNSUPPORTED', '不支持纯平面直纹：轮廓顶点数不一致')
     }
     plans.push(aligned)
   }
@@ -330,7 +325,7 @@ export function tryPlanarRuledLoft(
       const b0 = plan.b[i]!
       const b1 = plan.b[(i + 1) % n]!
       if (!checkQuadPlanar(a0, a1, b0, b1, quadTol)) {
-        throw new Error('E_LOFT_PLANAR_RULED_UNSUPPORTED: 不支持纯平面直纹：对应边连线不共面（会产生直纹曲面而非平面）')
+        throw faijsError('E_LOFT_PLANAR_RULED_UNSUPPORTED', '不支持纯平面直纹：对应边连线不共面（会产生直纹曲面而非平面）')
       }
     }
   }

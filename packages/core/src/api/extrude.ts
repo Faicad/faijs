@@ -44,6 +44,7 @@ import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { FaceTopoRef } from '../topology/naming'
 import { assertNonZeroSolidCount } from './internal/contour-closure'
+import { faijsError } from './faijs-error'
 
 /**
 
@@ -276,12 +277,12 @@ function normalizeExtrudeOptions(params: unknown): ExtrudeOptions {
     const v = params as Vec3
     const len = Math.hypot(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0)
     if (!Number.isFinite(len) || len < 1e-12) {
-      throw new Error('E_EXTRUDE_ZERO_VECTOR: extrude direction vector has zero length')
+      throw faijsError('E_EXTRUDE_ZERO_VECTOR', 'extrude direction vector has zero length')
     }
     return { length: len, normal: [v[0] / len, v[1] / len, v[2] / len], mode: 'forward' }
   }
   if (typeof params === 'number') return { length: params, mode: 'forward' }
-  throw new Error('E_EXTRUDE_BAD_PARAMS: extrude expects (face, number | [x,y,z] | { length | upTo, ... })')
+  throw faijsError('E_EXTRUDE_BAD_PARAMS', 'extrude expects (face, number | [x,y,z] | { length | upTo, ... })')
 }
 
 /**
@@ -472,7 +473,7 @@ function extrudeUpToSolid(kernel: BrepEngineApi, inputSolid: BrepHandle, o: Extr
  */
 function cutFromBase(kernel: BrepEngineApi, cutter: BrepHandle, base: Shape): Shape {
   const baseSolid = brepOf(base) as BrepHandle | undefined
-  if (baseSolid === undefined) throw new Error('E_EXTRUDE_CUT_NO_BASE: combine:"cut" baseFeature is not BREP')
+  if (baseSolid === undefined) throw faijsError('E_EXTRUDE_CUT_NO_BASE', 'combine:"cut" baseFeature is not BREP')
   const cut = kernel.cut(baseSolid, cutter)
   kernel.release(cutter)
   return fromBrep(solidToShape(kernel, cut), { solid: cut })
@@ -670,7 +671,7 @@ export const extrude = defineOp({
       const inputSolid = brepOf(input) as BrepHandle | undefined
       const baseSolid = brepOf(o.baseFeature!) as BrepHandle | undefined
       if (inputSolid === undefined) throw new Error('[api/extrude] through path: input is not BREP')
-      if (baseSolid === undefined) throw new Error('E_EXTRUDE_CUT_NO_BASE: combine:"cut" baseFeature is not BREP')
+      if (baseSolid === undefined) throw faijsError('E_EXTRUDE_CUT_NO_BASE', 'combine:"cut" baseFeature is not BREP')
       const t = normalizeThroughOption(o.through)
       const inBb = getSolidBoundingBox(kernel, inputSolid)
       const baseBb = getSolidBoundingBox(kernel, baseSolid)
@@ -800,7 +801,7 @@ export const extrude = defineOp({
         if (o.combine === 'cut') {
           const k = getBrepApi()
           const cutter = brepOf(result) as BrepHandle | undefined
-          if (cutter === undefined) throw new Error('E_EXTRUDE_CUT_NO_BASE: extruded cutter has no BREP handle')
+          if (cutter === undefined) throw faijsError('E_EXTRUDE_CUT_NO_BASE', 'extruded cutter has no BREP handle')
           return cutFromBase(k, cutter, o.baseFeature!)
         }
         {

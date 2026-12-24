@@ -31,6 +31,7 @@ import { fromBrep } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
+import { faijsError } from './faijs-error'
 
 type Vec3 = [number, number, number]
 
@@ -52,7 +53,7 @@ function toVec3(v: Vec3, which: 'origin' | 'normal'): BrepVec3 {
     throw new Error(`E_HALF_SPACE_BAD_${which.toUpperCase()}: ${which} must be [x,y,z] finite numbers`)
   }
   if (which === 'normal' && v[0] === 0 && v[1] === 0 && v[2] === 0) {
-    throw new Error('E_HALF_SPACE_BAD_NORMAL: normal must be a non-zero vector (it defines the plane)')
+    throw faijsError('E_HALF_SPACE_BAD_NORMAL', 'normal must be a non-zero vector (it defines the plane)')
   }
   return { x: v[0], y: v[1], z: v[2] }
 }

@@ -32,6 +32,7 @@
 import type { BrepHandle, BrepVec3 } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import { OpError } from './result-unwrap'
+import { faijsError } from '../faijs-error'
 
 /** 默认体积对账容差：5%。依据见文件头实测表。 */
 export const DEFAULT_SWEEP_VOLUME_TOLERANCE = 0.05
@@ -53,7 +54,7 @@ export function getSweepVolumeTolerance(): number {
  */
 export function setSweepVolumeTolerance(value: number): void {
   if (!Number.isFinite(value) || value <= 0 || value >= 1) {
-    throw new Error(`E_SWEEP_TOL_INVALID: tolerance must be in (0,1), got ${String(value)}`)
+    throw faijsError('E_SWEEP_TOL_INVALID', `tolerance must be in (0,1), got ${String(value)}`)
   }
   sweepVolumeTolerance = value
 }
@@ -151,7 +152,7 @@ function spineEdgeCount(api: BrepEngineApi, spine: BrepHandle): number {
 function resolveTolerance(local: number | undefined): number {
   if (local === undefined) return sweepVolumeTolerance
   if (!Number.isFinite(local) || local <= 0 || local >= 1) {
-    throw new Error(`E_SWEEP_TOL_INVALID: tolerance must be in (0,1), got ${String(local)}`)
+    throw faijsError('E_SWEEP_TOL_INVALID', `tolerance must be in (0,1), got ${String(local)}`)
   }
   return local
 }

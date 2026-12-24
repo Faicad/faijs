@@ -43,6 +43,7 @@ import { resolveEdgeSelection } from './cadquery-selectors/edge'
 import { } from './internal/result-unwrap'
 import { angleBetweenNormals, materialDihedralFromNormalAngle, chamferAngleFromDistances } from './chamfer-math'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
+import { faijsError } from './faijs-error'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
 
@@ -61,58 +62,58 @@ export function assertChamferParams(
 ): void {
   const edges = params.edges
   if (isSelection(edges)) {
-    if (edges.kind !== 'edge') throw new Error(`E_CHAMFER_BAD_EDGE_REF: chamfer requires an edge Selection (got ${edges.kind})`)
+    if (edges.kind !== 'edge') throw faijsError('E_CHAMFER_BAD_EDGE_REF', `chamfer requires an edge Selection (got ${edges.kind})`)
     if (edges.count === 0) throw new SelectionEmptyError('chamfer')
   }
   const list = typeof edges === 'string' || isSelection(edges) ? [edges] : (edges as unknown[])
   if (typeof edges !== 'string' && !isSelection(edges) && (!Array.isArray(edges) || list.length === 0)) {
-    throw new Error('E_CHAMFER_NO_EDGES: chamfer requires at least one edge')
+    throw faijsError('E_CHAMFER_NO_EDGES', 'chamfer requires at least one edge')
   }
   for (const e of list) {
     if (isSelection(e)) continue
     if (opts?.allowOrdinals && typeof e === 'number') {
       if (!Number.isInteger(e) || e < 1) {
-        throw new Error('E_CHAMFER_BAD_EDGE_REF: an edge ordinal must be a positive integer (1-based)')
+        throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'an edge ordinal must be a positive integer (1-based)')
       }
       continue
     }
     if (typeof e === 'string') {
       if (e.trim() === '') {
-        throw new Error('E_CHAMFER_BAD_EDGE_REF: an edge selector string must not be empty')
+        throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'an edge selector string must not be empty')
       }
       continue
     }
     if (!e || typeof e !== 'object' || (e as { kind?: unknown }).kind !== 'edge') {
-      throw new Error('E_CHAMFER_BAD_EDGE_REF: every edge entry must be an EdgeTopoRef with kind:"edge"')
+      throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge"')
     }
     const faces = (e as { faces?: unknown }).faces
     if (!Array.isArray(faces) || faces.length !== 2) {
-      throw new Error('E_CHAMFER_BAD_EDGE_REF: EdgeTopoRef.faces must be a two-entry RoleQualifier pair')
+      throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair')
     }
   }
   const type = params.type
   if (type !== 'equal' && type !== 'twoDistances' && type !== 'distanceAngle') {
-    throw new Error('E_CHAMFER_BAD_TYPE: type must be equal | twoDistances | distanceAngle')
+    throw faijsError('E_CHAMFER_BAD_TYPE', 'type must be equal | twoDistances | distanceAngle')
   }
   if (type === 'equal' || type === 'distanceAngle') {
     const width = params.width
     if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0) {
-      throw new Error('E_CHAMFER_BAD_WIDTH: chamfer.width must be a positive number')
+      throw faijsError('E_CHAMFER_BAD_WIDTH', 'chamfer.width must be a positive number')
     }
     if (type === 'distanceAngle') {
       const angle = params.angle
       if (typeof angle !== 'number' || !Number.isFinite(angle) || angle <= 0 || angle >= Math.PI / 2) {
-        throw new Error('E_CHAMFER_BAD_ANGLE: chamfer.angle must be in (0, π/2) radians')
+        throw faijsError('E_CHAMFER_BAD_ANGLE', 'chamfer.angle must be in (0, π/2) radians')
       }
     }
   } else {
     const w1 = params.width1
     const w2 = params.width2
     if (typeof w1 !== 'number' || !Number.isFinite(w1) || w1 <= 0) {
-      throw new Error('E_CHAMFER_BAD_WIDTH: chamfer.width1 must be a positive number')
+      throw faijsError('E_CHAMFER_BAD_WIDTH', 'chamfer.width1 must be a positive number')
     }
     if (typeof w2 !== 'number' || !Number.isFinite(w2) || w2 <= 0) {
-      throw new Error('E_CHAMFER_BAD_WIDTH: chamfer.width2 must be a positive number')
+      throw faijsError('E_CHAMFER_BAD_WIDTH', 'chamfer.width2 must be a positive number')
     }
   }
 }
@@ -186,7 +187,7 @@ export function twoDistParams(
     dF = width2
     dO = width1
   } else {
-    throw new Error(`E_CHAMFER_EDGE_MISMATCH: kernel ref face ordinal ${refOrdinal} not in [${refAOrdinal}, ${refBOrdinal}]`)
+    throw faijsError('E_CHAMFER_EDGE_MISMATCH', `kernel ref face ordinal ${refOrdinal} not in [${refAOrdinal}, ${refBOrdinal}]`)
   }
   const angleRad = chamferAngleFromDistances(dF, dO, betaRad)
   return { distance: dF, angleRad }
@@ -257,7 +258,7 @@ function chamferTwoDistances(
     const faces = resultSolid === solid ? startCtx.faces : ctx.faces
     const idx = refFaceIndex(kernel, faces.map((f) => f.handle).filter((h): h is BrepHandle => h !== undefined), entity.handle)
     if (idx === null) {
-      throw new Error('E_CHAMFER_EDGE_MISMATCH: kernel cannot locate ref face (bug)')
+      throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'kernel cannot locate ref face (bug)')
     }
     const a = facesForQualifier(ref.faces[0], ctx)[0]
     const b = facesForQualifier(ref.faces[1], ctx)[0]

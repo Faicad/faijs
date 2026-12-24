@@ -51,6 +51,7 @@ import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { assertEngineFor } from '../internal/l3-bridge'
+import { faijsError } from '../faijs-error'
 
 /** 子形状类型（与 occt 原生同名形参的字面量联合一致）。 */
 export type SubShapeType = 'vertex' | 'edge' | 'wire' | 'face' | 'shell' | 'solid'
@@ -61,7 +62,7 @@ const SUB_SHAPE_TYPES: readonly SubShapeType[] = ['vertex', 'edge', 'wire', 'fac
 function occtHandleOf(shape: Shape, op: string): BrepHandle {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) {
-    throw new Error(`E_SHAPE_TYPE_NO_BREP: ${op} requires a BREP handle (mesh-only shape has none)`)
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', `${op} requires a BREP handle (mesh-only shape has none)`)
   }
   return h
 }
@@ -204,7 +205,7 @@ export function linearCenterOfMass(shape: Shape): Vec3 {
 export function volumeCenterOfMass(shape: Shape): Vec3 {
   const h0 = brepOf(shape) as BrepHandle | undefined
   if (h0 === undefined) {
-    throw new Error('E_SHAPE_TYPE_NO_BREP: volumeCenterOfMass requires a BREP handle (mesh-only shape has none)')
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'volumeCenterOfMass requires a BREP handle (mesh-only shape has none)')
   }
   return fromNativeVec3(getBrepApi().getCenterOfMass(h0))
 }
@@ -274,7 +275,7 @@ export function projectPointOnFace(face: Shape, point: Vec3): Vec3 {
 export function classifyPointOnFace(face: Shape, u: number, v: number): PointClassification {
   assertEngineFor('classifyPointOnFace', ['occt'])
   if (typeof u !== 'number' || !Number.isFinite(u) || typeof v !== 'number' || !Number.isFinite(v)) {
-    throw new Error('E_CLASSIFYPOINTONFACE_BAD_UV: u and v must be finite numbers')
+    throw faijsError('E_CLASSIFYPOINTONFACE_BAD_UV', 'u and v must be finite numbers')
   }
   return getOcctKernel().classifyPointOnFace(occtHandleOf(face, 'classifyPointOnFace') as never, u, v)
 }
@@ -337,9 +338,7 @@ export function vertexPosition(vertex: Shape): Vec3 {
 export function subShapeCount(shape: Shape, type: SubShapeType): number {
   assertEngineFor('subShapeCount', ['occt'])
   if (!SUB_SHAPE_TYPES.includes(type)) {
-    throw new Error(
-      `E_SUBSHAPECOUNT_BAD_TYPE: type must be one of ${SUB_SHAPE_TYPES.join('/')} (got ${String(type)})`,
-    )
+    throw faijsError('E_SUBSHAPECOUNT_BAD_TYPE', `type must be one of ${SUB_SHAPE_TYPES.join('/')} (got ${String(type)})`)
   }
   return getOcctKernel().subShapeCount(occtHandleOf(shape, 'subShapeCount') as never, type)
 }
@@ -377,11 +376,11 @@ function liftCurve2dBrep(
   planeX: Vec3,
 ): Shape {
   if (!Array.isArray(points2d) || points2d.length < 2) {
-    throw new Error('E_LIFTCURVE2D_TOO_FEW_POINTS: liftCurve2d requires at least 2 points')
+    throw faijsError('E_LIFTCURVE2D_TOO_FEW_POINTS', 'liftCurve2d requires at least 2 points')
   }
   const pts = points2d.map((p, i) => {
     if (!Array.isArray(p) || p.length !== 2 || p.some((n) => typeof n !== 'number' || !Number.isFinite(n))) {
-      throw new Error(`E_LIFTCURVE2D_BAD_POINT: points2d[${i}] must be a finite [x,y]`)
+      throw faijsError('E_LIFTCURVE2D_BAD_POINT', `points2d[${i}] must be a finite [x,y]`)
     }
     return { x: p[0], y: p[1] }
   })
@@ -432,10 +431,10 @@ export const liftCurve2d = defineOp({
 /** BREP 路径：occt 原生 intersectionCells（≥2 输入，不足则报错）。 */
 function commonCellsBrep(shapes: Shape[]): Shape {
   if (!Array.isArray(shapes) || shapes.length < 2) {
-    throw new Error('E_COMMONCELLS_TOO_FEW: commonCells requires at least 2 shapes')
+    throw faijsError('E_COMMONCELLS_TOO_FEW', 'commonCells requires at least 2 shapes')
   }
   const handles = shapes.map((s, i) => {
-    if (!s) throw new Error(`E_COMMONCELLS_MISSING_ARG: shapes[${i}] is empty`)
+    if (!s) throw faijsError('E_COMMONCELLS_MISSING_ARG', `shapes[${i}] is empty`)
     return occtHandleOf(s, 'commonCells')
   })
   const handle = getOcctKernel().intersectionCells(handles as never[]) as unknown as BrepHandle
@@ -647,7 +646,7 @@ export interface EdgeDetail {
 export function shapeInfo(shape: Shape): ShapeInfoResult {
   const h0 = brepOf(shape) as BrepHandle | undefined
   if (h0 === undefined) {
-    throw new Error('E_SHAPE_TYPE_NO_BREP: shapeInfo requires a BREP handle (mesh-only shape has none)')
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'shapeInfo requires a BREP handle (mesh-only shape has none)')
   }
   const api = getBrepApi()
   const occ = occurrenceMetricsOf(shape, api, h0)
@@ -849,16 +848,14 @@ function surfaceSnapshotToParams(s: BrepSurfaceSnapshot): FaceParams {
 export function faceDetails(shape: Shape, opts?: FaceDetailOptions): FaceDetail[] {
   const h0 = brepOf(shape) as BrepHandle | undefined
   if (h0 === undefined) {
-    throw new Error('E_SHAPE_TYPE_NO_BREP: faceDetails requires a BREP handle (mesh-only shape has none)')
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'faceDetails requires a BREP handle (mesh-only shape has none)')
   }
   const sampleCfg = opts?.sample
   if (sampleCfg !== undefined) {
     const cu = sampleCfg.countU ?? 5
     const cv = sampleCfg.countV ?? 5
     if (!Number.isInteger(cu) || cu < 2 || !Number.isInteger(cv) || cv < 2) {
-      throw new Error(
-        `E_FACE_DETAILS_BAD_INPUT: faceDetails sample countU/countV must be integers >= 2, got ${JSON.stringify({ countU: cu, countV: cv })}`,
-      )
+      throw faijsError('E_FACE_DETAILS_BAD_INPUT', `faceDetails sample countU/countV must be integers >= 2, got ${JSON.stringify({ countU: cu, countV: cv })}`)
     }
   }
   const api = getBrepApi()
@@ -941,19 +938,19 @@ export function faceDetails(shape: Shape, opts?: FaceDetailOptions): FaceDetail[
 export function edgeDetails(shape: Shape, opts?: EdgeDetailOptions): EdgeDetail[] {
   const h0 = brepOf(shape) as BrepHandle | undefined
   if (h0 === undefined) {
-    throw new Error('E_SHAPE_TYPE_NO_BREP: edgeDetails requires a BREP handle (mesh-only shape has none)')
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'edgeDetails requires a BREP handle (mesh-only shape has none)')
   }
   const sampleCfg = opts?.sample
   if (sampleCfg !== undefined) {
     if (sampleCfg.params !== undefined) {
       if (!Array.isArray(sampleCfg.params) || sampleCfg.params.length === 0 ||
         sampleCfg.params.some((p) => !Number.isFinite(p))) {
-        throw new Error('E_EDGE_DETAILS_BAD_INPUT: edgeDetails sample.params must be a non-empty array of finite numbers')
+        throw faijsError('E_EDGE_DETAILS_BAD_INPUT', 'edgeDetails sample.params must be a non-empty array of finite numbers')
       }
     } else {
       const count = sampleCfg.count ?? 17
       if (!Number.isInteger(count) || count < 2) {
-        throw new Error(`E_EDGE_DETAILS_BAD_INPUT: edgeDetails sample.count must be an integer >= 2, got ${JSON.stringify(count)}`)
+        throw faijsError('E_EDGE_DETAILS_BAD_INPUT', `edgeDetails sample.count must be an integer >= 2, got ${JSON.stringify(count)}`)
       }
     }
   }

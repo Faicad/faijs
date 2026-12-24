@@ -120,6 +120,7 @@ import {
   sectionRadius,
 } from './internal/section-placement'
 import { sweepBrep as coreSweep } from './brep-operations/sweepFns'
+import { faijsError } from './faijs-error'
 
 /** `sweep` 选项。 */
 export interface SweepOptions {
@@ -667,7 +668,7 @@ function sweepWithBuiltJoints(
     }
 
     let acc = pieces[0]
-    if (acc === undefined) throw new Error('E_SWEEP_NO_EDGES: sweep spine has no edges')
+    if (acc === undefined) throw faijsError('E_SWEEP_NO_EDGES', 'sweep spine has no edges')
     for (let i = 1; i < pieces.length; i++) {
       const seg = pieces[i]!
       const fused = api.fuse(acc, seg)
@@ -719,17 +720,17 @@ function sweepWithBuiltJoints(
 
 /** BREP 路径：脊柱事实 → 策略 → （能力门禁）→ 执行 → 判据套件。 */
 function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
-  if (!section) throw new Error('E_SWEEP_NO_PROFILE: sweep requires a profile (section) shape')
-  if (!spine) throw new Error('E_SWEEP_NO_SPINE: sweep requires a spine (path) shape')
+  if (!section) throw faijsError('E_SWEEP_NO_PROFILE', 'sweep requires a profile (section) shape')
+  if (!spine) throw faijsError('E_SWEEP_NO_SPINE', 'sweep requires a spine (path) shape')
   const api = getBrepApi()
   const engineId = getActiveBrepEngineId() ?? 'occt'
   const sectionHandle = brepOf(section) as BrepHandle | undefined
   if (sectionHandle === undefined) {
-    throw new Error('E_SWEEP_NO_BREP: sweep requires a BREP handle for the section (mesh-only shape has none)')
+    throw faijsError('E_SWEEP_NO_BREP', 'sweep requires a BREP handle for the section (mesh-only shape has none)')
   }
   const spineHandle = brepOf(spine) as BrepHandle | undefined
   if (spineHandle === undefined) {
-    throw new Error('E_SWEEP_NO_BREP: sweep requires a BREP handle for the spine (mesh-only shape has none)')
+    throw faijsError('E_SWEEP_NO_BREP', 'sweep requires a BREP handle for the spine (mesh-only shape has none)')
   }
   // 脊柱必须是「只有边、没有面」的 1D 链。**不能按 `shapeType` 的字符串判**：
   // brepkit 的 shapeType 只区分 SOLID / FACE / COMPOUND，wire 一律报 COMPOUND
@@ -744,13 +745,13 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
   }
   const edgeHandles = api.getSubShapes(spineHandle, 'edge')
   if (edgeHandles.length === 0) {
-    throw new Error('E_SWEEP_SPINE_NOT_WIRE: sweep spine has no edges (expected a wire centreline)')
+    throw faijsError('E_SWEEP_SPINE_NOT_WIRE', 'sweep spine has no edges (expected a wire centreline)')
   }
   const rings = toProfileRingsView(section)
   try {
     const facts = analyzeSpineEdges(api, edgeHandles)
     if (facts.edges.length === 0) {
-      throw new Error('E_SWEEP_SPINE_EMPTY: sweep spine wire has no edges')
+      throw faijsError('E_SWEEP_SPINE_EMPTY', 'sweep spine wire has no edges')
     }
     const radius = sectionRadius(api, sectionHandle)
     const decision = selectStrategy(facts, { strategy: opts?.strategy, sectionRadius: radius })

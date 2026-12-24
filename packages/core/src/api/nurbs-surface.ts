@@ -19,6 +19,7 @@ import { fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
+import { faijsError } from './faijs-error'
 
 /** `cad.nurbsSurface` 参数（与 `cad.faceDetails().params.bspline` 同构）。 */
 export interface NurbsSurfaceOptions {
@@ -54,20 +55,20 @@ function isFiniteTriple(p: unknown): p is readonly [number, number, number] {
 
 function checkKnots(op: string, name: string, knots: readonly number[], mults: readonly number[]): void {
   if (!Array.isArray(knots) || !Array.isArray(mults)) {
-    throw new Error(`E_NURBS_SURFACE_BAD_KNOTS: ${op}.${name} must be arrays`)
+    throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} must be arrays`)
   }
   if (knots.length !== mults.length || knots.length === 0) {
-    throw new Error(`E_NURBS_SURFACE_BAD_KNOTS: ${op}.${name} knots and multiplicities must have equal non-zero length`)
+    throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} knots and multiplicities must have equal non-zero length`)
   }
   for (let i = 0; i < knots.length; i++) {
     if (!isFiniteNumber(knots[i])) {
-      throw new Error(`E_NURBS_SURFACE_BAD_KNOTS: ${op}.${name} knots must be finite numbers`)
+      throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} knots must be finite numbers`)
     }
     if (i > 0 && !(knots[i] > knots[i - 1])) {
-      throw new Error(`E_NURBS_SURFACE_BAD_KNOTS: ${op}.${name} knots must be strictly increasing`)
+      throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} knots must be strictly increasing`)
     }
     if (!Number.isInteger(mults[i]) || mults[i] <= 0) {
-      throw new Error(`E_NURBS_SURFACE_BAD_KNOTS: ${op}.${name} multiplicities must be positive integers`)
+      throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} multiplicities must be positive integers`)
     }
   }
 }
@@ -77,47 +78,47 @@ function nurbsSurfaceBrep(opts: NurbsSurfaceOptions): Shape {
   const o = opts ?? ({} as NurbsSurfaceOptions)
   const op = 'nurbsSurface'
   if (!Number.isInteger(o.degreeU) || o.degreeU < 1 || !Number.isInteger(o.degreeV) || o.degreeV < 1) {
-    throw new Error(`E_NURBS_SURFACE_BAD_DEGREE: ${op}.degreeU / ${op}.degreeV must be integers >= 1`)
+    throw faijsError('E_NURBS_SURFACE_BAD_DEGREE', `${op}.degreeU / ${op}.degreeV must be integers >= 1`)
   }
   if (!Array.isArray(o.poles) || o.poles.length === 0) {
-    throw new Error(`E_NURBS_SURFACE_BAD_POLES: ${op}.poles must be a non-empty 2D grid`)
+    throw faijsError('E_NURBS_SURFACE_BAD_POLES', `${op}.poles must be a non-empty 2D grid`)
   }
   const poleRows = o.poles
   const cols = poleRows[0]?.length ?? 0
   if (cols === 0) {
-    throw new Error(`E_NURBS_SURFACE_BAD_POLES: ${op}.poles rows must be non-empty`)
+    throw faijsError('E_NURBS_SURFACE_BAD_POLES', `${op}.poles rows must be non-empty`)
   }
   for (const row of poleRows) {
     if (!Array.isArray(row) || row.length !== cols) {
-      throw new Error(`E_NURBS_SURFACE_BAD_POLES: ${op}.poles must be a rectangular grid`)
+      throw faijsError('E_NURBS_SURFACE_BAD_POLES', `${op}.poles must be a rectangular grid`)
     }
     for (const p of row) {
       if (!isFiniteTriple(p)) {
-        throw new Error(`E_NURBS_SURFACE_BAD_POLES: each pole must be a finite [x, y, z] triple`)
+        throw faijsError('E_NURBS_SURFACE_BAD_POLES', 'each pole must be a finite [x, y, z] triple')
       }
     }
   }
   checkKnots(op, 'knotsU', o.knotsU, o.multiplicitiesU)
   checkKnots(op, 'knotsV', o.knotsV, o.multiplicitiesV)
   if (o.periodicU !== undefined && typeof o.periodicU !== 'boolean') {
-    throw new Error(`E_NURBS_SURFACE_BAD_PERIODIC: ${op}.periodicU must be a boolean`)
+    throw faijsError('E_NURBS_SURFACE_BAD_PERIODIC', `${op}.periodicU must be a boolean`)
   }
   if (o.periodicV !== undefined && typeof o.periodicV !== 'boolean') {
-    throw new Error(`E_NURBS_SURFACE_BAD_PERIODIC: ${op}.periodicV must be a boolean`)
+    throw faijsError('E_NURBS_SURFACE_BAD_PERIODIC', `${op}.periodicV must be a boolean`)
   }
   let weights: number[][] | undefined
   if (o.weights !== undefined) {
     if (!Array.isArray(o.weights) || o.weights.length !== poleRows.length) {
-      throw new Error(`E_NURBS_SURFACE_BAD_WEIGHTS: ${op}.weights must match poles shape`)
+      throw faijsError('E_NURBS_SURFACE_BAD_WEIGHTS', `${op}.weights must match poles shape`)
     }
     weights = []
     for (const row of o.weights) {
       if (!Array.isArray(row) || row.length !== cols) {
-        throw new Error(`E_NURBS_SURFACE_BAD_WEIGHTS: ${op}.weights must match poles shape`)
+        throw faijsError('E_NURBS_SURFACE_BAD_WEIGHTS', `${op}.weights must match poles shape`)
       }
       for (const w of row) {
         if (!isFiniteNumber(w) || !(w > 0)) {
-          throw new Error(`E_NURBS_SURFACE_BAD_WEIGHTS: weights must be finite positive numbers`)
+          throw faijsError('E_NURBS_SURFACE_BAD_WEIGHTS', 'weights must be finite positive numbers')
         }
       }
       weights.push([...row])

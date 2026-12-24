@@ -34,6 +34,7 @@ import { materializeTessellation } from '../brep/brep-ops'
 import { meshClosure } from './internal/mesh-closure'
 import { inspectShapeHealth, inspectTolerances, inspectTopologyCounts, type SolidSummary, type ToleranceReport, type TopologyCounts } from './internal/shape-health'
 import { occurrenceMetricsOf } from '../measurement/occurrence-metrics'
+import { faijsError } from './faijs-error'
 
 /** validateSolid 选项。 */
 export interface ValidateSolidOptions {
@@ -104,7 +105,7 @@ const DEGENERATE_AREA_EPS = 1e-9
 export function validateSolid(shape: Shape, options?: ValidateSolidOptions): SolidReport {
   const handle = brepOf(shape) as BrepHandle | undefined
   if (handle === undefined) {
-    throw new Error('E_VALIDATE_NO_BREP: validateSolid requires a BREP handle (mesh-only shape has none)')
+    throw faijsError('E_VALIDATE_NO_BREP', 'validateSolid requires a BREP handle (mesh-only shape has none)')
   }
   // 先物化：'defer' 模式下 positions 是空的，不物化会把实体误报成"非闭合"
   try {

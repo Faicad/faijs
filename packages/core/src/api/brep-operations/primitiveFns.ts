@@ -19,6 +19,7 @@ import { kernelError } from '../../result/errors'
 import type { FormClass } from '../internal/dual-form-args'
 import { resolveArgs } from '../internal/dual-form-args'
 import type { Vec3 } from '../geom-types/types'
+import { assertPositiveNumber } from '../assert'
 import { rotationZTo } from './brepHelpers'
 
 const TORUS_PARAMS = { name: 'torus', params: ['majorRadius', 'minorRadius', 'options'], formClass: 'A' as FormClass }
@@ -48,6 +49,8 @@ function translated(kernel: ReturnType<typeof getOcctBrepApi>, h: BrepHandle, v:
  */
 export function torusBrep(...args: unknown[]): Result<BrepHandle> {
   const [majorRadius, minorRadius, options] = resolveArgs(args, TORUS_PARAMS)
+  assertPositiveNumber(majorRadius, 'majorRadius')
+  assertPositiveNumber(minorRadius, 'minorRadius')
   const opts = (options ?? {}) as { at?: Vec3; axis?: Vec3 }
   const kernel = getOcctBrepApi()
   try {
@@ -74,6 +77,9 @@ export function torusBrep(...args: unknown[]): Result<BrepHandle> {
  */
 export function ellipsoidBrep(...args: unknown[]): Result<BrepHandle> {
   const [rx, ry, rz, options] = resolveArgs(args, ELLIPSOID_PARAMS)
+  assertPositiveNumber(rx, 'rx')
+  assertPositiveNumber(ry, 'ry')
+  assertPositiveNumber(rz, 'rz')
   const opts = (options ?? {}) as { at?: Vec3 }
   const kernel = getOcctBrepApi()
   try {
@@ -96,6 +102,9 @@ export function ellipsoidBrep(...args: unknown[]): Result<BrepHandle> {
  */
 export function makeBaseBoxBrep(...args: unknown[]): Result<BrepHandle> {
   const [xLength, yLength, zLength] = resolveArgs(args, MAKE_BASE_BOX_PARAMS)
+  assertPositiveNumber(xLength, 'xLength')
+  assertPositiveNumber(yLength, 'yLength')
+  assertPositiveNumber(zLength, 'zLength')
   const kernel = getOcctBrepApi()
   try {
     const rect = kernel.makeRectangle(xLength as number, yLength as number)

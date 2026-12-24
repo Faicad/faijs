@@ -24,16 +24,17 @@ import { brepOf, fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { assertClosedBrepWire } from './internal/contour-closure'
+import { faijsError } from './faijs-error'
 
 /** BREP 路径：借入 wire 句柄 → L1 makeFace（平面路径）→ 平面校验 → （可选）加孔 → 有网格收养。 */
 function faceFromWireBrep(wire: Shape, holes?: Shape[]): Shape {
   const wh = brepOf(wire) as BrepHandle | undefined
   if (wh === undefined) {
-    throw new Error('E_FACE_FROM_WIRE_NO_BREP: faceFromWire input wire is not BREP')
+    throw faijsError('E_FACE_FROM_WIRE_NO_BREP', 'faceFromWire input wire is not BREP')
   }
   const holeHandles = (holes ?? []).map((h) => {
     const hh = brepOf(h) as BrepHandle | undefined
-    if (hh === undefined) throw new Error('E_FACE_FROM_WIRE_NO_BREP: faceFromWire hole shape is not BREP')
+    if (hh === undefined) throw faijsError('E_FACE_FROM_WIRE_NO_BREP', 'faceFromWire hole shape is not BREP')
     return hh
   })
   const kernel = getBrepApi()
@@ -44,7 +45,7 @@ function faceFromWireBrep(wire: Shape, holes?: Shape[]): Shape {
     face = kernel.addHolesInFace(face, holeHandles)
   }
   if (kernel.surfaceType(face) !== 'plane') {
-    throw new Error('E_FACE_FROM_WIRE_NOT_PLANAR: faceFromWire requires a planar wire (use cad.nonPlanarFace for non-planar boundaries)')
+    throw faijsError('E_FACE_FROM_WIRE_NOT_PLANAR', 'faceFromWire requires a planar wire (use cad.nonPlanarFace for non-planar boundaries)')
   }
   return fromBrepFace(solidToShape(kernel, face), { solid: face })
 }

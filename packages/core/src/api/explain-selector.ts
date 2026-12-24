@@ -22,6 +22,7 @@
 import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { brepOf, hasBrep } from '../shape'
+import { faijsError } from './faijs-error'
 import {
   SelectorMeshUnsupportedError,
   explainOwnerSelection,
@@ -41,10 +42,14 @@ export type { SelectorExplanation, SelectedEntitySummary }
  */
 export function explainSelector(of: Shape, kind: EntityKind, selector: string): SelectorExplanation {
   if (kind !== 'face' && kind !== 'edge' && kind !== 'vertex') {
-    throw new TypeError(`explainSelector: kind must be 'face' | 'edge' | 'vertex' (got ${String(kind)})`)
+    throw faijsError('E_SELECTOR_BAD_KIND', `kind must be 'face' | 'edge' | 'vertex' (got ${String(kind)})`, {
+      hint: "pass 'face', 'edge', or 'vertex' as the entity kind",
+    })
   }
   if (typeof selector !== 'string') {
-    throw new TypeError('explainSelector: selector must be a string')
+    throw faijsError('E_SELECTOR_BAD_INPUT', 'selector must be a string', {
+      hint: 'pass a selector expression string (e.g. ">X", "face(0)")',
+    })
   }
   if (!hasBrep(of)) throw new SelectorMeshUnsupportedError('explainSelector')
   const owner = brepOf(of) as BrepHandle | undefined
