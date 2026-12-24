@@ -46,6 +46,7 @@
  */
 
 import type { PartName, StmtId } from '../../identity'
+import { getActiveExecutionContext, getGlobalRuntimeState, getLastExecutionContext, getRuntimeState } from '../../runtime-state'
 import type { HashEvolution } from '../../brep/face-evolution'
 import { type RoleName } from './role-name'
 import type { RoleValue } from './types'
@@ -598,6 +599,7 @@ function sameIdentity(a: LineageNode, b: LineageNode): boolean {
  * globalThis 上的血缘图共享键与版本（见 `sharedLineageGraph`）。
  */
 const LINEAGE_KEY = '__FAICAD_FAIJS_LINEAGE__'
+const g = globalThis as unknown as Record<string, unknown>
 const LINEAGE_VERSION = 1
 
 /**
@@ -618,25 +620,59 @@ const LINEAGE_VERSION = 1
  * @returns the shared lineage graph singleton.
  */
 function sharedLineageGraph(): LineageGraph {
-  const g = globalThis as unknown as Record<string, unknown>
-  const existing = g[LINEAGE_KEY] as { version: number; graph: LineageGraph } | undefined
+  const existing = g[LINEAGE_KEY] as { version: number; graph: LineageGraph; raw?: LineageGraph } | undefined
   if (existing) {
     if (existing.version !== LINEAGE_VERSION) {
       throw new Error(
         `[faijs] lineage version mismatch: loaded=${existing.version}, expected=${LINEAGE_VERSION}`,
       )
     }
-    return existing.graph
+    if (existing.raw) return existing.raw
+    const raw = existing.graph
+    existing.raw = raw
+    return raw
   }
-  const created = { version: LINEAGE_VERSION, graph: new LineageGraph() }
-  g[LINEAGE_KEY] = created
-  return created.graph
+  const raw = new LineageGraph()
+  g[LINEAGE_KEY] = { version: LINEAGE_VERSION, graph: runtimeLineage, raw }
+  return raw
+}
+
+/** Resolve the lineage graph for the active execution context (or global fallback). */
+function activeLineageGraph(): LineageGraph {
+  const st = getActiveExecutionContext()?.state ?? getLastExecutionContext()?.state ?? getRuntimeState()
+  let g = st.lineage as LineageGraph | undefined
+  if (!g) {
+    g = (st.lineage = st === getGlobalRuntimeState() ? sharedLineageGraph() : new LineageGraph()) as LineageGraph
+  }
+  return g
 }
 
 /**
- * 执行期共用的血缘图实例。
- *
- * 唯一性由约束 C1（禁止并发多 runtime）保证；测试请自建 `new LineageGraph()`。
- * **跨 faijs 实例共享**（globalThis），见 `sharedLineageGraph`。
+ * Context-bound lineage graph facade: every property access routes to the active
+ * execution context's own LineageGraph (global fallback for direct api tests).
+ * Keeps existing import sites unchanged while isolating concurrent runtimes.
  */
-export const runtimeLineage: LineageGraph = sharedLineageGraph()
+export const runtimeLineage: LineageGraph = new Proxy({} as LineageGraph, {
+  get(_target, prop): unknown {
+    const g = activeLineageGraph()
+    const value = Reflect.get(g, prop, g) as unknown
+    return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(g) : value
+  },
+})
+
+/** Put the shared lineage entry on globalThis with the runtimeLineage facade as its graph. */
+function installSharedLineageEntry(): void {
+  const existing = g[LINEAGE_KEY] as { version: number; graph: LineageGraph; raw?: LineageGraph } | undefined
+  if (existing) {
+    if (existing.version !== LINEAGE_VERSION) {
+      throw new Error(
+        `[faijs] lineage version mismatch: loaded=${existing.version}, expected=${LINEAGE_VERSION}`,
+      )
+    }
+    if (!existing.raw) existing.raw = existing.graph
+    existing.graph = runtimeLineage
+    return
+  }
+  g[LINEAGE_KEY] = { version: LINEAGE_VERSION, graph: runtimeLineage, raw: new LineageGraph() }
+}
+installSharedLineageEntry()

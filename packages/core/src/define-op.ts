@@ -28,6 +28,8 @@ import {
   getCurrentStmt,
   getRuntimeState,
   nameOf,
+  getActiveExecutionContext,
+  withExecutionContext,
 } from './runtime-state'
 import { asStmtId, type PartName, type StmtId } from './identity'
 import { isShape, fromBrep, getSlot, type CompoundShape } from './shape'
@@ -255,7 +257,15 @@ function outputShapesOf(out: unknown): Shape[] {
 }
 
 /** Nesting depth of active wrapped op calls (outermost call builds snapshots). */
-let activeOpDepth = 0
+/** Cached dynamic import for public evolution snapshots (shared, context-safe). */
+let evolutionQueryPromise: Promise<typeof import('./topology/evolution-query')> | undefined
+function getEvolutionQueryModule(): Promise<typeof import('./topology/evolution-query')> {
+  return (evolutionQueryPromise ??= import('./topology/evolution-query'))
+}
+
+function isThenableValue(v: unknown): v is PromiseLike<unknown> {
+  return v !== null && (typeof v === 'object' || typeof v === 'function') && typeof (v as PromiseLike<unknown>).then === 'function'
+}
 
 function wrapBrepOne(v: unknown): Shape {
   if (isShape(v)) return v
@@ -465,11 +475,27 @@ function finalizePmi(
  * @param args - the normalized argument list.
  * @returns the (unwrapped) implementation product.
  */
-async function runImpl(
+function mapImplError(e: unknown, label: string): unknown {
+  if (e instanceof BrepUnsupportedError) return e
+  // An OpError is already the engine-recognizable statement failure (thrown
+  // by the compat adapter's Result unwrap, or by impls returning a Result);
+  // re-wrapping it into a plain Error would make CadRuntime treat it as an
+  // uncaught bug instead of a statement failure.
+  if (e instanceof OpError) return e
+  return toOpFailure(label, e)
+}
+
+/**
+ * Run an op implementation, preserving sync-vs-async shape: a sync impl returns
+ * synchronously (no microtask boundary, so the active ExecutionContext stays
+ * intact for post-processing); a promise-returning impl returns a normalized
+ * rejected/resolved promise.
+ */
+function runImpl(
   meta: DualOpMeta,
   impl: ((...a: unknown[]) => unknown) | undefined,
   args: unknown[],
-): Promise<unknown> {
+): unknown | Promise<unknown> {
   const label = opLabel(meta)
   // P2：草图 builder 不是几何。把这个误用在**几何入参入口**统一挡住（只这一处），
   // 文案给出下一步（`.build()`），而不是让下游报「不是 Shape」或静默产出空几何。
@@ -485,15 +511,15 @@ async function runImpl(
   }
   let product: unknown
   try {
-    product = await (impl as (...a: unknown[]) => unknown)(...args)
+    product = (impl as (...a: unknown[]) => unknown)(...args)
   } catch (e) {
-    if (e instanceof BrepUnsupportedError) throw e
-    // An OpError is already the engine-recognizable statement failure (thrown
-    // by the compat adapter's Result unwrap, or by impls returning a Result);
-    // re-wrapping it into a plain Error would make CadRuntime treat it as an
-    // uncaught bug instead of a statement failure.
-    if (e instanceof OpError) throw e
-    throw toOpFailure(label, e)
+    throw mapImplError(e, label)
+  }
+  if (isThenableValue(product)) {
+    return Promise.resolve(product).then(
+      (v) => unwrapResult(v, label),
+      (e) => { throw mapImplError(e, label) },
+    )
   }
   return unwrapResult(product, label)
 }
@@ -569,7 +595,10 @@ export function defineOp<A extends unknown[]>(
   // Async wrapper: implementations may be sync or async (api mesh paths are
   // often async, e.g. drill/engrave/boolean). The compiled .faijs product always
   // awaits the call, so returning a Promise is transparent.
-  const wrapped = async (...args: A): Promise<Shape | Record<string, Shape>> => {
+  const wrapped = (...args: A): Promise<Shape | Record<string, Shape>> => {
+    const capturedCtx = getActiveExecutionContext()
+    const runCtx = <T>(fn: () => T): T => (capturedCtx ? withExecutionContext(capturedCtx, fn) : fn())
+    const st = getRuntimeState()
     // D11 (§4.2): faijs-native ops declare an object-form implementation, so a
     // positional call is boxed into the object form here — before
     // dispatch, so geometry inputs are collected from the normalized arg list.
@@ -578,9 +607,20 @@ export function defineOp<A extends unknown[]>(
     ) as A
     // Read-only op trace (M1, op-trace.ts): undefined when no trace is active.
     const traceFrame = traceEnterOp(opPublicNameOf(wrapped) ?? opLabel(meta), callArgs as unknown[])
-    const opDepth = activeOpDepth
-    activeOpDepth += 1
-    try {
+    const opDepth = st.opDepth ?? 0
+    st.opDepth = opDepth + 1
+    let settled = false
+    const cleanup = (): void => { st.opDepth = Math.max(0, (st.opDepth ?? 0) - 1) }
+    const settle = (out: unknown): void => {
+      if (settled) return
+      settled = true
+      runCtx(() => traceSettleOp(traceFrame, out))
+    }
+    const settleErr = (err: unknown): void => {
+      if (settled) return
+      settled = true
+      runCtx(() => traceSettleOp(traceFrame, undefined, err))
+    }
     try {
     // Geometry inputs: identity-or-structure auto collection (execution-time
     // read, same nature as hasBrep — decided before the implementation runs).
@@ -638,11 +678,9 @@ export function defineOp<A extends unknown[]>(
     // statement registers; the flag below stays set for the *entire* statement
     // execution (including the awaited impl), so nested calls see it and skip.
     const anchor = getCurrentStmt()
-    const st = getRuntimeState()
     const isOuter = anchor != null && st.registeredStmtId !== anchor.id
     if (isOuter) st.registeredStmtId = asStmtId(anchor.id)
-    try {
-      if (isOuter && anchor) {
+    if (isOuter && anchor) {
         // PMI 父链快照必须**先于** register：register 会把 partOwner 覆盖成本条
         // 语句，之后 `stmtOf(input)` 就指向自己了（重赋值时输入名 == 输出名，
         // 聚合会自环断链）。见 api/pmi/registry.ts 文件头。
@@ -690,73 +728,92 @@ export function defineOp<A extends unknown[]>(
         )
       }
     }
-    const r = await runImpl(meta, decl.brep as unknown as ((...a: unknown[]) => unknown) | undefined, callArgs)
-    const out = meta.outputs ? wrapByKeys(r, meta.outputs, wrapBrepOne) : wrapBrepOne(r)
-    inheritInputAppearance(out, inputs)
-    inheritInputMeta(out, inputs)
-    if (anchor == null) inheritInputPmiWhenAnonymous(out, inputs)
-    // 1.10 前置①：执行期把 hash 演化挂到血缘节点（kernel 类回走推进的数据源）。
-    // 演化在几何算完那一刻可得（fromBrep → slot.faceEvolution），事后补挂不参与
-    // N3 的内容比较（lineage.ts 设计如此）。无演化（identity/construct 等无历史
-    // 输出）时跳过——identity 类推进不依赖演化，construct 词汇在节点 provenance 里。
-    const outShapes = outputShapesOf(out)
-    const outShape = outShapes[0]
-    // Public evolution snapshots (cad.evolution): captured once here so the query
-    // is O(1) and JSON-safe. Only the outermost op call builds snapshots (nested op
-    // calls inside an implementation are intermediate products). Works for direct
-    // API calls without a runtime statement anchor as well as script execution.
-    if (opDepth === 0 && outShapes.length > 0) {
-      const { buildEvolutionSnapshot } = await import('./topology/evolution-query')
-      for (const shape of outShapes) {
-        const oslot = getSlot(shape) ?? {}
-        const evolution = oslot.faceEvolution
-        const source = oslot.evolutionSource as EvolutionSource | undefined
-        oslot.evolution = buildEvolutionSnapshot(
-          opPublicNameOf(wrapped) ?? meta.name ?? null,
-          inputs,
-          shape,
-          evolution,
-          source,
+    const finalize = (out: Shape | Record<string, Shape>, evoMod?: typeof import('./topology/evolution-query')): Shape | Record<string, Shape> => {
+      const outShapes = outputShapesOf(out)
+      const outShape = outShapes[0]
+      // Public evolution snapshots (cad.evolution): captured once here so the query
+      // is O(1) and JSON-safe. Only the outermost op call builds snapshots (nested op
+      // calls inside an implementation are intermediate products). Works for direct
+      // API calls without a runtime statement anchor as well as script execution.
+      if (opDepth === 0 && outShapes.length > 0 && evoMod) {
+        const { buildEvolutionSnapshot } = evoMod
+        for (const shape of outShapes) {
+          const oslot = getSlot(shape) ?? {}
+          const evolution = oslot.faceEvolution
+          const source = oslot.evolutionSource as EvolutionSource | undefined
+          oslot.evolution = buildEvolutionSnapshot(
+            opPublicNameOf(wrapped) ?? meta.name ?? null,
+            inputs,
+            shape,
+            evolution,
+            source,
+          ) as never
+          getRuntimeState().slots.set(shape, oslot)
+        }
+      }
+      if (anchor) {
+        for (const shape of outShapes) {
+          const oslot = getSlot(shape)
+          const lineageEvo = oslot?.faceEvolution ?? (oslot?.evolutionSource as EvolutionSource | undefined)?.hash
+          if (lineageEvo) runtimeLineage.attachEvolution(asStmtId(anchor.id), lineageEvo)
+        }
+      }
+      // 1.10 前置③：part 键的 roleTable 旁挂在这里记录（不是 fromBrep）——
+      // impl 返回后 anchor.outputs 名字已定，而 fromBrep 时刻 shape 还未被
+      // executor 命名（nameOf 为 undefined）。op 实现读输入表（inputRoleTable）
+      // 与解析读表（tableOfPart）都走这份 part 键权威表。
+      if (outShape && anchor && anchor.outputs.length > 0) {
+        const stmtId = asStmtId(anchor.id)
+        const table = runtimeLineage.outputTableOf(stmtId)
+        const solid = runtimeLineage.outputHandleOf(stmtId)
+        if (table) runtimeLineage.recordOutput(stmtId, table, solid, anchor.outputs[0] as PartName)
+        // PMI 收尾：impl 内部写在未命名中间产物上的标注归位到产物名下；
+        // 变换类 op 在这里登记坐标矩阵（标注数据不改，读时补偿）。
+        // 只在 `isOuter` 时做——嵌套调用的标注留着，最终都归最外层产物。
+        if (isOuter) finalizePmi(meta, stmtId, anchor.outputs[0] as PartName, callArgs)
+      }
+      return out
+    }
+
+    const proceed = (r: unknown): Shape | Record<string, Shape> | Promise<Shape | Record<string, Shape>> => {
+      const out = meta.outputs ? wrapByKeys(r, meta.outputs, wrapBrepOne) : wrapBrepOne(r)
+      inheritInputAppearance(out, inputs)
+      inheritInputMeta(out, inputs)
+      if (anchor == null) inheritInputPmiWhenAnonymous(out, inputs)
+      if (opDepth === 0 && outputShapesOf(out).length > 0) {
+        return getEvolutionQueryModule().then((mod) => runCtx(() => finalize(out, mod)))
+      }
+      return finalize(out)
+    }
+
+    const raw = runImpl(meta, decl.brep as unknown as ((...a: unknown[]) => unknown) | undefined, callArgs)
+    if (isThenableValue(raw)) {
+      return Promise.resolve(raw)
+        .then((r) => runCtx(() => proceed(r)))
+        .then(
+          (out) => { settle(out); return out as Shape | Record<string, Shape> },
+          (err) => { settleErr(err); throw err },
         )
-        getRuntimeState().slots.set(shape, oslot)
-      }
+        .finally(cleanup)
     }
-    if (anchor) {
-      for (const shape of outShapes) {
-        const oslot = getSlot(shape)
-        const lineageEvo = oslot?.faceEvolution ?? (oslot?.evolutionSource as EvolutionSource | undefined)?.hash
-        if (lineageEvo) runtimeLineage.attachEvolution(asStmtId(anchor.id), lineageEvo)
-      }
+    const res = proceed(raw)
+    if (isThenableValue(res)) {
+      return Promise.resolve(res)
+        .then(
+          (out) => { settle(out); return out as Shape | Record<string, Shape> },
+          (err) => { settleErr(err); throw err },
+        )
+        .finally(cleanup)
     }
-    // 1.10 前置③：part 键的 roleTable 旁挂在这里记录（不是 fromBrep）——
-    // impl 返回后 anchor.outputs 名字已定，而 fromBrep 时刻 shape 还未被
-    // executor 命名（nameOf 为 undefined）。op 实现读输入表（inputRoleTable）
-    // 与解析读表（tableOfPart）都走这份 part 键权威表。
-    if (outShape && anchor && anchor.outputs.length > 0) {
-      const stmtId = asStmtId(anchor.id)
-      const table = runtimeLineage.outputTableOf(stmtId)
-      const solid = runtimeLineage.outputHandleOf(stmtId)
-      if (table) runtimeLineage.recordOutput(stmtId, table, solid, anchor.outputs[0] as PartName)
-      // PMI 收尾：impl 内部写在未命名中间产物上的标注归位到产物名下；
-      // 变换类 op 在这里登记坐标矩阵（标注数据不改，读时补偿）。
-      // 只在 `isOuter` 时做——嵌套调用的标注留着，最终都归最外层产物。
-      if (isOuter) finalizePmi(meta, stmtId, anchor.outputs[0] as PartName, callArgs)
-    }
-    traceSettleOp(traceFrame, out)
-    return out
-    } finally {
-      // 同语句去重标记不在 op 粒度清理——语句边界由 runtime-state.setCurrentStmt
-      // 在锚点变化时重置；TS 库函数体内连续 op 调用共享锚点，嵌套调用正确跳过。
-    }
+    settle(res)
+    cleanup()
+    return Promise.resolve(res as Shape | Record<string, Shape>)
     } catch (err) {
-      traceSettleOp(traceFrame, undefined, err)
-      throw err
-    }
-    } finally {
-      activeOpDepth -= 1
+      settleErr(err)
+      cleanup()
+      return Promise.reject(err)
     }
   }
-
   Object.defineProperty(wrapped, DUAL_OP_META, { value: meta, enumerable: false })
   return wrapped as ((...args: A) => Promise<Shape | Record<string, Shape>>) & MetaCarrier
 }

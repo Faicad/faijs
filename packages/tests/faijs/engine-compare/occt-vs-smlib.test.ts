@@ -22,7 +22,7 @@ import { createRuntime } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { registerOcctBrepEngine } from '@faicad/faijs'
 import { registerSmlibBrepEngine } from '../../../core/src/brep/engine/adapters/smlib'
-import { __resetEngineRegistriesForTests } from '../../../core/src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../../../core/test/support/engine-registry-reset'
 import type { Shape } from '../../../core/src/shape/types'
 import { yieldWorkerRpc } from '../_support/worker-yield'
 

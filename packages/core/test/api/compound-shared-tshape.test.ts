@@ -21,7 +21,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
-import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { executeScript } from '../../src/node-host/execute-script'
 import { measureTerminals } from '../../src/measurement/measure-roster'

@@ -27,7 +27,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createRequire } from 'node:module'
-import { __resetEngineRegistriesForTests } from '../../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { hasNativeHistory } from '../../../src/brep/engine/native-history'
 import { BREP_MOCK_ENGINE_ID } from '../../../src/brep/engine/adapters/brep-mock'
 import { OCCT_BREP_ENGINE_ID } from '../../../src/brep/engine/adapters/occt'

@@ -18,7 +18,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { HostPorts } from '../../../src/cad-runtime/ports'
 import { createEditorRuntime } from '../../support/editor-ops'
-import { __resetEngineRegistriesForTests } from '../../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
 import { disposeBrepkit } from '../../../src/brepkit-kernel/brepkitKernel'
 import { projectView, projectViewSvg } from '../../../src/api/view/view-projection'

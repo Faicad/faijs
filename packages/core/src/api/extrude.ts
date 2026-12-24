@@ -797,7 +797,7 @@ export const extrude = defineOp({
         if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
         result = fromBrep(solidToShape(kernel, solid), { solid })
       } else {
-        result = (await projectedExtrude(input, v)) as Shape
+        result = (await (projectedExtrude(input, v))) as Shape
         if (o.combine === 'cut') {
           const k = getBrepApi()
           const cutter = brepOf(result) as BrepHandle | undefined

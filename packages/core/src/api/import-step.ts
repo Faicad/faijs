@@ -110,7 +110,7 @@ async function importStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): P
   if (typeof kernel.makeCompound !== 'function') {
     throw new BrepUnsupportedError('E_BREP_UNSUPPORTED: import_step assembly requires an OCCT kernel with XCAF')
   }
-  const nodes = await importAssemblyFromStep(buffer)
+  const nodes = await (importAssemblyFromStep(buffer))
   type Member = {
     name: string
     color: [number, number, number] | null
@@ -276,7 +276,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
     )
   }
 
-  const buffer = await assets.resolveFile(path)
+  const buffer = await (assets.resolveFile(path))
 
   let kernel: BrepEngineApi
   try { kernel = getBrepApi() } catch { throw new BrepUnsupportedError(

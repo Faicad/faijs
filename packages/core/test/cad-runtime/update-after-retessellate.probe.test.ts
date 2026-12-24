@@ -29,10 +29,8 @@ import type { TessellationDensity } from '../../src/runtime-state'
 import type { PartName } from '../../src/identity'
 import { createRuntime } from '../../src/cad-runtime/runtime'
 import { configureTessellation } from '../../src/runtime-state'
-import {
-  __resetEngineRegistriesForTests,
-  getActiveBrepEngineId,
-} from '../../src/brep/engine/registry'
+import { getActiveBrepEngineId } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import {
   registerSmlibBrepEngine,
   SMLIB_BREP_ENGINE_ID,

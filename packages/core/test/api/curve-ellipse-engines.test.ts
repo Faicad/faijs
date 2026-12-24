@@ -21,7 +21,8 @@
  * Run: npx vitest run test/api/curve-ellipse-engines.test.ts
  */
 import { describe, it, expect } from 'vitest'
-import { __resetEngineRegistriesForTests, getActiveBrepEngineId, getActiveBrepEngine } from '../../src/brep/engine/registry'
+import { getActiveBrepEngineId, getActiveBrepEngine } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'

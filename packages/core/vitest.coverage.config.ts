@@ -18,7 +18,12 @@ export default defineConfig({
     allowOnly: false,
     environment: 'node',
     include: ['test/**/*.test.ts', 'test/**/*.test.tsx'],
-    exclude: ['test/install-smoke.test.ts', 'node_modules/**'],
+    exclude: [
+      'test/install-smoke.test.ts',
+      'test/cad-runtime/native-handle-lifetime-gc.test.ts',
+      'test/smlib-kernel/smlib-native-lifetime-gc.test.ts',
+      'node_modules/**',
+    ],
     setupFiles: ['test/test-setup.ts'],
     testTimeout: 300000,
     hookTimeout: 300000,

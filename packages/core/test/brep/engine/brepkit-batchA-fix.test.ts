@@ -36,7 +36,8 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../../src/brep/engine/registry'
+import { getActiveBrepEngine } from '../../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../../src/cad-runtime/runtime'

@@ -195,7 +195,7 @@ function parseSites(raw: unknown): Vec3[] {
 
 /** op 的返回类型是 `Shape | Record<string, Shape>`（多输出 op 才用后者），pattern op 恒单输出。 */
 async function asShape(p: Promise<Shape | Record<string, Shape>>): Promise<Shape> {
-  return (await p) as Shape
+  return (await (p)) as Shape
 }
 
 /** 取输入的 BREP 句柄；非 BREP 报错（与既有 pattern op 的 'input is not BREP' 一致）。 */

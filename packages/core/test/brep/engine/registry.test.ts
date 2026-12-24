@@ -4,21 +4,8 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest'
-import {
-  registerBrepEngine,
-  registerMeshEngine,
-  getBrepEngine,
-  getActiveBrepEngine,
-  getMeshEngine,
-  getActiveMeshEngine,
-  getActiveBrepEngineId,
-  getActiveMeshEngineId,
-  hasBrepEngine,
-  freezeEngineRegistries,
-  __resetEngineRegistriesForTests,
-  type BrepEngine,
-  type MeshEngine,
-} from '../../../src/brep/engine/registry'
+import { registerBrepEngine, registerMeshEngine, getBrepEngine, getActiveBrepEngine, getMeshEngine, getActiveMeshEngine, getActiveBrepEngineId, getActiveMeshEngineId, hasBrepEngine, freezeEngineRegistries, type BrepEngine, type MeshEngine } from '../../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
 
 /** Phase 1 编译期守卫（§7.8）骨架：真实适配器（occt/memory）实现 BrepEngineApi 后，

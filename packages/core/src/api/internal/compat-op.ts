@@ -152,7 +152,7 @@ function buildAdapter(fn: (...args: unknown[]) => unknown, spec: CompatSpec): Br
     // `Promise<Result<…>>`, and the shared unwrap is a sync leaf that only
     // recognizes settled Result records. Awaiting a non-promise product is a
     // no-op, so sync libraries are unaffected.
-    const value = unwrapOrThrow(await callBrepjs(fn as never, effective), spec.name)
+    const value = unwrapOrThrow(await (callBrepjs(fn as never, effective)), spec.name)
     return adoptOut(value, spec, readSegmentsFromArgs(args)) as BrepProduct
   }
 }

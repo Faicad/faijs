@@ -22,7 +22,8 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { getActiveBrepEngine } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
 import { configureBackends, CONTRACT_VERSION } from '../../src/runtime-state'
 import { getBrepApi } from '../../src/brep/handle-bridge'

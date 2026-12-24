@@ -20,7 +20,7 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
-import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { createRuntime } from '../../src/cad-runtime/runtime'
 import { createNodePorts } from '../../src/node-host'
 import { asPartName } from '../../src/identity'

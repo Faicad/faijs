@@ -32,7 +32,7 @@
  * 沿 `inputs` 反查会走回自己，聚合链在那里断掉（实测：`box → addDatum → fai_drill
  * → fillet(重赋值)` 之后，`part0` 上的 datum 抽不出来）。
  *
- * 所以父链在**登记之前**快照成 `StmtId`（`pmiParents`，由 `defineOp.wrapped` 填），
+ * 所以父链在**登记之前**快照成 `StmtId`（`pmiState().pmiParents`，由 `defineOp.wrapped` 填），
  * 那一刻 `partOwner` 还没被本条语句覆盖，`stmtOf(input)` 拿到的正是上一条语句。
  * 这条链一旦落地就与 PartName 无关，重赋值不再影响它。
  *
@@ -63,7 +63,7 @@
 
 import type { PartName } from '../../identity'
 import type { StmtId } from '../../identity'
-import { nameOf } from '../../runtime-state'
+import { getRuntimeState, nameOf, runWithShapeExecutionContext } from '../../runtime-state'
 import { runtimeLineage } from '../../topology/naming/lineage'
 import type { PmiItem, PmiSet } from './types'
 import {
@@ -74,34 +74,27 @@ import {
   type PmiAffine,
 } from './affine'
 
-/** 语句 id → 该语句名下写下的标注（不含继承）。 */
-const byStmt = new Map<StmtId, PmiItem[]>()
+interface PmiState {
+  byStmt: Map<StmtId, PmiItem[]>
+  byUnowned: Map<PartName, PmiItem[]>
+  pmiParents: Map<StmtId, StmtId[]>
+  cutAt: Set<StmtId>
+  pmiTransforms: Map<StmtId, PmiAffine>
+  pending: PmiItem[]
+}
 
-/**
- * 没有产出语句的零件（外部构造的 Shape、op 内部裸件）→ 标注。
- *
- * 正常脚本路径不会走到这里（每个 part 都有产出语句）；留着是为了让「纯数据
- * Shape 自带标注」这条兼容路径不至于丢东西。
- */
-const byUnowned = new Map<PartName, PmiItem[]>()
-
-/**
- * 语句 id → 它的**父语句**（执行登记前快照）。
- *
- * 不用 `LineageNode.inputs`（`PartName`）反查的原因见文件头「为什么按语句 id」。
- */
-const pmiParents = new Map<StmtId, StmtId[]>()
-
-/** 被显式 `clearPmi()` 过的语句：聚合到这层**停止向上回溯**。 */
-const cutAt = new Set<StmtId>()
-
-/**
- * 语句 id → 该语句施加在输入上的仿射变换（只有变换类 op 登记）。
- *
- * `T` 的语义是 `p_产物 = T · p_输入`。聚合沿父链上行时维护累积矩阵
- * `M ← M ∘ T_当前`：祖先名下的标注用 `M` 重映射，当前语句名下的用恒等。
- */
-const pmiTransforms = new Map<StmtId, PmiAffine>()
+/** Resolve the per-execution PMI registry state (isolated via ExecutionContext). */
+function pmiState(): PmiState {
+  const st = getRuntimeState()
+  return (st.pmiState ??= {
+    byStmt: new Map<StmtId, PmiItem[]>(),
+    byUnowned: new Map<PartName, PmiItem[]>(),
+    pmiParents: new Map<StmtId, StmtId[]>(),
+    cutAt: new Set<StmtId>(),
+    pmiTransforms: new Map<StmtId, PmiAffine>(),
+    pending: [] as PmiItem[],
+  }) as PmiState
+}
 
 /**
  * 往 map 的数组值里追加（不存在则建数组）。
@@ -125,13 +118,13 @@ function push<K>(map: Map<K, PmiItem[]>, key: K, item: PmiItem): void {
 export function addPmiItem(part: PartName, item: PmiItem): void {
   const stmt = runtimeLineage.stmtOf(part)
   if (stmt === undefined) {
-    push(byUnowned, part, item)
+    push(pmiState().byUnowned, part, item)
     return
   }
-  push(byStmt, stmt, item)
+  push(pmiState().byStmt, stmt, item)
   // 重新标注意味着这块零件重新开始计数：之前 clear 砍断的上游链条要接回来，
   // 否则"clearPmi() 再补两条新标注"会看不到上游那些仍然有效的标注。
-  cutAt.delete(stmt)
+  pmiState().cutAt.delete(stmt)
 }
 
 /**
@@ -151,7 +144,7 @@ export function registerPmiParents(stmt: StmtId, inputs: readonly object[]): voi
     const parent = runtimeLineage.stmtOf(name)
     if (parent !== undefined) parents.push(parent)
   }
-  if (parents.length > 0) pmiParents.set(stmt, parents)
+  if (parents.length > 0) pmiState().pmiParents.set(stmt, parents)
 }
 
 /**
@@ -162,11 +155,11 @@ export function registerPmiParents(stmt: StmtId, inputs: readonly object[]): voi
 export function clearPmiOfPart(part: PartName): void {
   const stmt = runtimeLineage.stmtOf(part)
   if (stmt === undefined) {
-    byUnowned.delete(part)
+    pmiState().byUnowned.delete(part)
     return
   }
-  byStmt.delete(stmt)
-  cutAt.add(stmt)
+  pmiState().byStmt.delete(stmt)
+  pmiState().cutAt.add(stmt)
 }
 
 /**
@@ -177,7 +170,7 @@ export function clearPmiOfPart(part: PartName): void {
  */
 export function ownPmiOf(part: PartName): readonly PmiItem[] {
   const stmt = runtimeLineage.stmtOf(part)
-  return stmt === undefined ? (byUnowned.get(part) ?? []) : (byStmt.get(stmt) ?? [])
+  return stmt === undefined ? (pmiState().byUnowned.get(part) ?? []) : (pmiState().byStmt.get(stmt) ?? [])
 }
 
 /**
@@ -192,7 +185,7 @@ export function ownPmiOf(part: PartName): readonly PmiItem[] {
  */
 export function registerPmiTransform(stmt: StmtId, affine: PmiAffine | undefined): void {
   if (affine === undefined || isIdentityAffine(affine)) return
-  pmiTransforms.set(stmt, affine)
+  pmiState().pmiTransforms.set(stmt, affine)
 }
 
 /**
@@ -205,7 +198,7 @@ export function registerPmiTransform(stmt: StmtId, affine: PmiAffine | undefined
  */
 export function collectPmiOf(part: PartName): readonly PmiItem[] {
   const stmt = runtimeLineage.stmtOf(part)
-  if (stmt === undefined) return byUnowned.get(part) ?? []
+  if (stmt === undefined) return pmiState().byUnowned.get(part) ?? []
   return walkStmt(stmt, PMI_AFFINE_IDENTITY, new Set<StmtId>(), new Set<PmiItem>())
 }
 
@@ -234,13 +227,13 @@ function walkStmt(
   stack.add(stmt)
   const out: PmiItem[] = []
   // clearPmi() 过：不再向上继承，只算本条语句写的。
-  if (!cutAt.has(stmt)) {
-    const here = pmiTransforms.get(stmt)
+  if (!pmiState().cutAt.has(stmt)) {
+    const here = pmiState().pmiTransforms.get(stmt)
     const up = here === undefined ? acc : composeAffine(acc, here)
-    for (const parent of pmiParents.get(stmt) ?? []) out.push(...walkStmt(parent, up, stack, seen))
+    for (const parent of pmiState().pmiParents.get(stmt) ?? []) out.push(...walkStmt(parent, up, stack, seen))
   }
   const remap = isIdentityAffine(acc)
-  for (const item of byStmt.get(stmt) ?? []) {
+  for (const item of pmiState().byStmt.get(stmt) ?? []) {
     if (seen.has(item)) continue
     seen.add(item)
     out.push(remap ? item : remapPmiItem(item, acc))
@@ -261,13 +254,15 @@ function walkStmt(
  */
 export function pmiOf(shape: object | undefined): PmiSet | undefined {
   if (!shape) return undefined
-  const part = nameOf(shape)
-  if (part !== undefined) {
-    const items = collectPmiOf(part)
-    if (items.length > 0) return { items }
-  }
-  const local = (shape as { pmi?: PmiSet }).pmi
-  return local !== undefined && local.items.length > 0 ? local : undefined
+  return runWithShapeExecutionContext(shape, () => {
+    const part = nameOf(shape)
+    if (part !== undefined) {
+      const items = collectPmiOf(part)
+      if (items.length > 0) return { items }
+    }
+    const local = (shape as { pmi?: PmiSet }).pmi
+    return local !== undefined && local.items.length > 0 ? local : undefined
+  })
 }
 
 /**
@@ -282,15 +277,13 @@ export function pmiOf(shape: object | undefined): PmiSet | undefined {
  * 为 false），它们写下的标注最终都归到最外层产物上——这正是「一条语句产出的标注
  * 属于它的产物」。
  */
-const pending: PmiItem[] = []
-
 /**
  * 暂存一条"无名 Shape 上的标注"，等语句出口归位。
  *
  * @param item - the PMI item written onto a not-yet-named product.
  */
 export function addPendingPmiItem(item: PmiItem): void {
-  pending.push(item)
+  pmiState().pending.push(item)
 }
 
 /**
@@ -299,19 +292,19 @@ export function addPendingPmiItem(item: PmiItem): void {
  * @param part - the statement's product part name.
  */
 export function flushPendingPmi(part: PartName): void {
-  if (pending.length === 0) return
-  for (const item of pending) addPmiItem(part, item)
-  pending.length = 0
+  if (pmiState().pending.length === 0) return
+  for (const item of pmiState().pending) addPmiItem(part, item)
+  pmiState().pending.length = 0
 }
 
 /**
  * 清空整个注册表（每次执行开始时调用，与 `runtimeLineage.clear()` 同步）。
  */
 export function resetPmiRegistry(): void {
-  byStmt.clear()
-  byUnowned.clear()
-  pmiParents.clear()
-  pmiTransforms.clear()
-  cutAt.clear()
-  pending.length = 0
+  pmiState().byStmt.clear()
+  pmiState().byUnowned.clear()
+  pmiState().pmiParents.clear()
+  pmiState().pmiTransforms.clear()
+  pmiState().cutAt.clear()
+  pmiState().pending.length = 0
 }

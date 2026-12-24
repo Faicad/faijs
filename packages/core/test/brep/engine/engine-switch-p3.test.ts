@@ -14,9 +14,8 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { getActiveBrepEngine,
-  __resetEngineRegistriesForTests,
-} from '../../../src/brep/engine/registry'
+import { getActiveBrepEngine } from '../../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
 import type { OcctBrepEngineApi } from '../../../src/brep/engine/primitives'

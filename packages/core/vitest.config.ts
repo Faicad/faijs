@@ -24,6 +24,8 @@ export default defineConfig({
     // 历史性能探针已迁至 bench/（.bench.ts 后缀），由 `npm run bench` 显式运行。
     exclude: [
       'test/install-smoke.test.ts',
+      'test/cad-runtime/native-handle-lifetime-gc.test.ts',
+      'test/smlib-kernel/smlib-native-lifetime-gc.test.ts',
       'node_modules/**',
     ],
     // 2026-09-25 core-decouple Phase 2：core 不再注入外部 registry，

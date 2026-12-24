@@ -23,7 +23,7 @@ import { readFileSync } from 'node:fs'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import { createEditorRuntime } from '../support/editor-ops'
 import { asPartName } from '../../src/identity'
-import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import type { PartNaming } from '../../src/topology/naming'
 

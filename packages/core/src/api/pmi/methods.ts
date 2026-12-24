@@ -13,7 +13,13 @@
  */
 
 import type { Shape } from '../../shape/types'
-import { nameOf } from '../../runtime-state'
+import {
+  getActiveExecutionContext,
+  getShapeExecutionContext,
+  nameOf,
+  withExecutionContext,
+  type ExecutionContext,
+} from '../../runtime-state'
 import type {
   PmiDimension,
   PmiGdt,
@@ -156,6 +162,17 @@ export interface ShapePmiMethods {
   clearPmi(): this
 }
 
+/** Bind a Shape method to the execution context that created the Shape. */
+function bindToContext<F extends (this: unknown, ...args: never[]) => unknown>(
+  ctx: ExecutionContext | undefined,
+  fn: F,
+): F {
+  if (!ctx) return fn
+  return function (this: unknown, ...args: never[]) {
+    return withExecutionContext(ctx, () => fn.apply(this, args))
+  } as F
+}
+
 // ── Shape 方法挂载 ──
 
 /**
@@ -222,6 +239,20 @@ export function attachPmiMethods(shape: Shape): Shape & ShapePmiMethods {
     if (part !== undefined) clearPmiOfPart(part)
     this.pmi = { items: [] }
     return this
+  }
+  const ctx = getShapeExecutionContext(shape) ?? getActiveExecutionContext()
+  if (ctx) {
+    s.addDimension = bindToContext(ctx, s.addDimension)
+    s.addGdt = bindToContext(ctx, s.addGdt)
+    s.addDatum = bindToContext(ctx, s.addDatum)
+    s.addGeneralSurfaceTexture = bindToContext(ctx, s.addGeneralSurfaceTexture)
+    s.addLocalSurfaceTexture = bindToContext(ctx, s.addLocalSurfaceTexture)
+    s.addFeatureDesignation = bindToContext(ctx, s.addFeatureDesignation)
+    s.addLocalNote = bindToContext(ctx, s.addLocalNote)
+    s.addGeneralNote = bindToContext(ctx, s.addGeneralNote)
+    s.addThreadHole = bindToContext(ctx, s.addThreadHole)
+    s.getPmi = bindToContext(ctx, s.getPmi)
+    s.clearPmi = bindToContext(ctx, s.clearPmi)
   }
   return s
 }

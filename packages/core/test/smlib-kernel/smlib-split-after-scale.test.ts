@@ -19,7 +19,7 @@
  */
 import { describe, it, expect, beforeEach, beforeAll } from 'vitest'
 import type { ExecutionResult } from '../../src/cad-runtime/runtime'
-import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { createSmlibPrimitives, type SmlibPrimitives } from '../../src/smlib-kernel/smlibKernel'
 import { createEditorRuntime } from '../support/editor-ops'

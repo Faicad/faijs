@@ -19,7 +19,7 @@ import type { ExecutionResult } from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import type {} from '../support/modes'
 

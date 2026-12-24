@@ -15,7 +15,8 @@
  * both X faces. `>X[k]` first applies a parallel pre-filter THEN the Nth step.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../../src/brep/engine/registry'
+import { getActiveBrepEngine } from '../../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../../src/runtime-state'
 import { getBrepApi } from '../../../src/brep/handle-bridge'

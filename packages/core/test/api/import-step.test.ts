@@ -19,7 +19,7 @@ import {
 } from '../../src/runtime-state'
 import { OpError } from '../../src/api/internal/result-unwrap'
 import { import_step, importStepImpl } from '../../src/api/import-step'
-import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { asPartName } from '../../src/identity'
 import type { RoleTable } from '../../src/topology/naming/types'

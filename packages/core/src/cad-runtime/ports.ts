@@ -267,6 +267,21 @@ export interface ProjectLoader {
  */
 export type HostEnv = 'node' | 'browser' | 'weapp'
 
+// ── HandleCounterPort ──
+
+/**
+ * 句柄生命周期计数端口（P1-6）：宿主/测试注入的确定性计数观察口。
+ *
+ * 运行时在每个 Shape wrapper 认领 BREP 句柄时回调 `onAllocate`，在显式释放或
+ * GC finalizer 回收时回调 `onRelease`。测试据此统计 liveHandles，不依赖 GC 时序。
+ */
+export interface HandleCounterPort {
+  /** 新 Shape wrapper 认领一个 BREP 句柄。 */
+  onAllocate?(handle: unknown): void
+  /** 一个句柄被显式释放（含 dispose）或被 GC finalizer 回收。 */
+  onRelease?(handle: unknown, reason: 'explicit' | 'collected'): void
+}
+
 // ── HostPorts 汇总 ──
 
 /**
@@ -282,6 +297,8 @@ export interface HostPorts {
   texture?: TextureSampler
   assets?: AssetResolver
   events: EventSink  // events 必填——断链通知是基础能力
+  /** 可选句柄计数注入端口（P1-6 确定性资源测试；缺省不产生任何计数开销）。 */
+  handleCounter?: HandleCounterPort
   /**
    * 宿主环境（装配期声明一次；未声明 → 脚本面导出命令一律拒绝）。
    *

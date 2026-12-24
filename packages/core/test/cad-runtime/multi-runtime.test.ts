@@ -15,20 +15,16 @@
  * configuration before running. Serial multi-runtime hosts (preview ↔ main)
  * are safe again.
  *
- * C1 (2026-09-22): concurrent interleaved execution is no longer merely "out of
- * scope" — it is **rejected**. The same process-wide singletons (setCurrentStmt,
- * backends, the kernel) make it unsupportable, and the old behaviour was a silent
- * hijack whose symptom sits far from its cause. `CADRuntime.withExecutionLock`
- * now throws `RuntimeConcurrentError` (E_RUNTIME_CONCURRENT) when a second
- * runtime executes while another one is in flight; same-instance re-entry is
- * allowed (update lands on the same call stack). See the lock's tests below.
+ * P1-4 (2026-12-24): cross-instance concurrent execution is now ALLOWED and
+ * isolated — each runtime owns its own ExecutionContext (currentStmt,
+ * pending* queues, backends, lineage, PMI, tessellation). Same-instance
+ * re-entry is still FIFO-serialized (see same-instance-serialization.test.ts).
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { asPartName } from '../../src/identity'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { CadRuntime } from '../../src/cad-runtime/runtime'
-import { RuntimeConcurrentError } from '../../src/cad-runtime/runtime-concurrent-error'
 import type { EventSink, HostPorts } from '../../src/cad-runtime/ports'
 import { createEditorRuntime } from '../support/editor-ops'
 
@@ -92,67 +88,57 @@ describe('P2 — creating another runtime must not hijack an existing one', () =
 
 })
 
-describe('C1 — concurrent multi-runtime execution is rejected, not tolerated', () => {
-  it('a second runtime executing while the first is in flight throws E_RUNTIME_CONCURRENT', async () => {
+describe('P1-4 — concurrent multi-runtime execution is isolated, not rejected', () => {
+  it('two runtimes executing concurrently both succeed with their own outputs', async () => {
     const rt1 = makeRuntime('mesh')
     const rt2 = makeRuntime('mesh')
 
-    // The lock is taken synchronously, so rt1 holds it as soon as this call returns.
     const inFlight = rt1.execute(BOX)
-    // Both rejections are *created* synchronously, with no await in between: the
-    // lock is provably still held for each of them. (Awaiting the first rejection
-    // before issuing the second would let rt1 finish and release the lock — the
-    // second call would then legitimately succeed, making the test timing-dependent.)
-    const rejected1 = rt2.execute(BOX)
-    const rejected2 = rt2.execute(BOX)
-    await expect(rejected1).rejects.toThrow(RuntimeConcurrentError)
-    await expect(rejected2).rejects.toThrow(/E_RUNTIME_CONCURRENT/)
-    expect((await inFlight).failedAt).toBeUndefined()
+    const concurrent = rt2.execute(BOX)
+    const [r1, r2] = await Promise.all([inFlight, concurrent])
+    expect(r1.failedAt).toBeUndefined()
+    expect(r2.failedAt).toBeUndefined()
+    expect(r1.outputs.has(asPartName('p0'))).toBe(true)
+    expect(r2.outputs.has(asPartName('p0'))).toBe(true)
 
-    // rt1 released the lock on completion → rt2 runs serially, as before.
-    const after = await rt2.execute(BOX)
-    expect(after.failedAt).toBeUndefined()
+    // rt1 still works after the concurrent round.
+    expect((await rt1.execute(BOX)).failedAt).toBeUndefined()
   }, 120000)
 
-  it('the rejected entry point is named, and append/update are guarded too', async () => {
+  it('append/update/execute on a second runtime do not reject while a first is in flight', async () => {
     const rt1 = makeRuntime('mesh')
     const rt2 = makeRuntime('mesh')
     const inFlight = rt1.execute(BOX)
-    // Issue all three against the held lock synchronously (see the note above).
     const pAppend = rt2.append(BOX)
     const pUpdate = rt2.update('', BOX)
     const pExecute = rt2.execute(BOX)
 
-    await expect(pAppend).rejects.toThrow(/\bappend\b/)
-    await expect(pUpdate).rejects.toThrow(/\bupdate\b/)
-
-    // `.catch(cb)` 的返回类型是 `ExecutionResult | cb 的返回值`（Promise.catch 的签名），
-    // 所以这里必须整体收窄到 RuntimeConcurrentError 才能读 code/entry。
-    const err = (await pExecute.catch((e: unknown) => e)) as RuntimeConcurrentError
-    expect(err).toBeInstanceOf(RuntimeConcurrentError)
-    expect(err.code).toBe('E_RUNTIME_CONCURRENT')
-    expect(err.entry).toBe('execute')
-
+    const [rAppend, rUpdate, rExecute] = await Promise.all([pAppend, pUpdate, pExecute])
+    expect(rAppend.failedAt).toBeUndefined()
+    expect(rUpdate.failedAt).toBeUndefined()
+    expect(rExecute.failedAt).toBeUndefined()
     expect((await inFlight).failedAt).toBeUndefined()
 
-    // Same-instance re-entry is NOT concurrency: update lands on rt1's own call
-    // stack through executeDirectText. A serial rt1 update must not self-reject.
+    // Same-instance re-entry still lands on rt1's own call stack through
+    // executeDirectText. A serial rt1 update must not self-reject.
     const upd = await rt1.update(BOX, `${BOX}\nconst p1 = cad.box(5, 5, 5, { pnt: [0, 0, 0] })`)
     expect(upd.failedAt).toBeUndefined()
   }, 120000)
 
-  it('the lock is released even when the in-flight execution fails', async () => {
+  it('a failed execution in one runtime does not poison a concurrent runtime', async () => {
     const rt1 = makeRuntime('mesh')
     const rt2 = makeRuntime('mesh')
 
     // （2026-12-11 控制流收窄：throw 语句已禁——用运行期失败的未知 op 制造同等
     // "in-flight 执行失败"。）
     const inFlight = rt1.execute('let bad = cad.nonexistent_op_for_lock_test(1)')
-    await expect(rt2.execute(BOX)).rejects.toThrow(RuntimeConcurrentError)
+    const concurrent = rt2.execute(BOX)
     const failed = await inFlight
     expect(failed.failedAt).toBeDefined()
+    expect((await concurrent).failedAt).toBeUndefined()
 
-    // No leak: rt2 can execute once rt1's failed attempt unwound.
+    // No leak: both runtimes keep executing after the failed attempt unwound.
+    expect((await rt1.execute(BOX)).failedAt).toBeUndefined()
     expect((await rt2.execute(BOX)).failedAt).toBeUndefined()
   }, 120000)
 })

@@ -195,7 +195,8 @@ export function buildTestPlan(profile, profileCfg) {
   for (const s of SPECIAL_TEST_SUITES) {
     const isPackSmoke = s.profile === 'pack-smoke'
     const isNightly = s.profile === 'nightly'
-    if ((isPackSmoke && profileCfg.packSmoke) || (isNightly && profileCfg.nightlySuites)) {
+    const isAlways = s.profile === 'always'
+    if (isAlways || (isPackSmoke && profileCfg.packSmoke) || (isNightly && profileCfg.nightlySuites)) {
       specialSuites.push({ id: `special:${s.id}`, cwd: path.join(ROOT, s.pkgDir), script: s.script, budgetMs: 900_000 })
     }
   }

@@ -20,6 +20,7 @@
  */
 import type { ExecHost, ASTNode } from '../exec-backend'
 import { S4_SAFE_GLOBALS } from '../../lang/security-scanner'
+import { getRuntimeState } from '../../runtime-state'
 
 /** Where a resolved identifier binding lives. */
 export type BindingWhere = 'ns' | 'ctx' | 'global' | 'local'
@@ -93,7 +94,12 @@ export class InterpEnv {
       return { where: 'ns', value: (this.ns as Record<string, unknown>)[name] }
     }
     if (S4_SAFE_GLOBALS.has(name)) {
-      return { where: 'global', value: (globalThis as Record<string, unknown>)[name] }
+      const ctxGlobals = getRuntimeState().scriptGlobals
+      const value =
+        ctxGlobals && Object.prototype.hasOwnProperty.call(ctxGlobals, name)
+          ? ctxGlobals[name]
+          : (globalThis as Record<string, unknown>)[name]
+      return { where: 'global', value }
     }
     return undefined
   }

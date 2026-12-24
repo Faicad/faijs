@@ -32,7 +32,7 @@ import { ParseError } from '../lang/parse-error'
 import { splitVariableDeclaration } from '../lang/ast-normalize'
 import { matchKeepStatement } from '../lang/keep-statement'
 import { traceKeep } from '../op-trace'
-import { setCurrentStmt, setKeepSink, setName, nameOf, takePendingAssemblyTransforms, takePendingAssemblyKinematics, takePendingDetectedUnits, takePendingMultiPartCounts, takePendingImportModels, reportRuntimeNoticeOnce, getMeasuredNames, type AssemblyKinematicsPose, type ExecutionAnchor } from '../runtime-state'
+import { setCurrentStmt, setKeepSink, setName, nameOf, takePendingAssemblyTransforms, takePendingAssemblyKinematics, takePendingDetectedUnits, takePendingMultiPartCounts, takePendingImportModels, reportRuntimeNoticeOnce, getMeasuredNames, withExecutionContext, bindNamespacesToExecutionContext, getGlobalExecutionContext, beginHandleScope, endHandleScope, type ExecutionContext, type AssemblyKinematicsPose, type ExecutionAnchor } from '../runtime-state'
 import type { ImportModel } from '../shape/import-model'
 import { getBrepApi } from '../brep/handle-bridge'
 import { runtimeLineage } from '../topology/naming/lineage'
@@ -500,6 +500,8 @@ export interface DirectExecutorOptions {
    * 环境（weapp / 严格 CSP）使用。
    */
   execBackend?: ExecBackendChoice
+  /** Explicit per-runtime execution context (P1-4); defaults to the global context. */
+  executionContext?: ExecutionContext
 }
 
 /**
@@ -548,6 +550,8 @@ export class DirectExecutor {
   private writtenKeys = new Set<string>()
   /** 执行后端（静态选定；缺省 vm） */
   private readonly execBackend: ExecBackend
+  /** Explicit execution context bound to every library call from this executor. */
+  private readonly execCtx: ExecutionContext
 
   /** P3：读取装配运动副位姿快照（collectDirectResult 用；空 Map 表示无 joints）。 */
   get kinematicsSnapshot(): Map<PartName, AssemblyKinematicsPose> {
@@ -570,7 +574,8 @@ export class DirectExecutor {
   }
 
   constructor(options: DirectExecutorOptions) {
-    this.namespaces = options.namespaces
+    this.execCtx = options.executionContext ?? getGlobalExecutionContext()
+    this.namespaces = bindNamespacesToExecutionContext(options.namespaces, this.execCtx) as Namespaces
     this.setSolidHook = options.setSolid
     this.setFaceEvolutionHook = options.setFaceEvolution
     this.setRoleTableHook = options.setRoleTable
@@ -578,12 +583,17 @@ export class DirectExecutor {
     this.execBackend = resolveExecBackend(options.execBackend ?? 'vm')
   }
 
+  /** Run a synchronous body with this executor's execution context active. */
+  private withCtx<T>(fn: () => T): T {
+    return withExecutionContext(this.execCtx, fn)
+  }
+
   /**
    * 热更新命名空间集合（registerLib 后）。
    * @param namespaces - 新的命名空间集合（含 cad 与全部注册库绑定）。
    */
   setNamespaces(namespaces: Namespaces): void {
-    this.namespaces = namespaces
+    this.namespaces = bindNamespacesToExecutionContext(namespaces, this.execCtx) as Namespaces
   }
 
   /**
@@ -913,10 +923,12 @@ export class DirectExecutor {
     // Clearing here (not in execute/append/update individually) keeps every
     // runCode — including append/update replays of the full code — self-contained,
     // so N3 never misfires on an edited statement from a prior run.
-    runtimeLineage.clear()
-    // PMI 注册表与血缘图同生命周期：聚合靠回溯血缘，图清了表也必须清，
-    // 否则上一轮执行的标注会挂到同名的 part 上串味。
-    resetPmiRegistry()
+    this.withCtx(() => {
+      runtimeLineage.clear()
+      // PMI 注册表与血缘图同生命周期：聚合靠回溯血缘，图清了表也必须清，
+      // 否则上一轮执行的标注会挂到同名的 part 上串味。
+      resetPmiRegistry()
+    })
     // 逐单元耗时只描述**本轮**：上一轮的条目不能冒充这一轮的（增量执行只重放
     // 后缀，留着旧行号会让宿主把"这次没跑的行"也当成耗时来源）。
     this.unitTimings.length = 0
@@ -927,7 +939,7 @@ export class DirectExecutor {
 
     // keep 登记 sink（函数体 exec.keep / exec.keepHidden 执行期登记 → 行号键表；
     // 替代 ModuleExecutor.internalKeep 的 StmtId 键——DirectExecutor 无语句模型）
-    setKeepSink((_stmtId, names, decl) => this.registerKeepByLine(names, decl))
+    this.withCtx(() => setKeepSink((_stmtId, names, decl) => this.registerKeepByLine(names, decl)))
     try {
       // params/imports 预置键作为安全扫描器的 knownNames（避免 SEC_FREE_IDENT 误杀）
       const extraKnown = [
@@ -1013,7 +1025,7 @@ export class DirectExecutor {
       }
     } finally {
       // 任何路径（含 ExecutionLimitError / ParseError 中断）都清 sink，防泄漏到下一执行
-      setKeepSink(undefined)
+      this.withCtx(() => setKeepSink(undefined))
     }
   }
 
@@ -1108,33 +1120,35 @@ export class DirectExecutor {
       ...(unit.callee !== undefined ? { callee: unit.callee } : {}),
       hasAssignment: unit.writes.length > 0,
     }
-    setCurrentStmt(anchor)
+    this.withCtx(() => setCurrentStmt(anchor))
     try {
       if (unit.keepDirective) {
         const { verb, target } = unit.keepDirective
-        traceKeep(verb, target, this.ctx[target])
+        this.withCtx(() => traceKeep(verb, target, this.ctx[target]))
       }
-      await this.execBackend.runUnit(unit, {
+      await this.withCtx(() => this.execBackend.runUnit(unit, {
         ctx: this.ctx,
         namespaces: this.namespaces,
         isGeom: isGeomValue,
-      })
+      }))
     } finally {
-      setCurrentStmt(undefined)
-      // 文件声明单位（load op 登记的 pending 元数据）按本语句收编。
-      const pendingUnits = takePendingDetectedUnits()
-      for (const [part, unit] of pendingUnits) {
-        this.detectedUnitsOut.set(part, unit)
-      }
-      // 多零件降级零件数（load op 登记的 pending 元数据，§5.4）按本语句收编。
-      const pendingMulti = takePendingMultiPartCounts()
-      for (const [part, count] of pendingMulti) {
-        this.multiPartCountOut.set(part, count)
-      }
-      // 导入模型结构（load op 登记，方案 2026-10-06 §5.5）按本语句收编。
-      for (const [part, model] of takePendingImportModels()) {
-        this.importModelsOut.set(part, model)
-      }
+      this.withCtx(() => {
+        setCurrentStmt(undefined)
+        // 文件声明单位（load op 登记的 pending 元数据）按本语句收编。
+        const pendingUnits = takePendingDetectedUnits()
+        for (const [part, unit] of pendingUnits) {
+          this.detectedUnitsOut.set(part, unit)
+        }
+        // 多零件降级零件数（load op 登记的 pending 元数据，§5.4）按本语句收编。
+        const pendingMulti = takePendingMultiPartCounts()
+        for (const [part, count] of pendingMulti) {
+          this.multiPartCountOut.set(part, count)
+        }
+        // 导入模型结构（load op 登记，方案 2026-10-06 §5.5）按本语句收编。
+        for (const [part, model] of takePendingImportModels()) {
+          this.importModelsOut.set(part, model)
+        }
+      })
     }
   }
 
@@ -1151,7 +1165,9 @@ export class DirectExecutor {
     idx: number,
     opts: DirectExecOpts | undefined,
   ): Promise<{ ok: boolean; failedAt: DirectExecFailedAt | undefined }> {
-    opts?.beforeStatement?.(`s${unit.lineNo}`, unit.lineNo)
+    this.withCtx(() => {
+      opts?.beforeStatement?.(`s${unit.lineNo}`, unit.lineNo)
+    })
     let consumed: string[] | undefined
     try {
       this.activeLine = unit.lineNo
@@ -1164,39 +1180,52 @@ export class DirectExecutor {
       // 块单元：执行前后做 ctx diff，登记新增 shape 键 → blockOutputs
       // （块内产出不在 lines 里，computeLiveShapes 用块起始行作 producerIdx）。
       const ctxBefore = unit.isBlock ? new Set(Object.keys(this.ctx)) : null
-      await this.runUnit(unit)
-      // T2：changed 登记——执行后比对写键值变化（与 module 路径 exec.changed.add 同语义）。
-      for (const [w, old] of oldWrites) {
-        if (old !== this.ctx[w]) this.changedSet.add(w)
+      this.withCtx(() => beginHandleScope())
+      let unitErr: unknown
+      let unitFailed = false
+      try {
+        await this.runUnit(unit)
+      } catch (e) {
+        unitFailed = true
+        unitErr = e
+      } finally {
+        this.withCtx(() => endHandleScope(unitFailed))
       }
-      if (ctxBefore) {
-        // 块产出登记：新增键 + 块内重写键（writes 收集了所有 __ctx.<name> = 赋值）
-        for (const key of Object.keys(this.ctx)) {
-          if (!ctxBefore.has(key)) {
-            this.blockOutputs.set(key, unit.lineNo)
-            this.changedSet.add(key)
-            // T3：块产出的新键也需同步身份槽 → solidCache（含多产物成员）
-            this.registerOutputIdentity(this.ctx[key], asPartName(key))
-          }
+      if (unitFailed) throw unitErr
+      this.withCtx(() => {
+        // T2：changed 登记——执行后比对写键值变化（与 module 路径 exec.changed.add 同语义）。
+        for (const [w, old] of oldWrites) {
+          if (old !== this.ctx[w]) this.changedSet.add(w)
         }
-        for (const w of unit.writes) this.blockOutputs.set(w, unit.lineNo)
-      }
-      for (const w of unit.writes) {
-        // T3：身份槽 → PartName 键控缓存同步（与 ModuleExecutor.afterStatement
-        // 的 slot→solidCache/faceEvolutionCache/roleTableCache 同步同语义）。
-        // buildBrepTopology/directBrepSolids/buildNamingInput 依赖此缓存命中。
-        this.registerOutputIdentity(this.ctx[w], asPartName(w))
-      }
-      // T3/T4: Assembly transform propagation — same semantics as
-      // ModuleExecutor.applyPendingAssemblyTransforms: take pending transforms
-      // from runtime-state, apply to member shapes (mesh in-place + BREP slot +
-      // solidCache), record changed. Direct path has no deps graph for
-      // downstream recompute, but since execution is sequential, downstream
-      // statements naturally re-read the already-transformed members.
-      this.applyPendingAssemblyTransforms()
-      // R-A（消费规则 §9）：登记本单元的消费点。必须在执行之后、写入落定之后——
-      // 消费语句自己要读输入（执行期输入必须还在）。
-      consumed = this.markConsume(unit, opts)
+        if (ctxBefore) {
+          // 块产出登记：新增键 + 块内重写键（writes 收集了所有 __ctx.<name> = 赋值）
+          for (const key of Object.keys(this.ctx)) {
+            if (!ctxBefore.has(key)) {
+              this.blockOutputs.set(key, unit.lineNo)
+              this.changedSet.add(key)
+              // T3：块产出的新键也需同步身份槽 → solidCache（含多产物成员）
+              this.registerOutputIdentity(this.ctx[key], asPartName(key))
+            }
+          }
+          for (const w of unit.writes) this.blockOutputs.set(w, unit.lineNo)
+        }
+        for (const w of unit.writes) {
+          // T3：身份槽 → PartName 键控缓存同步（与 ModuleExecutor.afterStatement
+          // 的 slot→solidCache/faceEvolutionCache/roleTableCache 同步同语义）。
+          // buildBrepTopology/directBrepSolids/buildNamingInput 依赖此缓存命中。
+          this.registerOutputIdentity(this.ctx[w], asPartName(w))
+        }
+        // T3/T4: Assembly transform propagation — same semantics as
+        // ModuleExecutor.applyPendingAssemblyTransforms: take pending transforms
+        // from runtime-state, apply to member shapes (mesh in-place + BREP slot +
+        // solidCache), record changed. Direct path has no deps graph for
+        // downstream recompute, but since execution is sequential, downstream
+        // statements naturally re-read the already-transformed members.
+        this.applyPendingAssemblyTransforms()
+        // R-A（消费规则 §9）：登记本单元的消费点。必须在执行之后、写入落定之后——
+        // 消费语句自己要读输入（执行期输入必须还在）。
+        consumed = this.markConsume(unit, opts)
+      })
     } catch (err) {
       if (err instanceof ParseError) throw err
       // DirectExecutor swallows ALL execution errors into failedAt
@@ -1255,13 +1284,17 @@ export class DirectExecutor {
     // 抛错只记日志不终止执行（预览通道故障不得杀死真实执行）。
     this.executedLines.add(unit.lineNo)
     try {
-      await opts?.afterStatement?.(`s${unit.lineNo}`, unit.lineNo)
+      let afterHookResult: void | Promise<void> | undefined
+      this.withCtx(() => {
+        afterHookResult = opts?.afterStatement?.(`s${unit.lineNo}`, unit.lineNo)
+      })
+      await afterHookResult
     } catch (err) {
       console.error(`[faijs] afterStatement hook failed for s${unit.lineNo}`, err)
     }
     // R-C（§9.5）：释放必须排在钩子之后——预览帧读的是"本语句执行后"的 ctx。
     // 错误不吞（释放失败意味着句柄/缓存真出问题，按项目红线直接抛）。
-    this.releaseConsumed(consumed ?? [], opts)
+    this.withCtx(() => this.releaseConsumed(consumed ?? [], opts))
     return { ok: true, failedAt: undefined }
   }
 

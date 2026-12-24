@@ -46,7 +46,7 @@ import { CONTRACT_VERSION, type LibNamespace } from '../../src/runtime-state'
 import { solid } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
-import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
 

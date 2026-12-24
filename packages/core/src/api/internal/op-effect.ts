@@ -16,6 +16,7 @@
 
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { BrepHandle } from '../../brep/engine/types'
+import { getRuntimeState } from '../../runtime-state'
 
 /** 一次倒角/圆角的生效量（`stmtId` 取自 `getCurrentStmt()`）。 */
 export interface OpEffect {
@@ -31,7 +32,7 @@ export interface OpEffect {
   faceDelta: number
 }
 
-const effects: OpEffect[] = []
+/** Per-execution effect log lives on the active execution context. */
 
 /**
  * 量一次「前 → 后」：体积差（前 − 后）与面数差（后 − 前）。
@@ -68,7 +69,7 @@ export function measureOpEffect(
  * @param e - the measured effect of one chamfer/fillet statement.
  */
 export function recordOpEffect(e: OpEffect): void {
-  effects.push(e)
+  ;(getRuntimeState().opEffects ??= []).push(e)
 }
 
 /**
@@ -77,14 +78,15 @@ export function recordOpEffect(e: OpEffect): void {
  * @returns a snapshot of the recorded effects (may be empty).
  */
 export function takeOpEffects(): OpEffect[] {
-  const out = [...effects]
-  effects.length = 0
+  const st = getRuntimeState()
+  const out = [...((st.opEffects ?? []) as OpEffect[])]
+  st.opEffects = []
   return out
 }
 
 /** 清空累计（引擎在每次执行起点调用，避免上一次执行的残留串进来）。 */
 export function clearOpEffects(): void {
-  effects.length = 0
+  getRuntimeState().opEffects = []
 }
 
 /**

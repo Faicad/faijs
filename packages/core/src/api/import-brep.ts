@@ -43,7 +43,7 @@ export async function importBrepImpl(params: Record<string, unknown>): Promise<S
     throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] asset name (string) is required')
   }
 
-  const buffer = (await assets.resolveByKey(asset)).bytes
+  const buffer = (await (assets.resolveByKey(asset))).bytes
 
   const { kernel: kernels } = getBackends()
   const kernel = kernels.brep as BrepEngineApi | null

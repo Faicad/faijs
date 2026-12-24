@@ -39,7 +39,8 @@ import {
   COARSE_FLOOR_MM,
   coarseLinearDeflectionFor,
 } from '../src/brep/effective-deflection'
-import { __resetEngineRegistriesForTests, getActiveBrepEngineId } from '../src/brep/engine/registry'
+import { getActiveBrepEngineId } from '../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from './support/engine-registry-reset'
 import { registerSmlibBrepEngine, SMLIB_BREP_ENGINE_ID } from '../src/brep/engine/adapters/smlib'
 
 /** L0 执行档（weapp 配置）：段数下限 2π/16 + linear 按包围盒对角线自适应。 */

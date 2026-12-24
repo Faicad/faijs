@@ -1,8 +1,8 @@
 /**
  * @vitest-environment node
  *
- * Same-instance external concurrency is FIFO-serialized, while cross-instance
- * concurrency keeps the adjudicated C1 rejection (`E_RUNTIME_CONCURRENT`).
+ * Same-instance external concurrency is FIFO-serialized; cross-instance
+ * concurrency is isolated by per-runtime ExecutionContext (P1-4).
  *
  * Regression target: previously `withExecutionLock` treated `executingRuntimeId ===
  * this.runtimeId` as "reentrant" and ran concurrent external `rt.execute(...)` calls
@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { asPartName } from '../../src/identity'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import { CadRuntime, RuntimeConcurrentError } from '../../src/cad-runtime/runtime'
+import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { EventSink, HostPorts } from '../../src/cad-runtime/ports'
 import { createEditorRuntime } from '../support/editor-ops'
 
@@ -94,13 +94,15 @@ describe('same-instance external concurrency — FIFO serialization without inte
     expect((await rt2.execute('let c = cad.box(2, 2, 2, { pnt: [0, 0, 0] })')).failedAt).toBeUndefined()
   }, 120000)
 
-  it('cross-instance concurrent execution still rejects synchronously with E_RUNTIME_CONCURRENT (C1)', async () => {
+  it('cross-instance concurrent execution runs isolated (P1-4) instead of E_RUNTIME_CONCURRENT', async () => {
     const rtA = makeRuntime()
     const rtB = makeRuntime()
     const inFlight = rtA.execute('let a = cad.box(3, 4, 5, { pnt: [0, 0, 0] })')
-    const err = await rtB.execute('let b = cad.box(6, 7, 8, { pnt: [0, 0, 0] })').catch((e: unknown) => e)
-    expect(err).toBeInstanceOf(RuntimeConcurrentError)
-    expect((err as RuntimeConcurrentError).code).toBe('E_RUNTIME_CONCURRENT')
-    expect((await inFlight).failedAt).toBeUndefined()
+    const rB = await rtB.execute('let b = cad.box(6, 7, 8, { pnt: [0, 0, 0] })')
+    expect(rB.failedAt).toBeUndefined()
+    expect(rB.outputs.has(asPartName('b'))).toBe(true)
+    const rA = await inFlight
+    expect(rA.failedAt).toBeUndefined()
+    expect(rA.outputs.has(asPartName('a'))).toBe(true)
   }, 120000)
 })

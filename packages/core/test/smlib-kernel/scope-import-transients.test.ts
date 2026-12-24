@@ -5,7 +5,7 @@
  * 一致（没有 op 内临时句柄泄漏）；连续多轮执行后 aliveOwnedCount 不单调增长。
  */
 import { describe, it, expect, beforeEach } from 'vitest'
-import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { initSmlibWasm } from '../../src/smlib-kernel/smlibWasm'
 import { createEditorRuntime } from '../support/editor-ops'

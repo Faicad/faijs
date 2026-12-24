@@ -19,7 +19,7 @@
  * @module
  */
 
-import { getBackends, recordAssetDigest } from '../runtime-state'
+import { getActiveExecutionContext, getBackends, recordAssetDigest, withExecutionContext } from '../runtime-state'
 import type { LibNamespace } from '../runtime-state'
 import {
   arcSeg,
@@ -84,13 +84,17 @@ async function sha256Tag(bytes: ArrayBuffer): Promise<string | undefined> {
  * @throws assets 端口缺失 / key 不存在 / JSON 非法时抛错（不静默降级为空数组）。
  */
 export async function data(key: string): Promise<unknown> {
+  const ctx = getActiveExecutionContext()
   const assets = getBackends().assets as AssetPort | undefined
   if (!assets) {
     throw new FaijsError("E_FAI_DATA_UNRESOLVED", `[api/fai] data "${key}" cannot be resolved: assets not available`)
   }
   const result = await assets.resolveByKey(key)
   const tag = await sha256Tag(result.bytes)
-  if (tag !== undefined) recordAssetDigest(key, tag)
+  if (tag !== undefined) {
+    if (ctx) withExecutionContext(ctx, () => recordAssetDigest(key, tag))
+    else recordAssetDigest(key, tag)
+  }
   let text: string
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(result.bytes))

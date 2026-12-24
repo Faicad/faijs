@@ -32,7 +32,7 @@ import { fileURLToPath } from 'node:url'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import type { TessellationDensity } from '../../src/runtime-state'
 import type { ExecutionResult, RetessellatePartResult } from '../../src/cad-runtime/runtime'
-import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import {
   initSmlibWasm,

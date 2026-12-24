@@ -22,6 +22,7 @@
 import type { Shape } from '../shape/types'
 import type { SolidShape } from '../shape'
 import { setModelingAttacher } from './modeling-attach'
+import { runWithShapeExecutionContext } from '../runtime-state'
 import { fillet } from './fillet'
 import { chamfer } from './chamfer'
 import { union, subtract, intersect } from './boolean'
@@ -129,28 +130,28 @@ export function attachModelingMethods(shape: Shape): Shape & ShapeModelingMethod
   // chamfer/... 引用模块级导入的同一 defineOp 函数对象——与 `cad.<op>` 是
   // 同一实现，链式与函数式执行等价。
   s.fillet = function filletMethod(this: SolidShape, params: Record<string, unknown>) {
-    return fillet(this, params) as Promise<SolidShape>
+    return runWithShapeExecutionContext(this, () => fillet(this, params)) as Promise<SolidShape>
   }
   s.chamfer = function chamferMethod(this: SolidShape, params: Record<string, unknown>) {
-    return chamfer(this, params) as Promise<SolidShape>
+    return runWithShapeExecutionContext(this, () => chamfer(this, params)) as Promise<SolidShape>
   }
   s.cut = function cutMethod(this: SolidShape, ...tools: Shape[]) {
-    return subtract(this, ...tools) as Promise<SolidShape>
+    return runWithShapeExecutionContext(this, () => subtract(this, ...tools)) as Promise<SolidShape>
   }
   s.join = function joinMethod(this: SolidShape, ...others: Shape[]) {
-    return union(this, ...others) as Promise<SolidShape>
+    return runWithShapeExecutionContext(this, () => union(this, ...others)) as Promise<SolidShape>
   }
   s.intersect = function intersectMethod(this: SolidShape, ...others: Shape[]) {
-    return intersect(this, ...others) as Promise<SolidShape>
+    return runWithShapeExecutionContext(this, () => intersect(this, ...others)) as Promise<SolidShape>
   }
   s.hole = function holeMethod(this: SolidShape, options: Record<string, unknown>) {
-    return drill(this, options) as Promise<SolidShape>
+    return runWithShapeExecutionContext(this, () => drill(this, options)) as Promise<SolidShape>
   }
   s.pocket = function pocketMethod(this: SolidShape, options: Record<string, unknown>) {
-    return pocket(this, options) as Promise<SolidShape>
+    return runWithShapeExecutionContext(this, () => pocket(this, options)) as Promise<SolidShape>
   }
   s.shell = function shellMethod(this: SolidShape, params: ShellParams) {
-    return shell(this, params) as Promise<SolidShape>
+    return runWithShapeExecutionContext(this, () => shell(this, params)) as Promise<SolidShape>
   }
   return s
 }

@@ -64,7 +64,7 @@ export async function resolveAssetTextArg(
 
     // 优先使用 ports.assets（headless 环境支持）
     if (ports?.assets) {
-      const result = await ports.assets.resolveByKey(key)
+      const result = await (ports.assets.resolveByKey(key))
       return decodeUtf8(result.bytes)
     }
 

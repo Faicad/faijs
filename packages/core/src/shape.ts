@@ -20,7 +20,7 @@ import { applySelectionFromOwner, SelectorMeshUnsupportedError } from './api/int
 // 见 api/modeling-attach.ts 文件头）；类型面直接声明。
 import { applyModelingAttach } from './api/modeling-attach'
 import type { ShapeModelingMethods } from './api/modeling-methods'
-import { getRuntimeState, registerFunctionBrep, nameOf, getCurrentStmt, adoptNativeHandle, type ShapeSlot } from './runtime-state'
+import { getRuntimeState, registerFunctionBrep, nameOf, getCurrentStmt, adoptNativeHandle, recordHandleAllocation, bindShapeExecutionContext, type ShapeSlot } from './runtime-state'
 import { asStmtId } from './identity'
 import { runtimeLineage } from './topology/naming/lineage'
 import { kindOfHandle, type ShapeKind } from './shape-kind'
@@ -130,6 +130,7 @@ export type StdShape = SolidShape | FaceShape | WireShape | EdgeShape | Compound
 export function solid(mesh: Shape): SolidShape {
   const s = { ...mesh, kind: 'solid' } as SolidShape
   getRuntimeState().created.add(s)
+  bindShapeExecutionContext(s)
   return attachSelectorMethods(attachPmiMethods(attachMetaMethods(attachAppearanceMethods(applyModelingAttach(s))))) as SolidShape
 }
 
@@ -148,6 +149,7 @@ export function solid(mesh: Shape): SolidShape {
 function baseShape<K extends ShapeKind>(mesh: Shape, kind: K): Shape & { kind: K } & ShapeAppearanceMethods & ShapeMetaMethods & ShapePmiMethods & ShapeSelectorMethods {
   const s = { ...mesh, kind } as unknown as Shape & { kind: K }
   getRuntimeState().created.add(s)
+  bindShapeExecutionContext(s)
   return attachSelectorMethods(attachPmiMethods(attachMetaMethods(attachAppearanceMethods(s)))) as unknown as Shape & { kind: K } & ShapeAppearanceMethods & ShapeMetaMethods & ShapePmiMethods & ShapeSelectorMethods
 }
 
@@ -246,6 +248,10 @@ function attachBrep(s: Shape, holder: BrepHolder): void {
   const state = getRuntimeState()
   const slot = state.slots.get(s) ?? {}
   slot.solid = holder.solid
+  if (holder.solid !== undefined && holder.solid !== null) {
+    state.backends?.handleCounter?.onAllocate?.(holder.solid)
+    recordHandleAllocation(holder.solid)
+  }
   // GC-driven handle lifetime (`nativeLifetime: 'gc'`): the handle's liveness token lives on
   // the identity slot — wrapper reachable => slot reachable => RefBox reachable => the kernel
   // must not release this handle. Returns undefined in the 'eager' mode.

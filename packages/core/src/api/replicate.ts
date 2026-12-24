@@ -440,7 +440,7 @@ export const mirrorJoin = defineOp({
 export const mirror = defineOp({
   async brep(input: Shape, options?: MirrorOptions) {
     keep(input)
-    return (await generatedMirror(input, options)) as Shape
+    return (await (generatedMirror(input, options))) as Shape
   },
   // PMI 裸世界坐标补偿（#15，plan 2026-11-07）：镜像翻转手性（det=−1），
   // 矩阵由 `mirrorAffine` 构造。缺省与几何路径一致（normal [1,0,0]、at 原点）；
@@ -473,7 +473,7 @@ export const mirror = defineOp({
 export const clone = defineOp({
   async brep(input: Shape) {
     keep(input)
-    return (await generatedClone(input)) as Shape
+    return (await (generatedClone(input))) as Shape
   },
   // 中立 op（D11）：实现只用 L1 核心面（kernel.copyShape）。
   naming: { kind: 'identity' } as Provenance,

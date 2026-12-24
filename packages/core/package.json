@@ -451,6 +451,7 @@
     "build": "node ../../scripts/build-clean.mjs . && tsc -p tsconfig.build.json && node ../../scripts/fix-import-extensions.mjs dist && node ../../scripts/copy-package-assets.mjs core",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:gc": "vitest run --config vitest.gc.config.ts",
     "test:coverage": "vitest run --coverage --config vitest.coverage.config.ts",
     "test:install": "vitest run -c vitest.install.config.ts",
     "lint": "eslint src",

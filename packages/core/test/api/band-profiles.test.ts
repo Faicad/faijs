@@ -12,7 +12,8 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { __resetEngineRegistriesForTests, getActiveBrepEngine } from '../../src/brep/engine/registry'
+import { getActiveBrepEngine } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerBrepkitBrepEngine } from '../../src/brep/engine/adapters/brepkit'
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
 import { readFileSync } from 'node:fs'

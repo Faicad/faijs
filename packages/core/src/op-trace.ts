@@ -22,7 +22,7 @@
  * so core, `defineOp` and hosts all observe the same active session.
  */
 
-import { getCurrentStmt, getRuntimeState } from './runtime-state'
+import { getActiveExecutionContext, getCurrentStmt, getRuntimeState, withExecutionContext } from './runtime-state'
 import { getShapeKind } from './shape-kind'
 import { isSketchBuilder } from './sketch/builder-registry'
 import { isMeshShape } from './shape/types'
@@ -470,12 +470,17 @@ export function traceQuery(op: string, args: readonly unknown[], result?: unknow
     return
   }
   if (isThenable(result)) {
+    const ctx = getActiveExecutionContext()
     Promise.resolve(result).then(
       (v) => {
-        if (getRuntimeState().opTrace === session) emitQueryEvent(session, op, args, v)
+        const run = (): void => { if (getRuntimeState().opTrace === session) emitQueryEvent(session, op, args, v) }
+        if (ctx) withExecutionContext(ctx, run)
+        else run()
       },
       (err) => {
-        if (getRuntimeState().opTrace === session) emitQueryEvent(session, op, args, undefined, err)
+        const run = (): void => { if (getRuntimeState().opTrace === session) emitQueryEvent(session, op, args, undefined, err) }
+        if (ctx) withExecutionContext(ctx, run)
+        else run()
       },
     )
     return

@@ -80,7 +80,7 @@ function dxfExtrudeBrep(params: Record<string, unknown>, dxfText: string): Shape
 export const dxfExtrude = defineOp({
   brep: async (params: Record<string, unknown>) => {
     assertDxfExtrudeParams(params)
-    const dxfText = await resolveAssetTextArg(params.dxf, { assets: getBackends().assets as AssetResolver | undefined }, 'DXF')
+    const dxfText = await (resolveAssetTextArg(params.dxf, { assets: getBackends().assets as AssetResolver | undefined }, 'DXF'))
     return dxfExtrudeBrep(params, dxfText)
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,

@@ -12,7 +12,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createRequire } from 'node:module'
 import { initBrepkitWasm, isBrepkitInitialized } from '../../src/brepkit-kernel/brepkitWasm'
 import { ensureBrepkitDefaultEngine } from '../../src/brep/engine/adapters/brepkit'
-import { hasBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { hasBrepEngine } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { disposeBrepkit } from '../../src/brepkit-kernel/brepkitKernel'
 
 const require = createRequire(import.meta.url)

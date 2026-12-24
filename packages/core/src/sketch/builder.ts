@@ -206,18 +206,16 @@ export type SketchBuilder = {
   [K in SketchBuilderKind]: (...args: unknown[]) => SketchBuilder
 }
 
-/** 未 build 的 builder 计数（模块级；引擎在每次执行起点清空、收尾取走）。 */
-let unbuilt = 0
-
 import { sketchBuilders as builders, isSketchBuilder } from './builder-registry'
+import { getActiveExecutionContext, getRuntimeState, withExecutionContext } from '../runtime-state'
 
 // Re-export the predicate for existing consumers (P1-5: the identity WeakSet lives in
 // the leaf module sketch/builder-registry.ts so op-trace.ts can classify builders without a cycle).
 export { isSketchBuilder }
 
-/** 清空未 build 计数（引擎执行起点调用）。 */
+/** 清空未 build 计数（引擎执行起点调用；每执行上下文隔离）。 */
 export function clearUnbuiltSketchBuilders(): void {
-  unbuilt = 0
+  getRuntimeState().unbuiltSketchBuilders = 0
 }
 
 /**
@@ -226,8 +224,9 @@ export function clearUnbuiltSketchBuilders(): void {
  * @returns 本次执行里被丢掉、从未 build 的 builder 个数。
  */
 export function takeUnbuiltSketchBuilders(): number {
-  const n = unbuilt
-  unbuilt = 0
+  const st = getRuntimeState()
+  const n = st.unbuiltSketchBuilders ?? 0
+  st.unbuiltSketchBuilders = 0
   return n
 }
 
@@ -246,11 +245,13 @@ export function createSketchBuilder(
   options: SketchBuilderOptions = {},
   terminals: SketchTerminals = {},
 ): SketchBuilder {
+  const ownerCtx = getActiveExecutionContext()
+  const inOwnerCtx = <T>(fn: () => T): T => (ownerCtx ? withExecutionContext(ownerCtx, fn) : fn())
   const shapes: SketchShape[] = []
   const constraints: SketchConstraint[] = []
   let built = false
   let hasHoles = false
-  unbuilt++
+  getRuntimeState().unbuiltSketchBuilders = (getRuntimeState().unbuiltSketchBuilders ?? 0) + 1
 
   const assertMutable = (method: string): void => {
     if (!built) return
@@ -444,7 +445,7 @@ export function createSketchBuilder(
     // 幂等：重复 build 从同一份图元再构一次面（不重复消费、不锁死）；只是不再减未构建计数。
     if (!built) {
       built = true
-      unbuilt--
+      getRuntimeState().unbuiltSketchBuilders = Math.max(0, (getRuntimeState().unbuiltSketchBuilders ?? 0) - 1)
     }
     return build({ shapes, constraints, plane: options.plane, as: options.as, ...(options.diagnose ? { diagnose: true } : {}) })
   }
@@ -483,7 +484,7 @@ export function createSketchBuilder(
             '(sk.extrude({ length: 10 })) — use one of those two forms',
         )
       }
-      const face = await doBuild()
+      const face = await (doBuild())
       return extrudeFace(face, params)
     }
   }
@@ -508,7 +509,7 @@ export function createSketchBuilder(
       const axisOverride = vec3OrUndefined(opts?.axis) ?? vec3OrUndefined(axis)
       // `at` 是历史名，静默兼容（不进文档面）。
       const axisPointOverride = vec3OrUndefined(opts?.axisPoint ?? opts?.at)
-      const face = await doBuild()
+      const face = await (doBuild())
       return revolveFace(face, angle, frame, axisOverride, axisPointOverride)
     }
   }
@@ -529,7 +530,7 @@ export function createSketchBuilder(
           'E_SKETCH_BUILDER_BAD_ARGS: sweep() takes a spine (a wire, an edge set, or another sketch\'s build())',
         )
       }
-      const section = await doBuild()
+      const section = await (doBuild())
       return sweepSection(section, spine, config)
     }
   }
@@ -538,13 +539,13 @@ export function createSketchBuilder(
     const loftSections = terminals.loft
     api.loft = async (others?: unknown, opts?: unknown): Promise<Shape> => {
       assertFaceTerminal('loft', 'lofted')
-      const first = await doBuild()
+      const first = await (doBuild())
       // `others` 可为：单个 builder / 面 / 数组（含 builder）。未 build 的 builder
       // 由终端内部替你 build——不要求调用方记得「先 build 再传」。
       const list = (Array.isArray(others) ? others : others === undefined ? [] : [others]) as unknown[]
-      const builtOthers = await Promise.all(
+      const builtOthers = await (Promise.all(
         list.map(async (o) => (isSketchBuilder(o) ? await (o as SketchBuilder).build() : o)),
-      )
+      ))
       return loftSections([first, ...(builtOthers as Shape[])], opts)
     }
   }
@@ -564,7 +565,7 @@ export function createSketchBuilder(
       if (typeof value !== 'function') return value
       // Read-only op trace (D4): every builder method (rect / circle / constraint /
       // build / terminals) emits a `method` event keyed on the canonical builder.
-      return (...args: unknown[]): unknown => {
+      return (...args: unknown[]): unknown => inOwnerCtx(() => {
         const recv = canonicalBuilder.current ?? target
         const frame = traceMethodEnter(recv, prop, args)
         try {
@@ -575,7 +576,7 @@ export function createSketchBuilder(
           traceMethodSettle(frame, undefined, err)
           throw err
         }
-      }
+      })
     }
     // 未知名字：**返回一个会报错的函数**而不是直接抛。
     // 直接 throw 会误伤结构探测（`isCompoundLike` 读 `.kind`、宿主读 `.meta`）——
@@ -607,13 +608,13 @@ export function createSketchBuilder(
       get(target, prop, receiver) {
         if (prop === 'of') return Object.freeze({ shape: tag })
         if (typeof prop === 'string' && HANDLE_ACCESSORS.has(prop)) {
-          return (index?: unknown) => {
+          return (index?: unknown) => inOwnerCtx(() => {
             const ref = makeHandleRef(tag, prop as ShapeHandleKind, index)
             const args = index === undefined ? [] : [index]
             const frame = traceMethodEnter(canonicalBuilder.current ?? api, prop, args)
             traceMethodSettle(frame, ref)
             return ref
-          }
+          })
         }
         return getTrap(target, prop, receiver)
       },

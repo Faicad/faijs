@@ -1869,37 +1869,37 @@
     {
       "op": "loftAdvanced",
       "engine": "brepkit-2.129.15",
-      "error": "loftAdvanced: E_BREP_UNSUPPORTED: op 'loftAdvanced' requires engine occt (current=brepkit)",
+      "error": "loftAdvanced: E_BREP_UNSUPPORTED: op 'loftAdvanced' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-2.129.15",
-      "error": "sweepRaw: E_BREP_UNSUPPORTED: op 'sweepRaw' requires engine occt (current=brepkit)",
+      "error": "sweepRaw: E_BREP_UNSUPPORTED: op 'sweepRaw' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "screw",
       "engine": "brepkit-2.129.15",
-      "error": "screw: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "error": "screw: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "draft",
       "engine": "brepkit-2.129.15",
-      "error": "draft: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "error": "draft: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "thicken",
       "engine": "brepkit-2.129.15",
-      "error": "thicken: E_BREP_UNSUPPORTED: op 'thicken' requires engine occt (current=brepkit)",
+      "error": "thicken: E_BREP_UNSUPPORTED: op 'thicken' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "split",
       "engine": "brepkit-2.129.15",
-      "error": "split: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "error": "split: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
@@ -1917,37 +1917,37 @@
     {
       "op": "loftAdvanced",
       "engine": "brepkit-4.1.49",
-      "error": "loftAdvanced: E_BREP_UNSUPPORTED: op 'loftAdvanced' requires engine occt (current=brepkit)",
+      "error": "loftAdvanced: E_BREP_UNSUPPORTED: op 'loftAdvanced' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-4.1.49",
-      "error": "sweepRaw: E_BREP_UNSUPPORTED: op 'sweepRaw' requires engine occt (current=brepkit)",
+      "error": "sweepRaw: E_BREP_UNSUPPORTED: op 'sweepRaw' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "screw",
       "engine": "brepkit-4.1.49",
-      "error": "screw: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "error": "screw: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "draft",
       "engine": "brepkit-4.1.49",
-      "error": "draft: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "error": "draft: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "thicken",
       "engine": "brepkit-4.1.49",
-      "error": "thicken: E_BREP_UNSUPPORTED: op 'thicken' requires engine occt (current=brepkit)",
+      "error": "thicken: E_BREP_UNSUPPORTED: op 'thicken' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "split",
       "engine": "brepkit-4.1.49",
-      "error": "split: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "error": "split: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
@@ -1965,37 +1965,37 @@
     {
       "op": "loftAdvanced",
       "engine": "brepkit-4.0.32",
-      "error": "loftAdvanced: E_BREP_UNSUPPORTED: op 'loftAdvanced' requires engine occt (current=brepkit)",
+      "error": "loftAdvanced: E_BREP_UNSUPPORTED: op 'loftAdvanced' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "sweepAdvanced",
       "engine": "brepkit-4.0.32",
-      "error": "sweepRaw: E_BREP_UNSUPPORTED: op 'sweepRaw' requires engine occt (current=brepkit)",
+      "error": "sweepRaw: E_BREP_UNSUPPORTED: op 'sweepRaw' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "screw",
       "engine": "brepkit-4.0.32",
-      "error": "screw: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "error": "screw: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "draft",
       "engine": "brepkit-4.0.32",
-      "error": "draft: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "error": "draft: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "thicken",
       "engine": "brepkit-4.0.32",
-      "error": "thicken: E_BREP_UNSUPPORTED: op 'thicken' requires engine occt (current=brepkit)",
+      "error": "thicken: E_BREP_UNSUPPORTED: op 'thicken' requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {
       "op": "split",
       "engine": "brepkit-4.0.32",
-      "error": "split: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit)",
+      "error": "split: E_BREP_UNSUPPORTED: op requires engine occt (current=brepkit) [E_BREP_UNSUPPORTED]",
       "expected": true
     },
     {

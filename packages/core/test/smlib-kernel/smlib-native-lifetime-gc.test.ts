@@ -26,11 +26,8 @@ import type { HostPorts } from '../../src/cad-runtime/ports'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import type { PartName } from '../../src/identity'
 import { createRuntime, type CadRuntime } from '../../src/cad-runtime/runtime'
-import {
-  __resetEngineRegistriesForTests,
-  getActiveBrepEngine,
-  getActiveBrepEngineId,
-} from '../../src/brep/engine/registry'
+import { getActiveBrepEngine, getActiveBrepEngineId } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import {
   registerSmlibBrepEngine,
   SMLIB_BREP_ENGINE_ID,

@@ -42,7 +42,7 @@ export function assertTextParams(params: Record<string, unknown>): void {
 async function textBrep(params: Record<string, unknown>): Promise<Shape> {
   const kernel = getBrepApi()
 
-  await ensureDefaultFont()
+  await (ensureDefaultFont())
 
   const text = params.text as string
   const size = params.size as number

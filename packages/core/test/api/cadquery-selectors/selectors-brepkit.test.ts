@@ -18,7 +18,8 @@
  * 只断言几何身份（center 集合）。
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../../src/brep/engine/registry'
+import { getActiveBrepEngine } from '../../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { registerBrepkitBrepEngine } from '../../../src/brep/engine/adapters/brepkit'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../../src/runtime-state'
 import { getBrepApi } from '../../../src/brep/handle-bridge'

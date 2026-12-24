@@ -13,7 +13,7 @@
  * 全程只经公开导出 API 操作，不改动内核源码）：
  *   1. disposeBrepkit()                  —— 释放 liveKernel 单例
  *   2. setBrepkitWasmInitFn(customFn)    —— 重置 initPromise 并注入新版本装载函数
- *   3. __resetEngineRegistriesForTests() —— 清空引擎注册表（provider/cache/默认）
+ *   3. resetEngineRegistryStateForTests() —— 清空引擎注册表（provider/cache/默认）
  *   4. registerBrepkitBrepEngine()       —— 用新版本重新注册（内部触发 wasm 装载）
  *
  * customFn 内从对应版本的绝对路径取 BrepKernel 类并 `new` 之——三个版本的 cjs
@@ -25,8 +25,18 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
 import { setBrepkitWasmInitFn, type BrepKitKernel } from './brepkitWasm'
 import { disposeBrepkit } from './brepkitKernel'
-import { __resetEngineRegistriesForTests } from '../brep/engine/registry'
+import { engineRegistryState } from '../brep/engine/registry-state'
 import { registerBrepkitBrepEngine } from '../brep/engine/adapters/brepkit'
+
+/** Reset engine registry slots between kernel-version swaps (test helper). */
+function resetEngineRegistryStateForTests(): void {
+  engineRegistryState.providers.clear()
+  engineRegistryState.cache.clear()
+  engineRegistryState.meshEngines.clear()
+  engineRegistryState.defaultBrepId = null
+  engineRegistryState.defaultMeshId = null
+  engineRegistryState.frozen = false
+}
 
 /** 可在同进程切换的 brepkit 内核版本。 */
 export type BrepkitTestVersion = '2.129.15' | '4.1.49' | '4.0.32'
@@ -95,7 +105,7 @@ export async function loadBrepkitVersion(version: BrepkitTestVersion): Promise<v
     return new Ctor()
   })
   // 3. 清空引擎注册表（provider/cache/默认 id/frozen 标志）。
-  __resetEngineRegistriesForTests()
+  resetEngineRegistryStateForTests()
   // 4. 重新注册：内部 createBrepkitPrimitives → initBrepkitWasm → 上面注入的 customFn。
   await registerBrepkitBrepEngine()
 }
@@ -107,7 +117,7 @@ export async function loadBrepkitVersion(version: BrepkitTestVersion): Promise<v
 export async function resetToDefaultBrepkit(): Promise<void> {
   disposeBrepkit()
   setBrepkitWasmInitFn(null)
-  __resetEngineRegistriesForTests()
+  resetEngineRegistryStateForTests()
 }
 
 /** 解包版本目录清单（诊断/校验用）。 */

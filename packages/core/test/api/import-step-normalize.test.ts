@@ -26,7 +26,7 @@ import {
   CONTRACT_VERSION,
   type Backends,
 } from '../../src/runtime-state'
-import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'

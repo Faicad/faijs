@@ -78,7 +78,7 @@ function svgExtrudeBrep(params: Record<string, unknown>, svgText: string): Shape
 export const svgExtrude = defineOp({
   brep: async (params: Record<string, unknown>) => {
     assertSvgExtrudeParams(params)
-    const svgText = await resolveSvgArg(params.svg, { assets: getBackends().assets as AssetResolver | undefined })
+    const svgText = await (resolveSvgArg(params.svg, { assets: getBackends().assets as AssetResolver | undefined }))
     return svgExtrudeBrep(params, svgText)
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,

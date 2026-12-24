@@ -98,6 +98,13 @@ export interface Backends {
   readonly texture: unknown
   readonly assets: unknown
   readonly events: unknown
+  /** 可选句柄生命周期计数端口（P1-6；结构匹配 cad-runtime/ports.ts 的 HandleCounterPort）。 */
+  readonly handleCounter?: {
+    onAllocate?: (handle: unknown) => void
+    onRelease?: (handle: unknown, reason: 'explicit' | 'collected') => void
+  }
+  /** Cleanup callback for handles created by a failed statement (eager mode). */
+  readonly discardHandles?: (handles: ReadonlySet<unknown>) => void
   /** faijs 平台库命名空间（引擎不区分它与第三方库——都是库函数；由宿主注入，core 不默认装配） */
   readonly cad?: LibNamespace
 }
@@ -242,6 +249,236 @@ export interface FaijsRuntimeState {
    * 的执行期间存在）。可选字段：旧构建没有。
    */
   opTrace?: OpTraceSession
+  /** Per-execution handle liveness registry (P1-4: no process-wide singleton). */
+  nativeLifetime?: NativeHandleAdopter | null
+  /** Statement-scoped handle allocation sets (failure cleanup). */
+  handleScopes?: Array<Set<unknown>>
+  /** Per-execution function-body keep sink (installed by DirectExecutor). */
+  keepSink?: KeepSink
+  /** Per-execution pending assembly transforms. */
+  pendingAssemblyTransforms?: Map<object, AssemblyTransform[]>
+  /** Per-execution pending assembly kinematics. */
+  pendingAssemblyKinematics?: Map<object, AssemblyKinematics>
+  /** Per-execution pending detected file units. */
+  pendingDetectedUnits?: Map<PartName, string>
+  /** Per-execution pending multi-part counts. */
+  pendingMultiPartCounts?: Map<PartName, number>
+  /** Per-execution pending import models. */
+  pendingImportModels?: Map<PartName, ImportModel>
+  /** Per-execution measurement collection buffer. */
+  measurementBuffer?: ShapeMeasurement[]
+  /** Per-execution measured variable names. */
+  measuredNames?: Set<string>
+  /** Per-execution function BREP domain depth / handles. */
+  functionBrepDepth?: number
+  functionBrepDomain?: unknown[]
+  /** Per-execution script globals (unit constants etc.; read by interpreter/env). */
+  scriptGlobals?: Record<string, unknown>
+  /** Per-execution chamfer/fillet effect log (api/internal/op-effect). */
+  opEffects?: unknown[]
+  /** Per-execution count of unbuilt sketch builders (sketch/builder). */
+  unbuiltSketchBuilders?: number
+  /** Per-execution active op nesting depth (define-op). */
+  opDepth?: number
+  /** Per-execution lineage graph (topology/naming/lineage proxy). */
+  lineage?: unknown
+  /** Per-execution PMI registry state (api/pmi/registry). */
+  pmiState?: unknown
+}
+
+/**
+ * Execution context owned by one cad-runtime instance (P1-4).
+ *
+ * The shape identity tables (`created` / `slots` / `shapeToName`) are shared with
+ * the global state so shapes remain recognisable across runtimes; every mutable
+ * execution-scoped field above lives on `state`, isolated per runtime.
+ */
+export interface ExecutionContext {
+  readonly id: number
+  readonly state: FaijsRuntimeState
+}
+
+let singleExecutionContext: ExecutionContext | undefined
+
+/**
+ * Execution context that wraps the process-wide global fallback state.
+ * Used by legacy direct `new DirectExecutor(...)` / direct-api callers that have
+ * no owning runtime; runtime instances always pass their own isolated context.
+ * @returns the global-state execution context singleton.
+ */
+export function getGlobalExecutionContext(): ExecutionContext {
+  if (!singleExecutionContext) {
+    singleExecutionContext = { id: 0, state: getGlobalRuntimeState() }
+  }
+  return singleExecutionContext
+}
+
+let nextExecutionContextId = 1
+let activeExecutionContext: ExecutionContext | undefined
+let lastExecutionContext: ExecutionContext | undefined
+const executionContextStack: ExecutionContext[] = []
+
+/**
+ * Last runtime execution context that entered (for host-side reads after execute).
+ * @returns the most recent non-global execution context, if any.
+ */
+export function getLastExecutionContext(): ExecutionContext | undefined {
+  return lastExecutionContext
+}
+
+/**
+ * Clear the host-side last-context pointer when its owning runtime is disposed.
+ * @param ctx - owning runtime context; omitting it clears unconditionally.
+ */
+export function clearLastExecutionContext(ctx?: ExecutionContext): void {
+  if (!ctx || lastExecutionContext === ctx) lastExecutionContext = undefined
+}
+
+/**
+ * Create an isolated execution context whose state shares the global shape identity
+ * tables but owns all execution-scoped mutable fields.
+ * @returns a new execution context.
+ */
+export function createExecutionContext(): ExecutionContext {
+  const global = getGlobalRuntimeState()
+  const state: FaijsRuntimeState = {
+    stateVersion: STATE_VERSION,
+    backends: undefined,
+    currentStmt: undefined,
+    created: global.created,
+    slots: global.slots,
+    shapeToName: global.shapeToName,
+    registeredStmtId: undefined,
+    tessellation: undefined,
+    tessellationTiming: undefined,
+    runtimeNotices: [],
+    runtimeNoticeEntries: [],
+    runtimeNoticeKeys: new Set<string>(),
+    assetDigests: new Map<string, string>(),
+    measureMode: 'off',
+    measureSpecs: undefined,
+    opTrace: undefined,
+    nativeLifetime: null,
+    handleScopes: [],
+    keepSink: undefined,
+    pendingAssemblyTransforms: new Map(),
+    pendingAssemblyKinematics: new Map(),
+    pendingDetectedUnits: new Map(),
+    pendingMultiPartCounts: new Map(),
+    pendingImportModels: new Map(),
+    measurementBuffer: [],
+    measuredNames: new Set<string>(),
+    functionBrepDepth: 0,
+    functionBrepDomain: [],
+    scriptGlobals: undefined,
+    opEffects: [],
+    unbuiltSketchBuilders: 0,
+    opDepth: 0,
+    lineage: undefined,
+    pmiState: undefined,
+  }
+  return { id: nextExecutionContextId++, state }
+}
+
+/**
+ * Run a synchronous function with `ctx` as the active execution context.
+ * The previous context is restored on both return and throw. Synchronous only by
+ * design (no Node-only AsyncLocalStorage; browser / mini-program isomorphic).
+ * @param ctx - the execution context to activate.
+ * @param fn - the synchronous body to run.
+ * @returns the body's return value.
+ */
+/** Execution contexts remembered for shapes created inside a runtime (host-side direct API calls). */
+const shapeExecutionContexts = new WeakMap<object, ExecutionContext>()
+
+/**
+ * Remember which execution context created a Shape, so host-side direct API calls
+ * on the returned Shape still see that runtime's lineage / PMI / backends.
+ * @param shape - the newly constructed Shape object.
+ */
+export function bindShapeExecutionContext(shape: object): void {
+  if (activeExecutionContext) shapeExecutionContexts.set(shape, activeExecutionContext)
+}
+
+/**
+ * Resolve the execution context that created the Shape.
+ * @param shape - the Shape object to look up.
+ * @returns its origin execution context, if any.
+ */
+export function getShapeExecutionContext(shape: object | undefined): ExecutionContext | undefined {
+  return shape ? shapeExecutionContexts.get(shape) : undefined
+}
+
+/**
+ * Run `fn` in the Shape's execution context when no context is active.
+ * @param shape - the Shape whose context should be restored.
+ * @param fn - the direct API call body.
+ * @returns the call result.
+ */
+export function runWithShapeExecutionContext<T>(shape: unknown, fn: () => T): T {
+  if (activeExecutionContext) return fn()
+  if (shape === undefined || shape === null || (typeof shape !== 'object' && typeof shape !== 'function')) return fn()
+  const ctx = shapeExecutionContexts.get(shape as object)
+  return ctx ? withExecutionContext(ctx, fn) : fn()
+}
+
+/**
+ * Enters an execution context (pushing on the synchronous stack) and runs `fn`.
+ * @param ctx - the execution context to activate.
+ * @param fn - the body executed with `ctx` active.
+ * @returns the body's return value.
+ */
+export function withExecutionContext<T>(ctx: ExecutionContext, fn: () => T): T {
+  const prev = activeExecutionContext
+  activeExecutionContext = ctx
+  if (ctx.id !== 0) lastExecutionContext = ctx
+  executionContextStack.push(ctx)
+  try {
+    return fn()
+  } finally {
+    executionContextStack.pop()
+    activeExecutionContext = prev
+  }
+}
+
+/**
+ * Wrap a library namespace map so every function call executes with `ctx` active
+ * for its synchronous dynamic extent (nested op / helper calls inherit it).
+ * @param namespaces - the runtime namespace bindings.
+ * @param ctx - the owning execution context.
+ * @returns a wrapped namespace map.
+ */
+export function bindNamespacesToExecutionContext(
+  namespaces: Record<string, unknown>,
+  ctx: ExecutionContext,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [binding, ns] of Object.entries(namespaces)) {
+    if (!ns || typeof ns !== 'object') {
+      out[binding] = ns
+      continue
+    }
+    const proxy = new Proxy(ns as Record<PropertyKey, unknown>, {
+      get(target, prop, receiver): unknown {
+        const value = Reflect.get(target, prop, receiver)
+        if (typeof value !== 'function') return value
+        const fn = value as (...args: unknown[]) => unknown
+        const bound = (...args: unknown[]): unknown => withExecutionContext(ctx, () => fn(...args))
+        Object.setPrototypeOf(bound, Object.getPrototypeOf(fn))
+        return bound
+      },
+    })
+    out[binding] = proxy
+  }
+  return out
+}
+
+/**
+ * Current active execution context (diagnostics / tests).
+ * @returns the active execution context, or undefined outside any context.
+ */
+export function getActiveExecutionContext(): ExecutionContext | undefined {
+  return activeExecutionContext
 }
 
 // ── 函数 BREP 域（控制流放松方案 §5.6 / D13） ──
@@ -250,18 +487,18 @@ export interface FaijsRuntimeState {
 // （对齐「调用方负责句柄生命周期」brep-ops.ts 与 meshesToStep 的 finally 模式）。
 // 全局计数与 DirectExecutor.userFunctionDepth 同步（单 runtime 场景，与 setCurrentStmt 同构）。
 
-let functionBrepDepth = 0
-const functionBrepDomain: unknown[] = []
-
 /** 进入函数 BREP 域（DirectExecutor 执行 local 语句 fn 之前调用）。 */
 export function enterFunctionBrep(): void {
-  if (functionBrepDepth === 0) functionBrepDomain.length = 0
-  functionBrepDepth++
+  const st = getRuntimeState()
+  const depth = st.functionBrepDepth ?? 0
+  if (depth === 0) st.functionBrepDomain = []
+  st.functionBrepDepth = depth + 1
 }
 
 /** 退出函数 BREP 域（fn 结束后调用）。 */
 export function exitFunctionBrep(): void {
-  functionBrepDepth = Math.max(0, functionBrepDepth - 1)
+  const st = getRuntimeState()
+  st.functionBrepDepth = Math.max(0, (st.functionBrepDepth ?? 0) - 1)
 }
 
 /**
@@ -270,7 +507,8 @@ export function exitFunctionBrep(): void {
  * @param solid - 新产生的 OCCT 句柄。
  */
 export function registerFunctionBrep(solid: unknown): void {
-  if (functionBrepDepth > 0) functionBrepDomain.push(solid)
+  const st = getRuntimeState()
+  if ((st.functionBrepDepth ?? 0) > 0) (st.functionBrepDomain ??= []).push(solid)
 }
 
 /**
@@ -278,8 +516,9 @@ export function registerFunctionBrep(solid: unknown): void {
  * @returns 当前函数域的句柄登记表快照。
  */
 export function takeFunctionBrepDomain(): unknown[] {
-  const domain = [...functionBrepDomain]
-  functionBrepDomain.length = 0
+  const st = getRuntimeState()
+  const domain = [...(st.functionBrepDomain ?? [])]
+  st.functionBrepDomain = []
   return domain
 }
 
@@ -356,15 +595,13 @@ export interface NativeHandleAdopter {
  * in the `'gc'` mode; null in the `'eager'` mode or before a runtime exists). Single-runtime
  * scope, same as `currentStmt`.
  */
-let activeNativeLifetime: NativeHandleAdopter | null = null
-
 /**
  * Effective handle lifetime mode.
  * @returns `'eager'` (the historical behaviour) when no registry is installed, otherwise the
  * installed registry's mode.
  */
 export function getNativeLifetimeMode(): NativeLifetimeMode {
-  return activeNativeLifetime?.mode ?? 'eager'
+  return getRuntimeState().nativeLifetime?.mode ?? 'eager'
 }
 
 /**
@@ -373,7 +610,7 @@ export function getNativeLifetimeMode(): NativeLifetimeMode {
  * @param lifetime - Registry of this instance, or null (uninstall / `'eager'` mode).
  */
 export function setNativeLifetime(lifetime: NativeHandleAdopter | null): void {
-  activeNativeLifetime = lifetime
+  getRuntimeState().nativeLifetime = lifetime
 }
 
 /**
@@ -381,7 +618,7 @@ export function setNativeLifetime(lifetime: NativeHandleAdopter | null): void {
  * @returns The installed registry, or null in the `'eager'` mode / before a runtime exists.
  */
 export function getNativeLifetime(): NativeHandleAdopter | null {
-  return activeNativeLifetime
+  return getRuntimeState().nativeLifetime ?? null
 }
 
 /**
@@ -393,9 +630,38 @@ export function getNativeLifetime(): NativeHandleAdopter | null {
  * unsupported environment, or when no kernel is available.
  */
 export function adoptNativeHandle(handle: unknown): NativeRef | undefined {
-  const lifetime = activeNativeLifetime
+  const st = getRuntimeState()
+  const lifetime = st.nativeLifetime ?? null
   if (!lifetime) return undefined
-  return lifetime.adopt(handle, getRuntimeState().backends?.kernel.brep)
+  return lifetime.adopt(handle, st.backends?.kernel.brep)
+}
+
+/** Opens a statement-scoped handle allocation set (direct executor unit boundary). */
+export function beginHandleScope(): void {
+  const st = getRuntimeState()
+  ;(st.handleScopes ??= []).push(new Set<unknown>())
+}
+
+/**
+ * Records an adopted handle in every open statement scope.
+ * @param handle - kernel handle that was just adopted.
+ */
+export function recordHandleAllocation(handle: unknown): void {
+  if (handle === undefined || handle === null) return
+  const scopes = getRuntimeState().handleScopes
+  if (!scopes || scopes.length === 0) return
+  for (const scope of scopes) scope.add(handle)
+}
+
+/**
+ * Closes the innermost statement handle scope.
+ * @param discard - when true, failed-statement handles are handed to the runtime cleanup port.
+ */
+export function endHandleScope(discard: boolean): void {
+  const st = getRuntimeState()
+  const scope = st.handleScopes?.pop()
+  if (!scope || !discard) return
+  st.backends?.discardHandles?.(scope)
 }
 
 /**
@@ -414,9 +680,6 @@ export interface AssemblyTransform {
  * do_assemble 的待应用变换登记（P6：求解 ≠ 传播）。
  * 库只把求解结果写到这里；引擎在语句执行后取走并应用 + 失效下游。
  */
-const pendingAssemblyKeys = new Set<object>()
-const pendingAssemblyTransforms = new WeakMap<object, AssemblyTransform[]>()
-
 /**
  * Register a compound's pending assembly transforms (called from the
  * do_assemble method body; accumulates across calls).
@@ -426,9 +689,9 @@ const pendingAssemblyTransforms = new WeakMap<object, AssemblyTransform[]>()
  */
 export function setPendingAssemblyTransforms(c: object, ts: AssemblyTransform[]): void {
   if (ts.length === 0) return
-  pendingAssemblyKeys.add(c)
-  const existing = pendingAssemblyTransforms.get(c) ?? []
-  pendingAssemblyTransforms.set(c, [...existing, ...ts])
+  const map = (getRuntimeState().pendingAssemblyTransforms ??= new Map())
+  const existing = map.get(c) ?? []
+  map.set(c, [...existing, ...ts])
 }
 
 /**
@@ -438,13 +701,16 @@ export function setPendingAssemblyTransforms(c: object, ts: AssemblyTransform[])
  * @returns the list of compounds with their accumulated transforms.
  */
 export function takePendingAssemblyTransforms(): Array<{ compound: object; transforms: AssemblyTransform[] }> {
+  const st = getRuntimeState()
+  const map = st.pendingAssemblyTransforms
   const out: Array<{ compound: object; transforms: AssemblyTransform[] }> = []
-  for (const c of pendingAssemblyKeys) {
-    const ts = pendingAssemblyTransforms.get(c)
-    if (ts && ts.length > 0) out.push({ compound: c, transforms: ts })
-    pendingAssemblyTransforms.delete(c)
+  if (map) {
+    for (const [c, ts] of map) {
+      if (ts && ts.length > 0) out.push({ compound: c, transforms: ts })
+    }
+    map.clear()
   }
-  pendingAssemblyKeys.clear()
+  st.pendingAssemblyTransforms = new Map()
   return out
 }
 
@@ -462,9 +728,6 @@ export interface AssemblyKinematicsPose {
 /** 位姿键：成员名 → AssemblyKinematicsPose（含恒等链根；键 = PartName）。 */
 export type AssemblyKinematics = Record<string, AssemblyKinematicsPose>
 
-const pendingKinematicsKeys = new Set<object>()
-const pendingAssemblyKinematics = new WeakMap<object, AssemblyKinematics>()
-
 /**
  * Register a compound's pending assembly kinematics (P3; called from the
  * do_assemble/solve method body; accumulates across calls).
@@ -473,8 +736,8 @@ const pendingAssemblyKinematics = new WeakMap<object, AssemblyKinematics>()
  * @param kin - per-member poses keyed by member name (all members, incl. identity).
  */
 export function setPendingAssemblyKinematics(c: object, kin: AssemblyKinematics): void {
-  pendingKinematicsKeys.add(c)
-  pendingAssemblyKinematics.set(c, kin)
+  const map = (getRuntimeState().pendingAssemblyKinematics ??= new Map())
+  map.set(c, kin)
 }
 
 /**
@@ -484,13 +747,16 @@ export function setPendingAssemblyKinematics(c: object, kin: AssemblyKinematics)
  * @returns the list of compounds with their per-member kinematics.
  */
 export function takePendingAssemblyKinematics(): Array<{ compound: object; kinematics: AssemblyKinematics }> {
+  const st = getRuntimeState()
+  const map = st.pendingAssemblyKinematics
   const out: Array<{ compound: object; kinematics: AssemblyKinematics }> = []
-  for (const c of pendingKinematicsKeys) {
-    const kin = pendingAssemblyKinematics.get(c)
-    if (kin) out.push({ compound: c, kinematics: kin })
-    pendingAssemblyKinematics.delete(c)
+  if (map) {
+    for (const [c, kin] of map) {
+      if (kin) out.push({ compound: c, kinematics: kin })
+    }
+    map.clear()
   }
-  pendingKinematicsKeys.clear()
+  st.pendingAssemblyKinematics = new Map()
   return out
 }
 
@@ -498,7 +764,19 @@ const STATE_VERSION = 1
 const KEY = '__FAICAD_FAIJS_RUNTIME__'
 
 /**
- * 获取全局状态（单例）。
+ * 获取当前执行上下文的状态；无执行上下文时返回进程级兜底状态（只供直调
+ * api 测试 / 单 runtime 旧路径使用）。执行上下文的状态共享 Shape 身份表。
+ *
+ * @returns the active execution state, or the shared global fallback state.
+ */
+export function getRuntimeState(): FaijsRuntimeState {
+  if (activeExecutionContext) return activeExecutionContext.state
+  if (lastExecutionContext) return lastExecutionContext.state
+  return getGlobalRuntimeState()
+}
+
+/**
+ * 获取进程级共享兜底状态（单例，挂在 globalThis 上，跨 bundle 共享 Shape 身份表）。
  *
  * 挂在 globalThis 上是为了让"两份 faijs 代码"（宿主 bundle 一份、第三方库
  * 打进一份）共享同一份状态——两份 WeakSet 会导致 Shape 身份不通（几何孤岛）。
@@ -506,7 +784,7 @@ const KEY = '__FAICAD_FAIJS_RUNTIME__'
  *
  * @returns the shared global runtime state singleton.
  */
-export function getRuntimeState(): FaijsRuntimeState {
+export function getGlobalRuntimeState(): FaijsRuntimeState {
   const g = globalThis as unknown as Record<string, unknown>
   const existing = g[KEY] as FaijsRuntimeState | undefined
   if (existing) {
@@ -528,6 +806,30 @@ export function getRuntimeState(): FaijsRuntimeState {
     tessellation: undefined,
     tessellationTiming: undefined,
     runtimeNotices: [],
+    runtimeNoticeEntries: [],
+    runtimeNoticeKeys: new Set<string>(),
+    assetDigests: new Map<string, string>(),
+    measureMode: 'off',
+    measureSpecs: undefined,
+    opTrace: undefined,
+    nativeLifetime: null,
+    handleScopes: [],
+    keepSink: undefined,
+    pendingAssemblyTransforms: new Map(),
+    pendingAssemblyKinematics: new Map(),
+    pendingDetectedUnits: new Map(),
+    pendingMultiPartCounts: new Map(),
+    pendingImportModels: new Map(),
+    measurementBuffer: [],
+    measuredNames: new Set<string>(),
+    functionBrepDepth: 0,
+    functionBrepDomain: [],
+    scriptGlobals: undefined,
+    opEffects: [],
+    unbuiltSketchBuilders: 0,
+    opDepth: 0,
+    lineage: undefined,
+    pmiState: undefined,
   }
   g[KEY] = created
   return created
@@ -713,8 +1015,7 @@ export interface ShapeMeasurement {
   consumedAt?: number
 }
 
-/** 当前执行轮次的测量快照收集区（执行前清空，收尾时读出）。 */
-let measurementBuffer: ShapeMeasurement[] = []
+/** 当前执行轮次的测量快照收集区（每执行上下文隔离）。 */
 
 /**
  * 设置测量模式。
@@ -732,7 +1033,14 @@ export function setMeasureMode(mode: MeasureMode, specs?: MeasureSpec[]): void {
  * @returns 当前模式（未设置为 'off'）。
  */
 export function getMeasureMode(): MeasureMode {
-  return getRuntimeState().measureMode ?? 'off'
+  const st = getRuntimeState()
+  const mode = st.measureMode ?? 'off'
+  // 兼容宿主在 runtime 外调用 setMeasureMode('all')（executeScript / cli 路径）：
+  // 执行上下文未显式开启测量时回落到进程级设置。
+  if (mode === 'off' && st !== getGlobalRuntimeState()) {
+    return getGlobalRuntimeState().measureMode ?? 'off'
+  }
+  return mode
 }
 
 /**
@@ -740,32 +1048,37 @@ export function getMeasureMode(): MeasureMode {
  * @returns 规格列表（未设置为 undefined = 全测）。
  */
 export function getMeasureSpecs(): MeasureSpec[] | undefined {
-  return getRuntimeState().measureSpecs
+  const st = getRuntimeState()
+  if (st.measureSpecs === undefined && st !== getGlobalRuntimeState()) {
+    return getGlobalRuntimeState().measureSpecs
+  }
+  return st.measureSpecs
 }
 
 /**
  * 执行开始前清空测量缓冲区（由 runtime.execute 调用）。
  */
 export function clearMeasurementBuffer(): void {
-  measurementBuffer = []
+  getRuntimeState().measurementBuffer = []
 }
 
 // ── FA-9：执行级「被量测过的变量名」登记（用于消费前量测 info） ──
-let measuredNames = new Set<string>()
 
 /**
  * 记录本轮执行中被量测过的变量名（同一变量只记一次）。
  * @param names - 变量名集合（可迭代）。
  */
 export function recordMeasuredNames(names: Iterable<string>): void {
+  const st = getRuntimeState()
+  const set = (st.measuredNames ??= new Set<string>())
   for (const n of names) {
-    if (typeof n === 'string' && n.length > 0) measuredNames.add(n)
+    if (typeof n === 'string' && n.length > 0) set.add(n)
   }
 }
 
 /** 清空本轮执行的量测名登记（runtime.execute 开始/结束时调用）。 */
 export function clearMeasuredNames(): void {
-  measuredNames = new Set<string>()
+  getRuntimeState().measuredNames = new Set<string>()
 }
 
 /**
@@ -773,7 +1086,7 @@ export function clearMeasuredNames(): void {
  * @returns read-only set of measured variable names.
  */
 export function getMeasuredNames(): ReadonlySet<string> {
-  return measuredNames
+  return getRuntimeState().measuredNames ?? new Set<string>()
 }
 
 /**
@@ -781,7 +1094,8 @@ export function getMeasuredNames(): ReadonlySet<string> {
  * @param m - 测量结果。
  */
 export function pushMeasurement(m: ShapeMeasurement): void {
-  measurementBuffer.push(m)
+  const st = getRuntimeState()
+  ;(st.measurementBuffer ??= []).push(m)
 }
 
 /**
@@ -789,8 +1103,9 @@ export function pushMeasurement(m: ShapeMeasurement): void {
  * @returns 本次执行收集到的全部测量快照。
  */
 export function takeMeasurements(): ShapeMeasurement[] {
-  const out = measurementBuffer
-  measurementBuffer = []
+  const st = getRuntimeState()
+  const out = st.measurementBuffer ?? []
+  st.measurementBuffer = []
   return out
 }
 
@@ -898,6 +1213,14 @@ export function configureBackends(backends: Backends): void {
 }
 
 /**
+ * Configure the process-wide fallback backends (legacy direct-api / host-side readers).
+ * @param backends - the host-injected environment resources.
+ */
+export function configureGlobalBackends(backends: Backends): void {
+  getGlobalRuntimeState().backends = backends
+}
+
+/**
  * 读取后端配置。库函数通过它获取内核与宿主端口。
  *
  * 未配置时抛错——不要返回默认值兜底（配置是宿主的责任，缺失必须暴露）。
@@ -985,15 +1308,13 @@ export function setName(shape: object, name: PartName): void {
  */
 export type KeepSink = (stmtId: string, names: PartName[], decl: { kept: boolean; hidden: boolean }) => void
 
-let keepSink: KeepSink | undefined
-
 /**
  * 引擎装配 keep 的落地目标（DirectExecutor.registerKeep）。
  *
  * @param sink - the keep callback registered by the engine, or undefined to clear.
  */
 export function setKeepSink(sink: KeepSink | undefined): void {
-  keepSink = sink
+  getRuntimeState().keepSink = sink
 }
 
 /**
@@ -1030,7 +1351,9 @@ export function keepHidden(...shapes: unknown[]): void {
 }
 
 function registerKeep(shapes: unknown[], decl: { kept: boolean; hidden: boolean }): void {
-  const stmt = getRuntimeState().currentStmt
+  const st = getRuntimeState()
+  const stmt = st.currentStmt
+  const keepSink = st.keepSink
   if (!stmt || !keepSink) return
   const names: PartName[] = []
   for (const s of shapes) {
@@ -1050,8 +1373,6 @@ function registerKeep(shapes: unknown[], decl: { kept: boolean; hidden: boolean 
 /** Per-part declared file units (key = PartName; null-never — absent key = unknown). */
 export type DetectedUnits = Map<PartName, string>
 
-const pendingDetectedUnits = new Map<PartName, string>()
-
 /**
  * Register a part's declared file unit (called from the load op body; the unit
  * is metadata only — coordinates are already base-unit, never re-scaled).
@@ -1060,7 +1381,7 @@ const pendingDetectedUnits = new Map<PartName, string>()
  * @param unit - the file's own declared unit (faijs UnitName).
  */
 export function setPendingDetectedUnit(partName: PartName, unit: string): void {
-  pendingDetectedUnits.set(partName, unit)
+  ;(getRuntimeState().pendingDetectedUnits ??= new Map()).set(partName, unit)
 }
 
 /**
@@ -1071,8 +1392,9 @@ export function setPendingDetectedUnit(partName: PartName, unit: string): void {
  *   store and cleared so it is consumed exactly once.
  */
 export function takePendingDetectedUnits(): DetectedUnits {
-  const out = new Map(pendingDetectedUnits)
-  pendingDetectedUnits.clear()
+  const st = getRuntimeState()
+  const out = new Map(st.pendingDetectedUnits ?? [])
+  st.pendingDetectedUnits = new Map()
   return out
 }
 
@@ -1085,8 +1407,6 @@ export function takePendingDetectedUnits(): DetectedUnits {
 /** Per-part declared multi-part degradation (key = PartName; absent = 单零件/无多零件文件). */
 export type MultiPartCounts = Map<PartName, number>
 
-const pendingMultiPartCounts = new Map<PartName, number>()
-
 /**
  * Register a part that was downgraded from a multi-part file (called from the
  * load op body; the shape returned is only the first-part geometry).
@@ -1095,7 +1415,7 @@ const pendingMultiPartCounts = new Map<PartName, number>()
  * @param partCount - the total number of parts the source file declared (>= 2).
  */
 export function setPendingMultiPartCount(partName: PartName, partCount: number): void {
-  pendingMultiPartCounts.set(partName, partCount)
+  ;(getRuntimeState().pendingMultiPartCounts ??= new Map()).set(partName, partCount)
 }
 
 /**
@@ -1105,8 +1425,9 @@ export function setPendingMultiPartCount(partName: PartName, partCount: number):
  * @returns a fresh Map of part name → part count, copied from the pending store.
  */
 export function takePendingMultiPartCounts(): MultiPartCounts {
-  const out = new Map(pendingMultiPartCounts)
-  pendingMultiPartCounts.clear()
+  const st = getRuntimeState()
+  const out = new Map(st.pendingMultiPartCounts ?? [])
+  st.pendingMultiPartCounts = new Map()
   return out
 }
 
@@ -1116,8 +1437,6 @@ export function takePendingMultiPartCounts(): MultiPartCounts {
 // 放进 ExecutionResult.importModels（宿主据此批量建 part / 消费装配结构）。单/多
 // 零件均登记（单零件 parts 长度 1），宿主有统一消费入口，不必分叉。
 
-const pendingImportModels = new Map<PartName, ImportModel>()
-
 /**
  * Register a part's import model (called from the load op body; the geometry
  * lives in the returned Shape / CompoundShape.children, this is structure only).
@@ -1126,7 +1445,7 @@ const pendingImportModels = new Map<PartName, ImportModel>()
  * @param model - the import model (parts + optional assembly / bambu views).
  */
 export function setPendingImportModel(partName: PartName, model: ImportModel): void {
-  pendingImportModels.set(partName, model)
+  ;(getRuntimeState().pendingImportModels ??= new Map()).set(partName, model)
 }
 
 /**
@@ -1136,7 +1455,8 @@ export function setPendingImportModel(partName: PartName, model: ImportModel): v
  * @returns a fresh Map of part name → import model, copied from the pending store.
  */
 export function takePendingImportModels(): Map<PartName, ImportModel> {
-  const out = new Map(pendingImportModels)
-  pendingImportModels.clear()
+  const st = getRuntimeState()
+  const out = new Map(st.pendingImportModels ?? [])
+  st.pendingImportModels = new Map()
   return out
 }

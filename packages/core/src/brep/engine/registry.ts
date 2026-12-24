@@ -15,6 +15,7 @@
 
 import type { BrepEngineApi } from './primitives'
 import { FaijsError } from '../../api/faijs-error'
+import { engineRegistryState as state } from './registry-state'
 
 /** BREP 引擎实例（槽位 1）：原语契约。引擎能做什么由实现本身决定，没有能力声明面。 */
 export interface BrepEngine {
@@ -35,22 +36,13 @@ export interface MeshEngine {
   readonly id: string
 }
 
-const brepEngineProviders = new Map<string, BrepEngineProvider>()
-const brepEngineCache = new Map<string, BrepEngine>()
-let defaultBrepId: string | null = null
-
-const meshEngines = new Map<string, MeshEngine>()
-let defaultMeshId: string | null = null
-
-let frozen = false
-
 /**
  * 冻结注册表：宿主启动装配完成后调用（R8）。
  * 冻结后任何 registerBrepEngine / registerMeshEngine 尝试抛错。
  * 已解析的引擎实例仍可读取（运行期只读，不冻结读取）。
  */
 export function freezeEngineRegistries(): void {
-  frozen = true
+  state.frozen = true
 }
 
 /**
@@ -59,14 +51,14 @@ export function freezeEngineRegistries(): void {
  * @param provider - the async provider that resolves the engine instance.
  */
 export function registerBrepEngine(id: string, provider: BrepEngineProvider): void {
-  if (frozen) {
+  if (state.frozen) {
     throw new FaijsError('E_ENGINE_REGISTRY_FROZEN', `[engine/registry] registry frozen — cannot register BREP engine '${id}' after assembly (R8)`)
   }
-  if (brepEngineProviders.has(id)) {
+  if (state.providers.has(id)) {
     throw new FaijsError('E_BREP_ENGINE_ALREADY_REGISTERED', `[engine/registry] BREP engine '${id}' already registered`)
   }
-  brepEngineProviders.set(id, provider)
-  if (defaultBrepId === null) defaultBrepId = id
+  state.providers.set(id, provider)
+  if (state.defaultBrepId === null) state.defaultBrepId = id
 }
 
 /**
@@ -75,14 +67,14 @@ export function registerBrepEngine(id: string, provider: BrepEngineProvider): vo
  * @param engine - the engine instance to register.
  */
 export function registerMeshEngine(id: string, engine: MeshEngine): void {
-  if (frozen) {
+  if (state.frozen) {
     throw new FaijsError('E_ENGINE_REGISTRY_FROZEN', `[engine/registry] registry frozen — cannot register mesh engine '${id}' after assembly (R8)`)
   }
-  if (meshEngines.has(id)) {
+  if (state.meshEngines.has(id)) {
     throw new FaijsError('E_MESH_ENGINE_ALREADY_REGISTERED', `[engine/registry] mesh engine '${id}' already registered`)
   }
-  meshEngines.set(id, engine)
-  if (defaultMeshId === null) defaultMeshId = id
+  state.meshEngines.set(id, engine)
+  if (state.defaultMeshId === null) state.defaultMeshId = id
 }
 
 /**
@@ -91,7 +83,7 @@ export function registerMeshEngine(id: string, engine: MeshEngine): void {
  * @returns true when the engine is registered.
  */
 export function isMeshEngineRegistered(id: string): boolean {
-  return meshEngines.has(id)
+  return state.meshEngines.has(id)
 }
 
 /**
@@ -99,7 +91,7 @@ export function isMeshEngineRegistered(id: string): boolean {
  * @returns true when a default BREP engine is registered.
  */
 export function hasBrepEngine(): boolean {
-  return defaultBrepId !== null
+  return state.defaultBrepId !== null
 }
 
 /**
@@ -108,7 +100,7 @@ export function hasBrepEngine(): boolean {
  * @returns true when the engine is registered.
  */
 export function isBrepEngineRegistered(id: string): boolean {
-  return brepEngineProviders.has(id)
+  return state.providers.has(id)
 }
 
 /**
@@ -126,14 +118,14 @@ export function isBrepEngineRegistered(id: string): boolean {
  * @returns a Promise resolving to the BREP engine instance.
  */
 export async function getBrepEngine(id: string): Promise<BrepEngine> {
-  const cached = brepEngineCache.get(id)
+  const cached = state.cache.get(id)
   if (cached) return cached
-  const provider = brepEngineProviders.get(id)
+  const provider = state.providers.get(id)
   if (!provider) {
     throw new FaijsError('E_BREP_ENGINE_NOT_REGISTERED', `[engine/registry] BREP engine '${id}' not registered`)
   }
   const engine = await provider()
-  brepEngineCache.set(id, engine)
+  state.cache.set(id, engine)
   return engine
 }
 
@@ -147,10 +139,10 @@ export async function getBrepEngine(id: string): Promise<BrepEngine> {
  * @throws when no BREP engine is registered (mesh mode / host not assembled).
  */
 export async function getActiveBrepEngine(): Promise<BrepEngine> {
-  if (defaultBrepId === null) {
+  if (state.defaultBrepId === null) {
     throw new FaijsError('E_BREP_ENGINE_NOT_REGISTERED', '[engine/registry] no BREP engine registered — call registerBrepEngine() during host assembly (R8)')
   }
-  return getBrepEngine(defaultBrepId)
+  return getBrepEngine(state.defaultBrepId)
 }
 
 /**
@@ -161,7 +153,7 @@ export async function getActiveBrepEngine(): Promise<BrepEngine> {
  * @returns the mesh engine instance.
  */
 export function getMeshEngine(id: string): MeshEngine {
-  const engine = meshEngines.get(id)
+  const engine = state.meshEngines.get(id)
   if (!engine) {
     throw new FaijsError('E_MESH_ENGINE_NOT_REGISTERED', `[engine/registry] mesh engine '${id}' not registered`)
   }
@@ -174,10 +166,10 @@ export function getMeshEngine(id: string): MeshEngine {
  * @throws when no mesh engine is registered.
  */
 export function getActiveMeshEngine(): MeshEngine {
-  if (defaultMeshId === null) {
+  if (state.defaultMeshId === null) {
     throw new FaijsError('E_MESH_ENGINE_NOT_REGISTERED', '[engine/registry] mesh engine \'<none>\' not registered')
   }
-  return getMeshEngine(defaultMeshId)
+  return getMeshEngine(state.defaultMeshId)
 }
 
 /**
@@ -185,7 +177,7 @@ export function getActiveMeshEngine(): MeshEngine {
  * @returns the active BREP engine id or null.
  */
 export function getActiveBrepEngineId(): string | null {
-  return defaultBrepId
+  return state.defaultBrepId
 }
 
 /**
@@ -193,20 +185,5 @@ export function getActiveBrepEngineId(): string | null {
  * @returns the active mesh engine id or null.
  */
 export function getActiveMeshEngineId(): string | null {
-  return defaultMeshId
-}
-
-/**
- * 仅测试用：重置注册表状态。
- *
- * R8 不提供运行期的 unregister / setDefault；此函数仅供 registry.test.ts
- * 重置模块级单例，不进入任何公共导出面（index/browser/node/sdk 均不 re-export）。
- */
-export function __resetEngineRegistriesForTests(): void {
-  brepEngineProviders.clear()
-  brepEngineCache.clear()
-  meshEngines.clear()
-  defaultBrepId = null
-  defaultMeshId = null
-  frozen = false
+  return state.defaultMeshId
 }

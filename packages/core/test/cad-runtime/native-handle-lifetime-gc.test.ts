@@ -41,6 +41,7 @@ import {
   setNativeLifetime,
 } from '../../src/runtime-state'
 import { untilAfterGc, churnFor } from '../support/force-gc'
+import { createHandleCounter, type HandleCounterProbe } from '../support/handle-counter'
 
 const ESCAPE_CONTROL = `let xs = []
 let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })
@@ -58,8 +59,8 @@ let c = cad.compound({ members: xs })
 c.keep()
 `
 
-function ports(): HostPorts {
-  return { events: { emit: () => undefined } }
+function ports(counter?: HandleCounterProbe): HostPorts {
+  return { events: { emit: () => undefined }, ...(counter ? { handleCounter: counter.port } : {}) }
 }
 
 /** 测试诊断口：runtime 的持久名字登记表（既有 probe 测试同款的结构访问）。 */
@@ -76,17 +77,6 @@ async function kernel(): Promise<BrepEngineApi> {
   return (await getActiveBrepEngine()).primitives
 }
 
-/** 在内核的 `release` 上挂计数器（occt 的释放落点；`disposeHandle` occt 不实现）。 */
-async function spyRelease(): Promise<{ released: number[]; restore: () => void }> {
-  const api = await kernel()
-  const original = api.release.bind(api)
-  const released: number[] = []
-  api.release = (shape) => {
-    released.push(shape as unknown as number)
-    original(shape)
-  }
-  return { released, restore: () => { api.release = original } }
-}
 
 /**
  * 取执行器 ctx 里数组变量某个元素 Shape 携带的 BREP 句柄（逃逸引用的观察口）。
@@ -109,8 +99,8 @@ function extentsOf(api: BrepEngineApi, handle: number | undefined): number[] {
   return [bb.xmax - bb.xmin, bb.ymax - bb.ymin, bb.zmax - bb.zmin]
 }
 
-function makeRuntime(nativeLifetime: 'eager' | 'gc'): CadRuntime {
-  return createRuntime(ports(), undefined, { nativeLifetime })
+function makeRuntime(nativeLifetime: 'eager' | 'gc', counter?: HandleCounterProbe): CadRuntime {
+  return createRuntime(ports(counter), undefined, { nativeLifetime })
 }
 
 describe('原生句柄生命周期：eager 档（缺省）行为不变', () => {
@@ -162,13 +152,14 @@ describe('原生句柄生命周期：gc 档（nativeLifetime: "gc"）', () => {
   })
 
   it('覆盖不即时释放；wrapper 全部不可达并被 GC 回收后才释放，名字条目不被误删', async () => {
-    const spy = await spyRelease()
+    const counter = createHandleCounter()
     const api = await kernel()
-    const runtime = makeRuntime('gc')
+    const runtime = makeRuntime('gc', counter)
     try {
       let r1 = await runtime.execute(`let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })`)
       expect(r1.failedAt).toBeUndefined()
       const first = solidCacheOf(runtime).get('a' as PartName)!
+      expect(counter.live.has(first)).toBe(true)
       r1 = null as never
 
       let r2 = await runtime.append(`a = cad.box(2, 2, 2, { pnt: [0, 0, 0] })`)
@@ -176,30 +167,29 @@ describe('原生句柄生命周期：gc 档（nativeLifetime: "gc"）', () => {
       const second = solidCacheOf(runtime).get('a' as PartName)
       r2 = null as never
       expect(second).not.toBe(first)
-      // 新句柄是活体（2×2×2）；旧句柄的名字条目已被新句柄顶替。
+      // 新句柄是活体（2×2×2）；旧句柄的名字条目已被新句柄顶替；覆盖不即时释放。
       expect(extentsOf(api, second)).toEqual([2, 2, 2])
       expect(solidCacheOf(runtime).size).toBe(1)
+      expect(counter.live.has(first)).toBe(true)
+      expect(counter.releaseEvents.some((e) => e.handle === first)).toBe(false)
 
-      // 旧 wrapper 不可达：GC 回收后 finalizer 释放旧句柄。
-      // 预算给到 60s：全套并行跑时 CPU 被抢，回收可能拖到数十秒（隔离跑通常 < 1s）。
-      const t0 = Date.now()
-      const released = await untilAfterGc(() => spy.released.includes(first), 60_000)
+      // 旧 wrapper 不可达：GC 回收后 finalizer 释放旧句柄（计数端口确定性观察）。
+      const released = await untilAfterGc(() => !counter.live.has(first), 60_000)
       expect(released, `旧句柄 ${first} 应在 GC 后被释放`).toBe(true)
-      console.log(`[native-lifetime] node 下 wrapper 不可达 → 释放耗时 ${Date.now() - t0} ms`)
+      expect(counter.releaseEvents.some((e) => e.handle === first && e.reason === 'collected')).toBe(true)
       // 名字条目没有被晚到的 finalizer 误删：登记表里仍是新句柄，新句柄也未被释放。
       expect(solidCacheOf(runtime).get('a' as PartName)).toBe(second)
       expect(solidCacheOf(runtime).size).toBe(1)
-      expect(spy.released.filter((h) => h === second)).toHaveLength(0)
+      expect(counter.live.has(second)).toBe(true)
     } finally {
       runtime.dispose()
-      spy.restore()
     }
   }, 120_000)
 
   it('逃逸进数组的引用保活旧句柄：分配压力下旧句柄不被释放，后续 compound 仍可用', async () => {
-    const spy = await spyRelease()
+    const counter = createHandleCounter()
     const api = await kernel()
-    const runtime = makeRuntime('gc')
+    const runtime = makeRuntime('gc', counter)
     try {
       let r = await runtime.execute(`let xs = []
 let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })
@@ -211,10 +201,12 @@ a = cad.box(2, 2, 2, { pnt: [0, 0, 0] })
       // 第一个 box 的句柄：变量 a 已被顶替，solidCache 里没有它，只剩 xs[0] 的引用。
       const escaped = escapedHandleOf(runtime, 'xs')
       expect(solidCacheOf(runtime).values() as unknown as number[]).not.toContain(escaped)
+      expect(counter.live.has(escaped)).toBe(true)
       await churnFor(1500)
       // xs[0] 仍引用旧 Shape wrapper：该句柄（1×1×1）绝不能被释放，仍是可查询的活体。
       // （拓扑构建产生的子形状临时 wrapper 会被 GC 正常回收，不在断言范围内。）
-      expect(spy.released, '被逃逸引用持有的句柄不得释放').not.toContain(escaped)
+      expect(counter.releaseEvents.some((e) => e.handle === escaped), '被逃逸引用持有的句柄不得释放').toBe(false)
+      expect(counter.live.has(escaped)).toBe(true)
       expect(() => api.getBoundingBox(escaped as never)).not.toThrow()
       let r2 = await runtime.append(`let c = cad.compound({ members: xs })
 c.keep()
@@ -224,7 +216,6 @@ c.keep()
       r2 = null as never
     } finally {
       runtime.dispose()
-      spy.restore()
     }
   }, 120_000)
 
@@ -272,8 +263,8 @@ c.keep()
   })
 
   it('dispose 释放全部存活句柄（含只被逃逸引用持有的），之后不再有 finalizer 触碰内核', async () => {
-    const spy = await spyRelease()
-    const runtime = makeRuntime('gc')
+    const counter = createHandleCounter()
+    const runtime = makeRuntime('gc', counter)
     try {
       let r = await runtime.execute(`let xs = []
 let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })
@@ -284,17 +275,19 @@ a = cad.box(2, 2, 2, { pnt: [0, 0, 0] })
       const current = solidCacheOf(runtime).get('a' as PartName)!
       const escaped = escapedHandleOf(runtime, 'xs')
       r = null as never
+      expect(counter.live.has(current)).toBe(true)
+      expect(counter.live.has(escaped)).toBe(true)
       runtime.dispose()
       // a 当前的句柄（2×2×2）与只被 xs[0] 持有的句柄（1×1×1）都被释放。
-      expect(spy.released).toContain(current)
-      expect(spy.released).toContain(escaped)
+      expect(counter.live.has(current)).toBe(false)
+      expect(counter.live.has(escaped)).toBe(false)
+      expect(counter.live.size).toBe(0)
     } finally {
       runtime.dispose()
     }
-    const countAtDispose = spy.released.length
+    const countAtDispose = counter.releaseEvents.length
     await churnFor(1500)
-    expect(spy.released.length, 'dispose 之后不得再有任何内核释放').toBe(countAtDispose)
-    spy.restore()
+    expect(counter.releaseEvents.length, 'dispose 之后不得再有任何内核释放').toBe(countAtDispose)
   }, 120_000)
 
   it('登记表接线：默认档为 eager；gc 档按 runtime 安装登记表；同一句柄共用一个 RefBox；dispose 后卸载', async () => {
@@ -313,16 +306,17 @@ a = cad.box(2, 2, 2, { pnt: [0, 0, 0] })
       eager.dispose()
     }
     const gc = makeRuntime('gc')
+    const inGc = <T>(fn: () => T): T => (gc as unknown as { runInCtx<T>(fn: () => T): T }).runInCtx(fn)
     try {
       let r = await gc.execute(`let a = cad.box(1, 1, 1, { pnt: [0, 0, 0] })\na.keep()\n`)
       expect(r.failedAt).toBeUndefined()
-      expect(getNativeLifetimeMode()).toBe('gc')
-      const registry = getNativeLifetime()
+      expect(inGc(() => getNativeLifetimeMode())).toBe('gc')
+      const registry = inGc(() => getNativeLifetime())
       expect(registry?.mode).toBe('gc')
       // 同一句柄多次认领 → 同一个 RefBox（未释放）。
       const handle = solidCacheOf(gc).get('a' as PartName)
-      const first = adoptNativeHandle(handle)
-      const second = adoptNativeHandle(handle)
+      const first = inGc(() => adoptNativeHandle(handle))
+      const second = inGc(() => adoptNativeHandle(handle))
       expect(first).toBeDefined()
       expect(first!.disposed).toBe(false)
       expect(second).toBe(first)
@@ -330,10 +324,10 @@ a = cad.box(2, 2, 2, { pnt: [0, 0, 0] })
     } finally {
       gc.dispose()
     }
-    expect(getNativeLifetime(), 'dispose 后登记表必须卸载').toBeNull()
-    expect(getNativeLifetimeMode()).toBe('eager')
+    expect(inGc(() => getNativeLifetime()), 'dispose 后登记表必须卸载').toBeNull()
+    expect(inGc(() => getNativeLifetimeMode())).toBe('eager')
     // setNativeLifetime(null) 是幂等的卸载动作（宿主重复 dispose 不得出错）。
-    setNativeLifetime(null)
-    expect(adoptNativeHandle(123456), '无登记表时认领返回 undefined、不登记').toBeUndefined()
+    inGc(() => setNativeLifetime(null))
+    expect(inGc(() => adoptNativeHandle(123456)), '无登记表时认领返回 undefined、不登记').toBeUndefined()
   }, 120_000)
 })

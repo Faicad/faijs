@@ -29,6 +29,6 @@ export async function asset(key: string): Promise<string> {
       hint: 'configure host assets before calling cad.asset(key)',
     })
   }
-  const result = await assets.resolveByKey(key)
+  const result = await (assets.resolveByKey(key))
   return new TextDecoder('utf-8').decode(new Uint8Array(result.bytes))
 }

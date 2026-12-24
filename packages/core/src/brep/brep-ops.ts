@@ -1077,7 +1077,7 @@ export async function loadBrepAssembly(
   kernel: BrepEngineApi,
   buffer: ArrayBuffer,
 ): Promise<{ parts: LoadBrepAssemblyPart[]; assembly?: ImportAssemblyNode; multiSolidCount?: number }> {
-  const nodes = await importAssemblyFromStep(buffer)
+  const nodes = await (importAssemblyFromStep(buffer))
   const leaves = collectLeafParts(nodes)
 
   // DFS 声明序：leaf 序 = parts 序 = ImportModel.parts.index。

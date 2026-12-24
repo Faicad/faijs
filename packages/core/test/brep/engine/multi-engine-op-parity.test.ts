@@ -34,7 +34,8 @@ import { extractMetadata } from '../../../src/lang/metadata-extractor'
 /** `analyzeCode` 已迁至宿主层；旧实现即 extractMetadata(code).lines。 */
 const analyzeCode = (code: string) => extractMetadata(code).lines
 import { CadRuntime, type ExecutionResult } from '../../../src/cad-runtime/runtime'
-import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../../src/brep/engine/registry'
+import { getActiveBrepEngine } from '../../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { createApiNamespaceWithEditorOps, registerEditorExtensions } from '../../support/editor-ops'
 import { brepOf } from '../../../src/shape'

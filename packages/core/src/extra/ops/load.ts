@@ -88,7 +88,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
     throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unsupported file extension in: ${JSON.stringify(file)} — use one of .step/.stp/.brep/.stl/.3mf/.svg/.dxf (the extension is the format; there is no format option)`)
   }
 
-  const buffer = (await assets.resolveByKey(file)).bytes
+  const buffer = (await (assets.resolveByKey(file))).bytes
   assertFileMagic(fmt, buffer, file)
 
   // 静态判定：cad 面只有 BREP 路径。三角网格源（STL/3MF）不在本 op 的资产面内——
@@ -128,7 +128,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
   }
   const text = new TextDecoder().decode(new Uint8Array(buffer))
   const declared = detectStepUnit(text) ?? 'mm'
-  const hash = await contentHash(buffer)
+  const hash = await (contentHash(buffer))
   // key 带引擎 id（见 loadCache 注释）：缓存值持有该内核的 BREP 句柄。
   const cacheKey = hash ? `${config.brepEngineId ?? '<none>'}:${hash}` : null
   // 装配读取通道（**静态**按引擎分派，无运行时回退）：
@@ -143,7 +143,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
     assembly?: ImportAssemblyNode
   }> => {
     if (!hasXcafChannel) return loadBrepAssemblyNative(kernel!, buffer)
-    const r = await loadBrepAssembly(kernel!, buffer)
+    const r = await (loadBrepAssembly(kernel!, buffer))
     return { parts: r.parts, ...(r.assembly ? { assembly: r.assembly } : {}) }
   }
   let brepParts: LoadBrepAssemblyPart[]
@@ -153,7 +153,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
     // 读不了 BREP 语法——occt 下唯一读取实现是 kernel.fromBREP（importBrepToMesh）。
     // 非 occt 引擎走下方 `loadBrepAssemblyNative`（同一 kernel.fromBREP，走契约面）。
     // 产物与 STEP 单零件同构（fromBrep + solid 句柄，句柄归 brepChain 管理）。
-    const imported = await importBrepToMesh(text)
+    const imported = await (importBrepToMesh(text))
     const handle = imported.shapeHandle as unknown as BrepHandle
     brepParts = [{ index: 0, name: file, shape: solidToShape(kernel!, handle), solid: handle, color: null }]
   } else if (cacheKey) {
@@ -162,13 +162,13 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
       brepParts = cached.parts
       assembly = cached.assembly
     } else {
-      const r = await readBrepParts()
+      const r = await (readBrepParts())
       brepParts = r.parts
       assembly = r.assembly
       loadCache.set(cacheKey, { parts: brepParts, assembly })
     }
   } else {
-    const r = await readBrepParts()
+    const r = await (readBrepParts())
     brepParts = r.parts
     assembly = r.assembly
   }

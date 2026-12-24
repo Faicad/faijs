@@ -57,7 +57,8 @@ import { extractMetadata, type UiMetadata, type OpDimMap } from '../lang/metadat
 import { applyUnitWraps } from '../lang/unit-wrap'
 import type { StatementSummary } from '../lang/statement-summary'
 import {
-  configureBackends, CONTRACT_VERSION,
+  configureBackends, configureGlobalBackends, CONTRACT_VERSION,
+  createExecutionContext, clearLastExecutionContext, withExecutionContext, getRuntimeState, type ExecutionContext,
   assertContractVersion, type LibNamespace,
   type AssemblyKinematicsPose,
   configureTessellation, getTessellation, type TessellationDensity,
@@ -431,21 +432,13 @@ export interface ExecuteOptions {
 // DirectExecutor（direct 路径单元循环内检查）与本文件共用；此处 import + re-export
 // 保持宿主 import 面不变（module 路径 runWithFailureHandling 的 Promise.race 使用）。
 export { ExecutionLimitError } from './execution-limit-error'
-import { RuntimeConcurrentError } from './runtime-concurrent-error'
 export { RuntimeConcurrentError } from './runtime-concurrent-error'
 
 /**
- * 全局执行态锁（C1）：进程内同一时刻只允许一个 runtime 处于执行态。
- *
- * 进程级单例（`setCurrentStmt` / backends / 内核）决定了并发执行多 runtime 不可支持；
- * 旧行为是"互踩"（见 {@link CadRuntime.claimBackends} 文档），现在改为显式拒绝。
- *
- * **同实例的重入放行**：`update` 内部会经 `executeDirectText`/`appendDirectText` 落入
- * 同一调用栈——那已被"同一栈上串行"保证，不构成并发。跨实例一律拒绝。
+ * Active execution entries by runtime id (diagnostic only; P1-4 allows concurrent
+ * multi-runtime execution — each runtime owns an isolated ExecutionContext).
  */
-let executingRuntimeId: number | null = null
-/** 执行态持有者（诊断用：错误信息里给出被谁挡住）。 */
-let executingEntry: string | null = null
+const activeEntries = new Map<number, string>()
 /** runtime id 分配器（仅用于错误信息定位，不参与任何语义判定）。 */
 let nextRuntimeId = 1
 
@@ -741,8 +734,16 @@ export class CadRuntime {
   /** 无 IR 执行器（DirectExecutor，T5 后唯一执行路径） */
   private readonly directExecutor: DirectExecutor
 
-  /** 实例 id（用于 C1 全局执行态锁归属判定与错误定位）。 */
+  /** Explicit per-runtime execution context (P1-4: currentStmt / pending* / backends isolated). */
+  private readonly execCtx: ExecutionContext
+
+  /** 实例 id（用于并发诊断定位）。 */
   private readonly runtimeId = nextRuntimeId++
+
+  /** Run a synchronous body with this runtime's execution context active. */
+  private runInCtx<T>(fn: () => T): T {
+    return withExecutionContext(this.execCtx, fn)
+  }
 
   /**
    * 同实例外部并发调用的 FIFO 串行队列尾指针与在队深度。
@@ -1097,8 +1098,16 @@ export class CadRuntime {
     this.determinismPolicy = options.determinism ?? 'error'
     this.consumeRuleMode = options.consumeRule ?? 'warn'
     this.nativeLifetime = new NativeLifetime(options.nativeLifetime ?? 'eager')
-    if (options.tessellation) configureTessellation(options.tessellation)
-    if (options.tessellationTiming) configureTessellationTiming(options.tessellationTiming)
+    this.execCtx = createExecutionContext()
+    this.execCtx.state.scriptGlobals = { ...SCRIPT_UNIT_GLOBALS, ...SCRIPT_ANGLE_CONVERSIONS }
+    if (options.tessellation) {
+      this.runInCtx(() => configureTessellation(options.tessellation!))
+      configureTessellation(options.tessellation)
+    }
+    if (options.tessellationTiming) {
+      this.runInCtx(() => configureTessellationTiming(options.tessellationTiming!))
+      configureTessellationTiming(options.tessellationTiming)
+    }
 
     // P6/D7: register script-side unit constants (MM, INCH, DEGREE, …) on globalThis.
     // Both the VM backend (new Function resolves free identifiers from the global scope)
@@ -1122,6 +1131,7 @@ export class CadRuntime {
       setFaceEvolution: (partName, evo) => { this.faceEvolutionCache.set(partName, evo as Map<number, number[]>) },
       setRoleTable: (partName, roleTable) => { this.roleTableCache.set(partName, roleTable) },
       security: this.securityPolicy,
+      executionContext: this.execCtx,
       ...(options.execBackend !== undefined ? { execBackend: options.execBackend } : {}),
     })
 
@@ -1145,7 +1155,7 @@ export class CadRuntime {
   private claimBackends(): void {
     const brepChainOf = (): BrepChainState | null => this.brepChain
     const portsOf = (): HostPorts => this.ports
-    configureBackends({
+    const backends = {
       contractVersion: CONTRACT_VERSION,
       config: {
         get brepEngineId() {
@@ -1173,11 +1183,18 @@ export class CadRuntime {
       texture: this.ports.texture,
       assets: this.ports.assets,
       events: this.ports.events,
+      handleCounter: this.ports.handleCounter,
+      discardHandles: (handles: ReadonlySet<unknown>) => this.discardFailedStatementHandles(handles),
       cad: this.namespaces.cad,
+    }
+    this.runInCtx(() => {
+      configureBackends(backends)
+      // Per-runtime handle liveness registry (isolated in the execution context).
+      setNativeLifetime(this.nativeLifetime.active ? this.nativeLifetime : null)
     })
-    // The handle liveness registry belongs to the global state claimed by this instance:
-    // install this instance's registry in 'gc' mode, uninstall it in 'eager' mode.
-    setNativeLifetime(this.nativeLifetime.active ? this.nativeLifetime : null)
+    // 兼容直调 api（无执行上下文）：全局兜底也装配同一份，确保 execute 之后在宿主侧
+    // 调用 projectViewSvg / getBrepApi 等纯 api 函数仍能取到内核。
+    configureGlobalBackends(backends)
   }
 
   /**
@@ -1223,19 +1240,21 @@ export class CadRuntime {
    * @param fn - 实际执行体。
    * @returns fn 的结果；队列排空后释放全局锁。
    */
+  /**
+   * Per-instance FIFO serialization (P1-4): concurrent calls on the SAME runtime
+   * are queued so the persistent ctx is never interleaved; different runtimes are
+   * allowed to run concurrently because each owns an isolated ExecutionContext.
+   * @param entry - 入口名（execute / append / update / retessellate），仅用于诊断。
+   * @param fn - 实际执行体。
+   * @returns fn 的结果；队列排空后释放本实例的活动标记。
+   */
   private withExecutionLock<T>(entry: string, fn: () => Promise<T>): Promise<T> {
-    if (executingRuntimeId !== null && executingRuntimeId !== this.runtimeId) {
-      throw new RuntimeConcurrentError(executingRuntimeId, this.runtimeId, entry)
-    }
-
     const schedule = (startBody: () => Promise<T>): Promise<T> => {
       this.execQueueDepth++
+      if (this.execQueueDepth === 1) activeEntries.set(this.runtimeId, entry)
       const releaseIfDrained = () => {
         this.execQueueDepth--
-        if (this.execQueueDepth === 0 && executingRuntimeId === this.runtimeId) {
-          executingRuntimeId = null
-          executingEntry = null
-        }
+        if (this.execQueueDepth === 0) activeEntries.delete(this.runtimeId)
       }
       const p = startBody().then(
         (v) => { releaseIfDrained(); return v },
@@ -1246,25 +1265,20 @@ export class CadRuntime {
     }
 
     if (this.execQueueDepth === 0) {
-      // 空闲实例：同步持锁并立即启动 fn（与旧行为一致，C1 同步拒绝跨实例并发）。
-      executingRuntimeId = this.runtimeId
-      executingEntry = entry
       return schedule(() => {
         try { return fn() } catch (e) { return Promise.reject(e) }
       })
     }
 
-    // 同实例已有在队/在跑任务：排到队尾 FIFO 执行，锁在连续执行段内不释放。
+    // 同实例已有在队/在跑任务：排到队尾 FIFO 执行。
     const prevTail = this.execQueueTail
-    return schedule(() => prevTail.then(() => {
-      executingEntry = entry
-      return fn()
-    }))
+    return schedule(() => prevTail.then(() => fn()))
   }
 
-  /** 当前执行态持有者的入口名（诊断；无持有者时 null）。 */
+  /** 当前活动执行入口（唯一活动时为其入口名；多个 runtime 并发时为 null）。 */
   static get executingEntry(): string | null {
-    return executingEntry
+    if (activeEntries.size !== 1) return null
+    return [...activeEntries.values()][0] ?? null
   }
 
   /**
@@ -1307,7 +1321,7 @@ export class CadRuntime {
    */
   private wireScopeHooks(opts: ExecuteOptions | undefined): {
     beforeStatement?: (stmtId: string, lineNo: number) => void
-    afterStatement?: (stmtId: string, lineNo: number) => void
+    afterStatement?: (stmtId: string, lineNo: number) => void | Promise<void>
   } {
     const k = this.kernel
     if (!k?.__pushStatementScope) {
@@ -1322,7 +1336,7 @@ export class CadRuntime {
       },
       afterStatement: (stmtId, lineNo) => {
         pop(this.escapeHandleSet())
-        opts?.afterStatement?.(stmtId, lineNo)
+        return opts?.afterStatement?.(stmtId, lineNo)
       },
     }
   }
@@ -1336,32 +1350,33 @@ export class CadRuntime {
    * 采集失败降级为缺项，不阻断执行（best-effort）。
    */
   private wireMeasuredHook(
-    hooks: { beforeStatement?: (stmtId: string, lineNo: number) => void; afterStatement?: (stmtId: string, lineNo: number) => void },
+    hooks: { beforeStatement?: (stmtId: string, lineNo: number) => void; afterStatement?: (stmtId: string, lineNo: number) => void | Promise<void> },
     meta: UiMetadata,
-  ): { beforeStatement?: (stmtId: string, lineNo: number) => void; afterStatement?: (stmtId: string, lineNo: number) => void } {
+  ): { beforeStatement?: (stmtId: string, lineNo: number) => void; afterStatement?: (stmtId: string, lineNo: number) => void | Promise<void> } {
     const userAfter = hooks.afterStatement
     return {
       ...(hooks.beforeStatement ? { beforeStatement: hooks.beforeStatement } : {}),
-      afterStatement: async (stmtId: string, lineNo: number) => {
-        await userAfter?.(stmtId, lineNo)
+      afterStatement: (stmtId: string, lineNo: number) => {
+        const pending = userAfter?.(stmtId, lineNo)
         const line = meta.lines.find((l) => l.line === lineNo)
         if (line) recordMeasuredLine(line, meta.argSources)
+        return pending
       },
     }
   }
 
   private wireMeasureHook(
-    hooks: { beforeStatement?: (stmtId: string, lineNo: number) => void; afterStatement?: (stmtId: string, lineNo: number) => void },
+    hooks: { beforeStatement?: (stmtId: string, lineNo: number) => void; afterStatement?: (stmtId: string, lineNo: number) => void | Promise<void> },
     meta: UiMetadata,
-  ): { beforeStatement?: (stmtId: string, lineNo: number) => void; afterStatement?: (stmtId: string, lineNo: number) => void } {
-    if (getMeasureMode() === 'off') return hooks
+  ): { beforeStatement?: (stmtId: string, lineNo: number) => void; afterStatement?: (stmtId: string, lineNo: number) => void | Promise<void> } {
+    if (this.runInCtx(() => getMeasureMode()) === 'off') return hooks
     const de = this.directExecutor
     const userAfter = hooks.afterStatement
     return {
       ...(hooks.beforeStatement ? { beforeStatement: hooks.beforeStatement } : {}),
-      afterStatement: async (stmtId: string, lineNo: number) => {
-        // 先调原有钩子（scope pop + user hook）
-        await userAfter?.(stmtId, lineNo)
+      afterStatement: (stmtId: string, lineNo: number) => {
+        // 先调原有钩子（scope pop + user hook），并保留其 Promise 供执行器背压 await。
+        const pending = userAfter?.(stmtId, lineNo)
         // 采集测量快照：找到该语句的 writes，对 shape 变量做测量
         try {
           const stmt = meta.lines.find((l) => l.line === lineNo)
@@ -1381,6 +1396,7 @@ export class CadRuntime {
         } catch {
           // best-effort: 采集失败不阻断执行
         }
+        return pending
       },
     }
   }
@@ -1515,20 +1531,22 @@ export class CadRuntime {
    */
   async execute(code: string, opts?: ExecuteOptions): Promise<ExecutionResult> {
     return this.withExecutionLock('execute', async () => {
-      clearMeasuredNames()
-      clearOpEffects()
-      clearUnbuiltSketchBuilders()
-      const stopTrace = opts?.trace ? startOpTrace(opts.trace, opts.captureTraceObjects === true) : undefined
+      const stopTrace = this.runInCtx(() => {
+        clearMeasuredNames()
+        clearOpEffects()
+        clearUnbuiltSketchBuilders()
+        return opts?.trace ? startOpTrace(opts.trace, opts.captureTraceObjects === true) : undefined
+      })
       try {
         const result = await this.executeDirectText(code, opts)
-        this.attachOpEffects(result)
-        this.attachSketchBuilderWarnings(result)
+        this.runInCtx(() => this.attachOpEffects(result))
+        this.runInCtx(() => this.attachSketchBuilderWarnings(result))
         this.sweepGcLessTransients()
         if (stopTrace?.objects) result.traceObjects = stopTrace.objects
         return result
       } finally {
         stopTrace?.()
-        clearMeasuredNames()
+        this.runInCtx(() => clearMeasuredNames())
       }
     })
   }
@@ -1544,20 +1562,22 @@ export class CadRuntime {
    */
   async append(code: string, opts?: ExecuteOptions): Promise<ExecutionResult> {
     return this.withExecutionLock('append', async () => {
-      clearMeasuredNames()
-      clearOpEffects()
-      clearUnbuiltSketchBuilders()
-      const stopTrace = opts?.trace ? startOpTrace(opts.trace, opts.captureTraceObjects === true) : undefined
+      const stopTrace = this.runInCtx(() => {
+        clearMeasuredNames()
+        clearOpEffects()
+        clearUnbuiltSketchBuilders()
+        return opts?.trace ? startOpTrace(opts.trace, opts.captureTraceObjects === true) : undefined
+      })
       try {
         const result = await this.appendDirectText(code, opts)
-        this.attachOpEffects(result)
-        this.attachSketchBuilderWarnings(result)
+        this.runInCtx(() => this.attachOpEffects(result))
+        this.runInCtx(() => this.attachSketchBuilderWarnings(result))
         this.sweepGcLessTransients()
         if (stopTrace?.objects) result.traceObjects = stopTrace.objects
         return result
       } finally {
         stopTrace?.()
-        clearMeasuredNames()
+        this.runInCtx(() => clearMeasuredNames())
       }
     })
   }
@@ -1573,7 +1593,7 @@ export class CadRuntime {
    * @param result - the execution result to annotate in place.
    */
   private attachSketchBuilderWarnings(result: ExecutionResult): void {
-    const n = takeUnbuiltSketchBuilders()
+    const n = this.runInCtx(() => takeUnbuiltSketchBuilders())
     if (n <= 0) return
     result.infos.push(
       `E_SKETCH_BUILDER_UNBUILT: ${n} sketch builder(s) were never built — call .build() ` +
@@ -1582,7 +1602,7 @@ export class CadRuntime {
   }
 
   private attachOpEffects(result: ExecutionResult): void {
-    const effects = takeOpEffects()
+    const effects = this.runInCtx(() => takeOpEffects())
     if (effects.length === 0) return
     result.effects = effects
     for (const e of effects) {
@@ -1722,7 +1742,7 @@ export class CadRuntime {
     // （如 setUnits({angle:"degree"}) 时给裸数字包 `DEGREE(...)`，行号不变）。
     const execCode = applyUnitWraps(code, [...(meta.unitWraps ?? [])])
     // 测量模式：执行前清空收集区
-    if (getMeasureMode() !== 'off') clearMeasurementBuffer()
+    if (this.runInCtx(() => getMeasureMode()) !== 'off') this.runInCtx(() => clearMeasurementBuffer())
     const outcome = await de.execute(execCode, {
       imports: moduleLoad.seed,
       params: opts?.params,
@@ -1785,11 +1805,11 @@ export class CadRuntime {
 
   /** 取走 api 层上报的运行时提示（文本 + 结构化），两路同时并入结果。 */
   private pushRuntimeNoticeBatch(result: ExecutionResult): void {
-    const digests = takeAssetDigests()
+    const digests = this.runInCtx(() => takeAssetDigests())
     if (digests.length > 0) {
       result.assetDigests = Object.fromEntries(digests)
     }
-    const { messages, entries } = takeRuntimeNoticeBatch()
+    const { messages, entries } = this.runInCtx(() => takeRuntimeNoticeBatch())
     if (messages.length === 0) return
     result.infos.push(...messages)
     const infoEntries = (result.infoEntries ??= [])
@@ -2036,6 +2056,7 @@ export class CadRuntime {
       setSolid: (partName, solid, shape) => { this.setSolidAndTess(partName, solid, shape) },
       setFaceEvolution: (partName, evo) => { this.faceEvolutionCache.set(partName, evo as Map<number, number[]>) },
       setRoleTable: (partName, roleTable) => { this.roleTableCache.set(partName, roleTable) },
+      executionContext: this.execCtx,
       security: 'strict',
     })
     // per-statement 作用域 hooks（与 execute/append/replayFrom 同口径）：
@@ -2120,7 +2141,7 @@ export class CadRuntime {
     // 显示 mesh 同源，红线不破）。可见终端必物化；隐藏终端在 topoMode 'off'（不显示
     // 不建拓扑）时跳过，按需经 getCachedOutput 物化。中间产物（非终端）永不物化。
     const topoMode = opts?.topology ?? 'auto'
-    if (getTessellationTiming() === 'defer') {
+    if (this.runInCtx(() => getTessellationTiming()) === 'defer') {
       this.materializeDeferredTessellations(terminals, shapeVarNames, topoMode)
     }
     // statementCache 同步（E8 getCachedOutput）：direct 无语句 key——用行级身份键填
@@ -2354,14 +2375,14 @@ export class CadRuntime {
     // 上没有它，读字段会漏掉全部继承来的标注。
     const pmiEntries: { part: PartName; items: readonly PmiItem[] }[] = []
     for (const [partName, shape] of outputs) {
-      const pmi = pmiOf(shape)
+      const pmi = this.runInCtx(() => pmiOf(shape))
       if (pmi !== undefined && pmi.items.length > 0) {
         pmiEntries.push({ part: partName, items: pmi.items })
       }
     }
     // 测量快照合并（方案 2026-12-13 §3.4）：从 measurementBuffer 取出执行期采集的
     // 快照，从 ConsumeTracker 回填 consumedAt 行号。仅当 measureMode !== 'off' 时有数据。
-    const rawMeasurements = takeMeasurements()
+    const rawMeasurements = this.runInCtx(() => takeMeasurements())
     const measurements = rawMeasurements.length > 0
       ? rawMeasurements.map((m) => {
           const consumedAt = de.getConsumedLine(m.name)
@@ -2755,8 +2776,10 @@ export class CadRuntime {
    */
   async update(oldCode: string, newCode: string, opts?: ExecuteOptions): Promise<ExecutionResult> {
     return this.withExecutionLock('update', async () => {
-      clearMeasuredNames()
-      const stopTrace = opts?.trace ? startOpTrace(opts.trace, opts.captureTraceObjects === true) : undefined
+      const stopTrace = this.runInCtx(() => {
+        clearMeasuredNames()
+        return opts?.trace ? startOpTrace(opts.trace, opts.captureTraceObjects === true) : undefined
+      })
       try {
         const result = await this.updateIncremental(oldCode, newCode, opts)
         this.sweepGcLessTransients()
@@ -2764,7 +2787,7 @@ export class CadRuntime {
         return result
       } finally {
         stopTrace?.()
-        clearMeasuredNames()
+        this.runInCtx(() => clearMeasuredNames())
       }
     })
   }
@@ -2852,7 +2875,7 @@ export class CadRuntime {
     if (!brepChain || !kernel || solid === undefined || !shape) {
       return { notApplicable: 'no-solid' }
     }
-    const g = getTessellation()
+    const g = this.runInCtx(() => getTessellation())
     const density = entry.density?.linearMode === 'bbox-relative'
       ? {
           linearDeflection: coarseLinearDeflectionFor(kernel, solid),
@@ -3458,6 +3481,20 @@ export class CadRuntime {
     this.releaseNativeHandle(handle)
   }
 
+  /** 失败语句清理：释放该语句新建且未被 solidCache 持有的临时句柄（eager 档）。 */
+  private discardFailedStatementHandles(handles: ReadonlySet<unknown>): void {
+    if (this.nativeLifetime.active || !this.kernel) return
+    const kept = new Set<unknown>(this.solidCache.values())
+    for (const handle of handles) {
+      if (kept.has(handle)) continue
+      try {
+        this.releaseNativeHandle(handle as BrepHandle)
+      } catch {
+        /* 清理为 best-effort：不覆盖原始失败信息 */
+      }
+    }
+  }
+
   /**
    * Releases one handle with the kernel. In 'gc' mode this must go through the handle liveness
    * registry: mark the handle's RefBox as released and unregister its finalizer before
@@ -3469,6 +3506,7 @@ export class CadRuntime {
   private releaseNativeHandle(handle: BrepHandle): void {
     const kernel = this.kernel
     if (!kernel) return
+    this.runInCtx(() => getRuntimeState().backends?.handleCounter?.onRelease?.(handle, 'explicit'))
     if (this.nativeLifetime.active) this.nativeLifetime.release(handle, kernel)
     else releaseKernelHandle(kernel, handle)
   }
@@ -3482,6 +3520,7 @@ export class CadRuntime {
    * @param handle - The collected handle.
    */
   private onNativeCollected(handle: BrepHandle): void {
+    this.runInCtx(() => getRuntimeState().backends?.handleCounter?.onRelease?.(handle, 'collected'))
     const same = (h: unknown): boolean => h === handle || h === (handle as unknown as number)
     for (const [name, h] of this.solidCache) {
       if (same(h)) this.releasePartCaches([name])
@@ -3826,7 +3865,7 @@ export class CadRuntime {
       for (const handle of this.nativeLifetime.liveHandles()) handles.add(handle)
       for (const handle of handles) this.releaseNativeHandle(handle)
       this.nativeLifetime.close()
-      setNativeLifetime(null)
+      this.runInCtx(() => setNativeLifetime(null))
     } else {
       for (const handle of handles) {
         this.disposeSolidHandle(handle)
@@ -3842,6 +3881,7 @@ export class CadRuntime {
     this.brepChain = null
     this.kernel = null
     this.directExecutor.reset()
+    clearLastExecutionContext(this.execCtx)
   }
 }
 

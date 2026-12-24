@@ -15,7 +15,8 @@
  */
 
 import { describe, it, expect, afterAll } from 'vitest'
-import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { getActiveBrepEngine } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import {
   loadBrepkitVersion,
   resetToDefaultBrepkit,

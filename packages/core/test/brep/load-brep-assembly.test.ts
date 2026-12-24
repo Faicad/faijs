@@ -10,7 +10,8 @@
  */
 import { describe, expect, it, beforeEach } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { getActiveBrepEngine, __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { getActiveBrepEngine } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import { importAssemblyFromStep, collectLeafParts, releaseAssemblyTree } from '../../src/occt-kernel/occtKernel'

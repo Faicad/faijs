@@ -15,7 +15,7 @@
 
 import type { Shape } from '../shape/types'
 import { getSlot } from '../shape'
-import { nameOf } from '../runtime-state'
+import { nameOf, runWithShapeExecutionContext } from '../runtime-state'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 import { HASH_UPPER_BOUND } from '../brep/face-evolution'
@@ -268,6 +268,13 @@ export function buildShapeResolutionContext(
   kernel: BrepEngineApi | null,
   shape: object | undefined,
 ): ResolutionContext | undefined {
+  return runWithShapeExecutionContext(shape, () => buildShapeResolutionContextImpl(kernel, shape))
+}
+
+function buildShapeResolutionContextImpl(
+  kernel: BrepEngineApi | null,
+  shape: object | undefined,
+): ResolutionContext | undefined {
   if (!shape) return undefined
   const slot = getSlot(shape)
   if (!slot) return undefined
@@ -336,6 +343,13 @@ export function buildShapeResolutionContext(
  *   no BREP naming slot.
  */
 export function buildEdgeResolutionContext(
+  kernel: BrepEngineApi,
+  shape: object | undefined,
+): ResolutionContext | undefined {
+  return runWithShapeExecutionContext(shape, () => buildEdgeResolutionContextImpl(kernel, shape))
+}
+
+function buildEdgeResolutionContextImpl(
   kernel: BrepEngineApi,
   shape: object | undefined,
 ): ResolutionContext | undefined {
@@ -519,6 +533,14 @@ export function buildEdgeContextFromSolid(
  * @returns the current face geometry (center/normal/surfaceType).
  */
 export function resolveFaceGeometry(
+  kernel: BrepEngineApi | null,
+  shape: Shape,
+  ref: FaceTopoRef,
+): ResolvedFaceGeometry {
+  return runWithShapeExecutionContext(shape, () => resolveFaceGeometryImpl(kernel, shape, ref))
+}
+
+function resolveFaceGeometryImpl(
   kernel: BrepEngineApi | null,
   shape: Shape,
   ref: FaceTopoRef,

@@ -95,6 +95,17 @@ export const TEST_PACKAGES = [
  */
 export const SPECIAL_TEST_SUITES = [
   {
+    id: 'gc-stress',
+    packageName: '@faicad/faijs',
+    pkgDir: 'packages/core',
+    script: 'npm run test:gc',
+    include: [
+      'test/cad-runtime/native-handle-lifetime-gc.test.ts',
+      'test/smlib-kernel/smlib-native-lifetime-gc.test.ts',
+    ],
+    profile: 'always',
+  },
+  {
     id: 'install-smoke',
     packageName: '@faicad/faijs',
     pkgDir: 'packages/core',

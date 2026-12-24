@@ -15,7 +15,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest'
 import type { HostPorts } from '../../src/cad-runtime/ports'
-import { __resetEngineRegistriesForTests } from '../../src/brep/engine/registry'
+import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { initSmlibWasm, type SmlibKernel } from '../../src/smlib-kernel/smlibWasm'
 import { createEditorRuntime } from '../support/editor-ops'

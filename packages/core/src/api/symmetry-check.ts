@@ -49,7 +49,7 @@ export async function checkSymmetry(shape: Shape, opts: CheckSymmetryOptions): P
   if (h === undefined) throw faijsError('E_SHAPE_TYPE_NO_BREP', 'checkSymmetry requires a BREP shape')
   const tol = opts.tolerance ?? 1e-3
   const { normal, at } = planeSpec(opts.plane)
-  const mirrored = await mirror(shape, { normal, at })
+  const mirrored = await (mirror(shape, { normal, at }))
   const mh = brepOf(mirrored) as BrepHandle | undefined
   if (mh === undefined) throw faijsError('E_SYMMETRY_NO_BREP', 'mirrored shape has no BREP handle')
   const k = getBrepApi()
