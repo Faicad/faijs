@@ -473,6 +473,35 @@ function groupedRecovery(
 }
 
 /**
+ * cut/intersect 的刀具必须是实体（FreeCAD BOP 语义）：线框/面/壳/边/顶点不是
+ * 合法布尔刀具。显式报 `E_BREP_UNSUPPORTED`，不得静默当零体积 no-op 放过
+ * （否则 `subtract(solid, wire)` 会伪装成功，掩盖非法操作数）。
+ *
+ * 在出口 driver **之前**校验：恢复阶梯会把错误 details 重写成 attempts，
+ * 这里直接抛出并携带 `details.boolean` 诊断（操作数摘要 + 接触对）。
+ */
+function assertSolidBooleanTools(inputs: Shape[], operation: BooleanOperation): void {
+  if (operation !== 'subtract' && operation !== 'intersect') return
+  const kernel = getBrepApi()
+  const offenders = inputs
+    .map((_, i) => i)
+    .slice(1)
+    .filter((i) => {
+      const h = brepOf(inputs[i]!) as BrepHandle | undefined
+      return h === undefined || !isZeroVolumeCutTool(kernel, h)
+    })
+    .map((i) => nameOf(inputs[i]!) ?? `input[${i}]`)
+  if (offenders.length > 0) {
+    throw new OpError(
+      `boolean/${operation}`,
+      'E_BREP_UNSUPPORTED',
+      `[api/boolean] ${operation}: tool is not a solid (wire/face/shell/edge/vertex cannot take part in a boolean) — offenders: ${offenders.join(', ')}`,
+      { details: { boolean: collectBooleanDetails(operation, inputs, true) } },
+    )
+  }
+}
+
+/**
  * 布尔出口 driver：主实现 → 体检 → （抛错或未过）固定恢复阶梯 → 复检 → 显式报错。
  *
  * 为什么放在这一层而不在 primary 内部：primary 的提前返回路径里有**有意为空**的
@@ -480,6 +509,7 @@ function groupedRecovery(
  * 拦；由 driver 判定「正常算完的结果」最干净。
  */
 function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
+  assertSolidBooleanTools(inputs, operation)
   // 带 glue/fuzzy/simplify 的委托路径：boolean-op 的 callBooleanOp 出口已体检+恢复阶梯。
   if (delegatesToBooleanOp(options)) return booleanBrepPrimary(inputs, operation, options)
 
