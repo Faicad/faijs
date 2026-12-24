@@ -351,3 +351,63 @@ describe('api-surface-snapshot.mjs & pack-smoke.mjs — pure surface classifiers
     ).toHaveLength(1)
   })
 })
+
+describe('diff-coverage.mjs — P3-1 diff-cover hard gate', async () => {
+  const dc = await loadMod('diff-coverage.mjs')
+  const rel = 'packages/core/src/lang/example.ts'
+  const abs = `fake/root/${rel}`
+  const lines = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  const coverage = {
+    [abs]: {
+      path: abs,
+      statementMap: Object.fromEntries(lines.map((l, i) => [String(i), {
+        start: { line: l, column: 0 }, end: { line: l, column: 20 },
+      }])),
+      s: Object.fromEntries(lines.map((l, i) => [String(i), l <= 10 ? 1 : 0])),
+      branchMap: {
+        0: {
+          type: 'binary-expr',
+          loc: { start: { line: 2, column: 4 } },
+          locations: [{ start: { line: 2, column: 4 } }, { start: { line: 2, column: 10 } }],
+        },
+      },
+      b: { 0: [1, 1] },
+    },
+  }
+  const makeDiff = (list: number[]) =>
+    `diff --git a/${rel} b/${rel}\n--- a/${rel}\n+++ b/${rel}\n` +
+    list.map((l) => `@@ -${l},0 +${l},1 @@\n+line ${l}\n`).join('')
+
+  it('parses unified diff added lines and ignores removed lines', () => {
+    const parsed = dc.parseUnifiedDiff(
+      `diff --git a/${rel} b/${rel}\n--- a/${rel}\n+++ b/${rel}\n@@ -10,2 +11,2 @@\n ctx\n-removed\n+added1\n+added2\n`,
+    )
+    expect([...parsed.get(rel)]).toEqual([12, 13])
+  })
+
+  it('passes full branch/line coverage and rejects half-covered branches even at 100% line coverage', () => {
+    expect(dc.computeDiffCoverage({ diffText: makeDiff([1, 2, 3, 4, 5]), coverage }).status).toBe('ok')
+    const half = structuredClone(coverage)
+    half[abs].b[0] = [1, 0]
+    const r = dc.computeDiffCoverage({ diffText: makeDiff([1, 2, 3]), coverage: half })
+    expect(r.status).toBe('failed')
+    expect(r.linePct).toBe(100)
+    expect(r.problems.some((p: string) => p.includes('E_DIFF_BRANCH_COVERAGE'))).toBe(true)
+  })
+
+  it('enforces pure-logic line coverage >= 90% and ignores non-executable changes', () => {
+    const low = dc.computeDiffCoverage({ diffText: makeDiff([1, 2, 3, 4, 5, 6, 7, 8, 11, 12]), coverage })
+    expect(low.status).toBe('failed')
+    expect(low.pureLinePct).toBe(80)
+    expect(low.problems.some((p: string) => p.includes('E_DIFF_LINE_COVERAGE'))).toBe(true)
+    const docs = dc.computeDiffCoverage({ diffText: makeDiff([1, 2]).replaceAll(rel, 'docs/plans/a.md'), coverage })
+    expect(docs.status).toBe('no-executable-changes')
+  })
+
+  it('wires diff-cover gate into pr-fast and merge-queue profiles', async () => {
+    const ci = await loadMod<any>('ci.mjs')
+    expect(ci.PROFILES['pr-fast'].diffCoverage).toBe(true)
+    expect(ci.PROFILES['merge-queue'].diffCoverage).toBe(true)
+    expect(ci.PROFILES.static.diffCoverage).toBeUndefined()
+  })
+})

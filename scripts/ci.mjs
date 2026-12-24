@@ -28,8 +28,8 @@ export const PROFILES = {
   static: { static: true },
   tests: { build: true, tests: true, prSubset: true },
   'pack-smoke': { build: true, packSmoke: true },
-  'pr-fast': { static: true, build: true, tests: true, prSubset: true, packSmoke: true },
-  'merge-queue': { static: true, build: true, tests: true, prSubset: false, packSmoke: true, e2e: true },
+  'pr-fast': { static: true, build: true, tests: true, prSubset: true, packSmoke: true, diffCoverage: true },
+  'merge-queue': { static: true, build: true, tests: true, prSubset: false, packSmoke: true, e2e: true, diffCoverage: true },
   nightly: { static: true, build: true, tests: true, prSubset: false, packSmoke: true, e2e: true, nightlySuites: true, perfBudget: true },
   publish: { static: true, build: true, tests: true, prSubset: false, packSmoke: true, e2e: true, publishChecks: true },
 }
@@ -340,6 +340,26 @@ async function main() {
           logStream,
         }))
       }
+    }
+  }
+
+  if (profileCfg.diffCoverage) {
+    process.stdout.write('\n==> [coverage] core v8 coverage collection + diff-cover gate\n')
+    const covBudget = 20 * 60_000
+    const cov = await runProcess({
+      cmd: 'node',
+      args: [WATCHDOG, '--budget-ms', String(covBudget), '--cwd', 'packages/core', '--', 'npm', 'run', 'test:coverage'],
+      timeoutMs: covBudget + 120_000,
+      logStream,
+    })
+    record('coverage:collect', cov)
+    if (cov.ok) {
+      const base = process.env.CI_DIFF_BASE || 'origin/main'
+      record('coverage:diff-cover', await runProcess({
+        cmd: 'node',
+        args: ['scripts/diff-coverage.mjs', `--base=${base}`],
+        logStream,
+      }))
     }
   }
 

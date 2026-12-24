@@ -171,16 +171,18 @@ describe('npm pack --json 解析与 type-tests 生成守卫', () => {
   it('gen-type-tests：真实仓库 --check 无漂移；临时目录篡改与缺文件均被 checkFiles 检出', async () => {
     const m = await loadMod('gen-type-tests.mjs')
     const rendered = m.renderTypeTestFiles(REPO_ROOT)
-    expect(rendered.expectedCount).toBe(99)
-    expect(rendered.concreteCount).toBe(321)
+    // 与 package.json exports 实时计数交叉校验，避免新增公开子路径时硬编码基线假红
+    const corePkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'packages/core/package.json'), 'utf8'))
+    expect(rendered.expectedCount).toBe(Object.keys(corePkg.exports || {}).filter((k: string) => !k.includes('*')).length)
+    expect(rendered.concreteCount).toBeGreaterThan(rendered.expectedCount)
     expect(m.checkFiles(rendered.files, REPO_ROOT)).toEqual([])
 
-    // 验证 tsconfig 中全部 321 个具体子路径都在 paths 中有精确映射
+    // 验证 tsconfig 中全部具体子路径都在 paths 中有精确映射
     const tsCfg = JSON.parse(rendered.files['tsconfig.type-tests.json'])
     const subPathKeys = Object.keys(tsCfg.compilerOptions.paths).filter((k: string) =>
       k === '@faicad/faijs' || (k.startsWith('@faicad/faijs/') && !k.endsWith('/*')),
     )
-    expect(subPathKeys).toHaveLength(99 + 222)
+    expect(subPathKeys).toHaveLength(rendered.concreteCount)
 
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gen-type-tests-test-'))
     try {

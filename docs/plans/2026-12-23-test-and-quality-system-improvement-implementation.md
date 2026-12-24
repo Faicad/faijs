@@ -75,7 +75,7 @@
 4. **P1-6**：句柄计数注入端口、GC 测试确定性 `liveHandles` 改造与 CPU 压力 10 轮零 flaky 验证未实施。
 5. **P2-1 剩余范围**：几何 oracle + MR 已接入代表性主力 op（box/cylinder/cone/sphere/torus/ellipsoid/rect-extrude/部分角 revolveVec/boolean/fillet/chamfer/mirror/rotate/scale 等，见 §8），尚未达到「50 个主力 op 全部 ≥1 解析 oracle + ≥3 MR」。
 6. **P2-2～P2-6**：OCCT↔smlib `common` 全量对拍与 `partial` ≥95% 收敛、拓扑命名与装配身份扰动矩阵、草图 G1-7 28 个 skip 清零（总 skip 仍为 72）与椭圆/B 样条构面精度契约、多格式 roundtrip 黄金语料库、`fast-check` AST/几何 fuzz 与万级面缝合防挂死前置保护均未实施。
-7. **P3-1 / P3-2 / P3-3 剩余范围**：v8 分支/行覆盖率基线与 diff-cover ≥85% 硬门禁未实施（API 覆盖存量基线未清零）；Stryker 未接入（几何变异仅以常驻测试形式固化，未做 PR 变异证明模板机器检查）；本轮已落地基准预算 JSON 与 nightly >20% 退化门禁（见 §6.4），但固定基准机标定与 `scale3d(sphere)` 产品化仍未实施。
+7. **P3-1 / P3-2 / P3-3 剩余范围**：v8 覆盖率采集与 diff-cover ≥85% / 纯逻辑行 ≥90% 硬门禁已落地（见 §11），但覆盖率全量「只升不降」基线标定与 API 覆盖存量基线清零未实施；Stryker 未接入（几何变异仅以常驻测试形式固化，未做 PR 变异证明模板机器检查）；本轮已落地基准预算 JSON 与 nightly >20% 退化门禁（见 §6.4），但固定基准机标定与 `scale3d(sphere)` 产品化仍未实施。
 8. **P3-5 与全量验证边界**：`AGENTS.md` 已同步命令表与测试/发布规范，但 `library-dev-guide`/`language-design` 未专项同步；本机 4 核 8.5GB 环境下未全量重跑所有包的完整测试套件（`packages/tests` 完整 `npm run test` 已实测通过：非 parity 688 通过 / 5 skip，parity 12 通过；其余已验证项见 §5 表注）。`ci.mjs --profile=pack-smoke` 7/7、`doc-sync` 10 门禁，以及本次新增/修改的定向测试与 `test/cad-runtime/` 全目录）。GitHub Actions 远端真实 runner 与分支保护 required checks 配置需推仓后由维护者在托管平台确认。
 
 ## 5. 复现验证命令（只读或写临时/gitignore 目录）
@@ -154,3 +154,11 @@
 - 改造为 XOR 契约的双后缀接口：`JointSpec` / `JointDofSpec`（`api/assembly/joints.ts`）、`JointOptions`（`api/assembly/solvers/joints-kinematics.ts`）、`AngleConstraint`（`api/assembly/types.ts`）、`DovetailSplitParams.groove`（`shape/types.ts`）、`DovetailGrooveParams`（`cad-runtime/csg-port-types.ts`）、`GrooveParams`（`api/brep-operations/joinery-brep.ts`）及消费侧 `packages/mesh/src/extra/mesh/fai_split.ts` 的 `groove` 参数。`buildJoint` 直接透传 `JointSpec` 作为 `JointOptions`（结构子类型），保留 resolver 对旧裸名的显式失败语义。
 - `packages/core/test-d/public-contracts.test-d.ts` 新增第 7 节正反契约断言（跨组混用 Deg/Rad 通过、同组双填 `@ts-expect-error` 锁定），覆盖 `AnglePairs`、`JointSpec`、`JointDofSpec`、`AngleConstraint`、`DovetailGrooveParams`、`DovetailSplitParams`；`test/api/assembly/joints.test.ts` 的 `revolute()` 辅助约束为仅 Deg 覆盖项，避免拆散 XOR。
 - 刷新 `scripts/api-surface-snapshot.json`（100 exports 键 / 324 具体子路径），连续两次 `--check` 稳定通过；13 job `typecheck-all`、运动副与角度单位定向测试 6 文件 55 用例、静态守卫与 `lint-all` 全绿。至此 **P1-3 终态**。
+
+## 11. P3-1 v8 覆盖率采集与 diff-cover 硬门禁（增量推进）
+
+- 新增 `packages/core/vitest.coverage.config.ts` 与 `packages/core/package.json` 的 `test:coverage` 脚本：仅采集时启用 v8 provider，输出 istanbul 兼容 `coverage-final.json` 至 `out/coverage/core/`，不拖慢默认 `vitest run`。
+- 新增 `scripts/diff-coverage.mjs`：解析 `git diff --unified=0` 的新增行并与 coverage 的 `statementMap`/`branchMap` 对齐；PR 变更行分支覆盖率 ≥85%、纯逻辑目录（`packages/core/src/lang/`、`units.ts`、`geometry2d/`）变更可执行行 ≥90%；无可执行的变更行（文档/注释/类型声明）放行，覆盖率文件缺失 `E_COVERAGE_MISSING` 判红。附 `--self-test` 覆盖 6 类正/负场景（含「行覆盖 100% 但分支 50% 仍判红」）。
+- `scripts/quality-manifest.mjs` 纳入 `diff-coverage-selftest` 静态守卫与 `DIFF_COVERAGE_FILE`；`scripts/ci.mjs` 在 `pr-fast` / `merge-queue` 的测试阶段后追加 `coverage:collect`（看门狗包裹）与 `coverage:diff-cover`（`--base=${CI_DIFF_BASE || origin/main}`）两步。
+- `packages/tests/faijs/quality-guards/quality-guards.test.ts` 新增 4 项 diff-cover 单测与 profile 接线断言；顺手把 `publish-safety.test.ts` 中硬编码的 `expectedCount=99 / concreteCount=321 / 99+222` 改为与 `packages/core/package.json` exports 实时交叉校验（修复此前新增子路径导致的假红），质量守卫 2 文件 34/34 通过。
+- 端到端验证：真实 `coverage-final.json` + 合成 diff，已覆盖行 `status=ok`（branch 4/4、line 100%），未覆盖行 `E_DIFF_BRANCH_COVERAGE` + `E_DIFF_LINE_COVERAGE` 非零退出；本机未跑全量覆盖率采集（遵守本机禁全量回归），全量「只升不降」基线标定留待 CI 固定机器。

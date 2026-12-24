@@ -160,6 +160,8 @@ export const STATIC_GUARDS = [
   },
   { id: 'runtime-cycles', cmd: 'node', args: ['scripts/check-runtime-cycles.mjs'], selfTest: ['--self-test'] },
   { id: 'api-surface', cmd: 'node', args: ['scripts/api-surface-snapshot.mjs', '--check'], selfTest: ['--self-test'] },
+  // P3-1 diff-cover 门禁依赖覆盖率产物，仅在 CI 采集后执行；静态阶段恒跑其自测。
+  { id: 'diff-coverage-selftest', cmd: 'node', args: ['scripts/diff-coverage.mjs', '--self-test'] },
   { id: 'skips-ledger', cmd: 'node', args: ['scripts/check-skips.mjs'], selfTest: ['--self-test'] },
   {
     id: 'exports-imports',
@@ -200,6 +202,8 @@ export const RUNTIME_CYCLES_BASELINE_FILE = 'scripts/runtime-cycles-baseline.jso
 export const API_SURFACE_SNAPSHOT_FILE = 'scripts/api-surface-snapshot.json'
 /** P3-3 产品性能预算基线（nightly 门禁，含引擎能力缺口声明）。 */
 export const PERF_BUDGET_FILE = 'scripts/perf-budget.json'
+/** P3-1 v8 覆盖率产物（diff-cover 门禁输入）。 */
+export const DIFF_COVERAGE_FILE = 'out/coverage/core/coverage-final.json'
 
 export function buildNpmScript(order = BUILD_ORDER) {
   return order
