@@ -9,13 +9,14 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
-import type { BrepEngineApi } from '../../src/brep/engine/primitives'
+import type { BrepEngineApi, OcctBrepEngineApi } from '../../src/brep/engine/primitives'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import {
   DUAL_BASES,
   NON_ORIGIN_SHIFT,
   analyzeClosedMesh,
   assertAnalyticSolid,
+  assertClose,
   boxTruth,
   coneTruth,
   cylinderTruth,
@@ -24,6 +25,7 @@ import {
   eulerCharacteristic,
   pappusSurfaceArea,
   pappusVolume,
+  partialAnnularRevolveTruth,
   sphereTruth,
   squareFrustumVolume,
   sphericalCapVolume,
@@ -452,6 +454,98 @@ describe('geometry-oracle 与 7 组 MR 接入 OCCT 真实内核', () => {
       kernel.release(bx)
       kernel.release(by)
       kernel.release(cross)
+    }
+  })
+})
+
+describe('P2-1 扩展 oracle：椭球 / 部分角回转 / 矩形挤出 + MR', () => {
+  let kernel: OcctBrepEngineApi
+
+  beforeAll(async () => {
+    await initOcctWasm()
+    await registerOcctBrepEngine()
+    kernel = (await getActiveBrepEngine()).primitives as OcctBrepEngineApi
+  })
+
+  it('makeEllipsoid 解析体积/质心/网格体积 + MR1/MR2', () => {
+    for (const offset of DUAL_BASES) {
+      const raw = kernel.makeEllipsoid(9, 6, 4)
+      const s = kernel.translate(raw, offset.x, offset.y, offset.z)
+      kernel.release(raw)
+      try {
+        const truth = ellipsoidTruth(9, 6, 4, offset)
+        assertAnalyticSolid(
+          { volume: kernel.getVolume(s), area: kernel.getSurfaceArea(s), centroid: kernel.getCenterOfMass(s) },
+          truth,
+          { characteristicSize: 18, surfaceKind: 'nurbs', label: `ellipsoid@(${offset.x},${offset.y},${offset.z})` },
+        )
+        // 椭球极点三角化存在 2 个零面积退化三角形（OCCT 极点扇面），
+        // 不把严格闭壳流形守卫放宽；这里只校验网格散度体积与解析值的相对误差。
+        const ma = analyzeClosedMesh(kernel.meshShape(s, { linearDeflection: 0.01, angularDeflection: 0.05 }))
+        expect(Math.abs(ma.volume - truth.volume)).toBeLessThan(tolFor('volume', 18, 'mesh'))
+        if (offset === DUAL_BASES[0]) {
+          assertRigidBodyInvariance(kernel, s, {
+            angleRad: 0.85,
+            axisDirection: v3(-0.4, 0.5, 0.768),
+            axisPoint: v3(3, -2, 5),
+            translation: v3(40, -15, 25),
+          })
+          assertUniformScalePowerLaw(kernel, s, 1.6, v3(0, 0, 0), { characteristicSize: 18 })
+        }
+      } finally {
+        kernel.release(s)
+      }
+    }
+  })
+
+  it('revolveVec 部分角回转（π/2、π、2π）解析 V/A/质心与角度可加性 MR', () => {
+    const innerR = 15
+    const outerR = 25
+    const height = 4
+    const axisX = -15
+    const revolve = (angleRad: number) => {
+      const face = kernel.makeRectangle(outerR - innerR, height)
+      // makeRectangle 在 XY 平面 x∈[0, w], y∈[0, h] → 平移到 [axisX+innerR, axisX+outerR]
+      const moved = kernel.translate(face, axisX + innerR, 0, 0)
+      kernel.release(face)
+      const solid = kernel.revolveVec(moved, v3(axisX, 0, 0), v3(0, 1, 0), angleRad)
+      kernel.release(moved)
+      return solid
+    }
+    const angles = [Math.PI / 2, Math.PI, 2 * Math.PI]
+    const volumes: number[] = []
+    for (const angle of angles) {
+      const s = revolve(angle)
+      try {
+        const truth = partialAnnularRevolveTruth(innerR, outerR, height, axisX, angle)
+        assertAnalyticSolid(
+          { volume: kernel.getVolume(s), area: kernel.getSurfaceArea(s), centroid: kernel.getCenterOfMass(s) },
+          truth,
+          { characteristicSize: 60, surfaceKind: 'analytic', label: `revolve(angle=${angle.toFixed(3)})` },
+        )
+        volumes.push(kernel.getVolume(s))
+      } finally {
+        kernel.release(s)
+      }
+    }
+    // 变形关系：V(θ) ∝ θ 且 V(π/2) + V(π/2) = V(π)、V(π) + V(π) = V(2π)
+    assertClose(volumes[0]! + volumes[0]!, volumes[1]!, tolFor('volume', 60, 'analytic'), 'MR: V(π/2)+V(π/2)=V(π)')
+    assertClose(volumes[1]! + volumes[1]!, volumes[2]!, tolFor('volume', 60, 'analytic'), 'MR: V(π)+V(π)=V(2π)')
+  })
+
+  it('makeRectangle + extrude 矩形棱柱解析 V/A/质心 + MR2', () => {
+    const face = kernel.makeRectangle(10, 4)
+    const box = kernel.extrude(face, 0, 0, 7)
+    kernel.release(face)
+    try {
+      assertAnalyticSolid(
+        { volume: kernel.getVolume(box), area: kernel.getSurfaceArea(box), centroid: kernel.getCenterOfMass(box) },
+        boxTruth(10, 4, 7, v3(5, 2, 3.5)),
+        { characteristicSize: 14, label: 'rect-extrude' },
+      )
+      assertUniformScalePowerLaw(kernel, box, 2.2, v3(0, 0, 0), { characteristicSize: 14 })
+    } finally {
+      kernel.release(box)
     }
   })
 })

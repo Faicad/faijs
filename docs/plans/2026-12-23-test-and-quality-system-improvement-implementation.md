@@ -63,7 +63,7 @@
 3. **P1-3**：`*Deg`/`*Rad` 的 TS 层 XOR 联合类型未改（当前 TS 签名两者仍皆可选，运行期 `resolveAnglePair` 抛 `E_ANGLE_UNIT_CONFLICT`）。`syntax-capabilities.ts` 矩阵、`check-run-differential.test.ts`、高阶数组函数契约与表达式层裸量纲混算拦截（规则 B2）已落地，见 §7。
 4. **P1-4**：`ExecutionContext` 显式贯穿、`currentStmt`/`pending*` 从 `globalThis` 迁出、单位常量改从执行上下文读取、`__resetEngineRegistriesForTests` 移出生产代码均未实施；8 路混合单位并发 50 轮测试未做（当前多实例并发仍受全局锁拒绝而非真并行隔离）。
 5. **P1-6**：句柄计数注入端口、GC 测试确定性 `liveHandles` 改造与 CPU 压力 10 轮零 flaky 验证未实施。
-6. **P2-1 剩余范围**：几何 oracle + MR 目前接入的是代表性主力 op（box/cylinder/cone/sphere/torus/revolve/boolean/fillet/chamfer/mirror/rotate/scale 等），尚未达到「50 个主力 op 全部 ≥1 解析 oracle + ≥3 MR」。
+6. **P2-1 剩余范围**：几何 oracle + MR 已接入代表性主力 op（box/cylinder/cone/sphere/torus/ellipsoid/rect-extrude/部分角 revolveVec/boolean/fillet/chamfer/mirror/rotate/scale 等，见 §8），尚未达到「50 个主力 op 全部 ≥1 解析 oracle + ≥3 MR」。
 7. **P2-2～P2-6**：OCCT↔smlib `common` 全量对拍与 `partial` ≥95% 收敛、拓扑命名与装配身份扰动矩阵、草图 G1-7 28 个 skip 清零（总 skip 仍为 72）与椭圆/B 样条构面精度契约、多格式 roundtrip 黄金语料库、`fast-check` AST/几何 fuzz 与万级面缝合防挂死前置保护均未实施。
 8. **P3-1 / P3-2 / P3-3 剩余范围**：v8 分支/行覆盖率基线与 diff-cover ≥85% 硬门禁未实施（API 覆盖存量基线未清零）；Stryker 未接入（几何变异仅以常驻测试形式固化，未做 PR 变异证明模板机器检查）；本轮已落地基准预算 JSON 与 nightly >20% 退化门禁（见 §6.4），但固定基准机标定与 `scale3d(sphere)` 产品化仍未实施。
 9. **P3-5 与全量验证边界**：`AGENTS.md` 已同步命令表与测试/发布规范，但 `library-dev-guide`/`language-design` 未专项同步；本机 4 核 8.5GB 环境下未全量重跑所有包的完整测试套件（`packages/tests` 完整 `npm run test` 已实测通过：非 parity 688 通过 / 5 skip，parity 12 通过；其余已验证项见 §5 表注）。`ci.mjs --profile=pack-smoke` 7/7、`doc-sync` 10 门禁，以及本次新增/修改的定向测试与 `test/cad-runtime/` 全目录）。GitHub Actions 远端真实 runner 与分支保护 required checks 配置需推仓后由维护者在托管平台确认。
@@ -121,3 +121,11 @@
 - 新增 `packages/core/test/lang/check-run-differential.test.ts`（37/37 通过）：矩阵自动生成正/负/边界用例，逐条断言 `check` 首错码与精确行号、执行期同码失败；另含 6 条变异语料与一处如实记录的静态放行边界（未知 op 由执行报 `E_UNKNOWN_MEMBER`）。
 - 规则 B2（表达式层裸量纲混算）：`metadata-extractor.ts` 的常开 `checkOperatorDimSemantics` 补 `+`/`-` 两侧具体量纲冲突判据（复用 `findDimConflict` 输出左右表达式与量纲，保留 0 例外与 R5 不可判放行），`const a = 10 * MM + 5 * DEGREE` 由 `check` 与 `execute` 双端同报 `E_DIM_MISMATCH`；`operator-dim-semantics.test.ts` 新增 2 项用例。
 - 仍未实施：`*Deg`/`*Rad` TS XOR 联合类型。
+
+## 8. P2-1 扩展解析 oracle 与 MR（增量推进）
+
+- `test/support/geometry-oracle.ts` 新增 `partialAnnularRevolveTruth(innerR, outerR, height, axisX, angleRad)`：由柱坐标积分给出部分角（0, 2π] 空心圆柱环的 V/A/质心闭式真值，含 `θ < 2π` 径向切面面积项与 2π 整圈时的切面消失边界；纯数学、无内核依赖。
+- `test/contract/geometry-oracle.test.ts` 新增 3 项扩展测试（21/21 通过）：
+  - `makeEllipsoid`：双坐标基准解析 V/质心/网格体积 + MR1 刚体不变性与 MR2 等比缩放幂律；如实记录 OCCT 极点三角化存在 2 个零面积退化三角形，不放宽严格闭壳流形守卫。
+  - `revolveVec` 部分角回转：π/2、π、2π 三档解析 V/A/质心全吻合，并钉住角度可加变形关系 `V(π/2)+V(π/2)=V(π)`、`V(π)+V(π)=V(2π)`。
+  - `makeRectangle + extrude`：矩形棱柱解析 V/A/质心 + MR2 等比缩放幂律。

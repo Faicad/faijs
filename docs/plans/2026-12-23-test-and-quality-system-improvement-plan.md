@@ -461,7 +461,7 @@ faijs 面向 AI 生成代码与上游应用输入，必须具备「任意脚本�
 
 | 编号 | 任务（规模） | 交付物与落点 | 验收标准 | 状态 |
 |---|---|---|---|---|
-| P2-1 | `geometry-oracle.ts` + `metamorphic.ts` 工具箱并接入 50 个主力 op（L） | 解析真值公式、独立散度定理体积（开壳拒绝输出伪值）、尺度感知容差、非原点双坐标基准、7 组 MR | 50 个主力 op 全部至少有 1 项解析 oracle + ≥ 3 项适用 MR；向测试注入的 12 种几何定向变异（交换轴、丢第 2 刀、忽略 at 等）检出率 100% | 部分完成（工具箱 `geometry-oracle.ts`/`metamorphic.ts` 与契约测试已落地，覆盖 box/cylinder/cone/sphere/torus/revolve/boolean/fillet/chamfer/mirror/rotate/scale 等代表 op，12 项数值变异 + 4 项内核破坏变异全检出；50 主力 op 全量接入未实施） |
+| P2-1 | `geometry-oracle.ts` + `metamorphic.ts` 工具箱并接入 50 个主力 op（L） | 解析真值公式、独立散度定理体积（开壳拒绝输出伪值）、尺度感知容差、非原点双坐标基准、7 组 MR | 50 个主力 op 全部至少有 1 项解析 oracle + ≥ 3 项适用 MR；向测试注入的 12 种几何定向变异（交换轴、丢第 2 刀、忽略 at 等）检出率 100% | 部分完成（工具箱 `geometry-oracle.ts`/`metamorphic.ts` 与契约测试已落地，覆盖 box/cylinder/cone/sphere/torus/ellipsoid/rect-extrude/部分角 revolveVec/boolean/fillet/chamfer/mirror/rotate/scale 等代表 op，12 项数值变异 + 4 项内核破坏变异全检出；50 主力 op 全量接入未实施） |
 | P2-2 | OCCT↔smlib `common` 全量对拍与 `partial` 收敛（L） | `test/parity-engines/**` 全参数矩阵；`partial` 分类器测试；按 FreeCAD/OCCT 语义修适配器差异 | `common` 几何 op 100% 有对拍且默认口径无未解释红项；预检 `partial` 在覆盖语料上的判定准确率 ≥ 95%，其余收敛为明确 `ok/unsupported` 或补实现 | 未实施 |
 | P2-3 | 拓扑命名与装配身份扰动矩阵（M–L） | fillet/chamfer/boolean/shell/pattern 等角色词汇矩阵；分岔点「不错绑」测试；装配 occurrence/别名/隐藏下 `EntityRef` 解析测试 | 角色面解析 100% 通过质心/法向/面积几何核验；跨拓扑分岔时零静默错绑（要么对、要么抛带码错误） | 未实施 |
 | P2-4 | 草图 skip 能力与曲线精度契约（L） | G1-7 嵌套成孔与交叠切分能力补齐；`solver-port` 缺口按台账逐项关闭；椭圆/B 样条构面精度契约测试与文档对齐 | 总 skip ≤ 10 且全部在有效复审期内（目标终态 0）；G1-7 的 28 个 `it.skip` 转为带精确面积/内孔数断言的通过用例；文档与构面精度一致 | 未实施（skip 台账维持 72 处只减不增，G1-7 28 处 skip 未消） |

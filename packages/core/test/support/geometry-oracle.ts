@@ -281,6 +281,40 @@ export function pappusSurfaceArea(generatrixLength: number, generatrixCentroidAx
   return generatrixLength * generatrixCentroidAxisDistance * angleRad
 }
 
+/**
+ * 部分角回转空心圆柱环解析真值（P2-1 扩展 oracle）。
+ *
+ * 几何：XY 平面矩形 x∈[axisX+innerR, axisX+outerR]、y∈[0, height]，
+ * 绕过 (axisX, 0, 0) 且平行 +Y 的轴旋转 θ∈(0, 2π]（OCCT `revolveVec` 方向约定：
+ * φ 从 +X 转向 -Z，即 x = axisX + r·cosφ、z = -r·sinφ）。
+ *
+ * 由柱坐标积分（r∈[r,R]、φ∈[0,θ]、y∈[0,h]）：
+ * - V = (θ/2)(R²-r²)h
+ * - A = θ(R+r)h + θ(R²-r²) + [θ<2π]·2(R-r)h（后两项分别是内外柱面 + 环形端面 + 径向切面）
+ * - c = (axisX + K·sinθ/θ, h/2, -K·(1-cosθ)/θ)，K = 2(R³-r³)/(3(R²-r²))
+ */
+export function partialAnnularRevolveTruth(
+  innerR: number,
+  outerR: number,
+  height: number,
+  axisX: number,
+  angleRad: number,
+): AnalyticSolidTruth & { area: number } {
+  const r = innerR
+  const R = outerR
+  const h = height
+  const th = angleRad
+  const r2 = R * R - r * r
+  const K = (2 * (R * R * R - r * r * r)) / (3 * r2)
+  const full = Math.abs(th - 2 * Math.PI) < 1e-12
+  return {
+    volume: (th / 2) * r2 * h,
+    area: th * (R + r) * h + th * r2 + (full ? 0 : 2 * (R - r) * h),
+    centroid: v3(axisX + (K * Math.sin(th)) / th, h / 2, -(K * (1 - Math.cos(th))) / th),
+    inertiaCentroid: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+  }
+}
+
 /** 断言解析体积、面积（若提供）、质心与惯性主矩（特征值，旋转不变）。 */
 export function assertAnalyticSolid(
   actual: { volume: number; area: number; centroid: Vec3 },
