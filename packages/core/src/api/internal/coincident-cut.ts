@@ -1,38 +1,21 @@
 /**
- * 布尔减「贴面减除」防护（方案 2026-11-03 L3：默认自动规避共面）。
+ * 布尔减「贴面减除」旧防护：已废弃，仅作为显式 `clearance > 0` 的兼容分支保留。
  *
- * 机理：`cad.subtract(part, tool)` / `cad.boolean('cut', …)` 的 tool 表面与被减体
- * 表面**共面**时，两体在该处相交退化（零体积相交 / 面贴面），CSG/B-rep 内核把
- * 「贴面」残留成薄壳（copy1 round 8 实证：1px 残留四轮反复）。本模块对 `cut`
- * 操作**默认**检测共面，并在共面处给 tool 外扩 ε（`COINCIDENT_EPS = 0.01mm`），
- * 把「贴面」改成明确的「越出/侵入」——内核布尔不再处理共面退化，减除干净。
+ * 历史（2026-11-03 方案 L3）：`cad.subtract` / `cad.boolean('cut')` 曾在 `cut` 时
+ * **默认**调用本模块，按轴对齐 bbox 面距检测「贴面」，并在 tool 上外扩
+ * `COINCIDENT_EPS = 0.01mm` 薄壳，用「越出/侵入」绕过内核零体积相交。
  *
- * 设计原则（用户裁定 2026-11-03）：**正确行为是默认，不是选项**。
- * - `cad.subtract` / `cad.boolean('cut')` 默认自动规避，无需用户配置；
- * - `cad.boolean('cut', { clearance: 0.1 })` 覆盖外扩量（制造级余量）；
- * - `cad.boolean('cut', { clearance: 0 })` 显式关闭（回到旧行为，诊断照常）。
- *
- * 算法（两段）：
- * 1. O(1) 包围盒粗筛：tool 与 base 的 bbox 在 x/y/z 三轴的交叠深度均 > ε ⇒ 必然
- *    侵入，跳过（绝大多数正常 subtract 零成本）；
- * 2. 对「bbox 面距离 < ε」的轴判定零体积相交：tool 底面贴 base 顶面、或 tool 顶面
- *    贴 base 底面（该轴无交叠）⇒ 在 tool 该侧加 ε 厚薄壳（`makeBoxFromCorners` +
- *    `fuse`），tool 该侧变为明确侵入 base，布尔减从「零体积」变成「ε 厚正体积」。
- *
- * 适用范围（2026-11-03 实测定论）：只修正零体积相交。「tool 已侵入 base、某面恰好
- * 贴 base 表面」的贴齐（槽底=板底、全厚贯穿孔）不处理——交叠为正体积，CSG 内核对
- * 共面边界处理正常（copy1 ⑤ 横带 / ⑦ 孔实证 raycheck 通过），外扩纯属多余且产生
- * 噪音。零体积相交的修正副作用：tool 位置本身有误（该轴未进入 base）时，自动修正
- * 保证「不残留、不静默失败」——挖出 ε 薄层（0.01mm），远小于任何图纸公差。
- *
- * 面演化/naming：修正后的 tool 是 fuse 产物，无 roleTable（调用方以空 Map 传入）。
- * 修正是罕见路径（仅零体积贴面触发）；正常 subtract 完全走原路径，零行为变化。
+ * 为什么不作为默认（方案 2026-12-24）：正则化布尔下 `int(A) ∩ int(B) = ∅` 时
+ * `A \ B = A` 是合法 no-op，不需要外扩；bbox 近似整体包围盒会假阳性/漏判
+ * （compound 内部 solid 贴面漏判、旋转/圆柱 tool 切出方形薄坑），且外扩改变了
+ * 建模语义。默认路径已改为内核正则化（`occt-wasm` cut no-op）；本模块只在调用方
+ * 显式传 `clearance > 0` 时运行（deprecated 兼容分支），新代码请自行给 tool 留余量。
  */
 
 import type { BrepHandle, BrepVec3, BrepBoundingBox } from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 
-/** 共面自动外扩余量（mm）。与 `SEWING_TOLERANCE` / `DrillHoleCore` epsilon 同量级。 */
+/** 旧默认外扩余量（mm）。已废弃：不再作为任何默认值，仅保留常量供显式 clearance 兼容分支与单测引用。 */
 export const COINCIDENT_EPS = 0.01
 
 /**
@@ -42,11 +25,11 @@ export const COINCIDENT_EPS = 0.01
  */
 const OUTSIDE_EPS = 1e-9
 
-/** 贴面减除防护选项（`cad.boolean('cut', …)` 支持；`cad.subtract` 纯默认）。 */
+/** 贴面减除兼容分支选项（`cad.boolean('cut', …)` / `cad.subtract(…, options)` 支持）。 */
 export interface CoincidentCutOptions {
   /**
-   * 共面自动外扩余量（mm）。默认 `COINCIDENT_EPS`（0.01）；传 `0` 显式关闭自动
-   * 规避（回到旧行为）；制造级场景可传 0.1 及以上。
+   * 贴面外扩余量（mm）。已废弃。默认 `0`（不启用；零体积相交由正则化布尔 no-op 处理）；
+   * 仅显式传 `> 0` 时按旧 bbox 薄壳实现外扩并输出 deprecated 诊断。
    */
   clearance?: number
 }

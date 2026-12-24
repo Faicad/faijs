@@ -1,5 +1,5 @@
 ---
-status: v5 全部收尾完成（2026-11-03：P0 L3 落地 + P1 提示规范化 + P2 门禁/单测/提交全部完成）
+status: 已废弃 —— 默认 `coincidentCutProtect` 外扩策略已被 `2026-12-24-boolean-regularization-and-split-completeness-plan.md` 替代（默认改为 occt-wasm 正则化 no-op；旧 bbox 外扩仅保留为显式 `clearance > 0` 的 deprecated 兼容分支）
 date: 2026-11-03
 repo: faijs（packages/core）
 来源案例: copy1（drawing/copy1/run/part.fai.js）round 8 —— 端部 6mm 减薄四轮反复后定位为「贴面减除」

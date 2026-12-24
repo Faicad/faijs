@@ -47,9 +47,9 @@ import {
   emptyBrepShape as emptySolid,
   debugOperand,
 } from './internal/boolean-closure'
-// 贴面减除防护（2026-11-03 L3 默认自动规避共面）：cut 前检测 tool 与 base 共面，
-// 自动外扩 ε 薄壳，把「面贴面」改成「明确越出/侵入」——内核不再处理共面退化。
-import { coincidentCutProtect, COINCIDENT_EPS } from './internal/coincident-cut'
+// 贴面减除兼容分支（已废弃）：仅当显式传 `clearance > 0` 时按旧 bbox 外扩实现
+// 在 tool 上补薄壳；默认 `clearance = 0`，零体积相交由正则化布尔（内核 no-op）处理。
+import { coincidentCutProtect } from './internal/coincident-cut'
 import type { BooleanOptions } from './boolean-op'
 import { collectBooleanDetails, emitBooleanDiagnoseNotice } from './internal/boolean-diagnostics'
 import { normalizeBooleanOperands } from './internal/option-normalize'
@@ -268,8 +268,8 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
   // **代价（如实记录，不伪造）**：内核 fuseAll 不产面演化/roleTable ⇒ 结果面命名
   // 退化为 nameless（`faceRef` 拿不到名字）。已定条件：若 naming 退化到不可接受，
   // 退回「链式 + 强制 unifySameDomain」；naming 断言见 test/api/union-multi.test.ts。
-  // 只对 union：cut 的贴面防护（coincidentCutProtect）、intersect 的交域语义都依赖
-  // 逐对 target/tool 关系，一次合并表达不了。
+  // 只对 union：cut 的逐对 target/tool 语义（含已废弃的显式 clearance 兼容分支）、
+  // intersect 的交域语义都依赖逐对关系，一次合并表达不了。
   if (op === 'fuse' && boolIdx.length >= 3) {
     try {
       const merged = kernel.fuseAll(boolIdx.map((i) => inputSolids[i]!)) as BrepHandle
@@ -286,17 +286,17 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
     const prev = resultSolid
     const tool = inputSolids[i]!
 
-    // 贴面减除防护（2026-11-03 L3 默认自动规避共面）：仅 cut 生效。
-    // 检测到 tool 与 base 共面（零体积相交风险）时自动外扩 ε 薄壳，把「面贴面」
-    // 改成「明确越出/侵入」；正常侵入式减除零命中，行为逐位不变。
+    // 贴面减除兼容分支（已废弃）：默认 clearance = 0，走正则化布尔（零体积相交
+    // 内核返回 base 原样）；仅显式 clearance > 0 时按旧 bbox 外扩实现补薄壳。
     let guardedTool: BrepHandle | undefined
-    if (op === 'cut') {
-      guardedTool = coincidentCutProtect(kernel, prev, tool, COINCIDENT_EPS)
+    const explicitClearance = op === 'cut' ? (options?.clearance ?? 0) : 0
+    if (explicitClearance > 0) {
+      guardedTool = coincidentCutProtect(kernel, prev, tool, explicitClearance)
       if (guardedTool !== undefined) {
         const stmtId = getCurrentStmt()?.id ?? ''
         reportRuntimeNotice(
-          `[faijs] coincident-cut guard: ${operation} 检测到 tool 与 base 共面` +
-          `（零体积相交风险），已自动外扩 ${COINCIDENT_EPS}mm` +
+          `[faijs] coincident-cut guard（deprecated clearance 兼容分支）: ${operation} 检测到 tool 与 base 贴面` +
+          `（旧 bbox 外扩），已外扩 ${explicitClearance}mm` +
           (stmtId !== '' ? `（语句 #${stmtId}）` : ''),
           { code: 'W_COINCIDENT_CUT_GUARD', op: operation },
         )
