@@ -1,0 +1,8 @@
+{
+  "target": "P0/P1 bug 涉及的 op 或模块（如 cad.fuse / metadata-extractor）",
+  "mutation": "注入的定向变异（如把 fuse 结果体积膨胀 1%、篡改旋转角、丢弃第二操作数）",
+  "baseline": "原有必失败的断言或解析 oracle（如 E_VOLUME_MISMATCH / E_DIM_MISMATCH）",
+  "detected": true,
+  "test": "packages/core/test/contract/geometry-oracle.test.ts",
+  "command": "vitest run packages/core/test/contract/geometry-oracle.test.ts"
+}

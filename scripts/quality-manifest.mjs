@@ -162,6 +162,8 @@ export const STATIC_GUARDS = [
   { id: 'api-surface', cmd: 'node', args: ['scripts/api-surface-snapshot.mjs', '--check'], selfTest: ['--self-test'] },
   // P3-1 diff-cover 门禁依赖覆盖率产物，仅在 CI 采集后执行；静态阶段恒跑其自测。
   { id: 'diff-coverage-selftest', cmd: 'node', args: ['scripts/diff-coverage.mjs', '--self-test'] },
+  // P3-2 P0/P1 修复变异证明模板机器检查（静态阶段恒跑自测，merge-queue 执行 --enforce）。
+  { id: 'mutation-proof-selftest', cmd: 'node', args: ['scripts/check-mutation-proof.mjs', '--self-test'] },
   { id: 'skips-ledger', cmd: 'node', args: ['scripts/check-skips.mjs'], selfTest: ['--self-test'] },
   {
     id: 'exports-imports',

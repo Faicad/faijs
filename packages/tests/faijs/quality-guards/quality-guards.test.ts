@@ -411,3 +411,39 @@ describe('diff-coverage.mjs — P3-1 diff-cover hard gate', async () => {
     expect(ci.PROFILES.static.diffCoverage).toBeUndefined()
   })
 })
+
+describe('check-mutation-proof.mjs — P3-2 P0/P1 PR mutation proof gate', async () => {
+  const mp = await loadMod('check-mutation-proof.mjs')
+  const valid = {
+    target: 'cad.fuse',
+    mutation: 'inflate union volume by 1%',
+    baseline: 'E_VOLUME_MISMATCH in geometry-oracle',
+    detected: true,
+    test: 'packages/core/test/contract/geometry-oracle.test.ts',
+    command: 'vitest run packages/core/test/contract/geometry-oracle.test.ts',
+  }
+
+  it('template fields match PROOF_FIELDS exactly', () => {
+    const tpl = JSON.parse(readRepoText('scripts/mutation-proof.template.json'))
+    expect(Object.keys(tpl)).toEqual(mp.PROOF_FIELDS)
+  })
+
+  it('only explicit P0/P1 bug markers trigger the gate (task ids like P1-3 do not)', () => {
+    expect(mp.classifyBugFix('feat(types): close P1-3 with AnglePairs')).toBeNull()
+    expect(mp.classifyBugFix('[P1] fix: handle leak on abort')).toBe('P1')
+    expect(mp.classifyBugFix('P0 bug: wrong boolean result')).toBe('P0')
+    expect(mp.checkMutationProof({ text: 'feat: add matrix', proof: undefined }).required).toBe(false)
+  })
+
+  it('rejects missing, incomplete, undetected or bad-test proofs and accepts a valid one', () => {
+    const missing = mp.checkMutationProof({ text: '[P0] fix: bad fuse', proof: undefined })
+    expect(missing.problems.some((p: string) => p.includes('E_MUTATION_PROOF_MISSING'))).toBe(true)
+    expect(mp.checkMutationProof({ text: '[P1] fix: bad fuse', proof: { target: 'cad.fuse' } })
+      .problems.some((p: string) => p.includes('E_MUTATION_PROOF_INCOMPLETE'))).toBe(true)
+    expect(mp.checkMutationProof({ text: '[P1] fix: bad fuse', proof: { ...valid, detected: false } })
+      .problems.some((p: string) => p.includes('E_MUTATION_PROOF_NOT_DETECTED'))).toBe(true)
+    expect(mp.checkMutationProof({ text: '[P1] fix: bad fuse', proof: { ...valid, test: 'test/nope.test.ts' } })
+      .problems.some((p: string) => p.includes('E_MUTATION_PROOF_BAD_TEST'))).toBe(true)
+    expect(mp.checkMutationProof({ text: '[P0] fix: bad fuse', proof: valid })).toMatchObject({ status: 'ok', severity: 'P0' })
+  })
+})

@@ -75,7 +75,7 @@
 4. **P1-6**：句柄计数注入端口、GC 测试确定性 `liveHandles` 改造与 CPU 压力 10 轮零 flaky 验证未实施。
 5. **P2-1 剩余范围**：几何 oracle + MR 已接入代表性主力 op（box/cylinder/cone/sphere/torus/ellipsoid/rect-extrude/部分角 revolveVec/boolean/fillet/chamfer/mirror/rotate/scale 等，见 §8），尚未达到「50 个主力 op 全部 ≥1 解析 oracle + ≥3 MR」。
 6. **P2-2～P2-6**：OCCT↔smlib `common` 全量对拍与 `partial` ≥95% 收敛、拓扑命名与装配身份扰动矩阵、草图 G1-7 28 个 skip 清零（总 skip 仍为 72）与椭圆/B 样条构面精度契约、多格式 roundtrip 黄金语料库、`fast-check` AST/几何 fuzz 与万级面缝合防挂死前置保护均未实施。
-7. **P3-1 / P3-2 / P3-3 剩余范围**：v8 覆盖率采集与 diff-cover ≥85% / 纯逻辑行 ≥90% 硬门禁已落地（见 §11），但覆盖率全量「只升不降」基线标定与 API 覆盖存量基线清零未实施；Stryker 未接入（几何变异仅以常驻测试形式固化，未做 PR 变异证明模板机器检查）；本轮已落地基准预算 JSON 与 nightly >20% 退化门禁（见 §6.4），但固定基准机标定与 `scale3d(sphere)` 产品化仍未实施。
+7. **P3-1 / P3-2 / P3-3 剩余范围**：v8 覆盖率采集与 diff-cover ≥85% / 纯逻辑行 ≥90% 硬门禁已落地（见 §11），但覆盖率全量「只升不降」基线标定与 API 覆盖存量基线清零未实施；P0/P1 修复 PR 变异证明模板机器检查已落地（见 §12），但 Stryker 接入与 L0 抽样 mutation score ≥70% 门禁未实施；本轮已落地基准预算 JSON 与 nightly >20% 退化门禁（见 §6.4），但固定基准机标定与 `scale3d(sphere)` 产品化仍未实施。
 8. **P3-5 与全量验证边界**：`AGENTS.md` 已同步命令表与测试/发布规范，但 `library-dev-guide`/`language-design` 未专项同步；本机 4 核 8.5GB 环境下未全量重跑所有包的完整测试套件（`packages/tests` 完整 `npm run test` 已实测通过：非 parity 688 通过 / 5 skip，parity 12 通过；其余已验证项见 §5 表注）。`ci.mjs --profile=pack-smoke` 7/7、`doc-sync` 10 门禁，以及本次新增/修改的定向测试与 `test/cad-runtime/` 全目录）。GitHub Actions 远端真实 runner 与分支保护 required checks 配置需推仓后由维护者在托管平台确认。
 
 ## 5. 复现验证命令（只读或写临时/gitignore 目录）
@@ -162,3 +162,10 @@
 - `scripts/quality-manifest.mjs` 纳入 `diff-coverage-selftest` 静态守卫与 `DIFF_COVERAGE_FILE`；`scripts/ci.mjs` 在 `pr-fast` / `merge-queue` 的测试阶段后追加 `coverage:collect`（看门狗包裹）与 `coverage:diff-cover`（`--base=${CI_DIFF_BASE || origin/main}`）两步。
 - `packages/tests/faijs/quality-guards/quality-guards.test.ts` 新增 4 项 diff-cover 单测与 profile 接线断言；顺手把 `publish-safety.test.ts` 中硬编码的 `expectedCount=99 / concreteCount=321 / 99+222` 改为与 `packages/core/package.json` exports 实时交叉校验（修复此前新增子路径导致的假红），质量守卫 2 文件 34/34 通过。
 - 端到端验证：真实 `coverage-final.json` + 合成 diff，已覆盖行 `status=ok`（branch 4/4、line 100%），未覆盖行 `E_DIFF_BRANCH_COVERAGE` + `E_DIFF_LINE_COVERAGE` 非零退出；本机未跑全量覆盖率采集（遵守本机禁全量回归），全量「只升不降」基线标定留待 CI 固定机器。
+
+## 12. P3-2 P0/P1 修复变异证明模板机器检查（增量推进）
+
+- 新增 `scripts/mutation-proof.template.json`（`target` / `mutation` / `baseline` / `detected` / `test` / `command`）与 `.github/PULL_REQUEST_TEMPLATE.md` 中的必填字段说明。
+- 新增 `scripts/check-mutation-proof.mjs`：仅当提交标题或 PR 正文显式标注 `[P0]` / `[P1]`（或 `P0/P1 bug|fix|defect|regression`）时触发，避免把 `P1-3` 之类任务编号误判；校验 `detected === true`、字段完整性、测试文件真实存在于仓库、`command` 可复跑对应测试，附 `--self-test` 覆盖 6 类正/负场景。
+- `scripts/quality-manifest.mjs` 纳入 `mutation-proof-selftest` 静态守卫；`scripts/ci.mjs` 在 `merge-queue` 追加 `mutation-proof:enforce`（支持 `CI_PR_BODY` / `CI_COMMIT_MESSAGE` 与 `FAIJS_MUTATION_PROOF` 环境变量）。
+- `packages/tests/faijs/quality-guards/quality-guards.test.ts` 新增 3 项测试（模板字段一致、标记分类、完整/缺失/未检出证明判定），质量守卫 2 文件 37/37 通过。

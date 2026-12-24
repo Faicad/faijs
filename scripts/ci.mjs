@@ -29,7 +29,7 @@ export const PROFILES = {
   tests: { build: true, tests: true, prSubset: true },
   'pack-smoke': { build: true, packSmoke: true },
   'pr-fast': { static: true, build: true, tests: true, prSubset: true, packSmoke: true, diffCoverage: true },
-  'merge-queue': { static: true, build: true, tests: true, prSubset: false, packSmoke: true, e2e: true, diffCoverage: true },
+  'merge-queue': { static: true, build: true, tests: true, prSubset: false, packSmoke: true, e2e: true, diffCoverage: true, mutationProof: true },
   nightly: { static: true, build: true, tests: true, prSubset: false, packSmoke: true, e2e: true, nightlySuites: true, perfBudget: true },
   publish: { static: true, build: true, tests: true, prSubset: false, packSmoke: true, e2e: true, publishChecks: true },
 }
@@ -361,6 +361,15 @@ async function main() {
         logStream,
       }))
     }
+  }
+
+  if (profileCfg.mutationProof) {
+    process.stdout.write('\n==> [static] P0/P1 mutation proof gate\n')
+    record('mutation-proof:enforce', await runProcess({
+      cmd: 'node',
+      args: ['scripts/check-mutation-proof.mjs', '--enforce'],
+      logStream,
+    }))
   }
 
   if (profileCfg.nightlySuites) {
