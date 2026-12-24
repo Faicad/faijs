@@ -10,10 +10,10 @@
  * Status tags:
  * - PORTED: semantics fully ported, test runs and passes
  * - BLOCKED:G3-5: requires element naming / mapped names (Phase 8 topology naming)
- * - BLOCKED:G1-7 (self-tangent B-spline): the figure-8 B-spline is tangent to
- *   itself at the origin; at that 4-valent node the outgoing tangent angles of
- *   the two lobes coincide, so the DCEL left-face rotation chains the two lobes
- *   into one self-tangent loop instead of two separate faces.
+ * GOTCHA (G1-7 B-spline fixture): upstream `add_figure8_bspline` uses
+ * `Part.BSplineCurve().interpolate(pts)` — the 9 points are FIT points, not
+ * poles. Passing them as poles/knots produces a single non-self-intersecting
+ * lobe (1 face); `interpolateBSpline` reproduces the true figure-8 (2 lobes).
  *
  * GOTCHA (G1-7 area oracle): OCCT represents a nested contour as ONE face with
  * an inner wire, not two faces, and `getSubShapes(handle,'face')` counts faces
@@ -28,6 +28,7 @@ import { getBrepApi } from '@faicad/faijs/brep/handle-bridge'
 import { configureBackends, CONTRACT_VERSION } from '@faicad/faijs/runtime-state'
 import { brepOf } from '@faicad/faijs/shape'
 import { shapeFromGeoms } from '../../src/sketch/faces.js'
+import { interpolateBSpline } from '../../src/sketch/bspline.js'
 import type { SketchGeom } from '../../src/sketch/canonical.js'
 
 beforeAll(async () => {
@@ -427,30 +428,29 @@ describe('InternalFaces port — 9. Three overlapping shapes ', () => {
 // 10. Self-intersecting BSplines
 // ═══════════════════════════════════════════════════════════════════
 
-describe('InternalFaces port — 10. Self-intersecting BSplines (BLOCKED:G1-7', () => {
-  // Self-tangent figure-8 B-spline: the two lobes share an outgoing tangent at
-  // the origin, so the DCEL rotation cannot separate them (see file header).
-  const fig8Poles = [
+describe('InternalFaces port — 10. Self-intersecting BSplines', () => {
+  // Fit points of the upstream figure-8 (interpolated, not poles — see GOTCHA).
+  const fig8FitPoints = [
     { x: 0, y: 0 }, { x: 5, y: 5 }, { x: 10, y: 0 }, { x: 5, y: -5 },
     { x: 0, y: 0 }, { x: -5, y: -5 }, { x: -10, y: 0 }, { x: -5, y: 5 }, { x: 0, y: 0 },
   ]
-  const fig8Knots = [0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 6, 6, 6]
+  const fig8 = interpolateBSpline(fig8FitPoints, 3)
 
-  it.skip('testFigure8BSpline: BLOCKED:G1-7 (self-intersecting contour splitting)', () => {
-    const geoms: SketchGeom[] = [
-      { kind: 'bspline', poles: fig8Poles, knots: fig8Knots, degree: 3 },
-    ]
-    const { faceCount } = buildAndGetFaces(geoms)
+  it('testFigure8BSpline: self-intersecting contour splitting', () => {
+    const geoms: SketchGeom[] = [{ kind: 'bspline', ...fig8 }]
+    const { faceCount, totalArea } = buildAndGetFaces(geoms)
     expect(faceCount).toBe(2)
+    expect(totalArea / 2).toBeCloseTo(71.2865, 3)
   })
 
-  it.skip('testBSplineWithSeparateLine: BLOCKED:G1-7 (self-intersecting contour)', () => {
+  it('testBSplineWithSeparateLine: dangling line pruned, BSpline produces 2 faces', () => {
     const geoms: SketchGeom[] = [
-      { kind: 'bspline', poles: fig8Poles, knots: fig8Knots, degree: 3 },
+      { kind: 'bspline', ...fig8 },
       { kind: 'line', x1: 50, y1: 0, x2: 60, y2: 0 },
     ]
-    const { faceCount } = buildAndGetFaces(geoms)
+    const { faceCount, totalArea } = buildAndGetFaces(geoms)
     expect(faceCount).toBe(2)
+    expect(totalArea).toBeCloseTo(142.5731, 3)
   })
 })
 

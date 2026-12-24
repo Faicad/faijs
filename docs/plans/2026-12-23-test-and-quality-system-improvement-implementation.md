@@ -178,6 +178,12 @@
   - DCEL 半边遍历用**出/入切线角**而非弦方向排序（同端点双弧的弦方向退化），顺时针最近规则枚举左侧最小面；有符号面积用 Green 定理精确积分（含圆弧贡献，弦 shoelace 对双弧月牙退化为 0）。
   - 仅当存在严格内部横穿交点或最小面数与端点链结果不同时启用；无交叠草图保持 `extractContours` + `organiseBlueprints` 的精确孔、曲线与命名语义。
 - `packages/core/src/sketch/faces.ts` 的 `shapeFromGeoms` 接入 `extractArrangementContours(freeGeoms) ?? extractContours(freeGeoms)`。
-- `packages/core/test/sketch/internal-faces-port.test.ts`：15 个 `BLOCKED:G1-7` 用例转绿（两圆交叠 3 面 89.46/224.70/224.70、两矩形 75/25/75、对角线 50/50、十字 5 面、三方/四方交叠等），并按解析真值校正 3 个嵌套用例的移植期望（GOTCHA：OCCT 带孔轮廓是 1 个 face + inner wire，面积为外轮廓减孔面积，非 2 个 face / 未扣孔面积）。`scripts/skipped-tests-baseline.json` 的 `maxSkipCount` 从 72 收紧到 **57**（17 G1-7 中 15 个转绿，2 个 fig8 自相切 B 样条与 11 个 G3-5 空体命名用例如实保留）。
-- **未解决（如实保留）**：`testFigure8BSpline` / `testBSplineWithSeparateLine` 的 8 字 B 样条在原点自相切，4 价节点上两瓣出射切线角重合，DCEL 旋转将两瓣串成一个 36 段自切环而非 2 个面；G3-5 的 11 项元素命名仍待拓扑命名能力补齐，均不得移出 skip 台账。
+- `packages/core/test/sketch/internal-faces-port.test.ts`：15 个 `BLOCKED:G1-7` 用例转绿（两圆交叠 3 面 89.46/224.70/224.70、两矩形 75/25/75、对角线 50/50、十字 5 面、三方/四方交叠等），并按解析真值校正 3 个嵌套用例的移植期望（GOTCHA：OCCT 带孔轮廓是 1 个 face + inner wire，面积为外轮廓减孔面积，非 2 个 face / 未扣孔面积）。`scripts/skipped-tests-baseline.json` 的 `maxSkipCount` 从 72 收紧到 **57**（17 G1-7 中 15 个转绿；余 2 个 fig8 用例与 11 个 G3-5 空体命名用例保留，fig8 根因更正见 §14）。
+- **未解决（如实保留）**：G3-5 的 11 项元素命名仍待拓扑命名能力补齐，不得移出 skip 台账；2 个 fig8 用例当时归因于 DCEL 切线角重合，后经上游源码核对推翻（见 §14）。
 - 验证：`test/sketch/` 全目录 48 文件 638 通过 / 41 skip；`packages/tests/faijs` 草图相关 4 文件 53 通过 / 1 skip；`typecheck-all` 13/13 绿；`npm run lint` 0 error；`check-skips` 57/57 绿。
+
+## 14. P2-4 增量：fig8 B 样条移植 fixture 修正与 skip 57→55
+
+- **根因更正（推翻 §13 的 DCEL 切线角诊断）**：上游 `../FreeCAD/src/Mod/Sketcher/SketcherTests/TestSketchInternalFaces.py:59-76` 的 `add_figure8_bspline` 调用 `Part.BSplineCurve().interpolate(pts)`，9 个点是**插值拟合点**而非极点；移植测试误把它们当作显式 poles/knots 构造 clamped B 样条，得到的是单瓣非自交闭合曲线（36 段、1 面），与 DCEL 旋转无关。
+- `packages/core/test/sketch/internal-faces-port.test.ts` 改用 `interpolateBSpline(fig8FitPoints, 3)` 复现真实 8 字曲线（经过原点 3 次，两瓣各 18 段）；两处 `it.skip` 转绿并补精确面积断言（每瓣 71.2865，总 142.5731，均满足上游 `Area > 1.0`），文件头加 `GOTCHA (G1-7 B-spline fixture)`。`scripts/skipped-tests-baseline.json` 的 `maxSkipCount` 从 57 收紧到 **55**（仅余 11 个 G3-5 命名 + 其余 44 处既有 skip）。
+- 验证：`internal-faces-port.test.ts` 45 用例 34 通过 / 11 skip；`check-skips` 55/55 绿。
