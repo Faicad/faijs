@@ -31,6 +31,7 @@ import { solveSketch, type SolveSketchOptions } from './solve.js'
 import type { SketchSolver } from './solver.js'
 import { toFreeCadGeoms } from './project.js'
 import { chainOpenSegments, extractContours } from './contour.js'
+import { extractArrangementContours } from './arrangement.js'
 
 /** 坐标上报保留 6 位：断点坐标是给作者改代码用的，不需要机器精度。 */
 function coord(v: number): string {
@@ -137,7 +138,10 @@ export function shapeFromGeoms(
   diagnose = false,
 ): Shape {
   const freeGeoms = toFreeCadGeoms(geoms)
-  const contours = extractContours(freeGeoms)
+  // G1-7: overlapping / subdivided sketches need planar arrangement (split at
+  // crossings and internal edges). Non-crossing sketches keep the endpoint
+  // chaining path, which preserves exact holes, curve fidelity and naming.
+  const contours = extractArrangementContours(freeGeoms) ?? extractContours(freeGeoms)
   // A3 (D3 (b)): the placement hand-off goes through the SAME shared
   // placement core (`buildSketchOnPlaneWith`) for both named planes and
   // explicit frames — the contours land on the target plane in one step.

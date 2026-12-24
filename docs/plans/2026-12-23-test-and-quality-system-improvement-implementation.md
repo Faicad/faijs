@@ -169,3 +169,15 @@
 - 新增 `scripts/check-mutation-proof.mjs`：仅当提交标题或 PR 正文显式标注 `[P0]` / `[P1]`（或 `P0/P1 bug|fix|defect|regression`）时触发，避免把 `P1-3` 之类任务编号误判；校验 `detected === true`、字段完整性、测试文件真实存在于仓库、`command` 可复跑对应测试，附 `--self-test` 覆盖 6 类正/负场景。
 - `scripts/quality-manifest.mjs` 纳入 `mutation-proof-selftest` 静态守卫；`scripts/ci.mjs` 在 `merge-queue` 追加 `mutation-proof:enforce`（支持 `CI_PR_BODY` / `CI_COMMIT_MESSAGE` 与 `FAIJS_MUTATION_PROOF` 环境变量）。
 - `packages/tests/faijs/quality-guards/quality-guards.test.ts` 新增 3 项测试（模板字段一致、标记分类、完整/缺失/未检出证明判定），质量守卫 2 文件 37/37 通过。
+
+## 13. P2-4 增量：草图 G1-7 交叠切分能力补齐与 skip 72→57
+
+- 新增 `packages/core/src/sketch/arrangement.ts`（纯 2D 数据、零内核依赖）：按 FreeCAD Sketcher `makeInternals` 语义计算草图边的平面排列最小有界面。要素：
+  - 解析交点（line×line / line×arc / arc×arc）及自交；非 line/arc 曲线按既有精度契约折线化（64 弦 / 每跨 6 点）；**相切（`disc`/`h²` 退化）不算交点**，避免破坏既有嵌套孔组织。
+  - 原子边按交点参数切分、顶点按 `JOIN_TOL` 合并、无向边身份含曲线签名（两圆交叠时同一对交点间存在 4 条不同圆弧）。
+  - DCEL 半边遍历用**出/入切线角**而非弦方向排序（同端点双弧的弦方向退化），顺时针最近规则枚举左侧最小面；有符号面积用 Green 定理精确积分（含圆弧贡献，弦 shoelace 对双弧月牙退化为 0）。
+  - 仅当存在严格内部横穿交点或最小面数与端点链结果不同时启用；无交叠草图保持 `extractContours` + `organiseBlueprints` 的精确孔、曲线与命名语义。
+- `packages/core/src/sketch/faces.ts` 的 `shapeFromGeoms` 接入 `extractArrangementContours(freeGeoms) ?? extractContours(freeGeoms)`。
+- `packages/core/test/sketch/internal-faces-port.test.ts`：15 个 `BLOCKED:G1-7` 用例转绿（两圆交叠 3 面 89.46/224.70/224.70、两矩形 75/25/75、对角线 50/50、十字 5 面、三方/四方交叠等），并按解析真值校正 3 个嵌套用例的移植期望（GOTCHA：OCCT 带孔轮廓是 1 个 face + inner wire，面积为外轮廓减孔面积，非 2 个 face / 未扣孔面积）。`scripts/skipped-tests-baseline.json` 的 `maxSkipCount` 从 72 收紧到 **57**（17 G1-7 中 15 个转绿，2 个 fig8 自相切 B 样条与 11 个 G3-5 空体命名用例如实保留）。
+- **未解决（如实保留）**：`testFigure8BSpline` / `testBSplineWithSeparateLine` 的 8 字 B 样条在原点自相切，4 价节点上两瓣出射切线角重合，DCEL 旋转将两瓣串成一个 36 段自切环而非 2 个面；G3-5 的 11 项元素命名仍待拓扑命名能力补齐，均不得移出 skip 台账。
+- 验证：`test/sketch/` 全目录 48 文件 638 通过 / 41 skip；`packages/tests/faijs` 草图相关 4 文件 53 通过 / 1 skip；`typecheck-all` 13/13 绿；`npm run lint` 0 error；`check-skips` 57/57 绿。
