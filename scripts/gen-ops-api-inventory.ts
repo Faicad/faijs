@@ -281,8 +281,9 @@ const DERIVED_GROUP: Record<string, string> = {
   locate: '变换',
   offset: '变换',
   // 特征类：输入几何 → 新几何
-  // 结构类：复合体/容器的子件选取（2026-12-23：FCStd CompoundFilter.items）
-  child: '结构',
+  // 结构类：复合体/容器的子件列表（2026-12-23：FCStd CompoundFilter.items；
+  // 2026-12-24：改名 childShapes 对齐 FreeCAD Shape.childShapes() 签名）
+  childShapes: '结构',
   fuse: '特征',
   complexExtrude: '特征',
   twistExtrude: '特征',

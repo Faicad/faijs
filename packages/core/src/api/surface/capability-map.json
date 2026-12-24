@@ -1,6 +1,6 @@
 {
   "generatedBy": "packages/core/scripts/gen-capability-map.ts",
-  "count": 34,
+  "count": 35,
   "entries": [
     {
       "op": "torus",
@@ -23,7 +23,7 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
-            "../brep/handle-bridge.ts#getBrepApi",
+            "../brep/handle-bridge.ts#getOcctBrepApi",
             "brep-operations/brepHelpers.ts#rotationZTo",
             "primitiveFns.ts#translated",
             "../result/result.ts#ok",
@@ -38,11 +38,11 @@
           "calls": []
         },
         {
-          "fn": "getBrepApi",
+          "fn": "getOcctBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#getBrepApi"
           ]
         },
         {
@@ -66,26 +66,11 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
+          "fn": "getBrepApi",
+          "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
-          "fn": "getRuntimeState",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         }
       ]
@@ -127,7 +112,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -168,15 +153,6 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -189,14 +165,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -235,7 +203,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -268,15 +236,6 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -289,14 +248,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -431,7 +382,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -472,15 +423,6 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -493,14 +435,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -512,7 +446,7 @@
       "kernelMethods": [
         "makeHelixWire",
         "release",
-        "sweepPipeShell"
+        "sweepOriented"
       ],
       "trace": [
         {
@@ -521,7 +455,7 @@
           "methods": [
             "makeHelixWire",
             "release",
-            "sweepPipeShell"
+            "sweepOriented"
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
@@ -547,7 +481,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -588,15 +522,6 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -609,14 +534,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -658,7 +575,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -691,15 +608,6 @@
           "calls": []
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -712,14 +620,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -760,7 +660,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -793,15 +693,6 @@
           "calls": []
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -814,14 +705,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -862,7 +745,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -895,15 +778,6 @@
           "calls": []
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -916,14 +790,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -938,7 +804,8 @@
         "isSolid",
         "release",
         "sew",
-        "sewAndSolidify"
+        "sewAndSolidify",
+        "unifySameDomain"
       ],
       "trace": [
         {
@@ -950,11 +817,12 @@
             "isSolid",
             "release",
             "sew",
-            "sewAndSolidify"
+            "sewAndSolidify",
+            "unifySameDomain"
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
-            "../brep/handle-bridge.ts#getBrepApi",
+            "../brep/handle-bridge.ts#getOcctBrepApi",
             "brep-operations/brepHelpers.ts#brepHandleOf",
             "roofFns.ts#extractPolygon",
             "../result/result.ts#err",
@@ -972,11 +840,11 @@
           "calls": []
         },
         {
-          "fn": "getBrepApi",
+          "fn": "getOcctBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#getBrepApi"
           ]
         },
         {
@@ -1020,12 +888,11 @@
           "calls": []
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
+          "fn": "getBrepApi",
+          "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -1049,14 +916,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -1066,8 +925,10 @@
       "sourceFile": "brep-operations/compoundFns.ts",
       "sourceFn": "drillBrep",
       "kernelMethods": [
+        "common",
         "cut",
         "getBoundingBox",
+        "getVolume",
         "release"
       ],
       "trace": [
@@ -1087,7 +948,10 @@
             "../result/errors.ts#validationError",
             "compoundFns.ts#vecIsZero",
             "compoundFns.ts#vecNormalize",
+            "up-to.ts#normalizeUpToTarget",
+            "up-to.ts#resolveUpToPlane",
             "compoundFns.ts#cylinderAt",
+            "up-to.ts#trimToPlane",
             "../result/result.ts#ok",
             "../result/errors.ts#kernelError"
           ]
@@ -1103,7 +967,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -1130,6 +994,41 @@
           ]
         },
         {
+          "fn": "normalizeUpToTarget",
+          "file": "up-to.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
+          "fn": "resolveUpToPlane",
+          "file": "up-to.ts",
+          "methods": [],
+          "calls": [
+            "up-to.ts#assertPlanarUpToTarget",
+            "../topology/naming/index.ts#TopoRefError",
+            "selectors-to-refs.ts#resolveSelectorToFaceRefs",
+            "../shape.ts#brepOf",
+            "up-to.ts#resolveNextFacePlane",
+            "../brep/brep-utils.ts#getSolidBoundingBox",
+            "../math3d/index.ts#Vec3"
+          ]
+        },
+        {
+          "fn": "trimToPlane",
+          "file": "up-to.ts",
+          "methods": [
+            "common",
+            "getVolume",
+            "release"
+          ],
+          "calls": [
+            "../math3d/index.ts#Vec3",
+            "up-to.ts#farSideBox",
+            "../brep/brep-utils.ts#getSolidBoundingBox",
+            "up-to.ts#bboxDiag"
+          ]
+        },
+        {
           "fn": "ok",
           "file": "../result/result.ts",
           "methods": [],
@@ -1144,15 +1043,6 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -1161,18 +1051,18 @@
           ]
         },
         {
+          "fn": "getSolidBoundingBox",
+          "file": "../brep/brep-utils.ts",
+          "methods": [
+            "getBoundingBox"
+          ],
+          "calls": []
+        },
+        {
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -1184,6 +1074,7 @@
       "kernelMethods": [
         "cut",
         "extrude",
+        "getBoundingBox",
         "release",
         "translate"
       ],
@@ -1207,9 +1098,13 @@
             "../result/result.ts#isErr",
             "compoundFns.ts#faceNormalAt",
             "compoundFns.ts#faceCenterAt",
-            "compoundFns.ts#profileToFace",
             "compoundFns.ts#vecNormalize",
+            "up-to.ts#resolveUpToPlane",
+            "up-to.ts#normalizeUpToTarget",
+            "compoundFns.ts#profileToFace",
             "compoundFns.ts#vecScale",
+            "compoundFns.ts#solidVolume",
+            "compoundFns.ts#volumeGuard",
             "../result/result.ts#ok",
             "../result/errors.ts#kernelError"
           ]
@@ -1225,7 +1120,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -1258,6 +1153,34 @@
           "calls": []
         },
         {
+          "fn": "resolveUpToPlane",
+          "file": "up-to.ts",
+          "methods": [],
+          "calls": [
+            "up-to.ts#assertPlanarUpToTarget",
+            "../topology/naming/index.ts#TopoRefError",
+            "selectors-to-refs.ts#resolveSelectorToFaceRefs",
+            "../shape.ts#brepOf",
+            "up-to.ts#resolveNextFacePlane",
+            "../brep/brep-utils.ts#getSolidBoundingBox",
+            "../math3d/index.ts#Vec3"
+          ]
+        },
+        {
+          "fn": "normalizeUpToTarget",
+          "file": "up-to.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
+          "fn": "volumeGuard",
+          "file": "brep-operations/compoundFns.ts",
+          "methods": [],
+          "calls": [
+            "../result/errors.ts#validationError"
+          ]
+        },
+        {
           "fn": "ok",
           "file": "../result/result.ts",
           "methods": [],
@@ -1272,15 +1195,6 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -1289,18 +1203,18 @@
           ]
         },
         {
+          "fn": "getSolidBoundingBox",
+          "file": "../brep/brep-utils.ts",
+          "methods": [
+            "getBoundingBox"
+          ],
+          "calls": []
+        },
+        {
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -1338,6 +1252,8 @@
             "compoundFns.ts#profileToFace",
             "compoundFns.ts#vecNormalize",
             "compoundFns.ts#vecScale",
+            "compoundFns.ts#solidVolume",
+            "compoundFns.ts#volumeGuard",
             "../result/result.ts#ok",
             "../result/errors.ts#kernelError"
           ]
@@ -1353,7 +1269,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -1386,6 +1302,14 @@
           "calls": []
         },
         {
+          "fn": "volumeGuard",
+          "file": "brep-operations/compoundFns.ts",
+          "methods": [],
+          "calls": [
+            "../result/errors.ts#validationError"
+          ]
+        },
+        {
           "fn": "ok",
           "file": "../result/result.ts",
           "methods": [],
@@ -1397,15 +1321,6 @@
           "methods": [],
           "calls": [
             "errors.ts#makeError"
-          ]
-        },
-        {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
           ]
         },
         {
@@ -1421,14 +1336,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -1473,7 +1380,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -1514,15 +1421,6 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -1535,14 +1433,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -1561,7 +1451,6 @@
           "fn": "rectangularPatternBrep",
           "file": "brep-operations/patternFns.ts",
           "methods": [
-            "fuseAll",
             "release",
             "translate"
           ],
@@ -1573,7 +1462,8 @@
             "../result/errors.ts#validationError",
             "../result/result.ts#ok",
             "patternFns.ts#vecIsZero",
-            "patternFns.ts#vecNormalize"
+            "patternFns.ts#vecNormalize",
+            "../brep/fuse-groups.ts#fuseAllInGroups"
           ]
         },
         {
@@ -1587,7 +1477,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -1620,13 +1510,13 @@
           "calls": []
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
+          "fn": "fuseAllInGroups",
+          "file": "../brep/fuse-groups.ts",
+          "methods": [
+            "fuseAll",
+            "release"
+          ],
+          "calls": []
         },
         {
           "fn": "brepOf",
@@ -1641,14 +1531,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -1689,7 +1571,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -1732,29 +1614,6 @@
           "calls": [
             "errors.ts#makeError"
           ]
-        },
-        {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
-          "fn": "getRuntimeState",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -1779,7 +1638,7 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
-            "../brep/handle-bridge.ts#getBrepApi",
+            "../brep/handle-bridge.ts#getOcctBrepApi",
             "../result/result.ts#err",
             "../result/errors.ts#validationError",
             "../result/errors.ts#kernelError",
@@ -1793,11 +1652,11 @@
           "calls": []
         },
         {
-          "fn": "getBrepApi",
+          "fn": "getOcctBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#getBrepApi"
           ]
         },
         {
@@ -1829,26 +1688,11 @@
           "calls": []
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
+          "fn": "getBrepApi",
+          "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
-          "fn": "getRuntimeState",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         }
       ]
@@ -1874,7 +1718,7 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
-            "../brep/handle-bridge.ts#getBrepApi",
+            "../brep/handle-bridge.ts#getOcctBrepApi",
             "../result/result.ts#ok",
             "../result/result.ts#err",
             "../result/errors.ts#kernelError"
@@ -1887,11 +1731,11 @@
           "calls": []
         },
         {
-          "fn": "getBrepApi",
+          "fn": "getOcctBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#getBrepApi"
           ]
         },
         {
@@ -1915,26 +1759,11 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
+          "fn": "getBrepApi",
+          "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
-          "fn": "getRuntimeState",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         }
       ]
@@ -1956,7 +1785,7 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
-            "../brep/handle-bridge.ts#getBrepApi",
+            "../brep/handle-bridge.ts#getOcctBrepApi",
             "primitiveFns.ts#translated",
             "../result/result.ts#ok",
             "../result/result.ts#err",
@@ -1970,11 +1799,11 @@
           "calls": []
         },
         {
-          "fn": "getBrepApi",
+          "fn": "getOcctBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#getBrepApi"
           ]
         },
         {
@@ -1998,26 +1827,11 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
+          "fn": "getBrepApi",
+          "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
-          "fn": "getRuntimeState",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         }
       ]
@@ -2044,6 +1858,8 @@
             "../brep/handle-bridge.ts#getBrepApi",
             "../result/result.ts#err",
             "../result/errors.ts#validationError",
+            "../shape.ts#planeNormalOf",
+            "internal/plane-normal-hint.ts#rotateHintAxis",
             "../brep/engine/native-history.ts#hasNativeHistory",
             "../brep/face-evolution.ts#rotateWithHashEvolution",
             "../result/result.ts#ok",
@@ -2071,7 +1887,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -2086,6 +1902,22 @@
           "methods": [],
           "calls": [
             "errors.ts#makeError"
+          ]
+        },
+        {
+          "fn": "planeNormalOf",
+          "file": "../shape.ts",
+          "methods": [],
+          "calls": [
+            "../runtime-state.ts#getRuntimeState"
+          ]
+        },
+        {
+          "fn": "rotateHintAxis",
+          "file": "internal/plane-normal-hint.ts",
+          "methods": [],
+          "calls": [
+            "plane-normal-hint.ts#normalize3"
           ]
         },
         {
@@ -2140,6 +1972,12 @@
           ]
         },
         {
+          "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
           "fn": "getBackends",
           "file": "../runtime-state.ts",
           "methods": [],
@@ -2152,9 +1990,7 @@
           "fn": "getFaceHashes",
           "file": "../brep/face-evolution.ts",
           "methods": [],
-          "calls": [
-            "face-evolution.ts#getFaceHashes"
-          ]
+          "calls": []
         },
         {
           "fn": "decodeHashEvolution",
@@ -2169,12 +2005,6 @@
           "calls": [
             "face-evolution.ts#getFaceHashes"
           ]
-        },
-        {
-          "fn": "getRuntimeState",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": []
         },
         {
           "fn": "configureBackends",
@@ -2206,6 +2036,8 @@
             "internal/dual-form-args.ts#resolveArgs",
             "../brep/handle-bridge.ts#getBrepApi",
             "brep-operations/brepHelpers.ts#brepHandleOf",
+            "../shape.ts#planeNormalOf",
+            "internal/plane-normal-hint.ts#mirrorHint",
             "../brep/engine/native-history.ts#hasNativeHistory",
             "../brep/face-evolution.ts#mirrorWithHashEvolution",
             "../result/result.ts#ok",
@@ -2225,7 +2057,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -2235,6 +2067,22 @@
           "calls": [
             "brepHelpers.ts#brepHandleOf",
             "../shape.ts#brepOf"
+          ]
+        },
+        {
+          "fn": "planeNormalOf",
+          "file": "../shape.ts",
+          "methods": [],
+          "calls": [
+            "../runtime-state.ts#getRuntimeState"
+          ]
+        },
+        {
+          "fn": "mirrorHint",
+          "file": "internal/plane-normal-hint.ts",
+          "methods": [],
+          "calls": [
+            "plane-normal-hint.ts#normalize3"
           ]
         },
         {
@@ -2287,6 +2135,20 @@
           ]
         },
         {
+          "fn": "brepOf",
+          "file": "../shape.ts",
+          "methods": [],
+          "calls": [
+            "../runtime-state.ts#getRuntimeState"
+          ]
+        },
+        {
+          "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
           "fn": "getBackends",
           "file": "../runtime-state.ts",
           "methods": [],
@@ -2296,20 +2158,10 @@
           ]
         },
         {
-          "fn": "brepOf",
-          "file": "../shape.ts",
-          "methods": [],
-          "calls": [
-            "../runtime-state.ts#getRuntimeState"
-          ]
-        },
-        {
           "fn": "getFaceHashes",
           "file": "../brep/face-evolution.ts",
           "methods": [],
-          "calls": [
-            "face-evolution.ts#getFaceHashes"
-          ]
+          "calls": []
         },
         {
           "fn": "decodeHashEvolution",
@@ -2324,12 +2176,6 @@
           "calls": [
             "face-evolution.ts#getFaceHashes"
           ]
-        },
-        {
-          "fn": "getRuntimeState",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": []
         },
         {
           "fn": "configureBackends",
@@ -2376,7 +2222,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -2409,15 +2255,6 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -2430,14 +2267,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -2493,7 +2322,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -2531,15 +2360,6 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "isSimilarityAffine",
           "file": "../brep/brep-ops.ts",
           "methods": [],
@@ -2558,14 +2378,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -2606,7 +2418,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -2639,15 +2451,6 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -2660,14 +2463,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -2710,7 +2505,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -2752,15 +2547,6 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -2786,14 +2572,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         },
         {
           "fn": "validationError",
@@ -2856,6 +2634,92 @@
         {
           "fn": "vecLengthSq",
           "file": "geom-types/vecOps.ts",
+          "methods": [],
+          "calls": []
+        }
+      ]
+    },
+    {
+      "op": "childShapes",
+      "source": "brep-operations/childFns.ts#childShapesBrep",
+      "sourceFile": "brep-operations/childFns.ts",
+      "sourceFn": "childShapesBrep",
+      "kernelMethods": [
+        "getSubShapes",
+        "shapeType"
+      ],
+      "trace": [
+        {
+          "fn": "childShapesBrep",
+          "file": "brep-operations/childFns.ts",
+          "methods": [
+            "getSubShapes",
+            "shapeType"
+          ],
+          "calls": [
+            "internal/dual-form-args.ts#resolveArgs",
+            "../result/result.ts#err",
+            "../result/errors.ts#kernelError",
+            "brep-operations/brepHelpers.ts#brepHandleOf",
+            "../brep/handle-bridge.ts#getBrepApi",
+            "childFns.ts#directChildKinds",
+            "../result/result.ts#ok"
+          ]
+        },
+        {
+          "fn": "resolveArgs",
+          "file": "internal/dual-form-args.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
+          "fn": "err",
+          "file": "../result/result.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
+          "fn": "kernelError",
+          "file": "../result/errors.ts",
+          "methods": [],
+          "calls": [
+            "errors.ts#makeError"
+          ]
+        },
+        {
+          "fn": "brepHandleOf",
+          "file": "brep-operations/brepHelpers.ts",
+          "methods": [],
+          "calls": [
+            "brepHelpers.ts#brepHandleOf",
+            "../shape.ts#brepOf"
+          ]
+        },
+        {
+          "fn": "getBrepApi",
+          "file": "../brep/handle-bridge.ts",
+          "methods": [],
+          "calls": [
+            "handle-bridge.ts#rawKernelOrNull"
+          ]
+        },
+        {
+          "fn": "ok",
+          "file": "../result/result.ts",
+          "methods": [],
+          "calls": []
+        },
+        {
+          "fn": "brepOf",
+          "file": "../shape.ts",
+          "methods": [],
+          "calls": [
+            "../runtime-state.ts#getRuntimeState"
+          ]
+        },
+        {
+          "fn": "getRuntimeState",
+          "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
         }
@@ -2972,7 +2836,7 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -3013,15 +2877,6 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "brepOf",
           "file": "../shape.ts",
           "methods": [],
@@ -3034,14 +2889,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -3063,6 +2910,7 @@
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
             "brep-operations/brepHelpers.ts#brepHandleOf",
+            "topologyFns.ts#parseOffsetParams",
             "../result/result.ts#err",
             "../result/errors.ts#validationError",
             "../brep/handle-bridge.ts#getBrepApi",
@@ -3107,16 +2955,14 @@
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
           "fn": "getFaceHashes",
           "file": "../brep/face-evolution.ts",
           "methods": [],
-          "calls": [
-            "face-evolution.ts#getFaceHashes"
-          ]
+          "calls": []
         },
         {
           "fn": "decodeEvolution",
@@ -3149,27 +2995,10 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
           "fn": "getRuntimeState",
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -3226,7 +3055,7 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
-            "../brep/handle-bridge.ts#getBrepApi",
+            "../brep/handle-bridge.ts#getOcctBrepApi",
             "brep-operations/brepHelpers.ts#brepHandleOf",
             "../result/result.ts#err",
             "../result/errors.ts#validationError",
@@ -3249,11 +3078,11 @@
           ]
         },
         {
-          "fn": "getBrepApi",
+          "fn": "getOcctBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#getBrepApi"
           ]
         },
         {
@@ -3285,20 +3114,11 @@
           "calls": []
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
+          "fn": "getBrepApi",
+          "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
-          ]
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         }
       ]
@@ -3405,7 +3225,7 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
-            "../brep/handle-bridge.ts#getBrepApi",
+            "../brep/handle-bridge.ts#getOcctBrepApi",
             "brep-operations/brepHelpers.ts#brepHandleOf",
             "../result/result.ts#ok",
             "../occt-kernel/occtKernel.ts#getOcctKernel",
@@ -3422,11 +3242,11 @@
           "calls": []
         },
         {
-          "fn": "getBrepApi",
+          "fn": "getOcctBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#getBrepApi"
           ]
         },
         {
@@ -3454,7 +3274,7 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
-            "../brep/handle-bridge.ts#getBrepApi",
+            "../brep/handle-bridge.ts#getOcctBrepApi",
             "brep-operations/brepHelpers.ts#brepHandleOf",
             "../result/result.ts#err",
             "../result/errors.ts#validationError",
@@ -3463,12 +3283,11 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
+          "fn": "getBrepApi",
+          "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -3506,14 +3325,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -3534,7 +3345,7 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
-            "../brep/handle-bridge.ts#getBrepApi",
+            "../brep/handle-bridge.ts#getOcctBrepApi",
             "../result/result.ts#ok",
             "brep-operations/brepHelpers.ts#brepHandleOf",
             "../result/result.ts#err",
@@ -3548,11 +3359,11 @@
           "calls": []
         },
         {
-          "fn": "getBrepApi",
+          "fn": "getOcctBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#getBrepApi"
           ]
         },
         {
@@ -3585,12 +3396,11 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
+          "fn": "getBrepApi",
+          "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -3606,14 +3416,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },
@@ -3638,7 +3440,7 @@
           ],
           "calls": [
             "internal/dual-form-args.ts#resolveArgs",
-            "../brep/handle-bridge.ts#getBrepApi",
+            "../brep/handle-bridge.ts#getOcctBrepApi",
             "brep-operations/brepHelpers.ts#brepHandleOf",
             "../result/result.ts#err",
             "../result/errors.ts#validationError",
@@ -3653,11 +3455,11 @@
           "calls": []
         },
         {
-          "fn": "getBrepApi",
+          "fn": "getOcctBrepApi",
           "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "../runtime-state.ts#getBackends"
+            "handle-bridge.ts#getBrepApi"
           ]
         },
         {
@@ -3698,12 +3500,11 @@
           ]
         },
         {
-          "fn": "getBackends",
-          "file": "../runtime-state.ts",
+          "fn": "getBrepApi",
+          "file": "../brep/handle-bridge.ts",
           "methods": [],
           "calls": [
-            "runtime-state.ts#getRuntimeState",
-            "runtime-state.ts#configureBackends"
+            "handle-bridge.ts#rawKernelOrNull"
           ]
         },
         {
@@ -3719,14 +3520,6 @@
           "file": "../runtime-state.ts",
           "methods": [],
           "calls": []
-        },
-        {
-          "fn": "configureBackends",
-          "file": "../runtime-state.ts",
-          "methods": [],
-          "calls": [
-            "runtime-state.ts#getRuntimeState"
-          ]
         }
       ]
     },

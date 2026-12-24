@@ -125,6 +125,7 @@ export const CAD_ROLE_VOCAB: readonly CadRoleVocab[] = [
   { op: 'boss', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:boss:<i>'] },
   { op: 'box', kind: 'construct' as CadRoleVocab['kind'], vocab: ['top', 'bottom', 'front', 'back', 'left', 'right'] },
   { op: 'chamfer', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:chamfer:<i>'] },
+  { op: 'childShapes', kind: 'identity' as CadRoleVocab['kind'], vocab: [], note: "1:1，第 i 面 → 第 i 面（零声明）" },
   { op: 'circleArc', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "1D arc has no face role vocabulary", vocab: [] },
   { op: 'circularPattern', kind: 'replicate' as CadRoleVocab['kind'], vocab: [], note: "replica[k]/<原 role> 由框架生成（k=0..-1）" },
   { op: 'clone', kind: 'identity' as CadRoleVocab['kind'], vocab: [], note: "1:1，第 i 面 → 第 i 面（零声明）" },

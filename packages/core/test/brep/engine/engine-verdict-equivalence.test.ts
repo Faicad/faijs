@@ -91,6 +91,8 @@ const HEAD_ENGINE_GATED_BREP_OPS: readonly string[] = [
   'fuse', 'extrude', 'revolve', 'sweep', 'complexExtrude', 'twistExtrude',
   'linearPattern', 'circularPattern', 'gridPattern', 'rectangularPattern', 'thread',
   'split', 'shell', 'offset', 'heal', 'simplify', 'autoHeal', 'fixSelfIntersection',
+  // 2026-12-24：childShapes（原 child，FreeCAD Shape.childShapes() 签名对齐）
+  'childShapes',
 ]
 
 /** HEAD 时 occt 声明的 12 个 `*WithHistory`（`adapters/occt.ts:33-46`，全集）。 */

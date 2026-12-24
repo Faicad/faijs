@@ -2664,18 +2664,19 @@ asm1.solve()
 >
 > 早期文档/示例曾用 `fixedPartId`/`movingPartId`/`faceRowIndex`/`faceId`/`invalid`——这些键在代码中不存在。真实契约是 `fixedPartName`/`movingPartName` + `fixedFace`/`movingFace`（遗留 face_mate）。`faceId` 字段随 §6.2 移除，不再写入。
 
-### 7.2 `child` ✅
+### 7.2 `childShapes` ✅
 
-faijs 无顶层 compound 子件选取；FCStd CompoundFilter.items 需要按序号取件
+faijs 无顶层 compound 子件列表；FCStd CompoundFilter.items 需要按 childShapes 顺序取件
 
 ```js
-child(shape: Shape, index: number): Shape
+childShapes(shape: Shape, cumOri?: boolean, cumLoc?: boolean): Shape[]
 ```
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `shape` | `Shape` | ✅ | 几何输入（Shape） |
-| `index` | `number` | ✅ | 数值 / 选项参数 |
+| `cumOri` | `boolean` |  | 数值 / 选项参数 |
+| `cumLoc` | `boolean` |  | 数值 / 选项参数 |
 
 **异步**。Shape 几何产物（脚本面语句边界 unwrap `Result`，err → 语句失败）。
 
@@ -2683,7 +2684,7 @@ child(shape: Shape, index: number): Shape
 >
 > **平台限定**：仅 `occt` 引擎（缺能力时执行前静态报错，不回退）。
 >
-> 实现：`brep-operations/childFns.ts#childBrep`。
+> 实现：`brep-operations/childFns.ts#childShapesBrep`。
 
 ### 7.3 `compound` ✅
 
@@ -4201,13 +4202,13 @@ const svg = cad.toSVG(box, 'iso')
 | revolve | revolveVec |
 | sweep | simplePipe、sweepFull、sweepPipeShell |
 | complexExtrude | release、sweepPipeShell |
-| twistExtrude | makeHelixWire、release、sweepPipeShell |
+| twistExtrude | makeHelixWire、release、sweepOriented |
 | linearPattern | linearPattern |
 | circularPattern | circularPattern |
 | gridPattern | gridPattern |
-| roof | buildTriFace、fixShape、isSolid、release、sew、sewAndSolidify |
-| drill | cut、getBoundingBox、release |
-| pocket | cut、extrude、release、translate |
+| roof | buildTriFace、fixShape、isSolid、release、sew、sewAndSolidify、unifySameDomain |
+| drill | common、cut、getBoundingBox、getVolume、release |
+| pocket | cut、extrude、getBoundingBox、release、translate |
 | boss | extrude、fuse、release、translate |
 | mirrorJoin | fuse、mirror、release |
 | rectangularPattern | fuseAll、release、translate |
@@ -4221,6 +4222,7 @@ const svg = cad.toSVG(box, 'iso')
 | applyMatrix | generalTransform、transform |
 | locate | locate |
 | section | makeCompound、sectionByPlane |
+| childShapes | getSubShapes、shapeType |
 | split | split |
 | shell | shell |
 | offset | offsetWithHistory |
@@ -4253,7 +4255,7 @@ const svg = cad.toSVG(box, 'iso')
 变换: alignTo / applyMatrix / locate / offset / place / rotate
 特征: boolean / boss / chamfer / circularPattern / clone / complexExtrude / cut / draft / drill / extrude / fillet / filletVariable / fuse / gridPattern / intersect / linearPattern / loft / loftAdvanced / mirror / mirrorJoin / offset2d / pattern / pocket / rectangularPattern / revolve / roof / sectionByPlane / shell / solidFromFaces / split / splitByPlane / subtract / sweepRaw / thicken / twistExtrude / union
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain / unifySameDomain
-结构: child / compound
+结构: childShapes / compound
 查询: area / asset / bboxCenter / bboxMax / bboxMin / booleanDiagnose / bounds3D / centerOfMass / classifyPointOnFace / compareSections / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeCount / edgeRef / explainSelector / faceBySelector / faceCount / faceFrame / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / planeFrame / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / sections / sectionsToJson / shapeType / stepPlacements / subShapeCount / uvFromPoint / vertexCount / vertexPosition / viewCamera / volume
 测量: approximateEdge / approximateFace / edgeDetails / faceDetails / formatBandProfilesSummary / shapeInfo / sliceBandProfiles / volumeCenterOfMass
 布尔: commonCells
@@ -4279,7 +4281,7 @@ BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**�
 | `boss` | 内核历史 | `gen:boss:<i>` |  |
 | `box` | 构造语义 | `top`、`bottom`、`front`、`back`、`left`、`right` |  |
 | `chamfer` | 内核历史 | `gen:chamfer:<i>` |  |
-| `child` | 1:1 恒等 | —（不造新面） | 1:1，第 i 面 → 第 i 面（零声明） |
+| `childShapes` | 1:1 恒等 | —（不造新面） | 1:1，第 i 面 → 第 i 面（零声明） |
 | `circleArc` | 未建模 | —（不造新面） | 1D arc has no face role vocabulary |
 | `circularPattern` | 复制 k 份 | —（不造新面） | replica[k]/<原 role> 由框架生成（k=0..-1） |
 | `clone` | 1:1 恒等 | —（不造新面） | 1:1，第 i 面 → 第 i 面（零声明） |

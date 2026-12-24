@@ -55,7 +55,7 @@ export const SCRIPT_FACE_OPS: readonly ScriptFaceOp[] = [
   { name: 'clone', module: 'topology' },
   { name: 'applyMatrix', module: 'topology' },
   { name: 'locate', module: 'topology', engines: ["occt"] },
-  { name: 'child', module: 'topology', engines: ["occt"] },
+  { name: 'childShapes', module: 'topology', engines: ["occt"] },
   { name: 'split', module: 'topology', engines: ["occt"] },
   { name: 'offset', module: 'topology', engines: ["occt"] },
   { name: 'heal', module: 'topology', engines: ["occt"] },

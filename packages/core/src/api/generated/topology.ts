@@ -20,7 +20,7 @@ import { cloneBrep as __own_cloneBrep } from '../brep-operations/topologyFns'
 import { applyMatrixBrep as __own_applyMatrixBrep } from '../brep-operations/topologyFns'
 import { locateBrep as __own_locateBrep } from '../brep-operations/topologyFns'
 import { sectionBrep as __own_sectionBrep } from '../brep-operations/booleanFns'
-import { childBrep as __own_childBrep } from '../brep-operations/childFns'
+import { childShapesBrep as __own_childShapesBrep } from '../brep-operations/childFns'
 import { splitBrep as __own_splitBrep } from '../brep-operations/booleanFns'
 import { shellBrep as __own_shellBrep } from '../brep-operations/topologyFns'
 import { offsetBrep as __own_offsetBrep } from '../brep-operations/topologyFns'
@@ -133,14 +133,14 @@ export const section = defineOp({
 })
 
 /**
- * child — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
- * child(shape: Shape, index: number): Shape
- * 桥接：defineOp({ brep: __own_childBrep })——core 直连 occt 引擎，
+ * childShapes — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
+ * childShapes(shape: Shape, cumOri?: boolean, cumLoc?: boolean): Shape[]
+ * 桥接：defineOp({ brep: __own_childShapesBrep })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
-export const child = defineOp({
-  brep: __own_childBrep,
-  name: 'child', naming: {"kind":"identity"}, engines: ["occt"], argNames: ["shape","index"], paramDims: {},
+export const childShapes = defineOp({
+  brep: __own_childShapesBrep,
+  name: 'childShapes', naming: {"kind":"identity"}, engines: ["occt"], argNames: ["shape","cumOri","cumLoc"], paramDims: {},
 })
 
 /**

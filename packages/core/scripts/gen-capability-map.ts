@@ -260,7 +260,7 @@ function buildImportInfo(fileAbs: string): ImportInfo {
     const base = path.resolve(dir, spec)
     const candidates = spec.endsWith('.js')
       ? [base.slice(0, -3) + '.ts']
-      : [base + '.ts', base, path.join(base, 'index.ts')]
+      : [base + '.ts', path.join(base, 'index.ts'), base]
     for (const c of candidates) if (fs.existsSync(c)) return c
     return null
   }

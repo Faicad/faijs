@@ -3238,14 +3238,16 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: '返回 Face 子形状产物，faijs 整件面不承载，skip',
   },
   {
-    // 2026-12-23（fixtures/qq CompoundFilter）：按序号取 compound 顶层子件。
-    // FreeCAD Shape.childShapes() 顺序、0 起；同质复合体（Split/Fragments 产物）
-    // 按类型优先级枚举。occt-wasm 无顶层 children 迭代，故 core 自有实现。
-    name: 'child', source: 'brep-operations/childFns.ts#childBrep', kind: 'brep-op', engines: ['occt'],
+    // 2026-12-23（fixtures/qq CompoundFilter）：取 compound 顶层子件。
+    // 签名与 FreeCAD Part.Shape.childShapes(cumOri = true, cumLoc = true) 一致，
+    // 返回全部直接子件的列表（按序号取件 = childShapes(shape)[index]，调用方职责）。
+    // 同质复合体（Split/Fragments 产物）按类型优先级枚举，顺序与 FreeCAD 一致。
+    // occt-wasm 无顶层 children 迭代，故 core 自有实现。
+    name: 'childShapes', source: 'brep-operations/childFns.ts#childShapesBrep', kind: 'brep-op', engines: ['occt'],
     geometryArgs: [0], returnsResult: true,
-    args: 'child(shape: Shape, index: number): Shape',
-    reason: 'faijs 无顶层 compound 子件选取；FCStd CompoundFilter.items 需要按序号取件',
-    params: ['shape', 'index'], formClass: 'A',
+    args: 'childShapes(shape: Shape, cumOri?: boolean, cumLoc?: boolean): Shape[]',
+    reason: 'faijs 无顶层 compound 子件列表；FCStd CompoundFilter.items 需要按 childShapes 顺序取件',
+    params: ['shape', 'cumOri', 'cumLoc'], formClass: 'A',
     scriptFace: true,
     naming: { kind: 'identity' },
   },  {
