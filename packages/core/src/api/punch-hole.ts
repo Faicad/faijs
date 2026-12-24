@@ -250,7 +250,7 @@ export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: P
         y: cy + (p.y - cy) * s - n.y * depth,
         z: cz + (p.z - cz) * s - n.z * depth,
       }))
-      const endEdges = endPoints.map((p, i) => {
+      const endEdges = endPoints.map((_p, i) => {
         const a = endPoints[i]!
         const b = endPoints[(i + 1) % endPoints.length]!
         return kernel.makeLineEdge(a, b) as never

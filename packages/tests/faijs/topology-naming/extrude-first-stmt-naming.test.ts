@@ -33,7 +33,7 @@ const BOX_THEN_SKETCH_EXTRUDE = `
   let part0 = cad.extrude(sk0, { length: 10, normal: [0, -1, 0] })
 `
 
-function faceRolesOf(runtime: CadRuntime, result: ExecutionResult, part: string): string[] {
+function faceRolesOf(_runtime: CadRuntime, result: ExecutionResult, part: string): string[] {
   const p0 = asPartName(part)
   const naming = result.naming?.get(p0)
   if (!naming) throw new Error(`[D13] ${part} has no naming entry`)

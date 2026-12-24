@@ -157,6 +157,15 @@ for (const name of readdirSync(join(ROOT, 'packages'))) {
   walkSrc(join(pkgDir, 'src'), pkgName, keys, `packages/${name}`)
 }
 
+// P1-1 防回退：src 的 noUnusedLocals/Parameters 必须在共享 base 中开启
+// （仅文档示例 tsconfig.host.json 显式豁免，避免文档片段误报）。
+const baseTsconfig = JSON.parse(readFileSync(join(ROOT, 'tsconfig.base.json'), 'utf-8'))
+for (const key of ['noUnusedLocals', 'noUnusedParameters']) {
+  if (baseTsconfig.compilerOptions?.[key] !== true) {
+    violations.push(`tsconfig.base.json compilerOptions.${key} must be true (P1-1 anti-regression)`)
+  }
+}
+
 if (violations.length > 0) {
   console.error(`check-tsconfig-paths: ${violations.length} violation(s)`)
   for (const v of violations) console.error('  ' + v)

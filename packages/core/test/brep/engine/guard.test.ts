@@ -19,7 +19,9 @@ import { createBrepMockApi } from '../../../src/brep/engine/adapters/brep-mock'
 // BrepEngineApi——L1 契约面由适配器组合（createOcctPrimitives：原生 + 组合代理）
 // 提供，正向断言改指组合面（occt-primitives.ts:414 同源守卫）。
 type _OcctSatisfies = AssertSatisfiesBrepEngineApi<Awaited<ReturnType<typeof createOcctPrimitives>>>
+void (undefined as _OcctSatisfies | undefined)
 type _BrepMockSatisfies = AssertSatisfiesBrepEngineApi<ReturnType<typeof createBrepMockApi>>
+void (undefined as _BrepMockSatisfies | undefined)
 
 // ── 负向断言：不完整实现必须被拒绝 ──
 // @ts-expect-error — 缺少 BrepEngineApi 的大多数方法（release 不足以满足接口）

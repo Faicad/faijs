@@ -51,15 +51,6 @@ async function main(): Promise<void> {
     const edges = verts.map((v: H, i: number) => k.makeEdge(v, verts[(i + 1) % 4]))
     return k.makeWire(edges)
   }
-  const _squareFace = (a: number): H => {
-    const h = a / 2
-    const pts = [
-      [-h, -h, 0], [h, -h, 0], [h, h, 0], [-h, h, 0],
-    ]
-    const verts = pts.map((p) => k.makeVertex(p[0], p[1], p[2]))
-    const edges = verts.map((v: H, i: number) => k.makeEdge(v, verts[(i + 1) % 4]))
-    return k.makeFace(k.makeWire(edges))
-  }
   /** Annular section: outer disc with an inner hole wire (case8's Ø17.3/Ø13.3). */
   const annulusFace = (rOut: number, rIn: number): H => {
     const outerEdge = k.makeCircleEdge({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, rOut)

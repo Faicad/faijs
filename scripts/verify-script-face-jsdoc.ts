@@ -345,7 +345,7 @@ for (const [name, doc] of data.editorDocs) {
     const indexFp = join(dir, 'index.ts')
     if (!existsSync(indexFp)) continue
     const exportsOfLib = new Map<string, { fp: string; node: ts.Node; sf: ts.SourceFile; text: string }>()
-    const { sf, text } = parse(indexFp)
+    const { sf } = parse(indexFp)
     const visit = (node: ts.Node) => {
       if (ts.isExportDeclaration(node) && node.exportClause && ts.isNamedExports(node.exportClause)) {
         const moduleSpecifier = node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : null

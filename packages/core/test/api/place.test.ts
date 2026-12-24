@@ -45,7 +45,6 @@ function makeBackends(mode: 'auto' | 'brep' | 'mesh', kernelBrep?: unknown): Bac
   } as unknown as Backends
 }
 
-const _Q_Z90: [number, number, number, number] = [0, 0, Math.SQRT1_2, Math.SQRT1_2]
 
 // ── mesh 路径：旋转 + 平移 ──
 

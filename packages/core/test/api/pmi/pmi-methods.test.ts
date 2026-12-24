@@ -131,7 +131,7 @@ describe('PMI Shape methods', () => {
       .addGdt({ gdtType: 'flatness', target: faceRef, tolerance: 0.02 })
 
     // Serialize: methods dropped, pmi data preserved
-    const json = JSON.stringify(s, (key, value) => {
+    const json = JSON.stringify(s, (_key, value) => {
       // Drop TypedArrays and functions (JSON already drops functions)
       if (value instanceof Float32Array || value instanceof Uint32Array) return undefined
       return value

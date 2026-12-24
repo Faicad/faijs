@@ -17,13 +17,13 @@
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { box } from '../../../src/api/primitives'
-import { CONTRACT_VERSION, type Backends } from '../../../src/runtime-state'
+import { CONTRACT_VERSION } from '../../../src/runtime-state'
 import { compatOp } from '../../../src/api/internal/compat-op'
 import { defineOp, DUAL_OP_META, type DualOpMeta } from '../../../src/define-op'
-import { solid, fromBrep, isShape, hasBrep } from '../../../src/shape'
+import { isShape, hasBrep } from '../../../src/shape'
 import { asPartName } from '../../../src/identity'
 import type { Shape } from '../../../src/shape/types'
-import type { BrepEngineId, BrepHandle } from '../../../src/brep/engine/types'
+import type { BrepEngineId } from '../../../src/brep/engine/types'
 import type { HostPorts } from '../../../src/cad-runtime/ports'
 import type { ExecutionResult } from '../../../src/cad-runtime/runtime'
 import type { LibNamespace } from '../../../src/runtime-state'
@@ -41,38 +41,6 @@ beforeAll(async () => {
 function ports(): HostPorts {
   return { events: { emit: () => undefined } }
 }
-
-/** Tiny mesh cube (positions/indices) — build off-chain (mesh-only) shapes. */
-function cubeMesh(size: number): Shape {
-  const s = size / 2
-  const positions = new Float32Array([
-    -s, -s, -s, s, -s, -s, s, s, -s, -s, s, -s,
-    -s, -s, s, s, -s, s, s, s, s, -s, s, s,
-  ])
-  const indices = new Uint32Array([
-    0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1,
-    1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0,
-  ])
-  return { positions, indices }
-}
-
-function _makeBackends(mode: 'auto' | 'brep' | 'mesh'): Backends {
-  return {
-    contractVersion: CONTRACT_VERSION,
-    config: { mode },
-    kernel: { brep: null, csg: undefined, sdf: undefined },
-    fonts: undefined,
-    texture: undefined,
-    assets: undefined,
-    events: { emit: () => undefined },
-  } as unknown as Backends
-}
-
-function brepOfChain(shape: Shape): Shape {
-  return fromBrep(shape, { solid: 1 as unknown as BrepHandle })
-}
-const _onChain = brepOfChain(cubeMesh(5))
-const _offChain = solid(cubeMesh(5))
 
 /** Core dual-op box returns a faijs Shape (2026-09-25 core-decouple: old handle gone). */
 const vendorBox = box as unknown as (a: number, b: number, c: number) => unknown

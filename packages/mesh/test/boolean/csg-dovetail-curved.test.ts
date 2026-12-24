@@ -228,7 +228,6 @@ describe('D2: detectCurvedSurface — cylinder → true', () => {
     const [upper, lower] = m.splitByPlane(normal, planeDistance)
     m.delete()
 
-    const _isCurved = detectCurvedSurface(upper, lower, normal, planeDistance, widthDir)
 
     // Cylinder cross-section is circular, so width at Z=0 and Z=-2 should differ
     // (actually for a right cylinder they're the same... let me think)

@@ -15,8 +15,7 @@
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { HashEvolution } from '../../brep/face-evolution'
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- PartName retained for future 血统 API
-import type { PartName, StmtId } from '../../identity'
+import type { StmtId } from '../../identity'
 import type { RoleEntry, RoleTable, RoleValue } from './types'
 import { geomKeysOf, hashesOf, makeRoleValue } from './types'
 import { semantic, formatRoleName, type RoleName } from './role-name'

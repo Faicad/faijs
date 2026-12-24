@@ -139,7 +139,7 @@ export class ModuleRegistry {
     private readonly run: ModuleRunner,
     private readonly securityPolicy: SecurityPolicy = 'strict',
     private readonly determinismPolicy: DeterminismPolicy = 'off',
-  ) {}
+  ) { void this.securityPolicy }
 
   /**
    * 装载 import 表对应的全部依赖并返回 seed（绑定名 → 值）。

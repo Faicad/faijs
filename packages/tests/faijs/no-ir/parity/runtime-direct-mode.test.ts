@@ -51,12 +51,6 @@ function terminalKeys(terminals: TerminalShape[]): string[] {
   return terminals.map((t) => (t.hidden ? `${String(t.id)}:hidden` : String(t.id))).sort()
 }
 
-function _compoundKeys(compounds: Map<PartName, PartName[]> | undefined): string[] {
-  if (!compounds || compounds.size === 0) return []
-  return [...compounds.entries()]
-    .map(([name, members]) => `${String(name)}:[${[...members].sort().join(',')}]`)
-    .sort()
-}
 
 const WARMUP = 'let warmup = cad.box(1, 1, 1, { pnt: [-0.5, -0.5, -0.5] })'
 

@@ -62,8 +62,6 @@ function timeSolidDetail(api: Api, label: string, solid: BrepHandle): void {
     const wf = api.wireframe(solid, 0.1)
     const tC = Date.now()
     // edgeRows 段等价循环：每边 curveType/curveLength/curveIsClosed/hashCode/折线提取
-    const _fec = 0
-    const _tD0 = Date.now()
     // 段 3 findOrdinal 等价循环：face edge 经 hash lookup + isSame 冲突解决
     const edgeHashLookup = new Map<number, number[]>()
     edges.forEach((e, i) => {
@@ -105,7 +103,6 @@ function timeSolidDetail(api: Api, label: string, solid: BrepHandle): void {
     // 段 11：getVolume + getCenterOfMass（嫌疑：brepkit 对 transform 后椭球的积分慢）
     const tI0 = Date.now()
     const vol = api.getVolume(solid)
-    const _com = api.getCenterOfMass(solid)
     const tI = Date.now()
     console.log(
       `[manifest-detail] ${label}: faces=${faces.length} edges=${edges.length} tris=${mesh.triangleCount} ` +

@@ -43,8 +43,6 @@ function makeBackends(mode: 'auto' | 'brep' | 'mesh', kernelBrep?: unknown): Bac
   } as unknown as Backends
 }
 
-const _VERTS = 8
-const _TRIS = 12
 
 // ── mesh 路径：合并 ──
 

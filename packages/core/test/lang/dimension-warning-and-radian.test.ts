@@ -54,11 +54,6 @@ describe('PI 常量：按弧度解释（默认基准即弧度）', () => {
     const r = runtime.check(CODE)
     expect(r.errors).toEqual([])
     expect(r.warnings).toEqual([])
-    const _meta = extractMetadata(CODE, {
-      defaultNs: 'cad',
-      security: 'strict',
-      opDims: runtime.getOpDims(),
-    })
   })
 
   it('长度槽里的 Math.PI 不受影响（不乘任何角度单位）', () => {

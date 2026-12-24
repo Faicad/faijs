@@ -105,7 +105,6 @@ describe('P26 sheet §8.4 — seven acceptance assertions', () => {
   })
 
   it('② the cad.union boolean runs on the BREP chain ("brep" path, result keeps its slot)', () => {
-    const _s1 = shapeOf('s1')
     const b1 = shapeOf('b1')
     expect(hasBrep(b1)).toBe(true)
     // union of a brep-only s1 re-tessellates: the derived solid carries a mesh payload

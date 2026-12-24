@@ -650,8 +650,7 @@ function mergeRoleTablesLocal(
   evoA: HashEvolution,
   tableB: ReadonlyMap<unknown, unknown>,
   evoB: HashEvolution,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- retained for future boolean generated-face naming
-  outPart: string,
+  _outPart: string,
 ): ReadonlyMap<unknown, unknown> {
   const result = new Map<unknown, unknown>()
   for (const [origin, roles] of tableA) {

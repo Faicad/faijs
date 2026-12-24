@@ -38,7 +38,7 @@ const CODE2 = [
 ].join('\n')
 
 /** 归一化结果：outputs 中 mesh 几何的内容 key 集合（几何一致性判定） */
-async function resultFingerprint(rt: CadRuntime, result: Awaited<ReturnType<CadRuntime['execute']>>) {
+async function resultFingerprint(_rt: CadRuntime, result: Awaited<ReturnType<CadRuntime['execute']>>) {
   const keys: string[] = []
   for (const [name, shape] of result.outputs) {
     // keep-syntax §5.1：outputs 含 compound（无 mesh，无法算内容 key）——跳过

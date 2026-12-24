@@ -1985,7 +1985,7 @@ export async function cliMain(
       }
       // 警告不再静默（2026-12-04）：裸数字（缺单位）等只警告不阻断的判据，必须能被
       // 看见——`✓ OK` 却不打印警告，等于把「裸数字全部警告」这条口径白改了。
-      const displayWarnings = result.warnings.filter((w, i) =>
+      const displayWarnings = result.warnings.filter((_w, i) =>
         !isQuietWarning(result.warningEntries?.[i]?.code, quietWarnings))
       if (displayWarnings.length > 0) {
         process.stdout.write(`  ${displayWarnings.length} warning(s):\n`)

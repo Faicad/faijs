@@ -178,6 +178,7 @@ export function faceNormalAt(face: Face, point?: Vec3): Vec3 {
  * @returns True when the cylinder is a through-sheet hole.
  */
 export function isThroughSheetCylinder(solid: Solid, face: Face, cylinder: SurfaceProps, panels: { face: Face; mate: Face; normal: Vec3 }[]): boolean {
+  void solid
   if (cylinder.kind !== 'cylinder') return false;
   for (const p of panels) {
     if (Math.abs(Math.abs(cylinder.axisDir[0] * p.normal[0] + cylinder.axisDir[1] * p.normal[1] + cylinder.axisDir[2] * p.normal[2]) - 1) > 1e-3) {

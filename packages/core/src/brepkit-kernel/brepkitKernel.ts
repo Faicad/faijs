@@ -221,7 +221,7 @@ function mapEvolution(
   kernel: BrepKitKernel,
   raw: string,
   resultHandle: number,
-  inputFaceHashes: number[],
+  _inputFaceHashes: number[],
   hashUpperBound: number,
 ): BrepEvolutionData {
   // raw: {solid, evolution:{modified:{oldHandle:[newHandles]}, generated:{oldHandle:[new]}, deleted:[oldHandles]}}

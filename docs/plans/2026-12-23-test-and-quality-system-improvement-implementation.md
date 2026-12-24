@@ -187,3 +187,16 @@
 - **根因更正（推翻 §13 的 DCEL 切线角诊断）**：上游 `../FreeCAD/src/Mod/Sketcher/SketcherTests/TestSketchInternalFaces.py:59-76` 的 `add_figure8_bspline` 调用 `Part.BSplineCurve().interpolate(pts)`，9 个点是**插值拟合点**而非极点；移植测试误把它们当作显式 poles/knots 构造 clamped B 样条，得到的是单瓣非自交闭合曲线（36 段、1 面），与 DCEL 旋转无关。
 - `packages/core/test/sketch/internal-faces-port.test.ts` 改用 `interpolateBSpline(fig8FitPoints, 3)` 复现真实 8 字曲线（经过原点 3 次，两瓣各 18 段）；两处 `it.skip` 转绿并补精确面积断言（每瓣 71.2865，总 142.5731，均满足上游 `Area > 1.0`），文件头加 `GOTCHA (G1-7 B-spline fixture)`。`scripts/skipped-tests-baseline.json` 的 `maxSkipCount` 从 57 收紧到 **55**（仅余 11 个 G3-5 命名 + 其余 44 处既有 skip）。
 - 验证：`internal-faces-port.test.ts` 45 用例 34 通过 / 11 skip；`check-skips` 55/55 绿。
+
+## 15. P1-1 增量：`noUnusedLocals/Parameters` 全局开启与存量清零
+
+- `tsconfig.base.json:7-8` 开启 `noUnusedLocals: true` 与 `noUnusedParameters: true`（仅文档示例 `tsconfig.host.json` 与 `scripts/doc-typecheck.ts` 显式豁免，避免文档代码块误报）。
+- 清零 93 处唯一 TS6133/TS6138/TS6196 存量（core `src` 21、core `test` 48、其他包 `test`/`scripts` 24），涉及 69 个源码/测试/脚本文件。处理口径：
+  - 内部函数参数改 `_` 前缀；**导出函数参数不改参数名**（API 签名快照含参数名），改用 `void <param>` 消费以零签名变更。
+  - 编译期完整性守卫 `type _Assert*Api` / `type _OcctSatisfies` 等在类型别名后加 `void (undefined as <name> | undefined)` 消费，保留编译期断言能力、不扩张公开 API 且不增加 `asUnknownAsInSrc` 预算（保持 445）。
+  - 删除无副作用的死函数/死常量/未用导入，并清理其连锁未用依赖；`ModuleRegistry.securityPolicy` 构造参数属性以 `void this.securityPolicy` 消费，保持构造签名不变。
+  - 删除 `CadRuntime.updateDirectText`（私有无调用）与 `accumulatedIds`（私有无读）及其 `StmtId` 导入。
+- 防回退：`scripts/check-tsconfig-paths.mjs` 增加断言，`tsconfig.base.json` 的 `noUnusedLocals/Parameters` 任一为 `false` 则静态门禁红。
+- `scripts/api-surface-snapshot.json` 刷新（`--write`）：5 个子路径的 `CadRuntime` 签名差异经成员集合 diff 核对，仅删除 `accumulatedIds` 与 `updateDirectText` 两个私有死成员，公开签名零变化。
+- 验证：`typecheck-all` 13/13、全量 `lint` 0 error、`doc-sync` 10/10、`check-skips` 55/55、`check-tsconfig-paths` 与 `check-quality-budgets`（`bareThrowNewError=471`、`asUnknownAsInSrc=445`）绿；本轮 47 个 test 目录改动文件定向回归 46 通过（`core` 38 文件 363 通过 / 1 基线红 + 其他包 9 文件 103 通过）。
+- **未解决（如实保留，与本轮无关）**：`packages/core/test/api/occt-s4-curve-sketch-contract.test.ts:138` 断言的正则 `/E_OP_FAILED|E_BREP_UNSUPPORTED|E_EXPORT_BREP_NO_BREP/` 与 `curveDegreeElevate` 实际抛出的 `E_CURVEDEGREEELEVATE_NO_BREP` 不符（HEAD 基线已红；该文件本轮仅改 `_mode` 参数名，不影响该断言）。`npm run test:workspaces:watchdog` 单跑 300s 预算被 core 测试量触发看门狗超时（非测试失败），CI 按 manifest 逐包执行。

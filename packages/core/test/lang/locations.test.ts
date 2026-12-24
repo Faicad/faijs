@@ -191,7 +191,6 @@ describe('locations — overrides', () => {
 })
 
 describe('locations — 失败分类', () => {
-  const _base = { onError: collector().onError }
 
   it('未知模式 / 缺模式 → mode', () => {
     expect(kindOf({ mode: 'circular', count: 2 })).toBe('mode')

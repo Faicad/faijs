@@ -46,7 +46,7 @@ interface MemShape {
   vol?: number
 }
 
-function bboxOf(kind: MemShape['kind'], size: [number, number, number]): BrepBoundingBox {
+function bboxOf(_kind: MemShape['kind'], size: [number, number, number]): BrepBoundingBox {
   const [x, y, z] = size
   return { xmin: -x / 2, ymin: -y / 2, zmin: -z / 2, xmax: x / 2, ymax: y / 2, zmax: z / 2 }
 }
@@ -266,7 +266,7 @@ export function createBrepMockApi(): BrepEngineApi {
       const s = need(solid, 'fillet')
       return alloc({ kind: 'solid', bbox: { ...s.bbox }, tag: `fillet(${s.tag},r=${radius},e=${edges.length})` })
     },
-    filletVariable: (solid, edge, startRadius, endRadius) => {
+    filletVariable: (solid, _edge, startRadius, endRadius) => {
       const s = need(solid, 'filletVariable')
       return alloc({ kind: 'solid', bbox: { ...s.bbox }, tag: `filletVar(${s.tag},r=${startRadius}-${endRadius},e=1)` })
     },
@@ -384,7 +384,7 @@ export function createBrepMockApi(): BrepEngineApi {
       const s = need(shape, 'circularPattern')
       return [alloc({ kind: 'solid', bbox: { ...s.bbox }, tag: `circularPattern(${s.tag})` })]
     },
-    gridPattern: (shape, directionX, directionY, spacingX, spacingY, countX, countY) => {
+    gridPattern: (shape, _directionX, _directionY, _spacingX, _spacingY, countX, countY) => {
       const s = need(shape, 'gridPattern')
       return alloc({ kind: 'solid', bbox: { ...s.bbox }, tag: `gridPattern(${s.tag},${countX}x${countY})` })
     },
@@ -579,3 +579,4 @@ export function registerBrepMockEngine(): void {
 
 // §7.8 compile-time guard: createBrepMockApi's return type must satisfy BrepEngineApi.
 type _AssertBrepMockApi = AssertSatisfiesBrepEngineApi<ReturnType<typeof createBrepMockApi>>
+void (undefined as _AssertBrepMockApi | undefined)

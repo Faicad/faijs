@@ -48,7 +48,7 @@ describe('computeEffectiveDeflection', () => {
   it('falls back to triangulation when exact bbox throws', () => {
     let calls = 0
     const k = {
-      getBoundingBox: (s: unknown, useTri?: boolean) => {
+      getBoundingBox: (_s: unknown, useTri?: boolean) => {
         calls++
         if (useTri) return { xmin: 0, xmax: 1, ymin: 0, ymax: 1, zmin: 0, zmax: 1 }
         throw new Error('exact fail')

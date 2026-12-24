@@ -128,7 +128,6 @@ describe('parseStepBuffer: 字节解码', () => {
     // GBK 编码的“测” = 0xB2 0xE2，在 UTF-8 里是非法序列。
     const text = step("#1 = PRODUCT('\u{FFFD}\u{FFFD}', 'x', '', ());")
     const bytes = new TextEncoder().encode(text)
-    const _gbk = new Uint8Array([...bytes])
     // 把两个替换字符换成原始 GBK 字节
     const idx = new TextDecoder().decode(bytes).indexOf('\u{FFFD}')
     const raw = new Uint8Array(bytes.length)

@@ -1201,9 +1201,9 @@ interface RigidGroupPairing {
  * `anchor + (gi - group[0])`, preserving the group-order invariant.
  */
 function matchRigidGroups(
-  kernel: OcctKernel,
+  _kernel: OcctKernel,
   solidsA: ShapeHandle[],
-  solidsB: ShapeHandle[],
+  _solidsB: ShapeHandle[],
   metricsA: SolidMetrics[],
   metricsB: SolidMetrics[],
   groups: number[][],

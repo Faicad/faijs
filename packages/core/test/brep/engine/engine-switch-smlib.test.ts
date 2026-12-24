@@ -146,7 +146,7 @@ w0.keep()
     ['polygon', "cad.createSketch({ shapes:[{kind:'polygon', n:6, r:8}], constraints:[], plane:'XY' })"],
     ['slot', "cad.createSketch({ shapes:[{kind:'slot', w:10, d:4}], constraints:[], plane:'XY' })"],
     ['trapezoid', "cad.createSketch({ shapes:[{kind:'trapezoid', w:12, h:8, a1:80 * DEGREE, a2:80 * DEGREE}], constraints:[], plane:'XY' })"],
-  ])('全图元构面复现：%s 的 sketch 必须成面（worker-sim 全图元段）', async (label, line) => {
+  ])('全图元构面复现：%s 的 sketch 必须成面（worker-sim 全图元段）', async (_label, line) => {
     __resetEngineRegistriesForTests()
     await registerSmlibBrepEngine()
     const runtime = createEditorRuntime(createNodePorts(), 'brep')
@@ -205,7 +205,6 @@ w0.keep()
     for (let i = 0; i < alternating.length; i++) {
       const c = alternating[i]
       const pr = prim.curveParameters(c)
-      const _s0 = prim.curvePointAtParam(c, pr.first)
       const s1 = prim.curvePointAtParam(c, pr.last)
       const next = alternating[(i + 1) % alternating.length]
       const npr = prim.curveParameters(next)

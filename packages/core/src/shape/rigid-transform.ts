@@ -40,6 +40,7 @@ export function applyTransform(
   translation: [number, number, number],
   rotationMatrix: number[],
 ): Shape {
+  void quaternion
   const positions = shape.positions
   const newPositions = new Float32Array(positions.length)
 

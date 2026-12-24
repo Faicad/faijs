@@ -43,3 +43,4 @@ export async function ensureSmlibDefaultEngine(): Promise<void> {
 // 编译期完整性守卫：smlib 原语集合必须满足 BrepEngineApi。
 // 实现缺方法或签名不兼容 → tsc 在此报错列出缺失（与 occt/brepkit 适配器同守卫）。
 type _AssertSmlibApi = AssertSatisfiesBrepEngineApi<SmlibPrimitives>
+void (undefined as _AssertSmlibApi | undefined)

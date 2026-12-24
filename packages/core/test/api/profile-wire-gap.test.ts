@@ -8,8 +8,6 @@ import { executeScript } from '../../src/node-host/execute-script'
 
 const CX = 24.38001178996
 const CY = 239.9
-const BETA = Math.asin(0.1)
-const _ARC_START = [CX + Math.cos(BETA), CY + Math.sin(BETA)] as const
 const ARC_END = [23.380011789959, 239.9] as const
 const LINE_END = [25.375, 240.0] as const
 

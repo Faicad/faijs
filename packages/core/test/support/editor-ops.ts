@@ -51,7 +51,7 @@ export function createApiNamespaceWithEditorOps(): LibNamespace {
  */
 export function createEditorRuntime(
   ports: HostPorts,
-  mode?: ExecutionMode,
+  _mode?: ExecutionMode,
   options?: { determinism?: 'error' | 'warn' | 'off' },
 ): CadRuntime {
   return createRuntime(ports, undefined, options)

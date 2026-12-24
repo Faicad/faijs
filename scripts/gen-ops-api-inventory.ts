@@ -36,7 +36,7 @@
  *   npx tsx scripts/gen-ops-api-inventory.ts --check    # diff, fail if stale
  */
 
-import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { collectRoleVocab } from '../packages/core/scripts/role-vocab'
 import { ARG_SPEC, type ArgSpecEntry } from '../packages/core/src/api/surface/arg-spec'
@@ -82,7 +82,6 @@ const CAPABILITY_MAP: CapabilityEntry[] = JSON.parse(
   readFileSync(join(root, 'packages/core/src/api/surface/capability-map.json'), 'utf8'),
 ).entries
 /** op 名 → 内核方法清单（能力声明列查找表）。 */
-const CAPABILITY_BY_OP = new Map(CAPABILITY_MAP.map((e) => [e.op, e.kernelMethods]))
 
 interface Param {
   name: string

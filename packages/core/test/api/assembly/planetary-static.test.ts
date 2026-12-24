@@ -64,7 +64,6 @@ const MEMBERS = ['sun', 'ring', 'planet_0', 'planet_1', 'planet_2']
 const MODULE = 2
 const SUN_TEETH = 18
 const PLANET_TEETH = 12
-const _RING_TEETH = SUN_TEETH + PLANET_TEETH * 2 // 42
 const ORBIT_R = (MODULE * (SUN_TEETH + PLANET_TEETH)) / 2 // 30（= sun.r0 + planet.r0）
 const N_PLANETS = 3
 

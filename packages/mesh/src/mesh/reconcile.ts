@@ -147,6 +147,7 @@ export function removeDegenerate(
  * @param indices - triangle index buffer.
  */
 export function assertManifold(positions: Float32Array, indices: Uint32Array): void {
+  void positions
   const triCount = indices.length / 3
   const edgeCount = new Map<number, Map<number, number>>()
 

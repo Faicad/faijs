@@ -17,7 +17,7 @@
 
 import * as ts from 'typescript'
 import { readFileSync, existsSync, writeFileSync, readdirSync, statSync } from 'node:fs'
-import { resolve, join, relative, extname, basename, dirname } from 'node:path'
+import { resolve, join, relative, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -777,7 +777,7 @@ function collectTestFiles(testDir: string): string[] {
  * Collect .faijs fixture files used by tests.
  * Scans packages/tests/faijs/ for .faijs files that exercise this package's ops.
  */
-function collectFaiJsFixtures(pkgName: string): string[] {
+function collectFaiJsFixtures(_pkgName: string): string[] {
   const fixturesDir = join(ROOT, 'packages', 'tests', 'faijs')
   if (!existsSync(fixturesDir)) return []
   const results: string[] = []

@@ -67,7 +67,6 @@ describe('P2 develop cone / cylinder shells', () => {
   const h = 30;
   const tanA = 0.25;
   const sinA = tanA / Math.sqrt(1 + tanA * tanA);
-  const _alpha = Math.atan(tanA);
   const rhoMin = (ri0 + ro0) / 2;
   const rhoMax = rhoMin + h * tanA;
   const slantMin = rhoMin / sinA;

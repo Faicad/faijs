@@ -80,22 +80,6 @@ function portsFor(files: Record<string, ArrayBuffer>): HostPorts {
   } as unknown as HostPorts
 }
 
-interface FaceRowLike {
-  surfaceType?: string
-  normal?: number[]
-  center?: number[]
-  area?: number
-}
-
-function faceRefLiteral(f: FaceRowLike): string {
-  return JSON.stringify({
-    kind: 'face',
-    origin: 'mesh',
-    role: '',
-    hint: { kind: 'face', surfaceType: f.surfaceType, normal: f.normal, center: f.center },
-  })
-}
-
 const BOX_STL = binaryStl(boxTriangles(10, 10, 10))
 const PORTS = () => portsFor({ 'cube10.stl': BOX_STL })
 
@@ -109,18 +93,6 @@ function squareContour(): string {
       { kind: 'line', x1: -2, y1: 3, x2: -2, y2: -3 },
     ],
   }])
-}
-
-/** Load the box on a brepkit mesh runtime and return the +Z face ref literal. */
-async function _topFaceRefOf(runtime: ReturnType<typeof createEditorRuntime>): Promise<string> {
-  const loaded = await runtime.execute("let a = cad.load({ file: 'cube10.stl' })")
-  expect(loaded.failedAt?.message ?? 'no failure').toBe('no failure')
-  const topo = loaded.topology?.get(asPartName('a'))
-  expect(topo).toBeDefined()
-  const faces = topo!.data.faces as unknown as FaceRowLike[]
-  const top = faces.find((f) => f.normal !== undefined && (f.normal[2] ?? 0) > 0.9)
-  expect(top, 'a +Z planar face exists on the box').toBeDefined()
-  return faceRefLiteral(top!)
 }
 
 /** 1-based ordinal of the box face whose outward normal is +Z (brepkit BREP engine). */

@@ -283,7 +283,6 @@ export function buildHyperbolicGearPair(
   options: BuildCrossedGearPairOptions = {},
 ): HyperbolicGearPairBuild {
   const shaftAngleRadIn = resolveAnglePair(params, 'shaft_angle', { style: 'snake', required: true })!
-  const _shaftAngleDeg = (shaftAngleRadIn * 180) / Math.PI
   const g2Teeth = params.gear2_teeth_number ?? params.gear1_teeth_number
 
   const g1R0 = (params.module * params.gear1_teeth_number) / 2.0

@@ -44,7 +44,7 @@ async function useOcct(): Promise<void> {
   await registerOcctBrepEngine()
 }
 
-async function exec(mode: ExecutionMode, code: string): Promise<ExecutionResult> {
+async function exec(_mode: ExecutionMode, code: string): Promise<ExecutionResult> {
   return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
 }
 

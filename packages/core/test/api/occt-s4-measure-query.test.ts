@@ -42,8 +42,6 @@ import {
   uvFromPoint, vertexPosition, subShapeCount, iterShapes,
   liftCurve2d, commonCells,
 } from '../../src/api/measure-query'
-import type { ExecutionMode } from '../support/modes'
-
 let backends: Backends
 let box: Shape, boxShifted: Shape, boxOverlap: Shape
 let vertex: Shape, edgeXY: Shape, squareWire: Shape, squareFace: Shape
@@ -105,9 +103,6 @@ function ports(): HostPorts {
   return { events: { emit: () => {} } } as HostPorts
 }
 
-function _exec(mode: ExecutionMode, code: string) {
-  return new CadRuntime(ports(), { cad: createApiNamespaceWithEditorOps() }).execute(code)
-}
 
 describe('S4 测量查询族 — occt 正例', () => {
   it('A1. containsPoint：盒中心在内 true，远点在盒外 false', () => {

@@ -57,3 +57,4 @@ export async function ensureBrepkitDefaultEngine(): Promise<void> {
 // §7.8 编译期完整性守卫：brepkit 原语集合必须满足 BrepEngineApi。
 // 实现缺方法或签名不兼容 → tsc 在此报错列出缺失（与 occt 适配器同守卫）。
 type _AssertBrepkitApi = AssertSatisfiesBrepEngineApi<BrepkitPrimitives>
+void (undefined as _AssertBrepkitApi | undefined)

@@ -45,7 +45,7 @@ import { solidToShape } from '../brep/brep-ops'
 import type { ImportModel } from '../shape/import-model'
 import { buildTopologyFromMesh } from '../brep/brep-topology'
 import type { BrepMeshResult } from '../brep/engine/types'
-import { asPartName, type PartName, type StmtId } from '../identity'
+import { asPartName, type PartName } from '../identity'
 import { DirectExecutor, type Namespaces, type DirectExecOpts } from './direct-executor'
 import type { ExecBackendChoice } from './exec-backend'
 import { ModuleRegistry, ModuleRegistryError, isRelativeSpecifier } from './module-registry'
@@ -649,8 +649,6 @@ export class CadRuntime {
 
   /** 场景代码累积（三接口收敛：append 只传新行，faijs 累积全文使 id 按位置稳定 + DAG/keep 分析可见全场景）。 */
   private accumulatedCode: string | null = null
-  /** 已累积场景的语句 id 集（append 据此判定「新增语句」）。 */
-  private accumulatedIds = new Set<StmtId>()
 
   /**
    * 2026-10-23 stream preview：**执行期活跃 meta**（collectLiveSnapshot 的输入）。
@@ -1893,15 +1891,6 @@ export class CadRuntime {
       scalars.set(asPartName(name), v)
     }
     return scalars
-  }
-
-  /**
-   * Direct-mode update: R3 语义——清 ctx 全量重跑新文本
-   * （DirectExecutor.update 即 execute；无需 oldCode 差量）。
-   */
-  private async updateDirectText(_oldCode: string, newCode: string, opts?: ExecuteOptions): Promise<ExecutionResult> {
-    this.accumulatedCode = newCode
-    return this.executeDirectText(newCode, opts)
   }
 
   /**

@@ -29,20 +29,6 @@ function stripComments(text: string): string {
 }
 
 /** All import/export specifiers (static + dynamic) found in a file. */
-function _specifiersOf(text: string): string[] {
-  const code = stripComments(text)
-  const specifiers: string[] = []
-  const patterns = [
-    /(?:^|\n)\s*(?:import|export)[^'"]*?from\s*['"]([^'"]+)['"]/g,
-    /(?:^|\n)\s*import\s*['"]([^'"]+)['"]/g,
-    /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-  ]
-  for (const re of patterns) {
-    let m: RegExpExecArray | null
-    while ((m = re.exec(code)) !== null) specifiers.push(m[1])
-  }
-  return specifiers
-}
 
 /** Static (non-`import()`-wrapped) specifiers of a file. */
 function staticSpecifiers(text: string): string[] {

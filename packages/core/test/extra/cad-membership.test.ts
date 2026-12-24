@@ -18,9 +18,6 @@ import {
   ALL_EDITOR_OPS, CREATOR_OPS, EDITOR_OPS,
 } from '../../src/extra/op-names'
 
-const _keysOf = (ns: Record<string, unknown>): string[] =>
-  Object.keys(ns).filter((k) => k !== 'contractVersion')
-
 describe('cad namespace membership (post-merge)', () => {
   it('createApiNamespace() contains all editor ops', () => {
     const ns = createApiNamespace() as unknown as Record<string, unknown>

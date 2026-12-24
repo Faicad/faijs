@@ -36,18 +36,6 @@ const NAMING = { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } a
 export const contractVersion = CONTRACT_VERSION
 
 /** 12-vertex cube mesh (raw MeshData; the wrapper calls solid() on it). */
-function _cubeMesh(size: number): { positions: Float32Array; indices: Uint32Array } {
-  const s = size / 2
-  const positions = new Float32Array([
-    -s, -s, -s, s, -s, -s, s, s, -s, -s, s, -s,
-    -s, -s, s, s, -s, s, s, s, s, -s, s, s,
-  ])
-  const indices = new Uint32Array([
-    0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1,
-    1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0,
-  ])
-  return { positions, indices }
-}
 
 /** Subdivided sphere mesh (raw MeshData), mirroring the mesh-version fixture. */
 function sphereMesh(radius: number): { positions: Float32Array; indices: Uint32Array } {

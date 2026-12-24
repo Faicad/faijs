@@ -18,7 +18,7 @@
  */
 import { parse as acornParse } from 'acorn'
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs'
-import { join, extname, resolve, relative } from 'node:path'
+import { join, resolve, relative } from 'node:path'
 import { SCRIPT_UNIT_NAMES } from '../packages/core/src/units'
 
 // ── Op dimension declarations (mirrors defineOp paramDims + slotMap) ──────────
@@ -209,7 +209,6 @@ function makeUnitEdit(exprNode: AcornNode, source: string): TextEdit | null {
     if (isSimpleExpr(leftNode)) {
       const leftText = source.slice(leftNode.start, leftNode.end)
       const fullText = source.slice(exprNode.start, exprNode.end)
-      const canonical = `${leftText} * MM`
       // Check if the source uses a different unit or has parens
       const rightName = (exprNode as unknown as AcornBinaryExpression).right as unknown as AcornIdentifier
       const unitName = rightName.name

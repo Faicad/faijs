@@ -301,7 +301,7 @@ export function createSketchBuilder(
   /** tag → 引用视图（同一条图元重复取到同一个对象，句柄访问器才不会被当成未知方法）。 */
   const views = new Map<string, SketchBuilder>()
 
-  const pushShape = (method: string, kind: SketchBuilderKind, params: Record<string, unknown>) => {
+  const pushShape = (method: string, _kind: SketchBuilderKind, params: Record<string, unknown>) => {
     assertMutable(method)
     // **不改写 mode**：`sketch/shapes.ts` 的缺省语义是 `mode:'a'`（并入轮廓），
     // 闭合画笔链经 `.close()` 自然成外环。本文 §P2 初稿写「闭合图元默认 's'(subtract)、

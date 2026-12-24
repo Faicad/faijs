@@ -259,7 +259,7 @@ function parseOpJSDoc(raw: string): ParsedJSDoc {
 }
 
 /** Find the JSDoc comment immediately preceding a node. */
-function getJSDocBefore(node: ts.Node, sf: ts.SourceFile, text: string): string | null {
+function getJSDocBefore(node: ts.Node, _sf: ts.SourceFile, text: string): string | null {
   const ranges = ts.getLeadingCommentRanges(text, node.getFullStart()) ?? []
   const jsdoc = ranges.filter(r => text.slice(r.pos, r.pos + 3) === '/**').at(-1)
   return jsdoc ? text.slice(jsdoc.pos, jsdoc.end) : null
@@ -435,7 +435,7 @@ function extractShapeMethods(): ShapeMethodEntry[] {
   const parsed = parseSourceFiles(targetFiles)
   const targetInterfaces = new Set(['ShapeAppearanceMethods', 'ShapeMetaMethods'])
 
-  for (const [fp, { sf, text }] of parsed) {
+  for (const [_fp, { sf, text }] of parsed) {
     function visit(node: ts.Node) {
       if (ts.isInterfaceDeclaration(node) && targetInterfaces.has(node.name.text)) {
         const ifaceName = node.name.text
