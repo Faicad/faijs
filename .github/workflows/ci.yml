@@ -31,6 +31,10 @@ jobs:
         run: npm i --no-save "@rollup/rollup-linux-x64-gnu@$(node -p "require('./package-lock.json').packages['node_modules/rollup'].optionalDependencies['@rollup/rollup-linux-x64-gnu']" 2>/dev/null || echo 4.63.1)"
 
       - name: Run CI (pr-fast on PR, merge-queue on main/merge_group)
+        env:
+          # Stability tests (T3) spawn 160 child processes with 120s timeout each
+          # (~336 min total) — only run in nightly profile, not merge-queue.
+          FAI_CQ_GEARS_SKIP_STABILITY: '1'
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             node scripts/ci.mjs --profile=pr-fast
