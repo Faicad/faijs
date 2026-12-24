@@ -480,8 +480,11 @@ function groupedRecovery(
  * 在出口 driver **之前**校验：恢复阶梯会把错误 details 重写成 attempts，
  * 这里直接抛出并携带 `details.boolean` 诊断（操作数摘要 + 接触对）。
  */
-function assertSolidBooleanTools(inputs: Shape[], operation: BooleanOperation): void {
+function assertSolidBooleanTools(rawInputs: Shape[], operation: BooleanOperation): void {
   if (operation !== 'subtract' && operation !== 'intersect') return
+  // `cad.subtract(a, [b, c])` / `{ base, tools }` 等输入形态在 primary 才展平，
+  // 这里先按同一规则归一化，避免把数组/选项对象当成刀具误判。
+  const inputs = normalizeBooleanOperands(rawInputs, operation)
   const kernel = getBrepApi()
   const offenders = inputs
     .map((_, i) => i)
