@@ -40,6 +40,7 @@ import { getBooleanOperandValidation, isClosedOperandForBooleanOp, emptyBrepShap
 // 贴面减除兼容分支（已废弃）：仅当显式传 `clearance > 0` 时按旧 bbox 外扩实现补薄壳；
 // 默认 `clearance = 0`，零体积相交由正则化布尔（内核 no-op）处理。
 import { coincidentCutProtect } from '../internal/coincident-cut'
+import { isZeroVolumeCut, isZeroVolumeCutTool } from '../internal/zero-volume-cut'
 import { collectBooleanDetails, emitBooleanDiagnoseNotice } from '../internal/boolean-diagnostics'
 // 布尔产物体检（体积/包围盒不变量）与确定性恢复（compound 拆 solid 成员重算）。
 // 背景与判据见这两个模块的头注（真实件实测表）。与 `api/boolean` 的链式出口
@@ -314,6 +315,17 @@ function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanO
         { code: 'W_COINCIDENT_CUT_GUARD', op: 'boolean/cut' },
       )
     }
+  }
+  if (kind === 'cut' && clearance === 0) {
+    // 正则化布尔 cut（faijs 层组合内核原语判定，见 internal/zero-volume-cut.ts）：
+    // 零体积相交的 tool 不送内核 cut；全部 tool 零体积时返回 base 原样。
+    const kernel = getOcctBrepApi()
+    const base = effectiveHandles[0]!
+    const kept = effectiveHandles
+      .slice(1)
+      .filter((tool) => !(isZeroVolumeCutTool(kernel, tool) && isZeroVolumeCut(kernel, base, tool)))
+    if (kept.length === 0) return shapes[0]!
+    effectiveHandles = [base, ...kept]
   }
   try {
     const data = getOcctKernel().booleanOp(
