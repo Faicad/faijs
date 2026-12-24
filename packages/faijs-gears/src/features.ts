@@ -128,8 +128,12 @@ export function makeChamferCutter(
   const edges = pts.slice(0, 3).map((p, i) => kernel.l1.makeLineEdge(p, pts[i + 1]))
   const wire = kernel.l1.makeWire(edges)
   const face = kernel.l1.makeFace(wire)
-  // L1 中立名 `revolveVec(shape, center, direction, angleDeg)`：弧度 → 度。
-  return kernel.l1.revolveVec(face, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, 360)
+  // L1 `revolveVec(shape, center, direction, angleRad)` takes radians (the L1
+  // angle contract is radians — see occt-primitives.ts#revolveVec / smlibKernel
+  // #revolveVec). A full 360° revolution = 2π radians. Passing 360 here (a
+  // prior comment wrongly claimed the arg was degrees) over-revolved the chamfer
+  // cutter → feature volume drift on chamfer/recess cases.
+  return kernel.l1.revolveVec(face, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, Math.PI * 2)
 }
 
 function resolveChamfer(spec: ChamferValue | undefined): [number, number] | undefined {

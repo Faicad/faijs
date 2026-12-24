@@ -289,9 +289,13 @@ function revolveProfile(
     kernel.l1.makeLineEdge(pts[4], pts[0]),
   ]
   const face = kernel.l1.makeFace(kernel.l1.makeWire(edges))
-  // L1 中立名是 `revolveVec(shape, center, direction, angleDeg)`：角度单位随之从弧度
-  // 换成度（§3.5 第 2 项的口径换算）。
-  return kernel.l1.revolveVec(face, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, 360)
+  // L1 `revolveVec(shape, center, direction, angleRad)` takes radians (the L1
+  // angle contract is radians — verified in occt-primitives.ts#revolveVec and
+  // smlibKernel.ts#revolveVec, both forward `angleRad` to the native sweep).
+  // A full 360° revolution = 2π radians. Passing 360 here (a prior comment
+  // wrongly claimed the arg was degrees) produced a ~57-turn self-overlapping
+  // solid → 13–29% volume drift and boolean cut failures (case08/case11/bp-*).
+  return kernel.l1.revolveVec(face, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, Math.PI * 2)
 }
 
 /**
