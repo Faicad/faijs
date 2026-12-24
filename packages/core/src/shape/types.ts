@@ -15,7 +15,7 @@
 import type { PbrAppearance } from '../api/appearance'
 import type { ShapeMeta } from '../api/meta'
 import type { PmiSet } from '../api/pmi/types'
-import { resolveAnglePair as resolveAnglePairImpl } from '../units'
+import { resolveAnglePair as resolveAnglePairImpl, type AnglePair } from '../units'
 
 // ── 基础类型 ──
 
@@ -24,11 +24,7 @@ import { resolveAnglePair as resolveAnglePairImpl } from '../units'
  * 装配节点单轴旋转：`angleDeg`（度）与 `angleRad`（弧度）双输入互斥，旧裸名 `angle` 已删除。
  * 由 `resolveAnglePair(rotate, 'angle')` 统一归一为弧度。
  */
-export interface RotateTransform {
-  angleDeg?: number
-  angleRad?: number
-  axis?: Vec3
-}
+export type RotateTransform = AnglePair<'angle', { axis?: Vec3 }>
 
 /** 装配节点位姿（平移 + 单轴旋转 + 可选 3×4 矩阵）。 */
 export interface ShapeTransform {
@@ -317,20 +313,17 @@ export interface ConeParams {
 /**
  * Parameters for creating a wedge (trapezoidal prism).
  */
-export interface WedgeParams {
+export type WedgeParams = AnglePair<'angle', {
   /** Width of the base edge (mm), along the Y axis. */
   width: number
   /** Height of the trapezoid (mm), along the Z axis. */
   height: number
-  /** Angle between the base edge and the slope: `angleDeg` (degrees) / `angleRad` (radians), mutually exclusive. */
-  angleDeg?: number
-  /** Angle between the base edge and the slope in radians (mutually exclusive with `angleDeg`). */
-  angleRad?: number
   /** Total extrusion length (mm), along the X axis. */
   length: number
   center?: Vec3
+  /** Radial resolution (does not conflict with `angleRad` — different base). */
   nRad?: number
-}
+}>
 
 /** Parameters for creating 3D text. */
 export interface TextParams {

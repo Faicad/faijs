@@ -60,7 +60,7 @@
 
 1. **P1-1**：`noUnusedLocals` / `noUnusedParameters` 对 `src` 仍未开启（保持 `false`）；`as unknown as`（445）与 `@ts-expect-error` 存量未清零，仅锁预算防增长。
 2. **P1-2**：471 处裸 `throw new Error` 未收敛；`src/api/**` 的 `no-bare-error-in-public-op` eslint 规则与全 op 参数故障注入矩阵未实施；公开业务失败带齐 `code/op/hint` 与「0 处断言整句错误文案」未达成。
-3. **P1-3**：`*Deg`/`*Rad` 的 TS 层 XOR 联合类型未改（当前 TS 签名两者仍皆可选，运行期 `resolveAnglePair` 抛 `E_ANGLE_UNIT_CONFLICT`）。`syntax-capabilities.ts` 矩阵、`check-run-differential.test.ts`、高阶数组函数契约与表达式层裸量纲混算拦截（规则 B2）已落地，见 §7。
+3. **P1-3 剩余范围**：`*Deg`/`*Rad` 的 TS XOR 联合类型已在 `AnglePair` / `WedgeParams` / `RotateTransform` / `CadAPI.wedge` 落地（见 §9），但 `JointSpec` / `JointDofSpec` 等其他双后缀接口尚未改为 XOR；`syntax-capabilities.ts` 矩阵、`check-run-differential.test.ts`、高阶数组函数契约与表达式层裸量纲混算拦截（规则 B2）已落地，见 §7。
 4. **P1-4**：`ExecutionContext` 显式贯穿、`currentStmt`/`pending*` 从 `globalThis` 迁出、单位常量改从执行上下文读取、`__resetEngineRegistriesForTests` 移出生产代码均未实施；8 路混合单位并发 50 轮测试未做（当前多实例并发仍受全局锁拒绝而非真并行隔离）。
 5. **P1-6**：句柄计数注入端口、GC 测试确定性 `liveHandles` 改造与 CPU 压力 10 轮零 flaky 验证未实施。
 6. **P2-1 剩余范围**：几何 oracle + MR 已接入代表性主力 op（box/cylinder/cone/sphere/torus/ellipsoid/rect-extrude/部分角 revolveVec/boolean/fillet/chamfer/mirror/rotate/scale 等，见 §8），尚未达到「50 个主力 op 全部 ≥1 解析 oracle + ≥3 MR」。
@@ -120,7 +120,7 @@
 - 同步契约文档：`docs/api-contract.zh.md`、`docs/language-design.zh.md`、`docs/language-design.md` 明确 comprehension 回调的安全子集与 `E_CONTROL_FLOW` 拒绝口径。
 - 新增 `packages/core/test/lang/check-run-differential.test.ts`（37/37 通过）：矩阵自动生成正/负/边界用例，逐条断言 `check` 首错码与精确行号、执行期同码失败；另含 6 条变异语料与一处如实记录的静态放行边界（未知 op 由执行报 `E_UNKNOWN_MEMBER`）。
 - 规则 B2（表达式层裸量纲混算）：`metadata-extractor.ts` 的常开 `checkOperatorDimSemantics` 补 `+`/`-` 两侧具体量纲冲突判据（复用 `findDimConflict` 输出左右表达式与量纲，保留 0 例外与 R5 不可判放行），`const a = 10 * MM + 5 * DEGREE` 由 `check` 与 `execute` 双端同报 `E_DIM_MISMATCH`；`operator-dim-semantics.test.ts` 新增 2 项用例。
-- 仍未实施：`*Deg`/`*Rad` TS XOR 联合类型。
+- `*Deg`/`*Rad` TS XOR 联合类型已落地，见 §9。
 
 ## 8. P2-1 扩展解析 oracle 与 MR（增量推进）
 
@@ -129,3 +129,11 @@
   - `makeEllipsoid`：双坐标基准解析 V/质心/网格体积 + MR1 刚体不变性与 MR2 等比缩放幂律；如实记录 OCCT 极点三角化存在 2 个零面积退化三角形，不放宽严格闭壳流形守卫。
   - `revolveVec` 部分角回转：π/2、π、2π 三档解析 V/A/质心全吻合，并钉住角度可加变形关系 `V(π/2)+V(π/2)=V(π)`、`V(π)+V(π)=V(2π)`。
   - `makeRectangle + extrude`：矩形棱柱解析 V/A/质心 + MR2 等比缩放幂律。
+
+## 9. P1-3 `*Deg`/`*Rad` TS XOR 联合类型与 API 快照确定性（增量推进）
+
+- 新增 `packages/core/src/units.ts` 导出的通用类型 `AnglePair<Base, Extra>`：`<Base>Deg`（度）与 `<Base>Rad`（弧度）至多提供一个，编译期落实 `resolveAnglePair` 的 `E_ANGLE_UNIT_CONFLICT` 互斥语义（显式 `undefined` 视为未提供，与运行期一致）；经 `packages/core/src/index.ts` 公开发布。
+- 应用到公开契约：`WedgeParams`、`RotateTransform`（`packages/core/src/shape/types.ts` 由 `interface` 改为基于 `AnglePair<'angle', ...>` 的类型别名）、`CadAPI.wedge`（`packages/core/src/api/api.d.ts` 由 `packages/core/scripts/gen-api-dts.ts` 重新生成）。
+- `packages/core/test-d/public-contracts.test-d.ts` 新增第 6 节正反契约断言：仅 Deg / 仅 Rad / 显式 undefined 通过；双填、非 number、以及 `CadAPI.wedge` 双填均由 `@ts-expect-error` 锁定。
+- `scripts/api-surface-snapshot.mjs` 修复两类跨进程非确定性假红：TS 私有 unique-symbol 数字 ID 从仅 `__@dispose@\d+` 泛化为 `__@<TAG>@<ID>`；纯字符串字面量联合按字典序归一（`"length" | "angle"` 与 `"angle" | "length"` 等价）。`--self-test` 增补字面量联合断言，快照刷新后连续两次 `--check` 稳定通过。
+- 验证：13 job `typecheck-all` 全通过；`api-surface-snapshot --self-test` / `--check` 通过；角度单位与 api-dts 同步定向测试 7 文件 64 用例全通过。

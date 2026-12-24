@@ -625,6 +625,24 @@ export const SCRIPT_ANGLE_CONVERSIONS: Readonly<Record<string, (n: number) => nu
 /** 角度字段命名风格：camelCase（angleDeg/angleRad）或 snake_case（pressure_angle_deg/_rad）。 */
 export type AnglePairStyle = 'camel' | 'snake'
 
+/**
+ * 角度双输入互斥联合类型（在 TS 编译期落实 `resolveAnglePair` 的 `E_ANGLE_UNIT_CONFLICT`）。
+ *
+ * `<Base>Deg`（度）与 `<Base>Rad`（弧度）至多提供一个；同时填写即报类型错误，
+ * 与运行期「双填互斥、显式 `undefined` 视为未提供」的语义一致。
+ *
+ * @example
+ * type Params = AnglePair<'angle', { width: number; height: number }>
+ * const okDeg: Params = { width: 10, height: 4, angleDeg: 45 }
+ * const okRad: Params = { width: 10, height: 4, angleRad: Math.PI / 4 }
+ * // const bad: Params = { width: 10, height: 4, angleDeg: 45, angleRad: Math.PI / 4 } // TS error
+ */
+export type AnglePair<Base extends string, Extra extends object = object> = Extra &
+  (
+    | ({ [K in `${Base}Deg`]?: number } & { [K in `${Base}Rad`]?: never })
+    | ({ [K in `${Base}Rad`]?: number } & { [K in `${Base}Deg`]?: never })
+  )
+
 /** {@link resolveAnglePair} 选项。 */
 export interface ResolveAnglePairOptions {
   /** 是否必填（deg/rad 都缺时报错）。默认 false。 */

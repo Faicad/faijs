@@ -95,7 +95,7 @@ const API_ENTRIES: Record<string, ApiEntry> = {
   },
   wedge: {
     inputs: 0,
-    params: '{ width: number; height: number; angleDeg?: number; angleRad?: number; length: number }',
+    params: "AnglePair<'angle', { width: number; height: number; length: number }>",
     returns: 'Shape',
   },
   screw: {
@@ -335,6 +335,7 @@ function generate(): string {
   lines.push(` */`)
   lines.push(``)
   lines.push(`import type { Shape } from '../shape/types'`)
+  lines.push(`import type { AnglePair } from '../units'`)
   lines.push(`import type { SectionSet } from './sections/contract'`)
   lines.push(`import type { SectionCompareReport } from './sections/compare'`)
   lines.push(``)

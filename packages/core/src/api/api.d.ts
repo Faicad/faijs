@@ -6,6 +6,7 @@
  */
 
 import type { Shape } from '../shape/types'
+import type { AnglePair } from '../units'
 import type { SectionSet } from './sections/contract'
 import type { SectionCompareReport } from './sections/compare'
 
@@ -22,7 +23,7 @@ export interface CadAPI {
   sphere(radius: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape
   cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape
   cone(radiusBottom: number, radiusTop: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape
-  wedge(params: { width: number; height: number; angleDeg?: number; angleRad?: number; length: number }): Shape
+  wedge(params: AnglePair<'angle', { width: number; height: number; length: number }>): Shape
   screw(params: { system: string; specIdx: number; thread: string; pitchCustom?: number; length: number; head: string; nRad?: number }): Promise<Shape>
   sdf(params: { code: string; box?: any; resolution?: number; params?: any }): Promise<Shape>
   import_brep(params: { asset: string }): Promise<Shape>  // usage: cad.import_brep({asset}) — platform BREP asset import (non-solid wire/face/shell allowed, C6)

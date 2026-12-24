@@ -38,8 +38,9 @@ function sha256Short(s) {
  * TS `checker.typeToString` emits `import("C:/checkout/packages/core/src/index").Foo` with an
  * absolute path; without this normalization every clone at a different drive/root produces
  * hundreds of fake E_API_SIGNATURE_CHANGED diffs (GOTCHA: snapshot must be path-invariant).
- * TS also assigns process-local numeric IDs to unique-symbol private names (`__@dispose@4758`);
- * normalize those to `__@dispose@<ID>` so snapshots are deterministic across processes.
+ * TS also assigns process-local numeric IDs to unique-symbol private names (`__@AUTHORED_LEAF@109`,
+ * `__@dispose@4758`); normalize those to `__@<TAG>@<ID>` so snapshots are deterministic across
+ * processes. String-literal unions are emitted in compiler-internal order, so sort pure runs.
  */
 export function normalizeSignaturePaths(s) {
   return s
@@ -48,7 +49,9 @@ export function normalizeSignaturePaths(s) {
       const m = posix.match(/^(?:[A-Za-z]:\/|\/)[^"]*?\/((?:packages|node_modules)\/[^"]+)$/)
       return m ? `import("<ROOT>/${m[1]}")` : match
     })
-    .replace(/__@dispose@\d+/g, '__@dispose@<ID>')
+    .replace(/__@([A-Za-z_][A-Za-z0-9_]*)@\d+/g, '__@$1@<ID>')
+    .replace(/"(?:[^"\\]|\\.)*"(?:\s*\|\s*"(?:[^"\\]|\\.)*")+/g, (run) =>
+      run.split(/\s*\|\s*/).sort().join(' | '))
 }
 
 function normText(s) {
@@ -324,6 +327,11 @@ function selfTest() {
   const d2 = normalizeSignaturePaths('__@dispose@4759() => void')
   if (d1 !== d2 || !d1.includes('__@dispose@<ID>')) {
     throw new Error('TS process-local private symbol id leaked into signature snapshot')
+  }
+  const l1 = normalizeSignaturePaths('type = "length" | "angle" | "mass"')
+  const l2 = normalizeSignaturePaths('type = "angle" | "length" | "mass"')
+  if (l1 !== l2 || l1 !== 'type = "angle" | "length" | "mass"') {
+    throw new Error('string-literal union order leaked into signature snapshot')
   }
 
   const tmp = fs.mkdtempSync(path.join(process.env.TEMP || '/tmp', 'faijs-api-snap-selftest-'))

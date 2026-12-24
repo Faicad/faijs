@@ -179,6 +179,7 @@ export {
 } from './units'
 export type {
   DimName, DimDecl, DimSpec, BaseDimension, UnitName, ScriptAngleUnit,
+  AnglePair, AnglePairStyle,
 } from './units'
 
 // ── 重名消歧：Vec3 双源（lang/types vs mesh/types），显式指定 lang 版 ──

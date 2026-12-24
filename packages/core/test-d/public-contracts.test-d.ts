@@ -22,7 +22,9 @@ import {
 } from '@faicad/faijs'
 import { defineOp } from '@faicad/faijs/sdk'
 import { box } from '@faicad/faijs/api'
-import type { Shape } from '@faicad/faijs/shape/types'
+import type { AnglePair } from '@faicad/faijs'
+import type { Shape, WedgeParams, RotateTransform } from '@faicad/faijs/shape/types'
+import type { CadAPI } from '@faicad/faijs/api/api.d'
 import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
 import { ok, err, isOk, isErr, unwrap, type Result, type Ok, type Err } from '@faicad/faijs/result/result'
 import type { BrepError, BrepErrorKind } from '@faicad/faijs/result/errors'
@@ -142,3 +144,33 @@ defineOp({
 })
 // @ts-expect-error defineOp 缺少必填的 brep 实现槽
 defineOp({ name: 'missingBrepSlot' })
+
+// ── 6. *Deg / *Rad XOR 联合类型契约（对齐 resolveAnglePair 的 E_ANGLE_UNIT_CONFLICT）──
+
+type AngleOption = AnglePair<'angle', { width: number }>
+const angleDegOnly: AngleOption = { width: 10, angleDeg: 45 }
+const angleRadOnly: AngleOption = { width: 10, angleRad: Math.PI / 4 }
+const angleWithExplicitUndefined: AngleOption = { width: 10, angleDeg: 45, angleRad: undefined }
+// @ts-expect-error *Deg 与 *Rad 互斥，同时填写在 TS 层即被拒绝
+const angleBoth: AngleOption = { width: 10, angleDeg: 45, angleRad: Math.PI / 4 }
+// @ts-expect-error 角度字段必须是 number
+const angleString: AngleOption = { width: 10, angleDeg: '45' }
+void [angleDegOnly, angleRadOnly, angleWithExplicitUndefined, angleBoth, angleString]
+
+const wedgeDeg: WedgeParams = { width: 30, height: 20, length: 10, angleDeg: 45 }
+const wedgeRad: WedgeParams = { width: 30, height: 20, length: 10, angleRad: Math.PI / 4 }
+// @ts-expect-error WedgeParams 的 angleDeg / angleRad 互斥
+const wedgeBoth: WedgeParams = { width: 30, height: 20, length: 10, angleDeg: 45, angleRad: Math.PI / 4 }
+void [wedgeDeg, wedgeRad, wedgeBoth]
+
+const rotateDeg: RotateTransform = { angleDeg: 90, axis: [0, 0, 1] }
+const rotateRad: RotateTransform = { angleRad: Math.PI / 2, axis: [0, 0, 1] }
+// @ts-expect-error RotateTransform 的 angleDeg / angleRad 互斥
+const rotateBoth: RotateTransform = { angleDeg: 90, angleRad: Math.PI / 2 }
+void [rotateDeg, rotateRad, rotateBoth]
+
+declare const cadApi: CadAPI
+cadApi.wedge({ width: 30, height: 20, length: 10, angleDeg: 45 })
+cadApi.wedge({ width: 30, height: 20, length: 10, angleRad: Math.PI / 4 })
+// @ts-expect-error CadAPI.wedge 的 angleDeg / angleRad 互斥
+cadApi.wedge({ width: 30, height: 20, length: 10, angleDeg: 45, angleRad: Math.PI / 4 })
