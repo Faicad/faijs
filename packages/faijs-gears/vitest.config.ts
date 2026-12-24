@@ -18,5 +18,15 @@ export default defineConfig({
     setupFiles: ['test/setup.ts'],
     testTimeout: 600000,
     hookTimeout: 600000,
+    // OCCT wasm is a singleton; parallel test files deadlock on concurrent
+    // wasm access. Use forks pool with singleFork to run each file in its own
+    // process sequentially — isolation prevents wasm state leakage between files.
+    pool: 'forks',
+    poolOptions: {
+      forks: {
+        singleFork: true,
+        isolate: true,
+      },
+    },
   },
 })
