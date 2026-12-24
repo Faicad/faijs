@@ -37,9 +37,9 @@ import { getCurrentStmt, reportRuntimeNotice, reportRuntimeNoticeOnce } from '..
 // 本文件只复用（cad.boolean 是带选项的通用形态，与 union/subtract/intersect
 // 走不同的实现，但 OpenSCAD 的丢弃语义对两者一致）。
 import { getBooleanOperandValidation, isClosedOperandForBooleanOp, emptyBrepShape, debugOperand } from '../internal/boolean-closure'
-// 贴面减除防护（2026-11-03 L3 默认自动规避共面）：cut 前检测 tool 与 base 共面，
-// 自动外扩 clearance 薄壳，把「面贴面」改成「明确越出/侵入」。
-import { coincidentCutProtect, COINCIDENT_EPS } from '../internal/coincident-cut'
+// 贴面减除兼容分支（已废弃）：仅当显式传 `clearance > 0` 时按旧 bbox 外扩实现补薄壳；
+// 默认 `clearance = 0`，零体积相交由正则化布尔（内核 no-op）处理。
+import { coincidentCutProtect } from '../internal/coincident-cut'
 import { collectBooleanDetails, emitBooleanDiagnoseNotice } from '../internal/boolean-diagnostics'
 // 布尔产物体检（体积/包围盒不变量）与确定性恢复（compound 拆 solid 成员重算）。
 // 背景与判据见这两个模块的头注（真实件实测表）。与 `api/boolean` 的链式出口
@@ -124,9 +124,9 @@ export interface BooleanOptions {
   fuzzyValue?: number
   /** 结果内同域面/边的合并角阈值（弧度）。脚本面按度写用 `DEGREE(1)`（`1 * DEGREE` 为已废弃兼容写法）。 */
   simplifyAngularTolerance?: number
-  /** 贴面减除防护（2026-11-03 L3）：`cut` 时 tool 与 base 共面（零体积相交）
-   * 自动外扩余量（mm）。默认 `COINCIDENT_EPS`（0.01，自动规避，无需配置）；
-   * 制造级场景传 0.1 及以上；传 `0` 显式关闭自动规避（回到旧行为）。 */
+  /** 贴面减除兼容分支（已废弃）：`cut` 时按旧 bbox 外扩实现给贴近 base 面的 tool
+   * 加薄壳的余量（mm）。默认 `0`（不启用；零体积相交由正则化布尔处理）；
+   * 仅显式传 `> 0` 时走旧实现并输出 deprecated 诊断。新代码请自行给 tool 留余量。 */
   clearance?: number
   /** 可选结构化诊断：true 时成功也产出 `I_BOOLEAN_DIAGNOSTICS` info（默认 false）。 */
   diagnose?: boolean
@@ -285,10 +285,9 @@ function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanO
     if (!s) throw faijsError('E_BOOLEAN_MISSING_ARG', `input[${i}] is empty`)
     return handleOf(s, 'BOOLEAN', `input[${i}]`)
   })
-  // 贴面减除防护（2026-11-03 L3 默认自动规避共面）：cut 时对每个 tool 相对 args[0]
-  // 检测共面并自动外扩 clearance 薄壳（默认 COINCIDENT_EPS；clearance:0 显式关闭）。
-  // occt 原生 booleanOp 一次调用，防护在调用前完成；修正句柄在调用后释放。
-  const clearance = kind === 'cut' ? (options?.clearance ?? COINCIDENT_EPS) : 0
+  // 贴面减除兼容分支（已废弃）：默认 clearance = 0（不走旧 bbox 外扩，零体积相交由内核
+  // 正则化布尔按 no-op 处理）；仅显式 clearance > 0 时保留旧外扩实现并输出 deprecated 诊断。
+  const clearance = kind === 'cut' ? (options?.clearance ?? 0) : 0
   const { clearance: _clearance, ...kernelOptions } = options ?? {}
   let effectiveHandles = handles
   const owned: BrepHandle[] = []
@@ -309,9 +308,10 @@ function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanO
     if (owned.length > 0) {
       const stmtId = getCurrentStmt()?.id ?? ''
       reportRuntimeNotice(
-        `[faijs] coincident-cut guard: boolean('cut') 检测到 tool 与 base 共面` +
-        `（零体积相交风险），已自动外扩 ${clearance}mm` +
+        `[faijs] coincident-cut guard（deprecated clearance 兼容分支）: boolean('cut') 检测到 tool 与 base 贴面` +
+        `（旧 bbox 外扩），已外扩 ${clearance}mm` +
         (stmtId !== '' ? `（语句 #${stmtId}）` : ''),
+        { code: 'W_COINCIDENT_CUT_GUARD', op: 'boolean/cut' },
       )
     }
   }

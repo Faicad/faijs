@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { executeScript } from '../../src/node-host/execute-script'
 
 describe('diagnosticEntries：可断言的告警通道', () => {
-  it('贴面 cut 自动外扩 → W_COINCIDENT_CUT_GUARD', async () => {
+  it('默认贴面 cut（正则化 no-op）不产生 W_COINCIDENT_CUT_GUARD', async () => {
     const r = await executeScript(`
       let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
       let b = cad.box(2, 10, 10, { pnt: [-2, 0, 0] })
@@ -21,10 +21,22 @@ describe('diagnosticEntries：可断言的告警通道', () => {
     `, {})
     expect(r.failedAt).toBeUndefined()
     const codes = r.diagnosticEntries.map((e) => e.code)
+    expect(codes).not.toContain('W_COINCIDENT_CUT_GUARD')
+  }, 120_000)
+
+  it('显式 clearance > 0 的已废弃兼容分支 → W_COINCIDENT_CUT_GUARD（warn）', async () => {
+    const r = await executeScript(`
+      let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
+      let b = cad.box(2, 10, 10, { pnt: [-2, 0, 0] })
+      let c = cad.boolean([a], [b], 'cut', { clearance: 0.1 })
+    `, {})
+    expect(r.failedAt).toBeUndefined()
+    const codes = r.diagnosticEntries.map((e) => e.code)
     expect(codes).toContain('W_COINCIDENT_CUT_GUARD')
     const hit = r.diagnosticEntries.find((e) => e.code === 'W_COINCIDENT_CUT_GUARD')!
     expect(hit.severity).toBe('warn')
     expect(hit.message).toContain('coincident-cut guard')
+    expect(hit.message).toContain('deprecated')
   }, 120_000)
 
   it('消费后再引用 → W_USE_AFTER_CONSUME', async () => {

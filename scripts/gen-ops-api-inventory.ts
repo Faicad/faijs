@@ -653,7 +653,7 @@ function renderDoc(locale: 'en' | 'zh'): string {
   lines.push('| `E_DIM_BARE_NUMBER` | warn | 量纲槽位（长度/角度等）收到裸数字，按基本单位解释（角度=radian） | 写显式单位：`DEGREE(90)` / `MM` |')
   lines.push('| `W_BOOLEAN_TOOLS_GROUPED` | warn | `boolean(args, tools, "common")` 收到多个 tools：它们**成组**（并集）参与，不是链式 | 链式相交请写 `cad.intersect(a, b, c)` |')
   lines.push('| `W_BOOLEAN_AUTO_RECOVERED` | warn | 主布尔结果未通过体检/抛错，已用固定恢复阶梯某一级（explode-solids / unify-inputs / grouped-boolean / fuzzy-*）重算成功；丢失面演化/roleTable | 需要命名/面演化时改建模；查看 notice 的 details.method |')
-  lines.push('| `W_COINCIDENT_CUT_GUARD` | warn | 刀体与目标贴面（共面），自动外扩一点点以免静默失效 | 检查刀体位置；需要精确贴面切请显式外扩 |')
+  lines.push('| `W_COINCIDENT_CUT_GUARD` | warn | 已废弃兼容分支：显式 `clearance > 0` 时按旧 bbox 外扩给贴面 tool 补薄壳（默认不再产生） | 移除 `clearance`（默认走正则化布尔 no-op）；需要余量请自行加长 tool |')
   lines.push('| `W_USE_AFTER_CONSUME` | warn | 变量在布尔里被消费（tombstone）后又被引用 | 加 `.keep()`，或先复制一份再用 |')
   lines.push('| `W_DETERMINISM` | info | 同一脚本两次执行结果不一致（遍历顺序 / 时间戳等） | 固定输入顺序；把不确定性挪出几何 |')
   lines.push('| `W_UNCLASSIFIED` | info | 旧路径上报的提示没有 code（兜底归类） | 该条提示的源头需要补 code |')

@@ -53,7 +53,7 @@ const v_out = cad.volume(out);
     expect(guardHits(r.diagnostics)).toHaveLength(0)
   }, 120000)
 
-  it('对照：真零体积贴面（tool 在 base 外、顶面贴 base 底面）仍触发防护并成功', async () => {
+  it('对照：真零体积贴面（tool 在 base 外、顶面贴 base 底面）⇒ 正则化 no-op，不去料也不触发旧防护', async () => {
     const r = await run(`
 const tool = cad.box(5.33, 0.01, 11.4, { pnt: [11, -0.01, 1] });
 const out = cad.cut(base, tool);
@@ -61,9 +61,9 @@ const v_out = cad.volume(out);
 `)
     expect(r.failedAt, JSON.stringify(r.failedAt)).toBeUndefined()
     // tool 完全在 base 下方、顶面 y=0 恰贴 base 底面（真零体积贴面）：
-    // 防护必须命中并外扩 ε，切掉 5.33×11.4×0.01 的薄层，不得静默空转。
-    expect(guardHits(r.diagnostics).length).toBeGreaterThan(0)
+    // 默认不再外扩（旧 coincident-cut guard 已废弃），正则化布尔返回 base 原样。
+    expect(guardHits(r.diagnostics)).toHaveLength(0)
     const removed = Number(r.vals.get('v_base')) - Number(r.vals.get('v_out'))
-    expect(Math.abs(removed - 5.33 * 11.4 * 0.01)).toBeLessThan(1e-6)
+    expect(Math.abs(removed)).toBeLessThan(1e-6)
   }, 120000)
 })
