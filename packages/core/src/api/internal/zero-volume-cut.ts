@@ -73,16 +73,24 @@ export function isZeroVolumeCut(kernel: BrepEngineApi, base: BrepHandle, tool: B
     const overlapZ = Math.min(baseBox.zmax, toolBox.zmax) - Math.max(baseBox.zmin, toolBox.zmin)
     if (overlapX <= CONFUSION || overlapY <= CONFUSION || overlapZ <= CONFUSION) return true
 
-    const common = kernel.intersect(base, tool)
+    // 探测在副本上做：部分内核（brepkit）的布尔会破坏/消耗操作数，绝不能拿调用方的
+    // base/tool 直接探测（否则随后的真实 cut 会拿到被破坏的几何）。
+    const baseProbe = kernel.copy(base)
+    const toolProbe = kernel.copy(tool)
+    let common: BrepHandle | undefined
     try {
+      common = kernel.intersect(baseProbe, toolProbe)
       const commonVolume = Math.abs(kernel.getVolume(common))
-      const baseVolume = Math.abs(kernel.getVolume(base))
+      const baseVolume = Math.abs(kernel.getVolume(baseProbe))
       return commonVolume <= VOLUME_REL_TOL * Math.max(1, baseVolume)
     } finally {
-      try {
-        kernel.release(common)
-      } catch {
-        /* 已释放 */
+      for (const h of [common, toolProbe, baseProbe]) {
+        if (h === undefined) continue
+        try {
+          kernel.release(h)
+        } catch {
+          /* 已释放 */
+        }
       }
     }
   } catch {

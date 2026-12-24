@@ -50,10 +50,10 @@ describe('core facade smoke (post brepjsCompat)', () => {
     expect(a).toEqual(b)
   })
 
-  it('box("x") rejects malformed args (E_OP_FAILED on TS face; E_ARGS_FORM is the cad-face code)', async () => {
-    // TS 面直调 defineOp：参数校验落在 api 层，抛 E_OP_FAILED；cad 脚本面
-    // （arg-spec 生成）的 dual-form-args 校验才报 E_ARGS_FORM——两处都是
-    // 同一条「畸形实参拒绝」红线，这里按面差异做宽松匹配。
-    await expect(box('x' as never)).rejects.toThrow(/E_OP_FAILED|E_ARGS_FORM/)
+  it('box("x") rejects malformed args (E_OP_FAILED / coded arg error on TS face; E_ARGS_FORM is the cad-face code)', async () => {
+    // TS 面直调 defineOp：参数校验落在 api 层，抛 E_OP_FAILED 或更精确的编码化参数错误
+    // （finite-guard 的 E_ARG_NOT_FINITE_NUMBER）；cad 脚本面（arg-spec 生成）的
+    // dual-form-args 校验才报 E_ARGS_FORM——都是同一条「畸形实参拒绝」红线。
+    await expect(box('x' as never)).rejects.toThrow(/E_OP_FAILED|E_ARGS_FORM|E_ARG_NOT_FINITE_NUMBER/)
   })
 })

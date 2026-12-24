@@ -442,6 +442,9 @@
       "@faicad/faijs/api/internal/sweep-strategy": [
         "./packages/core/src/api/internal/sweep-strategy.ts"
       ],
+      "@faicad/faijs/api/internal/zero-volume-cut": [
+        "./packages/core/src/api/internal/zero-volume-cut.ts"
+      ],
       "@faicad/faijs/api/loft-advanced": [
         "./packages/core/src/api/loft-advanced.ts"
       ],

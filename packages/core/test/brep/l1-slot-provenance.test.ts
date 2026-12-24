@@ -74,7 +74,8 @@ describe('L1 槽位来源：值必须来自 BrepEngine.primitives', () => {
     const imports = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])
     for (const spec of imports) {
       expect(spec, `handle-bridge 不得 import ${spec}`).toMatch(
-        /^\.\.\/(shape\/types|runtime-state|shape)$|^\.\/engine\/primitives$/,
+        // `api/faijs-error` 只提供错误类型（非内核实现），供编码化的 E_BREP_*/E_BAD_HANDLE 抛出。
+        /^\.\.\/(shape\/types|runtime-state|shape|api\/faijs-error)$|^\.\/engine\/primitives$/,
       )
     }
   })

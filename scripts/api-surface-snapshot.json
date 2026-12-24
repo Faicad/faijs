@@ -248,6 +248,7 @@
       "./api/internal/svg-asset-resolver",
       "./api/internal/sweep-guard",
       "./api/internal/sweep-strategy",
+      "./api/internal/zero-volume-cut",
       "./api/loft",
       "./api/loft-advanced",
       "./api/measure-query/index",
@@ -335,7 +336,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 326,
+  "subpathCount": 327,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -16398,6 +16399,23 @@
         "selectStrategy": {
           "kind": "value",
           "sig": "fn: (f: SpineFacts, req?: StrategyRequest | undefined) => StrategyDecision"
+        }
+      }
+    },
+    "./api/internal/zero-volume-cut": {
+      "valueExports": [
+        "isZeroVolumeCut",
+        "isZeroVolumeCutTool"
+      ],
+      "typeExports": [],
+      "signatures": {
+        "isZeroVolumeCut": {
+          "kind": "value",
+          "sig": "fn: (kernel: BrepEngineApi, base: BrepHandle, tool: BrepHandle) => boolean"
+        },
+        "isZeroVolumeCutTool": {
+          "kind": "value",
+          "sig": "fn: (kernel: BrepEngineApi, tool: BrepHandle) => boolean"
         }
       }
     },
