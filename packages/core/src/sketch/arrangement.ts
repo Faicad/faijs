@@ -428,11 +428,21 @@ export function extractArrangementContours(geoms: FcstdSketchGeom[]): Contour[] 
     let best = -1
     let bestDelta = Infinity
     for (const cand of list) {
+      // GOTCHA (G1-7 cusp, 2026-12-24): never reverse along the edge we just
+      // arrived on. At a self-tangent vertex (a crescent tip, where the arc's
+      // tangent is antiparallel to the adjacent segment) the twin and the correct
+      // continuation can share the same outgoing angle, so the bare `|| TWO_PI`
+      // tie-break picks whichever half-edge was registered first — the twin —
+      // and the walk retraces itself into a zero-area figure-eight that the face
+      // filter then drops, leaving `faces = []` and (worse) suppressing the
+      // endpoint-chaining fallback. Reversing is never part of a minimal face,
+      // so exclude the twin unless it is the only way out (degree-1 stub).
+      if (cand === cur.twin) continue
       // Clockwise nearest from the reverse direction → left-side minimal face.
       const delta = normalizeAngle(revAngle - he[cand]!.outAngle) || TWO_PI
       if (delta < bestDelta) { bestDelta = delta; best = cand }
     }
-    return best
+    return best < 0 ? cur.twin : best
   }
 
   const visited = new Set<number>()
