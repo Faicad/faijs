@@ -60,7 +60,7 @@
 
 1. **P1-1**：`noUnusedLocals` / `noUnusedParameters` 对 `src` 仍未开启（保持 `false`）；`as unknown as`（445）与 `@ts-expect-error` 存量未清零，仅锁预算防增长。
 2. **P1-2**：471 处裸 `throw new Error` 未收敛；`src/api/**` 的 `no-bare-error-in-public-op` eslint 规则与全 op 参数故障注入矩阵未实施；公开业务失败带齐 `code/op/hint` 与「0 处断言整句错误文案」未达成。
-3. **P1-3**：`*Deg`/`*Rad` 的 TS 层 XOR 联合类型未改（当前 TS 签名两者仍皆可选，运行期 `resolveAnglePair` 抛 `E_ANGLE_UNIT_CONFLICT`）；表达式层裸量纲混算（如 `10 * MM + 5 * DEGREE`）在 `check` 与 `execute` 双端均放行，差分测试已如实记为已知覆盖缺口。`syntax-capabilities.ts` 矩阵、`check-run-differential.test.ts` 与高阶数组函数契约已落地，见 §7。
+3. **P1-3**：`*Deg`/`*Rad` 的 TS 层 XOR 联合类型未改（当前 TS 签名两者仍皆可选，运行期 `resolveAnglePair` 抛 `E_ANGLE_UNIT_CONFLICT`）。`syntax-capabilities.ts` 矩阵、`check-run-differential.test.ts`、高阶数组函数契约与表达式层裸量纲混算拦截（规则 B2）已落地，见 §7。
 4. **P1-4**：`ExecutionContext` 显式贯穿、`currentStmt`/`pending*` 从 `globalThis` 迁出、单位常量改从执行上下文读取、`__resetEngineRegistriesForTests` 移出生产代码均未实施；8 路混合单位并发 50 轮测试未做（当前多实例并发仍受全局锁拒绝而非真并行隔离）。
 5. **P1-6**：句柄计数注入端口、GC 测试确定性 `liveHandles` 改造与 CPU 压力 10 轮零 flaky 验证未实施。
 6. **P2-1 剩余范围**：几何 oracle + MR 目前接入的是代表性主力 op（box/cylinder/cone/sphere/torus/revolve/boolean/fillet/chamfer/mirror/rotate/scale 等），尚未达到「50 个主力 op 全部 ≥1 解析 oracle + ≥3 MR」。
@@ -118,5 +118,6 @@
   - `LOOP_REWRITE_HINT` 过去示例 `specs.map((s) => [cad.cylinder(...)])` 本身会被执行拒绝，现改为可执行平铺写法，并由差分测试解析断言 hint 片段可 check + execute。
   - `parseObjectValue` 的对象展开 `E_VALUE` 过去用 `lineOf` 未扣封装头偏移，报出不存在的第 3 行；现 `ValueParseCtx` 携带 `lineOffset`，改用 `userLineOf` 归一到用户行号。
 - 同步契约文档：`docs/api-contract.zh.md`、`docs/language-design.zh.md`、`docs/language-design.md` 明确 comprehension 回调的安全子集与 `E_CONTROL_FLOW` 拒绝口径。
-- 新增 `packages/core/test/lang/check-run-differential.test.ts`（37/37 通过）：矩阵自动生成正/负/边界用例，逐条断言 `check` 首错码与精确行号、执行期同码失败；另含变异语料与两处如实记录的静态放行边界（未知 op 由执行报 `E_UNKNOWN_MEMBER`；表达式裸量纲混算双端放行属已知覆盖缺口）。
-- 仍未实施：`*Deg`/`*Rad` TS XOR 联合类型、表达式裸量纲混算拦截。
+- 新增 `packages/core/test/lang/check-run-differential.test.ts`（37/37 通过）：矩阵自动生成正/负/边界用例，逐条断言 `check` 首错码与精确行号、执行期同码失败；另含 6 条变异语料与一处如实记录的静态放行边界（未知 op 由执行报 `E_UNKNOWN_MEMBER`）。
+- 规则 B2（表达式层裸量纲混算）：`metadata-extractor.ts` 的常开 `checkOperatorDimSemantics` 补 `+`/`-` 两侧具体量纲冲突判据（复用 `findDimConflict` 输出左右表达式与量纲，保留 0 例外与 R5 不可判放行），`const a = 10 * MM + 5 * DEGREE` 由 `check` 与 `execute` 双端同报 `E_DIM_MISMATCH`；`operator-dim-semantics.test.ts` 新增 2 项用例。
+- 仍未实施：`*Deg`/`*Rad` TS XOR 联合类型。

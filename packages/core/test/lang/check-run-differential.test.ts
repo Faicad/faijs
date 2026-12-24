@@ -131,6 +131,12 @@ const MUTATION_CORPUS: ReadonlyArray<{
     checkCode: 'E_CONTROL_FLOW',
     line: 2,
   },
+  {
+    name: '裸表达式量纲混算（mm + degree）',
+    code: 'const a = 10 * MM + 5 * DEGREE',
+    checkCode: 'E_DIM_MISMATCH',
+    line: 1,
+  },
 ]
 
 describe('check/run mutation corpus — no static misreport', () => {
@@ -152,11 +158,5 @@ describe('check/run differential — documented static-allow boundaries', () => 
     const run = await execute(code)
     expect(run.ok).toBe(false)
     expect(run.code).toBe('E_UNKNOWN_MEMBER')
-  })
-
-  it('GOTCHA: bare-unit arithmetic mixing dimensions is accepted by both check and run (known coverage gap)', async () => {
-    const code = 'const a = 10 * MM + 5 * DEGREE'
-    expect(createRuntime(PORTS).check(code).ok).toBe(true)
-    expect((await execute(code)).ok).toBe(true)
   })
 })

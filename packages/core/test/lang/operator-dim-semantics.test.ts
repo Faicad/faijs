@@ -144,6 +144,32 @@ describe('规则 B — "+"/"-" 不得一侧裸数字一侧带量纲', () => {
     expect(r.message).toContain('"10 + MM"')
     expect(r.message).not.toContain('"10 + MM + 5"')
   })
+
+  it('规则 B2：裸表达式 `10 * MM + 5 * DEGREE` 双端报 E_DIM_MISMATCH（P1-3 覆盖缺口已闭合）', async () => {
+    const code = 'const a = 10 * MM + 5 * DEGREE'
+    const r = check(code)
+    expect(r.ok).toBe(false)
+    expect(r.code).toBe('E_DIM_MISMATCH')
+    expect(r.line).toBe(1)
+    expect(r.message).toContain('left of "+" is length ("10 * MM")')
+    expect(r.message).toContain('right is angle ("5 * DEGREE")')
+    const rt = makeRuntime()
+    expect(rt.check(code).ok).toBe(false)
+    let thrown: unknown
+    try {
+      await rt.execute(code)
+    } catch (err) {
+      thrown = err
+    }
+    expect(thrown instanceof ParseError ? thrown.code : '').toBe('E_DIM_MISMATCH')
+  })
+
+  it('规则 B2：同量纲、任一侧折叠为 0 或不可判 → 放行', () => {
+    expect(check('const a = 10 * MM + 5 * MM').ok).toBe(true)
+    expect(check('const a = 0 * DEGREE + 10 * MM').ok).toBe(true)
+    expect(check('const a = 10 * MM - 0 * DEGREE').ok).toBe(true)
+    expect(check('const x = 5 * MM\nconst a = 10 * MM + x').ok).toBe(true)
+  })
 })
 
 // ── 位置覆盖（声明 rhs / op 实参 / if 条件） ──

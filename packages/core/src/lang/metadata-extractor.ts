@@ -1213,6 +1213,21 @@ function checkOperatorDimSemantics(
       if (foldsToZero(node.right, ctx.symbols)) return false
       return report(`"${op}" mixes a bare number with a ${concreteDim(left)}: "${src}"`)
     }
+    // 规则 B2（P1-3）：裸表达式里两侧带不同具体量纲（如 `10 * MM + 5 * DEGREE`）
+    // 过去 checkDim 只看 op 实参槽、不覆盖 `const a = ...`，双端均静默放行。
+    // 本 pass 常开且走整棵 AST，故补此规则让 check 与 execute 同步报 E_DIM_MISMATCH。
+    const leftConcrete = concreteDim(left)
+    const rightConcrete = concreteDim(right)
+    if (leftConcrete && rightConcrete && leftConcrete !== rightConcrete) {
+      if (foldsToZero(node.left, ctx.symbols) || foldsToZero(node.right, ctx.symbols)) return false
+      const conflict = findDimConflict(node, ctx.dimEnv, ctx.sourceText)
+      return report(
+        conflict
+          ? `dimension mismatch in "${src}": left of "${conflict.operator}" is ${conflict.leftDim} ("${conflict.leftExpr}"), right is ${conflict.rightDim} ("${conflict.rightExpr}"); both sides must have the same dimension`
+          : `dimension mismatch in "${src}": left is ${leftConcrete}, right is ${rightConcrete}; both sides must have the same dimension`,
+        'E_DIM_MISMATCH',
+      )
+    }
     return false
   }
 
