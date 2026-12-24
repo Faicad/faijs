@@ -22,8 +22,11 @@ import {
 } from '@faicad/faijs'
 import { defineOp } from '@faicad/faijs/sdk'
 import { box } from '@faicad/faijs/api'
-import type { AnglePair } from '@faicad/faijs'
-import type { Shape, WedgeParams, RotateTransform } from '@faicad/faijs/shape/types'
+import type { AnglePair, AnglePairs } from '@faicad/faijs'
+import type { Shape, WedgeParams, RotateTransform, DovetailSplitParams } from '@faicad/faijs/shape/types'
+import type { JointSpec, JointDofSpec } from '@faicad/faijs/api/assembly/joints'
+import type { AngleConstraint, EntityRef } from '@faicad/faijs/api/assembly/types'
+import type { DovetailGrooveParams } from '@faicad/faijs/cad-runtime/csg-port-types'
 import type { CadAPI } from '@faicad/faijs/api/api.d'
 import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
 import { ok, err, isOk, isErr, unwrap, type Result, type Ok, type Err } from '@faicad/faijs/result/result'
@@ -174,3 +177,40 @@ cadApi.wedge({ width: 30, height: 20, length: 10, angleDeg: 45 })
 cadApi.wedge({ width: 30, height: 20, length: 10, angleRad: Math.PI / 4 })
 // @ts-expect-error CadAPI.wedge 的 angleDeg / angleRad 互斥
 cadApi.wedge({ width: 30, height: 20, length: 10, angleDeg: 45, angleRad: Math.PI / 4 })
+
+// ── 7. 多组 AnglePairs 与其余双后缀接口 XOR 契约 ──────────────────────────────
+
+type MultiAngle = AnglePairs<['min', 'max'], { type: 'revolute' }>
+const mixedUnits: MultiAngle = { type: 'revolute', minDeg: -90, maxRad: Math.PI / 2 }
+// @ts-expect-error 同一 <Base> 的 Deg/Rad 仍互斥（minDeg + minRad）
+const sameBaseConflict: MultiAngle = { type: 'revolute', minDeg: -90, minRad: -1 }
+void [mixedUnits, sameBaseConflict]
+
+const axis = { origin: [0, 0, 0] as [number, number, number], direction: [0, 0, 1] as [number, number, number] }
+const jointDeg: JointSpec = { type: 'revolute', parent: 'a', child: 'b', axis, minDeg: -90, maxDeg: 90, valueDeg: 0 }
+const jointMixed: JointSpec = { type: 'revolute', parent: 'a', child: 'b', axis, minDeg: -90, maxRad: Math.PI / 2 }
+// @ts-expect-error JointSpec 的 minDeg / minRad 互斥
+const jointMinBoth: JointSpec = { type: 'revolute', parent: 'a', child: 'b', axis, minDeg: -90, minRad: -1 }
+// @ts-expect-error JointSpec 的 valueDeg / valueRad 互斥
+const jointValueBoth: JointSpec = { type: 'revolute', parent: 'a', child: 'b', axis, valueDeg: 10, valueRad: 0.1 }
+const dofRad: JointDofSpec = { maxRad: Math.PI, valueRad: 0.5 }
+// @ts-expect-error JointDofSpec 的 maxDeg / maxRad 互斥
+const dofBoth: JointDofSpec = { maxDeg: 90, maxRad: Math.PI / 2 }
+void [jointDeg, jointMixed, jointMinBoth, jointValueBoth, dofRad, dofBoth]
+
+declare const refA: EntityRef
+declare const refB: EntityRef
+const angleCstrDeg: AngleConstraint = { type: 'angle', valueDeg: 45, a: refA, b: refB }
+// @ts-expect-error AngleConstraint 的 valueDeg / valueRad 互斥
+const angleCstrBoth: AngleConstraint = { type: 'angle', valueDeg: 45, valueRad: 0.5, a: refA, b: refB }
+void [angleCstrDeg, angleCstrBoth]
+
+const grooveRad: DovetailGrooveParams = { depth: 1, depthTolerance: 0, width: 1, widthTolerance: 0, flapsAngleRad: 0.2 }
+// @ts-expect-error DovetailGrooveParams 的 flapsAngleDeg / flapsAngleRad 互斥
+const grooveBoth: DovetailGrooveParams = { depth: 1, depthTolerance: 0, width: 1, widthTolerance: 0, flapsAngleDeg: 10, flapsAngleRad: 0.2 }
+void [grooveRad, grooveBoth]
+
+declare const dovetail: DovetailSplitParams
+const _flapsDeg: number | undefined = dovetail.groove.flapsAngleDeg
+const _flapsRad: number | undefined = dovetail.groove.flapsAngleRad
+void [_flapsDeg, _flapsRad]

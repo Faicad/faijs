@@ -18,7 +18,7 @@ import {
 } from '../../boolean/csg-backend'
 import { Euler, Quat, Vec3 as Vec3C } from '@faicad/faijs/math3d'
 import { bboxDiagonal, computeBasisFromNormal, separationOffset } from '@faicad/faijs/extra/split-math'
-import { resolveAnglePair } from '@faicad/faijs/units'
+import { resolveAnglePair, type AnglePair } from '@faicad/faijs/units'
 
 export { bboxDiagonal, computeBasisFromNormal, separationOffset }
 import type { Shape, SplitResult, SplitPlane, DovetailSplitParams, DowelSplitParams, TenonSplitParams, Vec3 } from '@faicad/faijs/shape/types'
@@ -119,16 +119,13 @@ export interface SplitWithParamsInput {
   bbCenter: Vec3
   /** 源 mesh 的世界空间包围盒尺寸（用于计算 bboxWidthOnWidthDir 和爆炸位移） */
   bboxSize: Vec3
-  /** 燕尾参数（cutMode='dovetail' 时需要） */
-  groove?: {
+  /** 燕尾参数（cutMode='dovetail' 时需要；翼角 `flapsAngleDeg`/`flapsAngleRad` 互斥） */
+  groove?: AnglePair<'flapsAngle', {
     depth: number
     depthTolerance: number
     width: number
     widthTolerance: number
-    /** 燕尾槽翼角：`flapsAngleDeg`（度）/ `flapsAngleRad`（弧度）双输入互斥。 */
-    flapsAngleDeg?: number
-    flapsAngleRad?: number
-  }
+  }>
   /** 定位销参数（cutMode='dowel' 时需要） */
   dowel?: {
     diameter: number

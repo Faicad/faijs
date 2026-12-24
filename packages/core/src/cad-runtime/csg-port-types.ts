@@ -9,16 +9,15 @@
  * 就会在 `implements` 处静默错位。
  */
 
+import type { AnglePair } from '../units'
+
 /** 燕尾槽的加工参数（深度 / 宽度各带公差，以及槽壁张角）。 */
-export interface DovetailGrooveParams {
+export type DovetailGrooveParams = AnglePair<'flapsAngle', {
   depth: number
   depthTolerance: number
   width: number
   widthTolerance: number
-  /** 槽壁张角：`flapsAngleDeg`（度）/ `flapsAngleRad`（弧度）双输入互斥，旧裸名已删除。 */
-  flapsAngleDeg?: number
-  flapsAngleRad?: number
-}
+}>
 
 /** 圆榫分割参数（直径、高度各带公差）。 */
 export interface DowelSplitParams {

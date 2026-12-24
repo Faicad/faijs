@@ -3,11 +3,22 @@
 ## 0. 用户原话（逐字，最重要，方案以此为纲）
 
 > 查看最后一次提交，然后继续Remaining P1/P2/P3 items的任务
+>
+> 提交和推送了了吗？
+> 然后你选择合适的继续推进
+>
+> 你必须先提交和推送呀
+>
+> 给我全局记住，所有项目，开发完成代码，并通过测试后，必须立刻推送（默认gitcode），立刻解决冲突。必须频繁同步，这是最高要求。
+>
+> 好的。继续
+>
+> 请继续完成未完成的任务。
 
-本轮以此原话为纲核查最后一次提交（`0c797ba5`）并推进 §4 剩余项；已终态项记入 §6，未达标项继续如实保留在 §4。
+本轮以此原话为纲核查最后一次提交（`0c797ba5`）并推进 §4 剩余项；已终态项记入 §6、§9、§10，未达标项继续如实保留在 §4。
 
 - **对应方案**：[`2026-12-23-test-and-quality-system-improvement-plan.md`](./2026-12-23-test-and-quality-system-improvement-plan.md)
-- **总体结论**：**部分实施完成**。Phase 0（P0-1～P0-6）、P1-5（运行时循环依赖清零）与 P3-4（发布安全收口）已全部落地并验证；Phase 1–3 的其余任务完成了基础护栏、类型测试体系、几何 oracle / 变形测试工具箱、运行时同实例串行化与性能基准预算/nightly 门禁，其余深层语义、内核、覆盖率/变异与固定基准机标定项尚未实施，详见 §4。方案总状态因此如实保留为「部分实施完成」，不虚标终态。
+- **总体结论**：**部分实施完成**。Phase 0（P0-1～P0-6）、P1-3（语言 `check`/`run` 一致性与类型契约）、P1-5（运行时循环依赖清零）与 P3-4（发布安全收口）已全部落地并验证；Phase 1–3 的其余任务完成了基础护栏、几何 oracle / 变形测试工具箱、运行时同实例串行化与性能基准预算/nightly 门禁，其余深层语义、内核、覆盖率/变异与固定基准机标定项尚未实施，详见 §4。方案总状态因此如实保留为「部分实施完成」，不虚标终态。
 - **路径基准**：文内 `./` 或 `packages/...`、`scripts/...`、`docs/...` 均相对本仓根目录；不含本机绝对路径。
 
 ## 1. 已终态交付（Phase 0 与 P3-4）
@@ -60,13 +71,12 @@
 
 1. **P1-1**：`noUnusedLocals` / `noUnusedParameters` 对 `src` 仍未开启（保持 `false`）；`as unknown as`（445）与 `@ts-expect-error` 存量未清零，仅锁预算防增长。
 2. **P1-2**：471 处裸 `throw new Error` 未收敛；`src/api/**` 的 `no-bare-error-in-public-op` eslint 规则与全 op 参数故障注入矩阵未实施；公开业务失败带齐 `code/op/hint` 与「0 处断言整句错误文案」未达成。
-3. **P1-3 剩余范围**：`*Deg`/`*Rad` 的 TS XOR 联合类型已在 `AnglePair` / `WedgeParams` / `RotateTransform` / `CadAPI.wedge` 落地（见 §9），但 `JointSpec` / `JointDofSpec` 等其他双后缀接口尚未改为 XOR；`syntax-capabilities.ts` 矩阵、`check-run-differential.test.ts`、高阶数组函数契约与表达式层裸量纲混算拦截（规则 B2）已落地，见 §7。
-4. **P1-4**：`ExecutionContext` 显式贯穿、`currentStmt`/`pending*` 从 `globalThis` 迁出、单位常量改从执行上下文读取、`__resetEngineRegistriesForTests` 移出生产代码均未实施；8 路混合单位并发 50 轮测试未做（当前多实例并发仍受全局锁拒绝而非真并行隔离）。
-5. **P1-6**：句柄计数注入端口、GC 测试确定性 `liveHandles` 改造与 CPU 压力 10 轮零 flaky 验证未实施。
-6. **P2-1 剩余范围**：几何 oracle + MR 已接入代表性主力 op（box/cylinder/cone/sphere/torus/ellipsoid/rect-extrude/部分角 revolveVec/boolean/fillet/chamfer/mirror/rotate/scale 等，见 §8），尚未达到「50 个主力 op 全部 ≥1 解析 oracle + ≥3 MR」。
-7. **P2-2～P2-6**：OCCT↔smlib `common` 全量对拍与 `partial` ≥95% 收敛、拓扑命名与装配身份扰动矩阵、草图 G1-7 28 个 skip 清零（总 skip 仍为 72）与椭圆/B 样条构面精度契约、多格式 roundtrip 黄金语料库、`fast-check` AST/几何 fuzz 与万级面缝合防挂死前置保护均未实施。
-8. **P3-1 / P3-2 / P3-3 剩余范围**：v8 分支/行覆盖率基线与 diff-cover ≥85% 硬门禁未实施（API 覆盖存量基线未清零）；Stryker 未接入（几何变异仅以常驻测试形式固化，未做 PR 变异证明模板机器检查）；本轮已落地基准预算 JSON 与 nightly >20% 退化门禁（见 §6.4），但固定基准机标定与 `scale3d(sphere)` 产品化仍未实施。
-9. **P3-5 与全量验证边界**：`AGENTS.md` 已同步命令表与测试/发布规范，但 `library-dev-guide`/`language-design` 未专项同步；本机 4 核 8.5GB 环境下未全量重跑所有包的完整测试套件（`packages/tests` 完整 `npm run test` 已实测通过：非 parity 688 通过 / 5 skip，parity 12 通过；其余已验证项见 §5 表注）。`ci.mjs --profile=pack-smoke` 7/7、`doc-sync` 10 门禁，以及本次新增/修改的定向测试与 `test/cad-runtime/` 全目录）。GitHub Actions 远端真实 runner 与分支保护 required checks 配置需推仓后由维护者在托管平台确认。
+3. **P1-4**：`ExecutionContext` 显式贯穿、`currentStmt`/`pending*` 从 `globalThis` 迁出、单位常量改从执行上下文读取、`__resetEngineRegistriesForTests` 移出生产代码均未实施；8 路混合单位并发 50 轮测试未做（当前多实例并发仍受全局锁拒绝而非真并行隔离）。
+4. **P1-6**：句柄计数注入端口、GC 测试确定性 `liveHandles` 改造与 CPU 压力 10 轮零 flaky 验证未实施。
+5. **P2-1 剩余范围**：几何 oracle + MR 已接入代表性主力 op（box/cylinder/cone/sphere/torus/ellipsoid/rect-extrude/部分角 revolveVec/boolean/fillet/chamfer/mirror/rotate/scale 等，见 §8），尚未达到「50 个主力 op 全部 ≥1 解析 oracle + ≥3 MR」。
+6. **P2-2～P2-6**：OCCT↔smlib `common` 全量对拍与 `partial` ≥95% 收敛、拓扑命名与装配身份扰动矩阵、草图 G1-7 28 个 skip 清零（总 skip 仍为 72）与椭圆/B 样条构面精度契约、多格式 roundtrip 黄金语料库、`fast-check` AST/几何 fuzz 与万级面缝合防挂死前置保护均未实施。
+7. **P3-1 / P3-2 / P3-3 剩余范围**：v8 分支/行覆盖率基线与 diff-cover ≥85% 硬门禁未实施（API 覆盖存量基线未清零）；Stryker 未接入（几何变异仅以常驻测试形式固化，未做 PR 变异证明模板机器检查）；本轮已落地基准预算 JSON 与 nightly >20% 退化门禁（见 §6.4），但固定基准机标定与 `scale3d(sphere)` 产品化仍未实施。
+8. **P3-5 与全量验证边界**：`AGENTS.md` 已同步命令表与测试/发布规范，但 `library-dev-guide`/`language-design` 未专项同步；本机 4 核 8.5GB 环境下未全量重跑所有包的完整测试套件（`packages/tests` 完整 `npm run test` 已实测通过：非 parity 688 通过 / 5 skip，parity 12 通过；其余已验证项见 §5 表注）。`ci.mjs --profile=pack-smoke` 7/7、`doc-sync` 10 门禁，以及本次新增/修改的定向测试与 `test/cad-runtime/` 全目录）。GitHub Actions 远端真实 runner 与分支保护 required checks 配置需推仓后由维护者在托管平台确认。
 
 ## 5. 复现验证命令（只读或写临时/gitignore 目录）
 
@@ -137,3 +147,10 @@
 - `packages/core/test-d/public-contracts.test-d.ts` 新增第 6 节正反契约断言：仅 Deg / 仅 Rad / 显式 undefined 通过；双填、非 number、以及 `CadAPI.wedge` 双填均由 `@ts-expect-error` 锁定。
 - `scripts/api-surface-snapshot.mjs` 修复两类跨进程非确定性假红：TS 私有 unique-symbol 数字 ID 从仅 `__@dispose@\d+` 泛化为 `__@<TAG>@<ID>`；纯字符串字面量联合按字典序归一（`"length" | "angle"` 与 `"angle" | "length"` 等价）。`--self-test` 增补字面量联合断言，快照刷新后连续两次 `--check` 稳定通过。
 - 验证：13 job `typecheck-all` 全通过；`api-surface-snapshot --self-test` / `--check` 通过；角度单位与 api-dts 同步定向测试 7 文件 64 用例全通过。
+
+## 10. P1-3 终态：其余双后缀接口全部并入 AnglePairs XOR
+
+- `packages/core/src/units.ts` 新增 `AnglePairs<Bases extends readonly string[], Extra>`：对多个 `<Base>` 各自施加 `AnglePair` 互斥，各组独立（`minDeg` + `maxRad` 合法，`minDeg` + `minRad` 编译期报错）；经 `packages/core/src/index.ts` 公开发布。
+- 改造为 XOR 契约的双后缀接口：`JointSpec` / `JointDofSpec`（`api/assembly/joints.ts`）、`JointOptions`（`api/assembly/solvers/joints-kinematics.ts`）、`AngleConstraint`（`api/assembly/types.ts`）、`DovetailSplitParams.groove`（`shape/types.ts`）、`DovetailGrooveParams`（`cad-runtime/csg-port-types.ts`）、`GrooveParams`（`api/brep-operations/joinery-brep.ts`）及消费侧 `packages/mesh/src/extra/mesh/fai_split.ts` 的 `groove` 参数。`buildJoint` 直接透传 `JointSpec` 作为 `JointOptions`（结构子类型），保留 resolver 对旧裸名的显式失败语义。
+- `packages/core/test-d/public-contracts.test-d.ts` 新增第 7 节正反契约断言（跨组混用 Deg/Rad 通过、同组双填 `@ts-expect-error` 锁定），覆盖 `AnglePairs`、`JointSpec`、`JointDofSpec`、`AngleConstraint`、`DovetailGrooveParams`、`DovetailSplitParams`；`test/api/assembly/joints.test.ts` 的 `revolute()` 辅助约束为仅 Deg 覆盖项，避免拆散 XOR。
+- 刷新 `scripts/api-surface-snapshot.json`（100 exports 键 / 324 具体子路径），连续两次 `--check` 稳定通过；13 job `typecheck-all`、运动副与角度单位定向测试 6 文件 55 用例、静态守卫与 `lint-all` 全绿。至此 **P1-3 终态**。

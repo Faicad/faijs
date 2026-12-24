@@ -12,6 +12,7 @@
 
 import type { PartName } from '../../identity'
 import type { FaceTopoRef, EdgeTopoRef } from '../../topology/naming'
+import type { AnglePair } from '../../units'
 
 /** 3D 向量（mm）。 */
 export type AssemblyVec3 = [number, number, number]
@@ -87,13 +88,11 @@ export interface DistanceConstraint {
 }
 
 /** 夹角（plane-plane）：角度双输入 `valueDeg`（度）/ `valueRad`（弧度）互斥，旧裸名 `value` 已删除。 */
-export interface AngleConstraint {
+export type AngleConstraint = AnglePair<'value', {
   type: 'angle'
-  valueDeg?: number
-  valueRad?: number
   a: EntityRef
   b: EntityRef
-}
+}>
 
 /**
  * 把 `AngleConstraint` 的双输入字段归一为弧度；互斥/缺参/旧裸名由 resolveAnglePair 显式报错。

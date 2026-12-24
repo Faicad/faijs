@@ -942,6 +942,7 @@
         "AngleConstraint",
         "AnglePair",
         "AnglePairStyle",
+        "AnglePairs",
         "ArgSource",
         "AssemblyConstraint",
         "AssemblyPartNode",
@@ -1436,7 +1437,7 @@
         },
         "AngleConstraint": {
           "kind": "type",
-          "sig": "interface {a: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; b: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; type: \"angle\"; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = { type: \"angle\"; a: EntityRef; b: EntityRef; } & (({ valueDeg?: number | undefined; } & { valueRad?: undefined; }) | ({ valueRad?: number | undefined; } & { valueDeg?: undefined; }))"
         },
         "AnglePair": {
           "kind": "type",
@@ -1445,6 +1446,10 @@
         "AnglePairStyle": {
           "kind": "type",
           "sig": "type = \"camel\" | \"snake\""
+        },
+        "AnglePairs": {
+          "kind": "type",
+          "sig": "type = Bases extends readonly [infer Head extends string, ...infer Tail extends readonly string[]] ? AnglePair<Head, Extra> & AnglePairs<Tail, object> : Extra"
         },
         "AppendPrefixError": {
           "kind": "value+type",
@@ -2228,11 +2233,11 @@
         },
         "InverseKinematicsParams": {
           "kind": "type",
-          "sig": "interface {endEffector: string; joints: JointSpec[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
+          "sig": "interface {endEffector: string; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
         },
         "JointDofSpec": {
           "kind": "type",
-          "sig": "interface {max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointPose": {
           "kind": "type",
@@ -2240,11 +2245,11 @@
         },
         "JointSpec": {
           "kind": "type",
-          "sig": "interface {axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; child: string; dofs?: JointDofSpec[] | undefined; max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; } | undefined; parent: string; type: \"cylindrical\" | \"planar\" | \"prismatic\" | \"revolute\" | \"spherical\"; uDirection?: AssemblyVec3 | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointTrajectoryParams": {
           "kind": "type",
-          "sig": "interface {from: { [x: string]: number | number[]; }; joints: JointSpec[]; steps: number; to: { [x: string]: number | number[]; }}"
+          "sig": "interface {from: { [x: string]: number | number[]; }; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; steps: number; to: { [x: string]: number | number[]; }}"
         },
         "JointType": {
           "kind": "type",
@@ -2396,7 +2401,7 @@
         },
         "MechanismDOFParams": {
           "kind": "type",
-          "sig": "interface {joints: JointSpec[]}"
+          "sig": "interface {joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]}"
         },
         "Mesh": {
           "kind": "type",
@@ -2736,7 +2741,7 @@
         },
         "PortDovetailGrooveParams": {
           "kind": "type",
-          "sig": "interface {depth: number; depthTolerance: number; flapsAngleDeg?: number | undefined; flapsAngleRad?: number | undefined; width: number; widthTolerance: number}"
+          "sig": "type = { depth: number; depthTolerance: number; width: number; widthTolerance: number; } & (({ flapsAngleDeg?: number | undefined; } & { flapsAngleRad?: undefined; }) | ({ flapsAngleRad?: number | undefined; } & { flapsAngleDeg?: undefined; }))"
         },
         "PortDowelSplitParams": {
           "kind": "type",
@@ -3664,11 +3669,11 @@
         },
         "buildJoint": {
           "kind": "value",
-          "sig": "fn: (spec: JointSpec) => Joint"
+          "sig": "fn: (spec: import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) => Joint"
         },
         "buildKinematicTree": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[]) => AssemblyNode"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]) => AssemblyNode"
         },
         "buildPartNaming": {
           "kind": "value",
@@ -5320,7 +5325,7 @@
         },
         "solveAssemblyAndKinematics": {
           "kind": "value",
-          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: JointSpec[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
+          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
         },
         "solveAssemblyTree": {
           "kind": "value",
@@ -5328,7 +5333,7 @@
         },
         "solveKinematics": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
         },
         "solvePreview": {
           "kind": "value",
@@ -6151,7 +6156,7 @@
         },
         "AngleConstraint": {
           "kind": "type",
-          "sig": "interface {a: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; b: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; type: \"angle\"; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = { type: \"angle\"; a: EntityRef; b: EntityRef; } & (({ valueDeg?: number | undefined; } & { valueRad?: undefined; }) | ({ valueRad?: number | undefined; } & { valueDeg?: undefined; }))"
         },
         "AssemblyConstraint": {
           "kind": "type",
@@ -6443,11 +6448,11 @@
         },
         "InverseKinematicsParams": {
           "kind": "type",
-          "sig": "interface {endEffector: string; joints: JointSpec[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
+          "sig": "interface {endEffector: string; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
         },
         "JointDofSpec": {
           "kind": "type",
-          "sig": "interface {max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointPose": {
           "kind": "type",
@@ -6455,11 +6460,11 @@
         },
         "JointSpec": {
           "kind": "type",
-          "sig": "interface {axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; child: string; dofs?: JointDofSpec[] | undefined; max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; } | undefined; parent: string; type: \"cylindrical\" | \"planar\" | \"prismatic\" | \"revolute\" | \"spherical\"; uDirection?: AssemblyVec3 | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointTrajectoryParams": {
           "kind": "type",
-          "sig": "interface {from: { [x: string]: number | number[]; }; joints: JointSpec[]; steps: number; to: { [x: string]: number | number[]; }}"
+          "sig": "interface {from: { [x: string]: number | number[]; }; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; steps: number; to: { [x: string]: number | number[]; }}"
         },
         "JointType": {
           "kind": "type",
@@ -6495,7 +6500,7 @@
         },
         "MechanismDOFParams": {
           "kind": "type",
-          "sig": "interface {joints: JointSpec[]}"
+          "sig": "interface {joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]}"
         },
         "NAMED_VIEW": {
           "kind": "value",
@@ -6979,11 +6984,11 @@
         },
         "buildJoint": {
           "kind": "value",
-          "sig": "fn: (spec: JointSpec) => Joint"
+          "sig": "fn: (spec: import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) => Joint"
         },
         "buildKinematicTree": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[]) => AssemblyNode"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]) => AssemblyNode"
         },
         "buildProfileShape": {
           "kind": "value",
@@ -7839,7 +7844,7 @@
         },
         "solveAssemblyAndKinematics": {
           "kind": "value",
-          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: JointSpec[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
+          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
         },
         "solveAssemblyTree": {
           "kind": "value",
@@ -7847,7 +7852,7 @@
         },
         "solveKinematics": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
         },
         "solvePreview": {
           "kind": "value",
@@ -8313,7 +8318,7 @@
         },
         "AngleConstraint": {
           "kind": "type",
-          "sig": "interface {a: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; b: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; type: \"angle\"; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = { type: \"angle\"; a: EntityRef; b: EntityRef; } & (({ valueDeg?: number | undefined; } & { valueRad?: undefined; }) | ({ valueRad?: number | undefined; } & { valueDeg?: undefined; }))"
         },
         "AssemblyConstraint": {
           "kind": "type",
@@ -8405,11 +8410,11 @@
         },
         "InverseKinematicsParams": {
           "kind": "type",
-          "sig": "interface {endEffector: string; joints: JointSpec[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
+          "sig": "interface {endEffector: string; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
         },
         "JointDofSpec": {
           "kind": "type",
-          "sig": "interface {max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointPose": {
           "kind": "type",
@@ -8417,11 +8422,11 @@
         },
         "JointSpec": {
           "kind": "type",
-          "sig": "interface {axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; child: string; dofs?: JointDofSpec[] | undefined; max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; } | undefined; parent: string; type: \"cylindrical\" | \"planar\" | \"prismatic\" | \"revolute\" | \"spherical\"; uDirection?: AssemblyVec3 | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointTrajectoryParams": {
           "kind": "type",
-          "sig": "interface {from: { [x: string]: number | number[]; }; joints: JointSpec[]; steps: number; to: { [x: string]: number | number[]; }}"
+          "sig": "interface {from: { [x: string]: number | number[]; }; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; steps: number; to: { [x: string]: number | number[]; }}"
         },
         "JointType": {
           "kind": "type",
@@ -8445,7 +8450,7 @@
         },
         "MechanismDOFParams": {
           "kind": "type",
-          "sig": "interface {joints: JointSpec[]}"
+          "sig": "interface {joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]}"
         },
         "ParallelConstraint": {
           "kind": "type",
@@ -8473,11 +8478,11 @@
         },
         "buildJoint": {
           "kind": "value",
-          "sig": "fn: (spec: JointSpec) => Joint"
+          "sig": "fn: (spec: import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) => Joint"
         },
         "buildKinematicTree": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[]) => AssemblyNode"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]) => AssemblyNode"
         },
         "entityFromGeometry": {
           "kind": "value",
@@ -8557,7 +8562,7 @@
         },
         "solveAssemblyAndKinematics": {
           "kind": "value",
-          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: JointSpec[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
+          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
         },
         "solveAssemblyTree": {
           "kind": "value",
@@ -8565,7 +8570,7 @@
         },
         "solveKinematics": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
         },
         "solvePreview": {
           "kind": "value",
@@ -8615,11 +8620,11 @@
         },
         "InverseKinematicsParams": {
           "kind": "type",
-          "sig": "interface {endEffector: string; joints: JointSpec[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
+          "sig": "interface {endEffector: string; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
         },
         "JointDofSpec": {
           "kind": "type",
-          "sig": "interface {max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointPose": {
           "kind": "type",
@@ -8627,11 +8632,11 @@
         },
         "JointSpec": {
           "kind": "type",
-          "sig": "interface {axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; child: string; dofs?: JointDofSpec[] | undefined; max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; } | undefined; parent: string; type: \"cylindrical\" | \"planar\" | \"prismatic\" | \"revolute\" | \"spherical\"; uDirection?: AssemblyVec3 | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointTrajectoryParams": {
           "kind": "type",
-          "sig": "interface {from: { [x: string]: number | number[]; }; joints: JointSpec[]; steps: number; to: { [x: string]: number | number[]; }}"
+          "sig": "interface {from: { [x: string]: number | number[]; }; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; steps: number; to: { [x: string]: number | number[]; }}"
         },
         "JointType": {
           "kind": "type",
@@ -8647,15 +8652,15 @@
         },
         "MechanismDOFParams": {
           "kind": "type",
-          "sig": "interface {joints: JointSpec[]}"
+          "sig": "interface {joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]}"
         },
         "buildJoint": {
           "kind": "value",
-          "sig": "fn: (spec: JointSpec) => Joint"
+          "sig": "fn: (spec: import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) => Joint"
         },
         "buildKinematicTree": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[]) => AssemblyNode"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]) => AssemblyNode"
         },
         "inverseKinematics": {
           "kind": "value",
@@ -8671,7 +8676,7 @@
         },
         "solveKinematics": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
         }
       }
     },
@@ -8820,7 +8825,7 @@
         },
         "solveAssemblyAndKinematics": {
           "kind": "value",
-          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: JointSpec[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
+          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
         }
       }
     },
@@ -8963,7 +8968,7 @@
       "signatures": {
         "CylindricalOptions": {
           "kind": "type",
-          "sig": "interface {rotation?: JointOptions | undefined; translation?: JointOptions | undefined}"
+          "sig": "interface {rotation?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) | undefined; translation?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) | undefined}"
         },
         "IKOptions": {
           "kind": "type",
@@ -8991,7 +8996,7 @@
         },
         "JointOptions": {
           "kind": "type",
-          "sig": "interface {max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointPose": {
           "kind": "type",
@@ -9003,11 +9008,11 @@
         },
         "PlanarOptions": {
           "kind": "type",
-          "sig": "interface {rotation?: JointOptions | undefined; u?: JointOptions | undefined; uDirection?: Vec3 | undefined; v?: JointOptions | undefined}"
+          "sig": "interface {rotation?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) | undefined; u?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) | undefined; uDirection?: Vec3 | undefined; v?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) | undefined}"
         },
         "SphericalOptions": {
           "kind": "type",
-          "sig": "interface {x?: JointOptions | undefined; y?: JointOptions | undefined; z?: JointOptions | undefined}"
+          "sig": "interface {x?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) | undefined; y?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) | undefined; z?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) | undefined}"
         },
         "TrajectorySample": {
           "kind": "type",
@@ -9047,11 +9052,11 @@
         },
         "prismaticJoint": {
           "kind": "value",
-          "sig": "fn: (parent: string, child: string, axis: JointAxis, opts?: JointOptions) => Joint"
+          "sig": "fn: (parent: string, child: string, axis: JointAxis, opts?: import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) => Joint"
         },
         "revoluteJoint": {
           "kind": "value",
-          "sig": "fn: (parent: string, child: string, axis: JointAxis, opts?: JointOptions) => Joint"
+          "sig": "fn: (parent: string, child: string, axis: JointAxis, opts?: import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) => Joint"
         },
         "setJointValue": {
           "kind": "value",
@@ -9280,7 +9285,7 @@
         },
         "AngleConstraint": {
           "kind": "type",
-          "sig": "interface {a: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; b: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; type: \"angle\"; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = { type: \"angle\"; a: EntityRef; b: EntityRef; } & (({ valueDeg?: number | undefined; } & { valueRad?: undefined; }) | ({ valueRad?: number | undefined; } & { valueDeg?: undefined; }))"
         },
         "AssemblyConstraint": {
           "kind": "type",
@@ -9922,7 +9927,7 @@
         },
         "GrooveParams": {
           "kind": "type",
-          "sig": "interface {depth: number; depthTolerance: number; flapsAngleDeg?: number | undefined; flapsAngleRad?: number | undefined; width: number; widthTolerance: number}"
+          "sig": "type = { depth: number; depthTolerance: number; width: number; widthTolerance: number; } & (({ flapsAngleDeg?: number | undefined; } & { flapsAngleRad?: undefined; }) | ({ flapsAngleRad?: number | undefined; } & { flapsAngleDeg?: undefined; }))"
         },
         "JoineryBasis": {
           "kind": "type",
@@ -13383,7 +13388,7 @@
         },
         "AngleConstraint": {
           "kind": "type",
-          "sig": "interface {a: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; b: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; type: \"angle\"; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = { type: \"angle\"; a: EntityRef; b: EntityRef; } & (({ valueDeg?: number | undefined; } & { valueRad?: undefined; }) | ({ valueRad?: number | undefined; } & { valueDeg?: undefined; }))"
         },
         "AssemblyConstraint": {
           "kind": "type",
@@ -13675,11 +13680,11 @@
         },
         "InverseKinematicsParams": {
           "kind": "type",
-          "sig": "interface {endEffector: string; joints: JointSpec[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
+          "sig": "interface {endEffector: string; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
         },
         "JointDofSpec": {
           "kind": "type",
-          "sig": "interface {max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointPose": {
           "kind": "type",
@@ -13687,11 +13692,11 @@
         },
         "JointSpec": {
           "kind": "type",
-          "sig": "interface {axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; child: string; dofs?: JointDofSpec[] | undefined; max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; } | undefined; parent: string; type: \"cylindrical\" | \"planar\" | \"prismatic\" | \"revolute\" | \"spherical\"; uDirection?: AssemblyVec3 | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointTrajectoryParams": {
           "kind": "type",
-          "sig": "interface {from: { [x: string]: number | number[]; }; joints: JointSpec[]; steps: number; to: { [x: string]: number | number[]; }}"
+          "sig": "interface {from: { [x: string]: number | number[]; }; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; steps: number; to: { [x: string]: number | number[]; }}"
         },
         "JointType": {
           "kind": "type",
@@ -13727,7 +13732,7 @@
         },
         "MechanismDOFParams": {
           "kind": "type",
-          "sig": "interface {joints: JointSpec[]}"
+          "sig": "interface {joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]}"
         },
         "NAMED_VIEW": {
           "kind": "value",
@@ -14211,11 +14216,11 @@
         },
         "buildJoint": {
           "kind": "value",
-          "sig": "fn: (spec: JointSpec) => Joint"
+          "sig": "fn: (spec: import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) => Joint"
         },
         "buildKinematicTree": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[]) => AssemblyNode"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]) => AssemblyNode"
         },
         "buildProfileShape": {
           "kind": "value",
@@ -15071,7 +15076,7 @@
         },
         "solveAssemblyAndKinematics": {
           "kind": "value",
-          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: JointSpec[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
+          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
         },
         "solveAssemblyTree": {
           "kind": "value",
@@ -15079,7 +15084,7 @@
         },
         "solveKinematics": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
         },
         "solvePreview": {
           "kind": "value",
@@ -22488,7 +22493,7 @@
         },
         "AngleConstraint": {
           "kind": "type",
-          "sig": "interface {a: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; b: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; type: \"angle\"; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = { type: \"angle\"; a: EntityRef; b: EntityRef; } & (({ valueDeg?: number | undefined; } & { valueRad?: undefined; }) | ({ valueRad?: number | undefined; } & { valueDeg?: undefined; }))"
         },
         "AppendPrefixError": {
           "kind": "value+type",
@@ -23244,11 +23249,11 @@
         },
         "InverseKinematicsParams": {
           "kind": "type",
-          "sig": "interface {endEffector: string; joints: JointSpec[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
+          "sig": "interface {endEffector: string; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
         },
         "JointDofSpec": {
           "kind": "type",
-          "sig": "interface {max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointPose": {
           "kind": "type",
@@ -23256,11 +23261,11 @@
         },
         "JointSpec": {
           "kind": "type",
-          "sig": "interface {axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; child: string; dofs?: JointDofSpec[] | undefined; max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; } | undefined; parent: string; type: \"cylindrical\" | \"planar\" | \"prismatic\" | \"revolute\" | \"spherical\"; uDirection?: AssemblyVec3 | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointTrajectoryParams": {
           "kind": "type",
-          "sig": "interface {from: { [x: string]: number | number[]; }; joints: JointSpec[]; steps: number; to: { [x: string]: number | number[]; }}"
+          "sig": "interface {from: { [x: string]: number | number[]; }; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; steps: number; to: { [x: string]: number | number[]; }}"
         },
         "JointType": {
           "kind": "type",
@@ -23396,7 +23401,7 @@
         },
         "MechanismDOFParams": {
           "kind": "type",
-          "sig": "interface {joints: JointSpec[]}"
+          "sig": "interface {joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]}"
         },
         "Mesh": {
           "kind": "type",
@@ -23716,7 +23721,7 @@
         },
         "PortDovetailGrooveParams": {
           "kind": "type",
-          "sig": "interface {depth: number; depthTolerance: number; flapsAngleDeg?: number | undefined; flapsAngleRad?: number | undefined; width: number; widthTolerance: number}"
+          "sig": "type = { depth: number; depthTolerance: number; width: number; widthTolerance: number; } & (({ flapsAngleDeg?: number | undefined; } & { flapsAngleRad?: undefined; }) | ({ flapsAngleRad?: number | undefined; } & { flapsAngleDeg?: undefined; }))"
         },
         "PortDowelSplitParams": {
           "kind": "type",
@@ -24628,11 +24633,11 @@
         },
         "buildJoint": {
           "kind": "value",
-          "sig": "fn: (spec: JointSpec) => Joint"
+          "sig": "fn: (spec: import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) => Joint"
         },
         "buildKinematicTree": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[]) => AssemblyNode"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]) => AssemblyNode"
         },
         "buildPartNaming": {
           "kind": "value",
@@ -26184,7 +26189,7 @@
         },
         "solveAssemblyAndKinematics": {
           "kind": "value",
-          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: JointSpec[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
+          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
         },
         "solveAssemblyTree": {
           "kind": "value",
@@ -26192,7 +26197,7 @@
         },
         "solveKinematics": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
         },
         "solvePreview": {
           "kind": "value",
@@ -26516,7 +26521,7 @@
       "signatures": {
         "DovetailGrooveParams": {
           "kind": "type",
-          "sig": "interface {depth: number; depthTolerance: number; flapsAngleDeg?: number | undefined; flapsAngleRad?: number | undefined; width: number; widthTolerance: number}"
+          "sig": "type = { depth: number; depthTolerance: number; width: number; widthTolerance: number; } & (({ flapsAngleDeg?: number | undefined; } & { flapsAngleRad?: undefined; }) | ({ flapsAngleRad?: number | undefined; } & { flapsAngleDeg?: undefined; }))"
         },
         "DowelSplitParams": {
           "kind": "type",
@@ -26713,7 +26718,7 @@
         },
         "DovetailGrooveParams": {
           "kind": "type",
-          "sig": "interface {depth: number; depthTolerance: number; flapsAngleDeg?: number | undefined; flapsAngleRad?: number | undefined; width: number; widthTolerance: number}"
+          "sig": "type = { depth: number; depthTolerance: number; width: number; widthTolerance: number; } & (({ flapsAngleDeg?: number | undefined; } & { flapsAngleRad?: undefined; }) | ({ flapsAngleRad?: number | undefined; } & { flapsAngleDeg?: undefined; }))"
         },
         "DowelSplitParams": {
           "kind": "type",
@@ -28150,11 +28155,11 @@
         },
         "AngleConstraint": {
           "kind": "type",
-          "sig": "interface {a: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; b: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; type: \"angle\"; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = { type: \"angle\"; a: EntityRef; b: EntityRef; } & (({ valueDeg?: number | undefined; } & { valueRad?: undefined; }) | ({ valueRad?: number | undefined; } & { valueDeg?: undefined; }))"
         },
         "AssemblyBehavior": {
           "kind": "type",
-          "sig": "interface {constraints: AssemblyConstraint[]; drive?: Record<string, number | number[]> | undefined; joints?: JointSpec[] | undefined; kind?: \"assembly\" | \"group\" | undefined; memberColors?: Record<string, [number, number, number]> | undefined; memberNames: string[]; name?: string | undefined; solve() => AssemblyTransform[]; solveDetailed() => AssemblySolveResult; solver?: SolverStyle | undefined}"
+          "sig": "interface {constraints: AssemblyConstraint[]; drive?: Record<string, number | number[]> | undefined; joints?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; direction: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; offset?: { position?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[] | undefined; kind?: \"assembly\" | \"group\" | undefined; memberColors?: Record<string, [number, number, number]> | undefined; memberNames: string[]; name?: string | undefined; solve() => AssemblyTransform[]; solveDetailed() => AssemblySolveResult; solver?: SolverStyle | undefined}"
         },
         "AssemblyConstraint": {
           "kind": "type",
@@ -28162,11 +28167,11 @@
         },
         "AssemblyDecl": {
           "kind": "type",
-          "sig": "interface {compound: CompoundShape; constraints: AssemblyConstraint[]; joints: JointSpec[]; memberNames: string[]; name?: string | undefined; solver?: SolverStyle | undefined}"
+          "sig": "interface {compound: CompoundShape; constraints: AssemblyConstraint[]; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; direction: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; offset?: { position?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; memberNames: string[]; name?: string | undefined; solver?: SolverStyle | undefined}"
         },
         "AssemblyParams": {
           "kind": "type",
-          "sig": "interface {constraints?: AssemblyConstraint[] | undefined; drive?: Record<string, number | number[]> | undefined; joints?: JointSpec[] | undefined; memberColors?: Record<string, [number, number, number]> | undefined; memberNames?: string[] | undefined; members?: Shape[] | undefined; name?: string | undefined; solver?: SolverStyle | undefined}"
+          "sig": "interface {constraints?: AssemblyConstraint[] | undefined; drive?: Record<string, number | number[]> | undefined; joints?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; direction: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; offset?: { position?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[] | undefined; memberColors?: Record<string, [number, number, number]> | undefined; memberNames?: string[] | undefined; members?: Shape[] | undefined; name?: string | undefined; solver?: SolverStyle | undefined}"
         },
         "AssemblySolveResult": {
           "kind": "type",
@@ -28202,7 +28207,7 @@
         },
         "DovetailSplitParams": {
           "kind": "type",
-          "sig": "interface {bboxWidthOnWidthDir: number; groove: { depth: number; depthTolerance: number; width: number; widthTolerance: number; flapsAngleDeg?: number; flapsAngleRad?: number; }; plane: SplitPlane; planeCenter: [number, number, number]; widthDir: [number, number, number]}"
+          "sig": "interface {bboxWidthOnWidthDir: number; groove: { depth: number; depthTolerance: number; width: number; widthTolerance: number; } & (({ flapsAngleDeg?: number | undefined; } & { flapsAngleRad?: undefined; }) | ({ flapsAngleRad?: number | undefined; } & { flapsAngleDeg?: undefined; })); plane: SplitPlane; planeCenter: [number, number, number]; widthDir: [number, number, number]}"
         },
         "DowelSplitParams": {
           "kind": "type",
@@ -28448,11 +28453,11 @@
         },
         "AngleConstraint": {
           "kind": "type",
-          "sig": "interface {a: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; b: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; type: \"angle\"; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = { type: \"angle\"; a: EntityRef; b: EntityRef; } & (({ valueDeg?: number | undefined; } & { valueRad?: undefined; }) | ({ valueRad?: number | undefined; } & { valueDeg?: undefined; }))"
         },
         "AssemblyBehavior": {
           "kind": "type",
-          "sig": "interface {constraints: AssemblyConstraint[]; drive?: Record<string, number | number[]> | undefined; joints?: JointSpec[] | undefined; kind?: \"assembly\" | \"group\" | undefined; memberColors?: Record<string, [number, number, number]> | undefined; memberNames: string[]; name?: string | undefined; solve() => AssemblyTransform[]; solveDetailed() => AssemblySolveResult; solver?: SolverStyle | undefined}"
+          "sig": "interface {constraints: AssemblyConstraint[]; drive?: Record<string, number | number[]> | undefined; joints?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; direction: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; offset?: { position?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[] | undefined; kind?: \"assembly\" | \"group\" | undefined; memberColors?: Record<string, [number, number, number]> | undefined; memberNames: string[]; name?: string | undefined; solve() => AssemblyTransform[]; solveDetailed() => AssemblySolveResult; solver?: SolverStyle | undefined}"
         },
         "AssemblyConstraint": {
           "kind": "type",
@@ -28460,11 +28465,11 @@
         },
         "AssemblyDecl": {
           "kind": "type",
-          "sig": "interface {compound: CompoundShape; constraints: AssemblyConstraint[]; joints: JointSpec[]; memberNames: string[]; name?: string | undefined; solver?: SolverStyle | undefined}"
+          "sig": "interface {compound: CompoundShape; constraints: AssemblyConstraint[]; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; direction: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; offset?: { position?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; memberNames: string[]; name?: string | undefined; solver?: SolverStyle | undefined}"
         },
         "AssemblyParams": {
           "kind": "type",
-          "sig": "interface {constraints?: AssemblyConstraint[] | undefined; drive?: Record<string, number | number[]> | undefined; joints?: JointSpec[] | undefined; memberColors?: Record<string, [number, number, number]> | undefined; memberNames?: string[] | undefined; members?: Shape[] | undefined; name?: string | undefined; solver?: SolverStyle | undefined}"
+          "sig": "interface {constraints?: AssemblyConstraint[] | undefined; drive?: Record<string, number | number[]> | undefined; joints?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; direction: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; offset?: { position?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[] | undefined; memberColors?: Record<string, [number, number, number]> | undefined; memberNames?: string[] | undefined; members?: Shape[] | undefined; name?: string | undefined; solver?: SolverStyle | undefined}"
         },
         "AssemblySolveResult": {
           "kind": "type",
@@ -28500,7 +28505,7 @@
         },
         "DovetailSplitParams": {
           "kind": "type",
-          "sig": "interface {bboxWidthOnWidthDir: number; groove: { depth: number; depthTolerance: number; width: number; widthTolerance: number; flapsAngleDeg?: number; flapsAngleRad?: number; }; plane: SplitPlane; planeCenter: [number, number, number]; widthDir: [number, number, number]}"
+          "sig": "interface {bboxWidthOnWidthDir: number; groove: { depth: number; depthTolerance: number; width: number; widthTolerance: number; } & (({ flapsAngleDeg?: number | undefined; } & { flapsAngleRad?: undefined; }) | ({ flapsAngleRad?: number | undefined; } & { flapsAngleDeg?: undefined; })); plane: SplitPlane; planeCenter: [number, number, number]; widthDir: [number, number, number]}"
         },
         "DowelSplitParams": {
           "kind": "type",
@@ -28692,11 +28697,11 @@
       "signatures": {
         "AssemblyBehavior": {
           "kind": "type",
-          "sig": "interface {constraints: AssemblyConstraint[]; drive?: Record<string, number | number[]> | undefined; joints?: JointSpec[] | undefined; kind?: \"assembly\" | \"group\" | undefined; memberColors?: Record<string, [number, number, number]> | undefined; memberNames: string[]; name?: string | undefined; solve() => AssemblyTransform[]; solveDetailed() => AssemblySolveResult; solver?: SolverStyle | undefined}"
+          "sig": "interface {constraints: AssemblyConstraint[]; drive?: Record<string, number | number[]> | undefined; joints?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; direction: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; offset?: { position?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[] | undefined; kind?: \"assembly\" | \"group\" | undefined; memberColors?: Record<string, [number, number, number]> | undefined; memberNames: string[]; name?: string | undefined; solve() => AssemblyTransform[]; solveDetailed() => AssemblySolveResult; solver?: SolverStyle | undefined}"
         },
         "AssemblyParams": {
           "kind": "type",
-          "sig": "interface {constraints?: AssemblyConstraint[] | undefined; drive?: Record<string, number | number[]> | undefined; joints?: JointSpec[] | undefined; memberColors?: Record<string, [number, number, number]> | undefined; memberNames?: string[] | undefined; members?: Shape[] | undefined; name?: string | undefined; solver?: SolverStyle | undefined}"
+          "sig": "interface {constraints?: AssemblyConstraint[] | undefined; drive?: Record<string, number | number[]> | undefined; joints?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; direction: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; offset?: { position?: import(\"<ROOT>/packages/core/src/index\").AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[] | undefined; memberColors?: Record<string, [number, number, number]> | undefined; memberNames?: string[] | undefined; members?: Shape[] | undefined; name?: string | undefined; solver?: SolverStyle | undefined}"
         },
         "EDITOR_OPS": {
           "kind": "value",
@@ -30420,6 +30425,7 @@
         "AngleConstraint",
         "AnglePair",
         "AnglePairStyle",
+        "AnglePairs",
         "ArgSource",
         "AssemblyConstraint",
         "AssemblyPartNode",
@@ -30928,7 +30934,7 @@
         },
         "AngleConstraint": {
           "kind": "type",
-          "sig": "interface {a: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; b: { part: PartName; face: FaceRef; } | { part: PartName; edge: EdgeRef; } | { part: PartName; point: AssemblyVec3; } | { part: PartName; faceIndex: number; }; type: \"angle\"; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = { type: \"angle\"; a: EntityRef; b: EntityRef; } & (({ valueDeg?: number | undefined; } & { valueRad?: undefined; }) | ({ valueRad?: number | undefined; } & { valueDeg?: undefined; }))"
         },
         "AnglePair": {
           "kind": "type",
@@ -30937,6 +30943,10 @@
         "AnglePairStyle": {
           "kind": "type",
           "sig": "type = \"camel\" | \"snake\""
+        },
+        "AnglePairs": {
+          "kind": "type",
+          "sig": "type = Bases extends readonly [infer Head extends string, ...infer Tail extends readonly string[]] ? AnglePair<Head, Extra> & AnglePairs<Tail, object> : Extra"
         },
         "AppendPrefixError": {
           "kind": "value+type",
@@ -31764,11 +31774,11 @@
         },
         "InverseKinematicsParams": {
           "kind": "type",
-          "sig": "interface {endEffector: string; joints: JointSpec[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
+          "sig": "interface {endEffector: string; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; options?: BrepjsIKOptions | undefined; target: { position: AssemblyVec3; rotation?: FaijsQuat; }}"
         },
         "JointDofSpec": {
           "kind": "type",
-          "sig": "interface {max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { min?: number; max?: number; value?: number; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointPose": {
           "kind": "type",
@@ -31776,11 +31786,11 @@
         },
         "JointSpec": {
           "kind": "type",
-          "sig": "interface {axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; child: string; dofs?: JointDofSpec[] | undefined; max?: number | undefined; maxDeg?: number | undefined; maxRad?: number | undefined; min?: number | undefined; minDeg?: number | undefined; minRad?: number | undefined; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; } | undefined; parent: string; type: \"cylindrical\" | \"planar\" | \"prismatic\" | \"revolute\" | \"spherical\"; uDirection?: AssemblyVec3 | undefined; value?: number | undefined; valueDeg?: number | undefined; valueRad?: number | undefined}"
+          "sig": "type = import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))"
         },
         "JointTrajectoryParams": {
           "kind": "type",
-          "sig": "interface {from: { [x: string]: number | number[]; }; joints: JointSpec[]; steps: number; to: { [x: string]: number | number[]; }}"
+          "sig": "interface {from: { [x: string]: number | number[]; }; joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]; steps: number; to: { [x: string]: number | number[]; }}"
         },
         "JointType": {
           "kind": "type",
@@ -31932,7 +31942,7 @@
         },
         "MechanismDOFParams": {
           "kind": "type",
-          "sig": "interface {joints: JointSpec[]}"
+          "sig": "interface {joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]}"
         },
         "Mesh": {
           "kind": "type",
@@ -32276,7 +32286,7 @@
         },
         "PortDovetailGrooveParams": {
           "kind": "type",
-          "sig": "interface {depth: number; depthTolerance: number; flapsAngleDeg?: number | undefined; flapsAngleRad?: number | undefined; width: number; widthTolerance: number}"
+          "sig": "type = { depth: number; depthTolerance: number; width: number; widthTolerance: number; } & (({ flapsAngleDeg?: number | undefined; } & { flapsAngleRad?: undefined; }) | ({ flapsAngleRad?: number | undefined; } & { flapsAngleDeg?: undefined; }))"
         },
         "PortDowelSplitParams": {
           "kind": "type",
@@ -33224,11 +33234,11 @@
         },
         "buildJoint": {
           "kind": "value",
-          "sig": "fn: (spec: JointSpec) => Joint"
+          "sig": "fn: (spec: import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object))) => Joint"
         },
         "buildKinematicTree": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[]) => AssemblyNode"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[]) => AssemblyNode"
         },
         "buildPartNaming": {
           "kind": "value",
@@ -34952,7 +34962,7 @@
         },
         "solveAssemblyAndKinematics": {
           "kind": "value",
-          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: JointSpec[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
+          "sig": "fn: (members: Shape[], memberNames: string[], constraints: AssemblyConstraint[], joints?: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: import(\"<ROOT>/packages/core/src/index\").JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: import(\"<ROOT>/packages/core/src/index\").JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: import(\"<ROOT>/packages/core/src/index\").FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined, opts?: SolveOptions | undefined) => AssemblySolveResult"
         },
         "solveAssemblyTree": {
           "kind": "value",
@@ -34960,7 +34970,7 @@
         },
         "solveKinematics": {
           "kind": "value",
-          "sig": "fn: (memberNames: string[], joints: JointSpec[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
+          "sig": "fn: (memberNames: string[], joints: (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"min\", { type: JointType; parent: string; child: string; axis: { origin: AssemblyVec3; direction: AssemblyVec3; }; min?: number; max?: number; value?: number; dofs?: JointDofSpec[]; uDirection?: AssemblyVec3; offset?: { position?: AssemblyVec3; rotation?: FaijsQuat; }; }> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"max\", object> & (import(\"<ROOT>/packages/core/src/units\").AnglePair<\"value\", object> & object)))[], drive?: Record<string, number | number[]> | undefined) => KinematicsSolveResult"
         },
         "solvePreview": {
           "kind": "value",
@@ -36958,7 +36968,7 @@
         },
         "DovetailSplitParams": {
           "kind": "type",
-          "sig": "interface {bboxWidthOnWidthDir: number; groove: { depth: number; depthTolerance: number; width: number; widthTolerance: number; flapsAngleDeg?: number; flapsAngleRad?: number; }; plane: SplitPlane; planeCenter: [number, number, number]; widthDir: [number, number, number]}"
+          "sig": "interface {bboxWidthOnWidthDir: number; groove: { depth: number; depthTolerance: number; width: number; widthTolerance: number; } & (({ flapsAngleDeg?: number | undefined; } & { flapsAngleRad?: undefined; }) | ({ flapsAngleRad?: number | undefined; } & { flapsAngleDeg?: undefined; })); plane: SplitPlane; planeCenter: [number, number, number]; widthDir: [number, number, number]}"
         },
         "DowelSplitParams": {
           "kind": "type",
@@ -39941,6 +39951,7 @@
       "typeExports": [
         "AnglePair",
         "AnglePairStyle",
+        "AnglePairs",
         "BaseDimension",
         "DimDecl",
         "DimName",
@@ -39967,6 +39978,10 @@
         "AnglePairStyle": {
           "kind": "type",
           "sig": "type = \"camel\" | \"snake\""
+        },
+        "AnglePairs": {
+          "kind": "type",
+          "sig": "type = Bases extends readonly [infer Head extends string, ...infer Tail extends readonly string[]] ? AnglePair<Head, Extra> & AnglePairs<Tail, object> : Extra"
         },
         "BASE_UNITS": {
           "kind": "value",

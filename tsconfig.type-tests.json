@@ -124,6 +124,9 @@
       "@faicad/faijs/api/brep-operations/brepHelpers": [
         "./packages/core/src/api/brep-operations/brepHelpers.ts"
       ],
+      "@faicad/faijs/api/brep-operations/childFns": [
+        "./packages/core/src/api/brep-operations/childFns.ts"
+      ],
       "@faicad/faijs/api/brep-operations/compoundFns": [
         "./packages/core/src/api/brep-operations/compoundFns.ts"
       ],

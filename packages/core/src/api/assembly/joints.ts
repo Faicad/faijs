@@ -32,6 +32,7 @@ import {
   type IKResult as BrepjsIKResult,
   type IKOptions as BrepjsIKOptions,
   type IKTarget as BrepjsIKTarget,
+  type JointOptions,
 } from './solvers/joints-kinematics'
 import { createAssemblyNode, addChild, type AssemblyNode } from './solvers/assembly-tree'
 import {
@@ -43,6 +44,7 @@ import {
 } from './pose'
 import type { AssemblyTransform } from '../../runtime-state'
 import type { AssemblyVec3 } from './types'
+import type { AnglePairs } from '../../units'
 
 // ── JointSpec（.faijs 可序列化子集）──
 
@@ -50,23 +52,17 @@ import type { AssemblyVec3 } from './types'
 export type JointType = 'revolute' | 'prismatic' | 'cylindrical' | 'planar' | 'spherical'
 
 /** 单 DOF 范围（旋转 DOF 用角度双输入 `minDeg`/`minRad` 等，互斥；平移 DOF 用 `min`/`max`/`value` 长度）。 */
-export interface JointDofSpec {
+export type JointDofSpec = AnglePairs<['min', 'max', 'value'], {
   min?: number
   max?: number
   value?: number
-  minDeg?: number
-  minRad?: number
-  maxDeg?: number
-  maxRad?: number
-  valueDeg?: number
-  valueRad?: number
-}
+}>
 
 /**
  * 可序列化运动副声明（.faijs 对象字面量）。派生字段（dofs）由 buildJoint 内
  * brepjs 工厂构造——脚本里只写纯数据。
  */
-export interface JointSpec {
+export type JointSpec = AnglePairs<['min', 'max', 'value'], {
   type: JointType
   /**
    * 参考体（不动）；child 相对它运动。必须是 members 里的**变量名**（字符串——
@@ -86,12 +82,6 @@ export interface JointSpec {
   min?: number
   max?: number
   value?: number
-  minDeg?: number
-  minRad?: number
-  maxDeg?: number
-  maxRad?: number
-  valueDeg?: number
-  valueRad?: number
   /**
    * 多 DOF 运动副（cylindrical 2 / planar 3 / spherical 3）的逐 DOF 范围，
    * **长度必须与 type 的 DOF 数一致，顺序 = brepjs `Joint.dofs` 的组合顺序**：
@@ -105,7 +95,7 @@ export interface JointSpec {
   uDirection?: AssemblyVec3
   /** 静态连杆偏置（childWorld = parentWorld ∘ jointTransform ∘ offset），可选。 */
   offset?: { position?: AssemblyVec3; rotation?: FaijsQuat }
-}
+}>
 
 // ── buildJoint：JointSpec → brepjs Joint ──
 
@@ -127,15 +117,9 @@ export function buildJoint(spec: JointSpec): Joint {
   switch (spec.type) {
     case 'revolute': {
       // 旋转 DOF 只接受显式 *Deg/*Rad；旧裸名 min/max/value 由 resolver 显式报错。
-      const options = {
-        minDeg: spec.minDeg, minRad: spec.minRad,
-        maxDeg: spec.maxDeg, maxRad: spec.maxRad,
-        valueDeg: spec.valueDeg, valueRad: spec.valueRad,
-        // 透传旧裸名以便显式失败（绝不静默按度/弧度兜底）
-        ...(spec.min !== undefined ? { min: spec.min } : {}),
-        ...(spec.max !== undefined ? { max: spec.max } : {}),
-        ...(spec.value !== undefined ? { value: spec.value } : {}),
-      }
+      // JointSpec 是 JointOptions 的结构子类型（角度字段已由 AnglePairs 在编译期互斥），
+      // 直接透传以保留 resolver 对旧裸名的显式失败语义，同时避免把 XOR 拆散成宽对象。
+      const options: JointOptions = spec
       joint = revoluteJoint(String(spec.parent), String(spec.child), axis, options)
       break
     }

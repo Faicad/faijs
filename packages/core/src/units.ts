@@ -643,6 +643,20 @@ export type AnglePair<Base extends string, Extra extends object = object> = Extr
     | ({ [K in `${Base}Rad`]?: number } & { [K in `${Base}Deg`]?: never })
   )
 
+/**
+ * 多组角度双输入互斥联合：每个 `<Base>` 的 `<Base>Deg` / `<Base>Rad` 各自互斥，
+ * 各组之间独立（如 `minDeg` + `maxRad` 合法，`minDeg` + `minRad` 非法）。
+ *
+ * @example
+ * type Joint = AnglePairs<['min', 'max'], { type: 'revolute' }>
+ * const ok: Joint = { type: 'revolute', minDeg: -90, maxRad: Math.PI }
+ * // const bad: Joint = { type: 'revolute', minDeg: -90, minRad: -1 } // TS error
+ */
+export type AnglePairs<Bases extends readonly string[], Extra extends object = object> =
+  Bases extends readonly [infer Head extends string, ...infer Tail extends readonly string[]]
+    ? AnglePair<Head, Extra> & AnglePairs<Tail>
+    : Extra
+
 /** {@link resolveAnglePair} 选项。 */
 export interface ResolveAnglePairOptions {
   /** 是否必填（deg/rad 都缺时报错）。默认 false。 */

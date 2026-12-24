@@ -105,26 +105,14 @@ export interface JointPose {
  *   `valueDeg`/`valueRad` (mutually exclusive per pair); old bare `min`/`max`/`value`
  *   on rotation DOFs are rejected explicitly.
  */
-export interface JointOptions {
+export type JointOptions = AnglePairs<['min', 'max', 'value'], {
   /** Translation DOF range lower bound (translation only). Default: 0 (prismatic). */
   min?: number;
   /** Translation DOF range upper bound (translation only). Default: 100 (prismatic). */
   max?: number;
   /** Translation DOF initial value (translation only), clamped to the range. */
   value?: number;
-  /** Rotation range lower bound in degrees. Default: -180 (revolute) / for cylindrical, planar, spherical. */
-  minDeg?: number;
-  /** Rotation range lower bound in radians. */
-  minRad?: number;
-  /** Rotation range upper bound in degrees. Default: 180 degrees. */
-  maxDeg?: number;
-  /** Rotation range upper bound in radians. */
-  maxRad?: number;
-  /** Rotation initial value in degrees, clamped to the range. Default: 0. */
-  valueDeg?: number;
-  /** Rotation initial value in radians, clamped to the range. Default: 0. */
-  valueRad?: number;
-}
+}>;
 
 /** Per-DOF ranges for a cylindrical joint (rotation about + slide along one axis). */
 export interface CylindricalOptions {
@@ -166,7 +154,7 @@ export interface SphericalOptions {
 
 // Internal radians context: joints-kinematics angles are normalized to radians
 // by resolveAnglePair; rotation DOFs accept only *Deg/*Rad dual fields.
-import { resolveAnglePair, RAD_TO_DEG } from '../../../units';
+import { resolveAnglePair, RAD_TO_DEG, type AnglePairs } from '../../../units';
 
 /** Keep degree mirrors numerically clean after rad → deg round trips. */
 function cleanDeg(rad: number): number {

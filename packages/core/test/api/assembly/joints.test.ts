@@ -15,8 +15,13 @@ import { describe, it, expect } from 'vitest'
 import { buildJoint, buildKinematicTree, type JointSpec } from '../../../src/api/assembly/joints'
 import { fromBrepjsQuat, toBrepjsQuat, type FaijsQuat } from '../../../src/api/assembly/pose'
 
+type AngleField = 'minDeg' | 'minRad' | 'maxDeg' | 'maxRad' | 'valueDeg' | 'valueRad'
+/** 测试辅助：默认 revolute 以 Deg 输入，覆盖项只允许 Deg 或公共字段，避免拆散 AnglePairs XOR。 */
+type RevoluteOverrides = Partial<Omit<JointSpec, AngleField>> &
+  Pick<Partial<JointSpec>, 'minDeg' | 'maxDeg' | 'valueDeg'>
+
 function revolute(
-  overrides: Partial<JointSpec> = {},
+  overrides: RevoluteOverrides = {},
 ): JointSpec {
   return {
     type: 'revolute',

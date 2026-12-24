@@ -23,7 +23,7 @@ import type { Vec3 } from '../../shape/types'
 import { getSolidBoundingBox } from '../../brep/brep-utils'
 import { splitBrep, matrixToArray } from '../../brep/brep-ops'
 import { DEFAULT_LINEAR_DEFLECTION } from '../../tolerance'
-import { mm, resolveAnglePair } from '../../units'
+import { mm, resolveAnglePair, type AnglePair } from '../../units'
 
 // ─── 坐标框架 ───
 
@@ -465,16 +465,13 @@ export interface DowelOrTenonSplitBrepResult {
   back: BrepHandle
 }
 
-/** groove 参数 */
-export interface GrooveParams {
+/** groove 参数（槽壁张角 `flapsAngleDeg`/`flapsAngleRad` 双输入互斥） */
+export type GrooveParams = AnglePair<'flapsAngle', {
   depth: number
   depthTolerance: number
   width: number
   widthTolerance: number
-  /** 槽壁张角：`flapsAngleDeg`（度）/ `flapsAngleRad`（弧度）双输入互斥，旧裸名已删除。 */
-  flapsAngleDeg?: number
-  flapsAngleRad?: number
-}
+}>
 
 /**
  * Dovetail（燕尾）布尔分割 — BREP 等价物。

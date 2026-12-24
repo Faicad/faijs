@@ -386,16 +386,12 @@ export interface DovetailSplitParams {
   planeCenter: Vec3
   widthDir: Vec3
   bboxWidthOnWidthDir: number
-  groove: {
+  groove: AnglePair<'flapsAngle', {
     depth: number
     depthTolerance: number
     width: number
     widthTolerance: number
-    /** Flap angle in degrees (mutually exclusive with `flapsAngleRad`). */
-    flapsAngleDeg?: number
-    /** Flap angle in radians (mutually exclusive with `flapsAngleDeg`). */
-    flapsAngleRad?: number
-  }
+  }>
 }
 
 /** Parameters for a dowel-pin split, including the cutting plane setup. */
