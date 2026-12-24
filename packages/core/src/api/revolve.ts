@@ -27,7 +27,7 @@ import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
 import { assertNotZeroThickness } from './internal/sweep-guard'
 import { assertNonZeroSolidCount } from './internal/contour-closure'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 /**
  * revolve 的 construct 词汇表：`bottom` / `top`（旋转轴两端的平面端面）+ `wall:<i>`。
@@ -171,7 +171,7 @@ export const revolve = defineOp({
     // 自动 adoptOut 会先登记一次，二次 fromBrep 会让 edgeRef 读到残缺表）。
     const kernel = getBrepApi()
     const handle = brepOf(face) as BrepHandle | undefined
-    if (handle === undefined) throw new Error('[revolve] input is not BREP')
+    if (handle === undefined) throw new FaijsError("E_REVOLVE_NO_BREP", '[revolve] input is not BREP')
     const {
       axisPoint,
       at: legacyAxisPoint,

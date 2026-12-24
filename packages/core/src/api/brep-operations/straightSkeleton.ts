@@ -6,6 +6,7 @@
 import type { Result } from '../../result/result'
 import { ok, err } from '../../result/result'
 import { computationError, BrepErrorCode } from '../../result/errors'
+import { FaijsError } from '../faijs-error'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -58,7 +59,7 @@ function len2(x: number, y: number): number {
 function polyAt(poly: SkPoint2D[], i: number): SkPoint2D {
   const idx = ((i % poly.length) + poly.length) % poly.length;
   const p = poly[idx];
-  if (!p) throw new Error(`Invalid polygon index ${i} for length ${poly.length}`);
+  if (!p) throw new FaijsError("E_STRAIGHT_SKELETON_BAD_INDEX", `Invalid polygon index ${i} for length ${poly.length}`);
   return p;
 }
 
@@ -184,11 +185,11 @@ function deactivateNodes(start: LavNode | null, count: number): void {
 /** Count active nodes reachable from a starting node. */
 function lavSize(start: LavNode): number {
   let count = 1;
-   
+
   let cur = start.next!;
   while (cur !== start) {
     count++;
-     
+
     cur = cur.next!;
     if (count > 10000) break;
   }
@@ -289,18 +290,18 @@ function computeEvents(lavNodes: LavNode[]): SkEvent[] {
     }
 
     if (isLavNodeReflex(node)) {
-       
+
       let cur = node.next.next!;
       let count = 0;
       while (cur !== node.prev && cur !== node && count < 1000) {
-         
+
         const st = raySplitTime(node, cur, cur.next!);
         if (st !== null && st > EPS) {
           const x = node.x + st * node.bx;
           const y = node.y + st * node.by;
           events.push({ time: st, x, y, nodeA: node, nodeB: cur, type: 'split' });
         }
-         
+
         cur = cur.next!;
         count++;
       }
@@ -534,9 +535,9 @@ function computeStraightSkeletonImpl(polygon: SkPoint2D[]): StraightSkeleton {
     if (sz <= 3) {
       if (sz === 3) {
         const a = activeStart;
-         
+
         const b = a.next!;
-         
+
         const c = b.next!;
 
         const t = bisectorIntersectTime(a, b);
@@ -594,7 +595,7 @@ function computeStraightSkeletonImpl(polygon: SkPoint2D[]): StraightSkeleton {
       a.y = ev.y;
 
       a.next = b.next;
-       
+
       b.next!.prev = a;
       b.active = false;
 
@@ -602,7 +603,7 @@ function computeStraightSkeletonImpl(polygon: SkPoint2D[]): StraightSkeleton {
       let cur = a;
       do {
         lavPoly.push({ x: cur.x, y: cur.y });
-         
+
         cur = cur.next!;
       } while (cur !== a);
 
@@ -642,9 +643,9 @@ function computeStraightSkeletonImpl(polygon: SkPoint2D[]): StraightSkeleton {
 
       // Rewire: LAV 1 runs a -> b.next -> ... -> a.prev -> a
       // Rewire: LAV 2 runs aCopy -> a.next -> ... -> b -> aCopy
-       
+
       const aNext = a.next!;
-       
+
       const bNext = b.next!;
 
       // LAV 1: a connects to b.next on the forward side
@@ -663,7 +664,7 @@ function computeStraightSkeletonImpl(polygon: SkPoint2D[]): StraightSkeleton {
         let c = start;
         do {
           poly.push({ x: c.x, y: c.y });
-           
+
           c = c.next!;
         } while (c !== start);
         return poly;

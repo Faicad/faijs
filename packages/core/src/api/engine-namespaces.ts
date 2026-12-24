@@ -27,7 +27,7 @@ import {
   ENGINE_SHARED_METHODS,
   type EngineMethodSpec,
 } from './engine-namespaces.generated'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 const SHARED_METHODS = new Set(ENGINE_SHARED_METHODS)
 
@@ -35,7 +35,7 @@ function requireEngine(expected: 'occt' | 'smlib', ns: string, method: string): 
   const active = getActiveBrepEngineId()
   // brep_mock is a test double: it does not represent a real platform.
   if (active === expected || active === 'brep_mock' || active === null) return
-  throw new Error(
+  throw new FaijsError("E_ENGINE_MISMATCH",
     `E_ENGINE_MISMATCH: ${ns}.${method} requires the ${expected} kernel (current=${active ?? '<none>'}). ` +
       `Use cad.<op> for portable modelling instead.`,
   )
@@ -91,7 +91,7 @@ function buildNamespace(
   return new Proxy(ns, {
     get(target, prop, receiver) {
       if (typeof prop === 'string' && !Reflect.has(target, prop) && SHARED_METHODS.has(prop)) {
-        throw new Error(
+        throw new FaijsError("E_USE_CAD_OP",
           `E_USE_CAD_OP: ${engine}.${prop} is a portable capability available on every engine — ` +
             `call cad.${prop} (or the matching cad op) instead of ${engine}.${prop}.`,
         )

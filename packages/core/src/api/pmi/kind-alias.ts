@@ -19,6 +19,7 @@
 import type {
   PmiItem, PmiItemKind, PmiLocalNote, PmiGeneralNote, PmiSet, PmiSetMeta,
 } from './types'
+import { FaijsError } from '../faijs-error'
 
 /**
  * A PMI set exactly as it arrives from outside faijs (3MF metadata, historical JSON,
@@ -141,7 +142,7 @@ export function migratePmiItem(raw: unknown): PmiItem | undefined {
  */
 export function migratePmiSet(raw: PmiSetInput): PmiSet {
   if (!raw || !Array.isArray(raw.items)) {
-    throw new Error('migratePmiSet: `items` must be an array (malformed foreign PMI set)')
+    throw new FaijsError("E_PMI_SET_BAD_ITEMS", 'migratePmiSet: `items` must be an array (malformed foreign PMI set)')
   }
   const items: PmiItem[] = []
   for (const it of raw.items) {

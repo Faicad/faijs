@@ -18,6 +18,7 @@ import type { BrepHandle } from '../../brep/engine/types'
 import { brepOf } from '../../shape'
 import type { Shape } from '../../shape/types'
 import { asBrepShape } from './borrow-bridge'
+import { FaijsError } from '../faijs-error'
 
 /** core 直连 helpers（原 cq-compat 私有 helper，等价搬运）。 */
 function kern(): BrepEngineApi {
@@ -145,7 +146,7 @@ export async function resolveFaceSelector(
   const multi = /^([<>+-])(XY|XZ|YZ)$/.exec(baseSel)
   if (multi) {
     if (/\[-?\d+\]$/.test(sel.trim())) {
-      throw new Error(
+      throw new FaijsError("E_CQ_SELECTOR_MULTI_AXIS_INDEX",
         `[cq-compat] selector "${sel}": indexed multi-axis selectors not supported`,
       )
     }
@@ -160,12 +161,12 @@ export async function resolveFaceSelector(
     const dirV: [number, number, number] = [d[0] / dLen, d[1] / dLen, d[2] / dLen]
     const handleM = brepOf(shape)
     if (!handleM) {
-      throw new Error(`[cq-compat] selector "${sel}": BREP unavailable`)
+      throw new FaijsError("E_CQ_SELECTOR_NO_BREP", `[cq-compat] selector "${sel}": BREP unavailable`)
     }
     const kernelM = getBrepApi()
     const faceList = kernelM.getSubShapes(handleM as BrepHandle, 'face')
     if (faceList.length === 0) {
-      throw new Error(`[cq-compat] selector "${sel}": shape has no faces`)
+      throw new FaijsError("E_CQ_SELECTOR_NO_FACES", `[cq-compat] selector "${sel}": shape has no faces`)
     }
     const faceNormalOf = (f: BrepHandle): [number, number, number] => {
       const uv = kernelM.uvBounds(f)
@@ -184,7 +185,7 @@ export async function resolveFaceSelector(
       const PAR_TOL = Math.cos(1e-4)
       const found = faceList.find((f) => dot(faceNormalOf(f), dirV) > PAR_TOL)
       if (!found) {
-        throw new Error(
+        throw new FaijsError("E_CQ_SELECTOR_NO_MATCHING_FACE",
           `[cq-compat] selector "${sel}": no face with normal parallel to the direction`,
         )
       }
@@ -259,7 +260,7 @@ export async function resolveFaceSelector(
           .sort((a, b) => (asc ? a.center[dir.axis] - b.center[dir.axis] : b.center[dir.axis] - a.center[dir.axis]))
         const pick = idx < 0 ? sorted.length + idx : idx
         if (pick < 0 || pick >= sorted.length) {
-          throw new Error(
+          throw new FaijsError("E_CQ_SELECTOR_INDEX_OUT_OF_RANGE",
             `[cq-compat] selector "${sel}": index ${idx} out of range (${sorted.length} faces)`,
           )
         }
@@ -349,12 +350,12 @@ export async function resolveFaceSelector(
     }
   })
   if (entries.length === 0) {
-    throw new Error(`[cq-compat] selector "${sel}": shape has no faces`)
+    throw new FaijsError("E_CQ_SELECTOR_NO_FACES", `[cq-compat] selector "${sel}": shape has no faces`)
   }
   entries.sort((a, b) => (maxDir ? a.c[axis] - b.c[axis] : b.c[axis] - a.c[axis]))
   const pick = idx < 0 ? entries.length + idx : idx
   if (pick < 0 || pick >= entries.length) {
-    throw new Error(
+    throw new FaijsError("E_CQ_SELECTOR_INDEX_OUT_OF_RANGE",
       `[cq-compat] selector "${sel}": index ${idx} out of range (${entries.length} faces)`,
     )
   }

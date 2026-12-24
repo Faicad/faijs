@@ -31,6 +31,7 @@ import {
   repeated,
   slotRing,
 } from '../geometry2d/profile-construct'
+import { FaijsError } from './faijs-error'
 
 /** 资产解析端口（与 `cad.asset` 同一端口，缺省时同一条报错口径）。 */
 interface AssetPort {
@@ -85,7 +86,7 @@ async function sha256Tag(bytes: ArrayBuffer): Promise<string | undefined> {
 export async function data(key: string): Promise<unknown> {
   const assets = getBackends().assets as AssetPort | undefined
   if (!assets) {
-    throw new Error(`[api/fai] data "${key}" cannot be resolved: assets not available`)
+    throw new FaijsError("E_FAI_DATA_UNRESOLVED", `[api/fai] data "${key}" cannot be resolved: assets not available`)
   }
   const result = await assets.resolveByKey(key)
   const tag = await sha256Tag(result.bytes)
@@ -94,12 +95,12 @@ export async function data(key: string): Promise<unknown> {
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(result.bytes))
   } catch {
-    throw new Error(`[api/fai] data "${key}" is not valid UTF-8 — fai.data reads JSON text assets only`)
+    throw new FaijsError("E_FAI_DATA_NOT_UTF8", `[api/fai] data "${key}" is not valid UTF-8 — fai.data reads JSON text assets only`)
   }
   try {
     return JSON.parse(text) as unknown
   } catch (err) {
-    throw new Error(`[api/fai] data "${key}" is not valid JSON: ${(err as Error).message}`, { cause: err })
+    throw new FaijsError("E_FAI_DATA_BAD_JSON", `[api/fai] data "${key}" is not valid JSON: ${(err as Error).message}`, { cause: err })
   }
 }
 

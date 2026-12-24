@@ -20,7 +20,7 @@ import { solidToShape } from '../../brep/brep-ops'
 import { reportRuntimeNoticeOnce } from '../../runtime-state'
 import { recordConstructRoles } from '../construct-roles'
 import { toProfileRingsView } from './profile-wire'
-import { faijsError } from '../faijs-error'
+import { FaijsError, faijsError } from '../faijs-error'
 
 interface P3 { x: number; y: number; z: number }
 interface Ring { points: P3[]; normal: P3; centroid: P3 }
@@ -352,7 +352,7 @@ export function tryPlanarRuledLoft(
     try {
       solid = kernel.fixShape(kernel.makeSolid(kernel.sew(faces, 1e-5)))
     } catch (e2) {
-      throw new Error(
+      throw new FaijsError("E_LOFT_PLANAR_RULED_UNSUPPORTED",
         `E_LOFT_PLANAR_RULED_UNSUPPORTED: 不支持纯平面直纹：平面侧片缝合失败（${e instanceof Error ? e.message : String(e)}; ${e2 instanceof Error ? e2.message : String(e2)}）`,
         { cause: e2 },
       )
@@ -365,11 +365,11 @@ export function tryPlanarRuledLoft(
     }
     const vol = kernel.getVolume(solid)
     if (!(Math.abs(vol) > 1e-9)) {
-      throw new Error(`invalid volume ${vol}`)
+      throw new FaijsError("E_LOFT_PLANAR_RULED_INVALID_VOLUME", `invalid volume ${vol}`)
     }
     if (vol < 0) solid = kernel.reverseShape(solid)
   } catch (e) {
-    throw new Error(
+    throw new FaijsError("E_LOFT_PLANAR_RULED_UNSUPPORTED",
       `E_LOFT_PLANAR_RULED_UNSUPPORTED: 不支持纯平面直纹：缝合体无效（${e instanceof Error ? e.message : String(e)}）`,
       { cause: e },
     )

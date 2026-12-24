@@ -24,6 +24,7 @@ import {
   type ProjectViewPolylinesOptions,
 } from './view-projection'
 import type { Point2d, BBox2 } from './outline/types'
+import { FaijsError } from '../faijs-error'
 
 /** 投影输入：真几何 Shape 或 compound 容器（`isCompoundLike` 结构判定，与宿主 wire 同构）。 */
 export type ShapeLike = Shape | CompoundShape
@@ -99,7 +100,7 @@ export function projectPartsPolylines(
 ): ProjectionPartView[] {
   const terminalParts = projectableParts(parts)
   if (terminalParts.length === 0) {
-    throw new Error('[faijs/view-parts] projectPartsPolylines: no projectable part (compound expanded to empty)')
+    throw new FaijsError("E_VIEW_NO_PROJECTABLE_PART", '[faijs/view-parts] projectPartsPolylines: no projectable part (compound expanded to empty)')
   }
   const margin = opts.margin ?? DEFAULT_VIEW_MARGIN
 
@@ -116,7 +117,7 @@ export function projectPartsPolylines(
     }
     // 有零件但没有线（理论上 projectViewPolylines 已抛 E_PROJECTION_EMPTY_VIEW）——防御性兜底。
     if (bbox === undefined) {
-      throw new Error('[faijs/view-parts] projectPartsPolylines: no projection result for view')
+      throw new FaijsError("E_VIEW_NO_PROJECTION_RESULT", '[faijs/view-parts] projectPartsPolylines: no projection result for view')
     }
     const width = bbox[2] - bbox[0] + 2 * margin
     const height = bbox[3] - bbox[1] + 2 * margin

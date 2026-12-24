@@ -12,6 +12,7 @@ import type { ShapeMeta } from './meta'
 import { reportRuntimeNotice } from '../runtime-state'
 import { inspectShapeHealth, inspectTolerances, inspectTopologyCounts, type ToleranceReport } from './internal/shape-health'
 import { pickAliasedOption } from './internal/option-normalize'
+import { FaijsError } from './faijs-error'
 
 /** Self-heal options accepted by `cad.import_step({ heal })`. */
 export interface StepHealOptions {
@@ -418,7 +419,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
         const afterHealth = inspectShapeHealth(kernel, current)
         const afterTol = inspectTolerances(kernel, current)
         if (afterHealth.is_valid === false) {
-          throw new Error('result shape is still invalid after healing')
+          throw new FaijsError("E_IMPORT_STEP_HEAL_FAILED", 'result shape is still invalid after healing')
         }
         if (current !== originalSolid) {
           solid = current

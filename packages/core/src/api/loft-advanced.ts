@@ -26,7 +26,7 @@ import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { toProfileWireView } from './internal/profile-wire'
 import type { BrepHandle } from '../brep/engine/types'
 import { analyzeLoftInput, formatLoftSectionFailure } from './internal/loft-diagnostics'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 /** 放样完整配置（occt 平台 op）。 */
 export interface LoftAdvancedOptions {
@@ -79,7 +79,7 @@ function loftAdvancedBrep(sections: Shape[], opts?: LoftAdvancedOptions): Shape 
     return fromBrep(solidToShape(kernel, h as BrepHandle), { solid: h as BrepHandle })
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    throw new Error(`E_LOFT_FAILED: loft failed${formatLoftSectionFailure(analysis)}: ${raw}`, { cause: e })
+    throw new FaijsError("E_LOFT_FAILED", `E_LOFT_FAILED: loft failed${formatLoftSectionFailure(analysis)}: ${raw}`, { cause: e })
   } finally {
     // 面→外环产出的 wire 是 arena 新句柄（曲线借用不 release）
     for (const w of wireViews) {

@@ -120,7 +120,7 @@ import {
   sectionRadius,
 } from './internal/section-placement'
 import { sweepBrep as coreSweep } from './brep-operations/sweepFns'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 /** `sweep` 选项。 */
 export interface SweepOptions {
@@ -738,7 +738,7 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
   // 对三引擎同样成立：有边、且没有任何面（面/实体才带面）。
   const spineFaces = api.getSubShapes(spineHandle, 'face')
   if (spineFaces.length > 0) {
-    throw new Error(
+    throw new FaijsError("E_SWEEP_SPINE_NOT_WIRE",
       'E_SWEEP_SPINE_NOT_WIRE: sweep spine must be a wire (the centreline path), ' +
         'got a shape carrying faces (face / solid / shell)',
     )
@@ -881,7 +881,7 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
     // / E_SWEEP_ENGINE_CAP 这些唯一能指向根因的码。
     if (e instanceof OpError) throw e
     const raw = e instanceof Error ? e.message : String(e)
-    throw new Error(`E_SWEEP_FAILED: sweep failed: ${raw}`, { cause: e })
+    throw new FaijsError("E_SWEEP_FAILED", `E_SWEEP_FAILED: sweep failed: ${raw}`, { cause: e })
   } finally {
     for (const e of edgeHandles) {
       try { api.release(e) } catch { /* 已释放 */ }

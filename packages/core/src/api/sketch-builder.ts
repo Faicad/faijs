@@ -18,6 +18,7 @@ import { sweep } from './sweep'
 import { loft } from './loft'
 import type { Shape } from '../shape/types'
 import { createSketchBuilder, type SketchBuilder, type SketchBuilderOptions } from '../sketch/builder'
+import { FaijsError } from './faijs-error'
 
 /** 显式平面框架（与 `SketchBuilderOptions['plane']` 的对象形态同一份声明）。 */
 export interface SketchPlaneFrame {
@@ -31,7 +32,7 @@ export type SketchBuilderEntryOptions = SketchBuilderOptions | string | SketchPl
 
 /** 入口实参不合法：一条错误列全四种形态，别让模型猜。 */
 function badArgs(detail: string): never {
-  throw new Error(
+  throw new FaijsError("E_SKETCH_BUILDER_BAD_ARGS",
     `E_SKETCH_BUILDER_BAD_ARGS: ${detail} — beginSketch accepts ` +
       '(1) no argument, (2) a plane name: beginSketch("XY"), ' +
       '(3) an options object: beginSketch({ plane: "XY", as: "wire" }), ' +

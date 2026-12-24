@@ -25,11 +25,12 @@ import type { RoleTable } from '../topology/naming/types'
 import type { Provenance } from '../topology/naming/lineage'
 import { defineOp } from '../sdk'
 import type { BrepHandle } from '../brep/engine/types'
+import { FaijsError } from './faijs-error'
 /** brep 路径：刚体变换实体 + 恒等面演化 + 恒等 roleTable 传播 + 三角化 + fromBrep 登记。 */
 function placeBrep(input: Shape, rotation: [number, number, number, number], position: [number, number, number]): Shape {
   const kernel = getBrepApi()
   const inputSolid = brepOf(input) as BrepHandle | undefined
-  if (inputSolid === undefined) throw new Error('[api/place] input is not BREP')
+  if (inputSolid === undefined) throw new FaijsError("E_PLACE_NO_BREP", '[api/place] input is not BREP')
 
   const resultSolid = applyTransformBrep(kernel, inputSolid, rotation, [0, 0, 0], position)
 
@@ -63,7 +64,7 @@ function placeBrep(input: Shape, rotation: [number, number, number, number], pos
 export const place = defineOp({
   name: 'place',
   brep: (input: Shape, params: Record<string, unknown>) => {
-    if (!input) throw new Error('[api/place] no input geometry')
+    if (!input) throw new FaijsError("E_PLACE_NO_INPUT", '[api/place] no input geometry')
     const rotation = (params.rotation as [number, number, number, number]) ?? [0, 0, 0, 1]
     const position = (params.position as [number, number, number]) ?? [0, 0, 0]
     return placeBrep(input, rotation, position)

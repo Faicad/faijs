@@ -43,6 +43,7 @@ import {
   SOLID_PATTERN_MODE_KEYS,
   SOLID_PATTERN_TAG_KEYS,
 } from './pattern-spec'
+import { FaijsError } from './faijs-error'
 
 /** `cad.pattern` 第三参选项对象。 */
 export interface PatternOptions {
@@ -200,7 +201,7 @@ async function asShape(p: Promise<Shape | Record<string, Shape>>): Promise<Shape
 /** 取输入的 BREP 句柄；非 BREP 报错（与既有 pattern op 的 'input is not BREP' 一致）。 */
 function inputSolid(input: Shape): BrepHandle {
   const solid = brepOf(input) as BrepHandle | undefined
-  if (solid === undefined) throw new Error('[api/pattern] input is not BREP')
+  if (solid === undefined) throw new FaijsError("E_PATTERN_NO_BREP", '[api/pattern] input is not BREP')
   return solid
 }
 

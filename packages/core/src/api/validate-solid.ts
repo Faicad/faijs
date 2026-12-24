@@ -34,7 +34,7 @@ import { materializeTessellation } from '../brep/brep-ops'
 import { meshClosure } from './internal/mesh-closure'
 import { inspectShapeHealth, inspectTolerances, inspectTopologyCounts, type SolidSummary, type ToleranceReport, type TopologyCounts } from './internal/shape-health'
 import { occurrenceMetricsOf } from '../measurement/occurrence-metrics'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 /** validateSolid 选项。 */
 export interface ValidateSolidOptions {
@@ -117,7 +117,7 @@ export function validateSolid(shape: Shape, options?: ValidateSolidOptions): Sol
   const idx = shape.indices
   const closure = meshClosure(pos ?? new Float32Array(0), idx ?? new Uint32Array(0))
   if (closure.tris === 0) {
-    throw new Error(
+    throw new FaijsError("E_VALIDATE_NOT_TESSELATED",
       'E_VALIDATE_NOT_TESSELATED: validateSolid needs a tessellated shape (triangles=0). ' +
         'BREP results are lazily tessellated in defer mode — call this on a terminal shape, ' +
         'or materialize it first.',

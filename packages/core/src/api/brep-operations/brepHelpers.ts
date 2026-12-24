@@ -7,6 +7,7 @@
 
 import type { BrepHandle } from '../../brep/engine/types'
 import { brepOf } from '../../shape'
+import { FaijsError } from '../faijs-error'
 
 /**
  * Extract a core BREP handle from an op argument.
@@ -30,7 +31,7 @@ export function brepHandleOf(v: unknown): BrepHandle {
     const solid = brepOf(v as never)
     if (typeof solid === 'number') return solid as BrepHandle
   }
-  throw new Error('[brep-operations] E_BREP_INPUT: argument carries no BREP handle')
+  throw new FaijsError("E_BREP_INPUT", '[brep-operations] E_BREP_INPUT: argument carries no BREP handle')
 }
 
 /** Identity 3×4 row-major affine matrix (12 elements). */
@@ -88,7 +89,7 @@ export function rotationMatrix(
 ): number[] {
   let [ux, uy, uz] = axis
   const len = Math.hypot(ux, uy, uz)
-  if (len < 1e-12) throw new Error('[brep-operations] rotation: zero-length axis')
+  if (len < 1e-12) throw new FaijsError("E_BREP_ROTATION_ZERO_AXIS", '[brep-operations] rotation: zero-length axis')
   ux /= len
   uy /= len
   uz /= len
@@ -123,7 +124,7 @@ export function rotationMatrix(
 export function rotationZTo(axis: readonly [number, number, number]): number[] {
   const [x, y, z] = axis
   const len = Math.hypot(x, y, z)
-  if (len < 1e-12) throw new Error('[brep-operations] rotationZTo: zero-length axis')
+  if (len < 1e-12) throw new FaijsError("E_BREP_ROTATION_ZERO_AXIS", '[brep-operations] rotationZTo: zero-length axis')
   const nx = x / len
   const ny = y / len
   const nz = z / len

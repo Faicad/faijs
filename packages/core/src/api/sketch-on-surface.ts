@@ -43,6 +43,7 @@ import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { fixWireOnFaceBrep } from './brep-operations/healingFns'
 import { resolveFaceHandle, orientLikeHost, type SketchOnFaceParams } from './sketch-on-face'
 import { ensureClosedBlueprints } from './internal/contour-closure'
+import { FaijsError } from './faijs-error'
 
 /** Build one face (outer + optional holes) on the host face for an organised contour entry (UV-conform). */
 function buildOnFace(kernel: BrepEngineApi, host: BrepHandle, mode: FaceScaleMode, entry: Blueprint | CompoundBlueprint): BrepHandle {
@@ -105,7 +106,7 @@ export function buildSketchOnSurfaceWith(kernel: BrepEngineApi, params: SketchOn
   }
 
   const faces = placeContoursOnFace(kernel, host, mode, params.contours)
-  if (faces.length === 0) throw new Error('sketchOnSurface: no contours to place')
+  if (faces.length === 0) throw new FaijsError("E_SKETCH_ON_SURFACE_NO_CONTOURS", 'sketchOnSurface: no contours to place')
   if (faces.length === 1) {
     const f = faces[0]!
     return fromBrepFace(solidToShape(kernel, f), { solid: f })

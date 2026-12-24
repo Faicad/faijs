@@ -52,6 +52,7 @@
 
 import { Euler, Mat4 } from '../../math3d'
 import type { PmiItem } from './types'
+import { FaijsError } from '../faijs-error'
 
 type V3 = [number, number, number]
 
@@ -194,7 +195,7 @@ export function scalingAffine(factor: V3, center?: V3): PmiAffine {
  */
 export function mirrorAffine(normal: V3, at: V3 = [0, 0, 0]): PmiAffine {
   const len = Math.hypot(normal[0], normal[1], normal[2])
-  if (len < 1e-9) throw new Error('[mirrorAffine] mirror plane normal must be non-zero')
+  if (len < 1e-9) throw new FaijsError("E_MIRROR_ZERO_NORMAL", '[mirrorAffine] mirror plane normal must be non-zero')
   const nx = normal[0] / len
   const ny = normal[1] / len
   const nz = normal[2] / len

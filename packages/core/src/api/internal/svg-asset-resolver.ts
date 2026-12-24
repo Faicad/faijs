@@ -8,6 +8,7 @@
  */
 
 import type { HostPorts } from '../../cad-runtime/ports'
+import { FaijsError } from '../faijs-error'
 
 /** 将 ArrayBuffer 解码为 UTF-8 字符串 */
 function decodeUtf8(bytes: ArrayBuffer): string {
@@ -68,8 +69,8 @@ export async function resolveAssetTextArg(
     }
 
     // ports.assets is required for headless engine
-    throw new Error(`[resolveAssetTextArg] ${label} asset "${key}" cannot be resolved: ports.assets not available`)
+    throw new FaijsError("E_ASSET_UNRESOLVED", `[resolveAssetTextArg] ${label} asset "${key}" cannot be resolved: ports.assets not available`)
   }
 
-  throw new Error(`[resolveAssetTextArg] ${label}: expected string or AssetRef, got ${typeof arg}`)
+  throw new FaijsError("E_ASSET_ARG_TYPE", `[resolveAssetTextArg] ${label}: expected string or AssetRef, got ${typeof arg}`)
 }

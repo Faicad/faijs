@@ -217,4 +217,11 @@
 - 新增稳定错误码覆盖 BREP 内核/导出/文本/SVG/DXF/引擎注册、装配约束与求解、对齐/外观/曲线草图/挤出/螺钉/变换/曲面/线面构造等各族。
 - 白名单 74 文件 208 处 → **38 文件 70 处**；`scripts/quality-budgets.json` 的 `bareThrowNewError` 收紧为 **70**。
 - 验证：`gen-bare-error-allowlist` 与 `check-quality-budgets` 绿；`typecheck-all` 13/13；改动文件 eslint 0 error；受影响定向回归 35 文件共 485 通过 / 2 skip（含全 op 故障注入矩阵 224 op × 3 类、curve-sketch 契约、screw、extrude、assembly/joints、brep-ops、export/step、svg/text、dxf、place/mirror/measure 等）。
-- **未解决（如实保留）**：裸 `throw new Error` 仍余 70 处（目标 0，集中在 `appearance`/`cadquery-selectors`/`extrude` 余项/`pattern`/`fai`/`view`/`internal` 等）；`hint` 尚未逐条补齐；内核原生码统一 `E_` 前缀与整句文案断言审计仍待后续。
+- **未解决（如实保留）**：裸 `throw new Error` 当时余 70 处（已在 §16.2 全部收敛至 0）；`hint` 尚未逐条补齐；内核原生码统一 `E_` 前缀与整句文案断言审计仍待后续。
+
+### 16.2 批次 A 收尾：裸 Error 清零（70 → 0）
+
+- 将剩余 38 文件 70 处全部改为 `new FaijsError(code, ...)`（message 逐字保留），覆盖 `brep-operations`（brepHelpers/straightSkeleton/threadFns）、`cadquery-selectors/face`、`chamfer`、`engine-namespaces`、`fai`、`geom-types`、`import-step`、`internal`（dual-form-args/l3-bridge/planar-ruled-loft/svg-asset-resolver）、`loft(-advanced)`、`measurement`、`nurbs-surface`、`pattern(-object)`、`place`、`pmi`、`primitives`、`punch-hole`、`replicate`、`revolve`、`shell`、`sketch-builder`、`sketch-on-face/surface`、`split`、`sweep`、`thicken`、`validate-solid`、`view-parts/view-projection`。
+- `scripts/no-bare-error-allowlist.json` 收敛为空 `{}`（0 文件 0 处），`scripts/quality-budgets.json` 的 `bareThrowNewError` 收紧为 **0**；自定义 lint 规则自此对 `api/**` 与 `brep/**` 任何新增裸 `throw new Error` 直接报错。
+- 验证：`gen-bare-error-allowlist` 与 `check-quality-budgets` 绿（`bareThrowNewError=0`）；`typecheck-all` 13/13；改动文件 eslint 0 error；定向回归 21 文件 210 通过（args-positional/dual-form、threadFns、straightSkeleton、punch-hole、revolve、shell、sketch-builder、split-by-plane、sweep-guard、validate-solid、loft-diagnostics、chamfer、assembly preview/validate、view-export、全 op 故障注入矩阵）。
+- **未解决（如实保留）**：`hint` 尚未对全部存量逐条补齐；内核原生码统一 `E_` 前缀与「测试 0 处断言整句错误文案」全量审计仍待后续；下一阶段进入批次 B（P1-4 + P1-6）。

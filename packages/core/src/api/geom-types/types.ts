@@ -7,6 +7,8 @@
  * All operations on vectors are pure functions in vecOps.ts.
  */
 
+import { FaijsError } from '../faijs-error'
+
 /** 3D vector/point as a readonly tuple */
 export type Vec3 = readonly [number, number, number];
 
@@ -58,7 +60,7 @@ const DIRECTIONS: Record<string, Vec3> = {
 export function resolveDirection(d: Direction): Vec3 {
   if (typeof d === 'string') {
     const dir = DIRECTIONS[d];
-    if (!dir) throw new Error(`Unknown direction: ${d}`);
+    if (!dir) throw new FaijsError('E_UNKNOWN_DIRECTION', `Unknown direction: ${d}`);
     return dir;
   }
   return d;

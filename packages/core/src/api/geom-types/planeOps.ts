@@ -21,6 +21,7 @@ import {
 } from './vecOps';
 import { type Result, ok, err, unwrap } from '../../result/result';
 import { validationError } from '../../result/errors';
+import { FaijsError } from '../faijs-error'
 
 // ---------------------------------------------------------------------------
 // Plane construction
@@ -43,7 +44,7 @@ export function createPlane(
   normal: Vec3 = [0, 0, 1]
 ): Plane {
   const zDir = vecNormalize(normal);
-  if (vecIsZero(zDir)) throw new Error('Plane normal must be non-zero');
+  if (vecIsZero(zDir)) throw new FaijsError("E_PLANE_NORMAL_ZERO", 'Plane normal must be non-zero');
 
   let xDir: Vec3;
   if (!xDirection) {
@@ -67,7 +68,7 @@ export function createPlane(
     xDir = vecNormalize(xDirection);
   }
 
-  if (vecIsZero(xDir)) throw new Error('Plane xDir must be non-zero');
+  if (vecIsZero(xDir)) throw new FaijsError("E_PLANE_XDIR_ZERO", 'Plane xDir must be non-zero');
 
   const yDir = vecNormalize(vecCross(zDir, xDir));
 
