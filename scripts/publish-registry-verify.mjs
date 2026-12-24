@@ -4,7 +4,7 @@
  *
  * 流程：
  *  1. 轮询 registry packument，确认目标版本已可从 registry 获取，且 staging dist-tag（默认 `next`）
- *     指向该版本（CDN 传播窗口内重试）。
+ *     指向该版本（指数退避重试：起始 5s、翻倍、封顶 30s，默认 18 次约 13 分钟窗口，覆盖 npm CDN 传播延迟）。
  *  2. 在 `os.tmpdir()` 下新建隔离 consumer 目录，从 registry **真实安装** `@faicad/faijs@<version>`
  *     与 `@faicad/faijs-all@<version>`（`--ignore-scripts`），运行与 L4 pack-smoke 完全相同的
  *     消费契约脚本（`CONSUMER_SMOKE_MJS`）——BREP box / STEP 往返 / 默认字体 text / 伞包导出 / CLI。
@@ -56,8 +56,10 @@ function normRegistry(url) {
   return url.endsWith('/') ? url : url + '/'
 }
 
-async function pollUntil(label, attempts, delayMs, fn) {
+async function pollUntil(label, attempts, delayMs, fn, { maxDelayMs = 30_000 } = {}) {
   let lastErr = ''
+  // Exponential backoff: npm CDN propagation can take minutes; a flat short window
+  // fails spuriously right after publish (seen on 0.53.2: 18×5s all 404 before CDN caught up).
   for (let i = 1; i <= attempts; i++) {
     try {
       const v = await fn()
@@ -67,7 +69,9 @@ async function pollUntil(label, attempts, delayMs, fn) {
       lastErr = e?.message || String(e)
     }
     process.stdout.write(`[publish-verify] waiting for ${label} (attempt ${i}/${attempts}): ${lastErr}\n`)
-    if (i < attempts) await new Promise((r) => setTimeout(r, delayMs))
+    if (i < attempts) {
+      await new Promise((r) => setTimeout(r, Math.min(delayMs * 2 ** (i - 1), maxDelayMs)))
+    }
   }
   throw new Error(`[publish-verify] FAILED after ${attempts} attempts: ${label} — ${lastErr}`)
 }

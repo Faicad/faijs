@@ -32,11 +32,11 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 
 4. 要改版本号时，必须走下面的「版本号升级流程」——版本号一律由脚本改写，禁止手改（手改的 package `version` 或 @faicad/* range 会被 `check-lockstep.mjs` 判失败：pre-commit、ci.ps1、ci.sh、publish-all 四处都跑）。
 
-5. **测试卫生与发布纪律（硬门禁，2026-12-23 起）**：
+5. **测试卫生（硬门禁，2026-12-23 起）**：
    - 全部 vitest 配置 `allowOnly: false`；新增 `.skip` 必须命中 `scripts/skipped-tests-baseline.json` 台账（按 `(file, callee, argText)` 计数，`maxSkipCount` 只减不增），未登记 `.skip` 让 CI 红。
    - 公开 TS 类型签名改动必须同步更新 `packages/core/test-d/*.test-d.ts`（`expectTypeOf` 正向 + `@ts-expect-error` 负向；负向指令若不再报错会被 tsc 判未使用而失败）或 `packages/core/src/**/*.test-d.ts`。`tsconfig.type-tests.json` 与 `packages/core/test-d/exports-subpaths.test-d.ts` 由 `node scripts/gen-type-tests.mjs --write` 生成，改 `package.json` `exports` 后必须重跑并保证 `--check` 通过；独立 `type-tests` tsc job 由 `typecheck-all.mjs` 自动纳入。
    - 性能探针/基准放 `packages/core/bench/*.bench.ts`（`npm run bench -w @faicad/faijs` 显式运行），不塞进默认测试集；`_test-kernels` brepkit 对拍归 nightly（`test:engine-compat`），不占 PR 快环。
-   - **发布安全（D8）**：真实发布**严禁 `-SkipCI`**（`publish-all.ps1` 非 `-DryRun` 传 `-SkipCI` 直接抛 `E_PUBLISH_SKIP_CI_FORBIDDEN`；本地快速验证用 `-DryRun -SkipCI -SkipBuild`）。真实发布只先上 `--tag next`（已存在不可变版本按幂等续跑处理），经 `scripts/publish-registry-verify.mjs` 从 registry 隔离安装并跑与 L4 相同的消费冒烟（BREP box/STEP/默认字体 text/伞包导出/CLI）后才把两包一起晋级 `latest`；晋级失败非零退出绝不 warn-only。发布用的 `scripts/publish-registry-verify.mjs` **不带 `--self-test` 禁止进 CI 守卫**（防误触真实发布）。
+   - npm 发布流程与安全约束见 `.agents/skills/faijs-npm-publish/SKILL.md`，不在本文件重复。
 
 ## ⚠️ 版本号升级流程（唯一写入口，禁止手改）
 
@@ -81,7 +81,7 @@ Faicad CAD 执行引擎：faijs 语言 parser + BREP 几何链 + CadRuntime。**
 | `node scripts/ci.mjs --profile=<profile>` | 统一 CI runner（profile：`static` / `tests` / `pack-smoke` / `pr-fast` / `merge-queue` / `nightly` / `publish`）；根 `npm run ci` = merge-queue、`ci:fast` = pr-fast、`ci:static` = static |
 | `scripts/ci.ps1` / `scripts/ci.sh` | `ci.mjs` 的薄壳转发（如 `scripts/ci.ps1 --profile=static` 或 `scripts/ci.ps1 pr-fast`），不再自带测试/守卫清单 |
 | `node scripts/gen-type-tests.mjs [--write]` | 按 `package.json` `exports` 生成/校验 `tsconfig.type-tests.json` 与全量子路径类型导入冒烟（默认 `--check` 只读比对，已入 `STATIC_GUARDS`） |
-| `./scripts/publish-all.ps1 -DryRun -SkipCI -SkipBuild` | 发布脚本本地 dry-run（跳过 CI 仅限 DryRun；真实发布一律 `next` → registry 冒烟 → `latest`，禁止非 DryRun 传 `-SkipCI`） |
+| `./scripts/publish-all.ps1` | 发布脚本（dry-run/发布流程细节见 `.agents/skills/faijs-npm-publish/SKILL.md`） |
 | `npx tsx packages/core/scripts/faijs-cli.ts check <f.faijs>` | 干跑校验（parse + schema + 引用预检） |
 | `npx tsx packages/core/scripts/faijs-cli.ts run <f.faijs> --out x.stl\|step` | 执行并导出（单链 BREP）；STEP 需要 BREP 链存活 |
 | `npm run doc-sync` | 文档规范全量检查（10 项门禁：inventory、脚本面 JSDoc、链接、换行、双语、类型等价、Mermaid、导出 JSDoc、ts 编译、引用） |

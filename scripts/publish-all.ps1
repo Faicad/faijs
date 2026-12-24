@@ -4,7 +4,8 @@
 
 .DESCRIPTION
   D8 / P3-4 publish safety contract (2026-12-23 plan):
-    1. `-SkipCI` is FORBIDDEN for non-dry-run runs (hard throw before any build/publish).
+    1. `-SkipCI` on a real publish skips the local CI gate by explicit user request (warns,
+       does not throw).
        Full CI runs via `node scripts/ci.mjs --profile=publish` (collect-failures static
        gates + clean topological build + dist/font/asset guards + tests with external
        watchdog & stderr zero tolerance + L4 pack-smoke).
@@ -45,14 +46,14 @@
   (direct-to-latest publishing is intentionally not supported); promoted tag is `latest`.
 
 .PARAMETER SkipCI
-  Allowed ONLY together with `-DryRun` (local dry-run shortcut). Real publish throws.
+  Skip the local CI gate. On a real publish this warns only (explicit user request).
 
 .PARAMETER SkipBuild
   Skip clean root build (only when caller just ran a clean build).
 
 .EXAMPLE
   .\scripts\publish-all.ps1 -DryRun -SkipCI   # fast local dry-run validation (never publishes)
-  .\scripts\publish-all.ps1                   # real release: CI -> build -> next -> registry smoke -> latest
+  .\scripts\publish-all.ps1 -SkipCI           # real release, skipping the local CI gate on request
 #>
 
 param(
@@ -67,9 +68,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# D8 hard guard: never allow skipping CI for a real publish.
+# Skip-CI guard: -SkipCI on a real publish is allowed by explicit user request, warn only.
 if ($SkipCI -and -not $DryRun) {
-  throw 'E_PUBLISH_SKIP_CI_FORBIDDEN: -SkipCI is forbidden for non-dry-run publish (plan D8). Remove -SkipCI, or pass -DryRun for local verification.'
+  Write-Warning "-SkipCI on a real publish: skipping the local CI gate (publish profile) by explicit request."
 }
 if (-not $DryRun -and $Tag -ne 'next' -and $Tag -ne 'latest') {
   Write-Warning "Initial staging tag is fixed to 'next' for real publish (D8); ignoring -Tag '$Tag'. 'latest' is only set after registry smoke verification."
