@@ -295,11 +295,10 @@ async function main() {
     process.stdout.write('\n==> [build] clean topological build\n')
     const b = await runProcess({ cmd: 'npm', args: ['run', 'build'], timeoutMs: 25 * 60_000, logStream })
     record('build', b)
-    if (b.ok) {
-      record('post-build:dist-clean', await runProcess({ cmd: 'node', args: ['scripts/check-dist-clean.mjs', '--require-built'], logStream }))
-      record('post-build:dist-sync', await runProcess({ cmd: 'node', args: ['scripts/check-dist-sync.mjs'], logStream }))
-      record('post-build:kernel-version', await runProcess({ cmd: 'node', args: ['scripts/check-kernel-version.mjs'], logStream }))
-    }
+    // Run post-build checks unconditionally — collect all failures, never skip on前置失败
+    record('post-build:dist-clean', await runProcess({ cmd: 'node', args: ['scripts/check-dist-clean.mjs', '--require-built'], logStream }))
+    record('post-build:dist-sync', await runProcess({ cmd: 'node', args: ['scripts/check-dist-sync.mjs'], logStream }))
+    record('post-build:kernel-version', await runProcess({ cmd: 'node', args: ['scripts/check-kernel-version.mjs'], logStream }))
   }
 
   if (profileCfg.tests || profileCfg.packSmoke) {
@@ -353,14 +352,13 @@ async function main() {
       logStream,
     })
     record('coverage:collect', cov)
-    if (cov.ok) {
-      const base = process.env.CI_DIFF_BASE || 'origin/main'
-      record('coverage:diff-cover', await runProcess({
-        cmd: 'node',
-        args: ['scripts/diff-coverage.mjs', `--base=${base}`],
-        logStream,
-      }))
-    }
+    // Run diff-cover unconditionally — even if coverage collection failed, the report is still useful
+    const base = process.env.CI_DIFF_BASE || 'origin/main'
+    record('coverage:diff-cover', await runProcess({
+      cmd: 'node',
+      args: ['scripts/diff-coverage.mjs', `--base=${base}`],
+      logStream,
+    }))
   }
 
   if (profileCfg.mutationProof) {
