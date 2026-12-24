@@ -181,6 +181,9 @@ const THREAD_PARAMS = { name: 'thread', params: ['options'], formClass: 'B1' as 
  */
 export function threadBrepOp(...args: unknown[]): Result<BrepHandle> {
   const [options] = resolveArgs(args, THREAD_PARAMS)
+  if (options === null || typeof options !== 'object' || Array.isArray(options)) {
+    return err(validationError('E_THREAD_INVALID_ARGS', 'thread: options must be an object with radius and pitch'))
+  }
   const kernel = getBrepApi()
   try {
     const h = threadBrep(kernel, options as ThreadOptions)

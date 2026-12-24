@@ -33,6 +33,8 @@
 export class FaijsError extends Error {
   /** Machine-readable error code (e.g. `'E_SECTION_BY_PLANE_NO_INTERSECTION'`). */
   readonly code: string
+  /** Op name that produced the failure, when known at construction time (optional). */
+  readonly op?: string
   /** Actionable recovery suggestion (optional). */
   readonly hint?: string
   /** Reference to manual documentation (optional, URL or anchor). */
@@ -43,11 +45,12 @@ export class FaijsError extends Error {
   constructor(
     code: string,
     message: string,
-    options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown> },
+    options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown> },
   ) {
     super(message, options as ErrorOptions)
     this.name = 'FaijsError'
     this.code = code
+    if (options?.op) this.op = options.op
     if (options?.hint) this.hint = options.hint
     if (options?.docsRef) this.docsRef = options.docsRef
     if (options?.details !== undefined) this.details = options.details
@@ -61,18 +64,20 @@ export class FaijsError extends Error {
   toJSON(): {
     name: string
     code: string
+    op?: string
     message: string
     hint?: string
     docsRef?: string
     details?: Record<string, unknown>
   } {
     const base: {
-      name: string; code: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>
+      name: string; code: string; op?: string; message: string; hint?: string; docsRef?: string; details?: Record<string, unknown>
     } = {
       name: this.name,
       code: this.code,
       message: this.message,
     }
+    if (this.op) base.op = this.op
     if (this.hint) base.hint = this.hint
     if (this.docsRef) base.docsRef = this.docsRef
     if (this.details !== undefined) base.details = this.details
@@ -89,7 +94,7 @@ export class FaijsError extends Error {
  *
  * @param code - Error code with `E_` prefix.
  * @param detail - Human-readable error detail (appended after the code).
- * @param options - Optional `hint`, `docsRef`, `cause`.
+ * @param options - Optional `op`, `hint`, `docsRef`, `cause`, `details`.
  * @returns A `FaijsError` ready to throw.
  *
  * @example
@@ -104,7 +109,7 @@ export class FaijsError extends Error {
 export function faijsError(
   code: string,
   detail: string,
-  options?: { hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown> },
+  options?: { op?: string; hint?: string; docsRef?: string; cause?: unknown; details?: Record<string, unknown> },
 ): FaijsError {
   return new FaijsError(code, `${code}: ${detail}`, options)
 }

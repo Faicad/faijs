@@ -14,6 +14,7 @@
  */
 
 import type { PmiGeneralNote } from './types'
+import { assertArray, assertObject } from '../assert'
 
 /**
  * 把通用注释展开成逐行渲染文本。
@@ -26,6 +27,8 @@ import type { PmiGeneralNote } from './types'
  * @returns string[] 渲染行，可直接 push 进通用注释区。
  */
 export function generalNoteLines(item: PmiGeneralNote): string[] {
+  assertObject(item, 'item')
+  assertArray(item.items, 'items')
   const lines: string[] = []
   if (item.title !== undefined && item.title.length > 0) lines.push(item.title)
   for (const clause of item.items) {

@@ -109,4 +109,13 @@ describe('FaijsError (C2 structured error)', () => {
     const err = faijsError('E_WRAPPED', 'wrapper', { cause })
     expect((err as { cause?: unknown }).cause).toBe(cause)
   })
+
+  it('carries structured op and exposes it in toJSON()', () => {
+    const a = faijsError('E_ARG_NOT_POSITIVE', 'radius must be > 0', { op: 'cylinder', hint: 'pass radius > 0' })
+    const b = new FaijsError('E_ARG_NOT_ARRAY', 'joints must be an array', { op: 'jointTrajectory' })
+    expect(a.op).toBe('cylinder')
+    expect(a.toJSON()).toMatchObject({ name: 'FaijsError', code: 'E_ARG_NOT_POSITIVE', op: 'cylinder', hint: 'pass radius > 0' })
+    expect(b.op).toBe('jointTrajectory')
+    expect(b.toJSON().op).toBe('jointTrajectory')
+  })
 })

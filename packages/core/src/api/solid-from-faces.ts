@@ -27,6 +27,7 @@ import { brepOf, fromBrep } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
+import { faijsError } from './faijs-error'
 
 /** `cad.solidFromFaces` 参数。 */
 export interface SolidFromFacesParams {
@@ -37,15 +38,15 @@ export interface SolidFromFacesParams {
 /** BREP 路径：借入面句柄 → occt 原生 buildSolidFromFaces（一次成型）→ fromBrep 收养。 */
 function solidFromFacesBrep(faces: Shape[], params?: SolidFromFacesParams): Shape {
   if (!Array.isArray(faces) || faces.length === 0) {
-    throw new Error('E_SOLID_FROM_FACES_NO_FACES: solidFromFaces requires a non-empty array of faces')
+    throw faijsError('E_SOLID_FROM_FACES_NO_FACES', 'solidFromFaces requires a non-empty array of faces')
   }
   const tolerance = params?.tolerance
   if (tolerance !== undefined && (typeof tolerance !== 'number' || !(tolerance > 0))) {
-    throw new Error('E_SOLID_FROM_FACES_BAD_TOLERANCE: tolerance must be a positive number')
+    throw faijsError('E_SOLID_FROM_FACES_BAD_TOLERANCE', 'tolerance must be a positive number')
   }
   const handles = faces.map((s) => {
     const h = brepOf(s) as BrepHandle | undefined
-    if (h === undefined) throw new Error('E_SOLID_FROM_FACES_NO_BREP: solidFromFaces input shape is not BREP')
+    if (h === undefined) throw faijsError('E_SOLID_FROM_FACES_NO_BREP', 'solidFromFaces input shape is not BREP')
     return h
   })
   const kernel = getBrepApi()

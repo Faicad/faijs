@@ -20,6 +20,8 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
+import { faijsError } from './faijs-error'
+import { assertObject } from './assert'
 
 /** 螺旋手性：`'right'`（右手，逆时针上旋）或 `'left'`（左手，顺时针上旋）。 */
 export type HelixHanded = 'right' | 'left'
@@ -46,13 +48,14 @@ export interface HelixOptions {
 
 /** BREP 路径：经 L1 `makeHelixWire` 构造螺旋线（手性作为形参），登记 1D 句柄。 */
 function helixBrep(opts: HelixOptions): Shape {
+  assertObject(opts, 'opts')
   const { radius, pitch, turns } = opts
-  if (!(radius > 0)) throw new Error('E_HELIX_BAD_RADIUS: radius must be > 0')
-  if (!(pitch !== 0)) throw new Error('E_HELIX_BAD_PITCH: pitch must be non-zero')
-  if (!(turns > 0)) throw new Error('E_HELIX_BAD_TURNS: turns must be > 0')
+  if (!(radius > 0)) throw faijsError('E_HELIX_BAD_RADIUS', 'radius must be > 0')
+  if (!(pitch !== 0)) throw faijsError('E_HELIX_BAD_PITCH', 'pitch must be non-zero')
+  if (!(turns > 0)) throw faijsError('E_HELIX_BAD_TURNS', 'turns must be > 0')
   const handed = opts.handed ?? 'right'
   if (handed !== 'right' && handed !== 'left') {
-    throw new Error(`E_HELIX_BAD_HANDED: handed must be 'right' or 'left' (got '${String(handed)}')`)
+    throw faijsError('E_HELIX_BAD_HANDED', `handed must be 'right' or 'left' (got '${String(handed)}')`)
   }
   const axis = opts.axis ?? [0, 0, 1]
   const origin = opts.origin ?? [0, 0, 0]

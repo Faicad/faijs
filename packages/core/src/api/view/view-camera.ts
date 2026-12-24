@@ -18,6 +18,8 @@ import { createCamera, cameraFromPlane, type Camera } from './cameraFns'
 import { isProjectionPlane } from './projectionPlanes'
 import { unwrap } from '../../result/result'
 import type { Vec3 } from '../geom-types/types'
+import { faijsError } from '../faijs-error'
+import { assertObject, assertVec3 } from '../assert'
 
 /** 六个标准正交视图名（与 CubeFace 同集）。 */
 export type StandardView = 'front' | 'back' | 'top' | 'bottom' | 'left' | 'right'
@@ -65,8 +67,12 @@ export function viewCamera(view: ViewSpec): Camera {
     if (isProjectionPlane(view)) {
       return unwrap(cameraFromPlane(view))
     }
-    throw new Error(`[faijs/view] unknown view '${view}' (expected front/back/top/bottom/left/right/iso/isometric or an axis pair)`)
+    throw faijsError('E_VIEW_UNKNOWN', `unknown view '${view}' (expected front/back/top/bottom/left/right/iso/isometric or an axis pair)`, {
+      hint: "pass a projection plane name, 'iso', or { dir: [x, y, z] }",
+    })
   }
+  assertObject(view, 'view')
+  assertVec3(view.dir, 'view.dir')
   const { dir, xAxis } = view
   return unwrap(createCamera([0, 0, 0], dir, xAxis))
 }

@@ -15,6 +15,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { resolveFaceHandle, type FaceSelector } from './sketch-on-face'
 import { resolvePlane, type PlaneSpec } from './internal/sketch-plane-spec'
 import { toVec3, type Vec3Input } from '../geometry2d/bridge/plane'
+import { faijsError } from './faijs-error'
 
 /** Plain-data sketch frame returned by planeFrame / faceFrame (all vectors are [x,y,z]). */
 export interface PlaneFrame {
@@ -108,22 +109,20 @@ export function planeFrame(plane: PlaneSpec | string): PlaneFrame {
  */
 export function faceFrame(params: FaceFrameParams): PlaneFrame {
   if (!params || typeof params !== 'object') {
-    throw new Error('E_FACE_FRAME_BAD_PARAMS: faceFrame expects { on, face, xAxis?, flip? }')
+    throw faijsError('E_FACE_FRAME_BAD_PARAMS', 'faceFrame expects { on, face, xAxis?, flip? }')
   }
   if (params.on === undefined) {
-    throw new Error('E_FACE_FRAME_BAD_PARAMS: faceFrame requires `on` (host shape)')
+    throw faijsError('E_FACE_FRAME_BAD_PARAMS', 'faceFrame requires `on` (host shape)')
   }
   if (params.face === undefined) {
-    throw new Error('E_FACE_FRAME_BAD_PARAMS: faceFrame requires `face` (selector string, FaceTopoRef, or 1-based ordinal)')
+    throw faijsError('E_FACE_FRAME_BAD_PARAMS', 'faceFrame requires `face` (selector string, FaceTopoRef, or 1-based ordinal)')
   }
   const kernel = getBrepApi()
   const handle = resolveFaceHandle(kernel, params.on, params.face as FaceSelector)
   let surfaceType = ''
   try { surfaceType = kernel.surfaceType(handle) } catch { /* best effort */ }
   if (surfaceType && surfaceType !== 'plane') {
-    throw new Error(
-      `E_FACE_FRAME_NOT_PLANAR: faceFrame requires a planar face, got surfaceType="${surfaceType}" — use cad.sketchOnSurface for curved faces`,
-    )
+    throw faijsError('E_FACE_FRAME_NOT_PLANAR', `faceFrame requires a planar face, got surfaceType="${surfaceType}" — use cad.sketchOnSurface for curved faces`)
   }
   let center: V3 | undefined
   try {
@@ -137,7 +136,7 @@ export function faceFrame(params: FaceFrameParams): PlaneFrame {
     normal = normalize(v3(n.x, n.y, n.z))
   } catch { /* fall through */ }
   if (!center || !normal) {
-    throw new Error('E_FACE_FRAME_NO_GEOMETRY: faceFrame could not read the face center/normal')
+    throw faijsError('E_FACE_FRAME_NO_GEOMETRY', 'faceFrame could not read the face center/normal')
   }
 
   let xAxis: V3
@@ -148,9 +147,7 @@ export function faceFrame(params: FaceFrameParams): PlaneFrame {
     const proj = v3(refV[0] - d * normal[0], refV[1] - d * normal[1], refV[2] - d * normal[2])
     const n = normalize(proj)
     if (!n) {
-      throw new Error(
-        `E_FACE_FRAME_XAXIS_PARALLEL: xAxis reference (${refV.join(', ')}) is parallel to the face normal (${normal.join(', ')}) — give an in-plane direction`,
-      )
+      throw faijsError('E_FACE_FRAME_XAXIS_PARALLEL', `xAxis reference (${refV.join(', ')}) is parallel to the face normal (${normal.join(', ')}) — give an in-plane direction`)
     }
     xAxis = n
   } else {
@@ -160,14 +157,14 @@ export function faceFrame(params: FaceFrameParams): PlaneFrame {
     const d = dot(cand, normal)
     const proj = v3(cand[0] - d * normal[0], cand[1] - d * normal[1], cand[2] - d * normal[2])
     const n = normalize(proj)
-    if (!n) throw new Error('E_FACE_FRAME_XAXIS_PARALLEL: failed to derive an in-plane X axis from the face normal')
+    if (!n) throw faijsError('E_FACE_FRAME_XAXIS_PARALLEL', 'failed to derive an in-plane X axis from the face normal')
     xAxis = n
   }
 
   let n = normal
   if (params.flip === true) n = v3(-n[0], -n[1], -n[2])
   const yAxis = normalize(cross(n, xAxis))
-  if (!yAxis) throw new Error('E_FACE_FRAME_XAXIS_PARALLEL: xAxis is parallel to the face normal')
+  if (!yAxis) throw faijsError('E_FACE_FRAME_XAXIS_PARALLEL', 'xAxis is parallel to the face normal')
   return { origin: center, normal: n, xAxis, yAxis }
 }
 

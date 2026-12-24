@@ -30,6 +30,7 @@ import type { BrepHandle } from '../brep/engine/types'
 import { brepOf } from '../shape'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { assertEngineFor, hostGate } from './internal/l3-bridge'
+import { faijsError } from './faijs-error'
 
 /** BREP 路径：先宿主门 → 引擎门 → 借出 brep 句柄 → occt 原生 toBREP 文本。 */
 function exportBrepNative(shape: Shape): string | undefined {
@@ -39,11 +40,11 @@ function exportBrepNative(shape: Shape): string | undefined {
   assertEngineFor('exportBrep', ['occt'])
   const handle = brepOf(shape) as BrepHandle | undefined
   if (handle === undefined) {
-    throw new Error('E_EXPORT_BREP_NO_BREP: exportBrep input has no BREP handle (mesh-only shape)')
+    throw faijsError('E_EXPORT_BREP_NO_BREP', 'exportBrep input has no BREP handle (mesh-only shape)')
   }
   const text = getOcctKernel().toBREP(handle as never)
   if (typeof text !== 'string' || text.length === 0) {
-    throw new Error('E_EXPORT_BREP_EMPTY: occt toBREP produced no text')
+    throw faijsError('E_EXPORT_BREP_EMPTY', 'occt toBREP produced no text')
   }
   return text
 }

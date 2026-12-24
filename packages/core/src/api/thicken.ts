@@ -18,6 +18,7 @@ import { solidToShape } from '../brep/brep-ops'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { HASH_UPPER_BOUND, decodeEvolution, getFaceHashes } from '../brep/face-evolution'
 import type { BrepHandle, BrepEvolutionData } from '../brep/engine/types'
+import { faijsError } from './faijs-error'
 
 /**
  * 加厚：把面（或壳）沿法向偏置成等厚实体。
@@ -43,9 +44,9 @@ import type { BrepHandle, BrepEvolutionData } from '../brep/engine/types'
 export const thicken = defineOp({
   name: 'thicken',
   brep(input: Shape, thickness: number) {
-    if (!input) throw new Error('E_THICKEN_NO_SHAPE: thicken requires a face/shell shape')
+    if (!input) throw faijsError('E_THICKEN_NO_SHAPE', 'thicken requires a face/shell shape')
     if (typeof thickness !== 'number' || !Number.isFinite(thickness) || thickness === 0) {
-      throw new Error('E_THICKEN_BAD_THICKNESS: thicken.thickness must be a non-zero number')
+      throw faijsError('E_THICKEN_BAD_THICKNESS', 'thicken.thickness must be a non-zero number')
     }
     const kernel = getOcctBrepApi()
     const handle = brepOf(input) as BrepHandle | undefined

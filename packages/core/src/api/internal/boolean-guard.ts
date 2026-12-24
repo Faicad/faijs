@@ -73,6 +73,7 @@ import { getBrepApi } from '../../brep/handle-bridge'
 import { OpError } from './result-unwrap'
 import { reportRuntimeNoticeOnce } from '../../runtime-state'
 import { inspectShapeHealth } from './shape-health'
+import { faijsError } from '../faijs-error'
 
 /** 布尔结果中单个 solid 的摘要（供报告 / 诊断 / 错误 details 使用）。 */
 export interface BooleanSolidInfo {
@@ -753,7 +754,7 @@ export function assertBooleanGuard(op: string, report: BooleanGuardReport): neve
     )
   }
   if (report.ok) {
-    throw new Error(`E_BOOLEAN_GUARD_INTERNAL: assertBooleanGuard called on a passing report (${op})`)
+    throw faijsError('E_BOOLEAN_GUARD_INTERNAL', `assertBooleanGuard called on a passing report (${op})`)
   }
   throw new OpError(
     op,

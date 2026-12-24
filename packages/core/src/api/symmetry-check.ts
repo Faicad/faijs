@@ -8,6 +8,7 @@ import type { BrepHandle } from '../brep/engine/types'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf } from '../shape'
 import { mirror } from './replicate'
+import { faijsError } from './faijs-error'
 
 /** Options for checkSymmetry. */
 export interface CheckSymmetryOptions {
@@ -45,12 +46,12 @@ function planeSpec(plane: CheckSymmetryOptions['plane']): { normal: Vec3; at: Ve
  */
 export async function checkSymmetry(shape: Shape, opts: CheckSymmetryOptions): Promise<CheckSymmetryResult> {
   const h = brepOf(shape) as BrepHandle | undefined
-  if (h === undefined) throw new Error('E_SHAPE_TYPE_NO_BREP: checkSymmetry requires a BREP shape')
+  if (h === undefined) throw faijsError('E_SHAPE_TYPE_NO_BREP', 'checkSymmetry requires a BREP shape')
   const tol = opts.tolerance ?? 1e-3
   const { normal, at } = planeSpec(opts.plane)
   const mirrored = await mirror(shape, { normal, at })
   const mh = brepOf(mirrored) as BrepHandle | undefined
-  if (mh === undefined) throw new Error('E_SYMMETRY_NO_BREP: mirrored shape has no BREP handle')
+  if (mh === undefined) throw faijsError('E_SYMMETRY_NO_BREP', 'mirrored shape has no BREP handle')
   const k = getBrepApi()
   const sa = k.getSubShapes(h, 'solid')
   const sb = k.getSubShapes(mh, 'solid')

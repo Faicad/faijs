@@ -10,6 +10,7 @@
  */
 import { namedPlane, makePlane, toVec3, type Plane, type Vec3Input } from '../../geometry2d/bridge/plane'
 import { reportRuntimeNotice } from '../../runtime-state'
+import { faijsError } from '../faijs-error'
 
 /** A plane given by a named plane and/or an explicit frame (coords accept both array and `{x,y,z}`). */
 export interface PlaneSpec {
@@ -53,18 +54,14 @@ export function resolvePlane(planeSpec: PlaneSpec | string, fallbackOrigin: Vec3
   if (typeof planeSpec === 'string') return namedPlane(planeSpec, toVec3(fallbackOrigin))
   const name = planeSpec.plane ?? planeSpec.name
   if (planeSpec.plane !== undefined && planeSpec.name !== undefined && planeSpec.plane !== planeSpec.name) {
-    throw new Error(
-      `E_PLANE_SPEC_CONFLICT: plane spec gives both plane:"${planeSpec.plane}" and name:"${planeSpec.name}" — keep only one`,
-    )
+    throw faijsError('E_PLANE_SPEC_CONFLICT', `plane spec gives both plane:"${planeSpec.plane}" and name:"${planeSpec.name}" — keep only one`)
   }
   if (name !== undefined && planeSpec.normal !== undefined) {
-    throw new Error(
-      `E_PLANE_SPEC_CONFLICT: plane spec mixes named plane "${name}" with explicit normal — use either { plane, origin?, offset? } or { origin, normal, xAxis? }`,
-    )
+    throw faijsError('E_PLANE_SPEC_CONFLICT', `plane spec mixes named plane "${name}" with explicit normal — use either { plane, origin?, offset? } or { origin, normal, xAxis? }`)
   }
   const offset = planeSpec.offset ?? 0
   if (typeof offset !== 'number' || !Number.isFinite(offset)) {
-    throw new Error(`E_PLANE_SPEC_BAD_OFFSET: plane offset must be a finite number (mm), got ${String(planeSpec.offset)}`)
+    throw faijsError('E_PLANE_SPEC_BAD_OFFSET', `plane offset must be a finite number (mm), got ${String(planeSpec.offset)}`)
   }
   const baseOrigin = planeSpec.origin ?? fallbackOrigin
   let resolved: Plane

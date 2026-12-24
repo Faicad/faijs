@@ -703,6 +703,12 @@
       "@faicad/faijs/symbol-table": [
         "./packages/core/src/symbol-table.ts"
       ],
+      "@faicad/faijs/op-alias": [
+        "./packages/core/src/op-alias.ts"
+      ],
+      "@faicad/faijs/deprecated-op-names": [
+        "./packages/core/src/deprecated-op-names.ts"
+      ],
       "@faicad/faijs/node": [
         "./packages/core/src/node.ts"
       ],

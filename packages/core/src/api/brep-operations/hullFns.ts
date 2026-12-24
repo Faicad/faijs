@@ -27,6 +27,9 @@ const CONVEX_HULL_PARAMS = { name: 'convexHull', params: ['points'], formClass: 
  */
 export function convexHullBrep(...args: unknown[]): Result<BrepHandle> {
   const [pointsRaw] = resolveArgs(args, CONVEX_HULL_PARAMS)
+  if (!Array.isArray(pointsRaw)) {
+    return err(validationError('E_HULL_BAD_INPUT', 'convexHull: points must be an array of [x, y, z]'))
+  }
   const kernel = getOcctBrepApi()
   const points = (pointsRaw ?? []) as Vec3[]
 

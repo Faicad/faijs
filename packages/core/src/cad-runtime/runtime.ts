@@ -1846,9 +1846,19 @@ export class CadRuntime {
     // over the raw error's .code — the enriched codes cover runtime patterns
     // that raw Error objects don't carry .code for.
     const enrichedCode = (failedAt as { code?: unknown }).code
+    // P1-2: legacy bare `Error('E_XXX: ...')` thrown by query helpers carries the
+    // contract code in its message only — extract it at the statement boundary so
+    // every coded failure exposes `failedAt.code` (priority: enriched > .code > message).
+    const codeFromMessage = failedAt.message.match(/\b(E_[A-Z0-9_]{2,})\b/)?.[1]
     const code = typeof enrichedCode === 'string'
       ? enrichedCode
-      : (typeof rawCode === 'string' ? rawCode : undefined)
+      : (typeof rawCode === 'string' ? rawCode : codeFromMessage)
+    const rawHint = failedAt.error instanceof Error
+      ? (failedAt.error as { hint?: unknown }).hint
+      : undefined
+    const hint = typeof failedAt.hint === 'string'
+      ? failedAt.hint
+      : (typeof rawHint === 'string' ? rawHint : undefined)
     // 2026-12-14：失败前产出的**非几何**值同样要交出去（`const step = cad.exportStep(p)`
     // 之后某条 op 挂掉：宿主仍然要那份 STEP 文本，否则只能重跑一次）。
     // 与成功路径的差别：不做消费/叶子分析（执行已中断，DAG 叶子没有意义），
@@ -1859,7 +1869,7 @@ export class CadRuntime {
       brepChain: this.brepChain!,
       terminals: [],
       infos: [],
-      failedAt: { index, callee: failedAt.callee, message: failedAt.message, lineNo: failedAt.lineNo, code, ...(failedAt.expr ? { expr: failedAt.expr } : {}), ...(failedAt.varName ? { varName: failedAt.varName } : {}), ...(failedAt.details ? { details: failedAt.details } : {}), ...(failedAt.hint ? { hint: failedAt.hint } : {}) },
+      failedAt: { index, callee: failedAt.callee, message: failedAt.message, lineNo: failedAt.lineNo, code, ...(failedAt.expr ? { expr: failedAt.expr } : {}), ...(failedAt.varName ? { varName: failedAt.varName } : {}), ...(failedAt.details ? { details: failedAt.details } : {}), ...(hint !== undefined ? { hint } : {}) },
       execution,
       ...(scalars.size > 0 ? { activeValues: scalars } : {}),
     }

@@ -22,6 +22,7 @@ import { brepOf, fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
 import { checkProfile } from './profile-check'
 import type { Provenance } from '../topology/naming/lineage'
+import { faijsError } from './faijs-error'
 
 /** `cad.wireFromEdges` 选项。 */
 export interface WireFromEdgesOptions {
@@ -36,11 +37,11 @@ export interface WireFromEdgesOptions {
 /** BREP 路径：借入边句柄 → L1 makeWire（顺序敏感）→ （可选）闭合校验 → fromBrepCurve 收养。 */
 function wireFromEdgesBrep(edges: Shape[], opts?: WireFromEdgesOptions): Shape {
   if (!Array.isArray(edges) || edges.length < 1) {
-    throw new Error('E_WIRE_FROM_EDGES_TOO_FEW: wireFromEdges requires at least 1 edge')
+    throw faijsError('E_WIRE_FROM_EDGES_TOO_FEW', 'wireFromEdges requires at least 1 edge')
   }
   const handles = edges.map((s) => {
     const h = brepOf(s) as BrepHandle | undefined
-    if (h === undefined) throw new Error('E_WIRE_FROM_EDGES_NO_BREP: wireFromEdges input shape is not BREP')
+    if (h === undefined) throw faijsError('E_WIRE_FROM_EDGES_NO_BREP', 'wireFromEdges input shape is not BREP')
     return h
   })
   const kernel = getBrepApi()
@@ -50,8 +51,8 @@ function wireFromEdgesBrep(edges: Shape[], opts?: WireFromEdgesOptions): Shape {
   if (!isClosed && (closure === 'error' || closure === 'snap')) {
     const prof = checkProfile(fromBrepCurve(solidToShape(kernel, wire), { solid: wire }), { tolerance: opts?.tolerance })
     if (!prof.closed) {
-      if (closure === 'error') throw new Error(`E_PROFILE_OPEN: wire is not closed (gap=${prof.gap.toExponential(3)} mm, start=${JSON.stringify(prof.gapStart)}, end=${JSON.stringify(prof.gapEnd)})`)
-      if (prof.gap > (opts?.tolerance ?? 1e-5)) throw new Error(`E_PROFILE_OPEN: gap ${prof.gap.toExponential(3)} mm exceeds snap tolerance`)
+      if (closure === 'error') throw faijsError('E_PROFILE_OPEN', `wire is not closed (gap=${prof.gap.toExponential(3)} mm, start=${JSON.stringify(prof.gapStart)}, end=${JSON.stringify(prof.gapEnd)})`)
+      if (prof.gap > (opts?.tolerance ?? 1e-5)) throw faijsError('E_PROFILE_OPEN', `gap ${prof.gap.toExponential(3)} mm exceeds snap tolerance`)
       try {
         const sewn = kernel.sew([wire], opts?.tolerance ?? 1e-5)
         const wires = kernel.getSubShapes(sewn, 'wire')
@@ -60,7 +61,7 @@ function wireFromEdgesBrep(edges: Shape[], opts?: WireFromEdgesOptions): Shape {
     }
   }
   if (opts?.closed === true && !isClosed) {
-    throw new Error('E_WIRE_FROM_EDGES_NOT_CLOSED: assembled wire is not closed (start and end points must coincide)')
+    throw faijsError('E_WIRE_FROM_EDGES_NOT_CLOSED', 'assembled wire is not closed (start and end points must coincide)')
   }
   return fromBrepCurve(solidToShape(kernel, wire), { solid: wire })
 }

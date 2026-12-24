@@ -39,6 +39,7 @@ import { ensureClosedBlueprint } from './internal/contour-closure'
 import { assertProfileParams, contourAnglesToRadians, type ProfileLoop } from './profile'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { normalizeUpToTarget, resolveUpToPlane, trimToPlane, type CutPlane } from './up-to'
+import { faijsError } from './faijs-error'
 
 /** Parameters for `cad.punchHole`. */
 export interface PunchHoleParams {
@@ -167,7 +168,7 @@ export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: P
   const inward: [number, number, number] = [-n.x, -n.y, -n.z]
   if (params.upTo !== undefined) {
     if (params.height !== null && params.height !== undefined) {
-      throw new Error('E_PUNCH_HEIGHT_UPTO: punchHole height and upTo are mutually exclusive')
+      throw faijsError('E_PUNCH_HEIGHT_UPTO', 'punchHole height and upTo are mutually exclusive')
     }
     const origin: [number, number, number] = [anchor.x, anchor.y, anchor.z]
     const plane = resolveUpToPlane(normalizeUpToTarget(params.upTo), {
@@ -181,14 +182,14 @@ export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: P
     const d: [number, number, number] = [inward[0] / dirLen, inward[1] / dirLen, inward[2] / dirLen]
     const denom = d[0] * plane.normal[0] + d[1] * plane.normal[1] + d[2] * plane.normal[2]
     if (Math.abs(denom) < 1e-9) {
-      throw new Error('E_UP_TO_PARALLEL: punch direction is parallel to the target face plane')
+      throw faijsError('E_UP_TO_PARALLEL', 'punch direction is parallel to the target face plane')
     }
     const t =
       ((plane.point[0] - origin[0]) * plane.normal[0] +
        (plane.point[1] - origin[1]) * plane.normal[1] +
        (plane.point[2] - origin[2]) * plane.normal[2]) / denom
     if (!Number.isFinite(t) || t <= 0) {
-      throw new Error('E_UP_TO_NO_INTERSECTION: target face is not in the punch direction')
+      throw faijsError('E_UP_TO_NO_INTERSECTION', 'target face is not in the punch direction')
     }
     depth = t
     upToPlane = plane
@@ -240,9 +241,7 @@ export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: P
       }
       const hBar = edgeSum / mouth.length
       if (!Number.isFinite(hBar) || hBar <= 1e-9 || inset >= hBar * 0.999) {
-        throw new Error(
-          `E_PUNCH_DRAFT_OVER_TAPER: draftAngle ${draft}° inset ${inset.toFixed(3)} must be < half-width ${hBar.toFixed(3)} at depth ${depth}`,
-        )
+        throw faijsError('E_PUNCH_DRAFT_OVER_TAPER', `draftAngle ${draft}° inset ${inset.toFixed(3)} must be < half-width ${hBar.toFixed(3)} at depth ${depth}`)
       }
       const s = 1 - inset / hBar
       const endPoints = mouth.map((p) => ({

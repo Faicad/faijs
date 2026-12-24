@@ -32,6 +32,7 @@ import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { toDegrees } from '../../units'
+import { faijsError } from '../faijs-error'
 
 type Vec3 = [number, number, number]
 
@@ -51,7 +52,7 @@ function handleOf(shape: Shape, op: string, which: string): BrepHandle {
 /** BREP 路径：occt 原生 draftPrism（原生接口吃度，API 口径为弧度，边界显式 toDegrees）。 */
 function draftPrismBrep(base: Shape, direction: Vec3, angleRad: number): Shape {
   if (!base) {
-    throw new Error('E_DRAFTPRISM_NO_BASE: draftPrism requires a planar base (face or wire)')
+    throw faijsError('E_DRAFTPRISM_NO_BASE', 'draftPrism requires a planar base (face or wire)')
   }
   if (
     !Array.isArray(direction) ||
@@ -59,10 +60,10 @@ function draftPrismBrep(base: Shape, direction: Vec3, angleRad: number): Shape {
     direction.some((n) => typeof n !== 'number' || !Number.isFinite(n)) ||
     (direction[0] === 0 && direction[1] === 0 && direction[2] === 0)
   ) {
-    throw new Error('E_DRAFTPRISM_BAD_DIRECTION: direction must be a non-zero [dx,dy,dz]')
+    throw faijsError('E_DRAFTPRISM_BAD_DIRECTION', 'direction must be a non-zero [dx,dy,dz]')
   }
   if (typeof angleRad !== 'number' || !Number.isFinite(angleRad)) {
-    throw new Error('E_DRAFTPRISM_BAD_ANGLE: angleRad must be a finite number (radians)')
+    throw faijsError('E_DRAFTPRISM_BAD_ANGLE', 'angleRad must be a finite number (radians)')
   }
   const bh = handleOf(base, 'draftPrism', 'base shape')
   const handle = getOcctKernel().draftPrism(

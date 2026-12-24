@@ -26,6 +26,7 @@ import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { toProfileWireView } from './internal/profile-wire'
 import type { BrepHandle } from '../brep/engine/types'
 import { analyzeLoftInput, formatLoftSectionFailure } from './internal/loft-diagnostics'
+import { faijsError } from './faijs-error'
 
 /** 放样完整配置（occt 平台 op）。 */
 export interface LoftAdvancedOptions {
@@ -51,7 +52,7 @@ function toVec3(p: LoftAdvancedOptions['startPoint']): [number, number, number] 
 /** BREP 路径：按序蒙皮各截面（wire 视图 → occt-wasm 直连 → fromBrep 收养）。 */
 function loftAdvancedBrep(sections: Shape[], opts?: LoftAdvancedOptions): Shape {
   if (!Array.isArray(sections) || sections.length === 0) {
-    throw new Error('E_LOFT_NO_SECTIONS: loft requires a non-empty array of section shapes')
+    throw faijsError('E_LOFT_NO_SECTIONS', 'loft requires a non-empty array of section shapes')
   }
   // 每截面：wire 直用；面取外环（孔环不参与放样）。
   const wireViews = sections.map((s) => toProfileWireView(s))

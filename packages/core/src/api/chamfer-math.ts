@@ -1,3 +1,4 @@
+import { faijsError } from './faijs-error'
 /**
  * chamfer-math — 倒角纯函数（无 wasm 依赖，T-A1 / §3.5）
  *
@@ -43,7 +44,7 @@ export function angleBetweenNormals(dotN: number): number {
  */
 export function chamferAngleFromDistances(dF: number, dO: number, betaRad: number): number {
   if (betaRad >= Math.PI - 1e-9) {
-    throw new Error('E_CHAMFER_REFLEX_EDGE: reflex (inner) edges are not supported in V1')
+    throw faijsError('E_CHAMFER_REFLEX_EDGE', 'reflex (inner) edges are not supported in V1')
   }
   const sinB = Math.sin(betaRad)
   const cosB = Math.cos(betaRad)

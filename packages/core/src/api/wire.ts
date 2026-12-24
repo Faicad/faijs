@@ -21,6 +21,7 @@ import { solidToShape } from '../brep/brep-ops'
 import { fromBrepCurve } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
+import { faijsError } from './faijs-error'
 
 /** 一个 3D 点（点列成员）。 */
 export type WirePoint = [number, number, number]
@@ -38,12 +39,12 @@ export interface WireOptions {
 /** 校验并归一化点列（至少 2 点，每点 [x,y,z]）。 */
 function normalizePoints(raw: unknown): BrepVec3[] {
   if (!Array.isArray(raw) || raw.length < 2) {
-    throw new Error('E_WIRE_TOO_FEW_POINTS: wire requires at least 2 points')
+    throw faijsError('E_WIRE_TOO_FEW_POINTS', 'wire requires at least 2 points')
   }
   const pts: BrepVec3[] = []
   for (const p of raw as unknown[]) {
     if (!Array.isArray(p) || p.length < 3) {
-      throw new Error('E_WIRE_BAD_POINT: each wire point must be [x, y, z]')
+      throw faijsError('E_WIRE_BAD_POINT', 'each wire point must be [x, y, z]')
     }
     pts.push({ x: Number(p[0]), y: Number(p[1]), z: Number(p[2]) })
   }

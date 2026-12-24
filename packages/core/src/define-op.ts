@@ -475,8 +475,11 @@ async function runImpl(
   // 文案给出下一步（`.build()`），而不是让下游报「不是 Shape」或静默产出空几何。
   for (const a of args) {
     if (isSketchBuilder(a)) {
-      throw new Error(
-        'E_SKETCH_BUILDER_UNBUILT: sketch builder has no geometry yet — call sk.build() first',
+      throw new OpError(
+        label,
+        'E_SKETCH_BUILDER_UNBUILT',
+        `[faijs/op] ${label}: E_SKETCH_BUILDER_UNBUILT: sketch builder has no geometry yet — call sk.build() first`,
+        { hint: 'call sk.build() before passing the sketch to a geometry op' },
       )
     }
   }

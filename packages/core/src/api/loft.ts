@@ -22,13 +22,15 @@ import { BREP_HASH_BOUND, type BrepEvolutionData, type BrepHandle } from '../bre
 import { hasNativeHistory } from '../brep/engine/native-history'
 import { decodeSubShapeEvolution, type TrackedSubShapeInput } from '../brep/subshape-evolution'
 import { formatRoleName, generated } from '../topology/naming/role-name'
-import { fromBrep } from '../shape'
+import { fromBrep, hasBrep } from '../shape'
+import { assertArray } from './assert'
 import { recordConstructRoles } from './construct-roles'
 import { occtLoftWithHistory, occtMakeVertex } from './brep-operations/sweepFns'
 import { solidToShape } from '../brep/brep-ops'
 import { toProfileWireView } from './internal/profile-wire'
 import { analyzeLoftInput, formatLoftSectionFailure } from './internal/loft-diagnostics'
 import { tryPlanarRuledLoft } from './internal/planar-ruled-loft'
+import { faijsError } from './faijs-error'
 
 /** 放样配置（基础 = 两内核交集）。 */
 export interface LoftOptions {
@@ -56,21 +58,27 @@ function toVec3(p: NonNullable<LoftOptions['endPoint']>): { x: number; y: number
 
 /** BREP 路径：按序蒙皮各截面（wire 视图 → L1 中立名 → fromBrep 收养）。 */
 function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
-  if (!Array.isArray(sections) || sections.length === 0) {
-    throw new Error('E_LOFT_NO_SECTIONS: loft requires a non-empty array of section shapes')
+  assertArray(sections, 'sections')
+  if (sections.length === 0) {
+    throw faijsError('E_LOFT_NO_SECTIONS', 'loft requires a non-empty array of section shapes')
+  }
+  if (sections.some((s) => !hasBrep(s))) {
+    throw faijsError('E_LOFT_NO_BREP', 'loft requires a BREP handle on every section (mesh-only shape has none)', {
+      hint: 'pass wire or face sections built by cad.profile / cad.circleArc / face extraction',
+    })
   }
   const { ruled = true, endPoint, closed = false, as = 'solid' } = opts ?? {}
   if (as !== 'solid' && as !== 'surface') {
-    throw new Error(`E_LOFT_BAD_AS: loft opts.as must be 'solid' or 'surface', got ${JSON.stringify(as)}`)
+    throw faijsError('E_LOFT_BAD_AS', `loft opts.as must be 'solid' or 'surface', got ${JSON.stringify(as)}`)
   }
   if (closed && endPoint !== undefined) {
-    throw new Error('E_LOFT_CLOSED_ENDPOINT: closed loft cannot take endPoint')
+    throw faijsError('E_LOFT_CLOSED_ENDPOINT', 'closed loft cannot take endPoint')
   }
   if (closed && sections.length < 3) {
-    throw new Error('E_LOFT_CLOSED_SECTIONS: closed loft needs at least 3 sections')
+    throw faijsError('E_LOFT_CLOSED_SECTIONS', 'closed loft needs at least 3 sections')
   }
   if (as === 'surface' && endPoint !== undefined) {
-    throw new Error('E_LOFT_SURFACE_ENDPOINT: loft with as:"surface" cannot take endPoint')
+    throw faijsError('E_LOFT_SURFACE_ENDPOINT', 'loft with as:"surface" cannot take endPoint')
   }
   const kernel = getOcctBrepApi()
   // 每截面：wire 直用；面取外环（孔环不参与放样）。

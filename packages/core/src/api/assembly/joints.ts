@@ -45,6 +45,7 @@ import {
 import type { AssemblyTransform } from '../../runtime-state'
 import type { AssemblyVec3 } from './types'
 import type { AnglePairs } from '../../units'
+import { assertArray } from '../assert'
 
 // ── JointSpec（.faijs 可序列化子集）──
 
@@ -328,6 +329,7 @@ export interface FaijsTrajectorySample {
  * @param p - 轨迹查询参数。type:JointTrajectoryParams required:true
  */
 export function jointTrajectory(p: JointTrajectoryParams): FaijsTrajectorySample[] {
+  assertArray(p?.joints, 'joints')
   const memberNames = specMemberNames(p.joints)
   const tree = buildKinematicTree(memberNames, p.joints)
   return brepjsJointTrajectory(tree, p.from, p.to, p.steps).map((s) => ({
@@ -378,6 +380,7 @@ export interface IKResult {
  * @param p - IK 查询参数。type:InverseKinematicsParams required:true
  */
 export function inverseKinematics(p: InverseKinematicsParams): IKResult {
+  assertArray(p?.joints, 'joints')
   const memberNames = specMemberNames(p.joints)
   const tree = buildKinematicTree(memberNames, p.joints)
   const target: BrepjsIKTarget = {
@@ -412,6 +415,7 @@ export interface MechanismDOFParams {
  * @param p - 自由度查询参数。type:MechanismDOFParams required:true
  */
 export function mechanismDOF(p: MechanismDOFParams): number {
+  assertArray(p?.joints, 'joints')
   const memberNames = specMemberNames(p.joints)
   const tree = buildKinematicTree(memberNames, p.joints)
   return brepjsMechanismDOF(tree)

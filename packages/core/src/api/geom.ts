@@ -15,6 +15,7 @@ import { faceAt } from '../shape/tri-query'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf } from '../shape'
 import type { BrepHandle } from '../brep/engine/types'
+import { faijsError } from './faijs-error'
 
 /** 内部实现：faceNormal 专用——faceOrdinal+BREP 优先 → anchor 反查 → 报错（逻辑迁移自 resolveGeomRef）。 */
 function geomQuery(
@@ -55,11 +56,15 @@ function geomQuery(
 
   // 兜底路径：anchor 几何反查
   if (!anchor) {
-    throw new Error('[GeomRef] faceNormal requires anchor or faceOrdinal')
+    throw faijsError('E_FACE_NORMAL_NO_ANCHOR', 'faceNormal requires anchor or faceOrdinal', {
+      hint: 'pass an anchor point on the face or a faceOrdinal index',
+    })
   }
   const face = faceAt(of, { point: anchor })
   if (!face) {
-    throw new Error(`[GeomRef] faceAt failed for anchor at ${anchor}`)
+    throw faijsError('E_FACE_AT_FAILED', `faceAt failed for anchor at ${anchor}`, {
+      hint: 'choose an anchor point lying on a face of the shape',
+    })
   }
   return face.normal
 }

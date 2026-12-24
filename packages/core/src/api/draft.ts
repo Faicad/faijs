@@ -58,24 +58,24 @@ function draftBrep(input: Shape, params: DraftParams): Shape {
   const rawParams = (params ?? {}) as unknown as Record<string, unknown>
   const { faces, angleRad } = params ?? ({} as DraftParams)
   if ((typeof faces !== 'string' && (!Array.isArray(faces) || faces.length === 0))) {
-    throw new Error('E_DRAFT_NO_FACES: draft requires at least one FaceTopoRef or a face selector string in faces')
+    throw faijsError('E_DRAFT_NO_FACES', 'draft requires at least one FaceTopoRef or a face selector string in faces')
   }
   if (
     (typeof angleRad !== 'number' || !Number.isFinite(angleRad) || angleRad === 0) &&
     (!Array.isArray(angleRad) || angleRad.length === 0 || angleRad.some((a) => typeof a !== 'number' || !Number.isFinite(a) || a === 0))
   ) {
-    throw new Error('E_DRAFT_BAD_ANGLE: draft.angleRad must be a non-zero number (radians)')
+    throw faijsError('E_DRAFT_BAD_ANGLE', 'draft.angleRad must be a non-zero number (radians)')
   }
   const kernel = getOcctBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
-  if (solid === undefined) throw new Error('E_DRAFT_NO_BREP: draft input is not BREP')
+  if (solid === undefined) throw faijsError('E_DRAFT_NO_BREP', 'draft input is not BREP')
 
   const ctx = buildEdgeResolutionContext(kernel, input as object)
   if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'draft: input has no BREP naming context')
   // 展开选择器字符串 → FaceTopoRef[]，再逐 ref 解析句柄
   const faceHandles = expandFaceSelectorRefs(input, faces as FaceTopoRef[] | string).map((ref) => {
     if (!ref || (ref as { kind?: unknown }).kind !== 'face') {
-      throw new Error('E_DRAFT_BAD_FACE_REF: every faces entry must be a FaceTopoRef (cad.faceRef) or a selector string')
+      throw faijsError('E_DRAFT_BAD_FACE_REF', 'every faces entry must be a FaceTopoRef (cad.faceRef) or a selector string')
     }
     const r = resolveTopoRef(ref, ctx)
     if (r.handle === undefined) {
@@ -124,7 +124,7 @@ function draftBrep(input: Shape, params: DraftParams): Shape {
   let angles: number | number[] = angleRad
   if (Array.isArray(angleRad)) {
     if (faceHandles.length === 0 || angleRad.length !== faceHandles.length) {
-      throw new Error(`E_DRAFT_BAD_ANGLE: angleRad array length (${angleRad.length}) must equal faces length (${faceHandles.length})`)
+      throw faijsError('E_DRAFT_BAD_ANGLE', `angleRad array length (${angleRad.length}) must equal faces length (${faceHandles.length})`)
     }
     angles = [...angleRad]
   }
