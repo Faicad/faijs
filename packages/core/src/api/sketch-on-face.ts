@@ -40,6 +40,7 @@ import { ensureClosedBlueprints } from './internal/contour-closure'
 import { assertProfileParams, contourAnglesToRadians,  type ProfileLoop } from './profile'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { BrepUnsupportedError, getCurrentStmt, getBackends } from '../runtime-state'
+import { FaijsError } from './faijs-error'
 
 /** A face selector on a target solid: a 1-based ordinal (FreeCAD `FaceN` /
  * current kernel snapshot only), a `cad.faceRef` result, or a CadQuery face selector
@@ -216,7 +217,7 @@ export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFac
   }
 
   const faces = organised.blueprints.map((entry) => buildPlanarFaceOnHost(kernel, host, mode, entry))
-  if (faces.length === 0) throw new Error('sketchOnFace: no contours to place')
+  if (faces.length === 0) throw new FaijsError("E_SKETCH_ON_FACE_NO_CONTOURS", 'sketchOnFace: no contours to place')
   if (faces.length === 1) {
     const f = faces[0]!
     return fromBrepFace(solidToShape(kernel, f), { solid: f, planeNormal })

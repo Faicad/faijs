@@ -22,7 +22,7 @@ import { asPartName } from '../identity'
 import { defineOp } from '../sdk'
 import { resolveAnglePair } from '../units'
 import { assertPositiveNumber, assertNonNegativeNumber } from './assert'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 import { rejectAlignParams, resolvePnt } from '../anchor'
 import { normalizeAxisOption } from './internal/option-normalize'
 import type { BrepHandle } from '../brep/engine/types'
@@ -92,7 +92,7 @@ export function assertSphereParams(params: Record<string, unknown>): void {
  */
 export function assertCylinderParams(params: Record<string, unknown>): void {
   if (params.center !== undefined || params.size !== undefined) {
-    throw new Error(
+    throw new FaijsError("E_CYLINDER_ARGS_FORM",
       '[faijs/args] cylinder: E_ARGS_FORM: the legacy object form is removed. ' +
       'cylinder now uses `cylinder(radius, height, { pnt?, segments? })`.',
     )
@@ -112,7 +112,7 @@ export function assertCylinderParams(params: Record<string, unknown>): void {
  */
 export function assertConeParams(params: Record<string, unknown>): void {
   if (params.center !== undefined || params.size !== undefined) {
-    throw new Error(
+    throw new FaijsError("E_CONE_ARGS_FORM",
       '[faijs/args] cone: E_ARGS_FORM: the legacy object form is removed. ' +
       'cone now uses `cone(bottomRadius, topRadius, height, { pnt?, segments? })`.',
     )

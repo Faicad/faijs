@@ -20,7 +20,7 @@ import type { Provenance } from '../topology/naming/lineage'
 import type { BrepHandle } from '../brep/engine/types'
 import { buildReplicaRoleTable, type ReplicaTransform } from './internal/replica-role-table'
 import { assertSlotIsNotOptionsObject } from './assert'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 /** `linearPattern` 的位置参数契约（F4 守卫与错误提示共用）。 */
 const LINEAR_SIGNATURE = 'linearPattern(shape, direction, count, spacing)'
@@ -57,7 +57,7 @@ function norm(v: Vec3): [number, number, number] {
 function linearPatternBrep(input: Shape, direction: Vec3, count: number, spacing: number): Shape {
   const kernel = getBrepApi()
   const inputSolid = brepOf(input) as BrepHandle | undefined
-  if (inputSolid === undefined) throw new Error('[api/pattern] input is not BREP')
+  if (inputSolid === undefined) throw new FaijsError("E_PATTERN_NO_BREP", '[api/pattern] input is not BREP')
 
   // Phase 1.6：origin = 本次语句 StmtId。
   const outStmt = String(getCurrentStmt()?.id ?? '')

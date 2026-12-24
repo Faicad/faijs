@@ -19,7 +19,7 @@ import { fromBrepFace } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 /** `cad.nurbsSurface` 参数（与 `cad.faceDetails().params.bspline` 同构）。 */
 export interface NurbsSurfaceOptions {
@@ -144,7 +144,7 @@ function nurbsSurfaceBrep(opts: NurbsSurfaceOptions): Shape {
     }) as unknown as BrepHandle
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    throw new Error(`E_NURBS_SURFACE_CREATE: ${op} failed: ${message}`, { cause: err })
+    throw new FaijsError("E_NURBS_SURFACE_CREATE", `E_NURBS_SURFACE_CREATE: ${op} failed: ${message}`, { cause: err })
   }
   const kernel = getBrepApi()
   return fromBrepFace(solidToShape(kernel, handle), { solid: handle }) as Shape

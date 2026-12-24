@@ -43,7 +43,7 @@ import { resolveEdgeSelection } from './cadquery-selectors/edge'
 import { } from './internal/result-unwrap'
 import { angleBetweenNormals, materialDihedralFromNormalAngle, chamferAngleFromDistances } from './chamfer-math'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
 
@@ -235,7 +235,7 @@ function assertPerEdgeChamferSupported(
     }
   }
   if (isFullSet) return
-  throw new Error(
+  throw new FaijsError("E_CHAMFER_NO_PER_EDGE",
     '[api/chamfer] E_CHAMFER_NO_PER_EDGE: smlib 的 chamfer 不逐边（会忽略 edges、对整件全部边倒角）；' +
       `本次请求 ${edgeHandles.length} 条边，实体共 ${all.length} 条。` +
       '请改用 occt 引擎、或改用 cad.fillet（smlib 上 fillet 是逐边的）、或传入该实体的全部边。',
@@ -274,7 +274,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   // L1 面：chamferDistAngle/枚举/命名（D12）。equal 分支经 face-evolution 走 occt 平台面。
   const kernel = getOcctBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
-  if (solid === undefined) throw new Error('[api/chamfer] E_CHAMFER_NO_BREP: input is not BREP')
+  if (solid === undefined) throw new FaijsError("E_CHAMFER_NO_BREP", '[api/chamfer] E_CHAMFER_NO_BREP: input is not BREP')
 
   const edges = (params.edges as unknown) ?? []
   const type = params.type as string
@@ -378,7 +378,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       }
       break
     default:
-      throw new Error('E_CHAMFER_BAD_TYPE')
+      throw new FaijsError("E_CHAMFER_BAD_TYPE", 'E_CHAMFER_BAD_TYPE')
   }
 
   // P4（2026-12-05）：记录「请求了几条边 → 体积/面数实际变了多少」，引擎收尾判零效果。

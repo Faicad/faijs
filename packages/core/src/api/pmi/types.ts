@@ -13,6 +13,7 @@
 import type { TopoRef, FaceTopoRef } from '../../topology/naming/types'
 import type { Vec3 } from '../../shape/types'
 import { resolveAnglePair } from '../../units'
+import { FaijsError } from '../faijs-error'
 
 // ── 尺寸公差 ──
 
@@ -622,7 +623,7 @@ export function featureDesignation(
  */
 export function localNote(n: Omit<PmiLocalNote, 'kind'>): PmiLocalNote {
   if (n.target === undefined && n.anchor === undefined) {
-    throw new Error(
+    throw new FaijsError("E_LOCAL_NOTE_MISSING_TARGET",
       '[localNote] a local note needs a target or an anchor; use generalNote for requirements that apply to the whole part',
     )
   }

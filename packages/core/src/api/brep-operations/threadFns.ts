@@ -91,15 +91,15 @@ export function threadBrep(
   } = options
 
   // 参数校验
-  if (!(radius > 0)) throw new Error('[threadBrep] radius must be > 0')
-  if (!(pitch > 0)) throw new Error('[threadBrep] pitch must be > 0')
-  if (!(height > 0)) throw new Error('[threadBrep] height must be > 0')
-  if (!(depth > 0)) throw new Error('[threadBrep] depth must be > 0')
+  if (!(radius > 0)) throw new FaijsError("E_THREAD_BAD_RADIUS", '[threadBrep] radius must be > 0')
+  if (!(pitch > 0)) throw new FaijsError("E_THREAD_BAD_PITCH", '[threadBrep] pitch must be > 0')
+  if (!(height > 0)) throw new FaijsError("E_THREAD_BAD_HEIGHT", '[threadBrep] height must be > 0')
+  if (!(depth > 0)) throw new FaijsError("E_THREAD_BAD_DEPTH", '[threadBrep] depth must be > 0')
   if (crest < 0 || crest >= toothHalfWidth) {
-    throw new Error('[threadBrep] crest must be >= 0 and < toothHalfWidth')
+    throw new FaijsError("E_THREAD_BAD_CREST", '[threadBrep] crest must be >= 0 and < toothHalfWidth')
   }
   if (sectionsPerTurn < 3) {
-    throw new Error('[threadBrep] sectionsPerTurn must be >= 3')
+    throw new FaijsError("E_THREAD_BAD_SECTIONS", '[threadBrep] sectionsPerTurn must be >= 3')
   }
 
   const turns = height / pitch
@@ -168,6 +168,7 @@ import type { FormClass } from '../internal/dual-form-args'
 import { resolveArgs } from '../internal/dual-form-args'
 import { ok, err, type Result } from '../../result/result'
 import { validationError, kernelError } from '../../result/errors'
+import { FaijsError } from '../faijs-error'
 
 const THREAD_PARAMS = { name: 'thread', params: ['options'], formClass: 'B1' as FormClass }
 

@@ -39,7 +39,7 @@ import { ensureClosedBlueprint } from './internal/contour-closure'
 import { assertProfileParams, contourAnglesToRadians, type ProfileLoop } from './profile'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { normalizeUpToTarget, resolveUpToPlane, trimToPlane, type CutPlane } from './up-to'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 /** Parameters for `cad.punchHole`. */
 export interface PunchHoleParams {
@@ -203,7 +203,7 @@ export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: P
     ensureClosedBlueprint(new Blueprint(curves), { op: 'punchHole', contourIndex: ci, close: false })
     const uv = makeUvMap(mode, curves2dBounds(curves), bounds)
     const mouth = buildPolygon3d(kernel, host, uv, anchor, n, contour)
-    if (mouth.length < 3) throw new Error('punchHole: contour is degenerate (fewer than 3 distinct points)')
+    if (mouth.length < 3) throw new FaijsError("E_PUNCH_HOLE_DEGENERATE_CONTOUR", 'punchHole: contour is degenerate (fewer than 3 distinct points)')
 
     // Mouth wire on the host plane.
     const mouthEdges = [] as BrepHandle[]

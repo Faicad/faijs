@@ -20,6 +20,7 @@
  */
 
 import { isShape } from '../../shape'
+import { FaijsError } from '../faijs-error'
 
 /** 形态分类。 */
 export type FormClass = 'A' | 'B1' | 'B2'
@@ -246,7 +247,7 @@ export function normalizeObjectForm(
   const keys = Object.keys(obj)
   const unknownKeys = keys.filter(k => !names.includes(k))
   if (unknownKeys.length > 0) {
-    throw new Error(
+    throw new FaijsError("E_ARGS_FORM",
       `[faijs/args] ${opName}: E_ARGS_FORM: unexpected parameter(s): ${unknownKeys.join(', ')}. ` +
       `Expected: ${names.join(', ')}`
     )
@@ -287,7 +288,7 @@ export function resolveArgs(args: unknown[], spec: ArgSpec): unknown[] {
   // 无 params 表时无法归一化对象形态，只能接受位置形态
   if (!spec.params) {
     if (isObjectForm(args)) {
-      throw new Error(
+      throw new FaijsError("E_ARGS_FORM",
         `[faijs/args] ${spec.name}: E_ARGS_FORM: object form requires params specification`
       )
     }
@@ -339,7 +340,7 @@ export function resolveArgsWithInfo(args: unknown[], spec: ArgSpec): ResolvedArg
 
   if (!spec.params) {
     if (isObjectForm(args)) {
-      throw new Error(
+      throw new FaijsError("E_ARGS_FORM",
         `[faijs/args] ${spec.name}: E_ARGS_FORM: object form requires params specification`
       )
     }

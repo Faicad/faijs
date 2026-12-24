@@ -30,7 +30,7 @@ import { solidToShape } from '../brep/brep-ops'
 import { toProfileWireView } from './internal/profile-wire'
 import { analyzeLoftInput, formatLoftSectionFailure } from './internal/loft-diagnostics'
 import { tryPlanarRuledLoft } from './internal/planar-ruled-loft'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 /** 放样配置（基础 = 两内核交集）。 */
 export interface LoftOptions {
@@ -177,7 +177,7 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
     return out
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    throw new Error(`E_LOFT_FAILED: loft failed${formatLoftSectionFailure(analysis)}: ${raw}`, { cause: e })
+    throw new FaijsError("E_LOFT_FAILED", `E_LOFT_FAILED: loft failed${formatLoftSectionFailure(analysis)}: ${raw}`, { cause: e })
   } finally {
     // 面→外环产出的 wire 是 arena 新句柄（曲线借用不 release）
     for (const w of wireViews) {

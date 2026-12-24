@@ -28,7 +28,7 @@ import { resolveTopoRef, TopoRefError } from '../topology/naming'
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { resolveSelectorToFaceRefs } from './selectors-to-refs'
-import { faijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 /**
  * 抽壳时移除的面选择器：精度链用 `FaceTopoRef`（UI 拾取产物）或 CadQuery 面选择器
@@ -76,7 +76,7 @@ function expandShellFaceRefs(input: Shape, openFaces: ShellFaceSelector[] | stri
   return openFaces.flatMap((sel) => {
     if (typeof sel === 'string') return resolveSelectorToFaceRefs(input, sel)
     if (typeof sel === 'number') {
-      throw new Error(
+      throw new FaijsError("E_SHELL_BAD_OPEN_FACES",
         'E_SHELL_BAD_OPEN_FACES: an ordinal face selector is only available on the mesh chain — ' +
           'a precision-chain face is identified by its role line (cad.faceRef) or a selector string',
       )

@@ -26,6 +26,7 @@ import { fromHandle } from '../../brep/handle-bridge'
 import type { BrepHandle } from '../../brep/engine/types'
 import { getBackends, HostUnsupportedError } from '../../runtime-state'
 import { OpError } from './result-unwrap'
+import { FaijsError } from '../faijs-error'
 
 // ── brepjs 借用面最小自有化（core-decouple wrapup §4.3）──────────────────────
 // 原实现：@faicad/faijs-brepjs/core/disposal.js（unregisterFromCleanup /
@@ -64,7 +65,7 @@ function unregisterFromCleanup(_deletable: object): void {
  */
 export function adoptBrepjsProduct(product: unknown, segments?: number): Shape {
   if (product === null || typeof product !== 'object' || !('wrapped' in product)) {
-    throw new Error('[faijs/l3-bridge] E_BAD_PRODUCT: expected a shape handle from the library engine')
+    throw new FaijsError("E_BAD_PRODUCT", '[faijs/l3-bridge] E_BAD_PRODUCT: expected a shape handle from the library engine')
   }
   // library `wrapped` may be an OcctHandle (`{id}`) or a raw numeric id;
   // faijs' kernel meshShape expects the numeric shape id (fromHandle).

@@ -40,6 +40,7 @@ import { getBackends } from '../../runtime-state'
 import { resolveCamera, type ViewSpec } from './view-camera'
 import type { Point2d, BBox2 } from './outline/types'
 import { buildPmiLayer, type PmiExtent2, type PmiLayerOptions } from './pmi-layer'
+import { FaijsError } from '../faijs-error'
 
 /** 投影相机（与 view-camera 输出同构）。 */
 interface Camera {
@@ -175,7 +176,7 @@ const COMPOUND_KEYS = [
 function projectPolylinesRaw(shape: Shape, cam: Camera): { visible: Point2d[][]; hidden: Point2d[][] } {
   const solid = brepOf(shape) as BrepHandle | undefined
   if (solid === undefined) {
-    throw new Error(
+    throw new FaijsError("E_BREP_ONLY_INPUT",
       '[faijs/view-projection] E_BREP_ONLY_INPUT: operation requires a BREP-backed shape ' +
         '(mesh-only input cannot be projected)',
     )
@@ -220,13 +221,13 @@ function projectPolylinesNative(
 /** 解析 brepkit projectEdges 的折线 JSON（结构错误一律抛错暴露）。 */
 function parseNativeProjection(raw: unknown): { visible: number[][]; hidden: number[][] } {
   if (typeof raw !== 'string') {
-    throw new Error(
+    throw new FaijsError("E_PROJECTION_DIALECT",
       `[faijs/view-projection] E_PROJECTION_DIALECT: native projectEdges returned ${typeof raw}, expected JSON string`,
     )
   }
   const obj = JSON.parse(raw) as { visible?: unknown; hidden?: unknown }
   const flat = (v: unknown): number[][] => {
-    if (!Array.isArray(v)) throw new Error('[faijs/view-projection] E_PROJECTION_DIALECT: malformed native projection JSON')
+    if (!Array.isArray(v)) throw new FaijsError("E_PROJECTION_DIALECT", '[faijs/view-projection] E_PROJECTION_DIALECT: malformed native projection JSON')
     return v.filter((p): p is number[] => Array.isArray(p) && p.length >= 4)
   }
   return { visible: flat(obj.visible), hidden: flat(obj.hidden) }
@@ -394,7 +395,7 @@ export function projectViewPolylines(
   const hidden = raw.hidden.map(quantizePolyline).filter((p) => p.length >= 2)
   const extent = extentOfPolylines([...visible, ...hidden])
   if (extent === undefined) {
-    throw new Error(
+    throw new FaijsError("E_PROJECTION_EMPTY_VIEW",
       '[faijs/view-projection] E_PROJECTION_EMPTY_VIEW: projection produced no visible or hidden polyline',
     )
   }

@@ -25,6 +25,7 @@ import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { Shape, Vec3 } from '../../shape/types'
 import type { BrepHandle, BrepVec3 } from '../../brep/engine/types'
 import { solidVolumeOf } from '../../measurement/solid-volume'
+import { FaijsError } from '../faijs-error'
 /** 量测目标：句柄 + 读它的 BREP 内核。 */
 interface MeasurementTarget {
   /** 读该句柄的 L1 契约面。 */
@@ -48,7 +49,7 @@ function requireMeasurementTarget(shape: Shape, op: string): MeasurementTarget {
   if (brep !== undefined) {
     return { kernel: getBrepApi(), handle: brep, chain: 'brep' }
   }
-  throw new Error(
+  throw new FaijsError("E_MEASUREMENT_NO_HANDLE",
     `[faijs/measurement] ${op}: E_MEASUREMENT_NO_HANDLE: measurement requires a shape with a BREP handle ` +
     '(a bare mesh has none — mesh measurement lives in @faicad/faijs-mesh)',
   )
