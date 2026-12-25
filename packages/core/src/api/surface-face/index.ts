@@ -468,7 +468,7 @@ function fillSurfaceBrep(boundary: FillSurfaceBoundaryInput, options?: FillSurfa
   const kernelOptions = normalizeFillOptions(options)
   const raw = getOcctKernel().fillSurface(boundaries, kernelOptions) as unknown as BrepHandle
   const kernel = getBrepApi()
-  let type = ''
+  let type: string
   try {
     type = String(kernel.shapeType(raw)).toLowerCase()
   } catch {

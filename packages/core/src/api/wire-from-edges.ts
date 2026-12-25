@@ -91,7 +91,7 @@ function chainEdges(
 
   const first = handles[0]!
   used[0] = true
-  let ordered: BrepHandle[] = [first]
+  const ordered: BrepHandle[] = [first]
   let head = infos[0]!.start
   let tail = infos[0]!.end
   let remaining = n - 1
@@ -188,7 +188,6 @@ function chainEdges(
       throw faijsError('E_WIRE_FROM_EDGES_DISCONNECTED', `wireFromEdges: closed chain has a closing gap of ${gap.toExponential(3)} mm (set bridge: true to bridge)`)
     }
     ordered.push(bridgeLine(tail, head))
-    tail = head
   }
 
   return { ordered, temps }
