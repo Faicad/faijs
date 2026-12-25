@@ -147,6 +147,23 @@ export interface SweepRawOptions {
  * 用 `rightCorner`（斜接），全 G1 时交给内核缺省（**保持旧代码路径**）。旧行为可用
  * 显式 `transitionMode: 'transformed'` 复现（折线上会塌陷成平移体）。
  */
+/**
+ * sweepRaw 是否应用 Pappus 体积判据（C1）与端面/包围盒判据（C2/C3）。
+ *
+ * 缩放律改变截面积、引导线（auxSpine / orientation:'auxiliary'）或支撑面把扫掠料推离
+ * 等截面正交假设，这些组合下恒等式不再成立，跳过判据；普通等截面扫掠（含 fixed /
+ * fixedUp / frenet 在圆弧脊柱上的实测结果）仍启用。
+ *
+ * @param opts - sweepRaw 选项。
+ * @returns true 表示执行扫掠判据。
+ */
+export function shouldApplyPappusGuard(opts?: SweepRawOptions): boolean {
+  if (!opts) return true
+  if (opts.law !== undefined && opts.law !== 'none') return false
+  if (opts.orientation === 'auxiliary' || opts.auxSpine !== undefined || opts.support !== undefined) return false
+  return true
+}
+
 function sweepRawBrep(profile: Shape, spine: Shape, opts?: SweepRawOptions): Shape {
   if (!profile) throw faijsError('E_SWEEP_NO_PROFILE', 'sweep requires a profile (section) shape')
   if (!spine) throw faijsError('E_SWEEP_NO_SPINE', 'sweep requires a spine (path) shape')
@@ -156,9 +173,12 @@ function sweepRawBrep(profile: Shape, spine: Shape, opts?: SweepRawOptions): Sha
   const rings = toProfileRingsView(profile)
   const spineWire = toProfileWireView(spine)
   const kernel = getBrepApi()
-  // 缩放律（law）会改变截面积 ⇒ 恒等式不成立，只在无 law 时判。
+  // 缩放律（law）会改变截面积，引导线/支撑面会把料推离正交扫掠的等截面假设 ⇒ Pappus
+  // 恒等式不成立，只在普通（等截面、正交）扫掠时判。
   // 判据与容差依据见 internal/sweep-guard.ts 文件头（折线脊柱实测 2/π、1/2）。
-  const guard = !(opts?.law !== undefined && opts.law !== 'none')
+  // 实测圆弧脊柱（90° R10、2×2 截面）下 fixed / fixedUp / frenet 均精确满足 V = A·L，
+  // 因此只有发生缩放或绕非正交参考系的组合才跳过。
+  const guard = shouldApplyPappusGuard(opts)
   const facts = analyzeSpine(kernel, spineWire.wrapped)
 
   // transitionMode：'auto'/缺省 → 有折角才斜接，全 G1 保持内核缺省（= 旧路径逐字节不变）。
@@ -281,12 +301,13 @@ function sweepRawBrep(profile: Shape, spine: Shape, opts?: SweepRawOptions): Sha
  *       `curvilinearEquivalence` / `guideContact` / `withContact` / `withCorrection` /
  *       `support` / `maxDegree` / `maxSegments` / `law` / `lawLength` /
  *       `lawEndFactor` / `tol3d` / `boundTol` / `tolAngular` 任一，即改走 occt 原生
- *       `sweepFull`。`law ≠ 'none'` 时体积恒等式不成立，C1 自动跳过（由调用方负责）。
+ *       `sweepFull`。`law ≠ 'none'`、`orientation:'auxiliary'`、`auxSpine` 或 `support`
+ *       生效时体积恒等式不成立，C1–C3 守卫自动跳过（由调用方负责）。
  * @returns Shape 扫掠体。
  * @param profile - 截面几何（wire 或面；面取其外环）。type:Shape required:true
  * @param spine - 脊柱路径（wire）。type:Shape required:true
  * @param opts - 扫掠完整控制面。type:SweepRawOptions required:false
- * @throws E_SWEEP_VOLUME_MISMATCH 体积与「截面积 × 长度」不符（`law` 生效时不判）。
+ * @throws E_SWEEP_VOLUME_MISMATCH 体积与「截面积 × 长度」不符（`law` 生效、引导线或支撑面扫掠时不判）。
  * @throws E_SWEEP_CAP_NORMAL 端面法向与端点切向不符（截面没转）。
  * @throws E_SWEEP_BBOX_MISMATCH 产物没有覆盖整条脊柱。
  * @example
