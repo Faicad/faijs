@@ -13,7 +13,7 @@
 - **产物 = 没被消费的变量。** 脚本里不用写导出语句：执行结束时，每个「最后一个写者、且之后没被别的 op 吃掉」的变量都是终端件，宿主 / CLI 按终端导出。
 - **返回件的 op 会消费输入** —— 除非输入或产物是 2D。`cad.union(a, b)` 之后再用 `a` 会报 `was already consumed`；要留就写一行 `a.keep()`。返回数字的 op（`volume` / `area` / `bboxMax`…）不消费；输入与产物全是非体积（草图 / 面 / 线框）的 op 也不消费 —— 见 §2、§6。
 - **草图图元以 `at` 为中心**（缺省 = 草图原点）：`rect(60, 40)` 占 u ∈ [−30, 30]、v ∈ [−20, 20]。基元 op 不是这个语义，见 §9。
-- **链式与函数式等价**：`p.fillet({...})` ≡ `cad.fillet(p, {...})`。默认写链式。
+- **默认写链式**：写 `p.fillet({...})` 而不是 `cad.fillet(p, {...})`（两者等价）。
 - **三个命名平面**（草图坐标 u / v 到世界轴，法向就是默认拉伸方向）：
 
 | 平面 | 草图 u | 草图 v | 面法向 |
@@ -39,7 +39,7 @@ let flange = cad.beginSketch('XY')
   .circle(4, { at: [28, 0], pattern: { mode: 'polar', count: 4 }, hole: true })
   .extrude(8)
 let boss = cad.beginSketch({ origin: [0, 0, 8], normal: [0, 0, 1] }).circle(14).extrude(10)
-let part = cad.union(flange, boss)
+let part = flange.join(boss)
 ```
 
 | 图元方法 | 位置参数顺序 | 说明 |
@@ -81,14 +81,14 @@ let part = cad.union(flange, boss)
 ```js
 let plate = cad.beginSketch('XY').rect(60, 40).extrude(10)
 let p2 = plate.fillet({ edges: '|Z', radius: 3 })    // four vertical edges, R3
-let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
+let p3 = p2.cut(cad.cylinder(4, 30))                 // through hole
 ```
 
 | 我要做… | 写法 |
 |:--|:--|
-| 合并 | `cad.union(a, b)` · `a.join(b)` |
-| 减去 | `cad.subtract(a, b, c)` · `a.cut(b, c)`（第一个是主体） |
-| 求交 | `cad.intersect(a, b)` |
+| 合并 | `a.join(b)` · `cad.union(a, b)` |
+| 减去 | `a.cut(b, c)` · `cad.subtract(a, b, c)`（第一个是主体） |
+| 求交 | `a.intersect(b)` · `cad.intersect(a, b)` |
 | 通用布尔（主体表 + 工具表 + 运算名） | `cad.boolean([a, b], [tool], 'common')`（CadQuery 同族；运算名是 `'union'` / `'cut'` / `'common'`） |
 | 按平面切开 | `cad.splitByPlane(p, { point: [0, 0, 5], normal: [0, 0, 1] })` → `{ positive, negative }` |
 | 圆角 | `a.fillet({ edges: '\|Z', radius: 3 })`；变半径 `cad.filletVariable(a, '\|Z', 1, 4)` |

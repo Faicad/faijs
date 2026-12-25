@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/parametric-recipes.md
-parametric-recipes.md: 3a8fe6f6096c6c019b40e020c4cf23c15081e9da
-parametric-recipes.zh.md: ca6d947c9866ad36655dc509c2dbe9ef5cd38042
+parametric-recipes.md: 91d50e4b933c6a5bdb270bc601aa3d7d987aa841
+parametric-recipes.zh.md: e5cba2f5e0186a9aa072a8d6e6721692cae2b8c6

@@ -12,8 +12,8 @@
 let base = cad.box(60, 40, 5)
 let tool = cad.box(60, 40, 5, { pnt: [0, 0, 5] })
 let cyl = cad.cylinder(6, 20, { pnt: [10, 10, 0] })
-let cutTool = cad.subtract(tool, cyl)
-let plate = cad.subtract(base, cutTool)
+let cutTool = tool.cut(cyl)
+let plate = base.cut(cutTool)
 ```
 
 边界：圆柱必须同时穿透刀具盒的上下表面；如果板件后续还要与其他实体 union，圆角应在 union 之前完成。

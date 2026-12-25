@@ -177,7 +177,7 @@ console.log(bp.bands, bp.islands['0'][0].area, bp.band_checks[0].constantCrossSe
 
 ### 3.4 `beginSketch` ✅
 
-开一个链式草图 builder —— 草图链是默认建模惯用法。 整链一条语句即可执行（`cad.beginSketch('XY').rect(60, 40).extrude(10)`）； 语句位链元数据零登记，宿主要逐步特征节点先 `expandChains(code)` 展开 （`check` 对链式语句逐行警告 `metadata invisible`）。位置参数、字段别名、 游标画笔、`hole:true`、句柄引用、终端 `.extrude()` 的完整契约见 sketch-contract §6。
+开一个链式草图 builder —— 草图链是默认建模惯用法。 整链一条语句即可执行（`cad.beginSketch('XY').rect(60, 40).extrude(10)`），不发任何警告； 语句位链元数据零登记，需要逐步特征节点的宿主先 `expandChains(code)` 展开。 位置参数、字段别名、 游标画笔、`hole:true`、句柄引用、终端 `.extrude()` 的完整契约见 sketch-contract §6。
 
 ```js
 let f = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)
@@ -281,7 +281,7 @@ convexHull(points: Vec3[]): Shape
 
 ### 3.9 `createSketch` ✅
 
-Sketch (semantic shapes / geometry + constraints) → solve → face / outer wire. 两条入口（二选一）： - `shapes`：语义图元（矩形/圆/……/画笔图元/close）→ 库面 `expandShapes` 展开成 canonical 几何 + 形状自带约束，再与调用方给的 `constraints` 合并求解； - `geoms`：直接给展开后的 canonical 几何（存量语句形态）。 BREP-only (the `cad` face has only the BREP chain); mesh modelling lives in the separate `cad_mesh` namespace. Sketch APIs are never part of the mesh face — industry precedent (CadQuery, FreeCAD) solves sketches onto exact BREP edges. 推荐写法：草图链整链一条语句——`cad.beginSketch('XY').rect(60, 40) .circle(5, { hole: true }).extrude(10)` 是默认建模惯用法（执行原样放行；语句位链 元数据零登记，宿主要逐步特征节点先 `expandChains` 展开，`check` 逐行警告 `metadata invisible`）。位置参数、字段别名、游标画笔、`hole:true`、句柄引用、 终端 `.extrude()` 都在这条路上。下面的例子先给整链金样例与逐图元种类示例 （模型该照着写的样子），最后是对象式 `cad.createSketch` 的参数参考。
+Sketch (semantic shapes / geometry + constraints) → solve → face / outer wire. 两条入口（二选一）： - `shapes`：语义图元（矩形/圆/……/画笔图元/close）→ 库面 `expandShapes` 展开成 canonical 几何 + 形状自带约束，再与调用方给的 `constraints` 合并求解； - `geoms`：直接给展开后的 canonical 几何（存量语句形态）。 BREP-only (the `cad` face has only the BREP chain); mesh modelling lives in the separate `cad_mesh` namespace. Sketch APIs are never part of the mesh face — industry precedent (CadQuery, FreeCAD) solves sketches onto exact BREP edges. 推荐写法：草图链整链一条语句——`cad.beginSketch('XY').rect(60, 40) .circle(5, { hole: true }).extrude(10)` 是默认建模惯用法（执行原样放行、不发任何警告； 语句位链元数据零登记，需要逐步特征节点的宿主先 `expandChains` 展开）。位置参数、字段别名、 游标画笔、`hole:true`、句柄引用、终端 `.extrude()` 都在这条路上。下面的例子先给整链 金样例与逐图元种类示例（模型该照着写的样子），最后是对象式 `cad.createSketch` 的参数参考。
 
 ```js
 // 金样例①：板件带孔，一次出实体（整链一条语句）
@@ -640,7 +640,7 @@ const s = cad.fromMesh(m, { tol: 1e-4 })
 
 ```js
 const half = cad.halfSpace({ origin: [0, 0, 5], normal: [0, 0, 1] })
-const lower = cad.cut(part0, half)
+const lower = part0.cut(half)
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -650,7 +650,7 @@ const lower = cad.cut(part0, half)
 
 **同步**。Shape 无限半空间实体（brep 句柄有效、mesh 为空）。
 
-> 平台 op：仅 occt 引擎（原生 halfSpace，L1 契约无对应成员）。非 occt 引擎 执行前报错；brep_mock 不拦截。产物是**无界实体**：面载荷为空（无有限面可 离散），单独渲染无意义，用法是喂给布尔 op 作工具 （`cad.cut(part0, cad.halfSpace({ origin: [0,0,5], normal: [0,0,1] }))` 切出 z<=5 的一半）。
+> 平台 op：仅 occt 引擎（原生 halfSpace，L1 契约无对应成员）。非 occt 引擎 执行前报错；brep_mock 不拦截。产物是**无界实体**：面载荷为空（无有限面可 离散），单独渲染无意义，用法是喂给布尔 op 作工具 （`part0.cut(cad.halfSpace({ origin: [0,0,5], normal: [0,0,1] }))` 切出 z<=5 的一半）。
 
 ### 3.23 `helix` ✅
 
@@ -1531,7 +1531,7 @@ const joined = cad.boolean([p1, p2], [p3], 'unite', { fuzzyValue: 1e-4 })
 // 注意语义：tools 成组 ⇒ 结果 = args ∩ (∪tools)
 const hit = cad.boolean([blank], [hole1, hole2], 'intersect')
 // 链式交集请用变参形态： (blank ∩ hole1) ∩ hole2
-const chain = cad.intersect(blank, hole1, hole2)
+const chain = blank.intersect(hole1, hole2)
 // 阵列刀体一次差集
 const holes = cad.pattern(hole, { mode: 'polar', axis: [0, 0, 1], count: 8 }, { as: 'shapes' })
 const drilled = cad.boolean([plate], holes, 'subtract')
@@ -1673,7 +1673,7 @@ const part1 = cad.copy(part0)
 Boolean cut (subtract): remove `tool` from `base` — {@link subtract} 的别名。 brepjs 兼容名。与 `subtract` 是同一个函数对象（同一实现、同一 schema、同一 消费语义），`cut(a, b)` ≡ `subtract(a, b)`；变参形态同样适用（`cut(a, b, c)` 从 a 中依次减去 b、c）。
 
 ```js
-const hollow = cad.cut(part0, part1, { unify: true })
+const hollow = part0.cut(part1)
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -1948,7 +1948,7 @@ const v2 = cad.filletVariable(part0, "|Z", 1, 4)
 Boolean fuse (union) — {@link union} 的别名。 brepjs 兼容名。与 `union` 是同一个函数对象（同一实现、同一 schema、同一 消费语义），`fuse(a, b)` ≡ `union(a, b)`；变参形态同样适用。
 
 ```js
-const joined = cad.fuse(part0, part1, { unify: true })
+const joined = part0.join(part1)
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -1986,7 +1986,7 @@ const p = cad.gridPattern(part0, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)
 布尔交集：所有输入的重叠部分。
 
 ```js
-const overlap = cad.intersect(part0, part1, { unify: true })
+const overlap = part0.intersect(part1)
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -2316,7 +2316,7 @@ const { positive, negative } = cad.splitByPlane(part0, { point: [0,0,5], normal:
 布尔差集：第一个为主体，减去其余输入。
 
 ```js
-const hollow = cad.subtract(part0, part1, { unify: true })
+const hollow = part0.cut(part1)
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -2399,7 +2399,7 @@ twistExtrude(wire: Shape, angleRad: number, center: Vec3, normal: Vec3): Shape
 布尔并集：合并所有输入几何（≥2 个输入）。
 
 ```js
-const joined = cad.union(part0, part1, { unify: true })
+const joined = part0.join(part1)
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |

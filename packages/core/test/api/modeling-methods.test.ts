@@ -228,13 +228,14 @@ describe('naming 同构：链式 vs 手写嵌套（方案 §3.2）', () => {
 describe('三面一致：check / vm / interpreter', () => {
   const CODE = "let result = cad.box(30, 30, 30, { pnt: [0, 0, 0] }).fillet({ edges: '|Z', type: 'equal', radius: 2 })"
 
-  it('check：ok、无 error、带链式信息 warning（P1 行为，链式是默认惯用法）', () => {
+  it('check：ok、无 error、无链式 warning（链式是默认惯用法）', () => {
     const runtime = createRuntime(createNodePorts())
     try {
       const chk = runtime.check(CODE)
       expect(chk.ok, `check errors: ${JSON.stringify(chk.errors)}`).toBe(true)
       expect(chk.errors).toEqual([])
-      expect(chk.warnings.join('\n')).toContain('chained statement')
+      expect(chk.warnings.join('\n')).not.toContain('chained statement')
+      expect((chk.warningEntries ?? []).some((e) => e.code === 'W_CHAIN_STATEMENT')).toBe(false)
     } finally {
       runtime.dispose()
     }

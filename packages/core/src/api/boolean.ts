@@ -676,7 +676,7 @@ function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: Boo
  * @returns Shape 所有输入的并集。函数名即操作，输入全是变量引用，可用 `cad.union(a, b, c)` 多输入。
  * @param options.unify - 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（默认 false，会丢失面演化/roleTable）。type:boolean required:false
  * @example
- * const joined = cad.union(part0, part1, { unify: true })
+ * const joined = part0.join(part1)
    */
 export const union = defineOp({
   brep: (...shapes: Shape[]) => {
@@ -701,7 +701,7 @@ export const union = defineOp({
  * @note 默认鲁棒：出口体检失败/抛错时自动走固定恢复阶梯（explode-solids → unify-inputs → grouped-boolean → fuzzy-*，自动 fuzzy 仅在未显式给 fuzzyValue/glue 时），成功后发 `W_BOOLEAN_AUTO_RECOVERED`；全败仍抛既有错误码，`details.attempts` 记录每一级结果。
  * @param options.unify - 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（默认 false，会丢失面演化/roleTable）。type:boolean required:false
  * @example
- * const hollow = cad.subtract(part0, part1, { unify: true })
+ * const hollow = part0.cut(part1)
    */
 export const subtract = defineOp({
   brep: (...shapes: Shape[]) => {
@@ -729,7 +729,7 @@ export const subtract = defineOp({
  *       成组给 62.83、链式给 0）。两个入口都合法；成组那条运行时会报一条 notice。
  * @param options.unify - 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（默认 false，会丢失面演化/roleTable）。type:boolean required:false
  * @example
- * const overlap = cad.intersect(part0, part1, { unify: true })
+ * const overlap = part0.intersect(part1)
    */
 export const intersect = defineOp({
   brep: (...shapes: Shape[]) => {
@@ -770,7 +770,7 @@ export const intersect = defineOp({
  * @returns Shape base 依次减去其余输入。
  * @param options.unify - 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（默认 false）。type:boolean required:false
  * @example
- * const hollow = cad.cut(part0, part1, { unify: true })
+ * const hollow = part0.cut(part1)
  */
 export const cut = subtract
 
@@ -790,6 +790,6 @@ export const cut = subtract
  * @note 默认鲁棒：出口体检失败/抛错时自动走固定恢复阶梯（explode-solids → unify-inputs → grouped-boolean → fuzzy-*，自动 fuzzy 仅在未显式给 fuzzyValue/glue 时），成功后发 `W_BOOLEAN_AUTO_RECOVERED`；全败仍抛既有错误码，`details.attempts` 记录每一级结果。
  * @param options.unify - 末尾可选选项对象中的 `unify`：true 时布尔后追加 `unifySameDomain` 合并共面冗余面（默认 false）。type:boolean required:false
  * @example
- * const joined = cad.fuse(part0, part1, { unify: true })
+ * const joined = part0.join(part1)
  */
 export const fuse = union

@@ -101,7 +101,7 @@ let b = cad.box(10 * MM, 12 * MM, 10 * MM)
 Minimal repro:
 
 ```js
-let f = cad.fillet(cad.box(10, 10, 10), 1)
+let f = cad.box(10, 10, 10).fillet({ radius: 1 })
 ```
 
 Root cause: `edges` was omitted or empty; the fillet op requires an explicit edge selection.
@@ -109,7 +109,7 @@ Root cause: `edges` was omitted or empty; the fillet op requires an explicit edg
 Correct form: pass `'all'`, an array, or a selector string:
 
 ```js
-let f = cad.fillet(cad.box(10, 10, 10), 1, { edges: 'all' })
+let f = cad.box(10, 10, 10).fillet({ edges: 'all', radius: 1 })
 ```
 
 ## E_SELECTOR_EMPTY
@@ -117,7 +117,7 @@ let f = cad.fillet(cad.box(10, 10, 10), 1, { edges: 'all' })
 Minimal repro:
 
 ```js
-let f = cad.fillet(cad.box(10, 10, 10), 1, { edges: '>Z' })
+let f = cad.box(10, 10, 10).fillet({ edges: '>Z', radius: 1 })
 ```
 
 Root cause: the selector matched zero entities; the error reports total edge count and the filter counts so the selector can be corrected.

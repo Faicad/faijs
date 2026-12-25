@@ -101,7 +101,7 @@ let b = cad.box(10 * MM, 12 * MM, 10 * MM)
 最小复现：
 
 ```js
-let f = cad.fillet(cad.box(10, 10, 10), 1)
+let f = cad.box(10, 10, 10).fillet({ radius: 1 })
 ```
 
 根因：省略或传空 `edges`；圆角 op 要求显式边选择。
@@ -109,7 +109,7 @@ let f = cad.fillet(cad.box(10, 10, 10), 1)
 正确写法：传 `'all'`、数组或选择器字符串：
 
 ```js
-let f = cad.fillet(cad.box(10, 10, 10), 1, { edges: 'all' })
+let f = cad.box(10, 10, 10).fillet({ edges: 'all', radius: 1 })
 ```
 
 ## E_SELECTOR_EMPTY
@@ -117,7 +117,7 @@ let f = cad.fillet(cad.box(10, 10, 10), 1, { edges: 'all' })
 最小复现：
 
 ```js
-let f = cad.fillet(cad.box(10, 10, 10), 1, { edges: '>Z' })
+let f = cad.box(10, 10, 10).fillet({ edges: '>Z', radius: 1 })
 ```
 
 根因：选择器零命中；错误会给出总边数与过滤计数以便修正选择器。

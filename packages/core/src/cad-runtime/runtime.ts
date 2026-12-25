@@ -34,7 +34,6 @@ import type { KernelHandle, MeshInfo } from './kernel-mesh-handles'
 import { clearOpEffects, formatNoEffectWarning, isNoEffect, takeOpEffects, type OpEffect } from '../api/internal/op-effect'
 import { dynamicCountWarning, planInstances, type PlanInstance } from '../lang/plan-instances'
 import { checkSketchStatements } from '../lang/check-sketch'
-import { findStatementChains } from '../lang/expand-chains'
 import { clearUnbuiltSketchBuilders, takeUnbuiltSketchBuilders } from '../sketch/builder'
 import type { ExecutionStats, ExecutionFallbackReason } from './execution-stats'
 export type { ExecutionStats, ExecutionPath, ExecutionFallbackReason } from './execution-stats'
@@ -3679,13 +3678,8 @@ export class CadRuntime {
       // P3：实例计数（纯折叠语句摘要，不新解析、不求值）。
       const instances = planInstances(meta.lines)
       const warnings = [...dimWarnings]
-      // 链式语句元数据零登记（特征树/check 看不见链上调用）——warning 提示宿主
-      // 按需 expandChains 展开；执行面照常放行（链式是默认惯用法）。
-      for (const chainLine of findStatementChains(code)) {
-        const msg = `chained statement (line ${chainLine}): metadata invisible; UI hosts should expandChains`
-        warnings.push(msg)
-        warningEntries.push({ code: 'W_CHAIN_STATEMENT', message: msg })
-      }
+      // 链式语句是默认建模惯用法：执行面照常放行，不发任何链式警告。语句位链
+      // 元数据零登记；需要逐步特征节点的 UI 宿主自行调用 `expandChains(code)` 展开。
       // WP6 7.1(3): static consume-rule precheck (non-blocking). Heuristic: outputs of
       // known 2D/query/export callees are non-volumetric; every other assigned output
       // is treated as a 3D solid so common reuse patterns (solid fed to two ops)

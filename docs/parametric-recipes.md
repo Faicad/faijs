@@ -12,8 +12,8 @@ Applicability: quick subtraction-fillet tool for plates with concentric corner r
 let base = cad.box(60, 40, 5)
 let tool = cad.box(60, 40, 5, { pnt: [0, 0, 5] })
 let cyl = cad.cylinder(6, 20, { pnt: [10, 10, 0] })
-let cutTool = cad.subtract(tool, cyl)
-let plate = cad.subtract(base, cutTool)
+let cutTool = tool.cut(cyl)
+let plate = base.cut(cutTool)
 ```
 
 Boundary: the cylinder must penetrate both top and bottom of the tool volume; if the plate is later unioned with other solids, run the fillet before the union.

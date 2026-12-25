@@ -169,12 +169,12 @@ async function resolveSolver(): Promise<SketchSolver> {
  * mesh face — industry precedent (CadQuery, FreeCAD) solves sketches onto
  * exact BREP edges.
  *
-  * 推荐写法：草图链整链一条语句——`cad.beginSketch('XY').rect(60, 40)
-  * .circle(5, { hole: true }).extrude(10)` 是默认建模惯用法（执行原样放行；语句位链
-  * 元数据零登记，宿主要逐步特征节点先 `expandChains` 展开，`check` 逐行警告
-  * `metadata invisible`）。位置参数、字段别名、游标画笔、`hole:true`、句柄引用、
-  * 终端 `.extrude()` 都在这条路上。下面的例子先给整链金样例与逐图元种类示例
-  * （模型该照着写的样子），最后是对象式 `cad.createSketch` 的参数参考。
+ * 推荐写法：草图链整链一条语句——`cad.beginSketch('XY').rect(60, 40)
+ * .circle(5, { hole: true }).extrude(10)` 是默认建模惯用法（执行原样放行、不发任何警告；
+ * 语句位链元数据零登记，需要逐步特征节点的宿主先 `expandChains` 展开）。位置参数、字段别名、
+ * 游标画笔、`hole:true`、句柄引用、终端 `.extrude()` 都在这条路上。下面的例子先给整链
+ * 金样例与逐图元种类示例（模型该照着写的样子），最后是对象式 `cad.createSketch`
+ * 的参数参考。
  *
  * @group 创建
  * @inputs 0

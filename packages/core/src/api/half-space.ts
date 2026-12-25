@@ -79,13 +79,13 @@ function halfSpaceBrep(params: HalfSpaceParams): Shape {
  * @note 平台 op：仅 occt 引擎（原生 halfSpace，L1 契约无对应成员）。非 occt 引擎
  *       执行前报错；brep_mock 不拦截。产物是**无界实体**：面载荷为空（无有限面可
  *       离散），单独渲染无意义，用法是喂给布尔 op 作工具
- *       （`cad.cut(part0, cad.halfSpace({ origin: [0,0,5], normal: [0,0,1] }))` 切出 z<=5 的一半）。
+ *       （`part0.cut(cad.halfSpace({ origin: [0,0,5], normal: [0,0,1] }))` 切出 z<=5 的一半）。
  * @returns Shape 无限半空间实体（brep 句柄有效、mesh 为空）。
  * @param params.origin - 边界平面上一点 [x,y,z]（mm）。type:Vec3 required:true
  * @param params.normal - 边界平面法向 [x,y,z]（非零；保留侧 = 法向所指侧）。type:Vec3 required:true
  * @example
  * const half = cad.halfSpace({ origin: [0, 0, 5], normal: [0, 0, 1] })
- * const lower = cad.cut(part0, half)
+ * const lower = part0.cut(half)
  */
 export const halfSpace = defineOp({
   name: 'halfSpace',

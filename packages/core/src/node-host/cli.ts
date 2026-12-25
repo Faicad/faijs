@@ -589,14 +589,9 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
       })
     }
   }
-  // WP7 8.3(2): `chained statement` is a UI-host metadata notice; keep it in
-  // ExecutionResult data but never show it in CLI check output.
-  const chainNotices = new Set(
-    (result.warningEntries ?? []).filter((e) => e.code === 'W_CHAIN_STATEMENT').map((e) => e.message),
-  )
-  const warnings = result.warnings.filter(
-    (w) => !chainNotices.has(w) && !w.startsWith('chained statement: metadata invisible'),
-  )
+  // Chained statements are the default modeling idiom: no chain warning is
+  // produced, so the runtime warnings pass through unchanged.
+  const warnings = [...result.warnings]
   if (result.engine) {
     for (const st of result.engine.statements) {
       if (st.status === 'partial' || st.status === 'unknown') {
@@ -625,7 +620,7 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
     ...(hints.length > 0 ? { hints } : {}),
     ...(result.engine !== undefined ? { engine: result.engine } : {}),
     ...(result.warningEntries !== undefined
-      ? { warningEntries: result.warningEntries.filter((e) => e.code !== 'W_CHAIN_STATEMENT').map((e) => ({ ...(e.code !== undefined ? { code: e.code } : {}), message: e.message })) }
+      ? { warningEntries: result.warningEntries.map((e) => ({ ...(e.code !== undefined ? { code: e.code } : {}), message: e.message })) }
       : {}),
     ...(result.instances !== undefined ? { instances: result.instances } : {}),
     ...(result.sketch !== undefined ? { sketch: result.sketch } : {}),

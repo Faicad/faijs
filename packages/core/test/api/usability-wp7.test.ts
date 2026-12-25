@@ -43,9 +43,10 @@ cad.exportStep(p, 'a.step')
 })
 
 describe('WP7 8.2/8.3: noise suppression and English boolean notice', () => {
-  it('cliCheck suppresses W_CHAIN_STATEMENT notice from CLI warnings', () => {
-    const c = checkCode('const a = cad.box(10)\nconst b = a.alignTo({ z: [\'min\', 0] })\n')
-    expect(c.warnings.some((w) => w.startsWith('chained statement'))).toBe(false)
+  it('CLI check reports no chain warning for chained statements', () => {
+    const c = checkCode("const a = cad.box(10, 20, 30).fillet({ edges: '|Z', radius: 1 })\n")
+    expect(c.ok).toBe(true)
+    expect(c.warnings.some((w) => /chained|expandChains/i.test(w))).toBe(false)
     expect((c.warningEntries ?? []).some((e) => e.code === 'W_CHAIN_STATEMENT')).toBe(false)
   })
 

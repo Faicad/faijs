@@ -112,9 +112,9 @@ function resolveBuilderOptions(
 /**
  * 开一个链式草图 builder —— 草图链是默认建模惯用法。
  *
- * 整链一条语句即可执行（`cad.beginSketch('XY').rect(60, 40).extrude(10)`）；
- * 语句位链元数据零登记，宿主要逐步特征节点先 `expandChains(code)` 展开
- * （`check` 对链式语句逐行警告 `metadata invisible`）。位置参数、字段别名、
+ * 整链一条语句即可执行（`cad.beginSketch('XY').rect(60, 40).extrude(10)`），不发任何警告；
+ * 语句位链元数据零登记，需要逐步特征节点的宿主先 `expandChains(code)` 展开。
+ * 位置参数、字段别名、
  * 游标画笔、`hole:true`、句柄引用、终端 `.extrude()` 的完整契约见
  * sketch-contract §6。
  *

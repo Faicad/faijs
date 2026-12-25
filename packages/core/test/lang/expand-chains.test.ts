@@ -194,7 +194,7 @@ describe('expandChains — 展开等价性（vm/interp 双后端）', () => {
   })
 })
 
-describe('findStatementChains — check 期链式 warning', () => {
+describe('findStatementChains — 链式语句检测', () => {
   it('返回链语句行号（升序）', () => {
     const code = 'let a = cad.box(1)\nlet b = cad.box(1).fillet(1)\ncad.box(1).fillet(0.1)'
     expect(findStatementChains(code)).toEqual([2, 3])
@@ -205,19 +205,19 @@ describe('findStatementChains — check 期链式 warning', () => {
     expect(findStatementChains('let = =')).toEqual([])
   })
 
-  it('check() 对链式语句给出 warning（执行面照常放行）', () => {
+  it('check() 对链式语句不发任何警告（执行面照常放行）', () => {
     const rt = new CadRuntime(defaultPorts(), chainMockNs())
     const check = rt.check('let box = cad.box(1).fillet(1)')
     expect(check.ok).toBe(true)
-    expect(check.warnings).toContain('chained statement (line 1): metadata invisible; UI hosts should expandChains')
-    // 展开后 warning 消失（幂等口径：展开产物无链）
+    expect(check.warnings.some((w) => /chained|expandChains/i.test(w))).toBe(false)
+    expect((check.warningEntries ?? []).some((e) => e.code === 'W_CHAIN_STATEMENT')).toBe(false)
+    // 展开产物同样不含链式警告
     const expanded = expandChains('let box = cad.box(1).fillet(1)')
     const checkExpanded = rt.check(expanded.code)
-    expect(checkExpanded.warnings).not.toContain('chained statement (line 1): metadata invisible; UI hosts should expandChains')
-    expect(checkExpanded.warnings.some((w) => w.includes('expandChains'))).toBe(false)
+    expect(checkExpanded.warnings.some((w) => /chained|expandChains/i.test(w))).toBe(false)
   })
 
-  it('check() 无链代码不含链式 warning', () => {
+  it('check() 无链代码不含链式警告', () => {
     const rt = new CadRuntime(defaultPorts(), chainMockNs())
     const check = rt.check('let a = cad.box(1)')
     expect(check.warnings.some((w) => w.includes('expandChains'))).toBe(false)

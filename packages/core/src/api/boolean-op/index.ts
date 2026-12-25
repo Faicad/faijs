@@ -457,7 +457,7 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
  * // 注意语义：tools 成组 ⇒ 结果 = args ∩ (∪tools)
  * const hit = cad.boolean([blank], [hole1, hole2], 'intersect')
  * // 链式交集请用变参形态： (blank ∩ hole1) ∩ hole2
- * const chain = cad.intersect(blank, hole1, hole2)
+ * const chain = blank.intersect(hole1, hole2)
  * // 阵列刀体一次差集
  * const holes = cad.pattern(hole, { mode: 'polar', axis: [0, 0, 1], count: 8 }, { as: 'shapes' })
  * const drilled = cad.boolean([plate], holes, 'subtract')

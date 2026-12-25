@@ -256,8 +256,10 @@ export function expandChains(code: string, _opts?: ExpandChainsOptions): ExpandC
 }
 
 /**
- * 检测顶层语句位链的行号列表（供 check 期链式 warning；与
- * {@link expandChains} 同一检测口径：computed member 不计）。
+ * 检测顶层语句位链的行号列表（供需要逐步节点的宿主提前调用
+ * {@link expandChains}；与 {@link expandChains} 同一检测口径：computed member 不计）。
+ *
+ * 链式语句是默认建模惯用法，`check()` 不对链式语句发任何警告。
  *
  * @param code .faijs 文本
  * @returns 链语句的 1 基行号升序列表；语法错误返回空列表（由 check 期报告）

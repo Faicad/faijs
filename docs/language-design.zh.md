@@ -98,7 +98,7 @@ function = function <name>(<param>, …) { <body> }             // body: if/else
 - `<ns>` 是 `cad` 或 `mech` 这类导入的命名空间。位置实参是完整表达式（§2.4）：字面量（`cad.box(10, 20, 30)`）、已声明变量、成员访问（`cad.hem(p0.solid, …)`）、嵌套命名空间调用、运行时表达式均可。末尾的纯对象是选项槽 —— 只承载 op 选项，保留声明永远不在这里（§5.1）。多个对象实参按位置传递时**全部保留 —— 不覆盖、不合并**。
 - 裸重赋值就是对已声明变量的普通 JS 赋值；"修改这个模型"在代码里就长这样。
 - **本机函数调用**的 callee 是脚本自身函数集的裸标识符（`<localFn>`）。位置实参绑定前 `M` 个形参，末尾选项对象的键按名绑定剩余形参 —— 完整 ABI 契约见 §6.2。函数体内不得调用另一个本机函数（v1）。
-- **链式语句**是默认建模惯用法：`let f = cad.box(20, 20, 20).fillet({ edges: '|Z', radius: 2 })`、草图链 `let f = cad.beginSketch('XY').rect(60, 40).extrude(10)`、赋值成员调用 `let part1 = part0.hole({ … })` 在两个后端上都原样执行。可链的方法面就是 faijs 提供的那些 —— Shape 方法面（`fillet` / `chamfer` / `cut` / `join` / `intersect` / `hole` / `pocket` / `shell`）、草图 builder、外观/meta/PMI 方法；未知方法运行期报错，与 JS 一致。语句位链**整条零登记**——`check()` 逐行警告 `chained statement (line N): metadata invisible; UI hosts should expandChains`，宿主调 `expandChains(code)`（env-agnostic 面）得到「一调用一行」形态，其语句正常登记。
+- **链式语句**是默认建模惯用法：`let f = cad.box(20, 20, 20).fillet({ edges: '|Z', radius: 2 })`、草图链 `let f = cad.beginSketch('XY').rect(60, 40).extrude(10)`、赋值成员调用 `let part1 = part0.hole({ … })` 在两个后端上都原样执行。可链的方法面就是 faijs 提供的那些 —— Shape 方法面（`fillet` / `chamfer` / `cut` / `join` / `intersect` / `hole` / `pocket` / `shell`）、草图 builder、外观/meta/PMI 方法；未知方法运行期报错，与 JS 一致。语句位链**不发任何警告**；其元数据零登记，需要逐步特征节点的 UI 宿主调用 `expandChains(code)`（env-agnostic 面）得到「一调用一行」形态，其语句正常登记。
 - **函数体**可含 `if`／`else` 与平铺语句（循环族 / `switch` / 异常族 / 跳转族在任意 AST 位置被拒）、局部 `let` / `const` / `var`、条件表达式、嵌套函数，以及任意 `return` 值（Shape / CompoundShape / 数组 / 对象 / 标量）。安全红线依旧适用：函数体内的 `eval` / `new` / 动态 `import()` / `import` / `export` / `class` / `with` 同样被拒。
 
 ### 2.4 表达式
@@ -162,7 +162,7 @@ function = function <name>(<param>, …) { <body> }             // body: if/else
 | `let g = cad.group({ members: [part0, part1] })` | `{ callee:'group', positional:[{members:[{$ref:'part0'},{$ref:'part1'}]}], args:{ members:[{$ref:'part0'},{$ref:'part1'}] }, outputs:['g'] }` —— 成员来自通用的 `VarRefIR` 扫描 |
 | `asm1.add_constraint({ type:'face_mate' })` | `{ callee:'add_constraint', receiver:'asm1', positional:[{type:'face_mate'}], args:{type:'face_mate'}, outputs:[] }` |
 | `let part3 = mech.makeHeadstock({ length:120 })` | `{ namespace:'mech', callee:'makeHeadstock', outputs:['part3'] }` —— 命名空间取自 import 说明符 |
-| `let f = cad.box(10, 20, 30).fillet(1)` | **整条没有映射行** —— 语句位链零登记；`check()` 警告 `metadata invisible; UI hosts should expandChains`，宿主先展开（`expandChains`，env-agnostic 面）再逐条映射展开产物 |
+| `let f = cad.box(10, 20, 30).fillet(1)` | **整条没有映射行** —— 语句位链零登记且不发任何警告；需要逐步节点的 UI 宿主先展开（`expandChains`，env-agnostic 面）再逐条映射展开产物 |
 | `return [{ shape: part0 }, { shape: part2 }]` | `terminalShapes = [{ id:'part0' }, { id:'part2' }]` |
 
 ### 3.2 摘要是文本的投影

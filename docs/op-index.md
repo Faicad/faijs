@@ -13,7 +13,7 @@ English | [中文](op-index.zh.md)
 - **The artifact is whatever nobody consumed.** No export statement: when execution ends, every variable that is the last writer and was not consumed by a later op is a terminal part, and the host / CLI exports the terminals.
 - **Ops that return a shape consume their inputs** — unless the input or the output is 2D. After `cad.union(a, b)` a further reference to `a` reports `was already consumed`; keep it with a standalone `a.keep()` line. Ops returning numbers (`volume` / `area` / `bboxMax`…) do not consume, and neither do ops whose inputs and outputs are all non-volumetric (a sketch, a face, a wire) — see §2 and §6.
 - **Sketch figures are centred on `at`** (default: the sketch origin): `rect(60, 40)` spans u ∈ [−30, 30], v ∈ [−20, 20]. Primitive ops do not share this convention — see §9.
-- **Chained and functional forms are the same thing**: `p.fillet({...})` ≡ `cad.fillet(p, {...})`. Prefer the chain.
+- **Chained form is the default**: write `p.fillet({...})` rather than `cad.fillet(p, {...})` (they are the same thing).
 - **Three named planes** (sketch u / v against world axes; the normal is the default extrude direction):
 
 | Plane | Sketch u | Sketch v | Face normal |
@@ -39,7 +39,7 @@ let flange = cad.beginSketch('XY')
   .circle(4, { at: [28, 0], pattern: { mode: 'polar', count: 4 }, hole: true })
   .extrude(8)
 let boss = cad.beginSketch({ origin: [0, 0, 8], normal: [0, 0, 1] }).circle(14).extrude(10)
-let part = cad.union(flange, boss)
+let part = flange.join(boss)
 ```
 
 | Figure method | Positional order | Notes |
@@ -81,14 +81,14 @@ let part = cad.union(flange, boss)
 ```js
 let plate = cad.beginSketch('XY').rect(60, 40).extrude(10)
 let p2 = plate.fillet({ edges: '|Z', radius: 3 })    // four vertical edges, R3
-let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
+let p3 = p2.cut(cad.cylinder(4, 30))                 // through hole
 ```
 
 | I want to… | Write |
 |:--|:--|
-| Merge | `cad.union(a, b)` · `a.join(b)` |
-| Subtract | `cad.subtract(a, b, c)` · `a.cut(b, c)` (the first one is the body) |
-| Intersect | `cad.intersect(a, b)` |
+| Merge | `a.join(b)` · `cad.union(a, b)` |
+| Subtract | `a.cut(b, c)` · `cad.subtract(a, b, c)` (the first one is the body) |
+| Intersect | `a.intersect(b)` · `cad.intersect(a, b)` |
 | Generic boolean (body list + tool list + operation) | `cad.boolean([a, b], [tool], 'common')` (CadQuery family; the operation is `'union'` / `'cut'` / `'common'`) |
 | Cut by a plane | `cad.splitByPlane(p, { point: [0, 0, 5], normal: [0, 0, 1] })` → `{ positive, negative }` |
 | Round | `a.fillet({ edges: '\|Z', radius: 3 })`; variable radius `cad.filletVariable(a, '\|Z', 1, 4)` |
