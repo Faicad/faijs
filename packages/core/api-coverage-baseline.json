@@ -22,6 +22,7 @@
     "PointPos",
     "RAD2DEG",
     "RAD_TO_DEG",
+    "RuntimeConcurrentError",
     "SCRIPT_UNIT_CONSTANTS",
     "SCRIPT_UNIT_GLOBALS",
     "SCRIPT_UNIT_TO_NAME",
@@ -49,6 +50,9 @@
     "bakeMatrix12ToPositions",
     "bboxContains",
     "bboxDiagonal",
+    "beginHandleScope",
+    "bindNamespacesToExecutionContext",
+    "bindShapeExecutionContext",
     "blockConsumes",
     "boundsOf",
     "bsplineToSegments",
@@ -61,8 +65,10 @@
     "centerOf",
     "classifyContours",
     "classifySketch",
+    "clearLastExecutionContext",
     "composeMatrix12",
     "computeDrillGeometry",
+    "configureGlobalBackends",
     "containsCjk",
     "convertSvgEllipseParams",
     "createBBox2d",
@@ -79,6 +85,7 @@
     "distance2d",
     "emptyKeepView",
     "encodeMemberText",
+    "endHandleScope",
     "ensureDefaultFont",
     "ensureOcctDefaultEngine",
     "ensureOcctKernel",
@@ -97,8 +104,13 @@
     "filletWithRoleTable",
     "foot",
     "gatherSubShapes",
+    "getActiveExecutionContext",
     "getConfiguredBrepEngineId",
+    "getGlobalExecutionContext",
+    "getGlobalRuntimeState",
+    "getLastExecutionContext",
     "getOcctBrepApi",
+    "getShapeExecutionContext",
     "getStepToolCatalogEntry",
     "hasDualOp",
     "heightOf",
@@ -136,6 +148,7 @@
     "polarToCartesian",
     "polygonCentroid",
     "propagateAllOrigins",
+    "recordHandleAllocation",
     "refToFreeCad",
     "refsOfConstraint",
     "registerFunctionBrep",
@@ -147,6 +160,7 @@
     "resolveCompoundMember",
     "resolveRotateRadians",
     "rotateWithHashEvolution",
+    "runWithShapeExecutionContext",
     "samePoint",
     "sampleBSpline",
     "satisfies",
@@ -176,7 +190,8 @@
     "vecScale",
     "vecSub",
     "weldByPosition",
-    "widthOf"
+    "widthOf",
+    "withExecutionContext"
   ],
   "l2Missing": [
     {
@@ -233,12 +248,6 @@
       "missing": [
         "cadPath",
         "stepHash"
-      ]
-    },
-    {
-      "name": "buildProfileShape",
-      "missing": [
-        "snapTolerance"
       ]
     },
     {
