@@ -23,7 +23,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { cadKernelOf } from '../../src/api/cad-kernel-map'
+import { CAD_KERNEL_MAP, cadKernelOf } from '../../src/api/cad-kernel-map'
+import { COMMON_EXCLUSIONS, COMMON_EXCLUSION_REASONS, type CommonExclusionCategory } from './common-exclusions'
 import { dualOpMetaOf } from '../../src/define-op'
 import { isDeprecatedOpName } from '../../src/deprecated-op-names'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
@@ -511,6 +512,40 @@ describe('P2-2 常见几何 op 覆盖台账（以 CAD_KERNEL_MAP 为单一事实
       return typeof fn === 'function' && dualOpMetaOf(fn)?.deprecated !== undefined
     })
     expect(deprecatedCovered, '以下 deprecated op 不应出现在 common 对拍矩阵中').toEqual([])
+  })
+
+  it('common 成员全集 = 实体几何对拍覆盖 ∪ 显式分类排除（不重、不漏、无过期项）', () => {
+    const commonMembers = Object.entries(CAD_KERNEL_MAP)
+      .filter(([, entry]) => entry.kernel === 'common')
+      .map(([name]) => name)
+      .sort()
+    const covered = new Set<string>(COVERED_OPS)
+    const excluded = new Set<string>()
+    for (const [category, names] of Object.entries(COMMON_EXCLUSIONS) as Array<[CommonExclusionCategory, readonly string[]]>) {
+      expect(COMMON_EXCLUSION_REASONS[category], `类别 ${category} 缺少口径说明`).toBeTruthy()
+      expect(names.length, `类别 ${category} 不应为空（空类别应删除）`).toBeGreaterThan(0)
+      for (const name of names) {
+        expect(commonMembers, `排除项 cad.${name} 不在 common 成员中（过期分类）`).toContain(name)
+        expect(excluded.has(name), `cad.${name} 被重复分类`).toBe(false)
+        expect(covered.has(name), `cad.${name} 同时出现在几何对拍与排除台账`).toBe(false)
+        excluded.add(name)
+      }
+    }
+    const partition = [...covered, ...excluded].sort()
+    expect(partition).toEqual(commonMembers)
+    // 实体几何对拍 42 个；其余 108 个已逐名分类（不再以「约 104 未覆盖」挂账）。
+    expect(covered.size).toBe(42)
+    expect(excluded.size).toBe(commonMembers.length - covered.size)
+  })
+
+  it('全部 common 成员已对拍或显式分类（无遗漏）', () => {
+    const commonMembers = Object.entries(CAD_KERNEL_MAP)
+      .filter(([, entry]) => entry.kernel === 'common')
+      .map(([name]) => name)
+    const covered = new Set(COVERED_OPS)
+    const excluded = new Set(Object.values(COMMON_EXCLUSIONS).flat())
+    const unclassified = commonMembers.filter((n) => !covered.has(n) && !excluded.has(n))
+    expect(unclassified, '以下 common 成员尚未对拍也未分类').toEqual([])
   })
 })
 

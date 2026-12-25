@@ -85,7 +85,7 @@ describe('P2-2 partial op 分类器（chamfer / loft）', () => {
     expect(smlib.message).toMatch(/请求 4 条边.*共 12 条/)
   })
 
-  it('chamfer 全边集合：smlib 按既有裁定放行，但属于已知部分语义（18 面 vs OCCT 26 面），不当作对拍通过', async () => {
+  it('chamfer 全边集合裁决：OCCT 26 面/体积符合解析真值（权威），smlib 18 面/体积偏大属错误几何 → 维持 partial、不参与对拍', async () => {
     const occt = await runScriptOnEngine('occt', CHAMFER_FULL_SET)
     expect(occt.ok, occt.ok ? '' : errorText(occt)).toBe(true)
     if (!occt.ok) return
@@ -93,10 +93,23 @@ describe('P2-2 partial op 分类器（chamfer / loft）', () => {
     expect(smlib.ok, smlib.ok ? '' : errorText(smlib)).toBe(true)
     if (!smlib.ok) return
 
+    // 解析真值（20×10×10 盒，12 条棱全倒角 width=1.5）：
+    //   V = abc − 2w²(a+b+c) + (16/3)w³ = 2000 − 180 + 18 = 1838
+    //   面数 = 6 八边形大面 + 12 倒角矩形面 + 8 顶角三角面 = 26
+    //   已用 40×30×20 / width=2 交叉验证：24000 − 720 + 128/3 = 23322.6667（OCCT 实测一致）
+    const a = 20, b = 10, c = 10, w = 1.5
+    const truthVolume = a * b * c - 2 * w * w * (a + b + c) + (16 / 3) * w ** 3
+    expect(truthVolume).toBeCloseTo(1838, 9)
     expect(occt.metrics.nFaces).toBe(26)
-    expect(smlib.metrics.nFaces).toBe(18)
+    expect(occt.metrics.volume).toBeCloseTo(truthVolume, 4)
     expect(occt.metrics.isValid).toBe(true)
+
+    // smlib：18 面（缺 8 个顶角三角面），体积 1917.1595 偏离解析真值 4.3% —— 判定为 smlib 侧错误几何，
+    // 不修改 OCCT 去迁就；chamfer 在 smlib 上保持 partial，不作为双引擎对拍通过项。
+    expect(smlib.metrics.nFaces).toBe(18)
     expect(smlib.metrics.isValid).toBe(true)
+    const smlibRel = Math.abs(smlib.metrics.volume - truthVolume) / truthVolume
+    expect(smlibRel).toBeGreaterThan(0.04)
     const rel = Math.abs(smlib.metrics.volume - occt.metrics.volume) / occt.metrics.volume
     expect(rel).toBeGreaterThan(0.02)
   })

@@ -356,3 +356,19 @@
   - 生成器 `packages/core/scripts/gen-l3-surface.ts` 支持 arg-spec 条目声明 `pmiRemap` helper 名并自动从 `../pmi/affine` 引入；`arg-spec.ts` 的 `applyMatrix` 条目加 `pmiRemap: 'applyMatrixPmiRemap'` 后重新生成 `api/generated/topology.ts`（生成文件未手改）。`api/pmi/affine.ts` 头注释同步为「`applyMatrix` 已登记」。
   - 测试：`test/api/pmi/pmi-transform.test.ts` 新增 2 用例（4×4 平移矩阵、结构形态旋转 90°+平移），均同时核标注坐标与真实几何包围盒中心；25/25 通过。新增 `test/api/generated/surface-mechanism.test.ts` 4/4 通过；core `tsc --noEmit`、`lint-all.mjs`、api-surface snapshot `--write` 刷新通过。
 - **`rotate_euler` / `scale3d` 删除前置条件未满足（不清零不删）**：仓内仍有大量测试、demo、conformance case、`api-namespace` / `index.ts` 兼容导出、`plane-normal-hint` 等引用；下游仓库也仍有真实调用——`faijs-cadquery/src/workplane.ts`（`cad.rotate_euler` 产线路径）、`faijs-freecad/src/codegen.ts` 与 `to-fcstd/plan.ts`（`rotate_euler` / `scale3d` 生成与回写）、`3d_editor` / `app_faicad` 的 `docs/examples/cat.fai.js`、`faijs-fusion` / `faijs-openscad` / `faijs-step` 的 fixture 与能力清单、`drawing` / `drawing-base` 的工具描述。本轮**保持 deprecated 兼容别名原样**，待上述调用方全部迁移后再删除。
+
+## 27. 批次 C 收口（P2-2，2026-12-25）：chamfer 全边差异裁决、partial 输入子空间分类器（准确率 100%）、common 成员显式分类排除
+
+- **chamfer 全边差异裁决（保持 `partial`，OCCT 为权威真值）**：
+  - 解析真值（20×10×10 盒，12 条棱全倒角，`equal`，`width=1.5`）：体积 \(V = abc - 2w^2(a+b+c) + \frac{16}{3}w^3 = 2000 - 180 + 18 = 1838\)，面数 \(6\)（八边形大面）\(+ 12\)（倒角矩形面）\(+ 8\)（顶角三角面）\(= 26\)。已用 40×30×20 / width=2 交叉验证：\(24000 - 720 + \frac{128}{3} = 23322.6667\)，OCCT 实测逐位吻合。
+  - smlib 实测 18 面、体积 1917.1595、`isValid=true`——缺 8 个顶角三角面，体积偏离解析真值 4.3%，判定为 **smlib 侧错误几何**；不修改 OCCT 去迁就，`chamfer` 维持 `partial`、不作为双引擎对拍通过项。`partial-ops.test.ts` 的全边用例改为断言解析真值和裁决结论（不再只断言「两边不同」）。
+  - 同轮探测到的相关边界（已写入分类器语料）：子集选边在宽度可行时 OCCT 成功 / smlib `E_CHAMFER_NO_PER_EDGE`；`width > minDim/2` 时 OCCT 拒绝、smlib 仍返回几何（`width=5.1` 时 smlib 照常出 18 面几何）；`width > minDim` 双引擎都拒绝；`distanceAngle` 双引擎都失败（smlib 无 `kernel.chamferDistAngle`）；**`twoDistances` 双引擎都静默返回原几何（体积 2000 / 6 面不变）——已知缺陷，本轮未修，记录待办**。
+- **partial 输入子空间分类器（`test/support/partial-input-classifier.ts` + `test/parity-engines/partial-classifier.test.ts`）**：
+  - 分类器只读输入特征（chamfer：边集合形态 `all|subset|invalid` × 类型 × 宽度档位 `safe|above-half|above-min`；loft：截面数 / `closed` / 顶点数一致 / 平行不同平面 / 反向绕向），预测双引擎结果类别：`parity` / `known-diff` / `noop` / `smlib-reject` / `occt-reject` / `both-reject` / `empty-shape`。
+  - 覆盖语料 **28 条**（≥20），全部 7 个结果类别均有实例；逐条双引擎实跑与预测对照：**分类器准确率 100%（28/28，门槛 ≥95%）**。
+  - 语料同时钉死的新事实：闭合 loft 3 截面 OCCT 成功 / smlib `E_LOFT_FAILED`（smlib 仅支持 2 截面开放或拒绝）；loft 顶点数不一致时 OCCT `E_LOFT_PLANAR_RULED_UNSUPPORTED` / smlib 仍出几何（smlib 缺校验）；**loft 相邻截面反向绕向时双引擎都成功但体积 565.33 vs 117.33（smlib 几何错误，known-diff，本轮未修，记录待办）**；单截面 loft OCCT 返回无几何空壳、smlib `E_LOFT_FAILED`；共面/重复截面双引擎都拒绝。
+- **common 成员显式分类排除（不再挂「约 104 未覆盖」）**：
+  - 新增 `test/parity-engines/common-exclusions.ts`：以 `CAD_KERNEL_MAP` 为单一事实源，把 150 个 `common` 成员显式划分为 **42 个实体几何对拍 op**（41 例 / 42 op，`common-ops.test.ts`）+ **108 个分类排除**：`deprecated` 9、`partial-ops` 1（chamfer）、`query-measurement` 47（标量/坐标/拓扑查询，需另扩展 helper 支持标量/2D 输出）、`sketch-2d` 19、`pmi-annotation` 9、`assembly-kinematics` 5、`io-conversion` 12、`host-structure` 6。
+  - `common-ops.test.ts` 新增两条机器守卫：① 全集 = 对拍覆盖 ∪ 分类排除（不重、不漏、类别非空、无过期名、不得同时在两侧）；② 无成员既未对拍也未分类。
+- **验证（单步运行，未跑整条 CI）**：`partial-classifier.test.ts` 2/2（含 28 条语料评估）、`partial-ops.test.ts` 6/6、`common-ops.test.ts` 45/45 通过；`common-exclusions.ts` 分类计数经脚本核对 42+108=150。
+- **未解决（如实保留）**：① `chamfer.twoDistances` 双引擎静默 no-op（真实缺陷）；② loft 反向绕向截面在 smlib 体积错误、顶点数不一致 smlib 缺校验、闭合 ≥3 截面 smlib 不支持（均登记在分类器语料，待后续修适配器或内核）；③ 47 个 query/measurement 成员仍未做标量级双引擎对拍（已在验收口径中显式分类排除，后续扩展 `runScriptOnEngine` 后可移入对拍）。
