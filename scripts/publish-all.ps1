@@ -280,7 +280,7 @@ if (-not $DryRun) {
 }
 
 # Step 5: commit version files + annotated tag ONLY after release (or dry-run skip) succeeded
-$VersionFiles = @('package.json', 'package-lock.json', 'cdn/versions.json') + @($Packages | ForEach-Object { Join-Path $_.Path 'package.json' })
+$VersionFiles = @('package.json', 'package-lock.json', 'cdn/versions.json') + @($Packages | ForEach-Object { Join-Path $_.Path 'package.json' }) + @(Get-ChildItem (Join-Path $RepoRoot 'packages') -Directory | ForEach-Object { Join-Path 'packages' (Join-Path $_.Name 'package.json') })
 if (-not $DryRun) {
   Write-Host "-> [5/6] committing release $Version and tagging v$Version (local only) ..." -ForegroundColor Cyan
   foreach ($f in $VersionFiles) {
