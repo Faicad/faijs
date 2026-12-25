@@ -38,7 +38,7 @@ import type { Provenance } from '../topology/naming/lineage'
 import { defineOp } from '../sdk'
 import { OpError } from './internal/result-unwrap'
 import { reportRuntimeNotice } from '../runtime-state'
-import { normalizeUpToTarget, clipByUpToPlane } from './up-to'
+import { normalizeUpToTarget, clipByUpToPlane, resolveUpToPlane, trimToPlane } from './up-to'
 import type { Shape, Vec3 } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
@@ -208,7 +208,7 @@ export interface ExtrudeOptions {
   backwardLength?: number
   /** 拉伸到面 / 到支持体端面；提供时忽略 length。字符串 `'last'`/`'first'` 取支持体端面，
    * `'next'` 取沿方向遇到的下一个面（面中心投影近似）；其它字符串为 CadQuery 面选择器
-   * （在 baseFeature 上解析，多面命中抛错）。 */
+   * （在 baseFeature 上解析，多面命中抛错）。与 `both:true` 组合时只接受 `'next'`/`'last'`。 */
   upTo?: ExtrudeUpTo
   /** upTo 目标的支持体（累积支持体，由转换器显式传入）。 */
   baseFeature?: Shape
@@ -223,7 +223,9 @@ export interface ExtrudeOptions {
   combine?: 'union' | 'cut'
   /** 负向 up-to 目标：与正向 upTo 组成双向到面拉伸；与 backwardLength 互斥。 */
   backwardUpTo?: ExtrudeUpTo
-  /** 关于草图面对称拉伸：length 为总长，法向两侧各 length/2；与 through/upTo/backwardUpTo/backwardLength 互斥。 */
+  /** 关于草图面对称拉伸：数值 length 时为总长（法向两侧各 length/2）；与 `upTo:'next'|'last'`
+   * 组合时沿 ±normal 分别求同一 extent 目标、截断后融合（需要 baseFeature）。与
+   * through/backwardUpTo/backwardLength 互斥；与显式面 / 选择器 / 平面 upTo 互斥。 */
   both?: boolean
   /** 贯穿切削：true 等价 `{ direction:'both', margin:1 }`；也可写 'forward'|'backward'|'both' 或 `{ direction?, margin? }`。 */
   through?: boolean | 'forward' | 'backward' | 'both' | { direction?: 'forward' | 'backward' | 'both'; margin?: number }
@@ -481,11 +483,19 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
     )
   }
   if (o.both === true) {
-    if (o.upTo !== undefined || o.backwardUpTo !== undefined || back > 0) {
+    if (o.backwardUpTo !== undefined || back > 0) {
       throw new OpError(
         'extrude',
         'E_EXTRUDE_BOTH_CONFLICT',
-        '[api/extrude] E_EXTRUDE_BOTH_CONFLICT: both cannot be combined with upTo/backwardUpTo/backwardLength/through',
+        '[api/extrude] E_EXTRUDE_BOTH_CONFLICT: both cannot be combined with backwardUpTo/backwardLength/through',
+      )
+    }
+    if (o.upTo !== undefined) {
+      if (o.upTo === 'next' || o.upTo === 'last') return // 双向同目标（'next'|'last'）由执行分支求两侧平面
+      throw new OpError(
+        'extrude',
+        'E_EXTRUDE_BAD_OPTIONS',
+        '[api/extrude] E_EXTRUDE_BAD_OPTIONS: both supports a numeric length or upTo "next" / "last" only (explicit face, selector, or plane targets are not supported with both)',
       )
     }
     if (typeof o.length !== 'number' || !Number.isFinite(o.length) || o.length === 0) {
@@ -578,6 +588,62 @@ function extrudeNeedsFaceMessage(input: Shape): string {
 }
 
 /**
+ * `both:true` + `upTo:'next'|'last'`：分别沿 ±normal 解析两侧目标平面，从轮廓面
+ * 平移出跨两侧的长棱柱，再依次用两个平面裁切（各保留含轮廓原点的一侧），得到单个
+ * 连通 solid。两侧在轮廓面处仅共面接触时 fuse 会产出两个 solid 的 compound，故用
+ * 一根长棱柱裁两次。任一方向没有目标面时抛错，不返回半侧结果。
+ */
+function extrudeSymmetricUpTo(
+  kernel: BrepEngineApi,
+  inputSolid: BrepHandle,
+  o: ExtrudeOptions,
+  normal: Vec3C,
+): BrepHandle {
+  const bb = getSolidBoundingBox(kernel, inputSolid)
+  const origin: Vec3 = [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2, (bb.min[2] + bb.max[2]) / 2]
+  const dir: Vec3 = [normal.x, normal.y, normal.z]
+  const target = normalizeUpToTarget(o.upTo)
+  const baseCtx = { kernel, base: o.baseFeature, origin, offset: o.offset, profile: inputSolid }
+  const fwdPlane = resolveUpToPlane(target, { ...baseCtx, direction: dir })
+  const backPlane = resolveUpToPlane(target, { ...baseCtx, direction: [-normal.x, -normal.y, -normal.z] })
+  const planeShift = (plane: { point: Vec3; normal: Vec3 }, label: string): number => {
+    const tn = new Vec3C(...plane.normal).normalize()
+    const denom = normal.dot(tn)
+    if (Math.abs(denom) < 1e-9) {
+      throw faijsError('E_UP_TO_PARALLEL', `extrusion direction is parallel to the ${label} target face plane`)
+    }
+    const s = new Vec3C(plane.point[0] - origin[0], plane.point[1] - origin[1], plane.point[2] - origin[2]).dot(tn) / denom
+    if (!Number.isFinite(s)) {
+      throw faijsError('E_UP_TO_NO_INTERSECTION', `cannot intersect the ${label} target face plane`)
+    }
+    return s
+  }
+  const sF = planeShift(fwdPlane, 'forward')
+  const sB = planeShift(backPlane, 'backward')
+  const diag = Math.hypot(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2])
+  const pad = diag + Math.abs(o.offset ?? 0) + 1
+  const startShift = Math.min(0, sB) - pad
+  const endShift = Math.max(0, sF) + pad
+  const translated = kernel.translate(
+    inputSolid,
+    normal.x * startShift,
+    normal.y * startShift,
+    normal.z * startShift,
+  )
+  let longSolid: BrepHandle
+  try {
+    const L = endShift - startShift
+    longSolid = kernel.extrude(translated, normal.x * L, normal.y * L, normal.z * L)
+  } finally {
+    try { kernel.release(translated) } catch { /* ignore */ }
+  }
+  // 两次裁切各自需要半空间盒覆盖另一侧平面之外的范围，reachPad 取两平面总跨度 + 余量。
+  const reachPad = Math.abs(endShift - startShift) + pad
+  const afterFwd = trimToPlane(kernel, longSolid, fwdPlane, origin, dir, reachPad)
+  return trimToPlane(kernel, afterFwd, backPlane, origin, dir, reachPad)
+}
+
+/**
  * Bidirectional up-to extrusion (正向 upTo/length + 负向 backwardUpTo):
  * each side is clipped to its own target plane, then fused. The profile face
  * becomes an internal plane of the result.
@@ -640,9 +706,12 @@ function extrudeBidirectionalUpTo(
  * @param params.upToOffset - offset 的语义化别名（mm），与 offset 同效。type:number
  * @param params.combine - 'union'（缺省，产出拉伸实体）/ 'cut'（拉伸体作刀具从 baseFeature 减去；需 baseFeature 与 upTo/backwardUpTo）。type:'union' | 'cut' 默认 'union'
  * @param params.backwardUpTo - 负向 up-to 目标：与 upTo/length 组成双向到面拉伸；与 backwardLength、mode:'backward' 互斥。type:FaceTopoRef | 'last' | 'first' | 'next' | string
+ * @param params.both - 关于草图面对称拉伸：数值 length 时为总长（两侧各 length/2）；与 `upTo:'next'|'last'` 组合时沿 ±normal 分别拉伸截断后融合（需 baseFeature，显式面/选择器/平面目标不支持）。与 through/backwardUpTo/backwardLength 互斥。type:boolean 默认 false
  * @example
  * const p = cad.extrude(part0, [0, 0, 10])
  * const p = cad.extrude(part0, { length: 10 })
+ * // 双向到最近/最远目标面（如基体夹在两个平行面之间时向两侧各自截断）
+ * const p = cad.extrude(sk, { upTo: 'next', both: true, baseFeature: base })
  * // upTo 接受 FaceTopoRef（UI 拾取产物字面量）；❌ 禁止 cad.faceRef 序号（跨内核不可移植）
  * const p = cad.extrude(sk, { upTo: pickedUpToFace })
  * const p = cad.extrude(sk, { upTo: 'last', baseFeature: part0 })
@@ -775,7 +844,9 @@ export const extrude = defineOp({
       const kernel = getBrepApi()
       const inputSolid = brepOf(input) as BrepHandle | undefined
       if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] input is not BREP')
-      const solid = o.backwardUpTo !== undefined
+      const solid = o.both === true
+        ? extrudeSymmetricUpTo(kernel, inputSolid, o, normal)
+        : o.backwardUpTo !== undefined
         ? extrudeBidirectionalUpTo(kernel, inputSolid, o, normal)
         : extrudeUpToSolid(kernel, inputSolid, o)
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)

@@ -1781,6 +1781,8 @@ drill(shape: Shape, options: DrillOptions): Shape
 ```js
 const p = cad.extrude(part0, [0, 0, 10])
 const p = cad.extrude(part0, { length: 10 })
+// 双向到最近/最远目标面（如基体夹在两个平行面之间时向两侧各自截断）
+const p = cad.extrude(sk, { upTo: 'next', both: true, baseFeature: base })
 // upTo 接受 FaceTopoRef（UI 拾取产物字面量）；❌ 禁止 cad.faceRef 序号（跨内核不可移植）
 const p = cad.extrude(sk, { upTo: pickedUpToFace })
 const p = cad.extrude(sk, { upTo: 'last', baseFeature: part0 })
@@ -1800,6 +1802,7 @@ const p = cad.extrude(sk, { upTo: '>Z', baseFeature: part0 })
 | `upToOffset` | `number` |  | — | offset 的语义化别名（mm），与 offset 同效 |
 | `combine` | `'union' | 'cut'` |  | 'union' | 'union'（缺省，产出拉伸实体）/ 'cut'（拉伸体作刀具从 baseFeature 减去；需 baseFeature 与 upTo/backwardUpTo） |
 | `backwardUpTo` | `FaceTopoRef | 'last' | 'first' | 'next' | string` |  | — | 负向 up-to 目标：与 upTo/length 组成双向到面拉伸；与 backwardLength、mode:'backward' 互斥 |
+| `both` | `boolean` |  | false | 关于草图面对称拉伸：数值 length 时为总长（两侧各 length/2）；与 `upTo:'next'|'last'` 组合时沿 ±normal 分别拉伸截断后融合（需 baseFeature，显式面/选择器/平面目标不支持）。与 through/backwardUpTo/backwardLength 互斥 |
 
 **异步**。Shape 拉伸后的几何。
 
