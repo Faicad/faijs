@@ -306,13 +306,81 @@ export const sew = defineOp({
 })
 
 /**
+ * F10：缝合产物的条件成体/定向修复。
+ *
+ * - 正常路径（已为 solid、isValid、体积非负）直接返回，不调用 ShapeFix（避免重排拓扑/面拆分）。
+ * - 反向壳（OCCT Sewing 常见行为）：实体有效但体积为负 → `healSolid`（ShapeFix_Solid）修正定向；
+ *   返回新句柄时释放旧临时结果，合法旧输入句柄不释放。
+ * - 产物不是 solid 但内含唯一 shell：尝试 `makeSolid`（保持“闭合壳→实体”语义）。
+ * - 修复后仍非 solid / 无效 / 体积为负（如开口壳无法闭合）：释放临时句柄并抛明确错误，
+ *   不返回伪 solid。
+ */
+function solidifySewn(
+  kernel: ReturnType<typeof getOcctBrepApi>,
+  handle: BrepHandle,
+  tolerance: number | undefined,
+): BrepHandle {
+  let current = handle
+  let originalReleased = false
+  const releaseQuietly = (h: BrepHandle): void => {
+    try { kernel.release(h) } catch { /* ignore */ }
+  }
+  const replaceCurrent = (next: BrepHandle): void => {
+    if (next === current) return
+    releaseQuietly(current)
+    if (current === handle) originalReleased = true
+    current = next
+  }
+  try {
+    if (kernel.shapeType(current) !== 'solid') {
+      const shells = kernel.getSubShapes(current, 'shell')
+      try {
+        if (shells.length === 1) {
+          replaceCurrent(kernel.makeSolid(shells[0]!))
+        }
+      } catch {
+        // 非闭合壳无法升为实体：保留内核原产物（不强行造伪 solid）。
+      } finally {
+        for (const s of shells) releaseQuietly(s)
+      }
+    }
+    if (kernel.shapeType(current) !== 'solid') {
+      // 非 solid 产物（例如 brepkit 对未闭合面集返回壳/复合体）保持既有薄包装行为；
+      // OCCT 现场开口壳会返回 invalid solid，进入下面的修复/报错路径。
+      return current
+    }
+    let volume = kernel.getVolume(current)
+    let valid = kernel.isValid(current)
+    if (!valid || volume < 0) {
+      replaceCurrent(kernel.healSolid(current, tolerance))
+      volume = kernel.getVolume(current)
+      valid = kernel.isValid(current)
+      if (!valid || kernel.shapeType(current) !== 'solid' || volume < 0) {
+        throw faijsError(
+          'E_SEW_AND_SOLIDIFY_INVALID',
+          `sewAndSolidify: sewn shape could not be fixed into a valid solid (type=${kernel.shapeType(current)}, valid=${valid}, volume=${volume})`,
+        )
+      }
+    }
+    return current
+  } catch (e) {
+    releaseQuietly(current)
+    if (!originalReleased && handle !== current) releaseQuietly(handle)
+    throw e
+  }
+}
+
+/**
  * 缝合并固化为实体：缝合后若闭合则生成 solid。
  * @group 修复
  * @inputs 1
  * @async true
  * @qual ok
  * @name sewAndSolidify
- * @note 中立 op：L1 sewAndSolidify 两引擎同实现。仅 BREP 可用。
+ * @note 中立 op：L1 sewAndSolidify 两引擎同实现。仅 BREP 可用。封闭壳缝合成体时若结果朝向
+ *       反向（体积为负）或无效，内部用 ShapeFix_Solid 条件修复并保持外法向朝外；正常结果零额外修复。
+ *       无法修复为有效实体时抛 E_SEW_AND_SOLIDIFY_INVALID，不返回伪实体。
+ *       `tolerance` 是缝合容差，非自动几何再造。
  * @returns Shape 缝合固化后的实体。
  * @param shapes - 面/壳集合。type:Shape[] required:true
  * @param params.tolerance - 缝合容差（mm）。type:number required:false
@@ -323,7 +391,8 @@ export const sewAndSolidify = defineOp({
   brep(shapes: Shape[], params?: SewParams) {
     const kernel = getOcctBrepApi()
     const handles = borrowHandles(shapes, 'sewAndSolidify')
-    return adopt(kernel, kernel.sewAndSolidify(handles, params?.tolerance))
+    const sewn = kernel.sewAndSolidify(handles, params?.tolerance)
+    return adopt(kernel, solidifySewn(kernel, sewn, params?.tolerance))
   },
   naming: kernelNaming,
 

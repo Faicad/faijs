@@ -2652,7 +2652,7 @@ const solid = cad.sewAndSolidify([f1, f2, f3, f4, f5, f6])
 
 **异步**。Shape 缝合固化后的实体。
 
-> 中立 op：L1 sewAndSolidify 两引擎同实现。仅 BREP 可用。
+> 中立 op：L1 sewAndSolidify 两引擎同实现。仅 BREP 可用。封闭壳缝合成体时若结果朝向 反向（体积为负）或无效，内部用 ShapeFix_Solid 条件修复并保持外法向朝外；正常结果零额外修复。 无法修复为有效实体时抛 E_SEW_AND_SOLIDIFY_INVALID，不返回伪实体。 `tolerance` 是缝合容差，非自动几何再造。
 
 ### 6.11 `simplify` ✅
 
