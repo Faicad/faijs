@@ -1136,13 +1136,22 @@ function intersectLineLine(
 ): { points: [number, number][]; segments: Curve2dObj[] } {
   const det = l1.dx * l2.dy - l1.dy * l2.dx
   if (Math.abs(det) >= 1e-14) {
-    // Non-parallel: solve for intersection
+    // Non-parallel: solve on c1, then validate the point on c2 geometrically.
+    // Near-parallel lines (e.g. adjacent collinear segments whose normalized
+    // directions differ only in their last bits) make the 2x2 solve
+    // ill-conditioned: the cross-product t2 can read as the endpoint while the
+    // solved point actually sits outside c2's domain. Project the solved point
+    // onto c2 and require both small perpendicular offset and an in-domain t2.
     const ex = l2.ox - l1.ox
     const ey = l2.oy - l1.oy
     const t1 = (ex * l2.dy - ey * l2.dx) / det
-    const t2 = (ex * l1.dy - ey * l1.dx) / det
-    if (!inDomain(c1, t1, tol) || !inDomain(c2, t2, tol)) return { points: [], segments: [] }
-    return { points: [[l1.ox + t1 * l1.dx, l1.oy + t1 * l1.dy]], segments: [] }
+    if (!inDomain(c1, t1, tol)) return { points: [], segments: [] }
+    const px = l1.ox + t1 * l1.dx
+    const py = l1.oy + t1 * l1.dy
+    const off = (px - l2.ox) * l2.dy - (py - l2.oy) * l2.dx
+    const t2 = (px - l2.ox) * l2.dx + (py - l2.oy) * l2.dy
+    if (Math.abs(off) > tol || !inDomain(c2, t2, tol)) return { points: [], segments: [] }
+    return { points: [[px, py]], segments: [] }
   }
   // Parallel — check if collinear and overlapping
   const ex = l2.ox - l1.ox

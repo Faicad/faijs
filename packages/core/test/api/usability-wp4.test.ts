@@ -292,6 +292,24 @@ let p = cad.profile({ contours: [{ segments: [
     expect(re.message).toContain('duplicate/overlapping segments 0 and 1')
   })
 
+  it('collinear subdivided corner edge is not a self-intersection', async () => {
+    // Regression: adjacent collinear segments (common when a scanned contour is
+    // split at sample points) used to trip E_PROFILE_SELF_INTERSECT because the
+    // float-ill-conditioned line-line solve placed the crossing ~1e-5 past the joint.
+    const r = await executeScript(`
+const sk = cad.profile({ contours: [{ segments: [
+  { kind: 'line', x1: 103.78, y1: 103.805, x2: 103.76, y2: 103.785 },
+  { kind: 'line', x1: 103.76, y1: 103.785, x2: 103.74, y2: 103.765 },
+  { kind: 'line', x1: 103.74, y1: 103.765, x2: 83.74, y2: 103.765 },
+  { kind: 'line', x1: 83.74, y1: 103.765, x2: 83.74, y2: 123.805 },
+  { kind: 'line', x1: 83.74, y1: 123.805, x2: 103.78, y2: 103.805 },
+] }] })
+const s = cad.extrude(sk, { length: 10 })
+`, { measure: true })
+    expect(r.failedAt).toBeUndefined()
+    expect(r.measurements?.find((m) => m.name === 's')?.values.volume).toBeCloseTo(2012.008, 3)
+  })
+
   it('M8: pure-expression .map segments stay supported through check and run', async () => {
     const code = `
 const pts = [[0, 0], [10, 0], [10, 10], [0, 10]]

@@ -259,6 +259,15 @@ describe('intersections', () => {
     closePt(evaluateCurve2d(seg, 0), 1, 0)
     closePt(evaluateCurve2d(seg, 1), 2, 0)
   })
+  it('line-line adjacent collinear continuation → no spurious intersection point', () => {
+    // Float rounding leaves det ≈ 1.1e-14 (just above the 1e-14 parallel guard),
+    // so the 2x2 solve is ill-conditioned: it must not report a point past the joint.
+    const a = makeLine2d(3.78, 3.805, 3.76, 3.785)
+    const b = makeLine2d(3.76, 3.785, 3.74, 3.765)
+    const r = intersectCurves2dFn(a, b, 1e-7)
+    expect(r.points).toHaveLength(0)
+    expect(r.segments).toHaveLength(0)
+  })
   it('line-circle crossing', () => {
     const lin = makeLine2d(-2, 0, 2, 0)
     const circ = makeCircle2d(0, 0, 1)
