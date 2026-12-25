@@ -142,7 +142,7 @@
 **满足路径设计**：
 - **内孔**：路径 A 组合即可。faijs 层扩展 `cad.twistExtrude` 第 1 参类型为 `wire: Shape | { outer: Shape; inner?: Shape[] }`（前 4 参位置与现有调用完全兼容；第 5 参历史占位 `profile` 不动），内部对 `outer` 与每个 `inner` 分别走同一 auxSpine 扫掠后用 `subtract` 切除（与上游逐行对应）。不需要新内核绑定。
 - **负角度**：`twistExtrudeBrep` 去掉负角拒绝。已核实 `occt-wasm/ts/src/index.ts:1249` 的 `makeHelixWire(origin, axis, pitch, height, radius)` 第 5 参就是 `radius`（所以 `sweepFns.ts:542` 传的 `1` 确为半径 1），且 `makeHelixWire` **恒为右手螺旋**；左旋必须调用已存在的 `makeHelixWireHanded(origin, axis, pitch, height, radius, leftHanded)`（`index.ts:1267` 第 6 参 `leftHanded`）。因此 `angle < 0` 时调 `makeHelixWireHanded(..., 1, true)` 并把 `pitch` 取绝对值（或按上游负 pitch 语义映射后用行为测试校准转向），加负角度体积与端点位置测试。
-- **为什么 `testTwistExtrude*` 当前 3 条 blocked**：当前 CQ 本地 `twistExtrude`（`workplane.ts:7743` 起）用 32 层旋转截面 `loft` 近似，而参考用 OCCT `MakePipeShell`；两套 B-spline 曲面极点不同但在空间上几乎重合，后续 `combine/cut` 或对称差布尔产生 `kernel:boolean-near-coincident-bspline`。**第一步只做接线实验**：让 CQ 镜像直接调现有 `cad.twistExtrude`（带内环切除），对比体积、面数与参考布尔对称差。预计大部分差异随之消失；剩余再做 `fuzzyValue` 小矩阵（`1e-7 / 1e-6`），仍失败才进入 §8 布尔全局清单，绝不改比较容差。
+- **为什么 `testTwistExtrude*` 当前 3 条 blocked**：CQ 已委托 `cad.twistExtrude`（正角度），但负角度仍走 loft 兜底；且 faijs 当前不支持内孔组合。待 faijs 补齐负角度与内孔后，对比体积、面数与参考布尔对称差。剩余再做 `fuzzyValue` 小矩阵（`1e-7 / 1e-6`），仍失败才进入 §8 布尔全局清单，绝不改比较容差。
 - `steps` 参数不进入 `cad.twistExtrude` 的 JSDoc（它是 CQ loft 近似的实现细节，精确扫掠不需要 `steps`）。
 
 #### F-3 planarCap / 开放壳封口——结论：区分两种语义；字面平面封口走路径 A 组合，上游 `cap` 走路径 B（`cad.fillSurface` 包装已有内核）+ 少量 C 核对
@@ -310,15 +310,12 @@
 | `offset` | `cad.thicken/offset` | `cad.offset` 已在符号表（`api/offset.ts`，调 `BRepOffset_MakeOffset` skin 模式，`offset`/`offsetFaces` 支持厚度与可选 `offsetFaces` 列表）；`thicken` 也在 | **A**：直接委托 `cad.offset`；thicken 的 joinType 见下 |
 | `splitFace/split` | `cad.splitByPlane`/`cad.split` | `splitByPlane`、`split` 都在符号表；`cad.split`（`splitBrep`）接受 `tool: Shape \| Shape[]`（含面工具）并调内核 `split(h, tools)`，目前未传 `fuzzyValue`（内核 `split` 已支持 fuzzy）；`op:splitByFace` 还剩 `testParametricSurface__r2` 1 条 blocked（带内点的参数曲面分割） | **A + 小修**：常规走 `cad.splitByPlane`/`cad.split`；若 `cad.split` 遇到近重合分割失败，给 `split` options 补 `fuzzyValue` 透传（内核已有，纯 B 层参数透传） |
 | `section` | `cad.sectionByPlane` | `sectionByPlane` 在符号表 | **A**：迁移 |
-| `clean` | `cad.unifySameDomain` | `unifySameDomain` 与 `simplify` 都在符号表；**`clean` 不在符号表**（无需把 CQ 方法名 `clean` 立成新几何 op） | **A**：CQ `clean` 调 `cad.unifySameDomain`（或 `cad.simplify`，二者在 `feature-repair.ts` 有 fallback 与有效性检查差异，选其一并在 CQ 适配层统一） |
 | `consolidateWires` | `cad.wire/sew/unifySameDomain` 或立项 | 上游 `Workplane.consolidateWires`（`cq.py:2321-2343`）主要是**修改 `pendingWires`/`pendingEdges` 状态机**，内部尝试把相连 wire 合并。原需求 §2.2 与 §3.2 自相矛盾：§3.2 已正确把 `consolidateWires` 列为“必须留在本仓的 2D 状态” | **A + 留在 CQ 状态层**：CQ 保留 `consolidateWires` 状态处理；其几何部分用现有 `cad.wire` / `cad.wireFromEdges`（`wire`/`wireFromEdges` 均在符号表）组合相连边，尝试失败回退原 wire 列表。不立项 faijs 几何 op |
-| `helix` | `cad.helix` | `helix` 和 `makeHelix` 都在符号表（`helix(pitch, height, radius, center?, dir?, lefthand?)`），内核 `makeHelixWire`/`makeHelixWireHanded` 都在 | **A**：直接委托 `cad.helix`。关于 F 清单外提到的 helix 扫掠问题：见 §4.4 `helix` 说明（BSpline 管面非解析圆柱是 `MakePipeShell` 正常结果） |
 | `twistExtrude` | 原需求写"faijs 缺口" | **误判**：`cad.twistExtrude` 已存在且算法路线与上游一致 | 见 **F-2**（A 委托 + B 负角度/内孔小补） |
 | `sweep` 多截面 | 原需求写“K-21 缺口，逐截面 pipeShell+fuse” | CQ 本地 `workplane.ts` 多截面确实不是正确多 `Add` 原语；faijs 无多 `Add` | 见 **F-1**（C 新 `sweepMultiSection` + B `cad.sweepSections`） |
 | `sweep normal=` | `cad.sweep`/`sweepRaw` orientation | faijs `sweep` 有 `orientation:'normal'`，但底层 `buildSweep` 的 `mode=2` 是 `SetMode(gp_Dir)`（副法线），上游 `normal` 是 `SetMode(gp_Ax2)`（固定标架） | 随 **F-1** 一并补齐 `gp_Ax2` 模式，CQ 把 `normal` 映射到该模式 |
 | `planarCap` | `cad.planarCap` 或 `solidFromFaces` 扩展 | 上游无同名平面封口函数；字面平面封口可用现有 op 组合 | 见 **F-3**（A 组合；上游 `cap` 走 B `cad.fillSurface`） |
 | `solidFromFaces/shellFromFaces/solid/solidWithInner/addCavity` | `cad.solidFromFaces/sewAndSolidify/union/subtract` | `solidFromFaces`、`sew`、`sewAndSolidify`、`makeSolid`、`union`、`subtract` 都在 `cad` 符号表；`shellFromFaces`/`solidWithInner`/`addCavity` 不在 `cad`（其中 `addCavity` 当前在 CQ 本地用 `cut` 加壳组合，且 `test_addCavity__*` 已全部 **`ported`**） | **A**：缝壳→`cad.sew`→`cad.makeSolid`（= `shellFromFaces` 组合）或 `solidFromFaces`；带内壳实体→外环 `makeSolid`/`sewAndSolidify` 加内壳壳体组合（若 `makeSolid` 只收单壳，用布尔 `subtract` 构造腔体即可覆盖 cavity 语义）。不新增同名 op |
-| `faceFromPoints` | `cad.nonPlanarFace/faceOnSurface` | `nonPlanarFace` 和 `faceOnSurface` **都在符号表**（`makeNonPlanarFace` 是内核名不是 `cad` 符号） | **A**：直接调 `cad.nonPlanarFace`（C0 填充）；平面点阵/平面网格用 `faceFromWire`/`faceOnSurface` 薄适配 |
 | `faceMakePlane/faceMakeSplineApprox` | `cad.profile/nurbsSurface/surface` | `profile`、`nurbsSurface`、`surface`、`interpolateSurface` 均在符号表；`faceMakeSplineApprox` 需要点阵**逼近**成 Face，见 F-8 第二行 | 平面：A（`cad.faceFromWire`/`profile`）；SplineApprox：走 F-8 的 B+C（`cad.approximateSurface`） |
 | `parametricCurve/parametricSurface` | `cad.interpolateCurve/surface/nurbsSurface` | 见 F-8 第一、二行 | 采样插值走 A（`interpolateCurve`/`interpolateSurface`）；带 `DegMin/DegMax/smoothing` 的逼近走 F-8 的 B+C |
 | `splineFace` | `cad.surface/interpolateSurface` | 同上 | A 优先；`Face.makeSplineApprox` 精确参数语义走 `cad.approximateSurface`（F-8） |
@@ -430,7 +427,7 @@
 | **`approximateSurface`** | `approximateSurface(points: Vec3[][], options?: ApproximateSurfaceOptions): Shape` | O-6 `approximateSurface`（C） | 点网格 `GeomAPI_PointsToBSplineSurface`（`tolerance` 默认 1e-2，minDegree 默认 1，maxDegree 默认 3）+ `MakeFace` 成 Face；支持可选 `smoothing: [number, number, number]`；校验每行点数一致 |
 | **`fillSurface`** | `fillSurface(boundary: Shape \| Shape[], options?: FillSurfaceOptions): Shape` | 已有内核 `fillSurface` + O-8 `SetResolParam`/G1 参数核对 | 通用多约束填充（`supportEdges`/`supportFaces`/连续度 G0-G2/约束点/引导线）；把原来只在 `occt.*` 的能力提升到 `cad` 标准 op，JSDoc 写命名参数对象标准形态 |
 
-> 明确**不新增**的同名 op：`twistExtrude`（已有，只扩参）、`planarCap`（A 组合即可，不建新几何 op）、`spline`（已有 `interpolateCurve`）、`measureVolume`/`measureArea`（用 `volume`/`area`）、`clean`（CQ 薄适配映射到 `unifySameDomain`）、`consolidateWires`（状态机留 CQ）、`booleanOp`（用 `cad.boolean`）、`textOnPath`（先 A 组合验证，确有必要再单独立纯组合层 op）、`shellFromFaces`/`addCavity`（A 组合即可，CQ `addCavity` 已 ported）。
+> 明确**不新增**的同名 op：`twistExtrude`（已有，只扩参）、`planarCap`（A 组合即可，不建新几何 op）、`spline`（已有 `interpolateCurve`）、`measureVolume`/`measureArea`（用 `volume`/`area`）、`consolidateWires`（状态机留 CQ）、`booleanOp`（用 `cad.boolean`）、`textOnPath`（先 A 组合验证，确有必要再单独立纯组合层 op）、`shellFromFaces`/`addCavity`（A 组合即可，CQ `addCavity` 已 ported）。
 
 ### 6.2 faijs 现有 op 的参数/行为修正清单（向后兼容）
 
