@@ -177,7 +177,7 @@ Minimal repro:
 const seg = { kind: 'line', x1: 0, y1: 0 }
 ```
 
-Root cause: a segment is missing required fields for its `kind`, or carries unsupported fields. The diagnostic lists missing and unsupported fields separately; `check()` runs the same field check for statically resolvable contours. `clockwise` carries a dedicated hint: it was replaced by boolean `ccw` with inverted polarity, and switching `kind: 'arc'` to `centerAngleArc` alone is not enough.
+Root cause: a segment is missing required fields for its `kind`, or carries unsupported fields. The diagnostic lists missing and unsupported fields separately; `check()` runs the same field check for statically resolvable contours.
 
 Correct form: supply both endpoints for a line (`x1, y1, x2, y2`) or the exact fields required by the chosen arc/spline kind:
 

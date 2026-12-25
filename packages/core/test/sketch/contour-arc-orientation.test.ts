@@ -38,21 +38,21 @@ describe('arc orientation carry-through (2026-10-21)', () => {
     const fc = toFreeCadGeoms([cwArc])
     const cs = extractContours([...fc, { kind: 'line', x1: 30, y1: 0, x2: 0, y2: 0 }, { kind: 'line', x1: 0, y1: 0, x2: 20, y2: 0 }] as never[])
     expect(cs).toHaveLength(1)
-    const arcSeg = cs[0]!.segments.find((s) => s.kind === 'arc') as Extract<ContourSeg, { kind: 'arc' }>
-    expect(arcSeg.kind).toBe('arc')
+    const arcSeg = cs[0]!.segments.find((s) => s.kind === 'centerAngleArc') as Extract<ContourSeg, { kind: 'centerAngleArc' }>
+    expect(arcSeg.kind).toBe('centerAngleArc')
     expect(arcSeg.ccw).toBe(false)
-    // 端点顺序跟随 canonical 起点→终点（前段 (20,0) 接弧起点）。
-    expect(arcSeg.x1).toBeCloseTo(20, 6)
-    expect(arcSeg.y1).toBeCloseTo(0, 6)
-    expect(arcSeg.x2).toBeCloseTo(30, 6)
-    expect(arcSeg.y2).toBeCloseTo(0, 6)
+    // 端点由圆心与起止角重算，顺序跟随 canonical 起点→终点（前段 (20,0) 接弧起点）。
+    expect(arcSeg.cx + arcSeg.radius * Math.cos(arcSeg.startAngle)).toBeCloseTo(20, 6)
+    expect(arcSeg.cy + arcSeg.radius * Math.sin(arcSeg.startAngle)).toBeCloseTo(0, 6)
+    expect(arcSeg.cx + arcSeg.radius * Math.cos(arcSeg.endAngle)).toBeCloseTo(30, 6)
+    expect(arcSeg.cy + arcSeg.radius * Math.sin(arcSeg.endAngle)).toBeCloseTo(0, 6)
   })
 
   it('extractContours：CCW 弧（ccw:true）保持 ccw:true', () => {
     const fc = toFreeCadGeoms([ccwArc])
     const cs = extractContours([...fc, { kind: 'line', x1: 30, y1: 0, x2: 0, y2: 0 }, { kind: 'line', x1: 0, y1: 0, x2: 20, y2: 0 }] as never[])
     expect(cs).toHaveLength(1)
-    const arcSeg = cs[0]!.segments.find((s) => s.kind === 'arc') as Extract<ContourSeg, { kind: 'arc' }>
+    const arcSeg = cs[0]!.segments.find((s) => s.kind === 'centerAngleArc') as Extract<ContourSeg, { kind: 'centerAngleArc' }>
     expect(arcSeg.ccw).toBe(true)
   })
 
@@ -63,7 +63,7 @@ describe('arc orientation carry-through (2026-10-21)', () => {
       { kind: 'line', x1: 0, y1: 0, x2: 20, y2: 0 },
     ] as never[])
     expect(cs).toHaveLength(1)
-    const arcSeg = cs[0]!.segments.find((s) => s.kind === 'arc') as Extract<ContourSeg, { kind: 'arc' }>
+    const arcSeg = cs[0]!.segments.find((s) => s.kind === 'centerAngleArc') as Extract<ContourSeg, { kind: 'centerAngleArc' }>
     expect(arcSeg.ccw).toBe(true)
   })
 })

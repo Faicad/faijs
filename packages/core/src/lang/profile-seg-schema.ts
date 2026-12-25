@@ -7,7 +7,7 @@
 
 /** Supported segment kind names. */
 export const KNOWN_SEGMENT_KINDS: ReadonlySet<string> = new Set([
-  'line', 'arc', 'centerAngleArc', 'centerSweepArc', 'centerStartEndArc',
+  'line', 'centerAngleArc', 'centerSweepArc', 'centerStartEndArc',
   'threePointArc', 'radiusArc', 'sagittaArc', 'tangentArc', 'tangentRadiusArc',
   'spline', 'ellipse', 'hyperbola', 'parabola',
 ])
@@ -22,11 +22,6 @@ export interface ArcFieldRule {
 
 /** Field rules per arc-like kind (`line`, `spline`, `ellipse` etc. are not listed). */
 export const ARC_FIELD_RULES: Record<string, ArcFieldRule> = {
-  arc: {
-    required: ['cx', 'cy', 'radius', 'startAngle', 'endAngle', 'ccw'],
-    optional: ['x1', 'y1', 'x2', 'y2'],
-    booleans: ['ccw'],
-  },
   centerAngleArc: {
     required: ['cx', 'cy', 'radius', 'startAngle', 'endAngle', 'ccw'],
     booleans: ['ccw'],
@@ -103,17 +98,8 @@ export function checkProfileSegmentShape(seg: unknown, loopIndex: number, segInd
       parts.push(`unsupported field(s) for kind "${kind}": ${unsupported.join(', ')}`)
     }
     for (const key of unsupported) {
-      if (key === 'clockwise' || key === 'cww' || key === 'cw') {
-        hints.push(
-          `'clockwise' was replaced by boolean 'ccw' with INVERTED polarity (ccw: false corresponds to clockwise: true). ` +
-          `Changing kind "arc" to "centerAngleArc" alone is not enough; also provide cx, cy, radius, startAngle, endAngle (in radians).`,
-        )
-      }
       if (key === 'radius' && kind === 'centerStartEndArc') {
         hints.push('radius is derived from the endpoints and center: drop "radius" and keep cx, cy, x1, y1, x2, y2, direction')
-      }
-      if (key === 'clockwise' && kind !== 'arc') {
-        break
       }
     }
     const extraLine = unsupported.length > 0 || missing.length > 0

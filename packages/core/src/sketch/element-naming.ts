@@ -80,7 +80,7 @@ function sampleSeg(seg: ContourSeg, count = 9): Pt2[] {
         pts.push({ x: seg.x1 + (seg.x2 - seg.x1) * t, y: seg.y1 + (seg.y2 - seg.y1) * t })
       }
       return pts
-    case 'arc': {
+    case 'centerAngleArc': {
       const a0 = seg.ccw ? seg.startAngle : seg.endAngle
       const a1 = seg.ccw ? seg.endAngle : seg.startAngle
       let delta = a1 - a0

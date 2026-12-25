@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/compatibility.md
-compatibility.md: 85bdf4176691051db3ec8cfc98440e10845575c7
-compatibility.zh.md: 85a0ccc4eb5686ab99ffdc8aaef4b263b4379030
+compatibility.md: 29750b47f537fff84dd5b651de2ae3afc073f1f4
+compatibility.zh.md: d6dd6d276be7d8d414f1a86937290e7def71f329

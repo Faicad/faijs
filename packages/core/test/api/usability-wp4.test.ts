@@ -47,7 +47,7 @@ const sk = cad.profile({ contours: [{ segments: [
   { kind: 'line', x1: 0, y1: 0, x2: 0, y2: 30 },
   { kind: 'line', x1: 0, y1: 30, x2: 40, y2: 30 },
   { kind: 'line', x1: 40, y1: 30, x2: 40, y2: 0 },
-  { kind: 'arc', x1: 40, y1: 0, x2: 0, y2: 0, cx: 20, cy: 0, clockwise: false },
+  { kind: 'centerAngleArc', cx: 20, cy: 0, clockwise: false },
 ] }] })
 `)
     expect(r.ok).toBe(false)
@@ -58,7 +58,20 @@ const sk = cad.profile({ contours: [{ segments: [
     expect(err!.message).toContain('radius')
     expect(err!.message).toContain('unsupported field(s)')
     expect(err!.message).toContain('clockwise')
-    expect(err!.hint).toContain('INVERTED polarity')
+    expect(err!.hint).toBeUndefined()
+  })
+
+  it('removed segment kind "arc" is rejected by check and run', async () => {
+    const code = `
+const sk = cad.profile({ contours: [{ segments: [
+  { kind: 'arc', cx: 0, cy: 0, radius: 1, startAngle: 0, endAngle: 3.14, ccw: true },
+] }] })
+`
+    const r = checkCode(code)
+    expect(r.ok).toBe(false)
+    expect(r.errors.some((e) => e.code === 'E_PROFILE_SEG_UNKNOWN_KIND')).toBe(true)
+    const err = await runError(code)
+    expect((err as { code?: string }).code).toBe('E_PROFILE_SEG_UNKNOWN_KIND')
   })
 
   it('centerStartEndArc with extra radius reports unsupported field + required list + derived hint', () => {

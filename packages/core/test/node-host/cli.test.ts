@@ -979,16 +979,15 @@ describe('cliMain check: single line number and stage prefix (WP3.2)', () => {
 
   it('parse error prints "[parser] line N: ..." once, without "[parse] [parser]" or trailing "(line N)"', () => {
     // GOTCHA (two-value pin): before the fix the CLI printed
-    // `  [parse] [parser] line 1: contour 0 segment 0 (arc) missing required field(s) ... (line 1)`
+    // `  [parse] [parser] line 1: contour 0 segment 0 (centerAngleArc) missing required field(s) ... (line 1)`
     const code = `const sk = cad.profile({ contours: [{ segments: [
-  { kind: 'arc', x1: 40, y1: 0, x2: 0, y2: 0, cx: 20, cy: 0, clockwise: false },
+  { kind: 'centerAngleArc', cx: 20, cy: 0 },
 ] }] })`
     const stderr = checkStderr(code, 'wp3-2-parse-line.faijs')
     expect(stderr).toContain('[parser] line 1:')
     expect(stderr).toContain('missing required field(s)')
     expect(stderr).not.toContain('[parse] [parser]')
-    expect(stderr).not.toMatch(/required: cx, cy, radius, startAngle, endAngle, ccw, optional: x1, y1, x2, y2 \(line 1\)/)
-    expect(stderr).toContain("hint: 'clockwise' was replaced by boolean 'ccw'")
+    expect(stderr).not.toMatch(/required: cx, cy, radius, startAngle, endAngle, ccw \(line 1\)/)
   }, 90000)
 
   it('non-parse stage errors keep their stage tag', () => {

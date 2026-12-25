@@ -59,8 +59,6 @@ export type ParseErrorCode =
   | 'E_SKETCH_PATTERN_MODE'
   /** 2026-12-21：实体阵列（cad.pattern）未知模式，与运行时同码。 */
   | 'E_PATTERN_MODE'
-  /** 2026-12-16 (2.3): legacy profile segment `kind:'arc'` deprecation warning. */
-  | 'W_PROFILE_SEG_DEPRECATED_ARC'
   /** 2026-12-16 (P1-5): cad.setUnits 参数含未知字段/未知单位/维度不匹配。 */
   | 'E_UNITS_INVALID'
   /** 2026-12-16 (P1-5): cad.setUnits 重复/非顶层/位于首条建模语句之后/参数非字面量对象。 */

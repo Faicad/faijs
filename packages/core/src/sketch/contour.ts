@@ -20,17 +20,13 @@ import { evalBSpline, toSplineSeg, type BSplineCurveData } from './bspline.js';
 export type ContourSeg =
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
   | {
-      kind: 'arc';
+      kind: 'centerAngleArc';
       cx: number;
       cy: number;
       radius: number;
       startAngle: number;
       endAngle: number;
       ccw: boolean;
-      x1: number;
-      y1: number;
-      x2: number;
-      y2: number;
     }
   | {
       kind: 'spline';
@@ -133,9 +129,8 @@ function segEnds(g: FcstdSketchGeom): [ContourSeg, { x: number; y: number }, { x
       const ccw = (g as { ccw?: boolean }).ccw ?? true;
       return [
         {
-          kind: 'arc', cx: g.cx, cy: g.cy, radius,
+          kind: 'centerAngleArc', cx: g.cx, cy: g.cy, radius,
           startAngle, endAngle, ccw,
-          x1, y1, x2, y2,
         },
         { x: x1, y: y1 },
         { x: x2, y: y2 },
@@ -311,9 +306,8 @@ export function extractContours(geoms: FcstdSketchGeom[]): Contour[] {
     if (g.kind === 'circle' && radius !== undefined && radius > 0 && !g.construction) {
       contours.push({
         segments: [{
-          kind: 'arc', cx: g.cx, cy: g.cy, radius,
+          kind: 'centerAngleArc', cx: g.cx, cy: g.cy, radius,
           startAngle: 0, endAngle: Math.PI * 2, ccw: true,
-          x1: g.cx + radius, y1: g.cy, x2: g.cx + radius, y2: g.cy,
         }],
         closed: true,
       });
@@ -357,7 +351,7 @@ export function extractContours(geoms: FcstdSketchGeom[]): Contour[] {
 
 function reverseSeg(s: ContourSeg): ContourSeg {
   if (s.kind === 'line') return { kind: 'line', x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
-  if (s.kind === 'arc') return { ...s, startAngle: s.endAngle, endAngle: s.startAngle, ccw: !s.ccw, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
+  if (s.kind === 'centerAngleArc') return { ...s, startAngle: s.endAngle, endAngle: s.startAngle, ccw: !s.ccw };
   if (s.kind === 'spline') {
     // Reversing a NURBS segment: swap endpoints. The curve data itself is
     // not trivially reversible (requires knot reversal + weight reversal);

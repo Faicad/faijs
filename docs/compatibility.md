@@ -76,7 +76,6 @@ The shared plane-normalization helper is `api/internal/option-normalize.ts`; `dr
 | API / data | Canonical form | Compatibility form | Notes |
 |---|---|---|---|
 | `cad.revolve` axis point | `axisPoint` | `at` | Legacy key; `at` is an `[x,y,z]` array |
-| `cad.profile` arc segment | `kind: 'centerAngleArc'` / `'centerSweepArc'` / `'centerStartEndArc'` / `'threePointArc'`, etc. | legacy `kind: 'arc'` (`ProfileArcSeg`) | Legacy form supplies endpoints `x1,y1,x2,y2`, optionally `cx,cy,r,ccw`; conflicts or self-contradiction with the current arc types throw (`profile.ts`) |
 | `cad.profile` contours | `Blueprint` / `Blueprint[]` / contour array | polygon-ring array may be nested one level (outer contour + holes) | `flattenContours` / `toContourBlueprints` |
 | Sketch shape fields (`createSketch` and `beginSketch` share `normalizeShape`) | `w` / `d` / `r` / `rx` / `ry` / `n` / `a1` / `a0` / `cx` / `cy` | `width`/`x`/`xLen`→`w`; `depth`/`height`/`y`/`yLen`→`d`; `radius`→`r`; `radiusX`/`a`→`rx`; `radiusY`/`b`→`ry`; `sides`→`n`; `baseAngle`→`a1`; `startAngle`/`endAngle`→`a0`/`a1`; `at: [x,y]`→`cx`/`cy` | Different values for canonical and alias throw `E_SKETCHC_ALIAS_CONFLICT` |
 | Sketch hole | `mode: 's'` | `hole: true` | `hole:false` normalizes to undeclared `mode`; `hole:true` → `mode:'s'`; combining with a `mode` other than `'s'` throws `E_SKETCHC_ALIAS_CONFLICT` |

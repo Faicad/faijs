@@ -79,17 +79,13 @@ function openMixedChain(): ProfileSeg[] {
   return [
     { kind: 'line', x1: 0, y1: 0, x2: 0, y2: 20 },
     {
-      kind: 'arc',
+      kind: 'centerAngleArc',
       cx: 0,
       cy: 28,
       radius: 8,
       startAngle: -Math.PI / 2,
       endAngle: Math.PI / 2,
       ccw: true,
-      x1: 0,
-      y1: 20,
-      x2: 0,
-      y2: 36,
     },
     {
       kind: 'spline',

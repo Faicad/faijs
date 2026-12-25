@@ -36,7 +36,7 @@ import { evaluateCurve2d } from '../geometry2d/curve2d'
 import { profileSegToCurve } from '../geometry2d/adapt'
 import { Blueprint } from '../geometry2d/blueprint'
 import { ensureClosedBlueprint } from './internal/contour-closure'
-import { assertProfileParams, contourAnglesToRadians, type ProfileLoop } from './profile'
+import { assertProfileParams, type ProfileLoop } from './profile'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { normalizeUpToTarget, resolveUpToPlane, trimToPlane, type CutPlane } from './up-to'
 import { FaijsError, faijsError } from './faijs-error'
@@ -330,7 +330,6 @@ export const punchHole = defineOp({
   engines: ['occt'],
   brep(params: Record<string, unknown>) {
     assertProfileParams(params)
-    contourAnglesToRadians(params.contours)
     return buildPunchHole(getBrepApi(), params as unknown as PunchHoleParams)
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,

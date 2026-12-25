@@ -76,7 +76,6 @@
 | API / 数据 | 正式写法 | 兼容写法 | 说明 |
 |---|---|---|---|
 | `cad.revolve` 轴心 | `axisPoint` | `at` | 旧键；`at` 为 `[x,y,z]` 数组 |
-| `cad.profile` 圆弧段 | `kind: 'centerAngleArc'` / `'centerSweepArc'` / `'centerStartEndArc'` / `'threePointArc'` 等 | 旧 `kind: 'arc'`（`ProfileArcSeg`） | 旧形态给端点 `x1,y1,x2,y2`，可带 `cx,cy,r,ccw`；与当前弧类型冲突/自相矛盾时报错（`profile.ts`） |
 | `cad.profile` 轮廓 | `Blueprint` / `Blueprint[]` / 轮廓数组 | 多边形环数组可嵌套一层（外轮廓 + 孔） | `flattenContours` / `toContourBlueprints` |
 | 草图图元字段（`createSketch` 与 `beginSketch` 共用 `normalizeShape`） | `w` / `d` / `r` / `rx` / `ry` / `n` / `a1` / `a0` / `cx` / `cy` | `width`/`x`/`xLen`→`w`；`depth`/`height`/`y`/`yLen`→`d`；`radius`→`r`；`radiusX`/`a`→`rx`；`radiusY`/`b`→`ry`；`sides`→`n`；`baseAngle`→`a1`；`startAngle`/`endAngle`→`a0`/`a1`；`at: [x,y]`→`cx`/`cy` | 主名与别名数值不同报 `E_SKETCHC_ALIAS_CONFLICT` |
 | 草图挖孔 | `mode: 's'` | `hole: true` | `hole:false` 归一为未声明 `mode`；`hole:true` → `mode:'s'`；与非 `'s'` 的 `mode` 同给报 `E_SKETCHC_ALIAS_CONFLICT` |

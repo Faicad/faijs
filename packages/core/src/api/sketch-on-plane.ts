@@ -24,7 +24,7 @@ import { organiseBlueprints } from '../geometry2d/organise'
 import { ensureClosedBlueprints } from './internal/contour-closure'
 import type { Plane } from '../geometry2d/bridge/plane'
 import { assembleWire } from '../geometry2d/bridge/lift-on-plane'
-import { assertProfileParams, contourAnglesToRadians, toContourBlueprints, type DrawnContours, type ProfileLoop } from './profile'
+import { assertProfileParams, toContourBlueprints, type DrawnContours, type ProfileLoop } from './profile'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { resolvePlane, reportSketchFrame, planeSpecName, type PlaneSpec } from './internal/sketch-plane-spec'
 import { faijsError } from './faijs-error'
@@ -175,7 +175,6 @@ export const sketchOnPlane = defineOp({
 
   brep(params: Record<string, unknown>) {
     assertProfileParams(params)
-    contourAnglesToRadians(params.contours)
     return buildSketchOnPlaneWith(getBrepApi(), params as unknown as SketchOnPlaneParams)
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,

@@ -540,10 +540,10 @@ describe('sweep/loft 双引擎化 GOTCHA（方案 §7.7）', () => {
     // 弧角度是 ANGLE 槽位（脚本面基准单位 = 度），`* RADIAN` 保持内核原值不变。
     const circleSketch =
       'cad.profile({ contours: [{ segments: [ ' +
-      '{ kind: "arc", cx: 0, cy: 0, radius: 4, startAngle: 0*RADIAN, endAngle: 1.5707963267948966*RADIAN, ccw: true, x1: 4, y1: 0, x2: 0, y2: 4 }, ' +
-      '{ kind: "arc", cx: 0, cy: 0, radius: 4, startAngle: 1.5707963267948966*RADIAN, endAngle: 3.141592653589793*RADIAN, ccw: true, x1: 0, y1: 4, x2: -4, y2: 0 }, ' +
-      '{ kind: "arc", cx: 0, cy: 0, radius: 4, startAngle: 3.141592653589793*RADIAN, endAngle: 4.71238898038469*RADIAN, ccw: true, x1: -4, y1: 0, x2: 0, y2: -4 }, ' +
-      '{ kind: "arc", cx: 0, cy: 0, radius: 4, startAngle: 4.71238898038469*RADIAN, endAngle: 6.283185307179586*RADIAN, ccw: true, x1: 0, y1: -4, x2: 4, y2: 0 } ] }] })'
+      '{ kind: "centerAngleArc", cx: 0, cy: 0, radius: 4, startAngle: 0*RADIAN, endAngle: 1.5707963267948966*RADIAN, ccw: true }, ' +
+      '{ kind: "centerAngleArc", cx: 0, cy: 0, radius: 4, startAngle: 1.5707963267948966*RADIAN, endAngle: 3.141592653589793*RADIAN, ccw: true }, ' +
+      '{ kind: "centerAngleArc", cx: 0, cy: 0, radius: 4, startAngle: 3.141592653589793*RADIAN, endAngle: 4.71238898038469*RADIAN, ccw: true }, ' +
+      '{ kind: "centerAngleArc", cx: 0, cy: 0, radius: 4, startAngle: 4.71238898038469*RADIAN, endAngle: 6.283185307179586*RADIAN, ccw: true } ] }] })'
     const code =
       `let s0 = ${circleSketch}\n` +
       `let s1 = ${closedWire(3, 10)}\n` +

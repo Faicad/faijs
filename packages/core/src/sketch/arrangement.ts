@@ -277,15 +277,13 @@ function toContourSeg(e: AtomicEdge, forward: boolean): ContourSeg {
   const p = e.prim
   if (forward) {
     return {
-      kind: 'arc', cx: p.cx, cy: p.cy, radius: p.r,
+      kind: 'centerAngleArc', cx: p.cx, cy: p.cy, radius: p.r,
       startAngle: p.t0, endAngle: p.t1, ccw: true,
-      x1: e.a.x, y1: e.a.y, x2: e.b.x, y2: e.b.y,
     }
   }
   return {
-    kind: 'arc', cx: p.cx, cy: p.cy, radius: p.r,
+    kind: 'centerAngleArc', cx: p.cx, cy: p.cy, radius: p.r,
     startAngle: p.t1, endAngle: p.t0, ccw: false,
-    x1: e.b.x, y1: e.b.y, x2: e.a.x, y2: e.a.y,
   }
 }
 
@@ -299,7 +297,7 @@ function contourSignedArea(segs: ContourSeg[]): number {
   for (const s of segs) {
     if (s.kind === 'line') {
       area += 0.5 * (s.x1 * s.y2 - s.x2 * s.y1)
-    } else if (s.kind === 'arc') {
+    } else if (s.kind === 'centerAngleArc') {
       const a0 = s.ccw ? s.startAngle : s.endAngle
       const a1 = s.ccw ? s.endAngle : s.startAngle
       const delta = a1 - a0

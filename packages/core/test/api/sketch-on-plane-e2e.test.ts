@@ -151,7 +151,7 @@ describe('cad.sketchOnPlane placement e2e (E2, occt)', () => {
     // （整圆 = 2π）逐位不变 —— 因此轮廓字面量直接写在脚本里，不走 JSON.stringify。
     const result = await exec(
       `const part0 = cad.sketchOnPlane({ contours: [{ segments: [` +
-        `{ kind: 'arc', cx: 0, cy: 0, radius: ${r}, startAngle: 0*RADIAN, endAngle: ${2 * Math.PI}*RADIAN, ccw: true, x1: ${r}, y1: 0, x2: ${r}, y2: 0 }` +
+        `{ kind: 'centerAngleArc', cx: 0, cy: 0, radius: ${r }, startAngle: 0*RADIAN, endAngle: ${2 * Math.PI}*RADIAN, ccw: true }` +
         `] }], plane: { name: 'XY' } })\n` +
         `const part1 = cad.extrude(part0, [0, 0, 5])`,
     )

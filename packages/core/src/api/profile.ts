@@ -50,24 +50,6 @@ export interface ProfileLineSeg {
   y2: number
 }
 
-/**
- * 旧圆弧段（内部兼容别名，等价于 `centerAngleArc`）。
- * @deprecated 使用 `centerAngleArc`；仅保留用于兼容旧脚本。
- */
-export interface ProfileArcSeg {
-  kind: 'arc'
-  cx: number
-  cy: number
-  radius: number
-  startAngle: number
-  endAngle: number
-  ccw: boolean
-  x1?: number
-  y1?: number
-  x2?: number
-  y2?: number
-}
-
 /** 圆心 + 半径 + 起止角 + 旋向的圆弧段；角度字段为弧度。 */
 export interface ProfileCenterAngleArcSeg {
   kind: 'centerAngleArc'
@@ -158,9 +140,6 @@ export interface ProfileTangentRadiusArcSeg {
   sweepAngle: number
 }
 
-/** `centerAngleArc` 的兼容别名（旧脚本中的 `arc`）。 */
-export type ProfileLegacyArcSeg = ProfileArcSeg
-
 /**
  * 参数曲线段（NURBS 控制数据；`kind:'spline'` 同时承载 Bézier 与 B 样条 ——
  * Bézier 就是一条两端重节点钳制的 B 样条，两者同一份数据形态）。
@@ -237,7 +216,6 @@ export interface ProfileParabolaSeg {
 /** 一条有序 2D 轮廓段（直线、圆弧、参数曲线、椭圆、双曲线或抛物线）。 */
 export type ProfileSeg =
   | ProfileLineSeg
-  | ProfileArcSeg
   | ProfileCenterAngleArcSeg
   | ProfileCenterSweepArcSeg
   | ProfileCenterStartEndArcSeg
@@ -339,8 +317,8 @@ function isDrawnContour(v: unknown): v is Blueprint {
  * Why: an array-valued producer (`fai.repeated(...)` — one loop per pattern instance)
  * is the natural way to write "40 holes here", but a `contours` entry is one loop.
  * Accepting `contours: [plate, holes]` and flattening here keeps that ergonomics
- * without making any downstream consumer learn about nesting: `assertProfileParams`,
- * {@link contourAnglesToRadians} and {@link buildProfileShape} all call this first,
+ * without making any downstream consumer learn about nesting: `assertProfileParams`
+ * and {@link buildProfileShape} both call this first,
  * so there is exactly one place where nesting is legal.
  *
  * Only arrays are flattened (one level); a `ProfileLoop` / `Blueprint` object is
@@ -394,66 +372,6 @@ export function toContourBlueprints(rawContours: unknown): Blueprint[] {
         (loop?.segments ?? []).map((s) => profileSegToCurve(s as ProfileSegLike)),
       ),
   )
-}
-
-/**
- * 段环数据入口归一（2026-12-18: arc 角度字段已是弧度，不再换算）。
- *
- * 仍做两件事：legacy `arc` 端点一致性校验并归一为 `centerAngleArc`。
- * 只认段环数据形态（`{segments:[…]}`）；已绘制轮廓（`Blueprint`）原样放过。
- *
- * @param rawContours - 原始 contours（段环数据或 Blueprint 数组，可嵌套）。
- */
-export function contourAnglesToRadians(rawContours: unknown): void {
-  const contours = flattenContours(rawContours)
-  if (!Array.isArray(contours)) return
-  for (const loop of contours) {
-    if (!loop || typeof loop !== 'object') continue
-    const segments = (loop as ProfileLoop).segments
-    if (!Array.isArray(segments)) continue
-    for (let i = 0; i < segments.length; i++) {
-      const seg = segments[i] as ProfileSeg | undefined
-      if (!seg || typeof seg !== 'object') continue
-      if (seg.kind === 'arc') {
-        const arc = seg as ProfileArcSeg
-        const tol = 1e-6 * Math.max(1, Math.abs(arc.radius))
-        const sx = arc.cx + arc.radius * Math.cos(arc.startAngle)
-        const sy = arc.cy + arc.radius * Math.sin(arc.startAngle)
-        const ex = arc.cx + arc.radius * Math.cos(arc.endAngle)
-        const ey = arc.cy + arc.radius * Math.sin(arc.endAngle)
-        for (const [label, actual, expected] of [
-          ['x1', arc.x1, sx], ['y1', arc.y1, sy], ['x2', arc.x2, ex], ['y2', arc.y2, ey],
-        ] as const) {
-          if (actual !== undefined && Math.abs(actual - expected) > tol) {
-            throw new FaijsError(
-              'E_PROFILE_ARC_INCONSISTENT',
-              `legacy arc ${label}=${actual} does not match endpoint derived from center/angles (${expected})`,
-            )
-          }
-        }
-        // 运行时入口立即归一为 centerAngleArc，下游只认一套几何实现。
-        segments[i] = {
-          kind: 'centerAngleArc',
-          cx: arc.cx,
-          cy: arc.cy,
-          radius: arc.radius,
-          startAngle: arc.startAngle,
-          endAngle: arc.endAngle,
-          ccw: arc.ccw,
-        }
-        continue
-      }
-      if (seg.kind === 'centerAngleArc') {
-        continue
-      }
-      if (seg.kind === 'centerSweepArc') {
-        continue
-      }
-      if (seg.kind === 'tangentRadiusArc') {
-        // sweepAngle 已是弧度，无需换算
-      }
-    }
-  }
 }
 
 function validateProfileSegmentShape(seg: unknown, loopIndex: number, segIndex: number): void {
@@ -696,7 +614,7 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): Re
  * @qual ok
  * @name profile
  * @returns Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 线框（运行期 kind 为 `wire` / `edge`，多链为 `compound`）。
- * @param params.contours - 有序 2D 轮廓环（外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。每段 kind 可为：line；centerAngleArc / centerSweepArc / centerStartEndArc / threePointArc / radiusArc / sagittaArc / tangentArc / tangentRadiusArc / arc（兼容别名）；spline（NURBS 控制数据，first/last 为基曲线参数轴裁剪，省略即全曲线）；ellipse / hyperbola / parabola。STEP 端点/中段取证重建优先 threePointArc 或 centerStartEndArc({ fit: 'endpoints' })；纯参数化设计（已知圆心半径角度）用 centerAngleArc；已知两端点+圆心+行进方向用 centerStartEndArc（direction 缺省严格校验，半圆歧义报 E_PROFILE_ARC_DEGENERATE 并给 threePointArc 替换模板）；已知两端点+半径+左右侧用 radiusArc；已知圆上三点用 threePointArc。段数组可用纯表达式 .map 或顶层纯数据函数生成（块体箭头与箭头内 cad.* 调用不允许）。闭合后自交或重叠轮廓报 E_PROFILE_SELF_INTERSECT。type:ProfileLoop[]|Blueprint|Blueprint[] required:true
+ * @param params.contours - 有序 2D 轮廓环（外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。每段 kind 可为：line；centerAngleArc / centerSweepArc / centerStartEndArc / threePointArc / radiusArc / sagittaArc / tangentArc / tangentRadiusArc；spline（NURBS 控制数据，first/last 为基曲线参数轴裁剪，省略即全曲线）；ellipse / hyperbola / parabola。STEP 端点/中段取证重建优先 threePointArc 或 centerStartEndArc({ fit: 'endpoints' })；纯参数化设计（已知圆心半径角度）用 centerAngleArc；已知两端点+圆心+行进方向用 centerStartEndArc（direction 缺省严格校验，半圆歧义报 E_PROFILE_ARC_DEGENERATE 并给 threePointArc 替换模板）；已知两端点+半径+左右侧用 radiusArc；已知圆上三点用 threePointArc。段数组可用纯表达式 .map 或顶层纯数据函数生成（块体箭头与箭头内 cad.* 调用不允许）。闭合后自交或重叠轮廓报 E_PROFILE_SELF_INTERSECT。type:ProfileLoop[]|Blueprint|Blueprint[] required:true
  * @param params.as - 产物形态：'face'（默认）构面；'wire' 逐链交 wire（单链 1D 线框，多链 compound）。type:'face'|'wire' required:false
  * @param params.close - 构面时自动闭合轮廓：默认 false，首尾不重合抛 E_PROFILE_OPEN；true 时补一条首尾直线边并报 I_PROFILE_AUTO_CLOSED（仅当缺口 <= closeMaxGap）。type:boolean required:false
  * @param params.closeMaxGap - close:true 时可桥接的最大闭合缺口（mm，默认 0.001）；缺口更大会抛 E_PROFILE_OPEN 并提示补缺段或显式给大此值。type:number required:false
@@ -717,7 +635,6 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): Re
 export const profile = defineOp({
   brep(params: Record<string, unknown>) {
     assertProfileParams(params)
-    contourAnglesToRadians(params.contours)
     return buildProfileShape(params as unknown as ProfileParams)
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,

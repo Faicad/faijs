@@ -37,7 +37,7 @@ import { assembleWireOnFace, type FaceScaleMode } from '../geometry2d/bridge/on-
 import type { } from '../geometry2d/bridge/lift-on-plane'
 import { profileSegToCurve, type ProfileSegLike } from '../geometry2d/adapt'
 import { ensureClosedBlueprints } from './internal/contour-closure'
-import { assertProfileParams, contourAnglesToRadians,  type ProfileLoop } from './profile'
+import { assertProfileParams, type ProfileLoop } from './profile'
 import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { BrepUnsupportedError, getCurrentStmt, getBackends } from '../runtime-state'
 import { FaijsError } from './faijs-error'
@@ -253,7 +253,6 @@ export function buildSketchOnFaceWith(kernel: BrepEngineApi, params: SketchOnFac
 export const sketchOnFace = defineOp({
   brep(params: Record<string, unknown>) {
     assertProfileParams(params)
-    contourAnglesToRadians(params.contours)
     return buildSketchOnFaceWith(getOcctBrepApi(), params as unknown as SketchOnFaceParams)
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,

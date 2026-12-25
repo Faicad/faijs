@@ -72,7 +72,7 @@ function loopArea(geoms: SketchGeom[]): number {
   for (const s of contours[0]!.segments) {
     if (s.kind === 'line') {
       area += 0.5 * (s.x1 * s.y2 - s.x2 * s.y1)
-    } else if (s.kind === 'arc') {
+    } else if (s.kind === 'centerAngleArc') {
       const a0 = s.ccw ? s.startAngle : s.endAngle
       const a1 = s.ccw ? s.endAngle : s.startAngle
       const delta = a1 - a0

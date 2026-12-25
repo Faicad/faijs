@@ -88,28 +88,14 @@ describe('2.3 named arc kinds', () => {
     expect(a).toBeCloseTo(b, 9)
   }, 90_000)
 
-  it('legacy arc is accepted as centerAngleArc and warns once per file', async () => {
-    const legacy = `[
-      { kind: 'arc', cx: 0, cy: 0, radius: 1, startAngle: 180 * DEGREE, endAngle: 0 * DEGREE, ccw: false, x1: -1, y1: 0, x2: 1, y2: 0 },
+  it('rejects removed kind "arc" with E_PROFILE_SEG_UNKNOWN_KIND', async () => {
+    const removed = `[
+      { kind: 'arc', cx: 0, cy: 0, radius: 1, startAngle: 180 * DEGREE, endAngle: 0 * DEGREE, ccw: false },
       ${CLOSE},
     ]`
-    const r = await executeScript(
-      `let f = cad.profile({ contours: [{ segments: ${legacy} }] })
-       let g = cad.profile({ contours: [{ segments: ${legacy} }] })`,
-      { measure: true },
-    )
-    expect(r.failedAt).toBeUndefined()
-    const warnings = (r.diagnosticEntries ?? []).filter((e) => e.code === 'W_PROFILE_SEG_DEPRECATED_ARC')
-    expect(warnings).toHaveLength(1)
-    expect(await areaOf(legacy)).toBeCloseTo(Math.PI / 2, 5)
-  }, 90_000)
-
-  it('legacy arc inconsistent endpoints report E_PROFILE_ARC_INCONSISTENT', async () => {
-    const r = await runProfile(`[
-      { kind: 'arc', cx: 0, cy: 0, radius: 1, startAngle: 180 * DEGREE, endAngle: 0 * DEGREE, ccw: false, x1: -1, y1: 0, x2: 9, y2: 0 },
-      ${CLOSE},
-    ]`)
-    expect(r.failedAt?.code).toBe('E_PROFILE_ARC_INCONSISTENT')
+    const r = await runProfile(removed)
+    expect(r.failedAt?.code).toBe('E_PROFILE_SEG_UNKNOWN_KIND')
+    expect(r.failedAt?.message).toContain('centerAngleArc')
   }, 60_000)
 
   it('rejects unsupported field, missing field and unknown kind with dedicated codes', async () => {

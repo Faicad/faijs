@@ -13,10 +13,9 @@
  * 标注、STEP 导出（`ADVANCED_FACE` 圆柱面）全部退化。需要多边形时显式写
  * {@link polygonRing}，让近似成为作者的有意选择。
  *
- * 角度单位（与 `cad.profile` 的脚本面契约一致）：arc 的 `startAngle`/`endAngle`
- * 是**度**，op 入口经 `contourAnglesToRadians` 换成弧度；`ellipse`/`hyperbola`/
- * `parabola` 的 `angleXU` 与所有参数角是**弧度**（既有 CLI 契约）。本模块只做仿射
- * 变换，不改这套约定，但换算时严格按每个段自己的单位处理。
+ * 角度单位（与 `cad.profile` 的脚本面契约一致）：圆弧段的 `startAngle`/`endAngle`
+ * 以及 `ellipse`/`hyperbola`/`parabola` 的 `angleXU` 与所有参数角均为**弧度**。
+ * 本模块只做仿射变换，不改这套约定。
  *
  * @module
  */
@@ -352,9 +351,8 @@ function mapPoint(a: Affine, x: number, y: number): CPoint {
 /**
  * 深拷贝并变换一个段。
  *
- * 为什么必须深拷贝：`cad.profile` 的 `contourAnglesToRadians` 会**就地**改 arc 的
- * `startAngle`/`endAngle`；共享段对象会被换算多次（第二次把弧度再度当度），而且会
- * 污染调用方手里的 loop。阵列的每个实例因此都是独立副本。
+ * 为什么必须深拷贝：阵列的每个实例都持有独立段对象，避免共享引用导致一个实例
+ * 的后续变换污染另一个实例或调用方手里的 loop。
  *
  * 六种段的变换逐种精确（不是"能转的先转，转不了的重心平移"）：
  * - line：两端点；

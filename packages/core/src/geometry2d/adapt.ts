@@ -1,7 +1,7 @@
 /**
  * Adaptors from legacy profile-segment shapes to `Curve2dObj` (pure-data).
  *
- * faijs `cad.profile` historically fed its own `ProfileLineSeg`/`ProfileArcSeg`
+ * faijs `cad.profile` historically fed its own `ProfileLineSeg`/`ProfileSeg`
  * segment model directly into OCCT edge construction. To unify every 2D input on
  * the pure-2D `Geometry2dObj` base (plan F2), this module converts those segment
  * shapes into `Curve2dObj` without importing `api/` (the input types are declared
@@ -111,24 +111,6 @@ export interface ProfileTangentRadiusArcSegLike {
   sweepAngle: number
 }
 
-/**
- * 旧圆弧段 `kind:'arc'`：`centerAngleArc` 的内部兼容别名。
- * `x1/y1/x2/y2` 仅用于一致性校验，几何端点始终由圆心与角度重算。
- */
-export interface ProfileArcSegLike {
-  kind: 'arc'
-  cx: number
-  cy: number
-  radius: number
-  startAngle: number
-  endAngle: number
-  ccw: boolean
-  x1?: number
-  y1?: number
-  x2?: number
-  y2?: number
-}
-
 /** 新式圆弧段（八种构造方式）。 */
 export type ProfileNamedArcSegLike =
   | ProfileCenterAngleArcSegLike
@@ -228,7 +210,7 @@ export interface ProfileParabolaSegLike {
 }
 
 /** A profile segment: a line, an arc, a parametric spline, an ellipse, a hyperbola, or a parabola. */
-export type ProfileSegLike = ProfileLineSegLike | ProfileArcSegLike | ProfileNamedArcSegLike | ProfileSplineSegLike | ProfileEllipseSegLike | ProfileHyperbolaSegLike | ProfileParabolaSegLike
+export type ProfileSegLike = ProfileLineSegLike | ProfileNamedArcSegLike | ProfileSplineSegLike | ProfileEllipseSegLike | ProfileHyperbolaSegLike | ProfileParabolaSegLike
 
 const ARC_EPS = 1e-9
 
@@ -518,26 +500,6 @@ export function profileSegToCurve(seg: ProfileSegLike): Curve2dObj {
   if (seg.kind === 'sagittaArc') return sagittaArcCurve(seg)
   if (seg.kind === 'tangentArc') return tangentArcCurve(seg)
   if (seg.kind === 'tangentRadiusArc') return tangentRadiusArcCurve(seg)
-  if (seg.kind === 'arc') {
-    // 旧 arc：内部兼容别名，几何完全等价于 centerAngleArc；可选端点只做一致性校验。
-    const curve = centerArcCurve(seg.cx, seg.cy, seg.radius, seg.startAngle, seg.endAngle, seg.ccw)
-    const tol = 1e-6 * Math.max(1, seg.radius)
-    const sx = seg.cx + seg.radius * Math.cos(seg.startAngle)
-    const sy = seg.cy + seg.radius * Math.sin(seg.startAngle)
-    const ex = seg.cx + seg.radius * Math.cos(seg.endAngle)
-    const ey = seg.cy + seg.radius * Math.sin(seg.endAngle)
-    for (const [label, actual, expected] of [
-      ['x1', seg.x1, sx], ['y1', seg.y1, sy], ['x2', seg.x2, ex], ['y2', seg.y2, ey],
-    ] as const) {
-      if (actual !== undefined && Math.abs(actual - expected) > tol) {
-        throw codedProfileError(
-          'E_PROFILE_ARC_INCONSISTENT',
-          `legacy arc ${label}=${actual} does not match the endpoint derived from center/angles (${expected})`,
-        )
-      }
-    }
-    return curve
-  }
   if (seg.kind === 'ellipse') {
     // Phase 3 (G1-7): build a real ellipse curve. Full ellipse (sweep ≈ 2π)
     // is untrimmed; arc-of-ellipse is trimmed to [startAngle, endAngle].
