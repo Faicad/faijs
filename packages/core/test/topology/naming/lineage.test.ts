@@ -154,7 +154,7 @@ describe('N1：输入 Shape 查不到 PartName 必须报错（不许默认成链
       const err = e as LineageError
       expect(err.code).toBe('E_TOPO_UNTRACKED_INPUT')
       expect(err.stmt).toBe('s1')
-      expect(err.message).toContain('第 1 个输入') // 0-based index 1
+      expect(err.message).toContain('input Shape #1') // 0-based index 1
     }
   })
 

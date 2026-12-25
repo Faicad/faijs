@@ -31,7 +31,7 @@ import type { MeasureSpec, ShapeMeasurement } from '../runtime-state'
 import type { HostPorts, LibLoader } from '../cad-runtime/ports'
 import type { LibMeta } from '../cad-runtime/lib-decl'
 import { createNodePorts } from './index'
-import { measureTerminals, formatMeasurementRoster } from '../measurement/measure-roster'
+import { measureTerminals, formatMeasurementRoster, measurementRosterNotes } from '../measurement/measure-roster'
 import type { PartMeasurement } from '../measurement/measure-roster'
 import type { OpEffect } from '../api/internal/op-effect'
 import type { PlanInstance } from '../lang/plan-instances'
@@ -56,6 +56,7 @@ import type { BrepHandle, BrepSubShapeType } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { asPartName } from '../identity'
 import { symbolTableNames } from '../lang/symbol-table'
+import { HOF_WITH_CALLBACK } from '../lang/syntax-capabilities'
 import { projectView, projectSheet } from '../api/view'
 import { viewPolylines, DEFAULT_STEP_MM, DEFAULT_PROJECTION_SYSTEM, isOrthoView } from '../api/view/outline'
 import { PROJECTION_PLANES } from '../api/view/projectionPlanes'
@@ -320,6 +321,12 @@ export interface CliRunOptions {
   allParts?: boolean
   /** Opt-in runtime measurement snapshot (`--measure` / `--measure-all`). */
   measure?: { includeConsumed: boolean; spec?: MeasureSpec[] }
+  /** Linear deflection in mm for STL export triangulation (`--linear-deflection`). */
+  linearDeflection?: number
+  /** Angular deflection in radians for STL export triangulation (`--angular-deflection`). */
+  angularDeflection?: number
+  /** Verbose CLI output (expands collapsed info lines like hidden 2D terminals). */
+  verbose?: boolean
 }
 
 /** Result of the `check` (dry-run validation) command. */
@@ -341,6 +348,8 @@ export interface CliCheckResult {
   }>
   /** Non-fatal warnings reported during validation. */
   warnings: string[]
+  /** Non-blocking simplification tips derived from the script shape. */
+  hints?: string[]
   /** Static engine compatibility report (per-statement status + verdict). */
   engine?: import('../cad-runtime/engine-check').EngineCheckReport
   /** Structured entries aligned 1:1 with `warnings` (used by display-only quiet filtering). */
@@ -359,7 +368,7 @@ export interface CliCheckResult {
   script?: {
     statements: number
     callees: string[]
-    calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string }>
+    calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string; line?: number }>
   }
 }
 
@@ -382,6 +391,8 @@ export interface CliRunResult {
   measurements?: PartMeasurement[]
   /** 稳定格式的测量摘要（一行，`name 60×40×10/8v, …`；进 AI 上下文用）。 */
   roster?: string
+  /** 名册备注（如 `BV=no` 且 `W=ok` 的可读说明），CLI 在 parts 行后逐行打印。 */
+  rosterNotes?: string[]
   /**
    * 导出层的逐件说明（`Exported "part" -> a.stl` / `Ignored 2 terminal(s) …`）。
    * 与 `infos` 分开：这些是**结果**不是提示，CLI 打到 stdout（日志/流水线按行解析）。
@@ -443,8 +454,43 @@ export interface CliViewResult {
  */
 const ARRAY_METHOD_NAMES: ReadonlySet<string> = new Set([
   'push', 'pop', 'shift', 'unshift', 'splice', 'concat', 'join', 'reverse', 'sort',
-  'indexOf', 'lastIndexOf', 'includes', 'forEach', 'reduce', 'find', 'findIndex',
-])
+  'indexOf', 'lastIndexOf', 'includes', 'flat', 'flatMap', 'forEach', 'reduce', 'find', 'findIndex',
+].filter((n) => !HOF_WITH_CALLBACK.includes(n)))
+
+/**
+ * Non-blocking simplification tips: detect `const a = ...extrude(...)` followed
+ * immediately by a centered `alignTo(a, { z: ['center', 0] })` and suggest
+ * `extrude(sk, { length: ..., both: true })`.
+ * @param code - script source text.
+ * @returns tip strings (empty when no pattern matches).
+ */
+function checkSimplificationHints(code: string): string[] {
+  const lines = code.split(/\r?\n/)
+  const hints: string[] = []
+  const extrudeRe = /\b(?:const|let)\s+(\w+)\s*=\s*[^=\n]*\bextrude\s*\(/
+  for (let i = 0; i < lines.length; i++) {
+    const em = extrudeRe.exec(lines[i] ?? '')
+    if (!em) continue
+    const varName = em[1]!
+    // find next non-empty line (the immediately following statement)
+    let j = i + 1
+    while (j < lines.length && (lines[j] ?? '').trim() === '') j++
+    if (j >= lines.length) continue
+    const next = lines[j] ?? ''
+    const alignRe = new RegExp(
+      `\\b(?:const|let)\\s+\\w+\\s*=\\s*[^=\\n]*\\balignTo\\s*\\(\\s*${varName}\\s*,\\s*\\{[^}]*\\bz\\s*:\\s*\\[\\s*['"]center['"]\\s*,\\s*0\\s*\\]`,
+    )
+    if (!alignRe.test(next)) continue
+    // Avoid duplicate tips for repeated patterns
+    if (!hints.some((h) => h.includes('both: true'))) {
+      hints.push(
+        'Tip: extrude(sk, { length: ..., both: true }) centers the extrusion without alignTo; ' +
+        'for XZ +Y extrusion use plane \'ZX\' or mode: \'backward\'.',
+      )
+    }
+  }
+  return hints
+}
 
 /**
  * Run parse + schema + reference preflight (`runtime.check`) on a `.faijs`
@@ -506,7 +552,7 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
     // 例外：数组方法名（pts.push 等）虽也是 receiver 调用，但 I6 的诊断依赖它进入
     // 下面的 ARRAY_METHOD_NAMES 分支，故保留进 checked。
     // 兼容回退：老调用方/直接构造的 CheckResult 没有 calls 时，退回裸 callees（旧行为）。
-    const calls: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string }> =
+    const calls: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string; line?: number }> =
       result.script.calls ?? result.script.callees.map((callee) => ({ callee }))
     const checked = calls.filter((c) =>
       c.packageName === undefined && c.local !== true
@@ -519,19 +565,38 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
       // 于是报 "unknown op: cad.push" —— 这条消息把作者引向"是不是 op 拼错了"，
       // 而真实原因是**脚本语言不支持数组方法调用**（case8 RUN-LOG §3.9 第 10 条
       // 就是被这条消息耽误的）。数组方法名不可能与任何 cad op 重名，故按名字直判安全。
+      const callLine = calls.find((c) => c.callee === name && c.receiver !== undefined)?.line
+      const mutating = name === 'push' || name === 'pop' || name === 'shift' || name === 'unshift'
+        || name === 'splice' || name === 'reverse' || name === 'sort'
+      const arrayMsg = mutating
+        ? `script does not support array method calls (in-place mutation .${name}()): build the list as ONE array literal ` +
+          `(e.g. \`let pts = [[0,0,0], [10,0,0], ...]\`) or derive it with a pure-expression \`.map((p) => ({...}))\``
+        : name === 'map'
+          ? `script does not support chained array method calls (.map() inside another expression, line ${callLine ?? '?'}): ` +
+            `split it into its own assignment statement (e.g. \`const a = pts.map((p) => ({...}))\`) before using it`
+          : name === 'concat'
+            ? `script does not support array method calls (.concat()): write one array literal with spread ` +
+              `(e.g. \`const all = [...a, ...b]\`), or split chained calls into separate assignment statements`
+            : `script does not support array method calls (.${name}() at line ${callLine ?? '?'}): split it into its own ` +
+              `assignment statement or build the whole list as ONE array literal; pure-expression \`.map((p) => ({...}))\` is supported`
       errors.push({
         stage: 'symbol',
         message: ARRAY_METHOD_NAMES.has(name)
-          ? `script does not support array method calls (cad.${name}): the statement language ` +
-            `has no mutation of existing arrays. Write the whole point list as ONE array literal ` +
-            `(e.g. \`let pts = [[0,0,0], [10,0,0], ...]\`) instead of building it with ${name}().`
+          ? arrayMsg
           : `unknown op: cad.${name} is not in the cad namespace (host library not merged or op name misspelled)`,
-        line: undefined,
+        ...(callLine !== undefined ? { line: callLine } : {}),
         stmtId: undefined,
       })
     }
   }
-  const warnings = [...result.warnings]
+  // WP7 8.3(2): `chained statement` is a UI-host metadata notice; keep it in
+  // ExecutionResult data but never show it in CLI check output.
+  const chainNotices = new Set(
+    (result.warningEntries ?? []).filter((e) => e.code === 'W_CHAIN_STATEMENT').map((e) => e.message),
+  )
+  const warnings = result.warnings.filter(
+    (w) => !chainNotices.has(w) && !w.startsWith('chained statement: metadata invisible'),
+  )
   if (result.engine) {
     for (const st of result.engine.statements) {
       if (st.status === 'partial' || st.status === 'unknown') {
@@ -552,13 +617,15 @@ export function cliCheck(filePath: string, _opts?: CliCheckOptions): CliCheckRes
       }
     }
   }
+  const hints = checkSimplificationHints(code)
   return {
     ok: result.ok && errors.length === 0,
     errors,
     warnings,
+    ...(hints.length > 0 ? { hints } : {}),
     ...(result.engine !== undefined ? { engine: result.engine } : {}),
     ...(result.warningEntries !== undefined
-      ? { warningEntries: result.warningEntries.map((e) => ({ ...(e.code !== undefined ? { code: e.code } : {}), message: e.message })) }
+      ? { warningEntries: result.warningEntries.filter((e) => e.code !== 'W_CHAIN_STATEMENT').map((e) => ({ ...(e.code !== undefined ? { code: e.code } : {}), message: e.message })) }
       : {}),
     ...(result.instances !== undefined ? { instances: result.instances } : {}),
     ...(result.sketch !== undefined ? { sketch: result.sketch } : {}),
@@ -726,7 +793,13 @@ export async function cliRun(
     }), opts?.ports)),
     projectRoot,
   )
-  const runtime = createRuntime(ports, opts?.libs)
+  const tessellation = (opts?.linearDeflection !== undefined || opts?.angularDeflection !== undefined)
+    ? {
+        ...(opts?.linearDeflection !== undefined ? { linearDeflection: opts.linearDeflection } : {}),
+        ...(opts?.angularDeflection !== undefined ? { angularDeflection: opts.angularDeflection } : {}),
+      }
+    : undefined
+  const runtime = createRuntime(ports, opts?.libs, tessellation ? { tessellation } : undefined)
 
   // Execute（T5 后：direct 路径，源码文本直通执行）
   let execResult: Awaited<ReturnType<typeof runtime.execute>>
@@ -767,6 +840,7 @@ export async function cliRun(
     ...(execResult.consumedAt ? { consumedAt: execResult.consumedAt as ReadonlyMap<string, number> } : {}),
   })
   const roster = formatMeasurementRoster(measurements)
+  const rosterNotes = measurementRosterNotes(measurements)
 
   // P0-2: --expect-solids <n|any> — validate final output shapes before export;
   // on mismatch return a structured failure naming every solid's bbox / volume.
@@ -813,6 +887,7 @@ export async function cliRun(
       part: opts?.part,
       allParts: opts?.allParts,
       quiet: opts?.verboseOcct !== true,
+      ...(opts?.verbose === true ? { verbose: true } : {}),
     })
     // 运行时提示（如布尔减共面自动规避）随报告输出：并入成功路径的 infos，
     // 否则 execute 期收集的提示（execResult.infos）在成功导出时丢失。
@@ -821,6 +896,7 @@ export async function cliRun(
         ...exported,
         measurements,
         roster,
+        ...(rosterNotes.length > 0 ? { rosterNotes } : {}),
         effects: execResult.effects,
         infos: [...(displayInfos(execResult.infos) ?? []), ...(exported.infos ?? [])],
         ...(measurementSnapshot !== undefined ? { measurementSnapshot } : {}),
@@ -830,6 +906,7 @@ export async function cliRun(
       ...exported,
       measurements,
       roster,
+      ...(rosterNotes.length > 0 ? { rosterNotes } : {}),
       effects: execResult.effects,
       ...(measurementSnapshot !== undefined ? { measurementSnapshot } : {}),
     }
@@ -839,6 +916,7 @@ export async function cliRun(
       error: `Export failed: ${String((e as Error)?.message ?? e)}`,
       measurements,
       roster,
+      ...(rosterNotes.length > 0 ? { rosterNotes } : {}),
       infos: displayInfos(execResult.infos),
       ...(measurementSnapshot !== undefined ? { measurementSnapshot } : {}),
     }
@@ -958,6 +1036,8 @@ interface ExportSelectOptions {
   allParts?: boolean
   /** OCCT 导出静默（缺省 true；--verbose-occt 传 false）。 */
   quiet?: boolean
+  /** 展开被折叠的信息行（--verbose）。 */
+  verbose?: boolean
 }
 
 /** `outPath` 是否目录形式（以 `/` 或 `\` 结尾）。 */
@@ -1063,10 +1143,17 @@ async function exportExecutionResult(
     .filter((t) => t.hidden === true && t.hiddenSource === 'implicit')
     .map((t) => String(t.meta?.name ?? t.id))
   if (implicitHiddenNames.length > 0) {
-    solidInfos.push(
-      `Hidden ${implicitHiddenNames.length} intermediate 2D terminal(s) absorbed by a solid: ${implicitHiddenNames.join(', ')}` +
-        ' (pass --include-2d to export them with the solids)',
-    )
+    if (select.verbose === true) {
+      solidInfos.push(
+        `Hidden ${implicitHiddenNames.length} intermediate 2D terminal(s) absorbed by a solid: ${implicitHiddenNames.join(', ')}` +
+          ' (pass --include-2d to export them with the solids)',
+      )
+    } else {
+      solidInfos.push(
+        `info: ${implicitHiddenNames.length} intermediate 2D profile absorbed by a solid ` +
+          '(pass --verbose to list them or --include-2d to export them)',
+      )
+    }
   }
 
   // ── 3MF 单文件装配导出 ──：3MF 是多对象容器，与 STL（逐终端分文件）不同，
@@ -1737,6 +1824,12 @@ export function parseArgs(argv: string[]): {
   engine?: string
   /** --strict: treat partial/unknown engine findings as errors. */
   strict?: boolean
+  /** --linear-deflection <mm>: STL export linear deflection (validated in cliMain). */
+  linearDeflectionRaw?: string
+  /** --angular-deflection <rad>: STL export angular deflection (validated in cliMain). */
+  angularDeflectionRaw?: string
+  /** --verbose: expand collapsed informational lines in run output. */
+  verbose?: boolean
 } {
   const args = argv.slice(2) // skip node + script
   if (args.length === 0) return { command: null }
@@ -1776,6 +1869,9 @@ export function parseArgs(argv: string[]): {
   let expectSolids: number | 'any' | undefined
   let engine: string | undefined
   let strict: boolean | undefined
+  let linearDeflectionRaw: string | undefined
+  let angularDeflectionRaw: string | undefined
+  let verbose: boolean | undefined
 
   for (let i = 1; i < args.length; i++) {
     const arg = args[i]
@@ -1814,6 +1910,12 @@ export function parseArgs(argv: string[]): {
       engine = args[++i]
     } else if (arg === '--strict') {
       strict = true
+    } else if (arg === '--linear-deflection') {
+      linearDeflectionRaw = args[++i]
+    } else if (arg === '--angular-deflection') {
+      angularDeflectionRaw = args[++i]
+    } else if (arg === '--verbose') {
+      verbose = true
     } else if (arg === '--assets') {
       assetsDir = args[++i]
     } else if (arg === '--fonts') {
@@ -1863,6 +1965,7 @@ export function parseArgs(argv: string[]): {
     includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
     strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation, compoundBoolean,
     quietWarnings, verboseOcct, expectSolids, engine, strict,
+    linearDeflectionRaw, angularDeflectionRaw, verbose,
   }
 }
 
@@ -1894,6 +1997,7 @@ export async function cliMain(
     includeHidden, include2D, allParts, measureFlag, measureAllFlag, measureSpecRaw, measureSpecMissing,
     strictTopology, jsonOut, poseMode, freeAxisText, pivotText, locateTopology, booleanPerturbation, compoundBoolean,
     quietWarnings, verboseOcct, expectSolids, engine, strict,
+    linearDeflectionRaw, angularDeflectionRaw, verbose,
   } = parseArgs(argv)
 
   if (!command) {
@@ -1917,6 +2021,9 @@ export async function cliMain(
     process.stderr.write('  --project-root <dir>      Project root for relative .faijs imports\n')
     process.stderr.write('  --include-hidden          (run) also export hidden terminals (keep/keepHidden sources; default off)\n')
     process.stderr.write('  --include-2d              (run) also export 2D-only terminals as STEP (edge/face sets; default off)\n')
+    process.stderr.write('  --linear-deflection <mm>  (run) STL export linear deflection in mm\n')
+    process.stderr.write('  --angular-deflection <rad> (run) STL export angular deflection in radians\n')
+    process.stderr.write('  --verbose                 (run) expand collapsed informational lines\n')
     process.stderr.write('  --part <name>             (run/view/outline) export/project this terminal only (default: run writes last solid)\n')
     process.stderr.write('  --all-parts               (run) write every terminal as <out>_<i>_<name>.<ext> (old behavior)\n')
     process.stderr.write('  --measure                 (run) include unconsumed measurement snapshot\n')
@@ -1970,7 +2077,13 @@ export async function cliMain(
       process.stdout.write(`✓ ${filePath}: OK\n`)
       if (result.script) {
         process.stdout.write(`  statements: ${result.script.statements}\n`)
-        process.stdout.write(`  callees: ${result.script.callees.join(', ')}\n`)
+        const displayedCallees = [
+          ...new Set(
+            (result.script.calls ?? result.script.callees.map((callee) => ({ callee })))
+              .map((c) => c.callee),
+          ),
+        ]
+        process.stdout.write(`  callees: ${displayedCallees.join(', ')}\n`)
       }
       // P3：实例计数行（statement 顺序；dynamic 条目打 `×?`）。只追加，不改既有行。
       if (result.instances && result.instances.length > 0) {
@@ -1985,6 +2098,9 @@ export async function cliMain(
       }
       // 警告不再静默（2026-12-04）：裸数字（缺单位）等只警告不阻断的判据，必须能被
       // 看见——`✓ OK` 却不打印警告，等于把「裸数字全部警告」这条口径白改了。
+      if (result.hints && result.hints.length > 0) {
+        for (const h of result.hints) process.stdout.write(`  ${h}\n`)
+      }
       const displayWarnings = result.warnings.filter((_w, i) =>
         !isQuietWarning(result.warningEntries?.[i]?.code, quietWarnings))
       if (displayWarnings.length > 0) {
@@ -2018,6 +2134,24 @@ export async function cliMain(
       process.stderr.write('Error: --measure-spec requires --measure or --measure-all\n')
       return 2
     }
+    let linearDeflection: number | undefined
+    let angularDeflection: number | undefined
+    if (linearDeflectionRaw !== undefined) {
+      const v = Number(linearDeflectionRaw)
+      if (!Number.isFinite(v) || v <= 0) {
+        process.stderr.write('Error: --linear-deflection requires a positive finite number (mm)\n')
+        return 2
+      }
+      linearDeflection = v
+    }
+    if (angularDeflectionRaw !== undefined) {
+      const v = Number(angularDeflectionRaw)
+      if (!Number.isFinite(v) || v <= 0) {
+        process.stderr.write('Error: --angular-deflection requires a positive finite number (rad)\n')
+        return 2
+      }
+      angularDeflection = v
+    }
     let measureOpt: { includeConsumed: boolean; spec?: MeasureSpec[] } | undefined
     if (measureFlag || measureAllFlag) {
       if (measureSpecRaw !== undefined) {
@@ -2047,6 +2181,9 @@ export async function cliMain(
         ...(quietWarnings ? { quietWarnings } : {}),
         ...(verboseOcct ? { verboseOcct } : {}),
         ...(expectSolids !== undefined ? { expectSolids } : {}),
+        ...(linearDeflection !== undefined ? { linearDeflection } : {}),
+        ...(angularDeflection !== undefined ? { angularDeflection } : {}),
+        ...(verbose ? { verbose } : {}),
       })
     } catch (err) {
       const e = err as { message?: string; hint?: string }
@@ -2063,6 +2200,7 @@ export async function cliMain(
       for (const line of result.exportLines ?? []) process.stdout.write(`  ${line}\n`)
       // 测量摘要（F5）：执行完主动给，不再由 AI 猜尺寸/拓扑。
       if (result.roster) process.stdout.write(`  parts: ${result.roster}\n`)
+      for (const note of result.rosterNotes ?? []) process.stdout.write(`  ${note}\n`)
       if (result.measurementSnapshot && result.measurementSnapshot.length > 0) {
         process.stdout.write('  measurement snapshot:\n')
         for (const m of result.measurementSnapshot) {
@@ -2074,16 +2212,21 @@ export async function cliMain(
       if (ops) process.stdout.write(`  ops: ${ops}\n`)
       if (result.infos && result.infos.length > 0) {
         for (const info of result.infos) {
-          process.stderr.write(`  ℹ ${info}\n`)
+          process.stderr.write(info.startsWith('[consume-rule:warn]')
+            ? `  [warning] ${info}\n`
+            : `  ℹ ${info}\n`)
         }
       }
       return 0
     } else {
       process.stderr.write(`✗ ${filePath}: ${result.error}\n`)
       if (result.roster) process.stderr.write(`  parts: ${result.roster}\n`)
+      for (const note of result.rosterNotes ?? []) process.stderr.write(`  ${note}\n`)
       if (result.infos && result.infos.length > 0) {
         for (const info of result.infos) {
-          process.stderr.write(`  ℹ ${info}\n`)
+          process.stderr.write(info.startsWith('[consume-rule:warn]')
+            ? `  [warning] ${info}\n`
+            : `  ℹ ${info}\n`)
         }
       }
       return 1

@@ -132,7 +132,7 @@ let f = cad.fillet(cad.box(10, 10, 10), 1, { edges: '>Z' })
 const p = cad.profile({ contours: [{ segments: [{ kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 }] }] })
 ```
 
-根因：轮廓间隙超过闭合阈值。错误带轮廓/段号、间隙值与修复提示。`snapTolerance` 仅是相邻 line 端点的位移预算（<= 1e-6 mm），吸附后残余间隙仍须 <= 1e-7 mm；两侧都是参数弧时不吸附。
+根因：轮廓间隙超过闭合阈值。错误带轮廓/段号、间隙值与修复提示。`snapTolerance` 是相邻 line 端点与弧-弧接头的位移预算（<= 1e-6 mm；后一段参数弧按 `fit: 'endpoints'` 投影）；吸附后残余间隙仍须 <= 1e-7 mm。`close: true` 只桥接不超过 `closeMaxGap`（mm，默认 `0.001`）的数值缺口，更大缺口抛 `E_PROFILE_OPEN`；相邻段方向写反会被直接点出。
 
 正确写法：显式闭合，或在报错位置补修复段（`threePointArc` / `centerStartEndArc({ fit: 'endpoints' })`）：
 
@@ -177,6 +177,88 @@ const arc = { kind: 'threePointArc', x1: 1, y1: 0, x2: 0, y2: 1, x3: -1, y3: 0 }
 const seg = { kind: 'line', x1: 0, y1: 0 }
 ```
 
-根因：某段缺少该 `kind` 必需字段。
+根因：某段缺少该 `kind` 必需字段，或携带了不支持的字段。诊断会把缺失项与不支持项分段列出；`check()` 对静态可解析的轮廓跑同一套字段校验。`clockwise` 有专属提示：它已被布尔字段 `ccw` 取代且极性相反，仅把 `kind: 'arc'` 改成 `centerAngleArc` 还不够。
 
-正确写法：line 提供两个端点（`x1, y1, x2, y2`），弧/spline 按对应段型提供精确字段。
+正确写法：line 提供两个端点（`x1, y1, x2, y2`），弧/spline 按对应段型提供精确字段：
+
+```js
+const seg = { kind: 'centerAngleArc', cx: 0, cy: 0, radius: 10, startAngle: 0, endAngle: Math.PI, ccw: true }
+```
+
+## E_PROFILE_SELF_INTERSECT
+
+最小复现：
+
+```js
+const p = cad.profile({ contours: [{ segments: [
+  { kind: 'line', x1: 0, y1: 0, x2: 20, y2: 20 },
+  { kind: 'line', x1: 20, y1: 20, x2: 0, y2: 20 },
+  { kind: 'line', x1: 0, y1: 20, x2: 20, y2: 0 },
+  { kind: 'line', x1: 20, y1: 0, x2: 0, y2: 0 },
+] }] })
+```
+
+根因：闭合轮廓自交或含重叠/重复段；挤出这种轮廓可能静默产出 `V=0.00` 或错误体积。非相邻段的横截相交会被拒绝；相邻段共享接头端点合法，合法优弧本身不误伤。`check()` 对纯直线字面量轮廓提前报错并带源码行号；其它情况在 `run` 拦截。
+
+正确写法：按错误给出的段索引与交点修正环顺序、弧侧（`ccw`/`direction`，或把 `threePointArc` 中点放到预期一侧），或删掉重复段：
+
+```js
+const p = cad.profile({ contours: [{ segments: [
+  { kind: 'line', x1: 0, y1: 0, x2: 20, y2: 0 },
+  { kind: 'line', x1: 20, y1: 0, x2: 20, y2: 20 },
+  { kind: 'line', x1: 20, y1: 20, x2: 0, y2: 20 },
+  { kind: 'line', x1: 0, y1: 20, x2: 0, y2: 0 },
+] }] })
+```
+
+## E_PROFILE_ARC_DEGENERATE
+
+最小复现：
+
+```js
+const loop = { segments: [{ kind: 'centerStartEndArc', cx: 0, cy: 0, x1: 10, y1: 0, x2: -10, y2: 0, direction: 'short' }] }
+```
+
+根因：两端点恰为直径两端（半圆），`short` / `long` 有歧义。错误附带可直接替换的 `threePointArc` 修复模板，弧中点落在圆上。
+
+正确写法：替换为给出的 `threePointArc` 模板，或显式写 `direction: 'ccw' | 'cw'` / `ccw: true | false`：
+
+```js
+const arc = { kind: 'threePointArc', x1: 10, y1: 0, xm: 0, ym: 10, x2: -10, y2: 0 }
+```
+
+## E_EXTRUDE_UNKNOWN_OPTION
+
+最小复现：
+
+```js
+let sk = cad.profile({ contours: [{ segments: [{ kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 }, { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 10 }, { kind: 'line', x1: 10, y1: 10, x2: 0, y2: 10 }, { kind: 'line', x1: 0, y1: 10, x2: 0, y2: 0 }] }] })
+let s = cad.extrude(sk, { amount: 5 })
+```
+
+根因：给 `extrude` 传了未知且非 undefined 的选项键；`check()` 与 `run` 都会在读取 `length` 得到 `undefined` 之前报错。hint 会给出最接近的合法键（`amount` → `length`）。
+
+正确写法：使用文档中的选项名，例如 `length`、`both: true` 或 `through: true`：
+
+```js
+let sk = cad.profile({ contours: [{ segments: [{ kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 }, { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 10 }, { kind: 'line', x1: 10, y1: 10, x2: 0, y2: 10 }, { kind: 'line', x1: 0, y1: 10, x2: 0, y2: 0 }] }] })
+let s = cad.extrude(sk, { length: 5 * MM })
+```
+
+## E_DIM_DIVIDE_BY_UNIT
+
+最小复现：
+
+```js
+let ratio = (10 + 2) / (4 * MM)
+```
+
+根因：规则只拒绝确证为裸数除以带量纲值。被除数量纲未知（如含 `Math.sin` 的推导链）时放行；`length / length` 比值合法通过。
+
+正确写法：让两侧同为带量纲值并把比值当作无量纲数，或给被除数保留单位：
+
+```js
+const a = 10 * MM
+const b = a * Math.sin(0.5)
+const ratio = (b + a) / a
+```

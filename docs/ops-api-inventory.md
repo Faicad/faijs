@@ -199,8 +199,9 @@ let f = cad.beginSketch('XY').rect(60, 40).circle(5, { hole: true }).extrude(10)
 ```js
 const part0 = cad.box(10 * MM, 20 * MM, 30 * MM)
 const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { pnt: [15 * MM, 10 * MM, 0], segments: 64 })
-标准签名：`box(width: number, depth: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape`。
-落位：`pnt` 是**最小角点**，与 FreeCAD `Part.makeBox` 一致；brep 与 mesh 两条链路的顶点坐标逐点相同。
+const slotTool = cad.box({ from: [0 * MM, -0.1 * MM, -10 * MM], to: [10 * MM, 0.76 * MM, 10 * MM] })
+标准签名：`box(width: number, depth: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape` 或 `box({ from: [x0,y0,z0], to: [x1,y1,z1], segments?: number }): Shape`。
+落位：`pnt` 是**最小角点**（非中心），与 FreeCAD `Part.makeBox` 一致；brep 与 mesh 两条链路的顶点坐标逐点相同。`{ from, to }` 直接写边界区间，无需心算 pnt + size。
 裸数字只警告并按基本单位（mm）读；建议长度写 `* MM` 单位字面量。
 要居中或把底面贴到某个高度，用 cad.alignTo（一条表达式，不必手算 pnt）：
 cad.alignTo(cad.box(10 * MM, 20 * MM, 30 * MM), { x: ['center', 0], y: ['center', 0], z: ['min', 0] })
@@ -211,8 +212,10 @@ cad.alignTo(cad.box(10 * MM, 20 * MM, 30 * MM), { x: ['center', 0], y: ['center'
 | `width` | `number` | ✅ | — | X 方向边长（mm） |
 | `depth` | `number` | ✅ | — | Y 方向边长（mm） |
 | `height` | `number` | ✅ | — | Z 方向边长（mm） |
-| `pnt` | `[x,y,z] 可选` |  | — | 尾参选项对象 `{ pnt?: [number, number, number]; segments?: number }` 中的最小角点位置（mm），缺省 [0,0,0]：裸调包围盒为 0..width / 0..depth / 0..height。外层必须写 `{ pnt: [x, y, z] }`（不是 `pnt[...]`） |
-| `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
+| `pnt` | `[x,y,z] 可选` |  | — | 尾参选项对象 `{ pnt?: [number, number, number]; segments?: number }` 中的位置（mm），缺省 [0,0,0]：**pnt 是最小角点（非中心）**，裸调包围盒为 0..width / 0..depth / 0..height。外层必须写 `{ pnt: [x, y, z] }`（不是 `pnt[...]`）。中心定位请用 `{ from, to }` 或 `alignTo` |
+| `from` | `[x,y,z] 可选` |  | — | 边界区间最小值角点 `[x0, y0, z0]`（mm），与 `to` 配对使用 `box({ from, to, segments? })`；不可与 width/depth/height/pnt 同给；from 每个分量必须 <= to |
+| `to` | `[x,y,z] 可选` |  | — | 边界区间最大值角点 `[x1, y1, z1]`（mm），与 `from` 配对使用；`from[i] > to[i]` 报 E_BOX_INVERTED_BOUNDS |
+| `segments` | `number` |  | 64（= brepjs standard 等效） | 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由 --linear-deflection / --angular-deflection 或全局 tessellation 决定） |
 
 **同步**。Shape 长方体几何，可作为后续 op 的输入。
 
@@ -254,7 +257,7 @@ const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
 | `height` | `number` | ✅ | — | 高度（mm），沿 +Z 轴 |
 | `pnt` | `[x,y,z] 可选` |  | — | 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height。外层写 `{ pnt: [x, y, z] }` |
 | `dir` | `[x,y,z] 可选` |  | — | 轴向（缺省 [0,0,1]），从底面圆心出发 |
-| `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
+| `segments` | `number` |  | 64（= brepjs standard 等效） | 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由全局 tessellation 决定） |
 
 **同步**。Shape 圆锥体几何，可作为后续 op 的输入。
 
@@ -398,7 +401,8 @@ constraints: [{ kind:'horizontal', of: { tag:'bottom' } }, { kind:'length', of: 
 ```js
 const c0 = cad.cylinder(5, 40)
 const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
-标准签名：`cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape`。
+const holeTool = cad.cylinder(2 * MM, { from: [5 * MM, -32.4 * MM, 0], to: [5 * MM, -27.4 * MM, 0] })
+标准签名：`cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape`（位置/轴向构造）或 `cylinder(radius: number, { from: [x0,y0,z0], to: [x1,y1,z1], segments?: number }): Shape`（轴线两端点构造，替代 cylinder → rotate → alignTo 三步链）。
 落位：`pnt` 是底面轴心，`dir` 是轴向（缺省 +Z）。
 ```
 
@@ -408,7 +412,9 @@ const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
 | `height` | `number` | ✅ | — | 高度（mm），沿 +Z 轴 |
 | `pnt` | `[x,y,z] 可选` |  | — | 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius, ±radius, 0..height。外层写 `{ pnt: [x, y, z] }` |
 | `dir` | `[x,y,z] 可选` |  | — | 轴向（缺省 [0,0,1]），从底面圆心出发 |
-| `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响三角化） |
+| `from` | `[x,y,z] 可选` |  | — | 轴线起点 `[x0, y0, z0]`（底面圆心，mm），与 `to` 配对使用 `cylinder(radius, { from, to, segments? })`（自动求出 dir 与 height）；不可与 height/dir/pnt 同给 |
+| `to` | `[x,y,z] 可选` |  | — | 轴线终点 `[x1, y1, z1]`（顶面圆心，mm），与 `from` 配对使用；两点重合报 E_CYLINDER_ZERO_AXIS |
+| `segments` | `number` |  | 64（= brepjs standard 等效） | 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由 --linear-deflection / --angular-deflection 或全局 tessellation 决定） |
 
 **同步**。Shape 圆柱体几何，可作为后续 op 的输入。
 
@@ -917,10 +923,11 @@ const f = cad.profile({ contours: [loop] })
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `contours` | `ProfileLoop[]|Blueprint|Blueprint[]` | ✅ | 'strict' 保持等距校验。type:ProfileLoop[]|Blueprint|Blueprint[] required:true | 有序 2D 轮廓环（外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。每段 kind 可为：line；centerAngleArc / centerSweepArc / centerStartEndArc / threePointArc / radiusArc / sagittaArc / tangentArc / tangentRadiusArc / arc（兼容别名）；spline（NURBS 控制数据，first/last 为基曲线参数轴裁剪，省略即全曲线）；ellipse / hyperbola / parabola。STEP 端点/中段取证重建优先 threePointArc 或 centerStartEndArc({ fit: 'endpoints' })；纯参数化设计（已知圆心半径角度）用 centerAngleArc；centerStartEndArc 的 fit |
+| `contours` | `ProfileLoop[]|Blueprint|Blueprint[]` | ✅ | — | 有序 2D 轮廓环（外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。每段 kind 可为：line；centerAngleArc / centerSweepArc / centerStartEndArc / threePointArc / radiusArc / sagittaArc / tangentArc / tangentRadiusArc / arc（兼容别名）；spline（NURBS 控制数据，first/last 为基曲线参数轴裁剪，省略即全曲线）；ellipse / hyperbola / parabola。STEP 端点/中段取证重建优先 threePointArc 或 centerStartEndArc({ fit: 'endpoints' })；纯参数化设计（已知圆心半径角度）用 centerAngleArc；已知两端点+圆心+行进方向用 centerStartEndArc（direction 缺省严格校验，半圆歧义报 E_PROFILE_ARC_DEGENERATE 并给 threePointArc 替换模板）；已知两端点+半径+左右侧用 radiusArc；已知圆上三点用 threePointArc。段数组可用纯表达式 .map 或顶层纯数据函数生成（块体箭头与箭头内 cad.* 调用不允许）。闭合后自交或重叠轮廓报 E_PROFILE_SELF_INTERSECT |
 | `as` | `'face'|'wire'` |  | ）构面；'wire' 逐链交 wire（单链 1D 线框，多链 compound）。type:'face'|'wire' required:false | 产物形态：'face'（ |
-| `close` | `boolean` |  | false，首尾不重合抛 E_PROFILE_OPEN；true 时补一条首尾直线边并报 I_PROFILE_AUTO_CLOSED。type:boolean required:false | 构面时自动闭合轮廓： |
-| `snapTolerance` | `number` |  | 0，上限 1e-6）。只移动相邻 line 端点，不改参数弧圆心/半径；吸附后残余间隙必须 <= 1e-7 mm；两侧均为参数弧时失败并提示 threePointArc / centerStartEndArc({ fit: 'endpoints' })。type:number required:false | 显式端点吸附位移预算（mm， |
+| `close` | `boolean` |  | false，首尾不重合抛 E_PROFILE_OPEN；true 时补一条首尾直线边并报 I_PROFILE_AUTO_CLOSED（仅当缺口 <= closeMaxGap）。type:boolean required:false | 构面时自动闭合轮廓： |
+| `closeMaxGap` | `number` |  | 0.001）；缺口更大会抛 E_PROFILE_OPEN 并提示补缺段或显式给大此值。type:number required:false | close:true 时可桥接的最大闭合缺口（mm， |
+| `snapTolerance` | `number` |  | 0，上限 1e-6）。支持相邻 line 端点与两侧均为参数弧的接头（弧按 fit:'endpoints' 微调，残余间隙必须 <= 1e-7 mm）；吸附后残余仍超限时失败并提示 threePointArc / centerStartEndArc({ fit: 'endpoints' })。type:number required:false | 显式端点吸附位移预算（mm， |
 | `plane` | `string|object` |  | — | 目标平面：平面名字符串（'XY'（缺省）/ 'YZ' / 'ZX' / 'XZ' / 'YX' / 'ZY' / 'front' / …，命名与方向表与 CadQuery Plane.named 一致）或 `{ origin, normal, xAxis }` 坐标系（与 `cad.sketchOnPlane` 同口径）。XZ 法向 -Y，ZX 法向 +Y |
 | `diagnose` | `boolean` |  | false）。type:boolean required:false | true 时输出 I_PROFILE_PLANE_NORMAL 信息提示面法向与 extrude 缺省方向（ |
 
@@ -1080,7 +1087,7 @@ const r1 = cad.sphere(10, { pnt: [0, 0, 10], segments: 64 })
 |---|---|---|---|---|
 | `radius` | `number` | ✅ | — | 半径（mm） |
 | `pnt` | `[x,y,z] 可选` |  | — | 尾参选项对象中的球心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius。外层写 `{ pnt: [x, y, z] }` |
-| `segments` | `number` |  | 64（= brepjs standard 等效） | 细分度（影响面数） |
+| `segments` | `number` |  | 64（= brepjs standard 等效） | 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由全局 tessellation 决定） |
 
 **同步**。Shape 球体几何，可作为后续 op 的输入。
 
@@ -1736,7 +1743,8 @@ const p = cad.extrude(sk, { upTo: '>Z', baseFeature: part0 })
 | `backwardLength` | `number` |  | 0 | 负向长度（mm，≥0，缺省 0 = 单向）。>0 时与 length 组成双向拉伸（输入面成为棱柱内部平面）；与 mode:'backward' / upTo 互斥 |
 | `upTo` | `'last' | 'first' | 'next' | FaceTopoRef | string` |  | — | 拉伸到面：FaceTopoRef（UI 拾取产物字面量）指定面 / 'last' 支持体远端面 / 'first' 近端面 / 'next' 沿方向遇到的下一个面（面中心投影近似）/ 面选择器字符串（如 ">Z"，在 baseFeature 上解析，多面命中抛错）。提供时忽略 length。❌ 禁止 cad.faceRef 序号 |
 | `baseFeature` | `Shape` |  | — | upTo 目标 / combine:'cut' 的支持体几何（累积支持体） |
-| `offset` | `number` |  | 0 | 截断面沿其法向的偏移（mm） |
+| `offset` | `number` |  | 0 | 截断面沿其法向的偏移（mm），仅在 upTo/backwardUpTo 模式生效；未给 upTo 时发 W_EXTRUDE_ORPHAN_OFFSET 警告 |
+| `upToOffset` | `number` |  | — | offset 的语义化别名（mm），与 offset 同效 |
 | `combine` | `'union' | 'cut'` |  | 'union' | 'union'（缺省，产出拉伸实体）/ 'cut'（拉伸体作刀具从 baseFeature 减去；需 baseFeature 与 upTo/backwardUpTo） |
 | `backwardUpTo` | `FaceTopoRef | 'last' | 'first' | 'next' | string` |  | — | 负向 up-to 目标：与 upTo/length 组成双向到面拉伸；与 backwardLength、mode:'backward' 互斥 |
 

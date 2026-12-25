@@ -1348,9 +1348,13 @@ export class DirectExecutor {
     if (violations.length === 0) return
     if (rule.mode === 'error') {
       throw new ParseError(
-        describeViolation(violations[0]),
+        describeViolation(violations[0], 'error'),
         unit.lineNo,
         'E_USE_AFTER_CONSUME',
+        undefined,
+        undefined,
+        { name: violations[0].name, producerLine: violations[0].producerLine, consumeLine: violations[0].consumeLine, useLine: violations[0].useLine },
+        `add a statement '${violations[0].name}.keep()' before line ${violations[0].consumeLine}`,
       )
     }
     for (const v of violations) rule.onViolation?.(v)

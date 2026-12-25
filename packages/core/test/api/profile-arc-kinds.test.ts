@@ -12,11 +12,16 @@ const QUARTER_CLOSE = `{ kind: 'line', x1: 0, y1: 1, x2: 0, y2: 0 },
   { kind: 'line', x1: 0, y1: 0, x2: 1, y2: 0 }`
 
 async function runProfile(segments: string, name = 'f') {
-  const r = await executeScript(
-    `let ${name} = cad.profile({ contours: [{ segments: ${segments} }] })`,
-    { measure: true },
-  )
-  return r
+  try {
+    return await executeScript(
+      `let ${name} = cad.profile({ contours: [{ segments: ${segments} }] })`,
+      { measure: true },
+    )
+  } catch (e) {
+    // Static check may reject literal segments before execution; surface it
+    // through the same `failedAt` shape the assertions below use.
+    return { failedAt: e } as unknown as Awaited<ReturnType<typeof executeScript>>
+  }
 }
 
 async function areaOf(segments: string): Promise<number> {

@@ -424,3 +424,49 @@ export default async (cad) => {
     await expect(makeRuntime().execute(code)).rejects.toMatchObject({ code: 'E_DIM_DIVIDE_BY_UNIT' })
   })
 })
+
+// ── WP3: Math.* dimension inference + rule D null pass-through ──
+
+describe('WP3 — Math.* 量纲推断与规则 D 误杀修复', () => {
+  it('M4: a*Math.sin(0.5) keeps length so (b+a)/a is a legal ratio', () => {
+    const r = check(
+      'const a = 10 * MM\nconst b = a * Math.sin(0.5)\nconst ratio = (b + a) / a\nlet p0 = cad.box(ratio * 10 * MM, 5 * MM, 5 * MM)',
+      opDims,
+    )
+    expect(r.ok).toBe(true)
+    expect(r.warnings).toEqual([])
+  })
+
+  it('Math.max over two lengths keeps length and passes a length slot without bare warnings', () => {
+    const r = check(
+      'const wallA = 2 * MM\nconst wallB = 3 * MM\nconst m = Math.max(wallA, wallB)\nlet p0 = cad.box(m, m, m)',
+      opDims,
+    )
+    expect(r.ok).toBe(true)
+    expect(r.warnings).toEqual([])
+  })
+
+  it('Math.PI constants are dimensionless', () => {
+    const r = check('const b = 2 * Math.PI\nlet p0 = cad.box(b * MM, 1 * MM, 1 * MM)', opDims)
+    expect(r.ok).toBe(true)
+    expect(r.warnings).toEqual([])
+  })
+
+  it('confirmed bare-number dividend over length still reports E_DIM_DIVIDE_BY_UNIT', () => {
+    const r = check('const a = 10 + 2\nconst ratio = a / (4 * MM)', opDims)
+    expect(r.ok).toBe(false)
+    expect(r.code).toBe('E_DIM_DIVIDE_BY_UNIT')
+    expect(r.message).toContain('bare number')
+  })
+
+  it('unknown-dimension (null) dividend over length passes (R5)', () => {
+    const r = check('function f(x) { return x }\nconst a = f(2)\nconst ratio = a / (4 * MM)', opDims)
+    expect(r.ok).toBe(true)
+  })
+
+  it('Math.sqrt/bare arg stays dimensionless', () => {
+    const r = check('const a = Math.sqrt(4)\nlet p0 = cad.box(a, 1, 1)', opDims)
+    expect(r.ok).toBe(true)
+    expect(r.warnings.some((w) => /bare number/i.test(w))).toBe(true)
+  })
+})

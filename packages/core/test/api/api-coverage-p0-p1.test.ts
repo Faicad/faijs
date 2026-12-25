@@ -42,6 +42,8 @@ describe('API coverage option keys', () => {
       contours: [],
       as: 'face',
       close: false,
+      closeMaxGap: 0.001,
+      snapTolerance: 0,
       plane: 'XY',
       planeOffset: 0,
       diagnose: false,

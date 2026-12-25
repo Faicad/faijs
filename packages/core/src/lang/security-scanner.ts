@@ -104,6 +104,14 @@ const S1_IDENTS = new Set<string>([
   'Reflect', 'Proxy', 'crypto',
 ])
 
+/**
+ * S1 中属于「浏览器窗口全局别名」的名字。它们只有在作为**自由标识符**
+ * 读取全局对象时才有逃逸意义；脚本自己用 `const`/`let`/函数参数声明同名
+ * 局部绑定时，解释器只读局部绑定、不触碰 `globalThis`，因此放行局部遮蔽。
+ * 未声明的自由引用仍按 SEC_IDENT 拦截，并给出改名提示。
+ */
+const S1_WINDOW_ALIASES = new Set<string>(['self', 'top', 'parent', 'frames'])
+
 /** S1 中仅在 strict 档生效的标识符集合。 */
 const S1_STRICT_ONLY = new Set<string>([
   'setTimeout', 'setInterval', 'setImmediate', 'queueMicrotask', 'requestAnimationFrame',
@@ -201,6 +209,29 @@ export const RESERVED_UNIT_NAMES = new Set<string>([
   'MM', 'CM', 'METER', 'MICRON', 'INCH', 'FOOT', 'YARD',
   'DEGREE', 'RADIAN', 'GRAM', 'KILOGRAM', 'SECOND',
 ])
+
+/** Human-readable label per reserved unit constant (for diagnostic messages). */
+const RESERVED_UNIT_LABELS: Readonly<Record<string, string>> = {
+  MM: 'millimeter', CM: 'centimeter', METER: 'meter', MICRON: 'micrometer',
+  INCH: 'inch', FOOT: 'foot', YARD: 'yard',
+  DEGREE: 'degree angle', RADIAN: 'radian angle',
+  GRAM: 'gram', KILOGRAM: 'kilogram', SECOND: 'second',
+}
+
+/**
+ * Diagnostic message for declaring or assigning a reserved unit constant name.
+ * @param name - reserved unit constant name.
+ * @param action - whether the script declares the name or assigns to it.
+ * @returns human-readable message naming the built-in unit constant and its replacement.
+ */
+function reservedUnitMessage(name: string, action: 'declare' | 'assign'): string {
+  const label = RESERVED_UNIT_LABELS[name] ?? name
+  const usage = name === 'DEGREE' || name === 'RADIAN' ? `Write '${name}(x)' directly` : `Write '... * ${name}' directly`
+  if (action === 'assign') {
+    return `'${name}' is the built-in ${label} unit constant and cannot be assigned; ${usage}.`
+  }
+  return `'${name}' is the built-in ${label} unit constant; omit the declaration and ${usage}. Custom local constants must use a non-unit name (e.g. wallMm)`
+}
 
 // S5 结构上限
 const S5_MAX_SOURCE_LEN = 1 * 1024 * 1024  // 1 MiB
@@ -401,7 +432,7 @@ export function scanAst(ast: Program, opts: SecurityScanOptions): SecurityScanRe
         // P6/SEC_RESERVED_ASSIGN: reserved unit names cannot be declared
         if (RESERVED_UNIT_NAMES.has(pattern.name)) {
           addViolation('SEC_RESERVED_ASSIGN', lineOf(pattern), pattern.name,
-            `[security] SEC_RESERVED_ASSIGN line ${lineOf(pattern)}: cannot declare reserved unit name "${pattern.name}"`)
+            reservedUnitMessage(pattern.name, 'declare'))
         }
         scope.names.add(pattern.name)
         return
@@ -446,7 +477,7 @@ export function scanAst(ast: Program, opts: SecurityScanOptions): SecurityScanRe
             // P6/SEC_RESERVED_ASSIGN: reserved unit names cannot be function/class names
             if (RESERVED_UNIT_NAMES.has(node.id.name)) {
               addViolation('SEC_RESERVED_ASSIGN', lineOf(node), node.id.name,
-                `[security] SEC_RESERVED_ASSIGN line ${lineOf(node)}: cannot declare reserved unit name "${node.id.name}"`)
+                reservedUnitMessage(node.id.name, 'declare'))
             }
             scope.names.add(node.id.name)
           }
@@ -468,7 +499,7 @@ export function scanAst(ast: Program, opts: SecurityScanOptions): SecurityScanRe
 
     // ── S2 危险语法节点 ──
     if (s2Syntax[node.type] !== undefined) {
-      addViolation('SEC_SYNTAX', lineOf(node), node.type, `[security] dangerous syntax: ${node.type}`)
+      addViolation('SEC_SYNTAX', lineOf(node), node.type, `dangerous syntax: ${node.type}`)
       // 继续遍历子节点（可能内部有更多违规），但不中断
     }
 
@@ -503,7 +534,7 @@ export function scanAst(ast: Program, opts: SecurityScanOptions): SecurityScanRe
           // P6/SEC_RESERVED_ASSIGN: reserved unit names cannot be function names
           if (RESERVED_UNIT_NAMES.has(node.id.name)) {
             addViolation('SEC_RESERVED_ASSIGN', lineOf(node), node.id.name,
-              `[security] SEC_RESERVED_ASSIGN line ${lineOf(node)}: cannot declare reserved unit name "${node.id.name}"`)
+              reservedUnitMessage(node.id.name, 'declare'))
           }
           scope.names.add(node.id.name)
         }
@@ -647,7 +678,14 @@ export function scanAst(ast: Program, opts: SecurityScanOptions): SecurityScanRe
         const name = node.name
         // S1 危险标识符黑名单
         if (s1Idents.has(name)) {
-          addViolation('SEC_IDENT', lineOf(node), name, `[security] SEC_IDENT line ${lineOf(node)}: "${name}" is not allowed`)
+          // Window-alias names (`top`/`self`/`parent`/`frames`) are only an escape
+          // when read as free identifiers. A local binding declared by the script
+          // shadows the global and stays inside the AST interpreter — allow it.
+          if (S1_WINDOW_ALIASES.has(name) && scopeHas(scope, name)) return
+          const message = S1_WINDOW_ALIASES.has(name)
+            ? `"${name}" is on the sandbox browser-global blocklist; rename this local constant to a domain name like topZ or upperSegs (declare it with const/let before use)`
+            : `"${name}" is not allowed`
+          addViolation('SEC_IDENT', lineOf(node), name, message)
           return
         }
         // S4 自由标识符白名单判定
@@ -655,7 +693,7 @@ export function scanAst(ast: Program, opts: SecurityScanOptions): SecurityScanRe
           return
         }
         // 未声明的自由标识符
-        addViolation('SEC_FREE_IDENT', lineOf(node), name, `[security] SEC_FREE_IDENT line ${lineOf(node)}: unknown identifier "${name}" (not declared, not a known namespace)`)
+        addViolation('SEC_FREE_IDENT', lineOf(node), name, `unknown identifier "${name}" (not declared, not a known namespace)`)
         return
       }
 
@@ -671,7 +709,7 @@ export function scanAst(ast: Program, opts: SecurityScanOptions): SecurityScanRe
           : node.property?.type === 'Literal' ? String(node.property.value)
           : null
         if (propName && S3_MEMBERS.has(propName)) {
-          addViolation('SEC_MEMBER', lineOf(node), propName, `[security] SEC_MEMBER line ${lineOf(node)}: dangerous member "${propName}"`)
+          addViolation('SEC_MEMBER', lineOf(node), propName, `dangerous member "${propName}"`)
         }
         return
       }
@@ -690,15 +728,15 @@ export function scanAst(ast: Program, opts: SecurityScanOptions): SecurityScanRe
         // S7 命名空间保护：禁止对 s7Names 中的名字做赋值
         const target = node.left
         if (target?.type === 'Identifier' && s7Names.has(target.name)) {
-          addViolation('SEC_NS_ASSIGN', lineOf(node), target.name, `[security] SEC_NS_ASSIGN line ${lineOf(node)}: cannot assign to namespace "${target.name}"`)
+          addViolation('SEC_NS_ASSIGN', lineOf(node), target.name, `cannot assign to namespace "${target.name}"`)
         }
         // P6: SEC_RESERVED_ASSIGN — cannot assign to reserved unit constant names
         if (target?.type === 'Identifier' && RESERVED_UNIT_NAMES.has(target.name)) {
-          addViolation('SEC_RESERVED_ASSIGN', lineOf(node), target.name, `[security] SEC_RESERVED_ASSIGN line ${lineOf(node)}: cannot assign to reserved unit name "${target.name}"`)
+          addViolation('SEC_RESERVED_ASSIGN', lineOf(node), target.name, reservedUnitMessage(target.name, 'assign'))
         }
         // MemberExpression 赋值：cad.box = ...
         if (target?.type === 'MemberExpression' && target.object?.type === 'Identifier' && s7Names.has(target.object.name)) {
-          addViolation('SEC_NS_ASSIGN', lineOf(node), target.object.name, `[security] SEC_NS_ASSIGN line ${lineOf(node)}: cannot assign to member of namespace "${target.object.name}"`)
+          addViolation('SEC_NS_ASSIGN', lineOf(node), target.object.name, `cannot assign to member of namespace "${target.object.name}"`)
         }
         walkNode(node.left, scope, depth + 1)
         walkNode(node.right, scope, depth + 1)

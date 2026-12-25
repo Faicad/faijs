@@ -1,8 +1,9 @@
 // WP-09 template: exact-arc-contour
-// Closed contour with a tangent arc. Endpoints are computed from the tangent
-// formula and shared verbatim so no floating-point drift can open the profile.
+// Closed contour with a tangent arc. Endpoints are derived from the same
+// radius so no floating-point drift can open the profile.
 // Stability boundary: angles/radii fixed; do not round intermediate coordinates.
-const r = 10
+cad.setUnits({ length: 'mm', angle: 'radian' })
+const r = 20
 const arcPoints = {
   start: [0, 0],
   end: [2 * r, 0],
@@ -11,12 +12,20 @@ const arcPoints = {
 const sk = cad.profile({
   contours: [{
     segments: [
-      { kind: 'line', x1: 0, y1: 0, x2: 0, y2: 30 },
-      { kind: 'line', x1: 0, y1: 30, x2: 40, y2: 30 },
-      { kind: 'line', x1: 40, y1: 30, x2: 40, y2: 0 },
-      { kind: 'arc', x1: 40, y1: 0, x2: 0, y2: 0, cx: 20, cy: 0, clockwise: false },
+      { kind: 'line', x1: arcPoints.start[0], y1: arcPoints.start[1], x2: arcPoints.start[0], y2: 30 },
+      { kind: 'line', x1: 0, y1: 30, x2: 2 * r, y2: 30 },
+      { kind: 'line', x1: 2 * r, y1: 30, x2: arcPoints.end[0], y2: arcPoints.end[1] },
+      {
+        kind: 'centerAngleArc',
+        cx: r,
+        cy: 0,
+        radius: r,
+        startAngle: 0,
+        endAngle: -Math.PI,
+        ccw: false,
+      },
     ],
   }],
 })
-const s = cad.extrude(sk, { amount: 5 })
+const s = cad.extrude(sk, { length: 5 })
 cad.exportStep(s, 'exact-arc-contour.step')

@@ -65,6 +65,11 @@ export type ParseErrorCode =
   | 'E_UNITS_INVALID'
   /** 2026-12-16 (P1-5): cad.setUnits 重复/非顶层/位于首条建模语句之后/参数非字面量对象。 */
   | 'E_UNITS_POSITION'
+  /** Static profile segment validation (check parity with runtime E_PROFILE_SEG_*). */
+  | 'E_PROFILE_SEG_FIELD'
+  | 'E_PROFILE_SEG_UNKNOWN_KIND'
+  /** Static all-line contour self-intersection / overlap (check parity with runtime). */
+  | 'E_PROFILE_SELF_INTERSECT'
 
 /**
  * An error raised while parsing faijs source, carrying the offending line

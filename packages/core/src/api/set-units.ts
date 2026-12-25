@@ -10,6 +10,14 @@ import { validateScriptUnitsObject, type ScriptUnitDecls } from '../lang/script-
 
 /**
  * Validate and return script default-unit declarations (`cad.setUnits`).
+ *
+ * Contract: once a dimension is declared (e.g. `length: 'inch'`), every value
+ * placed in a slot of that dimension that does not already carry an explicit
+ * dimension of its own is interpreted in the declared unit — bare number
+ * literals as well as expressions whose dimension cannot be determined
+ * statically (constants derived from `Math.*`, helper results, ...). Values
+ * with an explicit dimension (`2 * MM`, `DEGREE(30)`) are left untouched.
+ *
  * @param config - literal object with optional `length` / `angle` unit names.
  * @returns normalized unit declarations.
  */

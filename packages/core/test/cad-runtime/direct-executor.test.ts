@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url'
 import { computeContentKey } from '../../src/cad-runtime/content-key'
 import { isMeshShape } from '../../src/shape/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
+import { createExecutionContext } from '../../src/runtime-state'
 
 function defaultPorts(): HostPorts {
   return { events: { emit: () => {} } } as HostPorts
@@ -40,6 +41,10 @@ function fingerprint(ctx: Record<string, unknown>): string[] {
 }
 
 describe('DirectExecutor: execute（共享 ctx / 基本产出）', () => {
+  it('accepts an explicit executionContext option', () => {
+    const ex = new DirectExecutor({ namespaces: { cad: {} as never }, executionContext: createExecutionContext() })
+    expect(ex).toBeInstanceOf(DirectExecutor)
+  })
   // 全局 backends 认领：用一个 mesh runtime 提供环境（与 execute-code 同构）
   const rt = new CadRuntime(defaultPorts(), { cad: createApiNamespaceWithEditorOps() })
   const cadNs = createApiNamespaceWithEditorOps()

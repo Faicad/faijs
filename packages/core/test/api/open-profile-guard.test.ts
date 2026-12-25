@@ -31,7 +31,7 @@ describe('2.1 open contour guard', () => {
 
   it('profile close:true adds a closing edge, reports info, and yields the expected volume', async () => {
     const r = await executeScript(
-      `let f = cad.profile({ contours: [${OPEN_LOOP}], close: true })
+      `let f = cad.profile({ contours: [${OPEN_LOOP}], close: true, closeMaxGap: 10 })
        let p = cad.extrude(f, 5)`,
       { measure: true },
     )

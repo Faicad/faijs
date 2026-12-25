@@ -35,7 +35,9 @@ import { contoursDimSpec } from '../sketch/dim-spec.js'
 import { resolvePlane, reportSketchFrame, planeSpecName, type PlaneSpec } from './internal/sketch-plane-spec'
 import { OpError } from './internal/result-unwrap'
 import { ensureClosedBlueprints, assertWireNotTruncated } from './internal/contour-closure'
+import { findSelfIntersection } from '../geometry2d/profile-self-intersect'
 import { FaijsError, faijsError } from './faijs-error'
+import { checkProfileSegmentShape } from '../lang/profile-seg-schema'
 
 // ── 参数形状（与 fcstd Contour 结构相同，避免引擎依赖端口层）──
 
@@ -287,6 +289,12 @@ export interface ProfileParams {
    */
   close?: boolean
   /**
+   * 允许 `close: true` 用直线弦桥接的最大闭合缺口（mm，默认 0.001）。
+   * 只用于吸收数值闭合噪声；缺口超过该值时抛 `E_PROFILE_OPEN`，而不是默默
+   * 补一条长直线边。确有补弦意图时显式给大值。
+   */
+  closeMaxGap?: number
+  /**
    * 目标平面（2026-12-13）：与 `cad.sketchOnPlane` 同口径——接受平面名字符串
    * （`'XY'`（缺省）/ `'YZ'` / `'ZX'` / `'XZ'` / `'YX'` / `'ZY'` / `'front'` / …）
    * 或 `{ origin, normal, xAxis }` 坐标系；平面名与方向表与 CadQuery `Plane.named` 一致。
@@ -303,9 +311,10 @@ export interface ProfileParams {
    */
   diagnose?: boolean
   /**
-   * 显式端点吸附位移预算（mm，默认 0，上限 1e-6）。仅作为允许移动 line 端点的位移上限，
-   * 不是残余闭合判据：吸附后实际残余间隙必须 <= 1e-7 mm (WIRE_JOIN_TOL) 才放行；
-   * 两侧都是参数弧时不能靠调角度消除径向差，报 `E_PROFILE_OPEN` 并提示 `threePointArc` /
+   * 显式端点吸附位移预算（mm，默认 0，上限 1e-6）。作为允许移动端点的位移上限，
+   * 不是残余闭合判据：吸附后实际残余间隙必须 <= 1e-7 mm (WIRE_JOIN_TOL) 才放行。
+   * 支持相邻 line 端点与两侧均为参数弧的接头（弧按 fit:'endpoints' 投影微调）；
+   * 残余仍超限时报 `E_PROFILE_OPEN` 并提示 `threePointArc` /
    * `centerStartEndArc({ fit: 'endpoints' })`。
    */
   snapTolerance?: number
@@ -447,101 +456,10 @@ export function contourAnglesToRadians(rawContours: unknown): void {
   }
 }
 
-const KNOWN_SEGMENT_KINDS = new Set([
-  'line', 'arc', 'centerAngleArc', 'centerSweepArc', 'centerStartEndArc',
-  'threePointArc', 'radiusArc', 'sagittaArc', 'tangentArc', 'tangentRadiusArc',
-  'spline', 'ellipse', 'hyperbola', 'parabola',
-])
-
-interface ArcFieldRule {
-  required: readonly string[]
-  optional?: readonly string[]
-  enums?: Record<string, readonly string[]>
-  booleans?: readonly string[]
-}
-
-const ARC_FIELD_RULES: Record<string, ArcFieldRule> = {
-  arc: {
-    required: ['cx', 'cy', 'radius', 'startAngle', 'endAngle', 'ccw'],
-    optional: ['x1', 'y1', 'x2', 'y2'],
-    booleans: ['ccw'],
-  },
-  centerAngleArc: {
-    required: ['cx', 'cy', 'radius', 'startAngle', 'endAngle', 'ccw'],
-    booleans: ['ccw'],
-  },
-  centerSweepArc: { required: ['cx', 'cy', 'radius', 'startAngle', 'sweepAngle'] },
-  centerStartEndArc: {
-    required: ['cx', 'cy', 'x1', 'y1', 'x2', 'y2', 'direction'],
-    optional: ['fit'],
-    enums: { direction: ['short', 'long', 'ccw', 'cw'], fit: ['strict', 'endpoints'] },
-  },
-  threePointArc: { required: ['x1', 'y1', 'xm', 'ym', 'x2', 'y2'] },
-  radiusArc: {
-    required: ['x1', 'y1', 'x2', 'y2', 'radius', 'side'],
-    optional: ['span'],
-    enums: { side: ['left', 'right'], span: ['short', 'long'] },
-  },
-  sagittaArc: { required: ['x1', 'y1', 'x2', 'y2', 'sagitta'] },
-  tangentArc: { required: ['x1', 'y1', 'tx', 'ty', 'x2', 'y2'] },
-  tangentRadiusArc: { required: ['x1', 'y1', 'tx', 'ty', 'radius', 'sweepAngle'] },
-}
-
 function validateProfileSegmentShape(seg: unknown, loopIndex: number, segIndex: number): void {
-  const where = `contour ${loopIndex} segment ${segIndex}`
-  if (!seg || typeof seg !== 'object' || Array.isArray(seg)) {
-    throw new FaijsError('E_PROFILE_SEG_FIELD', `${where} must be an object`)
-  }
-  const record = seg as Record<string, unknown>
-  const kind = record.kind
-  if (typeof kind !== 'string' || !KNOWN_SEGMENT_KINDS.has(kind)) {
-    throw new FaijsError(
-      'E_PROFILE_SEG_UNKNOWN_KIND',
-      `${where} has unknown kind "${String(kind)}"; expected one of ${[...KNOWN_SEGMENT_KINDS].join(', ')}`,
-    )
-  }
-  const rule = ARC_FIELD_RULES[kind]
-  if (!rule) return
-  const allowed = [...rule.required, ...(rule.optional ?? [])]
-  for (const key of Object.keys(record)) {
-    if (key !== 'kind' && !allowed.includes(key)) {
-      throw new FaijsError(
-        'E_PROFILE_SEG_FIELD',
-        `${where} (${kind}) has unsupported field "${key}"; valid fields are: ${allowed.join(', ')}`,
-      )
-    }
-  }
-  for (const key of rule.required) {
-    if (record[key] === undefined || record[key] === null) {
-      throw new FaijsError(
-        'E_PROFILE_SEG_FIELD',
-        `${where} (${kind}) is missing required field "${key}"; valid fields are: ${allowed.join(', ')}`,
-      )
-    }
-  }
-  for (const key of allowed) {
-    const value = record[key]
-    if (value === undefined) continue
-    const enumVals = rule.enums?.[key]
-    if (enumVals) {
-      if (typeof value !== 'string' || !enumVals.includes(value)) {
-        throw new FaijsError(
-          'E_PROFILE_SEG_FIELD',
-          `${where} (${kind}) field "${key}" must be one of ${enumVals.join(' | ')}, got ${JSON.stringify(value)}`,
-        )
-      }
-      continue
-    }
-    if (rule.booleans?.includes(key)) {
-      if (typeof value !== 'boolean') {
-        throw new FaijsError('E_PROFILE_SEG_FIELD', `${where} (${kind}) field "${key}" must be boolean`)
-      }
-      continue
-    }
-    if (typeof value !== 'number' || !Number.isFinite(value)) {
-      throw new FaijsError('E_PROFILE_SEG_FIELD', `${where} (${kind}) field "${key}" must be a finite number`)
-    }
-  }
+  const issue = checkProfileSegmentShape(seg, loopIndex, segIndex)
+  if (issue === null) return
+  throw new FaijsError(issue.code, issue.message, issue.hint !== undefined ? { hint: issue.hint } : undefined)
 }
 
 /**
@@ -653,8 +571,33 @@ export function buildProfileShape(params: ProfileParams): Shape {
   const closedBlueprints = ensureClosedBlueprints(rawBlueprints, {
     op: 'profile',
     close: params.close === true,
+    closeMaxGap: params.closeMaxGap,
     snapTolerance: params.snapTolerance,
   })
+  // WP4: reject self-intersecting / overlapping closed contours before face
+  // construction (otherwise the kernel silently builds a zero-volume face).
+  const selfIssue = findSelfIntersection(closedBlueprints)
+  if (selfIssue !== null) {
+    const where = `contour ${selfIssue.contourIndex} segments ${selfIssue.segA} and ${selfIssue.segB}`
+    const kind = selfIssue.overlap ? 'duplicate/overlapping segment' : 'self-intersection'
+    const at = selfIssue.point !== undefined ? ` at [${selfIssue.point[0].toFixed(4)}, ${selfIssue.point[1].toFixed(4)}]` : ''
+    throw new FaijsError(
+      'E_PROFILE_SELF_INTERSECT',
+      `profile: ${where} ${kind}${at} — the contour crosses or overlaps itself and would build a zero-volume face`,
+      {
+        hint: selfIssue.overlap
+          ? `remove the duplicated segment (${where}) so the contour visits each edge once, or rebuild the contour from its vertices`
+          : `reorder the vertices so ${where} do not cross (check for swapped end points); two closed loops that should not touch must be placed in separate contours`,
+        details: {
+          contourIndex: selfIssue.contourIndex,
+          segA: selfIssue.segA,
+          segB: selfIssue.segB,
+          overlap: selfIssue.overlap,
+          ...(selfIssue.point !== undefined ? { point: selfIssue.point } : {}),
+        },
+      },
+    )
+  }
   const organised = organiseBlueprints(closedBlueprints)
 
   // 每岛一面（岛的外环 + 直接子环为孔）
@@ -753,10 +696,11 @@ function blueprintToWire(kernel: BrepEngineApi, bp: Blueprint, plane: Plane): Re
  * @qual ok
  * @name profile
  * @returns Shape 平面几何（mesh 三角化 + BREP 句柄）；`as:'wire'` 时返回 1D 线框（运行期 kind 为 `wire` / `edge`，多链为 `compound`）。
- * @param params.contours - 有序 2D 轮廓环（外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。每段 kind 可为：line；centerAngleArc / centerSweepArc / centerStartEndArc / threePointArc / radiusArc / sagittaArc / tangentArc / tangentRadiusArc / arc（兼容别名）；spline（NURBS 控制数据，first/last 为基曲线参数轴裁剪，省略即全曲线）；ellipse / hyperbola / parabola。STEP 端点/中段取证重建优先 threePointArc 或 centerStartEndArc({ fit: 'endpoints' })；纯参数化设计（已知圆心半径角度）用 centerAngleArc；centerStartEndArc 的 fit 默认 'strict' 保持等距校验。type:ProfileLoop[]|Blueprint|Blueprint[] required:true
+ * @param params.contours - 有序 2D 轮廓环（外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。每段 kind 可为：line；centerAngleArc / centerSweepArc / centerStartEndArc / threePointArc / radiusArc / sagittaArc / tangentArc / tangentRadiusArc / arc（兼容别名）；spline（NURBS 控制数据，first/last 为基曲线参数轴裁剪，省略即全曲线）；ellipse / hyperbola / parabola。STEP 端点/中段取证重建优先 threePointArc 或 centerStartEndArc({ fit: 'endpoints' })；纯参数化设计（已知圆心半径角度）用 centerAngleArc；已知两端点+圆心+行进方向用 centerStartEndArc（direction 缺省严格校验，半圆歧义报 E_PROFILE_ARC_DEGENERATE 并给 threePointArc 替换模板）；已知两端点+半径+左右侧用 radiusArc；已知圆上三点用 threePointArc。段数组可用纯表达式 .map 或顶层纯数据函数生成（块体箭头与箭头内 cad.* 调用不允许）。闭合后自交或重叠轮廓报 E_PROFILE_SELF_INTERSECT。type:ProfileLoop[]|Blueprint|Blueprint[] required:true
  * @param params.as - 产物形态：'face'（默认）构面；'wire' 逐链交 wire（单链 1D 线框，多链 compound）。type:'face'|'wire' required:false
- * @param params.close - 构面时自动闭合轮廓：默认 false，首尾不重合抛 E_PROFILE_OPEN；true 时补一条首尾直线边并报 I_PROFILE_AUTO_CLOSED。type:boolean required:false
- * @param params.snapTolerance - 显式端点吸附位移预算（mm，默认 0，上限 1e-6）。只移动相邻 line 端点，不改参数弧圆心/半径；吸附后残余间隙必须 <= 1e-7 mm；两侧均为参数弧时失败并提示 threePointArc / centerStartEndArc({ fit: 'endpoints' })。type:number required:false
+ * @param params.close - 构面时自动闭合轮廓：默认 false，首尾不重合抛 E_PROFILE_OPEN；true 时补一条首尾直线边并报 I_PROFILE_AUTO_CLOSED（仅当缺口 <= closeMaxGap）。type:boolean required:false
+ * @param params.closeMaxGap - close:true 时可桥接的最大闭合缺口（mm，默认 0.001）；缺口更大会抛 E_PROFILE_OPEN 并提示补缺段或显式给大此值。type:number required:false
+ * @param params.snapTolerance - 显式端点吸附位移预算（mm，默认 0，上限 1e-6）。支持相邻 line 端点与两侧均为参数弧的接头（弧按 fit:'endpoints' 微调，残余间隙必须 <= 1e-7 mm）；吸附后残余仍超限时失败并提示 threePointArc / centerStartEndArc({ fit: 'endpoints' })。type:number required:false
  * @param params.plane - 目标平面：平面名字符串（'XY'（缺省）/ 'YZ' / 'ZX' / 'XZ' / 'YX' / 'ZY' / 'front' / …，命名与方向表与 CadQuery Plane.named 一致）或 `{ origin, normal, xAxis }` 坐标系（与 `cad.sketchOnPlane` 同口径）。XZ 法向 -Y，ZX 法向 +Y。type:string|object required:false
  * @param params.diagnose - true 时输出 I_PROFILE_PLANE_NORMAL 信息提示面法向与 extrude 缺省方向（默认 false）。type:boolean required:false
  * @example

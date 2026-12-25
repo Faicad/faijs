@@ -132,7 +132,7 @@ Minimal repro:
 const p = cad.profile({ contours: [{ segments: [{ kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 }] }] })
 ```
 
-Root cause: the contour gap exceeds the closure threshold. The error carries contour/segment indices, the gap, and a repair hint. `snapTolerance` is only a movement budget for adjacent line endpoints (<= 1e-6 mm), and the residual gap after snapping must still be <= 1e-7 mm; two parametric arcs never snap.
+Root cause: the contour gap exceeds the closure threshold. The error carries contour/segment indices, the gap, and a repair hint. `snapTolerance` is a movement budget (<= 1e-6 mm) for adjacent line endpoints and for arc-to-arc joints (the next parametric arc is projected with `fit: 'endpoints'`); the residual gap after snapping must still be <= 1e-7 mm. `close: true` only bridges numerical gaps up to `closeMaxGap` (mm, default `0.001`); a larger gap raises `E_PROFILE_OPEN`, and reversed adjacent segments are called out explicitly.
 
 Correct form: close the wire explicitly, or provide a repair segment (`threePointArc` / `centerStartEndArc({ fit: 'endpoints' })`) at the reported gap:
 
@@ -177,6 +177,88 @@ Minimal repro:
 const seg = { kind: 'line', x1: 0, y1: 0 }
 ```
 
-Root cause: a segment is missing required fields for its `kind`.
+Root cause: a segment is missing required fields for its `kind`, or carries unsupported fields. The diagnostic lists missing and unsupported fields separately; `check()` runs the same field check for statically resolvable contours. `clockwise` carries a dedicated hint: it was replaced by boolean `ccw` with inverted polarity, and switching `kind: 'arc'` to `centerAngleArc` alone is not enough.
 
-Correct form: supply both endpoints for a line (`x1, y1, x2, y2`) or the exact fields required by the chosen arc/spline kind.
+Correct form: supply both endpoints for a line (`x1, y1, x2, y2`) or the exact fields required by the chosen arc/spline kind:
+
+```js
+const seg = { kind: 'centerAngleArc', cx: 0, cy: 0, radius: 10, startAngle: 0, endAngle: Math.PI, ccw: true }
+```
+
+## E_PROFILE_SELF_INTERSECT
+
+Minimal repro:
+
+```js
+const p = cad.profile({ contours: [{ segments: [
+  { kind: 'line', x1: 0, y1: 0, x2: 20, y2: 20 },
+  { kind: 'line', x1: 20, y1: 20, x2: 0, y2: 20 },
+  { kind: 'line', x1: 0, y1: 20, x2: 20, y2: 0 },
+  { kind: 'line', x1: 20, y1: 0, x2: 0, y2: 0 },
+] }] })
+```
+
+Root cause: a closed contour crosses itself or contains overlapping/duplicate segments; extruding it can silently produce `V=0.00` or a wrong volume. Non-adjacent segment intersections are rejected; adjacent segments sharing their joint endpoint are allowed, and a legal major arc is not rejected by itself. `check()` catches pure-line literal contours early with the source line number; all other cases are caught at `run`.
+
+Correct form: give the segment indices and crossing point from the error, then fix the ring order, arc side (`ccw`/`direction`, or a `threePointArc` midpoint placed on the intended side), or remove the duplicated segment:
+
+```js
+const p = cad.profile({ contours: [{ segments: [
+  { kind: 'line', x1: 0, y1: 0, x2: 20, y2: 0 },
+  { kind: 'line', x1: 20, y1: 0, x2: 20, y2: 20 },
+  { kind: 'line', x1: 20, y1: 20, x2: 0, y2: 20 },
+  { kind: 'line', x1: 0, y1: 20, x2: 0, y2: 0 },
+] }] })
+```
+
+## E_PROFILE_ARC_DEGENERATE
+
+Minimal repro:
+
+```js
+const loop = { segments: [{ kind: 'centerStartEndArc', cx: 0, cy: 0, x1: 10, y1: 0, x2: -10, y2: 0, direction: 'short' }] }
+```
+
+Root cause: the two endpoints are diametrically opposite (a half circle), so `short` / `long` is ambiguous. The error carries a ready-to-paste `threePointArc` repair template with the arc midpoint placed on the circle.
+
+Correct form: replace the segment with the supplied `threePointArc` template, or use an explicit `direction: 'ccw' | 'cw'` / `ccw: true | false`:
+
+```js
+const arc = { kind: 'threePointArc', x1: 10, y1: 0, xm: 0, ym: 10, x2: -10, y2: 0 }
+```
+
+## E_EXTRUDE_UNKNOWN_OPTION
+
+Minimal repro:
+
+```js
+let sk = cad.profile({ contours: [{ segments: [{ kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 }, { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 10 }, { kind: 'line', x1: 10, y1: 10, x2: 0, y2: 10 }, { kind: 'line', x1: 0, y1: 10, x2: 0, y2: 0 }] }] })
+let s = cad.extrude(sk, { amount: 5 })
+```
+
+Root cause: an unknown non-undefined option key was passed to `extrude`; `check()` reports it as well as `run`, before `length` is read as `undefined`. The hint suggests the nearest valid key (`amount` → `length`).
+
+Correct form: use the documented option name, such as `length`, `both: true`, or `through: true`:
+
+```js
+let sk = cad.profile({ contours: [{ segments: [{ kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 }, { kind: 'line', x1: 10, y1: 0, x2: 10, y2: 10 }, { kind: 'line', x1: 10, y1: 10, x2: 0, y2: 10 }, { kind: 'line', x1: 0, y1: 10, x2: 0, y2: 0 }] }] })
+let s = cad.extrude(sk, { length: 5 * MM })
+```
+
+## E_DIM_DIVIDE_BY_UNIT
+
+Minimal repro:
+
+```js
+let ratio = (10 + 2) / (4 * MM)
+```
+
+Root cause: the rule rejects a confirmed bare number divided by a dimensioned value. If the dividend's dimension is unknown (for example a chain containing `Math.sin`), division is allowed; `length / length` ratios are legal and pass.
+
+Correct form: give both operands the same dimension and use the ratio as a dimensionless number, or keep units explicit on the dividend:
+
+```js
+const a = 10 * MM
+const b = a * Math.sin(0.5)
+const ratio = (b + a) / a
+```

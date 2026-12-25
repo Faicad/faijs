@@ -121,14 +121,24 @@ export function collectCtxWrites(body: string): Set<string> {
 /**
  * 违规的英文文案（ParseError message 统一英文；端侧用 i18n 键翻译，
  * 不在这里拼中文——项目红线：toast/文案必须走 i18n）。
+ * 文案按档位区分事实：warn 档只报不释放/不阻断，error 档才真正禁止再次引用。
  * @param v - 违规记录
+ * @param mode - 规则档位（缺省 error）
  * @returns 单行诊断文案（含三行号与 keep 建议）
  */
-export function describeViolation(v: ConsumeViolation): string {
+export function describeViolation(v: ConsumeViolation, mode: 'warn' | 'error' = 'error'): string {
+  if (mode === 'warn') {
+    return (
+      `[consume-rule:warn] "${v.name}" (assigned at line ${v.producerLine}) was already consumed at line ${v.consumeLine}; ` +
+      `this run continues without release and does not block line ${v.useLine} — geometry is unaffected. ` +
+      `Consumed only hides an intermediate terminal from default exports; add a statement '${v.name}.keep()' ` +
+      `to keep it visible/exportable (keep() does not clone the solid).`
+    )
+  }
   return (
     `"${v.name}" was already consumed at line ${v.consumeLine} ` +
     `(produced at line ${v.producerLine}), so it is released there and must not be ` +
-    `referenced again (line ${v.useLine}); declare "${v.name}.keep()" if you need it later`
+    `referenced again (line ${v.useLine}); add a statement '${v.name}.keep()' before line ${v.consumeLine} to keep it usable (keep() marks it visible/alive, not a clone)`
   )
 }
 

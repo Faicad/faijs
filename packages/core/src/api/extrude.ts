@@ -212,8 +212,13 @@ export interface ExtrudeOptions {
   upTo?: ExtrudeUpTo
   /** upTo 目标的支持体（累积支持体，由转换器显式传入）。 */
   baseFeature?: Shape
-  /** 截断面沿其法向的偏移（mm）；缺省 0。 */
+  /** 截断面沿其法向的偏移（mm）；缺省 0。仅在提供 upTo/backwardUpTo 时生效；未给 upTo 时发出 W_EXTRUDE_ORPHAN_OFFSET 警告（它不移动草图起始面）。 */
   offset?: number
+  /**
+   * `offset` 的语义化别名（mm）：只在 upTo 截断面模式下生效，与 `offset` 同效。
+   * 未给 upTo/backwardUpTo 时与 `offset` 一样发出 W_EXTRUDE_ORPHAN_OFFSET 警告。
+   */
+  upToOffset?: number
   /** 组合方式：'union'（缺省，产出拉伸实体）/ 'cut'（拉伸体作为刀具从 baseFeature 减去，需给 baseFeature）。 */
   combine?: 'union' | 'cut'
   /** 负向 up-to 目标：与正向 upTo 组成双向到面拉伸；与 backwardLength 互斥。 */
@@ -272,7 +277,13 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
  * @throws Error 参数既非数字 / 向量 / 朴素对象时（不猜）。
  */
 function normalizeExtrudeOptions(params: unknown): ExtrudeOptions {
-  if (isPlainObject(params)) return params as ExtrudeOptions
+  if (isPlainObject(params)) {
+    const o = params as ExtrudeOptions
+    if (o.upToOffset !== undefined && o.offset === undefined) {
+      return { ...o, offset: o.upToOffset }
+    }
+    return o
+  }
   if (Array.isArray(params)) {
     const v = params as Vec3
     const len = Math.hypot(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0)
@@ -337,7 +348,74 @@ function resolveFaceNormal(kernel: BrepEngineApi, shape: Shape): Vec3 | undefine
  *
  * @param o - 归一化后的参数。
  */
+/** All accepted keys of {@link ExtrudeOptions} (unknown keys are rejected). */
+const EXTRA_KNOWN_OPTION_KEYS: ReadonlySet<string> = new Set([
+  'length', 'normal', 'mode', 'backwardLength', 'upTo', 'baseFeature', 'offset', 'upToOffset',
+  'combine', 'backwardUpTo', 'both', 'through', 'diagnose',
+])
+
+/** Optimal string alignment distance (for "did you mean" hints). */
+function optionEditDistance(a: string, b: string): number {
+  const m = a.length
+  const n = b.length
+  const d: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0))
+  for (let i = 0; i <= m; i++) d[i]![0] = i
+  for (let j = 0; j <= n; j++) d[0]![j] = j
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost)
+    }
+  }
+  return d[m]![n]!
+}
+
+/** Closest known extrude option key within edit distance 3, or undefined. */
+function closestExtrudeOptionKey(key: string): string | undefined {
+  let best: string | undefined
+  let bestDist = 4
+  for (const known of EXTRA_KNOWN_OPTION_KEYS) {
+    const dist = optionEditDistance(key.toLowerCase(), known.toLowerCase())
+    if (dist < bestDist) {
+      bestDist = dist
+      best = known
+    }
+  }
+  if (best === undefined) {
+    const synonyms: Record<string, string> = { amount: 'length', extrusion: 'length', depth: 'length', height: 'length' }
+    return synonyms[key.toLowerCase()]
+  }
+  return best
+}
+
+/** Keys on `o` that are not part of {@link ExtrudeOptions}. */
+function unknownExtrudeOptionKeys(o: ExtrudeOptions): string[] {
+  return Object.keys(o as Record<string, unknown>).filter((k) => !EXTRA_KNOWN_OPTION_KEYS.has(k) && (o as Record<string, unknown>)[k] !== undefined)
+}
+
 function assertExtrudeOptions(o: ExtrudeOptions): void {
+  for (const key of unknownExtrudeOptionKeys(o)) {
+    const near = closestExtrudeOptionKey(key)
+    throw faijsError(
+      'E_EXTRUDE_UNKNOWN_OPTION',
+      `[api/extrude] unknown option key "${key}"; known options: ${[...EXTRA_KNOWN_OPTION_KEYS].join(', ')}`,
+      {
+        hint: near !== undefined ? `did you mean "${near}"?` : `remove "${key}" or use one of: ${[...EXTRA_KNOWN_OPTION_KEYS].join(', ')}`,
+        op: 'extrude',
+        details: { key, ...(near !== undefined ? { suggestion: near } : {}) },
+      },
+    )
+  }
+  if (o.offset !== undefined && o.upToOffset !== undefined && o.offset !== o.upToOffset) {
+    throw faijsError('E_EXTRUDE_OPTION_CONFLICT', `[api/extrude] offset (${o.offset}) and upToOffset (${o.upToOffset}) were both given with different values`)
+  }
+  if ((o.offset !== undefined || o.upToOffset !== undefined) && o.upTo === undefined && o.backwardUpTo === undefined) {
+    reportRuntimeNotice(
+      '[faijs] extrude offset only shifts an upTo truncation plane; it does not move the sketch start plane. ' +
+      'Use profile { planeOffset }, extrude { both: true } for symmetric extrusion, or alignTo to position the result',
+      { code: 'W_EXTRUDE_ORPHAN_OFFSET', severity: 'warn', op: 'extrude' },
+    )
+  }
   const back = o.backwardLength ?? 0
   if (back < 0) {
     throw new OpError(
@@ -558,7 +636,8 @@ function extrudeBidirectionalUpTo(
  * @param params.backwardLength - 负向长度（mm，≥0，缺省 0 = 单向）。>0 时与 length 组成双向拉伸（输入面成为棱柱内部平面）；与 mode:'backward' / upTo 互斥。type:number 默认 0
  * @param params.upTo - 拉伸到面：FaceTopoRef（UI 拾取产物字面量）指定面 / 'last' 支持体远端面 / 'first' 近端面 / 'next' 沿方向遇到的下一个面（面中心投影近似）/ 面选择器字符串（如 ">Z"，在 baseFeature 上解析，多面命中抛错）。提供时忽略 length。❌ 禁止 cad.faceRef 序号。type:'last' | 'first' | 'next' | FaceTopoRef | string
  * @param params.baseFeature - upTo 目标 / combine:'cut' 的支持体几何（累积支持体）。type:Shape
- * @param params.offset - 截断面沿其法向的偏移（mm）。type:number 默认 0
+ * @param params.offset - 截断面沿其法向的偏移（mm），仅在 upTo/backwardUpTo 模式生效；未给 upTo 时发 W_EXTRUDE_ORPHAN_OFFSET 警告。type:number 默认 0
+ * @param params.upToOffset - offset 的语义化别名（mm），与 offset 同效。type:number
  * @param params.combine - 'union'（缺省，产出拉伸实体）/ 'cut'（拉伸体作刀具从 baseFeature 减去；需 baseFeature 与 upTo/backwardUpTo）。type:'union' | 'cut' 默认 'union'
  * @param params.backwardUpTo - 负向 up-to 目标：与 upTo/length 组成双向到面拉伸；与 backwardLength、mode:'backward' 互斥。type:FaceTopoRef | 'last' | 'first' | 'next' | string
  * @example
@@ -849,5 +928,6 @@ export const extrude = defineOp({
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'wall', index: 0 }] } } as Provenance,
 
-  paramDims: { length: 'length', offset: 'length', backwardLength: 'length', normal: 'plain', backwardUpTo: 'plain', both: 'plain', through: 'plain', diagnose: 'plain' },
+  paramDims: { length: 'length', offset: 'length', upToOffset: 'length', backwardLength: 'length', normal: 'plain', backwardUpTo: 'plain', both: 'plain', through: 'plain', diagnose: 'plain' },
+  argKeys: ['length', 'normal', 'mode', 'backwardLength', 'upTo', 'baseFeature', 'offset', 'upToOffset', 'combine', 'backwardUpTo', 'both', 'through', 'diagnose'],
 })

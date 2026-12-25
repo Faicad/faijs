@@ -51,8 +51,16 @@ describe('WP-0 profile wire join guards', () => {
     }
   }, 60_000)
 
-  it('does not snap two parameter arcs with a radial gap and points to arc repair', async () => {
-    const r = await executeScript(`let f = cad.profile({ contours: [${twoArcLoop(5e-7)}], snapTolerance: 1e-6 })`, {})
+  it('snaps two parameter arcs with a radial gap within snapTolerance (arc-arc fallback)', async () => {
+    const r = await executeScript(`let f = cad.profile({ contours: [${twoArcLoop(5e-7)}], snapTolerance: 1e-6 })
+      let p = cad.extrude(f, 1)`, { measure: true })
+    expect(r.failedAt).toBeUndefined()
+    expect(r.diagnosticEntries?.some((e) => e.code === 'I_PROFILE_JOIN_SNAPPED')).toBe(true)
+    expect(r.measurements?.find((m) => m.name === 'p')?.values.volume ?? 0).toBeGreaterThan(0)
+  }, 60_000)
+
+  it('still reports E_PROFILE_OPEN with arc repair template when arcs miss beyond snapTolerance', async () => {
+    const r = await executeScript(`let f = cad.profile({ contours: [${twoArcLoop(5e-7)}] })`, {})
     expect(r.failedAt?.code).toBe('E_PROFILE_OPEN')
     expect(r.failedAt?.message).toMatch(/threePointArc|centerStartEndArc/)
     expect(r.failedAt?.details?.repair).toBeDefined()

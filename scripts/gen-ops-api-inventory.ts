@@ -499,6 +499,8 @@ const NON_OP_SYMBOLS = new Set([
   'isInside', 'importStep', 'setUnits',
   // 只读查询/诊断函数（api-namespace 明确注释为非 op、不产几何）
   'faces', 'edges', 'vertices', 'explainSelection', 'checkProfile', 'checkSymmetry',
+  // 纯数据轮廓段助手（api/profile-segments.ts：返回 plain ProfileSeg 对象，不产几何/BREP op）
+  'segLine', 'slotSegments',
   ...DEPRECATED_OP_ALIASES,
 ])
 

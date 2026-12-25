@@ -109,6 +109,97 @@ function extractOptions<T>(shapes: T[]): { shapes: T[]; options?: BooleanOptions
 
 
 /**
+ * 布尔工具侧的容器归一（WP1）：subtract/intersect 的工具若是 compound/compsolid
+ * 且含 solid 成员，拆成独立工具 Shape（与 `cad.boolean([base], [t1, t2], ...)`
+ * 的成组语义一致）。非实体成员（wire/face 等）跳过；不含 solid 的容器原样保留，
+ * 让后续 `assertSolidBooleanTools` 给明确的非实体刀具报错。
+ *
+ * union 不做拆分（多实体合流本来就吃 compound）。
+ *
+ * @param inputs - 已归一化为扁平形态的操作数（inputs[0] 为 base）。
+ * @param operation - 布尔操作。
+ * @returns 工具侧展开后的操作数列表；无变化时返回原数组。
+ */
+function expandBooleanToolContainers(inputs: Shape[], operation: BooleanOperation): Shape[] {
+  if (operation === 'union' || inputs.length < 2) return inputs
+  const kernel = getBrepApi()
+  const out: Shape[] = [inputs[0]!]
+  let changed = false
+  for (let i = 1; i < inputs.length; i++) {
+    const s = inputs[i]!
+    const h = brepOf(s) as BrepHandle | undefined
+    if (h === undefined) {
+      out.push(s)
+      continue
+    }
+    let type = ''
+    try {
+      type = String(kernel.shapeType(h)).toLowerCase()
+    } catch {
+      /* 无 shapeType：不拆 */
+    }
+    if (type !== 'compound' && type !== 'compsolid') {
+      out.push(s)
+      continue
+    }
+    let solids: BrepHandle[]
+    try {
+      solids = kernel.getSubShapes(h, 'solid') as BrepHandle[]
+    } catch {
+      solids = []
+    }
+    if (solids.length === 0) {
+      out.push(s)
+      continue
+    }
+    changed = true
+    for (const sub of solids) {
+      out.push(fromBrep(solidToShape(kernel, sub), { solid: sub }))
+    }
+  }
+  return changed ? out : inputs
+}
+
+/**
+ * 布尔内核错误的分类（WP1）：把 occt-wasm / brepkit 的底层字符串翻成稳定错误码 +
+ * 可执行的下一步提示。纯消息判别，不探测几何。
+ *
+ * @param message - 内核抛出的原始消息。
+ * @param operation - 当前布尔操作名。
+ * @returns 稳定错误码与 hint。
+ */
+export function classifyBooleanError(
+  message: string,
+  operation: BooleanOperation,
+): { code: 'E_BOOLEAN_INPUT_FAILED' | 'E_BOOLEAN_TOOL_FAILED' | 'E_BOOLEAN_FAILED'; hint: string } {
+  const lower = message.toLowerCase()
+  const toolHint =
+    `Tool operand failed during boolean ${operation}: check that every tool is a solid ` +
+    `(a compound tool is accepted and split into its solid members). ` +
+    `If the geometry is near-tangent, try cad.${operation === 'union' ? 'union' : operation}(a, b, { fuzzyValue: 1e-6 }).`
+  const inputHint =
+    `Input operand failed during boolean ${operation}: check that every input is a valid solid ` +
+    `(empty compounds, wires/faces, or self-intersecting shapes are rejected upstream). ` +
+    `If the geometry is near-tangent, try fuzzyValue: 1e-6 or glue: 1.`
+  const genericHint =
+    `Boolean ${operation} failed inside the geometry kernel. ` +
+    `Try: cad.subtract(a, b, { fuzzyValue: 1e-6 }) to merge near-coincident geometry, ` +
+    `or cad.subtract(a, b, { glue: 1 }) for coplanar faces. ` +
+    `If still failing, verify with volume/section comparison instead of boolean.`
+  // "shape has no geometry" / "getBoundingBox" from occt-wasm on empty containers → input
+  if (/no geometry|getboundingbox|empty shape|null shape|e_shape_id|no faces|no edges|no solids/.test(lower)) {
+    return { code: 'E_BOOLEAN_INPUT_FAILED', hint: inputHint }
+  }
+  if (/\btool\b|\bcut\b|\bcommon\b|\bintersect\b/.test(lower)) {
+    return { code: 'E_BOOLEAN_TOOL_FAILED', hint: toolHint }
+  }
+  if (/\bargument\b|\boperand\b|\binvalid\b|\bfuse\b|\binput\b/.test(lower)) {
+    return { code: 'E_BOOLEAN_INPUT_FAILED', hint: inputHint }
+  }
+  return { code: 'E_BOOLEAN_FAILED', hint: genericHint }
+}
+
+/**
  * BREP 路径：fuse/cut/intersect。
  *
  * A2: 当 options 存在时（glue/fuzzy/simplify），委托给 `cad.boolean` 的
@@ -336,17 +427,15 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
         )
       } catch (cause) {
         const msg = cause instanceof Error ? cause.message : String(cause)
+        const cls = classifyBooleanError(msg, operation)
         throw new OpError(
           `boolean/${operation}`,
-          'E_OP_FAILED',
+          cls.code,
           `[api/boolean] ${operation}: kernel ${op} failed for inputs ` +
           `${nameOf(inputs[0]!) ?? 'input[0]'} × ${nameOf(inputs[i]!) ?? `input[${i}]`} — ${msg}`,
           {
             cause,
-            hint: 'Near-tangent or degenerate contact may cause boolean failure. ' +
-              'Try: cad.subtract(a, b, { fuzzyValue: 1e-6 }) to merge near-coincident geometry, ' +
-              'or cad.subtract(a, b, { glue: 1 }) for coplanar faces. ' +
-              'If still failing, verify with volume/section comparison instead of boolean.',
+            hint: cls.hint,
             docsRef: 'docs/ops-api-inventory.md#boolean',
           },
         )
@@ -386,17 +475,15 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
           try { kernel.release(fusedTool) } catch { /* 已释放 */ }
         }
         const msg = cause instanceof Error ? cause.message : String(cause)
+        const cls = classifyBooleanError(msg, operation)
         throw new OpError(
           `boolean/${operation}`,
-          'E_OP_FAILED',
+          cls.code,
           `[api/boolean] ${operation}: kernel ${op} failed for inputs ` +
           `${nameOf(inputs[0]!) ?? 'input[0]'} × ${nameOf(inputs[i]!) ?? `input[${i}]`} — ${msg}`,
           {
             cause,
-            hint: 'Near-tangent or degenerate contact may cause boolean failure. ' +
-              'Try: cad.subtract(a, b, { fuzzyValue: 1e-6 }) to merge near-coincident geometry, ' +
-              'or cad.subtract(a, b, { glue: 1 }) for coplanar faces. ' +
-              'If still failing, verify with volume/section comparison instead of boolean.',
+            hint: cls.hint,
             docsRef: 'docs/ops-api-inventory.md#boolean',
           },
         )
@@ -512,15 +599,19 @@ function assertSolidBooleanTools(rawInputs: Shape[], operation: BooleanOperation
  * 拦；由 driver 判定「正常算完的结果」最干净。
  */
 function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
-  assertSolidBooleanTools(inputs, operation)
+  const operands = expandBooleanToolContainers(
+    normalizeBooleanOperands(inputs, operation),
+    operation,
+  )
+  assertSolidBooleanTools(operands, operation)
   // 带 glue/fuzzy/simplify 的委托路径：boolean-op 的 callBooleanOp 出口已体检+恢复阶梯。
-  if (delegatesToBooleanOp(options)) return booleanBrepPrimary(inputs, operation, options)
+  if (delegatesToBooleanOp(options)) return booleanBrepPrimary(operands, operation, options)
 
   const kind = operation === 'union' ? 'fuse' : operation === 'subtract' ? 'cut' : 'common'
   const outcome = runGuardedBoolean({
     op: `boolean/${operation}`,
     kind,
-    inputs,
+    inputs: operands,
     rerun: (shapes) => booleanBrepPrimary(shapes, operation, options),
     grouped: (shapes, k, fuzzyValue) => groupedRecovery(shapes, k, options, fuzzyValue),
     autoFuzzy: options?.fuzzyValue === undefined && options?.glue === undefined,
@@ -552,17 +643,15 @@ function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: Boo
     }
     if (err instanceof Error) {
       const rawCode = (err as { code?: unknown }).code
-      const code = typeof rawCode === 'string' && rawCode.length > 0 ? rawCode : 'E_OP_FAILED'
+      const cls = classifyBooleanError(err.message, operation)
+      const code = typeof rawCode === 'string' && rawCode.length > 0 && rawCode !== 'E_OP_FAILED' ? rawCode : cls.code
       throw new OpError(
         `boolean/${operation}`,
         code,
         `[api/boolean] ${operation}: ${err.message}`,
         {
           cause: err,
-          hint: 'Near-tangent or degenerate contact may cause boolean failure. ' +
-            'Try: cad.subtract(a, b, { fuzzyValue: 1e-6 }) to merge near-coincident geometry, ' +
-            'or cad.subtract(a, b, { glue: 1 }) for coplanar faces. ' +
-            'If still failing, verify with volume/section comparison instead of boolean.',
+          hint: cls.hint,
           docsRef: 'docs/ops-api-inventory.md#boolean',
           details,
         },

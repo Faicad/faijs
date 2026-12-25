@@ -26,6 +26,8 @@ export default {
   "history": {},
   "lineage": {},
   "setUnits": {},
+  "segLine": {},
+  "slotSegments": {},
   "sections": {},
   "profileFromRings": {},
   "sectionsToJson": {},

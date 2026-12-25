@@ -520,6 +520,9 @@
       "@faicad/faijs/api/profile-check": [
         "./packages/core/src/api/profile-check.ts"
       ],
+      "@faicad/faijs/api/profile-segments": [
+        "./packages/core/src/api/profile-segments.ts"
+      ],
       "@faicad/faijs/api/profile": [
         "./packages/core/src/api/profile.ts"
       ],

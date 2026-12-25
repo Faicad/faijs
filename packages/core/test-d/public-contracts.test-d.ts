@@ -22,6 +22,9 @@ import {
 } from '@faicad/faijs'
 import { defineOp } from '@faicad/faijs/sdk'
 import { box } from '@faicad/faijs/api'
+import { segLine, slotSegments, type ProfileSegData } from '@faicad/faijs/api/profile-segments'
+import type { ExtrudeOptions } from '@faicad/faijs/api/extrude'
+import type { ProfileParams } from '@faicad/faijs/api/profile'
 import type { AnglePair, AnglePairs } from '@faicad/faijs'
 import type { Shape, WedgeParams, RotateTransform, DovetailSplitParams } from '@faicad/faijs/shape/types'
 import type { JointSpec, JointDofSpec } from '@faicad/faijs/api/assembly/joints'
@@ -134,8 +137,22 @@ fe.code = 'E_REWRITE'
 // ── 5. 公开 op 函数签名与 defineOp 声明类型契约 ───────────────────────────────
 
 expectTypeOf(box({ width: 10, depth: 20, height: 30 })).toEqualTypeOf<Promise<Shape>>()
+expectTypeOf(box({ from: [0, 0, 0], to: [10, 20, 30] })).toEqualTypeOf<Promise<Shape>>()
 // @ts-expect-error box 首参必须是 params 对象，不能传裸字符串
 box('10')
+
+expectTypeOf(segLine(0, 0, 10, 0)).toEqualTypeOf<ProfileSegData>()
+expectTypeOf(slotSegments(0, 0, 20, 0, 5)).toEqualTypeOf<ProfileSegData[]>()
+// @ts-expect-error slotSegments 的半径必须是 number
+slotSegments(0, 0, 20, 0, '5')
+
+const extrudeOpts: ExtrudeOptions = { length: 5, upToOffset: 2, both: true }
+// @ts-expect-error 未知的 extrude 选项键 amount 不属于 ExtrudeOptions
+const badExtrudeOpts: ExtrudeOptions = { amount: 5 }
+const profileOpts: ProfileParams = { contours: [], close: true, closeMaxGap: 1 }
+// @ts-expect-error closeMaxGap 必须是 number
+const badProfileOpts: ProfileParams = { contours: [], closeMaxGap: '1' }
+void [extrudeOpts, badExtrudeOpts, profileOpts, badProfileOpts]
 
 // defineOp 只收 brep 实现槽：内联字面量声明 mesh 槽在类型层即被拒绝（2026-12-15 分面契约）。
 // GOTCHA: TS 超额属性检查只对直接传入的「新鲜对象字面量」生效，先把带 mesh 的对象存成变量再传参会被结构类型放过（运行期 defineOp 仍会拒绝非 brep 槽）。
@@ -173,6 +190,11 @@ const rotateBoth: RotateTransform = { angleDeg: 90, angleRad: Math.PI / 2 }
 void [rotateDeg, rotateRad, rotateBoth]
 
 declare const cadApi: CadAPI
+expectTypeOf(cadApi.box({ from: [0, 0, 0], to: [10, 20, 30] })).toEqualTypeOf<Shape>()
+expectTypeOf(cadApi.cylinder(2, { from: [0, 0, 0], to: [0, 0, 5] })).toEqualTypeOf<Shape>()
+// @ts-expect-error box 的 from/to 必须是三元坐标
+cadApi.box({ from: [0, 0], to: [10, 20, 30] })
+expectTypeOf(cadApi.extrude(box({ width: 1, depth: 1, height: 1 }) as never, { length: 5, upToOffset: 2 })).toEqualTypeOf<Promise<Shape>>()
 cadApi.wedge({ width: 30, height: 20, length: 10, angleDeg: 45 })
 cadApi.wedge({ width: 30, height: 20, length: 10, angleRad: Math.PI / 4 })
 // @ts-expect-error CadAPI.wedge 的 angleDeg / angleRad 互斥

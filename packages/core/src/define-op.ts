@@ -28,10 +28,11 @@ import {
   getCurrentStmt,
   getRuntimeState,
   nameOf,
+  setName,
   getActiveExecutionContext,
   withExecutionContext,
 } from './runtime-state'
-import { asStmtId, type PartName, type StmtId } from './identity'
+import { asPartName, asStmtId, type PartName, type StmtId } from './identity'
 import { isShape, fromBrep, getSlot, type CompoundShape } from './shape'
 import { isMeshShape } from './shape/types'
 import { isSketchBuilder } from './sketch/builder'
@@ -685,6 +686,17 @@ export function defineOp<A extends unknown[]>(
         // 语句，之后 `stmtOf(input)` 就指向自己了（重赋值时输入名 == 输出名，
         // 聚合会自环断链）。见 api/pmi/registry.ts 文件头。
         registerPmiParents(asStmtId(anchor.id), inputs)
+        // Inline temporaries (`cad.subtract(base, cad.compound({ members: [t1, t2] }))`)
+        // are op-produced Shapes that were never bound to a variable, so they have no
+        // PartName yet. Give each one a deterministic synthetic identity derived from
+        // the consuming statement instead of failing N1. Bare mesh literals are not
+        // identity-registered Shapes (`isShape` false) and still fail N1 as before.
+        for (let i = 0; i < inputs.length; i++) {
+          const input = inputs[i]!
+          if (nameOf(input) === undefined && isShape(input)) {
+            setName(input, asPartName(`__inline__${anchor.id}_${i}`))
+          }
+        }
         runtimeLineage.register(
           {
             stmt: asStmtId(anchor.id),

@@ -40,6 +40,8 @@ interface ApiEntry {
    * 给定后忽略 inputs/params 的拼接。
    */
   args?: string
+  /** Additional overload parameter lists (emitted as extra interface signatures). */
+  overloads?: string[]
 }
 
 /**
@@ -66,8 +68,12 @@ const API_ENTRIES: Record<string, ApiEntry> = {
     args:
       'width: number, depth: number, height: number, options?: ' +
       '{ pnt?: [number, number, number]; segments?: number }',
+    overloads: [
+      'params: { from: [number, number, number]; to: [number, number, number]; segments?: number }',
+    ],
     params: 'never',
     returns: 'Shape',
+    note: 'also accepts box({ from, to }) bounds form',
   },
   sphere: {
     inputs: 0,
@@ -81,9 +87,13 @@ const API_ENTRIES: Record<string, ApiEntry> = {
     inputs: 0,
     args:
       'radius: number, height: number, options?: ' +
-      '{ pnt?: [number, number, number]; segments?: number }',
+      '{ pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }',
+    overloads: [
+      'radius: number, options: { from: [number, number, number]; to: [number, number, number]; segments?: number }',
+    ],
     params: 'never',
     returns: 'Shape',
+    note: 'also accepts cylinder(radius, { from, to }) axis endpoints form',
   },
   cone: {
     inputs: 0,
@@ -186,7 +196,7 @@ const API_ENTRIES: Record<string, ApiEntry> = {
   // ── 特征类 ──
   extrude: {
     inputs: 1,
-    params: '{ length?: number; normal?: [number, number, number]; mode?: string; upTo?: any; baseFeature?: Shape; offset?: number }',
+    params: '{ length?: number; normal?: [number, number, number]; mode?: string; upTo?: any; baseFeature?: Shape; offset?: number; upToOffset?: number; both?: boolean; through?: boolean }',
     returns: 'Promise<Shape>',
   },
   knurl: {
@@ -288,6 +298,9 @@ function genEntry(callee: string, entry: ApiEntry): string {
   if (entry.args !== undefined) {
     const sigArgs = `  ${callee}(${entry.args}): ${entry.returns}`
     lines.push(entry.note ? `${sigArgs}  // ${entry.note}` : sigArgs)
+    for (const extra of entry.overloads ?? []) {
+      lines.push(`  ${callee}(${extra}): ${entry.returns}`)
+    }
     return lines.join('\n')
   }
   const shapeParams: string[] = []

@@ -37,6 +37,7 @@ import { wireFromEdges } from './wire-from-edges'
 import { validateSolid } from './validate-solid'
 import { evolution } from './evolution'
 import { setUnits } from './set-units'
+import { segLine, slotSegments } from './profile-segments'
 import { faceFrame, planeFrame } from './plane-frame'
 // 2026-12-15：截面数据契约（方案 docs/plans/2026-12-15-section-set-api.md）。
 // 四个都是普通函数形态——`SECTIONS` 返回纯数据、`profileFromRings` 返回 Shape[]、
@@ -218,6 +219,8 @@ export function createApiNamespace(): LibNamespace {
     history: evolution,
     lineage: evolution,
     setUnits,
+    // Pure-data profile segment builders (no kernel handles; safe in helpers / .map).
+    segLine, slotSegments,
     // 截面数据契约（2026-12-15）：sections 与 cad_mesh.sections 同名同参同产物。
     sections, profileFromRings, sectionsToJson, compareSections,
     // P2：band 精确截面轮廓（section_profiles.py 的 web/Node 同源实现）。

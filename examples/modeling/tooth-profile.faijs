@@ -16,10 +16,10 @@ const segs = Array.from({ length: teeth }, (_, i) => {
   const p3 = [rootR * Math.cos(a3), rootR * Math.sin(a3)]
   return [
     { kind: 'line', x1: p0[0], y1: p0[1], x2: p1[0], y2: p1[1] },
-    { kind: 'arc', x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], cx: 0, cy: 0, clockwise: false },
+    { kind: 'centerAngleArc', cx: 0, cy: 0, radius: tipR, startAngle: a1, endAngle: a2, ccw: true },
     { kind: 'line', x1: p2[0], y1: p2[1], x2: p3[0], y2: p3[1] },
   ]
 }).flat()
 const sk = cad.profile({ contours: [{ segments: segs }] })
-const gear = cad.extrude(sk, { amount: 8 })
+const gear = cad.extrude(sk, { length: 8 })
 cad.exportStep(gear, 'tooth-profile.step')

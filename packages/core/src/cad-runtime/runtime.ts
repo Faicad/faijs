@@ -52,7 +52,7 @@ import { ModuleRegistry, ModuleRegistryError, isRelativeSpecifier } from './modu
 import type { ModuleRunResult } from './module-registry'
 import { computeLiveShapes, lineConsumes, blockConsumes, type KeepView } from './live-shapes'
 import { recordMeasuredLine } from './measure-ops'
-import { describeViolation, type ConsumeRuleMode, type ConsumeRuleOptions } from './consume-rule'
+import { describeViolation, ConsumeTracker, type ConsumeRuleMode, type ConsumeRuleOptions } from './consume-rule'
 import { extractMetadata, type UiMetadata, type OpDimMap } from '../lang/metadata-extractor'
 import { applyUnitWraps } from '../lang/unit-wrap'
 import type { StatementSummary } from '../lang/statement-summary'
@@ -164,7 +164,7 @@ export interface CheckResult {
      * （拼错）与 `sm.authorPart`（`@faicad/*` 库调用）——unknown-op 守卫据此判定：
      * 带 `packageName` 的第三方库 op 不在 cad 静态符号表里是正常的，跳过校验。
      */
-    calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string }>
+    calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string; line?: number }>
   }
   /**
    * Static per-statement engine compatibility report (kernel tags from the
@@ -1506,7 +1506,7 @@ export class CadRuntime {
         functionBody: (lineNo) => de.getKeepByLine(lineNo),
       },
       onViolation: (v) => {
-        this.consumeWarnings.push(describeViolation(v))
+        this.consumeWarnings.push(describeViolation(v, 'warn'))
       },
       // R-C 释放（§9.5）：句柄/派生缓存的所有权在 runtime，ctx 键由执行器随后删。
       onConsumed: (names) => {
@@ -3388,6 +3388,52 @@ export class CadRuntime {
         warnings.push(msg)
         warningEntries.push({ code: 'W_CHAIN_STATEMENT', message: msg })
       }
+      // WP6 7.1(3): static consume-rule precheck (non-blocking). Heuristic: outputs of
+      // known 2D/query/export callees are non-volumetric; every other assigned output
+      // is treated as a 3D solid so common reuse patterns (solid fed to two ops)
+      // surface in `check` with producer/consume/use line numbers.
+      if (this.consumeRuleMode !== 'off') {
+        const NON_VOLUME_CALLEES = new Set([
+          'profile', 'sketch', 'outerWire', 'section', 'sectionByPlane', 'slice',
+          'volume', 'area', 'bbox', 'boundingBox', 'measure', 'distance',
+          'isClosed', 'isValid', 'getFaces', 'getEdges', 'getMeta', 'getVertices',
+          'getVolume', 'getArea', 'getBoundingBox', 'exportStep', 'exportStl',
+          'export3mf', 'exportPng', 'toStep', 'toStl', 'plane', 'setUnits',
+          'keep', 'keepHidden', 'hide',
+        ])
+        const staticKeepView: KeepView = {
+          declared: () => meta.keep,
+          functionBody: () => undefined,
+        }
+        const shapeVars = new Set<ReturnType<typeof asPartName>>()
+        for (const l of meta.lines) {
+          if (!l.hasAssignment || l.outputs.length === 0) continue
+          if (NON_VOLUME_CALLEES.has(l.callee)) continue
+          for (const o of l.outputs) shapeVars.add(asPartName(String(o)))
+        }
+        const volumetricOf = (name: string): boolean => shapeVars.has(asPartName(name))
+        const tracker = new ConsumeTracker()
+        for (const l of meta.lines) {
+          if (l.line === undefined) continue
+          const reads = new Set<ReturnType<typeof asPartName>>((l.refs ?? []).map((r) => asPartName(r)))
+          if (reads.size > 0) {
+            for (const v of tracker.preCheck(reads, l.line)) {
+              const msg = describeViolation(v, 'warn')
+              warnings.push(msg)
+              warningEntries.push({ code: 'W_USE_AFTER_CONSUME', message: msg })
+            }
+          }
+          for (const o of l.outputs) tracker.commitWrite(asPartName(String(o)), l.line)
+          const outputs = new Set(l.outputs.map((o) => String(o)))
+          for (const r of l.refs ?? []) {
+            if (outputs.has(r)) continue
+            if (!shapeVars.has(asPartName(r))) continue
+            if (lineConsumes(l, asPartName(r), staticKeepView, shapeVars, volumetricOf)) {
+              tracker.markConsumed(asPartName(r), l.line)
+            }
+          }
+        }
+      }
       for (const inst of instances) {
         if (inst.dynamic !== true) continue
         const line = meta.lines.find((l) => l.id === inst.shapeId)?.line ?? 0
@@ -3410,7 +3456,40 @@ export class CadRuntime {
         ...(l.packageName !== undefined ? { packageName: l.packageName } : {}),
         ...(l.local !== undefined ? { local: l.local } : {}),
         ...(l.receiver !== undefined ? { receiver: l.receiver } : {}),
+        ...(l.line !== undefined ? { line: l.line } : {}),
       }))
+      // WP7 8.1: meta.lines only carries each top-level statement's main callee.
+      // Add every nested `cad.<op>(...)` call found in source order so check's
+      // callees summary and the unknown-op guard see profile/extrude inside
+      // alignTo(extrude(profile(...))).
+      const allScriptCalls: typeof scriptCalls = []
+      const seenTop = new Set<string>()
+      const cadCallRe = /\bcad\s*\.\s*([A-Za-z_$][\w$]*)\s*\(/g
+      const lineStarts: number[] = [1]
+      for (let i = 0; i < code.length; i++) if (code[i] === '\n') lineStarts.push(i + 1)
+      const lineOfOffset = (offset: number): number => {
+        let lo = 0
+        let hi = lineStarts.length - 1
+        while (lo < hi) {
+          const mid = (lo + hi + 1) >> 1
+          if ((lineStarts[mid] ?? 1) <= offset) lo = mid
+          else hi = mid - 1
+        }
+        return lo + 1
+      }
+      let cadMatch: RegExpExecArray | null
+      while ((cadMatch = cadCallRe.exec(code)) !== null) {
+        const name = cadMatch[1]!
+        if (seenTop.has(name)) continue
+        seenTop.add(name)
+        allScriptCalls.push({ callee: name, line: lineOfOffset(cadMatch.index) })
+      }
+      for (const sc of scriptCalls) {
+        const key = `${sc.namespace ?? 'cad'}:${sc.callee}:${sc.receiver ?? ''}`
+        if (sc.receiver === undefined && seenTop.has(sc.callee)) continue
+        if (allScriptCalls.some((c) => `${c.namespace ?? 'cad'}:${c.callee}:${c.receiver ?? ''}` === key)) continue
+        allScriptCalls.push(sc)
+      }
       const engineCalls = meta.lines.map((l, i) => ({
         ...scriptCalls[i]!,
         ...(l.line !== undefined ? { line: l.line } : {}),
@@ -3428,7 +3507,7 @@ export class CadRuntime {
         script: {
           statements: meta.lines.length,
           callees: meta.lines.map((l) => l.callee),
-          calls: scriptCalls,
+          calls: allScriptCalls,
         },
       }
     } catch (err) {

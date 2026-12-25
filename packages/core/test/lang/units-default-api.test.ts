@@ -46,6 +46,86 @@ describe('cad.setUnits and dimension defaults', () => {
     expect(getBrepApi().getBoundingBox(brepOf(b) as never).xmax).toBeCloseTo(10, 5)
   })
 
+  it('unknown-dimension expressions (params, Math.*) are read in the declared default length unit', async () => {
+    const r = await rt().execute(`
+      cad.setUnits({ length: 'inch' })
+      const w = Math.max(1, 2)
+      const d = w * 2
+      let a = cad.box(w, d, 5)
+    `)
+    expect(r.failedAt).toBeUndefined()
+    const a = r.outputs.get(asPartName('a')) as Shape
+    const bb = getBrepApi().getBoundingBox(brepOf(a) as never)
+    expect(bb.xmax - bb.xmin).toBeCloseTo(2 * 25.4, 4)
+    expect(bb.ymax - bb.ymin).toBeCloseTo(4 * 25.4, 4)
+    expect(bb.zmax - bb.zmin).toBeCloseTo(5 * 25.4, 4)
+  })
+
+  it('unknown-dimension angle expressions are wrapped with DEGREE when angle degree is declared', async () => {
+    const r = await rt().execute(`
+      cad.setUnits({ length: 'mm', angle: 'degree' })
+      const a0 = Math.min(90, 90)
+      let a = cad.rotate_euler(cad.box(10 * MM, 20 * MM, 30 * MM), { angles: [0, 0, a0] })
+    `)
+    expect(r.failedAt).toBeUndefined()
+    const a = r.outputs.get(asPartName('a')) as Shape
+    const bb = getBrepApi().getBoundingBox(brepOf(a) as never)
+    expect(bb.xmax - bb.xmin).toBeCloseTo(20, 3)
+    expect(bb.ymax - bb.ymin).toBeCloseTo(10, 3)
+  })
+
+  it('M12: Math-derived variables in length slots use the declared inch default', async () => {
+    const r = await rt().execute(`
+      cad.setUnits({ length: 'inch' })
+      const a = Math.sqrt(4)
+      const b = 2 * Math.PI
+      const boxA = cad.box(a, 1, 1)
+      const boxB = cad.box(b, 1, 1)
+    `)
+    expect(r.failedAt).toBeUndefined()
+    const boxA = r.outputs.get(asPartName('boxA')) as Shape
+    const boxB = r.outputs.get(asPartName('boxB')) as Shape
+    const bbA = getBrepApi().getBoundingBox(brepOf(boxA) as never)
+    expect(bbA.xmax - bbA.xmin).toBeCloseTo(50.8, 3)
+    expect(bbA.ymax - bbA.ymin).toBeCloseTo(25.4, 3)
+    const bbB = getBrepApi().getBoundingBox(brepOf(boxB) as never)
+    expect(bbB.xmax - bbB.xmin).toBeCloseTo(2 * Math.PI * 25.4, 2)
+  })
+
+  it('explicit MM under setUnits inch is not double-wrapped', async () => {
+    const r = await rt().execute(`
+      cad.setUnits({ length: 'inch' })
+      const x = 2 * MM
+      const b = cad.box(x, x, x)
+    `)
+    expect(r.failedAt).toBeUndefined()
+    const b = r.outputs.get(asPartName('b')) as Shape
+    const bb = getBrepApi().getBoundingBox(brepOf(b) as never)
+    expect(bb.xmax - bb.xmin).toBeCloseTo(2, 5)
+    expect(bb.ymax - bb.ymin).toBeCloseTo(2, 5)
+    expect(bb.zmax - bb.zmin).toBeCloseTo(2, 5)
+  })
+
+  it('M11: profile arc cx/radius and extrude length unknown-dim variables use declared inch default', async () => {
+    const r = await rt().execute(`
+      cad.setUnits({ length: 'inch' })
+      const cx0 = Math.sqrt(1)
+      const r0 = Math.max(1, 1)
+      const h = Math.sqrt(4)
+      const sk = cad.profile({ contours: [{ segments: [
+        { kind: 'centerAngleArc', cx: cx0, cy: 0, radius: r0, startAngle: DEGREE(0), endAngle: DEGREE(180), ccw: true },
+        { kind: 'centerAngleArc', cx: cx0, cy: 0, radius: r0, startAngle: DEGREE(180), endAngle: DEGREE(360), ccw: true }
+      ] }] })
+      const p = cad.extrude(sk, { length: h })
+    `)
+    expect(r.failedAt).toBeUndefined()
+    const p = r.outputs.get(asPartName('p')) as Shape
+    const bb = getBrepApi().getBoundingBox(brepOf(p) as never)
+    expect(bb.xmax - bb.xmin).toBeCloseTo(50.8, 3)
+    expect(bb.ymax - bb.ymin).toBeCloseTo(50.8, 3)
+    expect(bb.zmax - bb.zmin).toBeCloseTo(50.8, 3)
+  })
+
   it('duplicate / late / non-top-level setUnits and unknown units are rejected', () => {
     const dup = rt().check(`cad.setUnits({ length: 'mm' })\ncad.setUnits({ length: 'mm' })\nlet b = cad.box(10, 10, 10)`)
     expect(dup.errors.some((e) => e.code === 'E_UNITS_POSITION')).toBe(true)

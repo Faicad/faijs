@@ -104,8 +104,13 @@ export function compound(params: CompoundParams): Shape {
 }
 
 function compoundCore(params: CompoundParams): Shape {
-  const members = params.members ?? []
-  const dropIdx = params.dropSubsumed ?? []
+  // Runtime fallback: a bare members array (`cad.compound([a, b])`) is accepted as
+  // `{ members: [...] }`. Not part of the documented surface — object form is canonical.
+  const resolved: CompoundParams = Array.isArray(params as unknown)
+    ? { members: params as unknown as Array<Shape | CompoundShape> }
+    : params
+  const members = resolved.members ?? []
+  const dropIdx = resolved.dropSubsumed ?? []
   // D12 中立取核；引擎未初始化（纯 mesh 场景）→ null 容忍走 mesh 路径。
   let kernel: BrepEngineApi | null = null
   try { kernel = getBrepApi() } catch { /* no engine -> mesh path */ }
@@ -129,7 +134,7 @@ function compoundCore(params: CompoundParams): Shape {
       kept = dropped.kept
       keptOrigIdx = dropped.keptIdx.map((i) => keptOrigIdx[i]!)
     }
-    const dedupe = params.dedupe === true
+    const dedupe = resolved.dedupe === true
     if (dedupe) {
       const uniqueHandles: BrepHandle[] = []
       const uniqueIdx: number[] = []

@@ -10,7 +10,7 @@
  */
 import { Blueprint } from '../../geometry2d/blueprint'
 import type { Curve2dObj, Line2d } from '../../geometry2d/curve2d'
-import { curveBounds, evaluateCurve2d, makeLine2d } from '../../geometry2d/curve2d'
+import { curveBounds, evaluateCurve2d, makeArc2dThreePoints, makeLine2d } from '../../geometry2d/curve2d'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import type { BrepHandle } from '../../brep/engine/types'
 import { FaijsError } from '../faijs-error'
@@ -30,9 +30,18 @@ export interface ClosedBlueprintOptions {
   contourIndex?: number
   /** Add a straight closing segment from last end to first start when needed. */
   close?: boolean
+  /**
+   * Maximum closing gap (mm) that `close: true` may bridge with a straight
+   * chord. Default 1e-3 mm (numerical closure noise only); larger gaps throw
+   * `E_PROFILE_OPEN` unless this is raised explicitly.
+   */
+  closeMaxGap?: number
   /** Explicit opt-in endpoint displacement budget (mm), capped at 1e-6. */
   snapTolerance?: number
 }
+
+/** Default maximum gap `close: true` may bridge (1e-3 mm). */
+export const DEFAULT_CLOSE_MAX_GAP = 1e-3
 
 function curveStart(c: Curve2dObj): [number, number] {
   const b = curveBounds(c)
@@ -131,10 +140,27 @@ function openError(
       && (!isLine(extra.prev) || !isLine(extra.next))
       ? `; replace the arc with threePointArc or centerStartEndArc({ fit: 'endpoints' })`
       : '')
+  // Direction-reversal diagnosis: if the next segment's END lands on this
+  // segment's end (while its start is far away), the direction flag / start/end
+  // angles were almost certainly written backwards.
+  let reversal: { nextEnd: [number, number]; distance: number; nextSegmentIndex: number } | undefined
+  if (extra?.next !== undefined && gap > 1e-3) {
+    const nextEnd = curveEnd(extra.next)
+    const reverseDist = dist(end, nextEnd)
+    if (reverseDist < 1e-3) {
+      reversal = { nextEnd, distance: reverseDist, nextSegmentIndex: segmentIndex + 1 }
+    }
+  }
+  const reversalText = reversal !== undefined
+    ? `next segment appears reversed: its END point ${fmt(reversal.nextEnd)} nearly coincides with segment ${segmentIndex + 1}'s end point (distance ${reversal.distance.toExponential(3)} mm); check ccw/direction or swap startAngle/endAngle. `
+    : ''
   const message =
-    `${op}: contour ${contourIndex + 1} is open: segment ${segmentIndex + 1} ends at ${fmt(end)} but next point is ${fmt(start)} ` +
+    `${reversalText}${op}: contour ${contourIndex + 1} is open: segment ${segmentIndex + 1} ends at ${fmt(end)} but next point is ${fmt(start)} ` +
     `(gap=${gap.toExponential(3)} mm${repairText}) — close the contour (or pass { close: true } to cad.profile; keep open chains only with as:"wire")`
   const hint =
+    (reversal !== undefined
+      ? `next segment appears reversed: its END point nearly coincides with the previous segment's end; check ccw/direction or swap startAngle/endAngle; `
+      : '') +
     `close the contour so its end point meets its start point; if the gap came from an arc endpoint, use ` +
     `threePointArc or centerStartEndArc({ fit: 'endpoints' })` +
     (repair !== undefined ? `, or pass { snapTolerance: ${MAX_SNAP_TOLERANCE} } to cad.profile` : '') +
@@ -149,6 +175,7 @@ function openError(
       gap,
       tolerance: WIRE_JOIN_TOL,
       ...(repair !== undefined ? { repair } : {}),
+      ...(reversal !== undefined ? { reversal: { ...reversal, segA: segmentIndex, segB: segmentIndex + 1 } } : {}),
     },
   })
 }
@@ -202,8 +229,18 @@ function snapJoin(
   if (isLine(prev) && isLine(next)) {
     return { target: 'next', curve: moveLineStart(next, prevEnd), movedEnd: 'start' }
   }
-  // Two parameter arcs: adjusting only startAngle leaves the radial gap; this
-  // requires fit:'endpoints' / threePointArc instead of silent snapping.
+  // Two parameter arcs: rebuild the next arc through (prevEnd, mid, original end)
+  // so it starts exactly at prevEnd while keeping the original end point and
+  // bulge. Residual is re-checked by the caller (must be <= WIRE_JOIN_TOL).
+  if (!isLine(prev) && !isLine(next) && next.kind2d === 'trimmed') {
+    const end = curveEnd(next)
+    const mid = curveMid(next)
+    if (Math.hypot(end[0] - prevEnd[0], end[1] - prevEnd[1]) > 1e-12 &&
+      Math.hypot(mid[0] - prevEnd[0], mid[1] - prevEnd[1]) > 1e-12) {
+      const rebuilt = makeArc2dThreePoints(prevEnd[0], prevEnd[1], mid[0], mid[1], end[0], end[1])
+      return { target: 'next', curve: rebuilt, movedEnd: 'start' }
+    }
+  }
   return undefined
 }
 
@@ -232,6 +269,14 @@ export function ensureClosedBlueprint(bp: Blueprint, opts: ClosedBlueprintOption
       'E_VALUE',
       `${opts.op}: snapTolerance must be a finite number in [0, ${MAX_SNAP_TOLERANCE}], got ${String(opts.snapTolerance)}`,
       { hint: `omit snapTolerance or pass a value up to ${MAX_SNAP_TOLERANCE} mm (for example { snapTolerance: ${MAX_SNAP_TOLERANCE} })` },
+    )
+  }
+  const closeMaxGap = opts.closeMaxGap ?? DEFAULT_CLOSE_MAX_GAP
+  if (!Number.isFinite(closeMaxGap) || closeMaxGap < 0) {
+    throw new FaijsError(
+      'E_VALUE',
+      `${opts.op}: closeMaxGap must be a finite number >= 0, got ${String(opts.closeMaxGap)}`,
+      { hint: 'closeMaxGap is a length in mm (default 0.001)' },
     )
   }
 
@@ -297,13 +342,26 @@ export function ensureClosedBlueprint(bp: Blueprint, opts: ClosedBlueprintOption
     })
   }
 
+  if (closingGap > closeMaxGap) {
+    throw new FaijsError(
+      'E_PROFILE_OPEN',
+      `${opts.op}: contour ${contourIndex + 1} closing gap is ${closingGap.toFixed(4)} mm, exceeding closeMaxGap (${closeMaxGap} mm); ` +
+      `close:true only bridges numerical closure noise, not missing segments. ` +
+      `Fix the missing segment or pass an explicit closeMaxGap if a straight chord is intended`,
+      {
+        hint: `add the missing segment so the last end meets the first start, or pass { closeMaxGap: ${Math.max(1, Math.ceil(closingGap))} } to cad.profile if a straight closing chord is intended`,
+        details: { contourIndex, from: prevEnd, to: firstStart, gap: closingGap, closeMaxGap },
+      },
+    )
+  }
+
   reportRuntimeNotice(
-    `[faijs] ${opts.op}: contour ${contourIndex + 1} auto-closed from [${prevEnd[0]}, ${prevEnd[1]}] to [${firstStart[0]}, ${firstStart[1]}]`,
+    `[faijs] ${opts.op}: contour ${contourIndex + 1} auto-closed from [${prevEnd[0]}, ${prevEnd[1]}] to [${firstStart[0]}, ${firstStart[1]}] (gap=${closingGap.toExponential(3)} mm)`,
     {
       code: 'I_PROFILE_AUTO_CLOSED',
       severity: 'info',
       op: opts.op,
-      details: { contourIndex, from: prevEnd, to: firstStart },
+      details: { contourIndex, from: prevEnd, to: firstStart, gap: closingGap },
     },
   )
   return new Blueprint([...curves, makeLine2d(prevEnd[0], prevEnd[1], firstStart[0], firstStart[1])])

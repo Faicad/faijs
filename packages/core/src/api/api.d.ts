@@ -19,9 +19,11 @@ import type { SectionCompareReport } from './sections/compare'
  */
 export interface CadAPI {
   // ── 创建 ──
-  box(width: number, depth: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape
+  box(width: number, depth: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape  // also accepts box({ from, to }) bounds form
+  box(params: { from: [number, number, number]; to: [number, number, number]; segments?: number }): Shape
   sphere(radius: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape
-  cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape
+  cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape  // also accepts cylinder(radius, { from, to }) axis endpoints form
+  cylinder(radius: number, options: { from: [number, number, number]; to: [number, number, number]; segments?: number }): Shape
   cone(radiusBottom: number, radiusTop: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape
   wedge(params: AnglePair<'angle', { width: number; height: number; length: number }>): Shape
   screw(params: { system: string; specIdx: number; thread: string; pitchCustom?: number; length: number; head: string; nRad?: number }): Promise<Shape>
@@ -57,7 +59,7 @@ export interface CadAPI {
   intersect(shape: Shape, shape1: Shape, params: { glue?: 0 | 1 | 2; fuzzyValue?: number; simplifyAngularTolerance?: number; clearance?: number; diagnose?: boolean; unify?: boolean }): Promise<Shape>
 
   // ── 拉伸 ──
-  extrude(shape: Shape, params: { length?: number; normal?: [number, number, number]; mode?: string; upTo?: any; baseFeature?: Shape; offset?: number }): Promise<Shape>
+  extrude(shape: Shape, params: { length?: number; normal?: [number, number, number]; mode?: string; upTo?: any; baseFeature?: Shape; offset?: number; upToOffset?: number; both?: boolean; through?: boolean }): Promise<Shape>
 
   // ── 滚花 ──
   knurl(shape: Shape, params: { knurlTextureHeight?: number; knurlScaleU?: number; knurlScaleV?: number; knurlInvertDisplacement?: boolean; knurlRefineLength?: number; knurlMappingMode?: number; faceCenter?: any; faceNormal?: any }): Promise<Shape>

@@ -164,6 +164,18 @@ export function inspectBooleanResult(
 const REL_TOL = 1e-6
 /** 绝对兜底：尺度极小（μm 级零件）时不至于容差归零。 */
 const ABS_TOL = 1e-9
+
+/**
+ * cut 包围盒越界的**数值噪声**容差（相对基体对角线）：1e-4。
+ *
+ * BOP 在斜切/贯穿刀上会把结果的一个顶点放到基体面外几十微米（真实件 033：
+ * 基体盒对角线 1.24，结果 zmin 比基体低 7.83e-5，体积却正确减少了 0.0057）。
+ * 旧口径 REL_TOL=1e-6 把这类**几何合法**的结果当坏壳抛 E_BOOLEAN_SUSPECT；
+ * 取 1e-4 留足余量（033 余量 1.6×），又远小于「吞料/反转壳」的越界量级
+ * （那些另有体积判据兜底）。命中噪声带时发一次 W_BOOLEAN_BBOX_OVERSHOOT，
+ * 不改几何、不静默——只是不再把 OCCT 的容差噪声当事故。
+ */
+const CUT_BBOX_OVERSHOOT_REL = 1e-4
 /**
  * 「零增长融合」包含性复核的残量阈值（相对输入体积）：0.1%。
  *
@@ -542,8 +554,33 @@ export function guardCutReport(
 
   const bb = bboxOf(api, base)
   const rb = bboxOf(api, result)
-  if (bb !== undefined && rb !== undefined && !boxContains(bb, rb, tolOf(boxDiag(bb)))) {
-    reasons.push(`结果包围盒超出基体包围盒 —— 减法不可能越出基体`)
+  if (bb !== undefined && rb !== undefined) {
+    const diag = boxDiag(bb)
+    if (!boxContains(bb, rb, tolOf(diag))) {
+      // OCCT 容差噪声带（相对对角线 1e-4）：真实件 033 的斜切贯穿刀把结果
+      // 顶点放到基体面外 7.8e-5（体积正确），旧口径误杀。超过噪声带仍判坏壳。
+      const soft = Math.max(tolOf(diag), diag * CUT_BBOX_OVERSHOOT_REL)
+      if (!boxContains(bb, rb, soft)) {
+        reasons.push(`结果包围盒超出基体包围盒 —— 减法不可能越出基体`)
+      } else {
+        const overshoot = Math.max(
+          0,
+          bb.xmin - rb.xmin, rb.xmax - bb.xmax,
+          bb.ymin - rb.ymin, rb.ymax - bb.ymax,
+          bb.zmin - rb.zmin, rb.zmax - bb.zmax,
+        )
+        reportRuntimeNoticeOnce(
+          'boolean:cut-bbox-overshoot',
+          `[faijs] boolean cut: 结果包围盒越出基体 ${overshoot.toExponential(2)}（对角线 ` +
+            `${diag.toFixed(4)}，噪声带上界 ${(diag * CUT_BBOX_OVERSHOOT_REL).toExponential(1)}）—— ` +
+            `判为 OCCT 容差噪声放行；若伴随体积异常请检查刀具是否近切触/共面退化。`,
+          {
+            code: 'W_BOOLEAN_BBOX_OVERSHOOT',
+            details: { boolean: { overshoot, diagonal: diag } },
+          },
+        )
+      }
+    }
   }
 
   return { ok: reasons.length === 0, reasons, resultVolume: resV, inputVolumes: [baseV, ...toolVols], ...inspectBooleanResult(api, result) }
@@ -720,9 +757,9 @@ export function finalizeBooleanHealth(
   if (info.solidCount > 1) {
     reportRuntimeNoticeOnce(
       'boolean:multi-solid',
-      `[faijs] boolean ${op}: result contains ${info.solidCount} solids — ${fmtSolids(info.solids)}. ` +
-        `同一零件分裂成多个 solid 可能导致导出/比较失配；` +
-        `传 { expectSolids: 'any' } 可关闭本警告，或传 { expectSolids: N } 断言数量。`,
+      `[faijs] ${op}: result contains ${info.solidCount} solids - ${fmtSolids(info.solids)}. ` +
+        `A single part splitting into multiple solids can break export/comparison matching; ` +
+        `pass { expectSolids: 'any' } to disable this warning, or { expectSolids: N } to assert a count.`,
       {
         code: 'W_BOOLEAN_MULTI_SOLID',
         op,

@@ -331,3 +331,33 @@ describe('SecurityScanner: SEC_RESERVED_ASSIGN (P6/D7)', () => {
     expectPassed('const console = 1')
   })
 })
+
+// ── WP3: message cleanup + window-alias local shadowing ──
+
+describe('SecurityScanner: WP3 messages and window-alias local shadowing', () => {
+  it('reserved unit declaration names the built-in constant and replacement writing', () => {
+    const r = scanSource('const MM = 1', { policy: 'strict', knownNames: ['cad'] })
+    expect(r.ok).toBe(false)
+    const v = r.violations[0]
+    expect(v.ruleId).toBe('SEC_RESERVED_ASSIGN')
+    expect(v.message).toContain('built-in millimeter unit constant')
+    expect(v.message).toContain("* MM")
+    expect(v.message).not.toContain('[security]')
+    expect(v.message).not.toContain('line 1')
+  })
+
+  it('local const top is allowed (shadows the browser-global alias)', () => {
+    const r = scanSource('const top = 10 * MM\nconst b = top', { policy: 'strict', knownNames: ['cad'] })
+    expect(r.ok).toBe(true)
+  })
+
+  it('free reference to top is still rejected with a rename hint and single-layer message', () => {
+    const r = scanSource('const z = top', { policy: 'strict', knownNames: ['cad'] })
+    expect(r.ok).toBe(false)
+    const v = r.violations[0]
+    expect(v.ruleId).toBe('SEC_IDENT')
+    expect(v.message).toContain('rename this local constant')
+    expect(v.message).not.toContain('[security]')
+    expect(v.message).not.toContain('SEC_IDENT line')
+  })
+})

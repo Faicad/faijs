@@ -25,8 +25,9 @@ import { ParseError } from './parse-error'
 import { HOF_WITH_CALLBACK } from './syntax-capabilities'
 import { fnv1a32 } from './fnv-hash'
 import { scanSource, isSafeGlobalIdent, type SecurityPolicy, type SecurityViolation } from './security-scanner'
+import { checkProfileSegmentShape, checkLineLoopSelfIntersection } from './profile-seg-schema'
 import type { OpArgKeySpec, OpTaggedArgKeySpec } from './arg-key-spec'
-import type { DimName, DimDecl, DimSpec } from '../units'
+import type { DimName, DimDecl, DimSpec, UnitName } from '../units'
 import { SCRIPT_UNIT_NAMES, UNIT_DIM, UNIT_SCALE, SCRIPT_UNIT_TO_NAME } from '../units'
 import { PATTERN_MODE_KEYS, PATTERN_MODES, PATTERN_TAG_KEYS } from '../sketch/pattern-spec'
 import {
@@ -250,8 +251,10 @@ function isStaticConstArrayElement(v: unknown): boolean {
   if (v === null || typeof v !== 'object') return true
   const kind = (v as { kind?: unknown }).kind
   if (kind === 'var-ref' || kind === 'param-ref') return true
+  // Only internal HostArg reference wrappers are non-static; plain data
+  // objects with their own `kind` discriminator (profile segments!) are fine.
+  if (kind === 'call-ref' || kind === 'expr-ref') return false
   if (Array.isArray(v)) return v.every(isStaticConstArrayElement)
-  if (kind !== undefined) return false
   return Object.values(v as Record<string, unknown>).every(isStaticConstArrayElement)
 }
 
@@ -820,6 +823,15 @@ function inferDim(node: ASTNode, env?: DimEnv): DimName | 'bare' | null {
       if (fn === 'toRadians') return 'angle'
       if (fn === 'toDegrees') return DEGREE_VALUE as unknown as DimName
       if (mathRadianFnOf(node) !== null) return 'angle'
+      return inferMathCallDim(node, env)
+    }
+
+    case 'MemberExpression': {
+      // `Math.PI` / `Math.E` / ... are plain dimensionless constants.
+      if (!node.computed && node.object?.type === 'Identifier' && node.object.name === 'Math'
+        && node.property?.type === 'Identifier' && MATH_BARE_CONSTANTS.has(node.property.name)) {
+        return 'bare'
+      }
       return null
     }
 
@@ -915,6 +927,118 @@ function mathRadianFnOf(node: ASTNode): string | null {
 }
 
 
+/** Dimensionless `Math.*` constants (MemberExpression `Math.PI` etc.). */
+const MATH_BARE_CONSTANTS: ReadonlySet<string> = new Set([
+  'PI', 'E', 'SQRT2', 'SQRT1_2', 'LN2', 'LN10', 'LOG2E', 'LOG10E',
+])
+
+/** Pure-number `Math.*` calls: dimensionless args → dimensionless result. */
+const MATH_PURE_FNS: ReadonlySet<string> = new Set([
+  'exp', 'log', 'log10', 'log2', 'cbrt', 'sign',
+])
+
+/** `Math.*` calls that keep a single concrete dimension through unchanged. */
+const MATH_DIM_PRESERVING_FNS: ReadonlySet<string> = new Set([
+  'abs', 'floor', 'ceil', 'round', 'trunc',
+])
+
+/** `Math.*` calls whose result keeps the dimension when all args agree (or are bare). */
+const MATH_DIM_AGREE_FNS: ReadonlySet<string> = new Set(['min', 'max'])
+
+/**
+ * Return the `Math.<fn>` call name when node is a non-computed Math member call,
+ * otherwise null.
+ */
+function mathCallName(node: ASTNode): string | null {
+  if (!node || node.type !== 'CallExpression') return null
+  const callee = node.callee
+  if (!callee || callee.type !== 'MemberExpression' || callee.computed) return null
+  if (callee.object?.type !== 'Identifier' || callee.object.name !== 'Math') return null
+  const prop = callee.property
+  if (!prop || prop.type !== 'Identifier') return null
+  return prop.name
+}
+
+/**
+ * Dimension rule for `Math.*` calls beyond the radian-returning group:
+ * - `sin/cos/tan`: argument angle or dimensionless (bare/null) → `'bare'`
+ * - `sqrt`, `exp/log/log10/log2/cbrt/sign`: argument bare/null → `'bare'`; dimensioned → null
+ * - `abs/floor/ceil/round/trunc`: keep the argument's concrete dimension, bare/null → `'bare'`
+ * - `min/max`: keep the common concrete dimension; all bare/null → `'bare'`
+ * - anything else → null (R5 pass-through)
+ */
+function inferMathCallDim(node: ASTNode, env?: DimEnv): DimName | 'bare' | null {
+  const fn = mathCallName(node)
+  if (fn === null) return null
+  const args: ASTNode[] = node.arguments ?? []
+  if (fn === 'sin' || fn === 'cos' || fn === 'tan') {
+    if (args.length === 0) return 'bare'
+    const d = inferDim(args[0], env)
+    return d === 'angle' || d === 'bare' || d === null ? 'bare' : null
+  }
+  if (fn === 'sqrt' || MATH_PURE_FNS.has(fn)) {
+    if (args.length === 0) return 'bare'
+    const d = inferDim(args[0], env)
+    return d === null || d === 'bare' ? 'bare' : null
+  }
+  if (MATH_DIM_PRESERVING_FNS.has(fn)) {
+    if (args.length === 0) return null
+    const d = inferDim(args[0], env)
+    if (d === null || d === 'bare') return 'bare'
+    return concreteDim(d)
+  }
+  if (MATH_DIM_AGREE_FNS.has(fn)) {
+    if (args.length === 0) return null
+    let concrete: DimName | null = null
+    for (const a of args) {
+      const d = inferDim(a, env)
+      if (d === null || d === 'bare') continue
+      const c = concreteDim(d)
+      if (!c) return null
+      if (concrete && concrete !== c) return null
+      concrete = c
+    }
+    return concrete ?? 'bare'
+  }
+  return null
+}
+
+/**
+ * Record a source rewrite range that multiplies node by the script's declared
+ * default unit constant (`* INCH`, `* DEGREE`, ...). No-op for base units whose
+ * wrap constant is null.
+ */
+function pushUnitWrap(node: ASTNode, scriptDimUnit: UnitName, ctx: ValueParseCtx): void {
+  const unitConst = unitWrapConstant(scriptDimUnit)
+  if (unitConst === null) return
+  ctx.unitWraps.push({
+    start: node.start - ctx.codeOffset,
+    end: node.end - ctx.codeOffset,
+    unit: unitConst,
+  })
+}
+
+/** True when an expression mentions `Math.PI` (an explicit radian-valued angle). */
+function containsMathPi(node: ASTNode | null | undefined): boolean {
+  if (!node || typeof node !== 'object') return false
+  if (node.type === 'MemberExpression' && !node.computed
+    && node.object?.type === 'Identifier' && node.object.name === 'Math'
+    && node.property?.type === 'Identifier' && node.property.name === 'PI') {
+    return true
+  }
+  if (Array.isArray(node)) return node.some((n) => containsMathPi(n as ASTNode))
+  for (const key of Object.keys(node)) {
+    if (key === 'start' || key === 'end' || key === 'loc' || key === 'parent') continue
+    const v = (node as unknown as Record<string, unknown>)[key]
+    if (Array.isArray(v)) {
+      if (v.some((item) => item && typeof item === 'object' && containsMathPi(item as ASTNode))) return true
+    } else if (v && typeof v === 'object') {
+      if (containsMathPi(v as ASTNode)) return true
+    }
+  }
+  return false
+}
+
 function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void {
   // 0 例外：折叠后是 0 的值在任何量纲槽位都放行。0 在度/弧度、各长度单位下同一个数，
   // 不存在二义性；而 `angles: [tilt, 0, 0]` 这类最常见的单轴旋转要求写成 `0 * DEGREE`
@@ -945,8 +1069,14 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
 
   const actualDim = inferDim(node, ctx.dimEnv)
 
-  // R5: cannot determine → pass through
-  if (actualDim === null) return
+  // R5: cannot determine → pass through. When the script declared a default unit
+  // for this dimension via `cad.setUnits`, an expression of unknown dimension
+  // (function parameter, helper call, Math.min(...), ternary, ...) is read in that
+  // declared unit, exactly like a bare literal: wrap it with `* UNIT_CONST`.
+  if (actualDim === null) {
+    if (scriptDimUnit !== undefined) pushUnitWrap(node, scriptDimUnit, ctx)
+    return
+  }
 
   // R3: mismatched dimensions within the expression (e.g. mm + degree)
   if (actualDim === 'mismatch' as unknown as string) {
@@ -993,18 +1123,15 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
   // 缺单位是风格与可读性问题，不该阻断执行；但角度仍提醒：弧度数字不易读，建议写 DEGREE(x)。
   if (actualDim === 'bare') {
     const src = ctx.sourceText.slice(node.start, node.end)
+    // A Math.PI-derived expression in an angle slot is already in radians:
+    // no unit warning and no default-unit wrap (even when setUnits changed the
+    // default angle unit).
+    if (expectedDim === 'angle' && containsMathPi(node)) return
     // P1-5: script explicitly declared a default unit for this dimension ⇒
     // no warning; wrap source range with the unit constant (inch → * INCH,
     // degree → * DEGREE).
     if (scriptDimUnit !== undefined) {
-      const unitConst = unitWrapConstant(scriptDimUnit)
-      if (unitConst !== null) {
-        ctx.unitWraps.push({
-          start: node.start - ctx.codeOffset,
-          end: node.end - ctx.codeOffset,
-          unit: unitConst,
-        })
-      }
+      pushUnitWrap(node, scriptDimUnit, ctx)
       return
     }
     // Undeclared dimension: accumulate; one aggregated warning per execution.
@@ -1177,14 +1304,17 @@ function checkOperatorDimSemantics(
       if (foldsToZero(node.left, ctx.symbols)) return false
       const rightDim = concreteDim(inferDim(node.right, ctx.dimEnv))
       if (!rightDim) return false
-      if (concreteDim(inferDim(node.left, ctx.dimEnv))) return false
+      // 只拒确证「裸数 / 带量纲」：dim/dim 是合法无量纲比值，量纲不可知（null）
+      // 遵循 R5 放行（合法数学式常经由 Math.* / 自定义函数中转，不能误杀）。
+      const leftRaw = inferDim(node.left, ctx.dimEnv)
+      if (leftRaw !== 'bare') return false
       const action = op === '%' ? 'modulo by' : 'division by'
       return report(
         `${action} a value carrying ${rightDim} is not a unit conversion: "${src}". ` +
-        `Script-face values are already in the base unit (mm / radian), so this yields ` +
-        `1/${rightDim}, not a scale factor. To express degrees as radians use \`DEGREE(x)\`; for a dimensionless ratio give the dividend the ` +
-        `same dimension (\`a / (2 * MM)\`); a unit ratio divides two dimensioned values ` +
-        `(\`INCH / MM\`)`,
+        `The left operand was inferred as a bare number while the divisor carries ${rightDim}; ` +
+        `if both operands are ${rightDim} in base units, keep the unit on the dividend (e.g. \`a * MM\`) ` +
+        `or compute the ratio from two ${rightDim}-typed variables. This yields 1/${rightDim}, not a scale factor. ` +
+        `To express degrees as radians use \`DEGREE(x)\`; a unit ratio divides two dimensioned values (\`INCH / MM\`)`,
         'E_DIM_DIVIDE_BY_UNIT',
       )
     }
@@ -1536,7 +1666,8 @@ function parseValueExpr(node: ASTNode, ctx: ValueParseCtx, path: string | null):
           const r = tryFoldConstExpr(el.argument, ctx.symbols)
           if (!r.ok || !Array.isArray(r.value)) {
             throw new ParseError(
-              'cannot statically evaluate spread in args (expected an array param or a local const array declared earlier on its own line, e.g. `const legs = [leg0, leg1]` then `cad.union(...legs)`; for...of loops are not expanded — write the elements explicitly or use cad.pattern)',
+              'cannot statically evaluate spread in args (expected an array param or a local const array declared earlier on its own line, e.g. `const legs = [leg0, leg1]` then `cad.union(...legs)`; ' +
+              'for a profile segments array use a plain spread of declared segment arrays (`const segs = [...bottomSegs, ...upperSegs]`) or a pure-expression `.map((p) => ({...}))`; for...of loops are not expanded — write the elements explicitly or use cad.pattern)',
               line,
               'E_VALUE',
             )
@@ -1740,7 +1871,8 @@ function parsePositionalArgs(
       const r = tryFoldConstExpr(argNode.argument, ctx.symbols)
       if (!r.ok || !Array.isArray(r.value)) {
         throw new ParseError(
-          'cannot statically evaluate spread in arguments (must reference an array param or a local const array declared earlier on its own line, e.g. `const legs = [leg0, leg1]`; for...of loops are not expanded — write the elements explicitly or use cad.pattern)',
+          'cannot statically evaluate spread in arguments (must reference an array param or a local const array declared earlier on its own line, e.g. `const segs = [...bottomSegs, ...upperSegs]` or `const legs = [leg0, leg1]`; ' +
+          'for computed points use a pure-expression `.map((p) => ({ ... }))`; for...of loops are not expanded — write the elements explicitly or use cad.pattern)',
           line,
           'E_VALUE',
         )
@@ -1791,8 +1923,85 @@ interface LineSummarySpec {
  * - args = 末位纯对象的投影（`keep` / `keepHidden` 键在 {@link rejectInlineKeep}
  *   处已被拒，不会出现在这里）
  */
+/** True when a parsed HostArg value is a reference wrapper rather than plain data. */
+function isHostArgRefValue(v: unknown): boolean {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return false
+  const kind = (v as { kind?: unknown }).kind
+  return kind === 'var-ref' || kind === 'param-ref' || kind === 'call-ref' || kind === 'expr-ref'
+}
+
+/**
+ * Static parity for `cad.profile(...)`: validate literal segment objects against
+ * the shared field rules and reject self-intersecting all-line contours at
+ * `check` time (same codes the runtime raises). Dynamic / reference-bearing
+ * arguments are skipped here and validated at run time.
+ */
+function staticCheckProfileCall(spec: LineSummarySpec): void {
+  if (spec.callee !== 'profile') return
+  if (spec.namespace !== undefined && spec.namespace !== 'cad') return
+  const first = spec.positional[0]
+  if (!first || typeof first !== 'object' || Array.isArray(first) || isHostArgRefValue(first)) return
+  const contoursRaw = (first as Record<string, unknown>).contours
+  if (!Array.isArray(contoursRaw)) return
+  for (let li = 0; li < contoursRaw.length; li++) {
+    const loop = contoursRaw[li]
+    if (!loop || typeof loop !== 'object' || Array.isArray(loop) || isHostArgRefValue(loop)) continue
+    const segsRaw = (loop as Record<string, unknown>).segments
+    if (!Array.isArray(segsRaw)) continue
+    const lineSegs: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
+    let allLineNumeric = true
+    for (let si = 0; si < segsRaw.length; si++) {
+      const seg = segsRaw[si]
+      if (!seg || typeof seg !== 'object' || Array.isArray(seg) || isHostArgRefValue(seg)) { allLineNumeric = false; continue }
+      const rec = seg as Record<string, unknown>
+      const hasRef = Object.values(rec).some((v) =>
+        isHostArgRefValue(v) || (v !== null && typeof v === 'object' && !Array.isArray(v) && Object.values(v as Record<string, unknown>).some(isHostArgRefValue)))
+      if (hasRef) { allLineNumeric = false; continue }
+      const issue = checkProfileSegmentShape(rec, li, si)
+      if (issue !== null) {
+        spec.ctx.dimErrors.push(new ParseError(issue.message, spec.line, issue.code, undefined, undefined, undefined, issue.hint))
+        allLineNumeric = false
+        continue
+      }
+      if (rec.kind === 'line' && typeof rec.x1 === 'number' && typeof rec.y1 === 'number'
+        && typeof rec.x2 === 'number' && typeof rec.y2 === 'number') {
+        lineSegs.push({ x1: rec.x1, y1: rec.y1, x2: rec.x2, y2: rec.y2 })
+      } else {
+        allLineNumeric = false
+      }
+    }
+    if (allLineNumeric && lineSegs.length === segsRaw.length && lineSegs.length >= 3) {
+      const firstSeg = lineSegs[0]!
+      const lastSeg = lineSegs[lineSegs.length - 1]!
+      const closed = Math.hypot(lastSeg.x2 - firstSeg.x1, lastSeg.y2 - firstSeg.y1) <= 1e-5
+      if (closed) {
+        const issue = checkLineLoopSelfIntersection(lineSegs)
+        if (issue !== null) {
+          const pointText = issue.point !== undefined ? ` near [${issue.point[0]}, ${issue.point[1]}]` : ''
+          const message = issue.overlap
+            ? `profile: contour ${li} has duplicate/overlapping segments ${issue.segA} and ${issue.segB}${pointText}`
+            : `profile: contour ${li} self-intersects between segment ${issue.segA} and segment ${issue.segB}${pointText}`
+          const hint = issue.overlap
+            ? `remove the duplicated segment (contour ${li} segments ${issue.segA} and ${issue.segB}) so the contour visits each edge once`
+            : 'For arcs, check ccw/direction or the threePointArc midpoint side (a midpoint on the wrong side sweeps the major arc); for lines, check for a duplicated edge or reversed sign.'
+          spec.ctx.dimErrors.push(new ParseError(
+            message,
+            spec.line,
+            'E_PROFILE_SELF_INTERSECT',
+            undefined,
+            undefined,
+            { contourIndex: li, segA: issue.segA, segB: issue.segB, overlap: issue.overlap, ...(issue.point !== undefined ? { point: issue.point } : {}) },
+            hint,
+          ))
+        }
+      }
+    }
+  }
+}
+
 function buildLineSummary(spec: LineSummarySpec): StatementSummary {
   const last = spec.positional[spec.positional.length - 1]
+  staticCheckProfileCall(spec)
   const args: Record<string, HostArg> =
     isPlainDataObject(last) ? { ...(last as Record<string, HostArg>) } : {}
 
@@ -3081,15 +3290,54 @@ function checkClosedObjectKeys(
 ): void {
   const allowedSet = new Set(allowed)
   const props = (objNode.properties ?? []).filter((p: ASTNode) => p?.type === 'Property')
-  const unknown = props
+  const unknown: string[] = props
     .map((p: ASTNode) => staticPropKey(p))
     .filter((k: string | undefined): k is string => k !== undefined && !allowedSet.has(k))
   if (unknown.length === 0) return
+  const suggestions = unknown.map((k: string) => {
+    const near = closestKeyName(k, allowed)
+    return near !== undefined ? `did you mean "${near}"?` : ''
+  }).filter((s: string) => s !== '')
   ctx.dimErrors.push(new ParseError(
-    `${label}.${unknown.join(`, ${label}.`)} is not a declared key — allowed keys: ${allowed.join(', ')}. Fix the spelling, or drop the key.`,
+    `${label}.${unknown.join(`, ${label}.`)} is not a declared key — allowed keys: ${allowed.join(', ')}. ` +
+    `${suggestions.length > 0 ? suggestions.join(' ') + ' ' : ''}Fix the spelling, or drop the key.`,
     userLineOf(objNode, ctx.lineOffset),
     'E_ARGS_UNKNOWN_KEY',
+    undefined,
+    undefined,
+    undefined,
+    suggestions.join(' ') || undefined,
   ))
+}
+
+/** Closest allowed key name within edit distance 3 (for "did you mean" hints). */
+function closestKeyName(key: string, allowed: readonly string[]): string | undefined {
+  let best: string | undefined
+  let bestDist = 4
+  const dist = (a: string, b: string): number => {
+    const m = a.length
+    const n = b.length
+    const d: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0))
+    for (let i = 0; i <= m; i++) d[i]![0] = i
+    for (let j = 0; j <= n; j++) d[0]![j] = j
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
+      }
+    }
+    return d[m]![n]!
+  }
+  for (const cand of allowed) {
+    const dd = dist(key.toLowerCase(), cand.toLowerCase())
+    if (dd < bestDist) { bestDist = dd; best = cand }
+  }
+  // Common option-name confusions that edit distance misses.
+  if (best === undefined) {
+    const known: Record<string, string> = { amount: 'length', cnt: 'count', spcing: 'spacing', radious: 'radius', hieght: 'height' }
+    const mapped = known[key.toLowerCase()]
+    if (mapped !== undefined && allowed.includes(mapped)) return mapped
+  }
+  return best
 }
 
 function checkTaggedArgKeys(

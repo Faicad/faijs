@@ -342,14 +342,14 @@ export class LineageGraph {
     if (!anchor) {
       throw new LineageError(
         'E_TOPO_NO_ANCHOR',
-        `${draft.op} 登记血缘时无当前语句锚点（getCurrentStmt() 为空）`,
+        `${draft.op}: no current statement anchor while registering lineage (getCurrentStmt() is empty)`,
         stmt,
       )
     }
     if (anchor.id !== stmt) {
       throw new LineageError(
         'E_TOPO_NO_ANCHOR',
-        `${draft.op} 声明的语句 ${stmt} 与当前锚点 ${anchor.id} 不符`,
+        `${draft.op}: statement ${stmt} declared in lineage does not match current anchor ${anchor.id}`,
         stmt,
       )
     }
@@ -361,8 +361,9 @@ export class LineageGraph {
       if (name === undefined) {
         throw new LineageError(
           'E_TOPO_UNTRACKED_INPUT',
-          `${draft.op} 的第 ${i} 个输入 Shape 没有 PartName（op 内部临时造的件？）。` +
-            `不允许默认成链根——那会产生"能解析但解析错面"的假身份。`,
+          `${draft.op}: input Shape #${i} has no PartName (an internal temporary shape?). ` +
+            `Refusing to default to the chain root — that would produce a fake identity ` +
+            `that resolves but resolves to the wrong face.`,
           stmt,
         )
       }
@@ -384,9 +385,9 @@ export class LineageGraph {
     if (existing && !sameIdentity(existing, node)) {
       throw new LineageError(
         'E_TOPO_DUPLICATE_STMT',
-        `${stmt} 被重复登记且内容不同：` +
-          `已登记 ${existing.op}(${existing.inputs.join(',')} → ${existing.outputs.join(',')}, ${existing.provenance.kind})，` +
-          `本次为 ${node.op}(${node.inputs.join(',')} → ${node.outputs.join(',')}, ${node.provenance.kind})`,
+        `${stmt} registered twice with different content: ` +
+          `already ${existing.op}(${existing.inputs.join(',')} -> ${existing.outputs.join(',')}, ${existing.provenance.kind}), ` +
+          `now ${node.op}(${node.inputs.join(',')} -> ${node.outputs.join(',')}, ${node.provenance.kind})`,
         stmt,
       )
     }
@@ -426,7 +427,7 @@ export class LineageGraph {
     if (!node) {
       throw new LineageError(
         'E_TOPO_NO_ANCHOR',
-        `为未登记的语句 ${stmt} 挂 hash 演化——必须先 register`,
+        `cannot attach evolution to unregistered statement ${stmt} — register it first`,
         stmt,
       )
     }

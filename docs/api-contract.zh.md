@@ -326,6 +326,8 @@ keep 语句在提取期校验，违反项经 `CheckResult.errors` 上报，`stag
 
 唯一的例外来自形状的维度而不是作者的意图：**非体积输入（草图 / 面 / 线框 / 边）永不被消费**（R6）——两张 `cad.extrude(f, 10)`、`cad.sectionByPlane(body, …)`、`cad.outerWire(f)`、`cad.sketchOnFace({ on: base, … })` 都不会吃掉输入。`hide()` **不**制造这种例外：它只改可见性，实体该怎么消费还怎么消费。
 
+消费规则默认是提示档（`consumeRule: 'warn'`）：消费后引用会输出 `[consume-rule:warn]` 提示，本次执行不释放句柄、继续正常运行；只有 `consumeRule: 'error'` 才抛 `E_USE_AFTER_CONSUME`。`keep()` / `keepHidden()` 只是把变量保持存活/可见，不是几何克隆。`check()` 会跑同样的静态消费预检，以非阻断 `W_USE_AFTER_CONSUME` 警告给出生产行、消费行与引用行号。
+
 ### 6.6 终端生命周期与量测时序
 
 当一个 shape 变量被后续几何算子消费后，它的 BREP 句柄**不再保证可访问**——`brepSolids.get(name)` 对已消费变量返回 `undefined`。运行时不对此发出任何警告。要量测中间件，按以下姿势（按优先级排列）：
@@ -391,7 +393,7 @@ createRuntime(ports: HostPorts, libs?: Record<string, LibNamespace>, options?: C
 
 三个执行入口**都是公开接口，输入是代码文本**（`execute` / `append` / `update`）；引擎在内部解析文本。增量语义按内容寻址（§13.2）。
 
-`CheckResult = { ok, errors: CheckError[], warnings, script? }`，其中 `script` 提供 `{ statements, callees }` 供 AI 自我修正。
+`CheckResult = { ok, errors: CheckError[], warnings, script? }`，其中 `script` 提供 `{ statements, callees, calls }` 供 AI 自我修正。`callees` 保持每条顶层语句主 callee 列表；`calls` 是按源码顺序出现的完整调用列表，包含嵌套的 `cad.<op>(...)` 调用（如 `alignTo(extrude(profile(...)))` 中的 `profile`、`extrude`）。
 
 ### 7.3 `ExecutionResult`（宿主主要消费面）
 
@@ -1000,6 +1002,10 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 **槽位声明**（`paramDims` / `spec`）需要 op 的量纲声明，由运行时以 `opDims`（`buildOpDims()` 的结果按 runtime 缓存，注册新库时失效）传入。**每一条解析脚本文本的路径都传**——`check()`、`execute()`、`append()`、`update()`——因此声明槽位上的裸数字在 dry-run 校验与真实执行下被同样**警告**。
 
+当脚本通过 `cad.setUnits` 声明默认单位后，槽位里的表达式的量纲推断为 `bare` **或** 未知（`null`）时都会包上该默认单位（例如 `setUnits({ length: 'inch' })` 下的 `Math.sqrt(4)` 按 2 英寸读取）。已经带具体量纲的值（`* MM`、`* INCH`）不会被二次包裹。规则 D 只拒绝确证为裸数除以带量纲除数；左侧量纲未知时放行，正常的 `length / length` 比值合法通过。`inferDim` 把 `Math.PI` / `Math.E` 视为裸数、`Math.sin/cos/tan` 结果视为裸数、`Math.abs/min/max/floor/ceil/round` 在参数量纲一致时保持该量纲，`Math.sqrt` 对裸数返回裸数、对带量纲参数保持未知。
+
+保留名：重声明 `MM` 会被拒绝，消息说明它是内建毫米单位常量（应直接写 `... * MM`）。`top`、`self`、`parent`、`frames` 等浏览器全局名在用局部 `const`/`let` 声明时允许使用；自由引用仍被拦截。
+
 ### 15.5 旧角度严格模式已删除
 
 `setUnitStrictness` / `getUnitStrictness` / `UnitStrictness` 与旧的数值启发式（`isRadianByValue`、`looksLikePiMultiple`、`angleSlotToDegrees/ToRadians`、`radianWraps`）一并删除。角度输入不再猜测：默认弧度，按度写用 `DEGREE(x)`；`setUnits({ angle: 'degree' })` 仍保留为迁移桥：脚本面的裸数字角度参数会包装为 `DEGREE(...)`。`x * DEGREE` / `x * RADIAN` 继续可运行，但仅为 `@deprecated` 兼容写法（推荐 `DEGREE(x)` / `RADIAN(x)`），不阻断执行。
@@ -1198,3 +1204,13 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 ### 20.7 曲面 UV 映射 op（`edgeOn`、`wireOn`、`faceOn`）
 
 `cad.edgeOn(hostFace, edges, opts?)`、`cad.wireOn(hostFace, wires, opts?)` 与 `cad.faceOn(host, faces, opts?)` 把输入曲线/线框/面映射到宿主曲面：直接读取输入曲线点的 `(x, y)` 作为曲面 `(u, v)`（不做空间投影，忽略 `z`）。宿主必须解析为唯一面；未指定单面的多面实体报宿主面数量错误，不静默取第一面。`opts` 支持 `{ tol?: number, samples?: number }`（默认 `1e-6` 与 `20`）。这些 op 仅支持 OCCT（`engines: ['occt']`），保留闭合/周期曲线（含跨 seam 的周期 U unwrap），折叠边抛 `E_EDGE_ON_DEGENERATE`，单输入返回单个 Face/Edge/Wire Shape，多输入返回 Compound。`wireOn` 将 wire 固定到宿主面，`faceOn` 把内环作为孔加入并按面 UV 中点处的宿主法向定向。
+
+### 20.8 API 可用性契约
+
+- `cad.box({ from, to, segments? })` 由两个对角点构造轴对齐盒体；与 `(width, depth, height, options)` 混用报 `E_ARGS_FORM`，`from[i] > to[i]` 报 `E_BOX_INVERTED_BOUNDS`。`cad.cylinder(radius, { from, to, segments? })` 由轴线两端点推出 `dir` 与 `height`；两端点重合报 `E_CYLINDER_ZERO_AXIS`，与 `(radius, height, options)` 混用报 `E_ARGS_FORM`。位置参数形态保持不变；`pnt` 仍是最小角点（box）或底面圆心（cylinder）。
+- 基元的 `segments` 只是预览/显示网格的角向细分度，不影响 STEP 导出或 BREP 精确几何。STL 网格密度由 CLI `run` 的 `--linear-deflection <mm>`、`--angular-deflection <rad>`（传入运行时 `tessellation`）或宿主的全局 `configureTessellation` 控制。
+- `cad.extrude` 接受 `upToOffset` 作为 `offset` 的语义化别名。两者只在提供 `upTo` / `backwardUpTo` 时偏移截断面；都未提供时发 `W_EXTRUDE_ORPHAN_OFFSET`（不移动草图起始面——请改用 `profile.planeOffset`、`both: true` 或 `alignTo`）。未知且非 undefined 的选项键抛 `E_EXTRUDE_UNKNOWN_OPTION`，并附编辑距离提示（如 `amount` → `length`）。
+- `cad.profile` 对静态可解析的轮廓在 `check` 阶段校验段字段，分缺失必填项与不支持字段两段报告，并给 `clockwise` → 取反 `ccw` 的指引。`close: true` 只在缺口不超过 `closeMaxGap`（mm，默认 `0.001`）时补直线闭合；缺口更大抛 `E_PROFILE_OPEN`。`snapTolerance` 同时支持两侧均为参数弧的接头吸附（残余 <= `1e-7 mm`）。相邻段方向写反会在开口诊断中直接指出；任何自交或重叠的闭合轮廓抛 `E_PROFILE_SELF_INTERSECT`，带段索引与交点坐标。
+- 轮廓 `segments` 数组可用纯表达式 `.map(...)` 或顶层纯数据函数生成；块体箭头与箭头内 `cad.*` 调用会被拒绝。`cad.segLine(...)` 与 `cad.slotSegments(x1, y1, x2, y2, r)` 返回普通、不参与消费的段数据（后者为逆时针闭合的四段腰形轮廓：两条切线 + 两个 `threePointArc` 端半圆）。弧段选型速查：已知圆心+半径+起止角 → `centerAngleArc`；圆心+有符号扫角 → `centerSweepArc`；两端点+圆心+方向 → `centerStartEndArc` 配 `ccw`/`direction`；两端点+半径+侧别 → `radiusArc`；三点 → `threePointArc`。
+- `measurementRoster` 保持 `W=` 字段位置不变，但含义回归闭合水密（每条非退化边恰被两个面引用），并在其后追加 `/BV=ok|no` 表示 `BRepCheck` 完整有效性；`W=ok` 且 `BV=no` 时附带一行可读说明。布尔工具 compound 会拆包为独立实体工具（含非实体成员时给出清晰工具错误），内联嵌套 op 获得确定性匿名血缘名，`cone(r, r, h)` 归一为圆柱，`cone(0, 0, h)` 抛 `E_PRIMITIVE_DEGENERATE`。
+- CLI `check` 的 `callees` 输出取自完整调用列表（含嵌套 `profile`/`extrude`），输出中过滤纯 UI 的 `W_CHAIN_STATEMENT` 提示（运行时数据仍保留），并对「`extrude` 后紧跟居中 `alignTo`」给出非阻断 `hints`（建议 `both: true`）。CLI `run` 默认把隐式隐藏 2D 提示折叠为一行 `info:`，`--verbose` 才展开；`W_BOOLEAN_MULTI_SOLID` 消息为纯英文 ASCII 且不重复 `boolean` op 标签。

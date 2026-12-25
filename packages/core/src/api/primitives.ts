@@ -11,6 +11,7 @@ import { primitiveToBrepSolid } from '../primitives/brep-primitives'
 import { resolveTessellationFor } from '../brep/effective-deflection'
 import {
   getCurrentStmt, getTessellation, getTessellationTiming,
+  reportRuntimeNoticeOnce,
   type TessellationDensity,
 } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
@@ -73,6 +74,126 @@ export function assertBoxParams(params: Record<string, unknown>): void {
   assertPntParams('box', params, 'at')
 }
 
+function boundsVec3(value: unknown, op: 'box' | 'cylinder', label: string): [number, number, number] {
+  if (
+    !Array.isArray(value) || value.length !== 3
+    || !value.every((n) => typeof n === 'number' && Number.isFinite(n))
+  ) {
+    throw faijsError(
+      'E_ARGS_FORM',
+      `[faijs/args] ${op}: ${label} must be a finite [x, y, z] triple, got ${JSON.stringify(value)}`,
+      {
+        hint: op === 'box'
+          ? 'cad.box({ from: [x0 * MM, y0 * MM, z0 * MM], to: [x1 * MM, y1 * MM, z1 * MM] })'
+          : 'cad.cylinder(radius, { from: [x0 * MM, y0 * MM, z0 * MM], to: [x1 * MM, y1 * MM, z1 * MM] })',
+        op,
+      },
+    )
+  }
+  return [value[0] as number, value[1] as number, value[2] as number]
+}
+
+/**
+ * Normalize the bounds form `box({ from, to, segments? })` into the internal
+ * `width` / `depth` / `height` + `pnt` representation. `from` must be the
+ * minimum corner on every axis (inverted bounds are rejected, never silently
+ * flipped). Existing positional calls pass through unchanged.
+ * @param params - raw box parameters.
+ * @returns normalized parameters for the primitive builder.
+ */
+export function normalizeBoxBounds(params: Record<string, unknown>): Record<string, unknown> {
+  const hasFrom = params.from !== undefined
+  const hasTo = params.to !== undefined
+  if (!hasFrom && !hasTo) return params
+  if (!hasFrom || !hasTo) {
+    throw faijsError(
+      'E_ARGS_FORM',
+      '[faijs/args] box: the bounds form needs both `from` and `to` (minimum and maximum corners)',
+      { hint: 'cad.box({ from: [x0, y0, z0], to: [x1, y1, z1] })', op: 'box' },
+    )
+  }
+  if (params.width !== undefined || params.depth !== undefined || params.height !== undefined || params.pnt !== undefined || params.size !== undefined) {
+    throw faijsError(
+      'E_ARGS_FORM',
+      '[faijs/args] box: pass either { from, to } bounds or (width, depth, height, { pnt }), not both',
+      { hint: 'use cad.box({ from: [...], to: [...] }) OR cad.box(width, depth, height, { pnt })', op: 'box' },
+    )
+  }
+  const from = boundsVec3(params.from, 'box', 'from')
+  const to = boundsVec3(params.to, 'box', 'to')
+  const axes = ['x', 'y', 'z'] as const
+  for (let i = 0; i < 3; i++) {
+    if (from[i]! > to[i]!) {
+      throw faijsError(
+        'E_BOX_INVERTED_BOUNDS',
+        `[faijs/args] box: inverted bounds on ${axes[i]}: from[${i}]=${from[i]} > to[${i}]=${to[i]}; from must be the minimum corner`,
+        {
+          hint: `swap the ${axes[i]} endpoints (use Math.min/Math.max for both) so from <= to on every axis`,
+          op: 'box',
+          details: { axis: axes[i], from, to },
+        },
+      )
+    }
+  }
+  return {
+    ...params,
+    width: to[0] - from[0],
+    depth: to[1] - from[1],
+    height: to[2] - from[2],
+    pnt: from,
+    from: undefined,
+    to: undefined,
+  }
+}
+
+/**
+ * Normalize the axis-endpoint form `cylinder(radius, { from, to, segments? })`
+ * into `pnt = from`, `dir = normalize(to - from)`, `height = |to - from|`.
+ * Existing `(radius, height, { pnt, dir })` calls pass through unchanged.
+ * @param params - raw cylinder parameters.
+ * @returns normalized parameters for the primitive builder.
+ */
+export function normalizeCylinderEndpoints(params: Record<string, unknown>): Record<string, unknown> {
+  const hasFrom = params.from !== undefined
+  const hasTo = params.to !== undefined
+  if (!hasFrom && !hasTo) return params
+  if (!hasFrom || !hasTo) {
+    throw faijsError(
+      'E_ARGS_FORM',
+      '[faijs/args] cylinder: the axis-endpoint form needs both `from` and `to`',
+      { hint: 'cad.cylinder(radius, { from: [x0, y0, z0], to: [x1, y1, z1] })', op: 'cylinder' },
+    )
+  }
+  if (params.height !== undefined || params.dir !== undefined || params.pnt !== undefined || params.at !== undefined || params.center !== undefined) {
+    throw faijsError(
+      'E_ARGS_FORM',
+      '[faijs/args] cylinder: pass either { from, to } endpoints or (radius, height, { pnt, dir }), not both',
+      { hint: 'use cad.cylinder(radius, { from, to }) OR cad.cylinder(radius, height, { pnt, dir })', op: 'cylinder' },
+    )
+  }
+  const from = boundsVec3(params.from, 'cylinder', 'from')
+  const to = boundsVec3(params.to, 'cylinder', 'to')
+  const dx = to[0] - from[0]
+  const dy = to[1] - from[1]
+  const dz = to[2] - from[2]
+  const len = Math.hypot(dx, dy, dz)
+  if (len < 1e-12) {
+    throw faijsError(
+      'E_CYLINDER_ZERO_AXIS',
+      `[faijs/args] cylinder: from [${from.join(', ')}] and to [${to.join(', ')}] coincide; the axis length must be positive`,
+      { hint: 'give distinct from/to endpoints for the cylinder axis', op: 'cylinder' },
+    )
+  }
+  return {
+    ...params,
+    pnt: from,
+    dir: [dx / len, dy / len, dz / len],
+    height: len,
+    from: undefined,
+    to: undefined,
+  }
+}
+
 /**
  * Validate sphere parameters: `radius` must be a positive number.
  * 锚点：`center`（`at` 同义）是锚点落点，`align` 可把包围盒某一侧贴到该点。
@@ -121,6 +242,38 @@ export function assertConeParams(params: Record<string, unknown>): void {
   assertNonNegativeNumber(params.radiusTop, 'cone.radiusTop')
   assertPositiveNumber(params.height, 'cone.height')
   assertPntParams('cone', params, 'at')
+}
+
+/**
+ * Cone two-argument normalization: `cone(r, h)` arrives from the positional
+ * boxer as `{ radiusBottom: r, radiusTop: h }` (height missing), and the object
+ * form may omit `radiusTop`. Both mean a cylinder (`radiusTop = radiusBottom`);
+ * rewrite to the canonical three-value form and emit an info notice.
+ *
+ * @param params - raw cone parameters after positional boxing.
+ * @returns canonical params with all three of radiusBottom/radiusTop/height.
+ */
+function normalizeConeParams(params: Record<string, unknown>): Record<string, unknown> {
+  const rb = params.radiusBottom
+  const rt = params.radiusTop
+  const h = params.height
+  const notice = (detail: string): void => {
+    reportRuntimeNoticeOnce(
+      'cone:two-argument',
+      `[faijs] cone: 2-argument form treated as a cylinder (radiusTop = radiusBottom). ${detail} ` +
+        'Pass all three values cone(radiusBottom, radiusTop, height) to avoid ambiguity.',
+      { code: 'I_CONE_TWO_ARG', op: 'cone' },
+    )
+  }
+  if (h === undefined && typeof rb === 'number' && typeof rt === 'number') {
+    notice(`cone(${rb}, ${rt}) → radiusBottom=${rb}, radiusTop=${rb}, height=${rt}.`)
+    return { ...params, radiusTop: rb, height: rt }
+  }
+  if (rt === undefined && typeof rb === 'number' && typeof h === 'number') {
+    notice(`cone({ radiusBottom: ${rb}, height: ${h} }) → radiusTop=${rb}.`)
+    return { ...params, radiusTop: rb }
+  }
+  return params
 }
 
 /**
@@ -256,14 +409,17 @@ function brepPrimitiveMesh(
  * @param params.width - X 方向边长（mm）。type:number required:true
  * @param params.depth - Y 方向边长（mm）。type:number required:true
  * @param params.height - Z 方向边长（mm）。type:number required:true
- * @param options.pnt - 尾参选项对象 `{ pnt?: [number, number, number]; segments?: number }` 中的最小角点位置（mm），缺省 [0,0,0]：裸调包围盒为 0..width / 0..depth / 0..height。外层必须写 `{ pnt: [x, y, z] }`（不是 `pnt[...]`）。type:[x,y,z] 可选
- * @param options.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
+ * @param options.pnt - 尾参选项对象 `{ pnt?: [number, number, number]; segments?: number }` 中的位置（mm），缺省 [0,0,0]：**pnt 是最小角点（非中心）**，裸调包围盒为 0..width / 0..depth / 0..height。外层必须写 `{ pnt: [x, y, z] }`（不是 `pnt[...]`）。中心定位请用 `{ from, to }` 或 `alignTo`。type:[x,y,z] 可选
+ * @param options.from - 边界区间最小值角点 `[x0, y0, z0]`（mm），与 `to` 配对使用 `box({ from, to, segments? })`；不可与 width/depth/height/pnt 同给；from 每个分量必须 <= to。type:[x,y,z] 可选
+ * @param options.to - 边界区间最大值角点 `[x1, y1, z1]`（mm），与 `from` 配对使用；`from[i] > to[i]` 报 E_BOX_INVERTED_BOUNDS。type:[x,y,z] 可选
+ * @param options.segments - 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由 --linear-deflection / --angular-deflection 或全局 tessellation 决定）。type:number 默认 64（= brepjs standard 等效）
  * @example
  * const part0 = cad.box(10 * MM, 20 * MM, 30 * MM)
  * const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { pnt: [15 * MM, 10 * MM, 0], segments: 64 })
+ * const slotTool = cad.box({ from: [0 * MM, -0.1 * MM, -10 * MM], to: [10 * MM, 0.76 * MM, 10 * MM] })
  *
- * 标准签名：`box(width: number, depth: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape`。
- * 落位：`pnt` 是**最小角点**，与 FreeCAD `Part.makeBox` 一致；brep 与 mesh 两条链路的顶点坐标逐点相同。
+ * 标准签名：`box(width: number, depth: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape` 或 `box({ from: [x0,y0,z0], to: [x1,y1,z1], segments?: number }): Shape`。
+ * 落位：`pnt` 是**最小角点**（非中心），与 FreeCAD `Part.makeBox` 一致；brep 与 mesh 两条链路的顶点坐标逐点相同。`{ from, to }` 直接写边界区间，无需心算 pnt + size。
  * 裸数字只警告并按基本单位（mm）读；建议长度写 `* MM` 单位字面量。
  * 要居中或把底面贴到某个高度，用 cad.alignTo（一条表达式，不必手算 pnt）：
  *   cad.alignTo(cad.box(10 * MM, 20 * MM, 30 * MM), { x: ['center', 0], y: ['center', 0], z: ['min', 0] })
@@ -271,8 +427,9 @@ function brepPrimitiveMesh(
 export const box = defineOp({
   name: 'box',
   brep: (params: Record<string, unknown>) => {
-    assertBoxParams(params)
-    return primitiveBrep('box', params)
+    const normalized = normalizeBoxBounds(params)
+    assertBoxParams(normalized)
+    return primitiveBrep('box', normalized)
   },
   // schema feeds codegen/UI parameter panels.
   schema: {
@@ -280,10 +437,12 @@ export const box = defineOp({
     depth: 'number',
     height: 'number',
     pnt: 'vec3?',
+    from: 'vec3?',
+    to: 'vec3?',
     segments: 'number?',
   },
   // Closed option set for static E_ARGS_UNKNOWN_KEY (schema is the declared API).
-  argKeys: ['width', 'depth', 'height', 'pnt', 'segments'],
+  argKeys: ['width', 'depth', 'height', 'pnt', 'from', 'to', 'segments'],
   // D11 位置→对象（§4.1/§6.2）：三个标量装箱成 { width, depth, height }，尾参
   // options 经 dual-form-args 的尾参合并（§6.2）并入。
   slotMap: {
@@ -291,7 +450,7 @@ export const box = defineOp({
     trailingVec3Key: 'pnt',
     usage: 'box(width: number, depth: number, height: number, options?: { pnt?: [number, number, number]; segments?: number }): Shape',
   },
-  paramDims: { width: 'length', depth: 'length', height: 'length', pnt: 'length', segments: 'plain' },
+  paramDims: { width: 'length', depth: 'length', height: 'length', pnt: 'length', from: 'length', to: 'length', segments: 'plain' },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'front' }, { kind: 'semantic', name: 'back' }, { kind: 'semantic', name: 'left' }, { kind: 'semantic', name: 'right' }] } } as Provenance,
 })
 
@@ -305,7 +464,7 @@ export const box = defineOp({
  * @returns Shape 球体几何，可作为后续 op 的输入。
  * @param params.radius - 半径（mm）。type:number required:true
  * @param options.pnt - 尾参选项对象中的球心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius。外层写 `{ pnt: [x, y, z] }`。type:[x,y,z] 可选
- * @param options.segments - 细分度（影响面数）。type:number 默认 64（= brepjs standard 等效）
+ * @param options.segments - 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由全局 tessellation 决定）。type:number 默认 64（= brepjs standard 等效）
  * @example
  * const r0 = cad.sphere(10)
  * const r1 = cad.sphere(10, { pnt: [0, 0, 10], segments: 64 })
@@ -351,21 +510,25 @@ function centerParams(params: Record<string, unknown>): Record<string, unknown> 
  * @param params.height - 高度（mm），沿 +Z 轴。type:number required:true
  * @param options.pnt - 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radius, ±radius, 0..height。外层写 `{ pnt: [x, y, z] }`。type:[x,y,z] 可选
  * @param options.dir - 轴向（缺省 [0,0,1]），从底面圆心出发。type:[x,y,z] 可选
- * @param options.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
+ * @param options.from - 轴线起点 `[x0, y0, z0]`（底面圆心，mm），与 `to` 配对使用 `cylinder(radius, { from, to, segments? })`（自动求出 dir 与 height）；不可与 height/dir/pnt 同给。type:[x,y,z] 可选
+ * @param options.to - 轴线终点 `[x1, y1, z1]`（顶面圆心，mm），与 `from` 配对使用；两点重合报 E_CYLINDER_ZERO_AXIS。type:[x,y,z] 可选
+ * @param options.segments - 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由 --linear-deflection / --angular-deflection 或全局 tessellation 决定）。type:number 默认 64（= brepjs standard 等效）
  * @example
  * const c0 = cad.cylinder(5, 40)
  * const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
+ * const holeTool = cad.cylinder(2 * MM, { from: [5 * MM, -32.4 * MM, 0], to: [5 * MM, -27.4 * MM, 0] })
  *
- * 标准签名：`cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape`。
+ * 标准签名：`cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape`（位置/轴向构造）或 `cylinder(radius: number, { from: [x0,y0,z0], to: [x1,y1,z1], segments?: number }): Shape`（轴线两端点构造，替代 cylinder → rotate → alignTo 三步链）。
  * 落位：`pnt` 是底面轴心，`dir` 是轴向（缺省 +Z）。
  */
 export const cylinder = defineOp({
   name: 'cylinder',
   brep: (params: Record<string, unknown>) => {
-    assertCylinderParams(params)
-    return primitiveBrep('cylinder', params)
+    const normalized = normalizeCylinderEndpoints(params)
+    assertCylinderParams(normalized)
+    return primitiveBrep('cylinder', normalized)
   },
-  schema: { radius: 'number', height: 'number', pnt: 'vec3?', dir: 'vec3?', segments: 'number?' },
+  schema: { radius: 'number', height: 'number', pnt: 'vec3?', dir: 'vec3?', from: 'vec3?', to: 'vec3?', segments: 'number?' },
   // D11（§4.1/§6.2）：`cylinder(5, 40)` 两个标量装箱成 { radius, height }；尾参 options
   // 经 dual-form-args 尾参合并并入。
   slotMap: {
@@ -373,7 +536,7 @@ export const cylinder = defineOp({
     trailingVec3Key: 'pnt',
     usage: 'cylinder(radius: number, height: number, options?: { pnt?: [number, number, number]; dir?: [number, number, number]; segments?: number }): Shape',
   },
-  paramDims: { radius: 'length', height: 'length', pnt: 'length', dir: 'plain', segments: 'plain' },
+  paramDims: { radius: 'length', height: 'length', pnt: 'length', dir: 'plain', from: 'length', to: 'length', segments: 'plain' },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'lateral' }] } } as Provenance,
 })
 
@@ -391,7 +554,7 @@ export const cylinder = defineOp({
  * @param params.height - 高度（mm），沿 +Z 轴。type:number required:true
  * @param options.pnt - 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height。外层写 `{ pnt: [x, y, z] }`。type:[x,y,z] 可选
  * @param options.dir - 轴向（缺省 [0,0,1]），从底面圆心出发。type:[x,y,z] 可选
- * @param options.segments - 细分度（影响三角化）。type:number 默认 64（= brepjs standard 等效）
+ * @param options.segments - 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由全局 tessellation 决定）。type:number 默认 64（= brepjs standard 等效）
  * @example
  * const c0 = cad.cone(10, 4, 30)
  * const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
@@ -402,8 +565,14 @@ export const cylinder = defineOp({
 export const cone = defineOp({
   name: 'cone',
   brep: (params: Record<string, unknown>) => {
-    assertConeParams(params)
-    return primitiveBrep('cone', params)
+    const canonical = normalizeConeParams(params)
+    assertConeParams(canonical)
+    // radiusTop === radiusBottom is documented as a cylinder; OCCT makeCone rejects
+    // equal radii, so build it through the cylinder primitive.
+    if (canonical.radiusTop === canonical.radiusBottom) {
+      return primitiveBrep('cylinder', { ...canonical, radius: canonical.radiusBottom })
+    }
+    return primitiveBrep('cone', canonical)
   },
   schema: {
     radiusBottom: 'number',

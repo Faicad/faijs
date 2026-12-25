@@ -28,6 +28,7 @@ import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { solidVolumeOf } from './solid-volume'
 import { occurrenceMetricsOf } from './occurrence-metrics'
+import { isWatertightBrep } from './brep-watertight'
 
 /** 名册里的一项（一个可导出/可装配的终端）。 */
 export interface PartMeasurement {
@@ -51,11 +52,12 @@ export interface PartMeasurement {
   /** 内核 `isValid`（occt = BRepCheck；smlib = manifold 判定；仅 BREP 终端有）。 */
   valid?: boolean
   /**
-   * 是否闭合实体 = `kernel.isSolid(s) && kernel.isValid(s)`。
+   * 是否水密闭合体（闭壳）：每个非退化拓扑边恰好被两个面侧共享（或整条边是接缝/
+   * 闭合边），且形状含至少一个 solid 成员。与内核 `isValid`（BRepCheck）解耦——
+   * 含 NURBS 叶片/复杂布尔的结果可以 `valid=false` 但拓扑闭合；反之空壳/面类不是闭合体。
    *
-   * **口径**：这是**内核判定**，不是「可加工」承诺，也不叫 `checkSolid`——
-   * occt 侧 `isValid` 走 BRepCheck、smlib 侧 `isValid === isSolid`（manifold），
-   * 两边都只是「内核认为这块拓扑自洽」。repair 之后的保证不在此列。
+   * **口径**：这是**拓扑闭合判定**，不是「可加工」承诺；引擎不提供拓扑闭合查询时
+   * 退回 `isSolid && isValid`。
    */
   watertight?: boolean
   /** 内核中立类型名（仅 BREP 终端有，如 `solid` / `face`）。 */
@@ -161,6 +163,7 @@ function measureBrep(
   const solid = probe(() => entry.kernel.isSolid(entry.solid))
   const valid = probe(() => entry.kernel.isValid(entry.solid))
   const volumeRaw = occ ? occ.volume : probe(() => solidVolumeOf(entry.kernel, entry.solid))
+  const watertight = isWatertightBrep(entry.kernel, entry.solid, { solid, valid })
   return {
     name,
     size: [round(box.xmax - box.xmin), round(box.ymax - box.ymin), round(box.zmax - box.zmin)],
@@ -171,7 +174,7 @@ function measureBrep(
     shapeType: String(entry.kernel.shapeType(entry.solid)).toLowerCase(),
     ...(volumeRaw !== undefined && Number.isFinite(volumeRaw) ? { volume: round(volumeRaw) } : {}),
     ...(valid !== undefined ? { valid } : {}),
-    ...(solid !== undefined && valid !== undefined ? { watertight: solid && valid } : {}),
+    ...(watertight !== undefined ? { watertight } : {}),
     source: 'brep',
   }
 }
@@ -221,6 +224,25 @@ export function formatMeasurementRoster(roster: readonly PartMeasurement[]): str
   return roster.map(formatOne).join(', ')
 }
 
+/**
+ * 名册中需要提醒用户的事实（`BV=no` 且 `W=ok` 时给出可读说明）。
+ *
+ * @param roster - 逐终端测量项。
+ * @returns 一行一条的说明文字；没有需要提醒的项时返回空数组。
+ */
+export function measurementRosterNotes(roster: readonly PartMeasurement[]): string[] {
+  const notes: string[] = []
+  for (const m of roster) {
+    if (m.source === 'brep' && m.watertight === true && m.valid === false) {
+      notes.push(
+        `note: ${m.name}: BREP kernel isValid=false (BV=no) but topology is closed watertight (W=ok) — ` +
+          `BRepCheck tolerance flags, not an open shell.`,
+      )
+    }
+  }
+  return notes
+}
+
 /** 单个终端 → 摘要片段（只追加字段，见 {@link formatMeasurementRoster}）。 */
 function formatOne(m: PartMeasurement): string {
   let text = `${m.name} ${m.size.join('×')}/${m.vertexCount}v`
@@ -229,6 +251,7 @@ function formatOne(m: PartMeasurement): string {
     if (m.edgeCount !== undefined) text += `/${m.edgeCount}e`
     if (m.volume !== undefined) text += `/V=${m.volume.toFixed(2)}`
     if (m.watertight !== undefined) text += `/W=${m.watertight ? 'ok' : 'no'}`
+    if (m.valid !== undefined) text += `/BV=${m.valid ? 'ok' : 'no'}`
   }
   // `/C<行号>`：该项已被消费（只在 includeConsumed 时出现）。追加在末尾，前缀解析不受影响。
   // 已消费的件 BREP 句柄已释放 → 只剩 mesh 口径（无 f/e/V/W），所以 /C 对两种 source 都追加。

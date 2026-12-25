@@ -232,14 +232,15 @@ export type ProfileSegLike = ProfileLineSegLike | ProfileArcSegLike | ProfileNam
 
 const ARC_EPS = 1e-9
 
-function codedProfileError(code: string, message: string): Error {
-  const err = new Error(`${code}: ${message}`) as Error & { code: string }
+function codedProfileError(code: string, message: string, details?: Record<string, unknown>): Error {
+  const err = new Error(`${code}: ${message}`) as Error & { code: string; details?: Record<string, unknown> }
   err.code = code
+  if (details !== undefined) err.details = details
   return err
 }
 
-function arcDegenerate(message: string): never {
-  throw codedProfileError('E_PROFILE_ARC_DEGENERATE', message)
+function arcDegenerate(message: string, details?: Record<string, unknown>): never {
+  throw codedProfileError('E_PROFILE_ARC_DEGENERATE', message, details)
 }
 
 function finiteArcNumber(v: unknown, name: string): number {
@@ -346,7 +347,22 @@ function centerStartEndArcCurve(seg: ProfileCenterStartEndArcSegLike): Curve2dOb
   const dir = seg.direction
   if (dir === 'short' || dir === 'long') {
     if (Math.abs(ccwDelta - Math.PI) <= 1e-7) {
-      arcDegenerate('start and end are diametrically opposite; short/long is ambiguous — use direction ccw or cw')
+      // Give a drop-in replacement: threePointArc with the midpoint on the circle.
+      // Start/end are diametrically opposite, so the circle center is the chord
+      // midpoint and radius = chord / 2. Rotating (p1 - center) by +90° lands on
+      // the CCW half; the CW half is the mirror of that point across the chord.
+      const chord = Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1)
+      const mx = (seg.x1 + seg.x2) / 2
+      const my = (seg.y1 + seg.y2) / 2
+      const xm = mx + (seg.y2 - seg.y1) / 2
+      const ym = my - (seg.x2 - seg.x1) / 2
+      const repair = { kind: 'threePointArc', x1: seg.x1, y1: seg.y1, xm, ym, x2: seg.x2, y2: seg.y2 }
+      const repairCw = { kind: 'threePointArc', x1: seg.x1, y1: seg.y1, xm: 2 * mx - xm, ym: 2 * my - ym, x2: seg.x2, y2: seg.y2 }
+      arcDegenerate(
+        `start and end are diametrically opposite (chord ${chord}); short/long is ambiguous — use direction ccw or cw, ` +
+        `or replace this segment with ${JSON.stringify(repair)}${seg.direction === 'long' ? ` (or ${JSON.stringify(repairCw)})` : ' (mirror xm/ym across the chord for the other half)'}`,
+        { repair, repairCw, chord },
+      )
     }
   }
   const ccw = dir === 'ccw' || (dir === 'short' ? ccwDelta < Math.PI : dir === 'long' ? ccwDelta > Math.PI : false)

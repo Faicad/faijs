@@ -63,6 +63,7 @@ export type BooleanRecoveryMethod =
   | 'fuzzy-fuse'
   | 'fuzzy-cut'
   | 'fuzzy-common'
+  | 'fix-shape'
 
 /** 一条尝试记录（进 notice 与失败错误 details.attempts）。 */
 export interface BooleanRecoveryAttempt {
@@ -288,6 +289,15 @@ export function runGuardedBoolean(ctx: BooleanRecoveryContext): BooleanGuardedOu
     primaryReport = guardOf(ctx.inputs, primaryResult)
     if (primaryReport === undefined || primaryReport.ok) {
       attempts.push({ method: 'primary', outcome: 'ok' })
+      // Conditional fixShape rung: only when the guard passed but BRepCheck flagged
+      // isValid=false. Keeps volume/solid-count invariants; adopts only a fully
+      // valid repaired shape, otherwise the primary result is returned untouched.
+      if (primaryReport !== undefined && primaryReport.valid === false) {
+        const fixed = tryFixShape(primaryResult, primaryReport)
+        if (fixed !== undefined) {
+          return { result: fixed.result, report: fixed.report, recovered: true, method: 'fix-shape', attempts }
+        }
+      }
       return { result: primaryResult, report: primaryReport, recovered: false, attempts }
     }
     attempts.push({ method: 'primary', outcome: 'guard-failed', reasons: primaryReport.reasons })
@@ -337,6 +347,74 @@ export function runGuardedBoolean(ctx: BooleanRecoveryContext): BooleanGuardedOu
     attempts.push({ method, outcome: 'ok' })
     notifyRecovered(ctx.op, method)
     return { result: candidate, report, recovered: true, method, attempts }
+  }
+
+  /**
+   * fix-shape 级（仅当主结果体检通过但 `isValid=false` 时尝试）：
+   * 用内核 `fixShape` 修一次，只有修复后 `isValid===true`、solid 数不变、体积相对
+   * 变化 ≤1e-4、体检仍通过时才采纳；否则丢弃并保持主结果不变。
+   */
+  function tryFixShape(
+    primary: Shape,
+    report0: BooleanGuardReport,
+  ): { result: Shape; report: BooleanGuardReport } | undefined {
+    const rh = brepOf(primary) as BrepHandle | undefined
+    if (rh === undefined) return undefined
+    if (typeof (kernel as { fixShape?: unknown }).fixShape !== 'function') {
+      attempts.push({ method: 'fix-shape', outcome: 'skipped', message: 'engine has no fixShape' })
+      return undefined
+    }
+    let fixedHandle: BrepHandle
+    try {
+      fixedHandle = kernel.fixShape(rh)
+    } catch (err) {
+      attempts.push({ method: 'fix-shape', outcome: 'throw', message: errorMessage(err) })
+      return undefined
+    }
+    if (fixedHandle === undefined) {
+      attempts.push({ method: 'fix-shape', outcome: 'skipped', message: 'fixShape returned no handle' })
+      return undefined
+    }
+    const sameHandle = fixedHandle === rh
+    let adopted = false
+    try {
+      if (kernel.isValid(fixedHandle) !== true) {
+        attempts.push({ method: 'fix-shape', outcome: 'guard-failed', reasons: ['isValid still false after fixShape'] })
+        return undefined
+      }
+      const fixedShape = fromBrep(solidToShape(kernel, fixedHandle), { solid: fixedHandle })
+      const report = guardOf(ctx.inputs, fixedShape)
+      if (report === undefined) {
+        attempts.push({ method: 'fix-shape', outcome: 'guard-failed', reasons: ['guard unavailable: missing BREP handles'] })
+        return undefined
+      }
+      const reasons: string[] = []
+      if (!report.ok) reasons.push(...report.reasons)
+      if (report.solidCount !== report0.solidCount) {
+        reasons.push(`solid count changed: ${report0.solidCount} -> ${report.solidCount}`)
+      }
+      const v0 = report0.resultVolume
+      const v1 = report.resultVolume
+      if (v0 === undefined || v1 === undefined || Math.abs(v1 - v0) > 1e-4 * Math.max(1, Math.abs(v0))) {
+        reasons.push(`volume changed: ${v0} -> ${v1}`)
+      }
+      if (reasons.length > 0) {
+        attempts.push({ method: 'fix-shape', outcome: 'guard-failed', reasons })
+        return undefined
+      }
+      // Adopt: drop the unfixed primary handle unless fixShape operated in place.
+      if (!sameHandle) {
+        try { kernel.release(rh) } catch { /* 已释放 */ }
+      }
+      adopted = true
+      attempts.push({ method: 'fix-shape', outcome: 'ok' })
+      notifyRecovered(ctx.op, 'fix-shape')
+      return { result: fixedShape, report }
+    } finally {
+      if (!adopted && !sameHandle) {
+        try { kernel.release(fixedHandle) } catch { /* 已释放 */ }
+      }
+    }
   }
 
   // 输入复杂度预算：高面数输入上重算本身很贵，用于限制后续各级及多 solid 拆分的重算。

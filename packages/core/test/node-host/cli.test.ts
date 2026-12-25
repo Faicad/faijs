@@ -403,8 +403,15 @@ describe('cliRun: execute and export', () => {
       libs: CAD_LIBS,
     })
     expect(withoutFlag.ok, withoutFlag.error ?? '').toBe(true)
-    // 诊断行必须自证"草图去哪了"，否则只表现为少了一个文件
-    expect((withoutFlag.infos ?? []).join('\n')).toContain('Hidden 1 intermediate 2D terminal(s)')
+    // 诊断行必须自证"草图去哪了"，默认折叠为一行汇总（不刷 Hidden 全行）；--verbose 才展开
+    expect((withoutFlag.infos ?? []).join('\n')).toContain('1 intermediate 2D profile absorbed')
+    expect((withoutFlag.infos ?? []).join('\n')).not.toContain('Hidden 1 intermediate 2D terminal(s)')
+    const verboseRun = await cliRun(tmpFile, resolve(TMP_DIR, 'consume-r7-verbose.step'), {
+      libs: CAD_LIBS,
+      verbose: true,
+    })
+    expect(verboseRun.ok, verboseRun.error ?? '').toBe(true)
+    expect((verboseRun.infos ?? []).join('\n')).toContain('Hidden 1 intermediate 2D terminal(s)')
 
     const withFlag = await cliRun(tmpFile, resolve(TMP_DIR, 'consume-r7-on.step'), {
       libs: CAD_LIBS,

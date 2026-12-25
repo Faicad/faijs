@@ -220,6 +220,24 @@ describe('guardCutReport / guardCommonReport 基本分支', () => {
     expect(report.ok).toBe(false)
     expect(report.reasons.join('\n')).toContain('交集不可能比输入还大')
   })
+
+  it('cut 包围盒微量越界（OCCT 容差噪声，真实件 033）放行；大幅越界仍判坏壳', () => {
+    // 基体单位盒（对角线 √2）。结果 x 外扩 5e-5（相对 3.5e-5 < 1e-4）：斜切
+    // 贯穿刀的 BOP 顶点噪声，体积正确时必须放行。
+    const soft = stubKernel({
+      volumes: { 1: 10, 2: 1, 3: 9 },
+      boxes: { 1: box(0, 1), 3: box(0, 1 + 5e-5) },
+    })
+    expect(guardBooleanReport(soft, 'cut', [h(1), h(2)], h(3)).ok).toBe(true)
+
+    const hard = stubKernel({
+      volumes: { 1: 10, 2: 1, 3: 9 },
+      boxes: { 1: box(0, 1), 3: box(0, 1 + 1e-2) },
+    })
+    const report = guardBooleanReport(hard, 'cut', [h(1), h(2)], h(3))
+    expect(report.ok).toBe(false)
+    expect(report.reasons.join('\n')).toContain('结果包围盒超出基体包围盒')
+  })
 })
 
 // 类型导出占位：确保 BooleanGuardKind 导入在编译期有效（运行时不影响）。

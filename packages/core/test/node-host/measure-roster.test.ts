@@ -5,7 +5,7 @@
  * `test/api/measurement/measurement-script.test.ts` 在真 occt / brepkit 上验过。
  */
 import { describe, expect, it } from 'vitest'
-import { formatMeasurementRoster, measureTerminals } from '../../src/measurement/measure-roster'
+import { formatMeasurementRoster, measureTerminals, measurementRosterNotes } from '../../src/measurement/measure-roster'
 import type { MeasurementSource } from '../../src/measurement/measure-roster'
 import type { TerminalShape } from '../../src/lang/types'
 import type { BrepHandle } from '../../src/brep/engine/types'
@@ -120,7 +120,7 @@ describe('P5 名册补 volume / 闭合性', () => {
     expect(m?.volume).toBe(24000)
     expect(m?.valid).toBe(true)
     expect(m?.watertight).toBe(true)
-    expect(formatMeasurementRoster(measureTerminals(source))).toBe('base 60×40×10/8v/6f/12e/V=24000.00/W=ok')
+    expect(formatMeasurementRoster(measureTerminals(source))).toBe('base 60×40×10/8v/6f/12e/V=24000.00/W=ok/BV=ok')
   })
 
   it('P5-2 mesh 终端：文本只到 /Nv，不出现 f/e/V/W', () => {
@@ -152,6 +152,48 @@ describe('P5 名册补 volume / 闭合性', () => {
     expect(formatMeasurementRoster([])).toBe('(none)')
   })
 
+  it('BV 与 W 解耦：闭合拓扑但 isValid=false 时 W=ok/BV=no 并给出备注', () => {
+    // compound 包 1 个 solid；edgeToFaceMap 每条边被两个面引用（计 2）。
+    const kernel = {
+      ...stubKernel({ xmin: 0, ymin: 0, zmin: 0, xmax: 10, ymax: 10, zmax: 10 }, {
+        volume: 1000, valid: false, solid: false, shapeType: 'compound',
+      }),
+      subShapeCount: (_h: BrepHandle, type: string) => ({ vertex: 8, edge: 12, face: 6, solid: 1 })[type] ?? 0,
+      edgeToFaceMap: () => [11, 2, 101, 102, 12, 2, 101, 103, 13, 2, 101, 104],
+      getSubShapes: () => [],
+    } as unknown as BrepEngineApi
+    const source: MeasurementSource = {
+      terminals: [{ id: 'c' } as TerminalShape],
+      outputs: new Map(),
+      brepSolids: new Map([['c', { solid: 4 as BrepHandle, kernel }]]),
+    }
+    const roster = measureTerminals(source)
+    const [m] = roster
+    expect(m?.watertight).toBe(true)
+    expect(m?.valid).toBe(false)
+    expect(formatMeasurementRoster(roster)).toBe('c 10×10×10/8v/6f/12e/V=0.00/W=ok/BV=no')
+    expect(measurementRosterNotes(roster)).toEqual([
+      expect.stringContaining('isValid=false'),
+    ])
+  })
+
+  it('W=no 但不给 BV 备注：valid=false 且未闭合时不触发 note', () => {
+    const kernel = {
+      ...stubKernel(BOX, { volume: 100, valid: false, solid: false, shapeType: 'compound' }),
+      subShapeCount: (_h: BrepHandle, type: string) => ({ vertex: 8, edge: 12, face: 6, solid: 1 })[type] ?? 0,
+      edgeToFaceMap: () => [11, 1, 101],
+      getSubShapes: () => [],
+    } as unknown as BrepEngineApi
+    const source: MeasurementSource = {
+      terminals: [{ id: 'c' } as TerminalShape],
+      outputs: new Map(),
+      brepSolids: new Map([['c', { solid: 5 as BrepHandle, kernel }]]),
+    }
+    const roster = measureTerminals(source)
+    expect(roster[0]?.watertight).toBe(false)
+    expect(measurementRosterNotes(roster)).toEqual([])
+  })
+
   it('单项内核查询抛错只丢该字段（不整条降级）', () => {
     const source: MeasurementSource = {
       terminals: [{ id: 'p' } as TerminalShape],
@@ -162,6 +204,6 @@ describe('P5 名册补 volume / 闭合性', () => {
     const [m] = measureTerminals(source)
     expect(m?.source).toBe('brep')
     expect(m?.volume).toBeUndefined()
-    expect(formatMeasurementRoster([m!])).toBe('p 60×40×10/8v/6f/12e/W=ok')
+    expect(formatMeasurementRoster([m!])).toBe('p 60×40×10/8v/6f/12e/W=ok/BV=ok')
   })
 })
