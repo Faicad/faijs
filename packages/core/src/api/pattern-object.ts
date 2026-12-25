@@ -463,6 +463,9 @@ interface PatternFn {
  * 第三参选项（默认 `{ as: 'fuse' }`，保持原有融合行为与 `replica[k]` 角色表）：
  * - `{ as: 'shapes' }`：返回 `Shape[]`，每份副本独立、不融合、不消费源 `shape`；
  *   常与 `cad.boolean([base], tools, 'subtract')` 组合成一次成组差集。
+ * `cad.pattern` 不接收逐项回调；`sites` 点表可由纯数据箭头 `.map` 生成（如 `angles.map(a => [Math.cos(a) * R, Math.sin(a) * R, 0])`），
+ * 回调内可写白名单同步纯调用（`Math.cos` / `DEGREE` 等），也可写受控块体与简单解构形参，
+ * 但禁止 `cad.*` / 用户函数 / 原生方法调用（分别报 `E_CONTROL_FLOW` / `E_VALUE`）。
  *
  * @group 特征
  * @inputs 1

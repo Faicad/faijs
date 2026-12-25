@@ -41,6 +41,8 @@ import { ExecutionLimitError } from './execution-limit-error'
 import { assertSecure, isSafeGlobalIdent, type SecurityPolicy } from '../lang/security-scanner'
 import { BANNED_CONTROL_FLOW } from '../lang/metadata-extractor'
 import { HOF_WITH_CALLBACK } from '../lang/syntax-capabilities'
+import { isSimplePattern, collectPatternBindings } from '../lang/arrow-patterns'
+import { PURE_SYNC_GLOBAL_FNS } from '../lang/arrow-pure-calls'
 import { getSlot, ensureSlot, brepOf, isShape, isCompoundLike, inputRoleTable } from '../shape'
 import { identityEvolution, identityHashEvolution } from '../brep/face-evolution'
 import { propagateAllOrigins } from '../topology/naming/roles'
@@ -2291,7 +2293,8 @@ export class DirectExecutor {
   }
 
   /** 调用发射：<ns>.<fn>(args) / <receiver>.<method>(args) / <localFn>(args) → await 形态。 */
-  private emitCall(callNode: ASTNode, code: string, declared: Set<string>, lineNo: number): string {    if (callNode?.type !== 'CallExpression') {
+  private emitCall(callNode: ASTNode, code: string, declared: Set<string>, lineNo: number, locals?: ReadonlySet<string>): string {
+    if (callNode?.type !== 'CallExpression') {
       throw new ParseError('expected call expression', lineNo, 'E_STATEMENT')
     }
     const callee = callNode.callee
@@ -2303,7 +2306,7 @@ export class DirectExecutor {
       // 既非 declared/ctx 也非已装配命名空间的成员对象（如 Math）→ 保留裸全局调用，
       // 不误重写为 __ns.<name>（S4 白名单在 vm 包装内自然解析）。
       if (!declared.has(objName) && !this.ctxHas(objName) && !Object.hasOwn(this.namespaces, objName)) {
-        const args = this.emitCallArgs(callNode, code, declared, lineNo)
+        const args = this.emitCallArgs(callNode, code, declared, lineNo, locals)
         return `${code.slice(callee.start, callee.end)}(${args.join(', ')})`
       }
       head = declared.has(objName) || this.ctxHas(objName)
@@ -2316,7 +2319,10 @@ export class DirectExecutor {
         // 2026-10-06：免 import 安全全局**函数**（Number / parseInt / parseFloat /
         // isNaN / isFinite / String / Boolean / …）从 globalThis 解析，必须保持裸名调用。
         // 否则会发射成 `await __ctx.Number(...)` → 运行时 "`__ctx.Number` is not a function"。
-        head = `await ${callee.name}`
+        // 受控块体箭头（locals 非空）内只允许白名单同步纯调用，且箭头非 async：
+        // `DEGREE(30)` / `toRadians(30)` 等绝不能加 `await`（会直接 SyntaxError）。
+        const pureSyncInArrow = locals !== undefined && PURE_SYNC_GLOBAL_FNS.has(callee.name)
+        head = pureSyncInArrow ? `${callee.name}` : `await ${callee.name}`
       } else {
         // 本机函数尚未在 declared（append 前缀场景由调用方校验）→ 仍按 ctx 函数调用
         head = `await __ctx.${callee.name}`
@@ -2344,13 +2350,13 @@ export class DirectExecutor {
       // 再对求值结果调用方法。写回不适用——writebackTarget 对非裸名 receiver
       // 返回 undefined（无候选），interp 侧经 unit.writes 镜像同一判定，
       // 双后端可观察行为保持一致。computed 成员（`x[k](...)`）仍拒绝。
-      const recv = this.transformArg(callee.object, code, declared, lineNo)
-      const args = this.emitCallArgs(callNode, code, declared, lineNo)
+      const recv = this.transformArg(callee.object, code, declared, lineNo, locals)
+      const args = this.emitCallArgs(callNode, code, declared, lineNo, locals)
       return `await (${recv}).${callee.property.name}(${args.join(', ')})`
     } else {
       throw new ParseError('expected <ns>.<op>(...) or local function call', lineNo, 'E_STATEMENT')
     }
-    const args = this.emitCallArgs(callNode, code, declared, lineNo)
+    const args = this.emitCallArgs(callNode, code, declared, lineNo, locals)
     return `${head}(${args.join(', ')})`
   }
 
@@ -2389,18 +2395,18 @@ export class DirectExecutor {
   /** 实参发射：本机函数调用（裸 Identifier 且已在 fnParams 登记）应用 §3.4/§3.6 的
    *  「位置 + 按名」ABI（splitPositionalOptions 语义：末尾纯对象实参的键按形参名映射剩余
    *  形参，位置实参占前 M 位）；命名空间/成员调用保持对象实参原样传递。 */
-  private emitCallArgs(callNode: ASTNode, code: string, declared: Set<string>, lineNo: number): string[] {
+  private emitCallArgs(callNode: ASTNode, code: string, declared: Set<string>, lineNo: number, locals?: ReadonlySet<string>): string[] {
     const callee = callNode.callee
     const fnName = callee?.type === 'Identifier' ? callee.name : undefined
     if (fnName && this.fnParams.has(fnName)) {
-      return this.emitLocalCallArgs(callNode, fnName, code, declared, lineNo)
+      return this.emitLocalCallArgs(callNode, fnName, code, declared, lineNo, locals)
     }
-    return (callNode.arguments ?? []).map((a: ASTNode) => this.transformArg(a, code, declared, lineNo))
+    return (callNode.arguments ?? []).map((a: ASTNode) => this.transformArg(a, code, declared, lineNo, locals))
   }
 
   /** 本机函数调用 ABI 解包：位置实参原样占前 M 位；末尾纯对象（无 spread）的键按形参名
    *  补到剩余位，缺失形参补 undefined；多余位置实参原样保留（JS 宽松实参语义）。 */
-  private emitLocalCallArgs(callNode: ASTNode, fnName: string, code: string, declared: Set<string>, lineNo: number): string[] {
+  private emitLocalCallArgs(callNode: ASTNode, fnName: string, code: string, declared: Set<string>, lineNo: number, locals?: ReadonlySet<string>): string[] {
     const params = this.fnParams.get(fnName) ?? []
     const rawArgs = callNode.arguments ?? []
     const last = rawArgs[rawArgs.length - 1]
@@ -2417,11 +2423,11 @@ export class DirectExecutor {
         named.set(key, prop.shorthand ? { type: 'Identifier', name: key } as ASTNode : (prop as { value: ASTNode }).value)
       }
     }
-    const out: string[] = values.map((v: ASTNode) => this.transformArg(v, code, declared, lineNo))
+    const out: string[] = values.map((v: ASTNode) => this.transformArg(v, code, declared, lineNo, locals))
     for (let i = values.length; i < params.length; i++) {
       const p = params[i]
       const v = named.get(p)
-      out.push(v !== undefined ? this.transformArg(v, code, declared, lineNo) : 'undefined')
+      out.push(v !== undefined ? this.transformArg(v, code, declared, lineNo, locals) : 'undefined')
     }
     return out
   }
@@ -2435,13 +2441,18 @@ export class DirectExecutor {
   }
 
   /** 实参变换：Literal → JSON；Identifier → __ctx.name；调用递归；对象/数组递归；
-   *  表达式 → 自由标识符提升（文本级，词边界替换已声明名）。 */
-  private transformArg(node: ASTNode, code: string, declared: Set<string>, lineNo: number): string {
+   *  表达式 → 自由标识符提升（文本级，词边界替换已声明名）。
+   *  `locals` 是受控块体/箭头形参引入的词法局部名集合：其中名字一律保持裸名，
+   *  绝不提升为 `__ctx.<name>`（在 Identifier 分支最优先判定）。 */
+  private transformArg(node: ASTNode, code: string, declared: Set<string>, lineNo: number, locals?: ReadonlySet<string>): string {
     if (!node) return 'undefined'
     switch (node.type) {
       case 'Literal':
         return JSON.stringify(node.value)
       case 'Identifier': {
+        // 词法局部名（受控块内 const/let、箭头形参）优先于一切提升：否则
+        // `const q = 5; return q` 会被发射成 `const q = 5; return __ctx.q`。
+        if (locals?.has(node.name)) return node.name
         // P6/D7 + 2026-10-06：免 import 安全全局（单位常量 MM / INCH / DEGREE / … 以及
         // Math / JSON / Number / Infinity / …）从 globalThis 解析，保持裸名发射；否则会被
         // 写成 `__ctx.Math`（undefined），求值结果静默变错。
@@ -2457,25 +2468,25 @@ export class DirectExecutor {
         return `__ctx.${node.name}`
       }
       case 'CallExpression':
-        return this.emitCall(node, code, declared, lineNo)
+        return this.emitCall(node, code, declared, lineNo, locals)
       case 'ArrayExpression': {
         const items = (node.elements ?? []).map((el: ASTNode) =>
           el === null ? 'null' : el?.type === 'SpreadElement'
-            ? `...${this.transformArg(el.argument, code, declared, lineNo)}`
-            : this.transformArg(el, code, declared, lineNo))
+            ? `...${this.transformArg(el.argument, code, declared, lineNo, locals)}`
+            : this.transformArg(el, code, declared, lineNo, locals))
         return `[${items.join(', ')}]`
       }
       case 'ObjectExpression': {
         const parts: string[] = []
         for (const prop of node.properties ?? []) {
           if (prop.type === 'SpreadElement') {
-            parts.push(`...${this.transformArg(prop.argument, code, declared, lineNo)}`)
+            parts.push(`...${this.transformArg(prop.argument, code, declared, lineNo, locals)}`)
             continue
           }
           if (prop.method === true || (prop.kind && prop.kind !== 'init')) {
             // 方法简写 / getter / setter：AST 没有「属性名: 函数值」的对等再现形态，
             // 保留原文本片段（内部 ctx/ns 引用仍走 hoistText 提升）。
-            parts.push(this.hoistText(code.slice(prop.start, prop.end), declared))
+            parts.push(this.hoistText(code.slice(prop.start, prop.end), declared, locals))
             continue
           }
           const key = prop.key?.type === 'Identifier' ? prop.key.name
@@ -2483,23 +2494,23 @@ export class DirectExecutor {
             : null
           if (key === null) throw new ParseError('invalid object key', lineNo, 'E_VALUE')
           parts.push(prop.shorthand
-            ? `${key}: __ctx.${key}`
-            : `${key}: ${this.transformArg(prop.value, code, declared, lineNo)}`)
+            ? `${key}: ${this.transformArg(prop.key, code, declared, lineNo, locals)}`
+            : `${key}: ${this.transformArg(prop.value, code, declared, lineNo, locals)}`)
         }
         return `{ ${parts.join(', ')} }`
       }
       case 'UnaryExpression':
         // 外层括号：AST 发射丢弃了源括号，一元运算符紧邻 `**` 左操作数时 JS 要求
         // 显式括号（`(-a) ** 2` 合法，`-a ** 2` 抛 SyntaxError）。
-        return `(${node.operator}(${this.transformArg(node.argument, code, declared, lineNo)}))`
+        return `(${node.operator}(${this.transformArg(node.argument, code, declared, lineNo, locals)}))`
       case 'BinaryExpression':
       case 'LogicalExpression':
         // Parenthesize both operands: the AST emission drops the source's
         // parentheses, so without explicit parens JS operator precedence
         // reinterprets nested arithmetic (e.g. -((a+b)/2+c) → -a+b/2+c).
-        return `(${this.transformArg(node.left, code, declared, lineNo)} ${node.operator} ${this.transformArg(node.right, code, declared, lineNo)})`
+        return `(${this.transformArg(node.left, code, declared, lineNo, locals)} ${node.operator} ${this.transformArg(node.right, code, declared, lineNo, locals)})`
       case 'ConditionalExpression':
-        return `(${this.transformArg(node.test, code, declared, lineNo)} ? ${this.transformArg(node.consequent, code, declared, lineNo)} : ${this.transformArg(node.alternate, code, declared, lineNo)})`
+        return `(${this.transformArg(node.test, code, declared, lineNo, locals)} ? ${this.transformArg(node.consequent, code, declared, lineNo, locals)} : ${this.transformArg(node.alternate, code, declared, lineNo, locals)})`
       case 'TemplateLiteral': {
         // AST 重建模板：默认分支的 hoistText 会把模板「文本部分」里的标识符也做词边界
         // 替换（`n=${n}` 的文本 n 与变量 n 同名 → `__ctx.n=${__ctx.n}`，求值错）。
@@ -2508,7 +2519,7 @@ export class DirectExecutor {
         let out = '`'
         for (let i = 0; i < quasis.length; i++) {
           out += quasis[i].value.raw ?? quasis[i].value.cooked ?? ''
-          if (i < exprs.length) out += '${' + this.transformArg(exprs[i], code, declared, lineNo) + '}'
+          if (i < exprs.length) out += '${' + this.transformArg(exprs[i], code, declared, lineNo, locals) + '}'
         }
         return out + '`'
       }
@@ -2516,44 +2527,115 @@ export class DirectExecutor {
         // AST 序号表达式丢弃了源括号（node.start 不含 `(`），必须补回，
         // 否则 `x = (1, 2)` 被发射成 `x = 1, 2` → 只赋 1（两后端不一致）。
         return `(${(node.expressions ?? [])
-          .map((e: ASTNode) => this.transformArg(e, code, declared, lineNo))
+          .map((e: ASTNode) => this.transformArg(e, code, declared, lineNo, locals))
           .join(', ')})`
       case 'MemberExpression': {
         // 可选链保持文本兜底（递归会丢 `?.`）。
-        if (node.optional) return this.hoistText(code.slice(node.start, node.end), declared)
+        if (node.optional) return this.hoistText(code.slice(node.start, node.end), declared, locals)
         // 递归 object（而非整段 hoistText）：object 可能是命名空间调用（cad.box(…).x）
         // 或 ctx 成员链。始终给 object 加括号，保证 await/调用/二元结果的成员访问优先级
         // 正确——`await __ns.cad.box(x).y` 会先取 `.y` 再 await（错），
         // 必须 `(await __ns.cad.box(x)).y`（约束 2 的链式形态）。
-        const objText = this.transformArg(node.object, code, declared, lineNo)
+        const objText = this.transformArg(node.object, code, declared, lineNo, locals)
         if (node.computed) {
-          return `(${objText})[${this.transformArg(node.property, code, declared, lineNo)}]`
+          return `(${objText})[${this.transformArg(node.property, code, declared, lineNo, locals)}]`
         }
         return `(${objText}).${node.property.name}`
       }
       case 'ArrowFunctionExpression': {
-        // 箭头作值（方案 2026-12-15 §5.1）：文本发射会把形参也当自由标识符提升成
-        // `__ctx.p`（`secs.map(p => p.x)` → `p => __ctx.p.x`），所以体部提升必须
-        // **排除形参名**。体只有表达式（block body 静态面已拒），非 async（体内无
-        // 命名空间调用，不会引入 await）。
-        const names = (node.params as ASTNode[]).map((p) => (p?.type === 'Identifier' ? String(p.name) : ''))
-        if (names.some((n) => n === '')) {
-          return this.hoistText(code.slice(node.start, node.end), declared)
+        // 箭头作值（方案 2026-12-15 §5.1 / 2026-12-25 阶段 1/2/3）：
+        // 文本发射会把形参也当自由标识符提升成 `__ctx.p`（`secs.map(p => p.x)` →
+        // `p => __ctx.p.x`），所以体部提升必须**排除形参绑定名**。形参源文本原样发射，
+        // 保留 `({ x, y })` / `({ x: a })` / `([a, b])` 等解构形态。
+        const nodeParams = (node.params ?? []) as ASTNode[]
+        if (node.async || !nodeParams.every(isSimplePattern)) {
+          throw new ParseError('unsupported arrow parameters in args', lineNo, 'E_VALUE')
         }
+        const paramsText = nodeParams.map((p) => code.slice(p.start, p.end)).join(', ')
+        const boundNames = new Set<string>(locals ?? [])
+        for (const p of nodeParams) collectPatternBindings(p, boundNames)
         const body = node.body as ASTNode
-        const bodyText = this.hoistText(code.slice(body.start, body.end), declared, new Set(names))
-        // Block bodies already carry their own braces; wrapping them in `(...)`
-        // would turn `() => { const a = ... }` into `() => ({ const a = ... })`
-        // (SyntaxError "Unexpected identifier"). Only wrap expression bodies so
-        // object-literal bodies (`p => ({ x: p.x })`) stay unambiguous.
-        if (body?.type === 'BlockStatement') return `((${names.join(', ')}) => ${bodyText})`
+        if (body?.type === 'BlockStatement') {
+          return this.emitControlledBlock(body, code, declared, lineNo, boundNames, paramsText)
+        }
+        const bodyText = this.hoistText(code.slice(body.start, body.end), declared, boundNames)
         // 体包一层括号：对象字面量体（`p => ({ x: p.x })`）不加括号会被解析成语句块
         // （`Unexpected token ':'`）；括号对其它表达式无副作用。
-        return `((${names.join(', ')}) => (${bodyText}))`
+        return `((${paramsText}) => (${bodyText}))`
       }
       default:
-        return this.hoistText(code.slice(node.start, node.end), declared)
+        return this.hoistText(code.slice(node.start, node.end), declared, locals)
     }
+  }
+
+  /** 受控块体箭头发射：逐语句发射，块内局部名经 `locals` 词法集合保持裸名。 */
+  private emitControlledBlock(
+    blockNode: ASTNode, code: string, declared: Set<string>, lineNo: number,
+    outerLocals: ReadonlySet<string>, paramsText: string,
+  ): string {
+    const stmts = this.emitControlledStmts(blockNode.body ?? [], code, declared, lineNo, outerLocals)
+    return `((${paramsText}) => {\n${stmts}\n})`
+  }
+
+  private emitControlledStmts(
+    stmts: ASTNode[], code: string, declared: Set<string>, lineNo: number,
+    outerLocals: ReadonlySet<string>,
+  ): string {
+    const locals = new Set(outerLocals)
+    const out: string[] = []
+    for (const stmt of stmts) {
+      switch (stmt?.type) {
+        case 'VariableDeclaration': {
+          for (const d of stmt.declarations ?? []) {
+            // init 用加入声明名之前的 locals 发射（对齐 JS 词法作用域）
+            const init = this.transformArg(d.init, code, declared, lineNo, locals)
+            out.push(`${stmt.kind} ${String(d.id.name)} = ${init};`)
+            locals.add(String(d.id.name))
+          }
+          break
+        }
+        case 'ReturnStatement':
+          out.push(stmt.argument
+            ? `return ${this.transformArg(stmt.argument, code, declared, lineNo, locals)};`
+            : 'return;')
+          break
+        case 'ExpressionStatement':
+          out.push(`${this.transformArg(stmt.expression, code, declared, lineNo, locals)};`)
+          break
+        case 'IfStatement':
+          out.push(this.emitControlledIf(stmt, code, declared, lineNo, locals))
+          break
+        default:
+          throw new ParseError(`unsupported statement in controlled arrow: ${String(stmt?.type)}`, lineNo, 'E_VALUE')
+      }
+    }
+    return out.join('\n')
+  }
+
+  private emitControlledIf(
+    stmt: ASTNode, code: string, declared: Set<string>, lineNo: number,
+    locals: ReadonlySet<string>,
+  ): string {
+    const test = this.transformArg(stmt.test, code, declared, lineNo, locals)
+    const cons = this.emitControlledBranch(stmt.consequent, code, declared, lineNo, locals)
+    let alt = ''
+    if (stmt.alternate) {
+      alt = stmt.alternate.type === 'IfStatement'
+        ? ` else ${this.emitControlledIf(stmt.alternate, code, declared, lineNo, locals)}`
+        : ` else ${this.emitControlledBranch(stmt.alternate, code, declared, lineNo, locals)}`
+    }
+    return `if (${test}) ${cons}${alt}`
+  }
+
+  private emitControlledBranch(
+    branch: ASTNode, code: string, declared: Set<string>, lineNo: number,
+    locals: ReadonlySet<string>,
+  ): string {
+    if (branch?.type !== 'BlockStatement') {
+      throw new ParseError('controlled arrow requires block branches', lineNo, 'E_VALUE')
+    }
+    const stmts = this.emitControlledStmts(branch.body ?? [], code, declared, lineNo, new Set(locals))
+    return `{\n${stmts}\n}`
   }
 
   /** 文本级自由标识符提升：把已声明变量名 + 当前 ctx 键（import 预置/先前执行产出）

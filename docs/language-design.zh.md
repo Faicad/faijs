@@ -61,7 +61,7 @@
 
 | 禁止 | 诊断 |
 |---|---|
-| **`if`／`else` 之外的全部控制流** | `for` / `for-in` / `for-of` / `while` / `do-while` / `switch` / `try` / `catch` / `finally` / `throw` / `labeled` / `break` / `continue` —— 顶层、函数体、箭头块体一律 `E_CONTROL_FLOW`，与 security policy 档位无关；数组生成走 comprehension（`map` / `filter` / `flatMap`，回调限表达式体纯数据或同步纯函数；回调内调用 `cad.*` 等命名空间 op 一律 `E_CONTROL_FLOW`，静态与执行同码；能力矩阵见 `packages/core/src/lang/syntax-capabilities.ts`） |
+| **`if`／`else` 之外的全部控制流** | `for` / `for-in` / `for-of` / `while` / `do-while` / `switch` / `try` / `catch` / `finally` / `throw` / `labeled` / `break` / `continue` —— 顶层、函数体、箭头块体一律 `E_CONTROL_FLOW`，与 security policy 档位无关；数组生成走 comprehension（`map` / `filter` / `flatMap`，回调为纯数据箭头：表达式体或受控块体（仅 `const`/`let`、`if`/`else`、`return`、纯表达式语句）、标识符或简单解构形参、体内仅白名单同步纯调用（`Math.<pure>`、`DEGREE`/`RADIAN`/`toRadians`/`parseInt` 等，且全局根名未被遮蔽）；回调内调用 `cad.*` 等已注册命名空间 op 属 `E_CONTROL_FLOW`，调用用户函数/原生方法/`Math.random` 等非白名单调用属 `E_VALUE`，静态与执行同码；能力矩阵见 `packages/core/src/lang/syntax-capabilities.ts`） |
 | 动态 `import()` | `E_IMPORT` —— 控制流构造 |
 | `eval` / `new Function` / `new` | `E_SYNTAX` —— 安全红线（函数体内同样拒绝） |
 | `export` | `E_SYNTAX` —— 声明输出是引擎的事 |
@@ -114,7 +114,7 @@ function = function <name>(<param>, …) { <body> }             // body: if/else
 | 参数与字面量上的二元 / 模板 / 三元 / 展开 | 折叠为字面量；语句被标记 `hasComputedArgs: true` |
 | **引用语句变量的表达式**（`n > 10 ? 20 : 10`、`[w, h, r * 2 + 1]`） | **`ExprIR { $expr }`** —— 原文保留，经箭头包装由 JS 引擎运行时求值；语句被标记 `hasComputedArgs: true` |
 
-`ExprIR` 是白名单表达式文法 —— `Literal` / `Identifier` / `Unary` / `Binary` / `Logical` / `Conditional` / `Array` / `MemberExpression`（仅对象链）/ `CallExpression`，经箭头包装运行时求值；它的值不限于 JSON：标识符可以引用 Shape 变量，求值结果原样传给 op（`cad.hem(p0.solid, …)` 正是经此到达钣金 API）。纯参数 / 字面量表达式仍然折叠 —— 运行时形态只在折叠失败（引用了语句变量）时接管。显式红线保留：表达式内的 `new`、箭头函数、`await` 与命名空间根调用在 parse 期被拒（`E_VALUE`），不是静默接受。
+`ExprIR` 是白名单表达式文法 —— `Literal` / `Identifier` / `Unary` / `Binary` / `Logical` / `Conditional` / `Array` / `MemberExpression`（仅对象链）/ `CallExpression`，经箭头包装运行时求值；它的值不限于 JSON：标识符可以引用 Shape 变量，求值结果原样传给 op（`cad.hem(p0.solid, …)` 正是经此到达钣金 API）。纯参数 / 字面量表达式仍然折叠 —— 运行时形态只在折叠失败（引用了语句变量）时接管。显式红线保留：表达式内的 `new`、`await`、命名空间根调用与非白名单调用在 parse 期被拒（`E_VALUE`），不是静默接受。箭头函数**可以**以 `expr-ref` 形态出现在参数值中，但须满足纯数据箭头规则（表达式体或受控块体、`!async`、标识符或简单解构形参、仅白名单同步纯调用且全局根名未被遮蔽）；违约报 `E_VALUE`，HOF 回调内调用已注册命名空间优先报 `E_CONTROL_FLOW`。
 
 折叠后的语句在 IR 里只留下字面量，因此宿主的编辑面必须把它降级为只读：把值写回去会抹掉原始表达式。`hasComputedArgs` 同样为 `ExprIR` 参数给宿主降级提示。
 

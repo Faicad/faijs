@@ -1,0 +1,6 @@
+const pts = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }, { x: 0, y: 20 }]
+const face = cad.profile({ contours: [{ segments: pts.map(({ x, y }, i) => ({
+  kind: "line", x1: x, y1: y,
+  x2: pts[(i + 1) % 4].x, y2: pts[(i + 1) % 4].y,
+})) }] })
+const part = cad.extrude(face, 5 * MM)

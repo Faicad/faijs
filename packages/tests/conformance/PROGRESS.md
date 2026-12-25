@@ -1,6 +1,6 @@
 # faijs core conformance 进度表
 
-- 生成时间: 2026-12-21T02:08:57.231Z
+- 生成时间: 2026-12-25T13:50:35.397Z
 - faijs 版本: 0.51.2
 - 运行器: `packages/tests/conformance/run-core.mjs`（occt-wasm BREP + manifold mesh ports + assetsDir + 默认字体）
 - 口径: 通过 = 用例执行成功（无 failedAt / 无抛出），负向语法用例 = 被拒绝且诊断码符合语言契约（`docs/language-design.md` §2）；**gap 只是暂时的、必须解决的待办，不是合法终态**
@@ -10,18 +10,20 @@
 | 集合 | 总数 | 已通过 | 失败 | 暂时 gap |
 | --- | --- | --- | --- | --- |
 | ops (204 API 最小案例) | 204 | 204 | 0 | 0 |
-| syntax (语法特性正/负向) | 85 | 85 | 0 | 0 |
-| 合计 | 289 | 289 | 0 | 0 |
+| syntax (语法特性正/负向) | 88 | 87 | 1 | 0 |
+| 合计 | 292 | 291 | 1 | 0 |
 
 ## ops 失败 / 暂时 gap（0）
 
 无。204 个符号的最小案例全部通过。
 
-## syntax 失败 / 暂时 gap（0）
+## syntax 失败 / 暂时 gap（1）
 
-无。全部语法特性正/负向案例通过。
+| 用例 | 特性 | 期望 | 状态 | 诊断 |
+| --- | --- | --- | --- | --- |
+| syntax/pos-import-registered-namespace | top-level import of a registered namespace | 接受并执行 | 失败 | [box] INVALID_SHAPE_ID meshShape: Invalid shape ID: 10 |
 
-## syntax 通过明细（85）
+## syntax 通过明细（87）
 
 | 用例 | 类型 | 特性 | 契约出处 |
 | --- | --- | --- | --- |
@@ -67,6 +69,7 @@
 | syntax/pos-assigned-member-call | 正向 | assigned member method call on shape | docs/language-design.md §2.1 / §2.3 |
 | syntax/pos-await-in-export-default | 正向 | await inside export default async container | docs/language-design.md §2.1 / §2.2 |
 | syntax/pos-await-stripped | 正向 | optional await on statement call is stripped | docs/language-design.md §2.1 |
+| syntax/pos-block-arrow-in-args | 正向 | controlled block-bodied pure data arrows in op arguments | docs/language-design.md §2.1 (pure data arrow) |
 | syntax/pos-builtin-degree-converter | 正向 | DEGREE built-in converts degrees to radians | docs/language-design.md §2.7 |
 | syntax/pos-chained-shape-method | 正向 | chained shape method: cad.box().fillet() | docs/language-design.md §2.3 |
 | syntax/pos-chained-sketch-builder | 正向 | chained sketch builder: beginSketch().rect().extrude() | docs/language-design.md §2.3 |
@@ -75,6 +78,7 @@
 | syntax/pos-container-api-version-header | 正向 | // apiVersion: 1 header | docs/language-design.md §2.2 |
 | syntax/pos-container-export-default | 正向 | export default async (cad) => { … } container | docs/language-design.md §2.2 |
 | syntax/pos-data-arrow-in-args | 正向 | pure data arrow inside comprehension expression | docs/language-design.md §2.1 (map/filter/flatMap) |
+| syntax/pos-destructuring-arrow-in-args | 正向 | simple destructuring arrow parameters inside pure data arrows in op arguments | docs/language-design.md §2.1 (pure data arrow) |
 | syntax/pos-function-def-call | 正向 | top-level function definition called from top level | docs/language-design.md §2.1 / §2.3 |
 | syntax/pos-function-destructure-return | 正向 | destructuring const from local function return object | docs/language-design.md §2.3 |
 | syntax/pos-function-if-else-body | 正向 | if/else inside function body | docs/language-design.md §2.1 / §2.3 |
@@ -92,12 +96,12 @@
 | syntax/pos-global-object-array | 正向 | JS globals Object / Array | docs/language-design.md §2.7 |
 | syntax/pos-global-parseint | 正向 | JS global parseInt | docs/language-design.md §2.7 |
 | syntax/pos-if-in-export-default | 正向 | if/else block inside export default container | docs/language-design.md §2.1 |
-| syntax/pos-import-registered-namespace | 正向 | top-level import of a registered namespace | docs/language-design.md §2.1 |
 | syntax/pos-let-reassign-op | 正向 | let declaration + reassignment via cad op | docs/language-design.md §2.3 |
 | syntax/pos-logical-unary-expr | 正向 | logical and unary expressions in if condition / args | docs/language-design.md §2.1 / §2.4 |
 | syntax/pos-negative-literal-expr | 正向 | unary minus fold on literals | docs/language-design.md §2.4 |
 | syntax/pos-nested-call-arg | 正向 | nested namespace call as argument (query ref) | docs/language-design.md §2.4 / §2.5 |
 | syntax/pos-param-const-fold | 正向 | const parameter folded from literal expression | docs/language-design.md §2.3 / §2.4 |
+| syntax/pos-pure-call-arrow-in-args | 正向 | whitelisted synchronous pure calls inside pure data arrows in op arguments | docs/language-design.md §2.1 (pure data arrow) |
 | syntax/pos-runtime-expression-member | 正向 | member-access chain on statement variable at runtime | docs/language-design.md §2.4 |
 | syntax/pos-runtime-expression-var | 正向 | statement-variable expression kept as ExprIR (ternary) | docs/language-design.md §2.4 |
 | syntax/pos-shadow-js-global | 正向 | script declaration may shadow a JS global | docs/language-design.md §2.7 |

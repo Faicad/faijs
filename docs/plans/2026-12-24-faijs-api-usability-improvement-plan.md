@@ -360,7 +360,7 @@ const box1 = cad.box(ratio * 10 * MM, 5 * MM, 5 * MM)
   ```
   在当前 `cdd666c0` 上 `check` **OK**、`run` **成功**（`s 10×10×5/8v/6f/12e/V=500.00/W=ok`）！
 - **M9（顶层辅助函数 `line(x1,y1,x2,y2)` + `[line(...), ...]` 数组字面量）**：`check` **OK**、`run` **成功**（`V=500.00/W=ok`）！
-- **M5（块体箭头 `.map((p, i) => { const q = ...; return {...} })`）**：`check` 报 `arrow in args must be a pure data arrow: (x) => expression, identifier params only, no namespace calls inside (hoist the call to its own statement first)`。而 `stl` 记录的报错 `arrow ... no namespace calls inside` 其实是在块体/表达式里调用了 `cad.*` 或带 `* MM` 等非白名单表达式时给出的统一文案，无法区分到底是「块体语句」还是「命名空间调用」还是「非纯数据表达式」。
+- **M5（块体箭头 `.map((p, i) => { const q = ...; return {...} })`）**：历史实测（2026-12-24）`check` 报 `arrow in args must be a pure data arrow: (x) => expression, identifier params only, no namespace calls inside (hoist the call to its own statement first)`，无法区分「块体语句」「命名空间调用」还是「非纯数据表达式」。**2026-12-25 已按 `docs/plans/2026-12-25-arrow-args-relaxation-plan.md` 落地**：纯数据箭头现支持表达式体或受控块体（`const`/`let`、`if`/`else`、`return`、纯表达式语句）、标识符或简单解构形参、仅白名单同步纯调用（`Math.<pure>`、`DEGREE`/`RADIAN`/`toRadians`/`parseInt` 等且全局根名未遮蔽）；统一可自纠文案为 `arrow in args must be a pure data arrow: expression or controlled block body, identifier or simple destructuring params only, only pure Math / angle-unit calls ... allowed inside; no namespace, user-function or method calls (hoist the call to its own statement first)`。`cad.*` 等已注册命名空间回调仍报 `E_CONTROL_FLOW`，非白名单调用/非法形参报 `E_VALUE`。
 
 也就是说，`stl/AGENTS.md` 和 6 份记录里写的「`segments` 必须直接段字面量，不能 `.map` 或辅助函数」是**基于旧经验形成的过度保守结论**；当前真正仍受限的是：
 
@@ -387,7 +387,7 @@ const box1 = cad.box(ratio * 10 * MM, 5 * MM, 5 * MM)
      - 把 `isStaticConstArrayElement` 对内部包装对象的判别收窄为明确的内部标签（如 `kind === 'var-ref' || kind === 'param-ref'`，上面 252 行已经处理过这两种），不再对其它带 `kind` 字段的普通数据对象一律否决。
      - 数组字面量遇到 `SpreadElement` 时，按被展开数组的元素 AST/槽位路径逐元素调用 `parseValueExpr`（槽位路径沿用 `segments[...]` 索引递增），保证展开进来的段字段与直接写在字面量里的段字段享有完全相同的量纲包裹、`dimEnv` 与字段检查，不绕过 `parseValueExpr`。
      - spread 报错 hint 按槽位上下文给例子：在 `profile`/`segments` 槽位给段变量引用列表或「纯表达式 `.map`」示例，删掉文不对题的 `cad.union(...legs)` 硬编码。
-5. **文档同步纠错**：更新 `docs/ops-api-inventory.zh.md`（及对应英文版 `docs/ops-api-inventory.md`）`profile` 节与 `docs/api-contract.zh.md`，写清「段数组可通过纯表达式 `.map` 与顶层纯数据函数生成；禁止块体箭头与箭头内 `cad.*` 调用」的真实规则，附正反例。消除错误经验在踩坑清单里的进一步传播。
+5. **文档同步纠错**：更新 `docs/ops-api-inventory.zh.md`（及对应英文版 `docs/ops-api-inventory.md`）`profile` / `pattern` 节与 `docs/api-contract.zh.md`，写清「段数组可通过纯数据箭头 `.map` 与顶层纯数据函数生成；受控块体、简单解构形参与白名单同步纯调用（`Math.cos` / `DEGREE` 等）已放行；禁止箭头内 `cad.*` / 用户函数 / 原生方法调用（`E_CONTROL_FLOW` / `E_VALUE`）」的真实规则，附正反例。消除错误经验在踩坑清单里的进一步传播。
 
 **验收测试断言（两值并钉）**：
 

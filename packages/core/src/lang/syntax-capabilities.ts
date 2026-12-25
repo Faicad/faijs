@@ -191,13 +191,28 @@ export const SYNTAX_CAPABILITIES: readonly SyntaxCapability[] = [
   },
   {
     id: 'arrow-value',
-    construct: '表达式体箭头作值',
+    construct: '纯数据箭头作值（表达式体 / 受控块体、简单解构形参、白名单同步纯调用）',
     staticCheck: 'supported',
     exec: 'supported',
     cases: [
       {
         name: '纯数据箭头',
         code: 'const f = (x) => x + 1\nconst v = f(2)',
+        kind: 'positive',
+      },
+      {
+        name: '白名单同步纯调用',
+        code: 'const a = [0, DEGREE(60)].map(x => Math.cos(x) * 10)',
+        kind: 'positive',
+      },
+      {
+        name: '简单解构形参',
+        code: 'const a = [{ x: 1, y: 2 }].map(({ x, y }) => x + y)',
+        kind: 'positive',
+      },
+      {
+        name: '受控块体箭头',
+        code: 'const a = [1, 2, 3].map(i => { const q = i * 2; if (q > 3) { return q } return q + 1 })',
         kind: 'positive',
       },
     ],
@@ -218,6 +233,7 @@ export const SYNTAX_CAPABILITIES: readonly SyntaxCapability[] = [
       { name: '纯映射', code: 'const v = [1, 2, 3].map((x) => x + 1)', kind: 'positive' },
       { name: '空数组映射', code: 'const v = [].map((x) => x + 1)', kind: 'boundary' },
       { name: '同步纯函数回调', code: 'const v = [1, -2].map((x) => Math.abs(x))', kind: 'positive' },
+      { name: '解构形参回调', code: 'const v = [{ x: 1 }, { x: 3 }].map(({ x }) => x * 2)', kind: 'positive' },
     ],
   },
   {

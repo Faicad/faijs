@@ -23,6 +23,8 @@ import { matchKeepCall, matchMisplacedKeepCall } from './keep-statement'
 import { isHostVarRef, isHostParamRef, isHostCallRef, isHostExprRef } from './host-arg'
 import { ParseError } from './parse-error'
 import { HOF_WITH_CALLBACK } from './syntax-capabilities'
+import { isSimplePattern, collectPatternBindings } from './arrow-patterns'
+import { pureCallGlobalRoot } from './arrow-pure-calls'
 import { fnv1a32 } from './fnv-hash'
 import { scanSource, isSafeGlobalIdent, type SecurityPolicy, type SecurityViolation } from './security-scanner'
 import { checkProfileSegmentShape, checkLineLoopSelfIntersection } from './profile-seg-schema'
@@ -454,29 +456,152 @@ function tryFoldConstExpr(node: ASTNode, symbols: SymbolTable): FoldResult {
 
 // ── Expr 白名单（与现状 parser.isExprWhitelist 同构） ──
 //
-// 本函数与 collectExprIdentifiers 是「唯一实现」——expr-validate.ts / source-edit.ts
-// 直接 import 复用，不复制（见 plans/2026-09-08-timeline-param-expression-editing.md §3.4.1）。
+// 本函数与 collectExprIdentifiers 是「唯一实现」——供外部单参直呼复用，不复制。
+
+/** 白名单根全局名不得被箭头形参或顶层声明遮蔽——否则不再是那个确定性全局函数。 */
+function isPureGlobalUnshadowed(name: string, bound: ReadonlySet<string>, symbols?: SymbolTable): boolean {
+  if (bound.has(name)) return false
+  if (symbols && (symbols.paramNames.has(name) || symbols.declared.has(name))) return false
+  return true
+}
+
+/**
+ * 否定式判据：子树内是否含「非白名单调用 / 被遮蔽的全局 callee / spread 实参 / optional 调用」。
+ * 返回 true = 必须拒绝。结构层面的其它约束（禁 Await/New/Assignment/optional chain 等）
+ * 由紧随其后的 isExprWhitelistInner(body, symbols) 负责，两者串联。
+ */
+function containsDisallowedCall(
+  node: ASTNode,
+  bound: ReadonlySet<string>,
+  symbols?: SymbolTable,
+): boolean {
+  if (!node || typeof node !== 'object') return false
+  if (node.type === 'CallExpression') {
+    if (node.optional) return true
+    const root = pureCallGlobalRoot(node.callee)
+    if (root === null || !isPureGlobalUnshadowed(root, bound, symbols)) return true
+    for (const a of node.arguments as ASTNode[]) {
+      if (!a || a.type === 'SpreadElement' || containsDisallowedCall(a, bound, symbols)) return true
+    }
+    return false
+  }
+  if (node.type === 'ArrowFunctionExpression') {
+    if (node.async || !node.body || node.body.type === 'BlockStatement') return true
+    const innerBound = new Set(bound)
+    for (const p of node.params as ASTNode[]) {
+      if (isSimplePattern(p)) collectPatternBindings(p, innerBound)
+    }
+    return containsDisallowedCall(node.body, innerBound, symbols)
+  }
+  // 其余节点：通用 AST 子节点遍历（跳过非子树字段）
+  for (const key of Object.keys(node)) {
+    if (key === 'loc' || key === 'range' || key === 'start' || key === 'end' || key === 'parent') continue
+    const v = (node as Record<string, unknown>)[key]
+    if (Array.isArray(v)) {
+      if (v.some((c) => c && typeof c === 'object' && containsDisallowedCall(c as ASTNode, bound, symbols))) return true
+    } else if (v && typeof v === 'object') {
+      if (containsDisallowedCall(v as ASTNode, bound, symbols)) return true
+    }
+  }
+  return false
+}
+
+/** 纯数据箭头违约时的统一可自纠文案（保留 `pure data arrow` 子串兼容既有断言）。 */
+const PURE_DATA_ARROW_HINT =
+  'arrow in args must be a pure data arrow: expression or controlled block body, ' +
+  'identifier or simple destructuring params only, only pure Math / angle-unit calls ' +
+  '(DEGREE, RADIAN, toRadians, parseInt, etc.) allowed inside; ' +
+  'no namespace, user-function or method calls (hoist the call to its own statement first)'
+
+/** 受控块体内的表达式：结构白名单 + 无禁用调用（叠加堵住 f()/Math.random()/原生方法调用）。 */
+function isControlledExpr(node: ASTNode, bound: ReadonlySet<string>, symbols?: SymbolTable): boolean {
+  return isExprWhitelistInner(node, symbols) && !containsDisallowedCall(node, bound, symbols)
+}
+
+/** 受控块语句：仅 const/let 声明、return、纯表达式语句、if/else（禁 var 与一切循环/异常/赋值）。 */
+function isControlledStmt(stmt: ASTNode, bound: ReadonlySet<string>, symbols?: SymbolTable): boolean {
+  switch (stmt?.type) {
+    case 'VariableDeclaration':
+      return (stmt.kind === 'const' || stmt.kind === 'let') &&
+        (stmt.declarations ?? []).every(
+          (d: ASTNode) =>
+            d?.id?.type === 'Identifier' &&
+            d.init != null &&
+            isControlledExpr(d.init, bound, symbols),
+        )
+    case 'ReturnStatement':
+      return stmt.argument == null || isControlledExpr(stmt.argument, bound, symbols)
+    case 'ExpressionStatement':
+      return isControlledExpr(stmt.expression, bound, symbols)
+    case 'IfStatement':
+      return isControlledExpr(stmt.test, bound, symbols) &&
+        isControlledBlock(stmt.consequent, bound, symbols) &&
+        (stmt.alternate == null ||
+          isControlledBlock(stmt.alternate, bound, symbols) ||
+          (stmt.alternate.type === 'IfStatement' && isControlledStmt(stmt.alternate, bound, symbols)))
+    default:
+      return false
+  }
+}
+
+/** 受控块体：顺序维护块内声明名到 bound，保证后续语句可引用先声明的 const/let。 */
+function isControlledBlock(node: ASTNode, bound: ReadonlySet<string>, symbols?: SymbolTable): boolean {
+  if (node?.type !== 'BlockStatement') return false
+  const innerBound = new Set(bound)
+  for (const stmt of node.body ?? []) {
+    if (!isControlledStmt(stmt, innerBound, symbols)) return false
+    if (stmt.type === 'VariableDeclaration') {
+      for (const d of stmt.declarations ?? []) innerBound.add(String(d.id.name))
+    }
+  }
+  return true
+}
+
+/** AST 子树里是否出现任意箭头函数（用于外层调用失败时给出可自纠的箭头文案）。 */
+function containsArrowFunction(node: ASTNode): boolean {
+  if (!node || typeof node !== 'object') return false
+  if (node.type === 'ArrowFunctionExpression') return true
+  for (const key of Object.keys(node)) {
+    if (key === 'loc' || key === 'range' || key === 'start' || key === 'end' || key === 'parent') continue
+    const v = (node as Record<string, unknown>)[key]
+    if (Array.isArray(v)) {
+      if (v.some((c) => c && typeof c === 'object' && containsArrowFunction(c as ASTNode))) return true
+    } else if (v && typeof v === 'object') {
+      if (containsArrowFunction(v as ASTNode)) return true
+    }
+  }
+  return false
+}
 
 /**
  * <Ns>.fn(...) 等「白名单表达式」结构判定（无可选链、无 spread、成员非计算）。
+ * 公开签名保持单参；symbols 缺省时只校验「形参遮蔽」，执行/check 咽喉点走
+ * isExprWhitelistInner(node, ctx.symbols) 以获得顶层声明遮蔽判据。
  * @param node 待判定的表达式 AST 节点；nil 或非法输入按非白名单处理。
  * @returns 节点自身及其全部子表达式均在白名单结构内 → true，否则 false。
  */
 export function isExprWhitelist(node: ASTNode): boolean {
+  return isExprWhitelistInner(node, undefined)
+}
+
+/** 内部白名单实现：symbols 透传顶层符号表以判定安全全局遮蔽。 */
+function isExprWhitelistInner(node: ASTNode, symbols?: SymbolTable): boolean {
   if (!node || typeof node !== 'object') return false
   switch (node.type) {
     case 'Literal':
     case 'Identifier':
       return true
     case 'UnaryExpression':
-      return isExprWhitelist(node.argument)
+      return isExprWhitelistInner(node.argument, symbols)
     case 'BinaryExpression':
     case 'LogicalExpression':
-      return isExprWhitelist(node.left) && isExprWhitelist(node.right)
+      return isExprWhitelistInner(node.left, symbols) && isExprWhitelistInner(node.right, symbols)
     case 'ConditionalExpression':
-      return isExprWhitelist(node.test) && isExprWhitelist(node.consequent) && isExprWhitelist(node.alternate)
+      return isExprWhitelistInner(node.test, symbols) &&
+        isExprWhitelistInner(node.consequent, symbols) &&
+        isExprWhitelistInner(node.alternate, symbols)
     case 'ArrayExpression':
-      return node.elements.every((el: ASTNode) => el !== null && el !== undefined && isExprWhitelist(el))
+      return node.elements.every((el: ASTNode) => el !== null && el !== undefined && isExprWhitelistInner(el, symbols))
     case 'ObjectExpression':
       // 对象字面量作**嵌套**表达式（箭头体 `p => ({ x: p.x })`、数组元素、条件分支）。
       // 顶层对象实参不走这里（`parseValueExpr` 的 ObjectExpression 分支先接住，走
@@ -486,55 +611,32 @@ export function isExprWhitelist(node: ASTNode): boolean {
           p?.type === 'Property' &&
           !p.computed &&
           (p.key?.type === 'Identifier' || p.key?.type === 'Literal') &&
-          isExprWhitelist(p.value),
+          isExprWhitelistInner(p.value, symbols),
       )
     case 'MemberExpression':
       if (node.optional) return false
-      if (!isExprWhitelist(node.object)) return false
-      return node.computed ? isExprWhitelist(node.property) : true
+      if (!isExprWhitelistInner(node.object, symbols)) return false
+      return node.computed ? isExprWhitelistInner(node.property, symbols) : true
     case 'CallExpression': {
       if (node.optional) return false
-      if (!isExprWhitelist(node.callee)) return false
-      return (node.arguments as ASTNode[]).every((a) => a.type !== 'SpreadElement' && isExprWhitelist(a))
+      if (!isExprWhitelistInner(node.callee, symbols)) return false
+      return (node.arguments as ASTNode[]).every((a) => a.type !== 'SpreadElement' && isExprWhitelistInner(a, symbols))
     }
     case 'ArrowFunctionExpression': {
-      // 箭头作值（方案 2026-12-15-script-facility-extension §5.1）：
-      // 首期只收**纯数据**箭头——表达式体、参数全是纯标识符、体内不调命名空间函数。
-      // 为什么禁体内调用：vm 后端把 `<ns>.<fn>(` 发射成 `await __ns…`，箭头不是 async，
-      // `x => await f()` 直接是语法错；真要调函数就把它提成单独语句（`const p = f(x)`）。
-      // 这条限制让"箭头作值"退化成"纯映射/提取"，覆盖 `secs.map(p => [p.x, p.y])`。
+      // 箭头作值：表达式体、!async、简单形参、体内仅有白名单同步纯调用。
+      // vm 后端把 `<ns>.<fn>(` 发射成 `await __ns…`，箭头不是 async，故体内绝不能
+      // 出现命名空间/用户函数/原生方法调用；真要调函数就提成单独语句。
       const body = node.body
       if (node.async) return false
-      if (!body || body.type === 'BlockStatement') return false
-      if (!(node.params as ASTNode[]).every((p) => p?.type === 'Identifier')) return false
-      if (containsNamespaceCall(body)) return false
-      return isExprWhitelist(body)
+      if (!body) return false
+      const params = node.params as ASTNode[]
+      if (!params.every(isSimplePattern)) return false
+      const paramBound = new Set<string>()
+      for (const p of params) collectPatternBindings(p, paramBound)
+      if (body.type === 'BlockStatement') return isControlledBlock(body, paramBound, symbols)
+      if (containsDisallowedCall(body, paramBound, symbols)) return false
+      return isExprWhitelistInner(body, symbols)
     }
-    default:
-      return false
-  }
-}
-
-/** 表达式里是否出现"调用命名空间绑定"（箭头体禁用 await 的判据，见 `isExprWhitelist`）。 */
-function containsNamespaceCall(node: ASTNode): boolean {
-  if (!node || typeof node !== 'object') return false
-  if (node.type === 'CallExpression') return true
-  switch (node.type) {
-    case 'UnaryExpression':
-      return containsNamespaceCall(node.argument)
-    case 'BinaryExpression':
-    case 'LogicalExpression':
-      return containsNamespaceCall(node.left) || containsNamespaceCall(node.right)
-    case 'ConditionalExpression':
-      return containsNamespaceCall(node.test) || containsNamespaceCall(node.consequent) || containsNamespaceCall(node.alternate)
-    case 'ArrayExpression':
-      return (node.elements as ASTNode[]).some((el) => el && containsNamespaceCall(el))
-    case 'ObjectExpression':
-      return (node.properties as ASTNode[]).some((p) => p?.type === 'Property' && containsNamespaceCall(p.value))
-    case 'MemberExpression':
-      return containsNamespaceCall(node.object) || (node.computed ? containsNamespaceCall(node.property) : false)
-    case 'TemplateLiteral':
-      return (node.expressions as ASTNode[]).some((e) => containsNamespaceCall(e))
     default:
       return false
   }
@@ -550,8 +652,7 @@ function containsNamespaceCall(node: ASTNode): boolean {
  * - `defaultNs`：把默认命名空间（'cad'）视同 nsBindings 成员——`cad.faceNormal(p)`
  *   作为参数槽整条记录时，不会把 'cad' 当作未知标识符。
  *
- * 本函数与 isExprWhitelist 是「唯一实现」——expr-validate.ts / source-edit.ts
- * 直接 import 复用，不复制（见 plans/2026-09-08-timeline-param-expression-editing.md §3.4.1）。
+ * 本函数与 isExprWhitelist 是「唯一实现」——供外部单参直呼复用，不复制。
  *
  * @param node 表达式的 AST 根节点；nil 或非对象直接返回。
  * @param symbols 提取器符号表（判定 Identifier 是参数/已声明/未知）。
@@ -647,13 +748,43 @@ export function collectExprIdentifiers(
       // 箭头参数进 bound：体内同名标识符不再被当成外部引用（`p => p.x` 的 p 是形参）。
       const bound = new Set(opts?.bound ?? [])
       for (const p of node.params as ASTNode[]) {
-        if (p?.type === 'Identifier') bound.add(p.name)
+        if (isSimplePattern(p)) collectPatternBindings(p, bound)
       }
-      if (node.body && node.body.type !== 'BlockStatement') {
+      if (node.body) {
         collectExprIdentifiers(node.body, symbols, line, params, refs, { ...opts, bound })
       }
       return
     }
+    case 'BlockStatement': {
+      // 块级词法作用域：拷贝当前 bound，const/let 声明名在声明之后才进入后续语句的 bound。
+      const bound = new Set(opts?.bound ?? [])
+      const innerOpts = { ...opts, bound }
+      for (const stmt of node.body ?? []) {
+        collectExprIdentifiers(stmt, symbols, line, params, refs, innerOpts)
+        if (stmt?.type === 'VariableDeclaration') {
+          for (const d of stmt.declarations ?? []) {
+            if (d?.id?.type === 'Identifier') bound.add(String(d.id.name))
+          }
+        }
+      }
+      return
+    }
+    case 'VariableDeclaration':
+      for (const d of node.declarations ?? []) {
+        if (d?.init) collectExprIdentifiers(d.init, symbols, line, params, refs, opts)
+      }
+      return
+    case 'IfStatement':
+      collectExprIdentifiers(node.test, symbols, line, params, refs, opts)
+      collectExprIdentifiers(node.consequent, symbols, line, params, refs, opts)
+      if (node.alternate) collectExprIdentifiers(node.alternate, symbols, line, params, refs, opts)
+      return
+    case 'ReturnStatement':
+      if (node.argument) collectExprIdentifiers(node.argument, symbols, line, params, refs, opts)
+      return
+    case 'ExpressionStatement':
+      collectExprIdentifiers(node.expression, symbols, line, params, refs, opts)
+      return
     default:
       return
   }
@@ -1613,7 +1744,7 @@ function parseValueExpr(node: ASTNode, ctx: ValueParseCtx, path: string | null):
       return r.value as unknown as HostArg
     }
     // 折叠失败且 ∈ 白名单 → expr-ref（运行时求值）
-    if (isExprWhitelist(node)) {
+    if (isExprWhitelistInner(node, ctx.symbols)) {
       const params = new Set<string>()
       const refs = new Set<string>()
       collectExprIdentifiers(node, ctx.symbols, line, params, refs)
@@ -1705,7 +1836,7 @@ function parseValueExpr(node: ASTNode, ctx: ValueParseCtx, path: string | null):
         }
         return callRef as unknown as HostArg
       }
-      if (isExprWhitelist(node)) {
+      if (isExprWhitelistInner(node, ctx.symbols)) {
         const params = new Set<string>()
         const refs = new Set<string>()
         collectExprIdentifiers(node, ctx.symbols, line, params, refs)
@@ -1718,14 +1849,16 @@ function parseValueExpr(node: ASTNode, ctx: ValueParseCtx, path: string | null):
         } as unknown as HostArg
       }
       throw new ParseError(
-        'nested calls in args must be <ns>.<ident>(...) or a whitelisted expression',
+        containsArrowFunction(node)
+          ? PURE_DATA_ARROW_HINT
+          : 'nested calls in args must be <ns>.<ident>(...) or a whitelisted expression',
         line,
         'E_VALUE',
       )
     }
 
     case 'MemberExpression': {
-      if (isExprWhitelist(node)) {
+      if (isExprWhitelistInner(node, ctx.symbols)) {
         const params = new Set<string>()
         const refs = new Set<string>()
         collectExprIdentifiers(node, ctx.symbols, line, params, refs)
@@ -1737,20 +1870,19 @@ function parseValueExpr(node: ASTNode, ctx: ValueParseCtx, path: string | null):
           params: [...params],
         } as unknown as HostArg
       }
-      throw new ParseError('unsupported member expression in args: optional chaining is not allowed', line, 'E_VALUE')
+      throw new ParseError(
+        containsArrowFunction(node) ? PURE_DATA_ARROW_HINT : 'unsupported member expression in args: optional chaining is not allowed',
+        line,
+        'E_VALUE',
+      )
     }
 
     case 'ArrowFunctionExpression': {
-      // 箭头作值（见 isExprWhitelist 的同名分支）：纯数据映射，以 expr-ref 记录原文。
+      // 箭头作值（见 isExprWhitelistInner 的同名分支）：纯数据映射，以 expr-ref 记录原文。
       // 参数不进 refs/params——它们是箭头内绑定的局部名，记进依赖会让宿主以为脚本依赖了
       // 一个不存在的变量。
-      if (!isExprWhitelist(node)) {
-        throw new ParseError(
-          'arrow in args must be a pure data arrow: (x) => expression, identifier params only, ' +
-            'no namespace calls inside (hoist the call to its own statement first)',
-          line,
-          'E_VALUE',
-        )
+      if (!isExprWhitelistInner(node, ctx.symbols)) {
+        throw new ParseError(PURE_DATA_ARROW_HINT, line, 'E_VALUE')
       }
       const params = new Set<string>()
       const refs = new Set<string>()

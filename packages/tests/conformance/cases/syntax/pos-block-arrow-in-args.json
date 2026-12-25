@@ -1,0 +1,9 @@
+{
+  "id": "pos-block-arrow-in-args",
+  "feature": "controlled block-bodied pure data arrows in op arguments",
+  "kind": "positive",
+  "doc": "docs/language-design.md §2.1 (pure data arrow)",
+  "expect": {
+    "rejected": false
+  }
+}

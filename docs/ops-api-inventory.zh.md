@@ -925,7 +925,7 @@ const f = cad.profile({ contours: [loop] })
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `contours` | `ProfileLoop[]|Blueprint|Blueprint[]` | ✅ | — | 有序 2D 轮廓环（外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。每段 kind 可为：line；centerAngleArc / centerSweepArc / centerStartEndArc / threePointArc / radiusArc / sagittaArc / tangentArc / tangentRadiusArc；spline（NURBS 控制数据，first/last 为基曲线参数轴裁剪，省略即全曲线）；ellipse / hyperbola / parabola。STEP 端点/中段取证重建优先 threePointArc 或 centerStartEndArc({ fit: 'endpoints' })；纯参数化设计（已知圆心半径角度）用 centerAngleArc；已知两端点+圆心+行进方向用 centerStartEndArc（direction 缺省严格校验，半圆歧义报 E_PROFILE_ARC_DEGENERATE 并给 threePointArc 替换模板）；已知两端点+半径+左右侧用 radiusArc；已知圆上三点用 threePointArc。段数组可用纯表达式 .map 或顶层纯数据函数生成（块体箭头与箭头内 cad.* 调用不允许）。闭合后自交或重叠轮廓报 E_PROFILE_SELF_INTERSECT |
+| `contours` | `ProfileLoop[]|Blueprint|Blueprint[]` | ✅ | — | 有序 2D 轮廓环（外环 + 孔），或已绘制轮廓（单个 Blueprint 或其数组）。每段 kind 可为：line；centerAngleArc / centerSweepArc / centerStartEndArc / threePointArc / radiusArc / sagittaArc / tangentArc / tangentRadiusArc；spline（NURBS 控制数据，first/last 为基曲线参数轴裁剪，省略即全曲线）；ellipse / hyperbola / parabola。STEP 端点/中段取证重建优先 threePointArc 或 centerStartEndArc({ fit: 'endpoints' })；纯参数化设计（已知圆心半径角度）用 centerAngleArc；已知两端点+圆心+行进方向用 centerStartEndArc（direction 缺省严格校验，半圆歧义报 E_PROFILE_ARC_DEGENERATE 并给 threePointArc 替换模板）；已知两端点+半径+左右侧用 radiusArc；已知圆上三点用 threePointArc。段数组可用纯数据箭头 .map 或顶层纯数据函数生成（表达式体或受控块体、标识符或简单解构形参、仅白名单同步纯调用如 Math.cos / DEGREE；箭头内 cad.* 调用不允许，报 E_CONTROL_FLOW）。闭合后自交或重叠轮廓报 E_PROFILE_SELF_INTERSECT |
 | `as` | `'face'|'wire'` |  | ）构面；'wire' 逐链交 wire（单链 1D 线框，多链 compound）。type:'face'|'wire' required:false | 产物形态：'face'（ |
 | `close` | `boolean` |  | false，首尾不重合抛 E_PROFILE_OPEN；true 时补一条首尾直线边并报 I_PROFILE_AUTO_CLOSED（仅当缺口 <= closeMaxGap）。type:boolean required:false | 构面时自动闭合轮廓： |
 | `closeMaxGap` | `number` |  | 0.001）；缺口更大会抛 E_PROFILE_OPEN 并提示补缺段或显式给大此值。type:number required:false | close:true 时可桥接的最大闭合缺口（mm， |
@@ -2129,7 +2129,7 @@ const outer = cad.offset2d(c, 2)
 
 ### 5.27 `pattern` ✅
 
-实体级阵列（统一规则入口）。 与草图 `cad.pattern` / `fai.repeated` **同一套规则对象**，向量升到三维。 支持的规则（其余模式显式报错，不猜）： - `{ mode: 'linear', dir?: [x,y,z], count, spacing }` - `{ mode: 'polar', axis?: [x,y,z], count, step?, center? }`（`step` 缺省 2π/count，单位弧度） - `{ mode: 'grid', x: { dir?, count, spacing }, y: { dir?, count?, spacing } }` - `{ mode: 'sites', sites: [[x,y,z], …] }`（三维绝对位置表，实例原点平移到各点） 第三参选项（默认 `{ as: 'fuse' }`，保持原有融合行为与 `replica[k]` 角色表）： - `{ as: 'shapes' }`：返回 `Shape[]`，每份副本独立、不融合、不消费源 `shape`； 常与 `cad.boolean([base], tools, 'subtract')` 组合成一次成组差集。
+实体级阵列（统一规则入口）。 与草图 `cad.pattern` / `fai.repeated` **同一套规则对象**，向量升到三维。 支持的规则（其余模式显式报错，不猜）： - `{ mode: 'linear', dir?: [x,y,z], count, spacing }` - `{ mode: 'polar', axis?: [x,y,z], count, step?, center? }`（`step` 缺省 2π/count，单位弧度） - `{ mode: 'grid', x: { dir?, count, spacing }, y: { dir?, count?, spacing } }` - `{ mode: 'sites', sites: [[x,y,z], …] }`（三维绝对位置表，实例原点平移到各点） 第三参选项（默认 `{ as: 'fuse' }`，保持原有融合行为与 `replica[k]` 角色表）： - `{ as: 'shapes' }`：返回 `Shape[]`，每份副本独立、不融合、不消费源 `shape`； 常与 `cad.boolean([base], tools, 'subtract')` 组合成一次成组差集。 `cad.pattern` 不接收逐项回调；`sites` 点表可由纯数据箭头 `.map` 生成（如 `angles.map(a => [Math.cos(a) * R, Math.sin(a) * R, 0])`）， 回调内可写白名单同步纯调用（`Math.cos` / `DEGREE` 等），也可写受控块体与简单解构形参， 但禁止 `cad.*` / 用户函数 / 原生方法调用（分别报 `E_CONTROL_FLOW` / `E_VALUE`）。
 
 ```js
 const ring = cad.pattern(blade, { mode: 'polar', axis: [0, 0, 1], count: 10 })

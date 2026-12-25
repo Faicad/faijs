@@ -544,8 +544,9 @@ export function scanAst(ast: Program, opts: SecurityScanOptions): SecurityScanRe
         if (node.body?.type === 'BlockStatement') {
           collectDeclarations(node.body.body ?? [], fnScope)
         }
-        // 遍历参数（含默认值）
-        for (const p of node.params ?? []) walkNode(p, fnScope, depth + 1)
+        // 遍历参数（含默认值/解构）：解构模式必须走 walkPattern，否则非简写键
+        // （`({ x: u }) => u`）的 key 会被当成自由标识符误报 SEC_FREE_IDENT。
+        for (const p of node.params ?? []) walkPattern(p, fnScope, depth + 1)
         // 遍历函数体
         if (node.body) walkNode(node.body, fnScope, depth + 1)
         return

@@ -55,6 +55,37 @@ describe('isExprWhitelist 直呼（结构白名单）', () => {
     ).toBe(true)
   })
 
+  it('箭头内的白名单同步纯调用放行；非白名单调用 / 形参遮蔽全局 → false', () => {
+    const call = (callee: ASTNode, args: ASTNode[] = []): ASTNode => ({
+      type: 'CallExpression', optional: false, callee, arguments: args,
+    } as ASTNode)
+    const member = (obj: string, prop: string): ASTNode => ({
+      type: 'MemberExpression', optional: false, computed: false,
+      object: { type: 'Identifier', name: obj } as ASTNode,
+      property: { type: 'Identifier', name: prop } as ASTNode,
+    } as ASTNode)
+    const ident = (name: string): ASTNode => ({ type: 'Identifier', name } as ASTNode)
+    const arrow = (params: ASTNode[], body: ASTNode): ASTNode => ({
+      type: 'ArrowFunctionExpression', async: false, params, body,
+    } as ASTNode)
+
+    expect(isExprWhitelist(arrow([ident('p')], call(member('Math', 'cos'), [ident('p')])))).toBe(true)
+    expect(isExprWhitelist(arrow([ident('a')], call(ident('DEGREE'), [ident('a')])))).toBe(true)
+    expect(isExprWhitelist(arrow([ident('a')], call(member('Math', 'cos'), [call(member('Math', 'abs'), [ident('a')])])))).toBe(true)
+    // Math.random 破坏确定性；用户函数 / 原生方法调用不在白名单
+    expect(isExprWhitelist(arrow([ident('p')], call(member('Math', 'random'))))).toBe(false)
+    expect(isExprWhitelist(arrow([ident('p')], call(ident('f'), [ident('p')])))).toBe(false)
+    expect(isExprWhitelist(arrow([ident('p')], call(member('p', 'toFixed'))))).toBe(false)
+    // 安全全局被形参遮蔽 → 不再是那个确定性全局
+    expect(isExprWhitelist(arrow([ident('Math')], call(member('Math', 'cos'), [ident('p')])))).toBe(false)
+    expect(isExprWhitelist(arrow([ident('parseInt')], call(ident('parseInt'), [])))).toBe(false)
+    // 简单解构形参放行；非法模式拒绝
+    expect(isExprWhitelist(arrow([{ type: 'ObjectPattern', properties: [
+      { type: 'Property', computed: false, kind: 'init', shorthand: true, key: ident('x'), value: ident('x') },
+    ] } as ASTNode], ident('x')))).toBe(true)
+    expect(isExprWhitelist(arrow([{ type: 'AssignmentPattern', left: ident('x'), right: { type: 'Literal', value: 0 } } as ASTNode], ident('x')))).toBe(false)
+  })
+
   it('可选链 / spread / 非法节点 → false', () => {
     expect(isExprWhitelist({ type: 'CallExpression', optional: true, callee: { type: 'Identifier', name: 'f' } as ASTNode, arguments: [] } as ASTNode)).toBe(false)
     expect(
@@ -100,6 +131,44 @@ describe('collectExprIdentifiers 直呼（params/refs 分流）', () => {
     collectExprIdentifiers(mathCall, table(), 4, p2, r2)
     expect([...p2]).toEqual(['size'])
     expect([...r2]).toEqual([])
+  })
+
+  it('collectExprIdentifiers：解构形参绑定名（含别名）进 bound，不产生幻影 refs', () => {
+    const arrow: ASTNode = {
+      type: 'ArrowFunctionExpression',
+      async: false,
+      params: [{
+        type: 'ObjectPattern',
+        properties: [
+          { type: 'Property', computed: false, kind: 'init', shorthand: true, key: { type: 'Identifier', name: 'x' }, value: { type: 'Identifier', name: 'x' } },
+          { type: 'Property', computed: false, kind: 'init', shorthand: false, key: { type: 'Identifier', name: 'y' }, value: { type: 'Identifier', name: 'a' } },
+        ],
+      }],
+      body: {
+        type: 'BinaryExpression', operator: '+',
+        left: { type: 'Identifier', name: 'a' },
+        right: { type: 'Identifier', name: 'x' },
+      },
+    } as ASTNode
+    const params = new Set<string>()
+    const refs = new Set<string>()
+    collectExprIdentifiers(arrow, table(), 7, params, refs)
+    expect([...params]).toEqual([])
+    expect([...refs]).toEqual([])
+
+    const withCapture: ASTNode = {
+      ...(arrow as Record<string, unknown>),
+      body: {
+        type: 'BinaryExpression', operator: '+',
+        left: { type: 'Identifier', name: 'a' },
+        right: { type: 'Identifier', name: 'R' },
+      },
+    } as ASTNode
+    const p2 = new Set<string>()
+    const r2 = new Set<string>()
+    collectExprIdentifiers(withCapture, table({ declared: new Set(['size', 'part0', 'R']) }), 8, p2, r2)
+    expect([...p2]).toEqual([])
+    expect([...r2]).toEqual(['R'])
   })
 
   it('未知标识符：非 lenient 抛 E_REFERENCE；lenient 静默跳过', () => {

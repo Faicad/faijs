@@ -13,6 +13,7 @@
  * state.evalExpr / state.execBody.
  */
 import type { ASTNode } from '../exec-backend'
+import { isSimplePattern } from '../../lang/arrow-patterns'
 import { InterpEnv, type InterpState } from './env'
 import { ReturnSignal } from './signals'
 
@@ -86,24 +87,23 @@ export class InterpClosure {
    * 为什么需要它：原生数组方法（`Array.prototype.map/filter/some/…`）是同步调用回调的，
    * 而 {@link call} 是 async——把闭包原样交给原生方法只会得到
    * `TypeError: … is not a function`（被调用的是闭包对象，不是函数）。
-   * 静态面（`isExprWhitelist`）已把实参箭头限制成"纯数据"：表达式体、纯标识符形参、
-   * 体内不含任何调用，因此这里可以**同步**求值，与 vm 后端发射的真箭头行为一致。
+   * 静态面（`isExprWhitelistInner`）已把实参箭头限制成"纯数据"：表达式体或受控块体、
+   * 标识符或简单解构形参、体内仅允许白名单同步纯调用，因此这里可以**同步**求值，
+   * 与 vm 后端发射的真箭头行为一致。
    *
    * @param state - 共享解释器状态（取 ctx / 命名空间 / 全局）。
    * @returns 可直接交给原生方法的函数。
-   * @throws 体不是表达式 / 形参不是标识符时（静态面本应先拒，这里是兜底）。
+   * @throws 体/形参不是受控形态时（静态面本应先拒，这里是兜底）。
    */
   toSyncFunction(state: InterpState): (...args: unknown[]) => unknown {
     const node = this.node
     const body = node.body
-    if (!body || body.type === 'BlockStatement') {
-      throw new Error('E_UNSUPPORTED_SYNTAX: only expression-bodied arrows can be passed to native array methods')
+    if (!body) {
+      throw new Error('E_UNSUPPORTED_SYNTAX: missing body in data arrow')
     }
-    const params: string[] = (node.params ?? []).map((p: ASTNode) =>
-      p?.type === 'Identifier' ? String(p.name) : '',
-    )
-    if (params.some((p) => p === '')) {
-      throw new Error('E_UNSUPPORTED_SYNTAX: non-identifier arrow parameters are not supported')
+    const params = (node.params ?? []) as ASTNode[]
+    if (!params.every(isSimplePattern)) {
+      throw new Error('E_UNSUPPORTED_SYNTAX: unsupported arrow parameter pattern in data arrow')
     }
     return (...args: unknown[]) => {
       const env = new InterpEnv(
@@ -112,10 +112,101 @@ export class InterpClosure {
         state.host.namespaces,
         this.defEnv.kind === 'root' ? undefined : this.defEnv,
       )
-      params.forEach((p, i) => env.vars.set(p, args[i]))
+      params.forEach((p, i) => bindSimpleArrowParam(env, p, args[i]))
       if (node.id?.name) env.vars.set(node.id.name, this)
+      if (body.type === 'BlockStatement') {
+        try {
+          evalDataStmts(body.body ?? [], env, state)
+        } catch (e) {
+          if (e instanceof ReturnSignal) return e.value
+          throw e
+        }
+        return undefined
+      }
       return evalDataExpr(body, env, state)
     }
+  }
+}
+
+/**
+ * 同步求值受控块体语句序列（const/let、return、纯表达式语句、if/else）。
+ * 每个块创建子 InterpEnv（`child()`），只写局部 vars、读穿透 ctx/ns/globals；
+ * `ReturnSignal` 只在 toSyncFunction 的同步闭包边界捕获，不越出原生数组方法。
+ */
+function evalDataStmts(stmts: ASTNode[], env: InterpEnv, state: InterpState): void {
+  const blockEnv = env.child()
+  for (const stmt of stmts ?? []) {
+    switch (stmt?.type) {
+      case 'VariableDeclaration': {
+        for (const d of stmt.declarations ?? []) {
+          const v = d.init ? evalDataExpr(d.init, blockEnv, state) : undefined
+          blockEnv.vars.set(String(d.id.name), v)
+        }
+        break
+      }
+      case 'ReturnStatement':
+        throw new ReturnSignal(stmt.argument ? evalDataExpr(stmt.argument, blockEnv, state) : undefined)
+      case 'ExpressionStatement':
+        evalDataExpr(stmt.expression, blockEnv, state)
+        break
+      case 'IfStatement': {
+        const cond = evalDataExpr(stmt.test, blockEnv, state)
+        if (cond) {
+          evalDataStmts(stmt.consequent?.body ?? [], blockEnv, state)
+        } else if (stmt.alternate) {
+          if (stmt.alternate.type === 'IfStatement') {
+            evalDataStmts([stmt.alternate], blockEnv, state)
+          } else if (stmt.alternate.type === 'BlockStatement') {
+            evalDataStmts(stmt.alternate.body ?? [], blockEnv, state)
+          }
+        }
+        break
+      }
+      default:
+        throw new Error(`E_UNSUPPORTED_SYNTAX: ${String(stmt?.type)} in data arrow block`)
+    }
+  }
+}
+
+/**
+ * 按 JS 原生解构语义把单个实参绑定到简单形参模式（仅服务 `toSyncFunction`，
+ * 不放宽 {@link InterpClosure.call} 的本机函数形参约束）。
+ *
+ * - 每层的 ObjectPattern / ArrayPattern 先判 null/undefined 抛 TypeError（对齐 JS）；
+ * - 缺键 / 短数组 / 数组空洞给 undefined；若嵌套子模式拿到 undefined 则在下一层抛 TypeError。
+ */
+function bindSimpleArrowParam(env: InterpEnv, pattern: ASTNode, value: unknown): void {
+  if (!isSimplePattern(pattern)) {
+    throw new Error('E_UNSUPPORTED_SYNTAX: unsupported arrow parameter pattern in data arrow')
+  }
+  switch (pattern.type) {
+    case 'Identifier':
+      env.vars.set(String(pattern.name), value)
+      return
+    case 'ObjectPattern': {
+      if (value === null || value === undefined) {
+        throw new TypeError(`Cannot destructure property of ${String(value)}`)
+      }
+      for (const prop of (pattern.properties ?? []) as ASTNode[]) {
+        const key = prop.key?.type === 'Identifier' ? String(prop.key.name) : String(prop.key.value)
+        bindSimpleArrowParam(env, prop.value, (value as Record<string, unknown>)[key])
+      }
+      return
+    }
+    case 'ArrayPattern': {
+      if (value === null || value === undefined) {
+        throw new TypeError(`Cannot destructure property of ${String(value)}`)
+      }
+      const arr = value as unknown[]
+      const elements = (pattern.elements ?? []) as (ASTNode | null)[]
+      for (let i = 0; i < elements.length; i++) {
+        const el = elements[i]
+        if (el !== null && el !== undefined) bindSimpleArrowParam(env, el, arr[i])
+      }
+      return
+    }
+    default:
+      throw new Error('E_UNSUPPORTED_SYNTAX: unsupported arrow parameter pattern in data arrow')
   }
 }
 
@@ -124,8 +215,8 @@ export class InterpClosure {
  *
  * 覆盖范围：字面量 / 标识符 / 一元 / 二元 / 逻辑 / 条件 / 数组 / 对象 / 成员访问 /
  * 模板 / 链式 / 同步调用 / 嵌套纯数据箭头。**不含 await**——那正是它能同步求值的原因；
- * op 实参里的箭头另由静态白名单把调用整个挡在外面（`isExprWhitelist`），这里的调用
- * 分支只服务顶层语句中由直接执行器提升的真 JS 箭头。
+ * op 实参里的箭头由静态白名单限制为仅白名单纯调用（`isExprWhitelistInner`），这里的调用
+ * 分支同时服务顶层语句中由直接执行器提升的真 JS 箭头。
  *
  * @param node - 表达式 AST。
  * @param env - 箭头调用时的词法环境（形参已绑好）。

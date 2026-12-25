@@ -65,6 +65,15 @@ export class InterpEnv {
   ) {}
 
   /**
+   * 创建子块级作用域：只写局部 vars，读沿 parent 链穿透到 ctx/ns/globals。
+   * 服务受控块体箭头的同步求值（对齐 vm 的 const/let 块作用域）。
+   * @returns 以本环境为 parent 的新子环境。
+   */
+  child(): InterpEnv {
+    return new InterpEnv('overlay', this.ctx, this.ns, this)
+  }
+
+  /**
    * True when `name` is a namespace binding.
    * @param name - identifier to test.
    * @returns true when the namespaces record owns `name`.

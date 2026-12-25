@@ -1,0 +1,8 @@
+const angles = [0, DEGREE(60), DEGREE(120)]
+const r = 20
+const face = cad.profile({ contours: [{ segments: angles.map((a, i) => ({
+  kind: "line",
+  x1: Math.cos(a) * r, y1: Math.sin(a) * r,
+  x2: Math.cos(angles[(i + 1) % 3]) * r, y2: Math.sin(angles[(i + 1) % 3]) * r,
+})) }] })
+const part = cad.extrude(face, 5 * MM)
