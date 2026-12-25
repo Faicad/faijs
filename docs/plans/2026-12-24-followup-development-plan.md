@@ -27,7 +27,7 @@
 | P1-4 | 已完成 | `ExecutionContext` 显式上下文贯穿 runtime/executor/op/PMI/lineage/op-effect/sketch builder；`currentStmt`/`pending*`/backends 等去全局化；`__resetEngineRegistriesForTests` 移至测试支持模块；新增 8 路混合单元 + 延迟注入 50 轮并发隔离测试与真实 OCCT 几何并发测试 |
 | P1-6 | 已完成 | 新增 `HandleCounterPort` 注入端口；eager 档确定性 `liveHandles` 断言与失败语句临时句柄零泄漏测试；GC 压力测试迁入独立单线程 `vitest.gc.config.ts` 并登记为 `gc-stress` 特殊测试套件（`profile: 'always'`） |
 | P2-1 | 部分完成 | `geometry-oracle.ts`/`metamorphic.ts` 已覆盖代表 op；**50 主力 op 清单尚未固化**，未达每 op ≥1 解析 oracle + ≥3 MR |
-| P2-2 | 未实施 | OCCT↔smlib `common` 全参数矩阵与 `partial` 分类器（≥95% 准确率） |
+| P2-2 | 部分完成 | 首批新增双引擎对拍 helper 与 28 个 common op 对拍脚本、覆盖台账、`partial` 分类器/CLI strict 预检与 chamfer/loft 运行期测试；修复 smlib compound `isValid`；剩余 150 common 成员未全覆盖，`chamfer` 全边集合仍存在真实几何差异（OCCT 26 面 vs smlib 18 面），`partial` 标记保留 |
 | P2-3 | 未实施 | 拓扑命名角色词汇矩阵与装配 `EntityRef` 扰动矩阵；G3-5 的 11 处命名 skip 同根因 |
 | P2-4 | 部分完成 | G1-7 的 17 处已全转绿（新增 `sketch/arrangement.ts`），skip 台账 **72 → 55**；剩 11 处 G3-5 命名、8 处约束求解能力缺口、9 处 FreeCAD 宿主契约；曲线精度契约与 `solver-port` 未专项推进 |
 | P2-5 / P2-6 | 未实施 | 多格式 roundtrip 黄金语料；`fast-check` AST/几何 fuzz 与万级面缝合防挂死（`fast-check` 未装） |
@@ -64,6 +64,8 @@
 - **状态（2026-12-24）**：B1/B2/B3 已实施并交付（详见 `./docs/plans/2026-12-23-test-and-quality-system-improvement-implementation.md` §17）——`ExecutionContext` 隔离 8 路 50 轮 + 真实 OCCT 几何并发；`HandleCounterPort` + 确定性 `liveHandles` 断言（成功脚本 live == solidCache；失败脚本回落到基线零泄漏）；GC 压力套件独立单线程 project 并登记 `profile: 'always'` 特殊套件，10 轮并行（含 CPU 压力）零 flaky；全量 core 604 文件 6387 passed / 47 skipped。遗留风险：真实异步 op 在 await 后续体依赖最近上下文兜底，未做 ALS 级跨 await 绑定（见 §17 未解决项）。
 
 ### 批次 C — 几何 oracle、双引擎对拍与拓扑身份（P2-1 + P2-2 + P2-3，L）
+
+- **状态（2026-12-25）**：P2-2 首批已落地（`test/support/engine-parity.ts`、`test/parity-engines/common-ops.test.ts`、`test/parity-engines/partial-ops.test.ts`，28 个 common 对拍用例 + 6 个 partial 用例，修复 smlib compound `isValid`；详见质量改进实施记录 §18）；P2-1 仍为部分完成（代表 op 已接入 oracle/MR，50 主力 op 未全量接入）；P2-3 拓扑命名与装配身份扰动矩阵未实施。
 - C1：固化机器可读的「50 主力 op」清单；逐 op 挂 ≥1 解析 oracle + ≥3 适用 MR；12 种定向变异检出率 100%。
 - C2：OCCT↔smlib `common` 全参数矩阵对拍；按根因聚类修适配器差异，`partial` 分类器在覆盖语料上准确率 ≥95%，其余收敛为明确 `ok`/`unsupported`（补实现或修 `kernel` 元数据，不静默）。
 - C3：fillet/chamfer/boolean/shell/pattern 角色词汇矩阵（质心/法向/面积几何核验）+ 装配 occurrence/别名/隐藏下 `EntityRef` 扰动矩阵；同步清掉 G3-5 的 11 处命名 skip。

@@ -5,7 +5,7 @@
   "apiCoverageBaselineMax": {
     "core": {
       "l1": 177,
-      "l2Params": 335
+      "l2Params": 334
     },
     "mesh": {
       "l1": 15,

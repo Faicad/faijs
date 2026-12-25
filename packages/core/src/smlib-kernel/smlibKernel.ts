@@ -1610,6 +1610,9 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
 
     // ── 校验与修复 ──
     isValid(shape: BrepHandle): boolean {
+      // OCCT BRepCheck 语义：compound 自身有效当且仅当每个子体有效；不得把 compound 当非 solid 直接判 false。
+      const kids = compoundKidsOf(shape)
+      if (kids) return kids.every((kid) => primitives.isValid(kid))
       return primitives.isSolid(shape)
     },
     healSolid(shape: BrepHandle, _tolerance?: number): BrepHandle {

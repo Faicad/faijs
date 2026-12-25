@@ -1029,7 +1029,7 @@ function containsMathPi(node: ASTNode | null | undefined): boolean {
   if (Array.isArray(node)) return node.some((n) => containsMathPi(n as ASTNode))
   for (const key of Object.keys(node)) {
     if (key === 'start' || key === 'end' || key === 'loc' || key === 'parent') continue
-    const v = (node as unknown as Record<string, unknown>)[key]
+    const v = Reflect.get(node, key) as unknown
     if (Array.isArray(v)) {
       if (v.some((item) => item && typeof item === 'object' && containsMathPi(item as ASTNode))) return true
     } else if (v && typeof v === 'object') {

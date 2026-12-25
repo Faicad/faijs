@@ -275,6 +275,7 @@
       "./api/primitives",
       "./api/profile",
       "./api/profile-check",
+      "./api/profile-segments",
       "./api/punch-hole",
       "./api/replicate",
       "./api/result",
@@ -336,7 +337,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 327,
+  "subpathCount": 328,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -1724,7 +1725,7 @@
         },
         "CheckResult": {
           "kind": "type",
-          "sig": "interface {engine?: EngineCheckReport | undefined; errors: CheckError[]; instances?: PlanInstance[] | undefined; ok: boolean; script?: { statements: number; callees: string[]; calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string; }>; } | undefined; sketch?: string[] | undefined; warningEntries?: { code?: string; message: string; }[] | undefined; warnings: string[]}"
+          "sig": "interface {engine?: EngineCheckReport | undefined; errors: CheckError[]; instances?: PlanInstance[] | undefined; ok: boolean; script?: { statements: number; callees: string[]; calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string; line?: number; }>; } | undefined; sketch?: string[] | undefined; warningEntries?: { code?: string; message: string; }[] | undefined; warnings: string[]}"
         },
         "CheckSymmetryOptions": {
           "kind": "type",
@@ -2552,11 +2553,11 @@
         },
         "ParseError": {
           "kind": "value+type",
-          "sig": "class ctor((message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\"; details?: Record<string, unknown> | undefined; hint?: string | undefined; line: number; message: string; name: string; ruleId?: string | undefined; stack?: string | undefined} ; decl: ParseError"
+          "sig": "class ctor((message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_PROFILE_SEG_FIELD\" | \"E_PROFILE_SEG_UNKNOWN_KIND\" | \"E_PROFILE_SELF_INTERSECT\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\"; details?: Record<string, unknown> | undefined; hint?: string | undefined; line: number; message: string; name: string; ruleId?: string | undefined; stack?: string | undefined} ; decl: ParseError"
         },
         "ParseErrorCode": {
           "kind": "type",
-          "sig": "type = \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\""
+          "sig": "type = \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_PROFILE_SEG_FIELD\" | \"E_PROFILE_SEG_UNKNOWN_KIND\" | \"E_PROFILE_SELF_INTERSECT\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\""
         },
         "ParseStepTextOptions": {
           "kind": "type",
@@ -2800,7 +2801,7 @@
         },
         "ProfileParams": {
           "kind": "type",
-          "sig": "interface {as?: \"face\" | \"wire\" | undefined; close?: boolean | undefined; contours: ProfileLoop[] | DrawnContours; diagnose?: boolean | undefined; plane?: string | PlaneSpec | undefined; planeOffset?: number | undefined; snapTolerance?: number | undefined}"
+          "sig": "interface {as?: \"face\" | \"wire\" | undefined; close?: boolean | undefined; closeMaxGap?: number | undefined; contours: ProfileLoop[] | DrawnContours; diagnose?: boolean | undefined; plane?: string | PlaneSpec | undefined; planeOffset?: number | undefined; snapTolerance?: number | undefined}"
         },
         "ProfileSeg": {
           "kind": "type",
@@ -3436,7 +3437,7 @@
         },
         "UiMetadata": {
           "kind": "type",
-          "sig": "interface {argSources: ArgSource[]; blocks: BlockEntry[]; dimWarnings?: ParseError[] | undefined; functions: FunctionEntry[]; imports: ImportEntry[]; keep: KeepDeclaration[]; lines: StatementSummary[]; meta?: ScriptMetaIR | undefined; names: string[]; params: ParamEntry[]; scriptUnits?: Partial<Record<ScriptUnitDim, import(\"<ROOT>/packages/core/src/units\").UnitName>> | undefined; terminalShapes?: TerminalShape[] | undefined; unitWraps?: UnitWrapRange[] | undefined}"
+          "sig": "interface {argSources: ArgSource[]; blocks: BlockEntry[]; dimWarnings?: ParseError[] | undefined; functions: FunctionEntry[]; imports: ImportEntry[]; keep: KeepDeclaration[]; lines: StatementSummary[]; meta?: ScriptMetaIR | undefined; names: string[]; params: ParamEntry[]; scriptUnits?: Partial<Record<ScriptUnitDim, UnitName>> | undefined; terminalShapes?: TerminalShape[] | undefined; unitWraps?: UnitWrapRange[] | undefined}"
         },
         "UnitName": {
           "kind": "type",
@@ -6715,7 +6716,7 @@
         },
         "ProfileParams": {
           "kind": "type",
-          "sig": "interface {as?: \"face\" | \"wire\" | undefined; close?: boolean | undefined; contours: ProfileLoop[] | DrawnContours; diagnose?: boolean | undefined; plane?: string | PlaneSpec | undefined; planeOffset?: number | undefined; snapTolerance?: number | undefined}"
+          "sig": "interface {as?: \"face\" | \"wire\" | undefined; close?: boolean | undefined; closeMaxGap?: number | undefined; contours: ProfileLoop[] | DrawnContours; diagnose?: boolean | undefined; plane?: string | PlaneSpec | undefined; planeOffset?: number | undefined; snapTolerance?: number | undefined}"
         },
         "ProfileSeg": {
           "kind": "type",
@@ -9646,6 +9647,7 @@
     },
     "./api/boolean": {
       "valueExports": [
+        "classifyBooleanError",
         "cut",
         "fuse",
         "intersect",
@@ -9655,6 +9657,10 @@
       ],
       "typeExports": [],
       "signatures": {
+        "classifyBooleanError": {
+          "kind": "value",
+          "sig": "fn: (message: string, operation: BooleanOperation) => { code: \"E_BOOLEAN_FAILED\" | \"E_BOOLEAN_INPUT_FAILED\" | \"E_BOOLEAN_TOOL_FAILED\"; hint: string; }"
+        },
         "cut": {
           "kind": "value",
           "sig": "val: ((...args: Shape[]) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -11557,7 +11563,7 @@
       "signatures": {
         "ExtrudeOptions": {
           "kind": "type",
-          "sig": "interface {backwardLength?: number | undefined; backwardUpTo?: ExtrudeUpTo | undefined; baseFeature?: Shape | undefined; both?: boolean | undefined; combine?: \"cut\" | \"union\" | undefined; diagnose?: boolean | undefined; length?: number | undefined; mode?: \"backward\" | \"forward\" | undefined; normal?: Vec3 | undefined; offset?: number | undefined; through?: boolean | \"backward\" | \"both\" | \"forward\" | { direction?: \"backward\" | \"both\" | \"forward\"; margin?: number; } | undefined; upTo?: ExtrudeUpTo | undefined}"
+          "sig": "interface {backwardLength?: number | undefined; backwardUpTo?: ExtrudeUpTo | undefined; baseFeature?: Shape | undefined; both?: boolean | undefined; combine?: \"cut\" | \"union\" | undefined; diagnose?: boolean | undefined; length?: number | undefined; mode?: \"backward\" | \"forward\" | undefined; normal?: Vec3 | undefined; offset?: number | undefined; through?: boolean | \"backward\" | \"both\" | \"forward\" | { direction?: \"backward\" | \"both\" | \"forward\"; margin?: number; } | undefined; upTo?: ExtrudeUpTo | undefined; upToOffset?: number | undefined}"
         },
         "ExtrudeUpTo": {
           "kind": "type",
@@ -13962,7 +13968,7 @@
         },
         "ProfileParams": {
           "kind": "type",
-          "sig": "interface {as?: \"face\" | \"wire\" | undefined; close?: boolean | undefined; contours: ProfileLoop[] | DrawnContours; diagnose?: boolean | undefined; plane?: string | PlaneSpec | undefined; planeOffset?: number | undefined; snapTolerance?: number | undefined}"
+          "sig": "interface {as?: \"face\" | \"wire\" | undefined; close?: boolean | undefined; closeMaxGap?: number | undefined; contours: ProfileLoop[] | DrawnContours; diagnose?: boolean | undefined; plane?: string | PlaneSpec | undefined; planeOffset?: number | undefined; snapTolerance?: number | undefined}"
         },
         "ProfileSeg": {
           "kind": "type",
@@ -15497,7 +15503,7 @@
         },
         "BooleanRecoveryMethod": {
           "kind": "type",
-          "sig": "type = \"explode-solids\" | \"fuzzy-common\" | \"fuzzy-cut\" | \"fuzzy-fuse\" | \"grouped-boolean\" | \"unify-inputs\""
+          "sig": "type = \"explode-solids\" | \"fix-shape\" | \"fuzzy-common\" | \"fuzzy-cut\" | \"fuzzy-fuse\" | \"grouped-boolean\" | \"unify-inputs\""
         },
         "RecoveryBooleanOptions": {
           "kind": "type",
@@ -15583,6 +15589,7 @@
     },
     "./api/internal/contour-closure": {
       "valueExports": [
+        "DEFAULT_CLOSE_MAX_GAP",
         "MAX_SNAP_TOLERANCE",
         "WIRE_JOIN_TOL",
         "assertClosedBrepWire",
@@ -15597,7 +15604,11 @@
       "signatures": {
         "ClosedBlueprintOptions": {
           "kind": "type",
-          "sig": "interface {close?: boolean | undefined; contourIndex?: number | undefined; op: string; snapTolerance?: number | undefined}"
+          "sig": "interface {close?: boolean | undefined; closeMaxGap?: number | undefined; contourIndex?: number | undefined; op: string; snapTolerance?: number | undefined}"
+        },
+        "DEFAULT_CLOSE_MAX_GAP": {
+          "kind": "value",
+          "sig": "val: 0.001"
         },
         "MAX_SNAP_TOLERANCE": {
           "kind": "value",
@@ -17675,6 +17686,8 @@
         "box",
         "cone",
         "cylinder",
+        "normalizeBoxBounds",
+        "normalizeCylinderEndpoints",
         "sphere",
         "wedge"
       ],
@@ -17711,6 +17724,14 @@
         "cylinder": {
           "kind": "value",
           "sig": "val: ((params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
+        "normalizeBoxBounds": {
+          "kind": "value",
+          "sig": "fn: (params: Record<string, unknown>) => Record<string, unknown>"
+        },
+        "normalizeCylinderEndpoints": {
+          "kind": "value",
+          "sig": "fn: (params: Record<string, unknown>) => Record<string, unknown>"
         },
         "sphere": {
           "kind": "value",
@@ -17799,7 +17820,7 @@
         },
         "ProfileParams": {
           "kind": "type",
-          "sig": "interface {as?: \"face\" | \"wire\" | undefined; close?: boolean | undefined; contours: ProfileLoop[] | DrawnContours; diagnose?: boolean | undefined; plane?: string | PlaneSpec | undefined; planeOffset?: number | undefined; snapTolerance?: number | undefined}"
+          "sig": "interface {as?: \"face\" | \"wire\" | undefined; close?: boolean | undefined; closeMaxGap?: number | undefined; contours: ProfileLoop[] | DrawnContours; diagnose?: boolean | undefined; plane?: string | PlaneSpec | undefined; planeOffset?: number | undefined; snapTolerance?: number | undefined}"
         },
         "ProfileRadiusArcSeg": {
           "kind": "type",
@@ -17880,6 +17901,29 @@
         "checkProfile": {
           "kind": "value",
           "sig": "fn: (shape: Shape, opts?: CheckProfileOptions | undefined) => CheckProfileResult"
+        }
+      }
+    },
+    "./api/profile-segments": {
+      "valueExports": [
+        "segLine",
+        "slotSegments"
+      ],
+      "typeExports": [
+        "ProfileSegData"
+      ],
+      "signatures": {
+        "ProfileSegData": {
+          "kind": "type",
+          "sig": "interface {kind: string}"
+        },
+        "segLine": {
+          "kind": "value",
+          "sig": "fn: (x1: number, y1: number, x2: number, y2: number) => ProfileSegData"
+        },
+        "slotSegments": {
+          "kind": "value",
+          "sig": "fn: (x1: number, y1: number, x2: number, y2: number, r: number) => ProfileSegData[]"
         }
       }
     },
@@ -22755,7 +22799,7 @@
         },
         "CheckResult": {
           "kind": "type",
-          "sig": "interface {engine?: EngineCheckReport | undefined; errors: CheckError[]; instances?: PlanInstance[] | undefined; ok: boolean; script?: { statements: number; callees: string[]; calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string; }>; } | undefined; sketch?: string[] | undefined; warningEntries?: { code?: string; message: string; }[] | undefined; warnings: string[]}"
+          "sig": "interface {engine?: EngineCheckReport | undefined; errors: CheckError[]; instances?: PlanInstance[] | undefined; ok: boolean; script?: { statements: number; callees: string[]; calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string; line?: number; }>; } | undefined; sketch?: string[] | undefined; warningEntries?: { code?: string; message: string; }[] | undefined; warnings: string[]}"
         },
         "CheckSymmetryOptions": {
           "kind": "type",
@@ -23567,11 +23611,11 @@
         },
         "ParseError": {
           "kind": "value+type",
-          "sig": "class ctor((message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\"; details?: Record<string, unknown> | undefined; hint?: string | undefined; line: number; message: string; name: string; ruleId?: string | undefined; stack?: string | undefined} ; decl: ParseError"
+          "sig": "class ctor((message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_PROFILE_SEG_FIELD\" | \"E_PROFILE_SEG_UNKNOWN_KIND\" | \"E_PROFILE_SELF_INTERSECT\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\"; details?: Record<string, unknown> | undefined; hint?: string | undefined; line: number; message: string; name: string; ruleId?: string | undefined; stack?: string | undefined} ; decl: ParseError"
         },
         "ParseErrorCode": {
           "kind": "type",
-          "sig": "type = \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\""
+          "sig": "type = \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_PROFILE_SEG_FIELD\" | \"E_PROFILE_SEG_UNKNOWN_KIND\" | \"E_PROFILE_SELF_INTERSECT\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\""
         },
         "ParseStepTextOptions": {
           "kind": "type",
@@ -23807,7 +23851,7 @@
         },
         "ProfileParams": {
           "kind": "type",
-          "sig": "interface {as?: \"face\" | \"wire\" | undefined; close?: boolean | undefined; contours: ProfileLoop[] | DrawnContours; diagnose?: boolean | undefined; plane?: string | PlaneSpec | undefined; planeOffset?: number | undefined; snapTolerance?: number | undefined}"
+          "sig": "interface {as?: \"face\" | \"wire\" | undefined; close?: boolean | undefined; closeMaxGap?: number | undefined; contours: ProfileLoop[] | DrawnContours; diagnose?: boolean | undefined; plane?: string | PlaneSpec | undefined; planeOffset?: number | undefined; snapTolerance?: number | undefined}"
         },
         "ProfileSeg": {
           "kind": "type",
@@ -24443,7 +24487,7 @@
         },
         "UiMetadata": {
           "kind": "type",
-          "sig": "interface {argSources: ArgSource[]; blocks: BlockEntry[]; dimWarnings?: ParseError[] | undefined; functions: FunctionEntry[]; imports: ImportEntry[]; keep: KeepDeclaration[]; lines: StatementSummary[]; meta?: ScriptMetaIR | undefined; names: string[]; params: ParamEntry[]; scriptUnits?: Partial<Record<ScriptUnitDim, import(\"<ROOT>/packages/core/src/units\").UnitName>> | undefined; terminalShapes?: TerminalShape[] | undefined; unitWraps?: UnitWrapRange[] | undefined}"
+          "sig": "interface {argSources: ArgSource[]; blocks: BlockEntry[]; dimWarnings?: ParseError[] | undefined; functions: FunctionEntry[]; imports: ImportEntry[]; keep: KeepDeclaration[]; lines: StatementSummary[]; meta?: ScriptMetaIR | undefined; names: string[]; params: ParamEntry[]; scriptUnits?: Partial<Record<ScriptUnitDim, UnitName>> | undefined; terminalShapes?: TerminalShape[] | undefined; unitWraps?: UnitWrapRange[] | undefined}"
         },
         "Vec3": {
           "kind": "type",
@@ -26873,7 +26917,7 @@
         },
         "CheckResult": {
           "kind": "type",
-          "sig": "interface {engine?: EngineCheckReport | undefined; errors: CheckError[]; instances?: PlanInstance[] | undefined; ok: boolean; script?: { statements: number; callees: string[]; calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string; }>; } | undefined; sketch?: string[] | undefined; warningEntries?: { code?: string; message: string; }[] | undefined; warnings: string[]}"
+          "sig": "interface {engine?: EngineCheckReport | undefined; errors: CheckError[]; instances?: PlanInstance[] | undefined; ok: boolean; script?: { statements: number; callees: string[]; calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string; line?: number; }>; } | undefined; sketch?: string[] | undefined; warningEntries?: { code?: string; message: string; }[] | undefined; warnings: string[]}"
         },
         "DeterminismPolicy": {
           "kind": "type",
@@ -27471,11 +27515,11 @@
         },
         "ParseError": {
           "kind": "value+type",
-          "sig": "class ctor((message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\"; details?: Record<string, unknown> | undefined; hint?: string | undefined; line: number; message: string; name: string; ruleId?: string | undefined; stack?: string | undefined} ; decl: ParseError"
+          "sig": "class ctor((message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_PROFILE_SEG_FIELD\" | \"E_PROFILE_SEG_UNKNOWN_KIND\" | \"E_PROFILE_SELF_INTERSECT\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\"; details?: Record<string, unknown> | undefined; hint?: string | undefined; line: number; message: string; name: string; ruleId?: string | undefined; stack?: string | undefined} ; decl: ParseError"
         },
         "ParseErrorCode": {
           "kind": "type",
-          "sig": "type = \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\""
+          "sig": "type = \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_PROFILE_SEG_FIELD\" | \"E_PROFILE_SEG_UNKNOWN_KIND\" | \"E_PROFILE_SELF_INTERSECT\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\""
         },
         "ParseStepTextOptions": {
           "kind": "type",
@@ -27743,7 +27787,7 @@
         },
         "UiMetadata": {
           "kind": "type",
-          "sig": "interface {argSources: ArgSource[]; blocks: BlockEntry[]; dimWarnings?: ParseError[] | undefined; functions: FunctionEntry[]; imports: ImportEntry[]; keep: KeepDeclaration[]; lines: StatementSummary[]; meta?: ScriptMetaIR | undefined; names: string[]; params: ParamEntry[]; scriptUnits?: Partial<Record<ScriptUnitDim, import(\"<ROOT>/packages/core/src/units\").UnitName>> | undefined; terminalShapes?: TerminalShape[] | undefined; unitWraps?: UnitWrapRange[] | undefined}"
+          "sig": "interface {argSources: ArgSource[]; blocks: BlockEntry[]; dimWarnings?: ParseError[] | undefined; functions: FunctionEntry[]; imports: ImportEntry[]; keep: KeepDeclaration[]; lines: StatementSummary[]; meta?: ScriptMetaIR | undefined; names: string[]; params: ParamEntry[]; scriptUnits?: Partial<Record<ScriptUnitDim, UnitName>> | undefined; terminalShapes?: TerminalShape[] | undefined; unitWraps?: UnitWrapRange[] | undefined}"
         },
         "Vec3": {
           "kind": "type",
@@ -31286,7 +31330,7 @@
         },
         "CheckResult": {
           "kind": "type",
-          "sig": "interface {engine?: EngineCheckReport | undefined; errors: CheckError[]; instances?: PlanInstance[] | undefined; ok: boolean; script?: { statements: number; callees: string[]; calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string; }>; } | undefined; sketch?: string[] | undefined; warningEntries?: { code?: string; message: string; }[] | undefined; warnings: string[]}"
+          "sig": "interface {engine?: EngineCheckReport | undefined; errors: CheckError[]; instances?: PlanInstance[] | undefined; ok: boolean; script?: { statements: number; callees: string[]; calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string; line?: number; }>; } | undefined; sketch?: string[] | undefined; warningEntries?: { code?: string; message: string; }[] | undefined; warnings: string[]}"
         },
         "CheckSymmetryOptions": {
           "kind": "type",
@@ -31302,7 +31346,7 @@
         },
         "CliCheckResult": {
           "kind": "type",
-          "sig": "interface {engine?: import(\"<ROOT>/packages/core/src/cad-runtime/engine-check\").EngineCheckReport | undefined; errors: { stage: string; message: string; line?: number; stmtId?: string; code?: string; details?: Record<string, unknown>; hint?: string; }[]; instances?: PlanInstance[] | undefined; ok: boolean; script?: { statements: number; callees: string[]; calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string; }>; } | undefined; sketch?: string[] | undefined; warningEntries?: { code?: string; message: string; }[] | undefined; warnings: string[]}"
+          "sig": "interface {engine?: import(\"<ROOT>/packages/core/src/cad-runtime/engine-check\").EngineCheckReport | undefined; errors: { stage: string; message: string; line?: number; stmtId?: string; code?: string; details?: Record<string, unknown>; hint?: string; }[]; hints?: string[] | undefined; instances?: PlanInstance[] | undefined; ok: boolean; script?: { statements: number; callees: string[]; calls?: Array<{ callee: string; namespace?: string; packageName?: string; local?: boolean; receiver?: string; line?: number; }>; } | undefined; sketch?: string[] | undefined; warningEntries?: { code?: string; message: string; }[] | undefined; warnings: string[]}"
         },
         "CliEventSink": {
           "kind": "value+type",
@@ -31310,11 +31354,11 @@
         },
         "CliRunOptions": {
           "kind": "type",
-          "sig": "interface {allParts?: boolean | undefined; assetsDir?: string | undefined; defaultFontPath?: string | undefined; expectSolids?: number | \"any\" | undefined; fontsDir?: string | undefined; include2D?: boolean | undefined; includeHidden?: boolean | undefined; libs?: Record<string, LibNamespace> | undefined; measure?: { includeConsumed: boolean; spec?: MeasureSpec[]; } | undefined; part?: string | undefined; ports?: Partial<HostPorts> | undefined; projectRoot?: string | undefined; quietWarnings?: string[] | undefined; verboseOcct?: boolean | undefined}"
+          "sig": "interface {allParts?: boolean | undefined; angularDeflection?: number | undefined; assetsDir?: string | undefined; defaultFontPath?: string | undefined; expectSolids?: number | \"any\" | undefined; fontsDir?: string | undefined; include2D?: boolean | undefined; includeHidden?: boolean | undefined; libs?: Record<string, LibNamespace> | undefined; linearDeflection?: number | undefined; measure?: { includeConsumed: boolean; spec?: MeasureSpec[]; } | undefined; part?: string | undefined; ports?: Partial<HostPorts> | undefined; projectRoot?: string | undefined; quietWarnings?: string[] | undefined; verbose?: boolean | undefined; verboseOcct?: boolean | undefined}"
         },
         "CliRunResult": {
           "kind": "type",
-          "sig": "interface {effects?: OpEffect[] | undefined; error?: string | undefined; exportLines?: string[] | undefined; infos?: string[] | undefined; measurementSnapshot?: ShapeMeasurement[] | undefined; measurements?: PartMeasurement[] | undefined; ok: boolean; outputFile?: string | undefined; outputFormat?: string | undefined; roster?: string | undefined}"
+          "sig": "interface {effects?: OpEffect[] | undefined; error?: string | undefined; exportLines?: string[] | undefined; infos?: string[] | undefined; measurementSnapshot?: ShapeMeasurement[] | undefined; measurements?: PartMeasurement[] | undefined; ok: boolean; outputFile?: string | undefined; outputFormat?: string | undefined; roster?: string | undefined; rosterNotes?: string[] | undefined}"
         },
         "CoincidentConstraint": {
           "kind": "type",
@@ -32162,11 +32206,11 @@
         },
         "ParseError": {
           "kind": "value+type",
-          "sig": "class ctor((message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\"; details?: Record<string, unknown> | undefined; hint?: string | undefined; line: number; message: string; name: string; ruleId?: string | undefined; stack?: string | undefined} ; decl: ParseError"
+          "sig": "class ctor((message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_PROFILE_SEG_FIELD\" | \"E_PROFILE_SEG_UNKNOWN_KIND\" | \"E_PROFILE_SELF_INTERSECT\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\"; details?: Record<string, unknown> | undefined; hint?: string | undefined; line: number; message: string; name: string; ruleId?: string | undefined; stack?: string | undefined} ; decl: ParseError"
         },
         "ParseErrorCode": {
           "kind": "type",
-          "sig": "type = \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\""
+          "sig": "type = \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_PROFILE_SEG_FIELD\" | \"E_PROFILE_SEG_UNKNOWN_KIND\" | \"E_PROFILE_SELF_INTERSECT\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\""
         },
         "ParseStepTextOptions": {
           "kind": "type",
@@ -32410,7 +32454,7 @@
         },
         "ProfileParams": {
           "kind": "type",
-          "sig": "interface {as?: \"face\" | \"wire\" | undefined; close?: boolean | undefined; contours: ProfileLoop[] | DrawnContours; diagnose?: boolean | undefined; plane?: string | PlaneSpec | undefined; planeOffset?: number | undefined; snapTolerance?: number | undefined}"
+          "sig": "interface {as?: \"face\" | \"wire\" | undefined; close?: boolean | undefined; closeMaxGap?: number | undefined; contours: ProfileLoop[] | DrawnContours; diagnose?: boolean | undefined; plane?: string | PlaneSpec | undefined; planeOffset?: number | undefined; snapTolerance?: number | undefined}"
         },
         "ProfileSeg": {
           "kind": "type",
@@ -33066,7 +33110,7 @@
         },
         "UiMetadata": {
           "kind": "type",
-          "sig": "interface {argSources: ArgSource[]; blocks: BlockEntry[]; dimWarnings?: ParseError[] | undefined; functions: FunctionEntry[]; imports: ImportEntry[]; keep: KeepDeclaration[]; lines: StatementSummary[]; meta?: ScriptMetaIR | undefined; names: string[]; params: ParamEntry[]; scriptUnits?: Partial<Record<ScriptUnitDim, import(\"<ROOT>/packages/core/src/units\").UnitName>> | undefined; terminalShapes?: TerminalShape[] | undefined; unitWraps?: UnitWrapRange[] | undefined}"
+          "sig": "interface {argSources: ArgSource[]; blocks: BlockEntry[]; dimWarnings?: ParseError[] | undefined; functions: FunctionEntry[]; imports: ImportEntry[]; keep: KeepDeclaration[]; lines: StatementSummary[]; meta?: ScriptMetaIR | undefined; names: string[]; params: ParamEntry[]; scriptUnits?: Partial<Record<ScriptUnitDim, UnitName>> | undefined; terminalShapes?: TerminalShape[] | undefined; unitWraps?: UnitWrapRange[] | undefined}"
         },
         "UnitName": {
           "kind": "type",
@@ -34570,7 +34614,7 @@
         },
         "parseArgs": {
           "kind": "value",
-          "sig": "fn: (argv: string[]) => { command: \"check\" | \"compare\" | \"outline\" | \"run\" | \"view\" | null; file?: string; file2?: string; out?: string; assetsDir?: string; fontsDir?: string; projectRoot?: string; view?: string; sheet?: string; part?: string; views?: string; step?: string; system?: string; includeHidden?: boolean; include2D?: boolean; allParts?: boolean; measureFlag?: boolean; measureAllFlag?: boolean; measureSpecRaw?: string; measureSpecMissing?: boolean; strictTopology?: boolean; jsonOut?: string; poseMode?: \"bitwise\" | \"canonical-pose\"; freeAxisText?: string; pivotText?: string; locateTopology?: boolean; booleanPerturbation?: boolean; compoundBoolean?: boolean; quietWarnings?: string[]; verboseOcct?: boolean; expectSolids?: number | \"any\"; engine?: string; strict?: boolean; }"
+          "sig": "fn: (argv: string[]) => { command: \"check\" | \"compare\" | \"outline\" | \"run\" | \"view\" | null; file?: string; file2?: string; out?: string; assetsDir?: string; fontsDir?: string; projectRoot?: string; view?: string; sheet?: string; part?: string; views?: string; step?: string; system?: string; includeHidden?: boolean; include2D?: boolean; allParts?: boolean; measureFlag?: boolean; measureAllFlag?: boolean; measureSpecRaw?: string; measureSpecMissing?: boolean; strictTopology?: boolean; jsonOut?: string; poseMode?: \"bitwise\" | \"canonical-pose\"; freeAxisText?: string; pivotText?: string; locateTopology?: boolean; booleanPerturbation?: boolean; compoundBoolean?: boolean; quietWarnings?: string[]; verboseOcct?: boolean; expectSolids?: number | \"any\"; engine?: string; strict?: boolean; linearDeflectionRaw?: string; angularDeflectionRaw?: string; verbose?: boolean; }"
         },
         "parseDrillSpec": {
           "kind": "value",
@@ -40920,11 +40964,11 @@
         },
         "ParseError": {
           "kind": "value+type",
-          "sig": "class ctor((message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\"; details?: Record<string, unknown> | undefined; hint?: string | undefined; line: number; message: string; name: string; ruleId?: string | undefined; stack?: string | undefined} ; decl: ParseError"
+          "sig": "class ctor((message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, line: number, code?: ParseErrorCode, cause?: unknown, ruleId?: string | undefined, details?: Record<string, unknown> | undefined, hint?: string | undefined) => ParseError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_PROFILE_SEG_FIELD\" | \"E_PROFILE_SEG_UNKNOWN_KIND\" | \"E_PROFILE_SELF_INTERSECT\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\"; details?: Record<string, unknown> | undefined; hint?: string | undefined; line: number; message: string; name: string; ruleId?: string | undefined; stack?: string | undefined} ; decl: ParseError"
         },
         "ParseErrorCode": {
           "kind": "type",
-          "sig": "type = \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\""
+          "sig": "type = \"E_ARG\" | \"E_ARGS_CONFLICT\" | \"E_ARGS_UNKNOWN_KEY\" | \"E_CONTROL_FLOW\" | \"E_DIM_BARE_NUMBER\" | \"E_DIM_DIVIDE_BY_UNIT\" | \"E_DIM_MISMATCH\" | \"E_DIM_UNKNOWN_UNIT\" | \"E_GLOBAL_NOT_ADMITTED\" | \"E_IMPORT\" | \"E_PATTERN_MODE\" | \"E_PROFILE_SEG_FIELD\" | \"E_PROFILE_SEG_UNKNOWN_KIND\" | \"E_PROFILE_SELF_INTERSECT\" | \"E_REFERENCE\" | \"E_SECURITY\" | \"E_SKETCH_PATTERN_MODE\" | \"E_STATEMENT\" | \"E_SYNTAX\" | \"E_UNITS_INVALID\" | \"E_UNITS_POSITION\" | \"E_USE_AFTER_CONSUME\" | \"E_VALUE\" | \"W_PROFILE_SEG_DEPRECATED_ARC\""
         },
         "ParseStepTextOptions": {
           "kind": "type",
@@ -41200,7 +41244,7 @@
         },
         "UiMetadata": {
           "kind": "type",
-          "sig": "interface {argSources: ArgSource[]; blocks: BlockEntry[]; dimWarnings?: ParseError[] | undefined; functions: FunctionEntry[]; imports: ImportEntry[]; keep: KeepDeclaration[]; lines: StatementSummary[]; meta?: ScriptMetaIR | undefined; names: string[]; params: ParamEntry[]; scriptUnits?: Partial<Record<ScriptUnitDim, import(\"<ROOT>/packages/core/src/units\").UnitName>> | undefined; terminalShapes?: TerminalShape[] | undefined; unitWraps?: UnitWrapRange[] | undefined}"
+          "sig": "interface {argSources: ArgSource[]; blocks: BlockEntry[]; dimWarnings?: ParseError[] | undefined; functions: FunctionEntry[]; imports: ImportEntry[]; keep: KeepDeclaration[]; lines: StatementSummary[]; meta?: ScriptMetaIR | undefined; names: string[]; params: ParamEntry[]; scriptUnits?: Partial<Record<ScriptUnitDim, UnitName>> | undefined; terminalShapes?: TerminalShape[] | undefined; unitWraps?: UnitWrapRange[] | undefined}"
         },
         "Vec3": {
           "kind": "type",

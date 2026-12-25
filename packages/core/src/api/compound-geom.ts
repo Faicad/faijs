@@ -106,8 +106,9 @@ export function compound(params: CompoundParams): Shape {
 function compoundCore(params: CompoundParams): Shape {
   // Runtime fallback: a bare members array (`cad.compound([a, b])`) is accepted as
   // `{ members: [...] }`. Not part of the documented surface — object form is canonical.
-  const resolved: CompoundParams = Array.isArray(params as unknown)
-    ? { members: params as unknown as Array<Shape | CompoundShape> }
+  const raw: unknown = params
+  const resolved: CompoundParams = Array.isArray(raw)
+    ? { members: raw as Array<Shape | CompoundShape> }
     : params
   const members = resolved.members ?? []
   const dropIdx = resolved.dropSubsumed ?? []
