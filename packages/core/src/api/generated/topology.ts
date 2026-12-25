@@ -179,13 +179,13 @@ export const offset = defineOp({
 
 /**
  * heal — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
- * heal(shape: Shape): Shape
+ * heal(shape: Shape, options?: { tolerance?: number }): Shape
  * 桥接：defineOp({ brep: __own_healBrep })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const heal = defineOp({
   brep: __own_healBrep,
-  name: 'heal', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape"], paramDims: {},
+  name: 'heal', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape","options"], paramDims: {},
 })
 
 /**
@@ -251,13 +251,13 @@ export const fixShape = defineOp({
 
 /**
  * healSolid — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
- * healSolid(solid: Shape): Shape
+ * healSolid(solid: Shape, options?: { tolerance?: number }): Shape
  * 桥接：defineOp({ brep: __own_healSolidBrep })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const healSolid = defineOp({
   brep: __own_healSolidBrep,
-  name: 'healSolid', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, argNames: ["solid"], paramDims: {},
+  name: 'healSolid', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, argNames: ["solid","options"], paramDims: {},
 })
 
 /**

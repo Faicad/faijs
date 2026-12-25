@@ -1324,24 +1324,28 @@ const w = cad.wire([[0,0,0],[10,0,0],[10,10,0]], { closed: true })
 
 ### 3.54 `wireFromEdges` ✅
 
-边列表 → wire：把有序边 Shape 组装成一条 wire（1D 曲线）。
+边列表 → wire：把边 Shape 组装成一条 wire（1D 曲线）。
 
 ```js
 const e1 = cad.edge([0,0,0],[10,0,0])
 const e2 = cad.edge([10,0,0],[10,10,0])
 const w = cad.wireFromEdges([e1, e2])
+// 乱序/反向的闭合边 → 按端点串链成闭合 wire
+const loop = cad.wireFromEdges([e2, cad.edge([0,0,0],[0,10,0]), cad.edge([10,10,0],[0,10,0]), e1], { order: 'chain', closed: true })
 // 单条真弧 → wire，可直接当扫掠脊柱（扫掠体积须等于 面积 × 弧长）
 const spine = cad.wireFromEdges([cad.circleArc([0,-10,0],[1,0,0],10,DEGREE(0),DEGREE(90))])
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `edges` | `Shape[]` | ✅ | — | 有序边 Shape 列表（`cad.edge` / `cad.circleArc` / `cad.tangentArc` 等产物），至少 1 条 |
+| `edges` | `Shape[]` | ✅ | — | 边 Shape 列表（`cad.edge` / `cad.circleArc` / `cad.tangentArc` 等产物），至少 1 条 |
 | `closed` | `boolean` |  | false 开链合法）。type:boolean required:false | 要求闭合链（组装后校验首尾相连，不闭合抛 E_WIRE_FROM_EDGES_NOT_CLOSED |
+| `order` | `string` |  | ，按入参顺序）或 'chain'（按端点连通性串链，可翻转边方向；非法值抛 E_WIRE_FROM_EDGES_BAD_ORDER）。type:string 默认 'input' | 边排序策略：'input'（ |
+| `bridge` | `boolean` |  | false。type:boolean 默认 false | 仅 order:'chain' 时有意义：true 时对未精确重合的端点（容差内或最近未使用边端点）插入直线桥接边；false 时遇间隙抛 E_WIRE_FROM_EDGES_DISCONNECTED |
 
 **同步**。Shape 1D 曲线（kind:'curve'）。
 
-> 中立 op：L1 makeWire 两引擎同实现。顺序敏感——按入参顺序组装， 不做端点排序；连接性由内核校验，失败抛内核错误。 单边合法（2026-11-14 放宽，原下限是 2）：`makeWire([singleEdge])` 本身就 是内核支持的形态（探针实测 `makeWire([circleEdge])` 即整圆 wire）。这条对 **扫掠脊柱**是关键出路——`cad.circleArc` 产出单条 edge，只有允许单边组 wire， 脚本层才能写出"单段真弧脊柱"（`cad.sweep(section, cad.wireFromEdges([arc]))`）。 此前下限 2 让真弧脊柱在脚本层无路可走，只能退化成折线（体积按 2/π 丢）。
+> 中立 op：L1 makeWire 两引擎同实现。默认按入参顺序组装（`order:'input'`）， 不做端点排序；`order:'chain'` 按端点连通性串链（自动翻转边方向；`bridge:true` 时对容差内/最近的小间隙插入直线桥接边，否则报断链/歧义/多环错误）。 单边合法（2026-11-14 放宽，原下限是 2）：`makeWire([singleEdge])` 本身就 是内核支持的形态（探针实测 `makeWire([circleEdge])` 即整圆 wire）。这条对 **扫掠脊柱**是关键出路——`cad.circleArc` 产出单条 edge，只有允许单边组 wire， 脚本层才能写出"单段真弧脊柱"（`cad.sweep(section, cad.wireFromEdges([arc]))`）。 此前下限 2 让真弧脊柱在脚本层无路可走，只能退化成折线（体积按 2/π 丢）。
 
 ### 3.55 `wireOn` ✅
 
@@ -2547,12 +2551,13 @@ fixShape(shape: Shape): Shape
 faijs 无同名整件修复 → brep-op
 
 ```js
-heal(shape: Shape): Shape
+heal(shape: Shape, options?: { tolerance?: number }): Shape
 ```
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `shape` | `Shape` | ✅ | 几何输入（Shape） |
+| `options` | `{ tolerance?: number }` |  | 数值 / 选项参数 |
 
 **异步**。Shape 几何产物（脚本面语句边界 unwrap `Result`，err → 语句失败）。
 
@@ -2567,12 +2572,13 @@ heal(shape: Shape): Shape
 Solid 修复（Result<ValidSolid>），brep-op
 
 ```js
-healSolid(solid: Shape): Shape
+healSolid(solid: Shape, options?: { tolerance?: number }): Shape
 ```
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `solid` | `Shape` | ✅ | 几何输入（Shape） |
+| `options` | `{ tolerance?: number }` |  | 数值 / 选项参数 |
 
 **异步**。Shape 几何产物（脚本面语句边界 unwrap `Result`，err → 语句失败）。
 

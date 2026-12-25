@@ -21,8 +21,8 @@ import type { FormClass } from '../internal/dual-form-args'
 import { resolveArgs } from '../internal/dual-form-args'
 import { brepHandleOf } from './brepHelpers'
 
-const HEAL_PARAMS = { name: 'heal', params: ['shape'], formClass: 'A' as FormClass }
-const HEAL_SOLID_PARAMS = { name: 'healSolid', params: ['solid'], formClass: 'A' as FormClass }
+const HEAL_PARAMS = { name: 'heal', params: ['shape', 'options'], formClass: 'A' as FormClass }
+const HEAL_SOLID_PARAMS = { name: 'healSolid', params: ['solid', 'options'], formClass: 'A' as FormClass }
 const FIX_SHAPE_PARAMS = { name: 'fixShape', params: ['shape'], formClass: 'A' as FormClass }
 const AUTO_HEAL_PARAMS = { name: 'autoHeal', params: ['shape', 'options'], formClass: 'A' as FormClass }
 const FIX_SELF_INTERSECTION_PARAMS = {
@@ -32,29 +32,66 @@ const FIX_SELF_INTERSECTION_PARAMS = {
 }
 const SIMPLIFY_PARAMS = { name: 'simplify', params: ['shape'], formClass: 'A' as FormClass }
 
+const DEFAULT_HEAL_TOLERANCE = 1e-6
+
+/**
+ * Resolve a healing tolerance option. Accepts `undefined` (default 1e-6), an
+ * `{ tolerance?: number }` object, or a legacy bare number (runtime fallback —
+ * not part of the documented API).
+ */
+function resolveHealTolerance(options: unknown, opName: string): Result<number> {
+  if (options === undefined || options === null) return ok(DEFAULT_HEAL_TOLERANCE)
+  let raw: unknown
+  if (typeof options === 'number') {
+    raw = options
+  } else if (typeof options === 'object') {
+    raw = (options as { tolerance?: unknown }).tolerance
+  } else {
+    return err(validationError('INVALID_TOLERANCE', `${opName}: options must be an object with optional tolerance`))
+  }
+  if (raw === undefined) return ok(DEFAULT_HEAL_TOLERANCE)
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
+    return err(validationError('INVALID_TOLERANCE', `${opName}: tolerance must be a positive finite number (got ${String(raw)})`))
+  }
+  return ok(raw)
+}
+
+function releaseTemp(kernel: ReturnType<typeof getOcctBrepApi>, h: BrepHandle | null | undefined, original: BrepHandle): void {
+  if (h != null && h !== original) {
+    try { kernel.release(h) } catch { /* ignore */ }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // heal (type-dispatching)
 // ---------------------------------------------------------------------------
 
 /** Heal a solid (`ShapeFix_Solid`); error codes match brepjs `healSolid`.
  *
- * @param args - Resolved arguments (solid shape).
+ * @param args - Resolved arguments (solid shape, optional `{ tolerance }`).
  * @returns The healed solid as a `BrepHandle`.
  */
 export function healSolidBrep(...args: unknown[]): Result<BrepHandle> {
-  const [solid] = resolveArgs(args, HEAL_SOLID_PARAMS)
+  const [solid, options] = resolveArgs(args, HEAL_SOLID_PARAMS)
+  const tol = resolveHealTolerance(options, 'healSolid')
+  if (!tol.ok) return tol
   const kernel = getOcctBrepApi()
   const h = brepHandleOf(solid)
   if (!kernel.isSolid(h)) return err(validationError('NOT_A_SOLID', 'Input shape is not a solid'))
   const alreadyValid = kernel.isValid(h)
   try {
-    const result = kernel.healSolid(h)
+    const result = kernel.healSolid(h, tol.value)
     if (result == null || result === h) {
+      releaseTemp(kernel, result, h)
       if (alreadyValid) return ok(h)
       return err(kernelError('HEAL_NO_EFFECT', 'Solid healing had no effect — shape is still invalid'))
     }
-    if (!kernel.isSolid(result)) return err(kernelError('HEAL_RESULT_NOT_SOLID', 'Healed result is not a solid'))
+    if (!kernel.isSolid(result)) {
+      releaseTemp(kernel, result, h)
+      return err(kernelError('HEAL_RESULT_NOT_SOLID', 'Healed result is not a solid'))
+    }
     if (!kernel.isValid(result)) {
+      releaseTemp(kernel, result, h)
       return err(kernelError('HEAL_SOLID_INCOMPLETE', 'Healed result is still invalid after ShapeFix_Solid'))
     }
     return ok(result)
@@ -64,9 +101,9 @@ export function healSolidBrep(...args: unknown[]): Result<BrepHandle> {
 }
 
 /** Heal a face (`ShapeFix_Face`, occt platform method). */
-function healFaceBrep(handle: BrepHandle): Result<BrepHandle> {
+function healFaceBrep(handle: BrepHandle, tolerance = DEFAULT_HEAL_TOLERANCE): Result<BrepHandle> {
   try {
-    const result = getOcctKernel().healFace(handle as never, 1e-6)
+    const result = getOcctKernel().healFace(handle as never, tolerance)
     if (getOcctKernel().getShapeType(result as never) !== 'face') {
       return err(kernelError('HEAL_RESULT_NOT_FACE', 'Healed result is not a face'))
     }
@@ -77,9 +114,9 @@ function healFaceBrep(handle: BrepHandle): Result<BrepHandle> {
 }
 
 /** Heal a wire (`ShapeFix_Wire` + `buildCurves3d`, occt platform method). */
-function healWireBrep(handle: BrepHandle): Result<BrepHandle> {
+function healWireBrep(handle: BrepHandle, tolerance = DEFAULT_HEAL_TOLERANCE): Result<BrepHandle> {
   try {
-    const result = getOcctKernel().healWire(handle as never, 1e-6)
+    const result = getOcctKernel().healWire(handle as never, tolerance)
     // buildCurves3d: rebuild 3D curves on the wire in-place (occt-wasm 5.6).
     // Supplement to healWire — some wires carry only 2D curves in surface
     // parameter space; this ensures a 3D representation exists. Idempotent.
@@ -121,12 +158,14 @@ export function fixWireOnFaceBrep(wire: BrepHandle, face: BrepHandle): BrepHandl
  * @returns The healed shape as a `BrepHandle`.
  */
 export function healBrep(...args: unknown[]): Result<BrepHandle> {
-  const [shape] = resolveArgs(args, HEAL_PARAMS)
+  const [shape, options] = resolveArgs(args, HEAL_PARAMS)
+  const tol = resolveHealTolerance(options, 'heal')
+  if (!tol.ok) return tol
   const h = brepHandleOf(shape)
   const type = getOcctKernel().getShapeType(h as never)
-  if (type === 'solid') return healSolidBrep(shape)
-  if (type === 'face') return healFaceBrep(h)
-  if (type === 'wire') return healWireBrep(h)
+  if (type === 'solid') return healSolidBrep(shape, options)
+  if (type === 'face') return healFaceBrep(h, tol.value)
+  if (type === 'wire') return healWireBrep(h, tol.value)
   return ok(h)
 }
 
@@ -198,6 +237,8 @@ interface AutoHealOptions {
   fixSolids?: boolean
   sewTolerance?: number
   fixSelfIntersection?: boolean
+  /** Tolerance passed to ShapeFix_* healing steps (default 1e-6). */
+  tolerance?: number
 }
 
 interface HealingReport {
@@ -233,6 +274,9 @@ export function autoHealBrep(...args: unknown[]): Result<{ shape: BrepHandle; re
   const fixSolids = opts.fixSolids !== false
   const fixSelfIntersectionOpt = opts.fixSelfIntersection === true
   const sewTolerance = opts.sewTolerance
+  const tolRes = resolveHealTolerance({ tolerance: opts.tolerance }, 'autoHeal')
+  if (!tolRes.ok) return tolRes
+  const tolerance = tolRes.value
 
   const steps: string[] = []
   const diagnostics: HealingStepDiagnostic[] = []
@@ -285,7 +329,11 @@ export function autoHealBrep(...args: unknown[]): Result<{ shape: BrepHandle; re
     let fixCount = 0
     for (const wire of wires) {
       try {
-        getOcctKernel().healWire(wire as never, 1e-6)
+        // GOTCHA: healWire returns a new wire handle, but this legacy pass only
+        // counts fixes and does not splice the result back into the parent shape.
+        // Pass the configured tolerance and release the temporary handle.
+        const healedWire = getOcctKernel().healWire(wire as never, tolerance) as unknown as BrepHandle
+        releaseTemp(kernel, healedWire, wire)
         fixCount++
       } catch {
         // Ignore individual wire failures
@@ -305,7 +353,11 @@ export function autoHealBrep(...args: unknown[]): Result<{ shape: BrepHandle; re
     (kind === 'solid' && fixSolids) || (kind === 'face' && fixFaces) || (kind === 'wire' && fixWires)
 
   if (shouldHealShape) {
-    const healResult = kind === 'solid' ? healSolidBrep(current) : kind === 'face' ? healFaceBrep(current) : healWireBrep(current)
+    const healResult = kind === 'solid'
+      ? healSolidBrep(current, { tolerance })
+      : kind === 'face'
+        ? healFaceBrep(current, tolerance)
+        : healWireBrep(current, tolerance)
     if (healResult.ok) {
       setCurrent(healResult.value)
       if (kind === 'solid') {

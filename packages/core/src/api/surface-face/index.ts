@@ -532,5 +532,15 @@ export const fillSurface = defineOp({
     reason: 'filled freeform surface has no source-derived face role vocabulary',
   } as Provenance,
 
-  paramDims: {},
+  paramDims: {
+    degree: 'plain',
+    pointsOnCurve: 'plain',
+    iterations: 'plain',
+    tolerance2d: 'plain',
+    tolerance3d: 'length',
+    toleranceAngular: 'angle',
+    toleranceCurvature: 'plain',
+    maxDegree: 'plain',
+    maxSegments: 'plain',
+  },
 })

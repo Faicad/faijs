@@ -3307,9 +3307,9 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   {
     name: 'heal', source: 'brep-operations/healingFns.ts#healBrep', kind: 'brep-op', engines: ['occt'],
     geometryArgs: [0], returnsResult: true,
-    args: 'heal(shape: Shape): Shape',
+    args: 'heal(shape: Shape, options?: { tolerance?: number }): Shape',
     reason: 'faijs 无同名整件修复 → brep-op',
-    params: ['shape'], formClass: 'A',
+    params: ['shape', 'options'], formClass: 'A',
     scriptFace: true,
     naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
@@ -3647,9 +3647,9 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   {
     name: 'healSolid', source: 'brep-operations/healingFns.ts#healSolidBrep', kind: 'brep-op',
     geometryArgs: [0], returnsResult: true,
-    args: 'healSolid(solid: Shape): Shape',
+    args: 'healSolid(solid: Shape, options?: { tolerance?: number }): Shape',
     reason: 'Solid 修复（Result<ValidSolid>），brep-op',
-    params: ['solid'], formClass: 'A',
+    params: ['solid', 'options'], formClass: 'A',
     scriptFace: true,
     naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },
