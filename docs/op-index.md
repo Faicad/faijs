@@ -118,10 +118,12 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 | Linear pattern | `cad.linearPattern(p, [1, 0, 0], 4, 20)` (direction, count incl. original, spacing) |
 | Circular pattern | `cad.circularPattern(p, [0, 0, 1], 6)` (full circle by default; about `center`, origin by default) |
 | Grid pattern | `cad.gridPattern(p, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)` |
-| Translate | `cad.place(p, { position: [10, 0, 0] })` (legacy `translate` is deprecated and excluded from parity) |
+| Translate (pure translation) | `cad.translate(p, [10, 0, 0])` (also `{ offset }` / `(dx, dy, dz)`) |
 | Rotate (axis-angle) | `cad.rotate(p, DEGREE(30), { axis: [0, 0, 1], at: [0, 0, 0] })` — the angle is the second positional argument (radians) |
 | Rotate (Euler / arbitrary orientation) | Compose per-axis `cad.rotate` calls (X/Y/Z once each), or `cad.place(p, { rotation: [x,y,z,w], position })` with a quaternion; legacy `rotate_euler` is deprecated |
-| Scale | `cad.applyMatrix(p, scaleMatrix)`; uniform scale uses `[[s,0,0,0],[0,s,0,0],[0,0,s,0],[0,0,0,1]]`, compose translation for `center` (legacy `scale`/`scale3d` are deprecated) |
+| Place (rigid rotation + translation) | `cad.place(p, { rotation: [x,y,z,w], position: [10, 0, 0] })` — rotate about local origin, then translate; no scale |
+| Scale (pure scaling) | `cad.scale(p, 2)` (uniform) or `cad.scale(p, [2, 1.5, 0.5], { center: [0, 0, 0] })`; `[s,s,s]` is equivalent to scalar; legacy `scale3d` is a deprecated alias |
+| Full affine transform | `cad.applyMatrix(p, matrix)` — translate + rotate + scale + shear fallback |
 | Mirror | `cad.mirror(p, { normal: [1, 0, 0], at: [0, 0, 0] })` (`at` is a point on the mirror plane, origin by default) |
 | Mirror into one body | `cad.mirrorJoin(p, { normal: [1, 0, 0] })` |
 | Sit on a table / centre it | `cad.alignTo(p, { x: ['center', 0], y: ['center', 0], z: ['min', 0] })` (anchor `min`/`center`/`max` plus a target coordinate; omitted axes stay put, all axes in one pass) |

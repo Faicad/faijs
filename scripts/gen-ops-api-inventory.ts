@@ -609,7 +609,7 @@ function renderDoc(locale: 'en' | 'zh'): string {
   lines.push('> - ❌ = 接口错误，**禁止使用**，等重做')
   lines.push('> - 🚫 = **已废弃（deprecated）**，勿在新代码中使用')
   lines.push('>')
-  lines.push('> 🚫 标记的 op 已**废弃（deprecated）**，新代码禁用，且**不参与任何对拍矩阵**：平台旧名（如 `surface` / `translate` 等）已有替代 op，按说明迁移；编辑器兼容项（`fai_*` / `copy` / `text` / `svgExtrude` / `dxfExtrude` 等）待 `../3d_editor` 迁移完成后从 faijs 删除。保留的编辑器 op 不标 🚫（如 `fai_drill_tapper` / `group` / `assembly` / `load`）。')
+  lines.push('> 🚫 标记的 op 已**废弃（deprecated）**，新代码禁用，且**不参与任何对拍矩阵**：平台旧名（如 `surface` / `approximatePoints` 等）与旧变换别名（如 `rotate_euler` / `scale3d`）已有替代 op，按说明迁移；编辑器兼容项（`fai_*` / `copy` / `text` / `svgExtrude` / `dxfExtrude` 等）待 `../3d_editor` 迁移完成后从 faijs 删除。保留的编辑器 op 不标 🚫（如 `fai_drill_tapper` / `group` / `assembly` / `load`）。')
   lines.push('>')
   lines.push('> 相关文档：`docs/language-design.md`（语言与执行契约）、`docs/api-contract.md`（语句层内部契约）。')
   lines.push('')

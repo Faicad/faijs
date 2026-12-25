@@ -1,6 +1,14 @@
 /**
  * api transform — 变换对象库函数（translate/rotate_euler/scale/scale3d）
  *
+ * 正式变换 API 分工（2026-12-25 统一）：
+ * - `translate`：纯平移；
+ * - `rotate`：纯旋转（generated/topology.ts，轴角 + 可选 at）；
+ * - `scale`：纯缩放（标量等比 / vec3 三轴，可选 center）；
+ * - `place`：刚体放置（旋转 + 平移，不含缩放）；
+ * - `applyMatrix`：任意仿射兜底。
+ * `rotate_euler` / `scale3d` 保留为 deprecated 兼容别名。
+ *
  * 平台分层（narrowing plan Phase 5，D11 + 2026-09-28 D 批降级）：
  * - `translate` / `scale`：**中立 op**（不再声明 `engines:['occt']`）。BREP 路径按引擎
  *   事实**静态定轨**（读 `hasNativeHistory`——引擎身份是唯一判据，非运行时探测）：
@@ -11,7 +19,7 @@
  *     L1 `translateBrep` / `scaleBrep`：几何精确，**另加 identityHashEvolution**。
  *     变换不改变面数/顺序，恒等映射真实成立（非伪造）——挂恒等面演化并传播 roleTable，
  *     选面/命名在降级路径不丢（区别于 boolean/chamfer 这种毁面重造、严禁伪造的情形）。
- * - `rotate_euler` / `scale3d`：**中立 op**——内核无单次 WithHistory 可表达
+ * - `rotate_euler` / 三轴 `scale` / `scale3d`：**中立 op**——内核无单次 WithHistory 可表达
  *   （任意欧拉+pivot / 非等比），走 `rotateBrep` / `scaleBrep` + identity 面演化
  *   （只用 L1，跨引擎一致，不声明 engines）。
  *
@@ -41,7 +49,7 @@ import { rotationAffine, scalingAffine, translationAffine } from './pmi/affine'
 // 【缺省方向改造】平面法向提示随变换传播（translate/rotate_euler/scale/scale3d 同一漏斗）。
 import { rotateHintEuler, scaleHint } from './internal/plane-normal-hint'
 import type { BrepHandle } from '../brep/engine/types'
-import { FaijsError } from './faijs-error'
+import { FaijsError, faijsError } from './faijs-error'
 
 /**
  * Validate translate parameters: `offset` must be a vec3.
@@ -64,36 +72,79 @@ export function assertRotateParams(params: Record<string, unknown>): void {
 }
 
 /**
- * Validate scale parameters (brepjs contract, §4.6 裁决 2): `factor` must be a
- * positive number (uniform). The non-uniform array form belongs to `scale3d` —
- * any `scale(p, { factor: [x,y,z] })` call throws an explicit `E_ARGS_FORM`
- * error pointing at `scale3d` (error hint ≠ compatibility).
- * @param params - the raw scale operation parameters.
+ * 校验一个正 vec3（缩放系数 / 中心点等）：必须是三个有限数且均 > 0。
+ * @param value - the raw value to validate.
+ * @param name - the parameter name used in error messages.
  */
-export function assertScaleParams(params: Record<string, unknown>): void {
-  if (Array.isArray(params.factor)) {
-    throw new FaijsError('E_SCALE_ARGS_FORM',
-      '[faijs/args] scale: E_ARGS_FORM: uniform scaling takes a single number ' +
-      '(scale(p, s, { center? })). Non-uniform scaling uses scale3d(p, [x,y,z]).',
-    )
+function assertPositiveVec3(value: unknown, name: string): asserts value is Vec3 {
+  assertVec3(value, name)
+  const v = value as Vec3
+  for (let i = 0; i < 3; i += 1) {
+    if (v[i] <= 0) {
+      throw faijsError('E_ARG_NOT_POSITIVE', `${name}[${i}] must be > 0, got ${v[i]}`, {
+        op: name.split('.')[0],
+        hint: `pass three positive numbers for ${name}`,
+      })
+    }
   }
-  assertPositiveNumber(params.factor, 'scale.factor')
 }
 
 /**
- * Validate scale3d parameters (P6: factor locked to Vec3): `factor` must be a
- * vec3. The uniform scalar form belongs to `scale` — any `scale3d(p, 2)` call
- * throws an explicit `E_ARGS_FORM` error pointing at `scale` (§4.6 裁决 2).
+ * 归一化 `scale` 因子：
+ * - `number` → 等比标量；
+ * - `[sx, sy, sz]` 且三分量精确相等 → 等比标量（保证 `scale(p, [s,s,s])` 与 `scale(p, s)` 同路径）；
+ * - 其他正 vec3 → 三轴缩放；
+ * - 非正 / 非有限 / 非 vec3 一律抛稳定 `E_ARG_*` 码。
+ * @param factor - the raw `factor` parameter.
+ * @returns normalized uniform/scalar or per-axis/vector factor.
+ */
+function normalizeScaleFactor(factor: unknown): { uniform: true; scalar: number } | { uniform: false; vec: Vec3 } {
+  if (typeof factor === 'number') {
+    assertPositiveNumber(factor, 'scale.factor')
+    return { uniform: true, scalar: factor }
+  }
+  if (Array.isArray(factor)) {
+    assertPositiveVec3(factor, 'scale.factor')
+    const vec = factor as Vec3
+    if (vec[0] === vec[1] && vec[1] === vec[2]) return { uniform: true, scalar: vec[0] }
+    return { uniform: false, vec }
+  }
+  // 缺失 / 非数字 / 非数组：复用既有 positive-number 守卫给出稳定 E_ARG_NOT_FINITE_NUMBER。
+  assertPositiveNumber(factor, 'scale.factor')
+  return { uniform: true, scalar: factor as number }
+}
+
+/**
+ * Validate `scale` parameters: `factor` is a positive number or a positive
+ * vec3; optional `center` must be a vec3. `[s, s, s]` normalizes to uniform.
+ * @param params - the raw scale operation parameters.
+ */
+export function assertScaleParams(params: Record<string, unknown>): void {
+  normalizeScaleFactor(params.factor)
+  if (params.center !== undefined && params.center !== null) {
+    assertVec3(params.center, 'scale.center')
+  }
+}
+
+/**
+ * Validate `scale3d` compatibility alias parameters (P6: factor locked to
+ * vec3): `factor` must be a positive vec3. The uniform scalar form belongs to
+ * `scale` — any `scale3d(p, 2)` call throws an explicit `E_SCALE3D_ARGS_FORM`
+ * error pointing at `scale`.
  * @param params - the raw scale3d operation parameters.
  */
 export function assertScale3dParams(params: Record<string, unknown>): void {
   if (typeof params.factor === 'number') {
     throw new FaijsError('E_SCALE3D_ARGS_FORM',
       '[faijs/args] scale3d: E_ARGS_FORM: factor must be a vec3 [x, y, z]. ' +
-      'Uniform scaling now uses scale(p, 2) (§4.6 裁决 2).',
+      'Uniform scaling uses cad.scale(p, 2).',
+      { op: 'scale3d', hint: 'use cad.scale(p, 2) for uniform scaling or cad.scale(p, [x, y, z]) for per-axis scaling' },
     )
   }
-  assertVec3(params.factor, 'scale3d.factor')
+  assertPositiveVec3(params.factor, 'scale3d.factor')
+  if (params.center !== undefined && params.center !== null) {
+    assertVec3(params.center, 'scale3d.center')
+  }
 }
 
 /**
@@ -146,6 +197,19 @@ function vec3Param(v: unknown): Vec3 | undefined {
   return [xs[0] as number, xs[1] as number, xs[2] as number]
 }
 
+/**
+ * 缩放 op 的 PMI 裸坐标补偿：同时支持标量与 vec3 因子。
+ * @param p - raw scale parameters.
+ * @returns the PMI affine, or undefined when factor is invalid.
+ */
+function scalePmiRemap(p: Record<string, unknown>): readonly number[] | undefined {
+  const center = vec3Param(p.center)
+  const f = p.factor
+  if (typeof f === 'number' && Number.isFinite(f)) return scalingAffine([f, f, f], center)
+  const v = vec3Param(f)
+  return v === undefined ? undefined : scalingAffine(v, center)
+}
+
 function transformBrep(op: string, input: Shape, params: Record<string, unknown>): Shape {
   // L1 面：translateBrep/rotateBrep/scaleBrep/identityHashEvolution 只用 L1（D12）。
   const kernel = getBrepApi()
@@ -175,21 +239,23 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
       resultSolid = translateBrep(kernel, inputSolid, params.offset as Vec3)
       historyEvolution = identityHashEvolution(kernel, inputSolid, resultSolid)
     }
-  } else if (op === 'scale') {
-    if (hasScaleHistory) {
-      // 权威映射：内核 scaleWithHistory（仅均匀 —— assertScaleParams 已保证 factor 是 number）
-      const r = scaleWithHashEvolution(
-        kernel,
-        inputSolid,
-        (params.center as Vec3 | undefined) ?? [0, 0, 0],
-        params.factor as number,
-      )
-      resultSolid = r.result
-      historyEvolution = r.evolution
+  } else if (op === 'scale' || op === 'scale3d') {
+    const normalized = normalizeScaleFactor(params.factor)
+    const center = (params.center as Vec3 | undefined) ?? [0, 0, 0]
+    if (normalized.uniform) {
+      if (hasScaleHistory) {
+        // 权威映射：内核 scaleWithHistory（仅均匀）
+        const r = scaleWithHashEvolution(kernel, inputSolid, center, normalized.scalar)
+        resultSolid = r.result
+        historyEvolution = r.evolution
+      } else {
+        // brepkit 降级：L1 裸 scale（几何精确）+ identity（变换保面序，真实正确）。
+        resultSolid = scaleBrep(kernel, inputSolid, normalized.scalar, center)
+        historyEvolution = identityHashEvolution(kernel, inputSolid, resultSolid)
+      }
     } else {
-      // brepkit 降级：L1 裸 scale（几何精确）+ identity（变换保面序，真实正确）。
-      const center = (params.center as Vec3 | undefined) ?? [0, 0, 0]
-      resultSolid = scaleBrep(kernel, inputSolid, params.factor as number, center)
+      // 三轴非等比：内核无单次 WithHistory 可表达 → L1 scale + identity 面演化。
+      resultSolid = scaleBrep(kernel, inputSolid, normalized.vec, center)
       historyEvolution = identityHashEvolution(kernel, inputSolid, resultSolid)
     }
   } else if (op === 'rotate_euler') {
@@ -208,10 +274,10 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
       historyEvolution = identityHashEvolution(kernel, inputSolid, resultSolid)
     }
   } else {
-    // scale3d（非等比）：内核无单次 WithHistory 可表达 →
-    // L1 scale + identity 面演化（face-evolution.ordering.test.ts 钉住）。
-    resultSolid = scaleBrep(kernel, inputSolid, params.factor as number | Vec3, params.center as Vec3 | undefined)
-    historyEvolution = identityHashEvolution(kernel, inputSolid, resultSolid)
+    throw faijsError('E_TRANSFORM_UNKNOWN_OP', `[api/transform] unknown transform op '${op}'`, {
+      op: 'transform',
+      hint: 'use translate, rotate_euler, or scale',
+    })
   }
 
   // 变换面 1:1 保留——沿演化传播 roleTable（所有 origin），跨引擎一致（含 brepkit 降级路径）。
@@ -246,19 +312,20 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
 }
 
 /**
- * 平移几何体。
+ * 纯平移几何体（不改旋转/缩放）。`offset` 为平移向量（mm）；支持向量简写、
+ * 对象形态 `{ offset }` 与三分量位置形态 `translate(p, x, y, z)`。
  * @group 变换
  * @inputs 1
  * @async false
  * @qual ok
  * @name translate
- * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 `cad.place(shape, { position })` 或 `cad.applyMatrix` 平移；`../3d_editor` 迁移完即可删除。
- * @returns Shape 平移后的几何，装配的相对位置靠成员的变换语句表达。
+ * @returns Shape 平移后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param params.offset - 平移向量（mm）。type:[x,y,z] required:true
+ * @param offset - 平移向量（mm）。type:[x,y,z] required:true
  * @example
- * const p1 = cad.translate(part0, { offset: [10, 0, 0] })
-  */
+ * const p1 = cad.translate(part0, [10, 0, 0])
+ * const p2 = cad.translate(part0, { offset: [10, 0, 0] })
+ */
 export const translate = defineOp({
   name: 'translate',
   brep: (input: Shape, params: Record<string, unknown>) => {
@@ -266,12 +333,11 @@ export const translate = defineOp({
     assertTranslateParams(params)
     return transformBrep('translate', input, params)
   },
-  // D11: `translate(p, 10, 0, 0)` == `translate(p, { offset: [10, 0, 0] })`;
+  // D11: `translate(p, [10, 0, 0])` / `translate(p, 10, 0, 0)` == `translate(p, { offset: [10, 0, 0] })`;
   // `offset` is a vec3 slot sitting after the single leading Shape argument.
   slotMap: { keys: ['offset'], vec3Keys: ['offset'], shapeArity: 1 },
   paramDims: { offset: 'length' },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
-  deprecated: 'cad.translate is deprecated; use cad.place(shape, { position }) or cad.applyMatrix',
   // PMI 裸世界坐标补偿：`PmiLocalNote.anchor` / `PmiThreadHole.axis` 不随几何自动跟随，
   // 登记平移矩阵后由聚合侧施加（数据零改动，见 api/pmi/affine.ts）。
   pmiRemap: (p) => {
@@ -315,21 +381,24 @@ export const rotate_euler = defineOp({
 })
 
 /**
- * 等比缩放几何体（brepjs 契约）。factor 只收 number；不动点默认
- * 原点（与旧 `scale(shape, factor, { center? })` 一致），`center` 可选。
+ * 缩放几何体（正式入口）。`factor` 可以是：
+ * - 正标量：等比缩放；
+ * - 正 vec3 `[sx, sy, sz]`：三轴独立缩放；三分量精确相等时按等比路径执行；
+ * - 对象形态 `{ factor, center }` 与尾参 `{ center }` 均支持。
+ * `center` 为不动点（缺省原点）；不支持负因子（反射请用 `cad.mirror`）。
  * @group 变换
  * @inputs 1
  * @async false
  * @qual ok
  * @name scale
- * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 `cad.applyMatrix` 传入等比缩放矩阵（含 center 平移合成）；`../3d_editor` 迁移完即可删除。
  * @returns Shape 缩放后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param params.factor - 等比缩放系数（> 0）。type:number required:true
- * @param params.center - 缩放不动点（p 保持不动）。type:[x,y,z] 默认 [0,0,0]（原点）
+ * @param factor - 等比缩放系数或三轴系数（均 > 0）。type:number | [x,y,z] required:true
+ * @param options.center - 缩放不动点（p 保持不动）。type:[x,y,z] 默认 [0,0,0]（原点）
  * @example
- * const p4 = cad.scale(part0, 2)
- * const p5 = cad.scale(part0, { factor: 2, center: [10, 0, 0] })
+ * const p1 = cad.scale(part0, 2)
+ * const p2 = cad.scale(part0, [2, 1.5, 0.5], { center: [10, 0, 0] })
+ * const p3 = cad.scale(part0, { factor: 2, center: [10, 0, 0] })
  */
 export const scale = defineOp({
   name: 'scale',
@@ -339,56 +408,47 @@ export const scale = defineOp({
     return transformBrep('scale', input, params)
   },
   // L3 schema: factor/center for codegen/UI panels.
-  schema: { factor: 'number', center: 'vec3?' },
-  // D11（§4.6）：`scale(p, 2)` == `scale(p, { factor: 2 })`（标量槽）；尾参 options
-  // （{center}）经 dual-form-args 尾参合并并入。
-  slotMap: { keys: ['factor'], shapeArity: 1 },
+  schema: { factor: 'number | [number, number, number]', center: 'vec3?' },
+  // D11：`scale(p, 2)` / `scale(p, [2,1,0.5])` == 对象形态 `scale(p, { factor })`；
+  // 尾参 options（{center}）经 dual-form-args 尾参合并并入。
+  slotMap: { keys: ['factor'], vec3Keys: ['factor'], shapeArity: 1 },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
-
-  deprecated: 'cad.scale is deprecated; use cad.applyMatrix with a uniform scale matrix',
-  paramDims: { factor: 'plain' },
-  pmiRemap: (p) => {
-    const f = p.factor
-    if (typeof f !== 'number' || !Number.isFinite(f)) return undefined
-    return scalingAffine([f, f, f], vec3Param(p.center))
-  },
+  paramDims: { factor: 'plain', center: 'length' },
+  pmiRemap: scalePmiRemap,
 })
 
 /**
- * 非等比缩放几何体（faijs 语义）。factor 定死 vec3 — 等比缩放请用
- * `scale(p, s)`，`scale3d(p, [x,y,z])` 才可非等比。`center` 为不动点（默认原点）。
+ * 兼容别名：三轴缩放。新代码请用 `cad.scale(p, [x,y,z], { center })`。
+ * `factor` 定死 vec3；等比标量请用 `scale(p, s)`。
  * @group 变换
  * @inputs 1
  * @async false
  * @qual ok
  * @name scale3d
- * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 `cad.applyMatrix` 传入三轴缩放矩阵（含 center 平移合成）；`../3d_editor` 迁移完即可删除。
+ * @deprecated 已废弃（兼容别名）：请改用 `cad.scale(shape, [x, y, z], { center })`；`../3d_editor` 迁移完即可删除。
  * @returns Shape 缩放后的几何。
  * @param input - 目标几何。type:Shape required:true
  * @param params.factor - 三轴缩放系数（均 > 0）。type:[x,y,z] required:true
  * @param params.center - 缩放不动点。type:[x,y,z] 默认 [0,0,0]（原点）
  * @example
  * const p4 = cad.scale3d(part0, { factor: [2, 1, 1] })
- * const p5 = cad.scale3d(part0, [2, 1, 1], { center: [10, 0, 0] })
  */
 export const scale3d = defineOp({
   name: 'scale3d',
   brep: (input: Shape, params: Record<string, unknown>) => {
     if (!input) throw new FaijsError('E_SCALE3D_NO_INPUT', '[api/scale3d] no input geometry')
     assertScale3dParams(params)
-    return transformBrep('scale3d', input, params)
+    // 与正式 scale 共用统一实现：三分量相等时同样归一为等比路径。
+    return transformBrep('scale', input, params)
   },
   // L3 schema: factor/center for codegen/UI panels.
   schema: { factor: 'vec3', center: 'vec3?' },
-  // D11（裁决 2）：`scale3d(p, [1,2,3])` == `scale3d(p, { factor: [1,2,3] })`；
-  // 标量 factor（如 `scale(p, 2)`）由 assertScale3dParams 拒绝并提示 `scale`。
+  // D11：`scale3d(p, [1,2,3])` == `scale3d(p, { factor: [1,2,3] })`；
+  // 标量 factor 由 assertScale3dParams 拒绝并提示 `scale`。
   slotMap: { keys: ['factor'], vec3Keys: ['factor'], shapeArity: 1 },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
-  deprecated: 'cad.scale3d is deprecated; use cad.applyMatrix with a per-axis scale matrix',
-  paramDims: {},
-  pmiRemap: (p) => {
-    const f = vec3Param(p.factor)
-    return f === undefined ? undefined : scalingAffine(f, vec3Param(p.center))
-  },
+  deprecated: 'cad.scale3d is deprecated; use cad.scale(shape, [x, y, z], { center })',
+  paramDims: { factor: 'plain', center: 'length' },
+  pmiRemap: scalePmiRemap,
 })

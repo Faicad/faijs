@@ -116,6 +116,27 @@ describe('cad.profile 登记平面法向提示', () => {
     expect(bboxOf(moved).xmin).toBeCloseTo(100, 6)
   })
 
+  it('scale 让提示共变：等比方向不变，三轴按 S⁻ᵀ 归一化', async () => {
+    const plane = '{ origin: [0, 0, 0], normal: [0, 1, 1], xAxis: [1, 0, 0] }'
+    const uniformResult = await exec(`
+      const part0 = cad.profile({ contours: ${JSON.stringify([square()])}, plane: ${plane} })
+      const part1 = cad.scale(part0, 2)
+    `)
+    const uniform = planeNormalOf(output(uniformResult, 'part1'))!
+    expect(uniform[0]).toBeCloseTo(0, 9)
+    expect(uniform[1]).toBeCloseTo(Math.SQRT1_2, 9)
+    expect(uniform[2]).toBeCloseTo(Math.SQRT1_2, 9)
+
+    const perAxisResult = await exec(`
+      const part0 = cad.profile({ contours: ${JSON.stringify([square()])}, plane: ${plane} })
+      const part1 = cad.scale(part0, [2, 1, 2])
+    `)
+    const perAxis = planeNormalOf(output(perAxisResult, 'part1'))!
+    expect(perAxis[0]).toBeCloseTo(0, 9)
+    expect(perAxis[1]).toBeCloseTo(1 / Math.sqrt(1.25), 9)
+    expect(perAxis[2]).toBeCloseTo(0.5 / Math.sqrt(1.25), 9)
+  })
+
   it('place 让提示共变：平移不变、四元数旋转共变（平台替代 transform）', async () => {
     const movedResult = await exec(`
       const part0 = cad.profile({ contours: ${JSON.stringify([square()])}, plane: 'XZ' })

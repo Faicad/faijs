@@ -135,6 +135,13 @@ describe('P1/P2 双形态契约（同一几何，两种写法）', () => {
         expectBoxEqual(computeMetrics(objectForm), computeMetrics(positional), 'scale dual-form')
       })
 
+      it('scale 位置形态 `scale(p,[2,1,0.5])` ≡ 对象形态 `scale(p,{factor:[2,1,0.5]})`', async () => {
+        const base = 'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n'
+        const positional = await runShape(base + 'part0 = cad.scale(part0, [2, 1, 0.5])\n', mode)
+        const objectForm = await runShape(base + 'part0 = cad.scale(part0, { factor: [2, 1, 0.5] })\n', mode)
+        expectBoxEqual(computeMetrics(objectForm), computeMetrics(positional), 'scale vec3 dual-form')
+      })
+
       it('scale3d 位置形态 `scale3d(p,[2,1,0.5])` ≡ 对象形态 `scale3d(p,{factor:[2,1,0.5]})`（P6）', async () => {
         const base = 'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n'
         const positional = await runShape(base + 'part0 = cad.scale3d(part0, [2, 1, 0.5])\n', mode)

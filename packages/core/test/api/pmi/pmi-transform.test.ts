@@ -217,6 +217,18 @@ let part1 = cad.scale(part0, { factor: 2, center: [20, 20, 10] })
     expectVec(noteAnchor(pmiOfPart(r, 'part1')), [20, 20, 10])
   })
 
+  it('统一 scale(vec3)：三轴因子按分量重映射 PMI 坐标', async () => {
+    const r = await exec(`
+let part0 = cad.box(40, 40, 20, { pnt: [0, 0, 0] })
+${NOTE_AT_CENTER}
+let part1 = cad.scale(part0, [2, 1, 3], { center: [20, 20, 10] })
+`)
+    expect(r.failedAt).toBeUndefined()
+    // 不动点 [20,20,10] 保持不动
+    expectVec(noteAnchor(pmiOfPart(r, 'part1')), [20, 20, 10])
+    expectVec(bboxCenter(r.outputs.get('part1' as never) as unknown as Shape), [20, 20, 10])
+  })
+
   it('非等比缩放后孔轴仍是单位向量', async () => {
     const r = await exec(`
 let part0 = cad.box(60, 40, 20, { pnt: [0, 0, 0] })

@@ -1,7 +1,7 @@
 /**
  * P1-2 全 op 参数故障注入矩阵（批次 A3）。
  *
- * 清单单一事实源：`lang/symbol-table.generated.ts`（cad 脚本面全集 224 op）。
+ * 清单单一事实源：`lang/symbol-table.generated.ts`（cad 脚本面全集）。
  * 每 op 注入 3 类非法实参（null / 错类型 / 越界负值），另在 L1 直连层对
  * 代表性几何 op 注入「无 BREP 柄」的 mesh-only 形状（第 4 类）。
  *
@@ -37,7 +37,7 @@ const INJECTIONS: readonly [string, string][] = [
 
 /** 语义上接受任意/空输入的结构、元数据与历史查询 op（非几何构造）。 */
 const TOLERANT_OPS = new Set([
-  'evolution', 'history', 'lineage', 'beginSketch',
+  'evolution', 'history', 'lineage', 'beginSketch', 'segLine',
   'group', 'assembly', 'compound', 'setBooleanOperandValidation',
   'pmiItems', 'pmiOn', 'pmiDatums', 'pmiThreads',
   'pmiGeneralNotes', 'pmiGeneralSurfaceTextures', 'pmiLocalSurfaceTextures',

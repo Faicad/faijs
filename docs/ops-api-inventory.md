@@ -13,7 +13,7 @@ English | [中文](ops-api-inventory.zh.md)
 > - ❌ = 接口错误，**禁止使用**，等重做
 > - 🚫 = **已废弃（deprecated）**，勿在新代码中使用
 >
-> 🚫 标记的 op 已**废弃（deprecated）**，新代码禁用，且**不参与任何对拍矩阵**：平台旧名（如 `surface` / `translate` 等）已有替代 op，按说明迁移；编辑器兼容项（`fai_*` / `copy` / `text` / `svgExtrude` / `dxfExtrude` 等）待 `../3d_editor` 迁移完成后从 faijs 删除。保留的编辑器 op 不标 🚫（如 `fai_drill_tapper` / `group` / `assembly` / `load`）。
+> 🚫 标记的 op 已**废弃（deprecated）**，新代码禁用，且**不参与任何对拍矩阵**：平台旧名（如 `surface` / `approximatePoints` 等）与旧变换别名（如 `rotate_euler` / `scale3d`）已有替代 op，按说明迁移；编辑器兼容项（`fai_*` / `copy` / `text` / `svgExtrude` / `dxfExtrude` 等）待 `../3d_editor` 迁移完成后从 faijs 删除。保留的编辑器 op 不标 🚫（如 `fai_drill_tapper` / `group` / `assembly` / `load`）。
 >
 > 相关文档：`docs/language-design.md`（语言与执行契约）、`docs/api-contract.md`（语句层内部契约）。
 
@@ -1464,33 +1464,31 @@ const p2 = cad.rotate_euler(part0, { angles: [0, 0, DEGREE(45)] })
 
 **同步**。Shape 旋转后的几何。
 
-### 4.8 `scale` ✅ 🚫
+### 4.8 `scale` ✅
 
-等比缩放几何体（brepjs 契约）。factor 只收 number；不动点默认 原点（与旧 `scale(shape, factor, { center? })` 一致），`center` 可选。
-
-> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容 op，待删除）：请改用 `cad.applyMatrix` 传入等比缩放矩阵（含 center 平移合成）；`../3d_editor` 迁移完即可删除。
+缩放几何体（正式入口）。`factor` 可以是： - 正标量：等比缩放； - 正 vec3 `[sx, sy, sz]`：三轴独立缩放；三分量精确相等时按等比路径执行； - 对象形态 `{ factor, center }` 与尾参 `{ center }` 均支持。 `center` 为不动点（缺省原点）；不支持负因子（反射请用 `cad.mirror`）。
 
 ```js
-const p4 = cad.scale(part0, 2)
-const p5 = cad.scale(part0, { factor: 2, center: [10, 0, 0] })
+const p1 = cad.scale(part0, 2)
+const p2 = cad.scale(part0, [2, 1.5, 0.5], { center: [10, 0, 0] })
+const p3 = cad.scale(part0, { factor: 2, center: [10, 0, 0] })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `factor` | `number` | ✅ | — | 等比缩放系数（> 0） |
+| `factor` | `number | [x,y,z]` | ✅ | — | 等比缩放系数或三轴系数（均 > 0） |
 | `center` | `[x,y,z]` |  | [0,0,0]（原点） | 缩放不动点（p 保持不动） |
 
 **同步**。Shape 缩放后的几何。
 
 ### 4.9 `scale3d` ✅ 🚫
 
-非等比缩放几何体（faijs 语义）。factor 定死 vec3 — 等比缩放请用 `scale(p, s)`，`scale3d(p, [x,y,z])` 才可非等比。`center` 为不动点（默认原点）。
+兼容别名：三轴缩放。新代码请用 `cad.scale(p, [x,y,z], { center })`。 `factor` 定死 vec3；等比标量请用 `scale(p, s)`。
 
-> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容 op，待删除）：请改用 `cad.applyMatrix` 传入三轴缩放矩阵（含 center 平移合成）；`../3d_editor` 迁移完即可删除。
+> 🚫 **已废弃（deprecated）**：已废弃（兼容别名）：请改用 `cad.scale(shape, [x, y, z], { center })`；`../3d_editor` 迁移完即可删除。
 
 ```js
 const p4 = cad.scale3d(part0, { factor: [2, 1, 1] })
-const p5 = cad.scale3d(part0, [2, 1, 1], { center: [10, 0, 0] })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
@@ -1500,21 +1498,20 @@ const p5 = cad.scale3d(part0, [2, 1, 1], { center: [10, 0, 0] })
 
 **同步**。Shape 缩放后的几何。
 
-### 4.10 `translate` ✅ 🚫
+### 4.10 `translate` ✅
 
-平移几何体。
-
-> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容 op，待删除）：请改用 `cad.place(shape, { position })` 或 `cad.applyMatrix` 平移；`../3d_editor` 迁移完即可删除。
+纯平移几何体（不改旋转/缩放）。`offset` 为平移向量（mm）；支持向量简写、 对象形态 `{ offset }` 与三分量位置形态 `translate(p, x, y, z)`。
 
 ```js
-const p1 = cad.translate(part0, { offset: [10, 0, 0] })
+const p1 = cad.translate(part0, [10, 0, 0])
+const p2 = cad.translate(part0, { offset: [10, 0, 0] })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `offset` | `[x,y,z]` | ✅ | — | 平移向量（mm） |
 
-**同步**。Shape 平移后的几何，装配的相对位置靠成员的变换语句表达。
+**同步**。Shape 平移后的几何。
 
 ---
 
@@ -4268,7 +4265,7 @@ const svg = cad.toSVG(box, 'iso')
 
 ```
 创建: approximateCurve / bandProfiles / beginSketch / box / circleArc / cone / convexHull / createSketch / cylinder / draftPrism / edge / edgeOn / ellipseArc / ellipseEdge / ellipsoid / faceFromWire / faceOn / faceOnSurface / fromMesh / halfSpace / helix / import_brep / import_step / interpolateCurve / interpolateSurface / liftCurve2d / load / makeBaseBox / makeSolid / nonPlanarFace / nurbsCurve / nurbsSurface / profile / profileFromRings / punchHole / screw / sketchOnFace / sketchOnPlane / sketchOnSurface / sphere / sweep / tangentArc / thread / torus / wedge / wire / wireFromEdges / wireOn
-变换: alignTo / applyMatrix / locate / offset / place / rotate
+变换: alignTo / applyMatrix / locate / offset / place / rotate / scale / translate
 特征: boolean / boss / chamfer / circularPattern / clone / complexExtrude / cut / draft / drill / extrude / fai_drill_tapper / fillet / fuse / gridPattern / intersect / linearPattern / loft / loftAdvanced / mirror / mirrorJoin / offset2d / pattern / pocket / rectangularPattern / revolve / roof / sectionByPlane / shell / solidFromFaces / split / splitByPlane / subtract / sweepRaw / thicken / twistExtrude / union
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain / unifySameDomain
 结构: assembly / childShapes / compound / group
@@ -4277,7 +4274,7 @@ const svg = cad.toSVG(box, 'iso')
 布尔: commonCells
 导出: export3mf / exportBrep / exportStep / exportStepInfo / exportStl
 视图: toMultiviewPNG / toMultiviewSVG / toPNG / toSVG
-废弃（勿用，新代码禁用，不参与对拍）: approximatePoints、interpolateWithTangents、filletVariable、surface、translate、rotate_euler、scale、scale3d、copy、dxfExtrude、fai_drill、fai_extrude、fai_split、svgExtrude、text
+废弃（勿用，新代码禁用，不参与对拍）: approximatePoints、interpolateWithTangents、filletVariable、surface、rotate_euler、scale3d、copy、dxfExtrude、fai_drill、fai_extrude、fai_split、svgExtrude、text
 ```
 
 ---

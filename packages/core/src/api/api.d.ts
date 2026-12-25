@@ -32,23 +32,19 @@ export interface CadAPI {
   import_step(params: { path: string }): Promise<Shape>  // usage: cad.import_step({path}) — platform STEP file import via host resolveFile (OCCT reader; non-solid allowed, C6)
 
   // ── 变换 ──
-  /**
-   * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 cad.place(shape, { position }) 或 cad.applyMatrix。
-   */
+  translate(shape: Shape, offset: [number, number, number]): Shape  // pure translation; positional (dx, dy, dz) also accepted; ROTATION/SCALE are separate ops
   translate(shape: Shape, params: { offset: [number, number, number] }): Shape
   /**
-   * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 cad.rotate 分轴组合，或 cad.applyMatrix 合成旋转矩阵（含 pivot）。
+   * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 cad.rotate 分轴组合，或 cad.place（四元数 + 位置）与 cad.applyMatrix。
    */
   rotate_euler(shape: Shape, params: { angles: [number, number, number]; pivot?: [number, number, number] }): Shape
+  scale(shape: Shape, factor: number | [number, number, number], options?: { center?: [number, number, number] }): Shape  // pure scaling: scalar = uniform, [x,y,z] = per-axis; [s,s,s] normalizes to uniform; positive factors only; center default origin
+  scale(shape: Shape, params: { factor: number | [number, number, number]; center?: [number, number, number] }): Shape
   /**
-   * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 cad.applyMatrix 传入等比缩放矩阵（含 center 平移合成）。
-   */
-  scale(shape: Shape, factor: number, options?: { center?: [number, number, number] }): Shape
-  /**
-   * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 cad.applyMatrix 传入三轴缩放矩阵（含 center 平移合成）。
+   * @deprecated 已废弃（兼容别名，待删除）：请改用 cad.scale(shape, [x, y, z], { center })。
    */
   scale3d(shape: Shape, factor: [number, number, number], options?: { center?: [number, number, number] }): Shape
-  place(shape: Shape, params: { position?: [number, number, number]; rotation?: [number, number, number, number] }): Shape  // rigid placement: rotate (quaternion, about local origin) then translate; = FreeCAD Placement T∘R
+  place(shape: Shape, params: { position?: [number, number, number]; rotation?: [number, number, number, number] }): Shape  // rigid placement only: rotate (quaternion [x,y,z,w], about local origin) then translate; = FreeCAD Placement T∘R; no scale (use applyMatrix for full affine)
 
   // ── 阵列 ──
   pattern(shape: Shape, rule: { mode?: string; kind?: string; type?: string; dir?: [number, number, number]; count?: number; spacing?: number; axis?: [number, number, number]; step?: number; center?: [number, number, number]; x?: any; y?: any; sites?: [number, number, number][] }, options?: { as?: "fuse" | "shapes" }): Promise<Shape | Shape[]>  // options.as: "fuse" (default, fused Shape with replica[k] roles) | "shapes" (independent Shape[] copies, source kept; combine with cad.boolean([base], tools, "subtract") for one grouped cut)

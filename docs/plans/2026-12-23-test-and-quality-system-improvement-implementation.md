@@ -308,3 +308,26 @@
 - **文档统一**：`docs/ops-api-inventory.md` / `.zh.md` 的 🚫 说明与速查行改为统一废弃口径；`docs/api-contract.md` / `.zh.md` §10.6 改为「已废弃 / 保留」两表；`api.d.ts` 与 `gen-api-dts.ts` 同步为真实废弃说明；清除全部“不是废弃项”矛盾措辞。
 - **验证**：`common-ops.test.ts` 40/40（38 个对拍用例 + 2 个覆盖/废弃守卫）；`profile-plane-normal.test.ts` 9/9、`pmi-transform.test.ts` 22/22；核心 `tsc --noEmit -p packages/core/tsconfig.json`、`scripts/lint-all.mjs`、`gen-ops-api-inventory.ts --check`、`verify-translation-pairing.ts`、`verify-script-face-jsdoc.ts`、`verify-md-wrap.ts`、`verify-export-jsdoc.ts` 均通过。`multi-engine-op-parity.test.ts` 为 brepkit legacy 套件（不在 PR 必过链），本轮只同步移除 deprecated 用例并清理结果 JSON，未在弱本机全量执行。
 - **后续待办（如实保留）**：C1 的 `main-ops.manifest.ts` 是单引擎解析 oracle/MR（非双引擎对拍），仍含 `translate`/`rotate_euler`/`scale`/`scale3d`/`copy` 5 个现已 deprecated 的名字；需在后续把 5 个名额替换为非废弃平台 op（并补对应 oracle/MR），本轮未改动 50 项口径。
+
+> 后续修正（2026-12-25，§24）：`translate` / `scale` 已恢复为正式 API，`scale3d` 保留为 deprecated 兼容别名；本节的 deprecated 清单与对拍口径以 §24 为准。
+
+## 24. 统一变换 API：translate / rotate / scale / place / applyMatrix（2026-12-25）
+
+- **决策**：对照主流 CAD 命名后确定五类职责——`translate` 纯平移、`rotate` 纯旋转、`scale` 纯缩放（标量或 vec3）、`place` 刚体 `T∘R` 放置（不含缩放）、`applyMatrix` 全仿射兜底；`rotate_euler` 与 `scale3d` 继续 deprecated。`translate` / `scale` 取消 deprecated 并恢复进双引擎对拍。
+- **核心实现**（`packages/core/src/api/transform.ts`）：
+  - `translate`：移除 `deprecated`，JSDoc 改为正式纯平移说明；D11 向量简写、三分量位置形态与 `{ offset }` 对象形态全部保留；
+  - `scale`：`factor` 支持正标量与正 vec3，`[s,s,s]` 精确相等归一为等比路径；`schema.factor` 改为 `number | [number, number, number]`；`slotMap.vec3Keys` 提升为通用向量槽；`paramDims` 增加 `center: 'length'`；
+  - 新增 `assertPositiveVec3` / `normalizeScaleFactor` / `scalePmiRemap`；`assertScaleParams` 与 `assertScale3dParams` 对非正因子抛稳定 `E_ARG_NOT_POSITIVE`；
+  - `transformBrep` 统一接收 `scale` 与 `scale3d`，等比走 `scaleWithHistory` / `scaleBrep` 双轨，三轴走 `scaleBrep + identity` 面演化；
+  - `scale3d` 保持只收 vec3（`scale3d(p, 2)` 仍抛 `E_SCALE3D_ARGS_FORM`），内部委托统一 `transformBrep('scale', ...)`，PMI 复用 `scalePmiRemap`。
+- **测试**：
+  - 新增 `packages/core/test/api/scale.test.ts`（12 用例）：标量/三轴/center/球体/`scale3d` 等价、非法参数稳定错误码、deprecated 元数据；
+  - 更新 `assert.test.ts`、`dual-form-contract.test.ts`（新增 `scale(p, [2,1,0.5])` 位置/对象形态一致）、`pmi-transform.test.ts`（新增 `scale(vec3, {center})` PMI case，23 用例）、`profile-plane-normal.test.ts`（新增等比/三轴 `S⁻ᵀ` 提示共变，10 用例）；
+  - `common-ops.test.ts` 恢复 `translate` 与 `scale` 对拍：当前 **41 例 / 42 个 common op**（43 test 含 2 守卫），deprecated 守卫继续拦截 `scale3d` / `rotate_euler`；
+  - `main-ops.manifest.ts` 换出 `rotate_euler` / `scale3d` / `copy`，补入 `makeBaseBox`、`screw`（无螺纹无头光杆）、`roof`（方形 45° 直骨架屋顶），仍为 50 唯一 op / 51 用例。
+- **生成物与文档**：
+  - `gen-api-dts.ts` 更新变换分节（新增 `rotate` / `applyMatrix` 条目，`translate` / `scale` 改为正式签名），已重写 `api.d.ts`；
+  - 重跑 `gen-ops-api-inventory.ts` 重写 `ops-api-inventory.md/.zh.md/.i18n.yaml`；`api-surface-snapshot.mjs --write` 刷新快照；
+  - `api-contract.md/.zh.md` 变换类目录与 §10.6 废弃表、`op-index.md/.zh.md` 变换速查表已统一；
+  - 方案文档更新为 `docs/plans/2026-12-25-unified-scale-api-plan.md`（标题扩展为统一变换 API，状态改为已实施）；计划总表 P2-1/P2-2 与后续计划同步新计数。
+- **验证（单步运行，未跑整条 CI）**：定向 vitest 7 文件 165/165 通过（`scale` 12、`assert` 12、`dual-form-contract` 14、`pmi-transform` 23、`profile-plane-normal` 10、`common-ops` 43、`main-ops-oracle` 51）；`op-fault-injection-matrix.test.ts` 3/3 通过（顺带把远端新增的纯数据 op `segLine` 加入宽容语义清单，226 op × 3 注入无违规）；核心 `tsc --noEmit`、`lint-all.mjs`、inventory `--check`、translation pairing（22 对）、md wrap/link、script-face JSDoc、export JSDoc、doc-typecheck、api-surface snapshot `--check` 均通过。

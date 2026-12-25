@@ -76,17 +76,22 @@ describe('api per-op assert: 变换类', () => {
     expect(() => assertRotateParams({ angles: [0, 0, 90] })).not.toThrow()
   })
 
-  it('scale: factor 必填 number > 0；非数组 → E_ARGS_FORM 指向 scale3d（P6 §4.6）', () => {
+  it('scale: factor 支持正标量或正 vec3；center 必须为 vec3', () => {
     expect(() => assertScaleParams({})).toThrow(/scale\.factor/)
     expect(() => assertScaleParams({ factor: 0 })).toThrow(/scale\.factor/)
+    expect(() => assertScaleParams({ factor: -2 })).toThrow(/scale\.factor/)
     expect(() => assertScaleParams({ factor: 2 })).not.toThrow()
-    expect(() => assertScaleParams({ factor: [1, 2, 3] })).toThrow(/E_ARGS_FORM.*scale3d/)
+    expect(() => assertScaleParams({ factor: [1, 2, 3] })).not.toThrow()
+    expect(() => assertScaleParams({ factor: [1, 0, 3] })).toThrow(/scale\.factor/)
+    expect(() => assertScaleParams({ factor: [1, 2] })).toThrow(/scale\.factor/)
+    expect(() => assertScaleParams({ factor: 2, center: [1, 2] })).toThrow(/scale\.center/)
   })
 
-  it('scale3d: factor 定死 vec3；等比标量 → E_ARGS_FORM 指向 scale（P6 §4.6）', () => {
+  it('scale3d: factor 定死 vec3；等比标量 → E_SCALE3D_ARGS_FORM 指向 scale', () => {
     expect(() => assertScale3dParams({})).toThrow(/scale3d\.factor/)
     expect(() => assertScale3dParams({ factor: 2 })).toThrow(/E_ARGS_FORM.*scale/)
     expect(() => assertScale3dParams({ factor: [1, 2, 3] })).not.toThrow()
+    expect(() => assertScale3dParams({ factor: [1, -2, 3] })).toThrow(/scale3d\.factor/)
   })
 })
 

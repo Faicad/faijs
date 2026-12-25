@@ -693,7 +693,7 @@ export interface HostPorts {
 |---|---|
 | 创建类 | `box` `sphere` `cylinder` `cone` `wedge` `screw` `sdf` `sketch`（缺省出面；`as:'wire'` 出 1D 曲线） |
 | 1D 曲线 | `wire`（折线/闭合/平滑） `helix`（平台 `engines:['occt']`）——运行期 `kind` 解析为 `'wire'` / `'edge'`（§6.7） |
-| 变换类 | `place` `rotate` `applyMatrix`（旧 `translate` `rotate_euler` `scale` `scale3d` 已 deprecated） |
+| 变换类 | `translate` `rotate` `scale` `place` `applyMatrix`（旧 `rotate_euler` `scale3d` 已 deprecated）。分工：`translate` 纯平移；`rotate` 纯旋转；`scale` 纯缩放（标量或 `[x,y,z]`，`[s,s,s]` 归一为等比）；`place` 刚体 `T∘R` 放置、不含缩放；`applyMatrix` 全仿射兜底 |
 | 扫掠／放样 | `sweep` `loft`（平台 `engines:['occt']`）。`sweep(profile, spine, opts)` 是一次调用入口：先读脊柱事实（边类型、G0 折角、断裂、闭合），据此选 `single` / `miter` / `segments` / `closed`，把截面落到路径上，再对产物做判据（体积恒等式、端面法向、包围盒覆盖）。扫不出正确几何的脊柱在**扫之前**就用 `E_SPINE_*` 拒绝。`sweepRaw` 保留原始内核控制面，只判体积恒等式 |
 | 特征类 | `extrude` `revolve` `knurl` `chamfer` `fillet` `filletVariable` `shell` `draft` `thicken`（平台 `engines:['occt']`） |
 | 布尔 | `union` `subtract` `intersect`，外加纯别名 `fuse`（= `union`）与 `cut`（= `subtract`）——同一函数对象，没有第二套实现 |
@@ -806,9 +806,8 @@ export const myOp = defineOp({
 | | `fai_split` | `cad.split` |
 | | `copy` | `cad.clone` |
 | | `text` / `svgExtrude` / `dxfExtrude` | `cad.profile` + `cad.extrude` |
-| | `translate` | `cad.place({ position })` / `cad.applyMatrix` |
-| | `rotate_euler` | `cad.rotate`（分轴组合）/ `cad.applyMatrix` |
-| | `scale` / `scale3d` | `cad.applyMatrix` 缩放矩阵 |
+| | `rotate_euler` | `cad.rotate`（分轴组合）/ `cad.place`（四元数 + 位置）/ `cad.applyMatrix` |
+| | `scale3d` | `cad.scale(p, [x, y, z], { center })`（兼容别名） |
 | 保留（不废弃；编辑器专属，平台无等价结构/语义） | `fai_drill_tapper` | 明确保留；双串攻丝孔，继续由仓库测试与一致性用例覆盖 |
 | | `group` | 画布分组/时间线结构 op；纯几何复合体用 `cad.compound` |
 | | `assembly` | 成员 + 约束/关节求解与装配行为 |

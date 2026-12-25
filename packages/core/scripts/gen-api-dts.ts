@@ -115,38 +115,55 @@ const API_ENTRIES: Record<string, ApiEntry> = {
     note: 'usage: cad.import_step({path}) — platform STEP file import via host resolveFile (OCCT reader; non-solid allowed, C6)',
   },
 
-  // ── 变换类（DEPRECATED: 旧编辑器 transform；platform 用 place / rotate / applyMatrix） ──
+  // ── 变换类（正式：translate / rotate / scale / place / applyMatrix；DEPRECATED: rotate_euler / scale3d） ──
   translate: {
     inputs: 1,
-    params: '{ offset: [number, number, number] }',
+    args: 'shape: Shape, offset: [number, number, number]',
+    overloads: ['shape: Shape, params: { offset: [number, number, number] }'],
+    params: 'never',
     returns: 'Shape',
-    deprecated: '已废弃（编辑器兼容 op，待删除）：请改用 cad.place(shape, { position }) 或 cad.applyMatrix。',
+    note: 'pure translation; positional (dx, dy, dz) also accepted; ROTATION/SCALE are separate ops',
+  },
+  rotate: {
+    inputs: 1,
+    args: 'shape: Shape, angle: number, options?: { at?: [number, number, number]; axis?: [number, number, number] }',
+    params: 'never',
+    returns: 'Shape',
+    note: 'pure rotation: angle in radians about axis (default +Z) through at (default origin)',
   },
   rotate_euler: {
     inputs: 1,
     params: '{ angles: [number, number, number]; pivot?: [number, number, number] }',
     returns: 'Shape',
-    deprecated: '已废弃（编辑器兼容 op，待删除）：请改用 cad.rotate 分轴组合，或 cad.applyMatrix 合成旋转矩阵（含 pivot）。',
+    deprecated: '已废弃（编辑器兼容 op，待删除）：请改用 cad.rotate 分轴组合，或 cad.place（四元数 + 位置）与 cad.applyMatrix。',
   },
   scale: {
     inputs: 1,
-    args: 'shape: Shape, factor: number, options?: { center?: [number, number, number] }',
+    args: 'shape: Shape, factor: number | [number, number, number], options?: { center?: [number, number, number] }',
+    overloads: ['shape: Shape, params: { factor: number | [number, number, number]; center?: [number, number, number] }'],
     params: 'never',
     returns: 'Shape',
-    deprecated: '已废弃（编辑器兼容 op，待删除）：请改用 cad.applyMatrix 传入等比缩放矩阵（含 center 平移合成）。',
+    note: 'pure scaling: scalar = uniform, [x,y,z] = per-axis; [s,s,s] normalizes to uniform; positive factors only; center default origin',
   },
   scale3d: {
     inputs: 1,
     args: 'shape: Shape, factor: [number, number, number], options?: { center?: [number, number, number] }',
     params: 'never',
     returns: 'Shape',
-    deprecated: '已废弃（编辑器兼容 op，待删除）：请改用 cad.applyMatrix 传入三轴缩放矩阵（含 center 平移合成）。',
+    deprecated: '已废弃（兼容别名，待删除）：请改用 cad.scale(shape, [x, y, z], { center })。',
   },
   place: {
     inputs: 1,
     params: '{ position?: [number, number, number]; rotation?: [number, number, number, number] }',
     returns: 'Shape',
-    note: 'rigid placement: rotate (quaternion, about local origin) then translate; = FreeCAD Placement T∘R',
+    note: 'rigid placement only: rotate (quaternion [x,y,z,w], about local origin) then translate; = FreeCAD Placement T∘R; no scale (use applyMatrix for full affine)',
+  },
+  applyMatrix: {
+    inputs: 1,
+    args: 'shape: Shape, matrix: number[][] | number[]',
+    params: 'never',
+    returns: 'Shape',
+    note: 'full affine fallback: translate + rotate + scale + shear (4×4 or 3×4 row-major, or flat 16/12 row-major)',
   },
 
   // ── 阵列（规则对象） ──

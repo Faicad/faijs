@@ -110,7 +110,7 @@ const CASES: Case[] = [
   { name: 'torus', code: 'const p = cad.torus(20, 5)', category: 'parity' },
 
   // ── A. transform ──
-  // deprecated 的 translate / rotate_euler / scale / scale3d 已按规则移出对拍；平台等价能力由 rotate / place / applyMatrix 承担。
+  // 此 legacy 套件不收录变换类：rotate_euler / scale3d 为 deprecated；正式变换（translate/rotate/scale/place/applyMatrix）由 test/parity-engines/common-ops.test.ts 覆盖。
 
   // ── A. boolean ──
   {

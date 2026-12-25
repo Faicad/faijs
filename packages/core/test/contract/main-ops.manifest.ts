@@ -84,7 +84,7 @@ const CENTERED_SQUARE_PROFILE = `let f = cad.profile({ contours: [{"segments":[
  * 50 主力几何 op（唯一名字）。顺序即优先级：基础体 → 布尔 → 特征 → 阵列 → 变换 → 维护。
  */
 export const MAIN_OPS: readonly MainOpEntry[] = Object.freeze([
-  // ── 基础体（7）──
+  // ── 基础体（9）──
   {
     op: 'box', group: 'primitive',
     script: `let part = cad.box(10, 20, 30)`,
@@ -127,6 +127,18 @@ export const MAIN_OPS: readonly MainOpEntry[] = Object.freeze([
     oracle: `三角楔体 V=width·height·length/2=1500, c=(0,0,h/3)`,
     truth: truth(1500, undefined, v3(0, 0, 10 / 3)), characteristicSize: 27, surfaceKind: 'analytic', mr: ALL_MR,
   },
+  {
+    op: 'makeBaseBox', group: 'primitive',
+    script: `let part = cad.makeBaseBox(10, 20, 6)`,
+    oracle: `XY 矩形 [0,10]×[0,20] 沿 +Z 挤压 6：V=1200, A=760, c=(5,10,3)`,
+    truth: boxTruth(10, 20, 6, v3(5, 10, 3)), characteristicSize: 23, surfaceKind: 'analytic', mr: ALL_MR,
+  },
+  {
+    op: 'screw', group: 'primitive',
+    script: `let part = cad.screw({ spec: 'M10', length: 20, thread: 'none', head: 'none' })`,
+    oracle: `无螺纹无头光杆：r=5,h=20 圆柱（沿 Z 居中）V=500π, A=250π, c=(0,0,0)`,
+    truth: truth(500 * Math.PI, 250 * Math.PI, v3(0, 0, 0)), characteristicSize: 24, surfaceKind: 'analytic', mr: CURVED_MR,
+  },
 
   // ── 布尔（6）──
   {
@@ -166,7 +178,7 @@ export const MAIN_OPS: readonly MainOpEntry[] = Object.freeze([
     truth: boxTruth(10, 10, 10, v3(5, 5, 5)), characteristicSize: 20, surfaceKind: 'analytic', mr: ALL_MR,
   },
 
-  // ── 截面与特征（14）──
+  // ── 截面与特征（16）──
   {
     op: 'extrude', group: 'feature',
     script: PROFILE_RECT + `let part = cad.extrude(f, 6)`,
@@ -179,6 +191,13 @@ export const MAIN_OPS: readonly MainOpEntry[] = Object.freeze([
     oracle: `[2,6]×[0,4] 绕 X 轴整周：r=4,h=4 圆柱 V=64π, A=64π, c=(4,0,0)`,
     truth: truth(64 * Math.PI, 64 * Math.PI, v3(4, 0, 0)),
     characteristicSize: 14, surfaceKind: 'analytic', mr: CURVED_MR,
+  },
+  {
+    op: 'roof', group: 'feature',
+    script: `let w = cad.wire([[0,0,0],[10,0,0],[10,10,0],[0,10,0]], { closed: true })\nlet part = cad.roof(w)`,
+    oracle: `10×10 方形默认 45° 直骨架屋顶 = 四棱锥：h=5, V=500/3, A=100+100√2, c=(5,5,1.25)`,
+    truth: truth(500 / 3, 100 + 100 * Math.SQRT2, v3(5, 5, 1.25)),
+    characteristicSize: 16, surfaceKind: 'analytic', mr: ALL_MR,
   },
   {
     op: 'loft', group: 'feature',
@@ -304,7 +323,7 @@ let part = cad.boss(b, { profile: w, height: 3 })`,
     truth: truth(576, 624, v3(14, 3, 4)), characteristicSize: 30, surfaceKind: 'analytic', mr: ALL_MR,
   },
 
-  // ── 变换/复制（11）──
+  // ── 变换（9）──
   {
     op: 'mirror', group: 'transform',
     script: `let a = cad.box(8, 12, 10, { pnt: [0,0,0] })\nlet part = cad.mirror(a, { normal: [1,0,0] })`,
@@ -331,23 +350,10 @@ let part = cad.boss(b, { profile: w, height: 3 })`,
     characteristicSize: 21, surfaceKind: 'analytic', mr: ALL_MR,
   },
   {
-    op: 'rotate_euler', group: 'transform',
-    script: `let a = cad.box(8, 12, 10, { pnt: [1,2,3] })\nlet part = cad.rotate_euler(a, { angles: [0, 0, 0.6] })`,
-    oracle: `Euler (0,0,0.6) 与绕 Z 0.6rad 同解：V=960, A=592, c=Rz(0.6)·(5,8,8)`,
-    truth: boxTruth(8, 12, 10, v3(5 * Math.cos(0.6) - 8 * Math.sin(0.6), 5 * Math.sin(0.6) + 8 * Math.cos(0.6), 8)),
-    characteristicSize: 21, surfaceKind: 'analytic', mr: ALL_MR,
-  },
-  {
     op: 'scale', group: 'transform',
     script: `let a = cad.box(8, 12, 10, { pnt: [1,2,3] })\nlet part = cad.scale(a, { factor: 2, center: [1,0,0] })`,
     oracle: `绕 (1,0,0) 放大 2×：16×24×20 盒 V=7680, A=2368, c=(9,16,16)`,
     truth: boxTruth(16, 24, 20, v3(9, 16, 16)), characteristicSize: 36, surfaceKind: 'analytic', mr: ALL_MR,
-  },
-  {
-    op: 'scale3d', group: 'transform',
-    script: `let a = cad.box(8, 12, 10, { pnt: [1,2,3] })\nlet part = cad.scale3d(a, [2, 1.5, 0.5])`,
-    oracle: `各向异性缩放 (2,1.5,0.5)：16×18×5 盒 V=1440, A=916, c=(10,12,4)`,
-    truth: boxTruth(16, 18, 5, v3(10, 12, 4)), characteristicSize: 27, surfaceKind: 'analytic', mr: ALL_MR,
   },
   {
     op: 'place', group: 'transform',
@@ -373,14 +379,7 @@ let part = cad.boss(b, { profile: w, height: 3 })`,
     oracle: `深拷贝不改几何：V=6000, A=2200, c=(5,10,15)`,
     truth: boxTruth(10, 20, 30, v3(5, 10, 15)), characteristicSize: 38, surfaceKind: 'analytic', mr: ALL_MR,
   },
-  {
-    op: 'copy', group: 'transform',
-    script: `let a = cad.box(10, 20, 30)\nlet part = cad.copy(a)`,
-    oracle: `复制不改几何：V=6000, A=2200, c=(5,10,15)`,
-    truth: boxTruth(10, 20, 30, v3(5, 10, 15)), characteristicSize: 38, surfaceKind: 'analytic', mr: ALL_MR,
-  },
-
-  // ── 剖分/修复维护（6）──
+  // ── 剖分/修复维护（5）──
   {
     op: 'splitByPlane', group: 'maintenance',
     script: `let a = cad.box(20, 10, 10)\nlet r = cad.splitByPlane(a, { origin: [10,0,0], direction: [1,0,0] })\nlet part = r.positive`,

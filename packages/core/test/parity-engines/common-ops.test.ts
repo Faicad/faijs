@@ -10,15 +10,16 @@
  * 已知内核表示差异必须在用例 allowed 里逐项声明「OCCT 值 / smlib 值 / 原因」，
  * 不允许用放宽容差掩盖；新增未声明差异会直接变红。
  *
- * 覆盖范围（2026-12-25 去除废弃 op 后：42 例，涉及 40 个 common cad op）：
+ * 覆盖范围（2026-12-25 统一变换 API 后：41 例，涉及 42 个 common cad op）：
  * 基础体 box/cylinder/cone/sphere/torus/wedge/makeBaseBox；布尔 union/subtract/intersect/cut/fuse；
  * 修饰 fillet/shell/drill/pocket/boss；阵列 linearPattern/circularPattern/gridPattern/rectangularPattern/pattern；
- * 变换 mirror/mirrorJoin/rotate/place/alignTo/applyMatrix/clone/compound；
+ * 变换 translate/rotate/scale/place/applyMatrix/mirror/mirrorJoin/alignTo/clone/compound；
  * 扫描 extrude/revolve/loft/sweep；分割 splitByPlane。所有 op 均以 CAD_KERNEL_MAP 的 `common` 标签为准校验。
  *
  * 硬规则：所有 deprecated API 一律不进入本对拍矩阵（`defineOp.deprecated` 或
- * `DEPRECATED_OP_NAMES` 命中即失败）。`translate`/`rotate_euler`/`scale`/`scale3d`/`copy`/`fai_drill`
- * 已移除，其平台替代能力分别由 `place` / `applyMatrix` / `clone` / `drill` 承担。
+ * `DEPRECATED_OP_NAMES` 命中即失败）。当前排除 `rotate_euler`/`scale3d` 等 deprecated 名；
+ * `translate` 与统一 `scale` 是正式 API，参与对拍。`copy`/`fai_drill` 等旧名仍由
+ * `clone`/`drill` 等正式入口承担。
  */
 
 import { describe, expect, it } from 'vitest'
@@ -240,6 +241,21 @@ const CASES: readonly ParityCase[] = [
         reason: '镜像后两块不相交：OCCT 2-solid COMPOUND，smlib 单 solid 容器；体积/面积/质心/bbox 一致',
       },
     ],
+  },
+  {
+    id: 'translate 纯平移',
+    ops: ['box', 'translate'],
+    script: `let a = cad.box(10, 20, 30, { pnt: [${NON_ORIGIN_SHIFT.x}, ${NON_ORIGIN_SHIFT.y}, ${NON_ORIGIN_SHIFT.z}] })\nlet part = cad.translate(a, [1,2,3])\npart.keep()`,
+  },
+  {
+    id: 'scale 等比 + center',
+    ops: ['box', 'scale'],
+    script: 'let a = cad.box(8, 12, 10, { pnt: [1,2,3] })\nlet part = cad.scale(a, 2, { center: [1,0,0] })\npart.keep()',
+  },
+  {
+    id: 'scale 三轴向量',
+    ops: ['box', 'scale'],
+    script: 'let a = cad.box(8, 12, 10, { pnt: [1,2,3] })\nlet part = cad.scale(a, [2, 1.5, 0.5])\npart.keep()',
   },
   {
     id: 'rotate 非直角',
