@@ -158,7 +158,7 @@ describe('update 路径同样受门禁', () => {
     const rt = runtime()
     const a = await rt.execute(BASE)
     expect(a.failedAt ?? null).toBeNull()
-    const changed = BASE.replace('30 * DEGREE', '30')
+    const changed = BASE.replace('DEGREE(30)', '30')
     const r = await rt.update(BASE, changed)
     expect(r.failedAt ?? null).toBeNull()
     expect(r.infos.join('\n')).toContain('read in radian')
@@ -167,7 +167,7 @@ describe('update 路径同样受门禁', () => {
   it('把角度改成另一个带单位的值 → 正常增量执行且无警告', async () => {
     const rt = runtime()
     await rt.execute(BASE)
-    const changed = BASE.replace('30 * DEGREE', '60 * DEGREE')
+    const changed = BASE.replace('DEGREE(30)', 'DEGREE(60)')
     const result = await rt.update(BASE, changed)
     expect(result.failedAt ?? null).toBeNull()
     // BASE 里的 box 尺寸本身是裸数字（允许的写法），这里只关心角度槽不再报缺单位

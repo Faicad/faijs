@@ -31,7 +31,7 @@ const EXAMPLE_SNIPPETS: Record<string, string> = {
   'box-boolean': 'cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [-10 * MM, -10 * MM, -10 * MM] })',
   'drill-test': 'cad.cylinder(5 * MM, 20 * MM, { pnt: [0, 0, -10 * MM]',
   'text-engrave': "cad.text(part0, { text: 'HELLO'",
-  'transform-chain': 'cad.rotate(part0, DEGREE(30), { axis:[0,0,1] }',
+  'transform-chain': 'cad.rotate(part0, DEGREE(30), { axis: [0,0,1] }',
   'gear-demo': "gears.spurGear({ module: 2, teeth_number: 24",
 }
 
