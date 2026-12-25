@@ -65,12 +65,12 @@ describe('宿主注入命名空间：免 import 与显式 import 并存（interp
     expect(calls).toEqual([{ name: 'spin', angle: 180 }])
   })
 
-  it('未注册命名空间在解析期即被拒：foo.motion(...) 抛 SEC_FREE_IDENT（注册是必要条件）', async () => {
+  it('未注册命名空间在解析期即被拒：foo.motion(...) 抛 E_REFERENCE unknown identifier（注册是必要条件）', async () => {
     const calls: MotionCall[] = []
-    // 实测：未知命名空间不是运行期 failedAt，而是**解析/安全扫描期**抛 ParseError
-    // （`runtime.ts:991` 的 extractMetadata → security-scanner）。比执行期更早、更响亮。
+    // 实测：未知命名空间不是运行期 failedAt，而是**解析/元数据提取期**抛 ParseError
+    // （`runtime.ts:991` 的 extractMetadata）。比执行期更早、更响亮。
     await expect(mkRuntime(calls).execute("let j = foo.motion('wave', 90)")).rejects.toThrow(
-      /SEC_FREE_IDENT[\s\S]*unknown identifier "foo"/,
+      /unknown identifier "foo"/,
     )
     expect(calls).toEqual([])
   })

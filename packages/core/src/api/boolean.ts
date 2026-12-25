@@ -149,7 +149,10 @@ function expandBooleanToolContainers(inputs: Shape[], operation: BooleanOperatio
     } catch {
       solids = []
     }
-    if (solids.length === 0) {
+    if (solids.length <= 1) {
+      // A one-solid container is geometrically identical to that solid; keep the
+      // original handle instead of re-wrapping (re-wrapping triggers an extra
+      // eager tessellation and changes the tool identity for no semantic gain).
       out.push(s)
       continue
     }

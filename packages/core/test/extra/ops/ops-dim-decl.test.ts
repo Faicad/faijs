@@ -54,7 +54,7 @@ describe('fai_split dimension declaration (unit-system G3; §9.2 补齐)', () =>
 
 describe('op paramDims declarations (unit-system G3)', () => {
   it('box', () => {
-    expect(dualOpMetaOf(box)?.paramDims).toEqual({ width: 'length', depth: 'length', height: 'length', pnt: 'length', segments: 'plain' })
+    expect(dualOpMetaOf(box)?.paramDims).toEqual({ width: 'length', depth: 'length', height: 'length', pnt: 'length', from: 'length', to: 'length', segments: 'plain' })
   })
 
   it('sphere', () => {
@@ -62,7 +62,7 @@ describe('op paramDims declarations (unit-system G3)', () => {
   })
 
   it('cylinder', () => {
-    expect(dualOpMetaOf(cylinder)?.paramDims).toEqual({ radius: 'length', height: 'length', pnt: 'length', dir: 'plain', segments: 'plain' })
+    expect(dualOpMetaOf(cylinder)?.paramDims).toEqual({ radius: 'length', height: 'length', pnt: 'length', dir: 'plain', from: 'length', to: 'length', segments: 'plain' })
   })
 
   it('cone', () => {

@@ -252,6 +252,6 @@ describe('defineOp: dimension declaration surface (P26/unit-system D8)', () => {
 
   it('box op declares length dims (representative handwritten declaration)', () => {
     const meta = dualOpMetaOf(box)
-    expect(meta?.paramDims).toEqual({ width: 'length', depth: 'length', height: 'length', pnt: 'length', segments: 'plain' })
+    expect(meta?.paramDims).toEqual({ width: 'length', depth: 'length', height: 'length', pnt: 'length', from: 'length', to: 'length', segments: 'plain' })
   })
 })

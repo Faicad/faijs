@@ -157,7 +157,7 @@ const CASES: Case[] = [
   { kind: 'parity', name: '14 binary op in expr', code: 'let n = cad.box(1,1,1,{ pnt: [-0.5, -0.5, -0.5] }).volume + 1' },
   { kind: 'reject', name: '15 mixed one line op+plain', code: 'let a = cad.box(1,1,1, { pnt: [0, 0, 0] }); let z = 9', reason: /multiple statements on line 1.*one statement per line/ },
   { kind: 'reject', name: '16 top-level await stmt', code: 'await cad.box(1,1,1,{ pnt: [-0.5, -0.5, -0.5] })', reason: /bare expression statements not allowed/ },
-  { kind: 'reject', name: '17 function reads top-level var', code: 'let top = 5\nfunction f() { return top }\nlet r = f()', reason: /SEC_IDENT line 2: "top" is not allowed/ },
+  { kind: 'parity', name: '17 function reads top-level var (shadowed window alias allowed)', code: 'let top = 5\nfunction f() { return top }\nlet r = f()' },
   { kind: 'parity', name: '18 function uses ns', code: 'function f(d) { return cad.box(d,d,d,{ pnt: [-d / 2, -d / 2, -d / 2] }) }\nlet s = f(3)' },
   { kind: 'reject', name: '19 switch default first', code: 'let x = 2\nlet r = 0\nswitch (x) { default: r = -1\ncase 2: r = 2 }', reason: /switch statements are not allowed in faijs model code/ },
   { kind: 'reject', name: '20 try/catch', code: 'let e = 0\ntry { cad.nonexistent(1) } catch (err) { e = 1 }', reason: /try\/catch are not allowed in faijs model code/ },

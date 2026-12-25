@@ -167,7 +167,7 @@ describe('P2 草图链式 builder', () => {
       [
         'let sk = cad.beginSketch({ plane: "XY" })',
         'sk.rect({ w: 60, d: 40 })',
-        'let b = cad.extrude(sk, { amount: 10 })',
+        'let b = cad.extrude(sk, { length: 10 })',
       ].join('\n'),
     )
     expect(result.failedAt?.message ?? '').toContain('E_SKETCH_BUILDER_UNBUILT')

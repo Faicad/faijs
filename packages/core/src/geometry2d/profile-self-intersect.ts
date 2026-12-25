@@ -28,6 +28,16 @@ function endpoints(c: Curve2dObj): { start: [number, number]; end: [number, numb
 }
 
 const JOINT_TOL = 1e-6
+/**
+ * Relative joint fuzz for large-coordinate contours. Near-tangent adjacent
+ * joins (e.g. an arc end meeting a line almost tangentially) are ill-conditioned
+ * in the analytic line/circle solve: a ~1e-13 radius drift from the three-point
+ * arc reconstruction moves the computed crossing ~1e-5 mm past the true shared
+ * endpoint. The amplification scales with sqrt(machine epsilon) * coordinate
+ * magnitude, so a 1e-7 relative tolerance keeps that rounding noise classified
+ * as the shared joint while staying far below any real self-intersection.
+ */
+const JOINT_REL_TOL = 1e-7
 
 /**
  * Find the first self-intersection (crossing or overlap) in one closed contour.
@@ -43,12 +53,20 @@ export function findContourSelfIntersection(
 ): SelfIntersectIssue | null {
   const curves = bp.curves
   const n = curves.length
+  const ends = curves.map(endpoints)
+  let scale = 1
+  for (const e of ends) {
+    for (const q of [e.start, e.end]) {
+      scale = Math.max(scale, Math.abs(q[0]), Math.abs(q[1]))
+    }
+  }
+  const jointTol = Math.max(JOINT_TOL, JOINT_REL_TOL * scale)
   for (let i = 0; i < n; i++) {
     const a = curves[i]!
-    const ea = endpoints(a)
+    const ea = ends[i]!
     for (let j = i + 1; j < n; j++) {
       const b = curves[j]!
-      const eb = endpoints(b)
+      const eb = ends[j]!
       const adjacentNext = j === i + 1
       const adjacentWrap = i === 0 && j === n - 1
       const adjacent = adjacentNext || adjacentWrap
@@ -65,7 +83,7 @@ export function findContourSelfIntersection(
           // Adjacent segments share their joint endpoint; a two-segment closed
           // contour shares BOTH endpoints, so check every endpoint pair.
           const shared = [ea.start, ea.end, eb.start, eb.end]
-          const nearJoint = shared.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= JOINT_TOL)
+          const nearJoint = shared.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= jointTol)
           if (nearJoint) continue
         }
         return { contourIndex, segA: i, segB: j, point: p, overlap: false }

@@ -91,6 +91,12 @@ describe('io/zip — writeZipEntries', () => {
     const back = readZipEntries(writeZipEntries({ '1.txt': strToU8('one') }))
     expect(strFromU8(back.get('1.txt')!)).toBe('one')
   })
+
+  it('writes a deterministic fixed DOS timestamp (1980-01-01 00:00:00) instead of the wall clock', () => {
+    const bytes = writeZipEntries({ 'a.txt': strToU8('hello') })
+    // Local file header: offset 10 = mod time (2 bytes), offset 12 = mod date (2 bytes).
+    expect([...bytes.slice(10, 14)]).toEqual([0, 0, 0x21, 0])
+  })
 })
 
 describe('io/zip — async variants', () => {

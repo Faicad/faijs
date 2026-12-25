@@ -443,7 +443,7 @@ describe('contour output shape', () => {
     expect(contours).toHaveLength(1)
     expect(contours[0]!.closed).toBe(true)
     expect(contours[0]!.segments).toHaveLength(1)
-    expect(contours[0]!.segments[0]!.kind).toBe('arc')
+    expect(contours[0]!.segments[0]!.kind).toBe('centerAngleArc')
   })
 
   it('a four-line rectangle yields one closed contour of four line segments', () => {

@@ -141,7 +141,7 @@ describe('G5c 错误条件不相交：非 wire 不报 E_PROFILE_OPEN', () => {
       ),
     )
     // 面句柄不是闭合 wire；曲线闭合查询会抛，落进 COMPOUND_PROFILE_INVALID 分支。
-    expect(err.code).toBe('COMPOUND_PROFILE_INVALID')
+    expect(err.code).toBe('E_COMPOUND_PROFILE_INVALID')
     expect(err.message).toMatch(/closed wire/)
   }, 240_000)
 })

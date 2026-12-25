@@ -7,10 +7,11 @@
  * （10 叶盘：plate/rim/hub + 10 片真曲线 NURBS 截面叶片）。把盘体三段先融成基座
  * `nb = union(union(plate,rim),hubSolid)`（体积 194.7097），再**逐叶裸 fuse**：
  *
- * - 案例 A：`union(nb, blade6)` 内核给出 **−208.35**（反转壳）⇒ P0-2 体检命中，
- *   拆 compound 成员重算后得到正体积 **195.1762**，但内核 `isValid` 仍为 false；
- *   新契约下「恢复后仍非法」必须显式拒绝，抛 `E_BOOLEAN_INVALID_SHAPE`
- *   （不再把 isValid=false 的坏形状交给后续步骤）。
+ * - 案例 A：`union(nb, blade6)` 在当前 OCCT 构建下与案例 D 同形——内核给出
+ *   **0**（空壳，顶层 isValid=true 但无 solid 成员），拆 compound 成员重算仍体积
+ *   非正 ⇒ 抛 `E_BOOLEAN_SUSPECT`（显式失败；早期内核曾给 −208.35 反转壳并在
+ *   恢复后落到 isValid=false 的 `E_BOOLEAN_INVALID_SHAPE`，该错误码路径由
+ *   boolean-guard.test.ts 的注入用例独立覆盖）。
  * - 案例 D：`union(nb, blade9)` 内核给出 **0**（空壳，顶层 compound isValid=true 但
  *   无 solid 成员）⇒ 拆成员重算仍体积非正 ⇒ 抛 `E_BOOLEAN_SUSPECT`（显式失败）。
  * - 案例 C：`boolean([nb],[b6],'fuse',{glue:2})` 得 195.2289；再接
@@ -129,16 +130,15 @@ describe('叶片逐叶融合顺序回归（discs.stl 逆向件）', () => {
     nearRel(vol(r1, 'v_b9'), 0.550071, 0.01)
   })
 
-  it('案例 A：union(nb, blade6) 原始结果反转壳，恢复重算仍 isValid=false ⇒ 显式 E_BOOLEAN_INVALID_SHAPE', () => {
-    // 原始内核结果 −208.35 被体检拦截；拆 compound 重算可得正体积 195.1762，
-    // 但内核 isValid 仍为 false ⇒ P0-2 按契约拒绝交付坏形状。
+  it('案例 A：union(nb, blade6) 空壳且恢复重算仍非正 ⇒ 显式 E_BOOLEAN_SUSPECT', () => {
+    // 当前 OCCT 构建下原始结果与拆 compound 重算都得到 0（空壳）被体检拦截；
+    // 契约要求显式拒绝，不得把空壳/坏形状交给后续步骤。
     expect(r1.vols.has('v_bad')).toBe(false)
     const f = r1.failedAt
     expect(f).toBeDefined()
-    expect(f?.code).toBe('E_BOOLEAN_INVALID_SHAPE')
+    expect(f?.code).toBe('E_BOOLEAN_SUSPECT')
     expect(String(f?.expr ?? '')).toContain('bad')
-    expect(String(f?.message ?? '')).toContain('isValid=false')
-    expect(String(f?.message ?? '')).toMatch(/195\.176/)
+    expect(String(f?.message ?? '')).toMatch(/非正|空壳|反转壳/)
   })
 
   it('案例 B（对照）：hub∪rim 打底后 fuse blade6 正常——同一叶、换基座顺序即通过', () => {

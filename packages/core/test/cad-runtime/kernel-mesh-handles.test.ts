@@ -228,7 +228,7 @@ describe('cad.load handle branch', () => {
       async resolveByKey() { throw new Error('resolveByKey must not be called in handle mode') },
       async resolveFile() { return new ArrayBuffer(0) },
       async resolveUrl() { return new ArrayBuffer(0) },
-      async resolveModelSource() { return { kind: 'nativeFile', path: '/tmp/x.step', fileName: 'asm.step', format: 'stp' } },
+      async resolveModelSource() { return { kind: 'nativeFile', path: 'native-source/x.step', fileName: 'asm.step', format: 'stp' } },
     })
     const res = await rt.execute("const m = cad.load({ file: 'asm.step' })", { topology: 'off' })
     expect(res.failedAt).toBeUndefined()
@@ -263,7 +263,7 @@ describe('cad.load handle branch', () => {
       async resolveByKey() { throw new Error('resolveByKey must not be called in handle mode') },
       async resolveFile() { return new ArrayBuffer(0) },
       async resolveUrl() { return new ArrayBuffer(0) },
-      async resolveModelSource() { return { kind: 'nativeFile', path: '/tmp/x.step', fileName: 'asm.step', format: 'stp' } },
+      async resolveModelSource() { return { kind: 'nativeFile', path: 'native-source/x.step', fileName: 'asm.step', format: 'stp' } },
     })
     const res = await rt.execute("const m = cad.load({ file: 'asm.step' })", { topology: 'off' })
     expect(res.failedAt).toBeUndefined()
@@ -390,7 +390,7 @@ describe('retessellateHandles', () => {
       async resolveByKey() { throw new Error('no bytes expected') },
       async resolveFile() { return new ArrayBuffer(0) },
       async resolveUrl() { return new ArrayBuffer(0) },
-      async resolveModelSource() { return { kind: 'nativeFile', path: '/tmp/b.step', fileName: 'b.step', format: 'step' } },
+      async resolveModelSource() { return { kind: 'nativeFile', path: 'native-source/b.step', fileName: 'b.step', format: 'step' } },
     })
     const exec = await rt.execute("const p = cad.load({ file: 'b.step' })", { topology: 'off' })
     expect(exec.failedAt).toBeUndefined()

@@ -20,7 +20,7 @@ describe('extractContours: circle radius 字段双拼写（G6-2 留档）', () =
     expect(cs).toHaveLength(1)
     expect(cs[0].closed).toBe(true)
     expect(cs[0].segments).toHaveLength(1)
-    expect(cs[0].segments[0]).toMatchObject({ kind: 'arc', radius: 0.2 })
+    expect(cs[0].segments[0]).toMatchObject({ kind: 'centerAngleArc', radius: 0.2 })
   })
 
   it('canonical 拼写 r（codegen 发射形态，HC-SR04 Sketch008 现场）→ 1 个自闭合环', () => {
@@ -50,6 +50,6 @@ describe('extractContours: circle radius 字段双拼写（G6-2 留档）', () =
       { kind: 'line', x1: 0, y1: 0, x2: 1, y2: 0 } as never, // 开链，会被丢弃
     ])
     expect(cs).toHaveLength(1)
-    expect(cs[0].segments[0]).toMatchObject({ kind: 'arc', radius: 0.2 })
+    expect(cs[0].segments[0]).toMatchObject({ kind: 'centerAngleArc', radius: 0.2 })
   })
 })

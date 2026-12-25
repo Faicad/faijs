@@ -26,6 +26,15 @@ export type ZipLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 /** Default compression level used by the sync/async writers. */
 export const DEFAULT_ZIP_LEVEL: ZipLevel = 6
 
+/**
+ * Fixed DOS timestamp written into every entry (local 1980-01-01 00:00:00).
+ * fflate otherwise stamps `new Date()` per entry, so two identical exports
+ * straddling a 2-second DOS-time tick differ byte-for-byte (breaks byte-exact
+ * export equivalence and reproducibility). A fixed local Date keeps the DOS
+ * fields identical across calls and time zones.
+ */
+const DEFAULT_ZIP_MTIME = new Date(1980, 0, 1, 0, 0, 0)
+
 /** Read-side caps bounding what a single read materialises. */
 export interface ZipReadOptions {
   /** Max entry count; default `DEFAULT_MAX_ENTRIES` (9999). */
@@ -138,7 +147,7 @@ export function writeZipEntries(entries: EntryTable, opts?: ZipWriteOptions): Ui
   if (Object.keys(entries).length === 0) {
     throw new Error('zip write failed: empty entry table')
   }
-  return zipSync(entries, { level: opts?.level ?? DEFAULT_ZIP_LEVEL, comment: opts?.comment })
+  return zipSync(entries, { level: opts?.level ?? DEFAULT_ZIP_LEVEL, comment: opts?.comment, mtime: DEFAULT_ZIP_MTIME })
 }
 
 /** Async read: yields to the event loop between chunks (see plan §D8).
@@ -180,7 +189,7 @@ export function writeZipEntriesAsync(
     return Promise.reject(new Error('zip write failed: empty entry table'))
   }
   return new Promise((resolve, reject) => {
-    zip(entries, { level: opts?.level ?? DEFAULT_ZIP_LEVEL, comment: opts?.comment }, (err, out) => {
+    zip(entries, { level: opts?.level ?? DEFAULT_ZIP_LEVEL, comment: opts?.comment, mtime: DEFAULT_ZIP_MTIME }, (err, out) => {
       if (err) {
         reject(new Error(`zip write failed: ${err.message}`))
         return
