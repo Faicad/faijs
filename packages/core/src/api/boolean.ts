@@ -25,6 +25,7 @@ import { defineOp } from '../sdk'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import type { Provenance } from '../topology/naming/lineage'
 import type { BrepEvolutionKind, BrepHandle } from '../brep/engine/types'
+import type { EdgeSubShapeEvolution } from '../topology/evolution-types'
 import {
   booleanBrep as booleanOpBrep,
   runBooleanOpOnceForRecovery,
@@ -270,6 +271,7 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
   let resultSolid: BrepHandle
   let lastEvolution: Map<number, number[]> | undefined
   let lastHashEvolution: HashEvolution | undefined
+  let lastEdges: EdgeSubShapeEvolution | undefined
   let roleTable: ReadonlyMap<unknown, unknown> | undefined
 
   // 链式布尔：每步 target（累积结果）与下一个 tool 合流
@@ -363,6 +365,16 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
   // 只对 union：cut 的逐对 target/tool 语义（含已废弃的显式 clearance 兼容分支）、
   // intersect 的交域语义都依赖逐对关系，一次合并表达不了。
   if (op === 'fuse' && boolIdx.length >= 3) {
+    // occt：N 输入一次成组布尔走 `booleanOp`（与 `fuseAll` 同一 OCCT BOP 算法），
+    // 同时带回输入面/边演化；输入顺序与语句 inputs 一一对应时才挂演化。
+    const contiguous = boolIdx.every((v, idx) => v === idx) && boolIdx.length === inputs.length
+    if (canUseOcctGrouped() && contiguous) {
+      try {
+        return booleanOpBrep([inputs[0]!], inputs.slice(1), 'unite', {}, operation)
+      } catch {
+        // 降级回 fuseAll 链（保持既有可用性与几何，但无演化）
+      }
+    }
     try {
       const merged = kernel.fuseAll(boolIdx.map((i) => inputSolids[i]!)) as BrepHandle
       // 无面演化、无 roleTable：内核 fuseAll 不产演化表，造一张恒等映射就是假身份
@@ -443,6 +455,10 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
       resultSolid = r.result
       lastEvolution = r.faceEvolution
       lastHashEvolution = boolIdx.length === 2 ? r.hashEvolution : undefined
+      lastEdges =
+        boolIdx.length === 2 && boolIdx[0] === 0 && boolIdx[1] === 1 && guardedTool === undefined
+          ? r.edges
+          : undefined
       roleTable = r.roleTable
     } else {
       // 裸布尔降级路径：几何正确，但无面演化、无 roleTable 传播（如实降级，不伪造映射）。
@@ -512,7 +528,12 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
   return fromBrep(
     solidToShape(kernel, resultSolid),
     lastHashEvolution
-      ? { solid: resultSolid, faceEvolution: lastEvolution, evolutionSource: { hash: lastHashEvolution }, roleTable }
+      ? {
+          solid: resultSolid,
+          faceEvolution: lastEvolution,
+          evolutionSource: { hash: lastHashEvolution, ...(lastEdges !== undefined ? { edges: lastEdges } : {}) },
+          roleTable,
+        }
       : lastEvolution
         ? { solid: resultSolid, faceEvolution: lastEvolution, roleTable }
         : { solid: resultSolid, roleTable },

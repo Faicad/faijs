@@ -22,8 +22,9 @@
 
 import type { BrepHandle, BrepEvolutionData } from './engine/types'
 import type { BrepEngineApi } from './engine/primitives'
-import type { HashEvolution } from '../topology/evolution-types'
+import type { HashEvolution, EdgeSubShapeEvolution } from '../topology/evolution-types'
 export type { HashEvolution } from '../topology/evolution-types'
+import { decodeSubShapeEvolution } from './subshape-evolution'
 import { getOcctKernel, type ShapeHandle } from '../occt-kernel/occtKernel'
 import { toOcctJoinType, type OcctJoinName } from '../occt-kernel/join-type'
 // D3：cut/intersect 的新面判定分叉——occt/brepkit 的演化是权威 BOP 历史（hash 差集），
@@ -610,7 +611,13 @@ export function booleanWithRoleTable(
   tableA: ReadonlyMap<unknown, unknown>,
   tableB: ReadonlyMap<unknown, unknown>,
   outStmt: string,
-): { result: BrepHandle; faceEvolution: FaceEvolution; hashEvolution: HashEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
+): {
+  result: BrepHandle
+  faceEvolution: FaceEvolution
+  hashEvolution: HashEvolution
+  edges?: EdgeSubShapeEvolution
+  roleTable: ReadonlyMap<unknown, unknown>
+} {
   // D3 hash 透传：并集喂内核，A/B 两侧列表留给拆流（不再重复 subShapeHashes）。
   const { union: inputHashes, hashesA, hashesB } = getUnionFaceHashes(kernel, a, b)
   let evo: BrepEvolutionData
@@ -620,6 +627,19 @@ export function booleanWithRoleTable(
 
   const faceEvolution = decodeEvolution(kernel, evo, a, evo.result)
   const hashEvolution = decodeHashEvolution(evo)
+  // Edge-level evolution (inputs are kernel indices 0 = A, 1 = B). Skipped when the
+  // engine supplied no edge history at all, so non-occt paths pay nothing.
+  let edges: EdgeSubShapeEvolution | undefined
+  if (evo.edgeModifiedIndexed !== undefined || evo.edgeGeneratedIndexed !== undefined) {
+    try {
+      edges = decodeSubShapeEvolution(kernel, evo, [
+        { shape: a, inputIndex: 0 },
+        { shape: b, inputIndex: 1 },
+      ]).edges
+    } catch {
+      edges = undefined
+    }
+  }
 
   // A/B 拆流 → 各自传播 → 合表（§3.4）
   const { a: evoA, b: evoB } = splitHashEvolutionByOrigin(evo, hashesA, hashesB)
@@ -698,7 +718,13 @@ export function booleanWithRoleTable(
     registerCutNewFacesByGeom(kernel, op, a, b, evo.result, merged, outStmt)
   }
 
-  return { result: evo.result, faceEvolution, hashEvolution, roleTable: refreshRoleGeomKeys(kernel, evo.result, merged, touched) }
+  return {
+    result: evo.result,
+    faceEvolution,
+    hashEvolution,
+    ...(edges !== undefined ? { edges } : {}),
+    roleTable: refreshRoleGeomKeys(kernel, evo.result, merged, touched),
+  }
 }
 
 /** 收集若干演化的「触及集」：全部 modified 输出面 hash（结果侧）并集，D3 hash 定向刷新用。 */

@@ -200,6 +200,13 @@ paramDims?: Record<string, DimDecl>
    * （那种声明被否掉过，见 docs/api-contract.md §7），只是"输入维度"断言。
    */
   needsSolid?: boolean
+  /**
+   * Optional explicit geometry-input collection (default: top-level
+   * `args.filter(isGeometryInput)`). Ops whose operand shapes live inside arrays
+   * or an object bundle (e.g. `cad.boolean([a], [b, c], 'subtract')`) override
+   * this so lineage and evolution snapshots see the real operands in kernel order.
+   */
+  collectInputs?: (callArgs: readonly unknown[]) => Shape[]
 }
 
 /** Implementation set (at least one of mesh/brep is required, D1/D1b); options are siblings of the implementations. */
@@ -244,6 +251,8 @@ paramDims?: Record<string, DimDecl>
   deprecated?: string
   /** 输入必须是实体（镜像 DualOpOptions.needsSolid）：面/线框入参在实现前被拒。 */
   needsSolid?: boolean
+  /** Explicit geometry-input collector (mirrors DualOpOptions.collectInputs). */
+  collectInputs?: (callArgs: readonly unknown[]) => Shape[]
 }
 
 /** Property key carrying DualOpMeta on wrapped functions. */
@@ -582,6 +591,7 @@ export function defineOp<A extends unknown[]>(
     pmiRemap: decl.pmiRemap,
     deprecated: decl.deprecated,
     needsSolid: decl.needsSolid,
+    collectInputs: decl.collectInputs,
   }
 
   // Every cad member carries an explicit kernel tag: explicit declaration wins,
@@ -628,7 +638,11 @@ export function defineOp<A extends unknown[]>(
     // read, same nature as hasBrep — decided before the implementation runs).
     // Compat: bare ManifoldMeshData args (host geoToManifoldMesh output) are
     // geometry inputs too — old form passed [input] so they reached the mesh path.
-    const inputs = (callArgs as unknown[]).filter(isGeometryInput) as Shape[]
+    const inputs = (
+      meta.collectInputs
+        ? meta.collectInputs(callArgs as unknown[])
+        : (callArgs as unknown[]).filter(isGeometryInput)
+    ) as Shape[]
     // 闸二（方案 2026-12-14-common-sense-gaps §5.3）：内核边界的 non-finite 守门。
     // NaN / Infinity 进 OCCT 不会报错，而是让布尔/变换进入不可终止状态、挂死进程
     // ——用户看到"机器卡了"而不是"参数写错了"。所以在**任何实现之前**统一扫一遍

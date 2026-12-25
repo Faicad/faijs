@@ -164,6 +164,12 @@ defineOp({
 })
 // @ts-expect-error defineOp 缺少必填的 brep 实现槽
 defineOp({ name: 'missingBrepSlot' })
+defineOp({
+  name: 'testCollectInputsAllowed',
+  naming: { kind: 'unmodeled', reason: 'test' },
+  collectInputs: () => [],
+  brep: () => ({ solid: 1 as unknown as BrepHandle }),
+})
 
 // ── 6. *Deg / *Rad XOR 联合类型契约（对齐 resolveAnglePair 的 E_ANGLE_UNIT_CONFLICT）──
 

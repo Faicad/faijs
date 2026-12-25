@@ -24,10 +24,12 @@
  */
 
 import type { Shape } from '../../shape/types'
-import type { BrepHandle } from '../../brep/engine/types'
+import type { BrepHandle, BrepEvolutionData } from '../../brep/engine/types'
+import { BREP_HASH_BOUND } from '../../brep/engine/types'
 import { solidToShape } from '../../brep/brep-ops'
+import { decodeSubShapeEvolution } from '../../brep/subshape-evolution'
 import { getOcctBrepApi } from '../../brep/handle-bridge'
-import { brepOf, fromBrep } from '../../shape'
+import { brepOf, fromBrep, isShape } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
@@ -276,12 +278,42 @@ function booleanBrepCore(
 }
 
 /**
+ * Collect the real boolean operands from `cad.boolean(args, tools, kind, options)`
+ * (and the `{ base, tools }` bundle form) in kernel input order: args then tools.
+ * Used by defineOp for lineage/evolution input attribution.
+ */
+function collectBooleanInputs(callArgs: readonly unknown[]): Shape[] {
+  const out: Shape[] = []
+  const add = (v: unknown): void => {
+    if (isShape(v)) {
+      out.push(v)
+      return
+    }
+    if (Array.isArray(v)) {
+      for (const item of v) add(item)
+      return
+    }
+    if (v !== null && typeof v === 'object') {
+      const o = v as Record<string, unknown>
+      if ('base' in o) add(o.base)
+      if (Array.isArray(o.tools)) add(o.tools)
+      if (Array.isArray(o.shapes)) add(o.shapes)
+    }
+  }
+  for (const a of callArgs) add(a)
+  return out
+}
+
+/**
  * 实际下发 occt 原生 booleanOp（args[0] 作 arg，其余作 tool）——**无体检**。
  *
  * 单独拆出是为了让「恢复重算」走同一条路径（含贴面减除防护）：恢复不是另写一份
  * 简化版布尔，而是拿拆解后的输入原样再算一次。
+ *
+ * `withEvolution`：仅主尝试开启（恢复重算传入的 shapes 已是变换后的中间输入，
+ * 与语句级 inputs 不再一一对应，按既有纪律降级为无演化，既不伪造身份也不误导）。
  */
-function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanOptions): Shape {
+function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanOptions, withEvolution = true): Shape {
   const handles = shapes.map((s, i) => {
     if (!s) throw faijsError('E_BOOLEAN_MISSING_ARG', `input[${i}] is empty`)
     return handleOf(s, 'BOOLEAN', `input[${i}]`)
@@ -327,15 +359,54 @@ function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanO
     if (kept.length === 0) return shapes[0]!
     effectiveHandles = [base, ...kept]
   }
+  // Evolution: unchanged handles (no clearance guard, no skipped zero-volume
+  // tools) map 1:1 to shapes in kernel input order (args then tools).
+  let evolutionInputs: BrepHandle[] | undefined
+  const inputFaceHashes: number[] = []
+  if (
+    withEvolution &&
+    owned.length === 0 &&
+    effectiveHandles.length === shapes.length &&
+    effectiveHandles.every((h, i) => h === handles[i])
+  ) {
+    const api = getOcctBrepApi()
+    try {
+      for (const h of effectiveHandles) {
+        inputFaceHashes.push(...api.subShapeHashes(h, 'face', BREP_HASH_BOUND))
+      }
+      evolutionInputs = effectiveHandles
+    } catch {
+      evolutionInputs = undefined
+    }
+  }
+  const kernelOptionsWithHashes = evolutionInputs !== undefined
+    ? { ...kernelOptions, inputFaceHashes, hashUpperBound: BREP_HASH_BOUND }
+    : kernelOptions
   try {
     const data = getOcctKernel().booleanOp(
       KIND_CODE[kind] as never,
       [effectiveHandles[0]!] as never[],
       effectiveHandles.slice(1) as never[],
-      kernelOptions as never,
+      kernelOptionsWithHashes as never,
     )
     const handle = data.result as unknown as BrepHandle
-    return fromBrep(solidToShape(getOcctBrepApi(), handle), { solid: handle })
+    let evolutionSource: { hash: ReturnType<typeof decodeSubShapeEvolution>['hash']; edges: ReturnType<typeof decodeSubShapeEvolution>['edges'] } | undefined
+    if (evolutionInputs !== undefined) {
+      try {
+        const decoded = decodeSubShapeEvolution(
+          getOcctBrepApi(),
+          data as unknown as BrepEvolutionData,
+          evolutionInputs.map((h, i) => ({ shape: h, inputIndex: i })),
+        )
+        evolutionSource = { hash: decoded.hash, edges: decoded.edges }
+      } catch {
+        evolutionSource = undefined
+      }
+    }
+    return fromBrep(solidToShape(getOcctBrepApi(), handle), {
+      solid: handle,
+      ...(evolutionSource !== undefined ? { evolutionSource } : {}),
+    })
   } finally {
     for (const h of owned) {
       try { getOcctBrepApi().release(h) } catch { /* 已释放 */ }
@@ -393,7 +464,7 @@ export function runBooleanOpOnceForRecovery(
   kind: BooleanKind,
   options?: BooleanOptions,
 ): Shape {
-  return runBooleanOpOnce(shapes, kind, kernelOptionsForRecovery(options) as BooleanOptions)
+  return runBooleanOpOnce(shapes, kind, kernelOptionsForRecovery(options) as BooleanOptions, false)
 }
 
 /**
@@ -408,12 +479,13 @@ function callBooleanOp(shapes: Shape[], kind: BooleanKind, options?: BooleanOpti
     op: `boolean/${kind}`,
     kind,
     inputs: shapes,
-    rerun: (s) => runBooleanOpOnce(s, kind, options),
+    rerun: (s) => runBooleanOpOnce(s, kind, options, s === shapes),
     grouped: (s, k, fuzzyValue) =>
       runBooleanOpOnce(
         s,
         k,
         kernelOptionsForRecovery(options as RecoveryBooleanOptions | undefined, fuzzyValue) as BooleanOptions,
+        false,
       ),
     autoFuzzy: options?.fuzzyValue === undefined && options?.glue === undefined,
   })
@@ -482,6 +554,7 @@ export const boolean = defineOp({
     return out
   },
   engines: ['occt'],
+  collectInputs: collectBooleanInputs,
   naming: {
     kind: 'unmodeled',
     reason: 'booleanOp returns flat face-hash lists, not an input-face to result-face map',
