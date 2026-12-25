@@ -1,19 +1,16 @@
 import { defineConfig } from '@playwright/test'
 
+const cdnEnabled = process.env.FAICAD_E2E_CDN === '1'
+
 /**
- * Preview-mode e2e config.
- *
- * Builds the demo, serves `dist/` via `vite preview`, and verifies the CDN
- * loading path: three / manifold-3d / occt-wasm and their transitive closure
- * are resolved from jsdelivr at runtime through the importmap in index.html.
- *
- * Browser settings mirror playwright.config.ts (headless SwiftShader WebGL).
- * Never reuses an existing server — this config must always run against the
- * freshly built preview output, not the dev server.
+ * Preview-mode e2e config. Runs only when FAICAD_E2E_CDN=1 (network-capable
+ * runner): the spec downloads three/manifold/occt-wasm from jsdelivr, so it
+ * is isolated from the default test budget and has no static test.skip.
  */
 export default defineConfig({
   testDir: './e2e',
   testMatch: ['**/preview-cdn.spec.ts'],
+  testIgnore: cdnEnabled ? [] : ['**/preview-cdn.spec.ts'],
   timeout: 120_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,

@@ -10,9 +10,9 @@
  * - Constraints are handled: deleted geometry's constraints are removed;
  *   split/replaced geometry's constraints are migrated.
  * - Geometric computations that can be done with 2D analytic geometry (line
- *   fillet, chamfer, arc offset) are implemented directly. Operations that
- *   require the kernel (ellipse/bspline offset, line-arc fillet) are stubbed
- *   with `// KERNEL:` comments.
+ *   fillet, line-arc/circle fillet, chamfer, arc offset) are implemented
+ *   directly. Operations that require the kernel (ellipse/bspline offset)
+ *   are stubbed with `// KERNEL:` comments.
  */
 
 import type { SketchConstraint, SketchGeom, SketchInput } from './canonical.js'
@@ -339,35 +339,170 @@ export function mergeSketch(input: SketchInput, other: SketchInput): EditResult 
   return { input: { geoms: newGeoms, constraints: [...(input.constraints ?? []), ...remapped], groups: input.groups }, addedGeoms: other.geoms.map((_, i) => offset + i), removedGeoms: [], addedConstraints: remapped }
 }
 
+/** Normalise angle to (-π, π]. */
+function wrapAngle(a: number): number {
+  while (a <= -Math.PI) a += 2 * Math.PI
+  while (a > Math.PI) a -= 2 * Math.PI
+  return a
+}
+
+/** Angular distance from `ang` to an arc's sweep (0 when inside the sweep). */
+function angleDistanceToArc(ang: number, arc: { a0: number; a1: number; ccw?: boolean }): number {
+  const sweepRaw = arc.ccw === false
+    ? wrapAngle(arc.a1 - arc.a0) > 0 ? wrapAngle(arc.a1 - arc.a0) - 2 * Math.PI : wrapAngle(arc.a1 - arc.a0)
+    : wrapAngle(arc.a1 - arc.a0) < 0 ? wrapAngle(arc.a1 - arc.a0) + 2 * Math.PI : wrapAngle(arc.a1 - arc.a0)
+  // Accept either orientation if ccw is omitted.
+  const rel = wrapAngle(ang - arc.a0)
+  const absSweep = Math.abs(sweepRaw) || 2 * Math.PI
+  const dir = arc.ccw === false || sweepRaw < 0 ? -1 : 1
+  const t = dir > 0 ? (rel < 0 ? rel + 2 * Math.PI : rel) : (rel > 0 ? rel - 2 * Math.PI : rel)
+  if (Math.abs(t) <= absSweep) return 0
+  return Math.min(Math.abs(t), Math.abs(Math.abs(t) - 2 * Math.PI)) * 1
+}
+
 /**
- * Fillet (round) the corner between two lines.
+ * Analytic line-arc / line-circle fillet. Returns the fillet arc plus the
+ * trimmed line (and trimmed arc when applicable). The fillet centre lies on
+ * an offset line at distance r from the line and on a circle concentric with
+ * the curve of radius R+r (external tangency) or |R-r| (internal tangency).
+ */
+function filletLineCurve(
+  line: Extract<SketchGeom, { kind: 'line' }>,
+  curve: Extract<SketchGeom, { kind: 'arc' | 'circle' }>,
+  r: number,
+): { arc: Extract<SketchGeom, { kind: 'arc' }>; line: Extract<SketchGeom, { kind: 'line' }>; curve: SketchGeom; lineAtStart: boolean; curveAtStart: boolean; tangentPoint: Pt2; curvePoint: Pt2 } | undefined {
+  const dx = line.x2 - line.x1
+  const dy = line.y2 - line.y1
+  const len = Math.hypot(dx, dy)
+  if (len < 1e-12) return undefined
+  const ux = dx / len
+  const uy = dy / len
+  const nx = -uy
+  const ny = ux
+  const C = { x: curve.cx, y: curve.cy }
+  const R = curve.r
+  const D = R + r
+  if (R < 1e-9 || Math.abs(R - r) < 1e-9) return undefined
+
+  let best: { score: number; O: Pt2; T: Pt2; Q: Pt2; tLine: number; distC: number } | undefined
+  for (const tangency of [D, Math.abs(R - r)]) {
+    const sign = tangency === D ? 1 : -1
+    for (const side of [1, -1]) {
+      // |p1 + t*u + side*r*n - C|^2 = tangency^2
+      const px = line.x1 + side * r * nx - C.x
+      const py = line.y1 + side * r * ny - C.y
+      const b = 2 * (px * ux + py * uy)
+      const c = px * px + py * py - tangency * tangency
+      const disc = b * b - 4 * c
+      if (disc < -1e-9) continue
+      const sq = Math.sqrt(Math.max(0, disc))
+      for (const t of [(-b - sq) / 2, (-b + sq) / 2]) {
+        const O = { x: line.x1 + side * r * nx + t * ux, y: line.y1 + side * r * ny + t * uy }
+        const vx = O.x - C.x
+        const vy = O.y - C.y
+        const vlen = Math.hypot(vx, vy)
+        if (vlen < 1e-9) continue
+        const Q = { x: C.x + (vx / vlen) * R, y: C.y + (vy / vlen) * R }
+        const T = { x: line.x1 + t * ux, y: line.y1 + t * uy }
+        // Score: how far the tangent points fall outside the actual segments.
+        const outsideLine = t < 0 ? -t : t > len ? t - len : 0
+        let outsideCurve = 0
+        if (curve.kind === 'arc') {
+          const qa = Math.atan2(Q.y - C.y, Q.x - C.x)
+          outsideCurve = angleDistanceToArc(qa, curve)
+        }
+        // Prefer the internal-tangency branch only when it stays close.
+        const score = outsideLine + outsideCurve * Math.abs(R - r) + Math.abs(tangency - D) * 0.01
+        if (!best || score < best.score) best = { score, O, T, Q, tLine: t, distC: sign }
+      }
+    }
+  }
+  if (!best) return undefined
+  const { O, T, Q, tLine } = best
+  const aT = Math.atan2(T.y - O.y, T.x - O.x)
+  const aQ = Math.atan2(Q.y - O.y, Q.x - O.x)
+  const diff = wrapAngle(aQ - aT)
+  const ccw = diff > 0
+  const arc: Extract<SketchGeom, { kind: 'arc' }> = { kind: 'arc', cx: O.x, cy: O.y, r, a0: aT, a1: aQ, ccw }
+  const newLine: Extract<SketchGeom, { kind: 'line' }> = { ...line }
+  const lineAtStart = tLine < len / 2
+  if (lineAtStart) { newLine.x1 = T.x; newLine.y1 = T.y }
+  else { newLine.x2 = T.x; newLine.y2 = T.y }
+
+  let newCurve: SketchGeom = curve
+  let curveAtStart = false
+  if (curve.kind === 'arc') {
+    const qa = Math.atan2(Q.y - C.y, Q.x - C.x)
+    const dStart = Math.abs(wrapAngle(qa - curve.a0))
+    const dEnd = Math.abs(wrapAngle(qa - curve.a1))
+    curveAtStart = dStart <= dEnd
+    newCurve = curveAtStart ? { ...curve, a0: qa } : { ...curve, a1: qa }
+  }
+  return { arc, line: newLine, curve: newCurve, lineAtStart, curveAtStart, tangentPoint: T, curvePoint: Q }
+}
+
+/**
+ * Fillet (round) the corner between two lines or a line and a circle/arc.
  *
- * Computes the tangent arc that rounds the corner where two lines meet
- * (or would meet if extended). The arc is tangent to both lines, with the
- * given radius. When `trim` is true (default), the original lines are
+ * Computes the tangent arc that rounds the corner where the geoms meet
+ * (or would meet if extended). The arc is tangent to both curves, with the
+ * given radius. When `trim` is true (default), the original curves are
  * shortened to end at the tangent points.
  *
- * For line-line fillet this is pure 2D analytic geometry — no kernel needed.
- * Fillet between a line and an arc (or arc-arc) requires kernel tangent
- * computation and is left as a KERNEL stub.
+ * This is pure 2D analytic geometry — no kernel needed.
  *
  * @param input - the sketch input to edit (not mutated).
- * @param params - { a, b: line indices, radius, trim }.
- * @returns the edit result: added arc + coincident constraints; lines trimmed.
+ * @param params - { a, b: geometry indices, radius, trim }.
+ * @returns the edit result: added arc + coincident constraints; curves trimmed.
  */
 export function filletSketch(input: SketchInput, params: { a: number; b: number; radius: number; trim?: boolean }): EditResult {
   const ga = input.geoms[params.a]
   const gb = input.geoms[params.b]
   if (!ga || !gb) return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
 
-  // KERNEL: fillet between non-line geoms (arc/ellipse/bspline) requires
-  // OCCT tangent computation. Only line-line is implemented analytically.
+  const r = params.radius
+  if (r <= 0) return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
+  const trim = params.trim !== false
+
+  // Line–arc / line–circle fillet (analytic).
+  if ((ga.kind === 'line' && (gb.kind === 'arc' || gb.kind === 'circle')) ||
+      (gb.kind === 'line' && (ga.kind === 'arc' || ga.kind === 'circle'))) {
+    const lineIdx = ga.kind === 'line' ? params.a : params.b
+    const curveIdx = ga.kind === 'line' ? params.b : params.a
+    const line = input.geoms[lineIdx]
+    const curve = input.geoms[curveIdx]
+    if (line.kind !== 'line' || (curve.kind !== 'arc' && curve.kind !== 'circle')) {
+      return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
+    }
+    const f = filletLineCurve(line, curve, r)
+    if (!f) return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
+    const newGeoms = [...input.geoms]
+    if (trim) {
+      newGeoms[lineIdx] = f.line
+      newGeoms[curveIdx] = f.curve
+    }
+    newGeoms.push(f.arc)
+    const arcIdx = newGeoms.length - 1
+    const lineAt = f.lineAtStart ? 'start' : 'end'
+    const added: SketchConstraint[] = [
+      { kind: 'coincident', a: { index: lineIdx, at: lineAt }, b: { index: arcIdx, at: 'start' } },
+    ]
+    if (curve.kind === 'arc') {
+      added.push({ kind: 'coincident', a: { index: curveIdx, at: f.curveAtStart ? 'start' : 'end' }, b: { index: arcIdx, at: 'end' } })
+    } else {
+      added.push({ kind: 'tangent', a: { index: arcIdx }, b: { index: curveIdx } })
+    }
+    return {
+      input: { geoms: newGeoms, constraints: [...(input.constraints ?? []), ...added], groups: input.groups },
+      addedGeoms: [arcIdx],
+      removedGeoms: [],
+      addedConstraints: added,
+    }
+  }
+
   if (ga.kind !== 'line' || gb.kind !== 'line') {
     return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
   }
-
-  const r = params.radius
-  if (r <= 0) return { input, addedGeoms: [], removedGeoms: [], addedConstraints: [] }
 
   // Direction vectors of each line (unit).
   const dax = ga.x2 - ga.x1, day = ga.y2 - ga.y1
@@ -447,7 +582,6 @@ export function filletSketch(input: SketchInput, params: { a: number; b: number;
 
   // Build the new geometry.
   const newGeoms = [...input.geoms]
-  const trim = params.trim !== false
 
   // Tangent point refs for constraints (reassigned in trim block).
   let aEndRef: { at: 'end' | 'start' } = { at: aNearIs1 ? 'start' : 'end' }

@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "note": "Cross-repo host-contract ledger (P2-4 B5). Pure host tests (FCStd/TNP/expression/GUI) are tracked here with owner + reviewBy instead of staying as empty it.skip shells in this repo. When a test lands and passes in the target repo, point hostTestPath at the real test file and set status to ported-in-host before archiving.",
+  "entries": [
+    {
+      "sourceTest": "TestSketcherSolver.testRemovedExternalGeometryReference",
+      "faijsCase": "testRemovedExternalGeometryReference",
+      "targetRepo": "faijs-freecad",
+      "reason": "Requires PartDesign::Body + Pad + Hole + external geometry reference; TNP host pipeline.",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "TestSketcherSolver.testSaveLoadWithExternalGeometryReference",
+      "faijsCase": "testSaveLoadWithExternalGeometryReference",
+      "targetRepo": "faijs-freecad",
+      "reason": "Requires PartDesign::Body + Pad, FCStd save/load cycle and element-map persistence across save/load.",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "TestSketcherSolver.testTNPExternalGeometryStored",
+      "faijsCase": "testTNPExternalGeometryStored",
+      "targetRepo": "faijs-freecad",
+      "reason": "Requires FCStd XML content inspection + external geometry TNP storage.",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "TestSketcherSolver.testConstructionToggleTNP",
+      "faijsCase": "testConstructionToggleTNP",
+      "targetRepo": "faijs-freecad",
+      "reason": "Requires PartDesign::Pad + sketch attachment to pad face + construction toggle TNP.",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "TestSketcherSolver.testIssue3245",
+      "faijsCase": "testIssue3245",
+      "targetRepo": "faijs-freecad",
+      "reason": "FreeCAD expression engine binding/cleanup host behavior (faijs uses JS expressions, D13).",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "TestSketcherSolver.testIssue3245_2",
+      "faijsCase": "testIssue3245_2",
+      "targetRepo": "faijs-freecad",
+      "reason": "FreeCAD expression-driven constraints + expression engine cleanup host behavior.",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "TestSketchExpression.testConstraintWithExpression",
+      "faijsCase": "testConstraintWithExpression",
+      "targetRepo": "faijs-freecad",
+      "reason": "FreeCAD expression engine binding and circular-reference detection (faijs uses JS expressions, D13).",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "TestPlacementUpdate.test_attachment_offset_updates_in_edit_mode",
+      "faijsCase": "test_attachment_offset_updates_in_edit_mode",
+      "targetRepo": "app_faicad",
+      "reason": "Requires FreeCADGui ActiveDocument.setEdit + EditingTransform (GUI host contract).",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "TestPlacementUpdate.test_multiple_attachment_offset_updates",
+      "faijsCase": "test_multiple_attachment_offset_updates",
+      "targetRepo": "app_faicad",
+      "reason": "GUI-layer sketch placement update during edit mode.",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "TestPlacementUpdate.test_no_update_when_not_editing",
+      "faijsCase": "test_no_update_when_not_editing",
+      "targetRepo": "app_faicad",
+      "reason": "GUI-layer sketch placement update during edit mode.",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "TestPlacementUpdate.test_unattached_sketch_placement_updates",
+      "faijsCase": "test_unattached_sketch_placement_updates",
+      "targetRepo": "app_faicad",
+      "reason": "GUI-layer sketch placement update during edit mode.",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "TestSketchValidateCoincidents.testDeleteConstraintsToExternalCase",
+      "faijsCase": "testDeleteConstraintsToExternalCase",
+      "targetRepo": "faijs-freecad",
+      "reason": "Requires Part::Box external geometry source + delConstraintsToExternal host API.",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "TestSketchValidateCoincidents.testExternalGeoDeletion",
+      "faijsCase": "testExternalGeoDeletion",
+      "targetRepo": "faijs-freecad",
+      "reason": "Requires PartDesign::Body with two sketches, external geometry reference deletion and persistence.",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "extrude-backward-boolean-brepkit-regression::对照：双向拉伸后对新 box 布尔",
+      "faijsCase": "对照：双向拉伸后对新 box 布尔（part0 是否独立掉链）",
+      "targetRepo": "brepkit",
+      "reason": "Deprecated brepkit kernel cross-type handle collision regression (part0 parsed as face). Decision pending: retire brepkit or add JS-side handle generation isolation; must not be rewritten as it.fails.",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/analysis/2026-09-04-p23-cad-face-offset-vitest-hang.md",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    },
+    {
+      "sourceTest": "brepkitKernel::draft / defeature 返回可用实体且体积不超过原体",
+      "faijsCase": "draft / defeature 返回可用实体且体积不超过原体",
+      "targetRepo": "brepkit",
+      "reason": "Deprecated brepkit kernel draft on box face parallel to neutral plane throws; kernel geometry development paused.",
+      "owner": "faijs-maintainers",
+      "hostTestPath": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6",
+      "status": "pending-host",
+      "reviewBy": "2027-03-31",
+      "planRef": "docs/plans/2026-12-23-test-and-quality-system-improvement-plan.md#p0-6"
+    }
+  ]
+}

@@ -30,6 +30,9 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createRuntime, registerOcctBrepEngine, createApiNamespace } from '@faicad/faijs'
 import { createNodePorts } from '@faicad/faijs/node'
 import { asPartName } from '@faicad/faijs/identity'
@@ -156,26 +159,27 @@ describe('② D11 双形态：位置形态与对象形态归一到同一实现',
 })
 
 describe('③ 生成脚本面 op 在 .faijs 中执行', () => {
-  // TODO(cad.offset-vitest-hang): `cad.offset` 在 vitest 环境下同步阻塞、无限挂起（纯 Node 56ms 正常；
-  // fuse/cut/torus/compat 均正常）。环境特有，非脚本/内核/适配层 bug。等 vitest 下调通后移除 skip 并双池复跑。
-  // 分析：docs/analysis/2026-09-04-p23-cad-face-offset-vitest-hang.md
-  it.skip('cad.torus / cad.offset / cad.fuse / cad.cut 端到端（brep 模式）', async () => {
-    const code = [
-      'const p0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
-      'const p1 = cad.torus({ majorRadius: 8, minorRadius: 2 })',
-      'const p2 = cad.offset(p0, { distance: 1 })',
-      'const p3 = cad.fuse(p2, p1)',
-      'const p4 = cad.cut(p3, p0)',
-    ].join('\n')
-    const res = await rt.execute(code)
-    expect(res.failedAt).toBeUndefined()
-    for (const name of ['p0', 'p1', 'p2', 'p3', 'p4']) {
-      const s = res.outputs.get(asPartName(name)) as Shape | undefined
-      expect(s, name).toBeDefined()
-      expect(isShape(s!)).toBe(true)
-      expect(hasBrep(s!)).toBe(true)
-    }
-  })
+  // `cad.offset` deadlocks inside the vitest worker (see docs/analysis/2026-09-04-p23-cad-face-offset-vitest-hang.md),
+  // but the identical script passes in ~56ms under plain Node + tsx. Run it in an isolated
+  // child process with a hard 30s timeout so the vitest worker can never hang on it.
+  it('cad.torus / cad.offset / cad.fuse / cad.cut 端到端（brep 模式，子进程隔离）', () => {
+    const here = path.dirname(fileURLToPath(import.meta.url))
+    const repoRoot = path.resolve(here, '../../../..')
+    const tsxCli = path.join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs')
+    const child = path.join(here, 'cad-offset-child.mts')
+    const childRun = spawnSync(process.execPath, [tsxCli, child], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      timeout: 30_000,
+      windowsHide: true,
+    })
+    expect(childRun.error, `cad.offset child spawn error: ${String(childRun.error)}`).toBeUndefined()
+    expect(childRun.status, `cad.offset child timed out or exited non-zero (signal=${String(childRun.signal)}): ${childRun.stderr || childRun.stdout}`).toBe(0)
+    const line = childRun.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? ''
+    const parsed = JSON.parse(line) as { ok: boolean; names?: string[]; error?: string }
+    expect(parsed.ok, parsed.error ?? childRun.stdout).toBe(true)
+    expect(parsed.names).toEqual(['p0', 'p1', 'p2', 'p3', 'p4'])
+  }, 40_000)
 
   it('createRuntime 默认即 BREP 链：cad.clone / cad.fuse 跑通', async () => {
     const auto = createRuntime(createNodePorts())

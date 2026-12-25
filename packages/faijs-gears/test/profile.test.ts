@@ -44,7 +44,16 @@ describe('齿轮齿廓数学 vs cq_gears', () => {
       // manifest `derived_missing` 非空的类（如 Worm 无 twist_angle_deg/rb/rr/tau）
       // 缺少完整派生量，通用断言不适用（worm-basic/2threads 由 worm_gear.test.ts 锁定）
       if (c.derived_missing && c.derived_missing.length > 0) {
-        it.skip('派生几何量与 Python 一致（部分派生量缺失，见 derived_missing）', () => {})
+        // 不再生成空体 it.skip：把“派生量缺口”本身作为数据契约锁住。
+        // Worm / BevelGear 的专有派生量由各自专项测试覆盖，缺口集合发生变化必须显式改这里。
+        it('派生几何量缺口与登记一致（专项测试覆盖）', () => {
+          const expectedMissing: Record<string, string[]> = {
+            BevelGear: ['r0', 'ra', 'rd', 'rb', 'rr'],
+            Worm: ['twist_angle', 'rb', 'rr', 'tau'],
+          }
+          expect(expectedMissing[c.class], `未登记的 derived_missing 类 ${c.class}`).toBeDefined()
+          expect([...(c.derived_missing ?? [])].sort()).toEqual([...expectedMissing[c.class]!].sort())
+        })
       } else {
         it('派生几何量与 Python 一致', () => {
           // Worm 已被上面的 derived_missing 分支排除，此处必为 Spur 族几何
@@ -69,7 +78,13 @@ describe('齿轮齿廓数学 vs cq_gears', () => {
 
       // Python 侧点阵提取报错的类（tooth_face_grids_error）无参考点阵可对比
       if (c.tooth_face_grids_error || !c.tooth_face_grids) {
-        it.skip('齿面点阵（rows × cols）与 Python 逐点一致（参考侧提取失败）', () => {})
+        // 不再生成空体 it.skip：锁住“参考侧提取失败”的类别与报错文本，
+        // 防止新增用例静默落入无参考点阵分支。
+        it('齿面点阵参考缺口与登记一致（参考侧提取失败）', () => {
+          expect(['BevelGear', 'Worm']).toContain(c.class)
+          expect(c.tooth_face_grids).toBeUndefined()
+          expect(c.tooth_face_grids_error).toBeTruthy()
+        })
       } else {
         it('齿面点阵（rows × cols）与 Python 逐点一致', () => {
           // 有 tooth_face_grids 参考数据的必为 Spur 族（Worm 侧提取报错，走上面分支）

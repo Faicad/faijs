@@ -546,7 +546,7 @@ describe('约束语义探针（形状展开依赖的底层约定，测出来而�
     expect(effective).toBeCloseTo(60, 6)
   })
 
-  it('缺口登记：圆弧的 radius 约束当前【无效】（后端未 push arc_rules）', async () => {
+  it('圆弧的 radius 约束生效（centre→start/end 双距离，不 push arc_rules）', async () => {
     const out = await solveSketch(
       [{ tag: 'a', kind: 'arc', cx: 0, cy: 0, r: 5, a0: 0, a1: Math.PI / 2 }],
       [{ kind: 'radius', of: { tag: 'a' }, value: 2 }],
@@ -554,16 +554,12 @@ describe('约束语义探针（形状展开依赖的底层约定，测出来而�
     )
     const g = out.geoms[0]!
     const r = g.kind === 'arc' ? g.r : NaN
-    console.log(`[probe] radius 约束于 arc: converged=${out.converged} status=${out.status} r=${r}（写了 2，实际仍是 5）`)
+    console.log(`[probe] radius 约束于 arc: converged=${out.converged} status=${out.status} r=${r}`)
     expect(out.converged).toBe(true)
-    // 为什么：planegcs 里圆弧的 radius 是**参数**，只有 push 了 `arc_rules`
-    // （|start−centre| = |end−centre| = radius）才与首尾点耦合；后端过去/现在都没 push，
-    // 而回读半径是按首尾点算的 |start − centre| → `arc_radius` 只改了一个没人读的参数。
-    // 圆形（circle）走 circle_radius + 直接回读参数，是有效的。
-    // 已实测过"补上 arc_rules"的后果（2026-10-03）：半径约束生效了，但 slot（两条 180°
-    // 端半圆）+ 调用方约束会被 GCS 误判成 conflicting（该组约束明明有解），
-    // 所以先如实登记缺口、不 push。本断言 = 缺口看门狗：后端补 arc_rules 后它会变红。
-    expect(r).toBe(5)
+    // planegcs v1.2.0 的 arc_rules 会在半圆槽等闭环上误报 conflicting，所以后端
+    // 不 push arc_rules；arc 的 Radius/Diameter 改为显式两点距离约束
+    // （centre→start、centre→end），回读半径 |start − centre| 因此真正等于 2。
+    expect(r).toBeCloseTo(2, 6)
   })
 })
 

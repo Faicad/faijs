@@ -155,6 +155,13 @@ Both entries now accept an open chain under `as:'wire'`, but they get there diff
 
 Without it, a hand-written outline has no junction constraints at all (`line`/`polyline`/`arc`/`bspline` expand with `constraints: []`), so any constraint set weaker than a full dimensioning lets the corners drift and contour extraction ends in `E_SKETCHC_NO_CONTOUR`.
 
+### 5.4 Curve precision contract (ellipse & B-spline)
+
+- **Angle units**: all angle parameters in this contract are radians; script-side degrees use the function form `DEGREE(x)` (never the deprecated `* DEGREE` spelling).
+- **Exact edges without crossings**: ellipses and B-splines skip the polygon arrangement (`extractArrangementContours` returns `undefined`), and the lifted 3D edges keep their analytic types `ellipse` / `bspline`; a full ellipse area equals `π·rx·ry`. Rotated ellipse arcs are rotated by `angleXU` around the plane normal when lifted.
+- **Reversed traversal**: `reverseProfileSeg` expresses the same curve traversed backwards, never the complementary arc — an ellipse keeps an ascending `startAngle <= endAngle` interval and toggles `reversed`; a B-spline truly mirrors `poles`, `weights`, `knots`, `multiplicities` and `first/last`. Forward and reversed inputs produce the same face area, and the ellipse minor segment area equals `½·rx·ry·((u1−u0)−sin(u1−u0))`.
+- **Crossing subdivision (near-term contract)**: when an interior cut exists the pipeline currently uses the polygon arrangement: conics are flattened to 64 chords, B-splines sampled at 6 points per span, and output edges degrade to `line`. Only topology and total area (equal to the 64-gon discrete area) are guaranteed on this path; use an uncut exact contour or the analytic curve API when exact curve edges matter. Analytic trimmed-curve arrangement remains a separate mid-term project.
+
 ---
 
 ## 6. Chained builder (`cad.beginSketch`) — same op path, same geometry

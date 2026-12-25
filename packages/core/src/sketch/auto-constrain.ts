@@ -110,31 +110,77 @@ function allEndPoints(geoms: SketchGeom[]): EndPoint[] {
 
 // ── existing constraint check ──
 
-/** Key identifying a coincident constraint between two (gi, pos) pairs. */
-function coincidentKey(a: { gi: number; pos: string }, b: { gi: number; pos: string }): string {
-  // Normalize order so (a,b) and (b,a) produce the same key.
-  const ka = `${a.gi}:${a.pos}`
-  const kb = `${b.gi}:${b.pos}`
-  return ka < kb ? `${ka}=${kb}` : `${kb}=${ka}`
+/** Build tag → geometry index lookup (tags are optional and unique in valid sketches). */
+function tagIndex(geoms: SketchGeom[]): Map<string, number> {
+  const map = new Map<string, number>()
+  for (let i = 0; i < geoms.length; i++) {
+    const tag = geoms[i]!.tag
+    if (tag !== undefined) map.set(tag, i)
+  }
+  return map
 }
 
-/** Build a set of existing coincident constraint keys. */
-function existingCoincidents(constraints: SketchConstraint[]): Set<string> {
-  const set = new Set<string>()
+/** Convert a Ref to { gi, pos } (index or tag form). */
+function refToGiPos(ref: Ref, tags: Map<string, number>): { gi: number; pos: string } | undefined {
+  const gi = 'tag' in ref ? tags.get(ref.tag) : ref.index
+  if (gi === undefined || gi < 0) return undefined
+  const pos = ref.at === 'end' ? 'end' : 'start'
+  return { gi, pos }
+}
+
+/**
+ * Connected components of existing coincident constraints (transitive closure).
+ *
+ * FreeCAD's `detectMissingPointOnPointConstraints` treats A=B and B=C as
+ * implying A=C: it never proposes a constraint between endpoints that are
+ * already in the same coincidence component. A bare pairwise key check fails
+ * on this and reports a redundant A-C constraint.
+ */
+function coincidenceComponents(
+  geoms: SketchGeom[],
+  constraints: SketchConstraint[],
+): { find: (gi: number, pos: string) => string } {
+  const tags = tagIndex(geoms)
+  const parent = new Map<string, string>()
+  const key = (gi: number, pos: string): string => `${gi}:${pos}`
+  for (const p of allEndPoints(geoms)) parent.set(key(p.gi, p.pos), key(p.gi, p.pos))
+  const find = (gi: number, pos: string): string => {
+    const k = key(gi, pos)
+    let root = parent.get(k)
+    if (root === undefined) {
+      parent.set(k, k)
+      root = k
+    }
+    while (root !== k) {
+      const next: string = parent.get(root) ?? root
+      if (next === root) break
+      root = next
+    }
+    // Path compression.
+    let cur = k
+    while (cur !== root) {
+      const next: string = parent.get(cur) ?? root
+      parent.set(cur, root)
+      cur = next
+    }
+    return root
+  }
+  const union = (a: string, b: string): void => {
+    const ra = findByKey(a)
+    const rb = findByKey(b)
+    if (ra !== rb) parent.set(ra, rb)
+  }
+  const findByKey = (k: string): string => {
+    const [giText, pos] = k.split(':')
+    return find(Number(giText), pos!)
+  }
   for (const c of constraints) {
     if (c.kind !== 'coincident') continue
-    const a = refToGiPos(c.a)
-    const b = refToGiPos(c.b)
-    if (a && b) set.add(coincidentKey(a, b))
+    const a = refToGiPos(c.a, tags)
+    const b = refToGiPos(c.b, tags)
+    if (a && b) union(key(a.gi, a.pos), key(b.gi, b.pos))
   }
-  return set
-}
-
-/** Convert a Ref to { gi, pos } if it uses index form. */
-function refToGiPos(ref: Ref): { gi: number; pos: string } | undefined {
-  if ('tag' in ref) return undefined // tag-based refs can't be checked by index
-  const pos = ref.at === 'end' ? 'end' : 'start'
-  return { gi: ref.index, pos }
+  return { find }
 }
 
 // ── public API ──
@@ -146,22 +192,26 @@ function refToGiPos(ref: Ref): { gi: number; pos: string } | undefined {
  * constrained coincident, returns a proposed `coincident` constraint.
  *
  * @param input - the sketch input to analyse.
+ * @param tolerance - optional distance tolerance; defaults to exact equality.
  * @returns proposed `coincident` constraints.
  */
-export function detectMissingPointOnPointConstraints(input: SketchInput): SketchConstraint[] {
+export function detectMissingPointOnPointConstraints(input: SketchInput, tolerance?: number): SketchConstraint[] {
   const geoms = input.geoms
   const pts = allEndPoints(geoms)
-  const existing = existingCoincidents(input.constraints ?? [])
+  const { find } = coincidenceComponents(geoms, input.constraints ?? [])
   const out: SketchConstraint[] = []
+  const within = (a: EndPoint, b: EndPoint): boolean => {
+    if (tolerance !== undefined) return Math.hypot(a.x - b.x, a.y - b.y) <= tolerance
+    return eq(a.x, b.x) && eq(a.y, b.y)
+  }
 
   for (let i = 0; i < pts.length; i++) {
     for (let j = i + 1; j < pts.length; j++) {
       const a = pts[i]!
       const b = pts[j]!
       if (a.gi === b.gi) continue // same element
-      if (!eq(a.x, b.x) || !eq(a.y, b.y)) continue
-      const key = coincidentKey(a, b)
-      if (existing.has(key)) continue
+      if (!within(a, b)) continue
+      if (find(a.gi, a.pos) === find(b.gi, b.pos)) continue // already coincidence-connected
       out.push({
         kind: 'coincident',
         a: { index: a.gi, at: a.pos },
@@ -217,13 +267,14 @@ export function detectMissingVerticalHorizontalConstraints(input: SketchInput): 
  */
 export function detectMissingEqualityConstraints(input: SketchInput): SketchConstraint[] {
   const geoms = input.geoms
+  const tags = tagIndex(geoms)
 
   // Collect existing equal-constraint pairs.
   const existingPairs = new Set<string>()
   for (const c of input.constraints ?? []) {
     if (c.kind !== 'equal') continue
-    const a = refToGiPos(c.a)
-    const b = refToGiPos(c.b)
+    const a = refToGiPos(c.a, tags)
+    const b = refToGiPos(c.b, tags)
     if (a && b) {
       const key = a.gi < b.gi ? `${a.gi}=${b.gi}` : `${b.gi}=${a.gi}`
       existingPairs.add(key)
@@ -305,7 +356,7 @@ export interface CoincidentAnalysis {
 export function analyseMissingPointOnPointCoincident(input: SketchInput): CoincidentAnalysis[] {
   const geoms = input.geoms
   const pts = allEndPoints(geoms)
-  const existing = existingCoincidents(input.constraints ?? [])
+  const { find } = coincidenceComponents(geoms, input.constraints ?? [])
   const out: CoincidentAnalysis[] = []
 
   for (let i = 0; i < pts.length; i++) {
@@ -315,8 +366,7 @@ export function analyseMissingPointOnPointCoincident(input: SketchInput): Coinci
       if (a.gi === b.gi) continue
       const d = Math.hypot(a.x - b.x, a.y - b.y)
       if (d > tol(Math.max(Math.abs(a.x), Math.abs(a.y), Math.abs(b.x), Math.abs(b.y)))) continue
-      const key = coincidentKey(a, b)
-      if (existing.has(key)) continue
+      if (find(a.gi, a.pos) === find(b.gi, b.pos)) continue
       out.push({
         a: { gi: a.gi, pos: a.pos, x: a.x, y: a.y },
         b: { gi: b.gi, pos: b.pos, x: b.x, y: b.y },

@@ -237,6 +237,58 @@ export class PlanegcsSolver implements SketchSolver {
     const w = this.wrapper;
     w.clear_data();
 
+    // --- circle-to-circle distance branch seeding ---
+    // planegcs v1.2's c2cdistance picks the "bigger" circle dynamically from
+    // the current radii. When another constraint (e.g. a diameter change via an
+    // Equal chain) will grow the currently-small circle past its partner, a raw
+    // LM step flips the branch and drives the true big circle smaller instead
+    // of keeping it bigger. Seed the bigger circle's initial radius above the
+    // target small radius + initial centre gap + distance so the solver stays
+    // in the intended (physically continuous) branch.
+    const circleSeeds = new Map<number, number>()
+    {
+      const circles = new Map<number, Extract<FcstdSketchGeom, { kind: 'circle' }>>()
+      for (const g of geoms) if (g.kind === 'circle') circles.set(g.index, g)
+      const parent = new Map<number, number>()
+      const find = (x: number): number => {
+        if (!parent.has(x)) parent.set(x, x)
+        let r = x
+        while ((parent.get(r) ?? r) !== r) r = parent.get(r)!
+        while ((parent.get(x) ?? x) !== r) { const n = parent.get(x)!; parent.set(x, r); x = n }
+        return r
+      }
+      const union = (a: number, b: number): void => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb) }
+      const targets = new Map<number, number>()
+      for (const c of usableConstraints) {
+        if (c.type === ConstraintType.Equal && c.refs.length >= 2) {
+          const a = c.refs[0]!.geoId, b = c.refs[1]!.geoId
+          if (circles.has(a) && circles.has(b)) union(a, b)
+        } else if (c.type === ConstraintType.Radius && c.refs[0]) {
+          const id = c.refs[0].geoId
+          if (circles.has(id)) targets.set(id, c.value)
+        } else if (c.type === ConstraintType.Diameter && c.refs[0]) {
+          const id = c.refs[0].geoId
+          if (circles.has(id)) targets.set(id, c.value / 2)
+        }
+      }
+      const compTarget = new Map<number, number>()
+      for (const [id, val] of targets) compTarget.set(find(id), val)
+      for (const c of usableConstraints) {
+        if (c.type !== ConstraintType.Distance || c.refs.length < 2 || c.constraintOrientation) continue
+        const a = circles.get(c.refs[0]!.geoId)
+        const b = circles.get(c.refs[1]!.geoId)
+        if (!a || !b || a === b) continue
+        const aBigger = a.radius >= b.radius
+        const big = aBigger ? a : b
+        const small = aBigger ? b : a
+        const smallTarget = compTarget.get(find(small.index)) ?? small.radius
+        if (smallTarget <= big.radius) continue
+        const cdist = Math.hypot(a.cx - b.cx, a.cy - b.cy)
+        const seed = smallTarget + cdist + Math.abs(c.value) + 1
+        if (seed > (circleSeeds.get(big.index) ?? big.radius)) circleSeeds.set(big.index, seed)
+      }
+    }
+
     // --- M3.3: implicit fixed frame (root point + H/V axes) ---
     w.push_primitive({ type: 'point', id: P(-1, 1), x: 0, y: 0, fixed: true });
     // GOTCHA (probe-sym-min.ts / probe-l1-ablation.ts): FreeCAD models HAxis/
@@ -332,7 +384,7 @@ const parabolas = new Map<number, { vertex: PtKey; focus1: PtKey; arcStart?: PtK
         case 'circle': {
           const c = P(g.index, 3);
           w.push_primitive({ type: 'point', id: c, x: g.cx, y: g.cy, fixed: isBlocked(g.index) });
-          w.push_primitive({ type: 'circle', id: `C${g.index}`, c_id: c, radius: g.radius });
+          w.push_primitive({ type: 'circle', id: `C${g.index}`, c_id: c, radius: circleSeeds.get(g.index) ?? g.radius });
           circles.set(g.index, { center: c });
           break;
         }
@@ -351,21 +403,15 @@ const parabolas = new Map<number, { vertex: PtKey; focus1: PtKey; arcStart?: PtK
             type: 'arc', id: `A${g.index}`, c_id: c, start_id: s, end_id: e,
             start_angle: g.startAngle, end_angle: g.endAngle, radius: g.radius,
           });
-          // GOTCHA (2026-10-03, measured — see `shapes-solve.test.ts`)：这里**没有**
-          // push `arc_rules`（GCS 的 ConstraintArcRules：|start−centre| = |end−centre| =
-          // radius）。后果是圆弧的 `radius` / `start_angle` / `end_angle` 是只写参数：
-          //   • `radius`（ConstraintType.Radius）在弧上**不生效**——`arc_radius` 改的是
-          //     这个没人读的参数，而回读半径是按首尾点算的 |start − centre|（实测：
-          //     arc r=5 + `{kind:'radius', value:2}` → 解完 r 仍是 5）；
-          //   • 弧的首尾点可以漂到离圆心不同的距离，回读时尾点又被"按 r 投影"回去
-          //     —— 静默改几何（实测：slot 弧心挪 2mm 后两端的半径差 2.03mm）。
-          //
-          // 补上 arc_rules 能同时修掉这两点，**但会引入假冲突**：形状自带约束 + 调用方
-          // 约束的组合（如 slot + 一条 length）会被 GCS 判成 conflicting（solver 自己
-          // 打印 RedundantSolving-LevenbergMarquardt），而该系统明明有解。实测矩阵：
-          //   slot(4 重合+2H+2 radius) 扰动 → conflicting；去掉 H 或去掉 radius 均 ok；
-          //   rect / roundedRect / trapezoid / polygon + length → 全 ok。
-          // 所以先不 push，缺口如实登记在 `shapes.ts` 的 slot/roundedRect 注释与测试里。
+          // GOTCHA (measured): planegcs's `arc_rules` (4 equations tying both
+          // endpoints to centre/radius/angles) makes bundled v1.2.0 report
+          // false `conflicting` on an under-constrained slot (closed loop of
+          // 2 horizontal lines + 2 arcs with radius constraints) once perturbed.
+          // So arcs are NOT pushed with arc_rules here. Instead Radius/Diameter
+          // on an arc lower to two explicit `p2p_distance` constraints
+          // (centre→start, centre→end), which keeps endpoints truly on the
+          // circle without triggering the false-conflict path. The arc's
+          // angle parameters remain informational (ArcAngle not yet effective).
           arcs.set(g.index, { center: c, start: s, end: e });
           break;
         }
@@ -547,11 +593,14 @@ const parabolas = new Map<number, { vertex: PtKey; focus1: PtKey; arcStart?: PtK
       // filtered out above; never pushed.
       let prims: Record<string, unknown>[];
       try {
-        prims = this.constraintToPrimitives(c, { lines, arcs, circles, ellipses, hyperbolas, parabolas, standalone, externalLines, externalPointCount });
+        prims = this.constraintToPrimitives(c, { lines, arcs, circles, ellipses, hyperbolas, parabolas, standalone, externalLines, externalPointCount }, geoms);
       } catch {
         droppedConstraints.push(c.index);
         continue;
       }
+      // A driving constraint that lowers to zero primitives is a silent loss:
+      // record it so diagnostics cannot claim convergence on a dropped rule.
+      if (prims.length === 0 && c.isDriving !== false) droppedConstraints.push(c.index);
       try {
         for (const p of prims) w.push_primitive(p as never);
       } catch {
@@ -669,7 +718,10 @@ const parabolas = new Map<number, { vertex: PtKey; focus1: PtKey; arcStart?: PtK
       externalLines: Map<number, { p1: PtKey; p2: PtKey }>;
       externalPointCount: Map<number, number>;
     },
+    geoms: FcstdSketchGeom[],
   ): Record<string, unknown>[] {
+    const initial = new Map<number, FcstdSketchGeom>()
+    for (const g of geoms) initial.set(g.index, g)
     const out: Record<string, unknown>[] = [];
     const id = `c${c.index}`;
     const r = c.refs;
@@ -706,8 +758,28 @@ const parabolas = new Map<number, { vertex: PtKey; focus1: PtKey; arcStart?: PtK
         if (ctx.externalPointCount.get(ref.geoId) === 1 && ref.pos === 1) return P(ref.geoId, 1);
         return undefined;
       }
-      if (ref.geoId >= 0) return P(ref.geoId, ref.pos);
-      return undefined;
+      if (ref.geoId >= 0) {
+        // Standalone point geometry is registered as P(index,1); an unspecified
+        // point ref (pos=0) must map to that primitive, NOT to the non-existent
+        // P(index,0) (which used to throw and be silently swallowed into
+        // droppedConstraints).
+        const sa = ctx.standalone.get(ref.geoId)
+        if (sa) return sa
+        const ci = ctx.circles.get(ref.geoId)
+        if (ci) return ref.pos === PointPos.none || ref.pos === PointPos.mid ? ci.center : P(ref.geoId, ref.pos)
+        const ar = ctx.arcs.get(ref.geoId)
+        if (ar) {
+          if (ref.pos === PointPos.none) return undefined // edge-level ref, not a point
+          return P(ref.geoId, ref.pos)
+        }
+        if (ctx.lines.has(ref.geoId)) {
+          if (ref.pos === PointPos.none) return undefined // edge-level ref, not a point
+          return P(ref.geoId, ref.pos)
+        }
+        if (ref.pos === PointPos.none) return undefined
+        return P(ref.geoId, ref.pos)
+      }
+      return undefined
     };
 
     switch (c.type) {
@@ -767,6 +839,76 @@ const parabolas = new Map<number, { vertex: PtKey; focus1: PtKey; arcStart?: PtK
         // Distance(p, HAxis) = |y|. Resolving the axis edge to the root point
         // and emitting p2p_distance instead drags the point onto a circle
         // around the origin (taperedballnose collapse, delta 2.3e1).
+        const g0 = initial.get(r[0]!.geoId)
+        const g1 = r.length >= 2 ? initial.get(r[1]!.geoId) : undefined
+        const value = c.value
+        // circle-to-line: FreeCAD ConstraintC2LDistance. Legacy planegcs v1.2
+        // has no ccw/internal flags, so encode internal (circle crossing the
+        // line / line between centre and rim) with a negative distance and let
+        // the absolute target r-|d| fall out of the wrapper's formula.
+        const c2l = (circleIdx: number, lineIdx: number): boolean => {
+          const cg = initial.get(circleIdx)
+          const lg = initial.get(lineIdx)
+          if (cg?.kind !== 'circle' || lg?.kind !== 'line') return false
+          const vx = lg.x2 - lg.x1
+          const vy = lg.y2 - lg.y1
+          const len = Math.hypot(vx, vy)
+          if (len < 1e-12) return false
+          const h = Math.abs(vx * (cg.cy - lg.y1) - vy * (cg.cx - lg.x1)) / len
+          const internalOverride = c.constraintOrientation === 'internal'
+            ? true
+            : c.constraintOrientation === 'external'
+              ? false
+              : undefined
+          // A negative value explicitly means "inside the circle" (FreeCAD
+          // testCircleToLineDistance_Driving_Secant); otherwise infer from the
+          // initial geometry's |h| < r.
+          const internal = internalOverride ?? (value < 0 ? true : h < cg.radius)
+          out.push({
+            type: 'c2ldistance', id,
+            c_id: `C${circleIdx}`,
+            l_id: `L${lineIdx}`,
+            dist: internal ? -Math.abs(value) : Math.abs(value),
+          })
+          return true
+        }
+        if (g0?.kind === 'circle' && g1?.kind === 'line') {
+          if (c2l(g0.index, g1.index)) break
+        }
+        if (g0?.kind === 'line' && g1?.kind === 'circle') {
+          if (c2l(g1.index, g0.index)) break
+        }
+        // circle-to-circle: planegcs c2cdistance takes two circle ids and a
+        // positive radial distance. v1.2 solves big - small - centreDistance
+        // = dist (the nested gap); keep the canonical magnitude positive.
+        if (g0?.kind === 'circle' && g1?.kind === 'circle') {
+          // planegcs v1.2 c2cdistance solves the inner radial relation
+          // big - small - centreDistance = dist (positive = nested gap).
+          // The sign is the gap itself; keep it positive for the external
+          // clearance expressed by canonical/FreeCAD distance constraints.
+          out.push({
+            type: 'c2cdistance', id,
+            c1_id: `C${g0.index}`,
+            c2_id: `C${g1.index}`,
+            dist: Math.abs(value),
+          })
+          break
+        }
+        // point-to-circle distance (centre distance minus radius, FreeCAD P2CDistance)
+        if (g0?.kind === 'point' && g1?.kind === 'circle') {
+          const p = pt(r[0]!)
+          if (p) {
+            out.push({ type: 'p2cdistance', id, p_id: p, c_id: `C${g1.index}`, distance: value })
+            break
+          }
+        }
+        if (g0?.kind === 'circle' && g1?.kind === 'point') {
+          const p = pt(r[1]!)
+          if (p) {
+            out.push({ type: 'p2cdistance', id, p_id: p, c_id: `C${g0.index}`, distance: value })
+            break
+          }
+        }
         const p1 = pt(r[0]!);
         const axisEdgeDist = r.length >= 2 && r[1]!.pos === PointPos.none && (r[1]!.geoId === -1 || r[1]!.geoId === -2);
         if (axisEdgeDist && p1) {
@@ -886,7 +1028,11 @@ const parabolas = new Map<number, { vertex: PtKey; focus1: PtKey; arcStart?: PtK
         if (ctx.circles.has(r[0]!.geoId)) {
           out.push({ type: 'circle_radius', id, c_id: `C${r[0]!.geoId}`, radius: c.value });
         } else if (ctx.arcs.has(r[0]!.geoId)) {
-          out.push({ type: 'arc_radius', id, a_id: `A${r[0]!.geoId}`, radius: c.value });
+          // arc's own `radius` parameter is write-only without arc_rules, so
+          // pin both endpoints to the centre instead (see GOTCHA at arc push).
+          const gid = r[0]!.geoId;
+          out.push({ type: 'p2p_distance', id: `${id}s`, p1_id: P(gid, 3), p2_id: P(gid, 1), distance: c.value });
+          out.push({ type: 'p2p_distance', id: `${id}e`, p1_id: P(gid, 3), p2_id: P(gid, 2), distance: c.value });
         }
         break;
       }
@@ -894,7 +1040,9 @@ const parabolas = new Map<number, { vertex: PtKey; focus1: PtKey; arcStart?: PtK
         if (ctx.circles.has(r[0]!.geoId)) {
           out.push({ type: 'circle_diameter', id, c_id: `C${r[0]!.geoId}`, diameter: c.value });
         } else if (ctx.arcs.has(r[0]!.geoId)) {
-          out.push({ type: 'arc_diameter', id, a_id: `A${r[0]!.geoId}`, diameter: c.value });
+          const gid = r[0]!.geoId;
+          out.push({ type: 'p2p_distance', id: `${id}s`, p1_id: P(gid, 3), p2_id: P(gid, 1), distance: c.value / 2 });
+          out.push({ type: 'p2p_distance', id: `${id}e`, p1_id: P(gid, 3), p2_id: P(gid, 2), distance: c.value / 2 });
         }
         break;
       }
@@ -981,6 +1129,49 @@ const parabolas = new Map<number, { vertex: PtKey; focus1: PtKey; arcStart?: PtK
         const circB = ctx.circles.has(b.geoId);
         const arcB = ctx.arcs.has(b.geoId);
         const ellB = ctx.ellipses.has(b.geoId);
+        // FreeCAD Sketch.cpp case Tangent: endpoint tangency (pos on either
+        // end) is NOT edge-level tangency. It joins the two endpoints and
+        // requires the line to be perpendicular to the radius at that end.
+        // Emitting edge-level `tangent_la` here drops the endpoint join and
+        // the solver returns a disconnected (or falsely conflicting) sketch.
+        if (a.pos !== PointPos.none || b.pos !== PointPos.none) {
+          const endpoint = (ref: { geoId: number; pos: number }, isLine: boolean, isArc: boolean): string | undefined =>
+            isLine && ref.pos !== PointPos.none ? pt(ref)
+              : isArc && ref.pos !== PointPos.none ? P(ref.geoId, ref.pos === PointPos.start ? 1 : 2)
+                : undefined;
+          const pa = endpoint(a, lineA, arcA);
+          const pb = endpoint(b, lineB, arcB);
+          if (lineA && arcB && pa && pb) {
+            out.push({ type: 'p2p_coincident', id: `${id}_join`, p1_id: pa, p2_id: pb });
+            out.push({
+              type: 'perpendicular_pppp', id: `${id}_perp`,
+              l1p1_id: P(a.geoId, 1), l1p2_id: P(a.geoId, 2),
+              l2p1_id: P(b.geoId, 3), l2p2_id: pb,
+            });
+          } else if (arcA && lineB && pa && pb) {
+            out.push({ type: 'p2p_coincident', id: `${id}_join`, p1_id: pa, p2_id: pb });
+            out.push({
+              type: 'perpendicular_pppp', id: `${id}_perp`,
+              l1p1_id: P(b.geoId, 1), l1p2_id: P(b.geoId, 2),
+              l2p1_id: P(a.geoId, 3), l2p2_id: pa,
+            });
+          } else if (lineA && circB && pa) {
+            out.push({ type: 'point_on_circle', id: `${id}_join`, p_id: pa, c_id: `C${b.geoId}` });
+            out.push({
+              type: 'perpendicular_pppp', id: `${id}_perp`,
+              l1p1_id: P(a.geoId, 1), l1p2_id: P(a.geoId, 2),
+              l2p1_id: P(b.geoId, 3), l2p2_id: pa,
+            });
+          } else if (circA && lineB && pb) {
+            out.push({ type: 'point_on_circle', id: `${id}_join`, p_id: pb, c_id: `C${a.geoId}` });
+            out.push({
+              type: 'perpendicular_pppp', id: `${id}_perp`,
+              l1p1_id: P(b.geoId, 1), l1p2_id: P(b.geoId, 2),
+              l2p1_id: P(a.geoId, 3), l2p2_id: pb,
+            });
+          }
+          break;
+        }
         if (lineA && circB) out.push({ type: 'tangent_lc', id, l_id: `L${a.geoId}`, c_id: `C${b.geoId}`, internalalignment: 0 });
         else if (circA && lineB) out.push({ type: 'tangent_lc', id, l_id: `L${b.geoId}`, c_id: `C${a.geoId}`, internalalignment: 0 });
         else if (circA && circB) out.push({ type: 'tangent_cc', id, c1_id: `C${a.geoId}`, c2_id: `C${b.geoId}`, internalalignment: 0 });
@@ -999,14 +1190,10 @@ const parabolas = new Map<number, { vertex: PtKey; focus1: PtKey; arcStart?: PtK
         // directly. The arc primitive's angles are addressed via
         // { o_id: 'A<geoId>', prop: 'start_angle' / 'end_angle' }.
         //
-        // NOTE: without arc_rules (see the GOTCHA at line 311), start_angle and
-        // end_angle are write-only parameters that the solver does not enforce
-        // against the arc's endpoint positions. The difference constraint
-        // fixes the *span* but the solver may still move the endpoints
-        // independently of the angles. This is the same limitation that
-        // affects `radius` on arcs (documented in shapes-solve.test.ts).
-        // When arc_rules are eventually pushed (resolving that GOTCHA),
-        // arcAngle will automatically become fully effective.
+        // NOTE: without arc_rules (see the GOTCHA at arc push), start_angle and
+        // end_angle are informational only; endpoint positions are the real
+        // geometry (Radius/Diameter pin both endpoints to the centre). ArcAngle
+        // still constrains the span parameter but does not yet move endpoints.
         const arcRef = r[0]!;
         if (!arcRef) break;
         const arcId = `A${arcRef.geoId}`;

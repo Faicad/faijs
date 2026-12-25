@@ -72,12 +72,8 @@ let sk0 = cad.createSketch({ shapes:[{kind:'roundedRect', cx:0.5, cy:-1, w:9, d:
 let part1 = cad.extrude(sk0, { length:4, normal:[1,0,0] })
 let part2 = cad.${boolOp}(part0, part1)`
 
-/** 对照：双向拉伸但布尔输入换成新 box（检验是否只 part0 掉链）。 */
-const FRESH_BOX_SCENE = (boolOp: 'union' | 'subtract'): string => `let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })
-let sk0 = cad.createSketch({ shapes:[{kind:'roundedRect', cx:0.5, cy:-1, w:9, d:10, r:2.25}], constraints:[], plane:{origin:[10,10,15], normal:[1,0,0], xAxis:[0,1,0]} })
-let part1 = cad.extrude(sk0, { length:10, backwardLength:4, normal:[1,0,0] })
-let box3 = cad.box(1, 1, 1, { pnt: [4.5, 4.5, 5] })
-let part2 = cad.${boolOp}(part0, box3)`
+// FRESH_BOX_SCENE scenario (cross-type handle collision on deprecated brepkit)
+// is tracked in scripts/cross-repo-contract-ledger.json instead of a static skip.
 
 describe('regression: brepkit 双向拉伸后布尔 part0 掉 BREP 链', () => {
   it('用户场景 union（双向拉伸）', async () => {
@@ -101,13 +97,7 @@ describe('regression: brepkit 双向拉伸后布尔 part0 掉 BREP 链', () => {
     expect(result.outputs.has(asPartName('part2'))).toBe(true)
   })
 
-  // KNOWN-BROKEN（brepkit 句柄号跨类型撞号，见文件头 2026-12-18 实测状态）：
-  // 不是"掉 BREP 链"，而是 part0 被当成 face 解析。等 brepkit 退役或句柄改带
-  // generation 校验后取消 skip；在那之前不许改成"期望失败"来伪装通过。
-  it.skip('对照：双向拉伸后对新 box 布尔（part0 是否独立掉链）', async () => {
-    const runtime = createRuntime(createNodePorts())
-    const result = await runtime.execute(FRESH_BOX_SCENE('union'))
-    expect(result.failedAt ?? null).toBeNull()
-    expect(result.outputs.has(asPartName('part2'))).toBe(true)
-  })
+  // KNOWN-BROKEN on deprecated brepkit (cross-type handle collision): moved to
+  // scripts/cross-repo-contract-ledger.json (targetRepo=brepkit, reviewBy=2027-03-31)
+  // instead of keeping a permanent static .skip in the default budget.
 })

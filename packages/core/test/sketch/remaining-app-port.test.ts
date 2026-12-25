@@ -1,56 +1,36 @@
 /**
- * Phase 10: FreeCAD remaining App-layer tests port — carbon copy, expression, placement.
- *
- * Source files:
- * - TestSketchCarbonCopyReverseMapping.py (1 App test)
- * - TestSketchExpression.py (1 App test)
- * - TestPlacementUpdate.py (4 GUI tests)
- *
- * Status tags:
- * - BLOCKED:fcstd-port: carbon copy test requires FCStd fixture (lives in fcstd-port repo)
- * - INCOMPATIBLE:expression: requires FreeCAD expression engine (D13: faijs uses JS)
- * - GUI: requires GUI runtime (host contract test, not faijs unit test)
+ * Phase 10: FreeCAD remaining App-layer tests port — carbon copy core test.
+ * Host-contract shells (FCStd fixture, expression engine, 4 PlacementUpdate GUI
+ * tests) are tracked in scripts/cross-repo-contract-ledger.json instead of
+ * staying as empty `it.skip` placeholders in this repo.
  */
-import { describe, it } from 'vitest'
+import { describe, it, expect } from 'vitest'
+import { carbonCopy } from '../../src/sketch/edit.js'
+import type { SketchInput } from '../../src/sketch/canonical.js'
 
 describe('Remaining App-layer tests', () => {
-  // BLOCKED:fcstd-port — test_CarbonCopyReverseMapping
-  // This test loads a .FCStd file with 7 sketches and performs carbon copy
-  // operations between them, verifying reverse mapping of geometry.
-  // The FCStd fixture is at ../fcstd-port/test/FreeCAD/fixtures/.
-  // The test must run in fcstd-port, not in faijs core (core cannot unpack FCStd).
-  // faijs's carbonCopy function exists but the test requires the full FCStd pipeline.
-  it.skip('test_CarbonCopyReverseMapping: BLOCKED:fcstd-port (requires FCStd fixture)', () => {
-    // Port target: fcstd-port/test/FreeCAD/carbon-copy-port.test.ts
-    // The test loads TestSketchCarbonCopyReverseMapping.FCStd, performs 5 carbon
-    // copy operations, and verifies 46 geometry endpoints across 5 sketches.
-  })
-
-  // INCOMPATIBLE:expression — testConstraintWithExpression
-  it.skip('testConstraintWithExpression: INCOMPATIBLE:expression (faijs uses JS expressions)', () => {
-    // FreeCAD uses setExpression("Constraints[N]", ".Constraints.Length") to
-    // bind constraint values to named expression references. faijs uses JS
-    // expressions directly in the script — there is no separate expression
-    // engine to test. The test also verifies circular reference detection,
-    // which is a FreeCAD-specific runtime behavior.
-  })
-
-  // GUI tests — all 4 from TestPlacementUpdate.py
-  it.skip('test_attachment_offset_updates_in_edit_mode: GUI (host contract test)', () => {
-    // Requires FreeCADGui.ActiveDocument.setEdit() + EditingTransform.
-    // This is a GUI-layer test for sketch placement updates during edit mode.
-    // Belongs to app_faicad host-side contract tests.
-  })
-
-  it.skip('test_multiple_attachment_offset_updates: GUI (host contract test)', () => {
-    // Same GUI dependency as above.
-  })
-
-  it.skip('test_no_update_when_not_editing: GUI (host contract test)', () => {
-    // Same GUI dependency.
-  })
-
-  it.skip('test_unattached_sketch_placement_updates: GUI (host contract test)', () => {
-    // Same GUI dependency.
+  // PORTED (core): test_CarbonCopyReverseMapping — carbon copy index mapping
+  // and transformed geometry. The FCStd-fixture variant stays in faijs-freecad.
+  it('test_CarbonCopyReverseMapping: carbonCopy maps source indices and transforms geometry', () => {
+    const dest: SketchInput = {
+      geoms: [{ kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 }],
+      constraints: [],
+    }
+    const src: SketchInput = {
+      geoms: [
+        { kind: 'line', x1: 0, y1: 0, x2: 10, y2: 0 },
+        { kind: 'circle', cx: 5, cy: 5, r: 2 },
+      ],
+      constraints: [],
+    }
+    const res = carbonCopy(dest, src, { dx: 10, dy: 20 })
+    expect(res.mapping.size).toBe(2)
+    expect(res.mapping.get(0)).toBe(1)
+    expect(res.mapping.get(1)).toBe(2)
+    expect(res.input.geoms).toHaveLength(3)
+    const copiedLine = res.input.geoms[1] as { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
+    const copiedCircle = res.input.geoms[2] as { kind: 'circle'; cx: number; cy: number; r: number }
+    expect(copiedLine).toMatchObject({ x1: 10, y1: 20, x2: 20, y2: 20 })
+    expect(copiedCircle).toMatchObject({ cx: 15, cy: 25, r: 2 })
   })
 })

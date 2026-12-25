@@ -29,7 +29,7 @@
 | P2-1 | 完成 | `test/contract/main-ops.manifest.ts` 固化 50 个唯一主力 cad op；`main-ops-oracle.test.ts` 51/51 通过，每 op ≥1 解析 oracle + ≥3 适用 MR；12 项定向变异 + 4 项内核级变异全检出（§21）；§24 已换出 rotate_euler/scale3d/copy，补入 makeBaseBox/screw/roof，清单不含 deprecated 名 |
 | P2-2 | 完成（验收口径） | 41 例 / 42 个 common 实体 op 双引擎对拍 + 108 个未对拍 common 成员显式分类（`common-exclusions.ts`，42+108=150 全划分守卫）；`partial` 输入子空间分类器 28 条语料评估准确率 100%（门槛 ≥95%）；chamfer 全边裁决为 OCCT 解析真值（26 面 / 1838）正确、smlib 18 面 / 1917.1595 为错误几何，维持 `partial`，详见实施记录 §27；遗留：chamfer `twoDistances` 静默 no-op、loft 反向绕向/顶点数不一致/闭合 ≥3 截面 smlib 差异、47 个查询成员标量对拍待 helper 扩展 |
 | P2-3 | 部分完成 | 首批落地角色词汇矩阵（9 个代表 op 全量命名面解析与几何核验）、分岔零错绑（5 用例）、装配 placement/颜色/隐藏/别名 `EntityRef` 与名册/导出终端契约（2 用例）；修复 shell 缺角色表、grid/rectangular 角色名非法、装配别名句柄释放、装配后旧 `BREP_TESS` 导致拓扑零面积/EntityRef 错面；G3-5 的 11 处命名 skip 已清零（草图元素反向映射 `sketchElementReverseMap`，skip 台账 55→44） |
-| P2-4 | 部分完成 | G1-7 的 17 处已全转绿（新增 `sketch/arrangement.ts`），G3-5 的 11 处命名由 P2-3 转绿，skip 台账 **72 → 44**；剩 8 处约束求解能力缺口、9 处 FreeCAD 宿主契约；曲线精度契约与 `solver-port` 未专项推进 |
+| P2-4 | 部分完成 | G1-7 的 17 处已全转绿（新增 `sketch/arrangement.ts`），G3-5 的 11 处命名由 P2-3 转绿，skip 台账 **72 → 44**；剩 8 处约束求解能力缺口、9 处 FreeCAD 宿主契约；曲线精度契约与 `solver-port` 未专项推进。**2026-12-25 口径勘误**：原 8/9/27 分类有偏差（能力缺口实为 10 条，跨仓宿主含 TNP/FCStd、表达式、GUI 共 13 条）；按《P2-4 草图 skip 台账与曲线精度》专项已清零本仓静态 `.skip`（44→0），13 条宿主契约迁入 `scripts/cross-repo-contract-ledger.json`（reviewBy 2027-03-31），曲线圆角解析实现落地，椭圆/B 样条构面精度契约与文档 §5.4 对齐 |
 | P2-5 / P2-6 | 未实施 | 多格式 roundtrip 黄金语料；`fast-check` AST/几何 fuzz 与万级面缝合防挂死（`fast-check` 未装） |
 | P3-1 | 部分完成 | v8 覆盖率与 diff-cover ≥85% 硬门禁已落地；覆盖率全量「只升不降」基线与 API 覆盖 **275 项**存量未清零 |
 | P3-2 | 部分完成 | P0/P1 修复变异证明模板机器检查已落地；Stryker 未装，L0 mutation ≥70% 未达标 |

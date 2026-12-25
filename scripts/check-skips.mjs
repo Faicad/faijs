@@ -23,6 +23,9 @@ import { ROOT, SKIPPED_TESTS_BASELINE_FILE } from './quality-manifest.mjs'
 const norm = (p) => p.split(path.sep).join('/')
 const BASELINE_PATH = path.join(ROOT, SKIPPED_TESTS_BASELINE_FILE)
 const SKIP_KEY = (e) => `${e.file} :: ${e.callee} :: ${e.argText}`
+const CROSS_REPO_LEDGER_PATH = path.join(ROOT, 'scripts/cross-repo-contract-ledger.json')
+const CROSS_REPO_TARGETS = new Set(['faijs', 'faijs-freecad', 'app_faicad', 'brepkit', 'upstream-FreeCAD'])
+const LEDGER_CATEGORIES = new Set(['capability', 'host-contract', 'upstream-skipped', 'deprecated-kernel'])
 
 function walkTestFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out
@@ -57,7 +60,12 @@ export function scanTestSource(fileRel, content) {
         const first = node.arguments[0]
         const argText = first ? first.getText(sf).replace(/\s+/g, ' ').slice(0, 160) : ''
         const pos = sf.getLineAndCharacterOfPosition(node.getStart(sf))
-        const item = { file: norm(fileRel), callee: calleeText, argText, line: pos.line + 1 }
+        let emptyBody = false
+        if (isSkip) {
+          const cb = [...node.arguments].reverse().find((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a))
+          if (cb && cb.body && ts.isBlock(cb.body)) emptyBody = cb.body.statements.length === 0
+        }
+        const item = { file: norm(fileRel), callee: calleeText, argText, line: pos.line + 1, emptyBody }
         if (isOnly) only.push(item)
         else skips.push(item)
       }
@@ -85,6 +93,9 @@ export function evaluateSkips(currentSkips, onlyItems, baselineEntries, { checkR
   }
   const used = new Map()
   for (const s of currentSkips) {
+    if (s.emptyBody) {
+      errors.push(`E_EMPTY_SKIPPED_BODY: ${s.file}:${s.line} ${s.callee}(${s.argText}) has an empty callback — port it, migrate it to scripts/cross-repo-contract-ledger.json, or delete it`)
+    }
     const k = SKIP_KEY(s)
     const n = used.get(k) || 0
     used.set(k, n + 1)
@@ -115,7 +126,7 @@ function initBaseline(currentSkips) {
     const abs = path.join(ROOT, s.file)
     const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/)
     const ctx = lines.slice(Math.max(0, s.line - 6), s.line).map((l) => l.trim()).filter(Boolean).join(' ')
-    const rcMatch = ctx.match(/(BLOCKED:[A-Z0-9-]+|GOTCHA:[^ \n]*|brepkit|BREPKIT)/)
+    const rcMatch = ctx.match(/(BLOCKED:[A-Za-z0-9-]+|GOTCHA:[^ \n]*|AUTO-CONSTRAIN:[^ \n]*|brepkit)/i)
     const rootCauseCode = rcMatch ? rcMatch[1] : 'HISTORICAL_SKIP_DEBT'
     const key = SKIP_KEY(s)
     const prev = grouped.get(key)
@@ -151,12 +162,53 @@ function initBaseline(currentSkips) {
   return entries.length
 }
 
+function validateCrossRepoLedger(today = new Date()) {
+  const errors = []
+  if (!fs.existsSync(CROSS_REPO_LEDGER_PATH)) {
+    errors.push('E_CROSS_REPO_LEDGER_MISSING: scripts/cross-repo-contract-ledger.json not found')
+    return errors
+  }
+  let parsed
+  try { parsed = JSON.parse(fs.readFileSync(CROSS_REPO_LEDGER_PATH, 'utf8')) } catch (e) {
+    return [`E_CROSS_REPO_LEDGER_JSON: ${e instanceof Error ? e.message : String(e)}`]
+  }
+  for (const [i, e] of (parsed.entries || []).entries()) {
+    const tag = `entries[${i}] ${e.faijsCase ?? '(missing faijsCase)'}`
+    for (const f of ['sourceTest', 'faijsCase', 'targetRepo', 'reason', 'owner', 'hostTestPath', 'reviewBy', 'planRef']) {
+      if (!e[f] || typeof e[f] !== 'string') errors.push(`E_CROSS_REPO_LEDGER_FIELD: missing ${f} on ${tag}`)
+    }
+    if (e.targetRepo && !CROSS_REPO_TARGETS.has(e.targetRepo)) errors.push(`E_CROSS_REPO_LEDGER_FIELD: invalid targetRepo=${e.targetRepo} on ${tag}`)
+    if (e.reviewBy && !/^\d{4}-\d{2}-\d{2}$/.test(e.reviewBy)) errors.push(`E_CROSS_REPO_LEDGER_FIELD: bad reviewBy on ${tag}`)
+    else if (e.reviewBy && new Date(e.reviewBy + 'T23:59:59Z') < today) errors.push(`E_CROSS_REPO_LEDGER_EXPIRED: ${tag} reviewBy=${e.reviewBy} overdue`)
+    if (e.planRef) {
+      const rel = e.planRef.split('#')[0]
+      if (!fs.existsSync(path.join(ROOT, rel))) errors.push(`E_CROSS_REPO_LEDGER_FIELD: planRef file missing (${rel}) on ${tag}`)
+    }
+    if (e.status === 'ported-in-host' && e.hostTestPath && !fs.existsSync(path.join(ROOT, e.hostTestPath))) {
+      errors.push(`E_CROSS_REPO_LEDGER_FIELD: status=ported-in-host but hostTestPath missing on ${tag}`)
+    }
+  }
+  return errors
+}
+
+function validateLedgerFields(entries) {
+  const errors = []
+  for (const e of entries) {
+    const k = SKIP_KEY(e)
+    if (e.category !== undefined && !LEDGER_CATEGORIES.has(e.category)) errors.push(`E_SKIP_LEDGER_FIELD: invalid category=${e.category} on ${k}`)
+    if (e.targetRepo !== undefined && !CROSS_REPO_TARGETS.has(e.targetRepo)) errors.push(`E_SKIP_LEDGER_FIELD: invalid targetRepo=${e.targetRepo} on ${k}`)
+  }
+  return errors
+}
+
 function selfTest() {
   const base = [{ file: 'test/a.test.ts', callee: 'it.skip', argText: "'known'", count: 1 }]
-  const good = scanTestSource('test/a.test.ts', "it.skip('known', () => {})\n// it.skip('comment ignored', () => {})\n")
+  const good = scanTestSource('test/a.test.ts', "it.skip('known', () => { expect(1).toBe(1) })\n// it.skip('comment ignored', () => {})\n")
   if (good.skips.length !== 1) throw new Error('comment .skip should not be counted')
   if (evaluateSkips(good.skips, good.only, base).length !== 0) throw new Error('registered skip should pass')
-  const extra = scanTestSource('test/a.test.ts', "it.skip('known', () => {})\nit.skip('new', () => {})\n")
+  const empty = scanTestSource('test/a.test.ts', "it.skip('known', () => {})\n")
+  if (!evaluateSkips(empty.skips, empty.only, base).some((e) => e.startsWith('E_EMPTY_SKIPPED_BODY'))) throw new Error('empty skip callback must fail')
+  const extra = scanTestSource('test/a.test.ts', "it.skip('known', () => { expect(1).toBe(1) })\nit.skip('new', () => { expect(1).toBe(1) })\n")
   if (evaluateSkips(extra.skips, extra.only, base).length === 0) throw new Error('extra skip must fail')
   const only = scanTestSource('test/a.test.ts', "it.only('focused', () => {})\nfit('f', () => {})\n")
   if (only.only.length !== 2 || evaluateSkips([], only.only, base).length !== 2) throw new Error('.only / fit must fail')
@@ -168,22 +220,36 @@ function main() {
   if (argv.includes('--self-test')) { selfTest(); return }
   const { only, skips } = scanRepo()
   if (argv.includes('--init-baseline')) {
+    if (BASELINE_PATH && fs.existsSync(BASELINE_PATH) && !argv.includes('--force-rebaseline')) {
+      console.error('refuse to overwrite existing scripts/skipped-tests-baseline.json without --force-rebaseline (baseline is monotonic)')
+      process.exit(1)
+    }
     if (only.length) { console.error('refuse to baseline while .only exists'); process.exit(1) }
     const n = initBaseline(skips)
     process.stdout.write(`check-skips: wrote baseline with ${n} skip entries\n`)
     return
   }
-  const baseline = fs.existsSync(BASELINE_PATH)
-    ? JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8')).entries
-    : []
+  const baselineDoc = fs.existsSync(BASELINE_PATH)
+    ? JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'))
+    : { entries: [] }
+  const baseline = baselineDoc.entries || []
   // 到期校验开启（台账 reviewBy 为未来合理日期）。
-  const errs = evaluateSkips(skips, only, baseline, { checkReviewDate: true })
+  const errs = evaluateSkips(skips, only, baseline, { checkReviewDate: true, today: new Date() })
+  errs.push(...validateLedgerFields(baseline))
+  errs.push(...validateCrossRepoLedger())
+  if (typeof baselineDoc.maxSkipCount !== 'number' || baselineDoc.maxSkipCount !== baseline.length) {
+    errs.push(`E_SKIP_LEDGER_MAX_COUNT: maxSkipCount (${baselineDoc.maxSkipCount}) must equal entries total (${baseline.length})`)
+  }
+  if (skips.length > (baselineDoc.maxSkipCount ?? baseline.length)) {
+    errs.push(`E_SKIP_BUDGET_EXCEEDED: actual skips (${skips.length}) > maxSkipCount (${baselineDoc.maxSkipCount})`)
+  }
   if (errs.length) {
     console.error(`check-skips: FAILED (${errs.length} violation(s); current skip count=${skips.length})`)
     for (const e of errs.slice(0, 50)) console.error('  ' + e)
     process.exit(1)
   }
-  process.stdout.write(`check-skips: OK — ${skips.length} registered skip(s), 0 focused tests, budget=${baseline.length}\n`)
+  const actualEmpty = skips.filter((s) => s.emptyBody).length
+  process.stdout.write(`check-skips: OK — ${skips.length} registered skip(s) (${actualEmpty} empty-body, target 0), 0 focused tests, budget=${baseline.length}, cross-repo-ledger=${JSON.parse(fs.readFileSync(CROSS_REPO_LEDGER_PATH, 'utf8')).entries.length}\n`)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

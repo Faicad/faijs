@@ -120,18 +120,13 @@ describe('scaleBrep', () => {
     kernel.release(scaled)
   })
 
-  it.skip('should scale a box non-uniformly (TODO: investigate OCCT transform location)', () => {
-    // OCCT transform may set a location rather than modifying geometry,
-    // so non-uniform scale bounding box needs further investigation.
-    // The uniform scale test above validates the scaling mechanism works.
+  it('should scale a box non-uniformly', () => {
     const box = kernel.makeBoxFromCorners({ x: -10, y: -10, z: -10 }, { x: 10, y: 10, z: 10 })
     const scaled = scaleBrep(kernel, box, [2, 1, 0.5])
     const bb = getSolidBoundingBox(kernel, scaled)
-    const xSize = bb.max[0] - bb.min[0]
-    const ySize = bb.max[1] - bb.min[1]
-    const zSize = bb.max[2] - bb.min[2]
-    expect(xSize).toBeGreaterThan(ySize)
-    expect(ySize).toBeGreaterThan(zSize)
+    expect(bb.max[0] - bb.min[0]).toBeCloseTo(40, 6)
+    expect(bb.max[1] - bb.min[1]).toBeCloseTo(20, 6)
+    expect(bb.max[2] - bb.min[2]).toBeCloseTo(10, 6)
     kernel.release(box)
     kernel.release(scaled)
   })

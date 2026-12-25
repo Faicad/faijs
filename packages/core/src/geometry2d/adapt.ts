@@ -174,6 +174,8 @@ export interface ProfileEllipseSegLike {
   angleXU: number
   startAngle: number
   endAngle: number
+  /** Traverse from the higher-angle end back to the lower-angle start. */
+  reversed?: boolean
 }
 
 /**
@@ -503,14 +505,33 @@ export function profileSegToCurve(seg: ProfileSegLike): Curve2dObj {
   if (seg.kind === 'ellipse') {
     // Phase 3 (G1-7): build a real ellipse curve. Full ellipse (sweep ≈ 2π)
     // is untrimmed; arc-of-ellipse is trimmed to [startAngle, endAngle].
+    const lo = Math.min(seg.startAngle, seg.endAngle)
+    const hi = Math.max(seg.startAngle, seg.endAngle)
+    const wasReversed = Boolean(seg.reversed) !== (seg.startAngle > seg.endAngle)
+    const sweep = hi - lo
+    // Full ellipse: no trim needed; reversed traversal just flips the sense.
+    if (Math.abs(sweep - 2 * Math.PI) < 1e-9) {
+      return makeEllipse2d(
+        seg.cx, seg.cy, seg.majorRadius, seg.minorRadius,
+        Math.cos(seg.angleXU), Math.sin(seg.angleXU), !wasReversed,
+      )
+    }
+    if (wasReversed) {
+      // Reverse traversal: flip the ellipse sense (so basis parameter -t maps
+      // to the standard angle +t) and trim an ASCENDING parameter interval
+      // (-hi .. -lo). An ascending interval is what makeEllipseArc expects;
+      // handing it (hi, lo) descending wraps into the complementary arc.
+      const rev = makeEllipse2d(
+        seg.cx, seg.cy, seg.majorRadius, seg.minorRadius,
+        Math.cos(seg.angleXU), Math.sin(seg.angleXU), false,
+      )
+      return trimCurve(rev, -hi, -lo)
+    }
     const curve = makeEllipse2d(
       seg.cx, seg.cy, seg.majorRadius, seg.minorRadius,
       Math.cos(seg.angleXU), Math.sin(seg.angleXU), true,
     )
-    const sweep = seg.endAngle - seg.startAngle
-    // Full ellipse: no trim needed.
-    if (Math.abs(sweep - 2 * Math.PI) < 1e-9 || Math.abs(sweep + 2 * Math.PI) < 1e-9) return curve
-    return trimCurve(curve, seg.startAngle, seg.endAngle)
+    return trimCurve(curve, lo, hi)
   }
   if (seg.kind === 'hyperbola') {
     // Phase 5 (G1-1): build a real hyperbola curve, trimmed to [startParam, endParam].

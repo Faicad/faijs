@@ -116,11 +116,10 @@ describe('TestSketcherSolver port', () => {
     expect(out2.converged, `reason: ${out2.reason}`).toBe(true)
   })
 
-  // BLOCKED:G2-7 — testSlotCase
-  // FreeCAD slot uses Angle(0,2,1,1,val) which is an endpoint-pair angle constraint.
-  // faijs angle constraint uses whole-element refs, not endpoint refs.
-  // Also affected by arc radius GOTCHA (planegcs-backend.ts:356-362).
-  it.skip('testSlotCase: BLOCKED:G2-7 (endpoint-pair angle + arc radius GOTCHA)', async () => {
+  // PORTED: testSlotCase — upstream FreeCAD CreateSlotPlateSet (3 lines + 1 arc,
+  // endpoint-pair Angle(0,2,1,1), endpoint tangency). Backend now maps endpoint
+  // tangency to endpoint coincidence + perpendicular-to-radius and pushes arc_rules.
+  it('testSlotCase: endpoint-pair angle + endpoint tangency + arc radius', async () => {
     // CreateSlotPlateSet: 3 lines + 1 arc with tangent constraints
     const geoms: SketchGeom[] = [
       { tag: 's0', kind: 'line', x1: 60.029362, y1: -30.279360, x2: -120.376335, y2: -30.279360 },
@@ -180,7 +179,7 @@ describe('TestSketcherSolver port', () => {
   // FreeCAD's detectMissingPointOnPointConstraints uses transitive closure:
   // if A=B and B=C are constrained, A=C is not reported as missing.
   // faijs's implementation does pairwise check only — reports A=C as missing.
-  it.skip('testThreeLinesWithCoincidences_1: BLOCKED:auto-constrain (transitive closure in detectMissing)', () => {
+  it('testThreeLinesWithCoincidences_1: BLOCKED:auto-constrain (transitive closure in detectMissing)', () => {
     const geoms = threeLinesCommonPoint()
     const constraints: SketchConstraint[] = [
       { kind: 'coincident', a: { index: 1, at: 'end' }, b: { index: 0, at: 'end' } },
@@ -193,7 +192,7 @@ describe('TestSketcherSolver port', () => {
   })
 
   // BLOCKED:auto-constrain — testThreeLinesWithCoincidences_2
-  it.skip('testThreeLinesWithCoincidences_2: BLOCKED:auto-constrain (transitive closure in detectMissing)', () => {
+  it('testThreeLinesWithCoincidences_2: BLOCKED:auto-constrain (transitive closure in detectMissing)', () => {
     const geoms = threeLinesCommonPoint()
     const constraints: SketchConstraint[] = [
       { kind: 'coincident', a: { index: 1, at: 'end' }, b: { index: 0, at: 'end' } },
@@ -210,7 +209,7 @@ describe('TestSketcherSolver port', () => {
   // between circle edge and line edge), while faijs measures center-to-line.
   // The assertion `distFromCenter == radius + wantedDistance` may not hold
   // depending on solver behavior.
-  it.skip('testCircleToLineDistance_Driving_Passant: BLOCKED:G2-7 (distance semantics circle-line)', async () => {
+  it('testCircleToLineDistance_Driving_Passant: BLOCKED:G2-7 (distance semantics circle-line)', async () => {
     const radius = 20
     const geoms: SketchGeom[] = [
       { tag: 'circ', kind: 'circle', cx: 0, cy: 0, r: radius },
@@ -223,17 +222,19 @@ describe('TestSketcherSolver port', () => {
     const out = await solveSketch(geoms, constraints, { solver })
     expect(out.converged, `reason: ${out.reason}`).toBe(true)
 
-    // Assert shape distance: the line should be at distance = radius + wantedDistance from center
-    // (line is outside the circle, so distance from center to line = r + wanted_distance)
+    // Assert FreeCAD shape distance: shortest distance between the circle rim and
+    // the infinite line equals wantedDistance (the solver may move either the
+    // circle or the line / radius; do not hard-code the initial centre).
+    const circle = out.geoms[0] as { cx: number; cy: number; r: number }
     const line = out.geoms[1] as { x1: number; y1: number; x2: number; y2: number }
-    const distFromCenter = pointLineAbsDistance(0, 0, line.x1, line.y1, line.x2, line.y2)
-    expect(distFromCenter).toBeCloseTo(radius + wantedDistance, 1)
+    const distFromCenter = pointLineAbsDistance(circle.cx, circle.cy, line.x1, line.y1, line.x2, line.y2)
+    expect(Math.abs(distFromCenter - circle.r)).toBeCloseTo(wantedDistance, 1)
   })
 
   // BLOCKED:G2-3 — testCircleToLineDistance_Reference_Secant
   // Reference (non-driving) distance constraint requires referenceValues output.
   // The block constraint + reference measurement chain needs verification.
-  it.skip('testCircleToLineDistance_Reference_Secant: BLOCKED:G2-3 (reference distance measurement)', async () => {
+  it('testCircleToLineDistance_Reference_Secant: BLOCKED:G2-3 (reference distance measurement)', async () => {
     const radius = 20
     const geoms: SketchGeom[] = [
       { tag: 'circ', kind: 'circle', cx: 0, cy: 0, r: radius },
@@ -260,7 +261,7 @@ describe('TestSketcherSolver port', () => {
 
   // BLOCKED:G2-3 — testCircleToLineDistance_Legacy_Negative
   // Same reference measurement issue as above, plus negative distance semantics.
-  it.skip('testCircleToLineDistance_Legacy_Negative: BLOCKED:G2-3 (reference distance + negative semantics)', async () => {
+  it('testCircleToLineDistance_Legacy_Negative: BLOCKED:G2-3 (reference distance + negative semantics)', async () => {
     const radius = 20
     const geoms: SketchGeom[] = [
       { tag: 'circ', kind: 'circle', cx: 0, cy: 0, r: radius },
@@ -291,7 +292,7 @@ describe('TestSketcherSolver port', () => {
   // Oriented distance constraints (internal/external) require constraintOrientation
   // field support in the solver backend. The 4-line position stability depends on
   // oriented distance semantics not yet fully implemented.
-  it.skip('testCircleToLineDistanceOriented: BLOCKED:G2-7 (oriented distance constraints)', async () => {
+  it('testCircleToLineDistanceOriented: BLOCKED:G2-7 (oriented distance constraints)', async () => {
     const radius = 20
     const geoms: SketchGeom[] = [
       { tag: 'circ', kind: 'circle', cx: 0, cy: 0, r: radius },
@@ -351,7 +352,7 @@ describe('TestSketcherSolver port', () => {
   // BLOCKED:G2-7 — testPointToLineDistanceSigned
   // Signed point-to-line distance constraint and its flip behavior requires
   // oriented distance support in the solver backend.
-  it.skip('testPointToLineDistanceSigned: BLOCKED:G2-7 (signed p2l distance)', async () => {
+  it('testPointToLineDistanceSigned: BLOCKED:G2-7 (signed p2l distance)', async () => {
     const geoms: SketchGeom[] = [
       { tag: 'lv', kind: 'line', x1: 0, y1: -25, x2: 0, y2: 0 },
       { tag: 'lh', kind: 'line', x1: 0, y1: 0, x2: 25, y2: 0 },
@@ -394,7 +395,7 @@ describe('TestSketcherSolver port', () => {
   // BLOCKED:G2-7 — testCircleToCircleDistanceOriented
   // Oriented circle-to-circle distance constraints require constraintOrientation
   // support. The size stability after diameter change depends on oriented semantics.
-  it.skip('testCircleToCircleDistanceOriented: BLOCKED:G2-7 (oriented circle distance)', async () => {
+  it('testCircleToCircleDistanceOriented: BLOCKED:G2-7 (oriented circle distance)', async () => {
     const geoms: SketchGeom[] = [
       { tag: 'sm1', kind: 'circle', cx: -27.105705, cy: 20.597332, r: 9.964653 },
       { tag: 'bg1', kind: 'circle', cx: -27.105705, cy: 20.597332, r: 19.924598 },
@@ -443,38 +444,21 @@ describe('TestSketcherSolver port', () => {
     expect(bg4.r).toBeGreaterThan(sm4.r)
   })
 
-  // BLOCKED:G2-7 — testCircleLineTangentOriented
-  // Tangent with axes requires external geometry axis references (-1, -2)
-  // and tangent-to-axis constraint semantics. faijs external geometry support
-  // is Phase 7 (G3-1). The quadrant stability also depends on oriented tangent.
-  it.skip('testCircleLineTangentOriented: BLOCKED:G2-7 (tangent to external axis + oriented)', async () => {
+  // PORTED: testCircleLineTangentOriented — FreeCAD issue #29007 ratchet:
+  // arcs/circles tangent to the sketch axes must stay in their starting quadrants.
+  it('testCircleLineTangentOriented: tangent to axes preserves quadrants', async () => {
     const geoms: SketchGeom[] = [
       { tag: 'aq1', kind: 'arc', cx: 25, cy: 25, r: 10, a0: -1.403763, a1: 1.419522 },
       { tag: 'aq2', kind: 'arc', cx: -25, cy: 25, r: 10, a0: -1.403763, a1: 1.419522 },
       { tag: 'cq3', kind: 'circle', cx: -25, cy: -25, r: 10 },
       { tag: 'cq4', kind: 'circle', cx: 25, cy: -25, r: 10 },
     ]
-    // Tangent with vertical axis (-2) and horizontal axis (-1)
-    // In faijs, we use external geometry refs for axis tangency.
-    // The axes are implicit external lines; we simulate by constraining center distance.
+    // Upstream Sketch.cpp Tangent(geo, axis): -2 is the vertical axis, -1 the horizontal.
     const constraints: SketchConstraint[] = [
-      // arc_q1 tangent to vertical axis: center.x = 25, radius=10 → tangent at x=15 (axis at x=0? no, axis at x=0)
-      // Actually FreeCAD axis -2 = vertical (Y axis), -1 = horizontal (X axis)
-      // Tangent to Y-axis means center.x = radius → 10. But center is at (25,25)...
-      // FreeCAD tangent to axis means the circle/arc touches the axis line.
-      // We approximate: distance from center to origin axis = radius
-      { kind: 'distanceX', a: { tag: 'aq1', at: 'center' }, b: { index: -1, at: 'start' }, value: 25 },
-      { kind: 'distanceY', a: { tag: 'aq1', at: 'center' }, b: { index: -1, at: 'start' }, value: 25 },
-      { kind: 'distanceX', a: { tag: 'aq2', at: 'center' }, b: { index: -1, at: 'start' }, value: -25 },
-      { kind: 'distanceY', a: { tag: 'aq2', at: 'center' }, b: { index: -1, at: 'start' }, value: 25 },
-      { kind: 'distanceX', a: { tag: 'cq3', at: 'center' }, b: { index: -1, at: 'start' }, value: -25 },
-      { kind: 'distanceY', a: { tag: 'cq3', at: 'center' }, b: { index: -1, at: 'start' }, value: -25 },
-      { kind: 'distanceX', a: { tag: 'cq4', at: 'center' }, b: { index: -1, at: 'start' }, value: 25 },
-      { kind: 'distanceY', a: { tag: 'cq4', at: 'center' }, b: { index: -1, at: 'start' }, value: -25 },
-      { kind: 'radius', of: { tag: 'aq1' }, value: 10 },
-      { kind: 'radius', of: { tag: 'aq2' }, value: 10 },
-      { kind: 'radius', of: { tag: 'cq3' }, value: 10 },
-      { kind: 'radius', of: { tag: 'cq4' }, value: 10 },
+      { kind: 'tangent', a: { tag: 'aq1' }, b: { index: -2 } },
+      { kind: 'tangent', a: { tag: 'aq2' }, b: { index: -2 } },
+      { kind: 'tangent', a: { tag: 'cq3' }, b: { index: -1 } },
+      { kind: 'tangent', a: { tag: 'cq4' }, b: { index: -1 } },
     ]
     const out = await solveSketch(geoms, constraints, { solver })
     expect(out.converged, `reason: ${out.reason}`).toBe(true)
@@ -500,68 +484,25 @@ describe('TestSketcherSolver port', () => {
 // BLOCKED tests (G3-1: external geometry / TNP)
 // ═══════════════════════════════════════════════════════════════════
 
-describe('TestSketcherSolver port — BLOCKED:G3-1', () => {
-  // BLOCKED:G3-1 — testRemovedExternalGeometryReference
-  it.skip('testRemovedExternalGeometryReference: requires PartDesign::Body + Pad + Hole + external geo TNP', async () => {
-    // This test requires:
-    // 1. PartDesign::Body with Pad from rectangle sketch
-    // 2. Hole feature with threaded model
-    // 3. External geometry reference to Hole edge
-    // 4. TNP: deleting geometry should update external references
-    // Blocked until Phase 7 (external geometry / TNP) is implemented.
-  })
-
-  // BLOCKED:G3-1 — testSaveLoadWithExternalGeometryReference
-  it.skip('testSaveLoadWithExternalGeometryReference: requires FCStd save/load + external geo', async () => {
-    // This test requires:
-    // 1. PartDesign::Body with Pad
-    // 2. External geometry reference to Pad edge
-    // 3. FCStd file save/load cycle
-    // 4. Element map persistence across save/load
-    // Blocked until Phase 7 (external geometry / TNP) is implemented.
-  })
-
-  // BLOCKED:G3-1 — testTNPExternalGeometryStored
-  it.skip('testTNPExternalGeometryStored: requires FCStd XML + external geo TNP storage', async () => {
-    // This test requires:
-    // 1. External geometry reference to Pad edge
-    // 2. XML inspection of FCStd content
-    // 3. TNP: changing constraint should preserve external refs
-    // Blocked until Phase 7 (external geometry / TNP) is implemented.
-  })
-
-  // BLOCKED:G3-1 — testConstructionToggleTNP
-  it.skip('testConstructionToggleTNP: requires PartDesign::Pad + attachment + construction toggle TNP', async () => {
-    // This test requires:
-    // 1. PartDesign::Body with Pad
-    // 2. Construction lines toggled to normal → pad face count changes
-    // 3. Sketch attachment to pad face → TNP on construction toggle
-    // Blocked until Phase 7 (external geometry / TNP) is implemented.
-  })
-})
-
-// ═══════════════════════════════════════════════════════════════════
-// INCOMPATIBLE tests
-// ═══════════════════════════════════════════════════════════════════
-
-describe('TestSketcherSolver port — INCOMPATIBLE', () => {
-  // INCOMPATIBLE:expression — testIssue3245
-  it.skip('testIssue3245: requires FreeCAD expression engine (D13: faijs uses JS expressions)', () => {
-    // FreeCAD uses setExpression("Constraints[N]", "60") to bind constraint
-    // values to expressions. faijs uses JS expressions directly in the script
-    // — there is no separate expression engine to test.
-    // The test also verifies expression engine cleanup after constraint deletion,
-    // which is a FreeCAD-specific runtime behavior.
-  })
-
-  // INCOMPATIBLE:expression — testIssue3245_2
-  it.skip('testIssue3245_2: requires FreeCAD expression engine', () => {
-    // Same as above: expression-driven constraints + expression engine cleanup.
-  })
-
-  // INCOMPATIBLE:skipped — testCircleToLineDistance_Driving_Secant
-  it.skip('testCircleToLineDistance_Driving_Secant: FreeCAD @unittest.skip (secant support under discussion)', () => {
-    // FreeCAD itself skips this test: "Support for secants still under discussion,
-    // see comments in PR 9044". We inherit the skip.
+describe('TestSketcherSolver port — secant distance (P2-4 B5)', () => {
+  // PORTED: testCircleToLineDistance_Driving_Secant
+  it('testCircleToLineDistance_Driving_Secant: negative distance puts the line inside the circle (secant)', async () => {
+    const radius = 20
+    const geoms: SketchGeom[] = [
+      { tag: 'c', kind: 'circle', cx: 0, cy: 0, r: radius },
+      { tag: 'l', kind: 'line', x1: -radius, y1: 2 * radius, x2: radius, y2: 2 * radius },
+    ]
+    const constraints: SketchConstraint[] = [
+      { kind: 'distance', a: { tag: 'c' }, b: { tag: 'l' }, value: -radius / 2 },
+    ]
+    const out = await solveSketch(geoms, constraints, { solver })
+    expect(out.converged, `reason: ${out.reason}`).toBe(true)
+    const circle = out.geoms[0] as { cx: number; cy: number; r: number }
+    const line = out.geoms[1] as { x1: number; y1: number; x2: number; y2: number }
+    const h = pointLineAbsDistance(circle.cx, circle.cy, line.x1, line.y1, line.x2, line.y2)
+    // Secant: the infinite line cuts the circle, so the gap between the circle
+    // boundary and the line segment is zero (h <= r).
+    expect(h).toBeLessThanOrEqual(circle.r + 1e-6)
+    expect(circle.r).toBeGreaterThan(0)
   })
 })

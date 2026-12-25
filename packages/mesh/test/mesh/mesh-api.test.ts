@@ -103,8 +103,7 @@ describe('mesh-api: primitives', () => {
     expect(shapeTriangleCount(s)).toBeGreaterThan(0)
   })
 
-  it.skip('svgExtrude: 从 SVG 创建几何（需要 DOMParser）', () => {
-    // SVGLoader.parse 需要 DOMParser，仅在 jsdom 环境可用
+  it('svgExtrude: 从 SVG 创建几何（内联解析，无需 DOMParser）', () => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect x="10" y="10" width="80" height="80"/></svg>'
     const s = meshSvgExtrude({ svg, depth: 5, targetLongSide: 100, naturalWidth: 100, naturalHeight: 100 })
     expect(shapeVertexCount(s)).toBeGreaterThan(0)
@@ -307,9 +306,9 @@ describe('mesh-api: API contract', () => {
   })
 })
 
-// ── Worker 依赖测试（skip：需要浏览器环境）──
+// ── 布尔/切割/拉伸测试（InlineCsgBackend，不依赖浏览器 Worker）──
 
-describe.skip('mesh-api: boolean (requires Worker)', () => {
+describe('mesh-api: boolean', () => {
   it('union: 两个立方体并集', async () => {
     const a = meshPrimitives.box({ width: 20, depth: 20, height: 20, pnt: [-10, -10, -10] })
     const b = meshTransform.translate(meshPrimitives.box({ width: 20, depth: 20, height: 20, pnt: [-10, -10, -10] }), [10, 0, 0])
@@ -340,7 +339,7 @@ describe.skip('mesh-api: boolean (requires Worker)', () => {
   })
 })
 
-describe.skip('mesh-api: split (requires Worker)', () => {
+describe('mesh-api: split', () => {
   it('split: 平面分割立方体', async () => {
     const s = meshPrimitives.box({ width: 20, depth: 20, height: 20, pnt: [-10, -10, -10] })
     const result = await meshSplit(s, { normal: [0, 0, 1], offset: 0 })
@@ -350,7 +349,7 @@ describe.skip('mesh-api: split (requires Worker)', () => {
   })
 })
 
-describe.skip('mesh-api: drill (requires Worker)', () => {
+describe('mesh-api: drill', () => {
   it('drill: 在立方体上钻孔', async () => {
     const box = meshPrimitives.box({ width: 20, depth: 20, height: 20, pnt: [-10, -10, -10] })
     const result = await drill(box, {
@@ -365,7 +364,7 @@ describe.skip('mesh-api: drill (requires Worker)', () => {
   })
 })
 
-describe.skip('mesh-api: extrude (requires Worker)', () => {
+describe('mesh-api: extrude', () => {
   it('extrude: 拉伸立方体中段', async () => {
     const box = meshPrimitives.box({ width: 20, depth: 20, height: 20, pnt: [-10, -10, -10] })
     const result = await meshExtrude(box, {

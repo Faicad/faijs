@@ -133,7 +133,7 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 
 ### 5.1 `cad.createSketch` —— 闭合环，或 `as:'wire'` 下的一条开放链
 
-`extractContours`（`packages/core/src/sketch/contour.ts`）把求解后的几何串成环，**环集合里只保留闭合链与自带闭合的圆；开放链被丢弃**。两个端点在 `JOIN_TOL = 1e-7` 内视为相接，构造几何在最前面就被排除。一个环都没闭合时：
+`shapeFromGeoms` 先尝试 `extractArrangementContours`（存在内部交叉分割时返回离散后的环，见 §5.4），无分割时回退 `extractContours`。`extractContours`（`packages/core/src/sketch/contour.ts`）把求解后的几何串成环，**环集合里只保留闭合链与自带闭合的圆；开放链被丢弃**（`as:'wire'` 下另由 `chainOpenSegments` 保留，见下）。两个端点在 `JOIN_TOL = 1e-7` 内视为相接，构造几何在最前面就被排除。一个环都没闭合时：
 
 - `as:'face'`（缺省）下报 `E_SKETCHC_NO_CONTOUR`，文案指向 `as:'wire'`——那才是保住开放链的写法。
 - `as:'wire'` 下退到 `chainOpenSegments`（`OPEN_CHAIN_TOL = 1e-6`）：按**作者书写顺序**把段串起来，允许单段反向去接前一段，不排序、不补线、不替你闭合；自带闭合的图元跳过。串不下去时报 `E_SKETCHC_DISJOINT` 并给出断点两端坐标，于是一个缺口就显示成一个缺口，而不是「没有轮廓」。
@@ -154,6 +154,13 @@ canonical 椭圆要求 `major ≥ minor`。`toFreeCadGeoms`（`packages/core/src
 `expandShapes` 给**端点本来就已经重合**（≤ 1e-9）的相邻画笔段各补一条 `coincident`：包括链首尾相接时的收口那一对，以及单条 `polyline` 的内部关节。只在坐标已经相等时才补，因此不改几何、不改作者意图——故意留的缺口仍然是缺口。作者自己也写了同一对时，求解器判 `redundant`（几何照出），不是冲突。
 
 没有这一步时，手写轮廓完全没有关节约束（`line`/`polyline`/`arc`/`bspline` 展开都是 `constraints: []`），任何弱于「完整标注」的约束集都会让四角漂移，轮廓抽取最后死在 `E_SKETCHC_NO_CONTOUR`。
+
+### 5.4 曲线精度契约（椭圆与 B 样条）
+
+- **角度单位**：契约里的角度参数都是弧度；脚本面声明度数时用函数形式 `DEGREE(x)`，不要再写 `* DEGREE`。
+- **无交叉精确边**：椭圆与 B 样条不进入离散路径（`extractArrangementContours` 返回 `undefined`），3D 边保留解析类型 `ellipse` / `bspline`；完整椭圆面积等于 `π·rx·ry`。带旋转的椭圆弧在抬升时会绕平面法向按 `angleXU` 旋转。
+- **反向遍历**：`reverseProfileSeg` 必须表达同一条曲线的反向遍历，而不是补弧——椭圆区间保持升序 `startAngle <= endAngle` 并用 `reversed` 标记方向；B 样条真正镜像 `poles`、`weights`、`knots`、`multiplicities` 与 `first/last`。正向与反向输入构建的面面积一致，椭圆小弓形面积等于 `½·rx·ry·((u1−u0)−sin(u1−u0))`。
+- **交叉分割（近期契约）**：存在内部分割时当前走多边形 arrangement 离散化：椭圆/圆锥曲线按 64 弦展开，B 样条每跨采样 6 点，输出边类型退化为 `line`。此时只保证区域拓扑正确，且总面积等于对应 64 边形离散面积；需要精确曲线边时使用未交叉的精确轮廓或解析曲线 API。解析裁剪型 arrangement 为中期专项。
 
 ---
 

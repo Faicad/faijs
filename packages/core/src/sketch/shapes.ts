@@ -911,8 +911,8 @@ function expandOne(shape: SketchShape, tags: string[], construction: boolean | u
       constraints.push({ kind: 'horizontal', of: { tag: tags[4]! } })
       constraints.push({ kind: 'vertical', of: { tag: tags[2]! } })
       constraints.push({ kind: 'vertical', of: { tag: tags[6]! } })
-      // 圆角半径：同 slot 的缺口说明——弧上的 radius 约束当前不生效（后端无 arc_rules），
-      // 圆角半径靠形状参数（初值）+ UI 写回把守。
+      // 圆角半径：后端把弧上的 radius 降级为 centre→start/end 两点距离，
+// 四条圆角半径由形状约束真正把守。
       for (const t of [tags[1]!, tags[3]!, tags[5]!, tags[7]!]) {
         constraints.push({ kind: 'radius', of: { tag: t }, value: r })
       }
@@ -975,22 +975,37 @@ function expandOne(shape: SketchShape, tags: string[], construction: boolean | u
           b: { tag: tags[(i + 1) % 4]!, at: 'start' },
         })
       }
-      // 轴对齐槽靠两条 horizontal 约束保持水平；**带角度槽不加 horizontal** ——
-      // 一旦加上，求解器就会把斜槽转回水平（2026-10-20 实测），朝向只由几何初值
-      // 承载，形状自带约束（闭合 + 端弧半径）在任意旋转下自洽。
       if (angle === 0) {
+        // Axis-aligned slot: pin both arc endpoints rigidly to their centres
+        // with coordinate offsets (dx, dy) instead of radius constraints.
+        // Two radius constraints + two horizontal constraints are rank
+        // deficient at the exact semicircle tangency (both endpoint normals
+        // vertical, closed loop gives one dependent y equation); GCS then
+        // misreports a perturbed solve as conflicting. With rigid offsets the
+        // bottom horizontal implies the top one, so only ONE horizontal is
+        // needed and the system stays full rank.
         constraints.push({ kind: 'horizontal', of: { tag: tags[0]! } })
-        constraints.push({ kind: 'horizontal', of: { tag: tags[2]! } })
+        const arcs: Array<[string, { c: [number, number]; r: number; a0: number; a1: number }]> = [
+          [tags[1]!, o.rightArc],
+          [tags[3]!, o.leftArc],
+        ]
+        for (const [tag, arc] of arcs) {
+          for (const [at, ang] of [['start', arc.a0], ['end', arc.a1]] as const) {
+            constraints.push({
+              kind: 'distanceX', a: { tag, at: 'center' }, b: { tag, at }, value: arc.r * Math.cos(ang),
+            })
+            constraints.push({
+              kind: 'distanceY', a: { tag, at: 'center' }, b: { tag, at }, value: arc.r * Math.sin(ang),
+            })
+          }
+        }
+      } else {
+        // 带角度槽不加 horizontal —— 一旦加上，求解器就会把斜槽转回水平
+        // （2026-10-20 实测），朝向只由几何初值承载。端弧半径/朝向由两条
+        // radius 约束（后端已降级为 centre→start/end 两点距离）把守。
+        constraints.push({ kind: 'radius', of: { tag: tags[1]! }, value: shape.d / 2 })
+        constraints.push({ kind: 'radius', of: { tag: tags[3]! }, value: shape.d / 2 })
       }
-      // ⚠️ 缺口（2026-10-03 实测）：**圆弧上的 `radius` 约束在 faijs 的 planegcs 后端
-      // 里当前无效**——后端没 push `arc_rules`，弧的 radius/角度是只写参数，而回读
-      // 半径是按 |start − centre| 算的（见 planegcs-backend.ts 的 GOTCHA、
-      // shapes-solve.test.ts 的"缺口登记"）。这两条照样发出：后端一补 arc_rules 就
-      // 立刻生效；在此之前 slot 的端半径由**形状参数（初值）+ UI 写回**把守——求解
-      // 不会主动破坏它，但别的约束把它推歪时也拉不回来（唯一实测过的修法会让
-      // slot + 调用方约束被 GCS 误判成 conflicting，所以先不修）。
-      constraints.push({ kind: 'radius', of: { tag: tags[1]! }, value: shape.d / 2 })
-      constraints.push({ kind: 'radius', of: { tag: tags[3]! }, value: shape.d / 2 })
       return { geoms, constraints }
     }
     case 'trapezoid': {

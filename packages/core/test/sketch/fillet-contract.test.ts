@@ -12,8 +12,21 @@
  * - PORTED: semantics fully ported, test runs and passes
  * - BLOCKED:G3-1: requires line-arc or line-circle fillet (filletSketch only supports line-line)
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { filletSketch } from '../../src/sketch/edit.js'
+import { solveSketch } from '../../src/sketch/solve.js'
+import { createNodePlanegcsSolver } from '../../src/sketch/node.js'
+import type { SketchSolver } from '../../src/sketch/solver.js'
+
+let solver: SketchSolver
+
+beforeAll(async () => {
+  solver = await createNodePlanegcsSolver()
+})
+
+afterAll(() => {
+  // no module-level solver factory installed by this file
+})
 import type { SketchInput, SketchGeom, SketchConstraint } from '../../src/sketch/canonical.js'
 
 // ── helpers ──
@@ -245,26 +258,90 @@ describe('TestSketchFillet port', () => {
 })
 
 // ═══════════════════════════════════════════════════════════════════
-// BLOCKED tests (G3-1: curve fillet not yet implemented)
+// PORTED curve fillet tests (analytic line-arc / line-circle fillet)
 // ═══════════════════════════════════════════════════════════════════
 
-describe('TestSketchFillet port — BLOCKED:G3-1 (curve fillet)', () => {
-  // BLOCKED:G3-1 — testCurve
-  it.skip('testCurve: fillet between line and arc (requires KERNEL tangent)', () => {
-    // filletSketch currently only supports line-line fillet.
-    // Line-arc fillet requires OCCT tangent computation (KERNEL stub).
+describe('TestSketchFillet port — curve fillet', () => {
+  // PORTED: testCurve — fillet between a line and an arc yields r=0.25 arc tangent to both.
+  it('testCurve: fillet between line and arc produces tangent r=0.25 arc', () => {
+    const geoms: SketchGeom[] = [
+      { kind: 'line', x1: 0, y1: 0, x2: 1, y2: 1 },
+      { kind: 'arc', cx: 3, cy: 0, r: 3, a0: 0, a1: -1, ccw: false },
+    ]
+    const result = filletSketch({ geoms }, { a: 0, b: 1, radius: 0.25 })
+    expect(result.addedGeoms).toHaveLength(1)
+    const arc = result.input.geoms[result.addedGeoms[0]!]
+    expect(arc!.kind).toBe('arc')
+    if (arc!.kind !== 'arc') return
+    expect(arc!.r).toBeCloseTo(0.25, 6)
+    // Distance from fillet centre to the line must equal r.
+    const line = result.input.geoms[0]!
+    expect(line.kind).toBe('line')
+    if (line.kind !== 'line') return
+    const distLine = Math.abs((line.x2 - line.x1) * (arc!.cy - line.y1) - (line.y2 - line.y1) * (arc!.cx - line.x1)) /
+      Math.hypot(line.x2 - line.x1, line.y2 - line.y1)
+    expect(distLine).toBeCloseTo(0.25, 5)
+    // Tangency to the original circle: centre distance is R ± r.
+    const dCenter = Math.hypot(arc!.cx - 3, arc!.cy - 0)
+    expect(Math.min(Math.abs(dCenter - (3 + 0.25)), Math.abs(dCenter - (3 - 0.25)))).toBeCloseTo(0, 5)
   })
 
-  // BLOCKED:G3-1 — testUnconnectedCurve
-  it.skip('testUnconnectedCurve: fillet between unconnected line and arc', () => {
-    // Same: requires line-arc tangent computation.
+  // PORTED: testUnconnectedCurve — arc disjoint from line still fillets analytically (r=0.25).
+  it('testUnconnectedCurve: fillet between unconnected line and arc', () => {
+    const geoms: SketchGeom[] = [
+      { kind: 'line', x1: 0, y1: 0, x2: 1, y2: 1 },
+      { kind: 'arc', cx: 3, cy: 1, r: 1.75, a0: -3.14, a1: -2.17, ccw: true },
+    ]
+    const result = filletSketch({ geoms }, { a: 0, b: 1, radius: 0.25 })
+    expect(result.addedGeoms).toHaveLength(1)
+    const arc = result.input.geoms[result.addedGeoms[0]!]
+    expect(arc!.kind).toBe('arc')
+    if (arc!.kind !== 'arc') return
+    expect(arc!.r).toBeCloseTo(0.25, 6)
+    const dCenter = Math.hypot(arc!.cx - 3, arc!.cy - 1)
+    expect(Math.min(Math.abs(dCenter - (1.75 + 0.25)), Math.abs(dCenter - (1.75 - 0.25)))).toBeCloseTo(0, 5)
   })
 
-  // BLOCKED:G3-1 — testPointOnObject
-  it.skip('testPointOnObject: fillet between line and circle (PointOnObject scenario)', () => {
-    // This test involves a circle tangent to a line via PointOnObject,
-    // then filleting the line. The fillet itself is line-line, but the
-    // PointOnObject constraint transfer to the filleted geometry
-    // requires line-circle constraint migration.
+  // PORTED: testPointOnObject — PointOnObject keeps circle centre one radius from the old corner.
+  it('testPointOnObject: fillet preserves PointOnObject circle at one radius from corner', async () => {
+    const input = rectSketch([0, 0], [2, 2])
+    // Anchor rectangle bottom-left at the origin so the old corner stays (2,2).
+    input.constraints!.push(
+      { kind: 'distanceX', a: { index: 0, at: 'start' }, b: { index: -1, at: 'start' }, value: 0 },
+      { kind: 'distanceY', a: { index: 0, at: 'start' }, b: { index: -1, at: 'start' }, value: 0 },
+    )
+    input.geoms.push({ kind: 'circle', cx: 12, cy: 3, r: 1 })
+    input.constraints!.push({ kind: 'radius', of: { index: 4 }, value: 1 })
+    input.constraints!.push({
+      kind: 'pointOnObject',
+      p: { index: 0, at: 'end' },
+      on: { index: 4 },
+    })
+    const solved = await solveSketch(input.geoms, input.constraints!, { solver })
+    expect(solved.converged).toBe(true)
+    const cornerLine = solved.geoms[0]!
+    expect(cornerLine.kind).toBe('line')
+    if (cornerLine.kind !== 'line') return
+    const corner = { x: cornerLine.x2, y: cornerLine.y2 }
+    const circle = solved.geoms[4]!
+    expect(circle.kind).toBe('circle')
+    if (circle.kind !== 'circle') return
+    expect(Math.hypot(circle.cx - corner.x, circle.cy - corner.y)).toBeCloseTo(1, 4)
+
+    const result = filletSketch({ ...input, geoms: solved.geoms }, { a: 0, b: 1, radius: 0.25 })
+    expect(result.addedGeoms).toHaveLength(1)
+    const arc = result.input.geoms[result.addedGeoms[0]!]
+    expect(arc!.kind).toBe('arc')
+    if (arc!.kind !== 'arc') return
+    expect(arc!.r).toBeCloseTo(0.25, 6)
+    // PointOnObject constraint survives the fillet edit.
+    expect(result.input.constraints!.some((c) => c.kind === 'pointOnObject')).toBe(true)
+    const circleAfter = result.input.geoms[4]!
+    expect(circleAfter.kind).toBe('circle')
+    if (circleAfter.kind === 'circle') {
+      expect(circleAfter.cx).toBeCloseTo(circle.cx, 6)
+      expect(circleAfter.cy).toBeCloseTo(circle.cy, 6)
+      expect(Math.hypot(circleAfter.cx - corner.x, circleAfter.cy - corner.y)).toBeCloseTo(1, 4)
+    }
   })
 })

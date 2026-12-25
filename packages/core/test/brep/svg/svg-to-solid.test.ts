@@ -29,8 +29,9 @@ console.log = (...args: unknown[]) => {
 }
 
 import { describe, it, expect, beforeAll } from 'vitest'
-import { readFileSync, mkdirSync, writeFileSync } from 'fs'
-import { dirname, join } from 'path'
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { fileURLToPath } from 'url'
 import { initOcctWasm, getKernel } from '../../../src/occt-kernel/occtKernel'
 import type { BrepEngineApi } from '../../../src/brep/engine/primitives'
@@ -45,9 +46,6 @@ import { solidToShape } from '../../../src/brep/brep-ops'
 import { getSolidBoundingBox } from '../../../src/brep/brep-utils'
 
 let kernel: BrepEngineApi
-
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const TEST_RESULTS_DIR = join(__dirname, '..', '..', '..', 'test-results', 'svg-blueprints')
 
 beforeAll(async () => {
   await initOcctWasm()
@@ -481,15 +479,23 @@ describe('svgToSolid with logo111.svg fixture', () => {
     kernel.release(solid)
   })
 
-  it.skip('writes STEP model file to test-results/', () => {
+  it('writes STEP model file to an isolated temp directory', () => {
     const solid = svgToSolid(kernel, logoSvg, { depth: 5, targetLongSide: 20 })
     expect(solid).toBeDefined()
 
     const step = kernel.exportStep(solid)
-    mkdirSync(TEST_RESULTS_DIR, { recursive: true })
-    writeFileSync(join(TEST_RESULTS_DIR, 'logo111.step'), step, 'utf-8')
+    expect(step.length).toBeGreaterThan(0)
+    expect(step).toContain('ADVANCED_FACE')
 
-    kernel.release(solid)
+    const outDir = mkdtempSync(join(tmpdir(), 'faijs-svg-step-'))
+    try {
+      const outFile = join(outDir, 'logo111.step')
+      writeFileSync(outFile, step, 'utf-8')
+      expect(readFileSync(outFile, 'utf-8')).toBe(step)
+    } finally {
+      rmSync(outDir, { recursive: true, force: true })
+      kernel.release(solid)
+    }
   })
 
   it('should center XY at origin and align Z bottom to 0', () => {

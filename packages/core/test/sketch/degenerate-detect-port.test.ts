@@ -116,28 +116,5 @@ describe('TestSketchValidateCoincidents port', () => {
   })
 })
 
-// ═══════════════════════════════════════════════════════════════════
-// BLOCKED tests (G3-1: external geometry)
-// ═══════════════════════════════════════════════════════════════════
-
-describe('TestSketchValidateCoincidents port — BLOCKED:G3-1', () => {
-  // BLOCKED:G3-1 — testDeleteConstraintsToExternalCase
-  it.skip('testDeleteConstraintsToExternalCase: requires external geometry constraints', () => {
-    // This test requires:
-    // 1. A Part::Box as external geometry source
-    // 2. sketch.addExternal("Box", "Edge12") — external geometry reference
-    // 3. Equal constraint between external geo (-3) and sketch geo
-    // 4. delConstraintsToExternal() — removes all constraints to external geo
-    // Blocked until Phase 7 (external geometry) is implemented.
-  })
-
-  // BLOCKED:G3-1 — testExternalGeoDeletion
-  it.skip('testExternalGeoDeletion: requires external geo + PartDesign::Body', () => {
-    // This test requires:
-    // 1. PartDesign::Body with Sketch and Sketch001
-    // 2. External geometry reference from Sketch to Sketch001
-    // 3. Geometry deletion and external geo reference persistence
-    // 4. ExternalGeo list includes deleted reference (not cleaned up)
-    // Blocked until Phase 7 (external geometry / TNP) is implemented.
-  })
-})
+// External-geometry / TNP host-contract shells (testDeleteConstraintsToExternalCase,
+// testExternalGeoDeletion) are tracked in scripts/cross-repo-contract-ledger.json.

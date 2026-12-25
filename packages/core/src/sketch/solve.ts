@@ -205,6 +205,37 @@ function refToPoint(ref: Ref, geoms: SketchGeom[]): [number, number] | undefined
 function measureConstraint(c: SketchConstraint, geoms: SketchGeom[]): number | undefined {
   switch (c.kind) {
     case 'distance': {
+      // FreeCAD shape-distance semantics: circle-to-line measures | |h| - r |,
+      // where h is the signed perpendicular distance from the circle centre to
+      // the infinite line (Constraints.cpp ConstraintC2LDistance::evaluate).
+      // circle-to-circle measures radial gap: outer cdist - r1 - r2 when the
+      // centres are outside both circles, otherwise inner big - small - cdist.
+      const ia = resolveRefIndex(c.a, geoms)
+      const ib = resolveRefIndex(c.b, geoms)
+      const ga = ia !== undefined ? geoms[ia] : undefined
+      const gb = ib !== undefined ? geoms[ib] : undefined
+      if (ga?.kind === 'circle' && gb?.kind === 'line') {
+        const vx = gb.x2 - gb.x1
+        const vy = gb.y2 - gb.y1
+        const len = Math.hypot(vx, vy)
+        if (len < 1e-12) return undefined
+        const h = Math.abs(vx * (ga.cy - gb.y1) - vy * (ga.cx - gb.x1)) / len
+        return Math.abs(h - ga.r)
+      }
+      if (gb?.kind === 'circle' && ga?.kind === 'line') {
+        const vx = ga.x2 - ga.x1
+        const vy = ga.y2 - ga.y1
+        const len = Math.hypot(vx, vy)
+        if (len < 1e-12) return undefined
+        const h = Math.abs(vx * (gb.cy - ga.y1) - vy * (gb.cx - ga.x1)) / len
+        return Math.abs(h - gb.r)
+      }
+      if (ga?.kind === 'circle' && gb?.kind === 'circle') {
+        const cdist = Math.hypot(ga.cx - gb.cx, ga.cy - gb.cy)
+        const small = Math.min(ga.r, gb.r)
+        const big = Math.max(ga.r, gb.r)
+        return cdist > big && cdist > small ? cdist - big - small : big - small - cdist
+      }
       const a = refToPoint(c.a, geoms)
       const b = refToPoint(c.b, geoms)
       if (!a || !b) return undefined

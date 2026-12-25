@@ -140,7 +140,13 @@ export function liftCurve2dToPlane(kernel: PlaneWireKernel, plane: Plane, c: Cur
       if (c.basis.kind2d === 'ellipse') {
         const center = liftPointToPlane(plane, c.basis.cx, c.basis.cy)
         const normal = c.basis.sense ? plane.zDir : { x: -plane.zDir.x, y: -plane.zDir.y, z: -plane.zDir.z }
-        return [kernel.makeEllipseArc(center, normal, c.basis.majorRadius, c.basis.minorRadius, c.tStart, c.tEnd)]
+        const edge = kernel.makeEllipseArc(center, normal, c.basis.majorRadius, c.basis.minorRadius, c.tStart, c.tEnd)
+        // The major axis rotation is around the plane normal (not the flipped
+        // curve normal); a trimmed arc with angleXU was previously unrotated.
+        if (Math.abs(c.basis.xDirAngle) > 1e-12) {
+          return [kernel.rotate(edge, { point: center, direction: plane.zDir }, c.basis.xDirAngle)]
+        }
+        return [edge]
       }
       // Phase 5 (G1-1): trimmed hyperbola → makeHyperbolaArc with trim params.
       if (c.basis.kind2d === 'hyperbola') {

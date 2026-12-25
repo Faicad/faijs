@@ -53,6 +53,8 @@ export type ContourSeg =
       angleXU: number;
       startAngle: number;
       endAngle: number;
+      /** True when traversal runs from `endAngle` (higher) back to `startAngle`; the interval itself stays ascending (u0 < u1). */
+      reversed?: boolean;
       x1: number;
       y1: number;
       x2: number;
@@ -349,25 +351,65 @@ export function extractContours(geoms: FcstdSketchGeom[]): Contour[] {
   return contours;
 }
 
-function reverseSeg(s: ContourSeg): ContourSeg {
+/**
+ * Reverse a contour segment so that it starts at its former end and traverses
+ * the SAME geometric curve backwards (never the complementary arc/curve).
+ *
+ * - ellipse: keeps `startAngle <= endAngle` canonical and toggles `reversed`.
+ * - spline: truly reverses poles/weights/knots/multiplicities (and the
+ *   `first`/`last` trim interval) so curve data agrees with x1/y1/x2/y2.
+ * - line/arc/hyperbola/parabola: swap endpoints/params as before.
+ *
+ * @param s - contour segment to reverse.
+ * @returns a new segment traversing the same geometry in the opposite direction.
+ */
+export function reverseProfileSeg(s: ContourSeg): ContourSeg {
   if (s.kind === 'line') return { kind: 'line', x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
   if (s.kind === 'centerAngleArc') return { ...s, startAngle: s.endAngle, endAngle: s.startAngle, ccw: !s.ccw };
   if (s.kind === 'spline') {
-    // Reversing a NURBS segment: swap endpoints. The curve data itself is
-    // not trivially reversible (requires knot reversal + weight reversal);
-    // for chaining purposes we only swap the endpoint coordinates.
-    // The placement pipeline will rebuild the edge from the original curve
-    // data; the reversed traversal only affects the winding direction.
-    return { ...s, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
+    const n = s.knots.length;
+    const c = n > 0 ? s.knots[0]! + s.knots[n - 1]! : 0;
+    const knots = s.knots.map((k) => c - k).reverse();
+    const multiplicities = [...s.multiplicities].reverse();
+    const poles: number[] = [];
+    for (let i = s.poles.length - 2; i >= 0; i -= 2) poles.push(s.poles[i]!, s.poles[i + 1]!)
+    const weights = s.weights ? [...s.weights].reverse() : undefined;
+    const first = s.last !== undefined ? c - s.last : undefined;
+    const last = s.first !== undefined ? c - s.first : undefined;
+    return {
+      ...s,
+      poles,
+      knots,
+      multiplicities,
+      ...(weights ? { weights } : {}),
+      ...(first !== undefined ? { first } : {}),
+      ...(last !== undefined ? { last } : {}),
+      x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1,
+    };
   }
-  // ellipse: swap endpoints and angles
-  if (s.kind === 'ellipse') return { ...s, startAngle: s.endAngle, endAngle: s.startAngle, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
+  if (s.kind === 'ellipse') {
+    const lo = Math.min(s.startAngle, s.endAngle);
+    const hi = Math.max(s.startAngle, s.endAngle);
+    // Effective reversal relative to ascending parameter direction.
+    const wasReversed = Boolean(s.reversed) !== (s.startAngle > s.endAngle);
+    const nextReversed = !wasReversed;
+    const { reversed: _drop, ...rest } = s;
+    return {
+      ...rest,
+      startAngle: lo,
+      endAngle: hi,
+      ...(nextReversed ? { reversed: true } : {}),
+      x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1,
+    };
+  }
   // hyperbola: swap endpoints and params
   if (s.kind === 'hyperbola') return { ...s, startParam: s.endParam, endParam: s.startParam, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
   // parabola: swap endpoints and params
   if (s.kind === 'parabola') return { ...s, startParam: s.endParam, endParam: s.startParam, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 };
   return s; // unreachable for known kinds
 }
+
+const reverseSeg = reverseProfileSeg
 
 /** 开放链装配结果（`as:'wire'` 无闭合环时走这条路）。 */
 export interface OpenChainResult {

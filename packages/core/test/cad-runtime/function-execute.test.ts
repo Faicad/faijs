@@ -174,18 +174,19 @@ describe('Phase2 executor: 函数 BREP 域（§5.6 / D13，句柄释放）', () 
     await initOcctWasm()
   }, 120000)
 
-  // TODO: direct 路径函数 BREP 域——函数体内 cad.box 产物的 BREP 句柄注册差异
-  it.skip('循环重函数执行后瞬态句柄不增长（域释放），返回值句柄保留', async () => {
+  it('循环重函数执行后瞬态句柄不增长（域释放），返回值句柄保留', async () => {
+    // faijs 模型代码禁止 JS for/while 循环（ParseError: for loops are not allowed），
+    // 因此由测试在 JS 侧展开为 10 条平铺 cad.box 语句，再在函数体内 union。
+    const flatBoxes = Array.from({ length: 10 }, (_, i) =>
+      `  let b${i} = cad.box(${i + 1}, ${i + 1}, ${i + 1}, { pnt: [${-i + 1 / 2}, ${-i + 1 / 2}, ${-i + 1 / 2}] })`,
+    )
     const code = [
-      'async function gear(count) {',
-      '  let parts = []',
-      '  for (let i = 0; i < count; i++) {',
-      '    parts.push(cad.box(i + 1, i + 1, i + 1, { pnt: [-i + 1 / 2, -i + 1 / 2, -i + 1 / 2] }))',
-      '  }',
-      '  return cad.union(parts[0], parts[1])',
+      'function gear() {',
+      ...flatBoxes,
+      '  return cad.union(b0, b1)',
       '}',
       'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
-      'let part1 = gear({ count: 10 })',
+      'let part1 = gear()',
     ].join('\n')
     const rt = makeRuntime('auto')
     const result = await rt.execute(code)

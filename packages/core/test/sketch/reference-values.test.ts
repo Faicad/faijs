@@ -145,9 +145,9 @@ describe('referenceValues — measured values of non-driving constraints', () =>
   })
 
   it('arcAngle reference: measured value equals solved arc span', async () => {
-    // Known limitation: arcAngle driving constraint does not fully constrain
-    // the arc yet (arc_rules not pushed). So we test the measurement against
-    // the as-authored geometry instead.
+    // With arc radius now really constraining |start-centre| = |end-centre| = r,
+// the centre is also free, so the solved span is whatever the solver lands on;
+// the reference arcAngle must report that solved span (not the initial π/2).
     const geoms = [
       { tag: 'arc', kind: 'arc' as const, cx: 0, cy: 0, r: 5, a0: 0, a1: Math.PI / 2 },
     ]
@@ -164,8 +164,12 @@ describe('referenceValues — measured values of non-driving constraints', () =>
     expect(out.referenceValues).toBeDefined()
     expect(out.referenceValues).toHaveLength(1)
     expect(out.referenceValues![0]!.kind).toBe('arcAngle')
-    // Arc span is PI/2 (as-authored, solver only changed radius).
-    expect(out.referenceValues![0]!.value).toBeCloseTo(Math.PI / 2, 3)
+    const solved = out.geoms[0] as { kind: 'arc'; r: number; a0: number; a1: number }
+    expect(solved.kind).toBe('arc')
+    expect(solved.r).toBeCloseTo(10, 3)
+    let span = solved.a1 - solved.a0
+    if (span < 0) span += 2 * Math.PI
+    expect(out.referenceValues![0]!.value).toBeCloseTo(span, 5)
   })
 
   it('only reference constraints (no driving) ⇒ as-authored, referenceValues undefined', async () => {

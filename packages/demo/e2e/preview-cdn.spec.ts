@@ -146,11 +146,9 @@ test('preview：两条链路 wasm 均从 CDN 加载，无模块解析错误，�
   expect(moduleErrors).toEqual([])
 
   // CDN 完全不可达：JS 模块图无法加载，状态栏停在 "Ready"。
-  // 这是环境问题（网络不可达），不是代码 bug——skip 后续断言。
-  if (statusResult === 'cdn-unreachable') {
-    test.skip(true, 'CDN unreachable — JS module graph cannot load (network issue, not a code defect)')
-    return
-  }
+  // preview-cdn.spec.ts 仅在 FAICAD_E2E_CDN=1 时作为独立 Playwright project 运行，
+  // 这里必须真实失败（网络环境需在外层 CI 配置，不再用 test.skip(true) 隐藏）。
+  expect(statusResult, 'CDN unreachable — JS module graph cannot load (set FAICAD_E2E_CDN=1 only on network-capable runners)').not.toBe('cdn-unreachable')
 
   // OCCT kernel 30s 内未加载完成。忽略超时前必须先证明是"网络超时"
   // 而不是"地址错误"：主动探测 CDN wasm URL——
