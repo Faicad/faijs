@@ -18,14 +18,19 @@
  * 登记，运行期 kind 由句柄解析为 `'wire'` / `'edge'`（同 offset2d 口径）。
  */
 
-import type { Shape } from '../../shape/types'
+import type { Shape, Vec3 } from '../../shape/types'
 import type { BrepHandle } from '../../brep/engine/types'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
-import { brepOf, fromBrepCurve, fromBrepFace } from '../../shape'
+import { brepOf, fromBrepCurve, fromBrepFace, isShape } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
+import type {
+  FillSurfaceBoundary as KernelFillSurfaceBoundary,
+  FillSurfaceOptions as KernelFillSurfaceOptions,
+  ShapeHandle,
+} from 'occt-wasm'
 import { assertClosedBrepWire } from '../internal/contour-closure'
 import { FaijsError, faijsError } from '../faijs-error'
 
@@ -245,6 +250,286 @@ export const outerWire = defineOp({
   naming: {
     kind: 'unmodeled',
     reason: 'extracted sub-wire has no face role vocabulary',
+  } as Provenance,
+
+  paramDims: {},
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// fillSurface — 通用 N 边自由曲面填充（OCCT BRepOffsetAPI_MakeFilling）
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 边与支撑面的连续性要求：G0（仅位置）/ G1（相切）/ G2（曲率）。 */
+export type FillSurfaceContinuity = 'G0' | 'G1' | 'G2'
+
+/** 单条边界约束：边 Shape + 可选的支撑面与连续性要求。 */
+export interface FillSurfaceBoundarySpec {
+  /** 边界边（Edge Shape；若给 Wire Shape 则展开为其组成边）。 */
+  edge: Shape
+  /** 支撑面（Face Shape）：填充面沿 `edge` 与该面相切/曲率连续。 */
+  supportFace?: Shape
+  /** 连续性：缺省时有 `supportFace` 为 `'G1'`、无 `supportFace` 为 `'G0'`。 */
+  continuity?: FillSurfaceContinuity
+}
+
+/** `cad.fillSurface` 的边界输入：单边/多边/单 Wire，或带支撑面的描述项列表。 */
+export type FillSurfaceBoundaryInput = Shape | Array<Shape | FillSurfaceBoundarySpec>
+
+/** `cad.fillSurface` 选项（完整透传 OCCT MakeFilling 求解参数）。 */
+export interface FillSurfaceOptions {
+  /** 能量最小曲面的阶数（默认 3）。 */
+  degree?: number
+  /** 每条约束曲线上的采样点数（默认 15）。 */
+  pointsOnCurve?: number
+  /** 求解迭代次数（默认 2）。 */
+  iterations?: number
+  /** 2D 容差（默认 1e-5）。 */
+  tolerance2d?: number
+  /** 3D 容差（默认 1e-4）。 */
+  tolerance3d?: number
+  /** 切向约束的角容差（弧度，默认 1e-2）。 */
+  toleranceAngular?: number
+  /** 曲率容差（默认 0.1）。 */
+  toleranceCurvature?: number
+  /** 逼近 B 样条的最高阶数（默认 8）。 */
+  maxDegree?: number
+  /** 逼近 B 样条的最多段数（默认 9）。 */
+  maxSegments?: number
+  /** 让求解器偏向某一参数方向（默认 false）。 */
+  anisotropy?: boolean
+  /** 曲面内部必须穿过的点约束（控制点，非可省几何）。 */
+  points?: Vec3[]
+}
+
+const FILL_NUMERIC_OPTIONS = [
+  'degree', 'pointsOnCurve', 'iterations',
+  'tolerance2d', 'tolerance3d', 'toleranceAngular', 'toleranceCurvature',
+  'maxDegree', 'maxSegments',
+] as const
+const FILL_INTEGER_OPTIONS: ReadonlySet<string> = new Set(['degree', 'pointsOnCurve', 'iterations', 'maxDegree', 'maxSegments'])
+const FILL_OPTION_KEYS: ReadonlySet<string> = new Set<string>([
+  ...FILL_NUMERIC_OPTIONS, 'anisotropy', 'points',
+])
+
+/** 校验并归一化 `options`（未知键/非法类型/非正数均显式报错，不静默丢弃）。 */
+function normalizeFillOptions(options: unknown): KernelFillSurfaceOptions {
+  if (options === undefined || options === null) return {}
+  if (typeof options !== 'object' || Array.isArray(options)) {
+    throw faijsError('E_FILLSURFACE_BAD_OPTIONS', 'fillSurface: options must be an object')
+  }
+  const rec = options as Record<string, unknown>
+  for (const k of Object.keys(rec)) {
+    if (!FILL_OPTION_KEYS.has(k)) {
+      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', `fillSurface: unknown option "${k}"`)
+    }
+  }
+  const out: KernelFillSurfaceOptions = {}
+  for (const key of FILL_NUMERIC_OPTIONS) {
+    const v = rec[key]
+    if (v === undefined) continue
+    if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) {
+      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', `fillSurface: options.${key} must be a positive finite number`)
+    }
+    if (FILL_INTEGER_OPTIONS.has(key) && !Number.isInteger(v)) {
+      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', `fillSurface: options.${key} must be a positive integer`)
+    }
+    out[key] = v
+  }
+  if (rec.anisotropy !== undefined) {
+    if (typeof rec.anisotropy !== 'boolean') {
+      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', 'fillSurface: options.anisotropy must be a boolean')
+    }
+    out.anisotropy = rec.anisotropy
+  }
+  if (rec.points !== undefined) {
+    if (!Array.isArray(rec.points)) {
+      throw faijsError('E_FILLSURFACE_BAD_OPTIONS', 'fillSurface: options.points must be an array of [x, y, z] points')
+    }
+    const pts: { x: number; y: number; z: number }[] = []
+    for (const p of rec.points) {
+      if (!Array.isArray(p) || p.length !== 3 || p.some((c) => typeof c !== 'number' || !Number.isFinite(c))) {
+        throw faijsError('E_FILLSURFACE_BAD_OPTIONS', 'fillSurface: each options.points entry must be a finite [x, y, z] tuple')
+      }
+      pts.push({ x: p[0] as number, y: p[1] as number, z: p[2] as number })
+    }
+    out.points = pts
+  }
+  return out
+}
+
+/** 借用 Shape 的 BREP 句柄（缺失报 E_FILLSURFACE_NO_BREP）。 */
+function fillHandleOf(shape: Shape, which: string): BrepHandle {
+  const h = brepOf(shape) as BrepHandle | undefined
+  if (h === undefined) {
+    throw faijsError('E_FILLSURFACE_NO_BREP', `fillSurface: ${which} has no BREP handle (mesh-only shape)`)
+  }
+  return h
+}
+
+/** 把边界 Shape（Edge 或 Wire）展开成有序/去重的边句柄列表（只借句柄，不释放）。 */
+function boundaryEdgesOf(shape: Shape, which: string): BrepHandle[] {
+  const handler = fillHandleOf(shape, which)
+  const kernel = getBrepApi()
+  const type = String(kernel.shapeType(handler)).toLowerCase()
+  if (type === 'edge') return [handler]
+  if (type !== 'wire') {
+    throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: ${which} must be an edge or wire Shape (got ${type})`)
+  }
+  const raw = kernel.getSubShapes(handler, 'edge') as BrepHandle[]
+  const edges: BrepHandle[] = []
+  for (const e of raw) {
+    if (!edges.some((prev) => kernel.isSame(prev, e))) edges.push(e)
+  }
+  if (edges.length === 0) {
+    throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: ${which} wire has no edges`)
+  }
+  return edges
+}
+
+const CONTINUITIES: ReadonlySet<string> = new Set(['G0', 'G1', 'G2'])
+
+/** 边界输入 → 内核 `FillSurfaceBoundary[]`（边展开 + 支撑面/连续性校验）。 */
+function buildKernelBoundaries(boundary: FillSurfaceBoundaryInput | undefined): KernelFillSurfaceBoundary[] {
+  if (boundary === undefined || boundary === null) {
+    throw faijsError('E_FILLSURFACE_EMPTY_BOUNDARY', 'fillSurface requires at least one boundary edge or wire')
+  }
+  const items: unknown[] = Array.isArray(boundary) ? boundary : [boundary]
+  if (items.length === 0) {
+    throw faijsError('E_FILLSURFACE_EMPTY_BOUNDARY', 'fillSurface requires at least one boundary edge or wire')
+  }
+  const out: KernelFillSurfaceBoundary[] = []
+  items.forEach((item, i) => {
+    if (isShape(item)) {
+      for (const edge of boundaryEdgesOf(item, `boundary[${i}]`)) {
+        out.push(edge as unknown as ShapeHandle)
+      }
+      return
+    }
+    if (typeof item !== 'object' || item === null) {
+      throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: boundary[${i}] must be a Shape or { edge, supportFace?, continuity? }`)
+    }
+    const spec = item as Record<string, unknown>
+    for (const k of Object.keys(spec)) {
+      if (k !== 'edge' && k !== 'supportFace' && k !== 'continuity') {
+        throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: boundary[${i}] has unknown key "${k}"`)
+      }
+    }
+    if (!isShape(spec.edge)) {
+      throw faijsError('E_FILLSURFACE_BAD_BOUNDARY', `fillSurface: boundary[${i}].edge must be an edge or wire Shape`)
+    }
+    const continuity = spec.continuity
+    if (continuity !== undefined && (typeof continuity !== 'string' || !CONTINUITIES.has(continuity))) {
+      throw faijsError('E_FILLSURFACE_BAD_CONTINUITY', `fillSurface: boundary[${i}].continuity must be 'G0', 'G1' or 'G2'`)
+    }
+    let support: BrepHandle | undefined
+    if (spec.supportFace !== undefined) {
+      if (!isShape(spec.supportFace)) {
+        throw faijsError('E_FILLSURFACE_BAD_SUPPORT', `fillSurface: boundary[${i}].supportFace must be a face Shape`)
+      }
+      const sh = fillHandleOf(spec.supportFace, `boundary[${i}].supportFace`)
+      const st = String(getBrepApi().shapeType(sh)).toLowerCase()
+      if (st !== 'face') {
+        throw faijsError('E_FILLSURFACE_BAD_SUPPORT', `fillSurface: boundary[${i}].supportFace must be a face Shape (got ${st})`)
+      }
+      support = sh
+    }
+    const edges = boundaryEdgesOf(spec.edge as Shape, `boundary[${i}].edge`)
+    if (support === undefined) {
+      if (continuity === 'G1' || continuity === 'G2') {
+        throw faijsError(
+          'E_FILLSURFACE_SUPPORT_REQUIRED',
+          `fillSurface: boundary[${i}].continuity='${continuity}' requires supportFace`,
+        )
+      }
+      for (const edge of edges) out.push(edge as unknown as ShapeHandle)
+      return
+    }
+    if (continuity === 'G0') {
+      throw faijsError(
+        'E_FILLSURFACE_BAD_CONTINUITY',
+        `fillSurface: boundary[${i}] has supportFace, so continuity must be 'G1' or 'G2' (got 'G0')`,
+      )
+    }
+    const level: 'G1' | 'G2' = continuity === 'G2' ? 'G2' : 'G1'
+    for (const edge of edges) {
+      out.push({
+        edge: edge as unknown as ShapeHandle,
+        support: support as unknown as ShapeHandle,
+        continuity: level,
+      })
+    }
+  })
+  return out
+}
+
+/** BREP 路径：边界/选项归一 → occt 原生 fillSurface → Face 收养。 */
+function fillSurfaceBrep(boundary: FillSurfaceBoundaryInput, options?: FillSurfaceOptions): Shape {
+  const boundaries = buildKernelBoundaries(boundary)
+  const kernelOptions = normalizeFillOptions(options)
+  const raw = getOcctKernel().fillSurface(boundaries, kernelOptions) as unknown as BrepHandle
+  const kernel = getBrepApi()
+  let type = ''
+  try {
+    type = String(kernel.shapeType(raw)).toLowerCase()
+  } catch {
+    type = ''
+  }
+  if (raw === undefined || type !== 'face') {
+    if (raw !== undefined) {
+      try { kernel.release(raw) } catch { /* ignore */ }
+    }
+    throw faijsError('E_FILLSURFACE_FAILED', `fillSurface: kernel did not produce a face (got ${type || '<none>'})`)
+  }
+  return fromBrepFace(solidToShape(kernel, raw), { solid: raw })
+}
+
+/**
+ * 通用 N 边自由曲面填充（OCCT `BRepOffsetAPI_MakeFilling`）：由边界边/闭合 wire
+ * 约束（可选相切/曲率支撑面）填充出一张自由曲面并返回 Face。
+ *
+ * 与 `cad.nonPlanarFace` 的区别：`nonPlanarFace` 只接受单条闭合 wire 做 C0 填充；
+ * 本 op 接受任意边界边集合、每边独立的支撑面与 G1/G2 连续性、以及内部点约束与求解参数。
+ * CQ `cap` / `makeNSidedSurface` 的参数组织由 CQ 适配层转换到本 op。
+ *
+ * @group 创建
+ * @inputs 1
+ * @async false
+ * @qual ok
+ * @name fillSurface
+ * @note 平台 op：仅 occt 引擎（原生 fillSurface，L1 契约无对应成员）。边界不连通或
+ *       求解失败由内核如实抛错。
+ *       边界输入形态：Edge/Wire Shape、它们的数组，或 `{ edge, supportFace?, continuity? }`
+ *       描述项数组。continuity 缺省时有 supportFace 为 `'G1'`、无 supportFace 为 `'G0'`；
+ *       `'G1'`/`'G2'` 必须给 supportFace（否则报 E_FILLSURFACE_SUPPORT_REQUIRED）；
+ *       有 supportFace 时只接受 `'G1'`/`'G2'`（内核不支持带支撑的 G0，报 E_FILLSURFACE_BAD_CONTINUITY）。
+ * @returns Shape 填充出的自由曲面（Face）。
+ * @param boundary - 边界约束：Edge/Wire Shape、数组，或 `{ edge, supportFace?, continuity? }` 列表。type:FillSurfaceBoundaryInput required:true
+ * @param options - 求解参数（缺省走 OCCT 默认值）。type:FillSurfaceOptions required:false
+ * @param options.degree - 能量最小曲面的阶数（默认 3）。type:number required:false
+ * @param options.pointsOnCurve - 每条约束曲线上的采样点数（默认 15）。type:number required:false
+ * @param options.iterations - 求解迭代次数（默认 2）。type:number required:false
+ * @param options.tolerance2d - 2D 容差（默认 1e-5）。type:number required:false
+ * @param options.tolerance3d - 3D 容差（默认 1e-4）。type:number required:false
+ * @param options.toleranceAngular - 切向约束角容差（弧度，默认 1e-2）。type:number required:false
+ * @param options.toleranceCurvature - 曲率容差（默认 0.1）。type:number required:false
+ * @param options.maxDegree - 逼近 B 样条最高阶数（默认 8）。type:number required:false
+ * @param options.maxSegments - 逼近 B 样条最多段数（默认 9）。type:number required:false
+ * @param options.anisotropy - 是否让求解器偏向某一参数方向（默认 false）。type:boolean required:false
+ * @param options.points - 曲面内部必须穿过的点（`[x, y, z]` 元组列表）。type:Vec3[] required:false
+ * @example
+ * const f = cad.fillSurface([e1, e2, e3, e4], { degree: 3 })
+ * @example
+ * const f2 = cad.fillSurface([{ edge: e1, supportFace: faceA }, e2, e3, e4])
+ */
+export const fillSurface = defineOp({
+  name: 'fillSurface',
+  brep(boundary: FillSurfaceBoundaryInput, options?: FillSurfaceOptions) {
+    return fillSurfaceBrep(boundary, options)
+  },
+  engines: ['occt'],
+  naming: {
+    kind: 'unmodeled',
+    reason: 'filled freeform surface has no source-derived face role vocabulary',
   } as Provenance,
 
   paramDims: {},

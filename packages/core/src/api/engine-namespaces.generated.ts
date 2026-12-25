@@ -192,6 +192,7 @@ export const CAD_KERNEL_OVERRIDES: Readonly<Record<string, CadKernelEntry>> = {
   "ellipsoid": { kernel: 'occt' },
   "exportBrep": { kernel: 'occt' },
   "faceOnSurface": { kernel: 'occt' },
+  "fillSurface": { kernel: 'occt' },
   "filletVariable": { kernel: 'occt' },
   "fixSelfIntersection": { kernel: 'occt' },
   "halfSpace": { kernel: 'occt' },

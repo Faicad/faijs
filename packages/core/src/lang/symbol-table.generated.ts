@@ -104,6 +104,7 @@ export default {
   "makeSolid": {},
   "reverseSurfaceU": {},
   "outerWire": {},
+  "fillSurface": {},
   "edgeOn": {},
   "wireOn": {},
   "faceOn": {},

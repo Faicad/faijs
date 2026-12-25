@@ -159,6 +159,7 @@ export const CAD_ROLE_VOCAB: readonly CadRoleVocab[] = [
   { op: 'fai_split', kind: 'subdivide' as CadRoleVocab['kind'], vocab: [], note: "每输入面 → 若干片：splinter(<原 role>)#j 由框架生成" },
   { op: 'fillet', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:fillet:<i>'] },
   { op: 'filletVariable', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:filletVariable:<i>'] },
+  { op: 'fillSurface', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "filled freeform surface has no source-derived face role vocabulary", vocab: [] },
   { op: 'fixSelfIntersection', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:fixSelfIntersection:<i>'] },
   { op: 'fixShape', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:fixShape:<i>'] },
   { op: 'fromMesh', kind: 'construct' as CadRoleVocab['kind'], vocab: ['imported:0'] },

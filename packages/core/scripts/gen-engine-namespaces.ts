@@ -97,7 +97,7 @@ const CAD_OCCT_ONLY = [
   'offset2d', 'solidFromFaces', 'halfSpace',
   'approximatePoints', 'approximateCurve', 'interpolateWithTangents', 'interpolateCurve',
   'nurbsCurve', 'curveDegreeElevate',
-  'curveKnotInsert', 'curveKnotRemove', 'faceOnSurface', 'nonPlanarFace', 'makeSolid',
+  'curveKnotInsert', 'curveKnotRemove', 'faceOnSurface', 'nonPlanarFace', 'fillSurface', 'makeSolid',
   'reverseSurfaceU', 'outerWire', 'draftPrism', 'liftCurve2d', 'commonCells',
   'boolean', 'import_brep', 'complexExtrude', 'twistExtrude', 'roof', 'thread',
   'locate', 'split', 'offset', 'heal', 'simplify', 'autoHeal', 'fixSelfIntersection',
