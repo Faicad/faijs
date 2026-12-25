@@ -30,6 +30,7 @@ import { ensureOcctDefaultEngine } from '../brep/engine/adapters/occt'
 import { ParseError } from '../lang/parse-error'
 import type { SecurityPolicy } from '../lang/security-scanner'
 import type { HostPorts } from './ports'
+import type { KernelHandle, MeshInfo } from './kernel-mesh-handles'
 import { clearOpEffects, formatNoEffectWarning, isNoEffect, takeOpEffects, type OpEffect } from '../api/internal/op-effect'
 import { dynamicCountWarning, planInstances, type PlanInstance } from '../lang/plan-instances'
 import { checkSketchStatements } from '../lang/check-sketch'
@@ -604,6 +605,45 @@ export type RetessellatePartResult =
       skipped: 'same-density'
     }
 
+/**
+ * Handle-mode refinement result (no JS coordinate arrays).
+ *
+ * Ownership: `mesh` is a **borrowed** view of the runtime-owned display handle
+ * for that part (one logical reference held by `CadRuntime.displayMeshHandles`).
+ * Callers that need an independent lifetime must call `port.retainMesh(mesh)`.
+ */
+export interface RetessellateHandlePartResult {
+  partName: string
+  mesh: KernelHandle | null
+  meshInfo?: MeshInfo
+  triangleCount: number
+  skipped?: 'same-density'
+  notApplicable?: 'no-solid'
+}
+
+/** Shared density resolution for legacy retessellate and retessellateHandles. */
+function resolveRetessellateDeflection(
+  kernel: BrepEngineApi,
+  solid: BrepHandle,
+  entryDensity: TessellationDensity | undefined,
+  globalDensity: { linearDeflection: number; angularDeflection: number },
+): ResolvedMeshDeflectionInternal {
+  return entryDensity?.linearMode === 'bbox-relative'
+    ? {
+        linearDeflection: coarseLinearDeflectionFor(kernel, solid),
+        angularDeflection: entryDensity?.angularDeflection ?? globalDensity.angularDeflection,
+      }
+    : {
+        linearDeflection: entryDensity?.linearDeflection ?? globalDensity.linearDeflection,
+        angularDeflection: entryDensity?.angularDeflection ?? globalDensity.angularDeflection,
+      }
+}
+
+interface ResolvedMeshDeflectionInternal {
+  linearDeflection: number
+  angularDeflection: number
+}
+
 /** {@link RetessellatePartResult} 幂等跳过的判据记录（PartName 键，runtime 持有）。 */
 export interface RefinedDensityRecord {
   /** 产出当前 mesh 的已解析角偏转（bbox-relative 不进这里——折算成绝对值）。 */
@@ -678,6 +718,19 @@ export class CadRuntime {
    * mesh 引用（meshShapeCache 本就持有，零额外留存成本）。
    */
   private refinedDensityCache = new Map<PartName, RefinedDensityRecord>()
+
+  /**
+   * Handle-mode display mesh table: sole owner of one logical reference per part
+   * for handles produced by `retessellateHandles`. Never written to BREP_TESS.
+   */
+  private displayMeshHandles = new Map<PartName, KernelHandle>()
+  private handleRefineCache = new Map<PartName, {
+    mesh: KernelHandle
+    meshInfo: MeshInfo
+    solid: BrepHandle
+    linearDeflection: number
+    angularDeflection: number
+  }>()
 
   /** 面演化映射缓存（PartName → FaceEvolution），随 solidCache 一并持久。 */
   private faceEvolutionCache = new Map<PartName, Map<number, number[]>>()
@@ -1184,6 +1237,7 @@ export class CadRuntime {
       assets: this.ports.assets,
       events: this.ports.events,
       handleCounter: this.ports.handleCounter,
+      kernelHandles: this.ports.kernelHandles,
       discardHandles: (handles: ReadonlySet<unknown>) => this.discardFailedStatementHandles(handles),
       cad: this.namespaces.cad,
     }
@@ -2840,6 +2894,7 @@ export class CadRuntime {
    *
    * @param entries - 待精化的 part（同一批共用一个目标密度，逐条给也行）。
    * @returns PartName 字符串 → 结果（成功 = 新几何；跳过 = notApplicable / skipped）。
+   * @deprecated Handle-mode hosts (native-buffer) should use `retessellateHandles` instead so meshes stay as kernel handles without array materialization. Retained for legacy hosts and mesh-mode execution.
    */
   async retessellate(entries: RetessellateEntry[]): Promise<Record<string, RetessellatePartResult>> {
     // 整批先行校验：非法密度是宿主 bug，必须在动任何状态之前炸——
@@ -2875,16 +2930,9 @@ export class CadRuntime {
     if (!brepChain || !kernel || solid === undefined || !shape) {
       return { notApplicable: 'no-solid' }
     }
-    const g = this.runInCtx(() => getTessellation())
-    const density = entry.density?.linearMode === 'bbox-relative'
-      ? {
-          linearDeflection: coarseLinearDeflectionFor(kernel, solid),
-          angularDeflection: entry.density?.angularDeflection ?? g.angularDeflection,
-        }
-      : {
-          linearDeflection: entry.density?.linearDeflection ?? g.linearDeflection,
-          angularDeflection: entry.density?.angularDeflection ?? g.angularDeflection,
-        }
+    const density = resolveRetessellateDeflection(
+      kernel, solid, entry.density, this.runInCtx(() => getTessellation()),
+    )
     // 同密度幂等跳过（2026-10-29 精化磨盘）：宿主超时后重开一轮 / 批内重复条目会
     // 对已精化过的 part 再发精化——显示 mesh 未被任何人换过（引用同一）且目标密度
     // 相同 ⇒ 再算一次必然复现同一结果。弱机上省的是整段重三角化（真机数十秒级）；
@@ -2950,6 +2998,140 @@ export class CadRuntime {
     this.topologyCache.delete(entry.partName)
     this.namingCache.delete(entry.partName)
     return { positions, indices, normals: tess.normals, triangleCount: mesh.triangleCount }
+  }
+
+  /**
+   * Read-only BREP world bounding box `[xmin, ymin, zmin, xmax, ymax, zmax]` for a
+   * cached solid part. Used by L1 handle-mode density calculation without meshing.
+   * @param partName - Part name in the current execution context.
+   * @returns Six bounding-box bounds in world coordinates, or null if not a cached solid.
+   */
+  partBrepBBox(partName: string): [number, number, number, number, number, number] | null {
+    const kernel = this.brepChain?.kernel
+    const solid = this.solidCache.get(asPartName(String(partName)))
+    if (!kernel || solid === undefined) return null
+    const bb = kernel.getBoundingBox(solid, false)
+    const out: [number, number, number, number, number, number] = [
+      Number(bb.xmin), Number(bb.ymin), Number(bb.zmin),
+      Number(bb.xmax), Number(bb.ymax), Number(bb.zmax),
+    ]
+    return out.every((n) => Number.isFinite(n)) ? out : null
+  }
+
+  /**
+   * Handle-mode refinement: tessellates into kernel-owned mesh buffers and binds
+   * `shape.mesh` without writing `shape.positions` / `BREP_TESS` JS arrays.
+   *
+   * The runtime holds exactly one logical mesh reference per part in
+   * `displayMeshHandles`, releases the previous handle only after the new mesh
+   * handle has been obtained (safe for mesh dedup), and releases remaining
+   * handles on part eviction (`releasePartCaches`) and `dispose()`.
+   * @param entries - Part names and optional target tessellation densities.
+   * @returns Per-part mesh handles, metadata and skip/notApplicable status keyed by part name.
+   */
+  async retessellateHandles(
+    entries: Array<{ partName: string; density?: TessellationDensity }>,
+  ): Promise<Record<string, RetessellateHandlePartResult>> {
+    const port = this.ports.kernelHandles
+    if (!port) {
+      throw new Error('[faijs] retessellateHandles requires HostPorts.kernelHandles')
+    }
+    // Validate the whole batch before touching any state (same rule as retessellate).
+    for (const entry of entries) {
+      const d = entry.density
+      if (d?.angularDeflection !== undefined && !(d.angularDeflection > 0)) {
+        throw new Error('[faijs] retessellateHandles: density.angularDeflection must be > 0')
+      }
+      if (d?.linearDeflection !== undefined && !(d.linearDeflection > 0)) {
+        throw new Error('[faijs] retessellateHandles: density.linearDeflection must be > 0')
+      }
+    }
+    return this.withExecutionLock('retessellateHandles', async () => {
+      const out: Record<string, RetessellateHandlePartResult> = {}
+      for (const entry of entries) {
+        const partName = asPartName(String(entry.partName))
+        const kernel = this.brepChain?.kernel
+        const solid = this.solidCache.get(partName)
+        const v = this.directExecutor.getCtxVar(String(partName))
+        const shape = v && isShapeLike(v) ? (v as Shape) : undefined
+        if (!kernel || solid === undefined || !shape) {
+          out[String(partName)] = {
+            partName: String(partName),
+            mesh: null,
+            triangleCount: 0,
+            notApplicable: 'no-solid',
+          }
+          continue
+        }
+        const density = resolveRetessellateDeflection(
+          kernel, solid, entry.density, this.runInCtx(() => getTessellation()),
+        )
+        const record = this.handleRefineCache.get(partName)
+        if (
+          record &&
+          this.displayMeshHandles.get(partName) === record.mesh &&
+          record.solid === solid &&
+          record.angularDeflection === density.angularDeflection &&
+          record.linearDeflection === density.linearDeflection
+        ) {
+          shape.mesh = record.mesh
+          out[String(partName)] = {
+            partName: String(partName),
+            mesh: record.mesh,
+            meshInfo: record.meshInfo,
+            triangleCount: record.meshInfo.triangleCount,
+            skipped: 'same-density',
+          }
+          continue
+        }
+        // Shape generation is unused by native mesh production (id is arena shape id).
+        const shapeHandle: KernelHandle = {
+          backend: port.backend,
+          kind: 'shape',
+          id: Number(solid),
+          generation: 0,
+        }
+        const nextMesh = await port.meshShapeHandle(shapeHandle, density)
+        const meshInfo = port.meshInfo(nextMesh)
+        const prev = this.displayMeshHandles.get(partName)
+        this.displayMeshHandles.set(partName, nextMesh)
+        shape.mesh = nextMesh
+        this.handleRefineCache.set(partName, {
+          mesh: nextMesh,
+          meshInfo,
+          solid,
+          linearDeflection: density.linearDeflection,
+          angularDeflection: density.angularDeflection,
+        })
+        if (prev) port.releaseMesh(prev)
+        const cached = this.statementCache.get(partName)
+        if (cached) {
+          this.statementCache.set(partName, {
+            statementKey: cached.statementKey,
+            outputContentKey: meshInfo.contentKey,
+            output: cached.output,
+          })
+        }
+        this.topologyCache.delete(partName)
+        this.namingCache.delete(partName)
+        out[String(partName)] = {
+          partName: String(partName),
+          mesh: nextMesh,
+          meshInfo,
+          triangleCount: meshInfo.triangleCount,
+        }
+      }
+      return out
+    })
+  }
+
+  private releaseDisplayMeshHandle(partName: PartName): void {
+    const h = this.displayMeshHandles.get(partName)
+    if (h) {
+      this.ports.kernelHandles?.releaseMesh(h)
+      this.displayMeshHandles.delete(partName)
+    }
+    this.handleRefineCache.delete(partName)
   }
 
   /**
@@ -3638,6 +3820,7 @@ export class CadRuntime {
       this.brepChain?.meshShapeCache?.delete(name)
       // 同密度精化的幂等记录（引用判据已随 mesh 删除失配，这里删是卫生动作）
       this.refinedDensityCache.delete(name)
+      this.releaseDisplayMeshHandle(name)
       // faceEvolutionCache / roleTableCache (same Map refs as runtime's)
       this.faceEvolutionCache.delete(name)
       this.roleTableCache.delete(name)
@@ -3960,6 +4143,11 @@ export class CadRuntime {
     this.topologyCache.clear()
     this.namingCache.clear()
     this.refinedDensityCache.clear()
+    for (const h of this.displayMeshHandles.values()) {
+      this.ports.kernelHandles?.releaseMesh(h)
+    }
+    this.displayMeshHandles.clear()
+    this.handleRefineCache.clear()
     this.hydratedShapes.clear()
     this.brepChain = null
     this.kernel = null

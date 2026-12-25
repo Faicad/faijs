@@ -57,6 +57,7 @@ export interface ImportStepPartResult {
  *
  * @param bytes - STEP file byte stream
  * @returns an array of per-part import results
+ * @deprecated For large native/STEP handle flows, prefer kernel handle import (`HostPorts.kernelHandles` / `cad.load` handle branch) which avoids per-part mesh array copies. Legacy byte-array callers continue to work.
  */
 export async function importStepMultiPart(
   bytes: ArrayBuffer | Uint8Array,
@@ -117,6 +118,7 @@ export interface ImportStepResult {
  * @param format - the file format: 'step' | 'brep'
  * @param options - optional mesh deflection options
  * @returns the import result
+ * @deprecated For large native/STEP handle flows, prefer kernel handle import (`HostPorts.kernelHandles` / `cad.load` handle branch) which avoids merged mesh array copies. Legacy byte-array callers continue to work.
  */
 export async function importStep(
   bytes: ArrayBuffer | Uint8Array | string,

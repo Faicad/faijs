@@ -51,7 +51,14 @@ export { createPreviewExec } from './cad-runtime/preview-exec'
 export type { PreviewExec } from './cad-runtime/preview-exec'
 export type { ExecutionResult, ExecuteOptions, CheckResult, CheckError, CadRuntimeOptions, PartTopology, TopologySource } from './cad-runtime/runtime'
 export type { OpTraceEvent, OpTraceRef } from './op-trace'
-export type { RetessellateEntry, RetessellatePartResult } from './cad-runtime/runtime'
+export type { RetessellateEntry, RetessellatePartResult, RetessellateHandlePartResult } from './cad-runtime/runtime'
+export { isKernelMeshHandle } from './cad-runtime/kernel-mesh-handles'
+export type { RenderMeshDescriptor } from './cad-runtime/kernel-mesh-handles'
+export type {
+  MeshBackendKind, KernelHandleKind, KernelHandle, MeshBufferKind, MeshBufferRef,
+  MeshInfo, AssetSource, ImportSourceRef, ResolvedMeshDeflection, ModelPartInfo,
+  ModelImportResult, JobKind, JobStatus, KernelMeshHandlePort,
+} from './cad-runtime/kernel-mesh-handles'
 export { setMeasureMode, getMeasureMode, type MeasureMode, type MeasureSpec, type ShapeMeasurement } from './runtime-state'
 export { measureTerminals, formatMeasurementRoster } from './measurement/measure-roster'
 export type { PartMeasurement, MeasurementSource } from './measurement/measure-roster'

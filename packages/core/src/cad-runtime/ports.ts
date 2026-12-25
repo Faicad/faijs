@@ -13,6 +13,7 @@
 import type { PartName } from '../identity'
 import type { LibNamespace } from '../runtime-state'
 import type { LibMeta } from './lib-decl'
+import type { AssetSource, KernelMeshHandlePort } from './kernel-mesh-handles'
 
 // ── 共享类型 ──
 
@@ -159,6 +160,11 @@ export interface AssetResolver {
   resolveFile(path: string): Promise<ArrayBuffer>
   /** 网络 URL（两环境通用） */
   resolveUrl(url: string): Promise<ArrayBuffer>
+  /**
+   * Handle-mode asset source resolution (no JS byte copy). Used by `cad.load`
+   * only when `HostPorts.kernelHandles` is provided; `path` never enters scripts.
+   */
+  resolveModelSource?(key: string): Promise<AssetSource>
 }
 
 // ── EventSink ──
@@ -334,6 +340,12 @@ export interface HostPorts {
    * core 只按 `hasMeshOp` 认出它是网格面并把 `autoLift` 关掉。
    */
   meshNamespace?: LibNamespace
+  /**
+   * Handle-mode mesh/kernel port. When provided, `cad.load` uses model-source
+   * handle import (requires `assets.resolveModelSource`) and
+   * `CadRuntime.retessellateHandles` is available; legacy `meshShape` stays intact.
+   */
+  kernelHandles?: KernelMeshHandlePort
 }
 
 // ── 执行模式 ──

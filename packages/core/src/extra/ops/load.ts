@@ -13,6 +13,7 @@
  */
 
 import type { Shape } from '../../shape/types'
+import type { AssetSource } from '../../cad-runtime/kernel-mesh-handles'
 import type { CompoundShape } from '../../shape'
 import type { ImportModel, ImportAssemblyNode } from '../../shape/import-model'
 import { detectStepUnit } from '../../brep/step/step-unit'
@@ -68,6 +69,7 @@ import { HASH_UPPER_BOUND } from '../../brep/face-evolution'
 export async function load(params: Record<string, unknown>): Promise<Shape | CompoundShape> {
   const assets = getBackends().assets as {
     resolveByKey(key: string): Promise<{ bytes: ArrayBuffer }>
+    resolveModelSource?(key: string): Promise<AssetSource>
   } | undefined
   if (!assets) {
     throw new OpError('load', 'E_OP_FAILED', '[extra/load] assets is required for load op')
@@ -88,11 +90,6 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
     throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unsupported file extension in: ${JSON.stringify(file)} — use one of .step/.stp/.brep/.stl/.3mf/.svg/.dxf (the extension is the format; there is no format option)`)
   }
 
-  const buffer = (await (assets.resolveByKey(file))).bytes
-  assertFileMagic(fmt, buffer, file)
-
-  // 静态判定：cad 面只有 BREP 路径。三角网格源（STL/3MF）不在本 op 的资产面内——
-  // 网格源需要 weld/unify + 近似拓扑，那是 `@faicad/faijs-mesh` 的 `cad_mesh.load`。
   const { config, kernel: kernels } = getBackends()
   const kernel = kernels.brep as BrepEngineApi | null
   if (fmt === 'stl' || fmt === '3mf') {
@@ -126,6 +123,77 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
       '请去掉 unit 参数（cad.load 没有可折算单位的网格源）。',
     )
   }
+  const finishLoad = (
+    loadedParts: LoadBrepAssemblyPart[],
+    loadedAssembly: ImportAssemblyNode | undefined,
+    loadedDeclared: UnitName,
+  ): Shape | CompoundShape => {
+    registerDetectedUnit(loadedDeclared)
+    const importModel: ImportModel = {
+      format: fmt === 'brep' ? 'brep' : 'step',
+      unit: loadedDeclared,
+      parts: loadedParts.map((p) => ({
+        index: p.index,
+        name: p.name,
+        ...(p.color ? { color: p.color } : {}),
+      })),
+      ...(loadedAssembly ? { assembly: loadedAssembly } : {}),
+    }
+    registerImportModel(importModel)
+    if (loadedParts.length === 1) {
+      const p = loadedParts[0]
+      return buildBrepPart(kernel!, p, getCurrentStmt()?.outputs[0])
+    }
+    const stmtId = String(getCurrentStmt()?.id ?? '')
+    const mergedRoles = new Map<string, number[]>()
+    const children = loadedParts.map((p, idx) => {
+      const memberRoles = buildImportedRoles(kernel!, p.solid, idx)
+      for (const [role, hashes] of memberRoles) mergedRoles.set(role, hashes)
+      return fromBrep(p.shape, {
+        solid: p.solid,
+        roleTable: new Map([[stmtId, memberRoles]]),
+      })
+    })
+    const out = compound(children)
+    if (stmtId) {
+      const part = getCurrentStmt()?.outputs[0]
+      runtimeLineage.recordOutput(asStmtId(stmtId), new Map([[stmtId, mergedRoles]]), undefined, part)
+    }
+    return out
+  }
+
+  // Handle-mode model source import (static port presence check, never a runtime fallback):
+  // no resolveByKey byte copy, no TextDecoder, no JS unit/hash scan, no cross-runtime loadCache
+  // holding arena shape handles. Shape handles belong to runtime solidCache via fromBrep.
+  const kernelHandles = getBackends().kernelHandles
+  if (kernelHandles) {
+    if (kernelHandles.capabilities.supportsModelSourceImport !== true) {
+      throw new OpError('load', 'E_OP_FAILED', '[extra/load] HostPorts.kernelHandles is provided with supportsModelSourceImport=false; handle-mode cad.load requires model source import support')
+    }
+    if (typeof assets.resolveModelSource !== 'function') {
+      throw new OpError('load', 'E_OP_FAILED', '[extra/load] HostPorts.kernelHandles requires assets.resolveModelSource; host asset port is not upgraded for handle-mode import')
+    }
+    const resolved = await assets.resolveModelSource(file)
+    const result = await kernelHandles.importModel(resolved)
+    if (!result.parts || result.parts.length === 0) {
+      throw new OpError('load', 'E_LOAD_BREP_ASSEMBLY_NO_SOLID', '[extra/load] imported model contains no solid leaf parts')
+    }
+    const handleParts: LoadBrepAssemblyPart[] = result.parts.map((p, idx) => {
+      const shape: Shape = { positions: HANDLE_EMPTY_POSITIONS, indices: HANDLE_EMPTY_INDICES }
+      return {
+        index: idx,
+        name: p.name || `imported:${idx}`,
+        color: p.color ?? null,
+        shape,
+        solid: p.shape.id as BrepHandle,
+      }
+    })
+    return finishLoad(handleParts, result.assembly, (result.unit || 'mm') as UnitName)
+  }
+
+  // Legacy byte path (unchanged).
+  const buffer = (await assets.resolveByKey(file)).bytes
+  assertFileMagic(fmt, buffer, file)
   const text = new TextDecoder().decode(new Uint8Array(buffer))
   const declared = detectStepUnit(text) ?? 'mm'
   const hash = await (contentHash(buffer))
@@ -172,46 +240,11 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
     brepParts = r.parts
     assembly = r.assembly
   }
-  // BREP 路径的源单位：文件声明（文本探测，无声明 → 'mm'，与 OCCT 约定一致）。
-  // unit 必然有值（faijs 单一真源），registerDetectedUnit 总是登记。
-  registerDetectedUnit(declared)
-  const importModel: ImportModel = {
-    format: fmt === 'brep' ? 'brep' : 'step',
-    unit: declared,
-    parts: brepParts.map((p) => ({
-      index: p.index,
-      name: p.name,
-      ...(p.color ? { color: p.color } : {}),
-    })),
-    ...(assembly ? { assembly } : {}),
-  }
-  registerImportModel(importModel)
-  if (brepParts.length === 1) {
-    const p = brepParts[0]
-    return buildBrepPart(kernel, p, getCurrentStmt()?.outputs[0])
-  }
-  // 多零件：每个 child 带自己的 BREP solid（宿主经 brepOf(child) 读取）+
-  // 逐成员 roleTable；终端合并表按同一 StmtId 落 statement 键 + part 键。
-  const stmtId = String(getCurrentStmt()?.id ?? '')
-  const mergedRoles = new Map<string, number[]>()
-  const children = brepParts.map((p, idx) => {
-    const memberRoles = buildImportedRoles(kernel, p.solid, idx)
-    for (const [role, hashes] of memberRoles) mergedRoles.set(role, hashes)
-    return fromBrep(p.shape, {
-      solid: p.solid,
-      roleTable: new Map([[stmtId, memberRoles]]),
-    })
-  })
-  const out = compound(children)
-  if (stmtId) {
-    const part = getCurrentStmt()?.outputs[0]
-    // load 是裸 async 函数（不经 defineOp 包装），part 键 roleTable 不会由
-    // 包装层登记（import-step.ts GOTCHA 注释）——必须手动落 part 键，否则
-    // 下游 edgeRef/chamfer 报 "input shape has no role table (nameless shape)"。
-    runtimeLineage.recordOutput(asStmtId(stmtId), new Map([[stmtId, mergedRoles]]), undefined, part)
-  }
-  return out
+  return finishLoad(brepParts, assembly, declared)
 }
+
+const HANDLE_EMPTY_POSITIONS = new Float32Array(0)
+const HANDLE_EMPTY_INDICES = new Uint32Array(0)
 
 /**
  * 单零件 BREP 链根：fromBrep + roleTable，statement 键与 part 键同时登记。

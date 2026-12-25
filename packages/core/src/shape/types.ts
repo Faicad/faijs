@@ -125,10 +125,13 @@ export const AUTHORED_LEAF = Symbol('faijs.authoredLeaf')
  * 契约——因此本接口**不** extends 方法接口，`isMeshShape` 鸭子判定不受影响。
  */
 export interface Shape {
+  /** Handle-mode terminal shapes carry 0-length positions and bind display mesh via `mesh` instead. */
   positions: Float32Array
   indices: Uint32Array
   /** Per-vertex normals (x, y, z interleaved), length = positions.length. Optional; derived via creased-normals when absent. */
   normals?: Float32Array
+  /** Display mesh handle binding for handle-mode terminal parts (no JS mesh arrays). */
+  mesh?: import('../cad-runtime/kernel-mesh-handles').KernelHandle
   /** 可选：形状级外观（mesh/brep 双链路产物自解释；worker 序列化保留字段、不保留方法）。 */
   appearance?: PbrAppearance
   /** Phase 2：面级外观分组 [三角形起始, 数量, 外观]；存在时优先于 appearance 作为未分组默认。 */

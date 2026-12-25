@@ -103,6 +103,8 @@ export interface Backends {
     onAllocate?: (handle: unknown) => void
     onRelease?: (handle: unknown, reason: 'explicit' | 'collected') => void
   }
+  /** Handle-mode kernel mesh port (type-position import only; zero runtime dep). */
+  readonly kernelHandles?: import('./cad-runtime/kernel-mesh-handles').KernelMeshHandlePort
   /** Cleanup callback for handles created by a failed statement (eager mode). */
   readonly discardHandles?: (handles: ReadonlySet<unknown>) => void
   /** faijs 平台库命名空间（引擎不区分它与第三方库——都是库函数；由宿主注入，core 不默认装配） */
