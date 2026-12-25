@@ -67,6 +67,21 @@ export class OpError extends Error {
   }
 }
 
+function normalizeErrorCode(code: string): string {
+  if (code.length === 0) return 'E_OP_FAILED'
+  // 已带业务前缀（E_/W_/I_）原样返回；其余大写内核/兼容原生码统一加 E_（P1-2）。
+  if (/^[EWI]_[A-Z0-9_]+$/.test(code)) return code
+  if (/^[A-Z][A-Z0-9_]*$/.test(code)) return `E_${code}`
+  return code
+}
+
+/** 把消息里旧码的首个 `code:` 前缀/分段替换为新码（保持文案其余部分不变）。 */
+function renameCodeInMessage(message: string, oldCode: string, newCode: string): string {
+  if (!oldCode || oldCode === newCode) return message
+  if (message.startsWith(`${oldCode}: `)) return `${newCode}: ${message.slice(oldCode.length + 2)}`
+  return message.replace(`: ${oldCode}: `, `: ${newCode}: `)
+}
+
 /**
  * Structural test for a Result value.
  *
@@ -96,8 +111,10 @@ export function isResultLike(v: unknown): v is ResultLike {
 export function toOpError(name: string, err: unknown): Error {
   if (err instanceof Error) {
     const code = (err as { code?: unknown }).code
-    const prefix = `[faijs/op] ${name}: ${typeof code === 'string' ? code + ': ' : ''}`
-    return new Error(prefix + err.message)
+    const raw = typeof code === 'string' && code.length > 0 ? code : undefined
+    const norm = raw !== undefined ? normalizeErrorCode(raw) : undefined
+    const prefix = `[faijs/op] ${name}: ${norm !== undefined ? norm + ': ' : ''}`
+    return new Error(prefix + (raw !== undefined && norm !== undefined ? renameCodeInMessage(err.message, raw, norm) : err.message))
   }
   return new Error(`[faijs/op] ${name}: E_OP_FAILED: ${String(err)}`)
 }
@@ -119,19 +136,21 @@ export function toOpFailure(name: string, err: unknown): OpError {
     // that threw before FaijsError wrapping) carry real contract information — preserve them
     // in `failedAt.code` instead of flattening everything to E_OP_FAILED.
     const codeFromMessage = err.message.match(/\b(E_[A-Z0-9_]{2,})\b/)?.[1]
-    const codeStr = typeof code === 'string' && code.length > 0 ? code : (codeFromMessage ?? 'E_OP_FAILED')
+    const rawCode = typeof code === 'string' && code.length > 0 ? code : codeFromMessage
+    const codeStr = rawCode !== undefined ? normalizeErrorCode(rawCode) : 'E_OP_FAILED'
     // C2: propagate hint and docsRef from FaijsError-like source errors.
-    const src = err as { hint?: unknown; docsRef?: unknown; cause?: unknown; details?: unknown }
+    const src = err as { hint?: unknown; docsRef?: unknown; cause?: unknown; details?: unknown; suggestion?: unknown }
     const opts: { cause?: unknown; hint?: string; docsRef?: string; details?: Record<string, unknown> } = {}
     if (src.cause !== undefined) opts.cause = src.cause
     if (typeof src.hint === 'string') opts.hint = src.hint
+    else if (typeof src.suggestion === 'string') opts.hint = src.suggestion
     if (typeof src.docsRef === 'string') opts.docsRef = src.docsRef
     if (src.details !== undefined && typeof src.details === 'object' && src.details !== null) {
       opts.details = src.details as Record<string, unknown>
     }
-    const detail = err.message.startsWith(`${codeStr}: `)
-      ? err.message.slice(codeStr.length + 2)
-      : err.message
+    let detail = err.message
+    if (rawCode !== undefined) detail = renameCodeInMessage(detail, rawCode, codeStr)
+    if (detail.startsWith(`${codeStr}: `)) detail = detail.slice(codeStr.length + 2)
     return new OpError(name, codeStr, `[faijs/op] ${name}: ${codeStr}: ${detail}`, opts)
   }
   return new OpError(name, 'E_OP_FAILED', `[faijs/op] ${name}: E_OP_FAILED: ${String(err)}`)
@@ -153,16 +172,21 @@ export function toOpFailure(name: string, err: unknown): OpError {
 export function unwrapResult(r: unknown, name: string): unknown {
   if (!isResultLike(r)) return r
   if (r.ok) return r.value
-  const e = (r.error ?? {}) as { code?: string; message?: string; hint?: string; docsRef?: string; details?: Record<string, unknown> }
-  const code = e.code ?? 'E_OP_FAILED'
+  const e = (r.error ?? {}) as { code?: string; message?: string; hint?: string; suggestion?: string; docsRef?: string; details?: Record<string, unknown> }
+  const rawCode = e.code ?? 'E_OP_FAILED'
+  const code = normalizeErrorCode(rawCode)
   const opts: { hint?: string; docsRef?: string; details?: Record<string, unknown> } = {}
   if (typeof e.hint === 'string') opts.hint = e.hint
+  else if (typeof e.suggestion === 'string') opts.hint = e.suggestion
   if (typeof e.docsRef === 'string') opts.docsRef = e.docsRef
   if (e.details !== undefined) opts.details = e.details
+  const rawMessage = e.message ?? 'operation failed'
+  const renamed = e.code !== undefined ? renameCodeInMessage(rawMessage, rawCode, code) : rawMessage
+  const detail = renamed.startsWith(`${rawCode}: `) ? renamed.slice(rawCode.length + 2) : (renamed.startsWith(`${code}: `) ? renamed.slice(code.length + 2) : renamed)
   throw new OpError(
     name,
     code,
-    `[faijs/op] ${name}: ${code}: ${e.message ?? 'operation failed'}`,
+    `[faijs/op] ${name}: ${code}: ${detail}`,
     opts,
   )
 }

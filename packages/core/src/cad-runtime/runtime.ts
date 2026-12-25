@@ -680,6 +680,58 @@ export interface RefinedDensityRecord {
   mesh: BrepMeshResult
 }
 
+/** 常见错误码 → 可执行提示（P1-2 hint 兜底表；未命中时给通用公式化提示）。 */
+const FALLBACK_HINTS: Readonly<Record<string, string>> = {
+  E_ARG_TYPE_MISMATCH: '检查实参类型与槽位声明：数值槽传有限数、形状槽传已建模的实体、角度槽传弧度（或 DEGREE(x)）。',
+  E_TYPE_MISMATCH: '检查表达式类型是否与 op 参数槽匹配（数字/数组/对象/形状），不要传 undefined 或错误形状。',
+  E_ARGS_POSITIONAL: '按 op 的位置参数顺序传参，或改传单个参数对象 `{ ... }`（两种写法二选一）。',
+  E_ARGS_FORM: '实参形态不合法：用规范位置参数或完整参数对象，选项字段名要拼写正确。',
+  E_VAR_REDECLARED: '同一作用域内变量名不能重复声明；换一个名字或先覆盖旧变量。',
+  E_VAR_UNDEFINED: '变量尚未声明或拼写错误；先定义再引用（模块导入的变量要确认 export 列表包含它）。',
+  E_INVALID_SHAPE_ID: '形状句柄已失效（常见原因：旧变量被覆盖释放、把越界数组元素当形状）；重新建模并直接引用当前变量。',
+  E_CONSTRUCTION_FAILED: '内核无法按当前参数构造几何：检查尺寸/半径/倒角是否过大或自交，可先缩小参数再试。',
+  E_KERNEL_ERROR: '内核操作失败：检查输入几何是否有效（isValid）、参数是否在可行范围内。',
+  E_BOOLEAN_FAILED: '布尔运算失败：检查两操作数是否有重叠/共面退化，尝试 autoHeal 或微小错位。',
+  E_BOOLEAN_INPUT_FAILED: '布尔输入无效：确认操作数是有效实体（非空壳/非纯面），并先用 isValid 校验。',
+  E_BOOLEAN_TOOL_FAILED: '布尔工具体无效：确认 tool 是闭合实体且与 base 有明确相交关系。',
+  E_CHAMFER_NO_EDGES: '至少选择一条边：传边选择器（如 ">Z"）或 cad.edges(shape)。',
+  E_CHAMFER_NO_PER_EDGE: 'smlib 不支持逐边 chamfer；可改用整组边集合（full edge set）或在 OCCT 引擎运行。',
+  E_CHAMFER_BAD_WIDTH: 'width/width1/width2 必须为正有限数，且小于相邻面最小尺寸的一半。',
+  E_LOFT_CLOSED_SECTIONS: '闭合 loft 至少需要 3 个截面；两截面请去掉 closed。',
+  E_LOFT_FAILED: 'loft 失败：检查各截面点数/绕向是否一致、是否位于不同平行平面。',
+  E_LOFT_PLANAR_RULED_UNSUPPORTED: '纯平面直纹 loft 要求两截面顶点数一致且位于不同平行平面。',
+  E_FILLET_NO_EDGES: '至少选择一条边：传边选择器或 cad.edges(shape)。',
+  E_INVALID_FILLET_RADIUS: '圆角半径必须为正有限数，且不能超过相邻面的可行尺寸。',
+  E_INVALID_THICKNESS: 'thickness 必须为正有限数且小于零件最小尺寸的一半。',
+  E_NO_FACES: '至少给一个面（选择器或 FaceTopoRef）；闭口抽壳传全部外表面。',
+  E_SHELL_FAILED: '抽壳失败：减小 thickness 或更换开口面，避免内壁自交。',
+  E_INVALID_AXIS: 'axis 必须是非零有限向量，例如 [0, 0, 1]。',
+  E_ROTATE_FAILED: '检查角度/轴是否为有限数，输入形状是否有效。',
+  E_MIRROR_FAILED: '检查镜像平面 normal 为非零向量、at 为有限点。',
+  E_OFFSET_FAILED: '偏移失败：减小距离，确认输入是有效实体。',
+  E_VALIDATION_FAILED: '参数未通过校验：检查矩阵/配置是否符合文档约定。',
+  E_TOPO_NOT_FOUND: '拓扑引用未命中：确认形状有命名角色表，且选择器/角色名在最近一次建模后仍有效。',
+  E_TOPO_AMBIGUOUS: '选择器命中多个候选：改用更具体的角色名或拓扑引用。',
+  E_BREP_UNSUPPORTED: '该 op 需要特定内核：切换引擎，或改用当前引擎支持的等价 op。',
+  E_UNITS_UNKNOWN: '单位不在支持表中：使用 setUnits 接受的长度单位（mm/cm/m/in 等）。',
+  E_EXTRUDE_ZERO_HEIGHT: 'extrude 高度不能为 0：传非零高度（正/负决定方向）。',
+  E_REVOLVE_BAD_ANGLE: 'revolve 角度需在 (0, 2π] 内（弧度；写 DEGREE(90) 表示 90°）。',
+  E_OP_FAILED: '操作失败：检查实参与输入形状是否有效（isValid），必要时简化几何后重试。',
+  E_PARSE_ERROR: '脚本语法错误：检查括号、引号、let/const 与调用写法。',
+}
+
+/**
+ * 给没有显式 hint 的失败补一条可执行提示（P1-2 全覆盖兜底）。
+ * @param code - 归一后的错误码（E_*）。
+ * @param callee - 失败语句的 callee（用于通用提示定位）。
+ * @returns 非空 hint 字符串。
+ */
+function fallbackHintForCode(code: string | undefined, callee: string): string {
+  if (code !== undefined && FALLBACK_HINTS[code] !== undefined) return FALLBACK_HINTS[code]!
+  const where = callee.length > 0 ? `cad.${callee}` : '当前语句'
+  return `${where} 失败${code !== undefined ? `（${code}）` : ''}：检查参数类型/取值范围与输入形状是否有效；详见该 op 的参数说明。`
+}
+
 /**
  * CadRuntime is the execution core of the L2 orchestration layer.
  *
@@ -1950,15 +2002,23 @@ export class CadRuntime {
     // contract code in its message only — extract it at the statement boundary so
     // every coded failure exposes `failedAt.code` (priority: enriched > .code > message).
     const codeFromMessage = failedAt.message.match(/\b(E_[A-Z0-9_]{2,})\b/)?.[1]
-    const code = typeof enrichedCode === 'string'
+    const rawFinal = typeof enrichedCode === 'string'
       ? enrichedCode
       : (typeof rawCode === 'string' ? rawCode : codeFromMessage)
+    // P1-2：内核/兼容层原生大写码（INVALID_SHAPE_ID、CONSTRUCTION_FAILED 等）在语句
+    // 边界统一加 E_ 前缀；消息里 `: OLD_CODE:` 同步改名，保持 code 与文案一致。
+    const code = typeof rawFinal === 'string' && !/^[EWI]_[A-Z0-9_]+$/.test(rawFinal) && /^[A-Z][A-Z0-9_]*$/.test(rawFinal)
+      ? `E_${rawFinal}`
+      : rawFinal
+    const message = typeof rawFinal === 'string' && code !== undefined && code !== rawFinal
+      ? failedAt.message.replace(`: ${rawFinal}: `, `: ${code}: `)
+      : failedAt.message
     const rawHint = failedAt.error instanceof Error
       ? (failedAt.error as { hint?: unknown }).hint
       : undefined
-    const hint = typeof failedAt.hint === 'string'
+    const hint: string = typeof failedAt.hint === 'string'
       ? failedAt.hint
-      : (typeof rawHint === 'string' ? rawHint : undefined)
+      : (typeof rawHint === 'string' ? rawHint : fallbackHintForCode(code, failedAt.callee))
     // 2026-12-14：失败前产出的**非几何**值同样要交出去（`const step = cad.exportStep(p)`
     // 之后某条 op 挂掉：宿主仍然要那份 STEP 文本，否则只能重跑一次）。
     // 与成功路径的差别：不做消费/叶子分析（执行已中断，DAG 叶子没有意义），
@@ -1969,7 +2029,7 @@ export class CadRuntime {
       brepChain: this.brepChain!,
       terminals: [],
       infos: [],
-      failedAt: { index, callee: failedAt.callee, message: failedAt.message, lineNo: failedAt.lineNo, code, ...(failedAt.expr ? { expr: failedAt.expr } : {}), ...(failedAt.varName ? { varName: failedAt.varName } : {}), ...(failedAt.details ? { details: failedAt.details } : {}), ...(hint !== undefined ? { hint } : {}) },
+      failedAt: { index, callee: failedAt.callee, message, lineNo: failedAt.lineNo, code, ...(failedAt.expr ? { expr: failedAt.expr } : {}), ...(failedAt.varName ? { varName: failedAt.varName } : {}), ...(failedAt.details ? { details: failedAt.details } : {}), ...(hint !== undefined ? { hint } : {}) },
       execution,
       ...(scalars.size > 0 ? { activeValues: scalars } : {}),
     }

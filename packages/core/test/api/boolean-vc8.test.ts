@@ -52,7 +52,7 @@ function handledShape(handle: unknown): Shape {
 }
 
 describe('V-C8: boolean errors are op-named and explicit', () => {
-  it('GOTCHA: kernel boolean failure → OpError E_OP_FAILED with op name, input names and cause (not raw OCCT text)', async () => {
+  it('GOTCHA: kernel boolean failure → OpError E_BOOLEAN_FAILED with op name, input names and cause (not raw OCCT text)', async () => {
     const cause = new Error('boolean operation failed')
     const kernel = {
       fuseWithHistory: () => { throw cause },
@@ -69,7 +69,7 @@ describe('V-C8: boolean errors are op-named and explicit', () => {
       expect(e).toBeInstanceOf(OpError)
       const opErr = e as OpError
       expect(opErr.op).toBe('boolean/union')
-      expect(opErr.code).toBe('E_OP_FAILED')
+      expect(opErr.code).toBe('E_BOOLEAN_FAILED')
       expect(opErr.message).toMatch(/\[api\/boolean\] union: kernel fuse failed/)
       expect(opErr.message).toMatch(/kernel fuse failed/)
       expect(opErr.message).toMatch(/boolean operation failed/)

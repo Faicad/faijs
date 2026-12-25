@@ -145,7 +145,13 @@ describe('② D11 双形态：位置形态与对象形态归一到同一实现',
   })
 
   it('位置参数个数不符 → E_ARGS_FORM', async () => {
-    await expect(cadFn('box')(1, 2, 3, 4)).rejects.toThrow(/E_ARGS_FORM/)
+    let thrown: unknown
+    try {
+      await cadFn('box')(1, 2, 3, 4)
+    } catch (e) {
+      thrown = e
+    }
+    expect(String(thrown)).toMatch(/E_ARGS_FORM/)
   })
 })
 
@@ -211,7 +217,7 @@ describe('③ 生成脚本面 op 在 .faijs 中执行', () => {
     expect(res, 'execute 必须返回（不崩溃）').toBeDefined()
     expect(res.failedAt, '非 wire 入参必须被 compat 边界收敛为 failedAt').toBeDefined()
     expect(res.failedAt!.callee).toBe('fixSelfIntersection')
-    expect(res.failedAt!.code).toBe('FIX_SELF_INTERSECTION_FAILED')
+    expect(res.failedAt!.code).toBe('E_FIX_SELF_INTERSECTION_FAILED')
     // Phase 3 补 wire 构造后，应增加「合法 wire 入参 → 成功」的正向用例。
   })
 })

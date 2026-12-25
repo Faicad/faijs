@@ -48,8 +48,8 @@ describe('unwrapResult', () => {
     expect(caught).toBeInstanceOf(OpError)
     const opErr = caught as OpError
     expect(opErr.op).toBe('addCutout')
-    expect(opErr.code).toBe('UNKNOWN_REGION')
-    expect(opErr.message).toBe("[faijs/op] addCutout: UNKNOWN_REGION: region 'x' not found")
+    expect(opErr.code).toBe('E_UNKNOWN_REGION')
+    expect(opErr.message).toBe("[faijs/op] addCutout: E_UNKNOWN_REGION: region 'x' not found")
   })
 
   it('Err without a code falls back to E_OP_FAILED', () => {

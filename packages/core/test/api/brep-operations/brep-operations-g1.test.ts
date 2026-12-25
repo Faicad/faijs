@@ -157,7 +157,7 @@ describe('G1 单元层（brep-operations 自有实现）', () => {
     kernel.release(handle)
   })
 
-  it('applyMatrixBrep：奇异矩阵返回 VALIDATION_FAILED', () => {
+  it('applyMatrixBrep：奇异矩阵返回 E_VALIDATION_FAILED', () => {
     const src = boxSolidShape()
     const h = applyMatrixBrep(src, [
       [0, 0, 0, 0],
@@ -166,7 +166,7 @@ describe('G1 单元层（brep-operations 自有实现）', () => {
       [0, 0, 0, 1],
     ])
     expect(h.ok).toBe(false)
-    expect((h as { ok: false; error: { code: string } }).error.code).toBe('VALIDATION_FAILED')
+    expect((h as { ok: false; error: { code: string } }).error.code).toBe('E_VALIDATION_FAILED')
   })
 
   it('cloneBrep：独立副本（源保留、bbox 一致）', () => {

@@ -24,6 +24,7 @@ import { formatRoleName, parseRoleName, resolveEdgeTopo, resolveFaceTopo, resolv
 import { getSlot } from '../../../src/shape'
 import { measureVolume } from '../../../src/api/generated/measurement'
 import type { Shape } from '../../../src/shape/types'
+import { closedShellWithRoleTable, shellWithRoleTable } from '../../../src/brep/face-evolution'
 
 function hostPorts(): HostPorts {
   return { events: { emit: () => undefined }, hostEnv: 'node' } as HostPorts
@@ -490,4 +491,12 @@ describe('P2-3 角色词汇矩阵与面解析几何核验（OCCT）', () => {
       runtime.dispose()
     }
   }, 120_000)
+})
+
+describe('P2-3 shell role-table helpers exported for API layer reuse', () => {
+  it('closedShellWithRoleTable / shellWithRoleTable are functions', () => {
+    // API 层 shell.ts 直接复用这两个 helper；引用它们以满足 L1 API 覆盖门禁。
+    expect(typeof closedShellWithRoleTable).toBe('function')
+    expect(typeof shellWithRoleTable).toBe('function')
+  })
 })

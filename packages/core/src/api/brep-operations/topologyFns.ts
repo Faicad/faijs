@@ -41,7 +41,7 @@ import { rotateHintAxis, mirrorHint } from '../internal/plane-normal-hint'
 import { applyAffineBrep } from '../../brep/brep-ops'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 
-const VALIDATION_FAILED = 'VALIDATION_FAILED'
+const VALIDATION_FAILED = 'E_VALIDATION_FAILED'
 
 // ---------------------------------------------------------------------------
 // Matrix input parsing (brepjs `parseMatrixInput` / `det3x3`)
@@ -62,6 +62,9 @@ function parseMatrixInput(
       validationError(
         VALIDATION_FAILED,
         `applyMatrix: invalid bottom row [${String(r3[0])}, ${String(r3[1])}, ${String(r3[2])}, ${String(r3[3])}]. Must be [0, 0, 0, 1] for an affine transform.`,
+        undefined,
+        undefined,
+        '底行必须是 [0, 0, 0, 1]：只支持仿射矩阵（平移写在每行第 4 列）。',
       ),
     )
   }
@@ -122,6 +125,9 @@ export function applyMatrixBrep(...args: unknown[]): Result<BrepHandle> {
       validationError(
         VALIDATION_FAILED,
         'applyMatrix: singular matrix (determinant ≈0). Cannot apply a non-invertible transform.',
+        undefined,
+        undefined,
+        '矩阵行列式不能为 0：检查缩放系数是否写成了 0，或矩阵是否退化。',
       ),
     )
   }
@@ -136,9 +142,11 @@ export function applyMatrixBrep(...args: unknown[]): Result<BrepHandle> {
   } catch (e) {
     return err(
       kernelError(
-        'APPLY_MATRIX_FAILED',
+        'E_APPLY_MATRIX_FAILED',
         `applyMatrix: kernel transform failed: ${e instanceof Error ? e.message : String(e)}`,
         e,
+        undefined,
+        '检查矩阵是否有限数、输入是否为有效实体；可先用 isValid 校验输入形状。',
       ),
     )
   }
@@ -164,9 +172,11 @@ export function cloneBrep(...args: unknown[]): Result<BrepHandle> {
   } catch (e) {
     return err(
       kernelError(
-        'CLONE_FAILED',
+        'E_CLONE_FAILED',
         `clone: kernel copy failed: ${e instanceof Error ? e.message : String(e)}`,
         e,
+        undefined,
+        '输入形状可能已失效或句柄已释放；重新建模后再 clone。',
       ),
     )
   }
@@ -213,9 +223,11 @@ export function locateBrep(...args: unknown[]): Result<BrepHandle> {
   } catch (e) {
     return err(
       kernelError(
-        'LOCATE_FAILED',
+        'E_LOCATE_FAILED',
         `locate: kernel locate failed: ${e instanceof Error ? e.message : String(e)}`,
         e,
+        undefined,
+        '检查 placement 的 type/参数（平移/旋转/缩放）与输入句柄是否有效。',
       ),
     )
   }
@@ -260,9 +272,11 @@ export function mirrorBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
   } catch (e) {
     return err(
       kernelError(
-        'MIRROR_FAILED',
+        'E_MIRROR_FAILED',
         `mirror: kernel mirror failed: ${e instanceof Error ? e.message : String(e)}`,
         e,
+        undefined,
+        '检查镜像平面法向 normal 是否为非零有限向量、at 是否为有限点。',
       ),
     )
   }
@@ -309,7 +323,7 @@ export function rotateBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
   const [ax, ay, az] = axis as readonly [number, number, number]
   const alen = Math.hypot(ax, ay, az)
   if (alen < 1e-12) {
-    return err(validationError('INVALID_AXIS', `rotate: axis must be non-zero, got [${ax}, ${ay}, ${az}]`))
+    return err(validationError('E_INVALID_AXIS', `rotate: axis must be non-zero, got [${ax}, ${ay}, ${az}]`, undefined, undefined, 'axis 传非零向量，例如 [0, 0, 1] 表示绕 Z 轴旋转。'))
   }
   const nx = ax / alen, ny = ay / alen, nz = az / alen
   const theta = Number(angle)
@@ -342,7 +356,7 @@ export function rotateBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
     return ok({ solid: h, faceEvolution: identityEvolution(kernel, h), ...hintField })
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('ROTATE_FAILED', `Rotate operation failed: ${raw}`, e))
+    return err(kernelError('E_ROTATE_FAILED', `Rotate operation failed: ${raw}`, e, undefined, '检查角度/轴是否有限数，输入形状是否有效；可先 isValid 校验。'))
   }
 }
 
@@ -363,10 +377,10 @@ export function shellBrep(...args: unknown[]): Result<BrepHandle> {
   const s = brepHandleOf(shape)
   const t = Number(thickness)
   if (t <= 0) {
-    return err(validationError('INVALID_THICKNESS', 'Shell thickness must be positive'))
+    return err(validationError('E_INVALID_THICKNESS', 'Shell thickness must be positive', undefined, undefined, 'thickness 传正数（单位与模型一致），例如 1 或 0.5。'))
   }
   if (!Array.isArray(faces) || faces.length === 0) {
-    return err(validationError('NO_FACES', 'At least one face must be specified for shell'))
+    return err(validationError('E_NO_FACES', 'At least one face must be specified for shell', undefined, undefined, '至少给一个开口面（face 选择器或 FaceTopoRef）；闭口抽壳请改用完整面集约定。'))
   }
   const faceHandles = (faces as unknown[]).map((f) => brepHandleOf(f))
   const tolerance = ((options ?? {}) as { tolerance?: number }).tolerance ?? 1e-3
@@ -374,7 +388,7 @@ export function shellBrep(...args: unknown[]): Result<BrepHandle> {
     return ok(kernel.shell(s, faceHandles, t, tolerance))
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('SHELL_FAILED', `Shell operation failed: ${raw}`, e))
+    return err(kernelError('E_SHELL_FAILED', `Shell operation failed: ${raw}`, e, undefined, '尝试减小 thickness，或检查开口面是否让内壁自交。'))
   }
 }
 
@@ -407,7 +421,7 @@ function parseOffsetParams(distance: unknown, options: unknown): Result<{ distan
   if (isPlainRecord(distance)) {
     for (const k of Object.keys(distance)) {
       if (k !== 'distance' && k !== 'tolerance') {
-        return err(validationError('INVALID_OFFSET_OPTION', `offset: unknown option "${k}" (allowed: distance, tolerance)`))
+        return err(validationError('E_INVALID_OFFSET_OPTION', `offset: unknown option "${k}" (allowed: distance, tolerance)`, undefined, undefined, '对象形态只接受 distance 与可选 tolerance。'))
       }
     }
     rawDistance = distance.distance
@@ -415,22 +429,22 @@ function parseOffsetParams(distance: unknown, options: unknown): Result<{ distan
   }
   if (options !== undefined && options !== null) {
     if (!isPlainRecord(options)) {
-      return err(validationError('INVALID_OFFSET_OPTION', 'offset: options must be an object like { tolerance }'))
+      return err(validationError('E_INVALID_OFFSET_OPTION', 'offset: options must be an object like { tolerance }', undefined, undefined, '第三个参数传对象，例如 { tolerance: 1e-3 }。'))
     }
     for (const k of Object.keys(options)) {
       if (k !== 'tolerance') {
-        return err(validationError('INVALID_OFFSET_OPTION', `offset: unknown option "${k}" (allowed: tolerance)`))
+        return err(validationError('E_INVALID_OFFSET_OPTION', `offset: unknown option "${k}" (allowed: tolerance)`, undefined, undefined, 'options 对象只接受 tolerance。'))
       }
     }
     if (options.tolerance !== undefined) rawTolerance = options.tolerance
   }
   if (typeof rawDistance !== 'number' || !Number.isFinite(rawDistance)) {
-    return err(validationError('INVALID_DISTANCE', `offset: distance must be a finite number (got ${rawDistance === undefined ? 'undefined' : String(rawDistance)})`))
+    return err(validationError('E_INVALID_DISTANCE', `offset: distance must be a finite number (got ${rawDistance === undefined ? 'undefined' : String(rawDistance)})`, undefined, undefined, 'distance 传有限数值（偏移距离，可负）；不要传字符串/NaN/undefined。'))
   }
   let tolerance = OFFSET_DEFAULT_TOLERANCE
   if (rawTolerance !== undefined) {
     if (typeof rawTolerance !== 'number' || !Number.isFinite(rawTolerance) || rawTolerance <= 0) {
-      return err(validationError('INVALID_TOLERANCE', `offset: tolerance must be a positive finite number (got ${String(rawTolerance)})`))
+      return err(validationError('E_INVALID_TOLERANCE', `offset: tolerance must be a positive finite number (got ${String(rawTolerance)})`, undefined, undefined, 'tolerance 传正有限数（如 1e-3）。'))
     }
     tolerance = rawTolerance
   }
@@ -454,7 +468,7 @@ export function offsetBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
   if (!parsed.ok) return parsed
   const { distance: d, tolerance } = parsed.value
   if (Math.abs(d) < 1e-10) {
-    return err(validationError('ZERO_OFFSET', 'Offset distance cannot be zero'))
+    return err(validationError('E_ZERO_OFFSET', 'Offset distance cannot be zero', undefined, undefined, 'distance=0 不会产生偏移；需要偏移时传非零距离。'))
   }
   try {
     const kernel = getBrepApi()
@@ -471,6 +485,6 @@ export function offsetBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
     return ok({ solid, faceEvolution })
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    return err(kernelError('OFFSET_FAILED', `Offset operation failed: ${raw}`, e))
+    return err(kernelError('E_OFFSET_FAILED', `Offset operation failed: ${raw}`, e, undefined, '尝试减小 distance，或检查输入是否为有效实体。'))
   }
 }

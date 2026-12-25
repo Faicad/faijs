@@ -26,8 +26,8 @@ import { OCCT_BREP_ENGINE_ID } from '../../brep/engine/adapters/occt'
 import type { BrepHandle } from '../../brep/engine/types'
 import { OpError } from '../../api/internal/result-unwrap'
 import {
-  getBackends, BrepUnsupportedError, getCurrentStmt,
-  setPendingDetectedUnit, setPendingImportModel,
+  getActiveExecutionContext, getBackends, BrepUnsupportedError, getCurrentStmt,
+  setPendingDetectedUnit, setPendingImportModel, withExecutionContext,
 } from '../../runtime-state'
 import { compound, fromBrep, isCompoundLike } from '../../shape'
 import { UNIT_DIM, type UnitName } from '../../units'
@@ -67,6 +67,11 @@ import { HASH_UPPER_BOUND } from '../../brep/face-evolution'
  * const p = cad.load({ file: 'model.step' })
  */
 export async function load(params: Record<string, unknown>): Promise<Shape | CompoundShape> {
+  // P1-4：load 是裸 async op，await 后的续体没有 ALS 级上下文；先捕获进入时的
+  // 执行上下文，await 后回到它执行 finishLoad（getCurrentStmt/pending 元数据/
+  // runtimeLineage 才能落在发起本次加载的 runtime，而非最近一次进入的 runtime）。
+  const entryCtx = getActiveExecutionContext()
+  const inEntryCtx = <T>(fn: () => T): T => (entryCtx ? withExecutionContext(entryCtx, fn) : fn())
   const assets = getBackends().assets as {
     resolveByKey(key: string): Promise<{ bytes: ArrayBuffer }>
     resolveModelSource?(key: string): Promise<AssetSource>
@@ -188,7 +193,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
         solid: p.shape.id as BrepHandle,
       }
     })
-    const out = finishLoad(handleParts, result.assembly, (result.unit || 'mm') as UnitName)
+    const out = inEntryCtx(() => finishLoad(handleParts, result.assembly, (result.unit || 'mm') as UnitName))
     // Multi-part handle import returns an anonymous compound; carry each leaf's display
     // name/color from ModelImportResult.parts onto the child shapes so handle-mode
     // refinement (`retessellateHandles` compound leaves) and descriptors can label them.
@@ -254,7 +259,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
     brepParts = r.parts
     assembly = r.assembly
   }
-  return finishLoad(brepParts, assembly, declared)
+  return inEntryCtx(() => finishLoad(brepParts, assembly, declared))
 }
 
 const HANDLE_EMPTY_POSITIONS = new Float32Array(0)

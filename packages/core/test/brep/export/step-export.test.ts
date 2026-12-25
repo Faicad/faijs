@@ -271,7 +271,7 @@ describe('exportStepFromSolids', () => {
   })
 
   it('empty entries throws', () => {
-    expect(() => exportStepFromSolids(kernel, [])).toThrow('No exportable geometry')
+    expect(() => exportStepFromSolids(kernel, [])).toThrow(/No exportable geometry/)
   })
 
   it('entry without solid or mesh throws', () => {

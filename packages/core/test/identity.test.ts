@@ -216,7 +216,7 @@ describe('toInnerId(raw) — prefix stripping', () => {
   })
 
   it('throws on empty input', () => {
-    expect(() => toInnerId('')).toThrow('[identity] toInnerId: input is empty')
+    expect(() => toInnerId('')).toThrow(/input is empty/)
   })
 
   it('throws when the innerId segment after the first colon is empty', () => {

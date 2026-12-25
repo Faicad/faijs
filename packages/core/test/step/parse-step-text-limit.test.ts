@@ -66,7 +66,7 @@ describe('STEP text size limits', () => {
       expect(caught).toBeInstanceOf(StepParseError)
       const err = caught as StepParseError
       expect(err.code).toBe('E_STEP_BAD_LIMIT')
-      expect(err.message).toBe(`maxTextBytes must be a finite positive number, got ${String(bad)}`)
+      expect(err.message).toMatch(/maxTextBytes.*finite positive number/)
       expect(err.bytes).toBeUndefined()
       expect(err.limit).toBeUndefined()
     }

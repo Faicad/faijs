@@ -91,15 +91,15 @@ export function threadBrep(
   } = options
 
   // 参数校验
-  if (!(radius > 0)) throw new FaijsError("E_THREAD_BAD_RADIUS", '[threadBrep] radius must be > 0')
-  if (!(pitch > 0)) throw new FaijsError("E_THREAD_BAD_PITCH", '[threadBrep] pitch must be > 0')
-  if (!(height > 0)) throw new FaijsError("E_THREAD_BAD_HEIGHT", '[threadBrep] height must be > 0')
-  if (!(depth > 0)) throw new FaijsError("E_THREAD_BAD_DEPTH", '[threadBrep] depth must be > 0')
+  if (!(radius > 0)) throw new FaijsError("E_THREAD_BAD_RADIUS", '[threadBrep] radius must be > 0', { hint: 'radius 传正数（螺纹公称半径）。' })
+  if (!(pitch > 0)) throw new FaijsError("E_THREAD_BAD_PITCH", '[threadBrep] pitch must be > 0', { hint: 'pitch 传正数（螺距）。' })
+  if (!(height > 0)) throw new FaijsError("E_THREAD_BAD_HEIGHT", '[threadBrep] height must be > 0', { hint: 'height 传正数（螺纹段长度）。' })
+  if (!(depth > 0)) throw new FaijsError("E_THREAD_BAD_DEPTH", '[threadBrep] depth must be > 0', { hint: 'depth 传正数（牙深）。' })
   if (crest < 0 || crest >= toothHalfWidth) {
-    throw new FaijsError("E_THREAD_BAD_CREST", '[threadBrep] crest must be >= 0 and < toothHalfWidth')
+    throw new FaijsError("E_THREAD_BAD_CREST", '[threadBrep] crest must be >= 0 and < toothHalfWidth', { hint: 'crest 需在 [0, 牙半宽) 内；通常取 0 或很小的正值。' })
   }
   if (sectionsPerTurn < 3) {
-    throw new FaijsError("E_THREAD_BAD_SECTIONS", '[threadBrep] sectionsPerTurn must be >= 3')
+    throw new FaijsError("E_THREAD_BAD_SECTIONS", '[threadBrep] sectionsPerTurn must be >= 3', { hint: 'sectionsPerTurn 至少 3（每圈采样段数，越大越平滑）。' })
   }
 
   const turns = height / pitch

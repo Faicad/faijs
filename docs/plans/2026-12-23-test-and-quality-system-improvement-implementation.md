@@ -70,8 +70,8 @@
 ## 4. 未实施 / 未达标项（诚实清单，均不记为完成）
 
 1. **P1-1**：`noUnusedLocals` / `noUnusedParameters` 对 `src` 仍未开启（保持 `false`）；`as unknown as`（445）与 `@ts-expect-error` 存量未清零，仅锁预算防增长。
-2. **P1-2**：471 处裸 `throw new Error` 未收敛；`src/api/**` 的 `no-bare-error-in-public-op` eslint 规则与全 op 参数故障注入矩阵未实施；公开业务失败带齐 `code/op/hint` 与「0 处断言整句错误文案」未达成。
-3. **P1-4**：`ExecutionContext` 显式贯穿、`currentStmt`/`pending*` 从 `globalThis` 迁出、单位常量改从执行上下文读取、`__resetEngineRegistriesForTests` 移出生产代码均未实施；8 路混合单位并发 50 轮测试未做（当前多实例并发仍受全局锁拒绝而非真并行隔离）。
+2. **P1-2（终态完成，见 §16、§16.2、§28）**：裸 `throw new Error` 471→0、`no-bare-error-in-public-op` lint 门禁、全 op 参数故障注入矩阵、内核原生码统一 `E_` 前缀、`failedAt.hint` 运行时全覆盖与整句文案断言审计均已收口；`hint` 多数由运行时兜底表生成而非逐处手写（如实保留）。
+3. **P1-4（终态，见 §17、§29）**：`ExecutionContext` 显式贯穿、`currentStmt`/`pending*` 去全局、混合单位并发与真实异步 op 交错测试（`cad.load` 与 `cad.import_step` 在 await 处交错）均已落地；裸 async op 内部 await 后续体的通用 ALS 绑定仍未引入（本轮用「入口捕获上下文 + `withExecutionContext` 包住 await 后续体」修复 load/import_step，其余 async op 若在 await 后读上下文仍依赖最近上下文兜底，属已知边界）。
 4. **P1-6**：句柄计数注入端口、GC 测试确定性 `liveHandles` 改造与 CPU 压力 10 轮零 flaky 验证未实施。
 5. **P2-1 剩余范围**：几何 oracle + MR 已接入代表性主力 op（box/cylinder/cone/sphere/torus/ellipsoid/rect-extrude/部分角 revolveVec/boolean/fillet/chamfer/mirror/rotate/scale 等，见 §8），尚未达到「50 个主力 op 全部 ≥1 解析 oracle + ≥3 MR」。
 6. **P2-2～P2-6**：OCCT↔smlib `common` 全量对拍与 `partial` ≥95% 收敛、拓扑命名与装配身份扰动矩阵、草图 G1-7 28 个 skip 清零（总 skip 仍为 72）与椭圆/B 样条构面精度契约、多格式 roundtrip 黄金语料库、`fast-check` AST/几何 fuzz 与万级面缝合防挂死前置保护均未实施。
@@ -224,7 +224,7 @@
 - 将剩余 38 文件 70 处全部改为 `new FaijsError(code, ...)`（message 逐字保留），覆盖 `brep-operations`（brepHelpers/straightSkeleton/threadFns）、`cadquery-selectors/face`、`chamfer`、`engine-namespaces`、`fai`、`geom-types`、`import-step`、`internal`（dual-form-args/l3-bridge/planar-ruled-loft/svg-asset-resolver）、`loft(-advanced)`、`measurement`、`nurbs-surface`、`pattern(-object)`、`place`、`pmi`、`primitives`、`punch-hole`、`replicate`、`revolve`、`shell`、`sketch-builder`、`sketch-on-face/surface`、`split`、`sweep`、`thicken`、`validate-solid`、`view-parts/view-projection`。
 - `scripts/no-bare-error-allowlist.json` 收敛为空 `{}`（0 文件 0 处），`scripts/quality-budgets.json` 的 `bareThrowNewError` 收紧为 **0**；自定义 lint 规则自此对 `api/**` 与 `brep/**` 任何新增裸 `throw new Error` 直接报错。
 - 验证：`gen-bare-error-allowlist` 与 `check-quality-budgets` 绿（`bareThrowNewError=0`）；`typecheck-all` 13/13；改动文件 eslint 0 error；定向回归 21 文件 210 通过（args-positional/dual-form、threadFns、straightSkeleton、punch-hole、revolve、shell、sketch-builder、split-by-plane、sweep-guard、validate-solid、loft-diagnostics、chamfer、assembly preview/validate、view-export、全 op 故障注入矩阵）。
-- **未解决（如实保留）**：`hint` 尚未对全部存量逐条补齐；内核原生码统一 `E_` 前缀与「测试 0 处断言整句错误文案」全量审计仍待后续；下一阶段进入批次 B（P1-4 + P1-6）。
+- **未解决（已由 §28 收口）**：本阶段遗留的「内核原生码 `E_` 前缀、`hint` 全量与整句文案断言审计」已在 §28 完成并验证。
 
 ## 17. 批次 B（P1-4 + P1-6）：执行上下文隔离与句柄生命周期确定性
 
@@ -233,7 +233,7 @@
 - **GC 压力套件独立 project**：新增 `packages/core/vitest.gc.config.ts`（`pool: threads`、单 worker、`fileParallelism: false`，仅含 2 个 GC 测试文件）；`vitest.config.ts` / `vitest.coverage.config.ts` 排除 GC 文件并新增 `test:gc`；`scripts/quality-manifest.mjs` 增加 `gc-stress` 特殊套件（`profile: 'always'`）并登记两个 GC 文件，`scripts/ci.mjs` 支持 `isAlways`；`__resetEngineRegistriesForTests` 移入 `test/support/engine-registry-reset.ts`，生产 `registry.ts` 不再导出 reset。
 - **验证补强与暴露缺陷**：`concurrency-isolation.test.ts` 扩为 2 用例：8 runtime × 50 轮混合单位/异步延迟注入 + 4 个真实 OCCT runtime 并发执行 `box/union` 3 轮（按 pad 注释校验语句锚点 `s<line>` 与 outputs）；新增 `native-handle-lifecycle-deterministic.test.ts` 4 用例。首轮全量 core 回归（当时为 `98 failed | 6289 passed`，失败集中在 4 个文件：`direct-executor` 60、`exec-backend-diff` 21、`script-globals` 16、`update-incremental` 1）暴露真缺陷：`claimBackends()` 末尾的进程兜底调用 `configureBackends()` 在新增的最近上下文兜底下写到了上一次 runtime 的隔离状态，导致直调 `DirectExecutor` 读不到全局 backends；改为显式 `configureGlobalBackends()` 写入进程级 globalThis 状态后 4 文件 197 用例全通过。其余定向修复：`handle-bridge.ts` 的 `api/faijs-error` 叶子依赖纳入 l1 架构白名单；草图 builder 链式终端与 Shape 建模方法脱离上下文 → 绑定所属 `ExecutionContext`；`op-trace.ts` 的 `traceQuery` 异步结果回调补捕获上下文；`lineage.ts` 共享条目修复 `entry.graph === runtimeLineage` 恒等与 last-context 挂接。
 - **定向验证**：原失败 13 文件 80 用例（含 step-heal/import-multi-solid 诊断、op-trace、建模方法、STEP compound 等）全通过；`concurrency-isolation`（50 轮 + 真实 OCCT 并发）、`native-handle-lifecycle-deterministic` 共 15 文件 86 用例通过；GC 套件单次 2 文件 15 通过（27.7s，单线程），另做 **10 轮并行压力（5 并发 × 2 批，每批伴随 2 个 CPU burner）每轮均 2 文件 15 用例通过、零 flaky**；`typecheck-all` 13/13 通过；`lint-all` + `check-lib-layering` 通过；**全量 core 套件 604 文件 6387 passed / 47 skipped / 0 failed（1157.32s）**。
-- **未解决（如实保留）**：真实异步 op 在原生 `await` 之后的内部续体没有 ALS 级上下文绑定，依赖最近运行时上下文兜底；跨 runtime 并发下若两个真实内核异步 op 交错执行，理论上仍可能中途切换上下文（当前并发用例覆盖了命名空间调用、statement 锚点与单位隔离，但未构造「两个真实异步内核 op 在 await 处交错」的极端用例）；`getRuntimeState()` 的最近上下文兜底也会让运行时外的 `configureBackends()` 写入最近 runtime 状态而非进程全局，这是兼容直调 API 测试的有意取舍，后续若要求严格全局语义需提供独立显式入口。
+- **未解决（边界收窄，见 §29）**：真实异步 op 在原生 `await` 之后的内部续体仍无 ALS 级上下文绑定；本轮已补「两个真实异步内核 op 在 await 处交错」测试并修复 `cad.load`/`cad.import_step` 的 await 后续体上下文丢失（否则命名血统 origin 变 `null`），其余未显式捕获上下文的 async op 仍依赖最近运行时上下文兜底；`getRuntimeState()` 的最近上下文兜底也会让运行时外的 `configureBackends()` 写入最近 runtime 状态而非进程全局，这是兼容直调 API 测试的有意取舍，后续若要求严格全局语义需提供独立显式入口。
 
 ## 18. 批次 C 启动（P2-2 首批）：OCCT↔smlib 双引擎对拍与 `partial` 分类验证
 
@@ -372,3 +372,29 @@
   - `common-ops.test.ts` 新增两条机器守卫：① 全集 = 对拍覆盖 ∪ 分类排除（不重、不漏、类别非空、无过期名、不得同时在两侧）；② 无成员既未对拍也未分类。
 - **验证（单步运行，未跑整条 CI）**：`partial-classifier.test.ts` 2/2（含 28 条语料评估）、`partial-ops.test.ts` 6/6、`common-ops.test.ts` 45/45 通过；`common-exclusions.ts` 分类计数经脚本核对 42+108=150。
 - **未解决（如实保留）**：① `chamfer.twoDistances` 双引擎静默 no-op（真实缺陷）；② loft 反向绕向截面在 smlib 体积错误、顶点数不一致 smlib 缺校验、闭合 ≥3 截面 smlib 不支持（均登记在分类器语料，待后续修适配器或内核）；③ 47 个 query/measurement 成员仍未做标量级双引擎对拍（已在验收口径中显式分类排除，后续扩展 `runScriptOnEngine` 后可移入对拍）。
+
+## 28. 批次 A 终态（P1-2，2026-12-25）：内核原生码统一 `E_`、`hint` 全覆盖兜底与整句文案断言审计
+
+- **内核原生码统一 `E_`（不变量：脚本面业务失败码一律 `/^E_[A-Z0-9_]+$/`）**：
+  - `api/internal/result-unwrap.ts` 新增内部 `normalizeErrorCode(code)`（不新增公共导出，避免 API surface 漂移）：已带 `E_`/`W_`/`I_` 前缀原样返回，其余大写下划线原生码（`INVALID_SHAPE_ID` / `CONSTRUCTION_FAILED` / `OUT_OF_MEMORY` 等 11 个 OCCT 原生码）统一加 `E_`，空码归 `E_OP_FAILED`；新增内部 `renameCodeInMessage` 同步改写 message 里的 `OLD_CODE:` 前缀，保持 `failedAt.code` 与文案一致。`unwrapResult` / `toOpFailure` / `toOpError` 三条错误归一出口全部接入。
+  - `cad-runtime/runtime.ts` 的 `directFailedAtOrThrow` 在语句边界对 `rawFinal` 做同一归一，并把消息中 `: OLD_CODE:` 同步替换为 `: E_OLD_CODE:`；`toOpFailure` / `unwrapResult` 的 hint 取值同时兼容 `hint` 与 `suggestion`（`BrepError.suggestion` 即 hint）。
+- **`hint` 全覆盖（边界保证，不是逐处手写 650 条）**：
+  - `topologyFns.ts` 15 个原生码统一为 `E_*` 并补第 5 参 `suggestion`（`E_VALIDATION_FAILED`、`E_APPLY_MATRIX_FAILED`、`E_CLONE_FAILED`、`E_LOCATE_FAILED`、`E_MIRROR_FAILED`、`E_INVALID_AXIS`、`E_ROTATE_FAILED`、`E_INVALID_THICKNESS`、`E_NO_FACES`、`E_SHELL_FAILED`、`E_OFFSET_FAILED`、`E_INVALID_OFFSET_OPTION`、`E_INVALID_DISTANCE`、`E_INVALID_TOLERANCE`、`E_ZERO_OFFSET`）；`threadFns.ts` 6 处 `FaijsError` 补 `{ hint }`。
+  - `runtime.ts` 新增模块级 `FALLBACK_HINTS`（约 30 个常见 `E_*` 码的中文可执行提示）与 `fallbackHintForCode(code, callee)`：未命中表时按「`cad.<callee>` 失败（code）：检查参数类型/取值范围与输入形状是否有效」公式兜底。任何无显式 hint 的失败在 `failedAt.hint` 上都有非空字符串。
+  - 存量 756 处错误构造中约 106 处显式带 hint/suggestion（本轮后新增约 21 处），其余约 650 处由运行时兜底保证非空——这是有意的边界收口：测试锁的是脚本面 `failedAt.hint` 非空，而非强制每个内部构造点重复写文案。
+- **整句错误文案断言审计**：临时审计脚本命中 20 处精确/整句文案断言，逐处复核分类——仅 `faijs-error` / `result-unwrap` 自契约单测保留精确 message 断言（验证构造器拼接格式本身），其余已改为 `code` + 非空 `hint`/关键片段/正则结构化断言（涉及 `threadFns`、`brep-operations-g1/g3`、`native-handle-lifetime-gc`、`step-export`、`identity`、`parse-step-text-limit` 等）；`boolean-options` 的 notice 文案非错误契约未动。
+- **验证（单步运行，未跑整条 CI）**：`result-unwrap.test.ts` 10/10、`threadFns.test.ts` 12/12、`op-fault-injection-matrix.test.ts` 3/3（226 个 op × 3 类故障全部断言 `failedAt.code` 匹配 `/^E_[A-Z0-9_]+$/` 且 `failedAt.hint` 非空）；受影响定向回归与 core `tsc --noEmit` 通过。
+- **未解决（如实保留）**：约 650 处内部错误构造仍依赖运行时兜底 hint，未逐条改写为场景化文案；后续可按 op 高频失败路径逐步补显式 hint，但不再阻塞 P1-2 契约。
+
+## 29. 批次 B 旧账收口（P1-4，2026-12-25）：真实异步内核 op 在 await 处交错测试、load/import_step 上下文捕获、PR 快环实测
+
+- **交错测试（`packages/core/test/cad-runtime/async-op-interleaving.test.ts`，2/2 通过）**：
+  - 用例 1：两个 runtime 各自执行 `cad.load`，自定义资产端口用两个手动 gate 卡住 `resolveByKey`；两 op 都挂起后先放行 runtime 2 并等其跑完，再放行 runtime 1。断言两边体积各自正确（1000/2000）、await 后探针看到各自的语句锚点（s3/s5）与三角化参数（0.31/0.77）、`res.naming` 的面血统 origin 各自为本 runtime 的 load 语句（s2/s4）且 role 为 `imported:*`。
+  - 用例 2：`cad.load`（卡 `resolveByKey`）与 `cad.import_step`（卡 `resolveFile`）两个不同的真实异步内核 op 交错，反向放行；断言体积（120/160）与命名 origin（s2/s4）互不串线。
+- **测试先红后绿暴露的真缺陷**：修复前 runtime 1 在 await 后续体落到「最近一次进入的 runtime 2」上下文，`getCurrentStmt()` 取到 runtime 2 已清空的当前语句 → `buildBrepPart` 的 roleTable 以空 stmtId 登记、`naming.faceNaming.origin` 全变 `null`（命名血统丢失）。
+  - 修复：`extra/ops/load.ts` 在函数入口捕获 `getActiveExecutionContext()`，用 `withExecutionContext(entryCtx, ...)` 包住 await 后的 `finishLoad`（handle 模式与 byte 模式两条路径）；`api/import-step.ts` 同样在入口捕获上下文，`importStepImpl` 把 await 后的主体闭包经 `withExecutionContext` 执行，`importStepAssembly` 的 await 后成员构建同理。
+  - 定向回归：新增交错测试 2/2、`load-step-parametric-edit`/`import-step`/`import-step-normalize`/`concurrency-isolation` 共 22/22 通过，core `tsc --noEmit` 通过。
+- **PR 快环 `pr-fast` 实测（本机 4 CPU / 8.5GB RAM，node v26.14.0）**：
+  - 结论：**本机不满足 ≤15 min**，且本轮未跑绿。`node scripts/ci.mjs --profile=pr-fast` 从 21:03 跑到 22:10 共 **67.3 min 仍未结束**（在 diff-cover 的 `test:coverage` 阶段手动终止）；各阶段实测：typecheck 222.8s、`test:core` 触达 1500s watchdog 被杀、`test:faijs-fasteners` 297.3s、`test:tests` 448.7s、`pack-smoke:L4` 438s、`install-smoke` 265.2s。
+  - 首次运行发现并顺手修正的失配：① lint 1 处（`partial-classifier.test.ts` 未用 catch 变量，已改无绑定 catch）；② `api-coverage:core` 因 P2-3 新导出 `closedShellWithRoleTable`/`shellWithRoleTable` 无测试引用，已在角色矩阵测试补引用，复跑 API coverage 绿；③ `boolean-vc8` 仍期待旧码 `E_OP_FAILED`（现契约为 `E_BOOLEAN_FAILED`）、`p23-cad-face` 的 `fixSelfIntersection` 仍期待旧原生码 `FIX_SELF_INTERSECTION_FAILED`（P1-2 已统一为 `E_`）与 box 参数错为同步抛错、`p4-l3-e2e` box schema 未含 `from`/`to`，均已更新并单跑通过。
+  - 仍未解决/未确认：① `deferred-tessellation.test.ts` 的 eager 计数期望 5、实测 6（本机基线失配，怀疑与 `scale3d` 统一变换路径多一次 `meshShape` 有关，未在 P1-4 改动范围内根因定位）；② `pack-smoke:L4` 在临时目录 `npm install` 失败（环境/网络类，非构建产物结构检查失败）；③ 15 min 目标需在正式 CI runner 上复测确认，本机弱硬件实测值不能作为达标依据；④ 其他未显式捕获上下文的 async op 在 await 后仍依赖最近上下文兜底。

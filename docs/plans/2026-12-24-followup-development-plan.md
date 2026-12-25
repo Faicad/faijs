@@ -23,8 +23,8 @@
 ### 1.3 剩余任务与实测缺口
 | 编号 | 状态 | 关键缺口（定量） |
 |---|---|---|
-| P1-2 | 部分完成 | 裸 `throw new Error` = **471**（`packages/core/src/api` 420、`packages/core/src/brep` 51）；无 `faijs/no-bare-error-in-public-op` lint；无全 op 故障注入矩阵 |
-| P1-4 | 已完成 | `ExecutionContext` 显式上下文贯穿 runtime/executor/op/PMI/lineage/op-effect/sketch builder；`currentStmt`/`pending*`/backends 等去全局化；`__resetEngineRegistriesForTests` 移至测试支持模块；新增 8 路混合单元 + 延迟注入 50 轮并发隔离测试与真实 OCCT 几何并发测试 |
+| P1-2 | 已完成（终态） | 裸 `throw new Error` 清零（`bareThrowNewError=0`，白名单为空）；`faijs/no-bare-error-in-public-op` lint 对 `api/**`+`brep/**` 生效；全 op 故障注入矩阵 226 op × 3 类全绿并修复 torus 挂死；内核原生码统一 `E_` 前缀、`failedAt.hint` 兜底全覆盖、整句错误文案断言审计收口（详见实施记录 §16/§28；约 650 处内部构造依赖运行时兜底 hint 作为后续优化） |
+| P1-4 | 已完成（终态，含交错测试） | `ExecutionContext` 显式上下文贯穿 runtime/executor/op/PMI/lineage/op-effect/sketch builder；`currentStmt`/`pending*`/backends 等去全局化；`__resetEngineRegistriesForTests` 移至测试支持模块；8 路混合单元 + 延迟注入 50 轮并发隔离与真实 OCCT 并发通过；新增 `async-op-interleaving.test.ts`（双 `cad.load`、`cad.load`+`cad.import_step` 在 await 处交错）并修复两者 await 后续体上下文丢失（详见实施记录 §29）；PR 快环本机弱硬件实测 67min 未结束、未达 ≤15min，需在正式 CI runner 复测；其余未显式捕获上下文的 async op 仍依赖最近上下文兜底 |
 | P1-6 | 已完成 | 新增 `HandleCounterPort` 注入端口；eager 档确定性 `liveHandles` 断言与失败语句临时句柄零泄漏测试；GC 压力测试迁入独立单线程 `vitest.gc.config.ts` 并登记为 `gc-stress` 特殊测试套件（`profile: 'always'`） |
 | P2-1 | 完成 | `test/contract/main-ops.manifest.ts` 固化 50 个唯一主力 cad op；`main-ops-oracle.test.ts` 51/51 通过，每 op ≥1 解析 oracle + ≥3 适用 MR；12 项定向变异 + 4 项内核级变异全检出（§21）；§24 已换出 rotate_euler/scale3d/copy，补入 makeBaseBox/screw/roof，清单不含 deprecated 名 |
 | P2-2 | 完成（验收口径） | 41 例 / 42 个 common 实体 op 双引擎对拍 + 108 个未对拍 common 成员显式分类（`common-exclusions.ts`，42+108=150 全划分守卫）；`partial` 输入子空间分类器 28 条语料评估准确率 100%（门槛 ≥95%）；chamfer 全边裁决为 OCCT 解析真值（26 面 / 1838）正确、smlib 18 面 / 1917.1595 为错误几何，维持 `partial`，详见实施记录 §27；遗留：chamfer `twoDistances` 静默 no-op、loft 反向绕向/顶点数不一致/闭合 ≥3 截面 smlib 差异、47 个查询成员标量对拍待 helper 扩展 |
@@ -54,7 +54,7 @@
 - A2：新增 `faijs/no-bare-error-in-public-op` eslint 规则，白名单文件计数只减不增；按 `471 → ≤250 → ≤80 → 0` 三级收敛。
 - A3：导出 op 清单驱动的全 op 参数故障注入矩阵（每 op 至少 null / 错类型 / 越界 / 无 BREP 柄 4 类）。
 - **验收**：`scripts/quality-budgets.json` 的 `bareThrowNewError` 逐级下调；`static` 46/46 绿；故障注入矩阵全绿。
-- **状态（2026-12-24）**：A1/A2/A3 已实施并交付（详见 `./docs/plans/2026-12-23-test-and-quality-system-improvement-implementation.md` §16）——`bareThrowNewError` 471→**208→70→0**（白名单已清空，`api/**` 与 `brep/**` 新增裸 `throw new Error` 直接 lint 报错；message 逐字保留，`FaijsError` 结构化码补齐），自定义 lint 规则与白名单经负向变异证明、224 op × 3 类 + 18 例 L1 无 BREP 柄矩阵全绿并修复 torus 挂死。剩余 P1-2 收尾项为内核原生码统一 `E_` 前缀、hint 全覆盖与测试整句文案断言审计；批次 B 见下。
+- **状态（2026-12-25 终态）**：A1/A2/A3 及收尾项全部完成（详见 `./docs/plans/2026-12-23-test-and-quality-system-improvement-implementation.md` §16/§28）——`bareThrowNewError` 471→**0**（白名单清空、`api/**` 与 `brep/**` 新增裸 `throw new Error` 直接 lint 报错），全 op 矩阵 226 op × 3 类断言 `E_` 业务码 + 非空 `failedAt.hint` 全绿并修复 torus 挂死；内核原生码统一 `E_` 前缀、运行时 `FALLBACK_HINTS` 兜底使 hint 全覆盖、整句错误文案断言审计完成（仅构造器自契约单测保留精确 message 断言）。约 650 处内部错误构造仍由兜底 hint 覆盖，记录为后续可选优化；批次 B 见下。
 
 ### 批次 B — 运行时确定性与资源治理（P1-4 + P1-6，M–L）
 - B1：先写 `concurrency-isolation.test.ts`（8 路混合单位/延迟注入，连跑 50 轮）作为红灯基准。

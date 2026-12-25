@@ -192,12 +192,12 @@ describe('G3 单元层（brep-operations 自有实现）', () => {
     for (const r of [missing, nan, str, unknownKey, badTol, badOpts]) {
       expect((r as { ok: boolean }).ok).toBe(false)
     }
-    expect(codeOf(missing)).toBe('INVALID_DISTANCE')
-    expect(codeOf(nan)).toBe('INVALID_DISTANCE')
-    expect(codeOf(str)).toBe('INVALID_DISTANCE')
-    expect(codeOf(unknownKey)).toBe('INVALID_OFFSET_OPTION')
-    expect(codeOf(badTol)).toBe('INVALID_TOLERANCE')
-    expect(codeOf(badOpts)).toBe('INVALID_OFFSET_OPTION')
+    expect(codeOf(missing)).toBe('E_INVALID_DISTANCE')
+    expect(codeOf(nan)).toBe('E_INVALID_DISTANCE')
+    expect(codeOf(str)).toBe('E_INVALID_DISTANCE')
+    expect(codeOf(unknownKey)).toBe('E_INVALID_OFFSET_OPTION')
+    expect(codeOf(badTol)).toBe('E_INVALID_TOLERANCE')
+    expect(codeOf(badOpts)).toBe('E_INVALID_OFFSET_OPTION')
   })
 
   it('shellBrep：box 去顶面掏空 → 体积减小', () => {

@@ -121,7 +121,7 @@ describe('原生句柄生命周期：eager 档（缺省）行为不变', () => {
       // 默认档的已知缺陷（本文件即为其治理方案的特征测试）：翻转默认档位时，
       // 这条断言必须一并更新。
       expect(r.failedAt).toBeDefined()
-      expect(r.failedAt?.code).toBe('INVALID_SHAPE_ID')
+      expect(r.failedAt?.code).toBe('E_INVALID_SHAPE_ID')
     } finally {
       runtime.dispose()
     }

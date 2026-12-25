@@ -1,5 +1,5 @@
 import type { Shape } from '../shape/types'
-import { getBackends, BrepUnsupportedError, getCurrentStmt } from '../runtime-state'
+import { getActiveExecutionContext, getBackends, BrepUnsupportedError, getCurrentStmt, withExecutionContext } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { OpError } from './internal/result-unwrap'
 import { loadBrep, solidToShape, importAssemblyFromStep } from '../brep/brep-ops'
@@ -107,10 +107,12 @@ function decodeStepText(buffer: ArrayBuffer): string | undefined {
 
 /** XCAF 装配导入（OCCT）：成员名 / 颜色 / 位姿保留在 compound 元数据与成员子形状中。 */
 async function importStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): Promise<Shape | CompoundShape> {
+  const entryCtx = getActiveExecutionContext()
   if (typeof kernel.makeCompound !== 'function') {
     throw new BrepUnsupportedError('E_BREP_UNSUPPORTED: import_step assembly requires an OCCT kernel with XCAF')
   }
   const nodes = await (importAssemblyFromStep(buffer))
+  const buildAssembly = (): Shape | CompoundShape => {
   type Member = {
     name: string
     color: [number, number, number] | null
@@ -218,6 +220,8 @@ async function importStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): P
     },
   }
   return comp
+  }
+  return entryCtx ? withExecutionContext(entryCtx, buildAssembly) : buildAssembly()
 }
 
 /**
@@ -227,6 +231,8 @@ async function importStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): P
  * @returns 持 OCCT 句柄的几何（非实体亦可）。
  */
 export async function importStepImpl(params: Record<string, unknown>): Promise<Shape | CompoundShape> {
+  const entryCtx = getActiveExecutionContext()
+  const inEntryCtx = <T>(fn: () => T): T => (entryCtx ? withExecutionContext(entryCtx, fn) : fn())
   if (params === null || typeof params !== 'object' || Array.isArray(params)) {
     if (typeof params === 'string') {
       throw new OpError(
@@ -278,6 +284,9 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
 
   const buffer = await (assets.resolveFile(path))
 
+  // P1-4：await 后续体没有 ALS 级上下文，回到发起本次导入的执行上下文执行，
+  // 保证 fromBrep / roleTable / pending 元数据 / runtime notices 落在本 runtime。
+  const runAfterBuffer = (): Shape | CompoundShape | Promise<Shape | CompoundShape> => {
   let kernel: BrepEngineApi
   try { kernel = getBrepApi() } catch { throw new BrepUnsupportedError(
       'E_BREP_UNSUPPORTED: import_step requires a BREP engine (STEP has no mesh parser)',
@@ -549,6 +558,8 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
     roles.set(`imported:${i}`, [hashes[i]!])
   }
   return fromBrep(shape, { solid, roleTable: new Map([[stmtId, roles]]) })
+  }
+  return inEntryCtx(runAfterBuffer)
 }
 
 /**

@@ -189,28 +189,37 @@ describe('threadBrep', () => {
 
   // ── 参数校验 ──
 
+  // 参数校验断言「结构化契约」（code + 非空 hint），不再锁整句文案。
+  const expectThreadError = (fn: () => unknown, code: string, hintPart: RegExp) => {
+    let caught: unknown
+    try {
+      fn()
+    } catch (e) {
+      caught = e
+    }
+    expect(caught).toBeDefined()
+    const err = caught as { code?: string; hint?: string; message?: string }
+    expect(err.code).toBe(code)
+    expect(err.hint).toMatch(hintPart)
+  }
+
   it('should reject invalid radius', () => {
-    expect(() => threadBrep(kernel, { radius: -1, pitch: 2, height: 5 }))
-      .toThrow('radius must be > 0')
+    expectThreadError(() => threadBrep(kernel, { radius: -1, pitch: 2, height: 5 }), 'E_THREAD_BAD_RADIUS', /radius/i)
   })
 
   it('should reject invalid pitch', () => {
-    expect(() => threadBrep(kernel, { radius: 6, pitch: 0, height: 5 }))
-      .toThrow('pitch must be > 0')
+    expectThreadError(() => threadBrep(kernel, { radius: 6, pitch: 0, height: 5 }), 'E_THREAD_BAD_PITCH', /pitch/i)
   })
 
   it('should reject invalid height', () => {
-    expect(() => threadBrep(kernel, { radius: 6, pitch: 2, height: -1 }))
-      .toThrow('height must be > 0')
+    expectThreadError(() => threadBrep(kernel, { radius: 6, pitch: 2, height: -1 }), 'E_THREAD_BAD_HEIGHT', /height/i)
   })
 
   it('should reject invalid crest', () => {
-    expect(() => threadBrep(kernel, { radius: 6, pitch: 2, height: 5, crest: 10 }))
-      .toThrow('crest must be >= 0')
+    expectThreadError(() => threadBrep(kernel, { radius: 6, pitch: 2, height: 5, crest: 10 }), 'E_THREAD_BAD_CREST', /crest/i)
   })
 
   it('should reject too few sectionsPerTurn', () => {
-    expect(() => threadBrep(kernel, { radius: 6, pitch: 2, height: 5, sectionsPerTurn: 2 }))
-      .toThrow('sectionsPerTurn must be >= 3')
+    expectThreadError(() => threadBrep(kernel, { radius: 6, pitch: 2, height: 5, sectionsPerTurn: 2 }), 'E_THREAD_BAD_SECTIONS', /sectionsPerTurn/i)
   })
 })

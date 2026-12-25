@@ -10,7 +10,7 @@
  *   静默产垃圾、不得抛未捕获 TypeError、不得挂死内核；
  * - 少数结构/元数据/历史查询 op 的语义本就接受任意值或空值（宽容语义），
  *   在 TOLERANT_OPS 中显式列出并断言其不含几何 op；
- * - 任意失败都必须有 `failedAt.code`（statement 边界错误归一）。
+ * - 任意失败都必须有 `E_` 业务码（P1-2：内核原生码统一 E_ 前缀）与非空 `failedAt.hint`（hint 全覆盖兜底）。
  *
  * GOTCHA: torus(-1, -999, 0) 曾因 primitiveFns.ts 缺参数守卫直接进 OCCT
  * 造成病态几何挂死；本矩阵是防回归门禁。
@@ -94,10 +94,13 @@ describe('P1-2 全 op 参数故障注入矩阵', () => {
           continue
         }
         summary.failures++
-        // Stable machine codes: `E_*` business codes or native BrepError codes
-        // (e.g. INVALID_SHAPE_ID) — both are uppercase underscore contracts.
-        if (!/^(E_[A-Z0-9_]+|[A-Z][A-Z0-9_]{3,})$/.test(failed.code ?? '')) {
+        // P1-2 终态：一律 E_ 业务码（内核原生码在语句边界已归一加 E_ 前缀）。
+        if (!/^E_[A-Z0-9_]+$/.test(failed.code ?? '')) {
           violations.push(`${op}(${kind}) code=${failed.code ?? 'NONE'} message=${failed.message?.slice(0, 110)}`)
+        }
+        // P1-2 hint 全覆盖：每条失败都必须带非空可执行提示。
+        if (typeof failed.hint !== 'string' || failed.hint.trim().length === 0) {
+          violations.push(`${op}(${kind}) missing hint (code=${failed.code ?? 'NONE'})`)
         }
         // E_TYPE_MISMATCH is the script runtime's own type-error contract; its
         // message explains the JS method that was unavailable. Any other code
