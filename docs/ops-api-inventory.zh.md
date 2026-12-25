@@ -2402,7 +2402,7 @@ const body = cad.sweepRaw(section, path, { orientation: 'frenet' })
 
 **异步**。Shape 扫掠体。
 
-> 平台 op：仅 occt 引擎（BRepOffsetAPI_MakePipeShell / simplePipe）。截面接受 wire 或面（面取其外环）；脊柱必须为 wire。非 occt 引擎执行前报错； brep_mock 不拦截。`shellMode` 不暴露（元组产物跨不过单产物边界）。 **这是逃生口，不是主入口**：日常「等截面沿中心线扫出管」用 `cad.sweep` （自动策略 + 落位 + C1–C3 判据）。本 op 不做策略选择，只在脊柱事实的基础 上给默认过渡（G0 → `rightCorner`）—— 给 `orientation` / `up` / `auxSpine` / `curvilinearEquivalence` / `guideContact` / `withContact` / `withCorrection` / `support` / `maxDegree` / `maxSegments` / `law` / `lawLength` / `lawEndFactor` / `tol3d` / `boundTol` / `tolAngular` 任一，即改走 occt 原生 `sweepFull`。`law ≠ 'none'` 时体积恒等式不成立，C1 自动跳过（由调用方负责）。
+> 平台 op：仅 occt 引擎（BRepOffsetAPI_MakePipeShell / simplePipe）。截面接受 wire 或面（面取其外环）；脊柱必须为 wire。非 occt 引擎执行前报错； brep_mock 不拦截。`shellMode` 不暴露（元组产物跨不过单产物边界）。 **这是逃生口，不是主入口**：日常「等截面沿中心线扫出管」用 `cad.sweep` （自动策略 + 落位 + C1–C3 判据）。本 op 不做策略选择，只在脊柱事实的基础 上给默认过渡（G0 → `rightCorner`）—— 给 `orientation` / `up` / `auxSpine` / `curvilinearEquivalence` / `guideContact` / `withContact` / `withCorrection` / `support` / `maxDegree` / `maxSegments` / `law` / `lawLength` / `lawEndFactor` / `tol3d` / `boundTol` / `tolAngular` 任一，即改走 occt 原生 `sweepFull`。`law ≠ 'none'`、`orientation:'auxiliary'`、`auxSpine` 或 `support` 生效时体积恒等式不成立，C1–C3 守卫自动跳过（由调用方负责）。
 
 ### 5.39 `thicken` ✅
 
@@ -2691,18 +2691,21 @@ const merged = cad.unifySameDomain(part0)
 合并同域面/边（去除被分割成多片的冗余细分）。
 
 ```js
+// 仅合并同域平面（默认）
 const merged = cad.unifySameDomain(part0)
+// 一次性合并全部曲面类型（平面、圆柱面等同域碎片都合并）
+const mergedAll = cad.unifySameDomain(part0, { kinds: 'all' })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `kinds` | `string[]` |  | ['plane']。type:string[] required:false | 允许合并的面类型数组， |
+| `kinds` | `string[]|string` |  | ['plane']；可用类型：'plane' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'bspline' | 'bezier' | 'offset' | 'revolution' | 'extrusion' | 'other'；传 'all' 跳过类型限制合并全部同域面。type:string[]|string required:false | 允许合并的面类型数组， |
 | `validate` | `boolean` |  | true。type:boolean required:false | 是否校验 isValid， |
 | `onInvalid` | `string` |  | 'throw'。type:string required:false | 无效时 'throw' | 'fallback'， |
 
 **异步**。Shape 合并后的几何。
 
-> 中立 op：仅 BREP 可用。默认只允许合并共面（kinds:['plane']）并校验结果 isValid； 圆柱/环面等其他面类型默认不动。onInvalid:'fallback' 时返回原形状，否则抛 E_UNIFY_INVALID。
+> 中立 op：仅 BREP 可用。默认只允许合并共面（kinds:['plane']）并校验结果 isValid； 圆柱/环面等其他面类型默认不动；`kinds:'all'` 跳过类型面数变化守卫（合并全部曲面类型）。 onInvalid:'fallback' 时返回原形状，否则抛 E_UNIFY_INVALID。
 
 ---
 

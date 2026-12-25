@@ -158,8 +158,23 @@ export const reverseShape = defineOp({
  * const merged = cad.unifySameDomain(part0)
  */
 export interface UnifySameDomainOptions {
-  /** 允许被合并的面类型（默认 ['plane']，避免圆柱/环面被过度合并成单片）。 */
-  kinds?: Array<'plane' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'bspline'>
+  /**
+   * 允许被合并的面类型（默认 ['plane']，避免圆柱/环面被过度合并成单片）。
+   * 传 `'all'` 跳过类型面数变化守卫（一次性合并全部曲面类型）。
+   */
+  kinds?: Array<
+    | 'plane'
+    | 'cylinder'
+    | 'cone'
+    | 'sphere'
+    | 'torus'
+    | 'bspline'
+    | 'bezier'
+    | 'offset'
+    | 'revolution'
+    | 'extrusion'
+    | 'other'
+  > | 'all'
   /** 合并后校验 isValid（默认 true）。 */
   validate?: boolean
   /** 无效或越界合并时的策略：throw 报错，fallback 返回原形状。 */
@@ -169,8 +184,12 @@ export interface UnifySameDomainOptions {
 function faceTypeCounts(kernel: ReturnType<typeof getOcctBrepApi>, solid: BrepHandle): Map<string, number> {
   const m = new Map<string, number>()
   for (const f of kernel.getSubShapes(solid, 'face')) {
-    const t = String(kernel.surfaceType(f)).toLowerCase()
-    m.set(t, (m.get(t) ?? 0) + 1)
+    try {
+      const t = String(kernel.surfaceType(f)).toLowerCase()
+      m.set(t, (m.get(t) ?? 0) + 1)
+    } finally {
+      try { kernel.release(f) } catch { /* ignore */ }
+    }
   }
   return m
 }
@@ -183,14 +202,18 @@ function faceTypeCounts(kernel: ReturnType<typeof getOcctBrepApi>, solid: BrepHa
  * @qual ok
  * @name unifySameDomain
  * @note 中立 op：仅 BREP 可用。默认只允许合并共面（kinds:['plane']）并校验结果 isValid；
- *       圆柱/环面等其他面类型默认不动。onInvalid:'fallback' 时返回原形状，否则抛 E_UNIFY_INVALID。
+ *       圆柱/环面等其他面类型默认不动；`kinds:'all'` 跳过类型面数变化守卫（合并全部曲面类型）。
+ *       onInvalid:'fallback' 时返回原形状，否则抛 E_UNIFY_INVALID。
  * @returns Shape 合并后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param params.kinds - 允许合并的面类型数组，默认 ['plane']。type:string[] required:false
+ * @param params.kinds - 允许合并的面类型数组，默认 ['plane']；可用类型：'plane' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'bspline' | 'bezier' | 'offset' | 'revolution' | 'extrusion' | 'other'；传 'all' 跳过类型限制合并全部同域面。type:string[]|string required:false
  * @param params.validate - 是否校验 isValid，默认 true。type:boolean required:false
  * @param params.onInvalid - 无效时 'throw' | 'fallback'，默认 'throw'。type:string required:false
  * @example
+ * // 仅合并同域平面（默认）
  * const merged = cad.unifySameDomain(part0)
+ * // 一次性合并全部曲面类型（平面、圆柱面等同域碎片都合并）
+ * const mergedAll = cad.unifySameDomain(part0, { kinds: 'all' })
  */
 export const unifySameDomain = defineOp({
   brep(input: Shape, params?: UnifySameDomainOptions) {
@@ -199,9 +222,22 @@ export const unifySameDomain = defineOp({
     const kinds = params?.kinds ?? ['plane']
     const validate = params?.validate ?? true
     const onInvalid = params?.onInvalid ?? 'throw'
-    const allowed = new Set(['plane', 'cylinder', 'cone', 'sphere', 'torus', 'bspline'])
-    for (const k of kinds) {
-      if (!allowed.has(k)) throw faijsError('E_UNIFY_BAD_KIND', `unsupported surface kind "${k}"`)
+    const allowed = new Set([
+      'plane', 'cylinder', 'cone', 'sphere', 'torus', 'bspline', 'bezier', 'offset', 'revolution', 'extrusion', 'other',
+    ])
+    const isAll = kinds === 'all'
+    let allowedSet: Set<string>
+    if (isAll) {
+      allowedSet = new Set()
+    } else if (Array.isArray(kinds)) {
+      for (const k of kinds) {
+        if (typeof k !== 'string' || !allowed.has(k)) {
+          throw faijsError('E_UNIFY_BAD_KIND', `unsupported surface kind "${String(k)}"`)
+        }
+      }
+      allowedSet = new Set(kinds)
+    } else {
+      throw faijsError('E_UNIFY_BAD_KIND', `kinds must be 'all' or an array of surface kinds (got "${String(kinds)}")`)
     }
     if (onInvalid !== 'throw' && onInvalid !== 'fallback') {
       throw faijsError('E_UNIFY_BAD_OPTION', `onInvalid must be 'throw' or 'fallback' (got ${String(onInvalid)})`)
@@ -209,14 +245,15 @@ export const unifySameDomain = defineOp({
     const before = faceTypeCounts(kernel, solid)
     const unified = kernel.unifySameDomain(solid)
     const after = faceTypeCounts(kernel, unified)
-    const allowedSet = new Set<string>(kinds)
     let violation: string | undefined
-    for (const [type, n] of before) {
-      if (allowedSet.has(type)) continue
-      const m = after.get(type) ?? 0
-      if (m !== n) {
-        violation = `surface type "${type}" face count changed ${n} → ${m} although not in kinds`
-        break
+    if (!isAll) {
+      for (const [type, n] of before) {
+        if (allowedSet.has(type)) continue
+        const m = after.get(type) ?? 0
+        if (m !== n) {
+          violation = `surface type "${type}" face count changed ${n} → ${m} although not in kinds`
+          break
+        }
       }
     }
     const invalid = validate && !kernel.isValid(unified)
