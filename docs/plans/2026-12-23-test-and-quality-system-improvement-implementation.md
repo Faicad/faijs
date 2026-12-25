@@ -301,7 +301,7 @@
   - 旧编辑器 transform（4）：`translate` → `place({ position })` / `applyMatrix`、`rotate_euler` → `rotate` 分轴 / `applyMatrix`、`scale` / `scale3d` → `applyMatrix` 缩放矩阵（已补 `defineOp.deprecated` 与统一 JSDoc）。
   - OCCT-only（1）：`filletVariable`（smlib 不支持，改用 `fillet` 等半径或 `occt` 命名空间）。
 - **保留（不废弃）**：`fai_drill_tapper`（明确保留，双串攻丝孔）、`group`（画布分组/时间线结构；纯几何复合体用 `compound`）、`assembly`（成员 + 约束/关节求解与装配行为）、`load`（资产库文件名导入 + 多零件 `importModels`；平台几何导入用 `import_step` / `import_brep`）。这 4 个原先的 `@deprecated` JSDoc 与“不是废弃项”矛盾措辞已统一改为保留说明。
-- **替代等价性**：`translate`/`rotate_euler` 的平台替代 `place` 同步补齐 `pmiRemap`（PMI 裸世界坐标补偿）与 `planeNormal` 提示的四元数共变传播，新增 `test/api/pmi/pmi-transform.test.ts` place 用例与 `test/api/profile-plane-normal.test.ts` 提示旋转用例；`scale`/`scale3d` 的替代 `applyMatrix` 在双引擎对拍用例中验证等比/三轴缩放几何等价（注：`applyMatrix` 的 PMI 登记尚未补，见 `api/pmi/affine.ts` 注释）。
+- **替代等价性**：`translate`/`rotate_euler` 的平台替代 `place` 同步补齐 `pmiRemap`（PMI 裸世界坐标补偿）与 `planeNormal` 提示的四元数共变传播，新增 `test/api/pmi/pmi-transform.test.ts` place 用例与 `test/api/profile-plane-normal.test.ts` 提示旋转用例；`scale`/`scale3d` 的替代 `applyMatrix` 在双引擎对拍用例中验证等比/三轴缩放几何等价（注：`applyMatrix` 的 PMI 登记当时尚未补，见 `api/pmi/affine.ts` 注释；2026-12-25 §26 已补齐）。
 - **对拍变更**：
   - `common-ops.test.ts`：移除 `translate` / `rotate_euler` / `scale` / `scale3d` / `copy` / `fai_drill` 用例，补充 `place` 四元数旋转与 `applyMatrix` 等比/三轴缩放用例；当前 **38 例 / 40 个 common op**，并新增守卫断言：`defineOp.deprecated` 或 `DEPRECATED_OP_NAMES` 命中的 op 不得出现在对拍矩阵。
   - `multi-engine-op-parity.test.ts`：移除 `rotate_euler` / `scale3d` / `dxfExtrude` / `filletVariable`，同步清理 `multi-engine-results.json` 的对应记录。
@@ -347,3 +347,12 @@
   - **仍未覆盖（如实保留，后续待办）**：50 主力清单中另有 20 个 op 仍产 `role=null` 面（`torus`/`ellipsoid`/`wedge`/`makeBaseBox`/`screw`/`boolean`/`roof`/`twistExtrude`/`complexExtrude`/`draftPrism`/`thicken`/`drill`/`pocket`/`boss`/`offset`/`mirror`（本次已修传播但未入矩阵）/`alignTo`/`applyMatrix`/`clone`/`splitByPlane`/`unifySameDomain`），需逐个补齐角色表旁挂与生成面词汇后再入矩阵；`boolean union` 的共面细分缝边存在「两邻面同一 qualifier」的边界形态（矩阵不断言两面不同）。
 - **模块执行路径装配变换验证**：新增 `packages/core/test/topology/naming/assembly-module-path.test.ts`——`parts.faijs` 导出 `a`/`b`，主模块 `import` 后建装配、用 `faceBySelector` 采集贴合面并 `mate` 求解：`a` 不动、`b`/`alias` 同一实例落在 `[5,5,10]-[15,15,15]`；`EntityRef` 解析到贴合面 center `[10,10,10]` / normal `[0,0,-1]`；跨模块成员 `a`/`b`/`alias` 的命名面 origin/role 均非空。
 - **验证（单步运行，未跑整条 CI）**：`role-vocabulary-matrix.test.ts` 23/23、`assembly-module-path.test.ts` 1/1、`packages/tests/faijs/shell/open-face-selector-parity.test.ts` 8/8 通过；core `tsc --noEmit`、`lint-all.mjs`、api-surface snapshot 通过。
+
+## 26. 小尾巴：`applyMatrix` 补 PMI 裸坐标补偿；`rotate_euler` / `scale3d` 删除仍被下游阻塞（2026-12-25）
+
+- **`applyMatrix` 补 `pmiRemap`**：
+  - `packages/core/src/api/pmi/affine.ts` 新增 `applyMatrixPmiRemap(params, callArgs?)`：收 4×4 行主序数组与结构形态 `{ linear, translation }` 两种矩阵输入，与 `parseMatrixInput` 同约定（底行必须 `[0,0,0,1]`、全有限数；非法返回 `undefined` 由 `finalizePmi` 不补偿）。
+  - `finalizePmi`（`packages/core/src/define-op.ts`）的 `pmiRemap` 调用新增第二参 `callArgs`（签名向后兼容）：`applyMatrix(shape, matrix4x4)` 的末位实参是数组，`lastParamsOf` 会跳过它，改由 `callArgs` 末位取矩阵。
+  - 生成器 `packages/core/scripts/gen-l3-surface.ts` 支持 arg-spec 条目声明 `pmiRemap` helper 名并自动从 `../pmi/affine` 引入；`arg-spec.ts` 的 `applyMatrix` 条目加 `pmiRemap: 'applyMatrixPmiRemap'` 后重新生成 `api/generated/topology.ts`（生成文件未手改）。`api/pmi/affine.ts` 头注释同步为「`applyMatrix` 已登记」。
+  - 测试：`test/api/pmi/pmi-transform.test.ts` 新增 2 用例（4×4 平移矩阵、结构形态旋转 90°+平移），均同时核标注坐标与真实几何包围盒中心；25/25 通过。新增 `test/api/generated/surface-mechanism.test.ts` 4/4 通过；core `tsc --noEmit`、`lint-all.mjs`、api-surface snapshot `--write` 刷新通过。
+- **`rotate_euler` / `scale3d` 删除前置条件未满足（不清零不删）**：仓内仍有大量测试、demo、conformance case、`api-namespace` / `index.ts` 兼容导出、`plane-normal-hint` 等引用；下游仓库也仍有真实调用——`faijs-cadquery/src/workplane.ts`（`cad.rotate_euler` 产线路径）、`faijs-freecad/src/codegen.ts` 与 `to-fcstd/plan.ts`（`rotate_euler` / `scale3d` 生成与回写）、`3d_editor` / `app_faicad` 的 `docs/examples/cat.fai.js`、`faijs-fusion` / `faijs-openscad` / `faijs-step` 的 fixture 与能力清单、`drawing` / `drawing-base` 的工具描述。本轮**保持 deprecated 兼容别名原样**，待上述调用方全部迁移后再删除。

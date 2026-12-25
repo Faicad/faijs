@@ -266,5 +266,5 @@ node scripts/api-surface-snapshot.mjs --check
 | `[s,s,s]` 浮点近似相等是否归一到 uniform | 第一阶段只做精确相等归一，避免“近似等比”误改路径；行为写入文档与测试 |
 | `schema.factor` 联合类型字符串的消费端是否支持 | 已检查 schema 消费方；`gen-api-dts` / 文档生成均按文本输出，不依赖单一 token |
 | `scale` 恢复后 `main-ops` 与对拍计数变动 | 已同步改测试台账/清单：common 对拍 41 例 / 42 op；C1 清单 50 唯一 op |
-| `applyMatrix` 仍缺 `pmiRemap` | 不在本轮范围，保留 `pmi/affine.ts` 注释；后续单独补 |
+| `applyMatrix` 仍缺 `pmiRemap` | **2026-12-25 已补**：`applyMatrixPmiRemap` 经生成器 `pmiRemap` 声明接入（见 `2026-12-23-test-and-quality-system-improvement-implementation.md` §26） |
 | 三轴缩放对解析曲面/历史演化的限制 | 保持既有 `scale3d` 语义，不承诺非等比后仍为原始解析曲面；文档明确 uniform vs per-axis 差异 |

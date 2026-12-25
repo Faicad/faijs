@@ -87,6 +87,7 @@ function renderBrepOp(entry: ArgSpecEntry): string {
   // empty {}) so the AST guard (check-op-dims.mjs) passes on generated files.
   const paramDimsLit = `, paramDims: ${JSON.stringify(entry.paramDims ?? {})}`
   const retDimLit = entry.retDim ? `, retDim: ${JSON.stringify(entry.retDim)}` : ''
+  const pmiRemapLit = entry.pmiRemap ? `, pmiRemap: ${entry.pmiRemap}` : ''
 
   const ownName = `__own_${exportName}`
   return [
@@ -98,7 +99,7 @@ function renderBrepOp(entry: ArgSpecEntry): string {
     ` */`,
     `export const ${entry.name} = defineOp({`,
     `  brep: ${ownName},`,
-    `  name: '${entry.name}'${namingLit}${enginesLit}${outputsLit}${schemaLit}${slotMapLit}${argNamesLit}${paramDimsLit}${retDimLit},`,
+    `  name: '${entry.name}'${namingLit}${enginesLit}${outputsLit}${schemaLit}${slotMapLit}${argNamesLit}${paramDimsLit}${retDimLit}${pmiRemapLit},`,
     `})`,
   ].join('\n')
 }
@@ -188,6 +189,11 @@ function renderImports(entries: ArgSpecEntry[]): string[] {
     lines.push(`import type { Shape } from '../../shape/types'`)
   }
   const seenValue = new Set<string>()
+  // pmiRemap helper（api/pmi/affine.ts）按名引入，去重。
+  const pmiHelpers = [...new Set(entries.map((e) => e.pmiRemap).filter((n): n is string => Boolean(n)))].sort()
+  if (pmiHelpers.length > 0) {
+    lines.push(`import { ${pmiHelpers.join(', ')} } from '../pmi/affine'`)
+  }
   for (const e of entries) {
     if (e.kind === 'skip' || e.kind === 'faijs') continue
     // query 无符号 import（getBrepApi 直连，顶部已声明）

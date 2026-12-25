@@ -151,6 +151,12 @@ export interface ArgSpecEntry {
    * 矩阵序约定）在手册里无处安放。需要时写这里，别写进生成文件。
    */
   manualNote?: string
+  /**
+   * PMI 裸坐标补偿声明：值是 `api/pmi/affine.ts` 导出的 helper 名（生成器
+   * 从 `'../pmi/affine'` 引入并原样写进 defineOp 的 `pmiRemap`）。变换类 brep-op
+   * 用它把参数矩阵交给显示层聚合（见 `api/pmi/affine.ts` 文件头）。
+   */
+  pmiRemap?: string
 }
 
 /**
@@ -3176,6 +3182,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     params: ['shape', 'matrix'], formClass: 'A',
     scriptFace: true,
     naming: { kind: 'identity' },
+    pmiRemap: 'applyMatrixPmiRemap',
   },
   {
     name: 'transformCopy', source: 'topology/api.js#transformCopy', kind: 'skip',

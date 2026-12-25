@@ -402,3 +402,31 @@ let part2 = cad.mirror(part1, { normal: [1, 0, 0] })
     expectVec(bboxCenter(r.outputs.get('part2' as never) as unknown as Shape), [-30, 20, 10])
   })
 })
+
+describe('applyMatrix — 任意仿射的裸坐标补偿', () => {
+  it('4×4 行主序矩阵（平移）后 note.anchor 跟着走，与真实几何对账', async () => {
+    const r = await exec(`
+let part0 = cad.box(40, 40, 20, { pnt: [0, 0, 0] })
+${NOTE_AT_CENTER}
+let part1 = cad.applyMatrix(part0, [[1, 0, 0, 100], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
+`)
+    expect(r.failedAt).toBeUndefined()
+    expectVec(noteAnchor(pmiOfPart(r, 'part1')), [120, 20, 10])
+    expectVec(bboxCenter(r.outputs.get('part1' as never) as unknown as Shape), [120, 20, 10])
+    // 数据零改动：原零件标注留在原位
+    expectVec(noteAnchor(pmiOfPart(r, 'part0')), [20, 20, 10])
+  })
+
+  it('结构形态 { linear, translation }：旋转 90° + 平移后标注与几何落同一点', async () => {
+    const r = await exec(`
+let part0 = cad.box(40, 40, 20, { pnt: [0, 0, 0] })
+${NOTE_AT_CENTER}
+let part1 = cad.applyMatrix(part0, { linear: [0, -1, 0, 1, 0, 0, 0, 0, 1], translation: [10, 0, 0] })
+`)
+    expect(r.failedAt).toBeUndefined()
+    const moved = bboxCenter(r.outputs.get('part1' as never) as unknown as Shape)
+    // [20,20,10] 绕 Z 转 90° → [-20,20,10]，再 +x10 → [-10,20,10]
+    expectVec(moved, [-10, 20, 10])
+    expectVec(noteAnchor(pmiOfPart(r, 'part1')), moved)
+  })
+})

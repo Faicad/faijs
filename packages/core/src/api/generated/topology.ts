@@ -12,6 +12,7 @@ import { brepOf } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { Shape } from '../../shape/types'
+import { applyMatrixPmiRemap } from '../pmi/affine'
 import { torusBrep as __own_torusBrep } from '../brep-operations/primitiveFns'
 import { ellipsoidBrep as __own_ellipsoidBrep } from '../brep-operations/primitiveFns'
 import { rotateBrep as __own_rotateBrep } from '../brep-operations/topologyFns'
@@ -107,7 +108,7 @@ export const clone = defineOp({
  */
 export const applyMatrix = defineOp({
   brep: __own_applyMatrixBrep,
-  name: 'applyMatrix', naming: {"kind":"identity"}, argNames: ["shape","matrix"], paramDims: {},
+  name: 'applyMatrix', naming: {"kind":"identity"}, argNames: ["shape","matrix"], paramDims: {}, pmiRemap: applyMatrixPmiRemap,
 })
 
 /**

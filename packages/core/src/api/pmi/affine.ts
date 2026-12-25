@@ -24,9 +24,9 @@
  * 看向祖先的坐标系），每上一级 `M ← M ∘ T_父`。写在祖先语句名下的标注用 `M`
  * 重映射，写在当前语句名下的用 `I`。
  *
- * 只有变换类 op 会登记 `T`（平台 `place` / `mirror`；兼容期 `translate` / `rotate_euler` /
- * `scale` / `scale3d`，见 `api/transform.ts` 与 `api/place.ts` 的 `pmiRemap` 声明；
- * `applyMatrix` 当前尚未登记）。其余 op 不登记 = `T = I`，链上
+ * 只有变换类 op 会登记 `T`（平台 `place` / `mirror` / `applyMatrix`；兼容期 `translate` /
+ * `rotate_euler` / `scale` / `scale3d`，见 `api/transform.ts` 与 `api/place.ts` 的
+ * `pmiRemap` 声明）。其余 op 不登记 = `T = I`，链上
  * 自然是"坐标不动"。`subtract` / `union` 这类布尔 op 虽然会动面，但**不动坐标系**
  * ——它们不登记，正是这个原因。
  *
@@ -215,6 +215,71 @@ export function mirrorAffine(normal: V3, at: V3 = [0, 0, 0]): PmiAffine {
   const ty = at[1] - (r10 * at[0] + r11 * at[1] + r12 * at[2])
   const tz = at[2] - (r20 * at[0] + r21 * at[1] + r22 * at[2])
   return [r00, r01, r02, tx, r10, r11, r12, ty, r20, r21, r22, tz]
+}
+
+/** 三个有限数字的向量守卫。 */
+function isFiniteVec3(v: unknown): v is V3 {
+  return Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n))
+}
+
+/**
+ * `applyMatrix` 的 PMI 裸坐标补偿：把入参 `matrix` 解析成 3×4 行主序仿射。
+ *
+ * 与 `api/brep-operations/topologyFns.ts#parseMatrixInput` 同一输入约定：
+ * - 4×4 行主序数组（四个 `[x,y,z,w]` 行，底行必须 `[0,0,0,1]`）；
+ * - 结构形态 `{ linear: 9 个数（行主序）, translation: [tx,ty,tz] }`。
+ * 非法/底行不是仿射 → `undefined`（`finalizePmi` 视为“坐标系未知”，不补偿）。
+ * 只读参数、不抛错：pmiRemap 的唯一消费者是显示层（PMI 摆放）。
+ * @param params - raw pmiRemap parameter object (last object arg, or `{}`).
+ * @param callArgs - normalized call arguments; positional matrix is `callArgs[callArgs.length - 1]`.
+ * @returns the PMI affine, or undefined when the matrix is not a valid affine.
+ */
+export function applyMatrixPmiRemap(
+  params: Record<string, unknown>,
+  callArgs?: readonly unknown[],
+): PmiAffine | undefined {
+  // 4×4 数组形态：位置调用 `applyMatrix(shape, matrix4x4)` 时末位实参是数组，
+  // finalizePmi 的 lastParamsOf 会跳过它 → 从 callArgs 末位取；结构形态
+  // { linear, translation } 是 plain object → params 本身就是矩阵对象。两者都收。
+  const m = 'matrix' in params
+    ? params.matrix
+    : ('linear' in params && 'translation' in params
+      ? params
+      : (callArgs !== undefined && callArgs.length > 0 ? callArgs[callArgs.length - 1] : undefined))
+  if (m === null || typeof m !== 'object') return undefined
+  const obj = m as { linear?: unknown; translation?: unknown }
+  if ('linear' in obj) {
+    const lin = obj.linear
+    if (!Array.isArray(lin) || lin.length !== 9) return undefined
+    if (!lin.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined
+    if (!isFiniteVec3(obj.translation)) return undefined
+    const l = lin as number[]
+    const t = obj.translation
+    return [l[0], l[1], l[2], t[0], l[3], l[4], l[5], t[1], l[6], l[7], l[8], t[2]]
+  }
+  if (!Array.isArray(m) || m.length !== 4) return undefined
+  const rows: V3[] = []
+  const translations: number[] = []
+  for (let i = 0; i < 4; i += 1) {
+    const row = (m as unknown[])[i]
+    if (!Array.isArray(row) || row.length !== 4) return undefined
+    if (!row.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined
+    if (i < 3) {
+      rows.push([row[0], row[1], row[2]])
+      translations.push(row[3])
+    } else {
+      // 底行必须是 [0, 0, 0, 1]（同 parseMatrixInput 的 1e-10 容差）。
+      const tol = 1e-10
+      if (Math.abs(row[0]) > tol || Math.abs(row[1]) > tol || Math.abs(row[2]) > tol || Math.abs(row[3] - 1) > tol) {
+        return undefined
+      }
+    }
+  }
+  return [
+    rows[0][0], rows[0][1], rows[0][2], translations[0],
+    rows[1][0], rows[1][1], rows[1][2], translations[1],
+    rows[2][0], rows[2][1], rows[2][2], translations[2],
+  ]
 }
 
 /**

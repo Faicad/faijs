@@ -182,7 +182,7 @@ paramDims?: Record<string, DimDecl>
    * 在 impl **成功返回之后**调用（参数此时已校验），签名拿到的是归一化后的
    * 参数对象；矩阵构造失败（参数缺失/非有限数）应返回 `undefined` 而不是抛错。
    */
-  pmiRemap?: (params: Record<string, unknown>) => PmiAffine | undefined
+  pmiRemap?: (params: Record<string, unknown>, callArgs?: readonly unknown[]) => PmiAffine | undefined
   /**
    * 弃用说明（一句话写清替代名）：非空 = 该 op 只作为兼容入口存在。
    *
@@ -237,8 +237,9 @@ paramDims?: Record<string, DimDecl>
   spec?: DimSpec
   /** D8+: dimension check mode (mirrors DualOpOptions.dimCheck). */
   dimCheck?: 'error' | 'warn'
-  /** 坐标变换声明（镜像 DualOpOptions.pmiRemap）：变换类 op 的仿射矩阵工厂。 */
-  pmiRemap?: (params: Record<string, unknown>) => PmiAffine | undefined
+  /** 坐标变换声明（镜像 DualOpOptions.pmiRemap）：变换类 op 的仿射矩阵工厂。
+   * 第二参 `callArgs` 是归一后的完整实参表，供参数不是末位对象（如 `applyMatrix(shape, matrix4x4)` 的数组矩阵）的 op 读取原始参数。 */
+  pmiRemap?: (params: Record<string, unknown>, callArgs?: readonly unknown[]) => PmiAffine | undefined
   /** 弃用说明（镜像 DualOpOptions.deprecated）：非空 = 文档生成器不再把它当新入口。 */
   deprecated?: string
   /** 输入必须是实体（镜像 DualOpOptions.needsSolid）：面/线框入参在实现前被拒。 */
@@ -450,7 +451,7 @@ function finalizePmi(
   const params = lastParamsOf(callArgs) ?? {}
   let affine: PmiAffine | undefined
   try {
-    affine = remap(params)
+    affine = remap(params, callArgs)
   } catch {
     // 参数不全/非法：坐标系未知。宁可不补偿（标注留在原坐标）也不要为一个
     // 纯显示问题中断整段建模。
