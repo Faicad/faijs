@@ -11,12 +11,13 @@
  * segments); that is a real failure mode and is surfaced explicitly rather
  * than treated as a solved sketch.
  */
-import { buildSketchOnPlaneWith } from '../api/sketch-on-plane'
+import { buildSketchOnPlaneWith, resolvePlane } from '../api/sketch-on-plane'
 import type { ProfileLoop } from '../api/profile'
 import type { SketchOnPlaneParams } from '../api/sketch-on-plane'
 import { getBrepApi } from '../brep/handle-bridge'
-import { brepOf } from '../shape'
+import { brepOf, getSlot } from '../shape'
 import type { Shape } from '../shape/types'
+import { attachSketchElementNames } from './element-naming.js'
 import {
   solveModeOf,
   type SketchConstraint,
@@ -117,6 +118,23 @@ function assertHolesMade(shape: Shape, contourCount: number): void {
 }
 
 /**
+ * Read the element reverse map of a sketch face product (FreeCAD
+ * `InternalShape.ElementReverseMap` equivalent).
+ *
+ * Keys are the kernel's indexed sub-shape names (`Edge1`, `Face1`, …); values
+ * are mapped names derived from the source sketch geometry (`g1;SKT`,
+ * split fragments `g1;SKT.2`, faces `g1;SKT+g2;SKT;FAC:1`). Shapes that were not
+ * produced by sketch face construction (or were transformed) return `{}`.
+ *
+ * @param shape - a sketch face/wire product.
+ * @returns a fresh reverse-map copy; mutating it does not affect the shape.
+ */
+export function sketchElementReverseMap(shape: Shape): Record<string, string> {
+  const names = getSlot(shape)?.elementNames
+  return names ? { ...names } : {}
+}
+
+/**
  * Build the shape from canonical geometry that is used **exactly as authored**.
  *
  * This is the `'as-authored'` branch of {@link sketchFaces} and the tail of
@@ -186,6 +204,9 @@ export function shapeFromGeoms(
     as,
     ...(diagnose ? { diagnose: true } : {}),
   })
+  if (as !== 'wire') {
+    attachSketchElementNames(getBrepApi(), shape, contours, freeGeoms, geoms, resolvePlane(planeSpec))
+  }
   // `as:'wire'` 只交外环，孔不参与成面 —— 那种调用没有"孔没被包含"可言。
   if (expectHoles && as !== 'wire') assertHolesMade(shape, contours.length)
   return shape

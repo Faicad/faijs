@@ -27,7 +27,7 @@ import { getActiveBrepEngine } from '@faicad/faijs/brep/engine/registry'
 import { getBrepApi } from '@faicad/faijs/brep/handle-bridge'
 import { configureBackends, CONTRACT_VERSION } from '@faicad/faijs/runtime-state'
 import { brepOf } from '@faicad/faijs/shape'
-import { shapeFromGeoms } from '../../src/sketch/faces.js'
+import { shapeFromGeoms, sketchElementReverseMap } from '../../src/sketch/faces.js'
 import { interpolateBSpline } from '../../src/sketch/bspline.js'
 import type { SketchGeom } from '../../src/sketch/canonical.js'
 
@@ -455,19 +455,114 @@ describe('InternalFaces port — 10. Self-intersecting BSplines', () => {
 })
 
 // ═══════════════════════════════════════════════════════════════════
-// 11. Element naming — ALL BLOCKED:G3-5
+// 11. Element naming (P2-3 / G3-5)
 // ═══════════════════════════════════════════════════════════════════
 
-describe('InternalFaces port — 11. Element naming (BLOCKED:G3-5', () => {
-  it.skip('testSplitEdgesHaveMappedNames: BLOCKED:G3-5', () => {})
-  it.skip('testSplitFaceNamesReferenceSketchEdges: BLOCKED:G3-5', () => {})
-  it.skip('testSplitBSplineEdgesHaveMappedNames: BLOCKED:G3-5', () => {})
-  it.skip('testSplitBSplineFaceNamesReferenceSketchEdges: BLOCKED:G3-5', () => {})
-  it.skip('testSplitBSplineEdgeNamingStableAfterRecompute: BLOCKED:G3-5', () => {})
-  it.skip('testSplitEdgeNamingStableAfterRecompute: BLOCKED:G3-5', () => {})
-  it.skip('testInternalShapeHasEdgeNames: BLOCKED:G3-5', () => {})
-  it.skip('testInternalShapeHasFaceNames: BLOCKED:G3-5', () => {})
-  it.skip('testElementNamingStableAfterRecompute: BLOCKED:G3-5', () => {})
-  it.skip('testElementNamingUniqueness: BLOCKED:G3-5', () => {})
-  it.skip('testFaceNamingWithMultipleFaces: BLOCKED:G3-5', () => {})
+describe('InternalFaces port — 11. Element naming', () => {
+  // Same figure-8 fit points as section 10 (interpolated, not poles).
+  const fig8FitPoints = [
+    { x: 0, y: 0 }, { x: 5, y: 5 }, { x: 10, y: 0 }, { x: 5, y: -5 },
+    { x: 0, y: 0 }, { x: -5, y: -5 }, { x: -10, y: 0 }, { x: -5, y: 5 }, { x: 0, y: 0 },
+  ]
+  const fig8 = interpolateBSpline(fig8FitPoints, 3)
+
+  const overlappingCircles = (): SketchGeom[] => [
+    { kind: 'circle', cx: 0, cy: 0, r: 10 },
+    { kind: 'circle', cx: 12, cy: 0, r: 10 },
+  ]
+  const fig8WithDanglingLine = (): SketchGeom[] => [
+    { kind: 'bspline', ...fig8 },
+    { kind: 'line', x1: 50, y1: 0, x2: 60, y2: 0 },
+  ]
+  const rectangle = (): SketchGeom[] => {
+    const g: SketchGeom[] = []
+    addRectangle(g, 0, 0, 10, 10)
+    return g
+  }
+  const entriesOf = (geoms: SketchGeom[]): Array<[string, string]> =>
+    Object.entries(sketchElementReverseMap(shapeFromGeoms(geoms, 'face', 'XY')))
+
+  it('testSplitEdgesHaveMappedNames: split edges carry mapped names derived from sketch geometry', () => {
+    const edgeNames = entriesOf(overlappingCircles()).filter(([k]) => k.startsWith('Edge'))
+    expect(edgeNames.length).toBeGreaterThan(0)
+    for (const [idxName, mappedName] of edgeNames) {
+      expect(mappedName, `${idxName} identity-mapped`).not.toBe(idxName)
+      expect(mappedName.startsWith('Edge'), `${idxName} -> ${mappedName}`).toBe(false)
+      expect(mappedName).toContain(';SKT')
+    }
+  })
+
+  it('testSplitFaceNamesReferenceSketchEdges: 3 faces reference mapped edge names, not indexed edge names', () => {
+    const faceNames = entriesOf(overlappingCircles()).filter(([k]) => k.startsWith('Face'))
+    expect(faceNames).toHaveLength(3)
+    for (const [idxName, mappedName] of faceNames) {
+      expect(mappedName.startsWith('Edge'), `${idxName} -> ${mappedName}`).toBe(false)
+      expect(mappedName).toContain(';SKT')
+      expect(mappedName).toContain(';FAC')
+    }
+  })
+
+  it('testSplitBSplineEdgesHaveMappedNames: figure-8 BSpline fragments carry mapped names', () => {
+    const edgeNames = entriesOf(fig8WithDanglingLine()).filter(([k]) => k.startsWith('Edge'))
+    expect(edgeNames.length).toBeGreaterThan(0)
+    for (const [idxName, mappedName] of edgeNames) {
+      expect(mappedName, `${idxName} identity-mapped`).not.toBe(idxName)
+      expect(mappedName.startsWith('Edge'), `${idxName} -> ${mappedName}`).toBe(false)
+      expect(mappedName.startsWith('g1;SKT'), `${idxName} -> ${mappedName}`).toBe(true)
+    }
+  })
+
+  it('testSplitBSplineFaceNamesReferenceSketchEdges: 2 BSpline faces reference mapped names', () => {
+    const faceNames = entriesOf(fig8WithDanglingLine()).filter(([k]) => k.startsWith('Face'))
+    expect(faceNames).toHaveLength(2)
+    for (const [, mappedName] of faceNames) {
+      expect(mappedName.startsWith('Edge')).toBe(false)
+      expect(mappedName).toContain('g1;SKT')
+      expect(mappedName).toContain(';FAC')
+    }
+  })
+
+  it('testSplitBSplineEdgeNamingStableAfterRecompute: reverse map identical across rebuilds', () => {
+    const before = Object.entries(sketchElementReverseMap(shapeFromGeoms(fig8WithDanglingLine(), 'face', 'XY'))).sort()
+    const after = Object.entries(sketchElementReverseMap(shapeFromGeoms(fig8WithDanglingLine(), 'face', 'XY'))).sort()
+    expect(after).toEqual(before)
+  })
+
+  it('testSplitEdgeNamingStableAfterRecompute: split circles reverse map identical across rebuilds', () => {
+    const before = Object.entries(sketchElementReverseMap(shapeFromGeoms(overlappingCircles(), 'face', 'XY'))).sort()
+    const after = Object.entries(sketchElementReverseMap(shapeFromGeoms(overlappingCircles(), 'face', 'XY'))).sort()
+    expect(after).toEqual(before)
+  })
+
+  it('testInternalShapeHasEdgeNames: rectangle edges have mapped names g1..g4', () => {
+    const edgeNames = entriesOf(rectangle()).filter(([k]) => k.startsWith('Edge'))
+    expect(edgeNames.length).toBeGreaterThan(0)
+    expect(new Set(edgeNames.map(([, v]) => v))).toEqual(new Set(['g1;SKT', 'g2;SKT', 'g3;SKT', 'g4;SKT']))
+  })
+
+  it('testInternalShapeHasFaceNames: rectangle face carries mapped name with FAC marker', () => {
+    const faceNames = entriesOf(rectangle()).filter(([k]) => k.startsWith('Face'))
+    expect(faceNames).toHaveLength(1)
+    expect(faceNames[0]![1]).toContain(';SKT')
+    expect(faceNames[0]![1]).toContain(';FAC:1')
+  })
+
+  it('testElementNamingStableAfterRecompute: rectangle reverse map identical across rebuilds', () => {
+    const before = Object.entries(sketchElementReverseMap(shapeFromGeoms(rectangle(), 'face', 'XY'))).sort()
+    const after = Object.entries(sketchElementReverseMap(shapeFromGeoms(rectangle(), 'face', 'XY'))).sort()
+    expect(after).toEqual(before)
+  })
+
+  it('testElementNamingUniqueness: overlapping circles reverse-map keys are unique', () => {
+    const keys = Object.keys(sketchElementReverseMap(shapeFromGeoms(overlappingCircles(), 'face', 'XY')))
+    expect(keys.length).toBeGreaterThan(0)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('testFaceNamingWithMultipleFaces: 3 faces have 3 unique mapped names', () => {
+    const faceNames = entriesOf(overlappingCircles()).filter(([k]) => k.startsWith('Face'))
+    expect(faceNames).toHaveLength(3)
+    expect(new Set(faceNames.map(([k]) => k)).size).toBe(3)
+    expect(new Set(faceNames.map(([, v]) => v)).size).toBe(3)
+  })
 })

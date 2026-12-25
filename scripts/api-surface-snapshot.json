@@ -3109,7 +3109,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
         "ShellParams": {
           "kind": "type",
@@ -6816,7 +6816,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
         "ShellParams": {
           "kind": "type",
@@ -14068,7 +14068,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
         "ShellParams": {
           "kind": "type",
@@ -24148,7 +24148,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
         "ShellParams": {
           "kind": "type",
@@ -27620,7 +27620,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
         "StatementId": {
           "kind": "type",
@@ -32775,7 +32775,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
         "ShellParams": {
           "kind": "type",
@@ -36221,7 +36221,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
         "TessellationDensity": {
           "kind": "type",
@@ -36678,7 +36678,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
         "ShapeType": {
           "kind": "type",
@@ -36862,7 +36862,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
         "SolidShape": {
           "kind": "type",
@@ -37445,6 +37445,7 @@
         "shapesDimSpec",
         "sketch",
         "sketchDimSpec",
+        "sketchElementReverseMap",
         "sketchFaces",
         "slotOutline",
         "solveModeOf",
@@ -38091,6 +38092,10 @@
         "sketchDimSpec": {
           "kind": "value",
           "sig": "fn: () => DimSpec"
+        },
+        "sketchElementReverseMap": {
+          "kind": "value",
+          "sig": "fn: (shape: Shape) => Record<string, string>"
         },
         "sketchFaces": {
           "kind": "value",
@@ -41073,7 +41078,7 @@
         },
         "ShapeSlot": {
           "kind": "type",
-          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
+          "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
         "SmlibKernel": {
           "kind": "type",

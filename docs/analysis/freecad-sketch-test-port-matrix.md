@@ -51,7 +51,7 @@
 
 > **Note**: The plan's "24" count included helper functions. The actual `def test` methods are 19. We port all 19 with semantic equivalence.
 
-### 2. TestSketchInternalFaces.py (45 → all PORTED or BLOCKED)
+### 2. TestSketchInternalFaces.py (45 → all PORTED)
 
 | # | Test name | Target file | Status | Notes |
 |---|---|---|---|---|
@@ -89,19 +89,19 @@
 | 32 | `testFourOverlappingCircles` | `internal-faces-port.test.ts` | PORTED | ≥9 faces |
 | 33 | `testFigure8BSpline` | `internal-faces-port.test.ts` | PORTED | Self-intersecting BSpline → 2 faces |
 | 34 | `testBSplineWithSeparateLine` | `internal-faces-port.test.ts` | PORTED | BSpline + dangling line → 2 faces |
-| 35 | `testSplitEdgesHaveMappedNames` | `internal-faces-port.test.ts` | BLOCKED:G3-5 | Element naming / mapped names |
-| 36 | `testSplitFaceNamesReferenceSketchEdges` | `internal-faces-port.test.ts` | BLOCKED:G3-5 | Element naming / face names |
-| 37 | `testSplitBSplineEdgesHaveMappedNames` | `internal-faces-port.test.ts` | BLOCKED:G3-5 | Element naming / BSpline |
-| 38 | `testSplitBSplineFaceNamesReferenceSketchEdges` | `internal-faces-port.test.ts` | BLOCKED:G3-5 | Element naming / BSpline faces |
-| 39 | `testSplitBSplineEdgeNamingStableAfterRecompute` | `internal-faces-port.test.ts` | BLOCKED:G3-5 | Element naming stability |
-| 40 | `testSplitEdgeNamingStableAfterRecompute` | `internal-faces-port.test.ts` | BLOCKED:G3-5 | Element naming stability |
-| 41 | `testInternalShapeHasEdgeNames` | `internal-faces-port.test.ts` | BLOCKED:G3-5 | Element naming |
-| 42 | `testInternalShapeHasFaceNames` | `internal-faces-port.test.ts` | BLOCKED:G3-5 | Element naming |
-| 43 | `testElementNamingStableAfterRecompute` | `internal-faces-port.test.ts` | BLOCKED:G3-5 | Element naming stability |
-| 44 | `testElementNamingUniqueness` | `internal-faces-port.test.ts` | BLOCKED:G3-5 | Element naming uniqueness |
-| 45 | `testFaceNamingWithMultipleFaces` | `internal-faces-port.test.ts` | BLOCKED:G3-5 | Element naming uniqueness |
+| 35 | `testSplitEdgesHaveMappedNames` | `internal-faces-port.test.ts` | PORTED | Element naming / mapped names |
+| 36 | `testSplitFaceNamesReferenceSketchEdges` | `internal-faces-port.test.ts` | PORTED | Element naming / face names |
+| 37 | `testSplitBSplineEdgesHaveMappedNames` | `internal-faces-port.test.ts` | PORTED | Element naming / BSpline |
+| 38 | `testSplitBSplineFaceNamesReferenceSketchEdges` | `internal-faces-port.test.ts` | PORTED | Element naming / BSpline faces |
+| 39 | `testSplitBSplineEdgeNamingStableAfterRecompute` | `internal-faces-port.test.ts` | PORTED | Element naming stability |
+| 40 | `testSplitEdgeNamingStableAfterRecompute` | `internal-faces-port.test.ts` | PORTED | Element naming stability |
+| 41 | `testInternalShapeHasEdgeNames` | `internal-faces-port.test.ts` | PORTED | Element naming |
+| 42 | `testInternalShapeHasFaceNames` | `internal-faces-port.test.ts` | PORTED | Element naming |
+| 43 | `testElementNamingStableAfterRecompute` | `internal-faces-port.test.ts` | PORTED | Element naming stability |
+| 44 | `testElementNamingUniqueness` | `internal-faces-port.test.ts` | PORTED | Element naming uniqueness |
+| 45 | `testFaceNamingWithMultipleFaces` | `internal-faces-port.test.ts` | PORTED | Element naming uniqueness |
 
-**PORTED**: 34 | **BLOCKED**: 11 (G3-5 element naming)
+**PORTED**: 45 | **BLOCKED**: 0
 
 ### 3. TestSketchFillet.py (11 → 11 PORTED or BLOCKED)
 
@@ -152,14 +152,14 @@
 | Category | Count | PORTED | BLOCKED | INCOMPATIBLE | GUI |
 |---|---|---|---|---|---|
 | TestSketcherSolver | 19 | 13 | 3 | 3 | 0 |
-| TestSketchInternalFaces | 45 | 34 | 11 | 0 | 0 |
+| TestSketchInternalFaces | 45 | 45 | 0 | 0 | 0 |
 | TestSketchFillet | 11 | 8 | 3 | 0 | 0 |
 | TestSketchValidateCoincidents | 5 | 3 | 2 | 0 | 0 |
 | TestSketchExpression | 1 | 0 | 0 | 1 | 0 |
 | TestSketchCarbonCopyReverseMapping | 1 | 1 | 0 | 0 | 0 |
 | TestPlacementUpdate | 4 | 0 | 0 | 0 | 4 |
 | TestSketcherEllipse | 0 | — | — | — | — |
-| **Total** | **86** | **59** | **19** | **4** | **4** |
+| **Total** | **86** | **70** | **8** | **4** | **4** |
 
 > **Discrepancy note**: The plan counted 94 App-layer tests. Actual `def test` methods across the 6 App-layer files total **86** (19+45+11+5+1+1+4=86). The plan's "94" likely included helper functions in TestSketcherSolver.py (5 helpers were counted as tests). The "7" for TestSketcherEllipse.py was attributed to TestPlacementUpdate.py (4 tests) + miscount. We port **all** actual test methods with semantic equivalence — no test is silently dropped.
 
@@ -168,5 +168,5 @@
 | Gap ID | Blocked tests | Unlocking phase |
 |---|---|---|
 | G3-1 (external geometry / TNP) | 3+2+3 = 8 | Phase 7 (external geometry) |
-| G3-5 (element naming) | 11 | Phase 8 (topology naming) |
+| G3-5 (element naming) | 0（原 11，已由 P2-3 解除） | Phase 8 / P2-3（2026-12-25 已落地） |
 | Expression engine | 4 | Not ported — faijs uses JS expressions (D13) |

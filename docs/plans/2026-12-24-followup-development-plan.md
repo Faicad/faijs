@@ -28,15 +28,15 @@
 | P1-6 | 已完成 | 新增 `HandleCounterPort` 注入端口；eager 档确定性 `liveHandles` 断言与失败语句临时句柄零泄漏测试；GC 压力测试迁入独立单线程 `vitest.gc.config.ts` 并登记为 `gc-stress` 特殊测试套件（`profile: 'always'`） |
 | P2-1 | 部分完成 | `geometry-oracle.ts`/`metamorphic.ts` 已覆盖代表 op；**50 主力 op 清单尚未固化**，未达每 op ≥1 解析 oracle + ≥3 MR |
 | P2-2 | 部分完成 | 首批新增双引擎对拍 helper 与 28 个 common op 对拍脚本、覆盖台账、`partial` 分类器/CLI strict 预检与 chamfer/loft 运行期测试；修复 smlib compound `isValid`；剩余 150 common 成员未全覆盖，`chamfer` 全边集合仍存在真实几何差异（OCCT 26 面 vs smlib 18 面），`partial` 标记保留 |
-| P2-3 | 部分完成 | 首批落地角色词汇矩阵（9 个代表 op 全量命名面解析与几何核验）、分岔零错绑（5 用例）、装配 placement/颜色/隐藏/别名 `EntityRef` 与名册/导出终端契约（2 用例）；修复 shell 缺角色表、grid/rectangular 角色名非法、装配别名句柄释放、装配后旧 `BREP_TESS` 导致拓扑零面积/EntityRef 错面；G3-5 的 11 处命名 skip 尚未收敛 |
-| P2-4 | 部分完成 | G1-7 的 17 处已全转绿（新增 `sketch/arrangement.ts`），skip 台账 **72 → 55**；剩 11 处 G3-5 命名、8 处约束求解能力缺口、9 处 FreeCAD 宿主契约；曲线精度契约与 `solver-port` 未专项推进 |
+| P2-3 | 部分完成 | 首批落地角色词汇矩阵（9 个代表 op 全量命名面解析与几何核验）、分岔零错绑（5 用例）、装配 placement/颜色/隐藏/别名 `EntityRef` 与名册/导出终端契约（2 用例）；修复 shell 缺角色表、grid/rectangular 角色名非法、装配别名句柄释放、装配后旧 `BREP_TESS` 导致拓扑零面积/EntityRef 错面；G3-5 的 11 处命名 skip 已清零（草图元素反向映射 `sketchElementReverseMap`，skip 台账 55→44） |
+| P2-4 | 部分完成 | G1-7 的 17 处已全转绿（新增 `sketch/arrangement.ts`），G3-5 的 11 处命名由 P2-3 转绿，skip 台账 **72 → 44**；剩 8 处约束求解能力缺口、9 处 FreeCAD 宿主契约；曲线精度契约与 `solver-port` 未专项推进 |
 | P2-5 / P2-6 | 未实施 | 多格式 roundtrip 黄金语料；`fast-check` AST/几何 fuzz 与万级面缝合防挂死（`fast-check` 未装） |
 | P3-1 | 部分完成 | v8 覆盖率与 diff-cover ≥85% 硬门禁已落地；覆盖率全量「只升不降」基线与 API 覆盖 **275 项**存量未清零 |
 | P3-2 | 部分完成 | P0/P1 修复变异证明模板机器检查已落地；Stryker 未装，L0 mutation ≥70% 未达标 |
 | P3-3 | 部分完成 | `bench/` 与 `check-perf-budget.mjs` nightly >20% 退化门禁已落地；固定基准机标定未做 |
 | P3-5 | 部分完成 | `AGENTS.md` 已同步；`library-dev-guide`/`language-design` 未专项同步；干净环境全包完整测试未全量重跑 |
 
-**skip 台账 55 处构成**：`solver-port.test.ts` 17、`internal-faces-port.test.ts` 11（G3-5）、`remaining-app-port.test.ts` 6、`mesh-api.test.ts` 5、`fillet-contract.test.ts` 3，其余 13 分散于 brep/runtime/cli/gears/demo/e2e。其中 9 处依赖 FreeCAD FCStd/GUI/表达式引擎，属 `../faijs-freecad` 宿主契约，不为凑 0 改写为假绿。
+**skip 台账 44 处构成**：`solver-port.test.ts` 17、`remaining-app-port.test.ts` 6、`mesh-api.test.ts` 5、`fillet-contract.test.ts` 3，其余 13 分散于 brep/runtime/cli/gears/demo/e2e。其中 9 处依赖 FreeCAD FCStd/GUI/表达式引擎，属 `../faijs-freecad` 宿主契约，不为凑 0 改写为假绿。
 
 ## 2. 排序裁决
 
@@ -65,11 +65,11 @@
 
 ### 批次 C — 几何 oracle、双引擎对拍与拓扑身份（P2-1 + P2-2 + P2-3，L）
 
-- **状态（2026-12-25）**：P2-2 首批已落地（`test/support/engine-parity.ts`、`test/parity-engines/common-ops.test.ts`、`test/parity-engines/partial-ops.test.ts`，28 个 common 对拍用例 + 6 个 partial 用例，修复 smlib compound `isValid`；详见质量改进实施记录 §18）；P2-1 仍为部分完成（代表 op 已接入 oracle/MR，50 主力 op 未全量接入）；P2-3 首批已落地（`test/topology/naming/role-vocabulary-matrix.test.ts`、`role-perturbation.test.ts`、`assembly-entity-ref.test.ts`，9+5+2 用例覆盖角色词汇与几何核验、分岔零错绑、装配 `EntityRef` 与名册/导出契约，修复 shell 角色表、pattern 角色名与装配句柄/BREP_TESS 真缺陷；详见实施记录 §19），G3-5 的 11 处命名 skip 仍未收敛。
+- **状态（2026-12-25）**：P2-2 首批已落地（`test/support/engine-parity.ts`、`test/parity-engines/common-ops.test.ts`、`test/parity-engines/partial-ops.test.ts`，28 个 common 对拍用例 + 6 个 partial 用例，修复 smlib compound `isValid`；详见质量改进实施记录 §18）；P2-1 仍为部分完成（代表 op 已接入 oracle/MR，50 主力 op 未全量接入）；P2-3 首批已落地（`test/topology/naming/role-vocabulary-matrix.test.ts`、`role-perturbation.test.ts`、`assembly-entity-ref.test.ts`，9+5+2 用例覆盖角色词汇与几何核验、分岔零错绑、装配 `EntityRef` 与名册/导出契约，修复 shell 角色表、pattern 角色名与装配句柄/BREP_TESS 真缺陷；详见实施记录 §19）；G3-5 的 11 处命名 skip 已清零（草图元素反向映射 `sketchElementReverseMap` 落地，`internal-faces-port.test.ts` 45/45 通过，skip 台账 55→44；详见实施记录 §20）。
 - C1：固化机器可读的「50 主力 op」清单；逐 op 挂 ≥1 解析 oracle + ≥3 适用 MR；12 种定向变异检出率 100%。
 - C2：OCCT↔smlib `common` 全参数矩阵对拍；按根因聚类修适配器差异，`partial` 分类器在覆盖语料上准确率 ≥95%，其余收敛为明确 `ok`/`unsupported`（补实现或修 `kernel` 元数据，不静默）。
 - C3：fillet/chamfer/boolean/shell/pattern 角色词汇矩阵（质心/法向/面积几何核验）+ 装配 occurrence/别名/隐藏下 `EntityRef` 扰动矩阵；同步清掉 G3-5 的 11 处命名 skip。
-- **验收**：主力 op oracle 覆盖 50/50；`common` 默认口径无未解释红项；拓扑分岔零静默错绑；skip 台账降至 ≤ 44。
+- **验收**：主力 op oracle 覆盖 50/50；`common` 默认口径无未解释红项；拓扑分岔零静默错绑；skip 台账降至 ≤ 44（已达成 44，G3-5 命名 11 处已清零）。
 
 ### 批次 D — 草图、跨格式与抗挂死能力（P2-4 剩余 + P2-5 + P2-6，L）
 - D1：补 `solver-port` 中 8 处 G2-7/G2-3/auto-constrain 能力；椭圆/B 样条构面精度契约测试与 `./docs/` 文档对齐。

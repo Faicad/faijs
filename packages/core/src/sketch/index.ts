@@ -41,7 +41,7 @@ export type { ProjectedConstraints, UnmappedConstraint, FromFreeCadConstraints }
 // ── solve + faces ──
 export { solveSketch } from './solve.js'
 export type { SolveSketchOptions } from './solve.js'
-export { sketchFaces, shapeFromSolved, shapeFromGeoms } from './faces.js'
+export { sketchFaces, shapeFromSolved, shapeFromGeoms, sketchElementReverseMap } from './faces.js'
 export type { SketchFacesOptions } from './faces.js'
 
 // ── semantic shape surface (`cad.createSketch({ shapes })`) ──

@@ -542,6 +542,11 @@ export interface ShapeSlot {
   // 解析缓存 miss 由回走重算恢复（api/topo-resolve.ts）。
   /** mesh/primitive 面 hint 快照（§3.6 setTopology 注入时由 runtime 提炼写入，解析兜底用）。 */
   faceHints?: unknown
+  /**
+   * Sketch internal-shape element reverse map (`Edge1`/`Face1` → mapped name).
+   * Written by `sketch/element-naming.ts` for shapes built via `shapeFromGeoms`.
+   */
+  elementNames?: Record<string, string>
   behavior?: unknown
   /**
    * cad.compound 构造时缓存的逐成员出现次数统计（volume / face/edge/vertex/solid
