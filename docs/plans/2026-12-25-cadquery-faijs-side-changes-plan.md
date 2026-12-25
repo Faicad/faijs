@@ -1,7 +1,7 @@
 # CadQuery 阻塞项 faijs 侧 API 变更与实施计划
 
 日期：2026-12-25
-状态：方案（未实施）
+状态：已落地（F1–F11 代码与测试已提交；F12/F13 按方案零改动移出 CQ；F14/F15 探针归因见 docs/analysis）
 上游总计划：[2026-12-25-cadquery-op-delegation-and-faijs-gaps-plan.md](./2026-12-25-cadquery-op-delegation-and-faijs-gaps-plan.md)
 契约依据：[api-contract.md](../api-contract.md)、[design-principles.md](../design-principles.md)、仓库根 `AGENTS.md`
 
@@ -681,6 +681,8 @@ CQ 库侧要求（归属交代）：
 
 **验收测试**：只有确认 faijs 侧有 bug 时才新增 `packages/core/test/sketch/point-in-plane-regression.test.ts`（文件名按实际求解器所在目录放），测试点距平面距离 `< 1e-7`，且不新增 `.skip`。
 
+**落地结论**：faijs 原生 `solveAssembly(..., { solver: 'global' })` 最小复现收敛且约束残差 ~1e-21，点位满足 x=0.5、z=3.5，y 为自由自由度；faijs 零改动，归因见 [2026-12-25-point-in-plane-assembly-attribution.md](../analysis/2026-12-25-point-in-plane-assembly-attribution.md)。
+
 ---
 
 ### 4.15 F15：loft 带孔与 `cutThruAll` 组合——仅做探针归因，CQ 组合不进 faijs
@@ -696,6 +698,8 @@ CQ 库侧要求（归属交代）：
    - 若 faijs 原生复现正常：把对应调用配方写进给 CQ 侧的结论说明，由 CQ 适配层采用该组合；faijs 代码不改。
    - 若证实 faijs `loft`/`cut` 内部 bug：只针对复现点做最小修复，不扩张新 API；保留回归测试。
 4. 测试卫生：探针脚本一次性运行确认；若某场景属于当前内核客观限制短期不修，**不新增未登记的 `.skip`**（把探针结论记录进 `docs/analysis/` 或上游台账，正式测试只写当前确定可通过的断言）。
+
+**落地结论**：`cutThruAll` 用 `both:true + upTo:'last'` extrude 后 cut 体积正确；带孔 loft 用 `loft(outer) − loft(inner)` 组合体积正确；Face 截面单次 loft 仅取外环为既有文档口径，faijs 不新增 op。结论与配方见 [2026-12-25-loft-hole-and-cutthruall-probe.md](../analysis/2026-12-25-loft-hole-and-cutthruall-probe.md)，回归见 `packages/core/test/api/loft-hole-and-cutthruall-composition.test.ts`。
 
 ---
 
