@@ -132,7 +132,7 @@ async function runSafely(engine: 'occt' | 'smlib', script: string): Promise<RunO
     return r.ok
       ? { kind: 'ok', metrics: r.metrics }
       : { kind: 'error', ...(r.code !== undefined ? { code: r.code } : {}), message: r.message }
-  } catch (err) {
+  } catch {
     // 执行成功但测量抛错（如 OCCT 单截面 loft 返回无几何空壳）。
     return { kind: 'empty' }
   }
