@@ -1,8 +1,6 @@
 # faijs / occt-wasm 承接 faijs-cadquery 几何需求开发计划方案
 
-> 日期：2026-12-25｜状态：**方案（部分 CQ 侧已完成）**
->
-> **已完成的部份**（`faijs-cadquery` 仓，commit `0ffc520`）：`twistExtrude`（正角度）、`helix`、`clean`、`faceFromPoints` 四项已在 CQ 侧委托给 faijs 标准 op，不再使用本地几何算法。详见 §4.1 F-2、§4.2 B 表对应行。
+> 日期：2026-12-25｜状态：**方案（未实施）**
 >
 > 方案目标仓库：
 > - `C:\my\Faicad\faijs`（`@faicad/faijs`，本文核对基线 commit：`fdb921f2`）
@@ -126,10 +124,6 @@
 4. **验收用例**：`testMultisectionSweep__specialSweep`、`__arcSweep`、`__normalSweep`、`test_sweep__r5`、`test_sweep__r7`、`testSketch__r6`（`op:sweep-sketch-sections`，需先确认 sketch 截面提取后调 `sweepSections`），并观察 `test_history_sweep__side` 与 `testSweep__result`（后者还叠加 `auxSpine` 问题，见下节）。`circletorectSweep` 属于 `boolean-near-coincident-bspline`，走 §8 对照实验而非简单调容差。
 
 #### F-2 twistExtrude——结论：路径 A（直接委托现有 `cad.twistExtrude`）+ 路径 B（小幅参数补齐：负角度）+ 组合处理内孔；不需要 occt-wasm 新绑定
-
-> **CQ 侧已完成的部份**：`faijs-cadquery` 的 `workplane.ts` 中正角度已直接委托 `cad.twistExtrude(wireShape, angleRad, center, normal)`，删除了 32 段 rotate+loft 近似。负角度因 faijs 当前抛 `TWIST_NEGATIVE_ANGLE_UNSUPPORTED`，暂保留 loft 兜底并标记 `// faijs gap: cad.twistExtrude rejects negative angles`。
->
-> **faijs 侧仍需做的部份**：①去掉负角度拒绝，改用 `makeHelixWireHanded(..., 1, true)` 生效左手螺旋；②第 1 参扩为 `Shape | { outer: Shape; inner?: Shape[] }` 以支持内孔组合。
 
 **原需求误判**：原需求写“本仓自写 rotate+loft，faijs 缺口，立项 `cad.twistExtrude(profile, {height, angleRad, steps})`”。
 
@@ -316,15 +310,15 @@
 | `offset` | `cad.thicken/offset` | `cad.offset` 已在符号表（`api/offset.ts`，调 `BRepOffset_MakeOffset` skin 模式，`offset`/`offsetFaces` 支持厚度与可选 `offsetFaces` 列表）；`thicken` 也在 | **A**：直接委托 `cad.offset`；thicken 的 joinType 见下 |
 | `splitFace/split` | `cad.splitByPlane`/`cad.split` | `splitByPlane`、`split` 都在符号表；`cad.split`（`splitBrep`）接受 `tool: Shape \| Shape[]`（含面工具）并调内核 `split(h, tools)`，目前未传 `fuzzyValue`（内核 `split` 已支持 fuzzy）；`op:splitByFace` 还剩 `testParametricSurface__r2` 1 条 blocked（带内点的参数曲面分割） | **A + 小修**：常规走 `cad.splitByPlane`/`cad.split`；若 `cad.split` 遇到近重合分割失败，给 `split` options 补 `fuzzyValue` 透传（内核已有，纯 B 层参数透传） |
 | `section` | `cad.sectionByPlane` | `sectionByPlane` 在符号表 | **A**：迁移 |
-| `clean` | `cad.unifySameDomain` | `unifySameDomain` 与 `simplify` 都在符号表；**`clean` 不在符号表**（无需把 CQ 方法名 `clean` 立成新几何 op） | ✅ **已完成**（CQ 侧）：`workplane.ts` 已优先调 `cad.fixShape` + `cad.unifySameDomain`（含 `kinds` 与 `onInvalid:'fallback'`），L1 兜底保留并标记 `// faijs gap:`。 |
+| `clean` | `cad.unifySameDomain` | `unifySameDomain` 与 `simplify` 都在符号表；**`clean` 不在符号表**（无需把 CQ 方法名 `clean` 立成新几何 op） | **A**：CQ `clean` 调 `cad.unifySameDomain`（或 `cad.simplify`，二者在 `feature-repair.ts` 有 fallback 与有效性检查差异，选其一并在 CQ 适配层统一） |
 | `consolidateWires` | `cad.wire/sew/unifySameDomain` 或立项 | 上游 `Workplane.consolidateWires`（`cq.py:2321-2343`）主要是**修改 `pendingWires`/`pendingEdges` 状态机**，内部尝试把相连 wire 合并。原需求 §2.2 与 §3.2 自相矛盾：§3.2 已正确把 `consolidateWires` 列为“必须留在本仓的 2D 状态” | **A + 留在 CQ 状态层**：CQ 保留 `consolidateWires` 状态处理；其几何部分用现有 `cad.wire` / `cad.wireFromEdges`（`wire`/`wireFromEdges` 均在符号表）组合相连边，尝试失败回退原 wire 列表。不立项 faijs 几何 op |
-| `helix` | `cad.helix` | `helix` 和 `makeHelix` 都在符号表（`helix(pitch, height, radius, center?, dir?, lefthand?)`），内核 `makeHelixWire`/`makeHelixWireHanded` 都在 | ✅ **已完成**（CQ 侧）：`workplane.ts` 已委托 `cad.helix({ radius, pitch, turns, axis, origin, handed })`，删除本地 `makeHelixWireHanded` 直调。关于 F 清单外提到的 helix 扫掠问题：见 §4.4 `helix` 说明（BSpline 管面非解析圆柱是 `MakePipeShell` 正常结果） |
-| `twistExtrude` | 原需求写"faijs 缺口" | **误判**：`cad.twistExtrude` 已存在且算法路线与上游一致 | ✅ **CQ 侧正角度委托已完成**：`workplane.ts` 正角度直接调 `cad.twistExtrude`；负角度保留 loft 兜底并标记 `// faijs gap:`。faijs 侧仍需补负角度（见 **F-2**） |
+| `helix` | `cad.helix` | `helix` 和 `makeHelix` 都在符号表（`helix(pitch, height, radius, center?, dir?, lefthand?)`），内核 `makeHelixWire`/`makeHelixWireHanded` 都在 | **A**：直接委托 `cad.helix`。关于 F 清单外提到的 helix 扫掠问题：见 §4.4 `helix` 说明（BSpline 管面非解析圆柱是 `MakePipeShell` 正常结果） |
+| `twistExtrude` | 原需求写"faijs 缺口" | **误判**：`cad.twistExtrude` 已存在且算法路线与上游一致 | 见 **F-2**（A 委托 + B 负角度/内孔小补） |
 | `sweep` 多截面 | 原需求写“K-21 缺口，逐截面 pipeShell+fuse” | CQ 本地 `workplane.ts` 多截面确实不是正确多 `Add` 原语；faijs 无多 `Add` | 见 **F-1**（C 新 `sweepMultiSection` + B `cad.sweepSections`） |
 | `sweep normal=` | `cad.sweep`/`sweepRaw` orientation | faijs `sweep` 有 `orientation:'normal'`，但底层 `buildSweep` 的 `mode=2` 是 `SetMode(gp_Dir)`（副法线），上游 `normal` 是 `SetMode(gp_Ax2)`（固定标架） | 随 **F-1** 一并补齐 `gp_Ax2` 模式，CQ 把 `normal` 映射到该模式 |
 | `planarCap` | `cad.planarCap` 或 `solidFromFaces` 扩展 | 上游无同名平面封口函数；字面平面封口可用现有 op 组合 | 见 **F-3**（A 组合；上游 `cap` 走 B `cad.fillSurface`） |
 | `solidFromFaces/shellFromFaces/solid/solidWithInner/addCavity` | `cad.solidFromFaces/sewAndSolidify/union/subtract` | `solidFromFaces`、`sew`、`sewAndSolidify`、`makeSolid`、`union`、`subtract` 都在 `cad` 符号表；`shellFromFaces`/`solidWithInner`/`addCavity` 不在 `cad`（其中 `addCavity` 当前在 CQ 本地用 `cut` 加壳组合，且 `test_addCavity__*` 已全部 **`ported`**） | **A**：缝壳→`cad.sew`→`cad.makeSolid`（= `shellFromFaces` 组合）或 `solidFromFaces`；带内壳实体→外环 `makeSolid`/`sewAndSolidify` 加内壳壳体组合（若 `makeSolid` 只收单壳，用布尔 `subtract` 构造腔体即可覆盖 cavity 语义）。不新增同名 op |
-| `faceFromPoints` | `cad.nonPlanarFace/faceOnSurface` | `nonPlanarFace` 和 `faceOnSurface` **都在符号表**（`makeNonPlanarFace` 是内核名不是 `cad` 符号） | ✅ **已完成**（CQ 侧）：改为 async，委托 `cad.wire(ring, { closed: true })` + `cad.faceFromWire(wireShape)`。 |
+| `faceFromPoints` | `cad.nonPlanarFace/faceOnSurface` | `nonPlanarFace` 和 `faceOnSurface` **都在符号表**（`makeNonPlanarFace` 是内核名不是 `cad` 符号） | **A**：直接调 `cad.nonPlanarFace`（C0 填充）；平面点阵/平面网格用 `faceFromWire`/`faceOnSurface` 薄适配 |
 | `faceMakePlane/faceMakeSplineApprox` | `cad.profile/nurbsSurface/surface` | `profile`、`nurbsSurface`、`surface`、`interpolateSurface` 均在符号表；`faceMakeSplineApprox` 需要点阵**逼近**成 Face，见 F-8 第二行 | 平面：A（`cad.faceFromWire`/`profile`）；SplineApprox：走 F-8 的 B+C（`cad.approximateSurface`） |
 | `parametricCurve/parametricSurface` | `cad.interpolateCurve/surface/nurbsSurface` | 见 F-8 第一、二行 | 采样插值走 A（`interpolateCurve`/`interpolateSurface`）；带 `DegMin/DegMax/smoothing` 的逼近走 F-8 的 B+C |
 | `splineFace` | `cad.surface/interpolateSurface` | 同上 | A 优先；`Face.makeSplineApprox` 精确参数语义走 `cad.approximateSurface`（F-8） |
@@ -370,7 +364,7 @@
 3. **布尔近重合 B-spline（`kernel:boolean-near-coincident-bspline` 4 条）全局清单**：
    - 可能原因：① CQ 本地用 `loft` 近似生成的曲面与上游 `MakePipeShell` 曲面参数化不同但空间重叠；② 参考导出 STEP 再读回改变了 B-spline knots/poles 精度；③ 布尔默认 `fuzzyValue=0` 对重合容差敏感；④ 对称差比较（`compare` 用 `cut(a,b)` 与 `cut(b,a)`）在共面接触时自身数值噪声；⑤ 候选几何本身在端点有微小自交（先用 `isValid`/`BRepAlgoAPI_Check` 检查候选有效性）。
    - 实验顺序（严格按序，前一格解决就不做后一格）：
-     1. 换用 `cad.twistExtrude` 真扫掠和 F-1 新 `sweepMultiSection` 生成与上游同构的几何，再跑比较器（**CQ 侧 `cad.twistExtrude` 正角度委托已完成**，负角度待 faijs 侧补齐后完全同构；`sweepMultiSection` 待 F-1 实施）；
+     1. 换用 `cad.twistExtrude` 真扫掠和 F-1 新 `sweepMultiSection` 生成与上游同构的几何，再跑比较器；
      2. 检查候选 `isValid` 与导出 STEP round-trip 是否改变对称差；
      3. 在 CQ 自己的布尔调用处使用已有 `fuzzyValue`（先 1e-7 再 1e-6）；
      4. 若仍残留而体积/面积/包围盒/逐面质心均高度吻合，属于**比较器策略**问题——按 CQ 仓规则单独提交提案说明，绝不在几何内核里注入偏移量来骗过布尔。
@@ -442,7 +436,7 @@
 
 | 现有 op / 文件 | 改动内容 | 兼容性与类型/测试要求 |
 |---|---|---|
-| `twistExtrude`（`api/brep-operations/sweepFns.ts` + 对应 defineOp 声明处） | ① 去掉 `angle < 0` 拒绝，`angle < 0` 时调用已有的 `makeHelixWireHanded(origin, axis, absPitch, height, 1, true)` 生成长度为高度、半径 1 的左手辅助螺旋（`angle = 0` 保持清晰报错，避免零俯仰螺旋退化）；② 第 1 参扩为联合类型 `wire: Shape \| { outer: Shape; inner?: Shape[] }`（前 4 参位置不变；第 5 参历史占位 `profile` 不动；内环按上游逐环扫掠后 `subtract`）；`paramDims` 确认 `angleRad` 标 `'angle'` | CQ 侧正角度委托已完成（`workplane.ts` 直接调 `cad.twistExtrude`）；负角度待 faijs 侧实现后移除 loft 兜底。旧调用 100% 兼容；补正角度、负角度、带内孔截面的体积/有效性测试 |
+| `twistExtrude`（`api/brep-operations/sweepFns.ts` + 对应 defineOp 声明处） | ① 去掉 `angle < 0` 拒绝，`angle < 0` 时调用已有的 `makeHelixWireHanded(origin, axis, absPitch, height, 1, true)` 生成长度为高度、半径 1 的左手辅助螺旋（`angle = 0` 保持清晰报错，避免零俯仰螺旋退化）；② 第 1 参扩为联合类型 `wire: Shape \| { outer: Shape; inner?: Shape[] }`（前 4 参位置不变；第 5 参历史占位 `profile` 不动；内环按上游逐环扫掠后 `subtract`）；`paramDims` 确认 `angleRad` 标 `'angle'` | 旧调用 100% 兼容；补正角度、负角度、带内孔截面的体积/有效性测试 |
 | `extrude`（`api/extrude.ts` + `api/up-to.ts`） | ① 修正 `ExtrudeUpTo` 过时注释（`up-to.ts` 已是 COG 射线行走）；② 明确 `both: true` 与 `upTo` 支持（内部双向组合，移除或收窄互斥报错，保留文档更新）；③ 核对 `'next'` 的 in-solid skip（I-beam 用例）；④ 非零 `taper` 路径路由到 O-5 `dPrism`（`LocOpe_DPrism`）作为精确实现，同时保留旧选项语义 | 更新 JSDoc 与 `api.d.ts`（注意 `api.d.ts` 是 `packages/core/scripts/gen-api-dts.ts` 生成文件，禁止手改）；同步 `test-d`；补 `both+upTo`、非零 taper 测试 |
 | `draftPrism`（`api/solid-offset/index.ts`） | 修 `paramDims`：`direction` 是方向向量不应标 `'length'`（会导致单位缩放误改方向）；JSDoc 说明它底层是 `BRepOffsetAPI_MakeDraft`，与 `LocOpe_DPrism` 区别在文档里写清（不要在 JSDoc 列兼容别名） | 补单位缩放不变方向测试 |
 | `draft`（`api/draft.ts` + occt-wasm draft C++ body，工作包 O-12） | 已确认内核 draft C++ body 硬编码默认构造的 `gp_Pln()`：接入 O-12 透传的中性面点/法向，faijs `draft` options 的 `neutralPlane`（点与法向）完整传给内核 | 加非原点中性面与倾斜中性面法向拔模测试 |
@@ -480,7 +474,7 @@
 
 | 里程碑 | 包含工作包 | 目标与可独立交付的结果 | 下游 `manifest` 预期影响（验收以实测为准，不预先手改状态） |
 |---|---|---|---|
-| **M0：基线核实与探针清零（不改公开行为）** | faijs 过时注释/测试基线核对；occt-wasm 环境准备与 O-2 / F-9 P0 / F-6d 决策探针；F-2 现有 `cad.twistExtrude` 直连实验 | 用 1–3 天拿到三组硬证据：① `cad.twistExtrude` 直接替换 CQ 本地 loft 后 4 条 `boolean-near-coincident-bspline` 剩余多少（**CQ 侧正角度委托已完成**，待 faijs 补负角度后全量验证）；② `auxSpine` CE=true 的 5 候选矩阵结果；③ F-9 STEP 子形状在原生 OCCT 8.0 下的极限边界、F-6d 斜底语义是否复刻的产品拍板 | 可能仅靠接线就解锁部分 twist / auxSpine 用例；把不确定项全部变成有证据的确定项 |
+| **M0：基线核实与探针清零（不改公开行为）** | faijs 过时注释/测试基线核对；occt-wasm 环境准备与 O-2 / F-9 P0 / F-6d 决策探针；F-2 现有 `cad.twistExtrude` 直连实验 | 用 1–3 天拿到三组硬证据：① `cad.twistExtrude` 直接替换 CQ 本地 loft 后 4 条 `boolean-near-coincident-bspline` 剩余多少；② `auxSpine` CE=true 的 5 候选矩阵结果；③ F-9 STEP 子形状在原生 OCCT 8.0 下的极限边界、F-6d 斜底语义是否复刻的产品拍板 | 可能仅靠接线就解锁部分 twist / auxSpine 用例；把不确定项全部变成有证据的确定项 |
 | **M1：高价值新原语与对应标准 op（核心 4 件套）** | occt-wasm：**O-1、O-2、O-3、O-4、O-8**；faijs：**`cad.sweepSections`、`cad.project`、`cad.remove`、`cad.fillSurface`** + `sweepRaw` Pappus 守卫修复 + `twistExtrude` 负角度/内孔补齐 | 一次性打通多截面扫掠、两种投影、ReShape 移除和带约束填充。每个包独立测试、独立发布小版本（occt-wasm → faijs） | 直接覆盖 `sweep-multisection-pipe`（5）、`op:project`（2）+ `project`（2）+ `test_text__r9`、F-5 `remove`（1）、`interpPlate` 相关的大部分路径 |
 | **M2：2D 偏置、精确拉伸参数、逼近曲面与贴曲面 UV** | occt-wasm：**O-5、O-6、O-7、O-9**（O-5b 视 F-6d 决策）；faijs：**`cad.offsetWire2D`、`cad.approximateSurface`** + `twistExtrude`/`extrude` taper/`approximateCurve`/`draft` 参数扩展 + `faceOn`/`edgeOn`/`wireOn` UV 精确化 | 完成 §4.1 剩余通用几何项，补齐 `draft` 中性面、thicken joinType 等已知参数短板 | 覆盖 `offset2D-multi-region`（1）、`op:faceOn`（1）、`op:prism-from-face` 中 taper 部分、`testExtrudeUntilFace` 镜像修正后重判；F-8 参数曲线/曲面落地 |
 | **M3：装配子形状元数据与外围 blocked 收口** | occt-wasm：**O-10**（O-11 按拍板）；faijs：XCAF 子形状元数据导入导出透出；并行处理 §4.4 的演化 images/subshape、`PointInPlane` 装配约束、多边形 `cutThruAll` 崩溃 | 完成 F-9 可在 wasm/STEP 层完成的部分；明确哪些残余必须走 CQ 参考/比较器提案或上游 OCCT 限制记录 | `op:assembly-subshape-import`（4）按探针结论最大化收敛；`history:*` 等按独立子任务收敛 |
@@ -494,7 +488,7 @@
 - **W2（extrude/revolve/loft/sweep 全分支）**：拆两批——无缺口分支立即走 A；多截面/`normal`/up-to taper 分支对接 M1/M2 发布的新 op。
 - **W3（Sketch/Assembly）**：sketch 几何走 `cad.sketch`/`sketchOnPlane`/`profile`（注意 solver 初始化注入），assembly 求解维持 `api/assembly` 并修 `PointInPlane`。
 - **W4（IO/查询/Shape 包装）**：立即做，映射到真实符号 `exportBrep/import_brep`、`volume/area/length/centerOfMass/bounds3D/shapeInfo/faceDetails/isValid/shapeType`；Bin/XML 按 F-9/O-11 拍板执行。
-- **W5（faijs 缺口落地）**：更名为“接入 M1–M3 已落地的标准 op”，不在 CQ 内先写私有实现，过渡期只保留带明确 `faijs gap: <op>` 注释的显式失败/现状保留并登记。**已完成的部份**：`twistExtrude`（正角度）、`helix`、`clean`、`faceFromPoints` 四项已在 CQ 侧委托给 faijs 标准 op（`cad.twistExtrude`、`cad.helix`、`cad.fixShape`+`cad.unifySameDomain`、`cad.wire`+`cad.faceFromWire`），其中 `twistExtrude` 负角度仍保留 loft 兜底并标记 gap。
+- **W5（faijs 缺口落地）**：更名为“接入 M1–M3 已落地的标准 op”，不在 CQ 内先写私有实现，过渡期只保留带明确 `faijs gap: <op>` 注释的显式失败/现状保留并登记。
 - **红线重申**：迁移过程中绝不手动改 `tests/manifest.json` 的 `status`/`blockedBy` 状态（状态翻转由该仓测试 runner / manifest 生成脚本根据 ref 对比结果判定）；绝不放宽容差；`compare` 策略若要调整必须单独提案。
 
 ---
