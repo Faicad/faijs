@@ -18,7 +18,7 @@ export { union, subtract, intersect, cut, fuse } from './boolean'
 //   （arg-spec 里 fuse 已转 skip，避免二元裸 kernel.fuse 与 variadic union 双实现漂移）。
 export { chamfer } from './chamfer'
 export { fillet } from './fillet'
-export { shell, type ShellParams } from './shell'
+export { shell, type ShellParams, type ShellJoinType } from './shell'
 export { draft, type DraftParams } from './draft'
 export { thicken } from './thicken'
 export { defeature, reverseShape, unifySameDomain, sew, sewAndSolidify, removeHolesFromFace, type SewParams } from './feature-repair'

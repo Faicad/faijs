@@ -1436,13 +1436,14 @@ locate(shape: Shape, placement: unknown): Shape
 faijs 无同名偏置 → brep-op
 
 ```js
-offset(shape: Shape, distance: number): Shape
+offset(shape: Shape, distance: number | { distance: number, tolerance?: number, joinType?: "arc" | "intersection" }, options?: { tolerance?: number, joinType?: "arc" | "intersection" }): Shape
 ```
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `shape` | `Shape` | ✅ | 几何输入（Shape） |
-| `distance` | `number` | ✅ | 数值 / 选项参数 |
+| `distance` | `number | { distance: number, tolerance?: number, joinType?: "arc" | "intersection" }` | ✅ | 数值 / 选项参数 |
+| `options` | `{ tolerance?: number, joinType?: "arc" | "intersection" }` |  | 数值 / 选项参数 |
 
 **异步**。Shape 几何产物（脚本面语句边界 unwrap `Result`，err → 语句失败）。
 
@@ -2287,6 +2288,8 @@ const area = await cad.area(cad.sectionByPlane(part0, { point: [0,0,5], normal: 
 // openFaces 取 UI 拾取产物的 FaceTopoRef 字面量（origin/role 由命名层分配，不手写）；
 // ❌ 不要用 cad.faceRef 序号——跨内核不可移植
 const sh = part0.shell({ openFaces: pickedFaces, thickness: 2 })
+// 尖角过渡 + 向外增厚（occt）：原实体表面成为内壁，外壁外扩 2mm
+const shOut = part0.shell({ openFaces: ">Z", thickness: 2, joinType: "intersection", outward: true })
 // AI 生成可写 CadQuery 面选择器字符串（"|Z" 法向平行 Z 的面、"top" 命名视图）
 const sh2 = part0.shell({ openFaces: "|Z", thickness: 2 })
 // 网格链（3MF mesh-solid）：无 role 层，序号是唯一无歧义指认（仅当前内核快照）
@@ -2296,8 +2299,10 @@ const sm = meshPart.shell({ openFaces: [4], thickness: 2 })
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `openFaces` | `ShellFaceSelector[]|string` | ✅ | — | 要移除的面：面选择器字符串（如 ">Z"，AI 生成）或 FaceTopoRef[]（UI 拾取产物字面量；禁止 cad.faceRef 序号；网格链可用 1 起序号） |
-| `thickness` | `number` | ✅ | — | 壁厚（mm，>0） |
+| `thickness` | `number` | ✅ | — | 壁厚（mm，>0；始终为正值） |
 | `tolerance` | `number` |  | — | 容差（mm） |
+| `joinType` | `'arc'|'intersection'` |  | ，圆角）或 'intersection'（尖角相交）；仅 occt 支持非默认值。type:'arc'|'intersection' required:false | 拐角连接方式：'arc'（ |
+| `outward` | `boolean` |  | false 向内）；仅 occt 支持 true。type:boolean required:false | 是否向外偏置（ |
 
 **异步**。Shape 抽壳后的薄壁体（实体）。
 

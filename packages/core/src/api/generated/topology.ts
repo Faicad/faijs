@@ -168,13 +168,13 @@ export const shell = defineOp({
 
 /**
  * offset — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
- * offset(shape: Shape, distance: number): Shape
+ * offset(shape: Shape, distance: number | { distance: number, tolerance?: number, joinType?: "arc" | "intersection" }, options?: { tolerance?: number, joinType?: "arc" | "intersection" }): Shape
  * 桥接：defineOp({ brep: __own_offsetBrep })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const offset = defineOp({
   brep: __own_offsetBrep,
-  name: 'offset', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape","distance"], paramDims: {},
+  name: 'offset', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape","distance","options"], paramDims: {},
 })
 
 /**

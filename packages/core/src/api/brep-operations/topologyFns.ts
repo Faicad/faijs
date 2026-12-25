@@ -40,6 +40,7 @@ import type { Shape } from '../../shape/types'
 import { rotateHintAxis, mirrorHint } from '../internal/plane-normal-hint'
 import { applyAffineBrep } from '../../brep/brep-ops'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
+import { toOcctJoinType, type OcctJoinName } from '../../occt-kernel/join-type'
 
 const VALIDATION_FAILED = 'E_VALIDATION_FAILED'
 
@@ -407,36 +408,43 @@ function isPlainRecord(v: unknown): v is Record<string, unknown> {
 
 /**
  * 归一化 `cad.offset` 的 distance / options 入参（P1-2）：
- *   - `offset(shape, distance)`                   数值形态
- *   - `offset(shape, { distance, tolerance? })`   对象形态（conformance：`cad.offset(f, { distance: 1 })`）
- *   - `offset(shape, distance, { tolerance? })`   位置形态 + options
+ *   - `offset(shape, distance)`                             数值形态
+ *   - `offset(shape, { distance, tolerance?, joinType? })`  对象形态
+ *   - `offset(shape, distance, { tolerance?, joinType? })`  位置形态 + options
  *
+ * `joinType` 取 `'arc'`（默认，圆角过渡）或 `'intersection'`（尖角相交）。
  * 旧实现直接 `Number(distance)`：对象形态得到 NaN 并被当作正常距离送进内核，
  * 产出 invalid 壳且面积不变。现在显式解析并校验：distance 必须是有限数值，
  * tolerance 必须是正有限数值，未知键直接拒绝（不静默忽略）。
  */
-function parseOffsetParams(distance: unknown, options: unknown): Result<{ distance: number; tolerance: number }> {
+function parseOffsetParams(
+  distance: unknown,
+  options: unknown,
+): Result<{ distance: number; tolerance: number; joinType: OcctJoinName }> {
   let rawDistance: unknown = distance
   let rawTolerance: unknown
+  let rawJoinType: unknown
   if (isPlainRecord(distance)) {
     for (const k of Object.keys(distance)) {
-      if (k !== 'distance' && k !== 'tolerance') {
-        return err(validationError('E_INVALID_OFFSET_OPTION', `offset: unknown option "${k}" (allowed: distance, tolerance)`, undefined, undefined, '对象形态只接受 distance 与可选 tolerance。'))
+if (k !== 'distance' && k !== 'tolerance' && k !== 'joinType') {
+        return err(validationError('E_INVALID_OFFSET_OPTION', `offset: unknown option "${k}" (allowed: distance, tolerance, joinType)`, undefined, undefined, '对象形态只接受 distance 与可选 tolerance、joinType。'))
       }
     }
     rawDistance = distance.distance
     rawTolerance = distance.tolerance
+    rawJoinType = distance.joinType
   }
   if (options !== undefined && options !== null) {
     if (!isPlainRecord(options)) {
-      return err(validationError('E_INVALID_OFFSET_OPTION', 'offset: options must be an object like { tolerance }', undefined, undefined, '第三个参数传对象，例如 { tolerance: 1e-3 }。'))
+return err(validationError('E_INVALID_OFFSET_OPTION', 'offset: options must be an object like { tolerance, joinType }', undefined, undefined, '第三个参数传对象，例如 { tolerance: 1e-3 } 或 { joinType: "intersection" }。'))
     }
     for (const k of Object.keys(options)) {
-      if (k !== 'tolerance') {
-        return err(validationError('E_INVALID_OFFSET_OPTION', `offset: unknown option "${k}" (allowed: tolerance)`, undefined, undefined, 'options 对象只接受 tolerance。'))
+      if (k !== 'tolerance' && k !== 'joinType') {
+        return err(validationError('E_INVALID_OFFSET_OPTION', `offset: unknown option "${k}" (allowed: tolerance, joinType)`, undefined, undefined, 'options 对象只接受 tolerance 与 joinType。'))
       }
     }
     if (options.tolerance !== undefined) rawTolerance = options.tolerance
+    if (options.joinType !== undefined) rawJoinType = options.joinType
   }
   if (typeof rawDistance !== 'number' || !Number.isFinite(rawDistance)) {
     return err(validationError('E_INVALID_DISTANCE', `offset: distance must be a finite number (got ${rawDistance === undefined ? 'undefined' : String(rawDistance)})`, undefined, undefined, 'distance 传有限数值（偏移距离，可负）；不要传字符串/NaN/undefined。'))
@@ -448,7 +456,14 @@ function parseOffsetParams(distance: unknown, options: unknown): Result<{ distan
     }
     tolerance = rawTolerance
   }
-  return ok({ distance: rawDistance, tolerance })
+  let joinType: OcctJoinName = 'arc'
+  if (rawJoinType !== undefined) {
+    if (rawJoinType !== 'arc' && rawJoinType !== 'intersection') {
+      return err(validationError('E_INVALID_JOIN_TYPE', `offset: joinType must be 'arc' or 'intersection' (got ${String(rawJoinType)})`, undefined, undefined, 'joinType 只接受 "arc"（圆角）或 "intersection"（尖角）。'))
+    }
+    joinType = rawJoinType
+  }
+  return ok({ distance: rawDistance, tolerance, joinType })
 }
 
 /**
@@ -466,7 +481,7 @@ export function offsetBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
   const s = brepHandleOf(shape)
   const parsed = parseOffsetParams(distanceArg, options)
   if (!parsed.ok) return parsed
-  const { distance: d, tolerance } = parsed.value
+  const { distance: d, tolerance, joinType } = parsed.value
   if (Math.abs(d) < 1e-10) {
     return err(validationError('E_ZERO_OFFSET', 'Offset distance cannot be zero', undefined, undefined, 'distance=0 不会产生偏移；需要偏移时传非零距离。'))
   }
@@ -479,6 +494,7 @@ export function offsetBrep(...args: unknown[]): Result<{ solid: BrepHandle; face
       tolerance,
       inputHashes,
       HASH_UPPER_BOUND,
+      toOcctJoinType(joinType),
     ) as unknown as BrepEvolutionData
     const solid = evo.result
     const faceEvolution = decodeEvolution(kernel, evo, s, solid)

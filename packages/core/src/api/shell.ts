@@ -20,7 +20,9 @@ import type { BrepHandle } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
 import { closedShellWithRoleTable, reconcileRoleTableByGeom, shellWithRoleTable } from '../brep/face-evolution'
-import { getCurrentStmt } from '../runtime-state'
+import { getOcctKernel } from '../occt-kernel/occtKernel'
+import { toOcctJoinType, type OcctJoinName } from '../occt-kernel/join-type'
+import { BrepUnsupportedError, getBackends, getCurrentStmt } from '../runtime-state'
 import { brepOf, fromBrep, inputRoleTable } from '../shape'
 import { defineOp } from '../sdk'
 import { hasNativeHistory } from '../brep/engine/native-history'
@@ -37,19 +39,32 @@ import { FaijsError, faijsError } from './faijs-error'
  */
 export type ShellFaceSelector = number | FaceTopoRef | string
 
+/** Corner join style where offset walls move apart (`'arc'` rounds, `'intersection'` keeps sharp). */
+export type ShellJoinType = OcctJoinName
+
 /** `cad.shell` 参数。 */
 export interface ShellParams {
   /** 抽壳时移除的面：面选择器字符串（`">Z"` 等）、或 FaceTopoRef/序号/选择器字符串数组（空数组 = 全封闭薄壁）。 */
   openFaces: ShellFaceSelector[] | string
-  /** 壁厚（mm，>0，向内偏置）。 */
+  /** 壁厚（mm，>0，始终为正数；方向由 `outward` 控制）。 */
   thickness: number
   /** 容差（mm，可选；默认走内核约定值）。 */
   tolerance?: number
+  /**
+   * 拐角连接方式（可选，默认 `'arc'`）：`'arc'` 圆角过渡，`'intersection'` 延伸相交保持尖角。
+   * 仅 occt 引擎支持非默认值。
+   */
+  joinType?: ShellJoinType
+  /**
+   * 抽壳方向（可选，默认 `false`）：`false` 向内偏置（常规抽壳），`true` 向外偏置（在原实体外侧增厚）。
+   * 仅 occt 引擎支持 `true`。
+   */
+  outward?: boolean
 }
 
 /** 参数共校验（两条路径共用；`openFaces` 为空数组合法 = 全封闭薄壁）。 */
 function assertShellParams(params: ShellParams): void {
-  const { openFaces, thickness } = params ?? ({} as ShellParams)
+  const { openFaces, thickness, joinType, outward } = params ?? ({} as ShellParams)
   const openFacesOk =
     typeof openFaces === 'string' ||
     (Array.isArray(openFaces) &&
@@ -65,6 +80,25 @@ function assertShellParams(params: ShellParams): void {
   if (typeof thickness !== 'number' || !Number.isFinite(thickness) || thickness <= 0) {
     throw faijsError('E_SHELL_BAD_THICKNESS', 'shell.thickness must be a positive number')
   }
+  if (joinType !== undefined && joinType !== 'arc' && joinType !== 'intersection') {
+    throw faijsError('E_SHELL_BAD_JOIN_TYPE', "shell.joinType must be 'arc' or 'intersection'")
+  }
+  if (outward !== undefined && typeof outward !== 'boolean') {
+    throw faijsError('E_SHELL_BAD_OUTWARD', 'shell.outward must be a boolean')
+  }
+}
+
+/**
+ * 非默认拐角连接方式 / 向外抽壳走 occt-wasm 专属包装（`JoinType` 参数与向外偏置
+ * 仅 occt 提供）——在触碰内核前静态拒绝其他引擎。
+ */
+function assertShellEngineForOptions(joinType: ShellJoinType, outward: boolean): void {
+  if (joinType === 'arc' && !outward) return
+  const current = getBackends().config.brepEngineId
+  if (current === 'occt') return
+  throw new BrepUnsupportedError(
+    `E_BREP_UNSUPPORTED: op 'shell' with joinType='${joinType}' / outward=${outward} requires engine occt (current=${current ?? '<none>'})`,
+  )
 }
 
 /**
@@ -92,7 +126,8 @@ function expandShellFaceRefs(input: Shape, openFaces: ShellFaceSelector[] | stri
 /** BREP 路径：解析面引用 → L1 shell → 收养。 */
 function shellBrep(input: Shape, params: ShellParams): Shape {
   assertShellParams(params)
-  const { openFaces, thickness, tolerance } = params ?? ({} as ShellParams)
+  const { openFaces, thickness, tolerance, joinType = 'arc', outward = false } = params ?? ({} as ShellParams)
+  assertShellEngineForOptions(joinType, outward)
   const kernel = getBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
   if (solid === undefined) throw faijsError('E_SHELL_NO_BREP', 'shell input is not BREP')
@@ -114,6 +149,44 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
   //   （抽壳是毁面重造，恒等映射不真实）。
   const inputTable = inputRoleTable(input) as ReadonlyMap<unknown, unknown> | undefined
   const outStmt = String(getCurrentStmt()?.id ?? '')
+  // 向外抽壳：occt-wasm 的 `shellWithHistory` 没有向外兜底（凹边处报错），
+  // 开口面走非历史 `shell(..., -thickness)`（负偏置 = 向外）后按几何对账 roleTable；
+  // 全封闭走 `offset(solid, +t)` 减 `solid`（closedShellWithRoleTable outward）。
+  if (outward) {
+    if (faceHandles.length === 0) {
+      const r = closedShellWithRoleTable(
+        kernel,
+        solid,
+        thickness,
+        tolerance ?? 1e-6,
+        inputTable ?? new Map(),
+        outStmt,
+        joinType,
+        true,
+      )
+      return fromBrep(solidToShape(kernel, r.result), {
+        solid: r.result,
+        faceEvolution: r.faceEvolution,
+        roleTable: r.roleTable,
+      })
+    }
+    const result = getOcctKernel().shell(
+      solid as never,
+      faceHandles as never,
+      -thickness,
+      tolerance ?? 1e-6,
+      toOcctJoinType(joinType),
+    ) as unknown as BrepHandle
+    const roleTable = reconcileRoleTableByGeom(
+      kernel,
+      solid,
+      result,
+      inputTable ?? new Map(),
+      outStmt,
+      'gen:shell',
+    )
+    return fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
+  }
   if (hasNativeHistory('shellWithHistory')) {
     if (faceHandles.length === 0) {
       // 全封闭抽壳：occt-wasm `shell(solid, [], t)` 退化为 inward offset（只返回内腔
@@ -126,6 +199,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
         tolerance ?? 1e-6,
         inputTable ?? new Map(),
         outStmt,
+        joinType,
       )
       return fromBrep(solidToShape(kernel, r.result), {
         solid: r.result,
@@ -141,6 +215,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
       tolerance ?? 1e-6,
       inputTable ?? new Map(),
       outStmt,
+      joinType,
     )
     return fromBrep(solidToShape(kernel, r.result), {
       solid: r.result,
@@ -188,12 +263,16 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
  * @returns Shape 抽壳后的薄壁体（实体）。
  * @param input - 目标几何。type:Shape required:true
  * @param params.openFaces - 要移除的面：面选择器字符串（如 ">Z"，AI 生成）或 FaceTopoRef[]（UI 拾取产物字面量；禁止 cad.faceRef 序号；网格链可用 1 起序号）。type:ShellFaceSelector[]|string required:true
- * @param params.thickness - 壁厚（mm，>0）。type:number required:true
+ * @param params.thickness - 壁厚（mm，>0；始终为正值）。type:number required:true
  * @param params.tolerance - 容差（mm）。type:number required:false
+ * @param params.joinType - 拐角连接方式：'arc'（默认，圆角）或 'intersection'（尖角相交）；仅 occt 支持非默认值。type:'arc'|'intersection' required:false
+ * @param params.outward - 是否向外偏置（默认 false 向内）；仅 occt 支持 true。type:boolean required:false
  * @example
  * // openFaces 取 UI 拾取产物的 FaceTopoRef 字面量（origin/role 由命名层分配，不手写）；
  * // ❌ 不要用 cad.faceRef 序号——跨内核不可移植
  * const sh = part0.shell({ openFaces: pickedFaces, thickness: 2 })
+ * // 尖角过渡 + 向外增厚（occt）：原实体表面成为内壁，外壁外扩 2mm
+ * const shOut = part0.shell({ openFaces: ">Z", thickness: 2, joinType: "intersection", outward: true })
  * // AI 生成可写 CadQuery 面选择器字符串（"|Z" 法向平行 Z 的面、"top" 命名视图）
  * const sh2 = part0.shell({ openFaces: "|Z", thickness: 2 })
  * // 网格链（3MF mesh-solid）：无 role 层，序号是唯一无歧义指认（仅当前内核快照）

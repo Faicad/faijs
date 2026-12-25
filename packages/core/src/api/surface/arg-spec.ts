@@ -3290,9 +3290,9 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   {
     name: 'offset', source: 'brep-operations/topologyFns.ts#offsetBrep', kind: 'brep-op', engines: ['occt'],
     geometryArgs: [0], returnsResult: true,
-    args: 'offset(shape: Shape, distance: number): Shape',
+    args: 'offset(shape: Shape, distance: number | { distance: number, tolerance?: number, joinType?: "arc" | "intersection" }, options?: { tolerance?: number, joinType?: "arc" | "intersection" }): Shape',
     reason: 'faijs 无同名偏置 → brep-op',
-    params: ['shape', 'distance'], formClass: 'A',
+    params: ['shape', 'distance', 'options'], formClass: 'A',
     scriptFace: true,
     naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
   },

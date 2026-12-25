@@ -25,6 +25,7 @@ import type { BrepEngineApi } from './engine/primitives'
 import type { HashEvolution } from '../topology/evolution-types'
 export type { HashEvolution } from '../topology/evolution-types'
 import { getOcctKernel, type ShapeHandle } from '../occt-kernel/occtKernel'
+import { toOcctJoinType, type OcctJoinName } from '../occt-kernel/join-type'
 // D3：cut/intersect 的新面判定分叉——occt/brepkit 的演化是权威 BOP 历史（hash 差集），
 // smlib 是集合差（必须几何对账）。引擎事实读 native-history，不探测实现面。
 import { hasAuthoritativeHistory } from './engine/native-history'
@@ -387,6 +388,7 @@ export function mirrorWithHashEvolution(
  * @param faces     - the faces to remove (open faces).
  * @param thickness - the wall thickness.
  * @param tolerance - the tolerance.
+ * @param joinType  - how walls meet at offset corners (arc rounds, intersection keeps sharp).
  * @returns the shelled handle plus both the hash-keyed and ordinal-keyed evolutions.
  */
 export function shellWithHashEvolution(
@@ -395,6 +397,7 @@ export function shellWithHashEvolution(
   faces: BrepHandle[],
   thickness: number,
   tolerance: number,
+  joinType: OcctJoinName = 'arc',
 ): { result: BrepHandle; evolution: HashEvolution; faceEvolution: FaceEvolution } {
   const inputHashes = getFaceHashes(kernel, solid)
   const evo = getOcctKernel().shellWithHistory(
@@ -404,6 +407,7 @@ export function shellWithHashEvolution(
     tolerance,
     inputHashes,
     HASH_UPPER_BOUND,
+    toOcctJoinType(joinType),
   ) as unknown as BrepEvolutionData
   return {
     result: evo.result,
@@ -428,6 +432,7 @@ export function shellWithHashEvolution(
  * @param tolerance      - kernel tolerance.
  * @param inputRoleTable - the input solid's role table.
  * @param outStmt        - the shell statement's StmtId (origin for new faces).
+ * @param joinType       - how offset walls meet at corners (default `'arc'`).
  * @returns the result handle, ordinal evolution and propagated role table.
  */
 export function shellWithRoleTable(
@@ -438,6 +443,7 @@ export function shellWithRoleTable(
   tolerance: number,
   inputRoleTable: ReadonlyMap<unknown, unknown>,
   outStmt: string,
+  joinType: OcctJoinName = 'arc',
 ): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
   const { result, evolution: hashEvo, faceEvolution } = shellWithHashEvolution(
     kernel,
@@ -445,6 +451,7 @@ export function shellWithRoleTable(
     faces,
     thickness,
     tolerance,
+    joinType,
   )
   const propagated = propagateAllOriginsLocal(inputRoleTable, hashEvo)
   const inputHashes = getFaceHashes(kernel, solid)
@@ -503,6 +510,9 @@ export function shellWithRoleTable(
  * @param tolerance      - kernel tolerance.
  * @param inputRoleTable - the input solid's role table.
  * @param outStmt        - the shell statement's StmtId (origin for inner-wall roles).
+ * @param joinType       - how offset walls meet at corners (default `'arc'`).
+ * @param outward        - when true the walls grow outward from the original surface
+ *                         (`offset(solid, +t)` minus `solid`) instead of inward.
  * @returns the thin-wall result handle, ordinal evolution and propagated role table.
  */
 export function closedShellWithRoleTable(
@@ -512,16 +522,21 @@ export function closedShellWithRoleTable(
   tolerance: number,
   inputRoleTable: ReadonlyMap<unknown, unknown>,
   outStmt: string,
+  joinType: OcctJoinName = 'arc',
+  outward = false,
 ): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
-  const inner = getOcctKernel().offset(
+  const offsetShape = getOcctKernel().offset(
     solid as unknown as ShapeHandle,
-    -thickness,
+    outward ? thickness : -thickness,
     tolerance,
+    toOcctJoinType(joinType),
   ) as unknown as BrepHandle
   try {
-    const inputHashes = getFaceHashes(kernel, solid)
-    const innerHashes = getFaceHashes(kernel, inner)
-    const evo = kernel.cutWithHistory(solid, inner, [...inputHashes, ...innerHashes], HASH_UPPER_BOUND)
+    const base = outward ? offsetShape : solid
+    const tool = outward ? solid : offsetShape
+    const baseHashes = getFaceHashes(kernel, base)
+    const toolHashes = getFaceHashes(kernel, tool)
+    const evo = kernel.cutWithHistory(base, tool, [...baseHashes, ...toolHashes], HASH_UPPER_BOUND)
     const hashEvo = decodeHashEvolution(evo)
     const faceEvolution = decodeEvolution(kernel, evo, solid, evo.result)
     const propagated = propagateAllOriginsLocal(inputRoleTable, hashEvo) as Map<unknown, unknown>
@@ -558,7 +573,7 @@ export function closedShellWithRoleTable(
       roleTable: refreshRoleGeomKeys(kernel, evo.result, propagated, collectTouchedHashes(hashEvo)),
     }
   } finally {
-    try { kernel.release(inner) } catch { /* already released */ }
+    try { kernel.release(offsetShape) } catch { /* already released */ }
   }
 }
 
