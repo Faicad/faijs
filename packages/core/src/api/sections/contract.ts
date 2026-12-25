@@ -329,7 +329,7 @@ export function resolveSectionPlane(spec?: SectionPlaneSpec): SectionPlane {
   if (hasAxis) {
     const axis = (spec as { axis: 'x' | 'y' | 'z' }).axis
     if (!(axis in AXIS_NORMAL)) {
-      throw faijsError('E_SECTIONS_BAD_PLANE', `plane.axis must be 'x' | 'y' | 'z', got ${JSON.stringify(axis)}`)
+      throw faijsError('E_SECTIONS_BAD_PLANE', `plane.axis must be 'x' | 'y' | 'z', got ${JSON.stringify(axis)}`, { hint: 'sections 的 plane.axis 只能是 "x" | "y" | "z"。' })
     }
     return { point: [0, 0, 0], normal: AXIS_NORMAL[axis], ...planeBasisOf(AXIS_NORMAL[axis]), axis }
   }
@@ -350,7 +350,7 @@ function checkVec(v: unknown, name: string): Vec3 {
 
 function unit(v: Vec3): Vec3 {
   const len = Math.hypot(v[0], v[1], v[2])
-  if (!Number.isFinite(len) || len === 0) throw faijsError('E_SECTIONS_BAD_VEC', 'plane.normal must be non-zero')
+  if (!Number.isFinite(len) || len === 0) throw faijsError('E_SECTIONS_BAD_VEC', 'plane.normal must be non-zero', { hint: '截面/平面法向必须是非零 [x, y, z] 有限向量。' })
   return [v[0] / len, v[1] / len, v[2] / len]
 }
 
@@ -368,23 +368,23 @@ export function expandLevels(spec: LevelsSpec): number[] {
     raw = [spec]
   } else if (Array.isArray(spec)) {
     raw = spec.map((v, i) => checkNum(v, `levels[${i}]`))
-    if (raw.length === 0) throw faijsError('E_SECTIONS_BAD_LEVELS', 'levels array must not be empty')
+    if (raw.length === 0) throw faijsError('E_SECTIONS_BAD_LEVELS', 'levels array must not be empty', { hint: 'sections 的 levels 必须是非空递增数值数组（或正整数 count）；检查 level 数量与范围。' })
   } else if (spec && typeof spec === 'object' && 'count' in spec) {
     const from = checkNum(spec.from, 'levels.from')
     const to = checkNum(spec.to, 'levels.to')
     const count = spec.count
     if (!Number.isInteger(count) || count < 1) {
-      throw faijsError('E_SECTIONS_BAD_LEVELS', `levels.count must be a positive integer, got ${JSON.stringify(count)}`)
+      throw faijsError('E_SECTIONS_BAD_LEVELS', `levels.count must be a positive integer, got ${JSON.stringify(count)}`, { hint: 'sections 的 levels 必须是非空递增数值数组（或正整数 count）；检查 level 数量与范围。' })
     }
-    if (to < from) throw faijsError('E_SECTIONS_BAD_LEVELS', `levels.to (${to}) must be >= levels.from (${from})`)
+    if (to < from) throw faijsError('E_SECTIONS_BAD_LEVELS', `levels.to (${to}) must be >= levels.from (${from})`, { hint: 'sections 的 levels 必须是非空递增数值数组（或正整数 count）；检查 level 数量与范围。' })
     raw = count === 1 ? [from] : Array.from({ length: count }, (_, i) => from + ((to - from) * i) / (count - 1))
     if (count > 1) raw[raw.length - 1] = to
   } else if (spec && typeof spec === 'object' && 'step' in spec) {
     const from = checkNum(spec.from, 'levels.from')
     const to = checkNum(spec.to, 'levels.to')
     const step = checkNum(spec.step, 'levels.step')
-    if (!(step > 0)) throw faijsError('E_SECTIONS_BAD_LEVELS', `levels.step must be > 0, got ${step}`)
-    if (to < from) throw faijsError('E_SECTIONS_BAD_LEVELS', `levels.to (${to}) must be >= levels.from (${from})`)
+    if (!(step > 0)) throw faijsError('E_SECTIONS_BAD_LEVELS', `levels.step must be > 0, got ${step}`, { hint: 'sections 的 levels 必须是非空递增数值数组（或正整数 count）；检查 level 数量与范围。' })
+    if (to < from) throw faijsError('E_SECTIONS_BAD_LEVELS', `levels.to (${to}) must be >= levels.from (${from})`, { hint: 'sections 的 levels 必须是非空递增数值数组（或正整数 count）；检查 level 数量与范围。' })
     const n = Math.floor((to - from) / step + 1e-9)
     raw = []
     for (let i = 0; i <= n; i++) raw.push(from + i * step)
@@ -416,7 +416,7 @@ export function expandLevels(spec: LevelsSpec): number[] {
 
 function checkNum(v: unknown, name: string): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) {
-    throw faijsError('E_SECTIONS_BAD_LEVELS', `${name} must be a finite number, got ${JSON.stringify(v)}`)
+    throw faijsError('E_SECTIONS_BAD_LEVELS', `${name} must be a finite number, got ${JSON.stringify(v)}`, { hint: 'sections 的 levels 必须是非空递增数值数组（或正整数 count）；检查 level 数量与范围。' })
   }
   return v
 }

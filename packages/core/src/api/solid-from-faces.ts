@@ -38,15 +38,15 @@ export interface SolidFromFacesParams {
 /** BREP 路径：借入面句柄 → occt 原生 buildSolidFromFaces（一次成型）→ fromBrep 收养。 */
 function solidFromFacesBrep(faces: Shape[], params?: SolidFromFacesParams): Shape {
   if (!Array.isArray(faces) || faces.length === 0) {
-    throw faijsError('E_SOLID_FROM_FACES_NO_FACES', 'solidFromFaces requires a non-empty array of faces')
+    throw faijsError('E_SOLID_FROM_FACES_NO_FACES', 'solidFromFaces requires a non-empty array of faces', { hint: 'solidFromFaces 需要非空的面数组：请传入至少一个面。' })
   }
   const tolerance = params?.tolerance
   if (tolerance !== undefined && (typeof tolerance !== 'number' || !(tolerance > 0))) {
-    throw faijsError('E_SOLID_FROM_FACES_BAD_TOLERANCE', 'tolerance must be a positive number')
+    throw faijsError('E_SOLID_FROM_FACES_BAD_TOLERANCE', 'tolerance must be a positive number', { hint: 'solidFromFaces 的 tolerance 必须为正数：请传入大于 0 的公差值。' })
   }
   const handles = faces.map((s) => {
     const h = brepOf(s) as BrepHandle | undefined
-    if (h === undefined) throw faijsError('E_SOLID_FROM_FACES_NO_BREP', 'solidFromFaces input shape is not BREP')
+    if (h === undefined) throw faijsError('E_SOLID_FROM_FACES_NO_BREP', 'solidFromFaces input shape is not BREP', { hint: 'solidFromFaces 只接受带 BREP 句柄的面：请传入 BREP 面，不要传纯网格。' })
     return h
   })
   const kernel = getBrepApi()

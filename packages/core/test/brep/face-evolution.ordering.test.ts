@@ -9,9 +9,9 @@
  *
  * | op | 内核路径 | 本文件对应用例 |
  * |---|---|---|
- * | `rotate_euler` | `kernel.transform(3x4 矩阵)` | `transform` 保持面序 |
+ * | `rotate` | `kernel.transform(3x4 矩阵)` | `transform` 保持面序 |
  * | `place` | `kernel.transform(3x4 矩阵)` | 同上 |
- * | `scale3d`（非等比） | `kernel.generalTransform` | `generalTransform` 保持面序 |
+ * | `scale`（非等比） | `kernel.generalTransform` | `generalTransform` 保持面序 |
  * | `copy` | `kernel.copy` | `copy` 保持面序 |
  *
  * 判据不是"面数相同"（太弱，对称体也能骗过），而是**逐面比对中心点**：
@@ -71,7 +71,7 @@ function makeProbeBox(): BrepHandle {
 }
 
 describe('Phase 0.3: identityHashEvolution 的面序假设（内核实测）', () => {
-  it('kernel.transform（rotate_euler / place 的路径）保持面枚举序号', () => {
+  it('kernel.transform（rotate / place 的路径）保持面枚举序号', () => {
     const box = makeProbeBox()
     const before = faceSignature(box)
 
@@ -91,7 +91,7 @@ describe('Phase 0.3: identityHashEvolution 的面序假设（内核实测）', (
     }
   })
 
-  it('kernel.generalTransform（scale3d 非等比的路径）保持面枚举序号', () => {
+  it('kernel.generalTransform（scale 非等比的路径）保持面枚举序号', () => {
     const box = makeProbeBox()
     const before = faceSignature(box)
 

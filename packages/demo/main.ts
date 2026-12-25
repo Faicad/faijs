@@ -208,9 +208,9 @@ part2 = cad.translate(part2, { offset: [10 * MM, 0 * MM, 0 * MM] })`,
 part0 = cad.translate(part0, { offset: [0 * MM, 0 * MM, 14 * MM] })
 let part1 = cad.text(part0, { text: 'HELLO', size: 8, depth: 2 })`,
   'transform-chain': `let part0 = cad.box(20 * MM, 10 * MM, 5 * MM, { pnt: [-10 * MM, -5 * MM, -2.5 * MM] })
-part0 = cad.rotate_euler(part0, { angles: [DEGREE(0), DEGREE(0), DEGREE(30)] })
+part0 = cad.rotate(part0, DEGREE(30), { axis: [0,0,1] })
 part0 = cad.translate(part0, { offset: [5 * MM, 0 * MM, 0 * MM] })
-part0 = cad.scale3d(part0, { factor: [1, 1, 2] })`,
+part0 = cad.scale(part0, { factor: [1, 1, 2] })`,
   // 真齿轮库 `@faicad/faijs-gears`（15 类，CadQuery 逐字移植）：参数名沿用
   // Python（module / teeth_number / width）。中心距 = module·(z1+z2)/2 = 36。
   'gear-demo': `import * as gears from '@faicad/faijs-gears'

@@ -51,7 +51,7 @@ const L1: TessellationDensity = { angularDeflection: (2 * Math.PI) / 32, linearD
  */
 const CODE = [
   'const ball = cad.sphere({ radius: 1 * MM, segments: 32 })',
-  'const scaled = cad.scale3d(ball, { factor: [7, 6, 20] })',
+  'const scaled = cad.scale(ball, { factor: [7, 6, 20] })',
   'const body = cad.translate(scaled, { offset: [0 * MM, 0 * MM, 10 * MM] })',
   'const eye = cad.sphere({ radius: 5 * MM, segments: 48 })',
   'const eyeMoved = cad.translate(eye, { offset: [13 * MM, 0 * MM, 5 * MM] })',

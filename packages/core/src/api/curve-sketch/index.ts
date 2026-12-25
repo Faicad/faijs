@@ -197,7 +197,7 @@ function neutralCircleArc(
     throw new FaijsError('E_CIRCLEARC_SPAN',
       'E_CIRCLEARC_SPAN: circleArc span must stay within 2π rad — a trimmed circle edge cannot ' +
       'represent more than one turn (use cad.helix for a coil, or concatenate arcs)',
-    )
+    { hint: 'circleArc 的圆弧跨度不能超过 2π 弧度；检查 startAngle/endAngle。' })
   }
   const p0 = framePoint(c, frame, radius, a0)
   const p1 = framePoint(c, frame, radius, a1)
@@ -233,7 +233,7 @@ function neutralCircleArc(
   throw new FaijsError('E_CIRCLEARC_DATUM',
     'E_CIRCLEARC_DATUM: this engine\'s circle-angle datum could not be normalised ' +
     `(requested ${a0}..${a1} rad; measured offset δ=${delta} sign σ=${sigma} after one correction)`,
-  )
+  { hint: '当前引擎的圆角基准无法归一化：检查圆弧起止角或换用等价构造方式。' })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -251,7 +251,7 @@ function vertexPointOf(v: Shape | Vec3, op: string, which: string): { x: number;
 /** BREP 路径：顶点对 → L1 `makeLineEdge`（引擎中立，不再要求内核有 makeEdge(v,v)）。 */
 function edgeBrep(v1: Shape | Vec3, v2: Shape | Vec3): Shape {
   if (v1 === undefined || v2 === undefined) {
-    throw faijsError('E_EDGE_MISSING_VERTEX', 'edge requires two vertices (vertex Shape or [x,y,z])')
+    throw faijsError('E_EDGE_MISSING_VERTEX', 'edge requires two vertices (vertex Shape or [x,y,z])', { hint: 'edge 需要两个顶点：传顶点形状或 [x, y, z] 坐标各两个。' })
   }
   const p1 = vertexPointOf(v1, 'edge', 'vertex1')
   const p2 = vertexPointOf(v2, 'edge', 'vertex2')
@@ -298,13 +298,13 @@ function circleArcBrep(
   endAngleDeg: number,
 ): Shape {
   if (typeof radius !== 'number' || !(radius > 0)) {
-    throw faijsError('E_CIRCLEARC_BAD_RADIUS', 'radius must be a positive number')
+    throw faijsError('E_CIRCLEARC_BAD_RADIUS', 'radius must be a positive number', { hint: 'circleArc 的 radius 必须是正有限数。' })
   }
   if (
     typeof startAngleDeg !== 'number' || !Number.isFinite(startAngleDeg) ||
     typeof endAngleDeg !== 'number' || !Number.isFinite(endAngleDeg)
   ) {
-    throw faijsError('E_CIRCLEARC_BAD_ANGLE', 'startAngle/endAngle must be finite numbers (radians)')
+    throw faijsError('E_CIRCLEARC_BAD_ANGLE', 'startAngle/endAngle must be finite numbers (radians)', { hint: 'circleArc 的 startAngle/endAngle 必须是有限弧度值（度数请用 DEGREE(x)）。' })
   }
   const c = toVec3(center, 'circleArc', 'center')
   const n = toNonZeroVec3(normal, 'circleArc', 'normal')
@@ -413,15 +413,15 @@ function ellipseArcBrep(
     typeof startAngleDeg !== 'number' || !Number.isFinite(startAngleDeg) ||
     typeof endAngleDeg !== 'number' || !Number.isFinite(endAngleDeg)
   ) {
-    throw faijsError('E_ELLIPSEARC_BAD_ANGLE', 'startAngle/endAngle must be finite numbers (radians)')
+    throw faijsError('E_ELLIPSEARC_BAD_ANGLE', 'startAngle/endAngle must be finite numbers (radians)', { hint: 'ellipseArc 的 startAngle/endAngle 必须是有限弧度值（度数请用 DEGREE(x)）。' })
   }
   const span = curveAngleToRad(endAngleDeg, 'ellipseArc.endAngle') - curveAngleToRad(startAngleDeg, 'ellipseArc.startAngle')
   if (Math.abs(span) > 2 * Math.PI + 1e-9) {
-    throw faijsError('E_ELLIPSEARC_SPAN', '|endAngle - startAngle| must be <= 2π radians')
+    throw faijsError('E_ELLIPSEARC_SPAN', '|endAngle - startAngle| must be <= 2π radians', { hint: 'ellipseArc 的 |endAngle - startAngle| 不能超过 2π 弧度。' })
   }
   // 跨度 = 0 没有可交付的 1D 几何（两面都退化成同一个点），显式拒绝而不是丢给内核报方言错。
   if (!(Math.abs(span) > 1e-12)) {
-    throw faijsError('E_ELLIPSEARC_ZERO_SPAN', 'startAngle and endAngle must differ')
+    throw faijsError('E_ELLIPSEARC_ZERO_SPAN', 'startAngle and endAngle must differ', { hint: 'ellipseArc 的起止角不能相同（跨度为零）。' })
   }
   const c = toVec3(center, 'ellipseArc', 'center')
   const n = toNonZeroVec3(normal, 'ellipseArc', 'normal')
@@ -478,10 +478,10 @@ function tangentArcMidPoint(start: Vec3, tangent: Vec3, end: Vec3): Vec3 {
   const d: Vec3 = [end[0] - start[0], end[1] - start[1], end[2] - start[2]]
   const chord = Math.hypot(d[0], d[1], d[2])
   if (!(chord > 1e-9)) {
-    throw faijsError('E_TANGENTARC_DEGENERATE', 'start and end coincide — an arc through one point is undefined')
+    throw faijsError('E_TANGENTARC_DEGENERATE', 'start and end coincide — an arc through one point is undefined', { hint: 'tangentArc 的起点与终点重合，无法确定圆弧；传入不同端点。' })
   }
   const t = unit3(tangent)
-  if (!t) throw faijsError('E_TANGENTARC_BAD_TANGENT', 'tangent must be a non-zero vector')
+  if (!t) throw faijsError('E_TANGENTARC_BAD_TANGENT', 'tangent must be a non-zero vector', { hint: 'tangentArc 的切向量必须是非零有限向量。' })
   const along = dot3(d, t)
   const perp: Vec3 = [d[0] - along * t[0], d[1] - along * t[1], d[2] - along * t[2]]
   const perpLen = Math.hypot(perp[0], perp[1], perp[2])
@@ -489,7 +489,7 @@ function tangentArcMidPoint(start: Vec3, tangent: Vec3, end: Vec3): Vec3 {
     throw new FaijsError('E_TANGENTARC_COLLINEAR',
       'E_TANGENTARC_COLLINEAR: tangent is parallel to the chord ⇒ the arc degenerates to a straight ' +
       'line (infinite radius); use cad.edge(start, end) instead',
-    )
+    { hint: 'tangentArc 的切线与弦平行会导致退化为直线；换一个不共线的切向或端点。' })
   }
   const h = unit3(perp)!
   const x = (chord * chord) / (2 * perpLen)
@@ -524,7 +524,7 @@ function tangentArcBrep(start: Vec3, tangent: Vec3, end: Vec3): Shape {
   handle = api.makeArcEdge(asBrep(eT), asBrep(mid), asBrep(sT)) as unknown as BrepHandle
   if (dist3(curveEndsOf(handle)[0], sT) <= tol) return adoptCurve(handle)
   api.release(handle)
-  throw faijsError('E_TANGENTARC_ORIENTATION', 'makeArcEdge did not produce an edge starting at `start` in either direction')
+  throw faijsError('E_TANGENTARC_ORIENTATION', 'makeArcEdge did not produce an edge starting at `start` in either direction', { hint: 'tangentArc 未能生成从 start 出发的边（内部方向异常）：调整切线方向重试。' })
 }
 
 /**
@@ -575,7 +575,7 @@ function toVec3Array(op: string, points: Vec3[]): { x: number; y: number; z: num
 function approximateCurveBrep(points: Vec3[], tolerance?: number): Shape {
   checkPoints('APPROXIMATECURVE', points)
   if (tolerance !== undefined && (typeof tolerance !== 'number' || !(tolerance > 0))) {
-    throw faijsError('E_APPROXIMATECURVE_BAD_TOLERANCE', 'tolerance must be a positive number')
+    throw faijsError('E_APPROXIMATECURVE_BAD_TOLERANCE', 'tolerance must be a positive number', { hint: 'approximateCurve 的 tolerance 必须是正有限数。' })
   }
   const pts = toVec3Array('approximateCurve', points)
   const handle = (
@@ -615,7 +615,7 @@ export const approximateCurve = defineOp({
 function approximatePointsBrep(points: Vec3[], tolerance?: number): Shape {
   checkPoints('APPROXIMATEPOINTS', points)
   if (tolerance !== undefined && (typeof tolerance !== 'number' || !(tolerance > 0))) {
-    throw faijsError('E_APPROXIMATEPOINTS_BAD_TOLERANCE', 'tolerance must be a positive number')
+    throw faijsError('E_APPROXIMATEPOINTS_BAD_TOLERANCE', 'tolerance must be a positive number', { hint: 'approximatePoints 的 tolerance 必须是正有限数。' })
   }
   const pts = toVec3Array('approximatePoints', points)
   const handle = (
@@ -671,20 +671,20 @@ export interface InterpolateCurveOptions {
 function interpolateCurveBrep(points: Vec3[], options?: InterpolateCurveOptions): Shape {
   checkPoints('INTERPOLATECURVE', points)
   if (options !== undefined && (typeof options !== 'object' || options === null || Array.isArray(options))) {
-    throw faijsError('E_INTERPOLATECURVE_BAD_OPTIONS', 'options must be an object')
+    throw faijsError('E_INTERPOLATECURVE_BAD_OPTIONS', 'options must be an object', { hint: 'interpolateCurve 的 options 必须是对象。' })
   }
   const o = options ?? {}
   if (o.periodic !== undefined && typeof o.periodic !== 'boolean') {
-    throw faijsError('E_INTERPOLATECURVE_BAD_PERIODIC', 'periodic must be a boolean')
+    throw faijsError('E_INTERPOLATECURVE_BAD_PERIODIC', 'periodic must be a boolean', { hint: 'interpolateCurve 的 periodic 必须是布尔值。' })
   }
   const periodic = o.periodic ?? false
   const hasStart = o.startTangent !== undefined
   const hasEnd = o.endTangent !== undefined
   if (hasStart !== hasEnd) {
-    throw faijsError('E_INTERPOLATECURVE_BAD_TANGENTS', 'startTangent and endTangent must be provided together')
+    throw faijsError('E_INTERPOLATECURVE_BAD_TANGENTS', 'startTangent and endTangent must be provided together', { hint: 'interpolateCurve 的 startTangent 与 endTangent 必须成对提供。' })
   }
   if (hasStart && periodic) {
-    throw faijsError('E_INTERPOLATECURVE_UNSUPPORTED_COMBO', 'periodic interpolation with tangents is not supported by occt-wasm')
+    throw faijsError('E_INTERPOLATECURVE_UNSUPPORTED_COMBO', 'periodic interpolation with tangents is not supported by occt-wasm', { hint: '当前内核不支持带切向量的周期插值：去掉切向量或关闭 periodic。' })
   }
   const pts = toVec3Array('interpolateCurve', points)
   let handle: BrepHandle
@@ -798,10 +798,10 @@ function nurbsCurveBrep(opts: NurbsCurveOptions): Shape {
   const op = 'nurbsCurve'
   const o = opts ?? ({} as NurbsCurveOptions)
   if (!Number.isInteger(o.degree) || o.degree < 1) {
-    throw faijsError('E_NURBS_CURVE_BAD_DEGREE', `${op}.degree must be an integer >= 1`)
+    throw faijsError('E_NURBS_CURVE_BAD_DEGREE', `${op}.degree must be an integer >= 1`, { hint: 'nurbsCurve 的 degree 必须是 >=1 的整数。' })
   }
   if (!Array.isArray(o.poles) || o.poles.length === 0) {
-    throw faijsError('E_NURBS_CURVE_BAD_POLES', `${op}.poles must be a non-empty array`)
+    throw faijsError('E_NURBS_CURVE_BAD_POLES', `${op}.poles must be a non-empty array`, { hint: 'nurbsCurve 的 poles 必须是非空控制点数组，每个点是三个有限数 [x, y, z]。' })
   }
   const first = o.poles[0]
   let flatPoles: number[]
@@ -809,7 +809,7 @@ function nurbsCurveBrep(opts: NurbsCurveOptions): Shape {
     const flat: number[] = []
     for (const p of o.poles as readonly (readonly [number, number, number])[]) {
       if (!Array.isArray(p) || p.length !== 3 || !p.every((v) => typeof v === 'number' && Number.isFinite(v))) {
-        throw faijsError('E_NURBS_CURVE_BAD_POLES', 'each pole must be a finite [x, y, z] triple')
+        throw faijsError('E_NURBS_CURVE_BAD_POLES', 'each pole must be a finite [x, y, z] triple', { hint: 'nurbsCurve 的 poles 必须是非空控制点数组，每个点是三个有限数 [x, y, z]。' })
       }
       flat.push(p[0], p[1], p[2])
     }
@@ -818,53 +818,53 @@ function nurbsCurveBrep(opts: NurbsCurveOptions): Shape {
     flatPoles = []
     for (const v of o.poles as readonly number[]) {
       if (typeof v !== 'number' || !Number.isFinite(v)) {
-        throw faijsError('E_NURBS_CURVE_BAD_POLES', 'flat poles must be finite numbers [x,y,z,...]')
+        throw faijsError('E_NURBS_CURVE_BAD_POLES', 'flat poles must be finite numbers [x,y,z,...]', { hint: 'nurbsCurve 的 poles 必须是非空控制点数组，每个点是三个有限数 [x, y, z]。' })
       }
       flatPoles.push(v)
     }
     if (flatPoles.length % 3 !== 0) {
-      throw faijsError('E_NURBS_CURVE_BAD_POLES', 'flat poles length must be a multiple of 3')
+      throw faijsError('E_NURBS_CURVE_BAD_POLES', 'flat poles length must be a multiple of 3', { hint: 'nurbsCurve 的 poles 必须是非空控制点数组，每个点是三个有限数 [x, y, z]。' })
     }
   }
   const poleCount = flatPoles.length / 3
   if (poleCount === 0) {
-    throw faijsError('E_NURBS_CURVE_BAD_POLES', `${op}.poles must contain at least one pole`)
+    throw faijsError('E_NURBS_CURVE_BAD_POLES', `${op}.poles must contain at least one pole`, { hint: 'nurbsCurve 的 poles 必须是非空控制点数组，每个点是三个有限数 [x, y, z]。' })
   }
   if (!Array.isArray(o.knots) || !Array.isArray(o.multiplicities)) {
-    throw faijsError('E_NURBS_CURVE_BAD_KNOTS', `${op}.knots / ${op}.multiplicities must be arrays`)
+    throw faijsError('E_NURBS_CURVE_BAD_KNOTS', `${op}.knots / ${op}.multiplicities must be arrays`, { hint: 'nurbsCurve 的 knots 与 multiplicities 必须是等长非空数组，且数组长度匹配节点数。' })
   }
   if (o.knots.length !== o.multiplicities.length || o.knots.length === 0) {
-    throw faijsError('E_NURBS_CURVE_BAD_KNOTS', 'knots and multiplicities must have equal non-zero length')
+    throw faijsError('E_NURBS_CURVE_BAD_KNOTS', 'knots and multiplicities must have equal non-zero length', { hint: 'nurbsCurve 的 knots 与 multiplicities 必须是等长非空数组，且数组长度匹配节点数。' })
   }
   for (let i = 0; i < o.knots.length; i++) {
     if (typeof o.knots[i] !== 'number' || !Number.isFinite(o.knots[i])) {
-      throw faijsError('E_NURBS_CURVE_BAD_KNOTS', 'knots must be finite numbers')
+      throw faijsError('E_NURBS_CURVE_BAD_KNOTS', 'knots must be finite numbers', { hint: 'nurbsCurve 的 knots 与 multiplicities 必须是等长非空数组，且数组长度匹配节点数。' })
     }
     if (i > 0 && !(o.knots[i] > o.knots[i - 1])) {
-      throw faijsError('E_NURBS_CURVE_BAD_KNOTS', 'knots must be strictly increasing')
+      throw faijsError('E_NURBS_CURVE_BAD_KNOTS', 'knots must be strictly increasing', { hint: 'nurbsCurve 的 knots 与 multiplicities 必须是等长非空数组，且数组长度匹配节点数。' })
     }
     if (!Number.isInteger(o.multiplicities[i]) || o.multiplicities[i] <= 0) {
-      throw faijsError('E_NURBS_CURVE_BAD_KNOTS', 'multiplicities must be positive integers')
+      throw faijsError('E_NURBS_CURVE_BAD_KNOTS', 'multiplicities must be positive integers', { hint: 'nurbsCurve 的 knots 与 multiplicities 必须是等长非空数组，且数组长度匹配节点数。' })
     }
   }
   const weights: number[] = []
   if (o.weights !== undefined) {
     if (!Array.isArray(o.weights)) {
-      throw faijsError('E_NURBS_CURVE_BAD_WEIGHTS', 'weights must be an array')
+      throw faijsError('E_NURBS_CURVE_BAD_WEIGHTS', 'weights must be an array', { hint: 'nurbsCurve 的 weights 若提供必须是与 poles 等长的数值数组；不需要权重时省略。' })
     }
     // 读侧 edgeDetails().curve.bspline 对非有理曲线返回 weights: []；空数组按非有理。
     if (o.weights.length !== 0 && o.weights.length !== poleCount) {
-      throw faijsError('E_NURBS_CURVE_BAD_WEIGHTS', 'weights must match pole count')
+      throw faijsError('E_NURBS_CURVE_BAD_WEIGHTS', 'weights must match pole count', { hint: 'nurbsCurve 的 weights 若提供必须是与 poles 等长的数值数组；不需要权重时省略。' })
     }
     for (const w of o.weights) {
       if (typeof w !== 'number' || !Number.isFinite(w) || !(w > 0)) {
-        throw faijsError('E_NURBS_CURVE_BAD_WEIGHTS', 'weights must be finite positive numbers')
+        throw faijsError('E_NURBS_CURVE_BAD_WEIGHTS', 'weights must be finite positive numbers', { hint: 'nurbsCurve 的 weights 若提供必须是与 poles 等长的数值数组；不需要权重时省略。' })
       }
       weights.push(w)
     }
   }
   if (o.periodic !== undefined && typeof o.periodic !== 'boolean') {
-    throw faijsError('E_NURBS_CURVE_BAD_PERIODIC', 'periodic must be a boolean')
+    throw faijsError('E_NURBS_CURVE_BAD_PERIODIC', 'periodic must be a boolean', { hint: 'nurbsCurve 的 periodic 必须是布尔值。' })
   }
   let handle: BrepHandle
   try {
@@ -915,7 +915,7 @@ export const nurbsCurve = defineOp({
 /** BREP 路径：occt 原生 curveDegreeElevate（NURBS 升阶）。 */
 function curveDegreeElevateBrep(curve: Shape, elevateBy: number): Shape {
   if (!Number.isInteger(elevateBy) || elevateBy <= 0) {
-    throw faijsError('E_CURVEDEGREEELEVATE_BAD_STEP', 'elevateBy must be a positive integer')
+    throw faijsError('E_CURVEDEGREEELEVATE_BAD_STEP', 'elevateBy must be a positive integer', { hint: 'curveDegreeElevate 的 elevateBy 必须是正整数。' })
   }
   const h = curveHandleOf(curve, 'curveDegreeElevate')
   const handle = getOcctKernel().curveDegreeElevate(h as never, elevateBy) as unknown as BrepHandle
@@ -950,10 +950,10 @@ export const curveDegreeElevate = defineOp({
 /** BREP 路径：occt 原生 curveKnotInsert（插节点 times 次）。 */
 function curveKnotInsertBrep(curve: Shape, knot: number, times: number): Shape {
   if (typeof knot !== 'number' || !Number.isFinite(knot)) {
-    throw faijsError('E_CURVEKNOTINSERT_BAD_KNOT', 'knot must be a finite number (curve parameter)')
+    throw faijsError('E_CURVEKNOTINSERT_BAD_KNOT', 'knot must be a finite number (curve parameter)', { hint: 'curveKnotInsert 的 knot 必须是有限数（曲线参数）。' })
   }
   if (!Number.isInteger(times) || times <= 0) {
-    throw faijsError('E_CURVEKNOTINSERT_BAD_TIMES', 'times must be a positive integer')
+    throw faijsError('E_CURVEKNOTINSERT_BAD_TIMES', 'times must be a positive integer', { hint: 'curveKnotInsert 的 times 必须是正整数。' })
   }
   const h = curveHandleOf(curve, 'curveKnotInsert')
   const handle = getOcctKernel().curveKnotInsert(h as never, knot, times) as unknown as BrepHandle
@@ -989,10 +989,10 @@ export const curveKnotInsert = defineOp({
 /** BREP 路径：occt 原生 curveKnotRemove（容差内去节点）。 */
 function curveKnotRemoveBrep(curve: Shape, knot: number, tolerance: number): Shape {
   if (typeof knot !== 'number' || !Number.isFinite(knot)) {
-    throw faijsError('E_CURVEKNOTREMOVE_BAD_KNOT', 'knot must be a finite number (curve parameter)')
+    throw faijsError('E_CURVEKNOTREMOVE_BAD_KNOT', 'knot must be a finite number (curve parameter)', { hint: 'curveKnotRemove 的 knot 必须是有限数（曲线参数）。' })
   }
   if (typeof tolerance !== 'number' || !(tolerance > 0)) {
-    throw faijsError('E_CURVEKNOTREMOVE_BAD_TOLERANCE', 'tolerance must be a positive number')
+    throw faijsError('E_CURVEKNOTREMOVE_BAD_TOLERANCE', 'tolerance must be a positive number', { hint: 'curveKnotRemove 的 tolerance 必须是正有限数。' })
   }
   const h = curveHandleOf(curve, 'curveKnotRemove')
   const handle = getOcctKernel().curveKnotRemove(h as never, knot, tolerance) as unknown as BrepHandle

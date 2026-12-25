@@ -57,10 +57,10 @@ export function solvePreview(
   if (!r.converged) {
     throw new FaijsError('E_ASSEMBLY_SOLVE_NOT_CONVERGED',
       `[assembly:preview] constraint did not converge; unsupported: ${r.unsupported.join(', ') || '(no detail)'}`,
-    )
+    { hint: '装配约束未能求解收敛：检查约束是否过约束或矛盾，或补充/调整关节与 mate 关系。' })
   }
   const pose = r.transforms.get('__dep')
-  if (!pose) throw new FaijsError('E_ASSEMBLY_PREVIEW_MISSING_POSE', '[assembly:preview] dependent was not positioned')
+  if (!pose) throw new FaijsError('E_ASSEMBLY_PREVIEW_MISSING_POSE', '[assembly:preview] dependent was not positioned', { hint: '装配预览缺少依赖成员的位姿：先求解装配再生成预览。' })
   return poseToAssemblyTransform(pose, depOrigin ?? [0, 0, 0], -1)
 }
 

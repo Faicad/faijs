@@ -24,7 +24,7 @@ import { extrude as projectedExtrude } from './generated/operations'
 import { Vec3 as Vec3C } from '../math3d'
 import { solidToShape } from '../brep/brep-ops'
 import { getSolidBoundingBox } from '../brep/brep-utils'
-import { getCurrentStmt, getBackends } from '../runtime-state'
+import { getActiveExecutionContext, getCurrentStmt, getBackends, withExecutionContext } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, isWireLike, planeNormalOf } from '../shape'
 import { getFaceHashes } from '../brep/face-evolution'
@@ -244,22 +244,22 @@ function normalizeThroughOption(t: ExtrudeOptions['through']): NormalizedThrough
   if (t === true) return { direction: 'both', margin: 1 }
   if (typeof t === 'string') {
     if (t !== 'forward' && t !== 'backward' && t !== 'both') {
-      throw new OpError('extrude', 'E_EXTRUDE_BAD_PARAMS', `[api/extrude] E_EXTRUDE_BAD_PARAMS: through direction must be 'forward' | 'backward' | 'both', got "${t}"`)
+      throw new OpError('extrude', 'E_EXTRUDE_BAD_PARAMS', `[api/extrude] E_EXTRUDE_BAD_PARAMS: through direction must be 'forward' | 'backward' | 'both', got "${t}"`, { hint: 'extrude 的 through 选项只能是 false/true、方向字符串（forward/backward/both）或 { direction, margin } 对象。' })
     }
     return { direction: t, margin: 1 }
   }
   if (isPlainObject(t)) {
     const direction = (t.direction ?? 'both') as string
     if (direction !== 'forward' && direction !== 'backward' && direction !== 'both') {
-      throw new OpError('extrude', 'E_EXTRUDE_BAD_PARAMS', `[api/extrude] E_EXTRUDE_BAD_PARAMS: through.direction must be 'forward' | 'backward' | 'both', got "${direction}"`)
+      throw new OpError('extrude', 'E_EXTRUDE_BAD_PARAMS', `[api/extrude] E_EXTRUDE_BAD_PARAMS: through.direction must be 'forward' | 'backward' | 'both', got "${direction}"`, { hint: 'extrude 的 through 选项只能是 false/true、方向字符串（forward/backward/both）或 { direction, margin } 对象。' })
     }
     const margin = t.margin ?? 1
     if (typeof margin !== 'number' || !Number.isFinite(margin) || margin < 0) {
-      throw new OpError('extrude', 'E_EXTRUDE_THROUGH_MARGIN', `[api/extrude] E_EXTRUDE_THROUGH_MARGIN: through.margin must be a finite number >= 0, got ${String(t.margin)}`)
+      throw new OpError('extrude', 'E_EXTRUDE_THROUGH_MARGIN', `[api/extrude] E_EXTRUDE_THROUGH_MARGIN: through.margin must be a finite number >= 0, got ${String(t.margin)}`, { hint: 'extrude 的 through.margin 必须是 >=0 的有限数。' })
     }
     return { direction, margin }
   }
-  throw new OpError('extrude', 'E_EXTRUDE_BAD_PARAMS', '[api/extrude] E_EXTRUDE_BAD_PARAMS: through must be boolean, a direction string, or { direction?, margin? }')
+  throw new OpError('extrude', 'E_EXTRUDE_BAD_PARAMS', '[api/extrude] E_EXTRUDE_BAD_PARAMS: through must be boolean, a direction string, or { direction?, margin? }', { hint: 'extrude 的 through 选项只能是 false/true、方向字符串（forward/backward/both）或 { direction, margin } 对象。' })
 }
 
 /** 判定是否为朴素对象（对象形态判别器，避免误吞 Shape / 数组）。 */
@@ -290,12 +290,12 @@ function normalizeExtrudeOptions(params: unknown): ExtrudeOptions {
     const v = params as Vec3
     const len = Math.hypot(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0)
     if (!Number.isFinite(len) || len < 1e-12) {
-      throw faijsError('E_EXTRUDE_ZERO_VECTOR', 'extrude direction vector has zero length')
+      throw faijsError('E_EXTRUDE_ZERO_VECTOR', 'extrude direction vector has zero length', { hint: 'extrude 的方向向量长度为零：传非零方向向量或改用长度/法向形式。' })
     }
     return { length: len, normal: [v[0] / len, v[1] / len, v[2] / len], mode: 'forward' }
   }
   if (typeof params === 'number') return { length: params, mode: 'forward' }
-  throw faijsError('E_EXTRUDE_BAD_PARAMS', 'extrude expects (face, number | [x,y,z] | { length | upTo, ... })')
+  throw faijsError('E_EXTRUDE_BAD_PARAMS', 'extrude expects (face, number | [x,y,z] | { length | upTo, ... })', { hint: 'extrude 的 through 选项只能是 false/true、方向字符串（forward/backward/both）或 { direction, margin } 对象。' })
 }
 
 /**
@@ -409,7 +409,7 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
     )
   }
   if (o.offset !== undefined && o.upToOffset !== undefined && o.offset !== o.upToOffset) {
-    throw faijsError('E_EXTRUDE_OPTION_CONFLICT', `[api/extrude] offset (${o.offset}) and upToOffset (${o.upToOffset}) were both given with different values`)
+    throw faijsError('E_EXTRUDE_OPTION_CONFLICT', `[api/extrude] offset (${o.offset}) and upToOffset (${o.upToOffset}) were both given with different values`, { hint: 'extrude 的 offset 与 upToOffset 不能同时指定，保留一个。' })
   }
   if ((o.offset !== undefined || o.upToOffset !== undefined) && o.upTo === undefined && o.backwardUpTo === undefined) {
     reportRuntimeNotice(
@@ -424,13 +424,13 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
       'extrude',
       'E_EXTRUDE_BACKWARD_NEGATIVE',
       `[api/extrude] backwardLength must be >= 0, got ${back}`,
-    )
+    { hint: 'extrude 的 backwardLength 必须 >= 0，不能为负。' })
   }
   if (o.normal !== undefined) {
     const n = o.normal as unknown as number[]
     const len = Array.isArray(n) ? Math.hypot(n[0] ?? 0, n[1] ?? 0, n[2] ?? 0) : 0
     if (!Number.isFinite(len) || len < 1e-12) {
-      throw new OpError('extrude', 'E_EXTRUDE_ZERO_NORMAL', '[api/extrude] E_EXTRUDE_ZERO_NORMAL: normal must be a non-zero finite vector')
+      throw new OpError('extrude', 'E_EXTRUDE_ZERO_NORMAL', '[api/extrude] E_EXTRUDE_ZERO_NORMAL: normal must be a non-zero finite vector', { hint: 'extrude 的 normal 必须是非零有限向量，例如 [0, 0, 1]。' })
     }
   }
   if (back > 0 && o.mode === 'backward') {
@@ -438,7 +438,7 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
       'extrude',
       'E_EXTRUDE_BACKWARD_CONFLICT',
       '[api/extrude] backwardLength cannot be combined with mode:"backward" — bidirectional and reverse-only are mutually exclusive',
-    )
+    { hint: 'extrude 的 backwardLength 不能与 mode:"backward" 同时使用；双向拉伸请改用 mode:"symmetric" 或 "both"。' })
   }
   if (o.backwardUpTo !== undefined) {
     if (back > 0) {
@@ -446,14 +446,14 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
         'extrude',
         'E_EXTRUDE_BACKWARD_UPTO',
         '[api/extrude] E_EXTRUDE_BACKWARD_UPTO: backwardLength is mutually exclusive with backwardUpTo',
-      )
+      { hint: 'extrude 的 backwardLength 不能与 backwardUpTo 同时使用，二选一。' })
     }
     if (o.mode === 'backward') {
       throw new OpError(
         'extrude',
         'E_EXTRUDE_BACKWARD_CONFLICT',
         '[api/extrude] E_EXTRUDE_BACKWARD_CONFLICT: backwardUpTo cannot be combined with mode:"backward"',
-      )
+      { hint: 'extrude 的 backwardLength 不能与 mode:"backward" 同时使用；双向拉伸请改用 mode:"symmetric" 或 "both"。' })
     }
   }
   const hasThrough = o.through !== undefined && o.through !== false
@@ -463,14 +463,14 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
         'extrude',
         'E_EXTRUDE_THROUGH_CONFLICT',
         '[api/extrude] E_EXTRUDE_THROUGH_CONFLICT: through cannot be combined with length/both/upTo/backwardUpTo/backwardLength',
-      )
+      { hint: 'extrude 的 through 不能与 length/both/upTo 同时使用，二选一。' })
     }
     if (o.combine !== 'cut' || o.baseFeature === undefined) {
       throw new OpError(
         'extrude',
         'E_EXTRUDE_THROUGH_REQUIRES_CUT',
         '[api/extrude] E_EXTRUDE_THROUGH_REQUIRES_CUT: through requires combine:"cut" and a baseFeature shape',
-      )
+      { hint: 'extrude 的 through 只支持 combine:"cut"，且必须提供 baseFeature。' })
     }
     normalizeThroughOption(o.through)
     return
@@ -480,7 +480,7 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
       'extrude',
       'E_EXTRUDE_CUT_NO_BASE',
       '[api/extrude] E_EXTRUDE_CUT_NO_BASE: combine:"cut" requires a baseFeature shape',
-    )
+    { hint: 'extrude 设置 combine:"cut" 时必须同时传 baseFeature 实体作为被切基体。' })
   }
   if (o.both === true) {
     if (o.backwardUpTo !== undefined || back > 0) {
@@ -488,6 +488,7 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
         'extrude',
         'E_EXTRUDE_BOTH_CONFLICT',
         '[api/extrude] E_EXTRUDE_BOTH_CONFLICT: both cannot be combined with backwardUpTo/backwardLength/through',
+        { hint: 'extrude 的 both 不能与 backwardUpTo/backwardLength/through 同时使用；upTo 仅支持 "next" / "last"。' },
       )
     }
     if (o.upTo !== undefined) {
@@ -496,10 +497,11 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
         'extrude',
         'E_EXTRUDE_BAD_OPTIONS',
         '[api/extrude] E_EXTRUDE_BAD_OPTIONS: both supports a numeric length or upTo "next" / "last" only (explicit face, selector, or plane targets are not supported with both)',
+        { hint: 'extrude 的 both 只接受数值长度或 upTo:"next"/"last"；不要与显式面/选择器/平面目标组合。' },
       )
     }
     if (typeof o.length !== 'number' || !Number.isFinite(o.length) || o.length === 0) {
-      throw new OpError('extrude', 'E_EXTRUDE_ZERO_LENGTH', `[api/extrude] E_EXTRUDE_ZERO_LENGTH: extrude.length must be a non-zero finite number, got ${String(o.length)}`)
+      throw new OpError('extrude', 'E_EXTRUDE_ZERO_LENGTH', `[api/extrude] E_EXTRUDE_ZERO_LENGTH: extrude.length must be a non-zero finite number, got ${String(o.length)}`, { hint: 'extrude 的长度必须是非零有限数；正负决定拉伸方向，不能传 0 或 NaN。' })
     }
     return
   }
@@ -509,18 +511,18 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
         'extrude',
         'E_EXTRUDE_BACKWARD_UPTO',
         '[api/extrude] backwardLength is mutually exclusive with upTo',
-      )
+      { hint: 'extrude 的 backwardLength 不能与 backwardUpTo 同时使用，二选一。' })
     }
     return // up-to 模式：长度由目标面决定
   }
   if (o.backwardUpTo !== undefined) {
     if (typeof o.length !== 'number' || !Number.isFinite(o.length) || o.length === 0) {
-      throw new OpError('extrude', 'E_EXTRUDE_ZERO_LENGTH', `[api/extrude] E_EXTRUDE_ZERO_LENGTH: extrude.length must be a non-zero finite number, got ${String(o.length)}`)
+      throw new OpError('extrude', 'E_EXTRUDE_ZERO_LENGTH', `[api/extrude] E_EXTRUDE_ZERO_LENGTH: extrude.length must be a non-zero finite number, got ${String(o.length)}`, { hint: 'extrude 的长度必须是非零有限数；正负决定拉伸方向，不能传 0 或 NaN。' })
     }
     return
   }
   if (typeof o.length !== 'number' || !Number.isFinite(o.length) || o.length === 0) {
-    throw new OpError('extrude', 'E_EXTRUDE_ZERO_LENGTH', `[api/extrude] E_EXTRUDE_ZERO_LENGTH: extrude.length must be a non-zero finite number, got ${String(o.length)}`)
+    throw new OpError('extrude', 'E_EXTRUDE_ZERO_LENGTH', `[api/extrude] E_EXTRUDE_ZERO_LENGTH: extrude.length must be a non-zero finite number, got ${String(o.length)}`, { hint: 'extrude 的长度必须是非零有限数；正负决定拉伸方向，不能传 0 或 NaN。' })
   }
   if (o.mode !== 'backward' && o.length < 0 && back > 0) {
     // signed negative length + backwardLength is ambiguous; fold into backward range via extrudeRange instead of failing.
@@ -561,7 +563,7 @@ function extrudeUpToSolid(kernel: BrepEngineApi, inputSolid: BrepHandle, o: Extr
  */
 function cutFromBase(kernel: BrepEngineApi, cutter: BrepHandle, base: Shape): Shape {
   const baseSolid = brepOf(base) as BrepHandle | undefined
-  if (baseSolid === undefined) throw faijsError('E_EXTRUDE_CUT_NO_BASE', 'combine:"cut" baseFeature is not BREP')
+  if (baseSolid === undefined) throw faijsError('E_EXTRUDE_CUT_NO_BASE', 'combine:"cut" baseFeature is not BREP', { hint: 'extrude 设置 combine:"cut" 时必须同时传 baseFeature 实体作为被切基体。' })
   const cut = kernel.cut(baseSolid, cutter)
   kernel.release(cutter)
   return fromBrep(solidToShape(kernel, cut), { solid: cut })
@@ -800,11 +802,16 @@ function projectedRange(min: readonly number[], max: readonly number[], dir: Vec
 export const extrude = defineOp({
   name: 'extrude',
   brep: async (input: Shape, params: unknown): Promise<Shape> => {
-    if (!input) throw new FaijsError('E_EXTRUDE_NO_INPUT', '[api/extrude] no input geometry')
+    // P1-4：长度形态的委托投影是 async op；await 后的续体必须回到进入本 op 时的
+    // 执行上下文，否则 getBrepApi / fromBrep / getCurrentStmt / runtimeLineage
+    // 会落到「最近进入的 runtime」而不是发起本次拉伸的 runtime。
+    const entryCtx = getActiveExecutionContext()
+    const inEntryCtx = <T>(fn: () => T): T => (entryCtx ? withExecutionContext(entryCtx, fn) : fn())
+    if (!input) throw new FaijsError('E_EXTRUDE_NO_INPUT', '[api/extrude] no input geometry', { hint: 'extrude 缺少输入几何：传入草图、面或 wire 轮廓。' })
     // Phase 3 执行前预检：1D 曲线（wire / helix / sketch as:'wire'）不是面，不得落进
     // 内核深层才报「操作失败」——维度不符在调用内核前明确拒绝（1D 判别位 kind='curve'）。
     if (isWireLike(input)) {
-      throw new FaijsError('E_EXTRUDE_INPUT_NOT_FACE', extrudeNeedsFaceMessage(input))
+      throw new FaijsError('E_EXTRUDE_INPUT_NOT_FACE', extrudeNeedsFaceMessage(input), { hint: 'extrude 输入必须是面或闭合轮廓（草图/face/wire），不能是实体或点线。' })
     }
     const o = normalizeExtrudeOptions(params)
     assertExtrudeOptions(o)
@@ -818,8 +825,8 @@ export const extrude = defineOp({
       const kernel = getBrepApi()
       const inputSolid = brepOf(input) as BrepHandle | undefined
       const baseSolid = brepOf(o.baseFeature!) as BrepHandle | undefined
-      if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] through path: input is not BREP')
-      if (baseSolid === undefined) throw faijsError('E_EXTRUDE_CUT_NO_BASE', 'combine:"cut" baseFeature is not BREP')
+      if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] through path: input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
+      if (baseSolid === undefined) throw faijsError('E_EXTRUDE_CUT_NO_BASE', 'combine:"cut" baseFeature is not BREP', { hint: 'extrude 设置 combine:"cut" 时必须同时传 baseFeature 实体作为被切基体。' })
       const t = normalizeThroughOption(o.through)
       const inBb = getSolidBoundingBox(kernel, inputSolid)
       const baseBb = getSolidBoundingBox(kernel, baseSolid)
@@ -843,7 +850,7 @@ export const extrude = defineOp({
     if (o.upTo !== undefined) {
       const kernel = getBrepApi()
       const inputSolid = brepOf(input) as BrepHandle | undefined
-      if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] input is not BREP')
+      if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
       const solid = o.both === true
         ? extrudeSymmetricUpTo(kernel, inputSolid, o, normal)
         : o.backwardUpTo !== undefined
@@ -865,7 +872,7 @@ export const extrude = defineOp({
     if (o.backwardUpTo !== undefined) {
       const kernel = getBrepApi()
       const inputSolid = brepOf(input) as BrepHandle | undefined
-      if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] input is not BREP')
+      if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
       const solid = extrudeBidirectionalUpTo(kernel, inputSolid, o, normal)
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
       return fromBrep(solidToShape(kernel, solid), {
@@ -878,7 +885,7 @@ export const extrude = defineOp({
     if (o.both === true) {
       const kernel = getBrepApi()
       const inputSolid = brepOf(input) as BrepHandle | undefined
-      if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] both path: input is not BREP')
+      if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] both path: input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
       const half = Math.abs(o.length!) / 2
       const solid = extrudeRangeKernel(kernel, inputSolid, normal, half, half)
       const inBb = getSolidBoundingBox(kernel, inputSolid)
@@ -899,13 +906,51 @@ export const extrude = defineOp({
     const back = o.backwardLength ?? 0
     const forwardLen = signedLen > 0 ? signedLen : 0
     const backwardLen = back + (signedLen < 0 ? -signedLen : 0)
+    // 长度形态收尾（diagnose + 链根建表）：所有分支共用；async 分支在入口上下文中调用。
+    const finishLengthResult = (result: Shape): Shape => {
+      // diagnose: report the resolved frame/range for the length path.
+      try {
+        const k = getBrepApi()
+        const faceH = brepOf(input) as BrepHandle | undefined
+        if (faceH !== undefined) {
+          const bb = getSolidBoundingBox(k, faceH)
+          const c: [number, number, number] = [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2, (bb.min[2] + bb.max[2]) / 2]
+          const t0 = c[0] * normal.x + c[1] * normal.y + c[2] * normal.z
+          reportExtrudeFrame(o, normal, {
+            from: t0 - backwardLen,
+            to: t0 + forwardLen,
+            forward: forwardLen,
+            backward: backwardLen,
+          }, c)
+        }
+      } catch { /* diagnostics best-effort */ }
+      // E3 后续：委托路径同样要建链根表（投影只给几何，命名是 faijs 语义）。
+      // E3-b（2026-09-23，同 revolve 修法）：不能对投影产物再走一次 fromBrep——
+      // 同语句 registeredStmtId 去重会吞掉第二次登记（part 键保持空表，下游
+      // fillet/chamfer 的 edgeRef 报 `input shape has no role table`）。改经
+      // runtimeLineage.recordOutput 落语句键表 + part 键权威位。
+      // D12（2026-09-24）：取内核走 getBrepApi；引擎未初始化 → 跳过建表（纯 mesh 结果）。
+      let kernel: BrepEngineApi | null = null
+      try { kernel = getBrepApi() } catch { /* no engine -> skip role table */ }
+      const solid = kernel ? (brepOf(result) as BrepHandle | undefined) : undefined
+      // D13（2026-10-15）：solid 是 brepkit 0 基句柄，0 是合法实体句柄（首个实体恰为 0）。
+      // 必须用 `!== undefined` 判定存在性，禁止真值判断（真值判断在「草图拉伸为首个
+      // 实体语句」时跳过登记，下游 fillet/chamfer 的 edgeRef 报 nameless shape）。
+      if (kernel && solid !== undefined) {
+        const origin = String(getCurrentStmt()?.id ?? '')
+        const table = new Map([[origin, extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]])
+        const part = getCurrentStmt()?.outputs?.[0]
+        runtimeLineage.recordOutput(origin as never, table, solid as never, part as never)
+      }
+      return result
+    }
     let result: Shape
     // 双向（backwardLength > 0 或负 length）：面先沿 −normal·backwardLen 平移，
     // 再沿 normal·(forwardLen+backwardLen) 拉伸。统一走内核 translate + extrude。
     if (backwardLen > 0) {
       const kernel = getBrepApi()
       const faceHandle = brepOf(input) as BrepHandle | undefined
-      if (faceHandle === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] bidirectional path: input is not BREP')
+      if (faceHandle === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] bidirectional path: input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
       const solid = extrudeRangeKernel(kernel, faceHandle, normal, forwardLen, backwardLen)
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
       result = wrapExtrudedSolid(kernel, solid, normal)
@@ -942,60 +987,29 @@ export const extrude = defineOp({
           evolutionSource: { hash: decoded.hash, edges: decoded.edges, caps: decoded.caps },
         })
       } else if (engineId === 'brepkit') {
-        if (profileHandle === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] brepkit path: input is not BREP')
+        if (profileHandle === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] brepkit path: input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
         const solid = kernel.extrude(profileHandle, v[0]!, v[1]!, v[2]!)
         if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
         result = fromBrep(solidToShape(kernel, solid), { solid })
       } else {
-        result = (await (projectedExtrude(input, v))) as Shape
-        if (o.combine === 'cut') {
-          const k = getBrepApi()
-          const cutter = brepOf(result) as BrepHandle | undefined
-          if (cutter === undefined) throw faijsError('E_EXTRUDE_CUT_NO_BASE', 'extruded cutter has no BREP handle')
-          return cutFromBase(k, cutter, o.baseFeature!)
-        }
-        {
-          const k = getBrepApi()
-          const outHandle = brepOf(result) as BrepHandle | undefined
-          if (outHandle !== undefined) assertNonZeroSolidCount(k, 'extrude', outHandle, { stage: 'extrude-result' })
-        }
+        const projected = (await (projectedExtrude(input, v))) as Shape
+        return inEntryCtx(() => {
+          if (o.combine === 'cut') {
+            const k = getBrepApi()
+            const cutter = brepOf(projected) as BrepHandle | undefined
+            if (cutter === undefined) throw faijsError('E_EXTRUDE_CUT_NO_BASE', 'extruded cutter has no BREP handle', { hint: 'extrude 设置 combine:"cut" 时必须同时传 baseFeature 实体作为被切基体。' })
+            return cutFromBase(k, cutter, o.baseFeature!)
+          }
+          {
+            const k = getBrepApi()
+            const outHandle = brepOf(projected) as BrepHandle | undefined
+            if (outHandle !== undefined) assertNonZeroSolidCount(k, 'extrude', outHandle, { stage: 'extrude-result' })
+          }
+          return finishLengthResult(projected)
+        })
       }
     }
-    // diagnose: report the resolved frame/range for the length path.
-    try {
-      const k = getBrepApi()
-      const faceH = brepOf(input) as BrepHandle | undefined
-      if (faceH !== undefined) {
-        const bb = getSolidBoundingBox(k, faceH)
-        const c: [number, number, number] = [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2, (bb.min[2] + bb.max[2]) / 2]
-        const t0 = c[0] * normal.x + c[1] * normal.y + c[2] * normal.z
-        reportExtrudeFrame(o, normal, {
-          from: t0 - backwardLen,
-          to: t0 + forwardLen,
-          forward: forwardLen,
-          backward: backwardLen,
-        }, c)
-      }
-    } catch { /* diagnostics best-effort */ }
-    // E3 后续：委托路径同样要建链根表（投影只给几何，命名是 faijs 语义）。
-    // E3-b（2026-09-23，同 revolve 修法）：不能对投影产物再走一次 fromBrep——
-    // 同语句 registeredStmtId 去重会吞掉第二次登记（part 键保持空表，下游
-    // fillet/chamfer 的 edgeRef 报 `input shape has no role table`）。改经
-    // runtimeLineage.recordOutput 落语句键表 + part 键权威位。
-    // D12（2026-09-24）：取内核走 getBrepApi；引擎未初始化 → 跳过建表（纯 mesh 结果）。
-    let kernel: BrepEngineApi | null = null
-    try { kernel = getBrepApi() } catch { /* no engine -> skip role table */ }
-    const solid = kernel ? (brepOf(result) as BrepHandle | undefined) : undefined
-    // D13（2026-10-15）：solid 是 brepkit 0 基句柄，0 是合法实体句柄（首个实体恰为 0）。
-    // 必须用 `!== undefined` 判定存在性，禁止真值判断（真值判断在「草图拉伸为首个
-    // 实体语句」时跳过登记，下游 fillet/chamfer 的 edgeRef 报 nameless shape）。
-    if (kernel && solid !== undefined) {
-      const origin = String(getCurrentStmt()?.id ?? '')
-      const table = new Map([[origin, extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]])
-      const part = getCurrentStmt()?.outputs?.[0]
-      runtimeLineage.recordOutput(origin as never, table, solid as never, part as never)
-    }
-    return result
+    return finishLengthResult(result)
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'wall', index: 0 }] } } as Provenance,
 

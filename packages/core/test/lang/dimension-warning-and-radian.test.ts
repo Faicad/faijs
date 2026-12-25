@@ -47,7 +47,7 @@ describe('裸数字：全部警告、不阻断', () => {
 describe('PI 常量：按弧度解释（默认基准即弧度）', () => {
   const CODE = [
     'let b = cad.box(20 * MM, 10 * MM, 5 * MM)',
-    'let r = cad.rotate_euler(b, { angles: [0, 0, Math.PI / 2] })',
+    'let r = cad.rotate(b, Math.PI / 2, { axis: [0,0,1] })',
   ].join('\n')
 
   it('角度槽里的 Math.PI 算式不报警告且不再登记 radianWraps', () => {

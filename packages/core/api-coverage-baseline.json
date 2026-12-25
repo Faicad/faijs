@@ -759,12 +759,6 @@
       ]
     },
     {
-      "name": "scale3d",
-      "missing": [
-        "center"
-      ]
-    },
-    {
       "name": "scanAst",
       "missing": [
         "defaultNs",

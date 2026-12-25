@@ -165,8 +165,8 @@ export function shouldApplyPappusGuard(opts?: SweepRawOptions): boolean {
 }
 
 function sweepRawBrep(profile: Shape, spine: Shape, opts?: SweepRawOptions): Shape {
-  if (!profile) throw faijsError('E_SWEEP_NO_PROFILE', 'sweep requires a profile (section) shape')
-  if (!spine) throw faijsError('E_SWEEP_NO_SPINE', 'sweep requires a spine (path) shape')
+  if (!profile) throw faijsError('E_SWEEP_NO_PROFILE', 'sweep requires a profile (section) shape', { hint: 'sweep 需要 profile（截面）形状参数。' })
+  if (!spine) throw faijsError('E_SWEEP_NO_SPINE', 'sweep requires a spine (path) shape', { hint: 'sweep 需要 spine（中心线路径）形状参数。' })
   if (!hasBrep(profile)) throw faijsError('E_SWEEP_NO_BREP', 'sweep profile has no BREP handle', { hint: 'pass a wire or face section built by cad.profile / cad.circleArc' })
   if (!hasBrep(spine)) throw faijsError('E_SWEEP_NO_BREP', 'sweep spine has no BREP handle', { hint: 'pass a wire built by cad.wire / cad.line / cad.circleArc' })
   // 截面：wire 直用；面取全部环（外环 + 孔环）。脊柱只取单环 wire。

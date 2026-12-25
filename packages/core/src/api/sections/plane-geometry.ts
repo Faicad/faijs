@@ -47,7 +47,7 @@ function cross3(a: Vec3, b: Vec3): Vec3 {
  */
 export function planeBasisOf(normal: Vec3): PlaneBasis {
   const len = norm3(normal)
-  if (!Number.isFinite(len) || len === 0) throw faijsError('E_SECTIONS_BAD_VEC', 'normal must be a non-zero [x,y,z]')
+  if (!Number.isFinite(len) || len === 0) throw faijsError('E_SECTIONS_BAD_VEC', 'normal must be a non-zero [x,y,z]', { hint: '截面/平面法向必须是非零 [x, y, z] 有限向量。' })
   const n: Vec3 = [normal[0] / len, normal[1] / len, normal[2] / len]
   const ref: Vec3 = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]
   const d = ref[0] * n[0] + ref[1] * n[1] + ref[2] * n[2]

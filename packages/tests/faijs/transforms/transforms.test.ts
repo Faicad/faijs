@@ -1,5 +1,5 @@
 /**
- * Transforms .faijs tests — test transform ops (translate, rotate_euler, scale3d)
+ * Transforms .faijs tests — test transform ops (translate, rotate, scale)
  *
  * For each .faijs file in test/faijs/transforms/:
  * 1. Analyze with analyzeCode (syntax check + statement summary)

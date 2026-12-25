@@ -44,7 +44,7 @@ describe('loft rules and diagnostics', () => {
     expect(rAligned.failedAt).toBeUndefined()
     const twisted = (opts: string) => {
       const a = `cad.wire(${RECT_A}, { closed: true })`
-      const b = `cad.translate(cad.rotate_euler(cad.wire(${RECT_A}, { closed: true }), { angles: [0, 0, DEGREE(45)] }), [0, 0, 10])`
+      const b = `cad.translate(cad.rotate(cad.wire(${RECT_A}, { closed: true }), DEGREE(45), { axis: [0,0,1] }), [0, 0, 10])`
       return `let s0 = ${a}\nlet s1 = ${b}\nlet p = cad.loft([s0, s1]${opts})`
     }
     const rDefault = await run(twisted(''))

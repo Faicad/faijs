@@ -41,7 +41,7 @@ const PAIRED_TYPES = new Set([
 ])
 
 function fail(path: string, expected: string, got: unknown): never {
-  throw new FaijsError('E_ASSEMBLY_VALIDATE_TYPE', `[assembly] ${path}: expected ${expected}, got ${JSON.stringify(got)}`)
+  throw new FaijsError('E_ASSEMBLY_VALIDATE_TYPE', `[assembly] ${path}: expected ${expected}, got ${JSON.stringify(got)}`, { hint: '装配字段类型不符合预期：检查字段名与类型定义。' })
 }
 
 /** V3 类比：有限数 vec3（world/worldDir 用）。 */
@@ -66,7 +66,7 @@ function checkEntityRef(ref: unknown, path: string, memberNames: string[]): void
   if (!memberNames.includes(r.part)) {
     throw new FaijsError('E_ASSEMBLY_UNKNOWN_PART',
       `[assembly] ${path}.part: "${r.part}" is not a member; members: [${memberNames.join(', ')}]`,
-    )
+    { hint: '装配约束引用了不存在的成员名：核对成员变量名拼写，或先将其加入 assembly。' })
   }
   const present = (['face', 'edge', 'point', 'faceIndex'] as const).filter(
     (k) => k in r && r[k] !== undefined,
@@ -111,7 +111,7 @@ function checkOne(raw: unknown, i: number, memberNames: string[]): void {
   if (typeof type !== 'string' || !(ASSEMBLY_CONSTRAINT_TYPES as readonly string[]).includes(type)) {
     throw new FaijsError('E_ASSEMBLY_UNKNOWN_CONSTRAINT_TYPE',
       `[assembly] ${path}.type: unknown constraint type ${JSON.stringify(type)}, expected one of ${ASSEMBLY_CONSTRAINT_TYPES.join(' | ')}`,
-    )
+    { hint: '装配约束 type 不受支持；使用文档列出的约束类型（mate/align/fixed 等）。' })
   }
 
   // V6：face_mate 先归一化再走通用校验
@@ -128,7 +128,7 @@ function checkOne(raw: unknown, i: number, memberNames: string[]): void {
     if (!memberNames.includes(c.part)) {
       throw new FaijsError('E_ASSEMBLY_UNKNOWN_PART',
         `[assembly] ${path}.part: "${c.part}" is not a member; members: [${memberNames.join(', ')}]`,
-      )
+      { hint: '装配约束引用了不存在的成员名：核对成员变量名拼写，或先将其加入 assembly。' })
     }
     return
   }
@@ -146,7 +146,7 @@ function checkOne(raw: unknown, i: number, memberNames: string[]): void {
     if (!memberNames.includes(c.part)) {
       throw new FaijsError('E_ASSEMBLY_UNKNOWN_PART',
         `[assembly] ${path}.part: "${c.part}" is not a member; members: [${memberNames.join(', ')}]`,
-      )
+      { hint: '装配约束引用了不存在的成员名：核对成员变量名拼写，或先将其加入 assembly。' })
     }
     return
   }

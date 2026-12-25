@@ -13,7 +13,7 @@ English | [中文](ops-api-inventory.zh.md)
 > - ❌ = 接口错误，**禁止使用**，等重做
 > - 🚫 = **已废弃（deprecated）**，勿在新代码中使用
 >
-> 🚫 标记的 op 已**废弃（deprecated）**，新代码禁用，且**不参与任何对拍矩阵**：平台旧名（如 `surface` / `approximatePoints` 等）与旧变换别名（如 `rotate_euler` / `scale3d`）已有替代 op，按说明迁移；编辑器兼容项（`fai_*` / `copy` / `text` / `svgExtrude` / `dxfExtrude` 等）待 `../3d_editor` 迁移完成后从 faijs 删除。保留的编辑器 op 不标 🚫（如 `fai_drill_tapper` / `group` / `assembly` / `load`）。
+> 🚫 标记的 op 已**废弃（deprecated）**，新代码禁用，且**不参与任何对拍矩阵**：平台旧名（如 `surface` / `approximatePoints` 等）已有替代 op，按说明迁移；编辑器兼容项（`fai_*` / `copy` / `text` / `svgExtrude` / `dxfExtrude` 等）待 `../3d_editor` 迁移完成后从 faijs 删除。保留的编辑器 op 不标 🚫（如 `fai_drill_tapper` / `group` / `assembly` / `load`）。
 >
 > 相关文档：`docs/language-design.md`（语言与执行契约）、`docs/api-contract.md`（语句层内部契约）。
 
@@ -29,7 +29,7 @@ faijs 的 API 分三个面，消费者和形态各不同：
 | ② cad 脚本面 | `.faijs`（UI / AI 生成代码） | `cad.*` 对象参数；语句边界 `Result` unwrap（err → 语句失败）；产物 = faijs `Shape`（mesh 载荷 + BREP 槽） | `cad` 命名空间（经门面 `createRuntime` 注入） |
 | ③ 库边界面 | `registerLib` 注册的第三方库导出函数 | 库作者写纯 brepjs 代码；入口 `Shape` 原样直传，出口 `Solid` → 收养，`Result` 原样传递 | `runtime.registerLib(binding, ns, { autoLift: true })` |
 
-**参数双形态（D11）**：① TS 面与 ② 脚本面是同一批函数，位置 / 对象两种形态都可用。明显可区分的参数用单名（如 `box`），人类看来不明显的用两个名字（如 `rotate_euler`）。
+**参数双形态（D11）**：① TS 面与 ② 脚本面是同一批函数，位置 / 对象两种形态都可用。明显可区分的参数用单名（如 `box`），人类看来不明显的用两个名字（如 `locations` / `at`）。
 
 > 下方 § 3–§ 8 的逐 op 手册仅覆盖 ② 脚本面（`cad.*` 函数）。① TS 兼容面的符号清单见 `packages/core/src/api/brepjs-compat/index.ts`；③ 库边界面的使用方法见 `docs/library-dev-guide.md`。
 
@@ -1474,7 +1474,7 @@ const p = cad.place(part0, { rotation: [0, 0, Math.sin(Math.PI/4), Math.cos(Math
 
 ### 4.6 `rotate` ✅
 
-faijs rotate 已更名 rotate_euler（faijs 面只导出 rotate_euler），上游轴角 rotate 空出 → brep-op 进脚本面（§5.1 D-ROTATE / §4.7）。⚠️ cad.rotate 是 brep-only（compatOp 契约：mesh 模式/断链抛错，从不回退），3d_editor UI 不得暴露；将来暴露前必须先补 mesh 实现。
+faijs 轴角旋转入口 rotate → brep-op 进脚本面。⚠️ cad.rotate 是 brep-only（compatOp 契约：mesh 模式/断链抛错，从不回退），3d_editor UI 不得暴露；将来暴露前必须先补 mesh 实现。
 
 ```js
 rotate(shape: Shape, angle: number, options?: { at?, axis? }): Shape
@@ -1494,24 +1494,7 @@ rotate(shape: Shape, angle: number, options?: { at?, axis? }): Shape
 >
 > 参数量纲：`angle`→`angle`。
 
-### 4.7 `rotate_euler` ✅ 🚫
-
-绕轴旋转几何体。angles 为欧拉角（弧度，XYZ 顺序）。
-
-> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容 op，待删除）：请改用 `cad.rotate` 分轴组合，或 `cad.applyMatrix` 合成旋转矩阵（含 pivot）；`../3d_editor` 迁移完即可删除。
-
-```js
-const p2 = cad.rotate_euler(part0, { angles: [0, 0, DEGREE(45)] })
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `angles` | `[x,y,z]` | ✅ | — | 欧拉角（弧度，XYZ 顺序） |
-| `pivot` | `[x,y,z]` |  | 原点 | 旋转中心 |
-
-**同步**。Shape 旋转后的几何。
-
-### 4.8 `scale` ✅
+### 4.7 `scale` ✅
 
 缩放几何体（正式入口）。`factor` 可以是： - 正标量：等比缩放； - 正 vec3 `[sx, sy, sz]`：三轴独立缩放；三分量精确相等时按等比路径执行； - 对象形态 `{ factor, center }` 与尾参 `{ center }` 均支持。 `center` 为不动点（缺省原点）；不支持负因子（反射请用 `cad.mirror`）。
 
@@ -1528,24 +1511,7 @@ const p3 = cad.scale(part0, { factor: 2, center: [10, 0, 0] })
 
 **同步**。Shape 缩放后的几何。
 
-### 4.9 `scale3d` ✅ 🚫
-
-兼容别名：三轴缩放。新代码请用 `cad.scale(p, [x,y,z], { center })`。 `factor` 定死 vec3；等比标量请用 `scale(p, s)`。
-
-> 🚫 **已废弃（deprecated）**：已废弃（兼容别名）：请改用 `cad.scale(shape, [x, y, z], { center })`；`../3d_editor` 迁移完即可删除。
-
-```js
-const p4 = cad.scale3d(part0, { factor: [2, 1, 1] })
-```
-
-| 参数 | 类型 | 必填 | 默认 | 说明 |
-|---|---|---|---|---|
-| `factor` | `[x,y,z]` | ✅ | — | 三轴缩放系数（均 > 0） |
-| `center` | `[x,y,z]` |  | [0,0,0]（原点） | 缩放不动点 |
-
-**同步**。Shape 缩放后的几何。
-
-### 4.10 `translate` ✅
+### 4.8 `translate` ✅
 
 纯平移几何体（不改旋转/缩放）。`offset` 为平移向量（mm）；支持向量简写、 对象形态 `{ offset }` 与三分量位置形态 `translate(p, x, y, z)`。
 
@@ -2240,7 +2206,7 @@ const p = cad.rectangularPattern(part0, { xDir: [1,0,0], xCount: 3, xSpacing: 20
 
 ### 5.30 `revolve` ✅
 
-旋转成形：把平面轮廓绕轴旋转（兼容生成投影签名）。 **硬约束（实测，2026-11-14）**：截面平面必须**包含**旋转轴。轴垂直于截面平面时 轮廓只是在自身平面里打转，永远扫不出体积——产物 volume=0、包围盒某向厚度=0， 而 `shapeType` 仍报 `'solid'`（所以类型判断抓不住）。此时抛 `E_REVOLVE_ZERO_THICKNESS`。 对照（同一台机器、同一内核）： - 截面在 **XZ**、绕 **Z** 转 182° → volume 7466.74（Pappus 精确值）； - 截面在 **XZ**、绕 **Z** 转 2π → volume 14769.37； - 截面在 **XY**、绕 **Z** 转任何角度 → volume 0（退化）。 `cad.profile({ contours, plane: 'XZ' })` 可在含轴平面构面（法向 -Y），也可用 `cad.rotate_euler(profile, { angles: [DEGREE(90), 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。 起始相位：θ 自 +Y 轴向 +Z 量（与 STEP `AXIS2_PLACEMENT_3D` 的 `atan2(z,y)` 同口径）， 起始母线位于 θ=90°。 **角度单位（2026-12-18 裁定）**：`angle` 是**弧度**，缺省 `2π`。 `|angle| > 2π` 抛 `E_ANGLE_OUT_OF_RANGE`（多整周对 OCCT 无意义）。
+旋转成形：把平面轮廓绕轴旋转（兼容生成投影签名）。 **硬约束（实测，2026-11-14）**：截面平面必须**包含**旋转轴。轴垂直于截面平面时 轮廓只是在自身平面里打转，永远扫不出体积——产物 volume=0、包围盒某向厚度=0， 而 `shapeType` 仍报 `'solid'`（所以类型判断抓不住）。此时抛 `E_REVOLVE_ZERO_THICKNESS`。 对照（同一台机器、同一内核）： - 截面在 **XZ**、绕 **Z** 转 182° → volume 7466.74（Pappus 精确值）； - 截面在 **XZ**、绕 **Z** 转 2π → volume 14769.37； - 截面在 **XY**、绕 **Z** 转任何角度 → volume 0（退化）。 `cad.profile({ contours, plane: 'XZ' })` 可在含轴平面构面（法向 -Y），也可用 `cad.rotate(profile, DEGREE(90), { axis: [1, 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。 起始相位：θ 自 +Y 轴向 +Z 量（与 STEP `AXIS2_PLACEMENT_3D` 的 `atan2(z,y)` 同口径）， 起始母线位于 θ=90°。 **角度单位（2026-12-18 裁定）**：`angle` 是**弧度**，缺省 `2π`。 `|angle| > 2π` 抛 `E_ANGLE_OUT_OF_RANGE`（多整周对 OCCT 无意义）。
 
 ```js
 const p1 = cad.revolve(part0, { axis: [0, 0, 1], axisPoint: [0, 0, 0], angle: DEGREE(90) })
@@ -4345,7 +4311,7 @@ const svg = cad.toSVG(box, 'iso')
 布尔: commonCells
 导出: export3mf / exportBrep / exportStep / exportStepInfo / exportStl
 视图: toMultiviewPNG / toMultiviewSVG / toPNG / toSVG
-废弃（勿用，新代码禁用，不参与对拍）: approximatePoints、interpolateWithTangents、filletVariable、surface、rotate_euler、scale3d、copy、dxfExtrude、fai_drill、fai_extrude、fai_split、svgExtrude、text
+废弃（勿用，新代码禁用，不参与对拍）: approximatePoints、interpolateWithTangents、filletVariable、surface、copy、dxfExtrude、fai_drill、fai_extrude、fai_split、svgExtrude、text
 ```
 
 ---
@@ -4443,9 +4409,7 @@ BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**�
 | `revolve` | 构造语义 | `top`、`bottom`、`wall:0` |  |
 | `roof` | 内核历史 | `gen:roof:<i>` |  |
 | `rotate` | 内核历史 | `gen:rotate:<i>` |  |
-| `rotate_euler` | 内核历史 | `gen:rotate_euler:<i>` |  |
 | `scale` | 内核历史 | `gen:scale:<i>` |  |
-| `scale3d` | 内核历史 | `gen:scale3d:<i>` |  |
 | `screw` | 构造语义 | —（不造新面） |  |
 | `sectionByPlane` | 未建模 | —（不造新面） | section output (curves or a planar face) has no face role vocabulary |
 | `sew` | 内核历史 | `gen:sew:<i>` |  |

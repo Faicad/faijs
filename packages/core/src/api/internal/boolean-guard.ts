@@ -791,7 +791,7 @@ export function assertBooleanGuard(op: string, report: BooleanGuardReport): neve
     )
   }
   if (report.ok) {
-    throw faijsError('E_BOOLEAN_GUARD_INTERNAL', `assertBooleanGuard called on a passing report (${op})`)
+    throw faijsError('E_BOOLEAN_GUARD_INTERNAL', `assertBooleanGuard called on a passing report (${op})`, { hint: '内部布尔守卫调用错误：assertBooleanGuard 只应对未通过检查的报告调用；请报告此问题而不是绕过。' })
   }
   throw new OpError(
     op,

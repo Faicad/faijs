@@ -76,7 +76,7 @@ function planDelta(shape: Shape, plan: AlignPlan): [number, number, number] {
     throw new FaijsError('E_ALIGNTO_BAD_SPEC',
       'E_ALIGNTO_BAD_SPEC: alignTo(shape, plan) — plan must be an object like ' +
         `{ z: ['min', 0] }. Got ${JSON.stringify(plan)}.`,
-    )
+    { hint: 'alignTo 的 plan 必须形如 { z: ["min", 0] }：每个轴传 [anchor, target]，anchor 为 min/center/max。' })
   }
   const keys = Object.keys(plan)
   const unknown = keys.filter((k) => !(AXES as readonly string[]).includes(k))
@@ -84,10 +84,10 @@ function planDelta(shape: Shape, plan: AlignPlan): [number, number, number] {
     throw new FaijsError('E_ALIGNTO_BAD_AXIS',
       `E_ALIGNTO_BAD_AXIS: unknown axis ${unknown.map((k) => `\`${k}\``).join(', ')} — ` +
         'alignTo accepts only x / y / z.',
-    )
+    { hint: 'alignTo 的轴名必须是 x/y/z；检查 plan 的键名拼写。' })
   }
   if (keys.length === 0) {
-    throw faijsError('E_ALIGNTO_EMPTY', 'alignTo got an empty plan — give at least one axis ({ z: [\'min\', 0] }).')
+    throw faijsError('E_ALIGNTO_EMPTY', 'alignTo got an empty plan — give at least one axis ({ z: [\'min\', 0] }).', { hint: 'alignTo 的 plan 不能为空：至少给一个轴的对齐目标，例如 { z: ["min", 0] }。' })
   }
   const bbox = shapeBoundingBox(shape)
   const delta: [number, number, number] = [0, 0, 0]
@@ -98,20 +98,20 @@ function planDelta(shape: Shape, plan: AlignPlan): [number, number, number] {
       throw new FaijsError('E_ALIGNTO_BAD_SPEC',
         `E_ALIGNTO_BAD_SPEC: \`${axis}\` must be [anchor, target] — e.g. ['min', 0]. ` +
           `Got ${JSON.stringify(spec)}.`,
-      )
+      { hint: 'alignTo 的 plan 必须形如 { z: ["min", 0] }：每个轴传 [anchor, target]，anchor 为 min/center/max。' })
     }
     const [anchor, target] = spec as readonly [unknown, unknown]
     if (typeof anchor !== 'string' || !(ANCHORS as readonly string[]).includes(anchor)) {
       throw new FaijsError('E_ALIGNTO_BAD_ANCHOR',
         `E_ALIGNTO_BAD_ANCHOR: \`${axis}\` anchor must be 'min' | 'center' | 'max'. ` +
           `Got ${JSON.stringify(anchor)}.`,
-      )
+      { hint: 'alignTo 的 anchor 只能是 "min" | "center" | "max"。' })
     }
     if (typeof target !== 'number' || !Number.isFinite(target)) {
       throw new FaijsError('E_ALIGNTO_BAD_TARGET',
         `E_ALIGNTO_BAD_TARGET: \`${axis}\` target must be a finite number (mm). ` +
           `Got ${JSON.stringify(target)}.`,
-      )
+      { hint: 'alignTo 的 target 必须是有限毫米数。' })
     }
     const i = axis === 'x' ? 0 : axis === 'y' ? 1 : 2
     delta[i] = target - anchorValue(bbox, axis, anchor as AlignAnchor)
@@ -122,7 +122,7 @@ function planDelta(shape: Shape, plan: AlignPlan): [number, number, number] {
 /** BREP 路径：内核 L1 平移（`brep/engine/primitives.ts` 的 `translate`）。 */
 function translateBrep(shape: Shape, delta: [number, number, number]): Shape {
   const h = brepOf(shape) as BrepHandle | undefined
-  if (h === undefined) throw faijsError('E_ALIGNTO_NO_INPUT', 'alignTo requires a shape')
+  if (h === undefined) throw faijsError('E_ALIGNTO_NO_INPUT', 'alignTo requires a shape', { hint: 'alignTo 需要传入有效形状作为对齐输入。' })
   const handle = getBrepApi().translate(h, delta[0], delta[1], delta[2]) as unknown as BrepHandle
   return fromBrep(solidToShape(getBrepApi(), handle), { solid: handle })
 }
@@ -156,7 +156,7 @@ function translateMesh(shape: Shape, delta: [number, number, number]): Shape {
 export const alignTo = defineOp({
   name: 'alignTo',
   brep(input: Shape, plan: AlignPlan) {
-    if (!input) throw faijsError('E_ALIGNTO_NO_INPUT', 'alignTo requires an input shape')
+    if (!input) throw faijsError('E_ALIGNTO_NO_INPUT', 'alignTo requires an input shape', { hint: 'alignTo 需要传入有效形状作为对齐输入。' })
     const delta = planDelta(input, plan)
     const out = hasBrep(input)
       ? translateBrep(input, delta)

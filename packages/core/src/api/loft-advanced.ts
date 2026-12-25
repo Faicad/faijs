@@ -52,7 +52,7 @@ function toVec3(p: LoftAdvancedOptions['startPoint']): [number, number, number] 
 /** BREP 路径：按序蒙皮各截面（wire 视图 → occt-wasm 直连 → fromBrep 收养）。 */
 function loftAdvancedBrep(sections: Shape[], opts?: LoftAdvancedOptions): Shape {
   if (!Array.isArray(sections) || sections.length === 0) {
-    throw faijsError('E_LOFT_NO_SECTIONS', 'loft requires a non-empty array of section shapes')
+    throw faijsError('E_LOFT_NO_SECTIONS', 'loft requires a non-empty array of section shapes', { hint: 'loft 需要非空的截面形状数组（至少两个截面）。' })
   }
   // 每截面：wire 直用；面取外环（孔环不参与放样）。
   const wireViews = sections.map((s) => toProfileWireView(s))
@@ -79,7 +79,7 @@ function loftAdvancedBrep(sections: Shape[], opts?: LoftAdvancedOptions): Shape 
     return fromBrep(solidToShape(kernel, h as BrepHandle), { solid: h as BrepHandle })
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    throw new FaijsError("E_LOFT_FAILED", `E_LOFT_FAILED: loft failed${formatLoftSectionFailure(analysis)}: ${raw}`, { cause: e })
+    throw new FaijsError("E_LOFT_FAILED", `E_LOFT_FAILED: loft failed${formatLoftSectionFailure(analysis)}: ${raw}`, { hint: 'loft 失败：检查各截面点数/绕向是否一致、是否位于不同平行平面，必要时简化截面。', cause: e })
   } finally {
     // 面→外环产出的 wire 是 arena 新句柄（曲线借用不 release）
     for (const w of wireViews) {

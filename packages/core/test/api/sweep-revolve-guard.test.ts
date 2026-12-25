@@ -81,7 +81,7 @@ const RECT_XZ =
   `{"kind":"line","x1":10,"y1":0,"x2":10,"y2":20},` +
   `{"kind":"line","x1":10,"y1":20,"x2":0,"y2":20},` +
   `{"kind":"line","x1":0,"y1":20,"x2":0,"y2":0}],"closed":true}] })\n` +
-  `let part0x = cad.rotate_euler(part0, { angles: [90 * DEGREE, 0 * DEGREE, 0 * DEGREE] })\n`
+  `let part0x = cad.rotate(part0, DEGREE(90), { axis: [1,0,0] })\n`
 
 /** R10、90° 圆弧的 16 段折线（起点原点、起始切向 +Z）。 */
 function polylineArc(segments: number): string {

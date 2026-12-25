@@ -50,12 +50,12 @@ export interface HelixOptions {
 function helixBrep(opts: HelixOptions): Shape {
   assertObject(opts, 'opts')
   const { radius, pitch, turns } = opts
-  if (!(radius > 0)) throw faijsError('E_HELIX_BAD_RADIUS', 'radius must be > 0')
-  if (!(pitch !== 0)) throw faijsError('E_HELIX_BAD_PITCH', 'pitch must be non-zero')
-  if (!(turns > 0)) throw faijsError('E_HELIX_BAD_TURNS', 'turns must be > 0')
+  if (!(radius > 0)) throw faijsError('E_HELIX_BAD_RADIUS', 'radius must be > 0', { hint: '螺旋线的 radius 必须大于 0：请为 radius 传入正值（mm）。' })
+  if (!(pitch !== 0)) throw faijsError('E_HELIX_BAD_PITCH', 'pitch must be non-zero', { hint: '螺旋线的 pitch 不能为 0：请为 pitch 传入非零值（mm/圈；可为负表示反向）。' })
+  if (!(turns > 0)) throw faijsError('E_HELIX_BAD_TURNS', 'turns must be > 0', { hint: '螺旋线的 turns 必须大于 0：请传入正数圈数。' })
   const handed = opts.handed ?? 'right'
   if (handed !== 'right' && handed !== 'left') {
-    throw faijsError('E_HELIX_BAD_HANDED', `handed must be 'right' or 'left' (got '${String(handed)}')`)
+    throw faijsError('E_HELIX_BAD_HANDED', `handed must be 'right' or 'left' (got '${String(handed)}')`, { hint: '螺旋线的 handed 只能是 "right" 或 "left"：请传入正确的旋向字符串。' })
   }
   const axis = opts.axis ?? [0, 0, 1]
   const origin = opts.origin ?? [0, 0, 0]

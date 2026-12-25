@@ -120,9 +120,9 @@ let p3 = p2.cut(cad.cylinder(4, 30))                 // through hole
 | Grid pattern | `cad.gridPattern(p, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)` |
 | Translate (pure translation) | `cad.translate(p, [10, 0, 0])` (also `{ offset }` / `(dx, dy, dz)`) |
 | Rotate (axis-angle) | `cad.rotate(p, DEGREE(30), { axis: [0, 0, 1], at: [0, 0, 0] })` — the angle is the second positional argument (radians) |
-| Rotate (Euler / arbitrary orientation) | Compose per-axis `cad.rotate` calls (X/Y/Z once each), or `cad.place(p, { rotation: [x,y,z,w], position })` with a quaternion; legacy `rotate_euler` is deprecated |
+| Rotate (Euler / arbitrary orientation) | Compose per-axis `cad.rotate` calls (X/Y/Z once each), or `cad.place(p, { rotation: [x,y,z,w], position })` with a quaternion |
 | Place (rigid rotation + translation) | `cad.place(p, { rotation: [x,y,z,w], position: [10, 0, 0] })` — rotate about local origin, then translate; no scale |
-| Scale (pure scaling) | `cad.scale(p, 2)` (uniform) or `cad.scale(p, [2, 1.5, 0.5], { center: [0, 0, 0] })`; `[s,s,s]` is equivalent to scalar; legacy `scale3d` is a deprecated alias |
+| Scale (pure scaling) | `cad.scale(p, 2)` (uniform) or `cad.scale(p, [2, 1.5, 0.5], { center: [0, 0, 0] })`; `[s,s,s]` is equivalent to scalar |
 | Full affine transform | `cad.applyMatrix(p, matrix)` — translate + rotate + scale + shear fallback |
 | Mirror | `cad.mirror(p, { normal: [1, 0, 0], at: [0, 0, 0] })` (`at` is a point on the mirror plane, origin by default) |
 | Mirror into one body | `cad.mirrorJoin(p, { normal: [1, 0, 0] })` |

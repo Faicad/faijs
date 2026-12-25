@@ -44,7 +44,7 @@ export function angleBetweenNormals(dotN: number): number {
  */
 export function chamferAngleFromDistances(dF: number, dO: number, betaRad: number): number {
   if (betaRad >= Math.PI - 1e-9) {
-    throw faijsError('E_CHAMFER_REFLEX_EDGE', 'reflex (inner) edges are not supported in V1')
+    throw faijsError('E_CHAMFER_REFLEX_EDGE', 'reflex (inner) edges are not supported in V1', { hint: '不支持内凹（反角）边的倒角：请改选外凸边或改用其他倒角参数。' })
   }
   const sinB = Math.sin(betaRad)
   const cosB = Math.cos(betaRad)

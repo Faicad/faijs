@@ -80,7 +80,7 @@ export function solveAssembly(
     if (!name) {
       throw new FaijsError('E_ASSEMBLY_MEMBER_EMPTY_NAME',
         `[assembly] member at index ${i} has an empty name — members are referenced by variable name in constraints`,
-      )
+      { hint: '装配成员必须有非空变量名：先 let part = ... 命名再放入 assembly，关节/约束按成员名引用。' })
     }
   })
 
@@ -113,7 +113,7 @@ export function solveAssembly(
     throw new FaijsError('E_ASSEMBLY_SOLVE_NOT_CONVERGED',
       `[assembly] constraint solve did not converge (dof=${result.dof}); unsupported: ` +
         (result.unsupported.length > 0 ? result.unsupported.join(', ') : '(no detail)'),
-    )
+    { hint: '装配约束未能求解收敛：检查约束是否过约束或矛盾，或补充/调整关节与 mate 关系。' })
   }
 
   // per-member 终态（L6 修复）：恒等位姿（锚定/链根）不输出，引擎不重算

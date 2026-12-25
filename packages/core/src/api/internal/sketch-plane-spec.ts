@@ -54,14 +54,14 @@ export function resolvePlane(planeSpec: PlaneSpec | string, fallbackOrigin: Vec3
   if (typeof planeSpec === 'string') return namedPlane(planeSpec, toVec3(fallbackOrigin))
   const name = planeSpec.plane ?? planeSpec.name
   if (planeSpec.plane !== undefined && planeSpec.name !== undefined && planeSpec.plane !== planeSpec.name) {
-    throw faijsError('E_PLANE_SPEC_CONFLICT', `plane spec gives both plane:"${planeSpec.plane}" and name:"${planeSpec.name}" — keep only one`)
+    throw faijsError('E_PLANE_SPEC_CONFLICT', `plane spec gives both plane:"${planeSpec.plane}" and name:"${planeSpec.name}" — keep only one`, { hint: '平面规格不要同时给 name 与 plane/normal：要么用命名平面，要么用显式 origin/normal。' })
   }
   if (name !== undefined && planeSpec.normal !== undefined) {
-    throw faijsError('E_PLANE_SPEC_CONFLICT', `plane spec mixes named plane "${name}" with explicit normal — use either { plane, origin?, offset? } or { origin, normal, xAxis? }`)
+    throw faijsError('E_PLANE_SPEC_CONFLICT', `plane spec mixes named plane "${name}" with explicit normal — use either { plane, origin?, offset? } or { origin, normal, xAxis? }`, { hint: '平面规格不要同时给 name 与 plane/normal：要么用命名平面，要么用显式 origin/normal。' })
   }
   const offset = planeSpec.offset ?? 0
   if (typeof offset !== 'number' || !Number.isFinite(offset)) {
-    throw faijsError('E_PLANE_SPEC_BAD_OFFSET', `plane offset must be a finite number (mm), got ${String(planeSpec.offset)}`)
+    throw faijsError('E_PLANE_SPEC_BAD_OFFSET', `plane offset must be a finite number (mm), got ${String(planeSpec.offset)}`, { hint: '平面的 offset 必须为有限数值（mm）：请传入有效数字偏移。' })
   }
   const baseOrigin = planeSpec.origin ?? fallbackOrigin
   let resolved: Plane

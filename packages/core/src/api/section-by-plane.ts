@@ -51,7 +51,7 @@ export interface SectionByPlaneParams {
 /** 元组 → BrepVec3 对象（同 split-by-plane：L1 向量形参是 {x,y,z} 对象）。 */
 function toVec3(v: Vec3): BrepVec3 {
   if (!Array.isArray(v) || v.length !== 3 || v.some((n) => typeof n !== 'number' || !Number.isFinite(n))) {
-    throw faijsError('E_SECTION_BY_PLANE_BAD_VEC', 'point/normal must be [x,y,z] finite numbers')
+    throw faijsError('E_SECTION_BY_PLANE_BAD_VEC', 'point/normal must be [x,y,z] finite numbers', { hint: '剖切平面参数 point/normal 必须是三个有限数字，且 normal 非零。' })
   }
   return { x: v[0], y: v[1], z: v[2] }
 }
@@ -79,8 +79,7 @@ function sectionByPlaneBrep(input: Shape, params: SectionByPlaneParams): Shape {
   const kernel = getBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
   if (solid === undefined)
-    throw faijsError('E_SECTION_BY_PLANE_NO_BREP', 'sectionByPlane input is not BREP')
-
+    throw faijsError('E_SECTION_BY_PLANE_NO_BREP', 'sectionByPlane input is not BREP', { hint: 'sectionByPlane 需要带 BREP 实体的形状：请传入 BREP 实体，而不是纯网格或空值。' })
   const pt = toVec3(point)
   const nrm = toVec3(normal)
   const as = params.as

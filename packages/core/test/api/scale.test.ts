@@ -4,7 +4,6 @@
  * 统一 `cad.scale` 契约（2026-12-25）：
  * - `scale(shape, number)` 等比；`scale(shape, [x,y,z])` 三轴；
  * - `[s,s,s]` 归一为等比路径（与标量同结果）；
- * - `scale3d` 是兼容别名，与 `scale(shape, [x,y,z])` 结果一致；
  * - 非法因子/中心返回稳定 `E_` 码，不泄漏 TypeError；
  * - 等比/三轴缩放后的 bbox、体积与解析真值一致。
  *
@@ -14,7 +13,7 @@
 import { describe, expect, it, beforeAll } from 'vitest'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import { dualOpMetaOf } from '../../src/define-op'
-import { translate, scale, scale3d } from '../../src/api/transform'
+import { translate, scale } from '../../src/api/transform'
 import { runScriptOnEngine, type EngineMetrics } from '../support/engine-parity'
 
 beforeAll(async () => {
@@ -87,20 +86,6 @@ describe('cad.scale 统一 API', () => {
     expect(m.volume).toBeCloseTo(7680, 6)
   })
 
-  it('scale3d 兼容别名与 scale(vec3) 结果一致，且仍带 deprecated 元数据', async () => {
-    const viaScale = expectOk(await runScriptOnEngine('occt', [
-      'let a = cad.box(10, 20, 30)',
-      'let part = cad.scale(a, [2, 1, 1])',
-      'part.keep()',
-    ].join('\n')))
-    const viaAlias = expectOk(await runScriptOnEngine('occt', [
-      'let a = cad.box(10, 20, 30)',
-      'let part = cad.scale3d(a, [2, 1, 1])',
-      'part.keep()',
-    ].join('\n')))
-    expectDims(viaAlias, viaScale.dims.x, viaScale.dims.y, viaScale.dims.z)
-    expect(viaAlias.volume).toBeCloseTo(viaScale.volume, 6)
-  })
 
   it('球体：等比 2 → 40×40×40；三轴 [2,1,1] → 40×20×20', async () => {
     const uniform = expectOk(await runScriptOnEngine('occt', [
@@ -120,24 +105,11 @@ describe('cad.scale 统一 API', () => {
     expect(perAxis.volume).toBeCloseTo(2 * (4 / 3) * Math.PI * 10 ** 3, 2)
   })
 
-  it('正式 API 无 deprecated 元数据，scale3d 仍保留 deprecated 并指向 scale', () => {
+  it('正式 API 无 deprecated 元数据', () => {
     expect(dualOpMetaOf(translate)?.deprecated).toBeUndefined()
     expect(dualOpMetaOf(scale)?.deprecated).toBeUndefined()
-    expect(dualOpMetaOf(scale3d)?.deprecated).toContain('cad.scale')
   })
 
-  it('scale3d(p, 2) 仍拒绝，错误码 E_SCALE3D_ARGS_FORM，提示指向 cad.scale', async () => {
-    const res = await runScriptOnEngine('occt', [
-      'let a = cad.box(10, 20, 30)',
-      'let part = cad.scale3d(a, 2)',
-      'part.keep()',
-    ].join('\n'))
-    expect(res.ok).toBe(false)
-    if (res.ok) return
-    expect(res.code).toBe('E_SCALE3D_ARGS_FORM')
-    expect(res.message).toContain('E_ARGS_FORM')
-    expect(res.message).toContain('scale')
-  })
 
   it.each([
     ['0', 'E_ARG_NOT_POSITIVE', 'cad.scale(a, 0)'],

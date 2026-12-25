@@ -70,7 +70,7 @@ export interface SectionsToJsonOptions {
  */
 export function sectionsToJson(set: SectionSet, opts?: SectionsToJsonOptions): string {
   if (!set || typeof set !== 'object' || !Array.isArray(set.levels) || !set.plane) {
-    throw faijsError('E_SECTIONS_BAD_INPUT', 'cad.sectionsToJson expects a SectionSet')
+    throw faijsError('E_SECTIONS_BAD_INPUT', 'cad.sectionsToJson expects a SectionSet', { hint: 'sections 系列函数要求传入 cad.sections(...) 返回的 SectionSet；不要传裸数组或其它对象。' })
   }
   const options = opts ?? {}
   const fields: SectionsJsonFields = options.fields ?? 'all'

@@ -28,8 +28,8 @@ beforeAll(async () => {
 /** 链式脚本：result 是可见终端，head/eye 由独立 keepHidden 声明保留为隐藏终端。
  *  （布尔 2026-10-22 起消费输入，源不再自动保留——隐藏终端改由脚本声明。）
  *
- *  ⚠️ 2026-12-18：scale3d 从 head 挪到 eye。brepkit 的 `kernel.boundingBox` 对
- *  **经 scale3d 变换过的实体**报小（球 r=10 缩 (0.9,1,1.15) 后报 z=±10.6926，实际
+ *  ⚠️ 2026-12-18：scale 从 head 挪到 eye。brepkit 的 `kernel.boundingBox` 对
+ *  **经 scale 变换过的实体**报小（球 r=10 缩 (0.9,1,1.15) 后报 z=±10.6926，实际
  *  ±11.5），于是 `subtract(head, eye)` 的结果包围盒（±11.5，正确）被后置检查判成
  *  「超出基体包围盒」。这是 brepkit（deprecated 引擎）的包围盒缺陷，与延迟物化
  *  无关；本文件要测的是 defer 语义，故让基体保持未变换（未变换实体的包围盒正确），
@@ -38,7 +38,7 @@ beforeAll(async () => {
 const CHAIN_CODE = `let head = cad.sphere({ radius: 10 * MM, segments: 64 })
 let eye = cad.sphere({ radius: 2 * MM, segments: 32 })
 eye = cad.translate(eye, { offset: [0, 0, 5 * MM] })
-eye = cad.scale3d(eye, { factor: [0.9, 1.0, 1.15] })
+eye = cad.scale(eye, { factor: [0.9, 1.0, 1.15] })
 let result = cad.subtract(head, eye)
 head.keepHidden()
 eye.keepHidden()`
@@ -150,7 +150,7 @@ describe('topoMode off：隐藏终端不物化；getCachedOutput 按需物化且
 describe('topoMode brep：全部 ctx shape（含隐藏终端/非终端）物化（拓扑为全部 shape 构建）', () => {
   it('sphere + scale + box 三个命名 shape：3 次 meshShape（隐藏终端不跳过，无兜底三角化）', async () => {
     const code = `let a = cad.sphere({ radius: 5 * MM, segments: 32 })
-let b = cad.scale3d(a, { factor: [1, 1.2, 1] })
+let b = cad.scale(a, { factor: [1, 1.2, 1] })
 let c = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0] })`
     // 与 'off'（只物化可见终端）对比：'brep' 物化全部 ctx shape——此处 a/b/c 全在 ctx，
     // 3 次；若走隐藏跳过/兜底会少于 3 或引入额外调用。

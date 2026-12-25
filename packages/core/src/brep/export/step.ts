@@ -218,7 +218,7 @@ function writeAssemblyContainer(
 ): void {
   const resolveSolid = (e: StepExportEntry): BrepHandle => {
     if (e.solid !== undefined) return e.solid
-    if (!e.mesh) throw new FaijsError('E_STEP_EXPORT_ENTRY_EMPTY', 'StepExportEntry must provide either solid or mesh')
+    if (!e.mesh) throw new FaijsError('E_STEP_EXPORT_ENTRY_EMPTY', 'StepExportEntry must provide either solid or mesh', { hint: 'STEP 导出条目必须至少提供 solid 或 mesh 之一。' })
     const s = reconstructSolidFromMesh(kernel as unknown as import('../engine/primitives').OcctBrepEngineApi, e.mesh.positions, e.mesh.indices)
     ownedHandles.push(s)
     return s
@@ -310,7 +310,7 @@ export function exportStepFromSolids(
       let solid = entry.solid
       if (solid === undefined) {
         if (!entry.mesh) {
-          throw new FaijsError('E_STEP_EXPORT_ENTRY_EMPTY', 'StepExportEntry must provide either solid or mesh')
+          throw new FaijsError('E_STEP_EXPORT_ENTRY_EMPTY', 'StepExportEntry must provide either solid or mesh', { hint: 'STEP 导出条目必须至少提供 solid 或 mesh 之一。' })
         }
         solid = reconstructSolidFromMesh(kernel as unknown as import('../engine/primitives').OcctBrepEngineApi, entry.mesh.positions, entry.mesh.indices)
         ownedHandles.push(solid)

@@ -24,7 +24,7 @@ import { solid } from '../../src/shape'
 import SYMBOL_TABLE from '../../src/lang/symbol-table.generated'
 import {
   fillet, chamfer, extrude, revolve, union, cut, intersect,
-  translate, rotate, scale, scale3d, shell, split, sweep, loft,
+  translate, rotate, scale, shell, split, sweep, loft,
   circleArc, ellipseArc, curveDegreeElevate,
 } from '../../src/api'
 
@@ -134,7 +134,6 @@ describe('P1-2 全 op 参数故障注入矩阵', () => {
       ['translate', () => callWithBadArgs(translate, meshOnly, [1, 0, 0])],
       ['rotate', () => callWithBadArgs(rotate, meshOnly, [0, 0, 1], 90)],
       ['scale', () => callWithBadArgs(scale, meshOnly, 2)],
-      ['scale3d', () => callWithBadArgs(scale3d, meshOnly, 1, 1, 1)],
       ['shell', () => callWithBadArgs(shell, meshOnly, 1)],
       ['split', () => callWithBadArgs(split, meshOnly, [0, 0, 1])],
       ['sweep', () => callWithBadArgs(sweep, meshOnly, meshOnly)],

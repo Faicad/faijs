@@ -23,7 +23,7 @@ import { meshOp } from '@faicad/faijs/cad-runtime/mesh-op-bridge'
 import { assertMeshShape, type MeshShape } from '@faicad/faijs/shape/mesh-shape'
 import type { Shape } from '@faicad/faijs/shape/types'
 import { UNIT_SCALE, type UnitName } from '@faicad/faijs/units'
-import { scale3d } from '../mesh/transform'
+import { scaleVec3 } from '../mesh/transform'
 import { adaptiveStitchTol } from '../boolean/cross-section'
 import { planeLoops } from '../boolean/plane-loops'
 import { OpError } from '@faicad/faijs/api/internal/result-unwrap'
@@ -66,10 +66,10 @@ export const sections = meshOp('sections', (mesh: MeshShape, options?: SectionsO
   const digits = typeof options.digits === 'number' ? options.digits : DEFAULT_DIGITS
   const minArea = typeof options.minArea === 'number' ? options.minArea : 0
 
-  // 单位换算：契约恒 mm。用 scale3d 复制一份到 mm，避免把平面/面积两套单位混在一处算。
+  // 单位换算：契约恒 mm。用 scaleVec3 复制一份到 mm，避免把平面/面积两套单位混在一处算。
   const unit = (input.unit ?? 'mm') as UnitName
   const k = UNIT_SCALE[unit] ?? 1
-  const geo = k === 1 ? input : (scale3d(input as unknown as Shape, k) as unknown as MeshShape)
+  const geo = k === 1 ? input : (scaleVec3(input as unknown as Shape, k) as unknown as MeshShape)
   const stitchTol = adaptiveStitchTol(geo.positions)
 
   const basis = { u: plane.u, v: plane.v }

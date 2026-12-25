@@ -152,31 +152,31 @@ export function assertScrewParams(params: Record<string, unknown>): void {
     if (resolved.system === 'pipe') {
       throw new FaijsError('E_SCREW_UNSUPPORTED_THREAD_SPEC',
         "[api/screw] E_ARG: pipe thread specs ('PT…'/'R…'/'Rc…') are not supported by screw — metric/imperial only.",
-      )
+      { hint: 'screw 不支持管螺纹规格（PT/R/Rc）：改用公制螺纹规格或参数。' })
     }
     if (params.system !== undefined || params.specIdx !== undefined) {
       throw new FaijsError('E_SCREW_CONFLICTING_SPEC',
         '[api/screw] E_ARG: `spec` cannot be combined with `system`/`specIdx` — use either the descriptive spec string or the legacy pair, not both.',
-      )
+      { hint: 'screw 的 spec 不能与 system/specIdx 同时指定，二选一。' })
     }
     if (params.pitchCustom !== undefined) {
       throw new FaijsError('E_SCREW_CONFLICTING_PITCH',
         "[api/screw] E_ARG: `spec` cannot be combined with `pitchCustom` — put the pitch in the spec string ('M16×1.5') instead.",
-      )
+      { hint: 'screw 的 spec 不能与 pitchCustom 同时指定；把螺距写进 spec 或只用自定义螺距。' })
     }
     const thread = params.thread
     if (thread !== undefined && thread !== 'none') {
       throw new FaijsError('E_SCREW_CONFLICTING_THREAD',
         `[api/screw] E_ARG: \`spec\` cannot be combined with thread:'${String(thread)}' — the spec string is the single source of the thread series; only thread:'none' (unthreaded shank) may accompany it.`,
-      )
+      { hint: 'screw 的 spec 与 thread 选项冲突：去掉其中一个，保持螺纹定义单一来源。' })
     }
   } else if (typeof params.system !== 'string' || typeof params.specIdx !== 'number') {
     throw new FaijsError('E_SCREW_BAD_SYSTEM_SPECIDX',
       `[api/screw] system (string) and specIdx (number) are required, got system=${JSON.stringify(params.system)}, specIdx=${JSON.stringify(params.specIdx)}`,
-    )
+    { hint: 'screw 需要同时提供 system（字符串）与 specIdx（数字），或直接使用 spec。' })
   }
   if (typeof params.length !== 'number' || !Number.isFinite(params.length)) {
-    throw new FaijsError('E_SCREW_BAD_LENGTH', `[api/screw] length must be a finite number, got ${JSON.stringify(params.length)}`)
+    throw new FaijsError('E_SCREW_BAD_LENGTH', `[api/screw] length must be a finite number, got ${JSON.stringify(params.length)}`, { hint: 'screw 的 length 必须是有限数值（毫米）。' })
   }
 }
 

@@ -34,5 +34,5 @@ export function normalizeConstraint(c: AssemblyConstraint): StructuralConstraint
   ) {
     return c
   }
-  throw new FaijsError('E_ASSEMBLY_UNKNOWN_CONSTRAINT_TYPE', `[assembly] unknown constraint type: ${(c as { type?: unknown }).type}`)
+  throw new FaijsError('E_ASSEMBLY_UNKNOWN_CONSTRAINT_TYPE', `[assembly] unknown constraint type: ${(c as { type?: unknown }).type}`, { hint: '装配约束 type 不受支持；使用文档列出的约束类型（mate/align/fixed 等）。' })
 }

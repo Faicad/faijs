@@ -99,13 +99,13 @@ function checkOrigin(raw: unknown): Vec3 {
 function checkCheckLevels(raw: unknown): number[] {
   if (raw === undefined) return [...DEFAULT_CHECK_LEVELS]
   if (!Array.isArray(raw) || raw.length === 0) {
-    throw faijsError('E_BAND_PROFILES_BAD_INPUT', 'bandProfiles: checkLevels must be a non-empty array of numbers in [0, 1]')
+    throw faijsError('E_BAND_PROFILES_BAD_INPUT', 'bandProfiles: checkLevels must be a non-empty array of numbers in [0, 1]', { hint: 'bandProfiles 的 checkLevels 必须是 [0,1] 内的非空有限数字数组。' })
   }
   const out: number[] = []
   for (let i = 0; i < raw.length; i++) {
     const v = raw[i]
     if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1) {
-      throw faijsError('E_BAND_PROFILES_BAD_INPUT', `bandProfiles: checkLevels[${i}] must be a finite number in [0, 1]`)
+      throw faijsError('E_BAND_PROFILES_BAD_INPUT', `bandProfiles: checkLevels[${i}] must be a finite number in [0, 1]`, { hint: 'bandProfiles 的 checkLevels 必须是 [0,1] 内的非空有限数字数组。' })
     }
     out.push(v)
   }
@@ -654,7 +654,7 @@ function pyNum(v: number | null | undefined): string {
  */
 export function bandProfiles(shape: Shape, opts: BandProfilesOptions): BandProfileSet {
   if (!opts || typeof opts !== 'object') {
-    throw faijsError('E_BAND_PROFILES_BAD_INPUT', 'bandProfiles requires an options object with `axis`')
+    throw faijsError('E_BAND_PROFILES_BAD_INPUT', 'bandProfiles requires an options object with `axis`', { hint: 'bandProfiles 的 checkLevels 必须是 [0,1] 内的非空有限数字数组。' })
   }
   const axis = bandAxisOf(opts.axis)
   const origin = checkOrigin(opts.origin)

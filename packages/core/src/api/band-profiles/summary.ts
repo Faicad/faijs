@@ -47,7 +47,7 @@ export interface BandProfilesSlice extends BandProfileSet {
 }
 
 function fail(msg: string): never {
-  throw faijsError('E_BAND_PROFILES_BAD_INPUT', `bandProfiles slice: ${msg}`)
+  throw faijsError('E_BAND_PROFILES_BAD_INPUT', `bandProfiles slice: ${msg}`, { hint: 'bandProfiles 的 checkLevels 必须是 [0,1] 内的非空有限数字数组。' })
 }
 
 function segToText(seg: BandSeg): string {

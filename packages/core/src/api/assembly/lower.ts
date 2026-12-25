@@ -78,7 +78,7 @@ export function lowerEntities(
       if (kindA !== 'plane' || kindB !== 'plane') {
         throw new FaijsError('E_ASSEMBLY_LOWER_REQUIRES_PLANES',
           `[assembly:lower] ${type} requires plane entities on both sides, got ${kindA}/${kindB}`,
-        )
+        { hint: 'lowerEntities 的该类约束需要两侧都是平面实体：用平面面创建实体或更换约束类型。' })
       }
       // SolverEntity.origin/normal 是 readonly Vec3；拷贝成可变 AssemblyVec3 再传给
       // axisFromFace（避免类型断言覆盖 readonly→mutable 的契约警告）。
@@ -114,7 +114,7 @@ export function lowerEntities(
       throw new FaijsError('E_ASSEMBLY_LOWER_UNSUPPORTED_CONSTRAINT',
         `[assembly:lower] unsupported constraint type for lowerEntities: ${String(type)} ` +
           `(fixed has no displacement semantics; parallel/perpendicular use 'angle' 0/90)`,
-      )
+      { hint: 'lowerEntities 不支持该约束类型：改用支持的约束或直接使用完整装配求解。' })
   }
 }
 
@@ -182,6 +182,6 @@ export function lowerStructuralConstraint(c: StructuralConstraint, env: EntityRe
       // 绝不静默降级为错误的定位语义。
       throw new FaijsError('E_ASSEMBLY_LOWER_REQUIRES_GLOBAL_SOLVER',
         `[assembly:lower] ${c.type} is only supported by the 'global' solver; set { solver: 'global' }`,
-      )
+      { hint: '该约束只有全局求解器支持：设置 { solver: "global" }。' })
   }
 }

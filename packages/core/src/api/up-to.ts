@@ -115,7 +115,7 @@ export function normalizeUpToTarget(input: unknown): UpToTarget {
     return { kind: 'selector', selector: input }
   }
   if (!input || typeof input !== 'object') {
-    throw faijsError('E_UP_TO_BAD_TARGET', 'upTo expects a number-like extent, face ref, plane, or selector string')
+    throw faijsError('E_UP_TO_BAD_TARGET', 'upTo expects a number-like extent, face ref, plane, or selector string', { hint: 'upTo 只接受数值长度、FaceRef、平面对象或选择器字符串；检查目标类型与拼写。' })
   }
   const o = input as Record<string, unknown>
   if ('plane' in o && o.plane && typeof o.plane === 'object') {
@@ -135,7 +135,7 @@ export function normalizeUpToTarget(input: unknown): UpToTarget {
   }
   // Legacy FaceTopoRef literal produced by faceRef / UI picking.
   if ('hint' in o) return { kind: 'face', ref: input as FaceTopoRef }
-  throw faijsError('E_UP_TO_BAD_TARGET', 'unrecognized upTo target object')
+  throw faijsError('E_UP_TO_BAD_TARGET', 'unrecognized upTo target object', { hint: 'upTo 只接受数值长度、FaceRef、平面对象或选择器字符串；检查目标类型与拼写。' })
 }
 
 /** bbox diagonal length — the safety margin base for long tools. */
@@ -342,7 +342,7 @@ function resolveNextFacePlane(
     if (best === undefined || cand.t < best.t) best = cand
   }
   if (best === undefined) {
-    throw faijsError('E_UP_TO_NEXT_NOT_FOUND', 'no qualifying next face on baseFeature along the travel direction')
+    throw faijsError('E_UP_TO_NEXT_NOT_FOUND', 'no qualifying next face on baseFeature along the travel direction', { hint: 'upTo:"next" 在拉伸方向上没有找到符合条件的下一面：调整方向或改用显式 upTo 目标。' })
   }
   return { center: best.center, normal: best.normal }
 }
@@ -376,7 +376,7 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
     case 'selector': {
       const base = ctx.base
       if (base === undefined) {
-        throw faijsError('E_UP_TO_NO_BASE', 'upTo selector requires a baseFeature shape')
+        throw faijsError('E_UP_TO_NO_BASE', 'upTo selector requires a baseFeature shape', { hint: 'upTo 使用选择器或 "first"/"last" 时必须同时传 baseFeature 实体作为参考基体。' })
       }
       const refs = resolveSelectorToFaceRefs(base, target.selector)
       if (refs.length === 0) {
@@ -405,11 +405,11 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
     case 'extent': {
       const base = ctx.base
       if (base === undefined) {
-        throw faijsError('E_UP_TO_NO_BASE', 'upTo "last"/"first" requires a baseFeature shape')
+        throw faijsError('E_UP_TO_NO_BASE', 'upTo "last"/"first" requires a baseFeature shape', { hint: 'upTo 使用选择器或 "first"/"last" 时必须同时传 baseFeature 实体作为参考基体。' })
       }
       const baseSolid = brepOf(base) as BrepHandle | undefined
       if (baseSolid === undefined) {
-        throw faijsError('E_UP_TO_NO_BASE', 'upTo extent requires a baseFeature with a BREP solid')
+        throw faijsError('E_UP_TO_NO_BASE', 'upTo extent requires a baseFeature with a BREP solid', { hint: 'upTo 使用选择器或 "first"/"last" 时必须同时传 baseFeature 实体作为参考基体。' })
       }
       if (target.which === 'next') {
         const next = resolveNextFacePlane(ctx.kernel, baseSolid, ctx)
@@ -438,7 +438,7 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
       break
     }
     case 'distance':
-      throw faijsError('E_UP_TO_BAD_TARGET', 'resolveUpToPlane cannot resolve a distance target; callers handle it as a plain length')
+      throw faijsError('E_UP_TO_BAD_TARGET', 'resolveUpToPlane cannot resolve a distance target; callers handle it as a plain length', { hint: 'upTo 只接受数值长度、FaceRef、平面对象或选择器字符串；检查目标类型与拼写。' })
   }
   const tn = new Vec3C(...normal).normalize()
   return {
@@ -492,7 +492,7 @@ export function clipByUpToPlane(
   const planeD = new Vec3C(...plane.point).dot(tn)
   const dirD = dir.dot(tn)
   if (Math.abs(dirD) < 1e-9) {
-    throw faijsError('E_UP_TO_PARALLEL', 'extrusion direction is parallel to the target face plane')
+    throw faijsError('E_UP_TO_PARALLEL', 'extrusion direction is parallel to the target face plane', { hint: '拉伸/冲孔方向与目标面平行，无法相交；调整方向使其穿过目标面。' })
   }
   const corners: Vec3[] = [
     [bbox.min[0], bbox.min[1], bbox.min[2]],
@@ -561,12 +561,12 @@ export function trimToPlane(
   }
   if (!(volume > 1e-9)) {
     if (clipped) kernel.release(clipped)
-    throw faijsError('E_UP_TO_NO_INTERSECTION', 'tool does not reach the target face')
+    throw faijsError('E_UP_TO_NO_INTERSECTION', 'tool does not reach the target face', { hint: 'upTo 的拉伸方向没有穿到目标面/目标位置：确认目标位于拉伸路径上，或增大长度/调整方向。' })
   }
   const clippedBBox = getSolidBoundingBox(kernel, clipped)
   if (!Number.isFinite(bboxDiag(clippedBBox)) || bboxDiag(clippedBBox) < 1e-9) {
     kernel.release(clipped)
-    throw faijsError('E_UP_TO_NO_INTERSECTION', 'tool does not reach the target face')
+    throw faijsError('E_UP_TO_NO_INTERSECTION', 'tool does not reach the target face', { hint: 'upTo 的拉伸方向没有穿到目标面/目标位置：确认目标位于拉伸路径上，或增大长度/调整方向。' })
   }
   return clipped
 }

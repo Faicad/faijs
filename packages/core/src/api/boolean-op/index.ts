@@ -206,28 +206,28 @@ function booleanBrepCore(
   options?: BooleanOptions,
 ): Shape {
   if (!Array.isArray(args) || args.length === 0) {
-    throw faijsError('E_BOOLEAN_NO_ARGS', 'boolean requires at least one argument shape')
+    throw faijsError('E_BOOLEAN_NO_ARGS', 'boolean requires at least one argument shape', { hint: '布尔运算至少需要一个操作对象形状。' })
   }
   if (!Array.isArray(tools) || tools.length === 0) {
-    throw faijsError('E_BOOLEAN_NO_TOOLS', 'boolean requires at least one tool shape')
+    throw faijsError('E_BOOLEAN_NO_TOOLS', 'boolean requires at least one tool shape', { hint: '布尔运算至少需要一个工具体形状。' })
   }
   // 拼写规范化只在入口做一次：下面全用内核算子，避免每个分支各自比字符串。
   const kind = normalizeBooleanKind(kindInput)
   if (options !== undefined) {
     if (options.glue !== undefined && ![0, 1, 2].includes(options.glue)) {
-      throw faijsError('E_BOOLEAN_BAD_GLUE', `glue must be 0|1|2 (got ${String(options.glue)})`)
+      throw faijsError('E_BOOLEAN_BAD_GLUE', `glue must be 0|1|2 (got ${String(options.glue)})`, { hint: '布尔选项 glue 只能是 0、1 或 2。' })
     }
     if (options.fuzzyValue !== undefined && (typeof options.fuzzyValue !== 'number' || options.fuzzyValue < 0)) {
-      throw faijsError('E_BOOLEAN_BAD_FUZZY', 'fuzzyValue must be a non-negative number')
+      throw faijsError('E_BOOLEAN_BAD_FUZZY', 'fuzzyValue must be a non-negative number', { hint: '布尔选项 fuzzyValue 必须是非负有限数（毫米）。' })
     }
     if (
       options.simplifyAngularTolerance !== undefined &&
       (typeof options.simplifyAngularTolerance !== 'number' || options.simplifyAngularTolerance < 0)
     ) {
-      throw faijsError('E_BOOLEAN_BAD_SIMPLIFY', 'simplifyAngularTolerance must be a non-negative number')
+      throw faijsError('E_BOOLEAN_BAD_SIMPLIFY', 'simplifyAngularTolerance must be a non-negative number', { hint: '布尔选项 simplifyAngularTolerance 必须是非负数（弧度）。' })
     }
     if (options.clearance !== undefined && (typeof options.clearance !== 'number' || options.clearance < 0)) {
-      throw faijsError('E_BOOLEAN_BAD_CLEARANCE', 'clearance must be a non-negative number')
+      throw faijsError('E_BOOLEAN_BAD_CLEARANCE', 'clearance must be a non-negative number', { hint: '布尔选项 clearance 必须是非负数（毫米）。' })
     }
   }
   // 多刀 `common` 的语义与变参 `intersect` **不同**，两条路都合法、都静默：
@@ -315,7 +315,7 @@ function collectBooleanInputs(callArgs: readonly unknown[]): Shape[] {
  */
 function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanOptions, withEvolution = true): Shape {
   const handles = shapes.map((s, i) => {
-    if (!s) throw faijsError('E_BOOLEAN_MISSING_ARG', `input[${i}] is empty`)
+    if (!s) throw faijsError('E_BOOLEAN_MISSING_ARG', `input[${i}] is empty`, { hint: '布尔输入数组里存在空元素，检查每个操作对象/工具是否有效。' })
     return handleOf(s, 'BOOLEAN', `input[${i}]`)
   })
   // 贴面减除兼容分支（已废弃）：默认 clearance = 0（不走旧 bbox 外扩，零体积相交由内核

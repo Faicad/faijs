@@ -148,9 +148,7 @@
 | sliceBandProfiles | ops/sliceBandProfiles | 通过 |
 | formatBandProfilesSummary | ops/formatBandProfilesSummary | 通过 |
 | translate | ops/translate | 通过 |
-| rotate_euler | ops/rotate_euler | 通过 |
 | scale | ops/scale | 通过 |
-| scale3d | ops/scale3d | 通过 |
 | chamfer | ops/chamfer | 通过 |
 | fillet | ops/fillet | 通过 |
 | shell | ops/shell | 通过 |

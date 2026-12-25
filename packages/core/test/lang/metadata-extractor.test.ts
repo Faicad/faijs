@@ -619,7 +619,7 @@ describe('extractMetadata: 预扫描失败路径报错保真', () => {
       IMP,
       'let part0 = cad.box(1, 1, 1)',
       'let part1 = cad.translate(part0, [20, 0, 0])',
-      'let part1 = cad.rotate_euler(part1, { angles: [0, 0, 30], pivot: [0, 0, 0] })',
+      'let part1 = cad.rotate(part1, 30, { axis: [0,0,1] })',
     ].join('\n')
     const err = catchMeta(code)
     expect(err).toBeInstanceOf(ParseError)

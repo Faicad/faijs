@@ -58,7 +58,7 @@ export interface QueryParam {
  *
  * - A  : 单名双形态（位置形态首参非 plain object，判别式有效，如 box/torus）。
  * - B1 : 单名单形态（来源 options 对象即唯一对象形态，无需拆名，如 thread）。
- * - B2 : 双名（来源形态占正名，faijs 对象形态加描述性后缀，如 rotate_euler）。
+ * - B2 : 双名（来源形态占正名，faijs 对象形态加描述性后缀，如 scale / factor）。
  */
 export type FormClass = 'A' | 'B1' | 'B2'
 
@@ -3133,7 +3133,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   },
 
   // api.js：整件进出的变换/布尔/修饰 op；faijs 同名（translate/scale/intersect/chamfer）skip；
-  // rotate 因 faijs 已更名 rotate_euler（§5.1 D-ROTATE）而空出 → 投影 brep-op。
+  // rotate 为 faijs 脚本面唯一的轴角旋转入口 → 投影 brep-op。
   {
     name: 'translate', source: 'topology/api.js#translate', kind: 'skip',
     reason: 'faijs 同名 translate（§5.1 双形态：对象形态手写面覆盖 + v:Vec3 位置形态并入），生成层不重复投影',
@@ -3142,13 +3142,13 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     name: 'rotate', source: 'brep-operations/topologyFns.ts#rotateBrep', kind: 'brep-op',
     geometryArgs: [0], returnsResult: false,
     args: 'rotate(shape: Shape, angle: number, options?: { at?, axis? }): Shape',
-    reason: 'faijs rotate 已更名 rotate_euler（faijs 面只导出 rotate_euler），上游轴角 rotate 空出 → brep-op 进脚本面'
-      + '（§5.1 D-ROTATE / §4.7）。⚠️ cad.rotate 是 brep-only（compatOp 契约：mesh 模式/断链抛错，从不回退），'
+    reason: 'faijs 轴角旋转入口 rotate → brep-op 进脚本面。⚠️ cad.rotate 是 brep-only（compatOp 契约：mesh 模式/断链抛错，从不回退），'
       + '3d_editor UI 不得暴露；将来暴露前必须先补 mesh 实现。',
     params: ['shape', 'angle', 'options'], formClass: 'A',
     paramDims: { angle: 'angle' },
     scriptFace: true,
     naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } },
+    pmiRemap: 'rotatePmiRemap',
   },
   {
     name: 'scale', source: 'topology/api.js#scale', kind: 'skip',

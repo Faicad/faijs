@@ -181,7 +181,7 @@ export function solveAssemblyTree(
     throw new FaijsError('E_ASSEMBLY_SOLVE_NOT_CONVERGED',
       '[assembly:tree] constraint solve did not converge; unsupported: ' +
         (result.unsupported.length > 0 ? result.unsupported.join(', ') : '(no detail)'),
-    )
+    { hint: '装配约束未能求解收敛：检查约束是否过约束或矛盾，或补充/调整关节与 mate 关系。' })
   }
 
   const transforms: Record<string, AssemblyTransform> = {}

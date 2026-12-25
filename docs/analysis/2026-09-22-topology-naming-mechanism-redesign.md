@@ -448,7 +448,7 @@ hole:<j>[/…]    第 j 个内环（profile 带孔时）下的同名子结构
 | `group`/`assembly` | `compound.ts` | **不产形** | 同上（`@deprecated`） |
 | `copy` | `copy.ts:72` | `identity` | —（`@deprecated`） |
 | `place` | `place.ts:105` | `identity`（刚体，面序不变） | — |
-| `translate`/`rotate_euler`/`scale3d` | `transform.ts:123/156/225` | `identity` 或 `kernel`（同 `rotate`，待 Phase 0 裁定） | —（`@deprecated`） |
+| `translate`/`rotate`/`scale` | 变换 op | `identity` 或 `kernel`（待 Phase 0 裁定） | — |
 | `sdf` / `knurl` | `sdf.ts:38` / `knurl.ts:44` | **mesh-only** | 不参与（§3） |
 
 **表 B3｜非产形 op**（列此仅为封闭性，不要求任何命名声明）：
@@ -480,7 +480,7 @@ hole:<j>[/…]    第 j 个内环（profile 带孔时）下的同名子结构
 3. `roof` 的平面/壁面构成。
 4. `convexHull` 是否真的无稳定词汇（有可能按输入点序给出 `hull:<i>`）。
 5. `engrave` 是否等价于 `cut` 的组合（若是 → 直接复用 `kernel`）。
-6. 刚体变换（`place`/`translate`/`rotate_euler`/`rotate`/`mirror`/`scale`）**面序是否真的不变**——
+6. 刚体变换（`place`/`translate`/`rotate`/`mirror`/`scale`）**面序是否真的不变**——
    若 Phase 0 探针证实，可全线用 `identity`（零代码）；若不证实，必须走 `kernel`。
    现在 `identityHashEvolution`（`face-evolution.ts:209-222`）已经在**假设**它成立而无人验证。
 

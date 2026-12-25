@@ -52,7 +52,7 @@ function handleOf(shape: Shape, op: string, which: string): BrepHandle {
 /** BREP 路径：occt 原生 draftPrism（原生接口吃度，API 口径为弧度，边界显式 toDegrees）。 */
 function draftPrismBrep(base: Shape, direction: Vec3, angleRad: number): Shape {
   if (!base) {
-    throw faijsError('E_DRAFTPRISM_NO_BASE', 'draftPrism requires a planar base (face or wire)')
+    throw faijsError('E_DRAFTPRISM_NO_BASE', 'draftPrism requires a planar base (face or wire)', { hint: 'draftPrism 需要平面基底（face 或 wire）：请传入有效的平面形状。' })
   }
   if (
     !Array.isArray(direction) ||
@@ -60,10 +60,10 @@ function draftPrismBrep(base: Shape, direction: Vec3, angleRad: number): Shape {
     direction.some((n) => typeof n !== 'number' || !Number.isFinite(n)) ||
     (direction[0] === 0 && direction[1] === 0 && direction[2] === 0)
   ) {
-    throw faijsError('E_DRAFTPRISM_BAD_DIRECTION', 'direction must be a non-zero [dx,dy,dz]')
+    throw faijsError('E_DRAFTPRISM_BAD_DIRECTION', 'direction must be a non-zero [dx,dy,dz]', { hint: 'draftPrism 的 direction 必须是非零 [dx, dy, dz]：请传入有效的拉伸方向向量。' })
   }
   if (typeof angleRad !== 'number' || !Number.isFinite(angleRad)) {
-    throw faijsError('E_DRAFTPRISM_BAD_ANGLE', 'angleRad must be a finite number (radians)')
+    throw faijsError('E_DRAFTPRISM_BAD_ANGLE', 'angleRad must be a finite number (radians)', { hint: 'draftPrism 的 angleRad 必须为有限弧度值：请传入数字角度（弧度制，度用 DEGREE(x)）。' })
   }
   const bh = handleOf(base, 'draftPrism', 'base shape')
   const handle = getOcctKernel().draftPrism(

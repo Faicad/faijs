@@ -47,7 +47,7 @@ const LENGTH_NAMES = new Set([
   'dx', 'dy', 'dz',  // direction components (could be plain, but safer as length)
   'pivot',  // vec3 point
   'point', 'origin', 'center', 'at', 'normal',  // vec3 params (length)
-  'factor',  // scale3d factor — actually plain, but we'll handle per-op
+  'factor',  // scale factor — actually plain, but we'll handle per-op
 ])
 
 const ANGLE_NAMES = new Set([

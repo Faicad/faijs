@@ -66,7 +66,7 @@ const CORPUS: string[] = [
   'syntax/return-meta.faijs',
   'syntax/single-mesh.faijs',
   'transforms/rotate.faijs',
-  'transforms/scale3d.faijs',
+  'transforms/scale.faijs',
   'transforms/transform-chain.faijs',
   'transforms/translate.faijs',
 ]

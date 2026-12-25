@@ -65,7 +65,7 @@ describe('cad.setUnits and dimension defaults', () => {
     const r = await rt().execute(`
       cad.setUnits({ length: 'mm', angle: 'degree' })
       const a0 = Math.min(90, 90)
-      let a = cad.rotate_euler(cad.box(10 * MM, 20 * MM, 30 * MM), { angles: [0, 0, a0] })
+      let a = cad.rotate(cad.box(10 * MM, 20 * MM, 30 * MM), a0, { axis: [0,0,1] })
     `)
     expect(r.failedAt).toBeUndefined()
     const a = r.outputs.get(asPartName('a')) as Shape

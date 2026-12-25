@@ -49,7 +49,7 @@ function handleOf(shape: Shape, op: string, which: string): BrepHandle {
 /** BREP 路径：occt 原生 makeFaceOnSurface。 */
 function faceOnSurfaceBrep(hostFace: Shape, wire: Shape): Shape {
   if (!hostFace || !wire) {
-    throw faijsError('E_FACEONSURFACE_MISSING_ARG', 'faceOnSurface requires a host face and a boundary wire')
+    throw faijsError('E_FACEONSURFACE_MISSING_ARG', 'faceOnSurface requires a host face and a boundary wire', { hint: 'faceOnSurface 同时需要宿主面和边界 wire：请补齐两个实参。' })
   }
   const fh = handleOf(hostFace, 'faceOnSurface', 'host face')
   const wh = handleOf(wire, 'faceOnSurface', 'boundary wire')
@@ -94,7 +94,7 @@ export const faceOnSurface = defineOp({
 /** BREP 路径：occt 原生 makeNonPlanarFace。 */
 function nonPlanarFaceBrep(wire: Shape): Shape {
   if (!wire) {
-    throw faijsError('E_NONPLANARFACE_NO_WIRE', 'nonPlanarFace requires a boundary wire')
+    throw faijsError('E_NONPLANARFACE_NO_WIRE', 'nonPlanarFace requires a boundary wire', { hint: 'nonPlanarFace 需要一条边界 wire：请传入闭合线框。' })
   }
   const wh = handleOf(wire, 'nonPlanarFace', 'boundary wire')
   assertClosedBrepWire(getBrepApi(), wh, 'nonPlanarFace', 'boundary wire')
@@ -136,7 +136,7 @@ export const nonPlanarFace = defineOp({
 /** BREP 路径：occt 原生 makeSolid。 */
 function makeSolidBrep(shell: Shape): Shape {
   if (!shell) {
-    throw faijsError('E_MAKESOLID_NO_SHELL', 'makeSolid requires a closed shell')
+    throw faijsError('E_MAKESOLID_NO_SHELL', 'makeSolid requires a closed shell', { hint: 'makeSolid 需要闭合壳：请传入闭合的 shell 形状。' })
   }
   const sh = handleOf(shell, 'makeSolid', 'closed shell')
   const handle = getOcctKernel().makeSolid(sh as never) as unknown as BrepHandle
@@ -177,7 +177,7 @@ export const makeSolid = defineOp({
 /** BREP 路径：occt 原生 reverseSurfaceU。 */
 function reverseSurfaceUBrep(face: Shape): Shape {
   if (!face) {
-    throw faijsError('E_REVERSESURFACEU_NO_FACE', 'reverseSurfaceU requires a face')
+    throw faijsError('E_REVERSESURFACEU_NO_FACE', 'reverseSurfaceU requires a face', { hint: 'reverseSurfaceU 需要一个面：请传入面形状。' })
   }
   const fh = handleOf(face, 'reverseSurfaceU', 'face')
   const handle = getOcctKernel().reverseSurfaceU(fh as never) as unknown as BrepHandle
@@ -219,7 +219,7 @@ export const reverseSurfaceU = defineOp({
 /** BREP 路径：occt 原生 outerWire → 1D wire 经 fromBrepCurve 登记。 */
 function outerWireBrep(face: Shape): Shape {
   if (!face) {
-    throw faijsError('E_OUTERWIRE_NO_FACE', 'outerWire requires a face')
+    throw faijsError('E_OUTERWIRE_NO_FACE', 'outerWire requires a face', { hint: 'outerWire 需要一个面：请传入面形状。' })
   }
   const fh = handleOf(face, 'outerWire', 'face')
   const handle = getOcctKernel().outerWire(fh as never) as unknown as BrepHandle

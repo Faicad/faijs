@@ -155,7 +155,7 @@ describe('brepkit non-solid handle fix（wire/profile/extrude/revolve/section/se
         `  {kind:'line',x1:15,y1:10,x2:5,y2:10},\n` +
         `  {kind:'line',x1:5,y1:10,x2:5,y2:0}\n` +
         `]}] })\n` +
-        `const f = cad.rotate_euler(f0, { angles: [90 * DEGREE, 0, 0] })\n` +
+        `const f = cad.rotate(f0, DEGREE(90), { axis: [1,0,0] })\n` +
         `const p = cad.revolve(f, { axis: [0, 0, 1], at: [0, 0, 0], angle: 6.283185307179586 })`
       const shape = await runShape(code, 'p')
       const engine = (await getActiveBrepEngine()).primitives

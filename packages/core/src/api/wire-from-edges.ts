@@ -196,7 +196,7 @@ function chainEdges(
 /** BREP 路径：借入边句柄 → L1 makeWire（顺序敏感）→ （可选）闭合校验 → fromBrepCurve 收养。 */
 function wireFromEdgesBrep(edges: Shape[], opts?: WireFromEdgesOptions): Shape {
   if (!Array.isArray(edges) || edges.length < 1) {
-    throw faijsError('E_WIRE_FROM_EDGES_TOO_FEW', 'wireFromEdges requires at least 1 edge')
+    throw faijsError('E_WIRE_FROM_EDGES_TOO_FEW', 'wireFromEdges requires at least 1 edge', { hint: 'wireFromEdges 至少需要 1 条边：请传入非空的边数组。' })
   }
   const order = opts?.order ?? 'input'
   if (order !== 'input' && order !== 'chain') {
@@ -204,7 +204,7 @@ function wireFromEdgesBrep(edges: Shape[], opts?: WireFromEdgesOptions): Shape {
   }
   const handles = edges.map((s) => {
     const h = brepOf(s) as BrepHandle | undefined
-    if (h === undefined) throw faijsError('E_WIRE_FROM_EDGES_NO_BREP', 'wireFromEdges input shape is not BREP')
+    if (h === undefined) throw faijsError('E_WIRE_FROM_EDGES_NO_BREP', 'wireFromEdges input shape is not BREP', { hint: 'wireFromEdges 只接受带 BREP 句柄的边：请传入 BREP 边。' })
     return h
   })
   const kernel = getBrepApi()
@@ -226,8 +226,8 @@ function wireFromEdgesBrep(edges: Shape[], opts?: WireFromEdgesOptions): Shape {
   if (!isClosed && (closure === 'error' || closure === 'snap')) {
     const prof = checkProfile(fromBrepCurve(solidToShape(kernel, wire), { solid: wire }), { tolerance: opts?.tolerance })
     if (!prof.closed) {
-      if (closure === 'error') throw faijsError('E_PROFILE_OPEN', `wire is not closed (gap=${prof.gap.toExponential(3)} mm, start=${JSON.stringify(prof.gapStart)}, end=${JSON.stringify(prof.gapEnd)})`)
-      if (prof.gap > tolerance) throw faijsError('E_PROFILE_OPEN', `gap ${prof.gap.toExponential(3)} mm exceeds snap tolerance`)
+      if (closure === 'error') throw faijsError('E_PROFILE_OPEN', `wire is not closed (gap=${prof.gap.toExponential(3)} mm, start=${JSON.stringify(prof.gapStart)}, end=${JSON.stringify(prof.gapEnd)})`, { hint: '轮廓未闭合：把首尾端点对齐到容差内，或调整 gap/snap 容差后重试。' })
+      if (prof.gap > tolerance) throw faijsError('E_PROFILE_OPEN', `gap ${prof.gap.toExponential(3)} mm exceeds snap tolerance`, { hint: '轮廓未闭合：把首尾端点对齐到容差内，或调整 gap/snap 容差后重试。' })
       let sewn: BrepHandle | undefined
       try {
         sewn = kernel.sew([wire], tolerance)
@@ -246,7 +246,7 @@ function wireFromEdgesBrep(edges: Shape[], opts?: WireFromEdgesOptions): Shape {
     }
   }
   if (opts?.closed === true && !isClosed) {
-    throw faijsError('E_WIRE_FROM_EDGES_NOT_CLOSED', 'assembled wire is not closed (start and end points must coincide)')
+    throw faijsError('E_WIRE_FROM_EDGES_NOT_CLOSED', 'assembled wire is not closed (start and end points must coincide)', { hint: '要求闭合线框但首尾端点不重合：请连接边使起点和终点重合，或去掉 closed:true。' })
   }
   return fromBrepCurve(solidToShape(kernel, wire), { solid: wire })
 }

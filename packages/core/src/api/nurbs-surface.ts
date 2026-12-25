@@ -55,20 +55,20 @@ function isFiniteTriple(p: unknown): p is readonly [number, number, number] {
 
 function checkKnots(op: string, name: string, knots: readonly number[], mults: readonly number[]): void {
   if (!Array.isArray(knots) || !Array.isArray(mults)) {
-    throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} must be arrays`)
+    throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} must be arrays`, { hint: 'nurbsSurface 的 U/V 方向 knots 与 multiplicities 必须是等长非空数组。' })
   }
   if (knots.length !== mults.length || knots.length === 0) {
-    throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} knots and multiplicities must have equal non-zero length`)
+    throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} knots and multiplicities must have equal non-zero length`, { hint: 'nurbsSurface 的 U/V 方向 knots 与 multiplicities 必须是等长非空数组。' })
   }
   for (let i = 0; i < knots.length; i++) {
     if (!isFiniteNumber(knots[i])) {
-      throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} knots must be finite numbers`)
+      throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} knots must be finite numbers`, { hint: 'nurbsSurface 的 U/V 方向 knots 与 multiplicities 必须是等长非空数组。' })
     }
     if (i > 0 && !(knots[i] > knots[i - 1])) {
-      throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} knots must be strictly increasing`)
+      throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} knots must be strictly increasing`, { hint: 'nurbsSurface 的 U/V 方向 knots 与 multiplicities 必须是等长非空数组。' })
     }
     if (!Number.isInteger(mults[i]) || mults[i] <= 0) {
-      throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} multiplicities must be positive integers`)
+      throw faijsError('E_NURBS_SURFACE_BAD_KNOTS', `${op}.${name} multiplicities must be positive integers`, { hint: 'nurbsSurface 的 U/V 方向 knots 与 multiplicities 必须是等长非空数组。' })
     }
   }
 }
@@ -78,47 +78,47 @@ function nurbsSurfaceBrep(opts: NurbsSurfaceOptions): Shape {
   const o = opts ?? ({} as NurbsSurfaceOptions)
   const op = 'nurbsSurface'
   if (!Number.isInteger(o.degreeU) || o.degreeU < 1 || !Number.isInteger(o.degreeV) || o.degreeV < 1) {
-    throw faijsError('E_NURBS_SURFACE_BAD_DEGREE', `${op}.degreeU / ${op}.degreeV must be integers >= 1`)
+    throw faijsError('E_NURBS_SURFACE_BAD_DEGREE', `${op}.degreeU / ${op}.degreeV must be integers >= 1`, { hint: 'nurbsSurface 的 degreeU/degreeV 必须是 >=1 的整数。' })
   }
   if (!Array.isArray(o.poles) || o.poles.length === 0) {
-    throw faijsError('E_NURBS_SURFACE_BAD_POLES', `${op}.poles must be a non-empty 2D grid`)
+    throw faijsError('E_NURBS_SURFACE_BAD_POLES', `${op}.poles must be a non-empty 2D grid`, { hint: 'nurbsSurface 的 poles 必须是二维非空控制点网格（每行非空且每点是有限 [x,y,z]）。' })
   }
   const poleRows = o.poles
   const cols = poleRows[0]?.length ?? 0
   if (cols === 0) {
-    throw faijsError('E_NURBS_SURFACE_BAD_POLES', `${op}.poles rows must be non-empty`)
+    throw faijsError('E_NURBS_SURFACE_BAD_POLES', `${op}.poles rows must be non-empty`, { hint: 'nurbsSurface 的 poles 必须是二维非空控制点网格（每行非空且每点是有限 [x,y,z]）。' })
   }
   for (const row of poleRows) {
     if (!Array.isArray(row) || row.length !== cols) {
-      throw faijsError('E_NURBS_SURFACE_BAD_POLES', `${op}.poles must be a rectangular grid`)
+      throw faijsError('E_NURBS_SURFACE_BAD_POLES', `${op}.poles must be a rectangular grid`, { hint: 'nurbsSurface 的 poles 必须是二维非空控制点网格（每行非空且每点是有限 [x,y,z]）。' })
     }
     for (const p of row) {
       if (!isFiniteTriple(p)) {
-        throw faijsError('E_NURBS_SURFACE_BAD_POLES', 'each pole must be a finite [x, y, z] triple')
+        throw faijsError('E_NURBS_SURFACE_BAD_POLES', 'each pole must be a finite [x, y, z] triple', { hint: 'nurbsSurface 的 poles 必须是二维非空控制点网格（每行非空且每点是有限 [x,y,z]）。' })
       }
     }
   }
   checkKnots(op, 'knotsU', o.knotsU, o.multiplicitiesU)
   checkKnots(op, 'knotsV', o.knotsV, o.multiplicitiesV)
   if (o.periodicU !== undefined && typeof o.periodicU !== 'boolean') {
-    throw faijsError('E_NURBS_SURFACE_BAD_PERIODIC', `${op}.periodicU must be a boolean`)
+    throw faijsError('E_NURBS_SURFACE_BAD_PERIODIC', `${op}.periodicU must be a boolean`, { hint: 'nurbsSurface 的 periodicU/periodicV 必须是布尔值。' })
   }
   if (o.periodicV !== undefined && typeof o.periodicV !== 'boolean') {
-    throw faijsError('E_NURBS_SURFACE_BAD_PERIODIC', `${op}.periodicV must be a boolean`)
+    throw faijsError('E_NURBS_SURFACE_BAD_PERIODIC', `${op}.periodicV must be a boolean`, { hint: 'nurbsSurface 的 periodicU/periodicV 必须是布尔值。' })
   }
   let weights: number[][] | undefined
   if (o.weights !== undefined) {
     if (!Array.isArray(o.weights) || o.weights.length !== poleRows.length) {
-      throw faijsError('E_NURBS_SURFACE_BAD_WEIGHTS', `${op}.weights must match poles shape`)
+      throw faijsError('E_NURBS_SURFACE_BAD_WEIGHTS', `${op}.weights must match poles shape`, { hint: 'nurbsSurface 的 weights 若提供必须是与 poles 同形状的二维数值数组。' })
     }
     weights = []
     for (const row of o.weights) {
       if (!Array.isArray(row) || row.length !== cols) {
-        throw faijsError('E_NURBS_SURFACE_BAD_WEIGHTS', `${op}.weights must match poles shape`)
+        throw faijsError('E_NURBS_SURFACE_BAD_WEIGHTS', `${op}.weights must match poles shape`, { hint: 'nurbsSurface 的 weights 若提供必须是与 poles 同形状的二维数值数组。' })
       }
       for (const w of row) {
         if (!isFiniteNumber(w) || !(w > 0)) {
-          throw faijsError('E_NURBS_SURFACE_BAD_WEIGHTS', 'weights must be finite positive numbers')
+          throw faijsError('E_NURBS_SURFACE_BAD_WEIGHTS', 'weights must be finite positive numbers', { hint: 'nurbsSurface 的 weights 若提供必须是与 poles 同形状的二维数值数组。' })
         }
       }
       weights.push([...row])

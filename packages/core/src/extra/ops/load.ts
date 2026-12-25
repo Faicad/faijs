@@ -77,22 +77,22 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
     resolveModelSource?(key: string): Promise<AssetSource>
   } | undefined
   if (!assets) {
-    throw new OpError('load', 'E_OP_FAILED', '[extra/load] assets is required for load op')
+    throw new OpError('load', 'E_OP_FAILED', '[extra/load] assets is required for load op', { hint: '操作未成功：先确认输入几何有效（cad.isValid）且参数在可行范围内；必要时拆分步骤或简化几何。' })
   }
 
   // P8：参数面收敛为 file（资产名，不含路径、含后缀）。key/path/url/format 三键已删除。
   const file = params.file
   if (typeof file !== 'string' || file === '') {
-    throw new OpError('load', 'E_ARGS_FORM', '[extra/load] load op requires a non-empty file (asset file name, no path)')
+    throw new OpError('load', 'E_ARGS_FORM', '[extra/load] load op requires a non-empty file (asset file name, no path)', { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
   if (file.includes('/') || file.includes('\\')) {
-    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] file must not contain path separators: ${JSON.stringify(file)}`)
+    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] file must not contain path separators: ${JSON.stringify(file)}`, { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
 
   // 格式自判：file 后缀白名单 → 归一化格式；未命中即报错（不猜格式）。
   const fmt = formatFromFile(file)
   if (!fmt) {
-    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unsupported file extension in: ${JSON.stringify(file)} — use one of .step/.stp/.brep/.stl/.3mf/.svg/.dxf (the extension is the format; there is no format option)`)
+    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unsupported file extension in: ${JSON.stringify(file)} — use one of .step/.stp/.brep/.stl/.3mf/.svg/.dxf (the extension is the format; there is no format option)`, { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
 
   const { config, kernel: kernels } = getBackends()
@@ -103,7 +103,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
       'E_ARGS_FORM',
       `[extra/load] ${JSON.stringify(file)}: 三角网格源走网格面——把 cad.load(...) 改成 ` +
       "cad_mesh.load('scan.stl', { unit: 'mm' })；cad.load 只收 STEP/BREP/SVG/DXF 这四类 BREP 可承载的源。",
-    )
+    { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
   if (!kernel) {
     throw new BrepUnsupportedError('E_BREP_UNSUPPORTED: load op needs a BREP kernel to import this source')
@@ -126,7 +126,7 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
       `[extra/load] ${JSON.stringify(file)}: unit 参数不支持 ${fmt}（STEP/BREP 走 OCCT 链，` +
       '单位由文件内部声明决定、读取时折算，OCCT 不支持强制设置单位）；' +
       '请去掉 unit 参数（cad.load 没有可折算单位的网格源）。',
-    )
+    { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
   const finishLoad = (
     loadedParts: LoadBrepAssemblyPart[],
@@ -173,15 +173,15 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
   const kernelHandles = getBackends().kernelHandles
   if (kernelHandles) {
     if (kernelHandles.capabilities.supportsModelSourceImport !== true) {
-      throw new OpError('load', 'E_OP_FAILED', '[extra/load] HostPorts.kernelHandles is provided with supportsModelSourceImport=false; handle-mode cad.load requires model source import support')
+      throw new OpError('load', 'E_OP_FAILED', '[extra/load] HostPorts.kernelHandles is provided with supportsModelSourceImport=false; handle-mode cad.load requires model source import support', { hint: '操作未成功：先确认输入几何有效（cad.isValid）且参数在可行范围内；必要时拆分步骤或简化几何。' })
     }
     if (typeof assets.resolveModelSource !== 'function') {
-      throw new OpError('load', 'E_OP_FAILED', '[extra/load] HostPorts.kernelHandles requires assets.resolveModelSource; host asset port is not upgraded for handle-mode import')
+      throw new OpError('load', 'E_OP_FAILED', '[extra/load] HostPorts.kernelHandles requires assets.resolveModelSource; host asset port is not upgraded for handle-mode import', { hint: '操作未成功：先确认输入几何有效（cad.isValid）且参数在可行范围内；必要时拆分步骤或简化几何。' })
     }
     const resolved = await assets.resolveModelSource(file)
     const result = await kernelHandles.importModel(resolved)
     if (!result.parts || result.parts.length === 0) {
-      throw new OpError('load', 'E_LOAD_BREP_ASSEMBLY_NO_SOLID', '[extra/load] imported model contains no solid leaf parts')
+      throw new OpError('load', 'E_LOAD_BREP_ASSEMBLY_NO_SOLID', '[extra/load] imported model contains no solid leaf parts', { hint: '导入的装配文件不含实体零件：确认 STEP 中包含可用 solid。' })
     }
     const handleParts: LoadBrepAssemblyPart[] = result.parts.map((p, idx) => {
       const shape: Shape = { positions: HANDLE_EMPTY_POSITIONS, indices: HANDLE_EMPTY_INDICES }
@@ -397,7 +397,7 @@ function assertFileMagic(fmt: string, buffer: ArrayBuffer, file: string): void {
       'E_ARGS_FORM',
       `[extra/load] file ${JSON.stringify(file)} has .3mf extension but content is not a 3MF archive — ` +
         'check that the file really is a 3MF (a zip container starting with "PK") and rename it if the extension is wrong',
-    )
+    { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
 }
 
@@ -412,7 +412,7 @@ function assertFileMagic(fmt: string, buffer: ArrayBuffer, file: string): void {
 function buildImportOpts(unitParam: unknown): { unit: UnitName } | undefined {
   if (typeof unitParam !== 'string' || unitParam === '') return undefined
   if (UNIT_DIM[unitParam as UnitName] !== 'length') {
-    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unknown or non-length unit: ${JSON.stringify(unitParam)} — use a length unit name such as "mm", "cm", "m", "inch"`)
+    throw new OpError('load', 'E_ARGS_FORM', `[extra/load] unknown or non-length unit: ${JSON.stringify(unitParam)} — use a length unit name such as "mm", "cm", "m", "inch"`, { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
   return { unit: unitParam as UnitName }
 }

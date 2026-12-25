@@ -694,7 +694,7 @@ Everything except `events` is optional — a Node test environment can supply on
 |---|---|
 | Creation | `box` `sphere` `cylinder` `cone` `wedge` `screw` `sdf` `sketch` (face, or a 1D wire with `as:'wire'`) |
 | 1D curves | `wire` (polyline/closed/smooth) `helix` (platform `engines:['occt']`) — both resolve to `kind:'wire'` / `'edge'` via §6.7 |
-| Transform | `translate` `rotate` `scale` `place` `applyMatrix` (legacy `rotate_euler` `scale3d` are deprecated). Division of labor: `translate` pure translation; `rotate` pure rotation; `scale` pure scaling (scalar or `[x,y,z]`, `[s,s,s]` normalizes to uniform); `place` rigid `T∘R` pose with no scale; `applyMatrix` full affine fallback |
+| Transform | `translate` `rotate` `scale` `place` `applyMatrix` . Division of labor: `translate` pure translation; `rotate` pure rotation; `scale` pure scaling (scalar or `[x,y,z]`, `[s,s,s]` normalizes to uniform); `place` rigid `T∘R` pose with no scale; `applyMatrix` full affine fallback |
 | Sweep / loft | `sweep` `loft` (platform `engines:['occt']`). `sweep(profile, spine, opts)` is the one-call entry: it reads the spine's facts (edge kinds, G0 corners, gaps, closure) first, picks `single` / `miter` / `segments` / `closed` from them, places the section on the path, and then verifies the result (volume identity, cap normals, bbox coverage). Spines that cannot be swept correctly are rejected *before* sweeping (`E_SPINE_*`). `sweepRaw` keeps the raw kernel control surface and only verifies the volume identity |
 | Feature | `extrude` `revolve` `knurl` `chamfer` `fillet` `filletVariable` `shell` `draft` `thicken` (platform `engines:['occt']`) |
 | Boolean | `union` `subtract` `intersect`, plus the pure aliases `fuse` (= `union`) and `cut` (= `subtract`) — same function object, no second implementation |
@@ -807,8 +807,6 @@ Every error a `.faijs` author can see carries the `E_*` code, what happened, and
 | | `fai_split` | `cad.split` |
 | | `copy` | `cad.clone` |
 | | `text` / `svgExtrude` / `dxfExtrude` | `cad.profile` + `cad.extrude` |
-| | `rotate_euler` | `cad.rotate` (compose per axis) / `cad.place` (quaternion + position) / `cad.applyMatrix` |
-| | `scale3d` | `cad.scale(p, [x, y, z], { center })` (compatibility alias) |
 | Retained (not deprecated; editor-only, no platform equivalent) | `fai_drill_tapper` | Explicitly retained; two-string tapped hole, still covered by repo tests and conformance cases |
 | | `group` | Canvas grouping/timeline structural op; use `cad.compound` for a purely geometric compound |
 | | `assembly` | Members + constraint/joint solving and assembly behavior |

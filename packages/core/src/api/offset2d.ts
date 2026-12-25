@@ -48,15 +48,15 @@ const JOIN_TYPE_CODE: Record<Offset2DJoinType, number> = {
 /** BREP 路径：occt offsetWire2D → 1D 轮廓经 fromBrepCurve 登记。 */
 function offset2dBrep(profile: Shape, delta: number, options?: Offset2DOptions): Shape {
   if (!profile) {
-    throw faijsError('E_OFFSET2D_NO_PROFILE', 'offset2d requires a profile (wire or face) shape')
+    throw faijsError('E_OFFSET2D_NO_PROFILE', 'offset2d requires a profile (wire or face) shape', { hint: 'offset2d 需要轮廓形状（wire 或 face）：请传入线框或面作为轮廓。' })
   }
   if (typeof delta !== 'number' || !Number.isFinite(delta)) {
-    throw faijsError('E_OFFSET2D_BAD_DELTA', 'delta must be a finite number')
+    throw faijsError('E_OFFSET2D_BAD_DELTA', 'delta must be a finite number', { hint: 'offset2d 的 delta 必须为有限数值：请传入有效的偏移距离（mm）。' })
   }
   const joinType = options?.joinType ?? 'arc'
   const joinCode = JOIN_TYPE_CODE[joinType]
   if (joinCode === undefined) {
-    throw faijsError('E_OFFSET2D_BAD_JOIN', `joinType must be 'arc' | 'tangent' | 'intersection' (got '${String(joinType)}')`)
+    throw faijsError('E_OFFSET2D_BAD_JOIN', `joinType must be 'arc' | 'tangent' | 'intersection' (got '${String(joinType)}')`, { hint: 'offset2d 的 joinType 只能是 "arc" | "tangent" | "intersection"：请传入受支持的连接方式。' })
   }
   const kernel = getBrepApi()
   // 轮廓：wire 直用；面取外环（与 sweep/loft 共用唯一步径）。

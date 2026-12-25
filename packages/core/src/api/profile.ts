@@ -353,15 +353,15 @@ export function toContourBlueprints(rawContours: unknown): Blueprint[] {
   const contours = flattenContours(rawContours)
   if (isDrawnContour(contours)) return [contours]
   if (!Array.isArray(contours)) {
-    throw faijsError('E_PROFILE_NO_CONTOURS', 'profile requires at least one contour')
+    throw faijsError('E_PROFILE_NO_CONTOURS', 'profile requires at least one contour', { hint: 'profile 至少需要一个闭合轮廓：传 contours: [[...]] 或 segments 数组，并确保每段端点闭合。' })
   }
   if (contours.length === 0) {
-    throw faijsError('E_PROFILE_NO_CONTOURS', 'profile requires at least one contour')
+    throw faijsError('E_PROFILE_NO_CONTOURS', 'profile requires at least one contour', { hint: 'profile 至少需要一个闭合轮廓：传 contours: [[...]] 或 segments 数组，并确保每段端点闭合。' })
   }
   if (isDrawnContour(contours[0])) {
     for (const [i, c] of contours.entries()) {
       if (!isDrawnContour(c)) {
-        throw faijsError('E_PROFILE_MIXED_CONTOURS', `contour ${i} is a segment loop, not a drawn contour`)
+        throw faijsError('E_PROFILE_MIXED_CONTOURS', `contour ${i} is a segment loop, not a drawn contour`, { hint: 'profile 的轮廓不能混用绘制轮廓与 segments 线段环；统一成同一种轮廓写法。' })
       }
     }
     return contours as Blueprint[]
@@ -389,7 +389,7 @@ export function assertProfileParams(params: Record<string, unknown>): void {
   const contours = flattenContours(params.contours)
   if (isDrawnContour(contours)) return
   if (!Array.isArray(contours) || contours.length === 0) {
-    throw faijsError('E_PROFILE_NO_CONTOURS', 'profile requires at least one contour')
+    throw faijsError('E_PROFILE_NO_CONTOURS', 'profile requires at least one contour', { hint: 'profile 至少需要一个闭合轮廓：传 contours: [[...]] 或 segments 数组，并确保每段端点闭合。' })
   }
   // Discriminate the whole array at once so a mixed set names the real defect
   // (E_PROFILE_MIXED_CONTOURS) instead of falling into the loop-shape branch and
@@ -398,16 +398,16 @@ export function assertProfileParams(params: Record<string, unknown>): void {
   if (drawn.some(Boolean)) {
     if (!drawn.every(Boolean)) {
       const bad = drawn.indexOf(false)
-      throw faijsError('E_PROFILE_MIXED_CONTOURS', `contour ${bad} is a segment loop while contour ${drawn.indexOf(true)} is a drawn contour — the two forms cannot be mixed`)
+      throw faijsError('E_PROFILE_MIXED_CONTOURS', `contour ${bad} is a segment loop while contour ${drawn.indexOf(true)} is a drawn contour — the two forms cannot be mixed`, { hint: 'profile 的轮廓不能混用绘制轮廓与 segments 线段环；统一成同一种轮廓写法。' })
     }
     return
   }
   for (const [loopIndex, loop] of contours.entries()) {
     if (!loop || typeof loop !== 'object' || !Array.isArray((loop as ProfileLoop).segments)) {
-      throw faijsError('E_PROFILE_BAD_LOOP', 'each contour must have a segments array')
+      throw faijsError('E_PROFILE_BAD_LOOP', 'each contour must have a segments array', { hint: 'profile 每个 contour 都必须带 segments 数组。' })
     }
     if ((loop as ProfileLoop).segments.length === 0) {
-      throw faijsError('E_PROFILE_EMPTY_LOOP', 'a contour must have at least one segment')
+      throw faijsError('E_PROFILE_EMPTY_LOOP', 'a contour must have at least one segment', { hint: 'profile 每个 contour 至少需要一段线段。' })
     }
     for (const [segIndex, seg] of (loop as ProfileLoop).segments.entries()) {
       validateProfileSegmentShape(seg, loopIndex, segIndex)
@@ -443,7 +443,7 @@ export function buildProfileShape(params: ProfileParams): Shape {
         'profile',
         'E_PROFILE_PLANE_CONFLICT',
         `[api/profile] E_PROFILE_PLANE_CONFLICT: plane.offset=${planeSpec.offset} conflicts with planeOffset=${params.planeOffset}`,
-      )
+      { hint: 'profile 的 plane.offset 与参数里的另一个平面偏移冲突，只保留一处。' })
     } else {
       planeSpec = { ...planeSpec, offset: params.planeOffset }
     }

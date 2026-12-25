@@ -191,7 +191,7 @@ part0 = cad.fai_extrude(part0, { length: 5 })
 `union`、`subtract`、`intersect`、`fuse`、`cut`、`split`（布尔）；
 `fai_extrude`、`drill`、`fai_drill`、`pocket`、`boss`、`engrave`、`fai_split`（成形）；
 `fillet`、`chamfer`、`knurl`、`offset`、`heal`、`simplify`、`convexHull`（修饰/修复）；
-`translate`、`rotate`、`rotate_euler`、`scale`、`scale3d`、`clone`、`applyMatrix`、`transformCopy`、`locate`（变换）；
+`translate`、`rotate`、`scale`、`place`、`clone`、`applyMatrix`、`transformCopy`、`locate`（变换）；
 `linearPattern`、`circularPattern`、`rectangularPattern`、`gridPattern`、`mirror`、`mirrorJoin`（阵列）；
 `group`、`assembly`、`copy`、`text`、`screw`、`svgExtrude`、`sdf`、`load`、`asset`。
 

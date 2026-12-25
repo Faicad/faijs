@@ -13,7 +13,7 @@
  * 修复前 = 原尺寸跑 5 分钟无结果/进程死；修复后 = 秒级通过。
  *
  * GOTCHA（2026-11-19）：profile 在 XY 平面，绕 Z 轴旋转时截面平面不含轴
- * → E_REVOLVE_ZERO_THICKNESS 守卫拦截。修复：先 rotate_euler 绕 X 轴转 90°
+ * → E_REVOLVE_ZERO_THICKNESS 守卫拦截。修复：先 cad.rotate 绕 X 轴转 90°
  * 落到 XZ 平面（含 Z 轴），revolve 出真实体。测试核心是 ccw:false arc 方向，
  * revolve 只是把方向 bug 的后果从"进程挂死"变成可检测的执行失败/成功。
  */
@@ -43,7 +43,7 @@ describe('GOTCHA: sketch arc ccw:false must not become a CCW long arc (A3 regres
     try {
       const result = await runtime.execute(`
         const part0 = cad.profile(${TREE_PROFILE})
-        const part1 = cad.rotate_euler(part0, { angles: [90 * DEGREE, 0, 0] })
+        const part1 = cad.rotate(part0, DEGREE(90), { axis: [1,0,0] })
         const part3 = cad.revolve(part1, { axis: [0,0,1], at: [0,0,0], angle: 6.283185307179586 })
       `, { topology: 'auto' })
       expect(result.failedAt, `execution failed: ${result.failedAt?.message ?? ''}`).toBeUndefined()

@@ -62,12 +62,12 @@ export function assertChamferParams(
 ): void {
   const edges = params.edges
   if (isSelection(edges)) {
-    if (edges.kind !== 'edge') throw faijsError('E_CHAMFER_BAD_EDGE_REF', `chamfer requires an edge Selection (got ${edges.kind})`)
+    if (edges.kind !== 'edge') throw faijsError('E_CHAMFER_BAD_EDGE_REF', `chamfer requires an edge Selection (got ${edges.kind})`, { hint: 'chamfer 的边选择器必须来自 cad.edges(shape) 的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 从 1 开始。' })
     if (edges.count === 0) throw new SelectionEmptyError('chamfer')
   }
   const list = typeof edges === 'string' || isSelection(edges) || isShape(edges) ? [edges] : (edges as unknown[])
   if (typeof edges !== 'string' && !isSelection(edges) && !isShape(edges) && (!Array.isArray(edges) || list.length === 0)) {
-    throw faijsError('E_CHAMFER_NO_EDGES', 'chamfer requires at least one edge')
+    throw faijsError('E_CHAMFER_NO_EDGES', 'chamfer requires at least one edge', { hint: 'chamfer 至少选择一条边：传 edges:"all"、选择器数组、Edge Shape 或 cad.edges(shape)。' })
   }
   for (const e of list) {
     if (isSelection(e)) continue
@@ -77,47 +77,47 @@ export function assertChamferParams(
     }
     if (opts?.allowOrdinals && typeof e === 'number') {
       if (!Number.isInteger(e) || e < 1) {
-        throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'an edge ordinal must be a positive integer (1-based)')
+        throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'an edge ordinal must be a positive integer (1-based)', { hint: 'chamfer 的边选择器必须来自 cad.edges(shape) 的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 从 1 开始。' })
       }
       continue
     }
     if (typeof e === 'string') {
       if (e.trim() === '') {
-        throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'an edge selector string must not be empty')
+        throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'an edge selector string must not be empty', { hint: 'chamfer 的边选择器必须来自 cad.edges(shape) 的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 从 1 开始。' })
       }
       continue
     }
     if (!e || typeof e !== 'object' || (e as { kind?: unknown }).kind !== 'edge') {
-      throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge"')
+      throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge"', { hint: 'chamfer 的边选择器必须来自 cad.edges(shape) 的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 从 1 开始。' })
     }
     const faces = (e as { faces?: unknown }).faces
     if (!Array.isArray(faces) || faces.length !== 2) {
-      throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair')
+      throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair', { hint: 'chamfer 的边选择器必须来自 cad.edges(shape) 的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 从 1 开始。' })
     }
   }
   const type = params.type
   if (type !== 'equal' && type !== 'twoDistances' && type !== 'distanceAngle') {
-    throw faijsError('E_CHAMFER_BAD_TYPE', 'type must be equal | twoDistances | distanceAngle')
+    throw faijsError('E_CHAMFER_BAD_TYPE', 'type must be equal | twoDistances | distanceAngle', { hint: 'chamfer.type 只能是 equal、twoDistances 或 distanceAngle。' })
   }
   if (type === 'equal' || type === 'distanceAngle') {
     const width = params.width
     if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0) {
-      throw faijsError('E_CHAMFER_BAD_WIDTH', 'chamfer.width must be a positive number')
+      throw faijsError('E_CHAMFER_BAD_WIDTH', 'chamfer.width must be a positive number', { hint: 'chamfer 的 width/width1/width2 必须是正有限数，且小于相邻面可行尺寸。' })
     }
     if (type === 'distanceAngle') {
       const angle = params.angle
       if (typeof angle !== 'number' || !Number.isFinite(angle) || angle <= 0 || angle >= Math.PI / 2) {
-        throw faijsError('E_CHAMFER_BAD_ANGLE', 'chamfer.angle must be in (0, π/2) radians')
+        throw faijsError('E_CHAMFER_BAD_ANGLE', 'chamfer.angle must be in (0, π/2) radians', { hint: 'chamfer.angle 必须在 (0, π/2) 弧度内；写度数请用 DEGREE(x)。' })
       }
     }
   } else {
     const w1 = params.width1
     const w2 = params.width2
     if (typeof w1 !== 'number' || !Number.isFinite(w1) || w1 <= 0) {
-      throw faijsError('E_CHAMFER_BAD_WIDTH', 'chamfer.width1 must be a positive number')
+      throw faijsError('E_CHAMFER_BAD_WIDTH', 'chamfer.width1 must be a positive number', { hint: 'chamfer 的 width/width1/width2 必须是正有限数，且小于相邻面可行尺寸。' })
     }
     if (typeof w2 !== 'number' || !Number.isFinite(w2) || w2 <= 0) {
-      throw faijsError('E_CHAMFER_BAD_WIDTH', 'chamfer.width2 must be a positive number')
+      throw faijsError('E_CHAMFER_BAD_WIDTH', 'chamfer.width2 must be a positive number', { hint: 'chamfer 的 width/width1/width2 必须是正有限数，且小于相邻面可行尺寸。' })
     }
   }
 }
@@ -191,7 +191,7 @@ export function twoDistParams(
     dF = width2
     dO = width1
   } else {
-    throw faijsError('E_CHAMFER_EDGE_MISMATCH', `kernel ref face ordinal ${refOrdinal} not in [${refAOrdinal}, ${refBOrdinal}]`)
+    throw faijsError('E_CHAMFER_EDGE_MISMATCH', `kernel ref face ordinal ${refOrdinal} not in [${refAOrdinal}, ${refBOrdinal}]`, { hint: '倒角定位到的内核面序号不在预期范围内（内部定位失败）：重试或改用整组边/简单边选择。' })
   }
   const angleRad = chamferAngleFromDistances(dF, dO, betaRad)
   return { distance: dF, angleRad }
@@ -243,7 +243,7 @@ function assertPerEdgeChamferSupported(
     '[api/chamfer] E_CHAMFER_NO_PER_EDGE: smlib 的 chamfer 不逐边（会忽略 edges、对整件全部边倒角）；' +
       `本次请求 ${edgeHandles.length} 条边，实体共 ${all.length} 条。` +
       '请改用 occt 引擎、或改用 cad.fillet（smlib 上 fillet 是逐边的）、或传入该实体的全部边。',
-  )
+  { hint: '当前 smlib 引擎不支持逐边 chamfer：改用整组边或在 OCCT 引擎执行。' })
 }
 
 /** twoDistances 逐边构建（§3.6 V1）：每条边一次 chamferDistAngle。 */
@@ -262,7 +262,7 @@ function chamferTwoDistances(
     const faces = resultSolid === solid ? startCtx.faces : ctx.faces
     const idx = refFaceIndex(kernel, faces.map((f) => f.handle).filter((h): h is BrepHandle => h !== undefined), entity.handle)
     if (idx === null) {
-      throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'kernel cannot locate ref face (bug)')
+      throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'kernel cannot locate ref face (bug)', { hint: '倒角定位到的内核面序号不在预期范围内（内部定位失败）：重试或改用整组边/简单边选择。' })
     }
     const a = facesForQualifier(ref.faces[0], ctx)[0]
     const b = facesForQualifier(ref.faces[1], ctx)[0]
@@ -429,7 +429,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   // L1 面：chamferDistAngle/枚举/命名（D12）。equal 分支经 face-evolution 走 occt 平台面。
   const kernel = getOcctBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
-  if (solid === undefined) throw new FaijsError("E_CHAMFER_NO_BREP", '[api/chamfer] E_CHAMFER_NO_BREP: input is not BREP')
+  if (solid === undefined) throw new FaijsError("E_CHAMFER_NO_BREP", '[api/chamfer] E_CHAMFER_NO_BREP: input is not BREP', { hint: 'chamfer 输入必须是 BREP 实体，不能是纯网格 shape。' })
 
   const edges = (params.edges as unknown) ?? []
   const type = params.type as string
@@ -583,7 +583,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       }
       break
     default:
-      throw new FaijsError("E_CHAMFER_BAD_TYPE", 'E_CHAMFER_BAD_TYPE')
+      throw new FaijsError("E_CHAMFER_BAD_TYPE", 'E_CHAMFER_BAD_TYPE', { hint: 'chamfer.type 只能是 equal、twoDistances 或 distanceAngle。' })
   }
 
   // P4（2026-12-05）：记录「请求了几条边 → 体积/面数实际变了多少」，引擎收尾判零效果。

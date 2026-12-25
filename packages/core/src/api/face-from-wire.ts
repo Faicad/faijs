@@ -30,11 +30,11 @@ import { faijsError } from './faijs-error'
 function faceFromWireBrep(wire: Shape, holes?: Shape[]): Shape {
   const wh = brepOf(wire) as BrepHandle | undefined
   if (wh === undefined) {
-    throw faijsError('E_FACE_FROM_WIRE_NO_BREP', 'faceFromWire input wire is not BREP')
+    throw faijsError('E_FACE_FROM_WIRE_NO_BREP', 'faceFromWire input wire is not BREP', { hint: 'faceFromWire 需要 BREP wire/孔形状；请传由草图或 BREP op 产出的形状，不要传纯网格。' })
   }
   const holeHandles = (holes ?? []).map((h) => {
     const hh = brepOf(h) as BrepHandle | undefined
-    if (hh === undefined) throw faijsError('E_FACE_FROM_WIRE_NO_BREP', 'faceFromWire hole shape is not BREP')
+    if (hh === undefined) throw faijsError('E_FACE_FROM_WIRE_NO_BREP', 'faceFromWire hole shape is not BREP', { hint: 'faceFromWire 需要 BREP wire/孔形状；请传由草图或 BREP op 产出的形状，不要传纯网格。' })
     return hh
   })
   const kernel = getBrepApi()
@@ -45,7 +45,7 @@ function faceFromWireBrep(wire: Shape, holes?: Shape[]): Shape {
     face = kernel.addHolesInFace(face, holeHandles)
   }
   if (kernel.surfaceType(face) !== 'plane') {
-    throw faijsError('E_FACE_FROM_WIRE_NOT_PLANAR', 'faceFromWire requires a planar wire (use cad.nonPlanarFace for non-planar boundaries)')
+    throw faijsError('E_FACE_FROM_WIRE_NOT_PLANAR', 'faceFromWire requires a planar wire (use cad.nonPlanarFace for non-planar boundaries)', { hint: 'faceFromWire 需要平面线框：非平面边界请改用 cad.nonPlanarFace。' })
   }
   return fromBrepFace(solidToShape(kernel, face), { solid: face })
 }

@@ -9,6 +9,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf } from '../shape'
 import { mirror } from './replicate'
 import { faijsError } from './faijs-error'
+import { getActiveExecutionContext, withExecutionContext } from '../runtime-state'
 
 /** Options for checkSymmetry. */
 export interface CheckSymmetryOptions {
@@ -45,13 +46,18 @@ function planeSpec(plane: CheckSymmetryOptions['plane']): { normal: Vec3; at: Ve
  * @returns symmetry verdict, residual volume and residual parts.
  */
 export async function checkSymmetry(shape: Shape, opts: CheckSymmetryOptions): Promise<CheckSymmetryResult> {
+  // P1-4：mirror 是 async op；await 后的内核比较续体回到进入时的执行上下文
+  // （getBrepApi 取的是发起本次调用的 runtime 的 BREP 内核）。
+  const entryCtx = getActiveExecutionContext()
+  const inEntryCtx = <T>(fn: () => T): T => (entryCtx ? withExecutionContext(entryCtx, fn) : fn())
   const h = brepOf(shape) as BrepHandle | undefined
-  if (h === undefined) throw faijsError('E_SHAPE_TYPE_NO_BREP', 'checkSymmetry requires a BREP shape')
+  if (h === undefined) throw faijsError('E_SHAPE_TYPE_NO_BREP', 'checkSymmetry requires a BREP shape', { hint: '该 op 需要精确 BREP 实体，不能传仅有三角网格的 shape；先回到 cad 几何或改用 cad_mesh 网格能力。' })
   const tol = opts.tolerance ?? 1e-3
   const { normal, at } = planeSpec(opts.plane)
   const mirrored = await (mirror(shape, { normal, at }))
+  return inEntryCtx(() => {
   const mh = brepOf(mirrored) as BrepHandle | undefined
-  if (mh === undefined) throw faijsError('E_SYMMETRY_NO_BREP', 'mirrored shape has no BREP handle')
+  if (mh === undefined) throw faijsError('E_SYMMETRY_NO_BREP', 'mirrored shape has no BREP handle', { hint: '镜像结果没有 BREP 句柄：请确认 symmetryCheck 的输入是有效 BREP 实体。' })
   const k = getBrepApi()
   const sa = k.getSubShapes(h, 'solid')
   const sb = k.getSubShapes(mh, 'solid')
@@ -116,4 +122,5 @@ export async function checkSymmetry(shape: Shape, opts: CheckSymmetryOptions): P
       ? `shape is symmetric across ${typeof opts.plane === 'string' ? opts.plane : 'the given plane'} (residual ${total.toExponential(3)} mm³)`
       : `shape is NOT symmetric: residual ${total.toExponential(3)} mm³ in ${residualParts.length} part(s)`,
   }
+  })
 }

@@ -47,21 +47,20 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
     edgeRef = edge
   }
   if (!edgeRef || (edgeRef as { kind?: unknown }).kind !== 'edge') {
-    throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'edge must be an EdgeTopoRef (as consumed by cad.fillet) or a selector string')
+    throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'edge must be an EdgeTopoRef (as consumed by cad.fillet) or a selector string', { hint: 'filletVariable 的 edge 必须是 EdgeRef（由 cad.edges 取得）或选择器字符串，且 EdgeRef.faces 是两项。' })
   }
   const faces = (edgeRef as { faces?: unknown }).faces
   if (!Array.isArray(faces) || faces.length !== 2) {
-    throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair')
+    throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair', { hint: 'filletVariable 的 edge 必须是 EdgeRef（由 cad.edges 取得）或选择器字符串，且 EdgeRef.faces 是两项。' })
   }
   for (const r of [startRadius, endRadius]) {
     if (typeof r !== 'number' || !Number.isFinite(r) || r <= 0) {
-      throw faijsError('E_FILLETVAR_BAD_RADIUS', 'startRadius / endRadius must be positive numbers')
+      throw faijsError('E_FILLETVAR_BAD_RADIUS', 'startRadius / endRadius must be positive numbers', { hint: '可变半径倒角的 startRadius / endRadius 必须为正有限数：请传入大于 0 的半径。' })
     }
   }
   const kernel = getOcctBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
-  if (solid === undefined) throw faijsError('E_FILLETVAR_NO_BREP', 'filletVariable input is not BREP')
-
+  if (solid === undefined) throw faijsError('E_FILLETVAR_NO_BREP', 'filletVariable input is not BREP', { hint: '可变半径倒角需要 BREP 实体作为输入：请传入 BREP 实体或带 BREP 句柄的形状。' })
   const ctx = buildEdgeResolutionContext(kernel, input as object)
   if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'filletVariable: input has no BREP naming context')
   const r = resolveTopoRef(edgeRef, ctx)

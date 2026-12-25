@@ -176,8 +176,7 @@ export function ownPmiOf(part: PartName): readonly PmiItem[] {
 /**
  * 登记一条语句的坐标变换（`defineOp.wrapped` 在 impl 成功返回后调用）。
  *
- * 只有 `pmiRemap` 声明了矩阵的 op 会走到这里（`translate` / `rotate_euler` /
- * `scale` / `scale3d`）。恒等矩阵不登记——省掉一次 `Map` 写入，也让"坐标系没动"
+ * 只有 `pmiRemap` 声明了矩阵的 op 会走到这里（`translate` / `scale` / `place`）。恒等矩阵不登记——省掉一次 `Map` 写入，也让"坐标系没动"
  * 的语句和"压根没登记"的语句完全等价。
  *
  * @param stmt - the statement that performed the transform.

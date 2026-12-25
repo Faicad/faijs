@@ -168,7 +168,7 @@ export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: P
   const inward: [number, number, number] = [-n.x, -n.y, -n.z]
   if (params.upTo !== undefined) {
     if (params.height !== null && params.height !== undefined) {
-      throw faijsError('E_PUNCH_HEIGHT_UPTO', 'punchHole height and upTo are mutually exclusive')
+      throw faijsError('E_PUNCH_HEIGHT_UPTO', 'punchHole height and upTo are mutually exclusive', { hint: 'punchHole 的 height 与 upTo 互斥：只保留其中一个，删除另一个参数。' })
     }
     const origin: [number, number, number] = [anchor.x, anchor.y, anchor.z]
     const plane = resolveUpToPlane(normalizeUpToTarget(params.upTo), {
@@ -182,14 +182,14 @@ export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: P
     const d: [number, number, number] = [inward[0] / dirLen, inward[1] / dirLen, inward[2] / dirLen]
     const denom = d[0] * plane.normal[0] + d[1] * plane.normal[1] + d[2] * plane.normal[2]
     if (Math.abs(denom) < 1e-9) {
-      throw faijsError('E_UP_TO_PARALLEL', 'punch direction is parallel to the target face plane')
+      throw faijsError('E_UP_TO_PARALLEL', 'punch direction is parallel to the target face plane', { hint: '拉伸/冲孔方向与目标面平行，无法相交；调整方向使其穿过目标面。' })
     }
     const t =
       ((plane.point[0] - origin[0]) * plane.normal[0] +
        (plane.point[1] - origin[1]) * plane.normal[1] +
        (plane.point[2] - origin[2]) * plane.normal[2]) / denom
     if (!Number.isFinite(t) || t <= 0) {
-      throw faijsError('E_UP_TO_NO_INTERSECTION', 'target face is not in the punch direction')
+      throw faijsError('E_UP_TO_NO_INTERSECTION', 'target face is not in the punch direction', { hint: 'upTo 的拉伸方向没有穿到目标面/目标位置：确认目标位于拉伸路径上，或增大长度/调整方向。' })
     }
     depth = t
     upToPlane = plane
@@ -241,7 +241,7 @@ export function punchSolidOf(kernel: BrepEngineApi, solid: BrepHandle, params: P
       }
       const hBar = edgeSum / mouth.length
       if (!Number.isFinite(hBar) || hBar <= 1e-9 || inset >= hBar * 0.999) {
-        throw faijsError('E_PUNCH_DRAFT_OVER_TAPER', `draftAngle ${draft}° inset ${inset.toFixed(3)} must be < half-width ${hBar.toFixed(3)} at depth ${depth}`)
+        throw faijsError('E_PUNCH_DRAFT_OVER_TAPER', `draftAngle ${draft}° inset ${inset.toFixed(3)} must be < half-width ${hBar.toFixed(3)} at depth ${depth}`, { hint: '冲孔的拔模角过大导致口部内缩超过极限：请减小 draft 或增加 depth。' })
       }
       const s = 1 - inset / hBar
       const endPoints = mouth.map((p) => ({

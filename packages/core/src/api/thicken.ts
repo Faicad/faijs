@@ -44,9 +44,9 @@ import { FaijsError, faijsError } from './faijs-error'
 export const thicken = defineOp({
   name: 'thicken',
   brep(input: Shape, thickness: number) {
-    if (!input) throw faijsError('E_THICKEN_NO_SHAPE', 'thicken requires a face/shell shape')
+    if (!input) throw faijsError('E_THICKEN_NO_SHAPE', 'thicken requires a face/shell shape', { hint: 'thicken 需要面或壳形状：请传入面/壳形状作为输入。' })
     if (typeof thickness !== 'number' || !Number.isFinite(thickness) || thickness === 0) {
-      throw faijsError('E_THICKEN_BAD_THICKNESS', 'thicken.thickness must be a non-zero number')
+      throw faijsError('E_THICKEN_BAD_THICKNESS', 'thicken.thickness must be a non-zero number', { hint: 'thicken.thickness 必须为非零有限数：请传入非零厚度（mm）。' })
     }
     const kernel = getOcctBrepApi()
     const handle = brepOf(input) as BrepHandle | undefined

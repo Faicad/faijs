@@ -85,7 +85,7 @@ async function fromMeshImpl(
       'fromMesh',
       'E_ARGS_FORM',
       'fromMesh: pass a MeshShape — fromMesh(cad_mesh.load("a.stl", { unit: "mm" }))',
-    )
+    { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
   const positions = Float32Array.from(meshArg.positions as ArrayLike<number>)
   const indices = Uint32Array.from(meshArg.indices as ArrayLike<number>)

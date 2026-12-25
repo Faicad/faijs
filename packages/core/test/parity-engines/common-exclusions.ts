@@ -39,7 +39,7 @@ export const COMMON_EXCLUSION_REASONS: Readonly<Record<CommonExclusionCategory, 
 export const COMMON_EXCLUSIONS: Readonly<Record<CommonExclusionCategory, readonly string[]>> = Object.freeze({
   deprecated: [
     'copy', 'dxfExtrude', 'fai_drill', 'fai_extrude', 'fai_split',
-    'rotate_euler', 'scale3d', 'svgExtrude', 'text',
+    'svgExtrude', 'text',
   ],
   'partial-ops': ['chamfer'],
   'query-measurement': [

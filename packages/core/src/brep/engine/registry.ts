@@ -52,7 +52,7 @@ export function freezeEngineRegistries(): void {
  */
 export function registerBrepEngine(id: string, provider: BrepEngineProvider): void {
   if (state.frozen) {
-    throw new FaijsError('E_ENGINE_REGISTRY_FROZEN', `[engine/registry] registry frozen — cannot register BREP engine '${id}' after assembly (R8)`)
+    throw new FaijsError('E_ENGINE_REGISTRY_FROZEN', `[engine/registry] registry frozen — cannot register BREP engine '${id}' after assembly (R8)`, { hint: '引擎注册表在装配完成后已冻结：在创建 runtime 之前完成 registerBrepEngine/registerMeshEngine。' })
   }
   if (state.providers.has(id)) {
     throw new FaijsError('E_BREP_ENGINE_ALREADY_REGISTERED', `[engine/registry] BREP engine '${id}' already registered`)
@@ -68,7 +68,7 @@ export function registerBrepEngine(id: string, provider: BrepEngineProvider): vo
  */
 export function registerMeshEngine(id: string, engine: MeshEngine): void {
   if (state.frozen) {
-    throw new FaijsError('E_ENGINE_REGISTRY_FROZEN', `[engine/registry] registry frozen — cannot register mesh engine '${id}' after assembly (R8)`)
+    throw new FaijsError('E_ENGINE_REGISTRY_FROZEN', `[engine/registry] registry frozen — cannot register mesh engine '${id}' after assembly (R8)`, { hint: '引擎注册表在装配完成后已冻结：在创建 runtime 之前完成 registerBrepEngine/registerMeshEngine。' })
   }
   if (state.meshEngines.has(id)) {
     throw new FaijsError('E_MESH_ENGINE_ALREADY_REGISTERED', `[engine/registry] mesh engine '${id}' already registered`)
@@ -122,7 +122,7 @@ export async function getBrepEngine(id: string): Promise<BrepEngine> {
   if (cached) return cached
   const provider = state.providers.get(id)
   if (!provider) {
-    throw new FaijsError('E_BREP_ENGINE_NOT_REGISTERED', `[engine/registry] BREP engine '${id}' not registered`)
+    throw new FaijsError('E_BREP_ENGINE_NOT_REGISTERED', `[engine/registry] BREP engine '${id}' not registered`, { hint: '目标 BREP 引擎尚未注册：在宿主装配阶段调用 registerBrepEngine() 注册对应引擎。' })
   }
   const engine = await provider()
   state.cache.set(id, engine)
@@ -140,7 +140,7 @@ export async function getBrepEngine(id: string): Promise<BrepEngine> {
  */
 export async function getActiveBrepEngine(): Promise<BrepEngine> {
   if (state.defaultBrepId === null) {
-    throw new FaijsError('E_BREP_ENGINE_NOT_REGISTERED', '[engine/registry] no BREP engine registered — call registerBrepEngine() during host assembly (R8)')
+    throw new FaijsError('E_BREP_ENGINE_NOT_REGISTERED', '[engine/registry] no BREP engine registered — call registerBrepEngine() during host assembly (R8)', { hint: '目标 BREP 引擎尚未注册：在宿主装配阶段调用 registerBrepEngine() 注册对应引擎。' })
   }
   return getBrepEngine(state.defaultBrepId)
 }
@@ -155,7 +155,7 @@ export async function getActiveBrepEngine(): Promise<BrepEngine> {
 export function getMeshEngine(id: string): MeshEngine {
   const engine = state.meshEngines.get(id)
   if (!engine) {
-    throw new FaijsError('E_MESH_ENGINE_NOT_REGISTERED', `[engine/registry] mesh engine '${id}' not registered`)
+    throw new FaijsError('E_MESH_ENGINE_NOT_REGISTERED', `[engine/registry] mesh engine '${id}' not registered`, { hint: '目标网格引擎尚未注册：在宿主装配阶段调用 registerMeshEngine() 注册对应引擎。' })
   }
   return engine
 }
@@ -167,7 +167,7 @@ export function getMeshEngine(id: string): MeshEngine {
  */
 export function getActiveMeshEngine(): MeshEngine {
   if (state.defaultMeshId === null) {
-    throw new FaijsError('E_MESH_ENGINE_NOT_REGISTERED', '[engine/registry] mesh engine \'<none>\' not registered')
+    throw new FaijsError('E_MESH_ENGINE_NOT_REGISTERED', '[engine/registry] mesh engine \'<none>\' not registered', { hint: '目标网格引擎尚未注册：在宿主装配阶段调用 registerMeshEngine() 注册对应引擎。' })
   }
   return getMeshEngine(state.defaultMeshId)
 }

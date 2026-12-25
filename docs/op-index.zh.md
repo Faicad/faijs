@@ -120,9 +120,9 @@ let p3 = p2.cut(cad.cylinder(4, 30))                 // through hole
 | 栅格阵列 | `cad.gridPattern(p, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)` |
 | 平移（纯平移） | `cad.translate(p, [10, 0, 0])`（也支持 `{ offset }` / `(dx, dy, dz)`） |
 | 旋转（轴角） | `cad.rotate(p, DEGREE(30), { axis: [0, 0, 1], at: [0, 0, 0] })` —— 角度是第二个位置参数（弧度） |
-| 旋转（欧拉角/任意方向） | 用 `cad.rotate` 分轴组合（X/Y/Z 各一次），或用 `cad.place(p, { rotation: [x,y,z,w], position })` 传四元数；旧 `rotate_euler` 已废弃 |
+| 旋转（欧拉角/任意方向） | 用 `cad.rotate` 分轴组合（X/Y/Z 各一次），或用 `cad.place(p, { rotation: [x,y,z,w], position })` 传四元数 |
 | 放置（旋转 + 平移，刚体） | `cad.place(p, { rotation: [x,y,z,w], position: [10, 0, 0] })` —— 先绕局部原点旋转再平移，不含缩放 |
-| 缩放（纯缩放） | `cad.scale(p, 2)`（等比）或 `cad.scale(p, [2, 1.5, 0.5], { center: [0, 0, 0] })`；`[s,s,s]` 等价于标量；旧 `scale3d` 为兼容别名，已废弃 |
+| 缩放（纯缩放） | `cad.scale(p, 2)`（等比）或 `cad.scale(p, [2, 1.5, 0.5], { center: [0, 0, 0] })`；`[s,s,s]` 等价于标量 |
 | 完整仿射变换 | `cad.applyMatrix(p, 矩阵)` —— 平移 + 旋转 + 缩放 + 错切兜底 |
 | 镜像 | `cad.mirror(p, { normal: [1, 0, 0], at: [0, 0, 0] })`（`at` 是镜像面上一点，缺省过原点） |
 | 镜像并成一体 | `cad.mirrorJoin(p, { normal: [1, 0, 0] })` |

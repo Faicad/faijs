@@ -22,7 +22,7 @@
  *   1. occt 上 translate/scale 不回退：结果 slot 带 faceEvolution（历史路径生效）；
  *   2. brepkit（三版本）上 translate/scale 返回有效几何＋**带恒等** faceEvolution
  *     （几何精确；面 1:1 保留，选面/命名可用）；
- *   3. brepkit 上 rotate_euler / scale3d 仍可用（既有中立 op，几何正确；identity 演化）；
+ *   3. brepkit 上 rotate / scale 仍可用（既有中立 op，几何正确；identity 演化）；
  *   4. 选面/点名端到端：translate/scale 后的 `cad.faceRef(shape, N)` 能解析（不报
  *     `E_TOPO_NOT_FOUND … nameless shape`）——证明 roleTable + identity 面演化在降级
  *     路径上真实可消费，而非仅有 slot 挂载。
@@ -68,10 +68,10 @@ const SCALE_CODE =
   'const a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n' +
   'const s = cad.scale(a, 2)'
 
-// 10×10×10 盒，scale3d 非等比 [2,1,0.5] → bbox 20×10×5（中立 op，跨引擎应一致）。
+// 10×10×10 盒，scale 非等比 [2,1,0.5] → bbox 20×10×5（中立 op，跨引擎应一致）。
 const SCALE3D_CODE =
   'const a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })\n' +
-  'const s = cad.scale3d(a, [2, 1, 0.5])'
+  'const s = cad.scale(a, [2, 1, 0.5])'
 
 interface Measured {
   bbox: [number, number, number]
@@ -142,7 +142,7 @@ describe('brepkit D 批降级：translate / scale（裸路径）+ occt 历史路
       expect(r.hasFaceEvolution).toBe(true)
     }, 60000)
 
-    it('scale3d [2,1,0.5]：bbox 20×10×5（中立路径，跨引擎一致）', async () => {
+    it('scale [2,1,0.5]：bbox 20×10×5（中立路径，跨引擎一致）', async () => {
       const r = await runMeasure(SCALE3D_CODE)
       expectBBox(r, [20, 10, 5])
     }, 60000)
@@ -183,7 +183,7 @@ describe('brepkit D 批降级：translate / scale（裸路径）+ occt 历史路
         expect(r.hasFaceEvolution).toBe(true)
       }, 60000)
 
-      it('scale3d [2,1,0.5]：bbox 20×10×5（中立路径照常可用）', async () => {
+      it('scale [2,1,0.5]：bbox 20×10×5（中立路径照常可用）', async () => {
         const r = await runMeasure(SCALE3D_CODE)
         expectBBox(r, [20, 10, 5])
       }, 60000)

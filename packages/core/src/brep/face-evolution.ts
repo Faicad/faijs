@@ -6,7 +6,7 @@
  * `*WithHistory` 原生面，D3）。文件级标注满足守卫①（平台 import 自证身份）；
  * 文件内的**中立函数**（getFaceHashes/decodeEvolution/booleanWithRoleTable/
  * identityHashEvolution 等只用 L1 BrepEngineApi）不因标注改变函数级中立性——
- * 调用它们的**中立 op**（rotate_euler/scale3d/fillet/boolean 等）不声明 engines，
+ * 调用它们的**中立 op**（三轴 scale / fillet / boolean 等）不声明 engines，
  * 运行时不拦截（与 replicate.ts 同口径）。
  *
  * See docs/api-contract.md §11 (topology contract) for face evolution context.
@@ -224,8 +224,7 @@ export function splitHashEvolutionByOrigin(
  *
  * | op | 为什么不能走权威映射 |
  * |---|---|
- * | `rotate_euler` | 任意欧拉角 + pivot；内核只有**单轴** `rotateWithHistory` |
- * | `scale3d` | 非等比；`generalTransform` 无历史（`scaleWithHistory` 只收均匀 factor） |
+ * | 三轴 `scale` | 非等比；`generalTransform` 无历史（`scaleWithHistory` 只收均匀 factor） |
  * | `copy` | 深拷贝；内核无 `copyWithHistory` |
  * | `place` | 任意矩阵 `located`；内核无对应历史 API |
  *
@@ -284,7 +283,7 @@ export function translateWithHashEvolution(
  * 均匀缩放 + **权威**面演化（Phase 0.3）：走内核 `scaleWithHistory`。
  *
  * ⚠️ **仅均匀缩放**。非均匀缩放内核无 `*WithHistory`（`generalTransform` 无历史），
- * 故 `scale3d` 无法走本函数——它退回 `identityHashEvolution`，其"面序保持"假设
+ * 故非等比 `scale` 无法走本函数——它退回 `identityHashEvolution`，其"面序保持"假设
  * 由 `brep/face-evolution.ordering.test.ts` 钉住。
  *
  * @param kernel - the OCCT kernel.
@@ -314,7 +313,7 @@ export function scaleWithHashEvolution(
  * 单轴旋转 + **权威**面演化：走内核 `rotateWithHistory`。
  *
  * 仅当旋转可由**单轴**表达时可用（内核只提供单轴 API）。多轴欧拉角
- * `rotate_euler` 仍退回 `identityHashEvolution`（`face-evolution.ordering.test.ts` 钉住）。
+ * 非等比 `scale` 仍退回 `identityHashEvolution`（`face-evolution.ordering.test.ts` 钉住）。
  *
  * @param kernel    - the OCCT kernel.
  * @param shape     - the input shape.

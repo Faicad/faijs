@@ -162,10 +162,10 @@ function parseHexColor(hex: string): { rgb: [number, number, number]; alpha?: nu
     h = h.split('').map((c) => c + c).join('')
   }
   if (h.length !== 6 && h.length !== 8) {
-    throw new FaijsError('E_APPEARANCE_BAD_HEX_COLOR', `[faijs/appearance] invalid hex color "${hex}" (expected #rgb/#rrggbb/#rrggbbaa)`)
+    throw new FaijsError('E_APPEARANCE_BAD_HEX_COLOR', `[faijs/appearance] invalid hex color "${hex}" (expected #rgb/#rrggbb/#rrggbbaa)`, { hint: '颜色必须是 #rgb、#rrggbb 或 #rrggbbaa 十六进制字符串。' })
   }
   if (!/^[0-9a-fA-F]+$/.test(h)) {
-    throw new FaijsError('E_APPEARANCE_BAD_HEX_COLOR', `[faijs/appearance] invalid hex color "${hex}" (non-hex digit)`)
+    throw new FaijsError('E_APPEARANCE_BAD_HEX_COLOR', `[faijs/appearance] invalid hex color "${hex}" (non-hex digit)`, { hint: '颜色必须是 #rgb、#rrggbb 或 #rrggbbaa 十六进制字符串。' })
   }
   const r = parseInt(h.slice(0, 2), 16) / 255
   const g = parseInt(h.slice(2, 4), 16) / 255

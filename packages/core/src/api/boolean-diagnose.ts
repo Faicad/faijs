@@ -50,7 +50,7 @@ export function booleanDiagnose(
   const ha = brepOf(shapeA) as BrepHandle | undefined
   const hb = brepOf(shapeB) as BrepHandle | undefined
   if (ha === undefined || hb === undefined) {
-    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'booleanDiagnose requires BREP handles on both shapes')
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'booleanDiagnose requires BREP handles on both shapes', { hint: '该 op 需要精确 BREP 实体，不能传仅有三角网格的 shape；先回到 cad 几何或改用 cad_mesh 网格能力。' })
   }
   const kernel = getBrepApi() as unknown as OcctKernel
   return diagnoseBooleanDirections(

@@ -14,6 +14,7 @@ import { ensureDefaultFont } from '../../brep/text/fontRegistry'
 import { getSolidBoundingBox } from '../../brep/brep-utils'
 import { containsCjk, loadSystemCjkFont } from '../../primitives/text/cjk-font'
 import { fromBrep } from '../../shape'
+import { getActiveExecutionContext, withExecutionContext } from '../../runtime-state'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
 import { assertNonZeroNumber, assertPositiveNumber } from '../../api/assert'
@@ -40,6 +41,10 @@ export function assertTextParams(params: Record<string, unknown>): void {
  * 将 CJK 字符替换为 '?' 以实现优雅降级。
  */
 async function textBrep(params: Record<string, unknown>): Promise<Shape> {
+  // P1-4：字体加载是异步的；await 后的构几何续体回到进入本 op 时的执行上下文
+  // （fromBrep / getCurrentStmt / 命名登记必须落在发起本次调用的 runtime）。
+  const entryCtx = getActiveExecutionContext()
+  const inEntryCtx = <T>(fn: () => T): T => (entryCtx ? withExecutionContext(entryCtx, fn) : fn())
   const kernel = getBrepApi()
 
   await (ensureDefaultFont())
@@ -58,32 +63,34 @@ async function textBrep(params: Record<string, unknown>): Promise<Shape> {
     }
   }
 
-  // 将文字转换为 OCCT solid
-  const rawSolid = textToSolid(kernel, renderText, {
-    fontSize: size,
-    depth,
+  return inEntryCtx(() => {
+    // 将文字转换为 OCCT solid
+    const rawSolid = textToSolid(kernel, renderText, {
+      fontSize: size,
+      depth,
+    })
+
+    // 面上放置（`faceCenter` 给定 = 用户先选了一张面）：居中 → 旋到法向 → 平移到面心。
+    // 沿法向额外推 `depth/2`：轮廓体的厚度是**居中**的（z∈[-d/2,+d/2]），不推的话
+    // 一半陷在面里 —— 而「在面上写字」的语义是整块凸出在面外（底面贴面）。
+    // 对齐与刻字共用 `placeOnFace`，所以同一个面、同一段文字，两个工具的朝向一致。
+    if (params.faceCenter !== undefined && params.faceCenter !== null) {
+      const faceCenter = params.faceCenter as Vec3
+      const faceNormal = (params.faceNormal as Vec3 | undefined) ?? [0, 0, 1]
+      const placed = placeOnFace(kernel, rawSolid, faceCenter, faceNormal, depth / 2)
+      return fromBrep(solidToShape(kernel, placed), { solid: placed })
+    }
+
+    // 无面（历史行为）：Center the solid to match mesh path behavior:
+    // X/Z centered at origin, Y bottom aligned to 0
+    const bbox = getSolidBoundingBox(kernel, rawSolid)
+    const cx = (bbox.min[0] + bbox.max[0]) / 2
+    const cz = (bbox.min[2] + bbox.max[2]) / 2
+    const centeredSolid = kernel.translate(rawSolid, -cx, -bbox.min[1], -cz)
+    kernel.release(rawSolid)
+
+    return fromBrep(solidToShape(kernel, centeredSolid), { solid: centeredSolid })
   })
-
-  // 面上放置（`faceCenter` 给定 = 用户先选了一张面）：居中 → 旋到法向 → 平移到面心。
-  // 沿法向额外推 `depth/2`：轮廓体的厚度是**居中**的（z∈[-d/2,+d/2]），不推的话
-  // 一半陷在面里 —— 而「在面上写字」的语义是整块凸出在面外（底面贴面）。
-  // 对齐与刻字共用 `placeOnFace`，所以同一个面、同一段文字，两个工具的朝向一致。
-  if (params.faceCenter !== undefined && params.faceCenter !== null) {
-    const faceCenter = params.faceCenter as Vec3
-    const faceNormal = (params.faceNormal as Vec3 | undefined) ?? [0, 0, 1]
-    const placed = placeOnFace(kernel, rawSolid, faceCenter, faceNormal, depth / 2)
-    return fromBrep(solidToShape(kernel, placed), { solid: placed })
-  }
-
-  // 无面（历史行为）：Center the solid to match mesh path behavior:
-  // X/Z centered at origin, Y bottom aligned to 0
-  const bbox = getSolidBoundingBox(kernel, rawSolid)
-  const cx = (bbox.min[0] + bbox.max[0]) / 2
-  const cz = (bbox.min[2] + bbox.max[2]) / 2
-  const centeredSolid = kernel.translate(rawSolid, -cx, -bbox.min[1], -cz)
-  kernel.release(rawSolid)
-
-  return fromBrep(solidToShape(kernel, centeredSolid), { solid: centeredSolid })
 }
 
 /** 兼容两种调用形态：`cad.text({ text, size, depth })`（创建类）与

@@ -249,8 +249,8 @@ export function normalizeObjectForm(
   if (unknownKeys.length > 0) {
     throw new FaijsError("E_ARGS_FORM",
       `[faijs/args] ${opName}: E_ARGS_FORM: unexpected parameter(s): ${unknownKeys.join(', ')}. ` +
-      `Expected: ${names.join(', ')}`
-    )
+      `Expected: ${names.join(', ')}`,
+      { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
   return names.map(k => obj[k])
 }
@@ -289,8 +289,8 @@ export function resolveArgs(args: unknown[], spec: ArgSpec): unknown[] {
   if (!spec.params) {
     if (isObjectForm(args)) {
       throw new FaijsError("E_ARGS_FORM",
-        `[faijs/args] ${spec.name}: E_ARGS_FORM: object form requires params specification`
-      )
+        `[faijs/args] ${spec.name}: E_ARGS_FORM: object form requires params specification`,
+        { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
     }
     return args
   }
@@ -341,8 +341,8 @@ export function resolveArgsWithInfo(args: unknown[], spec: ArgSpec): ResolvedArg
   if (!spec.params) {
     if (isObjectForm(args)) {
       throw new FaijsError("E_ARGS_FORM",
-        `[faijs/args] ${spec.name}: E_ARGS_FORM: object form requires params specification`
-      )
+        `[faijs/args] ${spec.name}: E_ARGS_FORM: object form requires params specification`,
+        { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
     }
     return { args, isObjectForm: false }
   }

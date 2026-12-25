@@ -1,5 +1,5 @@
 /**
- * api transform — 变换对象库函数（translate/rotate_euler/scale/scale3d）
+ * api transform — 变换对象库函数（translate/scale）
  *
  * 正式变换 API 分工（2026-12-25 统一）：
  * - `translate`：纯平移；
@@ -7,7 +7,6 @@
  * - `scale`：纯缩放（标量等比 / vec3 三轴，可选 center）；
  * - `place`：刚体放置（旋转 + 平移，不含缩放）；
  * - `applyMatrix`：任意仿射兜底。
- * `rotate_euler` / `scale3d` 保留为 deprecated 兼容别名。
  *
  * 平台分层（narrowing plan Phase 5，D11 + 2026-09-28 D 批降级）：
  * - `translate` / `scale`：**中立 op**（不再声明 `engines:['occt']`）。BREP 路径按引擎
@@ -19,20 +18,18 @@
  *     L1 `translateBrep` / `scaleBrep`：几何精确，**另加 identityHashEvolution**。
  *     变换不改变面数/顺序，恒等映射真实成立（非伪造）——挂恒等面演化并传播 roleTable，
  *     选面/命名在降级路径不丢（区别于 boolean/chamfer 这种毁面重造、严禁伪造的情形）。
- * - `rotate_euler` / 三轴 `scale` / `scale3d`：**中立 op**——内核无单次 WithHistory 可表达
- *   （任意欧拉+pivot / 非等比），走 `rotateBrep` / `scaleBrep` + identity 面演化
- *   （只用 L1，跨引擎一致，不声明 engines）。
+ * - 三轴 `scale`：**中立 op**——内核无单次 WithHistory 可表达（非等比），
+ *   走 `scaleBrep` + identity 面演化（只用 L1，跨引擎一致，不声明 engines）。
  *
  * 单实现：BREP 路径用 brepOf(input) 取输入实体、fromBrep 登记输出实体。
  * 顶点烘焙的网格变换随网格面迁到 `@faicad/faijs-mesh`。
  */
 
 import type { Shape, Vec3 } from '../shape/types'
-import { translateBrep, rotateBrep, scaleBrep, solidToShape } from '../brep/brep-ops'
+import { translateBrep, scaleBrep, solidToShape } from '../brep/brep-ops'
 import {
   identityEvolution,
   identityHashEvolution,
-  rotateWithHashEvolution,
   scaleWithHashEvolution,
   translateWithHashEvolution,
 } from '../brep/face-evolution'
@@ -45,9 +42,9 @@ import type { RoleTable } from '../topology/naming/types'
 import type { Provenance } from '../topology/naming/lineage'
 import { defineOp } from '../sdk'
 import { assertVec3, assertPositiveNumber } from './assert'
-import { rotationAffine, scalingAffine, translationAffine } from './pmi/affine'
-// 【缺省方向改造】平面法向提示随变换传播（translate/rotate_euler/scale/scale3d 同一漏斗）。
-import { rotateHintEuler, scaleHint } from './internal/plane-normal-hint'
+import { scalingAffine, translationAffine } from './pmi/affine'
+// 【缺省方向改造】平面法向提示随变换传播（translate/scale 同一漏斗）。
+import { scaleHint } from './internal/plane-normal-hint'
 import type { BrepHandle } from '../brep/engine/types'
 import { FaijsError, faijsError } from './faijs-error'
 
@@ -57,18 +54,6 @@ import { FaijsError, faijsError } from './faijs-error'
  */
 export function assertTranslateParams(params: Record<string, unknown>): void {
   assertVec3(params.offset, 'translate.offset')
-}
-
-/**
- * Validate rotate_euler parameters: `angles` must be a vec3, and `pivot`
- * (if provided) must also be a vec3.
- * @param params - the raw rotate_euler operation parameters.
- */
-export function assertRotateParams(params: Record<string, unknown>): void {
-  assertVec3(params.angles, 'rotate_euler.angles')
-  if (params.pivot !== undefined && params.pivot !== null) {
-    assertVec3(params.pivot, 'rotate_euler.pivot')
-  }
 }
 
 /**
@@ -127,27 +112,6 @@ export function assertScaleParams(params: Record<string, unknown>): void {
 }
 
 /**
- * Validate `scale3d` compatibility alias parameters (P6: factor locked to
- * vec3): `factor` must be a positive vec3. The uniform scalar form belongs to
- * `scale` — any `scale3d(p, 2)` call throws an explicit `E_SCALE3D_ARGS_FORM`
- * error pointing at `scale`.
- * @param params - the raw scale3d operation parameters.
- */
-export function assertScale3dParams(params: Record<string, unknown>): void {
-  if (typeof params.factor === 'number') {
-    throw new FaijsError('E_SCALE3D_ARGS_FORM',
-      '[faijs/args] scale3d: E_ARGS_FORM: factor must be a vec3 [x, y, z]. ' +
-      'Uniform scaling uses cad.scale(p, 2).',
-      { op: 'scale3d', hint: 'use cad.scale(p, 2) for uniform scaling or cad.scale(p, [x, y, z]) for per-axis scaling' },
-    )
-  }
-  assertPositiveVec3(params.factor, 'scale3d.factor')
-  if (params.center !== undefined && params.center !== null) {
-    assertVec3(params.center, 'scale3d.center')
-  }
-}
-
-/**
  * BREP 路径：变换 solid + 面演化 + roleTable 传播 + 三角化 + fromBrep 登记。
  *
  * 静态双轨：
@@ -157,31 +121,12 @@ export function assertScale3dParams(params: Record<string, unknown>): void {
  *   L1 裸调用 + identityHashEvolution。变换是刚体变换、面数/顺序保持不变，恒等映射
  *   **真实成立**（非伪造；由 brep/face-evolution.ordering.test.ts 钉住）——因此 brepkit
  *   降级路径保留恒等面演化与 roleTable 传播，选面/命名不因降级而丢失。
- * `rotate_euler` / `scale3d` 走 `rotateBrep` / `scaleBrep` + identity 面演化（既有语义，跨引擎中性）。
+ * 三轴 `scale` 走 `scaleBrep` + identity 面演化（既有语义，跨引擎中性）。
  * @param op - the transform operation name.
  * @param input - the input geometry.
  * @param params - the operation parameters.
  * @returns the transformed Shape.
  */
-/**
- * 返回欧拉角中唯一非零分量的轴索引（0=X / 1=Y / 2=Z）；多轴同时非零或全零返回 -1。
- *
- * 单轴欧拉角可等价映射到内核单轴 `rotateWithHistory`（绕该轴、以 pivot 为轴上一点），
- * 从而拿到内核权威面演化；多轴欧拉角内核无单次 API 可表达，退回 identity。
- * @param angles - the euler angles in radians (XYZ order).
- * @returns the single non-zero axis index, or -1.
- */
-function singleNonZeroAxis(angles: Vec3): 0 | 1 | 2 | -1 {
-  let idx = -1
-  for (let i = 0; i < 3; i++) {
-    if (Math.abs(angles[i]) > 1e-12) {
-      if (idx !== -1) return -1
-      idx = i
-    }
-  }
-  return idx as 0 | 1 | 2 | -1
-}
-
 /**
  * 读一个 vec3 参数（缺省/非法 → `undefined`）。
  *
@@ -222,7 +167,6 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
   //   变换不改变面数/顺序，恒等映射真实成立（非伪造），故仍挂恒等面演化与 roleTable 传播。
   const hasTranslateHistory = hasNativeHistory('translateWithHistory')
   const hasScaleHistory = hasNativeHistory('scaleWithHistory')
-  const hasRotateHistory = hasNativeHistory('rotateWithHistory')
 
   let resultSolid: BrepHandle
   // 面演化（hash 键）：权威路径用内核映射，降级/中立路径用 identity 恒等映射。
@@ -239,7 +183,7 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
       resultSolid = translateBrep(kernel, inputSolid, params.offset as Vec3)
       historyEvolution = identityHashEvolution(kernel, inputSolid, resultSolid)
     }
-  } else if (op === 'scale' || op === 'scale3d') {
+  } else if (op === 'scale') {
     const normalized = normalizeScaleFactor(params.factor)
     const center = (params.center as Vec3 | undefined) ?? [0, 0, 0]
     if (normalized.uniform) {
@@ -258,25 +202,10 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
       resultSolid = scaleBrep(kernel, inputSolid, normalized.vec, center)
       historyEvolution = identityHashEvolution(kernel, inputSolid, resultSolid)
     }
-  } else if (op === 'rotate_euler') {
-    // 单轴欧拉角可映射到内核单轴 rotateWithHistory → 权威面演化；
-    // 多轴欧拉角内核无对应 API → L1 rotate + identity（ordering.test.ts 钉住）。
-    const angles = params.angles as Vec3
-    const axisIdx = singleNonZeroAxis(angles)
-    if (hasRotateHistory && axisIdx !== -1) {
-      const axis: Vec3 = axisIdx === 0 ? [1, 0, 0] : axisIdx === 1 ? [0, 1, 0] : [0, 0, 1]
-      const pivot = (params.pivot as Vec3 | undefined) ?? [0, 0, 0]
-      const r = rotateWithHashEvolution(kernel, inputSolid, pivot, axis, angles[axisIdx])
-      resultSolid = r.result
-      historyEvolution = r.evolution
-    } else {
-      resultSolid = rotateBrep(kernel, inputSolid, angles, params.pivot as Vec3 | undefined)
-      historyEvolution = identityHashEvolution(kernel, inputSolid, resultSolid)
-    }
   } else {
     throw faijsError('E_TRANSFORM_UNKNOWN_OP', `[api/transform] unknown transform op '${op}'`, {
       op: 'transform',
-      hint: 'use translate, rotate_euler, or scale',
+      hint: 'use translate or scale',
     })
   }
 
@@ -295,8 +224,6 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
   if (inHint) {
     if (op === 'translate') {
       planeNormal = inHint
-    } else if (op === 'rotate_euler') {
-      planeNormal = rotateHintEuler(inHint, params.angles as Vec3)
     } else {
       planeNormal = scaleHint(inHint, params.factor as number | Vec3)
     }
@@ -347,40 +274,6 @@ export const translate = defineOp({
 })
 
 /**
- * 绕轴旋转几何体。angles 为欧拉角（弧度，XYZ 顺序）。
- * @group 变换
- * @inputs 1
- * @async false
- * @qual ok
- * @name rotate_euler
- * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 `cad.rotate` 分轴组合，或 `cad.applyMatrix` 合成旋转矩阵（含 pivot）；`../3d_editor` 迁移完即可删除。
- * @returns Shape 旋转后的几何。
- * @param input - 目标几何。type:Shape required:true
- * @param params.angles - 欧拉角（弧度，XYZ 顺序）。type:[x,y,z] required:true
- * @param params.pivot - 旋转中心。type:[x,y,z] 默认 原点
- * @example
- * const p2 = cad.rotate_euler(part0, { angles: [0, 0, DEGREE(45)] })
- */
-export const rotate_euler = defineOp({
-  name: 'rotate_euler',
-  brep: (input: Shape, params: Record<string, unknown>) => {
-    if (!input) throw new FaijsError('E_ROTATE_EULER_NO_INPUT', '[api/rotate_euler] no input geometry')
-    assertRotateParams(params)
-    return transformBrep('rotate_euler', input, params)
-  },
-  // D11: `rotate_euler(p, 0, 0, 45)` == `rotate_euler(p, { angles: [0, 0, 45] })`.
-  slotMap: { keys: ['angles'], vec3Keys: ['angles'], shapeArity: 1 },
-  paramDims: { angles: 'angle', pivot: 'length' },
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
-  deprecated: 'cad.rotate_euler is deprecated; use cad.rotate (compose per-axis) or cad.applyMatrix',
-  pmiRemap: (p) => {
-    const a = vec3Param(p.angles)
-    if (a === undefined) return undefined
-    return rotationAffine(a, vec3Param(p.pivot))
-  },
-})
-
-/**
  * 缩放几何体（正式入口）。`factor` 可以是：
  * - 正标量：等比缩放；
  * - 正 vec3 `[sx, sy, sz]`：三轴独立缩放；三分量精确相等时按等比路径执行；
@@ -413,42 +306,6 @@ export const scale = defineOp({
   // 尾参 options（{center}）经 dual-form-args 尾参合并并入。
   slotMap: { keys: ['factor'], vec3Keys: ['factor'], shapeArity: 1 },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
-  paramDims: { factor: 'plain', center: 'length' },
-  pmiRemap: scalePmiRemap,
-})
-
-/**
- * 兼容别名：三轴缩放。新代码请用 `cad.scale(p, [x,y,z], { center })`。
- * `factor` 定死 vec3；等比标量请用 `scale(p, s)`。
- * @group 变换
- * @inputs 1
- * @async false
- * @qual ok
- * @name scale3d
- * @deprecated 已废弃（兼容别名）：请改用 `cad.scale(shape, [x, y, z], { center })`；`../3d_editor` 迁移完即可删除。
- * @returns Shape 缩放后的几何。
- * @param input - 目标几何。type:Shape required:true
- * @param params.factor - 三轴缩放系数（均 > 0）。type:[x,y,z] required:true
- * @param params.center - 缩放不动点。type:[x,y,z] 默认 [0,0,0]（原点）
- * @example
- * const p4 = cad.scale3d(part0, { factor: [2, 1, 1] })
- */
-export const scale3d = defineOp({
-  name: 'scale3d',
-  brep: (input: Shape, params: Record<string, unknown>) => {
-    if (!input) throw new FaijsError('E_SCALE3D_NO_INPUT', '[api/scale3d] no input geometry')
-    assertScale3dParams(params)
-    // 与正式 scale 共用统一实现：三分量相等时同样归一为等比路径。
-    return transformBrep('scale', input, params)
-  },
-  // L3 schema: factor/center for codegen/UI panels.
-  schema: { factor: 'vec3', center: 'vec3?' },
-  // D11：`scale3d(p, [1,2,3])` == `scale3d(p, { factor: [1,2,3] })`；
-  // 标量 factor 由 assertScale3dParams 拒绝并提示 `scale`。
-  slotMap: { keys: ['factor'], vec3Keys: ['factor'], shapeArity: 1 },
-  naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
-
-  deprecated: 'cad.scale3d is deprecated; use cad.scale(shape, [x, y, z], { center })',
   paramDims: { factor: 'plain', center: 'length' },
   pmiRemap: scalePmiRemap,
 })

@@ -268,7 +268,7 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
       'E_BREP_UNSUPPORTED',
       `[api/boolean] ${operation}: input is not on the BREP chain (no OCCT handle) — ` +
       `non-solid geometry (wire/face/shell) cannot take part in a boolean. offenders: ${offenders.join(', ')}`,
-    )
+    { hint: '当前 BREP 引擎不支持该 op 或当前引擎未初始化：按错误信息切换/注册引擎，或改用引擎支持的等价 op。' })
   }
 
   let resultSolid: BrepHandle
@@ -339,7 +339,7 @@ function booleanBrepPrimary(rawInputs: Shape[], operation: BooleanOperation, opt
         `boolean/${operation}`,
         'E_BREP_UNSUPPORTED',
         `[api/boolean] ${operation}: no solid input — wire/face/shell geometry cannot fuse (types: ${inputTypes.join(', ')})`,
-      )
+      { hint: '当前 BREP 引擎不支持该 op 或当前引擎未初始化：按错误信息切换/注册引擎，或改用引擎支持的等价 op。' })
     }
   }
 
@@ -610,7 +610,7 @@ function assertSolidBooleanTools(rawInputs: Shape[], operation: BooleanOperation
       `boolean/${operation}`,
       'E_BREP_UNSUPPORTED',
       `[api/boolean] ${operation}: tool is not a solid (wire/face/shell/edge/vertex cannot take part in a boolean) — offenders: ${offenders.join(', ')}`,
-      { details: { boolean: collectBooleanDetails(operation, inputs, true) } },
+      { hint: '当前 BREP 引擎不支持该 op 或当前引擎未初始化：按错误信息切换/注册引擎，或改用引擎支持的等价 op。', details: { boolean: collectBooleanDetails(operation, inputs, true) } },
     )
   }
 }

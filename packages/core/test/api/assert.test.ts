@@ -9,7 +9,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { assertBoxParams, assertSphereParams, assertCylinderParams, assertConeParams, assertWedgeParams } from '../../src/api/primitives'
-import { assertTranslateParams, assertRotateParams, assertScaleParams, assertScale3dParams } from '../../src/api/transform'
+import { assertTranslateParams, assertScaleParams } from '../../src/api/transform'
 import { assertDxfExtrudeParams } from '../../src/extra/ops/dxf-extrude'
 import { assertScrewParams } from '../../src/api/screw'
 import { assertNonZeroVec3 } from '../../src/api/assert'
@@ -70,12 +70,6 @@ describe('api per-op assert: 变换类', () => {
     expect(() => assertTranslateParams({ offset: [1, 2, 3] })).not.toThrow()
   })
 
-  it('rotate_euler: angles 必填 vec3；pivot（如有）为 vec3', () => {
-    expect(() => assertRotateParams({})).toThrow(/rotate_euler\.angles/)
-    expect(() => assertRotateParams({ angles: [0, 0, 90], pivot: 'x' })).toThrow(/rotate_euler\.pivot/)
-    expect(() => assertRotateParams({ angles: [0, 0, 90] })).not.toThrow()
-  })
-
   it('scale: factor 支持正标量或正 vec3；center 必须为 vec3', () => {
     expect(() => assertScaleParams({})).toThrow(/scale\.factor/)
     expect(() => assertScaleParams({ factor: 0 })).toThrow(/scale\.factor/)
@@ -87,12 +81,6 @@ describe('api per-op assert: 变换类', () => {
     expect(() => assertScaleParams({ factor: 2, center: [1, 2] })).toThrow(/scale\.center/)
   })
 
-  it('scale3d: factor 定死 vec3；等比标量 → E_SCALE3D_ARGS_FORM 指向 scale', () => {
-    expect(() => assertScale3dParams({})).toThrow(/scale3d\.factor/)
-    expect(() => assertScale3dParams({ factor: 2 })).toThrow(/E_ARGS_FORM.*scale/)
-    expect(() => assertScale3dParams({ factor: [1, 2, 3] })).not.toThrow()
-    expect(() => assertScale3dParams({ factor: [1, -2, 3] })).toThrow(/scale3d\.factor/)
-  })
 })
 
 describe('api per-op assert: 阶段 4 补入的校验（§6.3）', () => {

@@ -1,5 +1,5 @@
 /**
- * applyMatrix / scale3d 的变换路径分派 —— 运行时（BREP 链）回归测试。
+ * applyMatrix / scale 的变换路径分派 —— 运行时（BREP 链）回归测试。
  *
  * 钉住 openscad example023 parity 失败的根因与修复（2026-10-07）：
  * `cad.applyMatrix` 收到一个 **7 位小数打印**的刚体旋转（`0.8660254`）时，
@@ -119,15 +119,15 @@ describe('applyMatrix 路径分派（example023 回归）', () => {
   })
 })
 
-describe('scale3d 路径分派（同一缺陷的第二处入口）', () => {
+describe('scale 路径分派（同一缺陷的第二处入口）', () => {
   it('非等比缩放 Z×2.5：Z 范围 [0, 12.5]（不得变成 17.5）', async () => {
-    const [min, max] = await zRangeOf('let part2 = cad.scale3d(part1, [1, 1, 2.5])', 'part2')
+    const [min, max] = await zRangeOf('let part2 = cad.scale(part1, [1, 1, 2.5])', 'part2')
     expect(min).toBeCloseTo(0, 4)
     expect(max).toBeCloseTo(12.5, 4)
   })
 
   it('等比缩放 ×2：Z 范围 [0, 10]', async () => {
-    const [min, max] = await zRangeOf('let part2 = cad.scale3d(part1, [2, 2, 2])', 'part2')
+    const [min, max] = await zRangeOf('let part2 = cad.scale(part1, [2, 2, 2])', 'part2')
     expect(min).toBeCloseTo(0, 4)
     expect(max).toBeCloseTo(10, 4)
   })

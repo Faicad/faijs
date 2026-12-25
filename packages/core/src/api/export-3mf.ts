@@ -125,12 +125,12 @@ export function export3mf(shape: Shape | CompoundShape, options?: Export3mfOptio
     .map(entryOfNode)
     .filter((e) => e.mesh !== undefined || (e.children?.length ?? 0) > 0)
   if (entries.length === 0) {
-    throw faijsError('E_EXPORT_3MF_EMPTY', 'export3mf input has no exportable member (empty assembly or members without triangles)')
+    throw faijsError('E_EXPORT_3MF_EMPTY', 'export3mf input has no exportable member (empty assembly or members without triangles)', { hint: 'export3mf 的输入没有可导出网格：确认零件非空且已生成网格再导出。' })
   }
   const buffer = exportModelSync(entries, '3mf', options?.unit === undefined ? undefined : { unit: options.unit })
   const bytes = new Uint8Array(buffer)
   if (bytes.length === 0) {
-    throw faijsError('E_EXPORT_3MF_EMPTY', '3MF writer produced no bytes')
+    throw faijsError('E_EXPORT_3MF_EMPTY', '3MF writer produced no bytes', { hint: 'export3mf 的输入没有可导出网格：确认零件非空且已生成网格再导出。' })
   }
   return bytes
 }

@@ -345,7 +345,7 @@ export function solveGlobal(
 ): GlobalSolveResult {
   memberNames.forEach((name, i) => {
     if (!name) {
-      throw new FaijsError('E_ASSEMBLY_MEMBER_EMPTY_NAME', `[assembly:global] member at index ${i} has an empty name`)
+      throw new FaijsError('E_ASSEMBLY_MEMBER_EMPTY_NAME', `[assembly:global] member at index ${i} has an empty name`, { hint: '装配成员必须有非空变量名：先 let part = ... 命名再放入 assembly，关节/约束按成员名引用。' })
     }
   })
 

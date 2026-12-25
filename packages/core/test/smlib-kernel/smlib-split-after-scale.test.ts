@@ -9,7 +9,7 @@
  * + 反射走 SmApiMirror）。
  *
  * 来源：`docs/examples/pikachu-1.faijs` 第 20 行 —— 小程序端（smlib 引擎）执行
- * `cad.sphere → cad.scale3d([7,6,20]) → cad.splitByPlane` 时报
+ * `cad.sphere → cad.scale([7,6,20]) → cad.splitByPlane` 时报
  *   `[faijs/op] <anon>: E_OP_FAILED: [smlib-kernel] meshShape failed: SM status 1001`
  *
  * 本文件是这次缺陷的回归钉：含缩放的变换后切割两半必须均可三角化。对照用例钉住
@@ -24,9 +24,9 @@ import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { createSmlibPrimitives, type SmlibPrimitives } from '../../src/smlib-kernel/smlibKernel'
 import { createEditorRuntime } from '../support/editor-ops'
 
-/** pikachu 左耳链路的最小切片（sphere → 非均匀 scale3d → splitByPlane）。 */
+/** pikachu 左耳链路的最小切片（sphere → 非均匀 scale → splitByPlane）。 */
 const SCRIPT = `const s = cad.sphere({ radius: 1 * MM, segments: 64 })
-const sc = cad.scale3d(s, { factor: [7, 6, 20] })
+const sc = cad.scale(s, { factor: [7, 6, 20] })
 const sp = cad.splitByPlane(sc, { point: [0 * MM, 0 * MM, 8 * MM], normal: [0 * MM, 0 * MM, 1 * MM] })
 
 `
@@ -41,7 +41,7 @@ describe('smlib splitByPlane：含缩放的变换后切割半体（SM 1001）回
     __resetEngineRegistriesForTests()
   })
 
-  it('execute：sphere→scale3d(非均匀)→splitByPlane 无 failedAt', async () => {
+  it('execute：sphere→scale(非均匀)→splitByPlane 无 failedAt', async () => {
     await registerSmlibBrepEngine()
     const runtime = createEditorRuntime({ events: { emit: () => undefined } }, 'brep')
     const result: ExecutionResult = await runtime.execute(SCRIPT)

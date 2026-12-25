@@ -127,18 +127,18 @@ describe('mesh-api: transform', () => {
     expect(origBb.min[0]).toBeCloseTo(-5, 1)
   })
 
-  it('rotate_euler: 旋转几何', () => {
+  it('rotateEulerXyz: 旋转几何', () => {
     const s = meshPrimitives.box({ width: 10, depth: 10, height: 10, pnt: [-5, -5, -5] })
-    const rotated = meshTransform.rotate_euler(s, [90, 0, 0])
+    const rotated = meshTransform.rotateEulerXyz(s, [90, 0, 0])
 
     // 旋转后仍然是立方体，包围盒不变
     const bb = meshQuery.boundingBox(rotated)
     expect(bb.max[0] - bb.min[0]).toBeCloseTo(10, 1)
   })
 
-  it('rotate_euler: 带 pivot 旋转', () => {
+  it('rotateEulerXyz: 带 pivot 旋转', () => {
     const s = meshPrimitives.box({ width: 10, depth: 10, height: 10, pnt: [-5, -5, -5] })
-    const rotated = meshTransform.rotate_euler(s, [0, 0, 90], [100, 0, 0])
+    const rotated = meshTransform.rotateEulerXyz(s, [0, 0, 90], [100, 0, 0])
 
     // 围绕 (100,0,0) 旋转 90° → 原本在 (5,0,0) 的点变到 (100,5,0)
     const bb = meshQuery.boundingBox(rotated)
@@ -146,17 +146,17 @@ describe('mesh-api: transform', () => {
     expect(bb.max[0]).toBeCloseTo(105, 0)
   })
 
-  it('scale3d: 缩放几何', () => {
+  it('scaleVec3: 缩放几何', () => {
     const s = meshPrimitives.box({ width: 10, depth: 10, height: 10, pnt: [-5, -5, -5] })
-    const scaled = meshTransform.scale3d(s, 2)
+    const scaled = meshTransform.scaleVec3(s, 2)
 
     const bb = meshQuery.boundingBox(scaled)
     expect(bb.max[0] - bb.min[0]).toBeCloseTo(20, 1)
   })
 
-  it('scale3d: 支持 Vec3 factor', () => {
+  it('scaleVec3: 支持 Vec3 factor', () => {
     const s = meshPrimitives.box({ width: 10, depth: 10, height: 10, pnt: [-5, -5, -5] })
-    const scaled = meshTransform.scale3d(s, [2, 3, 4])
+    const scaled = meshTransform.scaleVec3(s, [2, 3, 4])
 
     const bb = meshQuery.boundingBox(scaled)
     const dims = [bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]].sort((a, b) => a - b)
@@ -232,17 +232,17 @@ describe('mesh-api: immutability', () => {
     expect(Array.from(s.positions)).toEqual(Array.from(original))
   })
 
-  it('scale3d 不修改输入', () => {
+  it('scaleVec3 不修改输入', () => {
     const s = meshPrimitives.box({ width: 10, depth: 10, height: 10, pnt: [-5, -5, -5] })
     const original = new Float32Array(s.positions)
-    meshTransform.scale3d(s, 2)
+    meshTransform.scaleVec3(s, 2)
     expect(Array.from(s.positions)).toEqual(Array.from(original))
   })
 
-  it('rotate_euler 不修改输入', () => {
+  it('rotateEulerXyz 不修改输入', () => {
     const s = meshPrimitives.box({ width: 10, depth: 10, height: 10, pnt: [-5, -5, -5] })
     const original = new Float32Array(s.positions)
-    meshTransform.rotate_euler(s, [45, 30, 60])
+    meshTransform.rotateEulerXyz(s, [45, 30, 60])
     expect(Array.from(s.positions)).toEqual(Array.from(original))
   })
 })
@@ -263,8 +263,8 @@ describe('mesh-api: API contract', () => {
 
   it('变换 API：各实现模块均有具名导出', () => {
     expect(typeof meshTransform.translate).toBe('function')
-    expect(typeof meshTransform.rotate_euler).toBe('function')
-    expect(typeof meshTransform.scale3d).toBe('function')
+    expect(typeof meshTransform.rotateEulerXyz).toBe('function')
+    expect(typeof meshTransform.scaleVec3).toBe('function')
   })
 
   it('布尔 API：各实现模块均有具名导出', () => {

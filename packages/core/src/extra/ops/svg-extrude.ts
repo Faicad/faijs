@@ -12,7 +12,7 @@ import { svgToSolid } from '../../brep/svg/svg-to-solid'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { resolveSvgArg } from '../../api/internal/svg-asset-resolver'
-import { getBackends } from '../../runtime-state'
+import { getActiveExecutionContext, getBackends, withExecutionContext } from '../../runtime-state'
 import { placeOnFace } from '../../brep/text/face-place'
 import { fromBrep } from '../../shape'
 import { defineOp } from '../../sdk'
@@ -78,9 +78,12 @@ function svgExtrudeBrep(params: Record<string, unknown>, svgText: string): Shape
   */
 export const svgExtrude = defineOp({
   brep: async (params: Record<string, unknown>) => {
+    // P1-4：await 后的构几何续体回到进入本 op 时的执行上下文（fromBrep / 命名登记）。
+    const entryCtx = getActiveExecutionContext()
+    const inEntryCtx = <T>(fn: () => T): T => (entryCtx ? withExecutionContext(entryCtx, fn) : fn())
     assertSvgExtrudeParams(params)
     const svgText = await (resolveSvgArg(params.svg, { assets: getBackends().assets as AssetResolver | undefined }))
-    return svgExtrudeBrep(params, svgText)
+    return inEntryCtx(() => svgExtrudeBrep(params, svgText))
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,
   deprecated: 'deprecated: editor-only compatibility creator (3d_editor); prefer cad.profile + cad.extrude.',

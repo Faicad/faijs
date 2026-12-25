@@ -17,7 +17,7 @@
  * 扫描 extrude/revolve/loft/sweep；分割 splitByPlane。所有 op 均以 CAD_KERNEL_MAP 的 `common` 标签为准校验。
  *
  * 硬规则：所有 deprecated API 一律不进入本对拍矩阵（`defineOp.deprecated` 或
- * `DEPRECATED_OP_NAMES` 命中即失败）。当前排除 `rotate_euler`/`scale3d` 等 deprecated 名；
+ * `DEPRECATED_OP_NAMES` 命中即失败）。当前排除其它已 deprecated 名；
  * `translate` 与统一 `scale` 是正式 API，参与对拍。`copy`/`fai_drill` 等旧名仍由
  * `clone`/`drill` 等正式入口承担。
  */

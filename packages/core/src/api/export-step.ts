@@ -170,7 +170,7 @@ function exportStepInternal(
   }
   const warnings: string[] = []
   if (entries.length === 0) {
-    throw faijsError('E_EXPORT_STEP_EMPTY', 'exportStep input has no exportable member (empty assembly or payload-less members)')
+    throw faijsError('E_EXPORT_STEP_EMPTY', 'exportStep input has no exportable member (empty assembly or payload-less members)', { hint: 'exportStep 输入没有可导出的实体：确认装配非空且成员含有效 BREP 实体。' })
   }
   const buffer = exportModelSync(entries, 'step', options === undefined ? undefined : {
     unit: options.unit,
@@ -179,7 +179,7 @@ function exportStepInternal(
   })
   const text = new TextDecoder().decode(new Uint8Array(buffer))
   if (text.length === 0) {
-    throw faijsError('E_EXPORT_STEP_EMPTY', 'occt produced no STEP text')
+    throw faijsError('E_EXPORT_STEP_EMPTY', 'occt produced no STEP text', { hint: 'exportStep 输入没有可导出的实体：确认装配非空且成员含有效 BREP 实体。' })
   }
   return {
     text,

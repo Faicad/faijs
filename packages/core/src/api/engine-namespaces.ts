@@ -45,7 +45,7 @@ function toNative(v: unknown, ns: string, method: string): unknown {
   if (isShape(v)) {
     const handle = brepOf(v)
     if (handle === undefined) {
-      throw faijsError('E_ENGINE_NO_HANDLE', `${ns}.${method} received a Shape without a BREP handle (mesh-only shape)`)
+      throw faijsError('E_ENGINE_NO_HANDLE', `${ns}.${method} received a Shape without a BREP handle (mesh-only shape)`, { hint: '该引擎命名空间接口只接受带 BREP 句柄的形状：请传入 BREP 实体，不要传纯网格形状。' })
     }
     return handle
   }
@@ -79,7 +79,7 @@ function buildNamespace(
       const kernel = getKernelImpl() as Record<string, (...a: unknown[]) => unknown>
       const fn = kernel[spec.name]
       if (typeof fn !== 'function') {
-        throw faijsError('E_ENGINE_NO_METHOD', `${engine}.${spec.name} is not available on the active kernel`)
+        throw faijsError('E_ENGINE_NO_METHOD', `${engine}.${spec.name} is not available on the active kernel`, { hint: '当前内核没有这个底层方法：请确认选用的 BREP 引擎支持该能力，或换用 occt 引擎。' })
       }
       const args = rawArgs.map((a) => toNative(a, engine, spec.name))
       const result = fn.apply(kernel, args)

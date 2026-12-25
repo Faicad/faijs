@@ -49,7 +49,7 @@
 
 **旧的角度猜测机制已删除**：`isRadianByValue` / `looksLikePiMultiple` / `E_RADIAN_INFERRED` / `E_RADIAN_WRAP` / `angleSlotToRadians` / `radianWraps` / `setUnitStrictness` 均已移除。不再按小数位判断“像不像弧度”——`1.5708` 就是 1.5708 弧度，`90` 就是 90 弧度（`revolve` 会因超过 2π 报 `E_ANGLE_OUT_OF_RANGE`，而不是静默当成 90°）。
 
-`cad.revolve` / `sk.revolve` / `cad.rotate` / `cad.rotate_euler` / `cad.wedge` / `createSketch` 的角度字段全部直接收弧度（`rotate_euler` 已废弃，仅兼容期保留此口径）；`setUnits({ angle: 'degree' })` 合法保留为显式迁移桥，会把脚本面的裸数字角度包装为调用形式 `DEGREE(<源>)`。
+`cad.revolve` / `sk.revolve` / `cad.rotate` / `cad.wedge` / `createSketch` 的角度字段全部直接收弧度；`setUnits({ angle: 'degree' })` 合法保留为显式迁移桥，会把脚本面的裸数字角度包装为调用形式 `DEGREE(<源>)`。
 
 | 写法 | 解释 | 警告 |
 |---|---|---|
@@ -68,7 +68,6 @@
 | `cad.createSketch` `geoms[]` | `a0` `a1`（arc）；`angle` `a0` `a1`（ellipse） | `angle` | 直接按弧度 |
 | `cad.createSketch` `constraints[]` | kind 为 `angle` / `arcAngle` 的 `value` | `angle` | 直接按弧度 |
 | `cad.circleArc` / `cad.ellipseArc` | `startAngle`、`endAngle` | `angle` | 直接按弧度 |
-| `cad.rotate_euler`（已废弃，兼容期） | `angles` | `angle` | 直接按弧度 |
 | `cad.wedge` | `angleDeg` / `angleRad`（对象字段互斥双输入） | `angle` | 直接按弧度 |
 | `cad.profile` / `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` / `cad.punchHole` | `contours[].segments[]` → `startAngle`、`endAngle` | `angle` | 直接按弧度 |
 | `cad.boolean` | `options.simplifyAngularTolerance` | `angle` | 直接按弧度（内核吃弧度） |

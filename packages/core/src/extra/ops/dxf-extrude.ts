@@ -14,7 +14,7 @@ import { dxfToSolid } from '../../brep/dxf/dxf-to-solid'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { resolveAssetTextArg } from '../../api/internal/svg-asset-resolver'
-import { getBackends } from '../../runtime-state'
+import { getActiveExecutionContext, getBackends, withExecutionContext } from '../../runtime-state'
 import { placeOnFace } from '../../brep/text/face-place'
 import { fromBrep } from '../../shape'
 import { defineOp } from '../../sdk'
@@ -80,9 +80,12 @@ function dxfExtrudeBrep(params: Record<string, unknown>, dxfText: string): Shape
   */
 export const dxfExtrude = defineOp({
   brep: async (params: Record<string, unknown>) => {
+    // P1-4：await 后的构几何续体回到进入本 op 时的执行上下文（fromBrep / 命名登记）。
+    const entryCtx = getActiveExecutionContext()
+    const inEntryCtx = <T>(fn: () => T): T => (entryCtx ? withExecutionContext(entryCtx, fn) : fn())
     assertDxfExtrudeParams(params)
     const dxfText = await (resolveAssetTextArg(params.dxf, { assets: getBackends().assets as AssetResolver | undefined }, 'DXF'))
-    return dxfExtrudeBrep(params, dxfText)
+    return inEntryCtx(() => dxfExtrudeBrep(params, dxfText))
   },
   naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,
   deprecated: 'deprecated: editor-only compatibility creator (3d_editor); prefer cad.profile + cad.extrude.',

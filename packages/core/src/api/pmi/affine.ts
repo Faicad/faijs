@@ -25,7 +25,7 @@
  * 重映射，写在当前语句名下的用 `I`。
  *
  * 只有变换类 op 会登记 `T`（平台 `place` / `mirror` / `applyMatrix`；兼容期 `translate` /
- * `rotate_euler` / `scale` / `scale3d`，见 `api/transform.ts` 与 `api/place.ts` 的
+ * `rotate` / `scale`，见 `api/transform.ts` 与 `api/place.ts` 的
  * `pmiRemap` 声明）。其余 op 不登记 = `T = I`，链上
  * 自然是"坐标不动"。`subtract` / `union` 这类布尔 op 虽然会动面，但**不动坐标系**
  * ——它们不登记，正是这个原因。
@@ -95,7 +95,7 @@ export function affineApplyPoint(a: PmiAffine, p: V3): V3 {
  * 为什么不是法向的逆转置：这里用到方向的两个字段——`PmiThreadHole.axis.direction`
  * 与 `PmiLocalNote.leaderDirection`——都是**线的方向**（切向），不是面法向。线的方向
  * 在仿射下按线性部分变换（非等比缩放下孔轴仍是 `R·d` 方向，只是孔变成椭圆），
- * 法向才需要逆转置。用错了会在 `scale3d` 之后把孔轴方向算歪。
+ * 法向才需要逆转置。用错了会在非等比 `scale` 之后把孔轴方向算歪。
  *
  * @param a - the affine matrix.
  * @param d - the direction to transform (not necessarily unit length).
@@ -144,9 +144,8 @@ export function translationAffine(offset: V3): PmiAffine {
 /**
  * 欧拉旋转矩阵（XYZ 序，**弧度**，可选 pivot）。
  *
- * 直接复用 `math3d` 的 `Euler` / `Mat4`：`api/transform.ts` 的 mesh 路径
- * （`mesh/transform.ts#rotate_euler`）与 brep 路径（`brep/brep-ops.ts#rotateBrep`）
- * 用的就是这两个类，转序/符号必然一致。
+ * 直接复用 `math3d` 的 `Euler` / `Mat4`，供 Euler 角度组合场景调用；
+ * 轴角 `rotate` 走 `axisAngleAffine` / `rotatePmiRemap`。
  *
  * @param anglesRad - euler angles in radians (X, Y, Z).
  * @param pivot - optional rotation pivot (mm).
@@ -163,6 +162,49 @@ export function rotationAffine(anglesRad: V3, pivot?: V3): PmiAffine {
   const e = m.elements
   // Mat4 是列主序，PMI 仿射是行主序（同 brep-ops#matrixToArray）
   return [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]]
+}
+
+/**
+ * 轴角旋转矩阵（Rodrigues，弧度，可选不动点 `at`）：`p' = at + R·(p − at)`。
+ * @param axis - rotation axis (need not be unit; zero → throws).
+ * @param angleRad - rotation angle in radians.
+ * @param at - point on the rotation axis (default origin).
+ * @returns the affine matrix.
+ */
+export function axisAngleAffine(axis: V3, angleRad: number, at: V3 = [0, 0, 0]): PmiAffine {
+  const len = Math.hypot(axis[0], axis[1], axis[2])
+  if (len < 1e-12) throw new FaijsError('E_INVALID_AXIS', '[axisAngleAffine] rotation axis must be non-zero')
+  const nx = axis[0] / len, ny = axis[1] / len, nz = axis[2] / len
+  const c = Math.cos(angleRad), s = Math.sin(angleRad), t = 1 - c
+  const r00 = t * nx * nx + c,     r01 = t * nx * ny - nz * s, r02 = t * nx * nz + ny * s
+  const r10 = t * nx * ny + nz * s, r11 = t * ny * ny + c,     r12 = t * ny * nz - nx * s
+  const r20 = t * nx * nz - ny * s, r21 = t * ny * nz + nx * s, r22 = t * nz * nz + c
+  const tx = at[0] - (r00 * at[0] + r01 * at[1] + r02 * at[2])
+  const ty = at[1] - (r10 * at[0] + r11 * at[1] + r12 * at[2])
+  const tz = at[2] - (r20 * at[0] + r21 * at[1] + r22 * at[2])
+  return [r00, r01, r02, tx, r10, r11, r12, ty, r20, r21, r22, tz]
+}
+
+/**
+ * `rotate` 的 PMI 裸坐标补偿（轴角 + 可选 at）。
+ * 角度来自位置实参第 2 槽；`axis`/`at` 来自尾参对象，缺省 axis=[0,0,1]、at 原点。
+ * 只读参数、不抛错：pmiRemap 的唯一消费者是显示层。
+ * @param params - raw pmiRemap parameter object.
+ * @param callArgs - normalized call arguments; positional angle is `callArgs[1]`.
+ * @returns the PMI affine, or undefined when the angle/axis is invalid.
+ */
+export function rotatePmiRemap(
+  params: Record<string, unknown>,
+  callArgs?: readonly unknown[],
+): PmiAffine | undefined {
+  const rawAngle = typeof params.angle === 'number' ? params.angle : callArgs?.[1]
+  if (typeof rawAngle !== 'number' || !Number.isFinite(rawAngle)) return undefined
+  const axis = params.axis === undefined ? [0, 0, 1] as V3 : params.axis
+  if (!isFiniteVec3(axis)) return undefined
+  const at = params.at === undefined ? [0, 0, 0] as V3 : params.at
+  if (!isFiniteVec3(at)) return undefined
+  if (Math.hypot(axis[0], axis[1], axis[2]) < 1e-12) return undefined
+  return axisAngleAffine(axis, rawAngle, at)
 }
 
 /**

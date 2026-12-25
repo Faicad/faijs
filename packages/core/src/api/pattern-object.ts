@@ -201,7 +201,7 @@ async function asShape(p: Promise<Shape | Record<string, Shape>>): Promise<Shape
 /** 取输入的 BREP 句柄；非 BREP 报错（与既有 pattern op 的 'input is not BREP' 一致）。 */
 function inputSolid(input: Shape): BrepHandle {
   const solid = brepOf(input) as BrepHandle | undefined
-  if (solid === undefined) throw new FaijsError("E_PATTERN_NO_BREP", '[api/pattern] input is not BREP')
+  if (solid === undefined) throw new FaijsError("E_PATTERN_NO_BREP", '[api/pattern] input is not BREP', { hint: 'pattern 需要 BREP 输入形状；不要对纯网格 shape 调用 pattern。' })
   return solid
 }
 

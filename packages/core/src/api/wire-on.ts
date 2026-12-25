@@ -65,10 +65,10 @@ function resolveSamplesAndTol(opts?: EdgeOnOptions): { samples: number; tol: num
   const samples = opts?.samples ?? 20
   const tol = opts?.tol ?? 1e-6
   if (!Number.isInteger(samples) || samples < 1) {
-    throw faijsError('E_WIREON_BAD_SAMPLES', `samples must be a positive integer, got ${JSON.stringify(samples)}`)
+    throw faijsError('E_WIREON_BAD_SAMPLES', `samples must be a positive integer, got ${JSON.stringify(samples)}`, { hint: 'wireOn 的 samples 必须是正整数。' })
   }
   if (!Number.isFinite(tol) || !(tol > 0)) {
-    throw faijsError('E_WIREON_BAD_TOL', `tol must be a positive finite number, got ${JSON.stringify(tol)}`)
+    throw faijsError('E_WIREON_BAD_TOL', `tol must be a positive finite number, got ${JSON.stringify(tol)}`, { hint: 'wireOn 的 tol 必须是正有限数。' })
   }
   return { samples, tol }
 }
@@ -116,7 +116,7 @@ function buildEdgeOnFace(
   }
   if (closed) {
     if (pts.length < 2) {
-      throw faijsError('E_EDGE_ON_DEGENERATE', 'closed edge sampled to fewer than 2 distinct 3D points')
+      throw faijsError('E_EDGE_ON_DEGENERATE', 'closed edge sampled to fewer than 2 distinct 3D points', { hint: '沿边采样的点不足或退化：检查边几何是否有效、采样数是否足够。' })
     }
     if (periodicProp) {
       return raw.interpolatePoints(pts as never, true) as unknown as BrepHandle
@@ -124,7 +124,7 @@ function buildEdgeOnFace(
     return raw.interpolatePoints([...pts, pts[0]!] as never, false) as unknown as BrepHandle
   }
   if (pts.length < 2) {
-    throw faijsError('E_EDGE_ON_DEGENERATE', `edge sampled to ${pts.length} distinct 3D point(s); cannot build a non-degenerate edge`)
+    throw faijsError('E_EDGE_ON_DEGENERATE', `edge sampled to ${pts.length} distinct 3D point(s); cannot build a non-degenerate edge`, { hint: '沿边采样的点不足或退化：检查边几何是否有效、采样数是否足够。' })
   }
   if (pts.length === 2) {
     return api.makeLineEdge(pts[0]!, pts[1]!) as unknown as BrepHandle
@@ -141,7 +141,7 @@ function buildWireOnFace(
   const st = String(api.shapeType(wireHandle)).toLowerCase()
   const edges = st === 'edge' ? [wireHandle] : api.getSubShapes(wireHandle, 'edge')
   if (edges.length === 0) {
-    throw faijsError('E_WIREON_EMPTY_WIRE', 'wireOn input wire has no edges')
+    throw faijsError('E_WIREON_EMPTY_WIRE', 'wireOn input wire has no edges', { hint: 'wireOn 的输入 wire 没有边，无法贴附：检查 wire 构造。' })
   }
   const built = edges.map((e) => buildEdgeOnFace(hostFace, e, opts))
   const wire = api.makeWire(built)
@@ -173,7 +173,7 @@ function edgeOnBrep(hostFace: Shape, edges: Shape | Shape[], opts?: EdgeOnOption
   const built = list.map((e, i) => {
     const h = handleOf(e, 'edgeOn', `edge[${i}]`)
     if (String(api.shapeType(h)).toLowerCase() !== 'edge') {
-      throw faijsError('E_EDGEON_INPUT_NOT_EDGE', `edgeOn input[${i}] must be an edge, got ${api.shapeType(h)}`)
+      throw faijsError('E_EDGEON_INPUT_NOT_EDGE', `edgeOn input[${i}] must be an edge, got ${api.shapeType(h)}`, { hint: 'edgeOn 的所有输入都必须是 edge 形状（由 cad.edges 或线构造得到）。' })
     }
     return buildEdgeOnFace(host, h, opts)
   })
@@ -192,7 +192,7 @@ function wireOnBrep(hostFace: Shape, wires: Shape | Shape[], opts?: EdgeOnOption
     const h = handleOf(w, 'wireOn', `wire[${i}]`)
     const st = String(api.shapeType(h)).toLowerCase()
     if (st !== 'wire' && st !== 'edge') {
-      throw faijsError('E_WIREON_INPUT_NOT_WIRE', `wireOn input[${i}] must be a wire, got ${api.shapeType(h)}`)
+      throw faijsError('E_WIREON_INPUT_NOT_WIRE', `wireOn input[${i}] must be a wire, got ${api.shapeType(h)}`, { hint: 'wireOn 的所有输入都必须是 wire 形状。' })
     }
     return buildWireOnFace(host, h, opts)
   })
@@ -212,7 +212,7 @@ function faceOnBrep(host: Shape, faces: Shape | Shape[], opts?: EdgeOnOptions): 
   for (let i = 0; i < list.length; i++) {
     const fh = handleOf(list[i]!, 'faceOn', `faces[${i}]`)
     if (String(api.shapeType(fh)).toLowerCase() !== 'face') {
-      throw faijsError('E_FACEON_INPUT_NOT_FACE', `faceOn input[${i}] must be a face, got ${api.shapeType(fh)}`)
+      throw faijsError('E_FACEON_INPUT_NOT_FACE', `faceOn input[${i}] must be a face, got ${api.shapeType(fh)}`, { hint: 'faceOn 的所有输入都必须是 face 形状。' })
     }
     const outerRaw = raw.outerWire(fh as never) as unknown as BrepHandle
     const outerFixed = fixWireOnFaceBrep(buildWireOnFace(hostFace, outerRaw, opts), hostFace)

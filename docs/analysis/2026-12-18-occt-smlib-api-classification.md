@@ -148,7 +148,7 @@ P0 对拍后的处置：若 `cad` op 已能表达该形态 → 降为 `common`�
 | # | 引擎 | 症状 | 判定 | 处置 |
 |---|---|---|---|---|
 | 1 | smlib | 适配器把 smlib 的 `tight` 当成 faijs 的 `useTriangulation` 直传，语义正好相反（smlib JSDoc：`tight=false` 是"快速容差膨胀盒"，`tight=true` 才是精确盒）。于是「精确包围盒」请求拿到 lax 盒，而 lax 路径对**被裁剪的曲面**返回**未裁剪曲面**的包盒：box⊖sphere 的球面腔内壁报出整球包盒（x=[-8,8]，实体实际在 x≥0） | **真 bug（我方适配器）** | 已修：`tight = useTriangulation ? false : true`；`packages/tests/faijs/engine-compare/demo-examples-occt-vs-smlib.test.ts` 的 `box-boolean.fai.js` 由 FAIL 转 PASS |
-| 2 | brepkit | `kernel.boundingBox` 对**经 `scale3d` 变换过的实体**报小：球 r=10 缩 (0.9,1,1.15) 报 z=±10.6926，实际 ±11.5 → `subtract` 的结果包围盒（±11.5，正确）被后置检查判成"减法越出基体" | **真 bug（上游 wasm，deprecated 引擎）** | 未修（brepkit 只保留兼容）。`packages/tests/faijs/shell/deferred-tessellation.test.ts` 的 fixture 把 `scale3d` 挪到 eye 上（基体保持未变换），保留 5 语句 / 3 终端结构 |
+| 2 | brepkit | `kernel.boundingBox` 对**经非等比 `scale` 变换过的实体**报小：球 r=10 缩 (0.9,1,1.15) 报 z=±10.6926，实际 ±11.5 → `subtract` 的结果包围盒（±11.5，正确）被后置检查判成"减法越出基体" | **真 bug（上游 wasm，deprecated 引擎）** | 未修（brepkit 只保留兼容）。`packages/tests/faijs/shell/deferred-tessellation.test.ts` 的 fixture 把非等比缩放挪到 eye 上（基体保持未变换），保留 5 语句 / 3 终端结构 |
 | 3 | brepkit | 句柄号**跨类型撞号**：`createSketch`+`extrude` 之后，先声明的 box 句柄在 `union` 时被当成 face 解析（结果包围盒落在草图平面上 x=10），把 `box3` 挪到 extrude 之前声明即可通过 | **真 bug（上游 wasm/适配器，deprecated 引擎）** | 未修。`packages/core/test/brep/extrude-backward-boolean-brepkit-regression.test.ts` 第 4 例标 `it.skip` + 现场注释，不伪装成通过 |
 
 ## 8. 附带的测试基准失效（occt-wasm 5.24.1 → 5.28.0）

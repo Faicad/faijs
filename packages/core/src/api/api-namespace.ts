@@ -20,7 +20,7 @@
  */
 
 import { box, sphere, cylinder, cone, wedge } from './primitives'
-import { translate, rotate_euler, scale, scale3d } from './transform'
+import { translate, scale } from './transform'
 // cad.extrude 是平台手写 op（承载 upTo；长度形态委托 generated/operations 的投影），
 // 见 api/extrude.ts 的分层说明——up-to 不落在 fai_extrude（后者已随扩展库迁出）。
 import { extrude } from './extrude'
@@ -226,7 +226,7 @@ export function createApiNamespace(): LibNamespace {
     // P2：band 精确截面轮廓（section_profiles.py 的 web/Node 同源实现）。
     bandProfiles, sliceBandProfiles, formatBandProfilesSummary,
     // D1 选项 C：四个 transform op 全留核心（translate 小程序端在用，同族不拆散）。
-    translate, rotate_euler, scale, scale3d,
+    translate, scale,
     chamfer, fillet,
     // Phase 5：按面/边选的特征族 + 修复薄包装（shell/draft 中立；thicken 平台 occt）。
     shell, draft, thicken, filletVariable, splitByPlane, sectionByPlane,
@@ -292,7 +292,7 @@ export function createApiNamespace(): LibNamespace {
     jointTrajectory, inverseKinematics, mechanismDOF,
     asset,
     // 平台几何 op（H11，方案 §4）：FCStd 迁移自此不再借用编辑器 op
-    // （group/translate/rotate_euler）；这几个与 ../3d_editor 无关系。
+    // （group/translate）；这几个与 ../3d_editor 无关系。
     import_brep,
     import_step,
     importStep: import_step,

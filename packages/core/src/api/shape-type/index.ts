@@ -41,7 +41,7 @@ type OcctTypePredicate =
 function occtHandleOf(shape: Shape, op: string): BrepHandle {
   const h = brepOf(shape) as BrepHandle | undefined
   if (h === undefined) {
-    throw faijsError('E_SHAPE_TYPE_NO_BREP', `${op} requires a BREP handle (mesh-only shape has none)`)
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', `${op} requires a BREP handle (mesh-only shape has none)`, { hint: '该 op 需要精确 BREP 实体，不能传仅有三角网格的 shape；先回到 cad 几何或改用 cad_mesh 网格能力。' })
   }
   return h
 }

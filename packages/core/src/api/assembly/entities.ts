@@ -85,16 +85,16 @@ function snapshotFaceGeometry(face: { surfaceType?: string; center: AssemblyVec3
  */
 export function resolveFaceGeometryOfRef(ref: EntityRef, env: EntityResolutionEnv): ResolvedFaceGeometry {
   if (!('face' in ref)) {
-    throw new FaijsError('E_ASSEMBLY_FACE_REFS_REQUIRED', '[assembly] mate/align constraints require face references on both sides')
+    throw new FaijsError('E_ASSEMBLY_FACE_REFS_REQUIRED', '[assembly] mate/align constraints require face references on both sides', { hint: 'mate/align 约束要求两侧都提供面引用；用 cad.faces(part) 选择面后再传入。' })
   }
   const shape = env.memberOf(ref.part)
-  if (!shape) throw new FaijsError('E_ASSEMBLY_UNKNOWN_PART', `[assembly] constraint references unknown part: ${ref.part}`)
+  if (!shape) throw new FaijsError('E_ASSEMBLY_UNKNOWN_PART', `[assembly] constraint references unknown part: ${ref.part}`, { hint: '装配约束引用了不存在的成员名：核对成员变量名拼写，或先将其加入 assembly。' })
   const face = ref.face as { topoRef?: unknown; center?: AssemblyVec3; normal?: AssemblyVec3; surfaceType?: string }
   if (face.topoRef) {
     return resolveFaceGeometry(env.kernel, shape, face.topoRef as Parameters<typeof resolveFaceGeometry>[2])
   }
   if (!face.center || !face.normal) {
-    throw new FaijsError('E_ASSEMBLY_FACE_SNAPSHOT_INVALID', '[assembly] face snapshot requires center and normal')
+    throw new FaijsError('E_ASSEMBLY_FACE_SNAPSHOT_INVALID', '[assembly] face snapshot requires center and normal', { hint: '装配面快照需要包含有效的 center 与 normal。' })
   }
   return snapshotFaceGeometry(face as { surfaceType?: string; center: AssemblyVec3; normal: AssemblyVec3 })
 }
@@ -144,7 +144,7 @@ function resolveEdgeAxisFromTopoRef(
  */
 export function resolveSolverEntity(ref: EntityRef, env: EntityResolutionEnv): SolverEntity {
   const shape = env.memberOf(ref.part)
-  if (!shape) throw new FaijsError('E_ASSEMBLY_UNKNOWN_PART', `[assembly] constraint references unknown part: ${ref.part}`)
+  if (!shape) throw new FaijsError('E_ASSEMBLY_UNKNOWN_PART', `[assembly] constraint references unknown part: ${ref.part}`, { hint: '装配约束引用了不存在的成员名：核对成员变量名拼写，或先将其加入 assembly。' })
 
   if ('point' in ref) {
     return { type: 'point', origin: ref.point }

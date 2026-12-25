@@ -73,10 +73,10 @@ function assertShellParams(params: ShellParams): void {
           (!!s && typeof s === 'object' && (s as { kind?: unknown }).kind === 'face'),
       ))
   if (!openFacesOk) {
-    throw faijsError('E_SHELL_BAD_OPEN_FACES', 'shell.openFaces must be a face selector string, or an array of FaceTopoRef / ordinal / selector string')
+    throw faijsError('E_SHELL_BAD_OPEN_FACES', 'shell.openFaces must be a face selector string, or an array of FaceTopoRef / ordinal / selector string', { hint: 'shell.openFaces 必须是面选择器字符串、FaceRef 数组或面序号数组；检查面引用来自 cad.faces(shape)。' })
   }
   if (typeof thickness !== 'number' || !Number.isFinite(thickness) || thickness <= 0) {
-    throw faijsError('E_SHELL_BAD_THICKNESS', 'shell.thickness must be a positive number')
+    throw faijsError('E_SHELL_BAD_THICKNESS', 'shell.thickness must be a positive number', { hint: 'shell.thickness 必须为正有限数：请传入大于 0 的壁厚（mm）。' })
   }
   if (joinType !== undefined && joinType !== 'arc' && joinType !== 'intersection') {
     throw faijsError('E_SHELL_BAD_JOIN_TYPE', "shell.joinType must be 'arc' or 'intersection'")
@@ -112,10 +112,10 @@ function expandShellFaceRefs(input: Shape, openFaces: ShellFaceSelector[] | stri
       throw new FaijsError("E_SHELL_BAD_OPEN_FACES",
         'E_SHELL_BAD_OPEN_FACES: an ordinal face selector is only available on the mesh chain — ' +
           'a precision-chain face is identified by its role line (cad.faceRef) or a selector string',
-      )
+      { hint: 'shell.openFaces 必须是面选择器字符串、FaceRef 数组或面序号数组；检查面引用来自 cad.faces(shape)。' })
     }
     if (!sel || (sel as { kind?: unknown }).kind !== 'face') {
-      throw faijsError('E_SHELL_BAD_OPEN_FACES', 'every openFaces entry must be a FaceTopoRef (cad.faceRef) or a selector string')
+      throw faijsError('E_SHELL_BAD_OPEN_FACES', 'every openFaces entry must be a FaceTopoRef (cad.faceRef) or a selector string', { hint: 'shell.openFaces 必须是面选择器字符串、FaceRef 数组或面序号数组；检查面引用来自 cad.faces(shape)。' })
     }
     return [sel]
   })
@@ -128,8 +128,7 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
   assertShellEngineForOptions(joinType, outward)
   const kernel = getBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
-  if (solid === undefined) throw faijsError('E_SHELL_NO_BREP', 'shell input is not BREP')
-
+  if (solid === undefined) throw faijsError('E_SHELL_NO_BREP', 'shell input is not BREP', { hint: 'shell 需要 BREP 实体作为输入：请传入 BREP 实体或带 BREP 句柄的形状。' })
   const ctx = buildEdgeResolutionContext(kernel, input as object)
   if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'shell: input has no BREP naming context')
   const faceRefs = expandShellFaceRefs(input, openFaces)

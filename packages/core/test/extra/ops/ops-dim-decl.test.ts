@@ -12,7 +12,8 @@ import { fai_extrude } from '../../../src/extra/ops/fai_extrude'
 import { fai_drill } from '../../../src/extra/ops/fai_drill'
 import { fai_split } from '../../../src/extra/ops/fai_split'
 import { box, sphere, cylinder, cone, wedge } from '@faicad/faijs/api/primitives'
-import { translate, rotate_euler } from '@faicad/faijs/api/transform'
+import { translate, scale } from '@faicad/faijs/api/transform'
+import { rotate } from '../../../src/api/generated/topology'
 
 describe('fai_extrude dimension declaration (unit-system D8/P4)', () => {
   it('declares length dims for length/planeDistance params', () => {
@@ -77,8 +78,8 @@ describe('op paramDims declarations (unit-system G3)', () => {
     expect(dualOpMetaOf(translate)?.paramDims).toEqual({ offset: 'length' })
   })
 
-  it('rotate_euler', () => {
-    expect(dualOpMetaOf(rotate_euler)?.paramDims).toEqual({ angles: 'angle', pivot: 'length' })
+  it('rotate', () => {
+    expect(dualOpMetaOf(rotate)?.paramDims).toEqual({ angle: 'angle' })
   })
 
 
@@ -97,8 +98,7 @@ describe('op paramDims declarations (unit-system G3)', () => {
     })
   })
 
-  it('scale / scale3d declare no dims (factor is dimensionless)', () => {
-    // Covered implicitly: no paramDims key on these ops. See transform.ts.
-    expect(dualOpMetaOf(rotate_euler)).toBeDefined()
+  it('scale declares factor plain, center length', () => {
+    expect(dualOpMetaOf(scale)?.paramDims).toEqual({ factor: 'plain', center: 'length' })
   })
 })

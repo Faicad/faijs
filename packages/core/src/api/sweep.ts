@@ -526,7 +526,7 @@ function planMiterJoints(facts: SpineFacts, radius: number): JointPlan[] {
           `adjacent segment is only ${Math.min(prev.length, next.length).toFixed(3)} long — the miter ` +
           `plane falls outside the segment, so the corner cannot be built by trimming. Enlarge the ` +
           `segment spacing, use a smaller section, or replace the corner with a true tangent arc.`,
-      )
+      { hint: 'sweep 尖角处斜接自交：减小路径拐角尖度/增大圆角或调整截面尺寸。' })
     }
     plans.push({ index: c.index, point: c.point, normal, turn: c.turn, delta, extent })
   }
@@ -646,7 +646,7 @@ function sweepWithBuiltJoints(
             `opposite to the path direction) is accepted by the kernel but sweeps to nothing. Fix: keep ` +
             `this segment a single edge (a true arc is already continued on its own circle here), or ` +
             `rebuild the spine so every edge runs start→end.`,
-        )
+        { hint: 'sweep 某段路径扫掠出空体：检查该段路径与截面是否合理，调整路径或截面。' })
       }
 
       // 转角裁剪：每段只保留自己那一侧（探针点用该段参数中点，必然落在自己一侧）。
@@ -668,7 +668,7 @@ function sweepWithBuiltJoints(
     }
 
     let acc = pieces[0]
-    if (acc === undefined) throw faijsError('E_SWEEP_NO_EDGES', 'sweep spine has no edges')
+    if (acc === undefined) throw faijsError('E_SWEEP_NO_EDGES', 'sweep spine has no edges', { hint: 'sweep 的 spine 没有边：检查路径是否为有效 wire。' })
     for (let i = 1; i < pieces.length; i++) {
       const seg = pieces[i]!
       const fused = api.fuse(acc, seg)
@@ -715,22 +715,22 @@ function sweepWithBuiltJoints(
     'E_SWEEP_ENGINE_CAP',
     `[api/sweep] engine '${engineId}' cannot run strategy '${strategy}' required by this spine ` +
       `(${describeSpine(facts)}). ${gap}. Fix: ${fix}.`,
-  )
+  { hint: '当前引擎不支持该 sweep 所需的策略：精简路径拐角或在支持该策略的引擎上运行。' })
 }
 
 /** BREP 路径：脊柱事实 → 策略 → （能力门禁）→ 执行 → 判据套件。 */
 function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
-  if (!section) throw faijsError('E_SWEEP_NO_PROFILE', 'sweep requires a profile (section) shape')
-  if (!spine) throw faijsError('E_SWEEP_NO_SPINE', 'sweep requires a spine (path) shape')
+  if (!section) throw faijsError('E_SWEEP_NO_PROFILE', 'sweep requires a profile (section) shape', { hint: 'sweep 需要 profile（截面）形状参数。' })
+  if (!spine) throw faijsError('E_SWEEP_NO_SPINE', 'sweep requires a spine (path) shape', { hint: 'sweep 需要 spine（中心线路径）形状参数。' })
   const api = getBrepApi()
   const engineId = getActiveBrepEngineId() ?? 'occt'
   const sectionHandle = brepOf(section) as BrepHandle | undefined
   if (sectionHandle === undefined) {
-    throw faijsError('E_SWEEP_NO_BREP', 'sweep requires a BREP handle for the section (mesh-only shape has none)')
+    throw faijsError('E_SWEEP_NO_BREP', 'sweep requires a BREP handle for the section (mesh-only shape has none)', { hint: 'sweep 的截面/路径必须是 BREP 形状（不能是纯网格 shape）。' })
   }
   const spineHandle = brepOf(spine) as BrepHandle | undefined
   if (spineHandle === undefined) {
-    throw faijsError('E_SWEEP_NO_BREP', 'sweep requires a BREP handle for the spine (mesh-only shape has none)')
+    throw faijsError('E_SWEEP_NO_BREP', 'sweep requires a BREP handle for the spine (mesh-only shape has none)', { hint: 'sweep 的截面/路径必须是 BREP 形状（不能是纯网格 shape）。' })
   }
   // 脊柱必须是「只有边、没有面」的 1D 链。**不能按 `shapeType` 的字符串判**：
   // brepkit 的 shapeType 只区分 SOLID / FACE / COMPOUND，wire 一律报 COMPOUND
@@ -741,17 +741,17 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
     throw new FaijsError("E_SWEEP_SPINE_NOT_WIRE",
       'E_SWEEP_SPINE_NOT_WIRE: sweep spine must be a wire (the centreline path), ' +
         'got a shape carrying faces (face / solid / shell)',
-    )
+    { hint: 'sweep 的 spine 必须是 wire（由草图边、cad.wire 等构造的中心线），不能是实体或面。' })
   }
   const edgeHandles = api.getSubShapes(spineHandle, 'edge')
   if (edgeHandles.length === 0) {
-    throw faijsError('E_SWEEP_SPINE_NOT_WIRE', 'sweep spine has no edges (expected a wire centreline)')
+    throw faijsError('E_SWEEP_SPINE_NOT_WIRE', 'sweep spine has no edges (expected a wire centreline)', { hint: 'sweep 的 spine 必须是 wire（由草图边、cad.wire 等构造的中心线），不能是实体或面。' })
   }
   const rings = toProfileRingsView(section)
   try {
     const facts = analyzeSpineEdges(api, edgeHandles)
     if (facts.edges.length === 0) {
-      throw faijsError('E_SWEEP_SPINE_EMPTY', 'sweep spine wire has no edges')
+      throw faijsError('E_SWEEP_SPINE_EMPTY', 'sweep spine wire has no edges', { hint: 'sweep 的 spine wire 不含任何边：检查路径构造。' })
     }
     const radius = sectionRadius(api, sectionHandle)
     const decision = selectStrategy(facts, { strategy: opts?.strategy, sectionRadius: radius })
@@ -881,7 +881,7 @@ function sweepBrep(section: Shape, spine: Shape, opts?: SweepOptions): Shape {
     // / E_SWEEP_ENGINE_CAP 这些唯一能指向根因的码。
     if (e instanceof OpError) throw e
     const raw = e instanceof Error ? e.message : String(e)
-    throw new FaijsError("E_SWEEP_FAILED", `E_SWEEP_FAILED: sweep failed: ${raw}`, { cause: e })
+    throw new FaijsError("E_SWEEP_FAILED", `E_SWEEP_FAILED: sweep failed: ${raw}`, { hint: 'sweep 失败：检查截面与路径是否有效、是否有自交或半径突变，必要时简化路径。', cause: e })
   } finally {
     for (const e of edgeHandles) {
       try { api.release(e) } catch { /* 已释放 */ }

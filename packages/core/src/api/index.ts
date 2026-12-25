@@ -9,10 +9,8 @@
  */
 
 export { box, sphere, cylinder, cone, wedge } from './primitives'
-// `../3d_editor` 兼容 transform 家族（translate/rotate_euler/scale/scale3d）已标记
-// deprecated，待编辑器迁移到 `place` / `rotate` / `applyMatrix` 后删除；四个 op 暂留
-// core 以兼容存量脚本，同族不拆散。
-export { translate, rotate_euler, scale, scale3d } from './transform'
+// transform 家族（translate/scale）；旋转走 generated/topology 的 rotate，刚体放置走 place。
+export { translate, scale } from './transform'
 export { union, subtract, intersect, cut, fuse } from './boolean'
 // ↑ fuse 是 union 的别名（brepjs 兼容名），2026-10-22 起不再来自 generated/script-face
 //   （arg-spec 里 fuse 已转 skip，避免二元裸 kernel.fuse 与 variadic union 双实现漂移）。

@@ -166,7 +166,7 @@ export async function resolveFaceSelector(
     const kernelM = getBrepApi()
     const faceList = kernelM.getSubShapes(handleM as BrepHandle, 'face')
     if (faceList.length === 0) {
-      throw new FaijsError("E_CQ_SELECTOR_NO_FACES", `[cq-compat] selector "${sel}": shape has no faces`)
+      throw new FaijsError("E_CQ_SELECTOR_NO_FACES", `[cq-compat] selector "${sel}": shape has no faces`, { hint: '选择器作用在没有任何面的形状上：先确认输入几何有面，或换用合适的选择器。' })
     }
     const faceNormalOf = (f: BrepHandle): [number, number, number] => {
       const uv = kernelM.uvBounds(f)
@@ -262,7 +262,7 @@ export async function resolveFaceSelector(
         if (pick < 0 || pick >= sorted.length) {
           throw new FaijsError("E_CQ_SELECTOR_INDEX_OUT_OF_RANGE",
             `[cq-compat] selector "${sel}": index ${idx} out of range (${sorted.length} faces)`,
-          )
+          { hint: '选择器面序号超出范围：按 cad.faces(shape) 返回的 0 基序号选择有效面。' })
         }
         best = sorted[pick]
         if (isDirSelector) {
@@ -350,14 +350,14 @@ export async function resolveFaceSelector(
     }
   })
   if (entries.length === 0) {
-    throw new FaijsError("E_CQ_SELECTOR_NO_FACES", `[cq-compat] selector "${sel}": shape has no faces`)
+    throw new FaijsError("E_CQ_SELECTOR_NO_FACES", `[cq-compat] selector "${sel}": shape has no faces`, { hint: '选择器作用在没有任何面的形状上：先确认输入几何有面，或换用合适的选择器。' })
   }
   entries.sort((a, b) => (maxDir ? a.c[axis] - b.c[axis] : b.c[axis] - a.c[axis]))
   const pick = idx < 0 ? entries.length + idx : idx
   if (pick < 0 || pick >= entries.length) {
     throw new FaijsError("E_CQ_SELECTOR_INDEX_OUT_OF_RANGE",
       `[cq-compat] selector "${sel}": index ${idx} out of range (${entries.length} faces)`,
-    )
+    { hint: '选择器面序号超出范围：按 cad.faces(shape) 返回的 0 基序号选择有效面。' })
   }
   const fb = entries[pick].bounds
   const faceCenter: [number, number, number] = [

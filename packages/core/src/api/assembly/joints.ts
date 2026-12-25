@@ -133,10 +133,10 @@ export function buildJoint(spec: JointSpec): Joint {
     case 'cylindrical':
     case 'planar':
     case 'spherical':
-      throw new FaijsError('E_JOINT_TYPE_UNSUPPORTED', `[assembly] joint type '${spec.type}' is not supported yet; per-DOF ranges pending`)
+      throw new FaijsError('E_JOINT_TYPE_UNSUPPORTED', `[assembly] joint type '${spec.type}' is not supported yet; per-DOF ranges pending`, { hint: '该关节类型尚未支持：改用已支持的 joint 类型。' })
     default: {
       const exhaustive: never = spec.type
-      throw new FaijsError('E_JOINT_TYPE_UNKNOWN', `[assembly] unknown joint type '${String(exhaustive)}'`)
+      throw new FaijsError('E_JOINT_TYPE_UNKNOWN', `[assembly] unknown joint type '${String(exhaustive)}'`, { hint: '关节类型无法识别：检查 type 拼写并使用受支持类型。' })
     }
   }
   if (spec.offset) {
@@ -182,7 +182,7 @@ export function buildKinematicTree(memberNames: string[], joints: JointSpec[]): 
     if (!name) {
       throw new FaijsError('E_ASSEMBLY_MEMBER_EMPTY_NAME',
         `[assembly] member at index ${i} has an empty name — members are referenced by name in joints`,
-      )
+      { hint: '装配成员必须有非空变量名：先 let part = ... 命名再放入 assembly，关节/约束按成员名引用。' })
     }
   })
   const memberSet = new Set(memberNames)
@@ -191,17 +191,17 @@ export function buildKinematicTree(memberNames: string[], joints: JointSpec[]): 
     if (!memberSet.has(String(j.parent))) {
       throw new FaijsError('E_JOINT_PARENT_NOT_MEMBER',
         `[assembly] joint parent '${String(j.parent)}' is not a member — members: ${memberNames.join(', ')}`,
-      )
+      { hint: '关节 parent 不是装配成员：核对成员变量名，确保已加入 assembly。' })
     }
     if (!memberSet.has(String(j.child))) {
       throw new FaijsError('E_JOINT_CHILD_NOT_MEMBER',
         `[assembly] joint child '${String(j.child)}' is not a member — members: ${memberNames.join(', ')}`,
-      )
+      { hint: '关节 child 不是装配成员：核对成员变量名，确保已加入 assembly。' })
     }
     if (driven.has(String(j.child))) {
       throw new FaijsError('E_JOINT_CHILD_DUPLICATE',
         `[assembly] joint child '${String(j.child)}' is driven by more than one joint — each child must be driven by exactly one joint`,
-      )
+      { hint: '同一子成员被多个关节驱动：每个 child 只能由一个 joint 驱动。' })
     }
     driven.add(String(j.child))
   }
@@ -274,7 +274,7 @@ export function solveKinematics(
       if (!jointChildren.has(key)) {
         throw new FaijsError('E_JOINT_UNKNOWN_DRIVE_KEY',
           `[assembly] drive key '${key}' does not name a joint child — joint children: ${[...jointChildren].join(', ')}`,
-        )
+        { hint: 'drive key 必须对应某个关节的 child 名称：检查键名拼写。' })
       }
     }
   }

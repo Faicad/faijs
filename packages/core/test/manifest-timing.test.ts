@@ -4,7 +4,7 @@
  * 背景：真机皮卡丘首次执行收尾 postLastFrame=135.6s，node brepkit 同段 12.2s，
  * built(mesh/solid)=14/0（14 终端全部 buildTopologyFromMesh，复用显示 mesh）。
  * 初测结论：裸球（32/64 段）只有 2 面 32 边，manifest ≈ 155-299ms——**不是**瓶颈。
- * 本版扩展：scale3d 非均匀椭球（皮卡丘耳朵 [7,6,20] 等）、box、union 布尔产物——
+ * 本版扩展：scale 非均匀椭球（皮卡丘耳朵 [7,6,20] 等）、box、union 布尔产物——
  * 找出回环里 870ms/终端 的真实来源（嫌疑：非均匀缩放曲面升阶 / 布尔结果高面数）。
  *
  * 链路 = buildAssemblySelectorManifest + buildSelectorRuntime（buildTopologyFromMesh
@@ -127,7 +127,7 @@ describe('manifest 慢点定位（brepkit）', () => {
     timeSolid(api, 'sphere r=1(32)', asHandle(api.makeSphere(1)))
     timeSolid(api, 'sphere r=1(64)', asHandle(kernel.makeSphere(1, 64)))
 
-    // 2. 皮卡丘部件：非均匀缩放椭球（scale3d factor [7,6,20] 与 [26,24,28]）
+    // 2. 皮卡丘部件：非均匀缩放椭球（scale factor [7,6,20] 与 [26,24,28]）
     for (const [fx, fy, fz] of [[7, 6, 20], [26, 24, 28], [11, 14, 7]]) {
       const base = asHandle(kernel.makeSphere(1, 64))
       // 3×4 行主序非均匀缩放矩阵（faijs transform 契约）

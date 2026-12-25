@@ -89,7 +89,7 @@ export function rotationMatrix(
 ): number[] {
   let [ux, uy, uz] = axis
   const len = Math.hypot(ux, uy, uz)
-  if (len < 1e-12) throw new FaijsError("E_BREP_ROTATION_ZERO_AXIS", '[brep-operations] rotation: zero-length axis')
+  if (len < 1e-12) throw new FaijsError("E_BREP_ROTATION_ZERO_AXIS", '[brep-operations] rotation: zero-length axis', { hint: '旋转轴不能为零向量：传非零轴向量，例如 [0, 0, 1]。' })
   ux /= len
   uy /= len
   uz /= len
@@ -124,7 +124,7 @@ export function rotationMatrix(
 export function rotationZTo(axis: readonly [number, number, number]): number[] {
   const [x, y, z] = axis
   const len = Math.hypot(x, y, z)
-  if (len < 1e-12) throw new FaijsError("E_BREP_ROTATION_ZERO_AXIS", '[brep-operations] rotationZTo: zero-length axis')
+  if (len < 1e-12) throw new FaijsError("E_BREP_ROTATION_ZERO_AXIS", '[brep-operations] rotationZTo: zero-length axis', { hint: '旋转轴不能为零向量：传非零轴向量，例如 [0, 0, 1]。' })
   const nx = x / len
   const ny = y / len
   const nz = z / len

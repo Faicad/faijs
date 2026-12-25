@@ -61,7 +61,7 @@ const manifest = readFileSync(fileURLToPath(new URL('../../../src/api/generated/
     const faijsOps = new Set([
       'box', 'sphere', 'cylinder', 'cone', 'wedge',
       'text', 'screw', 'svgExtrude', 'dxfExtrude', 'sdf', 'load',
-      'translate', 'rotate_euler', 'scale', 'scale3d',
+      'translate', 'scale', 'place',
       'fai_drill', 'fai_extrude', 'chamfer', 'knurl',
       'union', 'subtract', 'intersect',
       'fai_split', 'group', 'assembly', 'copy',

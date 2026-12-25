@@ -181,7 +181,7 @@ export function compareSections(a: SectionSet, b: SectionSet, opts?: SectionComp
 function assertSet(s: unknown, name: string): asserts s is SectionSet {
   const v = s as SectionSet | undefined
   if (!v || typeof v !== 'object' || !Array.isArray(v.levels) || !v.plane) {
-    throw faijsError('E_SECTIONS_BAD_INPUT', `compareSections: ${name} is not a SectionSet`)
+    throw faijsError('E_SECTIONS_BAD_INPUT', `compareSections: ${name} is not a SectionSet`, { hint: 'sections 系列函数要求传入 cad.sections(...) 返回的 SectionSet；不要传裸数组或其它对象。' })
   }
 }
 

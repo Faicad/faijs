@@ -21,7 +21,7 @@ import type { ShapeTransform } from '../../shape/types'
 import type { BrepHandle } from '../engine/types'
 import type { BrepEngineApi } from '../engine/primitives'
 import { getBrepApi } from '../handle-bridge'
-import { getBackends } from '../../runtime-state'
+import { getActiveExecutionContext, getBackends, withExecutionContext } from '../../runtime-state'
 import { exportStepFromSolids, type StepExportEntry } from './step'
 import { fileMetaHasHeaderFields, rewriteFileMetaHeader } from './step-meta-header'
 import { exportStepFlat } from './step-flat'
@@ -527,7 +527,7 @@ export function exportModelSync(
   format: ExportFormat,
   opts?: ExportOptions,
 ): ArrayBuffer {
-  if (entries.length === 0) throw new FaijsError('E_EXPORT_NO_ENTRIES', '[export] no exportable entries')
+  if (entries.length === 0) throw new FaijsError('E_EXPORT_NO_ENTRIES', '[export] no exportable entries', { hint: '导出输入没有可导出的条目：确认传入的零件/装配非空且含有效几何。' })
 
   let unit = opts?.unit ?? 'mm'
   if (format === '3mf' && !UNIT_NAME_TO_3MF[unit]) unit = 'mm'
@@ -558,7 +558,7 @@ export function exportModelSync(
       return out
     }
     const bufs = flatten(entries, null)
-    if (bufs.length === 0) throw new FaijsError('E_EXPORT_STL_NO_MESH', '[export/stl] no mesh entries')
+    if (bufs.length === 0) throw new FaijsError('E_EXPORT_STL_NO_MESH', '[export/stl] no mesh entries', { hint: 'exportStl 需要带三角网格的 shape；先确保几何已生成网格（例如先建模并等待细分）再导出。' })
     if (bufs.length === 1) return buildStlBufferFromMesh(bufs[0]!.pos, bufs[0]!.idx)
     const totalTris = bufs.reduce((n, b) => n + b.idx.length / 3, 0)
     const mergedPos = new Float32Array(bufs.reduce((n, b) => n + b.pos.length, 0))
@@ -618,7 +618,7 @@ export function exportModelSync(
     return build3mfBuffer(build3mfModelXml(entries, unit, scale, opts?.printConfig, opts?.fileMeta))
   }
 
-  throw new FaijsError('E_EXPORT_UNSUPPORTED_FORMAT', `[export] unsupported format: ${format}`)
+  throw new FaijsError('E_EXPORT_UNSUPPORTED_FORMAT', `[export] unsupported format: ${format}`, { hint: '不支持的导出格式：使用 step/stl/3mf 等受支持格式之一。' })
 }
 
 /**
@@ -635,7 +635,11 @@ export async function exportModel(
   format: ExportFormat,
   opts?: ExportOptions,
 ): Promise<ArrayBuffer> {
-  if (entries.length === 0) throw new FaijsError('E_EXPORT_NO_ENTRIES', '[export] no exportable entries')
+  if (entries.length === 0) throw new FaijsError('E_EXPORT_NO_ENTRIES', '[export] no exportable entries', { hint: '导出输入没有可导出的条目：确认传入的零件/装配非空且含有效几何。' })
+
+  // P1-4：exportModel 是 async API（动态 import 内核桥）；await 后续体必须回到进入时的上下文。
+  const entryCtx = getActiveExecutionContext()
+  const inEntryCtx = <T>(fn: () => T): T => (entryCtx ? withExecutionContext(entryCtx, fn) : fn())
 
   let unit = opts?.unit ?? 'mm'
 
@@ -654,7 +658,7 @@ export async function exportModel(
       if (!e.mesh) continue // STL 只吃 mesh；solid 条目由宿主先三角化
       parts.push(buildStlBufferFromMesh(scalePositions(e.mesh.positions, scale), e.mesh.indices))
     }
-    if (parts.length === 0) throw new FaijsError('E_EXPORT_STL_NO_MESH', '[export/stl] no mesh entries')
+    if (parts.length === 0) throw new FaijsError('E_EXPORT_STL_NO_MESH', '[export/stl] no mesh entries', { hint: 'exportStl 需要带三角网格的 shape；先确保几何已生成网格（例如先建模并等待细分）再导出。' })
     if (parts.length === 1) return parts[0]!
     // 多 mesh：合并顶点后再写（binary STL 无对象概念，多实体合一个 soup）。
     const bufs = entries.filter((e) => e.mesh).map((e) => {
@@ -679,34 +683,39 @@ export async function exportModel(
   if (format === 'step') {
     // 方案 docs/plans/2026-10-11-brepkit-step-io.md：同同步分支，按引擎分派通道，不做门禁。
     const engineId = getBackends().config.brepEngineId
+    const hb = await import('../handle-bridge')
     if (engineId === 'brepkit') {
-      const kernel = (await import('../handle-bridge')).getBrepApi() as BrepEngineApi
-      const handles = collectSolidHandles(entries)
-      return exportStepFlat(kernel, handles)
+      return inEntryCtx(() => {
+        const kernel = hb.getBrepApi() as BrepEngineApi
+        const handles = collectSolidHandles(entries)
+        return exportStepFlat(kernel, handles)
+      })
     }
     // 同一 scale 变量喂两类条目（§10.3 规则 7，修 E4）：mesh 缩放 positions，
     // solid 用 owned copy 做 kernel.scale —— 不释放调用方缓存里的原句柄。
     // occt → XCAF 装配通道（现状）。
-    const kernel = (await import('../handle-bridge')).getBrepApi() as BrepEngineApi
-    const ownedHandles: BrepHandle[] = []
-    // 同步分支同一映射器（单一真源）。
-    const stepEntries: StepExportEntry[] = entries.map(makeStepEntryMapper(kernel, scale, ownedHandles))
-    const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries))
-    for (const h of ownedHandles) {
-      try { kernel.release(h) } catch { /* already released */ }
-    }
-    // 文本层只替换 header 声明/元数据（红线：绝不文本级改坐标——坐标已在几何层缩放）。
-    let text = new TextDecoder().decode(new Uint8Array(buffer))
-    if (unit !== 'mm') text = rewriteStepUnitEntities(text, unit)
-    if (opts?.fileMeta && fileMetaHasHeaderFields(opts.fileMeta)) text = rewriteFileMetaHeader(text, opts.fileMeta)
-    return new TextEncoder().encode(text).buffer
+    return inEntryCtx(() => {
+      const kernel = hb.getBrepApi() as BrepEngineApi
+      const ownedHandles: BrepHandle[] = []
+      // 同步分支同一映射器（单一真源）。
+      const stepEntries: StepExportEntry[] = entries.map(makeStepEntryMapper(kernel, scale, ownedHandles))
+      const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries))
+      for (const h of ownedHandles) {
+        try { kernel.release(h) } catch { /* already released */ }
+      }
+      // 文本层只替换 header 声明/元数据（红线：绝不文本级改坐标——坐标已在几何层缩放）。
+      let text = new TextDecoder().decode(new Uint8Array(buffer))
+      if (unit !== 'mm') text = rewriteStepUnitEntities(text, unit)
+      if (opts?.fileMeta && fileMetaHasHeaderFields(opts.fileMeta)) text = rewriteFileMetaHeader(text, opts.fileMeta)
+      return new TextEncoder().encode(text).buffer
+    })
   }
 
   if (format === '3mf') {
     return build3mfBuffer(build3mfModelXml(entries, unit, scale, opts?.printConfig, opts?.fileMeta))
   }
 
-  throw new FaijsError('E_EXPORT_UNSUPPORTED_FORMAT', `[export] unsupported format: ${format}`)
+  throw new FaijsError('E_EXPORT_UNSUPPORTED_FORMAT', `[export] unsupported format: ${format}`, { hint: '不支持的导出格式：使用 step/stl/3mf 等受支持格式之一。' })
 }
 
 /**

@@ -45,7 +45,7 @@ export function assertSectionPointsOnPlane(
 ): void {
   const len = Math.hypot(normal.x, normal.y, normal.z)
   if (!Number.isFinite(len) || len === 0) {
-    throw faijsError('E_SECTION_BY_PLANE_BAD_VEC', 'normal must be a non-zero [x,y,z]')
+    throw faijsError('E_SECTION_BY_PLANE_BAD_VEC', 'normal must be a non-zero [x,y,z]', { hint: '剖切平面参数 point/normal 必须是三个有限数字，且 normal 非零。' })
   }
   const nx = normal.x / len
   const ny = normal.y / len

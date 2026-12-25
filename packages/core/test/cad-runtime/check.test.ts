@@ -225,7 +225,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
   it('bare number on an angle slot → ok=true，warnings 说明默认按弧度读（2026-12-04 起只警告）', () => {
     const code = `export default async (cad) => {
   const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] })
-  const part1 = cad.rotate_euler(part0, { angles: [45, 0, 0] })
+  const part1 = cad.rotate(part0, 45, { axis: [1,0,0] })
   return { shape: part1 }
 }`
     const result = makeRuntime().check(code)
@@ -237,7 +237,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
   it('angle slot with a unit, and 0 angles → ok=true', () => {
     const code = `export default async (cad) => {
   const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] })
-  const part1 = cad.rotate_euler(part0, { angles: [45 * DEGREE, 0, 0] })
+  const part1 = cad.rotate(part0, DEGREE(45), { axis: [1,0,0] })
   return { shape: part1 }
 }`
     const result = makeRuntime().check(code)

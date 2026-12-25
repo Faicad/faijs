@@ -15,7 +15,7 @@
  */
 
 import type { Shape } from '../shape/types'
-import { getBackends, BrepUnsupportedError, getCurrentStmt, reportRuntimeNotice } from '../runtime-state'
+import { getActiveExecutionContext, getBackends, BrepUnsupportedError, getCurrentStmt, reportRuntimeNotice, withExecutionContext } from '../runtime-state'
 import { OpError } from './internal/result-unwrap'
 import { loadBrep, loadBrepBinary } from '../brep/brep-ops'
 import { fromBrep } from '../shape'
@@ -31,15 +31,24 @@ import type { BrepEngineApi } from '../brep/engine/primitives'
  * @returns 持 OCCT 句柄的几何（非实体亦可）。
  */
 export async function importBrepImpl(params: Record<string, unknown>): Promise<Shape> {
+  // P1-4：await 后的续体回到进入本 op 时的执行上下文（getBackends / getCurrentStmt /
+  // fromBrep / reportRuntimeNotice 必须落在发起本次导入的 runtime）。
+  const entryCtx = getActiveExecutionContext()
+  const inEntryCtx = <T>(fn: () => T): T => (entryCtx ? withExecutionContext(entryCtx, fn) : fn())
+
   const hasAsset = params.asset !== undefined
   const hasText = params.text !== undefined
   const hasData = params.data !== undefined
   const kindCount = Number(hasAsset) + Number(hasText) + Number(hasData)
   if (kindCount === 0) {
-    throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] one of asset / text / data is required')
+    throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] one of asset / text / data is required', {
+      hint: 'import_brep 需要提供 asset、text 或 data 三者之一（互斥）。',
+    })
   }
   if (kindCount > 1) {
-    throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] asset / text / data are mutually exclusive')
+    throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] asset / text / data are mutually exclusive', {
+      hint: 'import_brep 的 asset、text、data 三种来源只能选一个。',
+    })
   }
 
   // Validate the argument for the selected source kind before touching backends.
@@ -48,17 +57,23 @@ export async function importBrepImpl(params: Record<string, unknown>): Promise<S
   let data: Uint8Array | undefined
   if (hasAsset) {
     if (typeof params.asset !== 'string' || params.asset.length === 0) {
-      throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] asset name (string) is required')
+      throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] asset name (string) is required', {
+        hint: 'import_brep.asset 必须是非空的容器资产名字符串（去扩展名）。',
+      })
     }
     assetName = params.asset
   } else if (hasText) {
     if (typeof params.text !== 'string' || params.text.length === 0) {
-      throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] text (non-empty string) is required')
+      throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] text (non-empty string) is required', {
+        hint: 'import_brep.text 必须是非空的 BREP/STEP 文本字符串。',
+      })
     }
     text = params.text
   } else {
     if (!(params.data instanceof Uint8Array)) {
-      throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] data (Uint8Array) is required')
+      throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] data (Uint8Array) is required', {
+        hint: 'import_brep.data 必须是 Uint8Array 二进制 BREP 数据。',
+      })
     }
     data = params.data
   }
@@ -67,57 +82,63 @@ export async function importBrepImpl(params: Record<string, unknown>): Promise<S
   // binary data go straight to the kernel.
   let buffer: ArrayBuffer | undefined
   if (assetName !== undefined) {
-    const assets = getBackends().assets as {
+    const assets = inEntryCtx(() => getBackends().assets as {
       resolveByKey?(key: string): Promise<{ bytes: ArrayBuffer }>
-    } | undefined
+    } | undefined)
     if (!assets || !assets.resolveByKey) {
-      throw new OpError('import_brep', 'E_OP_FAILED', '[api/import_brep] assets backend is required')
+      throw new OpError('import_brep', 'E_OP_FAILED', '[api/import_brep] assets backend is required', {
+        hint: '当前宿主没有提供资产解析器（assets.resolveByKey），无法按 asset 名导入；改用内联 text/data，或在宿主注入资产后端。',
+      })
     }
+    // Await the host resolver outside the context, then restore the entry context
+    // for every backend/kernel call in the continuation.
     buffer = (await assets.resolveByKey(assetName)).bytes
   }
 
-  const { kernel: kernels } = getBackends()
-  const kernel = kernels.brep as BrepEngineApi | null
-  if (!kernel) {
-    throw new BrepUnsupportedError(
-      'E_BREP_UNSUPPORTED: import_brep requires an OCCT kernel (.brp assets have no mesh parser)',
-    )
-  }
+  return inEntryCtx(() => {
+    const { kernel: kernels } = getBackends()
+    const kernel = kernels.brep as BrepEngineApi | null
+    if (!kernel) {
+      throw new BrepUnsupportedError(
+        'E_BREP_UNSUPPORTED: import_brep requires an OCCT kernel (.brp assets have no mesh parser)',
+      )
+    }
 
-  // C6：非实体一等公民——始终允许导入 wire/face/shell（allowNonSolid=true）。
-  let loaded: ReturnType<typeof loadBrep>
-  if (buffer !== undefined) {
-    loaded = loadBrep(kernel, buffer, { allowNonSolid: true, multiSolid: 'all' })
-  } else if (text !== undefined) {
-    loaded = loadBrep(kernel, new TextEncoder().encode(text).buffer as ArrayBuffer, {
-      allowNonSolid: true,
-      multiSolid: 'all',
+    // C6：非实体一等公民——始终允许导入 wire/face/shell（allowNonSolid=true）。
+    let loaded: ReturnType<typeof loadBrep>
+    if (buffer !== undefined) {
+      loaded = loadBrep(kernel, buffer, { allowNonSolid: true, multiSolid: 'all' })
+    } else if (text !== undefined) {
+      loaded = loadBrep(kernel, new TextEncoder().encode(text).buffer as ArrayBuffer, {
+        allowNonSolid: true,
+        multiSolid: 'all',
+      })
+    } else {
+      loaded = loadBrepBinary(kernel, data!, { allowNonSolid: true, multiSolid: 'all' })
+    }
+    const { solid: solidHandle, shape, multiSolidCount } = loaded
+    if (multiSolidCount !== undefined && multiSolidCount > 1) {
+      reportRuntimeNotice(
+        `[faijs] import_brep: imported ${multiSolidCount} solids as one compound (no longer truncated to the first solid)`,
+        { code: 'W_IMPORT_MULTI_SOLID', severity: 'info', op: 'import_brep', details: { solidCount: multiSolidCount } },
+      )
+    }
+    // E3（H12）：链根建 roleTable（与 primitives.ts 同源机制）——冻结资产是
+    // 无名形状，没有这张表下游 edgeRef/faceRef 无法解析（nameless-shape 缺陷）。
+    // Phase 1.6：origin 用导入语句的 StmtId——同一资产导入两次是两条语句，
+    // 各自产出的面天然分属不同 origin（旧实现用资产名，两次导入撞 origin）。
+    // 3.8: imported:<i> — imported faces have no semantic names (arbitrary geometry),
+    // named by enumeration order in the imported file (stable across re-import of same file).
+    const stmtId = String(getCurrentStmt()?.id ?? '')
+    const hashes = kernel.subShapeHashes(solidHandle, 'face', 2147483647)
+    const roles = new Map<string, number[]>()
+    for (let i = 0; i < hashes.length; i++) {
+      roles.set(`imported:${i}`, [hashes[i]!])
+    }
+    return fromBrep(shape, {
+      solid: solidHandle,
+      roleTable: new Map([[stmtId, roles]]),
     })
-  } else {
-    loaded = loadBrepBinary(kernel, data!, { allowNonSolid: true, multiSolid: 'all' })
-  }
-  const { solid: solidHandle, shape, multiSolidCount } = loaded
-  if (multiSolidCount !== undefined && multiSolidCount > 1) {
-    reportRuntimeNotice(
-      `[faijs] import_brep: imported ${multiSolidCount} solids as one compound (no longer truncated to the first solid)`,
-      { code: 'W_IMPORT_MULTI_SOLID', severity: 'info', op: 'import_brep', details: { solidCount: multiSolidCount } },
-    )
-  }
-  // E3（H12）：链根建 roleTable（与 primitives.ts 同源机制）——冻结资产是
-  // 无名形状，没有这张表下游 edgeRef/faceRef 无法解析（nameless-shape 缺陷）。
-  // Phase 1.6：origin 用导入语句的 StmtId——同一资产导入两次是两条语句，
-  // 各自产出的面天然分属不同 origin（旧实现用资产名，两次导入撞 origin）。
-  // 3.8: imported:<i> — imported faces have no semantic names (arbitrary geometry),
-  // named by enumeration order in the imported file (stable across re-import of same file).
-  const stmtId = String(getCurrentStmt()?.id ?? '')
-  const hashes = kernel.subShapeHashes(solidHandle, 'face', 2147483647)
-  const roles = new Map<string, number[]>()
-  for (let i = 0; i < hashes.length; i++) {
-    roles.set(`imported:${i}`, [hashes[i]!])
-  }
-  return fromBrep(shape, {
-    solid: solidHandle,
-    roleTable: new Map([[stmtId, roles]]),
   })
 }
 

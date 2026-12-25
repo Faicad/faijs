@@ -42,7 +42,7 @@ export interface CheckProfileResult {
  */
 export function checkProfile(shape: Shape, opts?: CheckProfileOptions): CheckProfileResult {
   const h = brepOf(shape) as BrepHandle | undefined
-  if (h === undefined) throw faijsError('E_SHAPE_TYPE_NO_BREP', 'checkProfile requires a BREP shape')
+  if (h === undefined) throw faijsError('E_SHAPE_TYPE_NO_BREP', 'checkProfile requires a BREP shape', { hint: '该 op 需要精确 BREP 实体，不能传仅有三角网格的 shape；先回到 cad 几何或改用 cad_mesh 网格能力。' })
   const tol = opts?.tolerance ?? 1e-5
   const kernel = getBrepApi()
   let edges = kernel.getSubShapes(h, 'edge')

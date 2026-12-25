@@ -26,7 +26,7 @@ function time<T>(fn: () => T): { ms: number; r: T } {
   return { ms: performance.now() - t0, r }
 }
 
-/** 与 face.faijs 相同的 union 输入构造（head_carved 近似 = scale3d(sphere)）。 */
+/** 与 face.faijs 相同的 union 输入构造（head_carved 近似 = scale(sphere)）。 */
 function buildUnionInputs(api: BrepEngineApi): BrepHandle[] {
   const head = api.generalTransform(api.makeSphere(10), [0.9, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1.15, 0])
   const eL = api.translate(api.generalTransform(api.makeSphere(2.4), [1, 0, 0, 0, 0, 0.7, 0, 0, 0, 0, 1, 0]), -3.6, 8.0, 3.2)

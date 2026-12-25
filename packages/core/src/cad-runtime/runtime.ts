@@ -3899,7 +3899,7 @@ export class CadRuntime {
    * 持有该句柄的时刻（覆盖旧值 / 缓存失效 / dispose）。
    *
    * 共享句柄守卫（2026-10-29 update-after-retessellate 探针实证）：smlib 变换类 op
-   * 原地写回（translate/scale3d 返回同一句柄），多个 solidCache 条目可指向同一句柄。
+   * 原地写回（translate/scale 返回同一句柄），多个 solidCache 条目可指向同一句柄。
    * 释放必须按「最后一个引用者」进行——仍有条目引用时跳过真删。否则链条是：释放
    * 共享句柄 → 未参与释放的条目悬垂 → 后续重放在已释放内存上执行（node 下 ghost
    * 调用侥幸通过、真机读悬垂堆产生 NaN 顶点）；重放失败降级全量后，「陈旧 prev

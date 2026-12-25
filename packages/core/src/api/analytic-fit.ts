@@ -308,12 +308,12 @@ function fitCircle3D(points: Vec3[]): CircleFit3D | null {
 function readEdgeByIndex(api: BrepEngineApi, shape: Shape, index: number): { edge: BrepHandle; curveKind: string } {
   const h0 = brepOf(shape) as BrepHandle | undefined
   if (h0 === undefined) {
-    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'approximateEdge requires a BREP handle (mesh-only shape has none)')
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'approximateEdge requires a BREP handle (mesh-only shape has none)', { hint: '该 op 需要精确 BREP 实体，不能传仅有三角网格的 shape；先回到 cad 几何或改用 cad_mesh 网格能力。' })
   }
   const edges = api.getSubShapes(h0, 'edge' as never)
   try {
     if (!Number.isInteger(index) || index < 0 || index >= edges.length) {
-      throw faijsError('E_APPROXIMATE_EDGE_INDEX', `edge index ${index} out of range [0, ${edges.length - 1}]`)
+      throw faijsError('E_APPROXIMATE_EDGE_INDEX', `edge index ${index} out of range [0, ${edges.length - 1}]`, { hint: '边的下标越界：请按近似结果的边列表长度（0 到边数减一）传入有效下标。' })
     }
     const edge = edges[index]!
     // 把目标边以外的句柄都还掉；目标边由调用方在 finally 里释放。
@@ -330,12 +330,12 @@ function readEdgeByIndex(api: BrepEngineApi, shape: Shape, index: number): { edg
 function readFaceByIndex(api: BrepEngineApi, shape: Shape, index: number): { face: BrepHandle; surfaceType: string } {
   const h0 = brepOf(shape) as BrepHandle | undefined
   if (h0 === undefined) {
-    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'approximateFace requires a BREP handle (mesh-only shape has none)')
+    throw faijsError('E_SHAPE_TYPE_NO_BREP', 'approximateFace requires a BREP handle (mesh-only shape has none)', { hint: '该 op 需要精确 BREP 实体，不能传仅有三角网格的 shape；先回到 cad 几何或改用 cad_mesh 网格能力。' })
   }
   const faces = api.getSubShapes(h0, 'face' as never)
   try {
     if (!Number.isInteger(index) || index < 0 || index >= faces.length) {
-      throw faijsError('E_APPROXIMATE_FACE_INDEX', `face index ${index} out of range [0, ${faces.length - 1}]`)
+      throw faijsError('E_APPROXIMATE_FACE_INDEX', `face index ${index} out of range [0, ${faces.length - 1}]`, { hint: '面的下标越界：请按近似结果的面列表长度（0 到面数减一）传入有效下标。' })
     }
     const face = faces[index]!
     for (let i = 0; i < faces.length; i++) {
@@ -351,7 +351,7 @@ function readFaceByIndex(api: BrepEngineApi, shape: Shape, index: number): { fac
 function resolveTolerance(options?: AnalyticFitOptions): number {
   const tol = options?.maxDeviation ?? DEFAULT_TOL
   if (!Number.isFinite(tol) || tol <= 0) {
-    throw faijsError('E_ANALYTIC_FIT_BAD_INPUT', `maxDeviation must be a positive finite number (mm), got ${JSON.stringify(tol)}`)
+    throw faijsError('E_ANALYTIC_FIT_BAD_INPUT', `maxDeviation must be a positive finite number (mm), got ${JSON.stringify(tol)}`, { hint: '近似拟合参数不合法：maxDeviation 传正有限毫米数，sampleCount 传 >=5 的整数。' })
   }
   return tol
 }
@@ -381,7 +381,7 @@ export function approximateEdge(shape: Shape, index: number, options?: AnalyticF
   const tol = resolveTolerance(options)
   const n = options?.sampleCount ?? 65
   if (!Number.isInteger(n) || n < 5) {
-    throw faijsError('E_ANALYTIC_FIT_BAD_INPUT', `sampleCount must be an integer >= 5, got ${JSON.stringify(n)}`)
+    throw faijsError('E_ANALYTIC_FIT_BAD_INPUT', `sampleCount must be an integer >= 5, got ${JSON.stringify(n)}`, { hint: '近似拟合参数不合法：maxDeviation 传正有限毫米数，sampleCount 传 >=5 的整数。' })
   }
   const api = getBrepApi()
   const { edge, curveKind } = readEdgeByIndex(api, shape, index)
@@ -520,7 +520,7 @@ export function approximateFace(shape: Shape, index: number, options?: AnalyticF
   const tol = resolveTolerance(options)
   const n = options?.sampleCount ?? 17
   if (!Number.isInteger(n) || n < 3) {
-    throw faijsError('E_ANALYTIC_FIT_BAD_INPUT', `sampleCount must be an integer >= 3, got ${JSON.stringify(n)}`)
+    throw faijsError('E_ANALYTIC_FIT_BAD_INPUT', `sampleCount must be an integer >= 3, got ${JSON.stringify(n)}`, { hint: '近似拟合参数不合法：maxDeviation 传正有限毫米数，sampleCount 传 >=5 的整数。' })
   }
   const api = getBrepApi()
   const { face, surfaceType } = readFaceByIndex(api, shape, index)

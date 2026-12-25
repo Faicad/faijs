@@ -12,7 +12,7 @@ import { brepOf } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
 import type { BrepHandle } from '../../brep/engine/types'
 import type { Shape } from '../../shape/types'
-import { applyMatrixPmiRemap } from '../pmi/affine'
+import { applyMatrixPmiRemap, rotatePmiRemap } from '../pmi/affine'
 import { torusBrep as __own_torusBrep } from '../brep-operations/primitiveFns'
 import { ellipsoidBrep as __own_ellipsoidBrep } from '../brep-operations/primitiveFns'
 import { rotateBrep as __own_rotateBrep } from '../brep-operations/topologyFns'
@@ -75,7 +75,7 @@ export const ellipsoid = defineOp({
  */
 export const rotate = defineOp({
   brep: __own_rotateBrep,
-  name: 'rotate', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, argNames: ["shape","angle","options"], paramDims: {"angle":"angle"},
+  name: 'rotate', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, argNames: ["shape","angle","options"], paramDims: {"angle":"angle"}, pmiRemap: rotatePmiRemap,
 })
 
 /**

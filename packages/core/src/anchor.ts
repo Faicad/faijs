@@ -73,7 +73,7 @@ export function resolvePnt(request: PntRequest): Vec3Tuple {
       'E_INVALID_PNT',
       `[faijs/args] ${op}: E_INVALID_PNT: \`pnt\` must be [x, y, z] with three finite numbers, ` +
         `got ${JSON.stringify(pnt)}.`,
-    )
+    { hint: '点参数必须是由三个有限数字组成的 [x, y, z] 数组。' })
   }
   const l = legacy === undefined ? undefined : asVec3(legacy)
   if (legacy !== undefined && l === undefined) {
@@ -81,7 +81,7 @@ export function resolvePnt(request: PntRequest): Vec3Tuple {
       'E_INVALID_PNT',
       `[faijs/args] ${op}: E_INVALID_PNT: \`${legacyName ?? 'legacy'}\` must be [x, y, z] ` +
         `with three finite numbers, got ${JSON.stringify(legacy)}. Use \`pnt\`.`,
-    )
+    { hint: '点参数必须是由三个有限数字组成的 [x, y, z] 数组。' })
   }
   if (p !== undefined && l !== undefined) {
     if (p[0] !== l[0] || p[1] !== l[1] || p[2] !== l[2]) {

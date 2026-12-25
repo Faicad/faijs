@@ -144,7 +144,7 @@ export interface RevolveOptions {
  * - 截面在 **XY**、绕 **Z** 转任何角度 → volume 0（退化）。
  *
  * `cad.profile({ contours, plane: 'XZ' })` 可在含轴平面构面（法向 -Y），也可用
- * `cad.rotate_euler(profile, { angles: [DEGREE(90), 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。
+ * `cad.rotate(profile, DEGREE(90), { axis: [1, 0, 0] })` 把 XY 轮廓绕 X 轴转 90° 落到 XZ。
  * 起始相位：θ 自 +Y 轴向 +Z 量（与 STEP `AXIS2_PLACEMENT_3D` 的 `atan2(z,y)` 同口径），
  * 起始母线位于 θ=90°。
  *

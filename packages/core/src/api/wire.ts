@@ -39,12 +39,12 @@ export interface WireOptions {
 /** 校验并归一化点列（至少 2 点，每点 [x,y,z]）。 */
 function normalizePoints(raw: unknown): BrepVec3[] {
   if (!Array.isArray(raw) || raw.length < 2) {
-    throw faijsError('E_WIRE_TOO_FEW_POINTS', 'wire requires at least 2 points')
+    throw faijsError('E_WIRE_TOO_FEW_POINTS', 'wire requires at least 2 points', { hint: 'wire 至少需要 2 个点：请在 points 中传入至少两个 [x, y, z]。' })
   }
   const pts: BrepVec3[] = []
   for (const p of raw as unknown[]) {
     if (!Array.isArray(p) || p.length < 3) {
-      throw faijsError('E_WIRE_BAD_POINT', 'each wire point must be [x, y, z]')
+      throw faijsError('E_WIRE_BAD_POINT', 'each wire point must be [x, y, z]', { hint: 'wire 的每个点都必须是 [x, y, z]：请检查点数组格式。' })
     }
     pts.push({ x: Number(p[0]), y: Number(p[1]), z: Number(p[2]) })
   }

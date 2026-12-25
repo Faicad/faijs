@@ -153,7 +153,7 @@ export function toOpFailure(name: string, err: unknown): OpError {
     if (detail.startsWith(`${codeStr}: `)) detail = detail.slice(codeStr.length + 2)
     return new OpError(name, codeStr, `[faijs/op] ${name}: ${codeStr}: ${detail}`, opts)
   }
-  return new OpError(name, 'E_OP_FAILED', `[faijs/op] ${name}: E_OP_FAILED: ${String(err)}`)
+  return new OpError(name, 'E_OP_FAILED', `[faijs/op] ${name}: E_OP_FAILED: ${String(err)}`, { hint: '操作未成功：先确认输入几何有效（cad.isValid）且参数在可行范围内；必要时拆分步骤或简化几何。' })
 }
 
 /**

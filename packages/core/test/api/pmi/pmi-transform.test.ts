@@ -2,7 +2,7 @@
  * PMI 裸世界坐标的变换补偿 —— 读时施加累积变换，数据零改动。
  *
  * 解决的问题：`PmiLocalNote.anchor` / `PmiThreadHole.axis` 不在 `TopoRef` 体系里
- * （mesh 链没有拓扑身份，也必须能定位孔口），所以 `translate` / `rotate_euler` /
+ * （mesh 链没有拓扑身份，也必须能定位孔口），所以 `translate` / `rotate` /
  * `scale` 之后它们仍是旧坐标，标注会留在原位。`TopoRef` 不受影响——它的
  * `origin` 是语句级因果坐标，`resolveViaLineage` 自己会走到新位置。
  *
@@ -152,12 +152,12 @@ part1.addLocalNote({ text: '已平移', anchor: [140, 20, 10] })
   })
 })
 
-describe('rotate_euler — 与内核同一套 Euler 约定', () => {
+describe('rotate — PMI 随轴角旋转同步变换', () => {
   it('绕 Z 转 90°，标注落在旋转后的几何中心', async () => {
     const r = await exec(`
 let part0 = cad.box(40, 40, 20, { pnt: [0, 0, 0] })
 ${NOTE_AT_CENTER}
-let part1 = cad.rotate_euler(part0, { angles: [0, 0, 90 * DEGREE] })
+let part1 = cad.rotate(part0, DEGREE(90), { axis: [0,0,1] })
 `)
     expect(r.failedAt).toBeUndefined()
     const rotated = bboxCenter(r.outputs.get('part1' as never) as unknown as Shape)
@@ -171,7 +171,7 @@ let part1 = cad.rotate_euler(part0, { angles: [0, 0, 90 * DEGREE] })
     const r = await exec(`
 let part0 = cad.box(60, 40, 20, { pnt: [0, 0, 0] })
 part0 = cad.fai_drill(part0, { position: [30, 20, 20], direction: 'z', holeType: 'tapped', screwSpecIdx: 5, depth: 16, threadDepth: 14 })
-let part1 = cad.rotate_euler(part0, { angles: [90 * DEGREE, 0, 0] })
+let part1 = cad.rotate(part0, DEGREE(90), { axis: [1,0,0] })
 `)
     expect(r.failedAt).toBeUndefined()
     const axis = holeAxis(pmiOfPart(r, 'part1'))
@@ -184,7 +184,7 @@ let part1 = cad.rotate_euler(part0, { angles: [90 * DEGREE, 0, 0] })
     const r = await exec(`
 let part0 = cad.box(40, 40, 20, { pnt: [0, 0, 0] })
 ${NOTE_AT_CENTER}
-let part1 = cad.rotate_euler(part0, { angles: [0, 0, 90 * DEGREE], pivot: [20, 20, 10] })
+let part1 = cad.rotate(part0, DEGREE(90), { axis: [0,0,1], at: [20, 20, 10] })
 `)
     expect(r.failedAt).toBeUndefined()
     const rotated = bboxCenter(r.outputs.get('part1' as never) as unknown as Shape)
@@ -194,7 +194,7 @@ let part1 = cad.rotate_euler(part0, { angles: [0, 0, 90 * DEGREE], pivot: [20, 2
   })
 })
 
-describe('scale / scale3d — 不动点与方向归一化', () => {
+describe('scale — 不动点与方向归一化', () => {
   it('等比缩放：标注按 factor 拉开', async () => {
     const r = await exec(`
 let part0 = cad.box(40, 40, 20, { pnt: [0, 0, 0] })
@@ -233,7 +233,7 @@ let part1 = cad.scale(part0, [2, 1, 3], { center: [20, 20, 10] })
     const r = await exec(`
 let part0 = cad.box(60, 40, 20, { pnt: [0, 0, 0] })
 part0 = cad.fai_drill(part0, { position: [30, 20, 20], direction: 'z', holeType: 'tapped', screwSpecIdx: 5, depth: 16, threadDepth: 14 })
-let part1 = cad.scale3d(part0, { factor: [2, 1, 3] })
+let part1 = cad.scale(part0, { factor: [2, 1, 3] })
 `)
     expect(r.failedAt).toBeUndefined()
     const axis = holeAxis(pmiOfPart(r, 'part1'))

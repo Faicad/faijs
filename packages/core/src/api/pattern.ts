@@ -57,7 +57,7 @@ function norm(v: Vec3): [number, number, number] {
 function linearPatternBrep(input: Shape, direction: Vec3, count: number, spacing: number): Shape {
   const kernel = getBrepApi()
   const inputSolid = brepOf(input) as BrepHandle | undefined
-  if (inputSolid === undefined) throw new FaijsError("E_PATTERN_NO_BREP", '[api/pattern] input is not BREP')
+  if (inputSolid === undefined) throw new FaijsError("E_PATTERN_NO_BREP", '[api/pattern] input is not BREP', { hint: 'pattern 需要 BREP 输入形状；不要对纯网格 shape 调用 pattern。' })
 
   // Phase 1.6：origin = 本次语句 StmtId。
   const outStmt = String(getCurrentStmt()?.id ?? '')

@@ -115,7 +115,7 @@ const API_ENTRIES: Record<string, ApiEntry> = {
     note: 'usage: cad.import_step({path}) — platform STEP file import via host resolveFile (OCCT reader; non-solid allowed, C6)',
   },
 
-  // ── 变换类（正式：translate / rotate / scale / place / applyMatrix；DEPRECATED: rotate_euler / scale3d） ──
+  // ── 变换类（正式：translate / rotate / scale / place / applyMatrix） ──
   translate: {
     inputs: 1,
     args: 'shape: Shape, offset: [number, number, number]',
@@ -131,12 +131,6 @@ const API_ENTRIES: Record<string, ApiEntry> = {
     returns: 'Shape',
     note: 'pure rotation: angle in radians about axis (default +Z) through at (default origin)',
   },
-  rotate_euler: {
-    inputs: 1,
-    params: '{ angles: [number, number, number]; pivot?: [number, number, number] }',
-    returns: 'Shape',
-    deprecated: '已废弃（编辑器兼容 op，待删除）：请改用 cad.rotate 分轴组合，或 cad.place（四元数 + 位置）与 cad.applyMatrix。',
-  },
   scale: {
     inputs: 1,
     args: 'shape: Shape, factor: number | [number, number, number], options?: { center?: [number, number, number] }',
@@ -144,13 +138,6 @@ const API_ENTRIES: Record<string, ApiEntry> = {
     params: 'never',
     returns: 'Shape',
     note: 'pure scaling: scalar = uniform, [x,y,z] = per-axis; [s,s,s] normalizes to uniform; positive factors only; center default origin',
-  },
-  scale3d: {
-    inputs: 1,
-    args: 'shape: Shape, factor: [number, number, number], options?: { center?: [number, number, number] }',
-    params: 'never',
-    returns: 'Shape',
-    deprecated: '已废弃（兼容别名，待删除）：请改用 cad.scale(shape, [x, y, z], { center })。',
   },
   place: {
     inputs: 1,
@@ -328,7 +315,7 @@ const QUERY_METHODS = [
 const ORDER = [
   'box', 'sphere', 'cylinder', 'cone', 'wedge',
   'screw', 'sdf', 'import_brep', 'import_step',
-  'translate', 'rotate_euler', 'scale', 'scale3d', 'place',
+  'translate', 'rotate', 'scale', 'place',
   'pattern',
   'union', 'subtract', 'intersect',
   'extrude', 'chamfer', 'knurl',
@@ -364,7 +351,7 @@ function generate(): string {
 
   const sections: Array<[string, string[]]> = [
     ['创建', ['box', 'sphere', 'cylinder', 'cone', 'wedge', 'screw', 'sdf', 'import_brep', 'import_step']],
-    ['变换', ['translate', 'rotate_euler', 'scale', 'scale3d', 'place']],
+    ['变换', ['translate', 'rotate', 'scale', 'place']],
     ['阵列', ['pattern']],
     ['布尔', ['union', 'subtract', 'intersect']],
     ['拉伸', ['extrude']],

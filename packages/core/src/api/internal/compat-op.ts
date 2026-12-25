@@ -47,6 +47,7 @@ import { isShape } from '../../shape'
 import { adoptEntity, callBrepjs } from './l3-bridge'
 import { EXT_LEAF_OPS, markAuthoredLeaf } from './authored-leaf'
 import { unwrapResult } from './result-unwrap'
+import { getActiveExecutionContext, withExecutionContext } from '../../runtime-state'
 import type { Shape } from '../../shape/types'
 
 /** compatOp's static spec: combinatorial inheritance (single source of truth). */
@@ -145,6 +146,10 @@ function readSegmentsFromArgs(args: unknown[]): number | undefined {
  */
 function buildAdapter(fn: (...args: unknown[]) => unknown, spec: CompatSpec): BrepImpl<unknown[]> {
   return async (...args: unknown[]): Promise<BrepProduct> => {
+    // P1-4：异步库函数在 await 后才结算 Result；unwrap / adoptOut 必须回到进入本
+    // op 时的执行上下文（fromHandle / fromBrep 的命名与 lineage 落在发起方 runtime）。
+    const entryCtx = getActiveExecutionContext()
+    const inEntryCtx = <T>(fn: () => T): T => (entryCtx ? withExecutionContext(entryCtx, fn) : fn())
     // faijs-native 库消费 core Shape：输入原样直传，保留 BREP 槽。
     const effective = args
     // Async library fns are supported: a library that awaits its kernel (every
@@ -152,8 +157,11 @@ function buildAdapter(fn: (...args: unknown[]) => unknown, spec: CompatSpec): Br
     // `Promise<Result<…>>`, and the shared unwrap is a sync leaf that only
     // recognizes settled Result records. Awaiting a non-promise product is a
     // no-op, so sync libraries are unaffected.
-    const value = unwrapOrThrow(await (callBrepjs(fn as never, effective)), spec.name)
-    return adoptOut(value, spec, readSegmentsFromArgs(args)) as BrepProduct
+    const raw = await (callBrepjs(fn as never, effective))
+    return inEntryCtx(() => {
+      const value = unwrapOrThrow(raw, spec.name)
+      return adoptOut(value, spec, readSegmentsFromArgs(args)) as BrepProduct
+    })
   }
 }
 

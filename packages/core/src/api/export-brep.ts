@@ -65,7 +65,7 @@ function exportBrepNative(shape: Shape, options?: ExportBrepOptions): string | U
   const { binary } = parseExportBrepOptions(options)
   const handle = brepOf(shape) as BrepHandle | undefined
   if (handle === undefined) {
-    throw faijsError('E_EXPORT_BREP_NO_BREP', 'exportBrep input has no BREP handle (mesh-only shape)')
+    throw faijsError('E_EXPORT_BREP_NO_BREP', 'exportBrep input has no BREP handle (mesh-only shape)', { hint: 'exportBrep 需要 BREP 实体输入。' })
   }
   if (binary) {
     const data = getOcctKernel().toBREPBinary(handle as never) as Uint8Array
@@ -76,7 +76,7 @@ function exportBrepNative(shape: Shape, options?: ExportBrepOptions): string | U
   }
   const text = getOcctKernel().toBREP(handle as never)
   if (typeof text !== 'string' || text.length === 0) {
-    throw faijsError('E_EXPORT_BREP_EMPTY', 'occt toBREP produced no text')
+    throw faijsError('E_EXPORT_BREP_EMPTY', 'occt toBREP produced no text', { hint: 'exportBrep 输入为空：传入有效实体形状。' })
   }
   return text
 }

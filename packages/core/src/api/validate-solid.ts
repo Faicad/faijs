@@ -105,7 +105,7 @@ const DEGENERATE_AREA_EPS = 1e-9
 export function validateSolid(shape: Shape, options?: ValidateSolidOptions): SolidReport {
   const handle = brepOf(shape) as BrepHandle | undefined
   if (handle === undefined) {
-    throw faijsError('E_VALIDATE_NO_BREP', 'validateSolid requires a BREP handle (mesh-only shape has none)')
+    throw faijsError('E_VALIDATE_NO_BREP', 'validateSolid requires a BREP handle (mesh-only shape has none)', { hint: 'validateSolid 需要带 BREP 句柄的实体：请传入 BREP 实体，不要传纯网格。' })
   }
   // 先物化：'defer' 模式下 positions 是空的，不物化会把实体误报成"非闭合"
   try {

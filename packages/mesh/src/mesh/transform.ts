@@ -6,7 +6,7 @@
  * - engine-store.partTransforms
  *
  * 变换语义（烘焙执行引擎）：
- * - translate/rotate_euler/scale3d 直接烘焙顶点（修改 positions）
+ * - translate/rotateEulerXyz/scaleVec3 直接烘焙顶点（修改 positions）
  * - 执行器（dispatcher / runtime.execute）调用这些函数将变换烘焙进几何
  * - 交互拖拽期间的预览仍由 partTransforms（渲染层瞬态）承担
  *   确认后由引擎重放语句完成烘焙（P2）
@@ -42,7 +42,7 @@ export function translate(shape: Shape, offset: Vec3Tuple): Shape {
  * @param pivot - optional rotation pivot point in mm.
  * @returns a new shape with rotated vertices.
  */
-export function rotate_euler(shape: Shape, angles: Vec3Tuple, pivot?: Vec3Tuple): Shape {
+export function rotateEulerXyz(shape: Shape, angles: Vec3Tuple, pivot?: Vec3Tuple): Shape {
   const euler = new Euler(
     (angles[0] * Math.PI) / 180,
     (angles[1] * Math.PI) / 180,
@@ -63,7 +63,7 @@ export function rotate_euler(shape: Shape, angles: Vec3Tuple, pivot?: Vec3Tuple)
  * @param center - optional fixed point of the scaling (P6 §4.6; default origin).
  * @returns a new shape with scaled vertices.
  */
-export function scale3d(shape: Shape, factor: number | Vec3Tuple, center?: Vec3Tuple): Shape {
+export function scaleVec3(shape: Shape, factor: number | Vec3Tuple, center?: Vec3Tuple): Shape {
   const f: [number, number, number] =
     typeof factor === 'number' ? [factor, factor, factor] : [factor[0], factor[1], factor[2]]
   return applyMatrix(shape, scaleMatrix(f, center))
@@ -71,7 +71,7 @@ export function scale3d(shape: Shape, factor: number | Vec3Tuple, center?: Vec3T
 
 /**
  * Uniformly scale a mesh shape (原 brepjs `scale` 契约，P6 §4.6)。后台用
- * `scale3d` 的等比参数；`center` 为缩放不动的点，默认原点。
+ * `scaleVec3` 的等比参数；`center` 为缩放不动的点，默认原点。
  * @param shape - the mesh shape to scale.
  * @param factor - uniform scale factor (> 0).
  * @param center - optional fixed point of the scaling (default origin).

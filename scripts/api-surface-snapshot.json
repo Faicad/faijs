@@ -826,10 +826,8 @@
         "roleOfOrdinal",
         "rotate",
         "rotateBrep",
-        "rotate_euler",
         "runtimeLineage",
         "scale",
-        "scale3d",
         "scaleBrep",
         "scanAst",
         "scanSource",
@@ -5285,19 +5283,11 @@
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, angles: Vec3, pivot?: Vec3 | undefined) => BrepHandle"
         },
-        "rotate_euler": {
-          "kind": "value",
-          "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "runtimeLineage": {
           "kind": "value",
           "sig": "val: LineageGraph"
         },
         "scale": {
-          "kind": "value",
-          "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "scale3d": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
@@ -5993,9 +5983,7 @@
         "reverseSurfaceU",
         "revolve",
         "rotate",
-        "rotate_euler",
         "scale",
-        "scale3d",
         "screw",
         "sectionByPlane",
         "selectFromSelection",
@@ -7901,15 +7889,7 @@
           "kind": "value",
           "sig": "val: ((...args: unknown[]) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
-        "rotate_euler": {
-          "kind": "value",
-          "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "scale": {
-          "kind": "value",
-          "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "scale3d": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
@@ -13276,9 +13256,7 @@
         "reverseSurfaceU",
         "revolve",
         "rotate",
-        "rotate_euler",
         "scale",
-        "scale3d",
         "screw",
         "sectionByPlane",
         "selectFromSelection",
@@ -15184,15 +15162,7 @@
           "kind": "value",
           "sig": "val: ((...args: unknown[]) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
-        "rotate_euler": {
-          "kind": "value",
-          "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "scale": {
-          "kind": "value",
-          "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "scale3d": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
@@ -17065,10 +17035,12 @@
         "affineApplyDirection",
         "affineApplyPoint",
         "applyMatrixPmiRemap",
+        "axisAngleAffine",
         "composeAffine",
         "isIdentityAffine",
         "mirrorAffine",
         "remapPmiItem",
+        "rotatePmiRemap",
         "rotationAffine",
         "scalingAffine",
         "translationAffine"
@@ -17097,6 +17069,10 @@
           "kind": "value",
           "sig": "fn: (params: Record<string, unknown>, callArgs?: readonly unknown[] | undefined) => PmiAffine | undefined"
         },
+        "axisAngleAffine": {
+          "kind": "value",
+          "sig": "fn: (axis: V3, angleRad: number, at?: V3) => PmiAffine"
+        },
         "composeAffine": {
           "kind": "value",
           "sig": "fn: (outer: PmiAffine, inner: PmiAffine) => PmiAffine"
@@ -17112,6 +17088,10 @@
         "remapPmiItem": {
           "kind": "value",
           "sig": "fn: (item: PmiItem, a: PmiAffine) => PmiItem"
+        },
+        "rotatePmiRemap": {
+          "kind": "value",
+          "sig": "fn: (params: Record<string, unknown>, callArgs?: readonly unknown[] | undefined) => PmiAffine | undefined"
         },
         "rotationAffine": {
           "kind": "value",
@@ -19516,25 +19496,13 @@
     },
     "./api/transform": {
       "valueExports": [
-        "assertRotateParams",
-        "assertScale3dParams",
         "assertScaleParams",
         "assertTranslateParams",
-        "rotate_euler",
         "scale",
-        "scale3d",
         "translate"
       ],
       "typeExports": [],
       "signatures": {
-        "assertRotateParams": {
-          "kind": "value",
-          "sig": "fn: (params: Record<string, unknown>) => void"
-        },
-        "assertScale3dParams": {
-          "kind": "value",
-          "sig": "fn: (params: Record<string, unknown>) => void"
-        },
         "assertScaleParams": {
           "kind": "value",
           "sig": "fn: (params: Record<string, unknown>) => void"
@@ -19543,15 +19511,7 @@
           "kind": "value",
           "sig": "fn: (params: Record<string, unknown>) => void"
         },
-        "rotate_euler": {
-          "kind": "value",
-          "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "scale": {
-          "kind": "value",
-          "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "scale3d": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
@@ -22185,10 +22145,8 @@
         "roleOfOrdinal",
         "rotate",
         "rotateBrep",
-        "rotate_euler",
         "runtimeLineage",
         "scale",
-        "scale3d",
         "scaleBrep",
         "scanAst",
         "scanSource",
@@ -26359,19 +26317,11 @@
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, angles: Vec3, pivot?: Vec3 | undefined) => BrepHandle"
         },
-        "rotate_euler": {
-          "kind": "value",
-          "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "runtimeLineage": {
           "kind": "value",
           "sig": "val: LineageGraph"
         },
         "scale": {
-          "kind": "value",
-          "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "scale3d": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
@@ -30669,10 +30619,8 @@
         "roleOfOrdinal",
         "rotate",
         "rotateBrep",
-        "rotate_euler",
         "runtimeLineage",
         "scale",
-        "scale3d",
         "scaleBrep",
         "scanAst",
         "scanSource",
@@ -35282,19 +35230,11 @@
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, angles: Vec3, pivot?: Vec3 | undefined) => BrepHandle"
         },
-        "rotate_euler": {
-          "kind": "value",
-          "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "runtimeLineage": {
           "kind": "value",
           "sig": "val: LineageGraph"
         },
         "scale": {
-          "kind": "value",
-          "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "scale3d": {
           "kind": "value",
           "sig": "val: ((input: Shape, params: Record<string, unknown>) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },

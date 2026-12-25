@@ -95,7 +95,7 @@ export function sections(shape: Shape, opts: SectionsOptions): SectionSet {
     )
   }
   if (!opts || typeof opts !== 'object') {
-    throw faijsError('E_SECTIONS_BAD_INPUT', 'cad.sections requires an options object with `levels`')
+    throw faijsError('E_SECTIONS_BAD_INPUT', 'cad.sections requires an options object with `levels`', { hint: 'sections 系列函数要求传入 cad.sections(...) 返回的 SectionSet；不要传裸数组或其它对象。' })
   }
 
   const plane = resolveSectionPlane(opts.plane)
@@ -115,14 +115,14 @@ export function sections(shape: Shape, opts: SectionsOptions): SectionSet {
       throw faijsError(
         'E_SECTIONS_BAD_INPUT',
         `sections: autoOffset must be true or a positive finite number (mm), got ${JSON.stringify(opts.autoOffset)}`,
-      )
+      { hint: 'sections 系列函数要求传入 cad.sections(...) 返回的 SectionSet；不要传裸数组或其它对象。' })
     }
     offsetEpsilon = opts.autoOffset
   } else if (opts.autoOffset !== undefined && opts.autoOffset !== false) {
     throw faijsError(
       'E_SECTIONS_BAD_INPUT',
       `sections: autoOffset must be boolean or a positive number (mm), got ${JSON.stringify(opts.autoOffset)}`,
-    )
+    { hint: 'sections 系列函数要求传入 cad.sections(...) 返回的 SectionSet；不要传裸数组或其它对象。' })
   }
   const diagEpsilon = offsetEpsilon ?? DEFAULT_AUTO_OFFSET_EPSILON
 

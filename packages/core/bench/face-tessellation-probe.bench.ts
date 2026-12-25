@@ -11,16 +11,16 @@
  *   FACE_RUNS        执行轮次，缺省 1（每轮约 30-70s）
  *
  * 输出：每轮 execute 耗时 + 每个终端（outputs 逐 part）的顶点/三角数，
- * 用于评估「增大 deflection 缓解 scale3d 三角化膨胀」的几何与耗时收益。
+ * 用于评估「增大 deflection 缓解非等比缩放三角化膨胀」的几何与耗时收益。
  *
  * ⚠️ 2026-10-21 实测结论（两版探针 + bundle 对拍）：
  * - **brepkit 忽略 linearDeflection**：0.1/0.3/0.5 三档几何逐字节一致（head 7908 /
- *   ear 32164 / human_face 36214，与端侧 bundle 完全一致）；scale3d 膨胀（未缩放球
+ *   ear 32164 / human_face 36214，与端侧 bundle 完全一致）；非等比缩放膨胀（未缩放球
  *   482 → 缩放椭球 32164 顶点）不受 linearDeflection 影响。
  * - 有效旋钮是 **angularDeflection**（默认 2π/64）；报告 §2.1 "默认 angular=0.5 rad"
  *   与 §3 "增大 deflection" 均不成立（真默认 2π/64；deflection 无效）。
  * - 基本体的 angular 由显式 `segments` 决定（2π/segments），全局 angular 只影响
- *   变换/布尔结果的 solidToShape 路径（scale3d/translate/subtract/union 产出）。
+ *   变换/布尔结果的 solidToShape 路径（scale/translate/subtract/union 产出）。
  */
 import { describe, it, expect } from 'vitest'
 import { createRuntime } from '@faicad/faijs'
@@ -29,16 +29,16 @@ import type { Shape } from '@faicad/faijs/shape/types'
 
 const FACE_SCRIPT = `// ===== 3D 人脸：以球体为基础 =====
 let head = cad.sphere({ radius: 10 * MM, segments: 64 })
-head = cad.scale3d(head, { factor: [0.9, 1.0, 1.15] })
+head = cad.scale(head, { factor: [0.9, 1.0, 1.15] })
 head.setColor('#F2C49B')
 let eye_socket_left = cad.sphere({ radius: 2.4 * MM, segments: 32 })
-eye_socket_left = cad.scale3d(eye_socket_left, { factor: [1, 0.7, 1] })
+eye_socket_left = cad.scale(eye_socket_left, { factor: [1, 0.7, 1] })
 eye_socket_left = cad.translate(eye_socket_left, { offset: [-3.6 * MM, 8.0 * MM, 3.2 * MM] })
 let eye_socket_right = cad.sphere({ radius: 2.4 * MM, segments: 32 })
-eye_socket_right = cad.scale3d(eye_socket_right, { factor: [1, 0.7, 1] })
+eye_socket_right = cad.scale(eye_socket_right, { factor: [1, 0.7, 1] })
 eye_socket_right = cad.translate(eye_socket_right, { offset: [3.6 * MM, 8.0 * MM, 3.2 * MM] })
 let mouth_cut = cad.sphere({ radius: 1.6 * MM, segments: 32 })
-mouth_cut = cad.scale3d(mouth_cut, { factor: [2.2, 1.4, 0.55] })
+mouth_cut = cad.scale(mouth_cut, { factor: [2.2, 1.4, 0.55] })
 mouth_cut = cad.translate(mouth_cut, { offset: [0, 8.2 * MM, -3.6 * MM] })
 let head_carved = cad.subtract(head, eye_socket_left, eye_socket_right, mouth_cut)
 let eyeball_left = cad.sphere({ radius: 1.5 * MM, segments: 32 })
@@ -54,15 +54,15 @@ let pupil_right = cad.sphere({ radius: 0.55 * MM, segments: 24 })
 pupil_right = cad.translate(pupil_right, { offset: [3.6 * MM, 9.6 * MM, 3.2 * MM] })
 pupil_right.setColor('#1A1A1A')
 let nose = cad.cone({ radiusBottom: 1.8 * MM, radiusTop: 0.5 * MM, height: 3.2 * MM, segments: 48 })
-nose = cad.rotate_euler(nose, { angles: [-90 * DEGREE, 0, 0] })
+nose = cad.rotate(nose, DEGREE(-90), { axis: [1,0,0] })
 nose = cad.translate(nose, { offset: [0, 9.0 * MM, 0.5 * MM] })
 nose.setColor('#F2C49B')
 let ear_left = cad.sphere({ radius: 2 * MM, segments: 32 })
-ear_left = cad.scale3d(ear_left, { factor: [0.35, 0.9, 1.3] })
+ear_left = cad.scale(ear_left, { factor: [0.35, 0.9, 1.3] })
 ear_left = cad.translate(ear_left, { offset: [-8.8 * MM, 0, 1.0 * MM] })
 ear_left.setColor('#F2C49B')
 let ear_right = cad.sphere({ radius: 2 * MM, segments: 32 })
-ear_right = cad.scale3d(ear_right, { factor: [0.35, 0.9, 1.3] })
+ear_right = cad.scale(ear_right, { factor: [0.35, 0.9, 1.3] })
 ear_right = cad.translate(ear_right, { offset: [8.8 * MM, 0, 1.0 * MM] })
 ear_right.setColor('#F2C49B')
 let human_face = cad.union(head_carved, eyeball_left, eyeball_right, pupil_left, pupil_right, nose, ear_left, ear_right)

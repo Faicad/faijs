@@ -68,7 +68,7 @@ Rule of thumb: something the engine must compute at statement-execution time on 
 
 The section plane **does not contain the revolve axis**. A contour lying in a plane perpendicular to the axis sweeps out a zero-thickness planar ring — volume is always 0, while topologically it is still a closed sheet, so the type query answers `solid`; do not use it as a criterion.
 
-- Fix: move the contour into a **plane containing the axis** (XZ around Z). Note `cad.profile` **only takes `contours` and has no `plane` parameter** (contours always live in XY), so use `cad.rotate(pr, DEGREE(90), { axis: [1, 0, 0] })` (legacy `rotate_euler` is deprecated; use `rotate` / `place` / `applyMatrix`);
+- Fix: move the contour into a **plane containing the axis** (XZ around Z). Note `cad.profile` **only takes `contours` and has no `plane` parameter** (contours always live in XY), so use `cad.rotate(pr, DEGREE(90), { axis: [1, 0, 0] })` (use `rotate` / `place` / `applyMatrix`);
 - `cad.revolve` now has a built-in zero-thickness guard and throws `E_REVOLVE_ZERO_THICKNESS` instead of returning a "solid" with volume 0.
 
 ## Q5: Why is `faceRef` unavailable after a multi-input `cad.union`?

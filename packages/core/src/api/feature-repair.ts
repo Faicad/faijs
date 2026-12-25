@@ -103,7 +103,7 @@ const kernelNaming = { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Pro
 export const defeature = defineOp({
   brep(input: Shape, faces: FaceTopoRef[] | string) {
     if (typeof faces !== 'string' && (!Array.isArray(faces) || faces.length === 0)) {
-      throw faijsError('E_DEFEATURE_NO_FACES', 'defeature requires at least one FaceTopoRef or a face selector string')
+      throw faijsError('E_DEFEATURE_NO_FACES', 'defeature requires at least one FaceTopoRef or a face selector string', { hint: 'defeature 至少需要一个 FaceRef 或面选择器字符串。' })
     }
     const kernel = getOcctBrepApi()
     const solid = requireBrep(input, 'defeature')
@@ -232,15 +232,15 @@ export const unifySameDomain = defineOp({
     } else if (Array.isArray(kinds)) {
       for (const k of kinds) {
         if (typeof k !== 'string' || !allowed.has(k)) {
-          throw faijsError('E_UNIFY_BAD_KIND', `unsupported surface kind "${String(k)}"`)
+          throw faijsError('E_UNIFY_BAD_KIND', `unsupported surface kind "${String(k)}"`, { hint: 'unifySameDomain 的 kind 参数不受支持：使用文档列出的曲面类型。' })
         }
       }
       allowedSet = new Set(kinds)
     } else {
-      throw faijsError('E_UNIFY_BAD_KIND', `kinds must be 'all' or an array of surface kinds (got "${String(kinds)}")`)
+      throw faijsError('E_UNIFY_BAD_KIND', `kinds must be 'all' or an array of surface kinds (got "${String(kinds)}")`, { hint: 'unifySameDomain 的 kinds 只能是 "all" 或曲面类型数组。' })
     }
     if (onInvalid !== 'throw' && onInvalid !== 'fallback') {
-      throw faijsError('E_UNIFY_BAD_OPTION', `onInvalid must be 'throw' or 'fallback' (got ${String(onInvalid)})`)
+      throw faijsError('E_UNIFY_BAD_OPTION', `onInvalid must be 'throw' or 'fallback' (got ${String(onInvalid)})`, { hint: 'unifySameDomain 的 onInvalid 只能是 "throw" 或 "fallback"。' })
     }
     const before = faceTypeCounts(kernel, solid)
     const unified = kernel.unifySameDomain(solid)
@@ -261,7 +261,7 @@ export const unifySameDomain = defineOp({
       try { kernel.release(unified) } catch { /* ignore */ }
       const why = violation ?? 'unified shape is not valid'
       if (onInvalid === 'fallback') return input
-      throw faijsError('E_UNIFY_INVALID', `${why}`)
+      throw faijsError('E_UNIFY_INVALID', `${why}`, { hint: 'unifySameDomain 结果无效：检查输入几何或改用更保守的选项。' })
     }
     return adopt(kernel, unified)
   },
@@ -415,10 +415,10 @@ export const sewAndSolidify = defineOp({
  */
 export const removeHolesFromFace = defineOp({
   brep(face: Shape) {
-    if (!face) throw faijsError('E_REMOVEHOLES_NO_FACE', 'removeHolesFromFace requires a face shape')
+    if (!face) throw faijsError('E_REMOVEHOLES_NO_FACE', 'removeHolesFromFace requires a face shape', { hint: 'removeHolesFromFace 需要传入一个 face 形状。' })
     const kernel = getOcctBrepApi()
     const handle = brepOf(face) as BrepHandle | undefined
-    if (handle === undefined) throw faijsError('E_REMOVEHOLES_NO_BREP', 'removeHolesFromFace input is not BREP')
+    if (handle === undefined) throw faijsError('E_REMOVEHOLES_NO_BREP', 'removeHolesFromFace input is not BREP', { hint: 'removeHolesFromFace 输入必须是 BREP face，不能是纯网格 shape。' })
     return adopt(kernel, kernel.removeHolesFromFace(handle))
   },
   naming: kernelNaming,

@@ -106,7 +106,7 @@ export function defaultTessellate(shape: Shape, density: { tol?: number; angular
       'fromBrep',
       'E_BREP_UNSUPPORTED',
       'cad_mesh.fromBrep: no BREP kernel — pass a shape produced by this runtime, or omit { tol } to reuse its display triangles',
-    )
+    { hint: '当前 BREP 引擎不支持该 op 或当前引擎未初始化：按错误信息切换/注册引擎，或改用引擎支持的等价 op。' })
   }
   const current = getTessellation()
   const mesh = kernel.meshShape(solid, {

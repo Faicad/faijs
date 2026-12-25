@@ -5,10 +5,10 @@
  * `inferDim(Identifier)` 一律返回 `null`（R5 放行），于是
  *
  *   const tilt = 45
- *   cad.rotate_euler(p0, { angles: [tilt, 0, 0] })   // 角度缺单位，静默通过
+ *   cad.rotate(p0, tilt, { axis: [1,0,0] })   // 角度缺单位，静默通过
  *
  *   const a = 10 * MM
- *   cad.rotate_euler(p0, { angles: [a, 0, 0] })      // 长度当角度用，静默通过
+ *   cad.rotate(p0, a, { axis: [1,0,0] })      // 长度当角度用，静默通过
  *
  * 阶段 2 给 `inferDim` 接一个声明顺序填充的环境 `Map<name, DimName | 'bare'>`，
  * 让上面两类在 **check 与 execute 两条路径**都被拦下（execute 侧依赖阶段 3：
@@ -197,13 +197,13 @@ describe('不误伤 — 合法的变量中转继续通过', () => {
 // ── 两条路径（check 与 execute 同时生效） ──
 
 describe('两条路径一致（execute 也传 opDims）', () => {
-  // 注：bothPaths 走真实 runtime，所以用真实 op 名（rotate_euler 的 angles 是 angle 槽），
+  // 注：bothPaths 走真实 runtime，所以用真实 op 名（rotate 的 angle 是 angle 槽），
   // 而不是上面假 opDims 里的 `cad.rot`。
   // 阶段 2 落地时收益只在 check 路径（execute() 不传 opDims）；阶段 3（2026-10-25）把
   // opDims 接到 execute/append/update 三处后，两条路径给出同一个错误码。
   it('const a = 10 * MM → 角度槽：check 与 execute 都报 E_DIM_MISMATCH', async () => {
     const r = await bothPaths(
-      'const p0 = cad.box(20 * MM, 20 * MM, 20 * MM)\nconst a = 10 * MM\nconst q = cad.rotate_euler(p0, { angles: [a, a, a] })',
+      'const p0 = cad.box(20 * MM, 20 * MM, 20 * MM)\nconst a = 10 * MM\nconst q = cad.rotate(p0, a, { axis: [0,0,1] })',
     )
     expect(r.check).toBe('E_DIM_MISMATCH')
     expect(r.execute).toBe('E_DIM_MISMATCH')
@@ -213,7 +213,7 @@ describe('两条路径一致（execute 也传 opDims）', () => {
     // 2026-12-04 起：缺单位不阻断，两路径都不报错；警告由 check().warnings 与
     // execute 结果的 infos 承载（见 execute-op-dims.test.ts）。
     const r = await bothPaths(
-      'const p0 = cad.box(20 * MM, 20 * MM, 20 * MM)\nconst tilt = 45\nconst q = cad.rotate_euler(p0, { angles: [tilt, 0, 0] })',
+      'const p0 = cad.box(20 * MM, 20 * MM, 20 * MM)\nconst tilt = 45\nconst q = cad.rotate(p0, tilt, { axis: [1,0,0] })',
     )
     expect(r.check).toBe('OK')
     expect(r.execute).toBe('OK')

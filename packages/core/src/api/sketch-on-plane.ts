@@ -79,7 +79,7 @@ export function buildShapeFromBlueprints(
   as: 'face' | 'wire' = 'face',
 ): Shape {
   if (blueprints.length === 0) {
-    throw faijsError('E_PROFILE_NO_CONTOURS', 'at least one contour is required')
+    throw faijsError('E_PROFILE_NO_CONTOURS', 'at least one contour is required', { hint: 'profile 至少需要一个闭合轮廓：传 contours: [[...]] 或 segments 数组，并确保每段端点闭合。' })
   }
 
   // wire 模式：孔/岛分类只对成面有意义，wire 不成面——逐条输入链按序组装。

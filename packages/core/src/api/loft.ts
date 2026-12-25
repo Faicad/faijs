@@ -60,7 +60,7 @@ function toVec3(p: NonNullable<LoftOptions['endPoint']>): { x: number; y: number
 function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
   assertArray(sections, 'sections')
   if (sections.length === 0) {
-    throw faijsError('E_LOFT_NO_SECTIONS', 'loft requires a non-empty array of section shapes')
+    throw faijsError('E_LOFT_NO_SECTIONS', 'loft requires a non-empty array of section shapes', { hint: 'loft 需要非空的截面形状数组（至少两个截面）。' })
   }
   if (sections.some((s) => !hasBrep(s))) {
     throw faijsError('E_LOFT_NO_BREP', 'loft requires a BREP handle on every section (mesh-only shape has none)', {
@@ -69,16 +69,16 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
   }
   const { ruled = true, endPoint, closed = false, as = 'solid' } = opts ?? {}
   if (as !== 'solid' && as !== 'surface') {
-    throw faijsError('E_LOFT_BAD_AS', `loft opts.as must be 'solid' or 'surface', got ${JSON.stringify(as)}`)
+    throw faijsError('E_LOFT_BAD_AS', `loft opts.as must be 'solid' or 'surface', got ${JSON.stringify(as)}`, { hint: 'loft 的 opts.as 只能是 "solid" 或 "surface"。' })
   }
   if (closed && endPoint !== undefined) {
-    throw faijsError('E_LOFT_CLOSED_ENDPOINT', 'closed loft cannot take endPoint')
+    throw faijsError('E_LOFT_CLOSED_ENDPOINT', 'closed loft cannot take endPoint', { hint: '闭合 loft 不能同时传 endPoint。' })
   }
   if (closed && sections.length < 3) {
-    throw faijsError('E_LOFT_CLOSED_SECTIONS', 'closed loft needs at least 3 sections')
+    throw faijsError('E_LOFT_CLOSED_SECTIONS', 'closed loft needs at least 3 sections', { hint: '闭合 loft 至少需要 3 个截面；只有两个截面时去掉 closed。' })
   }
   if (as === 'surface' && endPoint !== undefined) {
-    throw faijsError('E_LOFT_SURFACE_ENDPOINT', 'loft with as:"surface" cannot take endPoint')
+    throw faijsError('E_LOFT_SURFACE_ENDPOINT', 'loft with as:"surface" cannot take endPoint', { hint: 'loft 设置 as:"surface" 时不能传 endPoint。' })
   }
   const kernel = getOcctBrepApi()
   // 每截面：wire 直用；面取外环（孔环不参与放样）。
@@ -177,7 +177,7 @@ function loftBrep(sections: Shape[], opts?: LoftOptions): Shape {
     return out
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e)
-    throw new FaijsError("E_LOFT_FAILED", `E_LOFT_FAILED: loft failed${formatLoftSectionFailure(analysis)}: ${raw}`, { cause: e })
+    throw new FaijsError("E_LOFT_FAILED", `E_LOFT_FAILED: loft failed${formatLoftSectionFailure(analysis)}: ${raw}`, { hint: 'loft 失败：检查各截面点数/绕向是否一致、是否位于不同平行平面，必要时简化截面。', cause: e })
   } finally {
     // 面→外环产出的 wire 是 arena 新句柄（曲线借用不 release）
     for (const w of wireViews) {

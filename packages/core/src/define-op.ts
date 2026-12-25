@@ -176,7 +176,7 @@ paramDims?: Record<string, DimDecl>
    * 不随几何自动跟随（`TopoRef` 会，它有语句级因果坐标）。登记后聚合时沿父链
    * 把矩阵乘上去（`api/pmi/affine.ts`），**标注数据本身一个字节不改**。
    *
-   * 只有 `translate` / `rotate_euler` / `scale` / `scale3d` 声明。布尔 op 虽然
+   * 只有 `translate` / `rotate` / `scale` / `place` 声明。布尔 op 虽然
    * 会改面，但不改坐标系，所以不声明——这不是遗漏。
    *
    * 在 impl **成功返回之后**调用（参数此时已校验），签名拿到的是归一化后的
@@ -655,7 +655,7 @@ export function defineOp<A extends unknown[]>(
         `${opLabel(meta)}: E_ARGS_NOT_FINITE: ${nonFiniteAt} is not a finite number (NaN / Infinity). ` +
           'Non-finite values hang the geometry kernel — check the values you pass ' +
           '(a division by zero, a missing argument, or an angle computed from undefined).',
-        { docsRef: '#conventions' },
+        { hint: '实参中出现 NaN 或 Infinity：检查除法、缺失参数或未初始化变量，所有数值必须有限。', docsRef: '#conventions' },
       )
     }
     // 输入维度断言（needsSolid）：面 / 线框喂给实体 op 是**无效组合**，不是内核失败。

@@ -21,7 +21,7 @@ import { CONTRACT_VERSION, getBackends } from '@faicad/faijs/runtime-state'
 import { importFile } from '../mesh/io'
 import { knurl as knurlMesh } from '../mesh/knurl'
 import { intersect as meshIntersect, subtract as meshSubtract, union as meshUnion } from '../mesh/boolean'
-import { rotate_euler, scale3d, translate as translateMesh } from '../mesh/transform'
+import { rotateEulerXyz, scaleVec3, translate as translateMesh } from '../mesh/transform'
 import { boundingBox, volume as meshVolume } from '../mesh/query'
 import { runSdf } from '../sdf/sdf-runner'
 import { exportStl as exportStlBytes } from '@faicad/faijs/api/export-stl'
@@ -199,7 +199,7 @@ const alignTo = meshOp('alignTo', async (mesh: MeshShape, plan: AlignPlan): Prom
  */
 const rotate = meshOp('rotate', (mesh: MeshShape, angles: [number, number, number]): MeshShape => {
   const input = assertMeshShape(mesh, 'rotate')
-  const out = rotate_euler(input as unknown as Shape, angles)
+  const out = rotateEulerXyz(input as unknown as Shape, angles)
   return toMeshShape(out, input.unit, { name: input.name })
 })
 
@@ -210,7 +210,7 @@ const rotate = meshOp('rotate', (mesh: MeshShape, angles: [number, number, numbe
  */
 const scale = meshOp('scale', (mesh: MeshShape, factor: number | [number, number, number]): MeshShape => {
   const input = assertMeshShape(mesh, 'scale')
-  const out = scale3d(input as unknown as Shape, factor)
+  const out = scaleVec3(input as unknown as Shape, factor)
   return toMeshShape(out, input.unit, { name: input.name })
 })
 

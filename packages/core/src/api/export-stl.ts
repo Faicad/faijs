@@ -45,10 +45,10 @@ function meshOf(shape: Shape): { positions: Float32Array; indices: Uint32Array }
   const positions = shape?.positions
   const indices = shape?.indices
   if (!positions || !indices) {
-    throw faijsError('E_EXPORT_STL_NO_MESH', 'exportStl requires a shape carrying mesh payload')
+    throw faijsError('E_EXPORT_STL_NO_MESH', 'exportStl requires a shape carrying mesh payload', { hint: 'exportStl 需要带三角网格的 shape；先确保几何已生成网格（例如先建模并等待细分）再导出。' })
   }
   if (indices.length === 0) {
-    throw faijsError('E_EXPORT_STL_EMPTY', 'shape has no triangles to export')
+    throw faijsError('E_EXPORT_STL_EMPTY', 'shape has no triangles to export', { hint: 'exportStl 没有可导出网格：确认输入非空且已生成三角网格。' })
   }
   return { positions, indices }
 }

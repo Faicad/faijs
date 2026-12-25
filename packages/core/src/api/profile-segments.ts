@@ -45,10 +45,10 @@ export function segLine(x1: number, y1: number, x2: number, y2: number): Profile
 export function slotSegments(x1: number, y1: number, x2: number, y2: number, r: number): ProfileSegData[] {
   for (const [name, v] of [['x1', x1], ['y1', y1], ['x2', x2], ['y2', y2], ['r', r]] as const) {
     if (typeof v !== 'number' || !Number.isFinite(v)) {
-      throw faijsError('E_VALUE', `slotSegments: ${name} must be a finite number, got ${String(v)}`)
+      throw faijsError('E_VALUE', `slotSegments: ${name} must be a finite number, got ${String(v)}`, { hint: '参数值不合法：检查数值是否为有限数并满足大于 0 等约束。' })
     }
   }
-  if (!(r > 0)) throw faijsError('E_VALUE', `slotSegments: r must be > 0, got ${r}`)
+  if (!(r > 0)) throw faijsError('E_VALUE', `slotSegments: r must be > 0, got ${r}`, { hint: '参数值不合法：检查数值是否为有限数并满足大于 0 等约束。' })
   const dx = x2 - x1
   const dy = y2 - y1
   const d = Math.hypot(dx, dy)

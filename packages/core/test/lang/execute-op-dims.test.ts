@@ -53,19 +53,19 @@ const BOX = 'const p0 = cad.box(20 * MM, 20 * MM, 20 * MM)'
 
 describe('execute 也跑槽位判据（警告面）', () => {
   it('angles: [45, 0, 0] → 执行成功，infos 带「按度读」警告', async () => {
-    const r = await execCode(runtime(), wrap(`${BOX}\nconst p1 = cad.rotate_euler(p0, { angles: [45, 0, 0] })\nreturn { shape: p1 }`))
+    const r = await execCode(runtime(), wrap(`${BOX}\nconst p1 = cad.rotate(p0, 45, { axis: [1,0,0] })\nreturn { shape: p1 }`))
     expect(r.code).toBe('OK')
     expect(r.infos.join('\n')).toContain('read in radian')
   })
 
   it('const tilt = 45 → angles: [tilt, 0, 0] → 同样警告（变量中转也看得见）', async () => {
-    const r = await execCode(runtime(), wrap(`${BOX}\nconst tilt = 45\nconst p1 = cad.rotate_euler(p0, { angles: [tilt, 0, 0] })\nreturn { shape: p1 }`))
+    const r = await execCode(runtime(), wrap(`${BOX}\nconst tilt = 45\nconst p1 = cad.rotate(p0, tilt, { axis: [1,0,0] })\nreturn { shape: p1 }`))
     expect(r.code).toBe('OK')
     expect(r.infos.join('\n')).toContain('read in radian')
   })
 
   it('const a = 10 * MM 当角度用 → E_DIM_MISMATCH（长度当角度仍是错误）', async () => {
-    const r = await execCode(runtime(), wrap(`${BOX}\nconst a = 10 * MM\nconst p1 = cad.rotate_euler(p0, { angles: [a, a, a] })\nreturn { shape: p1 }`))
+    const r = await execCode(runtime(), wrap(`${BOX}\nconst a = 10 * MM\nconst p1 = cad.rotate(p0, a, { axis: [0,0,1] })\nreturn { shape: p1 }`))
     expect(r.code).toBe('E_DIM_MISMATCH')
   })
 
@@ -89,13 +89,13 @@ describe('裸数字政策（全部警告 / 0 例外）', () => {
   })
 
   it('angles: [0, 0, 0] → 正常执行且无警告（所有度量里的 0 都放行）', async () => {
-    const r = await execCode(runtime(), wrap(`${BOX}\nconst p1 = cad.rotate_euler(p0, { angles: [0, 0, 0] })\nreturn { shape: p1 }`))
+    const r = await execCode(runtime(), wrap(`${BOX}\nconst p1 = cad.rotate(p0, 0, { axis: [0,0,1] })\nreturn { shape: p1 }`))
     expect(r.code).toBe('OK')
     expect(r.infos).toEqual([])
   })
 
   it('angles: [45 * DEGREE, 0, 0] → 正常执行且无警告', async () => {
-    const r = await execCode(runtime(), wrap(`${BOX}\nconst p1 = cad.rotate_euler(p0, { angles: [45 * DEGREE, 0, 0] })\nreturn { shape: p1 }`))
+    const r = await execCode(runtime(), wrap(`${BOX}\nconst p1 = cad.rotate(p0, DEGREE(45), { axis: [1,0,0] })\nreturn { shape: p1 }`))
     expect(r.code).toBe('OK')
     expect(r.infos).toEqual([])
   })
@@ -103,7 +103,7 @@ describe('裸数字政策（全部警告 / 0 例外）', () => {
   it('angles: [0, 0, 45] → 警告指向真正违约的那个元素（不是整个数组）', async () => {
     const rt = runtime()
     const result = await rt.execute(wrap(`${BOX}
-const p1 = cad.rotate_euler(p0, { angles: [0, 0, 45] })
+const p1 = cad.rotate(p0, 45, { axis: [0,0,1] })
 return { shape: p1 }`))
     const warn = result.infos.find((i) => i.includes('read in radian'))
     expect(warn).toBeDefined()
@@ -112,7 +112,7 @@ return { shape: p1 }`))
   })
 
   it('角度经带单位的变量中转 → 正常执行且无警告', async () => {
-    const r = await execCode(runtime(), wrap(`${BOX}\nconst tilt = 30 * DEGREE\nconst p1 = cad.rotate_euler(p0, { angles: [tilt, 0, 0] })\nreturn { shape: p1 }`))
+    const r = await execCode(runtime(), wrap(`${BOX}\nconst tilt = 30 * DEGREE\nconst p1 = cad.rotate(p0, tilt, { axis: [1,0,0] })\nreturn { shape: p1 }`))
     expect(r.code).toBe('OK')
     expect(r.infos).toEqual([])
   })
@@ -124,7 +124,7 @@ describe('append 路径同样受门禁', () => {
   it('append 一条含角度裸数字的语句 → 执行成功，infos 带警告', async () => {
     const rt = runtime()
     await rt.execute(`let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`)
-    const r = await rt.append('let part1 = cad.rotate_euler(part0, { angles: [45, 0, 0] })')
+    const r = await rt.append('let part1 = cad.rotate(part0, 45, { axis: [1,0,0] })')
     expect(r.failedAt ?? null).toBeNull()
     expect(r.infos.join('\n')).toContain('read in radian')
   })
@@ -132,7 +132,7 @@ describe('append 路径同样受门禁', () => {
   it('append 的 Math.PI 角度按弧度发射（不是 1.57°）', async () => {
     const rt = runtime()
     await rt.execute(`let part0 = cad.box(20 * MM, 10 * MM, 5 * MM)`)
-    const r = await rt.append('let part1 = cad.rotate_euler(part0, { angles: [0, 0, Math.PI / 2] })')
+    const r = await rt.append('let part1 = cad.rotate(part0, Math.PI / 2, { axis: [0,0,1] })')
     expect(r.failedAt ?? null).toBeNull()
     expect(r.infos).toEqual([])
   })
@@ -140,7 +140,7 @@ describe('append 路径同样受门禁', () => {
   it('append 带单位的角度 → 正常执行', async () => {
     const rt = runtime()
     await rt.execute(`let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })`)
-    const result = await rt.append('let part1 = cad.rotate_euler(part0, { angles: [45 * DEGREE, 0, 0] })')
+    const result = await rt.append('let part1 = cad.rotate(part0, DEGREE(45), { axis: [1,0,0] })')
     expect(result.failedAt ?? null).toBeNull()
     expect(result.terminals.some((t) => String(t.id) === 'part1')).toBe(true)
   })
@@ -151,7 +151,7 @@ describe('append 路径同样受门禁', () => {
 describe('update 路径同样受门禁', () => {
   const BASE = [
     'let part0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
-    'let part1 = cad.rotate_euler(part0, { angles: [30 * DEGREE, 0, 0] })',
+    'let part1 = cad.rotate(part0, DEGREE(30), { axis: [1,0,0] })',
   ].join('\n')
 
   it('把角度改成裸数字 → 执行成功并给警告', async () => {

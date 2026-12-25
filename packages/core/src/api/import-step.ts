@@ -72,7 +72,7 @@ function parseHealRequest(raw: unknown):
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     return { requested: 'force', config: raw as StepHealOptions }
   }
-  throw new OpError('import_step', 'E_ARGS', '[api/import_step] heal must be "auto" | boolean | { maxTolerance?, sew?, unifySameDomain?, fixOrientation? }')
+  throw new OpError('import_step', 'E_ARGS', '[api/import_step] heal must be "auto" | boolean | { maxTolerance?, sew?, unifySameDomain?, fixOrientation? }', { hint: '参数校验未通过：检查必填字段、取值范围与类型，并核对当前 op 的参数说明。' })
 }
 
 function emitToleranceOutlier(diag: ToleranceReport, op: string): void {
@@ -165,7 +165,7 @@ async function importStepAssembly(kernel: BrepEngineApi, buffer: ArrayBuffer): P
   }
   for (const n of nodes) walk(n)
   if (members.length === 0) {
-    throw new OpError('import_step', 'E_OP_FAILED', '[api/import_step] STEP assembly contains no solid members')
+    throw new OpError('import_step', 'E_OP_FAILED', '[api/import_step] STEP assembly contains no solid members', { hint: '操作未成功：先确认输入几何有效（cad.isValid）且参数在可行范围内；必要时拆分步骤或简化几何。' })
   }
   // 修正成员索引：serialize 在收集前执行会得到错误的 member 序号，单独重建。
   const rebuild = (node: (typeof nodes)[number]): Record<string, unknown> => {
@@ -243,7 +243,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
           'incompatible because options (assembly / normalize / heal / diagnose) must travel with the path. ' +
           `Example: cad.import_step({ path: ${JSON.stringify(params)}, normalize: true }); ` +
           `the export counterpart keeps its historical camelCase name: cad.exportStep(shape, { path: 'out.step' })`,
-      )
+      { hint: '参数校验未通过：检查必填字段、取值范围与类型，并核对当前 op 的参数说明。' })
     }
     const got = params === null ? 'null' : Array.isArray(params) ? 'array' : typeof params
     throw new OpError(
@@ -251,11 +251,11 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
       'E_ARGS',
       `[api/import_step] expects an options object like { path: 'model.step' }, got ${got}. ` +
         `Use cad.import_step({ path: 'model.step' })`,
-    )
+    { hint: '参数校验未通过：检查必填字段、取值范围与类型，并核对当前 op 的参数说明。' })
   }
   const path = params.path
   if (typeof path !== 'string' || path.length === 0) {
-    throw new OpError('import_step', 'E_ARGS', '[api/import_step] path (string) is required')
+    throw new OpError('import_step', 'E_ARGS', '[api/import_step] path (string) is required', { hint: '参数校验未通过：检查必填字段、取值范围与类型，并核对当前 op 的参数说明。' })
   }
   const normalize = params.normalize === true
   // Runtime alias: CadQuery-style `as: 'assembly'` == `assembly: true`.
@@ -268,7 +268,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
   )
   const wantsAssembly = assemblyRaw === true || assemblyRaw === 'assembly'
   if (assemblyRaw !== undefined && assemblyRaw !== false && assemblyRaw !== true && assemblyRaw !== 'assembly') {
-    throw new OpError('import_step', 'E_ARGS', "[api/import_step] assembly must be boolean (or runtime alias as:'assembly')")
+    throw new OpError('import_step', 'E_ARGS', "[api/import_step] assembly must be boolean (or runtime alias as:'assembly')", { hint: '参数校验未通过：检查必填字段、取值范围与类型，并核对当前 op 的参数说明。' })
   }
 
   const assets = getBackends().assets as {
@@ -279,7 +279,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
       'import_step',
       'E_OP_FAILED',
       '[api/import_step] assets backend (resolveFile) is required',
-    )
+    { hint: '操作未成功：先确认输入几何有效（cad.isValid）且参数在可行范围内；必要时拆分步骤或简化几何。' })
   }
 
   const buffer = await (assets.resolveFile(path))
@@ -328,7 +328,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
     const cfg = healReq.config
     const maxTolerance: number | 'auto' = cfg.maxTolerance ?? 0.01
     if (maxTolerance !== 'auto' && (typeof maxTolerance !== 'number' || !Number.isFinite(maxTolerance) || maxTolerance < 0)) {
-      throw new OpError('import_step', 'E_ARGS', `[api/import_step] heal.maxTolerance must be a number >= 0 or 'auto', got ${String(cfg.maxTolerance)}`)
+      throw new OpError('import_step', 'E_ARGS', `[api/import_step] heal.maxTolerance must be a number >= 0 or 'auto', got ${String(cfg.maxTolerance)}`, { hint: '参数校验未通过：检查必填字段、取值范围与类型，并核对当前 op 的参数说明。' })
     }
     const fixOrientation = cfg.fixOrientation ?? true
     const sew = cfg.sew === true
@@ -369,7 +369,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
           'import_step',
           'E_STEP_HEAL_FAILED',
           `[api/import_step] E_STEP_HEAL_FAILED: ${skipReason}`,
-        )
+        { hint: 'STEP 导入后的修复失败：可尝试调整 heal 选项（如关闭/放宽容差）或检查源 STEP 几何是否有效。' })
       }
       const noAnomalies = skipReason === 'no tolerance/orientation anomalies detected'
       if (diagnose || !noAnomalies) {
@@ -460,7 +460,7 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
             'import_step',
             'E_STEP_HEAL_FAILED',
             `[api/import_step] E_STEP_HEAL_FAILED: STEP heal failed: ${err instanceof Error ? err.message : String(err)}`,
-          )
+          { hint: 'STEP 导入后的修复失败：可尝试调整 heal 选项（如关闭/放宽容差）或检查源 STEP 几何是否有效。' })
         }
         // auto: keep the original shape and report the skip
         record.executed = false

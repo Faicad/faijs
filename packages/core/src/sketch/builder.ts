@@ -485,7 +485,7 @@ export function createSketchBuilder(
         )
       }
       const face = await (doBuild())
-      return extrudeFace(face, params)
+      return inOwnerCtx(() => extrudeFace(face, params))
     }
   }
 
@@ -510,7 +510,7 @@ export function createSketchBuilder(
       // `at` 是历史名，静默兼容（不进文档面）。
       const axisPointOverride = vec3OrUndefined(opts?.axisPoint ?? opts?.at)
       const face = await (doBuild())
-      return revolveFace(face, angle, frame, axisOverride, axisPointOverride)
+      return inOwnerCtx(() => revolveFace(face, angle, frame, axisOverride, axisPointOverride))
     }
   }
 
@@ -531,7 +531,7 @@ export function createSketchBuilder(
         )
       }
       const section = await (doBuild())
-      return sweepSection(section, spine, config)
+      return inOwnerCtx(() => sweepSection(section, spine, config))
     }
   }
 
@@ -546,7 +546,7 @@ export function createSketchBuilder(
       const builtOthers = await (Promise.all(
         list.map(async (o) => (isSketchBuilder(o) ? await (o as SketchBuilder).build() : o)),
       ))
-      return loftSections([first, ...(builtOthers as Shape[])], opts)
+      return inOwnerCtx(() => loftSections([first, ...(builtOthers as Shape[])], opts))
     }
   }
 

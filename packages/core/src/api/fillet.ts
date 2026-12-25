@@ -69,12 +69,12 @@ export function assertFilletParams(
     const singleForm = typeof edges === 'string' || isSelection(edges) || isShape(edges)
     const list = singleForm ? [edges] : (edges as unknown[])
     if (!singleForm && (!Array.isArray(edges) || list.length === 0)) {
-      throw faijsError('E_FILLET_NO_EDGES', 'fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / Edge Shape / ">Z or <Z" combination')
+      throw faijsError('E_FILLET_NO_EDGES', 'fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / Edge Shape / ">Z or <Z" combination', { hint: 'fillet 至少选择一条边：传 edges:"all"、选择器数组、Edge Shape 或 cad.edges(shape)。' })
     }
     for (const e of list) {
     if (isSelection(e)) {
       if (e.kind !== 'edge') {
-        throw faijsError('E_FILLET_BAD_EDGE_REF', `fillet requires an edge Selection (got ${e.kind})`)
+        throw faijsError('E_FILLET_BAD_EDGE_REF', `fillet requires an edge Selection (got ${e.kind})`, { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 是否从 1 开始。' })
       }
       continue
     }
@@ -85,28 +85,28 @@ export function assertFilletParams(
     }
     if (opts?.allowOrdinals && typeof e === 'number') {
       if (!Number.isInteger(e) || e < 1) {
-        throw faijsError('E_FILLET_BAD_EDGE_REF', 'an edge ordinal must be a positive integer (1-based)')
+        throw faijsError('E_FILLET_BAD_EDGE_REF', 'an edge ordinal must be a positive integer (1-based)', { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 是否从 1 开始。' })
       }
       continue
     }
     if (typeof e === 'string') {
       if (e.trim() === '') {
-        throw faijsError('E_FILLET_BAD_EDGE_REF', 'an edge selector string must not be empty')
+        throw faijsError('E_FILLET_BAD_EDGE_REF', 'an edge selector string must not be empty', { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 是否从 1 开始。' })
       }
       continue
     }
     if (!e || typeof e !== 'object' || (e as { kind?: unknown }).kind !== 'edge') {
-      throw faijsError('E_FILLET_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge" or an Edge Shape')
+      throw faijsError('E_FILLET_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge" or an Edge Shape', { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串、Edge Shape 或 "all"；检查边 ordinal 是否从 1 开始。' })
     }
     const faces = (e as { faces?: unknown }).faces
     if (!Array.isArray(faces) || faces.length !== 2) {
-      throw faijsError('E_FILLET_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair')
+      throw faijsError('E_FILLET_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair', { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 是否从 1 开始。' })
     }
   }
   }
   const radius = params.radius
   if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0) {
-    throw faijsError('E_FILLET_BAD_RADIUS', 'fillet.radius must be a positive number')
+    throw faijsError('E_FILLET_BAD_RADIUS', 'fillet.radius must be a positive number', { hint: 'fillet.radius 必须是正有限数，且不能超过相邻面可行尺寸。' })
   }
 }
 
@@ -134,7 +134,7 @@ function resolveFilletEdges(
   kernel: ReturnType<typeof getBrepApi>,
 ): BrepHandle[] {
   if (edges === undefined) {
-    throw faijsError('E_FILLET_NO_EDGES', 'fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / ">Z or <Z" combination')
+    throw faijsError('E_FILLET_NO_EDGES', 'fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / ">Z or <Z" combination', { hint: 'fillet 至少选择一条边：传 edges:"all"、选择器数组或 cad.edges(shape)。' })
   }
   if (edges === 'all') {
     const hs = resolveEdgeSelection(input, undefined) as BrepHandle[]
@@ -189,7 +189,7 @@ function resolveFilletEdges(
       for (const h of hs) if (!isSeam(h)) push(h)
     } else if (isSelection(item)) {
       if (item.kind !== 'edge') {
-        throw faijsError('E_FILLET_BAD_EDGE_REF', `fillet requires an edge Selection (got ${item.kind})`)
+        throw faijsError('E_FILLET_BAD_EDGE_REF', `fillet requires an edge Selection (got ${item.kind})`, { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 是否从 1 开始。' })
       }
       if (item.count === 0) throw new SelectionEmptyError('fillet')
       for (const h of selectionHandles(item)) if (!isSeam(h)) push(h)
@@ -263,7 +263,7 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
   // L1 面（D12）：filletWithHistory 是 L1，全链路中立。
   const kernel = getBrepApi()
   const solid = brepOf(input) as BrepHandle | undefined
-  if (solid === undefined) throw faijsError('E_FILLET_NO_BREP', 'fillet input is not BREP')
+  if (solid === undefined) throw faijsError('E_FILLET_NO_BREP', 'fillet input is not BREP', { hint: 'fillet 输入必须是 BREP 实体，不能是纯网格 shape。' })
 
   const edges = params.edges as unknown
   const radius = params.radius as number
@@ -352,7 +352,7 @@ function assertNonDegenerateFilletMesh(
   const mesh = kernel.meshShape(solid)
   const pos = mesh.positions
   if (pos.length < 12) {
-    throw faijsError('E_FILLET_DEGENERATE_MESH', `brepkit FilletBuilder produced degenerate geometry for fillet(r=${radius}, edges=${edgeCount}): vertices=${pos.length / 3} (< 4). Refusing to render a vanished solid.`)
+    throw faijsError('E_FILLET_DEGENERATE_MESH', `brepkit FilletBuilder produced degenerate geometry for fillet(r=${radius}, edges=${edgeCount}): vertices=${pos.length / 3} (< 4). Refusing to render a vanished solid.`, { hint: '圆角半径相对几何过大导致退化：减小 fillet 半径后重试。' })
   }
   let minX = Infinity, minY = Infinity, minZ = Infinity
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
@@ -369,7 +369,7 @@ function assertNonDegenerateFilletMesh(
   const sy = maxY - minY
   const sz = maxZ - minZ
   if (!(sx > 1e-6 && sy > 1e-6 && sz > 1e-6)) {
-    throw faijsError('E_FILLET_DEGENERATE_MESH', `brepkit FilletBuilder produced degenerate geometry for fillet(r=${radius}, edges=${edgeCount}): bbox=${sx.toFixed(4)}×${sy.toFixed(4)}×${sz.toFixed(4)} (flattened). Refusing to render a vanished solid.`)
+    throw faijsError('E_FILLET_DEGENERATE_MESH', `brepkit FilletBuilder produced degenerate geometry for fillet(r=${radius}, edges=${edgeCount}): bbox=${sx.toFixed(4)}×${sy.toFixed(4)}×${sz.toFixed(4)} (flattened). Refusing to render a vanished solid.`, { hint: '圆角半径相对几何过大导致退化：减小 fillet 半径后重试。' })
   }
 }
 

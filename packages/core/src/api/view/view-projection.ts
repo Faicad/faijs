@@ -223,11 +223,11 @@ function parseNativeProjection(raw: unknown): { visible: number[][]; hidden: num
   if (typeof raw !== 'string') {
     throw new FaijsError("E_PROJECTION_DIALECT",
       `[faijs/view-projection] E_PROJECTION_DIALECT: native projectEdges returned ${typeof raw}, expected JSON string`,
-    )
+    { hint: '投影输出格式不符合预期：检查原生投影返回是否为约定 JSON 字符串；必要时重新生成。' })
   }
   const obj = JSON.parse(raw) as { visible?: unknown; hidden?: unknown }
   const flat = (v: unknown): number[][] => {
-    if (!Array.isArray(v)) throw new FaijsError("E_PROJECTION_DIALECT", '[faijs/view-projection] E_PROJECTION_DIALECT: malformed native projection JSON')
+    if (!Array.isArray(v)) throw new FaijsError("E_PROJECTION_DIALECT", '[faijs/view-projection] E_PROJECTION_DIALECT: malformed native projection JSON', { hint: '投影输出格式不符合预期：检查原生投影返回是否为约定 JSON 字符串；必要时重新生成。' })
     return v.filter((p): p is number[] => Array.isArray(p) && p.length >= 4)
   }
   return { visible: flat(obj.visible), hidden: flat(obj.hidden) }

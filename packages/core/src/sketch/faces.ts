@@ -16,6 +16,7 @@ import type { ProfileLoop } from '../api/profile'
 import type { SketchOnPlaneParams } from '../api/sketch-on-plane'
 import { getBrepApi } from '../brep/handle-bridge'
 import { brepOf, getSlot } from '../shape'
+import { getActiveExecutionContext, withExecutionContext } from '../runtime-state'
 import type { Shape } from '../shape/types'
 import { attachSketchElementNames } from './element-naming.js'
 import {
@@ -270,6 +271,10 @@ export async function sketchFaces(
   constraints: SketchConstraint[] = [],
   opts?: SketchFacesOptions,
 ): Promise<Shape> {
+  // P1-4：求解器装载/求解都是 async；await 后的构面续体（shapeFromSolved →
+  // fromBrep / 命名 / lineage）必须回到进入 sketchFaces 时的执行上下文。
+  const entryCtx = getActiveExecutionContext()
+  const inEntryCtx = <T>(fn: () => T): T => (entryCtx ? withExecutionContext(entryCtx, fn) : fn())
   const mode = opts?.mode ?? solveModeOf(constraints)
   if (mode === 'as-authored') {
     // 判据用 mode、不用 constraints：脚本面传进来的是「隐式 + 用户」合并集，
@@ -289,6 +294,8 @@ export async function sketchFaces(
     wasmPath: opts?.wasmPath,
     wasmBytes: opts?.wasmBytes,
   })
-  opts?.onDiagnostic?.(outcome)
-  return shapeFromSolved(outcome, opts?.as, opts?.plane, opts?.expectHoles ?? false, opts?.diagnose === true)
+  return inEntryCtx(() => {
+    opts?.onDiagnostic?.(outcome)
+    return shapeFromSolved(outcome, opts?.as, opts?.plane, opts?.expectHoles ?? false, opts?.diagnose === true)
+  })
 }

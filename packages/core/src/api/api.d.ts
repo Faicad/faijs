@@ -34,16 +34,9 @@ export interface CadAPI {
   // ── 变换 ──
   translate(shape: Shape, offset: [number, number, number]): Shape  // pure translation; positional (dx, dy, dz) also accepted; ROTATION/SCALE are separate ops
   translate(shape: Shape, params: { offset: [number, number, number] }): Shape
-  /**
-   * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 cad.rotate 分轴组合，或 cad.place（四元数 + 位置）与 cad.applyMatrix。
-   */
-  rotate_euler(shape: Shape, params: { angles: [number, number, number]; pivot?: [number, number, number] }): Shape
+  rotate(shape: Shape, angle: number, options?: { at?: [number, number, number]; axis?: [number, number, number] }): Shape  // pure rotation: angle in radians about axis (default +Z) through at (default origin)
   scale(shape: Shape, factor: number | [number, number, number], options?: { center?: [number, number, number] }): Shape  // pure scaling: scalar = uniform, [x,y,z] = per-axis; [s,s,s] normalizes to uniform; positive factors only; center default origin
   scale(shape: Shape, params: { factor: number | [number, number, number]; center?: [number, number, number] }): Shape
-  /**
-   * @deprecated 已废弃（兼容别名，待删除）：请改用 cad.scale(shape, [x, y, z], { center })。
-   */
-  scale3d(shape: Shape, factor: [number, number, number], options?: { center?: [number, number, number] }): Shape
   place(shape: Shape, params: { position?: [number, number, number]; rotation?: [number, number, number, number] }): Shape  // rigid placement only: rotate (quaternion [x,y,z,w], about local origin) then translate; = FreeCAD Placement T∘R; no scale (use applyMatrix for full affine)
 
   // ── 阵列 ──
@@ -202,9 +195,7 @@ export const CAD_ROLE_VOCAB: readonly CadRoleVocab[] = [
   { op: 'revolve', kind: 'construct' as CadRoleVocab['kind'], vocab: ['top', 'bottom', 'wall:0'] },
   { op: 'roof', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:roof:<i>'] },
   { op: 'rotate', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:rotate:<i>'] },
-  { op: 'rotate_euler', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:rotate_euler:<i>'] },
   { op: 'scale', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:scale:<i>'] },
-  { op: 'scale3d', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:scale3d:<i>'] },
   { op: 'screw', kind: 'construct' as CadRoleVocab['kind'], vocab: [] },
   { op: 'sectionByPlane', kind: 'unmodeled' as CadRoleVocab['kind'], reason: "section output (curves or a planar face) has no face role vocabulary", vocab: [] },
   { op: 'sew', kind: 'kernel' as CadRoleVocab['kind'], vocab: ['gen:sew:<i>'] },
