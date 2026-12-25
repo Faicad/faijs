@@ -17,7 +17,7 @@
 import type { Shape } from '../shape/types'
 import { getBackends, BrepUnsupportedError, getCurrentStmt, reportRuntimeNotice } from '../runtime-state'
 import { OpError } from './internal/result-unwrap'
-import { loadBrep } from '../brep/brep-ops'
+import { loadBrep, loadBrepBinary } from '../brep/brep-ops'
 import { fromBrep } from '../shape'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
@@ -31,19 +31,50 @@ import type { BrepEngineApi } from '../brep/engine/primitives'
  * @returns 持 OCCT 句柄的几何（非实体亦可）。
  */
 export async function importBrepImpl(params: Record<string, unknown>): Promise<Shape> {
-  const assets = getBackends().assets as {
-    resolveByKey?(key: string): Promise<{ bytes: ArrayBuffer }>
-  } | undefined
-  if (!assets || !assets.resolveByKey) {
-    throw new OpError('import_brep', 'E_OP_FAILED', '[api/import_brep] assets backend is required')
+  const hasAsset = params.asset !== undefined
+  const hasText = params.text !== undefined
+  const hasData = params.data !== undefined
+  const kindCount = Number(hasAsset) + Number(hasText) + Number(hasData)
+  if (kindCount === 0) {
+    throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] one of asset / text / data is required')
+  }
+  if (kindCount > 1) {
+    throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] asset / text / data are mutually exclusive')
   }
 
-  const asset = params.asset
-  if (typeof asset !== 'string' || asset.length === 0) {
-    throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] asset name (string) is required')
+  // Validate the argument for the selected source kind before touching backends.
+  let assetName: string | undefined
+  let text: string | undefined
+  let data: Uint8Array | undefined
+  if (hasAsset) {
+    if (typeof params.asset !== 'string' || params.asset.length === 0) {
+      throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] asset name (string) is required')
+    }
+    assetName = params.asset
+  } else if (hasText) {
+    if (typeof params.text !== 'string' || params.text.length === 0) {
+      throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] text (non-empty string) is required')
+    }
+    text = params.text
+  } else {
+    if (!(params.data instanceof Uint8Array)) {
+      throw new OpError('import_brep', 'E_ARGS', '[api/import_brep] data (Uint8Array) is required')
+    }
+    data = params.data
   }
 
-  const buffer = (await (assets.resolveByKey(asset))).bytes
+  // Only the container-asset source needs the host assets backend; inline text /
+  // binary data go straight to the kernel.
+  let buffer: ArrayBuffer | undefined
+  if (assetName !== undefined) {
+    const assets = getBackends().assets as {
+      resolveByKey?(key: string): Promise<{ bytes: ArrayBuffer }>
+    } | undefined
+    if (!assets || !assets.resolveByKey) {
+      throw new OpError('import_brep', 'E_OP_FAILED', '[api/import_brep] assets backend is required')
+    }
+    buffer = (await assets.resolveByKey(assetName)).bytes
+  }
 
   const { kernel: kernels } = getBackends()
   const kernel = kernels.brep as BrepEngineApi | null
@@ -54,7 +85,18 @@ export async function importBrepImpl(params: Record<string, unknown>): Promise<S
   }
 
   // C6：非实体一等公民——始终允许导入 wire/face/shell（allowNonSolid=true）。
-  const { solid: solidHandle, shape, multiSolidCount } = loadBrep(kernel, buffer, { allowNonSolid: true, multiSolid: 'all' })
+  let loaded: ReturnType<typeof loadBrep>
+  if (buffer !== undefined) {
+    loaded = loadBrep(kernel, buffer, { allowNonSolid: true, multiSolid: 'all' })
+  } else if (text !== undefined) {
+    loaded = loadBrep(kernel, new TextEncoder().encode(text).buffer as ArrayBuffer, {
+      allowNonSolid: true,
+      multiSolid: 'all',
+    })
+  } else {
+    loaded = loadBrepBinary(kernel, data!, { allowNonSolid: true, multiSolid: 'all' })
+  }
+  const { solid: solidHandle, shape, multiSolidCount } = loaded
   if (multiSolidCount !== undefined && multiSolidCount > 1) {
     reportRuntimeNotice(
       `[faijs] import_brep: imported ${multiSolidCount} solids as one compound (no longer truncated to the first solid)`,
@@ -80,20 +122,31 @@ export async function importBrepImpl(params: Record<string, unknown>): Promise<S
 }
 
 /**
- * 平台 BREP 资产导入：把容器 `assets/` 里的冻结 BREP 载体装成持 OCCT 句柄的 Shape。
+ * 平台 BREP 导入：从容器资产、文本或二进制字节装成持 OCCT 句柄的 Shape。
  *
- * `asset` = 资产名（去扩展名，沿用 `FsAssetResolver` 的 `key = basename(file)` 规则），
- * 由宿主资产解析器按 key 解析（与 `cad.load` 同套解析器）。
+ * 三种来源**三选一**（互斥）：
+ * - `{ asset }`：资产名（去扩展名，沿用 `FsAssetResolver` 的 `key = basename(file)` 规则），
+ *   由宿主资产解析器按 key 解析（与 `cad.load` 同套解析器）；
+ * - `{ text }`：内联文本 BREP（`cad.exportBrep` 缺省产物或 STEP 文本）；
+ * - `{ data }`：内联二进制 BREP（`cad.exportBrep(shape, { binary: true })` 产物）。
+ *
+ * `text` / `data` 不经过宿主资产解析器：可直接接 `cad.exportBrep` 的返回值做往返。
  *
  * @group 创建
  * @inputs 0
  * @async true
  * @qual ok
  * @name import_brep
- * @param params.asset - 容器资产名（去扩展名）。type:string required:true
+ * @param params.asset - 容器资产名（去扩展名）。与 `text` / `data` 互斥。type:string required:false
+ * @param params.text - 内联文本 BREP（`cad.exportBrep` 缺省产物）。与 `asset` / `data` 互斥。type:string required:false
+ * @param params.data - 内联二进制 BREP（`cad.exportBrep(shape, { binary: true })` 产物）。与 `asset` / `text` 互斥。type:Uint8Array required:false
  * @returns Promise<Shape> 持 OCCT 句柄的几何（非实体亦可）。
  * @example
  * const a = cad.import_brep({ asset: 'Array001.Shape' })
+ * @example
+ * const b = cad.import_brep({ text: cad.exportBrep(part0) })
+ * @example
+ * const c = cad.import_brep({ data: cad.exportBrep(part0, { binary: true }) })
  * @note 非实体一等（C6）：wire/face/shell 一律可导入，本 op 不设 `allowNonSolid` 一类开关。需要实体的 op（布尔、up-to 目标面）在**使用点**报错，而不是在导入点拒绝。
  * @note 这是**平台**资产导入 op。编辑器 `cad.load` 是 `../3d_editor` 的「文件导入 Feature」（key/path/url 三键分流 + 画布语句位置语义），平台侧不要复用它（C7）。
  * @note GOTCHA（2026-09-30）：必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记（shape.ts attachBrep 只落语句键表，因为 fromBrep 时刻 shape 还没被 executor 命名）。裸函数产物没有 part 键表 → 下游 place 的 inputRoleTable（tableOfPart）拿到 undefined → place 产物 roleTable 断流 → edgeRef 报 "input shape has no role table (nameless shape)"（fcstd 语料 43 例，如 ISO4032_Hex_Nut_M10 的 chamfer(Pocket001__place)）。

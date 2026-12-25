@@ -46,7 +46,7 @@ import { BREP_TESS } from '../shape/types'
 import type { ImportAssemblyNode } from '../shape/import-model'
 import { getSolidBoundingBox } from './brep-utils'
 import { resolveTessellationFor } from './effective-deflection'
-import { getTessellation, getTessellationTiming, type TessellationDensity } from '../runtime-state'
+import { getTessellation, getTessellationTiming, BrepUnsupportedError, type TessellationDensity } from '../runtime-state'
 import { FaijsError } from '../api/faijs-error'
 
 // ─── 通用工具 ───
@@ -962,6 +962,41 @@ export function loadBrep(
   const top = head.includes('CASCADE Topology')
     ? (kernel as unknown as OcctBrepEngineApi).fromBREP(decoder.decode(buffer))
     : kernel.importStep(buffer)
+  return finishLoadedBrep(kernel, top, opts, buffer)
+}
+
+/**
+ * 二进制 BREP（occt-wasm `toBREPBinary` 产物）导入：与 {@link loadBrep} 同口径的
+ * 实体解包 / multiSolid / allowNonSolid 处理，只是解析入口走 `fromBREPBinary`。
+ *
+ * @param kernel - the initialized OCCT kernel (must implement `fromBREPBinary`).
+ * @param data - the binary BREP bytes.
+ * @param opts - same options as {@link loadBrep}.
+ * @returns { solid: the OCCT solid handle, shape: the display tessellated mesh,
+ *            multiSolidCount: total solids declared when > 1 }
+ */
+export function loadBrepBinary(
+  kernel: BrepEngineApi,
+  data: Uint8Array,
+  opts?: { allowNonSolid?: boolean; multiSolid?: 'first' | 'all' },
+): { solid: BrepHandle; shape: Shape; multiSolidCount?: number } {
+  if (typeof kernel.fromBREPBinary !== 'function') {
+    throw new BrepUnsupportedError(
+      'E_BREP_UNSUPPORTED: binary BREP import requires a kernel with fromBREPBinary',
+    )
+  }
+  const top = kernel.fromBREPBinary(data)
+  return finishLoadedBrep(kernel, top, opts)
+}
+
+/** Shared post-parse logic for {@link loadBrep} / {@link loadBrepBinary}. */
+function finishLoadedBrep(
+  kernel: BrepEngineApi,
+  top: BrepHandle,
+  opts?: { allowNonSolid?: boolean; multiSolid?: 'first' | 'all' },
+  colorBuffer?: ArrayBuffer,
+): { solid: BrepHandle; shape: Shape; multiSolidCount?: number } {
+  const colorOf = (shape: Shape): Shape => (colorBuffer ? applyFirstStepColor(shape, colorBuffer) : shape)
 
   // 校验：含至少一个 solid 子形即合法（不调用 isValid，见上文设计决策）
   const solids = kernel.getSubShapes(top, 'solid')
@@ -973,7 +1008,7 @@ export function loadBrep(
     // failed"），调用方必须自己保证它只流向变换/聚合。
     if (opts?.allowNonSolid && hasAnyTopology(kernel, top)) {
       const shape = solidToShape(kernel, top)
-      return { solid: top, shape: applyFirstStepColor(shape, buffer) }
+      return { solid: top, shape: colorOf(shape) }
     }
     kernel.release(top)
     throw new FaijsError('E_LOAD_BREP_NO_SOLID',
@@ -985,10 +1020,10 @@ export function loadBrep(
 
   // 单 solid：解包返回真实 Solid（非 Compound 包裹）
   if (solids.length === 1) {
-    const realSolid = solids[0]
+    const realSolid = solids[0]!
     kernel.release(top) // 释放 Compound 包裹，realSolid 独立持有
     const shape = solidToShape(kernel, realSolid)
-    return { solid: realSolid, shape: applyFirstStepColor(shape, buffer) }
+    return { solid: realSolid, shape: colorOf(shape) }
   }
 
   // multiSolid:'all'（import_brep / import_step）：保留完整多体，返回原始
@@ -996,7 +1031,7 @@ export function loadBrep(
   // face 枚举覆盖全部 solid；布尔/变换/测量经 getSubShapes(...,'solid') 求和。
   if (opts?.multiSolid === 'all') {
     const shape = solidToShape(kernel, top)
-    return { solid: top, shape: applyFirstStepColor(shape, buffer), multiSolidCount: solids.length }
+    return { solid: top, shape: colorOf(shape), multiSolidCount: solids.length }
   }
 
   // 多 solid（§5.4 单零件收敛，缺省 'first'）：只支持单零件 —— 降级取**第一个** solid，
@@ -1016,7 +1051,7 @@ export function loadBrep(
   }
   kernel.release(top) // 释放 Compound 包裹，first 独立持有（同单 solid 模式）
   const shape = solidToShape(kernel, first)
-  return { solid: first, shape: applyFirstStepColor(shape, buffer), multiSolidCount: solids.length }
+  return { solid: first, shape: colorOf(shape), multiSolidCount: solids.length }
 }
 
 /** Sub-shape kinds that make an imported shape "addressable but not a solid". */

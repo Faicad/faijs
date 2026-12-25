@@ -66,6 +66,37 @@ describe('import_brep: contract errors', () => {
     configureBackends(makeBackends('auto', undefined, fakeAssets))
     await expect(importBrepImpl({ asset: '' })).rejects.toThrow(/asset name \(string\) is required/)
   })
+
+  it('no source key → OpError E_ARGS (one of asset / text / data)', async () => {
+    configureBackends(makeBackends('auto', undefined, fakeAssets))
+    await expect(importBrepImpl({})).rejects.toThrow(OpError)
+    await expect(importBrepImpl({})).rejects.toThrow(/one of asset \/ text \/ data is required/)
+  })
+
+  it('multiple source keys → OpError E_ARGS (mutually exclusive)', async () => {
+    configureBackends(makeBackends('auto', undefined, fakeAssets))
+    await expect(importBrepImpl({ asset: 'x', text: 'y' })).rejects.toThrow(/mutually exclusive/)
+    await expect(importBrepImpl({ text: 'y', data: new Uint8Array([1]) })).rejects.toThrow(/mutually exclusive/)
+    await expect(importBrepImpl({ asset: 'x', data: new Uint8Array([1]) })).rejects.toThrow(/mutually exclusive/)
+  })
+
+  it('invalid text arg (non-string / empty) → OpError E_ARGS', async () => {
+    configureBackends(makeBackends('auto', undefined, fakeAssets))
+    await expect(importBrepImpl({ text: 123 })).rejects.toThrow(/text \(non-empty string\) is required/)
+    await expect(importBrepImpl({ text: '' })).rejects.toThrow(/text \(non-empty string\) is required/)
+  })
+
+  it('invalid data arg (not Uint8Array) → OpError E_ARGS', async () => {
+    configureBackends(makeBackends('auto', undefined, fakeAssets))
+    await expect(importBrepImpl({ data: 'abc' })).rejects.toThrow(/data \(Uint8Array\) is required/)
+    await expect(importBrepImpl({ data: new ArrayBuffer(4) })).rejects.toThrow(/data \(Uint8Array\) is required/)
+  })
+
+  it('text / data sources do not require an assets backend — mesh mode still refuses with BrepUnsupportedError', async () => {
+    configureBackends(makeBackends('mesh'))
+    await expect(importBrepImpl({ text: 'CASCADE Topology 1' })).rejects.toThrow(BrepUnsupportedError)
+    await expect(importBrepImpl({ data: new Uint8Array([1, 2, 3]) })).rejects.toThrow(BrepUnsupportedError)
+  })
 })
 
 // ── L2：导出 op（defineOp 包装层）的参数覆盖 ──
