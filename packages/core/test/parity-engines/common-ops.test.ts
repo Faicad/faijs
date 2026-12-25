@@ -10,11 +10,11 @@
  * 已知内核表示差异必须在用例 allowed 里逐项声明「OCCT 值 / smlib 值 / 原因」，
  * 不允许用放宽容差掩盖；新增未声明差异会直接变红。
  *
- * 覆盖范围（本轮首批 28 例，涉及 30 个 common 几何 op）：
- * 基础体 box/cylinder/cone/sphere/torus/wedge；布尔 union/subtract/intersect；
- * 修饰 fillet/shell/drill/pocket；阵列 linearPattern/circularPattern/gridPattern；
- * 变换 mirror/mirrorJoin/translate/rotate/scale/scale3d；扫描 extrude/revolve/loft/sweep；
- * 分割 splitByPlane。所有 op 均以 CAD_KERNEL_MAP 的 `common` 标签为准校验。
+ * 覆盖范围（第二轮扩展至 42 例，涉及 46 个 common cad op）：
+ * 基础体 box/cylinder/cone/sphere/torus/wedge/makeBaseBox；布尔 union/subtract/intersect/cut/fuse；
+ * 修饰 fillet/shell/drill/pocket/boss/fai_drill；阵列 linearPattern/circularPattern/gridPattern/rectangularPattern/pattern；
+ * 变换 mirror/mirrorJoin/translate/rotate/rotate_euler/scale/scale3d/place/alignTo/applyMatrix/clone/copy/compound；
+ * 扫描 extrude/revolve/loft/sweep；分割 splitByPlane。所有 op 均以 CAD_KERNEL_MAP 的 `common` 标签为准校验。
  */
 
 import { describe, expect, it } from 'vitest'
@@ -324,6 +324,162 @@ const CASES: readonly ParityCase[] = [
       'part.keep()',
     ].join('\n'),
   },
+  {
+    id: 'alignTo 三轴 min 归零',
+    ops: ['alignTo', 'box'],
+    script: [
+      'let a = cad.box(8, 12, 10, { pnt: [1,2,3] })',
+      "let part = cad.alignTo(a, { x: ['min', 0], y: ['min', 0], z: ['min', 0] })",
+      'part.keep()',
+    ].join('\n'),
+  },
+  {
+    id: 'applyMatrix 绕 Z 90° 齐次矩阵',
+    ops: ['applyMatrix', 'box'],
+    script: [
+      'let a = cad.box(10, 10, 10)',
+      'let part = cad.applyMatrix(a, [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])',
+      'part.keep()',
+    ].join('\n'),
+  },
+  {
+    id: 'boss 顶面矩形凸台',
+    ops: ['boss', 'box', 'wire'],
+    script: [
+      'let b = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })',
+      'let w = cad.wire([[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]], { closed: true })',
+      'let part = cad.boss(b, { profile: w, height: 3 })',
+      'part.keep()',
+    ].join('\n'),
+  },
+  {
+    id: 'clone 深拷贝',
+    ops: ['clone', 'box'],
+    script: [
+      'let a = cad.box(10, 20, 30)',
+      'let part = cad.clone(a)',
+      'part.keep()',
+    ].join('\n'),
+  },
+  {
+    id: 'copy 复制',
+    ops: ['copy', 'box'],
+    script: [
+      'let a = cad.box(10, 20, 30)',
+      'let part = cad.copy(a)',
+      'part.keep()',
+    ].join('\n'),
+  },
+  {
+    id: 'cut 同义切除',
+    ops: ['cut', 'box'],
+    script: [
+      'let a = cad.box(20, 10, 10)',
+      'let b = cad.box(10, 10, 10, { pnt: [10, 0, 0] })',
+      'let part = cad.cut(a, b)',
+      'part.keep()',
+    ].join('\n'),
+  },
+  {
+    id: 'fuse 相邻盒融合',
+    ops: ['fuse', 'box'],
+    script: [
+      'let a = cad.box(20, 10, 10)',
+      'let b = cad.box(10, 10, 10, { pnt: [10, 0, 0] })',
+      'let part = cad.fuse(a, b)',
+      'part.keep()',
+    ].join('\n'),
+    allowed: [
+      {
+        field: 'nFaces',
+        occt: 10,
+        smlib: 6,
+        reason: 'fuse 相邻盒共面分割片：OCCT 保留两侧接缝面(10)，smlib 合并共面为 20×10×10 整盒(6)；体积/面积/质心/bbox 一致',
+      },
+      {
+        field: 'nEdges',
+        occt: 20,
+        smlib: 12,
+        reason: '随共面合并产生的边计数差(20 vs 12)，几何度量一致',
+      },
+    ],
+  },
+  {
+    id: 'makeBaseBox 基础盒',
+    ops: ['makeBaseBox'],
+    script: 'let part = cad.makeBaseBox(20, 10, 5)\npart.keep()',
+  },
+  {
+    id: 'pattern 统一入口线性 3×12',
+    ops: ['pattern', 'box'],
+    script: [
+      'let a = cad.box(4, 6, 8)',
+      'let part = cad.pattern(a, { mode: "linear", dir: [1,0,0], count: 3, spacing: 12 })',
+      'part.keep()',
+    ].join('\n'),
+    allowed: [
+      {
+        field: 'nSolids',
+        occt: 3,
+        smlib: 1,
+        reason: 'pattern 线性 3 个互不相交副本：OCCT 返回 3-solid COMPOUND，smlib 返回单个 solid 容器；体积/面积/面边计数一致',
+      },
+    ],
+  },
+  {
+    id: 'rectangularPattern 2×2',
+    ops: ['rectangularPattern', 'box'],
+    script: [
+      'let a = cad.box(4, 6, 8)',
+      'let part = cad.rectangularPattern(a, { xDir: [1,0,0], xCount: 2, xSpacing: 12, yDir: [0,1,0], yCount: 2, ySpacing: 10 })',
+      'part.keep()',
+    ].join('\n'),
+    allowed: [
+      {
+        field: 'nSolids',
+        occt: 4,
+        smlib: 1,
+        reason: 'rectangularPattern 2×2 互不相交副本：OCCT 返回 4-solid COMPOUND，smlib 返回单个 solid 容器；体积/面积/质心/面边计数一致',
+      },
+    ],
+  },
+  {
+    id: 'rotate_euler 绕 Z 0.6rad',
+    ops: ['rotate_euler', 'box'],
+    script: [
+      'let a = cad.box(8, 12, 10, { pnt: [1,2,3] })',
+      'let part = cad.rotate_euler(a, { angles: [0, 0, 0.6] })',
+      'part.keep()',
+    ].join('\n'),
+  },
+  {
+    id: 'place 单位四元数平移',
+    ops: ['place', 'box'],
+    script: [
+      'let a = cad.box(8, 12, 10, { pnt: [-4,-6,-5] })',
+      'let part = cad.place(a, { rotation: [0,0,0,1], position: [1,2,3] })',
+      'part.keep()',
+    ].join('\n'),
+  },
+  {
+    id: 'compound 两分离体组合',
+    ops: ['compound', 'box'],
+    script: [
+      'let a = cad.box(10, 10, 10)',
+      'let b = cad.box(10, 10, 10, { pnt: [20,0,0] })',
+      'let part = cad.compound([a, b])',
+      'part.keep()',
+    ].join('\n'),
+  },
+  {
+    id: 'fai_drill 简单盲孔',
+    ops: ['fai_drill', 'box'],
+    script: [
+      'let p0 = cad.box(20, 20, 10)',
+      "let part = cad.fai_drill(p0, { diameter: 4, depth: 5, position: [10, 10, 10], direction: 'normal', faceNormal: [0, 0, 1], holeType: 'simple' })",
+      'part.keep()',
+    ].join('\n'),
+  },
 ]
 
 function allowedFor(c: ParityCase, field: ParityCountField): AllowedFieldDifference | undefined {
@@ -348,7 +504,7 @@ describe('P2-2 常见几何 op 覆盖台账（以 CAD_KERNEL_MAP 为单一事实
       expect(entry, `cad.${op} 不在 CAD_KERNEL_MAP`).toBeDefined()
       expect(entry!.kernel, `cad.${op} 应为 common 才能进入双引擎对拍`).toBe('common')
     }
-    expect(COVERED_OPS.length).toBeGreaterThanOrEqual(28)
+    expect(COVERED_OPS.length).toBeGreaterThanOrEqual(46)
   })
 })
 

@@ -280,3 +280,13 @@
 - **几何定向变异检出**：沿用并通过既有 `geometry-oracle.test.ts` 两用例——12 种数值/几何定向变异（体积多乘 1.05、mm→cm 1000 倍、表面积漏算两面、质心半格偏移、交换轴、漏 π、漏 4/3、面积按 s³、NaN、Infinity、负体积等）与 4 种内核级变异（并集体积虚增 15%、旋转角放大 2.1×、fuse 吞掉第二操作数、mirror 漏平移）均 100% 检出；本轮未改动 oracle/变异器阈值。
 - **验证**：`main-ops-oracle.test.ts` 51/51 通过（含清单 50 个唯一 op、`CAD_KERNEL_MAP` 全登记、MR 类型白名单、每项 ≥3 MR）；`tsc --noEmit -p packages/core/tsconfig.json` 通过；`lint-all` 通过。未改动 `src` 公开 API，无需刷新 API 快照。
 - **未解决（如实保留）**：清单 50 项为当前约定的主力 op 集合，新增建模 op 需同步维护名单；曲面的面积闭式（ellipsoid/wedge/twistExtrude）留空仅做体积/质心 oracle；`chamfer`/`loft` 的跨引擎 `partial` 与 smlib chamfer 几何差异仍属 P2-2 未解决项；P2-2 的 common 对拍仍为 28/150。
+
+## 22. 批次 C 续作（P2-2 / C2 第一轮）：common 双引擎对拍由 28 例扩到 42 例（46 个 common op）
+
+- **扩展范围**：在 `packages/core/test/parity-engines/common-ops.test.ts` 新增 14 个真实双引擎脚本用例（42 例、46 个 `CAD_KERNEL_MAP=common` op）：`alignTo`、`applyMatrix`、`boss`、`clone`、`copy`、`cut`、`fuse`、`makeBaseBox`、`pattern`（linear 3×12）、`rectangularPattern`（2×2）、`rotate_euler`、`place`、`compound`、`fai_drill`（简单盲孔）。覆盖台账下限由 28 收紧到 **46**。
+- **对拍结果**：42/42 通过（5.1s），逐例比对 OCCT ↔ smlib 的 volume/area/centroid/tight bbox/dims/nSolids/nFaces/nEdges/isValid；未声明差异会直接变红。新增的 `fuse` 相邻盒共面合并（OCCT 10 面/20 边 vs smlib 6 面/12 边）、`pattern`（nSolids 3 vs 1）、`rectangularPattern`（nSolids 4 vs 1）按既有原则在 `allowed` 中逐项写明原因；其余 11 例完全一致。
+- **探测但未纳入**：
+  - `chamfer` 局部选边：smlib 明确拒绝 `E_CHAMFER_NO_PER_EDGE`；全边集合双方成功但几何差异仍大（体积差 >2%、18 面 vs 26 面），保持 `partial` 标记不当作通过；
+  - `sectionByPlane` 等非实体输出无法进入 `runScriptOnEngine`（仅读 `brepSolids`）；`text` 因未注册字体加载器在双引擎均抛 `E_FONT_LOADER_NOT_SET`；`fai_extrude` 在 smlib 抛 `E_EXTRUDE_BREP_NO_SECTION`；均未写入本批几何对拍矩阵。
+- **验证**：`common-ops.test.ts` 42/42 通过；`partial-ops.test.ts` 6/6 通过；核心 `tsc --noEmit`、`lint-all` 通过；未改动 `src`，无需 API 快照。
+- **未解决（如实保留）**：50 个主几何矩阵中的 46 个 common 实体 op 已有对拍；`CAD_KERNEL_MAP` 全部 150 个 common 成员中仍余约 104 个（查询/测量、profile/草图/曲线 2D、PMI/装配/运动学、导入导出/投影/文本等非实体或标量输出）未纳入双引擎对拍，需要扩展 `runScriptOnEngine` 支持非实体与标量输出后继续；`fai_extrude` 的 smlib 无截面失败、`chamfer` 全边几何/面数差异、`loft` `partial` 标记仍未收敛。
