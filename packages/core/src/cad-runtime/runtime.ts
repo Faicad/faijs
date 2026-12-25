@@ -612,6 +612,28 @@ export type RetessellatePartResult =
  * for that part (one logical reference held by `CadRuntime.displayMeshHandles`).
  * Callers that need an independent lifetime must call `port.retainMesh(mesh)`.
  */
+/** One leaf occurrence of a compound output refined in handle mode (multi-part import). */
+export interface RetessellatedHandleLeaf {
+  leafIndex: number
+  /** Leaf display name (child meta.name when present, else `<partName>:<leafIndex>`). */
+  name: string
+  color: [number, number, number] | null
+  /** Borrowed display mesh handle for this leaf; null when the leaf has no BREP solid. */
+  mesh: KernelHandle | null
+  meshInfo?: MeshInfo
+  triangleCount: number
+  skipped?: 'same-density'
+  notApplicable?: 'no-solid'
+}
+
+/**
+ * Handle-mode refinement result (no JS coordinate arrays).
+ *
+ * Ownership: `mesh` is a **borrowed** view of the runtime-owned display handle
+ * for that part (one logical reference held by `CadRuntime.displayMeshHandles`).
+ * Callers that need an independent lifetime must call `port.retainMesh(mesh)`.
+ * For compound outputs (`leaves` present) each leaf's `mesh` is likewise borrowed.
+ */
 export interface RetessellateHandlePartResult {
   partName: string
   mesh: KernelHandle | null
@@ -619,6 +641,11 @@ export interface RetessellateHandlePartResult {
   triangleCount: number
   skipped?: 'same-density'
   notApplicable?: 'no-solid'
+  /**
+   * Present when `partName` resolves to a compound output (no single solid): one entry
+   * per child leaf, refined independently (multi-part `cad.load` handle mode).
+   */
+  leaves?: RetessellatedHandleLeaf[]
 }
 
 /** Shared density resolution for legacy retessellate and retessellateHandles. */
@@ -3054,6 +3081,10 @@ export class CadRuntime {
         const solid = this.solidCache.get(partName)
         const v = this.directExecutor.getCtxVar(String(partName))
         const shape = v && isShapeLike(v) ? (v as Shape) : undefined
+        if (kernel && solid === undefined && v && isCompoundLike(v)) {
+          out[String(partName)] = await this.retessellateCompoundLeaves(partName, v as CompoundShape, entry.density)
+          continue
+        }
         if (!kernel || solid === undefined || !shape) {
           out[String(partName)] = {
             partName: String(partName),
@@ -3125,6 +3156,80 @@ export class CadRuntime {
     })
   }
 
+  /**
+   * Handle-mode refinement for a compound output (multi-part `cad.load`): each child leaf
+   * carries its own BREP solid but the compound itself has no solidCache entry. Leaves are
+   * refined with the first child's bounding-box-relative density resolved per leaf, and
+   * held in `displayMeshHandles` under synthetic keys `<partName>#<leafIndex>` so the
+   * regular release path (`releaseDisplayMeshHandle(<partName>)` / `dispose()`) frees them.
+   */
+  private async retessellateCompoundLeaves(
+    partName: PartName,
+    compound: CompoundShape,
+    entryDensity: TessellationDensity | undefined,
+  ): Promise<RetessellateHandlePartResult> {
+    const port = this.ports.kernelHandles!
+    const kernel = this.brepChain?.kernel
+    const leaves: RetessellatedHandleLeaf[] = []
+    const children = compound.children ?? []
+    for (let idx = 0; idx < children.length; idx++) {
+      const child = children[idx]!
+      const leafSolid = brepOf(child) as BrepHandle | undefined
+      const meta = (child as { meta?: { name?: unknown } }).meta
+      const name = typeof meta?.name === 'string' && meta.name ? meta.name : `${String(partName)}:${idx}`
+      const colorRaw = (child as { appearance?: { color?: unknown } }).appearance?.color
+      const color = Array.isArray(colorRaw) && colorRaw.length >= 3 && colorRaw.every((c) => typeof c === 'number')
+        ? [Number(colorRaw[0]), Number(colorRaw[1]), Number(colorRaw[2])] as [number, number, number]
+        : null
+      if (!kernel || leafSolid === undefined) {
+        leaves.push({ leafIndex: idx, name, color, mesh: null, triangleCount: 0, notApplicable: 'no-solid' })
+        continue
+      }
+      const leafKey = `${String(partName)}#${idx}` as PartName
+      const density = resolveRetessellateDeflection(
+        kernel, leafSolid, entryDensity, this.runInCtx(() => getTessellation()),
+      )
+      const record = this.handleRefineCache.get(leafKey)
+      if (
+        record &&
+        this.displayMeshHandles.get(leafKey) === record.mesh &&
+        record.solid === leafSolid &&
+        record.angularDeflection === density.angularDeflection &&
+        record.linearDeflection === density.linearDeflection
+      ) {
+        ;(child as Shape).mesh = record.mesh
+        leaves.push({
+          leafIndex: idx, name, color, mesh: record.mesh, meshInfo: record.meshInfo,
+          triangleCount: record.meshInfo.triangleCount, skipped: 'same-density',
+        })
+        continue
+      }
+      // Shape generation is unused by native mesh production (id is arena shape id).
+      const shapeHandle: KernelHandle = {
+        backend: port.backend,
+        kind: 'shape',
+        id: Number(leafSolid),
+        generation: 0,
+      }
+      const nextMesh = await port.meshShapeHandle(shapeHandle, density)
+      const meshInfo = port.meshInfo(nextMesh)
+      const prev = this.displayMeshHandles.get(leafKey)
+      this.displayMeshHandles.set(leafKey, nextMesh)
+      ;(child as Shape).mesh = nextMesh
+      this.handleRefineCache.set(leafKey, {
+        mesh: nextMesh,
+        meshInfo,
+        solid: leafSolid,
+        linearDeflection: density.linearDeflection,
+        angularDeflection: density.angularDeflection,
+      })
+      if (prev) port.releaseMesh(prev)
+      leaves.push({ leafIndex: idx, name, color, mesh: nextMesh, meshInfo, triangleCount: meshInfo.triangleCount })
+    }
+    const triangleCount = leaves.reduce((sum, leaf) => sum + (leaf.triangleCount || 0), 0)
+    return { partName: String(partName), mesh: null, triangleCount, leaves }
+  }
+
   private releaseDisplayMeshHandle(partName: PartName): void {
     const h = this.displayMeshHandles.get(partName)
     if (h) {
@@ -3132,6 +3237,15 @@ export class CadRuntime {
       this.displayMeshHandles.delete(partName)
     }
     this.handleRefineCache.delete(partName)
+    // Compound leaf handles live under synthetic keys `<partName>#<leafIndex>`.
+    const prefix = `${String(partName)}#`
+    for (const key of Array.from(this.displayMeshHandles.keys())) {
+      if (!String(key).startsWith(prefix)) continue
+      const leafMesh = this.displayMeshHandles.get(key)
+      if (leafMesh) this.ports.kernelHandles?.releaseMesh(leafMesh)
+      this.displayMeshHandles.delete(key)
+      this.handleRefineCache.delete(key)
+    }
   }
 
   /**

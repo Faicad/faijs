@@ -29,7 +29,7 @@ import {
   getBackends, BrepUnsupportedError, getCurrentStmt,
   setPendingDetectedUnit, setPendingImportModel,
 } from '../../runtime-state'
-import { compound, fromBrep } from '../../shape'
+import { compound, fromBrep, isCompoundLike } from '../../shape'
 import { UNIT_DIM, type UnitName } from '../../units'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 import { runtimeLineage } from '../../topology/naming/lineage'
@@ -188,7 +188,21 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
         solid: p.shape.id as BrepHandle,
       }
     })
-    return finishLoad(handleParts, result.assembly, (result.unit || 'mm') as UnitName)
+    const out = finishLoad(handleParts, result.assembly, (result.unit || 'mm') as UnitName)
+    // Multi-part handle import returns an anonymous compound; carry each leaf's display
+    // name/color from ModelImportResult.parts onto the child shapes so handle-mode
+    // refinement (`retessellateHandles` compound leaves) and descriptors can label them.
+    if (isCompoundLike(out) && (out as CompoundShape).children.length > 1) {
+      const children = (out as CompoundShape).children
+      for (let idx = 0; idx < children.length; idx++) {
+        const child = children[idx] as Shape
+        const p = result.parts[idx]
+        if (!p) continue
+        if (p.name) child.meta = { ...(child.meta ?? {}), name: p.name }
+        if (p.color) child.appearance = { ...(child.appearance ?? {}), color: p.color }
+      }
+    }
+    return out
   }
 
   // Legacy byte path (unchanged).

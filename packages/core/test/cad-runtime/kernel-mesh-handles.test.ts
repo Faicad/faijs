@@ -247,6 +247,49 @@ describe('cad.load handle branch', () => {
     kernel.release(fused)
   })
 
+  it('refines multi-part compound per leaf (names/colors), skips same density and releases leaf handles on dispose', async () => {
+    const s1 = kernel.makeBox(10, 10, 10)
+    const s2 = kernel.makeBox(4, 4, 4)
+    const port = makeFakePort({
+      unit: 'mm',
+      contentHash: 'hash-multi-leaf',
+      rootIndices: [0, 1],
+      parts: [
+        { leafIndex: 0, parentIndex: null, labelId: 'l1', name: 'Cube', shape: shapeHandleOf(s1), localTransform: identity16(), color: [1, 0, 0] },
+        { leafIndex: 1, parentIndex: null, labelId: 'l2', name: 'Cyl', shape: shapeHandleOf(s2), localTransform: identity16(), color: [0, 1, 0] },
+      ],
+    })
+    const rt = createHandleRuntime(port, {
+      async resolveByKey() { throw new Error('resolveByKey must not be called in handle mode') },
+      async resolveFile() { return new ArrayBuffer(0) },
+      async resolveUrl() { return new ArrayBuffer(0) },
+      async resolveModelSource() { return { kind: 'nativeFile', path: '/tmp/x.step', fileName: 'asm.step', format: 'stp' } },
+    })
+    const res = await rt.execute("const m = cad.load({ file: 'asm.step' })", { topology: 'off' })
+    expect(res.failedAt).toBeUndefined()
+    const r = await rt.retessellateHandles([{ partName: 'm' }])
+    const leaves = r['m']?.leaves
+    expect(leaves).toHaveLength(2)
+    expect(leaves![0]!.name).toBe('Cube')
+    expect(leaves![1]!.name).toBe('Cyl')
+    expect(leaves![0]!.color).toEqual([1, 0, 0])
+    expect(leaves![1]!.color).toEqual([0, 1, 0])
+    expect(leaves![0]!.mesh?.id).not.toBe(leaves![1]!.mesh?.id)
+    expect(leaves![0]!.triangleCount).toBe(12)
+    expect(leaves![0]!.meshInfo?.triangleCount).toBe(12)
+    expect(port.calls.meshShapeHandle.map((c) => c.shape.id)).toEqual([Number(s1), Number(s2)])
+
+    // Same density + unchanged solid -> skipped, cached leaf handles reused.
+    const rSkip = await rt.retessellateHandles([{ partName: 'm' }])
+    expect(rSkip['m']?.leaves?.[0]?.skipped).toBe('same-density')
+    expect(rSkip['m']?.leaves?.[0]?.mesh?.id).toBe(leaves![0]!.mesh?.id)
+    expect(port.calls.meshShapeHandle).toHaveLength(2)
+
+    const ids = [leaves![0]!.mesh!.id, leaves![1]!.mesh!.id]
+    disposeOnce(rt)
+    expect(port.calls.releaseMesh).toEqual(expect.arrayContaining(ids))
+  })
+
   it('rejects invalid args before importModel and never falls back to resolveByKey on port misconfiguration', async () => {
     const port = makeFakePort()
     const assets: AssetResolver = {
