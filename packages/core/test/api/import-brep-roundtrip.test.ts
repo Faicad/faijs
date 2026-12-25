@@ -25,6 +25,7 @@ import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
 import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
+import { loadBrepBinary } from '../../src/brep/brep-ops'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { exportBrep } from '../../src/api/export-brep'
 import { importBrepImpl } from '../../src/api/import-brep'
@@ -130,5 +131,14 @@ describe('exportBrep options contract (library level)', () => {
     const fromData = await importBrepImpl({ data })
     expect(Math.abs(kernel.getVolume(brepOf(fromText) as never))).toBeCloseTo(6000, 1)
     expect(Math.abs(kernel.getVolume(brepOf(fromData) as never))).toBeCloseTo(6000, 1)
+  })
+
+  it('loadBrepBinary (L1 helper) unwraps the single solid and keeps the volume', async () => {
+    const box = await boxShape()
+    const data = exportBrep(box, { binary: true }) as Uint8Array
+    const kernel = getBrepApi()
+    const loaded = loadBrepBinary(kernel, data, { allowNonSolid: true, multiSolid: 'all' })
+    expect(Math.abs(kernel.getVolume(loaded.solid))).toBeCloseTo(6000, 1)
+    expect(loaded.multiSolidCount).toBeUndefined()
   })
 })
