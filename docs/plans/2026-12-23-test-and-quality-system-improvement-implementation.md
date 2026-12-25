@@ -331,3 +331,19 @@
   - `api-contract.md/.zh.md` 变换类目录与 §10.6 废弃表、`op-index.md/.zh.md` 变换速查表已统一；
   - 方案文档更新为 `docs/plans/2026-12-25-unified-scale-api-plan.md`（标题扩展为统一变换 API，状态改为已实施）；计划总表 P2-1/P2-2 与后续计划同步新计数。
 - **验证（单步运行，未跑整条 CI）**：定向 vitest 7 文件 165/165 通过（`scale` 12、`assert` 12、`dual-form-contract` 14、`pmi-transform` 23、`profile-plane-normal` 10、`common-ops` 43、`main-ops-oracle` 51）；`op-fault-injection-matrix.test.ts` 3/3 通过（顺带把远端新增的纯数据 op `segLine` 加入宽容语义清单，226 op × 3 注入无违规）；核心 `tsc --noEmit`、`lint-all.mjs`、inventory `--check`、translation pairing（22 对）、md wrap/link、script-face JSDoc、export JSDoc、doc-typecheck、api-surface snapshot `--check` 均通过。
+
+## 25. 批次 C 续作（P2-3 收口，2026-12-25）：闭口抽壳修复、角色矩阵扩到主力 op（含边/顶点角色）、模块执行路径装配验证
+
+- **闭口抽壳（`openFaces: []`）几何 + 角色修复**：
+  - 根因复核：occt-wasm 裸 `shell(solid, [], t)` 退化为 inward offset——返回内腔实心体（30×20×15 厚 1 时 6 面、体积 6552、bbox `[1,1,1]-[29,19,14]`），既不是薄壁实体，外表面语义角色也无面可挂（全被内壁 `gen:shell:*` 取代）。
+  - 修法（按 `docs/analysis/2026-10-28-smlib-shell-defect-analysis.md` 复核更正一）：`packages/core/src/brep/face-evolution.ts` 新增 `closedShellWithRoleTable`——`inner = offset(solid, −thickness)` → `cutWithHistory(solid, inner)`；外表面 hash 原样幸存并沿演化传播输入 roleTable（`top/bottom/left/right/front/back` 保留），内腔新面登记 `gen:shell:<i>`（与开口抽壳同一词汇表，索引避让已占名）。`packages/core/src/api/shell.ts` 在 OCCT 历史路径且解析出 0 个移除面时分流到该函数；非历史引擎（smlib）路径不变。
+  - 结果：30×20×15 厚 1 闭口抽壳 = 12 面、体积 2448、bbox `[0,0,0]-[30,20,15]`，外面 6 语义角色各自解析回外表面（hint 质心/法向/面积核验），内壁 6 面 `gen:shell:*`。
+  - 对拍更新：`packages/tests/faijs/shell/open-face-selector-parity.test.ts` 闭口用例由「两引擎不同（occt 4096）」改为「两引擎一致 3904 / 3936 / 12 面」，朝向用例面数门禁由排除改为计入（smlib 内腔壳 6 面反向法向仍属 SMLib 已知限制）。
+- **角色矩阵扩到主力建模 op + 边/顶点角色**（`packages/core/test/topology/naming/role-vocabulary-matrix.test.ts`，9 → 23 用例）：
+  - 新增 box / cylinder / cone / extrude / revolve / loft / sweep / boolean subtract / boolean intersect / rotate / scale / place / shell 闭口抽壳 等 14 个主力 op 用例（原 9 个保留）；曲面接缝/退化边按 `allowNullEdges` 显式定额（cylinder/cone/revolve 各 1），平面体必须 0。
+  - **边角色**：每条 `edgeNaming` 行的两邻面 `RoleQualifier` 必须 origin 非空、`parseRoleName` 可解析且往返一致、且指向真实命名面；`EdgeTopoRef` 经 `resolveEdgeTopo` 精确解析回原边 ordinal；hint 的 length/midpoint 与 `EdgeRow` 一致。
+  - **顶点角色**：由内核 `getSubShapes(solid,'vertex')` + `vertexPosition` + face→vertex 邻接组成 `ResolutionContext`，对每个 ≥3 邻面的角用邻面 RoleQualifier + 位置 hint 组 `VertexTopoRef`，`resolveVertexTopo` 必须解析回原顶点 ordinal。
+  - **矩阵暴露并修复的命中断层**：`rotate` / `mirror` 此前输出面无角色（`NULL`）。`packages/core/src/api/brep-operations/topologyFns.ts` 的 `rotateBrep` / `mirrorBrep` 在原生 WithHistory 路径新增 roleTable 传播（`propagateAllOrigins(inputRoleTable(shape), r.evolution)`，经 `BrepResult` 旁挂 `roleTable`）；`rotate` 用例现全角色通过（原文产出 `NULL` 的 `mirror` 同路径修复）。
+  - **仍未覆盖（如实保留，后续待办）**：50 主力清单中另有 20 个 op 仍产 `role=null` 面（`torus`/`ellipsoid`/`wedge`/`makeBaseBox`/`screw`/`boolean`/`roof`/`twistExtrude`/`complexExtrude`/`draftPrism`/`thicken`/`drill`/`pocket`/`boss`/`offset`/`mirror`（本次已修传播但未入矩阵）/`alignTo`/`applyMatrix`/`clone`/`splitByPlane`/`unifySameDomain`），需逐个补齐角色表旁挂与生成面词汇后再入矩阵；`boolean union` 的共面细分缝边存在「两邻面同一 qualifier」的边界形态（矩阵不断言两面不同）。
+- **模块执行路径装配变换验证**：新增 `packages/core/test/topology/naming/assembly-module-path.test.ts`——`parts.faijs` 导出 `a`/`b`，主模块 `import` 后建装配、用 `faceBySelector` 采集贴合面并 `mate` 求解：`a` 不动、`b`/`alias` 同一实例落在 `[5,5,10]-[15,15,15]`；`EntityRef` 解析到贴合面 center `[10,10,10]` / normal `[0,0,-1]`；跨模块成员 `a`/`b`/`alias` 的命名面 origin/role 均非空。
+- **验证（单步运行，未跑整条 CI）**：`role-vocabulary-matrix.test.ts` 23/23、`assembly-module-path.test.ts` 1/1、`packages/tests/faijs/shell/open-face-selector-parity.test.ts` 8/8 通过；core `tsc --noEmit`、`lint-all.mjs`、api-surface snapshot 通过。

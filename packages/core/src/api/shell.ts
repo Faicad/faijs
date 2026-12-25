@@ -19,7 +19,7 @@ import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
-import { reconcileRoleTableByGeom, shellWithRoleTable } from '../brep/face-evolution'
+import { closedShellWithRoleTable, reconcileRoleTableByGeom, shellWithRoleTable } from '../brep/face-evolution'
 import { getCurrentStmt } from '../runtime-state'
 import { brepOf, fromBrep, inputRoleTable } from '../shape'
 import { defineOp } from '../sdk'
@@ -99,7 +99,8 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
 
   const ctx = buildEdgeResolutionContext(kernel, input as object)
   if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'shell: input has no BREP naming context')
-  const faceHandles = expandShellFaceRefs(input, openFaces).map((ref) => {
+  const faceRefs = expandShellFaceRefs(input, openFaces)
+  const faceHandles = faceRefs.map((ref) => {
     const r = resolveTopoRef(ref, ctx)
     if (r.handle === undefined) {
       throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `shell: face resolved without handle (${ref.origin}/${ref.role})`)
@@ -114,6 +115,24 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
   const inputTable = inputRoleTable(input) as ReadonlyMap<unknown, unknown> | undefined
   const outStmt = String(getCurrentStmt()?.id ?? '')
   if (hasNativeHistory('shellWithHistory')) {
+    if (faceHandles.length === 0) {
+      // 全封闭抽壳：occt-wasm `shell(solid, [], t)` 退化为 inward offset（只返回内腔
+      // 实心体），改用 `cut(solid, offset(solid, −t))` 构造真正的薄壁实体，外表面
+      // 语义角色原样保留、内腔面记 gen:shell:*。
+      const r = closedShellWithRoleTable(
+        kernel,
+        solid,
+        thickness,
+        tolerance ?? 1e-6,
+        inputTable ?? new Map(),
+        outStmt,
+      )
+      return fromBrep(solidToShape(kernel, r.result), {
+        solid: r.result,
+        faceEvolution: r.faceEvolution,
+        roleTable: r.roleTable,
+      })
+    }
     const r = shellWithRoleTable(
       kernel,
       solid,

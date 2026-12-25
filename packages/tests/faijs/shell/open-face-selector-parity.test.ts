@@ -170,18 +170,24 @@ describe('抽壳开面选择器：occt vs smlib 逐值等价', () => {
     }, 180000)
   }
 
-  it('全封闭抽壳：smlib = 向内薄壁实体（12 面，3904）；occt 当前是内腔体（已知差异，见分析文档）', async () => {
+  it('全封闭抽壳：两引擎 = 向内薄壁实体（12 面，3904 / 3936）', async () => {
     // openFaces 空数组字面量（不是字符串 "[]"：那是选择器表达式，会被语法层拒绝）
     const closed = `${BOX}let s = cad.shell(p, { openFaces: [], thickness: 2 })`
     const smlib = await runOn('smlib', closed)
     const occt = await runOn('occt', closed)
     expect(smlib.failedAt).toBeNull()
-    expect(smlib.vol).toBeCloseTo(3904, 6) // 8000 − 16³
-    expect(smlib.area).toBeCloseTo(3936, 6) // 6×20² + 6×16²
-    expect(smlib.faceCount).toBe(12) // 外面 6 + 内面 6
-    // occt 侧行为由 occt-wasm 决定（空移除面 → 向内 offset 体 4096），不在本测试的
-    // 修复范围；此处只钉"两引擎不同"，防止将来差异被静默当成等价。
-    expect(occt.vol).not.toBeCloseTo(smlib.vol, 3)
+    expect(occt.failedAt).toBeNull()
+    // 8000 − 16³ = 3904；6×20² + 6×16² = 3936；外面 6 + 内面 6 = 12
+    expect(smlib.vol).toBeCloseTo(3904, 6)
+    expect(smlib.area).toBeCloseTo(3936, 6)
+    expect(smlib.faceCount).toBe(12)
+    // occt 回归点：修前 occt-wasm `shell(solid, [], t)` 退化为 inward offset（4096 /
+    // 16³ / 6 面），现由适配层 `cut(solid, offset(solid, −t))` 构造真正薄壁实体。
+    expect(occt.vol).toBeCloseTo(3904, 6)
+    expect(occt.area).toBeCloseTo(3936, 6)
+    expect(occt.faceCount).toBe(12)
+    expect(smlib.tri).toBe(occt.tri)
+    for (let i = 0; i < 3; i++) expect(smlib.bbox[i]).toBeCloseTo(occt.bbox[i]!, 6)
   }, 180000)
 })
 
@@ -196,12 +202,12 @@ let s = await cad.shell(r, { openFaces: '>Z', thickness: 3*MM })`
 
   // [标签, 脚本, 面数与 occt 相同?, smlib 反向面数期望]
   //
-  // 全封闭那格两引擎**语义本就不同**（smlib 12 面薄壁 / occt 6 面内腔体，见上一条
-  // 测试与 docs/analysis 复核章节），面数不计入本门禁。它的内腔壳朝向是 SMLib 的
-  // **已知限制**（`SmApiUnifyNormalsEx` 管不到第二壳），故期望 6 而非 0。
+  // 全封闭抽壳两引擎现在都是 12 面薄壁实体（2026-12-25 修 occt 的 inward-offset
+  // 退化后）；面数一致。smlib 内腔壳 6 面反向法向仍是 SMLib 的已知限制
+  // （`SmApiUnifyNormalsEx` 管不到第二壳）。
   const cases: [string, string, boolean, number][] = [
     ['开口 >Z（20³，厚2）', shellCode('>Z'), true, 0],
-    ['全封闭（20³，厚2）：内腔壳朝向为已知限制', `${BOX}let s = cad.shell(p, { openFaces: [], thickness: 2 })`, false, 6],
+    ['全封闭（20³，厚2）：内腔壳朝向为已知限制', `${BOX}let s = cad.shell(p, { openFaces: [], thickness: 2 })`, true, 6],
     ['圆角后抽壳（用户实机 box.faijs 前两段）', ROUNDED, true, 0],
   ]
 

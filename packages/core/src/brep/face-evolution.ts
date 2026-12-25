@@ -482,6 +482,87 @@ export function shellWithRoleTable(
 }
 
 /**
+ * 全封闭抽壳（`openFaces: []`）+ roleTable 传播封装（OCCT 路径）。
+ *
+ * **为什么不直接调 `shellWithHistory(solid, [], t)`**：occt-wasm 在「无移除面」时
+ * `shell` 退化为 inward offset——返回的是内腔实心体（体积 (a−2t)(b−2t)(c−2t)、
+ * 6 面、bbox 内缩），不是「外壳 + 内腔」的薄壁实体（见
+ * `docs/analysis/2026-10-28-smlib-shell-defect-analysis.md` 复核更正一；分析文档
+ * 已给出修法 `cut(solid, offset(solid, −t))`）。本函数按该修法构造：
+ *
+ * 1. `inner = offset(solid, −thickness)`（内腔实体）；
+ * 2. `cutWithHistory(solid, inner)` 得薄壁实体——外表面原样幸存（hash 不变），
+ *    内腔 6 面为新造面；
+ * 3. 外表面沿 hash 演化传播输入 `roleTable`（语义角色 top/bottom/left/... 保留），
+ *    新造内腔面登记为本次语句 origin 下的 `gen:shell:<i>`（与开口抽壳的内壁
+ *    `gen:shell:*` 同一词汇表）。
+ *
+ * @param kernel         - the OCCT BREP kernel.
+ * @param solid          - the input solid.
+ * @param thickness      - shell wall thickness (> 0).
+ * @param tolerance      - kernel tolerance.
+ * @param inputRoleTable - the input solid's role table.
+ * @param outStmt        - the shell statement's StmtId (origin for inner-wall roles).
+ * @returns the thin-wall result handle, ordinal evolution and propagated role table.
+ */
+export function closedShellWithRoleTable(
+  kernel: BrepEngineApi,
+  solid: BrepHandle,
+  thickness: number,
+  tolerance: number,
+  inputRoleTable: ReadonlyMap<unknown, unknown>,
+  outStmt: string,
+): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
+  const inner = getOcctKernel().offset(
+    solid as unknown as ShapeHandle,
+    -thickness,
+    tolerance,
+  ) as unknown as BrepHandle
+  try {
+    const inputHashes = getFaceHashes(kernel, solid)
+    const innerHashes = getFaceHashes(kernel, inner)
+    const evo = kernel.cutWithHistory(solid, inner, [...inputHashes, ...innerHashes], HASH_UPPER_BOUND)
+    const hashEvo = decodeHashEvolution(evo)
+    const faceEvolution = decodeEvolution(kernel, evo, solid, evo.result)
+    const propagated = propagateAllOriginsLocal(inputRoleTable, hashEvo) as Map<unknown, unknown>
+
+    const covered = new Set<number>()
+    for (const roles of propagated.values()) {
+      for (const value of (roles as ReadonlyMap<string, unknown>).values()) {
+        for (const h of roleHashesOf(value)) covered.add(h)
+      }
+    }
+    const resultHashes = getFaceHashes(kernel, evo.result)
+    const genHashes = resultHashes.filter((h) => !covered.has(h))
+    if (genHashes.length > 0) {
+      const existing = propagated.get(outStmt) as ReadonlyMap<string, unknown> | undefined
+      let next = 0
+      while (existing?.has(`gen:shell:${next}`) === true) next++
+      const resultFaces = grabFaces(kernel, evo.result)
+      try {
+        const genRoles = new Map<string, unknown>()
+        for (let i = 0; i < genHashes.length; i++) {
+          genRoles.set(
+            `gen:shell:${next + i}`,
+            generatedRoleValue(kernel, resultFaces, resultHashes, genHashes[i]!),
+          )
+        }
+        mergeOriginRoles(propagated, outStmt, genRoles)
+      } finally {
+        releaseFaces(kernel, resultFaces)
+      }
+    }
+    return {
+      result: evo.result,
+      faceEvolution,
+      roleTable: refreshRoleGeomKeys(kernel, evo.result, propagated, collectTouchedHashes(hashEvo)),
+    }
+  } finally {
+    try { kernel.release(inner) } catch { /* already released */ }
+  }
+}
+
+/**
  * 双输入布尔 + roleTable 合流组合封装（§3.4，api boolean 链式调用用）。
  *
  * 一次 *WithHistory 内核调用同时产出：
