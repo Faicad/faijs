@@ -29,7 +29,7 @@ import { getOcctBrepApi } from '../brep/handle-bridge'
 import { getActiveBrepEngineId } from '../brep/engine/registry'
 import { getCurrentStmt, nameOf, setName } from '../runtime-state'
 import { hasNativeHistory } from '../brep/engine/native-history'
-import { fromBrep, brepOf, inputRoleTable, resolveCompoundMember, replaceCompoundMember } from '../shape'
+import { fromBrep, brepOf, inputRoleTable, resolveCompoundMember, replaceCompoundMember, isShape } from '../shape'
 import { defineOp } from '../sdk'
 import type { OcctBrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
@@ -65,12 +65,16 @@ export function assertChamferParams(
     if (edges.kind !== 'edge') throw faijsError('E_CHAMFER_BAD_EDGE_REF', `chamfer requires an edge Selection (got ${edges.kind})`)
     if (edges.count === 0) throw new SelectionEmptyError('chamfer')
   }
-  const list = typeof edges === 'string' || isSelection(edges) ? [edges] : (edges as unknown[])
-  if (typeof edges !== 'string' && !isSelection(edges) && (!Array.isArray(edges) || list.length === 0)) {
+  const list = typeof edges === 'string' || isSelection(edges) || isShape(edges) ? [edges] : (edges as unknown[])
+  if (typeof edges !== 'string' && !isSelection(edges) && !isShape(edges) && (!Array.isArray(edges) || list.length === 0)) {
     throw faijsError('E_CHAMFER_NO_EDGES', 'chamfer requires at least one edge')
   }
   for (const e of list) {
     if (isSelection(e)) continue
+    if (isShape(e)) {
+      // Edge Shapes are type/ownership-checked against the target solid in chamferBrep.
+      continue
+    }
     if (opts?.allowOrdinals && typeof e === 'number') {
       if (!Number.isInteger(e) || e < 1) {
         throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'an edge ordinal must be a positive integer (1-based)')
@@ -269,6 +273,157 @@ function chamferTwoDistances(
   return resultSolid
 }
 
+// ── 显式边 Shape 路径（与 selector / EdgeTopoRef 同语义）──
+
+/** 校验显式边 Shape：必须是 BREP edge，且属于目标实体。 */
+function validateExplicitEdgeShape(
+  kernel: OcctBrepEngineApi,
+  solid: BrepHandle,
+  shape: Shape,
+): BrepHandle {
+  const eh = brepOf(shape) as BrepHandle | undefined
+  if (eh === undefined) {
+    throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'chamfer edge Shape has no BREP handle')
+  }
+  const t = String(kernel.shapeType(eh)).toLowerCase()
+  if (t !== 'edge') {
+    throw faijsError('E_CHAMFER_BAD_EDGE_REF', `chamfer edge entries must be Edge Shapes (got ${t || 'unknown'})`)
+  }
+  const subEdges = kernel.getSubShapes(solid, 'edge') as BrepHandle[]
+  if (!subEdges.some((e) => kernel.isSame(e, eh))) {
+    throw faijsError('E_CHAMFER_EDGE_NOT_ON_SOLID', 'chamfer edge Shape does not belong to the target solid')
+  }
+  return eh
+}
+
+/** 在演进后的实体上按拓扑同源（优先）或端点几何匹配定位原始边句柄。 */
+function matchEdgeHandle(
+  kernel: OcctBrepEngineApi,
+  solid: BrepHandle,
+  original: BrepHandle,
+): BrepHandle | null {
+  const subs = kernel.getSubShapes(solid, 'edge') as BrepHandle[]
+  for (const e of subs) {
+    if (kernel.isSame(e, original)) return e
+  }
+  const origPts = edgeEndpoints(kernel, original)
+  if (origPts === null) return null
+  for (const e of subs) {
+    const pts = edgeEndpoints(kernel, e)
+    if (pts === null) continue
+    if (samePointSet(origPts, pts)) return e
+  }
+  return null
+}
+
+function edgeEndpoints(
+  kernel: OcctBrepEngineApi,
+  edge: BrepHandle,
+): [readonly number[], readonly number[]] | null {
+  const vs = kernel.getSubShapes(edge, 'vertex') as BrepHandle[]
+  if (vs.length < 2) return null
+  const p0 = kernel.vertexPosition(vs[0])
+  const p1 = kernel.vertexPosition(vs[1])
+  return [[p0.x, p0.y, p0.z], [p1.x, p1.y, p1.z]]
+}
+
+function samePointSet(
+  a: readonly [readonly number[], readonly number[]],
+  b: readonly [readonly number[], readonly number[]],
+): boolean {
+  const close = (p: readonly number[], q: readonly number[]): boolean =>
+    Math.abs(p[0] - q[0]) <= 1e-6 && Math.abs(p[1] - q[1]) <= 1e-6 && Math.abs(p[2] - q[2]) <= 1e-6
+  return (close(a[0], b[0]) && close(a[1], b[1])) || (close(a[0], b[1]) && close(a[1], b[0]))
+}
+
+/** 边相邻面在 `getSubShapes(solid,'face')` 数组中的下标列表。 */
+function adjacentFaceIndices(
+  kernel: OcctBrepEngineApi,
+  faceHandles: readonly BrepHandle[],
+  edge: BrepHandle,
+): number[] {
+  const out: number[] = []
+  for (let fi = 0; fi < faceHandles.length; fi++) {
+    for (const fe of kernel.getSubShapes(faceHandles[fi], 'edge')) {
+      if (kernel.isSame(fe, edge)) { out.push(fi); break }
+    }
+  }
+  return out
+}
+
+/**
+ * 显式边 twoDistances 单边换算（无 roleTable / ResolutionContext）。
+ *
+ * 规则与 EdgeTopoRef 路径一致：参考面 = occt-wasm 内核自选的参考面（由
+ * `refFaceIndex` 按 `getSubShapes(solid,'face')` 双层枚举复刻，0 起下标）；
+ * `width1` 对应参考面、`width2` 对应另一相邻面。二面角 β 由两面中心外法向
+ * 夹角换算。
+ */
+function twoDistParamsForHandle(
+  kernel: OcctBrepEngineApi,
+  solid: BrepHandle,
+  edge: BrepHandle,
+  width1: number,
+  width2: number,
+): { distance: number; angleRad: number } {
+  const faceHandles = kernel.getSubShapes(solid, 'face') as BrepHandle[]
+  const idx = refFaceIndex(kernel, faceHandles, edge)
+  if (idx === null) {
+    throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'kernel cannot locate ref face (bug)')
+  }
+  const adj = adjacentFaceIndices(kernel, faceHandles, edge)
+  const other = adj.find((i) => i !== idx)
+  if (other === undefined) {
+    throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'chamfer edge has no second adjacent face')
+  }
+  const gamma = angleBetweenNormals(dot3(faceMidNormal(kernel, faceHandles[idx]), faceMidNormal(kernel, faceHandles[other])))
+  const betaRad = materialDihedralFromNormalAngle(gamma)
+  const angleRad = chamferAngleFromDistances(width1, width2, betaRad)
+  return { distance: width1, angleRad }
+}
+
+interface ChamferHandleItem { kind: 'handle'; handle: BrepHandle }
+interface ChamferRefItem { kind: 'ref'; ref: EdgeTopoRef }
+type ChamferEdgeItem = ChamferHandleItem | ChamferRefItem
+
+/** twoDistances 逐边构建（混合显式边 Shape / selector / EdgeTopoRef）。 */
+function chamferTwoDistancesShapeAware(
+  kernel: OcctBrepEngineApi,
+  items: readonly ChamferEdgeItem[],
+  startCtx: ResolutionContext | undefined,
+  solid: BrepHandle,
+  width1: number,
+  width2: number,
+): BrepHandle {
+  let resultSolid = solid
+  for (const item of items) {
+    if (item.kind === 'handle') {
+      const edgeHandle = resultSolid === solid ? item.handle : matchEdgeHandle(kernel, resultSolid, item.handle)
+      if (edgeHandle === null) {
+        throw faijsError('E_CHAMFER_EDGE_NOT_ON_SOLID', 'chamfer edge Shape does not belong to the evolving solid')
+      }
+      const p = twoDistParamsForHandle(kernel, resultSolid, edgeHandle, width1, width2)
+      resultSolid = kernel.chamferDistAngle(resultSolid, [edgeHandle], p.distance, p.angleRad)
+      continue
+    }
+    if (startCtx === undefined) {
+      throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', 'chamfer twoDistances with EdgeTopoRef needs a role table')
+    }
+    const ctx = resultSolid === solid ? startCtx : buildEdgeContextFromSolid(kernel, resultSolid, startCtx.roleTable)
+    const entity = resolveEdge(ctx, item.ref)
+    const faces = ctx.faces
+    const idx = refFaceIndex(kernel, faces.map((f) => f.handle).filter((h): h is BrepHandle => h !== undefined), entity.handle)
+    if (idx === null) {
+      throw faijsError('E_CHAMFER_EDGE_MISMATCH', 'kernel cannot locate ref face (bug)')
+    }
+    const a = facesForQualifier(item.ref.faces[0], ctx)[0]
+    const b = facesForQualifier(item.ref.faces[1], ctx)[0]
+    const p = twoDistParams(kernel, ctx, a?.ordinal ?? -1, b?.ordinal ?? -1, idx + 1, width1, width2)
+    resultSolid = kernel.chamferDistAngle(resultSolid, [entity.handle], p.distance, p.angleRad)
+  }
+  return resultSolid
+}
+
 /** BREP-only 主入口（§3.6 flow）。 */
 function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   // L1 面：chamferDistAngle/枚举/命名（D12）。equal 分支经 face-evolution 走 occt 平台面。
@@ -280,17 +435,65 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   const type = params.type as string
   const ctx = buildEdgeResolutionContext(kernel, input as object)
   const directMode = typeof edges === 'string' || isSelection(edges)
-  if (directMode) {
-    if (type !== 'equal') {
-      if (!ctx) throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', `chamfer type "${type}" needs a role table; use equal with a selector/Selection`)
+  const hasShape = isShape(edges) || (Array.isArray(edges) && edges.some(isShape))
+  let shapeItems: ChamferEdgeItem[] | undefined
+  let explicitHandles: BrepHandle[] | undefined
+  if (!hasShape) {
+    if (directMode) {
+      if (type !== 'equal') {
+        if (!ctx) throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', `chamfer type "${type}" needs a role table; use equal with a selector/Selection`)
+      }
+    } else if (!ctx) {
+      throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', 'chamfer input has no edge naming context')
     }
-  } else if (!ctx) {
-    throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', 'chamfer input has no edge naming context')
+  } else {
+    // 显式边 Shape 路径：不需要 roleTable 即可按几何直接操作；只有混入
+    // EdgeTopoRef 时才要求命名上下文。
+    const rawList = isShape(edges) ? [edges] : (edges as unknown[])
+    const items: ChamferEdgeItem[] = []
+    for (const item of rawList) {
+      if (isShape(item)) {
+        items.push({ kind: 'handle', handle: validateExplicitEdgeShape(kernel, solid, item) })
+      } else if (typeof item === 'string') {
+        if (item.trim() === '') throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'an edge selector string must not be empty')
+        const hs = resolveEdgeSelection(input, item) as BrepHandle[]
+        if (!hs || hs.length === 0) throw new SelectionEmptyError('chamfer')
+        for (const h of hs) items.push({ kind: 'handle', handle: h })
+      } else if (isSelection(item)) {
+        if (item.kind !== 'edge') throw faijsError('E_CHAMFER_BAD_EDGE_REF', `chamfer requires an edge Selection (got ${item.kind})`)
+        const hs = selectionHandles(item) as BrepHandle[]
+        if (!hs || hs.length === 0) throw new SelectionEmptyError('chamfer')
+        for (const h of hs) items.push({ kind: 'handle', handle: h })
+      } else {
+        items.push({ kind: 'ref', ref: item as EdgeTopoRef })
+      }
+    }
+    const dedup: ChamferEdgeItem[] = []
+    const seen: BrepHandle[] = []
+    for (const it of items) {
+      if (it.kind === 'handle') {
+        if (seen.some((h) => kernel.isSame(h, it.handle))) continue
+        seen.push(it.handle)
+      }
+      dedup.push(it)
+    }
+    if (dedup.length === 0) throw new SelectionEmptyError('chamfer')
+    if (dedup.some((it) => it.kind === 'ref') && !ctx) {
+      throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', 'chamfer input has no edge naming context')
+    }
+    shapeItems = dedup
+    if (type !== 'twoDistances') {
+      explicitHandles = []
+      for (const it of dedup) {
+        const h = it.kind === 'handle' ? it.handle : resolveEdge(ctx!, it.ref).handle
+        if (!explicitHandles.some((x) => kernel.isSame(x, h))) explicitHandles.push(h)
+      }
+    }
   }
 
   // 选择器/Selection 直接消费几何句柄（无需 roleTable）；显式 EdgeTopoRef 走命名解析。
   let directHandles: BrepHandle[] | undefined
-  if (directMode) {
+  if (!hasShape && directMode) {
     directHandles = []
     const list = [edges]
     for (const item of list) {
@@ -305,7 +508,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
     if (directHandles.length === 0) throw new SelectionEmptyError('chamfer')
   }
 
-  const edgeRefs = directMode ? [] : expandEdgeSelectorRefs(input, (edges ?? []) as EdgeTopoRef[] | string)
+  const edgeRefs = hasShape || directMode ? [] : expandEdgeSelectorRefs(input, (edges ?? []) as EdgeTopoRef[] | string)
 
   // 输入 roleTable + outStmt（与 boolean.ts / fillet.ts 同构）。Phase 1.6：origin=StmtId。
   const inputTable = inputRoleTable(input) as ReadonlyMap<unknown, unknown> | undefined
@@ -323,7 +526,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
 
   switch (type) {
     case 'equal': {
-      const edgeHandles = directHandles ?? edgeRefs.map((e) => resolveEdge(ctx!, e).handle)
+      const edgeHandles = explicitHandles ?? directHandles ?? edgeRefs.map((e) => resolveEdge(ctx!, e).handle)
       if (useHistory) {
         // occt 历史路径（P5：chamferWithHistory + roleTable 传播，§3.2 末段）
         const r = chamferWithRoleTable(
@@ -356,7 +559,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       break
     }
     case 'distanceAngle':
-      resultSolid = kernel.chamferDistAngle(solid, edgeRefs.map((e) => resolveEdge(ctx!, e).handle), params.width as number, params.angle as number)
+      resultSolid = kernel.chamferDistAngle(solid, explicitHandles ?? edgeRefs.map((e) => resolveEdge(ctx!, e).handle), params.width as number, params.angle as number)
       if (useHistory) {
         // occt：chamferDistAngle 无 WithHistory 版本——用恒等面演化 + 原表（既有行为）。
         faceEvolution = identityEvolution(kernel, resultSolid)
@@ -368,7 +571,9 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
       }
       break
     case 'twoDistances':
-      resultSolid = chamferTwoDistances(kernel, edgeRefs, ctx!, solid, params.width1 as number, params.width2 as number)
+      resultSolid = shapeItems
+        ? chamferTwoDistancesShapeAware(kernel, shapeItems, ctx, solid, params.width1 as number, params.width2 as number)
+        : chamferTwoDistances(kernel, edgeRefs, ctx!, solid, params.width1 as number, params.width2 as number)
       if (useHistory) {
         faceEvolution = identityEvolution(kernel, resultSolid)
         roleTable = inputTable
@@ -384,7 +589,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   // P4（2026-12-05）：记录「请求了几条边 → 体积/面数实际变了多少」，引擎收尾判零效果。
   // 只在 BREP 路径记：smlib 的非逐边 chamfer 已在 assertPerEdgeChamferSupported 抛错，
   // 走不到这里（不会留下「做了但没变」的假条目）。
-  const requestedEdgeCount = directHandles?.length ?? edgeRefs.length
+  const requestedEdgeCount = explicitHandles?.length ?? (shapeItems ? shapeItems.length : (directHandles?.length ?? edgeRefs.length))
   const effect = measureOpEffect(kernel, solid, resultSolid)
   if (effect && requestedEdgeCount > 0) {
     recordOpEffect({
@@ -446,16 +651,19 @@ function adoptParentPartName(input: Shape, target: Shape): void {
  *       `width1` 沿 faces[0] 侧、`width2` 沿 faces[1] 侧（BREP 路径）。
  * @returns Shape 倒角后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param params.edges - 参与倒角的边：CadQuery 边选择器字符串（如 "|Z"，AI 生成）或相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物）。type:EdgeTopoRef[]|string required:true
+ * @param params.edges - 参与倒角的边：CadQuery 边选择器字符串（如 "|Z"，AI 生成）、相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物），或边 Shape（单个或 Shape[]，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；可混合使用。type:EdgeTopoRef[]|Shape|Shape[]|string|string[] required:true
  * @param params.type - 倒角类型（equal | twoDistances | distanceAngle）。type:string required:true
  * @param params.width - type=equal: 倒角宽度（mm）。type:number 默认 1
- * @param params.width1 - type=twoDistances: 沿 faces[0] 侧距离（mm）。type:number
- * @param params.width2 - type=twoDistances: 沿 faces[1] 侧距离（mm）。type:number
+ * @param params.width1 - type=twoDistances: width1 对应内核参考面（由 `refFaceIndex` 按 0 起面枚举确定的相邻面）一侧的距离（mm）；EdgeTopoRef 路径对应 faces[0] 侧，显式 Shape 路径对应内核默认参考面侧。type:number
+ * @param params.width2 - type=twoDistances: width2 对应另一相邻面一侧的距离（mm）；EdgeTopoRef 路径对应 faces[1] 侧。type:number
  * @param params.angle - type=distanceAngle: 与参考面夹角（弧度，(0,π/2)）。type:number
  * @example
  * const p = part0.chamfer({ edges: [{ kind:'edge', faces:[{ origin:'box', role:'box:top' }, { origin:'box', role:'box:front' }], hint:{ kind:'edge' } }], type:'equal', width:1 })
  * // AI 生成可写 CadQuery 边选择器字符串
  * const p2 = part0.chamfer({ edges: "|Z", type:'equal', width:1 })
+ * // 直接传属于目标实体的边 Shape（例如 cad.iterShapes(part0) 中取出的边，或宿主拾取的边 Shape）
+ * const allSubs = cad.iterShapes(part0)
+ * const p3 = part0.chamfer({ edges: allSubs, type:'equal', width:1 })
  * const q = meshPart.chamfer({ edges: [3], type:'equal', width:1 })
  */
 export const chamfer = defineOp({

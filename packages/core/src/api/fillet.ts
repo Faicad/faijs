@@ -23,7 +23,7 @@ import { solidToShape } from '../brep/brep-ops'
 import { filletWithRoleTable } from '../brep/face-evolution'
 import { getBrepApi } from '../brep/handle-bridge'
 import { getCurrentStmt, nameOf, setName } from '../runtime-state'
-import { fromBrep, brepOf, inputRoleTable, resolveCompoundMember, replaceCompoundMember } from '../shape'
+import { fromBrep, brepOf, inputRoleTable, isShape, resolveCompoundMember, replaceCompoundMember } from '../shape'
 import { defineOp } from '../sdk'
 import type { BrepHandle } from '../brep/engine/types'
 import type { EdgeTopoRef, ResolutionContext } from '../topology/naming'
@@ -66,15 +66,21 @@ export function assertFilletParams(
   if (edges === 'all') {
     // explicit sentinel: fillet every non-seam edge
   } else {
-    const list = typeof edges === 'string' || isSelection(edges) ? [edges] : (edges as unknown[])
-    if (typeof edges !== 'string' && !isSelection(edges) && (!Array.isArray(edges) || list.length === 0)) {
-      throw faijsError('E_FILLET_NO_EDGES', 'fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / ">Z or <Z" combination')
+    const singleForm = typeof edges === 'string' || isSelection(edges) || isShape(edges)
+    const list = singleForm ? [edges] : (edges as unknown[])
+    if (!singleForm && (!Array.isArray(edges) || list.length === 0)) {
+      throw faijsError('E_FILLET_NO_EDGES', 'fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / Edge Shape / ">Z or <Z" combination')
     }
     for (const e of list) {
     if (isSelection(e)) {
       if (e.kind !== 'edge') {
         throw faijsError('E_FILLET_BAD_EDGE_REF', `fillet requires an edge Selection (got ${e.kind})`)
       }
+      continue
+    }
+    if (isShape(e)) {
+      // Shape entries are type/ownership-checked against the target solid once the
+      // BREP kernel is available (resolveFilletEdges).
       continue
     }
     if (opts?.allowOrdinals && typeof e === 'number') {
@@ -90,7 +96,7 @@ export function assertFilletParams(
       continue
     }
     if (!e || typeof e !== 'object' || (e as { kind?: unknown }).kind !== 'edge') {
-      throw faijsError('E_FILLET_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge"')
+      throw faijsError('E_FILLET_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge" or an Edge Shape')
     }
     const faces = (e as { faces?: unknown }).faces
     if (!Array.isArray(faces) || faces.length !== 2) {
@@ -139,7 +145,9 @@ function resolveFilletEdges(
     }
     return dedupeHandles(kept, kernel)
   }
-  const list = typeof edges === 'string' || isSelection(edges) ? [edges] : (edges as unknown[])
+  const singleForm = typeof edges === 'string' || isSelection(edges) || isShape(edges)
+  const list = singleForm ? [edges] : (edges as unknown[])
+  const targetHandle = brepOf(input) as BrepHandle | undefined
   let skippedSeams = 0
   const isSeam = (h: BrepHandle): boolean => {
     const seam = isSeamEdge(h, ctx, kernel)
@@ -151,7 +159,25 @@ function resolveFilletEdges(
   }
   const out: BrepHandle[] = []
   for (const item of list) {
-    if (typeof item === 'string') {
+    if (isShape(item)) {
+      const eh = brepOf(item) as BrepHandle | undefined
+      if (eh === undefined) {
+        throw faijsError('E_FILLET_BAD_EDGE_REF', 'fillet edge Shape has no BREP handle')
+      }
+      const t = String(kernel.shapeType(eh)).toLowerCase()
+      if (t !== 'edge') {
+        throw faijsError('E_FILLET_BAD_EDGE_REF', `fillet edge entries must be Edge Shapes (got ${t || 'unknown'})`)
+      }
+      if (targetHandle === undefined) {
+        throw faijsError('E_FILLET_NO_BREP', 'fillet input is not BREP')
+      }
+      const subEdges = kernel.getSubShapes(targetHandle, 'edge') as BrepHandle[]
+      const owned = subEdges.some((se) => kernel.isSame(se, eh))
+      if (!owned) {
+        throw faijsError('E_FILLET_EDGE_NOT_ON_SOLID', 'fillet edge Shape does not belong to the target solid')
+      }
+      push(eh)
+    } else if (typeof item === 'string') {
       const hs = resolveEdgeSelection(input, item) as BrepHandle[]
       if (hs.length === 0) {
         const ctxInfo = edgeSelectionContext(input, kernel, ctx)
@@ -396,7 +422,7 @@ function adoptParentPartName(input: Shape, target: Shape): void {
  *       序号（近似拓扑 `edges` 数组下标 + 1）指认。
  * @returns Shape 圆角后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param params.edges - 参与圆角的边：显式哨兵 `'all'`（全部非 seam 边）；或 CadQuery 边选择器字符串（如 `"|Z"`、`">Z or <Z"`）及其字符串数组（如 `['>Z', '<Z']`，按 kernel.isSame 去重）；或相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物）；网格链上也可用 1 起序号。省略 `edges` 与空数组均报 `E_FILLET_NO_EDGES`（不默认全边）；零命中报 `E_SELECTOR_EMPTY` 并附边数与可用示例。type:EdgeTopoRef[]|string|string[] required:true
+ * @param params.edges - 参与圆角的边：显式哨兵 `'all'`（全部非 seam 边）；或 CadQuery 边选择器字符串（如 `"|Z"`、`">Z or <Z"`）及其字符串数组（如 `['>Z', '<Z']`，按 kernel.isSame 去重）；或相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物）；或边 `Shape`（单个或 `Shape[]`，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；网格链上也可用 1 起序号。省略 `edges` 与空数组均报 `E_FILLET_NO_EDGES`（不默认全边）；零命中报 `E_SELECTOR_EMPTY` 并附边数与可用示例。type:EdgeTopoRef[]|Shape|Shape[]|string|string[] required:true
  * @param params.radius - 圆角半径（mm，>0）。type:number required:true
  * @example
  * const p = part0.fillet({ edges: [{ kind:'edge', faces:[{ origin:'box', role:'box:top' }, { origin:'box', role:'box:front' }], hint:{ kind:'edge' } }], radius:2 })
@@ -405,6 +431,9 @@ function adoptParentPartName(input: Shape, target: Shape): void {
  * const p3 = part0.fillet({ edges: ['>Z', '<Z'], radius: 2 })
  * const p4 = part0.fillet({ edges: '>Z or <Z', radius: 2 })
  * const p5 = part0.fillet({ edges: 'all', radius: 2 })
+ * // 直接传属于目标实体的边 Shape（例如 cad.iterShapes(part0) 中取出的边，或宿主拾取的边 Shape）
+ * const allSubs = cad.iterShapes(part0)
+ * const p6 = part0.fillet({ edges: allSubs, radius: 2 })
  * const q = meshPart.fillet({ edges: [3], radius: 1 })
  */
 export const fillet = defineOp({

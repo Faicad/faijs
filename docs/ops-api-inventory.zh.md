@@ -1622,16 +1622,19 @@ boss(shape: Shape, options: BossOptions): Shape
 const p = part0.chamfer({ edges: [{ kind:'edge', faces:[{ origin:'box', role:'box:top' }, { origin:'box', role:'box:front' }], hint:{ kind:'edge' } }], type:'equal', width:1 })
 // AI 生成可写 CadQuery 边选择器字符串
 const p2 = part0.chamfer({ edges: "|Z", type:'equal', width:1 })
+// 直接传属于目标实体的边 Shape（例如 cad.iterShapes(part0) 中取出的边，或宿主拾取的边 Shape）
+const allSubs = cad.iterShapes(part0)
+const p3 = part0.chamfer({ edges: allSubs, type:'equal', width:1 })
 const q = meshPart.chamfer({ edges: [3], type:'equal', width:1 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `edges` | `EdgeTopoRef[]|string` | ✅ | — | 参与倒角的边：CadQuery 边选择器字符串（如 "|Z"，AI 生成）或相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物） |
+| `edges` | `EdgeTopoRef[]|Shape|Shape[]|string|string[]` | ✅ | — | 参与倒角的边：CadQuery 边选择器字符串（如 "|Z"，AI 生成）、相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物），或边 Shape（单个或 Shape[]，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；可混合使用 |
 | `type` | `string` | ✅ | — | 倒角类型（equal | twoDistances | distanceAngle） |
 | `width` | `number` |  | 1 | type=equal: 倒角宽度（mm） |
-| `width1` | `number` |  | — | type=twoDistances: 沿 faces[0] 侧距离（mm） |
-| `width2` | `number` |  | — | type=twoDistances: 沿 faces[1] 侧距离（mm） |
+| `width1` | `number` |  | 参考面侧。type:number | type=twoDistances: width1 对应内核参考面（由 `refFaceIndex` 按 0 起面枚举确定的相邻面）一侧的距离（mm）；EdgeTopoRef 路径对应 faces[0] 侧，显式 Shape 路径对应内核 |
+| `width2` | `number` |  | — | type=twoDistances: width2 对应另一相邻面一侧的距离（mm）；EdgeTopoRef 路径对应 faces[1] 侧 |
 | `angle` | `number` |  | — | type=distanceAngle: 与参考面夹角（弧度，(0,π/2)） |
 
 **异步**。Shape 倒角后的几何。
@@ -1952,12 +1955,15 @@ const p2 = part0.fillet({ edges: "|Z", radius: 2 })
 const p3 = part0.fillet({ edges: ['>Z', '<Z'], radius: 2 })
 const p4 = part0.fillet({ edges: '>Z or <Z', radius: 2 })
 const p5 = part0.fillet({ edges: 'all', radius: 2 })
+// 直接传属于目标实体的边 Shape（例如 cad.iterShapes(part0) 中取出的边，或宿主拾取的边 Shape）
+const allSubs = cad.iterShapes(part0)
+const p6 = part0.fillet({ edges: allSubs, radius: 2 })
 const q = meshPart.fillet({ edges: [3], radius: 1 })
 ```
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `edges` | `EdgeTopoRef[]|string|string[]` | ✅ | 全边）；零命中报 `E_SELECTOR_EMPTY` 并附边数与可用示例。type:EdgeTopoRef[]|string|string[] required:true | 参与圆角的边：显式哨兵 `'all'`（全部非 seam 边）；或 CadQuery 边选择器字符串（如 `"|Z"`、`">Z or <Z"`）及其字符串数组（如 `['>Z', '<Z']`，按 kernel.isSame 去重）；或相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物）；网格链上也可用 1 起序号。省略 `edges` 与空数组均报 `E_FILLET_NO_EDGES`（不 |
+| `edges` | `EdgeTopoRef[]|Shape|Shape[]|string|string[]` | ✅ | 全边）；零命中报 `E_SELECTOR_EMPTY` 并附边数与可用示例。type:EdgeTopoRef[]|Shape|Shape[]|string|string[] required:true | 参与圆角的边：显式哨兵 `'all'`（全部非 seam 边）；或 CadQuery 边选择器字符串（如 `"|Z"`、`">Z or <Z"`）及其字符串数组（如 `['>Z', '<Z']`，按 kernel.isSame 去重）；或相邻两面的 role 线路（EdgeTopoRef[]，UI 拾取产物）；或边 `Shape`（单个或 `Shape[]`，如 `cad.iterShapes` 取出的边，边必须属于目标实体）；网格链上也可用 1 起序号。省略 `edges` 与空数组均报 `E_FILLET_NO_EDGES`（不 |
 | `radius` | `number` | ✅ | — | 圆角半径（mm，>0） |
 
 **异步**。Shape 圆角后的几何。
