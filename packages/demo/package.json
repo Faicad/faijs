@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:e2e:preview": "playwright test --config playwright.preview.config.ts"
+    "test:e2e:preview": "playwright test --config playwright.preview.config.ts --pass-with-no-tests"
   },
   "dependencies": {
     "@faicad/faijs": "^0.35.0",

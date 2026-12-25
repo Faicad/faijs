@@ -35,6 +35,9 @@ jobs:
           # Stability tests (T3) spawn 160 child processes with 120s timeout each
           # (~336 min total) — only run in nightly profile, not merge-queue.
           FAI_CQ_GEARS_SKIP_STABILITY: '1'
+          # GitHub-hosted runners have network access: enable the CDN preview e2e
+          # spec instead of silently skipping it in merge-queue.
+          FAICAD_E2E_CDN: '1'
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             node scripts/ci.mjs --profile=pr-fast

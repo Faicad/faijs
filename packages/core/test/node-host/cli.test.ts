@@ -914,7 +914,8 @@ describe('cliRun: assembly STEP export preserves member names', () => {
     const { initOcctWasm, importAssemblyFromStep, collectLeafParts, releaseAssemblyTree } = await import('@faicad/faijs')
     const kernel = await initOcctWasm()
     const buf = readFileSync(outPath)
-    const nodes = await importAssemblyFromStep(buf.buffer as ArrayBuffer)
+    const arrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
+    const nodes = await importAssemblyFromStep(arrayBuffer)
     try {
       const leaves = collectLeafParts(nodes).filter((n) => n.shapeHandle !== null)
       const names = leaves.map((l) => l.name).sort()
@@ -950,7 +951,8 @@ describe('cliRun: assembly do_assemble with explicit short memberNames', () => {
     const { initOcctWasm, importAssemblyFromStep, collectLeafParts, releaseAssemblyTree } = await import('@faicad/faijs')
     const kernel = await initOcctWasm()
     const buf = readFileSync(outPath)
-    const nodes = await importAssemblyFromStep(buf.buffer as ArrayBuffer)
+    const arrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
+    const nodes = await importAssemblyFromStep(arrayBuffer)
     try {
       const leaves = collectLeafParts(nodes).filter((n) => n.shapeHandle !== null)
       const names = leaves.map((l) => l.name).sort()
