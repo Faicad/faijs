@@ -1294,9 +1294,11 @@ function printBucketReport(data: SkillDocData): void {
 function main(): void {
   const args = process.argv.slice(2)
 
+  // Never call process.exit() after writing the reference: when stdout is a pipe
+  // (CI / spawnSync consumers), large async writes are truncated on exit.
   if (args.includes('--print') || args.length === 0) {
     printBucketReport(collectSkillDocData())
-    process.exit(0)
+    return
   }
 
   const emitIdx = args.indexOf('--emit')
@@ -1304,23 +1306,24 @@ function main(): void {
     const target = args[emitIdx + 1]
     if (target === 'brepkit') {
       console.log(generateApiReference('brepkit'))
-      process.exit(0)
+      return
     }
     if (target === 'occt') {
       console.log(generateApiReference('occt'))
-      process.exit(0)
+      return
     }
     if (target === 'all') {
       // 人工查看用：两份手册连续输出（消费方必须用单内核 --emit，勿解析 all）。
       console.log(generateApiReference('brepkit'))
       console.log('')
       console.log(generateApiReference('occt'))
-      process.exit(0)
+      return
     }
     console.error('gen-skill-docs: unknown --emit target (expected brepkit | occt | all)')
-    process.exit(1)
+    process.exitCode = 1
+    return
   }
 
   console.error(`gen-skill-docs: unknown option(s): ${args.join(' ')} (use --emit <brepkit|occt|all> or --print)`)
-  process.exit(1)
+  process.exitCode = 1
 }

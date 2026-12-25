@@ -19,6 +19,8 @@
  *      （ai-gateway sync 的 KERNEL_BANNER_MARKER 守卫依赖，防拷反）。
  *   5. 确定性：同一次调用输出逐字节稳定。
  */
+import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { collectSkillDocData, generateApiReference } from '../../../../scripts/gen-skill-docs'
@@ -164,5 +166,18 @@ describe('generateApiReference', () => {
     const doc = generateApiReference('occt')
     expect(doc).toMatch(/- `params\.screwPitchCustom`: /)
     expect(doc).toMatch(/- `params\.handedness`: /)
+  })
+
+  it('CLI stdout 管道输出完整：大篇幅参考不得被 process.exit 截断（守卫读管道）', () => {
+    const root = resolve(import.meta.dirname, '../../../..')
+    const run = spawnSync(
+      process.execPath,
+      [resolve(root, 'node_modules/tsx/dist/cli.mjs'), resolve(root, 'scripts/gen-skill-docs.ts'), '--emit', 'occt'],
+      { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+    )
+    expect(run.status, run.stderr).toBe(0)
+    const out = run.stdout ?? ''
+    expect(out).toContain('### `createSketch(')
+    expect(out.trimEnd()).toBe(generateApiReference('occt').trimEnd())
   })
 })
