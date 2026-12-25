@@ -121,4 +121,27 @@ describe('WP1: cone two-argument normalization', () => {
     expect(roster[0]?.volume).toBeCloseTo(Math.PI * 9 * 5, 1)
     expect((r.infoEntries ?? []).some((e) => e.code === 'I_CONE_TWO_ARG')).toBe(true)
   }, 120000)
+
+  it('cone(5, 5, 10) with equal positive radii builds the cylinder solid', async () => {
+    // GOTCHA (two-value pin): OCCT makeCone rejects "two identic radii";
+    // the op normalizes radiusBottom === radiusTop to the cylinder primitive.
+    const r = await run(`const c = cad.cone(5 * MM, 5 * MM, 10 * MM)`)
+    expect(r.failedAt).toBeUndefined()
+    const roster = measureTerminals({
+      terminals: r.terminals ?? [],
+      outputs: r.outputs as ReadonlyMap<string, { positions?: Float32Array }>,
+      brepSolids: r.brepSolids,
+    })
+    expect(roster[0]?.volume).toBeCloseTo(Math.PI * 25 * 10, 1)
+    expect(formatMeasurementRoster(roster)).toContain('/W=ok/BV=ok')
+  }, 120000)
+
+  it('cone(0, 0, 10) reports E_PRIMITIVE_DEGENERATE with both radii are zero', async () => {
+    // GOTCHA (two-value pin): previously reported
+    // `E_ARG_NOT_POSITIVE: cone.radiusBottom must be > 0, got 0` without
+    // naming the degenerate two-zero-radii cause.
+    const r = await run(`const c = cad.cone(0, 0, 10 * MM)`)
+    expect(r.failedAt?.message).toContain('E_PRIMITIVE_DEGENERATE')
+    expect(r.failedAt?.message).toContain('both radii are zero')
+  }, 120000)
 })

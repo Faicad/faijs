@@ -15,6 +15,7 @@
 
 import { describe, it, expect, beforeAll } from 'vitest'
 import { readFileSync, existsSync, rmSync, mkdirSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -960,4 +961,41 @@ describe.skip('cliRun: assembly do_assemble with explicit short memberNames', ()
       releaseAssemblyTree(kernel, nodes)
     }
   }, 60000)
+})
+
+describe('cliMain check: single line number and stage prefix (WP3.2)', () => {
+  const CLI_SCRIPT = fileURLToPath(new URL('../../scripts/faijs-cli.ts', import.meta.url))
+
+  function checkStderr(code: string, name: string): string {
+    const file = resolve(TMP_DIR, name)
+    writeFileSync(file, code)
+    const r = spawnSync(process.execPath, ['--import', 'tsx', CLI_SCRIPT, 'check', file], {
+      encoding: 'utf8',
+      timeout: 60000,
+    })
+    expect(r.error).toBeUndefined()
+    return r.stderr ?? ''
+  }
+
+  it('parse error prints "[parser] line N: ..." once, without "[parse] [parser]" or trailing "(line N)"', () => {
+    // GOTCHA (two-value pin): before the fix the CLI printed
+    // `  [parse] [parser] line 1: contour 0 segment 0 (arc) missing required field(s) ... (line 1)`
+    const code = `const sk = cad.profile({ contours: [{ segments: [
+  { kind: 'arc', x1: 40, y1: 0, x2: 0, y2: 0, cx: 20, cy: 0, clockwise: false },
+] }] })`
+    const stderr = checkStderr(code, 'wp3-2-parse-line.faijs')
+    expect(stderr).toContain('[parser] line 1:')
+    expect(stderr).toContain('missing required field(s)')
+    expect(stderr).not.toContain('[parse] [parser]')
+    expect(stderr).not.toMatch(/required: cx, cy, radius, startAngle, endAngle, ccw, optional: x1, y1, x2, y2 \(line 1\)/)
+    expect(stderr).toContain("hint: 'clockwise' was replaced by boolean 'ccw'")
+  }, 90000)
+
+  it('non-parse stage errors keep their stage tag', () => {
+    // Regression guard: the dedup must not strip stage tags from non-ParseError errors.
+    const code = `const b = cad.box(10, 10, 10)\nconst c = cad.nonexistentOp(b)`
+    const stderr = checkStderr(code, 'wp3-2-symbol-line.faijs')
+    expect(stderr).toContain('  [symbol] unknown op: cad.nonexistentOp')
+    expect(stderr).not.toContain('[parse] [parser]')
+  }, 90000)
 })

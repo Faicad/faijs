@@ -2111,8 +2111,17 @@ export async function cliMain(
     } else {
       process.stderr.write(`✗ ${filePath}: ${result.errors.length} error(s)\n`)
       for (const err of result.errors) {
-        const loc = err.line ? ` (line ${err.line})` : err.stmtId ? ` (stmt: ${err.stmtId})` : ''
-        process.stderr.write(`  [${err.stage}] ${err.message}${loc}\n`)
+        // ParseError.message already carries `[parser] line N: `; do not stack
+        // `[parse]` in front of it or append a second `(line N)` at the end.
+        const parserPrefix = err.line !== undefined ? `[parser] line ${err.line}: ` : undefined
+        const hasParserPrefix = parserPrefix !== undefined && err.message.startsWith(parserPrefix)
+        const stagePrefix = hasParserPrefix ? '' : `[${err.stage}] `
+        const lineAlreadyShown = err.line !== undefined
+          && (hasParserPrefix || err.message.includes(` (line ${err.line})`))
+        const loc = err.line
+          ? (lineAlreadyShown ? '' : ` (line ${err.line})`)
+          : err.stmtId ? ` (stmt: ${err.stmtId})` : ''
+        process.stderr.write(`  ${stagePrefix}${err.message}${loc}\n`)
         if (err.hint) {
           for (const hintLine of err.hint.split('\n')) process.stderr.write(`    hint: ${hintLine}\n`)
         }

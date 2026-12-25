@@ -238,6 +238,13 @@ export function assertConeParams(params: Record<string, unknown>): void {
       'cone now uses `cone(bottomRadius, topRadius, height, { pnt?, segments? })`.',
     )
   }
+  if (params.radiusBottom === 0 && params.radiusTop === 0) {
+    throw new FaijsError('E_PRIMITIVE_DEGENERATE',
+      '[faijs/args] cone: both radii are zero (radiusBottom=0, radiusTop=0); ' +
+      'the shape degenerates to a line segment with no solid volume. ' +
+      'Pass a positive radiusBottom (radiusTop may be 0 for a pointed cone).',
+    )
+  }
   assertPositiveNumber(params.radiusBottom, 'cone.radiusBottom')
   assertNonNegativeNumber(params.radiusTop, 'cone.radiusTop')
   assertPositiveNumber(params.height, 'cone.height')
