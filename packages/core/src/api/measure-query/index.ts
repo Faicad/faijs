@@ -317,7 +317,13 @@ export function uvFromPoint(face: Shape, point: Vec3): { u: number; v: number } 
  */
 export function vertexPosition(vertex: Shape): Vec3 {
   assertEngineFor('vertexPosition', ['occt'])
-  return fromNativeVec3(getOcctKernel().vertexPosition(occtHandleOf(vertex, 'vertexPosition') as never))
+  const handle = occtHandleOf(vertex, 'vertexPosition') as never
+  const kernel = getOcctKernel()
+  const t = String(kernel.getShapeType(handle)).toLowerCase()
+  if (t !== 'vertex') {
+    throw faijsError('E_VERTEXPOSITION_NOT_VERTEX', `vertexPosition expects a vertex shape (got ${t})`)
+  }
+  return fromNativeVec3(kernel.vertexPosition(handle))
 }
 
 /**
@@ -360,8 +366,36 @@ export function subShapeCount(shape: Shape, type: SubShapeType): number {
  */
 export function iterShapes(shape: Shape): Shape[] {
   assertEngineFor('iterShapes', ['occt'])
-  const handles = getOcctKernel().iterShapes(occtHandleOf(shape, 'iterShapes') as never)
-  return (handles as unknown as BrepHandle[]).map(adopt)
+  const kernel = getOcctKernel()
+  const root = occtHandleOf(shape, 'iterShapes') as never
+  // occt-wasm `iterShapes` 只返回**直接子形状**（一层）。faijs 契约是递归展平
+  // 全部子形状（TopExp_Explorer 语义，前序：solid → shell → face → wire → edge →
+  // vertex），子形状共享时按 isSame 去重（hashCode 分桶降低 O(n²) 开销）。
+  const handles: BrepHandle[] = []
+  const buckets = new Map<number, BrepHandle[]>()
+  const seen = (h: BrepHandle): boolean => {
+    const hash = kernel.hashCode(h as never, 0x7fffffff)
+    const bucket = buckets.get(hash)
+    if (bucket) {
+      for (const s of bucket) {
+        if (kernel.isSame(s as never, h as never)) return true
+      }
+      bucket.push(h)
+    } else {
+      buckets.set(hash, [h])
+    }
+    return false
+  }
+  const visit = (h: BrepHandle): void => {
+    const children = (kernel.iterShapes(h as never) as unknown as BrepHandle[] | undefined) ?? []
+    for (const child of children) {
+      if (seen(child)) continue
+      handles.push(child)
+      visit(child)
+    }
+  }
+  visit(root as BrepHandle)
+  return handles.map(adopt)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

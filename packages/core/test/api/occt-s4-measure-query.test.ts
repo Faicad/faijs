@@ -43,6 +43,7 @@ import {
   uvFromPoint, vertexPosition, subShapeCount, iterShapes,
   liftCurve2d, commonCells,
 } from '../../src/api/measure-query'
+import { getOcctKernel } from '../../src/occt-kernel/occtKernel'
 let backends: Backends
 let box: Shape, boxShifted: Shape, boxOverlap: Shape
 let vertex: Shape, edgeXY: Shape, squareWire: Shape, squareFace: Shape
@@ -188,11 +189,31 @@ describe('S4 测量查询族 — occt 正例', () => {
     expect(subShapeCount(box, 'solid')).toBe(1)
   })
 
-  it('A11. iterShapes：返回 Shape[]（非空，每项有 brep 槽）', () => {
+  it('A11. iterShapes：递归展平全部子形状（每项有 brep 槽），box = shell1/face6/wire6/edge12/vertex8', () => {
     const subs = iterShapes(box)
     expect(Array.isArray(subs)).toBe(true)
-    expect(subs.length).toBeGreaterThan(0)
     for (const s of subs) expect(brepOf(s)).toBeDefined()
+    const counts: Record<string, number> = {}
+    const stOf = (s: Shape): string => String(getOcctKernel().getShapeType(brepOf(s) as never))
+    for (const s of subs) counts[stOf(s)] = (counts[stOf(s)] ?? 0) + 1
+    expect(counts).toEqual({ shell: 1, face: 6, wire: 6, edge: 12, vertex: 8 })
+    // 递归展平去重后 box 共 33 个子形状，根 solid 的直接子 shell 排在最前
+    expect(subs.length).toBe(33)
+    expect(stOf(subs[0])).toBe('shell')
+  })
+
+  it('A11b. iterShapes 的顶点可用 vertexPosition 取坐标；非顶点输入报 E_VERTEXPOSITION_NOT_VERTEX', () => {
+    const subs = iterShapes(box)
+    const verts = subs.filter((s) => String(getOcctKernel().getShapeType(brepOf(s) as never)) === 'vertex')
+    expect(verts.length).toBe(8)
+    const got: Array<[number, number, number]> = verts.map((v) => vertexPosition(v))
+    for (const p of got) {
+      // 每个角点都是 {0,10}^3 的组合
+      for (const x of p) expect([0, 10]).toContain(x)
+    }
+    const keys = new Set(got.map((p) => p.join(',')))
+    expect(keys.size).toBe(8)
+    expect(() => vertexPosition(box)).toThrow(/E_VERTEXPOSITION_NOT_VERTEX/)
   })
 
   it('A12. liftCurve2d：2D 点集 → z=0 平面 wire（kind 为 curve），端点精确落在首末点上', async () => {
