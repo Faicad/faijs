@@ -62,6 +62,7 @@ function svgExtrudeBrep(params: Record<string, unknown>, svgText: string): Shape
  * @async true
  * @qual warn
  * @name svgExtrude
+ * @deprecated 已废弃（编辑器兼容创建器，待删除）：请优先改用 `cad.profile` + `cad.extrude`。`../3d_editor` 迁移完即可删除。
  * @note SVG 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份 XML 内联拷贝。自然尺寸（viewBox）与缩放已显式成参数（mesh/BREP 两条路径都解析 viewBox 并传递 naturalWidth/naturalHeight），尺寸语义不再依赖两套实现各自推导。
  * @returns Shape SVG 挤出几何，生成独立零件。
  * @param params.svg - SVG 内容：资产 key（推荐）或整份 SVG 文本（兼容）。type:string required:true

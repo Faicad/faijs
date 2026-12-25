@@ -651,7 +651,7 @@ export function drillBrepPath(
  * @async true
  * @qual ok
  * @name fai_drill
- * @deprecated **`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：`fai_` 前缀 op 为编辑器应用提供，不属 faijs 平台面，但**不是废弃项**——它服务真实负载（3d_editor 38 个文件在用）。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+ * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 `cad.drill`（支持 `upTo` 到面/基准面截断）。`../3d_editor` 迁移完即可删除。
  * @note 键名以本表为准：`type: 'through'|'blind'` 与 `direction` 为向量的旧素材是无效写法——孔型由 `depth`（0=通孔）推导，`direction` 是 'normal'|'x'|'y'|'z' 枚举。
  * @returns Shape 钻孔后的几何（`tapped` / `screw` 会附带 `PmiThreadHole` 标注）。
  * @param input - 目标几何。type:Shape required:true

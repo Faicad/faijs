@@ -116,6 +116,24 @@ describe('cad.profile 登记平面法向提示', () => {
     expect(bboxOf(moved).xmin).toBeCloseTo(100, 6)
   })
 
+  it('place 让提示共变：平移不变、四元数旋转共变（平台替代 transform）', async () => {
+    const movedResult = await exec(`
+      const part0 = cad.profile({ contours: ${JSON.stringify([square()])}, plane: 'XZ' })
+      const part1 = cad.place(part0, { position: [100, 0, 0] })
+    `)
+    expect(planeNormalOf(output(movedResult, 'part1'))).toEqual([0, -1, 0])
+
+    // 绕 Z 轴 +90°：XZ 平面法向 (0,-1,0) → (1,0,0)
+    const rotatedResult = await exec(`
+      const part0 = cad.profile({ contours: ${JSON.stringify([square()])}, plane: 'XZ' })
+      const part1 = cad.place(part0, { rotation: [0, 0, Math.sin(Math.PI/4), Math.cos(Math.PI/4)] })
+    `)
+    const hint = planeNormalOf(output(rotatedResult, 'part1'))!
+    expect(hint[0]).toBeCloseTo(1, 9)
+    expect(hint[1]).toBeCloseTo(0, 9)
+    expect(hint[2]).toBeCloseTo(0, 9)
+  })
+
   it('没有登记提示的形状读口返回 undefined（box 不是按已知平面构的面）', async () => {
     const result = await exec(`const part0 = cad.box(10, 10, 10, { pnt: [0, 0, 0] })`)
     expect(planeNormalOf(output(result, 'part0'))).toBeUndefined()

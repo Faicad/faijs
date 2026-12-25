@@ -609,7 +609,7 @@ function renderDoc(locale: 'en' | 'zh'): string {
   lines.push('> - ❌ = 接口错误，**禁止使用**，等重做')
   lines.push('> - 🚫 = **已废弃（deprecated）**，勿在新代码中使用')
   lines.push('>')
-  lines.push('> 🚫 标记的 op 是 `../3d_editor` 项目特有的操作，不属于 faijs 平台面；将来会迁往该项目并从 faijs 删除。')
+  lines.push('> 🚫 标记的 op 已**废弃（deprecated）**，新代码禁用，且**不参与任何对拍矩阵**：平台旧名（如 `surface` / `translate` 等）已有替代 op，按说明迁移；编辑器兼容项（`fai_*` / `copy` / `text` / `svgExtrude` / `dxfExtrude` 等）待 `../3d_editor` 迁移完成后从 faijs 删除。保留的编辑器 op 不标 🚫（如 `fai_drill_tapper` / `group` / `assembly` / `load`）。')
   lines.push('>')
   lines.push('> 相关文档：`docs/language-design.md`（语言与执行契约）、`docs/api-contract.md`（语句层内部契约）。')
   lines.push('')
@@ -780,7 +780,7 @@ function renderDoc(locale: 'en' | 'zh'): string {
   const errNames = CHAPTERS.filter((c) => c.qual === 'error').map((c) => c.name)
   if (errNames.length) lines.push('禁止: ' + errNames.join('、'))
   const depNames = CHAPTERS.filter((c) => c.deprecated).map((c) => c.name)
-  if (depNames.length) lines.push('废弃（勿用，`fai_` 前缀 / ../3d_editor 特有，将迁出）: ' + depNames.join('、'))
+  if (depNames.length) lines.push('废弃（勿用，新代码禁用，不参与对拍）: ' + depNames.join('、'))
   lines.push('```')
   lines.push('')
 

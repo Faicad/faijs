@@ -99,6 +99,7 @@ function textParamsOf(inputOrParams: unknown, maybeParams?: Record<string, unkno
  * @async true
  * @qual warn
  * @name text
+ * @deprecated 已废弃（编辑器兼容创建器，待删除）：请优先改用 `cad.profile` + `cad.extrude`。`../3d_editor` 迁移完即可删除。
  * @returns Shape 文字几何，生成独立零件。
  * @param maybeParams - 兼容形态的补充参数（正常不传）。type:Record<string, unknown> required:false
  * @param inputOrParams.text - 要生成的文字。type:string required:true

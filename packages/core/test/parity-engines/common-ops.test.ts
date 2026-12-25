@@ -10,15 +10,22 @@
  * 已知内核表示差异必须在用例 allowed 里逐项声明「OCCT 值 / smlib 值 / 原因」，
  * 不允许用放宽容差掩盖；新增未声明差异会直接变红。
  *
- * 覆盖范围（第二轮扩展至 42 例，涉及 46 个 common cad op）：
+ * 覆盖范围（2026-12-25 去除废弃 op 后：42 例，涉及 40 个 common cad op）：
  * 基础体 box/cylinder/cone/sphere/torus/wedge/makeBaseBox；布尔 union/subtract/intersect/cut/fuse；
- * 修饰 fillet/shell/drill/pocket/boss/fai_drill；阵列 linearPattern/circularPattern/gridPattern/rectangularPattern/pattern；
- * 变换 mirror/mirrorJoin/translate/rotate/rotate_euler/scale/scale3d/place/alignTo/applyMatrix/clone/copy/compound；
+ * 修饰 fillet/shell/drill/pocket/boss；阵列 linearPattern/circularPattern/gridPattern/rectangularPattern/pattern；
+ * 变换 mirror/mirrorJoin/rotate/place/alignTo/applyMatrix/clone/compound；
  * 扫描 extrude/revolve/loft/sweep；分割 splitByPlane。所有 op 均以 CAD_KERNEL_MAP 的 `common` 标签为准校验。
+ *
+ * 硬规则：所有 deprecated API 一律不进入本对拍矩阵（`defineOp.deprecated` 或
+ * `DEPRECATED_OP_NAMES` 命中即失败）。`translate`/`rotate_euler`/`scale`/`scale3d`/`copy`/`fai_drill`
+ * 已移除，其平台替代能力分别由 `place` / `applyMatrix` / `clone` / `drill` 承担。
  */
 
 import { describe, expect, it } from 'vitest'
 import { cadKernelOf } from '../../src/api/cad-kernel-map'
+import { dualOpMetaOf } from '../../src/define-op'
+import { isDeprecatedOpName } from '../../src/deprecated-op-names'
+import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import {
   parityTolerance,
   runScriptOnEngine,
@@ -59,8 +66,8 @@ const SQ_B = `cad.wire([[-6,-4,8],[6,-4,8],[6,4,8],[-6,4,8]], { closed: true })`
 const CASES: readonly ParityCase[] = [
   {
     id: 'box 非对称 + 远离原点平移',
-    ops: ['box', 'translate'],
-    script: `let a = cad.box(10, 20, 30, { pnt: [${NON_ORIGIN_SHIFT.x}, ${NON_ORIGIN_SHIFT.y}, ${NON_ORIGIN_SHIFT.z}] })\nlet part = cad.translate(a, [1,2,3])\npart.keep()`,
+    ops: ['box', 'place'],
+    script: `let a = cad.box(10, 20, 30, { pnt: [${NON_ORIGIN_SHIFT.x}, ${NON_ORIGIN_SHIFT.y}, ${NON_ORIGIN_SHIFT.z}] })\nlet part = cad.place(a, { position: [1,2,3] })\npart.keep()`,
   },
   {
     id: 'cylinder',
@@ -235,15 +242,6 @@ const CASES: readonly ParityCase[] = [
     ],
   },
   {
-    id: 'translate 非对称偏移',
-    ops: ['translate'],
-    script: [
-      'let a = cad.box(8, 12, 10)',
-      'let part = cad.translate(a, { offset: [5, -3, 7] })',
-      'part.keep()',
-    ].join('\n'),
-  },
-  {
     id: 'rotate 非直角',
     ops: ['rotate'],
     script: [
@@ -253,20 +251,20 @@ const CASES: readonly ParityCase[] = [
     ].join('\n'),
   },
   {
-    id: 'scale 非原点中心',
-    ops: ['scale'],
+    id: 'applyMatrix 非原点中心等比缩放',
+    ops: ['applyMatrix', 'box'],
     script: [
       'let a = cad.box(8, 12, 10, { pnt: [1,2,3] })',
-      'let part = cad.scale(a, { factor: 2, center: [1,0,0] })',
+      'let part = cad.applyMatrix(a, [[2,0,0,-1],[0,2,0,0],[0,0,2,0],[0,0,0,1]])',
       'part.keep()',
     ].join('\n'),
   },
   {
-    id: 'scale3d 各向异性',
-    ops: ['scale3d'],
+    id: 'applyMatrix 各向异性三轴缩放',
+    ops: ['applyMatrix', 'box'],
     script: [
       'let a = cad.box(8, 12, 10, { pnt: [1,2,3] })',
-      'let part = cad.scale3d(a, [2, 1.5, 0.5])',
+      'let part = cad.applyMatrix(a, [[2,0,0,0],[0,1.5,0,0],[0,0,0.5,0],[0,0,0,1]])',
       'part.keep()',
     ].join('\n'),
   },
@@ -362,15 +360,6 @@ const CASES: readonly ParityCase[] = [
     ].join('\n'),
   },
   {
-    id: 'copy 复制',
-    ops: ['copy', 'box'],
-    script: [
-      'let a = cad.box(10, 20, 30)',
-      'let part = cad.copy(a)',
-      'part.keep()',
-    ].join('\n'),
-  },
-  {
     id: 'cut 同义切除',
     ops: ['cut', 'box'],
     script: [
@@ -444,11 +433,11 @@ const CASES: readonly ParityCase[] = [
     ],
   },
   {
-    id: 'rotate_euler 绕 Z 0.6rad',
-    ops: ['rotate_euler', 'box'],
+    id: 'place 四元数绕 Y 旋转 + 平移',
+    ops: ['place', 'box'],
     script: [
       'let a = cad.box(8, 12, 10, { pnt: [1,2,3] })',
-      'let part = cad.rotate_euler(a, { angles: [0, 0, 0.6] })',
+      'let part = cad.place(a, { rotation: [0, Math.sin(0.3), 0, Math.cos(0.3)], position: [1,2,3] })',
       'part.keep()',
     ].join('\n'),
   },
@@ -471,16 +460,7 @@ const CASES: readonly ParityCase[] = [
       'part.keep()',
     ].join('\n'),
   },
-  {
-    id: 'fai_drill 简单盲孔',
-    ops: ['fai_drill', 'box'],
-    script: [
-      'let p0 = cad.box(20, 20, 10)',
-      "let part = cad.fai_drill(p0, { diameter: 4, depth: 5, position: [10, 10, 10], direction: 'normal', faceNormal: [0, 0, 1], holeType: 'simple' })",
-      'part.keep()',
-    ].join('\n'),
-  },
-]
+  ]
 
 function allowedFor(c: ParityCase, field: ParityCountField): AllowedFieldDifference | undefined {
   return c.allowed?.find((d) => d.field === field)
@@ -496,6 +476,7 @@ function assertCount(field: ParityCountField, occt: EngineMetrics, smlib: Engine
 }
 
 const COVERED_OPS = [...new Set(CASES.flatMap((c) => c.ops))].sort()
+const cadNamespace = createApiNamespaceWithEditorOps() as Record<string, unknown>
 
 describe('P2-2 常见几何 op 覆盖台账（以 CAD_KERNEL_MAP 为单一事实源）', () => {
   it('所有被对拍脚本触达的 op 均标记为 common（partial 另见 partial-ops.test.ts）', () => {
@@ -504,7 +485,16 @@ describe('P2-2 常见几何 op 覆盖台账（以 CAD_KERNEL_MAP 为单一事实
       expect(entry, `cad.${op} 不在 CAD_KERNEL_MAP`).toBeDefined()
       expect(entry!.kernel, `cad.${op} 应为 common 才能进入双引擎对拍`).toBe('common')
     }
-    expect(COVERED_OPS.length).toBeGreaterThanOrEqual(46)
+    expect(COVERED_OPS.length).toBeGreaterThanOrEqual(40)
+  })
+
+  it('deprecated API 一律不进入双引擎对拍', () => {
+    const deprecatedCovered = COVERED_OPS.filter((op) => {
+      if (isDeprecatedOpName(op)) return true
+      const fn = cadNamespace[op]
+      return typeof fn === 'function' && dualOpMetaOf(fn)?.deprecated !== undefined
+    })
+    expect(deprecatedCovered, '以下 deprecated op 不应出现在 common 对拍矩阵中').toEqual([])
   })
 })
 

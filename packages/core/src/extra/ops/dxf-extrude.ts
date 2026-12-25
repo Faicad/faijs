@@ -64,6 +64,7 @@ function dxfExtrudeBrep(params: Record<string, unknown>, dxfText: string): Shape
  * @async true
  * @qual warn
  * @name dxfExtrude
+ * @deprecated 已废弃（编辑器兼容创建器，待删除）：请优先改用 `cad.profile` + `cad.extrude`。`../3d_editor` 迁移完即可删除。
  * @note DXF 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份文件内联拷贝。轮廓解析用本仓自带的 ASCII DXF 解析器（LINE/CIRCLE/ARC/LWPOLYLINE/POLYLINE + bulge 圆弧 + INSERT 展开），不引入任何第三方 DXF 库；尺寸语义由调用方给 `targetLongSide` 长边归一（DXF 图纸单位不可信，不读 $INSUNITS）。
  * @returns Shape DXF 挤出几何，生成独立零件。
  * @param params.dxf - DXF 内容：资产 key（推荐）或整份 DXF 文本（兼容）。type:string required:true

@@ -24,8 +24,9 @@
  * 看向祖先的坐标系），每上一级 `M ← M ∘ T_父`。写在祖先语句名下的标注用 `M`
  * 重映射，写在当前语句名下的用 `I`。
  *
- * 只有变换类 op 会登记 `T`（`translate` / `rotate_euler` / `scale` / `scale3d`，
- * 见 `api/transform.ts` 的 `pmiRemap` 声明）。其余 op 不登记 = `T = I`，链上
+ * 只有变换类 op 会登记 `T`（平台 `place` / `mirror`；兼容期 `translate` / `rotate_euler` /
+ * `scale` / `scale3d`，见 `api/transform.ts` 与 `api/place.ts` 的 `pmiRemap` 声明；
+ * `applyMatrix` 当前尚未登记）。其余 op 不登记 = `T = I`，链上
  * 自然是"坐标不动"。`subtract` / `union` 这类布尔 op 虽然会动面，但**不动坐标系**
  * ——它们不登记，正是这个原因。
  *

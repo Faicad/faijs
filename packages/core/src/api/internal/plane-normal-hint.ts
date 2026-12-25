@@ -15,7 +15,7 @@
  *
  * @module
  */
-import { Mat4, Euler } from '../../math3d'
+import { Mat4, Euler, Quat } from '../../math3d'
 import type { Vec3 } from '../../shape/types'
 
 /** 3×4 行主序矩阵的线性部分作用于向量（列向量约定 p' = M·p）。 */
@@ -47,6 +47,23 @@ export function rotateHintEuler(n: readonly number[], anglesRad: readonly number
   const e = new Euler(anglesRad[0], anglesRad[1], anglesRad[2])
   const m = new Mat4().makeRotationFromEuler(e)
   const el = m.elements // column-major
+  return applyLinear3(n, [
+    el[0], el[4], el[8], 0,
+    el[1], el[5], el[9], 0,
+    el[2], el[6], el[10], 0,
+  ])
+}
+
+/**
+ * 四元数旋转（与 `place` 同源）：与几何同一旋转矩阵。
+ *
+ * @param n - 输入方向。
+ * @param q - 四元数 `[x, y, z, w]`。
+ * @returns 旋转后的单位方向或 undefined。
+ */
+export function rotateHintQuat(n: readonly number[], q: readonly number[]): Vec3 | undefined {
+  const m = new Mat4().makeRotationFromQuaternion(new Quat(q[0], q[1], q[2], q[3]))
+  const el = m.elements
   return applyLinear3(n, [
     el[0], el[4], el[8], 0,
     el[1], el[5], el[9], 0,

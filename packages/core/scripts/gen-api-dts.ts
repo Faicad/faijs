@@ -44,22 +44,6 @@ interface ApiEntry {
   overloads?: string[]
 }
 
-/**
- * `../3d_editor` 项目特有的**编辑器交互** op（transform 家族）的说明。它们的形态
- * 服务编辑器——画布显示、拖拽、时间线语句——而非几何语义，因此不属于 faijs 平台面。
- *
- * ⚠️ 措辞于 2026-09-22 校正（D8）：它们**不是废弃项**。
- *
- * D1（2026-09-23 扩展库拆分，选项 C）：transform 家族留 core（`translate` 是通用
- * 几何变换，且是小程序端唯一在用的 transform op）。
- *
- * 2026-10-13 merge：编辑器 op（`fai_*` / `group` / `assembly` / `copy` / `load`）与
- * svg/文字创建 op（`text` / `svgExtrude`）已并入 core（`src/extra/ops/**`），
- * 成为内置 `cad` 面的一部分；但它们不在本脚本的扫描目录（`src/api/**`）内，
- * 故仍不出现在本文件生成的 CadAPI 里。
- */
-const EDITOR_OWNED_DEPRECATED =
-  '**`../3d_editor` 消费面**：该 op 为编辑器应用提供（编辑器交互模型：画布显示 / 拖拽 / 时间线语句 / 结构分组），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。'
 
 const API_ENTRIES: Record<string, ApiEntry> = {
   // ── 创建类 ──
@@ -131,32 +115,32 @@ const API_ENTRIES: Record<string, ApiEntry> = {
     note: 'usage: cad.import_step({path}) — platform STEP file import via host resolveFile (OCCT reader; non-solid allowed, C6)',
   },
 
-  // ── 变换类（DEPRECATED: ../3d_editor 编辑器交互 op） ──
+  // ── 变换类（DEPRECATED: 旧编辑器 transform；platform 用 place / rotate / applyMatrix） ──
   translate: {
     inputs: 1,
     params: '{ offset: [number, number, number] }',
     returns: 'Shape',
-    deprecated: EDITOR_OWNED_DEPRECATED,
+    deprecated: '已废弃（编辑器兼容 op，待删除）：请改用 cad.place(shape, { position }) 或 cad.applyMatrix。',
   },
   rotate_euler: {
     inputs: 1,
     params: '{ angles: [number, number, number]; pivot?: [number, number, number] }',
     returns: 'Shape',
-    deprecated: EDITOR_OWNED_DEPRECATED,
+    deprecated: '已废弃（编辑器兼容 op，待删除）：请改用 cad.rotate 分轴组合，或 cad.applyMatrix 合成旋转矩阵（含 pivot）。',
   },
   scale: {
     inputs: 1,
     args: 'shape: Shape, factor: number, options?: { center?: [number, number, number] }',
     params: 'never',
     returns: 'Shape',
-    deprecated: EDITOR_OWNED_DEPRECATED,
+    deprecated: '已废弃（编辑器兼容 op，待删除）：请改用 cad.applyMatrix 传入等比缩放矩阵（含 center 平移合成）。',
   },
   scale3d: {
     inputs: 1,
     args: 'shape: Shape, factor: [number, number, number], options?: { center?: [number, number, number] }',
     params: 'never',
     returns: 'Shape',
-    deprecated: EDITOR_OWNED_DEPRECATED,
+    deprecated: '已废弃（编辑器兼容 op，待删除）：请改用 cad.applyMatrix 传入三轴缩放矩阵（含 center 平移合成）。',
   },
   place: {
     inputs: 1,

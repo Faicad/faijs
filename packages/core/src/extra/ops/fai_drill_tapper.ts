@@ -145,7 +145,7 @@ function normalizeTapperParams(
  * @async false
  * @qual ok
  * @name fai_drill_tapper
- * @deprecated **`../3d_editor` 消费面**：`fai_` 前缀 op 为编辑器应用提供，不属 faijs 平台面，但**不是废弃项**。**变更其 API 形态必须同步更新 `../3d_editor`**。BREP-only（mesh 链冻结，2026-11-07 起）：无 mesh 实现，mesh 模式显式报错。
+ * @note **明确保留（不废弃）**：`../3d_editor` 消费面，`fai_` 前缀 op 服务编辑器双串攻丝孔负载；**变更其 API 形态必须同步更新 `../3d_editor`**。BREP-only（mesh 链冻结，2026-11-07 起）：无 mesh 实现，mesh 模式显式报错。
  * @note 两串独立解析、跨串校验（E_ARG）：底孔直径必须 < 公称大径；tap 串 THRU 要求 drill 串也是通孔；盲丝丝深不得超过孔深。通孔 + 攻丝定深（'Ø2.5 完全贯穿' + 'M3-6H ↓8'）合法。由串推导的键（diameter/depth/thread/threadDepth/threadClass/holeType/旧三键/tolerance）显式给出即报错。
  * @note PMI 恒产出 `PmiThreadHole`（本 op 语义即攻丝孔）；公差等级缺省不补——tap 串带 '-6H' 才有（Q3，2026-11-08）。
  * @returns Shape 钻孔后的几何（恒附 `PmiThreadHole` 标注：底孔 + 螺纹一体）。

@@ -109,17 +109,8 @@ const CASES: Case[] = [
   { name: 'wedge', code: 'const p = cad.wedge({ width: 20, height: 10, angleDeg: 30, length: 15 })', category: 'parity' },
   { name: 'torus', code: 'const p = cad.torus(20, 5)', category: 'parity' },
 
-  // ── A. transform（中立：rotate_euler / scale3d；translate/scale 是 occt-only） ──
-  {
-    name: 'rotate_euler',
-    code: 'const b = cad.box(20, 10, 5, { pnt: [-10, -5, -2.5] })\nconst p = cad.rotate_euler(b, { angles: [0, 0, 45 * DEGREE] })',
-    category: 'parity',
-  },
-  {
-    name: 'scale3d',
-    code: 'const b = cad.box(10, 10, 10, { pnt: [-5, -5, -5] })\nconst p = cad.scale3d(b, { factor: [2, 1, 0.5] })',
-    category: 'parity',
-  },
+  // ── A. transform ──
+  // deprecated 的 translate / rotate_euler / scale / scale3d 已按规则移出对拍；平台等价能力由 rotate / place / applyMatrix 承担。
 
   // ── A. boolean ──
   {
@@ -202,14 +193,6 @@ const CASES: Case[] = [
     note: '简化输入：仅圆第 1 条边',
   },
   {
-    name: 'filletVariable',
-    code:
-      'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
-      'const p = cad.filletVariable(b, cad.edgeRef(b, 1), 1, 3)',
-    category: 'parity',
-    note: '简化输入：仅第 1 条边，r1=1 r2=3',
-  },
-  {
     name: 'shell',
     code:
       'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })\n' +
@@ -287,16 +270,7 @@ const CASES: Case[] = [
     note: '2D 平面，z 尺寸≈0',
   },
 
-  // ── A. 其他 ──
-  {
-    name: 'dxfExtrude',
-    code:
-      'const b = cad.box(40, 40, 20, { pnt: [-20, -20, -10] })\n' +
-      "const d = cad.dxfExtrude({ dxf: '0\\nSECTION\\n2\\nENTITIES\\n0\\nLWPOLYLINE\\n8\\nP\\n90\\n0\\n10\\n0\\n20\\n0\\n10\\n10\\n20\\n0\\n10\\n10\\n20\\n10\\n10\\n0\\n20\\n10\\n0\\nENDSEC\\n0\\nEOF', depth: -2, targetLongSide: 10, faceCenter: [0, 0, 10], faceNormal: [0, 0, 1] })\n" +
-      'const p = cad.subtract(b, d)',
-    category: 'parity',
-    note: 'DXF 轮廓负向深度压入面内再 subtract；bbox 保持箱体外形 40×40×20',
-  },
+  // ── A. 其他（deprecated 的 dxfExtrude / filletVariable 等已按规则移出对拍） ──
   {
     name: 'place',
     code:

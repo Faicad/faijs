@@ -80,7 +80,8 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
  * @async true
  * @qual ok
  * @name filletVariable
- * @note 中立 op：L1 filletVariable 两引擎同实现。`r1 == r2` 时与 cad.fillet 等半径
+ * @deprecated 已废弃（OCCT-only 兼容 op）：smlib 不支持变半径圆角；请改用 `cad.fillet` 等半径，或 `occt` 命名空间的变半径圆角。
+ * @note 仅 OCCT/BREP 可用，不参与双引擎对拍。`r1 == r2` 时与 cad.fillet 等半径
  *       结果等价。旧版的 per-edge 回调变半径（variableFillet）不上脚本面。
  *       仅 BREP 可用。
  * @returns Shape 变半径圆角后的几何。

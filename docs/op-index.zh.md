@@ -118,15 +118,15 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 | 线性阵列 | `cad.linearPattern(p, [1, 0, 0], 4, 20)`（方向、个数含原位、间距） |
 | 环形阵列 | `cad.circularPattern(p, [0, 0, 1], 6)`（缺省整圈均布；绕 `center` 转，缺省原点） |
 | 栅格阵列 | `cad.gridPattern(p, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)` |
-| 平移 | `cad.translate(p, [10, 0, 0])` |
+| 平移 | `cad.place(p, { position: [10, 0, 0] })`（旧 `translate` 已废弃，不参与对拍） |
 | 旋转（轴角） | `cad.rotate(p, DEGREE(30), { axis: [0, 0, 1], at: [0, 0, 0] })` —— 角度是第二个位置参数（弧度） |
-| 旋转（欧拉角） | `cad.rotate_euler(p, { angles: [0, 0, DEGREE(90)], pivot: [0, 0, 0] })`（弧度） |
-| 缩放 | `cad.scale(p, 2)` · `cad.scale3d(p, ...)` |
+| 旋转（欧拉角/任意方向） | 用 `cad.rotate` 分轴组合（X/Y/Z 各一次），或用 `cad.place(p, { rotation: [x,y,z,w], position })` 传四元数；旧 `rotate_euler` 已废弃 |
+| 缩放 | `cad.applyMatrix(p, 缩放矩阵)`；等比缩放用 `[[s,0,0,0],[0,s,0,0],[0,0,s,0],[0,0,0,1]]`，绕 `center` 时先平移合成（旧 `scale`/`scale3d` 已废弃） |
 | 镜像 | `cad.mirror(p, { normal: [1, 0, 0], at: [0, 0, 0] })`（`at` 是镜像面上一点，缺省过原点） |
 | 镜像并成一体 | `cad.mirrorJoin(p, { normal: [1, 0, 0] })` |
 | 摆在台面上 / 居中对齐 | `cad.alignTo(p, { x: ['center', 0], y: ['center', 0], z: ['min', 0] })`（锚点 `min`/`center`/`max` + 目标坐标；未写的轴不动，多轴一次算） |
 
-环形阵列与 `rotate` 缺省的轴都过**原点**，不是件中心。要绕件自己转，显式给 `center` / `at` / `pivot`，或先把件摆到原点附近。
+环形阵列与 `rotate` 缺省的轴都过**原点**，不是件中心。要绕件自己转，显式给 `center` / `at`（或先用 `place` 的 rotation/position 组合），或先把件摆到原点附近。
 
 ## 6 量测
 

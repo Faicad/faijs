@@ -252,7 +252,7 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
  * @async false
  * @qual ok
  * @name translate
- * @deprecated **`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（承载拖拽与时间线语句），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+ * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 `cad.place(shape, { position })` 或 `cad.applyMatrix` 平移；`../3d_editor` 迁移完即可删除。
  * @returns Shape 平移后的几何，装配的相对位置靠成员的变换语句表达。
  * @param input - 目标几何。type:Shape required:true
  * @param params.offset - 平移向量（mm）。type:[x,y,z] required:true
@@ -271,6 +271,7 @@ export const translate = defineOp({
   slotMap: { keys: ['offset'], vec3Keys: ['offset'], shapeArity: 1 },
   paramDims: { offset: 'length' },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
+  deprecated: 'cad.translate is deprecated; use cad.place(shape, { position }) or cad.applyMatrix',
   // PMI 裸世界坐标补偿：`PmiLocalNote.anchor` / `PmiThreadHole.axis` 不随几何自动跟随，
   // 登记平移矩阵后由聚合侧施加（数据零改动，见 api/pmi/affine.ts）。
   pmiRemap: (p) => {
@@ -286,7 +287,7 @@ export const translate = defineOp({
  * @async false
  * @qual ok
  * @name rotate_euler
- * @deprecated **`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（承载拖拽与时间线语句），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+ * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 `cad.rotate` 分轴组合，或 `cad.applyMatrix` 合成旋转矩阵（含 pivot）；`../3d_editor` 迁移完即可删除。
  * @returns Shape 旋转后的几何。
  * @param input - 目标几何。type:Shape required:true
  * @param params.angles - 欧拉角（弧度，XYZ 顺序）。type:[x,y,z] required:true
@@ -305,6 +306,7 @@ export const rotate_euler = defineOp({
   slotMap: { keys: ['angles'], vec3Keys: ['angles'], shapeArity: 1 },
   paramDims: { angles: 'angle', pivot: 'length' },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
+  deprecated: 'cad.rotate_euler is deprecated; use cad.rotate (compose per-axis) or cad.applyMatrix',
   pmiRemap: (p) => {
     const a = vec3Param(p.angles)
     if (a === undefined) return undefined
@@ -320,7 +322,7 @@ export const rotate_euler = defineOp({
  * @async false
  * @qual ok
  * @name scale
- * @deprecated **`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（承载拖拽与时间线语句），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+ * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 `cad.applyMatrix` 传入等比缩放矩阵（含 center 平移合成）；`../3d_editor` 迁移完即可删除。
  * @returns Shape 缩放后的几何。
  * @param input - 目标几何。type:Shape required:true
  * @param params.factor - 等比缩放系数（> 0）。type:number required:true
@@ -343,6 +345,7 @@ export const scale = defineOp({
   slotMap: { keys: ['factor'], shapeArity: 1 },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
+  deprecated: 'cad.scale is deprecated; use cad.applyMatrix with a uniform scale matrix',
   paramDims: { factor: 'plain' },
   pmiRemap: (p) => {
     const f = p.factor
@@ -359,7 +362,7 @@ export const scale = defineOp({
  * @async false
  * @qual ok
  * @name scale3d
- * @deprecated **`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（承载拖拽与时间线语句），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+ * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 `cad.applyMatrix` 传入三轴缩放矩阵（含 center 平移合成）；`../3d_editor` 迁移完即可删除。
  * @returns Shape 缩放后的几何。
  * @param input - 目标几何。type:Shape required:true
  * @param params.factor - 三轴缩放系数（均 > 0）。type:[x,y,z] required:true
@@ -382,6 +385,7 @@ export const scale3d = defineOp({
   slotMap: { keys: ['factor'], vec3Keys: ['factor'], shapeArity: 1 },
   naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } } as Provenance,
 
+  deprecated: 'cad.scale3d is deprecated; use cad.applyMatrix with a per-axis scale matrix',
   paramDims: {},
   pmiRemap: (p) => {
     const f = vec3Param(p.factor)

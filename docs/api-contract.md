@@ -692,7 +692,7 @@ Everything except `events` is optional — a Node test environment can supply on
 |---|---|
 | Creation | `box` `sphere` `cylinder` `cone` `wedge` `screw` `sdf` `sketch` (face, or a 1D wire with `as:'wire'`) |
 | 1D curves | `wire` (polyline/closed/smooth) `helix` (platform `engines:['occt']`) — both resolve to `kind:'wire'` / `'edge'` via §6.7 |
-| Transform | `translate` `rotate_euler` `scale` `scale3d` `place` |
+| Transform | `place` `rotate` `applyMatrix` (legacy `translate` `rotate_euler` `scale` `scale3d` are deprecated) |
 | Sweep / loft | `sweep` `loft` (platform `engines:['occt']`). `sweep(profile, spine, opts)` is the one-call entry: it reads the spine's facts (edge kinds, G0 corners, gaps, closure) first, picks `single` / `miter` / `segments` / `closed` from them, places the section on the path, and then verifies the result (volume identity, cap normals, bbox coverage). Spines that cannot be swept correctly are rejected *before* sweeping (`E_SPINE_*`). `sweepRaw` keeps the raw kernel control surface and only verifies the volume identity |
 | Feature | `extrude` `revolve` `knurl` `chamfer` `fillet` `filletVariable` `shell` `draft` `thicken` (platform `engines:['occt']`) |
 | Boolean | `union` `subtract` `intersect`, plus the pure aliases `fuse` (= `union`) and `cut` (= `subtract`) — same function object, no second implementation |
@@ -798,10 +798,22 @@ Every error a `.faijs` author can see carries the `E_*` code, what happened, and
 
 > 2026-10-13 merge: the former `@faicad/faijs-extra` package was absorbed into core as `core/src/extra/`. The ops are now part of the built-in cad namespace (assembled in `createApiNamespace()` and registered by `createRuntime`). Hosts no longer need to register, merge, or install anything — `cad.fai_drill` etc. work out of the box.
 
-| Group | Ops |
-|---|---|
-| Editor-owned | `fai_drill` `fai_extrude` `fai_split` `group` `assembly` `copy` `load` |
-| Creators | `text` `svgExtrude` |
+| Status | Ops | Replacement / Notes |
+|---|---|---|
+| Deprecated (to be removed; banned in new code; excluded from parity) | `fai_extrude` | `cad.extrude` (2D profile → new solid; lengthening/shortening an existing solid must be rebuilt from a profile) |
+| | `fai_drill` | `cad.drill` (supports `upTo`) |
+| | `fai_split` | `cad.split` |
+| | `copy` | `cad.clone` |
+| | `text` / `svgExtrude` / `dxfExtrude` | `cad.profile` + `cad.extrude` |
+| | `translate` | `cad.place({ position })` / `cad.applyMatrix` |
+| | `rotate_euler` | `cad.rotate` (compose per axis) / `cad.applyMatrix` |
+| | `scale` / `scale3d` | `cad.applyMatrix` with a scale matrix |
+| Retained (not deprecated; editor-only, no platform equivalent) | `fai_drill_tapper` | Explicitly retained; two-string tapped hole, still covered by repo tests and conformance cases |
+| | `group` | Canvas grouping/timeline structural op; use `cad.compound` for a purely geometric compound |
+| | `assembly` | Members + constraint/joint solving and assembly behavior |
+| | `load` | Asset-library file import + multi-part `ExecutionResult.importModels`; use `cad.import_step` / `cad.import_brep` for platform geometry import |
+
+Legacy platform alias names `surface` / `approximatePoints` / `interpolateWithTangents` are also deprecated (excluded from parity); use `interpolateSurface` / `approximateCurve` / `interpolateCurve` respectively. No deprecated API (matched by `defineOp.deprecated` or `DEPRECATED_OP_NAMES`) may enter the dual-engine parity matrix.
 
 The `cad` binding name is **reserved**: hosts cannot register or override it (`E_CAD_RESERVED`). Third-party libraries can still be registered under any other name via `registerLib('<name>', ns)` or `createRuntime(ports, mode, { <name>: ns })`.
 

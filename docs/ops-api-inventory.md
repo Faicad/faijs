@@ -13,7 +13,7 @@ English | [中文](ops-api-inventory.zh.md)
 > - ❌ = 接口错误，**禁止使用**，等重做
 > - 🚫 = **已废弃（deprecated）**，勿在新代码中使用
 >
-> 🚫 标记的 op 是 `../3d_editor` 项目特有的操作，不属于 faijs 平台面；将来会迁往该项目并从 faijs 删除。
+> 🚫 标记的 op 已**废弃（deprecated）**，新代码禁用，且**不参与任何对拍矩阵**：平台旧名（如 `surface` / `translate` 等）已有替代 op，按说明迁移；编辑器兼容项（`fai_*` / `copy` / `text` / `svgExtrude` / `dxfExtrude` 等）待 `../3d_editor` 迁移完成后从 faijs 删除。保留的编辑器 op 不标 🚫（如 `fai_drill_tapper` / `group` / `assembly` / `load`）。
 >
 > 相关文档：`docs/language-design.md`（语言与执行契约）、`docs/api-contract.md`（语句层内部契约）。
 
@@ -436,9 +436,11 @@ const s = cad.draftPrism(squareFace, [0, 0, 10], DEGREE(5))
 
 > 平台 op：仅 occt 引擎（原生 draftPrism，形参即 angleDeg——原生吃**度**，faijs 收弧度， 原生接口吃度，这里 toDegrees 传入）。角度为 0 时等价普通挤出。
 
-### 3.12 `dxfExtrude` ⚠️
+### 3.12 `dxfExtrude` ⚠️ 🚫
 
 从二维 DXF 轮廓挤出零件（拓扑操作）。
+
+> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容创建器，待删除）：请优先改用 `cad.profile` + `cad.extrude`。`../3d_editor` 迁移完即可删除。
 
 ```js
 const s = cad.dxfExtrude({ dxf: 'logo.dxf', depth: 5, targetLongSide: 20 })
@@ -792,11 +794,9 @@ const w = cad.liftCurve2d([[0,0],[10,0],[10,5]], [0,0,0], [0,0,1], [1,0,0])
 
 > 平台 op：仅 occt 引擎（原生 liftCurve2dToPlane，L1 契约无对应成员）。 非 occt 引擎执行前报错；brep_mock 不拦截。 坐标收 `[x,y]` 数对（脚本面习惯），内部转成上游的 `{x,y}` 对象； planeZ/planeX 须非零且互不平行。
 
-### 3.30 `load` ✅ 🚫
+### 3.30 `load` ✅
 
 加载几何资产。`file` 指定资产名（用户上传文件名，不含路径、含后缀），内容经宿主资产解析器按名解析，**引用而非拷贝**。
-
-> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用的「文件导入 Feature」提供——`file` 读的是应用侧资产库（按用户上传文件名注册），产物语句位置与命名都是画布语义。不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。2026-10-06 起多零件文件不再单零件收敛——全量以 compound + `ExecutionResult.importModels` 返回；宿主按 `importModel.parts` 身份批量建 part。
 
 ```js
 const p = cad.load({ file: 'box.step' })
@@ -817,6 +817,8 @@ const p = cad.load({ file: 'model.step' })
 > 后缀白名单未命中 → 报错（不猜格式）。
 >
 > 本 op 要求导入物含实体（历史契约）。非实体（wire/face/shell）的导入是平台 `cad.import_brep` 的一等能力，不由本 op 承担。
+>
+> **保留（不废弃）**：`../3d_editor` 的「文件导入 Feature」，按宿主资产库文件名解析（用户上传名，不含路径），多零件返回 compound 并注册 `ExecutionResult.importModels` 供宿主批量建 part，语句位置/命名属画布语义。平台几何导入用 `cad.import_step({ path })` / `cad.import_brep({ asset })`（不注册 `importModels`）。**变更其 API 形态必须同步更新 `../3d_editor`**。
 
 ### 3.31 `makeBaseBox` ✅
 
@@ -1109,9 +1111,11 @@ const s = cad.surface({ points: [[-5,-5,0],[5,-5,0],[-5,5,0],[5,5,0]], rows: 2, 
 
 > 平台 op：`kernel: 'occt'`；保留旧签名与 `E_SURFACE_*` 错误码，内部转调 `interpolateSurface` 的共享实现。
 
-### 3.45 `svgExtrude` ⚠️
+### 3.45 `svgExtrude` ⚠️ 🚫
 
 从二维 SVG 轮廓挤出零件（拓扑操作）。
+
+> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容创建器，待删除）：请优先改用 `cad.profile` + `cad.extrude`。`../3d_editor` 迁移完即可删除。
 
 ```js
 const s = cad.svgExtrude({ svg: 'logo.svg', depth: 5, targetLongSide: 20 })
@@ -1172,9 +1176,11 @@ const a = cad.tangentArc([0,0,0], [1,0,0], [5,5,0])
 
 > 中立 op：圆心由本 op 自己解（切向定方向、等距定位置），再走 L1 `makeArcEdge` （三点弧）⇒ occt / smlib 都能用，几何与 occt 原生 `GC_MakeArcOfCircle` 同解。 切向为零向量非法；切向与弦共线（弧退化成直线）报 `E_TANGENTARC_COLLINEAR`。
 
-### 3.48 `text` ⚠️
+### 3.48 `text` ⚠️ 🚫
 
 生成文字零件（文字轮廓挤出，X/Z 居中、Y 底部对齐原点）。
+
+> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容创建器，待删除）：请优先改用 `cad.profile` + `cad.extrude`。`../3d_editor` 迁移完即可删除。
 
 ```js
 const t = cad.text({ text: 'Hello', size: 20, depth: 5 })
@@ -1445,7 +1451,7 @@ rotate(shape: Shape, angle: number, options?: { at?, axis? }): Shape
 
 绕轴旋转几何体。angles 为欧拉角（弧度，XYZ 顺序）。
 
-> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（承载拖拽与时间线语句），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容 op，待删除）：请改用 `cad.rotate` 分轴组合，或 `cad.applyMatrix` 合成旋转矩阵（含 pivot）；`../3d_editor` 迁移完即可删除。
 
 ```js
 const p2 = cad.rotate_euler(part0, { angles: [0, 0, DEGREE(45)] })
@@ -1462,7 +1468,7 @@ const p2 = cad.rotate_euler(part0, { angles: [0, 0, DEGREE(45)] })
 
 等比缩放几何体（brepjs 契约）。factor 只收 number；不动点默认 原点（与旧 `scale(shape, factor, { center? })` 一致），`center` 可选。
 
-> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（承载拖拽与时间线语句），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容 op，待删除）：请改用 `cad.applyMatrix` 传入等比缩放矩阵（含 center 平移合成）；`../3d_editor` 迁移完即可删除。
 
 ```js
 const p4 = cad.scale(part0, 2)
@@ -1480,7 +1486,7 @@ const p5 = cad.scale(part0, { factor: 2, center: [10, 0, 0] })
 
 非等比缩放几何体（faijs 语义）。factor 定死 vec3 — 等比缩放请用 `scale(p, s)`，`scale3d(p, [x,y,z])` 才可非等比。`center` 为不动点（默认原点）。
 
-> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（承载拖拽与时间线语句），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容 op，待删除）：请改用 `cad.applyMatrix` 传入三轴缩放矩阵（含 center 平移合成）；`../3d_editor` 迁移完即可删除。
 
 ```js
 const p4 = cad.scale3d(part0, { factor: [2, 1, 1] })
@@ -1498,7 +1504,7 @@ const p5 = cad.scale3d(part0, [2, 1, 1], { center: [10, 0, 0] })
 
 平移几何体。
 
-> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（承载拖拽与时间线语句），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容 op，待删除）：请改用 `cad.place(shape, { position })` 或 `cad.applyMatrix` 平移；`../3d_editor` 迁移完即可删除。
 
 ```js
 const p1 = cad.translate(part0, { offset: [10, 0, 0] })
@@ -1654,7 +1660,7 @@ complexExtrude(wire: Shape, center: Vec3, normal: Vec3, profile?: ExtrusionProfi
 
 深拷贝几何为独立新对象（源不变，源与副本都显示）。
 
-> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（语义含编辑器画布显示——源与副本各显示一份），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容 op，待删除）：请改用 `cad.clone`。`../3d_editor` 迁移完即可删除。
 
 ```js
 const part1 = cad.copy(part0)
@@ -1754,7 +1760,7 @@ const p = cad.extrude(sk, { upTo: '>Z', baseFeature: part0 })
 
 在几何体上钻孔（CSG 减除）。depth=0 为通孔，>0 为盲孔。 孔型三选一（`holeType`）： - `simple`：光孔（圆柱）； - `screw`：**建模螺纹**——几何里真的切出螺旋牙； - `tapped`：**攻丝孔**——几何只钻底孔，螺纹信息进 PMI（`PmiThreadHole`， 底孔 + 螺纹同属一条标注）。`diameter` 可省略，按「公称直径 − 螺距」反算（M6 → Φ5）。
 
-> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：`fai_` 前缀 op 为编辑器应用提供，不属 faijs 平台面，但**不是废弃项**——它服务真实负载（3d_editor 38 个文件在用）。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容 op，待删除）：请改用 `cad.drill`（支持 `upTo` 到面/基准面截断）。`../3d_editor` 迁移完即可删除。
 
 ```js
 const p = cad.fai_drill(part0, { diameter: 5 })
@@ -1800,11 +1806,9 @@ const p = cad.fai_drill(part0, { position: [47.5, 0, 55], direction: 'x', holeTy
 
 > 键名以本表为准：`type: 'through'|'blind'` 与 `direction` 为向量的旧素材是无效写法——孔型由 `depth`（0=通孔）推导，`direction` 是 'normal'|'x'|'y'|'z' 枚举。
 
-### 5.13 `fai_drill_tapper` ✅ 🚫
+### 5.13 `fai_drill_tapper` ✅
 
 双串攻丝孔：钻孔串 + 攻丝串各表一职——`drill` 决定底孔几何（直径 + 深度）， `tap` 决定螺纹规格（公差等级 / 丝深 / 旋向随串或参数）。
-
-> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**：`fai_` 前缀 op 为编辑器应用提供，不属 faijs 平台面，但**不是废弃项**。**变更其 API 形态必须同步更新 `../3d_editor`**。BREP-only（mesh 链冻结，2026-11-07 起）：无 mesh 实现，mesh 模式显式报错。
 
 ```js
 // 通孔攻丝：底孔 Φ2.5 贯穿，M3-6H 贯穿（PMI：'M3-6H 通（底孔 Φ2.5 通，攻丝）'）
@@ -1830,6 +1834,8 @@ const p = cad.fai_drill_tapper(part0, { drill: 'Ø8.7 深20', tap: 'PT1/8', posi
 
 **同步**。Shape 钻孔后的几何（恒附 `PmiThreadHole` 标注：底孔 + 螺纹一体）。
 
+> **明确保留（不废弃）**：`../3d_editor` 消费面，`fai_` 前缀 op 服务编辑器双串攻丝孔负载；**变更其 API 形态必须同步更新 `../3d_editor`**。BREP-only（mesh 链冻结，2026-11-07 起）：无 mesh 实现，mesh 模式显式报错。
+>
 > 两串独立解析、跨串校验（E_ARG）：底孔直径必须 < 公称大径；tap 串 THRU 要求 drill 串也是通孔；盲丝丝深不得超过孔深。通孔 + 攻丝定深（'Ø2.5 完全贯穿' + 'M3-6H ↓8'）合法。由串推导的键（diameter/depth/thread/threadDepth/threadClass/holeType/旧三键/tolerance）显式给出即报错。
 >
 > PMI 恒产出 `PmiThreadHole`（本 op 语义即攻丝孔）；公差等级缺省不补——tap 串带 '-6H' 才有（Q3，2026-11-08）。
@@ -1838,7 +1844,7 @@ const p = cad.fai_drill_tapper(part0, { drill: 'Ø8.7 深20', tap: 'PT1/8', posi
 
 沿法向拉伸几何。
 
-> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：`fai_` 前缀 op 为编辑器应用提供，不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容 op，待删除）：请改用 `cad.extrude`（2D 轮廓生成新实体；已有实体的加长/缩短需先从轮廓重建）。`../3d_editor` 迁移完即可删除。
 
 ```js
 const p = cad.fai_extrude(part0, { length: 10 })
@@ -1860,7 +1866,7 @@ const p = cad.fai_extrude(part0, { length: 10, normal: [0,0,1], planeDistance: 2
 
 分割几何，返回具名对象 { front, back } 两个独立零件。
 
-> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：`fai_` 前缀 op 为编辑器应用提供，不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+> 🚫 **已废弃（deprecated）**：已废弃（编辑器兼容 op，待删除）：请改用 `cad.split`。`../3d_editor` 迁移完即可删除。
 
 ```js
 const { front: part1, back: part2 } = cad.fai_split(part0, { normal: [0, 0, 1], offset: 5, cutMode: 'dovetail', grooveDepth: 3, grooveWidth: 5 })
@@ -1918,9 +1924,11 @@ const q = meshPart.fillet({ edges: [3], radius: 1 })
 
 > `radius` 为正数（mm）。BREP 路径圆角后 roleTable 经 filletWithHistory 传播， 后续特征仍可按 role 选面/选边；网格实体路径没有 role 层，边只能按几何或 序号（近似拓扑 `edges` 数组下标 + 1）指认。
 
-### 5.17 `filletVariable` ✅
+### 5.17 `filletVariable` ✅ 🚫
 
 变半径圆角：对单条边施加从起点到终点的线性变半径圆角。
+
+> 🚫 **已废弃（deprecated）**：已废弃（OCCT-only 兼容 op）：smlib 不支持变半径圆角；请改用 `cad.fillet` 等半径，或 `occt` 命名空间的变半径圆角。
 
 ```js
 const v = cad.filletVariable(part0, partEdges[0], 1, 4)
@@ -1936,7 +1944,7 @@ const v2 = cad.filletVariable(part0, "|Z", 1, 4)
 
 **异步**。Shape 变半径圆角后的几何。
 
-> 中立 op：L1 filletVariable 两引擎同实现。`r1 == r2` 时与 cad.fillet 等半径 结果等价。旧版的 per-edge 回调变半径（variableFillet）不上脚本面。 仅 BREP 可用。
+> 仅 OCCT/BREP 可用，不参与双引擎对拍。`r1 == r2` 时与 cad.fillet 等半径 结果等价。旧版的 per-edge 回调变半径（variableFillet）不上脚本面。 仅 BREP 可用。
 
 ### 5.18 `fuse` ✅
 
@@ -1974,7 +1982,7 @@ const p = cad.gridPattern(part0, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)
 
 **异步**。Shape 全部副本的 compound。
 
-> BREP-only。keep 语义：不消费输入。结果面回投输入面角色，产出 `replica[ix_iy]/<inner>`。
+> BREP-only。keep 语义：不消费输入。结果面回投输入面角色，产出 `replica[ix]/replica[iy]/<inner>`。
 
 ### 5.20 `intersect` ✅
 
@@ -2175,7 +2183,7 @@ const p = cad.rectangularPattern(part0, { xDir: [1,0,0], xCount: 3, xSpacing: 20
 
 **异步**。Shape 所有副本 fused 后的几何。
 
-> BREP-only。keep 语义：不消费输入。结果面回投输入面角色，产出 `replica[ix_iy]/<inner>`。
+> BREP-only。keep 语义：不消费输入。结果面回投输入面角色，产出 `replica[ix]/replica[iy]/<inner>`。
 
 ### 5.30 `revolve` ✅
 
@@ -2644,11 +2652,9 @@ const merged = cad.unifySameDomain(part0)
 
 ## 7. 结构类操作（结构 / 聚合）
 
-### 7.1 `assembly` ⚠️ 🚫
+### 7.1 `assembly` ⚠️
 
 装配：成员 + 约束。结构语句，无几何输出，成员用变量名引用、实体用 EntityRef / 拓扑引用。 求解内核复用 chain-solver solveConstraints（链式拓扑调度 / DOF / converged / unsupported 诊断）；输出为 per-member 终态变换（每成员一条，恒等位姿不输出）。
-
-> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（成员以编辑器结构语句形态声明，服务于画布与时间线），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
 
 ```js
 let asm1 = cad.assembly({ name: '主轴组件', members: [part0, part1, part2], constraints: [ { type: 'fixed', part: 'part0' }, { type: 'mate', a: { part: 'part0', face: { topoRef: { kind: 'face', origin: 'part0', role: 'box:top', hint: { kind: 'face', surfaceType: 'plane' } } } }, b: { part: 'part1', face: { topoRef: { kind: 'face', origin: 'part1', role: 'box:bottom', hint: { kind: 'face', surfaceType: 'plane' } } } } }, { type: 'concentric', a: { part: 'part1', face: { topoRef: { kind: 'face', origin: 'part1', role: '', hint: { kind: 'face', surfaceType: 'cylinder' } } } }, b: { part: 'part2', face: { topoRef: { kind: 'face', origin: 'part2', role: 'cylinder:lateral', hint: { kind: 'face', surfaceType: 'cylinder' } } } } } ] })
@@ -2664,6 +2670,8 @@ asm1.solve()
 
 **同步**。CompoundShape + AssemblyBehavior（含 do_assemble / solve 方法）。
 
+> **保留（不废弃）**：`../3d_editor` 结构 op，声明成员/约束/关节并输出求解后的装配行为；平台无等价约束求解/装配结构 op。**变更其 API 形态必须同步更新 `../3d_editor`**。
+>
 > 约束类型（a=参考、b=从动，移动 b 去贴合 a）：`mate` 面对面贴合（法向反向+面中心重合，遗留 face_mate 的新名，求解降级为 concentric + 轴编码）；`align` 同向对齐（法向同向+面中心重合）；`coincident` 共面/共点/共线（保留面内 2 个平移 DOF）；`concentric` 轴重合（孔轴配合，圆柱/圆锥面需 hint.axis，直边/圆边需 EdgeHint.axis）；`distance` 定距（mm，带 value）；`angle` 夹角（deg，带 value）；`parallel`/`perpendicular` 平行/垂直（angle 0°/90° 语法糖）；`fixed` 锚定部件（地基）；`fixedPoint`/`fixedAxis`/`fixedRotation` 世界锚定 unary（把成员子实体钉到世界字面点/方向、锁朝向，平移其余 DOF 仍自由，仅 `solver:'global'` 支持）；`face_mate` 为遗留别名（规范化为 mate，新代码不再使用）。
 >
 > EntityRef 四种形态：`{ part, face: { topoRef } | { surfaceType?, center, normal } }`、`{ part, edge: { topoRef } | { axis: { origin, direction } } }`、`{ part, point: [x,y,z] }`、`{ part, faceIndex }`（1 起，仅调试简写）。
@@ -2720,11 +2728,9 @@ const c = cad.compound({ members: [pad, pocket, pad001], dropSubsumed: [0, 1, 2]
 >
 > `dropSubsumed` 是 FreeCAD truth（`export-fcstd-truth.py` 的 `drop_cumulative_part_design`，经 fcstd-port `freecad-parity.py` 逐条移植）的 内核侧镜像：成员 i（在列表内）被更晚的列表内成员 j 以「逐 solid 体积和 ≥ i 的 ×(1−1e−6) 且 i 的包围盒落在 j 的包围盒内（容差 1e−6·max(1,|b|))」 吞并时，i 从复合体中删除。不在列表内的成员既不被删也不参与吞并（对应 truth 的 `is_pd` 门槛）。典型用途：Body-less PartDesign 链的中间特征 结果是 truth root（减材料步骤永不吞并前一特征），需要按同规则裁剪后 才能与 FreeCAD 场景对齐。
 
-### 7.4 `group` ✅ 🚫
+### 7.4 `group` ✅
 
 分组：零约束，保持当前布局。结构语句，无几何输出，成员用变量名引用。
-
-> 🚫 **已废弃（deprecated）**：**`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：该 op 为编辑器应用提供（无几何输出，服务于编辑器画布与时间线），不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。**平台侧需要几何复合体请用 `cad.compound`**（内核 `makeCompound`，持 OCCT 句柄，可变换/可导出）。
 
 ```js
 const part0 = cad.box(30 * MM, 20 * MM, 10 * MM, { pnt: [-15 * MM, -10 * MM, -5 * MM] })
@@ -2739,6 +2745,8 @@ cad.group({ name: '底板组', members: [part0] })
 
 **同步**。CompoundShape 复合几何（kind='compound'，children 为成员 Shape 引用）。
 
+> **保留（不废弃）**：`../3d_editor` 结构 op，无几何输出，服务画布分组与时间线（零约束、保留成员引用）；平台无等价结构 op。**平台侧需要几何复合体请用 `cad.compound`**（内核 `makeCompound`，持 OCCT 句柄，可变换/可导出）。**变更其 API 形态必须同步更新 `../3d_editor`**。
+>
 > members 在 .faijs 里是裸变量引用（编译为 ctx.<var>），字符串数组形态的成员名经 keep() 反查兼容历史 IR。
 
 ---
@@ -4247,7 +4255,7 @@ const svg = cad.toSVG(box, 'iso')
 
 | op | 品质 | 说明 |
 |---|---|---|
-| `assembly` | ⚠️ | 约束类型（a=参考、b=从动，移动 b 去贴合 a）：`mate` 面对面贴合（法向反向+面中心重合，遗留 face_mate 的新名，求解降级为 concentric + 轴编码）；`align` 同向对齐（法向同向+面中心重合）；`coincident` 共面/共点/共线（保留面内 2 个平移 DOF）；`concentric` 轴重合（孔轴配合，圆柱/圆锥面需 hint.axis，直边/圆边需 EdgeHint.axis）；`distance` 定距（mm，带 value）；`angle` 夹角（deg，带 value）；`parallel`/`perpendicular` 平行/垂直（angle 0°/90° 语法糖）；`fixed` 锚定部件（地基）；`fixedPoint`/`fixedAxis`/`fixedRotation` 世界锚定 unary（把成员子实体钉到世界字面点/方向、锁朝向，平移其余 DOF 仍自由，仅 `solver:'global'` 支持）；`face_mate` 为遗留别名（规范化为 mate，新代码不再使用）。 |
+| `assembly` | ⚠️ | **保留（不废弃）**：`../3d_editor` 结构 op，声明成员/约束/关节并输出求解后的装配行为；平台无等价约束求解/装配结构 op。**变更其 API 形态必须同步更新 `../3d_editor`**。 |
 | `dxfExtrude` | ⚠️ | DXF 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份文件内联拷贝。轮廓解析用本仓自带的 ASCII DXF 解析器（LINE/CIRCLE/ARC/LWPOLYLINE/POLYLINE + bulge 圆弧 + INSERT 展开），不引入任何第三方 DXF 库；尺寸语义由调用方给 `targetLongSide` 长边归一（DXF 图纸单位不可信，不读 $INSUNITS）。 |
 | `fai_split` | ⚠️ | 切割面统一用 `normal`/`offset`/`inPlaneAngle` 描述；早期文本层曾与执行层键名断裂（planeRotation/planePosition），已修并统一为上述键名。 |
 | `svgExtrude` | ⚠️ | SVG 是外部资产，应优先用资产引用（`cad.asset(key)` 经 CallRefIR）而非整份 XML 内联拷贝。自然尺寸（viewBox）与缩放已显式成参数（mesh/BREP 两条路径都解析 viewBox 并传递 naturalWidth/naturalHeight），尺寸语义不再依赖两套实现各自推导。 |
@@ -4259,17 +4267,17 @@ const svg = cad.toSVG(box, 'iso')
 ## 14. 写给 AI 的速查（一句话总结每个可用 op）
 
 ```
-创建: approximateCurve / bandProfiles / beginSketch / box / circleArc / cone / convexHull / createSketch / cylinder / draftPrism / dxfExtrude / edge / edgeOn / ellipseArc / ellipseEdge / ellipsoid / faceFromWire / faceOn / faceOnSurface / fromMesh / halfSpace / helix / import_brep / import_step / interpolateCurve / interpolateSurface / liftCurve2d / makeBaseBox / makeSolid / nonPlanarFace / nurbsCurve / nurbsSurface / profile / profileFromRings / punchHole / screw / sketchOnFace / sketchOnPlane / sketchOnSurface / sphere / svgExtrude / sweep / tangentArc / text / thread / torus / wedge / wire / wireFromEdges / wireOn
+创建: approximateCurve / bandProfiles / beginSketch / box / circleArc / cone / convexHull / createSketch / cylinder / draftPrism / edge / edgeOn / ellipseArc / ellipseEdge / ellipsoid / faceFromWire / faceOn / faceOnSurface / fromMesh / halfSpace / helix / import_brep / import_step / interpolateCurve / interpolateSurface / liftCurve2d / load / makeBaseBox / makeSolid / nonPlanarFace / nurbsCurve / nurbsSurface / profile / profileFromRings / punchHole / screw / sketchOnFace / sketchOnPlane / sketchOnSurface / sphere / sweep / tangentArc / thread / torus / wedge / wire / wireFromEdges / wireOn
 变换: alignTo / applyMatrix / locate / offset / place / rotate
-特征: boolean / boss / chamfer / circularPattern / clone / complexExtrude / cut / draft / drill / extrude / fillet / filletVariable / fuse / gridPattern / intersect / linearPattern / loft / loftAdvanced / mirror / mirrorJoin / offset2d / pattern / pocket / rectangularPattern / revolve / roof / sectionByPlane / shell / solidFromFaces / split / splitByPlane / subtract / sweepRaw / thicken / twistExtrude / union
+特征: boolean / boss / chamfer / circularPattern / clone / complexExtrude / cut / draft / drill / extrude / fai_drill_tapper / fillet / fuse / gridPattern / intersect / linearPattern / loft / loftAdvanced / mirror / mirrorJoin / offset2d / pattern / pocket / rectangularPattern / revolve / roof / sectionByPlane / shell / solidFromFaces / split / splitByPlane / subtract / sweepRaw / thicken / twistExtrude / union
 修复: autoHeal / defeature / fixSelfIntersection / fixShape / heal / healSolid / removeHolesFromFace / reverseShape / sew / sewAndSolidify / simplify / unifySameDomain / unifySameDomain
-结构: childShapes / compound
+结构: assembly / childShapes / compound / group
 查询: area / asset / bboxCenter / bboxMax / bboxMin / booleanDiagnose / bounds3D / centerOfMass / classifyPointOnFace / compareSections / containsPoint / curveDegreeElevate / curveIsPeriodic / curveKnotInsert / curveKnotRemove / distanceBetween / edgeCount / edgeRef / explainSelector / faceBySelector / faceCount / faceFrame / faceNormal / faceRef / formatGeneralNote / formatThreadHole / inertia / inspectMassProps / inverseKinematics / isCompound / isCompSolid / isEdge / isEqual / isFace / isSameShape / isShell / isSolid / isValid / isVertex / isWire / iterShapes / jointTrajectory / length / linearCenterOfMass / mechanismDOF / outerWire / planeFrame / pmiDatums / pmiGeneralNotes / pmiGeneralSurfaceTextures / pmiItems / pmiLocalSurfaceTextures / pmiOn / pmiThreads / projectPointOnEdge / projectPointOnFace / projectSheet / projectView / reverseSurfaceU / sections / sectionsToJson / shapeType / stepPlacements / subShapeCount / uvFromPoint / vertexCount / vertexPosition / viewCamera / volume
 测量: approximateEdge / approximateFace / edgeDetails / faceDetails / formatBandProfilesSummary / shapeInfo / sliceBandProfiles / volumeCenterOfMass
 布尔: commonCells
 导出: export3mf / exportBrep / exportStep / exportStepInfo / exportStl
 视图: toMultiviewPNG / toMultiviewSVG / toPNG / toSVG
-废弃（勿用，`fai_` 前缀 / ../3d_editor 特有，将迁出）: approximatePoints、interpolateWithTangents、surface、translate、rotate_euler、scale、scale3d、group、assembly、copy、fai_drill、fai_drill_tapper、fai_extrude、fai_split、load
+废弃（勿用，新代码禁用，不参与对拍）: approximatePoints、interpolateWithTangents、filletVariable、surface、translate、rotate_euler、scale、scale3d、copy、dxfExtrude、fai_drill、fai_extrude、fai_split、svgExtrude、text
 ```
 
 ---

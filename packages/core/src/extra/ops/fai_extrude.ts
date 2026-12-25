@@ -49,7 +49,7 @@ function extrudeBrepPath(input: Shape, params: Record<string, unknown>): Shape {
  * @async true
  * @qual ok
  * @name fai_extrude
- * @deprecated **`../3d_editor` 消费面**（原 `@deprecated` 措辞已于 2026-09-22 校正）：`fai_` 前缀 op 为编辑器应用提供，不属 faijs 平台面，但**不是废弃项**——它服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**。faijs 平台面不提供等价 op（需要时须按平台需求另行设计，不得直接搬用本 op）。
+ * @deprecated 已废弃（编辑器兼容 op，待删除）：请改用 `cad.extrude`（2D 轮廓生成新实体；已有实体的加长/缩短需先从轮廓重建）。`../3d_editor` 迁移完即可删除。
  * @returns Shape 拉伸后的几何。
  * @param input - 目标几何。type:Shape required:true
  * @param params.length - 总拉伸量（mm）。type:number required:true

@@ -9,13 +9,9 @@
  */
 
 export { box, sphere, cylinder, cone, wedge } from './primitives'
-// `../3d_editor` 消费面（**不是废弃项**，措辞于 2026-09-22 校正）：transform 家族
-// （translate/rotate_euler/scale/scale3d）为编辑器应用提供（拖拽 / 时间线语句），
-// 不属 faijs 平台面，但服务真实负载。**变更其 API 形态必须同步更新 `../3d_editor`**；
-// 各 op 的 JSDoc 已带校正后的 @deprecated。
-//
-// D1（2026-09-23 扩展库拆分，选项 C）：四个 transform op **全部留 core**——
-// `translate` 是通用几何变换且是小程序端唯一在用的 transform op，同族不拆散。
+// `../3d_editor` 兼容 transform 家族（translate/rotate_euler/scale/scale3d）已标记
+// deprecated，待编辑器迁移到 `place` / `rotate` / `applyMatrix` 后删除；四个 op 暂留
+// core 以兼容存量脚本，同族不拆散。
 export { translate, rotate_euler, scale, scale3d } from './transform'
 export { union, subtract, intersect, cut, fuse } from './boolean'
 // ↑ fuse 是 union 的别名（brepjs 兼容名），2026-10-22 起不再来自 generated/script-face

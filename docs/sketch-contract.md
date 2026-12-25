@@ -49,7 +49,7 @@ The two entries meet at one place: a solved `cad.createSketch` hands its contour
 
 **The old guessing machinery is removed**: `isRadianByValue` / `looksLikePiMultiple` / `E_RADIAN_INFERRED` / `E_RADIAN_WRAP` / `angleSlotToRadians` / `radianWraps` / `setUnitStrictness` are gone. Nothing inspects decimal digits: `1.5708` is 1.5708 radians and `90` is 90 radians (`revolve` rejects it with `E_ANGLE_OUT_OF_RANGE` instead of silently treating it as 90°).
 
-`cad.revolve` / `sk.revolve` / `cad.rotate` / `cad.rotate_euler` / `cad.wedge` / `createSketch` angle fields all take radians directly. `setUnits({ angle: 'degree' })` remains a legal opt-in bridge that wraps bare script-side angle arguments in the call form `DEGREE(<source>)`.
+`cad.revolve` / `sk.revolve` / `cad.rotate` / `cad.rotate_euler` / `cad.wedge` / `createSketch` angle fields all take radians directly (`rotate_euler` is deprecated and keeps this contract only for compatibility). `setUnits({ angle: 'degree' })` remains a legal opt-in bridge that wraps bare script-side angle arguments in the call form `DEGREE(<source>)`.
 
 | Form | Meaning | Warning |
 |---|---|---|
@@ -68,7 +68,7 @@ Constant values: `DEGREE = π/180`, `RADIAN = 1`. `toDegrees(x)` returns a degre
 | `cad.createSketch` `geoms[]` | `a0` `a1` (arc); `angle` `a0` `a1` (ellipse) | `angle` | direct radians |
 | `cad.createSketch` `constraints[]` | `value` of kind `angle` / `arcAngle` | `angle` | direct radians |
 | `cad.circleArc` / `cad.ellipseArc` | `startAngle`, `endAngle` | `angle` | direct radians |
-| `cad.rotate_euler` | `angles` | `angle` | direct radians |
+| `cad.rotate_euler` (deprecated, compatibility period) | `angles` | `angle` | direct radians |
 | `cad.wedge` | `angleDeg` / `angleRad` (mutually exclusive object fields) | `angle` | direct radians |
 | `cad.profile` / `cad.sketchOnPlane` / `cad.sketchOnFace` / `cad.sketchOnSurface` / `cad.punchHole` | `contours[].segments[]` → `startAngle`, `endAngle` | `angle` | direct radians |
 | `cad.boolean` | `options.simplifyAngularTolerance` | `angle` | direct radians (kernel takes radians) |

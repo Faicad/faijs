@@ -693,7 +693,7 @@ export interface HostPorts {
 |---|---|
 | 创建类 | `box` `sphere` `cylinder` `cone` `wedge` `screw` `sdf` `sketch`（缺省出面；`as:'wire'` 出 1D 曲线） |
 | 1D 曲线 | `wire`（折线/闭合/平滑） `helix`（平台 `engines:['occt']`）——运行期 `kind` 解析为 `'wire'` / `'edge'`（§6.7） |
-| 变换类 | `translate` `rotate_euler` `scale` `scale3d` `place` |
+| 变换类 | `place` `rotate` `applyMatrix`（旧 `translate` `rotate_euler` `scale` `scale3d` 已 deprecated） |
 | 扫掠／放样 | `sweep` `loft`（平台 `engines:['occt']`）。`sweep(profile, spine, opts)` 是一次调用入口：先读脊柱事实（边类型、G0 折角、断裂、闭合），据此选 `single` / `miter` / `segments` / `closed`，把截面落到路径上，再对产物做判据（体积恒等式、端面法向、包围盒覆盖）。扫不出正确几何的脊柱在**扫之前**就用 `E_SPINE_*` 拒绝。`sweepRaw` 保留原始内核控制面，只判体积恒等式 |
 | 特征类 | `extrude` `revolve` `knurl` `chamfer` `fillet` `filletVariable` `shell` `draft` `thicken`（平台 `engines:['occt']`） |
 | 布尔 | `union` `subtract` `intersect`，外加纯别名 `fuse`（= `union`）与 `cut`（= `subtract`）——同一函数对象，没有第二套实现 |
@@ -799,10 +799,22 @@ export const myOp = defineOp({
 
 > 2026-10-13 合并：原 `@faicad/faijs-extra` 包已整体并入 core（`core/src/extra/`）。这些 op 现在是内置 cad 命名空间的一部分（在 `createApiNamespace()` 中装配，由 `createRuntime` 注册）。宿主不再需要注册、合并或安装任何东西——`cad.fai_drill` 等开箱即用。
 
-| 分组 | op |
-|---|---|
-| 编辑器专属 | `fai_drill` `fai_extrude` `fai_split` `group` `assembly` `copy` `load` |
-| 创建器 | `text` `svgExtrude` |
+| 状态 | op | 替代 / 说明 |
+|---|---|---|
+| 已废弃（待删除；禁止新代码；不参与对拍） | `fai_extrude` | `cad.extrude`（2D 轮廓 → 新实体；已有实体加长/缩短需从轮廓重建） |
+| | `fai_drill` | `cad.drill`（支持 `upTo`） |
+| | `fai_split` | `cad.split` |
+| | `copy` | `cad.clone` |
+| | `text` / `svgExtrude` / `dxfExtrude` | `cad.profile` + `cad.extrude` |
+| | `translate` | `cad.place({ position })` / `cad.applyMatrix` |
+| | `rotate_euler` | `cad.rotate`（分轴组合）/ `cad.applyMatrix` |
+| | `scale` / `scale3d` | `cad.applyMatrix` 缩放矩阵 |
+| 保留（不废弃；编辑器专属，平台无等价结构/语义） | `fai_drill_tapper` | 明确保留；双串攻丝孔，继续由仓库测试与一致性用例覆盖 |
+| | `group` | 画布分组/时间线结构 op；纯几何复合体用 `cad.compound` |
+| | `assembly` | 成员 + 约束/关节求解与装配行为 |
+| | `load` | 按资产库文件名导入 + 多零件 `ExecutionResult.importModels`；平台几何导入用 `cad.import_step` / `cad.import_brep` |
+
+平台旧名别名 `surface` / `approximatePoints` / `interpolateWithTangents` 同样已废弃（不参与对拍），分别改用 `interpolateSurface` / `approximateCurve` / `interpolateCurve`。所有 deprecated API（`defineOp.deprecated` 或 `DEPRECATED_OP_NAMES` 命中）不得进入双引擎对拍矩阵。
 
 `cad` 绑定名是**保留绑定**：宿主无法注册或覆盖它（`E_CAD_RESERVED`）。第三方库仍可以用任意其他名字注册（`registerLib('<name>', ns)` 或 `createRuntime(ports, mode, { <name>: ns })`）。
 

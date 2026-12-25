@@ -289,4 +289,22 @@
   - `chamfer` 局部选边：smlib 明确拒绝 `E_CHAMFER_NO_PER_EDGE`；全边集合双方成功但几何差异仍大（体积差 >2%、18 面 vs 26 面），保持 `partial` 标记不当作通过；
   - `sectionByPlane` 等非实体输出无法进入 `runScriptOnEngine`（仅读 `brepSolids`）；`text` 因未注册字体加载器在双引擎均抛 `E_FONT_LOADER_NOT_SET`；`fai_extrude` 在 smlib 抛 `E_EXTRUDE_BREP_NO_SECTION`；均未写入本批几何对拍矩阵。
 - **验证**：`common-ops.test.ts` 42/42 通过；`partial-ops.test.ts` 6/6 通过；核心 `tsc --noEmit`、`lint-all` 通过；未改动 `src`，无需 API 快照。
-- **未解决（如实保留）**：50 个主几何矩阵中的 46 个 common 实体 op 已有对拍；`CAD_KERNEL_MAP` 全部 150 个 common 成员中仍余约 104 个（查询/测量、profile/草图/曲线 2D、PMI/装配/运动学、导入导出/投影/文本等非实体或标量输出）未纳入双引擎对拍，需要扩展 `runScriptOnEngine` 支持非实体与标量输出后继续；`fai_extrude` 的 smlib 无截面失败、`chamfer` 全边几何/面数差异、`loft` `partial` 标记仍未收敛。
+- **未解决（如实保留）**：50 个主几何矩阵中的 46 个 common 实体 op 已有对拍；`CAD_KERNEL_MAP` 全部 150 个 common 成员中仍余约 104 个（查询/测量、profile/草图/曲线 2D、PMI/装配/运动学、导入导出/投影/文本等非实体或标量输出）未纳入双引擎对拍，需要扩展 `runScriptOnEngine` 支持非实体与标量输出后继续；`chamfer` 全边几何/面数差异、`loft` `partial` 标记仍未收敛。
+- **2026-12-25 修正**：本批新增的 `copy` / `rotate_euler` / `fai_drill` 随后因 deprecated 被全部移出对拍；`fai_extrude` 在 smlib 的失败也不再作为待收敛项——废弃 API 一律不参与对拍。当前矩阵口径见 §23。
+
+## 23. 废弃 API 统一口径与对拍剔除（2026-12-25）
+
+- **决策**：所有 deprecated API 一律不进入双引擎/跨引擎对拍矩阵；文档、JSDoc、`defineOp.deprecated` 与 `DEPRECATED_OP_NAMES` 统一为「已废弃（禁止新代码，待迁移/删除）」。
+- **当前 deprecated 清单（15）**：
+  - 平台旧名别名（3）：`surface` → `interpolateSurface`、`approximatePoints` → `approximateCurve`、`interpolateWithTangents` → `interpolateCurve`。
+  - 编辑器兼容 op（7）：`fai_extrude` → `extrude`、`fai_drill` → `drill`、`fai_split` → `split`、`copy` → `clone`、`text` / `svgExtrude` / `dxfExtrude` → `profile` + `extrude`。
+  - 旧编辑器 transform（4）：`translate` → `place({ position })` / `applyMatrix`、`rotate_euler` → `rotate` 分轴 / `applyMatrix`、`scale` / `scale3d` → `applyMatrix` 缩放矩阵（已补 `defineOp.deprecated` 与统一 JSDoc）。
+  - OCCT-only（1）：`filletVariable`（smlib 不支持，改用 `fillet` 等半径或 `occt` 命名空间）。
+- **保留（不废弃）**：`fai_drill_tapper`（明确保留，双串攻丝孔）、`group`（画布分组/时间线结构；纯几何复合体用 `compound`）、`assembly`（成员 + 约束/关节求解与装配行为）、`load`（资产库文件名导入 + 多零件 `importModels`；平台几何导入用 `import_step` / `import_brep`）。这 4 个原先的 `@deprecated` JSDoc 与“不是废弃项”矛盾措辞已统一改为保留说明。
+- **替代等价性**：`translate`/`rotate_euler` 的平台替代 `place` 同步补齐 `pmiRemap`（PMI 裸世界坐标补偿）与 `planeNormal` 提示的四元数共变传播，新增 `test/api/pmi/pmi-transform.test.ts` place 用例与 `test/api/profile-plane-normal.test.ts` 提示旋转用例；`scale`/`scale3d` 的替代 `applyMatrix` 在双引擎对拍用例中验证等比/三轴缩放几何等价（注：`applyMatrix` 的 PMI 登记尚未补，见 `api/pmi/affine.ts` 注释）。
+- **对拍变更**：
+  - `common-ops.test.ts`：移除 `translate` / `rotate_euler` / `scale` / `scale3d` / `copy` / `fai_drill` 用例，补充 `place` 四元数旋转与 `applyMatrix` 等比/三轴缩放用例；当前 **38 例 / 40 个 common op**，并新增守卫断言：`defineOp.deprecated` 或 `DEPRECATED_OP_NAMES` 命中的 op 不得出现在对拍矩阵。
+  - `multi-engine-op-parity.test.ts`：移除 `rotate_euler` / `scale3d` / `dxfExtrude` / `filletVariable`，同步清理 `multi-engine-results.json` 的对应记录。
+- **文档统一**：`docs/ops-api-inventory.md` / `.zh.md` 的 🚫 说明与速查行改为统一废弃口径；`docs/api-contract.md` / `.zh.md` §10.6 改为「已废弃 / 保留」两表；`api.d.ts` 与 `gen-api-dts.ts` 同步为真实废弃说明；清除全部“不是废弃项”矛盾措辞。
+- **验证**：`common-ops.test.ts` 40/40（38 个对拍用例 + 2 个覆盖/废弃守卫）；`profile-plane-normal.test.ts` 9/9、`pmi-transform.test.ts` 22/22；核心 `tsc --noEmit -p packages/core/tsconfig.json`、`scripts/lint-all.mjs`、`gen-ops-api-inventory.ts --check`、`verify-translation-pairing.ts`、`verify-script-face-jsdoc.ts`、`verify-md-wrap.ts`、`verify-export-jsdoc.ts` 均通过。`multi-engine-op-parity.test.ts` 为 brepkit legacy 套件（不在 PR 必过链），本轮只同步移除 deprecated 用例并清理结果 JSON，未在弱本机全量执行。
+- **后续待办（如实保留）**：C1 的 `main-ops.manifest.ts` 是单引擎解析 oracle/MR（非双引擎对拍），仍含 `translate`/`rotate_euler`/`scale`/`scale3d`/`copy` 5 个现已 deprecated 的名字；需在后续把 5 个名额替换为非废弃平台 op（并补对应 oracle/MR），本轮未改动 50 项口径。

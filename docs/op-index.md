@@ -118,15 +118,15 @@ let p3 = cad.subtract(p2, cad.cylinder(4, 30))       // through hole
 | Linear pattern | `cad.linearPattern(p, [1, 0, 0], 4, 20)` (direction, count incl. original, spacing) |
 | Circular pattern | `cad.circularPattern(p, [0, 0, 1], 6)` (full circle by default; about `center`, origin by default) |
 | Grid pattern | `cad.gridPattern(p, [1, 0, 0], [0, 1, 0], 3, 2, 20, 20)` |
-| Translate | `cad.translate(p, [10, 0, 0])` |
+| Translate | `cad.place(p, { position: [10, 0, 0] })` (legacy `translate` is deprecated and excluded from parity) |
 | Rotate (axis-angle) | `cad.rotate(p, DEGREE(30), { axis: [0, 0, 1], at: [0, 0, 0] })` — the angle is the second positional argument (radians) |
-| Rotate (Euler) | `cad.rotate_euler(p, { angles: [0, 0, DEGREE(90)], pivot: [0, 0, 0] })` (radians) |
-| Scale | `cad.scale(p, 2)` · `cad.scale3d(p, ...)` |
+| Rotate (Euler / arbitrary orientation) | Compose per-axis `cad.rotate` calls (X/Y/Z once each), or `cad.place(p, { rotation: [x,y,z,w], position })` with a quaternion; legacy `rotate_euler` is deprecated |
+| Scale | `cad.applyMatrix(p, scaleMatrix)`; uniform scale uses `[[s,0,0,0],[0,s,0,0],[0,0,s,0],[0,0,0,1]]`, compose translation for `center` (legacy `scale`/`scale3d` are deprecated) |
 | Mirror | `cad.mirror(p, { normal: [1, 0, 0], at: [0, 0, 0] })` (`at` is a point on the mirror plane, origin by default) |
 | Mirror into one body | `cad.mirrorJoin(p, { normal: [1, 0, 0] })` |
 | Sit on a table / centre it | `cad.alignTo(p, { x: ['center', 0], y: ['center', 0], z: ['min', 0] })` (anchor `min`/`center`/`max` plus a target coordinate; omitted axes stay put, all axes in one pass) |
 
-Circular patterns and `rotate` pivot about an axis through the **origin** by default, not the part centre. To spin a part about itself, pass `center` / `at` / `pivot`, or move the part near the origin first.
+Circular patterns and `rotate` pivot about an axis through the **origin** by default, not the part centre. To spin a part about itself, pass `center` / `at` (or combine `place` rotation/position), or move the part near the origin first.
 
 ## 6 Measurement
 

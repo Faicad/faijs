@@ -17,7 +17,7 @@
 
 import type { Shape } from '../shape/types'
 import { getBrepApi } from '../brep/handle-bridge'
-import { fromBrep, brepOf, inputRoleTable } from '../shape'
+import { fromBrep, brepOf, inputRoleTable, planeNormalOf } from '../shape'
 import { solidToShape, applyTransformBrep } from '../brep/brep-ops'
 import { identityEvolution, identityHashEvolution } from '../brep/face-evolution'
 import { propagateAllOrigins } from '../topology/naming/roles'
@@ -25,6 +25,8 @@ import type { RoleTable } from '../topology/naming/types'
 import type { Provenance } from '../topology/naming/lineage'
 import { defineOp } from '../sdk'
 import type { BrepHandle } from '../brep/engine/types'
+import { Mat4, Quat } from '../math3d'
+import { rotateHintQuat } from './internal/plane-normal-hint'
 import { FaijsError } from './faijs-error'
 /** brep 路径：刚体变换实体 + 恒等面演化 + 恒等 roleTable 传播 + 三角化 + fromBrep 登记。 */
 function placeBrep(input: Shape, rotation: [number, number, number, number], position: [number, number, number]): Shape {
@@ -40,10 +42,14 @@ function placeBrep(input: Shape, rotation: [number, number, number, number], pos
     roleTable = propagateAllOrigins(inputTable, identityHashEvolution(kernel, inputSolid, resultSolid))
   }
 
+  const inHint = planeNormalOf(input)
+  const planeNormal = inHint ? rotateHintQuat(inHint, rotation) : undefined
+
   return fromBrep(solidToShape(kernel, resultSolid), {
     solid: resultSolid,
     faceEvolution: identityEvolution(kernel, resultSolid),
     roleTable,
+    ...(planeNormal ? { planeNormal } : {}),
   })
 }
 
@@ -72,5 +78,13 @@ export const place = defineOp({
   schema: { position: 'vec3?', rotation: 'quat?' },
   naming: { kind: 'identity' } as Provenance,
 
+  pmiRemap: (p) => {
+    const r = (p.rotation as [number, number, number, number]) ?? [0, 0, 0, 1]
+    const t = (p.position as [number, number, number]) ?? [0, 0, 0]
+    const m = new Mat4().makeRotationFromQuaternion(new Quat(r[0], r[1], r[2], r[3]))
+    const e = m.elements
+    // Mat4 列主序 → PMI 3×4 行主序
+    return [e[0], e[4], e[8], t[0], e[1], e[5], e[9], t[1], e[2], e[6], e[10], t[2]]
+  },
   paramDims: { position: 'length', rotation: 'plain' },
 })

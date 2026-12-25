@@ -315,6 +315,29 @@ describe('PmiAffine det=−1 探针（mirrorAffine 的矩阵性质）', () => {
   })
 })
 
+describe('place — 平台替代的裸坐标补偿', () => {
+  it('平移与四元数旋转后 note.anchor 跟随，且与真实几何对账', async () => {
+    const translated = await exec(`
+let part0 = cad.box(40, 40, 20, { pnt: [0, 0, 0] })
+${NOTE_AT_CENTER}
+let part1 = cad.place(part0, { position: [100, 0, 0] })
+`)
+    expect(translated.failedAt).toBeUndefined()
+    expectVec(noteAnchor(pmiOfPart(translated, 'part1')), [120, 20, 10])
+    expectVec(bboxCenter(translated.outputs.get('part1' as never) as unknown as Shape), [120, 20, 10])
+
+    // 绕 Z 轴 +90°：[20,20,10] → [-20,20,10]
+    const rotated = await exec(`
+let part0 = cad.box(40, 40, 20, { pnt: [0, 0, 0] })
+${NOTE_AT_CENTER}
+let part1 = cad.place(part0, { rotation: [0, 0, Math.sin(Math.PI/4), Math.cos(Math.PI/4)] })
+`)
+    expect(rotated.failedAt).toBeUndefined()
+    expectVec(noteAnchor(pmiOfPart(rotated, 'part1')), [-20, 20, 10])
+    expectVec(bboxCenter(rotated.outputs.get('part1' as never) as unknown as Shape), [-20, 20, 10])
+  })
+})
+
 describe('mirror — det=−1 镜像补偿（#15）', () => {
   it('note.anchor 随镜像平面反射，与真实几何对账', async () => {
     const r = await exec(`
