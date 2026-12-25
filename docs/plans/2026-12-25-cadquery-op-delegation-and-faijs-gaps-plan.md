@@ -1,6 +1,6 @@
 # faijs / occt-wasm 承接 faijs-cadquery 几何需求开发计划方案
 
-> 日期：2026-12-25｜状态：**方案（未实施）**
+> 日期：2026-12-25｜状态：**方案（未实施；已在 CQ 侧完成委托的项已从本文删除）**
 >
 > 方案目标仓库：
 > - `C:\my\Faicad\faijs`（`@faicad/faijs`，本文核对基线 commit：`fdb921f2`）
@@ -24,12 +24,12 @@
 原需求文档把约 30 余项 CQ 本地几何入口和 F-1..F-9 九个缺口列为待开发项。逐项核对源码与上游 CadQuery（`C:\git\CADQ\cadquery`）真实 OCCT 调用后，结论是：
 
 1. **绝大多数（约三分之二）需求不需要新建几何内核原语，也不需要新建 faijs API**，而是“faijs 已有 op + 参数/选项补齐或薄组合 + CQ 适配层接线修正”。原需求文档最大的偏差，是把 **CQ 本地没委托给 faijs**（如 `twistExtrude` 在 CQ 里自己做了 32 段 `rotate + loft`）误判成 **faijs 没有该能力**。
-2. **真正需要新增 faijs 主命名空间（`cad.*`）标准 op 的只有 7 个**（其中 `cad.sweepSections`、`cad.remove`、`cad.project`、`cad.approximateSurface`、`cad.fillSurface` 里部分依赖 occt-wasm 新绑定，`cad.offsetWire2D` 基本复用已有内核绑定，`cad.twistExtrude` 则只需改参数不改名）。另有少量**现有 `cad` op 的可选参数/输入类型扩展**（不破坏旧签名）。
+2. **真正需要新增 faijs 主命名空间（`cad.*`）标准 op 的只有 5 个**：`cad.sweepSections`、`cad.project`、`cad.remove`、`cad.approximateSurface`、`cad.fillSurface`（其中 `cad.sweepSections`、`cad.remove`、`cad.project`、`cad.approximateSurface`、`cad.fillSurface` 部分依赖 occt-wasm 新绑定）。另有少量**现有 `cad` op 的可选参数/输入类型扩展**（`cad.twistExtrude` 负角度与内孔、`cad.extrude` taper/upTo 等，不破坏旧签名）。
 3. **真正需要 occt-wasm 支持的新增 OCCT 原语为 6 组、现有绑定修补为 5 处**（详见第 5 章与第 7 章）：
    - 新增原语：多截面扫掠（多次 `Add` 的 `BRepOffsetAPI_MakePipeShell` + `SetMode(gp_Ax2)`）、法向投影（`BRepAlgo_NormalProjection`）、柱面投影（`BRepProj_Projection`）、子形状移除（`BRepTools_ReShape`）、拔模棱柱（`LocOpe_DPrism`，以及按需评估的 `BRepFeat_MakeDPrism`）、UV 空间二维样条插值成边（`Geom2dAPI_Interpolate` + `BRepBuilderAPI_MakeEdge(curve2d, surface)`），外加曲线/曲面逼近的完整构造参数（`GeomAPI_PointsToBSpline` / `GeomAPI_PointsToBSplineSurface` 的 `DegMin/DegMax` 与 variational smoothing 重载）。
    - 现有绑定修补/补齐：`thicken` 的 Face/Shell 分支 `joinType` 硬编码 `GeomAbs_Arc`（上游为 `GeomAbs_Intersection`）、`offsetWire2D` 多环结果完整性核对、`fillSurface` 的 `SetResolParam` 参数核对、`writeStep` 漏开 `SetLayerMode`、XCAF layer 工具（`XCAFDoc_LayerTool`）与 `xcafSetColor` 的 `XCAFDoc_ColorSurf` 支持。
 4. **原需求文档中的 4 个“缺口”被实测证伪或改名**：
-   - F-2 `twistExtrude`：`cad.twistExtrude` 已存在，且底层已经是与上游同构的“直线 spine + 螺旋 auxSpine（CE=false）”路线（`sweepFns.ts:497-560`）。只需补负角度和含内孔组合，并在 CQ 侧直接调用它。
+   - F-2 `twistExtrude`：`cad.twistExtrude` 已存在，且底层已经是与上游同构的“直线 spine + 螺旋 auxSpine（CE=false）”路线（`sweepFns.ts:497-560`）。剩余只需补负角度和含内孔组合。
    - F-3 `planarCap`：上游自由函数 `cap()` 不是平面封口，而是带 G1 支撑相切约束的 `BRepOffsetAPI_MakeFilling`；字面“按平面补壳封口”可用现有 `sectionByPlane/faceFromWire/sew/makeSolid` 组合。
    - F-5 `remove`：与 `cad.defeature` 确实不同，但 OCCT `BRepTools_ReShape` 纯绑定即可，上游 `Shape.remove` 就是逐个子形状 `Remove` 后 `Apply`（`shapes.py:1885-1897`）。
    - F-9 `assembly subshape`：STEP 成员级 name/color 往返与 STEP 导入子形状 label 已经通过；剩余 4 条 blocked 中，**子形状 name/color 在原生 OCP（OCCT 7.9）直读同一 STEP 时也复现失败**，不能当成普通绑定缺失承诺解决；真正确定的 occt-wasm 缺口是 **Layer 绑定和 `writeStep` 的 `SetLayerMode`**。
@@ -80,13 +80,13 @@
 
 ## 4. 需求全面梳理与逐项满足方案
 
-下面分四部分完整覆盖原需求文档：
-- §4.1：原需求 F-1..F-9 逐项深度分析与结论（最核心）；
-- §4.2：原需求 §2.1（已委托 10 项）与 §2.2（本地实现 31 项）逐项核对表；
+下面只列仍需处理的剩余项（已在 CQ 侧完成委托的部分已删除）：
+- §4.1：F-1..F-9 剩余项逐项分析与结论（最核心）；
+- §4.2：原需求 §2.1 / §2.2 剩余项归属表；
 - §4.3：原需求 §3 必须留在 CQ 的 6 类内容，对 faijs/occt-wasm 的要求；
 - §4.4：F 清单之外但与当前 47 条 blocked 直接相关的几何项归属。
 
-### 4.1 F-1..F-9 逐项深度分析
+### 4.1 F-1..F-9 剩余项逐项分析
 
 #### F-1 多截面 sweep（原文最高优先）——结论：路径 C（occt-wasm 多 `Add` 原语）+ 路径 B（`cad.sweepSections`）+ 路径 A（局部接线修正）
 
@@ -123,27 +123,15 @@
 3. **CQ 下游接线（仅在本方案的协同验收节列出，不在 faijs 写 CQ 糖）**：`sweep` 多截面分支改调 `cad.sweepSections`；`normal` Vector 改调 `sweepSections` 的固定标架模式；`spline(..., tangents)` 的 spine 生成改调 `cad.interpolateCurve(pts, { startTangent, endTangent })`。
 4. **验收用例**：`testMultisectionSweep__specialSweep`、`__arcSweep`、`__normalSweep`、`test_sweep__r5`、`test_sweep__r7`、`testSketch__r6`（`op:sweep-sketch-sections`，需先确认 sketch 截面提取后调 `sweepSections`），并观察 `test_history_sweep__side` 与 `testSweep__result`（后者还叠加 `auxSpine` 问题，见下节）。`circletorectSweep` 属于 `boolean-near-coincident-bspline`，走 §8 对照实验而非简单调容差。
 
-#### F-2 twistExtrude——结论：路径 A（直接委托现有 `cad.twistExtrude`）+ 路径 B（小幅参数补齐：负角度）+ 组合处理内孔；不需要 occt-wasm 新绑定
+#### F-2 twistExtrude——剩余：faijs 参数补齐（负角度 + 内孔），不需要 occt-wasm 新绑定
 
-**原需求误判**：原需求写“本仓自写 rotate+loft，faijs 缺口，立项 `cad.twistExtrude(profile, {height, angleRad, steps})`”。
+`cad.twistExtrude` 已存在且底层与上游同构（直线 spine + 半径 1 螺旋 auxSpine，CE=false；正角度 CQ 已委托）。faijs 仍需两条扩展：
 
-**源码实证**：
-- `cad.twistExtrude` **已存在**且在 `symbol-table.generated.ts` 与 `api.d.ts` 中，签名为 `twistExtrude(wire: Shape, angleRad: number, center?: Vec3, normal?: Vec3)`（单位 mm/rad；高度由 `normal` 向量长度表达）。
-- 实现（`api/brep-operations/sweepFns.ts:497-560`）已经是：
-  - 直线 `spine = center → center + normal`；
-  - 计算 `pitch = (2π / |angle|) * |normal|`；
-  - `makeHelixWire` 造半径 1、高度 `|normal|` 的螺旋辅助线；
-  - `sweepOriented(profile, spine, Auxiliary, undefined, helix, { curvilinearEquivalence: false })`（`occt-wasm/ts/src/index.ts:953` 的第 6 参正是 `options` 对象，调用方式正确）。
-- 上游 `Solid.extrudeLinearWithRotation`（`shapes.py:4311-4370`）完全同一几何模型：直线 spine、半径 1 螺旋 auxSpine（上游 `radius = 1` 也是硬编码，`shapes.py:4350`）、`pitch = 360/angleDegrees * vecNormal.Length`、`_extrudeAuxSpine` 里 `SetMode(auxSpine, False)`（CE=false）、`Add` 默认参数；外环扫完后对每个内环同样扫掠再 `Cut`。
-- faijs 当前 `twistExtrudeBrep` 的真实限制只有两条：
-  1. `angle < 0` 显式抛 `TWIST_NEGATIVE_ANGLE_UNSUPPORTED`（`sweepFns.ts:508-515`），尽管内核已有 `makeHelixWire`（faijs `cad.helix`/`makeHelix` 已支持 `lefthand` 参数）和 `makeHelixWireHanded`。
-  2. 只接收单个 `wire`，不直接收内环数组（上游支持 `innerWires`）；另有 `profile` scaling law 参数显式不支持（上游 `twistExtrude` 本身也没有 scaling law 参数，无需补）。
+1. **负角度**：`twistExtrudeBrep` 当前对 `angle < 0` 抛 `TWIST_NEGATIVE_ANGLE_UNSUPPORTED`（`sweepFns.ts:508-515`）。已核实 `occt-wasm/ts/src/index.ts:1249` 的 `makeHelixWire` 恒为右手螺旋，左旋须改用已有 `makeHelixWireHanded(origin, axis, pitch, height, radius, leftHanded)`（`index.ts:1267` 第 6 参 `leftHanded`）：`angle < 0` 时传 `leftHanded=true` 并把 `pitch` 取绝对值（或按上游负 pitch 语义映射后用行为测试校准），加负角度体积与端点位置测试。`angle = 0` 保持清晰报错。
+2. **内孔**：路径 A 组合即可。第 1 参扩为 `wire: Shape | { outer: Shape; inner?: Shape[] }`（前 4 参位置不变，第 5 参历史占位 `profile` 不动），内部对 `outer` 与每个 `inner` 分别走同一 auxSpine 扫掠后用 `subtract` 切除（与上游逐行对应）。
 
-**满足路径设计**：
-- **内孔**：路径 A 组合即可。faijs 层扩展 `cad.twistExtrude` 第 1 参类型为 `wire: Shape | { outer: Shape; inner?: Shape[] }`（前 4 参位置与现有调用完全兼容；第 5 参历史占位 `profile` 不动），内部对 `outer` 与每个 `inner` 分别走同一 auxSpine 扫掠后用 `subtract` 切除（与上游逐行对应）。不需要新内核绑定。
-- **负角度**：`twistExtrudeBrep` 去掉负角拒绝。已核实 `occt-wasm/ts/src/index.ts:1249` 的 `makeHelixWire(origin, axis, pitch, height, radius)` 第 5 参就是 `radius`（所以 `sweepFns.ts:542` 传的 `1` 确为半径 1），且 `makeHelixWire` **恒为右手螺旋**；左旋必须调用已存在的 `makeHelixWireHanded(origin, axis, pitch, height, radius, leftHanded)`（`index.ts:1267` 第 6 参 `leftHanded`）。因此 `angle < 0` 时调 `makeHelixWireHanded(..., 1, true)` 并把 `pitch` 取绝对值（或按上游负 pitch 语义映射后用行为测试校准转向），加负角度体积与端点位置测试。
-- **为什么 `testTwistExtrude*` 当前 3 条 blocked**：CQ 已委托 `cad.twistExtrude`（正角度），但负角度仍走 loft 兜底；且 faijs 当前不支持内孔组合。待 faijs 补齐负角度与内孔后，对比体积、面数与参考布尔对称差。剩余再做 `fuzzyValue` 小矩阵（`1e-7 / 1e-6`），仍失败才进入 §8 布尔全局清单，绝不改比较容差。
-- `steps` 参数不进入 `cad.twistExtrude` 的 JSDoc（它是 CQ loft 近似的实现细节，精确扫掠不需要 `steps`）。
+- `testTwistExtrude*` 剩余 3 条 blocked 待上述补齐后重跑；仍失败再走 §8 布尔对照（`fuzzyValue` 1e-7/1e-6 小矩阵），绝不改比较容差。
+- `steps` 参数不进入 `cad.twistExtrude` 的 JSDoc（CQ loft 近似的实现细节，精确扫掠不需要 `steps`）。
 
 #### F-3 planarCap / 开放壳封口——结论：区分两种语义；字面平面封口走路径 A 组合，上游 `cap` 走路径 B（`cad.fillSurface` 包装已有内核）+ 少量 C 核对
 
@@ -162,7 +150,7 @@
   1. `cad.sectionByPlane(shellOrSolid, plane)` 或半空间盒 `cad.intersect` 取壳在平面上的闭合截线；
   2. `cad.faceFromWire(capWire)` 生成平面 cap 面（带内环时 `addHoles` 或 `faceFromWires` 既有方法）；
   3. `cad.sew([...openShellFaces, capFace], { tolerance })` → `cad.makeSolid(sewedShell)`（或 `cad.sewAndSolidify`）。
-  CQ 的 `planarCap` 只是这套组合的薄封装（若属 CQ 特有选面/选平面规则，留在 CQ 侧；若作为通用 `closeShellWithPlane` 需要，再单独立薄组合 op，不混进 `solidFromFaces` 参数里）。`open wedge/capped shell` 验收用此组合。
+  CQ 的 `planarCap` 仍保留本地（原因见 §4.2：边链拼接/桥接容差 1e-2 与 `cad.wireFromEdges` 顺序敏感、`cad.heal` 固定 1e-6 不等价）；`open wedge/capped shell` 验收用此组合。
 - **若需求是 CQ `cap()` / `Face.makeNSidedSurface` / `Workplane.sweep` 开截面封口**：
   - **路径 B：新增 `cad.fillSurface` 主命名空间 op**（名字与 `occt.fillSurface` 一致，属通用曲面填充语义）：`fillSurface(boundary: Shape[], options?: FillSurfaceOptions)`，其中 `FillSurfaceOptions` 包含 `supportEdges?: Array<{ edge: Shape; face: Shape; continuity?: 'C0' | 'G1' | 'G2' }>`、`constraintPoints?: Vec3[]`、`guideWires?: Shape[]`、`params?: number[]`（10 元组，或命名参数对象映射，推荐命名参数对象避免调用方背顺序）。
   - **occt-wasm 仅需核对一处参数映射**：现有 `fillSurface` 的 10 参数对应的是 OCCT `SetConstrParam` 还是 `SetResolParam`，`SetResolParam` 是否单独可调。若未暴露 `SetResolParam`（用于 `cap` 的 `(2,15,5)`），在 `fillSurface` 增加可选尾部参数（TS wrapper 分发保旧 raw）或新增独立方法 `fillSurfaceWithResol`。必须写“G1 支撑相切后边界处法向差小于阈值，而 C0 默认填充不满足”的行为测试。
@@ -226,28 +214,19 @@
 - `test_prism__res5/res6` 的 `.faijs` 注释实测显示：用现有 `extrude` + `union` 组合已经得到参考体积 `1.5`，失败点是面数（faijs `7` vs 参考 `9`）/拓扑差异；`manifest` 的 `blockedBy` 说明文字（“缺 face-to-face loft”）与镜像实测注释矛盾。
 - 处理顺序：**先核对这两例到底断言什么**（若只比体积与有效则应 PASS；若比面数，需用 `LocOpe_DPrism` / 上游对应构造对比面数来源），不得为把 7 面凑成 9 面去关闭合理的布尔合面或给 occt-wasm 塞特判。
 
-#### F-7 offset2d 多区域——结论：路径 B（新增 `cad.offsetWire2D`）+ 核对已有 occt-wasm `offsetWire2D` 的多环返回；基本不需要新 OCCT 绑定
+#### F-7 offset2d 多区域——剩余：核对 occt-wasm `offsetWire2D` 的多环返回（不需要新 faijs op）
 
-**原需求误判点**：原文把 `cad.offset2d` 当作 wire 的 2D 偏置，并认为多区域要新立 `MakeOffset2D`。源码实证：
+`cad.offset2d` 本身就是 2D 轮廓偏置（`api/offset2d.ts` 直调内核 `offsetWire2D`，轮廓接受 wire 或面取外环，`joinType`：`arc=0 / tangent=1 / intersection=2`），CQ `offset2D` 已委托它。原方案中“`cad.offset2d` 只是 Face 偏置、需新建 `cad.offsetWire2D`”的判断已过时，不再需要新 op。
 
-- `cad` 符号表里有的是 **`offset2d`**（小写 `d`），`api/offset2d.ts:92` 调用的是 `kernel.offset2D`（对面/壳做 3D 曲面上的 offset 并建面，`E_OFFSET2D_NOT_FACE` 要求 Face 输入）。**它不是 wire→wire(s) 的偏置**。
-- occt-wasm **已经绑了** `offsetWire2D`（`config.rs:1309-1380`），内部正是 `BRepOffsetAPI_MakeOffset maker(wire, jt); maker.Perform(offset)`（支持 `joinType`：默认 `Arc`、`1=Intersection`、`2=Tangent`），且在 `occt.*` 命名空间可调用（`occt.offsetWire2D`）。
-- 多区域：`BRepOffsetAPI_MakeOffset` 对自交/收缩 wire 在 `Perform` 后 `maker.Shape()` 通常返回包含所有环的 compound。当前 `offsetWire2D` 直接 `return store(maker.Shape())`，**代码层面没有主动丢环**；`testOffset2D__s` 失败很可能只是因为 CQ 镜像没调它、或调了封装后只取了第一个 wire/把 compound 当一个 wire 解释。需要用 `maker.Shape()` 的子 wire 遍历做一次验证（若 `Shape()` 只返回首环，OCCT `BRepOffsetAPI_MakeOffset` 本身还提供 `Shapes()` 迭代器——C++ 只须把结果统一收成 compound 返回，属于既有绑定的纯结果收集修正）。
+剩余工作只有多区域验证：
+- `testOffset2D__s`（`op:offset2D-multi-region`）：`BRepOffsetAPI_MakeOffset` 对自交/收缩 wire 应返回包含全部环的 compound。当前内核 `offsetWire2D` 直接 `store(maker.Shape())`；需用 4 区域输入实测是否包含全部 ring（O-9），若缺失则在 C++ 收集 `BRepOffsetAPI_MakeOffset` 的全部结果环组成 compound（纯结果收集，不改偏置算法）。
 
-**满足路径设计**：
-- **faijs 新增标准 op `cad.offsetWire2D`**（与 `cad.offset2d` 的 Face 偏置明确分工，JSDoc 写清两者边界）：
-  - 规范签名：`offsetWire2D(wire: Shape, offset: number, options?: { join?: 'arc' | 'intersection' | 'tangent' }): Shape`
-  - 语义：平面闭合（或内核支持的开）wire 的平面偏置，返回偏置后的 `wire` 或 `compound`（多环保留全部环，由调用方按需 `cad.faceFromWire` 或查询子 wire）。`paramDims: { offset: 'length' }`。
-  - 薄调 `kernel.offsetWire2D`，不重新实现偏置几何。
-- **occt-wasm 检查项**：为 `offsetWire2D` 增加“内凹 L 形/自交 wire 偏置产生 4 个独立闭合区域”的行为测试（断言返回 shape 下解出的 wire 数量为 4、面积符合参考），若发现 `maker.Shape()` 未含全部环，在 C++ 中改为收集 `BRepOffsetAPI_MakeOffset` 的全部结果环再 `store`（保留单环直接返回或统一 compound 的现有约定，TS 层注明）。
-- 下游验收：`testOffset2D__s`（`op:offset2D-multi-region`）4 区域与面积对比。
-
-#### F-8 曲线/曲面构造补齐与 textOnPath——结论：分 4 项，大部分已有；真正缺的是 `approximateCurve`/`approximateSurface` 的完整逼近参数
+#### F-8 曲线/曲面构造补齐与 textOnPath——剩余：`approximateCurve`/`approximateSurface` 的完整逼近参数与 textOnPath 组合验证
 
 | 原需求子项 | 上游真实实现 | faijs 现状 | 满足路径 |
 |---|---|---|---|
-| `parametricCurve`（两种 CQ 含义需区分） | ① `Workplane.parametricCurve(fn, N, start, stop)` 只是按参数采样 `fn(t)` 得到点列后构造样条；② `Edge.makeSplineApprox(pts, tol=1e-3, smoothing?, minDeg=1, maxDeg=6)` 走 `GeomAPI_PointsToBSpline`（`shapes.py:2724-2760`）：无 smoothing 用 `(pnts, DegMin, DegMax, Tol3D=tol)`（默认连续度 `C2`），有 smoothing 用 `(pnts, SmoothX, SmoothY, SmoothZ, DegMax, Tol3D)` 变分光滑重载 | ① 路径 A：`cad.interpolateCurve`（严格过点、支持 `periodic`/端切向）与 `cad.approximateCurve` 都已有；采样函数 `fn` 是 CQ 语法适配，采样后调 `cad.interpolateCurve` 即可。② faijs `cad.approximateCurve(points, tolerance?)` 只透传 tolerance，内核 `approximatePoints` 硬编码 `GeomAPI_PointsToBSpline(pts, 3, 8, GeomAbs_C2, tolerance)`（`config.rs:4456`） | **① 路径 A 组合**（faijs 无需新 `parametricCurve(fn)` op，避免把 JS 回调传进几何核心）；**② 路径 C 扩展曲线逼近原语 + 路径 B 扩展 `cad.approximateCurve` 可选第三参**：occt-wasm 新增 `approximateCurveParams`（或在 `approximatePoints` 上新方法保留旧 raw）支持 `{ degMin, degMax, continuity, tolerance, smoothing?: [sx, sy, sz] }` 并选用对应 OCCT 构造重载；faijs 给 `cad.approximateCurve` 加可选第三参 `options?: { minDegree?, maxDegree?, continuity?, smoothing? }`（JSDoc 同时更新为唯一标准完整签名）。写 `minDegree/maxDegree` 改变结果阶数、`smoothing` 开关改变点贴合距离的**行为测试** |
-| `parametricSurface` / `splineFace` / `Face.makeSplineApprox` | `Face.makeSplineApprox(points2d, tol=1e-2, smoothing?, minDeg=1, maxDeg=3)`（`shapes.py:3618-3655`）：同样两种 `GeomAPI_PointsToBSplineSurface` 重载（注意签名 `maxDeg` 默认是 **3**，与 docstring 写的 6 不一致，以签名为准），最后 `BRepBuilderAPI_MakeFace(surf, Precision.Confusion)` 直接产 **Face** | faijs 已有 `interpolateSurface`（严格插值）和 `nurbsSurface`（极点/权重精确构造）、`surface`、`loftAdvanced`；`occt.bsplineSurface` 硬编码 `(points, 3, 8, GeomAbs_C2, 1e-3)`（`config.rs:2783`），没有 `DegMin/DegMax/tol` 自定义与 smoothing 重载，也没有 `MakeFace` 一步成面的 `cad` op | **路径 C（1 个小纯原语 `approximateSurfaceFace`）+ 路径 B（新增 `cad.approximateSurface`）**：occt-wasm 包装 `GeomAPI_PointsToBSplineSurface`（支持 `degMin/degMax/continuity/tol3d` 与可选 `smoothing` 三元组重载，`pointsFlat` + `uCount`/`vCount` 校验网格尺寸）+ `BRepBuilderAPI_MakeFace(surface, Precision::Confusion())` 返回 `ShapeId`（Face）。faijs 新增 `cad.approximateSurface(points: Vec3[][], options?: { tolerance?, minDegree?, maxDegree?, continuity?, smoothing? }): Shape`。同时 CQ 的 `splineFace`/`parametricSurface` 按“纯曲面样条逼近”或“网格插值”选 `approximateSurface` / `interpolateSurface`（薄接线，不再直接 `kern().bsplineSurface`） |
+| `Edge.makeSplineApprox` 精确逼近参数（`parametricCurve` 基础委托已完成） | `Edge.makeSplineApprox(pts, tol=1e-3, smoothing?, minDeg=1, maxDeg=6)` 走 `GeomAPI_PointsToBSpline`（`shapes.py:2724-2760`）：无 smoothing 用 `(pnts, DegMin, DegMax, Tol3D=tol)`（默认 C2），有 smoothing 用 `(pnts, SmoothX, SmoothY, SmoothZ, DegMax, Tol3D)` 变分光滑重载 | faijs `cad.approximateCurve(points, tolerance?)` 只透传 tolerance，内核 `approximatePoints` 硬编码 `GeomAPI_PointsToBSpline(pts, 3, 8, GeomAbs_C2, tolerance)`（`config.rs:4456`） | **路径 C + 路径 B**：occt-wasm 新增 `approximateCurveParams`（或在 `approximatePoints` 上新方法保留旧 raw）支持 `{ degMin, degMax, continuity, tolerance, smoothing?: [sx, sy, sz] }` 并选用对应 OCCT 构造重载；faijs 给 `cad.approximateCurve` 加可选第三参 `options?: { minDegree?, maxDegree?, continuity?, smoothing? }`（JSDoc 更新为唯一标准完整签名）。写 `minDegree/maxDegree` 改变结果阶数、`smoothing` 开关改变点贴合距离的**行为测试** |
+| `Face.makeSplineApprox` 精确逼近参数（`splineFace`/`parametricSurface` 基础委托已完成） | `Face.makeSplineApprox(points2d, tol=1e-2, smoothing?, minDeg=1, maxDeg=3)`（`shapes.py:3618-3655`）：同样两种 `GeomAPI_PointsToBSplineSurface` 重载（注意签名 `maxDeg` 默认是 **3**，与 docstring 写的 6 不一致，以签名为准），最后 `BRepBuilderAPI_MakeFace(surf, Precision.Confusion)` 直接产 **Face** | faijs 已有 `interpolateSurface`（严格插值）和 `nurbsSurface`、`surface`、`loftAdvanced`；`occt.bsplineSurface` 硬编码 `(points, 3, 8, GeomAbs_C2, 1e-3)`（`config.rs:2783`），没有 `DegMin/DegMax/tol` 自定义与 smoothing 重载，也没有 `MakeFace` 一步成面的 `cad` op | **路径 C（1 个小纯原语 `approximateSurfaceFace`）+ 路径 B（新增 `cad.approximateSurface`）**：occt-wasm 包装 `GeomAPI_PointsToBSplineSurface`（支持 `degMin/degMax/continuity/tol3d` 与可选 `smoothing` 三元组重载，`pointsFlat` + `uCount`/`vCount` 校验网格尺寸）+ `BRepBuilderAPI_MakeFace(surface, Precision::Confusion())` 返回 `ShapeId`（Face）。faijs 新增 `cad.approximateSurface(points: Vec3[][], options?: { tolerance?, minDegree?, maxDegree?, continuity?, smoothing? }): Shape` |
 | `textOnPath` / `textOnSpine` | CQ 文本先由字体构造平面 glyph 面，再沿 spine 扫掠/排列 | faijs `cad.text` 已生成平面 text solid（`text` 在符号表，`brep/text/text-to-solid.ts`）；`cad.sweep` 支持沿路径扫掠，`cad.makeHelix` 等曲线也齐 | **路径 A 优先组合验证**：glyph face 外环/内环提取 → 作为截面调 `cad.sweep`（若文字要沿脊柱倾斜，用辅助/法向模式）。若组合探针无法表达 CQ 特定的字间距逐字放置/脊柱标架，再在 faijs 加**纯组合层**薄 op（不新增 occt-wasm 字体原语；字体原语 `Font_BRepTextBuilder` 已在现有文字链中使用）。`test_text__r9` 的主阻塞是 F-4 `project`，不是字体绑定 |
 
 #### F-9 assembly subshape metadata——结论：不是单纯补一个读取绑定；需 occt-wasm 补 Layer/ColorSurf/STEP 静态参数，faijs 补子形状元数据透出，并接受上游 OCCT STEP 子形状限制探针结论
@@ -279,54 +258,39 @@
 - **P1 CQ 侧（协同说明）**：上游写子形状属性的正确顺序（`assembly.py:1908-1936`）是：先 `GetSubShapes` 收集 part 原型已有的 sublabels，**不是**无条件重复 `AddSubShape`；按面集合把每个 sublabel 与输入 face 对上，再设 `name`（可选）、`ColorSurf`、layer。CQ 侧 `Assembly` 包装照此调用，避免重复 label 导致读回时多出一层原型 label（守卫测试已观察到 `cube_1` 原型多 1 条、`cyl_1` 原型多 2 条 label 的现象）。
 - **验收**：4 条 `op:assembly-subshape-import` 中，Layer 相关断言由新绑定支撑；STEP 子形状 name/color 若 P0 探针证明 OCCT 8.0 原生限制仍在，则形成证据文件并走单独提案（决定是否将对应断言降级为 XCAF 内存内往返验证或修改测试期望），**不靠改比较容差或伪造标签混过**。
 
-### 4.2 原需求 §2.1 / §2.2 逐项核对与迁移归属表
+### 4.2 原需求 §2.1 / §2.2 剩余项归属表
 
-下面覆盖原需求 §2.1（10 行）与 §2.2（31 行）的每一行。表中“faijs 目标核对”一栏的符号均已对照 `symbol-table.generated.ts` 精确验证（`√` = 在 `cad` 符号表，`occt` = 在 `occt.*` 命名空间但不在 `cad`）。
+原需求 §2.1（已委托项）与 §2.2（本地几何实现）中已在 CQ 侧完成委托、且不再需要 faijs/occt-wasm 改动的行已删除。下表只保留仍需处理的剩余项（符号均已对照 `symbol-table.generated.ts` 验证）。
 
-#### A. 原需求 §2.1（已委托项复核）
+#### A. 原需求 §2.1（已委托项中仍需跟进的）
 
-| 本仓入口 | 原需求目标 | 源码核对结果 | 后续动作与归属路径 |
-|---|---|---|---|
-| `box/sphere/cylinder/cone/wedge/torus` | `cad.box/.../wedge` | `wedge` 及所有基本体均在符号表；CQ 本地 `wedge` 是否仍自造几何需在迁移 W0 用 `rg` 扫一次 `workplane.ts` | **A**：确认后接线到 `cad.wedge`，删除本地几何构造 |
-| `fuse/union/cut/intersect/combine/imprint` | `cad.union/subtract/intersect/booleanOp` | `union/subtract/intersect` 均在符号表，且都支持 `fuzzyValue`/`glue`/`simplifyAngularTolerance`/`unify`；**`booleanOp` 不在 `cad` 符号表**，带完整选项的通用布尔规范名是 **`cad.boolean`**（`api/boolean-op/index.ts`）。`imprint` 当前还有 2 条 `history:images` blocked | **A**：`booleanOp` 调用改为 `cad.boolean`（或 `union/subtract/intersect` 传 options）；`imprint` 的演化 images 属历史链补齐（§4.4），不在 occt-wasm 加新几何原语 |
-| `translate/rotate/mirror/moved` | `cad.translate/rotate_euler/mirror` | `translate`、`rotate`、`rotate_euler`、`mirror` **都已在符号表** | **A**：维持委托，W1 清理残留 L1 直调 |
-| `extrude` | `cad.extrude` | `cad.extrude` 支持 `taper/upTo/both/through/backwardUpTo` 等；CQ 本地 `workplane.ts:3515` 把 `taper`、非平面 `until`、快捷截面（rect/circle/polygon）拆在本地做，且 `taper` 与 `upTo` 同时存在时 CQ 本地拒绝 | **A 为主 + F-6 组合**：能组合的直接组合；`taper` 非零在通用层需要精确 `LocOpe_DPrism` 时走 F-6c；`both && upTo` 在 faijs `extrude` 内支持或双向组合 |
-| `revolve` | `cad.revolve` | `revolve` 在符号表 | **A**：维持/清理本地残留直调 |
-| `loft` | `cad.loft / cad.loftAdvanced` | `loft` 与 `loftAdvanced` 都在符号表；`cad.loft` 默认 `ruled=true` 与 CQ 默认平滑不同，调用必须显式传 `ruled`；`test_loft__r4` 的 `kernel:loft-coplanar-sections`（共面截面 loft）与 `test_loft_to_vertex__c`（顶点截面退化）是特殊用例 | **A**：常规 loft 直接委托并显式传 `ruled`；共面多截面 loft 若 OCCT `ThruSections` 本身限制，先跑小探针确认是否需 faijs 预处理（不预设新内核绑定） |
-| `sweep` | `cad.sweep` | 单截面已可委托；多截面与 `normal` 见 F-1；auxSpine 见 F-1 顺带排查 | **A + F-1** |
-| `faceOn` | `cad.faceOn` | `faceOn` 在符号表，但实现（`wire-on.ts`）只接收 `Face` 数组（compound 文字输入直接报 `E_FACEON_INPUT_NOT_FACE`），且用 3D 点插值近似而不是上游的 UV `Geom2dAPI_Interpolate` pcurve（详见下方 `faceOn` 专条） | **B + C**：扩 `faceOn` 接受复合 Face 输入/内部展开 `Faces()`；补齐 UV 2D 插值绑定以解决 `test_faceOn__f2` |
-| `history / History` | `cad.evolution` + `evolutionImages` | `evolution` 与 `history` 在符号表；**`evolutionImages` 不是独立 `cad` 符号**（它是演化记录上的查询字段/属性或底层 API） | **A**：CQ 薄适配调 `cad.evolution`/`cad.history` 的返回对象或库层查询接口，不新建同名几何 op |
+| 本仓入口 | 剩余缺口与处理路径 |
+|---|---|
+| `wedge` | 基本体已委托，仅 `wedge` 保留本地 loft：faijs `cad.wedge` 是三棱柱 `{width,height,angleDeg,length}`，与 CQ 的 OCCT `MakeWedge(dx,dy,dz,xmin,zmin,xmax,zmax)` 语义不同；faijs 暂无对应 7 参数 op |
+| `imprint` | 布尔已委托 `cad.union/subtract/intersect`（通用名 `cad.boolean`）；仅剩 2 条 `history:images` blocked（演化记录，见 §4.4） |
+| `extrude` | 常规分支已委托 `cad.extrude`；剩余 `taper` 非零需要 `LocOpe_DPrism`、`both && upTo` 组合、非平面 until 选面（见 F-6） |
+| `loft` | 常规已委托并显式传 `ruled`；剩余 `kernel:loft-coplanar-sections`（共面截面）与 `ref:degenerate-compound-vertex`（顶点截面退化），先跑小探针确认是否需 faijs 预处理 |
+| `sweep` | 单截面已委托；多截面与 `normal` 固定标架见 F-1；`auxSpine` CE=true 见 §4.4 |
+| `faceOn` | `wire-on.ts` 只接收顶层 `Face` 数组且用 3D 点插值近似，非上游 UV `Geom2dAPI_Interpolate` pcurve；需扩输入展开与 UV 2D 插值（见 §4.4 `faceOn` 专条） |
+| `history / History` | `cad.evolution` 已可用；`op:history-subshape`（extrude/sweep/loft `sides`）属演化记录覆盖面，见 §4.4 |
 
-#### B. 原需求 §2.2（本地几何实现 31 行逐项核对）
+#### B. 原需求 §2.2（本地几何实现中仍需处理的）
 
-| 本仓入口 | 原需求拟定的 faijs 目标 | 源码核对结果（精确名与现状） | 满足路径与具体方案 |
-|---|---|---|---|
-| `cutBlind` | `cad.extrude({combine:'cut', upTo})` | 已核实 `ExtrudeOptions` **本来就支持** `combine?: 'union' \| 'cut'`（`api/extrude.ts:223`）与 `baseFeature`，内部走 `cutFromBase`（`extrude.ts:549-554`），并且 `upTo` 支持平面/选择器截止；CQ `cutBlind` 的 `clean` 选项在 CQ 适配层组合 `cad.unifySameDomain` 处理 | **A**：直接调 `cad.extrude(profile, { combine: 'cut', baseFeature, upTo })`（无需 CQ 侧再手写一次 `subtract`）；仅 `BRepFeat_MakeDPrism` 斜底伪影复刻时涉及 F-6d |
-| `cutThruAll` | `cad.extrude({through})` + `cad.subtract` | `extrude` 支持 `through`，但已核实源码契约（`extrude.ts:470`）：`through` **必须同时传 `combine: 'cut'` 和 `baseFeature`**，不能与 `length`/`upTo` 等混用；当前还有 1 条 `kernel:crash-polygon-cutThruAll`（多边形 cutThruAll 崩溃） | **A**：直接调 `cad.extrude(profile, { through: true, combine: 'cut', baseFeature })`（或在非 cut 场景用 `through` 生成刀具再 `subtract`）；`cutThruAll` 崩溃单列调试任务（先最小复现，看是大深度数值问题还是截面拓扑问题） |
-| `hole/cboreHole/cskHole/threadedHole` | `cad.extrude/revolve + subtract`，thread 用 `cad.thread/screw` | `cad.thread` 和 `cad.screw` **均在符号表**；`threadedHole` 的螺纹精度由 thread op 支持 | **A**：CQ sugar 组合基本体/revolve profile + `subtract` + `thread`/`screw`，保留参数解析在 CQ |
-| `fillet/chamfer` | `cad.fillet/cad.chamfer` | 两者都在符号表；且已核实 `cad.chamfer` **已支持**距离-角度模式（`chamfer.ts:20,104,359`：`type='distanceAngle'` 配 `angle` 弧度参数走 `chamferDistAngle`） | **A**：直接迁移 `cad.fillet`/`cad.chamfer`，角距模式透传 `type:'distanceAngle'` 与 `angle`，不新增参数 |
-| `shell/hollow` | `cad.shell` | `cad.shell`（挖空去面壳体，`shell(shape, faces?, thickness)`）和 `cad.offset`（3D 曲面偏置）都在符号表。上游 `Shell.makeShell(faces)` 是**缝壳**，与 `shell()` 抽壳不同——CQ 适配时必须区分 `cad.shell`（hollow）与 `cad.sew`（makeShell） | **A**：hollow 走 `cad.shell`，缝壳走 `cad.sew`/`sewAndSolidify`；注意 `cad.shell` 的 `faces` 参数类型（`Shape[]` 或 selector 引用，按 `shell.ts` schema 接线） |
-| `draft` | `cad.draft` | `cad.draft` 在符号表；已核实 occt-wasm 的 draft C++ custom body 写死了 `maker.Add(face, pullDir, angleRad, gp_Pln())`——`gp_Pln()` 默认构造即**原点 XY 中性面**，所以非原点/非 XY 中性面必然失效 | **A（默认中性面）+ C/B（非默认中性面）**：occt-wasm 把硬编码的 `gp_Pln()` 改为由透传的中性面点坐标与法向量构造 `gp_Pln(gp_Pnt(px,py,pz), gp_Dir(nx,ny,nz))`（工作包 O-12，纯参数透传，保持 TS 旧调用默认原点 XY）；faijs `draft` 把 `neutralPlane` 的点/法向传入 |
-| `offset` | `cad.thicken/offset` | `cad.offset` 已在符号表（`api/offset.ts`，调 `BRepOffset_MakeOffset` skin 模式，`offset`/`offsetFaces` 支持厚度与可选 `offsetFaces` 列表）；`thicken` 也在 | **A**：直接委托 `cad.offset`；thicken 的 joinType 见下 |
-| `splitFace/split` | `cad.splitByPlane`/`cad.split` | `splitByPlane`、`split` 都在符号表；`cad.split`（`splitBrep`）接受 `tool: Shape \| Shape[]`（含面工具）并调内核 `split(h, tools)`，目前未传 `fuzzyValue`（内核 `split` 已支持 fuzzy）；`op:splitByFace` 还剩 `testParametricSurface__r2` 1 条 blocked（带内点的参数曲面分割） | **A + 小修**：常规走 `cad.splitByPlane`/`cad.split`；若 `cad.split` 遇到近重合分割失败，给 `split` options 补 `fuzzyValue` 透传（内核已有，纯 B 层参数透传） |
-| `section` | `cad.sectionByPlane` | `sectionByPlane` 在符号表 | **A**：迁移 |
-| `consolidateWires` | `cad.wire/sew/unifySameDomain` 或立项 | 上游 `Workplane.consolidateWires`（`cq.py:2321-2343`）主要是**修改 `pendingWires`/`pendingEdges` 状态机**，内部尝试把相连 wire 合并。原需求 §2.2 与 §3.2 自相矛盾：§3.2 已正确把 `consolidateWires` 列为“必须留在本仓的 2D 状态” | **A + 留在 CQ 状态层**：CQ 保留 `consolidateWires` 状态处理；其几何部分用现有 `cad.wire` / `cad.wireFromEdges`（`wire`/`wireFromEdges` 均在符号表）组合相连边，尝试失败回退原 wire 列表。不立项 faijs 几何 op |
-| `twistExtrude` | 原需求写"faijs 缺口" | **误判**：`cad.twistExtrude` 已存在且算法路线与上游一致 | 见 **F-2**（A 委托 + B 负角度/内孔小补） |
-| `sweep` 多截面 | 原需求写“K-21 缺口，逐截面 pipeShell+fuse” | CQ 本地 `workplane.ts` 多截面确实不是正确多 `Add` 原语；faijs 无多 `Add` | 见 **F-1**（C 新 `sweepMultiSection` + B `cad.sweepSections`） |
-| `sweep normal=` | `cad.sweep`/`sweepRaw` orientation | faijs `sweep` 有 `orientation:'normal'`，但底层 `buildSweep` 的 `mode=2` 是 `SetMode(gp_Dir)`（副法线），上游 `normal` 是 `SetMode(gp_Ax2)`（固定标架） | 随 **F-1** 一并补齐 `gp_Ax2` 模式，CQ 把 `normal` 映射到该模式 |
-| `planarCap` | `cad.planarCap` 或 `solidFromFaces` 扩展 | 上游无同名平面封口函数；字面平面封口可用现有 op 组合 | 见 **F-3**（A 组合；上游 `cap` 走 B `cad.fillSurface`） |
-| `solidFromFaces/shellFromFaces/solid/solidWithInner/addCavity` | `cad.solidFromFaces/sewAndSolidify/union/subtract` | `solidFromFaces`、`sew`、`sewAndSolidify`、`makeSolid`、`union`、`subtract` 都在 `cad` 符号表；`shellFromFaces`/`solidWithInner`/`addCavity` 不在 `cad`（其中 `addCavity` 当前在 CQ 本地用 `cut` 加壳组合，且 `test_addCavity__*` 已全部 **`ported`**） | **A**：缝壳→`cad.sew`→`cad.makeSolid`（= `shellFromFaces` 组合）或 `solidFromFaces`；带内壳实体→外环 `makeSolid`/`sewAndSolidify` 加内壳壳体组合（若 `makeSolid` 只收单壳，用布尔 `subtract` 构造腔体即可覆盖 cavity 语义）。不新增同名 op |
-| `faceMakePlane/faceMakeSplineApprox` | `cad.profile/nurbsSurface/surface` | `profile`、`nurbsSurface`、`surface`、`interpolateSurface` 均在符号表；`faceMakeSplineApprox` 需要点阵**逼近**成 Face，见 F-8 第二行 | 平面：A（`cad.faceFromWire`/`profile`）；SplineApprox：走 F-8 的 B+C（`cad.approximateSurface`） |
-| `parametricCurve/parametricSurface` | `cad.interpolateCurve/surface/nurbsSurface` | 见 F-8 第一、二行 | 采样插值走 A（`interpolateCurve`/`interpolateSurface`）；带 `DegMin/DegMax/smoothing` 的逼近走 F-8 的 B+C |
-| `splineFace` | `cad.surface/interpolateSurface` | 同上 | A 优先；`Face.makeSplineApprox` 精确参数语义走 `cad.approximateSurface`（F-8） |
-| `text/textOnSpine` | faijs text + `cad.sweep` | `cad.text` 已在符号表；`textOnSpine` 不在符号表 | A 组合（`text`/`profile` 线框 + `sweep`）；`text` 的 CQ 对齐/字距参数按 §3.5 留在 CQ（见 F-8 第四行） |
-| `offset2D` | `cad.offset2d`（原文误指） | `cad.offset2d` 是 Face 偏置；wire 偏置要新建 `cad.offsetWire2D` 包装已有的内核 `offsetWire2D` | 见 **F-7**（B 新 `cad.offsetWire2D`，内核原语基本已备） |
-| `slot2D/mirrorX/mirrorY/rotateAboutCenter` | `cad.profile/mirror/rotate` | `profile`、`mirror`、`rotate` 均在符号表；这三项是 CQ 坐标/原点约定糖 | **A**：按原需求 §3.5 保留 CQ sugar 组合，不新建 op |
-| `exportBrep/importBrep/exportBin/importBin` | faijs `exportBrep/import_brep` 等 | 符号表中精确名字是 **`exportBrep` 和 `import_brep`**（`importBrep`/`export_brep` 不在符号表）；STEP/STL/3MF 为 `exportStep/importStep/import_step/exportStl/export3mf`；**`exportBin`/`importBin` 不在符号表**（若 CQ 的 `.bin` 指二进制 BREP `BinTools`/`BRepTools` binary stream，faijs `exportBrep` 当前是 ASCII BREP 字符串，`export-brep.ts:72`） | BREP/STEP：**A**（用符号表真实名字接线，库层 `import { importBrep }` 是否另有 TS 导出可在实施时查 `api/index.ts`）；**Bin**：先确认 CQ `exportBin` 指 BREP 二进制流还是 OCAF Bin（见 F-9）；若是 BREP 二进制流，在 occt-wasm 补纯 `BinTools`/`BRepTools` binary stream 读写绑定（返回 `Uint8Array`），再在 faijs 导出或按 CQ 本地 IO 薄适配保留 |
-| `shape-class` 的 `volumeOf/areaOf/...` | 原文写 `cad.measureVolume/measureArea` | 原文名字**不存在**！符号表真实名字是 **`volume`、`area`、`length`、`centerOfMass`**（`measureVolume`/`measureArea` 均不存在）；包围盒是 **`bounds3D`/`bboxMin`/`bboxMax`**（`boundingBox` 不在符号表）；其余有 `shapeInfo`、`faceDetails`、`isValid`、`shapeType` | **A**：CQ 薄查询适配直接映射到上述真实 `cad` 查询 op（或库层查询 API），无需新建 `measureVolume/measureArea` |
-| `splitShapeBy/replaceFacesOnSolid` | `cad.split`/`cad.sewAndSolidify` | `split`、`sewAndSolidify` 均在符号表；另外 `replaceFacesOnSolid` 的替换拓扑在 OCCT 通常用 `BRepTools_ReShape::Replace`（本方案 F-5 已引入 `BRepTools_ReShape`） | 分割：A（`cad.split`）；替换面：若 `split+sewAndSolidify` 组合探针结果不满足面替换几何，可在 `reshapeRemove` 同模块顺手补一个纯 `reshapeReplace(shapeId, oldIds, newIds)`（纯 `ReShape::Replace` 包装，与 `reshapeRemove` 成对、同为纯原语），faijs 提供薄组合，不为 CQ 写特殊判断 |
-| `sketch.ts` 全部几何 | faijs `sketch/profile/sketchOnPlane` + solver | `sketch`、`sketchOnPlane`、`profile` 均在 `cad` 符号表；faijs 草图求解经 planegcs 由 `setSketchSolverInitFn` 注入（见根 `AGENTS.md`） | **A 迁移为主**：几何构造改调 faijs sketch/profile 与约束 API；CQ Sketch DSL 状态保留在 CQ。注意宿主/测试环境必须初始化 planegcs solver init fn，否则草图约束求解不可用 |
-| `assembly` 求解 | 已委托 `api/assembly/*` | 源码确认 CQ assembly 已走 faijs；当前仅剩 1 条 `op:assembly-solve`（`test_PointInPlane_3_parts__box_and_vertex`：点面约束 + 多零件） | **A 排障**：属 `api/assembly` 求解器约束映射问题，不需要 occt-wasm 新几何原语；在 faijs `api/assembly` 补 PointInPlane 点面约束测试定位 |
+| 本仓入口 | 剩余缺口与具体方案 |
+|---|---|
+| `cutBlind` | 常规 cut 已走 `cad.extrude({ combine: 'cut', baseFeature })`；剩余 `taper` 分支（`draftPrism`，F-6c/F-6d）与 `both && taper` 拒绝分支 |
+| `cutThruAll` | 已委托 `cad.extrude({ through })` + `cad.subtract`；仅剩 1 条 `kernel:crash-polygon-cutThruAll`（多边形插件崩溃，先最小复现，见 §4.4） |
+| `fillet/chamfer` | 常规已委托；**faijs gap**：从面选择器派生边列表的分支无法用 `cad.fillet/chamfer` 的 selector 字符串表达，保留本地内核直调并注释 |
+| `shell/hollow` | 常规 hollow 已委托 `cad.shell`；**faijs gap**：`joinType='intersection'` / outward 分支 `cad.shell` 无对应选项，保留本地并注释 |
+| `draft` | `cad.draft` 非原点/非 XY 中性面失效（内核 draft C++ body 硬编码 `gp_Pln()`），走 O-12 透传中性面点/法向 |
+| `splitFace/split` | 常规已委托；给 `cad.split` 补可选 `fuzzyValue` 透传（内核 `split` 已支持）；`op:splitByFace` 剩余 `testParametricSurface__r2`（带内点的参数曲面分割） |
+| `planarCap` | 字面平面封口保留本地：边链拼接/桥接容差为 CQ 的 `combineTolerance`（默认 1e-2），`cad.wireFromEdges` 顺序敏感不排序且 `cad.heal` wire 容差固定 1e-6，不等价；上游 `cap()` 走 F-3 `cad.fillSurface` |
+| `solid/solidWithInner` | 仍为同步 CQ API，`cad.sew`/`cad.makeSolid`/`cad.subtract` 为异步 op，暂留内核直调并注释 |
+| `exportBrep/importBrep/exportBin/importBin` | `cad.exportBrep` 受 node-host 门控（CQ 未声明 hostEnv），`cad.import_brep` 只收 asset 容器不收裸 BREP 文本，`exportBin`/`importBin` 不在符号表（BREP 二进制流见 O-11） |
+| `shape-class` 的 `volumeOf/areaOf/...` | 同步查询仍走内核；faijs 对应 `volume`/`area`/`length`/`centerOfMass`/`bounds3D`/`shapeInfo`/`isValid`/`shapeType` 为异步 op（无需新建 `measureVolume/measureArea`） |
+| `splitShapeBy/replaceFacesOnSolid` | 分割走 `cad.split`；替换面若 `split+sewAndSolidify` 探针不满足，可在 `reshapeRemove` 同模块补 `reshapeReplace(shapeId, oldIds, newIds)`（纯 `ReShape::Replace` 包装） |
+| `sketch.ts` 几何 | `cad.offset2d`/`cad.extrude` 已接入，其余同步 2D 构造保留在 CQ 状态机（异步 op 与同步状态机限制）；迁移需整体改 Shape + async |
+| `assembly` 求解 | 仅剩 1 条 `op:assembly-solve`（`test_PointInPlane_3_parts__box_and_vertex`）：属 `api/assembly` 求解器约束映射，补 PointInPlane 点面约束测试定位 |
 
 ### 4.3 原需求 §3 保留在 CQ 的内容：faijs 侧需要提供什么支撑
 
@@ -397,7 +361,7 @@
 | **O-6** | 曲线/曲面点逼近完整参数 | 新增两个纯原语（保留旧 `approximatePoints`/`bsplineSurface` raw 不变）：① `approximateCurveAdvanced(flatPoints, optionsPacked)`：`GeomAPI_PointsToBSpline` 的 `(DegMin, DegMax, Continuity, Tol3D)` 重载与 `(SmoothX, SmoothY, SmoothZ, DegMax, Tol3D)` smoothing 重载，`MakeEdge` 返回；② `approximateSurfaceFace(pointsFlat, uCount, vCount, optionsPacked)`：`GeomAPI_PointsToBSplineSurface` 两种重载 + `BRepBuilderAPI_MakeFace(surf, Precision::Confusion())` 返回 Face | `approximateCurveWithOptions(points: Vec3[], options: ApproxCurveOptions): ShapeHandle`<br>`approximateSurface(pointsGrid: Vec3[][], options: ApproxSurfaceOptions): ShapeHandle`（内部展平并校验 `uCount*vCount`） | P1 | ① `degMin/degMax` 改变曲线/曲面的 U 或 V 阶数；② `smoothing` 开启后与精确插值不同（残差随权重增大）且保留非 smoothing 参数默认 `minDeg=1, maxDeg=6/3` 与旧硬编码 `3,8` 的行为差异；③ 返回结果是 Face | F-8（`cad.approximateCurve` 扩参、`cad.approximateSurface`）、`parametricSurface/splineFace` 迁移 |
 | **O-7** | UV 空间二维样条插值生成曲面边 | 新增 `interpolateUVCurveOnSurface(uvFlat, paramsFlat, periodic, tol, faceId)`：`Geom2dAPI_Interpolate`（带显式 `params` 或默认参数化）→ `BRepBuilderAPI_MakeEdge(curve2d, face)` → `BRepLib::BuildCurves3d` → `store` | `edgeFromUVPointsOnSurface(face: ShapeHandle, uvPoints: [number,number][], options?: { params?: number[]; periodic?: boolean; tolerance?: number }): ShapeHandle` | P1 | ① 2D UV 点拟合精度满足 `tol`；② 与 faijs 原 3D 点插值在弯曲曲面上的形状不同（证明用了 UV 曲线）；③ `periodic=true` 闭合有效 | `edgeOn/wireOn/faceOn` 修正、`test_faceOn__f2` |
 | **O-8** | `thicken` 的 joinType 与 `fillSurface` 的 `SetResolParam` 参数补齐 | ① `thicken`（`config.rs:2600-2637`）Face/Shell 分支当前硬编码 `GeomAbs_Arc`：为 `thicken` 增加 `joinType` 参数（沿用 `0=Arc, 1=Intersection, 2=Tangent` 编码，TS wrapper 保留旧调用默认 Arc，CQ/faijs 需要上游对齐时传 Intersection）；② `fillSurface`（`config.rs:2580`）：核对现有 10 参数对应 `SetConstrParam` 的映射，增加可选 `resolParams`（三元组 `SetResolParam`）或扩展参数对象透传 | `thicken(shape, offset, tolerance?, joinType?)`（保持 TS 旧参数兼容）；`fillSurface` 扩展可选参数由 TS options 暴露 | P0（小改动、解锁多条填充线） | ① 凹角/收缩边界下 `Arc` 与 `Intersection` 面面积或圆角边数不同；② `SetResolParam` 改变填充收敛/参数化结果；③ `fillSurface` 支撑面 G1 约束生效测试 | F-3 `cap`/`fillSurface`、F-1 开截面封口、`interpPlate` 5 条、`thicken` CQ 迁移 |
-| **O-9** | `offsetWire2D` 多环完整性核对 | 核对 `config.rs:1357-1371` 的 `BRepOffsetAPI_MakeOffset::Shape()` 在 4 区域自交/收缩输入下是否包含全部结果环；若有丢失，用 `BRepOffsetAPI_MakeOffset` 的结果迭代/`TopExp_Explorer` 收集全部 wire 组成 compound 返回（仅结果收集，不改偏置算法）；保留单 edge 拆分的既有兼容逻辑 | 复用现有 `offsetWire2D(wireId, offset, joinType)`；TS 包装层文档明确可能返回 compound | P1（F-7 前置验证） | 内凹/自交测试输入返回 4 个独立闭合 wire，面积与参考一致 | F-7（`cad.offsetWire2D`）、`testOffset2D__s` |
+| **O-9** | `offsetWire2D` 多环完整性核对 | 核对 `config.rs:1357-1371` 的 `BRepOffsetAPI_MakeOffset::Shape()` 在 4 区域自交/收缩输入下是否包含全部结果环；若有丢失，用 `BRepOffsetAPI_MakeOffset` 的结果迭代/`TopExp_Explorer` 收集全部 wire 组成 compound 返回（仅结果收集，不改偏置算法）；保留单 edge 拆分的既有兼容逻辑 | 复用现有 `offsetWire2D(wireId, offset, joinType)`；TS 包装层文档明确可能返回 compound | P1（F-7 前置验证） | 内凹/自交测试输入返回 4 个独立闭合 wire，面积与参考一致 | F-7（`cad.offset2d`）、`testOffset2D__s` |
 | **O-10** | XCAF Layer 工具、`ColorSurf` 与 STEP writer 参数 | ① `writeStep`（`kernel.cpp:3133`）补 `SetLayerMode(true)`、`SetPropsMode(true)`（并核对 `xcafImportSTEP` 的 props mode）；② `xcafSetColor` 增加 `colorType`（`ColorGen`/`ColorSurf`/`ColorCurv`），TS 旧调用保持默认；③ 新增基于 `XCAFDoc_DocumentTool::LayerTool` 的原语：`xcafNewLayer`、`xcafAddToLayer`、`xcafGetLayerNames`（返回 string/JSON 数组）、`xcafGetLayerLabels` 等，句柄编码严格复用 `xcafSetName` 的现有约定；④ 按 P0 探针结论决定是否设置 `write/read.stepcaf.subshapes.name` `Interface_Static` 参数 | `XcafDocument` 增加：`createLayer(name): XcafLabel`、`addToLayer(layer: XcafLabel, target: XcafLabel): void`、`getLayers(target?: XcafLabel): string[]`；`setColor(target, color, kind?: 'gen' \| 'surf' \| 'curv')` | P1（先做 F-9 P0 探针） | ① 设 layer → STEP 导出 → 导入 → `getLayers` 读回名称；② `ColorSurf` 与 `ColorGen` 在 STEP 导出结构中的样式类型不同；③ 原生 OCCT 8.0 子形状 name/color STEP 限制探针沉淀为测试与结论报告 | F-9、`op:assembly-subshape-import` |
 | **O-11** | XML/Bin CAF 文档持久化 与 二进制 BREP IO（按边界拍板决定） | 若决定由 occt-wasm 承担：`XmlXCAFDrivers`/`BinXCAFDrivers` 的 format 注册、内存/虚拟文件 Save/Open（返回字节/读入字节）；若是 BREP `BinTools` 流：`BinTools_ShapeSet` 或 `BRepTools` binary 流读写绑定 | 字节数组进出，不暴露文件系统路径依赖 | P2（条件项） | 内存 round-trip 保持子形状 label、名称、颜色、layer | CQ `exportBin/importBin` 或 Assembly XML/XBF 持久化 |
 | **O-12** | `draft` 中性面位置参数透传（极小修复） | 已核实 C++ custom body 写死 `maker.Add(face, pullDir, angleRad, gp_Pln())`（默认构造即原点 XY 面）：将 `gp_Pln()` 改为由新增参数 `nx, ny, nz, px, py, pz` 构造 `gp_Pln(gp_Pnt(px,py,pz), gp_Dir(nx,ny,nz))`；为保留旧 raw 签名兼容，新增重载方法 `draftAngleAtPlane`（或 TS 层分发），旧 `draft` 内部调新方法并传默认 `(0,0,0,1,0,0)` 中性面 | `draftAngleAtPlane(shape: ShapeHandle, faceIds: ShapeHandle[], pullDir: Vec3, neutralPoint: Vec3, neutralNormal: Vec3, angleRad: number): ShapeHandle`（返回面列表/新形状规则与原 `draft` 保持一致，实施时按原签名返回类型写全） | P1 | ① 非原点中性面（如 z=5）与原点中性面的拔模体积/位置不同且符合几何预期；② 倾斜中性面法向生效；③ 默认中性面与原 `draft` 结果完全一致 | §4.2 `draft` 行、`cad.draft` 非原点中性面支持 |
@@ -423,11 +387,10 @@
 | **`sweepSections`** | `sweepSections(sections: Array<Shape \| { outer: Shape; inner?: Shape[] }>, spine: Shape, options?: SweepSectionsOptions): Shape` | O-1 `sweepMultiSection`（C） | 单截面集合一次多 `Add`；内孔按上游先外后内再 `subtract`；选项支持固定标架 `normal`（`gp_Ax2`）、auxSpine（`CE`）、transition/tol/maxSegments/maxDegree；`paramDims` 正确标注长度/角度 |
 | **`project`** | `project(curves: Shape \| Shape[], target: Shape, options?: ProjectOptions): Shape` | O-3 `normalProject` + `cylindricalProject`（C） | `direction` 决定法向/柱面投影；支持 `continuity/degree/maxSegments/tolerance`；当 `output:'faces'`（或明确的面投影标准选项）时用宿主面 pcurve 构造含内外环的 Face/compound，供后续 `extrude` 直接拉伸出正确面数；`engines: ['occt']` |
 | **`remove`** | `remove(shape: Shape, subshapes: Shape \| Shape[]): Shape` | O-4 `reshapeRemove`（C） | `BRepTools_ReShape` 直接移除，不做延伸愈合（区别于 `defeature`）；返回移除后的 Shape |
-| **`offsetWire2D`** | `offsetWire2D(wire: Shape, offset: number, options?: { join?: 'arc' \| 'intersection' \| 'tangent' }): Shape` | 已有内核 `offsetWire2D`（O-9 核对多环） | 平面 wire 偏置；保留全部区域环（单环返回 wire，多环返回 compound，JSDoc 写明）；与 `offset2d`（Face 偏置）区分；`paramDims: { offset: 'length' }` |
 | **`approximateSurface`** | `approximateSurface(points: Vec3[][], options?: ApproximateSurfaceOptions): Shape` | O-6 `approximateSurface`（C） | 点网格 `GeomAPI_PointsToBSplineSurface`（`tolerance` 默认 1e-2，minDegree 默认 1，maxDegree 默认 3）+ `MakeFace` 成 Face；支持可选 `smoothing: [number, number, number]`；校验每行点数一致 |
 | **`fillSurface`** | `fillSurface(boundary: Shape \| Shape[], options?: FillSurfaceOptions): Shape` | 已有内核 `fillSurface` + O-8 `SetResolParam`/G1 参数核对 | 通用多约束填充（`supportEdges`/`supportFaces`/连续度 G0-G2/约束点/引导线）；把原来只在 `occt.*` 的能力提升到 `cad` 标准 op，JSDoc 写命名参数对象标准形态 |
 
-> 明确**不新增**的同名 op：`twistExtrude`（已有，只扩参）、`planarCap`（A 组合即可，不建新几何 op）、`spline`（已有 `interpolateCurve`）、`measureVolume`/`measureArea`（用 `volume`/`area`）、`consolidateWires`（状态机留 CQ）、`booleanOp`（用 `cad.boolean`）、`textOnPath`（先 A 组合验证，确有必要再单独立纯组合层 op）、`shellFromFaces`/`addCavity`（A 组合即可，CQ `addCavity` 已 ported）。
+> 明确**不新增**的同名 op：`offsetWire2D`（`cad.offset2d` 已是 wire/面 2D 轮廓偏置，CQ 已委托）、`twistExtrude`（已有，只扩参）、`planarCap`（组合即可，不建新几何 op）、`spline`（已有 `interpolateCurve`）、`measureVolume`/`measureArea`（用 `volume`/`area`）、`consolidateWires`（状态机留 CQ）、`booleanOp`（用 `cad.boolean`）、`textOnPath`（先 A 组合验证，确有必要再单独立纯组合层 op）。
 
 ### 6.2 faijs 现有 op 的参数/行为修正清单（向后兼容）
 
@@ -452,7 +415,7 @@
 3. **测试**：测试放 `packages/core/test/**/*.test.ts`（不与源码同目录），覆盖：
    - 新 op 的几何正确性（体积、面数、端面法向、有效性 `isValid`）与所有新参数 L2 调用覆盖（满足 `check-api-test-coverage.ts` 门禁）；
    - 错误路径测试：故意触发抛错时用 `vi.spyOn(console, 'error').mockImplementation(...)` 等捕获并断言（满足 stderr 零容忍）；
-   - 防回归测试：把本次核对发现的“与直觉不符”事实写成 `GOTCHA:` 测试留档（根 `AGENTS.md` 铁律 2），例如：`cad.offset2d` 是 Face 偏置而非 wire 偏置、`cad.boolean` 而非 `cad.booleanOp`、`edgeOn` 的 XY→UV 语义、`LocOpe_DPrism` 与 `BRepOffsetAPI_MakeDraft` 的拓扑差异。
+   - 防回归测试：把本次核对发现的“与直觉不符”事实写成 `GOTCHA:` 测试留档（根 `AGENTS.md` 铁律 2），例如：`cad.offset2d` 是 2D 轮廓偏置（wire 或面取外环，不是 3D 面偏置）、`cad.boolean` 而非 `cad.booleanOp`、`edgeOn` 的 XY→UV 语义、`LocOpe_DPrism` 与 `BRepOffsetAPI_MakeDraft` 的拓扑差异。
 4. **执行顺序（严禁用 CI 找 bug）**：
    1. 先跑自己新写/修改的测试文件（vitest 定向跑，wasm 测试注意内存，8GB 机器避免高并发重型文件）；
    2. 单独跑可能受影响的测试（`sweep`、`extrude`、`thicken`、`offset`、`draft`、`loft`、`boolean`、`step`、assembly 相关测试）；
@@ -471,17 +434,16 @@
 
 | 里程碑 | 包含工作包 | 目标与可独立交付的结果 | 下游 `manifest` 预期影响（验收以实测为准，不预先手改状态） |
 |---|---|---|---|
-| **M0：基线核实与探针清零（不改公开行为）** | faijs 过时注释/测试基线核对；occt-wasm 环境准备与 O-2 / F-9 P0 / F-6d 决策探针；F-2 现有 `cad.twistExtrude` 直连实验 | 用 1–3 天拿到三组硬证据：① `cad.twistExtrude` 直接替换 CQ 本地 loft 后 4 条 `boolean-near-coincident-bspline` 剩余多少；② `auxSpine` CE=true 的 5 候选矩阵结果；③ F-9 STEP 子形状在原生 OCCT 8.0 下的极限边界、F-6d 斜底语义是否复刻的产品拍板 | 可能仅靠接线就解锁部分 twist / auxSpine 用例；把不确定项全部变成有证据的确定项 |
+| **M0：基线核实与探针清零（不改公开行为）** | faijs 过时注释/测试基线核对；occt-wasm 环境准备与 O-2 / F-9 P0 / F-6d 决策探针 | 用 1–3 天拿到两组硬证据：① `auxSpine` CE=true 的 5 候选矩阵结果；② F-9 STEP 子形状在原生 OCCT 8.0 下的极限边界、F-6d 斜底语义是否复刻的产品拍板 | 把不确定项全部变成有证据的确定项 |
 | **M1：高价值新原语与对应标准 op（核心 4 件套）** | occt-wasm：**O-1、O-2、O-3、O-4、O-8**；faijs：**`cad.sweepSections`、`cad.project`、`cad.remove`、`cad.fillSurface`** + `sweepRaw` Pappus 守卫修复 + `twistExtrude` 负角度/内孔补齐 | 一次性打通多截面扫掠、两种投影、ReShape 移除和带约束填充。每个包独立测试、独立发布小版本（occt-wasm → faijs） | 直接覆盖 `sweep-multisection-pipe`（5）、`op:project`（2）+ `project`（2）+ `test_text__r9`、F-5 `remove`（1）、`interpPlate` 相关的大部分路径 |
-| **M2：2D 偏置、精确拉伸参数、逼近曲面与贴曲面 UV** | occt-wasm：**O-5、O-6、O-7、O-9**（O-5b 视 F-6d 决策）；faijs：**`cad.offsetWire2D`、`cad.approximateSurface`** + `twistExtrude`/`extrude` taper/`approximateCurve`/`draft` 参数扩展 + `faceOn`/`edgeOn`/`wireOn` UV 精确化 | 完成 §4.1 剩余通用几何项，补齐 `draft` 中性面、thicken joinType 等已知参数短板 | 覆盖 `offset2D-multi-region`（1）、`op:faceOn`（1）、`op:prism-from-face` 中 taper 部分、`testExtrudeUntilFace` 镜像修正后重判；F-8 参数曲线/曲面落地 |
+| **M2：2D 偏置多环核对、精确拉伸参数、逼近曲面与贴曲面 UV** | occt-wasm：**O-5、O-6、O-7、O-9**（O-5b 视 F-6d 决策）；faijs：**`cad.approximateSurface`** + `twistExtrude`/`extrude` taper/`approximateCurve`/`draft` 参数扩展 + `faceOn`/`edgeOn`/`wireOn` UV 精确化 | 完成 §4.1 剩余通用几何项，补齐 `draft` 中性面、thicken joinType 等已知参数短板 | 覆盖 `offset2D-multi-region`（1）、`op:faceOn`（1）、`op:prism-from-face` 中 taper 部分、`testExtrudeUntilFace` 镜像修正后重判；F-8 参数曲线/曲面落地 |
 | **M3：装配子形状元数据与外围 blocked 收口** | occt-wasm：**O-10**（O-11 按拍板）；faijs：XCAF 子形状元数据导入导出透出；并行处理 §4.4 的演化 images/subshape、`PointInPlane` 装配约束、多边形 `cutThruAll` 崩溃 | 完成 F-9 可在 wasm/STEP 层完成的部分；明确哪些残余必须走 CQ 参考/比较器提案或上游 OCCT 限制记录 | `op:assembly-subshape-import`（4）按探针结论最大化收敛；`history:*` 等按独立子任务收敛 |
 
 ### 7.2 与原需求 W0..W5 迁移波次的对齐建议（供下游仓参考执行）
 
 原需求 W0–W5 是下游 `faijs-cadquery` 的迁移顺序，本方案不改变其“CQ 不私藏几何算法”的目标，但建议调整依赖关系：
 
-- **W0（冻结新增）**：不变；但在静态守卫白名单中区分“faijs 缺口标记”和“纯 CQ 状态机”。原需求 §8 验收要求的 `npm run typecheck && npm run lint && npm run build && npm test` 需结合该仓 `CLAUDE.md` 允许的命令执行（`CLAUDE.md` 明确禁止默认使用 `npm run build` 重建 binding，因为会同步清掉 `tests/` 镜像文件！**这是下游仓的一个硬冲突点**：原需求 §8.3 要求 `npm run build`，而 `faijs-cadquery/CLAUDE.md` 明确写“构建只用 `npx tsc -p tsconfig.build.json`，绝不使用 `npm run build` 除非要求重建 bindings”——下游执行 W1 验收时必须遵守 `CLAUDE.md` 用 `tsc -p tsconfig.build.json`，不能跑会覆盖测试镜像的 `npm run build`）。本方案在此特别标注，避免后续执行时把 790 个测试镜像冲掉。
-- **W1（特征/变换/布尔收口）**：依赖 M1 前已有的 `cad.fillet/chamfer/shell/draft/offset/unifySameDomain/split/splitByPlane/sectionByPlane`，现在就能做，**不必等 M1**。每个 op 迁移按原需求 §8.4 提供“调用了 faijs op 的探针/单测 + 几何回归”。
+- **W0（冻结新增）**：不变；但在静态守卫白名单中区分“faijs 缺口标记”和“纯 CQ 状态机”。原需求 §8 验收要求的 `npm run typecheck && npm run lint && npm run build && npm test` 需结合该仓 `CLAUDE.md` 允许的命令执行（`CLAUDE.md` 明确禁止默认使用 `npm run build` 重建 binding，因为会同步清掉 `tests/` 镜像文件！**这是下游仓的一个硬冲突点**：原需求 §8.3 要求 `npm run build`，而 `faijs-cadquery/CLAUDE.md` 明确写“构建只用 `npx tsc -p tsconfig.build.json`，绝不使用 `npm run build` 除非要求重建 bindings”——下游验收时必须遵守 `CLAUDE.md` 用 `tsc -p tsconfig.build.json`，不能跑会覆盖测试镜像的 `npm run build`）。本方案在此特别标注，避免后续执行时把 790 个测试镜像冲掉。
 - **W2（extrude/revolve/loft/sweep 全分支）**：拆两批——无缺口分支立即走 A；多截面/`normal`/up-to taper 分支对接 M1/M2 发布的新 op。
 - **W3（Sketch/Assembly）**：sketch 几何走 `cad.sketch`/`sketchOnPlane`/`profile`（注意 solver 初始化注入），assembly 求解维持 `api/assembly` 并修 `PointInPlane`。
 - **W4（IO/查询/Shape 包装）**：立即做，映射到真实符号 `exportBrep/import_brep`、`volume/area/length/centerOfMass/bounds3D/shapeInfo/faceDetails/isValid/shapeType`；Bin/XML 按 F-9/O-11 拍板执行。
@@ -507,7 +469,7 @@
 ## 9. 最终验收标准（本方案开发完成后）
 
 1. **faijs 侧**：
-   - 新增 6 个标准 op（`sweepSections`、`project`、`remove`、`offsetWire2D`、`approximateSurface`、`fillSurface`）全部进入 `cad` 符号表并可被 `.faijs` 脚本直接调用（`engines` 静态白名单正确）；
+   - 新增 5 个标准 op（`sweepSections`、`project`、`remove`、`approximateSurface`、`fillSurface`）全部进入 `cad` 符号表并可被 `.faijs` 脚本直接调用（`engines` 静态白名单正确）；
    - §6.2 列出的现有 op 参数/行为补齐全部落地，旧调用签名无破坏，`api.d.ts` 与生成物同步；
    - `cadquery-selectors` 直接按已公开的子路径 `@faicad/faijs/api/cadquery-selectors` 被下游库面导入（无需改 `exports`）；
    - 新增/修改代码通过自身测试、受影响测试、`typecheck`（含 `test-d`）、`lint`、API 测试覆盖门禁、`doc-sync`，并在最后跑通 `node scripts/ci.mjs --profile=static`（或 `pr-fast`）。
@@ -516,5 +478,5 @@
    - 每个新方法和每个新选项都有“能证明行为差异”的测试；旧 raw 方法签名保持兼容；
    - wasm 与 TS 全量测试、类型检查/lint 全绿，发布正式 npm 版本。
 3. **下游协同验收（`faijs-cadquery`）**：
-   - 上述 6 个 `cad` 新 op 与现有 op 扩展被 CQ 适配层真实调用（有 mock/调用计数单测），`workplane.ts`/`shape-class.ts`/`sketch.ts` 对应本地几何算法删除，`kern().<geometryOp>` 直调白名单缩减；
+   - 上述 5 个 `cad` 新 op 与现有 op 扩展被 CQ 适配层真实调用（有 mock/调用计数单测），`workplane.ts`/`shape-class.ts`/`sketch.ts` 对应本地几何算法删除，`kern().<geometryOp>` 直调白名单缩减；
    - F-1..F-9 对应的验收用例在**参考对比口径不放松**的前提下逐个重跑；结果如实写回（状态由测试/manifest 工具自动判定，不手改 JSON）；对于探针证明属于上游 OCCT 8.0 或参考数据本身限制的残余项，附最小复现测试和单独提案链接，不标“已解决”。
