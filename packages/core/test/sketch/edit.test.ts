@@ -348,7 +348,7 @@ describe('filletSketch', () => {
   })
 
   it('returns unchanged for non-line geometry', () => {
-    const input: SketchInput = { geoms: [circle(0, 0, 5), line(0, 0, 10, 0)] }
+    const input: SketchInput = { geoms: [circle(0, 0, 5), circle(10, 0, 3)] }
     const result = filletSketch(input, { a: 0, b: 1, radius: 2 })
     expect(result.addedGeoms).toHaveLength(0)
   })

@@ -179,11 +179,13 @@ describe('expandShapes — 其余罐头形状', () => {
     expect(o.rightArc).toMatchObject({ c: [6, 2], r: 2 })
     // 端部半圆的最远点 = 中心 ± (w/2 + r)
     expect(o.rightArc.c[0] + o.rightArc.r).toBeCloseTo(2 + 4 + 2, 12)
-    const radii = e.constraints.filter((c) => c.kind === 'radius')
-    expect(radii).toEqual([
-      { kind: 'radius', of: { tag: 'g1.1' }, value: 2 },
-      { kind: 'radius', of: { tag: 'g1.3' }, value: 2 },
+    // 轴向槽：端弧端点用 distanceX/distanceY 刚性钉到圆心（不再发射 radius），仅一条 horizontal。
+    expect(e.constraints.filter((c) => c.kind === 'radius')).toHaveLength(0)
+    expect(e.constraints.filter((c) => c.kind === 'horizontal')).toEqual([
+      { kind: 'horizontal', of: { tag: 'g1.0' } },
     ])
+    expect(e.constraints.filter((c) => c.kind === 'distanceX')).toHaveLength(4)
+    expect(e.constraints.filter((c) => c.kind === 'distanceY')).toHaveLength(4)
   })
 
   it('trapezoid：底宽/高/两个底角（弧度），a2 缺省等于 a1', () => {
