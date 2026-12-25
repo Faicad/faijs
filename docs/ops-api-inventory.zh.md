@@ -2418,7 +2418,7 @@ const solid = cad.thicken(face, 2)
 
 ### 5.40 `twistExtrude` ✅
 
-wire → Result(Shape3D)，brep-op
+wire 或带内孔平面 face → Result(Shape3D)，brep-op；angleRad 正=右手、负=左手，normal 模长即挤出高度
 
 ```js
 twistExtrude(wire: Shape, angleRad: number, center: Vec3, normal: Vec3): Shape

@@ -24,8 +24,11 @@ import { kernelError, validationError } from '../../result/errors'
 import type { FormClass } from '../internal/dual-form-args'
 import { resolveArgs } from '../internal/dual-form-args'
 import type { Vec3 } from '../geom-types/types'
+import type { Shape } from '../../shape/types'
 import { brepHandleOf } from './brepHelpers'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
+import { toProfileRingsView } from '../internal/profile-wire'
+import { getSolids } from '../../brep/brep-utils'
 
 function toBrepEvolution(e: {
   result: number
@@ -489,7 +492,11 @@ export function complexExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
 // ---------------------------------------------------------------------------
 
 /**
- * Extrude a wire along a helical path (brepjs sweepFns.ts#twistExtrude).
+ * Extrude a wire or a planar face (with optional holes) along a helical path.
+ *
+ * `angleRad > 0` winds right-handed about `normal`; `angleRad < 0` winds
+ * left-handed (mirror image). A face input sweeps its outer ring into the
+ * outer solid and subtracts each inner ring swept along the same helix.
  *
  * @param args - Resolved arguments (wire, angleRad, center, normal, profile).
  * @returns The twisted extrusion as a `BrepHandle`.
@@ -505,14 +512,6 @@ export function twistExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
   if (Math.abs(angle) < 1e-10) {
     return err(validationError('ZERO_TWIST_ANGLE', 'Twist angle cannot be zero'))
   }
-  if (angle < 0) {
-    return err(
-      validationError(
-        'TWIST_NEGATIVE_ANGLE_UNSUPPORTED',
-        'twistExtrude negative angle (left-handed helix) is not supported after core migration (occt-wasm makeHelixWire has no handedness param)',
-      ),
-    )
-  }
   if (vecLength(n) < 1e-10) {
     return err(validationError('ZERO_LENGTH_EXTRUSION', 'Extrusion vector cannot have zero length'))
   }
@@ -524,8 +523,18 @@ export function twistExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
       ),
     )
   }
+  const kind = String(kernel.shapeType(w)).toLowerCase()
+  if (kind !== 'wire' && kind !== 'face') {
+    return err(
+      validationError(
+        'TWIST_BAD_PROFILE',
+        `twistExtrude profile must be a wire or a face (got ${kind || 'unknown'})`,
+      ),
+    )
+  }
   const extrusionLength = vecLength(n)
   const pitch = ((2 * Math.PI) / Math.abs(angle)) * extrusionLength
+  const leftHanded = angle < 0
   // brepjs 语义：主 spine=直线、auxiliary=helix 导向线 → 截面按引导线扭转。
   // 旧实现调 sweepPipeShell(w, spine, { auxiliary: helix })：第三参是 boolean
   // `freenet`，对象被当真值、auxiliary 被完全忽略 → 退化成直柱（扭转未施加）。
@@ -533,28 +542,75 @@ export function twistExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
   const endPointTwist: Vec3 = [c[0] + n[0], c[1] + n[1], c[2] + n[2]]
   const spine = makeSpineWire(kernel, c, endPointTwist)
   const axisDir = vecLength(n) > 1e-12 ? [n[0] / vecLength(n), n[1] / vecLength(n), n[2] / vecLength(n)] : [0, 0, 1]
+  // wire 借用原句柄；face 取外环 + 全部内环（新句柄，需释放）。
+  const rings = toProfileRingsView(wire as Shape)
+  let helix: unknown
+  let outer: BrepHandle | undefined
   try {
-    const helix = getOcctKernel().makeHelixWire(
+    helix = getOcctKernel().makeHelixWireHanded(
       { x: c[0], y: c[1], z: c[2] },
       { x: axisDir[0], y: axisDir[1], z: axisDir[2] },
       pitch,
       extrusionLength,
       1,
+      leftHanded,
     )
     // 用辅助导向线决定截面朝向：Auxiliary(3)，接触关系 None。
-    const h = getOcctKernel().sweepOriented(
-      w as never,
-      spine as never,
-      SWEEP_MODE_CODE.auxiliary as never,
-      undefined as never,
-      helix as never,
-      { curvilinearEquivalence: false, guideContact: SWEEP_CONTACT_CODE.none } as never,
-    ) as unknown as BrepHandle
-    getOcctKernel().release(helix as never)
-    kernel.release(spine)
-    return ok(h)
+    const sweepRing = (ring: BrepHandle): BrepHandle =>
+      getOcctKernel().sweepOriented(
+        ring as never,
+        spine as never,
+        SWEEP_MODE_CODE.auxiliary as never,
+        undefined as never,
+        helix as never,
+        { curvilinearEquivalence: false, contact: SWEEP_CONTACT_CODE.none } as never,
+      ) as unknown as BrepHandle
+    outer = sweepRing(rings[0]!.wrapped)
+    for (let i = 1; i < rings.length; i++) {
+      let hole: BrepHandle | undefined
+      try {
+        hole = sweepRing(rings[i]!.wrapped)
+        const next = kernel.cut(outer, hole)
+        kernel.release(outer)
+        outer = next
+      } finally {
+        if (hole !== undefined) {
+          try { kernel.release(hole) } catch { /* already released */ }
+        }
+      }
+    }
+    const result = outer
+    outer = undefined
+    const solids = getSolids(kernel, result)
+    if (solids.length === 0) {
+      kernel.release(result)
+      return err(
+        validationError(
+          'TWIST_EMPTY_RESULT',
+          'twistExtrude produced no solid after subtracting inner rings',
+        ),
+      )
+    }
+    if (solids.length === 1 && solids[0] !== result) {
+      kernel.release(result)
+      return ok(solids[0]!)
+    }
+    return ok(result)
   } catch (e) {
+    if (outer !== undefined) {
+      try { kernel.release(outer) } catch { /* already released */ }
+    }
     const raw = e instanceof Error ? e.message : String(e)
     return err(kernelError('SWEEP_FAILED', `twistExtrude sweep failed: ${raw}`, e))
+  } finally {
+    if (helix !== undefined) {
+      try { getOcctKernel().release(helix as never) } catch { /* already released */ }
+    }
+    for (const ring of rings) {
+      if (!ring.borrowed) {
+        try { kernel.release(ring.wrapped) } catch { /* already released */ }
+      }
+    }
+    try { kernel.release(spine) } catch { /* already released */ }
   }
 }

@@ -1953,7 +1953,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
   },
   {
     name: 'twistExtrude', source: 'brep-operations/sweepFns.ts#twistExtrudeBrep', kind: 'brep-op', engines: ['occt'], module: 'operations',
-    geometryArgs: [0], reason: 'wire → Result(Shape3D)，brep-op',
+    geometryArgs: [0], reason: 'wire 或带内孔平面 face → Result(Shape3D)，brep-op；angleRad 正=右手、负=左手，normal 模长即挤出高度',
     args: 'twistExtrude(wire: Shape, angleRad: number, center: Vec3, normal: Vec3): Shape',
     params: ['wire', 'angleRad', 'center', 'normal'], formClass: 'A',
     paramDims: { angleRad: 'angle' },
