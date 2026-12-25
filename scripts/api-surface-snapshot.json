@@ -21137,6 +21137,7 @@
         "rotateWithHashEvolution",
         "scaleWithHashEvolution",
         "shellWithHashEvolution",
+        "shellWithRoleTable",
         "splitHashEvolutionByOrigin",
         "translateWithHashEvolution"
       ],
@@ -21241,6 +21242,10 @@
         "shellWithHashEvolution": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, faces: BrepHandle[], thickness: number, tolerance: number) => { result: BrepHandle; evolution: HashEvolution; faceEvolution: FaceEvolution; }"
+        },
+        "shellWithRoleTable": {
+          "kind": "value",
+          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, faces: BrepHandle[], thickness: number, tolerance: number, inputRoleTable: ReadonlyMap<unknown, unknown>, outStmt: string) => { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; }"
         },
         "splitHashEvolutionByOrigin": {
           "kind": "value",

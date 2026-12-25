@@ -138,7 +138,7 @@ describe('multi-replica patterns build replica[*] role tables', () => {
     {
       op: 'gridPattern',
       code: ['const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })', 'const s1 = cad.gridPattern(s0, [1, 0, 0], [0, 1, 0], 2, 2, 30, 30)'].join('\n'),
-      expectedLabels: ['replica[0_0]', 'replica[0_1]', 'replica[1_0]', 'replica[1_1]'],
+      expectedLabels: ['replica[0]/replica[0]', 'replica[0]/replica[1]', 'replica[1]/replica[0]', 'replica[1]/replica[1]'],
     },
     {
       op: 'rectangularPattern',
@@ -146,7 +146,7 @@ describe('multi-replica patterns build replica[*] role tables', () => {
         'const s0 = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
         'const s1 = cad.rectangularPattern(s0, { xDir: [1, 0, 0], xCount: 2, xSpacing: 30, yDir: [0, 1, 0], yCount: 2, ySpacing: 30 })',
       ].join('\n'),
-      expectedLabels: ['replica[0_0]', 'replica[0_1]', 'replica[1_0]', 'replica[1_1]'],
+      expectedLabels: ['replica[0]/replica[0]', 'replica[0]/replica[1]', 'replica[1]/replica[0]', 'replica[1]/replica[1]'],
     },
     {
       op: 'mirrorJoin',
@@ -168,13 +168,13 @@ describe('multi-replica patterns build replica[*] role tables', () => {
       expect(table).toBeDefined()
 
       const roles = replicaRoles(table as RoleTable)
-      const labels = [...new Set(roles.map((r) => r.split('/')[0]!))]
+      const labels = [...new Set(roles.map((r) => r.split('/').slice(0, -1).join('/')))]
       for (const label of expectedLabels) {
         expect(labels).toContain(label)
       }
-      // 每个角色都带 inner 后缀（`replica[k]/<inner>` 格式，与 linearPattern 对齐）
+      // 每个角色都带 inner 后缀（`replica[k]/<inner>` 或 grid 的 `replica[ix]/replica[iy]/<inner>` 格式）
       for (const role of roles) {
-        expect(role).toMatch(/^replica\[[^\]]+\]\/.+/)
+        expect(role).toMatch(/^(replica\[[^\]]+\]\/)+.+$/)
       }
     })
   }

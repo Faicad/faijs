@@ -41,9 +41,13 @@ import { ExecutionLimitError } from './execution-limit-error'
 import { assertSecure, isSafeGlobalIdent, type SecurityPolicy } from '../lang/security-scanner'
 import { BANNED_CONTROL_FLOW } from '../lang/metadata-extractor'
 import { HOF_WITH_CALLBACK } from '../lang/syntax-capabilities'
-import { getSlot, ensureSlot, brepOf, isShape, isCompoundLike } from '../shape'
+import { getSlot, ensureSlot, brepOf, isShape, isCompoundLike, inputRoleTable } from '../shape'
+import { identityEvolution, identityHashEvolution } from '../brep/face-evolution'
+import { propagateAllOrigins } from '../topology/naming/roles'
+import { captureFaceHint } from '../topology/naming/geom-hint'
+import type { RoleTable } from '../topology/naming/types'
 import { volumetricOfValue } from '../shape-kind'
-import { isMeshShape, type Shape } from '../shape/types'
+import { isMeshShape, BREP_TESS, type Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { applyTransform } from '../shape/rigid-transform'
@@ -1086,10 +1090,45 @@ export class DirectExecutor {
         const solid = brepOf(member) as BrepHandle | undefined
         if (kernel && solid) {
           const transformed = applyTransformBrep(kernel, solid, t.quaternion, t.pivot, t.translation)
-          try { kernel.release(solid) } catch { /* 已释放 */ }
-          ensureSlot(member).solid = transformed
+          // 刚体变换面序保持不变：用 identity hash 演化传播 roleTable，使装配位姿后
+          // 的成员仍能用原 origin/role 解析到变换后的正确面（而非丢命名的无角色面）。
+          const oldTable = inputRoleTable(member as Shape) as RoleTable | undefined
+          const newTable = oldTable && oldTable.size > 0
+            ? propagateAllOrigins(oldTable, identityHashEvolution(kernel, solid, transformed))
+            : oldTable
+          const newEvo = identityEvolution(kernel, transformed)
+          const slot = ensureSlot(member)
+          slot.solid = transformed
+          if (newTable) runtimeLineage.attachShapeTable(member as object, newTable)
+          slot.faceEvolution = newEvo
+          // 刚体变换后旧 BREP_TESS 槽里的 faceGroups/三角化仍对应变换前句柄：
+          // 保留会让 buildBrepTopology 用「新 solid + 旧 mesh」错配出零面积面表，
+          // 进而把零质心行快照写回 slot.faceHints、毒化 EntityRef 解析。丢弃旧槽，
+          // 让拓扑走 transformed solid 的完整构建（显示仍用已变换的 positions）。
+          Reflect.deleteProperty(member, BREP_TESS)
+          // 装配位姿改变了成员几何：slot.faceHints 是 resolveFaceGeometry 的行快照优先源，
+          // 若不刷新，EntityRef 会读到变换前的质心/法向（静默错面）。按新句柄重采一次。
+          try {
+            const faceHandles = kernel.getSubShapes(transformed, 'face')
+            slot.faceHints = faceHandles.map((h) => captureFaceHint(kernel, h))
+          } catch { /* 采样失败不阻断装配求解 */ }
+          // 同一 Shape 对象可能通过别名被多个 ctx 键引用（`let alias = b`）；
+          // 变换必须把**所有**引用该成员的缓存键一起改写到新句柄，否则未更新的
+          // 别名仍指向已释放旧句柄（后续拓扑/导出报 INVALID_SHAPE_ID）。
+          const cacheKeys: string[] = []
+          for (const key of Object.keys(this.ctx)) {
+            if (this.ctx[key] === member) cacheKeys.push(key)
+          }
           const cacheKey = varName ?? name
-          if (cacheKey) this.setSolidHook?.(asPartName(cacheKey), transformed)
+          if (cacheKeys.length === 0 && cacheKey) cacheKeys.push(cacheKey)
+          for (const key of cacheKeys) {
+            this.setSolidHook?.(asPartName(key), transformed, member as Shape)
+            this.setFaceEvolutionHook?.(asPartName(key), newEvo)
+            if (newTable) this.setRoleTableHook?.(asPartName(key), newTable)
+          }
+          if (cacheKeys.length === 0 || !this.setSolidHook) {
+            try { kernel.release(solid) } catch { /* 已释放 */ }
+          }
         }
         // changed 以变量名键登记（宿主按变量名刷新 statementCache/场景）；成员名
         // 不同时也保留，兼容按成员名消费位姿的宿主（P3 kinematics 语义不变）。

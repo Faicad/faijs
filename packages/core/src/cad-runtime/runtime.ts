@@ -3234,7 +3234,9 @@ export class CadRuntime {
     const prev = this.solidCache.get(partName)
     this.solidCache.set(partName, solid)
     if (!this.nativeLifetime.active) {
-      if (prev !== undefined && prev !== solid) this.disposeSolidHandle(prev)
+      if (prev !== undefined && prev !== solid && !this.isSolidHandleReferenced(prev)) {
+        this.disposeSolidHandle(prev)
+      }
     }
     // 'gc' mode: overwriting releases nothing — the old handle's lifetime follows JS
     // reachability (released by a NativeLifetime finalizer once the last wrapper has been
@@ -3625,7 +3627,9 @@ export class CadRuntime {
         // 'gc' mode: cache eviction only withdraws the name entry and releases nothing — the
         // entity may still be referenced by a Shape inside an array element / nested object
         // (invisible to the registry view); its lifetime follows JS reachability.
-        if (!this.nativeLifetime.active) this.disposeSolidHandle(handle)
+        if (!this.nativeLifetime.active && !this.isSolidHandleReferenced(handle)) {
+          this.disposeSolidHandle(handle)
+        }
       }
       // 'gc' mode: withdraw the old Shape in the rehydration index as well (otherwise it pins
       // the evicted old handle in memory forever).

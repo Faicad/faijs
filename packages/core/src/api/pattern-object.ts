@@ -410,7 +410,7 @@ async function planSolidPattern(
       )
     }
     // 单轴 → 退化成 linear（`gridPattern` 的单向副本与 linear 同一几何，但角色表标签
-    // 会变成 replica[ix_iy]，与 linear 的 replica[k] 不同；退让给 linear 保持标签稳定）。
+    // 会变成 replica[ix]/replica[iy]，与 linear 的 replica[k] 不同；退让给 linear 保持标签稳定）。
     if (yCount === 1) return asShape(linearPattern(input, dirOf(x.dir, [1, 0, 0], 'x.dir'), xCount, xSpacing))
     if (xCount === 1) return asShape(linearPattern(input, dirOf(y.dir, [0, 1, 0], 'y.dir'), yCount, ySpacing))
     return asShape(

@@ -237,7 +237,7 @@ export const circularPattern = defineOp({
  * @async true
  * @qual ok
  * @name gridPattern
- * @note BREP-only。keep 语义：不消费输入。结果面回投输入面角色，产出 `replica[ix_iy]/<inner>`。
+ * @note BREP-only。keep 语义：不消费输入。结果面回投输入面角色，产出 `replica[ix]/replica[iy]/<inner>`。
  * @returns Shape 全部副本的 compound。
  * @param input - 目标几何。type:Shape required:true
  * @param directionX - 第一方向。type:[x,y,z] required:true
@@ -280,7 +280,7 @@ export const gridPattern = defineOp({
         const ox = ix * spacingX
         const oy = iy * spacingY
         replicas.push({
-          label: `replica[${ix}_${iy}]`,
+          label: `replica[${ix}]/replica[${iy}]`,
           inverse: (c) => ({
             x: c.x - (ox * dx[0] + oy * dy[0]),
             y: c.y - (ox * dx[1] + oy * dy[1]),
@@ -315,7 +315,7 @@ interface RectangularPatternOptions {
  * @async true
  * @qual ok
  * @name rectangularPattern
- * @note BREP-only。keep 语义：不消费输入。结果面回投输入面角色，产出 `replica[ix_iy]/<inner>`。
+ * @note BREP-only。keep 语义：不消费输入。结果面回投输入面角色，产出 `replica[ix]/replica[iy]/<inner>`。
  * @returns Shape 所有副本 fused 后的几何。
  * @param input - 目标几何。type:Shape required:true
  * @param options - 阵列参数。type:RectangularPatternOptions required:true
@@ -348,7 +348,7 @@ export const rectangularPattern = defineOp({
           const ox = ix * xSpacing
           const oy = iy * ySpacing
           replicas.push({
-            label: `replica[${ix}_${iy}]`,
+            label: `replica[${ix}]/replica[${iy}]`,
             inverse: (c) => ({
               x: c.x - (ox * dx[0] + oy * dy[0]),
               y: c.y - (ox * dx[1] + oy * dy[1]),

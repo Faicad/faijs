@@ -413,6 +413,75 @@ export function shellWithHashEvolution(
 }
 
 /**
+ * 抽壳（shell）+ roleTable 传播封装（OCCT `shellWithHistory` 路径）。
+ *
+ * 与 `directEditWithRoleTable` 同口径的三类命运：
+ * - 原样幸存 / 改型幸存：沿 hash 演化传播输入 `roleTable`，被移除的开口面因无后继
+ *   而保留旧几何键，解析时如实报 `E_TOPO_DELETED`；
+ * - 新造面（抽壳产生的内壁等）：登记在本次语句 origin 下的 `gen:shell:<i>`；
+ * - 被改型的原面刷新几何键，保证后续选择器仍能按 `(origin, role)` 命中。
+ *
+ * @param kernel         - the OCCT BREP kernel.
+ * @param solid          - the input solid.
+ * @param faces          - live face handles removed by shelling.
+ * @param thickness      - shell wall thickness.
+ * @param tolerance      - kernel tolerance.
+ * @param inputRoleTable - the input solid's role table.
+ * @param outStmt        - the shell statement's StmtId (origin for new faces).
+ * @returns the result handle, ordinal evolution and propagated role table.
+ */
+export function shellWithRoleTable(
+  kernel: BrepEngineApi,
+  solid: BrepHandle,
+  faces: BrepHandle[],
+  thickness: number,
+  tolerance: number,
+  inputRoleTable: ReadonlyMap<unknown, unknown>,
+  outStmt: string,
+): { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown> } {
+  const { result, evolution: hashEvo, faceEvolution } = shellWithHashEvolution(
+    kernel,
+    solid,
+    faces,
+    thickness,
+    tolerance,
+  )
+  const propagated = propagateAllOriginsLocal(inputRoleTable, hashEvo)
+  const inputHashes = getFaceHashes(kernel, solid)
+  const resultHashes = getFaceHashes(kernel, result)
+  const inputHashSet = new Set(inputHashes)
+  const modifiedOutputHashes = new Set<number>()
+  for (const outs of hashEvo.modified.values()) {
+    for (const h of outs) modifiedOutputHashes.add(h)
+  }
+  const generatedHashes = resultHashes.filter(
+    (h) => !inputHashSet.has(h) && !modifiedOutputHashes.has(h),
+  )
+
+  const roleTable = new Map(propagated)
+  if (generatedHashes.length > 0) {
+    const resultFaces = grabFaces(kernel, result)
+    try {
+      const genRoles = new Map<string, unknown>()
+      for (let i = 0; i < generatedHashes.length; i++) {
+        genRoles.set(
+          `gen:shell:${i}`,
+          generatedRoleValue(kernel, resultFaces, resultHashes, generatedHashes[i]!),
+        )
+      }
+      mergeOriginRoles(roleTable, outStmt, genRoles)
+    } finally {
+      releaseFaces(kernel, resultFaces)
+    }
+  }
+  return {
+    result,
+    faceEvolution,
+    roleTable: refreshRoleGeomKeys(kernel, result, roleTable, collectTouchedHashes(hashEvo)),
+  }
+}
+
+/**
  * 双输入布尔 + roleTable 合流组合封装（§3.4，api boolean 链式调用用）。
  *
  * 一次 *WithHistory 内核调用同时产出：

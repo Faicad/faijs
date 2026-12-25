@@ -924,7 +924,7 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
      * 与 occt 同形是硬约束（实测 occt：`shapeType=compound`、`isSolid=false`、24 面/48 边）：
      * `api/replicate.ts` 直接把这个返回值当结果、**不再 fuse**，若这里回 fused solid，
      * `cad.isSolid` / 名册 `W=` / STEP 导出形态都会与 occt 分叉。
-     * 副本顺序 = `ix` 外层、`iy` 内层（与 `api/replicate.ts` 的 `replica[ix_iy]` 标签顺序一致）。
+     * 副本顺序 = `ix` 外层、`iy` 内层（与 `api/replicate.ts` 的 `replica[ix]/replica[iy]` 标签顺序一致）。
      */
     gridPattern(
       shape: BrepHandle, directionX: BrepVec3, directionY: BrepVec3,

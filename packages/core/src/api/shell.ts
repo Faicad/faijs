@@ -19,8 +19,9 @@ import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
-import { shellWithHashEvolution } from '../brep/face-evolution'
-import { brepOf, fromBrep } from '../shape'
+import { reconcileRoleTableByGeom, shellWithRoleTable } from '../brep/face-evolution'
+import { getCurrentStmt } from '../runtime-state'
+import { brepOf, fromBrep, inputRoleTable } from '../shape'
 import { defineOp } from '../sdk'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import type { FaceTopoRef } from '../topology/naming'
@@ -110,12 +111,34 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
   // - occt 原生有 `shellWithHistory` → 走权威面演化（血缘更准）；
   // - brepkit 没有 → 显式回退裸 L1 `shell`（**不报错**），不伪造面演化
   //   （抽壳是毁面重造，恒等映射不真实）。
+  const inputTable = inputRoleTable(input) as ReadonlyMap<unknown, unknown> | undefined
+  const outStmt = String(getCurrentStmt()?.id ?? '')
   if (hasNativeHistory('shellWithHistory')) {
-    const r = shellWithHashEvolution(kernel, solid, faceHandles, thickness, tolerance ?? 1e-6)
-    return fromBrep(solidToShape(kernel, r.result), { solid: r.result, faceEvolution: r.faceEvolution })
+    const r = shellWithRoleTable(
+      kernel,
+      solid,
+      faceHandles,
+      thickness,
+      tolerance ?? 1e-6,
+      inputTable ?? new Map(),
+      outStmt,
+    )
+    return fromBrep(solidToShape(kernel, r.result), {
+      solid: r.result,
+      faceEvolution: r.faceEvolution,
+      roleTable: r.roleTable,
+    })
   }
   const result = kernel.shell(solid, faceHandles, thickness, tolerance ?? 1e-6)
-  return fromBrep(solidToShape(kernel, result), { solid: result })
+  const roleTable = reconcileRoleTableByGeom(
+    kernel,
+    solid,
+    result,
+    inputTable ?? new Map(),
+    outStmt,
+    'gen:shell',
+  )
+  return fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
 }
 
 /**

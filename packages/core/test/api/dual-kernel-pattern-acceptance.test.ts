@@ -11,7 +11,7 @@
  *
  * 另钉两条非数值契约：
  * - P1-9 阵列后**入参仍可用**（内核返回数组只含新造副本，不含入参句柄）；
- * - P1-10 `replica[...]` 角色表两内核都在（grid → `replica[0_0]/`，linear → `replica[0]/`）。
+ * - P1-10 `replica[...]` 角色表两内核都在（grid → `replica[0]/replica[0]/`，linear → `replica[0]/`）。
  *
  * Run: npx vitest run packages/core/test/api/dual-kernel-pattern-acceptance.test.ts --maxWorkers=1
  */
@@ -177,7 +177,7 @@ describe('P1 双内核阵列验收（occt vs smlib）', () => {
     }
   }, 300_000)
 
-  it('P1-10 replica 角色表：grid→`replica[0_0]/`，linear→`replica[0]/` 两内核都在', async () => {
+  it('P1-10 replica 角色表：grid→`replica[0]/replica[0]/`，linear→`replica[0]/` 两内核都在', async () => {
     /** 取某零件命名行里以 `replica[...]` 开头的 role（面行，含 `replica[k]/inner` 前缀）。 */
     const replicaRoles = (result: ExecutionResult, part: string): string[] => {
       const naming = result.naming?.get(asPartName(part))
@@ -196,7 +196,7 @@ describe('P1 双内核阵列验收（occt vs smlib）', () => {
       expect(gridResult.failedAt, `${engine} grid: ${gridResult.failedAt?.message}`).toBeUndefined()
       const gridKeys = replicaRoles(gridResult, 'g')
       expect(
-        gridKeys.some((k) => k.startsWith('replica[0_0]/')),
+        gridKeys.some((k) => k.startsWith('replica[0]/replica[0]/')),
         `${engine} grid replica roles = ${gridKeys.slice(0, 4).join(', ')}`,
       ).toBe(true)
 

@@ -22,7 +22,7 @@ import { getFaceHashes } from '../../brep/face-evolution'
 
 /** One replica: role-table label prefix + inverse of its placement transform. */
 export interface ReplicaTransform {
-  /** Label prefix, e.g. 'replica[2]' / 'replica[1_0]'. */
+  /** Label prefix, e.g. 'replica[2]' / 'replica[1]/replica[0]'. */
   label: string
   /** Map a result-face centroid back into the input coordinate frame (T_k⁻¹). */
   inverse: (c: BrepVec3) => BrepVec3
