@@ -1,557 +1,783 @@
-# CadQuery 移植所需 faijs 侧修改：分析与开发计划
+# CadQuery 阻塞项 faijs 侧 API 变更与实施计划
 
-- 日期：2026-12-25
-- 状态：方案（未实施）
-- 范围：仅 `faijs` 仓库（`packages/core` 及配套类型/文档/测试）；不修改 `occt-wasm`；不包含 `faijs-cadquery` 仓库的委托接线（另案跟进）
-- 关联文档：`docs/plans/2026-12-25-cadquery-op-delegation-and-faijs-gaps-plan.md`（总计划）；`../faijs-cadquery/docs/plans/2026-12-23-op-delegation-and-faijs-gaps-plan.md`（原始需求）
+日期：2026-12-25
+状态：方案（未实施）
+上游总计划：[2026-12-25-cadquery-op-delegation-and-faijs-gaps-plan.md](./2026-12-25-cadquery-op-delegation-and-faijs-gaps-plan.md)
+契约依据：[api-contract.md](../api-contract.md)、[design-principles.md](../design-principles.md)、仓库根 `AGENTS.md`
+
+---
 
 ## 0. 原始需求（用户原话）
 
-> 查看文档C:\my\Faicad\faijs\docs\plans\2026-12-25-cadquery-op-delegation-and-faijs-gaps-plan.md， 然后查看../faijs-cadquery的现状，还有哪些CQ的移植是可以靠现有faijs的功能就可以完成的，请把这部分功能先完成了。
->
-> 这份文档太长了C:\my\Faicad\faijs\docs\plans\2026-12-25-cadquery-op-delegation-and-faijs-gaps-plan.md， 已经完成的部分，就请直接从文档中删除。
->
-> 好的。现在，请分析为了完成CQ移植，需要faijs项目本身进行哪些修改（先不处理需要修改occt-wasm才能实现的部分）？针对这些修改，单独写一份详细的分析和开发计划文档。
+1. > CadQuery 对 faijs 的 API 需求，我的想法是委托给 faijs 的对应 API，不满足的地方就给 faijs 提 issue，我让他们改，或者提 PR。但之前给我的很多说法有问题，他们把一些不能算是 BREP 的问题，也放到 faijs 里了。
+
+2. > 大多数还是可以委托给 faijs 的。就是参数接口写法不太一致，官方名称可能不一致，或者局部功能缺失。像那种现在缺 API 的，先把问题补上。还有像参数名字不一样，这个很容易，把 CQ 的 API 在内部转换一下就行。
+
+3. > 注意当前仓库只要求 faijs API 满足要求，并不要求封装后 API 的形状和 CQ 一模一样，只要脚本侧可以写出等价模型就行。
+
+4. > 按 CAD 语义的 common denominator 处理。
+
+5. > @C:\my\Faicad\faijs\docs\plans\2026-12-25-cadquery-faijs-side-changes-plan.md 阅读这份文档，看它对faijs的api设计和变更是否合理，是否有更好的设计。最好能符合常见cad软件api使用惯例，方便ai理解和写代码。
+
+6. > cad.wedge不做，能用现有api组合出来的功能，直接在CQ相关库里实现，不增加faijs过多的冗余的api。明显是cadquery风格的api，其它CAD没有的，不要在faijs里新增。
+   > 请根据你前面的分析，和我的总体原则，更新这份文档。
+
+---
 
 ## 1. 结论摘要
 
-完成 CadQuery（下称 CQ）剩余移植时，`faijs` 自身仍有一批**不需要修改 `occt-wasm`** 就能完成的工作。边界是：只使用当前已安装的 `occt-wasm@5.28.0`（`packages/core/package.json` 的 `^5.24.1` 当前解析结果）已经暴露的原语，以及 `faijs` 已有的 op 组合能力。
+本方案负责把 CadQuery 移植中**确属通用 BREP / 通用 CAD 能力缺口**的项目，通过 **faijs 现有公开 op（`cad.*`）的合理参数扩展或必要的新原语**补齐，使 CadQuery 移植侧把参数名、选择器、pending wires、工作平面坐标换算、名称映射、方法别名等适配留在 CQ 库内部完成。
 
-本轮 `faijs` 侧共识别出：
+### 1.1 归属铁律（本方案最高准则）
 
-| 优先级 | 编号 | 项目 | 形态 | 直接解除的 CQ 本地路径 |
+1. **faijs `cad` 只收通用 CAD / BREP 能力**：与常见 CAD 软件（SolidWorks、FreeCAD、OpenSCAD 的 BREP 语义、build123d、OCCT 原生能力）共通的实体/面/线/边操作。命名、参数形态按 `cad` 自身惯例（camelCase、位置参数简洁、尾部单一 `options` 对象、`Shape`/`Wire`/`Face`/`Selection`/`FaceRef` 等领域类型），方便人和 AI 直接写出等价模型，不追求与 CQ 方法签名逐字一致。
+2. **能用现有 faijs API 组合出来的功能，直接在 CQ 相关库里实现，不增加 faijs 冗余 API**：
+   - 楔形台（`wedge` 台体）由 CQ 库内用两个矩形 Wire + ruled `loft` 组合（CQ 库现有实现已做过 parity），faijs **不新增** `wedgeFrustum` / `wedgeBlock` / `makeWedge`。
+   - 多面展开后调 `faceOn` 由 CQ 适配层入口预展开完成，faijs 不为此改 `wire-on.ts`。
+   - CQ `clean` 的多步组合由 CQ 库内调用现有 `cad.fixShape` / `cad.simplify` / `cad.unifySameDomain` / `cad.heal` 组合，faijs **不新增** `cad.clean`。
+   - 非对称倒角若只需明确参考面，不在本方案额外加 `faces`、`inner` 等 CQ 组合便利参数。
+3. **明显是 CadQuery 风格的 API、参数别名或重复命名，一律不进 `cad` 脚本面**：
+   - 不在 `cad` 新增 `exportBin` / `importBin`（`exportBin`/`importBin` 作为 `faijs-cadquery` TS 层内部辅助函数，内部调用 `cad.exportBrep` / `cad.import_brep`）。
+   - 不给 `twistExtrude` 加 `{ outer, holes }` 私有包装对象或第 7 个位置参数 `holes`；带孔截面统一走通用 `Face`（外环 + 内环）入参。
+   - 不给 `shell` 的 `joinType` 再发明 `'arc'|'tangent'|'intersection'` 之外的 `kind` 参数别名（保持单一参数名 `joinType`，只开放 OCCT 三维偏置实际支持的 `'arc' | 'intersection'`）。
+   - 不把 CQ 方法名写进 `cad` JSDoc 示例（如 `cap()`、`planarCap`、`exportBin` 等）；JSDoc 只写唯一标准签名与标准几何示例。
+4. **脚本面改动收敛结果**：本方案最终只为 `cad` **新增 1 个脚本符号——`cad.fillSurface`**（通用 N 边自由曲面填充）；其余 F 项全部是**现有 `cad` op 的参数扩展或内部行为修正**，不新增别名 op。
+
+### 1.2 F1–F15 总表
+
+| 编号 | 主题 | 优先级 / 波次 | faijs 侧处理结论 | CQ 库侧配套 |
 |---|---|---|---|---|
-| P0 | F1 | `twistExtrude` 负角度 + 内孔 | 既有 op 行为/入参扩展 | `twistExtrude` 负角/内孔回落分支 |
-| P0 | F2 | `shell` 的 `joinType` / `outward`（含 `offset` 透传 `joinType`） | 既有 op 扩参 | `shell` 的 `intersection` / 正厚度分支 |
-| P0 | F3 | 新增 `cad.fillSurface` | 新标准 op（包装已有内核方法） | `cap` / `Face.makeNSidedSurface` / `interpPlate` 的封口路径 |
-| P0 | F4 | `fillet` / `chamfer` 接受显式边 `Shape` 列表 | 既有 op 扩充 `edges` 入参 | `fillet`/`chamfer` 的 `faceSel` 派生边列表分支 |
-| P0 | F5 | `wireFromEdges` 端点串链/桥接 + `heal` 容差 + `removeDegenerateEdges` | 既有 op 扩参 + 小 op | `planarCap` 的边链/容差分支、`clean` 的收尾步骤 |
-| P0 | F6 | `import_brep` 接受裸文本；新增 `exportBin`/`importBin` | 既有 op 扩参 + 数据通道函数 | `exportBrep`/`importBrep`/`exportBin`/`importBin` 本地分支 |
-| P1 | F7 | `extrude` 的 `both+upTo`/`next` 语义与注释；`draftPrism` 的 `paramDims` | 既有 op 行为/元数据修正 | `extrude` up-to 相关缺口与 `draftPrism` 单位缩放 |
-| P1 | F8 | `sweepRaw` 的 Pappus 守卫在非 Pappus 模式下跳过 | 既有 op 守卫修正 | `auxSpine`/`support` 路径的前置误报 |
-| P1 | F9 | `unifySameDomain` 非平面清理收口；`clean` 全链路可走 `cad.*` | 既有 op 修正 + 容差扩参 | `clean` / `cleanShapes` 兜底分支 |
-| P1 | F10 | `sewAndSolidify` 凹顶点壳定向修复 | 既有 op/L1 包装修正 | `kernel:occt-wasm-shell-reflex-vertex`（`testClosedShell__s3`） |
-| P1 | F11 | `cad.evolution` 覆盖 `imprint` 与 extrude/sweep/loft 子形状演化 | 演化记录映射补齐 | `history:images`、`op:history-subshape` |
-| P2 | F12 | 新增 CQ 语义的楔台体 op（纯组合，不依赖新内核原语） | 可选新 op | `wedge`（仅当要求完全委托时） |
-| P2 | F13 | `faceOn` 接受复合面/多面输入展开 | 局部输入展开 | `faceOn` 的多面输入部分（完整 UV pcurve 仍阻塞） |
-| P2 | F14 | `PointInPlane` 三零件装配求解诊断 | 先复现，可能修 `api/assembly` | `test_PointInPlane_3_parts__box_and_vertex` |
-| P2 | F15 | `loft` 共面/退化截面、`cutThruAll` 多边形崩溃探针 | 先最小复现，faijs 侧能修则修 | `test_loft__r4`、`test_loft_to_vertex__c`、`testPolygonPlugin__s` |
+| F1 | `twistExtrude` 负角度 + 内孔 | P0 / Wave 1 | 改现有 `twistExtrude`：`wire` 参数同时接受闭合 `Wire` 与带孔 `Face`；支持负角度左手螺旋；不新增位置参数 | pending wires 在 CQ 侧组装成带孔 `Face` 后调用 |
+| F2 | `shell` / `offset` `joinType` 与 `shell` `outward` | P0 / Wave 1 | 改现有 `shell`、`offset`；`shell` 加 `joinType?: 'arc'\|'intersection'`、`outward?: boolean`；**保留 `openFaces: []` 合法** | CQ `kind` 在适配层映射为 `joinType`；`kind` 不传入 faijs |
+| F3 | `fillSurface` 新原语 | P0 / Wave 1 | **唯一新增脚本符号** `cad.fillSurface`，完整透传 `FillSurfaceOptions` 参数面 | CQ `makeNSidedSurface` / `cap` 参数映射在 CQ 侧完成 |
+| F4 | `fillet` / `chamfer` 接受显式边 `Shape` | P1 / Wave 2 | 扩展现有 `edges` 输入接受边 `Shape`/`Shape[]`；校验边属于输入体；沿用现有 `Selection` 支持 | CQ `resolveFaceEdgeSelection` 的句柄结果在 CQ 侧转为子形状 `Shape` 或 selector |
+| F5 | `wireFromEdges` 串链 + `heal` 容差 | P1 / Wave 2 | 扩展 `wireFromEdges` 加 `order`/`bridge`；`heal`/`healSolid`/`autoHeal` 暴露 `tolerance`；**不做 `removeDegenerateEdges`** | 退化边清理由 CQ 用现有 `cad.fixShape` 组合 |
+| F6 | BREP 文本/二进制导入导出 | P1 / Wave 2 | **零新增脚本符号**：扩展现有 `exportBrep(solid, { binary?: boolean })` 与 `import_brep({ text }\|{ data })`，均保持 `defineOp` 与 node 门禁 | CQ 的 `exportBin`/`importBin` 在 CQ 库内做薄包装 |
+| F7 | `extrude` `both+upTo`（限 `'next'/'last'`） | P2 / Wave 3 | 扩展现有 `extrude` 支持 `both:true` 配 `upTo:'next'|'last'`（正反向独立求目标面）；`both+显式Face` 显式拒绝；**`draftPrism.paramDims` 不改**，另做 taper 组合探针 | `draftPrism` 缺 `LocOpe_DPrism` 维持阻塞；taper 组合探针成立后再评估 |
+| F8 | `sweepRaw` Pappus 守卫放行 | P1 / Wave 2 | 修正守卫跳过条件：辅助脊柱/支撑面模式跳过，`law !== 'none'` 才跳过（不误伤 `law:'none'`） | 参数透传维持 CQ 现有映射 |
+| F9 | `unifySameDomain` `kinds: 'all'` | P2 / Wave 2 | 现有 `unifySameDomain` 的 `kinds` 接受 `'all'` 并跳过非白名单计数比对；默认 `['plane']` 不变；**不新增 `clean` op** | `cleanShapes` 直接调现有 `cad.simplify` 或组合 `unifySameDomain` |
+| F10 | `sewAndSolidify` 实体定向/有效性修复 | P2 / Wave 3 | 最小复现确认后，在现有 `sewAndSolidify` 内做条件性定向/有效性修复并管好句柄释放，不无脑全量 `fixShape` | 多层壳/多实体拼装规则留在 CQ 侧 |
+| F11 | `evolution` 字段补齐 | P2 / Wave 3 | 补齐 `imprint`/`edges.generated` 等通用历史映射；先探针，不拿降级映射冒充 `exact` | 只消费权威映射，不在 CQ 侧自造拓扑演化 |
+| F12 | `wedgeFrustum` 台体楔块 | **不做（移出 faijs）** | **faijs 零改动**，不新增任何 wedge 类 op | CQ 库内用两个矩形 Wire + `loft(..., { ruled: true })` 组合（沿用已验证的 CQ 本地实现） |
+| F13 | `faceOn` 多面/compound 入参 | **不做（移出 faijs）** | **faijs 零改动**，不修改 `wire-on.ts` | CQ `faceOn` 入口维持/补上 face 预展开循环，逐个调现有 `cad.faceOn` |
+| F14 | `PointInPlane` 约束异常 | P3 / Wave 4 | 先做最小复现归因；只有确认是 faijs 求解器/几何计算 bug 才修 faijs | CQ 工作平面点面构造若有问题在 CQ 侧修正；不新增脚本 API |
+| F15 | loft 带孔 / `cutThruAll` 探针 | P3 / Wave 4 | 只做最小复现探针归因；若证实 faijs 现有 op 内部 bug 再单独立项修 bug；**不新增 cutThruAll 别名 op** | `cutThruAll` 组合逻辑留在 CQ 侧 |
 
-**对总计划中几处过时判断的修正（已按当前代码与已安装的 `occt-wasm@5.28.0` 重新核对）：**
+### 1.3 已落地与阻塞边界
 
-1. `draft` 中性面（原 O-12）：`occt-wasm@5.28.0` 的 `draft` / `draftWithHistory` 已接受 `NeutralPlane`，`faijs` 的 `api/draft.ts` 已把 `neutral` 透传为 `neutralPlane`；CQ 的 `draft` 已经走 `cad.draft`。**无需 faijs 改动，也无需 occt-wasm 改动。**
-2. `shell` 的 `joinType`：`occt-wasm@5.28.0` 已暴露 `shellWithHistory(..., joinType)` 与 `shell(..., joinType)`（`JoinType.Arc | JoinType.Intersection`）；缺口只在 `faijs` 的 `shell` op 没接收/透传 `joinType`，以及不支持正厚度向外的 CQ 语义。**归 F2（faijs-only）。**
-3. `fillSurface` 的求解/分辨率参数：`occt-wasm@5.28.0` 的 `fillSurface` 已提供 `degree` / `pointsOnCurve` / `iterations` / `anisotropy` / 四个 tolerance / `maxDegree` / `maxSegments`，并且 `config.rs` 已把它们传给 `BRepOffsetAPI_MakeFilling` 构造器；CQ `cap()` 需要的 `SetResolParam(2, 15, 5)` 对应 `degree: 2, pointsOnCurve: 15, iterations: 5`。**`cad.fillSurface` 可以直接包装，归 F3（faijs-only）。**
-4. 左手螺旋：`occt-wasm@5.28.0` 已有 `makeHelixWireHanded`，`faijs` 的 L1 `occt-primitives.ts#makeHelixWire` 已经暴露第 6 参 `leftHanded`。**F1 不需要 occt-wasm 改动。**
-5. 二进制 BREP IO：`occt-wasm@5.28.0` 已有 `toBREPBinary` / `fromBREPBinary`（raw-types 第 115–116 行）；**`exportBin` / `importBin` 可以在 faijs 完成，归 F6。** 注意这与 `O-11` 的 XCAF XML/Bin CAF 文档读写不是同一件事，后者仍阻塞。
-6. `cad.extrude` 目前**没有** `taper` 入参（`api/extrude.ts` 的 `ExtrudeOptions` 无该字段），原总计划“faijs `cad.extrude` 有 `taper` 参数”的表述已过时。新增 taper 必须等 occt-wasm 的 `LocOpe_DPrism`；本轮只保留 `draftPrism` 的 `paramDims` 修正（F7）。
-7. `split` 的 `fuzzyValue`：`occt-wasm` 仓库 HEAD（`cabde82`）的 `config.rs` 已有 `splitWithOptions` 并计划由 TS wrapper 分派，但已安装的 `5.28.0` 的 `index.d.ts` / `raw-types.d.ts` 只有 `split(shape, tools)`，没有 options 版本。**属于“等待 occt-wasm 发布新版本”，本轮不纳入。**
-8. `occt-wasm@5.28.0` 的 `index.d.ts` 已列出 `split(shape, tools)`、`shellWithHistory` 的 `joinType`、`apply`/`offsetWithHistory` 的 `joinType`；但不含 `sweepMultiSection`、法向/柱面投影、`ReShape`、`LocOpe_DPrism`、`BRepFeat_MakeDPrism`、任意面 UV 曲线插值、`thickenWithHistory` 的 joinType、XCAF 图层/颜色写入等。这些分别留在第 7 节“阻塞清单”。
+Wave 0 已落地项不在本方案重复改动（但各波次回归测试必须覆盖它们，防止新改动破坏）：
 
-## 2. CQ 剩余本地路径与归属盘点
+- `faceOn` 支持数组输入（已由 F13 改为 CQ 侧预展开组合承接，见 4.13）。
+- `extrude` 的 `upTo` 支持 `'next'`、`'last'` 及选择器（F7 只扩 `both` 组合）。
+- `draft` 的 `neutralPlane` 已透传。
+- `cut` 的 `backwardUpTo` / `through` 等单方向布尔扩展、`shell` 基础 `openFaces` 非空数组路径已具备。
 
-说明：CQ 源码位置均指 `../faijs-cadquery/src/`。
+继续阻塞、不在本方案承诺交付的项：
 
-| CQ 路径 / 用例 | CQ 现状（本地实现原因） | faijs 现状 | 归属 |
+- `LocOpe_DPrism` / `draftPrism` 精确棱柱拔模（先跑 F7 的纯 faijs `extrude + draft` 组合探针，再决定是否维持阻塞）。
+- `loft` 非直纹带孔自动配对、`ShapeFix_Wire` 的 BREP 面上下文绑边（若 faijs 侧缺通用能力另立精确提案，不在本方案模糊扩 op）。
+- `BRepOffsetAPI_ThruSections` 非 ruled 截面配对精确规则。
+- `GeomAPI_ProjectPointOnSurf` 精确 UV p-curve 投影（`faceOn` 仍只做已有 UV 映射，不冒充精确 p-curve）。
+- 局部 `thicken` 的 `joinType` 透传（独立 P2 提案，不并入 F2）。
+
+---
+
+## 2. 现状盘点与归属核对（已对照源码核实）
+
+### 2.1 确属 faijs 侧通用能力缺口（本方案实施）
+
+| 缺口 | 当前代码事实 | 改动文件（faijs） | 波及面 |
 |---|---|---|---|
-| `workplane.ts#twistExtrude`（负角度 + 内孔） | 本地按 outer/inner 分别扫掠/减出；`cad.twistExtrude` 拒绝负角且无内孔入参 | `sweepFns.ts:508` 抛 `TWIST_NEGATIVE_ANGLE_UNSUPPORTED`，L1 已有 `makeHelixWire(..., leftHanded)` | **F1** |
-| `workplane.ts#shell`（`intersection` default / 正厚度向外 / 无 open faces） | `joinType` / 向外壳走 L1 `kernel.shell` | `api/shell.ts` 仅正厚度、无 `joinType`，`openFaces` 非空；底层 `shellWithHistory`/`shell` 已支持 `joinType` | **F2** |
-| `cap` / `Face.makeNSidedSurface` / `interpPlate` 封口 | 有的走本地 `BRepOffsetAPI_MakeFilling` 调用或保留组合 | `occt.fillSurface` 仅在 `occt.*` 引擎命名空间，`cad` 符号表无 `fillSurface` | **F3** |
-| `workplane.ts#fillet` / `#chamfer` 的 `faceSel` 派生边 | `resolveFaceEdgeSelection` 得到边句柄数组后直接调 L1 `filletWithHistory` / `chamferDistAngle` | `cad.fillet` / `cad.chamfer` 的 `edges` 只接受选择器/`EdgeTopoRef[]`，不接受 `Shape` 边句柄 | **F4** |
-| `workplane.ts#planarCap` | 本地拼接边链、用 1e-2 容差补线、按 1e-2 调 `healWire` | `cad.wireFromEdges` 按输入顺序且无补桥；`cad.heal` 电线容差硬编码 `1e-6` | **F5** |
-| `workplane.ts#exportBrep/importBrep/exportBin/importBin` | 直接调 `toBREP`/`fromBREP`/`toBREPBinary`/`fromBREPBinary` | `cad.exportBrep` 已有（node 宿主门）；`cad.import_brep` 只接受资产容器 `{ asset }`，无 `exportBin`/`importBin` | **F6** |
-| `workplane.ts#extrude` 的 `both+upTo`、`next` 面中心注释/规则 | `cad.extrude` 在 `both:true` 时与 `upTo` 互斥；`up-to.ts` 中 `'next'` 的说明/判断与上游有差异 | `api/extrude.ts:483-505` 显式拒绝 `both + upTo`；`api/up-to.ts:261` 有“面中心投影近似”的旧注释 | **F7** |
-| `workplane.ts#cutBlind` 的 taper（简单拉伸） | `cad.extrude` 无 `taper`；`cad.draftPrism` 的 `MakeDraft` 与 `LocOpe_DPrism` 不一致 | `api/solid-offset/index.ts` 的 `draftPrism` `paramDims` 把 `direction` 标成 `'length'`；`LocOpe_DPrism` 未绑定 | **F7（仅 `paramDims`）**；taper 本体阻塞 |
-| `workplane.ts#sweep`（`auxSpine`/`support` 等非 Pappus 模式） | 守卫/内核语义问题 | `api/sweep-advanced.ts:199` 前置无条件做 Pappus 守卫 | **F8**（不包含 `curvilinearEquivalence` 参数缺口） |
-| `workplane.ts#clean` / `cleanShapes` | `cleanShapes` 仍直接调 L1 `kernel.simplify`；`clean` 的 `cad.fixShape`+`cad.unifySameDomain` 偶发抛错后回退 L1 `fixShape→removeDegenerateEdges→healSolid` | `api/feature-repair.ts:195-230` 的 `unifySameDomain` 仅接受 6 类面且以事后计数守卫；`cad.simplify` 已存在；`healSolid`/`healWire` 不暴露容差，无 `removeDegenerateEdges` op | **F9** |
-| `testClosedShell__s3`（`kernel:occt-wasm-shell-reflex-vertex`） | 凹顶点缝合出的实体定向不对；本地注释指 `sewAndSolidify` 缺 `ShapeFix_Solid` 步骤 | `api/feature-repair.ts#sewAndSolidify` 直接调 L1 `sewAndSolidify`，无定向/修复后处理 | **F10**（先最小复现，faijs 包装层修复） |
-| `history:images`（2 条 imprint）、`op:history-subshape`（3 条 sides） | 依赖 `cad.evolution` 记录 `imprint`/扫掠/放样子形状映射 | `topology/evolution-query.ts` 已有 edges/caps/spineFaces 字段，但对应 op 的记录未补齐 | **F11** |
-| `workplane.ts#wedge`（7 参数 OCCT `MakeWedge` 语义） | 本地用两矩形 wire + `loft` 组合，支持顶点退化 | `cad.wedge` 是三角楔（`width/height/angle/length`），语义不同；无 7 参数楔台 op | **F12（可选）** |
-| `workplane.ts#faceOn` 多面展开 | 入口先展开所有 face，再调 `faijsFaceOn` | `api/wire-on.ts` 的 `faceOn` 要求 `faces: Shape[]`，不展开 compound | **F13（仅展开）**；精确 UV pcurve 阻塞 |
-| `test_PointInPlane_3_parts__box_and_vertex` | CQ 装配约束求解/映射 | `api/assembly/solvers/global-solver.ts#point_in_plane` 受支撑项 | **F14（先诊断）** |
-| `test_loft__r4`、`test_loft_to_vertex__c`、`testPolygonPlugin__s` | 共面/退化截面、多边形 cutThruAll 崩溃 | 需先最小复现；可能是 loft 前处理或内核问题 | **F15（探针）** |
-| `solid`/`solidWithInner`、`splineWire3D`、`shape-class`、`sketch` 的本地同步状态机 | CQ 侧同步 API 约束 | faijs 对应 op 为异步；不是能力缺口 | CQ 侧改造，不改 faijs |
-| `offset2D` 多区域、`remove`、`project`、多截面 sweep、`approximateCurve` 选项、`approximateSurface`、`thicken` joinType、`faceOn` 精确 UV、`edgeOn` 纯 UV 点列、XCAF/STEP 元数据、`split` fuzzy | 需要 occt-wasm 新原语/新参数/新发布 | 当前 5.28.0 不具备 | 第 7 节阻塞清单 |
-
-## 3. 通用约定与修改落点
-
-所有新 op / 扩参必须同步以下链路（不要只手改生成文件）：
-
-- 人工维护的实现：`packages/core/src/api/**`（手写 op 或 `brep-operations/*.ts`），op 元数据/签名源头 `packages/core/src/api/surface/arg-spec.ts`。
-- 生成物由脚本重建：`npm run gen:surface`（`scripts/gen-l3-surface.ts` → `api/generated/*`、`script-face-manifest.ts`）与 `npx tsx packages/core/scripts/gen-symbol-table.ts`（若符号表变化）、`npx tsx packages/core/scripts/gen-api-dts.ts`（若公开类型变化）、`npm run gen:ops-api-inventory`（API 手册清单）。
-- 类型测试：公开 TS 签名变化补充 `packages/core/test-d/*.test-d.ts`（正向 + 负向 `@ts-expect-error`）或 `src/**/*.test-d.ts`；改 `package.json exports` 后运行 `node scripts/gen-type-tests.mjs --write`。
-- API 测试覆盖门禁：新增导出/新参数必须在 `packages/core/test/` 有调用覆盖（L1/L2）。
-- JSDoc 只写唯一标准写法；兼容旧入参形态只在运行时兜底，不写进 JSDoc 的推荐示例。
-- 文档与代码同次提交，commit message 英文 conventional commits；推送同时推 gitcode 与 github；提交前按 AGENTS 跑对应静态门禁与 `doc-sync`（只跑受影响测试，不盲跑全量 CI）。
-
-## 4. 详细开发项
-
-### F1 `twistExtrude` 支持负角度与内孔（P0）
-
-**目标**：让 CQ `twistExtrude` 的负角度（左旋）与带内孔双线轮廓可以直接委托 `cad.twistExtrude`，移除 CQ 本地回落。
-
-**现状证据**
-
-- `packages/core/src/api/brep-operations/sweepFns.ts:497-560`：`angle < 0` 返回 `TWIST_NEGATIVE_ANGLE_UNSUPPORTED`（注释仍写 “occt-wasm makeHelixWire has no handedness param”，已过时）；当前只调用右手 `makeHelixWire(...)`（第 537 行），且 `TWIST_EXTRUDE_PARAMS` 只接收一个 `wire`。
-- `occt-wasm@5.28.0` 已暴露 `makeHelixWireHanded(origin, axis, pitch, height, radius, leftHanded)`；`faijs` 的 `packages/core/src/occt-kernel/occt-primitives.ts#makeHelixWire` 已有 `leftHanded = false` 透传。
-- `profile`（变截面缩放 law）当前也不支持；本轮不做 law，保留明确报错，CQ law 分支另行处理。
-
-**方案**
-
-1. 负角度：
-   - `angle < 0` 时取 `pitch = ((2π) / abs(angle)) * extrusionLength`，调用 `getOcctKernel().makeHelixWireHanded(origin, axis, pitch, extrusionLength, 1, true)`（或 L1 `makeHelixWire(..., true)`）；角度为 0 仍报 `ZERO_TWIST_ANGLE`。
-   - 验证负角度结果与正角度关于轴/起点的镜像关系（体积相等、旋转方向相反、端面位置不变）；不凭空猜测 pitch 符号，按行为测试固定语义。
-2. 内孔：
-   - 扩展 op 入参：第一参 `wire` 接受 `Shape` 或 `{ outer: Shape; holes?: Shape[] }`（保留旧单 wire 调用）；新增/复用参数槽后在 `arg-spec.ts` 声明，生成投影同步。
-   - 实现上先用同一左/右手螺旋与主轴分别对每个内孔 wire 扫出内实体，再用 `subtract(outerSolid, innerSolids...)` 减出；多内孔一次相减，返回实体；保留面演化/roleTable 能覆盖的外层映射（内孔产生的新面按既有布尔规则处理）。
-   - 校验 `holes` 必须为闭合 wire / 可形成实体，非法输入报明确错误。
-3. 保持 `profile !== undefined` 的 `TWIST_EXTRUDE_LAW_UNSUPPORTED`，不扩大本轮范围。
-
-**修改文件**：`packages/core/src/api/brep-operations/sweepFns.ts`（`twistExtrudeBrep`）、`packages/core/src/occt-kernel/occt-primitives.ts`（如复用 L1 `makeHelixWire` 的 handed 参数需确认已透传）、`packages/core/src/api/surface/arg-spec.ts`（入参描述/生成元数据）、由脚本重建的 `api/generated/operations.ts`、`api/generated/script-face-manifest.ts`、`lang/symbol-table.generated.ts`、`api/api.d.ts`（如生成）、`docs/ops-api-inventory.md`。测试放 `packages/core/test/` 对应 sweep/twist 测试文件。
-
-**测试与验收**
-
-- 正/负角度对照（如 45° 与 -45°）：体积相等、重心关于中心对称、端面顶点角度方向相反。
-- 带 1 个/2 个内孔的矩形/圆环轮廓：体积 = 外扫体积 - 内孔体积，且 `isValid`。
-- 旧单 wire 正角度调用保持原结果（回归）。
-- `angle = 0`、非闭合 wire、`profile` law 的报错仍明确。
-- 回归 CQ `twistExtrude` 相关 vitest 与 parity（仅在 CQ 侧迁移完成后跑 CQ 委托测试；faijs 本轮只保证 API）。
-
-### F2 `shell` / `offset` 支持 `joinType` 与向外抽壳（P0）
-
-**目标**：`cad.shell` 覆盖 CQ `hollow` 的 `joinType='intersection'` 与正厚度向外语义（包括 `openFaces=[]` 的 `offset−solid` 组合）；`cad.offset` 同步能透传 `joinType`。
-
-**现状证据**
-
-- `packages/core/src/api/shell.ts#assertShellParams`：`thickness <= 0` 抛错；`openFaces` 要求非空；没有 `joinType` / `outward`。`api/shell.ts:116-131` 走 `shellWithRoleTable`（occt）或 L1 `shell`。
-- `packages/core/src/api/brep-operations/topologyFns.ts#shellBrep`：`t <= 0` 抛 `INVALID_THICKNESS`；`faces.length === 0` 抛 `NO_FACES`；调用 `kernel.shell(s, faceHandles, t, tolerance)`（无 `joinType`）。
-- `occt-wasm@5.28.0` 的 `shellWithHistory(solid, faces, thickness, tolerance, hashes, bound, joinType?)` 与 `shell(solid, faces, thickness, tolerance, joinType?)` 已支持 `JoinType.Arc | JoinType.Intersection`；向外厚度为负值（`shell` 的 TS 文档明确 negative thickness 向外，且 `shell` 有向外凹边 fallback，`shellWithHistory` 无 fallback）。`offsetWithHistory(..., joinType?)` 同样已支持。
-- CQ `shell` 分支（`workplane.ts:6900-6930`）：`kind === 'intersection' || thickness > 0` 时走 L1 `kernel.shell`；`thickness < 0` 是 CQ 的向内掏空语义，正值是向外增厚；无待删面时用 `offset − solid`。
-
-**方案**
-
-1. 扩展 `ShellParams`：
-   - `joinType?: 'arc' | 'intersection'`（只接受 OCCT 3D offset 支持的两种；`'tangent'` 不在该 API 的可行集合内，遇到报 `E_SHELL_BAD_JOIN_TYPE`）。
-   - `outward?: boolean`（默认 `false`；保持“thickness 为正 = 向内掏空”的既有语义，新增向外显式开关，避免符号歧义）。
-   - 允许 `outward:true` 且 `openFaces: []`（无待删面的完整向外增厚）；`outward:false` 时仍要求非空 `openFaces`（维持旧契约）。
-2. 参数透传：
-   - `shellWithRoleTable` / `brep/face-evolution.ts` 调 `shellWithHistory` 时追加 `joinType` 枚举值（字符串 `'arc'`/`'intersection'` → `JoinType.Arc`/`JoinType.Intersection`，按 occt-wasm 导出枚举值映射）。
-   - L1 `BrepEngineApi.shell` / `offset` 增加可选 `joinType`（或 `ShellOptions`），occt adapter 透传给 `kernel.shell`/`kernel.offset`；brepkit 若无该能力，带 `joinType` 时在执行前以 `BrepUnsupportedError` 拒绝，不静默退回 `arc`。
-3. 向外语义：
-   - 有 `openFaces` 且 `outward:true`：有效厚度传 `-thickness`；优先调用 occt 公共 `shell` wrapper（对向外凹边有 offset 回退），避免 `shellWithHistory` 在凹边直接抛错；结果通过几何重合/邻近重建 `roleTable`（复用 `reconcileRoleTableByGeom` 或现有 shell 角色表回填路径），不伪造面演化，必要时标 `unmodeled`。
-   - 无 `openFaces` 且 `outward:true`：走 `offsetWithHistory`/`offset` 得到外包体后 `subtract(outer, solid)`；如历史演化可用则保留，否则 `unmodeled`。
-4. `cad.offset`：在 `parseOffsetParams` 支持 `joinType?: 'arc'|'intersection'` 并透传 `offsetWithHistory` / L1 `offset`。这一项让 CQ 的 CQ 侧 `offset` / `hollow` 组合也能统一走 `cad.*`。
-5. JSDoc 写清：`thickness > 0` 是壁厚；`outward` 控制增厚方向；`joinType` 默认 `'arc'`；无 `openFaces` 只有 `outward:true` 合法。
-
-**修改文件**：`packages/core/src/api/shell.ts`、`packages/core/src/api/brep-operations/topologyFns.ts`（`shellBrep`/`offsetBrep`）、`packages/core/src/brep/face-evolution.ts`、`packages/core/src/brep/engine/primitives.ts`、`packages/core/src/occt-kernel/occt-primitives.ts`（及 brepkit 对应适配器的能力守卫）、`packages/core/src/api/surface/arg-spec.ts` + 生成物（同上）、测试文件。
-
-**测试与验收**
-
-- box 抽壳对照：`joinType` 默认 arc 与 `intersection` 的棱数/体积差异；`outward:true` 体积增大；向内体积减小；`openFaces` 空 + `outward:true` 得到 `offset − solid` 结果；非法 `joinType` / 负厚度（不带 outward）报错。
-- 与 CQ `shell`（含 `hollow(kind='intersection')`、正厚度 `hollow`）对照一组固定几何。
-- `shellWithHistory` 路径仍产生合理 roleTable/演化测试不退化；brepkit 静态拒绝测试。
-
-### F3 新增 `cad.fillSurface`（P0）
-
-**目标**：把已绑定的 `occt.fillSurface`（`BRepOffsetAPI_MakeFilling`）提升为 `cad` 标准 op，覆盖 CQ `cap()`（G1 支撑相切）、`Face.makeNSidedSurface` 与 `interpPlate` 的封口需求。
-
-**现状证据**
-
-- `occt.fillSurface` 已在 `api/engine-namespaces.generated.ts` 注册，但不在 `cad` 符号表；`cad` 现有 `nonPlanarFace` 默认 C0。
-- `occt-wasm@5.28.0` 的 `FillSurfaceBoundary` / `FillSurfaceOptions`：`boundary` 元素可为裸 `ShapeHandle`，或 `{ edge, support, continuity: 'G1' | 'G2' }`；`options` 支持 `points`, `guides`, `initSurface`, `degree`, `pointsOnCurve`, `iterations`, `anisotropy`, `tolerance2d`, `tolerance3d`, `toleranceAngular`, `toleranceCurvature`, `maxDegree`, `maxSegments`。默认值与 OCCT 相同（degree 3 / pointsOnCurve 15 / iterations 2 / …）。
-- CQ `cap()` 的 `SetResolParam(2, 15, 5)` 可由 `{ degree: 2, pointsOnCurve: 15, iterations: 5 }` 精确表达，无需新增内核参数。
-
-**方案**
-
-- 新增 `packages/core/src/api/fill-surface.ts`（或在 `api/surface-face/` 中），手写 `defineOp({ name: 'fillSurface', engines: ['occt'], ... })`。
-- 标准签名：
-  ```ts
-  cad.fillSurface(
-    boundary: Shape | Shape[] | Array<{
-      edge: Shape
-      supportFace?: Shape
-      continuity?: 'G1' | 'G2'
-    }>,
-    options?: {
-      points?: Vec3[]
-      guides?: Shape | Shape[]
-      initSurface?: Shape
-      degree?: number
-      pointsOnCurve?: number
-      iterations?: number
-      anisotropy?: boolean
-      tolerance2d?: number
-      tolerance3d?: number
-      toleranceAngular?: number
-      toleranceCurvature?: number
-      maxDegree?: number
-      maxSegments?: number
-    },
-  ): Shape
-  ```
-- 归一：单个 `Shape` 视为单条裸边；`Shape[]` 每条作为裸边；描述对象转 `{ edge, support, continuity }`；裸边的 `continuity` 不传（C0）；有 `supportFace` 时默认 `'G1'`（用 occt-wasm 的默认行为），显式 `'G2'` 才传 G2；`guides` 单 Shape 归一为数组；校验边/支撑面为 Edge/Face 类型，错误码明确（如 `E_FILL_SURFACE_BAD_BOUNDARY`、`E_FILL_SURFACE_NO_BOUNDARY`）。
-- 结果经 `fromBrep(solidToShape? 或 adopt)` 收养；命名使用 `kernelNaming`/`unmodeled` 与 `nonPlanarFace` 一致；返回值非实体允许（face）。
-- JSDoc 中注明 `cap()` 的推荐参数组合示例，不写 CQ 名称作为 API 别名。
-
-**修改文件**：新增 `packages/core/src/api/fill-surface.ts`、`packages/core/src/api/index.ts` 导出、`api/surface/arg-spec.ts`（若入 script face 注册）、`api/api-namespace.ts`（若不在自动面）、生成物（symbol table / api.d.ts / inventory）、测试。
-
-**测试与验收**
-
-- 平面开口环 + 裸边 → 平面/非平面修补面；球面/圆柱面边界 + `supportFace` `'G1'` → 切向连续（用相邻面法向夹角/面积/`isValid` 断言，避免只测 bbox）。
-- `points` 强制通过点、`guides` 内部引导线、`initSurface` 给定初始面、显式 `degree/pointsOnCurve/iterations`（含 CQ cap 的 `2/15/5`）与默认结果可区分。
-- CQ `cap`/`Face.makeNSidedSurface`/`interpPlate` 对应几何的回归（CQ 迁移后跑）。
-- 错误输入（空 boundary、非法 support、非 Edge）明确报错；`brep_mock`/非 occt 引擎被 `engines:['occt']` 静态拒绝。
-
-### F4 `fillet` / `chamfer` 接受显式边 `Shape`（P0）
-
-**目标**：让 CQ 由面选择器派生出的边句柄列表可以直接传给 `cad.fillet`/`cad.chamfer`，不再走 CQ 本地 L1 调用。
-
-**现状证据**
-
-- `packages/core/src/api/fillet.ts#assertFilletParams` / `resolveFilletEdges`：`edges` 只接受 `'all'`/selector 字符串/`EdgeTopoRef[]`；`brepOf` 句柄来自输入 solid 的面/边解析。
-- `packages/core/src/api/chamfer.ts#assertChamferParams` / `chamferBrep`：同样只接受选择器/角色引用；`chamferTwoDistances` 依赖 `EdgeTopoRef → ctx.faces` 的边-面关系来算参考面。
-- CQ `fillet` / `chamfer`（`workplane.ts:6700` 附近）已有 `resolveFaceEdgeSelection` 返回的边句柄数组，但 faijs 不接受这种输入。
-
-**方案**
-
-1. 统一一个边输入归一函数（放在 `api/topo-resolve.ts` 或 `api/selectors-to-refs.ts`），支持：
-   - 既有：`string | string[] | EdgeTopoRef[] | 'all'`；
-   - 新增：`Shape`（单条边子形状）或 `Shape[]`（每条必须是 Edge 子形状）。检测方式：用 `brepOf(v) !== undefined` 识别 Shape，避免与 `EdgeTopoRef` 普通对象混淆；再以 L1 `getShapeType`/拓扑校验确认是 edge，出错抛 `E_..._BAD_EDGE`。
-2. `fillet`：显式边 Shape 直接进入 `edgeHandles`，不经过 selector 展开；radius 计算/历史/角色表路径同既有（`filletWithHistory`）。
-3. `chamfer`：显式边 Shape 进入 direct edge 列表；对于 `type:'twoDistances'`，从输入 solid 的拓扑构建边-相邻面关系（复用 `buildEdgeContextFromSolid` / 对每边找共享该边的两个面），不要求调用方带 roleTable；找不到两张相邻面/多于两张时报明确错误。
-4. 保留 compound 成员处理（`partIndex`）与现有 `replaceCompoundMember` 行为；若输入是 compound 且指向多个 solid，保持 `partIndex` 必填/既有错误，不隐式挑第一个。
-5. 同步扩展 `EdgeInput` 的类型定义与 JSDoc（JSDoc 只写“selector / EdgeTopoRef / 显式边 Shape”）。如需新增公开类型，补 `test-d`。
-
-**修改文件**：`packages/core/src/api/fillet.ts`、`packages/core/src/api/chamfer.ts`、`api/topo-resolve.ts`（或 `api/selectors-to-refs.ts`）、`api/surface/arg-spec.ts` + 生成物、测试。
-
-**测试与验收**
-
-- box 的所有/指定边：显式 `Shape[]` 与 selector 字符串得到的体积、面数、边数一致。
-- 圆角 `radius` 与不等半径（若现有支持）；`twoDistances` 非对称倒角在显式边输入下与 CQ 本地结果参考一致（box 棱边，证明参考面选定正确）。
-- 复合体/非法非边 Shape/空数组/未命中边 报错明确。
-- 不破坏现有 `EdgeTopoRef[]` selector 测试。
-
-### F5 `wireFromEdges` 串链/桥接与 `heal` 容差（P0）
-
-**目标**：让 `planarCap` 的边链闭合（含 1e-2 间隙补线）与容差愈合可全部走 `cad.*`；同时让 CQ `clean` 的收尾步骤有 `cad.*` 入口。
-
-**现状证据**
-
-- `packages/core/src/api/wire-from-edges.ts`：已有 `tolerance`（默认 `1e-6`）和 `closure: 'direct' | 'snap'`，但**无端点重排/补桥**；直接 `kernel.makeWire(edges)` 对输入顺序敏感，`snap` 只在已有 wire 上做 `sew`。
-- `packages/core/src/api/brep-operations/healingFns.ts:79-94,157-168`：`healWireBrep` / `fixSelfIntersectionBrep` 调 `healWire(..., 1e-6)` 硬编码；`healSolidBrep` 调 `healSolid(h)` 无容差；`api/generated/topology.ts` 的 `heal` / `healSolid` 参数无 options。
-- 底层 occt-wasm/ L1 已有 `healWire(handle, tolerance)`、`healFace(handle, tolerance)`、`healSolid(handle, tolerance?)`、`removeDegenerateEdges(handle, tolerance?)`（`occt-primitives.ts` 已暴露其中多数）。
-
-**方案**
-
-1. 扩展 `cad.wireFromEdges(edges, options?)`：
-   - 新增 `order?: 'input' | 'chain'`（默认 `'input'`，旧行为不变）。
-   - `order:'chain'` 时按端点距离做贪心串链（每次从未用边中选离当前尾部最近且 ≤ `tolerance` 的边，必要时反转方向），若段间有间隙且 `bridge !== false` 则用直线边补桥（桥长度 ≤ `tolerance`）；`closure` 仍控制最终闭合方式（`direct` / `snap`）；最终调用 `healWire(wire, tolerance)` 或让 `closure:'snap'` 接手。
-   - 若串链得到多环，抛出明确错误（含环数）而不是静默取第一条；单一闭环才返回 wire。
-   - 容差默认仍 `1e-6`；CQ 调用显式传 `tolerance: 1e-2`。
-2. 扩展 `cad.heal` / `cad.healSolid` / `cad.autoHeal`：
-   - `heal(shape, options?: { tolerance?: number })`：按 shape 类型分发时把 tolerance 传给 `healSolid`/`healFace`/`healWire`；默认 `1e-6` 不变。
-   - `healSolid(solid, options?: { tolerance?: number })` 透传到 L1/occt。
-   - `autoHeal` 内部写死的 `healWire(..., 1e-6)` 改为使用其选项或默认值（保持公开行为不变）。
-3. 新增 `cad.removeDegenerateEdges(shape, options?: { tolerance?: number })`：
-   - 仅 occt 引擎 op，包一层 `kernel.removeDegenerateEdges`（若 L1 尚未暴露则补 L1 occt adapter 转发）；返回 Shape，错误码明确；参数 `tolerance` 可选。
-4. JSDoc 标明 `order:'chain'` 的贪心规则与容差条件，避免被当成通用轮廓重建器（仅用于同平面/近共面边集）。
-
-**修改文件**：`packages/core/src/api/wire-from-edges.ts`、`packages/core/src/api/brep-operations/healingFns.ts`、`packages/core/src/brep/engine/primitives.ts`/`occt-kernel/occt-primitives.ts`（`removeDegenerateEdges`/容差透传）、`api/feature-repair.ts` 或 `api/surface/arg-spec.ts` + 生成物、测试。
-
-**测试与验收**
-
-- 乱序的矩形 4 边 + 各间隙 5e-3（tolerance=1e-2）：`order:'chain', closure:'direct'` 得到闭合 wire、面积正确；`order:'input'` 保持旧报错/旧行为。
-- 间隙超过 tolerance 报错；多环输入报错；单条边/空输入既有错误保持。
-- `heal` 带 tolerance 对 1e-2 间隙有效、默认 1e-6 仍不吞大间隙；`removeDegenerateEdges` 对含退化边的面/壳拓扑数量变化正确。
-- CQ `planarCap`、`clean` 迁移后的回归用例。
-
-### F6 BREP 文本/二进制 IO 扩口（P0）
-
-**目标**：让 `exportBrep` / `importBrep` / `exportBin` / `importBin` 全部走 `cad.*`，消除 CQ BREP IO 本地分支。
-
-**现状证据**
-
-- `api/export-brep.ts`：`exportBrep(shape)` 返回 `string | undefined`，经 `hostGate('exportBrep', ['node'])` + engine gate `['occt']`；底层 `getOcctKernel().toBREP(handle)`。
-- `api/import-brep.ts`：`import_brep({ asset })` 只支持资产容器 key，读取 `getBackends().assets.resolveByKey(asset)` 的字节后 `loadBrep`；无 raw text/bytes 入参。
-- `occt-wasm@5.28.0` 已暴露 `toBREP(shape)`、`toBREPBinary(shape)`、`fromBREP(text)`、`fromBREPBinary(bytes)`（`index.d.ts` / `raw-types.d.ts`）。
-- CQ `workplane.ts` 的 exportBrep/importBrep/exportBin/importBin 当前直接调 `OCCT` 原生方法；`brep-io.test.ts` 已覆盖文本与二进制 round-trip。
-
-**方案**
-
-1. 扩展 `cad.import_brep` 输入归一（保留现有 `{ asset }` 且不改变其行为）：
-   - 新支持 `{ text: string }`：走 `kernel.fromBREP(text)`，再按现有导入契约构造 Shape、roleTable（沿用 `imported:<i>` 与 multi-solid compound 规则）；
-   - 新支持 `{ data: Uint8Array }`：走 `kernel.fromBREPBinary(data)`，后续收养/roleTable 与文本路径一致；
-   - 继续要求 occt 引擎；非法文本/空 bytes 报明确错误（如 `E_IMPORT_BREP_BAD_TEXT` / `E_IMPORT_BREP_BAD_DATA`）；`asset` 与 `text`/`data` 互斥。
-   - 同步更新 `arg-spec.ts`/JSDoc 生成物；既有 `{ asset }` 示例保留为唯一推荐资产导入写法，新增 `text` / `data` 示例分别列出。
-2. 新增数据导出函数（与 `exportBrep` 同属“非 Shape 返回值”的普通函数形态，不塞进 defineOp）：
-   - `exportBin(shape): Uint8Array | undefined`：先 `hostGate('exportBin', ['node'])`（与 exportBrep 一致的宿主策略；若后续 CQ 证明需要在非 node 宿主取字节，再单独提案修改 HostEnv 策略，不在本计划默认放开），engine gate `['occt']`，调用 `getOcctKernel().toBREPBinary(handle)`；校验非空后返回。
-   - 说明：`exportBrep` 的现有 host gate 在 CQ 使用 `createNodePorts()`（`hostEnv: 'node'`）时可通过；**先按现状验证 CQ 调用路径**，不为了 CQ 的旧注释贸然放宽浏览器/weapp 门禁。
-3. （可选以便 CQ 直接对称迁移）新增 `importBin(data: Uint8Array): Shape` 包装函数或 op：复用 `fromBREPBinary` + 与 `import_brep` 相同的收养/roleTable 逻辑；若通过 `import_brep({ data })` 已足够，CQ 可统一改走该入口。计划建议同时提供 `importBin` 以匹配 CQ API 形态，内部调用同一实现，避免两份解析逻辑。
-4. 不涉及 `occt-wasm` 修改；若后续发现 `fromBREP`/`fromBREPBinary` 对大文件释放/句柄生命周期有问题，另记入内核风险。
-
-**修改文件**：`packages/core/src/api/import-brep.ts`、`packages/core/src/api/export-brep.ts`（或拆 `api/brep-io.ts`）、`packages/core/src/api/index.ts` / `api/api-namespace.ts`（导出/命名空间）、`api/surface/arg-spec.ts` + 生成物、测试。
-
-**测试与验收**
-
-- `box(1,1,1)` 文本 round-trip：体积/面数/有效性；空心盒 12 面拓扑不扁平化；非法文本/空 bytes 报错。
-- 二进制 round-trip 同上；`exportBin` 返回 `Uint8Array` 且非空；`importBin` 接受 `Uint8Array`；`import_brep({ text })` / `{ data }` 等价。
-- 混合调用：`exportBrep → import_brep({ text }) → exportBin → importBin` 全链路有效。
-- CQ `brep-io.test.ts` 迁移后的用例（含 DSL 字节跨边界用例）通过。
-
-### F7 `extrude` 的 `both+upTo`、`next` 规则与 `draftPrism.paramDims`（P1）
-
-**目标**：补齐 `cad.extrude` 剩余可纯 faijs 解决的 up-to/both 语义与错误注释，并修正 `draftPrism` 单位缩放元数据；taper 本体继续留给 occt-wasm（见阻塞清单）。
-
-**现状证据**
-
-- `api/extrude.ts:198-232`：`ExtrudeOptions` 有 `both?: boolean`、`upTo?: ExtrudeUpTo`、`backwardUpTo`、`backwardLength`，但 `assertExtrudeOptions`（483-505 行附近）在 `both === true` 时与 `upTo/backwardUpTo/backwardLength/through` 全部互斥，CQ 的 `extrude(until, both=True)` 无法委托。
-- `api/up-to.ts:261` 附近注释仍写 “面中心投影近似”，但实际实现已是射线法（`resolveNextFacePlane` 等）；需核对 `'next'` 对 **in-solid 面跳过** 的规则是否与 CQ 一致并修正注释/实现。
-- `api/solid-offset/index.ts#draftPrism`：`paramDims: { direction: 'length', angleRad: 'angle' }`；`direction` 是 `[dx,dy,dz]` 方向向量，不是单一长度标量，按 `'length'` 参与单位缩放会错误缩放向量；应改为 `'plain'`（或只保留 `angleRad: 'angle'`），JSDoc 同步说明“方向向量长度即挤出距离”但不标为 length 维度。
-- `api/extrude.ts` 当前无 `taper` 字段；不要在本轮误以为已存在。
-
-**方案**
-
-1. `both + upTo`：
-   - 移除 `both:true` 与 `upTo`（及 `backwardUpTo` 可选组合）的粗粒度互斥；按语义支持：
-     - `both:true, upTo:<target>`：沿 +normal 拉伸到正向目标面，再沿 -normal 拉伸到反向目标（当目标为 `'next'`/`'last'`/`'first'` 时分别在两侧基体内解析；当目标是显式面选择器时，仅在反向能解析到唯一/合法目标时支持，否则明确报错，不静默退化成单向）；
-     - 两次拉伸得到的实体以输入面为内部平面，`union` 成单个实体（若 `combine:'cut'` 按既有切割语义处理）；
-     - 与 `backwardLength`/`through` 的互斥关系保持并给出清晰错误码；
-   - 复用 `extrude.ts` 内部已有 helper/两次单侧调用，不另造内核参数。
-2. `next` 规则：
-   - 写一个与 CQ 语义对照的最小用例集（射线命中凸起/凹槽/内部面），核对 `resolveNextFacePlane` 是否跳过位于起始实体内部/与起点重叠的面；若不一致，在 `api/up-to.ts` 的候选过滤中修正，更新第 261 行注释；
-   - 不改内核射线原语（只做 faijs 过滤/选面逻辑）。
-3. `draftPrism.paramDims`：`direction` 从 `'length'` 移除（改 `'plain'` 或删掉键），保留 `angleRad: 'angle'`；补一个单位缩放或参数维度测试防止回归。
-4. 不实现 `taper` 字段；在 `ExtrudeOptions` JSDoc 中如提到 taper 须明确当前不支持（或完全不提，避免误导）。
-
-**修改文件**：`packages/core/src/api/extrude.ts`、`packages/core/src/api/up-to.ts`、`packages/core/src/api/solid-offset/index.ts`、`api/surface/arg-spec.ts` + 生成物、测试。
-
-**测试与验收**
-
-- `both + upTo('next')` 与 `both + upTo(face)`：体积/面数对照预期（两个方向总长度）；单侧 `upTo` 与旧结果不变。
-- `both + upTo` 冲突组合（`backwardLength`/`through`）报错明确。
-- `'next'` 跳过 in-solid 面用例；旧 `upTo:'last'/'first'`/选择器回归。
-- `draftPrism` 在单位缩放测试中方向向量不被错误缩放，角度仍按角度换算。
-
-### F8 `sweepRaw` Pappus 守卫按模式跳过（P1）
-
-**目标**：`sweepRaw` 在 `orientation:'auxiliary'`、`auxSpine` 或 `support` 存在时不做 Pappus 体积等式检查，避免对合法非 Pappus 扫掠误报；不改变 `normal` 模式的守卫。
-
-**现状证据**
-
-- `api/sweep-advanced.ts:199` 无条件调用 `assertSweptVolumeMatches(...)`；文件头注释已经承认 `law`/`support`/`auxSpine` 会把料推到脊柱包围盒外并冲突（第 7-9 行），但守卫条件未覆盖 `orientation === 'auxiliary'`/`auxSpine`/`support`。
-
-**方案**
-
-1. 引入显式 `hasNonPappusMode = orientation === 'auxiliary' || auxSpine !== undefined || support !== undefined || law !== undefined`（先核对当前 `law` 分支是否已跳过；若已跳过则合并条件），仅当 `!hasNonPappusMode` 时执行 `assertSweptVolumeMatches`。
-2. 保持 `assertSweptVolumeMatches` 本身不变（仍用于 normal/frenet/fixedUp 等 Pappus 适用模式）；不新增业务判定进内核。
-3. 更新 JSDoc/类型注释，明确哪些选项豁免守卫。
-
-**修改文件**：`packages/core/src/api/sweep-advanced.ts`、测试。
-
-**测试与验收**
-
-- `orientation:'auxiliary'` + 合法导引线扫掠不再触发 Pappus 误报；`support` 扫掠不再误报；`auxSpine` 不再被守卫拦截（若内核本身仍不支持某组合，让其自身错误可见，不在 faijs 伪装通过）。
-- 普通 `normal` 模式下的面积×长度不匹配仍触发 Pappus 错误（回归）。
-
-### F9 `clean` 全链路：`unifySameDomain` 非平面收口与容差修复入口（P1）
-
-**目标**：让 CQ `clean` 与 `cleanShapes` 不再需要 L1 回退：`cad.unifySameDomain` 能按显式全类型处理非平面面合并；`cad.heal`/`cad.fixShape`/`removeDegenerateEdges` 能提供带容差的完整链。
-
-**现状证据**
-
-- CQ `workplane.ts:3141-3167#clean` 已尝试 `cad.fixShape` + `cad.unifySameDomain({ kinds: ['plane','cylinder','cone','sphere','torus','bspline'], validate:false, onInvalid:'fallback' })`，但某些非平面组合仍走 catch 回退 `kernel.fixShape → removeDegenerateEdges(tol) → healSolid(tol)`；`cleanShapes`（约 704 行）仍直接用 L1 `kernel.simplify`（注释说 `cad.unifySameDomain` 对非平面失败）。
-- `api/feature-repair.ts:195-230`：`kinds` 只允许 6 个字符串，守卫是“未列入 kinds 的类型面数发生变化就判违规”；`kernel.unifySameDomain` 实际由底层做全部同域合并；若 `surfaceType` 返回 `'bezier'`/`'offset'`/`'other'` 等类型，既不在 allowed 也不在可传 kinds 中。
-- `api/generated/topology.ts` 有 `cad.fixShape`、`cad.heal`、`cad.simplify`；`cad.simplify` 已包装 `kernel.simplify`，CQ `cleanShapes` 可直接改用它（CQ 侧切换，无需 faijs 改）——但需 faijs 测试确认其在非平面上行为一致。
-- `heal`/`healSolid` 无容差（见 F5）。
-
-**方案**
-
-1. 重现 CQ `clean` catch 的真实错误（用 `test_clean` 对应 wedge/非平面用例写 faijs 回归测试），确认是 `cad.fixShape` 返回问题、`unifySameDomain` 守卫误伤、还是 `isValid` 校验。
-2. 扩展 `UnifySameDomainOptions.kinds`：
-   - 接受 `'all'` 简写（等价于允许所有实际 surface type，包括 `'bezier'`/`'offset'`/`'other'`；
-   - 或直接把允许集合扩展到 `surfaceType` 的完整枚举并在 JSDoc 列出；推荐同时支持 `kinds: 'all'`，保留数组写法。
-   - 错误信息提示用 `kinds:'all'` 或配置具体类型；`onInvalid:'fallback'` 语义保持。
-3. `cad.simplify` 与 `unifySameDomain` 的分工写清：`simplify` 直接走 `kernel.simplify`（等价于 L1 的 relaxed `ShapeUpgrade_UnifySameDomain`），`unifySameDomain` 提供类型守卫/`validate`/`onInvalid` 选项；确保两者在典型非平面（球/圆柱/圆环）上都有测试，CQ `cleanShapes` 可无回退地改用 `cad.simplify`。
-4. 结合 F5 的 `heal` 容差与 `removeDegenerateEdges`，补 `fixShape`/`heal` 的串联测试；若 `cad.fixShape` 对非平面失败，定位并修复其 op 包装（不新增内核能力）。
-5. `clean` 语义不额外造 `cad.clean` 特化 op（避免重复组合）；CQ 保留组合调用即可。
-
-**修改文件**：`packages/core/src/api/feature-repair.ts`、`api/brep-operations/healingFns.ts`（若 fixShape 校验需调整）、测试；生成物若 `kinds` 类型变化影响 `api.d.ts`。
-
-**测试与验收**
-
-- 带球/圆柱/圆环同域面的实体：`cad.unifySameDomain(shape, { kinds: 'all' })` 合并后有效，面数下降；默认 `kinds:['plane']` 仍拒绝非平面意外变化（防回归）。
-- `cad.simplify` 与 L1 `kernel.simplify` 结果面数/体积一致（含 wedge 等非平面用例）。
-- CQ `clean`/`cleanShapes` 对应测试迁移后无回退分支命中（可在测试中断言未走 fallback 或直接删分支）。
-
-### F10 `sewAndSolidify` 凹顶点壳定向修复（P1）
-
-**目标**：修复 `testClosedShell__s3`（`kernel:occt-wasm-shell-reflex-vertex`）所暴露的凹顶点缝合实体定向问题，优先在 faijs op/L1 包装层用已有内核方法完成。
-
-**现状证据**
-
-- `api/feature-repair.ts#sewAndSolidify` 直接调用 L1 `kernel.sewAndSolidify(handles, tolerance)` 并 `adopt` 结果，没有 `ShapeFix_Solid`/有效性/定向后处理。
-- 旧总计划第 333 行指出：该用例先最小复现，检查 `BRepBuilderAPI_Sewing` 后的 `ShapeFix_Solid`/`BRepCheck_Analyzer` 错误码；若 `sewAndSolidify` 缺少 `ShapeFix_Solid` 定向壳步骤，属于现有缝合封装流程修复。
-
-**方案**
-
-1. 先写一个 faijs 最小复现测试（凹顶点 box 壳面组，来自 CQ `testClosedShell__s3` 几何），记录当前 `sewAndSolidify` 输出：`isValid`、体积符号、壳/面定向。
-2. 若确认仅缺定向/修复：
-   - 在 faijs `sewAndSolidify` 包装层（或 occt L1 `sewAndSolidify` adapter，不修改 occt-wasm C++）在缝合结果上调用现有 `kernel.fixShape` 或 `kernel.healSolid`（可先试 `fixShape`，仅在结果仍为 solid/合法时采用；保留失败时原结果+错误码策略）；或将定向修复作为 `sewAndSolidify` 的自有后处理步骤，避免影响 `sew`。
-   - 若 `fixShape` 不能修复，检查 occt-wasm 是否已有 `orientSolid`/`reverseShape` 等已有方法可组合；仍无法解决再记入 occt-wasm 阻塞清单，不在 faijs 伪造外壳。
-3. 增加行为测试防止对正常壳引入额外退化或改变拓扑。
-
-**修改文件**：`packages/core/src/api/feature-repair.ts`、必要时 `packages/core/src/occt-kernel/occt-primitives.ts`、测试。
-
-**测试与验收**
-
-- 凹顶点壳组缝合后实体 `isValid`、体积为正且与参考体积一致、面数吻合；普通 6 面 box `sewAndSolidify` 结果不退化。
-- `sew`（只缝合不固化）行为不变；tolerance 透传仍生效。
-
-### F11 拓扑演化记录补齐（P1）
-
-**目标**：把 `cad.evolution` / `evolutionImages` 对 `imprint` 与 extrude/sweep/loft 子形状（sides）的覆盖补齐，解除 CQ `history:images`（2 条）与 `op:history-subshape`（3 条）。
-
-**现状证据**
-
-- `topology/evolution-query.ts` 已定义 `ShapeEvolution`、`EdgeSubShapeEvolution`、`CapsEvolution`、`SpineGeneratedFaces`、`evolutionImages()`；但 CQ 的 `history.test.ts` 只验证了基础 subtract/extrude generated(edges)/loft records，尚缺 `imprint` 的 images 与 sweep/loft/extrude 的部分 side subshape 记录。
-- CQ `imprint.test.ts` 注释说明 `imprint` 走 boolean/fuseAll 路径，历史记录目前只有部分映射；具体 blocked parity 标签见总计划第 57–58、334 行。
-
-**方案**
-
-1. 先在 faijs 编写对应回归探针测试，明确每条缺失项：
-   - `imprint(b1,b2)` / `imprint(b1,b3)`：`cad.evolution` 对输入 solid 的面在结果中的 `modified`/`unchanged` images 是否缺失，补齐 boolean/fuseAll 的进化映射（`fuseWithHistory` 已有，检查 `api/booleanFns` 是否正确传递并保留双输入）。若当前 `imprint` 映射到 `fuseAll` 丢失双父本，改成逐次或保留映射的合流逻辑（仍走已有内核调用，不改内核）。
-   - extrude/sweep/loft `sides`：补 profile 边 → generated side face 的 `edges.generated` 记录或 subshape 关系映射；优先使用内核已有的 `extrudeWithHistory` / `sweepWithHistory` / `loftWithHistory` 输出，不新增 occt-wasm 方法；若某 op 没有对应的内核 history 字段，先尝试从拓扑几何稳定推导（边界/相邻关系），并记录 `coverage` 降级规则而非伪造 `exact`。
-2. 保证 `evolution` 报告 JSON 安全、无会话 hash，命名/`Provenance` 不与 roleTable 冲突。
-3. 更新 CQ 对应测试前，先只验证 faijs API 返回的 records/images 数量与 `isValidShape`；CQ 迁移后跑 parity。
-
-**修改文件**：`packages/core/src/topology/evolution-query.ts`、`packages/core/src/brep/face-evolution.ts`、相关 op（`api/extrude.ts`、`api/sweep*.ts`、`api/loft*.ts`、boolean/imprint 所在文件）、测试。
-
-**测试与验收**
-
-- imprint 两例：`history.images(input)` 能返回有效 shape 且 coverage 为 exact（或按实际能力如实标注）；不出现空 images。
-- extrude/sweep/loft：`generated(edges)` 返回 side faces 数量正确且有效；coverage 不倒退。
-- 既有 `history.test.ts` 与 `evolution-query` 测试回归。
-
-### F12 可选：新增 CQ 语义楔台体 op（P2）
-
-**目标**：仅当要求 `wedge` 完全委托时为 CQ 7 参数 `MakeWedge` 语义提供 faijs 组合 op；当前 CQ 本地 loft 组合已通过 parity，因此本项不阻塞主链路。
-
-**现状证据**
-
-- 现有 `cad.wedge({ width, height, angleDeg, length })` 是三角楔（`api/primitives.ts:603-632`），与 CQ/OCCT `MakeWedge(dx,dy,dz,xmin,zmin,xmax,zmax)` 语义不同。
-- `occt-wasm@5.28.0` 未绑定 `makeWedge`；但该几何可由“两个矩形/点截面 wire + 放样/封面/缝合成实体”纯 faijs 组合得到（CQ 本地代码就是这么做的），无需新内核原语。
-
-**方案**
-
-- 新增独立 op（建议工作名 `cad.wedgeFrustum` 或 `cad.wedgeBlock`，不重载现有 `cad.wedge`，避免两种语义混在一个 op）：
-  - 参数：`{ dx, dy, dz, xmin, zmin, xmax, zmax }`（或位置形式），可选 `origin?`/`centered?`? 仅放几何构建，`centered/combine/clean` 留在 CQ 层组合；退化顶面（`xmin===xmax && zmin===zmax`）走点截面/尖顶；
-  - 实现：用 `wireFromEdges`/`faceFromWire`/`loft`/`sew`/`makeSolid` 组合，复用 CQ 已验证的角点配对顺序，确保 `isValid` 且体积/面数与参考一致。
-- 该 op 需更新 `arg-spec`、symbol table、api.d.ts、docs inventory、测试；若用户认为不必要，可在 CQ 保留本地组合，不纳入本轮 faijs 修改。
-
-**验收**：与 CQ `wedge` 一组参考体积/bbox/面数一致；退化顶面、负坐标范围、顶点顺序镜像等边界用例；不改变现有 `cad.wedge`。
-
-### F13 可选：`faceOn` 多面/复合面输入展开（P2）
-
-**目标**：`api/wire-on.ts#faceOn` 接受复合面（compound）或多个 face Shape，自动展开所有子面，减少 CQ 侧预处理；**不声称解决精确 UV pcurve 缺口**（该部分需 occt-wasm O-7）。
-
-**现状与方案**
-
-- 目前 `faceOn` 的 `faces` 是 `Shape[]` 且假定每个都是单面；遇到 compound 时需调用方先拆。增加归一：输入 `Shape | Shape[]`，若某输入是 compound，则用 L1 `getSubShapes(..., 'face')` 展开为多个 face Shape 并逐面映射；空面/无 face 报既有 `E_FACE_ON_NO_FACE` 类错误。
-- 测试：平面/球面 host 上输入 compound 与显式多面列表结果一致。
-- 注意：若展开后的面仍需要 UV 空间精确表示（非平面周期面、文字轮廓等），在 occt-wasm 提供 `interpolateUVCurveOnSurface` 前仍可能不满足全部 parity；本项只做输入展开与回归，不阻塞验收其他 P0/P1。
-
-### F14 `PointInPlane` 三零件装配求解诊断（P2）
-
-**目标**：对 `test_PointInPlane_3_parts__box_and_vertex` 先做最小复现，确认问题在 faijs `api/assembly` 求解器还是在 CQ 约束构造/映射；若在 faijs，则修复求解器中的 `point_in_plane` 约束项。
-
-**现状与方案**
-
-- 相关实现：`api/assembly/solvers/global-solver.ts` 的 `point_in_plane` 残差（第 144–150 行）与 `pushCoincident`/`pushDistance` 构造（第 735–773 行），其中平面法向/原点与点坐标经 `markerPoint`/`markerDir` 变换。
-- 复现步骤：用 CQ 测试几何（3 parts：box + vertex + …）构造最小 faijs 装配；检查初始残差、雅可比秩/DOF、是否过约束或 `point_in_plane` 符号/变换顺序导致收敛到镜像/未收敛。
-- 若定位为 faijs：
-  - 修正约束项或求解收敛逻辑（保持其他装配测试）；
-  - 增加对应 faijs 回归测试（含 `>X`/`<X` 面选择对照，类似 CQ `assembly-n3-mutation.test.ts`）。
-- 若定位为 CQ 侧约束映射/测试期望，记录结论，faijs 不改代码。
-
-### F15 loft/cutThruAll 探针（P2）
-
-**目标**：对 `test_loft__r4`（共面截面）、`test_loft_to_vertex__c`（退化 compound/点截面）、`testPolygonPlugin__s`（多边形 `cutThruAll` 崩溃）先最小复现，判断 faijs 前置处理能否解决；不在未确认根因时改内核或写特判。
-
-**方案**
-
-- `loft`：检查共面/重合截面、点截面输入在 `api/loft.ts`/`loftAdvanced` 归一阶段是否被错误传为普通 wire；如只需 faijs 侧去除重复截面/规范化退化顶点 wire（通用几何前置规则，不依赖 CQ 业务判断），则落地并加测试；若需要 occt-wasm 新能力/修复，记入阻塞清单。
-- `cutThruAll`：用最小多边形轮廓 + `cad.extrude({ through })` + `cad.subtract`（或 CQ 多边形插件对应 faijs 组合）复现崩溃；先判断是输入构造（多边形 wire/三角形化）还是布尔内核崩溃；faijs 侧能规避则修，否则记阻塞并保留最小回归用例（xfail/skip 需遵循测试卫生基线）。
-- `ref:step-roundtrip-drops-part`、`comparator:mixed-dim-boolean` 属参考数据/比较口径，不在 faijs 几何修改范围，另案处理。
+| `twistExtrude` 不支持负角度和内孔 | `packages/core/src/api/brep-operations/sweepFns.ts:497-575`：`angle < 0` 抛 `TWIST_NEGATIVE_ANGLE_UNSUPPORTED`；只取单个 `wire` 句柄。L1 `makeHelixWire` 已支持第 6 参 `leftHanded`（`occt-kernel/occt-primitives.ts:663-666`） | `sweepFns.ts`、`api/surface/arg-spec.ts`、JSDoc/生成物 | `twistExtrude` 位置参数与 `arg-spec` 同步，**不改 `params`/`geometryArgs`** |
+| `shell` 固定 Arc join、不能 outward | `api/shell.ts`：`brep(solid, params)` 调 `shellWithRoleTable`/`closedShellWithRoleTable` 与 L1 `offset`；`brep/face-evolution.ts:392-413` 的 `shellWithHashEvolution` 调 `shellWithHistory` 未传 join code | `shell.ts`、`face-evolution.ts`、`api/offset.ts` 或 L1 offset 包装、`brep/engine/primitives.ts` | `BrepEngineApi` 签名变化需跑 `gen:engine-namespaces`，并给 brepkit 参数级静态门禁 |
+| `fillSurface` 未进 `cad` 脚本面 | 现只有 `nonPlanarFace`（`api/surface-face/index.ts:118-131`），走内核 `makeNonPlanarFace` 而非通用 `BRepOffsetAPI_MakeFilling`；`occt-wasm` 已有 `fillSurface(boundaries, options)` | 新增 `api/fill-surface.ts`、挂 `api/api-namespace.ts`、arg-spec/符号表/清单生成 | 唯一新增 `cad` 脚本符号 |
+| `fillet`/`chamfer` 不直接收边 `Shape` | `fillet.ts:126` / `chamfer.ts:59-93` 的参数断言支持 selector 字符串、`EdgeTopoRef`（或 `number` ordinal）、以及 `Selection`（`fillet.ts:86`、`chamfer.ts:64` 已有 `isSelection` 分支）；裸边 `Shape`（带 brep 句柄）未通过断言 | `api/fillet.ts`、`api/chamfer.ts`（手写 `defineOp`，同步参数类型/JSDoc） | 只扩 `edges` 元素类型，不加新参数键 |
+| `wireFromEdges` 乱序输入失败、`heal` 系列容差硬编码 | `wire-from-edges.ts:43-72` 仅按输入顺序交 `makeWireFromEdges`；`WireFromEdgesOptions` 已有 `closed`、`closure: 'error'\|'snap'\|'none'`、`tolerance`（默认 `1e-5`）；`healingFns.ts` 的 `HEAL_PARAMS`/`HEAL_SOLID_PARAMS` 只有 1 个参数，`healFaceBrep`/`healWireBrep` 硬编码 `1e-6`（`healingFns.ts:69,82`） | `wire-from-edges.ts`、`healingFns.ts`、`arg-spec.ts`（`heal`/`healSolid`/`autoHeal` 条目） | 修改 arg-spec `params` 后重生成 `generated/topology.ts` |
+| BREP 文本/二进制导出与导入 | `export-brep.ts` 的 `exportBrep` **本身已是 `defineOp`**（`export-brep.ts:62`），`brep` 返回 `string`，带 `hostGate('exportBrep', ['node'])`；`import-brep.ts` 的 `import_brep` 也是 `defineOp`，只接受 `{ asset }` | `api/export-brep.ts`、`api/import-brep.ts`、`api-namespace.ts`（已挂，无需新挂） | 零新增脚本符号；JSDoc 与测试同步 |
+| `extrude` `both` 与 `upTo` 互斥 | `api/extrude.ts:205` `assertExtrudeOptions` 对 `both` 与 `upTo`/`backwardLength`/`through` 组合报错；`up-to.ts:250-285` 支持 `'next'|'last'|number` | `api/extrude.ts`、`api/up-to.ts`（如需双向解析辅助） | 保持 `both` 与 `backwardUpTo`/`backwardLength`/`through` 互斥 |
+| `sweepRaw` Pappus 体积守卫误伤特殊扫掠 | `api/sweep-advanced.ts:161` `guard` 当前只对 `law !== 'none'` 跳过，辅助脊柱（`auxiliary`/`auxSpine`）和 `support` 曲面支撑模式截面非刚性运动仍套 `面积×弧长` 公式导致误报 | `api/sweep-advanced.ts` | 不新增参数，仅修正守卫条件 |
+| `unifySameDomain` 白名单过窄 | `api/feature-repair.ts:202-205` `allowed` 固定 6 项，`212-221` 对不在 `kinds` 中的类型做面数变化拒绝；底层 `kernel.unifySameDomain`（`occt-wasm/dist/index.js:2033`）本身不区分类型统一全做 | `api/feature-repair.ts` | 支持 `kinds: 'all'`，跳过类型计数守卫 |
+
+### 2.2 不应进入 faijs 的项（由 CQ 库内组合或消化）
+
+| 原需求项 | 不进 faijs 的理由 | CQ 库内落地方案 |
+|---|---|---|
+| `wedgeFrustum` / `makeWedge`（F12） | 5.28.0 `occt-wasm` 没有 `makeWedge`；且两个矩形 Wire 的 ruled `loft` 在 faijs 现有 `cad.loft` 已可实现。属于可用现有 API 组合的普通几何，CQ `wedge` 已有本地 loft 实现 | `faijs-cadquery` 保留/收敛本地 `loft` 组合，不调用任何新 `cad` wedge op |
+| `cad.clean` / `unifySameDomain` 别名 | CQ `clean` 语义是 `fixShape`/`simplify`/容差修复的组合策略，名字与步骤组合是 CQ Workplane 惯例，其它 CAD 脚本面并不统一叫 `clean` | CQ `cleanShapes` 在 TS 侧组合 `cad.fixShape`、`cad.simplify` 或 `cad.unifySameDomain(s, { kinds: 'all' })` |
+| `removeDegenerateEdges`（F5 原提案子项） | `occt-wasm` 5.28.0 的 `removeDegenerateEdges(shape)` 无 `tolerance` 参数（`index.d.ts:984`），且 C++ 实现（`kernel.cpp:5544-5552`）内部就是一次 `ShapeFix_Shape`，与已有 `cad.fixShape` 完全同源 | CQ 需要该步骤时直接调用 `cad.fixShape` |
+| `exportBin` / `importBin` 进 `cad` 脚本面（F6 原名） | `'Bin'` 后缀是 CQ/brepjs 命名习惯，且与已有 `exportBrep`、`import_brep` 形成 4 个重复入口，增加 AI 选错概率 | CQ 库内 TS 函数 `exportBin(s)` → `cad.exportBrep(s, { binary: true })`；`importBin(bytes)` → `cad.import_brep({ data: bytes })` |
+| `faceOn` 自动展开 compound（F13） | `faceOnBrep` 本就已支持 `Shape | Shape[]`；CQ `faceOn` 入口本来就先展开 face 再逐个调用。为适配层便利去改 `wire-on.ts` 无必要 | CQ 适配层将 compound/shell 展开成 face 列表后循环调用现有 `cad.faceOn(host, faces)` |
+
+---
+
+## 3. 通用实现约定（所有 F 项共同遵守）
+
+1. **op 声明与实现槽**：只写 `defineOp({ brep })`（或现有 `brep` 槽），不引入 `mesh` 槽、不做运行时 try-catch 引擎回退。OCCT 专属实现声明 `engines: ['occt']`；中立 op 内部若针对某参数只在 OCCT 支持（如 `shell` 的 `joinType`），必须在**执行前静态参数门禁**抛 `BrepUnsupportedError`（或在 `validate`/参数校验中抛对应静态不支持错误），不允许先调 brepkit 失败再回退。
+2. **分层调用纪律**：
+   - L1 `getBrepApi()` 已暴露的能力（如 `makeHelixWire(..., leftHanded)`、`healSolid(h, tolerance)`、`isSame`、`getSubShapes`、`cut`、`release`）优先走 L1，不绕过 L1 直调 `getOcctKernel()`。
+   - `defineOp` 的 `brep` 函数内部组合多个几何步骤时，调用**句柄级**内核/L1 方法（如 `kernel.cut(h1, h2)`），**不得嵌套调用脚本层 op 包装函数**（避免二次输入门禁、消费追踪和 Result 包装混乱）。
+3. **句柄所有权与释放（8GB 机器与 WASM 句柄表硬约束）**：
+   - 输入 `Shape` 的句柄（`brepOf(input)`）是借用的，**绝不释放**。
+   - 函数内部新建的中间句柄（bridge 直线边、临时 wire、`sweepOriented` 内孔实体、被 `cut`/修复替换的旧结果、为展开 Wire/Compound 临时包出的 `Shape` 底层句柄、`getSubShapes` 返回且未并入输出的子句柄）必须在 `try/finally` 中显式 `release`；替换句柄时只释放旧临时句柄，不释放最终返回句柄。
+   - 新增或修改 `L1 BrepEngineApi` 方法签名时，必须同步 brepkit 适配器接口（不支持的方法按 L1 现有 unsupported 模式处理）并运行 `npm run gen:engine-namespaces`。
+4. **参数、arg-spec 与错误码同步**：
+   - 手写 `defineOp` 同步改：TypeScript 参数接口、`argNames`/`argKeys`、`schema`、`paramDims`、参数断言函数与 JSDoc。
+   - 生成面 op（`heal`/`healSolid`/`autoHeal` 等）改 `api/surface/arg-spec.ts` 的 `args`、`params`，并在 `paramDims` 为新 `'options'` 键声明 `'plain'`（使 `scripts/check-op-dims.mjs` 第 1 规则通过）；`options.tolerance` 的单位/正数检查在实现内运行时参数校验完成（非法值抛 `FaijsError` 或返回 `validationError` Result，不裸抛 `Error`）。
+   - 新错误码使用 `E_<DOMAIN>_<REASON>` 风格并就近复用现有错误族（如 `E_CHAMFER_*`、`E_FACEON_*`）；不自造与现有重复含义的新码（例如 `faceOn` 不引入 `E_FACE_ON_NO_FACE`，F13 移出后更不涉及）。
+5. **消费与几何参数索引**：`arg-spec` 的 `geometryArgs`、`scriptFace`、`naming` 与 `argNames` 一致。凡把单形状参数扩展为可接受 `Face` 或 `Shape[]` 的（如 F1、F4），确认 `brepOf`/`brepHandleOf` 只在确定取值后调用一次，包装返回时按目标类型用正确的构造器（面用 `fromBrepFace`/`solidToShape` 同族既有路径，wire/edge 用现有子形状包装路径）。
+6. **生成文件禁手改，按序执行生成命令**：
+   ```bash
+   # 改了 arg-spec.ts（gen-symbol-table 要求先刷新 L3 surface）：
+   npm run gen:surface
+   npx tsx packages/core/scripts/gen-symbol-table.ts
+   # 改了公开 defineOp JSDoc / API 面：
+   npx tsx packages/core/scripts/gen-api-dts.ts
+   npm run gen-ops-api-inventory
+   # 仅当改动 BrepEngineApi 接口时追加：
+   npm run gen:engine-namespaces
+   # 仅当新增/删除公开包导出（package.json exports 或公开模块签名影响 type tests）时：
+   node scripts/gen-type-tests.mjs --write
+   ```
+   若新增的是只在 `api-namespace.ts` 字面量中挂载的手写 op（F3），确认它被 `script-face-manifest` / 符号表正确收录（手写 `api-namespace.ts` 键与生成脚本面键由 `gen-symbol-table.ts` 合并），不要手工编辑 `symbol-table.generated.ts`、`generated/*.ts`、`api.d.ts`。
+7. **JSDoc 纪律**：严格遵循 `AGENTS.md`——只写唯一标准写法；兼容旧形态、别名、`@deprecated` 写法不得出现在 JSDoc 说明或示例中（可在运行时做兜底兼容，但不写进文档示例）。`@param` 标清单位（长度 mm、角度 rad、显式写 `type:string`/`type:object` 等既有惯例），每个公开 op 至少一个可直接运行的纯 CAD 场景 `@example`，示例中不出现 CQ 专有名称。运行 `npm run doc-sync` 前确保全绿或只含已核实的基线差异。
+8. **测试卫生**：
+   - `allowOnly` 全局禁止；**新增 `.skip` 必须命中 `scripts/skipped-tests-baseline.json` 且 `maxSkipCount` 只减不增**——因此本方案**不新增 `.skip` 或 `it.only`**。未通过的探针先以一次性探针脚本运行留档（探针脚本跑完清理，不进默认测试集）；转为正式回归测试时必须是可通过的测试。
+   - 所有测试 spy 住预期的 `console.warn`/`console.error`，保证 CI 的 `stderr |` 零容忍门禁通过。
+   - 公开参数/行为扩展必须满足 `check-api-test-coverage` 的 L1（本包 `test/` 引用）与 L2（新参数在调用点被覆盖，含合法值和拒绝路径）。
+   - 核心验证结论按 `AGENTS.md` 落成可重复执行的 `*.test.ts`；与直觉不符的既有 API 行为用 `// GOTCHA:` 注释留档。
+
+---
+
+## 4. 详细方案
+
+### 4.1 F1：`twistExtrude` 支持负角度与带孔 Face（不新增参数槽）
+
+**目标与归属依据**：负角度螺旋扭转（左手螺旋）和带内孔轮廓的扭转挤出都是通用 CAD 成型能力，进 faijs。CQ 侧把多个 pending wires 组成为一个带内孔的 `Face` 后传入，不要求 faijs 理解 CQ 的 pending-wire 栈。
+
+**已核实现状**：
+- 脚本签名（`api/surface/arg-spec.ts:1955-1961`）：`twistExtrude(wire: Shape, angleRad: number, center: Vec3, normal: Vec3): Shape`，`geometryArgs: [0]`，`naming: { kind: 'kernel', newFaces: { via: 'byAdjacency' } }`。
+- 实现 `sweepFns.ts:497-575`：`resolveArgs` 用 `TWIST_EXTRUDE_PARAMS` 解构 `[wire, angleRad, center, normal, profile]`；`angle < 0` 在 508 行直接报错；`height = extrusionLength = vecLength(n)`（`n` 为第 4 参 `normal`，长度即挤出高度，轴向为 `axisDir = n / |n|`）；`profile !== undefined && profile !== null` 报 `TWIST_EXTRUDE_LAW_UNSUPPORTED`。
+- L1 `kernel.makeHelixWire(origin, axis, pitch, height, radius, leftHanded?)` 已支持手性（`occt-primitives.ts:663-666`，内部左手走 `makeHelixWireHanded`）。
+
+**契约与签名**（`arg-spec.ts` 的 `params` 与 `args` 参数个数**保持不变**，只更新参数类型说明与 JSDoc）：
+
+```ts
+// wire 现在允许：闭合 Wire，或带内孔的平面 Face（自动取外环 + 全部内环）。
+// center：旋转轴上一点；normal：挤出方向向量，模长为挤出高度（沿用既有语义）。
+twistExtrude(wire: Shape, angleRad: number, center: Vec3, normal: Vec3): Shape
+```
+
+**实现要点**：
+1. `angle < 0` 不再报错；`angleAbs = Math.abs(angle)`，`pitch = (2 * Math.PI / angleAbs) * extrusionLength`，`leftHanded = angle < 0`。保持 `angle === 0` 报 `ZERO_TWIST_ANGLE`、`extrusionLength < 1e-10` 报 `ZERO_LENGTH_EXTRUSION`、第 5 槽 `profile` 非空仍报 `TWIST_EXTRUDE_LAW_UNSUPPORTED`（脚本面类型不暴露第 5 参，但保留内部防御）。
+2. 截面解析：先取 `w = brepHandleOf(wire)`；若 `kernel.shapeType(w)`（或现有 kind 判定 L1）为 `'face'`，用外环与内环集合（提取/复用 `sweep-advanced.ts` 的 `toProfileRingsView` 逻辑；若从 `sweep-advanced.ts` 直接 import 会造成模块环依赖，则把纯轮廓环提取函数下沉到无环的内部模块），得到 `{ outerWireHandle, innerWireHandles }`；若为 `'wire'`，`innerWireHandles` 为空。非 wire/face 抛 `E_TWIST_BAD_PROFILE`（或沿用现有 profile 输入错误码）。如果 `toProfileRingsView` 返回的是句柄数组，只借用不释放；若临时生成了新 wire 句柄，在 `finally` 中释放。
+3. 螺旋导向与扫掠：保持现有直线 spine（`center` 到 `center + normal`）+ `radius = 1` 辅助螺旋导向的结构。正角度继续调用 `makeHelixWire`（`leftHanded` 传 `false`），负角度传 `true`。
+   - 扫掠 options 必须显式传内核真实字段 `contact: SweepContact.None`（或既有枚举值对应项）。**注意 GOTCHA**：`sweepFns.ts:551` 旧代码传的是 `guideContact: SWEEP_CONTACT_CODE.none` 并 `as never` 强转，而已安装 `occt-wasm` 的 `sweepOriented`（`dist/index.js:621-622`）读取的是 `options.contact ?? SweepContact.None`，`guideContact` 实际被忽略（只因默认值恰好是 None 才结果正确）。本次统一外层与内环的调用参数，确保所有环扫掠时 `curvilinearEquivalence`、contact、orientation 完全一致。
+   - 外层：保持现有单次 `sweepOriented` 产出 `outerSolid`（底层 C++ `sweepOriented` 会 `MakeSolid()`）。
+4. 内环求差（仅当 `innerWireHandles.length > 0`）：用同一个 `spine` 和同一个辅助 `helix` 句柄，对每个内环句柄调用相同 `sweepOriented` 得到 `holeSolid`，在句柄级循环执行 `outer = kernel.cut(outer, holeSolid)`。每轮及时释放上一个中间 `outer` 与用完的 `holeSolid`；所有 `try/finally` 兜底释放 spine、helix 及尚未释放的中间实体句柄。输入 `wire`（含 Face 本身）不释放。
+5. `naming` / `roleTable`：带孔 `cut` 复合后外侧面与内侧壁的 `byAdjacency` 映射可能改变，保留 `arg-spec` `naming` 声明前必须实测；若 `byAdjacency` 对 `cut` 结果不成立，将该 op 的 `naming` 调整为与 `sweepRaw` 一致的现有声明策略并同步生成物，禁止虚标 `exact` 角色表。JSDoc 明确：正角度为绕轴正向（右手），负角度反向（左手），返回实体（单环截面或多环截面合成后的单个 BREP 结果）。
+
+**明确不做**：不加第 7 个位置参数 `holes`，不加 `{ outer, holes }` 第一参对象形态，不支持 `profile` 缩放律（仍由专用变截面扫掠 API 承担）。
+
+**验收测试**（新增 `packages/core/test/brep-operations/twist-extrude-extensions.test.ts`，并跑既有 `twistExtrude` 测试）：
+- 旧签名回归：`cad.twistExtrude(w, DEGREE(90), [0,0,0], [0,0,25])` 与带孔正角度用例（先组 Face）可运行。
+- 负角度几何：矩形 wire 以 `-90°` 扭转 25 mm，与 `+90°` 结果关于过中心轴且垂直于挤出方向的平面互为镜像（镜像后对称差体积近似 0，或直接比较体积、bbox、截面特征面法向/角点旋转方向验证左/右手）。
+- 内孔 Face：外方内圆轮廓扭转后体积约等于扭转前截面积 `A_outer - A_hole` 乘 `extrusionLength`（扭转挤出截面面积守恒），且结果 `isValid === true`、为单 solid、孔贯通（中心轴采样点不在实体内）。
+- 参数覆盖（API coverage L2）：`Face` 输入、负 `angleRad`、`center` 非原点偏移轴分别调用覆盖。
+- 错误分支：零角度、零挤出向量、退化内环超外环导致无实体时返回明确错误（不 panic、不挂死 WASM）。
+
+---
+
+### 4.2 F2：`shell` / `offset` 支持 `joinType` 与 `shell` 支持 `outward`（保留闭壳契约）
+
+**目标与归属依据**：三维偏置/抽壳的交角连接方式（圆弧 vs 交线延伸）和向内/向外壁厚方向是 OCCT/FreeCAD 等通用 BREP 能力。参数名用 faijs 风格的 `joinType` 和 `outward`；CQ 的 `kind` 参数名映射由 CQ 适配层负责，不进 faijs。
+
+**已核实现状与旧稿纠错**：
+- `api/shell.ts` 的 `assertShellParams`（约 150–154 行）**允许 `openFaces: []`**，且 `shell.ts:126` 对空数组走 `closedShellWithRoleTable`（`brep/face-evolution.ts:508-520`，内部 `cut(solid, offset(solid, -t))`）生成闭壳薄壁实体；测试 `role-vocabulary-matrix.test.ts:436-451` 明确断言该闭壳路径产出 12 面薄壁体，并注明裸 `kernel.shell(solid, [], t)` 会退化成内偏置体。**绝不能在 `outward:false` 时强制要求 `openFaces` 非空。**
+- `shellWithHashEvolution`（`face-evolution.ts:392-413`）调 `getOcctKernel().shellWithHistory` 目前只传 `(solid, faces, thickness, tolerance, inputHashes, HASH_UPPER_BOUND)`，未传第 7 个参数 join code。
+- `occt-wasm` 的 `shell` 包装器（`dist/index.js:189-198`）接收 `JoinType` 枚举值并转 `rawJoinCode`：`JoinType.Arc`（0）→ 2（GeomAbs_Arc），`JoinType.Intersection`（2）→ 1（GeomAbs_Intersection）；`JoinType.Tangent`（1）→ 3，但 3D 实体偏置的 `solidJoinCode` 会拒绝 `JoinType.Tangent`（抛不支持 Tangent 错）。因此 `cad` 只开放 `'arc' | 'intersection'`，且实现里传**枚举 `JoinType.Arc`/`JoinType.Intersection` 或对应正确 raw code**，严禁直接写死数字 `0/1` 想当然对应（raw code 0 在 GeomAbs 里不是 Intersection）。
+- `L1 offset` 在 `brep/engine/primitives.ts` 已有签名，需核对当前 L1 `offset` 与 `getOcctKernel().offset` 的 join 参数位。
+
+**契约与签名**：
+
+```ts
+// shell 扩展 options（openFaces 允许空数组 = 不开口闭壳薄壁）：
+interface ShellOptions {
+  openFaces: FaceRef | FaceRef[] | string
+  thickness: number
+  tolerance?: number
+  joinType?: 'arc' | 'intersection'   // 默认 'arc'
+  outward?: boolean                   // 默认 false（向内，保持既有语义）
+}
+
+// L1 offset 若尚未透传 joinType，则同步扩 L1 与 raw 转发（向后兼容可选参）：
+offset(shape: BrepHandle, offsetValue: number, tolerance?: number, joinType?: 'arc' | 'intersection'): BrepHandle
+```
+
+脚本 `cad.shell` 保持既有 `params` 签名与 `argKeys`（把 `joinType`、`outward` 加进 `argKeys`/`schema` 白名单，布尔键默认 false，字符串键默认 `'arc'`）。JSDoc 写清：faijs `thickness` 始终是正的壁厚值，`outward` 控制壁向实体外或内生长（不改成 CQ 负值表示向内的符号约定）。
+
+**实现要点**：
+1. 参数校验：`joinType` 非 `'arc'`/`'intersection'` 时抛 `E_SHELL_BAD_JOIN_TYPE`；`outward` 非 undefined 且非 boolean 时抛参数类型错；`openFaces` 非数组时包装成单元素数组（沿用现有 `FaceRef` 解析），**空数组合法**。`thickness <= 0` 或非有限数维持报错。
+2. 向内路径（`outward !== true`）：
+   - `openFaces` 非空：走现有 `shellWithRoleTable`，把 `joinType` 一路透传到 `shellWithHashEvolution` 的第 7 个参数（传 `JoinType.Arc` 或 `JoinType.Intersection` 对应的内核 join code；核对 `shellWithHistory` 在 `occt-wasm/dist/index.d.ts` 中第 7 参类型签名后按枚举/签名类型传入，不盲传数字字面量）。`closedShellWithRoleTable` 若底层使用 L1 `offset(solid, -thickness)`，在 `joinType === 'intersection'` 时也把 `joinType` 传入 `offset`（否则闭壳角接与指定 joinType 不一致）。
+   - `openFaces: []`：继续走 `closedShellWithRoleTable` 的 `cut(solid, offset(solid, -t))` 闭壳薄壁逻辑（透传 `joinType` 和 `tolerance`），保证 roleTable 与 12 面薄壁语义不退化。
+3. 向外路径（`outward === true`）：
+   - `openFaces` 非空：优先使用句柄级 OCCT shell 包装（如 `getOcctKernel().shell(h, faceHandles, -thickness, tolerance, joinCode)` 或已核实参数序的等价公开接口，负偏置对应向外）执行，而不是直接复用遇凹边即抛的 `shellWithHistory` 默认 inward 检查；执行后用既有 `reconcileRoleTable` 类方法或显式按拓扑映射规则关联 `openFaces` 角色（**不要引用不存在的 `reconcileRoleTableByGeom`**——实现前先在 `face-evolution.ts` 搜现有可用 reconcile 辅助函数并写出实际函数名；若没有可用映射则按现有 fallback 规则处理并诚实声明角色表覆盖范围）。
+   - `openFaces: []`（向外闭壳薄壁）：外层偏移实体 `outer = offset(solid, +thickness, tolerance, joinType)` 与 `solid` 做句柄级 `cut(outer, solid)`，得到外壁外扩、内壁贴合原外表面的闭壳空心体（非实体填充块）。`outer` 句柄在 `cut` 后释放，结果包成带明确命名策略的 `Shape`。
+4. L1 `offset` / `BrepEngineApi` 若因增加可选 `joinType` 而改了接口：同步实现/转发并跑 `npm run gen:engine-namespaces`。对 `shell` 的 `joinType !== 'arc'`、`outward === true` 在非 OCCT 引擎上的静态预检：由于 `shell` 标注中立（不声明 `engines`），在非 OCCT 当前引擎上收到非默认 `joinType` 或 `outward:true` 时必须在执行前抛 `BrepUnsupportedError`，不触发内核调用。
+
+**明确不做**：不接受 `'tangent'`（3D 实体偏置不支持）；不新增 `kind` 参数别名；不改 `thickness` 正负号约定；不把 `openFaces: []` 禁掉。
+
+**验收测试**（扩展 `packages/core/test/api/shell-params.test.ts` 或新建 `shell-join-outward.test.ts`）：
+- 默认兼容：现有 `cad.shell` 非空 `openFaces` 用例不变；`cad.shell(s, { openFaces: [], thickness: t })` 仍返回 12 面闭壳薄壁（既有测试全绿）。
+- `joinType`：箱体顶部开口抽壳分别用 `'arc'` 与 `'intersection'`，二者体积不同、内角形状不同且均 `isValid`；非法 `'tangent'` 抛 `E_SHELL_BAD_JOIN_TYPE`（注意 spy console 防 stderr 污染）。
+- `outward`：`outward: true` 非空 `openFaces` 体积大于原实体体积、内腔保留原外形（外尺寸增加 `2*t` 方向尺寸、开口处外扩）；`outward: true, openFaces: []` 生成双层壳且 `volume(壳) = volume(offsetOut) - volume(solid)` 近似相等。
+- API coverage L2：覆盖 `joinType` 两个合法值与非法值、`outward` true/false/undefined。
+
+---
+
+### 4.3 F3：新增通用 N 边曲面填充原语 `fillSurface`
+
+**目标与归属依据**：用边界约束（位置/切向支撑面）填充一个自由曲面并返回 `Face`，是 OCCT `BRepOffsetAPI_MakeFilling` 直接提供的通用 BREP 曲面原语（FreeCAD Surface workbench 的 Filling 同义），其它 CAD 也有。CQ 的 `cap`/`makeNSidedSurface` 只是参数组织差异，留在 CQ 侧映射。
+
+**已核实现状**：
+- `occt-wasm` 5.28.0 暴露 `fillSurface(boundaries: FillSurfaceBoundary[], options?: FillSurfaceOptions): ShapeHandle`（`dist/index.d.ts:255-259`）。
+- `FillSurfaceOptions`（`dist/types.d.ts:408-426`）已支持 `degree?`、`pointsOnCurve?`、`iterations?`（C++ 内部调用 `SetResolParam(degree, nbPtsOnCur, nbIter)`）、`tolerance2d?`、`tolerance3d?`、`toleranceAngular?`、`toleranceCurvature?`、`maxDegree?`、`maxSegments?`、`anisotropy?`（在 `AnisoBool` 型字段按现有 types.d.ts 字段名核对后映射）、`initSurface?`、`points?: Vec3[]`、`guides?: ShapeHandle[]`。
+- `FillSurfaceBoundary` 支持 `{ edge: ShapeHandle, continuity?: number }` 或 `{ edge: ShapeHandle, support: ShapeHandle, continuity?: number }`（`support` 字段名以 `types.d.ts` 的 `FillSurfaceBoundary` 定义为准，实现前先核对字段名是 `support` 还是 `supportFace`——occt-wasm C++/JS 包装读 `b.support`，本方案传参给 `fillSurface` 时必须用内核真实字段名，见下文）。
+- L1 `getBrepApi()` **未暴露** `fillSurface`，所以新 op 声明 `engines: ['occt']` 并直调 `getOcctKernel().fillSurface`（与 `nonPlanarFace` 调用平台内核一致），但仍走标准 `defineOp` 边界。
+
+**先核实两个字段名再编码**（本方案定死核对要求，不留模糊）：
+- 用 `Select-String`/TypeScript 编译确认 `FillSurfaceBoundary` 的字段名（`edge`、`support`/`supportFace`、`continuity`）与 `FillSurfaceOptions` 各字段精确拼写，JSDoc 与 TS 类型以 `occt-wasm/dist/types.d.ts` 为准。内核 `continuity` 编码为 `0 = G0, 1 = G1, 2 = G2`（`fillSurface` 内部按 continuity 转阶），有 `support` 时默认 G1（`1`）。
+
+**公开契约与签名**：
+
+```ts
+export type FillSurfaceBoundaryInput =
+  | Shape // 边 Edge Shape，或闭合 Wire Shape（展开为有序边链，C0 约束）
+  | Shape[] // 边/线混合数组，构成边界约束集合
+  | Array<
+      | Shape
+      | {
+          edge: Shape // Edge Shape（若为 Wire Shape 则展开其边并统一应用 supportFace/continuity）
+          supportFace?: Shape // 相切/曲率约束参考面 Shape
+          continuity?: 'G0' | 'G1' | 'G2'
+        }
+    >
+
+export interface FillSurfaceOptions {
+  degree?: number
+  pointsOnCurve?: number
+  iterations?: number
+  tolerance2d?: number
+  tolerance3d?: number
+  toleranceAngular?: number
+  toleranceCurvature?: number
+  maxDegree?: number
+  maxSegments?: number
+  anisotropy?: boolean
+  points?: Vec3[] // 曲面内部须穿过的点约束（仅作控制，非可省几何）
+}
+
+export const fillSurface = defineOp({
+  // engines: ['occt']
+  // brep: (boundary: FillSurfaceBoundaryInput, options?: FillSurfaceOptions) => Face Shape
+})
+```
+
+在 `arg-spec.ts` 同步登记 `name: 'fillSurface'`（`kind: 'brep-op'`、`engines: ['occt']`、`scriptFace: true`、`geometryArgs: [0]`、`args`/`params: ['boundary', 'options']`、`paramDims: { options: 'plain' }`、`naming: { kind: 'unmodeled', reason: ... }`），并挂入 `api-namespace.ts` 字面量（或按 `scriptFace: true` 由生成 `script-face` 挂载——二选一保持唯一挂载，与 `nonPlanarFace` 现有挂载方式对齐；实现前先看 `nonPlanarFace` 在 `script-face-manifest.ts` 和 `api-namespace.ts` 的实际挂载方式并照做，避免重复键）。
+
+**实现要点**：
+1. 输入校验与展开：
+   - `boundary` 非数组时包装成 `[boundary]`；空数组抛 `E_FILLSURFACE_EMPTY_BOUNDARY`。
+   - 元素为普通 `Shape`（用 `isShape` 判定）时：用 L1 `shapeType` 判断——`edge` 直接作为一条 C0（无支撑默认 G0）或按描述项约束的边界边；`wire` 展开为其构成边。**展开 Wire 不要直接用无序的 `getSubShapes(wire, 'edge')` 喂给 MakeFilling 当有序环**：使用 faijs 现有按拓扑顺序遍历 wire 边的工具函数（先搜 `src/topology` 或 `api/` 是否已有 wire 边序遍历/采样工具，或经 `BRepTools_WireExplorer` 对应的 L1/内核方法；若确实没有任何有序展开工具，先补一个内部有序 wire→ordered edges 辅助函数并释放遍历临时句柄）。仅作无序约束边输入的场合即使展开，也要保证每条边句柄方向合法，且调用方从 `wire` 展开时不重复添加同一条边（`isSame` 去重）。
+   - 元素为 `{ edge, supportFace, continuity }` 描述对象时：校验 `edge` 是 `Shape` 且为 edge/wire、`supportFace` 若提供必须是 face `Shape`；`continuity` 映射 `'G0'→0, 'G1'→1, 'G2'→2`，提供 `supportFace` 且未指定 `continuity` 时默认 `1`（G1），无 `supportFace` 且未指定时默认 `0`（G0）。若提供 `continuity:'G1'`/`'G2'` 却未给 `supportFace`，抛 `E_FILLSURFACE_SUPPORT_REQUIRED`（避免无支撑切向约束被内核忽略后误导 AI）。
+2. 边界数组传给 `getOcctKernel().fillSurface` 时，每个元素严格映射为内核 `FillSurfaceBoundary` 期望的形状（`{ edge: edgeHandle, support?: supportHandle, continuity: code }` 中的 `support` 键名按核实后的 types.d.ts 写）。
+3. `options` 透传与 `points` 处理：
+   - 数值型容差/阶数参数原样映射到 `FillSurfaceOptions` 对应字段（如 `tolerance3d` → `tolerance3d`），正数校验失败抛参数错。
+   - `points?: Vec3[]`：检查 occt-wasm `fillSurface` 内部对 `options.points` 的要求（`index.js:798-806` 直接作为 `options.points` 传给原生层——原生层接受点坐标对象还是点 handle 必须核对 `occt-wasm/dist/types.d.ts` 或实现源码；若原生层只接受内部控制点句柄/点几何结构，不要直接传裸数组导致 native 报错。若 `options.points` 需要的是 `Geom_Point` handle 数组，则在 faijs 侧用 `makePoint` 构造点句柄数组并在 `fillSurface` 返回后立即在 `finally` 中 `release`）。`anisotropy` 字段按内核布尔映射。
+4. 结果包装与句柄：返回 handle 用 `nonPlanarFace` 相同的包装路径（`solidToShape(kernel, resultHandle)` + `fromBrepFace`，或项目标准的 face 构造器，保证 `brepOf(face)` 与类型标记一致），返回结果类型 `Shape`（脚本面表现为面）。检查返回句柄非空且 `shapeType` 为 `'face'`，否则释放句柄并抛 `E_FILLSURFACE_FAILED`。调用方传入的 edge/supportFace 原句柄绝不释放。
+
+**明确不做**：不在 JSDoc 写 CQ `cap()`/`makeNSidedSurface` 别名示例；不自动把非闭合散边强行缝成面（边界不连通由内核失败如实抛错）；不接管 CQ 的 `constraints` 多形态解释器（CQ 适配层把 CQ 约束参数转换为上述 `boundary`/`options` 结构）。
+
+**验收测试**（新增 `packages/core/test/api/fill-surface.test.ts`）：
+- 4 条封闭边构成的空间非平面边界（如鞍形四点边界），不传支撑面 G0 填充：`isValid` 为 true、返回 Face、面积大于 0 且偏离初始平面。
+- 单 Wire 输入等价性：同一闭合 Wire 与展开后的 Edge[] 分别调用，生成面的面积接近（容差内）。
+- 带支撑面约束：在一个已有相邻曲面的边界边上用 `{ edge, supportFace }` 默认 G1 填充，生成面有效且在该边上的切向与支撑面接近（采样边中点两侧法向夹角小于给定角度阈值）。
+- `options` 覆盖：传 `{ degree: 2, pointsOnCurve: 15, iterations: 5, tolerance3d: 1e-4 }` 以及 `points: [[x,y,z]]`（若内核支持）调用覆盖，确保 L2 全参数在测试调用点出现。
+- 负向：空边界、非边/非线 Shape、`G1` 无 `supportFace` 分别抛对应 `FaijsError` 码。
+
+---
+
+### 4.4 F4：`fillet` / `chamfer` 接受显式边 Shape 并校验归属
+
+**目标与归属依据**：除 selector 字符串、拓扑引用 `EdgeTopoRef` 和已有 `Selection` 外，直接传入一条或多条边的 `Shape`（如 `solid` 子形状或几何查找得到的边）是通用 CAD 子形状引用方式，对 AI 编程尤其直观。
+
+**已核实现状与纠错**：
+- 现有 `edges` 已支持三类输入：selector 字符串、`EdgeTopoRef`（及数组）、`Selection`（`fillet.ts:86` 和 `chamfer.ts:64` 已有 `isSelection` 分支，旧稿遗漏了 `Selection`）。本项在其上**追加边 `Shape` 或边 `Shape[]`**，不破坏任何旧分支。
+- `chamfer` 的 `type` 实际取值是 **`'equal' | 'twoDistances' | 'distanceAngle'`**，参数字段是 `width`、`width1`、`width2`、`angle`（`chamfer.ts:94-117`），不要写成 `'distance'`/`length`。
+- `chamfer.ts:137-144` 已有现成的 `refFaceIndex(kernel, faceHandles, edge)`：按 `getSubShapes(solid, 'face')` 顺序查找内核参考面下标（注释标明复刻 occt-wasm 双层枚举规则）。`twoDistParams` 正是用它把 `width1` 映射到参考面。
+
+**契约扩展**：
+
+```ts
+// edges 元素新增 Edge Shape：
+type EdgeInputItem = string | EdgeTopoRef | Shape // 数字 ordinal（仅 allowOrdinals 通道）与 Selection 保持原有支持
+```
+
+**实现要点**：
+1. 参数断言（`assertFilletParams` / `assertChamferParams`）：
+   - 顶层 `edges` 若是 `isShape(edges)` 且为单个边 Shape，按单元素列表处理（顶层单个 `Shape` 与 `Shape[]` 都接受，最符合 AI 直觉）。
+   - 遍历列表项时，若 `isShape(item)` 为 true：用 L1/内核 shapeType 检查其类型必须是 `'edge'`，否则抛 `E_FILLET_BAD_EDGE_REF` / `E_CHAMFER_BAD_EDGE_REF`。若该项既不是 string、`EdgeTopoRef` 也不是 `Shape`，维持原错误。
+   - 空 `Shape[]` 数组仍走原空列表拒绝逻辑。
+2. 归属与复合体定位（在 `resolveFilletEdges` 及 `chamfer` 对应解析函数中）：
+   - 显式边 `Shape` 的句柄 `eh = brepOf(item)` 是**借用的，不释放**；直接 push 进 `edgeHandles` 数组（不经过 `EdgeTopoRef` 的 `resolveTopoRef`）。
+   - 校验该边确实属于目标 `solid`：若目标为 compound 且含多个子实体，先确认目标子实体（沿用现有 compound `partIndex` 解析逻辑），用 `getSubShapes(targetSolid, 'edge')` + `kernel.isSame` 检查 `eh` 是否在边集合中（查询完释放返回的临时子边句柄数组句柄）。不属于目标实体时抛明确错误码（如 `E_FILLET_EDGE_NOT_ON_SOLID` / `E_CHAMFER_EDGE_NOT_ON_SOLID`），避免把别的零件的边传给 fillet 内核。
+   - 去重沿用现有 `dedupeHandles`（内部用 `kernel.isSame`），保证重复传入同一 `Shape` 不会重复构造倒角边。
+3. `chamfer` `twoDistances` 参考面确定规则（无需新增 `refFace` 参数）：
+   - 对 `Shape` 直给的边，`twoDistParams` 所需的参考面用现有 `refFaceIndex` 计算（`faceHandles = getSubShapes(solid, 'face')` 后的 0 起下标，与 selector/EdgeTopoRef 路径保持完全一致的内核参考面约定）；另一条相邻面作为非参考面（通过遍历边相邻面排除 `refFaceIndex` 求得）。`width1` 对应 `refFaceIndex` 所在面，`width2` 对应另一面。
+   - 在 `chamfer` JSDoc 和防回归测试 `GOTCHA:` 注释中写明这条确定性规则，确保 AI 能预测 `width1`/`width2` 的方向；如果测试发现与 CQ 期望的 `width1` 参考面相反，应在 CQ 适配层交换 `width1`/`width2` 参数值，而不是在 faijs 改非对称参数语义。
+4. 类型与 L1/L2 覆盖：`fillet.ts` / `chamfer.ts` 的导出 TS 类型签名若收紧或扩宽了 `edges` 元素联合类型，检查 `packages/core/test-d/*.test-d.ts` 是否引用，必要时同步并保证 `npx tsc` type-tests 通过；JSDoc 的 `@param params.edges` 更新标准说明（不提兼容历史）。
+
+**明确不做**：不新增 `faces` 参数（按面选边由 CQ 适配层用现有 `edges`/`Selection` 查询边后传入）；不新增 `inner` 凹凸过滤参数（凹凸边已由几何角度 `β` 计算，调用方用选择器自选）；不改 `type` 字段名或 `'twoDistances'` 拼写。
+
+**验收测试**（新增 `packages/core/test/api/fillet-chamfer-explicit-edges.test.ts`）：
+- `fillet`：从箱体取一条边 Shape（或 4 条竖边 Shape[]），与用等价 selector 字符串分别调用 `cad.fillet`，体积与 bbox 在容差内一致。
+- `chamfer` `equal`、`distanceAngle`、`twoDistances` 分别传边 `Shape` 与 `EdgeTopoRef`/selector 做 parity；`twoDistances` 断言 `width1` 所在参考面与 selector 路径相同（破坏或交换 `width1`/`width2` 能测出差异，保证测试非空转）。
+- 混合输入与去重：同一数组中混传 selector、`EdgeTopoRef` 和 `Shape` 不重复倒角。
+- 错误分支：传 Face `Shape` 给 `edges` 抛 `E_*_BAD_EDGE_REF`；传另一个独立实体的边给 `solid` 抛 `E_*_EDGE_NOT_ON_SOLID`；空 `Shape[]` 抛错。
+
+---
+
+### 4.5 F5：`wireFromEdges` 顺序归整与 `heal` 容差透传（去掉 `removeDegenerateEdges`）
+
+**目标与归属依据**：从一组可能乱序/方向不一致的边构造 `Wire`、按容差桥接小缝隙，以及显式指定 ShapeFix 容差，都是 OCCT/FreeCAD 通用的线框与几何修复能力。至于“按什么策略串联 CQ 曲线生成的边”由参数控制，CQ 特定的策略组合在 CQ 侧调用。
+
+#### A. `wireFromEdges` 扩展
+
+**已核实现状**（`api/wire-from-edges.ts`）：
+- `WireFromEdgesOptions` 当前字段：`closed?: boolean`（默认 true）、`closure?: 'error' | 'snap' | 'none'`（默认 `'none'`）、`tolerance?: number`（默认 `1e-5`）。**没有 `'direct'` 这个 `closure` 值。**
+- 现有实现先对输入按顺序直接 `makeWireFromEdges(handles)`，失败时再按 `closure` 和 `tolerance` 做 `sew`/snap/heal 补救（`wire-from-edges.ts:43-72`）。
+
+**契约扩展**：
+
+```ts
+interface WireFromEdgesOptions {
+  closed?: boolean
+  closure?: 'error' | 'snap' | 'none'
+  tolerance?: number // 长度单位 mm，默认沿用现有 1e-5（不改为其它默认值）
+  order?: 'input' | 'chain' // 默认 'input'（行为与现状完全一致）；'chain' 按端点连通性串链
+  bridge?: boolean // 默认 false；仅 order:'chain' 时有意义，true 时允许在 tolerance 内补桥接边
+}
+```
+
+**实现要点**：
+1. `order: 'input'`（默认）保持原路径不变；`order` 非法值抛 `E_WIRE_FROM_EDGES_BAD_ORDER`。
+2. `order: 'chain'` 串链算法（不使用固定窗口数截断、不靠纯最近邻盲目跳点）：
+   - 提取每条输入边的起点/终点（用 L1/内核端点接口或既有 `edgeStart`/`edgeEnd` 工具，不临时发明浮点 `===` 字符串比较；端点距离 `≤ tolerance` 视为同一点）。
+   - 先从 `closed:true` 要求的首边出发或从输入第一条边出发构建链：在当前链尾端点附近搜索未使用的边端点；若有**唯一**候选在容差内连通，则接入（比较端点时允许翻转匹配方向，构造 Wire 时 `BRepBuilderAPI_MakeWire` 会处理边定向；若手动翻转边方向产生新句柄，必须释放旧临时句柄）。
+   - 若最近候选间隙 `> tolerance`：仅当 `bridge === true` 时，用句柄级 `makeLineEdge(prevEnd, nextStart)` 新建直线边加入链（加入后立即记录临时句柄到待释放列表）；若 `bridge === false` 且找不到连通边，抛 `E_WIRE_FROM_EDGES_DISCONNECTED`。
+   - 若当前链尾同时有两个及以上未使用候选与容差相近（分叉/歧义），抛 `E_WIRE_FROM_EDGES_AMBIGUOUS_CHAIN`（或优先选精确共享拓扑顶点的边，仍有并列再抛错），保证 U 形等紧凑几何不会贪心跳错边。
+   - 所有输入边都必须恰好入链一次；出现多环/多链或无法用完所有边时抛 `E_WIRE_FROM_EDGES_DISCONNECTED`，不悄悄丢弃边。`closed: true` 时最终首尾须闭合（距离 `≤ tolerance` 或直接拓扑闭合），再交现有 `closure`/`heal` 与 `makeWireFromEdges` 收尾。
+3. `bridge` 创建的临时直线边句柄在 `makeWireFromEdges` 消费完成后的 `finally` 中释放（MakeWire 会复制/引用拓扑子边，先确认项目内 `makeWireFromEdges` 释放惯例，与 `wire.ts` 中 `makeWireFromEdges` 对输入边句柄的处理保持一致）。原有的 `sew` 中间句柄泄漏（`wire-from-edges.ts:57-59`）顺手用 `try/finally` 修干净。
+4. JSDoc：标准签名 `wireFromEdges(edges: Shape[], options?: WireFromEdgesOptions): Shape`，示例演示一组逆序/乱序闭合边用 `{ order: 'chain' }` 组成 wire。
+
+#### B. `heal` / `healSolid` / `autoHeal` 的 `tolerance` 透传
+
+**已核实现状**：
+- `healBrep`（`healingFns.ts:123` 起）已按 solid/face/wire 分发到 `healSolidBrep`/`healFaceBrep`/`healWireBrep`（并非只处理实体），但它只用 `HEAL_PARAMS = { params: ['shape'] }` 解一个参数；`healSolidBrep` 的 `HEAL_SOLID_PARAMS` 也只有 `['solid']`。
+- `healSolidBrep` 调 L1 `kernel.healSolid(h)`（L1 `primitives.ts:614` 支持 `healSolid(shape, tolerance?)`）；`healFaceBrep`（`healingFns.ts:69`）与 `healWireBrep`（`healingFns.ts:82`）直调 `getOcctKernel().healFace(handle, 1e-6)` / `healWire(handle, 1e-6)` 把容差写死为 `1e-6`。
+- `healSolidBrep` 现有句柄泄漏：第 58 行 `!kernel.isValid(result)` 返回 `err(...)` 前未释放新建的 `result` 句柄；本项顺手补上。
+- `autoHealBrep`（`healingFns.ts:228-330`）已有 `AutoHealOptions`（含 `sewTolerance` 等），`setCurrent`（265-269 行）已示范了正确的中间句柄替换释放写法（`prev !== input && prev !== next` 时 release `prev`）；但 288 行 `getOcctKernel().healWire(wire, 1e-6)` 既硬编码 `1e-6` 又未释放返回的新 wire 句柄、也未把返回值接回后续流程——属现有实现瑕疵，最小修复仅透传容差并管好句柄（若发现接回逻辑复杂超出本项，保持原调用行为不变，只补 `tolerance` 参数传入与临时句柄 release，并在测试注明 `GOTCHA:`）。
+
+**契约扩展**：
+
+```ts
+// arg-spec 与类型同步：
+heal(shape: Shape, options?: { tolerance?: number }): Shape
+healSolid(solid: Shape, options?: { tolerance?: number }): Shape
+// AutoHealOptions 增加可选 tolerance?: number（默认 1e-6 保持既有数值）
+```
+
+**实现要点**：
+- `healingFns.ts` 中 `HEAL_PARAMS` 改为 `params: ['shape', 'options']`，`HEAL_SOLID_PARAMS` 改为 `params: ['solid', 'options']`；同步把内部 `healSolidBrep(current)` 在 `healBrep` 内的调用传入容差（避免内部再调时丢 options），`healFaceBrep`/`healWireBrep` 增加 `tolerance` 形参（默认 `1e-6`）替换硬编码。
+- 内部归一辅助 `resolveHealTolerance(options)`：`options` 允许 `undefined` 或 `{ tolerance?: number }`；若收到旧式数值 `number`（运行时兜底兼容，不写进 JSDoc）或非法负数/0/NaN，非有限或非正数抛参数校验错误；有效默认值为 `1e-6`（与当前硬编码值一致，保证默认输出不变）。
+- `arg-spec.ts` 中 `heal`、`healSolid` 条目的 `args` 与 `params` 同步加 `options`，`paramDims` 改为 `{ options: 'plain' }`（保持 `check-op-dims` 通过）；`autoHeal` 已有 `options` 参数，只需确认 `AutoHealOptions` 类型与 `schema`（若条目声明了 schema）同步。重跑 `gen-l3-surface.ts`、`gen-symbol-table.ts`。
+- `healSolidBrep` 在 `!kernel.isValid(result)` 等失败返回 `err` 前补 `if (result != null && result !== h) kernel.release(result)`。
+
+**明确不做**：不新增 `cad.removeDegenerateEdges`（与 `fixShape` 内核实现完全同源且无容差参数）；不在 `heal` 加含糊的 `all`/`maxIter` 选项；不把默认容差从现有值改掉。
+
+**验收测试**（新增 `packages/core/test/api/wire-chain-and-heal-tol.test.ts`）：
+- `wireFromEdges` `order: 'input'` 对已有顺序边行为不变（既有测试全绿）；乱序/反向混合边在 `{ order: 'chain' }` 下成功生成闭合 wire，`cad.fillSurface` 或 `nonPlanarFace` 可把它成面。
+- 小间隙（`0.5 * tolerance`）配 `{ order: 'chain', bridge: true, tolerance }` 成功闭链；同间隙 `bridge: false` 抛断链错误；多环输入抛多链错误；分叉歧义构型抛歧义错误。
+- `heal(s, { tolerance: 1e-4 })`、`healSolid(s, { tolerance: 1e-4 })`、`autoHeal(s, { tolerance: 1e-4 })` 正常返回且调用覆盖 `options.tolerance`；传 `{ tolerance: -1 }` 抛参数错误。
+- 跑 `node scripts/check-op-dims.mjs` 与相关 healing/wire 既有测试无回归。
+
+---
+
+### 4.6 F6：BREP 文本/二进制 IO 扩展现有 op（零新增脚本符号）
+
+**目标与归属依据**：OCCT BREP 原生格式的文本（ASCII BREP）与二进制序列化/反序列化是通用 BREP IO 能力（FreeCAD 等同样使用 `.brp`/BREP 序列化）。但参数别名名如 `exportBin`/`importBin` 是 CQ/brepjs 风格，不放进 `cad` 脚本面。
+
+**已核实现状与纠错**：
+- `exportBrep`（`api/export-brep.ts`）**已经是 `defineOp`**（第 62 行），`brep(solid)` 直接返回 `api.toBREP(...)` 字符串，并带 `hostGate('exportBrep', ['node'])` 与 `hostGate('exportBrep', ..., 'non-geometry')` 类导出包装（实现时保留现有门禁调用原样，不绕过）；`cad` 脚本符号表中已有 `exportBrep`。
+- `import_brep`（`api/import-brep.ts`）也是 `defineOp`，当前 `brep(data)` 只接受 `{ asset: string }` 并读取资产文本后 `fromBREP`；`cad` 脚本符号表中已有 `import_brep`，**没有 `importBrep` 或 `importBin`**。
+- `occt-wasm` 公开实例方法 `toBREPBinary(shape): Uint8Array` 与 `fromBREPBinary(bytes): ShapeHandle`（`dist/index.d.ts:164,417` 附近已核对存在）。
+
+**契约扩展（只扩这两个已存在的 op）**：
+
+```ts
+// 1) exportBrep：options 可选，默认行为完全不变
+exportBrep(solid: Shape, options?: { binary?: boolean }): string | Uint8Array
+// binary 缺省/false → 返回 ASCII BREP string（与现状一致）
+// binary: true → 返回 Uint8Array（toBREPBinary）
+
+// 2) import_brep：三种互斥输入形态（asset 为现有标准形态）
+import_brep(input: { asset: string } | { text: string } | { data: Uint8Array }): Shape
+```
+
+**实现要点**：
+1. `exportBrep`（手写 `defineOp`）：
+   - 参数签名改为 `brep(solid: Shape, options?: { binary?: boolean })`，把 `'options'` 加入 `argNames`（或在现有 `argNames` 尾部追加，保持第 1 位 `solid` 不变），按该手写 `defineOp` 现有结构同步 `argKeys: ['binary']` 与 `schema: { binary: 'boolean?' }`（参照 `shell.ts` 手写 `argKeys`/`schema` 的确切写法）。保留现有 `hostGate`（仅 `'node'`）与现有非 Shape 返回值门禁。
+   - `binary !== true` 走原 `toBREP` 逻辑返回 `string`；`binary === true` 调 `getOcctKernel().toBREPBinary(brepHandleOf(solid))` 返回 `Uint8Array`（或 L1 若已有 `toBREPBinary` 则走 L1，先核对 L1 `BrepEngineApi`；`engines` 门禁若现有 `exportBrep` 未显式声明或声明了特定引擎，保持其平台声明策略并跑引擎门禁测试）。
+   - `options.binary` 非 boolean 时抛参数校验错。
+2. `import_brep`（`api/import-brep.ts`）：
+   - `params` 从 `data`（现有入参变量名）读取对象：检查 `{ asset }`、`{ text }`、`{ data }` **三者必须恰好存在一个**；多于一个或一个都没有时抛 `E_BREP_IMPORT_INPUT`。
+   - `{ asset }` 分支完全走原有资产读取代码不变（沿用现有 `hostGate` 或资产端口读取方式）。
+   - `{ text }`：校验 `typeof text === 'string' && text.trim().length > 0`，调 `getOcctKernel().fromBREP(text)`（`fromBREP` 走原解析路径；若现有 asset 分支用的是 L1 `fromBrep` 或封装辅助，优先复用同一字符串解析辅助函数保证一致）。
+   - `{ data }`：校验 `data instanceof Uint8Array && data.byteLength > 0`，调 `getOcctKernel().fromBREPBinary(data)` 得到新 `BrepHandle`，再用 `solidToShape`（或现有 `import-brep` asset 分支把 handle 包成 `Shape` 的同一辅助函数）包装为 `Shape` 返回。若解析抛异常或返回空/无效 handle，转成带明确原因的错误返回，不泄露未包装句柄。
+   - `import_brep` 的 `argNames` 保持单参数名（例如 `'input'` 或现有名称，**不改动参数槽名以免破坏 `import_brep({ asset: ... })` 的 key-value 解析**——先读 `import-brep.ts` 的 `argNames`/`schema`/`resolveArgs` 具体键名：若其参数键名是 `source`/`data`/`input`，保持同名；调用形式 `cad.import_brep({ text: ... })` 要求脚本位置参数直接收 `{ text }` 对象，若现有 `defineOp` 用 `argKeys` 解构了第一位置参数对象，则必须同时允许 `{ text }`/`{ data }` 透传到 `brep` 函数。实现时对照 `shell.ts` 位置参数+options 与 `import-brep.ts` 单对象参数的实际 `resolveArgs` 行为写一条验证测试确认）。
+3. CQ 库内的 `exportBin`/`importBin` 只是 `faijs-cadquery` 包内部 TS 函数（不进 faijs）：
+   - `exportBin(s)` = `cad.exportBrep(s, { binary: true })`
+   - `importBin(bytes)` = `cad.import_brep({ data: bytes })`
+4. JSDoc 纪律：
+   - `exportBrep` 标准示例展示常用文本导出与二进制导出（两个不同合法能力的明确示例可以写，但不要写 `@deprecated` 或历史别名说明）。
+   - `import_brep` JSDoc 以 `{ asset }` 为主要示例，并用一句话说明支持 `{ text }`（内存中的 BREP 字符串）与 `{ data }`（BREP 二进制字节数组）输入形式——这三种是不同数据来源的并列正式形态，不是历史别名；JSDoc 中绝不提 CQ `exportBin`/`importBin` 名称。
+   - hostGate 保持 `'node'`：浏览器/worker 宿主如需内存 BREP 解析，作为独立宿主门禁议题另行提案，本方案不放宽。
+
+**明确不做**：不在 `cad` 新增 `exportBin`、`importBin`、`importBrep` 符号；不改成非 `defineOp` 的普通函数绕过门禁；不加 `name?: string` 之类 Workplane 标签位置参数（标签由 CQ Workplane 对象自己持有）。
+
+**验收测试**（扩展 `packages/core/test/api/import-export-brep.test.ts` 或新建测试）：
+- 往返：实体 `s` 分别走 `cad.exportBrep(s)` → `cad.import_brep({ text })` 和 `cad.exportBrep(s, { binary: true })` → `cad.import_brep({ data })`，导入结果与原实体 `isSameShape`（或体积、面数、bbox 完全一致且 `isValid` 为 true）。
+- 默认兼容：`import_brep({ asset: ... })` 既有 fixture 测试原样通过；`cad.exportBrep(s)` 默认返回 `string`。
+- API coverage L2：`options.binary` true/false/省略均覆盖。
+- 负向与宿主门禁：同时传 `{ text, data }`、空对象、空字符串、空 `Uint8Array`、`binary: 'yes'` 均抛明确错误；在非 node `hostEnv` 模拟下仍触发既有 hostGate 拒绝（spy 控制台）。
+
+---
+
+### 4.7 F7：`extrude` 受控支持 `both + upTo('next'|'last')` 与 taper 探针（不改 `draftPrism.paramDims`）
+
+**目标与归属依据**：对称双向拉伸到邻近面/最后面是常见 CAD 拉伸语义（SolidWorks/FreeCAD/CQ 均有双向到目标）。但仅开放规则清晰的目标类型；CQ `taper` 与 `LocOpe_DPrism` 的差异先探明，不凭猜测乱改参数维度或内核。
+
+**已核实现状与纠错**：
+- `extrude.ts:205` 拒绝 `both` 与 `upTo`/`backwardLength`/`through` 组合；`up-to.ts:250-285` 已实现 `'next'`/`'last'` 的面列表解析（沿光线相交面过滤，按距离排序）。
+- 上游 CQ `_extrude` 的 `both` 语义：数值距离时分别沿 `+eDir`、`-eDir` 各拉伸后 `fuse`（对称于基面）；`upToFace` 为 `'next'`（对应 CQ 枚举 index 0）或 `'last'`（index -1）时，`getFacesList` 分别在 `+eDir` 和 `-eDir` 方向收集目标面列表并各自取 `limitFace`/`limitFace2`；`both=True` 时若**任一方向**没有候选面会报错。且 CQ 对 `'next'` 有特殊处理：若轮廓中心在基体内部（`isInside`）且为加料拉伸，`upToFace` 从 0 递增为 1（即跳过起点所在的面、取真正穿出基体的下一面）。
+- **`draftPrism.paramDims` 旧稿依据错误，本方案不改 `paramDims`**：
+  - `paramDims` 是静态量纲检查元数据，不会把 `direction` 向量乘以标量缩放因子；且手写 `draftPrism` 没有 `argNames`/`slotMap`，位置参数当前也不进 `checkDim` 的位置参数检查。
+  - `direction` 的分量若模长代表挤出距离，本身就是长度量纲向量，把 `'length'` 改成 `'plain'` 反而会把它声明成无量纲。
+  - `draftPrismBrep` 在 `solid-offset/index.ts:86` 已有 `const a = angleRad ?? 0`，运行时本来就默认 0。
+  - 已安装的 `draftPrism` C++ 实现走的是 `BRepPrimAPI_MakePrism` 直线棱柱 + `BRepOffsetAPI_DraftAngle` 拔模（**不是 `MakeDraft`**，更不是 `LocOpe_DPrism`），且 C++ 把中性面放在 **bbox 中点**（`occt-wasm` `generated/kernel.cpp:2545-2556`），所以半高以上和以下的拔模角部行为与以底面为中性面的 CQ `taper` 不同。
+
+**`extrude` 契约扩展**：
+
+```ts
+// 允许的新组合：
+// 1) 数值长度 both：沿用现有 both:true + 数值 length（±|length| 对称，既有行为不动）
+// 2) upTo 为 'next' 或 'last' 时允许 both:true：
+cad.extrude(face, lengthOrVec, { upTo: 'next', both: true })
+cad.extrude(face, lengthOrVec, { upTo: 'last', both: true })
+// 仍拒绝：both + upTo(显式 Face 或 Face 选择器)（本轮不做，报明确参数错误）
+//         both + backwardUpTo / backwardLength / through（继续互斥）
+```
+
+**实现要点（`extrude` 双向到面）**：
+1. 参数门禁 `assertExtrudeOptions`：仅当 `both === true` 且 `upTo` 严格等于 `'next'` 或 `'last'`（字符串）时放行该组合；`both:true, upTo:<Face 或普通 selector 字符串>` 抛 `E_EXTRUDE_BAD_OPTIONS`（错误消息说明 `both` 当前只支持数值长度、`'next'` 或 `'last'`）。`both` 与 `backwardUpTo`/`backwardLength`/`through` 继续互斥。JSDoc 同步写明支持矩阵，不写含糊的“尽量支持”。
+2. 执行逻辑（在 `extrude` 的 `brep` 分支内部，句柄级操作）：
+   - 沿 `+normal` 方向用 `upTo` 现有解析辅助求 `+` 侧目标面（对 `'next'`：若起点轮廓中心位于基体内部则跳过第 1 个候选取下一面——需通过参数或内部调用选项把 `isInside` 判断传进去，仅作用于 `both` 分支或经探针确认对所有 `'next'` 都是正确预期；若为缩小改动面，只在 `both` 分支实现跳过逻辑并在 JSDoc 写明，避免改变已验收的单向 `'next'` 行为）。
+   - 若 `+` 侧找不到目标面：释放临时句柄并抛明确错误（如 `E_UPTO_NO_TARGET`），不静默退化为固定长度拉伸。
+   - 沿 `-normal` 方向用同一规则求 `-` 侧目标面；找不到同样抛错并释放已产生的临时句柄。
+   - 以输入 `face`（平面轮廓面）分别向两侧生成棱柱 `posSolid`、`negSolid`（复用 `up-to.ts` 内现有的面到目标面拉伸原语，保证与单向 `upTo` 相同的算法和高度计算），再句柄级 `fused = kernel.fuse(posSolid, negSolid)`。两侧共享基面，布尔 fuse 成一个实体；对 `fused` 结果可调用现有 `simplify`/`unifySameDomain`（仅当原 `extrude` 的 clean 默认策略如此，保持一致）并在 `finally` 释放 `posSolid`、`negSolid` 及中间句柄。
+   - 若 `extrude` 支持 `combine: 'cut'` 语境（作为切割工具的双向棱柱），确认返回的双向拉伸结果同样能被现有 `cut` 路径消费（不自动改 `combine` 语义）。
+3. 更新 `up-to.ts:261` 或 `extrude` 相关注释前先跑单向 `'next'` 探针：确认现有光线求交排序到底跳没跳过起点面，让注释和代码一致（不在注释里写未经测试断言的“现状”）。
+
+**taper 纯 faijs 组合探针（一次性探针，不进默认测试，也不改 `draftPrism`）**：
+- 在临时探针脚本中测试组合：`cad.extrude(baseFace, height)` 得直柱 → 选出侧面集合（用现有选择器或几何法向判定非顶底面）→ 调 `cad.draft(solid, angleRad, { neutralPlane: <底面 FaceRef/选择器>, faces: <侧面选择器> })`（以 `api/draft.ts` 当前真实参数名为准）。
+- 测量拔模后实体顶面尺寸是否等于 `bottom - 2*height*tan(angle)`（或按法向约定符号）、中性面（底面）轮廓是否保持不变。
+- 结论写入本方案后续验证记录或上游总计划：`cad.draft` 组合若满足 `LocOpe_DPrism` 对称拔模效果，则在 CQ 库内把 `taper` 实现为 `extrude + draft` 组合，**faijs 仍不需要改 `draftPrism`**；若该组合也不满足，再将 `LocOpe_DPrism` 保留在阻塞表并附最小复现。
+
+**明确不做**：不改 `draftPrism.paramDims` 的 `direction` 值；不加 `draftPrism` 多余默认参数改动；不开放语义含糊的 `both + 显式 Face`；不在 faijs 加 CQ `taper` 参数别名（除非 `extrude + draft` 探针证明足够，也是在 CQ 侧组合）。
+
+**验收测试**（扩展 `packages/core/test/api/extrude-up-to.test.ts`）：
+- `both: true, upTo: 'next'`：基体轮廓位于两平行目标面之间的实体上，向两侧各拉伸到最近穿出面，结果为一个连通 solid，bbox 上下边界分别等于两侧目标面坐标，`isValid` 为 true。
+- `both: true, upTo: 'last'`：正反向均到达各自方向最远处目标面，与分别单向拉伸再 fuse 的体积相等（容差内）。
+- 单向某侧无目标面（如孤立平面无 `-Z` 阻挡体）：抛明确错误码，不返回半侧拉伸结果。
+- `both + 显式 Face` 选择器、`both + backwardUpTo` 仍抛参数错误（回归断言）。
+- `draftPrism` 现有测试原样全绿（证明未改 `paramDims` 未引入回归）；taper 组合探针结论以一段测试代码形式留存（若探针结论为“组合可行”，将 `extrude + draft` 的对称拔模尺寸断言保留为正式测试）。
+
+---
+
+### 4.8 F8：`sweepRaw` Pappus 守卫对非等截面/非平面支撑模式正确跳过
+
+**目标与归属依据**：Pappus 体积校验只是 faijs 用来发现截面塌陷/朝向错误的内部保护性启发式，不应把合法的辅助脊柱扫掠或支撑面扫掠误判为 bug。属于现有 op 内部正确性修正，无 API 变更。
+
+**已核实现状**：
+- `api/sweep-advanced.ts:161` 当前为 `const guard = !(opts?.law !== undefined && opts.law !== 'none')`，即**已经**跳过了 `law` 非 `'none'` 的情形；但 `orientation: 'auxiliary'`、`auxSpine` 引导线、`support` 支撑面模式下，截面沿引导线缩放或随支撑面倾转，体积不再满足简单 `截面积 × 脊柱弧长` 公式（代码第 199–205 行对每个环分别计算 `areaOfProfileWire * spineLen` 并比对体积相对偏差）。
+- `SweepOrientation` 取值为 `'fixed' | 'frenet' | 'fixedUp' | 'auxiliary'`（`sweep-advanced.ts:56`），JSDoc 注明 `orientation` 默认走内核缺省；`coreSweep` 会根据选项决定走 `sweepPipeShell` 还是 `sweepFull`（需保证修正守卫不影响正常固定截面模式的塌陷检测）。
+
+**实现要点**：
+1. 把第 161 行守卫条件精确改为（逻辑等价于“仅普通等截面扫掠启用 Pappus 守卫”）：
+
+   ```ts
+   const guard =
+     (opts?.law === undefined || opts.law === 'none') &&
+     opts?.orientation !== 'auxiliary' &&
+     opts?.auxSpine === undefined &&
+     opts?.support === undefined
+   ```
+
+   **严禁**写成 `opts.law !== undefined` 而漏掉 `opts.law !== 'none'`（否则显式传 `law: 'none'` 会误跳过守卫）。
+2. 核查 `coreSweep` 实际执行分支：如果调用方传了 `auxSpine`/`support` 但由于选项组合实际落入了不走对应模式的 `sweepPipeShell` 分支，守卫应依据**实际生效的扫掠模式**或 `coreSweep` 暴露的模式判定，而不是只看 `opts` 原字段（实现时加一个小型纯函数 `shouldApplyPappusGuard(opts, resolvedMode)` 便于单测）。
+3. 关于 `'fixed'`/`'fixedUp'` 在弯曲脊柱上是否满足 `A×L`：用一段圆弧脊柱（非直线的 G1 圆弧）+ 小矩形截面做一次性探针测试 `coreSweep` 实际体积与 `A*L` 的偏差。若偏差同样大（例如截面未垂直于切线导致斜截体积偏差），把实际触发非 Pappus 几何的 `'fixed'`/`'fixedUp'` 条件一并纳入守卫跳过条件并在注释写明原因；若偏差很小（截面仍垂直脊柱），保持守卫不动。用探针数据决定，不凭模式名字猜测。
+4. 更新 `sweepRaw` 内部注释：说明守卫只对“截面面积沿脊柱近似不变的等截面扫掠”成立；`law !== 'none'`、`auxiliary`/`auxSpine`、`support`（以及探针证实必要的固定朝向弯曲脊柱模式）不应用该体积恒等式拦截。
+
+**明确不做**：不加 CQ 专用参数；不放宽非 Pappus 模式下对 `sweep` 自身返回空句柄/非有效 BREP 的既有错误检查；Pappus 守卫失败原有的错误码与提示保持不变。
+
+**验收测试**（扩展 `packages/core/test/api/sweep-raw.test.ts` 或新建 `sweep-pappus-guard.test.ts`）：
+- 正向：用 90° 圆弧脊柱配 `auxSpine` 或 `orientation: 'auxiliary'`（截面在辅助脊柱模式下可合法缩放）构造一组体积明显偏离 `A*L` 但能正常扫掠的实例，断言 `sweepRaw` 成功返回有效实体、不抛 Pappus 错误。
+- `support` 支撑面模式实例：断言不再被 Pappus 启发式误杀。
+- 回归：普通直柱/简单圆管（无 law、无 auxSpine、无 support）的 Pappus 计算路径仍工作；`law: 'none'` 显式传入时守卫仍开启（可构造一个真实触发塌陷的斜接/变换截面用例验证仍报错，确认没有误关守卫）。
+- `law: 'linear'` 带 `lawLength` 继续正常工作。
+
+---
+
+### 4.9 F9：`unifySameDomain` 支持 `kinds: 'all'`（不新增 `clean`）
+
+**目标与归属依据**：按面/边同域合并时允许一次性合并所有曲面类型，是通用拓扑清理需求。至于合并哪些类型的策略选择通过现有 `kinds` 参数表达，不为 CQ 单独造 `clean` op。
+
+**已核实现状与事实校正**：
+- `api/feature-repair.ts:199-228`：`kinds` 默认 `['plane']`；`allowed` 集合只有 `['plane','cylinder','cone','sphere','torus','bspline']`（第 202 行）；先 `kernel.unifySameDomain(solid)` 做无差别合并，再用 `faceTypeCounts`（第 169–176 行，`String(kernel.surfaceType(f)).toLowerCase()`）统计合并前后各曲面类型面数，若不在 `kinds` 白名单中的类型面数变了就报 `E_UNIFY_INVALID`（或 `onInvalid: 'fallback'` 时释放 unified 并返回原输入）。
+- **底层事实**：`kernel.simplify` 与 `kernel.unifySameDomain` 在 `occt-wasm` 5.28.0 的 C++ 实现里**调用的是同一个 `ShapeUpgrade_UnifySameDomain`**（`kernel.cpp:2383-2385` 与 `unifySameDomain` 内部同源），两者在 faijs 的差别只在 op 包装层：`simplify`（`healingFns.ts#simplifyBrep`）直接返回 `kernel.simplify` 结果、不做曲面类型计数守卫；`unifySameDomain` 额外包了 `kinds` 类型白名单守卫、`validate` 和 `onInvalid`。旧稿把 `simplify` 描述成另一种 relaxed `ShapeUpgrade` 变体不准确，应改正。
+
+**契约扩展**：
+
+```ts
+interface UnifySameDomainOptions {
+  kinds?: Array<'plane' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'bspline' | 'bezier' | 'offset' | 'other'> | 'all'
+  validate?: boolean
+  onInvalid?: 'throw' | 'fallback'
+}
+// kinds 默认仍为 ['plane']（与现状完全一致）
+// 支持 kinds: 'all'（字符串形式），以及把完整类型列表数组传给 kinds 两种写法
+```
+
+**实现要点**：
+1. 类型校验：若 `kinds === 'all'`，`isAll = true`；若 `Array.isArray(kinds)`，每个元素必须在扩展后的 `allowed` 集合内（加入 `'bezier'`、`'offset'`、`'other'`，这些字符串与 `kernel.surfaceType` 转小写后的可能输出对齐——先核对内核 `surfaceType` 对 Bezier/Offset/Other 的实际返回字符串拼写并补入测试覆盖）；其他值（如 `kinds: 'planes'` 或数字）抛 `E_UNIFY_BAD_KIND`。
+2. 守卫循环调整：
+   - `kinds === 'all'` 时直接跳过 `for (const [type, n] of before)` 的类型面数变化检查（`violation` 保持 `undefined`），不做任何枚举遗漏限制。
+   - `kinds` 为数组时保持现有白名单逻辑不变（默认 `['plane']` 不会意外合并圆柱面，否则返回 `onInvalid` 指定行为）。
+   - `validate` 与 `onInvalid` 逻辑保持原样；`unified` 被释放后返回原 `input` 的 fallback 分支不释放 `input`；`faceTypeCounts` 中 `getSubShapes` 的子面句柄在统计后补释放（修掉现有循环未 release 的小泄漏）。
+3. JSDoc：更新 `@param params.kinds` 标准说明（列出可用曲面类型及 `'all'`），给一个用 `kinds: 'all'` 合并完整同域面的 `@example`；不把 `clean` 写进 JSDoc。
+
+**明确不做**：不把 `cad.clean` 加进 `cad` 或符号表；不把 `kinds` 默认值从 `['plane']` 改成 `'all'`（避免破坏现有行为）；不删 `simplify` op（它已经在脚本面，CQ `cleanShapes` 直接调它即可）。
+
+**验收测试**（扩展 `packages/core/test/api/feature-repair.test.ts`）：
+- 在同时含可合并平面碎片与圆柱面碎片（被分割线切开的圆柱）的实体上：`kinds: 'all'` 合并后两类同域碎片都减少且 `isValid`；对比 `kinds: ['plane']` 在默认 `onInvalid:'throw'` 下因圆柱面数变化触发 `E_UNIFY_INVALID`（spy 控制台），证明 `'all'` 与默认数组确实不同。
+- `kinds: ['plane', 'cylinder']` 正常合并且通过白名单检查；非法 `kinds: 'bad'` 或 `kinds: ['bogus']` 抛 `E_UNIFY_BAD_KIND`。
+- `onInvalid: 'fallback'` 在默认数组触发违例时返回原输入实体且句柄无泄漏。
+- CQ 侧对照测试（在 `faijs-cadquery` 仓库）：`cleanShapes` 改调 `cad.simplify` 或 `cad.unifySameDomain(s, { kinds: 'all' })` 后与基准几何 parity 达标（不在 faijs 仓改 CQ 测试文件）。
+
+---
+
+### 4.10 F10：`sewAndSolidify` 实体定向/有效性条件修复
+
+**目标与归属依据**：用缝合后的闭合壳体生成有效且正体积定向的实体是通用 BREP 能力，不是 CQ 私有概念。但前提是先用最小复现确认是 faijs 包装缺失 `ShapeFix_Solid` 还是特定退化输入本身的问题。
+
+**已核实现状**：
+- `occt-wasm` C++ `sewAndSolidify`（`generated/kernel.cpp:3630-3650`）：`BRepBuilderAPI_Sewing` 后仅当 `sewn.ShapeType() == TopAbs_SHELL` 时才 `BRepBuilderAPI_MakeSolid` 并 `Build()`，**不做壳定向修正（不调 `ShapeFix_Solid`）**；若 `sewn` 返回的是包含单个壳的 `TopAbs_COMPOUND`（OCCT Sewing 常见行为），甚至不会进入 `MakeSolid` 分支而直接返回壳/Compound。
+- faijs 包装在 `api/feature-repair.ts`（`sewAndSolidify` op，使用 `adopt` 管理结果）。L1 `BrepEngineApi` 已有 `healSolid(shape, tolerance?)`（`ShapeFix_Solid`）与 `fixShape(shape)`（`ShapeFix_Shape`）。
+
+**实施前置最小探针（先于写修复代码）**：
+- 构造一个已知 `isValid` 或可通过 `MakeSolid` 成体的闭合多面壳，包含导致凹面朝向翻转/reflex 顶点的面组合，检查 `sewAndSolidify` 直接返回值的：
+  1) `shapeType` 是否为 `'solid'`；
+  2) 体积是否为正、`isValid` 是否为 true；
+  3) 每块面外法向是否指向实体外部（抽 3–5 个面中心外偏 `1e-3` 与内偏 `1e-3` 点用 `isInside` 或点分类测试判断内外方向）。
+
+**实现要点（按探针结果二选一，不盲目全量修）**：
+1. 若直接产物 `shapeType !== 'solid'` 但内部含唯一闭合 Shell：在 faijs `sewAndSolidify` 的 `brep` 实现内先用现有拓扑转换/提取壳句柄，经 L1 或内核构造 Solid 句柄（保持中立 op 语义：若 `sewAndSolidify` 声明 `engines: ['occt']` 则调 OCCT L1 能力；若为中立 op 则同步 L1 契约），再进入下一步有效性检查。
+2. 对已经是 `solid` 的产物：
+   - 若 `!kernel.isValid(h)` 或实体体积为负（符号反向）：调用 L1 `kernel.healSolid(h, tolerance)`（`ShapeFix_Solid` 负责定向和 Solid 级修复）修正；若 `healSolid` 返回的是**新句柄**，在 `try/finally` 中释放被替换的旧临时结果句柄（输入原壳句柄是借用的不释放）；若返回原句柄则不重复释放。
+   - **不要对所有本来 `isValid` 且体积为正的实体无脑串 `fixShape`/`healSolid`**：全量 ShapeFix 可能重排边/拆分面导致 `roleTable`/拓扑映射改变。正常路径保持零额外修复，结果句柄仍走现有 `adopt` 与命名登记。
+3. 若探针证明问题来自 `sew` 本身未闭合（而非定向）：如实把结论归入 `sew`/输入质量前置条件，不在 `sewAndSolidify` 里用不断加大容差掩盖；可在 JSDoc 写明 `tolerance` 是缝合容差，非自动几何再造。
+
+**明确不做**：不在 `sewAndSolidify` 外再套一个新的 CQ 组合 op；不改变默认缝合容差；不吞掉修复后仍无效的错误（修复后仍无效则返回明确 `err`/错误码并释放临时句柄）。
+
+**验收测试**（扩展 `packages/core/test/api/feature-repair.test.ts` 或独立 `sew-solidify-orientation.test.ts`）：
+- 最小复现的翻转壳输入：修复后 `sewAndSolidify` 返回 `solid`，`isValid` 为 true，体积为正，外法向抽样全部指向外部。
+- 正常盒子壳体输入：面数、体积与输入完全一致（证明正常路径未被全量 ShapeFix 改写拓扑）。
+- 不可成体的开口壳（非闭合壳）：不产出伪 solid，按既有错误路径抛明确错误。
+
+---
+
+### 4.11 F11：`evolution` 字段覆盖补齐（先探针后改，不虚标精确映射）
+
+**目标与归属依据**：faijs 统一持有权威拓扑演化（`evolution`/`faceEvolution`/`roleTable`），上层应用不得自造拓扑映射。补齐 `imprint` 与部分 `edges` 的 `generated` 映射属通用内部数据契约完善，不涉及 AI 脚本面签名变化。
+
+**已核实现状**：
+- 主要映射集中在 `packages/core/src/brep/face-evolution.ts`（含 `shellWithHashEvolution`、`decodeEvolution`、`fuseAll` 演化、extrude/draft/fillet 等演化），另有 `topology/evolution.ts`、`api/internal/brep-history.ts`。
+- 上游测试报告缺口集中在：`imprint` 演化字段部分类型缺失、若干历史算子的 `edges.generated` 映射为空或未填充（详细条目编号由上游总计划对应清单维护，实施前按清单逐项核对当前 HEAD 是否仍存在，已落地的不要重复改）。
+
+**实施要点**：
+1. **前置核对**：读取上游总计划的 evolution 明细与当前 HEAD 对应测试，把剩余真正未覆盖的字段列成表（算子名 × 期望 `evolution` 字段 × 当前实际返回 × 失败最小脚本），避免按已过期清单重复施工。
+2. 只使用 OCCT 内核已有 `BRepAlgoAPI`/`BRepPrimAPI` history（`Generated`/`Modified`/`IsDeleted`）或 faijs 已有的 `recordBrepHistory`/`faceEvolution` 机制补齐真实来源的映射：
+   - 若 `edges.generated` 可从内核已有 `Generated` 历史直接解码（或从已构造的面-边拓扑包含关系按确定规则派生且无歧义），按现有 `decodeHashEvolution` 的规范实现。
+   - 若某类边在 OCCT 中没有直接 `Generated` 报告（例如某些缝合/布尔边界由多段交线合成），只能给出有明确依据的近似映射并标记非 `exact` 置信度，或如实说明不支持原因；**严禁把 `modified` 填进 `generated` 或伪造全量一对一映射冒充 `exact`**（用户与上游红线：拓扑必须来自 faijs 且真实）。
+3. 共享函数（如 `extrudeWithHistory`、fuse 映射）改动面较大，优先在局部缺口函数内补齐，控制对既有 `roleTable`/命名回归的影响面。
+
+**验收测试**（放入对应 `packages/core/test/topology/*evolution*.test.ts`）：
+- 对清单中的每个缺口算子各写一条确定性测试（`beforeAll` 内 `await initOcctWasm()`，两次独立运行结果一致）：断言补齐后的 `evolution` 字段非空/映射目标句柄均属于输出实体、与 `roleTable` 一致，且不污染无关字段。
+- 跑既有拓扑/命名/角色矩阵测试无回归。
+
+---
+
+### 4.12 F12：楔形台体 `wedgeFrustum`——**移出 faijs，CQ 库内组合实现**
+
+**明确结论**：**faijs 零改动，不新增 `wedgeFrustum`、`wedgeBlock` 或任何 wedge 类新 op。**
+
+理由（与用户原则一致）：
+- `occt-wasm` 5.28.0 没有公开 `makeWedge` 方法；faijs 现有的 `cad.wedge` 是三角楔原语，与四棱台楔块不同。
+- 四棱台楔块用两个矩形截面 Wire 做 ruled `loft` 即可构造；CQ 库内现有的 `wedge` 实现（`faijs-cadquery/src/workplane.ts` 约 1935–2018 行）本来就已经是用矩形 Wire + `loft` 构造并通过了几何 parity 的，根本不需要 faijs 再暴露一层 7 个位置参数的专用原语。
+- `loft` 配合 `rect`/线框构造器已是 `cad` 正式能力，AI 在 faijs 脚本中也能直接用现有多截面放样表达。
+
+CQ 库侧要求（不在 faijs 仓执行，仅作归属交代）：
+- CQ `wedge(dx, dy, dz, xmin, zmin, xmax, zmax)` 参数换算为底面/顶面两个矩形四个角点坐标（坐标系与基面原点、`centered` 参数约定一致），调用现有 `cad.loft`（传 `ruled: true` 或 CQ 侧对应的现有 ruled 放样入口）生成实体。
+- 保留退化到尖点的特殊情况处理（若顶面矩形退化为线段/点，沿用 CQ 侧已有的 `loftWithVertices` 或分段 loft 兼容逻辑，不为退化边界在 faijs 新增原语）。
+- 验收：在 `faijs-cadquery` 仓跑 CQ `wedge` 既有 parity 用例（含普通四棱台与偏置顶面），不依赖 faijs 新版本。
+
+---
+
+### 4.13 F13：`faceOn` 多面/compound 展开——**移出 faijs，CQ 适配层预展开**
+
+**明确结论**：**faijs 零改动，不修改 `packages/core/src/api/wire-on.ts`。**
+
+理由：
+- `faceOnBrep`（`wire-on.ts:210-235`）的 `faces` 参数**本身就已支持 `Shape | Shape[]`**（内部 `asList` 处理单值或数组，返回 1 个映射面时返回 Face、多个时返回 Compound），所以数组输入支持已经落地。
+- 对 `faces` 传 Compound 时自动展开为多个面再逐个 UV 映射，本质上只是入参预处理循环；CQ 库当前的 `faceOn` 入口本来就在调 faijs 前先展开所有 face（上游总计划归属表亦确认“入口先展开所有 face，再调 faijsFaceOn”）。为这点便利去改 `wire-on.ts` 属于不必要扩大 faijs 面。
+- `faceOn` 的已知阻塞是**精确 UV p-curve 投影（`GeomAPI_ProjectPointOnSurf`）**，多面展开并不能解决该精度阻塞，不应把两件事混在一起给 AI 造成“已支持精确投影”的错觉。
+
+CQ 库侧要求（归属交代）：
+- CQ `faceOn` 适配层在调 `cad.faceOn(host, faces)` 前统一把 `faces` 中的 Compound/Shell 用现有 `cad` 子形状查询或 CQ 自身 face 列表展开成平面目标 `Face` 数组，再传入现有 `faceOn`。
+- JSDoc/文档层面若用户直接调 `cad.faceOn`，faijs 现有说明保持不变；精确 p-curve 缺口继续列在阻塞表中。
+
+---
+
+### 4.14 F14：`PointInPlane` 约束异常——先最小复现归因，确认 faijs 侧 bug 再修
+
+**目标与归属**：装配约束求解的通用几何计算若在 faijs 侧出错，属于 faijs 内部 bug 修复；若只是 CQ 适配层把构造几何坐标/法向方向传错，则在 CQ 侧修参数转换。**不新增任何脚本 API、不改脚本签名。**
+
+**实施要点**：
+1. 在最小可复现脚本中用 faijs 原生构造直接摆一个已知几何关系的平面与点（例如底面为 XY 平面、z = 5 的点），调用 faijs 求解器对应的 PointInPlane 约束入口（不经 CQ `Constraint` 类包装）跑求解。
+2. 判据：
+   - 若 faijs 原生最小复现得到正确解（点落在平面上、残差 `≈ 0`、无异常），则问题在 CQ 适配层对 Plane 原点/法向或 `param` 偏移方向的转换——记录结论交 CQ 侧修复，**本方案 faijs 代码零改动**。
+   - 若 faijs 原生最小复现也报错、发散或把点放到错误一侧：定位到 `packages/core` 内具体约束残差计算或雅可比求解位置（先出全局候选点清单：坐标系定义、法向符号、offset 量纲、约束权重/残差雅可比符号，再单点定位，遵守 AGENTS 禁止钻牛角尖规则），做最小修复并补回归测试。
+3. 遵循根规则：长任务或累计改动先 commit 再修该 bug（若发生在实施中段），修复代码单独 commit。
+
+**验收测试**：只有确认 faijs 侧有 bug 时才新增 `packages/core/test/sketch/point-in-plane-regression.test.ts`（文件名按实际求解器所在目录放），测试点距平面距离 `< 1e-7`，且不新增 `.skip`。
+
+---
+
+### 4.15 F15：loft 带孔与 `cutThruAll` 组合——仅做探针归因，CQ 组合不进 faijs
+
+**目标与归属**：
+- `cutThruAll` 是 CQ Workplane 的“双向穿透切割”便利方法，其它 CAD 脚本面可以直接 `cut` 或由 `extrude` 双向完成后布尔减。这类组合**在 CQ 库内用现有 `cad.extrude` / `cad.cut` 组合**，faijs 不新增 `cutThruAll` op。
+- 如果 CQ 在组合 `loft`（带内孔轮廓）或 `cut` 时触发了几何错误或布尔失败，先用 faijs 原生最小脚本复现，确认是 faijs `loft`/`cut` 的 bug 还是 CQ 传参/线框方向问题。
+
+**实施要点**：
+1. 复现 A（带孔 `loft`）：在 faijs 脚本面直接用现有的带孔截面表达（若 `loft` 当前接受外环 + 内环 wire 列表或截面 Face 列表，按其现有签名构造两组外方内圆截面），检查生成实体体积是否为 `(A外 - A内) × 高度`（或按 taper 线性缩放）、孔道是否贯通。
+2. 复现 B（`cutThruAll` 组合）：用 `cad.extrude` 在 `both: true` 下按足以穿透的最大厚度（或双向 `upTo:'last'`）生成切割工具，再 `cad.cut(base, tool)`，检查目标孔贯穿且基体外部残留正确。
+3. 归因分支：
+   - 若 faijs 原生复现正常：把对应调用配方写进给 CQ 侧的结论说明，由 CQ 适配层采用该组合；faijs 代码不改。
+   - 若证实 faijs `loft`/`cut` 内部 bug：只针对复现点做最小修复，不扩张新 API；保留回归测试。
+4. 测试卫生：探针脚本一次性运行确认；若某场景属于当前内核客观限制短期不修，**不新增未登记的 `.skip`**（把探针结论记录进 `docs/analysis/` 或上游台账，正式测试只写当前确定可通过的断言）。
+
+---
 
 ## 5. 开发波次与提交顺序
 
-建议按“解除 CQ 本地分支最多、风险最低”排序，每项独立提交代码+测试+文档（遵循仓库规则）：
+每个波次内部先写失败测试（对行为扩展而言），实现通过后立即跑目标测试、受影响邻接测试与静态门禁，全绿后才提交并推送。严禁通过跑 CI 找 bug。
 
-1. **Wave 1（P0 主链路）**：F6（BREP IO 无新几何风险）→ F1（twistExtrude）→ F2（shell/offset）→ F3（fillSurface）。
-2. **Wave 2（P0/P1 特征补齐）**：F4（显式边 fillet/chamfer）→ F5（wire 串链 + heal 容差 + removeDegenerateEdges）→ F7（extrude both/next + draftPrism）→ F8（sweepRaw 守卫）。
-3. **Wave 3（清理与演化）**：F9（unifySameDomain/clean）→ F10（sewAndSolidify 定向）→ F11（evolution 覆盖）。
-4. **Wave 4（探针与可选项）**：F14（PointInPlane）、F15（loft/cutThruAll）先探针后决定；F12/F13 按产品是否要求完全委托再实施。
+**每波次通用前置与验证命令**（在 faijs 仓根执行）：
+```bash
+git pull --rebase gitcode main
+# 1. 先跑本波次新增/修改的测试文件（vitest 路径按实际包目录执行）
+npx vitest run <本波次测试文件...>
+# 2. 单独跑邻接受影响测试（shell/role/naming、fillet/chamfer、healing/wire、export/import、extrude/up-to、sweep、feature-repair）
+# 3. 静态门禁
+node scripts/check-op-dims.mjs
+node scripts/check-lockstep.mjs
+npm run lint
+npm run typecheck
+# 4. 文档与 API 覆盖
+npm run doc-sync
+npx tsx scripts/check-api-test-coverage.ts --package=packages/core
+```
 
-每项完成标准：
+提交纪律：
+- 每个 F 项或每个独立可验证小组单独成 commit（英文 conventional commits，如 `feat(api): add fillSurface op with full MakeFilling options`、`feat(api): support joinType and outward in shell`）。
+- 代码与对应 JSDoc/生成物/文档更新在同一 commit，不单开 docs commit；生成文件只由脚本产出。
+- 推送：`git pull --rebase gitcode main` 后推送 gitcode 与 github（`git push gitcode main && git push github main`），并查看 github 远端 CI 状态；远端 CI 失败先拉取失败测试名在本地复现修复，不在本地重跑全量 CI 找 bug。
 
-- 先写目标失败用例，再实现；只跑本项相关 vitest + 可能受影响的模块测试；全部通过后才跑静态门禁（`npm run lint` 相关、`npm run typecheck` / 指定 tsc、`npm run doc-sync`、必要时 `node scripts/ci.mjs --profile=pr-fast`，不盲跑全量 CI）。
-- 新/改公开 API 同步 `test-d`、类型生成与 `docs/ops-api-inventory`；生成文件只经脚本重建。
-- 提交信息英文 conventional commits（如 `feat(core): add cad.fillSurface op wrapping occt fillSurface`）；文档与对应代码同次提交；推送同时推 gitcode 与 github（按仓库远端配置）。
-- 每项完成后，在 `../faijs-cadquery` 对应本地分支补委托迁移与 parity 用例（另案 PR/提交；本轮只输出 faijs 侧计划与实现前提）。
-
-## 6. 验收总览（对应 CQ 剩余标签/测试）
-
-完成上述 P0/P1 后，以下 CQ 本地路径应可移除本地实现并走 `cad.*`（迁移完成后由 CQ 侧验证）：
-
-- `twistExtrude`（负角度、内孔）→ F1
-- `shell` / `hollow`（`intersection`、正厚度向外、无待删面）→ F2
-- `cap` / `Face.makeNSidedSurface` / `interpPlate` 封口部分 → F3（`interpPlate` 若有 `thicken` joinType 需求仍需等阻塞清单 O-8）
-- `fillet` / `chamfer` 的 faceSel 派生边 → F4
-- `planarCap`、`clean` 收尾 → F5（配合 F9）
-- `exportBrep` / `importBrep` / `exportBin` / `importBin` → F6
-- `extrude` both+upTo、`next` 相关 → F7（`taper` / `BRepFeat_MakeDPrism` 仍阻塞）
-- `sweep` 非 Pappus 模式的误报消除 → F8（多截面/auxSpine CE 等仍阻塞 O-1/O-2）
-- `cleanShapes` 可直接使用 `cad.simplify`；`clean` 无 L1 回退 → F9
-- `testClosedShell__s3` → F10
-- `history:images`（2 条）、`op:history-subshape`（3 条）→ F11
-- 可选：`wedge`、`faceOn` 多面展开、PointInPlane、loft 探针。
-
-faijs 侧验收命令（每项合并前至少执行）：
-
-- 相关 vitest：`npx vitest run <受影响测试文件>`（在 `packages/core` 或根目录按现有脚本）。
-- 类型检查：`npx tsc --noEmit -p packages/core/tsconfig.json` 及公开类型测试对应 job。
-- 静态：`npm run lint`（或 `node scripts/lint-all.mjs` 相关）、`npm run doc-sync`、按需 `node scripts/gen-type-tests.mjs --check`。
-- 全部受影响测试通过后再跑 `node scripts/ci.mjs --profile=pr-fast`；不通过时只重跑失败测试并定位，不重复盲跑全量 CI。
-
-## 7. 阻塞清单：需要修改/升级 occt-wasm 才能实现（本轮不做）
-
-以下项不在本计划实施范围；后续 occt-wasm 提供能力或发布新版本后，再按“薄包装 + faijs op”方式补：
-
-| 项目 | 需要的 occt-wasm 能力/状态（当前 5.28.0 现状） | 后续 faijs 侧工作 |
+| 波次 | 包含项 | 波次退出条件 |
 |---|---|---|
-| 多截面扫掠（`cad.sweepSections` / CQ `multisection`） | 需 `MakePipeShell` 多 `Add` 的纯原语；5.28.0 无 | 新增 faijs op（组合端面 fillSurface 等） |
-| `auxSpine` 的 `CurvilinearEquivalence` / guide contact 精确语义 | 已有辅助线 sweep 参数，但 CQ 的 CE/接触语义仍需参数映射/内核核对（O-2） | 待内核确认后补 faijs 选项 |
-| `cad.project`（法向/柱面投影） | `BRepAlgo_NormalProjection`、`BRepProj_Projection` 未绑定（5.28.0 无） | 新增 op（含外/内环建面） |
-| `cad.remove` / `splitShapeBy/replaceFacesOnSolid` 的 ReShape 替换 | `BRepTools_ReShape` 未绑定（5.28.0 无） | 新增 op 包装（纯收集/替换） |
-| `extrude` 的 `taper`（普通与 until-face） | `LocOpe_DPrism`（O-5）与 `BRepFeat_MakeDPrism`（O-5b）未绑定；5.28.0 的 `draftPrism` 走 `BRepOffsetAPI_MakeDraft`，不等价 | occt-wasm 绑定后，faijs 在 `extrude` taper 分支显式路由并保留 `draftPrism` 旧语义 |
-| `approximateCurve` 的 degree/smoothing 选项、`approximateSurface` | `GeomAPI_PointsToBSpline` / `PointsToBSplineSurface` 完整参数未绑定（现有 `approximatePoints(points, tolerance)` 只有容差） | 内核扩参后 faijs 扩展第三参/新增 op |
-| `faceOn`/`wireOn`/`edgeOn` 的任意曲面 UV 2D 曲线（`Geom2dAPI_Interpolate`） | 5.28.0 仅有 3D 点投影的 `edgeOnSurface`/`wireOnSurface`，无 `interpolateUVCurveOnSurface` | occt-wasm O-7 后替换 faijs 近似路径；F13 只做输入展开 |
-| `cad.thicken` 的 `joinType`（CQ `interpPlate` 需要） | 5.28.0 `thickenWithHistory` 只有 thickness/tolerance，无 joinType；`shellWithHistory`/`offsetWithHistory` 有 joinType | 内核给 `thickenWithHistory` 加 joinType 后仅扩 faijs 参数/透传 |
-| `cad.split` 的 `fuzzyValue` | occt-wasm 仓库 HEAD `cabde82` 已有 `splitWithOptions`，但 5.28.0 未发布；faijs 当前只有 `split(input, tools)` | 升级依赖到含该方法的发布版后，加 options schema + 透传 + 测试 |
-| `cad.offset2d` 多区域输出核对 | 需核对/完善 `offsetWire2D` 是否收集所有结果环（O-9）；faijs 当前直接透传 | 内核确认后决定是否在 faijs 侧合并/校验输出 |
-| `importXCAFFromSTEP` 子形状名称/颜色/层与 STEP 导出元数据 | occt-wasm XCAF Layer/ColorSurf/STEP writer 参数（O-10）未齐 | 内核补齐后扩 faijs 导入/导出选项 |
-| XCAF XML/Bin CAF 文档读写（与二进制 BREP `toBREPBinary` 不同） | occt-wasm 无 XML/Bin CAF 文档接口（O-11） | 后续新增文档级 IO op |
-| `draft` 中性面（原 O-12） | **已由 occt-wasm 5.28.0 支持**，faijs 已透传，CQ 已委托 | 无 |
+| **Wave 1（纯增量 + 无争议现有 op 扩展）** | F3 `fillSurface`（唯一新符号）、F2 `shell`/`offset` `joinType` 与 `outward`（含闭壳保护）、F6 BREP 文本/二进制扩展现有 `exportBrep` 与 `import_brep` | 各自新测试与邻接测试通过；既有闭壳 `openFaces: []` 测试全绿；零新增 `exportBin`/`importBin` 符号；生成物与 doc-sync 通过 |
+| **Wave 2（轮廓/选择/线框与修复扩展）** | F1 `twistExtrude` 负角度与带孔 Face、F4 显式边 `Shape`、F5 `wireFromEdges` `order`/`bridge` 与 `heal` 容差、F8 `sweepRaw` 守卫条件、F9 `unifySameDomain` `kinds:'all'` | 各专项测试 + topology/roleTable 映射测试通过；句柄释放与失败分支无泄漏检查通过；无 `removeDegenerateEdges` 新 op；API coverage L1/L2 通过 |
+| **Wave 3（双向到面、sew 与 evolution 条件项）** | F7 `extrude` `both` 限 `'next'/'last'`（及 taper 组合探针结论落档）、F10 `sewAndSolidify` 条件定向修复、F11 `evolution` 缺口补齐 | 最小探针结论明确；正常路径不被无条件 ShapeFix 改写；evolution 映射真实不冒标 `exact`；邻接布尔/extrude 测试全绿 |
+| **Wave 4（仅诊断驱动、确认 faijs 侧原因才改码）** | F14 `PointInPlane` 归因、F15 loft 带孔 / `cutThruAll` 组合探针归因 | 若归因在 CQ 适配层：faijs 零代码改动，仅向上游总计划回写结论与组合配方；若归因在 faijs：最小修复 + 独立 commit + 防回归测试通过 |
 
-> 说明：本清单中的 `splitWithOptions` 等虽在 occt-wasm 源仓库 HEAD 有代码，但本轮约束是“不修改 occt-wasm”，且 `faijs` 依赖解析到已发布的 5.28.0，因此不能把 HEAD 未发布能力当成可用能力写入 faijs。
+**波次完成后与 CQ 侧交接（在 `faijs-cadquery` 仓做的适配，不混进 faijs commit）**：
+- `twistExtrude`：CQ pending wires 组装带孔 Face，负角度直接传负 `angleRad`。
+- `shell`：`kind: 'arc' | 'intersection'` → `joinType`，向外偏置参数 → `outward: true`（`thickness` 取绝对值正数）；空 `faceList` 保留 `openFaces: []` 以利用 faijs 闭壳路径。
+- `fillet`/`chamfer`：CQ 已选中的边句柄集合包装成边 `Shape[]`（在 CQ 侧只借用/包装，不随意释放内核管理的 owner 边句柄；若临时 `fromBrep` 创建的是独立持有句柄，使用后按生命周期释放）传入 `edges`；`twoDistances` 若与 faijs 参考面相反则在 CQ 侧交换 `width1`/`width2`。
+- `wireFromEdges`：CQ `planarCap` 在确有需要时传 `{ order: 'chain', bridge: true, tolerance: ... }`，其余 `closure` 映射使用 `'error' | 'snap' | 'none'` 真实取值。
+- BREP IO：CQ `exportBin`/`importBin` 在 CQ 侧薄包装 `cad.exportBrep(s, { binary: true })` / `cad.import_brep({ data })`。
+- `wedge`、`faceOn` 多面、`clean`、`cutThruAll`：全部按 4.12、4.13、4.9、4.15 在 CQ 库内用现有 API 组合完成，不依赖任何 faijs 新符号。
 
-## 8. 风险与待确认项
+---
 
-1. **occt-wasm 版本漂移**：`^5.24.1` 未来可能解析到更新版本；实现时以锁文件实际安装的 5.28.0 为准并写清最小版本要求。若 CI 升级到含 `splitWithOptions` 的版本，可另开小项把 `fuzzyValue` 接入，不影响本计划。
-2. **shell 向外路径**：`shellWithHistory` 对向外凹边无 fallback，而不能静默用无历史 L1 导致 roleTable 断流；实现时需在“历史精度”和“几何成功”之间给出明确策略（优先公共 `shell` wrapper + 几何角色重建，并标注演化降级），测试覆盖凹边。
-3. **fillSurface 参数命名**：faijs 层 `supportFace`/`continuity`/`points`/`guides`/`initSurface` 的命名需与现有 JSDoc/生成文档一致；生成物由 `gen:surface` 重建，不要手改 `api/generated/*`。
-4. **F4 显式边与 compound**：CQ 传入的边句柄属于 solid；若跨 compound 分属不同成员，必须要求 `partIndex` 或明确拒绝，避免隐式错配。
-5. **F11 演化覆盖**：`cad.evolution` 的 `exact` 覆盖必须以真实内核历史/可验证映射为依据；不能为满足 CQ 标签把降级结果标成 `exact`。若某项没有内核历史且无法稳定推导，移入阻塞清单并记录。
-6. **F7 `both+upTo` 语义**：实现前用 CQ `extrude(until, both=True)` 的参考体积/方向确认“双向都到目标面”还是“仅单向/对称长度”，避免凭猜测写反；测试先行。
-7. **F10/F15 根因归属**：先最小复现；如果本质是 occt-wasm 内核算法缺陷而非 faijs 包装步骤，不在 faijs 写业务特判，转入阻塞清单并保留回归用例。
-8. **命名决策**：F12 的 7 参数楔台体 op 名称（`wedgeFrustum`/`wedgeBlock` 或其他）以及是否必须完全委托，需要在实施前确认；不重载现有 `cad.wedge`。
+## 6. 验收总览（上游阻塞项闭环对照）
+
+| 上游场景 | faijs 侧最终提供的通用入口 | 闭环位置 |
+|---|---|---|
+| `twistExtrude` 负角度、带孔拉伸 | `cad.twistExtrude(wireOrFace, angleRad, center, normal)`（支持 Face 内环与负 angleRad） | faijs 几何 + CQ 参数装配 |
+| `shell` `kind='intersection'`、向外壳体 | `cad.shell(s, { openFaces, thickness, joinType, outward })`（含 `openFaces: []` 双向闭壳） | faijs 几何 + CQ `kind` 名称映射 |
+| `fillSurface` / N 边曲面填充 | `cad.fillSurface(boundary, options)`（F3 唯一新符号） | faijs 原语 + CQ 参数转换 |
+| `fillet`/`chamfer` 传入已选边对象 | `cad.fillet`/`cad.chamfer` 的 `edges` 接受边 `Shape`（并保留 `Selection`/selector/EdgeTopoRef） | faijs 扩展 + CQ 句柄包装 |
+| `planarCap` 乱序边成 wire、修复容差 | `cad.wireFromEdges(edges, { order:'chain', bridge, tolerance })`、`cad.heal(s, { tolerance })` 等 | faijs 通用参数 + CQ 组合策略 |
+| BREP 二进制/文本序列化往返 | `cad.exportBrep(s, { binary: true })`、`cad.import_brep({ text } | { data })` | faijs 现有两 op 扩展 + CQ `Bin` 别名包装 |
+| `extrude` `both` 到 `'next'/'last'` | `cad.extrude(..., { upTo: 'next'|'last', both: true })` | faijs 几何；`taper` 视探针结果在 CQ 用 `extrude+draft` 组合或维持阻塞 |
+| 特殊模式 `sweepRaw` 被 Pappus 误杀 | `cad.sweepRaw` 内部守卫精确跳过辅助脊柱/支撑面/非等截面律 | faijs 内部修正 |
+| `cleanShapes` 全面类型合并 | 现有 `cad.simplify` / `cad.unifySameDomain(s, { kinds: 'all' })` / `cad.fixShape` | CQ 侧组合调用 |
+| `sewAndSolidify` 壳成体后反向 | 修正后的现有 `cad.sewAndSolidify` | faijs 内部条件修复 |
+| CQ `wedge` 楔形台 | **不依赖 faijs 新 API** | CQ 库内两个矩形 Wire + ruled `loft` |
+| CQ `faceOn` 多面输入 | **不依赖 faijs 新 API**（`cad.faceOn` 已支持数组） | CQ 入口预展开 |
+| `cutThruAll` | **不依赖 faijs 新 op** | CQ 库内 `extrude({ both:true })` + `cut` 组合 |
+
+---
+
+## 7. 阻塞与暂不纳入项（持续跟踪，不用伪实现充数）
+
+| 项 | 当前状态与已核实原因 | 下一步边界 |
+|---|---|---|
+| `LocOpe_DPrism` 精确棱柱拔模 / `taper` | 现有 `cad.draftPrism` 走 `BRepPrimAPI_MakePrism` + `BRepOffsetAPI_DraftAngle` 且中性面在 bbox 中点，与底面中性面棱柱拔模几何不同 | 先跑 F7 的 `extrude + cad.draft` 组合探针；探针成立则在 CQ 侧组合闭环，不成立则维持阻塞或单独立 `LocOpe_DPrism` 绑定提案（一次只绑一个 OCCT 原语） |
+| `GeomAPI_ProjectPointOnSurf` 精确 UV p-curve（`faceOn` 精度阻塞） | 现有 `faceOn` 为 UV 映射近似 | 维持阻塞，不把多面展开或普通 `faceOn` 宣传为精确 p-curve 解 |
+| `BRepOffsetAPI_ThruSections` 非直纹复杂截面自动配对 | 已有 ruled 放样可用，非直纹复杂扭转配对存在截面兼容问题 | 维持阻塞；CQ 侧能拆段或显式给导线则先在 CQ 组合 |
+| `ShapeFix_Wire` 绑定面上下文修边 | 当前 `healWire` 修线不绑定目标 Face 曲面上下文 | 若上游 `fixWireOnFace` 现有入口已够 CQ 使用则直接调现有入口；否则另立小提案，不塞进 F5 泛化 `heal` |
+| 局部 `thicken` 的 `joinType` 参数透传 | 3D 加厚曲面 `MakeThickSolid` join 能力独立 | 独立小提案跟踪，不与 F2 混做 |
+
+---
+
+## 8. 主要风险与实施前检查点
+
+1. **句柄生命周期回归（最高优先级风险）**：`twistExtrude` 内孔 `cut` 循环、`wireFromEdges` 桥接边、`sewAndSolidify` 条件修复、`import_brep` 二进制导入都会创建新中间句柄。每个实现 PR 自审一遍：借用句柄没释放、替换掉的临时句柄已释放、失败分支也走 `finally` 释放。测试可挂接内核句柄计数/诊断（若项目已有 handle-leak 测试工具，参考 `test/` 中既有句柄计数用法）验证批量循环 50 次句柄表不持续增长。
+2. **闭壳与角色表回归**：F2 任何改动都必须先跑 `role-vocabulary-matrix.test.ts` 等角色表套件；`openFaces: []` 必须保持 12 面闭壳薄壁语义。向外抽壳不做虚假 `exact` 角色承诺。
+3. **`import_brep` 单对象参数解析**：实施第一步先读 `import-brep.ts` 的 `defineOp` 配置（`argNames`/`argKeys`/`schema`），写一条最小测试确认 `{ text }`、`{ data }` 原样到达 `brep` 函数的第一个参数而不是被 `resolveArgs` 当成位置参数表拆开；若被拆，按 `defineOp` 参数槽正确声明方式修，而不是绕过门禁。
+4. **内核 `FillSurfaceOptions` 字段拼写**：F3 动手前把 `occt-wasm/dist/types.d.ts` 的 `FillSurfaceBoundary` 与 `FillSurfaceOptions` 完整贴入实现草稿核对（特别是 `support` vs `supportFace`、`points` 元素类型、`anisotropy` 字段类型），全部以编译器 `tsc` 校验为准，禁止用 `as never` 掩盖字段名错误（现有 `sweepFns.ts` 的 `guideContact` 失效就是 `as never` 掩盖真实字段名的教训——新增代码不重复这个模式）。
+5. **`naming` 声明与实际执行路径一致**：F1 引入 `cut` 求差后检查 `twistExtrude` 的 `byAdjacency` 声明是否仍准确；若不符，同步调整声明并跑命名回归测试，不为了过关保留错误元数据。
+6. **仓库边界**：本计划所有代码、测试、生成物 commit 都发生在 `faijs` 仓；涉及 CQ 侧的薄包装（`exportBin`/`importBin` 函数、`wedge` loft、`cleanShapes` 组合、`faceOn` 预展开）在 `faijs-cadquery` 仓另行按同样纪律实施，不在 faijs 仓顺手改外部仓库文件。
