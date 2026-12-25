@@ -24,7 +24,7 @@
  */
 
 import type { Shape } from '../../shape/types'
-import type { BrepHandle, BrepEvolutionData } from '../../brep/engine/types'
+import type { BrepHandle } from '../../brep/engine/types'
 import { BREP_HASH_BOUND } from '../../brep/engine/types'
 import { solidToShape } from '../../brep/brep-ops'
 import { decodeSubShapeEvolution } from '../../brep/subshape-evolution'
@@ -395,7 +395,7 @@ function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanO
       try {
         const decoded = decodeSubShapeEvolution(
           getOcctBrepApi(),
-          data as unknown as BrepEvolutionData,
+          data as never,
           evolutionInputs.map((h, i) => ({ shape: h, inputIndex: i })),
         )
         evolutionSource = { hash: decoded.hash, edges: decoded.edges }

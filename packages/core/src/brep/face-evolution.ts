@@ -579,6 +579,51 @@ export function closedShellWithRoleTable(
 }
 
 /**
+ * Outward shell of an open solid + geometry-reconciled roleTable (OCCT only).
+ *
+ * `shellWithHistory` has no outward fallback in occt-wasm (it fails at concave
+ * corners), so outward open-face shells go through the non-history `shell`
+ * with a negative thickness and reconcile the role table by geometry.
+ *
+ * @param kernel         - the OCCT BREP kernel.
+ * @param solid          - the input solid.
+ * @param faces          - the face handles removed by the shell (non-empty).
+ * @param thickness      - shell wall thickness (> 0).
+ * @param tolerance      - kernel tolerance.
+ * @param inputRoleTable - the input solid's role table.
+ * @param outStmt        - the shell statement's StmtId (origin for new faces).
+ * @param joinType       - how offset walls meet at corners (default `'arc'`).
+ * @returns the shelled handle plus the geometry-reconciled role table.
+ */
+export function shellOutwardWithRoleTable(
+  kernel: BrepEngineApi,
+  solid: BrepHandle,
+  faces: readonly BrepHandle[],
+  thickness: number,
+  tolerance: number,
+  inputRoleTable: ReadonlyMap<unknown, unknown>,
+  outStmt: string,
+  joinType: OcctJoinName = 'arc',
+): { result: BrepHandle; roleTable: ReadonlyMap<unknown, unknown> } {
+  const result = getOcctKernel().shell(
+    solid as never,
+    faces as never,
+    -thickness,
+    tolerance,
+    toOcctJoinType(joinType),
+  ) as never
+  const roleTable = reconcileRoleTableByGeom(
+    kernel,
+    solid,
+    result,
+    inputRoleTable,
+    outStmt,
+    'gen:shell',
+  )
+  return { result, roleTable }
+}
+
+/**
  * 双输入布尔 + roleTable 合流组合封装（§3.4，api boolean 链式调用用）。
  *
  * 一次 *WithHistory 内核调用同时产出：

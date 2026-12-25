@@ -19,9 +19,7 @@ import type { Shape } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import { solidToShape } from '../brep/brep-ops'
 import { getBrepApi } from '../brep/handle-bridge'
-import { closedShellWithRoleTable, reconcileRoleTableByGeom, shellWithRoleTable } from '../brep/face-evolution'
-import { getOcctKernel } from '../occt-kernel/occtKernel'
-import { toOcctJoinType, type OcctJoinName } from '../occt-kernel/join-type'
+import { closedShellWithRoleTable, reconcileRoleTableByGeom, shellOutwardWithRoleTable, shellWithRoleTable } from '../brep/face-evolution'
 import { BrepUnsupportedError, getBackends, getCurrentStmt } from '../runtime-state'
 import { brepOf, fromBrep, inputRoleTable } from '../shape'
 import { defineOp } from '../sdk'
@@ -40,7 +38,7 @@ import { FaijsError, faijsError } from './faijs-error'
 export type ShellFaceSelector = number | FaceTopoRef | string
 
 /** Corner join style where offset walls move apart (`'arc'` rounds, `'intersection'` keeps sharp). */
-export type ShellJoinType = OcctJoinName
+export type ShellJoinType = 'arc' | 'intersection'
 
 /** `cad.shell` 参数。 */
 export interface ShellParams {
@@ -170,20 +168,15 @@ function shellBrep(input: Shape, params: ShellParams): Shape {
         roleTable: r.roleTable,
       })
     }
-    const result = getOcctKernel().shell(
-      solid as never,
-      faceHandles as never,
-      -thickness,
-      tolerance ?? 1e-6,
-      toOcctJoinType(joinType),
-    ) as unknown as BrepHandle
-    const roleTable = reconcileRoleTableByGeom(
+    const { result, roleTable } = shellOutwardWithRoleTable(
       kernel,
       solid,
-      result,
+      faceHandles,
+      thickness,
+      tolerance ?? 1e-6,
       inputTable ?? new Map(),
       outStmt,
-      'gen:shell',
+      joinType,
     )
     return fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
   }

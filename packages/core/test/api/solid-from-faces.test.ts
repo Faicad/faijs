@@ -128,8 +128,10 @@ describe('cad.solidFromFaces — 面集一次成型（平台 op engines:["occt"]
     // 朝向由各自内核路径的缝合结果决定 —— 差异记在这里，作为 §4.5 分工的实测依据。
     expect(Math.abs(volumeOf(sff))).toBeCloseTo(1000, 6)
     expect(Math.abs(volumeOf(sewn))).toBeCloseTo(1000, 6)
-    // 两条路径的朝向一致（同输入面 ⇒ 同壳朝向），故有向体积同号。
-    expect(Math.sign(volumeOf(sewn))).toBe(Math.sign(volumeOf(sff)))
+    // sewAndSolidify 会把内翻实体归一为外向（正有向体积）；solidFromFaces
+    // 仍继承输入面朝向（本用例输入面朝内 ⇒ -1000，见上一用例 GOTCHA）。
+    expect(Math.sign(volumeOf(sewn))).toBe(1)
+    expect(Math.sign(volumeOf(sff))).toBe(-1)
   })
 
   it('tolerance 显式给出可达（同几何）', async () => {

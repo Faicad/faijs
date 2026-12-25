@@ -29,7 +29,6 @@ import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import type {
   FillSurfaceBoundary as KernelFillSurfaceBoundary,
   FillSurfaceOptions as KernelFillSurfaceOptions,
-  ShapeHandle,
 } from 'occt-wasm'
 import { assertClosedBrepWire } from '../internal/contour-closure'
 import { FaijsError, faijsError } from '../faijs-error'
@@ -401,7 +400,7 @@ function buildKernelBoundaries(boundary: FillSurfaceBoundaryInput | undefined): 
   items.forEach((item, i) => {
     if (isShape(item)) {
       for (const edge of boundaryEdgesOf(item, `boundary[${i}]`)) {
-        out.push(edge as unknown as ShapeHandle)
+        out.push(edge as never)
       }
       return
     }
@@ -441,7 +440,7 @@ function buildKernelBoundaries(boundary: FillSurfaceBoundaryInput | undefined): 
           `fillSurface: boundary[${i}].continuity='${continuity}' requires supportFace`,
         )
       }
-      for (const edge of edges) out.push(edge as unknown as ShapeHandle)
+      for (const edge of edges) out.push(edge as never)
       return
     }
     if (continuity === 'G0') {
@@ -453,8 +452,8 @@ function buildKernelBoundaries(boundary: FillSurfaceBoundaryInput | undefined): 
     const level: 'G1' | 'G2' = continuity === 'G2' ? 'G2' : 'G1'
     for (const edge of edges) {
       out.push({
-        edge: edge as unknown as ShapeHandle,
-        support: support as unknown as ShapeHandle,
+        edge: edge as never,
+        support: support as never,
         continuity: level,
       })
     }
@@ -466,7 +465,7 @@ function buildKernelBoundaries(boundary: FillSurfaceBoundaryInput | undefined): 
 function fillSurfaceBrep(boundary: FillSurfaceBoundaryInput, options?: FillSurfaceOptions): Shape {
   const boundaries = buildKernelBoundaries(boundary)
   const kernelOptions = normalizeFillOptions(options)
-  const raw = getOcctKernel().fillSurface(boundaries, kernelOptions) as unknown as BrepHandle
+  const raw = getOcctKernel().fillSurface(boundaries, kernelOptions) as never
   const kernel = getBrepApi()
   let type: string
   try {

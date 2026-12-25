@@ -26,7 +26,7 @@ import { getBrepApi } from '../../src/brep/handle-bridge'
 import { brepOf } from '../../src/shape'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import { shell } from '../../src/api/shell'
-import { closedShellWithRoleTable, shellWithRoleTable } from '../../src/brep/face-evolution'
+import { closedShellWithRoleTable, shellOutwardWithRoleTable, shellWithRoleTable } from '../../src/brep/face-evolution'
 import { offsetBrep } from '../../src/api/brep-operations/topologyFns'
 import { toOcctJoinType } from '../../src/occt-kernel/join-type'
 import type { BrepHandle } from '../../src/brep/engine/types'
@@ -300,5 +300,8 @@ describe('F2 — TS-level direct calls (L1/L2 coverage)', () => {
     const closedOut = closedShellWithRoleTable(kernel, h, 2, 1e-6, new Map(), 'sTest', 'intersection', true)
     expect(kernelH.isValid(closedOut.result as never)).toBe(true)
     kernel.release(closedOut.result)
+    const openOut = shellOutwardWithRoleTable(kernel, h, [top], 2, 1e-6, new Map(), 'sTest', 'arc')
+    expect(kernelH.isValid(openOut.result as never)).toBe(true)
+    kernel.release(openOut.result)
   })
 })

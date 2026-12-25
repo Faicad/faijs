@@ -306,11 +306,17 @@ const CASES: Case[] = [
   {
     name: 'sewAndSolidify',
     code:
-      `const f1 = cad.profile(${SQUARE})\n` +
-      'const f2 = cad.place(f1, { position: [10, 0, 0] })\n' +
-      'const p = cad.sewAndSolidify([f1, f2])',
+      'const q = 0.7071067811865476\n' +
+      `const sq = cad.profile(${SQUARE})\n` +
+      'const fz0 = sq\n' +
+      'const fz1 = cad.place(sq, { position: [0, 0, 10] })\n' +
+      'const fy0 = cad.place(sq, { rotation: [q, 0, 0, q] })\n' +
+      'const fy1 = cad.place(sq, { rotation: [q, 0, 0, q], position: [0, 10, 0] })\n' +
+      'const fx0 = cad.place(sq, { rotation: [0, q, 0, q], position: [0, 0, 10] })\n' +
+      'const fx1 = cad.place(sq, { rotation: [0, q, 0, q], position: [10, 0, 10] })\n' +
+      'const p = cad.sewAndSolidify([fz0, fz1, fy0, fy1, fx0, fx1])',
     category: 'parity',
-    note: '简化输入：两张相邻面缝合并固化',
+    note: '立方体 6 面缝合并固化为实体',
   },
   {
     name: 'removeHolesFromFace',

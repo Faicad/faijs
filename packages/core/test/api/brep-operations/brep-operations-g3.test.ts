@@ -287,11 +287,14 @@ describe('G3 单元层（brep-operations 自有实现）', () => {
     kernel.release(wire)
   })
 
-  it('twistExtrudeBrep：负角度 → TWIST_NEGATIVE_ANGLE_UNSUPPORTED', () => {
+  it('twistExtrudeBrep：负角度 → 左手扭转仍产出有效实体', () => {
     const wire = boxWire()
     const r = twistExtrudeBrep(wire, -Math.PI / 2, [0, 0, 0], [0, 0, 25])
-    expect(r.ok).toBe(false)
-    expect((r as { error: { code: string } }).error.code).toBe('TWIST_NEGATIVE_ANGLE_UNSUPPORTED')
+    expect(r.ok).toBe(true)
+    const h = (r as { ok: true; value: BrepHandle }).value
+    expect(kernel.isValid(h)).toBe(true)
+    expect(kernel.getVolume(h)).toBeCloseTo(10 * 10 * 25, 2)
+    kernel.release(h)
     kernel.release(wire.wrapped)
   })
 })

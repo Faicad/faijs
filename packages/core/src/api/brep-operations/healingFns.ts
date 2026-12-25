@@ -332,7 +332,7 @@ export function autoHealBrep(...args: unknown[]): Result<{ shape: BrepHandle; re
         // GOTCHA: healWire returns a new wire handle, but this legacy pass only
         // counts fixes and does not splice the result back into the parent shape.
         // Pass the configured tolerance and release the temporary handle.
-        const healedWire = getOcctKernel().healWire(wire as never, tolerance) as unknown as BrepHandle
+        const healedWire = getOcctKernel().healWire(wire as never, tolerance) as never
         releaseTemp(kernel, healedWire, wire)
         fixCount++
       } catch {

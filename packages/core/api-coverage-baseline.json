@@ -269,14 +269,6 @@
       ]
     },
     {
-      "name": "chamfer",
-      "missing": [
-        "angle",
-        "width1",
-        "width2"
-      ]
-    },
-    {
       "name": "checkProfile",
       "missing": [
         "tolerance"
@@ -450,12 +442,6 @@
         "setFaceEvolution",
         "setRoleTable",
         "setSolid"
-      ]
-    },
-    {
-      "name": "draft",
-      "missing": [
-        "pull"
       ]
     },
     {
@@ -875,14 +861,10 @@
     {
       "name": "sweepRaw",
       "missing": [
-        "autoPlace",
-        "auxSpine",
         "curvilinearEquivalence",
         "frenet",
-        "guideContact",
         "maxDegree",
         "maxSegments",
-        "support",
         "tolerance",
         "up"
       ]
@@ -1002,8 +984,6 @@
     {
       "name": "unifySameDomain",
       "missing": [
-        "kinds",
-        "onInvalid",
         "validate"
       ]
     },

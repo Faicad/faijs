@@ -582,6 +582,7 @@
         "facesForQualifier",
         "faijsError",
         "featureDesignation",
+        "fillSurface",
         "fillet",
         "filletVariable",
         "findOriginRole",
@@ -1096,6 +1097,10 @@
         "FetchAssetResolverOptions",
         "FileId",
         "FileMeta",
+        "FillSurfaceBoundaryInput",
+        "FillSurfaceBoundarySpec",
+        "FillSurfaceContinuity",
+        "FillSurfaceOptions",
         "FixedAxisConstraint",
         "FixedConstraint",
         "FixedPointConstraint",
@@ -1328,6 +1333,7 @@
         "ShapeModelingMethods",
         "ShapePmiMethods",
         "ShapeSlot",
+        "ShellJoinType",
         "ShellParams",
         "SketchOnPlaneParams",
         "SolidFromFacesParams",
@@ -2142,6 +2148,22 @@
         "FileMeta": {
           "kind": "type",
           "sig": "interface {application?: string | undefined; author?: string | undefined; copyright?: string | undefined; creationDate?: string | undefined; description?: string | undefined; designer?: string | undefined; licenseTerms?: string | undefined; metadata?: Record<string, string> | undefined; modificationDate?: string | undefined; organization?: string | undefined; rating?: string | undefined; title?: string | undefined}"
+        },
+        "FillSurfaceBoundaryInput": {
+          "kind": "type",
+          "sig": "type = Shape | (Shape | FillSurfaceBoundarySpec)[]"
+        },
+        "FillSurfaceBoundarySpec": {
+          "kind": "type",
+          "sig": "interface {continuity?: FillSurfaceContinuity | undefined; edge: Shape; supportFace?: Shape | undefined}"
+        },
+        "FillSurfaceContinuity": {
+          "kind": "type",
+          "sig": "type = \"G0\" | \"G1\" | \"G2\""
+        },
+        "FillSurfaceOptions": {
+          "kind": "type",
+          "sig": "interface {anisotropy?: boolean | undefined; degree?: number | undefined; iterations?: number | undefined; maxDegree?: number | undefined; maxSegments?: number | undefined; points?: Vec3[] | undefined; pointsOnCurve?: number | undefined; tolerance2d?: number | undefined; tolerance3d?: number | undefined; toleranceAngular?: number | undefined; toleranceCurvature?: number | undefined}"
         },
         "FixedAxisConstraint": {
           "kind": "type",
@@ -3187,9 +3209,13 @@
           "kind": "type",
           "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
+        "ShellJoinType": {
+          "kind": "type",
+          "sig": "type = \"arc\" | \"intersection\""
+        },
         "ShellParams": {
           "kind": "type",
-          "sig": "interface {openFaces: string | ShellFaceSelector[]; thickness: number; tolerance?: number | undefined}"
+          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | ShellFaceSelector[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
         },
         "SketchOnPlaneParams": {
           "kind": "type",
@@ -4169,7 +4195,7 @@
         },
         "exportBrep": {
           "kind": "value",
-          "sig": "fn: (shape: Shape) => string | undefined"
+          "sig": "fn: (shape: Shape, options?: ExportBrepOptions | undefined) => string | Uint8Array<ArrayBufferLike> | undefined"
         },
         "exportStepFromSolid": {
           "kind": "value",
@@ -4282,6 +4308,10 @@
         "featureDesignation": {
           "kind": "value",
           "sig": "fn: (f: Omit<PmiFeatureDesignation, \"kind\">) => PmiFeatureDesignation"
+        },
+        "fillSurface": {
+          "kind": "value",
+          "sig": "val: ((boundary: FillSurfaceBoundaryInput, options?: FillSurfaceOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "fillet": {
           "kind": "value",
@@ -5838,6 +5868,7 @@
         "faces",
         "faijsError",
         "featureDesignation",
+        "fillSurface",
         "fillet",
         "filletVariable",
         "formatBandProfilesSummary",
@@ -6094,6 +6125,10 @@
         "FaijsQuat",
         "FaijsTrajectorySample",
         "FileMeta",
+        "FillSurfaceBoundaryInput",
+        "FillSurfaceBoundarySpec",
+        "FillSurfaceContinuity",
+        "FillSurfaceOptions",
         "FixedAxisConstraint",
         "FixedConstraint",
         "FixedPointConstraint",
@@ -6188,6 +6223,7 @@
         "ShapeModelingMethods",
         "ShapePmiMethods",
         "ShapeSlot",
+        "ShellJoinType",
         "ShellParams",
         "SketchOnPlaneParams",
         "SolidFromFacesParams",
@@ -6488,6 +6524,22 @@
         "FileMeta": {
           "kind": "type",
           "sig": "interface {application?: string | undefined; author?: string | undefined; copyright?: string | undefined; creationDate?: string | undefined; description?: string | undefined; designer?: string | undefined; licenseTerms?: string | undefined; metadata?: Record<string, string> | undefined; modificationDate?: string | undefined; organization?: string | undefined; rating?: string | undefined; title?: string | undefined}"
+        },
+        "FillSurfaceBoundaryInput": {
+          "kind": "type",
+          "sig": "type = Shape | (Shape | FillSurfaceBoundarySpec)[]"
+        },
+        "FillSurfaceBoundarySpec": {
+          "kind": "type",
+          "sig": "interface {continuity?: FillSurfaceContinuity | undefined; edge: Shape; supportFace?: Shape | undefined}"
+        },
+        "FillSurfaceContinuity": {
+          "kind": "type",
+          "sig": "type = \"G0\" | \"G1\" | \"G2\""
+        },
+        "FillSurfaceOptions": {
+          "kind": "type",
+          "sig": "interface {anisotropy?: boolean | undefined; degree?: number | undefined; iterations?: number | undefined; maxDegree?: number | undefined; maxSegments?: number | undefined; points?: Vec3[] | undefined; pointsOnCurve?: number | undefined; tolerance2d?: number | undefined; tolerance3d?: number | undefined; toleranceAngular?: number | undefined; toleranceCurvature?: number | undefined}"
         },
         "FixedAxisConstraint": {
           "kind": "type",
@@ -6893,9 +6945,13 @@
           "kind": "type",
           "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
+        "ShellJoinType": {
+          "kind": "type",
+          "sig": "type = \"arc\" | \"intersection\""
+        },
         "ShellParams": {
           "kind": "type",
-          "sig": "interface {openFaces: string | ShellFaceSelector[]; thickness: number; tolerance?: number | undefined}"
+          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | ShellFaceSelector[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
         },
         "SketchOnPlaneParams": {
           "kind": "type",
@@ -7275,7 +7331,7 @@
         },
         "exportBrep": {
           "kind": "value",
-          "sig": "fn: (shape: Shape) => string | undefined"
+          "sig": "fn: (shape: Shape, options?: ExportBrepOptions | undefined) => string | Uint8Array<ArrayBufferLike> | undefined"
         },
         "exportStl": {
           "kind": "value",
@@ -7344,6 +7400,10 @@
         "featureDesignation": {
           "kind": "value",
           "sig": "fn: (f: Omit<PmiFeatureDesignation, \"kind\">) => PmiFeatureDesignation"
+        },
+        "fillSurface": {
+          "kind": "value",
+          "sig": "val: ((boundary: FillSurfaceBoundaryInput, options?: FillSurfaceOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "fillet": {
           "kind": "value",
@@ -11572,11 +11632,17 @@
       "valueExports": [
         "exportBrep"
       ],
-      "typeExports": [],
+      "typeExports": [
+        "ExportBrepOptions"
+      ],
       "signatures": {
+        "ExportBrepOptions": {
+          "kind": "type",
+          "sig": "interface {binary?: boolean | undefined}"
+        },
         "exportBrep": {
           "kind": "value",
-          "sig": "fn: (shape: Shape) => string | undefined"
+          "sig": "fn: (shape: Shape, options?: ExportBrepOptions | undefined) => string | Uint8Array<ArrayBufferLike> | undefined"
         }
       }
     },
@@ -11744,7 +11810,7 @@
         },
         "UnifySameDomainOptions": {
           "kind": "type",
-          "sig": "interface {kinds?: (\"bspline\" | \"cone\" | \"cylinder\" | \"plane\" | \"sphere\" | \"torus\")[] | undefined; onInvalid?: \"fallback\" | \"throw\" | undefined; validate?: boolean | undefined}"
+          "sig": "interface {kinds?: \"all\" | (\"bezier\" | \"bspline\" | \"cone\" | \"cylinder\" | \"extrusion\" | \"offset\" | \"other\" | \"plane\" | \"revolution\" | \"sphere\" | \"torus\")[] | undefined; onInvalid?: \"fallback\" | \"throw\" | undefined; validate?: boolean | undefined}"
         },
         "defeature": {
           "kind": "value",
@@ -13085,6 +13151,7 @@
         "faces",
         "faijsError",
         "featureDesignation",
+        "fillSurface",
         "fillet",
         "filletVariable",
         "formatBandProfilesSummary",
@@ -13341,6 +13408,10 @@
         "FaijsQuat",
         "FaijsTrajectorySample",
         "FileMeta",
+        "FillSurfaceBoundaryInput",
+        "FillSurfaceBoundarySpec",
+        "FillSurfaceContinuity",
+        "FillSurfaceOptions",
         "FixedAxisConstraint",
         "FixedConstraint",
         "FixedPointConstraint",
@@ -13435,6 +13506,7 @@
         "ShapeModelingMethods",
         "ShapePmiMethods",
         "ShapeSlot",
+        "ShellJoinType",
         "ShellParams",
         "SketchOnPlaneParams",
         "SolidFromFacesParams",
@@ -13735,6 +13807,22 @@
         "FileMeta": {
           "kind": "type",
           "sig": "interface {application?: string | undefined; author?: string | undefined; copyright?: string | undefined; creationDate?: string | undefined; description?: string | undefined; designer?: string | undefined; licenseTerms?: string | undefined; metadata?: Record<string, string> | undefined; modificationDate?: string | undefined; organization?: string | undefined; rating?: string | undefined; title?: string | undefined}"
+        },
+        "FillSurfaceBoundaryInput": {
+          "kind": "type",
+          "sig": "type = Shape | (Shape | FillSurfaceBoundarySpec)[]"
+        },
+        "FillSurfaceBoundarySpec": {
+          "kind": "type",
+          "sig": "interface {continuity?: FillSurfaceContinuity | undefined; edge: Shape; supportFace?: Shape | undefined}"
+        },
+        "FillSurfaceContinuity": {
+          "kind": "type",
+          "sig": "type = \"G0\" | \"G1\" | \"G2\""
+        },
+        "FillSurfaceOptions": {
+          "kind": "type",
+          "sig": "interface {anisotropy?: boolean | undefined; degree?: number | undefined; iterations?: number | undefined; maxDegree?: number | undefined; maxSegments?: number | undefined; points?: Vec3[] | undefined; pointsOnCurve?: number | undefined; tolerance2d?: number | undefined; tolerance3d?: number | undefined; toleranceAngular?: number | undefined; toleranceCurvature?: number | undefined}"
         },
         "FixedAxisConstraint": {
           "kind": "type",
@@ -14140,9 +14228,13 @@
           "kind": "type",
           "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
+        "ShellJoinType": {
+          "kind": "type",
+          "sig": "type = \"arc\" | \"intersection\""
+        },
         "ShellParams": {
           "kind": "type",
-          "sig": "interface {openFaces: string | ShellFaceSelector[]; thickness: number; tolerance?: number | undefined}"
+          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | ShellFaceSelector[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
         },
         "SketchOnPlaneParams": {
           "kind": "type",
@@ -14522,7 +14614,7 @@
         },
         "exportBrep": {
           "kind": "value",
-          "sig": "fn: (shape: Shape) => string | undefined"
+          "sig": "fn: (shape: Shape, options?: ExportBrepOptions | undefined) => string | Uint8Array<ArrayBufferLike> | undefined"
         },
         "exportStl": {
           "kind": "value",
@@ -14591,6 +14683,10 @@
         "featureDesignation": {
           "kind": "value",
           "sig": "fn: (f: Omit<PmiFeatureDesignation, \"kind\">) => PmiFeatureDesignation"
+        },
+        "fillSurface": {
+          "kind": "value",
+          "sig": "val: ((boundary: FillSurfaceBoundaryInput, options?: FillSurfaceOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "fillet": {
           "kind": "value",
@@ -15645,7 +15741,7 @@
       "signatures": {
         "CompatSpec": {
           "kind": "type",
-          "sig": "interface {argKeySpec?: OpArgKeySpec | undefined; argKeys?: readonly string[] | undefined; argNames?: string[] | undefined; deprecated?: string | undefined; dimCheck?: \"error\" | \"warn\" | undefined; engines?: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[] | undefined; kernel?: \"common\" | \"occt\" | \"smlib\" | undefined; name: string; naming: { readonly kind: \"kernel\"; readonly newFaces: import(\"<ROOT>/packages/core/src/env-agnostic\").NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<import(\"<ROOT>/packages/core/src/env-agnostic\").NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; needsSolid?: boolean | undefined; outputs?: string[] | undefined; paramDims?: Record<string, DimDecl> | undefined; partial?: boolean | undefined; pmiRemap?: ((params: Record<string, unknown>, callArgs?: readonly unknown[]) => PmiAffine | undefined) | undefined; retDim?: import(\"<ROOT>/packages/core/src/units\").BaseDimension | undefined; schema?: Record<string, string> | undefined; slotMap?: SlotMap | undefined; spec?: DimSpec | undefined}"
+          "sig": "interface {argKeySpec?: OpArgKeySpec | undefined; argKeys?: readonly string[] | undefined; argNames?: string[] | undefined; collectInputs?: ((callArgs: readonly unknown[]) => Shape[]) | undefined; deprecated?: string | undefined; dimCheck?: \"error\" | \"warn\" | undefined; engines?: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[] | undefined; kernel?: \"common\" | \"occt\" | \"smlib\" | undefined; name: string; naming: { readonly kind: \"kernel\"; readonly newFaces: import(\"<ROOT>/packages/core/src/env-agnostic\").NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<import(\"<ROOT>/packages/core/src/env-agnostic\").NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; needsSolid?: boolean | undefined; outputs?: string[] | undefined; paramDims?: Record<string, DimDecl> | undefined; partial?: boolean | undefined; pmiRemap?: ((params: Record<string, unknown>, callArgs?: readonly unknown[]) => PmiAffine | undefined) | undefined; retDim?: import(\"<ROOT>/packages/core/src/units\").BaseDimension | undefined; schema?: Record<string, string> | undefined; slotMap?: SlotMap | undefined; spec?: DimSpec | undefined}"
         },
         "compatOp": {
           "kind": "value",
@@ -18904,6 +19000,7 @@
       ],
       "typeExports": [
         "ShellFaceSelector",
+        "ShellJoinType",
         "ShellParams"
       ],
       "signatures": {
@@ -18911,9 +19008,13 @@
           "kind": "type",
           "sig": "type = string | number | FaceTopoRef"
         },
+        "ShellJoinType": {
+          "kind": "type",
+          "sig": "type = \"arc\" | \"intersection\""
+        },
         "ShellParams": {
           "kind": "type",
-          "sig": "interface {openFaces: string | ShellFaceSelector[]; thickness: number; tolerance?: number | undefined}"
+          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | ShellFaceSelector[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
         },
         "shell": {
           "kind": "value",
@@ -19161,16 +19262,42 @@
     "./api/surface-face/index": {
       "valueExports": [
         "faceOnSurface",
+        "fillSurface",
         "makeSolid",
         "nonPlanarFace",
         "outerWire",
         "reverseSurfaceU"
       ],
-      "typeExports": [],
+      "typeExports": [
+        "FillSurfaceBoundaryInput",
+        "FillSurfaceBoundarySpec",
+        "FillSurfaceContinuity",
+        "FillSurfaceOptions"
+      ],
       "signatures": {
+        "FillSurfaceBoundaryInput": {
+          "kind": "type",
+          "sig": "type = Shape | (Shape | FillSurfaceBoundarySpec)[]"
+        },
+        "FillSurfaceBoundarySpec": {
+          "kind": "type",
+          "sig": "interface {continuity?: FillSurfaceContinuity | undefined; edge: Shape; supportFace?: Shape | undefined}"
+        },
+        "FillSurfaceContinuity": {
+          "kind": "type",
+          "sig": "type = \"G0\" | \"G1\" | \"G2\""
+        },
+        "FillSurfaceOptions": {
+          "kind": "type",
+          "sig": "interface {anisotropy?: boolean | undefined; degree?: number | undefined; iterations?: number | undefined; maxDegree?: number | undefined; maxSegments?: number | undefined; points?: Vec3[] | undefined; pointsOnCurve?: number | undefined; tolerance2d?: number | undefined; tolerance3d?: number | undefined; toleranceAngular?: number | undefined; toleranceCurvature?: number | undefined}"
+        },
         "faceOnSurface": {
           "kind": "value",
           "sig": "val: ((hostFace: Shape, wire: Shape) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
+        },
+        "fillSurface": {
+          "kind": "value",
+          "sig": "val: ((boundary: FillSurfaceBoundaryInput, options?: FillSurfaceOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "makeSolid": {
           "kind": "value",
@@ -19248,6 +19375,7 @@
     },
     "./api/sweep-advanced": {
       "valueExports": [
+        "shouldApplyPappusGuard",
         "sweepRaw"
       ],
       "typeExports": [
@@ -19272,6 +19400,10 @@
         "SweepRawOptions": {
           "kind": "type",
           "sig": "interface {autoPlace?: boolean | undefined; auxSpine?: Shape | undefined; boundTol?: number | undefined; curvilinearEquivalence?: boolean | undefined; frenet?: boolean | undefined; guideContact?: SweepGuideContact | undefined; law?: SweepLawKind | undefined; lawEndFactor?: number | undefined; lawLength?: number | undefined; maxDegree?: number | undefined; maxSegments?: number | undefined; mode?: \"simple\" | undefined; orientation?: SweepOrientation | undefined; strict?: boolean | undefined; support?: Shape | undefined; tol3d?: number | undefined; tolAngular?: number | undefined; tolerance?: number | undefined; transitionMode?: \"auto\" | \"right\" | \"rightCorner\" | \"roundCorner\" | \"transformed\" | undefined; up?: [number, number, number] | undefined; volumeTolerance?: number | undefined; withContact?: boolean | undefined; withCorrection?: boolean | undefined}"
+        },
+        "shouldApplyPappusGuard": {
+          "kind": "value",
+          "sig": "fn: (opts?: SweepRawOptions | undefined) => boolean"
         },
         "sweepRaw": {
           "kind": "value",
@@ -20469,7 +20601,7 @@
       "signatures": {
         "WireFromEdgesOptions": {
           "kind": "type",
-          "sig": "interface {closed?: boolean | undefined; closure?: \"error\" | \"none\" | \"snap\" | undefined; tolerance?: number | undefined}"
+          "sig": "interface {bridge?: boolean | undefined; closed?: boolean | undefined; closure?: \"error\" | \"none\" | \"snap\" | undefined; order?: \"chain\" | \"input\" | undefined; tolerance?: number | undefined}"
         },
         "wireFromEdges": {
           "kind": "value",
@@ -20573,6 +20705,7 @@
         "loadBrep",
         "loadBrepAssembly",
         "loadBrepAssemblyNative",
+        "loadBrepBinary",
         "materializeTessellation",
         "matrixToArray",
         "rotateBrep",
@@ -20682,6 +20815,10 @@
         "loadBrepAssemblyNative": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, buffer: ArrayBuffer) => { parts: LoadBrepAssemblyPart[]; multiSolidCount?: number; }"
+        },
+        "loadBrepBinary": {
+          "kind": "value",
+          "sig": "fn: (kernel: BrepEngineApi, data: Uint8Array<ArrayBufferLike>, opts?: { allowNonSolid?: boolean; multiSolid?: \"all\" | \"first\"; } | undefined) => { solid: BrepHandle; shape: Shape; multiSolidCount?: number; }"
         },
         "materializeTessellation": {
           "kind": "value",
@@ -21202,6 +21339,7 @@
         "reconcileRoleTableByGeom",
         "rotateWithHashEvolution",
         "scaleWithHashEvolution",
+        "shellOutwardWithRoleTable",
         "shellWithHashEvolution",
         "shellWithRoleTable",
         "splitHashEvolutionByOrigin",
@@ -21231,7 +21369,7 @@
         },
         "booleanWithRoleTable": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, op: \"cut\" | \"fuse\" | \"intersect\", a: BrepHandle, b: BrepHandle, tableA: ReadonlyMap<unknown, unknown>, tableB: ReadonlyMap<unknown, unknown>, outStmt: string) => { result: BrepHandle; faceEvolution: FaceEvolution; hashEvolution: HashEvolution; roleTable: ReadonlyMap<unknown, unknown>; }"
+          "sig": "fn: (kernel: BrepEngineApi, op: \"cut\" | \"fuse\" | \"intersect\", a: BrepHandle, b: BrepHandle, tableA: ReadonlyMap<unknown, unknown>, tableB: ReadonlyMap<unknown, unknown>, outStmt: string) => { result: BrepHandle; faceEvolution: FaceEvolution; hashEvolution: HashEvolution; edges?: EdgeSubShapeEvolution; roleTable: ReadonlyMap<unknown, unknown>; }"
         },
         "chamferWithRoleTable": {
           "kind": "value",
@@ -21239,7 +21377,7 @@
         },
         "closedShellWithRoleTable": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, thickness: number, tolerance: number, inputRoleTable: ReadonlyMap<unknown, unknown>, outStmt: string) => { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; }"
+          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, thickness: number, tolerance: number, inputRoleTable: ReadonlyMap<unknown, unknown>, outStmt: string, joinType?: OcctJoinName, outward?: boolean) => { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; }"
         },
         "cutWithHistoryBrep": {
           "kind": "value",
@@ -21309,13 +21447,17 @@
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, shape: BrepHandle, center: readonly [number, number, number], factor: number) => { result: BrepHandle; evolution: HashEvolution; }"
         },
+        "shellOutwardWithRoleTable": {
+          "kind": "value",
+          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, faces: readonly BrepHandle[], thickness: number, tolerance: number, inputRoleTable: ReadonlyMap<unknown, unknown>, outStmt: string, joinType?: OcctJoinName) => { result: BrepHandle; roleTable: ReadonlyMap<unknown, unknown>; }"
+        },
         "shellWithHashEvolution": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, faces: BrepHandle[], thickness: number, tolerance: number) => { result: BrepHandle; evolution: HashEvolution; faceEvolution: FaceEvolution; }"
+          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, faces: BrepHandle[], thickness: number, tolerance: number, joinType?: OcctJoinName) => { result: BrepHandle; evolution: HashEvolution; faceEvolution: FaceEvolution; }"
         },
         "shellWithRoleTable": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, faces: BrepHandle[], thickness: number, tolerance: number, inputRoleTable: ReadonlyMap<unknown, unknown>, outStmt: string) => { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; }"
+          "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, faces: BrepHandle[], thickness: number, tolerance: number, inputRoleTable: ReadonlyMap<unknown, unknown>, outStmt: string, joinType?: OcctJoinName) => { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; }"
         },
         "splitHashEvolutionByOrigin": {
           "kind": "value",
@@ -21818,6 +21960,7 @@
         "facesForQualifier",
         "faijsError",
         "featureDesignation",
+        "fillSurface",
         "fillet",
         "filletVariable",
         "findOriginRole",
@@ -22295,6 +22438,10 @@
         "FetchAssetResolverOptions",
         "FileId",
         "FileMeta",
+        "FillSurfaceBoundaryInput",
+        "FillSurfaceBoundarySpec",
+        "FillSurfaceContinuity",
+        "FillSurfaceOptions",
         "FixedAxisConstraint",
         "FixedConstraint",
         "FixedPointConstraint",
@@ -22509,6 +22656,7 @@
         "ShapeModelingMethods",
         "ShapePmiMethods",
         "ShapeSlot",
+        "ShellJoinType",
         "ShellParams",
         "SketchOnPlaneParams",
         "SolidFromFacesParams",
@@ -23262,6 +23410,22 @@
         "FileMeta": {
           "kind": "type",
           "sig": "interface {application?: string | undefined; author?: string | undefined; copyright?: string | undefined; creationDate?: string | undefined; description?: string | undefined; designer?: string | undefined; licenseTerms?: string | undefined; metadata?: Record<string, string> | undefined; modificationDate?: string | undefined; organization?: string | undefined; rating?: string | undefined; title?: string | undefined}"
+        },
+        "FillSurfaceBoundaryInput": {
+          "kind": "type",
+          "sig": "type = Shape | (Shape | FillSurfaceBoundarySpec)[]"
+        },
+        "FillSurfaceBoundarySpec": {
+          "kind": "type",
+          "sig": "interface {continuity?: FillSurfaceContinuity | undefined; edge: Shape; supportFace?: Shape | undefined}"
+        },
+        "FillSurfaceContinuity": {
+          "kind": "type",
+          "sig": "type = \"G0\" | \"G1\" | \"G2\""
+        },
+        "FillSurfaceOptions": {
+          "kind": "type",
+          "sig": "interface {anisotropy?: boolean | undefined; degree?: number | undefined; iterations?: number | undefined; maxDegree?: number | undefined; maxSegments?: number | undefined; points?: Vec3[] | undefined; pointsOnCurve?: number | undefined; tolerance2d?: number | undefined; tolerance3d?: number | undefined; toleranceAngular?: number | undefined; toleranceCurvature?: number | undefined}"
         },
         "FixedAxisConstraint": {
           "kind": "type",
@@ -24215,9 +24379,13 @@
           "kind": "type",
           "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
+        "ShellJoinType": {
+          "kind": "type",
+          "sig": "type = \"arc\" | \"intersection\""
+        },
         "ShellParams": {
           "kind": "type",
-          "sig": "interface {openFaces: string | ShellFaceSelector[]; thickness: number; tolerance?: number | undefined}"
+          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | ShellFaceSelector[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
         },
         "SketchOnPlaneParams": {
           "kind": "type",
@@ -25173,7 +25341,7 @@
         },
         "exportBrep": {
           "kind": "value",
-          "sig": "fn: (shape: Shape) => string | undefined"
+          "sig": "fn: (shape: Shape, options?: ExportBrepOptions | undefined) => string | Uint8Array<ArrayBufferLike> | undefined"
         },
         "exportStep": {
           "kind": "value",
@@ -25290,6 +25458,10 @@
         "featureDesignation": {
           "kind": "value",
           "sig": "fn: (f: Omit<PmiFeatureDesignation, \"kind\">) => PmiFeatureDesignation"
+        },
+        "fillSurface": {
+          "kind": "value",
+          "sig": "val: ((boundary: FillSurfaceBoundaryInput, options?: FillSurfaceOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "fillet": {
           "kind": "value",
@@ -30244,6 +30416,7 @@
         "facesForQualifier",
         "faijsError",
         "featureDesignation",
+        "fillSurface",
         "fillet",
         "filletVariable",
         "findOriginRole",
@@ -30774,6 +30947,10 @@
         "FetchAssetResolverOptions",
         "FileId",
         "FileMeta",
+        "FillSurfaceBoundaryInput",
+        "FillSurfaceBoundarySpec",
+        "FillSurfaceContinuity",
+        "FillSurfaceOptions",
         "FirstSolidDifference",
         "FixedAxisConstraint",
         "FixedConstraint",
@@ -31010,6 +31187,7 @@
         "ShapeModelingMethods",
         "ShapePmiMethods",
         "ShapeSlot",
+        "ShellJoinType",
         "ShellParams",
         "SketchOnPlaneParams",
         "SolidFromFacesParams",
@@ -31859,6 +32037,22 @@
         "FileMeta": {
           "kind": "type",
           "sig": "interface {application?: string | undefined; author?: string | undefined; copyright?: string | undefined; creationDate?: string | undefined; description?: string | undefined; designer?: string | undefined; licenseTerms?: string | undefined; metadata?: Record<string, string> | undefined; modificationDate?: string | undefined; organization?: string | undefined; rating?: string | undefined; title?: string | undefined}"
+        },
+        "FillSurfaceBoundaryInput": {
+          "kind": "type",
+          "sig": "type = Shape | (Shape | FillSurfaceBoundarySpec)[]"
+        },
+        "FillSurfaceBoundarySpec": {
+          "kind": "type",
+          "sig": "interface {continuity?: FillSurfaceContinuity | undefined; edge: Shape; supportFace?: Shape | undefined}"
+        },
+        "FillSurfaceContinuity": {
+          "kind": "type",
+          "sig": "type = \"G0\" | \"G1\" | \"G2\""
+        },
+        "FillSurfaceOptions": {
+          "kind": "type",
+          "sig": "interface {anisotropy?: boolean | undefined; degree?: number | undefined; iterations?: number | undefined; maxDegree?: number | undefined; maxSegments?: number | undefined; points?: Vec3[] | undefined; pointsOnCurve?: number | undefined; tolerance2d?: number | undefined; tolerance3d?: number | undefined; toleranceAngular?: number | undefined; toleranceCurvature?: number | undefined}"
         },
         "FirstSolidDifference": {
           "kind": "type",
@@ -32928,9 +33122,13 @@
           "kind": "type",
           "sig": "interface {behavior?: unknown; compoundMetrics?: { handle: unknown; memberCount: number; volume: number; faceCount: number; edgeCount: number; vertexCount: number; solidCount: number; surfaceTypes: Record<string, number>; deduped?: boolean; materialized?: boolean; occurrenceSource?: Array<{ memberIndex: number; sourceMemberIndex: number; sourceName?: string; }>; } | undefined; elementNames?: Record<string, string> | undefined; evolution?: unknown; evolutionSource?: unknown; faceEvolution?: Map<number, number[]> | undefined; faceHints?: unknown; nativeRef?: NativeRef | undefined; planeNormal?: Vec3 | undefined; solid?: unknown}"
         },
+        "ShellJoinType": {
+          "kind": "type",
+          "sig": "type = \"arc\" | \"intersection\""
+        },
         "ShellParams": {
           "kind": "type",
-          "sig": "interface {openFaces: string | ShellFaceSelector[]; thickness: number; tolerance?: number | undefined}"
+          "sig": "interface {joinType?: ShellJoinType | undefined; openFaces: string | ShellFaceSelector[]; outward?: boolean | undefined; thickness: number; tolerance?: number | undefined}"
         },
         "SketchOnPlaneParams": {
           "kind": "type",
@@ -33958,7 +34156,7 @@
         },
         "exportBrep": {
           "kind": "value",
-          "sig": "fn: (shape: Shape) => string | undefined"
+          "sig": "fn: (shape: Shape, options?: ExportBrepOptions | undefined) => string | Uint8Array<ArrayBufferLike> | undefined"
         },
         "exportStepFromSolid": {
           "kind": "value",
@@ -34071,6 +34269,10 @@
         "featureDesignation": {
           "kind": "value",
           "sig": "fn: (f: Omit<PmiFeatureDesignation, \"kind\">) => PmiFeatureDesignation"
+        },
+        "fillSurface": {
+          "kind": "value",
+          "sig": "val: ((boundary: FillSurfaceBoundaryInput, options?: FillSurfaceOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "fillet": {
           "kind": "value",
@@ -36785,11 +36987,11 @@
         },
         "DualOpMeta": {
           "kind": "type",
-          "sig": "interface {argKeySpec?: OpArgKeySpec | undefined; argKeys?: readonly string[] | undefined; argNames?: string[] | undefined; brep?: unknown; deprecated?: string | undefined; dimCheck?: \"error\" | \"warn\" | undefined; engines?: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[] | undefined; kernel?: \"common\" | \"occt\" | \"smlib\" | undefined; kind: \"dual-op\"; name?: string | undefined; naming: { readonly kind: \"kernel\"; readonly newFaces: import(\"<ROOT>/packages/core/src/env-agnostic\").NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<import(\"<ROOT>/packages/core/src/env-agnostic\").NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; needsSolid?: boolean | undefined; outputs?: string[] | undefined; paramDims?: Record<string, DimDecl> | undefined; partial?: boolean | undefined; pmiRemap?: ((params: Record<string, unknown>, callArgs?: readonly unknown[]) => PmiAffine | undefined) | undefined; retDim?: import(\"<ROOT>/packages/core/src/units\").BaseDimension | undefined; schema?: Record<string, string> | undefined; slotMap?: SlotMap | undefined; spec?: DimSpec | undefined}"
+          "sig": "interface {argKeySpec?: OpArgKeySpec | undefined; argKeys?: readonly string[] | undefined; argNames?: string[] | undefined; brep?: unknown; collectInputs?: ((callArgs: readonly unknown[]) => Shape[]) | undefined; deprecated?: string | undefined; dimCheck?: \"error\" | \"warn\" | undefined; engines?: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[] | undefined; kernel?: \"common\" | \"occt\" | \"smlib\" | undefined; kind: \"dual-op\"; name?: string | undefined; naming: { readonly kind: \"kernel\"; readonly newFaces: import(\"<ROOT>/packages/core/src/env-agnostic\").NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<import(\"<ROOT>/packages/core/src/env-agnostic\").NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; needsSolid?: boolean | undefined; outputs?: string[] | undefined; paramDims?: Record<string, DimDecl> | undefined; partial?: boolean | undefined; pmiRemap?: ((params: Record<string, unknown>, callArgs?: readonly unknown[]) => PmiAffine | undefined) | undefined; retDim?: import(\"<ROOT>/packages/core/src/units\").BaseDimension | undefined; schema?: Record<string, string> | undefined; slotMap?: SlotMap | undefined; spec?: DimSpec | undefined}"
         },
         "DualOpOptions": {
           "kind": "type",
-          "sig": "interface {argKeySpec?: OpArgKeySpec | undefined; argKeys?: readonly string[] | undefined; argNames?: string[] | undefined; deprecated?: string | undefined; dimCheck?: \"error\" | \"warn\" | undefined; engines?: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[] | undefined; kernel?: \"common\" | \"occt\" | \"smlib\" | undefined; name?: string | undefined; naming: { readonly kind: \"kernel\"; readonly newFaces: import(\"<ROOT>/packages/core/src/env-agnostic\").NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<import(\"<ROOT>/packages/core/src/env-agnostic\").NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; needsSolid?: boolean | undefined; outputs?: string[] | undefined; paramDims?: Record<string, DimDecl> | undefined; partial?: boolean | undefined; pmiRemap?: ((params: Record<string, unknown>, callArgs?: readonly unknown[]) => PmiAffine | undefined) | undefined; retDim?: import(\"<ROOT>/packages/core/src/units\").BaseDimension | undefined; schema?: Record<string, string> | undefined; slotMap?: SlotMap | undefined; spec?: DimSpec | undefined}"
+          "sig": "interface {argKeySpec?: OpArgKeySpec | undefined; argKeys?: readonly string[] | undefined; argNames?: string[] | undefined; collectInputs?: ((callArgs: readonly unknown[]) => Shape[]) | undefined; deprecated?: string | undefined; dimCheck?: \"error\" | \"warn\" | undefined; engines?: readonly (\"brep_mock\" | \"brepkit\" | \"occt\" | \"smlib\")[] | undefined; kernel?: \"common\" | \"occt\" | \"smlib\" | undefined; name?: string | undefined; naming: { readonly kind: \"kernel\"; readonly newFaces: import(\"<ROOT>/packages/core/src/env-agnostic\").NewFaceRule; } | { readonly kind: \"construct\"; readonly newFaces: Extract<import(\"<ROOT>/packages/core/src/env-agnostic\").NewFaceRule, { via: \"explicit\"; }>; } | { readonly kind: \"identity\"; } | { readonly kind: \"subdivide\"; } | { readonly kind: \"replicate\"; readonly k: number; } | { readonly kind: \"unmodeled\"; readonly reason: string; }; needsSolid?: boolean | undefined; outputs?: string[] | undefined; paramDims?: Record<string, DimDecl> | undefined; partial?: boolean | undefined; pmiRemap?: ((params: Record<string, unknown>, callArgs?: readonly unknown[]) => PmiAffine | undefined) | undefined; retDim?: import(\"<ROOT>/packages/core/src/units\").BaseDimension | undefined; schema?: Record<string, string> | undefined; slotMap?: SlotMap | undefined; spec?: DimSpec | undefined}"
         },
         "KeepSink": {
           "kind": "type",

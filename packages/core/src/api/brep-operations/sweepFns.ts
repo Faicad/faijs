@@ -24,10 +24,8 @@ import { kernelError, validationError } from '../../result/errors'
 import type { FormClass } from '../internal/dual-form-args'
 import { resolveArgs } from '../internal/dual-form-args'
 import type { Vec3 } from '../geom-types/types'
-import type { Shape } from '../../shape/types'
 import { brepHandleOf } from './brepHelpers'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
-import { toProfileRingsView } from '../internal/profile-wire'
 import { getSolids } from '../../brep/brep-utils'
 
 function toBrepEvolution(e: {
@@ -543,7 +541,18 @@ export function twistExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
   const spine = makeSpineWire(kernel, c, endPointTwist)
   const axisDir = vecLength(n) > 1e-12 ? [n[0] / vecLength(n), n[1] / vecLength(n), n[2] / vecLength(n)] : [0, 0, 1]
   // wire 借用原句柄；face 取外环 + 全部内环（新句柄，需释放）。
-  const rings = toProfileRingsView(wire as Shape)
+  // Operate on the resolved handle `w` directly: raw-handle callers
+  // (`{ wrapped: handle }`) are not Shape wrappers and would lose the handle
+  // through brepOf(). OCCT lists the outer boundary first, hole rings after.
+  const rings: { wrapped: BrepHandle; borrowed: boolean }[] =
+    kind === 'wire'
+      ? [{ wrapped: w, borrowed: true }]
+      : (() => {
+          const wires = kernel.getSubShapes(w, 'wire')
+          return wires.length > 0
+            ? wires.map((ring) => ({ wrapped: ring, borrowed: false }))
+            : [{ wrapped: w, borrowed: true }]
+        })()
   let helix: unknown
   let outer: BrepHandle | undefined
   try {
@@ -564,7 +573,7 @@ export function twistExtrudeBrep(...args: unknown[]): Result<BrepHandle> {
         undefined as never,
         helix as never,
         { curvilinearEquivalence: false, contact: SWEEP_CONTACT_CODE.none } as never,
-      ) as unknown as BrepHandle
+      ) as never
     outer = sweepRing(rings[0]!.wrapped)
     for (let i = 1; i < rings.length; i++) {
       let hole: BrepHandle | undefined
