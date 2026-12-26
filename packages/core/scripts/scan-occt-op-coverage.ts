@@ -6,8 +6,8 @@
  * 判定分六类（§1 / §3）：
  *
  *   C1 契约可达 — 被 occt-kernel/ 用于实现 BrepEngineApi → 任何中立 op 都能用
- *   C2 平台可达 — 被声明『engines: ['occt']』的 op 实现链直调 → occt 下脚本可用
- *   L3 平台裸调 — 被 op 直调但 op 未声明 engines:['occt'] → 违规（S2 要清零）
+ *   C2 平台可达 — 被声明『engines: ['occt']』或『kernel: 'occt'』的 op 实现链直调 → occt 下脚本可用
+ *   L3 平台裸调 — 被 op 直调但 op 未声明 engines:['occt'] / kernel:'occt' → 违规（S2 要清零）
  *   C3/C4/C5/C6 — 未达集里按 §3 的人类判定拆分，最后经 §3.7 穷尽性校验
  *
  * 符合 §7.2 的两处口径修正：
@@ -59,7 +59,9 @@ function occtKernelNames(): { names: string[]; version: string } {
   const i = src.indexOf('export declare class OcctKernel')
   if (i < 0) throw new Error('index.d.ts 中找不到 OcctKernel')
   const names: string[] = []
-  const re = /^ {4}(?:static\s+|get\s+|private\s+|readonly\s+)*(?:async\s+)?([A-Za-z_$][\w$]*)\s*\(/gm
+  // Accessors (`get shapeCount(): number`) are not methods — skip them so the
+  // count matches the generated engine-namespace ledger (TS AST MethodDeclaration).
+  const re = /^ {4}(?:static\s+|private\s+|readonly\s+)*(?:async\s+)?([A-Za-z_$][\w$]*)\s*\(/gm
   for (let m = re.exec(src.slice(i)); m; m = re.exec(src.slice(i))) {
     const n = m[1]
     if (n !== 'constructor' && !names.includes(n)) names.push(n)
@@ -168,6 +170,9 @@ function collectOps(): OpSpec[] {
           const engRaw = /engines\s*:\s*\[([^\]]*)\]/.exec(raw)?.[1]
           // 生成文件用双引号 `["occt"]`，手写文件用单引号 `['occt']`，两者都认。
           const engines = engRaw ? [...engRaw.matchAll(/"([^"]+)"|'([^']+)'/g)].map((x) => x[1] ?? x[2]) : []
+          // 12-18 起平台 op 也可用 `kernel: 'occt'` 标签自证身份（defineOp 元数据）。
+          const kernelTag = /kernel\s*:\s*['"]([^'"]+)['"]/.exec(raw)?.[1]
+          if (kernelTag === 'occt' && !engines.includes('occt')) engines.push('occt')
           const hasBridge = /\bbrep\s*:\s*/.test(raw)
           const prev = map.get(nm)
           if (!prev) {
@@ -197,7 +202,12 @@ function resolveImport(fromFile: string, spec: string): string | null {
 
 /** 从 op 的 defineOp 对象里取 `brep: <桥>`，再从 import 解析桥→源函数文件:导出名。 */
 function bridgeTarget(op: OpSpec): { file: string; exportName: string } | null {
-  const bridge = /\bbrep\s*:\s*([A-Za-z_$][\w$]*)/.exec(op.raw)?.[1]
+  // Hand-written/generated ops may wrap the implementation with
+  // `brep: withResultRoles('<op>', __own_<op>Brep, '<role>')` — unwrap to the
+  // implementation identifier before falling back to a direct `brep: <ident>`.
+  const bridge =
+    /\bbrep\s*:\s*withResultRoles\s*\(\s*['"][^'"]*['"]\s*,\s*([A-Za-z_$][\w$]*)/.exec(op.raw)?.[1] ??
+    /\bbrep\s*:\s*([A-Za-z_$][\w$]*)/.exec(op.raw)?.[1]
   if (!bridge) return null
   const src = fs.readFileSync(op.file, 'utf8')
   const relRe = new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*['"]([\\./][^'"]+)['"]`, 'g')
@@ -347,7 +357,7 @@ for (const op of ops) {
     // 文件顶部同级 helper（如 `api/loft.ts` 的 `loftBrep`），导出块本身只 `return helper(...)`。
     // → 若该文件只含这一个 defineOp/compatOp 顶层导出，整文件视为该 op 的实现面（§7.5 陷阱 2
     //   在多 op 共文件才需要函数级切片；单 op 手写文件整文件归属不会混淆）。
-    let body = op.file === '' ? '' : fs.readFileSync(op.file, 'utf8')
+    const body = op.file === '' ? '' : fs.readFileSync(op.file, 'utf8')
     const topLevelOps = countTopLevelOps(op.file)
     if (topLevelOps === 1) {
       for (const m of kernelCallsIn(body, occtSet)) set.add(m)
@@ -442,7 +452,7 @@ const unReached = [...occtNames].filter((m) => !reached.has(m)).sort()
 // 覆盖曲面曲率查询 ⇒ 转 C3（方案 §7.2 的 102/10/4/63/10/22 分支）。
 // ───────────────────────────────────────────────────────────────────────────
 const PLAN_C3 = [
-  'rotate', 'sweep', 'sectionPlane', 'surfaceCurvature', 'exportStl', 'sweepWithLaw',
+  'sectionPlane', 'surfaceCurvature', 'exportStl', 'sweepWithLaw',
   // S4 收口（2026-10-08）：C4 剩余 5 项里的 4 项判定为「能力已由现 op 覆盖」。
   // 四项一律**不能**落 C2——承载它们的 op（`chamfer` / `subtract` / `sweep`）里
   // `chamfer` 与 `subtract` 是中立 op（brepkit 也要跑），塞 occt 原生直调会造 L3
@@ -451,21 +461,20 @@ const PLAN_C3 = [
   'chamferAsymmetric', // = chamfer(type:'twoDistances')；referenceFace 的取舍由 EdgeTopoRef.faces 顺序表达
   'cutAll', // = subtract(a,b,c) 链式 / boolean([a],[b,c],'cut')；A−(B∪C) = ((A−B)−C)
   'sweepAdvanced', // SweepFullOptions extends SweepAdvancedOptions ⇒ sweepFull 是严格超集
-  'sweepOriented', // mode/up/auxSpine + tolerances 全在 SweepAdvancedOptions 里
 ]
 //  ↑ sweepWithLaw 的能力（law 驱动扫掠）已被 `sweepFull` 的内建 Law_Linear / Law_Constant
 //    覆盖（见 test/api/occt-s3-capability-probes.test.ts 用例 F）。原生 sweepWithLaw 在
 //    occt-wasm 5.6.0 的 wasm 中也**未导出**（同 buildExtrusionLaw / trimLaw），故不再单列 op。
 const PLAN_C5 = [
   'translateWithHistory', 'rotateWithHistory', 'mirrorWithHistory', 'scaleWithHistory',
-  'chamferWithHistory', 'shellWithHistory', 'offsetWithHistory', 'thickenWithHistory',
-  'buildCurves3d', 'fixWireOnFace',
+  'chamferWithHistory', 'shellWithHistory',
+  'fixWireOnFace',
 ]
 const PLAN_C6 = [
   'meshBatch', 'queryBatch', 'filletBatch', 'rotateBatch', 'scaleBatch', 'translateBatch',
   'mirrorBatch', 'transformBatch', 'booleanPipeline', 'tessellate', 'hasTriangulation',
-  'cacheStep', 'loadCached', 'toBREPBinary', 'fromBREPBinary', 'init', 'releaseAll',
-  'shapeCount', 'describe', 'getRawKernel', 'getRawModule', 'makeNullShape',
+  'cacheStep', 'loadCached', 'init', 'releaseAll',
+  'describe', 'getRawKernel', 'getRawModule', 'makeNullShape',
   // 上游未导出（occt-wasm 5.6.0 = npm latest）：facade 头声明了 buildExtrusionLaw /
   // trimLaw，TS 包装层也转发了，但 facade/generated/kernel.cpp 无对应实现 ⇒ wasm 导出表
   // 里没有这两个函数（this.#raw.buildExtrusionLaw is not a function）。调用即抛。能力已由
