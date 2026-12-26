@@ -12,7 +12,9 @@ import { createHandleShapeShell, materializeHandleTessellation, isHandleTessShap
 import { meshHandle, fromHandle } from '../../src/brep/handle-bridge'
 import { DisplayCrosswalk, resolveDisplayFaceHit } from '../../src/topology/display-crosswalk'
 import { BREP_HANDLE_TESS, DISPLAY_CROSSWALK } from '../../src/shape/types'
-import { configureDisplayMeshMode, getDisplayMeshMode } from '../../src/runtime-state'
+import { configureDisplayMeshMode, getDisplayMeshMode, configureTessellationTiming } from '../../src/runtime-state'
+import { isValidVariableName, assertValidOriginKey, isRuntimeOrigin } from '../../src/topology/journal/origin-rules'
+import { importModelViaHandlePort, handleImportResultToData } from '../../src/api/internal/handle-import'
 import { peekActiveBrepEngine } from '../../src/brep/engine/registry'
 import { FaijsError } from '../../src/api/faijs-error'
 import type { HostPorts } from '../../src/cad-runtime/ports'
@@ -453,5 +455,271 @@ describe('handle-mode cad.load alignment', () => {
     const rt2 = makeRuntime(noStepPort)
     const unsupported = await rt2.execute("const q = cad.load({ file: 'part.step' })", { topology: 'off' })
     expect(unsupported.failedAt?.code).toBe('E_IMPORT_FORMAT_UNSUPPORTED')
+  })
+})
+describe('handle display mode coverage extensions', () => {
+  it('validates displayMeshMode option, missing active engine and helper guards', async () => {
+    const port = makePort()
+    const ports = { events: { emit: () => {} }, kernelHandles: port } as unknown as HostPorts
+    expect(() => createRuntime(ports, {}, { displayMeshMode: 'bogus' as never })).toThrowError(/displayMeshMode must be/)
+    expect(() => configureDisplayMeshMode('bogus' as never)).toThrowError(/displayMeshMode must be/)
+    configureDisplayMeshMode('arrays')
+    __resetEngineRegistriesForTests()
+    expect(peekActiveBrepEngine()).toBeUndefined()
+    expect(() => createRuntime(ports, {}, { displayMeshMode: 'handle' })).toThrowError(/no active BREP engine/)
+    await registerOcctBrepEngine()
+    const eng = await getActiveBrepEngine()
+    kernel = eng!.primitives as BrepEngineApi
+  })
+
+  it('supports deferred timing branch and sync/ensure getters in arrays mode', async () => {
+    const ports = { events: { emit: () => {} }, assets: stubAssets as never } as unknown as HostPorts
+    const deferred = createRuntime(ports, {}, { displayMeshMode: 'arrays', tessellationTiming: 'defer' })
+    runtimes.push(deferred)
+    const res = await deferred.execute('const d = cad.box(2, 2, 2)', { topology: 'off' })
+    expect(res.failedAt).toBeUndefined()
+    expect(await deferred.ensureDisplayMesh('missing')).toBeUndefined()
+    expect(await deferred.ensureDisplayMesh('d')).toBe(res.outputs.get('d' as PartName))
+
+    configureTessellationTiming('eager')
+  })
+
+  it('getLiveOutput rejects unresolved intermediates in handle mode and resolves on demand', async () => {
+    const port = makePort()
+    const rt = makeRuntime(port)
+    const res = await rt.execute('const a = cad.box(2, 2, 2)\nconst b = cad.translate(a, [3, 0, 0])', { topology: 'off' })
+    expect(res.failedAt).toBeUndefined()
+    const err = catchError(() => rt.getLiveOutput(asPartName('a')))
+    expect((err as FaijsError).code).toBe('E_DISPLAY_MESH_NOT_RESOLVED')
+    await rt.ensureDisplayMesh('a')
+    expect(rt.getLiveOutput(asPartName('a'))?.mesh?.kind).toBe('mesh')
+    expect(await rt.ensureDisplayMesh('unknown')).toBeUndefined()
+  })
+
+  it('handles hidden compound terminals: unresolved cache error, ensureDisplayMesh, leaf retessellation', async () => {
+    const s1 = kernel.makeBox(10, 10, 10)
+    const s2 = kernel.makeBox(4, 4, 4)
+    const port = makePort()
+    port.setImportResult({
+      unit: '', contentHash: 'h3', rootIndices: [0], assembly: { name: 'root', children: [{ name: 'A', partIndex: 0 }, { name: 'B', partIndex: 1 }] },
+      parts: [
+        { leafIndex: 0, parentIndex: null, labelId: 'l1', name: '', shape: { backend: 'occt-native', kind: 'shape', id: Number(s1), generation: 1 }, localTransform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
+        { leafIndex: 1, parentIndex: null, labelId: 'l2', name: 'B', shape: { backend: 'occt-native', kind: 'shape', id: Number(s2), generation: 1 }, localTransform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
+      ] as never,
+    })
+    const rt = makeRuntime(port)
+    const res = await rt.execute("const m = cad.load({ file: 'asm.step' })\nm.hide()", { topology: 'off' })
+    expect(res.failedAt).toBeUndefined()
+    const comp = res.outputs.get('m' as PartName) as CompoundShape
+    const cachedErr = catchError(() => rt.getCachedOutput('m' as PartName))
+    expect((cachedErr as FaijsError).code).toBe('E_DISPLAY_MESH_NOT_RESOLVED')
+    const out = await rt.ensureDisplayMesh('m') as CompoundShape
+    expect(out.children.every((ch) => (ch as Shape).mesh?.kind === 'mesh')).toBe(true)
+    expect(rt.getCachedOutput('m' as PartName)).toBe(comp)
+
+    const rr = await rt.retessellateHandles([{ partName: 'm', density: { angularDeflection: 0.4, linearMode: 'absolute', linearDeflection: 0.2 } }])
+    expect(rr['m']!.leaves).toHaveLength(2)
+    const rr2 = await rt.retessellateHandles([{ partName: 'm', density: { angularDeflection: 0.4, linearMode: 'absolute', linearDeflection: 0.2 } }])
+    expect(rr2['m']!.leaves?.every((l) => l.skipped === 'same-density')).toBe(true)
+
+    // lookupDisplayShape leaf / compound branches via ensureDisplayTopology errors
+    await expect(rt.ensureDisplayTopology('m#99')).rejects.toMatchObject({ code: 'E_DISPLAY_TOPOLOGY_NOT_FOUND' })
+    await expect(rt.ensureDisplayTopology('m')).rejects.toMatchObject({ code: 'E_DISPLAY_TOPOLOGY_NOT_FOUND' })
+    await expect(rt.ensureDisplayTopology('zzz')).rejects.toMatchObject({ code: 'E_DISPLAY_TOPOLOGY_NOT_FOUND' })
+    const single = await rt.execute('const a = cad.box(1, 1, 1)', { topology: 'off' })
+    expect(single.failedAt).toBeUndefined()
+    await expect(rt.ensureDisplayTopology('a#0')).rejects.toMatchObject({ code: 'E_DISPLAY_TOPOLOGY_NOT_FOUND' })
+  })
+
+  it('ensureDisplayTopology covers arrays gate, missing port, unresolved mesh and stale layout cleanup', async () => {
+    const arraysRt = makeRuntime(makePort({ withLayout: false }), 'arrays')
+    await arraysRt.execute('const a = cad.box(1, 1, 1)', { topology: 'off' })
+    await expect(arraysRt.ensureDisplayTopology('a')).rejects.toMatchObject({ code: 'E_DISPLAY_TOPOLOGY_UNSUPPORTED' })
+    expect(arraysRt.getTopologyStatus('a')).toBe('unsupported')
+
+    const port = makePort()
+    const rt = makeRuntime(port)
+    const res = await rt.execute('const a = cad.box(1, 1, 1)', { topology: 'off' })
+    expect(res.failedAt).toBeUndefined()
+    const shape = res.outputs.get('a' as PartName) as Shape
+    expect(rt.getTopologyStatus('a')).toBe('not-built')
+    const savedMesh = shape.mesh
+    shape.mesh = undefined
+    await expect(rt.ensureDisplayTopology('a')).rejects.toMatchObject({ code: 'E_DISPLAY_MESH_NOT_RESOLVED' })
+    shape.mesh = savedMesh
+
+    const portsRef = (rt as unknown as { ports: HostPorts }).ports
+    const savedPort = portsRef.kernelHandles
+    delete (portsRef as { kernelHandles?: unknown }).kernelHandles
+    await expect(rt.ensureDisplayTopology('a')).rejects.toMatchObject({ code: 'E_HANDLE_DISPLAY_UNAVAILABLE' })
+    portsRef.kernelHandles = savedPort
+
+    const origBuild = port.layout.buildForMesh
+    const origRelease = port.layout.release
+    port.layout.buildForMesh = async (mesh, opts) => {
+      shape.mesh = { backend: 'occt-native', kind: 'mesh', id: 99999, generation: 42 }
+      return origBuild.call(port.layout, mesh, opts)
+    }
+    port.layout.release = () => { throw new Error('release boom') }
+    await expect(rt.ensureDisplayTopology('a')).rejects.toMatchObject({ code: 'E_DISPLAY_TOPOLOGY_STALE' })
+    port.layout.buildForMesh = origBuild
+    port.layout.release = origRelease
+    shape.mesh = savedMesh
+
+    rt.setTopology(asPartName('a'), 'brep', { faces: [] } as never)
+    expect(rt.getTopologyStatus('a')).toBe('ready')
+  })
+
+  it('rejects invalid shapeHandleOf results across materialize, retessellate and compound leaves', async () => {
+    const badKindPort = makePort()
+    badKindPort.shapeHandleOf = () => ({ backend: 'occt-native', kind: 'mesh', id: 1, generation: 1 })
+    const rtBad = makeRuntime(badKindPort)
+    await expect(rtBad.execute('const a = cad.box(1, 1, 1)', { topology: 'off' })).rejects.toMatchObject({ code: 'E_HANDLE_SHAPE_MISMATCH' })
+
+    const port = makePort()
+    const rt = makeRuntime(port)
+    const res = await rt.execute('const a = cad.box(1, 1, 1)', { topology: 'off' })
+    expect(res.failedAt).toBeUndefined()
+    const origShapeHandleOf = port.shapeHandleOf
+    port.shapeHandleOf = () => undefined as never
+    await expect(rt.retessellateHandles([{ partName: 'a', density: { angularDeflection: 0.5, linearMode: 'absolute', linearDeflection: 0.3 } }]))
+      .rejects.toMatchObject({ code: 'E_HANDLE_SHAPE_MISMATCH' })
+    port.shapeHandleOf = () => ({ backend: 'occt-native', kind: 'mesh', id: 1, generation: 1 })
+    await expect(rt.retessellateHandles([{ partName: 'a', density: { angularDeflection: 0.5, linearMode: 'absolute', linearDeflection: 0.3 } }]))
+      .rejects.toMatchObject({ code: 'E_HANDLE_SHAPE_MISMATCH' })
+    port.shapeHandleOf = origShapeHandleOf
+
+    // rollback release failure is swallowed while the original error propagates
+    const failPort = makePort()
+    failPort.failOnMeshCall = 2
+    failPort.releaseMesh = () => { throw new Error('release boom') }
+    const rtFail = makeRuntime(failPort)
+    await expect(rtFail.execute('const a = cad.box(1, 1, 1)\nconst b = cad.box(2, 2, 2)', { topology: 'off' })).rejects.toThrow(/injected mesh failure/)
+
+    // materializeHandleTessellation standalone checks on wrong port domains
+    const solid = kernel.makeBox(1, 1, 1)
+    const shell = fromHandle(solid)
+    await expect(materializeHandleTessellation(shell, badKindPort)).rejects.toMatchObject({ code: 'E_HANDLE_SHAPE_MISMATCH' })
+    const undefShapeOf = makePort()
+    ;(undefShapeOf.shapeHandleOf as unknown) = () => undefined
+    await expect(materializeHandleTessellation(shell, undefShapeOf)).rejects.toThrow()
+    await expect(materializeHandleTessellation(createHandleShapeShell({ solid, linearDeflection: 0.1, angularDeflection: 0.2 }), port))
+      .rejects.toMatchObject({ code: 'E_HANDLE_SHAPE_MISMATCH' })
+    kernel.release(solid)
+
+    // compound leaf shapeHandleOf failure covers leaf error branches
+    const s1 = kernel.makeBox(2, 2, 2)
+    const s2 = kernel.makeBox(3, 3, 3)
+    const cp = makePort()
+    cp.setImportResult({
+      unit: 'mm', contentHash: 'hc', rootIndices: [0], assembly: { name: 'root', children: [{ name: 'A', partIndex: 0 }, { name: 'B', partIndex: 1 }] },
+      parts: [
+        { leafIndex: 0, parentIndex: null, labelId: 'l1', name: 'A', shape: { backend: 'occt-native', kind: 'shape', id: Number(s1), generation: 1 }, localTransform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
+        { leafIndex: 1, parentIndex: null, labelId: 'l2', name: 'B', shape: { backend: 'occt-native', kind: 'shape', id: Number(s2), generation: 1 }, localTransform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
+      ] as never,
+    })
+    const crt = makeRuntime(cp)
+    const cres = await crt.execute("const m = cad.load({ file: 'a.step' })", { topology: 'off' })
+    expect(cres.failedAt).toBeUndefined()
+    cp.shapeHandleOf = () => undefined as never
+    await expect(crt.retessellateHandles([{ partName: 'm', density: { angularDeflection: 0.5, linearMode: 'absolute', linearDeflection: 0.2 } }]))
+      .rejects.toMatchObject({ code: 'E_HANDLE_SHAPE_MISMATCH' })
+    cp.shapeHandleOf = () => ({ backend: 'occt-native', kind: 'mesh', id: 1, generation: 1 })
+    await expect(crt.retessellateHandles([{ partName: 'm', density: { angularDeflection: 0.5, linearMode: 'absolute', linearDeflection: 0.2 } }]))
+      .rejects.toMatchObject({ code: 'E_HANDLE_SHAPE_MISMATCH' })
+  })
+
+  it('DisplayCrosswalk covers multi-group faces, unmapped ranges and invalid hits', () => {
+    const solid = kernel.makeBox(1, 1, 1)
+    const hashes = kernel.subShapeHashes(solid, 'face', HASH_UPPER_BOUND)
+    const mesh: KernelHandle = { backend: 'occt-native', kind: 'mesh', id: 11, generation: 3 }
+    const ranges: MeshFaceRange[] = [
+      { faceGroupRow: 0, faceHash: String(hashes[0]), start: 10, count: 1 },
+      { faceGroupRow: 1, faceHash: String(hashes[0]), start: 0, count: 2 },
+      { faceGroupRow: 2, faceHash: 'unmapped', start: 50, count: 1 },
+    ]
+    const fakePort = { meshFaceRanges: () => ranges } as unknown as KernelMeshHandlePort
+    const cw = DisplayCrosswalk.build(fakePort, kernel, solid, mesh)
+    expect(cw.rows[0]!.faceGroupIndices).toEqual([0])
+    expect(cw.rows[0]!.triangleStart).toBe(10)
+    expect(cw.rows[0]!.triangleCount).toBe(1)
+    expect(cw.resolve({ mesh, faceGroupIndex: 0 })?.faceIndex1).toBe(1)
+    expect(cw.resolve(null as never)).toBeUndefined()
+    expect(cw.resolve({ mesh: null } as never)).toBeUndefined()
+    expect(cw.resolve({ mesh: { ...mesh, generation: 4 }, faceGroupIndex: 0 })).toBeUndefined()
+    expect(cw.resolve({ mesh, faceGroupIndex: 1.5 })).toBeUndefined()
+    expect(cw.resolve({ mesh, faceGroupIndex: -1 })).toBeUndefined()
+    expect(cw.resolve({ mesh, faceGroupIndex: 1 })).toBeUndefined()
+    expect(cw.resolve({ mesh, faceGroupIndex: 2 })).toBeUndefined()
+
+    const shape = createHandleShapeShell({ solid, linearDeflection: 0.1, angularDeflection: 0.2 })
+    expect(resolveDisplayFaceHit(shape, { mesh, faceGroupIndex: 0 })).toBeUndefined()
+    shape[DISPLAY_CROSSWALK] = cw
+    expect(resolveDisplayFaceHit(shape, { mesh, faceGroupIndex: 0 })).toBeUndefined()
+    shape.mesh = mesh
+    expect(resolveDisplayFaceHit(shape, { mesh: null as never, faceGroupIndex: 0 })).toBeUndefined()
+    expect(resolveDisplayFaceHit(shape, { mesh, faceGroupIndex: 0 })?.faceIndex1).toBe(1)
+    kernel.release(solid)
+  })
+
+  it('validates origin rules and handle import helpers', async () => {
+    expect(isValidVariableName('ok_1')).toBe(true)
+    expect(isValidVariableName('a\u200Cb')).toBe(true)
+    expect(isValidVariableName('')).toBe(false)
+    expect(isValidVariableName(7)).toBe(false)
+    expect(isValidVariableName('1bad')).toBe(false)
+    expect(isValidVariableName('bad name')).toBe(false)
+    expect(() => assertValidOriginKey('')).toThrow(/originKey/)
+    expect(() => assertValidOriginKey('x'.repeat(129))).toThrow(/originKey/)
+    expect(() => assertValidOriginKey('fcstd:a\u0001')).toThrow(/control/)
+    expect(() => assertValidOriginKey('var:x')).toThrow(/reserved/)
+    expect(() => assertValidOriginKey('stmt:x')).toThrow(/reserved/)
+    expect(() => assertValidOriginKey('nocolon')).toThrow(/namespace colon/)
+    expect(() => assertValidOriginKey('1bad:key')).toThrow(/invalid characters/)
+    expect(() => assertValidOriginKey('fcstd:Box001')).not.toThrow()
+    expect(isRuntimeOrigin(null)).toBe(false)
+    expect(isRuntimeOrigin('a\0b')).toBe(false)
+    expect(isRuntimeOrigin('stmt:x')).toBe(false)
+    expect(isRuntimeOrigin('var:1bad')).toBe(false)
+    expect(isRuntimeOrigin('nocolon')).toBe(false)
+    expect(isRuntimeOrigin('var:ok_1')).toBe(true)
+    expect(isRuntimeOrigin('fcstd:Box001')).toBe(true)
+
+    const port = makePort()
+    await expect(importModelViaHandlePort(port, null, 'a.step', 'import_step')).rejects.toMatchObject({ code: 'E_OP_FAILED' })
+    const noImport = makePort()
+    ;(noImport.capabilities as { supportsModelSourceImport: boolean }).supportsModelSourceImport = false
+    await expect(importModelViaHandlePort(noImport, stubAssets as never, 'a.step', 'import_step')).rejects.toMatchObject({ code: 'E_OP_FAILED' })
+    await expect(importModelViaHandlePort(port, stubAssets as never, 'a.step', 'import_step', { allowedFormats: ['brep'] }))
+      .rejects.toMatchObject({ code: 'E_IMPORT_FORMAT_UNSUPPORTED' })
+    port.setImportResult({ unit: '', contentHash: 'h', rootIndices: [], parts: [] })
+    await expect(importModelViaHandlePort(port, stubAssets as never, 'a.step', 'import_step')).rejects.toMatchObject({ code: 'E_LOAD_BREP_ASSEMBLY_NO_SOLID' })
+    const solid = kernel.makeBox(1, 1, 1)
+    const data = handleImportResultToData({
+      unit: '', contentHash: 'h', rootIndices: [0],
+      parts: [{ leafIndex: 0, parentIndex: null, labelId: 'l', name: '', shape: { backend: 'occt-native', kind: 'shape', id: Number(solid), generation: 1 }, localTransform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }] as never,
+    })
+    expect(data.parts[0]!.name).toBe('imported:0')
+    expect(data.unit).toBe('mm')
+    kernel.release(solid)
+  })
+
+  it('routes import_step/import_brep/load through the handle import port and rejects inline or unsupported formats', async () => {
+    const solid = kernel.makeBox(2, 2, 2)
+    const port = makePort()
+    port.setImportResult({
+      unit: 'mm', contentHash: 'h4', rootIndices: [0],
+      parts: [{ leafIndex: 0, parentIndex: null, labelId: 'l1', name: 'A', shape: { backend: 'occt-native', kind: 'shape', id: Number(solid), generation: 1 }, localTransform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }] as never,
+    })
+    const rt = makeRuntime(port)
+    const step = await rt.execute("const s = cad.import_step({ path: 'part.step' })", { topology: 'off' })
+    expect(step.failedAt).toBeUndefined()
+    const inline = await rt.execute("const b = cad.import_brep({ text: 'BREP' })", { topology: 'off' })
+    expect(inline.failedAt?.code).toBe('E_IMPORT_FORMAT_UNSUPPORTED')
+    const unsupported = await rt.execute("const d = cad.load({ file: 'part.stl' })", { topology: 'off' })
+    expect(unsupported.failedAt?.code).toBe('E_ARGS_FORM')
+    const badAsset = await rt.execute("const b2 = cad.import_brep({ asset: 'part.brep' })", { topology: 'off' })
+    expect(badAsset.failedAt?.code).toBe('E_IMPORT_FORMAT_UNSUPPORTED')
+    kernel.release(solid)
   })
 })
