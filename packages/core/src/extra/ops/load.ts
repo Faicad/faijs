@@ -19,7 +19,7 @@ import type { ImportModel, ImportAssemblyNode } from '../../shape/import-model'
 import { detectStepUnit } from '../../brep/step/step-unit'
 import { } from '../../brep/brep-chain'
 import {
-  loadBrepAssembly, loadBrepAssemblyNative, solidToShape, type LoadBrepAssemblyPart,
+  loadBrepAssemblyNative, solidToShape, type LoadBrepAssemblyPart,
 } from '../../brep/brep-ops'
 import { importBrepToMesh } from '../../occt-kernel/occtKernel'
 import { OCCT_BREP_ENGINE_ID } from '../../brep/engine/adapters/occt'
@@ -29,12 +29,12 @@ import {
   getActiveExecutionContext, getBackends, BrepUnsupportedError, getCurrentStmt,
   setPendingDetectedUnit, setPendingImportModel, withExecutionContext,
 } from '../../runtime-state'
-import { compound, fromBrep, isCompoundLike } from '../../shape'
 import { UNIT_DIM, type UnitName } from '../../units'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
-import { runtimeLineage } from '../../topology/naming/lineage'
-import { asStmtId, type PartName } from '../../identity'
-import { HASH_UPPER_BOUND } from '../../brep/face-evolution'
+import {
+  contentHashHex, finishModelImport, importStepAssemblyModel,
+  type ModelImportData, type ModelImportResult,
+} from '../../api/internal/step-model-import'
 
 /**
  * 执行加载操作（统一 load 函数）
@@ -54,7 +54,9 @@ import { HASH_UPPER_BOUND } from '../../brep/face-evolution'
  * @qual ok
  * @name load
  * @note 语言正常化后 loadFile/loadUrl/loadByKey 别名已删除（A4），统一为 `load` 一个函数。
- * @returns Shape 加载的几何，永远是 part 的第一条语句，后面可接特征链。
+ * @returns Shape 加载的几何，永远是 part 的第一条语句，后面可接特征链。单零件返回 Shape，多零件返回 CompoundShape。
+ * @note STEP 在非 handle 的 OCCT 宿主上转发到与 `cad.import_step({ assembly: true })` 同一实现（XCAF 装配导入 + 共享解析缓存 + 成员身份/颜色/roleTable）；单零件返回单 Shape，多零件返回 CompoundShape。
+ * @note handle 模式宿主（注入 `HostPorts.kernelHandles`）走静态分支 `assets.resolveModelSource` → `kernelHandles.importModel`，不转发 `import_step`；其 `parts+assembly+unit` 结果与 XCAF 通道收敛到同一统一契约与同一建壳器，叶子 name/color 落 `child.meta.name` / `child.appearance.color`。
  * @param params.file - 资产文件名（用户上传名，不含路径、含后缀，如 'vise.3mf'）；内容按名从宿主资产库取。type:string
  * @param params.unit - **不支持**：STEP/BREP 走 OCCT 链、单位由文件内部声明决定
  *   （读取时折算）；提供 unit 直接报错。网格源的单位折算属 `cad_mesh.load`。type:string
@@ -132,43 +134,25 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
       '请去掉 unit 参数（cad.load 没有可折算单位的网格源）。',
     { hint: '参数形态不符合该 op 约定：按文档传位置参数或完整参数对象，并检查字段名与必填项。' })
   }
-  const finishLoad = (
-    loadedParts: LoadBrepAssemblyPart[],
-    loadedAssembly: ImportAssemblyNode | undefined,
-    loadedDeclared: UnitName,
-  ): Shape | CompoundShape => {
-    registerDetectedUnit(loadedDeclared)
+  const registerLoadedModel = (result: ModelImportResult, unit: UnitName): Shape | CompoundShape => {
+    registerDetectedUnit(unit)
     const importModel: ImportModel = {
       format: fmt === 'brep' ? 'brep' : 'step',
-      unit: loadedDeclared,
-      parts: loadedParts.map((p) => ({
+      unit,
+      parts: result.parts.map((p) => ({
         index: p.index,
         name: p.name,
         ...(p.color ? { color: p.color } : {}),
       })),
-      ...(loadedAssembly ? { assembly: loadedAssembly } : {}),
+      ...(result.assembly ? { assembly: result.assembly } : {}),
     }
     registerImportModel(importModel)
-    if (loadedParts.length === 1) {
-      const p = loadedParts[0]
-      return buildBrepPart(kernel!, p, getCurrentStmt()?.outputs[0])
-    }
-    const stmtId = String(getCurrentStmt()?.id ?? '')
-    const mergedRoles = new Map<string, number[]>()
-    const children = loadedParts.map((p, idx) => {
-      const memberRoles = buildImportedRoles(kernel!, p.solid, idx)
-      for (const [role, hashes] of memberRoles) mergedRoles.set(role, hashes)
-      return fromBrep(p.shape, {
-        solid: p.solid,
-        roleTable: new Map([[stmtId, memberRoles]]),
-      })
-    })
-    const out = compound(children)
-    if (stmtId) {
-      const part = getCurrentStmt()?.outputs[0]
-      runtimeLineage.recordOutput(asStmtId(stmtId), new Map([[stmtId, mergedRoles]]), undefined, part)
-    }
-    return out
+    return result.shape
+  }
+  /** Build the script-visible shape from a unified model-import part list (shared shell builder). */
+  const finishLoad = (data: ModelImportData): Shape | CompoundShape => {
+    const result = finishModelImport(kernel!, data)
+    return registerLoadedModel(result, data.unit)
   }
 
   // Handle-mode model source import (static port presence check, never a runtime fallback):
@@ -187,58 +171,34 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
     if (!result.parts || result.parts.length === 0) {
       throw new OpError('load', 'E_LOAD_BREP_ASSEMBLY_NO_SOLID', '[extra/load] imported model contains no solid leaf parts', { hint: '导入的装配文件不含实体零件：确认 STEP 中包含可用 solid。' })
     }
-    const handleParts: LoadBrepAssemblyPart[] = result.parts.map((p, idx) => {
+    const handleParts: ModelImportData['parts'] = result.parts.map((p, idx) => {
       const shape: Shape = { positions: HANDLE_EMPTY_POSITIONS, indices: HANDLE_EMPTY_INDICES }
       return {
         index: idx,
         name: p.name || `imported:${idx}`,
         color: p.color ?? null,
-        shape,
+        mesh: shape,
         solid: p.shape.id as BrepHandle,
       }
     })
-    const out = inEntryCtx(() => finishLoad(handleParts, result.assembly, (result.unit || 'mm') as UnitName))
-    // Multi-part handle import returns an anonymous compound; carry each leaf's display
-    // name/color from ModelImportResult.parts onto the child shapes so handle-mode
-    // refinement (`retessellateHandles` compound leaves) and descriptors can label them.
-    if (isCompoundLike(out) && (out as CompoundShape).children.length > 1) {
-      const children = (out as CompoundShape).children
-      for (let idx = 0; idx < children.length; idx++) {
-        const child = children[idx] as Shape
-        const p = result.parts[idx]
-        if (!p) continue
-        if (p.name) child.meta = { ...(child.meta ?? {}), name: p.name }
-        if (p.color) child.appearance = { ...(child.appearance ?? {}), color: p.color }
-      }
-    }
-    return out
+    return inEntryCtx(() => finishLoad({
+      parts: handleParts,
+      ...(result.assembly ? { assembly: result.assembly } : {}),
+      unit: (result.unit || 'mm') as UnitName,
+    }))
   }
 
-  // Legacy byte path (unchanged).
+  // Legacy byte path: STEP on OCCT hosts forwards to the same implementation as
+  // `cad.import_step({ assembly: true })` (XCAF scan + shared cache + shell builder).
   const buffer = (await assets.resolveByKey(file)).bytes
   assertFileMagic(fmt, buffer, file)
+  const hasXcafChannel = config.brepEngineId === OCCT_BREP_ENGINE_ID
+  if (fmt === 'step' && hasXcafChannel) {
+    const model = await inEntryCtx(() => importStepAssemblyModel(kernel!, buffer))
+    return inEntryCtx(() => registerLoadedModel(model, model.unit))
+  }
   const text = new TextDecoder().decode(new Uint8Array(buffer))
   const declared = detectStepUnit(text) ?? 'mm'
-  const hash = await (contentHash(buffer))
-  // key 带引擎 id（见 loadCache 注释）：缓存值持有该内核的 BREP 句柄。
-  const cacheKey = hash ? `${config.brepEngineId ?? '<none>'}:${hash}` : null
-  // 装配读取通道（**静态**按引擎分派，无运行时回退）：
-  // - XCAF（`STEPCAFControl_Reader`）是 occt 内核的装配读取器 → 装配树 + 零件名/颜色；
-  // - 其余引擎（brepkit）没有 XCAF → 走 L1 契约面的原生通道
-  //   `loadBrepAssemblyNative`（importStep/fromBREP + getSubShapes 枚举实体）。
-  //   代价是零件身份只有 `imported:<i>`、无装配层级——引擎能力事实，非降级回退。
-  const hasXcafChannel = config.brepEngineId === OCCT_BREP_ENGINE_ID
-  /** 装配读取（无缓存）：XCAF 通道产装配层级，原生通道无层级（引擎能力事实）。 */
-  const readBrepParts = async (): Promise<{
-    parts: LoadBrepAssemblyPart[]
-    assembly?: ImportAssemblyNode
-  }> => {
-    if (!hasXcafChannel) return loadBrepAssemblyNative(kernel!, buffer)
-    const r = await (loadBrepAssembly(kernel!, buffer))
-    return { parts: r.parts, ...(r.assembly ? { assembly: r.assembly } : {}) }
-  }
-  let brepParts: LoadBrepAssemblyPart[]
-  let assembly: ImportAssemblyNode | undefined
   if (fmt === 'brep' && hasXcafChannel) {
     // CASCADE BREP 文本（单 solid，无装配树）：XCAF（STEPCAFControl_Reader）
     // 读不了 BREP 语法——occt 下唯一读取实现是 kernel.fromBREP（importBrepToMesh）。
@@ -246,79 +206,63 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
     // 产物与 STEP 单零件同构（fromBrep + solid 句柄，句柄归 brepChain 管理）。
     const imported = await (importBrepToMesh(text))
     const handle = imported.shapeHandle as unknown as BrepHandle
-    brepParts = [{ index: 0, name: file, shape: solidToShape(kernel!, handle), solid: handle, color: null }]
-  } else if (cacheKey) {
+    return inEntryCtx(() => finishLoad({
+      parts: [{ index: 0, name: file, color: null, solid: handle, mesh: solidToShape(kernel!, handle) }],
+      unit: declared,
+    }))
+  }
+  // Native multi-part/entity channel（无 XCAF 的引擎，如 brepkit）与 occt 下的其他源。
+  // 装配读取（无缓存）：原生通道 `loadBrepAssemblyNative` 无装配层级（引擎能力事实）。
+  const hash = await contentHashHex(buffer)
+  // key 带引擎 id（见 loadCache 注释）：缓存值持有该内核的 BREP 句柄。
+  const cacheKey = hash ? `${config.brepEngineId ?? '<none>'}:${hash}` : null
+  const readBrepParts = async (): Promise<{ parts: LoadBrepAssemblyPart[]; assembly?: ImportAssemblyNode }> =>
+    loadBrepAssemblyNative(kernel!, buffer)
+  let brepParts: LoadBrepAssemblyPart[]
+  let assembly: ImportAssemblyNode | undefined
+  if (cacheKey) {
     const cached = loadCache.get(cacheKey)
     if (cached) {
       brepParts = cached.parts
       assembly = cached.assembly
     } else {
-      const r = await (readBrepParts())
+      const r = await readBrepParts()
       brepParts = r.parts
       assembly = r.assembly
       loadCache.set(cacheKey, { parts: brepParts, assembly })
     }
   } else {
-    const r = await (readBrepParts())
+    const r = await readBrepParts()
     brepParts = r.parts
     assembly = r.assembly
   }
-  return inEntryCtx(() => finishLoad(brepParts, assembly, declared))
+  return inEntryCtx(() => finishLoad({
+    parts: brepParts.map((p) => ({ index: p.index, name: p.name, color: p.color, solid: p.solid, mesh: p.shape })),
+    ...(assembly ? { assembly } : {}),
+    unit: declared,
+  }))
 }
 
 const HANDLE_EMPTY_POSITIONS = new Float32Array(0)
 const HANDLE_EMPTY_INDICES = new Uint32Array(0)
 
 /**
- * 单零件 BREP 链根：fromBrep + roleTable，statement 键与 part 键同时登记。
+ * 文件级解析缓存（P2，2026-10-06）：按文件内容 SHA-256 缓存**原生通道**解析产物
+ * （无 XCAF 的引擎与 CASCADE BREP 等非 STEP-XCAF 路径；STEP 的 XCAF 缓存已迁到
+ * `api/internal/step-model-import.ts`，与 `cad.import_step({ assembly: true })` 共用）。
  *
- * 与 `import-step.ts:74-80` 同构（方案 2026-09-18 §5.1：链根建 roleTable——
- * 导入文件的面没有语义名，按枚举序命名 `imported:<i>`，同一文件重复导入
- * 枚举序稳定，role 名跨次导入保持一致）。与 import_step 的差异：load 是裸
- * async 函数（不经 defineOp），part 键 roleTable（outputTablesByPart）不会
- * 由包装层登记，必须在此手动 `runtimeLineage.recordOutput(..., part)` 落
- * part 键——否则 `buildNamingInput` 的 roleTableCache 为空、`edgeRef` 的
- * `tableOfPart` 为空，STEP 导入件所有边 faces===null（倒角/圆角被禁用）。
- */
-function buildBrepPart(
-  kernel: BrepEngineApi,
-  p: LoadBrepAssemblyPart,
-  part: PartName | undefined,
-): Shape {
-  const stmtId = String(getCurrentStmt()?.id ?? '')
-  const roles = buildImportedRoles(kernel, p.solid)
-  // recordOutput 的 roleTable 形参外层键是 string（宽松 map），不声明成
-  // RoleTable（外层键 StmtId）——避免空 stmt 时 '' 键触发类型不符。
-  const table = new Map<string, Map<string, number[]>>([[stmtId, roles]])
-  const shape = fromBrep(p.shape, { solid: p.solid, roleTable: table })
-  if (stmtId) {
-    runtimeLineage.recordOutput(asStmtId(stmtId), table, p.solid, part)
-  }
-  return shape
-}
-
-/**
- * 导入面按枚举序命名（E3 / H12，与 import-step.ts 同构）。
+ * 背景：execute 全量重放时同一文件会被反复解析（e2e 重放序列 3 次 execute × 2 条
+ * load 语句 = 6 次 XCAF 解析）。occt-wasm 在 Web Worker 环境下每次 XCAF 解析都会
+ * 累积 OCCT 资源，约第 6 次解析后 BOP（common/cut）整体挂死（node 环境不复现，
+ * 内存充足）。缓存命中后同一文件全量重放只解析一次，既根治 worker BOP 挂死，
+ * 也消除重复解析/三角化的成本。
  *
- * - 单零件：`imported:<i>`（i = 内核面枚举序，0 起）；
- * - 多零件 compound 成员：`imported:<memberIdx>:<i>`——同一 StmtId 下
- *   逐成员 role 键唯一（方案 2026-09-18 §7.5 的 origin 撞名红线 / 评审
- *   P0-2）：几何相同的成员（如装配中两个同型件）面 hash 会相同，若都用
- *   裸 `imported:<i>` 会在合并表的 `roleOfOrdinal` 里撞名。
+ * 缓存 key = **引擎 id + 内容 SHA-256**（不按文件名——同名文件内容可不同，内容指纹
+ * 才可靠）。带上引擎 id 是因为缓存值持有**该内核的** BREP 句柄：换引擎（或换内核
+ * 版本）后旧句柄对新内核无效，仅按内容指纹做 key 会把 A 引擎的句柄交给 B 引擎。
+ * 缓存只是优化：digest 计算失败时跳过缓存（功能等价，不静默降级语义）。
  */
-function buildImportedRoles(
-  kernel: BrepEngineApi,
-  solid: BrepHandle,
-  memberIdx?: number,
-): Map<string, number[]> {
-  const hashes = kernel.subShapeHashes(solid, 'face', HASH_UPPER_BOUND)
-  const prefix = memberIdx === undefined ? '' : `${memberIdx}:`
-  const roles = new Map<string, number[]>()
-  for (let i = 0; i < hashes.length; i++) {
-    roles.set(`imported:${prefix}${i}`, [hashes[i]!])
-  }
-  return roles
-}
+const loadCache = new Map<string, { parts: LoadBrepAssemblyPart[]; assembly?: ImportAssemblyNode }>()
 
 /**
  * mesh 路径产物构造：装了网格后端则产出**网格实体 + 近似拓扑**，否则退回裸网格。
@@ -337,35 +281,7 @@ function buildImportedRoles(
  * @param file - the source file name (error messages).
  * @returns the constructed shape (mesh solid when a backend is assembled).
  */
-/**
- * 文件级解析缓存（P2，2026-10-06）：按文件内容 SHA-256 缓存解析产物。
- *
- * 背景：execute 全量重放时同一文件会被反复解析（e2e 重放序列 3 次 execute × 2 条
- * load 语句 = 6 次 XCAF 解析）。occt-wasm 在 Web Worker 环境下每次 XCAF 解析都会
- * 累积 OCCT 资源，约第 6 次解析后 BOP（common/cut）整体挂死（node 环境不复现，
- * 内存充足）。缓存命中后同一文件全量重放只解析一次，既根治 worker BOP 挂死，
- * 也消除重复解析/三角化的成本。
- *
- * 缓存 key = **引擎 id + 内容 SHA-256**（不按文件名——同名文件内容可不同，内容指纹
- * 才可靠）。带上引擎 id 是因为缓存值持有**该内核的** BREP 句柄：换引擎（或换内核
- * 版本）后旧句柄对新内核无效，仅按内容指纹做 key 会把 A 引擎的句柄交给 B 引擎。
- * 缓存持有解析产物（compound 的 BREP solid 句柄等），与 statementCache 同生命周期
- * （runtime 级；worker 重建时模块重载自然清空）。缓存只是优化：digest 计算失败时
- * 跳过缓存（功能等价，不静默降级语义）。
- */
-const loadCache = new Map<string, { parts: LoadBrepAssemblyPart[]; assembly?: ImportAssemblyNode }>()
-
-async function contentHash(buffer: ArrayBuffer): Promise<string | null> {
-  try {
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', buffer)
-    return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('')
-  } catch {
-    return null // 无 WebCrypto（罕见环境）：跳过缓存，功能等价
-  }
-}
-
-/**
- * 文件加载白名单（P8 §4.2/§4.3，与 3d_editor config/file-formats 的 CAD 模型扩展名对齐）：
+/** 文件加载白名单（P8 §4.2/§4.3，与 3d_editor config/file-formats 的 CAD 模型扩展名对齐）：
  * mesh 路径 stl/3mf；BREP 路径 step/stp/stpz/brep。
  * iges/igs 刻意不在白名单——occt-wasm 未链接 TKDEIGES（brep-chain CAD_FORMATS 注释），
  * 走 BREP 路径必然失败；报「不支持的扩展名」比报内核错误更清晰。宿主 iges 现状路径保留。

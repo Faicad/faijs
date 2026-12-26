@@ -753,13 +753,15 @@ const b = cad.import_step({ path: 'D:/models/clamp.step', normalize: true })
 | `heal` | `'auto'|boolean|{maxTolerance?:number|'auto',sew?:boolean,unifySameDomain?:boolean,fixOrientation?:boolean}` |  | 不修。type:'auto'|boolean|{maxTolerance?:number|'auto',sew?:boolean,unifySameDomain?:boolean,fixOrientation?:boolean} required:false | 容差自愈：'auto' 检测到异常才修（不改坐标），true/对象强制修复 |
 | `maxTolerance` | `number|'auto'` |  | 0.01；可写 'auto'。type:number|'auto' required:false | heal 的最大容差（mm）， |
 | `diagnose` | `boolean` |  | — | true 时输出 W_STEP_TOLERANCE_OUTLIER（未修时）、W_STEP_OPEN_EDGES / W_STEP_NONMANIFOLD_EDGES 与 I_STEP_HEAL / W_STEP_HEAL_SKIPPED；拓扑摘要写入 shape.meta.metadata['faijs:stepHealth'] |
-| `assembly` | `boolean` |  | — | `true` 时走 XCAF 装配读入，保留成员层级、名字、颜色与实例位姿（缺省 false 保持单 Shape 展平） |
+| `assembly` | `boolean` |  | — | `true` 时走 XCAF 装配读入，保留成员层级、名字、颜色与实例位姿（缺省 false 保持单 Shape 展平）。单零件文件返回单 Shape，多零件返回 CompoundShape |
 
-**异步**。Promise<Shape> 持 OCCT 句柄的几何（非实体亦可）。
+**异步**。Promise<Shape> 持 OCCT 句柄的几何（非实体亦可；`assembly: true` 且多零件时为 CompoundShape）。
 
 > 平台 STEP 导入 op。读文件经宿主资产解析器（`assets.resolveFile`），与 `cad.load` 同一通道；语义为「任意路径 STEP → OCCT 读入的 Shape」。
 >
 > 非实体一等（C6）：wire/face/shell 一律可导入。需要实体的 op（布尔、up-to 目标面）在**使用点**报错。
+>
+> 装配读入（`assembly: true`）与 `cad.load` 的 STEP 路径共用同一实现（XCAF 扫描 + 解析缓存 + 成员身份/颜色/roleTable）；handle 模式宿主（注入 `HostPorts.kernelHandles`）的 STEP/模型导入入口是 `cad.load`（宿主原生 `importModel` transport），`import_step({ assembly: true })` 用于非 handle 的 JS/wasm 内核宿主。
 >
 > GOTCHA（2026-09-30）：与 import_brep 同——必须经 defineOp 包装进入 cad 命名空间，不能是裸 async 函数。part 键 roleTable（outputTablesByPart）只在 define-op.ts 包装层的 brep 分支登记；裸 async 函数产物没有 part 键表，下游 place/edgeRef 报 "input shape has no role table (nameless shape)"。
 
@@ -850,9 +852,13 @@ const p = cad.load({ file: 'model.step' })
 | `file` | `string` |  | — | 资产文件名（用户上传名，不含路径、含后缀，如 'vise.3mf'）；内容按名从宿主资产库取 |
 | `unit` | `string` |  | — | **不支持**：STEP/BREP 走 OCCT 链、单位由文件内部声明决定 （读取时折算）；提供 unit 直接报错。网格源的单位折算属 `cad_mesh.load` |
 
-**异步**。Shape 加载的几何，永远是 part 的第一条语句，后面可接特征链。
+**异步**。Shape 加载的几何，永远是 part 的第一条语句，后面可接特征链。单零件返回 Shape，多零件返回 CompoundShape。
 
 > 语言正常化后 loadFile/loadUrl/loadByKey 别名已删除（A4），统一为 `load` 一个函数。
+>
+> STEP 在非 handle 的 OCCT 宿主上转发到与 `cad.import_step({ assembly: true })` 同一实现（XCAF 装配导入 + 共享解析缓存 + 成员身份/颜色/roleTable）；单零件返回单 Shape，多零件返回 CompoundShape。
+>
+> handle 模式宿主（注入 `HostPorts.kernelHandles`）走静态分支 `assets.resolveModelSource` → `kernelHandles.importModel`，不转发 `import_step`；其 `parts+assembly+unit` 结果与 XCAF 通道收敛到同一统一契约与同一建壳器，叶子 name/color 落 `child.meta.name` / `child.appearance.color`。
 >
 > 格式由 `file` 后缀白名单自判：step/stp/stpz/brep/svg/dxf。宿主不再传 `format`。
 >

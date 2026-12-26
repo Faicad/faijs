@@ -14,6 +14,7 @@ import {
   type PbrAppearance,
 } from '../../src/api/appearance'
 import type { Shape } from '../../src/shape/types'
+import { compound, type CompoundShape } from '../../src/shape'
 
 function fakeShape(appearance?: PbrAppearance, faceRanges?: Shape['faceRanges']): Shape {
   return {
@@ -202,5 +203,71 @@ describe('mergeFaceAppearance（面级）', () => {
     const s = attachAppearanceMethods(fakeShape(undefined, boxFaceRanges))
     expect(s.setFaceColor([0], '#ff0000')).toBe(s)
     expect(s.appearance).toBeUndefined()
+  })
+})
+
+describe('CompoundShape 外观传播（F1/F2）', () => {
+  function makeCompound(): { comp: CompoundShape; leaves: Shape[]; nested: CompoundShape } {
+    const leafA = attachAppearanceMethods(fakeShape({ color: [0, 0, 1] })) as Shape
+    const leafB = attachAppearanceMethods(fakeShape()) as Shape
+    const nestedLeaf = attachAppearanceMethods(fakeShape({ metalness: 0.5 })) as Shape
+    const nestedRaw = { kind: 'compound', children: [nestedLeaf] } as unknown as CompoundShape
+    const nested = attachAppearanceMethods(nestedRaw) as CompoundShape
+    const comp = compound([leafA, leafB, nested as unknown as Shape])
+    return { comp, leaves: [leafA, leafB, nestedLeaf], nested }
+  }
+
+  it('setColor 合并到根与所有后代 leaf，既有颜色被覆盖、已有其他字段保留', () => {
+    const { comp, leaves } = makeCompound()
+    const returned = comp.setColor('#ff0000')
+    expect(returned).toBe(comp)
+    expect(comp.appearance?.color).toEqual([1, 0, 0])
+    expect(leaves[0]!.appearance?.color).toEqual([1, 0, 0])
+    expect(leaves[1]!.appearance?.color).toEqual([1, 0, 0])
+    expect(leaves[2]!.appearance?.color).toEqual([1, 0, 0])
+    expect(leaves[2]!.appearance?.metalness).toBe(0.5)
+  })
+
+  it('setAppearance/setMaterial/setOpacity 只覆盖本次显式字段，保留 leaf 既有颜色', () => {
+    const { comp, leaves } = makeCompound()
+    comp.setAppearance({ roughness: 0.4 })
+    expect(leaves[0]!.appearance).toEqual({ color: [0, 0, 1], roughness: 0.4 })
+    expect(leaves[1]!.appearance).toEqual({ roughness: 0.4 })
+    comp.setMaterial({ metalness: 0.8 })
+    expect(leaves[0]!.appearance).toEqual({ color: [0, 0, 1], roughness: 0.4, metalness: 0.8 })
+    expect(leaves[1]!.appearance).toEqual({ roughness: 0.4, metalness: 0.8 })
+    expect(leaves[2]!.appearance).toEqual({ roughness: 0.4, metalness: 0.8 })
+    comp.setOpacity(0.25)
+    expect(comp.appearance?.opacity).toBe(0.25)
+    expect(leaves[1]!.appearance).toEqual({ roughness: 0.4, metalness: 0.8, opacity: 0.25 })
+    expect(leaves[0]!.appearance?.opacity).toBe(0.25)
+    expect(leaves[1]!.appearance?.color).toBeUndefined()
+  })
+
+  it('共享子对象不重复合并；嵌套 compound 递归到最内层 leaf', () => {
+    const shared = attachAppearanceMethods(fakeShape({ roughness: 0.1 })) as Shape
+    const comp = attachAppearanceMethods({
+      kind: 'compound',
+      children: [shared, { kind: 'compound', children: [shared] }],
+    }) as unknown as CompoundShape
+    comp.setColor('#00ff00')
+    expect(shared.appearance?.color).toEqual([0, 1, 0])
+    expect(shared.appearance?.roughness).toBe(0.1)
+  })
+
+  it('面级方法作用于 compound 抛 E_FACE_UNAVAILABLE（不映射到 leaf）', () => {
+    const { comp } = makeCompound()
+    expect(() => comp.setFaceColor([0], '#ff0000')).toThrow(/E_FACE_UNAVAILABLE/)
+    expect(() => comp.setFaceMaterial([0], { metalness: 1 })).toThrow(/E_FACE_UNAVAILABLE/)
+  })
+
+  it('getAppearance 返回根外观；appearance 字段可 JSON 序列化、方法不序列化', () => {
+    const { comp } = makeCompound()
+    comp.setColor('#ff0000')
+    expect(comp.getAppearance()?.color).toEqual([1, 0, 0])
+    const parsed = JSON.parse(JSON.stringify(comp)) as { appearance?: PbrAppearance; kind?: string }
+    expect(parsed.kind).toBe('compound')
+    expect(parsed.appearance?.color).toEqual([1, 0, 0])
+    expect(Object.keys(parsed)).not.toContain('setAppearance')
   })
 })

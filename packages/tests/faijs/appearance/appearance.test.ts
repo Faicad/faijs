@@ -105,6 +105,14 @@ u.setFaceColor([0], '#ff0000')
 return { shape: u }
 `
 
+/** compound 根外观：经 cad.group 构造 compound 后根上 setAppearance 传播到所有成员。 */
+const GROUP_SET_APPEARANCE = `let a = cad.box(10, 10, 10, { pnt: [0, 0, 0] })
+let b = cad.box(5, 5, 5, { pnt: [20, 0, 0] })
+let g = cad.group({ members: [a, b] })
+g.setAppearance({ color: [0.9058823529411765, 0.2980392156862745, 0.23529411764705882], opacity: 0.5, roughness: 0.4, metalness: 0.8 })
+return { shape: g, a, b }
+`
+
 const cadNs = createApiNamespaceWithEditorOps()
 
 function moduleRuntime(): CadRuntime {
@@ -226,5 +234,28 @@ describe('A: PBR 外观（.faijs 端到端）', () => {
     const r = await m.execute(FACE_UNAVAILABLE)
     expect(r.failedAt).toBeDefined()
     expect(JSON.stringify(r.failedAt)).toMatch(/E_FACE_UNAVAILABLE/)
+  })
+
+  it('A12：compound 根 setAppearance 传播到全部成员，并记录 method trace', async () => {
+    const m = track(moduleRuntime())
+    const events: unknown[] = []
+    const r = await m.execute(GROUP_SET_APPEARANCE, { trace: (ev) => events.push(ev) })
+    const g = outputOf(r, 'g')
+    const a = outputOf(r, 'a')
+    const b = outputOf(r, 'b')
+    const expected: PbrAppearance = {
+      color: [0xe7 / 255, 0x4c / 255, 0x3c / 255],
+      opacity: 0.5,
+      roughness: 0.4,
+      metalness: 0.8,
+    }
+    expect(expectAppearance(g)).toEqual(expected)
+    expect(expectAppearance(a)).toEqual(expected)
+    expect(expectAppearance(b)).toEqual(expected)
+    const methodEvents = events.filter((e) => {
+      const rec = e as Record<string, unknown>
+      return rec.kind === 'method' && rec.op === 'setAppearance'
+    })
+    expect(methodEvents.length).toBeGreaterThan(0)
   })
 })

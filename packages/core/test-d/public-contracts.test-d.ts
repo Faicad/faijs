@@ -34,8 +34,19 @@ import type { CadAPI } from '@faicad/faijs/api/api.d'
 import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
 import { ok, err, isOk, isErr, unwrap, type Result, type Ok, type Err } from '@faicad/faijs/result/result'
 import type { BrepError, BrepErrorKind } from '@faicad/faijs/result/errors'
+import type { CompoundShape } from '@faicad/faijs/shape'
+import type { PbrAppearance } from '@faicad/faijs/api/appearance'
 
 // ── 1. createRuntime 与 HostPorts 端口契约 ───────────────────────────────────
+
+// CompoundShape exposes the same appearance surface as leaf Shapes (both required, not optional).
+const compoundShape = {} as CompoundShape
+expectTypeOf(compoundShape.appearance).toEqualTypeOf<PbrAppearance | undefined>()
+expectTypeOf(compoundShape.setColor('#ff0000')).toEqualTypeOf<CompoundShape>()
+expectTypeOf(compoundShape.setAppearance({ roughness: 0.5 })).toEqualTypeOf<CompoundShape>()
+expectTypeOf(compoundShape.getAppearance()).toEqualTypeOf<Readonly<PbrAppearance> | undefined>()
+// @ts-expect-error setColor does not accept numbers
+compoundShape.setColor(123)
 
 expectTypeOf(createRuntime).toBeFunction()
 expectTypeOf<Parameters<typeof createRuntime>[0]>().toEqualTypeOf<HostPorts>()

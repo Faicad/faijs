@@ -23,6 +23,7 @@ import { BREP_TESS } from '../shape/types'
 import type { BrepChainState } from '../brep/brep-chain'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
+import type { PbrAppearance } from '../api/appearance'
 import { getActiveBrepEngine, hasBrepEngine, getActiveBrepEngineId } from '../brep/engine/registry'
 import { createOcctNamespace, createSmlibNamespace } from '../api/engine-namespaces'
 import { analyzeEngineCompatibility, type EngineCheckReport } from './engine-check'
@@ -617,12 +618,51 @@ export interface RetessellatedHandleLeaf {
   /** Leaf display name (child meta.name when present, else `<partName>:<leafIndex>`). */
   name: string
   color: [number, number, number] | null
+  /**
+   * Full appearance of the leaf (pure-data deep copy of `child.appearance`; `null` when the
+   * child has no serializable appearance fields). Kept in sync with `color` (derived from
+   * `appearance.color`) and present in every branch: fresh tessellation, same-density cache
+   * hit, and no-solid.
+   */
+  appearance?: PbrAppearance | null
   /** Borrowed display mesh handle for this leaf; null when the leaf has no BREP solid. */
   mesh: KernelHandle | null
   meshInfo?: MeshInfo
   triangleCount: number
   skipped?: 'same-density'
   notApplicable?: 'no-solid'
+}
+
+/** Deep-copy a JSON-safe appearance value; non-data values (functions/symbols) are dropped. */
+function cloneAppearanceValue(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(cloneAppearanceValue)
+  if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean' || v === null) return v
+  if (v && typeof v === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+      if (val === undefined) continue
+      const cloned = cloneAppearanceValue(val)
+      if (cloned !== undefined) out[k] = cloned
+    }
+    return out
+  }
+  return undefined
+}
+
+/**
+ * Build the plain-data appearance snapshot for a compound leaf from `child.appearance`.
+ * Returns `null` when the child has no appearance or no data fields.
+ */
+function leafAppearanceOf(child: unknown): PbrAppearance | null {
+  const raw = (child as { appearance?: unknown } | null | undefined)?.appearance
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (v === undefined) continue
+    const cloned = cloneAppearanceValue(v)
+    if (cloned !== undefined) out[k] = cloned
+  }
+  return Object.keys(out).length > 0 ? out as PbrAppearance : null
 }
 
 /**
@@ -3256,12 +3296,13 @@ export class CadRuntime {
       const leafSolid = brepOf(child) as BrepHandle | undefined
       const meta = (child as { meta?: { name?: unknown } }).meta
       const name = typeof meta?.name === 'string' && meta.name ? meta.name : `${String(partName)}:${idx}`
-      const colorRaw = (child as { appearance?: { color?: unknown } }).appearance?.color
+      const appearance = leafAppearanceOf(child)
+      const colorRaw = appearance?.color
       const color = Array.isArray(colorRaw) && colorRaw.length >= 3 && colorRaw.every((c) => typeof c === 'number')
         ? [Number(colorRaw[0]), Number(colorRaw[1]), Number(colorRaw[2])] as [number, number, number]
         : null
       if (!kernel || leafSolid === undefined) {
-        leaves.push({ leafIndex: idx, name, color, mesh: null, triangleCount: 0, notApplicable: 'no-solid' })
+        leaves.push({ leafIndex: idx, name, color, appearance, mesh: null, triangleCount: 0, notApplicable: 'no-solid' })
         continue
       }
       const leafKey = `${String(partName)}#${idx}` as PartName
@@ -3278,7 +3319,7 @@ export class CadRuntime {
       ) {
         ;(child as Shape).mesh = record.mesh
         leaves.push({
-          leafIndex: idx, name, color, mesh: record.mesh, meshInfo: record.meshInfo,
+          leafIndex: idx, name, color, appearance, mesh: record.mesh, meshInfo: record.meshInfo,
           triangleCount: record.meshInfo.triangleCount, skipped: 'same-density',
         })
         continue
@@ -3303,7 +3344,7 @@ export class CadRuntime {
         angularDeflection: density.angularDeflection,
       })
       if (prev) port.releaseMesh(prev)
-      leaves.push({ leafIndex: idx, name, color, mesh: nextMesh, meshInfo, triangleCount: meshInfo.triangleCount })
+      leaves.push({ leafIndex: idx, name, color, appearance, mesh: nextMesh, meshInfo, triangleCount: meshInfo.triangleCount })
     }
     const triangleCount = leaves.reduce((sum, leaf) => sum + (leaf.triangleCount || 0), 0)
     return { partName: String(partName), mesh: null, triangleCount, leaves }

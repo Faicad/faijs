@@ -318,19 +318,50 @@ export function mergeFaceAppearance(shape: Shape, faceIds: number[], spec: PbrAp
 
 // ── Shape 方法挂载 ──
 
+/** Structural view of anything carrying appearance: a leaf Shape or a compound container. */
+interface AppearanceHost {
+  appearance?: PbrAppearance
+  children?: unknown
+}
+
 /**
- * 给 Shape 实例挂载外观方法（幂等：已有 setAppearance 则跳过）。
+ * Merge `spec` into `target.appearance` and, when `target` is a compound container
+ * (`children` array), recursively into every descendant node's own `appearance`.
+ * Structural (no constructor table): works for shapes and `CompoundShape` shells alike.
+ * `visited` keeps shared child objects from being merged twice.
+ */
+function applyAppearanceToTree(target: AppearanceHost, spec: PbrAppearance, visited: Set<object>): void {
+  if (visited.has(target as object)) return
+  visited.add(target as object)
+  target.appearance = mergeAppearance(target.appearance, spec)
+  const children = target.children
+  if (!Array.isArray(children)) return
+  for (const child of children) {
+    if (child && typeof child === 'object') {
+      applyAppearanceToTree(child as AppearanceHost, spec, visited)
+    }
+  }
+}
+
+/**
+ * 给 Shape / CompoundShape 实例挂载外观方法（幂等：已有 setAppearance 则跳过）。
  *
- * 所有产物构造点（solid/curve → fromBrep/fromMeshSolid/fromBrepCurve）统一
- * 调用本函数，保证 mesh/brep 双链路产物都可用 `box1.setColor(...)`。
+ * 所有产物构造点（solid/curve → fromBrep/fromMeshSolid/fromBrepCurve、
+ * compound → compound()）统一调用本函数，保证 mesh/brep 双链路产物与结构壳
+ * 都可用 `box1.setColor(...)` / `part0.setAppearance(...)`。
+ * 对 compound 根设置外观时，合并结果会传播到根与所有后代 leaf 的 `appearance`
+ * （每个 leaf 只覆盖本次显式给出的字段，既有 STEP 颜色保留）。
  * 方法**不序列化**（JSON 丢弃函数）；`appearance` 字段随产物跨 worker 传递，
  * 编辑器/查看器只读字段即可，不依赖方法。
- * @param shape 产物 Shape 实例（solid/curve 产物）
+ * @param shape 产物 Shape 实例（solid/curve/compound 产物）
  * @returns 挂载后的 shape（类型提升为 `Shape & ShapeAppearanceMethods`；同一实例原地挂载）
  */
-export function attachAppearanceMethods(shape: Shape): Shape & ShapeAppearanceMethods {
-  const s = shape as Shape & ShapeAppearanceMethods
+export function attachAppearanceMethods<T extends object>(shape: T): T & ShapeAppearanceMethods {
+  const s = shape as T & ShapeAppearanceMethods & AppearanceHost
   if (typeof s.setAppearance === 'function') return s
+  const propagate = (host: AppearanceHost, spec: PbrAppearance): void => {
+    applyAppearanceToTree(host, spec, new Set<object>())
+  }
   // Read-only op trace (D4): every appearance method is visible as a `method`
   // event (receiver = this Shape, args = evaluated arguments, out = `this`).
   // traceMethod is a no-op when no session is active.
@@ -348,42 +379,46 @@ export function attachAppearanceMethods(shape: Shape): Shape & ShapeAppearanceMe
     }
     return wrapped as unknown as F
   }
-  s.setAppearance = traced('setAppearance', function setAppearance(this: Shape & ShapeAppearanceMethods, spec: PbrAppearance) {
-    this.appearance = mergeAppearance(this.appearance, spec)
-    return this
-  })
-  s.setColor = traced('setColor', function setColor(this: Shape & ShapeAppearanceMethods, color: PbrColor) {
-    const { rgb, alpha } = normalizeColor(color)
-    const spec: PbrAppearance = { color: rgb }
-    // #rrggbbaa / [r,g,b,a] 的 alpha 归一为 opacity（权威字段）。已显式
-    // setOpacity 的旧值：仅当本次 color 自带 alpha 时覆盖；无 alpha 的
-    // setColor 不动 opacity。
-    if (alpha !== undefined) spec.opacity = alpha
-    this.appearance = mergeAppearance(this.appearance, spec)
-    return this
-  })
-  s.setMaterial = traced('setMaterial', function setMaterial(this: Shape & ShapeAppearanceMethods, spec: MaterialSpec) {
-    this.appearance = mergeAppearance(this.appearance, spec as PbrAppearance)
-    return this
-  })
-  s.setOpacity = traced('setOpacity', function setOpacity(this: Shape & ShapeAppearanceMethods, opacity: number) {
-    assertComponent01(opacity, 'opacity')
-    this.appearance = mergeAppearance(this.appearance, { opacity })
-    return this
-  })
-  s.getAppearance = traced('getAppearance', function getAppearance(this: Shape) {
-    return this.appearance
-  })
-  s.setFaceColor = traced('setFaceColor', function setFaceColor(this: Shape & ShapeAppearanceMethods, faces: number[], color: PbrColor) {
-    const { rgb, alpha } = normalizeColor(color)
-    const spec: PbrAppearance = { color: rgb }
-    if (alpha !== undefined) spec.opacity = alpha
-    mergeFaceAppearance(this, faces, spec)
-    return this
-  })
-  s.setFaceMaterial = traced('setFaceMaterial', function setFaceMaterial(this: Shape & ShapeAppearanceMethods, faces: number[], spec: MaterialSpec) {
-    mergeFaceAppearance(this, faces, spec as PbrAppearance)
-    return this
+  Object.assign(s, {
+    setAppearance: traced('setAppearance', function setAppearance(this: Shape & ShapeAppearanceMethods, spec: PbrAppearance) {
+      propagate(this as AppearanceHost, spec)
+      return this
+    }),
+    setColor: traced('setColor', function setColor(this: Shape & ShapeAppearanceMethods, color: PbrColor) {
+      const { rgb, alpha } = normalizeColor(color)
+      const spec: PbrAppearance = { color: rgb }
+      // #rrggbbaa / [r,g,b,a] 的 alpha 归一为 opacity（权威字段）。已显式
+      // setOpacity 的旧值：仅当本次 color 自带 alpha 时覆盖；无 alpha 的
+      // setColor 不动 opacity。
+      if (alpha !== undefined) spec.opacity = alpha
+      propagate(this as AppearanceHost, spec)
+      return this
+    }),
+    setMaterial: traced('setMaterial', function setMaterial(this: Shape & ShapeAppearanceMethods, spec: MaterialSpec) {
+      propagate(this as AppearanceHost, spec as PbrAppearance)
+      return this
+    }),
+    setOpacity: traced('setOpacity', function setOpacity(this: Shape & ShapeAppearanceMethods, opacity: number) {
+      assertComponent01(opacity, 'opacity')
+      propagate(this as AppearanceHost, { opacity })
+      return this
+    }),
+    getAppearance: traced('getAppearance', function getAppearance(this: Shape) {
+      return this.appearance
+    }),
+    // Face-level methods deliberately do NOT map flat face ids onto compound leaves:
+    // mergeFaceAppearance throws E_FACE_UNAVAILABLE for structures without faceRanges.
+    setFaceColor: traced('setFaceColor', function setFaceColor(this: Shape & ShapeAppearanceMethods, faces: number[], color: PbrColor) {
+      const { rgb, alpha } = normalizeColor(color)
+      const spec: PbrAppearance = { color: rgb }
+      if (alpha !== undefined) spec.opacity = alpha
+      mergeFaceAppearance(this, faces, spec)
+      return this
+    }),
+    setFaceMaterial: traced('setFaceMaterial', function setFaceMaterial(this: Shape & ShapeAppearanceMethods, faces: number[], spec: MaterialSpec) {
+      mergeFaceAppearance(this, faces, spec as PbrAppearance)
+      return this
+    }),
   })
   return s
 }

@@ -246,6 +246,7 @@
       "./api/internal/shape-health",
       "./api/internal/sketch-plane-spec",
       "./api/internal/spine-analysis",
+      "./api/internal/step-model-import",
       "./api/internal/svg-asset-resolver",
       "./api/internal/sweep-guard",
       "./api/internal/sweep-strategy",
@@ -338,7 +339,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 329,
+  "subpathCount": 330,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -1775,7 +1776,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
         },
         "ConcentricConstraint": {
           "kind": "type",
@@ -6389,7 +6390,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
         },
         "ConcentricConstraint": {
           "kind": "type",
@@ -8297,7 +8298,7 @@
         },
         "attachAppearanceMethods": {
           "kind": "value",
-          "sig": "fn: (shape: Shape) => Shape & ShapeAppearanceMethods"
+          "sig": "fn: <T>(shape: T) => T & ShapeAppearanceMethods"
         },
         "mergeAppearance": {
           "kind": "value",
@@ -13667,7 +13668,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
         },
         "ConcentricConstraint": {
           "kind": "type",
@@ -16467,6 +16468,49 @@
         "unit": {
           "kind": "value",
           "sig": "fn: (v: BrepVec3) => BrepVec3"
+        }
+      }
+    },
+    "./api/internal/step-model-import": {
+      "valueExports": [
+        "contentHashHex",
+        "finishModelImport",
+        "importStepAssemblyModel"
+      ],
+      "typeExports": [
+        "ModelImportData",
+        "ModelImportPart",
+        "ModelImportResult",
+        "StepAssemblyMemberInfo"
+      ],
+      "signatures": {
+        "ModelImportData": {
+          "kind": "type",
+          "sig": "interface {assembly?: ImportAssemblyNode | undefined; assemblyTree?: unknown[] | undefined; parts: ModelImportPart[]; rootName?: string | undefined; unit: \"cm\" | \"degree\" | \"foot\" | \"gram\" | \"inch\" | \"kilogram\" | \"m\" | \"micron\" | \"mm\" | \"radian\" | \"second\" | \"yard\"}"
+        },
+        "ModelImportPart": {
+          "kind": "type",
+          "sig": "interface {assemblyMember?: StepAssemblyMemberInfo | undefined; color: [number, number, number] | null; index: number; mesh: Shape; name: string; solid: number & { readonly [BrepHandleBrand]: never; }}"
+        },
+        "ModelImportResult": {
+          "kind": "type",
+          "sig": "interface {assembly?: ImportAssemblyNode | undefined; parts: { index: number; name: string; color: [number, number, number] | null; }[]; shape: Shape | CompoundShape; unit: \"cm\" | \"degree\" | \"foot\" | \"gram\" | \"inch\" | \"kilogram\" | \"m\" | \"micron\" | \"mm\" | \"radian\" | \"second\" | \"yard\"}"
+        },
+        "StepAssemblyMemberInfo": {
+          "kind": "type",
+          "sig": "interface {bbox: { xmin: number; ymin: number; zmin: number; xmax: number; ymax: number; zmax: number; } | null; centerOfMass: { x: number; y: number; z: number; } | null; color: [number, number, number] | null; faceCount: number | null; location?: number[] | undefined; name: string; path: string; volume: number | null}"
+        },
+        "contentHashHex": {
+          "kind": "value",
+          "sig": "fn: (buffer: ArrayBuffer) => Promise<string | null>"
+        },
+        "finishModelImport": {
+          "kind": "value",
+          "sig": "fn: (kernel: BrepEngineApi, data: ModelImportData) => ModelImportResult"
+        },
+        "importStepAssemblyModel": {
+          "kind": "value",
+          "sig": "fn: (kernel: BrepEngineApi, buffer: ArrayBuffer) => Promise<ModelImportResult>"
         }
       }
     },
@@ -23053,7 +23097,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
         },
         "ConcentricConstraint": {
           "kind": "type",
@@ -27217,7 +27261,7 @@
         },
         "RetessellatedHandleLeaf": {
           "kind": "type",
-          "sig": "interface {color: [number, number, number] | null; leafIndex: number; mesh: KernelHandle | null; meshInfo?: MeshInfo | undefined; name: string; notApplicable?: \"no-solid\" | undefined; skipped?: \"same-density\" | undefined; triangleCount: number}"
+          "sig": "interface {appearance?: PbrAppearance | null | undefined; color: [number, number, number] | null; leafIndex: number; mesh: KernelHandle | null; meshInfo?: MeshInfo | undefined; name: string; notApplicable?: \"no-solid\" | undefined; skipped?: \"same-density\" | undefined; triangleCount: number}"
         },
         "RuntimeConcurrentError": {
           "kind": "value+type",
@@ -31655,7 +31699,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
         },
         "ConcentricConstraint": {
           "kind": "type",
@@ -36970,7 +37014,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
         },
         "DEGREE": {
           "kind": "value",
@@ -37194,7 +37238,7 @@
         },
         "CompoundShape": {
           "kind": "type",
-          "sig": "interface {children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; vertices?: ((selector?: string) => Selection) | undefined}"
+          "sig": "interface {appearance?: PbrAppearance | undefined; children: Shape[]; edges?: ((selector?: string) => Selection) | undefined; faces?: ((selector?: string) => Selection) | undefined; getAppearance() => Readonly<PbrAppearance> | undefined; kind: \"compound\"; meta?: ShapeMeta | undefined; setAppearance(spec: PbrAppearance) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setColor(color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceColor(faces: number[], color: PbrColor) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setFaceMaterial(faces: number[], spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setMaterial(spec: MaterialSpec) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; setOpacity(opacity: number) => import(\"<ROOT>/packages/core/src/shape\").CompoundShape; vertices?: ((selector?: string) => Selection) | undefined}"
         },
         "CurveShape": {
           "kind": "type",

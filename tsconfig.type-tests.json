@@ -436,6 +436,9 @@
       "@faicad/faijs/api/internal/spine-analysis": [
         "./packages/core/src/api/internal/spine-analysis.ts"
       ],
+      "@faicad/faijs/api/internal/step-model-import": [
+        "./packages/core/src/api/internal/step-model-import.ts"
+      ],
       "@faicad/faijs/api/internal/svg-asset-resolver": [
         "./packages/core/src/api/internal/svg-asset-resolver.ts"
       ],

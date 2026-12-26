@@ -440,7 +440,7 @@ describe('3MF 装配往返（方案 D1 / 第 5 步导入归一）', () => {
       meta: { name: 'X' },
       transform: { matrix: [0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 7] },
     }
-    const asm: CompoundShape = { kind: 'compound', children: [child] }
+    const asm: CompoundShape = { kind: 'compound', children: [child] } as unknown as CompoundShape
     // 走公共 export3mf（薄壳：exportTreeOf → entryOfNode 把 Shape.mesh 提出来 →
     // exportModelSync），而非直接把 ExportMemberNode 喂给 exportModelSync（member 节点
     // 带 .shape 而非 .mesh，写出器会静默跳过 → 无几何）。

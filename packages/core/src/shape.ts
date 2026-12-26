@@ -11,7 +11,7 @@
  */
 
 import type { Shape, Vec3 } from './shape/types'
-import { attachAppearanceMethods, type ShapeAppearanceMethods } from './api/appearance'
+import { attachAppearanceMethods, type ShapeAppearanceMethods, type PbrAppearance } from './api/appearance'
 import { attachMetaMethods, type ShapeMetaMethods, type ShapeMeta } from './api/meta'
 import { attachPmiMethods, type ShapePmiMethods } from './api/pmi/methods'
 import type { Selection } from './api/selection'
@@ -75,11 +75,13 @@ export interface SolidShape extends Shape, ShapeAppearanceMethods, ShapeMetaMeth
 }
 
 /** A structural compound grouping a list of child shapes. */
-export interface CompoundShape extends Partial<ShapeSelectorMethods> {
+export interface CompoundShape extends Partial<ShapeSelectorMethods>, ShapeAppearanceMethods {
   kind: 'compound'
   children: Shape[]
   /** 结构壳元数据（setName 等经 attachMetaMethods 挂载；编辑器消费组显示名）。 */
   meta?: ShapeMeta
+  /** 根级合并后的外观（setAppearance 等方法写入根并传播到所有后代 leaf）。 */
+  appearance?: PbrAppearance
 }
 
 /**
@@ -317,9 +319,9 @@ export interface BrepHolder {
  * @returns the created compound shape.
  */
 export function compound(children: Shape[]): CompoundShape {
-  const c: CompoundShape = { kind: 'compound', children }
+  const c = attachSelectorMethods(attachMetaMethods(attachAppearanceMethods({ kind: 'compound', children }) as unknown as Shape)) as unknown as CompoundShape
   getRuntimeState().created.add(c)
-  return attachSelectorMethods(attachMetaMethods(c as unknown as Shape)) as unknown as CompoundShape
+  return c
 }
 
 /**

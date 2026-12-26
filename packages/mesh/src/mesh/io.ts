@@ -258,6 +258,13 @@ function threemfObjectToShape(obj: ThreemfObject): Shape {
  * 仅在存在真实装配（多 item 或任一 item 带 components）时返回非空；单零件平铺导入返回
  * `undefined`（由调用方决定是否挂载到 `result.assembly`，避免改变单零件结果形状）。
  */
+function makeArchiveCompoundNode(children: Shape[]): CompoundShape {
+  // Structural 3MF archive nodes keep only { kind, children }; the appearance-method
+  // surface belongs to runtime Shape/CompoundShape instances, not raw archive payloads.
+  const raw: unknown = { kind: 'compound', children }
+  return raw as CompoundShape
+}
+
 function buildAssemblyFromArchive(
   hierarchy: ThreemfNode[],
   localGeomById: Map<number, ThreemfObject>,
@@ -269,11 +276,11 @@ function buildAssemblyFromArchive(
     const obj = localGeomById.get(node.objectId)
     if (node.children && node.children.length > 0) {
       // 收窄断言：共享 CompoundShape 非递归声明，运行时子节点可含子 CompoundShape。
-      return { kind: 'compound', children: node.children.map(buildNode) as Shape[] }
+      return makeArchiveCompoundNode(node.children.map(buildNode) as Shape[])
     }
     // 叶节点：局部几何 + 相对父位姿。
     if (!obj || !obj.positions || !obj.indices) {
-      return { kind: 'compound', children: [] }
+      return makeArchiveCompoundNode([])
     }
     const leaf = threemfObjectToShape(obj)
     if (node.transform) {
@@ -284,7 +291,7 @@ function buildAssemblyFromArchive(
 
   return hierarchy.length === 1
     ? buildNode(hierarchy[0])
-    : { kind: 'compound', children: hierarchy.map(buildNode) as Shape[] }
+    : makeArchiveCompoundNode(hierarchy.map(buildNode) as Shape[])
 }
 
 /** Bambu 显示视图数据 → ImportModel.bambuViews（无任何 Bambu 结构时省略）。 */

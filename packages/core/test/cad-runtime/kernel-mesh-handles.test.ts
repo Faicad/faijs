@@ -22,7 +22,7 @@ import { load } from '../../src/extra/ops/load'
 import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import type { CompoundShape } from '../../src/shape'
-import type { PartName } from '../../src/identity'
+import { asPartName, type PartName } from '../../src/identity'
 import { __resetEngineRegistriesForTests } from '../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { getActiveBrepEngine } from '../../src/brep/engine/registry'
@@ -162,10 +162,11 @@ describe('cad.load handle branch', () => {
       }],
     })
     let resolveByKeyCalls = 0
+    let resolveFileCalls = 0
     let resolveModelSourceKey = ''
     const assets: AssetResolver = {
       async resolveByKey() { resolveByKeyCalls += 1; return { bytes: new ArrayBuffer(8) } },
-      async resolveFile() { return new ArrayBuffer(0) },
+      async resolveFile() { resolveFileCalls += 1; return new ArrayBuffer(0) },
       async resolveUrl() { return new ArrayBuffer(0) },
       async resolveModelSource(key) {
         resolveModelSourceKey = key
@@ -176,6 +177,7 @@ describe('cad.load handle branch', () => {
     const res = await rt.execute("const p = cad.load({ file: 'bracket.step' })", { topology: 'off' })
     expect(res.failedAt, String(res.failedAt ?? '')).toBeUndefined()
     expect(resolveByKeyCalls).toBe(0)
+    expect(resolveFileCalls).toBe(0)
     expect(resolveModelSourceKey).toBe('bracket.step')
     expect(port.calls.importModel).toBe(1)
 
@@ -183,6 +185,8 @@ describe('cad.load handle branch', () => {
     expect(shape.positions.length).toBe(0)
     expect(shape.indices.length).toBe(0)
     expect(brepOf(shape)).toBe(solid)
+    expect(shape.meta?.name).toBe('Bracket')
+    expect(shape.appearance?.color).toEqual([0.8, 0.2, 0.1])
     const imp = res.importModels?.get('p' as PartName)
     expect(imp?.unit).toBe('mm')
     expect(imp?.parts[0]?.name).toBe('Bracket')
@@ -220,8 +224,8 @@ describe('cad.load handle branch', () => {
       rootIndices: [0],
       assembly,
       parts: [
-        { leafIndex: 0, parentIndex: null, labelId: 'l1', name: 'A', shape: shapeHandleOf(s1), localTransform: identity16() },
-        { leafIndex: 1, parentIndex: null, labelId: 'l2', name: 'B', shape: shapeHandleOf(s2), localTransform: identity16() },
+        { leafIndex: 0, parentIndex: null, labelId: 'l1', name: 'A', shape: shapeHandleOf(s1), localTransform: identity16(), color: [1, 0, 0] },
+        { leafIndex: 1, parentIndex: null, labelId: 'l2', name: 'B', shape: shapeHandleOf(s2), localTransform: identity16(), color: [0, 1, 0] },
       ],
     })
     const rt = createHandleRuntime(port, {
@@ -238,6 +242,10 @@ describe('cad.load handle branch', () => {
     expect(brepOf(comp.children[0]!)).toBe(s1)
     expect(brepOf(comp.children[1]!)).toBe(s2)
     expect(comp.children[0]!.positions.length).toBe(0)
+    expect(comp.children[0]!.meta?.name).toBe('A')
+    expect(comp.children[1]!.meta?.name).toBe('B')
+    expect(comp.children[0]!.appearance?.color).toEqual([1, 0, 0])
+    expect(comp.children[1]!.appearance?.color).toEqual([0, 1, 0])
     expect(res.importModels?.get('m' as PartName)?.assembly).toEqual(assembly)
 
     // Handle-mode imported BREP handles feed real kernel boolean ops and STEP export.
@@ -274,6 +282,8 @@ describe('cad.load handle branch', () => {
     expect(leaves![1]!.name).toBe('Cyl')
     expect(leaves![0]!.color).toEqual([1, 0, 0])
     expect(leaves![1]!.color).toEqual([0, 1, 0])
+    expect(leaves![0]!.appearance?.color).toEqual([1, 0, 0])
+    expect(leaves![1]!.appearance?.color).toEqual([0, 1, 0])
     expect(leaves![0]!.mesh?.id).not.toBe(leaves![1]!.mesh?.id)
     expect(leaves![0]!.triangleCount).toBe(12)
     expect(leaves![0]!.meshInfo?.triangleCount).toBe(12)
@@ -283,11 +293,72 @@ describe('cad.load handle branch', () => {
     const rSkip = await rt.retessellateHandles([{ partName: 'm' }])
     expect(rSkip['m']?.leaves?.[0]?.skipped).toBe('same-density')
     expect(rSkip['m']?.leaves?.[0]?.mesh?.id).toBe(leaves![0]!.mesh?.id)
+    expect(rSkip['m']?.leaves?.[0]?.appearance?.color).toEqual([1, 0, 0])
+    expect(rSkip['m']?.leaves?.[1]?.appearance?.color).toEqual([0, 1, 0])
     expect(port.calls.meshShapeHandle).toHaveLength(2)
 
     const ids = [leaves![0]!.mesh!.id, leaves![1]!.mesh!.id]
     disposeOnce(rt)
     expect(port.calls.releaseMesh).toEqual(expect.arrayContaining(ids))
+  })
+
+  it('leaf appearance carries full PBR fields, refreshes on same-density hit, and survives no-solid branch', async () => {
+    const s1 = kernel.makeBox(10, 10, 10)
+    const s2 = kernel.makeBox(4, 4, 4)
+    const port = makeFakePort({
+      unit: 'mm',
+      contentHash: 'hash-appearance-leaves',
+      rootIndices: [0, 1],
+      parts: [
+        { leafIndex: 0, parentIndex: null, labelId: 'l1', name: 'Cube', shape: shapeHandleOf(s1), localTransform: identity16(), color: [1, 0, 0] },
+        { leafIndex: 1, parentIndex: null, labelId: 'l2', name: 'Cyl', shape: shapeHandleOf(s2), localTransform: identity16(), color: [0, 1, 0] },
+      ],
+    })
+    const rt = createHandleRuntime(port, {
+      async resolveModelSource() { return { kind: 'nativeFile', path: 'native-source/x.step', fileName: 'asm.step', format: 'stp' } },
+      async resolveByKey() { throw new Error('resolveByKey must not be called in handle mode') },
+      async resolveFile() { throw new Error('resolveFile must not be called in handle mode') },
+      async resolveUrl() { return new ArrayBuffer(0) },
+    })
+    const first = await rt.execute("let m = cad.load({ file: 'asm.step' })", { topology: 'off' })
+    expect(first.failedAt).toBeUndefined()
+    const r1 = await rt.retessellateHandles([{ partName: 'm' }])
+    expect(r1['m']?.leaves?.[0]?.appearance).toEqual({ color: [1, 0, 0] })
+    expect(r1['m']?.leaves?.[0]?.color).toEqual([1, 0, 0])
+
+    // Root update propagates into leaves; retessellate handles sees the new appearance even
+    // though same density + unchanged solid reuses the cached display mesh.
+    const second = await rt.execute(
+      "let m = cad.load({ file: 'asm.step' })\n" +
+      "m.setAppearance({ color: [0.9, 0.3, 0.2], opacity: 0.5, roughness: 0.4, metalness: 0.8 })",
+      { topology: 'off' },
+    )
+    expect(second.failedAt).toBeUndefined()
+    const r2 = await rt.retessellateHandles([{ partName: 'm' }])
+    const leaf0 = r2['m']?.leaves?.[0]
+    expect(leaf0?.skipped).toBe('same-density')
+    expect(leaf0?.appearance?.opacity).toBe(0.5)
+    expect(leaf0?.appearance?.roughness).toBe(0.4)
+    expect(leaf0?.appearance?.metalness).toBe(0.8)
+    expect(leaf0?.appearance?.color).toEqual([0.9, 0.3, 0.2])
+    expect(leaf0?.color).toEqual([0.9, 0.3, 0.2])
+    expect(port.calls.meshShapeHandle).toHaveLength(2)
+
+    // no-solid leaf branch still returns appearance from the child Shape.
+    const nsRes = await rt.execute("let ns = cad.group({ members: [cad.box(1, 1, 1)] })", { topology: 'off' })
+    expect(nsRes.failedAt).toBeUndefined()
+    const ns = nsRes.outputs.get(asPartName('ns')) as CompoundShape
+    const noSolidLeaf = {
+      positions: new Float32Array(0),
+      indices: new Uint32Array(0),
+      appearance: { color: [1, 0, 0], opacity: 0.25 },
+    } as Shape
+    ns.children.push(noSolidLeaf)
+    const r3 = await rt.retessellateHandles([{ partName: 'ns' }])
+    const noSolid = r3['ns']?.leaves?.[1]
+    expect(noSolid?.notApplicable).toBe('no-solid')
+    expect(noSolid?.appearance).toEqual({ color: [1, 0, 0], opacity: 0.25 })
+    expect(noSolid?.color).toEqual([1, 0, 0])
   })
 
   it('rejects invalid args before importModel and never falls back to resolveByKey on port misconfiguration', async () => {
