@@ -819,7 +819,7 @@ interface ValueParseCtx {
   /** 脚本级默认单位声明（cad.setUnits）；未声明的维度参与一次性裸数字警告 */
   scriptUnits: ScriptUnitDecls
   /** 未显式声明默认单位的裸数字出现点（汇总成一次 E_DIM_BARE_NUMBER 警告） */
-  bareNumberSites: Array<{ line: number; dim: DimName; src: string }>
+  bareNumberSites: Array<{ line: number; dim: DimName; src: string; kind?: 'slot' | 'operator'; unit?: string }>
   /** 扁平代码封装头占用行数（容器代码为 0）。报错行号必须扣掉它，见 userLineOf */
   lineOffset?: number
   /**
@@ -1254,10 +1254,20 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
   // 缺单位是风格与可读性问题，不该阻断执行；但角度仍提醒：弧度数字不易读，建议写 DEGREE(x)。
   if (actualDim === 'bare') {
     const src = ctx.sourceText.slice(node.start, node.end)
-    // A Math.PI-derived expression in an angle slot is already in radians:
-    // no unit warning and no default-unit wrap (even when setUnits changed the
-    // default angle unit).
-    if (expectedDim === 'angle' && containsMathPi(node)) return
+    // A bare value used as an angle is read in the default angle unit (radians
+    // unless cad.setUnits declared otherwise). A Math.PI-derived expression is
+    // inherently radians: never wrap it with * DEGREE, but still report the
+    // bare-number warning (a bare value was used as an angle).
+    if (expectedDim === 'angle' && containsMathPi(node)) {
+      ctx.bareNumberSites.push({
+        line: userLineOf(node, ctx.lineOffset),
+        dim: 'angle',
+        src,
+        kind: 'slot',
+        unit: 'radian',
+      })
+      return
+    }
     // P1-5: script explicitly declared a default unit for this dimension ⇒
     // no warning; wrap source range with the unit constant (inch → * INCH,
     // degree → * DEGREE).
@@ -1393,7 +1403,15 @@ function findDimConflict(node: ASTNode | null | undefined, env: DimEnv | undefin
  * 因此 checkDim 认为它符合期望量纲、不会二次报。
  *
  * - 规则 P：`**` 的指数必须无量纲。
- * - 规则 B：`+` / `-` 两侧不得一侧裸数字、另侧带量纲。
+ * - 规则 B：`+` / `-` 两侧不得一侧裸数字、另侧带量纲 —— except for `angle`: faijs's
+ *   default angle unit is the radian (a dimensionless unit, 1 rad = 1), so in
+ *   `angle ± bare` the bare side is read in the default angle unit and never
+ *   errors. There is no Math.PI / identifier special case: every bare value
+ *   (literal, variable, or Math.PI expression) is treated the same way. A bare
+ *   value read as radians is recorded as a non-blocking E_DIM_BARE_NUMBER
+ *   warning; when cad.setUnits({ angle: 'degree' }) is declared, a non-π bare
+ *   side is wrapped as `* DEGREE` like a slot, while a Math.PI expression stays
+ *   radians (never wrapped) and still warns.
  * - 规则 D（2026-12-14）：`/`（含 `/=`、`%`、`%=`）的除数不得带量纲 —— 脚本面不存在
  *   1/dim 这种量（`div` 只除纯数，见 unit-system 设计 §263）。`98.5524 / RADIAN`
  *   得到的是 1.72 而不是 98.55，且此前完全静默（`inferDim('/')` 把 `bare/dim` 当
@@ -1406,8 +1424,55 @@ function findDimConflict(node: ASTNode | null | undefined, env: DimEnv | undefin
  */
 function checkOperatorDimSemantics(
   root: ASTNode,
-  ctx: { dimErrors: ParseError[]; sourceText: string; lineOffset: number; symbols: SymbolTable; dimEnv: DimEnv },
+  ctx: {
+    dimErrors: ParseError[]
+    sourceText: string
+    lineOffset: number
+    symbols: SymbolTable
+    dimEnv: DimEnv
+    /** Bare-number warning accumulator (shared with the slot pass, aggregated into one E_DIM_BARE_NUMBER). */
+    bareNumberSites?: Array<{ line: number; dim: DimName; src: string; kind?: 'slot' | 'operator'; unit?: string }>
+    /** Unit-wrap ranges (only used when cad.setUnits declared a non-base default angle unit). */
+    unitWraps?: UnitWrapRange[]
+    /** Declared script-level default units (cad.setUnits). */
+    scriptUnits?: ScriptUnitDecls
+    /** Wrapper header offset, same coordinate normalization as pushUnitWrap. */
+    codeOffset?: number
+  },
 ): void {
+  /**
+   * `angle ± bare`: the bare side is read in the default angle unit (radians
+   * unless cad.setUnits({ angle: 'degree' }) was declared). No Math.PI or
+   * identifier special case — every bare expression takes the same path.
+   */
+  const acceptBareInAngleArithmetic = (bareNode: ASTNode): void => {
+    const decl = ctx.scriptUnits?.angle
+    if (decl !== undefined) {
+      const unitConst = unitWrapConstant(decl)
+      // Declared radian (base unit): the bare value is already in the declared unit, silent like slots.
+      if (unitConst === null) return
+      // A Math.PI-derived expression is inherently radians: never wrap it with * DEGREE (warn instead).
+      if (!containsMathPi(bareNode)) {
+        if (ctx.unitWraps && ctx.codeOffset !== undefined) {
+          ctx.unitWraps.push({
+            start: bareNode.start - ctx.codeOffset,
+            end: bareNode.end - ctx.codeOffset,
+            unit: unitConst,
+          })
+          return
+        }
+      }
+    }
+    // Bare value read as an angle: record a non-blocking warning (read as radians).
+    ctx.bareNumberSites?.push({
+      line: userLineOf(bareNode, ctx.lineOffset),
+      dim: 'angle',
+      src: ctx.sourceText.slice(bareNode.start, bareNode.end),
+      kind: 'operator',
+      unit: 'radian',
+    })
+  }
+
   /** 判单个节点；违规时压错误并返回 true。 */
   const checkNode = (node: ASTNode): boolean => {
     // 覆盖范围：`BinaryExpression` 全覆盖；`AssignmentExpression` 只认 `/=`、`%=`
@@ -1463,15 +1528,25 @@ function checkOperatorDimSemantics(
     // 规则 B：`+` / `-` 两侧不得一侧裸数字、另侧带量纲（`10 + MM` 语义上无意义）。
     // 只有"恰好一侧 bare"才报：bare+bare、同量纲相加都合法；两侧都带量纲但不同
     // （length + angle）由 checkDim 的 mismatch 路径管，本规则不重复报。
+    // angle 例外：角度基准弧度是无量纲单位，bare 侧按默认角度单位读（见 acceptBareInAngleArithmetic）。
     if (op !== '+' && op !== '-') return false
     const left = inferDim(node.left, ctx.dimEnv)
     const right = inferDim(node.right, ctx.dimEnv)
     if (left === 'bare' && concreteDim(right)) {
       if (foldsToZero(node.left, ctx.symbols)) return false
+      // Angle is dimensionless in its base unit (radian): bare side is read in the default angle unit.
+      if (concreteDim(right) === 'angle') {
+        acceptBareInAngleArithmetic(node.left)
+        return false
+      }
       return report(`"${op}" mixes a bare number with a ${concreteDim(right)}: "${src}"`)
     }
     if (right === 'bare' && concreteDim(left)) {
       if (foldsToZero(node.right, ctx.symbols)) return false
+      if (concreteDim(left) === 'angle') {
+        acceptBareInAngleArithmetic(node.right)
+        return false
+      }
       return report(`"${op}" mixes a bare number with a ${concreteDim(left)}: "${src}"`)
     }
     // 规则 B2（P1-3）：裸表达式里两侧带不同具体量纲（如 `10 * MM + 5 * DEGREE`）
@@ -2840,7 +2915,7 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
   const allDimWarnings: ParseError[] = []
   // setUnits 显式默认单位换算改写区间 + 裸数字汇总点
   const allUnitWraps: UnitWrapRange[] = []
-  const allBareNumberSites: Array<{ line: number; dim: DimName; src: string }> = []
+  const allBareNumberSites: Array<{ line: number; dim: DimName; src: string; kind?: 'slot' | 'operator'; unit?: string }> = []
   // 阶段 2：变量量纲环境（跨语句共享，按声明顺序填充）——见 ValueParseCtx.dimEnv
   const dimEnv: DimEnv = new Map()
 
@@ -3076,6 +3151,22 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
     ]),
   ].sort()
 
+  // P6/D8+（2026-10-25）：算子级量纲语义——常开 pass（`**` 指数必须无量纲；`+`/`-` 不得
+  // 裸数字混量纲，angle 例外）。不依赖 opDims ⇒ check() 与 execute() 同时生效。
+  // 放在裸数字警告汇总之前：算子侧的 angle 裸数字警告并入同一条 E_DIM_BARE_NUMBER；
+  // 放在结尾统一抛错之前：两条路径都只认 allDimErrors[0]。
+  checkOperatorDimSemantics(ast, {
+    dimErrors: allDimErrors,
+    sourceText: parseCode,
+    lineOffset,
+    symbols,
+    dimEnv,
+    bareNumberSites: allBareNumberSites,
+    unitWraps: allUnitWraps,
+    scriptUnits,
+    codeOffset,
+  })
+
   // P1-5: 未显式声明默认单位的裸数字汇总为一条 E_DIM_BARE_NUMBER 警告（不阻断）。
   // 已用 cad.setUnits 声明的维度不会进入 allBareNumberSites（checkDim 直接返回）。
   if (allBareNumberSites.length > 0) {
@@ -3084,12 +3175,29 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
     const defaults = describeDefaultUnits(scriptUnits)
     const dims = [...new Set(allBareNumberSites.map((s) => s.dim))]
     const dimDesc = dims.map((d) => `${d} defaults to ${(defaults as Record<string, string>)[d as string] ?? BASE_UNIT_OF_DIM[d as DimName] ?? 'base'}`).join(', ')
-    // 保留每个维度的槽位标签、默认读法与代表性字面量，旧诊断文案（read in degree / (angle slot) / "20"）仍可检索。
-    const siteSummary = dims.map((d) => {
-      const unit = (defaults as Record<string, string>)[d as string] ?? BASE_UNIT_OF_DIM[d as DimName] ?? 'the base unit'
-      const vals = [...new Set(allBareNumberSites.filter((s) => s.dim === d).map((s) => `"${s.src}"`))]
+    // 保留每个维度的槽位/算子标签、默认读法与代表性字面量，旧诊断文案（read in degree / (angle slot) / "20"）仍可检索。
+    // Sites are grouped by (dimension, kind, unit): angle arithmetic bare operands and
+    // Math.PI-derived angle expressions report their own read unit.
+    const groupOrder: string[] = []
+    const groups = new Map<string, typeof allBareNumberSites>()
+    for (const s of allBareNumberSites) {
+      const key = `${s.dim}|${s.kind ?? 'slot'}|${s.unit ?? ''}`
+      const bucket = groups.get(key)
+      if (bucket) bucket.push(s)
+      else {
+        groups.set(key, [s])
+        groupOrder.push(key)
+      }
+    }
+    const siteSummary = groupOrder.map((key) => {
+      const sites = groups.get(key)!
+      const d = sites[0].dim
+      const kind = sites[0].kind ?? 'slot'
+      const unit = sites[0].unit ?? (defaults as Record<string, string>)[d as string] ?? BASE_UNIT_OF_DIM[d as DimName] ?? 'the base unit'
+      const vals = [...new Set(sites.map((s) => `"${s.src}"`))]
       const shown = vals.slice(0, 8).join(', ') + (vals.length > 8 ? `, … (+${vals.length - 8} more)` : '')
-      return `(${d} slot) is read in ${unit} by default: ${shown}`
+      const where = kind === 'operator' ? `${d} arithmetic` : `${d} slot`
+      return `(${where}) is read in ${unit} by default: ${shown}`
     }).join('; ')
     const radianHint = dims.includes('angle')
       ? `; for angles you can also write \`RADIAN(value)\` if you meant radians`
@@ -3112,11 +3220,6 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
         `或给裸数字补显式单位（20 * MM / DEGREE(45)）。`,
     ))
   }
-
-  // P6/D8+（2026-10-25）：算子级量纲语义——常开 pass（`**` 指数必须无量纲；`+`/`-` 不得
-  // 裸数字混量纲）。不依赖 opDims ⇒ check() 与 execute() 同时生效。
-  // 放在结尾统一抛错之前：两条路径都只认 allDimErrors[0]。
-  checkOperatorDimSemantics(ast, { dimErrors: allDimErrors, sourceText: parseCode, lineOffset, symbols, dimEnv })
 
   // P6/D8: dimension 校验——如果有错误，抛出第一个（用 stage='dimension' 包装）
   if (allDimErrors.length > 0) {

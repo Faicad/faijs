@@ -25,7 +25,8 @@ function codes(warnings: ParseError[]): string[] {
 }
 
 describe('bare numbers in angle slots are radians, no numeric heuristic', () => {
-  for (const arg of ['1.571', '1.5708', '0.785398', '-1.5708', '1.5', '2', '6.5']) {
+  // `Math.PI / 2` is a bare expression too: read as radians and reported by the same warning.
+  for (const arg of ['1.571', '1.5708', '0.785398', '-1.5708', '1.5', '2', '6.5', 'Math.PI / 2']) {
     it(`${arg} → bare-number style warning only; no radianWrap`, () => {
       const meta = metaOf(wedge(arg))
       expect(codes(meta.dimWarnings)).toEqual(['E_DIM_BARE_NUMBER'])
@@ -38,7 +39,7 @@ describe('bare numbers in angle slots are radians, no numeric heuristic', () => 
 })
 
 describe('explicit forms are accepted without warnings or wraps', () => {
-  for (const expr of ['1.5708 * DEGREE', 'DEGREE(90)', '1.5708 * RADIAN', 'RADIAN(1.5708)', 'Math.PI / 2']) {
+  for (const expr of ['1.5708 * DEGREE', 'DEGREE(90)', '1.5708 * RADIAN', 'RADIAN(1.5708)']) {
     it(expr, () => {
       const meta = metaOf(wedge(expr))
       expect(meta.dimWarnings).toEqual([])

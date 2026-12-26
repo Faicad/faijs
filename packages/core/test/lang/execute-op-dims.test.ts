@@ -129,12 +129,13 @@ describe('append 路径同样受门禁', () => {
     expect(r.infos.join('\n')).toContain('read in radian')
   })
 
-  it('append 的 Math.PI 角度按弧度发射（不是 1.57°）', async () => {
+  it('append 的 Math.PI 角度按弧度发射（不是 1.57°），并带裸数字角度警告', async () => {
     const rt = runtime()
     await rt.execute(`let part0 = cad.box(20 * MM, 10 * MM, 5 * MM)`)
     const r = await rt.append('let part1 = cad.rotate(part0, Math.PI / 2, { axis: [0,0,1] })')
     expect(r.failedAt ?? null).toBeNull()
-    expect(r.infos).toEqual([])
+    expect(r.infos.join('\n')).toContain('read in radian')
+    expect(r.infos.join('\n')).toContain('"Math.PI / 2"')
   })
 
   it('append 带单位的角度 → 正常执行', async () => {

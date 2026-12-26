@@ -470,3 +470,101 @@ describe('WP3 — Math.* 量纲推断与规则 D 误杀修复', () => {
     expect(r.warnings.some((w) => /bare number/i.test(w))).toBe(true)
   })
 })
+
+// ── 规则 B 角度例外：角度量纲默认弧度（2026-12-26） ──
+
+describe('规则 B 角度例外 — angle ± bare 按默认弧度读（不按 PI / 标识符特判）', () => {
+  const PRE = 'const lA = Math.atan2(1, 2)\n'
+
+  it('angle ± Math.PI 系列表达式通过（不再 E_DIM_MISMATCH），并给出裸数字当角度的聚合警告', () => {
+    const cases: Array<[string, string]> = [
+      ['lA + Math.PI', '"Math.PI"'],
+      ['lA - Math.PI / 2', '"Math.PI / 2"'],
+      ['Math.PI - lA', '"Math.PI"'],
+      ['lA + 2 * Math.PI', '"2 * Math.PI"'],
+      ['Math.PI + lA', '"Math.PI"'],
+    ]
+    for (const [rhs, src] of cases) {
+      const r = check(`${PRE}const z = ${rhs}`, opDims)
+      expect(r.ok, rhs).toBe(true)
+      expect(r.warnings.length, rhs).toBe(1)
+      expect(r.warnings[0], rhs).toContain('bare number without a unit')
+      expect(r.warnings[0], rhs).toContain('angle defaults to radian')
+      expect(r.warnings[0], rhs).toContain('(angle arithmetic) is read in radian')
+      expect(r.warnings[0], rhs).toContain(src)
+    }
+  })
+
+  it('任何裸数字一视同仁（数字 / 变量 / π 常量变量）都放行且各记一条警告', () => {
+    const sources: Array<[string, string]> = [
+      ['lA + 1', '"1"'],
+      ['lA - 0.5', '"0.5"'],
+      ['lA + 10 * 2', '"10 * 2"'],
+    ]
+    for (const [rhs, src] of sources) {
+      const r = check(`${PRE}const z = ${rhs}`, opDims)
+      expect(r.ok, rhs).toBe(true)
+      expect(r.warnings.length, rhs).toBe(1)
+      expect(r.warnings[0], rhs).toContain('(angle arithmetic) is read in radian')
+      expect(r.warnings[0], rhs).toContain(src)
+    }
+    const viaVar = check('const P = Math.PI * 2\nconst lA = Math.atan2(1, 2)\nconst z = lA + P', opDims)
+    expect(viaVar.ok).toBe(true)
+    expect(viaVar.warnings.length).toBe(1)
+    expect(viaVar.warnings[0]).toContain('"P"')
+  })
+
+  it('显式角度单位写法不告警：DEGREE(x)、RADIAN(x)、x * DEGREE、atan2', () => {
+    for (const rhs of ['lA + DEGREE(15)', 'lA + RADIAN(1)', 'lA + 30 * DEGREE']) {
+      const r = check(`${PRE}const z = ${rhs}`, opDims)
+      expect(r.ok, rhs).toBe(true)
+      expect(r.warnings, rhs).toEqual([])
+    }
+  })
+
+  it('angle ± bare 结果仍是 angle：与 length 混加仍报 E_DIM_MISMATCH', () => {
+    const r = check(`${PRE}const z = lA + 10\nconst bad = z + 5 * MM`, opDims)
+    expect(r.ok).toBe(false)
+    expect(r.code).toBe('E_DIM_MISMATCH')
+    expect(r.message).toContain('left of "+" is angle')
+    expect(r.message).toContain('right is length')
+  })
+
+  it('非角度量纲不受影响：PI 无特判，length ± bare / length + Math.PI 仍报 E_DIM_MISMATCH', () => {
+    for (const src of ['const a = 10 + MM', 'const a = 10 * MM - 5', 'const r = 2 * MM\nconst a = r + Math.PI', 'const r = 2 * MM\nconst a = r + 5']) {
+      const r = check(src, opDims)
+      expect(r.ok, src).toBe(false)
+      expect(r.code, src).toBe('E_DIM_MISMATCH')
+      expect(r.message, src).toContain('mixes a bare number with a length')
+    }
+  })
+
+  it('cad.setUnits({ angle: "degree" })：angle ± bare 的 bare 侧包 * DEGREE 且不告警', () => {
+    const src = 'cad.setUnits({ angle: "degree" })\nconst lA = Math.atan2(1, 2)\nconst z = lA + 10'
+    const meta = extractMetadata(src, { opDims })
+    const wraps = meta.unitWraps ?? []
+    expect(wraps.some((w) => w.unit === 'DEGREE' && src.slice(w.start, w.end) === '10')).toBe(true)
+    expect((meta.dimWarnings ?? []).length).toBe(0)
+  })
+
+  it('cad.setUnits({ angle: "degree" }) 下 angle ± Math.PI 仍按弧度、不包 * DEGREE，并告警（read in radian）', () => {
+    const src = 'cad.setUnits({ angle: "degree" })\nconst lA = Math.atan2(1, 2)\nconst z = lA + Math.PI'
+    const meta = extractMetadata(src, { opDims })
+    const wraps = meta.unitWraps ?? []
+    expect(wraps.some((w) => src.slice(w.start, w.end).includes('Math.PI'))).toBe(false)
+    const ws = (meta.dimWarnings ?? []).map((w) => w.message)
+    expect(ws.length).toBe(1)
+    expect(ws[0]).toContain('(angle arithmetic) is read in radian')
+    expect(ws[0]).toContain('"Math.PI"')
+  })
+
+  it('check() 与 execute() 一致：lA + Math.PI 双端不报错，警告码为 E_DIM_BARE_NUMBER', async () => {
+    const rt = makeRuntime()
+    const code = `export default async (cad) => {\n  const lA = Math.atan2(1, 2)\n  const z = lA + Math.PI\n  return {}\n}`
+    const r = rt.check(code)
+    expect(r.ok).toBe(true)
+    expect(r.warningEntries?.[0]?.code).toBe('E_DIM_BARE_NUMBER')
+    const result = await rt.execute(code)
+    expect(result.outputs.size).toBe(0)
+  })
+})

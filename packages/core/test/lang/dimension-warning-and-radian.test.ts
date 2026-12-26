@@ -44,16 +44,21 @@ describe('裸数字：全部警告、不阻断', () => {
   })
 })
 
-describe('PI 常量：按弧度解释（默认基准即弧度）', () => {
+describe('PI 常量：按弧度解释（默认基准即弧度），裸数字 PI 当角度同样告警', () => {
   const CODE = [
     'let b = cad.box(20 * MM, 10 * MM, 5 * MM)',
     'let r = cad.rotate(b, Math.PI / 2, { axis: [0,0,1] })',
   ].join('\n')
 
-  it('角度槽里的 Math.PI 算式不报警告且不再登记 radianWraps', () => {
+  it('角度槽里的 Math.PI 算式：errors 为空，聚合 E_DIM_BARE_NUMBER 警告，不登记 unitWrap', () => {
     const r = runtime.check(CODE)
     expect(r.errors).toEqual([])
-    expect(r.warnings).toEqual([])
+    expect(r.warnings.length).toBe(1)
+    expect(r.warnings[0]).toContain('(angle slot) is read in radian')
+    expect(r.warnings[0]).toContain('"Math.PI / 2"')
+    expect(r.warningEntries?.[0]?.code).toBe('E_DIM_BARE_NUMBER')
+    const meta = extractMetadata(CODE, { defaultNs: 'cad', security: 'strict', opDims: runtime.getOpDims() })
+    expect(meta.unitWraps ?? []).toEqual([])
   })
 
   it('长度槽里的 Math.PI 不受影响（不乘任何角度单位）', () => {
