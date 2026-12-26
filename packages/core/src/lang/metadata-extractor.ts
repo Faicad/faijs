@@ -1254,23 +1254,29 @@ function checkDim(node: ASTNode, expectedDim: DimName, ctx: ValueParseCtx): void
   // 缺单位是风格与可读性问题，不该阻断执行；但角度仍提醒：弧度数字不易读，建议写 DEGREE(x)。
   if (actualDim === 'bare') {
     const src = ctx.sourceText.slice(node.start, node.end)
-    // A bare value used as an angle is read in the default angle unit (radians
-    // unless cad.setUnits declared otherwise). A Math.PI-derived expression is
-    // inherently radians: never wrap it with * DEGREE, but still report the
-    // bare-number warning (a bare value was used as an angle).
-    if (expectedDim === 'angle' && containsMathPi(node)) {
-      ctx.bareNumberSites.push({
-        line: userLineOf(node, ctx.lineOffset),
-        dim: 'angle',
-        src,
-        kind: 'slot',
-        unit: 'radian',
-      })
+    if (expectedDim === 'angle') {
+      // Angle base unit is the radian (dimensionless numeric space): a bare value
+      // read as radians (no cad.setUnits angle decl, or an explicit 'radian') is
+      // exact — never wrapped and never warned.
+      if (scriptDimUnit === undefined || unitWrapConstant(scriptDimUnit) === null) return
+      // Declared non-base default angle unit (degree): wrap the bare value like
+      // any other bare number (`* DEGREE`). Only a bare Math.PI expression is
+      // reported: PI is almost always meant in radians, so reading it in the
+      // default degree unit is likely a mistake.
+      pushUnitWrap(node, scriptDimUnit, ctx)
+      if (containsMathPi(node)) {
+        ctx.bareNumberSites.push({
+          line: userLineOf(node, ctx.lineOffset),
+          dim: 'angle',
+          src,
+          kind: 'slot',
+          unit: scriptDimUnit,
+        })
+      }
       return
     }
     // P1-5: script explicitly declared a default unit for this dimension ⇒
-    // no warning; wrap source range with the unit constant (inch → * INCH,
-    // degree → * DEGREE).
+    // no warning; wrap source range with the unit constant (inch → * INCH).
     if (scriptDimUnit !== undefined) {
       pushUnitWrap(node, scriptDimUnit, ctx)
       return
@@ -1443,34 +1449,35 @@ function checkOperatorDimSemantics(
   /**
    * `angle ± bare`: the bare side is read in the default angle unit (radians
    * unless cad.setUnits({ angle: 'degree' }) was declared). No Math.PI or
-   * identifier special case — every bare expression takes the same path.
+   * identifier special case for the value: every bare expression takes the
+   * same path. Reading a bare value as radians is silent; only a bare Math.PI
+   * expression read in the default degree unit is warned.
    */
   const acceptBareInAngleArithmetic = (bareNode: ASTNode): void => {
     const decl = ctx.scriptUnits?.angle
-    if (decl !== undefined) {
-      const unitConst = unitWrapConstant(decl)
-      // Declared radian (base unit): the bare value is already in the declared unit, silent like slots.
-      if (unitConst === null) return
-      // A Math.PI-derived expression is inherently radians: never wrap it with * DEGREE (warn instead).
-      if (!containsMathPi(bareNode)) {
-        if (ctx.unitWraps && ctx.codeOffset !== undefined) {
-          ctx.unitWraps.push({
-            start: bareNode.start - ctx.codeOffset,
-            end: bareNode.end - ctx.codeOffset,
-            unit: unitConst,
-          })
-          return
-        }
-      }
+    const unitConst = decl !== undefined ? unitWrapConstant(decl) : null
+    // Default radian (no decl) or explicit 'radian': the bare value is already
+    // radians — exact, silent, never wrapped.
+    if (unitConst === null) return
+    // Declared non-base default angle unit (degree): wrap like any bare number.
+    if (ctx.unitWraps && ctx.codeOffset !== undefined) {
+      ctx.unitWraps.push({
+        start: bareNode.start - ctx.codeOffset,
+        end: bareNode.end - ctx.codeOffset,
+        unit: unitConst,
+      })
     }
-    // Bare value read as an angle: record a non-blocking warning (read as radians).
-    ctx.bareNumberSites?.push({
-      line: userLineOf(bareNode, ctx.lineOffset),
-      dim: 'angle',
-      src: ctx.sourceText.slice(bareNode.start, bareNode.end),
-      kind: 'operator',
-      unit: 'radian',
-    })
+    // Only a bare Math.PI expression being read in the default degree unit
+    // warns (PI is almost always radians — likely a mistake).
+    if (containsMathPi(bareNode)) {
+      ctx.bareNumberSites?.push({
+        line: userLineOf(bareNode, ctx.lineOffset),
+        dim: 'angle',
+        src: ctx.sourceText.slice(bareNode.start, bareNode.end),
+        kind: 'operator',
+        unit: decl ?? 'degree',
+      })
+    }
   }
 
   /** 判单个节点；违规时压错误并返回 true。 */
@@ -3200,7 +3207,7 @@ export function extractMetadata(code: string, options?: ExtractMetadataOptions):
       return `(${where}) is read in ${unit} by default: ${shown}`
     }).join('; ')
     const radianHint = dims.includes('angle')
-      ? `; for angles you can also write \`RADIAN(value)\` if you meant radians`
+      ? `; a bare Math.PI / Math.PI-derived angle is almost always meant in radians — write \`RADIAN(Math.PI)\` if you meant radians`
       : ''
     allDimWarnings.push(new ParseError(
       `bare number without a unit: ${count} occurrence${count === 1 ? '' : 's'} (first at line ${firstLine}); ` +

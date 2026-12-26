@@ -73,16 +73,16 @@ async function bothPaths(code: string): Promise<{ check: string; execute: string
 // ── 收益 1：变量把「裸数字」带进角度槽位 ──
 
 describe('收益 1 — 裸数字经变量进入角度槽位', () => {
-  it('const tilt = 45 → angles: [tilt, 0, 0] → 警告「按度读」（2026-12-04 起不阻断）', () => {
+  it('const tilt = 45 → angles: [tilt, 0, 0] → 按弧度读，静默通过（2026-12-26 起读成弧度不警告）', () => {
     const r = check('const p0 = 0\nconst tilt = 45\nlet q = cad.rot(p0, { angles: [tilt, 0, 0] })', opDims)
     expect(r.ok).toBe(true)
-    expect(r.warnings.join('\n')).toContain('(angle slot)')
+    expect(r.warnings).toEqual([])
   })
 
-  it('const tilt = 45 直接当 angle 槽（非数组）→ 警告', () => {
+  it('const tilt = 45 直接当 angle 槽（非数组）→ 按弧度读，静默通过', () => {
     const r = check('const p0 = 0\nconst tilt = 45\nlet q = cad.rot(p0, { angle: tilt })', opDims)
     expect(r.ok).toBe(true)
-    expect(r.warnings.join('\n')).toContain('(angle slot)')
+    expect(r.warnings).toEqual([])
   })
 
   it('环境不读未来：先用后声明 → 引用检查先拦（E_REFERENCE），不是按后文声明反推量纲', () => {
@@ -134,26 +134,17 @@ describe('收益 2 — 带错量纲的值经变量进入槽位', () => {
 // ── 收益 3：比较运算补进 inferDim（R6 文档/实现不一致） ──
 
 describe('收益 3 — 比较运算的量纲是 bare', () => {
-  it('const flag = (10 * MM) < (20 * MM) → 量纲已判定为 bare，角度槽出警告', () => {
-    // 若比较运算仍落 default → null，环境里就没有 flag，角度槽会按 R5 放行、连警告都没有。
-    // 出警告即证明 inferDim 认了 ComparisonExpression 且结果为无量纲。
-    const r = check(
-      'const p0 = 0\nconst flag = (10 * MM) < (20 * MM)\nlet q = cad.rot(p0, { angle: flag })',
-      opDims,
-    )
-    expect(r.ok).toBe(true)
-    expect(r.warnings.join('\n')).toContain('(angle slot)')
-  })
-
-  it('`===` / `>` / `>=` / `!==` 同样判为 bare（都有警告）', () => {
-    for (const op of ['===', '>', '>=', '!==']) {
-      const r = check(
-        `const p0 = 0\nconst flag = (10 * MM) ${op} (20 * MM)\nlet q = cad.rot(p0, { angle: flag })`,
-        opDims,
-      )
-      expect(r.warnings.length, op).toBe(1)
-    }
-  })
+  // 2026-12-26 起，角度槽里的裸值在默认弧度下静默；用 cad.setUnits({ angle: 'degree' })
+  // 观察槽位是否把变量当 bare 包成 `* DEGREE`，以此证明 inferDim 认了比较运算（结果为 bare）。
+  for (const op of ['<', '===', '>', '>=', '!==']) {
+    it(`const flag = (10 * MM) ${op} (20 * MM) → 量纲为 bare（degree 默认下角度槽包 * DEGREE 且无警告）`, () => {
+      const src = `cad.setUnits({ angle: "degree" })\nconst p0 = 0\nconst flag = (10 * MM) ${op} (20 * MM)\nlet q = cad.rot(p0, { angle: flag })`
+      const meta = extractMetadata(src, { opDims })
+      const wraps = meta.unitWraps ?? []
+      expect(wraps.some((w) => w.unit === 'DEGREE' && src.slice(w.start, w.end) === 'flag')).toBe(true)
+      expect(meta.dimWarnings ?? []).toEqual([])
+    })
+  }
 })
 
 // ── 不误伤：合法写法必须继续通过 ──

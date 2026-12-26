@@ -213,17 +213,13 @@ describe('R2 收窄 — length 槽位裸数字合法（默认 mm）', () => {
   })
 })
 
-// ── angle 槽位：缺单位只警告（2026-12-04 起），0 例外 ──
+// ── angle 槽位：默认弧度读（2026-12-26 起）：按弧度读静默放行，0 例外；degree 默认下只有裸 Math.PI 告警 ──
 
-describe('angle 槽位 — 缺单位警告，0 放行', () => {
-  it('`angles: [45, 0, 0]` → 警告「按度读」，不阻断', () => {
+describe('angle 槽位 — 默认弧度静默放行，0 放行', () => {
+  it('`angles: [45, 0, 0]` → 通过且无警告（裸数字按弧度读，只要读成弧度就不警告）', () => {
     const r = check('const p0 = 0\nlet q = cad.rot(p0, { angles: [45, 0, 0] })', opDims)
     expect(r.ok).toBe(true)
-    expect(r.warnings.length).toBe(1)
-    expect(r.warnings[0]).toContain('(angle slot)')
-    expect(r.warnings[0]).toContain('"45"')
-    // 扁平代码报错行号必须扣掉封装偏移：警告在用户第 2 行，不是 acorn 的第 3 行
-    expect(r.warnings[0]).toContain('line 2')
+    expect(r.warnings).toEqual([])
   })
 
   it('`angles: [45 * DEGREE, 0, 0]` 通过且无警告（0 走例外）', () => {
@@ -239,15 +235,15 @@ describe('angle 槽位 — 缺单位警告，0 放行', () => {
   })
 
   // 2026-10-25 阶段 2：变量量纲环境接上后 `tilt` 的 `bare` 可判；
-  // 2026-12-04 起「可判」的后果是**能准确报警告**（而不是报错阻断）。
-  it('`angles: [tilt, 0, 0]` 且 tilt = 30（裸数字）→ 警告', () => {
+  // 2026-12-26 起角度默认弧度：bare 经变量进角度槽按弧度读，静默放行。
+  it('`angles: [tilt, 0, 0]` 且 tilt = 30（裸数字）→ 通过且无警告', () => {
     const r = check('const tilt = 30\nconst p0 = 0\nlet q = cad.rot(p0, { angles: [tilt, 0, 0] })', opDims)
     expect(r.ok).toBe(true)
-    expect(r.warnings.join('\n')).toContain('(angle slot)')
+    expect(r.warnings).toEqual([])
   })
 
-  it('单角度槽 `angle: 45` 警告、`angle: 0` 与 `angle: 45 * DEGREE` 无警告', () => {
-    expect(check('const p0 = 0\nlet q = cad.rot(p0, { angle: 45 })', opDims).warnings.length).toBe(1)
+  it('单角度槽 `angle: 45`、`angle: 0` 与 `angle: 45 * DEGREE` 均无警告', () => {
+    expect(check('const p0 = 0\nlet q = cad.rot(p0, { angle: 45 })', opDims).warnings).toEqual([])
     expect(check('const p0 = 0\nlet q = cad.rot(p0, { angle: 0 })', opDims).warnings).toEqual([])
     expect(check('const p0 = 0\nlet q = cad.rot(p0, { angle: 45 * DEGREE })', opDims).warnings).toEqual([])
   })
@@ -476,47 +472,46 @@ describe('WP3 — Math.* 量纲推断与规则 D 误杀修复', () => {
 describe('规则 B 角度例外 — angle ± bare 按默认弧度读（不按 PI / 标识符特判）', () => {
   const PRE = 'const lA = Math.atan2(1, 2)\n'
 
-  it('angle ± Math.PI 系列表达式通过（不再 E_DIM_MISMATCH），并给出裸数字当角度的聚合警告', () => {
-    const cases: Array<[string, string]> = [
-      ['lA + Math.PI', '"Math.PI"'],
-      ['lA - Math.PI / 2', '"Math.PI / 2"'],
-      ['Math.PI - lA', '"Math.PI"'],
-      ['lA + 2 * Math.PI', '"2 * Math.PI"'],
-      ['Math.PI + lA', '"Math.PI"'],
+  it('angle ± Math.PI 系列表达式通过（不再 E_DIM_MISMATCH），按弧度读且静默无警告', () => {
+    const cases = [
+      'lA + Math.PI',
+      'lA - Math.PI / 2',
+      'Math.PI - lA',
+      'lA + 2 * Math.PI',
+      'Math.PI + lA',
     ]
-    for (const [rhs, src] of cases) {
+    for (const rhs of cases) {
       const r = check(`${PRE}const z = ${rhs}`, opDims)
       expect(r.ok, rhs).toBe(true)
-      expect(r.warnings.length, rhs).toBe(1)
-      expect(r.warnings[0], rhs).toContain('bare number without a unit')
-      expect(r.warnings[0], rhs).toContain('angle defaults to radian')
-      expect(r.warnings[0], rhs).toContain('(angle arithmetic) is read in radian')
-      expect(r.warnings[0], rhs).toContain(src)
+      expect(r.warnings, rhs).toEqual([])
     }
+    const meta = extractMetadata(`${PRE}const z = lA + Math.PI`, { opDims })
+    expect(meta.unitWraps ?? []).toEqual([])
+    expect(meta.dimWarnings ?? []).toEqual([])
   })
 
-  it('任何裸数字一视同仁（数字 / 变量 / π 常量变量）都放行且各记一条警告', () => {
-    const sources: Array<[string, string]> = [
-      ['lA + 1', '"1"'],
-      ['lA - 0.5', '"0.5"'],
-      ['lA + 10 * 2', '"10 * 2"'],
-    ]
-    for (const [rhs, src] of sources) {
+  it('任何裸数字一视同仁（数字 / 变量 / π 常量变量）都放行且静默——读成弧度就不警告', () => {
+    for (const rhs of ['lA + 1', 'lA - 0.5', 'lA + 10 * 2']) {
       const r = check(`${PRE}const z = ${rhs}`, opDims)
       expect(r.ok, rhs).toBe(true)
-      expect(r.warnings.length, rhs).toBe(1)
-      expect(r.warnings[0], rhs).toContain('(angle arithmetic) is read in radian')
-      expect(r.warnings[0], rhs).toContain(src)
+      expect(r.warnings, rhs).toEqual([])
     }
     const viaVar = check('const P = Math.PI * 2\nconst lA = Math.atan2(1, 2)\nconst z = lA + P', opDims)
     expect(viaVar.ok).toBe(true)
-    expect(viaVar.warnings.length).toBe(1)
-    expect(viaVar.warnings[0]).toContain('"P"')
+    expect(viaVar.warnings).toEqual([])
   })
 
   it('显式角度单位写法不告警：DEGREE(x)、RADIAN(x)、x * DEGREE、atan2', () => {
     for (const rhs of ['lA + DEGREE(15)', 'lA + RADIAN(1)', 'lA + 30 * DEGREE']) {
       const r = check(`${PRE}const z = ${rhs}`, opDims)
+      expect(r.ok, rhs).toBe(true)
+      expect(r.warnings, rhs).toEqual([])
+    }
+  })
+
+  it('显式 cad.setUnits({ angle: "radian" }) 同样静默（pi / 裸数字都不警告）', () => {
+    for (const rhs of ['lA + Math.PI', 'lA + 10']) {
+      const r = check(`cad.setUnits({ angle: 'radian' })\n${PRE}const z = ${rhs}`, opDims)
       expect(r.ok, rhs).toBe(true)
       expect(r.warnings, rhs).toEqual([])
     }
@@ -539,32 +534,41 @@ describe('规则 B 角度例外 — angle ± bare 按默认弧度读（不按 PI
     }
   })
 
-  it('cad.setUnits({ angle: "degree" })：angle ± bare 的 bare 侧包 * DEGREE 且不告警', () => {
+  it('cad.setUnits({ angle: "degree" })：angle ± 非 π 裸侧包 * DEGREE 且不告警', () => {
     const src = 'cad.setUnits({ angle: "degree" })\nconst lA = Math.atan2(1, 2)\nconst z = lA + 10'
     const meta = extractMetadata(src, { opDims })
     const wraps = meta.unitWraps ?? []
     expect(wraps.some((w) => w.unit === 'DEGREE' && src.slice(w.start, w.end) === '10')).toBe(true)
-    expect((meta.dimWarnings ?? []).length).toBe(0)
+    expect(meta.dimWarnings ?? []).toEqual([])
   })
 
-  it('cad.setUnits({ angle: "degree" }) 下 angle ± Math.PI 仍按弧度、不包 * DEGREE，并告警（read in radian）', () => {
+  it('cad.setUnits({ angle: "degree" }) 下 angle ± Math.PI：裸 PI 被当成默认角度（度）→ 包 * DEGREE + 聚合告警（PI 通常是弧度）', () => {
     const src = 'cad.setUnits({ angle: "degree" })\nconst lA = Math.atan2(1, 2)\nconst z = lA + Math.PI'
     const meta = extractMetadata(src, { opDims })
     const wraps = meta.unitWraps ?? []
-    expect(wraps.some((w) => src.slice(w.start, w.end).includes('Math.PI'))).toBe(false)
+    expect(wraps.some((w) => w.unit === 'DEGREE' && src.slice(w.start, w.end) === 'Math.PI')).toBe(true)
     const ws = (meta.dimWarnings ?? []).map((w) => w.message)
     expect(ws.length).toBe(1)
-    expect(ws[0]).toContain('(angle arithmetic) is read in radian')
+    expect(ws[0]).toContain('angle defaults to degree')
+    expect(ws[0]).toContain('(angle arithmetic) is read in degree')
     expect(ws[0]).toContain('"Math.PI"')
+    expect(ws[0]).toContain('RADIAN(Math.PI)')
   })
 
-  it('check() 与 execute() 一致：lA + Math.PI 双端不报错，警告码为 E_DIM_BARE_NUMBER', async () => {
+  it('degree 默认下非 π 裸侧不告警：lA + 10 无 dimWarnings', () => {
+    const meta = extractMetadata('cad.setUnits({ angle: "degree" })\nconst lA = Math.atan2(1, 2)\nconst z = lA - 0.5', { opDims })
+    expect(meta.dimWarnings ?? []).toEqual([])
+  })
+
+  it('check() 与 execute() 一致：默认弧度下 lA + Math.PI 双端不报错、无警告', async () => {
     const rt = makeRuntime()
     const code = `export default async (cad) => {\n  const lA = Math.atan2(1, 2)\n  const z = lA + Math.PI\n  return {}\n}`
     const r = rt.check(code)
     expect(r.ok).toBe(true)
-    expect(r.warningEntries?.[0]?.code).toBe('E_DIM_BARE_NUMBER')
+    expect(r.warnings).toEqual([])
+    expect(r.warningEntries ?? []).toEqual([])
     const result = await rt.execute(code)
     expect(result.outputs.size).toBe(0)
+    expect(result.infos).toEqual([])
   })
 })

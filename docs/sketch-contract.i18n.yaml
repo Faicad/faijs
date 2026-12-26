@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   npm run verify-translation-pairing --write docs/sketch-contract.md
-sketch-contract.md: ea04812571f6c0b1f498b746ba71eb565bccc63e
-sketch-contract.zh.md: 24904e5667b32ff9fe92b5404ce92152b6d5bf8f
+sketch-contract.md: bca6f48b9033595c5872c8c7052b1206cd410005
+sketch-contract.zh.md: f9779b6c14c4fba4a9fd710a0304d67e3413a2a2

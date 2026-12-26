@@ -145,11 +145,25 @@ describe('cad.setUnits and dimension defaults', () => {
     const r = rt().check(`let b = cad.box(20, 30, 40)\nlet w = cad.wedge(1 * MM, 2 * MM, 45, 3 * MM)\nlet c = cad.cylinder(5, 6)`)
     const bare = r.warnings.filter((w) => /bare number without a unit/i.test(w))
     expect(bare.length).toBe(1)
-    expect(bare[0]).toContain('6 occurrences')
+    // 3 (box) + 2 (cylinder) = 5 length bare numbers; angle 45 is read as radians silently.
+    expect(bare[0]).toContain('5 occurrences')
     expect(bare[0]).toContain('length defaults to mm')
-    expect(bare[0]).toContain('angle defaults to radian')
+    expect(bare[0]).not.toContain('angle defaults to radian')
     const entries = (r as unknown as { warningEntries?: Array<{ code?: string }> }).warningEntries ?? []
     expect(entries.filter((e) => e.code === 'E_DIM_BARE_NUMBER').length).toBe(1)
+  })
+
+  it('angle bare PI under setUnits degree warns once (read in degree); non-PI bare is silent', () => {
+    const pi = rt().check(`cad.setUnits({ angle: 'degree' })\nlet w = cad.wedge(30 * MM, 20 * MM, Math.PI / 2, 10 * MM)`)
+    expect(pi.errors).toEqual([])
+    expect(pi.warnings.length).toBe(1)
+    expect(pi.warnings[0]).toContain('angle defaults to degree')
+    expect(pi.warnings[0]).toContain('(angle slot) is read in degree')
+    expect(pi.warnings[0]).toContain('"Math.PI / 2"')
+    expect(pi.warningEntries?.[0]?.code).toBe('E_DIM_BARE_NUMBER')
+    const plain = rt().check(`cad.setUnits({ angle: 'degree' })\nlet w = cad.wedge(30 * MM, 20 * MM, 45, 10 * MM)`)
+    expect(plain.errors).toEqual([])
+    expect(plain.warnings).toEqual([])
   })
 
   it('parseQuietWarnings parses comma lists and all', () => {

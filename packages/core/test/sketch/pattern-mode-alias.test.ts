@@ -99,12 +99,13 @@ describe('G4 静态：别名、冲突、未知键、未知模式', () => {
 
   it('kind: "polar" 不再报"unknown pattern mode"（且 step 仍按角度检查）', () => {
     expectNoStaticError(shape("{ kind: 'polar', count: 6 }"))
-    // 别名走通后，step 的量纲检查仍然生效（裸数字 → W，不是错误）
+    // 别名走通后，step 的量纲检查仍然生效：裸数字按弧度读静默；带 length 量纲报 E_DIM_MISMATCH
     const meta = extractMetadata(
       `export default async (cad) => {\n  ${shape("{ type: 'polar', count: 6, step: 45 }")}\n}`,
       { opDims },
     )
-    expect((meta.dimWarnings ?? []).some((w) => w.message.includes('"45"'))).toBe(true)
+    expect((meta.dimWarnings ?? []).filter((w) => w.message.includes('(angle'))).toEqual([])
+    expect(staticError(shape("{ type: 'polar', count: 6, step: 45 * MM }"))?.code).toBe('E_DIM_MISMATCH')
   })
 
   it('两个别名给出不同值 → E_ARGS_CONFLICT（不猜哪个优先）', () => {

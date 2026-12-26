@@ -486,7 +486,7 @@ function myOp(params: { angle: number }) {
 }
 ```
 
-在 `paramDims` 中把该槽位声明为 `angle: 'angle'`（或按所在 op 的约定声明），静态量纲层会检查裸数字并告警；默认按弧度读。`setUnits({ angle: 'degree' })` 是显式迁移桥，在脚本顶层声明后把该脚本的裸角度实参包装为调用形式 `DEGREE(<源>)`。完整契约见 `docs/api-contract.md` §15.3–§15.5。
+在 `paramDims` 中把该槽位声明为 `angle: 'angle'`（或按所在 op 的约定声明），静态量纲层默认按弧度读裸数字（静默无警告）；`setUnits({ angle: 'degree' })` 是显式迁移桥，在脚本顶层声明后把该脚本的裸角度实参包装为调用形式 `DEGREE(<源>)`，其中只有裸 `Math.PI` 表达式会因被当成默认角度（度）读而报 `E_DIM_BARE_NUMBER` 警告。完整契约见 `docs/api-contract.md` §15.3–§15.5。
 
 ### 7.2 测量模式
 

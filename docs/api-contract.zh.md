@@ -993,9 +993,9 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 ### 15.3 角度
 
-脚本面、op 角度槽与内核边界统一用**弧度**（R-5）。每个角度槽位声明 `dim: 'angle'`；按度写请用 `DEGREE(x)`，弧度可直接写 `RADIAN(x)` 或 `Math.PI` 家族表达式（`Math.PI` 表达式同样是裸表达式：按弧度读并进入 `E_DIM_BARE_NUMBER` 聚合警告，但永远不按度包裹）。旧乘法写法 `x * DEGREE` / `x * RADIAN` 仅作为 `@deprecated` 兼容写法保留。裸数字**不阻断执行**：按弧度读并报 `E_DIM_BARE_NUMBER` 警告 —— 折叠后是 `0` 的值除外（`0` 在度与弧度下是同一个数，不存在歧义）。旧的裸数字数值启发式（`isRadianByValue` / `E_RADIAN_INFERRED` / `radianWraps`）已删除。
+脚本面、op 角度槽与内核边界统一用**弧度**（R-5）。每个角度槽位声明 `dim: 'angle'`；按度写请用 `DEGREE(x)`，弧度可直接写 `RADIAN(x)` 或 `Math.PI` 家族表达式。旧乘法写法 `x * DEGREE` / `x * RADIAN` 仅作为 `@deprecated` 兼容写法保留。裸数字**不阻断执行**：按默认角度单位读——默认弧度（或 `cad.setUnits({ angle: 'radian' })`）下角度裸数字（含 `Math.PI` 表达式）读成弧度，**静默无警告、不包裹单位**（折叠后是 `0` 的值本就无歧义）；只有脚本用 `cad.setUnits({ angle: 'degree' })` 声明了非弧度默认角度单位时，裸值才包 `* DEGREE`，且仅含 `Math.PI` 的裸表达式（按度读）报 `E_DIM_BARE_NUMBER` 警告——PI 几乎总是弧度，很可能是误用，提示改写 `RADIAN(Math.PI)`。旧的裸数字数值启发式（`isRadianByValue` / `E_RADIAN_INFERRED` / `radianWraps`）已删除。
 
-以 profile 弧角为例，推荐写成 `startAngle: DEGREE(0)`、`endAngle: DEGREE(180)`，或弧度 `startAngle: 0`、`endAngle: Math.PI`。静态层对裸数字（含 `Math.PI` 表达式）仍会报样式警告（文案说明 angle defaults to radian）。
+以 profile 弧角为例，推荐写成 `startAngle: DEGREE(0)`、`endAngle: DEGREE(180)`，或弧度 `startAngle: 0`、`endAngle: Math.PI`。默认弧度下裸数字（含 `Math.PI` 表达式）按弧度读、静默无警告；仅 `cad.setUnits({ angle: 'degree' })` 下裸 `Math.PI` 表达式被当成默认角度（度）读时告警，提示 PI 通常是弧度。
 
 弧度与度的换算用两个函数，方向写死在签名里，不做任何猜测：`toDegrees(x)` 把弧度换成度（返回**度数值**，不是角度槽可用的 angle；直接塞进角度槽报 `E_DIM_MISMATCH`，请删掉它或改用 `DEGREE(<度数>)`），`toRadians(x)` 把度换成弧度（返回弧度数值，可直接落角度槽）。`Math.atan2` / `Math.asin` / `Math.acos` / `Math.atan` 的结果与 `DEGREE(x)` / `RADIAN(x)` / `toRadians(x)` 一样视为 angle。`Math.sin` / `Math.cos` / `Math.tan` 是原生弧度 API，直接传弧度即可；传 `DEGREE(59)` 自然得到 sin(59°)。
 
@@ -1007,13 +1007,13 @@ IR→Host 方向只识别 `$` 前缀的标记键（`$ref`、`$param`、`$call`�
 
 ### 15.4 两条判据，以及各自在哪一步跑
 
-**算子语义**在整棵程序 AST 上无条件生效：`**` 的指数必须无量纲，`+` / `-` 两侧不得一侧是裸数字、另一侧带量纲（**angle 量纲例外**：faijs 角度默认弧度，弧度是无量纲单位（1 rad = 1），`angle ± 任何裸表达式` 的裸侧一律按默认角度单位读、不报错——不按 `Math.PI` 或任何标识符特判，`lA + Math.PI` 与 `lA + 10` 同规则；裸数值被当成角度读时进入 `E_DIM_BARE_NUMBER` 聚合警告，算子侧文案为 `(angle arithmetic) is read in radian by default`；若脚本用 `cad.setUnits({ angle: 'degree' })` 声明了默认角度单位，非 π 的裸侧与槽位一致包成 `* DEGREE`，`Math.PI` 表达式始终按弧度、不包 `* DEGREE` 且仍告警），`/`（含 `/=`、`%`、`%=`）的除数不得带量纲。前两者报 `E_DIM_MISMATCH`，第三条报 `E_DIM_DIVIDE_BY_UNIT`；`check()` 与 `execute()` 两条路径一致。非角度量纲里 `Math.PI` 不做任何特殊处理：`length + Math.PI` 与 `length + 5` 同样报 `E_DIM_MISMATCH`。
+**算子语义**在整棵程序 AST 上无条件生效：`**` 的指数必须无量纲，`+` / `-` 两侧不得一侧是裸数字、另一侧带量纲（**angle 量纲例外**：faijs 角度默认弧度，弧度是无量纲单位（1 rad = 1），`angle ± 任何裸表达式` 的裸侧一律按默认角度单位读、不报错——不按 `Math.PI` 或任何标识符特判，`lA + Math.PI` 与 `lA + 10` 同规则；默认弧度下读成弧度就静默无警告；若脚本用 `cad.setUnits({ angle: 'degree' })` 声明了非弧度默认角度单位，裸侧与槽位一致包成 `* DEGREE`（无取值特判），且只有裸 `Math.PI` 表达式被当成默认角度（度）读时才报 `E_DIM_BARE_NUMBER` 聚合警告，算子侧文案为 `(angle arithmetic) is read in degree by default`），`/`（含 `/=`、`%`、`%=`）的除数不得带量纲。前两者报 `E_DIM_MISMATCH`，第三条报 `E_DIM_DIVIDE_BY_UNIT`；`check()` 与 `execute()` 两条路径一致。非角度量纲里 `Math.PI` 不做任何特殊处理：`length + Math.PI` 与 `length + 5` 同样报 `E_DIM_MISMATCH`。
 
 除法这条（2026-12-18 更新）针对的是「换算方向写反」：脚本面值已经是基准单位（mm / radian），`x / RADIAN` 不再做换算（`RADIAN = 1`）。`Math.atan2(y, x) / RADIAN` 两侧同为 angle，是合法比值；`1 / RADIAN`（裸数字除 angle）仍报 `E_DIM_DIVIDE_BY_UNIT`。`dim / dim` 是合法比值（`INCH / MM` = 25.4、`DEGREE(60) / RADIAN(1)` = π/3），不报；折叠后是 `0` 的值照旧放行（`0 / RADIAN`）。
 
 **槽位声明**（`paramDims` / `spec`）需要 op 的量纲声明，由运行时以 `opDims`（`buildOpDims()` 的结果按 runtime 缓存，注册新库时失效）传入。**每一条解析脚本文本的路径都传**——`check()`、`execute()`、`append()`、`update()`——因此声明槽位上的裸数字在 dry-run 校验与真实执行下被同样**警告**。
 
-当脚本通过 `cad.setUnits` 声明默认单位后，槽位里的表达式的量纲推断为 `bare` **或** 未知（`null`）时都会包上该默认单位（例如 `setUnits({ length: 'inch' })` 下的 `Math.sqrt(4)` 按 2 英寸读取）；算子 `angle ± bare` 的裸侧与槽位同口径包 `* UNIT`。已经带具体量纲的值（`* MM`、`* INCH`）不会被二次包裹；含 `Math.PI` 的表达式永不按角度默认单位包裹（即使声明了 `angle: 'degree'` 也按弧度读，并进入 `E_DIM_BARE_NUMBER` 警告，site 记录读作 `radian`）。规则 D 只拒绝确证为裸数除以带量纲除数；左侧量纲未知时放行，正常的 `length / length` 比值合法通过。`inferDim` 把 `Math.PI` / `Math.E` 视为裸数、`Math.sin/cos/tan` 结果视为裸数、`Math.abs/min/max/floor/ceil/round` 在参数量纲一致时保持该量纲，`Math.sqrt` 对裸数返回裸数、对带量纲参数保持未知。
+当脚本通过 `cad.setUnits` 声明默认单位后，槽位里的表达式的量纲推断为 `bare` **或** 未知（`null`）时都会包上该默认单位（例如 `setUnits({ length: 'inch' })` 下的 `Math.sqrt(4)` 按 2 英寸读取）；算子 `angle ± bare` 的裸侧与槽位同口径包 `* UNIT`。已经带具体量纲的值（`* MM`、`* INCH`）不会被二次包裹；在 `angle: 'degree'` 下含 `Math.PI` 的表达式同样按默认角度（度）包 `* DEGREE`（取值上不做 PI 特判），并进入 `E_DIM_BARE_NUMBER` 聚合警告（site 记录读作 `degree`），显式 `RADIAN(Math.PI)` 则既不包裹也不告警。规则 D 只拒绝确证为裸数除以带量纲除数；左侧量纲未知时放行，正常的 `length / length` 比值合法通过。`inferDim` 把 `Math.PI` / `Math.E` 视为裸数、`Math.sin/cos/tan` 结果视为裸数、`Math.abs/min/max/floor/ceil/round` 在参数量纲一致时保持该量纲，`Math.sqrt` 对裸数返回裸数、对带量纲参数保持未知。
 
 保留名：重声明 `MM` 会被拒绝，消息说明它是内建毫米单位常量（应直接写 `... * MM`）。`top`、`self`、`parent`、`frames` 等浏览器全局名在用局部 `const`/`let` 声明时允许使用；自由引用仍被拦截。
 

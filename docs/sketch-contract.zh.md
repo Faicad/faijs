@@ -43,7 +43,7 @@
 
 ### 2.1 规则
 
-**角度基准是弧度（rad）。** 每个角度参数都声明为 `dim: 'angle'`，脚本直接写弧度，按度写请用 `DEGREE(x)`（推荐，嵌套安全）。旧的乘法写法 `x * DEGREE` / `x * RADIAN` 仅作为 `@deprecated` 兼容写法保留，新代码不得使用；`RADIAN(x)` 原样返回 x。裸数字**不阻断执行**，按弧度读，并出一条 `E_DIM_BARE_NUMBER` 警告；折叠后为 `0` 的值是例外（`0` 在度与弧度下是同一个数，不必带单位）。
+**角度基准是弧度（rad）。** 每个角度参数都声明为 `dim: 'angle'`，脚本直接写弧度，按度写请用 `DEGREE(x)`（推荐，嵌套安全）。旧的乘法写法 `x * DEGREE` / `x * RADIAN` 仅作为 `@deprecated` 兼容写法保留，新代码不得使用；`RADIAN(x)` 原样返回 x。裸数字**不阻断执行**：默认弧度下按弧度读、静默无警告也不包裹（折叠后为 `0` 的值本就无歧义）；只有脚本声明 `cad.setUnits({ angle: 'degree' })` 时裸值才包装为 `DEGREE(<源>)`，且仅含 `Math.PI` 的裸表达式按默认角度（度）读时出 `E_DIM_BARE_NUMBER` 警告（PI 几乎总是弧度）。
 
 `DEGREE` 和 `RADIAN` 在运行时是**可调用函数对象**：`DEGREE(59)` 得到 59° 的弧度值；`DEGREE(x).valueOf()` 仅服务于已废弃的乘法兼容写法。嵌套运算（如 `DEGREE(30) + DEGREE(15)`、`Math.tan(DEGREE(59))`）不会出错。
 
@@ -56,7 +56,7 @@
 | `DEGREE(x)` | 显式按度声明，换算为弧度（推荐） | 无 |
 | `x * DEGREE` / `x * RADIAN` | 旧乘法写法（`@deprecated`，仍可运行） | 无 |
 | `RADIAN(x)` / 含 `Math.PI` 的算式 | 显式按弧度（`RADIAN(x)` 原样返回 x） | 无 |
-| 裸数字（`1.5708`、`90`、变量、函数返回值） | **按弧度读**，不做小数位猜测 | `E_DIM_BARE_NUMBER`（提示改用 `DEGREE(x)`） |
+| 裸数字（`1.5708`、`90`、变量、函数返回值） | **按弧度读**，不做小数位猜测 | 默认弧度下无警告；`cad.setUnits({ angle: 'degree' })` 下仅含 `Math.PI` 的表达式出 `E_DIM_BARE_NUMBER` |
 
 单位常量的数值：`DEGREE = π/180`、`RADIAN = 1`。`toDegrees(x)` 返回度数值（进角度槽报 `E_DIM_MISMATCH`），`toRadians(x)` 返回弧度数值（可进角度槽）。
 
@@ -80,7 +80,7 @@
 
 ### 2.4 检查在哪一步跑
 
-`check()` 与 `execute()` 都会跑量纲 pass：裸数字按弧度读并报 `E_DIM_BARE_NUMBER` 警告，`toDegrees(...)` 进角度槽报 `E_DIM_MISMATCH`。
+`check()` 与 `execute()` 都会跑量纲 pass：默认弧度下角度槽裸数字（含 `Math.PI` 表达式）按弧度读且静默，`cad.setUnits({ angle: 'degree' })` 下裸 `Math.PI` 表达式按默认角度（度）读并报 `E_DIM_BARE_NUMBER` 警告，`toDegrees(...)` 进角度槽报 `E_DIM_MISMATCH`。
 
 ---
 

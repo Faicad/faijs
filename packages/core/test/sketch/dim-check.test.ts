@@ -86,14 +86,13 @@ describe('sketch dim-check — error mode (bare numbers)', () => {
   // 2026-10-25：旧标题「a0/a1 bare → no error (angle)」站不住——它只断言了首个错误
   // （来自 cx），角度分句从未被验证。这里把角度侧单独钉住：长度字段全带单位，
   // 于是唯一的错误只可能来自 a1。
-  it('arc a1 bare (non-zero) → 通过 + 角度缺单位警告', () => {
+  it('arc a1 bare (non-zero) → 通过且无警告（角度裸数字按弧度读）', () => {
     const result = check(sketchCode(
       'const s = cad.createSketch({ shapes: [{ kind: "arc", cx: 0 * MM, cy: 0 * MM, r: 50 * MM, a0: 0, a1: 1.5 }] })',
     ))
-    // 2026-12-04：角度缺单位只警告（a0 = 0 走 0 例外，唯一警告来自 a1）
+    // 2026-12-26：角度默认弧度，a1 = 1.5 按弧度读，静默放行
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(1)
-    expect(result.dimWarnings[0]).toContain('(angle slot)')
+    expect(result.dimWarnings).toHaveLength(0)
   })
 
   it('arc with units → ok', () => {
@@ -156,13 +155,12 @@ describe('sketch dim-check — constraints', () => {
     expect(result.dimWarnings).toHaveLength(1)
   })
 
-  it('angle constraint value bare → 通过 + 角度缺单位警告', () => {
+  it('angle constraint value bare → 通过且无警告（按弧度读）', () => {
     const result = check(sketchCode(
       'const s = cad.createSketch({ shapes: [{ kind: "circle", r: 50 * MM }], constraints: [{ kind: "angle", a: { tag: "g1" }, b: { tag: "g2" }, value: 1.5 }] })',
     ))
     expect(result.ok).toBe(true)
-    expect(result.dimWarnings).toHaveLength(1)
-    expect(result.dimWarnings[0]).toContain('(angle slot)')
+    expect(result.dimWarnings).toHaveLength(0)
   })
 
   it('angle constraint value with unit → ok, no errors', () => {

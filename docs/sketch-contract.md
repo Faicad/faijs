@@ -43,7 +43,7 @@ The two entries meet at one place: a solved `cad.createSketch` hands its contour
 
 ### 2.1 The rule
 
-**The angle base unit is the radian.** Every angle-bearing parameter is declared `dim: 'angle'`; write radians directly, and write degrees as `DEGREE(x)` (recommended, nesting-safe). The legacy multiplication forms `x * DEGREE` / `x * RADIAN` keep working as `@deprecated` compatibility syntax only — do not use them in new code. `RADIAN(x)` returns x unchanged. A bare number **does not block execution**: it is read as **radians** and reported as an `E_DIM_BARE_NUMBER` warning; a value that folds to `0` is the exception.
+**The angle base unit is the radian.** Every angle-bearing parameter is declared `dim: 'angle'`; write radians directly, and write degrees as `DEGREE(x)` (recommended, nesting-safe). The legacy multiplication forms `x * DEGREE` / `x * RADIAN` keep working as `@deprecated` compatibility syntax only — do not use them in new code. `RADIAN(x)` returns x unchanged. A bare number **does not block execution**: under the default radian unit it is read as **radians** and is silent (no warning, no wrap; a value that folds to `0` is unambiguous anyway). Only when the script declares `cad.setUnits({ angle: 'degree' })` is a bare value wrapped as `DEGREE(<source>)`, and only a `Math.PI`-containing bare expression read as the default degree angle raises an `E_DIM_BARE_NUMBER` warning (PI is almost always radians).
 
 `DEGREE` and `RADIAN` are **callable function objects** at script runtime: `DEGREE(59)` is 59° in radians; `DEGREE(x).valueOf()` remains only for the deprecated multiplication form. Nesting (`DEGREE(30) + DEGREE(15)`, `Math.tan(DEGREE(59))`) never breaks.
 
@@ -56,7 +56,7 @@ The two entries meet at one place: a solved `cad.createSketch` hands its contour
 | `DEGREE(x)` | explicit degrees, converted to radians (recommended) | none |
 | `x * DEGREE` / `x * RADIAN` | legacy multiplication form (`@deprecated`, still runnable) | none |
 | `RADIAN(x)` / expressions with `Math.PI` | explicit radians (`RADIAN(x)` returns x) | none |
-| bare number (`1.5708`, `90`, variables, call results) | **read as radians**, no decimal heuristic | `E_DIM_BARE_NUMBER` (suggests `DEGREE(x)`) |
+| bare number (`1.5708`, `90`, variables, call results) | **read as radians**, no decimal heuristic | none under the default radian unit; under `cad.setUnits({ angle: 'degree' })` only `Math.PI`-containing expressions raise `E_DIM_BARE_NUMBER` |
 
 Constant values: `DEGREE = π/180`, `RADIAN = 1`. `toDegrees(x)` returns a degree number (an angle slot rejects it with `E_DIM_MISMATCH`); `toRadians(x)` returns a radian number accepted by angle slots.
 
@@ -80,7 +80,7 @@ There is no entry-level conversion anymore: script-facing angles, op parameters,
 
 ### 2.4 Where the check runs
 
-Both `check()` and `execute()` run the dimension pass: a bare number in an angle slot is read as radians with an `E_DIM_BARE_NUMBER` warning, and `toDegrees(...)` in an angle slot raises `E_DIM_MISMATCH`.
+Both `check()` and `execute()` run the dimension pass: under the default radian unit a bare number (including `Math.PI` expressions) in an angle slot is read as radians silently, under `cad.setUnits({ angle: 'degree' })` a bare `Math.PI` expression is read as the default degree angle with an `E_DIM_BARE_NUMBER` warning, and `toDegrees(...)` in an angle slot raises `E_DIM_MISMATCH`.
 
 ---
 

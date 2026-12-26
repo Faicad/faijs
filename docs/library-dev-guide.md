@@ -486,7 +486,7 @@ function myOp(params: { angle: number }) {
 }
 ```
 
-Declare the slot as `angle: 'angle'` in `paramDims` (or as appropriate for the op); the static dimension layer warns on bare numbers and reads them as radians by default. `setUnits({ angle: 'degree' })` is an explicit opt-in bridge that wraps bare angle arguments as `DEGREE(<source>)` for scripts declaring it at top level. See `docs/api-contract.md` §15.3–§15.5 for the full contract.
+Declare the slot as `angle: 'angle'` in `paramDims` (or as appropriate for the op); the static dimension layer reads bare numbers as radians by default (silently, no warning). `setUnits({ angle: 'degree' })` is an explicit opt-in bridge that wraps bare angle arguments as `DEGREE(<source>)` for scripts declaring it at top level, and only a bare `Math.PI` expression raises `E_DIM_BARE_NUMBER` (read as the default degree angle). See `docs/api-contract.md` §15.3–§15.5 for the full contract.
 
 ### 7.2 Measurement mode
 

@@ -222,7 +222,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
     expect(result.errors).toEqual([])
   })
 
-  it('bare number on an angle slot → ok=true，warnings 说明默认按弧度读（2026-12-04 起只警告）', () => {
+  it('bare number on an angle slot → ok=true，无警告（角度默认弧度，读成弧度就不警告）', () => {
     const code = `export default async (cad) => {
   const part0 = cad.box(20 * MM, 20 * MM, 20 * MM, { pnt: [0, 0, 0] })
   const part1 = cad.rotate(part0, 45, { axis: [1,0,0] })
@@ -231,7 +231,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
     const result = makeRuntime().check(code)
     expect(result.ok).toBe(true)
     expect(result.errors).toEqual([])
-    expect(result.warnings.join('\n')).toContain('angle defaults to radian')
+    expect(result.warnings).toEqual([])
   })
 
   it('angle slot with a unit, and 0 angles → ok=true', () => {
@@ -284,7 +284,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
     expect(result.ok).toBe(true)
   })
 
-  it('object form with a bare angle → ok=true，warnings 带 (angle slot)', () => {
+  it('object form with a bare angle → ok=true，无警告（按弧度读）', () => {
     const code = `export default async (cad) => {
   const p0 = cad.box(10 * MM, 10 * MM, 10 * MM, { pnt: [0, 0, 0] })
   const p1 = cad.draft(p0, { faces: "|Z", angleRad: 3 })
@@ -292,7 +292,7 @@ describe('CadRuntime.check() — dimension pass (P6/D8)', () => {
 }`
     const result = makeRuntime().check(code)
     expect(result.ok).toBe(true)
-    expect(result.warnings.join('\n')).toContain('(angle slot)')
+    expect(result.warnings).toEqual([])
   })
 
   it('object form with a unit angle → ok=true', () => {

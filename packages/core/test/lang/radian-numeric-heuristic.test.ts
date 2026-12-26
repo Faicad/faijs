@@ -1,6 +1,9 @@
 /**
  * 2026-12-18: angle slots are radian-native. The former numeric heuristic
  * (isRadianByValue / E_RADIAN_INFERRED / radianWraps) is removed.
+ * 2026-12-26: bare numbers (including Math.PI expressions) read as radians
+ * are silent; only a bare Math.PI read in a declared non-radian default angle
+ * unit (cad.setUnits({ angle: 'degree' })) is reported.
  */
 import { describe, it, expect } from 'vitest'
 import { createRuntime } from '../../src/cad-runtime/runtime'
@@ -17,7 +20,7 @@ function wedge(angleArg: string): string {
 
 function metaOf(code: string) {
   const meta = extractMetadata(code, { defaultNs: 'cad', security: 'strict', opDims: runtime.getOpDims() })
-  return { ...meta, dimWarnings: meta.dimWarnings ?? [] }
+  return { ...meta, dimWarnings: meta.dimWarnings ?? [], unitWraps: meta.unitWraps ?? [] }
 }
 
 function codes(warnings: ParseError[]): string[] {
@@ -25,11 +28,12 @@ function codes(warnings: ParseError[]): string[] {
 }
 
 describe('bare numbers in angle slots are radians, no numeric heuristic', () => {
-  // `Math.PI / 2` is a bare expression too: read as radians and reported by the same warning.
+  // 2026-12-26: 默认弧度下裸数字（含 Math.PI 表达式）按弧度读是精确的，静默无警告。
   for (const arg of ['1.571', '1.5708', '0.785398', '-1.5708', '1.5', '2', '6.5', 'Math.PI / 2']) {
-    it(`${arg} → bare-number style warning only; no radianWrap`, () => {
+    it(`${arg} → radian read, silent (no warning, no wrap)`, () => {
       const meta = metaOf(wedge(arg))
-      expect(codes(meta.dimWarnings)).toEqual(['E_DIM_BARE_NUMBER'])
+      expect(codes(meta.dimWarnings)).toEqual([])
+      expect(meta.unitWraps).toEqual([])
     })
   }
 
@@ -43,6 +47,34 @@ describe('explicit forms are accepted without warnings or wraps', () => {
     it(expr, () => {
       const meta = metaOf(wedge(expr))
       expect(meta.dimWarnings).toEqual([])
+      expect(meta.unitWraps).toEqual([])
     })
   }
+})
+
+describe('degree default: only bare Math.PI warns when read as the default degree angle', () => {
+  const PRE = 'cad.setUnits({ angle: "degree" })\n'
+
+  it('Math.PI / 2 → wrapped * DEGREE and reported (E_DIM_BARE_NUMBER)', () => {
+    const src = PRE + wedge('Math.PI / 2')
+    const meta = metaOf(src)
+    expect(codes(meta.dimWarnings)).toEqual(['E_DIM_BARE_NUMBER'])
+    expect(meta.dimWarnings[0].message).toContain('(angle slot) is read in degree')
+    expect(meta.dimWarnings[0].message).toContain('"Math.PI / 2"')
+    expect(meta.unitWraps.some((w) => w.unit === 'DEGREE' && src.slice(w.start, w.end) === 'Math.PI / 2')).toBe(true)
+  })
+
+  it('plain bare numbers are read as degrees silently (wrapped * DEGREE, no warning)', () => {
+    const src = PRE + wedge('1.571')
+    const meta = metaOf(src)
+    expect(meta.dimWarnings).toEqual([])
+    expect(meta.unitWraps.some((w) => w.unit === 'DEGREE' && src.slice(w.start, w.end) === '1.571')).toBe(true)
+  })
+
+  it('explicit RADIAN(Math.PI / 2) under degree default is silent and not wrapped', () => {
+    const src = PRE + wedge('RADIAN(Math.PI / 2)')
+    const meta = metaOf(src)
+    expect(meta.dimWarnings).toEqual([])
+    expect(meta.unitWraps).toEqual([])
+  })
 })

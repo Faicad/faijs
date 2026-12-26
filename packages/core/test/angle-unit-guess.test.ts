@@ -43,10 +43,9 @@ describe('DEGREE(x) / RADIAN(x) call syntax', () => {
     expect(res.errors).toEqual([])
   })
 
-  it('bare numbers in angle slots are read as radians (style warning only, no heuristic)', () => {
+  it('bare numbers in angle slots are read as radians silently (no warning, no heuristic)', () => {
     const res = check('const r = cad.rotate(cad.box(1,1,1), 1.5708)')
     expect(res.errors).toEqual([])
-    expect(res.warnings.some((w) => /angle defaults to radian/i.test(w))).toBe(true)
-    expect(res.warnings.some((w) => /heuristic/i.test(w))).toBe(false)
+    expect(res.warnings).toEqual([])
   })
 })
