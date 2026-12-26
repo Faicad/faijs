@@ -1,0 +1,501 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "kind": "l1",
+      "name": "DEFAULT_SDF_TEMPLATE",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "DEFAULT_SEGMENTS",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "DEFAULT_SIZE",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "NRAD_DEFAULT",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "NRAD_MAX",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "NRAD_MIN",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "WorkerCsgBackend",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "WorkerSdfBackend",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "applyPrimitiveOffset",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "chainBoolean",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "clampNRad",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "makePrimitiveGeo",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "makeScrew",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "mergeBufferGeometries",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "meshToManifold",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyDisplacement",
+      "param": "cylinderCenterX",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyDisplacement",
+      "param": "cylinderCenterY",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyDisplacement",
+      "param": "cylinderRadius",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyDisplacement",
+      "param": "mappingBlend",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyDisplacement",
+      "param": "seamBandWidth",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyDisplacement",
+      "param": "textureAspectU",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyDisplacement",
+      "param": "textureAspectV",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "bottomAngleLimitDeg",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "bottomAngleLimitRad",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "faceWeights",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "invertDisplacement",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "mappingBlend",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "mappingMode",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "offsetU",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "offsetV",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "refineLength",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "rotationDeg",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "rotationRad",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "scaleU",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "scaleV",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "seamBandWidth",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "textureHeight",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "topAngleLimitDeg",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "applyKnurlDisplacement",
+      "param": "topAngleLimitRad",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "computeUV",
+      "param": "cylinderCenterX",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "computeUV",
+      "param": "cylinderCenterY",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "computeUV",
+      "param": "cylinderRadius",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "computeUV",
+      "param": "seamBandWidth",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "computeUV",
+      "param": "textureAspectU",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "computeUV",
+      "param": "textureAspectV",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "dovetailSplit",
+      "param": "bboxWidthOnWidthDir",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "dovetailSplit",
+      "param": "groove",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "dovetailSplit",
+      "param": "plane",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "dovetailSplit",
+      "param": "planeCenter",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "dovetailSplit",
+      "param": "widthDir",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "dowelSplit",
+      "param": "dowel",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "dowelSplit",
+      "param": "plane",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "dowelSplit",
+      "param": "planeCenter",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "dowelSplit",
+      "param": "selectedSections",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "dowelSplit",
+      "param": "widthDir",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "drill",
+      "param": "depth",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "drill",
+      "param": "holeType",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "drill",
+      "param": "screwHead",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "drill",
+      "param": "screwSpecIdx",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "drill",
+      "param": "screwSystem",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "drill",
+      "param": "screwThread",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "drill",
+      "param": "threadClass",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "drill",
+      "param": "threadDepth",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "drill",
+      "param": "tolerance",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "extrudeShapes",
+      "param": "targetLongSide",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "meshText",
+      "param": "depth",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "meshText",
+      "param": "size",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "meshText",
+      "param": "text",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "tenonSplit",
+      "param": "plane",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "tenonSplit",
+      "param": "planeCenter",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "tenonSplit",
+      "param": "selectedSections",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "tenonSplit",
+      "param": "tenon",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "tenonSplit",
+      "param": "widthDir",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    }
+  ]
+}

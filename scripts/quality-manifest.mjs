@@ -173,8 +173,10 @@ export const STATIC_GUARDS = [
   { id: 'api-surface', cmd: 'node', args: ['scripts/api-surface-snapshot.mjs', '--check'], selfTest: ['--self-test'] },
   // P3-1 diff-cover 门禁依赖覆盖率产物，仅在 CI 采集后执行；静态阶段恒跑其自测。
   { id: 'diff-coverage-selftest', cmd: 'node', args: ['scripts/diff-coverage.mjs', '--self-test'] },
+  { id: 'coverage-baseline-selftest', cmd: 'node', args: ['scripts/check-coverage-baseline.mjs', '--self-test'] },
   // P3-2 P0/P1 修复变异证明模板机器检查（静态阶段恒跑自测，merge-queue 执行 --enforce）。
   { id: 'mutation-proof-selftest', cmd: 'node', args: ['scripts/check-mutation-proof.mjs', '--self-test'] },
+  { id: 'mutation-baseline-selftest', cmd: 'node', args: ['scripts/check-mutation-baseline.mjs', '--self-test'] },
   { id: 'skips-ledger', cmd: 'node', args: ['scripts/check-skips.mjs'], selfTest: ['--self-test'] },
   {
     id: 'exports-imports',
@@ -203,6 +205,7 @@ export const STATIC_GUARDS = [
   },
   // 安全纪律：不带 --self-test 的 publish-registry-verify 会打真实 npm registry，绝不可写进守卫参数。
   { id: 'publish-registry-verify-selftest', cmd: 'node', args: ['scripts/publish-registry-verify.mjs', '--self-test'] },
+  { id: 'downstream-smoke-selftest', cmd: 'node', args: ['scripts/test-downstream-smoke.mjs', '--self-test'] },
 ]
 
 /** npm run doc-sync 子命令（前置到静态门禁阶段）。 */
@@ -215,8 +218,11 @@ export const RUNTIME_CYCLES_BASELINE_FILE = 'scripts/runtime-cycles-baseline.jso
 export const API_SURFACE_SNAPSHOT_FILE = 'scripts/api-surface-snapshot.json'
 /** P3-3 产品性能预算基线（nightly 门禁，含引擎能力缺口声明）。 */
 export const PERF_BUDGET_FILE = 'scripts/perf-budget.json'
-/** P3-1 v8 覆盖率产物（diff-cover 门禁输入）。 */
+/** P3-1 v8 覆盖率产物（diff-cover 与全量只升不降基线输入）。 */
 export const DIFF_COVERAGE_FILE = 'out/coverage/core/coverage-final.json'
+export const COVERAGE_BASELINE_FILE = 'scripts/coverage-baseline.json'
+/** P3-2 L0 变异评分基线（只升不降，最低 70%）。 */
+export const MUTATION_BASELINE_FILE = 'scripts/mutation-baseline.json'
 
 export function buildNpmScript(order = BUILD_ORDER) {
   return order

@@ -130,6 +130,13 @@ if (-not $SkipBuild) {
   Run-Npm $RepoRoot run build
 }
 
+# P3-5 hard gate: install LOCAL packed tarballs into an isolated consumer and run
+# the shared consumer smoke contract BEFORE any real publish or dry-run packing.
+Write-Host "-> [3.5/6] downstream tarball contract smoke ..." -ForegroundColor Cyan
+& $nodeExe (Join-Path $PSScriptRoot 'test-downstream-smoke.mjs')
+if ($LASTEXITCODE -ne 0) { throw "downstream smoke failed (exit $LASTEXITCODE); aborting publish" }
+Write-Host "   OK [3.5/6] downstream tarball smoke passed" -ForegroundColor Green
+
 # E2: tarball deny patterns + positive export/asset assertions
 $DenyPatterns = @(
   '(^|/)src/', '(^|/)tests?/', '(^|/)__tests__/', '(^|/)out/',

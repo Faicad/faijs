@@ -309,6 +309,13 @@ emission:  await localFns.<name>(ctx, ns, <p1>, …, <pM>, <v_{M+1}>, …, <vk>)
 
 `CadRuntime.check(code)` 是无几何副作用的干跑：对文本做一次提取，其 `ParseError` 带阶段标签（`parse` / `symbol` / `reference` / `security` / `dimension`）与行号 —— acorn 闸门与语句形状（`parse`，含全部 keep 语句规则：`part0.keep(x)`、`cad.keep(part0)`、以及参数对象里的任何 `keep` 键，都是 `E_STATEMENT`）；`cad` 调用查符号表、带命名空间的调用查已注册的库（`symbol`）；每个入参与显式终端必须更早定义（`reference`）；安全扫描器；字面量实参的单位／量纲合法性（`dimension`）。值域不在这里检查：每个库函数自行校验入参并带上下文抛错，经 `ExecutionResult.failedAt` 暴露。
 
+### 6.5 错误与健壮性契约
+
+- 公开 op 的每个预期业务失败都在 `ExecutionResult.failedAt` 中携带稳定的 `E_*` 错误码、op 名称与非空 `hint`；调用方按错误码分支，不断言整句文案。
+- `src/api/**` 与 `src/brep/**` 不允许裸 `throw new Error`（`scripts/quality-budgets.json` 强制 `bareThrowNewError = 0`）。
+- 解析与几何入口有 fuzz 测试（AST／参数 `fast-check` 套件）以及子进程 wasm trap 金丝雀；大规模面缝合会在前置保护处以 `E_MESH_STITCH_LIMIT` 拒绝，不会挂死。
+- 角度约定：`.faijs` 角度默认单位是弧度；度数必须用函数形式 `DEGREE(x)` 声明（废弃的 `* DEGREE` 后缀写法不在文档与生成代码中出现）。
+
 ---
 
 ## 7. AI 与 UI 的交织

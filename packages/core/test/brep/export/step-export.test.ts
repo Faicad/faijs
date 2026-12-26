@@ -388,6 +388,17 @@ describe('exportStepFromSolids with fileMeta header write (P3)', () => {
     }
   })
 
+  it('declares the requested export unit in the STEP unit context', () => {
+    const box = makeBox(0, 0, 0)
+    try {
+      const text = new TextDecoder().decode(exportStepFromSolids(kernel, [{ solid: box, name: 'part' }], undefined, { unit: 'inch' }))
+      expect(text).toContain('CONVERSION_BASED_UNIT')
+      expect(text).toContain('INCH')
+    } finally {
+      kernel.release(box)
+    }
+  })
+
   it('leaves the header intact when fileMeta has no header-mappable fields', () => {
     const box = makeBox(0, 0, 0)
     try {

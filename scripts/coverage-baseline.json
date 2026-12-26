@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "scope": "packages/core/src (v8 coverage, full core/src denominator)",
+  "lines": 22.76,
+  "branches": 18.1,
+  "functions": 23.88,
+  "statements": 21.91,
+  "calibratedOn": "2026-12-26",
+  "note": "Seeded on weak laptop from stable L0 unit suites (45 files / 796 tests); CI full test:coverage over the same full core/src denominator can only raise this floor."
+}

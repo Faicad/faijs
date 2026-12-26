@@ -1,0 +1,224 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "kind": "l1",
+      "name": "ALUMINUM_GAUGES",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "DEFAULT_K_FACTOR",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "ForeignSolidHandle",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "MATERIALS",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "ROOT_FLAT_ID",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "STEEL_GAUGES",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "SheetMetalBuilder",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "SheetMetalPartHandle",
+      "category": "type-or-constant",
+      "reason": "类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。"
+    },
+    {
+      "kind": "l1",
+      "name": "addBendTable",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "addForm",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "baseEdgeRef",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "bendTable",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "buildFeatureGraph",
+      "category": "internal-bridge",
+      "reason": "低层宿主/内核/zip/版本桥接辅助导出，供适配层调用；端到端行为由集成套件覆盖。"
+    },
+    {
+      "kind": "l1",
+      "name": "contourFlange",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "developed",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "foldFlat",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "foldPart",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "getMaterial",
+      "category": "internal-bridge",
+      "reason": "低层宿主/内核/zip/版本桥接辅助导出，供适配层调用；端到端行为由集成套件覆盖。"
+    },
+    {
+      "kind": "l1",
+      "name": "loftedFlange",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "multiPatternToDXF",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "pointInPolygon",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "polygonBounds",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "relieveCorner",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "resolveAllowance",
+      "category": "internal-bridge",
+      "reason": "低层宿主/内核/zip/版本桥接辅助导出，供适配层调用；端到端行为由集成套件覆盖。"
+    },
+    {
+      "kind": "l1",
+      "name": "unfoldPart",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l1",
+      "name": "unfoldSolid",
+      "category": "advanced-api",
+      "reason": "高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。"
+    },
+    {
+      "kind": "l2",
+      "name": "fromSolid",
+      "param": "kFactor",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "nestToDXF",
+      "param": "textHeight",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "patternToFlatInput",
+      "param": "material",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "reconstructPart",
+      "param": "rootFace",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "toDXF",
+      "param": "textHeight",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "unfoldForeignSolid",
+      "param": "allowApproximate",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "unfoldForeignSolid",
+      "param": "rootFace",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "unfoldForeignSolid",
+      "param": "tolerance",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    },
+    {
+      "kind": "l2",
+      "name": "unfoldSolidV2",
+      "param": "tolerance",
+      "category": "optional-option",
+      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
+    }
+  ]
+}

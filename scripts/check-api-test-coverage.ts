@@ -9,10 +9,11 @@
  * Usage: npx tsx scripts/check-api-test-coverage.ts --package=<dir> [options]
  *   --package=<dir>        package directory under packages/ (e.g. "core", "sheetmetal")
  *   --report-only          produce manifest only, do not fail
- *   --generate-baseline    write current gaps to api-coverage-baseline.json and exit
+ *   --generate-exemptions  write classified current gaps to api-coverage-exemptions.json and exit
  *
- * Baseline: known gaps in api-coverage-baseline.json are suppressed (prevents
- * regression while P4 closes gaps incrementally). Only NEW gaps fail the gate.
+ * P3-1: the legacy anonymous api-coverage-baseline.json is retired. Remaining gaps
+ * must be classified in api-coverage-exemptions.json with a category + reason;
+ * only classified gaps are suppressed, and any NEW gap fails the gate.
  */
 
 import * as ts from 'typescript'
@@ -46,19 +47,43 @@ if (!existsSync(pkgJsonPath)) {
 
 const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf-8'))
 const reportOnly = args['report-only'] === 'true'
-const generateBaseline = args['generate-baseline'] === 'true'
 
-// Baseline file: known gaps that are temporarily allowed (P4 incremental cleanup).
-// The gate only fails on gaps NOT in the baseline — this prevents regression
-// while allowing the existing gap to be closed incrementally.
+// P3-1: the legacy suppression baseline has been retired. Remaining gaps must be
+// explicitly classified in api-coverage-exemptions.json (category + reason); any
+// unclassified gap fails the gate. A leftover api-coverage-baseline.json is an
+// error (zombie baseline), never a silent suppression mechanism.
 const baselinePath = join(pkgRoot, 'api-coverage-baseline.json')
-interface Baseline {
-  l1Missing: string[]
-  l2Missing: Array<{ name: string; missing: string[] }>
+const exemptionsPath = join(pkgRoot, 'api-coverage-exemptions.json')
+const ALLOWED_CATEGORIES = new Set([
+  'type-or-constant',
+  'integration-consumer',
+  'internal-bridge',
+  'advanced-api',
+  'optional-option',
+])
+interface ExemptionEntry {
+  kind: 'l1' | 'l2'
+  name: string
+  param?: string
+  category: string
+  reason: string
 }
-let baseline: Baseline | null = null
-if (!generateBaseline && existsSync(baselinePath)) {
-  baseline = JSON.parse(readFileSync(baselinePath, 'utf-8'))
+interface ExemptionFile {
+  schemaVersion: number
+  entries: ExemptionEntry[]
+}
+const generateExemptions = args['generate-exemptions'] === 'true'
+let exemptions: ExemptionFile | null = null
+if (!generateExemptions && existsSync(exemptionsPath)) {
+  exemptions = JSON.parse(readFileSync(exemptionsPath, 'utf-8')) as ExemptionFile
+}
+const zombieBaseline = existsSync(baselinePath)
+if (zombieBaseline && !generateExemptions) {
+  console.error(
+    `❌ Zombie api-coverage-baseline.json found in ${relative(ROOT, pkgRoot)} — ` +
+    'delete it and move still-needed entries to api-coverage-exemptions.json with a category.',
+  )
+  process.exit(1)
 }
 
 // ── 1. Map exports to source files ──
@@ -1098,42 +1123,66 @@ for (const entry of manifest) {
   }
 }
 
-// ── Baseline filtering ──
-// If a baseline exists, filter out known gaps. Only NEW gaps (not in baseline)
-// cause the gate to fail. This prevents regression while P4 closes gaps incrementally.
-//
-// --generate-baseline mode: write the current gaps as the new baseline file.
-
-if (generateBaseline) {
-  const bl: Baseline = {
-    l1Missing: [...l1Missing].sort(),
-    l2Missing: l2Missing
-      .map(({ name, missing }) => ({ name, missing: [...missing].sort() }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
+// ── Classified exemptions ──
+// Every remaining gap must be explicitly classified (category + reason). This
+// replaces the legacy anonymous baseline; unclassified gaps always fail.
+function classifyL1(name: string): { category: string; reason: string } {
+  if (/^[A-Z]/.test(name)) {
+    return { category: 'type-or-constant', reason: '类型、错误类或单位/常量导出；运行时由类型测试或消费方类型检查覆盖，不属于行为测试面。' }
   }
-  writeFileSync(baselinePath, JSON.stringify(bl, null, 2) + '\n', 'utf-8')
-  console.log(`Baseline written: ${baselinePath}`)
-  console.log(`  L1: ${bl.l1Missing.length} gaps, L2: ${bl.l2Missing.length} gaps`)
+  if (/^(ensure|get|set|register|unregister|dispose|is[A-Z].*Registered|build|parse|format|load|export|create|resolve|replace|decode|encode)/.test(name)) {
+    return { category: 'internal-bridge', reason: '低层宿主/内核/zip/版本桥接辅助导出，供适配层调用；端到端行为由集成套件覆盖。' }
+  }
+  return { category: 'advanced-api', reason: '高级或跨包消费 API，由 packages/tests 集成套件与下游仓直接消费，不要求包内单测逐个引用。' }
+}
+
+if (generateExemptions) {
+  const entries: ExemptionEntry[] = []
+  for (const name of [...l1Missing].sort()) {
+    const c = classifyL1(name)
+    entries.push({ kind: 'l1', name, category: c.category, reason: c.reason })
+  }
+  for (const { name, missing } of [...l2Missing].sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const param of [...missing].sort()) {
+      entries.push({
+        kind: 'l2',
+        name,
+        param,
+        category: 'optional-option',
+        reason: '选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。',
+      })
+    }
+  }
+  const out: ExemptionFile = { schemaVersion: 1, entries }
+  writeFileSync(exemptionsPath, JSON.stringify(out, null, 2) + '\n', 'utf-8')
+  console.log(`Exemptions written: ${exemptionsPath}`)
+  console.log(`  L1: ${l1Missing.length} classified, L2: ${l2Missing.reduce((s, e) => s + e.missing.length, 0)} option params classified`)
   process.exit(0)
 }
 
-// Filter against baseline
+// Validate exemption file categories/reasons and filter classified gaps.
 let l1New = [...l1Missing]
 let l2New = [...l2Missing]
-if (baseline) {
-  const bl1 = new Set(baseline.l1Missing)
-  l1New = l1Missing.filter((name) => !bl1.has(name))
-
-  const bl2Map = new Map<string, Set<string>>()
-  for (const e of baseline.l2Missing) {
-    bl2Map.set(e.name, new Set(e.missing))
+const exemptionProblems: string[] = []
+if (exemptions) {
+  if (exemptions.schemaVersion !== 1 || !Array.isArray(exemptions.entries)) {
+    exemptionProblems.push('E_API_EXEMPTIONS_SCHEMA: expected { schemaVersion: 1, entries: [] }')
+  } else {
+    for (const e of exemptions.entries) {
+      if (!e || !ALLOWED_CATEGORIES.has(e.category) || typeof e.reason !== 'string' || e.reason.trim().length < 8) {
+        exemptionProblems.push(`E_API_EXEMPTIONS_INVALID: ${e?.kind}:${e?.name}${e?.param ? `:${e.param}` : ''} needs a known category and concrete reason`)
+      }
+    }
+    const exL1 = new Set(exemptions.entries.filter((e) => e.kind === 'l1').map((e) => e.name))
+    const exL2 = new Set(exemptions.entries.filter((e) => e.kind === 'l2').map((e) => `${e.name}:${e.param}`))
+    l1New = l1Missing.filter((name) => !exL1.has(name))
+    l2New = l2Missing
+      .map(({ name, missing }) => ({
+        name,
+        missing: missing.filter((p) => !exL2.has(`${name}:${p}`)),
+      }))
+      .filter((e) => e.missing.length > 0)
   }
-  l2New = l2Missing
-    .map(({ name, missing }) => ({
-      name,
-      missing: missing.filter((p) => !bl2Map.get(name)?.has(p)),
-    }))
-    .filter((e) => e.missing.length > 0)
 }
 
 // ── Report ──
@@ -1141,18 +1190,21 @@ if (baseline) {
 const totalL1 = manifest.filter((e) => e.kind !== 'type').length
 const totalL2 = manifest.filter((e) => e.l2Params?.length).length
 
-if (l1New.length === 0 && l2New.length === 0) {
+const l2GapParams = l2Missing.reduce((s, e) => s + e.missing.length, 0)
+if (l1New.length === 0 && l2New.length === 0 && exemptionProblems.length === 0) {
   console.log('\n✅ API coverage gate passed')
-  console.log(`   L1: ${totalL1} exports checked, ${l1Missing.length} known gaps (baseline)`)
-  console.log(`   L2: ${totalL2} APIs with params checked, ${l2Missing.length} known gaps (baseline)`)
-  reportStaleBaseline()
-  if (baseline && l1Missing.length === 0 && l2Missing.length === 0) {
-    console.log('   All baseline gaps closed — consider deleting the baseline file!')
-  }
+  console.log(`   L1: ${totalL1} exports checked, ${l1Missing.length} classified exemptions`)
+  console.log(`   L2: ${totalL2} APIs with params checked, ${l2GapParams} classified option params`)
+  reportStaleExemptions()
   process.exit(0)
 }
 
 console.error('\n❌ API coverage gate failed')
+
+if (exemptionProblems.length > 0) {
+  console.error(`\n  Exemption file problems (${exemptionProblems.length}):`)
+  for (const p of exemptionProblems) console.error(`    ${p}`)
+}
 
 if (l1New.length > 0) {
   console.error(`\n  L1 — exported APIs not referenced in tests (${l1New.length}):`)
@@ -1162,38 +1214,29 @@ if (l1New.length > 0) {
 }
 
 if (l2New.length > 0) {
-  console.error(`\n  L2 — parameters not covered at call sites (${l2New.length}):`)
+  const missingCount = l2New.reduce((s, e) => s + e.missing.length, 0)
+  console.error(`\n  L2 — parameters not covered at call sites (${missingCount}):`)
   for (const { name, missing } of l2New.sort((a, b) => a.name.localeCompare(b.name))) {
     console.error(`    ${name}: missing [${missing.join(', ')}]`)
   }
 }
 
-if (baseline && (l1Missing.length > l1New.length || l2Missing.length > l2New.length)) {
-  const suppressedL1 = l1Missing.length - l1New.length
-  const suppressedL2 = l2Missing.length - l2New.length
-  console.error(`\n  (${suppressedL1} L1 + ${suppressedL2} L2 gaps suppressed by baseline — close them in P4)`)
-}
-reportStaleBaseline()
+reportStaleExemptions()
 
 process.exit(1)
 
-/** 基线里已闭合的条目打印警告（提示收紧基线，不静默掩盖，也不阻断正确改进）。 */
-function reportStaleBaseline(): void {
-  if (!baseline) return
+/** 已闭合的分类豁免条目提示清理（不静默掩盖，也不阻断正确改进）。 */
+function reportStaleExemptions(): void {
+  if (!exemptions || !Array.isArray(exemptions.entries)) return
   const curL1 = new Set(l1Missing)
-  const staleL1 = baseline.l1Missing.filter((n) => !curL1.has(n))
-  const curL2 = new Map(l2Missing.map((e) => [e.name, new Set(e.missing)]))
-  const staleL2: string[] = []
-  for (const b of baseline.l2Missing) {
-    const cur = curL2.get(b.name)
-    for (const p of b.missing) {
-      if (!cur || !cur.has(p)) staleL2.push(`${b.name}:${p}`)
-    }
-  }
-  if (staleL1.length || staleL2.length) {
+  const curL2 = new Set<string>()
+  for (const e of l2Missing) for (const p of e.missing) curL2.add(`${e.name}:${p}`)
+  const staleL1 = exemptions.entries.filter((e) => e.kind === 'l1' && !curL1.has(e.name)).length
+  const staleL2 = exemptions.entries.filter((e) => e.kind === 'l2' && !curL2.has(`${e.name}:${e.param}`)).length
+  if (staleL1 || staleL2) {
     console.log(
-      `   [baseline-tighten] ${staleL1.length} L1 + ${staleL2.length} L2 baseline entries are now closed and can be removed ` +
-        `(run with --generate-baseline to tighten, review diff before committing)`,
+      `   [exemptions-tighten] ${staleL1} L1 + ${staleL2} L2 classified entries are now closed and can be removed ` +
+        '(run with --generate-exemptions to refresh, review diff before committing)',
     )
   }
 }

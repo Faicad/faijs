@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "scope": "L0 core pure modules",
+  "modules": [
+    "packages/core/src/geometry2d/point.ts",
+    "packages/core/src/geometry2d/bbox2d.ts",
+    "packages/core/src/lang/fnv-hash.ts"
+  ],
+  "minScore": 70,
+  "baselineScore": 88.41,
+  "calibratedOn": "2026-12-26",
+  "calibrationMachine": "Laptop 8GB/2-core low-spec Windows (single concurrency=1)",
+  "note": "Only monotonic increases are allowed. Run scripts/run-mutation-baseline.mjs and scripts/check-mutation-baseline.mjs --update after adding tests."
+}

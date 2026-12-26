@@ -12,13 +12,26 @@
  *   node scripts/check-perf-budget.mjs --self-test
  */
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ROOT, PERF_BUDGET_FILE } from './quality-manifest.mjs'
 
 const DEFAULT_BUDGET = path.join(ROOT, PERF_BUDGET_FILE)
 
-export function checkPerfBudget(result, budget) {
+/** 固定基准机匹配：CPU 型号包含关系 + 内存 ±10%，或显式 FAIJS_BENCHMARK_MACHINE_ID。 */
+export function isCalibrationMachine(machine, env = process.env, system = { cpus: os.cpus(), totalmem: os.totalmem() }) {
+  if (!machine) return true
+  if (env.FAIJS_BENCHMARK_MACHINE_ID) return env.FAIJS_BENCHMARK_MACHINE_ID === machine.id
+  const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const cpu = norm(system.cpus?.[0]?.model)
+  const expectedCpu = norm(machine.cpuModel)
+  if (!expectedCpu || !cpu.includes(expectedCpu)) return false
+  const memGb = system.totalmem / 1024 ** 3
+  return machine.memoryGb ? Math.abs(memGb - machine.memoryGb) <= machine.memoryGb * 0.1 : true
+}
+
+export function checkPerfBudget(result, budget, options = {}) {
   const violations = []
   if (result?.schemaVersion !== 1) {
     violations.push(`E_PERF_SCHEMA: result schemaVersion=${result?.schemaVersion}, expected 1`)
@@ -29,8 +42,11 @@ export function checkPerfBudget(result, budget) {
     violations.push(`E_PERF_ENGINE_UNKNOWN: no budget configured for engine '${result.engine}'`)
     return violations
   }
-  const ratio = budget.maxRegressionRatio
-  const minAbs = budget.minAbsoluteRegressionMs
+  const strict = budget.calibrationMachine
+    ? (options.machineMatches ?? isCalibrationMachine(budget.calibrationMachine))
+    : true
+  const ratio = strict ? budget.maxRegressionRatio : (budget.sharedRunnerSentinel?.maxRegressionRatio ?? budget.maxRegressionRatio)
+  const minAbs = strict ? budget.minAbsoluteRegressionMs : (budget.sharedRunnerSentinel?.minAbsoluteRegressionMs ?? budget.minAbsoluteRegressionMs)
   if (!(ratio > 1) || !(minAbs >= 0)) {
     violations.push('E_PERF_BUDGET_INVALID: maxRegressionRatio must be > 1 and minAbsoluteRegressionMs >= 0')
     return violations
@@ -114,6 +130,22 @@ function selfTest() {
     skipped: { stepRoundtrip: 'known gap' },
   }
   if (checkPerfBudget(smlib, budget).length !== 0) throw new Error('declared engine capability gap should pass')
+
+  const machineBudget = {
+    ...budget,
+    calibrationMachine: { id: 'm1', cpuModel: 'Pentium Gold 6500Y', memoryGb: 8 },
+    sharedRunnerSentinel: { maxRegressionRatio: 2.5, minAbsoluteRegressionMs: 50 },
+  }
+  const mid = { ...ok, scenarios: { ...ok.scenarios, booleanChain: { ms: 100 } } }
+  if (checkPerfBudget(mid, machineBudget, { machineMatches: true }).length === 0) {
+    throw new Error('calibration machine must use strict budget')
+  }
+  if (checkPerfBudget(mid, machineBudget, { machineMatches: false }).length !== 0) {
+    throw new Error('shared runner must use loose sentinel budget')
+  }
+  if (!isCalibrationMachine({ cpuModel: 'Intel(R) Pentium(R) CPU GOLD 6500Y', memoryGb: 8 }, {}, { cpus: [{ model: 'Intel(R) Pentium(R) CPU GOLD 6500Y' }], totalmem: 8 * 1024 ** 3 })) {
+    throw new Error('calibration machine matching failed')
+  }
   process.stdout.write('check-perf-budget: self-test OK\n')
 }
 

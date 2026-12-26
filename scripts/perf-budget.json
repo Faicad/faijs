@@ -1,22 +1,36 @@
 {
   "schemaVersion": 1,
-  "calibratedOn": "2026-12-24",
-  "calibrationNote": "本机标定值；固定基准机启用 nightly 门禁前应重新标定 baselineMs 并归档机器规格。",
+  "calibratedOn": "2026-12-26",
+  "calibrationNote": "Fixed benchmark machine calibrated: Intel Pentium Gold 6500Y (2 cores / 4 logical), 8GB RAM, Windows 11 26200 x64, Node v24.22.2, 5 iterations median. Strict baseline applies only on the matching calibration machine; shared CI runners use sharedRunnerSentinel (loose sentinel against extreme regressions).",
+  "calibrationMachine": {
+    "id": "faijs-bench-pentium-gold-6500y-8gb-win11",
+    "cpuModel": "Intel(R) Pentium(R) CPU GOLD 6500Y",
+    "physicalCores": 2,
+    "logicalProcessors": 4,
+    "memoryGb": 8,
+    "os": "Windows 11 Pro 10.0.26200 x64",
+    "nodeVersion": "v24.22.2",
+    "benchCommand": "node scripts/run-perf-budget.mjs --engine=<occt|smlib>"
+  },
   "maxRegressionRatio": 1.2,
   "minAbsoluteRegressionMs": 10,
+  "sharedRunnerSentinel": {
+    "maxRegressionRatio": 2.5,
+    "minAbsoluteRegressionMs": 50
+  },
   "engines": {
     "occt": {
       "scenarios": {
-        "booleanChain": { "baselineMs": 65 },
-        "meshTessellation": { "baselineMs": 55 },
-        "stepRoundtrip": { "baselineMs": 150 }
+        "booleanChain": { "baselineMs": 62.9 },
+        "meshTessellation": { "baselineMs": 92.9 },
+        "stepRoundtrip": { "baselineMs": 141.6 }
       },
       "expectedSkipped": []
     },
     "smlib": {
       "scenarios": {
-        "booleanChain": { "baselineMs": 30 },
-        "meshTessellation": { "baselineMs": 85 }
+        "booleanChain": { "baselineMs": 25.8 },
+        "meshTessellation": { "baselineMs": 79.8 }
       },
       "expectedSkipped": ["stepRoundtrip"]
     }

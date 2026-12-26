@@ -75,26 +75,32 @@ export function compareBudgets(current, budget) {
 }
 
 /**
- * api-coverage-baseline.json 规模上限（只减不增）：防止 `--generate-baseline`
- * 把新出现的覆盖缺口静默膨胀进基线。L1 缺口数与 L2 未覆盖参数总数都不得超上限。
+ * P3-1 API 覆盖门禁已用分类豁免文件 api-coverage-exemptions.json 取代匿名基线。
+ * 规则：① 任何包都不允许残留 api-coverage-baseline.json（僵尸基线）；
+ * ② 分类豁免条目数（L1 条目 / L2 参数条目）只减不增，受上限约束。
  */
-export function computeApiBaselineSizes(bl) {
+export function computeApiExemptionSizes(bl) {
+  const entries = Array.isArray(bl.entries) ? bl.entries : []
   return {
-    l1: Array.isArray(bl.l1Missing) ? bl.l1Missing.length : 0,
-    l2Params: (Array.isArray(bl.l2Missing) ? bl.l2Missing : []).reduce((s, e) => s + (e.missing?.length ?? 0), 0),
+    l1: entries.filter((e) => e.kind === 'l1').length,
+    l2Params: entries.filter((e) => e.kind === 'l2').length,
   }
 }
 
-export function compareApiCoverageBaselineBudgets(root, caps) {
+export function compareApiExemptionBudgets(root, caps, packages = []) {
   const problems = []
   const improved = []
+  for (const dir of packages) {
+    const zombie = path.join(root, 'packages', dir, 'api-coverage-baseline.json')
+    if (fs.existsSync(zombie)) problems.push(`${dir}: zombie api-coverage-baseline.json must be deleted (use api-coverage-exemptions.json)`)
+  }
   for (const [dir, cap] of Object.entries(caps || {})) {
-    const p = path.join(root, 'packages', dir, 'api-coverage-baseline.json')
-    if (!fs.existsSync(p)) { problems.push(`${dir}: api-coverage-baseline.json missing (budget cap exists)`); continue }
-    const cur = computeApiBaselineSizes(JSON.parse(fs.readFileSync(p, 'utf8')))
-    if (cur.l1 > cap.l1) problems.push(`${dir}: baseline L1 ${cur.l1} exceeds budget cap ${cap.l1} (do not grow baseline)`)
-    if (cur.l2Params > cap.l2Params) problems.push(`${dir}: baseline L2 params ${cur.l2Params} exceeds budget cap ${cap.l2Params} (do not grow baseline)`)
-    if (cur.l1 < cap.l1 || cur.l2Params < cap.l2Params) improved.push(`${dir}: l1 ${cap.l1}→${cur.l1}, l2Params ${cap.l2Params}→${cur.l2Params} (shrink apiCoverageBaselineMax)`)
+    const p = path.join(root, 'packages', dir, 'api-coverage-exemptions.json')
+    if (!fs.existsSync(p)) { problems.push(`${dir}: api-coverage-exemptions.json missing (budget cap exists)`); continue }
+    const cur = computeApiExemptionSizes(JSON.parse(fs.readFileSync(p, 'utf8')))
+    if (cur.l1 > cap.l1) problems.push(`${dir}: exemptions L1 ${cur.l1} exceeds budget cap ${cap.l1} (do not grow exemptions)`)
+    if (cur.l2Params > cap.l2Params) problems.push(`${dir}: exemptions L2 params ${cur.l2Params} exceeds budget cap ${cap.l2Params} (do not grow exemptions)`)
+    if (cur.l1 < cap.l1 || cur.l2Params < cap.l2Params) improved.push(`${dir}: l1 ${cap.l1}→${cur.l1}, l2Params ${cap.l2Params}→${cur.l2Params} (shrink apiCoverageExemptionsMax)`)
   }
   return { problems, improved }
 }
@@ -113,15 +119,17 @@ function selfTest() {
   if (compareBudgets({ bareThrowNewError: 5, asUnknownAsInSrc: 5 }, { bareThrowNewError: 4, asUnknownAsInSrc: 6 }).problems.length !== 1) {
     throw new Error('budget increase must fail')
   }
-  const bl = { l1Missing: ['a', 'b'], l2Missing: [{ name: 'f', missing: ['x', 'y', 'z'] }] }
-  if (computeApiBaselineSizes(bl).l1 !== 2 || computeApiBaselineSizes(bl).l2Params !== 3) throw new Error('bad baseline sizes')
+  const bl = { schemaVersion: 1, entries: [{ kind: 'l1', name: 'a' }, { kind: 'l2', name: 'f', param: 'x' }, { kind: 'l2', name: 'f', param: 'y' }] }
+  if (computeApiExemptionSizes(bl).l1 !== 1 || computeApiExemptionSizes(bl).l2Params !== 2) throw new Error('bad exemption sizes')
   const capTmp = fs.mkdtempSync(path.join(process.env.TEMP || process.env.TMP || '/tmp', 'faijs-qb-cap-'))
   try {
     fs.mkdirSync(path.join(capTmp, 'packages/p'), { recursive: true })
-    fs.writeFileSync(path.join(capTmp, 'packages/p/api-coverage-baseline.json'), JSON.stringify(bl))
-    if (compareApiCoverageBaselineBudgets(capTmp, { p: { l1: 1, l2Params: 10 } }).problems.length !== 1) throw new Error('L1 baseline growth must fail cap')
-    if (compareApiCoverageBaselineBudgets(capTmp, { p: { l1: 2, l2Params: 2 } }).problems.length !== 1) throw new Error('L2 param baseline growth must fail cap')
-    if (compareApiCoverageBaselineBudgets(capTmp, { p: { l1: 2, l2Params: 3 } }).problems.length !== 0) throw new Error('exact cap should pass')
+    fs.writeFileSync(path.join(capTmp, 'packages/p/api-coverage-exemptions.json'), JSON.stringify(bl))
+    if (compareApiExemptionBudgets(capTmp, { p: { l1: 0, l2Params: 10 } }, ['p']).problems.length !== 1) throw new Error('L1 exemption growth must fail cap')
+    if (compareApiExemptionBudgets(capTmp, { p: { l1: 1, l2Params: 1 } }, ['p']).problems.length !== 1) throw new Error('L2 exemption growth must fail cap')
+    if (compareApiExemptionBudgets(capTmp, { p: { l1: 1, l2Params: 2 } }, ['p']).problems.length !== 0) throw new Error('exact cap should pass')
+    fs.writeFileSync(path.join(capTmp, 'packages/p/api-coverage-baseline.json'), '{}')
+    if (compareApiExemptionBudgets(capTmp, { p: { l1: 1, l2Params: 2 } }, ['p']).problems.length !== 1) throw new Error('zombie baseline must fail')
   } finally {
     fs.rmSync(capTmp, { recursive: true, force: true })
   }
@@ -133,12 +141,12 @@ function main() {
   const current = computeBudgetMetrics(ROOT)
   const existing = fs.existsSync(BUDGET_PATH) ? JSON.parse(fs.readFileSync(BUDGET_PATH, 'utf8')) : {}
   if (process.argv.includes('--write')) {
-    fs.writeFileSync(BUDGET_PATH, JSON.stringify({ schemaVersion: 1, ...current, apiCoverageBaselineMax: existing.apiCoverageBaselineMax }, null, 2) + '\n', 'utf8')
+    fs.writeFileSync(BUDGET_PATH, JSON.stringify({ schemaVersion: 1, ...current, apiCoverageExemptionsMax: existing.apiCoverageExemptionsMax }, null, 2) + '\n', 'utf8')
     process.stdout.write(`check-quality-budgets: wrote baseline ${JSON.stringify(current)}\n`)
     return
   }
   const { problems, improved } = compareBudgets(current, existing)
-  const capRes = compareApiCoverageBaselineBudgets(ROOT, existing.apiCoverageBaselineMax || {})
+  const capRes = compareApiExemptionBudgets(ROOT, existing.apiCoverageExemptionsMax || {}, fs.existsSync(path.join(ROOT, 'packages')) ? fs.readdirSync(path.join(ROOT, 'packages')) : [])
   problems.push(...capRes.problems)
   improved.push(...capRes.improved)
   if (problems.length) {

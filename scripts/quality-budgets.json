@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "bareThrowNewError": 0,
   "asUnknownAsInSrc": 444,
-  "apiCoverageBaselineMax": {
+  "apiCoverageExemptionsMax": {
     "core": {
-      "l1": 177,
-      "l2Params": 334
+      "l1": 162,
+      "l2Params": 323
     },
     "mesh": {
       "l1": 15,

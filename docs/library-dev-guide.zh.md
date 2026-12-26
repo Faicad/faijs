@@ -48,6 +48,8 @@ export function external(params: { teeth: number; moduleSize: number; thickness:
 
 库函数返回 `Result<T>`（`ok` / `err`）。引擎在语句边界 unwrap：`err` 变成语句失败（`ExecutionResult.failedAt`）——**不是崩溃**；失败前已完成的语句保留其 outputs。意外异常（bug）仍会抛穿 `execute()`。
 
+**错误契约（P1-2）：** 公开 op 的预期业务失败必须携带稳定的 `E_*` 错误码、op 名称和非空 `hint`。`src/api/**` 与 `src/brep/**` 中禁止裸抛 `Error`——应构造带 `E_*` 码与可操作 hint 的 `FaijsError` / `OpError`（由 `scripts/quality-budgets.json` 的 `bareThrowNewError = 0` 守卫）。测试断言错误码与 hint，不断言整句文案。
+
 ### 2.3 返回值——三分类
 
 引擎用**单一判别**区分几何与纯数据——`__occtWasm` 标记（判别实现收敛在 `brep/handle-bridge.ts` 的 `isOcctHandle` 叶子）。返回值必须是以下三种形态之一：

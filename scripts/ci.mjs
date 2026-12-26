@@ -353,6 +353,12 @@ async function main() {
       logStream,
     })
     record('coverage:collect', cov)
+    // P3-1 full coverage monotonic baseline (must never drop below scripts/coverage-baseline.json)
+    record('coverage:baseline', await runProcess({
+      cmd: 'node',
+      args: ['scripts/check-coverage-baseline.mjs'],
+      logStream,
+    }))
     // Run diff-cover unconditionally — even if coverage collection failed, the report is still useful
     const base = process.env.CI_DIFF_BASE || 'origin/main'
     record('coverage:diff-cover', await runProcess({
@@ -376,6 +382,14 @@ async function main() {
     for (const s of specialSuites.filter((s) => SPECIAL_TEST_SUITES.find((m) => `special:${m.id}` === s.id)?.profile === 'nightly')) {
       record(s.id, await runProcess({ cmd: 'npm', args: ['run', s.script.replace(/^npm run /, '')], cwd: s.cwd, timeoutMs: s.budgetMs, logStream }))
     }
+    // P3-2 L0 pure-module mutation score floor (>=70%) + monotonic baseline.
+    process.stdout.write('\n==> [nightly] L0 mutation testing (Stryker)\n')
+    record('mutation:l0', await runProcess({
+      cmd: 'node',
+      args: ['scripts/run-mutation-baseline.mjs'],
+      timeoutMs: 15 * 60_000,
+      logStream,
+    }))
   }
 
   if (profileCfg.perfBudget) {
@@ -402,6 +416,7 @@ async function main() {
     record('publish:lockstep', await runProcess({ cmd: 'node', args: ['scripts/check-lockstep.mjs'], logStream }))
     record('publish:no-three', await runProcess({ cmd: 'node', args: ['scripts/check-no-three-published.mjs'], logStream }))
     record('publish:dist-clean', await runProcess({ cmd: 'node', args: ['scripts/check-dist-clean.mjs', '--require-built'], logStream }))
+    record('publish:downstream-smoke', await runProcess({ cmd: 'node', args: ['scripts/test-downstream-smoke.mjs'], timeoutMs: 15 * 60_000, logStream }))
   }
 
   if (logStream) await new Promise((res) => logStream.end(res))

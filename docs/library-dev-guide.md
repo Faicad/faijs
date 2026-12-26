@@ -48,6 +48,8 @@ export function external(params: { teeth: number; moduleSize: number; thickness:
 
 Library functions return `Result<T>` (`ok` / `err`). The engine unwraps at the statement boundary: an `err` becomes a statement failure (`ExecutionResult.failedAt`) — **not a crash**; earlier statements keep their outputs. Bugs (unexpected exceptions) still propagate out of `execute()`.
 
+**Error contract (P1-2):** expected business failures returned by public ops must carry a stable `E_*` code, the op name, and a non-empty `hint`. Do not throw a bare `Error` from `src/api/**` or `src/brep/**` — construct `FaijsError` / `OpError` with an `E_*` code and actionable hint (enforced by `bareThrowNewError = 0` in `scripts/quality-budgets.json`). Tests assert the code and hint, not the full prose message.
+
 ### 2.3 Return values — the three-way classification
 
 The engine distinguishes geometry from plain data by one discriminant — the `__occtWasm` marker (`isOcctHandle` in `brep/handle-bridge.ts`). Return one of three shapes:

@@ -59,7 +59,8 @@
     "ci": "node scripts/ci.mjs --profile=merge-queue",
     "ci:fast": "node scripts/ci.mjs --profile=pr-fast",
     "ci:static": "node scripts/ci.mjs --profile=static",
-    "check:api-coverage": "tsx scripts/check-api-test-coverage.ts --package=core"
+    "check:api-coverage": "tsx scripts/check-api-test-coverage.ts --package=core",
+    "mutation:run": "node scripts/run-mutation-baseline.mjs"
   },
   "workspaces": [
     "packages/core",
@@ -78,6 +79,8 @@
   ],
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@stryker-mutator/core": "^10.2.0",
+    "@stryker-mutator/vitest-runner": "^10.2.0",
     "@types/mdast": "^4.0.4",
     "@types/node": "^26.2.0",
     "@types/opentype.js": "^1.3.4",

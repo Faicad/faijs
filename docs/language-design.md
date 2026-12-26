@@ -305,6 +305,13 @@ All three take code text. `plan()` is content-addressed, not an id diff. `statem
 
 `CadRuntime.check(code)` is a dry run with no geometry side effects: one extraction pass over the text, whose `ParseError`s carry the stage label (`parse` / `symbol` / `reference` / `security` / `dimension`) and the line — acorn gate and statement shape (`parse`, which includes every keep-statement rule: `part0.keep(x)`, `cad.keep(part0)`, and any `keep` key inside an argument object are `E_STATEMENT`); `cad` calls checked against the symbol table, namespaced calls against registered libraries (`symbol`); every input and explicit terminal defined earlier (`reference`); the security scanner; and unit/dimension validity of literal arguments (`dimension`). Value ranges are checked by each library, surfaced via `ExecutionResult.failedAt`.
 
+### 6.5 Error and robustness contract
+
+- Every expected business failure from a public op carries a stable `E_*` code, the op name, and a non-empty `hint` in `ExecutionResult.failedAt`; callers branch on the code, never on the prose message.
+- `src/api/**` and `src/brep/**` contain no bare `throw new Error` (`scripts/quality-budgets.json` enforces `bareThrowNewError = 0`).
+- Parser and geometry entry points are fuzz-tested (AST/parameter `fast-check` suites) and wasm traps are isolated in child-process canaries; large mesh stitching is rejected up front with `E_MESH_STITCH_LIMIT` instead of hanging.
+- Angle convention: `.faijs` angles are radians; declare degree values with the `DEGREE(x)` function (the deprecated `* DEGREE` suffix form is not documented or generated).
+
 ---
 
 ## 7. AI and UI interleaving
