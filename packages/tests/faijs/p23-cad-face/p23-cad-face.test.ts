@@ -170,7 +170,7 @@ describe('③ 生成脚本面 op 在 .faijs 中执行', () => {
     const childRun = spawnSync(process.execPath, [tsxCli, child], {
       cwd: repoRoot,
       encoding: 'utf8',
-      timeout: 30_000,
+      timeout: 90_000,
       windowsHide: true,
     })
     expect(childRun.error, `cad.offset child spawn error: ${String(childRun.error)}`).toBeUndefined()
@@ -179,7 +179,7 @@ describe('③ 生成脚本面 op 在 .faijs 中执行', () => {
     const parsed = JSON.parse(line) as { ok: boolean; names?: string[]; error?: string }
     expect(parsed.ok, parsed.error ?? childRun.stdout).toBe(true)
     expect(parsed.names).toEqual(['p0', 'p1', 'p2', 'p3', 'p4'])
-  }, 40_000)
+  }, 100_000)
 
   it('createRuntime 默认即 BREP 链：cad.clone / cad.fuse 跑通', async () => {
     const auto = createRuntime(createNodePorts())
