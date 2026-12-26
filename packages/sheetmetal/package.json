@@ -10,7 +10,7 @@
     "flat-pattern",
     "bend-allowance"
   ],
-  "license": "Apache-2.0",
+  "license": "LicenseRef-MITNC-1.1",
   "repository": {
     "type": "git",
     "url": "git+https://gitcode.com/Faicad/faijs.git"

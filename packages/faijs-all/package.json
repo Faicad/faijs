@@ -11,7 +11,7 @@
     "manifold",
     "umbrella"
   ],
-  "license": "Apache-2.0",
+  "license": "LicenseRef-MITNC-1.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Faicad/faijs.git"

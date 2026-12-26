@@ -7,7 +7,7 @@
     "faijsVersion": "0.53.5"
   },
   "description": "Faicad faijs monorepo — CAD execution engine (@faicad/faijs) and companion libraries",
-  "license": "Apache-2.0",
+  "license": "LicenseRef-MITNC-1.1",
   "keywords": [
     "cad",
     "faijs",

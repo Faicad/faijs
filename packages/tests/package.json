@@ -2,7 +2,7 @@
   "name": "@faicad/faijs-tests",
   "version": "0.35.2",
   "private": true,
-  "license": "Apache-2.0",
+  "license": "LicenseRef-MITNC-1.1",
   "type": "module",
   "dependencies": {
     "@faicad/faijs-gears": "^0.35.0",
