@@ -10,6 +10,8 @@
 import { CadRuntime } from '../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
+import type { BrepHandle } from '../../src/brep/engine/types'
+import type { BrepEngineApi } from '../../src/brep/engine/primitives'
 import { registerOcctBrepEngine } from '../../src/brep/engine/adapters/occt'
 import { registerSmlibBrepEngine } from '../../src/brep/engine/adapters/smlib'
 import { __resetEngineRegistriesForTests } from './engine-registry-reset'
@@ -33,27 +35,77 @@ export interface EngineMetrics {
   shapeType: string
 }
 
-export type EngineRunResult =
-  | { ok: true; metrics: EngineMetrics }
+/**
+ * 双引擎脚本运行结果。
+ * - `HasMetrics=true`（默认，产出几何 `part`）：成功时 `metrics` 必有；
+ * - `HasMetrics=false`（`part: null`，纯标量 / 2D 查询脚本）：`metrics` 可为 null，
+ *   `values` 取 `ExecutionResult.activeValues`（脚本里未被消费的非几何叶子值）。
+ */
+export type EngineRunResult<HasMetrics extends boolean = true> =
+  | {
+      ok: true
+      metrics: HasMetrics extends true ? EngineMetrics : EngineMetrics | null
+      /** 脚本中 DAG 叶子的非几何值（`activeValues`），key 为脚本变量名。 */
+      values: Record<string, unknown>
+    }
   | { ok: false; callee: string; code?: string; message: string }
 
 function hostPorts(): HostPorts {
   return { events: { emit: () => undefined }, hostEnv: 'node' } as HostPorts
 }
 
+function metricsOf(brep: { solid: BrepHandle; kernel: BrepEngineApi }): EngineMetrics {
+  const kernel = brep.kernel
+  const shape = brep.solid
+  const bbox = kernel.getBoundingBox(shape, false)
+  const centroid = kernel.getCenterOfMass(shape)
+  const bboxMin = { x: bbox.xmin, y: bbox.ymin, z: bbox.zmin }
+  const bboxMax = { x: bbox.xmax, y: bbox.ymax, z: bbox.zmax }
+  return {
+    volume: kernel.getVolume(shape),
+    area: kernel.getSurfaceArea(shape),
+    centroid: { x: centroid.x, y: centroid.y, z: centroid.z },
+    bboxMin,
+    bboxMax,
+    dims: {
+      x: bboxMax.x - bboxMin.x,
+      y: bboxMax.y - bboxMin.y,
+      z: bboxMax.z - bboxMin.z,
+    },
+    nSolids: kernel.subShapeCount(shape, 'solid'),
+    nFaces: kernel.subShapeCount(shape, 'face'),
+    nEdges: kernel.subShapeCount(shape, 'edge'),
+    isValid: kernel.isValid(shape),
+    shapeType: String(kernel.shapeType(shape)).toLowerCase(),
+  }
+}
+
 /**
  * 在指定引擎上执行脚本并测量 `part` 对应的 BREP 实体。
  *
+ * `part === null` 时不要求产出几何：用于标量 / 2D 查询对拍，返回 `values`
+ * （脚本中非几何叶子值，如 `let v = cad.volume(a)` 的 `v`）与可选 `metrics`。
+ *
  * @param engine - 目标 BREP 引擎（occt / smlib）。
- * @param script - faijs 脚本；需调用 `part.keep()` 保留输出。
- * @param part - 输出零件名，默认 `part`。
- * @returns 成功时返回几何/拓扑指标，失败时返回失败语句与稳定错误码。
+ * @param script - faijs 脚本；几何脚本需调用 `part.keep()` 保留输出。
+ * @param part - 输出零件名，默认 `part`；传 `null` 表示纯查询脚本（不要求几何）。
+ * @returns 成功时返回几何/拓扑指标与非几何叶子值，失败时返回失败语句与稳定错误码。
  */
 export async function runScriptOnEngine(
   engine: ParityEngine,
   script: string,
-  part = 'part',
-): Promise<EngineRunResult> {
+  part: null,
+): Promise<EngineRunResult<false>>
+export async function runScriptOnEngine(
+  engine: ParityEngine,
+  script: string,
+  part?: string,
+): Promise<EngineRunResult<true>>
+export async function runScriptOnEngine(
+  engine: ParityEngine,
+  script: string,
+  part: string | null = 'part',
+): Promise<EngineRunResult<boolean>> {
   __resetEngineRegistriesForTests()
   if (engine === 'smlib') await registerSmlibBrepEngine()
   else await registerOcctBrepEngine()
@@ -69,36 +121,21 @@ export async function runScriptOnEngine(
         message: failed.message,
       }
     }
+    const values: Record<string, unknown> = {}
+    if (result.activeValues) {
+      for (const [k, v] of result.activeValues) values[String(k)] = v
+    }
+    if (part === null) {
+      const solids = result.brepSolids
+      let brep = solids?.get(asPartName('part'))
+      if (!brep && solids && solids.size > 0) brep = [...solids.values()][0]
+      return { ok: true, metrics: brep ? metricsOf(brep) : null, values }
+    }
     const brep = result.brepSolids?.get(asPartName(part))
     if (!brep) {
       return { ok: false, callee: '<result>', message: `no BREP solid produced for part "${part}"` }
     }
-    const kernel = brep.kernel
-    const shape = brep.solid
-    const bbox = kernel.getBoundingBox(shape, false)
-    const centroid = kernel.getCenterOfMass(shape)
-    const bboxMin = { x: bbox.xmin, y: bbox.ymin, z: bbox.zmin }
-    const bboxMax = { x: bbox.xmax, y: bbox.ymax, z: bbox.zmax }
-    return {
-      ok: true,
-      metrics: {
-        volume: kernel.getVolume(shape),
-        area: kernel.getSurfaceArea(shape),
-        centroid: { x: centroid.x, y: centroid.y, z: centroid.z },
-        bboxMin,
-        bboxMax,
-        dims: {
-          x: bboxMax.x - bboxMin.x,
-          y: bboxMax.y - bboxMin.y,
-          z: bboxMax.z - bboxMin.z,
-        },
-        nSolids: kernel.subShapeCount(shape, 'solid'),
-        nFaces: kernel.subShapeCount(shape, 'face'),
-        nEdges: kernel.subShapeCount(shape, 'edge'),
-        isValid: kernel.isValid(shape),
-        shapeType: String(kernel.shapeType(shape)).toLowerCase(),
-      },
-    }
+    return { ok: true, metrics: metricsOf(brep), values }
   } finally {
     runtime.dispose()
     __resetEngineRegistriesForTests()

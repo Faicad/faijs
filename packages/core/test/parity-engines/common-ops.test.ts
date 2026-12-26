@@ -25,6 +25,7 @@
 import { describe, expect, it } from 'vitest'
 import { CAD_KERNEL_MAP, cadKernelOf } from '../../src/api/cad-kernel-map'
 import { COMMON_EXCLUSIONS, COMMON_EXCLUSION_REASONS, type CommonExclusionCategory } from './common-exclusions'
+import { QUERY_COVERED_OPS } from './query-covered-ops'
 import { dualOpMetaOf } from '../../src/define-op'
 import { isDeprecatedOpName } from '../../src/deprecated-op-names'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
@@ -497,12 +498,15 @@ const cadNamespace = createApiNamespaceWithEditorOps() as Record<string, unknown
 
 describe('P2-2 常见几何 op 覆盖台账（以 CAD_KERNEL_MAP 为单一事实源）', () => {
   it('所有被对拍脚本触达的 op 均标记为 common（partial 另见 partial-ops.test.ts）', () => {
-    for (const op of COVERED_OPS) {
+    for (const op of [...COVERED_OPS, ...QUERY_COVERED_OPS]) {
       const entry = cadKernelOf(op)
       expect(entry, `cad.${op} 不在 CAD_KERNEL_MAP`).toBeDefined()
       expect(entry!.kernel, `cad.${op} 应为 common 才能进入双引擎对拍`).toBe('common')
     }
     expect(COVERED_OPS.length).toBeGreaterThanOrEqual(40)
+    expect(QUERY_COVERED_OPS.length).toBe(47)
+    // 两份对拍覆盖集互不相交（实体几何对拍 vs query/measurement 标量对拍）。
+    expect(QUERY_COVERED_OPS.filter((op) => (COVERED_OPS as readonly string[]).includes(op))).toEqual([])
   })
 
   it('deprecated API 一律不进入双引擎对拍', () => {
@@ -519,7 +523,8 @@ describe('P2-2 常见几何 op 覆盖台账（以 CAD_KERNEL_MAP 为单一事实
       .filter(([, entry]) => entry.kernel === 'common')
       .map(([name]) => name)
       .sort()
-    const covered = new Set<string>(COVERED_OPS)
+    const geometryCovered = new Set<string>(COVERED_OPS)
+    const queryCovered = new Set<string>(QUERY_COVERED_OPS)
     const excluded = new Set<string>()
     for (const [category, names] of Object.entries(COMMON_EXCLUSIONS) as Array<[CommonExclusionCategory, readonly string[]]>) {
       expect(COMMON_EXCLUSION_REASONS[category], `类别 ${category} 缺少口径说明`).toBeTruthy()
@@ -527,22 +532,24 @@ describe('P2-2 常见几何 op 覆盖台账（以 CAD_KERNEL_MAP 为单一事实
       for (const name of names) {
         expect(commonMembers, `排除项 cad.${name} 不在 common 成员中（过期分类）`).toContain(name)
         expect(excluded.has(name), `cad.${name} 被重复分类`).toBe(false)
-        expect(covered.has(name), `cad.${name} 同时出现在几何对拍与排除台账`).toBe(false)
+        expect(geometryCovered.has(name), `cad.${name} 同时出现在几何对拍与排除台账`).toBe(false)
+        expect(queryCovered.has(name), `cad.${name} 同时出现在标量对拍与排除台账`).toBe(false)
         excluded.add(name)
       }
     }
-    const partition = [...covered, ...excluded].sort()
+    const partition = [...geometryCovered, ...queryCovered, ...excluded].sort()
     expect(partition).toEqual(commonMembers)
-    // 实体几何对拍 42 个；其余 108 个已逐名分类（不再以「约 104 未覆盖」挂账）。
-    expect(covered.size).toBe(42)
-    expect(excluded.size).toBe(commonMembers.length - covered.size)
+    // 实体几何对拍 42 个 + query/measurement 标量对拍 47 个；其余逐名分类（不再有 query/measurement 排除类）。
+    expect(geometryCovered.size).toBe(42)
+    expect(queryCovered.size).toBe(47)
+    expect(excluded.size).toBe(commonMembers.length - geometryCovered.size - queryCovered.size)
   })
 
   it('全部 common 成员已对拍或显式分类（无遗漏）', () => {
     const commonMembers = Object.entries(CAD_KERNEL_MAP)
       .filter(([, entry]) => entry.kernel === 'common')
       .map(([name]) => name)
-    const covered = new Set(COVERED_OPS)
+    const covered = new Set<string>([...COVERED_OPS, ...QUERY_COVERED_OPS])
     const excluded = new Set(Object.values(COMMON_EXCLUSIONS).flat())
     const unclassified = commonMembers.filter((n) => !covered.has(n) && !excluded.has(n))
     expect(unclassified, '以下 common 成员尚未对拍也未分类').toEqual([])

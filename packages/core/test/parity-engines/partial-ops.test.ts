@@ -45,6 +45,48 @@ const LOFT_CLOSED_TWO = [
   'part.keep()',
 ].join('\n')
 
+const CHAMFER_SUBSET_TWO_DIST = [
+  'let a = cad.box(20, 10, 10)',
+  "let part = cad.chamfer(a, { edges: '>Z', type: 'twoDistances', width1: 1.5, width2: 2 })",
+  'part.keep()',
+].join('\n')
+
+const CHAMFER_ALL_TWO_DIST = [
+  'let a = cad.box(20, 10, 10)',
+  'let es = cad.edges(a)',
+  "let part = cad.chamfer(a, { edges: es, type: 'twoDistances', width1: 1.5, width2: 2 })",
+  'part.keep()',
+].join('\n')
+
+const CHAMFER_SUBSET_DIST_ANGLE = [
+  'let a = cad.box(20, 10, 10)',
+  "let part = cad.chamfer(a, { edges: '>Z', type: 'distanceAngle', width: 1.5, angle: 0.7853981633974483 })",
+  'part.keep()',
+].join('\n')
+
+const LOFT_REVERSED = [
+  'let s0 = cad.wire([[-4,-3,0],[4,-3,0],[4,3,0],[-4,3,0]], { closed: true })',
+  // 第二截面顶点绕向与第一截面相反（同几何反向绕向）
+  'let s1 = cad.wire([[-6,4,8],[6,4,8],[6,-4,8],[-6,-4,8]], { closed: true })',
+  'let part = cad.loft([s0, s1])',
+  'part.keep()',
+].join('\n')
+
+const LOFT_MISMATCH = [
+  'let s0 = cad.wire([[-4,-3,0],[4,-3,0],[4,3,0],[-4,3,0]], { closed: true })',
+  'let s1 = cad.wire([[-5,0,8],[5,-4,8],[5,4,8]], { closed: true })',
+  'let part = cad.loft([s0, s1])',
+  'part.keep()',
+].join('\n')
+
+const LOFT_CLOSED_THREE = [
+  'let s0 = cad.wire([[-4,-3,0],[4,-3,0],[4,3,0],[-4,3,0]], { closed: true })',
+  'let s1 = cad.wire([[-6,-4,8],[6,-4,8],[6,4,8],[-6,4,8]], { closed: true })',
+  'let s2 = cad.wire([[-2,-1,16],[2,-1,16],[2,1,16],[-2,1,16]], { closed: true })',
+  'let part = cad.loft([s0, s1, s2], { closed: true })',
+  'part.keep()',
+].join('\n')
+
 function errorText(r: Extract<EngineRunResult, { ok: false }>): string {
   return `${r.code ?? ''} ${r.message}`
 }
@@ -146,6 +188,96 @@ describe('P2-2 partial op 分类器（chamfer / loft）', () => {
     expect(smlib.ok).toBe(false)
     if (smlib.ok) return
     expect(errorText(smlib)).toContain('E_LOFT_CLOSED_SECTIONS')
+  }, 120_000)
+
+  // ── 2026-12-25 P2-2 遗留缺陷回归：chamfer twoDistances/distanceAngle 静默 no-op 与 smlib loft 三项差异 ──
+
+  it('chamfer twoDistances 子集选边：OCCT 真正倒角（不再静默返回原几何），smlib 显式 E_CHAMFER_NO_PER_EDGE', async () => {
+    const occt = await runScriptOnEngine('occt', CHAMFER_SUBSET_TWO_DIST)
+    expect(occt.ok, occt.ok ? '' : errorText(occt)).toBe(true)
+    if (!occt.ok) return
+    // 20×10×10 盒顶面 4 条边 twoDistances(1.5, 2)：几何必须变化（原几何体积 2000 / 6 面），
+    // 非对称两距离倒角后体积 1918、面数 6+4=10、边数 20。
+    expect(occt.metrics.volume).toBeCloseTo(1918, 3)
+    expect(occt.metrics.nFaces).toBe(10)
+    expect(occt.metrics.nEdges).toBe(20)
+    expect(occt.metrics.isValid).toBe(true)
+
+    const smlib = await runScriptOnEngine('smlib', CHAMFER_SUBSET_TWO_DIST)
+    expect(smlib.ok).toBe(false)
+    if (smlib.ok) return
+    expect(errorText(smlib)).toContain('E_CHAMFER_NO_PER_EDGE')
+    expect(smlib.message).toContain('twoDistances')
+  }, 120_000)
+
+  it('chamfer twoDistances 全边集合（cad.edges）：OCCT 整批构建 26 面 / 体积 1788，smlib 显式拒绝', async () => {
+    const occt = await runScriptOnEngine('occt', CHAMFER_ALL_TWO_DIST)
+    expect(occt.ok, occt.ok ? '' : errorText(occt)).toBe(true)
+    if (!occt.ok) return
+    expect(occt.metrics.volume).toBeCloseTo(1788, 3)
+    expect(occt.metrics.nFaces).toBe(26)
+    expect(occt.metrics.nEdges).toBe(48)
+    expect(occt.metrics.isValid).toBe(true)
+
+    const smlib = await runScriptOnEngine('smlib', CHAMFER_ALL_TWO_DIST)
+    expect(smlib.ok).toBe(false)
+    if (smlib.ok) return
+    expect(errorText(smlib)).toContain('E_CHAMFER_NO_PER_EDGE')
+  }, 120_000)
+
+  it('chamfer distanceAngle 子集选边：OCCT 成功（与 equal width=1.5 同体积 1937 / 10 面），smlib 显式拒绝', async () => {
+    const occt = await runScriptOnEngine('occt', CHAMFER_SUBSET_DIST_ANGLE)
+    expect(occt.ok, occt.ok ? '' : errorText(occt)).toBe(true)
+    if (!occt.ok) return
+    // distance=1.5、angle=45° → 两邻面截距均为 1.5，与 equal width=1.5 等价。
+    expect(occt.metrics.volume).toBeCloseTo(1937, 3)
+    expect(occt.metrics.nFaces).toBe(10)
+    expect(occt.metrics.isValid).toBe(true)
+
+    const smlib = await runScriptOnEngine('smlib', CHAMFER_SUBSET_DIST_ANGLE)
+    expect(smlib.ok).toBe(false)
+    if (smlib.ok) return
+    expect(errorText(smlib)).toContain('E_CHAMFER_NO_PER_EDGE')
+    expect(smlib.message).toContain('distanceAngle')
+  }, 120_000)
+
+  it('loft 截面反向绕向：双引擎体积/面边数一致（565.333 / 6 面 / 12 边）', async () => {
+    const occt = await runScriptOnEngine('occt', LOFT_REVERSED)
+    const smlib = await runScriptOnEngine('smlib', LOFT_REVERSED)
+    expect(occt.ok, occt.ok ? '' : errorText(occt)).toBe(true)
+    expect(smlib.ok, smlib.ok ? '' : errorText(smlib)).toBe(true)
+    if (!occt.ok || !smlib.ok) return
+    expect(occt.metrics.volume).toBeCloseTo(565.3333, 3)
+    expect(smlib.metrics.volume).toBeCloseTo(occt.metrics.volume, 4)
+    expect(smlib.metrics.nFaces).toBe(occt.metrics.nFaces)
+    expect(smlib.metrics.nEdges).toBe(occt.metrics.nEdges)
+    expect(smlib.metrics.isValid).toBe(true)
+  }, 120_000)
+
+  it('loft 顶点数不一致：双引擎都拒绝（OCCT E_LOFT_PLANAR_RULED_UNSUPPORTED，smlib 显式校验）', async () => {
+    const occt = await runScriptOnEngine('occt', LOFT_MISMATCH)
+    expect(occt.ok).toBe(false)
+    if (occt.ok) return
+    expect(errorText(occt)).toContain('E_LOFT_PLANAR_RULED_UNSUPPORTED')
+
+    const smlib = await runScriptOnEngine('smlib', LOFT_MISMATCH)
+    expect(smlib.ok).toBe(false)
+    if (smlib.ok) return
+    expect(errorText(smlib)).toContain('E_LOFT_FAILED')
+    expect(smlib.message).toContain('section curve counts differ')
+  }, 120_000)
+
+  it('loft 闭合三截面：双引擎都成功且体积/面边数一致（512 / 12 面 / 24 边）', async () => {
+    const occt = await runScriptOnEngine('occt', LOFT_CLOSED_THREE)
+    const smlib = await runScriptOnEngine('smlib', LOFT_CLOSED_THREE)
+    expect(occt.ok, occt.ok ? '' : errorText(occt)).toBe(true)
+    expect(smlib.ok, smlib.ok ? '' : errorText(smlib)).toBe(true)
+    if (!occt.ok || !smlib.ok) return
+    expect(occt.metrics.volume).toBeCloseTo(512, 3)
+    expect(smlib.metrics.volume).toBeCloseTo(occt.metrics.volume, 4)
+    expect(smlib.metrics.nFaces).toBe(occt.metrics.nFaces)
+    expect(smlib.metrics.nEdges).toBe(occt.metrics.nEdges)
+    expect(smlib.metrics.isValid).toBe(true)
   }, 120_000)
 
   it('CLI check --engine smlib --strict：partial 语句非零退出，JSON 含 engine.verdict=partial', async () => {

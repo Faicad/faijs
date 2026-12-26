@@ -133,8 +133,8 @@ P0 对拍后的处置：若 `cad` op 已能表达该形态 → 降为 `common`�
 
 | op | smlib 现状 |
 |---|---|
-| `loft` | 实体放样可用；壳层路径踩 `loftShell` 桩 |
-| `chamfer` | 仅全边集等距；逐边/两距离/距离角度路径在 smlib 报 `E_CHAMFER_NO_PER_EDGE` |
+| `loft` | 实体放样可用（含 `loftShell`/`sew`）；反向绕向截面已按法向反向重建并做起点对齐，闭合 ≥3 截面可用，截面曲线数不一致显式拒绝（`E_LOFT_FAILED`，消息含 `section curve counts differ`） |
+| `chamfer` | 仅全边集等距；逐边/两距离/距离角度路径在 smlib 显式报 `E_CHAMFER_NO_PER_EDGE`（含 type 名；不再静默 no-op）|
 
 > 说明：以上为按当前代码静态扫描（`engines` 声明、`assertEngineFor`、适配器 `unsupported` 桩）的首批清单；P0 对拍后补全遗漏项并删除已补齐 smlib 的条目。
 

@@ -5,14 +5,15 @@
  * 在覆盖语料（≥20 条输入子空间）上，用 `classifyPartialInput`（只读输入特征）预测
  * 双引擎结果类别，再与 OCCT / smlib 真实运行结果逐条对照；准确率必须 ≥95%。
  *
- * 语料同时钉死本轮裁决：
+ * 语料同时钉死本轮裁决（2026-12-25 P2-2 遗留缺陷修复后）：
  * - chamfer 全边 equal：OCCT 26 面 / 解析真值体积（partial-ops.test.ts 复核），smlib 18 面几何差异 → known-diff；
  * - chamfer 子集选边：OCCT 成功、smlib E_CHAMFER_NO_PER_EDGE → smlib-reject；
- * - chamfer twoDistances：双引擎静默返回原几何（已知缺陷）→ noop；
- * - loft 闭合截面 ≥3：OCCT 成功、smlib E_LOFT_FAILED → smlib-reject；
- * - loft 顶点数不一致：OCCT 拒绝、smlib 仍出几何 → occt-reject；
- * - loft 截面反向绕向：双引擎成功但体积不一致 → known-diff；
+ * - chamfer twoDistances / distanceAngle：OCCT 走 chamferDistAngle 成功，smlib 显式 E_CHAMFER_NO_PER_EDGE → smlib-reject；
+ * - loft 闭合截面 ≥3：双引擎体积/面边数一致 → parity；
+ * - loft 顶点数不一致：OCCT 拒绝、smlib 显式校验拒绝 → both-reject；
+ * - loft 截面反向绕向：双引擎体积一致 → parity；
  * - loft 单截面：OCCT 返回无几何空壳、smlib 拒绝 → empty-shape。
+ * - 静默无效果（noop）缺陷已清零：语料中不再允许出现 noop。
  */
 
 import { describe, expect, it } from 'vitest'
@@ -33,7 +34,7 @@ interface CorpusCase {
   id: string
   features: PartialInputFeatures
   script: string
-  /** 若双引擎成功但几何等于「未修改输入」，用于观测 noop（chamfer twoDistances 现状）。 */
+  /** 若双引擎成功但几何等于「未修改输入」，用于观测 noop（回归守卫：twoDistances 不得再静默无效果）。 */
   unchangedIf?: { volume: number; nFaces: number }
 }
 
@@ -200,9 +201,11 @@ describe('P2-2 partial 输入子空间分类器（覆盖语料准确率 ≥95%�
       `分类器准确率 ${(accuracy * 100).toFixed(1)}% (${correct}/${total})，分布=${JSON.stringify(confusion)}，失配：\n${mismatches.join('\n')}`,
     ).toBeGreaterThanOrEqual(0.95)
     // 语料必须覆盖全部结果类别（不只挑容易的 parity）。
-    for (const kind of ['parity', 'known-diff', 'noop', 'smlib-reject', 'occt-reject', 'both-reject', 'empty-shape']) {
+    for (const kind of ['parity', 'known-diff', 'smlib-reject', 'occt-reject', 'both-reject', 'empty-shape']) {
       expect(confusion[kind] ?? 0, `语料缺少结果类别 ${kind}`).toBeGreaterThan(0)
     }
+    // 静默无效果（noop）是已清零缺陷：语料里不允许再出现。
+    expect(confusion.noop ?? 0, '仍存在双引擎静默无效果（noop）的输入').toBe(0)
   }, 600_000)
 
   it('chamferWidthRegime 边界：≤半边长 safe / 半边长~最小边 above-half / >最小边 above-min', () => {

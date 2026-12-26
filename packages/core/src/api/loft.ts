@@ -42,7 +42,8 @@ export interface LoftOptions {
   endPoint?: readonly [number, number, number] | { x: number; y: number; z: number }
   /**
    * 首尾相接的闭合放样（无端盖）。至少 3 个截面；首截面会再追加到末尾，
-   * 先放样为壳，再缝合、固化成实体。**occt-only**（brepkit/smlib 的 `loftShell` 显式失败）。
+   * 先放样为壳，再缝合、固化成实体。**occt / smlib 支持**（smlib 适配器提供
+   * `loftShell` + 单壳直通 `sew`；brepkit 无 `loftShell`，显式失败）。
    */
   closed?: boolean
   /** 输出 I_LOFT_INPUT 截面诊断（截面数/顶点/边/绕向/是否线性排列）。 */

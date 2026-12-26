@@ -50,7 +50,7 @@ export type PartialInputFeatures = ChamferFeatures | LoftFeatures
  * 双引擎对同一输入的预期结果类别（= `partial-classifier.test.ts` 的观测类别）：
  * - parity：双引擎成功且体积/面积/质心/包围盒/面边数在容差内一致
  * - known-diff：双引擎成功但存在已登记的几何差异（partial 语义）
- * - noop：双引擎成功但几何与输入完全相同（静默无效果，已知缺陷）
+ * - noop：双引擎成功但几何与输入完全相同（静默无效果；已知缺陷类别，保留检测能力，当前应为 0 例）
  * - smlib-reject：OCCT 成功、smlib 明确拒绝（smlib 能力缺口）
  * - occt-reject：OCCT 拒绝、smlib 仍返回几何（smlib 预检缺口）
  * - both-reject：双引擎都拒绝（稳定错误或参数非法）
@@ -67,6 +67,15 @@ export type PartialExpectedOutcome =
 
 /**
  * 依据输入特征预测双引擎结果类别。
+ *
+ * 2026-12-25 P2-2 遗留缺陷修复后的口径：
+ * - chamfer `twoDistances` / `distanceAngle`：OCCT 走 `chamferDistAngle`（selector / Selection /
+ *   EdgeTopoRef 三种边形态都生效）；smlib 无 `chamferDistAngle` 内核入口 → 显式
+ *   `E_CHAMFER_NO_PER_EDGE` 拒绝（宽度越界档位两引擎都拒绝）；
+ * - loft 反向绕向：smlib 适配器对齐截面绕向 + 环起点后与 OCCT 同体积 → parity；
+ * - loft 顶点数不一致：smlib 适配器显式校验拒绝 → 双引擎都拒绝（both-reject）；
+ * - loft 闭合 ≥3 截面：smlib 适配器提供 `loftShell`/`sew`（开口蒙皮 + 单壳直通）→ parity。
+ *
  * @param features - partial op 的输入特征。
  * @returns 预测的结果类别。
  */
@@ -74,10 +83,10 @@ export function classifyPartialInput(features: PartialInputFeatures): PartialExp
   if (features.op === 'chamfer') {
     // 空/非法选择：参数校验层直接拒（两引擎同错）。
     if (features.edgeSpan === 'invalid') return 'both-reject'
-    // twoDistances：当前实现静默返回原几何（双引擎同，已知缺陷，见 §27）。
-    if (features.type === 'twoDistances') return 'noop'
-    // distanceAngle：smlib 无 chamferDistAngle，OCCT 对整盒边集也拒（无合适边）。
-    if (features.type === 'distanceAngle') return 'both-reject'
+    // twoDistances / distanceAngle：OCCT 成功；smlib 无 chamferDistAngle → E_CHAMFER_NO_PER_EDGE。
+    if (features.type === 'twoDistances' || features.type === 'distanceAngle') {
+      return features.widthRegime === 'safe' ? 'smlib-reject' : 'both-reject'
+    }
     if (features.widthRegime === 'above-min') return 'both-reject'
     if (features.edgeSpan === 'subset') {
       // smlib 仅支持全边集合；子集在宽度可行时被 E_CHAMFER_NO_PER_EDGE 拒绝。
@@ -88,12 +97,11 @@ export function classifyPartialInput(features: PartialInputFeatures): PartialExp
   }
 
   if (features.sectionCount < 2) return 'empty-shape'
+  if (!features.vertexCountsMatch) return 'both-reject'
   if (features.closed) {
-    return features.sectionCount < 3 ? 'both-reject' : 'smlib-reject'
+    return features.sectionCount < 3 ? 'both-reject' : 'parity'
   }
-  if (!features.vertexCountsMatch) return 'occt-reject'
   if (!features.parallelDistinctPlanes) return 'both-reject'
-  if (features.reversedWinding === true) return 'known-diff'
   return 'parity'
 }
 

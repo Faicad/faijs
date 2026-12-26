@@ -15,7 +15,7 @@
  */
 import { smlibRuntime } from './smlibModule'
 import { initSmlibWasm, resetSmlibWasm, type SmlibKernel } from './smlibWasm'
-import type { BrepEngineApi } from '../brep/engine/primitives'
+import type { BrepEngineApi, OcctBrepEngineApi } from '../brep/engine/primitives'
 import { toDegrees } from '../units'
 import { BREP_HASH_BOUND } from '../brep/engine/types'
 import type {
@@ -269,8 +269,11 @@ function mergeStepEntities(parts: string[]): string {
 /**
  * smlib 原语集合（BrepEngineApi 对象字面量）。初始化共享内核单例
  * （initSmlibWasm 幂等）。
+ *
+ * 除 BrepEngineApi 外还提供 `loftShell`（开口蒙皮壳 = `k.loft(cap=false)`，闭合 loft /
+ * `as:'surface'` 用）与 `sew`（单壳直通，闭合 loft 的缝合步）。
  */
-export type SmlibPrimitives = BrepEngineApi
+export type SmlibPrimitives = BrepEngineApi & Pick<OcctBrepEngineApi, 'loftShell' | 'sew'>
 
 let primitivesSingleton: SmlibPrimitives | null = null
 let rawKernelSingleton: SmlibKernel | null = null
@@ -523,6 +526,153 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     return curve as unknown as BrepHandle
   }
 
+  /**
+   * 截面曲线环的 Newell 法向（按参数采样成闭合点列，扣除质心）。
+   * 绕向对齐用：相邻截面法向点积 < 0 即认为绕向相反。
+   */
+  const loopNormal = (curves: readonly number[]): [number, number, number] => {
+    const pts: Array<[number, number, number]> = []
+    for (const c of curves) {
+      const [first, last] = k.curveParameters(c as never)
+      const segments = 4
+      for (let i = 0; i < segments; i++) {
+        const t = first + ((last - first) * i) / segments
+        const p = k.curvePointAtParam(c as never, t)
+        pts.push([p[0]!, p[1]!, p[2]!])
+      }
+    }
+    if (pts.length < 3) return [0, 0, 0]
+    const n = pts.length
+    let cx = 0, cy = 0, cz = 0
+    for (const p of pts) { cx += p[0]; cy += p[1]; cz += p[2] }
+    cx /= n; cy /= n; cz /= n
+    let nx = 0, ny = 0, nz = 0
+    for (let i = 0; i < n; i++) {
+      const a = pts[i]!, b = pts[(i + 1) % n]!
+      const ax = a[0] - cx, ay = a[1] - cy, az = a[2] - cz
+      const bx = b[0] - cx, by = b[1] - cy, bz = b[2] - cz
+      nx += ay * bz - az * by
+      ny += az * bx - ax * bz
+      nz += ax * by - ay * bx
+    }
+    return [nx, ny, nz]
+  }
+
+  /** 反向重建一条非闭环曲线（直线/圆弧精确重建，其余用反向插值近似）；闭环曲线原样返回。 */
+  const reverseLoftCurve = (c: number): number => {
+    const type = k.curveType(c as never)
+    const [first, last] = k.curveParameters(c as never)
+    if (k.curveIsClosed(c as never)) return c
+    const p0 = k.curvePointAtParam(c as never, first)
+    const p1 = k.curvePointAtParam(c as never, last)
+    if (type === 0) {
+      return track(k.makeLineSegment(p1, p0)) as unknown as number
+    }
+    const tmid = first + (last - first) * 0.5
+    const pm = k.curvePointAtParam(c as never, tmid)
+    if (type === 1) {
+      // 圆弧：三点反向重建，几何精确。
+      return threePointArc(
+        { x: p1[0], y: p1[1], z: p1[2] },
+        { x: pm[0], y: pm[1], z: pm[2] },
+        { x: p0[0], y: p0[1], z: p0[2] },
+      ) as unknown as number
+    }
+    const samples = 12
+    const pts: BrepVec3[] = []
+    for (let i = samples; i >= 0; i--) {
+      const t = first + ((last - first) * i) / samples
+      const p = k.curvePointAtParam(c as never, t)
+      pts.push({ x: p[0]!, y: p[1]!, z: p[2]! })
+    }
+    return track(k.curveInterpPoints(pts.map(asArray))) as unknown as number
+  }
+
+  /**
+   * smlib 放样蒙皮（`loft` / `loftShell` 共用）：
+   * - 各截面曲线数必须一致（不一致显式报错，与 OCCT 平面直纹路径同口径，不静默出扭曲几何）；
+   * - 相邻截面绕向（Newell 法向）相反时把该截面反向重建，避免蒙皮扭曲（体积错）；
+   * - `cap=true` 封两端盖得实体，`cap=false` 得开口蒙皮壳。
+   */
+  const loftSkin = (sections: BrepHandle[], ruled: boolean, cap: boolean): BrepHandle => {
+    if (sections.length < 2) throw new Error('[smlib-kernel] loft: need >= 2 sections')
+    const loops: number[][] = []
+    for (const s of sections) {
+      const curves = wireHandles.get(s as unknown as number)
+      if (!curves || curves.length === 0) throw new Error('[smlib-kernel] loft: section is not a makeWire handle')
+      loops.push(curves)
+    }
+    const expected = loops[0]!.length
+    for (let i = 1; i < loops.length; i++) {
+      if (loops[i]!.length !== expected) {
+        throw new Error(
+          `[smlib-kernel] loft: section curve counts differ (${expected} vs ${loops[i]!.length}); ` +
+            'smlib loft requires every section to have the same number of curves — resample the sections or use the OCCT engine',
+        )
+      }
+    }
+    /** 环上各曲线的起点（顶点序列）。 */
+    const ringStartPoints = (curves: readonly number[]): Array<[number, number, number]> =>
+      curves.map((c) => {
+        const [first] = k.curveParameters(c as never)
+        const p = k.curvePointAtParam(c as never, first)
+        return [p[0]!, p[1]!, p[2]!]
+      })
+    /** 把当前环循环移位到与前一环顶点距离平方和最小的起点（同 OCCT alignRingPair 的移位口径）。 */
+    const rotateRingToPrev = (prevCurves: readonly number[], curCurves: number[]): number[] => {
+      const n = curCurves.length
+      if (n <= 1) return curCurves
+      const prevPts = ringStartPoints(prevCurves)
+      const curPts = ringStartPoints(curCurves)
+      let bestShift = 0
+      let bestCost = Infinity
+      for (let shift = 0; shift < n; shift++) {
+        let cost = 0
+        for (let i = 0; i < n; i++) {
+          const a = prevPts[i]!
+          const b = curPts[(i + shift) % n]!
+          const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2]
+          cost += dx * dx + dy * dy + dz * dz
+        }
+        if (cost < bestCost - 1e-12) {
+          bestCost = cost
+          bestShift = shift
+        }
+      }
+      if (bestShift === 0) return curCurves
+      return [...curCurves.slice(bestShift), ...curCurves.slice(0, bestShift)]
+    }
+    const aligned: number[][] = [loops[0]!]
+    let prevNormal = loopNormal(loops[0]!)
+    for (let i = 1; i < loops.length; i++) {
+      const n = loopNormal(loops[i]!)
+      const dotN = n[0] * prevNormal[0] + n[1] * prevNormal[1] + n[2] * prevNormal[2]
+      // 闭合 loft 的末截面是首截面的副本：绕向以首截面为准，不再翻转/移位。
+      const isSeamCopy = cap === false && i === loops.length - 1 && loops.length >= 3
+      let cur = loops[i]!
+      let curNormal = n
+      if (!isSeamCopy && dotN < 0) {
+        cur = cur.slice().reverse().map(reverseLoftCurve)
+        curNormal = [-n[0], -n[1], -n[2]]
+      }
+      if (!isSeamCopy) cur = rotateRingToPrev(aligned[i - 1]!, cur)
+      aligned.push(cur)
+      prevNormal = curNormal
+    }
+    const allCurves: number[] = []
+    const counts: number[] = []
+    for (const curves of aligned) {
+      counts.push(curves.length)
+      allCurves.push(...curves)
+    }
+    // 蒙皮次数不能超过"截面数 − 1"：n 个截面最多 n−1 次插值。faijs 的 loft 默认
+    // ruled=false（要求 smooth），但两个截面时三次插值无解，内核直接
+    // `SmApiCreateSkinPrimitive failed`。这里按截面数收敛次数 —— 不是精度让步，
+    // 是插值自由度的硬约束（OCCT 的 ThruSections 对两截面同样是线性）。
+    const degree = ruled ? 1 : Math.min(3, sections.length - 1)
+    return track(k.loft(counts, allCurves as never, degree, cap)) as unknown as BrepHandle
+  }
+
   const primitives: SmlibPrimitives = {
     // ── 生命周期 ──
     release(_shape: BrepHandle): void {
@@ -710,21 +860,18 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
       ) as unknown as BrepHandle
     },
     loft(sections: BrepHandle[], ruled: boolean, _endPoint?: BrepVec3): BrepHandle {
-      if (sections.length < 2) throw new Error('[smlib-kernel] loft: need >= 2 sections')
-      const allCurves: number[] = []
-      const counts: number[] = []
-      for (const s of sections) {
-        const curves = wireHandles.get(s as unknown as number)
-        if (!curves || curves.length === 0) throw new Error('[smlib-kernel] loft: section is not a makeWire handle')
-        counts.push(curves.length)
-        allCurves.push(...curves)
-      }
-      // 蒙皮次数不能超过"截面数 − 1"：n 个截面最多 n−1 次插值。faijs 的 loft 默认
-      // ruled=false（要求 smooth），但两个截面时三次插值无解，内核直接
-      // `SmApiCreateSkinPrimitive failed`。这里按截面数收敛次数 —— 不是精度让步，
-      // 是插值自由度的硬约束（OCCT 的 ThruSections 对两截面同样是线性）。
-      const degree = ruled ? 1 : Math.min(3, sections.length - 1)
-      return track(k.loft(counts, allCurves as never, degree, true)) as unknown as BrepHandle
+      return loftSkin(sections, ruled, true)
+    },
+    loftShell(sections: BrepHandle[], ruled: boolean): BrepHandle {
+      return loftSkin(sections, ruled, false)
+    },
+    sew(shapes: BrepHandle[], _tolerance?: number): BrepHandle {
+      // smlib 的 loft 蒙皮本身已是缝合好的壳：单壳缝合即直通。
+      // 多形状缝合（面片拼壳）smlib 没有对应入口 —— 显式拒绝，不静默返回第一个。
+      if (shapes.length === 1) return shapes[0]!
+      throw new Error(
+        `[smlib-kernel] sew: smlib only supports sewing a single lofted shell (got ${shapes.length} shapes); use the OCCT engine`,
+      )
     },
     shell(solid: BrepHandle, facesToRemove: BrepHandle[], thickness: number, _tolerance: number): BrepHandle {
       const n = solid as unknown as number
