@@ -1451,6 +1451,179 @@ export function reconcileRoleTableByGeom(
   }
 }
 
+/**
+ * 给一个「全新构造」的结果实体建 role 表：每个面都是 `gen:<prefix>:<i>`（P2-3）。
+ *
+ * 适用：没有可继承的输入面血统的构造 op（thicken / draftPrism / roof / 线框挤出等）——
+ * 所有结果面都是本次语句新造的。与 `assignRoles` 的语义命名互补：语义名优先的
+ * 基本体走 `assignRoles`，无语义词汇的构造面走本函数（生成面词汇）。
+ *
+ * 每个面同时落内核 hash 与几何键：naming 行（按 hash 反查）与选择器路径
+ * （hash 精确 / 几何键跨内核兜底）都能命中。退化面没有几何键，只落 hash。
+ *
+ * @param kernel - the BREP kernel.
+ * @param resultSolid - the freshly constructed solid.
+ * @param outOrigin - the origin key that owns the new faces (statement id).
+ * @param rolePrefix - the generated role-name prefix (`gen:thicken` / `gen:roof` / …).
+ * @returns a role table keyed by `outOrigin` with `gen:<prefix>:<i>` for every face.
+ */
+export function constructRoleTable(
+  kernel: BrepEngineApi,
+  resultSolid: BrepHandle,
+  outOrigin: string,
+  rolePrefix: string,
+): ReadonlyMap<unknown, unknown> {
+  const resultFaces = grabFaces(kernel, resultSolid)
+  try {
+    const resultHashes = getFaceHashes(kernel, resultSolid)
+    const resultObs = resultFaces.map((f) => observeFaceGeom(kernel, f))
+    const resultKeys = assignFaceGeomKeys(resultObs)
+    const gen = new Map<string, unknown>()
+    for (let i = 0; i < resultFaces.length; i++) {
+      const geomKey = resultKeys[i]
+      gen.set(
+        `${rolePrefix}:${i}`,
+        roleEntry(
+          resultHashes[i] !== undefined ? [resultHashes[i]!] : [],
+          geomKey === undefined ? [] : [geomKey],
+        ),
+      )
+    }
+    const result = new Map<unknown, unknown>()
+    if (gen.size > 0) result.set(outOrigin, gen)
+    return result
+  } finally {
+    releaseFaces(kernel, resultFaces)
+  }
+}
+
+/**
+ * 多输入版 `reconcileRoleTableByGeom`，**保留结果面 hash**（P2-3）。
+ *
+ * 与 `reconcileRoleTableByGeom` 的差别：
+ * - 接受多个输入实体（如 pocket = 基体 + 刀体；drill = 基体 + 钻头），各输入面几何键
+ *   按各自的整组面计算——保证与输入 role 表里存的键（出生时按该实体整组算的）同口径；
+ * - 认领到的旧角色与全部新造面都写入**结果面 hash**（naming 行按 hash 反查 role，
+ *   只带几何键的表在 naming 上仍是 `role=null`）；每个面同时带几何键，选择器两条路都通；
+ * - 新造面统一挂 `outOrigin` 的 `gen:<prefix>:<i>`（i 按结果面序连续编号，退化面也算位）；
+ *   `rolePrefix` 传 `gen:<op>`。
+ *
+ * 匹配规则与单输入版一致（一对一）：① 原样幸存（几何键逐字相同）；② 改型幸存
+ * （同族同向 + 解析面 surfId 精确 / 非解析面锚点 ≤ 10 µm）；③ 其余面为新造。
+ *
+ * @param kernel - the BREP kernel.
+ * @param inputSolids - pre-op solids (survivors are matched against their faces).
+ * @param inputTable - the inputs' merged role table (multi-origin allowed).
+ * @param resultSolid - the post-op solid.
+ * @param outOrigin - the origin key that owns newly created faces (statement id).
+ * @param rolePrefix - the generated role-name prefix for created faces (`gen:drill` / …).
+ * @returns a role table whose entries carry result-side hashes + geom keys.
+ */
+export function stampRoleTableByGeom(
+  kernel: BrepEngineApi,
+  inputSolids: readonly BrepHandle[],
+  inputTable: ReadonlyMap<unknown, unknown>,
+  resultSolid: BrepHandle,
+  outOrigin: string,
+  rolePrefix: string,
+): ReadonlyMap<unknown, unknown> {
+  const inputFaceGroups = inputSolids.map((s) => grabFaces(kernel, s))
+  const inputFaces = inputFaceGroups.flat()
+  const resultFaces = grabFaces(kernel, resultSolid)
+  try {
+    const inputObs: ReturnType<typeof observeFaceGeom>[] = []
+    const inputKeys: (string | undefined)[] = []
+    for (const group of inputFaceGroups) {
+      const obs = group.map((f) => observeFaceGeom(kernel, f))
+      const keys = assignFaceGeomKeys(obs)
+      inputObs.push(...obs)
+      inputKeys.push(...keys)
+    }
+    const resultObs = resultFaces.map((f) => observeFaceGeom(kernel, f))
+    const resultKeys = assignFaceGeomKeys(resultObs)
+    const resultHashes = getFaceHashes(kernel, resultSolid)
+
+    const keyOwner = new Map<string, { origin: unknown; role: string }>()
+    for (const [origin, roles] of inputTable) {
+      for (const [role, value] of roles as ReadonlyMap<string, unknown>) {
+        for (const key of roleGeomKeysOf(value)) {
+          if (!keyOwner.has(key)) keyOwner.set(key, { origin, role })
+        }
+      }
+    }
+
+    const claimed = new Map<number, { origin: unknown; role: string }>()
+    // 1. 原样幸存：几何键逐字相同。
+    for (let i = 0; i < resultKeys.length; i++) {
+      const key = resultKeys[i]
+      if (key === undefined) continue
+      const owner = keyOwner.get(key)
+      if (owner) claimed.set(i, owner)
+    }
+    // 2. 改型幸存：同族同向 + surfId 精确 / 锚点近，一对一。
+    const usedInputKeys = new Set<string>()
+    for (const owner of claimed.values()) {
+      for (const [key, o] of keyOwner) {
+        if (o === owner) usedInputKeys.add(key)
+      }
+    }
+    for (let i = 0; i < resultKeys.length; i++) {
+      const key = resultKeys[i]
+      if (key === undefined || claimed.has(i)) continue
+      const best = nearestReshapedInput(resultObs[i]!, inputObs, inputKeys, usedInputKeys)
+      if (best === undefined) continue
+      const owner = keyOwner.get(best.key)
+      if (!owner) continue
+      claimed.set(i, owner)
+      usedInputKeys.add(best.key)
+    }
+
+    // 3. 重建表：认领到的旧角色保留（换结果侧 hash + 几何键）。
+    const entriesByOwner = new Map<string, Array<{ hash?: number; key?: string }>>()
+    for (const [i, owner] of claimed) {
+      const slot = `${String(owner.origin)}\u0000${owner.role}`
+      const list = entriesByOwner.get(slot)
+      const item = { hash: resultHashes[i], key: resultKeys[i] }
+      if (list) list.push(item)
+      else entriesByOwner.set(slot, [item])
+    }
+    const result = new Map<unknown, unknown>()
+    for (const [origin, roles] of inputTable) {
+      const sub = new Map<string, unknown>()
+      for (const [role] of roles as ReadonlyMap<string, unknown>) {
+        const items = entriesByOwner.get(`${String(origin)}\u0000${role}`)
+        if (items === undefined || items.length === 0) continue
+        sub.set(
+          role,
+          roleEntry(
+            items.flatMap((it) => (it.hash === undefined ? [] : [it.hash])),
+            items.flatMap((it) => (it.key === undefined ? [] : [it.key])),
+          ),
+        )
+      }
+      if (sub.size > 0) result.set(origin, sub)
+    }
+    // 4. 新造面：没人认领的结果面 → outOrigin 的 `gen:<prefix>:<i>`（含退化面：只落 hash）。
+    const gen = new Map<string, unknown>()
+    let gi = 0
+    for (let i = 0; i < resultFaces.length; i++) {
+      if (claimed.has(i)) continue
+      const hash = resultHashes[i]
+      const key = resultKeys[i]
+      gen.set(
+        `${rolePrefix}:${gi}`,
+        roleEntry(hash === undefined ? [] : [hash], key === undefined ? [] : [key]),
+      )
+      gi++
+    }
+    if (gen.size > 0) result.set(outOrigin, gen)
+    return result
+  } finally {
+    releaseFaces(kernel, inputFaces)
+    releaseFaces(kernel, resultFaces)
+  }
+}
+
 /** 改型幸存的锚点容差（mm）：10 µm。仅对 surfId 不可解析（`?`）的面兜底。 */
 const RESHAPE_ANCHOR_TOL = 1e-2
 

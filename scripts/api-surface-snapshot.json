@@ -239,6 +239,7 @@
       "./api/internal/plane-normal-hint",
       "./api/internal/profile-wire",
       "./api/internal/replica-role-table",
+      "./api/internal/result-roles",
       "./api/internal/result-unwrap",
       "./api/internal/section-placement",
       "./api/internal/selector-attach",
@@ -337,7 +338,7 @@
     ]
   },
   "missingSources": [],
-  "subpathCount": 328,
+  "subpathCount": 329,
   "subpaths": {
     ".": {
       "valueExports": [
@@ -4201,7 +4202,7 @@
         },
         "exportStepFromSolids": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined) => ArrayBuffer"
+          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; } | undefined) => ArrayBuffer"
         },
         "exportStepFromSolidsHighLevel": {
           "kind": "value",
@@ -11772,6 +11773,7 @@
     },
     "./api/feature-repair": {
       "valueExports": [
+        "SEW_FACE_LIMIT",
         "defeature",
         "removeHolesFromFace",
         "reverseShape",
@@ -11784,6 +11786,10 @@
         "UnifySameDomainOptions"
       ],
       "signatures": {
+        "SEW_FACE_LIMIT": {
+          "kind": "value",
+          "sig": "val: 10000"
+        },
         "SewParams": {
           "kind": "type",
           "sig": "interface {tolerance?: number | undefined}"
@@ -16181,6 +16187,34 @@
         "buildReplicaRoleTable": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, input: Shape, resultSolid: BrepHandle, replicas: ReplicaTransform[], outStmt: string) => RoleTable"
+        }
+      }
+    },
+    "./api/internal/result-roles": {
+      "valueExports": [
+        "roleTableForConstruct",
+        "stampResultRolesFromShapes",
+        "withResultRoles"
+      ],
+      "typeExports": [
+        "ResultRoleMode"
+      ],
+      "signatures": {
+        "ResultRoleMode": {
+          "kind": "type",
+          "sig": "type = \"construct\" | \"identity\" | \"reconcile\""
+        },
+        "roleTableForConstruct": {
+          "kind": "value",
+          "sig": "fn: (kernel: BrepEngineApi, resultSolid: BrepHandle, op: string, outOrigin: string) => RoleTable"
+        },
+        "stampResultRolesFromShapes": {
+          "kind": "value",
+          "sig": "fn: (op: string, shapes: readonly Shape[], resultSolid: BrepHandle, outOrigin: string) => RoleTable"
+        },
+        "withResultRoles": {
+          "kind": "value",
+          "sig": "fn: <F>(op: string, impl: F, mode: ResultRoleMode) => F"
         }
       }
     },
@@ -21228,7 +21262,7 @@
         },
         "exportStepFromSolids": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined) => ArrayBuffer"
+          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; } | undefined) => ArrayBuffer"
         }
       }
     },
@@ -21282,6 +21316,7 @@
         "booleanWithRoleTable",
         "chamferWithRoleTable",
         "closedShellWithRoleTable",
+        "constructRoleTable",
         "cutWithHistoryBrep",
         "decodeDeleted",
         "decodeEvolution",
@@ -21303,6 +21338,7 @@
         "shellWithHashEvolution",
         "shellWithRoleTable",
         "splitHashEvolutionByOrigin",
+        "stampRoleTableByGeom",
         "translateWithHashEvolution"
       ],
       "typeExports": [
@@ -21338,6 +21374,10 @@
         "closedShellWithRoleTable": {
           "kind": "value",
           "sig": "fn: (kernel: BrepEngineApi, solid: BrepHandle, thickness: number, tolerance: number, inputRoleTable: ReadonlyMap<unknown, unknown>, outStmt: string, joinType?: OcctJoinName, outward?: boolean) => { result: BrepHandle; faceEvolution: FaceEvolution; roleTable: ReadonlyMap<unknown, unknown>; }"
+        },
+        "constructRoleTable": {
+          "kind": "value",
+          "sig": "fn: (kernel: BrepEngineApi, resultSolid: BrepHandle, outOrigin: string, rolePrefix: string) => ReadonlyMap<unknown, unknown>"
         },
         "cutWithHistoryBrep": {
           "kind": "value",
@@ -21422,6 +21462,10 @@
         "splitHashEvolutionByOrigin": {
           "kind": "value",
           "sig": "fn: (evo: BrepEvolutionData, hashesA: readonly number[], hashesB: readonly number[]) => { a: HashEvolution; b: HashEvolution; }"
+        },
+        "stampRoleTableByGeom": {
+          "kind": "value",
+          "sig": "fn: (kernel: BrepEngineApi, inputSolids: readonly BrepHandle[], inputTable: ReadonlyMap<unknown, unknown>, resultSolid: BrepHandle, outOrigin: string, rolePrefix: string) => ReadonlyMap<unknown, unknown>"
         },
         "translateWithHashEvolution": {
           "kind": "value",
@@ -25311,7 +25355,7 @@
         },
         "exportStepFromSolids": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined) => ArrayBuffer"
+          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; } | undefined) => ArrayBuffer"
         },
         "exportStepFromSolidsHighLevel": {
           "kind": "value",
@@ -27167,7 +27211,7 @@
         },
         "RuntimeConcurrentError": {
           "kind": "value+type",
-          "sig": "class ctor((holderId: number, rejectedId: number, entry: string) => RuntimeConcurrentError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (holderId: number, rejectedId: number, entry: string) => RuntimeConcurrentError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_RUNTIME_CONCURRENT\"; entry: string; holderId: number; message: string; name: string; rejectedId: number; stack?: string | undefined} ; decl: RuntimeConcurrentError"
+          "sig": "class ctor((holderId: number, rejectedId: number, entry: string) => RuntimeConcurrentError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (holderId: number, rejectedId: number, entry: string) => RuntimeConcurrentError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_RUNTIME_CONCURRENT\"; entry: string; hint: \"同一个进程内不要并发执行多个 CadRuntime：串行调用 execute/append/update，或让每个 runtime 在独立进程/worker 中运行。\"; holderId: number; message: string; name: string; rejectedId: number; stack?: string | undefined} ; decl: RuntimeConcurrentError"
         },
         "TopologySource": {
           "kind": "type",
@@ -34112,7 +34156,7 @@
         },
         "exportStepFromSolids": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined) => ArrayBuffer"
+          "sig": "fn: (kernel: BrepEngineApi, entries: StepExportEntry[], fileMeta?: FileMeta | undefined, opts?: { unit?: import(\"../../units\").UnitName; } | undefined) => ArrayBuffer"
         },
         "exportStepFromSolidsHighLevel": {
           "kind": "value",
@@ -36450,7 +36494,7 @@
         },
         "BrepUnsupportedError": {
           "kind": "value+type",
-          "sig": "class ctor((message: string, stmt?: ExecutionAnchor | undefined) => BrepUnsupportedError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, stmt?: ExecutionAnchor | undefined) => BrepUnsupportedError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; message: string; name: string; stack?: string | undefined; stmt?: ExecutionAnchor | undefined} ; decl: BrepUnsupportedError"
+          "sig": "class ctor((message: string, stmt?: ExecutionAnchor | undefined, hint?: string | undefined) => BrepUnsupportedError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, stmt?: ExecutionAnchor | undefined, hint?: string | undefined) => BrepUnsupportedError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; hint?: string | undefined; message: string; name: string; stack?: string | undefined; stmt?: ExecutionAnchor | undefined} ; decl: BrepUnsupportedError"
         },
         "CONTRACT_VERSION": {
           "kind": "value",
@@ -36474,7 +36518,7 @@
         },
         "HostUnsupportedError": {
           "kind": "value+type",
-          "sig": "class ctor((message: string, stmt?: ExecutionAnchor | undefined) => HostUnsupportedError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, stmt?: ExecutionAnchor | undefined) => HostUnsupportedError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_HOST_UNSUPPORTED\"; message: string; name: string; stack?: string | undefined; stmt?: ExecutionAnchor | undefined} ; decl: HostUnsupportedError"
+          "sig": "class ctor((message: string, stmt?: ExecutionAnchor | undefined, hint?: string | undefined) => HostUnsupportedError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, stmt?: ExecutionAnchor | undefined, hint?: string | undefined) => HostUnsupportedError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; code: \"E_HOST_UNSUPPORTED\"; hint?: string | undefined; message: string; name: string; stack?: string | undefined; stmt?: ExecutionAnchor | undefined} ; decl: HostUnsupportedError"
         },
         "KeepSink": {
           "kind": "type",
@@ -36903,7 +36947,7 @@
         },
         "BrepUnsupportedError": {
           "kind": "value+type",
-          "sig": "class ctor((message: string, stmt?: ExecutionAnchor | undefined) => BrepUnsupportedError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, stmt?: ExecutionAnchor | undefined) => BrepUnsupportedError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; message: string; name: string; stack?: string | undefined; stmt?: ExecutionAnchor | undefined} ; decl: BrepUnsupportedError"
+          "sig": "class ctor((message: string, stmt?: ExecutionAnchor | undefined, hint?: string | undefined) => BrepUnsupportedError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (message: string, stmt?: ExecutionAnchor | undefined, hint?: string | undefined) => BrepUnsupportedError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{cause?: unknown; hint?: string | undefined; message: string; name: string; stack?: string | undefined; stmt?: ExecutionAnchor | undefined} ; decl: BrepUnsupportedError"
         },
         "CONTRACT_VERSION": {
           "kind": "value",

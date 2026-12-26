@@ -90,18 +90,31 @@ function renderBrepOp(entry: ArgSpecEntry): string {
   const pmiRemapLit = entry.pmiRemap ? `, pmiRemap: ${entry.pmiRemap}` : ''
 
   const ownName = `__own_${exportName}`
+  // P2-3：按 naming 血统给裸句柄投影补 roleTable（identity / kernel→reconcile / construct）。
+  // 已有 roleTable 的实现原样通过；unmodeled / subdivide / replicate 不包（无角色词汇）。
+  const wrapMode = roleWrapMode(entry)
+  const brepExpr = wrapMode ? `withResultRoles('${entry.name}', ${ownName}, '${wrapMode}')` : ownName
   return [
     `/**`,
     ` * ${entry.name} — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。`,
     ` * ${entry.args ?? ''}`,
-    ` * 桥接：defineOp({ brep: ${ownName} })——core 直连 occt 引擎，`,
+    ` * 桥接：defineOp({ brep: ${brepExpr} })——core 直连 occt 引擎，`,
     ` * 参数归一在自有实现内部完成（api/brep-operations/）。`,
     ` */`,
     `export const ${entry.name} = defineOp({`,
-    `  brep: ${ownName},`,
+    `  brep: ${brepExpr},`,
     `  name: '${entry.name}'${namingLit}${enginesLit}${outputsLit}${schemaLit}${slotMapLit}${argNamesLit}${paramDimsLit}${retDimLit}${pmiRemapLit},`,
     `})`,
   ].join('\n')
+}
+
+/** naming 血统 → 结果角色表补齐方式（null = 不包 `withResultRoles`）。 */
+function roleWrapMode(entry: ArgSpecEntry): 'identity' | 'reconcile' | 'construct' | undefined {
+  const kind = entry.naming?.kind
+  if (kind === 'identity') return 'identity'
+  if (kind === 'kernel') return 'reconcile'
+  if (kind === 'construct') return 'construct'
+  return undefined
 }
 
 /**
@@ -181,6 +194,9 @@ function renderImports(entries: ArgSpecEntry[]): string[] {
   const lines: string[] = []
   if (hasBrep) {
     lines.push(`import { defineOp } from '../../define-op'`)
+    if (entries.some((e) => e.kind === 'brep-op' && roleWrapMode(e) !== undefined)) {
+      lines.push(`import { withResultRoles } from '../internal/result-roles'`)
+    }
   }
   if (hasQuery) {
     lines.push(`import { brepOf } from '../../shape'`)

@@ -8,6 +8,7 @@
  * 互不为超集——禁止用本文件的名字反推脚本面能力。
  */
 import { defineOp } from '../../define-op'
+import { withResultRoles } from '../internal/result-roles'
 import { brepOf } from '../../shape'
 import { getBrepApi } from '../../brep/handle-bridge'
 import type { BrepHandle } from '../../brep/engine/types'
@@ -35,12 +36,12 @@ import { fixSelfIntersectionBrep as __own_fixSelfIntersectionBrep } from '../bre
 /**
  * torus — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * (majorRadius: number, minorRadius: number, options?: TorusOptions)
- * 桥接：defineOp({ brep: __own_torusBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('torus', __own_torusBrep, 'construct') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const torus = defineOp({
-  brep: __own_torusBrep,
-  name: 'torus', naming: {"kind":"unmodeled","reason":"construct vocabulary pending Phase 3"}, argNames: ["majorRadius","minorRadius","options"], paramDims: {},
+  brep: withResultRoles('torus', __own_torusBrep, 'construct'),
+  name: 'torus', naming: {"kind":"construct","newFaces":{"via":"explicit","vocab":[{"kind":"semantic","name":"surface"}]}}, argNames: ["majorRadius","minorRadius","options"], paramDims: {},
 })
 
 /**
@@ -59,88 +60,88 @@ export function getBounds(shape: Shape): { xmin: number; ymin: number; zmin: num
 /**
  * ellipsoid — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * ellipsoid(rx: number, ry: number, rz: number, options?: EllipsoidOptions): Shape
- * 桥接：defineOp({ brep: __own_ellipsoidBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('ellipsoid', __own_ellipsoidBrep, 'construct') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const ellipsoid = defineOp({
-  brep: __own_ellipsoidBrep,
-  name: 'ellipsoid', naming: {"kind":"unmodeled","reason":"construct vocabulary pending Phase 3"}, argNames: ["rx","ry","rz","options"], paramDims: {},
+  brep: withResultRoles('ellipsoid', __own_ellipsoidBrep, 'construct'),
+  name: 'ellipsoid', naming: {"kind":"construct","newFaces":{"via":"explicit","vocab":[{"kind":"semantic","name":"surface"}]}}, argNames: ["rx","ry","rz","options"], paramDims: {},
 })
 
 /**
  * rotate — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * rotate(shape: Shape, angle: number, options?: { at?, axis? }): Shape
- * 桥接：defineOp({ brep: __own_rotateBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('rotate', __own_rotateBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const rotate = defineOp({
-  brep: __own_rotateBrep,
+  brep: withResultRoles('rotate', __own_rotateBrep, 'reconcile'),
   name: 'rotate', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, argNames: ["shape","angle","options"], paramDims: {"angle":"angle"}, pmiRemap: rotatePmiRemap,
 })
 
 /**
  * mirror — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * mirror(shape: Shape, options?: MirrorOptions): Shape
- * 桥接：defineOp({ brep: __own_mirrorBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('mirror', __own_mirrorBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const mirror = defineOp({
-  brep: __own_mirrorBrep,
+  brep: withResultRoles('mirror', __own_mirrorBrep, 'reconcile'),
   name: 'mirror', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, argNames: ["shape","options"], paramDims: {},
 })
 
 /**
  * clone — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * clone(shape: Shape): Shape
- * 桥接：defineOp({ brep: __own_cloneBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('clone', __own_cloneBrep, 'identity') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const clone = defineOp({
-  brep: __own_cloneBrep,
+  brep: withResultRoles('clone', __own_cloneBrep, 'identity'),
   name: 'clone', naming: {"kind":"identity"}, argNames: ["shape"], paramDims: {},
 })
 
 /**
  * applyMatrix — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * applyMatrix(shape: Shape, matrix: unknown): Shape
- * 桥接：defineOp({ brep: __own_applyMatrixBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('applyMatrix', __own_applyMatrixBrep, 'identity') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const applyMatrix = defineOp({
-  brep: __own_applyMatrixBrep,
+  brep: withResultRoles('applyMatrix', __own_applyMatrixBrep, 'identity'),
   name: 'applyMatrix', naming: {"kind":"identity"}, argNames: ["shape","matrix"], paramDims: {}, pmiRemap: applyMatrixPmiRemap,
 })
 
 /**
  * locate — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * locate(shape: Shape, placement: unknown): Shape
- * 桥接：defineOp({ brep: __own_locateBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('locate', __own_locateBrep, 'identity') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const locate = defineOp({
-  brep: __own_locateBrep,
+  brep: withResultRoles('locate', __own_locateBrep, 'identity'),
   name: 'locate', naming: {"kind":"identity"}, engines: ["occt"], argNames: ["shape","placement"], paramDims: {},
 })
 
 /**
  * section — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * section(shape: Shape, plane: PlaneInput): Shape
- * 桥接：defineOp({ brep: __own_sectionBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('section', __own_sectionBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const section = defineOp({
-  brep: __own_sectionBrep,
+  brep: withResultRoles('section', __own_sectionBrep, 'reconcile'),
   name: 'section', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, argNames: ["shape","plane"], paramDims: {},
 })
 
 /**
  * childShapes — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * childShapes(shape: Shape, cumOri?: boolean, cumLoc?: boolean): Shape[]
- * 桥接：defineOp({ brep: __own_childShapesBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('childShapes', __own_childShapesBrep, 'identity') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const childShapes = defineOp({
-  brep: __own_childShapesBrep,
+  brep: withResultRoles('childShapes', __own_childShapesBrep, 'identity'),
   name: 'childShapes', naming: {"kind":"identity"}, engines: ["occt"], argNames: ["shape","cumOri","cumLoc"], paramDims: {},
 })
 
@@ -158,44 +159,44 @@ export const split = defineOp({
 /**
  * shell — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * shell(shape: Shape, faces?: Shape[], thickness: number): Shape
- * 桥接：defineOp({ brep: __own_shellBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('shell', __own_shellBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const shell = defineOp({
-  brep: __own_shellBrep,
+  brep: withResultRoles('shell', __own_shellBrep, 'reconcile'),
   name: 'shell', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape","faces","thickness"], paramDims: {},
 })
 
 /**
  * offset — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * offset(shape: Shape, distance: number | { distance: number, tolerance?: number, joinType?: "arc" | "intersection" }, options?: { tolerance?: number, joinType?: "arc" | "intersection" }): Shape
- * 桥接：defineOp({ brep: __own_offsetBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('offset', __own_offsetBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const offset = defineOp({
-  brep: __own_offsetBrep,
+  brep: withResultRoles('offset', __own_offsetBrep, 'reconcile'),
   name: 'offset', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape","distance","options"], paramDims: {},
 })
 
 /**
  * heal — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * heal(shape: Shape, options?: { tolerance?: number }): Shape
- * 桥接：defineOp({ brep: __own_healBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('heal', __own_healBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const heal = defineOp({
-  brep: __own_healBrep,
+  brep: withResultRoles('heal', __own_healBrep, 'reconcile'),
   name: 'heal', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape","options"], paramDims: {},
 })
 
 /**
  * simplify — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * simplify(shape: Shape): Shape
- * 桥接：defineOp({ brep: __own_simplifyBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('simplify', __own_simplifyBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const simplify = defineOp({
-  brep: __own_simplifyBrep,
+  brep: withResultRoles('simplify', __own_simplifyBrep, 'reconcile'),
   name: 'simplify', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape"], paramDims: {},
 })
 
@@ -230,43 +231,43 @@ export function isSameShape(a: Shape, b: Shape): boolean {
 /**
  * autoHeal — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * autoHeal(shape: Shape, options?: AutoHealOptions): { shape: Shape, report }
- * 桥接：defineOp({ brep: __own_autoHealBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('autoHeal', __own_autoHealBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const autoHeal = defineOp({
-  brep: __own_autoHealBrep,
+  brep: withResultRoles('autoHeal', __own_autoHealBrep, 'reconcile'),
   name: 'autoHeal', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], outputs: ["shape"], argNames: ["shape","options"], paramDims: {},
 })
 
 /**
  * fixShape — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * fixShape(shape: Shape): Shape
- * 桥接：defineOp({ brep: __own_fixShapeBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('fixShape', __own_fixShapeBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const fixShape = defineOp({
-  brep: __own_fixShapeBrep,
+  brep: withResultRoles('fixShape', __own_fixShapeBrep, 'reconcile'),
   name: 'fixShape', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, argNames: ["shape"], paramDims: {},
 })
 
 /**
  * healSolid — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * healSolid(solid: Shape, options?: { tolerance?: number }): Shape
- * 桥接：defineOp({ brep: __own_healSolidBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('healSolid', __own_healSolidBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const healSolid = defineOp({
-  brep: __own_healSolidBrep,
+  brep: withResultRoles('healSolid', __own_healSolidBrep, 'reconcile'),
   name: 'healSolid', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, argNames: ["solid","options"], paramDims: {},
 })
 
 /**
  * fixSelfIntersection — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * fixSelfIntersection(shape: Shape): Shape
- * 桥接：defineOp({ brep: __own_fixSelfIntersectionBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('fixSelfIntersection', __own_fixSelfIntersectionBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const fixSelfIntersection = defineOp({
-  brep: __own_fixSelfIntersectionBrep,
+  brep: withResultRoles('fixSelfIntersection', __own_fixSelfIntersectionBrep, 'reconcile'),
   name: 'fixSelfIntersection', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["shape"], paramDims: {},
 })

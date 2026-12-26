@@ -8,6 +8,7 @@
  * 互不为超集——禁止用本文件的名字反推脚本面能力。
  */
 import { defineOp } from '../../define-op'
+import { withResultRoles } from '../internal/result-roles'
 import { extrudeBrep as __own_extrudeBrep } from '../brep-operations/sweepFns'
 import { revolveBrep as __own_revolveBrep } from '../brep-operations/sweepFns'
 import { sweepBrep as __own_sweepBrep } from '../brep-operations/sweepFns'
@@ -28,55 +29,55 @@ import { convexHullBrep as __own_convexHullBrep } from '../brep-operations/hullF
 /**
  * extrude — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * extrude(face: Shape, height: number|Vec3) → Shape｜extrude(face: Shape, params: { length? | upTo, normal?, mode?, baseFeature?, offset? }) → Shape
- * 桥接：defineOp({ brep: __own_extrudeBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('extrude', __own_extrudeBrep, 'construct') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const extrude = defineOp({
-  brep: __own_extrudeBrep,
+  brep: withResultRoles('extrude', __own_extrudeBrep, 'construct'),
   name: 'extrude', naming: {"kind":"construct","newFaces":{"via":"explicit","vocab":[{"kind":"semantic","name":"top"},{"kind":"semantic","name":"bottom"}]}}, engines: ["occt","smlib"], argNames: ["face","height"], paramDims: {},
 })
 
 /**
  * revolve — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * revolve(face: Shape, options?: RevolveOptions): Shape
- * 桥接：defineOp({ brep: __own_revolveBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('revolve', __own_revolveBrep, 'construct') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const revolve = defineOp({
-  brep: __own_revolveBrep,
+  brep: withResultRoles('revolve', __own_revolveBrep, 'construct'),
   name: 'revolve', naming: {"kind":"construct","newFaces":{"via":"explicit","vocab":[{"kind":"semantic","name":"top"},{"kind":"semantic","name":"bottom"},{"kind":"wall","index":0}]}}, engines: ["occt","smlib"], argNames: ["face","options"], paramDims: {},
 })
 
 /**
  * sweep — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * sweep(wire: Shape, spine: Shape, config?: SweepOptions, shellMode?: boolean): Shape
- * 桥接：defineOp({ brep: __own_sweepBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('sweep', __own_sweepBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const sweep = defineOp({
-  brep: __own_sweepBrep,
+  brep: withResultRoles('sweep', __own_sweepBrep, 'reconcile'),
   name: 'sweep', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["wire","spine","config","shellMode"], paramDims: {},
 })
 
 /**
  * complexExtrude — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * complexExtrude(wire: Shape, center: Vec3, normal: Vec3, profile?: ExtrusionProfile): Shape
- * 桥接：defineOp({ brep: __own_complexExtrudeBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('complexExtrude', __own_complexExtrudeBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const complexExtrude = defineOp({
-  brep: __own_complexExtrudeBrep,
+  brep: withResultRoles('complexExtrude', __own_complexExtrudeBrep, 'reconcile'),
   name: 'complexExtrude', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["wire","center","normal","profile"], paramDims: {},
 })
 
 /**
  * twistExtrude — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * twistExtrude(wire: Shape, angleRad: number, center: Vec3, normal: Vec3): Shape
- * 桥接：defineOp({ brep: __own_twistExtrudeBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('twistExtrude', __own_twistExtrudeBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const twistExtrude = defineOp({
-  brep: __own_twistExtrudeBrep,
+  brep: withResultRoles('twistExtrude', __own_twistExtrudeBrep, 'reconcile'),
   name: 'twistExtrude', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["wire","angleRad","center","normal"], paramDims: {"angleRad":"angle"},
 })
 
@@ -116,44 +117,44 @@ export const gridPattern = defineOp({
 /**
  * roof — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * roof(wire: Shape, options?: RoofOptions): Shape
- * 桥接：defineOp({ brep: __own_roofBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('roof', __own_roofBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const roof = defineOp({
-  brep: __own_roofBrep,
+  brep: withResultRoles('roof', __own_roofBrep, 'reconcile'),
   name: 'roof', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["wire","options"], paramDims: {},
 })
 
 /**
  * drill — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * drill(shape: Shape, options: DrillOptions): Shape
- * 桥接：defineOp({ brep: __own_drillBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('drill', __own_drillBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const drill = defineOp({
-  brep: __own_drillBrep,
+  brep: withResultRoles('drill', __own_drillBrep, 'reconcile'),
   name: 'drill', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, argNames: ["shape","options"], paramDims: {},
 })
 
 /**
  * pocket — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * pocket(shape: Shape, options: PocketOptions): Shape
- * 桥接：defineOp({ brep: __own_pocketBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('pocket', __own_pocketBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const pocket = defineOp({
-  brep: __own_pocketBrep,
+  brep: withResultRoles('pocket', __own_pocketBrep, 'reconcile'),
   name: 'pocket', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, argNames: ["shape","options"], paramDims: {},
 })
 
 /**
  * boss — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * boss(shape: Shape, options: BossOptions): Shape
- * 桥接：defineOp({ brep: __own_bossBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('boss', __own_bossBrep, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const boss = defineOp({
-  brep: __own_bossBrep,
+  brep: withResultRoles('boss', __own_bossBrep, 'reconcile'),
   name: 'boss', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, argNames: ["shape","options"], paramDims: {},
 })
 
@@ -182,11 +183,11 @@ export const rectangularPattern = defineOp({
 /**
  * thread — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * thread(options: ThreadOptions): Shape
- * 桥接：defineOp({ brep: __own_threadBrepOp })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('thread', __own_threadBrepOp, 'reconcile') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const thread = defineOp({
-  brep: __own_threadBrepOp,
+  brep: withResultRoles('thread', __own_threadBrepOp, 'reconcile'),
   name: 'thread', naming: {"kind":"kernel","newFaces":{"via":"byAdjacency"}}, engines: ["occt"], argNames: ["options"], paramDims: {},
 })
 

@@ -55,6 +55,7 @@ import {
 } from '../internal/boolean-recover'
 import { OpError } from '../internal/result-unwrap'
 import { normalizeBooleanOpInputs } from '../internal/option-normalize'
+import { stampResultRolesFromShapes } from '../internal/result-roles'
 
 /** 内核口径的布尔算子（内部规范化后只剩这三个；映射到 occt-wasm 的 `BooleanOp` 枚举值）。 */
 export type BooleanKind = 'fuse' | 'cut' | 'common'
@@ -403,9 +404,14 @@ function runBooleanOpOnce(shapes: Shape[], kind: BooleanKind, options?: BooleanO
         evolutionSource = undefined
       }
     }
+    // P2-3：booleanOp 的扁平 hash 列表解不出 输入面→结果面 历史，按几何对账补角色表
+    // （幸存面继承原语义 role，布尔新面挂 gen:boolean:<i>），ownership 不清空既有 role。
+    const outStmt = String(getCurrentStmt()?.id ?? 'boolean')
+    const roleTable = stampResultRolesFromShapes('boolean', shapes, handle, outStmt)
     return fromBrep(solidToShape(getOcctBrepApi(), handle), {
       solid: handle,
       ...(evolutionSource !== undefined ? { evolutionSource } : {}),
+      roleTable,
     })
   } finally {
     for (const h of owned) {

@@ -920,7 +920,10 @@ export class DirectExecutor {
     const slot = getSlot(value)
     if (slot?.solid !== undefined) this.setSolidHook?.(name, slot.solid as BrepHandle, value as Shape)
     if (slot?.faceEvolution) this.setFaceEvolutionHook?.(name, slot.faceEvolution)
-    const table = runtimeLineage.tableOfPart(name)
+    // part 键优先；多产物成员（`r.positive`）与普通赋值（`let part = r.positive`）
+    // 的 part 键从未登记过，回落到 Shape 出生表（fromBrep 挂的对象键）——否则
+    // splitByPlane 两半的 naming 行全是 role=null（P2-3）。
+    const table = runtimeLineage.tableOfPart(name) ?? runtimeLineage.tableOfShape(value)
     if (table) this.setRoleTableHook?.(name, table)
   }
 

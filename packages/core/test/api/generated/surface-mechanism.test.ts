@@ -86,8 +86,11 @@ const manifest = readFileSync(fileURLToPath(new URL('../../../src/api/generated/
           expect(artifact, `${m}:${e.name}`).toMatch(new RegExp(`export type \\{ ${esc} \\} from '`))
         } else if (e.kind === 'brep-op') {
           // §5.4：brep-op 条目 defineOp 直连 core 自有实现（api/brep-operations/）。
+          // P2-3：带角色血统的条目可由 `withResultRoles('<op>', __own_<op>Brep, '<mode>')` 包一层补 roleTable。
           expect(artifact, `${m}:${e.name}`).toMatch(new RegExp(`export const ${esc} = defineOp\\(`))
-          expect(artifact, `${m}:${e.name}`).toMatch(new RegExp(`brep: __own_${esc}Brep`))
+          expect(artifact, `${m}:${e.name}`).toMatch(
+            new RegExp(`brep: (withResultRoles\\('${esc}', )?__own_${esc}Brep`),
+          )
         } else if (e.kind === 'query') {
           expect(artifact, `${m}:${e.name}`).toMatch(new RegExp(`export function ${esc}\\(`))
         } else if (e.kind === 'faijs') {

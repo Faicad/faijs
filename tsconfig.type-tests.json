@@ -415,6 +415,9 @@
       "@faicad/faijs/api/internal/replica-role-table": [
         "./packages/core/src/api/internal/replica-role-table.ts"
       ],
+      "@faicad/faijs/api/internal/result-roles": [
+        "./packages/core/src/api/internal/result-roles.ts"
+      ],
       "@faicad/faijs/api/internal/result-unwrap": [
         "./packages/core/src/api/internal/result-unwrap.ts"
       ],

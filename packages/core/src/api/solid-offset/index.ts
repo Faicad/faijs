@@ -33,6 +33,8 @@ import type { Provenance } from '../../topology/naming/lineage'
 import { getOcctKernel } from '../../occt-kernel/occtKernel'
 import { toDegrees } from '../../units'
 import { FaijsError, faijsError } from '../faijs-error'
+import { getCurrentStmt } from '../../runtime-state'
+import { roleTableForConstruct } from '../internal/result-roles'
 
 type Vec3 = [number, number, number]
 
@@ -66,10 +68,14 @@ function draftPrismBrep(base: Shape, direction: Vec3, angleRad: number): Shape {
     throw faijsError('E_DRAFTPRISM_BAD_ANGLE', 'angleRad must be a finite number (radians)', { hint: 'draftPrism 的 angleRad 必须为有限弧度值：请传入数字角度（弧度制，度用 DEGREE(x)）。' })
   }
   const bh = handleOf(base, 'draftPrism', 'base shape')
+  const kernel = getBrepApi()
   const handle = getOcctKernel().draftPrism(
     bh as never, direction[0], direction[1], direction[2], toDegrees(angleRad),
   ) as unknown as BrepHandle
-  return fromBrep(solidToShape(getBrepApi(), handle), { solid: handle })
+  // P2-3：拔模挤出体每个面都是本次语句新造的（输入是平面基底）→ gen:draftPrism:<i>。
+  const origin = String(getCurrentStmt()?.id ?? 'draftPrism')
+  const roleTable = roleTableForConstruct(kernel, handle, 'draftPrism', origin)
+  return fromBrep(solidToShape(kernel, handle), { solid: handle, roleTable })
 }
 
 /**

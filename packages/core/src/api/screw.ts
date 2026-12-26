@@ -20,6 +20,8 @@ import type { Provenance } from '../topology/naming/lineage'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import { FaijsError } from './faijs-error'
+import { getCurrentStmt } from '../runtime-state'
+import { roleTableForConstruct } from './internal/result-roles'
 
 /** BREP 路径：threadBrep + fuse 构造精确螺纹螺钉 + 三角化 + fromBrep 登记。 */
 async function screwBrep(params: Record<string, unknown>): Promise<Shape> {
@@ -91,7 +93,9 @@ async function screwBrep(params: Record<string, unknown>): Promise<Shape> {
     result = fused
   }
 
-  return fromBrep(solidToShape(kernel, result), { solid: result })
+  const origin = String(getCurrentStmt()?.id ?? 'screw')
+  const roleTable = roleTableForConstruct(kernel, result, 'screw', origin)
+  return fromBrep(solidToShape(kernel, result), { solid: result, roleTable })
 }
 
 /**
@@ -237,7 +241,7 @@ export const screw = defineOp({
   },
   // 平台 op（D11）：螺纹 loft 是 occt-only（threadFns.ts，D3）→ engines 声明。
   engines: ['occt'],
-  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [] } } as Provenance,
+  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'lateral' }] } } as Provenance,
 
   paramDims: { specIdx: 'plain', length: 'length', pitchCustom: 'length', nRad: 'plain' },
 })

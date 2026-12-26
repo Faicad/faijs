@@ -4355,7 +4355,7 @@ BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**�
 | `edgeOn` | 未建模 | —（不造新面） | edge mapped onto a host surface has no source-derived face role vocabulary |
 | `ellipseArc` | 未建模 | —（不造新面） | 1D ellipse arc has no face role vocabulary |
 | `ellipseEdge` | 未建模 | —（不造新面） | 1D ellipse has no face role vocabulary |
-| `ellipsoid` | 未建模 | —（不造新面） | construct vocabulary pending Phase 3 |
+| `ellipsoid` | 构造语义 | `surface` |  |
 | `extrude` | 构造语义 | `top`、`bottom`、`wall:0` |  |
 | `faceFromWire` | 未建模 | —（不造新面） | no source-derived face role vocabulary |
 | `faceOn` | 未建模 | —（不造新面） | face built from planar boundary UVs has no source-derived face role vocabulary |
@@ -4387,7 +4387,7 @@ BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**�
 | `locate` | 1:1 恒等 | —（不造新面） | 1:1，第 i 面 → 第 i 面（零声明） |
 | `loft` | 未建模 | —（不造新面） | lofted-body face vocabulary not defined |
 | `loftAdvanced` | 未建模 | —（不造新面） | lofted-body face vocabulary not defined |
-| `makeBaseBox` | 未建模 | —（不造新面） | construct vocabulary pending Phase 3 |
+| `makeBaseBox` | 构造语义 | `top`、`bottom`、`front`、`back`、`left`、`right` |  |
 | `makeSolid` | 未建模 | —（不造新面） | solid promoted from an arbitrary shell has no face role vocabulary |
 | `mirror` | 内核历史 | `gen:mirror:<i>` |  |
 | `mirrorJoin` | 复制 k 份 | —（不造新面） | replica[k]/<原 role> 由框架生成（k=0..1） |
@@ -4410,7 +4410,7 @@ BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**�
 | `roof` | 内核历史 | `gen:roof:<i>` |  |
 | `rotate` | 内核历史 | `gen:rotate:<i>` |  |
 | `scale` | 内核历史 | `gen:scale:<i>` |  |
-| `screw` | 构造语义 | —（不造新面） |  |
+| `screw` | 构造语义 | `top`、`bottom`、`lateral` |  |
 | `sectionByPlane` | 未建模 | —（不造新面） | section output (curves or a planar face) has no face role vocabulary |
 | `sew` | 内核历史 | `gen:sew:<i>` |  |
 | `sewAndSolidify` | 内核历史 | `gen:sewAndSolidify:<i>` |  |
@@ -4433,12 +4433,12 @@ BREP 链上每个面的身份 = `(StmtId, role)`。下表列出每个 op 对**�
 | `text` | 构造语义 | —（不造新面） |  |
 | `thicken` | 未建模 | —（不造新面） | thickened-body face vocabulary not defined |
 | `thread` | 内核历史 | `gen:thread:<i>` |  |
-| `torus` | 未建模 | —（不造新面） | construct vocabulary pending Phase 3 |
+| `torus` | 构造语义 | `surface` |  |
 | `translate` | 内核历史 | `gen:translate:<i>` |  |
 | `twistExtrude` | 内核历史 | `gen:twistExtrude:<i>` |  |
 | `unifySameDomain` | 内核历史 | `gen:unifySameDomain:<i>` |  |
 | `union` | 内核历史 | `gen:union:<i>` |  |
-| `wedge` | 未建模 | —（不造新面） | wedge face vocabulary pending Phase 3 |
+| `wedge` | 构造语义 | `bottom`、`top`、`left`、`right`、`front`、`back` |  |
 | `wire` | 未建模 | —（不造新面） | construct vocabulary pending Phase 3 |
 | `wireFromEdges` | 未建模 | —（不造新面） | construct vocabulary pending Phase 3 |
 | `wireOn` | 未建模 | —（不造新面） | wire mapped onto a host surface has no source-derived face role vocabulary |

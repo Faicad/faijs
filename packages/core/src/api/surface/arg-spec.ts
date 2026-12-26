@@ -181,7 +181,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     params: ['majorRadius', 'minorRadius', 'options'],
     formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'unmodeled', reason: 'construct vocabulary pending Phase 3' },
+    naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'surface' }] } },
   },
   {
     name: 'fuse',
@@ -2750,7 +2750,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     returnsResult: false,
     params: ['xLength', 'yLength', 'zLength'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'unmodeled', reason: 'construct vocabulary pending Phase 3' },
+    naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'front' }, { kind: 'semantic', name: 'back' }, { kind: 'semantic', name: 'left' }, { kind: 'semantic', name: 'right' }] } },
   },
 
   // 47 × skip（状态化草图/绘图 DSL 族）
@@ -3045,7 +3045,7 @@ export const ARG_SPEC: ArgSpecEntry[] = [
     reason: '纯数值整件构造（rx/ry/rz → ValidSolid），brep-op',
     params: ['rx', 'ry', 'rz', 'options'], formClass: 'A',
     scriptFace: true,
-    naming: { kind: 'unmodeled', reason: 'construct vocabulary pending Phase 3' },
+    naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'surface' }] } },
   },
   {
     name: 'addHoles', source: 'topology/primitiveFns.js#addHoles', kind: 'skip',

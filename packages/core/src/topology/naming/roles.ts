@@ -88,17 +88,46 @@ function sphereRole(surfaceType: string): RoleName | undefined {
 }
 
 /**
+ * wedge（三角楔体）：底板、左右端面（±X）与两片斜面（±Y 侧）。
+ *
+ * 斜面的外法向带 Z 分量也有 ±Y 分量（实测 angleDeg=30 → n=[0, ±0.707, 0.707]），
+ * 不能复用 `boxRoleFromNormal` 的 0.9 轴阈值：按 Z 轴分 top/bottom、X 轴分 left/right，
+ * 其余按 Y 分量符号分 front（-Y）/ back（+Y）。
+ *
+ * @param n - the outward normal of the face (unit length expected).
+ * @returns the wedge role, or undefined when the normal is not recognized.
+ */
+function wedgeRoleFromNormal(n: readonly [number, number, number]): RoleName | undefined {
+  if (n[2] < -AXIS_THRESHOLD) return semantic('bottom')
+  if (n[2] > AXIS_THRESHOLD) return semantic('top')
+  if (n[0] > AXIS_THRESHOLD) return semantic('right')
+  if (n[0] < -AXIS_THRESHOLD) return semantic('left')
+  if (n[1] > 0.3) return semantic('back')
+  if (n[1] < -0.3) return semantic('front')
+  return undefined
+}
+
+/**
  * 每基本体的语义命名器，按 opType 键控。
  *
  * Phase 1.12：输出从扁平串改为 **RoleName**（§4.2 R4：role 是结构化、封闭可枚举的
  * 联合，扁平串只是它的线格式）。词汇表（封闭）：box → top/bottom/front/back/left/right；
  * cylinder/cone → lateral/top/bottom；sphere → surface。
+ *
+ * P2-3 补齐（2026-12-26）：torus/ellipsoid → surface；makeBaseBox → box 六面；
+ * wedge → bottom/top/left/right/front/back；screw 按圆柱口径（cap → top/bottom，
+ * 其余 → lateral）。
  */
 const ROLE_ASSIGNERS: Record<string, (surfaceType: string, normal: readonly [number, number, number]) => RoleName | undefined> = {
   box: (_surfaceType, normal) => boxRoleFromNormal(normal),
+  makeBaseBox: (_surfaceType, normal) => boxRoleFromNormal(normal),
   cylinder: (surfaceType, normal) => cylinderRole(surfaceType, normal[2]),
   cone: (surfaceType, normal) => coneRole(surfaceType, normal[2]),
   sphere: (surfaceType, _normal) => sphereRole(surfaceType),
+  torus: (_surfaceType, _normal) => semantic('surface'),
+  ellipsoid: (_surfaceType, _normal) => semantic('surface'),
+  wedge: (_surfaceType, normal) => wedgeRoleFromNormal(normal),
+  screw: (surfaceType, normal) => cylinderRole(surfaceType, normal[2]),
 }
 
 /**

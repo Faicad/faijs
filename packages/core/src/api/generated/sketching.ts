@@ -8,15 +8,16 @@
  * 互不为超集——禁止用本文件的名字反推脚本面能力。
  */
 import { defineOp } from '../../define-op'
+import { withResultRoles } from '../internal/result-roles'
 import { makeBaseBoxBrep as __own_makeBaseBoxBrep } from '../brep-operations/primitiveFns'
 
 /**
  * makeBaseBox — core 自有实现（生成文件，禁手改；来源 api/surface/arg-spec.ts）。
  * (xLength: number, yLength: number, zLength: number) -> Shape3D
- * 桥接：defineOp({ brep: __own_makeBaseBoxBrep })——core 直连 occt 引擎，
+ * 桥接：defineOp({ brep: withResultRoles('makeBaseBox', __own_makeBaseBoxBrep, 'construct') })——core 直连 occt 引擎，
  * 参数归一在自有实现内部完成（api/brep-operations/）。
  */
 export const makeBaseBox = defineOp({
-  brep: __own_makeBaseBoxBrep,
-  name: 'makeBaseBox', naming: {"kind":"unmodeled","reason":"construct vocabulary pending Phase 3"}, argNames: ["xLength","yLength","zLength"], paramDims: {},
+  brep: withResultRoles('makeBaseBox', __own_makeBaseBoxBrep, 'construct'),
+  name: 'makeBaseBox', naming: {"kind":"construct","newFaces":{"via":"explicit","vocab":[{"kind":"semantic","name":"top"},{"kind":"semantic","name":"bottom"},{"kind":"semantic","name":"front"},{"kind":"semantic","name":"back"},{"kind":"semantic","name":"left"},{"kind":"semantic","name":"right"}]}}, argNames: ["xLength","yLength","zLength"], paramDims: {},
 })

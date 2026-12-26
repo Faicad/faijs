@@ -628,5 +628,5 @@ export const wedge = defineOp({
   // 位置参数第 3 位是默认弧度口径的角度槽（op 内键名 `angleRad`，显式失败于旧对象字段 `angle`）。
   slotMap: { keys: ['width', 'height', 'angleRad', 'length'] },
   paramDims: { width: 'length', height: 'length', angleRad: 'angle', angleDeg: 'angle', length: 'length' },
-  naming: { kind: 'unmodeled', reason: 'wedge face vocabulary pending Phase 3' } as Provenance,
+  naming: { kind: 'construct', newFaces: { via: 'explicit', vocab: [{ kind: 'semantic', name: 'bottom' }, { kind: 'semantic', name: 'top' }, { kind: 'semantic', name: 'left' }, { kind: 'semantic', name: 'right' }, { kind: 'semantic', name: 'front' }, { kind: 'semantic', name: 'back' }] } } as Provenance,
 })

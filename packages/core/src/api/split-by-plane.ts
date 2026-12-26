@@ -19,6 +19,8 @@ import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 import { normalizePlaneInput } from './internal/option-normalize'
 import { faijsError } from './faijs-error'
+import { getCurrentStmt } from '../runtime-state'
+import { stampResultRolesFromShapes } from './internal/result-roles'
 
 type Vec3 = [number, number, number]
 
@@ -53,9 +55,18 @@ function splitByPlaneBrep(input: Shape, params: SplitByPlaneParams): Record<stri
   const solid = brepOf(input) as BrepHandle | undefined
   if (solid === undefined) throw faijsError('E_SPLIT_BY_PLANE_NO_BREP', 'splitByPlane input is not BREP', { hint: 'splitByPlane 需要带 BREP 实体的形状：请传入 BREP 实体，而不是纯网格或空值。' })
   const halves = kernel.splitByPlane(solid, toVec3(plane.point), toVec3(plane.normal))
+  // P2-3：两半各自继承输入 survivors 的原语义 role（按几何对账），剖切新面挂
+  // gen:splitByPlane:<i>。两半各自带自己的表（对象键），由执行器登记到成员名。
+  const outStmt = String(getCurrentStmt()?.id ?? 'splitByPlane')
   return {
-    positive: fromBrep(solidToShape(kernel, halves.positive), { solid: halves.positive }),
-    negative: fromBrep(solidToShape(kernel, halves.negative), { solid: halves.negative }),
+    positive: fromBrep(solidToShape(kernel, halves.positive), {
+      solid: halves.positive,
+      roleTable: stampResultRolesFromShapes('splitByPlane', [input], halves.positive, outStmt),
+    }),
+    negative: fromBrep(solidToShape(kernel, halves.negative), {
+      solid: halves.negative,
+      roleTable: stampResultRolesFromShapes('splitByPlane', [input], halves.negative, outStmt),
+    }),
   }
 }
 

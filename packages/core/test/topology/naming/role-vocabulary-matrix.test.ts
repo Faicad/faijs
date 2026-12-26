@@ -21,10 +21,10 @@ import { faceRef } from '../../../src/api/face-ref'
 import { buildEdgeResolutionContext } from '../../../src/api/topo-resolve'
 import { getBrepApi } from '../../../src/brep/handle-bridge'
 import { formatRoleName, parseRoleName, resolveEdgeTopo, resolveFaceTopo, resolveVertexTopo } from '../../../src/topology/naming'
-import { getSlot } from '../../../src/shape'
+import { brepOf, getSlot, inputRoleTable } from '../../../src/shape'
 import { measureVolume } from '../../../src/api/generated/measurement'
 import type { Shape } from '../../../src/shape/types'
-import { closedShellWithRoleTable, shellWithRoleTable } from '../../../src/brep/face-evolution'
+import { closedShellWithRoleTable, constructRoleTable, shellWithRoleTable, stampRoleTableByGeom } from '../../../src/brep/face-evolution'
 
 function hostPorts(): HostPorts {
   return { events: { emit: () => undefined }, hostEnv: 'node' } as HostPorts
@@ -259,6 +259,175 @@ const CASES: MatrixCase[] = [
     `,
     part: 'out',
     requireRole: /^gen:shell:\d+$/,
+  },
+  // ── P2-3 收口：最后 19 个 role=null 主力 op ──
+  {
+    name: 'torus 曲面体',
+    script: `let out = cad.torus(20, 5)`,
+    part: 'out',
+    requireRole: /^surface$/,
+    allowNullEdges: 2,
+  },
+  {
+    name: 'ellipsoid 曲面体',
+    script: `let out = cad.ellipsoid(9, 6, 4)`,
+    part: 'out',
+    requireRole: /^surface$/,
+    allowNullEdges: 3,
+  },
+  {
+    name: 'wedge 楔体语义面',
+    script: `let out = cad.wedge({ width: 20, height: 10, angleDeg: 30, length: 15 })`,
+    part: 'out',
+    requireRole: /^(top|bottom|left|right|front|back)$/,
+  },
+  {
+    name: 'makeBaseBox 六向语义面',
+    script: `let out = cad.makeBaseBox(10, 20, 6)`,
+    part: 'out',
+    requireRole: /^(top|bottom|left|right|front|back)$/,
+  },
+  {
+    name: 'screw 光杆语义面',
+    script: `let out = cad.screw({ spec: 'M10', length: 20, thread: 'none', head: 'none' })`,
+    part: 'out',
+    requireRole: /^(lateral|top|bottom)$/,
+    allowNullEdges: 1,
+  },
+  {
+    name: 'boolean 通用布尔',
+    script: `
+      let a = cad.box(20, 10, 10)
+      let b = cad.box(10, 10, 10, { pnt: [10, 0, 0] })
+      let out = cad.boolean([a], [b], 'cut')
+    `,
+    part: 'out',
+    requireRole: /^gen:boolean:\d+$/,
+  },
+  {
+    name: 'roof 屋顶',
+    script: `
+      let w = cad.wire([[0,0,0],[10,0,0],[10,10,0],[0,10,0]], { closed: true })
+      let out = cad.roof(w)
+    `,
+    part: 'out',
+    requireRole: /^gen:roof:\d+$/,
+  },
+  {
+    name: 'twistExtrude 扭转挤出',
+    script: `
+      let w = cad.wire([[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]], { closed: true })
+      let out = cad.twistExtrude(w, DEGREE(90), [0,0,0], [0,0,25])
+    `,
+    part: 'out',
+    requireRole: /^gen:twistExtrude:\d+$/,
+  },
+  {
+    name: 'complexExtrude 复杂挤出',
+    script: `
+      let w = cad.wire([[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]], { closed: true })
+      let out = cad.complexExtrude(w, [0,0,0], [0,0,25])
+    `,
+    part: 'out',
+    requireRole: /^gen:complexExtrude:\d+$/,
+  },
+  {
+    name: 'draftPrism 拔模棱柱',
+    script: `
+      let part0 = cad.profile({ contours: [{"segments":[
+        {"kind":"line","x1":0,"y1":0,"x2":10,"y2":0},{"kind":"line","x1":10,"y1":0,"x2":10,"y2":10},
+        {"kind":"line","x1":10,"y1":10,"x2":0,"y2":10},{"kind":"line","x1":0,"y1":10,"x2":0,"y2":0}],"closed":true}] })
+      let out = cad.draftPrism(part0, [0, 0, 10], 0)
+    `,
+    part: 'out',
+    requireRole: /^gen:draftPrism:\d+$/,
+  },
+  {
+    name: 'thicken 加厚',
+    script: `
+      let f = cad.profile({ contours: [{"segments":[
+        {"kind":"line","x1":-10,"y1":-10,"x2":10,"y2":-10},{"kind":"line","x1":10,"y1":-10,"x2":10,"y2":10},
+        {"kind":"line","x1":10,"y1":10,"x2":-10,"y2":10},{"kind":"line","x1":-10,"y1":10,"x2":-10,"y2":-10}],"closed":true}] })
+      let out = cad.thicken(f, 2)
+    `,
+    part: 'out',
+    requireRole: /^gen:thicken:\d+$/,
+  },
+  {
+    name: 'drill 钻孔',
+    script: `
+      let a = cad.box(20, 15, 10)
+      let out = cad.drill(a, { at: [10, 7.5, 0], radius: 2, axis: [0,0,1], depth: 10 })
+    `,
+    part: 'out',
+    requireRole: /^gen:drill:\d+$/,
+    allowNullEdges: 1,
+  },
+  {
+    name: 'pocket 凹槽',
+    script: `
+      let b = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })
+      let w = cad.wire([[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]], { closed: true })
+      let out = cad.pocket(b, { profile: w, depth: 3 })
+    `,
+    part: 'out',
+    requireRole: /^gen:pocket:\d+$/,
+  },
+  {
+    name: 'boss 凸台',
+    script: `
+      let b = cad.box(20, 20, 10, { pnt: [-10, -10, -5] })
+      let w = cad.wire([[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]], { closed: true })
+      let out = cad.boss(b, { profile: w, height: 3 })
+    `,
+    part: 'out',
+    requireRole: /^gen:boss:\d+$/,
+  },
+  {
+    name: 'offset 外偏置',
+    script: `
+      let a = cad.box(10, 10, 10)
+      let out = cad.offset(a, 2)
+    `,
+    part: 'out',
+    requireRole: /^gen:offset:\d+$/,
+  },
+  {
+    name: 'alignTo 对齐',
+    script: `
+      let a = cad.box(8, 12, 10, { pnt: [1, 2, 3] })
+      let out = cad.alignTo(a, { x: ['min', 0], y: ['min', 0], z: ['min', 0] })
+    `,
+    part: 'out',
+    requireRole: /^(top|bottom|left|right|front|back)$/,
+  },
+  {
+    name: 'applyMatrix 齐次矩阵变换',
+    script: `
+      let a = cad.box(10, 10, 10)
+      let out = cad.applyMatrix(a, [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
+    `,
+    part: 'out',
+    requireRole: /^(top|bottom|left|right|front|back)$/,
+  },
+  {
+    name: 'clone 深拷贝',
+    script: `
+      let a = cad.box(10, 20, 30)
+      let out = cad.clone(a)
+    `,
+    part: 'out',
+    requireRole: /^(top|bottom|left|right|front|back)$/,
+  },
+  {
+    name: 'splitByPlane 正侧半体',
+    script: `
+      let a = cad.box(20, 10, 10)
+      let r = cad.splitByPlane(a, { origin: [10, 0, 0], direction: [1, 0, 0] })
+      let out = r.positive
+    `,
+    part: 'out',
+    requireRole: /^gen:splitByPlane:\d+$/,
   },
   ]
 
@@ -499,4 +668,35 @@ describe('P2-3 shell role-table helpers exported for API layer reuse', () => {
     expect(typeof closedShellWithRoleTable).toBe('function')
     expect(typeof shellWithRoleTable).toBe('function')
   })
+
+  it('constructRoleTable / stampRoleTableByGeom：每面一条 role（含 hash + 几何键）', async () => {
+    __resetEngineRegistriesForTests()
+    await registerOcctBrepEngine()
+    const runtime = new CadRuntime(hostPorts(), { cad: createApiNamespaceWithEditorOps() })
+    try {
+      const result = await runtime.execute(`let out = cad.box(10, 10, 10)`)
+      expect(result.failedAt?.message).toBeUndefined()
+      const shape = result.outputs.get(asPartName('out')) as unknown as Shape
+      const kernel = getBrepApi()!
+      const solid = brepOf(shape) as never
+      const inputTable = inputRoleTable(shape) as never
+
+      // 构造表：6 个面各一条 gen:box:<i>（同实体重命名，覆盖全部入参）。
+      const constructed = constructRoleTable(kernel, solid, 's99', 'gen:box')
+      expect(constructed.size).toBe(1)
+      const genRoles = constructed.get('s99') as ReadonlyMap<string, unknown>
+      expect(genRoles.size).toBe(6)
+      expect([...genRoles.keys()].every((k) => /^gen:box:\d+$/.test(k))).toBe(true)
+
+      // 对账表：同一实体做输入与结果 → 6 个语义 role 全部原样幸存，无新造面。
+      const stamped = stampRoleTableByGeom(kernel, [solid], inputTable, solid, 's99', 'gen:box')
+      const stampedRoles = new Set<string>()
+      for (const roles of stamped.values() as Iterable<ReadonlyMap<string, unknown>>) {
+        for (const role of roles.keys()) stampedRoles.add(role)
+      }
+      expect([...stampedRoles].sort()).toEqual(['back', 'bottom', 'front', 'left', 'right', 'top'])
+    } finally {
+      runtime.dispose()
+    }
+  }, 120_000)
 })

@@ -8,20 +8,16 @@
  * copyShape，调 kernel.copySolid），无 occt 特有 API，故移除引擎白名单；2026-10-08
  * 能力声明轴删除后它是纯中立 op（无任何收窄声明）。
  *
- * 命名契约探针结论（2026-09-26）：
- *   - identity provenance = 按 **ordinal（面枚举序号）1:1** 映射（第 i 面→第 i 面），
- *     不是按 hash。跨节点回走用序号键演化（identityEvolution：o→[o]）。
- *   - 但 cloneBrep 返回裸 handle，经 defineOp.wrapBrepOne → fromHandle 时**不传播
- *     roleTable / faceEvolution**（手写 placeBrep 才显式 propagateAllOrigins）。
- *     ⇒ clone 产物在**两个引擎上都是无名的**，edgeRef(clone, n) 干净抛
- *     E_TOPO_NOT_FOUND(nameless shape)。这是引擎中立的既有降级行为，不是 brepkit 缺口。
+ * 命名契约（P2-3 更新）：clone 走 identity provenance——按 ordinal（面枚举序号）
+ *   1:1 映射第 i 面→第 i 面。生成器 `withResultRoles(..., 'identity')` 把源 roleTable
+ *   沿 `identityHashEvolution` 推进到 clone 产物（面数不等时安全降级 `gen:clone:<i>`）。
+ *   ⇒ clone 产物在两引擎上都继承源的角色血统（与 place 的全传播同口径）。
  *
  * 本测试钉住三条不变量：
  *   (a) brepkit 三版本上 clone 返回有效几何，bbox/volume 与原 box 一致；
  *   (b) occt 上 clone 不回退（bbox/volume 仍正确）；
- *   (c) 降级语义：edgeRef(clone, n) 在所有引擎上都干净报 nameless shape（不崩溃、不
- *       静默选错面）——identity 命名不在裸 handle 投影上传播，与 place 的全传播区分。
- *
+ *   (c) clone 继承源角色：edgeRef(clone, 1) 在所有引擎上可解析、clone 的面命名
+ *       与源逐面一致（不崩溃、不静默退化成无名）。
  * Run: npx vitest run src/brep/engine/brepkit-clone-fix.test.ts
  */
 
@@ -33,6 +29,7 @@ import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import type { ExecutionResult } from '../../../src/cad-runtime/runtime'
 import { createApiNamespaceWithEditorOps, registerEditorExtensions } from '../../support/editor-ops'
 import { brepOf } from '../../../src/shape'
+import { asPartName } from '../../../src/identity'
 import type { Shape } from '../../../src/shape/types'
 import {
   loadBrepkitVersion,
@@ -140,24 +137,47 @@ describe('brepkit-clone-fix（clone 能力路由回归）', () => {
   )
 
   it(
-    '(c) 降级语义：edgeRef(clone, n) 在所有引擎上干净报 nameless shape（不崩溃）',
+    '(c) clone 继承源角色：edgeRef(clone, 1) 在所有引擎上可解析且面命名与源一致',
     async () => {
-      // identity 命名不在裸 handle 投影上传播（与手写 place 全传播区分）——
-      // clone 产物无名，edgeRef 必须结构化报错 E_TOPO_NOT_FOUND，绝不静默选错面。
+      // P2-3：clone 走 identity 血统（ordinal 1:1），源 roleTable 沿恒等演化推进到
+      // clone 产物——edgeRef 是带角色限定词的具名引用，必须可解析且不丢角色。
       const code = [
         'const b = cad.box(20, 20, 20, { pnt: [-10, -10, -10] })',
         'const c = cad.clone(b)',
         'const e = cad.edgeRef(c, 1)',
+        'const f = cad.fillet(c, { edges: [e], radius: 2 })',
       ].join('\n')
 
       for (const engine of ENGINES) {
         await engine.setup()
-        const { error } = await runCode(code)
-        expect(error, `edgeRef(clone) on ${engine.label} must fail gracefully`).toBeDefined()
+        const { result, error } = await runCode(code)
+        expect(error, `edgeRef(clone) on ${engine.label} should resolve via inherited roles`).toBeUndefined()
+        // edgeRef(clone, 1) 必须真的解析到 clone 的一条边（fillet 成功且体积变小）。
+        const filleted = await measureBBox(result, 'f')
+        expect(filleted.volume, `[${engine.label}] fillet via edgeRef(clone) volume`).toBeLessThan(8000)
+        expect(filleted.volume, `[${engine.label}] fillet via edgeRef(clone) keeps most volume`).toBeGreaterThan(7900)
+
+        // clone 的面角色继承源 box 的语义角色（sibling naming 行引用同一批 role），
+        // 只有 fillet 新造面挂 gen:fillet:<i>。
+        const srcNaming = result.naming?.get(asPartName('b'))
+        const filletNaming = result.naming?.get(asPartName('f'))
+        expect(filletNaming, `[${engine.label}] fillet naming`).toBeDefined()
+        const srcRoles = new Set(srcNaming!.faceNaming.map((r) => String(r.role)))
+        const filletRoles = filletNaming!.faceNaming.map((r) => String(r.role))
+        for (const r of filletRoles) {
+          expect(r, `[${engine.label}] fillet face role`).toBeTruthy()
+          // 继承面保留源语义 role；改型幸存面可能被内核映射回原面（无新 gen），
+          // 故只要求「语义 role 或生成面词汇」，不强制每引擎都出新 gen 面。
+          expect(
+            /^(top|bottom|left|right|front|back)$/.test(r) || r.startsWith('gen:'),
+            `[${engine.label}] role ${r} semantic or generated`,
+          ).toBe(true)
+        }
+        expect(filletRoles.filter((r) => srcRoles.has(r)).length, `[${engine.label}] inherited semantic faces`).toBeGreaterThanOrEqual(5)
         expect(
-          error,
-          `[${engine.label}] should be a structured nameless-shape TopoRefError, got: ${error}`,
-        ).toMatch(/E_TOPO_NOT_FOUND|nameless shape|no role table/)
+          [...srcRoles].every((r) => /^(top|bottom|left|right|front|back)$/.test(r)),
+          `[${engine.label}] box source roles semantic, got [${[...srcRoles].join(', ')}]`,
+        ).toBe(true)
       }
     },
     180000,
