@@ -28,7 +28,7 @@ import { brepOf, fromBrep, inputRoleTable, isShape } from '../../shape'
 import { solidToShape } from '../../brep/brep-ops'
 import { getBrepApi } from '../../brep/handle-bridge'
 import { getCurrentStmt } from '../../runtime-state'
-import { asStmtId } from '../../identity'
+import { asStmtId, type StmtId } from '../../identity'
 import { runtimeLineage } from '../../topology/naming/lineage'
 import type { RoleTable, RoleValue } from '../../topology/naming/types'
 import { geomKeysOf, hashesOf, makeRoleValue } from '../../topology/naming/types'
@@ -55,10 +55,10 @@ function collectShapes(args: readonly unknown[], out: Shape[]): void {
 function mergeInputTables(tables: readonly RoleTable[]): RoleTable | undefined {
   if (tables.length === 0) return undefined
   if (tables.length === 1) return tables[0]
-  const merged = new Map<string, Map<string, RoleValue>>()
+  const merged = new Map<StmtId, Map<string, RoleValue>>()
   for (const table of tables) {
     for (const [origin, roles] of table) {
-      const sub = merged.get(String(origin)) ?? new Map<string, RoleValue>()
+      const sub = merged.get(origin) ?? new Map<string, RoleValue>()
       for (const [role, value] of roles) {
         const prev = sub.get(role)
         sub.set(
@@ -71,12 +71,12 @@ function mergeInputTables(tables: readonly RoleTable[]): RoleTable | undefined {
             : makeRoleValue(hashesOf(value), geomKeysOf(value)),
         )
       }
-      merged.set(String(origin), sub)
+      merged.set(origin, sub)
     }
   }
-  const out = new Map<string, ReadonlyMap<string, RoleValue>>()
+  const out = new Map<StmtId, ReadonlyMap<string, RoleValue>>()
   for (const [origin, roles] of merged) out.set(origin, roles)
-  return out as unknown as RoleTable
+  return out
 }
 
 /**
@@ -174,7 +174,9 @@ export function roleTableForConstruct(
     if (hs.length > 0 && hs.every((h) => covered.has(h))) continue
     semantic.set(name, value)
   }
-  return new Map<string, ReadonlyMap<string, RoleValue>>([[outOrigin, semantic]]) as unknown as RoleTable
+  const table = new Map<StmtId, ReadonlyMap<string, RoleValue>>()
+  table.set(asStmtId(outOrigin), semantic)
+  return table
 }
 
 /**
@@ -285,5 +287,6 @@ export function withResultRoles<F extends (...args: never[]) => unknown>(
     }
     return decorate(raw)
   }
-  return wrapped as unknown as F
+  const wrappedBase: (...args: never[]) => unknown = wrapped
+  return wrappedBase as F
 }

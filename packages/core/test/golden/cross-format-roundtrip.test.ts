@@ -407,7 +407,7 @@ describe('P2-5 colors, placement and units', () => {
         },
       ])))
       const nodes1 = await importAssemblyFromStep(new TextEncoder().encode(step1).buffer as ArrayBuffer)
-      let leafHandles: { handle: BrepHandle; name: string }[] = []
+      const leafHandles: { handle: BrepHandle; name: string }[] = []
       const collect = (list: typeof nodes1): void => {
         for (const node of list) {
           if (node.isAssembly) collect(node.children)

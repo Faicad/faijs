@@ -79,7 +79,7 @@ function assertCheckWellFormed(src: string): void {
   try {
     res = runtime.check(src)
   } catch (e) {
-    throw new Error(`seed=${SEED} check() threw: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}\nsource=${JSON.stringify(src)}`)
+    throw new Error(`seed=${SEED} check() threw: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}\nsource=${JSON.stringify(src)}`, { cause: e })
   }
   const elapsed = performance.now() - started
   if (!(elapsed <= BUDGET_MS)) {

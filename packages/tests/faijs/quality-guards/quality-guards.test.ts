@@ -183,18 +183,25 @@ describe('check-quality-budgets.mjs — AST escape-hatch counting and monotonic 
     expect(b.compareBudgets({ bareThrowNewError: 8, asUnknownAsInSrc: 20 }, cap).improved).toHaveLength(1)
   })
 
-  it('compareApiCoverageBaselineBudgets rejects baseline expansion over caps', () => {
+  it('compareApiExemptionBudgets rejects exemption growth and zombie baselines', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'q-budget-test-'))
     try {
       fs.mkdirSync(path.join(tmp, 'packages/demo'), { recursive: true })
-      const blPath = path.join(tmp, 'packages/demo/api-coverage-baseline.json')
-      fs.writeFileSync(blPath, JSON.stringify({ l1Missing: ['a'], l2Missing: [{ name: 'x', missing: ['o1', 'o2'] }] }))
-      expect(b.compareApiCoverageBaselineBudgets(tmp, { demo: { l1: 1, l2Params: 2 } }).problems).toEqual([])
-      const over = b.compareApiCoverageBaselineBudgets(tmp, { demo: { l1: 0, l2Params: 2 } })
+      const exPath = path.join(tmp, 'packages/demo/api-coverage-exemptions.json')
+      const entries = [
+        { kind: 'l1', name: 'a' },
+        { kind: 'l2', name: 'x', param: 'o1' },
+        { kind: 'l2', name: 'x', param: 'o2' },
+      ]
+      fs.writeFileSync(exPath, JSON.stringify({ schemaVersion: 1, entries }))
+      expect(b.compareApiExemptionBudgets(tmp, { demo: { l1: 1, l2Params: 2 } }, ['demo']).problems).toEqual([])
+      const over = b.compareApiExemptionBudgets(tmp, { demo: { l1: 0, l2Params: 2 } }, ['demo'])
       expect(over.problems.some((p: string) => p.includes('L1'))).toBe(true)
-      fs.writeFileSync(blPath, JSON.stringify({ l1Missing: [], l2Missing: [{ missing: ['o1', 'o2', 'o3'] }] }))
-      const overL2 = b.compareApiCoverageBaselineBudgets(tmp, { demo: { l1: 0, l2Params: 2 } })
+      const overL2 = b.compareApiExemptionBudgets(tmp, { demo: { l1: 1, l2Params: 1 } }, ['demo'])
       expect(overL2.problems.some((p: string) => p.includes('L2'))).toBe(true)
+      fs.writeFileSync(path.join(tmp, 'packages/demo/api-coverage-baseline.json'), '{}')
+      const zombie = b.compareApiExemptionBudgets(tmp, { demo: { l1: 1, l2Params: 2 } }, ['demo'])
+      expect(zombie.problems.some((p: string) => p.includes('zombie'))).toBe(true)
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true })
     }
