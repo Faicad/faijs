@@ -566,7 +566,7 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     const p0 = k.curvePointAtParam(c as never, first)
     const p1 = k.curvePointAtParam(c as never, last)
     if (type === 0) {
-      return track(k.makeLineSegment(p1, p0)) as unknown as number
+      return track(k.makeLineSegment(p1, p0)) as never
     }
     const tmid = first + (last - first) * 0.5
     const pm = k.curvePointAtParam(c as never, tmid)
@@ -576,7 +576,7 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
         { x: p1[0], y: p1[1], z: p1[2] },
         { x: pm[0], y: pm[1], z: pm[2] },
         { x: p0[0], y: p0[1], z: p0[2] },
-      ) as unknown as number
+      ) as never
     }
     const samples = 12
     const pts: BrepVec3[] = []
@@ -598,7 +598,7 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     if (sections.length < 2) throw new Error('[smlib-kernel] loft: need >= 2 sections')
     const loops: number[][] = []
     for (const s of sections) {
-      const curves = wireHandles.get(s as unknown as number)
+      const curves = wireHandles.get(s as never)
       if (!curves || curves.length === 0) throw new Error('[smlib-kernel] loft: section is not a makeWire handle')
       loops.push(curves)
     }
@@ -670,7 +670,7 @@ export async function createSmlibPrimitives(): Promise<SmlibPrimitives> {
     // `SmApiCreateSkinPrimitive failed`。这里按截面数收敛次数 —— 不是精度让步，
     // 是插值自由度的硬约束（OCCT 的 ThruSections 对两截面同样是线性）。
     const degree = ruled ? 1 : Math.min(3, sections.length - 1)
-    return track(k.loft(counts, allCurves as never, degree, cap)) as unknown as BrepHandle
+    return track(k.loft(counts, allCurves as never, degree, cap)) as never
   }
 
   const primitives: SmlibPrimitives = {
