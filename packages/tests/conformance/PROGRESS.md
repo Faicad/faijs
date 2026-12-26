@@ -1,6 +1,6 @@
 # faijs core conformance 进度表
 
-- 生成时间: 2026-12-25T13:50:35.397Z
+- 生成时间: 2026-12-26T15:15:36.667Z
 - faijs 版本: 0.51.2
 - 运行器: `packages/tests/conformance/run-core.mjs`（occt-wasm BREP + manifold mesh ports + assetsDir + 默认字体）
 - 口径: 通过 = 用例执行成功（无 failedAt / 无抛出），负向语法用例 = 被拒绝且诊断码符合语言契约（`docs/language-design.md` §2）；**gap 只是暂时的、必须解决的待办，不是合法终态**
@@ -9,9 +9,9 @@
 
 | 集合 | 总数 | 已通过 | 失败 | 暂时 gap |
 | --- | --- | --- | --- | --- |
-| ops (204 API 最小案例) | 204 | 204 | 0 | 0 |
+| ops (204 API 最小案例) | 199 | 199 | 0 | 0 |
 | syntax (语法特性正/负向) | 88 | 87 | 1 | 0 |
-| 合计 | 292 | 291 | 1 | 0 |
+| 合计 | 287 | 286 | 1 | 0 |
 
 ## ops 失败 / 暂时 gap（0）
 
@@ -21,7 +21,7 @@
 
 | 用例 | 特性 | 期望 | 状态 | 诊断 |
 | --- | --- | --- | --- | --- |
-| syntax/pos-import-registered-namespace | top-level import of a registered namespace | 接受并执行 | 失败 | [box] INVALID_SHAPE_ID meshShape: Invalid shape ID: 10 |
+| syntax/pos-import-registered-namespace | top-level import of a registered namespace | 接受并执行 | 失败 | [box] E_INVALID_SHAPE_ID meshShape: Invalid shape ID: 10 |
 
 ## syntax 通过明细（87）
 
@@ -115,7 +115,7 @@
 | syntax/pos-unicode-identifier | 正向 | hand-written code may use any legal JS identifier | docs/language-design.md §2.6 |
 | syntax/pos-unit-constants-fold | 正向 | built-in unit constants MM / CM / INCH fold statically | docs/language-design.md §2.7 |
 
-## ops 通过明细（204）
+## ops 通过明细（199）
 
 | API | 用例 | 结果 |
 | --- | --- | --- |
@@ -172,7 +172,6 @@
 | sweepRaw | ops/sweepRaw | 通过 |
 | loft | ops/loft | 通过 |
 | loftAdvanced | ops/loftAdvanced | 通过 |
-| surface | ops/surface | 通过 |
 | offset2d | ops/offset2d | 通过 |
 | solidFromFaces | ops/solidFromFaces | 通过 |
 | halfSpace | ops/halfSpace | 通过 |
@@ -198,8 +197,6 @@
 | ellipseEdge | ops/ellipseEdge | 通过 |
 | ellipseArc | ops/ellipseArc | 通过 |
 | tangentArc | ops/tangentArc | 通过 |
-| approximatePoints | ops/approximatePoints | 通过 |
-| interpolateWithTangents | ops/interpolateWithTangents | 通过 |
 | curveDegreeElevate | ops/curveDegreeElevate | 通过 |
 | curveKnotInsert | ops/curveKnotInsert | 通过 |
 | curveKnotRemove | ops/curveKnotRemove | 通过 |

@@ -1,7 +1,7 @@
 /**
  * @vitest-environment node
  *
- * cad.surface — B 样条曲面（控制点阵 → 面），S3 平台 op（kernel: 'occt'）
+ * cad.interpolateSurface — B 样条曲面（控制点阵 → 面），S3 平台 op（kernel: 'occt'）
  *
  * 覆盖：
  * 1. occt 引擎：可达，产出面（三角载荷非空，bbox == 控制点阵包围盒）；
@@ -28,7 +28,7 @@ import { getBrepApi } from '../../src/brep/handle-bridge'
 import {} from '../../src/brep/engine/registry'
 import { configureBackends, CONTRACT_VERSION, type Backends } from '../../src/runtime-state'
 import { brepOf } from '../../src/shape'
-import { surface } from '../../src/api/surface'
+import { interpolateSurface } from '../../src/api/surface'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 import type { ExecutionMode } from '../support/modes'
 
@@ -71,9 +71,9 @@ async function shapeOf(mode: ExecutionMode, code: string, part: string): Promise
 
 // 2×2 控制点阵（行优先展开）：四角 (±5, ±5, 0) → 双线性面片撑满 [-5,5]²。
 const SURFACE_CODE =
-  'let part0 = cad.surface({ points: [[-5,-5,0],[5,-5,0],[-5,5,0],[5,5,0]], rows: 2, cols: 2 })\n'
+  'let part0 = cad.interpolateSurface({ points: [[-5,-5,0],[5,-5,0],[-5,5,0],[5,5,0]], rows: 2, cols: 2 })\n'
 
-describe('cad.surface — B 样条面（平台 op engines:["occt"]）', () => {
+describe('cad.interpolateSurface — B 样条面（平台 op engines:["occt"]）', () => {
   it('occt 引擎：可达，产出面（三角载荷非空）且 bbox 等于控制点阵包围盒', async () => {
     await useOcct()
     const s = await shapeOf('brep', SURFACE_CODE, 'part0')
@@ -96,7 +96,7 @@ describe('cad.surface — B 样条面（平台 op engines:["occt"]）', () => {
     expect(result.failedAt).toBeDefined()
     const msg = JSON.stringify(result.failedAt)
     expect(msg).toMatch(/E_BREP_UNSUPPORTED/)
-    expect(msg).toMatch(/op 'surface' requires kernel occt/)
+    expect(msg).toMatch(/op 'interpolateSurface' requires kernel occt/)
     expect(msg).toMatch(/current=smlib/)
   })
 
@@ -107,34 +107,34 @@ describe('cad.surface — B 样条面（平台 op engines:["occt"]）', () => {
     expect(JSON.stringify(result.failedAt ?? {})).not.toMatch(/requires kernel occt/)
   })
 
-  it('点数为 rows*cols 校验：3 点配 2×2 → E_SURFACE_POINT_COUNT', async () => {
+  it('点数为 rows*cols 校验：3 点配 2×2 → E_INTERPOLATE_SURFACE_POINT_COUNT', async () => {
     await useOcct()
-    const result = await exec('brep', 'let part0 = cad.surface({ points: [[0,0,0],[1,0,0],[0,1,0]], rows: 2, cols: 2 })\n')
+    const result = await exec('brep', 'let part0 = cad.interpolateSurface({ points: [[0,0,0],[1,0,0],[0,1,0]], rows: 2, cols: 2 })\n')
     expect(result.failedAt).toBeDefined()
-    expect(JSON.stringify(result.failedAt)).toMatch(/E_SURFACE_POINT_COUNT/)
+    expect(JSON.stringify(result.failedAt)).toMatch(/E_INTERPOLATE_SURFACE_POINT_COUNT/)
   })
 
-  it('rows/cols 下界校验：1 → E_SURFACE_BAD_SHAPE', async () => {
+  it('rows/cols 下界校验：1 → E_INTERPOLATE_SURFACE_BAD_SHAPE', async () => {
     await useOcct()
-    const result = await exec('brep', 'let part0 = cad.surface({ points: [[0,0,0],[1,0,0]], rows: 1, cols: 2 })\n')
+    const result = await exec('brep', 'let part0 = cad.interpolateSurface({ points: [[0,0,0],[1,0,0]], rows: 1, cols: 2 })\n')
     expect(result.failedAt).toBeDefined()
-    expect(JSON.stringify(result.failedAt)).toMatch(/E_SURFACE_BAD_SHAPE/)
+    expect(JSON.stringify(result.failedAt)).toMatch(/E_INTERPOLATE_SURFACE_BAD_SHAPE/)
   })
 
-  it('点形态校验：非三元组 → E_SURFACE_BAD_POINT', async () => {
+  it('点形态校验：非三元组 → E_INTERPOLATE_SURFACE_BAD_POINT', async () => {
     await useOcct()
-    const result = await exec('brep', 'let part0 = cad.surface({ points: [[0,0,0],[1,0,0],[0,1,0],[1,1]], rows: 2, cols: 2 })\n')
+    const result = await exec('brep', 'let part0 = cad.interpolateSurface({ points: [[0,0,0],[1,0,0],[0,1,0],[1,1]], rows: 2, cols: 2 })\n')
     expect(result.failedAt).toBeDefined()
-    expect(JSON.stringify(result.failedAt)).toMatch(/E_SURFACE_BAD_POINT/)
+    expect(JSON.stringify(result.failedAt)).toMatch(/E_INTERPOLATE_SURFACE_BAD_POINT/)
   })
 })
 
 /**
- * L1 覆盖率门禁：`api/index.ts` 导出的 `surface` 必须在 test/ 中被**直接引用**
+ * L1 覆盖率门禁：`api/index.ts` 导出的 `interpolateSurface` 必须在 test/ 中被**直接引用**
  * （op 模块直连，先例 test/api/brep-operations/brep-operations-g5.test.ts）。
  * 这里做 TS 级直连调用，与脚本级用例（上方）互为交叉印证。
  */
-describe('cad.surface — TS 级直连（L1 覆盖）', () => {
+describe('cad.interpolateSurface — TS 级直连（L1 覆盖）', () => {
   beforeAll(async () => {
     __resetEngineRegistriesForTests()
     await registerOcctBrepEngine()
@@ -151,7 +151,7 @@ describe('cad.surface — TS 级直连（L1 覆盖）', () => {
   }, 120000)
 
   it('直连调用产出与脚本级一致的面（bbox = [-5,5]²）', async () => {
-    const s = await surface({
+    const s = await interpolateSurface({
       points: [[-5, -5, 0], [5, -5, 0], [-5, 5, 0], [5, 5, 0]],
       rows: 2,
       cols: 2,
@@ -165,13 +165,13 @@ describe('cad.surface — TS 级直连（L1 覆盖）', () => {
   })
 
   it('入参校验在直连路径同样生效：点数为 rows*cols', async () => {
-    await expect(surface({ points: [[0, 0, 0]], rows: 2, cols: 2 })).rejects.toThrow(
-      /E_SURFACE_POINT_COUNT/,
+    await expect(interpolateSurface({ points: [[0, 0, 0]], rows: 2, cols: 2 })).rejects.toThrow(
+      /E_INTERPOLATE_SURFACE_POINT_COUNT/,
     )
   })
 
   it('STEP 往返（方案 §9.3）：导出 STEP → OCCT 回读 → bbox 一致（精确 BREP，非 mesh 回填）', async () => {
-    const s = await surface({
+    const s = await interpolateSurface({
       points: [[-5, -5, 0], [5, -5, 0], [-5, 5, 0], [5, 5, 0]],
       rows: 2,
       cols: 2,

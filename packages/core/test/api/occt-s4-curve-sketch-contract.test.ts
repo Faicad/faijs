@@ -70,10 +70,10 @@ describe('S4 曲线草图族 — 入参校验', () => {
     expect(JSON.stringify(r.failedAt)).toMatch(/E_TANGENTARC_BAD_TANGENT/)
   })
 
-  it('B. approximatePoints 点数 < 2 → E_APPROXIMATEPOINTS_BAD_POINTS', async () => {
+  it('B. approximateCurve 点数 < 2 → E_APPROXIMATECURVE_BAD_POINTS', async () => {
     await useOcct()
-    const r = await exec('brep', `let part0 = cad.approximatePoints([[0,0,0]])\n`)
-    expect(JSON.stringify(r.failedAt)).toMatch(/E_APPROXIMATEPOINTS_BAD_POINTS/)
+    const r = await exec('brep', `let part0 = cad.approximateCurve([[0,0,0]])\n`)
+    expect(JSON.stringify(r.failedAt)).toMatch(/E_APPROXIMATECURVE_BAD_POINTS/)
   })
 
   it('B. curveDegreeElevate 非正整数 → E_CURVEDEGREEELEVATE_BAD_STEP', async () => {
@@ -96,8 +96,8 @@ describe('S4 曲线草图族 — 平台身份（brepkit 下 kernel 判定）', (
     ['ellipseEdge', `let part0 = cad.ellipseEdge([0,0,0],[0,0,1],10,5)\n`],
     ['ellipseArc', `let part0 = cad.ellipseArc([0,0,0],[0,0,1],10,5,0,90)\n`],
     ['tangentArc', `let part0 = cad.tangentArc([0,0,0],[1,0,0],[5,5,0])\n`],
-    ['approximatePoints', `let part0 = cad.approximatePoints([[0,0,0],[5,3,0],[10,0,0]])\n`],
-    ['interpolateWithTangents', `let part0 = cad.interpolateWithTangents([[0,0,0],[5,3,0],[10,0,0]],[1,0,0],[1,0,0])\n`],
+    ['approximateCurve', `let part0 = cad.approximateCurve([[0,0,0],[5,3,0],[10,0,0]])\n`],
+    ['interpolateCurve', `let part0 = cad.interpolateCurve([[0,0,0],[5,3,0],[10,0,0]], { startTangent: [1,0,0], endTangent: [1,0,0] })\n`],
     ['curveDegreeElevate', `let part0 = cad.wire([[0,0,0],[1,0,0]])\nlet part1 = cad.curveDegreeElevate(part0, 1)\n`],
     ['curveKnotInsert', `let part0 = cad.wire([[0,0,0],[1,0,0]])\nlet part1 = cad.curveKnotInsert(part0, 0.5, 1)\n`],
     ['curveKnotRemove', `let part0 = cad.wire([[0,0,0],[1,0,0]])\nlet part1 = cad.curveKnotRemove(part0, 0.5, 1e-3)\n`],

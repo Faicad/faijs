@@ -6,7 +6,7 @@
  * 覆盖 11 个新脚本符号（全部平台 op kernel: 'occt'；curveIsPeriodic 布尔返回走
  * 普通函数 + assertEngineFor，与 shape-type 族同口径）：
  *   edge / circleArc / ellipseEdge / ellipseArc / tangentArc /
- *   approximatePoints / interpolateWithTangents /
+ *   approximateCurve / interpolateCurve（startTangent/endTangent 选项）/
  *   curveDegreeElevate / curveKnotInsert / curveKnotRemove / curveIsPeriodic
  *
  * 钉住的事实：
@@ -37,7 +37,7 @@ import { brepOf, fromBrep } from '../../src/shape'
 import { solidToShape } from '../../src/brep/brep-ops'
 import type { BrepHandle } from '../../src/brep/engine/types'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
-import { edge, circleArc, interpolateWithTangents, curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic } from '../../src/api/curve-sketch'
+import { edge, circleArc, interpolateCurve, curveDegreeElevate, curveKnotInsert, curveKnotRemove, curveIsPeriodic } from '../../src/api/curve-sketch'
 import type { ExecutionMode } from '../support/modes'
 
 beforeAll(async () => {
@@ -153,9 +153,9 @@ describe('S4 曲线草图族 — occt 正例（脚本级）', () => {
     expect(last.y).toBeCloseTo(5, 6)
   })
 
-  it('A7. approximatePoints：点集逼近曲线，bbox 覆盖点集跨度', async () => {
+  it('A7. approximateCurve：点集逼近曲线，bbox 覆盖点集跨度', async () => {
     await useOcct()
-    const s = await shapeOf('brep', `let part0 = cad.approximatePoints([[0,0,0],[5,3,0],[10,0,0]])\n`, 'part0')
+    const s = await shapeOf('brep', `let part0 = cad.approximateCurve([[0,0,0],[5,3,0],[10,0,0]])\n`, 'part0')
     expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
     const b = bboxOf(s)
     expect(b.xmin).toBeCloseTo(0, 3)
@@ -163,11 +163,11 @@ describe('S4 曲线草图族 — occt 正例（脚本级）', () => {
     expect(b.ymax).toBeGreaterThan(2) // 弧顶接近中间点
   })
 
-  it('A8. interpolateWithTangents：插值曲线两端点 = 首末点（严格过点）', async () => {
+  it('A8. interpolateCurve（带端点切向）：插值曲线两端点 = 首末点（严格过点）', async () => {
     await useOcct()
     const s = await shapeOf(
       'brep',
-      `let part0 = cad.interpolateWithTangents([[0,0,0],[5,3,0],[10,0,0]],[1,0,0],[1,0,0])\n`,
+      `let part0 = cad.interpolateCurve([[0,0,0],[5,3,0],[10,0,0]], { startTangent: [1,0,0], endTangent: [1,0,0] })\n`,
       'part0',
     )
     expect(kindOf(s)).toMatch(/^(wire|edge|curve)$/)
@@ -198,7 +198,7 @@ describe('S4 曲线草图族 — NURBS 精修（TS 直连，输入为 B 样条�
   }, 120000)
 
   it('A9. curveDegreeElevate：升阶后 degree +1，长度不变', async () => {
-    const bs = await interpolateWithTangents([[0, 0, 0], [5, 3, 0], [10, 0, 0]], [1, 0, 0], [1, 0, 0])
+    const bs = await interpolateCurve([[0, 0, 0], [5, 3, 0], [10, 0, 0]], { startTangent: [1, 0, 0], endTangent: [1, 0, 0] })
     const before = nurbsOf(bs)
     const len = curveLen(bs)
     const up = await curveDegreeElevate(bs, 2)
@@ -210,7 +210,7 @@ describe('S4 曲线草图族 — NURBS 精修（TS 直连，输入为 B 样条�
   })
 
   it('A10. curveKnotInsert：插节点后节点数 +1，几何（长度）不变', async () => {
-    const bs = await interpolateWithTangents([[0, 0, 0], [5, 3, 0], [10, 0, 0]], [1, 0, 0], [1, 0, 0])
+    const bs = await interpolateCurve([[0, 0, 0], [5, 3, 0], [10, 0, 0]], { startTangent: [1, 0, 0], endTangent: [1, 0, 0] })
     const data = nurbsOf(bs)
     const len = curveLen(bs)
     const mid = (data.knots[0]! + data.knots[data.knots.length - 1]!) / 2
@@ -223,7 +223,7 @@ describe('S4 曲线草图族 — NURBS 精修（TS 直连，输入为 B 样条�
   })
 
   it('A11. curveKnotRemove：容差内去节点，长度漂移 <= tolerance', async () => {
-    const bs = await interpolateWithTangents([[0, 0, 0], [5, 3, 0], [10, 0, 0]], [1, 0, 0], [1, 0, 0])
+    const bs = await interpolateCurve([[0, 0, 0], [5, 3, 0], [10, 0, 0]], { startTangent: [1, 0, 0], endTangent: [1, 0, 0] })
     // 先插一个节点再造冗余，随后在容差内移除。
     const seeded = await curveKnotInsert(bs, 0.5, 1)
     const len = curveLen(seeded)

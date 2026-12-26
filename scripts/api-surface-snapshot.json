@@ -411,7 +411,6 @@
         "approximateCurve",
         "approximateEdge",
         "approximateFace",
-        "approximatePoints",
         "asBrepShape",
         "asEdgeId",
         "asFaceId",
@@ -657,7 +656,6 @@
         "inspectMassProps",
         "interpolateCurve",
         "interpolateSurface",
-        "interpolateWithTangents",
         "intersect",
         "inverseKinematics",
         "isAligned",
@@ -891,7 +889,6 @@
         "subShapeHandles",
         "subtract",
         "summarizeStepGeometry",
-        "surface",
         "sweep",
         "sweepRaw",
         "takePendingAssemblyTransforms",
@@ -3622,10 +3619,6 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, index: number, options?: AnalyticFitOptions | undefined) => FaceAnalyticFit"
         },
-        "approximatePoints": {
-          "kind": "value",
-          "sig": "val: ((points: Vec3[], tolerance?: number | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "asBrepShape": {
           "kind": "value",
           "sig": "fn: (v: unknown) => Shape"
@@ -4606,10 +4599,6 @@
           "kind": "value",
           "sig": "val: ((opts: SurfaceOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
-        "interpolateWithTangents": {
-          "kind": "value",
-          "sig": "val: ((points: Vec3[], startTangent: Vec3, endTangent: Vec3) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "intersect": {
           "kind": "value",
           "sig": "val: ((...args: Shape[]) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -5542,10 +5531,6 @@
           "kind": "value",
           "sig": "fn: (input: StepGeometryInput) => StepGeomSummary"
         },
-        "surface": {
-          "kind": "value",
-          "sig": "val: ((opts: SurfaceOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "sweep": {
           "kind": "value",
           "sig": "val: ((section: Shape, spine: Shape, opts?: SweepOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -5780,7 +5765,6 @@
         "approximateCurve",
         "approximateEdge",
         "approximateFace",
-        "approximatePoints",
         "asBrepShape",
         "assembleWire",
         "assertProfileParams",
@@ -5892,7 +5876,6 @@
         "inspectMassProps",
         "interpolateCurve",
         "interpolateSurface",
-        "interpolateWithTangents",
         "intersect",
         "inverseKinematics",
         "isAligned",
@@ -6019,7 +6002,6 @@
         "subShapeCount",
         "subShapeHandles",
         "subtract",
-        "surface",
         "sweep",
         "sweepRaw",
         "tangentArc",
@@ -7056,10 +7038,6 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, index: number, options?: AnalyticFitOptions | undefined) => FaceAnalyticFit"
         },
-        "approximatePoints": {
-          "kind": "value",
-          "sig": "val: ((points: Vec3[], tolerance?: number | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "asBrepShape": {
           "kind": "value",
           "sig": "fn: (v: unknown) => Shape"
@@ -7503,10 +7481,6 @@
         "interpolateSurface": {
           "kind": "value",
           "sig": "val: ((opts: SurfaceOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "interpolateWithTangents": {
-          "kind": "value",
-          "sig": "val: ((points: Vec3[], startTangent: Vec3, endTangent: Vec3) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "intersect": {
           "kind": "value",
@@ -8011,10 +7985,6 @@
         "subtract": {
           "kind": "value",
           "sig": "val: ((...args: Shape[]) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "surface": {
-          "kind": "value",
-          "sig": "val: ((opts: SurfaceOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "sweep": {
           "kind": "value",
@@ -11321,7 +11291,6 @@
     "./api/curve-sketch/index": {
       "valueExports": [
         "approximateCurve",
-        "approximatePoints",
         "circleArc",
         "curveDegreeElevate",
         "curveIsPeriodic",
@@ -11331,7 +11300,6 @@
         "ellipseArc",
         "ellipseEdge",
         "interpolateCurve",
-        "interpolateWithTangents",
         "nurbsCurve",
         "tangentArc"
       ],
@@ -11349,10 +11317,6 @@
           "sig": "interface {degree: number; knots: readonly number[]; multiplicities: readonly number[]; periodic?: boolean | undefined; poles: readonly number[] | readonly (readonly [number, number, number])[]; weights?: readonly number[] | undefined}"
         },
         "approximateCurve": {
-          "kind": "value",
-          "sig": "val: ((points: Vec3[], tolerance?: number | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "approximatePoints": {
           "kind": "value",
           "sig": "val: ((points: Vec3[], tolerance?: number | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
@@ -11391,10 +11355,6 @@
         "interpolateCurve": {
           "kind": "value",
           "sig": "val: ((points: Vec3[], options?: InterpolateCurveOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "interpolateWithTangents": {
-          "kind": "value",
-          "sig": "val: ((points: Vec3[], startTangent: Vec3, endTangent: Vec3) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "nurbsCurve": {
           "kind": "value",
@@ -13058,7 +13018,6 @@
         "approximateCurve",
         "approximateEdge",
         "approximateFace",
-        "approximatePoints",
         "asBrepShape",
         "assembleWire",
         "assertProfileParams",
@@ -13170,7 +13129,6 @@
         "inspectMassProps",
         "interpolateCurve",
         "interpolateSurface",
-        "interpolateWithTangents",
         "intersect",
         "inverseKinematics",
         "isAligned",
@@ -13297,7 +13255,6 @@
         "subShapeCount",
         "subShapeHandles",
         "subtract",
-        "surface",
         "sweep",
         "sweepRaw",
         "tangentArc",
@@ -14334,10 +14291,6 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, index: number, options?: AnalyticFitOptions | undefined) => FaceAnalyticFit"
         },
-        "approximatePoints": {
-          "kind": "value",
-          "sig": "val: ((points: Vec3[], tolerance?: number | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "asBrepShape": {
           "kind": "value",
           "sig": "fn: (v: unknown) => Shape"
@@ -14781,10 +14734,6 @@
         "interpolateSurface": {
           "kind": "value",
           "sig": "val: ((opts: SurfaceOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "interpolateWithTangents": {
-          "kind": "value",
-          "sig": "val: ((points: Vec3[], startTangent: Vec3, endTangent: Vec3) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "intersect": {
           "kind": "value",
@@ -15289,10 +15238,6 @@
         "subtract": {
           "kind": "value",
           "sig": "val: ((...args: Shape[]) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "surface": {
-          "kind": "value",
-          "sig": "val: ((opts: SurfaceOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "sweep": {
           "kind": "value",
@@ -19296,8 +19241,7 @@
     },
     "./api/surface": {
       "valueExports": [
-        "interpolateSurface",
-        "surface"
+        "interpolateSurface"
       ],
       "typeExports": [
         "InterpolateSurfaceOptions",
@@ -19313,10 +19257,6 @@
           "sig": "interface {cols: number; points: readonly (readonly [number, number, number])[]; rows: number}"
         },
         "interpolateSurface": {
-          "kind": "value",
-          "sig": "val: ((opts: SurfaceOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
-        "surface": {
           "kind": "value",
           "sig": "val: ((opts: SurfaceOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         }
@@ -21848,7 +21788,6 @@
         "approximateCurve",
         "approximateEdge",
         "approximateFace",
-        "approximatePoints",
         "asBrepShape",
         "asEdgeId",
         "asFaceId",
@@ -22077,7 +22016,6 @@
         "inspectMassProps",
         "interpolateCurve",
         "interpolateSurface",
-        "interpolateWithTangents",
         "intersect",
         "inverseKinematics",
         "isAligned",
@@ -22299,7 +22237,6 @@
         "subShapeHandles",
         "subtract",
         "summarizeStepGeometry",
-        "surface",
         "sweep",
         "sweepRaw",
         "takePendingAssemblyTransforms",
@@ -24855,10 +24792,6 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, index: number, options?: AnalyticFitOptions | undefined) => FaceAnalyticFit"
         },
-        "approximatePoints": {
-          "kind": "value",
-          "sig": "val: ((points: Vec3[], tolerance?: number | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "asBrepShape": {
           "kind": "value",
           "sig": "fn: (v: unknown) => Shape"
@@ -25771,10 +25704,6 @@
           "kind": "value",
           "sig": "val: ((opts: SurfaceOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
-        "interpolateWithTangents": {
-          "kind": "value",
-          "sig": "val: ((points: Vec3[], startTangent: Vec3, endTangent: Vec3) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "intersect": {
           "kind": "value",
           "sig": "val: ((...args: Shape[]) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -26659,10 +26588,6 @@
           "kind": "value",
           "sig": "fn: (input: StepGeometryInput) => StepGeomSummary"
         },
-        "surface": {
-          "kind": "value",
-          "sig": "val: ((opts: SurfaceOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "sweep": {
           "kind": "value",
           "sig": "val: ((section: Shape, spine: Shape, opts?: SweepOptions | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -27302,7 +27227,7 @@
       "signatures": {
         "DEPRECATED_OP_NAMES": {
           "kind": "value",
-          "sig": "val: { readonly surface: { readonly replacement: \"interpolateSurface\"; readonly guidance: \"use cad.interpolateSurface({ points, rows, cols })\"; }; readonly approximatePoints: { readonly replacement: \"approximateCurve\"; readonly guidance: \"use cad.approximateCurve(points, tolerance)\"; }; readonly interpolateWithTangents: { readonly replacement: \"interpolateCurve\"; readonly guidance: \"use cad.interpolateCurve(points, { startTangent, endTangent })\"; }; }"
+          "sig": "val: {}"
         },
         "DeprecatedOpInfo": {
           "kind": "type",
@@ -27310,7 +27235,7 @@
         },
         "DeprecatedOpName": {
           "kind": "type",
-          "sig": "type = \"approximatePoints\" | \"interpolateWithTangents\" | \"surface\""
+          "sig": "type = never"
         },
         "deprecatedOpInfo": {
           "kind": "value",
@@ -30282,7 +30207,6 @@
         "approximateCurve",
         "approximateEdge",
         "approximateFace",
-        "approximatePoints",
         "asBrepShape",
         "asEdgeId",
         "asFaceId",
@@ -30539,7 +30463,6 @@
         "inspectMassProps",
         "interpolateCurve",
         "interpolateSurface",
-        "interpolateWithTangents",
         "intersect",
         "inverseKinematics",
         "isAligned",
@@ -30780,7 +30703,6 @@
         "subShapeHandles",
         "subtract",
         "summarizeStepGeometry",
-        "surface",
         "sweep",
         "sweepRaw",
         "takePendingAssemblyTransforms",
@@ -33593,10 +33515,6 @@
           "kind": "value",
           "sig": "fn: (shape: Shape, index: number, options?: AnalyticFitOptions | undefined) => FaceAnalyticFit"
         },
-        "approximatePoints": {
-          "kind": "value",
-          "sig": "val: ((points: Vec3[], tolerance?: number | undefined) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "asBrepShape": {
           "kind": "value",
           "sig": "fn: (v: unknown) => Shape"
@@ -34621,10 +34539,6 @@
           "kind": "value",
           "sig": "val: ((opts: SurfaceOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
-        "interpolateWithTangents": {
-          "kind": "value",
-          "sig": "val: ((points: Vec3[], startTangent: Vec3, endTangent: Vec3) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
-        },
         "intersect": {
           "kind": "value",
           "sig": "val: ((...args: Shape[]) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
@@ -35584,10 +35498,6 @@
         "summarizeStepGeometry": {
           "kind": "value",
           "sig": "fn: (input: StepGeometryInput) => StepGeomSummary"
-        },
-        "surface": {
-          "kind": "value",
-          "sig": "val: ((opts: SurfaceOptions) => Promise<Shape>) & { __faijs__dualOp?: import(\"<ROOT>/packages/core/src/define-op\").DualOpMeta; }"
         },
         "sweep": {
           "kind": "value",

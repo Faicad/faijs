@@ -38,20 +38,30 @@ describe('formal op aliases', () => {
 })
 
 describe('deprecated op names', () => {
-  it('points each deprecated name at a live canonical replacement', () => {
-    expect(Object.keys(DEPRECATED_OP_NAMES).sort()).toEqual([
-      'approximatePoints',
-      'interpolateWithTangents',
-      'surface',
-    ])
-    for (const [name, info] of Object.entries(DEPRECATED_OP_NAMES)) {
+  it('registry is empty after the 2026-12-26 removal; removed names are gone from symbols', () => {
+    expect(Object.keys(DEPRECATED_OP_NAMES)).toEqual([])
+    for (const removed of ['surface', 'approximatePoints', 'interpolateWithTangents']) {
+      expect(isDeprecatedOpName(removed)).toBe(false)
+      expect(deprecatedOpInfo(removed)).toBeUndefined()
+      expect(Object.prototype.hasOwnProperty.call(SYMBOL_TABLE, removed)).toBe(false)
+    }
+    for (const replacement of ['interpolateSurface', 'approximateCurve', 'interpolateCurve']) {
+      expect(Object.prototype.hasOwnProperty.call(SYMBOL_TABLE, replacement)).toBe(true)
+    }
+    expect(isDeprecatedOpName('box')).toBe(false)
+    expect(deprecatedOpInfo('box')).toBeUndefined()
+  })
+
+  it('points each (future) deprecated name at a live canonical replacement', () => {
+    const entries = Object.entries(DEPRECATED_OP_NAMES) as Array<
+      [string, { replacement: string; guidance: string }]
+    >
+    for (const [name, info] of entries) {
       expect(isDeprecatedOpName(name)).toBe(true)
       expect(deprecatedOpInfo(name)).toEqual(info)
       expect(Object.prototype.hasOwnProperty.call(OP_ALIAS, name)).toBe(false)
       expect(isDeprecatedOpName(info.replacement)).toBe(false)
       expect(Object.prototype.hasOwnProperty.call(SYMBOL_TABLE, info.replacement)).toBe(true)
     }
-    expect(isDeprecatedOpName('box')).toBe(false)
-    expect(deprecatedOpInfo('box')).toBeUndefined()
   })
 })

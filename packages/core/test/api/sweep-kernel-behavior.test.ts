@@ -21,10 +21,10 @@
  * 观测量：BREP 体积 + bbox + 面数。体积恒等式「等截面扫掠 = 截面积 × 脊柱长度」（Pappus）。
  *
  * ⚠ 无法固化成断言的已知崩溃（2026-11-16 实测，四个独立进程各崩一次）：把 17 点圆弧采样交给
- * `cad.interpolateWithTangents` 造脊柱再扫掠，occt-wasm 的 worker 直接退出（不是抛错，
+ * `cad.interpolateCurve`（带 startTangent/endTangent 选项）造脊柱再扫掠，occt-wasm 的 worker 直接退出（不是抛错，
  * 是 wasm 进程死），`pipe` / `sweepAdvanced` / 带落位三种入口同样崩；同一批点交给
- * `cad.approximatePoints` 则 1.0000 精确。会杀进程的用例不能进测试套件，这里只留记录：
- * 任何「先把折线拟合成样条再扫」的路径都必须先验证脊柱曲率，且优先用 `approximatePoints`。
+ * `cad.approximateCurve` 则 1.0000 精确。会杀进程的用例不能进测试套件，这里只留记录：
+ * 任何「先把折线拟合成样条再扫」的路径都必须先验证脊柱曲率，且优先用 `approximateCurve`。
  *
  * 运行：npx vitest run test/api/sweep-kernel-behavior.test.ts
  */

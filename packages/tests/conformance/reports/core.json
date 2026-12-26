@@ -1,23 +1,23 @@
 {
   "project": "faijs-core",
   "faijsVersion": "0.51.2",
-  "generatedAt": "2026-12-25T13:50:35.397Z",
+  "generatedAt": "2026-12-26T15:15:36.667Z",
   "filter": null,
   "coverage": {
-    "manifestOps": 204,
+    "manifestOps": 199,
     "missingCases": [],
     "extraCases": []
   },
   "summary": {
     "total": {
-      "total": 292,
-      "passed": 291,
+      "total": 287,
+      "passed": 286,
       "failed": 1,
       "gap": 0
     },
     "ops": {
-      "total": 204,
-      "passed": 204,
+      "total": 199,
+      "passed": 199,
       "failed": 0,
       "gap": 0
     },
@@ -30,8 +30,8 @@
   },
   "ops": {
     "summary": {
-      "total": 204,
-      "passed": 204,
+      "total": 199,
+      "passed": 199,
       "failed": 0,
       "gap": 0
     },
@@ -41,14 +41,14 @@
         "name": "box",
         "status": "passed",
         "detail": "",
-        "ms": 68
+        "ms": 108
       },
       {
         "id": "ops/sphere",
         "name": "sphere",
         "status": "passed",
         "detail": "",
-        "ms": 102
+        "ms": 153
       },
       {
         "id": "ops/cylinder",
@@ -62,1407 +62,1372 @@
         "name": "cone",
         "status": "passed",
         "detail": "",
-        "ms": 34
+        "ms": 64
       },
       {
         "id": "ops/wedge",
         "name": "wedge",
         "status": "passed",
         "detail": "",
-        "ms": 34
+        "ms": 50
       },
       {
         "id": "ops/screw",
         "name": "screw",
         "status": "passed",
         "detail": "",
-        "ms": 7014
+        "ms": 10784
       },
       {
         "id": "ops/profile",
         "name": "profile",
         "status": "passed",
         "detail": "",
-        "ms": 17
+        "ms": 23
       },
       {
         "id": "ops/sketchOnPlane",
         "name": "sketchOnPlane",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 18
       },
       {
         "id": "ops/sketchOnFace",
         "name": "sketchOnFace",
         "status": "passed",
         "detail": "",
-        "ms": 27
+        "ms": 48
       },
       {
         "id": "ops/sketchOnSurface",
         "name": "sketchOnSurface",
         "status": "passed",
         "detail": "",
-        "ms": 33
+        "ms": 50
       },
       {
         "id": "ops/punchHole",
         "name": "punchHole",
         "status": "passed",
         "detail": "",
-        "ms": 90
+        "ms": 131
       },
       {
         "id": "ops/wire",
         "name": "wire",
         "status": "passed",
         "detail": "",
-        "ms": 7
+        "ms": 15
       },
       {
         "id": "ops/wireFromEdges",
         "name": "wireFromEdges",
         "status": "passed",
         "detail": "",
-        "ms": 7
+        "ms": 16
       },
       {
         "id": "ops/faceFromWire",
         "name": "faceFromWire",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 19
       },
       {
         "id": "ops/helix",
         "name": "helix",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 19
       },
       {
         "id": "ops/validateSolid",
         "name": "validateSolid",
         "status": "passed",
         "detail": "",
-        "ms": 23
+        "ms": 37
       },
       {
         "id": "ops/checkShape",
         "name": "checkShape",
         "status": "passed",
         "detail": "",
-        "ms": 16
+        "ms": 20
       },
       {
         "id": "ops/evolution",
         "name": "evolution",
         "status": "passed",
         "detail": "",
-        "ms": 22
+        "ms": 23
       },
       {
         "id": "ops/history",
         "name": "history",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 19
       },
       {
         "id": "ops/lineage",
         "name": "lineage",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 32
       },
       {
         "id": "ops/setUnits",
         "name": "setUnits",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 19
       },
       {
         "id": "ops/sections",
         "name": "sections",
         "status": "passed",
         "detail": "",
-        "ms": 23
+        "ms": 34
       },
       {
         "id": "ops/profileFromRings",
         "name": "profileFromRings",
         "status": "passed",
         "detail": "",
-        "ms": 19
+        "ms": 52
       },
       {
         "id": "ops/sectionsToJson",
         "name": "sectionsToJson",
         "status": "passed",
         "detail": "",
-        "ms": 15
+        "ms": 28
       },
       {
         "id": "ops/compareSections",
         "name": "compareSections",
         "status": "passed",
         "detail": "",
-        "ms": 24
+        "ms": 41
       },
       {
         "id": "ops/bandProfiles",
         "name": "bandProfiles",
         "status": "passed",
         "detail": "",
-        "ms": 18
+        "ms": 34
       },
       {
         "id": "ops/sliceBandProfiles",
         "name": "sliceBandProfiles",
         "status": "passed",
         "detail": "",
-        "ms": 20
+        "ms": 27
       },
       {
         "id": "ops/formatBandProfilesSummary",
         "name": "formatBandProfilesSummary",
         "status": "passed",
         "detail": "",
-        "ms": 15
+        "ms": 21
       },
       {
         "id": "ops/translate",
         "name": "translate",
         "status": "passed",
         "detail": "",
-        "ms": 11
-      },
-      {
-        "id": "ops/rotate_euler",
-        "name": "rotate_euler",
-        "status": "passed",
-        "detail": "",
-        "ms": 11
+        "ms": 28
       },
       {
         "id": "ops/scale",
         "name": "scale",
         "status": "passed",
         "detail": "",
-        "ms": 9
-      },
-      {
-        "id": "ops/scale3d",
-        "name": "scale3d",
-        "status": "passed",
-        "detail": "",
-        "ms": 18
+        "ms": 30
       },
       {
         "id": "ops/chamfer",
         "name": "chamfer",
         "status": "passed",
         "detail": "",
-        "ms": 47
+        "ms": 77
       },
       {
         "id": "ops/fillet",
         "name": "fillet",
         "status": "passed",
         "detail": "",
-        "ms": 24
+        "ms": 48
       },
       {
         "id": "ops/shell",
         "name": "shell",
         "status": "passed",
         "detail": "",
-        "ms": 53
+        "ms": 91
       },
       {
         "id": "ops/draft",
         "name": "draft",
         "status": "passed",
         "detail": "",
-        "ms": 30
+        "ms": 56
       },
       {
         "id": "ops/thicken",
         "name": "thicken",
         "status": "passed",
         "detail": "",
-        "ms": 21
+        "ms": 43
       },
       {
         "id": "ops/filletVariable",
         "name": "filletVariable",
         "status": "passed",
         "detail": "",
-        "ms": 69
+        "ms": 130
       },
       {
         "id": "ops/splitByPlane",
         "name": "splitByPlane",
         "status": "passed",
         "detail": "",
-        "ms": 27
+        "ms": 45
       },
       {
         "id": "ops/sectionByPlane",
         "name": "sectionByPlane",
         "status": "passed",
         "detail": "",
-        "ms": 13
+        "ms": 29
       },
       {
         "id": "ops/defeature",
         "name": "defeature",
         "status": "passed",
         "detail": "",
-        "ms": 39
+        "ms": 73
       },
       {
         "id": "ops/reverseShape",
         "name": "reverseShape",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 20
       },
       {
         "id": "ops/unifySameDomain",
         "name": "unifySameDomain",
         "status": "passed",
         "detail": "",
-        "ms": 17
+        "ms": 37
       },
       {
         "id": "ops/sew",
         "name": "sew",
         "status": "passed",
         "detail": "",
-        "ms": 21
+        "ms": 41
       },
       {
         "id": "ops/sewAndSolidify",
         "name": "sewAndSolidify",
         "status": "passed",
         "detail": "",
-        "ms": 21
+        "ms": 82
       },
       {
         "id": "ops/removeHolesFromFace",
         "name": "removeHolesFromFace",
         "status": "passed",
         "detail": "",
-        "ms": 34
+        "ms": 24
       },
       {
         "id": "ops/union",
         "name": "union",
         "status": "passed",
         "detail": "",
-        "ms": 45
+        "ms": 94
       },
       {
         "id": "ops/subtract",
         "name": "subtract",
         "status": "passed",
         "detail": "",
-        "ms": 30
+        "ms": 55
       },
       {
         "id": "ops/intersect",
         "name": "intersect",
         "status": "passed",
         "detail": "",
-        "ms": 22
+        "ms": 38
       },
       {
         "id": "ops/extrude",
         "name": "extrude",
         "status": "passed",
         "detail": "",
-        "ms": 22
+        "ms": 36
       },
       {
         "id": "ops/revolve",
         "name": "revolve",
         "status": "passed",
         "detail": "",
-        "ms": 23
+        "ms": 46
       },
       {
         "id": "ops/sweep",
         "name": "sweep",
         "status": "passed",
         "detail": "",
-        "ms": 49
+        "ms": 83
       },
       {
         "id": "ops/sweepRaw",
         "name": "sweepRaw",
         "status": "passed",
         "detail": "",
-        "ms": 25
+        "ms": 41
       },
       {
         "id": "ops/loft",
         "name": "loft",
         "status": "passed",
         "detail": "",
-        "ms": 50
+        "ms": 85
       },
       {
         "id": "ops/loftAdvanced",
         "name": "loftAdvanced",
         "status": "passed",
         "detail": "",
-        "ms": 43
-      },
-      {
-        "id": "ops/surface",
-        "name": "surface",
-        "status": "passed",
-        "detail": "",
-        "ms": 7
+        "ms": 82
       },
       {
         "id": "ops/offset2d",
         "name": "offset2d",
         "status": "passed",
         "detail": "",
-        "ms": 22
+        "ms": 48
       },
       {
         "id": "ops/solidFromFaces",
         "name": "solidFromFaces",
         "status": "passed",
         "detail": "",
-        "ms": 16
+        "ms": 31
       },
       {
         "id": "ops/halfSpace",
         "name": "halfSpace",
         "status": "passed",
         "detail": "",
-        "ms": 21
+        "ms": 44
       },
       {
         "id": "ops/exportStl",
         "name": "exportStl",
         "status": "passed",
         "detail": "",
-        "ms": 9
+        "ms": 22
       },
       {
         "id": "ops/exportBrep",
         "name": "exportBrep",
         "status": "passed",
         "detail": "",
-        "ms": 9
+        "ms": 13
       },
       {
         "id": "ops/exportStep",
         "name": "exportStep",
         "status": "passed",
         "detail": "",
-        "ms": 91
+        "ms": 118
       },
       {
         "id": "ops/exportStepInfo",
         "name": "exportStepInfo",
         "status": "passed",
         "detail": "",
-        "ms": 21
+        "ms": 26
       },
       {
         "id": "ops/export3mf",
         "name": "export3mf",
         "status": "passed",
         "detail": "",
-        "ms": 18
+        "ms": 25
       },
       {
         "id": "ops/isEdge",
         "name": "isEdge",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 14
       },
       {
         "id": "ops/isFace",
         "name": "isFace",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 17
       },
       {
         "id": "ops/isShell",
         "name": "isShell",
         "status": "passed",
         "detail": "",
-        "ms": 14
+        "ms": 28
       },
       {
         "id": "ops/isVertex",
         "name": "isVertex",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 14
       },
       {
         "id": "ops/isWire",
         "name": "isWire",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 13
       },
       {
         "id": "ops/isCompound",
         "name": "isCompound",
         "status": "passed",
         "detail": "",
-        "ms": 18
+        "ms": 39
       },
       {
         "id": "ops/isCompSolid",
         "name": "isCompSolid",
         "status": "passed",
         "detail": "",
-        "ms": 14
+        "ms": 23
       },
       {
         "id": "ops/isEqual",
         "name": "isEqual",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 23
       },
       {
         "id": "ops/toSVG",
         "name": "toSVG",
         "status": "passed",
         "detail": "",
-        "ms": 28
+        "ms": 33
       },
       {
         "id": "ops/toMultiviewSVG",
         "name": "toMultiviewSVG",
         "status": "passed",
         "detail": "",
-        "ms": 25
+        "ms": 31
       },
       {
         "id": "ops/toPNG",
         "name": "toPNG",
         "status": "passed",
         "detail": "",
-        "ms": 49
+        "ms": 909
       },
       {
         "id": "ops/toMultiviewPNG",
         "name": "toMultiviewPNG",
         "status": "passed",
         "detail": "",
-        "ms": 63
+        "ms": 68
       },
       {
         "id": "ops/edge",
         "name": "edge",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 16
       },
       {
         "id": "ops/circleArc",
         "name": "circleArc",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 12
       },
       {
         "id": "ops/ellipseEdge",
         "name": "ellipseEdge",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 16
       },
       {
         "id": "ops/ellipseArc",
         "name": "ellipseArc",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 18
       },
       {
         "id": "ops/tangentArc",
         "name": "tangentArc",
         "status": "passed",
         "detail": "",
-        "ms": 10
-      },
-      {
-        "id": "ops/approximatePoints",
-        "name": "approximatePoints",
-        "status": "passed",
-        "detail": "",
-        "ms": 11
-      },
-      {
-        "id": "ops/interpolateWithTangents",
-        "name": "interpolateWithTangents",
-        "status": "passed",
-        "detail": "",
-        "ms": 8
+        "ms": 18
       },
       {
         "id": "ops/curveDegreeElevate",
         "name": "curveDegreeElevate",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 19
       },
       {
         "id": "ops/curveKnotInsert",
         "name": "curveKnotInsert",
         "status": "passed",
         "detail": "",
-        "ms": 9
+        "ms": 14
       },
       {
         "id": "ops/curveKnotRemove",
         "name": "curveKnotRemove",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 17
       },
       {
         "id": "ops/curveIsPeriodic",
         "name": "curveIsPeriodic",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 13
       },
       {
         "id": "ops/faceOnSurface",
         "name": "faceOnSurface",
         "status": "passed",
         "detail": "",
-        "ms": 28
+        "ms": 41
       },
       {
         "id": "ops/nonPlanarFace",
         "name": "nonPlanarFace",
         "status": "passed",
         "detail": "",
-        "ms": 45
+        "ms": 55
       },
       {
         "id": "ops/makeSolid",
         "name": "makeSolid",
         "status": "passed",
         "detail": "",
-        "ms": 21
+        "ms": 29
       },
       {
         "id": "ops/reverseSurfaceU",
         "name": "reverseSurfaceU",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 13
       },
       {
         "id": "ops/outerWire",
         "name": "outerWire",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 17
       },
       {
         "id": "ops/draftPrism",
         "name": "draftPrism",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 19
       },
       {
         "id": "ops/containsPoint",
         "name": "containsPoint",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 23
       },
       {
         "id": "ops/isInside",
         "name": "isInside",
         "status": "passed",
         "detail": "",
-        "ms": 9
+        "ms": 12
       },
       {
         "id": "ops/distanceBetween",
         "name": "distanceBetween",
         "status": "passed",
         "detail": "",
-        "ms": 21
+        "ms": 26
       },
       {
         "id": "ops/inertia",
         "name": "inertia",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 19
       },
       {
         "id": "ops/linearCenterOfMass",
         "name": "linearCenterOfMass",
         "status": "passed",
         "detail": "",
-        "ms": 9
+        "ms": 14
       },
       {
         "id": "ops/volumeCenterOfMass",
         "name": "volumeCenterOfMass",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 15
       },
       {
         "id": "ops/shapeInfo",
         "name": "shapeInfo",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 16
       },
       {
         "id": "ops/faceDetails",
         "name": "faceDetails",
         "status": "passed",
         "detail": "",
-        "ms": 9
+        "ms": 16
       },
       {
         "id": "ops/edgeDetails",
         "name": "edgeDetails",
         "status": "passed",
         "detail": "",
-        "ms": 9
+        "ms": 15
       },
       {
         "id": "ops/projectPointOnEdge",
         "name": "projectPointOnEdge",
         "status": "passed",
         "detail": "",
-        "ms": 8
+        "ms": 16
       },
       {
         "id": "ops/projectPointOnFace",
         "name": "projectPointOnFace",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 16
       },
       {
         "id": "ops/classifyPointOnFace",
         "name": "classifyPointOnFace",
         "status": "passed",
         "detail": "",
-        "ms": 9
+        "ms": 15
       },
       {
         "id": "ops/uvFromPoint",
         "name": "uvFromPoint",
         "status": "passed",
         "detail": "",
-        "ms": 7
+        "ms": 16
       },
       {
         "id": "ops/vertexPosition",
         "name": "vertexPosition",
         "status": "passed",
         "detail": "",
-        "ms": 6
+        "ms": 16
       },
       {
         "id": "ops/subShapeCount",
         "name": "subShapeCount",
         "status": "passed",
         "detail": "",
-        "ms": 6
+        "ms": 15
       },
       {
         "id": "ops/iterShapes",
         "name": "iterShapes",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 28
       },
       {
         "id": "ops/liftCurve2d",
         "name": "liftCurve2d",
         "status": "passed",
         "detail": "",
-        "ms": 7
+        "ms": 13
       },
       {
         "id": "ops/commonCells",
         "name": "commonCells",
         "status": "passed",
         "detail": "",
-        "ms": 21
+        "ms": 40
       },
       {
         "id": "ops/boolean",
         "name": "boolean",
         "status": "passed",
         "detail": "",
-        "ms": 23
+        "ms": 47
       },
       {
         "id": "ops/alignTo",
         "name": "alignTo",
         "status": "passed",
         "detail": "",
-        "ms": 8
+        "ms": 18
       },
       {
         "id": "ops/faceNormal",
         "name": "faceNormal",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 21
       },
       {
         "id": "ops/bboxCenter",
         "name": "bboxCenter",
         "status": "passed",
         "detail": "",
-        "ms": 7
+        "ms": 13
       },
       {
         "id": "ops/bboxMin",
         "name": "bboxMin",
         "status": "passed",
         "detail": "",
-        "ms": 8
+        "ms": 11
       },
       {
         "id": "ops/bboxMax",
         "name": "bboxMax",
         "status": "passed",
         "detail": "",
-        "ms": 9
+        "ms": 14
       },
       {
         "id": "ops/edgeRef",
         "name": "edgeRef",
         "status": "passed",
         "detail": "",
-        "ms": 9
+        "ms": 14
       },
       {
         "id": "ops/faceRef",
         "name": "faceRef",
         "status": "passed",
         "detail": "",
-        "ms": 8
+        "ms": 22
       },
       {
         "id": "ops/jointTrajectory",
         "name": "jointTrajectory",
         "status": "passed",
         "detail": "",
-        "ms": 6
+        "ms": 17
       },
       {
         "id": "ops/inverseKinematics",
         "name": "inverseKinematics",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 18
       },
       {
         "id": "ops/mechanismDOF",
         "name": "mechanismDOF",
         "status": "passed",
         "detail": "",
-        "ms": 7
+        "ms": 12
       },
       {
         "id": "ops/asset",
         "name": "asset",
         "status": "passed",
         "detail": "",
-        "ms": 5
+        "ms": 13
       },
       {
         "id": "ops/import_brep",
         "name": "import_brep",
         "status": "passed",
         "detail": "",
-        "ms": 14
+        "ms": 30
       },
       {
         "id": "ops/import_step",
         "name": "import_step",
         "status": "passed",
         "detail": "",
-        "ms": 149
+        "ms": 148
       },
       {
         "id": "ops/importStep",
         "name": "importStep",
         "status": "passed",
         "detail": "",
-        "ms": 46
+        "ms": 73
       },
       {
         "id": "ops/fromMesh",
         "name": "fromMesh",
         "status": "passed",
         "detail": "",
-        "ms": 68
+        "ms": 69
       },
       {
         "id": "ops/compound",
         "name": "compound",
         "status": "passed",
         "detail": "",
-        "ms": 23
+        "ms": 33
       },
       {
         "id": "ops/place",
         "name": "place",
         "status": "passed",
         "detail": "",
-        "ms": 16
+        "ms": 43
       },
       {
         "id": "ops/createSketch",
         "name": "createSketch",
         "status": "passed",
         "detail": "",
-        "ms": 16
+        "ms": 21
       },
       {
         "id": "ops/sketch",
         "name": "sketch",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 19
       },
       {
         "id": "ops/beginSketch",
         "name": "beginSketch",
         "status": "passed",
         "detail": "",
-        "ms": 18
+        "ms": 28
       },
       {
         "id": "ops/fai_drill",
         "name": "fai_drill",
         "status": "passed",
         "detail": "",
-        "ms": 33
+        "ms": 48
       },
       {
         "id": "ops/fai_drill_tapper",
         "name": "fai_drill_tapper",
         "status": "passed",
         "detail": "",
-        "ms": 28
+        "ms": 59
       },
       {
         "id": "ops/fai_extrude",
         "name": "fai_extrude",
         "status": "passed",
         "detail": "",
-        "ms": 29
+        "ms": 42
       },
       {
         "id": "ops/fai_split",
         "name": "fai_split",
         "status": "passed",
         "detail": "",
-        "ms": 23
+        "ms": 33
       },
       {
         "id": "ops/group",
         "name": "group",
         "status": "passed",
         "detail": "",
-        "ms": 13
+        "ms": 18
       },
       {
         "id": "ops/assembly",
         "name": "assembly",
         "status": "passed",
         "detail": "",
-        "ms": 18
+        "ms": 33
       },
       {
         "id": "ops/copy",
         "name": "copy",
         "status": "passed",
         "detail": "",
-        "ms": 19
+        "ms": 30
       },
       {
         "id": "ops/load",
         "name": "load",
         "status": "passed",
         "detail": "",
-        "ms": 57
+        "ms": 70
       },
       {
         "id": "ops/text",
         "name": "text",
         "status": "passed",
         "detail": "",
-        "ms": 97
+        "ms": 184
       },
       {
         "id": "ops/svgExtrude",
         "name": "svgExtrude",
         "status": "passed",
         "detail": "",
-        "ms": 17
+        "ms": 26
       },
       {
         "id": "ops/dxfExtrude",
         "name": "dxfExtrude",
         "status": "passed",
         "detail": "",
-        "ms": 16
+        "ms": 27
       },
       {
         "id": "ops/cut",
         "name": "cut",
         "status": "passed",
         "detail": "",
-        "ms": 37
+        "ms": 44
       },
       {
         "id": "ops/fuse",
         "name": "fuse",
         "status": "passed",
         "detail": "",
-        "ms": 41
+        "ms": 61
       },
       {
         "id": "ops/split",
         "name": "split",
         "status": "passed",
         "detail": "",
-        "ms": 25
+        "ms": 45
       },
       {
         "id": "ops/linearPattern",
         "name": "linearPattern",
         "status": "passed",
         "detail": "",
-        "ms": 25
+        "ms": 27
       },
       {
         "id": "ops/circularPattern",
         "name": "circularPattern",
         "status": "passed",
         "detail": "",
-        "ms": 32
+        "ms": 42
       },
       {
         "id": "ops/gridPattern",
         "name": "gridPattern",
         "status": "passed",
         "detail": "",
-        "ms": 25
+        "ms": 49
       },
       {
         "id": "ops/rectangularPattern",
         "name": "rectangularPattern",
         "status": "passed",
         "detail": "",
-        "ms": 27
+        "ms": 33
       },
       {
         "id": "ops/pattern",
         "name": "pattern",
         "status": "passed",
         "detail": "",
-        "ms": 18
+        "ms": 33
       },
       {
         "id": "ops/mirrorJoin",
         "name": "mirrorJoin",
         "status": "passed",
         "detail": "",
-        "ms": 21
+        "ms": 32
       },
       {
         "id": "ops/mirror",
         "name": "mirror",
         "status": "passed",
         "detail": "",
-        "ms": 17
+        "ms": 27
       },
       {
         "id": "ops/clone",
         "name": "clone",
         "status": "passed",
         "detail": "",
-        "ms": 13
+        "ms": 18
       },
       {
         "id": "ops/setBooleanOperandValidation",
         "name": "setBooleanOperandValidation",
         "status": "passed",
         "detail": "",
-        "ms": 32
+        "ms": 47
       },
       {
         "id": "ops/pmiItems",
         "name": "pmiItems",
         "status": "passed",
         "detail": "",
-        "ms": 13
+        "ms": 23
       },
       {
         "id": "ops/pmiOn",
         "name": "pmiOn",
         "status": "passed",
         "detail": "",
-        "ms": 14
+        "ms": 18
       },
       {
         "id": "ops/pmiDatums",
         "name": "pmiDatums",
         "status": "passed",
         "detail": "",
-        "ms": 13
+        "ms": 19
       },
       {
         "id": "ops/pmiThreads",
         "name": "pmiThreads",
         "status": "passed",
         "detail": "",
-        "ms": 25
+        "ms": 38
       },
       {
         "id": "ops/pmiGeneralNotes",
         "name": "pmiGeneralNotes",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 15
       },
       {
         "id": "ops/pmiGeneralSurfaceTextures",
         "name": "pmiGeneralSurfaceTextures",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 16
       },
       {
         "id": "ops/pmiLocalSurfaceTextures",
         "name": "pmiLocalSurfaceTextures",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 16
       },
       {
         "id": "ops/formatThreadHole",
         "name": "formatThreadHole",
         "status": "passed",
         "detail": "",
-        "ms": 25
+        "ms": 33
       },
       {
         "id": "ops/formatGeneralNote",
         "name": "formatGeneralNote",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 28
       },
       {
         "id": "ops/faceBySelector",
         "name": "faceBySelector",
         "status": "passed",
         "detail": "",
-        "ms": 13
+        "ms": 15
       },
       {
         "id": "ops/faceFrame",
         "name": "faceFrame",
         "status": "passed",
         "detail": "",
-        "ms": 34
+        "ms": 44
       },
       {
         "id": "ops/planeFrame",
         "name": "planeFrame",
         "status": "passed",
         "detail": "",
-        "ms": 13
+        "ms": 19
       },
       {
         "id": "ops/torus",
         "name": "torus",
         "status": "passed",
         "detail": "",
-        "ms": 113
+        "ms": 649
       },
       {
         "id": "ops/inspectMassProps",
         "name": "inspectMassProps",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 19
       },
       {
         "id": "ops/area",
         "name": "area",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 15
       },
       {
         "id": "ops/length",
         "name": "length",
         "status": "passed",
         "detail": "",
-        "ms": 8
+        "ms": 17
       },
       {
         "id": "ops/volume",
         "name": "volume",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 19
       },
       {
         "id": "ops/centerOfMass",
         "name": "centerOfMass",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 18
       },
       {
         "id": "ops/bounds3D",
         "name": "bounds3D",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 20
       },
       {
         "id": "ops/faceCount",
         "name": "faceCount",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 18
       },
       {
         "id": "ops/edgeCount",
         "name": "edgeCount",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 20
       },
       {
         "id": "ops/vertexCount",
         "name": "vertexCount",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 15
       },
       {
         "id": "ops/isSolid",
         "name": "isSolid",
         "status": "passed",
         "detail": "",
-        "ms": 10
+        "ms": 15
       },
       {
         "id": "ops/shapeType",
         "name": "shapeType",
         "status": "passed",
         "detail": "",
-        "ms": 9
+        "ms": 17
       },
       {
         "id": "ops/viewCamera",
         "name": "viewCamera",
         "status": "passed",
         "detail": "",
-        "ms": 7
+        "ms": 10
       },
       {
         "id": "ops/projectView",
         "name": "projectView",
         "status": "passed",
         "detail": "",
-        "ms": 15
+        "ms": 21
       },
       {
         "id": "ops/projectSheet",
         "name": "projectSheet",
         "status": "passed",
         "detail": "",
-        "ms": 22
+        "ms": 35
       },
       {
         "id": "ops/complexExtrude",
         "name": "complexExtrude",
         "status": "passed",
         "detail": "",
-        "ms": 16
+        "ms": 23
       },
       {
         "id": "ops/twistExtrude",
         "name": "twistExtrude",
         "status": "passed",
         "detail": "",
-        "ms": 28
+        "ms": 51
       },
       {
         "id": "ops/roof",
         "name": "roof",
         "status": "passed",
         "detail": "",
-        "ms": 19
+        "ms": 28
       },
       {
         "id": "ops/drill",
         "name": "drill",
         "status": "passed",
         "detail": "",
-        "ms": 24
+        "ms": 35
       },
       {
         "id": "ops/pocket",
         "name": "pocket",
         "status": "passed",
         "detail": "",
-        "ms": 23
+        "ms": 36
       },
       {
         "id": "ops/boss",
         "name": "boss",
         "status": "passed",
         "detail": "",
-        "ms": 19
+        "ms": 31
       },
       {
         "id": "ops/thread",
         "name": "thread",
         "status": "passed",
         "detail": "",
-        "ms": 118
+        "ms": 165
       },
       {
         "id": "ops/convexHull",
         "name": "convexHull",
         "status": "passed",
         "detail": "",
-        "ms": 13
+        "ms": 21
       },
       {
         "id": "ops/makeBaseBox",
         "name": "makeBaseBox",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 20
       },
       {
         "id": "ops/ellipsoid",
         "name": "ellipsoid",
         "status": "passed",
         "detail": "",
-        "ms": 36
+        "ms": 131
       },
       {
         "id": "ops/rotate",
         "name": "rotate",
         "status": "passed",
         "detail": "",
-        "ms": 13
+        "ms": 20
       },
       {
         "id": "ops/applyMatrix",
         "name": "applyMatrix",
         "status": "passed",
         "detail": "",
-        "ms": 13
+        "ms": 20
       },
       {
         "id": "ops/locate",
         "name": "locate",
         "status": "passed",
         "detail": "",
-        "ms": 11
+        "ms": 23
       },
       {
         "id": "ops/offset",
         "name": "offset",
         "status": "passed",
         "detail": "",
-        "ms": 13
+        "ms": 17
       },
       {
         "id": "ops/heal",
         "name": "heal",
         "status": "passed",
         "detail": "",
-        "ms": 17
+        "ms": 27
       },
       {
         "id": "ops/simplify",
         "name": "simplify",
         "status": "passed",
         "detail": "",
-        "ms": 15
+        "ms": 20
       },
       {
         "id": "ops/isValid",
         "name": "isValid",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 17
       },
       {
         "id": "ops/isSameShape",
         "name": "isSameShape",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 24
       },
       {
         "id": "ops/autoHeal",
         "name": "autoHeal",
         "status": "passed",
         "detail": "",
-        "ms": 12
+        "ms": 21
       },
       {
         "id": "ops/fixShape",
         "name": "fixShape",
         "status": "passed",
         "detail": "",
-        "ms": 13
+        "ms": 21
       },
       {
         "id": "ops/healSolid",
         "name": "healSolid",
         "status": "passed",
         "detail": "",
-        "ms": 18
+        "ms": 22
       },
       {
         "id": "ops/fixSelfIntersection",
         "name": "fixSelfIntersection",
         "status": "passed",
         "detail": "",
-        "ms": 8
+        "ms": 14
       }
     ]
   },
@@ -1488,7 +1453,7 @@
             "E_ARGS_CONFLICT"
           ]
         },
-        "ms": 8
+        "ms": 16
       },
       {
         "id": "syntax/neg-alias-unknown-value",
@@ -1501,7 +1466,7 @@
         "expect": {
           "rejected": true
         },
-        "ms": 10
+        "ms": 8
       },
       {
         "id": "syntax/neg-break-stmt",
@@ -1517,7 +1482,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 8
+        "ms": 12
       },
       {
         "id": "syntax/neg-call-local-fn-in-body",
@@ -1533,7 +1498,7 @@
             "E_STATEMENT"
           ]
         },
-        "ms": 10
+        "ms": 9
       },
       {
         "id": "syntax/neg-class-declaration",
@@ -1546,7 +1511,7 @@
         "expect": {
           "rejected": true
         },
-        "ms": 8
+        "ms": 13
       },
       {
         "id": "syntax/neg-const-reassign",
@@ -1562,7 +1527,7 @@
             "E_STATEMENT"
           ]
         },
-        "ms": 8
+        "ms": 17
       },
       {
         "id": "syntax/neg-continue-stmt",
@@ -1578,7 +1543,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 5
+        "ms": 10
       },
       {
         "id": "syntax/neg-do-while",
@@ -1594,7 +1559,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 8
+        "ms": 10
       },
       {
         "id": "syntax/neg-duplicate-function-name",
@@ -1610,7 +1575,7 @@
             "E_STATEMENT"
           ]
         },
-        "ms": 9
+        "ms": 12
       },
       {
         "id": "syntax/neg-dynamic-import",
@@ -1626,7 +1591,7 @@
             "E_IMPORT"
           ]
         },
-        "ms": 8
+        "ms": 9
       },
       {
         "id": "syntax/neg-eval-call",
@@ -1642,7 +1607,7 @@
             "E_SYNTAX"
           ]
         },
-        "ms": 7
+        "ms": 11
       },
       {
         "id": "syntax/neg-export-declaration",
@@ -1658,7 +1623,7 @@
             "E_SYNTAX"
           ]
         },
-        "ms": 8
+        "ms": 40
       },
       {
         "id": "syntax/neg-export-default-non-fn",
@@ -1674,7 +1639,7 @@
             "E_SYNTAX"
           ]
         },
-        "ms": 8
+        "ms": 20
       },
       {
         "id": "syntax/neg-for-in",
@@ -1690,7 +1655,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 6
+        "ms": 16
       },
       {
         "id": "syntax/neg-for-loop",
@@ -1706,7 +1671,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 5
+        "ms": 19
       },
       {
         "id": "syntax/neg-for-of",
@@ -1722,7 +1687,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 7
+        "ms": 23
       },
       {
         "id": "syntax/neg-free-ident",
@@ -1738,7 +1703,7 @@
             "SEC_FREE_IDENT"
           ]
         },
-        "ms": 7
+        "ms": 16
       },
       {
         "id": "syntax/neg-function-destructure-params",
@@ -1751,7 +1716,7 @@
         "expect": {
           "rejected": true
         },
-        "ms": 7
+        "ms": 12
       },
       {
         "id": "syntax/neg-import-in-function",
@@ -1767,7 +1732,7 @@
             "E_IMPORT"
           ]
         },
-        "ms": 7
+        "ms": 11
       },
       {
         "id": "syntax/neg-import-non-contiguous",
@@ -1783,7 +1748,7 @@
             "E_IMPORT"
           ]
         },
-        "ms": 8
+        "ms": 15
       },
       {
         "id": "syntax/neg-import-unregistered-module",
@@ -1796,7 +1761,7 @@
         "expect": {
           "rejected": true
         },
-        "ms": 8
+        "ms": 19
       },
       {
         "id": "syntax/neg-labeled-stmt",
@@ -1812,7 +1777,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 7
+        "ms": 13
       },
       {
         "id": "syntax/neg-new-expr",
@@ -1828,7 +1793,7 @@
             "E_SYNTAX"
           ]
         },
-        "ms": 7
+        "ms": 10
       },
       {
         "id": "syntax/neg-new-function",
@@ -1844,7 +1809,7 @@
             "E_SYNTAX"
           ]
         },
-        "ms": 8
+        "ms": 10
       },
       {
         "id": "syntax/neg-reserved-assign",
@@ -1860,7 +1825,7 @@
             "SEC_RESERVED_ASSIGN"
           ]
         },
-        "ms": 9
+        "ms": 18
       },
       {
         "id": "syntax/neg-reserved-declare",
@@ -1876,7 +1841,7 @@
             "SEC_RESERVED_ASSIGN"
           ]
         },
-        "ms": 7
+        "ms": 17
       },
       {
         "id": "syntax/neg-switch",
@@ -1892,7 +1857,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 8
+        "ms": 17
       },
       {
         "id": "syntax/neg-throw",
@@ -1908,7 +1873,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 8
+        "ms": 11
       },
       {
         "id": "syntax/neg-try-catch",
@@ -1940,7 +1905,7 @@
             "E_CONTROL_FLOW"
           ]
         },
-        "ms": 8
+        "ms": 11
       },
       {
         "id": "syntax/neg-unknown-arg-key-box",
@@ -1956,7 +1921,7 @@
             "E_ARGS_UNKNOWN_KEY"
           ]
         },
-        "ms": 8
+        "ms": 22
       },
       {
         "id": "syntax/neg-unknown-arg-key-pattern",
@@ -1972,7 +1937,7 @@
             "E_ARGS_UNKNOWN_KEY"
           ]
         },
-        "ms": 11
+        "ms": 9
       },
       {
         "id": "syntax/neg-unknown-local-fn",
@@ -1988,7 +1953,7 @@
             "E_REFERENCE"
           ]
         },
-        "ms": 10
+        "ms": 12
       },
       {
         "id": "syntax/neg-while",
@@ -2017,7 +1982,7 @@
         "expect": {
           "rejected": true
         },
-        "ms": 8
+        "ms": 10
       },
       {
         "id": "syntax/pos-alias-pattern-kind",
@@ -2030,7 +1995,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 24
+        "ms": 26
       },
       {
         "id": "syntax/pos-alias-pattern-type",
@@ -2056,7 +2021,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 15
+        "ms": 19
       },
       {
         "id": "syntax/pos-array-index-read",
@@ -2069,7 +2034,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 13
+        "ms": 15
       },
       {
         "id": "syntax/pos-assigned-member-call",
@@ -2082,7 +2047,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 30
+        "ms": 46
       },
       {
         "id": "syntax/pos-await-in-export-default",
@@ -2095,7 +2060,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 10
+        "ms": 28
       },
       {
         "id": "syntax/pos-await-stripped",
@@ -2108,7 +2073,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 18
+        "ms": 16
       },
       {
         "id": "syntax/pos-block-arrow-in-args",
@@ -2121,7 +2086,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 15
+        "ms": 28
       },
       {
         "id": "syntax/pos-builtin-degree-converter",
@@ -2134,7 +2099,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 6
+        "ms": 39
       },
       {
         "id": "syntax/pos-chained-shape-method",
@@ -2147,7 +2112,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 26
+        "ms": 94
       },
       {
         "id": "syntax/pos-chained-sketch-builder",
@@ -2160,7 +2125,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 13
+        "ms": 63
       },
       {
         "id": "syntax/pos-comments",
@@ -2173,7 +2138,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 7
+        "ms": 16
       },
       {
         "id": "syntax/pos-const-destructure-op",
@@ -2186,7 +2151,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 13
+        "ms": 45
       },
       {
         "id": "syntax/pos-container-api-version-header",
@@ -2199,7 +2164,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 8
+        "ms": 23
       },
       {
         "id": "syntax/pos-container-export-default",
@@ -2212,7 +2177,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 9
+        "ms": 17
       },
       {
         "id": "syntax/pos-data-arrow-in-args",
@@ -2225,7 +2190,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 11
+        "ms": 24
       },
       {
         "id": "syntax/pos-destructuring-arrow-in-args",
@@ -2238,7 +2203,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 16
+        "ms": 28
       },
       {
         "id": "syntax/pos-function-def-call",
@@ -2251,7 +2216,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 10
+        "ms": 20
       },
       {
         "id": "syntax/pos-function-destructure-return",
@@ -2264,7 +2229,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 10
+        "ms": 24
       },
       {
         "id": "syntax/pos-function-if-else-body",
@@ -2277,7 +2242,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 8
+        "ms": 17
       },
       {
         "id": "syntax/pos-function-local-let-const-var",
@@ -2290,7 +2255,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 8
+        "ms": 22
       },
       {
         "id": "syntax/pos-function-multi-positional",
@@ -2303,7 +2268,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 7
+        "ms": 21
       },
       {
         "id": "syntax/pos-function-nested-def",
@@ -2316,7 +2281,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 7
+        "ms": 16
       },
       {
         "id": "syntax/pos-function-options-by-name",
@@ -2329,7 +2294,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 8
+        "ms": 20
       },
       {
         "id": "syntax/pos-function-reassign-call",
@@ -2342,7 +2307,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 11
+        "ms": 22
       },
       {
         "id": "syntax/pos-function-return-array",
@@ -2355,7 +2320,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 7
+        "ms": 72
       },
       {
         "id": "syntax/pos-function-side-effect-call",
@@ -2368,7 +2333,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 9
+        "ms": 17
       },
       {
         "id": "syntax/pos-global-date-now",
@@ -2381,7 +2346,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 8
+        "ms": 13
       },
       {
         "id": "syntax/pos-global-json",
@@ -2394,7 +2359,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 9
+        "ms": 16
       },
       {
         "id": "syntax/pos-global-math",
@@ -2407,7 +2372,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 8
+        "ms": 18
       },
       {
         "id": "syntax/pos-global-number-string-boolean",
@@ -2420,7 +2385,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 8
+        "ms": 20
       },
       {
         "id": "syntax/pos-global-object-array",
@@ -2433,7 +2398,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 8
+        "ms": 25
       },
       {
         "id": "syntax/pos-global-parseint",
@@ -2446,7 +2411,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 7
+        "ms": 16
       },
       {
         "id": "syntax/pos-if-in-export-default",
@@ -2459,7 +2424,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 8
+        "ms": 19
       },
       {
         "id": "syntax/pos-import-registered-namespace",
@@ -2468,11 +2433,11 @@
         "kind": "positive",
         "doc": "docs/language-design.md §2.1",
         "status": "failed",
-        "detail": "[box] INVALID_SHAPE_ID meshShape: Invalid shape ID: 10",
+        "detail": "[box] E_INVALID_SHAPE_ID meshShape: Invalid shape ID: 10",
         "expect": {
           "rejected": false
         },
-        "ms": 5
+        "ms": 15
       },
       {
         "id": "syntax/pos-let-reassign-op",
@@ -2485,7 +2450,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 29
+        "ms": 57
       },
       {
         "id": "syntax/pos-logical-unary-expr",
@@ -2498,7 +2463,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 11
+        "ms": 18
       },
       {
         "id": "syntax/pos-negative-literal-expr",
@@ -2511,7 +2476,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 10
+        "ms": 13
       },
       {
         "id": "syntax/pos-nested-call-arg",
@@ -2524,7 +2489,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 8
+        "ms": 13
       },
       {
         "id": "syntax/pos-param-const-fold",
@@ -2537,7 +2502,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 6
+        "ms": 15
       },
       {
         "id": "syntax/pos-pure-call-arrow-in-args",
@@ -2550,7 +2515,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 12
+        "ms": 34
       },
       {
         "id": "syntax/pos-runtime-expression-member",
@@ -2563,7 +2528,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 10
+        "ms": 22
       },
       {
         "id": "syntax/pos-runtime-expression-var",
@@ -2576,7 +2541,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 9
+        "ms": 18
       },
       {
         "id": "syntax/pos-shadow-js-global",
@@ -2589,7 +2554,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 7
+        "ms": 34
       },
       {
         "id": "syntax/pos-spread-array-literal-args",
@@ -2602,7 +2567,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 7
+        "ms": 22
       },
       {
         "id": "syntax/pos-template-literal-fold",
@@ -2615,7 +2580,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 9
+        "ms": 32
       },
       {
         "id": "syntax/pos-ternary-fold",
@@ -2628,7 +2593,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 9
+        "ms": 26
       },
       {
         "id": "syntax/pos-top-level-if-else",
@@ -2641,7 +2606,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 13
+        "ms": 40
       },
       {
         "id": "syntax/pos-top-level-if-no-else",
@@ -2654,7 +2619,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 12
+        "ms": 41
       },
       {
         "id": "syntax/pos-top-return-array",
@@ -2667,7 +2632,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 11
+        "ms": 24
       },
       {
         "id": "syntax/pos-top-return-object",
@@ -2680,7 +2645,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 7
+        "ms": 17
       },
       {
         "id": "syntax/pos-unicode-identifier",
@@ -2693,7 +2658,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 10
+        "ms": 23
       },
       {
         "id": "syntax/pos-unit-constants-fold",
@@ -2706,7 +2671,7 @@
         "expect": {
           "rejected": false
         },
-        "ms": 8
+        "ms": 14
       }
     ]
   }

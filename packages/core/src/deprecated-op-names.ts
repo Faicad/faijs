@@ -1,28 +1,21 @@
 /**
  * deprecated-op-names — dev-time checklist of deprecated script-face op names.
  *
- * These names still run for old-code compatibility, but they are **not**
- * supported aliases: they may be removed in the future. Tooling and tests may
- * consume this list to flag old spellings, and encountered code/samples should
- * be rewritten to the replacement instead of adding runtime support for these
- * names.
+ * Historically this registry listed old compatibility aliases (`surface`,
+ * `approximatePoints`, `interpolateWithTangents`) that still ran next to their
+ * canonical replacements. On 2026-12-26 those three names were **removed
+ * outright** (no runtime compatibility shell, no symbol-table entries, no
+ * conformance cases), so the registry is now empty. The module and its API are
+ * kept so tooling/tests that consume it keep working and so future deprecated
+ * names can be registered here.
+ *
+ * Tooling and tests may consume this list to flag old spellings, and
+ * encountered code/samples should be rewritten to the replacement instead of
+ * adding runtime support for deprecated names.
  *
  * This module must not be imported by runtime dispatch / conversion paths.
  */
-export const DEPRECATED_OP_NAMES = Object.freeze({
-  surface: {
-    replacement: 'interpolateSurface',
-    guidance: 'use cad.interpolateSurface({ points, rows, cols })',
-  },
-  approximatePoints: {
-    replacement: 'approximateCurve',
-    guidance: 'use cad.approximateCurve(points, tolerance)',
-  },
-  interpolateWithTangents: {
-    replacement: 'interpolateCurve',
-    guidance: 'use cad.interpolateCurve(points, { startTangent, endTangent })',
-  },
-} as const)
+export const DEPRECATED_OP_NAMES = Object.freeze({} as const)
 
 /** Deprecated compatibility op names (keys of `DEPRECATED_OP_NAMES`). */
 export type DeprecatedOpName = keyof typeof DEPRECATED_OP_NAMES

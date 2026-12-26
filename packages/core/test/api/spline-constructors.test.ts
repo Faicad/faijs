@@ -2,10 +2,10 @@
  * @vitest-environment node
  *
  * 新增曲面/曲线构造 API：
- * - cad.interpolateSurface（替代 deprecated cad.surface）
+ * - cad.interpolateSurface
  * - cad.nurbsSurface
- * - cad.interpolateCurve（替代 deprecated cad.interpolateWithTangents）
- * - cad.approximateCurve（替代 deprecated cad.approximatePoints）
+ * - cad.interpolateCurve（可带 startTangent/endTangent）
+ * - cad.approximateCurve
  * - cad.nurbsCurve
  */
 
@@ -19,7 +19,6 @@ import { brepOf } from '../../src/shape'
 import type { Shape } from '../../src/shape/types'
 import {
   interpolateSurface,
-  surface,
   nurbsSurface,
   faceDetails,
   edgeDetails,
@@ -27,8 +26,6 @@ import {
 import {
   interpolateCurve,
   approximateCurve,
-  approximatePoints,
-  interpolateWithTangents,
   nurbsCurve,
 } from '../../src/api/curve-sketch'
 import { dualOpMetaOf } from '../../src/define-op'
@@ -59,32 +56,24 @@ beforeAll(async () => {
   } as unknown as Backends)
 }, 120000)
 
-describe('cad 曲面构造（interpolateSurface / nurbsSurface / surface）', () => {
-  it('interpolateSurface 与旧 surface 产出相同的面，旧 surface 标 deprecated', async () => {
+describe('cad 曲面构造（interpolateSurface / nurbsSurface）', () => {
+  it('interpolateSurface 产出面，kernel 标 occt 且不再有 deprecated 标记', async () => {
     const opts = {
       points: [[-5, -5, 0], [5, -5, 0], [-5, 5, 0], [5, 5, 0]] as [number, number, number][],
       rows: 2,
       cols: 2,
     }
     const a = await interpolateSurface(opts)
-    const b = await surface(opts)
     const ba = bboxOf(a)
-    const bb = bboxOf(b)
     expect(ba.xmin).toBeCloseTo(-5, 6)
     expect(ba.xmax).toBeCloseTo(5, 6)
-    expect(bb.xmin).toBeCloseTo(-5, 6)
-    expect(bb.xmax).toBeCloseTo(5, 6)
     expect(dualOpMetaOf(interpolateSurface)?.kernel).toBe('occt')
     expect(dualOpMetaOf(interpolateSurface)?.deprecated).toBeUndefined()
-    expect(dualOpMetaOf(surface)?.deprecated).toMatch(/interpolateSurface/)
   })
 
-  it('错误码：interpolateSurface 用 E_INTERPOLATE_SURFACE_*，旧 surface 保留 E_SURFACE_*', async () => {
+  it('错误码：interpolateSurface 用 E_INTERPOLATE_SURFACE_*', async () => {
     await expect(interpolateSurface({ points: [[0, 0, 0]], rows: 2, cols: 2 })).rejects.toThrow(
       /E_INTERPOLATE_SURFACE_POINT_COUNT/,
-    )
-    await expect(surface({ points: [[0, 0, 0]], rows: 2, cols: 2 })).rejects.toThrow(
-      /E_SURFACE_POINT_COUNT/,
     )
   })
 
@@ -178,13 +167,13 @@ describe('cad 曲线构造（interpolateCurve / approximateCurve / nurbsCurve）
     ).rejects.toThrow(/E_INTERPOLATECURVE_UNSUPPORTED_COMBO/)
   })
 
-  it('approximateCurve：容差逼近；旧 approximatePoints 标 deprecated', async () => {
+  it('approximateCurve：容差逼近', async () => {
     const c = await approximateCurve(pts, 1e-2)
     expect(c.indices.length).toBe(0)
     expect(edgeDetails(c)[0]!.curve!.bspline!.degree).toBeGreaterThanOrEqual(1)
     await expect(approximateCurve(pts, 0)).rejects.toThrow(/E_APPROXIMATECURVE_BAD_TOLERANCE/)
     expect(dualOpMetaOf(approximateCurve)?.kernel).toBe('occt')
-    expect(dualOpMetaOf(approximatePoints)?.deprecated).toMatch(/approximateCurve/)
+    expect(dualOpMetaOf(approximateCurve)?.deprecated).toBeUndefined()
   })
 
   it('nurbsCurve：极点/权重/节点/重数精确往返 + 读侧直传', async () => {
@@ -221,7 +210,7 @@ describe('cad 曲线构造（interpolateCurve / approximateCurve / nurbsCurve）
     expect(edgeDetails(c3)[0]!.curve!.bspline!.poles).toEqual(d3.poles)
   })
 
-  it('nurbsCurve：入参校验与旧 interpolateWithTangents deprecated', async () => {
+  it('nurbsCurve：入参校验', async () => {
     await expect(nurbsCurve({
       degree: 1, poles: [[0, 0, 0]], knots: [0, 1], multiplicities: [2, 2], weights: [-1],
     })).rejects.toThrow(/E_NURBS_CURVE_BAD_WEIGHTS/)
@@ -231,7 +220,6 @@ describe('cad 曲线构造（interpolateCurve / approximateCurve / nurbsCurve）
     await expect(nurbsCurve({
       degree: 1, poles: [[0, 0, 0], [1, 0, 0]], knots: [0, 0], multiplicities: [2, 2],
     })).rejects.toThrow(/E_NURBS_CURVE_BAD_KNOTS/)
-    expect(dualOpMetaOf(interpolateWithTangents)?.deprecated).toMatch(/interpolateCurve/)
   })
 
   it('kernel 标记与 smlib 静态预检：新增精确/插值 op 均标 occt', () => {

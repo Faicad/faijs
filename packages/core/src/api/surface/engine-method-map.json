@@ -1,6 +1,6 @@
 {
   "_comment": "Engine method map — 唯一真源（D10-3）。生成器：packages/core/scripts/gen-engine-method-map.ts；人工映射表内置于该脚本（禁止字符串归一化自动匹配）。status: aligned|dialect → L1 核心面；occt-only|brepkit-only → L2 平台面；need-probe → 待探针（§3.7 失败降级 brepkit-only）。",
-  "_occtKernelMethodCount": 209,
+  "_occtKernelMethodCount": 240,
   "_brepkitSurfaceMethodCount": 228,
   "methods": [
     {

@@ -3,7 +3,7 @@
   "generatedAt": "2026-12-26",
   "kernelMethodCount": 241,
   "contractMemberCount": 118,
-  "opCount": 88,
+  "opCount": 85,
   "C1": [
     "addHolesInFace",
     "adjacentFaces",

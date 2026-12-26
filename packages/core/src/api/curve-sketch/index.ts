@@ -11,8 +11,8 @@
  *
  * 方案落点：docs/plans/2026-10-07-occt-wasm-op-enablement-plan.md §3.4.1。
  * 与既有 op 的边界（§4.5 去重表）：`edge`（顶点对构造）≠ `makeLineEdge`（L1 点对构造，
- * 无脚本符号）≠ `wire`（多边组装）；`approximatePoints`（逼近）与 L1 `interpolatePoints`
- * （插值）是数学对偶的两条路径；`interpolateWithTangents` 是带端点切向的插值。
+ * 无脚本符号）≠ `wire`（多边组装）；`approximateCurve`（逼近）与 L1 `interpolatePoints`
+ * （插值）是数学对偶的两条路径；`interpolateCurve` 带 {startTangent,endTangent} 是带端点切向的插值。
  *
  * 角度约定（实测钉住，见 test/api/occt-s4-curve-sketch.test.ts）：occt 原生
  * `makeCircleArc` / `makeEllipseArc` 的起止角走 `Geom_TrimmedCurve`（**弧度**，
@@ -555,7 +555,7 @@ export const tangentArc = defineOp({
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// approximatePoints — 点集逼近（与 L1 interpolatePoints 的插值成对）
+// approximateCurve — 点集逼近（与 L1 interpolatePoints 的插值成对）
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** 点集校验（≥2 点）。 */
@@ -608,48 +608,6 @@ export const approximateCurve = defineOp({
     return approximateCurveBrep(points, tolerance)
   },
   kernel: 'occt',
-  naming: { kind: 'unmodeled', reason: '1D approximated curve has no face role vocabulary' } as Provenance,
-})
-
-/** BREP 路径：occt 原生 approximatePoints（逼近曲线；tolerance 缺省 = 原生 1e-3）。 */
-function approximatePointsBrep(points: Vec3[], tolerance?: number): Shape {
-  checkPoints('APPROXIMATEPOINTS', points)
-  if (tolerance !== undefined && (typeof tolerance !== 'number' || !(tolerance > 0))) {
-    throw faijsError('E_APPROXIMATEPOINTS_BAD_TOLERANCE', 'tolerance must be a positive number', { hint: 'approximatePoints 的 tolerance 必须是正有限数。' })
-  }
-  const pts = toVec3Array('approximatePoints', points)
-  const handle = (
-    tolerance === undefined
-      ? getOcctKernel().approximatePoints(pts as never)
-      : getOcctKernel().approximatePoints(pts as never, tolerance)
-  ) as unknown as BrepHandle
-  return adoptCurve(handle)
-}
-
-/**
- * 点集**逼近**曲线：过点但不严格插值（逼近容差内贴合，产平滑 B 样条）。
- * 与 `interpolatePoints`（严格插值）成对的数学对偶路径。
- * @group 创建
- * @inputs 0
- * @async false
- * @qual ok
- * @name approximatePoints
- * @deprecated Use `cad.approximateCurve(points, tolerance)` instead.
- * @note 平台 op：仅 occt 引擎（原生 approximatePoints，tolerance 缺省 1e-3）。
- * @returns Shape 1D 逼近曲线（kind:'curve'）。
- * @param points - 点集 [x,y,z][]（≥2 点）。type:Vec3[] required:true
- * @param tolerance - 逼近容差（mm，默认 1e-3）。type:number required:false
- * @example
- * const c = cad.approximatePoints([[0,0,0],[5,3,0],[10,0,0]])
- */
-export const approximatePoints = defineOp({
-  name: 'approximatePoints',
-  paramDims: { points: 'length', tolerance: 'length' },
-  brep(points: Vec3[], tolerance?: number) {
-    return approximatePointsBrep(points, tolerance)
-  },
-  kernel: 'occt',
-  deprecated: 'cad.approximatePoints is deprecated; use cad.approximateCurve(points, tolerance)',
   naming: { kind: 'unmodeled', reason: '1D approximated curve has no face role vocabulary' } as Provenance,
 })
 
@@ -724,49 +682,6 @@ export const interpolateCurve = defineOp({
     return interpolateCurveBrep(points, options)
   },
   kernel: 'occt',
-  naming: { kind: 'unmodeled', reason: '1D interpolated curve has no face role vocabulary' } as Provenance,
-})
-
-// ─────────────────────────────────────────────────────────────────────────────
-// interpolateWithTangents — 带端点切向的插值
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** BREP 路径：occt 原生 interpolatePointsWithTangents。 */
-function interpolateWithTangentsBrep(points: Vec3[], startTangent: Vec3, endTangent: Vec3): Shape {
-  checkPoints('INTERPOLATEWITHTANGENTS', points)
-  const st = toNonZeroVec3(startTangent, 'interpolateWithTangents', 'startTangent')
-  const et = toNonZeroVec3(endTangent, 'interpolateWithTangents', 'endTangent')
-  const pts = toVec3Array('interpolateWithTangents', points)
-  const handle = getOcctKernel().interpolatePointsWithTangents(
-    pts as never, st as never, et as never,
-  ) as unknown as BrepHandle
-  return adoptCurve(handle)
-}
-
-/**
- * 点集**插值**曲线，带端点切向约束（三次 B 样条，过全部点且端点切向指定）。
- * @group 创建
- * @inputs 0
- * @async false
- * @qual ok
- * @name interpolateWithTangents
- * @deprecated Use `cad.interpolateCurve(points, { startTangent, endTangent })` instead.
- * @note 平台 op：仅 occt 引擎（原生 interpolatePointsWithTangents）。两端切向非零。
- * @returns Shape 1D 插值曲线（kind:'curve'）。
- * @param points - 点集 [x,y,z][]（≥2 点）。type:Vec3[] required:true
- * @param startTangent - 起点切向 [x,y,z]（非零）。type:Vec3 required:true
- * @param endTangent - 终点切向 [x,y,z]（非零）。type:Vec3 required:true
- * @example
- * const c = cad.interpolateWithTangents([[0,0,0],[5,3,0],[10,0,0]], [1,0,0], [1,0,0])
- */
-export const interpolateWithTangents = defineOp({
-  name: 'interpolateWithTangents',
-  paramDims: { points: 'length', startTangent: 'length', endTangent: 'length' },
-  brep(points: Vec3[], startTangent: Vec3, endTangent: Vec3) {
-    return interpolateWithTangentsBrep(points, startTangent, endTangent)
-  },
-  kernel: 'occt',
-  deprecated: 'cad.interpolateWithTangents is deprecated; use cad.interpolateCurve(points, { startTangent, endTangent })',
   naming: { kind: 'unmodeled', reason: '1D interpolated curve has no face role vocabulary' } as Provenance,
 })
 

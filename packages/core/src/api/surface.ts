@@ -7,7 +7,6 @@
  *
  * 两类语义严格分开：
  * - `interpolateSurface`：行优先点阵 → B 样条面（走 occt-wasm `bsplineSurface`）；
- * - `surface`：旧名兼容壳，行为与 `interpolateSurface` 相同，已 deprecated。
  *
  * 极点+节点精确构造在 `./nurbs-surface.ts`（`cad.nurbsSurface`），不要与本文件的
  * 点阵入口混用。
@@ -23,7 +22,7 @@ import type { Provenance } from '../topology/naming/lineage'
 import { getOcctKernel } from '../occt-kernel/occtKernel'
 import { FaijsError } from './faijs-error'
 
-/** `cad.interpolateSurface` / `cad.surface` 参数（行优先点阵）。 */
+/** `cad.interpolateSurface` 参数（行优先点阵）。 */
 export interface SurfaceOptions {
   /** 行优先点阵（`rows * cols` 个 `[x, y, z]`，按行展开；不是控制极点）。 */
   points: readonly (readonly [number, number, number])[]
@@ -36,7 +35,7 @@ export interface SurfaceOptions {
 /** `cad.interpolateSurface` 参数别名。 */
 export type InterpolateSurfaceOptions = SurfaceOptions
 
-/** 共享 BREP 实现：点阵校验 + occt `bsplineSurface` + 面产物收养。 */
+/** BREP 实现：点阵校验 + occt `bsplineSurface` + 面产物收养。 */
 function interpolateSurfaceBrep(opts: SurfaceOptions, op: string, code: string): Shape {
   const { points, rows, cols } = opts ?? ({} as SurfaceOptions)
   if (!Array.isArray(points) || points.length === 0) {
@@ -87,31 +86,4 @@ export const interpolateSurface = defineOp({
   kernel: 'occt',
   naming: { kind: 'unmodeled', reason: 'bspline-surface face vocabulary not defined' } as Provenance,
   paramDims: { points: 'length', rows: 'plain', cols: 'plain' },
-})
-
-/**
- * 由行优先点阵构造 B 样条曲面（旧入口，兼容壳）。
- * @group 创建
- * @inputs 0
- * @async false
- * @qual ok
- * @name surface
- * @deprecated Use `cad.interpolateSurface({ points, rows, cols })` instead.
- * @note 平台 op：`kernel: 'occt'`；保留旧签名与 `E_SURFACE_*` 错误码，内部转调
- *       `interpolateSurface` 的共享实现。
- * @returns Shape 曲面（面产物）。
- * @param options - 点阵参数 `{ points, rows, cols }`。type:SurfaceOptions required:true
- * @example
- * const s = cad.surface({ points: [[-5,-5,0],[5,-5,0],[-5,5,0],[5,5,0]], rows: 2, cols: 2 })
- */
-export const surface = defineOp({
-  name: 'surface',
-  brep(opts: SurfaceOptions) {
-    return interpolateSurfaceBrep(opts, 'surface', 'SURFACE')
-  },
-  kernel: 'occt',
-  deprecated: 'cad.surface is deprecated; use cad.interpolateSurface({ points, rows, cols })',
-  naming: { kind: 'unmodeled', reason: 'bspline-surface face vocabulary not defined' } as Provenance,
-
-  paramDims: { rows: 'plain', cols: 'plain' },
 })

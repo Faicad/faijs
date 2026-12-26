@@ -997,20 +997,6 @@
     },
     {
       "kind": "l2",
-      "name": "approximatePoints",
-      "param": "points",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "approximatePoints",
-      "param": "tolerance",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
       "name": "assertSecure",
       "param": "defaultNs",
       "category": "optional-option",
@@ -2105,27 +2091,6 @@
       "kind": "l2",
       "name": "importStep",
       "param": "relative",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "interpolateWithTangents",
-      "param": "endTangent",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "interpolateWithTangents",
-      "param": "points",
-      "category": "optional-option",
-      "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
-    },
-    {
-      "kind": "l2",
-      "name": "interpolateWithTangents",
-      "param": "startTangent",
       "category": "optional-option",
       "reason": "选项对象中的可选参数；该 API 已至少被一处测试调用（默认路径已覆盖），此选项组合未单独展开。"
     },

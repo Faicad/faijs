@@ -6,8 +6,7 @@
  * 返回实测最大偏差、样本数与是否超差。结果显式标 `approximate: true`；超差时
  * `fitted: 'none'` 且 `keepBspline: true`，提示调用方保留原 B 样条，不冒充精确原件。
  *
- * 命名刻意避开已废弃的 `cad.approximateCurve` / `cad.approximatePoints`（点列拟合
- * B 样条），本模块是反方向：B 样条 → 解析图元。
+ * 命名刻意避开 `cad.approximateCurve`（点列拟合 B 样条），本模块是反方向：B 样条 → 解析图元。
  */
 
 import type { Shape, Vec3 } from '../shape/types'
