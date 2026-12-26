@@ -495,7 +495,7 @@ function walkApiSources(dir: string, files: string[]): void {
  * 判据 ② 会校验这里每个名字确实在符号表里）。
  */
 const NON_OP_SYMBOLS = new Set([
-  'setBooleanOperandValidation', 'validateSolid', 'evolution', 'checkShape', 'history', 'lineage',
+  'setBooleanOperandValidation', 'validateSolid', 'evolution', 'checkShape', 'history', 'topo',
   'isInside', 'importStep', 'setUnits',
   // 只读查询/诊断函数（api-namespace 明确注释为非 op、不产几何）
   'faces', 'edges', 'vertices', 'explainSelection', 'checkProfile', 'checkSymmetry',

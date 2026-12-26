@@ -76,7 +76,7 @@ function toEntry(op: string, meta: DualOpMeta): RoleVocabEntry {
  * @returns one entry per op carrying `DUAL_OP_META.naming`（查询类 op 无声明 → 不出现）。
  */
 // Static compatibility aliases in api-namespace reuse canonical op metadata; keep the canonical role table single-named.
-const RUNTIME_ONLY_ALIASES = new Set(['checkShape', 'history', 'lineage', 'isInside', 'importStep'])
+const RUNTIME_ONLY_ALIASES = new Set(['checkShape', 'history', 'isInside', 'importStep'])
 
 export function collectRoleVocab(): RoleVocabEntry[] {
   const ns = createApiNamespace() as Record<string, unknown>

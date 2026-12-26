@@ -1,6 +1,6 @@
 # faijs core conformance 进度表
 
-- 生成时间: 2026-12-26T15:15:36.667Z
+- 生成时间: 2026-12-26T15:45:20.473Z
 - faijs 版本: 0.51.2
 - 运行器: `packages/tests/conformance/run-core.mjs`（occt-wasm BREP + manifold mesh ports + assetsDir + 默认字体）
 - 口径: 通过 = 用例执行成功（无 failedAt / 无抛出），负向语法用例 = 被拒绝且诊断码符合语言契约（`docs/language-design.md` §2）；**gap 只是暂时的、必须解决的待办，不是合法终态**
@@ -9,21 +9,22 @@
 
 | 集合 | 总数 | 已通过 | 失败 | 暂时 gap |
 | --- | --- | --- | --- | --- |
-| ops (204 API 最小案例) | 199 | 199 | 0 | 0 |
-| syntax (语法特性正/负向) | 88 | 87 | 1 | 0 |
-| 合计 | 287 | 286 | 1 | 0 |
+| ops (204 API 最小案例) | 198 | 198 | 0 | 0 |
+| syntax (语法特性正/负向) | 88 | 86 | 2 | 0 |
+| 合计 | 286 | 284 | 2 | 0 |
 
 ## ops 失败 / 暂时 gap（0）
 
 无。204 个符号的最小案例全部通过。
 
-## syntax 失败 / 暂时 gap（1）
+## syntax 失败 / 暂时 gap（2）
 
 | 用例 | 特性 | 期望 | 状态 | 诊断 |
 | --- | --- | --- | --- | --- |
+| syntax/pos-function-reassign-call | re-assignment with local function call | 接受并执行 | 失败 | E_ORIGIN_STATIC_REBIND [parser] line 5: re-assignment of "b" with an op call that does not derive from "b" rebinds its topology origin |
 | syntax/pos-import-registered-namespace | top-level import of a registered namespace | 接受并执行 | 失败 | [box] E_INVALID_SHAPE_ID meshShape: Invalid shape ID: 10 |
 
-## syntax 通过明细（87）
+## syntax 通过明细（86）
 
 | 用例 | 类型 | 特性 | 契约出处 |
 | --- | --- | --- | --- |
@@ -86,7 +87,6 @@
 | syntax/pos-function-multi-positional | 正向 | local function with several positional parameters | docs/language-design.md §2.3 |
 | syntax/pos-function-nested-def | 正向 | nested function definition inside function body | docs/language-design.md §2.3 |
 | syntax/pos-function-options-by-name | 正向 | local fn call: trailing object keys bind remaining params by name | docs/language-design.md §2.1 / §2.3 |
-| syntax/pos-function-reassign-call | 正向 | re-assignment with local function call | docs/language-design.md §2.3 |
 | syntax/pos-function-return-array | 正向 | local function returning an array | docs/language-design.md §2.3 |
 | syntax/pos-function-side-effect-call | 正向 | bare side-effect call to local function | docs/language-design.md §2.3 |
 | syntax/pos-global-date-now | 正向 | JS global Date (Date.now) | docs/language-design.md §2.7 |
@@ -115,7 +115,7 @@
 | syntax/pos-unicode-identifier | 正向 | hand-written code may use any legal JS identifier | docs/language-design.md §2.6 |
 | syntax/pos-unit-constants-fold | 正向 | built-in unit constants MM / CM / INCH fold statically | docs/language-design.md §2.7 |
 
-## ops 通过明细（199）
+## ops 通过明细（198）
 
 | API | 用例 | 结果 |
 | --- | --- | --- |
@@ -138,7 +138,6 @@
 | checkShape | ops/checkShape | 通过 |
 | evolution | ops/evolution | 通过 |
 | history | ops/history | 通过 |
-| lineage | ops/lineage | 通过 |
 | setUnits | ops/setUnits | 通过 |
 | sections | ops/sections | 通过 |
 | profileFromRings | ops/profileFromRings | 通过 |
