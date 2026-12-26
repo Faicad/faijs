@@ -56,7 +56,7 @@ function makePort(): FakePort {
   const infos = new Map<number, MeshInfo>()
   const rangesByMesh = new Map<number, MeshFaceRange[]>()
   const layouts: TopologyLayoutInfo[] = []
-  let importResult: ModelImportResult = { unit: 'mm', contentHash: 'h', parts: [], rootIndices: [] }
+  const importResult: ModelImportResult = { unit: 'mm', contentHash: 'h', parts: [], rootIndices: [] }
   const nextMesh = { value: 200 }
   const nextTopo = { value: 900 }
   const port: FakePort = {

@@ -3285,7 +3285,7 @@ export class CadRuntime {
     shape.indices = indices
     // Shape 上的 `normals` 恒等于显示 mesh 的那一份（诊断/导出都读它）。
     shape.normals = tess.normals
-    ;(shape as unknown as Record<symbol, unknown>)[BREP_TESS] = tess
+    Reflect.set(shape, BREP_TESS, tess)
     // 面区间随新网格重算（只动本来就挂了 faceRanges 的 part——基本体的面集白名单
     // 由 primitiveBrep 决定，精化不扩大它）。
     if (shape.faceRanges && tess.faceGroups) {
