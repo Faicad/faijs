@@ -18,17 +18,19 @@ import { brepOf, fromBrep } from '../shape'
 import { defineOp } from '../sdk'
 import type { EdgeTopoRef } from '../topology/naming'
 import { resolveTopoRef, TopoRefError } from '../topology/naming'
+import type { TopoKey } from '../topology/journal/types'
+import { isTopoKeyEdgeEntry } from './internal/resolve-edge-inputs'
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
 import { resolveSelectorToEdgeRefs } from './selectors-to-refs'
 import { faijsError } from './faijs-error'
 
 /** 单边选择：EdgeTopoRef（UI 拾取产物）或 CadQuery 边选择器字符串（AI 生成）。 */
-export type FilletVariableEdge = EdgeTopoRef | string
+export type FilletVariableEdge = EdgeTopoRef | TopoKey | string
 
 /** BREP 路径：解析边引用 → L1 filletVariable → 收养。 */
 function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius: number, endRadius: number): Shape {
-  let edgeRef: EdgeTopoRef
+  let edgeRef: EdgeTopoRef | TopoKey
   if (typeof edge === 'string') {
     // 选择器字符串 → 解析；单边参数多命中 → 抛错（R3：不静默取第一个）。
     const refs = resolveSelectorToEdgeRefs(input, edge)
@@ -47,11 +49,14 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
     edgeRef = edge
   }
   if (!edgeRef || (edgeRef as { kind?: unknown }).kind !== 'edge') {
-    throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'edge must be an EdgeTopoRef (as consumed by cad.fillet) or a selector string', { hint: 'filletVariable 的 edge 必须是 EdgeRef（由 cad.edges 取得）或选择器字符串，且 EdgeRef.faces 是两项。' })
+    throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'edge must be an EdgeTopoRef (as consumed by cad.fillet) or a selector string', { hint: 'filletVariable 的 edge 必须是 EdgeRef（由 cad.edges 取得）或选择器字符串。' })
   }
-  const faces = (edgeRef as { faces?: unknown }).faces
-  if (!Array.isArray(faces) || faces.length !== 2) {
-    throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair', { hint: 'filletVariable 的 edge 必须是 EdgeRef（由 cad.edges 取得）或选择器字符串，且 EdgeRef.faces 是两项。' })
+  const topoKeyInput = isTopoKeyEdgeEntry(edgeRef)
+  if (!topoKeyInput) {
+    const faces = (edgeRef as { faces?: unknown }).faces
+    if (!Array.isArray(faces) || faces.length !== 2) {
+      throw faijsError('E_FILLETVAR_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair', { hint: 'filletVariable 的 edge 必须是 EdgeRef（由 cad.edges 取得）或选择器字符串，且 EdgeRef.faces 是两项。' })
+    }
   }
   for (const r of [startRadius, endRadius]) {
     if (typeof r !== 'number' || !Number.isFinite(r) || r <= 0) {
@@ -65,7 +70,8 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
   if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'filletVariable: input has no BREP naming context')
   const r = resolveTopoRef(edgeRef, ctx)
   if (r.handle === undefined) {
-    throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', `filletVariable: edge resolved without handle (${edgeRef.faces[0].role}/${edgeRef.faces[1].role})`)
+    const legacyFaces = (edgeRef as EdgeTopoRef).faces
+    throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', `filletVariable: edge resolved without handle (${legacyFaces[0].role}/${legacyFaces[1].role})`)
   }
 
   const result = kernel.filletVariable(solid, r.handle as BrepHandle, startRadius, endRadius)
@@ -85,7 +91,7 @@ function filletVariableBrep(input: Shape, edge: FilletVariableEdge, startRadius:
  *       仅 BREP 可用。
  * @returns Shape 变半径圆角后的几何。
  * @param input - 目标几何。type:Shape required:true
- * @param edge - 目标边：EdgeTopoRef（同 cad.fillet 的 edges 条目，UI 拾取产物）或 CadQuery 边选择器字符串（如 "|Z"，AI 生成；多边命中抛错）。type:EdgeTopoRef|string required:true
+ * @param edge - 目标边：持久 TopoKey（cad.edgeRef/cad.edges 产物）、兼容的 EdgeTopoRef 或 CadQuery 边选择器字符串（如 "|Z"，AI 生成；多边命中抛错）。type:TopoKey|EdgeTopoRef|string required:true
  * @param r1 - 起点半径（mm，>0）。type:number required:true
  * @param r2 - 终点半径（mm，>0）。type:number required:true
  * @example

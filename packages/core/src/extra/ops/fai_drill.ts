@@ -27,6 +27,8 @@ import type { ResolvedThreadSpec } from '../../primitives/screw/thread-spec'
 import { Vec3 as Vec3C, Mat4, Quat } from '../../math3d'
 import { getCurrentStmt } from '../../runtime-state'
 import { getBrepApi } from '../../brep/handle-bridge'
+import { attachJournal, historyFromFaceEvolution, propagateTrackedJournal } from '../../api/internal/topo-tracking'
+import { resolveOpOrigin } from '../../topology/journal/origin-context'
 import { fromBrep, brepOf, inputRoleTable, resolveCompoundMember, replaceCompoundMember } from '../../shape'
 import { defineOp } from '../../sdk'
 import type { Provenance } from '../../topology/naming/lineage'
@@ -606,6 +608,7 @@ export function drillBrepPath(
 
   let resultSolid: BrepHandle
   let roleTable: ReadonlyMap<unknown, unknown> | undefined
+  let faceEvolution: ReadonlyMap<number, readonly number[]> | undefined
   if (holeType === 'screw') {
     const r = screwHoleBrep(
       kernel, inputSolid, params, direction, faceNormal, localPosition,
@@ -629,9 +632,21 @@ export function drillBrepPath(
     kernel.release(toolSolid)
     resultSolid = r.result
     roleTable = r.roleTable
+    faceEvolution = r.faceEvolution
   }
 
   const shape = fromBrep(solidToShape(kernel, resultSolid), { solid: resultSolid, roleTable })
+  if (faceEvolution !== undefined) {
+    const origin = resolveOpOrigin(undefined, params.originKey as string | undefined)
+    const journal = propagateTrackedJournal({
+      kernel,
+      inputs: [input],
+      outputShape: shape,
+      history: historyFromFaceEvolution(faceEvolution),
+      ...(origin ? { origin } : {}),
+    })
+    attachJournal(shape, journal)
+  }
   const target = roleTable === undefined
     ? undefined
     : holeWallRef(kernel, resultSolid, roleTable, outStmt)

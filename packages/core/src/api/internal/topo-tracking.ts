@@ -696,10 +696,17 @@ export function computeFilletRimRoles(
     if (entry.key.role.type === 'fillet-face') parentByFilletFace.set(entry.ordinal, entry.key.role.parent)
   }
   if (parentByFilletFace.size === 0) return []
-  const inputEdgeHashes = new Set<number>(kernel.subShapeHashes(inputSolid, 'edge', ALL_HASHES))
+  let inputEdgeHashes: Set<number>
+  let outputEdgeHashes: readonly number[]
+  try {
+    inputEdgeHashes = new Set<number>(kernel.subShapeHashes(inputSolid, 'edge', ALL_HASHES))
+    outputEdgeHashes = kernel.subShapeHashes(outputSolid, 'edge', ALL_HASHES)
+  } catch {
+    // Engine without edge hash support (e.g. brepkit): skip rim role derivation.
+    return []
+  }
   const outputEdges = kernel.getSubShapes(outputSolid, 'edge')
   const outputFaces = kernel.getSubShapes(outputSolid, 'face')
-  const outputEdgeHashes = kernel.subShapeHashes(outputSolid, 'edge', ALL_HASHES)
   const faceEdges: BrepHandle[][] = []
   try {
     for (const f of outputFaces) faceEdges.push(kernel.getSubShapes(f, 'edge'))

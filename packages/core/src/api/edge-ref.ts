@@ -10,7 +10,9 @@ import type { Shape } from '../shape/types'
 import { getBrepApi } from '../brep/handle-bridge'
 import { hasBrep, brepOf } from '../shape'
 import type { BrepHandle } from '../brep/engine/types'
-import { TopoRefError } from '../topology/naming'
+import { nameOf } from '../runtime-state'
+import { captureEdgeHint, findOriginRole, TopoRefError, type EdgeTopoRef, type RoleQualifier } from '../topology/naming'
+import { buildEdgeResolutionContext, recoverEdgeFaceRole } from './topo-resolve'
 import type { TopoKey } from '../topology/journal/types'
 import { journalOfShape } from '../topology/journal/shape-journal'
 import { findByOrdinal } from '../topology/journal/overlay-journal'
@@ -44,7 +46,7 @@ export function edgeRef(of: Shape, edgeOrdinal: number): TopoKey {
   }
   const journal = journalOfShape(of)
   if (journal === undefined || journal.noTracking === true) {
-    throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', 'edgeRef: shape has no topology journal (no-tracking)')
+    return legacyEdgeRef(of, edgeOrdinal, kernel) as unknown as TopoKey
   }
   const found = findByOrdinal(journal, 'edge', edgeOrdinal - 1)
   if (found === undefined) {
@@ -58,4 +60,46 @@ export function edgeRef(of: Shape, edgeOrdinal: number): TopoKey {
     )
   }
   return { kind: 'edge', origin: found.origin, role: found.entity.role }
+}
+
+/** Legacy role-table fallback for untracked shapes (imported / pre-journal pipelines). */
+function legacyEdgeRef(of: Shape, edgeOrdinal: number, kernel: NonNullable<ReturnType<typeof getBrepApi>>): EdgeTopoRef {
+  const ctx = buildEdgeResolutionContext(kernel, of as object)
+  if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'edgeRef: input has no BREP naming context')
+  const edge = ctx.edges?.find((e) => e.ordinal === edgeOrdinal)
+  if (!edge || edge.handle === undefined) {
+    throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', `edgeRef: edge ordinal ${edgeOrdinal} out of range [1, ${ctx.edges?.length ?? 0}]`)
+  }
+  const handle = edge.handle
+  const faceOrdinals: number[] = []
+  for (const f of ctx.faces) {
+    if (f.handle === undefined) continue
+    if (kernel.getSubShapes(f.handle, 'edge').some((eh) => kernel.isSame(eh, handle))) {
+      faceOrdinals.push(f.ordinal)
+    }
+  }
+  if (faceOrdinals.length < 2) {
+    throw new TopoRefError(
+      'E_SELECTOR_EMPTY',
+      'edge',
+      `edgeRef: edge ${edgeOrdinal} is a seam or degenerate edge (${faceOrdinals.length} adjacent face(s)) ` +
+        '— a seam edge of a parametric surface cannot be filleted or chamfered. Use another edge ' +
+        '(e.g. a selection string such as "|Z"), or skip it.',
+    )
+  }
+  const table = ctx.roleTable
+  if (!table) throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', 'edgeRef: input shape has no role table (nameless shape)')
+  const ordinalToHash = ctx.faces.map((f) => f.hash ?? 0)
+  const quals: RoleQualifier[] = []
+  for (const fo of faceOrdinals.slice(0, 2)) {
+    let found = findOriginRole(table, ordinalToHash, fo, ctx.faces[fo - 1]?.geomKey)
+    if (!found) {
+      const part = nameOf(of as object)
+      if (part) found = recoverEdgeFaceRole(kernel, part, fo, ordinalToHash)
+    }
+    if (!found) throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', `edgeRef: adjacent face ordinal ${fo} has no role lineage`)
+    quals.push({ origin: found.origin, role: found.role })
+  }
+  const [qa, qb] = quals as [RoleQualifier, RoleQualifier]
+  return { kind: 'edge', faces: [qa, qb], hint: captureEdgeHint(kernel, handle as BrepHandle) }
 }

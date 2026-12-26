@@ -9,7 +9,8 @@ import type { Shape } from '../shape/types'
 import { getBrepApi } from '../brep/handle-bridge'
 import { hasBrep, brepOf } from '../shape'
 import type { BrepHandle } from '../brep/engine/types'
-import { TopoRefError } from '../topology/naming'
+import { captureFaceHint, findOriginRole, TopoRefError, type FaceTopoRef } from '../topology/naming'
+import { buildEdgeResolutionContext } from './topo-resolve'
 import type { TopoKey } from '../topology/journal/types'
 import { journalOfShape } from '../topology/journal/shape-journal'
 import { findByOrdinal } from '../topology/journal/overlay-journal'
@@ -43,7 +44,7 @@ export function faceRef(of: Shape, faceOrdinal: number): TopoKey {
   }
   const journal = journalOfShape(of)
   if (journal === undefined || journal.noTracking === true) {
-    throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'face', 'faceRef: shape has no topology journal (no-tracking)')
+    return legacyFaceRef(of, faceOrdinal, kernel) as unknown as TopoKey
   }
   const found = findByOrdinal(journal, 'face', faceOrdinal - 1)
   if (found === undefined) {
@@ -57,4 +58,19 @@ export function faceRef(of: Shape, faceOrdinal: number): TopoKey {
     )
   }
   return { kind: 'face', origin: found.origin, role: found.entity.role }
+}
+
+/** Legacy role-table fallback for untracked shapes (imported / pre-journal pipelines). */
+function legacyFaceRef(of: Shape, faceOrdinal: number, kernel: NonNullable<ReturnType<typeof getBrepApi>>): FaceTopoRef {
+  const ctx = buildEdgeResolutionContext(kernel, of as object)
+  if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'faceRef: input has no BREP naming context')
+  const face = ctx.faces.find((f) => f.ordinal === faceOrdinal)
+  if (!face || face.handle === undefined) {
+    throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceRef: face ordinal ${faceOrdinal} out of range [1, ${ctx.faces.length}]`)
+  }
+  const table = ctx.roleTable
+  if (!table) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'faceRef: input shape has no role table (nameless shape)')
+  const found = findOriginRole(table, ctx.faces.map((f) => f.hash ?? 0), faceOrdinal)
+  if (!found) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceRef: face ordinal ${faceOrdinal} has no role lineage`)
+  return { kind: 'face', origin: found.origin, role: found.role, hint: captureFaceHint(kernel, face.handle) }
 }

@@ -11913,7 +11913,7 @@
       "signatures": {
         "FilletVariableEdge": {
           "kind": "type",
-          "sig": "type = string | EdgeTopoRef"
+          "sig": "type = string | EdgeTopoRef | TopoKey"
         },
         "filletVariable": {
           "kind": "value",

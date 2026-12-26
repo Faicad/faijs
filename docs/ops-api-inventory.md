@@ -1909,7 +1909,7 @@ const v2 = cad.filletVariable(part0, "|Z", 1, 4)
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `edge` | `EdgeTopoRef|string` | ✅ | — | 目标边：EdgeTopoRef（同 cad.fillet 的 edges 条目，UI 拾取产物）或 CadQuery 边选择器字符串（如 "|Z"，AI 生成；多边命中抛错） |
+| `edge` | `TopoKey|EdgeTopoRef|string` | ✅ | — | 目标边：持久 TopoKey（cad.edgeRef/cad.edges 产物）、兼容的 EdgeTopoRef 或 CadQuery 边选择器字符串（如 "|Z"，AI 生成；多边命中抛错） |
 | `r1` | `number` | ✅ | — | 起点半径（mm，>0） |
 | `r2` | `number` | ✅ | — | 终点半径（mm，>0） |
 

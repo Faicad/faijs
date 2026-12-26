@@ -285,6 +285,6 @@ describe('fai_drill_tapper — 放置词汇与 compound（faceNormal / partIndex
       position: [0, 0, 10], direction: 'normal',
       drill: 'Ø2.5 完全贯穿', tap: 'M3-6H',
       face: { kind: 'face', origin: 's1', role: 'top' },
-    })).rejects.toThrow(/E_TOPO_NOT_FOUND|no naming context/)
+    })).rejects.toThrow(/E_TOPO_ORIGIN_LEGACY|E_TOPO_NOT_FOUND|no naming context/)
   })
 })

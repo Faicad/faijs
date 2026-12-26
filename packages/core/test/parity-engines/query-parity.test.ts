@@ -550,18 +550,16 @@ const CASES: readonly QueryCase[] = [
       const { o, s } = bothValues(p)
       const oo = o as Record<string, unknown>
       const ss = s as Record<string, unknown>
-      // 结构契约两边一致：kind=edge；两邻面 origin 均为 s1；hint 长度 10。
+      // 结构契约两边一致：持久 TopoKey（kind/origin/结构化 role），无 faces/hint 几何快照。
       expect(oo.kind).toBe('edge')
       expect(ss.kind).toBe('edge')
-      expect(oo.faces).toHaveLength(2)
-      expect(ss.faces).toHaveLength(2)
-      expect((oo.faces as Array<{ origin: string }>).every((f) => f.origin === 's1')).toBe(true)
-      expect((ss.faces as Array<{ origin: string }>).every((f) => f.origin === 's1')).toBe(true)
-      expect((oo.hint as Record<string, unknown>).length).toBe(10)
-      expect((ss.hint as Record<string, unknown>).length).toBe(10)
-      // 声明差异：序号 1 对应的边跨内核不同（occt: (0,0,5) 竖边；smlib: (20,5,10) 竖边）。
-      expect((oo.hint as Record<string, unknown>).midpoint).toEqual([0, 0, 5])
-      expect((ss.hint as Record<string, unknown>).midpoint).toEqual([20, 5, 10])
+      expect(oo.origin).toBe('var:a')
+      expect(ss.origin).toBe('var:a')
+      expect((oo.role as { type?: string }).type).toBe('adjacent')
+      expect((ss.role as { type?: string }).type).toBe('adjacent')
+      expect('faces' in oo).toBe(false)
+      expect('hint' in oo).toBe(false)
+      expect('hint' in ss).toBe(false)
     },
   },
   {
@@ -574,13 +572,13 @@ const CASES: readonly QueryCase[] = [
       const ss = s as Record<string, unknown>
       expect(oo.kind).toBe('face')
       expect(ss.kind).toBe('face')
-      expect(oo.origin).toBe('s1')
-      expect(ss.origin).toBe('s1')
+      expect(oo.origin).toBe('var:a')
+      expect(ss.origin).toBe('var:a')
       // 声明差异：序号 1 的面跨内核不同（occt: left / -X 面；smlib: bottom / -Z 面）。
-      expect(oo.role).toBe('left')
-      expect(ss.role).toBe('bottom')
-      expectParity((oo.hint as Record<string, unknown>).normal, [-1, 0, 0], { abs: 1e-9 })
-      expectParity((ss.hint as Record<string, unknown>).normal, [0, 0, -1], { abs: 1e-9 })
+      expect(oo.role).toEqual({ type: 'named', name: 'left' })
+      expect(ss.role).toEqual({ type: 'named', name: 'bottom' })
+      expect('hint' in oo).toBe(false)
+      expect('hint' in ss).toBe(false)
     },
   },
   {
