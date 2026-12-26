@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "config": {
-    "faijsVersion": "0.54.1"
+    "faijsVersion": "0.54.2"
   },
   "description": "Faicad faijs monorepo — CAD execution engine (@faicad/faijs) and companion libraries",
   "license": "LicenseRef-MITNC-1.1",
