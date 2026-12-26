@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs-fasteners",
-  "version": "0.53.5",
+  "version": "0.54.0",
   "type": "module",
   "faijs": {
     "autoLift": true,
@@ -39,7 +39,7 @@
   ],
   "dependencies": {},
   "peerDependencies": {
-    "@faicad/faijs": "^0.53.0",
+    "@faicad/faijs": "^0.54.0",
     "occt-wasm": "^5.29.0"
   },
   "devDependencies": {
