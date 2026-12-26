@@ -119,7 +119,7 @@
    gh api --method PATCH repos/<owner>/<repo>/pulls/<n> -f title="..." -F body=@<file>
    ```
 
-9. **上游未发版前，faijs 不准调用新 API。** faijs CI 使用 npm 上已发布的 `occt-wasm`；等上游 merge 并 release 后，先更新根 `package.json` 与 `packages/core/package.json` peer range、刷新 lockfile，再在 `packages/core/src/api/split.ts` 传 options、补 faijs 测试并跑 faijs CI。
+9. **上游未发版前，faijs 不准调用新 API。** faijs CI 使用 npm 上已发布的 `occt-wasm`；等上游 merge 并 release 后，按 `.agents/skills/faijs-occt-wasm-upgrade/SKILL.md` 完成全仓版本升级（所有 package.json 声明、lockfile、CDN 元数据、引擎分类台账与覆盖快照），再在 `packages/core/src/api/split.ts` 传 options、补 faijs 测试并跑 faijs CI。
 
 ## 六、PR 说明写法
 
@@ -152,6 +152,7 @@ CI: Lint & Typecheck, WASM Build & Test, Browser Smoke Test, WASI build + stale-
 ## 相关文件
 
 - `.agents/skills/faijs-npm-publish/SKILL.md`：faijs 自身 npm 发布流程
+- `.agents/skills/faijs-occt-wasm-upgrade/SKILL.md`：升级 occt-wasm 版本时全仓同步清单
 - `AGENTS.md`：faijs 仓库通用规则
 - `xtask/src/codegen/config.rs`（occt-wasm 仓库内）：生成方法的权威配置
 - `test/split-options.test.ts`（occt-wasm 仓库内）：本次选项行为测试范例
