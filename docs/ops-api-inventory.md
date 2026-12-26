@@ -197,6 +197,7 @@ cad.alignTo(cad.box(10 * MM, 20 * MM, 30 * MM), { x: ['center', 0], y: ['center'
 | `from` | `[x,y,z] 可选` |  | — | 边界区间最小值角点 `[x0, y0, z0]`（mm），与 `to` 配对使用 `box({ from, to, segments? })`；不可与 width/depth/height/pnt 同给；from 每个分量必须 <= to |
 | `to` | `[x,y,z] 可选` |  | — | 边界区间最大值角点 `[x1, y1, z1]`（mm），与 `from` 配对使用；`from[i] > to[i]` 报 E_BOX_INVERTED_BOUNDS |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由 --linear-deflection / --angular-deflection 或全局 tessellation 决定） |
+| `originKey` | `string 可选` |  | — | 显式出生拓扑 originKey（ASCII 字母开头、含冒号、字符集 [A-Za-z0-9._:-]、长度不超过 128，禁止 var:/stmt: 前缀） |
 
 **同步**。Shape 长方体几何，可作为后续 op 的输入。
 
@@ -239,6 +240,7 @@ const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
 | `pnt` | `[x,y,z] 可选` |  | — | 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height。外层写 `{ pnt: [x, y, z] }` |
 | `dir` | `[x,y,z] 可选` |  | — | 轴向（缺省 [0,0,1]），从底面圆心出发 |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由全局 tessellation 决定） |
+| `originKey` | `string 可选` |  | — | 显式出生拓扑 originKey（ASCII 字母开头、含冒号、字符集 [A-Za-z0-9._:-]、长度不超过 128，禁止 var:/stmt: 前缀） |
 
 **同步**。Shape 圆锥体几何，可作为后续 op 的输入。
 
@@ -396,6 +398,7 @@ const holeTool = cad.cylinder(2 * MM, { from: [5 * MM, -32.4 * MM, 0], to: [5 * 
 | `from` | `[x,y,z] 可选` |  | — | 轴线起点 `[x0, y0, z0]`（底面圆心，mm），与 `to` 配对使用 `cylinder(radius, { from, to, segments? })`（自动求出 dir 与 height）；不可与 height/dir/pnt 同给 |
 | `to` | `[x,y,z] 可选` |  | — | 轴线终点 `[x1, y1, z1]`（顶面圆心，mm），与 `from` 配对使用；两点重合报 E_CYLINDER_ZERO_AXIS |
 | `segments` | `number` |  | 64（= brepjs standard 等效） | 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由 --linear-deflection / --angular-deflection 或全局 tessellation 决定） |
+| `originKey` | `string 可选` |  | — | 显式出生拓扑 originKey（ASCII 字母开头、含冒号、字符集 [A-Za-z0-9._:-]、长度不超过 128，禁止 var:/stmt: 前缀） |
 
 **同步**。Shape 圆柱体几何，可作为后续 op 的输入。
 
@@ -1698,7 +1701,7 @@ const p = cad.extrude(part0, [0, 0, 10])
 const p = cad.extrude(part0, { length: 10 })
 // 双向到最近/最远目标面（如基体夹在两个平行面之间时向两侧各自截断）
 const p = cad.extrude(sk, { upTo: 'next', both: true, baseFeature: base })
-// upTo 接受 FaceTopoRef（UI 拾取产物字面量）；❌ 禁止 cad.faceRef 序号（跨内核不可移植）
+// upTo 接受持久面引用 TopoKey（cad.topo 或 faceRef 产物）或面选择器字符串
 const p = cad.extrude(sk, { upTo: pickedUpToFace })
 const p = cad.extrude(sk, { upTo: 'last', baseFeature: part0 })
 // AI 生成可写 CadQuery 面选择器字符串（在 baseFeature 上解析）
@@ -1711,7 +1714,7 @@ const p = cad.extrude(sk, { upTo: '>Z', baseFeature: part0 })
 | `normal` | `[x,y,z]` |  | 输入面法向（无提示时取 UV 中点 surfaceNormal，再退 +Z） | 拉伸方向（世界坐标） |
 | `mode` | `'forward' | 'backward'` |  | 'forward' | 沿 normal 的前进方向：forward 正向 / backward 反向 |
 | `backwardLength` | `number` |  | 0 | 负向长度（mm，≥0，缺省 0 = 单向）。>0 时与 length 组成双向拉伸（输入面成为棱柱内部平面）；与 mode:'backward' / upTo 互斥 |
-| `upTo` | `'last' | 'first' | 'next' | FaceTopoRef | string` |  | — | 拉伸到面：FaceTopoRef（UI 拾取产物字面量）指定面 / 'last' 支持体远端面 / 'first' 近端面 / 'next' 沿方向遇到的下一个面（面中心投影近似）/ 面选择器字符串（如 ">Z"，在 baseFeature 上解析，多面命中抛错）。提供时忽略 length。❌ 禁止 cad.faceRef 序号 |
+| `upTo` | `'last' | 'first' | 'next' | string | object` |  | — | 拉伸到面：持久面引用 TopoKey（cad.topo 或 faceRef 产物）/ 'last' 支持体远端面 / 'first' 近端面 / 'next' 沿方向遇到的下一个面（面中心投影近似）/ 面选择器字符串（如 ">Z"，在 baseFeature 上解析，多面命中抛错）。提供时忽略 length |
 | `baseFeature` | `Shape` |  | — | upTo 目标 / combine:'cut' 的支持体几何（累积支持体） |
 | `offset` | `number` |  | 0 | 截断面沿其法向的偏移（mm），仅在 upTo/backwardUpTo 模式生效；未给 upTo 时发 W_EXTRUDE_ORPHAN_OFFSET 警告 |
 | `upToOffset` | `number` |  | — | offset 的语义化别名（mm），与 offset 同效 |
@@ -3017,18 +3020,16 @@ const gap = cad.distanceBetween(box1, box2)
 
 ### 8.18 `edgeRef` ✅
 
-查询几何体第 N 条边的 `EdgeTopoRef`（1 起），供按 role 线路选边（`cad.fillet` / `cad.chamfer` 的 `edges` 等）使用。**查询用途，不用于脚本生成**——序号是内核 枚举序，跨内核/跨特征会漂移；本 API 仅供 FCStd 移植桥与网格链等无 role 层场景使用。 定不了案（无 BREP / 序号越界 / 邻面不足两面 / 邻面无 role 血统）抛 `TopoRefError`。
+查询几何体第 N 条边的持久拓扑引用（1 基序号转 0 基后查 `topoJournal`）。 仅当该序号属于唯一 `alive` key 时返回 `TopoKey`；所属 key 为 `split` 时抛 `E_TOPO_AMBIGUOUS`， 无 journal / `noTracking` 抛 `E_TOPO_NO_ROLE_TABLE`，其余找不到抛 `E_TOPO_NOT_FOUND`。
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `of` | `Shape` | ✅ | — | 目标几何（BREP 实体所在的 Shape） |
 | `edgeOrdinal` | `number` | ✅ | — | 边序号（1 起；等于 FreeCAD 的 `EdgeN`） |
 
-**同步**。EdgeTopoRef 该边的拓扑引用（相邻两面 role 对 + length/midpoint hint）。
+**同步**。TopoKey 该边的运行时持久拓扑引用（kind/origin/结构化 role）。
 
-> ⚠️ 查询用途，不用于脚本生成：序号跨内核不可移植（同实体 occt 与 brepkit 枚举序不同）。生成脚本应使用 TopoRef 字面量（UI 拾取产物）或 CadQuery 选择器字符串（AI 生成）。
->
-> 序号 1 起，与命名层 `TopoRef.ordinal` 及 FreeCAD `EdgeN` 同序（`getSubShapes(solid,'edge')` 用 TopExp::MapShapes + IndexedMap 枚举）。
+> 序号 1 起对应 FreeCAD `EdgeN`，内部转换为 0 基后查询拓扑账本；该序号所属 key 为 split 时不产出单值引用。
 
 ### 8.19 `explainSelector` ✅
 
@@ -3121,18 +3122,16 @@ const n = cad.faceNormal(part0, [0, 0, 5])
 
 ### 8.24 `faceRef` ✅
 
-查询几何体第 N 张面的 `FaceTopoRef`（1 起），供按 role 线路选面（`cad.extrude` 的 `upTo` 等）使用。**查询用途，不用于脚本生成**——序号是内核枚举序，跨内核/跨特征 会漂移；本 API 仅供 FCStd 移植桥与网格链等无 role 层场景使用。 定不了案（无 BREP / 序号越界 / 面无 role 血统）抛 `TopoRefError`。
+查询几何体第 N 张面的持久拓扑引用（1 基序号转 0 基后查 `topoJournal`）。 仅当该序号属于唯一 `alive` key 时返回 `TopoKey`；所属 key 为 `split` 时抛 `E_TOPO_AMBIGUOUS`， 无 journal / `noTracking` 抛 `E_TOPO_NO_ROLE_TABLE`，其余找不到抛 `E_TOPO_NOT_FOUND`。
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
 | `of` | `Shape` | ✅ | — | 目标几何（BREP 实体所在的 Shape） |
 | `faceOrdinal` | `number` | ✅ | — | 面序号（1 起；等于 FreeCAD 的 `FaceN`） |
 
-**同步**。FaceTopoRef 该面的拓扑引用（origin/role 血统 + 几何 hint）。
+**同步**。TopoKey 该面的运行时持久拓扑引用（kind/origin/结构化 role）。
 
-> ⚠️ 查询用途，不用于脚本生成：序号跨内核不可移植（同实体 occt 与 brepkit 枚举序不同）。生成脚本应使用 TopoRef 字面量（UI 拾取产物）或 CadQuery 选择器字符串（AI 生成）。
->
-> 序号 1 起，与命名层 `TopoRef.ordinal` 及 FreeCAD `FaceN` 同序（`getSubShapes(solid,'face')` 用 TopExp::MapShapes + IndexedMap 枚举）。
+> 序号 1 起对应 FreeCAD `FaceN`，内部转换为 0 基后查询拓扑账本；该序号所属 key 为 split 时不产出单值引用。
 
 ### 8.25 `formatGeneralNote` ✅
 

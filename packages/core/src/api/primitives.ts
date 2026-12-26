@@ -438,6 +438,7 @@ function brepPrimitiveMesh(
  * @param options.from - 边界区间最小值角点 `[x0, y0, z0]`（mm），与 `to` 配对使用 `box({ from, to, segments? })`；不可与 width/depth/height/pnt 同给；from 每个分量必须 <= to。type:[x,y,z] 可选
  * @param options.to - 边界区间最大值角点 `[x1, y1, z1]`（mm），与 `from` 配对使用；`from[i] > to[i]` 报 E_BOX_INVERTED_BOUNDS。type:[x,y,z] 可选
  * @param options.segments - 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由 --linear-deflection / --angular-deflection 或全局 tessellation 决定）。type:number 默认 64（= brepjs standard 等效）
+ * @param options.originKey - 显式出生拓扑 originKey（ASCII 字母开头、含冒号、字符集 [A-Za-z0-9._:-]、长度不超过 128，禁止 var:/stmt: 前缀）。type:string 可选
  * @example
  * const part0 = cad.box(10 * MM, 20 * MM, 30 * MM)
  * const part1 = cad.box(30 * MM, 20 * MM, 10 * MM, { pnt: [15 * MM, 10 * MM, 0], segments: 64 })
@@ -539,6 +540,7 @@ function centerParams(params: Record<string, unknown>): Record<string, unknown> 
  * @param options.from - 轴线起点 `[x0, y0, z0]`（底面圆心，mm），与 `to` 配对使用 `cylinder(radius, { from, to, segments? })`（自动求出 dir 与 height）；不可与 height/dir/pnt 同给。type:[x,y,z] 可选
  * @param options.to - 轴线终点 `[x1, y1, z1]`（顶面圆心，mm），与 `from` 配对使用；两点重合报 E_CYLINDER_ZERO_AXIS。type:[x,y,z] 可选
  * @param options.segments - 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由 --linear-deflection / --angular-deflection 或全局 tessellation 决定）。type:number 默认 64（= brepjs standard 等效）
+ * @param options.originKey - 显式出生拓扑 originKey（ASCII 字母开头、含冒号、字符集 [A-Za-z0-9._:-]、长度不超过 128，禁止 var:/stmt: 前缀）。type:string 可选
  * @example
  * const c0 = cad.cylinder(5, 40)
  * const c1 = cad.cylinder(5, 40, { pnt: [0, 0, 20], segments: 64 })
@@ -581,6 +583,7 @@ export const cylinder = defineOp({
  * @param options.pnt - 尾参选项对象中的底面圆心位置（mm），缺省 [0,0,0]：裸调包围盒为 ±radiusBottom, ±radiusBottom, 0..height。外层写 `{ pnt: [x, y, z] }`。type:[x,y,z] 可选
  * @param options.dir - 轴向（缺省 [0,0,1]），从底面圆心出发。type:[x,y,z] 可选
  * @param options.segments - 预览/显示网格的角向细分度（只影响交互显示三角化，不影响 STEP 导出或 BREP 精确几何；STL 导出网格密度由全局 tessellation 决定）。type:number 默认 64（= brepjs standard 等效）
+ * @param options.originKey - 显式出生拓扑 originKey（ASCII 字母开头、含冒号、字符集 [A-Za-z0-9._:-]、长度不超过 128，禁止 var:/stmt: 前缀）。type:string 可选
  * @example
  * const c0 = cad.cone(10, 4, 30)
  * const c1 = cad.cone(10, 0, 30, { pnt: [0, 0, 20], segments: 64 })
