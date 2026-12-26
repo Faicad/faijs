@@ -6,10 +6,19 @@
 import type { FeatureOrigin } from './types'
 import { failTopo } from './types'
 
-// General_Category / Script escapes only: older V8 hosts (e.g. Javet on Android)
-// reject the non-ECMAScript `\p{ID_Start}` / `\p{ID_Continue}` binary properties.
-const IDENTIFIER_HEAD_RE = /^[$_\p{L}\p{Nl}]$/u
-const IDENTIFIER_PART_RE = /^[$_\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]$/u
+// Built via `new RegExp` so hosts with older V8 builds (e.g. Javet on Android)
+// do not fail parsing the bundle; those hosts fall back to ASCII identifiers.
+function unicodeIdentifierRegex(pattern: string): RegExp | null {
+  try {
+    return new RegExp(pattern, 'u')
+  } catch {
+    return null
+  }
+}
+const IDENTIFIER_HEAD_RE = unicodeIdentifierRegex('^[$_\\p{L}\\p{Nl}]$')
+const IDENTIFIER_PART_RE = unicodeIdentifierRegex('^[$_\\p{L}\\p{Nl}\\p{Mn}\\p{Mc}\\p{Nd}\\p{Pc}]$')
+const ASCII_IDENTIFIER_HEAD_RE = /^[A-Za-z_$]$/
+const ASCII_IDENTIFIER_PART_RE = /^[A-Za-z0-9_$]$/
 const ZWNJ = 0x200c
 const ZWJ = 0x200d
 const ORIGIN_KEY_RE = /^[A-Za-z][A-Za-z0-9._:-]{0,127}$/
@@ -27,7 +36,11 @@ function isIdentifierChar(char: string, index: number): boolean {
     const code = char.charCodeAt(0)
     if (code === ZWNJ || code === ZWJ) return true
   }
-  return (index === 0 ? IDENTIFIER_HEAD_RE : IDENTIFIER_PART_RE).test(char)
+  const head = index === 0
+  const re = head
+    ? (IDENTIFIER_HEAD_RE ?? ASCII_IDENTIFIER_HEAD_RE)
+    : (IDENTIFIER_PART_RE ?? ASCII_IDENTIFIER_PART_RE)
+  return re.test(char)
 }
 
 /**
