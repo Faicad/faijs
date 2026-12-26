@@ -10,6 +10,7 @@ export type {
   ExportedTopoKey,
   TrackedEntity,
   TopoJournal,
+  JournalLastOp,
 } from './types'
 export {
   normalizeRole,

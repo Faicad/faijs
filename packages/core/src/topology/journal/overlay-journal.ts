@@ -4,6 +4,7 @@
  */
 import type {
   FeatureOrigin,
+  JournalLastOp,
   JournalLookupResult,
   Role,
   TopoJournal,
@@ -312,7 +313,7 @@ export interface CreateBirthJournalInput {
   readonly faces?: readonly BirthEntityInput[]
   readonly edges?: readonly BirthEntityInput[]
   readonly vertices?: readonly BirthEntityInput[]
-  readonly lastOp?: unknown
+  readonly lastOp?: JournalLastOp
 }
 
 /**
@@ -417,7 +418,7 @@ export interface PropagateJournalInput {
   /** For demonstrated 1:1 order-preserving transforms without hashes. */
   readonly identityByOrdinal?: boolean
   /** Plain-data lastOp snapshot for the new root journal. */
-  readonly lastOp?: unknown
+  readonly lastOp?: JournalLastOp
   /** Whether unchanged matching uses kernel hashes (disable for smlib-like engines). */
   readonly hashMatching?: boolean
 }

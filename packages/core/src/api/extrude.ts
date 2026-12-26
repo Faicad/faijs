@@ -195,7 +195,7 @@ export interface UpToPlaneSpec {
 
 /** up-to 目标：显式面引用 / 显式平面 / 支持体沿拉伸方向的远端（last）/近端（first）端面 /
  * CadQuery 面选择器字符串（在 baseFeature 上解析，如 `">Z"`，多面命中抛错）。 */
-export type ExtrudeUpTo = FaceTopoRef | 'last' | 'first' | 'next' | { plane: UpToPlaneSpec } | string
+export type ExtrudeUpTo = FaceTopoRef | import('../topology/journal/types').TopoKey | 'last' | 'first' | 'next' | { plane: UpToPlaneSpec } | string
 
 /** `cad.extrude` 的对象形态参数（位置形态由 {@link normalizeExtrudeOptions} 归一到这里）。 */
 export interface ExtrudeOptions {
@@ -705,7 +705,7 @@ function extrudeBidirectionalUpTo(
  * @param params.normal - 拉伸方向（世界坐标）。type:[x,y,z] 默认输入面法向（无提示时取 UV 中点 surfaceNormal，再退 +Z）
  * @param params.mode - 沿 normal 的前进方向：forward 正向 / backward 反向。type:'forward' | 'backward' 默认 'forward'
  * @param params.backwardLength - 负向长度（mm，≥0，缺省 0 = 单向）。>0 时与 length 组成双向拉伸（输入面成为棱柱内部平面）；与 mode:'backward' / upTo 互斥。type:number 默认 0
- * @param params.upTo - 拉伸到面：FaceTopoRef（UI 拾取产物字面量）指定面 / 'last' 支持体远端面 / 'first' 近端面 / 'next' 沿方向遇到的下一个面（面中心投影近似）/ 面选择器字符串（如 ">Z"，在 baseFeature 上解析，多面命中抛错）。提供时忽略 length。❌ 禁止 cad.faceRef 序号。type:'last' | 'first' | 'next' | FaceTopoRef | string
+ * @param params.upTo - 拉伸到面：持久面引用 TopoKey（cad.topo 或 faceRef 产物）/ 'last' 支持体远端面 / 'first' 近端面 / 'next' 沿方向遇到的下一个面（面中心投影近似）/ 面选择器字符串（如 ">Z"，在 baseFeature 上解析，多面命中抛错）。提供时忽略 length。type:'last' | 'first' | 'next' | string | object
  * @param params.baseFeature - upTo 目标 / combine:'cut' 的支持体几何（累积支持体）。type:Shape
  * @param params.offset - 截断面沿其法向的偏移（mm），仅在 upTo/backwardUpTo 模式生效；未给 upTo 时发 W_EXTRUDE_ORPHAN_OFFSET 警告。type:number 默认 0
  * @param params.upToOffset - offset 的语义化别名（mm），与 offset 同效。type:number
@@ -717,7 +717,7 @@ function extrudeBidirectionalUpTo(
  * const p = cad.extrude(part0, { length: 10 })
  * // 双向到最近/最远目标面（如基体夹在两个平行面之间时向两侧各自截断）
  * const p = cad.extrude(sk, { upTo: 'next', both: true, baseFeature: base })
- * // upTo 接受 FaceTopoRef（UI 拾取产物字面量）；❌ 禁止 cad.faceRef 序号（跨内核不可移植）
+ * // upTo 接受持久面引用 TopoKey（cad.topo 或 faceRef 产物）或面选择器字符串
  * const p = cad.extrude(sk, { upTo: pickedUpToFace })
  * const p = cad.extrude(sk, { upTo: 'last', baseFeature: part0 })
  * // AI 生成可写 CadQuery 面选择器字符串（在 baseFeature 上解析）

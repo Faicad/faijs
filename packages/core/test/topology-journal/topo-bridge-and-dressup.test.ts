@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { executeScript } from '../../src/node-host/execute-script'
 import type { Shape } from '../../src/shape/types'
 import { journalOfShape } from '../../src/topology/journal/shape-journal'
-import { listLiveEntries } from '../../src/topology/journal/overlay-journal'
+import { listLiveEntries, lookupJournal } from '../../src/topology/journal/overlay-journal'
 import { namedRole } from '../../src/topology/journal/role'
 import type { TopoKey } from '../../src/topology/journal/types'
 import {
   topoKeyToReferenceId,
   referenceIdToTopoKey,
+  registerSelectorRuntimeDisplayRows,
 } from '../../src/topology/journal/view-bridge'
+import { asReferenceId } from '../../src/identity'
 
 async function run(source: string) {
   const r = await executeScript(source, { includeOutputs: true })
@@ -26,8 +28,21 @@ const rebuilt = cad.translate(base, [1, 0, 0])
     const base = r.outputs!.get('base') as Shape
     const rebuilt = r.outputs!.get('rebuilt') as Shape
     const key = r.activeValues!.get('key') as TopoKey
+    // Without registered display rows the bridge must not fabricate ReferenceIds.
+    expect(topoKeyToReferenceId(base, 'o1', key)).toBeUndefined()
+    const baseJournal = journalOfShape(base)!
+    const topHit = lookupJournal(baseJournal, key.kind, key.origin, key.role)
+    expect(topHit.status).toBe('found')
+    if (topHit.status !== 'found') return
+    const topOrdinal0 = topHit.entity.ordinals[0]!
+    const customRowId = asReferenceId('topology|face|o1.f7')
+    registerSelectorRuntimeDisplayRows(base, {
+      faceReferenceByRowIndex: new Map([[topOrdinal0, { id: customRowId }]]),
+      edgeReferenceByRowIndex: new Map(),
+      vertexReferenceByRowIndex: new Map(),
+    })
     const refId = topoKeyToReferenceId(base, 'o1', key)
-    expect(refId).toBeDefined()
+    expect(refId).toBe(customRowId)
     expect(referenceIdToTopoKey(base, refId!)).toEqual(key)
     expect(referenceIdToTopoKey(rebuilt, refId!)).toBeUndefined()
   }, 120_000)

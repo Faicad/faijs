@@ -71,6 +71,10 @@ export interface ResolutionContext {
   readonly edgeFaceAdjacency?: ReadonlyArray<readonly number[]>
   /** face ordinal(1 起) → 邻接 vertex ordinal 列表（vertex lineage 用，M3）。 */
   readonly faceVertexAdjacency?: ReadonlyArray<readonly number[]>
+  /** Structured topology journal for resolving durable TopoKey inputs. */
+  readonly journal?: import('../journal/types').TopoJournal
+  /** Shape object backing this context, used to resolve journal ordinals to live handles. */
+  readonly shape?: import('../../shape/types').Shape
 }
 
 /** 边候选：序号 + length/midpoint hint（edge lineage 解析用，M3）。 */

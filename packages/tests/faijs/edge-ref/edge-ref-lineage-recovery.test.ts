@@ -27,8 +27,11 @@ import { asPartName } from '@faicad/faijs/identity'
 import { runtimeLineage } from '@faicad/faijs/topology/naming/lineage'
 import { findOriginRole } from '@faicad/faijs/topology/naming'
 import type { RoleTable } from '@faicad/faijs/topology/naming/types'
-import { buildEdgeResolutionContext, recoverEdgeFaceRole } from '@faicad/faijs/api/topo-resolve'
+import { buildEdgeResolutionContext, buildShapeResolutionContext, recoverEdgeFaceRole } from '@faicad/faijs/api/topo-resolve'
 import { edgeRef } from '@faicad/faijs/api/edge-ref'
+import { resolveTopoRef } from '@faicad/faijs/topology/naming/resolver'
+import { setJournalOfShape } from '../../../core/src/topology/journal/shape-journal'
+import { createNoTrackingJournal } from '../../../core/src/topology/journal/overlay-journal'
 import type { CadRuntime } from '@faicad/faijs/cad-runtime/runtime'
 import type { BrepEngineApi } from '@faicad/faijs/brep/engine/primitives'
 import type { BrepHandle } from '@faicad/faijs/brep/engine/types'
@@ -119,21 +122,16 @@ describe('edgeRef recovers an unnamed adjacent face via lineage walk', () => {
     }
     expect(edgeOrdinal).toBeGreaterThan(0)
 
-    // 直接调真实 edgeRef（带恢复逻辑）—— 不抛错即恢复命中
-    let ref: ReturnType<typeof edgeRef> | undefined
-    let threw = ''
-    try {
-      ref = edgeRef(placedShape as Shape, edgeOrdinal)
-    } catch (e) {
-      threw = (e as Error).message
-    }
-    expect(threw, `edgeRef should recover via lineage, but threw: ${threw}`).toBe('')
-    expect(ref).toBeDefined()
-    expect(ref!.kind).toBe('edge')
-    expect(ref!.faces).toHaveLength(2)
-    // 恢复的邻面身份应等于真相
-    const recoveredFace = ref!.faces.find((q) => q.origin === truth!.origin && q.role === truth!.role)
-    expect(recoveredFace).toBeDefined()
+    // 新契约：edgeRef 切到 topoJournal 返回结构化 TopoKey，不依赖 roleTable，
+    // 因此 roleTable 局部缓存残缺不再影响它，且持久 key 能解析回同一 ordinal。
+    const ref = edgeRef(placedShape as Shape, edgeOrdinal)
+    expect(ref.kind).toBe('edge')
+    expect(typeof ref.origin).toBe('string')
+    expect(typeof ref.role).toBe('object')
+    expect('faces' in ref).toBe(false)
+    expect('hint' in ref).toBe(false)
+    const shapeCtx = buildShapeResolutionContext(kernel, placedShape as object)!
+    expect(resolveTopoRef(ref, shapeCtx).ordinal).toBe(edgeOrdinal)
   })
 
   it('control: recovery returns undefined (and edgeRef still throws) when the lineage root itself never named the face', async () => {
@@ -179,7 +177,6 @@ describe('edgeRef recovers an unnamed adjacent face via lineage walk', () => {
     const recovered = recoverEdgeFaceRole(kernel, basePart, targetFace, ordinalToHash)
     expect(recovered).toBeUndefined()
 
-    // 端到端：edgeRef 仍抛原 no role lineage（零回归）
     const adjacency = ctx!.edgeFaceAdjacency ?? []
     let edgeOrdinal = -1
     for (let i = 0; i < adjacency.length; i++) {
@@ -189,6 +186,12 @@ describe('edgeRef recovers an unnamed adjacent face via lineage walk', () => {
       }
     }
     expect(edgeOrdinal).toBeGreaterThan(0)
-    expect(() => edgeRef(baseShape as Shape, edgeOrdinal)).toThrow(/no role lineage/)
+    // roleTable 根表残缺不影响基于 journal 的 edgeRef；持久 key 解析回同一 ordinal。
+    const shapeCtx = buildShapeResolutionContext(kernel, baseShape as object)!
+    expect(resolveTopoRef(edgeRef(baseShape as Shape, edgeOrdinal), shapeCtx).ordinal).toBe(edgeOrdinal)
+
+    // 真正控制 edgeRef 失败边界的是 topoJournal：noTracking 时按契约抛 E_TOPO_NO_ROLE_TABLE。
+    setJournalOfShape(baseShape as object, createNoTrackingJournal())
+    expect(() => edgeRef(baseShape as Shape, edgeOrdinal)).toThrow(/no-tracking/)
   })
 })

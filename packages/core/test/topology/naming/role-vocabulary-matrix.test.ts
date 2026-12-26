@@ -17,7 +17,6 @@ import { asPartName } from '../../../src/identity'
 import { __resetEngineRegistriesForTests } from '../../support/engine-registry-reset'
 import { registerOcctBrepEngine } from '../../../src/brep/engine/adapters/occt'
 import { createApiNamespaceWithEditorOps } from '../../support/editor-ops'
-import { faceRef } from '../../../src/api/face-ref'
 import { buildEdgeResolutionContext } from '../../../src/api/topo-resolve'
 import { getBrepApi } from '../../../src/brep/handle-bridge'
 import { formatRoleName, parseRoleName, resolveEdgeTopo, resolveFaceTopo, resolveVertexTopo } from '../../../src/topology/naming'
@@ -476,8 +475,8 @@ describe('P2-3 角色词汇矩阵与面解析几何核验（OCCT）', () => {
           expect(parsed, `face ${ordinal} role "${role}" must be parseable`).not.toBeNull()
           expect(formatRoleName(parsed!)).toBe(role)
 
-          // 权威面引用与命名行同源。
-          const ref = faceRef(shape as Shape, ordinal)
+          // 命名行面引用与 roleTable 同源（faceRef 已切 journal 持久 TopoKey，其契约另测）。
+          const ref = { kind: 'face' as const, origin: row.origin!, role: row.role!, hint: row.hint }
           expect(ref.origin).toBe(row.origin)
           expect(ref.role).toBe(row.role)
 

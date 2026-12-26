@@ -29,8 +29,11 @@ import type { Shape, Vec3 } from '../shape/types'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { FaceTopoRef } from '../topology/naming'
-import { TopoRefError } from '../topology/naming'
+import { TopoRefError, captureFaceHint } from '../topology/naming'
 import { faijsError } from './faijs-error'
+import type { TopoKey } from '../topology/journal/types'
+import { journalOfShape } from '../topology/journal/shape-journal'
+import { resolveTopoKey } from '../topology/journal/resolve-topo-key'
 
 function assertPlanarUpToTarget(hint: { surfaceType?: string; center?: readonly number[]; normal?: readonly number[] }, target: UpToTarget): void {
   // Non-planar targets need BRepFeat_MakeDPrism (kernel K-01). Trimming against
@@ -89,7 +92,7 @@ export interface UpToContext {
  */
 export type UpToTarget =
   | { kind: 'distance'; value: number }
-  | { kind: 'face'; ref: FaceTopoRef }
+  | { kind: 'face'; ref: FaceTopoRef | TopoKey }
   | { kind: 'selector'; selector: string }
   | { kind: 'extent'; which: 'first' | 'last' | 'next' }
   | { kind: 'plane'; point: Vec3; normal: Vec3 }
@@ -124,7 +127,7 @@ export function normalizeUpToTarget(input: unknown): UpToTarget {
   }
   // Canonical face wrapper { kind:'face', ref } (distinct from a FaceTopoRef,
   // which itself carries kind:'face' plus origin/role/hint but no `ref`).
-  if (o.kind === 'face' && o.ref && typeof o.ref === 'object' && 'hint' in (o.ref as object)) {
+  if (o.kind === 'face' && o.ref && typeof o.ref === 'object' && ('hint' in (o.ref as object) || 'role' in (o.ref as object))) {
     return input as UpToTarget
   }
   if (
@@ -133,7 +136,11 @@ export function normalizeUpToTarget(input: unknown): UpToTarget {
   ) {
     return input as UpToTarget
   }
-  // Legacy FaceTopoRef literal produced by faceRef / UI picking.
+  // Flat runtime/exported durable TopoKey produced by faceRef or cad.topo.
+  if (o.kind === 'face' && typeof o.origin === 'string' && 'role' in o) {
+    return { kind: 'face', ref: input as unknown as TopoKey }
+  }
+  // Legacy FaceTopoRef literal produced by UI picking.
   if ('hint' in o) return { kind: 'face', ref: input as FaceTopoRef }
   throw faijsError('E_UP_TO_BAD_TARGET', 'unrecognized upTo target object', { hint: 'upTo 只接受数值长度、FaceRef、平面对象或选择器字符串；检查目标类型与拼写。' })
 }
@@ -364,10 +371,20 @@ export function resolveUpToPlane(target: UpToTarget, ctx: UpToContext): CutPlane
   let normal: Vec3
   switch (target.kind) {
     case 'face': {
-      const hint = target.ref.hint
+      let hint: ReturnType<typeof captureFaceHint>
+      if ('hint' in target.ref && target.ref.hint) {
+        hint = target.ref.hint
+      } else {
+        if (ctx.base === undefined) {
+          throw faijsError('E_UP_TO_NO_BASE', 'upTo durable TopoKey requires a baseFeature shape', { hint: 'upTo 使用持久 TopoKey 时必须同时传 baseFeature 实体作为参考基体。' })
+        }
+        const key = target.ref as TopoKey
+        const handle = resolveTopoKey(key, { shape: ctx.base, journal: journalOfShape(ctx.base), kernel: ctx.kernel })
+        hint = captureFaceHint(ctx.kernel, handle)
+      }
       assertPlanarUpToTarget(hint, target)
       if (!hint.center || !hint.normal) {
-        throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'upTo: face ref hint has no center/normal snapshot')
+        throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'upTo: face ref has no center/normal geometry')
       }
       center = [...hint.center] as Vec3
       normal = [...hint.normal] as Vec3

@@ -15,6 +15,7 @@
 
 import type { Shape } from '../shape/types'
 import { getSlot } from '../shape'
+import { journalOfShape } from '../topology/journal/shape-journal'
 import { nameOf, runWithShapeExecutionContext } from '../runtime-state'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { BrepHandle } from '../brep/engine/types'
@@ -315,13 +316,13 @@ function buildShapeResolutionContextImpl(
       handle,
       row: rows?.[i],
     }))
-    return { kernel, faces, roleTable }
+    return { kernel, faces, roleTable, journal: journalOfShape(shape), shape: shape as Shape }
   }
 
   const hints = slot.faceHints as FaceHint[] | undefined
   if (Array.isArray(hints) && hints.length > 0) {
     const faces = hints.map((row, i) => ({ ordinal: i + 1, row }))
-    return { kernel: null, faces, roleTable }
+    return { kernel: null, faces, roleTable, journal: journalOfShape(shape), shape: shape as Shape }
   }
   return undefined
 }
@@ -407,7 +408,7 @@ function buildEdgeResolutionContextImpl(
     return adj
   })
 
-  return { kernel, faces, edges, roleTable, faceEdgeAdjacency, edgeFaceAdjacency }
+  return { kernel, faces, edges, roleTable, faceEdgeAdjacency, edgeFaceAdjacency, journal: journalOfShape(shape), shape: shape as Shape }
 }
 
 /**
@@ -535,7 +536,7 @@ export function buildEdgeContextFromSolid(
 export function resolveFaceGeometry(
   kernel: BrepEngineApi | null,
   shape: Shape,
-  ref: FaceTopoRef,
+  ref: FaceTopoRef | import('../topology/journal/types').TopoKey,
 ): ResolvedFaceGeometry {
   return runWithShapeExecutionContext(shape, () => resolveFaceGeometryImpl(kernel, shape, ref))
 }
@@ -543,21 +544,21 @@ export function resolveFaceGeometry(
 function resolveFaceGeometryImpl(
   kernel: BrepEngineApi | null,
   shape: Shape,
-  ref: FaceTopoRef,
+  ref: FaceTopoRef | import('../topology/journal/types').TopoKey,
 ): ResolvedFaceGeometry {
   // 1.10 前置③：roleTable 是解析缓存。origin/role 条目 miss 时先沿血缘回走
   // 重算并回填（miss 可恢复），再进解析——不再是"缓存 miss = 无名"。
+  // 持久 TopoKey（role 为 Role 对象、无 hint）不走旧 roleTable 字符串键旁路。
   let ctx = buildShapeResolutionContext(kernel, shape)
+  const roleLabel = typeof ref.role === 'string' ? ref.role : JSON.stringify(ref.role)
   if (!ctx) {
     throw new TopoRefError(
       'E_TOPO_NOT_FOUND',
       'face',
-      `no naming context on input shape (origin=${ref.origin}, role=${ref.role})`,
+      `no naming context on input shape (origin=${ref.origin}, role=${roleLabel})`,
     )
   }
-  // 1.10 前置③：roleTable 是解析缓存。origin/role 条目 miss 时先沿血缘回走
-  // 重算并回填（miss 可恢复），再进解析——不再是"缓存 miss = 无名"。
-  if (ctx.roleTable && kernel) {
+  if ('hint' in ref && ctx.roleTable && kernel) {
     const entry0 = ctx.roleTable.get(ref.origin)?.get(ref.role)
     if (entry0 === undefined) {
       const recomputed = recomputeViaLineage(ref, shape, kernel)
@@ -574,7 +575,7 @@ function resolveFaceGeometryImpl(
     throw new TopoRefError(
       'E_TOPO_NOT_FOUND',
       'face',
-      `resolved ordinal ${entity.ordinal} has no candidate in context (origin=${ref.origin}, role=${ref.role})`,
+      `resolved ordinal ${entity.ordinal} has no candidate in context (origin=${ref.origin}, role=${roleLabel})`,
     )
   }
   // 行快照优先：与打分同口径（toScoringCandidate），同帧且几何正确——

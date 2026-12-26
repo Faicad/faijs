@@ -175,7 +175,7 @@ export function buildPrimitiveBirthJournal(
       faces: faceEntries,
       edges: edgeEntries,
       vertices: vertexEntries,
-      lastOp: { op } as unknown,
+      lastOp: { op },
     })
     // Release derived per-face edge arrays.
     for (const fe of faceEdges) {
@@ -217,7 +217,7 @@ export function propagateIdentityJournal(
     inputs: [{ journal: source, counts: inSnapshot.counts, hashes: inSnapshot.hashes }],
     output: { counts: outSnapshot.counts, hashes: outSnapshot.hashes },
     identityByOrdinal: true,
-    lastOp: { op } as unknown,
+    lastOp: { op },
   })
 }
 
@@ -233,7 +233,7 @@ export function propagateTrackedJournal(input: {
   history?: Parameters<typeof propagateJournal>[0]['history']
   origin?: string
   generatedRoles?: Parameters<typeof propagateJournal>[0]['output']['generatedRoles']
-  lastOp?: unknown
+  lastOp?: import('../../topology/journal/types').JournalLastOp
   defaultRoles?: boolean
 }): TopoJournal | undefined {
   const { kernel, inputs, outputShape } = input
@@ -447,7 +447,7 @@ export function buildExtrudeBirthJournal(
       faces: faceEntries,
       edges: edgeEntries,
       vertices: vertexEntries,
-      lastOp: { op } as unknown,
+      lastOp: { op },
     })
   } finally {
     for (const fv of faceVerts) for (const v of fv.verts) { try { kernel.release(v) } catch { /* ignore */ } }
@@ -540,7 +540,7 @@ export function buildRevolveBirthJournal(
       faces: [...faceRoles.entries()].map(([ordinal, role]) => ({ role, ordinal })),
       edges: edgeEntries,
       vertices: vertexEntries,
-      lastOp: { op } as unknown,
+      lastOp: { op },
     })
   } finally {
     for (const fv of faceVerts) for (const v of fv.verts) { try { kernel.release(v) } catch { /* ignore */ } }
@@ -670,9 +670,10 @@ export function computeBooleanIncidentRoles(
 
 /**
  * Computes `fillet-rim` edge roles for new boundary edges of generated
- * fillet/chamfer faces. Sides are ordered by the canonical `roleIndexKey` of
- * the adjacent surviving face TopoKeys (`'a'` lexicographically smaller,
- * `'b'` larger); ambiguous/multiple boundary edges use `'rim'`.
+ * fillet/chamfer faces. Sides are ordered by the canonical local `roleIndexKey(role)`
+ * of the adjacent surviving face roles (not the full TopoKey, so origin strings never
+ * affect side order; `'a'` lexicographically smaller, `'b'` larger); equal local keys
+ * or ambiguous/multiple boundary edges use `'rim'`.
  * @param kernel - kernel value.
  * @param inputSolid - inputSolid value.
  * @param outputSolid - outputSolid value.
@@ -896,7 +897,7 @@ export function buildPatternJournal(
     faces,
     edges,
     vertices,
-    lastOp: { op } as unknown,
+    lastOp: { op },
   })
 }
 

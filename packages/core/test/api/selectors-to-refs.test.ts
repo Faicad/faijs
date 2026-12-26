@@ -35,6 +35,9 @@ import {
   resolveSelectorToVertexPts,
 } from '../../src/api/selectors-to-refs'
 import { faceRef } from '../../src/api/face-ref'
+import { captureFaceHint } from '../../src/topology/naming'
+import { buildShapeResolutionContext } from '../../src/api/topo-resolve'
+import { resolveTopoRef } from '../../src/topology/naming/resolver'
 import type {} from '../support/modes'
 
 let kernel: ReturnType<typeof getBrepApi>
@@ -74,13 +77,14 @@ async function box20(): Promise<Shape> {
   return s as Shape
 }
 
-/** 枚举 faceRef(p0, k) 找到 hint.center.z == 10 的顶面（内核枚举序不写死）。 */
-function topFaceRefOf(p0: Shape): { origin: string; role: string } {
+/** 枚举 faceRef(p0, k) 找到解析后中心 z == 10 的顶面持久 TopoKey（内核枚举序不写死）。 */
+function topFaceKeyOf(p0: Shape) {
   for (let k = 1; k <= 6; k++) {
-    const ref = faceRef(p0, k)
-    if (Math.abs((ref.hint?.center?.[2] ?? 0) - 10) < 1e-6) {
-      return { origin: ref.origin, role: ref.role }
-    }
+    try {
+      const key = faceRef(p0, k)
+      const hint = captureFaceHint(getBrepApi(), resolveTopoRef(key, buildShapeResolutionContext(getBrepApi(), p0)!).handle as never)
+      if (Math.abs((hint.center?.[2] ?? 0) - 10) < 1e-6) return key
+    } catch { /* 无血统的面跳过 */ }
   }
   throw new Error('no top face found among faceRef(p0, 1..6)')
 }
@@ -96,12 +100,12 @@ describe('resolveSelectorToFaceRefs（选择器 → 句柄 → FaceTopoRef）', 
     expect(refs[0].hint?.center?.[2]).toBeCloseTo(10, 6)
   })
 
-  it('身份一致性：">Z" 的 (origin, role) == 命名层对顶面的 faceRef', async () => {
+  it('身份一致性：">Z" 与顶面 faceRef 持久 TopoKey 解析到同一个面 ordinal', async () => {
     const p0 = await box20()
+    const ctx = buildShapeResolutionContext(getBrepApi(), p0)!
     const bySelector = resolveSelectorToFaceRefs(p0, '>Z')[0]
-    const byOrdinal = topFaceRefOf(p0)
-    expect(bySelector.origin).toBe(byOrdinal.origin)
-    expect(bySelector.role).toBe(byOrdinal.role)
+    const byKey = topFaceKeyOf(p0)
+    expect(resolveTopoRef(bySelector, ctx).ordinal).toBe(resolveTopoRef(byKey, ctx).ordinal)
   })
 
   it('"|Z"（法向平行 Z 的平面面）→ 顶+底两张引用', async () => {

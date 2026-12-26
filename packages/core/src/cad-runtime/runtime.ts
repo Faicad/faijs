@@ -93,6 +93,7 @@ import { SCRIPT_UNIT_GLOBALS, SCRIPT_ANGLE_CONVERSIONS } from '../units'
 export { computeContentKey } from './content-key'
 export { stableFingerprint } from './content-key'
 import { isCompoundLike, brepOf, getSlot, ensureSlot, type CompoundShape } from '../shape'
+import { journalOfShape } from '../topology/journal/shape-journal'
 import { getShapeKind, isVolumetric } from '../shape-kind'
 import { getBrepApi } from '../brep/handle-bridge'
 import type { AssemblyBehavior, AssemblyDecl } from '../extra/ops/compound'
@@ -2923,6 +2924,7 @@ export class CadRuntime {
           if (merged.length > 0) ordinalToHash = merged
         }
       }
+      const journal = journalOfShape(this.directExecutor.getCtxVar(partName) as object | undefined)
       return {
         source: 'brep',
         partName,
@@ -2931,6 +2933,7 @@ export class CadRuntime {
         roleTable,
         ordinalToHash,
         edgeFaceOrdinals,
+        ...(journal !== undefined ? { journal } : {}),
       }
     }
     if (partTopo.source === 'primitive') {

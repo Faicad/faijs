@@ -34,7 +34,10 @@ import { fai_drill } from '../../../src/extra/ops/fai_drill'
 import { pmiThreads } from '../../../src/api/pmi/query'
 import { formatThreadHole } from '../../../src/api/pmi/text'
 import { faceRef } from '../../../src/api/face-ref'
-import type { FaceTopoRef } from '../../../src/topology/naming/types'
+import type { TopoKey } from '../../../src/topology/journal/types'
+import { captureFaceHint } from '../../../src/topology/naming'
+import { buildShapeResolutionContext } from '../../../src/api/topo-resolve'
+import { resolveTopoRef } from '../../../src/topology/naming/resolver'
 import { CadRuntime } from '../../../src/cad-runtime/runtime'
 import type { HostPorts } from '../../../src/cad-runtime/ports'
 import {} from '../../../src/shape'
@@ -78,10 +81,12 @@ async function namedBlock(): Promise<Shape> {
   return [...result.outputs.values()][0] as Shape
 }
 
-function capRefOf(shape: Shape, normalSign: number): FaceTopoRef {
+function capRefOf(shape: Shape, normalSign: number): TopoKey {
+  const ctx = buildShapeResolutionContext(kernel, shape)!
   for (let i = 1; i <= 6; i++) {
     const ref = faceRef(shape, i)
-    if ((ref.hint.normal?.[2] ?? 0) * normalSign > 0.9) return ref
+    const hint = captureFaceHint(kernel, resolveTopoRef(ref, ctx).handle as never)
+    if ((hint.normal?.[2] ?? 0) * normalSign > 0.9) return ref
   }
   throw new Error(`no ${normalSign > 0 ? '+Z' : '-Z'} cap on the block`)
 }

@@ -356,7 +356,7 @@ describe('captureTopoRef', () => {
       hint: { kind: 'edge', length: 10 },
     })
     expect(ref.kind).toBe('edge')
-    if (ref.kind === 'edge') expect(ref.faces[0].role).toBe('top')
+    if (ref.kind === 'edge' && 'faces' in ref) expect(ref.faces![0].role).toBe('top')
   })
 
   it('throws for an edge naming row without lineage (mesh limitation)', () => {

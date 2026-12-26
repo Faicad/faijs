@@ -24,7 +24,10 @@ import type { Shape } from '../../../src/shape/types'
 import { solid } from '../../../src/shape'
 import { faceBySelector } from '../../../src/api/face-by-selector'
 import { faceRef } from '../../../src/api/face-ref'
-import { TopoRefError } from '../../../src/topology/naming'
+import { TopoRefError, captureFaceHint } from '../../../src/topology/naming'
+import { getBrepApi } from '../../../src/brep/handle-bridge'
+import { buildShapeResolutionContext } from '../../../src/api/topo-resolve'
+import { resolveTopoRef } from '../../../src/topology/naming/resolver'
 import type { FaceTopoRef } from '../../../src/topology/naming/types'
 
 beforeAll(async () => {
@@ -76,15 +79,19 @@ describe('faceBySelector — 语义选择器 → FaceTopoRef', () => {
 
   it('与 faceRef 同源：>Z 正是所有按序号枚举的面里 z 最大的那张', async () => {
     const shape = await boxShape()
-    const all: FaceTopoRef[] = []
+    const ctx = buildShapeResolutionContext(getBrepApi(), shape)!
+    const zs: number[] = []
     for (let n = 1; n <= 6; n++) {
-      try { all.push(faceRef(shape, n)) } catch { /* 无血统的面跳过，与 face-ref 测试同口径 */ }
+      try {
+        const key = faceRef(shape, n)
+        const hint = captureFaceHint(getBrepApi(), resolveTopoRef(key, ctx).handle as never)
+        zs.push(hint.center?.[2] ?? -Infinity)
+      } catch { /* 无血统的面跳过，与 face-ref 测试同口径 */ }
     }
-    expect(all.length).toBeGreaterThan(0)
-    const maxZ = all.reduce((a, b) => (coord(b, 2) > coord(a, 2) ? b : a))
+    expect(zs.length).toBeGreaterThan(0)
+    const maxZ = Math.max(...zs)
     const top = faceBySelector(shape, '>Z')
-    expect(top.role).toBe(maxZ.role)
-    expect(coord(top, 2)).toBe(coord(maxZ, 2))
+    expect(coord(top, 2)).toBeCloseTo(maxZ, 6)
   })
 
   it('不支持的语法显式抛 E_TOPO_NOT_FOUND', async () => {

@@ -12,6 +12,10 @@ import type { HostPorts } from '../../src/cad-runtime/ports'
 import { asPartName } from '../../src/identity'
 import { initOcctWasm } from '../../src/occt-kernel/occtKernel'
 import type { Shape } from '../../src/shape/types'
+import { getBrepApi } from '../../src/brep/handle-bridge'
+import { captureFaceHint } from '../../src/topology/naming'
+import { buildShapeResolutionContext } from '../../src/api/topo-resolve'
+import { resolveTopoRef } from '../../src/topology/naming/resolver'
 import { createApiNamespaceWithEditorOps } from '../support/editor-ops'
 
 beforeAll(async () => {
@@ -34,16 +38,23 @@ async function runCode(code: string, part: string): Promise<Shape> {
 }
 
 describe('faceRef', () => {
-  it('resolves face 1 of a box with role lineage and a plane hint', async () => {
-    // box 的面序数在 OCCT 现场枚举下稳定：face 1 必有 origin/role 血统
+  it('resolves face 1 of a box to a durable TopoKey with role and origin (no hint)', async () => {
+    // box 的面序数在 OCCT 现场枚举下稳定：face 1 必有 journal 血统
     const shape = await runCode(`let part0 = cad.box(10, 20, 30, { pnt: [0, 0, 0] })\n`, 'part0')
     const { faceRef } = await import('../../src/api/face-ref')
     const ref = faceRef(shape, 1)
     expect(ref.kind).toBe('face')
+    expect(typeof ref.origin).toBe('string')
     expect(ref.origin.length).toBeGreaterThan(0)
-    expect(ref.role.length).toBeGreaterThan(0)
-    expect(ref.hint.kind).toBe('face')
-    expect(ref.hint.surfaceType).toBe('plane')
+    expect(typeof ref.role).toBe('object')
+    expect('hint' in ref).toBe(false)
+    // 持久 TopoKey 无 hint 也能经 resolveTopoKey 现场解析回同一面
+    const ctx = buildShapeResolutionContext(getBrepApi(), shape)!
+    const resolved = resolveTopoRef(ref, ctx)
+    expect(resolved.ordinal).toBe(1)
+    const hint = captureFaceHint(getBrepApi(), resolved.handle as never)
+    expect(hint.kind).toBe('face')
+    expect(hint.surfaceType).toBe('plane')
   })
 
   it('out-of-range ordinal → E_TOPO_NOT_FOUND', async () => {

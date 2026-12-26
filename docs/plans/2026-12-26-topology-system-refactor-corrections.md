@@ -1,49 +1,85 @@
 # 2026-12-26 拓扑系统重构方案修正说明
 
-本文件是 `docs/plans/2026-12-26-topology-system-refactor-plan.md` 的随行修正说明。原方案文件不改；按用户要求，凡实现与方案原文不一致或需要补充实现口径的部分，统一记录在这里。
+本文件是 `docs/plans/2026-12-26-topology-system-refactor-plan.md` 的随行修正说明。原方案文件保持 `28d3f799` 的 680 行原版不改；按用户要求，凡实现与方案原文不一致或需要补充实现口径的部分，统一记录在这里。
 
 ## 1. 数据结构与角色口径
 
-- `TopoJournal.removed` 保持单一 `ReadonlySet<string>`；内部墓碑键为 `${kind}\0${origin}\0${roleIndexKey(role)}`，避免 face/edge/vertex 同名角色互相遮蔽。该编码仅用于内部桶键，不是外部交换格式。
-- `Role` 的 `instance.base` 允许继续嵌套 `Role`（含嵌套 `instance`），用于表达多层阵列。允许的 Role/kind 组合为：
-  - face：`named` / `indexed` / `instance` / `fillet-face` / `adjacent`（相邻面在 face 上不生成，但规范化不额外拒绝兼容对象）
+- `TopoJournal.removed` 保持单一 `ReadonlySet<string>` 字段，但墓碑键编码为 `${kind}\0${origin}\0${roleIndexKey(role)}`，即把 `kind` 纳入墓碑键：face/edge/vertex 同 `(origin, role)` 的墓碑互不在同一键上，不会互相遮蔽。该编码仅用于内部键，不是外部交换格式。
+- `Role` 的 `instance.base` 允许继续嵌套 `Role`（含嵌套 `instance`，用于多层阵列），`instanceRole` 构造器与 `normalizeRole` 均支持。`encodeRole` 使用标准 JSON 序列化，不存在 `@inst:` 等私有前缀分隔符。
+- `ROLE_KIND_MATRIX`（`topology/journal/role.ts`）固定完整 8×3 允许/禁止表，未列出组合一律抛 `E_TOPO_ROLE_INVALID`：
+  - face：`named` / `indexed` / `instance` / `fillet-face`（**不含** `adjacent`）
   - edge：`named` / `indexed` / `instance` / `adjacent` / `xsect` / `fillet-rim`
   - vertex：`named` / `indexed` / `instance` / `adjacent` / `incident`
-- 传播过程中任一 kind 的历史/hash 通道不可用或不确定性出现时，整次 `propagateJournal` 输出退化为 `noTracking`：不造墓碑、不透传 parent、不按序号猜测继承。单 kind 的历史通道缺失不会产出部分可信的混合账本。
+  - 基数约束：edge 的 `adjacent.faces` 恰为 2 个不同面；vertex 的 `adjacent.faces` 至少 3 个不同面；`incident.edges` 至少 2 条不同边；`xsect.faces` 恰为 2 个且按 `topoKeyIndexKey` 判定不同的面 `TopoKey`（规范化后按 `topoKeyIndexKey` 升序排列）。
+- 传播过程中任一 kind 的历史/hash 通道不可用或不确定性出现时，整次 `propagateJournal` 输出退化为 `noTracking`（即“整次降级”而非“仅该 kind 通道不产 key”）：不造墓碑、不透传 parent、不按序号猜测继承。
 - 传播中的刚性变换优先使用 `identityByOrdinal`，避免平移/旋转改变子形状 hash 后被误判为墓碑。
-- `lastOp` 目前以 `unknown` 承载，新 op 写入 `{ op: '<opName>' }`；`cad.evolution` 的新投影格式留待后续收敛，不把它当作稳定对外契约。
+- `rebaseJournalOrigin(journal, originKey)` 重定位契约（评审契约 7）：把 journal 内所有实体、嵌套 `Role` 内 `TopoKey.origin` 及墓碑 origin 统一映射到目标 `originKey`；映射后落入同一 `(originKey, normalizedRole)` 桶的多个原 key 合并 `ordinals`（去重并升序排序），合并后 `ordinals.length > 1` 置 `state='split'`，长度为 1 置 `'alive'`，不抛 `E_TOPO_ORIGIN_REBIND`。
+- `TopoJournal.lastOp` 类型收敛为 `JournalLastOp { readonly op: string }`（不再是 `unknown`），仅由根 journal 持有、不由子层继承。`cad.evolution` 只投影根 `lastOp` 快照的切换**尚未实施**，当前 `cad.evolution` 仍走 `evolution-query.ts` 旧 `roleTable` 路径（见 §6 未完成项）。
+- `fillet-rim.side` 的比较口径与方案 L284 字面不同（评审硬 4）：`roleIndexKey` 只接收 `Role` 参数，代码（`api/internal/topo-tracking.ts` `filletRimRoles`）比较的是两个邻面局部 `role` 的 `roleIndexKey`（不含 `origin` 和 `kind`，因此 origin 字符串不影响左右侧分配）；仅当恰好有 2 条候选边界边且 `k0 !== k1` 时字典序小者记 `'a'`、大者记 `'b'`，`k0 === k1` 或边界边数不为 2 时一律记 `'rim'`。
 
 ## 2. Origin 与运行时约束
 
-- 变量绑定 origin 采用 `var:<identifier>`。显式 `originKey` 必须 ASCII 字母开头、字符集 `[A-Za-z0-9._:-]`、长度不超过 128、至少含一个冒号，禁止 `var:`/`stmt:` 前缀。
+- 校验函数分为两个明确入口（评审硬 5）：
+  - `assertValidOriginKey(origin)` 校验显式 `originKey`：长度 1–128、无控制字符、以 ASCII 字母开头、必须含 `:`、字符集 `[A-Za-z0-9._:-]`，禁止以 `var:` 或 `stmt:` 开头；失败抛 `E_TOPO_ORIGIN_INVALID`。
+  - `isRuntimeOrigin(origin)` 校验运行时 origin：为 `var:<合法 JS 标识符>`（支持 Unicode 标识符起始字符及 `_`/`$`）或能通过 `assertValidOriginKey` 的显式 `originKey`；`stmt:` 前缀、无冒号裸名（如 `pad`）、`var:` 后非法标识符（如 `var:1bad`）一律返回 `false`。
+- `importTopoKey` 与 `normalizeTopoKey` 以及 `normalizeRole` 对嵌套 `Role` 内 `TopoKey.origin`（如 `fillet-rim.parent`、`xsect.faces`）统一执行 `isRuntimeOrigin` 校验；非法时抛 `E_TOPO_ORIGIN_INVALID`，裸 `sN` 形态抛 `E_TOPO_ORIGIN_LEGACY`。脚本 `cad.topo(kind, origin, role)` 的 `origin` 参数按显式 `originKey` 规则处理。
 - 同一绑定点在单次运行内首次出生可占用 `var:<name>`；再次执行同一绑定点的无显式 `originKey` 出生返回 `noTracking`，不抛 rebind 错。显式 `originKey` 由运行内占用表按 birth 谱系判定：同谱系派生允许，无关谱系复用抛 `E_TOPO_ORIGIN_REBIND`。
 - `runCode` 全量重置时同时清空 origin 占用表与根 origin 绑定栈。
-- 脚本 `cad.topo(kind, origin, role)` 的 `origin` 字符串按显式 `originKey` 校验；运行期 `role` 只接受结构化对象，字符串 role 抛 `E_TOPO_ROLE_INVALID`。外部 JSON 只通过 `encodeRole` / `decodeRole` / `exportTopoKey` / `importTopoKey` 边界转换。
+- 运行期 `role` 只接受结构化 `Role` 对象，直接给 `normalizeTopoKey` 或 `resolveTopoKey` 传字符串 role 抛 `E_TOPO_ROLE_INVALID`。`encodeRole`/`decodeRole`/`exportTopoKey`/`importTopoKey` 仅用于外部导出/导入边界（评审契约 9）：内部运行时错误诊断（`api/topo.ts` 候选列表）使用 `roleIndexKey` 格式化角色，不调用 `encodeRole`。
 - `originKey` 已加入 box / cylinder / cone 的 options schema 与未知键白名单；extrude/revolve/fillet/chamfer 从参数对象读取 `originKey`。
 
-## 3. 算子接入状态与过渡口径
+## 3. 错误码与 `edgeRef` / `faceRef` 边界口径（评审硬 6、契约 11）
+
+- 边槽位收到 `kind: 'face'` 属于「合法已知 kind 与参数上下文不匹配」，不抛 `E_TOPO_UNKNOWN_KIND`（后者保留给非法 kind 字面量）：`toRuntimeEdgeTopoKey(item, opName = 'fillet')` 在 `fillet` 下抛参数校验错误 `E_FILLET_BAD_EDGE_REF`，在 `chamfer` 下（`opName: 'chamfer'`）抛 `E_CHAMFER_BAD_EDGE_REF`。`resolveEdgeInputsToHandles` 调用时透传对应 op 名。
+- `faceRef(shape, faceOrdinal)` 与 `edgeRef(shape, edgeOrdinal)`（参数为 **1 起**面/边序号）返回运行时 `TopoKey`（`role` 为 `Role` 对象，无 `hint`/`faces` 字段）：
+  - 非 BREP / mesh 形状抛 `E_TOPO_MESH_UNSUPPORTED`。
+  - 形状无 `topoJournal` 或 journal 为 `noTracking` 抛 `E_TOPO_NO_ROLE_TABLE`（message 含 `no-tracking`）。方案 L470 行内简写「找不到（含无 journal）抛 `E_TOPO_NOT_FOUND`」与方案 L580/L648 错误码表冲突，实现以错误码表为准。
+  - 序号越界、或形状有追踪但 `ordinals` 无该序号归属抛 `E_TOPO_NOT_FOUND`。
+  - `split` 的准确语义是**一个 key 对应多个 ordinal**（`TrackedEntity.ordinals` 多值、`state: 'split'`），不是「一个 ordinal 对应多个 key」。当传入序号落在某个 `split` 条目的 `ordinals` 中时，无法产出单值持久引用，抛 `E_TOPO_AMBIGUOUS`（`findByOrdinal` 反查同样按歧义拒绝）。
+
+## 4. 算子接入状态与过渡口径
 
 - 已接入 journal 出生或传播：`box` / `cylinder` / `cone`、`translate`/`rotate`/`scale`/`alignTo`/`locate`/`place`/`copy`/`clone`/`mirror` 的继承型自动传播、直拉伸 `extrude`/`pad`（含 upTo/backwardUpTo/both 的定长路径）、`revolve`、`union`/`subtract`/`intersect`、`fillet` / `chamfer`、`linearPattern` / `circularPattern` / `gridPattern` / `rectangularPattern` / `mirrorJoin`。
-- 布尔结果新增交线边 `xsect[faceKeyA,faceKeyB]`；新交点按 `incident` 关联可区分的非 seam 边 key（至少 2 条）。若邻面缺失 role，该新边不赋 role。
-- 圆角/倒角生成 `fillet-face(parentEdgeKey)`；新边界边按相邻存活面的 `roleIndexKey` 字典序分配 `fillet-rim(parent,'a'|'b')`，两侧无法区分或多条边界边归为 `'rim'`。当生成面数与父边 key 数不一一对应时，不猜测配对，不生成 fillet 派生角色。
-- `sphere` / `wedge` 以及尚未接入的算子当前不产生持久角色：显式挂 `noTracking` 或保持无 journal，后续 `cad.topo`/解析按 `E_TOPO_NO_ROLE_TABLE`（message 含 no-tracking）拒绝。`shell`、`fai_drill`、`splitByPlane` 等仍走旧面命名/无 journal 路径，计划中的 journal 传播与多输出身份尚未接入，属于后续迁移项。
-- 为降低存量测试破坏，旧 `roleTable`/`lineage` 载体与 `{ kind:'edge', faces:[...] }` 边输入仍在运行期保留兼容读取；`fillet`/`chamfer` 优先消费运行时 `TopoKey` 与外部 `ExportedTopoKey`。`cad.history` 保留为 `cad.evolution` 的运行时非 JSDoc 别名；`cad.lineage` 已从命名空间与符号表删除。旧载体与兼容输入将在后续提交中按方案 P3.4 删除。
+- 布尔结果新增交线边 `xsect`（parent 两面 `TopoKey`）；新交点按 `incident` 关联可区分的非 seam 边 key（至少 2 条）。若邻面缺失 role，该新边不赋 role。
+- 圆角/倒角生成 `fillet-face(parentEdgeKey)`；新边界边按 §1 的 `fillet-rim` 规则赋 `'a'|'b'|'rim'`。当生成面数与父边 key 数不一一对应时不猜测配对，不生成 fillet 派生角色。
+- 尚未接入 journal 的算子（实测 22 个，包括 `shell`、`fai_drill`/`drill`/`pocket`、`loft`、`sweep`、`sphere`、`torus`、`wedge`、`splitByPlane` 等）当前不产出持久 `topoJournal` 或显式 `noTracking`：对其调用 `faceRef`/`edgeRef` 会抛 `E_TOPO_NO_ROLE_TABLE`。方案 L354 允许未支持 op 输出 `noTracking`，但这意味着 P3 下「所有 op 输出均可经 `faceRef` 持久寻址」尚未达成（见 §6 未完成项）。
+- 为降低存量测试破坏，旧 `roleTable`/`lineage` 载体与 `{ kind:'edge', faces:[...] }` 边输入仍在运行期保留兼容读取；`fillet`/`chamfer` 优先消费运行时 `TopoKey` 与外部 `ExportedTopoKey`。`cad.history` 保留为 `cad.evolution` 的运行时非 JSDoc 别名；`cad.lineage` 已从命名空间与符号表删除。
 
-## 4. 视图拾取桥
+## 5. 视图拾取桥（评审契约 12 与 P4）
 
-新增 `packages/core/src/topology/journal/view-bridge.ts`（内部模块，不在公开 `./topology/journal` 子路径导出）：
+内部模块 `packages/core/src/topology/journal/view-bridge.ts`（不在公开 `./topology/journal` 子路径导出）：
 
 - 每个 Shape 快照首次入桥分配进程内 `snapshotToken`（`WeakMap<Shape, token>`），不写入 `ReferenceId`，不持久化。
-- `topoKeyToReferenceId(shape, occurrenceId, key)` 仅在 journal 存在、非 noTracking、key 为唯一 alive 且单 ordinal 时生成并登记 `ReferenceId`。
-- `referenceIdToTopoKey(shape, refId)` 先校验登记记录存在、`ownerShape` 严格等于入参 Shape 且 snapshotToken 一致；因此 shape 重算产生新对象后，旧 `ReferenceId` 立即返回 `undefined`，不会按 ordinal 误配。反向解析只接受能唯一对应单个 alive key 的 ordinal；split/未追踪/越界返回 `undefined`。
-- 显示行来源：调用方可通过 `registerShapeDisplayRows(shape, rows)` 注入 faijs 侧提供的拓扑↔显示行映射；未注入时默认按 `topology|<kind>|<f>|<e>|<v><ordinal0+1>` 生成单 occurrence 约定 ReferenceId。跨 worker 调用时桥只在持有 Shape/journal 的侧运行，主线程仅传纯数据 RPC。
+- **桥绝不自造任何 `ReferenceId` 格式**（遵守 `AGENTS.md`「上层应用不准自己写拓扑」「拓扑必须和显示拾取 mesh 一一对应」红线）。显示 ID 只能来自 faijs 自身的显示行表：
+  - 显式注入：`registerShapeDisplayRows(shape, rows)` 手动绑定 `kind + origin + roleIndexKey` → `ReferenceId`。
+  - 真实运行时表注入：`registerSelectorRuntimeDisplayRows(shape, runtime)`（`runtime` 为 `topology/build-selector-runtime.ts` 的 `SelectorRuntime` 或 `buildSelectorRuntimeMaps` 产物），从 `faceReferenceByRowIndex` / `edgeReferenceByRowIndex` / `vertexReferenceByRowIndex` 提取真实 `Reference.id`（Map 的 0 基 `rowIndex` 即 `ordinal0`），同时覆盖 face/edge/vertex 三个通道（补齐了 Shape 仅有 `faceRanges` 面分组时边/顶点显示行来源的问题——数据源由 `SelectorRuntime` 三张行表统一提供）。
+- `topoKeyToReferenceId(shape, occurrenceId, key)` 在 journal 存在、非 `noTracking`、key 为唯一 alive 单 ordinal **且已绑定显示行**时返回真实 `ReferenceId`；未绑定显示行时返回 `undefined`（不生成兜底字符串）。
+- `referenceIdToTopoKey(shape, refId)` 校验登记记录存在、`ownerShape` 严格等于入参 Shape 且 `snapshotToken` 一致；shape 重算产生新对象后旧 `ReferenceId` 立即返回 `undefined`。反向解析只接受能唯一对应单个 alive key 的显示行；split/未追踪/越界返回 `undefined`。
 
-## 5. 诊断与验证说明
+## 6. 本轮 P3 收敛进展与明确未完成项
 
-- 运行时错误码提示表已补齐 `E_TOPO_NO_ROLE_TABLE`、`E_TOPO_DELETED`、`E_TOPO_UNKNOWN_KIND`、`E_TOPO_ORIGIN_LEGACY`、`E_TOPO_ORIGIN_REBIND`、`E_TOPO_ORIGIN_INVALID`、`E_TOPO_ROLE_INVALID`。
-- 静态诊断 `E_ORIGIN_STATIC_REBIND` 已覆盖“重赋值 RHS 为 op 调用但不引用同名变量”；`E_ORIGIN_MULTI_BIND` 的多绑定点静态检测尚未在所有词法分支落地（同块重复声明仍由既有 `E_VAR_REDECLARED` 优先拒绝），作为后续项保留。
-- 本机为 8G/2 核弱机，按仓规未跑整条 CI profile，只做单步验证：
-  - `tsc -p packages/core/tsconfig.json --noEmit`
-  - `tsc -p tsconfig.type-tests.json --noEmit`
-  - `vitest run test/topology-journal/journal-core.test.ts test/topology-journal/topo-runtime-smoke.test.ts test/topology-journal/topo-bridge-and-dressup.test.ts`
-- 新增测试覆盖：Role 规范化/编码/嵌套深度/重命名/墓碑/compact/rebase、runtime box/translate/topo/fillet-face/boolean/pattern、view-bridge 往返与旧快照拒绝、fillet-rim 派生、untracked shape 的 no-tracking 行为。
+本轮已完成并验证：
+
+- `faceRef`/`edgeRef` 切换到返回运行时 `TopoKey`（返回契约 BREAKING CHANGE，已更新 `scripts/api-surface-snapshot.json` 并在提交信息声明）。`resolveTopoRef` 参数类型扩为 `TopoRefInput`（联合旧 `naming` `TopoRef`、运行时 `TopoKey`、`ExportedTopoKey`），`ResolutionContext` 增加可选 `journal`/`shape`，由 `buildShapeResolutionContext` 填充；`resolveDurableInput` 把 journal 的 0 基 `ordinals[0]` 转为上下文一致的 1 基 `ordinal`。
+- 消费方打通运行时 `TopoKey`：`upTo`（`extrude` / `drill` / `pocket` / `punchHole` / `fai_drill`）、`shell.openFaces`、`draft.faces`、`fai_drill.face` 及 `resolveFaceGeometry`。在 `resolveFaceGeometry` 中持久 `TopoKey` 跳过旧 `roleTable` 重算旁路（旧旁路假设 `ref.role` 为字符串会导致 `startsWith` 报错），直接经 `resolveTopoRef` 拿 ordinal 后现场采样几何。
+- **相对旧 `FaceTopoRef` 的行为差异**：运行时 `TopoKey` 按方案不携带 `hint.center`/`hint.normal` 快照，因此 `upTo` 传入属于第三方实体的 `faceRef` 结果时必须显式提供 `baseFeature: <承载目标面的实体>`（旧 `FaceTopoRef` 自带 hint 时省略 `baseFeature` 也能求目标平面）。`extrude-upto.test.ts` 中两处跨实体 upTo 脚本已按此补充 `baseFeature: part0`。
+- `PartNaming` 增加 `vertexNaming?: readonly { hint: VertexHint; topoKey: TopoKey | null }[]`，`faceNaming`/`edgeNaming`/`vertexNaming` 行恒带 `topoKey: TopoKey | null`（无 journal 时为 `null`）；`runtime.ts` 的 `buildNamingInput` 补上漏传的 `journal`。当行对象声明了 `topoKey` 键时，`captureTopoRef(row)` 直接返回该 `TopoKey`（`null` 抛 `E_TOPO_NOT_FOUND`）；未声明 `topoKey` 键的旧式 row 才走旧 `hint`/`faces` 分支。已用真实 `structuredClone` 往返测试验证 `topoKey.role` 保持结构化对象。
+
+**明确未完成项（不谎报已完成）**：
+
+1. 22 个算子（见 §4）尚未接入 journal；`role-vocabulary-matrix.test.ts` 因此继续直接测旧 `roleTable` 命名行词汇与 `resolveFaceTopo`/`resolveEdgeTopo`（不借道已切换契约的 `faceRef`）。
+2. `cad.evolution` 只投影根 `journal.lastOp` 快照（`evolution-query.ts` 切换）未做。
+3. 方案 P3.4 的旧载体彻底删除未做：`naming/types.ts` 旧 `TopoRef`/`FaceTopoRef`（含 `hint`）类型、`roleTable`/`lineage` 运行期旁路、`resolveEdgeInputsToHandles` 中 `{faces}` 兼容分支仍保留作为兼容输入；`test-d` 断言锁定的是新 `faceRef`/`edgeRef` 返回 `TopoKey`。
+4. 方案 L625 提到的仓内存量硬编码 `origin: 'sN'` 测试文件批量改写为 `var:` origin + 结构化 `Role` 未做；`postMessage` 真实跨 worker 往返测试未做（已覆盖 `structuredClone`）。
+5. 静态诊断 `E_ORIGIN_MULTI_BIND` 的多绑定点检测未覆盖所有词法分支（同块重复声明仍由 `E_VAR_REDECLARED` 优先拒绝）；`E_ORIGIN_STATIC_REBIND` 已覆盖「重赋值 RHS 为 op 调用但不引用同名变量」。
+6. 运行时错误码提示表已补齐 `E_TOPO_NO_ROLE_TABLE`、`E_TOPO_DELETED`、`E_TOPO_UNKNOWN_KIND`、`E_TOPO_ORIGIN_LEGACY`、`E_TOPO_ORIGIN_REBIND`、`E_TOPO_ORIGIN_INVALID`、`E_TOPO_ROLE_INVALID`。
+
+## 7. 验证记录（本机 8G/2 核弱机，仅单步执行，未跑整条 CI profile）
+
+- `tsc -p packages/core/tsconfig.json --noEmit --incremental false`：exit 0。
+- `tsc -p tsconfig.type-tests.json --noEmit`：exit 0（含 `test-d/topology-journal.test-d.ts` 新增 `edgeRef`/`faceRef` 返回 `TopoKey`、`TopoRefInput`、`JournalLastOp` 正向断言与旧 `FaceTopoRef` 负向断言）。
+- `npm run typecheck -w @faicad/faijs-tests`：exit 0。
+- 单步 vitest（`--maxWorkers=1`）通过：
+  - core：`test/topology-journal/`（含新增 `review-closure-and-p3.test.ts` 覆盖 8×3 矩阵、`assertValidOriginKey`/`isRuntimeOrigin` 与嵌套 origin、边槽 kind 参数错误码、rebase 撞键合并 split、`TopoKey` 解析与 `structuredClone`、view-bridge edge/vertex 显示行提取、split `E_TOPO_AMBIGUOUS`）、`test/topology/naming/`（含解耦后的 `role-vocabulary-matrix.test.ts` 44/44）、`face-ref` / `up-to` / `drill-up-to` / `fai-drill-up-to` / `fillet-chamfer-explicit-edges` / `extrude-upto` / `shell-offset-options` / `taper-extrude-draft` 等；
+  - `packages/tests`：`faijs/edge-ref`（含改写为验证 `edgeRef` 不受 `roleTable` 损坏影响、`noTracking` journal 抛 `E_TOPO_NO_ROLE_TABLE` 的 `edge-ref-lineage-recovery.test.ts`）。
+- 生成与守卫（均单步通过）：`gen-api-dts.ts`（重生成 `src/api/api.d.ts`）、`api-surface-snapshot.mjs --write` 后 `--check` OK、`check-api-test-coverage.ts --package=core` L1/L2 通过、`verify-translation-pairing.ts --write docs/api-contract.md` 同步双语契约。

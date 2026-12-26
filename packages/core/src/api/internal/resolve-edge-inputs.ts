@@ -38,15 +38,21 @@ export function isTopoKeyEdgeEntry(item: unknown): item is TopoKey | { kind: 'ed
 /**
  *  Normalizes a runtime or exported TopoKey entry and requires kind==='edge'.
  * @param item - item value.
+ * @param opName - consuming op name ('fillet' or 'chamfer') for parameter error codes.
  * @returns TopoKey
  */
-export function toRuntimeEdgeTopoKey(item: unknown): TopoKey {
+export function toRuntimeEdgeTopoKey(item: unknown, opName: string = 'fillet'): TopoKey {
   if (!item || typeof item !== 'object' || Array.isArray(item)) {
     failTopo('E_TOPO_ROLE_INVALID', 'edge entry must be an object')
   }
   const rec = item as Record<string, unknown>
   if (rec.kind !== 'edge') {
-    failTopo('E_TOPO_UNKNOWN_KIND', `expected an edge TopoKey (kind:'edge'), got ${JSON.stringify(rec.kind)}`)
+    // Known kinds such as 'face' in an edge slot are a parameter mismatch, not an unknown kind.
+    throw faijsError(
+      opName === 'chamfer' ? 'E_CHAMFER_BAD_EDGE_REF' : 'E_FILLET_BAD_EDGE_REF',
+      `expected an edge TopoKey (kind:'edge'), got ${JSON.stringify(rec.kind)}`,
+      { hint: '倒角/圆角的 edges 只接受边引用（kind: \'edge\'），请检查是否误传了面引用。' },
+    )
   }
   if (typeof rec.role === 'string') {
     return importTopoKey(rec as unknown as { kind: 'edge'; origin: string; role: string })
@@ -193,7 +199,7 @@ export function resolveEdgeInputsToHandles(
       continue
     }
     if (isTopoKeyEdgeEntry(item)) {
-      const key = toRuntimeEdgeTopoKey(item)
+      const key = toRuntimeEdgeTopoKey(item, op)
       const resolved = resolveTopoKey(key, {
         shape: input,
         journal: journalOfShape(input),

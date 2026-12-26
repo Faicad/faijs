@@ -38,8 +38,8 @@ type Vec3 = [number, number, number]
 
 /** `cad.draft` 参数。 */
 export interface DraftParams {
-  /** 拔模面：面选择器字符串（如 "|Z"，AI 生成）或 FaceTopoRef[]（UI 拾取产物字面量）。 */
-  faces: FaceTopoRef[] | string
+  /** 拔模面：面选择器字符串（如 "|Z"）或持久面引用 TopoKey[]（cad.topo 或 faceRef 产物）。 */
+  faces: Array<FaceTopoRef | import('../topology/journal/types').TopoKey> | string
   /** 拔模角（弧度，≠0）；单值或与 faces 等长的数组。 */
   angleRad: number | number[]
   /** 拔模方向（默认 +Z）。 */

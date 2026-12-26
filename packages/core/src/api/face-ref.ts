@@ -1,77 +1,60 @@
 /**
- * api face-ref — 面引用查询：把「面序号」解析成 `FaceTopoRef`（1 起）
+ * api face-ref — 面引用查询：把「面序号」解析为运行时持久拓扑引用 `TopoKey`（1 起）
  *
- * extrude 的 `upTo` 参数（拉伸到面，PadTest UpToFace 链路）需要指向
- * 「某个实体上第 N 张面」的引用。外部格式（FCStd 的 `UpToFace` LinkSub 等）
- * 只给序号，本模块与 `edge-ref.ts` 同构：在内核现场枚举里取第 N 张面，
- * 经输入 Shape 的命名槽（RoleTable + subShapeHashes）反查它的
- * `{origin, role}` 血统，合成 `FaceTopoRef`。
- *
- * 序号语义（GOTCHA）：与 `edgeRef` 一致，1 起 == FreeCAD 的 `FaceN`
- * （`getSubShapes(solid,'face')` 用 TopExp::MapShapes + IndexedMap 枚举，
- * 与 `edge-ref.ts` 头注同源已记档）。
- *
- * 纯查询：同步、无副作用、不改 Shape；定不了案一律抛 `TopoRefError`，
- * 绝不静默拿序号硬取。
+ * 序号语义：1 起 == FreeCAD 的 `FaceN`（与命名层 1 基 ordinal 同源，内部转 0 基）。
+ * 身份来自 Shape 的 `topoJournal`（origin + 结构化 Role），不返回几何 hint。
  */
 
 import type { Shape } from '../shape/types'
 import { getBrepApi } from '../brep/handle-bridge'
-import { hasBrep } from '../shape'
-import { captureFaceHint, findOriginRole, TopoRefError } from '../topology/naming'
-import type { FaceTopoRef } from '../topology/naming'
-import { buildEdgeResolutionContext } from './topo-resolve'
+import { hasBrep, brepOf } from '../shape'
+import type { BrepHandle } from '../brep/engine/types'
+import { TopoRefError } from '../topology/naming'
+import type { TopoKey } from '../topology/journal/types'
+import { journalOfShape } from '../topology/journal/shape-journal'
+import { findByOrdinal } from '../topology/journal/overlay-journal'
 
 /**
- * 查询几何体第 N 张面的 `FaceTopoRef`（1 起），供按 role 线路选面（`cad.extrude` 的
- * `upTo` 等）使用。**查询用途，不用于脚本生成**——序号是内核枚举序，跨内核/跨特征
- * 会漂移；本 API 仅供 FCStd 移植桥与网格链等无 role 层场景使用。
- *
- * 定不了案（无 BREP / 序号越界 / 面无 role 血统）抛 `TopoRefError`。
+ * 查询几何体第 N 张面的持久拓扑引用（1 基序号转 0 基后查 `topoJournal`）。
+ * 仅当该序号属于唯一 `alive` key 时返回 `TopoKey`；所属 key 为 `split` 时抛 `E_TOPO_AMBIGUOUS`，
+ * 无 journal / `noTracking` 抛 `E_TOPO_NO_ROLE_TABLE`，其余找不到抛 `E_TOPO_NOT_FOUND`。
  * @group 查询
  * @inputs 1
  * @async false
  * @qual ok
  * @name faceRef
- * @returns FaceTopoRef 该面的拓扑引用（origin/role 血统 + 几何 hint）。
+ * @returns TopoKey 该面的运行时持久拓扑引用（kind/origin/结构化 role）。
  * @param of - 目标几何（BREP 实体所在的 Shape）。type:Shape required:true
  * @param faceOrdinal - 面序号（1 起；等于 FreeCAD 的 `FaceN`）。type:number required:true
- * @note ⚠️ 查询用途，不用于脚本生成：序号跨内核不可移植（同实体 occt 与 brepkit 枚举序不同）。生成脚本应使用 TopoRef 字面量（UI 拾取产物）或 CadQuery 选择器字符串（AI 生成）。
- * @note 序号 1 起，与命名层 `TopoRef.ordinal` 及 FreeCAD `FaceN` 同序（`getSubShapes(solid,'face')` 用 TopExp::MapShapes + IndexedMap 枚举）。
+ * @note 序号 1 起对应 FreeCAD `FaceN`，内部转换为 0 基后查询拓扑账本；该序号所属 key 为 split 时不产出单值引用。
  */
-export function faceRef(of: Shape, faceOrdinal: number): FaceTopoRef {
+export function faceRef(of: Shape, faceOrdinal: number): TopoKey {
   if (!Number.isInteger(faceOrdinal) || faceOrdinal < 1) {
     throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceRef: faceOrdinal must be an integer >= 1 (got ${faceOrdinal})`)
   }
   const kernel = getBrepApi()
-  // Phase 1.9（D6/§3）：mesh 路径不支持拓扑引用——静态判定、显式抛错，不静默降级
-  if (!kernel) {
+  if (!kernel || !hasBrep(of)) {
     throw new TopoRefError('E_TOPO_MESH_UNSUPPORTED', 'face', 'faceRef: topology references are BREP-only (mesh path unsupported)')
   }
-  if (!hasBrep(of)) {
-    throw new TopoRefError('E_TOPO_MESH_UNSUPPORTED', 'face', 'faceRef: input shape has no BREP solid (mesh shapes do not carry topology identity)')
+  const solid = brepOf(of) as BrepHandle | undefined
+  const faceCount = solid !== undefined ? kernel.getSubShapes(solid, 'face').length : 0
+  if (faceOrdinal > faceCount) {
+    throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceRef: face ordinal ${faceOrdinal} out of range [1, ${faceCount}]`)
   }
-
-  const ctx = buildEdgeResolutionContext(kernel, of as object)
-  if (!ctx) throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'faceRef: input has no BREP naming context')
-
-  const face = ctx.faces.find((f) => f.ordinal === faceOrdinal)
-  if (!face || face.handle === undefined) {
+  const journal = journalOfShape(of)
+  if (journal === undefined || journal.noTracking === true) {
+    throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'face', 'faceRef: shape has no topology journal (no-tracking)')
+  }
+  const found = findByOrdinal(journal, 'face', faceOrdinal - 1)
+  if (found === undefined) {
+    throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceRef: face ordinal ${faceOrdinal} has no unique tracked identity`)
+  }
+  if ('ambiguous' in found) {
     throw new TopoRefError(
-      'E_TOPO_NOT_FOUND',
+      'E_TOPO_AMBIGUOUS',
       'face',
-      `faceRef: face ordinal ${faceOrdinal} out of range [1, ${ctx.faces.length}]`,
+      `faceRef: face ordinal ${faceOrdinal} belongs to a split topology key and cannot produce a single persistent reference`,
     )
   }
-
-  const table = ctx.roleTable
-  if (!table) {
-    throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', 'faceRef: input shape has no role table (nameless shape)')
-  }
-  const found = findOriginRole(table, ctx.faces.map((f) => f.hash ?? 0), faceOrdinal)
-  if (!found) {
-    throw new TopoRefError('E_TOPO_NOT_FOUND', 'face', `faceRef: face ordinal ${faceOrdinal} has no role lineage`)
-  }
-
-  return { kind: 'face', origin: found.origin, role: found.role, hint: captureFaceHint(kernel, face.handle) }
+  return { kind: 'face', origin: found.origin, role: found.entity.role }
 }

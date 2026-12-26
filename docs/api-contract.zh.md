@@ -1058,7 +1058,7 @@ let finish = cam.surfacing({ target: 'part0', faces: 'all', stepover: 1, rasterD
 
 ### 17.1 目标语法
 
-- 拾取面引用（`FaceTopoRef`）——UI 产出的字面量；`cad.faceRef` 序号不是合法目标，跨内核不可移植。
+- 持久拓扑引用：`cad.faceRef(shape, faceOrdinal)`（1 起面序号）返回的运行时 `TopoKey`，或外部 `ExportedTopoKey`（`role` 为 JSON 字符串，经 `importTopoKey` 转换）。解析在 `baseFeature` 上查 journal 并现场采样几何，因此当目标面属于另一个实体时必须提供 `baseFeature`。
 - `'last'` / `'first'`——沿加工方向支持体的远端／近端；`'next'`——起点前方最近的合格面（仅 extrude）。
 - CadQuery 面选择器字符串（如 `'>Z'`），在 `baseFeature` 上解析，必须恰好命中一个面。
 - `{ plane: { point, normal } }`——显式无限基准面。
@@ -1234,4 +1234,8 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 - 匿名或未接入追踪的形状为 `no-tracking`，对其解析抛 `E_TOPO_NO_ROLE_TABLE`（message 含 `no-tracking`）。无关出生谱系复用同一 `originKey` 抛 `E_TOPO_ORIGIN_REBIND`。
 - `TopoErrorCode` 新增 `E_TOPO_UNKNOWN_KIND`、`E_TOPO_ORIGIN_LEGACY`、`E_TOPO_ORIGIN_REBIND`、`E_TOPO_ORIGIN_INVALID`、`E_TOPO_ROLE_INVALID`；静态诊断新增 `E_ORIGIN_MULTI_BIND`、`E_ORIGIN_STATIC_REBIND`。
 - `renameOriginInSource` 基于 AST 作用域重命名变量绑定；`renameOriginInRefs` 与 `renameOriginInExportedRefs` 改写运行时与导出引用列表（含嵌套 Role 中的 origin）。
-- 视图桥为内部模块（`topology/journal/view-bridge.ts`）：`topoKeyToReferenceId` 与 `referenceIdToTopoKey` 校验发放时的 Shape 快照令牌，重算后的新 Shape 使用旧 `ReferenceId` 返回 `undefined`。`cad.evolution` 继续作为公开演化入口，`cad.history` 仅保留为运行时别名。
+- `cad.faceRef(shape, faceOrdinal)` 与 `cad.edgeRef(shape, edgeOrdinal)`（1 起序号）返回运行时 `TopoKey`（`role` 为结构化 `Role`，非字符串），不携带 `hint` 或 `faces`。非 BREP 形状抛 `E_TOPO_MESH_UNSUPPORTED`；无追踪 journal 抛 `E_TOPO_NO_ROLE_TABLE`；越界或无归属序号抛 `E_TOPO_NOT_FOUND`；序号属于 `split` 条目（该条目 `ordinals` 多值，即“一个 key 对应多个 ordinal”）抛 `E_TOPO_AMBIGUOUS`。`resolveTopoRef`（参数类型 `TopoRefInput`）与 `resolveTopoKey` 接受运行时 `TopoKey`；`resolveTopoRef` 还接受 `ExportedTopoKey`，而 `resolveTopoKey` 拒绝字符串 `role`。消费方在 `upTo`（`extrude`、`drill`/`pocket`/`punchHole`/`fai_drill`）、`shell.openFaces`、`draft.faces` 与 `fai_drill.face` 接受持久 `TopoKey` 时，于执行期在 `baseFeature`（`fai_drill.face` 在宿主体）上查 journal 并现场采样几何。
+- `fillet`/`chamfer` 的边槽收到 `kind` 非 `'edge'` 的 `TopoKey` 时抛该 op 的参数校验错误（`E_FILLET_BAD_EDGE_REF` / `E_CHAMFER_BAD_EDGE_REF`），不抛 `E_TOPO_UNKNOWN_KIND`（后者保留给非法 `kind` 字面量）。
+- `ROLE_KIND_MATRIX` 固定 8×3 兼容矩阵：`named`/`indexed`/`instance` 对三种 kind 全允许；`adjacent` 仅限边（恰 2 个不同面）与顶点（至少 3 个不同面）；`xsect`/`fillet-rim` 仅限边；`fillet-face` 仅限面；`incident` 仅限顶点（至少 2 条不同边）。禁止组合抛 `E_TOPO_ROLE_INVALID`。
+- `TopoJournal.lastOp` 类型收敛为 `JournalLastOp`（`{ readonly op: string }`），仅由根账本持有。命名行（`PartNaming.faceNaming` / `edgeNaming` / `vertexNaming`）携带 `topoKey: TopoKey | null`，`PartNaming.vertexNaming` 存放 `{ hint: VertexHint, topoKey: TopoKey | null }` 行；当行声明了 `topoKey` 字段时 `captureTopoRef(row)` 返回 `row.topoKey`（为 `null` 时抛 `E_TOPO_NOT_FOUND`）。
+- 视图桥为内部模块（`topology/journal/view-bridge.ts`）：`topoKeyToReferenceId` 与 `referenceIdToTopoKey` 校验发放时的 Shape 快照令牌，重算后的新 Shape 使用旧 `ReferenceId` 返回 `undefined`。桥绝不自造 `ReferenceId` 字符串：显示 ID 必须经 `registerShapeDisplayRows` 或 `registerSelectorRuntimeDisplayRows` 从 faijs `SelectorRuntime` 显示行映射（`faceReferenceByRowIndex` / `edgeReferenceByRowIndex` / `vertexReferenceByRowIndex`，以 0 基序号索引）绑定；未绑定 key 返回 `undefined`。`cad.evolution` 继续作为公开演化入口，`cad.history` 仅保留为运行时别名。

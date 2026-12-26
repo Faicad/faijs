@@ -8,7 +8,7 @@
  * 解析失败抛 TopoRefError（三态错误码），纳入 args 校验——不静默留原值。
  */
 
-import { TopoRefError, type TopoRef } from './types'
+import { TopoRefError } from './types'
 import { resolveTopoRef, type ResolutionContext } from './resolver'
 
 /** 按 TopoRef.origin 取解析上下文的查找函数（调用方把输入 Shape 的命名槽登记进来）。 */
@@ -20,7 +20,7 @@ export type ContextLookup = (origin: string) => ResolutionContext | undefined
  * @param v - the value to test.
  * @returns true when the value is one of the four TopoRef kinds.
  */
-export function isTopoRef(v: unknown): v is TopoRef {
+export function isTopoRef(v: unknown): v is import('./resolver').TopoRefInput {
   if (typeof v !== 'object' || v === null) return false
   const kind = (v as { kind?: unknown }).kind
   return kind === 'face' || kind === 'edge' || kind === 'vertex' || kind === 'derived-face'
@@ -72,14 +72,12 @@ export function resolveTopoValue(value: unknown, lookup: ContextLookup): unknown
  * @param ref - the TopoRef.
  * @returns the origin string used for context lookup.
  */
-export function originOf(ref: TopoRef): string {
+export function originOf(ref: import('./resolver').TopoRefInput): string {
+  if ('origin' in ref) return ref.origin
   if (ref.kind === 'edge' || ref.kind === 'vertex') {
     return ref.faces[0]?.origin ?? ''
   }
-  if (ref.kind === 'derived-face') {
-    return ref.between[0]?.origin ?? ''
-  }
-  return ref.origin
+  return ref.between[0]?.origin ?? ''
 }
 
 /**

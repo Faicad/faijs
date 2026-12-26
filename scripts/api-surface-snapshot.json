@@ -1187,6 +1187,7 @@
         "ModelPartInfo",
         "NamingEdgeRow",
         "NamingFaceRow",
+        "NamingVertexRow",
         "NewFaceRule",
         "NodeId",
         "NthTrace",
@@ -1403,6 +1404,7 @@
         "TextureSampler",
         "TopoErrorCode",
         "TopoRef",
+        "TopoRefInput",
         "TopoResolution",
         "TopologyAdjacency",
         "TopologyLocateOptions",
@@ -1418,6 +1420,7 @@
         "VertexAdjacency",
         "VertexCandidateEntry",
         "VertexHint",
+        "VertexNaming",
         "VertexTopoRef",
         "WasmImportResult",
         "WasmTessellatedMesh"
@@ -1893,7 +1896,7 @@
         },
         "DraftParams": {
           "kind": "type",
-          "sig": "interface {angleRad: number | number[]; faces: string | FaceTopoRef[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
+          "sig": "interface {angleRad: number | number[]; faces: string | (FaceTopoRef | import(\"<ROOT>/packages/core/src/api/topo\").TopoKey)[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
         },
         "DrillBrepParams": {
           "kind": "type",
@@ -2555,6 +2558,10 @@
           "kind": "type",
           "sig": "interface {area?: number | undefined; axis?: { readonly origin?: readonly number[] | null; readonly direction?: readonly number[] | null; } | null | undefined; center?: readonly number[] | null | undefined; normal?: readonly number[] | null | undefined; surfaceType?: string | undefined}"
         },
+        "NamingVertexRow": {
+          "kind": "type",
+          "sig": "interface {position?: readonly number[] | null | undefined}"
+        },
         "NewFaceRule": {
           "kind": "type",
           "sig": "type = { readonly via: \"byAdjacency\"; } | { readonly via: \"explicit\"; readonly vocab: readonly RoleName[]; }"
@@ -2669,11 +2676,11 @@
         },
         "PartNaming": {
           "kind": "type",
-          "sig": "interface {edgeNaming: readonly EdgeNaming[]; faceNaming: readonly FaceNaming[]; source: \"brep\" | \"mesh\" | \"primitive\"}"
+          "sig": "interface {edgeNaming: readonly EdgeNaming[]; faceNaming: readonly FaceNaming[]; source: \"brep\" | \"mesh\" | \"primitive\"; vertexNaming?: readonly VertexNaming[] | undefined}"
         },
         "PartNamingInput": {
           "kind": "type",
-          "sig": "interface {edgeFaceOrdinals?: readonly (readonly [number, number] | null)[] | undefined; edges: readonly NamingEdgeRow[]; faces: readonly NamingFaceRow[]; journal?: TopoJournal | undefined; ordinalToHash?: readonly number[] | undefined; partName: string & { readonly [__partName]: true; }; roleTable?: RoleTable | undefined; source: \"brep\" | \"mesh\" | \"primitive\"}"
+          "sig": "interface {edgeFaceOrdinals?: readonly (readonly [number, number] | null)[] | undefined; edges: readonly NamingEdgeRow[]; faces: readonly NamingFaceRow[]; journal?: TopoJournal | undefined; ordinalToHash?: readonly number[] | undefined; partName: string & { readonly [__partName]: true; }; roleTable?: RoleTable | undefined; source: \"brep\" | \"mesh\" | \"primitive\"; vertices?: readonly NamingVertexRow[] | undefined}"
         },
         "PartTopology": {
           "kind": "type",
@@ -2941,7 +2948,7 @@
         },
         "ResolutionContext": {
           "kind": "type",
-          "sig": "interface {edgeFaceAdjacency?: readonly (readonly number[])[] | undefined; edges?: readonly EdgeCandidateEntry[] | undefined; faceAdjacency?: readonly (readonly number[])[] | undefined; faceEdgeAdjacency?: readonly (readonly number[])[] | undefined; faceVertexAdjacency?: readonly (readonly number[])[] | undefined; faces: readonly FaceCandidateEntry[]; kernel: BrepEngineApi | null; roleTable?: RoleTable | undefined; vertices?: readonly VertexCandidateEntry[] | undefined}"
+          "sig": "interface {edgeFaceAdjacency?: readonly (readonly number[])[] | undefined; edges?: readonly EdgeCandidateEntry[] | undefined; faceAdjacency?: readonly (readonly number[])[] | undefined; faceEdgeAdjacency?: readonly (readonly number[])[] | undefined; faceVertexAdjacency?: readonly (readonly number[])[] | undefined; faces: readonly FaceCandidateEntry[]; journal?: import(\"<ROOT>/packages/core/src/topology/journal/types\").TopoJournal | undefined; kernel: BrepEngineApi | null; roleTable?: RoleTable | undefined; shape?: import(\"<ROOT>/packages/core/src/sdk\").Shape | undefined; vertices?: readonly VertexCandidateEntry[] | undefined}"
         },
         "ResolvedDrillSpec": {
           "kind": "type",
@@ -3507,6 +3514,10 @@
           "kind": "value+type",
           "sig": "class ctor((code: TopoErrorCode, refKind: \"derived-face\" | \"edge\" | \"face\" | \"vertex\", message: string, candidatesOrdinal?: readonly number[] | undefined) => TopoRefError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: TopoErrorCode, refKind: \"derived-face\" | \"edge\" | \"face\" | \"vertex\", message: string, candidatesOrdinal?: readonly number[] | undefined) => TopoRefError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{candidatesOrdinal?: readonly number[] | undefined; cause?: unknown; code: \"E_SELECTOR_EMPTY\" | \"E_TOPO_AMBIGUOUS\" | \"E_TOPO_DELETED\" | \"E_TOPO_LINEAGE_LOST\" | \"E_TOPO_MESH_UNSUPPORTED\" | \"E_TOPO_NOT_FOUND\" | \"E_TOPO_NO_ROLE_TABLE\" | \"E_TOPO_ORIGIN_INVALID\" | \"E_TOPO_ORIGIN_LEGACY\" | \"E_TOPO_ORIGIN_REBIND\" | \"E_TOPO_ROLE_INVALID\" | \"E_TOPO_ROLE_MISSING\" | \"E_TOPO_UNKNOWN_KIND\"; message: string; name: string; refKind: \"derived-face\" | \"edge\" | \"face\" | \"vertex\"; stack?: string | undefined} ; decl: TopoRefError"
         },
+        "TopoRefInput": {
+          "kind": "type",
+          "sig": "type = TopoRef | JournalTopoKey | ExportedTopoKey"
+        },
         "TopoResolution": {
           "kind": "type",
           "sig": "type = { readonly ok: true; readonly entity: T; readonly ordinal: number; readonly confidence: \"exact\" | \"geometric-fallback\"; } | { readonly ok: false; readonly reason: \"ambiguous\" | \"deleted\" | \"no-hint\" | \"not-found\"; readonly candidatesOrdinal?: readonly number[]; }"
@@ -3566,6 +3577,10 @@
         "VertexHint": {
           "kind": "type",
           "sig": "interface {kind: \"vertex\"; position?: [number, number, number] | undefined}"
+        },
+        "VertexNaming": {
+          "kind": "type",
+          "sig": "interface {hint: VertexHint; topoKey: import(\"<ROOT>/packages/core/src/api/topo\").TopoKey | null}"
         },
         "VertexTopoRef": {
           "kind": "type",
@@ -3869,7 +3884,7 @@
         },
         "captureTopoRef": {
           "kind": "value",
-          "sig": "fn: (row: FaceNaming | EdgeNaming) => TopoRef"
+          "sig": "fn: (row: FaceNaming | EdgeNaming) => TopoRef | JournalTopoKey"
         },
         "chamfer": {
           "kind": "value",
@@ -4121,7 +4136,7 @@
         },
         "edgeRef": {
           "kind": "value",
-          "sig": "fn: (of: Shape, edgeOrdinal: number) => EdgeTopoRef"
+          "sig": "fn: (of: Shape, edgeOrdinal: number) => TopoKey"
         },
         "edgeRowToHint": {
           "kind": "value",
@@ -4289,7 +4304,7 @@
         },
         "faceRef": {
           "kind": "value",
-          "sig": "fn: (of: Shape, faceOrdinal: number) => FaceTopoRef"
+          "sig": "fn: (of: Shape, faceOrdinal: number) => TopoKey"
         },
         "faceRowToHint": {
           "kind": "value",
@@ -4989,7 +5004,7 @@
         },
         "originOf": {
           "kind": "value",
-          "sig": "fn: (ref: TopoRef) => string"
+          "sig": "fn: (ref: import(\"<ROOT>/packages/core/src/index\").TopoRefInput) => string"
         },
         "outerWire": {
           "kind": "value",
@@ -5241,7 +5256,7 @@
         },
         "resolveTopoRef": {
           "kind": "value",
-          "sig": "fn: (ref: TopoRef, ctx: ResolutionContext) => ResolvedTopoEntity"
+          "sig": "fn: (ref: TopoRefInput, ctx: ResolutionContext) => ResolvedTopoEntity"
         },
         "resolveTopoValue": {
           "kind": "value",
@@ -6400,7 +6415,7 @@
         },
         "DraftParams": {
           "kind": "type",
-          "sig": "interface {angleRad: number | number[]; faces: string | FaceTopoRef[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
+          "sig": "interface {angleRad: number | number[]; faces: string | (FaceTopoRef | import(\"<ROOT>/packages/core/src/api/topo\").TopoKey)[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
         },
         "EdgeAnalyticFit": {
           "kind": "type",
@@ -7252,7 +7267,7 @@
         },
         "edgeRef": {
           "kind": "value",
-          "sig": "fn: (of: Shape, edgeOrdinal: number) => EdgeTopoRef"
+          "sig": "fn: (of: Shape, edgeOrdinal: number) => TopoKey"
         },
         "edges": {
           "kind": "value",
@@ -7364,7 +7379,7 @@
         },
         "faceRef": {
           "kind": "value",
-          "sig": "fn: (of: Shape, faceOrdinal: number) => FaceTopoRef"
+          "sig": "fn: (of: Shape, faceOrdinal: number) => TopoKey"
         },
         "faces": {
           "kind": "value",
@@ -11380,7 +11395,7 @@
       "signatures": {
         "DraftParams": {
           "kind": "type",
-          "sig": "interface {angleRad: number | number[]; faces: string | FaceTopoRef[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
+          "sig": "interface {angleRad: number | number[]; faces: string | (FaceTopoRef | import(\"<ROOT>/packages/core/src/api/topo\").TopoKey)[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
         },
         "draft": {
           "kind": "value",
@@ -11396,7 +11411,7 @@
       "signatures": {
         "edgeRef": {
           "kind": "value",
-          "sig": "fn: (of: Shape, edgeOrdinal: number) => EdgeTopoRef"
+          "sig": "fn: (of: Shape, edgeOrdinal: number) => TopoKey"
         }
       }
     },
@@ -11659,7 +11674,7 @@
         },
         "ExtrudeUpTo": {
           "kind": "type",
-          "sig": "type = string | FaceTopoRef | { plane: UpToPlaneSpec; }"
+          "sig": "type = string | FaceTopoRef | import(\"<ROOT>/packages/core/src/api/topo\").TopoKey | { plane: UpToPlaneSpec; }"
         },
         "UpToPlaneSpec": {
           "kind": "type",
@@ -11703,7 +11718,7 @@
       "signatures": {
         "faceRef": {
           "kind": "value",
-          "sig": "fn: (of: Shape, faceOrdinal: number) => FaceTopoRef"
+          "sig": "fn: (of: Shape, faceOrdinal: number) => TopoKey"
         }
       }
     },
@@ -13653,7 +13668,7 @@
         },
         "DraftParams": {
           "kind": "type",
-          "sig": "interface {angleRad: number | number[]; faces: string | FaceTopoRef[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
+          "sig": "interface {angleRad: number | number[]; faces: string | (FaceTopoRef | import(\"<ROOT>/packages/core/src/api/topo\").TopoKey)[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
         },
         "EdgeAnalyticFit": {
           "kind": "type",
@@ -14505,7 +14520,7 @@
         },
         "edgeRef": {
           "kind": "value",
-          "sig": "fn: (of: Shape, edgeOrdinal: number) => EdgeTopoRef"
+          "sig": "fn: (of: Shape, edgeOrdinal: number) => TopoKey"
         },
         "edges": {
           "kind": "value",
@@ -14617,7 +14632,7 @@
         },
         "faceRef": {
           "kind": "value",
-          "sig": "fn: (of: Shape, faceOrdinal: number) => FaceTopoRef"
+          "sig": "fn: (of: Shape, faceOrdinal: number) => TopoKey"
         },
         "faces": {
           "kind": "value",
@@ -16170,7 +16185,7 @@
         },
         "toRuntimeEdgeTopoKey": {
           "kind": "value",
-          "sig": "fn: (item: unknown) => TopoKey"
+          "sig": "fn: (item: unknown, opName?: string) => TopoKey"
         },
         "topoKeyEdgeEntries": {
           "kind": "value",
@@ -16715,7 +16730,7 @@
         },
         "propagateTrackedJournal": {
           "kind": "value",
-          "sig": "fn: (input: { kernel: BrepEngineApi; inputs: readonly Shape[]; outputShape: Shape; history?: Parameters<typeof propagateJournal>[0][\"history\"]; origin?: string; generatedRoles?: Parameters<typeof propagateJournal>[0][\"output\"][\"generatedRoles\"]; lastOp?: unknown; defaultRoles?: boolean; }) => TopoJournal | undefined"
+          "sig": "fn: (input: { kernel: BrepEngineApi; inputs: readonly Shape[]; outputShape: Shape; history?: Parameters<typeof propagateJournal>[0][\"history\"]; origin?: string; generatedRoles?: Parameters<typeof propagateJournal>[0][\"output\"][\"generatedRoles\"]; lastOp?: import(\"../../topology/journal/types\").JournalLastOp; defaultRoles?: boolean; }) => TopoJournal | undefined"
         },
         "propagateTransformJournal": {
           "kind": "value",
@@ -19159,7 +19174,7 @@
       "signatures": {
         "ShellFaceSelector": {
           "kind": "type",
-          "sig": "type = string | number | FaceTopoRef"
+          "sig": "type = string | number | FaceTopoRef | import(\"<ROOT>/packages/core/src/api/topo\").TopoKey"
         },
         "ShellJoinType": {
           "kind": "type",
@@ -19686,7 +19701,7 @@
         },
         "resolveFaceGeometry": {
           "kind": "value",
-          "sig": "fn: (kernel: BrepEngineApi | null, shape: Shape, ref: FaceTopoRef) => ResolvedFaceGeometry"
+          "sig": "fn: (kernel: BrepEngineApi | null, shape: Shape, ref: FaceTopoRef | import(\"<ROOT>/packages/core/src/api/topo\").TopoKey) => ResolvedFaceGeometry"
         }
       }
     },
@@ -19740,7 +19755,7 @@
         },
         "UpToTarget": {
           "kind": "type",
-          "sig": "type = { kind: \"distance\"; value: number; } | { kind: \"face\"; ref: FaceTopoRef; } | { kind: \"selector\"; selector: string; } | { kind: \"extent\"; which: \"first\" | \"last\" | \"next\"; } | { kind: \"plane\"; point: Vec3; normal: Vec3; }"
+          "sig": "type = { kind: \"distance\"; value: number; } | { kind: \"face\"; ref: FaceTopoRef | TopoKey; } | { kind: \"selector\"; selector: string; } | { kind: \"extent\"; which: \"first\" | \"last\" | \"next\"; } | { kind: \"plane\"; point: Vec3; normal: Vec3; }"
         },
         "clipByUpToPlane": {
           "kind": "value",
@@ -22689,6 +22704,7 @@
         "MetricResult",
         "NamingEdgeRow",
         "NamingFaceRow",
+        "NamingVertexRow",
         "NewFaceRule",
         "NodeId",
         "NthTrace",
@@ -22900,6 +22916,7 @@
         "TextureSampler",
         "TopoErrorCode",
         "TopoRef",
+        "TopoRefInput",
         "TopoResolution",
         "TopologyAdjacency",
         "TopologyLocateOptions",
@@ -22914,6 +22931,7 @@
         "VertexAdjacency",
         "VertexCandidateEntry",
         "VertexHint",
+        "VertexNaming",
         "VertexTopoRef",
         "WasmTessellatedMesh",
         "WedgeParams"
@@ -23317,7 +23335,7 @@
         },
         "DraftParams": {
           "kind": "type",
-          "sig": "interface {angleRad: number | number[]; faces: string | FaceTopoRef[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
+          "sig": "interface {angleRad: number | number[]; faces: string | (FaceTopoRef | import(\"<ROOT>/packages/core/src/api/topo\").TopoKey)[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
         },
         "DrillBrepParams": {
           "kind": "type",
@@ -23939,6 +23957,10 @@
           "kind": "type",
           "sig": "interface {area?: number | undefined; axis?: { readonly origin?: readonly number[] | null; readonly direction?: readonly number[] | null; } | null | undefined; center?: readonly number[] | null | undefined; normal?: readonly number[] | null | undefined; surfaceType?: string | undefined}"
         },
+        "NamingVertexRow": {
+          "kind": "type",
+          "sig": "interface {position?: readonly number[] | null | undefined}"
+        },
         "NewFaceRule": {
           "kind": "type",
           "sig": "type = { readonly via: \"byAdjacency\"; } | { readonly via: \"explicit\"; readonly vocab: readonly RoleName[]; }"
@@ -24041,11 +24063,11 @@
         },
         "PartNaming": {
           "kind": "type",
-          "sig": "interface {edgeNaming: readonly EdgeNaming[]; faceNaming: readonly FaceNaming[]; source: \"brep\" | \"mesh\" | \"primitive\"}"
+          "sig": "interface {edgeNaming: readonly EdgeNaming[]; faceNaming: readonly FaceNaming[]; source: \"brep\" | \"mesh\" | \"primitive\"; vertexNaming?: readonly VertexNaming[] | undefined}"
         },
         "PartNamingInput": {
           "kind": "type",
-          "sig": "interface {edgeFaceOrdinals?: readonly (readonly [number, number] | null)[] | undefined; edges: readonly NamingEdgeRow[]; faces: readonly NamingFaceRow[]; journal?: TopoJournal | undefined; ordinalToHash?: readonly number[] | undefined; partName: string & { readonly [__partName]: true; }; roleTable?: RoleTable | undefined; source: \"brep\" | \"mesh\" | \"primitive\"}"
+          "sig": "interface {edgeFaceOrdinals?: readonly (readonly [number, number] | null)[] | undefined; edges: readonly NamingEdgeRow[]; faces: readonly NamingFaceRow[]; journal?: TopoJournal | undefined; ordinalToHash?: readonly number[] | undefined; partName: string & { readonly [__partName]: true; }; roleTable?: RoleTable | undefined; source: \"brep\" | \"mesh\" | \"primitive\"; vertices?: readonly NamingVertexRow[] | undefined}"
         },
         "PartTopology": {
           "kind": "type",
@@ -24301,7 +24323,7 @@
         },
         "ResolutionContext": {
           "kind": "type",
-          "sig": "interface {edgeFaceAdjacency?: readonly (readonly number[])[] | undefined; edges?: readonly EdgeCandidateEntry[] | undefined; faceAdjacency?: readonly (readonly number[])[] | undefined; faceEdgeAdjacency?: readonly (readonly number[])[] | undefined; faceVertexAdjacency?: readonly (readonly number[])[] | undefined; faces: readonly FaceCandidateEntry[]; kernel: BrepEngineApi | null; roleTable?: RoleTable | undefined; vertices?: readonly VertexCandidateEntry[] | undefined}"
+          "sig": "interface {edgeFaceAdjacency?: readonly (readonly number[])[] | undefined; edges?: readonly EdgeCandidateEntry[] | undefined; faceAdjacency?: readonly (readonly number[])[] | undefined; faceEdgeAdjacency?: readonly (readonly number[])[] | undefined; faceVertexAdjacency?: readonly (readonly number[])[] | undefined; faces: readonly FaceCandidateEntry[]; journal?: import(\"<ROOT>/packages/core/src/topology/journal/types\").TopoJournal | undefined; kernel: BrepEngineApi | null; roleTable?: RoleTable | undefined; shape?: import(\"<ROOT>/packages/core/src/sdk\").Shape | undefined; vertices?: readonly VertexCandidateEntry[] | undefined}"
         },
         "ResolvedDrillSpec": {
           "kind": "type",
@@ -24863,6 +24885,10 @@
           "kind": "value+type",
           "sig": "class ctor((code: TopoErrorCode, refKind: \"derived-face\" | \"edge\" | \"face\" | \"vertex\", message: string, candidatesOrdinal?: readonly number[] | undefined) => TopoRefError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: TopoErrorCode, refKind: \"derived-face\" | \"edge\" | \"face\" | \"vertex\", message: string, candidatesOrdinal?: readonly number[] | undefined) => TopoRefError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{candidatesOrdinal?: readonly number[] | undefined; cause?: unknown; code: \"E_SELECTOR_EMPTY\" | \"E_TOPO_AMBIGUOUS\" | \"E_TOPO_DELETED\" | \"E_TOPO_LINEAGE_LOST\" | \"E_TOPO_MESH_UNSUPPORTED\" | \"E_TOPO_NOT_FOUND\" | \"E_TOPO_NO_ROLE_TABLE\" | \"E_TOPO_ORIGIN_INVALID\" | \"E_TOPO_ORIGIN_LEGACY\" | \"E_TOPO_ORIGIN_REBIND\" | \"E_TOPO_ROLE_INVALID\" | \"E_TOPO_ROLE_MISSING\" | \"E_TOPO_UNKNOWN_KIND\"; message: string; name: string; refKind: \"derived-face\" | \"edge\" | \"face\" | \"vertex\"; stack?: string | undefined} ; decl: TopoRefError"
         },
+        "TopoRefInput": {
+          "kind": "type",
+          "sig": "type = TopoRef | JournalTopoKey | ExportedTopoKey"
+        },
         "TopoResolution": {
           "kind": "type",
           "sig": "type = { readonly ok: true; readonly entity: T; readonly ordinal: number; readonly confidence: \"exact\" | \"geometric-fallback\"; } | { readonly ok: false; readonly reason: \"ambiguous\" | \"deleted\" | \"no-hint\" | \"not-found\"; readonly candidatesOrdinal?: readonly number[]; }"
@@ -24918,6 +24944,10 @@
         "VertexHint": {
           "kind": "type",
           "sig": "interface {kind: \"vertex\"; position?: [number, number, number] | undefined}"
+        },
+        "VertexNaming": {
+          "kind": "type",
+          "sig": "interface {hint: VertexHint; topoKey: import(\"<ROOT>/packages/core/src/api/topo\").TopoKey | null}"
         },
         "VertexTopoRef": {
           "kind": "type",
@@ -25201,7 +25231,7 @@
         },
         "captureTopoRef": {
           "kind": "value",
-          "sig": "fn: (row: FaceNaming | EdgeNaming) => TopoRef"
+          "sig": "fn: (row: FaceNaming | EdgeNaming) => TopoRef | JournalTopoKey"
         },
         "chamfer": {
           "kind": "value",
@@ -25437,7 +25467,7 @@
         },
         "edgeRef": {
           "kind": "value",
-          "sig": "fn: (of: Shape, edgeOrdinal: number) => EdgeTopoRef"
+          "sig": "fn: (of: Shape, edgeOrdinal: number) => TopoKey"
         },
         "edgeRowToHint": {
           "kind": "value",
@@ -25609,7 +25639,7 @@
         },
         "faceRef": {
           "kind": "value",
-          "sig": "fn: (of: Shape, faceOrdinal: number) => FaceTopoRef"
+          "sig": "fn: (of: Shape, faceOrdinal: number) => TopoKey"
         },
         "faceRowToHint": {
           "kind": "value",
@@ -26257,7 +26287,7 @@
         },
         "originOf": {
           "kind": "value",
-          "sig": "fn: (ref: TopoRef) => string"
+          "sig": "fn: (ref: import(\"<ROOT>/packages/core/src/index\").TopoRefInput) => string"
         },
         "outerWire": {
           "kind": "value",
@@ -26485,7 +26515,7 @@
         },
         "resolveTopoRef": {
           "kind": "value",
-          "sig": "fn: (ref: TopoRef, ctx: ResolutionContext) => ResolvedTopoEntity"
+          "sig": "fn: (ref: TopoRefInput, ctx: ResolutionContext) => ResolvedTopoEntity"
         },
         "resolveTopoValue": {
           "kind": "value",
@@ -31189,6 +31219,7 @@
         "ModelPartInfo",
         "NamingEdgeRow",
         "NamingFaceRow",
+        "NamingVertexRow",
         "NewFaceRule",
         "NodeId",
         "NthTrace",
@@ -31410,6 +31441,7 @@
         "TextureSampler",
         "TopoErrorCode",
         "TopoRef",
+        "TopoRefInput",
         "TopoResolution",
         "TopologyAdjacency",
         "TopologyLocateOptions",
@@ -31425,6 +31457,7 @@
         "VertexAdjacency",
         "VertexCandidateEntry",
         "VertexHint",
+        "VertexNaming",
         "VertexTopoRef",
         "WasmImportResult",
         "WasmTessellatedMesh"
@@ -31924,7 +31957,7 @@
         },
         "DraftParams": {
           "kind": "type",
-          "sig": "interface {angleRad: number | number[]; faces: string | FaceTopoRef[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
+          "sig": "interface {angleRad: number | number[]; faces: string | (FaceTopoRef | import(\"<ROOT>/packages/core/src/api/topo\").TopoKey)[]; neutral?: { point: Vec3; normal?: Vec3; } | undefined; pull?: Vec3 | undefined}"
         },
         "DrillBrepParams": {
           "kind": "type",
@@ -32606,6 +32639,10 @@
           "kind": "type",
           "sig": "interface {area?: number | undefined; axis?: { readonly origin?: readonly number[] | null; readonly direction?: readonly number[] | null; } | null | undefined; center?: readonly number[] | null | undefined; normal?: readonly number[] | null | undefined; surfaceType?: string | undefined}"
         },
+        "NamingVertexRow": {
+          "kind": "type",
+          "sig": "interface {position?: readonly number[] | null | undefined}"
+        },
         "NewFaceRule": {
           "kind": "type",
           "sig": "type = { readonly via: \"byAdjacency\"; } | { readonly via: \"explicit\"; readonly vocab: readonly RoleName[]; }"
@@ -32724,11 +32761,11 @@
         },
         "PartNaming": {
           "kind": "type",
-          "sig": "interface {edgeNaming: readonly EdgeNaming[]; faceNaming: readonly FaceNaming[]; source: \"brep\" | \"mesh\" | \"primitive\"}"
+          "sig": "interface {edgeNaming: readonly EdgeNaming[]; faceNaming: readonly FaceNaming[]; source: \"brep\" | \"mesh\" | \"primitive\"; vertexNaming?: readonly VertexNaming[] | undefined}"
         },
         "PartNamingInput": {
           "kind": "type",
-          "sig": "interface {edgeFaceOrdinals?: readonly (readonly [number, number] | null)[] | undefined; edges: readonly NamingEdgeRow[]; faces: readonly NamingFaceRow[]; journal?: TopoJournal | undefined; ordinalToHash?: readonly number[] | undefined; partName: string & { readonly [__partName]: true; }; roleTable?: RoleTable | undefined; source: \"brep\" | \"mesh\" | \"primitive\"}"
+          "sig": "interface {edgeFaceOrdinals?: readonly (readonly [number, number] | null)[] | undefined; edges: readonly NamingEdgeRow[]; faces: readonly NamingFaceRow[]; journal?: TopoJournal | undefined; ordinalToHash?: readonly number[] | undefined; partName: string & { readonly [__partName]: true; }; roleTable?: RoleTable | undefined; source: \"brep\" | \"mesh\" | \"primitive\"; vertices?: readonly NamingVertexRow[] | undefined}"
         },
         "PartTopology": {
           "kind": "type",
@@ -33004,7 +33041,7 @@
         },
         "ResolutionContext": {
           "kind": "type",
-          "sig": "interface {edgeFaceAdjacency?: readonly (readonly number[])[] | undefined; edges?: readonly EdgeCandidateEntry[] | undefined; faceAdjacency?: readonly (readonly number[])[] | undefined; faceEdgeAdjacency?: readonly (readonly number[])[] | undefined; faceVertexAdjacency?: readonly (readonly number[])[] | undefined; faces: readonly FaceCandidateEntry[]; kernel: BrepEngineApi | null; roleTable?: RoleTable | undefined; vertices?: readonly VertexCandidateEntry[] | undefined}"
+          "sig": "interface {edgeFaceAdjacency?: readonly (readonly number[])[] | undefined; edges?: readonly EdgeCandidateEntry[] | undefined; faceAdjacency?: readonly (readonly number[])[] | undefined; faceEdgeAdjacency?: readonly (readonly number[])[] | undefined; faceVertexAdjacency?: readonly (readonly number[])[] | undefined; faces: readonly FaceCandidateEntry[]; journal?: import(\"<ROOT>/packages/core/src/topology/journal/types\").TopoJournal | undefined; kernel: BrepEngineApi | null; roleTable?: RoleTable | undefined; shape?: import(\"<ROOT>/packages/core/src/sdk\").Shape | undefined; vertices?: readonly VertexCandidateEntry[] | undefined}"
         },
         "ResolvedDrillSpec": {
           "kind": "type",
@@ -33582,6 +33619,10 @@
           "kind": "value+type",
           "sig": "class ctor((code: TopoErrorCode, refKind: \"derived-face\" | \"edge\" | \"face\" | \"vertex\", message: string, candidatesOrdinal?: readonly number[] | undefined) => TopoRefError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: TopoErrorCode, refKind: \"derived-face\" | \"edge\" | \"face\" | \"vertex\", message: string, candidatesOrdinal?: readonly number[] | undefined) => TopoRefError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{candidatesOrdinal?: readonly number[] | undefined; cause?: unknown; code: \"E_SELECTOR_EMPTY\" | \"E_TOPO_AMBIGUOUS\" | \"E_TOPO_DELETED\" | \"E_TOPO_LINEAGE_LOST\" | \"E_TOPO_MESH_UNSUPPORTED\" | \"E_TOPO_NOT_FOUND\" | \"E_TOPO_NO_ROLE_TABLE\" | \"E_TOPO_ORIGIN_INVALID\" | \"E_TOPO_ORIGIN_LEGACY\" | \"E_TOPO_ORIGIN_REBIND\" | \"E_TOPO_ROLE_INVALID\" | \"E_TOPO_ROLE_MISSING\" | \"E_TOPO_UNKNOWN_KIND\"; message: string; name: string; refKind: \"derived-face\" | \"edge\" | \"face\" | \"vertex\"; stack?: string | undefined} ; decl: TopoRefError"
         },
+        "TopoRefInput": {
+          "kind": "type",
+          "sig": "type = TopoRef | JournalTopoKey | ExportedTopoKey"
+        },
         "TopoResolution": {
           "kind": "type",
           "sig": "type = { readonly ok: true; readonly entity: T; readonly ordinal: number; readonly confidence: \"exact\" | \"geometric-fallback\"; } | { readonly ok: false; readonly reason: \"ambiguous\" | \"deleted\" | \"no-hint\" | \"not-found\"; readonly candidatesOrdinal?: readonly number[]; }"
@@ -33641,6 +33682,10 @@
         "VertexHint": {
           "kind": "type",
           "sig": "interface {kind: \"vertex\"; position?: [number, number, number] | undefined}"
+        },
+        "VertexNaming": {
+          "kind": "type",
+          "sig": "interface {hint: VertexHint; topoKey: import(\"<ROOT>/packages/core/src/api/topo\").TopoKey | null}"
         },
         "VertexTopoRef": {
           "kind": "type",
@@ -33944,7 +33989,7 @@
         },
         "captureTopoRef": {
           "kind": "value",
-          "sig": "fn: (row: FaceNaming | EdgeNaming) => TopoRef"
+          "sig": "fn: (row: FaceNaming | EdgeNaming) => TopoRef | JournalTopoKey"
         },
         "chamfer": {
           "kind": "value",
@@ -34228,7 +34273,7 @@
         },
         "edgeRef": {
           "kind": "value",
-          "sig": "fn: (of: Shape, edgeOrdinal: number) => EdgeTopoRef"
+          "sig": "fn: (of: Shape, edgeOrdinal: number) => TopoKey"
         },
         "edgeRowToHint": {
           "kind": "value",
@@ -34400,7 +34445,7 @@
         },
         "faceRef": {
           "kind": "value",
-          "sig": "fn: (of: Shape, faceOrdinal: number) => FaceTopoRef"
+          "sig": "fn: (of: Shape, faceOrdinal: number) => TopoKey"
         },
         "faceRowToHint": {
           "kind": "value",
@@ -35112,7 +35157,7 @@
         },
         "originOf": {
           "kind": "value",
-          "sig": "fn: (ref: TopoRef) => string"
+          "sig": "fn: (ref: import(\"<ROOT>/packages/core/src/index\").TopoRefInput) => string"
         },
         "outerWire": {
           "kind": "value",
@@ -35388,7 +35433,7 @@
         },
         "resolveTopoRef": {
           "kind": "value",
-          "sig": "fn: (ref: TopoRef, ctx: ResolutionContext) => ResolvedTopoEntity"
+          "sig": "fn: (ref: TopoRefInput, ctx: ResolutionContext) => ResolvedTopoEntity"
         },
         "resolveTopoValue": {
           "kind": "value",
@@ -39723,6 +39768,7 @@
       "typeExports": [
         "ExportedTopoKey",
         "FeatureOrigin",
+        "JournalLastOp",
         "Role",
         "TopoJournal",
         "TopoKey",
@@ -39739,13 +39785,17 @@
           "kind": "type",
           "sig": "type = string"
         },
+        "JournalLastOp": {
+          "kind": "type",
+          "sig": "interface {op: string}"
+        },
         "Role": {
           "kind": "type",
           "sig": "type = { readonly type: \"named\"; readonly name: string; } | { readonly type: \"indexed\"; readonly base: string; readonly index: number; } | { readonly type: \"instance\"; readonly base: Role; readonly index: number; } | { readonly type: \"adjacent\"; readonly faces: readonly Role[]; } | { readonly type: \"xsect\"; readonly faces: readonly [TopoKey, TopoKey]; } | { readonly type: \"incident\"; readonly edges: readonly TopoKey[]; } | { readonly type: \"fillet-face\"; readonly parent: TopoKey; } | { readonly type: \"fillet-rim\"; readonly parent: TopoKey; readonly side: \"a\" | \"b\" | \"rim\"; }"
         },
         "TopoJournal": {
           "kind": "type",
-          "sig": "interface {edgeDeltas: ReadonlyMap<string, TrackedEntity>; faceDeltas: ReadonlyMap<string, TrackedEntity>; lastOp?: unknown; noTracking?: boolean | undefined; parent?: TopoJournal | undefined; removed: ReadonlySet<string>; vertexDeltas: ReadonlyMap<string, TrackedEntity>}"
+          "sig": "interface {edgeDeltas: ReadonlyMap<string, TrackedEntity>; faceDeltas: ReadonlyMap<string, TrackedEntity>; lastOp?: JournalLastOp | undefined; noTracking?: boolean | undefined; parent?: TopoJournal | undefined; removed: ReadonlySet<string>; vertexDeltas: ReadonlyMap<string, TrackedEntity>}"
         },
         "TopoKey": {
           "kind": "type",
@@ -39939,6 +39989,7 @@
         "LineageNode",
         "NamingEdgeRow",
         "NamingFaceRow",
+        "NamingVertexRow",
         "NewFaceRule",
         "PartNaming",
         "PartNamingInput",
@@ -39954,9 +40005,11 @@
         "RoleValue",
         "TopoErrorCode",
         "TopoRef",
+        "TopoRefInput",
         "TopoResolution",
         "VertexCandidateEntry",
         "VertexHint",
+        "VertexNaming",
         "VertexTopoRef"
       ],
       "signatures": {
@@ -40080,6 +40133,10 @@
           "kind": "type",
           "sig": "interface {area?: number | undefined; axis?: { readonly origin?: readonly number[] | null; readonly direction?: readonly number[] | null; } | null | undefined; center?: readonly number[] | null | undefined; normal?: readonly number[] | null | undefined; surfaceType?: string | undefined}"
         },
+        "NamingVertexRow": {
+          "kind": "type",
+          "sig": "interface {position?: readonly number[] | null | undefined}"
+        },
         "NewFaceRule": {
           "kind": "type",
           "sig": "type = { readonly via: \"byAdjacency\"; } | { readonly via: \"explicit\"; readonly vocab: readonly RoleName[]; }"
@@ -40090,11 +40147,11 @@
         },
         "PartNaming": {
           "kind": "type",
-          "sig": "interface {edgeNaming: readonly EdgeNaming[]; faceNaming: readonly FaceNaming[]; source: \"brep\" | \"mesh\" | \"primitive\"}"
+          "sig": "interface {edgeNaming: readonly EdgeNaming[]; faceNaming: readonly FaceNaming[]; source: \"brep\" | \"mesh\" | \"primitive\"; vertexNaming?: readonly VertexNaming[] | undefined}"
         },
         "PartNamingInput": {
           "kind": "type",
-          "sig": "interface {edgeFaceOrdinals?: readonly (readonly [number, number] | null)[] | undefined; edges: readonly NamingEdgeRow[]; faces: readonly NamingFaceRow[]; journal?: TopoJournal | undefined; ordinalToHash?: readonly number[] | undefined; partName: string & { readonly [__partName]: true; }; roleTable?: RoleTable | undefined; source: \"brep\" | \"mesh\" | \"primitive\"}"
+          "sig": "interface {edgeFaceOrdinals?: readonly (readonly [number, number] | null)[] | undefined; edges: readonly NamingEdgeRow[]; faces: readonly NamingFaceRow[]; journal?: TopoJournal | undefined; ordinalToHash?: readonly number[] | undefined; partName: string & { readonly [__partName]: true; }; roleTable?: RoleTable | undefined; source: \"brep\" | \"mesh\" | \"primitive\"; vertices?: readonly NamingVertexRow[] | undefined}"
         },
         "Provenance": {
           "kind": "type",
@@ -40110,7 +40167,7 @@
         },
         "ResolutionContext": {
           "kind": "type",
-          "sig": "interface {edgeFaceAdjacency?: readonly (readonly number[])[] | undefined; edges?: readonly EdgeCandidateEntry[] | undefined; faceAdjacency?: readonly (readonly number[])[] | undefined; faceEdgeAdjacency?: readonly (readonly number[])[] | undefined; faceVertexAdjacency?: readonly (readonly number[])[] | undefined; faces: readonly FaceCandidateEntry[]; kernel: BrepEngineApi | null; roleTable?: RoleTable | undefined; vertices?: readonly VertexCandidateEntry[] | undefined}"
+          "sig": "interface {edgeFaceAdjacency?: readonly (readonly number[])[] | undefined; edges?: readonly EdgeCandidateEntry[] | undefined; faceAdjacency?: readonly (readonly number[])[] | undefined; faceEdgeAdjacency?: readonly (readonly number[])[] | undefined; faceVertexAdjacency?: readonly (readonly number[])[] | undefined; faces: readonly FaceCandidateEntry[]; journal?: import(\"<ROOT>/packages/core/src/topology/journal/types\").TopoJournal | undefined; kernel: BrepEngineApi | null; roleTable?: RoleTable | undefined; shape?: import(\"<ROOT>/packages/core/src/sdk\").Shape | undefined; vertices?: readonly VertexCandidateEntry[] | undefined}"
         },
         "ResolvedTopoEntity": {
           "kind": "type",
@@ -40156,6 +40213,10 @@
           "kind": "value+type",
           "sig": "class ctor((code: TopoErrorCode, refKind: \"derived-face\" | \"edge\" | \"face\" | \"vertex\", message: string, candidatesOrdinal?: readonly number[] | undefined) => TopoRefError) static{captureStackTrace(targetObject: object, constructorOpt?: Function | undefined) => void; construct (code: TopoErrorCode, refKind: \"derived-face\" | \"edge\" | \"face\" | \"vertex\", message: string, candidatesOrdinal?: readonly number[] | undefined) => TopoRefError; prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]) => any; stackTraceLimit: number} instance{candidatesOrdinal?: readonly number[] | undefined; cause?: unknown; code: \"E_SELECTOR_EMPTY\" | \"E_TOPO_AMBIGUOUS\" | \"E_TOPO_DELETED\" | \"E_TOPO_LINEAGE_LOST\" | \"E_TOPO_MESH_UNSUPPORTED\" | \"E_TOPO_NOT_FOUND\" | \"E_TOPO_NO_ROLE_TABLE\" | \"E_TOPO_ORIGIN_INVALID\" | \"E_TOPO_ORIGIN_LEGACY\" | \"E_TOPO_ORIGIN_REBIND\" | \"E_TOPO_ROLE_INVALID\" | \"E_TOPO_ROLE_MISSING\" | \"E_TOPO_UNKNOWN_KIND\"; message: string; name: string; refKind: \"derived-face\" | \"edge\" | \"face\" | \"vertex\"; stack?: string | undefined} ; decl: TopoRefError"
         },
+        "TopoRefInput": {
+          "kind": "type",
+          "sig": "type = TopoRef | JournalTopoKey | ExportedTopoKey"
+        },
         "TopoResolution": {
           "kind": "type",
           "sig": "type = { readonly ok: true; readonly entity: T; readonly ordinal: number; readonly confidence: \"exact\" | \"geometric-fallback\"; } | { readonly ok: false; readonly reason: \"ambiguous\" | \"deleted\" | \"no-hint\" | \"not-found\"; readonly candidatesOrdinal?: readonly number[]; }"
@@ -40167,6 +40228,10 @@
         "VertexHint": {
           "kind": "type",
           "sig": "interface {kind: \"vertex\"; position?: [number, number, number] | undefined}"
+        },
+        "VertexNaming": {
+          "kind": "type",
+          "sig": "interface {hint: VertexHint; topoKey: import(\"<ROOT>/packages/core/src/api/topo\").TopoKey | null}"
         },
         "VertexTopoRef": {
           "kind": "type",
@@ -40214,7 +40279,7 @@
         },
         "captureTopoRef": {
           "kind": "value",
-          "sig": "fn: (row: FaceNaming | EdgeNaming) => TopoRef"
+          "sig": "fn: (row: FaceNaming | EdgeNaming) => TopoRef | JournalTopoKey"
         },
         "defaultFaceScorer": {
           "kind": "value",
@@ -40314,7 +40379,7 @@
         },
         "originOf": {
           "kind": "value",
-          "sig": "fn: (ref: TopoRef) => string"
+          "sig": "fn: (ref: import(\"<ROOT>/packages/core/src/index\").TopoRefInput) => string"
         },
         "parseRoleName": {
           "kind": "value",
@@ -40354,7 +40419,7 @@
         },
         "resolveTopoRef": {
           "kind": "value",
-          "sig": "fn: (ref: TopoRef, ctx: ResolutionContext) => ResolvedTopoEntity"
+          "sig": "fn: (ref: TopoRefInput, ctx: ResolutionContext) => ResolvedTopoEntity"
         },
         "resolveTopoValue": {
           "kind": "value",
@@ -40507,7 +40572,7 @@
         },
         "ResolutionContext": {
           "kind": "type",
-          "sig": "interface {edgeFaceAdjacency?: readonly (readonly number[])[] | undefined; edges?: readonly EdgeCandidateEntry[] | undefined; faceAdjacency?: readonly (readonly number[])[] | undefined; faceEdgeAdjacency?: readonly (readonly number[])[] | undefined; faceVertexAdjacency?: readonly (readonly number[])[] | undefined; faces: readonly FaceCandidateEntry[]; kernel: BrepEngineApi | null; roleTable?: RoleTable | undefined; vertices?: readonly VertexCandidateEntry[] | undefined}"
+          "sig": "interface {edgeFaceAdjacency?: readonly (readonly number[])[] | undefined; edges?: readonly EdgeCandidateEntry[] | undefined; faceAdjacency?: readonly (readonly number[])[] | undefined; faceEdgeAdjacency?: readonly (readonly number[])[] | undefined; faceVertexAdjacency?: readonly (readonly number[])[] | undefined; faces: readonly FaceCandidateEntry[]; journal?: import(\"<ROOT>/packages/core/src/topology/journal/types\").TopoJournal | undefined; kernel: BrepEngineApi | null; roleTable?: RoleTable | undefined; shape?: import(\"<ROOT>/packages/core/src/sdk\").Shape | undefined; vertices?: readonly VertexCandidateEntry[] | undefined}"
         },
         "VertexCandidateEntry": {
           "kind": "type",
@@ -40599,6 +40664,7 @@
         "TopoRef",
         "TopoResolution",
         "VertexHint",
+        "VertexNaming",
         "VertexTopoRef"
       ],
       "signatures": {
@@ -40644,7 +40710,7 @@
         },
         "PartNaming": {
           "kind": "type",
-          "sig": "interface {edgeNaming: readonly EdgeNaming[]; faceNaming: readonly FaceNaming[]; source: \"brep\" | \"mesh\" | \"primitive\"}"
+          "sig": "interface {edgeNaming: readonly EdgeNaming[]; faceNaming: readonly FaceNaming[]; source: \"brep\" | \"mesh\" | \"primitive\"; vertexNaming?: readonly VertexNaming[] | undefined}"
         },
         "RoleEntry": {
           "kind": "type",
@@ -40681,6 +40747,10 @@
         "VertexHint": {
           "kind": "type",
           "sig": "interface {kind: \"vertex\"; position?: [number, number, number] | undefined}"
+        },
+        "VertexNaming": {
+          "kind": "type",
+          "sig": "interface {hint: VertexHint; topoKey: import(\"<ROOT>/packages/core/src/api/topo\").TopoKey | null}"
         },
         "VertexTopoRef": {
           "kind": "type",

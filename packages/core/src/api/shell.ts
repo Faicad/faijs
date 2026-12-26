@@ -35,7 +35,7 @@ import { FaijsError, faijsError } from './faijs-error'
  * 抽壳时移除的面选择器：精度链用 `FaceTopoRef`（UI 拾取产物）或 CadQuery 面选择器
  * 字符串（AI 生成，如 `">Z"` / `"|Z"` / `"%PLANE"`）；网格链也可用 1 起序号。
  */
-export type ShellFaceSelector = number | FaceTopoRef | string
+export type ShellFaceSelector = number | FaceTopoRef | import('../topology/journal/types').TopoKey | string
 
 /** Corner join style where offset walls move apart (`'arc'` rounds, `'intersection'` keeps sharp). */
 export type ShellJoinType = 'arc' | 'intersection'
@@ -106,7 +106,7 @@ function assertShellEngineForOptions(joinType: ShellJoinType, outward: boolean):
  * `FaceTopoRef` 原样保留；**序号在精度链抛错**（BREP 面身份是 `(origin, role)`，
  * 序号只是本次枚举序，见 shellBrep 原注释）。
  */
-function expandShellFaceRefs(input: Shape, openFaces: ShellFaceSelector[] | string): FaceTopoRef[] {
+function expandShellFaceRefs(input: Shape, openFaces: ShellFaceSelector[] | string): Array<FaceTopoRef | import('../topology/journal/types').TopoKey> {
   if (typeof openFaces === 'string') return resolveSelectorToFaceRefs(input, openFaces)
   return openFaces.flatMap((sel) => {
     if (typeof sel === 'string') return resolveSelectorToFaceRefs(input, sel)

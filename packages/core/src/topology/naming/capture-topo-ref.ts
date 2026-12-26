@@ -7,6 +7,7 @@
  */
 
 import { TopoRefError, type EdgeNaming, type FaceNaming, type TopoRef } from './types'
+import type { TopoKey as JournalTopoKey } from '../journal/types'
 
 /** 结构守卫：EdgeNaming（hint.kind === 'edge'）。 */
 function isEdgeNaming(row: FaceNaming | EdgeNaming): row is EdgeNaming {
@@ -25,7 +26,14 @@ function isEdgeNaming(row: FaceNaming | EdgeNaming): row is EdgeNaming {
  * @param row - the naming row (face or edge) to convert.
  * @returns the corresponding TopoRef.
  */
-export function captureTopoRef(row: FaceNaming | EdgeNaming): TopoRef {
+export function captureTopoRef(row: FaceNaming | EdgeNaming): TopoRef | JournalTopoKey {
+  // Durable journal-backed path: explicit topoKey presence decides identity without hint fallback.
+  if ('topoKey' in row && row.topoKey !== undefined) {
+    if (row.topoKey === null) {
+      throw new TopoRefError('E_TOPO_NOT_FOUND', row.hint.kind, 'naming row has no durable topoKey (untracked or split)')
+    }
+    return row.topoKey
+  }
   if (isEdgeNaming(row)) {
     if (!row.faces) {
       throw new TopoRefError(

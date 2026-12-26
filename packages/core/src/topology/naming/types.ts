@@ -298,15 +298,23 @@ export interface FaceNaming {
 export interface EdgeNaming {
   readonly faces: readonly [RoleQualifier, RoleQualifier] | null
   readonly hint: EdgeHint
-  /** Durable runtime topology key, when a structured journal row exists. */
+  /** Durable runtime topology key (null when untracked or split). */
   readonly topoKey?: import('../journal/types').TopoKey | null
+}
+
+/** 点命名行：几何 hint + 持久拓扑 key（无持久身份时 topoKey 为 null）。 */
+export interface VertexNaming {
+  readonly hint: VertexHint
+  readonly topoKey: import('../journal/types').TopoKey | null
 }
 
 /** 每个 part 的命名数据（ExecutionResult.naming 的 value）。 */
 export interface PartNaming {
   readonly source: 'brep' | 'primitive' | 'mesh'
-  /** 面命名行；序号(1起) ↔ 数组下标。无身份的面 role=null（G6：无静默兜底）。 */
+  /** 面命名行；数组下标 ↔ 0 基 ordinal（无身份的面 role=null）。 */
   readonly faceNaming: ReadonlyArray<FaceNaming>
-  /** 边命名行。无邻接或邻面无血统 → faces=null，只给 hint。 */
+  /** 边命名行；数组下标 ↔ 0 基 ordinal。 */
   readonly edgeNaming: ReadonlyArray<EdgeNaming>
+  /** 点命名行；数组下标 ↔ 0 基 ordinal。 */
+  readonly vertexNaming?: ReadonlyArray<VertexNaming>
 }

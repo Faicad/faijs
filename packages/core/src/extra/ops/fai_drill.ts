@@ -115,7 +115,7 @@ export function faceNormalFrom(input: Shape, params: Record<string, unknown>): V
   if (faceNormal && Array.isArray(faceNormal)) {
     return faceNormal
   }
-  const face = params.face as FaceTopoRef | undefined
+  const face = params.face as (FaceTopoRef | import('../../topology/journal/types').TopoKey) | undefined
   if (face && typeof face === 'object' && face.kind === 'face') {
     const kernel = getBrepApi()
     const geom = resolveFaceGeometry(kernel, input, face)

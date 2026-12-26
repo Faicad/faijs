@@ -60,7 +60,7 @@ describe('cad.extrude upTo mode (plan §5-B DoD)', () => {
     const outputs = await runCode(`
       let part0 = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })
       let sk = cad.profile({ contours: [${SQUARE_2X2}] })
-      let part1 = cad.extrude(sk, { upTo: cad.faceRef(part0, 6) })
+      let part1 = cad.extrude(sk, { upTo: cad.faceRef(part0, 6), baseFeature: part0 })
     `)
     const p1 = outputs.get(asPartName('part1'))
     expect(p1).toBeDefined()
@@ -92,7 +92,7 @@ describe('cad.extrude upTo mode (plan §5-B DoD)', () => {
     const outputs = await runCode(`
       let part0 = cad.box(10, 10, 100, { pnt: [-5, -5, 0] })
       let sk = cad.profile({ contours: [${SQUARE_2X2}] })
-      let part1 = cad.extrude(sk, { upTo: cad.faceRef(part0, 6), offset: 5 })
+      let part1 = cad.extrude(sk, { upTo: cad.faceRef(part0, 6), offset: 5, baseFeature: part0 })
     `)
     const p1 = outputs.get(asPartName('part1'))
     expect(p1).toBeDefined()

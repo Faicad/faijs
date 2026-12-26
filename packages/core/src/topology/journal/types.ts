@@ -48,10 +48,14 @@ export interface TrackedEntity {
   readonly hashes?: readonly number[]
 }
 
+/** Root-owned last-op snapshot for evolution queries; never inherited from parent layers. */
+export interface JournalLastOp {
+  readonly op: string
+}
+
 /**
  * Immutable overlay journal attached to a Shape slot (process-local).
- * `removed` keys are kind-qualified internally (`kind\0origin\0roleIndexKey`)
- * so tombstones of different kinds cannot shadow each other.
+ * Tombstone keys are kind-qualified so different kinds never shadow each other.
  */
 export interface TopoJournal {
   readonly parent?: TopoJournal
@@ -59,7 +63,7 @@ export interface TopoJournal {
   readonly edgeDeltas: ReadonlyMap<string, TrackedEntity>
   readonly vertexDeltas: ReadonlyMap<string, TrackedEntity>
   readonly removed: ReadonlySet<string>
-  readonly lastOp?: unknown
+  readonly lastOp?: JournalLastOp
   readonly noTracking?: boolean
 }
 

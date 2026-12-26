@@ -35,6 +35,11 @@ export interface NamingEdgeRow {
 }
 
 /** 生成 PartNaming 的输入。 */
+export interface NamingVertexRow {
+  readonly position?: readonly number[] | null
+}
+
+/** Input topology rows and optional tracking journal for building a PartNaming snapshot. */
 export interface PartNamingInput {
   readonly source: 'brep' | 'primitive' | 'mesh'
   /** 该 part 变量名（仅 UI 显示兜底用；身份一律走 roleTable 的 StmtId）。 */
@@ -43,6 +48,8 @@ export interface PartNamingInput {
   readonly faces: readonly NamingFaceRow[]
   /** 边命名源行（序号 1 起 ↔ 数组下标 0 起）。 */
   readonly edges: readonly NamingEdgeRow[]
+  /** 点命名源行（可选；数组下标 ↔ 0 基 ordinal）。 */
+  readonly vertices?: readonly NamingVertexRow[]
   /** BREP：RoleTable（可能多 origin，键=StmtId）；mesh/primitive 缺省。 */
   readonly roleTable?: RoleTable
   /** BREP：subShapeHashes(shape,'face')，序号 → hash 对照（roleOfOrdinal 用）。 */
@@ -102,8 +109,8 @@ export function buildPartNaming(input: PartNamingInput): PartNaming {
   const faceNaming: FaceNaming[] = []
   input.faces.forEach((row, i) => {
     const hint = faceRowToHint(row)
-    const topoKey = input.journal ? topoKeyForOrdinal(input.journal, 'face', i) : undefined
-    const withKey = (entry: FaceNaming): FaceNaming => (topoKey !== undefined ? { ...entry, topoKey } : entry)
+    const topoKey = topoKeyForOrdinal(input.journal, 'face', i)
+    const withKey = (entry: FaceNaming): FaceNaming => ({ ...entry, topoKey })
     if (source === 'brep' && input.roleTable && input.ordinalToHash) {
       const found = findOriginRole(input.roleTable, input.ordinalToHash, i + 1)
       if (found) {
@@ -120,8 +127,8 @@ export function buildPartNaming(input: PartNamingInput): PartNaming {
 
   const edgeNaming: EdgeNaming[] = input.edges.map((row, i) => {
     const hint = edgeRowToHint(row)
-    const topoKey = input.journal ? topoKeyForOrdinal(input.journal, 'edge', i) : undefined
-    const withKey = (entry: EdgeNaming): EdgeNaming => (topoKey !== undefined ? { ...entry, topoKey } : entry)
+    const topoKey = topoKeyForOrdinal(input.journal, 'edge', i)
+    const withKey = (entry: EdgeNaming): EdgeNaming => ({ ...entry, topoKey })
     const pair = input.edgeFaceOrdinals?.[i]
     if (pair && input.roleTable && input.ordinalToHash) {
       const a = findOriginRole(input.roleTable, input.ordinalToHash, pair[0])
@@ -135,5 +142,15 @@ export function buildPartNaming(input: PartNamingInput): PartNaming {
     return withKey({ faces: null, hint })
   })
 
-  return { source, faceNaming, edgeNaming }
+  const vertexNaming = (input.vertices ?? []).map((row, i) => {
+    const hint: import('./types').VertexHint = {
+      kind: 'vertex',
+      ...(row.position && row.position.length >= 3
+        ? { position: [row.position[0]!, row.position[1]!, row.position[2]!] }
+        : {}),
+    }
+    return { hint, topoKey: topoKeyForOrdinal(input.journal, 'vertex', i) }
+  })
+
+  return { source, faceNaming, edgeNaming, vertexNaming }
 }
