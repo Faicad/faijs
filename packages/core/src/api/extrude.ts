@@ -430,7 +430,7 @@ function assertExtrudeOptions(o: ExtrudeOptions): void {
     { hint: 'extrude 的 backwardLength 必须 >= 0，不能为负。' })
   }
   if (o.normal !== undefined) {
-    const n = o.normal as unknown as number[]
+    const n = o.normal as number[]
     const len = Array.isArray(n) ? Math.hypot(n[0] ?? 0, n[1] ?? 0, n[2] ?? 0) : 0
     if (!Number.isFinite(len) || len < 1e-12) {
       throw new OpError('extrude', 'E_EXTRUDE_ZERO_NORMAL', '[api/extrude] E_EXTRUDE_ZERO_NORMAL: normal must be a non-zero finite vector', { hint: 'extrude 的 normal 必须是非零有限向量，例如 [0, 0, 1]。' })

@@ -137,8 +137,10 @@ export function normalizeUpToTarget(input: unknown): UpToTarget {
     return input as UpToTarget
   }
   // Flat runtime/exported durable TopoKey produced by faceRef or cad.topo.
-  if (o.kind === 'face' && typeof o.origin === 'string' && 'role' in o) {
-    return { kind: 'face', ref: input as unknown as TopoKey }
+  const isFlatFaceKey = (v: unknown): v is TopoKey =>
+    typeof v === 'object' && v !== null && (v as { kind?: unknown }).kind === 'face' && typeof (v as { origin?: unknown }).origin === 'string' && 'role' in v
+  if (isFlatFaceKey(input)) {
+    return { kind: 'face', ref: input }
   }
   // Legacy FaceTopoRef literal produced by UI picking.
   if ('hint' in o) return { kind: 'face', ref: input as FaceTopoRef }

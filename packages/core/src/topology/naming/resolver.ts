@@ -38,9 +38,8 @@ export type ResolvedTopoEntity = { handle?: unknown; ordinal: number }
  */
 export type TopoRefInput = TopoRef | JournalTopoKey | ExportedTopoKey
 
-function isDurableKeyInput(ref: unknown): ref is JournalTopoKey | ExportedTopoKey {
-  if (!ref || typeof ref !== 'object' || Array.isArray(ref)) return false
-  const rec = ref as Record<string, unknown>
+function isDurableKeyInput(ref: TopoRefInput): ref is JournalTopoKey | ExportedTopoKey {
+  const rec: Record<string, unknown> = { ...ref }
   if (rec.kind !== 'face' && rec.kind !== 'edge' && rec.kind !== 'vertex') return false
   if (typeof rec.origin !== 'string' || rec.origin.length === 0) return false
   if (rec.role !== null && typeof rec.role === 'object') return true
@@ -95,20 +94,21 @@ function resolveDurableInput(ref: JournalTopoKey | ExportedTopoKey, ctx: Resolut
 export function resolveTopoRef(ref: TopoRefInput, ctx: ResolutionContext): ResolvedTopoEntity {
   if (isDurableKeyInput(ref)) return resolveDurableInput(ref, ctx)
   let resolution
-  const rawKind = (ref as { kind?: unknown }).kind
-  if (rawKind === 'face') {
-    resolution = resolveFaceTopo(ref as unknown as Extract<TopoRef, { kind: 'face' }>, ctx)
-  } else if (rawKind === 'edge') {
-    resolution = resolveEdgeTopo(ref as unknown as Extract<TopoRef, { kind: 'edge' }>, ctx)
-  } else if (rawKind === 'vertex') {
-    resolution = resolveVertexTopo(ref as unknown as Extract<TopoRef, { kind: 'vertex' }>, ctx)
-  } else if (rawKind === 'derived-face') {
-    resolution = resolveDerivedFaceTopo(ref as unknown as Extract<TopoRef, { kind: 'derived-face' }>, ctx)
+  const legacy = ref as TopoRef
+  const rawKindLabel = (ref as { kind?: unknown }).kind
+  if (legacy.kind === 'face') {
+    resolution = resolveFaceTopo(legacy, ctx)
+  } else if (legacy.kind === 'edge') {
+    resolution = resolveEdgeTopo(legacy, ctx)
+  } else if (legacy.kind === 'vertex') {
+    resolution = resolveVertexTopo(legacy, ctx)
+  } else if (legacy.kind === 'derived-face') {
+    resolution = resolveDerivedFaceTopo(legacy, ctx)
   } else {
     throw new TopoRefError(
       'E_TOPO_UNKNOWN_KIND',
-      rawKind as TopoRef['kind'],
-      `topo ref has unknown kind ${JSON.stringify(rawKind)}`,
+      rawKindLabel as TopoRef['kind'],
+      `topo ref has unknown kind ${JSON.stringify(rawKindLabel)}`,
     )
   }
   if (!resolution.ok) {

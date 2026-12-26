@@ -3,7 +3,7 @@
  */
 import type { ExportedTopoKey, FeatureOrigin, Role, TopoKey, TopoKeyKind } from './types'
 import { failTopo, isPlainRecord } from './types'
-import { isRuntimeOrigin } from './origin'
+import { isRuntimeOrigin } from './origin-validation'
 
 /** Maximum nesting depth for Role / nested TopoKey trees. */
 export const MAX_ROLE_DEPTH = 64

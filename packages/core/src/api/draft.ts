@@ -55,7 +55,7 @@ const DRAFT_HINT = 'cad.draft(part0, { faces: "|Z", angleRad: DEGREE(3), neutral
 
 /** BREP 路径：解析面引用 → L1 draft → 收养。 */
 function draftBrep(input: Shape, params: DraftParams): Shape {
-  const rawParams = (params ?? {}) as unknown as Record<string, unknown>
+  const rawParams: Record<string, unknown> = { ...(params ?? {}) }
   const { faces, angleRad } = params ?? ({} as DraftParams)
   if ((typeof faces !== 'string' && (!Array.isArray(faces) || faces.length === 0))) {
     throw faijsError('E_DRAFT_NO_FACES', 'draft requires at least one FaceTopoRef or a face selector string in faces', { hint: 'draft 需要至少一个面引用：在 faces 中传入 FaceTopoRef 或面选择器字符串（如 ">Z"）。' })

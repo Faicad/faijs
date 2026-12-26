@@ -55,7 +55,7 @@ export function toRuntimeEdgeTopoKey(item: unknown, opName: string = 'fillet'): 
     )
   }
   if (typeof rec.role === 'string') {
-    return importTopoKey(rec as unknown as { kind: 'edge'; origin: string; role: string })
+    return importTopoKey({ kind: 'edge', origin: rec.origin as string, role: rec.role })
   }
   return normalizeTopoKey(rec, 'edge')
 }
