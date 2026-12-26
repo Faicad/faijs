@@ -21,19 +21,20 @@
 
 import type { TerminalShape } from '../lang/types'
 import type { Shape } from '../shape/types'
-import { BREP_TESS } from '../shape/types'
+import { BREP_TESS, BREP_HANDLE_TESS, DISPLAY_CROSSWALK } from '../shape/types'
 import type { BrepChainState } from '../brep/brep-chain'
 import type { BrepHandle } from '../brep/engine/types'
 import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { PbrAppearance } from '../api/appearance'
-import { getActiveBrepEngine, hasBrepEngine, getActiveBrepEngineId } from '../brep/engine/registry'
+import { getActiveBrepEngine, hasBrepEngine, getActiveBrepEngineId, peekActiveBrepEngine } from '../brep/engine/registry'
 import { createOcctNamespace, createSmlibNamespace } from '../api/engine-namespaces'
 import { analyzeEngineCompatibility, type EngineCheckReport } from './engine-check'
 import { ensureOcctDefaultEngine } from '../brep/engine/adapters/occt'
 import { ParseError } from '../lang/parse-error'
 import type { SecurityPolicy } from '../lang/security-scanner'
 import type { HostPorts } from './ports'
-import type { KernelHandle, MeshInfo } from './kernel-mesh-handles'
+import { FaijsError } from '../api/faijs-error'
+import type { DisplayMeshMode, KernelHandle, MeshInfo, TopologyLayoutInfo, TopologyLayoutStatus } from './kernel-mesh-handles'
 import { clearOpEffects, formatNoEffectWarning, isNoEffect, takeOpEffects, type OpEffect } from '../api/internal/op-effect'
 import { dynamicCountWarning, planInstances, type PlanInstance } from '../lang/plan-instances'
 import { checkSketchStatements } from '../lang/check-sketch'
@@ -46,6 +47,7 @@ import { buildSolidTopologyRuntime, buildCompoundTopologyRuntime } from '../brep
 import type { SolidTopologyResult } from '../brep/brep-topology'
 import { solidToShape } from '../brep/brep-ops'
 import type { ImportModel } from '../shape/import-model'
+import { DisplayCrosswalk } from '../topology/display-crosswalk'
 import { buildTopologyFromMesh } from '../brep/brep-topology'
 import type { BrepMeshResult } from '../brep/engine/types'
 import { asPartName, type PartName } from '../identity'
@@ -74,7 +76,7 @@ import {
 } from '../runtime-state'
 import { coarseLinearDeflectionFor } from '../brep/effective-deflection'
 import { NativeLifetime, releaseKernelHandle, type NativeLifetimeMode } from '../brep/native-lifetime'
-import { materializeTessellation } from '../brep/deferred-tess'
+import { getHandleTessDescriptor, isHandleTessShape, materializeTessellation, type BrepHandleTessDescriptor } from '../brep/deferred-tess'
 import { admitCompatLib } from './admit-compat-lib'
 import {
   assertLibDecl,
@@ -210,6 +212,9 @@ export interface PartTopology {
   contentKey?: string
 }
 
+/** Per-part status of the legacy `PartTopology` in handle display mode (not TopoJournal). */
+export type TopologyStatusValue = 'not-built' | 'display-layout-only' | 'ready' | 'unsupported'
+
 /**
  * The result of a CadRuntime execution, carrying geometry, chain state, and
  * host-consumable topology data.
@@ -264,6 +269,17 @@ export interface ExecutionResult {
    * 拓扑来源静态判定：BREP 成功时 source='brep'，否则根据 part 类型判定。
    */
   topology?: Map<PartName, PartTopology>
+  /**
+   * Present only in handle display mode: per-part status of `ExecutionResult.topology`
+   * (`PartTopology` availability). JSON-serializable object keyed by part name.
+   * - `'not-built'`: no explicit selector runtime injected and none built (handle mode never
+   *   builds legacy `PartTopology` from JS mesh arrays).
+   * - `'display-layout-only'`: only a native display topology layout is available.
+   * - `'ready'`: an explicit PartTopology was injected by the host via `setTopology`.
+   * - `'unsupported'`: the kernel handle port has no native display topology layout.
+   * This is NOT the `TopoJournal` status.
+   */
+  topologyStatus?: Record<string, TopologyStatusValue>
   /**
    * 拓扑命名数据 — 每个 part 的命名行（§3.7 of
    *
@@ -555,6 +571,15 @@ export interface CadRuntimeOptions {
    *   teardown".
    */
   nativeLifetime?: NativeLifetimeMode
+  /**
+   * Display mesh ownership mode (orthogonal to `tessellationTiming`):
+   * - `'arrays'` (default): legacy per-op eager/deferred JS typed arrays.
+   * - `'handle'`: display tessellation stays in kernel-owned buffers; JS holds only
+   *   `Shape.mesh: KernelHandle` + `MeshInfo`. Requires `HostPorts.kernelHandles` with a
+   *   valid display `meshTransport` and a port that owns the active BREP engine
+   *   (`supportsBrepEngine`); otherwise construction throws `E_HANDLE_DISPLAY_UNAVAILABLE`.
+   */
+  displayMeshMode?: DisplayMeshMode
 }
 
 // ── LOD 精化（方案 2026-10-28-weapp-tessellation-lod-design）─────────────────
@@ -636,6 +661,9 @@ export interface RetessellatedHandleLeaf {
   triangleCount: number
   skipped?: 'same-density'
   notApplicable?: 'no-solid'
+  /** Handle-mode: display topology layout handle for this leaf's current mesh (never a TopoRef). */
+  topology?: KernelHandle | null
+  topologyLayoutStatus?: TopologyLayoutStatus
 }
 
 /** Deep-copy a JSON-safe appearance value; non-data values (functions/symbols) are dropped. */
@@ -690,6 +718,9 @@ export interface RetessellateHandlePartResult {
    * per child leaf, refined independently (multi-part `cad.load` handle mode).
    */
   leaves?: RetessellatedHandleLeaf[]
+  /** Handle-mode: display topology layout handle for the part's current mesh (null when not built / N/A). */
+  topology?: KernelHandle | null
+  topologyLayoutStatus?: TopologyLayoutStatus
 }
 
 /** Shared density resolution for legacy retessellate and retessellateHandles. */
@@ -807,6 +838,12 @@ export class CadRuntime {
     // P2：多零件 load 的输出是 CompoundShape（无 mesh）——整体缓存，
     // 宿主经 getCachedOutput 取回 compound 逐 part 渲染。
     output: Shape | CompoundShape
+    /**
+     * Handle display mode only: false when the entry holds an unmaterialized handle
+     * descriptor shell (`shape.mesh` not yet resolved); the temp content key is a locator
+     * only and never proves geometry reuse.
+     */
+    displayResolved?: boolean
   }>()
 
   /** 场景代码累积（三接口收敛：append 只传新行，faijs 累积全文使 id 按位置稳定 + DAG/keep 分析可见全场景）。 */
@@ -860,6 +897,23 @@ export class CadRuntime {
     linearDeflection: number
     angularDeflection: number
   }>()
+
+  /** Display mesh ownership mode of this runtime instance (also mirrored into execCtx.state). */
+  private readonly displayMeshMode: DisplayMeshMode
+
+  /**
+   * Handle-mode display topology layout handles (`kind:'topology'`), one logical reference per
+   * display key. A layout binds strictly to one `(mesh.id, mesh.generation)`; when the mesh is
+   * replaced the old layout is released BEFORE the old mesh.
+   */
+  private displayTopologyHandles = new Map<string, {
+    topology: KernelHandle
+    mesh: KernelHandle
+    info: TopologyLayoutInfo
+  }>()
+
+  /** Monotonic display topology revision per display key (increments only on topology changes). */
+  private displayTopologyRevisions = new Map<string, number>()
 
   /** 面演化映射缓存（PartName → FaceEvolution），随 solidCache 一并持久。 */
   private faceEvolutionCache = new Map<PartName, Map<number, number[]>>()
@@ -1301,6 +1355,16 @@ export class CadRuntime {
     this.consumeRuleMode = options.consumeRule ?? 'warn'
     this.nativeLifetime = new NativeLifetime(options.nativeLifetime ?? 'eager')
     this.execCtx = createExecutionContext()
+    const displayMeshMode = options.displayMeshMode ?? 'arrays'
+    if (displayMeshMode !== 'arrays' && displayMeshMode !== 'handle') {
+      throw new FaijsError('E_HANDLE_DISPLAY_UNAVAILABLE',
+        `[faijs] displayMeshMode must be "arrays" or "handle", got ${JSON.stringify(options.displayMeshMode)}`,
+        { hint: 'displayMeshMode 只接受 "arrays"（默认，legacy JS 数组）或 "handle"（内核句柄显示模式）。' })
+    }
+    this.displayMeshMode = displayMeshMode
+    // Mirrored into this runtime's isolated execution context only (no global setter).
+    this.execCtx.state.displayMeshMode = displayMeshMode
+    if (displayMeshMode === 'handle') this.assertHandleDisplayModeAvailable()
     this.execCtx.state.scriptGlobals = { ...SCRIPT_UNIT_GLOBALS, ...SCRIPT_ANGLE_CONVERSIONS }
     if (options.tessellation) {
       this.runInCtx(() => configureTessellation(options.tessellation!))
@@ -1339,6 +1403,38 @@ export class CadRuntime {
 
     // P2：装配全局 backends（api 层经 getBackends() 取资源）。
     this.claimBackends()
+  }
+
+  /**
+   * Static capability gate for `displayMeshMode: 'handle'` (called at construction and again
+   * before execution once the active BREP engine is known). Any failure throws
+   * `E_HANDLE_DISPLAY_UNAVAILABLE`; there is no try/catch fallback to arrays.
+   * @param kernel - resolved active BREP engine API (peeked from the registry when omitted).
+   */
+  private assertHandleDisplayModeAvailable(kernel?: BrepEngineApi | null): void {
+    const port = this.ports.kernelHandles
+    if (!port) {
+      throw new FaijsError('E_HANDLE_DISPLAY_UNAVAILABLE',
+        '[faijs] displayMeshMode "handle" requires HostPorts.kernelHandles (a kernel mesh handle port)',
+        { hint: '宿主未注入 HostPorts.kernelHandles：句柄显示模式必须由内核端口提供显示网格句柄；未升级宿主保持 displayMeshMode:"arrays"。' })
+    }
+    const transport = (port.capabilities as { meshTransport?: unknown } | undefined)?.meshTransport
+    if (transport !== 'native-buffer' && transport !== 'wasm-memory-view' && transport !== 'chunk') {
+      throw new FaijsError('E_HANDLE_DISPLAY_UNAVAILABLE',
+        `[faijs] displayMeshMode "handle": kernelHandles.capabilities.meshTransport ${JSON.stringify(transport)} is not a supported display transport`,
+        { hint: 'meshTransport 必须是 "native-buffer" / "wasm-memory-view" / "chunk" 之一，且与 adapter 实现一致。' })
+    }
+    const active = kernel === undefined ? (peekActiveBrepEngine()?.primitives ?? null) : kernel
+    if (active === null) {
+      throw new FaijsError('E_HANDLE_DISPLAY_UNAVAILABLE',
+        '[faijs] displayMeshMode "handle": no active BREP engine is resolved yet (register the engine before createRuntime)',
+        { hint: '先在宿主装配阶段注册并解析当前 BREP 引擎（registerOcctBrepEngine 等），再以 displayMeshMode:"handle" 创建 runtime。' })
+    }
+    if (typeof port.supportsBrepEngine !== 'function' || !port.supportsBrepEngine(active)) {
+      throw new FaijsError('E_HANDLE_DISPLAY_UNAVAILABLE',
+        '[faijs] displayMeshMode "handle": HostPorts.kernelHandles does not wrap the active BREP engine (supportsBrepEngine returned false)',
+        { hint: 'kernelHandles 端口必须包装为当前 faijs BREP 引擎供算的同一个内核实例（shape 句柄域一致）。' })
+    }
   }
 
   /**
@@ -1412,6 +1508,9 @@ export class CadRuntime {
     const engine = !hasBrepEngine() ? null : await getActiveBrepEngine()
     const kernel = engine?.primitives ?? null
     this.kernel = kernel
+    // Static handle-display gate recheck once the active engine is resolved (engine switch or
+    // first resolution). Never a runtime fallback to arrays.
+    if (this.displayMeshMode === 'handle') this.assertHandleDisplayModeAvailable(kernel)
     // 'gc' mode: once a handle has been collected by the GC, withdraw the solidCache name
     // entries registered under that bare handle.
     this.nativeLifetime.bind((handle) => this.onNativeCollected(handle))
@@ -1971,7 +2070,7 @@ export class CadRuntime {
       replayedUnits: outcome.executedLines.length,
       skippedUnits: 0,
     }
-    const result = this.collectDirectResult(meta, opts, execution)
+    const result = await this.collectDirectResult(meta, opts, execution)
     this.attachEvolutions(result)
     this.pushDimWarnings(result, meta)
     this.pushPlainInfos(result, this.determinismWarnings, 'W_DETERMINISM')
@@ -2192,7 +2291,7 @@ export class CadRuntime {
     }
     // append 语义是「共享 ctx，只跑新单元」；它不经过 update，故按 full 记账
     // （path 描述的是「是否复用了前缀 ctx 做差量重放」，append 的差分由调用方给定）。
-    const result = this.collectDirectResult(meta, opts, {
+    const result = await this.collectDirectResult(meta, opts, {
       path: 'full',
       replayedUnits: outcome.executedLines.length,
       skippedUnits: 0,
@@ -2294,11 +2393,11 @@ export class CadRuntime {
    * brepSolids / compounds（与 collectResult 的 mesh 面同构；输入换源为
    * DirectExecutor ctx + UiMetadata + computeLiveShapes，§4.2/§4.4）。
    */
-  private collectDirectResult(
+  private async collectDirectResult(
     meta: UiMetadata,
     opts: ExecuteOptions | undefined,
     execution: ExecutionStats,
-  ): ExecutionResult {
+  ): Promise<ExecutionResult> {
     // 2026-10-23 收尾分段观测：真机 postLastFrame（最后一帧完成 → resolve）达
     // 135.6s，而 node 回环同段仅 212ms（OCCT vs brepkit）。收尾四段全部记录，
     // 一次真机跑全拆开（见 ExecutionStats.collectTimings）。
@@ -2352,15 +2451,34 @@ export class CadRuntime {
     // 显示 mesh 同源，红线不破）。可见终端必物化；隐藏终端在 topoMode 'off'（不显示
     // 不建拓扑）时跳过，按需经 getCachedOutput 物化。中间产物（非终端）永不物化。
     const topoMode = opts?.topology ?? 'auto'
-    if (this.runInCtx(() => getTessellationTiming()) === 'defer') {
+    const isHandleMode = this.displayMeshMode === 'handle'
+    if (isHandleMode) {
+      // Handle display mode: materialize ONLY visible terminals (incl. compound visible
+      // leaves) in-lock via the private unlocked helper (never a public locked method —
+      // that would FIFO self-deadlock). Atomic: all-or-nothing rollback on failure.
+      await this.materializeHandleTerminalsUnlocked(terminals, de)
+    } else if (this.runInCtx(() => getTessellationTiming()) === 'defer') {
       this.materializeDeferredTessellations(terminals, shapeVarNames, topoMode)
     }
     // statementCache 同步（E8 getCachedOutput）：direct 无语句 key——用行级身份键填
     // content key，宿主继续从实例缓存读几何。必须位于物化之后（key 反映真实 mesh）。
+    const handlePort = this.ports.kernelHandles
     for (const name of shapeVarNames) {
       const v = de.getCtxVar(String(name))
       if (isShapeLike(v)) {
         const shape = v as Shape
+        if (isHandleMode) {
+          const resolved = this.isHandleShapeDisplayResolved(shape)
+          this.statementCache.set(name, {
+            statementKey: `direct:${String(name)}`,
+            outputContentKey: resolved && shape.mesh && handlePort
+              ? handlePort.meshInfo(shape.mesh).contentKey
+              : this.unresolvedDisplayKey(name, shape),
+            output: shape,
+            displayResolved: resolved,
+          })
+          continue
+        }
         // 非实体导入（C6 线框/面/壳）不携带显示网格——positions/indices 为
         // undefined 是已知限制（load-nonsolid.test.ts），content key 退化为
         // 占位值而不是崩溃。
@@ -2382,6 +2500,9 @@ export class CadRuntime {
           statementKey: `direct:${String(name)}`,
           outputContentKey: `direct:compound:${String(name)}`,
           output: v as CompoundShape,
+          ...(isHandleMode
+            ? { displayResolved: this.isHandleCompoundDisplayResolved(v as CompoundShape) }
+            : {}),
         })
       }
     }
@@ -2410,7 +2531,33 @@ export class CadRuntime {
       this.namingCache.delete(name)
     }
     let topologyBuildError: unknown
-    if (topoMode !== 'off') {
+    let topologyStatus: Record<string, TopologyStatusValue> | undefined
+    if (isHandleMode) {
+      // Handle display mode: never build legacy PartTopology from JS mesh arrays,
+      // regardless of topoMode ('auto' / 'brep' / 'off'). Only explicit host-injected
+      // entries (setTopology) remain; every part gets an explicit status.
+      const layoutPort = handlePort?.meshTopology
+      const status: Record<string, TopologyStatusValue> = {}
+      for (const name of shapeVarNames) {
+        const explicit = this.topologyCache.get(name)
+        if (explicit) {
+          topology.set(name, explicit)
+          status[String(name)] = 'ready'
+          continue
+        }
+        this.topologyCache.delete(name)
+        this.namingCache.delete(name)
+        const layout = this.displayTopologyHandles.get(String(name))
+        const v = de.getCtxVar(String(name))
+        const currentMesh = v && isShapeLike(v) ? (v as Shape).mesh : undefined
+        if (layout && currentMesh && layout.mesh.id === currentMesh.id && layout.mesh.generation === currentMesh.generation) {
+          status[String(name)] = 'display-layout-only'
+        } else {
+          status[String(name)] = layoutPort ? 'not-built' : 'unsupported'
+        }
+      }
+      topologyStatus = status
+    } else if (topoMode !== 'off') {
       // 2026-10-23 拓扑构建总预算（手办类模型超时整体放弃；见 ExecuteOptions.topologyTimeoutMs）
       const topoT0 = Date.now()
       const topoBudgetMs = opts?.topologyTimeoutMs ?? 0
@@ -2610,6 +2757,7 @@ export class CadRuntime {
       infos: [],
       brepSolids: brepSolids.size > 0 ? brepSolids : undefined,
       topology: topology.size > 0 ? topology : undefined,
+      ...(topologyStatus !== undefined ? { topologyStatus } : {}),
       naming: naming.size > 0 ? naming : undefined,
       compounds: compounds.size > 0 ? compounds : undefined,
       compoundNames: compoundNames.size > 0 ? compoundNames : undefined,
@@ -3028,6 +3176,14 @@ export class CadRuntime {
     const v = de.getCtxVar(String(partName))
     if (!isShapeLike(v)) return undefined
     const shape = v as Shape
+    if (this.displayMeshMode === 'handle') {
+      if (isHandleTessShape(shape)) {
+        throw new FaijsError('E_DISPLAY_MESH_NOT_RESOLVED',
+          `[faijs] getLiveOutput("${String(partName)}"): display mesh handle is not resolved yet in handle display mode`,
+          { hint: `先 await runtime.ensureDisplayMesh("${String(partName)}") 物化显示网格句柄，再读取 Shape.mesh；同步 getter 不触发三角化。` })
+      }
+      return shape
+    }
     if (materializeTessellation(shape)) {
       this.brepChain?.meshShapeCache?.set(partName, shape[BREP_TESS] as BrepMeshResult)
     }
@@ -3056,6 +3212,11 @@ export class CadRuntime {
    * @deprecated Handle-mode hosts (native-buffer) should use `retessellateHandles` instead so meshes stay as kernel handles without array materialization. Retained for legacy hosts and mesh-mode execution.
    */
   async retessellate(entries: RetessellateEntry[]): Promise<Record<string, RetessellatePartResult>> {
+    if (this.displayMeshMode === 'handle') {
+      throw new FaijsError('E_DISPLAY_MESH_MODE',
+        '[faijs] retessellate() is arrays-mode only: this runtime runs in displayMeshMode "handle"',
+        { hint: 'handle 模式请使用 retessellateHandles()（换精度）或 ensureDisplayMesh()（按需物化），不要回退到 JS 数组三角化。' })
+    }
     // 整批先行校验：非法密度是宿主 bug，必须在动任何状态之前炸——
     // 否则会留下「前 3 个已精化、第 4 个报错」的半截场景。
     for (const entry of entries) {
@@ -3205,7 +3366,15 @@ export class CadRuntime {
         throw new Error('[faijs] retessellateHandles: density.linearDeflection must be > 0')
       }
     }
-    return this.withExecutionLock('retessellateHandles', async () => {
+    return this.withExecutionLock('retessellateHandles', () => this.retessellateHandlesUnlocked(entries))
+  }
+
+  /** Unlocked body of {@link retessellateHandles} — callers already hold the execution lock. */
+  private async retessellateHandlesUnlocked(
+    entries: Array<{ partName: string; density?: TessellationDensity }>,
+  ): Promise<Record<string, RetessellateHandlePartResult>> {
+    const port = this.ports.kernelHandles!
+    {
       const out: Record<string, RetessellateHandlePartResult> = {}
       for (const entry of entries) {
         const partName = asPartName(String(entry.partName))
@@ -3223,6 +3392,7 @@ export class CadRuntime {
             mesh: null,
             triangleCount: 0,
             notApplicable: 'no-solid',
+            ...this.topologyHandleFields(String(partName)),
           }
           continue
         }
@@ -3244,21 +3414,28 @@ export class CadRuntime {
             meshInfo: record.meshInfo,
             triangleCount: record.meshInfo.triangleCount,
             skipped: 'same-density',
+            ...this.topologyHandleFields(String(partName)),
           }
           continue
         }
-        // Shape generation is unused by native mesh production (id is arena shape id).
-        const shapeHandle: KernelHandle = {
-          backend: port.backend,
-          kind: 'shape',
-          id: Number(solid),
-          generation: 0,
+        // Shape handle comes from the port's own handle domain (real generation, never fabricated).
+        const shapeHandle = port.shapeHandleOf(solid)
+        if (!shapeHandle || shapeHandle.kind !== 'shape' || shapeHandle.backend !== port.backend) {
+          throw new FaijsError('E_HANDLE_SHAPE_MISMATCH',
+            `[faijs] retessellateHandles("${String(partName)}"): port.shapeHandleOf returned ${shapeHandle ? `${shapeHandle.backend}/${shapeHandle.kind}` : 'nothing'} (expected ${port.backend}/shape)`,
+            { hint: 'shape 句柄必须来自端口包装的同一内核句柄域（真实 generation）。' })
         }
         const nextMesh = await port.meshShapeHandle(shapeHandle, density)
         const meshInfo = port.meshInfo(nextMesh)
+        // Release the old layout before releasing the old mesh it references.
+        this.releaseDisplayTopologyFor(String(partName))
+        this.bumpTopologyRevision(String(partName))
         const prev = this.displayMeshHandles.get(partName)
         this.displayMeshHandles.set(partName, nextMesh)
         shape.mesh = nextMesh
+        if (shape.faceRanges) {
+          shape.faceRanges = port.meshFaceRanges(nextMesh).map((r) => ({ start: r.start, count: r.count }))
+        }
         this.handleRefineCache.set(partName, {
           mesh: nextMesh,
           meshInfo,
@@ -3266,13 +3443,14 @@ export class CadRuntime {
           linearDeflection: density.linearDeflection,
           angularDeflection: density.angularDeflection,
         })
-        if (prev) port.releaseMesh(prev)
+        if (prev && prev !== nextMesh) port.releaseMesh(prev)
         const cached = this.statementCache.get(partName)
         if (cached) {
           this.statementCache.set(partName, {
             statementKey: cached.statementKey,
             outputContentKey: meshInfo.contentKey,
             output: cached.output,
+            displayResolved: true,
           })
         }
         this.topologyCache.delete(partName)
@@ -3282,10 +3460,11 @@ export class CadRuntime {
           mesh: nextMesh,
           meshInfo,
           triangleCount: meshInfo.triangleCount,
+          ...this.topologyHandleFields(String(partName)),
         }
       }
       return out
-    })
+    }
   }
 
   /**
@@ -3315,7 +3494,7 @@ export class CadRuntime {
         ? [Number(colorRaw[0]), Number(colorRaw[1]), Number(colorRaw[2])] as [number, number, number]
         : null
       if (!kernel || leafSolid === undefined) {
-        leaves.push({ leafIndex: idx, name, color, appearance, mesh: null, triangleCount: 0, notApplicable: 'no-solid' })
+        leaves.push({ leafIndex: idx, name, color, appearance, mesh: null, triangleCount: 0, notApplicable: 'no-solid', topology: null, topologyLayoutStatus: this.topologyLayoutStatusForPort() })
         continue
       }
       const leafKey = `${String(partName)}#${idx}` as PartName
@@ -3334,18 +3513,20 @@ export class CadRuntime {
         leaves.push({
           leafIndex: idx, name, color, appearance, mesh: record.mesh, meshInfo: record.meshInfo,
           triangleCount: record.meshInfo.triangleCount, skipped: 'same-density',
+          ...this.topologyHandleFields(String(leafKey)),
         })
         continue
       }
-      // Shape generation is unused by native mesh production (id is arena shape id).
-      const shapeHandle: KernelHandle = {
-        backend: port.backend,
-        kind: 'shape',
-        id: Number(leafSolid),
-        generation: 0,
+      const shapeHandle = port.shapeHandleOf(leafSolid)
+      if (!shapeHandle || shapeHandle.kind !== 'shape' || shapeHandle.backend !== port.backend) {
+        throw new FaijsError('E_HANDLE_SHAPE_MISMATCH',
+          `[faijs] retessellateHandles("${String(partName)}"): port.shapeHandleOf(leaf ${idx}) returned ${shapeHandle ? `${shapeHandle.backend}/${shapeHandle.kind}` : 'nothing'} (expected ${port.backend}/shape)`,
+          { hint: 'shape 句柄必须来自端口包装的同一内核句柄域（真实 generation）。' })
       }
       const nextMesh = await port.meshShapeHandle(shapeHandle, density)
       const meshInfo = port.meshInfo(nextMesh)
+      this.releaseDisplayTopologyFor(String(leafKey))
+      this.bumpTopologyRevision(String(leafKey))
       const prev = this.displayMeshHandles.get(leafKey)
       this.displayMeshHandles.set(leafKey, nextMesh)
       ;(child as Shape).mesh = nextMesh
@@ -3356,14 +3537,205 @@ export class CadRuntime {
         linearDeflection: density.linearDeflection,
         angularDeflection: density.angularDeflection,
       })
-      if (prev) port.releaseMesh(prev)
-      leaves.push({ leafIndex: idx, name, color, appearance, mesh: nextMesh, meshInfo, triangleCount: meshInfo.triangleCount })
+      if (prev && prev !== nextMesh) port.releaseMesh(prev)
+      leaves.push({
+        leafIndex: idx, name, color, appearance, mesh: nextMesh, meshInfo, triangleCount: meshInfo.triangleCount,
+        ...this.topologyHandleFields(String(leafKey)),
+      })
     }
     const triangleCount = leaves.reduce((sum, leaf) => sum + (leaf.triangleCount || 0), 0)
-    return { partName: String(partName), mesh: null, triangleCount, leaves }
+    return { partName: String(partName), mesh: null, triangleCount, leaves, topology: null, topologyLayoutStatus: this.topologyLayoutStatusForPort() }
   }
 
+  // ── Handle display mode: private unlocked materialization (caller already holds the lock) ──
+
+  /** Whether a handle-mode shape's display mesh is resolved (`shape.mesh` present). */
+  private isHandleShapeDisplayResolved(shape: Shape): boolean {
+    return shape.mesh !== undefined
+  }
+
+  /** Whether every handle-descriptor leaf of a compound has its display mesh resolved. */
+  private isHandleCompoundDisplayResolved(compound: CompoundShape): boolean {
+    const children = compound.children ?? []
+    if (children.length === 0) return false
+    return children.every((ch) => !isShapeLike(ch) || !isHandleTessShape(ch as Shape) || (ch as Shape).mesh !== undefined)
+  }
+
+  /** Temporary locator key for an unmaterialized handle entry (never proves geometry reuse). */
+  private unresolvedDisplayKey(partName: PartName, shape: Shape): string {
+    const desc = getHandleTessDescriptor(shape)
+    const eng = getActiveBrepEngineId() ?? '<none>'
+    if (desc) {
+      return `direct:unresolved:${eng}:${String(desc.solid)}:${desc.linearDeflection}:${desc.angularDeflection}`
+    }
+    return `direct:unresolved:${String(partName)}`
+  }
+
+  /** Stable display key for a compound leaf: `<partName>#<leafIndex>`. */
+  private displayKeyForLeaf(partName: PartName | string, leafIndex: number): PartName {
+    return `${String(partName)}#${leafIndex}` as PartName
+  }
+
+  /** Layout status when no live layout exists for a part. */
+  private topologyLayoutStatusForPort(): TopologyLayoutStatus {
+    return this.ports.kernelHandles?.meshTopology ? 'not-built' : 'not-supported'
+  }
+
+  /** Increment the display topology revision for a display key. */
+  private bumpTopologyRevision(displayKey: string): number {
+    const next = (this.displayTopologyRevisions.get(displayKey) ?? 0) + 1
+    this.displayTopologyRevisions.set(displayKey, next)
+    return next
+  }
+
+  /** Topology handle fields for a display key (borrowed handle or explicit status). */
+  private topologyHandleFields(displayKey: string): { topology: KernelHandle | null; topologyLayoutStatus: TopologyLayoutStatus } {
+    const entry = this.displayTopologyHandles.get(displayKey)
+    if (entry) return { topology: entry.topology, topologyLayoutStatus: 'ready' }
+    return { topology: null, topologyLayoutStatus: this.topologyLayoutStatusForPort() }
+  }
+
+  /** Release the display topology layout bound to a display key (always before its mesh). */
+  private releaseDisplayTopologyFor(displayKey: string): void {
+    const entry = this.displayTopologyHandles.get(displayKey)
+    if (entry) {
+      this.ports.kernelHandles?.meshTopology?.release(entry.topology)
+      this.displayTopologyHandles.delete(displayKey)
+    }
+  }
+
+  /** Update a statementCache entry's content key / resolved flag if it still points at `shape`. */
+  private refreshHandleStatementCache(key: PartName, shape: Shape, contentKey: string, displayResolved: boolean): void {
+    const cached = this.statementCache.get(key)
+    if (!cached || cached.output !== shape) return
+    this.statementCache.set(key, {
+      statementKey: cached.statementKey,
+      outputContentKey: contentKey,
+      output: cached.output,
+      displayResolved,
+    })
+  }
+
+  /**
+   * Phase 1 of handle materialization (no state mutation): await kernel mesh handles for every
+   * pending descriptor shape. On any failure all newly created handles are released and the
+   * error is rethrown — nothing in shapes/tables has been touched yet.
+   */
+  private async prepareHandleMeshesUnlocked(
+    targets: Array<{ key: PartName; shape: Shape }>,
+  ): Promise<Array<{ key: PartName; shape: Shape; mesh: KernelHandle; meshInfo: MeshInfo; descriptor: BrepHandleTessDescriptor; faceRanges?: Shape['faceRanges'] }>> {
+    const port = this.ports.kernelHandles
+    if (!port) {
+      throw new FaijsError('E_HANDLE_DISPLAY_UNAVAILABLE',
+        '[faijs] handle display mode requires HostPorts.kernelHandles',
+        { hint: '宿主未注入 HostPorts.kernelHandles；句柄显示模式必须由内核端口提供显示网格句柄。' })
+    }
+    const prepared: Array<{ key: PartName; shape: Shape; mesh: KernelHandle; meshInfo: MeshInfo; descriptor: BrepHandleTessDescriptor; faceRanges?: Shape['faceRanges'] }> = []
+    try {
+      for (const t of targets) {
+        const desc = getHandleTessDescriptor(t.shape)
+        if (!desc) continue
+        const slotSolid = brepOf(t.shape) as BrepHandle | undefined
+        if (slotSolid === undefined || slotSolid !== desc.solid) {
+          throw new FaijsError('E_HANDLE_SHAPE_MISMATCH',
+            `[faijs] handle materialization for "${String(t.key)}": BREP slot handle does not match the tessellation descriptor solid`,
+            { hint: '产物必须经 fromBrep/setBrep 写入 BREP 槽且与描述符 solid 一致后才能物化。' })
+        }
+        const shapeHandle = port.shapeHandleOf(desc.solid)
+        if (!shapeHandle || shapeHandle.kind !== 'shape' || shapeHandle.backend !== port.backend) {
+          throw new FaijsError('E_HANDLE_SHAPE_MISMATCH',
+            `[faijs] handle materialization for "${String(t.key)}": port.shapeHandleOf returned ${shapeHandle ? `${shapeHandle.backend}/${shapeHandle.kind}` : 'nothing'} (expected ${port.backend}/shape)`,
+            { hint: 'shape 句柄必须来自端口包装的同一内核句柄域（真实 generation，禁止手写 generation:0）。' })
+        }
+        const mesh = await port.meshShapeHandle(shapeHandle, {
+          linearDeflection: desc.linearDeflection,
+          angularDeflection: desc.angularDeflection,
+        })
+        const meshInfo = port.meshInfo(mesh)
+        let faceRanges: Shape['faceRanges']
+        if (desc.primitiveOp) {
+          faceRanges = port.meshFaceRanges(mesh).map((r) => ({ start: r.start, count: r.count }))
+        }
+        prepared.push({ key: t.key, shape: t.shape, mesh, meshInfo, descriptor: desc, ...(faceRanges ? { faceRanges } : {}) })
+      }
+    } catch (e) {
+      for (const p of prepared) {
+        try { port.releaseMesh(p.mesh) } catch { /* rollback best-effort */ }
+      }
+      throw e
+    }
+    return prepared
+  }
+
+  /** Phase 2 of handle materialization (sync, all-or-nothing): commit prepared handles. */
+  private commitHandleMeshesUnlocked(
+    prepared: Array<{ key: PartName; shape: Shape; mesh: KernelHandle; meshInfo: MeshInfo; descriptor: BrepHandleTessDescriptor; faceRanges?: Shape['faceRanges'] }>,
+  ): void {
+    const port = this.ports.kernelHandles
+    if (!port) return
+    for (const p of prepared) {
+      const prev = this.displayMeshHandles.get(p.key)
+      // A layout bound to the replaced mesh must be released BEFORE that mesh.
+      this.releaseDisplayTopologyFor(String(p.key))
+      this.bumpTopologyRevision(String(p.key))
+      this.displayMeshHandles.set(p.key, p.mesh)
+      p.shape.mesh = p.mesh
+      if (p.shape[BREP_HANDLE_TESS] !== undefined) delete p.shape[BREP_HANDLE_TESS]
+      if (p.faceRanges) p.shape.faceRanges = p.faceRanges
+      this.handleRefineCache.set(p.key, {
+        mesh: p.mesh,
+        meshInfo: p.meshInfo,
+        solid: p.descriptor.solid,
+        linearDeflection: p.descriptor.linearDeflection,
+        angularDeflection: p.descriptor.angularDeflection,
+      })
+      this.refreshHandleStatementCache(p.key, p.shape, p.meshInfo.contentKey, true)
+      if (prev && prev !== p.mesh) {
+        try { port.releaseMesh(prev) } catch { /* previous handle already released */ }
+      }
+    }
+  }
+
+  /**
+   * Materialize handle display meshes for the given target shapes (in-lock, unlocked helper).
+   * @param targets - display key + descriptor shape pairs.
+   */
+  private async materializeHandleTargetsUnlocked(targets: Array<{ key: PartName; shape: Shape }>): Promise<void> {
+    if (targets.length === 0) return
+    const prepared = await this.prepareHandleMeshesUnlocked(targets)
+    if (prepared.length > 0) this.commitHandleMeshesUnlocked(prepared)
+  }
+
+  /**
+   * Collect visible terminal target shapes in handle mode: plain shape terminals plus
+   * compound/assembly visible leaves. Hidden terminals and non-terminal intermediates are
+   * never tessellated here (on demand via `ensureDisplayMesh`).
+   */
+  private async materializeHandleTerminalsUnlocked(terminals: TerminalShape[], de: DirectExecutor): Promise<void> {
+    const targets: Array<{ key: PartName; shape: Shape }> = []
+    for (const t of terminals) {
+      if (t.hidden) continue
+      const v = de.getCtxVar(String(t.id))
+      if (isShapeLike(v)) {
+        if (isHandleTessShape(v as Shape)) targets.push({ key: t.id, shape: v as Shape })
+      } else if (isCompoundLike(v)) {
+        const children = (v as CompoundShape).children ?? []
+        for (let i = 0; i < children.length; i++) {
+          const child = children[i]
+          if (child && typeof child === 'object' && isShapeLike(child) && isHandleTessShape(child as Shape)) {
+            targets.push({ key: this.displayKeyForLeaf(t.id, i), shape: child as Shape })
+          }
+        }
+      }
+    }
+    await this.materializeHandleTargetsUnlocked(targets)
+  }
+
+  /** Release a part's display mesh handle (and its layout first) plus synthetic leaf keys. */
   private releaseDisplayMeshHandle(partName: PartName): void {
+    const key = String(partName)
+    // Layout first (it holds +1 ref on the source mesh), then the mesh handles.
+    this.releaseDisplayTopologyFor(key)
     const h = this.displayMeshHandles.get(partName)
     if (h) {
       this.ports.kernelHandles?.releaseMesh(h)
@@ -3371,13 +3743,20 @@ export class CadRuntime {
     }
     this.handleRefineCache.delete(partName)
     // Compound leaf handles live under synthetic keys `<partName>#<leafIndex>`.
-    const prefix = `${String(partName)}#`
-    for (const key of Array.from(this.displayMeshHandles.keys())) {
-      if (!String(key).startsWith(prefix)) continue
-      const leafMesh = this.displayMeshHandles.get(key)
+    const prefix = `${key}#`
+    for (const topoKey of Array.from(this.displayTopologyHandles.keys())) {
+      if (topoKey.startsWith(prefix)) this.releaseDisplayTopologyFor(topoKey)
+    }
+    for (const leafKey of Array.from(this.displayMeshHandles.keys())) {
+      if (!String(leafKey).startsWith(prefix)) continue
+      const leafMesh = this.displayMeshHandles.get(leafKey)
       if (leafMesh) this.ports.kernelHandles?.releaseMesh(leafMesh)
-      this.displayMeshHandles.delete(key)
-      this.handleRefineCache.delete(key)
+      this.displayMeshHandles.delete(leafKey)
+      this.handleRefineCache.delete(leafKey)
+    }
+    this.displayTopologyRevisions.delete(key)
+    for (const revKey of Array.from(this.displayTopologyRevisions.keys())) {
+      if (revKey.startsWith(prefix)) this.displayTopologyRevisions.delete(revKey)
     }
   }
 
@@ -3389,6 +3768,24 @@ export class CadRuntime {
   getCachedOutput(partName: PartName): Shape | CompoundShape | undefined {
     const entry = this.statementCache.get(partName)
     const out = entry?.output
+    if (this.displayMeshMode === 'handle') {
+      // Synchronous read only: resolved entries return as-is; unresolved handle shells throw
+      // (never materialize here, never return an all-zero shell as complete geometry).
+      if (out && isShapeLike(out) && isHandleTessShape(out as Shape)) {
+        throw new FaijsError('E_DISPLAY_MESH_NOT_RESOLVED',
+          `[faijs] getCachedOutput("${String(partName)}"): display mesh handle is not resolved yet in handle display mode`,
+          { hint: `先 await runtime.ensureDisplayMesh("${String(partName)}") 物化显示网格句柄，再读取 Shape.mesh；同步 getter 不触发三角化。` })
+      }
+      if (out && isCompoundLike(out)) {
+        const children = (out as CompoundShape).children ?? []
+        if (children.some((ch) => isShapeLike(ch) && isHandleTessShape(ch as Shape))) {
+          throw new FaijsError('E_DISPLAY_MESH_NOT_RESOLVED',
+            `[faijs] getCachedOutput("${String(partName)}"): compound leaf display mesh handles are not resolved yet in handle display mode`,
+            { hint: `先 await runtime.ensureDisplayMesh("${String(partName)}") 物化各叶子显示网格句柄，再读取各叶子 Shape.mesh。` })
+        }
+      }
+      return out
+    }
     // 'defer' 模式：宿主迟取的懒 shape（隐藏终端 / 导入件）在此物化（幂等）。
     // 物化后同步 meshShapeCache，使后续 buildBrepTopology 命中同一份 mesh。
     if (out && typeof out === 'object' && 'positions' in out && isShapeLike(out)) {
@@ -3409,6 +3806,244 @@ export class CadRuntime {
   }
 
   /**
+   * Handle display mode: on-demand materialization of a part's display mesh handle
+   * (hidden terminals / non-terminal intermediates that were not materialized at collect time).
+   * Entries resolved here join the runtime-owned `displayMeshHandles` lifecycle; changing
+   * density later goes through `retessellateHandles` (new handle first, then release old).
+   * In `'arrays'` mode this simply returns the cached/live output.
+   *
+   * @param partName - part name (or `<partName>#<leafIndex>` for compound leaves).
+   * @returns the shape/compound with `Shape.mesh` resolved, or undefined when unknown.
+   */
+  async ensureDisplayMesh(partName: PartName | string): Promise<Shape | CompoundShape | undefined> {
+    const key = asPartName(String(partName))
+    return this.withExecutionLock('ensureDisplayMesh', async () => {
+      this.claimBackends()
+      await this.ensureBrepChain()
+      const de = this.directExecutor
+      const entry = this.statementCache.get(key)
+      const fromCtx = de.getCtxVar(String(key))
+      const out = (entry?.output ?? fromCtx) as Shape | CompoundShape | undefined
+      if (!out) return undefined
+      if (this.displayMeshMode !== 'handle') return out
+      if (isShapeLike(out)) {
+        const shape = out as Shape
+        if (isHandleTessShape(shape)) {
+          await this.materializeHandleTargetsUnlocked([{ key, shape }])
+        }
+        const port = this.ports.kernelHandles
+        if (entry && entry.output === shape) {
+          const resolved = this.isHandleShapeDisplayResolved(shape)
+          this.statementCache.set(key, {
+            statementKey: entry.statementKey,
+            outputContentKey: resolved && shape.mesh && port
+              ? port.meshInfo(shape.mesh).contentKey
+              : this.unresolvedDisplayKey(key, shape),
+            output: shape,
+            displayResolved: resolved,
+          })
+        }
+        return shape
+      }
+      if (isCompoundLike(out)) {
+        const compound = out as CompoundShape
+        const children = compound.children ?? []
+        const targets: Array<{ key: PartName; shape: Shape }> = []
+        for (let i = 0; i < children.length; i++) {
+          const child = children[i]
+          if (child && typeof child === 'object' && isShapeLike(child) && isHandleTessShape(child as Shape)) {
+            targets.push({ key: this.displayKeyForLeaf(key, i), shape: child as Shape })
+          }
+        }
+        if (targets.length > 0) await this.materializeHandleTargetsUnlocked(targets)
+        if (entry && entry.output === compound) {
+          this.statementCache.set(key, {
+            statementKey: entry.statementKey,
+            outputContentKey: entry.outputContentKey,
+            output: entry.output,
+            displayResolved: this.isHandleCompoundDisplayResolved(compound),
+          })
+        }
+        return compound
+      }
+      return out
+    })
+  }
+
+  /**
+   * Handle display mode: build (or return the existing) native display topology layout for a
+   * part's current display mesh. The layout handle is bound to `(mesh.id, mesh.generation)`
+   * and is a display picking/layout buffer — NOT a `TopoRef` / `TopoJournal` identity.
+   * May run off the UI thread in the host port implementation; never called at execute-collect time.
+   *
+   * @param partName - part name (or `<partName>#<leafIndex>` for a compound leaf).
+   * @returns mesh handle, layout handle, status and monotonic topology revision.
+   * @throws E_DISPLAY_TOPOLOGY_UNSUPPORTED when the port has no `meshTopology` capability
+   *         (or the runtime is not in handle mode); E_DISPLAY_TOPOLOGY_STALE when the part's
+   *         mesh was replaced while the layout was being built.
+   */
+  async ensureDisplayTopology(partName: string): Promise<{
+    mesh: KernelHandle
+    topology: KernelHandle
+    topologyLayoutStatus: 'ready'
+    topologyRevision: number
+  }> {
+    const key = String(partName)
+    return this.withExecutionLock('ensureDisplayTopology', async () => {
+      this.claimBackends()
+      await this.ensureBrepChain()
+      const port = this.ports.kernelHandles
+      if (!port) {
+        throw new FaijsError('E_HANDLE_DISPLAY_UNAVAILABLE',
+          '[faijs] ensureDisplayTopology requires HostPorts.kernelHandles',
+          { hint: '宿主未注入 HostPorts.kernelHandles：无法构建显示拓扑布局。' })
+      }
+      const layoutPort = port.meshTopology
+      if (!layoutPort) {
+        throw new FaijsError('E_DISPLAY_TOPOLOGY_UNSUPPORTED',
+          `[faijs] ensureDisplayTopology("${key}"): the kernel handle port has no native display topology layout capability (meshTopology)`,
+          { hint: '当前后端未提供 meshTopology 端口组（wasm 尚无 native topology registry）：按不支持处理，不复制 mesh 数组到 JS。' })
+      }
+      if (this.displayMeshMode !== 'handle') {
+        throw new FaijsError('E_DISPLAY_TOPOLOGY_UNSUPPORTED',
+          '[faijs] ensureDisplayTopology requires displayMeshMode "handle"',
+          { hint: '仅句柄显示模式提供原生显示拓扑布局。' })
+      }
+      const shape = this.lookupDisplayShape(key)
+      if (!shape) {
+        throw new FaijsError('E_DISPLAY_TOPOLOGY_NOT_FOUND',
+          `[faijs] ensureDisplayTopology("${key}"): no shape found for this part`,
+          { hint: '确认零件名存在于当前执行上下文的 shape 终端（compound 叶子用 `<part>#<leafIndex>`）。' })
+      }
+      if (isHandleTessShape(shape)) {
+        await this.materializeHandleTargetsUnlocked([{ key: asPartName(key), shape }])
+      }
+      const mesh = shape.mesh
+      if (!mesh) {
+        throw new FaijsError('E_DISPLAY_MESH_NOT_RESOLVED',
+          `[faijs] ensureDisplayTopology("${key}"): display mesh handle is not resolved`,
+          { hint: '先确保该零件有可见显示网格（ensureDisplayMesh），再构建显示拓扑布局。' })
+      }
+      const existing = this.displayTopologyHandles.get(key)
+      if (existing && existing.mesh.id === mesh.id && existing.mesh.generation === mesh.generation) {
+        return {
+          mesh,
+          topology: existing.topology,
+          topologyLayoutStatus: 'ready' as const,
+          topologyRevision: this.displayTopologyRevisions.get(key) ?? 0,
+        }
+      }
+      const meshInfo = port.meshInfo(mesh)
+      const [xmin, ymin, zmin, xmax, ymax, zmax] = meshInfo.bbox
+      const diag = Math.sqrt((xmax - xmin) ** 2 + (ymax - ymin) ** 2 + (zmax - zmin) ** 2)
+      // Unified polyline deflection aligned with topologyExt.ts: max(bboxDiag*0.001, 0.01).
+      const deflection = Math.max(diag * 0.001, 0.01)
+      const topology = await layoutPort.buildForMesh(mesh, { deflection, source: 'faijs:display-topology' })
+      // Stale check: if the part's mesh was replaced while building, drop this layout at once.
+      const currentShape = this.lookupDisplayShape(key)
+      const currentMesh = currentShape?.mesh
+      if (!currentMesh || currentMesh.id !== mesh.id || currentMesh.generation !== mesh.generation) {
+        try { layoutPort.release(topology) } catch { /* stale cleanup best-effort */ }
+        throw new FaijsError('E_DISPLAY_TOPOLOGY_STALE',
+          `[faijs] ensureDisplayTopology("${key}"): mesh was replaced while the topology layout was being built; the layout handle was released`,
+          { hint: '该布局已过期并释放；请针对最新显示网格重新调用 ensureDisplayTopology。' })
+      }
+      const info = layoutPort.info(topology)
+      const prev = this.displayTopologyHandles.get(key)
+      this.displayTopologyHandles.set(key, { topology, mesh, info })
+      if (prev) layoutPort.release(prev.topology)
+      const revision = this.bumpTopologyRevision(key)
+      return { mesh, topology, topologyLayoutStatus: 'ready' as const, topologyRevision: revision }
+    })
+  }
+
+  /** Look up a live shape for a display key from the executor ctx / statement cache. */
+  private lookupDisplayShape(key: string): Shape | undefined {
+    const de = this.directExecutor
+    const leafMatch = /^(.*)#(\d+)$/.exec(key)
+    if (leafMatch) {
+      const base = leafMatch[1]!
+      const leafIndex = Number(leafMatch[2])
+      const parent = de.getCtxVar(base) ?? this.statementCache.get(asPartName(base))?.output
+      if (parent && isCompoundLike(parent)) {
+        const children = (parent as CompoundShape).children ?? []
+        const child = children[leafIndex]
+        return child && isShapeLike(child) ? (child as Shape) : undefined
+      }
+      return undefined
+    }
+    const v = de.getCtxVar(key)
+    if (v && isShapeLike(v)) return v as Shape
+    if (v && isCompoundLike(v)) {
+      const children = (v as CompoundShape).children ?? []
+      if (children.length === 1) return children[0] as Shape | undefined
+    }
+    const cached = this.statementCache.get(asPartName(key))?.output
+    if (cached && isShapeLike(cached)) return cached as Shape
+    return undefined
+  }
+
+  /**
+   * Handle display mode: current pointer to a part's native display topology layout without
+   * triggering any asynchronous build (descriptor consumers read this synchronously).
+   *
+   * @param displayKey - part name or compound leaf display key `<partName>#<leafIndex>`.
+   * @returns layout handle (null when not built), status and monotonic topology revision.
+   */
+  getDisplayTopologyHandle(displayKey: string): {
+    topology: KernelHandle | null
+    topologyLayoutStatus: TopologyLayoutStatus
+    topologyRevision: number
+  } {
+    const entry = this.displayTopologyHandles.get(displayKey)
+    const revision = this.displayTopologyRevisions.get(displayKey) ?? 0
+    if (entry) return { topology: entry.topology, topologyLayoutStatus: 'ready', topologyRevision: revision }
+    return {
+      topology: null,
+      topologyLayoutStatus: this.ports.kernelHandles?.meshTopology ? 'not-built' : 'not-supported',
+      topologyRevision: revision,
+    }
+  }
+
+  /**
+   * Handle display mode: derived display crosswalk (face group → BREP face) for a shape's
+   * current mesh. Built lazily on first call and cached on the shape bound to
+   * `(mesh.id, mesh.generation)`; rebuilt when the mesh is replaced.
+   *
+   * @param shape - display shape (resolve mode only).
+   * @returns crosswalk, or undefined outside handle mode / without a resolved mesh+solid.
+   */
+  getDisplayCrosswalk(shape: Shape): DisplayCrosswalk | undefined {
+    if (this.displayMeshMode !== 'handle') return undefined
+    const mesh = shape.mesh
+    const solid = brepOf(shape) as BrepHandle | undefined
+    const port = this.ports.kernelHandles
+    if (!mesh || solid === undefined || !port || !this.kernel) return undefined
+    const existing = shape[DISPLAY_CROSSWALK] as DisplayCrosswalk | undefined
+    if (existing && existing.meshKey.id === mesh.id && existing.meshKey.generation === mesh.generation && existing.solid === solid) {
+      return existing
+    }
+    const cw = DisplayCrosswalk.build(port, this.kernel, solid, mesh)
+    shape[DISPLAY_CROSSWALK] = cw
+    return cw
+  }
+
+  /**
+   * Status of the legacy `PartTopology` for a part in handle display mode (not TopoJournal).
+   * @param partName - part name.
+   * @returns status value; `'unsupported'` when the port has no display layout capability.
+   */
+  getTopologyStatus(partName: string): TopologyStatusValue {
+    if (this.topologyCache.has(asPartName(partName))) return 'ready'
+    const layout = this.displayTopologyHandles.get(String(partName))
+    const shape = this.lookupDisplayShape(String(partName))
+    if (layout && shape?.mesh && layout.mesh.id === shape.mesh.id && layout.mesh.generation === shape.mesh.generation) {
+      return 'display-layout-only'
+    }
+    return this.ports.kernelHandles?.meshTopology ? 'not-built' : 'unsupported'
+  }
+
+  /**
    * Get a statement cache's full entry (statementKey / outputContentKey / output;
    * used by tests and host diagnostics).
    * @param partName - the part name to look up.
@@ -3416,7 +4051,7 @@ export class CadRuntime {
    */
   getStatementCacheEntry(
     partName: PartName,
-  ): { statementKey: string; outputContentKey: string; output: Shape | CompoundShape } | undefined {
+  ): { statementKey: string; outputContentKey: string; output: Shape | CompoundShape; displayResolved?: boolean } | undefined {
     return this.statementCache.get(partName)
   }
 
@@ -4303,7 +4938,7 @@ export class CadRuntime {
     this.accumulatedCode = newCode
     // skippedUnits 用「全文单元数 − 实际重放数」：块单元的行号可能重复（同一块内
     // 多条语句），所以按 units 长度算，不按行号差算。
-    const result = this.collectDirectResult(meta, opts, {
+    const result = await this.collectDirectResult(meta, opts, {
       path: 'incremental',
       startLine,
       replayedUnits: outcome.executedLines.length,
@@ -4386,6 +5021,12 @@ export class CadRuntime {
     this.topologyCache.clear()
     this.namingCache.clear()
     this.refinedDensityCache.clear()
+    // Layout handles hold a reference on their source mesh: release layouts BEFORE meshes.
+    for (const entry of this.displayTopologyHandles.values()) {
+      this.ports.kernelHandles?.meshTopology?.release(entry.topology)
+    }
+    this.displayTopologyHandles.clear()
+    this.displayTopologyRevisions.clear()
     for (const h of this.displayMeshHandles.values()) {
       this.ports.kernelHandles?.releaseMesh(h)
     }

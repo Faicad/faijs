@@ -7,9 +7,68 @@
  */
 
 import type { ImportAssemblyNode } from '../shape/import-model'
+import type { BrepEngineApi } from '../brep/engine/primitives'
+import type { BrepHandle } from '../brep/engine/types'
 
 /** Kernel backend family that owns mesh/shape handles. */
 export type MeshBackendKind = 'occt-native' | 'occt-wasm'
+
+/**
+ * Display-mesh ownership mode of a runtime instance.
+ * - `'arrays'`: legacy per-op eager/deferred JS typed arrays.
+ * - `'handle'`: display tessellation stays in kernel-owned buffers; JS only holds
+ *   `Shape.mesh: KernelHandle` plus lightweight `MeshInfo` metadata.
+ */
+export type DisplayMeshMode = 'arrays' | 'handle'
+
+/** Zero-length placeholder positions array used by handle-mode Shape shells (never grows). */
+export const HANDLE_EMPTY_POSITIONS: Float32Array = new Float32Array(0)
+/** Zero-length placeholder indices array used by handle-mode Shape shells (never grows). */
+export const HANDLE_EMPTY_INDICES: Uint32Array = new Uint32Array(0)
+
+/** Model formats a kernel mesh handle port can import directly (compressed `.stpz` is decompressed by the host first). */
+export type ModelImportFormat = 'step' | 'stp' | 'brep'
+
+/** Per-BREP-face triangle range (triangle units) mapped from kernel face groups. */
+export interface MeshFaceRange {
+  /** Native face-group row index (preserves gaps when a face is not tessellated). */
+  faceGroupRow: number
+  /** Kernel face hash for the group. */
+  faceHash: string
+  /** First triangle index (triangle units, not index units). */
+  start: number
+  /** Triangle count. */
+  count: number
+}
+
+/** Display topology layout status reported on render descriptors and results. */
+export type TopologyLayoutStatus = 'not-built' | 'ready' | 'not-supported'
+
+/**
+ * Metadata about a display topology layout handle. A layout is a native buffer bound to one
+ * `(mesh.id, mesh.generation)`; it is NOT a persistent `TopoRef` identity.
+ */
+export interface TopologyLayoutInfo {
+  topology: KernelHandle
+  mesh: KernelHandle
+  faceGroupCount: number
+  edgeGroupCount: number
+  /** Number of sampled polyline points for edge groups (not BREP vertex count). */
+  polylinePointCount: number
+  linearDeflection: number
+}
+
+/**
+ * Native display-topology layout port (optional capability group). A layout handle holds
+ * `+1` reference on its source mesh; callers must release it before releasing the mesh.
+ */
+export interface KernelMeshTopologyLayoutPort {
+  /** Builds a layout for `mesh`; the returned handle is retained for the caller. */
+  buildForMesh(mesh: KernelHandle, options: { deflection: number; source: string }): Promise<KernelHandle>
+  info(topology: KernelHandle): TopologyLayoutInfo
+  retain(topology: KernelHandle): void
+  release(topology: KernelHandle): void
+}
 
 /** Kind of object referenced by a KernelHandle. */
 export type KernelHandleKind = 'shape' | 'mesh' | 'job' | 'topology'
@@ -60,6 +119,10 @@ export interface MeshInfo {
   shapeId?: number
   linearDeflection?: number
   angularDeflection?: number
+  /** Kernel-computed surface area of the source BREP shape (model units squared). */
+  surfaceArea?: number
+  /** Kernel-computed enclosed volume of the source BREP shape (model units cubed). */
+  volume?: number
 }
 
 /** Source of a model import: a host file path or pre-registered asset bytes key. */
@@ -119,6 +182,10 @@ export interface RenderMeshDescriptor {
   modelTransform: number[]
   appearance?: { color: [number, number, number]; opacity: number; roughness?: number; metalness?: number } | null
   topology: KernelHandle | null
+  /** State of the display topology layout for this mesh generation. */
+  topologyLayoutStatus?: TopologyLayoutStatus
+  /** Increments when only the topology layout changes (same `meshVersion`; vertices are not re-uploaded). */
+  topologyRevision?: number
 }
 
 /** Kind of background handle job tracked by JobStatus. */
@@ -153,6 +220,12 @@ export interface KernelMeshHandlePort {
       maxTriangles?: number
     }
   }
+  /** Declared direct-import formats of this port; requests for other formats fail statically. */
+  readonly supportedModelFormats: ReadonlyArray<ModelImportFormat>
+  /** Static identity check: true only when `kernel` is the very BREP engine this port wraps. */
+  supportsBrepEngine(kernel: BrepEngineApi): boolean
+  /** Maps a BREP engine handle into the port's shape-handle domain (real generation, never fabricated). */
+  shapeHandleOf(brepHandle: BrepHandle): KernelHandle
   importModel(
     source: AssetSource,
     options?: { signal?: AbortSignal; onProgress?: (status: JobStatus) => void },
@@ -166,6 +239,10 @@ export interface KernelMeshHandlePort {
   meshInfo(mesh: KernelHandle): MeshInfo
   retainMesh(mesh: KernelHandle): void
   releaseMesh(mesh: KernelHandle): void
+  /** Lightweight per-face triangle ranges (triangle units) read from kernel face groups. */
+  meshFaceRanges(mesh: KernelHandle): ReadonlyArray<MeshFaceRange>
+  /** Optional native display topology layout capability (absent when the backend has no layout registry). */
+  readonly meshTopology?: KernelMeshTopologyLayoutPort
   withMeshMemoryView?(mesh: KernelHandle, ref: MeshBufferRef, fn: (view: ArrayBufferView) => void): void
   copyMeshChunk?(mesh: KernelHandle, ref: MeshBufferRef, offsetBytes: number, dst: Uint8Array): number
 }

@@ -26,6 +26,7 @@ import {
   BrepUnsupportedError,
   getBackends,
   getCurrentStmt,
+  getDisplayMeshMode,
   getRuntimeState,
   nameOf,
   setName,
@@ -44,6 +45,7 @@ import { isShape, fromBrep, getSlot, type CompoundShape } from './shape'
 import { isMeshShape } from './shape/types'
 import { isSketchBuilder } from './sketch/builder'
 import { fromHandle, meshHandle, isOcctHandle } from './brep/handle-bridge'
+import { createHandleShapeShell } from './brep/deferred-tess'
 import { positionalToObject, type SlotMap } from './api/internal/dual-form-args'
 import { findNonFinite } from './api/internal/finite-guard'
 import { toOpFailure, unwrapResult, OpError, type ResultLike } from './api/internal/result-unwrap'
@@ -303,6 +305,15 @@ function wrapBrepOne(v: unknown): Shape {
   if (Array.isArray(v)) return v.map((el) => wrapBrepOne(el)) as unknown as Shape
   if (v !== null && typeof v === 'object' && 'faceEvolution' in v) {
     const res = v as BrepResult
+    // handle display mode: never tessellate in JS; attach a handle descriptor shell and
+    // let the runtime materialize terminal shapes through the kernel handle port.
+    if (getDisplayMeshMode() === 'handle') {
+      return fromBrep(createHandleShapeShell({
+        solid: res.solid,
+        linearDeflection: 0.1,
+        angularDeflection: (2 * Math.PI) / 32,
+      }), res)
+    }
     return fromBrep(meshHandle(res.solid), res)
   }
   // A plain object that is not a Shape and not an OCCT handle is a data

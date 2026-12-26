@@ -35,6 +35,7 @@ import {
   contentHashHex, finishModelImport, importStepAssemblyModel,
   type ModelImportData, type ModelImportResult,
 } from '../../api/internal/step-model-import'
+import { handleImportResultToData, importModelViaHandlePort } from '../../api/internal/handle-import'
 
 /**
  * 执行加载操作（统一 load 函数）
@@ -160,32 +161,15 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
   // holding arena shape handles. Shape handles belong to runtime solidCache via fromBrep.
   const kernelHandles = getBackends().kernelHandles
   if (kernelHandles) {
-    if (kernelHandles.capabilities.supportsModelSourceImport !== true) {
-      throw new OpError('load', 'E_OP_FAILED', '[extra/load] HostPorts.kernelHandles is provided with supportsModelSourceImport=false; handle-mode cad.load requires model source import support', { hint: '操作未成功：先确认输入几何有效（cad.isValid）且参数在可行范围内；必要时拆分步骤或简化几何。' })
+    // Handle-mode static format gate: faijs has no SVG/DXF→BREP parser; such sources must
+    // be converted by the host (or declared unsupported). No runtime fallback to arrays.
+    if (fmt !== 'step' && fmt !== 'brep') {
+      throw new OpError('load', 'E_IMPORT_FORMAT_UNSUPPORTED',
+        `[extra/load] handle display mode does not support importing ${JSON.stringify(fmt)} sources (${JSON.stringify(file)}); only STEP/BREP are imported by kernelHandles`,
+        { hint: 'handle 宿主没有 SVG/DXF→BREP 解析器：先在宿主转 STEP，或保持 displayMeshMode:"arrays" 使用 JS 通道。' })
     }
-    if (typeof assets.resolveModelSource !== 'function') {
-      throw new OpError('load', 'E_OP_FAILED', '[extra/load] HostPorts.kernelHandles requires assets.resolveModelSource; host asset port is not upgraded for handle-mode import', { hint: '操作未成功：先确认输入几何有效（cad.isValid）且参数在可行范围内；必要时拆分步骤或简化几何。' })
-    }
-    const resolved = await assets.resolveModelSource(file)
-    const result = await kernelHandles.importModel(resolved)
-    if (!result.parts || result.parts.length === 0) {
-      throw new OpError('load', 'E_LOAD_BREP_ASSEMBLY_NO_SOLID', '[extra/load] imported model contains no solid leaf parts', { hint: '导入的装配文件不含实体零件：确认 STEP 中包含可用 solid。' })
-    }
-    const handleParts: ModelImportData['parts'] = result.parts.map((p, idx) => {
-      const shape: Shape = { positions: HANDLE_EMPTY_POSITIONS, indices: HANDLE_EMPTY_INDICES }
-      return {
-        index: idx,
-        name: p.name || `imported:${idx}`,
-        color: p.color ?? null,
-        mesh: shape,
-        solid: p.shape.id as BrepHandle,
-      }
-    })
-    return inEntryCtx(() => finishLoad({
-      parts: handleParts,
-      ...(result.assembly ? { assembly: result.assembly } : {}),
-      unit: (result.unit || 'mm') as UnitName,
-    }))
+    const imported = await importModelViaHandlePort(kernelHandles, assets, file, 'load')
+    return inEntryCtx(() => finishLoad(handleImportResultToData(imported)))
   }
 
   // Legacy byte path: STEP on OCCT hosts forwards to the same implementation as
@@ -242,9 +226,6 @@ export async function load(params: Record<string, unknown>): Promise<Shape | Com
     unit: declared,
   }))
 }
-
-const HANDLE_EMPTY_POSITIONS = new Float32Array(0)
-const HANDLE_EMPTY_INDICES = new Uint32Array(0)
 
 /**
  * 文件级解析缓存（P2，2026-10-06）：按文件内容 SHA-256 缓存**原生通道**解析产物

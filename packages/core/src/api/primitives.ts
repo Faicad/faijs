@@ -12,7 +12,7 @@ import { clampNRad, BREP_TESS, BREP_LAZY_TESS } from '../shape/types'
 import { primitiveToBrepSolid } from '../primitives/brep-primitives'
 import { resolveTessellationFor } from '../brep/effective-deflection'
 import {
-  getCurrentStmt, getTessellation, getTessellationTiming,
+  getCurrentStmt, getDisplayMeshMode, getTessellation, getTessellationTiming,
   reportRuntimeNoticeOnce,
   type TessellationDensity,
 } from '../runtime-state'
@@ -23,6 +23,7 @@ import { resolveOpOrigin } from '../topology/journal/origin-context'
 import { setJournalOfShape } from '../topology/journal/shape-journal'
 import { assignRoles } from '../topology/naming/roles'
 import type { BrepLazyTessDescriptor } from '../brep/deferred-tess'
+import { createHandleShapeShell } from '../brep/deferred-tess'
 import type { Provenance } from '../topology/naming/lineage'
 import { asPartName } from '../identity'
 import { defineOp } from '../sdk'
@@ -328,6 +329,21 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
     ? { ...global, linearMode: 'absolute' }
     : global
   const segments = clampNRad(rawSegments ?? (2 * Math.PI) / global.angularDeflection)
+  // 句柄显示模式：基本体同样不三角化，只挂 BREP_HANDLE_TESS 描述符（带 primitiveOp，
+  // handle 模式物化后按白名单补挂 faceRanges）。精度解析路径与下方 eager/defer 完全一致。
+  if (getDisplayMeshMode() === 'handle') {
+    const angularDeflection = (2 * Math.PI) / Math.max(3, segments)
+    const density = resolveTessellationFor(kernel, result.solid, fallback)
+    const shape = createHandleShapeShell({
+      solid: result.solid,
+      linearDeflection: density.linearDeflection,
+      angularDeflection,
+      ...(op === 'box' || op === 'cylinder' || op === 'cone'
+        ? { primitiveOp: op as 'box' | 'cylinder' | 'cone' }
+        : {}),
+    })
+    return fromBrep(shape, { solid: result.solid, roleTable: new Map([[asPartName(origin), roles]]) })
+  }
   // P4 面级：brep 链基本体挂 faceRanges（编辑器默认 brep 链——setFaceColor 必须可用）。
   // faceRanges 直接取 meshShape 的 faceGroups（内核枚举序、索引单位 /3 → 三角形单位），
   // **不重排 indices**：显示 mesh 的三角形顺序与拓扑面表行序因此同源同序（I2/I3）。

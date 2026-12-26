@@ -388,6 +388,9 @@
       "@faicad/faijs/api/internal/finite-guard": [
         "./packages/core/src/api/internal/finite-guard.ts"
       ],
+      "@faicad/faijs/api/internal/handle-import": [
+        "./packages/core/src/api/internal/handle-import.ts"
+      ],
       "@faicad/faijs/api/internal/l3-bridge": [
         "./packages/core/src/api/internal/l3-bridge.ts"
       ],

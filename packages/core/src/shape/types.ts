@@ -101,6 +101,21 @@ export const BREP_TESS = Symbol('faijs.brepTess')
 export const BREP_LAZY_TESS = Symbol('faijs.brepLazyTess')
 
 /**
+ * Shape 上的内部挂载槽键：**句柄显示模式延迟描述符**（`displayMeshMode:'handle'` 时由
+ * BREP op 挂载）。槽值 = `{ solid, linearDeflection, angularDeflection }`，由 runtime 在
+ * 收尾/按需物化时经 `KernelMeshHandlePort.meshShapeHandle` 取得 `KernelHandle` 并写入
+ * `shape.mesh`，不生成任何 JS 三角化数组。物化后删除本槽（幂等）。
+ */
+export const BREP_HANDLE_TESS = Symbol('faijs.brepHandleTess')
+
+/**
+ * Shape 上的内部挂载槽键：**派生显示 crosswalk**（handle 显示模式下由 runtime
+ * `getDisplayCrosswalk(shape)` 首次构建并缓存，绑定 `(mesh.id, mesh.generation)`；
+ * 换 mesh 后重建）。仅在内存中存在，不进 JSON/structuredClone。
+ */
+export const DISPLAY_CROSSWALK = Symbol('faijs.displayCrosswalk')
+
+/**
  * Shape 上的内部挂载槽键：**作者叶子网格标记**（OpenSCAD 布尔操作数闭合性校验用，
  * 方案 2026-10-28-boolean-operand-validation v2 §4.1）。
  *
@@ -204,6 +219,14 @@ export interface Shape {
    * BREP op 产出空 mesh + 本槽；物化后删除）。仅 runtime 消费，宿主禁读。
    */
   [BREP_LAZY_TESS]?: unknown
+  /**
+   * @internal 见 {@link BREP_HANDLE_TESS}：句柄显示模式延迟描述符挂载槽（物化后删除）。
+   */
+  [BREP_HANDLE_TESS]?: unknown
+  /**
+   * @internal 见 {@link DISPLAY_CROSSWALK}：派生显示 crosswalk 挂载槽。
+   */
+  [DISPLAY_CROSSWALK]?: unknown
   /**
    * @internal 见 {@link AUTHORED_LEAF}：作者叶子网格标记（复刻 CGAL 的
    * PolySet→Nef 校验边界）。仅 `api/boolean` 在 OpenSCAD 语义模式下消费；

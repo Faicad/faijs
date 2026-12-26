@@ -12,7 +12,8 @@ import type { ShapeMeta } from './meta'
 import { reportRuntimeNotice } from '../runtime-state'
 import { inspectShapeHealth, inspectTolerances, inspectTopologyCounts, type ToleranceReport } from './internal/shape-health'
 import { pickAliasedOption } from './internal/option-normalize'
-import { importStepAssemblyModel } from './internal/step-model-import'
+import { finishModelImport, importStepAssemblyModel } from './internal/step-model-import'
+import { handleImportResultToData, importModelViaHandlePort } from './internal/handle-import'
 import { FaijsError } from './faijs-error'
 
 /** Self-heal options accepted by `cad.import_step({ heal })`. */
@@ -151,6 +152,18 @@ export async function importStepImpl(params: Record<string, unknown>): Promise<S
   const wantsAssembly = assemblyRaw === true || assemblyRaw === 'assembly'
   if (assemblyRaw !== undefined && assemblyRaw !== false && assemblyRaw !== true && assemblyRaw !== 'assembly') {
     throw new OpError('import_step', 'E_ARGS', "[api/import_step] assembly must be boolean (or runtime alias as:'assembly')", { hint: '参数校验未通过：检查必填字段、取值范围与类型，并核对当前 op 的参数说明。' })
+  }
+
+  // Handle display mode: forward to the same kernelHandles.importModel port (STEP/STP only;
+// normalized assembly/single return shape semantics preserved via finishModelImport).
+if (getBackends().kernelHandles) {
+    const handlePort = getBackends().kernelHandles!
+    const assetsH = getBackends().assets
+    const imported = await importModelViaHandlePort(handlePort, assetsH as Parameters<typeof importModelViaHandlePort>[1], path, 'import_step', { allowedFormats: ['step', 'stp'] })
+    return inEntryCtx(() => {
+      const kernel = getBrepApi()
+      return finishModelImport(kernel, handleImportResultToData(imported)).shape
+    })
   }
 
   const assets = getBackends().assets as {

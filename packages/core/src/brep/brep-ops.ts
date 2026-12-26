@@ -26,6 +26,7 @@ import type { BrepHandle, BrepMeshResult } from './engine/types'
 import type { BrepEngineApi, OcctBrepEngineApi } from './engine/primitives'
 import { BREP_LAZY_TESS } from '../shape/types'
 import type { BrepLazyTessDescriptor } from './deferred-tess'
+import { createHandleShapeShell } from './deferred-tess'
 // 延迟三角化的物化实现与描述符类型在零依赖叶子模块 `./deferred-tess`（sdk.js 静态
 // 导入守卫：define-op / backend-dispatch 需在不引重依赖的前提下物化链切换输入）。
 export type { BrepLazyTessDescriptor } from './deferred-tess'
@@ -48,7 +49,7 @@ import { BREP_TESS } from '../shape/types'
 import type { ImportAssemblyNode } from '../shape/import-model'
 import { getSolidBoundingBox } from './brep-utils'
 import { resolveTessellationFor } from './effective-deflection'
-import { getTessellation, getTessellationTiming, BrepUnsupportedError, type TessellationDensity } from '../runtime-state'
+import { getDisplayMeshMode, getTessellation, getTessellationTiming, BrepUnsupportedError, type TessellationDensity } from '../runtime-state'
 import { FaijsError } from '../api/faijs-error'
 
 // ─── 通用工具 ───
@@ -92,6 +93,16 @@ export function solidToShape(
   const angularDeflection = segments
     ? (2 * Math.PI) / Math.max(3, segments)
     : density.angularDeflection
+  // 句柄显示模式（kernel-handle display）：op 产出不三角化、不碰任何 JS typed array，
+  // 只挂 BREP_HANDLE_TESS 描述符；由 runtime 在锁内收尾（或 ensureDisplayMesh 按需）
+  // 经宿主 kernelHandles 端口物化为 shape.mesh。tessellationTiming 只服务 'arrays' 模式。
+  if (getDisplayMeshMode() === 'handle') {
+    return createHandleShapeShell({
+      solid,
+      linearDeflection: density.linearDeflection,
+      angularDeflection,
+    })
+  }
   // 延迟三角化（'defer'，方案 2026-10-21-weapp-tessellation-defer-plan §2）：op 产出
   // 不三角化，挂 BREP_LAZY_TESS 描述符（kernel + solid + 参数），由 runtime 在结果
   // 收尾时只对**终端**物化（物化参数与本分支完全一致 → 拓扑 mesh === 显示 mesh）。

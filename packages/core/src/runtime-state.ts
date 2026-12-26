@@ -223,6 +223,11 @@ export interface FaijsRuntimeState {
    */
   tessellationTiming: 'eager' | 'defer' | undefined
   /**
+   * Display mesh ownership mode of the owning runtime (set once by CadRuntime at
+   * construction; read by solidToShape / primitiveBrep through the execution context).
+   */
+  displayMeshMode?: 'arrays' | 'handle'
+  /**
    * 运行时提示收集（api 层经 `reportRuntimeNotice` 上报，如布尔减共面自动规避；
    * 引擎在 execute/append 成功路径收尾经 `takeRuntimeNotices` 并入 ExecutionResult.infos，
    * 随 CLI 报告统一输出）。可选字段：跨 bundle 共享 state 时旧构建可能没有该字段。
@@ -362,6 +367,7 @@ export function createExecutionContext(): ExecutionContext {
     registeredStmtId: undefined,
     tessellation: undefined,
     tessellationTiming: undefined,
+    displayMeshMode: undefined,
     runtimeNotices: [],
     runtimeNoticeEntries: [],
     runtimeNoticeKeys: new Set<string>(),
@@ -829,6 +835,7 @@ export function getGlobalRuntimeState(): FaijsRuntimeState {
     registeredStmtId: undefined,
     tessellation: undefined,
     tessellationTiming: undefined,
+    displayMeshMode: undefined,
     runtimeNotices: [],
     runtimeNoticeEntries: [],
     runtimeNoticeKeys: new Set<string>(),
@@ -1225,6 +1232,31 @@ export function configureTessellationTiming(timing: TessellationTiming): void {
     throw new Error('[faijs] tessellationTiming must be "eager" or "defer"')
   }
   getRuntimeState().tessellationTiming = timing
+}
+
+// ── 显示网格所有权模式（kernel-handle display） ──
+
+/** Display-mesh ownership mode; mirrors cad-runtime/kernel-mesh-handles#DisplayMeshMode. */
+export type DisplayMeshModeState = 'arrays' | 'handle'
+
+/**
+ * Read the active runtime's display mesh mode (default `'arrays'`).
+ * @returns `'handle'` when the owning runtime runs in kernel-handle display mode.
+ */
+export function getDisplayMeshMode(): DisplayMeshModeState {
+  return getRuntimeState().displayMeshMode ?? 'arrays'
+}
+
+/**
+ * Configure the display mesh mode on the active execution context.
+ * Only CadRuntime writes this (inside its own context); there is no global setter.
+ * @param mode - target display mesh mode.
+ */
+export function configureDisplayMeshMode(mode: DisplayMeshModeState): void {
+  if (mode !== 'arrays' && mode !== 'handle') {
+    throw new Error('[faijs] displayMeshMode must be "arrays" or "handle"')
+  }
+  getRuntimeState().displayMeshMode = mode
 }
 
 // ── 后端配置读写 ──

@@ -150,6 +150,17 @@ export async function getActiveBrepEngine(): Promise<BrepEngine> {
 }
 
 /**
+ * Synchronously peek the already-resolved active BREP engine (no provider invocation).
+ * Used by static capability gates (e.g. handle display mode `supportsBrepEngine`) that
+ * must decide at runtime construction time without forcing async engine initialization.
+ * @returns the cached active engine, or undefined when the provider has not resolved yet.
+ */
+export function peekActiveBrepEngine(): BrepEngine | undefined {
+  if (state.defaultBrepId === null) return undefined
+  return state.cache.get(state.defaultBrepId)
+}
+
+/**
  * Get a **named** mesh engine (throws when not registered). Assembly-time and
  * diagnostic use; `id` is required for the same reason as {@link getBrepEngine}
  * — taking the current engine is {@link getActiveMeshEngine}'s job.

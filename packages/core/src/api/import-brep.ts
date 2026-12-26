@@ -19,6 +19,9 @@ import { getActiveExecutionContext, getBackends, BrepUnsupportedError, getCurren
 import { OpError } from './internal/result-unwrap'
 import { loadBrep, loadBrepBinary } from '../brep/brep-ops'
 import { fromBrep } from '../shape'
+import { getBrepApi } from '../brep/handle-bridge'
+import { finishModelImport } from './internal/step-model-import'
+import { handleImportResultToData, importModelViaHandlePort } from './internal/handle-import'
 import { defineOp } from '../sdk'
 import type { Provenance } from '../topology/naming/lineage'
 
@@ -76,6 +79,23 @@ export async function importBrepImpl(params: Record<string, unknown>): Promise<S
       })
     }
     data = params.data
+  }
+
+  // Handle display mode: route through the same kernelHandles.importModel port (asset only;
+  // inline text/data has no host model source → explicit unsupported error, no fallback).
+  const handlePort = inEntryCtx(() => getBackends().kernelHandles)
+  if (handlePort) {
+    if (assetName === undefined) {
+      throw new OpError('import_brep', 'E_IMPORT_FORMAT_UNSUPPORTED',
+        '[api/import_brep] handle display mode only supports asset-backed import; inline text/data has no host model source',
+        { hint: 'handle 模式请传 { asset }（走宿主 resolveModelSource + kernelHandles.importModel）；内联 text/data 仅 arrays 模式支持。' })
+    }
+    const assetsH = inEntryCtx(() => getBackends().assets)
+    const imported = await importModelViaHandlePort(handlePort, assetsH as Parameters<typeof importModelViaHandlePort>[1], assetName, 'import_brep', { allowedFormats: ['brep'] })
+    return inEntryCtx(() => {
+      const kernel = getBrepApi()
+      return finishModelImport(kernel, handleImportResultToData(imported)).shape as Shape
+    })
   }
 
   // Only the container-asset source needs the host assets backend; inline text /
