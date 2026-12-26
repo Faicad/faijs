@@ -665,6 +665,10 @@ describe('handle display mode coverage extensions', () => {
   it('validates origin rules and handle import helpers', async () => {
     expect(isValidVariableName('ok_1')).toBe(true)
     expect(isValidVariableName('a\u200Cb')).toBe(true)
+    // General-category escapes only (older V8 hosts reject \p{ID_Start}).
+    expect(isValidVariableName('零件1')).toBe(true)
+    expect(isValidVariableName('1bad')).toBe(false)
+    expect(isValidVariableName('bad😀')).toBe(false)
     expect(isValidVariableName('')).toBe(false)
     expect(isValidVariableName(7)).toBe(false)
     expect(isValidVariableName('1bad')).toBe(false)

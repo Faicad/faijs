@@ -6,8 +6,10 @@
 import type { FeatureOrigin } from './types'
 import { failTopo } from './types'
 
-const IDENTIFIER_HEAD_RE = /^[$_\p{ID_Start}]$/u
-const IDENTIFIER_PART_RE = /^[$_\p{ID_Continue}]$/u
+// General_Category / Script escapes only: older V8 hosts (e.g. Javet on Android)
+// reject the non-ECMAScript `\p{ID_Start}` / `\p{ID_Continue}` binary properties.
+const IDENTIFIER_HEAD_RE = /^[$_\p{L}\p{Nl}]$/u
+const IDENTIFIER_PART_RE = /^[$_\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]$/u
 const ZWNJ = 0x200c
 const ZWJ = 0x200d
 const ORIGIN_KEY_RE = /^[A-Za-z][A-Za-z0-9._:-]{0,127}$/
