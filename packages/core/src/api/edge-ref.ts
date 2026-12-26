@@ -45,8 +45,15 @@ export function edgeRef(of: Shape, edgeOrdinal: number): TopoKey {
     throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', `edgeRef: edge ordinal ${edgeOrdinal} out of range [1, ${edgeCount}]`)
   }
   const journal = journalOfShape(of)
-  if (journal === undefined || journal.noTracking === true) {
+  if (journal === undefined) {
     return legacyEdgeRef(of, edgeOrdinal, kernel) as unknown as TopoKey
+  }
+  if (journal.noTracking === true) {
+    throw new TopoRefError(
+      'E_TOPO_NO_ROLE_TABLE',
+      'edge',
+      'edgeRef: shape uses a no-tracking topology journal and has no persistent edge identity',
+    )
   }
   const found = findByOrdinal(journal, 'edge', edgeOrdinal - 1)
   if (found === undefined) {

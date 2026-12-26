@@ -67,9 +67,9 @@ const BOX_LINE = 'let part0 = cad.box(10 * MM, 20 * MM, 30 * MM, { pnt: [0, 0, 0
 const SELECTOR_CODE = `${BOX_LINE}
 let part1 = cad.shell(part0, { openFaces: ">X", thickness: 2 * MM })`
 const RIGHT_REF_CODE = `${BOX_LINE}
-let part1 = cad.shell(part0, { openFaces: [{ kind: 'face', origin: 's1', role: 'right', hint: { kind: 'face', surfaceType: 'plane', normal: [1, 0, 0], area: 600, center: [10, 10, 15] } }], thickness: 2 * MM })`
+let part1 = cad.shell(part0, { openFaces: [{ kind: 'face', origin: 'var:part0', role: { type: 'named', name: 'right' }, hint: { kind: 'face', surfaceType: 'plane', normal: [1, 0, 0], area: 600, center: [10, 10, 15] } }], thickness: 2 * MM })`
 const LEFT_REF_CODE = `${BOX_LINE}
-let part1 = cad.shell(part0, { openFaces: [{ kind: 'face', origin: 's1', role: 'left' }], thickness: 2 * MM })`
+let part1 = cad.shell(part0, { openFaces: [{ kind: 'face', origin: 'var:part0', role: { type: 'named', name: 'left' } }], thickness: 2 * MM })`
 
 async function run(code: string): Promise<Shape> {
   const rt = createEditorRuntime(createNodePorts())
