@@ -152,6 +152,7 @@ describe('P4·D2 元数据装配（codegen / UI 面板取用面）', () => {
       from: 'vec3?',
       to: 'vec3?',
       segments: 'number?',
+      originKey: 'string?',
     })
 
     const cylMeta = metaOf(apiCylinder)

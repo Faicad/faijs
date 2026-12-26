@@ -11,12 +11,15 @@
  * `mesh/types`——任何新增依赖必须保持 dist/sdk.js 零 heavy 依赖守卫通过。
  */
 
-import type { Shape } from '../shape/types'
-import type { BrepHandle } from './engine/types'
-import { createHandleShapeShell } from './deferred-tess'
+import { BREP_HANDLE_TESS, type Shape } from '../shape/types'
+import type { BrepHandle } from './engine/primitives'
 import { getBackends, getDisplayMeshMode } from '../runtime-state'
 import { fromBrep } from '../shape'
 import { FaijsError } from '../api/faijs-error'
+
+/** Shared empty typed arrays for un-materialized handle shells (zero JS-array allocation). */
+const EMPTY_POSITIONS = new Float32Array(0)
+const EMPTY_INDICES = new Uint32Array(0)
 
 /** 结构化内核接口（不 import occt-wasm，只做结构匹配，避免 heavy 依赖） */
 interface MeshableKernel {
@@ -188,11 +191,12 @@ export function fromHandle(handle: unknown, opts?: MeshHandleOptions): ReturnTyp
   // handle display mode: no tessellation at op time — attach a handle descriptor shell;
   // the runtime materializes visible terminals in-lock (or on demand).
   if (getDisplayMeshMode() === 'handle') {
-    const shell = createHandleShapeShell({
+    const shell: Shape = { positions: EMPTY_POSITIONS, indices: EMPTY_INDICES }
+    shell[BREP_HANDLE_TESS] = {
       solid: handle as BrepHandle,
       linearDeflection: opts?.linearDeflection ?? 0.1,
       angularDeflection: (2 * Math.PI) / Math.max(3, opts?.segments ?? 32),
-    })
+    }
     return fromBrep(shell, { solid: handle })
   }
   return fromBrep(meshHandle(handle, opts), { solid: handle })

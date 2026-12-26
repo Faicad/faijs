@@ -1005,6 +1005,10 @@ function expandOne(shape: SketchShape, tags: string[], construction: boolean | u
         // radius 约束（后端已降级为 centre→start/end 两点距离）把守。
         constraints.push({ kind: 'radius', of: { tag: tags[1]! }, value: shape.d / 2 })
         constraints.push({ kind: 'radius', of: { tag: tags[3]! }, value: shape.d / 2 })
+        // Pin absolute orientation to `angle` (orientation, not horizontal): the
+        // bottom edge stays parallel to the requested direction instead of
+        // drifting under the under-constrained rotation mode during solves.
+        constraints.push({ kind: 'orientation', of: { tag: tags[0]! }, dir: [Math.cos(angle), Math.sin(angle)] })
       }
       return { geoms, constraints }
     }
@@ -1032,6 +1036,9 @@ function expandOne(shape: SketchShape, tags: string[], construction: boolean | u
       // 底角 angle 约束在旋转下不变（有向差），朝向由几何初值承载。
       if (angle === 0) {
         constraints.push({ kind: 'horizontal', of: { tag: tags[0]! } })
+      } else {
+        // Pin absolute orientation to `angle` (orientation, not horizontal).
+        constraints.push({ kind: 'orientation', of: { tag: tags[0]! }, dir: [Math.cos(angle), Math.sin(angle)] })
       }
       // 两个底角：planegcs 的 l2l_angle_pppp 值是 **dir(b) − dir(a) 的有向差**
       // （实测，见 shapes-solve.test.ts 的探针；不是"两线夹角取锐角"），所以每个角

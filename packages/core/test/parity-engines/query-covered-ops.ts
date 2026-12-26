@@ -15,7 +15,7 @@ export const QUERY_COVERED_OPS: readonly string[] = [
   'evolution', 'explainSelection', 'explainSelector', 'faceBySelector', 'faceCount',
   'faceDetails', 'faceFrame', 'faceNormal', 'faceOn', 'faceRef', 'faces',
   'history', 'inspectMassProps', 'isInside', 'isSameShape', 'isSolid', 'isValid',
-  'length', 'lineage', 'planeFrame', 'sectionByPlane', 'sections', 'sectionsToJson',
+  'length', 'planeFrame', 'sectionByPlane', 'sections', 'sectionsToJson',
   'shapeInfo', 'shapeType', 'validateSolid', 'vertexCount', 'vertices', 'volume',
   'volumeCenterOfMass',
 ].sort()

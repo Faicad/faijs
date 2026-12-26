@@ -847,6 +847,7 @@ export function buildPatternJournal(
   const edges: Array<{ role: Role; ordinal: number }> = []
   const vertices: Array<{ role: Role; ordinal: number }> = []
   const entriesByKind: Record<TopoKeyKind, Array<{ role: Role; ordinal: number }>> = { face: faces, edge: edges, vertex: vertices }
+  try {
   for (const kind of KINDS) {
     const inputShapes = kernel.getSubShapes(inputSolid, kind)
     const outShapes = kernel.getSubShapes(outSolid, kind)
@@ -890,6 +891,12 @@ export function buildPatternJournal(
       for (const h of inputShapes) { try { kernel.release(h) } catch { /* ignore */ } }
       for (const h of outShapes) { try { kernel.release(h) } catch { /* ignore */ } }
     }
+  }
+  } catch {
+    // Engines without sub-shape bbox support (e.g. smlib P1) or transient
+    // handle errors degrade gracefully: replicate still succeeds, only the
+    // journal is omitted.
+    return undefined
   }
   if (faces.length === 0 && edges.length === 0 && vertices.length === 0) return undefined
   return createBirthJournal({

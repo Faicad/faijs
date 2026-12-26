@@ -37,7 +37,7 @@ const INJECTIONS: readonly [string, string][] = [
 
 /** 语义上接受任意/空输入的结构、元数据与历史查询 op（非几何构造）。 */
 const TOLERANT_OPS = new Set([
-  'evolution', 'history', 'lineage', 'beginSketch', 'segLine',
+  'evolution', 'history', 'beginSketch', 'segLine',
   'group', 'assembly', 'compound', 'setBooleanOperandValidation',
   'pmiItems', 'pmiOn', 'pmiDatums', 'pmiThreads',
   'pmiGeneralNotes', 'pmiGeneralSurfaceTextures', 'pmiLocalSurfaceTextures',

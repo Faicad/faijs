@@ -478,17 +478,16 @@ const CASES: readonly QueryCase[] = [
     },
   },
   {
-    id: 'evolution / history / lineage（无历史 op：coverage none）',
-    ops: ['evolution', 'history', 'lineage'],
-    script: `${BOX}\nlet evo = cad.evolution(a)\nlet hist = cad.history(a)\nlet lin = cad.lineage(a)`,
+    id: 'evolution / history（无历史 op：coverage none）',
+    ops: ['evolution', 'history'],
+    script: `${BOX}\nlet evo = cad.evolution(a)\nlet hist = cad.history(a)`,
     check: (p) => {
       const o = valuesOf(p.o, 'occt')
       const s = valuesOf(p.s, 'smlib')
-      expectParity([o.evo, o.hist, o.lin], [s.evo, s.hist, s.lin])
+      expectParity([o.evo, o.hist], [s.evo, s.hist])
       const expected = { op: 'box', coverage: 'none', records: [], unattributed: [], generated: [], modified: [], deleted: [], unchanged: [] }
       expectParity(o.evo, expected)
       expectParity(o.hist, expected)
-      expectParity(o.lin, expected)
     },
   },
   {
@@ -795,9 +794,9 @@ const CASES: readonly QueryCase[] = [
 /** 本文件用例表触达的 op 集合。 */
 const CASE_OPS: readonly string[] = [...new Set(CASES.flatMap((c) => c.ops))].sort()
 
-describe('P2-2 双引擎 query / measurement 标量对拍（OCCT ↔ smlib，47 个 common 成员）', () => {
-  it('用例覆盖 47 个成员（与 query-covered-ops 台账完全一致）', () => {
-    expect(QUERY_COVERED_OPS).toHaveLength(47)
+describe('P2-2 双引擎 query / measurement 标量对拍（OCCT ↔ smlib，46 个 common 成员）', () => {
+  it('用例覆盖 46 个成员（与 query-covered-ops 台账完全一致）', () => {
+    expect(QUERY_COVERED_OPS).toHaveLength(46)
     expect(CASE_OPS, '用例表触达的 op 与台账不一致（新增/删改用例时同步 query-covered-ops.ts）').toEqual([...QUERY_COVERED_OPS])
   })
 

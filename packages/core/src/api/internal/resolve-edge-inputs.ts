@@ -162,7 +162,8 @@ export function resolveEdgeInputsToHandles(
       }
       const hs = resolveEdgeSelection(input, item) as BrepHandle[]
       if (hs.length === 0) {
-        throw new SelectionEmptyError(`${op} selector "${item}"`)
+        const total = targetHandle !== undefined ? kernel.subShapeCount(targetHandle, 'edge') : 0
+        throw new SelectionEmptyError(`${op} selector "${item}": 0 of ${total} edges matched (examples: >Z, <Z, |Z)`)
       }
       for (const h of hs) push(h)
       continue
@@ -188,7 +189,9 @@ export function resolveEdgeInputsToHandles(
           hint: '边序号必须是 1 基正整数。',
         })
       }
-      if (targetHandle === undefined) throw faijsError(code, `${op} input is not BREP`)
+      if (targetHandle === undefined) {
+        throw faijsError(code, `${op} input is not BREP`, { hint: '边选择器需要 BREP 实体输入；请传入由 cad.* 生成的实体形状。' })
+      }
       const subEdges = kernel.getSubShapes(targetHandle, 'edge') as BrepHandle[]
       const h = subEdges[item - 1]
       for (const se of subEdges) { if (se !== h) { try { kernel.release(se) } catch { /* ignore */ } } }

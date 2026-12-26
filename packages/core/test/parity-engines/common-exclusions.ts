@@ -62,6 +62,6 @@ export const COMMON_EXCLUSIONS: Readonly<Record<CommonExclusionCategory, readonl
   ],
   'host-structure': [
     'fai_drill_tapper', 'fixShape', 'group', 'healSolid', 'setBooleanOperandValidation',
-    'setUnits',
+    'setUnits', 'topo',
   ],
 })

@@ -93,7 +93,7 @@ function callableNames(ns: unknown): string[] {
  */
 function receiverOfCall(body: string, member: string): string | undefined {
   const escaped = member.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const re = new RegExp(`\\b([A-Za-z_$][\\w$]*)\\s*\\.\\s*${escaped}\\s*\\(`, 'g')
+  const re = new RegExp(`\\b([A-Za-z_$][\\w$]*)\\s*\\)?\\s*\\.\\s*${escaped}\\b`, 'g')
   const hits = new Set<string>()
   let m: RegExpExecArray | null
   while ((m = re.exec(body)) !== null) hits.add(m[1] as string)
@@ -2410,11 +2410,14 @@ export class DirectExecutor {
     if (rootBindings !== undefined && callee?.type === 'MemberExpression'
       && callee.object?.type === 'Identifier' && callee.property?.type === 'Identifier') {
       const objName = callee.object.name
+      const memberName = callee.property.name
+      const fnGuard = (target: string, labelText: string): string =>
+        `(function (v) { if (typeof v !== 'function') throw new TypeError(${JSON.stringify(labelText)} + ' is not a function'); return v })(${target})`
       if (declared.has(objName) || this.ctxHas(objName)) {
-        return `await __rootCall((__ctx.${objName}).${callee.property.name}, __ctx.${objName}, [${args.join(', ')}], ${JSON.stringify(rootBindings)})`
+        return `await __rootCall(${fnGuard(`(__ctx.${objName}).${memberName}`, `__ctx.${objName}.${memberName}`)}, __ctx.${objName}, [${args.join(', ')}], ${JSON.stringify(rootBindings)})`
       }
       if (Object.hasOwn(this.namespaces, objName)) {
-        return `await __rootCall(__ns.${objName}.${callee.property.name}, undefined, [${args.join(', ')}], ${JSON.stringify(rootBindings)})`
+        return `await __rootCall(${fnGuard(`__ns.${objName}.${memberName}`, `${objName}.${memberName}`)}, undefined, [${args.join(', ')}], ${JSON.stringify(rootBindings)})`
       }
     }
     return `${head}(${args.join(', ')})`
