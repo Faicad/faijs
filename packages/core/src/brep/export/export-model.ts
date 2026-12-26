@@ -189,75 +189,6 @@ function scalePositions(positions: Float32Array, scale: number): Float32Array {
   return out
 }
 
-/** STEP 单位声明改写：SI_UNIT(.MILLI.,.METRE.) → 目标单位实体（只碰单位实体，红线）。 */
-function rewriteStepUnitEntities(stepText: string, unit: UnitName): string {
-  // mm 是 OCCT 的原生写出形态，无需改写。
-  if (unit === 'mm') return stepText
-
-  // SI 面积/体积单位实体的前缀同样要跟着换（LENGTH/AREA/VOLUME 挂同一前缀链），
-  // 但坐标已缩放 → 只需把 LENGTH 链上的前缀换掉；面积/体积单位在 STEP 里由
-  // SI_UNIT 前缀 + 幂次表达，XCAF 写出的实体形态是 SI_UNIT(.MILLI.,.METRE.)
-  // 挂在长度、平方与立方三条依赖链上。为保守起见只改写显式 LENGTH_UNIT 链上的
-  // SI_UNIT —— 具体做法：全局替换 SI_UNIT 前缀（同一文件里坐标相关单位恒为
-  // 长度链；角度 SI_UNIT(.RADIAN.) 不含 METRE 不会被命中）。
-  let out = stepText
-
-  if (unit === 'cm' || unit === 'm' || unit === 'micron') {
-    const prefix = unit === 'cm' ? '.CENTI.' : unit === 'm' ? '$' : '.MICRO.'
-    // OCCT 写出恒为 SI_UNIT(.MILLI.,.METRE.)（实测）；$ 前缀形态（无前缀=米）
-    // 在 OCCT 输出中不会出现，但容错处理（若上游将来变化）。
-    out = out.replace(/SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)/g,
-      prefix === '$' ? 'SI_UNIT($,.METRE.)' : `SI_UNIT(${prefix},.METRE.)`)
-    return out
-  }
-
-  // inch / foot：CONVERSION_BASED_UNIT 形态。需要注入换算因子实体并替换
-  // LENGTH_UNIT 依赖。最简形态：把 SI_UNIT(.MILLI.,.METRE.) 替换为
-  // CONVERSION_BASED_UNIT('INCH', #factor)，并附加 MEASURE_WITH_UNIT 实体。
-  // 实体编号：取文件内最大 #n + 1、+2（附加实体挂在文件尾部 DATA 段内合法）。
-  const inchFactor = unit === 'inch' ? 25.4 : 304.8
-  const name = unit === 'inch' ? 'INCH' : 'FOOT'
-
-  // 1) 收集现有最大实体编号
-  let maxId = 0
-  for (const m of out.matchAll(/#(\d+)\s*=/g)) {
-    const id = Number(m[1])
-    if (id > maxId) maxId = id
-  }
-  const lenId = maxId + 1
-  const convId = maxId + 2
-
-  // 2) 存在性守卫：必须至少有一条 LENGTH_UNIT 挂 SI_UNIT(.MILLI.,.METRE.)，否则
-  //    没有可改写的声明（凭空插入单位声明 = 伪造文件单位）。
-  //    OCCT 实测形态（实体括号内还有 LENGTH_UNIT() / NAMED_UNIT(*) 的括号，且
-  //    `=`、`)` 前后都有空格）：
-  //      #346 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );
-  //    故实体体的字符类用 [^;]（STEP 实体行内不含分号）而不是 [^)]——后者跨不过
-  //    `LENGTH_UNIT()` 与 `NAMED_UNIT(*)` 自带的括号，整段永远匹配不上。
-  const siDecl = out.match(/#(\d+)\s*=\s*\([^;]*?SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)[^;]*?\)\s*;/)
-  if (!siDecl) {
-    throw new FaijsError('E_EXPORT_STEP_MISSING_UNIT', `[export/step] no SI_UNIT(.MILLI.,.METRE.) entity found; cannot rewrite declaration to ${name}`, { hint: 'STEP 输出中没有找到 SI_UNIT(.MILLI.,.METRE.) 单位声明，无法改写单位：检查导出内核版本或改为按单位导出。' })
-  }
-
-  // 3) 把**全部** SI_UNIT(.MILLI.,.METRE.) 换成 CONVERSION_BASED_UNIT（各 context
-  //    共享同一份换算因子实体），插入换算因子与基准米实体：
-  //   #si=( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );
-  // → #si=( LENGTH_UNIT() NAMED_UNIT(*) CONVERSION_BASED_UNIT('INCH',#conv) );
-  //   #conv=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#len);
-  //   #len=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT($,.METRE.));
-  // 全局替换而不是只改第一条：多零件导出会写出多条 LENGTH_UNIT 声明（每个 part 一个
-  // context，实测 2 个 part → #346 与 #690），只改第一条会让同一文件里并存两种长度
-  // 单位声明——而坐标是按同一 scale 换算过的。
-  out = out.replace(/SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)/g, `CONVERSION_BASED_UNIT('${name}',#${convId})`)
-  // 在 DATA 段结束前（ENDSEC;）插入新实体。
-  const insert = [
-    `#${convId}=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(${inchFactor}),#${lenId});`,
-    `#${lenId}=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT($,.METRE.));`,
-  ].join('\n')
-  out = out.replace(/ENDSEC\s*;/, `${insert}\nENDSEC;`)
-  return out
-}
-
 /**
  * STEP 文件级元数据 → P21 header 重写（`FILE_NAME`/`FILE_DESCRIPTION`）。
  *
@@ -590,14 +521,15 @@ export function exportModelSync(
     // 层级映射（步骤 7 / P3）：ExportEntry 树 → StepExportEntry 树（映射器见
     // makeStepEntryMapper——同步/异步分支共用，单一真源）。
     const stepEntries: StepExportEntry[] = entries.map(makeStepEntryMapper(kernel, scale, ownedHandles))
-    const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries))
+    const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries, undefined, { unit }))
     for (const h of ownedHandles) {
       try { kernel.release(h) } catch { /* already released */ }
     }
     // 文本层只替换 header 声明/元数据（红线：绝不文本级改坐标——坐标已在几何层缩放）。
     const applyTextRewrites = (buf: ArrayBuffer): ArrayBuffer => {
       let text = new TextDecoder().decode(new Uint8Array(buf))
-      if (unit !== 'mm') text = rewriteStepUnitEntities(text, unit)
+      // Unit declaration/geometry scaling is written natively by XCAF (see
+      // exportStepFromSolids); text-level rewriting is only for headers below.
       // I-8: schema 控制 — 用户显式指定时覆盖默认。AP242 升级逻辑：
       // PMI 自动升级已在 exportStepFromSolids 内部完成（upgradeStepSchemaForPmi），
       // 此处仅在用户显式指定 AP242 且当前仍是 AP214 时升级。
@@ -699,13 +631,12 @@ export async function exportModel(
       const ownedHandles: BrepHandle[] = []
       // 同步分支同一映射器（单一真源）。
       const stepEntries: StepExportEntry[] = entries.map(makeStepEntryMapper(kernel, scale, ownedHandles))
-      const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries))
+      const buffer = runWithQuietOcct(opts?.quiet !== false, () => exportStepFromSolids(kernel, stepEntries, undefined, { unit }))
       for (const h of ownedHandles) {
         try { kernel.release(h) } catch { /* already released */ }
       }
       // 文本层只替换 header 声明/元数据（红线：绝不文本级改坐标——坐标已在几何层缩放）。
       let text = new TextDecoder().decode(new Uint8Array(buffer))
-      if (unit !== 'mm') text = rewriteStepUnitEntities(text, unit)
       if (opts?.fileMeta && fileMetaHasHeaderFields(opts.fileMeta)) text = rewriteFileMetaHeader(text, opts.fileMeta)
       return new TextEncoder().encode(text).buffer
     })

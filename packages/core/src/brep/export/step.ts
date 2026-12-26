@@ -282,6 +282,8 @@ function writeAssemblyContainer(
  * @param fileMeta optional file-level metadata; mapped to the P21 header
  *                 (`FILE_NAME`/`FILE_DESCRIPTION`) via text rewrite
  *                 (`rewriteStepHeader`). No effect on geometry/DATA entities.
+ * @param opts optional export unit declaration (`mm`/`cm`/`m`/`micron`/`inch`/`foot`),
+ *             written natively by XCAF; entries must already be scaled to it.
  * @returns STEP file content as ArrayBuffer
  * @throws if entries is empty, or a mesh entry fails to reconstruct
  */
@@ -289,12 +291,27 @@ export function exportStepFromSolids(
   kernel: BrepEngineApi,
   entries: StepExportEntry[],
   fileMeta?: FileMeta,
+  opts?: { unit?: import('../../units').UnitName },
 ): ArrayBuffer {
   if (entries.length === 0) {
     throw new FaijsError('E_STEP_EXPORT_NO_GEOMETRY', 'No exportable geometry', { hint: '没有可导出的几何：确认输入非空且包含实体/网格/装配叶子。' })
   }
 
   const doc = getOcctKernel().createXCAFDocument()
+  // Native OCCT unit declaration: entries are already expressed in the target
+  // unit (exportModel scales them in lockstep), so tell the document which unit
+  // its coordinates are in and let OCCT write the matching SI/CONVERSION_BASED
+  // unit entities. Hand-rewriting STEP unit text produced files OCCT could not
+  // re-import for inch/foot, so this is the single source of truth.
+  const occtUnit = opts?.unit === undefined ? 'mm'
+    : opts.unit === 'micron' ? 'um'
+    : opts.unit === 'foot' ? 'ft'
+    : opts.unit
+  if (occtUnit === 'yard' || !['mm', 'cm', 'm', 'um', 'inch', 'ft'].includes(occtUnit)) {
+    doc.close()
+    throw new FaijsError('E_EXPORT_STEP_UNSUPPORTED_UNIT', `[export/step] unsupported STEP unit: ${String(opts?.unit)}`, { hint: 'STEP 导出不支持该长度单位：可选 mm/cm/m/micron/inch/foot。' })
+  }
+  if (opts?.unit !== undefined) doc.setLengthUnit(occtUnit as import('occt-wasm').LengthUnit)
   // 本函数创建的句柄（展平出的子 solid + mesh 重建的 solid），导出后释放。
   // 缓存里的原 solid（entry.solid）绝不释放，归调用方/缓存所有。
   const ownedHandles: BrepHandle[] = []
@@ -388,8 +405,8 @@ export function exportStepFromSolids(
       }
     }
 
-    // 3. 导出（每个 label 一个独立 PRODUCT，保留名称/颜色）
-    let stepText = doc.exportSTEP()
+    // 3. 导出（每个 label 一个独立 PRODUCT，保留名称/颜色；单位由 XCAF 原生写出）
+    let stepText = doc.exportSTEP(opts?.unit !== undefined ? { unit: occtUnit as import('occt-wasm').LengthUnit } : undefined)
     // 文本层后处理：注入透明度（SURFACE_STYLE_TRANSPARENCY）
     stepText = injectStepTransparency(stepText, entries)
     // PMI → AP242 schema 升级（有 semantic PMI 时升级 FILE_SCHEMA 为 AP242）
