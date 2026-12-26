@@ -742,6 +742,12 @@ export async function createOcctPrimitives(): Promise<OcctBrepEngineApi> {
     vertexPosition: (vertex) => v3(k.vertexPosition(asShape(vertex))),
     containsPoint: (shape, point, tolerance) =>
       k.containsPoint(asShape(shape), { x: point.x, y: point.y, z: point.z }, tolerance),
+    classifyPoint: (shape, point, tolerance) =>
+      String(
+        k.classifyPoint(asShape(shape), { x: point.x, y: point.y, z: point.z }, tolerance),
+      ).toLowerCase() as ReturnType<
+        NonNullable<OcctBrepEngineApi['classifyPoint']>
+      >,
     // 射线首穿（BRepIntCurveSurface_Inter 族）：upTo:"next" 的可达性判据。
     // 原生 Ray.direction 的长度即射线长度，这里原样透传（调用方负责给足长度）。
     castRays: (shape, rays, tolerance) => {

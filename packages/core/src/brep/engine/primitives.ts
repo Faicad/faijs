@@ -25,6 +25,7 @@ import type {
   BrepHandle,
   BrepMeshResult,
   BrepNurbsCurveData,
+  BrepPointClassification,
   BrepRay,
   BrepRayHit,
   BrepSubShapeType,
@@ -38,7 +39,7 @@ import type {
 // 契约面重导出：BrepHandle / BrepVec3 是 L1 引擎契约的核心不透明句柄类型，
 // 3324d179 将定义迁入 ./types 后未在此面重导出，导致消费方（engine-compat 测试）
 // 无法从契约面取到。此处恢复公开面（定义仍在 ./types）。
-export type { BrepHandle, BrepVec3, ShapeType } from './types'
+export type { BrepHandle, BrepPointClassification, BrepVec3, ShapeType } from './types'
 
 /**
  * BREP 引擎原语契约（L1 核心面）。所有句柄参数/返回值均为 BrepHandle（不透明值，§6.3）。
@@ -526,6 +527,22 @@ export interface BrepEngineApi {
    * brepkit 原生 `classifyPoint`（"inside"/"outside"/"boundary"）均可映射。
    */
   containsPoint(shape: BrepHandle, point: BrepVec3, tolerance: number): boolean
+  /**
+   * 三态点分类（严格内部 / 边界 / 外部）。
+   *
+   * 可选能力：当前由 occt 适配器映射原生 `classifyPoint`
+   * （`BRepClass3d_SolidClassifier`，occt-wasm 5.29.0 起）。与
+   * `containsPoint` 不同，它把 `in` 和 `on` 分开，零体积 cut 判定可以据此
+   * 区分「实体内部真实交叠」与「仅边界贴齐接触」；不实现的引擎由调用方
+   * 回退到既有路径。
+   *
+   * @param tolerance - 边界容差带（mm）；≤0 时使用形状自身容差。
+   */
+  classifyPoint?(
+    shape: BrepHandle,
+    point: BrepVec3,
+    tolerance: number,
+  ): BrepPointClassification
   /**
    * 每条射线与形状各面的**首个**交点（原生 `castRays`，曲线-曲面求交）。
    *

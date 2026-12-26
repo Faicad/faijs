@@ -5,14 +5,22 @@
  * 正则化布尔定义 `base \ tool = base`，直接跳过内核 cut，返回 base 原样（原拓扑、
  * 原名）。判定只组合内核已有 OCCT 原语：
  * 1. `getBoundingBox` 轴分离（≤ OCCT `Precision::Confusion()` = 1e-7）⇒ 必为零体积；
- * 2. 否则 `intersect(base, tool)` + `getVolume` 计算精确公共体积，相对 base 体积
- *    判零（阈值 1e-12·max(1, |baseVol|)）。
+ * 2. 否则 `intersect(base, tool)` + `getVolume` 计算公共体积：正值直接判定非零；
+ * 3. 公共体积≈0 时（共面端面可能让 BOPCommon 退化返回空/近零），若引擎支持
+ *    `classifyPoint`（occt-wasm 5.29+ `BRepClass3d_SolidClassifier`），再用三态
+ *    点分类复核候选点：存在同时落在双方内部的点（或一方内部含另一方边界点）
+ *    即为真实内部交叠，不判零体积；否则按零体积处理。
  *
  * 为什么不在内核封装层做：occt-wasm 只封装 OCCT 原语，判定/阈值/no-op 决策属于
  * faijs 语义层（见 docs/plans/2026-12-24-boolean-regularization-and-split-completeness-plan.md）。
  */
 
-import type { BrepHandle, BrepBoundingBox } from '../../brep/engine/types'
+import type {
+  BrepBoundingBox,
+  BrepHandle,
+  BrepPointClassification,
+  BrepVec3,
+} from '../../brep/engine/types'
 import type { BrepEngineApi } from '../../brep/engine/primitives'
 
 /** OCCT `Precision::Confusion()`（mm）。 */
@@ -73,6 +81,10 @@ export function isZeroVolumeCut(kernel: BrepEngineApi, base: BrepHandle, tool: B
     const overlapZ = Math.min(baseBox.zmax, toolBox.zmax) - Math.max(baseBox.zmin, toolBox.zmin)
     if (overlapX <= CONFUSION || overlapY <= CONFUSION || overlapZ <= CONFUSION) return true
 
+    // 正公共体积是真实交叠的充分证据；但公共体积≈0 不能直接判零体积：
+    // OCCT BOPCommon 在共面端面等退化场景可能返回空/近零（如 016
+    // Part__Feature009 的刀体完全在基体内、端面与基体端面共面）。
+    let commonVolumeIsZero = false
     // 探测在副本上做：部分内核（brepkit）的布尔会破坏/消耗操作数，绝不能拿调用方的
     // base/tool 直接探测（否则随后的真实 cut 会拿到被破坏的几何）。
     const baseProbe = kernel.copy(base)
@@ -82,7 +94,7 @@ export function isZeroVolumeCut(kernel: BrepEngineApi, base: BrepHandle, tool: B
       common = kernel.intersect(baseProbe, toolProbe)
       const commonVolume = Math.abs(kernel.getVolume(common))
       const baseVolume = Math.abs(kernel.getVolume(baseProbe))
-      return commonVolume <= VOLUME_REL_TOL * Math.max(1, baseVolume)
+      commonVolumeIsZero = commonVolume <= VOLUME_REL_TOL * Math.max(1, baseVolume)
     } finally {
       for (const h of [common, toolProbe, baseProbe]) {
         if (h === undefined) continue
@@ -93,8 +105,132 @@ export function isZeroVolumeCut(kernel: BrepEngineApi, base: BrepHandle, tool: B
         }
       }
     }
+    if (!commonVolumeIsZero) return false
+
+    // 公共体积判零时再用三态点分类复核（occt-wasm 5.29+ classifyPoint）：
+    // 只要能在两个实体内部同时找到一点（或一方内部含另一方边界上的点），
+    // 就存在真实内部交叠，不是零体积 cut。点分类不受共面布尔退化影响。
+    if (typeof kernel.classifyPoint === 'function') {
+      if (hasInteriorOverlapByClassification(kernel, base, tool)) return false
+    }
+    return true
   } catch {
     // 原语不支持或本次求交失败：不拦截，交回内核正常 cut 流程。
     return false
   }
+}
+
+function isFinitePoint(p: BrepVec3 | undefined): p is BrepVec3 {
+  return (
+    p !== undefined &&
+    Number.isFinite(p.x) &&
+    Number.isFinite(p.y) &&
+    Number.isFinite(p.z) &&
+    Math.abs(p.x) < UNBOUNDED &&
+    Math.abs(p.y) < UNBOUNDED &&
+    Math.abs(p.z) < UNBOUNDED
+  )
+}
+
+function boxCenter(box: BrepBoundingBox): BrepVec3 {
+  return {
+    x: (box.xmin + box.xmax) / 2,
+    y: (box.ymin + box.ymax) / 2,
+    z: (box.zmin + box.zmax) / 2,
+  }
+}
+
+/**
+ * 从实体自身提取稳定候选点（质心、包围盒中心、顶点、边中点、面质心）。
+ * 候选点不要求一定在实体内部：调用方对每个点同时做 base/tool 三态分类，
+ * 只有落在双方内部（或一方内部 + 另一方边界）时才作为交叠证据。
+ */
+function samplePoints(kernel: BrepEngineApi, shape: BrepHandle): BrepVec3[] {
+  const pts: BrepVec3[] = []
+  const push = (p: BrepVec3 | undefined): void => {
+    if (isFinitePoint(p)) pts.push(p)
+  }
+  try {
+    push(kernel.getCenterOfMass(shape))
+  } catch {
+    /* 并非所有形状都可量质心 */
+  }
+  try {
+    push(boxCenter(kernel.getBoundingBox(shape)))
+  } catch {
+    /* ignore */
+  }
+  try {
+    for (const solid of kernel.getSubShapes(shape, 'solid')) {
+      push(kernel.getCenterOfMass(solid))
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
+    for (const vertex of kernel.getSubShapes(shape, 'vertex')) {
+      push(kernel.vertexPosition(vertex))
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
+    for (const edge of kernel.getSubShapes(shape, 'edge')) {
+      try {
+        const range = kernel.curveParameters(edge)
+        push(kernel.curvePointAtParam(edge, (range.first + range.last) / 2))
+      } catch {
+        /* skip this edge */
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
+    for (const face of kernel.getSubShapes(shape, 'face')) {
+      push(kernel.surfaceCenterOfMass(face))
+    }
+  } catch {
+    /* ignore */
+  }
+  return pts
+}
+
+function classifyAt(
+  kernel: BrepEngineApi,
+  shape: BrepHandle,
+  point: BrepVec3,
+): BrepPointClassification {
+  try {
+    const state = String(kernel.classifyPoint!(shape, point, CONFUSION)).toLowerCase()
+    if (state === 'in' || state === 'on' || state === 'out') return state
+  } catch {
+    /* fall through */
+  }
+  return 'unknown'
+}
+
+function statesProveInteriorOverlap(
+  a: BrepPointClassification,
+  b: BrepPointClassification,
+): boolean {
+  return (
+    (a === 'in' && (b === 'in' || b === 'on')) ||
+    (b === 'in' && (a === 'in' || a === 'on'))
+  )
+}
+
+function hasInteriorOverlapByClassification(
+  kernel: BrepEngineApi,
+  base: BrepHandle,
+  tool: BrepHandle,
+): boolean {
+  const candidates = [...samplePoints(kernel, base), ...samplePoints(kernel, tool)]
+  for (const p of candidates) {
+    const a = classifyAt(kernel, base, p)
+    if (a === 'unknown' || a === 'out') continue
+    const b = classifyAt(kernel, tool, p)
+    if (statesProveInteriorOverlap(a, b)) return true
+  }
+  return false
 }

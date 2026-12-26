@@ -54,6 +54,13 @@ export interface BrepVec3 {
 }
 
 /**
+ * 点相对实体内部的分类结果（`BRepClass3d_SolidClassifier` 语义）：
+ * `'in'` 严格在实体内部，`'on'` 在边界容差带内，`'out'` 在外部。
+ * `'unknown'` 由不支持/无法分类的内核返回，调用方不得把它当作 `'out'`。
+ */
+export type BrepPointClassification = 'in' | 'on' | 'out' | 'unknown'
+
+/**
  * 射线（`castRays` 的输入）。`direction` 的长度即射线长度——原生层按有界
  * 线段求交，调用方必须给足覆盖整个支撑体的长度。
  */
