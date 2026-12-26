@@ -6,8 +6,27 @@
 import type { FeatureOrigin } from './types'
 import { failTopo } from './types'
 
-const IDENTIFIER_RE = /^[$_\p{ID_Start}][$\u200C\u200D_\p{ID_Continue}]*$/u
+const IDENTIFIER_HEAD_RE = /^[$_\p{ID_Start}]$/u
+const IDENTIFIER_PART_RE = /^[$_\p{ID_Continue}]$/u
+const ZWNJ = 0x200c
+const ZWJ = 0x200d
 const ORIGIN_KEY_RE = /^[A-Za-z][A-Za-z0-9._:-]{0,127}$/
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+
+function isIdentifierChar(char: string, index: number): boolean {
+  if (index > 0) {
+    const code = char.charCodeAt(0)
+    if (code === ZWNJ || code === ZWJ) return true
+  }
+  return (index === 0 ? IDENTIFIER_HEAD_RE : IDENTIFIER_PART_RE).test(char)
+}
 
 /**
  * Returns true for a valid variable binding identifier (without `var:`).
@@ -15,7 +34,12 @@ const ORIGIN_KEY_RE = /^[A-Za-z][A-Za-z0-9._:-]{0,127}$/
  * @returns whether name is a valid JS identifier.
  */
 export function isValidVariableName(name: unknown): name is string {
-  return typeof name === 'string' && name.length > 0 && IDENTIFIER_RE.test(name)
+  if (typeof name !== 'string' || name.length === 0) return false
+  for (let i = 0; i < name.length; i++) {
+    const char = name[i]
+    if (char === undefined || !isIdentifierChar(char, i)) return false
+  }
+  return true
 }
 
 /**
@@ -27,7 +51,7 @@ export function assertValidOriginKey(origin: unknown): asserts origin is string 
   if (typeof origin !== 'string' || origin.length === 0 || origin.length > 128) {
     failTopo('E_TOPO_ORIGIN_INVALID', `originKey must be a non-empty string of at most 128 characters (got ${JSON.stringify(origin)})`)
   }
-  if (/[\x00-\x1f\x7f]/.test(origin)) {
+  if (hasControlChar(origin)) {
     failTopo('E_TOPO_ORIGIN_INVALID', 'originKey must not contain NUL or control characters')
   }
   if (origin.startsWith('var:') || origin.startsWith('stmt:')) {
