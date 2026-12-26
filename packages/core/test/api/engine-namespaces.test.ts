@@ -77,8 +77,8 @@ describe('engine-unique namespaces', () => {
     expect(occt.releaseAll).toBeUndefined()
     expect(occt.checkpoint).toBeUndefined()
     expect(occt.getRawKernel).toBeUndefined()
-    // occt-wasm 5.28.0: 125 occt-only + 15 exempt + 2 XCAF
-    expect(OCCT_NAMESPACE_METHOD_NAMES.length).toBe(142)
+    // occt-wasm 5.29.0: 126 occt-only + 15 exempt + 2 XCAF
+    expect(OCCT_NAMESPACE_METHOD_NAMES.length).toBe(143)
     expect(OCCT_NAMESPACE_METHOD_NAMES).not.toContain('makeBox')
     expect(OCCT_NAMESPACE_METHOD_NAMES).not.toContain('release')
   })
@@ -99,10 +99,10 @@ describe('engine-unique namespaces', () => {
   })
 
   it('exposes OCCT methods added after the previous engine version (no silent drop)', () => {
-    // occt-wasm 5.28.0 added these; a method missing from the classification
-    // ledger must never disappear from the namespace silently (the generator
-    // refuses to run in that case).
-    for (const name of ['makeHyperbolaArc', 'makeParabolaArc', 'offsetFaces', 'stretch', 'castRays']) {
+    // occt-wasm 5.29.0 added classifyPoint; a method missing from the
+    // classification ledger must never disappear from the namespace silently
+    // (the generator refuses to run in that case).
+    for (const name of ['makeHyperbolaArc', 'makeParabolaArc', 'offsetFaces', 'stretch', 'castRays', 'classifyPoint']) {
       expect(OCCT_NAMESPACE_METHOD_NAMES).toContain(name)
     }
     expect(OCCT_NAMESPACE_METHOD_NAMES).toContain('fillet')

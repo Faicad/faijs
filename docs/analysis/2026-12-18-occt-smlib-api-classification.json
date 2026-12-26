@@ -1,13 +1,13 @@
 {
   "generatedAt": "2026-12-18",
   "source": {
-    "occtWasm": "occt-wasm 5.24.1 dist/index.d.ts",
+    "occtWasm": "occt-wasm 5.29.0 dist/index.d.ts",
     "smlibWasm": "@faicad/smlib-wasm dist/index.d.ts"
   },
-  "note": "初判台账（P0 对拍前）；common/exempt 归属需经过双引擎对拍确认。已对齐 occt-wasm 5.28.0 的 240 个方法。",
+  "note": "初判台账（P0 对拍前）；common/exempt 归属需经过双引擎对拍确认。已对齐 occt-wasm 5.29.0 的 241 个方法。",
   "counts": {
     "common": 90,
-    "occt-only": 125,
+    "occt-only": 126,
     "exempt-candidate": 15,
     "occt-only-opaque": 2,
     "not-exposed": 8
@@ -435,6 +435,10 @@
     },
     {
       "name": "circularPattern",
+      "category": "occt-only"
+    },
+    {
+      "name": "classifyPoint",
       "category": "occt-only"
     },
     {

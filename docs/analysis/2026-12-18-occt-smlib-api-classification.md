@@ -5,8 +5,8 @@
 
 ## 1. 基线（实测）
 
-- **occt-wasm 5.28.0**（`node_modules/occt-wasm/dist/index.d.ts`，与根 `package.json` 声明一致）：`OcctKernel` **唯一方法名 240 个**（重载折叠，`[Symbol.dispose]` 不计）。
-  - 5.24.1 时实测 229 个；5.28.0 新增 12 个：`offsetFaces`、`offsetFacesWithHistory`、`stretch`、`stretchWithHistory`、`stretchFace`、`stretchFaceWithHistory`、`makeHyperbolaArc`、`makeParabolaArc`、`castRays`、`curveKnotSetMultiplicity`、`curveDegreeReduce`、`init`。
+- **occt-wasm 5.29.0**（`node_modules/occt-wasm/dist/index.d.ts`，与根 `package.json` 声明一致）：`OcctKernel` **唯一方法名 241 个**（重载折叠，`[Symbol.dispose]` 不计）。
+  - 5.24.1 时实测 229 个；5.28.0 新增 12 个：`offsetFaces`、`offsetFacesWithHistory`、`stretch`、`stretchWithHistory`、`stretchFace`、`stretchFaceWithHistory`、`makeHyperbolaArc`、`makeParabolaArc`、`castRays`、`curveKnotSetMultiplicity`、`curveDegreeReduce`、`init`；5.29.0 新增 1 个：`classifyPoint`（`BRepClass3d_SolidClassifier` 点相对实体位置判定，归 `occt-only`）。
   - 基线一律以生成器实测为准，不手写；`.d.ts` 里出现未分类方法时 `gen-engine-namespaces.ts` 直接**报错拒绝生成**（防静默丢弃）。
 - **@faicad/smlib-wasm 0.1.0**（`dist/index.d.ts`）：`SmlibKernel` 公开实例方法 **82 个**（含 `create` / `wrap` / `init` 三个生命周期入口）。
 
@@ -28,20 +28,20 @@
 
 ## 3. 统计
 
-### OCCT（240 个唯一方法名，occt-wasm 5.28.0）
+### OCCT（241 个唯一方法名，occt-wasm 5.29.0）
 
 | 类别 | 数量 | 占比 |
 |---|---:|---:|
-| `common`（应只走 `cad`） | 90 | 37.5% |
-| `occt-only`（仅 OCCT 能力） | 125 | 52.1% |
-| `exempt-candidate`（扩展形态豁免候选） | 15 | 6.3% |
+| `common`（应只走 `cad`） | 90 | 37.3% |
+| `occt-only`（仅 OCCT 能力） | 126 | 52.3% |
+| `exempt-candidate`（扩展形态豁免候选） | 15 | 6.2% |
 | `occt-only-opaque`（XCAF） | 2 | 0.8% |
 | `not-exposed`（生命周期/系统） | 8 | 3.3% |
-| **合计** | **240** | **100%** |
+| **合计** | **241** | **100%** |
 
-`occt` 命名空间实际暴露 **142 个**（`occt-only` 125 + `exempt-candidate` 15 + `occt-only-opaque` 2）。
+`occt` 命名空间实际暴露 **143 个**（`occt-only` 126 + `exempt-candidate` 15 + `occt-only-opaque` 2）。
 
-`occt-only` 125 个里包括：24 个 `*WithHistory`（血缘/演化数据机制，smlib 无）、8 个 `*Batch`、4 个视图渲染（`toSVG` / `toMultiviewSVG` / `toPNG` / `toMultiviewPNG`）、BREP 序列化 4 个、多种建模特征与修复/查询工具，以及 5.28 新增的 `offsetFaces*` / `stretch*` / `makeHyperbolaArc` / `makeParabolaArc` / `castRays` / `curveKnotSetMultiplicity` / `curveDegreeReduce`（`cad` 无对应 op，故不属 `common`）。
+`occt-only` 126 个里包括：24 个 `*WithHistory`（血缘/演化数据机制，smlib 无）、8 个 `*Batch`、4 个视图渲染（`toSVG` / `toMultiviewSVG` / `toPNG` / `toMultiviewPNG`）、BREP 序列化 4 个、多种建模特征与修复/查询工具，以及 5.28 新增的 `offsetFaces*` / `stretch*` / `makeHyperbolaArc` / `makeParabolaArc` / `castRays` / `curveKnotSetMultiplicity` / `curveDegreeReduce` 和 5.29 新增的 `classifyPoint`（`cad` 无对应 op，故不属 `common`）。
 
 `not-exposed` 8 个：`release`、`releaseAll`、`checkpoint`、`releaseSince`、`describe`、`[Symbol.dispose]`、`getRawModule`、`getRawKernel`，以及 5.28 的 `init`（wasm 初始化入口，faijs 自己做装载）。
 
@@ -140,9 +140,9 @@ P0 对拍后的处置：若 `cad` op 已能表达该形态 → 降为 `common`�
 
 ## 6. 对架构方案文字的修订点
 
-1. 删除验收标准中的「通过 `occt.<方法名>` 可调用 occt-wasm 全部唯一方法」，改为：**`occt` 命名空间 = `occt-only` 方法 + 已登记的豁免方法（occt-wasm 5.28.0 下为 142 个）；共同能力只在 `cad`；台账外方法不允许存在 —— 生成器遇到未分类方法即报错。**
+1. 删除验收标准中的「通过 `occt.<方法名>` 可调用 occt-wasm 全部唯一方法」，改为：**`occt` 命名空间 = `occt-only` 方法 + 已登记的豁免方法（occt-wasm 5.29.0 下为 143 个）；共同能力只在 `cad`；台账外方法不允许存在 —— 生成器遇到未分类方法即报错。**
 2. §4.2 的分类表增加第四类「豁免（common 能力 + OCCT 扩展形态）」，并写明上面第 2、3、4 条准入与反滥用规则。
-3. 基线数字以生成器实测为准（当前 occt-wasm 5.28.0：240 个唯一方法名、`occt` 命名空间 142 个），不手写、不跨版本复用。
+3. 基线数字以生成器实测为准（当前 occt-wasm 5.29.0：241 个唯一方法名、`occt` 命名空间 143 个），不手写、不跨版本复用。
 ## 7. 已知缺陷（2026-12-18 复算，与本分类表无直接关系，但期间暴露并被同一批测试捕获）
 
 | # | 引擎 | 症状 | 判定 | 处置 |

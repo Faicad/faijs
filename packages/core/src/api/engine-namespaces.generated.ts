@@ -32,6 +32,7 @@ export const OCCT_NAMESPACE_METHODS: readonly EngineMethodSpec[] = [
   { name: 'chamferDistAngleWithHistory', returns: 'none' },
   { name: 'chamferWithHistory', returns: 'none' },
   { name: 'circularPattern', returns: 'shape' },
+  { name: 'classifyPoint', returns: 'none' },
   { name: 'composeTransform', returns: 'none' },
   { name: 'createXCAFDocument', returns: 'none' },
   { name: 'curveData', returns: 'none' },
