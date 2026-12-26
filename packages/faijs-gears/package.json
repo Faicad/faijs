@@ -1,6 +1,6 @@
 {
   "name": "@faicad/faijs-gears",
-  "version": "0.54.3",
+  "version": "0.54.4",
   "type": "module",
   "faijs": {
     "autoLift": true,
