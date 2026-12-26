@@ -3887,6 +3887,31 @@ function classifyDestructure(decl: ASTNode, line: number, vctx: ValueParseCtx): 
   return summary
 }
 
+/** Returns true when an AST subtree references identifier `name` as a value. */
+function astReferencesIdentifier(node: ASTNode | null | undefined, name: string): boolean {
+  if (!node || typeof node !== 'object') return false
+  if (node.type === 'Identifier') return node.name === name
+  if (node.type === 'Literal' || node.type === 'TemplateElement') return false
+  if (node.type === 'MemberExpression') {
+    if (!node.computed && node.object?.type === 'Identifier' && node.object.name === name) return true
+    if (astReferencesIdentifier(node.object, name)) return true
+    return node.computed === true ? astReferencesIdentifier(node.property, name) : false
+  }
+  if (node.type === 'Property') {
+    if (astReferencesIdentifier(node.value, name)) return true
+    return node.computed === true ? astReferencesIdentifier(node.key, name) : false
+  }
+  for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+    if (key === 'start' || key === 'end' || key === 'loc' || key === 'range' || key === 'type') continue
+    if (Array.isArray(value)) {
+      for (const item of value) if (astReferencesIdentifier(item as ASTNode, name)) return true
+    } else if (value && typeof value === 'object' && astReferencesIdentifier(value as ASTNode, name)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** ExpressionStatement 分类（重赋值 / 本机副作用调用 / 成员方法 / 命名空间裸调用）。 */
 function classifyExpression(
   expr: ASTNode,
@@ -3929,6 +3954,13 @@ function classifyExpression(
     let init = expr.right
     if (init?.type === 'AwaitExpression') init = init.argument
     if (init?.type === 'CallExpression' && isOpCallCallee(init, vctx)) {
+      if (!astReferencesIdentifier(init, varName)) {
+        throw new ParseError(
+          `re-assignment of "${varName}" with an op call that does not derive from "${varName}" rebinds its topology origin`,
+          line,
+          'E_ORIGIN_STATIC_REBIND',
+        )
+      }
       const summary = classifyOpCall(init, line, vctx, { output: varName, hasAssignment: true })
       lines.push(summary)
       return

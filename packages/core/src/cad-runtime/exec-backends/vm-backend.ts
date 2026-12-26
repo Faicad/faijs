@@ -7,6 +7,7 @@
  * no-eval backend design); SDF compilation is the other sanctioned site.
  */
 import type { ExecBackend, ExecHost, TransformedUnit } from '../exec-backend'
+import { callWithRootOrigin } from '../../topology/journal/root-origin-call'
 
 /**
  * VM execution backend: compiles the transformed unit text with `new Function`
@@ -19,7 +20,7 @@ export class VmBackend implements ExecBackend {
     const src = `return (async () => {\n${unit.body}\n})()`
     // P25 §3.7 规则 2：第三参数 '__isGeom'（几何值守卫）——裸调用原地写回的
     // 双条件运行时判定（返回值/原值都是几何才写回）。
-    const fn = new Function('__ctx', '__ns', '__isGeom', src)
-    await fn(host.ctx, host.namespaces, host.isGeom)
+    const fn = new Function('__ctx', '__ns', '__isGeom', '__rootCall', src)
+    await fn(host.ctx, host.namespaces, host.isGeom, callWithRootOrigin)
   }
 }

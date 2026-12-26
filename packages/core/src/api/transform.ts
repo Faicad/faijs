@@ -47,6 +47,7 @@ import { scalingAffine, translationAffine } from './pmi/affine'
 import { scaleHint } from './internal/plane-normal-hint'
 import type { BrepHandle } from '../brep/engine/types'
 import { FaijsError, faijsError } from './faijs-error'
+import { attachJournal, propagateIdentityJournal } from './internal/topo-tracking'
 
 /**
  * Validate translate parameters: `offset` must be a vec3.
@@ -229,13 +230,16 @@ function transformBrep(op: string, input: Shape, params: Record<string, unknown>
     }
   }
 
-  return fromBrep(solidToShape(kernel, resultSolid), {
+  const out = fromBrep(solidToShape(kernel, resultSolid), {
     solid: resultSolid,
     // 变换维护拓扑，面 ordinal 不变 → 挂 identity 面演化（供显示/选面，跨引擎一致）。
     faceEvolution: identityEvolution(kernel, resultSolid),
     roleTable,
     ...(planeNormal ? { planeNormal } : {}),
   })
+  const journal = propagateIdentityJournal(kernel, input, out, op)
+  if (journal) attachJournal(out, journal)
+  return out
 }
 
 /**

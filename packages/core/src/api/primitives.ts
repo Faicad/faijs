@@ -18,6 +18,9 @@ import {
 } from '../runtime-state'
 import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep } from '../shape'
+import { buildPrimitiveBirthJournal, attachNoTracking } from './internal/topo-tracking'
+import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { setJournalOfShape } from '../topology/journal/shape-journal'
 import { assignRoles } from '../topology/naming/roles'
 import type { BrepLazyTessDescriptor } from '../brep/deferred-tess'
 import type { Provenance } from '../topology/naming/lineage'
@@ -332,10 +335,19 @@ function primitiveBrep(op: string, params: Record<string, unknown>): Shape {  co
   // 既不承诺方向也不承诺跨内核（方案 2026-10-20 §1 规则三 / I5）。
   const { shape, faceRanges } = brepPrimitiveMesh(kernel, result.solid, op, segments, fallback)
   if (faceRanges) shape.faceRanges = faceRanges
-  return fromBrep(
+  const built = fromBrep(
     shape,
     { solid: result.solid, roleTable: new Map([[asPartName(origin), roles]]) },
   )
+  const supported = op === 'box' || op === 'cylinder' || op === 'cone'
+  const journalOrigin = supported ? resolveOpOrigin(undefined, params.originKey) : undefined
+  if (supported) {
+    const journal = buildPrimitiveBirthJournal(op, kernel, result.solid, journalOrigin, roles)
+    if (journal.noTracking !== true) setJournalOfShape(built, journal)
+  } else {
+    attachNoTracking(built)
+  }
+  return built
 }
 
 /**
@@ -453,9 +465,10 @@ export const box = defineOp({
     from: 'vec3?',
     to: 'vec3?',
     segments: 'number?',
+    originKey: 'string?',
   },
   // Closed option set for static E_ARGS_UNKNOWN_KEY (schema is the declared API).
-  argKeys: ['width', 'depth', 'height', 'pnt', 'from', 'to', 'segments'],
+  argKeys: ['width', 'depth', 'height', 'pnt', 'from', 'to', 'segments', 'originKey'],
   // D11 位置→对象（§4.1/§6.2）：三个标量装箱成 { width, depth, height }，尾参
   // options 经 dual-form-args 的尾参合并（§6.2）并入。
   slotMap: {
@@ -541,7 +554,7 @@ export const cylinder = defineOp({
     assertCylinderParams(normalized)
     return primitiveBrep('cylinder', normalized)
   },
-  schema: { radius: 'number', height: 'number', pnt: 'vec3?', dir: 'vec3?', from: 'vec3?', to: 'vec3?', segments: 'number?' },
+  schema: { radius: 'number', height: 'number', pnt: 'vec3?', dir: 'vec3?', from: 'vec3?', to: 'vec3?', segments: 'number?', originKey: 'string?' },
   // D11（§4.1/§6.2）：`cylinder(5, 40)` 两个标量装箱成 { radius, height }；尾参 options
   // 经 dual-form-args 尾参合并并入。
   slotMap: {
@@ -594,6 +607,7 @@ export const cone = defineOp({
     pnt: 'vec3?',
     dir: 'vec3?',
     segments: 'number?',
+    originKey: 'string?',
   },
   // D11（§4.1/§6.2）: `cone(10, 4, 30)` 三个标量装箱成 { radiusBottom, radiusTop, height }。
   // 尾参 options（{pnt, segments}）经 dual-form-args 尾参合并并入。

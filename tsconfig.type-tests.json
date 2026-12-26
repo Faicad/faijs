@@ -415,6 +415,9 @@
       "@faicad/faijs/api/internal/replica-role-table": [
         "./packages/core/src/api/internal/replica-role-table.ts"
       ],
+      "@faicad/faijs/api/internal/resolve-edge-inputs": [
+        "./packages/core/src/api/internal/resolve-edge-inputs.ts"
+      ],
       "@faicad/faijs/api/internal/result-roles": [
         "./packages/core/src/api/internal/result-roles.ts"
       ],
@@ -447,6 +450,9 @@
       ],
       "@faicad/faijs/api/internal/sweep-strategy": [
         "./packages/core/src/api/internal/sweep-strategy.ts"
+      ],
+      "@faicad/faijs/api/internal/topo-tracking": [
+        "./packages/core/src/api/internal/topo-tracking.ts"
       ],
       "@faicad/faijs/api/internal/zero-volume-cut": [
         "./packages/core/src/api/internal/zero-volume-cut.ts"
@@ -642,6 +648,9 @@
       ],
       "@faicad/faijs/api/topo-resolve": [
         "./packages/core/src/api/topo-resolve.ts"
+      ],
+      "@faicad/faijs/api/topo": [
+        "./packages/core/src/api/topo.ts"
       ],
       "@faicad/faijs/api/transform": [
         "./packages/core/src/api/transform.ts"
@@ -885,6 +894,9 @@
       ],
       "@faicad/faijs/occt-kernel/topologyExt": [
         "./packages/core/src/occt-kernel/topologyExt.ts"
+      ],
+      "@faicad/faijs/topology/journal": [
+        "./packages/core/src/topology/journal/index.ts"
       ],
       "@faicad/faijs/topology/naming": [
         "./packages/core/src/topology/naming/index.ts"

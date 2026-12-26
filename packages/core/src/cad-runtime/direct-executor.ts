@@ -35,6 +35,8 @@ import { traceKeep } from '../op-trace'
 import { setCurrentStmt, setKeepSink, setName, nameOf, takePendingAssemblyTransforms, takePendingAssemblyKinematics, takePendingDetectedUnits, takePendingMultiPartCounts, takePendingImportModels, reportRuntimeNoticeOnce, getMeasuredNames, withExecutionContext, bindNamespacesToExecutionContext, getGlobalExecutionContext, beginHandleScope, endHandleScope, type ExecutionContext, type AssemblyKinematicsPose, type ExecutionAnchor } from '../runtime-state'
 import type { ImportModel } from '../shape/import-model'
 import { getBrepApi } from '../brep/handle-bridge'
+import { clearOriginClaims } from '../topology/journal/origin'
+import { resetRootOriginBindings } from '../topology/journal/origin-context'
 import { runtimeLineage } from '../topology/naming/lineage'
 import { resetPmiRegistry } from '../api/pmi/registry'
 import { ExecutionLimitError } from './execution-limit-error'
@@ -744,6 +746,8 @@ export class DirectExecutor {
     this.inplaceWrites.clear()
     this.writtenKeys.clear()
     this.consumeTracker.reset()
+    clearOriginClaims()
+    resetRootOriginBindings()
   }
 
   /**
@@ -2185,12 +2189,21 @@ export class DirectExecutor {
       if (!isSimpleCallee) {
         throw new ParseError('destructuring is only allowed for <ns>.<op>(...) or local function calls', dLine, 'E_STATEMENT')
       }
-      const call = this.emitCall(init, code, declared, dLine)
+      const call = this.emitCall(init, code, declared, dLine, undefined, Object.fromEntries(keys.map((k, i) => [k, binds[i]!])))
       const writes = binds.map((b) => `__ctx.${b} = ${b}`)
       const pair = keys.map((k, i) => `${k}: ${binds[i]}`).join(', ')
       const body = [`const { ${pair} } = ${call}`, ...writes].join('\n')
       for (const b of binds) declared.add(b)
-      return { lineNo, body, writes: binds, refs: this.collectRefs(init), callee: this.calleeOf(init), endLine: 0 }
+      return {
+        lineNo,
+        body,
+        writes: binds,
+        refs: this.collectRefs(init),
+        callee: this.calleeOf(init),
+        endLine: 0,
+        rootCall: init,
+        rootOriginBindings: Object.fromEntries(keys.map((k, i) => [k, binds[i]!])),
+      }
     }
     if (d?.id?.type !== 'Identifier') {
       throw new ParseError('expected identifier on left side of const declaration', dLine, 'E_STATEMENT')
@@ -2200,9 +2213,18 @@ export class DirectExecutor {
     if (init?.type === 'AwaitExpression') init = init.argument
 
     if (init?.type === 'CallExpression') {
-      const call = this.emitCall(init, code, declared, dLine)
+      const call = this.emitCall(init, code, declared, dLine, undefined, name)
       declared.add(name)
-      return { lineNo, body: `__ctx.${name} = ${call}`, writes: [name], refs: this.collectRefs(init), callee: this.calleeOf(init), endLine: 0 }
+      return {
+        lineNo,
+        body: `__ctx.${name} = ${call}`,
+        writes: [name],
+        refs: this.collectRefs(init),
+        callee: this.calleeOf(init),
+        endLine: 0,
+        rootCall: init,
+        rootOriginBindings: name,
+      }
     }
     if (init) {
       // 参数行（字面量/数组/对象）或派生常量：AST 变换后写入 ctx。
@@ -2244,8 +2266,17 @@ export class DirectExecutor {
       let init = expr.right
       if (init?.type === 'AwaitExpression') init = init.argument
       if (init?.type === 'CallExpression') {
-        const call = this.emitCall(init, code, declared, lineNo)
-        return { lineNo, body: `__ctx.${varName} = ${call}`, writes: [varName], refs: this.collectRefs(init), callee: this.calleeOf(init), endLine: 0 }
+        const call = this.emitCall(init, code, declared, lineNo, undefined, varName)
+        return {
+          lineNo,
+          body: `__ctx.${varName} = ${call}`,
+          writes: [varName],
+          refs: this.collectRefs(init),
+          callee: this.calleeOf(init),
+          endLine: 0,
+          rootCall: init,
+          rootOriginBindings: varName,
+        }
       }
       // 变量→变量重赋值 / 表达式重赋值（`bp = bp2` / `x = a + b`）：合法 JS，
       // 走 AST 变换提升自由标识符写回 ctx（A-15 最后写者语义）。
@@ -2253,19 +2284,28 @@ export class DirectExecutor {
       return { lineNo, body: `__ctx.${varName} = ${rhsText}`, writes: [varName], refs: [], callee: undefined, endLine: 0 }
     }
     if (expr?.type === 'CallExpression') {
-      const call = this.emitCall(expr, code, declared, lineNo)
       // P25 §3.7 规则 2（双语义）：裸调用按返回值区分——只读查询（返回纯数据）
       // 放行不写回；修改类 op（返回几何 且 首位置实参/receiver 是几何变量）写回
       // 第一个 shape 位置实参（或成员 receiver）。静态选出候选写回目标，运行时
       // 双条件守卫兜底（__isGeom(__r) && __isGeom(__ctx.<target>)）——projectView/
       // volume 等返回非几何的调用永不写回。
       const target = this.writebackTarget(expr, declared)
+      const call = this.emitCall(expr, code, declared, lineNo, undefined, target)
       if (target !== undefined) {
         const body =
           `const __r = await ${call}; ` +
           `if (__isGeom(__r) && __isGeom(__ctx.${target})) __ctx.${target} = __r`
         this.inplaceWrites.set(lineNo, target)
-        return { lineNo, body, writes: [target], refs: this.collectRefs(expr), callee: this.calleeOf(expr), endLine: 0 }
+        return {
+          lineNo,
+          body,
+          writes: [target],
+          refs: this.collectRefs(expr),
+          callee: this.calleeOf(expr),
+          endLine: 0,
+          rootCall: expr,
+          rootOriginBindings: target,
+        }
       }
       // 命名空间裸调用 / 成员方法 / 本机函数副作用调用：都 await（无写入）
       return { lineNo, body: `await ${call}`, writes: [], refs: this.collectRefs(expr), callee: this.calleeOf(expr), endLine: 0 }
@@ -2296,7 +2336,14 @@ export class DirectExecutor {
   }
 
   /** 调用发射：<ns>.<fn>(args) / <receiver>.<method>(args) / <localFn>(args) → await 形态。 */
-  private emitCall(callNode: ASTNode, code: string, declared: Set<string>, lineNo: number, locals?: ReadonlySet<string>): string {
+  private emitCall(
+    callNode: ASTNode,
+    code: string,
+    declared: Set<string>,
+    lineNo: number,
+    locals?: ReadonlySet<string>,
+    rootBindings?: string | Readonly<Record<string, string>>,
+  ): string {
     if (callNode?.type !== 'CallExpression') {
       throw new ParseError('expected call expression', lineNo, 'E_STATEMENT')
     }
@@ -2360,6 +2407,16 @@ export class DirectExecutor {
       throw new ParseError('expected <ns>.<op>(...) or local function call', lineNo, 'E_STATEMENT')
     }
     const args = this.emitCallArgs(callNode, code, declared, lineNo, locals)
+    if (rootBindings !== undefined && callee?.type === 'MemberExpression'
+      && callee.object?.type === 'Identifier' && callee.property?.type === 'Identifier') {
+      const objName = callee.object.name
+      if (declared.has(objName) || this.ctxHas(objName)) {
+        return `await __rootCall((__ctx.${objName}).${callee.property.name}, __ctx.${objName}, [${args.join(', ')}], ${JSON.stringify(rootBindings)})`
+      }
+      if (Object.hasOwn(this.namespaces, objName)) {
+        return `await __rootCall(__ns.${objName}.${callee.property.name}, undefined, [${args.join(', ')}], ${JSON.stringify(rootBindings)})`
+      }
+    }
     return `${head}(${args.join(', ')})`
   }
 

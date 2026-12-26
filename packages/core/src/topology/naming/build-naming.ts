@@ -15,6 +15,8 @@ import type { RoleTable, FaceNaming, EdgeNaming, PartNaming, RoleQualifier } fro
 import { geomKeysOf } from './types'
 import { faceRowToHint, edgeRowToHint } from './geom-hint'
 import { roleOfOrdinal } from './roles'
+import type { TopoJournal } from '../journal/types'
+import { topoKeyForOrdinal } from '../journal/naming-events'
 
 /** 面的源行数据（FaceRow 子集，够生成 hint + 反查）。axis 为宿主注入的轴快照（装配轴约束用）。 */
 export interface NamingFaceRow {
@@ -47,6 +49,8 @@ export interface PartNamingInput {
   readonly ordinalToHash?: readonly number[]
   /** 每条边的两邻面序号（1 起；来自 manifest faceEdgeRows/edgeFaceRows）。mesh 无邻接 → undefined。 */
   readonly edgeFaceOrdinals?: ReadonlyArray<readonly [number, number] | null>
+  /** 结构化拓扑账本（提供时命名行附带 topoKey）。 */
+  readonly journal?: TopoJournal
 }
 
 /**
@@ -98,22 +102,26 @@ export function buildPartNaming(input: PartNamingInput): PartNaming {
   const faceNaming: FaceNaming[] = []
   input.faces.forEach((row, i) => {
     const hint = faceRowToHint(row)
+    const topoKey = input.journal ? topoKeyForOrdinal(input.journal, 'face', i) : undefined
+    const withKey = (entry: FaceNaming): FaceNaming => (topoKey !== undefined ? { ...entry, topoKey } : entry)
     if (source === 'brep' && input.roleTable && input.ordinalToHash) {
       const found = findOriginRole(input.roleTable, input.ordinalToHash, i + 1)
       if (found) {
-        faceNaming.push({ origin: found.origin, role: found.role, hint })
+        faceNaming.push(withKey({ origin: found.origin, role: found.role, hint }))
         return
       }
       // BREP 链上未追踪的面：显式无身份（G6——不再伪造 role=''）
-      faceNaming.push({ origin: null, role: null, hint })
+      faceNaming.push(withKey({ origin: null, role: null, hint }))
       return
     }
     // primitive / mesh：拓扑身份是 BREP 专有能力（§3/D6）——只填 hint，origin/role 显式 null
-    faceNaming.push({ origin: null, role: null, hint })
+    faceNaming.push(withKey({ origin: null, role: null, hint }))
   })
 
   const edgeNaming: EdgeNaming[] = input.edges.map((row, i) => {
     const hint = edgeRowToHint(row)
+    const topoKey = input.journal ? topoKeyForOrdinal(input.journal, 'edge', i) : undefined
+    const withKey = (entry: EdgeNaming): EdgeNaming => (topoKey !== undefined ? { ...entry, topoKey } : entry)
     const pair = input.edgeFaceOrdinals?.[i]
     if (pair && input.roleTable && input.ordinalToHash) {
       const a = findOriginRole(input.roleTable, input.ordinalToHash, pair[0])
@@ -121,10 +129,10 @@ export function buildPartNaming(input: PartNamingInput): PartNaming {
       if (a && b) {
         const qa: RoleQualifier = { origin: a.origin, role: a.role }
         const qb: RoleQualifier = { origin: b.origin, role: b.role }
-        return { faces: [qa, qb], hint }
+        return withKey({ faces: [qa, qb], hint })
       }
     }
-    return { faces: null, hint }
+    return withKey({ faces: null, hint })
   })
 
   return { source, faceNaming, edgeNaming }

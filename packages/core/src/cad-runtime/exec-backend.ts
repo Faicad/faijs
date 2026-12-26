@@ -41,6 +41,10 @@ export interface TransformedUnit {
   node?: ASTNode
   /** keep directive metadata for read-only op trace (`a.keep()` / `a.keepHidden()` / `a.hide()`) */
   keepDirective?: { verb: 'keep' | 'keepHidden' | 'hide'; target: string }
+  /** Root RHS bindings for persistent topology origin (interpreter backend). */
+  rootOriginBindings?: string | readonly string[] | Readonly<Record<string, string>>
+  /** Root RHS call node (interpreter backend only; never nested argument calls). */
+  rootCall?: ASTNode
 }
 
 /** 结构化命名空间视图（DirectExecutor `Namespaces` 的宽松投影，避免模块环）。 */

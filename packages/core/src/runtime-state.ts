@@ -19,6 +19,7 @@ import type { PartName, StmtId } from './identity'
 import type { ImportModel } from './shape/import-model'
 import type { Vec3 } from './shape/types'
 import type { OpTraceSession } from './op-trace'
+import type { TopoJournal } from './topology/journal/types'
 
 /**
  * Lightweight execution anchor — carries only the fields consumed by
@@ -292,6 +293,8 @@ export interface FaijsRuntimeState {
   lineage?: unknown
   /** Per-execution PMI registry state (api/pmi/registry). */
   pmiState?: unknown
+  /** One-shot root RHS variable bindings installed by the interpreter backend. */
+  currentRootOrigin?: string | readonly string[] | Readonly<Record<string, string>>
 }
 
 /**
@@ -495,7 +498,9 @@ export function getActiveExecutionContext(): ExecutionContext | undefined {
 // （对齐「调用方负责句柄生命周期」brep-ops.ts 与 meshesToStep 的 finally 模式）。
 // 全局计数与 DirectExecutor.userFunctionDepth 同步（单 runtime 场景，与 setCurrentStmt 同构）。
 
-/** 进入函数 BREP 域（DirectExecutor 执行 local 语句 fn 之前调用）。 */
+/**
+ *  进入函数 BREP 域（DirectExecutor 执行 local 语句 fn 之前调用）。
+ */
 export function enterFunctionBrep(): void {
   const st = getRuntimeState()
   const depth = st.functionBrepDepth ?? 0
@@ -503,7 +508,9 @@ export function enterFunctionBrep(): void {
   st.functionBrepDepth = depth + 1
 }
 
-/** 退出函数 BREP 域（fn 结束后调用）。 */
+/**
+ *  退出函数 BREP 域（fn 结束后调用）。
+ */
 export function exitFunctionBrep(): void {
   const st = getRuntimeState()
   st.functionBrepDepth = Math.max(0, (st.functionBrepDepth ?? 0) - 1)
@@ -581,6 +588,8 @@ export interface ShapeSlot {
    * kernel must not release the `solid` handle.
    */
   nativeRef?: NativeRef
+  /** Process-local immutable topology identity journal (P1). */
+  topoJournal?: TopoJournal
 }
 
 // ── Native handle lifetime (GC-driven) ──
@@ -649,7 +658,9 @@ export function adoptNativeHandle(handle: unknown): NativeRef | undefined {
   return lifetime.adopt(handle, st.backends?.kernel.brep)
 }
 
-/** Opens a statement-scoped handle allocation set (direct executor unit boundary). */
+/**
+ *  Opens a statement-scoped handle allocation set (direct executor unit boundary).
+ */
 export function beginHandleScope(): void {
   const st = getRuntimeState()
   ;(st.handleScopes ??= []).push(new Set<unknown>())
@@ -1089,7 +1100,9 @@ export function recordMeasuredNames(names: Iterable<string>): void {
   }
 }
 
-/** 清空本轮执行的量测名登记（runtime.execute 开始/结束时调用）。 */
+/**
+ *  清空本轮执行的量测名登记（runtime.execute 开始/结束时调用）。
+ */
 export function clearMeasuredNames(): void {
   getRuntimeState().measuredNames = new Set<string>()
 }
@@ -1275,8 +1288,39 @@ export function setCurrentStmt(stmt: ExecutionAnchor | undefined): void {
   // 使下一条语句（或同 id 复跑）重新获得注册资格；同一条语句内 TS 库函数
   // （如 cq-compat Workplane op）连续调用多个 defineOp 时共享锚点，标记保持
   // 生效，嵌套调用正确跳过注册（见 define-op 的 isOuter 判定）。
-  if (s.currentStmt?.id !== stmt?.id) s.registeredStmtId = undefined
+  if (s.currentStmt?.id !== stmt?.id) {
+    s.registeredStmtId = undefined
+    s.currentRootOrigin = undefined
+  }
   s.currentStmt = stmt
+}
+
+/**
+ *  Installs a one-shot root RHS binding for the interpreter call boundary.
+ * @param bindings - bindings value.
+ */
+export function setCurrentRootOrigin(
+  bindings: string | readonly string[] | Readonly<Record<string, string>> | undefined,
+): void {
+  getRuntimeState().currentRootOrigin = bindings
+}
+
+/**
+ *  Takes and clears the one-shot root RHS binding.
+ * @returns | string
+  | readonly string[]
+  | Readonly<Record<string, string>>
+  | undefined
+ */
+export function takeCurrentRootOrigin():
+  | string
+  | readonly string[]
+  | Readonly<Record<string, string>>
+  | undefined {
+  const st = getRuntimeState()
+  const b = st.currentRootOrigin
+  st.currentRootOrigin = undefined
+  return b
 }
 
 /**

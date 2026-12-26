@@ -45,6 +45,9 @@ import type { BrepEngineApi } from '../brep/engine/primitives'
 import type { FaceTopoRef } from '../topology/naming'
 import { assertNonZeroSolidCount } from './internal/contour-closure'
 import { FaijsError, faijsError } from './faijs-error'
+import { buildExtrudeBirthJournal } from './internal/topo-tracking'
+import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { setJournalOfShape } from '../topology/journal/shape-journal'
 
 /**
 
@@ -741,14 +744,30 @@ function extrudeRangeKernel(
   return kernel.extrude(face, normal.x * forward, normal.y * forward, normal.z * forward)
 }
 
+function attachExtrudeJournal(
+  kernel: BrepEngineApi,
+  shape: Shape,
+  solid: BrepHandle,
+  normal: Vec3C,
+  originKey: unknown,
+): void {
+  const origin = resolveOpOrigin(undefined, originKey)
+  if (origin === undefined) return
+  const roles = extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)
+  const journal = buildExtrudeBirthJournal(kernel, solid, origin, roles, 'extrude')
+  if (journal.noTracking !== true) setJournalOfShape(shape, journal)
+}
+
 /** Wrap a BREP solid handle with the construct role table for downstream naming. */
-function wrapExtrudedSolid(kernel: BrepEngineApi, solid: BrepHandle, normal: Vec3C): Shape {
+function wrapExtrudedSolid(kernel: BrepEngineApi, solid: BrepHandle, normal: Vec3C, originKey?: unknown): Shape {
   assertNonZeroSolidCount(kernel, 'extrude', solid, { stage: 'extrude-result' })
   const origin = String(getCurrentStmt()?.id ?? '')
-  return fromBrep(solidToShape(kernel, solid), {
+  const out = fromBrep(solidToShape(kernel, solid), {
     solid,
     roleTable: new Map([[origin, extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]]),
   })
+  attachExtrudeJournal(kernel, out, solid, normal, originKey)
+  return out
 }
 
 /** Emit the opt-in I_EXTRUDE_FRAME diagnostic. */
@@ -815,6 +834,9 @@ export const extrude = defineOp({
     }
     const o = normalizeExtrudeOptions(params)
     assertExtrudeOptions(o)
+    const explicitOriginKey = params && typeof params === 'object' && !Array.isArray(params)
+      ? (params as Record<string, unknown>).originKey
+      : undefined
     // A2: 拉伸方向同时是链根建表的候选轴（extrudeConstructRoles 的 hintAxis），
     // 两条路径（定长 / up-to）都要用，故提到分支之前。
     // 【缺省方向改造】缺省（未给 normal）改为面法向；显式 normal / 向量形态不变。
@@ -862,10 +884,12 @@ export const extrude = defineOp({
       // fillet/chamfer 的 edgeRef 报 nameless shape）。upTo 路径不经过投影/
       // adoptOut，fromBrep 只在此走一次，roleTable 直挂 + solid 句柄登记。
       const origin = String(getCurrentStmt()?.id ?? '')
-      return fromBrep(solidToShape(kernel, solid), {
+      const upToShape = fromBrep(solidToShape(kernel, solid), {
         solid,
         roleTable: new Map([[origin, extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]]),
       })
+      attachExtrudeJournal(kernel, upToShape, solid, normal, explicitOriginKey)
+      return upToShape
     }
 
     // 长度形态的双向到面（backwardUpTo without upTo）：正向定长 + 负向到面。
@@ -875,10 +899,12 @@ export const extrude = defineOp({
       if (inputSolid === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
       const solid = extrudeBidirectionalUpTo(kernel, inputSolid, o, normal)
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
-      return fromBrep(solidToShape(kernel, solid), {
+      const backUpToShape = fromBrep(solidToShape(kernel, solid), {
         solid,
         roleTable: new Map([[String(getCurrentStmt()?.id ?? ''), extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]]),
       })
+      attachExtrudeJournal(kernel, backUpToShape, solid, normal, explicitOriginKey)
+      return backUpToShape
     }
 
     // ── both: 关于草图面对称拉伸（length 为总长，两侧各 length/2）──
@@ -897,7 +923,7 @@ export const extrude = defineOp({
         (inBb.min[0] + inBb.max[0]) / 2, (inBb.min[1] + inBb.max[1]) / 2, (inBb.min[2] + inBb.max[2]) / 2,
       ])
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
-      return wrapExtrudedSolid(kernel, solid, normal)
+      return wrapExtrudedSolid(kernel, solid, normal, explicitOriginKey)
     }
 
     // 长度形态：委托生成投影（生成投影自带 Result 翻转 / adopt 收养）
@@ -938,9 +964,11 @@ export const extrude = defineOp({
       // 实体语句」时跳过登记，下游 fillet/chamfer 的 edgeRef 报 nameless shape）。
       if (kernel && solid !== undefined) {
         const origin = String(getCurrentStmt()?.id ?? '')
-        const table = new Map([[origin, extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]])
+        const roles = extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)
+        const table = new Map([[origin, roles]])
         const part = getCurrentStmt()?.outputs?.[0]
         runtimeLineage.recordOutput(origin as never, table, solid as never, part as never)
+        attachExtrudeJournal(kernel, result, solid, normal, explicitOriginKey)
       }
       return result
     }
@@ -953,7 +981,7 @@ export const extrude = defineOp({
       if (faceHandle === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] bidirectional path: input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
       const solid = extrudeRangeKernel(kernel, faceHandle, normal, forwardLen, backwardLen)
       if (o.combine === 'cut') return cutFromBase(kernel, solid, o.baseFeature!)
-      result = wrapExtrudedSolid(kernel, solid, normal)
+      result = wrapExtrudedSolid(kernel, solid, normal, explicitOriginKey)
     } else {
       const v: Vec3 = [normal.x * forwardLen, normal.y * forwardLen, normal.z * forwardLen]
       const kernel = getBrepApi()
@@ -986,6 +1014,7 @@ export const extrude = defineOp({
           roleTable: new Map([[origin, extrudeConstructRoles(kernel, solid, normal.toArray() as Vec3)]]),
           evolutionSource: { hash: decoded.hash, edges: decoded.edges, caps: decoded.caps },
         })
+        attachExtrudeJournal(kernel, result, solid, normal, explicitOriginKey)
       } else if (engineId === 'brepkit') {
         if (profileHandle === undefined) throw new FaijsError('E_EXTRUDE_NO_BREP', '[api/extrude] brepkit path: input is not BREP', { hint: 'extrude 需要 BREP 面/轮廓；请传草图、wire/face 或由 BREP 内核生成的形状，不要传纯网格形状。' })
         const solid = kernel.extrude(profileHandle, v[0]!, v[1]!, v[2]!)

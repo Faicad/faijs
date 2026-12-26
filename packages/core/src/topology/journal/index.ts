@@ -1,0 +1,37 @@
+/**
+ * Public topology journal exports.
+ */
+export type {
+  FeatureOrigin,
+  Role,
+  TopoKey,
+  TopoRef,
+  TopoKeyKind,
+  ExportedTopoKey,
+  TrackedEntity,
+  TopoJournal,
+} from './types'
+export {
+  normalizeRole,
+  sameRole,
+  mapRoleOrigin,
+  namedRole,
+  indexedRole,
+  instanceRole,
+  adjacentRole,
+  xsectRole,
+  filletFaceRole,
+  filletRimRole,
+  incidentRole,
+  encodeRole,
+  decodeRole,
+  exportTopoKey,
+  importTopoKey,
+} from './role'
+export {
+  renameOriginInRefs,
+  renameOriginInSource,
+  renameOriginInExportedRefs,
+} from './origin'
+export { hasRoleSupport } from './support-table'
+export { topo } from './topo'

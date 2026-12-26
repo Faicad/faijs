@@ -31,7 +31,14 @@ import {
   setName,
   getActiveExecutionContext,
   withExecutionContext,
+  takeCurrentRootOrigin,
 } from './runtime-state'
+import {
+  popRootOriginBindings,
+  pushRootOriginBindings,
+  readRootOriginMarker,
+  validateExplicitOriginKey,
+} from './topology/journal/origin-context'
 import { asPartName, asStmtId, type PartName, type StmtId } from './identity'
 import { isShape, fromBrep, getSlot, type CompoundShape } from './shape'
 import { isMeshShape } from './shape/types'
@@ -40,6 +47,9 @@ import { fromHandle, meshHandle, isOcctHandle } from './brep/handle-bridge'
 import { positionalToObject, type SlotMap } from './api/internal/dual-form-args'
 import { findNonFinite } from './api/internal/finite-guard'
 import { toOpFailure, unwrapResult, OpError, type ResultLike } from './api/internal/result-unwrap'
+import { getBrepApi } from './brep/handle-bridge'
+import { attachJournal, propagateIdentityJournal } from './api/internal/topo-tracking'
+import { journalOfShape } from './topology/journal/shape-journal'
 import { getShapeKind, isVolumetric } from './shape-kind'
 import type { Shape } from './shape/types'
 import type { BrepHandle } from './brep/engine/types'
@@ -51,6 +61,30 @@ import { flushPendingPmi, registerPmiParents, registerPmiTransform } from './api
 import type { PmiAffine } from './api/pmi/affine'
 import { cadKernelOf } from './api/cad-kernel-map'
 import { traceEnterOp, traceSettleOp, opPublicNameOf } from './op-trace'
+
+const AUTO_INHERIT_TOPOLOGY_OPS = new Set([
+  'translate', 'rotate', 'scale', 'alignTo', 'locate', 'place', 'copy', 'clone', 'mirror',
+])
+
+function autoPropagateInheritedJournal(opName: string | undefined, inputs: readonly Shape[], out: unknown): void {
+  if (!opName || !AUTO_INHERIT_TOPOLOGY_OPS.has(opName)) return
+  if (inputs.length !== 1) return
+  const input = inputs[0]!
+  const output = Array.isArray(out) ? out[0] : out
+  if (!output || typeof output !== 'object' || Array.isArray(output)) return
+  // Multi-output ops return a record; handled by the op implementation itself.
+  if (output instanceof Map) return
+  if (!('positions' in (output as Record<string, unknown>))) return
+  if (journalOfShape(output as object) !== undefined) return
+  const kernel = getBrepApi()
+  if (!kernel) return
+  try {
+    const journal = propagateIdentityJournal(kernel, input, output as Shape, opName)
+    if (journal) attachJournal(output as Shape, journal)
+  } catch {
+    // Never break geometry execution from optional journal propagation.
+  }
+}
 
 /** Raw mesh data (structurally identical to Shape; mesh impls return it). */
 /**
@@ -593,6 +627,11 @@ export function defineOp<A extends unknown[]>(
     }
   }
 
+  if (meta.argKeys) {
+    const keys = meta.argKeys as string[]
+    if (!keys.includes('originKey')) keys.push('originKey')
+  }
+
   // Async wrapper: implementations may be sync or async (api mesh paths are
   // often async, e.g. drill/engrave/boolean). The compiled .faijs product always
   // awaits the call, so returning a Promise is transparent.
@@ -600,18 +639,40 @@ export function defineOp<A extends unknown[]>(
     const capturedCtx = getActiveExecutionContext()
     const runCtx = <T>(fn: () => T): T => (capturedCtx ? withExecutionContext(capturedCtx, fn) : fn())
     const st = getRuntimeState()
+    // Root RHS origin: VM rewrite appends a marker object after argument
+    // evaluation (never visible to nested arg calls); the interpreter installs
+    // one-shot bindings at its root call boundary.
+    let rawArgs = args as unknown[]
+    const lastRaw = rawArgs[rawArgs.length - 1]
+    const marker = readRootOriginMarker(lastRaw)
+    if (marker !== undefined) rawArgs = rawArgs.slice(0, -1)
+    const rootOriginBindings = marker ?? takeCurrentRootOrigin()
+    for (const rawArg of rawArgs) {
+      if (rawArg && typeof rawArg === 'object' && !Array.isArray(rawArg) && 'originKey' in rawArg) {
+        validateExplicitOriginKey((rawArg as Record<string, unknown>).originKey)
+      }
+    }
     // D11 (§4.2): faijs-native ops declare an object-form implementation, so a
     // positional call is boxed into the object form here — before
     // dispatch, so geometry inputs are collected from the normalized arg list.
     const callArgs = (
-      meta.slotMap ? positionalToObject(args as unknown[], meta.slotMap, opLabel(meta)) : args
+      meta.slotMap ? positionalToObject(rawArgs as unknown[], meta.slotMap, opLabel(meta)) : rawArgs
     ) as A
+    for (const callArg of callArgs as unknown[]) {
+      if (callArg && typeof callArg === 'object' && !Array.isArray(callArg) && 'originKey' in callArg) {
+        validateExplicitOriginKey((callArg as Record<string, unknown>).originKey)
+      }
+    }
     // Read-only op trace (M1, op-trace.ts): undefined when no trace is active.
     const traceFrame = traceEnterOp(opPublicNameOf(wrapped) ?? opLabel(meta), callArgs as unknown[])
     const opDepth = st.opDepth ?? 0
     st.opDepth = opDepth + 1
+    pushRootOriginBindings(rootOriginBindings)
     let settled = false
-    const cleanup = (): void => { st.opDepth = Math.max(0, (st.opDepth ?? 0) - 1) }
+    const cleanup = (): void => {
+      st.opDepth = Math.max(0, (st.opDepth ?? 0) - 1)
+      popRootOriginBindings()
+    }
     const settle = (out: unknown): void => {
       if (settled) return
       settled = true
@@ -787,6 +848,7 @@ export function defineOp<A extends unknown[]>(
 
     const proceed = (r: unknown): Shape | Record<string, Shape> | Promise<Shape | Record<string, Shape>> => {
       const out = meta.outputs ? wrapByKeys(r, meta.outputs, wrapBrepOne) : wrapBrepOne(r)
+      autoPropagateInheritedJournal(meta.name, inputs, out)
       inheritInputAppearance(out, inputs)
       inheritInputMeta(out, inputs)
       if (anchor == null) inheritInputPmiWhenAnonymous(out, inputs)

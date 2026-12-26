@@ -1225,3 +1225,13 @@ cad.exportStep(shape: Shape | CompoundShape, options?: {
 - 轮廓 `segments` 数组可用纯表达式 `.map(...)` 或顶层纯数据函数生成；块体箭头与箭头内 `cad.*` 调用会被拒绝。`cad.segLine(...)` 与 `cad.slotSegments(x1, y1, x2, y2, r)` 返回普通、不参与消费的段数据（后者为逆时针闭合的四段腰形轮廓：两条切线 + 两个 `threePointArc` 端半圆）。弧段选型速查：已知圆心+半径+起止角 → `centerAngleArc`；圆心+有符号扫角 → `centerSweepArc`；两端点+圆心+方向 → `centerStartEndArc` 配 `ccw`/`direction`；两端点+半径+侧别 → `radiusArc`；三点 → `threePointArc`。
 - `measurementRoster` 保持 `W=` 字段位置不变，但含义回归闭合水密（每条非退化边恰被两个面引用），并在其后追加 `/BV=ok|no` 表示 `BRepCheck` 完整有效性；`W=ok` 且 `BV=no` 时附带一行可读说明。布尔工具 compound 会拆包为独立实体工具（含非实体成员时给出清晰工具错误），内联嵌套 op 获得确定性匿名血缘名，`cone(r, r, h)` 归一为圆柱，`cone(0, 0, h)` 抛 `E_PRIMITIVE_DEGENERATE`。
 - CLI `check` 的 `callees` 输出取自完整调用列表（含嵌套 `profile`/`extrude`），并对「`extrude` 后紧跟居中 `alignTo`」给出非阻断 `hints`（建议 `both: true`）。CLI `run` 默认把隐式隐藏 2D 提示折叠为一行 `info:`，`--verbose` 才展开；`W_BOOLEAN_MULTI_SOLID` 消息为纯英文 ASCII 且不重复 `boolean` op 标签。
+
+## 21. 拓扑账本与结构化角色
+
+`Shape` 快照可挂载内部 `TopoJournal` 账本。运行时拓扑键是结构化对象 `{ kind: 'face' | 'edge' | 'vertex', origin, role: Role }`，`TopoRef` 是 `TopoKey` 的别名。`Role` 仅限 `named`、`indexed`、`instance`、`adjacent`、`xsect`、`incident`、`fillet-face`、`fillet-rim` 八种；`roleIndexKey`、`normalizeRole` 与具名构造器位于 `@faicad/faijs/topology/journal`。运行时接口（`cad.topo`、`resolveTopoKey`、`fillet.edges`）只接受结构化 `Role` 对象，字符串 role 抛 `E_TOPO_ROLE_INVALID`。外部 JSON 使用扁平结构 `ExportedTopoKey`（`{ kind, origin, role: string }`），必须经 `encodeRole` / `decodeRole` / `exportTopoKey` / `importTopoKey` 边界转换。
+
+- 变量 origin 为 `var:<标识符>`；显式 `originKey` 必须以 ASCII 字母开头、含冒号、字符集为 `[A-Za-z0-9._:-]`、长度不超过 128。`stmt:` 与裸 `sN` 旧 origin 分别抛 `E_TOPO_ORIGIN_INVALID` / `E_TOPO_ORIGIN_LEGACY`。
+- 匿名或未接入追踪的形状为 `no-tracking`，对其解析抛 `E_TOPO_NO_ROLE_TABLE`（message 含 `no-tracking`）。无关出生谱系复用同一 `originKey` 抛 `E_TOPO_ORIGIN_REBIND`。
+- `TopoErrorCode` 新增 `E_TOPO_UNKNOWN_KIND`、`E_TOPO_ORIGIN_LEGACY`、`E_TOPO_ORIGIN_REBIND`、`E_TOPO_ORIGIN_INVALID`、`E_TOPO_ROLE_INVALID`；静态诊断新增 `E_ORIGIN_MULTI_BIND`、`E_ORIGIN_STATIC_REBIND`。
+- `renameOriginInSource` 基于 AST 作用域重命名变量绑定；`renameOriginInRefs` 与 `renameOriginInExportedRefs` 改写运行时与导出引用列表（含嵌套 Role 中的 origin）。
+- 视图桥为内部模块（`topology/journal/view-bridge.ts`）：`topoKeyToReferenceId` 与 `referenceIdToTopoKey` 校验发放时的 Shape 快照令牌，重算后的新 Shape 使用旧 `ReferenceId` 返回 `undefined`。`cad.evolution` 继续作为公开演化入口，`cad.history` 仅保留为运行时别名。

@@ -13,6 +13,7 @@
 import type { ASTNode } from '../exec-backend'
 import { InterpEnv, type InterpState } from './env'
 import { InterpClosure } from './closure'
+import { callWithRootOrigin } from '../../topology/journal/root-origin-call'
 
 function unsupported(node: ASTNode): never {
   throw new Error(`E_UNSUPPORTED_SYNTAX: expression ${node?.type} is not supported by the interpreter backend`)
@@ -249,6 +250,14 @@ async function evalCall(node: ASTNode, env: InterpEnv, state: InterpState): Prom
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
     if (a instanceof InterpClosure) args[i] = a.toSyncFunction(state)
+  }
+  if (
+    state.rootCallNode === node &&
+    state.rootOriginBindings !== undefined &&
+    !(fn instanceof InterpClosure)
+  ) {
+    const mark = state.rootOriginBindings
+    return await (callWithRootOrigin(fn as (...a: unknown[]) => unknown, thisArg, args, mark) as Promise<unknown>)
   }
   return await (fn as (...a: unknown[]) => unknown).apply(thisArg, args)
 }

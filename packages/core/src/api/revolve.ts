@@ -28,6 +28,9 @@ import type { BrepHandle } from '../brep/engine/types'
 import { assertNotZeroThickness } from './internal/sweep-guard'
 import { assertNonZeroSolidCount } from './internal/contour-closure'
 import { FaijsError, faijsError } from './faijs-error'
+import { buildRevolveBirthJournal } from './internal/topo-tracking'
+import { resolveOpOrigin } from '../topology/journal/origin-context'
+import { setJournalOfShape } from '../topology/journal/shape-journal'
 
 /**
  * revolve 的 construct 词汇表：`bottom` / `top`（旋转轴两端的平面端面）+ `wall:<i>`。
@@ -221,6 +224,11 @@ export const revolve = defineOp({
     // adoptEntity 时登记的空表（探针实测），下游仍报 no role lineage。
     const part = getCurrentStmt()?.outputs?.[0]
     runtimeLineage.recordOutput(origin as never, table, revolved, part as never)
+    const topoOrigin = resolveOpOrigin(undefined, (options as { originKey?: unknown } | undefined)?.originKey)
+    if (topoOrigin !== undefined) {
+      const journal = buildRevolveBirthJournal(kernel, revolved, topoOrigin, table.values().next().value as ReadonlyMap<string, unknown>)
+      if (journal.noTracking !== true) setJournalOfShape(s, journal)
+    }
     return s
   },
   naming: {

@@ -68,6 +68,10 @@ export type ParseErrorCode =
   | 'E_PROFILE_SEG_UNKNOWN_KIND'
   /** Static all-line contour self-intersection / overlap (check parity with runtime). */
   | 'E_PROFILE_SELF_INTERSECT'
+  /** Origin constraint S2: multiple persistent shape binding points with the same name in one lexical namespace. */
+  | 'E_ORIGIN_MULTI_BIND'
+  /** Origin constraint S3: reassignment with an op call that does not derive from the same variable. */
+  | 'E_ORIGIN_STATIC_REBIND'
 
 /**
  * An error raised while parsing faijs source, carrying the offending line

@@ -237,6 +237,11 @@ export type TopoErrorCode =
   | 'E_TOPO_NO_ROLE_TABLE'
   | 'E_TOPO_ROLE_MISSING'
   | 'E_TOPO_LINEAGE_LOST'
+  | 'E_TOPO_UNKNOWN_KIND'
+  | 'E_TOPO_ORIGIN_LEGACY'
+  | 'E_TOPO_ORIGIN_REBIND'
+  | 'E_TOPO_ORIGIN_INVALID'
+  | 'E_TOPO_ROLE_INVALID'
   /**
    * 选到了**不可指认的边**：接缝边 / 退化边（邻面不足两面）。
    *
@@ -282,6 +287,8 @@ export interface FaceNaming {
   readonly origin: StmtId | null
   readonly role: string | null
   readonly hint: FaceHint
+  /** Durable runtime topology key, when a structured journal row exists. */
+  readonly topoKey?: import('../journal/types').TopoKey | null
 }
 
 /**
@@ -291,6 +298,8 @@ export interface FaceNaming {
 export interface EdgeNaming {
   readonly faces: readonly [RoleQualifier, RoleQualifier] | null
   readonly hint: EdgeHint
+  /** Durable runtime topology key, when a structured journal row exists. */
+  readonly topoKey?: import('../journal/types').TopoKey | null
 }
 
 /** 每个 part 的命名数据（ExecutionResult.naming 的 value）。 */

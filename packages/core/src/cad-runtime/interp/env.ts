@@ -46,6 +46,10 @@ export interface InterpState {
   evalExpr: (node: ASTNode, env: InterpEnv) => Promise<unknown>
   /** statement-list executor (wired by the backend) */
   execBody: (body: ASTNode[], env: InterpEnv) => Promise<unknown>
+  /** Root RHS call node for the current unit (origin context boundary). */
+  rootCallNode?: ASTNode
+  /** Root RHS variable bindings for the current unit. */
+  rootOriginBindings?: string | readonly string[] | Readonly<Record<string, string>>
 }
 
 /**

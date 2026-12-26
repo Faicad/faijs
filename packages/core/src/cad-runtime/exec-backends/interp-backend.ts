@@ -46,6 +46,8 @@ export class InterpBackend implements ExecBackend {
       maxDepth: MAX_CLOSURE_DEPTH,
       evalExpr: (n: ASTNode, env: InterpEnv) => evalExpr(n, env, state),
       execBody: (body: ASTNode[], env: InterpEnv) => execBody(body, env, state),
+      rootCallNode: unit.rootCall,
+      rootOriginBindings: unit.rootOriginBindings,
     }
     const env = new InterpEnv('root', host.ctx, host.namespaces)
 

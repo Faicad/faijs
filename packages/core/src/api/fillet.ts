@@ -26,14 +26,23 @@ import { getCurrentStmt, nameOf, setName } from '../runtime-state'
 import { fromBrep, brepOf, inputRoleTable, isShape, resolveCompoundMember, replaceCompoundMember } from '../shape'
 import { defineOp } from '../sdk'
 import type { BrepHandle } from '../brep/engine/types'
-import type { EdgeTopoRef, ResolutionContext } from '../topology/naming'
-import { resolveTopoRef, TopoRefError } from '../topology/naming'
+import type { ResolutionContext } from '../topology/naming'
 import type { Provenance } from '../topology/naming/lineage'
 import { buildEdgeResolutionContext } from './topo-resolve'
-import { resolveEdgeSelection } from './cadquery-selectors/edge'
-import { isSelection, selectionHandles, SelectionEmptyError } from './selection'
+import { isSelection } from './selection'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
 import { faijsError } from './faijs-error'
+import { resolveEdgeInputsToHandles, topoKeyEdgeEntries } from './internal/resolve-edge-inputs'
+import {
+  attachJournal,
+  computeFilletRimRoles,
+  generatedFaceOrdinals,
+  generatedFilletRoles,
+  historyFromFaceEvolution,
+  propagateTrackedJournal,
+} from './internal/topo-tracking'
+import { journalOfShape } from '../topology/journal/shape-journal'
+import { resolveOpOrigin } from '../topology/journal/origin-context'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
 
@@ -98,25 +107,16 @@ export function assertFilletParams(
     if (!e || typeof e !== 'object' || (e as { kind?: unknown }).kind !== 'edge') {
       throw faijsError('E_FILLET_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge" or an Edge Shape', { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串、Edge Shape 或 "all"；检查边 ordinal 是否从 1 开始。' })
     }
-    const faces = (e as { faces?: unknown }).faces
-    if (!Array.isArray(faces) || faces.length !== 2) {
-      throw faijsError('E_FILLET_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair', { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 是否从 1 开始。' })
-    }
+    const rec = e as { origin?: unknown; role?: unknown; faces?: unknown }
+    if (typeof rec.origin === 'string' && rec.role !== undefined) continue
+    if (Array.isArray(rec.faces) && rec.faces.length === 2) continue
+    throw faijsError('E_FILLET_BAD_EDGE_REF', 'every edge entry must be a TopoKey { kind:"edge", origin, role }', { hint: '请用 cad.topo(...) 返回的 TopoKey；旧的仅含 {faces} 的残缺对象已不受支持。' })
   }
   }
   const radius = params.radius
   if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0) {
     throw faijsError('E_FILLET_BAD_RADIUS', 'fillet.radius must be a positive number', { hint: 'fillet.radius 必须是正有限数，且不能超过相邻面可行尺寸。' })
   }
-}
-
-/** 解析一条 EdgeTopoRef → handle；失败抛命名层 TopoRefError。 */
-function resolveEdge(ctx: ResolutionContext, ref: EdgeTopoRef): BrepHandle {
-  const r = resolveTopoRef(ref, ctx)
-  if (r.handle === undefined) {
-    throw new TopoRefError('E_TOPO_NOT_FOUND', 'edge', `fillet: edge resolved without handle (${ref.faces[0].role}/${ref.faces[1].role})`)
-  }
-  return r.handle as BrepHandle
 }
 
 /**
@@ -130,122 +130,11 @@ function resolveEdge(ctx: ResolutionContext, ref: EdgeTopoRef): BrepHandle {
 function resolveFilletEdges(
   input: Shape,
   edges: unknown,
-  ctx: ResolutionContext | undefined,
+  _ctx: ResolutionContext | undefined,
   kernel: ReturnType<typeof getBrepApi>,
 ): BrepHandle[] {
-  if (edges === undefined) {
-    throw faijsError('E_FILLET_NO_EDGES', 'fillet requires at least one edge — pass edges: \'all\' for every edge, or a selector array / ">Z or <Z" combination', { hint: 'fillet 至少选择一条边：传 edges:"all"、选择器数组或 cad.edges(shape)。' })
-  }
-  if (edges === 'all') {
-    const hs = resolveEdgeSelection(input, undefined) as BrepHandle[]
-    const ctxInfo = edgeSelectionContext(input, kernel, ctx)
-    const kept = hs.filter((h) => !isSeamEdge(h, ctx, kernel))
-    if (kept.length === 0) {
-      throw new SelectionEmptyError(`fillet edges:'all' matched 0 of ${ctxInfo.edgeCount} edges (${ctxInfo.skippedSeams} seam/degenerate edge(s) skipped; examples: >Z, <Z, |Z)`)
-    }
-    return dedupeHandles(kept, kernel)
-  }
-  const singleForm = typeof edges === 'string' || isSelection(edges) || isShape(edges)
-  const list = singleForm ? [edges] : (edges as unknown[])
-  const targetHandle = brepOf(input) as BrepHandle | undefined
-  let skippedSeams = 0
-  const isSeam = (h: BrepHandle): boolean => {
-    const seam = isSeamEdge(h, ctx, kernel)
-    if (seam) skippedSeams++
-    return seam
-  }
-  const push = (h: BrepHandle) => {
-    if (!out.some((o) => kernel.isSame(o, h))) out.push(h)
-  }
-  const out: BrepHandle[] = []
-  for (const item of list) {
-    if (isShape(item)) {
-      const eh = brepOf(item) as BrepHandle | undefined
-      if (eh === undefined) {
-        throw faijsError('E_FILLET_BAD_EDGE_REF', 'fillet edge Shape has no BREP handle', { hint: 'fillet 的边必须是带 BREP 句柄的 Edge 形状。' })
-      }
-      const t = String(kernel.shapeType(eh)).toLowerCase()
-      if (t !== 'edge') {
-        throw faijsError('E_FILLET_BAD_EDGE_REF', `fillet edge entries must be Edge Shapes (got ${t || 'unknown'})`, { hint: 'fillet 的边条目必须是 Edge 形状（不能是数组、编号或普通对象）。' })
-      }
-      if (targetHandle === undefined) {
-        throw faijsError('E_FILLET_NO_BREP', 'fillet input is not BREP', { hint: 'fillet 输入必须是 BREP 实体（cad 建模产物）。' })
-      }
-      const subEdges = kernel.getSubShapes(targetHandle, 'edge') as BrepHandle[]
-      const owned = subEdges.some((se) => kernel.isSame(se, eh))
-      if (!owned) {
-        throw faijsError('E_FILLET_EDGE_NOT_ON_SOLID', 'fillet edge Shape does not belong to the target solid', { hint: '选中的圆角边不属于目标实体：使用同一实体导出的边/选择器。' })
-      }
-      push(eh)
-    } else if (typeof item === 'string') {
-      const hs = resolveEdgeSelection(input, item) as BrepHandle[]
-      if (hs.length === 0) {
-        const ctxInfo = edgeSelectionContext(input, kernel, ctx)
-        throw new SelectionEmptyError(
-          `fillet selector "${item}" matched 0 of ${ctxInfo.edgeCount} edges; ` +
-          `available selector examples: >Z, <Z, |Z; ${skippedSeams + ctxInfo.skippedSeams} seam/degenerate edge(s) filtered`,
-        )
-      }
-      for (const h of hs) if (!isSeam(h)) push(h)
-    } else if (isSelection(item)) {
-      if (item.kind !== 'edge') {
-        throw faijsError('E_FILLET_BAD_EDGE_REF', `fillet requires an edge Selection (got ${item.kind})`, { hint: 'fillet 的边选择器必须来自 cad.edges(shape) 得到的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 是否从 1 开始。' })
-      }
-      if (item.count === 0) throw new SelectionEmptyError('fillet')
-      for (const h of selectionHandles(item)) if (!isSeam(h)) push(h)
-    } else {
-      if (!ctx) throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', 'fillet: input has no role table for persistent EdgeTopoRef; use a selector or Selection')
-      push(resolveEdge(ctx, item as EdgeTopoRef))
-    }
-  }
-  if (out.length === 0) {
-    const ctxInfo = edgeSelectionContext(input, kernel, ctx)
-    throw new SelectionEmptyError(
-      `fillet matched 0 of ${ctxInfo.edgeCount} edges (${skippedSeams + ctxInfo.skippedSeams} seam/degenerate edge(s) filtered; examples: >Z, <Z, |Z)`,
-    )
-  }
-  return out
+  return resolveEdgeInputsToHandles(input, edges, kernel, { opName: 'fillet' })
 }
-
-function dedupeHandles(handles: BrepHandle[], kernel: ReturnType<typeof getBrepApi>): BrepHandle[] {
-  const out: BrepHandle[] = []
-  for (const h of handles) if (!out.some((o) => kernel.isSame(o, h))) out.push(h)
-  return out
-}
-
-function edgeSelectionContext(
-  input: Shape,
-  kernel: ReturnType<typeof getBrepApi>,
-  ctx: ResolutionContext | undefined,
-): { edgeCount: number; skippedSeams: number } {
-  let edgeCount = 0
-  try {
-    const h = brepOf(input) as BrepHandle | undefined
-    if (h !== undefined) {
-      const es = kernel.getSubShapes(h, 'edge') as BrepHandle[]
-      edgeCount = es.length
-      for (const e of es) { try { kernel.release(e) } catch { /* ignore */ } }
-    }
-  } catch { /* ignore */ }
-  let skippedSeams = 0
-  if (ctx?.edges) {
-    for (const e of ctx.edges) {
-      if ((ctx.edgeFaceAdjacency?.[e.ordinal - 1]?.length ?? 0) < 2) skippedSeams++
-    }
-  }
-  return { edgeCount, skippedSeams }
-}
-
-function isSeamEdge(
-  h: BrepHandle,
-  ctx: ResolutionContext | undefined,
-  kernel: ReturnType<typeof getBrepApi>,
-): boolean {
-  const ord = ctx?.edges?.find((e) => e.handle !== undefined && kernel.isSame(e.handle, h))?.ordinal
-  if (ord === undefined) return false
-  return (ctx?.edgeFaceAdjacency?.[ord - 1]?.length ?? 0) < 2
-}
-
 /**
  * 把内核 OcctError 回译成 E_FILLET_RADIUS_TOO_LARGE。
  *
@@ -326,10 +215,44 @@ function filletBrep(input: Shape, params: Record<string, unknown>): Shape {
     })
   }
 
-  return fromBrep(
+  const out = fromBrep(
     solidToShape(kernel, resultSolid),
     { solid: resultSolid, faceEvolution, roleTable },
   )
+  const sourceJournal = journalOfShape(input)
+  if (sourceJournal !== undefined && sourceJournal.noTracking !== true) {
+    const history = historyFromFaceEvolution(faceEvolution ?? new Map())
+    const origin = resolveOpOrigin(undefined, params.originKey)
+    const generated = generatedFaceOrdinals(kernel, solid, resultSolid, faceEvolution ?? new Map())
+    const parentKeys = topoKeyEdgeEntries(params.edges)
+    const generatedRoles = generatedFilletRoles(generated, parentKeys, origin)
+    const provisional = propagateTrackedJournal({
+      kernel,
+      inputs: [input],
+      outputShape: out,
+      history,
+      ...(origin ? { origin } : {}),
+      ...(generatedRoles.length > 0 ? { generatedRoles } : {}),
+      lastOp: { op: 'fillet' },
+    })
+    let journal = provisional
+    if (provisional !== undefined && generatedRoles.length > 0) {
+      const rimRoles = computeFilletRimRoles(kernel, solid, resultSolid, provisional, generatedRoles, origin)
+      if (rimRoles.length > 0) {
+        journal = propagateTrackedJournal({
+          kernel,
+          inputs: [input],
+          outputShape: out,
+          history,
+          ...(origin ? { origin } : {}),
+          generatedRoles: [...generatedRoles, ...rimRoles],
+          lastOp: { op: 'fillet' },
+        }) ?? provisional
+      }
+    }
+    if (journal) attachJournal(out, journal)
+  }
+  return out
 }
 
 /**

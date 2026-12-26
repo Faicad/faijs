@@ -141,6 +141,7 @@ import { sectionByPlane } from './section-by-plane'
 import { faceNormal, bboxCenter, bboxMin, bboxMax } from './geom'
 import { edgeRef } from './edge-ref'
 import { faceRef } from './face-ref'
+import { topo } from './topo'
 import { jointTrajectory, inverseKinematics, mechanismDOF } from './assembly'
 import { asset } from './asset'
 import { import_brep } from './import-brep'
@@ -217,7 +218,6 @@ export function createApiNamespace(): LibNamespace {
     checkShape: validateSolid, // 兼容别名：静态声明，同名冲突编译期报错；不进入生成文档
     evolution,
     history: evolution,
-    lineage: evolution,
     setUnits,
     // Pure-data profile segment builders (no kernel handles; safe in helpers / .map).
     segLine, slotSegments,
@@ -289,6 +289,7 @@ export function createApiNamespace(): LibNamespace {
     faceNormal, bboxCenter, bboxMin, bboxMax,
     edgeRef,
     faceRef,
+    topo,
     jointTrajectory, inverseKinematics, mechanismDOF,
     asset,
     // 平台几何 op（H11，方案 §4）：FCStd 迁移自此不再借用编辑器 op

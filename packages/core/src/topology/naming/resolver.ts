@@ -33,14 +33,21 @@ export type ResolvedTopoEntity = { handle?: unknown; ordinal: number }
  */
 export function resolveTopoRef(ref: TopoRef, ctx: ResolutionContext): ResolvedTopoEntity {
   let resolution
-  if (ref.kind === 'face') {
-    resolution = resolveFaceTopo(ref, ctx)
-  } else if (ref.kind === 'edge') {
-    resolution = resolveEdgeTopo(ref, ctx)
-  } else if (ref.kind === 'vertex') {
-    resolution = resolveVertexTopo(ref, ctx)
+  const rawKind = (ref as { kind?: unknown }).kind
+  if (rawKind === 'face') {
+    resolution = resolveFaceTopo(ref as Extract<TopoRef, { kind: 'face' }>, ctx)
+  } else if (rawKind === 'edge') {
+    resolution = resolveEdgeTopo(ref as Extract<TopoRef, { kind: 'edge' }>, ctx)
+  } else if (rawKind === 'vertex') {
+    resolution = resolveVertexTopo(ref as Extract<TopoRef, { kind: 'vertex' }>, ctx)
+  } else if (rawKind === 'derived-face') {
+    resolution = resolveDerivedFaceTopo(ref as Extract<TopoRef, { kind: 'derived-face' }>, ctx)
   } else {
-    resolution = resolveDerivedFaceTopo(ref, ctx)
+    throw new TopoRefError(
+      'E_TOPO_UNKNOWN_KIND',
+      rawKind as TopoRef['kind'],
+      `topo ref has unknown kind ${JSON.stringify(rawKind)}`,
+    )
   }
   if (!resolution.ok) {
     throw buildTopoError(resolution.reason, ref.kind, resolution.candidatesOrdinal)

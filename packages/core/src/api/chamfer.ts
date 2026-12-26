@@ -44,6 +44,10 @@ import { } from './internal/result-unwrap'
 import { angleBetweenNormals, materialDihedralFromNormalAngle, chamferAngleFromDistances } from './chamfer-math'
 import { measureOpEffect, recordOpEffect } from './internal/op-effect'
 import { FaijsError, faijsError } from './faijs-error'
+import { resolveEdgeInputsToHandles, topoKeyEdgeEntries, isTopoKeyEdgeEntry } from './internal/resolve-edge-inputs'
+import { attachJournal, computeFilletRimRoles, generatedFaceOrdinals, generatedFilletRoles, historyFromFaceEvolution, propagateTrackedJournal } from './internal/topo-tracking'
+import { journalOfShape } from '../topology/journal/shape-journal'
+import { resolveOpOrigin } from '../topology/journal/origin-context'
 
 // ── 参数自校验（api 层被直接 import 时的防御层）──
 
@@ -90,10 +94,10 @@ export function assertChamferParams(
     if (!e || typeof e !== 'object' || (e as { kind?: unknown }).kind !== 'edge') {
       throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'every edge entry must be an EdgeTopoRef with kind:"edge"', { hint: 'chamfer 的边选择器必须来自 cad.edges(shape) 的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 从 1 开始。' })
     }
-    const faces = (e as { faces?: unknown }).faces
-    if (!Array.isArray(faces) || faces.length !== 2) {
-      throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'EdgeTopoRef.faces must be a two-entry RoleQualifier pair', { hint: 'chamfer 的边选择器必须来自 cad.edges(shape) 的 EdgeRef、选择器字符串或 "all"；检查边 ordinal 从 1 开始。' })
-    }
+    const rec = e as { origin?: unknown; role?: unknown; faces?: unknown }
+    if (typeof rec.origin === 'string' && rec.role !== undefined) continue
+    if (Array.isArray(rec.faces) && rec.faces.length === 2) continue
+    throw faijsError('E_CHAMFER_BAD_EDGE_REF', 'every edge entry must be a TopoKey { kind:"edge", origin, role }', { hint: '请用 cad.topo(...) 返回的 TopoKey；旧的仅含 {faces} 的残缺对象已不受支持。' })
   }
   const type = params.type
   if (type !== 'equal' && type !== 'twoDistances' && type !== 'distanceAngle') {
@@ -553,12 +557,14 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
   const edges = (params.edges as unknown) ?? []
   const type = params.type as string
   const ctx = buildEdgeResolutionContext(kernel, input as object)
-  const directMode = typeof edges === 'string' || isSelection(edges)
-  const hasShape = isShape(edges) || (Array.isArray(edges) && edges.some(isShape))
+  const newTopoInput = topoKeyEdgeEntries(edges).length > 0 || isTopoKeyEdgeEntry(edges)
+  const newHandles = newTopoInput ? resolveEdgeInputsToHandles(input, edges, kernel, { opName: 'chamfer' }) : undefined
+  const directMode = !newTopoInput && (typeof edges === 'string' || isSelection(edges))
+  const hasShape = !newTopoInput && (isShape(edges) || (Array.isArray(edges) && edges.some(isShape)))
   let shapeItems: ChamferEdgeItem[] | undefined
   let explicitHandles: BrepHandle[] | undefined
   if (!hasShape) {
-    if (!directMode && !ctx) {
+    if (!directMode && !newHandles && !ctx) {
       throw new TopoRefError('E_TOPO_NO_ROLE_TABLE', 'edge', 'chamfer input has no edge naming context')
     }
   } else {
@@ -623,7 +629,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
     if (directHandles.length === 0) throw new SelectionEmptyError('chamfer')
   }
 
-  const edgeRefs = hasShape || directMode ? [] : expandEdgeSelectorRefs(input, (edges ?? []) as EdgeTopoRef[] | string)
+  const edgeRefs = hasShape || directMode || newHandles ? [] : expandEdgeSelectorRefs(input, (edges ?? []) as EdgeTopoRef[] | string)
 
   // 输入 roleTable + outStmt（与 boolean.ts / fillet.ts 同构）。Phase 1.6：origin=StmtId。
   const inputTable = inputRoleTable(input) as ReadonlyMap<unknown, unknown> | undefined
@@ -641,7 +647,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
 
   switch (type) {
     case 'equal': {
-      const edgeHandles = explicitHandles ?? directHandles ?? edgeRefs.map((e) => resolveEdge(ctx!, e).handle)
+      const edgeHandles = newHandles ?? explicitHandles ?? directHandles ?? edgeRefs.map((e) => resolveEdge(ctx!, e).handle)
       if (useHistory) {
         // occt 历史路径（P5：chamferWithHistory + roleTable 传播，§3.2 末段）
         const r = chamferWithRoleTable(
@@ -675,7 +681,7 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
     }
     case 'distanceAngle': {
       assertDistAngleChamferSupported('distanceAngle')
-      const edgeHandles = explicitHandles ?? directHandles ?? edgeRefs.map((e) => resolveEdge(ctx!, e).handle)
+      const edgeHandles = newHandles ?? explicitHandles ?? directHandles ?? edgeRefs.map((e) => resolveEdge(ctx!, e).handle)
       resultSolid = kernel.chamferDistAngle(solid, edgeHandles, params.width as number, params.angle as number)
       if (useHistory) {
         // occt：chamferDistAngle 无 WithHistory 版本——用恒等面演化 + 原表（既有行为）。
@@ -690,7 +696,9 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
     }
     case 'twoDistances': {
       assertDistAngleChamferSupported('twoDistances')
-      const items: ChamferEdgeItem[] = shapeItems
+      const items: ChamferEdgeItem[] = newHandles
+        ? newHandles.map((h) => ({ kind: 'handle' as const, handle: h }))
+        : shapeItems
         ? shapeItems
         : directHandles
           ? directHandles.map((h) => ({ kind: 'handle' as const, handle: h }))
@@ -724,10 +732,45 @@ function chamferBrep(input: Shape, params: Record<string, unknown>): Shape {
     })
   }
 
-  return fromBrep(
+  const out = fromBrep(
     solidToShape(kernel, resultSolid),
     faceEvolution ? { solid: resultSolid, faceEvolution, roleTable } : { solid: resultSolid, roleTable },
   )
+  const sourceJournal = journalOfShape(input)
+  if (sourceJournal !== undefined && sourceJournal.noTracking !== true) {
+    const origin = resolveOpOrigin(undefined, params.originKey)
+    const evolution = faceEvolution ?? new Map<number, number[]>()
+    const history = historyFromFaceEvolution(evolution)
+    const generated = generatedFaceOrdinals(kernel, solid, resultSolid, evolution)
+    const parentKeys = topoKeyEdgeEntries(params.edges)
+    const generatedRoles = generatedFilletRoles(generated, parentKeys, origin)
+    const provisional = propagateTrackedJournal({
+      kernel,
+      inputs: [input],
+      outputShape: out,
+      history,
+      ...(origin ? { origin } : {}),
+      ...(generatedRoles.length > 0 ? { generatedRoles } : {}),
+      lastOp: { op: 'chamfer' },
+    })
+    let journal = provisional
+    if (provisional !== undefined && generatedRoles.length > 0) {
+      const rimRoles = computeFilletRimRoles(kernel, solid, resultSolid, provisional, generatedRoles, origin)
+      if (rimRoles.length > 0) {
+        journal = propagateTrackedJournal({
+          kernel,
+          inputs: [input],
+          outputShape: out,
+          history,
+          ...(origin ? { origin } : {}),
+          generatedRoles: [...generatedRoles, ...rimRoles],
+          lastOp: { op: 'chamfer' },
+        }) ?? provisional
+      }
+    }
+    if (journal) attachJournal(out, journal)
+  }
+  return out
 }
 
 /**

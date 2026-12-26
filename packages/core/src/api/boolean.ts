@@ -21,6 +21,7 @@ import { getBrepApi } from '../brep/handle-bridge'
 import { fromBrep, brepOf, inputRoleTable, isShape } from '../shape'
 import { getActiveBrepEngineId } from '../brep/engine/registry'
 import { OpError } from './internal/result-unwrap'
+import { attachBooleanJournal } from './internal/topo-tracking'
 import { defineOp } from '../sdk'
 import { hasNativeHistory } from '../brep/engine/native-history'
 import type { Provenance } from '../topology/naming/lineage'
@@ -647,6 +648,10 @@ function booleanBrepImpl(inputs: Shape[], operation: BooleanOperation, options?:
 function booleanBrep(inputs: Shape[], operation: BooleanOperation, options?: BooleanOptions): Shape {
   try {
     const result = booleanBrepImpl(inputs, operation, options)
+    try {
+      const kernel = getBrepApi()
+      if (kernel) attachBooleanJournal(kernel, inputs, result, operation)
+    } catch { /* optional journal propagation must not break boolean */ }
     emitBooleanDiagnoseNotice(operation, inputs, options, result)
     return result
   } catch (err) {
